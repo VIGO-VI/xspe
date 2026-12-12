@@ -4,7 +4,7 @@
 # R3000A and the PS2's R5900 by default (a machine narrows it: the PS1
 # needs r3000a only, the PS2 r5900 and r3000a, its IOP; the N64 vr4300; the
 # PSP allegrex).
-# Encodings from binutils (gen/, tools/mipsgen); the guest role (exec,
+# Encodings from binutils (gen/, tools/isagen/mips.lisp); the guest role (exec,
 # asm) and the host role's encoders (enc). The list is a build's models of
 # the family (cmake/models.cmake).
 xspe_isa_models(mips ${CMAKE_CURRENT_LIST_DIR} r3000a r5900)

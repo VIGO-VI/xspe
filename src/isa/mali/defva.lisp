@@ -1,7 +1,7 @@
 ;;;; defva.lisp - the Valhall shader ISA as Lisp: DEFVA-ENUM, DEFVA-INS and their lookups on the model's architecture.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; gen/valhall.lisp (tools/maligen, from Arm's isa-v9-v14.xml in Mesa [MESAPAN]) holds every enumeration
+;;;; gen/valhall.lisp (tools/isagen/mali.lisp, from Arm's isa-v9-v14.xml in Mesa [MESAPAN]) holds every enumeration
 ;;;; and every instruction variant, flattened:
 ;;;;
 ;;;;   (defva-enum "R2_opcode2_t" :since 9 :until 14 ("ADD" 0) ... ("primary_f16" 0 :alias t) ("k0" 0 :bits 0))

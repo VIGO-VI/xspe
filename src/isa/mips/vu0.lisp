@@ -50,7 +50,7 @@
 ;;;; machine's: the values are only stored. BC2F/BC2T test CPCOND[2], which
 ;;;; is VPU-STAT bit 8 (VU1 busy) as PCSX2's COP2.cpp wires it.
 ;;;;
-;;;; Field names are mipsgen's: in vdiv, vsqrt and vrsqrt the field called
+;;;; Field names are the generator's: in vdiv, vsqrt and vrsqrt the field called
 ;;;; fsf (bits 24..23) selects ft's lane (the manual's ftf) and bc (bits
 ;;;; 22..21) fs's lane (the manual's fsf); binutils' +7+M and +6+L.
 

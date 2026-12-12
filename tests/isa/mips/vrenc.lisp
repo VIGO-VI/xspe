@@ -1,7 +1,7 @@
 ;;;; vrenc.lisp - VR4300 encodings against LLVM's assembler, and its decoder round trip.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; gen/opcodes.lisp has the VR4300's table from binutils (tools/mipsgen,
+;;;; gen/opcodes.lisp has the VR4300's table from binutils (tools/isagen/mips.lisp,
 ;;;; target vr4300:3, plain MIPS III: binutils 2.44 has no VR4300 flag).
 ;;;; LLVM's assembler is a reference written apart from binutils.
 

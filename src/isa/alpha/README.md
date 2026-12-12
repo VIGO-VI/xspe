@@ -4,7 +4,7 @@ Package `ISA.ALPHA`. One description of the Alpha CPUs. Each CPU model is
 a `defmodel` (`model/<name>.lisp`) and its own ISA on the one state
 (`alpha`), as for the SuperH and the 680x0. The build loads the models of
 `XSPE_ALPHA_MODELS` (all by default). The encodings each model decodes
-come from binutils' table (`gen/`, `tools/alphagen`). AMASK, IMPLVER and
+come from binutils' table (`gen/`, `tools/isagen/alpha.lisp`). AMASK, IMPLVER and
 the lock range are model values.
 
 | Model | Chip | IMPLVER | AMASK | Extensions |
@@ -32,7 +32,7 @@ it belong to the machine (see "The boundary").
 |---|---|
 | `package.lisp`, `model.lisp`, `model/*.lisp` | the package, the model properties, the models |
 | `state.lisp` | R0-R31, F0-F31, PC (bit 0 = PAL mode), FPCR, IPR table (1024 slots), lock flag and locked address, cycle counter, exceptions and arithmetic trap summary, memory (little-endian, 64-bit) |
-| `defalpha.lisp`, `gen/opcodes.lisp` | the encodings (generated from binutils by `tools/alphagen`), `defalpha`, `defopr` (register and literal forms), `deffp` (a family of FP qualifiers) |
+| `defalpha.lisp`, `gen/opcodes.lisp` | the encodings (generated from binutils by `tools/isagen/alpha.lisp`), `defalpha`, `defopr` (register and literal forms), `deffp` (a family of FP qualifiers) |
 | `int.lisp` | integer operate, loads and stores, LDx_L/STx_C, branches, jumps, barriers, RPCC, AMASK, IMPLVER |
 | `byte.lisp` | EXT/INS/MSK, ZAP/ZAPNOT, BWX's SEXTx, CIX's counts, MVI |
 | `ieee.lisp` | IEEE S and T with every qualifier, FPCR, the sign copies, FCMOV, FBxx, the S register layout, FIX's square roots and moves |

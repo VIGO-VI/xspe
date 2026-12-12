@@ -2,14 +2,14 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; The encodings come from GNU binutils' opcode table
-;;;; (opcodes/pdp11-opc.c [BINUTILS]) through tools/pdp11gen, one line per
+;;;; (opcodes/pdp11-opc.c [BINUTILS]) through tools/isagen/pdp11.lisp, one line per
 ;;;; instruction,
 ;;;;
 ;;;;   (defpdp11enc mov "0001 ss:6 dd:6" :in (:lsi11 :pdp1134 ...) :ext :basic
 ;;;;     :syntax "mov src,dst")
 ;;;;
 ;;;; in definsn's notation over the 16-bit word, with the models that have
-;;;; it (by binutils' extension sets, tools/pdp11gen/CMakeLists.txt),
+;;;; it (by binutils' extension sets, tools/isagen/pdp11.lisp/CMakeLists.txt),
 ;;;; binutils' extension and syntax, and (:also) its aliases. DEFPDP11ENC
 ;;;; only records it. The semantics name the instruction:
 ;;;;

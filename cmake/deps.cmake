@@ -255,16 +255,16 @@ if(XSPE_REGEN)
     set(XSPE_GB_OPCODES_VERSION "commit ${xspe_gbop_version}" CACHE INTERNAL "the gb-opcodes commit read")
     message(STATUS "gb-opcodes: ${XSPE_GB_OPCODES}")
 
-    # the Maxwell GPU's class tables (src/isa/sm53/gen, tools/mxgen): NVIDIA's class headers (MIT)
+    # the Maxwell GPU's class tables (src/isa/sm53/gen, tools/isagen/mx.lisp): NVIDIA's class headers (MIT)
     AddJsonPackage(NAME open-gpu-doc DOWNLOAD_ONLY FORCE_BUNDLED_PACKAGE ON)
     set(XSPE_OPEN_GPU_DOC_DIR "${open-gpu-doc_SOURCE_DIR}" CACHE INTERNAL "open-gpu-doc")
     message(STATUS "open-gpu-doc: ${XSPE_OPEN_GPU_DOC_DIR}")
-    # the GM20B GMMU's entries (src/isa/sm53/gen/gmmu.lisp, tools/mxgen --gmmu): nvgpu's hw_gmmu_gm20b.h
+    # the GM20B GMMU's entries (src/isa/sm53/gen/gmmu.lisp, tools/isagen/mx.lisp --gmmu): nvgpu's hw_gmmu_gm20b.h
     AddJsonPackage(NAME nvgpu DOWNLOAD_ONLY FORCE_BUNDLED_PACKAGE ON)
     set(XSPE_NVGPU_DIR "${nvgpu_SOURCE_DIR}" CACHE INTERNAL "nvgpu")
     message(STATUS "nvgpu: ${XSPE_NVGPU_DIR}")
 
-    # the MIPS encodings (src/isa/mips/gen, tools/mipsgen): pspdev's binutils (GPL-3.0-or-later), whose
+    # the MIPS encodings (src/isa/mips/gen, tools/isagen/mips.lisp): pspdev's binutils (GPL-3.0-or-later), whose
     # opcodes/mips-opc.c is binutils 2.44's with the Allegrex's VFPU, and its include/opcode/vfpu.h, the VFPU
     # fields' widths and positions
     AddJsonPackage(NAME binutils DOWNLOAD_ONLY FORCE_BUNDLED_PACKAGE ON)
@@ -301,25 +301,25 @@ if(XSPE_REGEN)
     set(XSPE_PPSSPP_VFPU_UTILS "${xspe_vfu_file}" CACHE INTERNAL "PPSSPP's MIPSVFPUUtils.cpp")
     set(XSPE_PPSSPP_VFPU_VERSION "${xspe_vfu_version}" CACHE INTERNAL "its commit")
     message(STATUS "MIPS opcode table: ${XSPE_MIPS_OPC}")
-    # the PSP kernel's error codes (src/sys/psp/gen/sce.lisp, tools/pspgen): pspsdk's src/user/pspkerror.h
+    # the PSP kernel's error codes (src/sys/psp/gen/sce.lisp, tools/isagen/psp.lisp): pspsdk's src/user/pspkerror.h
     AddJsonPackage(NAME pspsdk DOWNLOAD_ONLY FORCE_BUNDLED_PACKAGE ON)
     set(XSPE_PSPSDK_DIR "${pspsdk_SOURCE_DIR}" CACHE INTERNAL "pspsdk's sources")
     string(JSON XSPE_PSPSDK_VERSION GET "${xspe_cpm_json}" pspsdk version)
-    # the 680x0 encodings (src/isa/m68k/gen, tools/m68kgen): the same binutils
+    # the 680x0 encodings (src/isa/m68k/gen, tools/isagen/m68k.lisp): the same binutils
     set(XSPE_BINUTILS_DIR "${binutils_SOURCE_DIR}" CACHE INTERNAL "binutils' sources")
     set(XSPE_M68K_OPC "${binutils_SOURCE_DIR}/opcodes/m68k-opc.c" CACHE INTERNAL "binutils' 680x0 opcode table")
-    # the PDP-11 encodings (src/isa/pdp11/gen, tools/pdp11gen): the same binutils
+    # the PDP-11 encodings (src/isa/pdp11/gen, tools/isagen/pdp11.lisp): the same binutils
     set(XSPE_PDP11_OPC "${binutils_SOURCE_DIR}/opcodes/pdp11-opc.c" CACHE INTERNAL "binutils' PDP-11 opcode table")
-    # the Alpha encodings (src/isa/alpha/gen, tools/alphagen): the same binutils
+    # the Alpha encodings (src/isa/alpha/gen, tools/isagen/alpha.lisp): the same binutils
     set(XSPE_ALPHA_OPC "${binutils_SOURCE_DIR}/opcodes/alpha-opc.c" CACHE INTERNAL "binutils' Alpha opcode table")
-    # the IA-64 encodings (src/isa/ia64/gen, tools/ia64gen): the same binutils, its instruction tables
+    # the IA-64 encodings (src/isa/ia64/gen, tools/isagen/ia64.lisp): the same binutils, its instruction tables
     # (opcodes/ia64-opc-*.c) and its operand table (bfd/cpu-ia64-opc.c)
     set(XSPE_IA64_OPC "${binutils_SOURCE_DIR}/opcodes/ia64-opc-a.c;${binutils_SOURCE_DIR}/opcodes/ia64-opc-i.c;${binutils_SOURCE_DIR}/opcodes/ia64-opc-m.c;${binutils_SOURCE_DIR}/opcodes/ia64-opc-b.c;${binutils_SOURCE_DIR}/opcodes/ia64-opc-f.c;${binutils_SOURCE_DIR}/opcodes/ia64-opc-x.c"
         CACHE INTERNAL "binutils' IA-64 instruction tables")
-    # the Adreno GPUs' register database and ir3 (src/isa/adreno/gen, tools/adrenogen): Mesa's release
+    # the Adreno GPUs' register database and ir3 (src/isa/adreno/gen, tools/isagen/adreno.lisp): Mesa's release
     # tarball, MIT for src/freedreno; its reference decodes (src/freedreno/tests/reference) judge the tables.
-    # The same tarball gives the Intel GPUs' genxml and EU encodings (src/isa/i915/gen, tools/i915gen), MIT
-    # and the Arm Mali GPUs' genxml and Valhall ISA (src/isa/mali/gen, tools/maligen), MIT
+    # The same tarball gives the Intel GPUs' genxml and EU encodings (src/isa/i915/gen, tools/isagen/i915.lisp), MIT
+    # and the Arm Mali GPUs' genxml and Valhall ISA (src/isa/mali/gen, tools/isagen/mali.lisp), MIT
     AddJsonPackage(NAME mesa DOWNLOAD_ONLY FORCE_BUNDLED_PACKAGE ON)
     set(XSPE_MESA_DIR "${mesa_SOURCE_DIR}" CACHE INTERNAL "Mesa's sources")
     string(JSON XSPE_MESA_VERSION GET "${xspe_cpm_json}" mesa version)
@@ -400,7 +400,7 @@ if(XSPE_GBSM83_SST)
 endif()
 # The Mesa fork with the Asahi driver ([MESAAGX], src/isa/agx/README.md, "The loop through Mesa"): a test
 # dependency only, never fetched by the build (the maintainer chooses how to get it). XSPE_AGX_MESA_SRC is a
-# checkout at XSPE_AGX_MESA_COMMIT (agxgen's input, the kmd layout check's headers, drm-shim's source);
+# checkout at XSPE_AGX_MESA_COMMIT (the generator's input, the kmd layout check's headers, drm-shim's source);
 # XSPE_AGX_MESA_BUILD is its meson build with -Dvulkan-drivers=asahi -Dtools=drm-shim (the Vulkan driver and
 # libdrm_shim.a). Without them the tests that need them skip with a message.
 set(XSPE_AGX_MESA_SRC "" CACHE PATH "a checkout of the Mesa fork with the Asahi driver (src/isa/agx/README.md)")

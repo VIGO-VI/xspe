@@ -2,7 +2,7 @@
 # The Motorola 680x0 family (src/isa/m68k/README.md, package ISA.M68K): one
 # description, instantiated for each CPU model of XSPE_M68K_MODELS
 # (model/<name>.lisp), all of them by default. Encodings from binutils
-# (gen/, tools/m68kgen); the guest role (exec, exc, asm), the host role's
+# (gen/, tools/isagen/m68k.lisp); the guest role (exec, exc, asm), the host role's
 # encoders (enc) and prices (cost: core's generic CPU model).
 # the build's models of the family (cmake/models.cmake)
 xspe_isa_models(m68k ${CMAKE_CURRENT_LIST_DIR} m68000 m68008 m68010 m68ec020 m68020 m68ec030 m68030 m68ec040

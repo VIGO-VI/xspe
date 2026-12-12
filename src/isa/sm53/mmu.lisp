@@ -9,7 +9,7 @@
 ;;;; and big pages of 64 KiB or 128 KiB. The GM20B's tables have two levels:
 ;;;; a page directory whose entry is dual (a table of small pages and one of
 ;;;; big pages for the same range), and the page tables. The entries' bits
-;;;; are nvgpu's hw_gmmu_gm20b.h ([NVGPU], gen/gmmu.lisp, tools/mxgen
+;;;; are nvgpu's hw_gmmu_gm20b.h ([NVGPU], gen/gmmu.lisp, tools/isagen/mx.lisp
 ;;;; --gmmu); nouveau's GM200 and GM20B code ([NOUVEAU-VMM], vmmgf100.c,
 ;;;; vmmgm200.c, vmmgm20b.c) writes the same bits, and gives the index bits
 ;;;; of each level for each big page size (its desc tables: a directory of

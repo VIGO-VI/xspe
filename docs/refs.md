@@ -96,7 +96,7 @@ they belong to.
   5.2.2), the conversion models (appendix A).
 - **[BINUTILS]** (MIPS, below) also gives `opcodes/ppc-opc.c`, the PowerPC
   opcode table (GPL-3.0-or-later): the Gekko's paired singles,
-  src/isa/ppc/gen/ps.lisp (tools/ppcgen, which compiles the table as it is
+  src/isa/ppc/gen/ps.lisp (tools/isagen/ppc.lisp, which compiles the table as it is
   and walks `powerpc_opcodes` and `powerpc_operands`: the entries of
   `PPC_OPCODE_PPCPS`, extended mnemonics left out).
 - **[PPC32PEM]** Motorola, IBM. *PowerPC Microprocessor Family: The
@@ -275,14 +275,14 @@ they belong to.
   `classes/3d/clb197tex.h` (the texture header's
   TEXHEAD_BL_COMPONENTS_SIZES) and `clb197.h`'s SET_COLOR_TARGET_FORMAT
   and SET_ZT_FORMAT values: the formats, in
-  src/isa/sm53/gen/formats.lisp (tools/mxgen; cpmfile `open-gpu-doc`,
+  src/isa/sm53/gen/formats.lisp (tools/isagen/mx.lisp; cpmfile `open-gpu-doc`,
   fetched only with XSPE_REGEN). `classes/3d/cla097sph.h`: the shader
   program header's type 1 (SPHV3T1_) and type 2 (SPHV3T2_) fields, and
   `classes/3d/clc797sph.h` (file SHA-256
   `06133cfa73ea27ab72129a804b054f2bad9b9706a1e679a43e8fd46c870e090b`,
   "Copyright (c) 2003-2021 NVIDIA CORPORATION & AFFILIATES", MIT) those of
   version 4 (SPHV4T1_, SPHV4T2_: SM73 and later, the Switch 2's SM86), in
-  src/isa/sm53/gen/sph.lisp (tools/mxgen `--sph`); and
+  src/isa/sm53/gen/sph.lisp (tools/isagen/mx.lisp `--sph`); and
   `Shader-Program-Header/Shader-Program-Header.html`, the header's
   structure (Tables 8 on: the IMAP and OMAP parts in order) and its
   fields' meaning, for src/isa/sm53/sph.lisp.
@@ -291,9 +291,9 @@ they belong to.
   (AMPERE_B), `classes/compute/clc7c0.h` (AMPERE_COMPUTE_B),
   `classes/inline-to-memory/cla140.h`, `classes/twod/cl902d.h` and
   `classes/dma-copy/clc7b5.h` (AMPERE_DMA_COPY_B), in
-  src/isa/sm53/gen/ga10f.lisp (tools/mxgen `--model ga10f`);
+  src/isa/sm53/gen/ga10f.lisp (tools/isagen/mx.lisp `--model ga10f`);
   `classes/compute/clc7c0qmd.h`: the launch descriptor version 3.0
-  (NVC7C0_QMDV03_00_), in src/isa/sm53/gen/qmd3.lisp (tools/mxgen
+  (NVC7C0_QMDV03_00_), in src/isa/sm53/gen/qmd3.lisp (tools/isagen/mx.lisp
   `--qmd --model ga10f`); `classes/host/clc76f.h` (AMPERE_CHANNEL_GPFIFO_B):
   the GPFIFO class number 0xC76F that the model names.
 - **[NVGPU]** NVIDIA. *nvgpu*, the Tegra GPU driver of Linux for Tegra, as
@@ -304,7 +304,7 @@ they belong to.
   the GM20B GMMU's PDE (the big and small table's aperture, address and
   volatile bits) and PTE (valid, privilege, read_only, the system address,
   vol, aperture, kind, comptagline, read_disable, write_disable) fields
-  and their values, in src/isa/sm53/gen/gmmu.lisp (tools/mxgen
+  and their values, in src/isa/sm53/gen/gmmu.lisp (tools/isagen/mx.lisp
   `--gmmu`; cpmfile `nvgpu`, fetched only with XSPE_REGEN).
   `hw/gm20b/hw_flush_gm20b.h` (SHA-256
   24981ce8478339ba180da7367bf31288fbe1934af281b6e66958f76b784bfdca,
@@ -672,14 +672,14 @@ they belong to.
   `src/freedreno/registers/adreno/a6xx.xml` and what it imports (the
   register database: the A6XX domain with the a7xx and a8xx registers, the
   PM4 packets' opcodes and payloads in `adreno_pm4.xml`, the enums), read by
-  tools/adrenogen into src/isa/adreno/gen/regs.lisp; `src/freedreno/isa/ir3.xml`
+  tools/isagen/adreno.lisp into src/isa/adreno/gen/regs.lisp; `src/freedreno/isa/ir3.xml`
   and what it imports (isaspec's description of ir3), into
   src/isa/adreno/gen/ir3.lisp. Read for facts, MIT: `registers/gen_header.py`
-  (its builtin field types, which adrenogen accepts), `common/freedreno_pm4.h`
+  (its builtin field types, which the generator accepts), `common/freedreno_pm4.h`
   (the PKT4 and PKT7 headers, src/isa/adreno/pm4.lisp),
   `common/freedreno_devices.py` (the a610's and the a830's properties,
   src/isa/adreno/model/), `compiler/isaspec/isa.py` and
-  `isaspec_decode_impl.c` (the checks adrenogen repeats; a word two leaves
+  `isaspec_decode_impl.c` (the checks the generator repeats; a word two leaves
   match is refused), `ir3/ir3_shader.c` (isaspec's gpu id is the generation
   times 100), `rnn/rnndec.c` and `rnn/rnn.c` (how cffdump names an offset and
   prints a value: src/isa/adreno/defregs.lisp's ADRENO-FORMAT-REG),
@@ -750,7 +750,7 @@ they belong to.
   pinned in cpmfile.json as `mesa`, fetched only with XSPE_REGEN). Its
   Intel driver's descriptions, MIT (Mesa's `docs/license.rst`; "Copyright ©
   2025 Intel Corporation" and SPDX MIT on the EU files). Read by
-  tools/i915gen into src/isa/i915/gen/:
+  tools/isagen/i915.lisp into src/isa/i915/gen/:
   `src/intel/genxml/gen90.xml` (SHA-256 `16dc43becdaea6705477f2b2b2d7c24eefce42024f02f98a0adc190f923044bf`),
   `gen110.xml` (`7b3e2e3fb6ff2493c88e2b5ee1b1e518351552b185ee9ec73a4091851024a2b2`),
   `gen120.xml` (`0d84e0d558da1914e868e4f39474046cee2d11662838e2f0be9dd71a47644673`),
@@ -876,7 +876,7 @@ they belong to.
 - **[MESAPAN]** The Mesa project. *Mesa 26.3.1*, the same release tarball
   as [MESAFD] (SHA-512 `9d56fe98a0b3199f671363c1e3c195eaf5a7465cff6b4fddf6663ca2272537f950b666c466468f5e94318d660f6ef503c4e523feda42c0d1ef89b31392a26272`,
   pinned in cpmfile.json as `mesa`, fetched only with XSPE_REGEN). Its
-  panfrost driver, MIT. Read by tools/maligen into src/isa/mali/gen/genxml.lisp:
+  panfrost driver, MIT. Read by tools/isagen/mali.lisp into src/isa/mali/gen/genxml.lisp:
   `src/panfrost/genxml/common.xml` (SHA-256 `29221141800397f9ec23d23fa6bfddb6cc01a579708d4d19523753d06b4fe346`),
   `v4.xml` (`979e903a30ab91bc5c8b6e71aab4a60135f322da38a6b87b8d99caec250d36cc`),
   `v5.xml` (`edc103151570a3478f1d7d71db2b51fc82ad3de73a3b80645e5e6b35a2e4137f`),
@@ -918,7 +918,7 @@ they belong to.
   compiles pan_format.c for v5 to v14 (pan_format.h: v4 takes v5's
   tables). The test tables (tests/isa/mali/formats-mesa.lisp) are Mesa's own
   pan_format.c compiled per architecture by
-  tools/maligen/oracle/formats-oracle.sh. The tests run
+  tests/isa/mali/oracle/formats-oracle.sh. The tests run
   `compiler/bifrost/valhall/test/assembler-cases.txt`
   (`b7b6943fcc96175e9fde553a5fc340b6abd383cb678e7fe8a76013f8ae02a9d3`), the
   words of Mesa's Valhall assembler and disassembler with their text
@@ -930,7 +930,7 @@ they belong to.
 - **[MESABI]** The Mesa project. *Mesa 26.3.1*, the same release tarball as
   [MESAPAN] (SHA-512 `9d56fe98a0b3199f671363c1e3c195eaf5a7465cff6b4fddf6663ca2272537f950b666c466468f5e94318d660f6ef503c4e523feda42c0d1ef89b31392a26272`,
   cpmfile.json's `mesa`, fetched only with XSPE_REGEN), its Bifrost compiler
-  under `src/panfrost/compiler/bifrost/`, MIT. Read by tools/maligen into
+  under `src/panfrost/compiler/bifrost/`, MIT. Read by tools/isagen/mali.lisp into
   src/isa/mali/gen/bifrost.lisp: `bifrost/ISA.xml` (Copyright 2020 Collabora
   Ltd.; SHA-256 `86b191823bd163c38a10052f0577300fae5a3b761e538a01264002ce44b0a4a9`),
   the Bifrost ISA (v6, v7: the Mali-G52) as Mesa describes it. Read for
@@ -938,7 +938,7 @@ they belong to.
   (paired atomics), `bifrost_compile.c` (math sequences and shader messages),
   `bifrost_isa.py` (`33ce7ea8a8398b13f13ccab4c4325a4c5768725db4eba1661d07ed23ed282fac`:
   parse_cond, parse_derived, parse_modifiers, parse_copy, expand_states:
-  maligen's normalization), `gen_disasm.py`
+  the generator's normalization), `gen_disasm.py`
   (`0423fc0ca9afa2c0fdd65ce757f3a2ac0539836102487c7ea45cc87d3d449053`: the
   decode order, the reserved deriveds, the lookup tables and the text:
   src/isa/mali/defbi.lisp), `bi_packer.c.py`
@@ -956,7 +956,7 @@ they belong to.
   `test/test-packing.cpp` (`aa19d1cb9783d2bb234085ce69634915b4dba21403f8f333abdbe6f6a29db0fe`)
   and `test/test-pack-formats.cpp` (`ffa19ab190056b4cf2df647dc5872b716177a98a67d2c2f4fe83a3c695501045`),
   and the text of Mesa's own disassembler (gen_disasm.py's output with
-  disassemble.c, built by tools/maligen/oracle/bifrost-oracle.sh) for 3912
+  disassemble.c, built by tests/isa/mali/oracle/bifrost-oracle.sh) for 3912
   words: tests/isa/mali/bifrost-mesa.lisp. Read for facts for the ALU
   semantics of Valhall and Bifrost (src/isa/mali/alu.lisp, the map
   tests/isa/mali/alumap.lisp): `bifrost_compile.c`
@@ -1002,7 +1002,7 @@ they belong to.
   enabled on Apple9"). MIT (Mesa's `docs/license.rst`; "Copyright 2025 Valve Corporation" on AGX2.xml,
   "Copyright 2021-2025 Alyssa Rosenzweig" and "Copyright 2023-2025 Valve Corporation" on cmdbuf.xml). A test
   dependency only: never fetched by the build, its source not committed (XSPE_AGX_MESA_SRC,
-  XSPE_AGX_MESA_BUILD, src/isa/agx/README.md). Read by tools/agxgen into src/isa/agx/gen/:
+  XSPE_AGX_MESA_BUILD, src/isa/agx/README.md). Read by tools/isagen/agx.lisp into src/isa/agx/gen/:
   `src/asahi/isa/AGX2.xml` (SHA-256 `4d90bdd84a7941f1c9be3013eb9bff4e12091028f0c29ef3333aea0456a0209b`, the
   shader ISA's encodings, with the rules of `src/asahi/isa/isa.py`) and `src/asahi/genxml/cmdbuf.xml`
   (`6bc10b31f5519584e28af65be046d35cae09dfa1fc94222bd11897f2cb1ad21a`, the command structures, with the
@@ -1079,13 +1079,13 @@ they belong to.
   table of the GNU assembler and disassembler), GPL-3.0-or-later;
   `binutils-2.44.tar.xz` from https://ftp.gnu.org/gnu/binutils/, SHA-512 in
   cpmfile.json (`binutils`). Every encoding in src/isa/mips/gen/opcodes.lisp
-  (tools/mipsgen), with each instruction's membership of MIPS I, MIPS III,
+  (tools/isagen/mips.lisp), with each instruction's membership of MIPS I, MIPS III,
   the R5900 (`INSN_5900`) and the Allegrex (`INSN_ALLEGREX`).
 - **[PSPBINUTILS]** pspdev. *binutils-gdb*, branch `allegrex-v2.44`, https://github.com/pspdev/binutils-gdb
   at commit `a8b53fe2b5825fa86337623c743d21a19aeb0daf`, GPL-3.0-or-later: `opcodes/mips-opc.c`, binutils
   2.44's table with the Allegrex's VFPU entries, and `include/opcode/vfpu.h`, the VFPU fields' widths and
   positions, pinned in `cpmfile.json` as `binutils-allegrex-opc` and `binutils-allegrex-vfpu`. The input of
-  tools/mipsgen (the other models' encodings are byte for byte [BINUTILS]'s).
+  tools/isagen/mips.lisp (the other models' encodings are byte for byte [BINUTILS]'s).
 - **[MIPS32R2]** MIPS Technologies. *MIPS32 Architecture For Programmers, Volume II: The MIPS32
   Instruction Set*, document MD00086, revision 2.50, July 2005 (a copy at
   https://faculty.kfupm.edu.sa/coe/mudawar/coe233/tools/MIPS32Vol2.InstructionSet.pdf). The operations of
@@ -1107,7 +1107,7 @@ they belong to.
   for bit.
 - **[PSPSDK]** pspsdk, https://github.com/pspdev/pspsdk at commit
   `2e06f7c156a23129ed5748d6c5f790c27370b6c5`, BSD-3-Clause, read for facts: `src/user/pspkerror.h`, the
-  kernel's error codes (`src/sys/psp/gen/sce.lisp`, generated by tools/pspgen; pinned in `cpmfile.json` as
+  kernel's error codes (`src/sys/psp/gen/sce.lisp`, generated by tools/isagen/psp.lisp; pinned in `cpmfile.json` as
   `pspsdk`, fetched with `-DXSPE_REGEN=ON`), and its headers' structures the HLE writes
   (`src/user/pspthreadman.h`: the kernel objects' status records).
 - **[PSPAUTOTESTS]** pspautotests, https://github.com/hrydgard/pspautotests at commit
@@ -1819,7 +1819,7 @@ they belong to.
   `tests/mme_tu104_sim_hw_test.cpp`
   `e45ab88a2c39bba8bcc1bf194ed6deceafbe3aac5a1f51f2bb5c8d4a2bfa33e6`.
   The encoding (mme_tu104_encode's fields, the words' order, the
-  enumerations, MME_TU104_DRAM_COUNT) is generated by tools/mme2gen into
+  enumerations, MME_TU104_DRAM_COUNT) is generated by tools/isagen/mme2.lisp into
   src/isa/mme2/gen/enc.lisp. The rules of src/isa/mme2/insn.lisp and of
   src/isa/sm53/macro-mme2.lisp (load_params, load_pred, eval_alu,
   eval_out, mme_tu104_sim_core, mme_tu104_state_sim's data RAM, DMA
@@ -2629,7 +2629,7 @@ they belong to.
 
 - **[BINUTILS]** (above) also gives `opcodes/m68k-opc.c` (with
   `include/opcode/m68k.h`), the 680x0 opcode table: every encoding in
-  src/isa/m68k/gen/opcodes.lisp (tools/m68kgen) and each one's processors
+  src/isa/m68k/gen/opcodes.lisp (tools/isagen/m68k.lisp) and each one's processors
   (binutils' `m68000` ... `m68060`, `cpu32`, `m68881`, `m68851`). Its
   operand strings give the effective address categories of each operand.
 - **[M68000PM]** Motorola. *M68000 Family Programmer's Reference Manual*,
@@ -2787,7 +2787,7 @@ they belong to.
 
 - **[BINUTILS]** (above) also gives `opcodes/sh-opc.h`, the SuperH opcode
   table (GPL-3.0-or-later): every encoding in src/isa/sh/gen/opcodes.lisp
-  (tools/shgen, which includes the table as it is) and the architecture
+  (tools/isagen/sh.lisp, which includes the table as it is) and the architecture
   sets that have it (binutils' `arch_sh1` ... `arch_sh4`, joined by
   `SH_MERGE_ARCH_SET_VALID`). The decoding authority of the description.
 - **[SH1SH2PM]** Hitachi. *SH-1/SH-2 Programming Manual* (the SH7000 and
@@ -2844,7 +2844,7 @@ they belong to.
 
 - **[BINUTILS]** (above) also gives `opcodes/pdp11-opc.c` and
   `include/opcode/pdp11.h`, the PDP-11 opcode table (GPL-3.0-or-later):
-  every encoding in src/isa/pdp11/gen/opcodes.lisp (tools/pdp11gen, which
+  every encoding in src/isa/pdp11/gen/opcodes.lisp (tools/isagen/pdp11.lisp, which
   links the table as it is) and the extension sets (basic, leis, eis, fis,
   fpp, csm, mfpt, mproc, mxps, spl, ucode). `gas/config/tc-pdp11.c` gives
   the extension sets of each CPU (kd11f, kd11e, kb11, j11). The decoding
@@ -2904,7 +2904,7 @@ taken from them is marked *(unverified)* in the files, except where
 
 - **[BINUTILS]** (above) also gives `opcodes/alpha-opc.c` (with
   `include/opcode/alpha.h`), the Alpha opcode table (GPL-3.0-or-later):
-  every encoding in src/isa/alpha/gen/opcodes.lisp (tools/alphagen, which
+  every encoding in src/isa/alpha/gen/opcodes.lisp (tools/isagen/alpha.lisp, which
   compiles the table as it is), the operand fields, and each entry's
   extension tag (`AXP_OPCODE_BASE`, `BWX`, `CIX`, `MAX`; the chip-specific
   PALcode entries `EV4`, `EV5`, `EV6` are left out). The decoding authority
@@ -2994,7 +2994,7 @@ their volume and section in the files.
 - **[BINUTILS]** (above) also gives `opcodes/ia64-opc-a.c`, `-i.c`,
   `-m.c`, `-b.c`, `-f.c`, `-x.c` (with `opcodes/ia64-opc.h`) and
   `bfd/cpu-ia64-opc.c` (GPL-3.0-or-later): every encoding in
-  src/isa/ia64/gen/opcodes.lisp (tools/ia64gen compiles the tables as
+  src/isa/ia64/gen/opcodes.lisp (tools/isagen/ia64.lisp compiles the tables as
   they are), the operand fields and kinds, the pseudo-op flags. The
   decoding authority of the description. LLVM's IA-64 target in the
   user's tree has no encodings of its own (its were derived from gas):
@@ -3020,10 +3020,10 @@ their volume and section in the files.
 
 - **[BINUTILS]** (above) also gives `include/opcode/vax.h`, the VAX
   opcode table `votstrs[]` (GPL-3.0-or-later): every opcode in
-  src/isa/vax/gen/opcodes.lisp (tools/vaxgen, which includes the table as
+  src/isa/vax/gen/opcodes.lisp (tools/isagen/vax.lisp, which includes the table as
   it is), its mnemonics and its operand string (the access type and data
   type of each operand). The decoding authority of the description, with
-  vaxgen's errata (one line the manual contradicts: CVTGF's destination).
+  the generator's errata (one line the manual contradicts: CVTGF's destination).
 - **[VAXARM]** Digital Equipment Corporation. *VAX Architecture Reference
   Manual*, second edition, edited by Richard A. Brunner, Digital Press,
   1991, ISBN 1-55558-033-2 (the first edition, 1987, edited by Timothy E.

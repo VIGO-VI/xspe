@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Mali (src/isa/mali): the tables and the Valhall decoder and encoder on each model (g615: v11, the command-stream
 # frontend; g57: v9, job manager; g52: v7 Bifrost, job manager), whatever XSPE_MALI_MODEL the build loads. In REGEN
-# mode (Mesa's tarball fetched): the committed gen/ against a fresh maligen run, and the decoder judged by Mesa's
+# mode (Mesa's tarball fetched): the committed gen/ against a fresh run of its generator, and the decoder judged by Mesa's
 # own disassembly (bifrost/valhall/test/assembler-cases.txt).
 set(mali_t ${CMAKE_CURRENT_LIST_DIR})
 set(mali_src ${PROJECT_SOURCE_DIR}/src/isa/mali)
@@ -58,15 +58,13 @@ foreach(m g52 g57)
     string(TOUPPER ${m} M)
     xspe_eval_test(mali_refuse_isa_${m} ${XSPE_CORE} ${XSPE_MALI_${M}} ${mali_t}/refuse-isa.lisp)
 endforeach()
-if(XSPE_REGEN AND TARGET maligen)
+if(XSPE_REGEN AND XSPE_MESA_DIR)
     # kmd.lisp's panthor, panfrost and drm.h structs, numbers and constants against Mesa's headers, on this host's OS
     add_test(NAME mali_kmd_layout
         COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/mali_kmd_layout.rsp ${XSPE_CC_ARG} -DDRMINC=${XSPE_MESA_DIR}/include/drm-uapi
             "-DINPUT=${XSPE_CORE};${XSPE_MALI_G615};${mali_t}/kmdlayout.lisp"
             -DOUT=${CMAKE_CURRENT_BINARY_DIR}/mali_kmd_layout -P ${mali_t}/kmdlayout.cmake)
-    add_test(NAME mali_regen
-        COMMAND ${CMAKE_COMMAND} -DMALIGEN=$<TARGET_FILE:maligen> "-DARGS=${XSPE_MALIGEN_ARGS}"
-            -DOUT=${CMAKE_CURRENT_BINARY_DIR}/mali_regen -DREF=${mali_src}/gen -P ${mali_t}/regen.cmake)
+    # gen/ against a fresh run of its generator: mali_<part>_regen (tools/isagen/sources.cmake)
     # Mesa's Valhall disassembler's cases: each line's bytes as a little-endian word and its first token
     set(mali_cases_in ${XSPE_MESA_DIR}/src/panfrost/compiler/bifrost/valhall/test/assembler-cases.txt)
     set(mali_cases ${CMAKE_CURRENT_BINARY_DIR}/mali_mesa_cases.lisp)

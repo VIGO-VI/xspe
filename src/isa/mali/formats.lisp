@@ -1,7 +1,7 @@
 ;;;; formats.lisp - Mali pixel formats: Mesa's pan_format.c tables evaluated per architecture, and the core's texel formats.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; gen/formats.lisp (its forms: defformats.lisp) holds lib/pan_format.c's two tables as maligen read them ([MESAPAN]): each entry the
+;;;; gen/formats.lisp (its forms: defformats.lisp) holds lib/pan_format.c's two tables as the generator read them ([MESAPAN]): each entry the
 ;;;; macro and arguments Mesa writes (FMT, FMTC, FMT_YUV; BFMT, BFMT2, BFMT_SRGB, BFMT_FLOAT) with the
 ;;;; architectures it is on, the defines those macros read, and u_format.yaml's description of every Gallium
 ;;;; format the tables name. Here the macros are expanded the way the C preprocessor expands them, over
@@ -20,7 +20,7 @@
 ;;;;                 0 0 on v5 and before
 ;;;;
 ;;;; tests/isa/mali/formats.lisp checks every entry of every architecture against the tables Mesa's compiler
-;;;; makes of the same file (formats-mesa.lisp, tools/maligen/oracle/formats-oracle.sh).
+;;;; makes of the same file (formats-mesa.lisp, tests/isa/mali/oracle/formats-oracle.sh).
 ;;;;
 ;;;;   (mali-pixel-formats-ct [arch])      ((pipe hw bind) ...): pan_pipe_format's entries
 ;;;;   (mali-blendable-formats-ct [arch])  ((pipe internal writeback pu au) ...): pan_blendable_formats'

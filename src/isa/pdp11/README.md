@@ -36,7 +36,7 @@ named in `model.lisp`.
 |---|---|
 | `package.lisp`, `model.lisp`, `model/*.lisp` | the package, the model properties, the models |
 | `state.lisp` | R0-R7 (R6 SP, R7 PC), the register sets, the stack pointers of each mode, PSW, MMR0-3, PAR/PDR, AC0-AC5, FPS; exceptions; the access macros |
-| `defpdp11.lisp`, `gen/opcodes.lisp` | the encodings (generated from binutils by `tools/pdp11gen`), `defpdp11` |
+| `defpdp11.lisp`, `gen/opcodes.lisp` | the encodings (generated from binutils by `tools/isagen/pdp11.lisp`), `defpdp11` |
 | `mmu.lisp` | relocation (KT11, 18 and 22 bits), the access control, the processor registers in the I/O page, word and byte access, the odd address |
 | `ea.lisp` | the eight addressing modes and the PC's modes, MMR1 |
 | `alu.lisp` | the double and single operand instructions |

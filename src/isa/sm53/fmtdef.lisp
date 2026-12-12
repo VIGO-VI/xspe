@@ -4,7 +4,7 @@
 ;;;; The GPU names a texel's layout with a format code in three places: a
 ;;;; texture header's COMPONENTS field (:texture, clb197tex.h's
 ;;;; TEXHEAD_BL_COMPONENTS_SIZES), a colour target's SET_COLOR_TARGET_FORMAT
-;;;; (:color) and the depth target's SET_ZT_FORMAT (:zeta). tools/mxgen
+;;;; (:color) and the depth target's SET_ZT_FORMAT (:zeta). tools/isagen/mx.lisp
 ;;;; writes each list from NVIDIA's headers ([OPENGPUDOC]) as a
 ;;;; DEFINE-MX-FORMATS form in gen/formats.lisp, with each format's block:
 ;;;; WIDTH by HEIGHT texels in BITS bits. A plain format is a block of one
@@ -30,7 +30,7 @@
     (or (gethash (symbol-name kind) *mx-formats*) (error "no Maxwell formats of kind ~S" kind))))
 
 (defmacro define-mx-formats (kind header prefix &rest formats)
-  "a kind's formats, as tools/mxgen writes them from NVIDIA's header (gen/formats.lisp)"
+  "a kind's formats, as tools/isagen/mx.lisp writes them from NVIDIA's header (gen/formats.lisp)"
   (declare (ignore header prefix))
   `(eval-when (:compile-toplevel :load-toplevel :execute)
      (setf (gethash ,(symbol-name kind) *mx-formats*) ',formats)))

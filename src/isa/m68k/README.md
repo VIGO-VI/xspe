@@ -23,7 +23,7 @@ fork of the description for a model.
 |---|---|
 | `package.lisp`, `model.lisp`, `model/*.lisp` | the package, the model properties and features, the models |
 | `state.lisp` | the registers, the status register and stacks, exceptions, memory (big-endian, the address bus) |
-| `defm68k.lisp`, `gen/opcodes.lisp` | the encodings (generated from binutils by `tools/m68kgen`), `defm68k` |
+| `defm68k.lisp`, `gen/opcodes.lisp` | the encodings (generated from binutils by `tools/isagen/m68k.lisp`), `defm68k` |
 | `ea.lisp` | the 12 effective address modes, the brief and full extension words |
 | `alu.lisp`, `move.lisp`, `shift.lisp`, `bits.lisp`, `bcd.lisp` | the integer instructions |
 | `flow.lisp`, `sys.lisp` | program control, the system instructions |

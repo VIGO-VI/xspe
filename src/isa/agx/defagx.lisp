@@ -1,7 +1,7 @@
 ;;;; defagx.lisp - the AGX shader ISA's tables (gen/isa.lisp): their forms, their lookups, the decoder and the encoder they make.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; The ISA's words are those of Mesa's AGX2.xml ([MESAAGX] src/asahi/isa), which tools/agxgen writes as
+;;;; The ISA's words are those of Mesa's AGX2.xml ([MESAAGX] src/asahi/isa), which tools/isagen/agx.lisp writes as
 ;;;; data: DEFAGX-ENUM (an enumeration of a modifier's values), DEFAGX-ENCODING (how an operand's bits read:
 ;;;; cases tried in order, each fixed bits, at most one immediate, its modifiers and properties) and
 ;;;; DEFAGX-INSN (an instruction: its lengths in bytes, the bit that picks the long form, its fixed bits, the

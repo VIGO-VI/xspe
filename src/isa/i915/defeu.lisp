@@ -1,7 +1,7 @@
 ;;;; defeu.lisp - the EU's instruction encodings as Lisp: DEFI915-ENCODING, DEFI915-OP, their lookups, fields in and out of a word.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; gen/eu.lisp (tools/i915gen, from Mesa's src/intel/compiler/gen [MESAINTEL]) has each encoding of an
+;;;; gen/eu.lisp (tools/isagen/i915.lisp, from Mesa's src/intel/compiler/gen [MESAINTEL]) has each encoding of an
 ;;;; EU instruction, flattened, and each opcode:
 ;;;;
 ;;;;   (defi915-encoding "Xe" :fields (("HW_OPCODE" (6 0)) ...) :sub-fields (...) :compact-fields (...))

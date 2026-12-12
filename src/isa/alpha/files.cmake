@@ -2,7 +2,7 @@
 # The DEC Alpha AXP family (src/isa/alpha/README.md, package ISA.ALPHA):
 # one description, instantiated for each CPU model of XSPE_ALPHA_MODELS
 # (model/<name>.lisp), all of them by default. Encodings from binutils
-# (gen/, tools/alphagen); the guest role (exec, pal, asm); the host role
+# (gen/, tools/isagen/alpha.lisp); the guest role (exec, pal, asm); the host role
 # (enc, cost).
 # the build's models of the family (cmake/models.cmake)
 xspe_isa_models(alpha ${CMAKE_CURRENT_LIST_DIR} ev4 ev45 ev5 ev56 pca56 ev6 ev67 ev68)

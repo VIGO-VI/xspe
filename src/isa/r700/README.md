@@ -7,7 +7,7 @@ operations a group, X Y Z W and Trans), of vertex and texture fetches and of mem
 the results [R700ISA]. A guest of the machine that will use it (`src/sys/wiiu`); its tests load it in
 every build (docs/isa.md).
 
-Its formats and opcodes are not written by hand: `tools/isagen/r700.lisp` (C99, run only with `-DXSPE_REGEN=ON`)
+Its formats and opcodes are not written by hand: `tools/isagen/r700.lisp` (Lisp, run by ctil only with `-DXSPE_REGEN=ON`)
 reads chapter 10, "Microcode Formats", of AMD's *R700-Family Instruction Set Architecture*, Revision 1.0a
 [R700ISA] (pinned in `cpmfile.json` as `amd-r700-isa`, SHA-512; AMD's own TechDocs link answers with no
 file, X.Org keeps the guide), and writes `gen/enc.lisp`, which is committed: the 28 doublewords of the

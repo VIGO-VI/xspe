@@ -7,7 +7,7 @@ hardware registers), two 40-bit and two 32-bit accumulators, a 40-bit product, f
 with their index and wrapping registers, and four hardware stacks [GCDSPUM]. A guest of the machines
 that will use it (`src/sys/gc`, `wii`, `wiiu`); its tests load it in every build (docs/isa.md).
 
-Its encodings are not written by hand: `tools/isagen/gcdsp.lisp` (C99, run only with `-DXSPE_REGEN=ON`) reads
+Its encodings are not written by hand: `tools/isagen/gcdsp.lisp` (Lisp, run by ctil only with `-DXSPE_REGEN=ON`) reads
 Duddie's *GameCube DSP User's Manual* [GCDSPUM], whose LaTeX source is pinned in `cpmfile.json` as
 `gcdsp-manual` (version 0.1.8, at Dolphin's commit `288da38d`, SHA-512), and writes `gen/opcodes.lisp`,
 which is committed. The manual is GFDL-1.2-or-later, a licence `CLAUDE.md` does not list for code, so

@@ -30,7 +30,7 @@
 ;;;;     as its GPU address).
 ;;;;
 ;;;; The class tables (:methods, gen/ga10f.lisp) and the QMD (:qmd,
-;;;; gen/qmd3.lisp) are made by tools/mxgen --model ga10f from NVIDIA's
+;;;; gen/qmd3.lisp) are made by tools/isagen/mx.lisp --model ga10f from NVIDIA's
 ;;;; headers ([OPENGPUDOC] clc797.h, clc7c0.h, clc7b5.h, cla140.h, cl902d.h,
 ;;;; clc7c0qmd.h). The method numbers of the engines' descriptions are the
 ;;;; Ampere ones by name; where a Maxwell method has no Ampere one by name

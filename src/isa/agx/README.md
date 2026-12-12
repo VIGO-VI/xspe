@@ -13,8 +13,8 @@ DRM calls answered by a model of the device) and a raw host (a build's GPU, `XSP
 | --- | --- |
 | `package.lisp` | the package |
 | `model/<name>.lisp` | a GPU (`XSPE_AGX_MODEL`, `g13g` by default): what `DRM_IOCTL_ASAHI_GET_PARAMS` gives |
-| `gen/isa.lisp` | the ISA's encodings, from Mesa's `src/asahi/isa/AGX2.xml` (`tools/agxgen`) |
-| `gen/cmds.lisp` | the command structures, from Mesa's `src/asahi/genxml/cmdbuf.xml` (`tools/agxgen`) |
+| `gen/isa.lisp` | the ISA's encodings, from Mesa's `src/asahi/isa/AGX2.xml` (`tools/isagen/agx.lisp`) |
+| `gen/cmds.lisp` | the command structures, from Mesa's `src/asahi/genxml/cmdbuf.xml` (`tools/isagen/agx.lisp`) |
 | `defagx.lisp` | the forms of `gen/isa.lisp`, the decoder (`agx-decode-index`) and the encoder (`agx-word`) |
 | `defcmd.lisp` | the forms of `gen/cmds.lisp`, a field's reader (`agx-cmd-field`) and the packer (`agx-cmd-pack`) |
 | `kmd.lisp` | the uAPI's structs, request numbers and constants, over core's `defkmd-struct` |
@@ -27,10 +27,10 @@ DRM calls answered by a model of the device) and a raw host (a build's GPU, `XSP
 
 ## The generated tables
 
-`tools/agxgen` reads the two XML files of the fork and writes `gen/`. Mesa's rules of `isa.py` apply: an
+`tools/isagen/agx.lisp` reads the two XML files of the fork and writes `gen/`. Mesa's rules of `isa.py` apply: an
 instruction is 2 to 12 bytes; its length bit (15 by default) picks the long form; a negative bit of an operand
 counts from the end of the longest form. The decoder masks the word to the form's length and tries the most
-specific instruction first. An element or attribute that agxgen does not know stops it, with its name.
+specific instruction first. An element or attribute that the generator does not know stops it, with its name.
 
 To regenerate: configure with `-DXSPE_REGEN=ON -DXSPE_AGX_MESA_SRC=<checkout>`, then build `agx-regen`. The
 test `agx_regen` compares a fresh run with the committed files.

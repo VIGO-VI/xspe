@@ -1,4 +1,4 @@
-;;;; bifrost-mesa.lisp - Mesa's Bifrost disassembler on 3912 words (made by tools/maligen/oracle/bifrost-oracle.sh, do not edit).
+;;;; bifrost-mesa.lisp - Mesa's Bifrost disassembler on 3912 words (made by tests/isa/mali/oracle/bifrost-oracle.sh, do not edit).
 ;;;; SPDX-License-Identifier: MIT
 ;;;;
 ;;;; Each word as Mesa 26.3.1's bi_disasm_fma / bi_disasm_add print it ([MESABI]: gen_disasm.py on bifrost/ISA.xml,

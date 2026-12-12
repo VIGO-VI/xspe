@@ -2,7 +2,7 @@
 # MIPS (src/isa/mips): encodings against LLVM's and the decoder per model,
 # semantics on sample values in every model, a program run by both models'
 # interpreters (ctil --eval, and lowered to C), and gen/ against a fresh
-# run of mipsgen.
+# run of the generator.
 set(mips_t ${CMAKE_CURRENT_LIST_DIR})
 # The PS1's and the PS2's models (r3000a, r5900), a description of their own on the flat memory whatever
 # XSPE_MIPS_MODELS holds (an N64 build has vr4300 and rsp alone), as the RSP's and the VR4300's below:
@@ -18,13 +18,7 @@ xspe_lower_test(mips ${XSPE_CORE} ${mips_ps} ${mips_t}/prog.lisp)
 xspe_eval_test(mips_eeenc ${XSPE_CORE} ${mips_ps} ${mips_t}/pcsx2.lisp ${mips_t}/eeenc.lisp)
 xspe_eval_test(mips_ee ${XSPE_CORE} ${mips_ps} ${mips_t}/ee.lisp)
 
-# the committed src/isa/mips/gen against a fresh run of the generator
-if(XSPE_REGEN AND TARGET mipsgen)
-    add_test(NAME mips_regen
-        COMMAND ${CMAKE_COMMAND} -DMIPSGEN=$<TARGET_FILE:mipsgen> "-DARGS=${XSPE_MIPSGEN_ARGS}"
-            -DOPC=${XSPE_MIPS_OPC} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/mipsgen
-            -DREF=${PROJECT_SOURCE_DIR}/src/isa/mips/gen/opcodes.lisp -P ${mips_t}/regen.cmake)
-endif()
+# gen/opcodes.lisp against a fresh run of its generator: mips_regen (tools/isagen/sources.cmake)
 # gen/vfputab.lisp against a fresh run of its generator is mips_vfpu_regen (tools/isagen/sources.cmake)
 
 # the R3000A (the PS1's CPU): MIPS I complete, against LLVM and the manuals

@@ -100,3 +100,91 @@ foreach(p insns hvx tables)
     xspe_isagen(hexagon_${p} SOURCE hexagon.lisp OUT ${PROJECT_SOURCE_DIR}/src/isa/hexagon/gen/${p}.lisp
         TARGET hexagon-regen SETTINGS dir=${XSPE_QEMU_HEXAGON_DIR} "version=commit ${xspe_qemu_version}" part=${p})
 endforeach()
+
+# The PSP's error codes: pspsdk's pspkerror.h (cmake/deps.cmake)
+xspe_isagen(psp_sce SOURCE psp.lisp OUT ${PROJECT_SOURCE_DIR}/src/sys/psp/gen/sce.lisp TARGET psp-regen
+    SETTINGS in=${XSPE_PSPSDK_DIR}/src/user/pspkerror.h version=${XSPE_PSPSDK_VERSION})
+
+# GNU binutils' opcode tables (cmake/deps.cmake). A target is MODEL:FEATURE,...; targets apart by "/".
+string(JSON xspe_binutils_version GET "${xspe_cpm_json}" binutils version)
+xspe_isagen(vax SOURCE vax.lisp OUT ${PROJECT_SOURCE_DIR}/src/isa/vax/gen/opcodes.lisp
+    SETTINGS in=${XSPE_BINUTILS_DIR}/include/opcode/vax.h version=${xspe_binutils_version})
+xspe_isagen(pdp11 SOURCE pdp11.lisp OUT ${PROJECT_SOURCE_DIR}/src/isa/pdp11/gen/opcodes.lisp
+    SETTINGS in=${XSPE_PDP11_OPC} version=${xspe_binutils_version}
+        targets=lsi11:basic,leis,mxps/lsi11kev:basic,leis,mxps,eis,fis/pdp1134:basic,leis,eis,mxps/pdp1134f:basic,leis,eis,mxps,fpp/pdp1145:basic,leis,eis,spl/pdp1145f:basic,leis,eis,spl,fpp/pdp1170:basic,leis,eis,spl/pdp1170f:basic,leis,eis,spl,fpp/j11:basic,leis,csm,eis,mfpt,mproc,mxps,spl,fpp)
+xspe_isagen(sh SOURCE sh.lisp OUT ${PROJECT_SOURCE_DIR}/src/isa/sh/gen/opcodes.lisp
+    SETTINGS in=${XSPE_BINUTILS_DIR}/opcodes/sh-opc.h version=${xspe_binutils_version}
+        targets=sh1:sh1/sh2:sh2/sh3:sh3/sh4:sh4)
+xspe_isagen(alpha SOURCE alpha.lisp OUT ${PROJECT_SOURCE_DIR}/src/isa/alpha/gen/opcodes.lisp
+    SETTINGS dir=${XSPE_BINUTILS_DIR} version=${xspe_binutils_version}
+        targets=ev4:base/ev45:base/ev5:base/ev56:base,bwx/pca56:base,bwx,mvi/ev6:base,bwx,fix,mvi/ev67:base,bwx,fix,cix,mvi/ev68:base,bwx,fix,cix,mvi)
+xspe_isagen(ppc SOURCE ppc.lisp OUT ${PROJECT_SOURCE_DIR}/src/isa/ppc/gen/ps.lisp
+    SETTINGS dir=${XSPE_BINUTILS_DIR} version=${xspe_binutils_version})
+xspe_isagen(ia64 SOURCE ia64.lisp OUT ${PROJECT_SOURCE_DIR}/src/isa/ia64/gen/opcodes.lisp
+    SETTINGS dir=${XSPE_BINUTILS_DIR} version=${xspe_binutils_version})
+xspe_isagen(m68k SOURCE m68k.lisp OUT ${PROJECT_SOURCE_DIR}/src/isa/m68k/gen/opcodes.lisp
+    SETTINGS dir=${XSPE_BINUTILS_DIR} version=${xspe_binutils_version}
+        targets=m68000:m68000/m68008:m68000/m68010:m68010/m68ec020:m68020/m68020:m68020,m68881,m68851/m68ec030:m68030:-mmu/m68030:m68030,m68881/m68ec040:m68040:-fpu:-mmu/m68lc040:m68040:-fpu/m68040:m68040/m68ec060:m68060:-fpu:-mmu/m68lc060:m68060:-fpu/m68060:m68060/cpu32:cpu32/scc68070:m68000)
+# MIPS: pspdev's binutils with the Allegrex, and PPSSPP's VFPU header
+string(JSON xspe_alx_version GET "${xspe_cpm_json}" binutils-allegrex-opc version)
+string(SUBSTRING "${xspe_alx_version}" 0 8 xspe_alx_short)
+xspe_isagen(mips SOURCE mips.lisp OUT ${PROJECT_SOURCE_DIR}/src/isa/mips/gen/opcodes.lisp
+    SETTINGS in=${XSPE_MIPS_OPC} header=${XSPE_MIPS_VFPU_H}
+        version=${xspe_binutils_version}+pspdev-allegrex-${xspe_alx_short}
+        targets=r3000a:1/r5900:3:INSN_5900/vr4300:3/allegrex:2:INSN_ALLEGREX)
+
+# NVIDIA's class headers (open-gpu-doc) and nvgpu's GMMU header; the target maxwell_gen writes the eight files.
+# specs: NAME=HEADER[:PREFIX] apart by ","
+string(JSON xspe_ogd_version GET "${xspe_cpm_json}" open-gpu-doc version)
+string(JSON xspe_nvgpu_version GET "${xspe_cpm_json}" nvgpu version)
+set(xspe_sm53_gen ${PROJECT_SOURCE_DIR}/src/isa/sm53/gen)
+set(xspe_ogd root=${XSPE_OPEN_GPU_DOC_DIR} version=${xspe_ogd_version})
+xspe_isagen(maxwell SOURCE mx.lisp OUT ${xspe_sm53_gen}/methods.lisp TARGET maxwell_gen
+    SETTINGS part=methods ${xspe_ogd}
+        specs=3d=classes/3d/clb197.h,compute=classes/compute/clb1c0.h,i2m=classes/inline-to-memory/cla140.h,2d=classes/twod/cl902d.h,dma=classes/dma-copy/clb0b5.h)
+xspe_isagen(maxwell_formats SOURCE mx.lisp OUT ${xspe_sm53_gen}/formats.lisp TARGET maxwell_gen
+    SETTINGS part=formats ${xspe_ogd}
+        specs=texture=classes/3d/clb197tex.h:NVB197_TEXHEAD_BL_COMPONENTS_SIZES_,color=classes/3d/clb197.h:NVB197_SET_COLOR_TARGET_FORMAT_V_,zeta=classes/3d/clb197.h:NVB197_SET_ZT_FORMAT_V_)
+xspe_isagen(maxwell_qmd SOURCE mx.lisp OUT ${xspe_sm53_gen}/qmd.lisp TARGET maxwell_gen
+    SETTINGS part=qmd ${xspe_ogd} specs=compute=classes/compute/clb1c0qmd.h:NVB1C0_QMDV01_07_)
+xspe_isagen(maxwell_tex SOURCE mx.lisp OUT ${xspe_sm53_gen}/tex.lisp TARGET maxwell_gen
+    SETTINGS part=tex ${xspe_ogd}
+        specs=tic-bl=classes/3d/clb197tex.h:NVB197_TEXHEAD_BL_,tic-pitch=classes/3d/clb197tex.h:NVB197_TEXHEAD_PITCH_,tic-1d=classes/3d/clb197tex.h:NVB197_TEXHEAD_1D_,tsc=classes/3d/clb197tex.h:NVB197_TEXSAMP)
+xspe_isagen(maxwell_sph SOURCE mx.lisp OUT ${xspe_sm53_gen}/sph.lisp TARGET maxwell_gen
+    SETTINGS part=sph ${xspe_ogd}
+        specs=vtg=classes/3d/cla097sph.h:NVA097_SPHV3T1_,ps=classes/3d/cla097sph.h:NVA097_SPHV3T2_,vtg4=classes/3d/clc797sph.h:NVC797_SPHV4T1_,ps4=classes/3d/clc797sph.h:NVC797_SPHV4T2_)
+xspe_isagen(maxwell_gmmu SOURCE mx.lisp OUT ${xspe_sm53_gen}/gmmu.lisp TARGET maxwell_gen
+    SETTINGS part=gmmu root=${XSPE_NVGPU_DIR} version=${xspe_nvgpu_version}
+        specs=gm20b=drivers/gpu/nvgpu/include/nvgpu/hw/gm20b/hw_gmmu_gm20b.h)
+xspe_isagen(maxwell_ga10f SOURCE mx.lisp OUT ${xspe_sm53_gen}/ga10f.lisp TARGET maxwell_gen
+    SETTINGS part=methods model=ga10f name=ga10f.lisp ${xspe_ogd}
+        specs=3d=classes/3d/clc797.h,compute=classes/compute/clc7c0.h,i2m=classes/inline-to-memory/cla140.h,2d=classes/twod/cl902d.h,dma=classes/dma-copy/clc7b5.h)
+xspe_isagen(maxwell_qmd3 SOURCE mx.lisp OUT ${xspe_sm53_gen}/qmd3.lisp TARGET maxwell_gen
+    SETTINGS part=qmd model=ga10f name=qmd3.lisp ${xspe_ogd} specs=compute=classes/compute/clc7c0qmd.h:NVC7C0_QMDV03_00_)
+
+# Mesa (cmake/deps.cmake): the MME2's encodings (ScarletNX's Mesa fork), Adreno, Mali and Intel's GPUs
+if(XSPE_MESA_DIR)
+    xspe_isagen(mme2 SOURCE mme2.lisp OUT ${PROJECT_SOURCE_DIR}/src/isa/mme2/gen/enc.lisp TARGET mme2_gen
+        SETTINGS root=${XSPE_MESA_DIR} "version=scarletnx/mesa ddccd84425715d8b60525627bcd526800b863235")
+    set(xspe_mesa mesa=${XSPE_MESA_DIR} version=${XSPE_MESA_VERSION} sha512=${XSPE_MESA_SHA512})
+    foreach(p regs ir3)
+        xspe_isagen(adreno_${p} SOURCE adreno.lisp OUT ${PROJECT_SOURCE_DIR}/src/isa/adreno/gen/${p}.lisp
+            TARGET adreno-regen SETTINGS ${xspe_mesa} part=${p})
+    endforeach()
+    foreach(p genxml valhall bifrost formats)
+        xspe_isagen(mali_${p} SOURCE mali.lisp OUT ${PROJECT_SOURCE_DIR}/src/isa/mali/gen/${p}.lisp
+            TARGET mali-regen SETTINGS ${xspe_mesa} part=${p})
+    endforeach()
+    foreach(p structs cmds mmio eu)
+        xspe_isagen(i915_${p} SOURCE i915.lisp OUT ${PROJECT_SOURCE_DIR}/src/isa/i915/gen/${p}.lisp
+            TARGET i915-regen SETTINGS ${xspe_mesa} part=${p})
+    endforeach()
+endif()
+
+# Apple's GPU: the Mesa fork with the Asahi driver, a checkout that XSPE_AGX_MESA_SRC names
+if(XSPE_AGX_MESA_SRC)
+    foreach(p isa cmds)
+        xspe_isagen(agx_${p} SOURCE agx.lisp OUT ${PROJECT_SOURCE_DIR}/src/isa/agx/gen/${p}.lisp TARGET agx-regen
+            SETTINGS mesa=${XSPE_AGX_MESA_SRC} commit=${XSPE_AGX_MESA_COMMIT} part=${p})
+    endforeach()
+endif()

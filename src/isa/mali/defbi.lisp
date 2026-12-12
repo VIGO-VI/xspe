@@ -1,7 +1,7 @@
 ;;;; defbi.lisp - the Bifrost shader ISA as Lisp: DEFBI-INS and its lookups, the decoder, encoder and disassembler at compile time.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; gen/bifrost.lisp (tools/maligen, from Mesa's bifrost/ISA.xml [MESABI]) holds every instruction as
+;;;; gen/bifrost.lisp (tools/isagen/mali.lisp, from Mesa's bifrost/ISA.xml [MESABI]) holds every instruction as
 ;;;; bifrost_isa.py's parse_instructions normalizes it:
 ;;;;
 ;;;;   (defbi-ins "*FADD.f32" :unit :fma [:last t :table t :unused t :dests n :staging "rw" :staging-count "1"

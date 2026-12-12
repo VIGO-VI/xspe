@@ -2,7 +2,7 @@
 # The DEC VAX (src/isa/vax/README.md, package ISA.VAX): one description,
 # instantiated for each CPU model of XSPE_VAX_MODELS (model/<name>.lisp),
 # all of them by default. Opcodes and operand strings from binutils (gen/,
-# tools/vaxgen); the guest role (exec, exc, asm), the host role's encoders
+# tools/isagen/vax.lisp); the guest role (exec, exc, asm), the host role's encoders
 # (enc) and prices (cost: core's generic CPU model).
 file(GLOB xspe_vax_models RELATIVE ${CMAKE_CURRENT_LIST_DIR}/model ${CMAKE_CURRENT_LIST_DIR}/model/*.lisp)
 list(TRANSFORM xspe_vax_models REPLACE "\\.lisp$" "")

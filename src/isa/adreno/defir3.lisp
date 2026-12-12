@@ -1,7 +1,7 @@
 ;;;; defir3.lisp - ir3, the Adreno shader ISA, as Lisp: DEFIR3-ENUM, -EXPR, -ROOT, -LEAF and the model's leaves.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; gen/ir3.lisp (tools/adrenogen, from Mesa's isaspec description of ir3 [MESAFD]) holds every leaf
+;;;; gen/ir3.lisp (tools/isagen/adreno.lisp, from Mesa's isaspec description of ir3 [MESAFD]) holds every leaf
 ;;;; bitset flattened: an instruction (root "#instruction", 64 bits), or a case of a field's
 ;;;; sub-encoding (root "#multisrc", 16 bits, its leaves "#multisrc-gpr", "#multisrc-immed" ...):
 ;;;;

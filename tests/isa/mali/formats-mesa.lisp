@@ -1,4 +1,4 @@
-;;;; formats-mesa.lisp - Mesa's pan_format.c tables as Mesa compiles them (made by tools/maligen/oracle/formats-oracle.sh, do not edit).
+;;;; formats-mesa.lisp - Mesa's pan_format.c tables as Mesa compiles them (made by tests/isa/mali/oracle/formats-oracle.sh, do not edit).
 ;;;; SPDX-License-Identifier: MIT
 ;;;;
 ;;;; [MESAPAN] lib/pan_format.c built with -DPAN_ARCH=N for each architecture: (arch (:f name hw bind) ...

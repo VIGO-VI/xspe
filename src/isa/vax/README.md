@@ -31,7 +31,7 @@ but vax780e, where it is a trap (the property `:float-errors`, `fpu.lisp`).
 | `package.lisp`, `model.lisp`, `model/*.lisp` | the package, the model properties and the subsets' groups, the models |
 | `state.lisp` | R0-R15, the PSL (N Z V C and the other bits as fields), the stack pointers of each mode, the processor registers, exceptions, memory, the stack |
 | `mmu.lisp` | P0, P1 and S0 page tables, 512-byte pages, protection codes, ACV and TNV faults, the accesses of a body |
-| `defvax.lisp`, `gen/opcodes.lisp` | the opcodes (generated from binutils by `tools/vaxgen`), `defvax`: the operands evaluated in order, the subset of the model |
+| `defvax.lisp`, `gen/opcodes.lisp` | the opcodes (generated from binutils by `tools/isagen/vax.lisp`), `defvax`: the operands evaluated in order, the subset of the model |
 | `spec.lisp` | the operand specifiers: every addressing mode as one decoder driven by the access and data type |
 | `alu.lisp` | moves, integer arithmetic and logic, conversions, shifts, EMUL/EDIV, INDEX |
 | `flow.lisp` | branches, JMP/JSB/BSB/RSB, ACB/AOB/SOB, CASE, CALLG/CALLS/RET and the entry mask, PUSHR/POPR |

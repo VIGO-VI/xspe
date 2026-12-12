@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Arm's Mali GPUs (src/isa/mali/README.md): the descriptors, jobs and command stream instructions of Mesa's
-# panfrost genxml, the Valhall shader ISA of Arm's XML and the Bifrost one of Mesa's, generated (gen/, tools/maligen),
+# panfrost genxml, the Valhall shader ISA of Arm's XML and the Bifrost one of Mesa's, generated (gen/, tools/isagen/mali.lisp),
 # their lookups (defxml.lisp, defva.lisp, defbi.lisp), the Valhall and Bifrost decoders and encoders (valhall.lisp,
 # bifrost.lisp), their ALU semantics (alu.lisp), reference shader state and operations (shader.lisp,
 # math.lisp, message.lisp, texture.lisp), the CS instructions and job chains

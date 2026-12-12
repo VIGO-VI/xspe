@@ -16,7 +16,7 @@ through seven hooks.
 |---|---|
 | `package.lisp` | `ISA.MME2` |
 | `defmme2.lisp` | the forms of `gen/enc.lisp` (the encoding, the order of the words, the enumerations) and `defmme2`, a `definsn` on the generated encoding |
-| `gen/enc.lisp` | made by `tools/mme2gen` from Mesa's `mme_tu104.h` and `mme_tu104.c` ([MESAMME]) and committed: the 96 bits' fields, the three words' order in memory, the codes of the predicate modes, the registers, the ALU operations and the output sources, the data RAM's size |
+| `gen/enc.lisp` | made by `tools/isagen/mme2.lisp` from Mesa's `mme_tu104.h` and `mme_tu104.c` ([MESAMME]) and committed: the 96 bits' fields, the three words' order in memory, the codes of the predicate modes, the registers, the ALU operations and the output sources, the data RAM's size |
 | `state.lisp` | `defisa mme2` (96-bit instructions): R0 to R23, the carry, the two loads and the two ALU results, the method and its increment, the instruction pointer, the loop, the end; the hooks `mme2-fetch`, `mme2-param`, `mme2-send`, `mme2-state`, `mme2-dread`, `mme2-dwrite` and `mme2-barrier` |
 | `insn.lisp` | the one instruction (`bundle`): the loads, the predicate, ALU 0 and ALU 1 (32 operations), output 0 and output 1, the end and the loop. Its header gives each rule and the HYPOTHESIS list |
 | `exec.lisp` | the executor and the decoder, `mme2-insn-at` (three words of the code), `mme2-start`, `mme2-step`, `mme2-run` with a cut at `+mme2-steps+`, `mme2-pause` and `mme2-resume` (`UNVERIFIED`) |
@@ -44,7 +44,7 @@ through seven hooks.
 ## Sources
 
 * [MESAMME] Mesa's `src/nouveau/mme/` (MIT, Copyright 2022 Collabora
-  Ltd.): `mme_tu104.h` and `mme_tu104.c` (the encoding, `tools/mme2gen`),
+  Ltd.): `mme_tu104.h` and `mme_tu104.c` (the encoding, `tools/isagen/mme2.lisp`),
   `mme_tu104_sim.c` (the rules, written again here; facts only), and
   `tests/mme_tu104_sim_hw_test.cpp` (the inputs of the test cases).
 * [NVKMME] NVK's `nvk_cmd_draw.c` (the upload of macros in words, the
@@ -59,7 +59,7 @@ through seven hooks.
 | `mme2_sem` | 22 macros (the inputs of Mesa's hardware tests where one fits), each result worked out by hand; then the decoder, the bits' places, the words' order and the HYPOTHESIS rules (`asm.lisp` assembles the words) |
 | `lower_mme2` | three of `mme2_sem`'s macros and a macro whose JAL goes to itself for ever, cut off after `+mme2-steps+` (lowered to C: too many steps for `--eval`) |
 | `mme2_sim` | (XSPE_REGEN, XSPE_MESA_DIR) `mme2_sem`'s macros on Mesa's own simulator (`simref.c`), which must print the lines of `mme2_sem.out` before `kit:` |
-| `mme2_regen` | (XSPE_REGEN, XSPE_MESA_DIR) `gen/enc.lisp` against a fresh run of `tools/mme2gen` |
+| `mme2_regen` | (XSPE_REGEN, XSPE_MESA_DIR) `gen/enc.lisp` against a fresh run of `tools/isagen/mme2.lisp` |
 
 `maxwell_macro2` (`tests/isa/sm53`) runs macros through the GA10F's 3D
 engine: the upload, the calls, the data RAM's methods and the barrier.

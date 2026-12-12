@@ -19,26 +19,26 @@ driver (kbase, the driver Arm ships with Android and most ARM boards) with no Me
 
 ## Generating the tables
 
-Nothing here is typed from a manual. `tools/maligen` (C99, built only with `-DXSPE_REGEN=ON`, target
+Nothing here is typed from a manual. `tools/isagen/mali.lisp` (Lisp, run by ctil only with `-DXSPE_REGEN=ON`, target
 `mali-regen`) reads three descriptions from Mesa's 26.3.1 tarball and writes `gen/`:
 
 - `gen/genxml.lisp`: panfrost's genxml (`common.xml`, `v4.xml` to `v14.xml`), each enum, struct and
-  aggregate once, with the architectures it has that form on (`:archs`). maligen refuses an element or an
+  aggregate once, with the architectures it has that form on (`:archs`). The generator refuses an element or an
   attribute it does not know, a struct whose fields leave the size, a type it cannot name.
 - `gen/valhall.lisp`: Arm's own XML of the Valhall ISA (`kraid/isa-v9-v14.xml`, MIT): 627 instruction
   variants (107 of them aliases) and 219 enumerations, each with the architectures it is on (`:since`,
-  `:until`). maligen checks that each instruction's fields and reserved bits cover the 64 bits exactly,
+  `:until`). The generator checks that each instruction's fields and reserved bits cover the 64 bits exactly,
   that each exact value names a value of its enumeration on each architecture, and counts the
   instructions two of which share their fixed bits: none, on every architecture.
 - `gen/bifrost.lisp`: Mesa's own XML of the Bifrost ISA (`bifrost/bifrost/ISA.xml`, Collabora, MIT;
   [MESABI]), read as Mesa's `bifrost_isa.py` reads it for its disassembler: 304 instructions (11 of them
   marked unused; the 61 pseudo ones, and pseudo sources, modifiers and immediates, left out), 388 states
   (an instruction with one of its encodings): 121 FMA, 267 ADD. A modifier's options are padded with
-  "reserved" and given parse_modifiers' default; conditions are kept as data. maligen refuses an unknown
+  "reserved" and given parse_modifiers' default; conditions are kept as data. The generator refuses an unknown
   element or attribute, a field or derived outside its word, an exact bit outside the mask, a `<copy>` of
   no modifier, an encoding whose first element is no condition, a name twice.
 - `gen/formats.lisp`: `lib/pan_format.c`'s two format tables per architecture and the defines they read,
-  and u_format.yaml's entries of the formats they name ([MESAPAN]; "Pixel formats" below). maligen
+  and u_format.yaml's entries of the formats they name ([MESAPAN]; "Pixel formats" below). The generator
   refuses a preprocessor line other than `#if`/`#elif` on PAN_ARCH, `#else`, `#endif`, an entry of another
   macro, a Gallium format u_format.yaml lacks.
 
@@ -83,7 +83,7 @@ compile-time only for now: the code a Mali host's back end would run is not writ
 
 ## Pixel formats: defformats.lisp, formats.lisp
 
-maligen reads Mesa's `lib/pan_format.c` the way the C compiler sees it once per architecture (v5 to v14,
+The generator reads Mesa's `lib/pan_format.c` the way the C compiler sees it once per architecture (v5 to v14,
 `lib/meson.build`; v4 takes v5's): every `#if PAN_ARCH` is evaluated, and each entry of
 `pan_pipe_format` and `pan_blendable_formats` is written as its macro and arguments (`FMT`, `FMTC`,
 `FMT_YUV`, `BFMT`, `BFMT2`, `BFMT_SRGB`, `BFMT_FLOAT`) with the architectures it is on, with the
@@ -348,7 +348,7 @@ Only `ctest -R mali`.
 - `mali_kmd_layout` (REGEN): panthor's, panfrost's and drm.h's structs, numbers and constants against
   Mesa's headers, compiled and run.
 - `mali_bifrost_g52`: Mesa's own disassembler's text (gen_disasm.py with disassemble.c, built by
-  `tools/maligen/oracle/bifrost-oracle.sh` into `bifrost-mesa.lisp`) for 3912 FMA and ADD words: all the
+  `tests/isa/mali/oracle/bifrost-oracle.sh` into `bifrost-mesa.lisp`) for 3912 FMA and ADD words: all the
   same; the run-time decoders against the ordered search on 43912 words; every state's words read and
   written again (3025 the same, 39 written as the word of an `:alias`, as Mesa's packer writes them);
   test-packing.cpp's sync bytes, upper bits and tuple bits; test-pack-formats.cpp's eight clauses packed and
@@ -356,7 +356,7 @@ Only `ctest -R mali`.
   run-time sources and `bi-mod`.
 - `mali_formats_{g615,g57,g52}`: pan_format.c's tables expanded here, for every architecture Mesa
   compiles (v6, v7, v9 to v14), against Mesa's own compiled tables (`formats-mesa.lisp`, made by
-  `tools/maligen/oracle/formats-oracle.sh`): every pixel format, bind and blendable entry the same, none
+  `tests/isa/mali/oracle/formats-oracle.sh`): every pixel format, bind and blendable entry the same, none
   missing on either side; the model's texel formats (242 to 244, 56 codecs) and the 58 left out by
   reason.
 - `mali_alu_{g615,g57,g52}`: every ALU semantics with the model's words for it, `mali-alu-check` (no
@@ -370,5 +370,5 @@ Only `ctest -R mali`.
 - `mali_alujudge_{g615,g57}_{preserve,dx11,always}`, `mali_alujudge_g52_preserve` (REGEN with
   `XSPE_MESA_NIR_BUILD`): the semantics against NIR's constant folding.
 - `mali_refuse_isa_{g52,g57}`: the other shader ISA refused (Valhall's on the G52, Bifrost's on the G57).
-- REGEN only: `mali_regen` (gen/ against a fresh maligen run) and `mali_mesa_{g57,g615}` (Mesa's
+- REGEN only: `mali_regen` (gen/ against a fresh run of its generator) and `mali_mesa_{g57,g615}` (Mesa's
   assembler cases: 245 of 246 agree on v9).

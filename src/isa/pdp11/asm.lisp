@@ -11,7 +11,7 @@
 ;;;;                         is MUL R3,R2 (the register field comes first)
 ;;;;   (.word v ...)         data words
 ;;;;
-;;;; A field's value, by the field's name (tools/pdp11gen/pdp11gen.c):
+;;;; A field's value, by the field's name (tools/isagen/pdp11.lisp):
 ;;;;
 ;;;;   ss dd fss fdd   an operand: r0-r7 (sp is r6, pc r7) mode 0, or
 ;;;;                   (@ r) 1, (+ r) 2, (@+ r) 3, (- r) 4, (@- r) 5,

@@ -13,7 +13,7 @@ endif()
 # fetches (bus.lisp, the ppc-bus switch: XSPE_PPC_BUS) when BUS is true. The 750 family (the features :oea and :paired-singles) loads its
 # operating environment (oea.lisp: MSR, the SPRs, BATs, exceptions
 # delivered) before the instructions, and its paired singles (psenc.lisp
-# and gen/ps.lisp, the encodings tools/ppcgen writes from binutils, and
+# and gen/ps.lisp, the encodings tools/isagen/ppc.lisp writes from binutils, and
 # ps.lisp) after the FPU's. The tests of another model call it for that model
 # (tests/isa/ppc/tests.cmake: gekko's).
 set(xspe_ppc_750_models gekko broadway espresso)

@@ -1,7 +1,7 @@
 ;;;; genxml.lisp - Intel's genxml as Lisp: DEFI915-ENUM, -STRUCT, -CMD, -REG, their lookups and the packing of a dword.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; gen/structs.lisp, gen/cmds.lisp and gen/mmio.lisp (tools/i915gen, from Mesa's genxml [MESAINTEL]) are
+;;;; gen/structs.lisp, gen/cmds.lisp and gen/mmio.lisp (tools/isagen/i915.lisp, from Mesa's genxml [MESAINTEL]) are
 ;;;; one form per item of each generation's description, one form for every generation where it reads
 ;;;; the same (:gens, Mesa's verx10):
 ;;;;

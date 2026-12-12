@@ -2,7 +2,7 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; The encodings come from GNU binutils' opcode table (opcodes/m68k-opc.c
-;;;; [BINUTILS]) through tools/m68kgen, one line per encoding and set of
+;;;; [BINUTILS]) through tools/isagen/m68k.lisp, one line per encoding and set of
 ;;;; models,
 ;;;;
 ;;;;   (defm68kenc addb.ea.d "1101 dx:3 000 em:3 er:3 | ................" :in (:m68000 ...)

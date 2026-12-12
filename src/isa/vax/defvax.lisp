@@ -2,7 +2,7 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; The encodings come from GNU binutils' opcode table (include/opcode/vax.h
-;;;; [BINUTILS]) through tools/vaxgen, one line per opcode,
+;;;; [BINUTILS]) through tools/isagen/vax.lisp, one line per opcode,
 ;;;;
 ;;;;   (defvaxenc addl2 "11000000 ........" :op #xC0 :args "rlml" :names ("addl2"))
 ;;;;

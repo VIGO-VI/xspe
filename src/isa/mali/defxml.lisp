@@ -1,7 +1,7 @@
 ;;;; defxml.lisp - Mesa's panfrost genxml as Lisp: DEFMALI-ENUM, -STRUCT, -AGGREGATE, their lookups, packing and unpacking.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; gen/genxml.lisp (tools/maligen, from Mesa's panfrost genxml [MESAPAN]) has one form per item of each
+;;;; gen/genxml.lisp (tools/isagen/mali.lisp, from Mesa's panfrost genxml [MESAPAN]) has one form per item of each
 ;;;; architecture's file, one form for every architecture where it reads the same (:archs; 0 is common.xml):
 ;;;;
 ;;;;   (defmali-enum "Job Type" :archs (4 5 6 7 9) ("Not started" 0) ...)

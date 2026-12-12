@@ -2,7 +2,7 @@
 # The SuperH family (src/isa/sh/README.md, package ISA.SH): one
 # description, instantiated for each CPU model of XSPE_SH_MODELS
 # (model/<name>.lisp), all of them by default. Encodings from binutils
-# (gen/, tools/shgen); the guest role (exec, exc, asm).
+# (gen/, tools/isagen/sh.lisp); the guest role (exec, exc, asm).
 # the build's models of the family (cmake/models.cmake)
 xspe_isa_models(sh ${CMAKE_CURRENT_LIST_DIR} sh1 sh2 sh3 sh4)
 # xspe_sh_files(<var> <models>): the files of a description of MODELS (a

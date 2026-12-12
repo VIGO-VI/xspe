@@ -2,7 +2,7 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; The encodings come from GNU binutils' opcode table (opcodes/alpha-opc.c
-;;;; [BINUTILS]) through tools/alphagen, one line per encoding:
+;;;; [BINUTILS]) through tools/isagen/alpha.lisp, one line per encoding:
 ;;;;
 ;;;;   (defalphaenc addl.i "010000 ra:5 lit:8 1 0000000 rc:5" :in (:ev4 ...)
 ;;;;     :ext :base :syntax "addl Ra,#lit,Rc")

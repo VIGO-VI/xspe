@@ -44,16 +44,16 @@ licence allows it, and writes Lisp forms the ISA's own macros read
 | `tools/sdmgen` | the Intel SDM, Volume 2, as `pdftotext -layout` gives it, with the overrides of `sdm/` and `sdm32/` | `src/isa/x86/gen` (64-bit mode), `src/isa/i386/gen` (`--mode 32`); each row it does not read goes to `unread.lisp` with why | [src/isa/x86/README.md](../src/isa/x86/README.md), [src/isa/i386/README.md](../src/isa/i386/README.md), [norm.md](norm.md) |
 | `tools/sailscaf` | the Sail of an ISA (ScarletNX's for A64 and the Switch's GPUs, sail-arm's for AArch32) and a decode file | the encodings (`gen/enc.lisp`) and the stubs a person writes the semantics from (`gen/stubs.lisp`, not loaded) of `src/isa/a64`, `a32`, `sm53` and `sm86` | [a64-from-sail.md](a64-from-sail.md), [a32-from-sail.md](a32-from-sail.md) |
 | `tools/isagen/rv64.lisp` | riscv-opcodes | `src/isa/rv64/gen` | [isa.md](isa.md), [src/isa/rv64/README.md](../src/isa/rv64/README.md) |
-| `tools/mipsgen` | GNU binutils' `opcodes/mips-opc.c` | `src/isa/mips/gen/opcodes.lisp` | [src/isa/mips/README.md](../src/isa/mips/README.md) |
-| `tools/agxgen` | the Mesa fork with the Asahi driver ([MESAAGX]): `src/asahi/isa/AGX2.xml` and `src/asahi/genxml/cmdbuf.xml`; built only with `-DXSPE_AGX_MESA_SRC` | `src/isa/agx/gen` (the shader ISA and the command structures) | [src/isa/agx/README.md](../src/isa/agx/README.md) |
+| `tools/isagen/mips.lisp` | GNU binutils' `opcodes/mips-opc.c` | `src/isa/mips/gen/opcodes.lisp` | [src/isa/mips/README.md](../src/isa/mips/README.md) |
+| `tools/isagen/agx.lisp` | the Mesa fork with the Asahi driver ([MESAAGX]): `src/asahi/isa/AGX2.xml` and `src/asahi/genxml/cmdbuf.xml`; built only with `-DXSPE_AGX_MESA_SRC` | `src/isa/agx/gen` (the shader ISA and the command structures) | [src/isa/agx/README.md](../src/isa/agx/README.md) |
 | `tools/isagen/vfpu.lisp` | PPSSPP's fitted tables of the VFPU's functions | `src/isa/mips/gen/vfputab.lisp` | [src/isa/mips/README.md](../src/isa/mips/README.md) |
-| `tools/ppcgen` | GNU binutils' `opcodes/ppc-opc.c`: the Gekko's paired singles | `src/isa/ppc/gen/ps.lisp` | [src/isa/ppc/README.md](../src/isa/ppc/README.md) |
-| `tools/m68kgen` | GNU binutils' `opcodes/m68k-opc.c` | `src/isa/m68k/gen` | [src/isa/m68k/README.md](../src/isa/m68k/README.md) |
-| `tools/shgen` | GNU binutils' `opcodes/sh-opc.h` | `src/isa/sh/gen` | [src/isa/sh/README.md](../src/isa/sh/README.md) |
-| `tools/pdp11gen` | GNU binutils' `opcodes/pdp11-opc.c` | `src/isa/pdp11/gen` | [src/isa/pdp11/README.md](../src/isa/pdp11/README.md) |
-| `tools/vaxgen` | GNU binutils' `include/opcode/vax.h` | `src/isa/vax/gen` | [src/isa/vax/README.md](../src/isa/vax/README.md) |
-| `tools/alphagen` | GNU binutils' `opcodes/alpha-opc.c` | `src/isa/alpha/gen` | [src/isa/alpha/README.md](../src/isa/alpha/README.md) |
-| `tools/ia64gen` | GNU binutils' `opcodes/ia64-opc-*.c` and `bfd/cpu-ia64-opc.c` | `src/isa/ia64/gen` | [src/isa/ia64/README.md](../src/isa/ia64/README.md) |
+| `tools/isagen/ppc.lisp` | GNU binutils' `opcodes/ppc-opc.c`: the Gekko's paired singles | `src/isa/ppc/gen/ps.lisp` | [src/isa/ppc/README.md](../src/isa/ppc/README.md) |
+| `tools/isagen/m68k.lisp` | GNU binutils' `opcodes/m68k-opc.c` | `src/isa/m68k/gen` | [src/isa/m68k/README.md](../src/isa/m68k/README.md) |
+| `tools/isagen/sh.lisp` | GNU binutils' `opcodes/sh-opc.h` | `src/isa/sh/gen` | [src/isa/sh/README.md](../src/isa/sh/README.md) |
+| `tools/isagen/pdp11.lisp` | GNU binutils' `opcodes/pdp11-opc.c` | `src/isa/pdp11/gen` | [src/isa/pdp11/README.md](../src/isa/pdp11/README.md) |
+| `tools/isagen/vax.lisp` | GNU binutils' `include/opcode/vax.h` | `src/isa/vax/gen` | [src/isa/vax/README.md](../src/isa/vax/README.md) |
+| `tools/isagen/alpha.lisp` | GNU binutils' `opcodes/alpha-opc.c` | `src/isa/alpha/gen` | [src/isa/alpha/README.md](../src/isa/alpha/README.md) |
+| `tools/isagen/ia64.lisp` | GNU binutils' `opcodes/ia64-opc-*.c` and `bfd/cpu-ia64-opc.c` | `src/isa/ia64/gen` | [src/isa/ia64/README.md](../src/isa/ia64/README.md) |
 | `tools/isagen/hexagon.lisp` | QEMU's `target/hexagon` (`imported/*.def`, `*.idef`, `tag_rev_info.c.inc`, `attribs_def.h.inc`) | `src/isa/hexagon/gen` | [src/isa/hexagon/README.md](../src/isa/hexagon/README.md) |
 | `tools/isagen/gbsm83.lisp` | gbdev's gb-opcodes (`Opcodes.json`) | `src/isa/gbsm83/gen` | [src/isa/gbsm83/README.md](../src/isa/gbsm83/README.md) |
 | `tools/isagen/gcdsp.lisp` | the LaTeX source of the GameCube DSP's user's manual, for its facts | `src/isa/gcdsp/gen` | [src/isa/gcdsp/README.md](../src/isa/gcdsp/README.md) |
@@ -63,13 +63,12 @@ licence allows it, and writes Lisp forms the ISA's own macros read
 | `tools/mtlgen` | Apple's Metal framework headers | `src/isa/mtl/gen` | [src/isa/mtl/README.md](../src/isa/mtl/README.md) |
 | `tools/gcngen` | AMD's ISA reference guides, as `pdftotext -layout` gives them, and the machine-readable RDNA specification | `src/isa/gcn/gen`, `src/isa/rdna/gen` | [src/isa/gcn/README.md](../src/isa/gcn/README.md), [src/isa/rdna/README.md](../src/isa/rdna/README.md) |
 | `tools/isagen/r700.lisp` | AMD's R700-family ISA guide | `src/isa/r700/gen` | [src/isa/r700/README.md](../src/isa/r700/README.md) |
-| `tools/adrenogen` | Mesa's freedreno XML: the register database and the shader ISA ir3 | `src/isa/adreno/gen` | [src/isa/adreno/README.md](../src/isa/adreno/README.md) |
-| `tools/i915gen` | Mesa's genxml and its EU encodings (`src/intel/genxml`, `src/intel/compiler/gen`) | `src/isa/i915/gen` | [src/isa/i915/README.md](../src/isa/i915/README.md) |
-| `tools/maligen` | Mesa's panfrost genxml and Arm's Valhall ISA XML (`src/panfrost/genxml`, `src/panfrost/compiler/kraid`) | `src/isa/mali/gen` | [src/isa/mali/README.md](../src/isa/mali/README.md) |
-| `tools/mxgen` | NVIDIA's open-gpu-doc class headers | `src/isa/sm53/gen` (the class methods, the formats, the GMMU, the compute launch descriptor) | [src/isa/sm53/README.md](../src/isa/sm53/README.md) |
-| `tools/mme2gen` | Mesa's description of the Turing macro unit | `src/isa/mme2/gen` | [src/isa/mme2/README.md](../src/isa/mme2/README.md) |
+| `tools/isagen/adreno.lisp` | Mesa's freedreno XML: the register database and the shader ISA ir3 | `src/isa/adreno/gen` | [src/isa/adreno/README.md](../src/isa/adreno/README.md) |
+| `tools/isagen/i915.lisp` | Mesa's genxml and its EU encodings (`src/intel/genxml`, `src/intel/compiler/gen`) | `src/isa/i915/gen` | [src/isa/i915/README.md](../src/isa/i915/README.md) |
+| `tools/isagen/mali.lisp` | Mesa's panfrost genxml and Arm's Valhall ISA XML (`src/panfrost/genxml`, `src/panfrost/compiler/kraid`) | `src/isa/mali/gen` | [src/isa/mali/README.md](../src/isa/mali/README.md) |
+| `tools/isagen/mx.lisp` | NVIDIA's open-gpu-doc class headers | `src/isa/sm53/gen` (the class methods, the formats, the GMMU, the compute launch descriptor) | [src/isa/sm53/README.md](../src/isa/sm53/README.md) |
+| `tools/isagen/mme2.lisp` | Mesa's description of the Turing macro unit | `src/isa/mme2/gen` | [src/isa/mme2/README.md](../src/isa/mme2/README.md) |
 | `tools/isagen/voodoo.lisp` | 3dfx's specifications of the Voodoo Graphics and the Voodoo2 | `src/isa/voodoo/gen` | [src/isa/voodoo/README.md](../src/isa/voodoo/README.md) |
-| `tools/xmlr` | | the small XML reader the generators share; not a program | |
 
 ## Generators: a system's tables from another project
 
@@ -82,7 +81,7 @@ project").
 | `tools/isagen/svcgen.lisp` | ScarletNX's `hos.svc` | the Switch's SVCs, `src/sys/horizon/gen/svc.lisp` | [src/sys/horizon/kernel/README.md](../src/sys/horizon/kernel/README.md) |
 | `tools/ipclist` | the Lisp files of src/sys/horizon (no Lisp run) | Horizon's IPC interfaces and commands as JSON, or their raw sizes (`--sizes`, the test `horizon_ipclist`) | [src/sys/horizon/ipc/README.md](../src/sys/horizon/ipc/README.md) |
 | `tools/vnidgen` | the `.hook` specifications of ScarletNX's Vita driver | the Vita's functions by NID, `src/sys/vita/gen/nid.lisp` | [src/sys/vita/README.md](../src/sys/vita/README.md) |
-| `tools/pspgen` | pspsdk's `pspkerror.h`, for its facts | the PSP's kernel error codes, `src/sys/psp/gen/sce.lisp` | [refs.md](refs.md) |
+| `tools/isagen/psp.lisp` | pspsdk's `pspkerror.h`, for its facts | the PSP's kernel error codes, `src/sys/psp/gen/sce.lisp` | [refs.md](refs.md) |
 | `tools/xkgen` | nxdk's `xboxkrnl.exe.def` | the Xbox kernel's exports by ordinal, `src/sys/xbox/kernel/gen/exports.lisp` | [src/sys/xbox/README.md](../src/sys/xbox/README.md) |
 | `tools/agcdefs` | KytyPS5's `agcRegisterDefaults.inc` (its values, as data) and Mesa's `gfx103.json` (the registers' names by address) | libSceAgc's register-default tables, `src/sys/ps5/hle/agcregs.lisp` | [refs.md](refs.md) ([KYTYPS5], [MESAREGS]); its usage in `tools/agcdefs/agcdefs.py` |
 | `tools/onidgen` | AnyPS5's `core/libs/prx` headers and KytyPS5's `LIB_NAME`/`LIB_FUNC` tables (names, NIDs, library names only) | the Orbis libraries' functions by NID, `src/sys/orbis/gen/nids.lisp` (no build loads it: the universe the HLE is counted against) | [refs.md](refs.md) ([ANYPS5], [KYTYPS5]); `cmake/orbis.cmake` |

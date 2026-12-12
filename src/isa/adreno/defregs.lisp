@@ -1,7 +1,7 @@
 ;;;; defregs.lisp - the Adreno register database as Lisp: DEFADRENO-ENUM, -BITSET, -DOMAIN, -REG, -ARRAY and their lookups.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; gen/regs.lisp (tools/adrenogen, from Mesa's freedreno register database [MESAFD]) is one form per
+;;;; gen/regs.lisp (tools/isagen/adreno.lisp, from Mesa's freedreno register database [MESAFD]) is one form per
 ;;;; element of the database, in its files' order:
 ;;;;
 ;;;;   (defadreno-enum "pc_di_primtype" ("DI_PT_NONE" 0) ("DI_PT_POINTLIST" 1) ...)

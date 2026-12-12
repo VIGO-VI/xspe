@@ -78,7 +78,7 @@ address; the registers are the machine's (Lisp variables).
 ### `src/isa/mips`, model `vr4300` (the CPU)
 
 - A model of the one MIPS description (`model/vr4300.lisp`: MIPS III,
-  `:xlen 64`, big-endian). Encodings from binutils (`tools/mipsgen`, target
+  `:xlen 64`, big-endian). Encodings from binutils (`tools/isagen/mips.lisp`, target
   `vr4300:3`). The partial loads and stores (lwl/lwr/ldl/ldr, swl/swr/sdl/
   sdr) follow the model's byte order.
 - Address translation is the ISA's (the VR4300's COP0 architects it): kseg0

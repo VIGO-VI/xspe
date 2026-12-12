@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # The 680x0 (src/isa/m68k): semantics on sample values in every model
 # (results, condition codes, exceptions and frames), decoding against GNU
-# as, and gen/ against a fresh run of m68kgen.
+# as, and gen/ against a fresh run of its generator.
 set(m68k_t ${CMAKE_CURRENT_LIST_DIR})
 # all 15 models without a machine's bus: a machine build (XSPE_MACHINE=md) narrows XSPE_M68K_MODELS and sets XSPE_M68K_BUS
 set(m68k_all m68000 m68008 m68010 m68ec020 m68020 m68ec030 m68030 m68ec040 m68lc040 m68040 m68ec060 m68lc060 m68060 cpu32 scc68070)
@@ -70,10 +70,4 @@ if(EXISTS ${XSPE_M68K_TOOLCHAIN}/m68k-elf-as AND EXISTS ${XSPE_M68K_TOOLCHAIN}/m
     set_tests_properties(m68k_enc PROPERTIES FIXTURES_REQUIRED m68k_enccases)
 endif()
 
-# the committed src/isa/m68k/gen against a fresh run of the generator
-if(XSPE_REGEN AND TARGET m68kgen)
-    add_test(NAME m68k_regen
-        COMMAND ${CMAKE_COMMAND} -DM68KGEN=$<TARGET_FILE:m68kgen> "-DARGS=${XSPE_M68KGEN_ARGS}"
-            -DOUT=${CMAKE_CURRENT_BINARY_DIR}/m68kgen
-            -DREF=${PROJECT_SOURCE_DIR}/src/isa/m68k/gen/opcodes.lisp -P ${m68k_t}/regen.cmake)
-endif()
+# gen/opcodes.lisp against a fresh run of its generator: m68k_regen (tools/isagen/sources.cmake)

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Intel's integrated GPUs (src/isa/i915/README.md): the commands, structs, enums and MMIO registers of genxml and
-# the EU's instruction encodings and opcodes, generated from Mesa (gen/, tools/i915gen), their lookups
+# the EU's instruction encodings and opcodes, generated from Mesa (gen/, tools/isagen/i915.lisp), their lookups
 # (genxml.lisp, defeu.lisp), and the kernel's i915 and xe drivers' interfaces (kmd.lisp)
 # and the freebsd-drm host's steps over them (drm.lisp).
 # XSPE_I915_MODEL: the GPU the build describes (model/<name>.lisp, a core defmodel of role :gpu), one a

@@ -1,7 +1,7 @@
 ;;;; defcmd.lisp - the AGX command structures (gen/cmds.lisp): their forms, the field reader and the packer they make.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; Mesa's genxml for the Asahi driver ([MESAAGX] src/asahi/genxml/cmdbuf.xml), written as data by tools/agxgen:
+;;;; Mesa's genxml for the Asahi driver ([MESAAGX] src/asahi/genxml/cmdbuf.xml), written as data by tools/isagen/agx.lisp:
 ;;;; DEFAGX-CENUM (an enumeration of a field's values) and DEFAGX-STRUCT (a structure of SIZE bytes, each field
 ;;;; (name start size type [:modifier M] [:exact V]), START its first bit from the structure's first byte, LSB-0
 ;;;; in little-endian words). A field's value is what the hardware reads, encoded by its modifier, as Mesa's

@@ -16,7 +16,7 @@
 ;;;; instruction once per model whose encoding table (gen/opcodes.lisp)
 ;;;; has it. Which subsets a model has is binutils' (gas's -mcpu sets,
 ;;;; [BINUTILS] gas/config/tc-pdp11.c), with the floating point named in
-;;;; tools/pdp11gen/CMakeLists.txt.
+;;;; tools/isagen/pdp11.lisp/CMakeLists.txt.
 ;;;;
 ;;;; What differs between the models is a property or a feature, read in a
 ;;;; body by model-value, model-has, feature-case and model-case. The

@@ -37,7 +37,7 @@ is kept until decision (f) is taken.
 
 Nothing here is typed from a manual. The facts come from Mesa's Intel driver ([MESAINTEL], MIT): genxml
 for the commands, registers, enums and structs, and the JSON encodings and opcode table of its EU
-compiler. `tools/i915gen` reads them and writes `gen/`.
+compiler. `tools/isagen/i915.lisp` reads them and writes `gen/`.
 
 | File | What |
 |---|---|
@@ -103,15 +103,15 @@ its opcodes differ (`dim`, `calla`).
 
 ## Generating the tables
 
-`tools/i915gen` (C99, built only with `-DXSPE_REGEN=ON`) reads Mesa's release tarball, which
-`cpmfile.json` pins (`mesa`, 26.3.1, SHA-512), through `tools/xmlr`:
+`tools/isagen/i915.lisp` (Lisp, run by ctil only with `-DXSPE_REGEN=ON`) reads Mesa's release tarball, which
+`cpmfile.json` pins (`mesa`, 26.3.1, SHA-512), through its own XML reader:
 
 * `src/intel/genxml/gen40.xml` to `xe3p.xml`, every generation `meson.build` lists, each with what it
   imports, merged as `intel_genxml.py` merges them: a local item replaces an imported one of the same
   tag and name, an `exclude` drops one; from gen 12.5 on with its ray-tracing file (`gen125_rt.xml` ...,
   structs only, no name in both). Every enum, struct, instruction and register, as `defi915-*` forms;
   one form for the generations where it is the same text. A file's `gen` attribute is checked against
-  the verx10 i915gen gives it.
+  the verx10 that its generator gives it.
 * `src/intel/compiler/gen/pre_xe.json` and `xe.json`: each encoding's fields, flattened as
   `gen_inst_info.py` flattens an import (the encoding's own fields first, an imported field it sets to
   null dropped).

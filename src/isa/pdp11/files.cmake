@@ -2,7 +2,7 @@
 # The DEC PDP-11 family (src/isa/pdp11/README.md, package ISA.PDP11): one
 # description, instantiated for each CPU model of XSPE_PDP11_MODELS
 # (model/<name>.lisp), all of them by default. Encodings from binutils
-# (gen/, tools/pdp11gen); the guest role (exec, exc, asm).
+# (gen/, tools/isagen/pdp11.lisp); the guest role (exec, exc, asm).
 # the name of the ISA in isel's file names (src/isel/p11.lisp, p11p11.lisp)
 set(XSPE_PAIR_NAME_pdp11 p11)
 # the build's models of the family (cmake/models.cmake)

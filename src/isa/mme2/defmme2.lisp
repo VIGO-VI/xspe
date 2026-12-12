@@ -1,7 +1,7 @@
 ;;;; defmme2.lisp - the generated encoding (gen/enc.lisp): DEFMME2ENC, DEFMME2WORDS, DEFMME2ENUM and MME2-CODE.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; tools/mme2gen writes gen/enc.lisp from Mesa's description of the unit
+;;;; tools/isagen/mme2.lisp writes gen/enc.lisp from Mesa's description of the unit
 ;;;; ([MESAMME] src/nouveau/mme/mme_tu104.h and mme_tu104.c, MIT):
 ;;;;
 ;;;;   (defmme2enc "out1-emit:4 ... end-next:1")   an instruction's 96 bits, bit 95 first

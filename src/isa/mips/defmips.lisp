@@ -2,7 +2,7 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; The encodings come from the specification's machine-readable form:
-;;;; tools/mipsgen writes gen/opcodes.lisp from GNU binutils' opcode table
+;;;; tools/isagen/mips.lisp writes gen/opcodes.lisp from GNU binutils' opcode table
 ;;;; (opcodes/mips-opc.c [BINUTILS]), one line per instruction and target
 ;;;; model,
 ;;;;

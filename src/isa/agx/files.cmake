@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Apple's GPUs (src/isa/agx/README.md): the shader ISA's encodings and the command structures, generated from Mesa's
-# Asahi driver (gen/, tools/agxgen), their lookups, decoder and encoder (defagx.lisp, defcmd.lisp), the Asahi DRM
+# Asahi driver (gen/, tools/isagen/agx.lisp), their lookups, decoder and encoder (defagx.lisp, defcmd.lisp), the Asahi DRM
 # uAPI (kmd.lisp, wait.lisp), the GPU as a guest (exec.lisp: the shaders; dev.lisp and cdm.lisp: the device a
 # program's DRM calls reach) and the raw host's steps (drm.lisp).
 # XSPE_AGX_MODEL: the GPU the build describes (model/<name>.lisp, a core defmodel of role :gpu); g13g (the M1's) by

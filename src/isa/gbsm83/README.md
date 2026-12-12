@@ -8,7 +8,7 @@ the machines that will use it (`src/sys/gb`, `gbc`); its tests load it in every 
 The core is Sharp's SM83; its names here take the `gb` prefix, as `sm` names NVIDIA's ISAs (`sm53`, `sm86`,
 `sm89`).
 
-Its table is not written by hand: `tools/isagen/gbsm83.lisp` (C99, run only with `-DXSPE_REGEN=ON`) reads gbdev's
+Its table is not written by hand: `tools/isagen/gbsm83.lisp` (Lisp, run by ctil only with `-DXSPE_REGEN=ON`) reads gbdev's
 `Opcodes.json` [GBOPCODES] (pinned in `cpmfile.json` as `gb-opcodes`, SHA-512) and writes
 `gen/opcodes.lisp`, which is committed. The table is CC0-1.0, a licence `CLAUDE.md` does not list for
 code, so the generator takes only facts: each opcode's mnemonic, operands, bytes, cycles and flags. What

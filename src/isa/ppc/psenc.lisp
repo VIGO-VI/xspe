@@ -1,4 +1,4 @@
-;;;; psenc.lisp - DEFPPCENC: the table of the encodings tools/ppcgen writes (gen/ps.lisp).
+;;;; psenc.lisp - DEFPPCENC: the table of the encodings tools/isagen/ppc.lisp writes (gen/ps.lisp).
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; Loaded before gen/ps.lisp for a model with :paired-singles (files.cmake).

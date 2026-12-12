@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # The Intel Itanium architecture, IA-64, at the application level (src/isa/ia64/README.md, package
-# ISA.IA64): the encodings from binutils (gen/, tools/ia64gen), the semantics by hand from [ITANIUM], the
+# ISA.IA64): the encodings from binutils (gen/, tools/isagen/ia64.lisp), the semantics by hand from [ITANIUM], the
 # guest role (frame, exec) and the encoder. No machine yet: the tests load it (tests/isa/ia64).
 #
 # XSPE_IA64_MODEL: the model the build loads (model/<name>.lisp, a core defmodel): itanium (Merced),

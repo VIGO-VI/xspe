@@ -67,7 +67,7 @@
       (nreverse out)))
 
   (defun m68k-field-name (kind place)
-    "the field of an operand of KIND at PLACE (tools/m68kgen's names)"
+    "the field of an operand of KIND at PLACE (tools/isagen/m68k.lisp's names)"
     (let ((suffix (case place (#\s "y") (#\d "x") (t (string place)))))
       (case kind
         ((#\+ #\- #\a #\d) (concatenate 'string "a" suffix))

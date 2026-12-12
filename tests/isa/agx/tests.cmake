@@ -32,12 +32,7 @@ agx_mesa_test(agx_kmd_layout XSPE_AGX_MESA_SRC
     ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${XSPE_CC_ARG} -DDRMINC=${XSPE_AGX_MESA_SRC}/include/drm-uapi
         "-DINPUT=${agx_in}"
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/agx_kmd_layout -P ${PROJECT_SOURCE_DIR}/tests/isa/i915/kmdlayout.cmake)
-# the committed gen/ against a fresh agxgen run
-if(XSPE_REGEN AND TARGET agxgen)
-    add_test(NAME agx_regen
-        COMMAND ${CMAKE_COMMAND} -DAGXGEN=$<TARGET_FILE:agxgen> "-DARGS=${XSPE_AGXGEN_ARGS}"
-            -DOUT=${CMAKE_CURRENT_BINARY_DIR}/agx_regen -DREF=${agx_src}/gen -P ${agx_t}/regen.cmake)
-endif()
+# gen/ against a fresh run of its generator: agx_<part>_regen (tools/isagen/sources.cmake)
 # the loop through Mesa: vkfill on Mesa's Asahi driver, answered by the guest lowered to C (agxshim.c); the hash
 # of the result is the evaluated guest's (agx_exec, the same N, MUL and ADD)
 find_program(XSPE_GLSLANG glslangValidator)

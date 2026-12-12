@@ -7,7 +7,7 @@
 ;;;; the Switch's. Its class tables (:methods, gen/methods.lisp: MAXWELL_B,
 ;;;; MAXWELL_COMPUTE_B, KEPLER_INLINE_TO_MEMORY_B, FERMI_TWOD_A,
 ;;;; MAXWELL_DMA_COPY_A) and its compute launch descriptor (:qmd, gen/qmd.lisp:
-;;;; QMD version 1.7) are made by tools/mxgen from NVIDIA's headers
+;;;; QMD version 1.7) are made by tools/isagen/mx.lisp from NVIDIA's headers
 ;;;; ([OPENGPUDOC]). The class of its channels (:gpfifo-class) is
 ;;;; MAXWELL_CHANNEL_GPFIFO_A, which nvdrv's characteristics give ([SCARLETNX]
 ;;;; src/nx/hle/services/nvdrv.c, gpu_characteristics, Eden's values).

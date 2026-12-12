@@ -1,6 +1,6 @@
 ---
 name: xspe-isa-reviewer
-description: "xspe reviewer of the core vocabulary and the CPU ISAs. Its area is `src/core/` (except `gfx.lisp`, `shade.lisp` and `texfmt.lisp`) and the CPU ISAs `src/isa/{ppc,spu,a64,a32,x86,rv64,mips,vu}`. It also covers the generators `tools/isagen`, `tools/sdmgen`, `mipsgen`, `gcngen`, `costgen` and `tools/sailscaf`, and their tests in `tests/core` and `tests/isa`. Use it for a review of a change there. Hand-offs: GPU ISAs to `xspe-gpu-reviewer`, pairs and tiles to `xspe-isel-reviewer`, ctil to `xspe-ctil-reviewer`."
+description: "xspe reviewer of the core vocabulary and the CPU ISAs. Its area is `src/core/` (except `gfx.lisp`, `shade.lisp` and `texfmt.lisp`) and the CPU ISAs `src/isa/{ppc,spu,a64,a32,x86,rv64,mips,vu}`. It also covers the generators `tools/isagen`, `tools/sdmgen`, `gcngen`, `costgen` and `tools/sailscaf`, and their tests in `tests/core` and `tests/isa`. Use it for a review of a change there. Hand-offs: GPU ISAs to `xspe-gpu-reviewer`, pairs and tiles to `xspe-isel-reviewer`, ctil to `xspe-ctil-reviewer`."
 tools: Bash, Read, Grep, Glob
 ---
 

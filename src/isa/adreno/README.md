@@ -8,7 +8,7 @@ between: the kit writes the command streams and the shader words itself, and a r
 the kernel's devices (msm DRM on Linux, KGSL on Android).
 
 Nothing here is typed from a manual: Qualcomm publishes no register or shader documentation. The facts
-come from Mesa's freedreno driver ([MESAFD], MIT), which describes both in XML; `tools/adrenogen` reads
+come from Mesa's freedreno driver ([MESAFD], MIT), which describes both in XML; `tools/isagen/adreno.lisp` reads
 the XML and writes `gen/`. Qualcomm's own kernel driver KGSL ([QCKGSL], GPL-2.0-only, facts only) is
 the cross-check for registers and packets; it has no shader ISA.
 
@@ -32,9 +32,8 @@ the cross-check for registers and packets; it has no shader ISA.
 
 ## Generating the tables
 
-`tools/adrenogen` (C99, built only with `-DXSPE_REGEN=ON`) reads Mesa's release tarball, which
-`cpmfile.json` pins (`mesa`, 26.3.1, SHA-512), through `tools/xmlr`, the XML reader it shares with
-`tools/isagen/vk.lisp`:
+`tools/isagen/adreno.lisp` (Lisp, run by ctil only with `-DXSPE_REGEN=ON`) reads Mesa's release tarball, which
+`cpmfile.json` pins (`mesa`, 26.3.1, SHA-512), through its own XML reader:
 
 * `src/freedreno/registers/adreno/a6xx.xml` and what it imports (rules-ng-ng): every enum, bitset,
   domain, register and array in the files' order, as `defadreno-*` forms. A form's `:chip (lo hi)` is the
@@ -634,6 +633,6 @@ register lookups and the packet opcodes resolve for, and the ir3 generation the 
 | `adreno_alujudge_a610`, `adreno_alujudge_a830` | REGEN mode with `XSPE_MESA_NIR_BUILD`: the semantics against NIR's constant folding, 124460 folds of 98 operations, each way Mesa writes an operation (`nirfold.c` links Mesa's libnir; `alujudge.lisp` judges) |
 | `adreno_ir3_a610`, `adreno_ir3_a830` | every leaf of every type, 16 words each with random fields (a sub-encoding's field gets a word of its type), through the run-time decoder: named right, written back in its case; 20000 random words: each one named is that leaf's and writes itself back; the encoder macro on add.f r1.x, r2.x, r3.x (40100004_000C0008, as ir3-disasm reads it) |
 | `lower_adreno` | the decoder and the headers lowered to C, on an a640's words |
-| `adreno_regen` | REGEN mode: `gen/` against a fresh adrenogen run |
+| `adreno_regen` | REGEN mode: `gen/` against a fresh run of its generator |
 | `adreno_mesa_a610`, `adreno_mesa_a830` | REGEN mode: Mesa's reference decodes, as above (`mesalog.c` reads the logs, `mesa.lisp` judges) |
 | `adreno_disasm_a610`, `adreno_disasm_a830` | REGEN mode with `XSPE_MESA_IR3_DISASM`: ir3-disasm on a word of every instruction (`words.lisp`, `disasm.cmake`) |

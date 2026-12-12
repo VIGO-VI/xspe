@@ -29,7 +29,7 @@ the rest (see "The boundary").
 |---|---|
 | `package.lisp`, `model.lisp`, `model/*.lisp` | the package, the model properties, the models |
 | `state.lisp` | the registers (R0-R15 and the second bank, SR, GBR, VBR, MACH/MACL, PR ...), exceptions, memory and its byte order, the address masks |
-| `defsh.lisp`, `gen/opcodes.lisp` | the encodings (generated from binutils by `tools/shgen`), `defsh` and its guards (delay slot, privilege) |
+| `defsh.lisp`, `gen/opcodes.lisp` | the encodings (generated from binutils by `tools/isagen/sh.lisp`), `defsh` and its guards (delay slot, privilege) |
 | `alu.lisp` | arithmetic, logic, compare, shifts, multiply, MAC, DIV0/DIV1 |
 | `move.lisp` | MOV in every addressing mode, MOVA, the cache hints |
 | `flow.lisp` | the branches (delayed and not), RTE, TRAPA, SLEEP, LDC/STC/LDS/STS |
@@ -133,7 +133,7 @@ SuperH recompiler (`src/rec`) back end, and no `XSPE_HOST=sh` build yet.
 
 ## Regenerating gen/
 
-`cmake -DXSPE_REGEN=ON` builds `tools/shgen` with binutils (cmake/deps.cmake)
+`cmake -DXSPE_REGEN=ON` builds `tools/isagen/sh.lisp` with binutils (cmake/deps.cmake)
 and the test `sh_regen`; `ninja sh-regen` rewrites `gen/opcodes.lisp`.
 
 ## Tests

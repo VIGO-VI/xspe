@@ -2,7 +2,7 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; The classes' methods come from NVIDIA's class headers ([OPENGPUDOC]):
-;;;; tools/mxgen writes them as DEFINE-MX-CLASS forms in gen/methods.lisp,
+;;;; tools/isagen/mx.lisp writes them as DEFINE-MX-CLASS forms in gen/methods.lisp,
 ;;;; which is committed and made again only with XSPE_REGEN. Each method
 ;;;; has its number (an index: the header's byte offset divided by 4), the
 ;;;; strides of its indices, and its fields with their named values. The
@@ -114,7 +114,7 @@
         (if (consp address) (first address) address))))
 
 (defmacro define-mx-class (engine class name header &rest methods)
-  "a class's methods, as tools/mxgen writes them from NVIDIA's header (the model's :methods, gen/methods.lisp or
+  "a class's methods, as tools/isagen/mx.lisp writes them from NVIDIA's header (the model's :methods, gen/methods.lisp or
    gen/ga10f.lisp); the class's number is the constant +CLASS-<ENGINE>+ (+class-3d+, +class-compute+, +class-i2m+,
    +class-2d+, +class-dma+)"
   (declare (ignore name header))
@@ -170,7 +170,7 @@
     (unless v (error "~S ~A ~A has no value ~A" engine method field name))
     (second v)))
 
-;; the fields of a compute class's launch descriptor (the QMD), as tools/mxgen --qmd writes them (gen/qmd.lisp):
+;; the fields of a compute class's launch descriptor (the QMD), as tools/isagen/mx.lisp --qmd writes them (gen/qmd.lisp):
 ;; NAME -> (hi lo (stride) (value n)...), bits of the descriptor's words (bit 32 w + b is bit b of word w)
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defvar *mx-qmd-fields* (make-hash-table :test 'equal))
@@ -179,7 +179,7 @@
         (error "the QMD has no field ~A (gen/qmd.lisp)" name))))
 
 (defmacro define-mx-qmd (engine header prefix &rest fields)
-  "a compute class's QMD fields, as tools/mxgen --qmd writes them from NVIDIA's header (gen/qmd.lisp)"
+  "a compute class's QMD fields, as tools/isagen/mx.lisp --qmd writes them from NVIDIA's header (gen/qmd.lisp)"
   (declare (ignore engine header prefix))
   `(eval-when (:compile-toplevel :load-toplevel :execute)
      (dolist (f ',fields) (setf (gethash (symbol-name (first f)) *mx-qmd-fields*) (rest f)))))
@@ -228,7 +228,7 @@
     (unless v (error "the QMD field ~A has no value ~A" name value))
     (second v)))
 
-;; the fields of the texture header (TIC) and the sampler (TSC), as tools/mxgen --tex writes them (gen/tex.lisp):
+;; the fields of the texture header (TIC) and the sampler (TSC), as tools/isagen/mx.lisp --tex writes them (gen/tex.lisp):
 ;; KIND (:tic-bl, :tic-pitch, :tic-1d, :tsc) and NAME -> (hi lo () (value n)...), bits of the descriptor's 8 words
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defvar *mx-tex-fields* (make-hash-table :test 'equal))
@@ -240,7 +240,7 @@
     (cdddr (mx-tex-find :tic-bl name))))
 
 (defmacro define-mx-tex (kind header prefix &rest fields)
-  "a texture header's or the sampler's fields, as tools/mxgen --tex writes them from NVIDIA's header (gen/tex.lisp)"
+  "a texture header's or the sampler's fields, as tools/isagen/mx.lisp --tex writes them from NVIDIA's header (gen/tex.lisp)"
   (declare (ignore header prefix))
   `(eval-when (:compile-toplevel :load-toplevel :execute)
      (dolist (f ',fields) (setf (gethash (list ,(symbol-name kind) (symbol-name (first f))) *mx-tex-fields*) (rest f)))))
@@ -258,7 +258,7 @@
     (unless v (error "the ~A field ~A has no value ~A" kind name value))
     (second v)))
 
-;; the fields of the shader program header (SPH), as tools/mxgen --sph writes them (gen/sph.lisp): KIND (:vtg the
+;; the fields of the shader program header (SPH), as tools/isagen/mx.lisp --sph writes them (gen/sph.lisp): KIND (:vtg the
 ;; vertex, tessellation and geometry programs' type 1, :ps the pixel programs' type 2, of version 3; :vtg4 and :ps4
 ;; of version 4) and NAME -> (hi lo (stride...) (value n)...), bits of the header's words (20 in version 3, 32 in 4)
 (eval-when (:compile-toplevel :load-toplevel :execute)
@@ -269,7 +269,7 @@
   (defun mx-sph-lo (kind name) (second (mx-sph-find kind name))))
 
 (defmacro define-mx-sph (kind header prefix &rest fields)
-  "a type of the shader program header's fields, as tools/mxgen --sph writes them from NVIDIA's header (gen/sph.lisp)"
+  "a type of the shader program header's fields, as tools/isagen/mx.lisp --sph writes them from NVIDIA's header (gen/sph.lisp)"
   (declare (ignore header prefix))
   `(eval-when (:compile-toplevel :load-toplevel :execute)
      (dolist (f ',fields) (setf (gethash (list ,(symbol-name kind) (symbol-name (first f))) *mx-sph-fields*) (rest f)))))

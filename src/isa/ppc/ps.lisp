@@ -4,7 +4,7 @@
 ;;;; Loaded for a model with the feature :paired-singles (gekko;
 ;;;; files.cmake), after fpu.lisp, whose operations it uses on each half.
 ;;;; The encodings come from binutils' opcode table (gen/ps.lisp, written by
-;;;; tools/ppcgen from opcodes/ppc-opc.c [BINUTILS]); the semantics are
+;;;; tools/isagen/ppc.lisp from opcodes/ppc-opc.c [BINUTILS]); the semantics are
 ;;;; [DOLPHIN]'s (Interpreter_Paired.cpp, Interpreter_LoadStorePaired.cpp),
 ;;;; written again here.
 ;;;;

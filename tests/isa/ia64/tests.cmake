@@ -10,13 +10,7 @@ xspe_eval_test(ia64_poulson ${XSPE_CORE} ${XSPE_LIB} ${ia64_poulson_l} ${ia64_t}
 xspe_ia64_options(${CMAKE_CURRENT_BINARY_DIR}/ia64_options.lisp hardware physical)
 xspe_ia64_files(ia64_options_l tukwila ${CMAKE_CURRENT_BINARY_DIR}/ia64_options.lisp)
 xspe_eval_test(ia64_options ${XSPE_CORE} ${XSPE_LIB} ${ia64_options_l} ${ia64_t}/run.lisp ${ia64_t}/options.lisp)
-# the regenerated table equals the committed one (tools/ia64gen)
-if(XSPE_REGEN AND TARGET ia64gen)
-    add_test(NAME ia64_regen
-        COMMAND ${CMAKE_COMMAND} -DIA64GEN=$<TARGET_FILE:ia64gen> "-DARGS=${XSPE_IA64GEN_ARGS}"
-            -DREF=${PROJECT_SOURCE_DIR}/src/isa/ia64/gen/opcodes.lisp -DOUT=${CMAKE_CURRENT_BINARY_DIR}/ia64_regen
-            -P ${ia64_t}/regen.cmake)
-endif()
+# gen/opcodes.lisp against a fresh run of its generator: ia64_regen (tools/isagen/sources.cmake)
 # programs assembled from qemu/*.s, run in a reference user-mode emulator and in xspe (qemu/qemu.cmake):
 # registered only with an IA-64 binutils and a reference, each found in PATH or given as the cache variable
 # (-DXSPE_IA64_AS=/path/to/ia64-linux-gnu-as ...). XSPE_IA64_QEMU: qemu-ia64 (bsd-user or linux-user);

@@ -10,7 +10,7 @@ See [docs/isa.md](../../../docs/isa.md) for the general recipe.
 
 * **Encodings:** generated from GNU binutils' opcode table [BINUTILS], as
   pspdev's binutils carries it with the Allegrex's VFPU [PSPBINUTILS] (with
-  `vfpu.h`, its fields), by `tools/mipsgen` into `gen/opcodes.lisp`
+  `vfpu.h`, its fields), by `tools/isagen/mips.lisp` into `gen/opcodes.lisp`
   (committed): 816 encodings, 152 of them the R3000A's (MIPS I), 439 the
   R5900's (MIPS III and the EE's MMI, VU0 macro mode, its FPU), 233 the
   VR4300's (MIPS III, target `vr4300:3`), 425 the Allegrex's (MIPS II,
@@ -167,7 +167,7 @@ Opcodes"; compiled code has them zero).
   `fpu.lisp` replaces the R5900's entry with a `defmipsenc` citing the
   manual and PCSX2's interpreter and disassembler. binutils' name for the
   R5900's `cvt.w.s` is `trunc.w.s` (kept, assembled as `cvt.w.s`).
-* **Field names** are mipsgen's: in `vdiv`/`vrsqrt`/`vsqrt` the field
+* **Field names** are the generator's: in `vdiv`/`vrsqrt`/`vsqrt` the field
   called `fsf` (bits 24..23) is the manual's ftf (ft's lane) and `bc` (bits
   22..21) the manual's fsf (fs's lane).
 * **The adder** of the FPU and of the VUs aligns the smaller operand
@@ -363,9 +363,9 @@ machine's COP0 registers (src/sys/n64).
 Model `allegrex` (`model/allegrex.lisp`: MIPS II, `:xlen 32`, little-endian, no load delay), the PSP's
 CPU and its Media Engine's. Not a default model: its own tests (`mips_alx*`), over the flat memory.
 
-* **Encodings:** binutils' `allegrex` target (`INSN_ALLEGREX`, `tools/mipsgen` `-t allegrex:2:INSN_ALLEGREX`):
+* **Encodings:** binutils' `allegrex` target (`INSN_ALLEGREX`, `tools/isagen/mips.lisp` `-t allegrex:2:INSN_ALLEGREX`):
   425 encodings, 267 of them the VFPU's (pspdev's entries, `?` operands named for their `VF_BITCNT_`
-  widths: `vd`, `vs`, `vt`, `vml`/`vmh` ...; one instruction per vector size). mipsgen takes an entry whose ASE column is set when the target's own flag names it
+  widths: `vd`, `vs`, `vt`, `vml`/`vmh` ...; one instruction per vector size). The generator takes an entry whose ASE column is set when the target's own flag names it
   (`ror`/`rorv`, SmartMIPS' and the Allegrex's), which changes no other model's table.
 * **Shared, not copied:** MIPS I from `mips1.lisp` (with the R3000A's `mult`, `multu`, `div` and `lwr`,
   the 32-bit ones), MIPS II's branch-likely, `movz`, `movn` and `sync` from `mips3.lisp`, coprocessor 1's
@@ -447,6 +447,6 @@ cmake --build build --target mips-regen && git diff src/isa/mips/gen
 ```
 
 A new model's target is added to `XSPE_MIPSGEN_ARGS`
-(`tools/mipsgen/CMakeLists.txt`) as `name:ISA-level[:binutils CPU flag]`.
+(`tools/isagen/mips.lisp/CMakeLists.txt`) as `name:ISA-level[:binutils CPU flag]`.
 The test `mips_regen` (REGEN mode only) requires the committed file to
 match a fresh run.

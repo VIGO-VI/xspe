@@ -56,13 +56,7 @@ ctil_golden(ppu_ps_bus --eval ${XSPE_GOLDEN_DIR}/ppu_ps.out
     ${XSPE_CORE} ${PPU_G32_BUS} ${PPU_T}/harness.lisp ${PPU_T}/ps.lisp)
 # a machine's own definitions of the accesses, in its own package, are the ones the CPU calls
 xspe_eval_test(ppu_busmachine ${XSPE_CORE} ${PPU_G32_BUS} ${PPU_T}/busmachine.lisp)
-# the committed src/isa/ppc/gen against a fresh run of the generator (tools/ppcgen)
-if(XSPE_REGEN AND TARGET ppcgen)
-    add_test(NAME ppc_regen
-        COMMAND ${CMAKE_COMMAND} -DPPCGEN=$<TARGET_FILE:ppcgen> "-DARGS=${XSPE_PPCGEN_ARGS}"
-            -DOUT=${CMAKE_CURRENT_BINARY_DIR}/ppcgen -DREF=${PROJECT_SOURCE_DIR}/src/isa/ppc/gen/ps.lisp
-            -P ${PPU_T}/regen.cmake)
-endif()
+# gen/ps.lisp against a fresh run of its generator: ppc_regen (tools/isagen/sources.cmake)
 # the results Book I leaves undefined: the Cell's where a PS3 shows them, else undefined
 xspe_eval_test(ppu_undef ${XSPE_CORE} ${XSPE_PPC} ${PPU_T}/harness.lisp ${PPU_T}/undef.lisp)
 xspe_eval_test(ppu_undef_le ${XSPE_CORE} ${PPU_LE} ${PPU_T}/harness.lisp ${PPU_T}/undef.lisp)

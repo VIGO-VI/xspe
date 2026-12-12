@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Adreno (src/isa/adreno): the tables, ir3's decoder and encoder, the packet headers, on the a610 model (a6xx)
 # and on the a830 (a8xx), whatever XSPE_ADRENO_MODEL the build loads. In REGEN mode (Mesa's tarball fetched):
-# the committed gen/ against a fresh adrenogen run, and everything judged by Mesa's own reference decodes of
+# the committed gen/ against a fresh run of its generator, and everything judged by Mesa's own reference decodes of
 # real command streams and its a6xx format table; with XSPE_MESA_IR3_DISASM, by its ir3-disasm on a word of
 # every instruction too; with XSPE_MESA_NIR_BUILD, ir3's ALU semantics by NIR's constant folding.
 set(adreno_t ${CMAKE_CURRENT_LIST_DIR})
@@ -166,10 +166,8 @@ foreach(m a610 a830)
         COMMENT "the raw present in an app's window, C for the ${m} model")
     add_custom_target(adreno_presentwin_${m} DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/adreno_presentwin_${m}.c)
 endforeach()
-if(XSPE_REGEN AND TARGET adrenogen)
-    add_test(NAME adreno_regen
-        COMMAND ${CMAKE_COMMAND} -DADRENOGEN=$<TARGET_FILE:adrenogen> "-DARGS=${XSPE_ADRENOGEN_ARGS}"
-            -DOUT=${CMAKE_CURRENT_BINARY_DIR}/adreno_regen -DREF=${adreno_src}/gen -P ${adreno_t}/regen.cmake)
+if(XSPE_REGEN AND XSPE_MESA_DIR)
+    # gen/ against a fresh run of its generator: adreno_<part>_regen (tools/isagen/sources.cmake)
     # Mesa's reference decodes: a630 and a640 streams for the a6xx, a840 ones for the a8xx
     set(adreno_ref ${XSPE_MESA_DIR}/src/freedreno/tests/reference)
     set(adreno_logs_a610 ${adreno_ref}/fd-clouds.log

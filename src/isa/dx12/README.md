@@ -47,7 +47,7 @@ the program pair first: `dxilspv` and `dx12vk` on Vulkan, `dxilrdna` and
 
 ## Generation (`tools/isagen/dx12.lisp/`)
 
-- `tools/isagen/dx12.lisp` (C99, built under `-DXSPE_REGEN=ON`) parses
+- `tools/isagen/dx12.lisp` (Lisp, run by ctil under `-DXSPE_REGEN=ON`) parses
   `directx/{dxgiformat,dxgicommon,d3dcommon,d3d12}.idl` from the pinned
   `directx-headers` package in `cpmfile.json` and emits all six files in
   `src/isa/dx12/gen/` cross-platform (target `dx12_gen`).

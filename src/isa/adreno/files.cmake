@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Qualcomm's Adreno GPUs (src/isa/adreno/README.md): the register database and ir3's encodings, generated
-# from Mesa's freedreno XML (gen/, tools/adrenogen), their lookups (defregs.lisp, defir3.lisp), the packet
+# from Mesa's freedreno XML (gen/, tools/isagen/adreno.lisp), their lookups (defregs.lisp, defir3.lisp), the packet
 # headers (pm4.lisp), ir3's decoder and encoder (ir3.lisp), its ALU semantics (alu.lisp), the formats
 # (format.lisp), the a6xx as an abstract graphics host (host.lisp), the UBWC layout (ubwc.lisp), the
 # kernel's devices (kmd.lisp: msm DRM, KGSL; the resolute tools/ctil/resolute/adreno), the raw present writer

@@ -2,14 +2,14 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; The encodings come from GNU binutils' IA-64 tables (opcodes/ia64-opc-*.c
-;;;; and bfd/cpu-ia64-opc.c [BINUTILS]) through tools/ia64gen, one line per
+;;;; and bfd/cpu-ia64-opc.c [BINUTILS]) through tools/isagen/ia64.lisp, one line per
 ;;;; encoding:
 ;;;;
 ;;;;   (defia64enc adds "00- 1000 s:1 10 0 imm6d:6 r3:7 imm7b:7 r1:7 qp:6" :type :a
 ;;;;     :ops (:r1 :imm14 :r3) :syntax "adds r1=imm14,r3" :also ("mov r1=r3"))
 ;;;;
 ;;;; DEFIA64ENC only records it. The word is 44 bits: the unit the slot is
-;;;; decoded for, then the 41-bit slot (exec.lisp, tools/ia64gen/ia64gen.c).
+;;;; decoded for, then the 41-bit slot (exec.lisp, tools/isagen/ia64.lisp).
 ;;;; The semantics name the encodings by binutils' mnemonic: its base (the
 ;;;; text before the first dot) and its completers (the rest, as keywords),
 ;;;; and by their operand kinds:

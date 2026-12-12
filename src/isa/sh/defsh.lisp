@@ -2,7 +2,7 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; The encodings come from GNU binutils' opcode table (opcodes/sh-opc.h
-;;;; [BINUTILS]) through tools/shgen, one line per encoding and set of
+;;;; [BINUTILS]) through tools/isagen/sh.lisp, one line per encoding and set of
 ;;;; models,
 ;;;;
 ;;;;   (defshenc add.m.n "0011 n:4 m:4 1100" :in (:sh1 :sh2 :sh3 :sh4)

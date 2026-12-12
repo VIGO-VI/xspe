@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Intel's GPUs (src/isa/i915): the genxml tables and the EU's encodings on every model (one a generation, gen 4 to
 # Xe3P), and the kernel's interface, whatever XSPE_I915_MODEL the build loads. In REGEN mode (Mesa's tarball
-# fetched): the committed gen/ against a fresh i915gen run, every command's, struct's and register's packing
+# fetched): the committed gen/ against a fresh run of its generator, every command's, struct's and register's packing
 # against Mesa's own pack functions (gen_pack_header.py's), and kmd.lisp against Mesa's i915_drm.h.
 set(i915_t ${CMAKE_CURRENT_LIST_DIR})
 set(i915_src ${PROJECT_SOURCE_DIR}/src/isa/i915)
@@ -83,10 +83,8 @@ target_link_libraries(i915_filldev PRIVATE m pthread)
 foreach(r cmd field fit enum op)
     xspe_eval_test(i915_refuse_${r} ${XSPE_CORE} ${XSPE_I915_CFL} ${i915_t}/refuse-${r}.lisp)
 endforeach()
-if(XSPE_REGEN AND TARGET i915gen)
-    add_test(NAME i915_regen
-        COMMAND ${CMAKE_COMMAND} -DI915GEN=$<TARGET_FILE:i915gen> "-DARGS=${XSPE_I915GEN_ARGS}"
-            -DOUT=${CMAKE_CURRENT_BINARY_DIR}/i915_regen -DREF=${i915_src}/gen -P ${i915_t}/regen.cmake)
+if(XSPE_REGEN AND XSPE_MESA_DIR)
+    # gen/ against a fresh run of its generator: i915_<part>_regen (tools/isagen/sources.cmake)
     # kmd.lisp's structs, numbers and constants against Mesa's i915_drm.h and drm.h, on this host's OS
     add_test(NAME i915_kmd_layout
         COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/i915_kmd_layout.rsp ${XSPE_CC_ARG} -DDRMINC=${XSPE_MESA_DIR}/include/drm-uapi

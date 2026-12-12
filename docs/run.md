@@ -22,6 +22,7 @@
 * [Window, pad and audio](#window-pad-and-audio)
 * [Video out](#video-out)
 * [Network](#network)
+* [The file host](#the-file-host)
 * [Scripted input](#scripted-input)
 * [Save states](#save-states)
 * [Dumps for debugging](#dumps-for-debugging)
@@ -850,6 +851,28 @@ On `lan` and `host`, each socket of the console is a host socket (`src/lib/netho
   Its address is the host's interface's, or 127.0.0.N with the first N that no other console on this host has
   (the Switch's `--ldn-addr loop`, for several consoles on one host). A bind of the game's socket to 0.0.0.0 then
   binds that address. On `loop` and `off` a scan finds nothing.
+
+## The file host
+
+`-DXSPE_FILE_HOST=` chooses how the kit reads a host file that the run opened: the image, the ROM, the ELF
+(`host_file_read`). It is a host option (`cmake/switch.cmake`): one form a build, and a run never changes it. The
+guest's own file system (`host_fs_*`) and the writes are not in it: they stay `read`, `write` and `pwrite`.
+
+| Value | Platforms | What a read is |
+| --- | --- | --- |
+| `pread` | unix, Windows, Android | `pread(2)` for each piece, or `ReadFile` at an offset on Windows |
+| `mmap` | unix, Windows, Android | the file mapped at its first read (`mmap(2)`, or `CreateFileMapping` on Windows), and each piece a copy from the map: no system call for a read. A write of the file drops the map |
+| `io_uring_raw` | Linux 5.6 | the pieces of a read as `IORING_OP_READ`, all submitted by one `io_uring_enter` that waits for them, by the raw system calls (`unix/uring.h`, the network's ring code) |
+| `io_uring_lib` | Linux 5.6 | the same by liburing |
+| `io_uring` | Linux | `io_uring_raw`, else `io_uring_lib` |
+| `iocp` | Windows | the image opened `FILE_FLAG_OVERLAPPED`, joined to one I/O completion port: the pieces issued together, and their completions taken by `GetQueuedCompletionStatusEx`. A file that the kit made is not overlapped, and is read as in `pread` |
+| `int21` | DOS | DOS's own reads (`dos/dos.c`) |
+| `auto` | | `io_uring` when the kernel allows it (the probe of the network host), `iocp` on Windows, `mmap` on another unix, `int21` on DOS |
+
+A read is a batch of pieces next to each other in the file: one piece, or one piece for each page where guest
+memory is mapped page by page. A map, a ring or a port that the host refuses is said once, and each read then
+fails. The Windows forms are built with mingw-w64 alone: UNVERIFIED, as no run on Windows tested them. The tests
+`lib_filerd_<form>` read a file of their own in each form that the machine can run.
 
 ## Scripted input
 

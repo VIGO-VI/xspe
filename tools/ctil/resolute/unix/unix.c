@@ -180,6 +180,7 @@ static int host_fd[HOST_FILE_MAX]; /* each the host descriptor + 1, 0 when free 
 static int CTIL_N(argc);
 static char **CTIL_N(argv);
 static char last_opened[4096]; /* the host file opened last: the image a disc key is for */
+#include "filerd.h"             /* the reads' form (XSPE_FILE_HOST) */
 
 /* the LEN guest bytes at EA as a NUL-terminated string in BUF; 0 if too long */
 static char *guest_string(uint32_t ea, uint32_t len, char *buf, size_t size)
@@ -257,8 +258,10 @@ int64_t CTIL_N(host_file_write)(uint32_t h, uint64_t off, uint32_t ea, uint32_t 
 		}
 		done += chunk;
 	}
-	if (done > 0)
+	if (done > 0) {
 		dir_cache_bump();
+		filerd_forget(h); /* a map of the file holds its old bytes past its old end */
+	}
 	return (int64_t)done;
 }
 
@@ -451,26 +454,34 @@ int64_t CTIL_N(host_file_read)(uint32_t h, uint64_t off, uint32_t ea, uint32_t n
 		return -4;
 	if (n > room)
 		n = (uint32_t)room;
+	/* the read as a batch of pieces (filerd.h): one, or one a page where guest memory is mapped page by page */
 	while (done < n) {
-		uint32_t at = (uint32_t)(ea + done);
-		size_t step = (size_t)(n - done);
-		uint8_t *dst;
-		ssize_t k;
+		struct filerd_piece piece[FILERD_BATCH];
+		unsigned count = 0;
+		uint64_t want = 0;
+		int64_t got;
+		while (count < FILERD_BATCH && done + want < n) {
+			uint32_t at = (uint32_t)(ea + done + want), step = (uint32_t)(n - done - want);
 #if CTIL_SOFT_ALIAS
-		if (__atomic_load_n(&CTIL_N(fmem_soft), __ATOMIC_ACQUIRE) != NULL) {
-			size_t page_rem = 4096u - (at & 4095u);
-			if (step > page_rem)
-				step = page_rem;
-			dst = CTIL_N(mem_at)(at);
-		} else
+			if (__atomic_load_n(&CTIL_N(fmem_soft), __ATOMIC_ACQUIRE) != NULL) {
+				uint32_t page_rem = 4096u - (at & 4095u);
+				if (step > page_rem)
+					step = page_rem;
+				piece[count].dst = CTIL_N(mem_at)(at);
+			} else
 #endif
-			dst = CTIL_N(mem) + at;
-		k = pread(fd, dst, step, (off_t)(off + done));
-		if (k < 0)
+				piece[count].dst = CTIL_N(mem) + at;
+			piece[count].off = off + done + want;
+			piece[count].len = step;
+			want += step;
+			count++;
+		}
+		got = filerd_batch(h, fd, piece, count);
+		if (got < 0)
 			return -5;
-		if (k == 0)
+		if (got == 0)
 			break;
-		done += (uint64_t)k;
+		done += (uint64_t)got;
 	}
 	return (int64_t)done;
 }
@@ -480,6 +491,7 @@ int32_t CTIL_N(host_file_close)(uint32_t h)
 	int fd = host_file_fd(h);
 	if (fd < 0)
 		return -4;
+	filerd_forget(h);
 	close(fd);
 	host_fd[h] = 0;
 	return 0;

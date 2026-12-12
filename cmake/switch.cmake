@@ -387,6 +387,35 @@ else()
 endif()
 xspe_switch(net-host VAR XSPE_NET_HOST_ON DEFAULT ${xspe_net_on}
     DOC "the host's network is in the build (XSPE_NET_HOST not none): --net lan and --net host open host sockets (src/lib/nethost.lisp); without it a run has loop and off alone")
+# The file host (docs/run.md, "The file host"): how the resolute reads a host file that the run opened (host_file_read:
+# the image, the ROM, the ELF), one form a build (tools/ctil/resolute/unix/filerd.h, win32/filerd.h). pread: one
+# pread(2) a piece, or ReadFile at an offset on Windows. mmap: the file mapped at its first read (mmap(2), or
+# CreateFileMapping on Windows), each read a copy from the map. io_uring_raw: the pieces of a read as IORING_OP_READ
+# (Linux 5.6), one io_uring_enter for all of them, by the raw system calls (unix/uring.h, shared with the network's
+# poll); io_uring_lib: the same by liburing. iocp: the image opened overlapped on Windows, its pieces issued together
+# and their completions taken from one I/O completion port. int21: DOS's own reads (dos/dos.c). io_uring:
+# io_uring_raw, else io_uring_lib. auto: io_uring when the kernel allows it, iocp on Windows, mmap elsewhere, DOS's
+# int21. The user's choices of 2026-12-11. The kernel's io_uring and liburing are the network host's probes above.
+if(NOT xspe_net_uring_kernel)
+    foreach(h io_uring_raw io_uring_lib)
+        set(XSPE_HOST_AVAIL_XSPE_FILE_HOST_${h} OFF)
+        set(XSPE_HOST_WHY_XSPE_FILE_HOST_${h} "a kernel that allows io_uring (kernel.io_uring_disabled is ${xspe_uring_off})")
+    endforeach()
+elseif(NOT XSPE_LIBURING_FOUND)
+    set(XSPE_HOST_AVAIL_XSPE_FILE_HOST_io_uring_lib OFF)
+    set(XSPE_HOST_WHY_XSPE_FILE_HOST_io_uring_lib "liburing (pkg-config finds none)")
+endif()
+xspe_host_option(XSPE_FILE_HOST auto
+    "how a host file that the run opened is read (the default: auto, the platform's best)"
+    ROWS
+    "pread|unix,android|pread(2) a piece, or ReadFile at an offset on Windows (filerd.h)"
+    "mmap|unix,android|the file mapped at its first read, each read a copy (mmap(2), or CreateFileMapping on Windows)"
+    "io_uring_raw|unix:Linux|a read's pieces as IORING_OP_READ, one io_uring_enter, by the raw system calls (unix/uring.h)"
+    "io_uring_lib|unix:Linux|the same by liburing"
+    "io_uring|=io_uring_raw,io_uring_lib|io_uring: the raw system calls, else liburing"
+    "iocp|unix:Windows|the image overlapped, its pieces issued together, completions from one I/O completion port"
+    "int21|dos|DOS's own reads (dos/dos.c)"
+    "auto|=io_uring_raw,io_uring_lib,iocp,mmap,int21|the platform's best that builds")
 # The audio host (docs/audio.md, "Hosts" and "Synth hosts"): one a build, chosen here and never at run time, as
 # the GPU host is; only its code is compiled into the kit (cmake/kit.cmake, cmake/dosplat.cmake), and the
 # resolute calls it with no indirection (tools/ctil/resolute/unix/pcmhost.h). The table: a value, the platforms

@@ -25,16 +25,16 @@
 #if defined(CTIL_NET_IO_URING_RAW) || defined(CTIL_NET_IO_URING_LIB)
 
 #if defined(CTIL_NET_IO_URING_RAW)
-#include <linux/io_uring.h>
-#include <sys/mman.h>
-#include <sys/syscall.h>
+#define CTIL_URING_RAW
 #else
-#include <liburing.h>
+#define CTIL_URING_LIB
 #endif
 #include <stdio.h>
+#include "uring.h"
 
 #define NETPOLL_SQ 512u /* two a handle: a poll and a removal */
 
+static struct uring np_ring;
 static uint8_t np_flight[NET_MAX];  /* 1: a poll of this handle is in flight */
 static uint16_t np_mask[NET_MAX];   /* the events of the poll in flight */
 static uint16_t np_ready[NET_MAX];  /* the events its completion gave, not yet reported */
@@ -43,61 +43,9 @@ static int np_state;                /* 0: no ring yet, 1: the ring, -1: the kern
 
 static uint64_t np_data(uint32_t h) { return ((uint64_t)np_gen[h] << 16) | h; }
 
-#if defined(CTIL_NET_IO_URING_RAW)
-static struct {
-	int fd;
-	unsigned *sq_head, *sq_tail, *sq_mask, *sq_array, *cq_head, *cq_tail, *cq_mask;
-	struct io_uring_sqe *sqes;
-	struct io_uring_cqe *cqes;
-	unsigned queued;
-} np_ring;
-
-static int np_open(void)
-{
-	struct io_uring_params p;
-	void *sq, *cq;
-	size_t sq_len, cq_len;
-	memset(&p, 0, sizeof p);
-	np_ring.fd = (int)syscall(__NR_io_uring_setup, NETPOLL_SQ, &p);
-	if (np_ring.fd < 0)
-		return -errno;
-	sq_len = p.sq_off.array + p.sq_entries * sizeof(unsigned);
-	cq_len = p.cq_off.cqes + p.cq_entries * sizeof(struct io_uring_cqe);
-	sq = mmap(NULL, sq_len, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_POPULATE, np_ring.fd, IORING_OFF_SQ_RING);
-	cq = mmap(NULL, cq_len, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_POPULATE, np_ring.fd, IORING_OFF_CQ_RING);
-	np_ring.sqes = mmap(NULL, p.sq_entries * sizeof(struct io_uring_sqe), PROT_READ | PROT_WRITE,
-	                    MAP_SHARED | MAP_POPULATE, np_ring.fd, IORING_OFF_SQES);
-	if (sq == MAP_FAILED || cq == MAP_FAILED || np_ring.sqes == MAP_FAILED) {
-		close(np_ring.fd);
-		return -ENOMEM;
-	}
-	np_ring.sq_head = (unsigned *)((char *)sq + p.sq_off.head);
-	np_ring.sq_tail = (unsigned *)((char *)sq + p.sq_off.tail);
-	np_ring.sq_mask = (unsigned *)((char *)sq + p.sq_off.ring_mask);
-	np_ring.sq_array = (unsigned *)((char *)sq + p.sq_off.array);
-	np_ring.cq_head = (unsigned *)((char *)cq + p.cq_off.head);
-	np_ring.cq_tail = (unsigned *)((char *)cq + p.cq_off.tail);
-	np_ring.cq_mask = (unsigned *)((char *)cq + p.cq_off.ring_mask);
-	np_ring.cqes = (struct io_uring_cqe *)((char *)cq + p.cq_off.cqes);
-	return 0;
-}
-
-static struct io_uring_sqe *np_sqe(void)
-{
-	unsigned tail = *np_ring.sq_tail + np_ring.queued, head = __atomic_load_n(np_ring.sq_head, __ATOMIC_ACQUIRE);
-	struct io_uring_sqe *e;
-	if (tail - head >= NETPOLL_SQ)
-		return NULL;
-	e = &np_ring.sqes[tail & *np_ring.sq_mask];
-	memset(e, 0, sizeof *e);
-	np_ring.sq_array[tail & *np_ring.sq_mask] = tail & *np_ring.sq_mask;
-	np_ring.queued++;
-	return e;
-}
-
 static int np_add(int fd, uint32_t h, uint16_t events)
 {
-	struct io_uring_sqe *e = np_sqe();
+	struct io_uring_sqe *e = uring_sqe(&np_ring);
 	if (!e)
 		return 0;
 	e->opcode = IORING_OP_POLL_ADD;
@@ -109,7 +57,7 @@ static int np_add(int fd, uint32_t h, uint16_t events)
 
 static void np_remove(uint64_t data)
 {
-	struct io_uring_sqe *e = np_sqe();
+	struct io_uring_sqe *e = uring_sqe(&np_ring);
 	if (!e)
 		return;
 	e->opcode = IORING_OP_POLL_REMOVE;
@@ -118,78 +66,10 @@ static void np_remove(uint64_t data)
 	e->user_data = ~(uint64_t)0; /* its own completion: dropped */
 }
 
-static int np_submit(void)
-{
-	unsigned n = np_ring.queued;
-	long r;
-	if (n == 0)
-		return 0;
-	__atomic_store_n(np_ring.sq_tail, *np_ring.sq_tail + n, __ATOMIC_RELEASE);
-	np_ring.queued = 0;
-	r = syscall(__NR_io_uring_enter, np_ring.fd, n, 0u, 0u, NULL, (size_t)0);
-	return r < 0 ? -errno : 0;
-}
-
-/* each completion: its user data and result to F */
-#define NP_EACH_CQE(DATA, RES, BODY)                                                                               \
-	do {                                                                                                           \
-		unsigned head_ = *np_ring.cq_head, tail_ = __atomic_load_n(np_ring.cq_tail, __ATOMIC_ACQUIRE);          \
-		for (; head_ != tail_; head_++) {                                                                      \
-			struct io_uring_cqe *c_ = &np_ring.cqes[head_ & *np_ring.cq_mask];                                  \
-			uint64_t DATA = c_->user_data;                                                                     \
-			int32_t RES = c_->res;                                                                             \
-			BODY                                                                                               \
-		}                                                                                                      \
-		__atomic_store_n(np_ring.cq_head, head_, __ATOMIC_RELEASE);                                           \
-	} while (0)
-
-#else /* liburing */
-static struct io_uring np_ring;
-
-static int np_open(void) { return io_uring_queue_init(NETPOLL_SQ, &np_ring, 0); }
-
-static int np_add(int fd, uint32_t h, uint16_t events)
-{
-	struct io_uring_sqe *e = io_uring_get_sqe(&np_ring);
-	if (!e)
-		return 0;
-	io_uring_prep_poll_add(e, fd, events);
-	io_uring_sqe_set_data64(e, np_data(h));
-	return 1;
-}
-
-static void np_remove(uint64_t data)
-{
-	struct io_uring_sqe *e = io_uring_get_sqe(&np_ring);
-	if (!e)
-		return;
-	io_uring_prep_poll_remove(e, data);
-	io_uring_sqe_set_data64(e, ~(uint64_t)0);
-}
-
-static int np_submit(void)
-{
-	int r = io_uring_submit(&np_ring);
-	return r < 0 ? r : 0;
-}
-
-#define NP_EACH_CQE(DATA, RES, BODY)                                                                               \
-	do {                                                                                                           \
-		struct io_uring_cqe *c_;                                                                               \
-		unsigned head_, seen_ = 0;                                                                             \
-		io_uring_for_each_cqe(&np_ring, head_, c_) {                                                           \
-			uint64_t DATA = io_uring_cqe_get_data64(c_);                                                       \
-			int32_t RES = c_->res;                                                                             \
-			BODY seen_++;                                                                                      \
-		}                                                                                                      \
-		io_uring_cq_advance(&np_ring, seen_);                                                                  \
-	} while (0)
-#endif
-
 static int np_ready_ring(void)
 {
 	if (np_state == 0) {
-		int r = np_open();
+		int r = uring_open(&np_ring, NETPOLL_SQ);
 		np_state = r == 0 ? 1 : -1;
 		if (r != 0)
 			fprintf(stderr, "net: XSPE_NET_HOST is io_uring, and this kernel refuses io_uring (%d): the host's "
@@ -201,7 +81,7 @@ static int np_ready_ring(void)
 /* the completions read: each handle's ready bits */
 static void np_reap(void)
 {
-	NP_EACH_CQE(data, res, {
+	URING_EACH_CQE(&np_ring, data, res, {
 		uint32_t h = (uint32_t)(data & 0xFFFFu);
 		if (data != ~(uint64_t)0 && h < NET_MAX && (uint16_t)(data >> 16) == np_gen[h] && np_flight[h]) {
 			np_flight[h] = 0;
@@ -245,7 +125,7 @@ static int netpoll_run(struct pollfd *p, const uint32_t *hs, uint32_t count)
 			np_mask[h] = (uint16_t)p[i].events;
 		}
 	}
-	if ((r = np_submit()) < 0)
+	if ((r = uring_submit(&np_ring, 0)) < 0)
 		return r;
 	np_reap();
 	for (uint32_t i = 0; i < count; i++) {

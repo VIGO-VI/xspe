@@ -1485,6 +1485,7 @@ static HANDLE host_handles[HOST_FILE_MAX] = {
 	INVALID_HANDLE_VALUE, INVALID_HANDLE_VALUE, INVALID_HANDLE_VALUE, INVALID_HANDLE_VALUE
 };
 static char last_opened[4096];
+#include "filerd.h" /* the reads' form (XSPE_FILE_HOST) */
 
 int32_t CTIL_N(host_file_open)(uint32_t path, uint32_t len)
 {
@@ -1498,9 +1499,13 @@ int32_t CTIL_N(host_file_open)(uint32_t path, uint32_t len)
 	if (h == HOST_FILE_MAX)
 		return -6;
 	fh = win32_create_file(name, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING,
-			       FILE_ATTRIBUTE_NORMAL, NULL);
+			       FILE_ATTRIBUTE_NORMAL | FILERD_OPEN_FLAGS, NULL);
 	if (fh == INVALID_HANDLE_VALUE)
 		return -1;
+	if (filerd_opened((uint32_t)h, fh) != 0) {
+		CloseHandle(fh);
+		return -1;
+	}
 	host_handles[h] = fh;
 	snprintf(last_opened, sizeof last_opened, "%s", name);
 	return h;
@@ -1575,31 +1580,32 @@ int64_t CTIL_N(host_file_read)(uint32_t h, uint64_t off, uint32_t ea, uint32_t n
 		return -4;
 	if (n > room)
 		n = (uint32_t)room;
+	/* the read as a batch of pieces (filerd.h): one, or one a page where guest memory is mapped page by page */
 	while (done < n) {
-		uint32_t at = (uint32_t)(ea + done);
-		uint32_t step = n - (uint32_t)done;
-		uint64_t cur_off = off + done;
-		OVERLAPPED ov;
-		DWORD got = 0;
-		uint8_t *dst;
+		struct filerd_piece piece[FILERD_BATCH];
+		unsigned count = 0;
+		uint64_t want = 0;
+		int64_t got;
+		while (count < FILERD_BATCH && done + want < n) {
+			uint32_t at = (uint32_t)(ea + done + want), step = (uint32_t)(n - done - want);
 #if CTIL_SOFT_ALIAS
-		if (__atomic_load_n(&CTIL_N(fmem_soft), __ATOMIC_ACQUIRE) != NULL) {
-			uint32_t page_rem = 4096u - (at & 4095u);
-			if (step > page_rem)
-				step = page_rem;
-			dst = CTIL_N(mem_at)(at);
-		} else
+			if (__atomic_load_n(&CTIL_N(fmem_soft), __ATOMIC_ACQUIRE) != NULL) {
+				uint32_t page_rem = 4096u - (at & 4095u);
+				if (step > page_rem)
+					step = page_rem;
+				piece[count].dst = CTIL_N(mem_at)(at);
+			} else
 #endif
-			dst = CTIL_N(mem) + at;
-		mem_ensure_committed(dst, step);
-		memset(&ov, 0, sizeof ov);
-		ov.Offset = (DWORD)(cur_off & 0xFFFFFFFFu);
-		ov.OffsetHigh = (DWORD)(cur_off >> 32);
-		if (!ReadFile(fh, dst, (DWORD)step, &got, &ov)) {
-			if (GetLastError() == ERROR_HANDLE_EOF)
-				break;
-			return -5;
+				piece[count].dst = CTIL_N(mem) + at;
+			mem_ensure_committed(piece[count].dst, step);
+			piece[count].off = off + done + want;
+			piece[count].len = step;
+			want += step;
+			count++;
 		}
+		got = filerd_batch(h, fh, piece, count);
+		if (got < 0)
+			return -5;
 		if (got == 0)
 			break;
 		done += (uint64_t)got;
@@ -1612,6 +1618,7 @@ int32_t CTIL_N(host_file_close)(uint32_t h)
 	HANDLE fh = host_file_handle(h);
 	if (fh == INVALID_HANDLE_VALUE)
 		return -4;
+	filerd_forget(h);
 	CloseHandle(fh);
 	host_handles[h] = INVALID_HANDLE_VALUE;
 	return 0;
@@ -1664,8 +1671,10 @@ int64_t CTIL_N(host_file_write)(uint32_t h, uint64_t off, uint32_t ea, uint32_t 
 			return -5;
 		done += chunk;
 	}
-	if (done > 0)
+	if (done > 0) {
 		dir_cache_bump();
+		filerd_forget(h); /* a map of the file holds its old bytes past its old end */
+	}
 	return (int64_t)done;
 }
 

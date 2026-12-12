@@ -266,6 +266,14 @@
 (defun sxb-shift (op kind a n)
   "the shift of neutral OP (a keyword) of A by N, A at width KIND -> its id"
   (declare (type u8 kind) (type u32 a n))
+  (if (= kind 1)
+      (sxb-shift64 op kind a n)
+      (let ((id (sxspv-emit *present-spv* (sxb-type kind) op kind a n)))
+        (sx-note id kind))))
+
+(defun sxb-shift64 (op kind a n)
+  "the 64-bit shift, a named path until the matcher has 64-bit tiles [SPVSEM]"
+  (declare (type u8 kind) (type u32 a n))
   (cond
     ((eq op :shl)
      (sx-note (isa.spirv:spv-op *present-spv* OpShiftLeftLogical (sxb-type kind) :new a n) kind))

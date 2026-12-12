@@ -21,6 +21,7 @@ set(XSPE_PRESENT_VK
     ${CMAKE_CURRENT_LIST_DIR}/picture.lisp
     ${CMAKE_CURRENT_LIST_DIR}/sxcd.lisp
     ${CMAKE_CURRENT_LIST_DIR}/sx.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/sxspv.lisp
     ${CMAKE_CURRENT_LIST_DIR}/raster.lisp
     ${CMAKE_CURRENT_LIST_DIR}/sxspr.lisp
     ${CMAKE_CURRENT_LIST_DIR}/texcache.lisp
@@ -118,6 +119,10 @@ set(XSPE_PRESENT_MTL
     ${CMAKE_CURRENT_LIST_DIR}/state.lisp
     ${CMAKE_CURRENT_LIST_DIR}/mtlstate.lisp
     ${CMAKE_CURRENT_LIST_DIR}/common.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/sx.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/sxair.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/mtlraster.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/sxspr.lisp
     ${CMAKE_CURRENT_LIST_DIR}/mtlframe.lisp
     ${CMAKE_CURRENT_LIST_DIR}/texcache.lisp)
 # on direct NVIDIA D3DKMT (XSPE_GPU=d3dkmt_nv): NVIDIA WDDM adapter via tools/ctil/resolute/{d3dkmt,d3dkmt_nv}

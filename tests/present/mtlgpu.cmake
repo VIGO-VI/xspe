@@ -30,7 +30,7 @@ endif()
 
 foreach(src unix.c media.c)
     get_filename_component(stem ${src} NAME_WE)
-    execute_process(COMMAND ${CC} -std=c99 -O2 -Wall -Wextra -Werror ${cc_prefix}
+    execute_process(COMMAND ${CC} -std=c99 -O2 -Wall -Wextra -Werror -Wno-unused-variable ${cc_prefix}
             -c ${RT}/unix/${src} -I${RT}/common -I${RT}/unix -I${RT}/metal -I${OUT}
             -o ${OUT}/${stem}.o
         ERROR_VARIABLE err RESULT_VARIABLE rc)

@@ -1,7 +1,7 @@
 ;;;; mfx.lisp - the i915 MFX back end's C tables, derived from the Intel GPU description (src/isa/i915), for a build.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; docs/media.md, "The i915 MFX back end". Run by gen.cmake (ctil --eval after core and the i915 description
+;;;; docs/media.md, "The i915 MFX back end". Run by buildgen.cmake (ctil --eval after core and the i915 description
 ;;;; of the build's model: package, model, genxml.lisp, gen/, kmd.lisp, mfx.lisp) into the build's gen/mfxcmd.h,
 ;;;; never committed. tools/ctil/resolute/media/medmfx.c writes its batches with it and checks them with it; it
 ;;;; holds no number of its own. What it writes:
@@ -18,7 +18,7 @@
 ;;;;     the request numbers on FreeBSD and Linux, the constants;
 ;;;;   - the model's device id;
 ;;;;   - the mappings (src/isa/i915/mfx.lisp's DEFMFX-MAP): a C function each that fills its command's
-;;;;     fields from the H.264 description's parsed structures (tools/mediagen/c.lisp's mfmt.h).
+;;;;     fields from the H.264 description's parsed structures (tools/isagen/mfmt.lisp's mfmt.h).
 
 (in-package :isa.i915)
 
@@ -251,7 +251,7 @@
         (format t "}~%"))))
   (format t "#endif~%"))
 
-(format t "/* mfxcmd.h - the i915 MFX back end's tables, derived from src/isa/i915 by tools/mediagen/mfx.lisp for the
+(format t "/* mfxcmd.h - the i915 MFX back end's tables, derived from src/isa/i915 by tools/isagen/mfx.lisp for the
  * model ~(~A~) (genxml gen ~D). Made at build time; do not edit. */~%" (i915-model) (i915-gen))
 (format t "#ifndef MFXCMD_H~%#define MFXCMD_H~%#include <stdint.h>~%")
 (format t "#if defined(__GNUC__) || defined(__clang__)~%#define MFXC_FN __attribute__((unused))~%#else~%#define MFXC_FN~%#endif~%")

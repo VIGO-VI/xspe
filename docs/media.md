@@ -216,7 +216,7 @@ stream is cut: start codes, sync words with the length their header gives, JPEG'
 What is left for the derived decoders: H.264's macroblock layer (CAVLC, CABAC), JPEG's entropy
 coded segments, MP3's main data, AAC's raw data block, ATRAC's spectral units.
 
-**The proof of use.** tools/mediagen/c.lisp derives a C parser for each root syntax, a framing function for each
+**The proof of use.** tools/isagen/mfmt.lisp derives a C parser for each root syntax, a framing function for each
 framing, and the NAL payload's unescaping, at build time (`media_mfmt`, the build's tests/media/gen/mfmt.h, never
 committed). tests/media/fmt.c (`media_fmt`) reads tests/media/data's streams with them and holds every field
 libavcodec reports to what the derived parser read: H.264's SPS (176x144 after cropping, profile 100, level 11,
@@ -295,11 +295,11 @@ What is derived, and from what:
 
 | part | from | made by |
 |---|---|---|
-| the NAL units, SPS, PPS and slice header | the H.264 description (src/lib/mediafmt/h264.lisp: the reference list modifications, prediction weights, marking operations and scaling lists kept as arrays) | tools/mediagen/c.lisp -> gen/mfmt.h |
-| the commands, their fields and defaults, the batch check (each command allowed, its length, every address in a buffer of the stream), the kernel's structures and ioctls | the i915 description (genxml gen 9 in gen/cmds.lisp, kmd.lisp) | tools/mediagen/mfx.lisp -> gen/mfxcmd.h |
-| which H.264 field each command field takes (`MFX_PIPE_MODE_SELECT`, `MFX_SURFACE_STATE`, `MFX_AVC_IMG_STATE`, `MFX_AVC_SLICE_STATE`, `MFD_AVC_BSD_OBJECT`) | src/isa/i915/mfx.lisp: `defmfx-map`, data | tools/mediagen/mfx.lisp -> `mfxm_*` in gen/mfxcmd.h |
+| the NAL units, SPS, PPS and slice header | the H.264 description (src/lib/mediafmt/h264.lisp: the reference list modifications, prediction weights, marking operations and scaling lists kept as arrays) | tools/isagen/mfmt.lisp -> gen/mfmt.h |
+| the commands, their fields and defaults, the batch check (each command allowed, its length, every address in a buffer of the stream), the kernel's structures and ioctls | the i915 description (genxml gen 9 in gen/cmds.lisp, kmd.lisp) | tools/isagen/mfx.lisp -> gen/mfxcmd.h |
+| which H.264 field each command field takes (`MFX_PIPE_MODE_SELECT`, `MFX_SURFACE_STATE`, `MFX_AVC_IMG_STATE`, `MFX_AVC_SLICE_STATE`, `MFD_AVC_BSD_OBJECT`) | src/isa/i915/mfx.lisp: `defmfx-map`, data | tools/isagen/mfx.lisp -> `mfxm_*` in gen/mfxcmd.h |
 
-tools/mediagen/mfxgen.cmake makes both headers at build time (never committed). Written in medmfx.c: H.264's
+tools/isagen/mfxgen.cmake makes both headers at build time (never committed). Written in medmfx.c: H.264's
 decoding process that is no syntax ([H264] 8.2.1 picture order counts, 8.2.4 reference lists, 8.2.5 marking,
 C.4.5.3 output order, Table 7-2's scaling list fall-back), the buffers, and the commands whose fields are
 buffers or the decoding process's state (`MFX_PIPE_BUF_ADDR_STATE`, `MFX_IND_OBJ_BASE_ADDR_STATE`,

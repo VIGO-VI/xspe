@@ -3,9 +3,9 @@
 ;;;;
 ;;;; docs/media.md, "The i915 MFX back end". The video engine's commands are genxml's (gen/cmds.lisp); the H.264
 ;;;; bitstream's fields are the description's (src/lib/mediafmt/h264.lisp: the SPS, the PPS and the slice header,
-;;;; parsed by what tools/mediagen/c.lisp derives). What is between the two is a mapping: which field of the
+;;;; parsed by what tools/isagen/mfmt.lisp derives). What is between the two is a mapping: which field of the
 ;;;; description, or of the decoding process's state, each field of a command takes. It is data here;
-;;;; tools/mediagen/mfx.lisp makes a C function a mapping (mfxm_<name>) that writes the command with every other
+;;;; tools/isagen/mfx.lisp makes a C function a mapping (mfxm_<name>) that writes the command with every other
 ;;;; field at its genxml default. Not loaded in the kit: only the generator loads it.
 ;;;;
 ;;;;   (defmfx-map NAME "COMMAND" ((ARG "C type") ...) (FIELD EXPR) (FIELD SUBFIELD EXPR) ...)

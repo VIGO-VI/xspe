@@ -5,10 +5,10 @@
  *
  * Included by unix/media.c before media.c, as medffm.c is. What is derived and what is written here:
  * - the bitstream's syntax (NAL units, SPS, PPS, slice header) is the H.264 description's
- *   (src/lib/mediafmt/h264.lisp), read by the parser tools/mediagen/c.lisp makes (mfmt.h);
+ *   (src/lib/mediafmt/h264.lisp), read by the parser tools/isagen/mfmt.lisp makes (mfmt.h);
  * - the commands, their fields, the batch check and the kernel's structures are the i915 description's
  *   (src/isa/i915: genxml, kmd.lisp), and the fields each H.264 command takes from the stream are the
- *   mappings of src/isa/i915/mfx.lisp; tools/mediagen/mfx.lisp makes them (mfxcmd.h);
+ *   mappings of src/isa/i915/mfx.lisp; tools/isagen/mfx.lisp makes them (mfxcmd.h);
  * - written here: H.264's decoding process that is no syntax ([H264] 8.2.1 picture order counts, 8.2.4
  *   reference lists, 8.2.5 reference marking, C.4.5.3 output order, 7.4.2.1.1 Table 7-2 scaling list
  *   fall-back), the buffers, one batch a picture on the VCS ring, and the Y-major detile of the output.

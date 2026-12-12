@@ -17,6 +17,20 @@ The gen files stay in git. A build reads them and never runs isagen. Only `-DXSP
 | `rv64.lisp` | riscv-opcodes to `src/isa/rv64/gen/opcodes.lisp` |
 | `vfpu.lisp` | PPSSPP's VFPU coefficients to `src/isa/mips/gen/vfputab.lisp` |
 
+## Build-time files
+
+Some generators write files that a build makes and never commits. They read the descriptions in `src/`, not an
+input from outside.
+
+| File | What it is |
+| --- | --- |
+| `mfmt.lisp` | The media formats' C parsers, `mfmt.h`, from `src/lib/mediafmt` (docs/media.md) |
+| `mfx.lisp` | The i915 MFX back end's tables, `mfxcmd.h`, from `src/isa/i915` |
+| `keypad.lisp` | The keyboard as a pad, `hidkeypad.h`, from `src/lib/hidkeys.lisp` (committed, `lib_hidkeypad` compares it) |
+| `set1.lisp` | The PC's set-1 scan codes, `hidset1.h`, from `src/lib/hidpc.lisp` (committed, `lib_hidset1` compares it) |
+| `mfxgen.cmake` | `xspe_mfxgen(DIR TARGET)`: the commands that make both headers |
+| `buildgen.cmake` | One run of a build-time generator by `ctil --eval` |
+
 ## A generator
 
 A generator reads its settings with `(need-setting "name")` (`--set name=value` on ctil's command line). It

@@ -1,7 +1,7 @@
 ;;;; c.lisp - C parsers derived from the media formats' descriptions (src/lib/mediafmt), for a build.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; docs/media.md, "Format descriptions". Run by gen.cmake (ctil --eval after core, src/lib/package.lisp and
+;;;; docs/media.md, "Format descriptions". Run by buildgen.cmake (ctil --eval after core, src/lib/package.lisp and
 ;;;; the descriptions) into the build's gen/mfmt.h, never committed: what a build uses comes from the
 ;;;; descriptions, as a build-time step. For each syntax with :root t a structure of its kept elements and
 ;;;; `int mfmt_<name>(struct mfmt_bits *b, [params,] struct mfmt_<name> *o)` (0, or -1 for a stream the syntax
@@ -84,10 +84,10 @@
   (let ((k (assoc name *mg-kept*)))
     (cond ((null k)
            (dolist (d dims)
-             (unless (second d) (error "mediagen: ~A is kept inside the loop of ~A, which has no :max" name (first d))))
+             (unless (second d) (error "isagen (mfmt.lisp): ~A is kept inside the loop of ~A, which has no :max" name (first d))))
            (setq *mg-kept* (append *mg-kept* (list (list name (if dims :array :scalar) ctype dims nil default)))))
           ((not (equal (fourth k) dims))
-           (error "mediagen: ~A is kept in two places of different loops" name)))))
+           (error "isagen (mfmt.lisp): ~A is kept in two places of different loops" name)))))
 
 (defun mg-collect (items dims root)
   (dolist (it items)
@@ -121,7 +121,7 @@
   (format nil "~{[i_~a]~}"
           (mapcar (lambda (d)
                     (unless (member (first d) *mg-repvars*)
-                      (error "mediagen: ~A is read outside the loop of ~A" (first k) (first d)))
+                      (error "isagen (mfmt.lisp): ~A is read outside the loop of ~A" (first k) (first d)))
                     (mg-c (first d)))
                   (fourth k))))
 
@@ -132,7 +132,7 @@
           ((and k (eq (second k) :array)) (format nil "(int64_t)o->~a~a" (mg-c sym) (mg-index k)))
           (k (format nil "(int64_t)o->~a" (mg-c sym)))
           ((assoc sym *mg-locals*) (format nil "v_~a" (mg-c sym)))
-          (t (error "mediagen: ~A is read before it is defined" sym)))))
+          (t (error "isagen (mfmt.lisp): ~A is read before it is defined" sym)))))
 
 (defun mg-join (strings sep)
   (let ((out ""))
@@ -192,7 +192,7 @@
                (:bit-pos "(int64_t)b->pos")
                (:bits-left "((int64_t)b->bits - (int64_t)b->pos)")
                (:more-rbsp-data "(int64_t)mfmt_more_rbsp(b)")
-               (t (error "mediagen: no expression ~A" op)))))))
+               (t (error "isagen (mfmt.lisp): no expression ~A" op)))))))
 
 ;;; ---- statements
 
@@ -274,7 +274,7 @@
           ((eq (car it) :check)
            (mg-line indent "if (!~a)" (mg-expr (cadr it)))
            (mg-line (+ indent 1) "return mfmt_refuse(b, \"check\");"))
-          (t (error "mediagen: no item ~A" it)))))
+          (t (error "isagen (mfmt.lisp): no item ~A" it)))))
 
 (defun mg-syntax (s)
   (let* ((name (first s)) (props (second s)) (items (mg-expand (cddr s))) (root (getf props :root))
@@ -363,7 +363,7 @@
       (format t "		if (zeros >= ~d && in[i] == ~d) {~%			zeros = 0;~%			continue;~%		}~%" (getf (cdr pl) :zeros) (getf (cdr pl) :byte))
       (format t "		zeros = in[i] == 0 ? zeros + 1 : 0;~%		out[o++] = in[i];~%	}~%	return o;~%}~%"))))
 
-(format t "/* mfmt.h - parsers derived from src/lib/mediafmt by tools/mediagen/c.lisp. Made at build time; do not edit. */~%")
+(format t "/* mfmt.h - parsers derived from src/lib/mediafmt by tools/isagen/mfmt.lisp. Made at build time; do not edit. */~%")
 (format t "#ifndef MFMT_H~%#define MFMT_H~%#include <stdint.h>~%#include <string.h>~%#ifdef MFMT_PRINT~%#include <stdio.h>~%#endif~%#if defined(__GNUC__) || defined(__clang__)~%#define MFMT_FN __attribute__((unused))~%#else~%#define MFMT_FN~%#endif~%")
 (format t "
 /* a bit reader over BITS bits at P, most significant bit of each byte first; ERR set when a read runs past

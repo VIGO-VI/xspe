@@ -3,7 +3,7 @@
 ;;;;
 ;;;; Both sides of a PC keyboard read this table: a guest's keyboard (src/dev/ps2's KBC-HID, set 1 untranslated) and a
 ;;;; host's (the dos back end, whose 8042 gives set 1 as the BIOS leaves it translating; hidset1.h is the inverse,
-;;;; made by tools/hidgen/set1.lisp). The input paths (hidpath.lisp, docs/hid.md "Paths") compose the host's decode
+;;;; made by tools/isagen/set1.lisp). The input paths (hidpath.lisp, docs/hid.md "Paths") compose the host's decode
 ;;;; with a guest's encode at build time from it.
 
 (in-package :lib)

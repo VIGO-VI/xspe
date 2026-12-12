@@ -1,5 +1,5 @@
 /* fmt.c - the parsers derived from the format descriptions (src/lib/mediafmt -> the build's gen/mfmt.h,
- * tools/mediagen/c.lisp) read the test streams as FFmpeg's decoders do: the description is complete enough to
+ * tools/isagen/mfmt.lisp) read the test streams as FFmpeg's decoders do: the description is complete enough to
  * derive from (docs/media.md, "Format descriptions").
  * SPDX-License-Identifier: GPL-3.0-or-later
  *

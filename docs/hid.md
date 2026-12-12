@@ -375,7 +375,7 @@ it also works polled and takes the bytes a real-mode call left there).
 The bytes are set 1, as the BIOS leaves the 8042 translating: each code's
 usage comes from `hidset1.h`, the inverse of src/dev/ps2's `*HID-SET1*`
 ([KEYCODEMAPDB]), so the guest's keyboard and the host's use one table;
-it is made by tools/hidgen/set1.lisp and committed, and `lib_hidset1`
+it is made by tools/isagen/set1.lisp and committed, and `lib_hidset1`
 requires it to be what the generator makes. E0h selects the second
 array; Pause (E1h 1Dh 45h, E1h 9Dh C5h) is usage 48h; Print Screen is
 E0h 37h with fake shifts E0h 2Ah / E0h AAh that have no usage. A usage
@@ -470,7 +470,7 @@ costing the squared distance of its centre from the cluster's place,
 except two conventions that cost 0: the arrow keys the d-pad and W A S D
 the left stick (`*hid-key-conventions*`). The single controls take the
 remaining keys by `hid-assign`, a key's role first (Enter start,
-Backspace select). tools/hidgen/keypad.lisp writes the result as
+Backspace select). tools/isagen/keypad.lisp writes the result as
 tools/ctil/resolute/hid/hidkeypad.h, which is committed;
 `lib_hidkeypad` solves again and requires the committed table to be
 exactly the solver's.

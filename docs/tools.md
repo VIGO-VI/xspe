@@ -89,8 +89,9 @@ project").
 | `tools/p3fngen` | RPCS3's module registrations and LV2 system call table (names and numbers only) | the PS3's PRX functions by module and LV2's named system calls, `src/sys/ps3/gen/funcs.lisp` (no build loads it: the universe the HLE is counted against) | [refs.md](refs.md) ([RPCS3]); `cmake/ps3.cmake` |
 | `tools/winspec` | Wine's `.spec` files | Windows DLL export stubs, one Lisp file a DLL under `src/sys/win32/dll` | `cmake/win32.cmake`; `tools/winspec/winspec.py` |
 | `tools/xgdkgen` | Blackwall's console DLL export headers (one-time import, not pinned) | `src/sys/xsx/gen/exports.lisp` | [refs.md](refs.md); `tools/xgdkgen/xgdkgen.py` |
-| `tools/hidgen` | `src/lib/hidkeys.lisp` and `src/lib/hidpc.lisp` (through `ctil --eval`) | committed C lookup tables for the HID back ends (`hidkeypad.h`, `hidset1.h`) | [hid.md](hid.md) |
-| `tools/mediagen` | `src/lib/mediafmt` and `src/isa/i915` (through `ctil --eval` at build time) | build-time C parsers (`mfmt.h`) and i915 MFX command tables (`mfxcmd.h`), never committed | [media.md](media.md) |
+| `tools/hidgen` | the input paths' C, built for FreeBSD/i386 (`i486ops/`) | the measured `:ops` of each path (`i486ops/ops.lisp`) | [hid.md](hid.md) |
+| `tools/isagen/keypad.lisp`, `tools/isagen/set1.lisp` | `src/lib/hidkeys.lisp` and `src/lib/hidpc.lisp` (through `ctil --eval`) | committed C lookup tables for the HID back ends (`hidkeypad.h`, `hidset1.h`) | [hid.md](hid.md) |
+| `tools/isagen/mfmt.lisp`, `tools/isagen/mfx.lisp` | `src/lib/mediafmt` and `src/isa/i915` (through `ctil --eval` at build time) | build-time C parsers (`mfmt.h`) and i915 MFX command tables (`mfxcmd.h`), never committed | [media.md](media.md) |
 
 ## Costs and measurements
 

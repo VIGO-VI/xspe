@@ -1,4 +1,4 @@
-/* hidkeypad.h - the keyboard as slot 0's pad: made by tools/hidgen/keypad.lisp from src/lib/hidkeys.lisp's
+/* hidkeypad.h - the keyboard as slot 0's pad: made by tools/isagen/keypad.lisp from src/lib/hidkeys.lisp's
  * solve (lib_hidkeypad checks it). Do not edit. */
 static const struct {
 	unsigned short usage;

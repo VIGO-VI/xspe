@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # The media formats' descriptions (docs/media.md, "Format descriptions"), in the order they load: the vocabulary,
-# then a file a codec family. Not in the kit: the generators load them (tools/mediagen, tests/media/tests.cmake).
+# then a file a codec family. Not in the kit: the generators load them (tools/isagen/mfmt.lisp, tests/media/tests.cmake).
 set(XSPE_MEDIAFMT
     ${CMAKE_CURRENT_LIST_DIR}/syntax.lisp
     ${CMAKE_CURRENT_LIST_DIR}/h264.lisp

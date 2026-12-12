@@ -3,7 +3,7 @@
 ;;;;
 ;;;; docs/media.md, "Format descriptions". Each covered codec's bitstream (its packetisation, headers, parameter
 ;;;; sets and tables) is described here as the specifications write their syntax tables, as data: no decoder is
-;;;; written by hand. A build-time generator derives what a build needs from them (tools/mediagen/c.lisp: C
+;;;; written by hand. A build-time generator derives what a build needs from them (tools/isagen/mfmt.lisp: C
 ;;;; parsers, checked against FFmpeg by tests/media/fmt.c); later the solver derives decoders and encoders from
 ;;;; the same descriptions (docs/media.md, "Deriving codecs"). Not loaded in the kit: only the generators load
 ;;;; them, after src/lib/package.lisp.

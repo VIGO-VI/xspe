@@ -1,21 +1,21 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # The media formats' descriptions (src/lib/mediafmt) and what is derived from them, the media state against
-# FFmpeg (docs/media.md). The parsers are made at build time (tools/mediagen/c.lisp -> gen/mfmt.h), never
+# FFmpeg (docs/media.md). The parsers are made at build time (tools/isagen/mfmt.lisp -> gen/mfmt.h), never
 # committed.
 include(${PROJECT_SOURCE_DIR}/src/lib/mediafmt/files.cmake)
 set(media_gen_in ${PROJECT_SOURCE_DIR}/src/core/package.lisp ${PROJECT_SOURCE_DIR}/src/lib/package.lisp ${XSPE_MEDIAFMT}
-    ${PROJECT_SOURCE_DIR}/tools/mediagen/c.lisp)
+    ${PROJECT_SOURCE_DIR}/tools/isagen/mfmt.lisp)
 list(JOIN media_gen_in "|" media_gen_list)
 set(media_gen_dir ${CMAKE_CURRENT_BINARY_DIR}/media/gen)
 add_custom_command(OUTPUT ${media_gen_dir}/mfmt.h
     COMMAND ${CMAKE_COMMAND} -E make_directory ${media_gen_dir}
     COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> "-DINPUT=${media_gen_list}" -DOUT=${media_gen_dir}/mfmt.h
-        -P ${PROJECT_SOURCE_DIR}/tools/mediagen/gen.cmake
-    DEPENDS ctil ${media_gen_in} ${PROJECT_SOURCE_DIR}/tools/mediagen/gen.cmake
-    COMMENT "tools/mediagen: the media formats' parsers (gen/mfmt.h)" VERBATIM)
+        -P ${PROJECT_SOURCE_DIR}/tools/isagen/buildgen.cmake
+    DEPENDS ctil ${media_gen_in} ${PROJECT_SOURCE_DIR}/tools/isagen/buildgen.cmake
+    COMMENT "tools/isagen: the media formats' parsers (gen/mfmt.h)" VERBATIM)
 add_custom_target(media_mfmt DEPENDS ${media_gen_dir}/mfmt.h)
-# the i915 MFX back end's tables (tools/mediagen/mfxgen.cmake -> gen/mfxcmd.h; its mfmt.h is media_mfmt's own)
-include(${PROJECT_SOURCE_DIR}/tools/mediagen/mfxgen.cmake)
+# the i915 MFX back end's tables (tools/isagen/mfxgen.cmake -> gen/mfxcmd.h; its mfmt.h is media_mfmt's own)
+include(${PROJECT_SOURCE_DIR}/tools/isagen/mfxgen.cmake)
 xspe_mfxgen(${media_gen_dir}/mfx media_mfxcmd)
 # media_mfxcs: the MFX back end's command streams alone (no GPU, no FFmpeg), each picture's batch held to a
 # golden file (mfxcs.c)

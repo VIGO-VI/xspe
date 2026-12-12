@@ -3,7 +3,7 @@
 ;;;;
 ;;;; A back end with a keyboard (sdl3) lets it serve slot 0 as a pad. Which key serves which abstract control
 ;;;; (src/lib/hid.lisp *HID-CONTROLS*) is solved here at build time from costs, never written by hand; the
-;;;; result is a table the back end reads (tools/hidgen/keypad.lisp writes it as C: <build>/gen/hidkeypad.h).
+;;;; result is a table the back end reads (tools/isagen/keypad.lisp writes it as C: <build>/gen/hidkeypad.h).
 ;;;;
 ;;;; The keys: an ANSI keyboard's main block and its arrow keys, each key by its usage ([HID-UT] page 07h) and
 ;;;; the place of its centre in key units (19.05 mm), x to the right from the left edge of the number row, y

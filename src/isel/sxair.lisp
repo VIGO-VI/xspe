@@ -15,14 +15,18 @@
    count."
   (let ((want (case kind (0 :u32) (2 :bool) (3 :f32))))
     (and want
-         (let ((tiles (remove-if-not
-                       (lambda (tile)
-                         (and (every (lambda (k) (eq k want)) (getf tile :okinds))
-                              (assoc (getf tile :op) *air-emit-ops* :test #'equal)))
-                       (case kind
-                         ((0 2) (air-int-tiles 1))
-                         (3 (air-float-tiles *air-fenv* 1))))))
-           (if (member op '(:shl :shr :lsr))
+         (let ((tiles (append
+                       (when (= kind 0)
+                         (list (list :op "neg" :rkind :u32 :params '(a) :okinds '(:u32)
+                                     :body (list 'wrap 32 (list '- (list 'sext 32 'a))))))
+                       (remove-if-not
+                        (lambda (tile)
+                          (and (every (lambda (k) (eq k want)) (getf tile :okinds))
+                               (assoc (getf tile :op) *air-emit-ops* :test #'equal)))
+                        (case kind
+                          ((0 2) (air-int-tiles 1))
+                          (3 (air-float-tiles *air-fenv* 1)))))))
+           (if (member op '(:shl :shr :lsr :sdiv :srem))
                (mapcar #'sx-tile-unguarded tiles)
                tiles)))))
 
@@ -30,13 +34,17 @@
   "the leaves of the body of OP"
   (if (member op '(:not :neg :fneg :fabs :floor)) '(a) '(a b)))
 
+(defun sx-air-cost (op kind)
+  "the AIR cost of OP; the composed negation is priced as a subtraction"
+  (if (equal op "neg") 4000 (air-tile-cost op kind)))
+
 (defun sx-air-plan (op kind)
   "the covered plan of neutral OP at SX kind KIND, or nil"
   (let ((body (sx-guest-body op kind))
         (tiles (sx-air-tiles op kind)))
     (and body tiles
          (with-isel-host ((list :tiles (lambda () tiles) :leaf-p #'sx-leaf-p
-                                :cost #'air-tile-cost :emitter #'air-emit-step))
+                                :cost #'sx-air-cost :emitter #'air-emit-step))
            (multiple-value-bind (cost plan)
                (cover (explicit-conditions (canon body)) (sx-result-rkind op kind)
                       (sx-air-params op) (make-hash-table :test 'equal))

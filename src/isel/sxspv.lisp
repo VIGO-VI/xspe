@@ -27,7 +27,7 @@
                        (case kind
                          ((0 2) (spv-scalar-int-tiles))
                          (3 (spv-scalar-float-tiles *sx-spv-fenv*))))))
-           (if (member op '(:shl :shr :lsr))
+           (if (member op '(:shl :shr :lsr :sdiv :srem))
                (mapcar #'sx-tile-unguarded tiles)
                tiles)))))
 
@@ -62,6 +62,7 @@
     `(let* (,@(mapcar (lambda (s) (sx-spv-step-form s 'type 'module)) steps))
        ,(first (car (last steps))))))
 
+;; The shift and comparison facts are [SPVSEM]'s.
 (defparameter *sx-spv-ops*
   '(:add :sub :mul :and :or :xor :sdiv :srem :shl :shr :lsr :not :neg
     :lt :le :gt :ge :eq :ne :fadd :fsub :fmul :fdiv :flt :fle :fgt :fge :feq))

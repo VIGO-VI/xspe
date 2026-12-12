@@ -60,7 +60,7 @@
            (:fmul (list 'fmul :f32 :rne 'a 'b))
            (:fdiv (list 'fdiv :f32 :rne 'a 'b))
            (:flt (list 'flt :f32 'a 'b)) (:fle (list 'fle :f32 'a 'b))
-           (:fgt (list 'fgt :f32 'a 'b)) (:fge (list 'fge :f32 'a 'b))
+           (:fgt (list 'flt :f32 'b 'a)) (:fge (list 'fle :f32 'b 'a))
            (:feq (list 'feq :f32 'a 'b))
            (:fneg (list 'fneg :f32 'a))
            (:fabs (list 'fabs :f32 'a))

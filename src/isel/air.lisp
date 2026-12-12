@@ -117,6 +117,8 @@
       (and (eq kind :bool) (member expr '(0 1)))))
 
 ;;; ---- the encoder: a plan operation as the AIR builder's call --------------------------------
+;;; The shift and negation facts are [LLVMIR]'s and [AIRSPEC]'s; the presenter
+;;; masks the count as the hand-written sink did.
 
 (defparameter *air-emit-ops*
   '(("add" :binop isa.air::+binop-add+) ("sub" :binop isa.air::+binop-sub+)
@@ -131,6 +133,7 @@
     ("icmp.ult" :icmp isa.air::+icmp-ult+) ("icmp.ule" :icmp isa.air::+icmp-ule+)
     ("icmp.ugt" :icmp isa.air::+icmp-ugt+) ("icmp.uge" :icmp isa.air::+icmp-uge+)
     ("select" :select nil)
+    ("neg" :neg nil)
     ("fadd" :fop isa.air::+binop-add+) ("fsub" :fop isa.air::+binop-sub+)
     ("fmul" :fop isa.air::+binop-mul+) ("fdiv" :fop isa.air::+binop-sdiv+)
     ("fcmp.oeq" :fcmp isa.air::+fcmp-oeq+) ("fcmp.one" :fcmp isa.air::+fcmp-one+)
@@ -160,6 +163,8 @@
             (:binop `(isa.air::ais-binop ,state ,type ,opc ,@args))
             (:icmp `(isa.air::ais-icmp ,state isa.air::+aty-i1+ ,opc ,@args))
             (:select `(isa.air::ais-select ,state ,type ,@args))
+            (:neg `(isa.air::ais-binop ,state ,type isa.air::+binop-sub+
+                                       (isa.air::ais-const-i32 ,state 0) ,@args))
             (:fop `(isa.air::ais-fop ,state isa.air::+aty-f32+ ,opc ,@args))
             (:fcmp `(isa.air::ais-fcmp ,state isa.air::+aty-i1+ ,opc ,@args))
             (t (error "no AIR encoder class ~S" class))))))))

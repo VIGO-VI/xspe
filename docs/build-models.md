@@ -204,11 +204,12 @@ the kernel and gives the facts to the solver, which compiles only the ways of wa
 ## State
 
 `XSPE_FILE_SPEC_COMPLIANT` is not a model. It is a compile-time constant, off by default, that chooses where
-persistent state goes. `ON` writes under the platform's folders and never beside the executable (macOS:
+persistent state goes. Its resolver is `tools/state/state.c` (#1798), and its test is `tests/state`
+(`ctest -R state`). `ON` writes under the platform's folders and never beside the executable (macOS:
 Application Support, Caches, Logs and `$TMPDIR`, #1800). The portable build, `OFF`, keeps the source, the builds
 and the kits beside the executable, and is the default and the release layout (#1781). The Linux and BSD row is
-#1799, the Windows row #1801, and the Android row #1802. The resolver is `tools/state/state.c` (#1798), and its
-test is `tests/state` (`ctest -R state`). The design page, "Where state goes", has the paths and the migration.
+#1799, the Windows row #1801, and the Android row #1802. The design page, "Where state goes", has the paths and
+the migration.
 
 ## The other facts of a build
 

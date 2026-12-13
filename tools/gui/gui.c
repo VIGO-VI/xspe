@@ -2765,7 +2765,7 @@ static void draw_isa(App *a)
 		draw_pane(c, &a->itext, 1);
 }
 
-/* ---- the kits already built: kit.* in SRC/build-kit/<console>.<mode>, kit and kit.* in CMake's SRC/build* ---- */
+/* ---- the kits already built: kit.* in the source's build folder, kit and kit.* in CMake's SRC/build* ---- */
 
 static int cmp_str(const void *x, const void *y) { return strcmp(*(char *const *)x, *(char *const *)y); }
 

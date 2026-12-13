@@ -686,10 +686,10 @@ On macOS, the spec build's log is
 `~/Library/Caches/dev.xspe.gui/build/<hash>/<machine>.<mode>`, where `<hash>`
 is the FNV-1a 64 of the source path as 16 hex digits. The temporary options
 file is in `$TMPDIR` (the portable build falls back to `/tmp`). `<prog>` is
-`xmb` for the cross-bar GUI, `dumb` for the
-simple SDL GUI, and `gui` for the X11 GUI. The kit CLI writes no config of its
-own. The portable build keeps the config at `$XDG_CONFIG_HOME/xspe/<prog>.cfg`,
-else `~/.config/xspe/<prog>.cfg`.
+`xmb` for the cross-bar GUI, `dumb` for the simple SDL GUI, and `gui` for the
+X11 GUI. The kit CLI writes no config of its own. The portable build keeps
+the config at `$XDG_CONFIG_HOME/xspe/<prog>.cfg`, else
+`~/.config/xspe/<prog>.cfg`.
 
 The old `~/Library/Application Support/xspe/src` is used in place, and the old
 `~/.config/xspe/<prog>.cfg` is copied once in the spec build. Neither is

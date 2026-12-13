@@ -295,10 +295,12 @@ source clone. The spec build follows the platform's folders with no
 exception. Portable is the default. The spec build is a reference and local
 build, off by default.
 
-`XSPE_FILE_SPEC_COMPLIANT=1` writes nothing beside the executable. The macOS
-row is implemented (#1800). The Linux and BSD row is #1799, the Windows row
-#1801, and the Android row #1802. On macOS the folder is the GUI's bundle
-identifier, `dev.xspe.gui`, because Apple's File System Programming Guide says
+`XSPE_FILE_SPEC_COMPLIANT=1` writes nothing beside the executable. The
+resolver is `tools/state/state.c` (#1798), the macOS row is implemented
+(#1800), the portable build is the release layout (#1781), and the Linux and
+BSD row is #1799, the Windows row #1801, and the Android row #1802. On macOS
+the folder is the GUI's bundle identifier, `dev.xspe.gui`, because Apple's
+File System Programming Guide says
 [APPLEFS]: "All content in this directory should be placed in a custom
 subdirectory whose name is that of your app's bundle identifier or your
 company."
@@ -311,20 +313,22 @@ company."
 | log | `<build>/gui/log.txt` | `~/Library/Logs/dev.xspe.gui/log.txt` |
 | runtime | `$TMPDIR`, else `/tmp` | `$TMPDIR` |
 
-The resolver is `tools/state/state.c` (#1798), and it is the only reader of
-the environment. An empty or relative variable counts as unset, `HOME` unset is
-refused by name, and a path cut short is refused. `state_mkdir` creates the
-app's directories `0755` and never changes the mode of an existing one.
+The resolver is the only reader of the environment. An empty or relative
+variable counts as unset, `HOME` unset is refused by name, and a path cut
+short is refused. `state_mkdir` creates the app's directories `0755` and
+never changes the mode of an existing one.
 `state_in_bundle` refuses a path with `Contents/` or whose parent holds
 `Info.plist`. An old `~/Library/Application Support/xspe/src` is used in
 place, and the old `~/.config/xspe/<prog>.cfg` is copied once to the spec
 folder. Neither old path is deleted.
 
 `<hash>` is the FNV-1a 64 of the source path, with trailing slashes
-removed, as 16 lowercase hex digits [FNV]. A CMake cache is made for one
-source folder [CMAKE], so the
-build tree follows its source: the old clone used in place and the new clone
-each build in their own tree. The portable tree does this by construction.
+removed, as 16 lowercase hex digits [FNV]. A build tree belongs to one
+source: CMake refuses a cache made for another folder [CMAKE], and the
+GUI's generated files and caches are made from one tree's descriptions.
+So the build tree follows its source, and the old clone used in place and
+the new clone each build in their own tree. The portable tree does this
+by construction.
 
 A spec build is not portable. It keeps its state under the platform's
 folders, so deleting the folder the program was extracted into does not
@@ -332,10 +336,9 @@ remove the state, and a copy of that folder does not carry the state. A
 spec build and a portable build do not share their build trees, logs or
 caches. The spec build copies the old portable config once and uses an old
 source clone in place, and the portable build keeps the config it had. A
-build of one layout may not see the state of the other. The portable build
-is the default and the release layout (#1781). The `.app` is the portable
-build with the bundle fallback. A spec-compliant `.app` is a valid build,
-but it is not a release artifact.
+build of one layout may not see the state of the other. The `.app` is the
+portable build with the bundle fallback. A spec-compliant `.app` is a valid
+build, but it is not a release artifact.
 
 ## Layout
 

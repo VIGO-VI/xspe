@@ -62,9 +62,10 @@ Tooltips also name the radio buttons and the parts of the Board.
   showing.
 - A few words on xspe and kits, and the counts of the tree: consoles that
   build, skeletons, and kits already built.
-- **Source tree** and **Build folder**. The build folder defaults to
-  `SRC/build-kit/<machine>.<mode>`, which `.gitignore` leaves out. Press
-  Return in Source tree, or **Rescan**, to read the tree again.
+- **Source tree** and **Build folder**. In the portable build the build
+  folder defaults to `SRC/build-kit/<machine>.<mode>`, which `.gitignore`
+  leaves out. Press Return in Source tree, or **Rescan**, to read the tree
+  again.
 
 ### Kit manager
 
@@ -259,7 +260,7 @@ through the encoding, the graph and the text.
 ### Compiler Explorer
 
 - **Kits built**. The program lists the kits it finds:
-  - `kit.*` in `SRC/build-kit/*/`;
+  - `kit.*` in the portable build's `SRC/build-kit/*/`;
   - `kit` and `kit.*` in each `SRC/build*/` that CMake made.
 
   Each kit is shown with its machine and mode. These come from its name, or

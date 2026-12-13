@@ -1,0 +1,725 @@
+;;;; rsxairt.lisp - RSX programs -> AIR at run time: the vertex path's sources, banks and epilogue.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; The run-time translator of the RSX/AIR pair. For each instruction of a
+;;;; vertex program it reads the sources (registers, inputs, constants), writes
+;;;; the operation through the plan the cover proved (rsxairemit.lisp:
+;;;; RSXAIR-PLAN) and writes the result back (masks, saturation). The banks are
+;;;; SSA value ids in this file's record, not the builder's memory: AIR's
+;;;; builder has 64 temps and the RSX has four banks of 128 registers.
+;;;;
+;;;; This first slice is the straight-line vertex path: no branches, no
+;;;; conditional writes, no half registers, no texture samples, no viewport
+;;;; transform. Each of those is counted in RSS-FAILURES, so a program that
+;;;; needs one is refused by name rather than translated wrongly.
+
+(in-package :isel)
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (export '(rsx-air-shade make-rsx-air-shade rsr-sh rsr-key rsr-count rsr-failures rsr-harness
+            rsr-const-count rsr-const-slot
+            rsx-air-vp-translate rsx-air-fp-translate))
+
+  (defstruct (rsx-air-shade (:conc-name rsr-))
+    (sh (isa.air:make-air-shader) :type isa.air:air-shader)
+    (key (make-rsx-shade-key) :type rsx-shade-key)
+    (count 0 :type u32)
+    (failures 0 :type u32)
+    (harness 0 :type u1)
+    (r (make-array 128 :element-type '(unsigned-byte 32) :initial-element 0)
+     :type (simple-array (unsigned-byte 32) (128)))
+    (h (make-array 128 :element-type '(unsigned-byte 32) :initial-element 0)
+     :type (simple-array (unsigned-byte 32) (128)))
+    (o (make-array 16 :element-type '(unsigned-byte 32) :initial-element 0)
+     :type (simple-array (unsigned-byte 32) (16)))
+    (a 0 :type u32) (cc 0 :type u32) (v 0 :type u32)
+    (reach (make-array 544 :element-type '(unsigned-byte 8) :initial-element 0)
+     :type (simple-array (unsigned-byte 8) (544)))
+    (leader (make-array 544 :element-type '(unsigned-byte 8) :initial-element 0)
+     :type (simple-array (unsigned-byte 8) (544)))
+    (work (make-array 64 :element-type '(unsigned-byte 32) :initial-element 0)
+     :type (simple-array (unsigned-byte 32) (64)))
+    (sources (make-array 3 :element-type '(unsigned-byte 32) :initial-element 0)
+     :type (simple-array (unsigned-byte 32) (3)))
+    (leaders (make-array 544 :element-type '(unsigned-byte 32) :initial-element 0)
+     :type (simple-array (unsigned-byte 32) (544)))
+    (tests (make-array 544 :element-type '(unsigned-byte 32) :initial-element 0)
+     :type (simple-array (unsigned-byte 32) (544)))
+    (blocks (make-array 544 :element-type '(unsigned-byte 32) :initial-element 0)
+     :type (simple-array (unsigned-byte 32) (544)))
+    (in-used 0 :type u32)                 ; the fragment interface slots the program reads
+    (flow 0 :type u1)
+    (pc 0 :type u32)
+    (address 0 :type u32)
+    (length 0 :type u32)
+    (const-count 0 :type u32)
+    (const-slot (make-array 256 :element-type '(unsigned-byte 32) :initial-element 0)
+     :type (simple-array (unsigned-byte 32) (256)))
+    (slot-const (make-array 1024 :element-type '(unsigned-byte 32) :initial-element 0)
+     :type (simple-array (unsigned-byte 32) (1024))))
+
+  ;; One canonical kind for every instruction the translator dispatches on,
+  ;; and a per-ISA table from the description: kind 0 is "no plan", 1..N the
+  ;; special ops below, +RSX-AIR-PLAN-BASE+ + i the i-th plan of
+  ;; RSX-AIR-EMIT-PLANS. The emitter's case is keyed by the plan index, so
+  ;; no instruction-name symbol is matched at run time.
+  (defparameter *rsx-air-kinds*
+    '(isa.rsx::vnop isa.rsx::varl isa.rsx::snop isa.rsx::vmov isa.rsx::mov
+      isa.rsx::sbra isa.rsx::sbri isa.rsx::scal isa.rsx::scli isa.rsx::sret isa.rsx::sbrb isa.rsx::sclb
+      isa.rsx::nop isa.rsx::fenct isa.rsx::fencb
+      isa.rsx::cal isa.rsx::kil isa.rsx::ife isa.rsx::loop isa.rsx::rep isa.rsx::brk isa.rsx::ret
+      isa.rsx::tex isa.rsx::txp isa.rsx::txd))
+
+  (defconstant +rsx-air-plan-base+ 64)
+
+  (defun rsx-air-kind-of (name plans)
+    "the kind of instruction NAME: its special code, its plan, or 0"
+    (let ((special (position name *rsx-air-kinds* :test #'eq))
+          ;; the emitter's case index counts the covered plans only, in plan order
+          (plan (position name (remove-if-not #'third plans) :key #'second :test #'eq)))
+      (cond (special (+ special 1))
+            (plan (+ +rsx-air-plan-base+ plan))
+            (t 0))))
+
+  (defun rsx-air-kind-table (isa plans)
+    "the kind of each instruction of ISA, in its definition order"
+    (let* ((insns (isa-insn-list isa)) (n (length insns))
+           (tbl (make-array n :element-type '(unsigned-byte 16) :initial-element 0)))
+      (dotimes (i n)
+        (setf (aref tbl i) (rsx-air-kind-of (insn-name (nth i insns)) plans)))
+      tbl))
+
+  (defmacro rsx-air-kind-vector (isa)
+    "ISA's instruction kinds as a literal vector, from the same plan list the emitter is generated from"
+    (let* ((plans (rsx-air-emit-plans)) (insns (isa-insn-list isa)))
+      `(make-array ,(length insns) :element-type '(unsigned-byte 16)
+                   :initial-contents ',(mapcar (lambda (in) (rsx-air-kind-of (insn-name in) plans))
+                                               insns))))
+
+  (defparameter *rsx-air-vps-kind* (rsx-air-kind-vector isa.rsx::rsx-vps))
+  (defparameter *rsx-air-vpv-kind* (rsx-air-kind-vector isa.rsx::rsx-vpv))
+  (defparameter *rsx-air-fp-kind* (rsx-air-kind-vector isa.rsx::rsx-fp))
+
+  (defun rsx-air-op-kind (which index)
+    "the kind of instruction INDEX of the vertex ISA WHICH (0 scalar, 1 vector)"
+    (declare (type u1 which) (type s32 index))
+    (let ((tbl (if (= which 0) *rsx-air-vps-kind* *rsx-air-vpv-kind*)))
+      (if (and (>= index 0) (< index (length tbl))) (aref tbl index) 0)))
+
+  (defun rsx-air-fp-kind-of (index)
+    "the kind of fragment instruction INDEX"
+    (declare (type s32 index))
+    (if (and (>= index 0) (< index (length *rsx-air-fp-kind*)))
+        (aref *rsx-air-fp-kind* index)
+        0))
+
+  (defun rsx-air-kind-dim (kind)
+    "the shade-dim of a texture kind (none 0, 2d 1, 3d 2, cube 3, 2d-shadow 4, cube-shadow 5)"
+    (declare (type u8 kind))
+    (case kind (2 (gfx-code shade-dim dim-3d)) ((3 5) (gfx-code shade-dim dim-cube))
+          (otherwise (gfx-code shade-dim dim-2d))))
+
+  (defun rsx-air-kind-code (name)
+    (declare (type symbol name))
+    (+ 1 (position name *rsx-air-kinds* :test #'eq)))
+
+  (defparameter *rsx-air-k-vnop* (rsx-air-kind-code 'isa.rsx::vnop))
+  (defparameter *rsx-air-k-varl* (rsx-air-kind-code 'isa.rsx::varl))
+  (defparameter *rsx-air-k-snop* (rsx-air-kind-code 'isa.rsx::snop))
+  (defparameter *rsx-air-k-vmov* (rsx-air-kind-code 'isa.rsx::vmov))
+  (defparameter *rsx-air-k-mov* (rsx-air-kind-code 'isa.rsx::mov))
+  (defparameter *rsx-air-k-sbra* (rsx-air-kind-code 'isa.rsx::sbra))
+  (defparameter *rsx-air-k-sbri* (rsx-air-kind-code 'isa.rsx::sbri))
+  (defparameter *rsx-air-k-scal* (rsx-air-kind-code 'isa.rsx::scal))
+  (defparameter *rsx-air-k-scli* (rsx-air-kind-code 'isa.rsx::scli))
+  (defparameter *rsx-air-k-sret* (rsx-air-kind-code 'isa.rsx::sret))
+  (defparameter *rsx-air-k-sbrb* (rsx-air-kind-code 'isa.rsx::sbrb))
+  (defparameter *rsx-air-k-sclb* (rsx-air-kind-code 'isa.rsx::sclb))
+  (defparameter *rsx-air-k-nop* (rsx-air-kind-code 'isa.rsx::nop))
+  (defparameter *rsx-air-k-fenct* (rsx-air-kind-code 'isa.rsx::fenct))
+  (defparameter *rsx-air-k-fencb* (rsx-air-kind-code 'isa.rsx::fencb))
+  (defparameter *rsx-air-k-cal* (rsx-air-kind-code 'isa.rsx::cal))
+  (defparameter *rsx-air-k-ret* (rsx-air-kind-code 'isa.rsx::ret))
+  (defparameter *rsx-air-k-tex* (rsx-air-kind-code 'isa.rsx::tex))
+  (defparameter *rsx-air-k-txp* (rsx-air-kind-code 'isa.rsx::txp))
+  (defparameter *rsx-air-k-txd* (rsx-air-kind-code 'isa.rsx::txd))
+
+  (defun rsx-air-flow-p (kind)
+    "KIND is a vertex program's control flow"
+    (declare (type u32 kind))
+    (and (>= kind *rsx-air-k-sbra*) (<= kind *rsx-air-k-sclb*)))
+
+  (defun rsx-air-fp-control-p (kind)
+    "KIND is a fragment program's control, which this slice refuses"
+    (declare (type u32 kind))
+    (and (>= kind *rsx-air-k-cal*) (<= kind *rsx-air-k-ret*)))
+
+  (defvar *rsx-air-fail-src* 0 "refusals: a source operand")
+  (defvar *rsx-air-fail-write* 0 "refusals: a conditional or masked write")
+  (defvar *rsx-air-fail-plan* 0 "refusals: no plan for the op")
+  (defvar *rsx-air-fail-flow* 0 "refusals: control flow")
+
+  (defun rsx-air-vp-scan (rs program start)
+    "mark the slots reachable from START, the block leaders, whether the program branches"
+    (declare (type rsx-air-shade rs) (type (simple-array (unsigned-byte 32) (2176)) program) (type u32 start))
+    (let ((work (rsr-work rs)) (n 1) (bra 0))
+      (declare (type u32 n) (type u1 bra))
+      (dotimes (i 544) (setf (aref (rsr-reach rs) i) 0 (aref (rsr-leader rs) i) 0))
+      (setf (rsr-flow rs) 0 (aref work 0) (min start 543) (aref (rsr-leader rs) (min start 543)) 1)
+      (loop
+        (when (= n 0) (return))
+        (setq n (- n 1))
+        (let ((s (aref work n)))
+          (loop
+            (when (or (>= s 544) (= (aref (rsr-reach rs) s) 1)) (return))
+            (setf (aref (rsr-reach rs) s) 1)
+            (let* ((insn (isa.rsx:vp-word program s))
+                   (si (isa.rsx:vp-decode-sca insn))
+                   (kind (rsx-air-op-kind 0 si))
+                   (never (and (= (ldb (byte 1 109) insn) 1) (= (ldb (byte 3 106) insn) 0))))
+              (when (and (not never) (rsx-air-flow-p kind))
+                (setf (rsr-flow rs) 1)
+                (when (< (+ s 1) 544) (setf (aref (rsr-leader rs) (+ s 1)) 1))
+                (cond
+                  ((= kind *rsx-air-k-sbra*) (setq bra 1))
+                  ((or (= kind *rsx-air-k-sbri*) (= kind *rsx-air-k-scal*) (= kind *rsx-air-k-scli*)
+                       (= kind *rsx-air-k-sbrb*) (= kind *rsx-air-k-sclb*))
+                   (let ((target (isa.rsx:vp-target insn)))
+                     (when (and (< target 544) (< n 64))
+                       (setf (aref (rsr-leader rs) target) 1 (aref work n) target)
+                       (setq n (+ n 1)))))
+                  (t nil)))
+              (when (= (ldb (byte 1 0) insn) 1) (return))
+              (setq s (+ s 1))))))
+      (when (= bra 1)
+        (dotimes (i 544) (when (= (aref (rsr-reach rs) i) 1) (setf (aref (rsr-leader rs) i) 1))))
+      (setf (rsr-in-used rs) 0)
+      (dotimes (s 544)
+        (when (= (aref (rsr-reach rs) s) 1)
+          (let ((insn (isa.rsx:vp-word program s)))
+            (dotimes (k 3)
+              (let* ((operand (ldb (byte 17 (case k (0 55) (1 38) (otherwise 21))) insn))
+                     (type (ldb (byte 2 0) operand)))
+                (when (= type 2)
+                  (setf (rsr-in-used rs) (logior (rsr-in-used rs) (ash 1 (ldb (byte 4 72) insn))))))))))
+      nil))
+
+  (defun rsx-air-pc-set (rs v)
+    "store the program counter V"
+    (isa.air::ais-store (rsr-sh rs) (rsr-pc rs) v 4))
+
+  (defun rsx-air-vp-flow (rs insn slot)
+    "the control of the block's last instruction SLOT: the next program counter"
+    (declare (type rsx-air-shade rs) (type (unsigned-byte 128) insn) (type u32 slot))
+    (let* ((sh (rsr-sh rs))
+           (kind (rsx-air-op-kind 0 (isa.rsx:vp-decode-sca insn)))
+           (next (isa.air::ais-const-i32 sh (+ slot 1)))
+           (target (isa.air::ais-const-i32 sh (isa.rsx:vp-target insn))))
+      (cond
+        ((or (= kind *rsx-air-k-sbri*) (= kind *rsx-air-k-sbrb*))
+         (if (= (ldb (byte 3 106) insn) 7)
+             (rsx-air-pc-set rs target)
+             (progn (incf (rsr-failures rs)) (rsx-air-pc-set rs next))))
+        ((= kind *rsx-air-k-sbra*) (incf (rsr-failures rs)) (rsx-air-pc-set rs next))
+        ((or (= kind *rsx-air-k-scal*) (= kind *rsx-air-k-scli*) (= kind *rsx-air-k-sclb*)
+             (= kind *rsx-air-k-sret*))
+         (incf (rsr-failures rs)) (rsx-air-pc-set rs next))
+        (t (rsx-air-pc-set rs next)))
+      nil))
+
+  (defun rsx-air-vp-dispatcher (rs program start)
+    "the program as a loop over the private program counter, one block per leader"
+    (declare (type rsx-air-shade rs) (type (simple-array (unsigned-byte 32) (2176)) program) (type u32 start))
+    (let* ((sh (rsr-sh rs)) (leaders (rsr-leaders rs)) (tests (rsr-tests rs)) (blocks (rsr-blocks rs))
+           (n 0))
+      (declare (type u32 n))
+      (dotimes (i 544)
+        (when (and (= (aref (rsr-leader rs) i) 1) (= (aref (rsr-reach rs) i) 1))
+          (setf (aref leaders n) i)
+          (setq n (+ n 1))))
+      (setf (rsr-pc rs) (isa.air::ais-alloca sh isa.air::+aty-i32+ isa.air::+aty-ptr-i32-priv+ 4))
+      (isa.air::ais-store sh (rsr-pc rs) (isa.air::ais-const-i32 sh start) 4)
+      (let ((header (isa.air::ais-begin-block sh)))
+        (dotimes (k n) (setf (aref tests k) (isa.air::ais-begin-block sh)))
+        (dotimes (k n) (setf (aref blocks k) (isa.air::ais-begin-block sh)))
+        (let ((merge (isa.air::ais-begin-block sh)))
+          (isa.air::ais-set-block sh 0)
+          (isa.air::ais-br sh header)
+          (isa.air::ais-set-block sh header)
+          (let ((pc (isa.air::ais-load sh isa.air::+aty-i32+ (rsr-pc rs) 4)))
+            (dotimes (k n)
+              (let ((i (aref leaders k)) (tst (aref tests k)) (blk (aref blocks k)))
+                (isa.air::ais-set-block sh tst)
+                (let ((eq (isa.air::ais-icmp sh isa.air::+aty-i1+ isa.air::+icmp-eq+ pc
+                                             (isa.air::ais-const-i32 sh i))))
+                  (isa.air::ais-condbr sh eq blk
+                                       (if (< (+ k 1) n) (aref tests (+ k 1)) merge)))))
+          (dotimes (k n)
+            (let ((i (aref leaders k)) (blk (aref blocks k)))
+              (isa.air::ais-set-block sh blk)
+              (let ((s i))
+                (loop
+                  (let* ((insn (isa.rsx:vp-word program s))
+                         (kind (rsx-air-op-kind 0 (isa.rsx:vp-decode-sca insn))))
+                    (rsx-air-vp-insn rs insn)
+                    (cond ((rsx-air-flow-p kind)
+                           (rsx-air-vp-flow rs insn s)
+                           (isa.air::ais-br sh header)
+                           (return))
+                          ((= (ldb (byte 1 0) insn) 1)
+                           (isa.air::ais-br sh merge)
+                           (return))
+                          ((or (>= (+ s 1) 544) (= (aref (rsr-leader rs) (+ s 1)) 1))
+                           (rsx-air-pc-set rs (isa.air::ais-const-i32 sh (+ s 1)))
+                           (isa.air::ais-br sh header)
+                           (return))))
+                  (setq s (+ s 1))))))
+          (isa.air::ais-set-block sh merge)
+          nil)))))
+
+  (defun rsx-air-sources (rs s0 s1 s2)
+    "the three source ids for the plan, in the record's array"
+    (declare (type rsx-air-shade rs) (type u32 s0 s1 s2))
+    (let ((a (rsr-sources rs)))
+      (setf (aref a 0) s0 (aref a 1) s1 (aref a 2) s2)
+      a))
+
+  (defun rsx-air-vp-src (rs insn k)
+    "source K of the VP instruction INSN as a v4 id"
+    (declare (type rsx-air-shade rs) (type (unsigned-byte 128) insn) (type (unsigned-byte 2) k))
+    (let* ((sh (rsr-sh rs))
+           (operand (ldb (byte 17 (case k (0 55) (1 38) (otherwise 21))) insn))
+           (csrc (ldb (byte 10 76) insn)))
+      (unless (and (= (isa.rsx:vp-swizzle-sel operand) #xE4)
+                   (= (ldb (byte 1 (+ 117 k)) insn) 0)
+                   (= (ldb (byte 1 16) operand) 0))
+        (incf (rsr-failures rs))
+        (incf *rsx-air-fail-src*))
+      (case (ldb (byte 2 0) operand)
+        (1 (aref (rsr-r rs) (ldb (byte 6 2) operand)))
+        (2 (isa.air::ais-in sh (ldb (byte 4 72) insn)))
+        (3 (if (< csrc 468)
+               (isa.air::ais-buffer-load sh (aref (isa.air::ash-bank-handle sh) 0)
+                                          isa.air::+aty-v4f32+ isa.air::+aty-ptr-v4f32-const+
+                                          (isa.air::ais-const-i32 sh csrc) 0)
+               (isa.air::ais-const-v4f32 sh 0 0 0 0)))
+        (otherwise (isa.air::ais-const-v4f32 sh 0 0 0 0)))))
+
+  (defun rsx-air-store (rs bank i v mask)
+    "register I of BANK := V in the lanes of MASK"
+    (declare (type rsx-air-shade rs) (type u32 bank i v mask))
+    (let ((sh (rsr-sh rs)))
+      (if (= bank 2)
+          (let* ((arr (rsr-o rs))
+                 (old (aref arr i))
+                 (new (if (= mask #xF) v (isa.air::ais-merge sh old v mask))))
+            (setf (aref arr i) new))
+          (let* ((arr (if (= bank 1) (rsr-h rs) (rsr-r rs)))
+                 (old (aref arr i))
+                 (new (if (= mask #xF) v (isa.air::ais-merge sh old v mask))))
+            (setf (aref arr i) new)))))
+
+  (defun rsx-air-sat (rs v)
+    "V saturated to [0, 1]"
+    (let ((sh (rsr-sh rs)))
+      (isa.air::ais-call sh isa.air::+ax-fmin-f32+ isa.air::+aty-v4f32+ 2
+                         (isa.air::ais-call sh isa.air::+ax-fmax-f32+ isa.air::+aty-v4f32+ 2 v
+                                            (isa.air::ais-const-v4f32 sh 0 0 0 0) 0 0)
+                         (isa.air::ais-const-v4f32 sh #x3F800000 #x3F800000 #x3F800000 #x3F800000)
+                         0 0)))
+
+  (defun rsx-air-vp-write (rs insn v sca)
+    "VP-WRITE-VEC (SCA 0) or VP-WRITE-SCA (SCA 1) of the value id V"
+    (declare (type rsx-air-shade rs) (type (unsigned-byte 128) insn) (type u32 v) (type u1 sca))
+    (let* ((v (if (= (ldb (byte 1 122) insn) 1) (rsx-air-sat rs v) v))
+           (at (if (= sca 1) 17 13))
+           (mask (logior (ldb (byte 1 (+ at 3)) insn) (ash (ldb (byte 1 (+ at 2)) insn) 1)
+                         (ash (ldb (byte 1 (+ at 1)) insn) 2) (ash (ldb (byte 1 at) insn) 3))))
+      (let ((c (ldb (byte 3 106) insn)))
+        (when (and (= (ldb (byte 1 109) insn) 1)
+                   (/= (+ (ldb (byte 1 0) c) (ldb (byte 1 1) c) (ldb (byte 1 2) c)) 3))
+          (incf (rsr-failures rs))
+          (incf *rsx-air-fail-write*)
+          (return-from rsx-air-vp-write nil)))
+      (if (= sca 0)
+          (let ((dtmp (ldb (byte 6 111) insn)))
+            (unless (= dtmp 63) (rsx-air-store rs 0 dtmp v mask))
+            (when (and (= (ldb (byte 1 126) insn) 1) (< (ldb (byte 5 2) insn) 16))
+              (rsx-air-store rs 2 (ldb (byte 5 2) insn) v mask)))
+          (let ((stmp (ldb (byte 6 7) insn)))
+            (cond ((/= stmp 63) (rsx-air-store rs 0 stmp v mask))
+                  ((= (ldb (byte 1 126) insn) 0)
+                   (when (< (ldb (byte 5 2) insn) 16) (rsx-air-store rs 2 (ldb (byte 5 2) insn) v mask))))))
+      nil))
+
+  (defun rsx-air-vp-insn (rs insn)
+    "one VP instruction's vector and scalar operations"
+    (declare (type rsx-air-shade rs) (type (unsigned-byte 128) insn))
+    (unless (and (= (ldb (byte 1 109) insn) 1) (= (ldb (byte 3 106) insn) 0))
+      (let ((vi (isa.rsx:vp-decode-vec insn)) (si (isa.rsx:vp-decode-sca insn)))
+        (let ((vk (rsx-air-op-kind 1 vi)) (sk (rsx-air-op-kind 0 si)))
+          (cond ((< vi 0) (incf (rsr-failures rs)) (incf *rsx-air-fail-plan*))
+                ((= vk *rsx-air-k-vnop*) nil)
+                ((= vk *rsx-air-k-varl*) (incf (rsr-failures rs)) (incf *rsx-air-fail-plan*))
+                ;; a move is its source: the cover has no plan for a copy
+                ((= vk *rsx-air-k-vmov*)
+                 (rsx-air-vp-write rs insn (rsx-air-vp-src rs insn 0) 0))
+                (t (let* ((s0 (rsx-air-vp-src rs insn 0)) (s1 (rsx-air-vp-src rs insn 1))
+                          (s2 (rsx-air-vp-src rs insn 2))
+                          (v (if (>= vk +rsx-air-plan-base+)
+                                 (rsxair-plan (rsr-sh rs) (- vk +rsx-air-plan-base+)
+                                              (rsx-air-sources rs s0 s1 s2))
+                                 0)))
+                     (if (= v 0) (progn (incf (rsr-failures rs)) (incf *rsx-air-fail-plan*))
+                         (rsx-air-vp-write rs insn v 0)))))
+          (cond ((< si 0) (incf (rsr-failures rs)) (incf *rsx-air-fail-plan*))
+                ((or (= sk *rsx-air-k-snop*) (rsx-air-flow-p sk)) nil)
+                (t (let* ((s2 (rsx-air-vp-src rs insn 2))
+                          (v (if (>= sk +rsx-air-plan-base+)
+                                 (rsxair-plan (rsr-sh rs) (- sk +rsx-air-plan-base+)
+                                              (rsx-air-sources rs 0 0 s2))
+                                 0)))
+                     (if (= v 0) (progn (incf (rsr-failures rs)) (incf *rsx-air-fail-plan*))
+                         (rsx-air-vp-write rs insn v 1))))))))
+    nil)
+
+  (defun rsx-air-vp-init (rs)
+    "the banks start as the zero vector"
+    (let ((z (isa.air::ais-const-v4f32 (rsr-sh rs) 0 0 0 0)))
+      (dotimes (i 128) (setf (aref (rsr-r rs) i) z (aref (rsr-h rs) i) z))
+      (dotimes (i 16) (setf (aref (rsr-o rs) i) z))
+      (setf (rsr-a rs) z (rsr-cc rs) z (rsr-v rs) z)))
+
+  (defun rsx-air-fp-slot (loc)
+    "the interface slot of fragment input location LOC, 31 for none"
+    (declare (type u8 loc))
+    (case loc (0 0) (1 1) (2 2) (5 3) (7 4) (8 5) (9 6) (10 7) (11 8) (12 9) (13 10)
+          (14 11) (15 12) (6 13) (3 15) (4 16) (otherwise 31)))
+
+  (defun rsx-air-fp-scan (rs address)
+    "the fragment program's length, the slots of its constants and the inputs it reads"
+    (declare (type rsx-air-shade rs) (type u32 address))
+    (let ((s 0))
+      (declare (type u32 s))
+      (setf (rsr-const-count rs) 0 (rsr-in-used rs) 0)
+      (loop
+        (when (>= s 1023) (return))
+        (let* ((insn (isa.rsx:fp-fetch address s)) (c (isa.rsx:fp-has-constant insn)))
+          (when (and (= c 1) (< (rsr-const-count rs) 252))
+            (setf (aref (rsr-const-slot rs) (rsr-const-count rs)) (+ s 1)
+                  (aref (rsr-slot-const rs) (+ s 1)) (rsr-const-count rs)
+                  (rsr-const-count rs) (+ (rsr-const-count rs) 1)))
+          (dotimes (k 3)
+            (let* ((operand (ldb (byte 18 (case k (0 64) (1 32) (otherwise 0))) insn))
+                   (type (ldb (byte 2 0) operand)))
+              (when (= type 1)
+                (let ((slot (rsx-air-fp-slot (ldb (byte 4 109) insn))))
+                  (when (< slot 31)
+                    (setf (rsr-in-used rs) (logior (rsr-in-used rs) (ash 1 slot))))))))
+          ;; a texture sample marks its unit and its dimension, so ais-begin-fragment declares it
+          (let ((i (isa.rsx:fp-decode insn)))
+            (when (>= i 0)
+              (let ((kind (rsx-air-fp-kind-of i)))
+                (when (or (= kind *rsx-air-k-tex*) (= kind *rsx-air-k-txp*) (= kind *rsx-air-k-txd*))
+                  (let* ((unit (ldb (byte 4 113) insn))
+                         (tk (aref (isel:rsk-tex-kind (rsr-key rs)) unit))
+                         (dim (rsx-air-kind-dim tk))
+                         (iface (isa.air::ash-iface (rsr-sh rs))))
+                    (setf (sif-sampler-used iface) (logior (sif-sampler-used iface) (ash 1 unit))
+                          (aref (sif-sampler-dim iface) unit) dim))))))
+          (setq s (+ s 1 c))
+          (when (= (ldb (byte 1 96) insn) 1) (return))))
+      (setf (rsr-length rs) s)
+      nil))
+
+  (defun rsx-air-fp-src (rs insn k)
+    "source K of the FP instruction INSN as a v4 id, or 0 when it is not a plain source"
+    (declare (type rsx-air-shade rs) (type (unsigned-byte 128) insn) (type (unsigned-byte 2) k))
+    (let* ((sh (rsr-sh rs))
+           (operand (ldb (byte 18 (case k (0 64) (1 32) (otherwise 0))) insn))
+           (type (ldb (byte 2 0) operand)) (index (ldb (byte 6 2) operand))
+           (fp16 (ldb (byte 1 8) operand))
+           (prec (ldb (byte 3 (case k (0 51) (1 54) (otherwise 57))) insn))
+           (abs (ldb (byte 1 (case k (0 93) (1 50) (otherwise 18))) insn)))
+      (when (= operand 0) (return-from rsx-air-fp-src (isa.air::ais-const-v4f32 sh 0 0 0 0)))
+      (unless (and (= (ldb (byte 8 9) operand) #xE4) (= prec 0) (= abs 0)
+                   (= (ldb (byte 1 17) operand) 0) (= fp16 0)
+                   (= (ldb (byte 1 30) insn) 0) (= (ldb (byte 1 31) insn) 0))
+        (incf (rsr-failures rs))
+        (incf *rsx-air-fail-src*)
+        (return-from rsx-air-fp-src 0))
+      (case type
+        (0 (aref (rsr-r rs) index))
+        (1 (let ((i (ldb (byte 4 109) insn)))
+             (if (>= i 14) (progn (incf (rsr-failures rs)) (incf *rsx-air-fail-src*) 0)
+                 (isa.air::ais-in sh i))))
+        (2 (isa.air::ais-buffer-load sh (aref (isa.air::ash-bank-handle sh) 1)
+                                      isa.air::+aty-v4f32+ isa.air::+aty-ptr-v4f32-const+
+                                      (isa.air::ais-const-i32 sh (+ +rsx-fp-params+
+                                                                   (aref (rsr-slot-const rs) (+ (rsr-pc rs) 1)))) 0))
+        (otherwise (isa.air::ais-const-v4f32 sh 0 0 0 0)))))
+
+  (defun rsx-air-fp-write (rs insn v)
+    "the fragment result V written to its register, or a named refusal"
+    (declare (type rsx-air-shade rs) (type (unsigned-byte 128) insn) (type u32 v))
+    (unless (and (= (ldb (byte 3 82) insn) 7) (= (ldb (byte 1 126) insn) 0)
+                 (= (ldb (byte 1 104) insn) 0) (= (ldb (byte 3 60) insn) 0)
+                 (= (ldb (byte 1 103) insn) 0) (= (ldb (byte 2 118) insn) 0))
+      (incf (rsr-failures rs))
+      (return-from rsx-air-fp-write nil))
+    (let ((v (if (= (ldb (byte 1 127) insn) 1) (rsx-air-sat rs v) v)))
+      (rsx-air-store rs 0 (ldb (byte 6 97) insn) v (ldb (byte 4 105) insn)))
+    nil)
+
+  (defun rsx-air-sample-signed (rs v mask)
+    "V's channels in MASK expanded from an unsigned byte to a signed one: (b-256)/127 clamped at -1"
+    (declare (type rsx-air-shade rs) (type u32 v) (type u8 mask))
+    (let* ((sh (rsr-sh rs))
+           (c255 (isa.air::ais-splat sh (isa.air::ais-const-f32 sh (f32-bits isa.rsx:+rsx-tex-snorm-scale+))))
+           (c127h (isa.air::ais-splat sh (isa.air::ais-const-f32 sh (f32-bits isa.rsx:+rsx-tex-snorm-half+))))
+           (c256 (isa.air::ais-splat sh (isa.air::ais-const-f32 sh (f32-bits isa.rsx:+rsx-tex-snorm-bias+))))
+           (c127 (isa.air::ais-splat sh (isa.air::ais-const-f32 sh (f32-bits isa.rsx:+rsx-tex-snorm-max+))))
+           (cm1 (isa.air::ais-splat sh (isa.air::ais-const-f32 sh (f32-bits isa.rsx:+rsx-tex-snorm-floor+))))
+           (b (isa.air::ais-fop sh isa.air::+aty-v4f32+ isa.air::+binop-mul+ v c255))
+           (neg (isa.air::ais-fcmp sh isa.air::+aty-v4i1+ isa.air::+fcmp-oge+ b c127h))
+           (d (isa.air::ais-fop sh isa.air::+aty-v4f32+ isa.air::+binop-sub+ b c256))
+           (s (isa.air::ais-select sh isa.air::+aty-v4f32+ neg d b))
+           (q (isa.air::ais-fop sh isa.air::+aty-v4f32+ isa.air::+binop-sdiv+ s c127))
+           (lo (isa.air::ais-fcmp sh isa.air::+aty-v4i1+ isa.air::+fcmp-olt+ q cm1))
+           (s2 (isa.air::ais-select sh isa.air::+aty-v4f32+ lo cm1 q)))
+      (isa.air::ais-merge sh v s2 mask)))
+
+  (defun rsx-air-sample-srgb (rs v mask)
+    "V's channels in MASK decoded from sRGB to linear, one channel at a time"
+    (declare (type rsx-air-shade rs) (type u32 v) (type u8 mask))
+    (let ((sh (rsr-sh rs)) (out v))
+      (declare (type u32 out))
+      (dotimes (c 4)
+        (when (logbitp c mask)
+          (let* ((i (isa.air::ais-const-i32 sh c))
+                 (x (isa.air::ais-extractelt sh isa.air::+aty-f32+ v i))
+                 (lo (isa.air::ais-fop sh isa.air::+aty-f32+ isa.air::+binop-mul+ x
+                                       (isa.air::ais-const-f32 sh (f32-bits isa.rsx:+rsx-tex-srgb-scale+))))
+                 (t1 (isa.air::ais-fop sh isa.air::+aty-f32+ isa.air::+binop-add+ x
+                                       (isa.air::ais-const-f32 sh (f32-bits isa.rsx:+rsx-tex-srgb-offset+))))
+                 (t2 (isa.air::ais-fop sh isa.air::+aty-f32+ isa.air::+binop-sdiv+ t1
+                                       (isa.air::ais-const-f32 sh (f32-bits isa.rsx:+rsx-tex-srgb-gain+))))
+                 (hi (isa.air::ais-call sh isa.air::+ax-pow-f32+ isa.air::+aty-f32+ 2 t2
+                                        (isa.air::ais-const-f32 sh (f32-bits isa.rsx:+rsx-tex-srgb-power+)) 0 0))
+                 (small (isa.air::ais-fcmp sh isa.air::+aty-i1+ isa.air::+fcmp-ole+ x
+                                           (isa.air::ais-const-f32 sh (f32-bits isa.rsx:+rsx-tex-srgb-threshold+))))
+                 (d (isa.air::ais-select sh isa.air::+aty-f32+ small lo hi)))
+            (setq out (isa.air::ais-insertelt sh isa.air::+aty-v4f32+ out d i)))))
+      out))
+
+  (defun rsx-air-sample-expand (rs v mask)
+    "V's channels in MASK expanded: x * 2 - 1"
+    (declare (type rsx-air-shade rs) (type u32 v) (type u8 mask))
+    (let* ((sh (rsr-sh rs))
+           (two (isa.air::ais-splat sh (isa.air::ais-const-f32 sh (f32-bits isa.rsx:+rsx-tex-expand-scale+))))
+           (one (isa.air::ais-splat sh (isa.air::ais-const-f32 sh (f32-bits isa.rsx:+rsx-tex-expand-bias+))))
+           (m (isa.air::ais-fop sh isa.air::+aty-v4f32+ isa.air::+binop-mul+ v two))
+           (e (isa.air::ais-fop sh isa.air::+aty-v4f32+ isa.air::+binop-sub+ m one)))
+      (isa.air::ais-merge sh v e mask)))
+
+  (defun rsx-air-sample-kill (rs v)
+    "discard the fragment when V's alpha is 0: the kill block branches back to the continuation"
+    (declare (type rsx-air-shade rs) (type u32 v))
+    (let* ((sh (rsr-sh rs))
+           (a (isa.air::ais-extractelt sh isa.air::+aty-f32+ v
+                                       (isa.air::ais-const-i32 sh isa.rsx:+rsx-tex-kill-component+)))
+           (c (isa.air::ais-fcmp sh isa.air::+aty-i1+ isa.air::+fcmp-oeq+ a
+                                 (isa.air::ais-const-f32 sh (f32-bits isa.rsx:+rsx-tex-kill-value+))))
+           (cur (isa.air::ash-cur-bb sh))
+           (kill (isa.air::ais-begin-block sh))
+           (cont (isa.air::ais-begin-block sh)))
+      (declare (type u32 cur kill cont))
+      (isa.air::ais-set-block sh cur)
+      (isa.air::ais-condbr sh c kill cont)
+      (isa.air::ais-set-block sh kill)
+      (isa.air::ais-kill sh)
+      (isa.air::ais-br sh cont)
+      (isa.air::ais-set-block sh cont)
+      nil))
+
+  (defun rsx-air-fp-sample (rs insn coords kind)
+    "a 2D texture sample of the unit in INSN from COORDS, 0 when refused"
+    (declare (type rsx-air-shade rs) (type (unsigned-byte 128) insn) (type u32 coords kind))
+    (let* ((sh (rsr-sh rs)) (unit (ldb (byte 4 113) insn))
+           (control (aref (rsk-tex-control (rsr-key rs)) unit)))
+      (declare (type u8 unit) (type u32 control))
+      ;; the shader's share of the format (the key's control bits); the unit must be a 2D sample
+      (unless (= kind *rsx-air-k-tex*)
+        (incf (rsr-failures rs))
+        (return-from rsx-air-fp-sample 0))
+      (let* ((x (isa.air::ais-extractelt sh isa.air::+aty-f32+ coords (isa.air::ais-const-i32 sh 0)))
+             (y (isa.air::ais-extractelt sh isa.air::+aty-f32+ coords (isa.air::ais-const-i32 sh 1)))
+             (v0 (isa.air::ais-undef sh isa.air::+aty-v2f32+))
+             (v1 (isa.air::ais-insertelt sh isa.air::+aty-v2f32+ v0 x (isa.air::ais-const-i32 sh 0)))
+             (xy (isa.air::ais-insertelt sh isa.air::+aty-v2f32+ v1 y (isa.air::ais-const-i32 sh 1)))
+             ;; unnormalised coordinates are in texels: divided by the unit's size, baked into the key
+             (xy (if (= (ldb (byte 1 12) control) 1)
+                     (let* ((size (aref (rsk-tex-size (rsr-key rs)) unit))
+                            (wf (float (logand size #xFFFF) 1.0))
+                            (hf (float (ldb (byte 16 16) size) 1.0))
+                            (sv (isa.air::ais-insertelt
+                                 sh isa.air::+aty-v2f32+
+                                 (isa.air::ais-insertelt sh isa.air::+aty-v2f32+
+                                                         (isa.air::ais-undef sh isa.air::+aty-v2f32+)
+                                                         (isa.air::ais-const-f32 sh (f32-bits wf))
+                                                         (isa.air::ais-const-i32 sh 0))
+                                 (isa.air::ais-const-f32 sh (f32-bits hf))
+                                 (isa.air::ais-const-i32 sh 1))))
+                       (isa.air::ais-fop sh isa.air::+aty-v2f32+ isa.air::+binop-sdiv+ xy sv))
+                     xy))
+             (v (isa.air::ais-sample sh (isa.air::ais-tex sh unit) (isa.air::ais-samp sh unit) xy))
+             (ops (isa.rsx:rsx-sample-ops control (ldb (byte 1 117) insn))))
+        (dotimes (i 3)
+          (let ((e (ldb (byte 8 (* 8 i)) ops)))
+            (when (/= e 0)
+              (let ((op (ldb (byte 4 0) e)) (mask (ldb (byte 4 4) e)))
+                (declare (type u8 op mask))
+                (case op
+                  (1 (setq v (rsx-air-sample-signed rs v mask)))
+                  (2 (setq v (rsx-air-sample-srgb rs v mask)))
+                  (otherwise (setq v (rsx-air-sample-expand rs v mask))))))))
+        (when (logbitp 13 control) (rsx-air-sample-kill rs v))
+        v)))
+
+  (defun rsx-air-fp-insn (rs insn)
+    "one fragment instruction's result"
+    (declare (type rsx-air-shade rs) (type (unsigned-byte 128) insn))
+    (let ((i (isa.rsx:fp-decode insn)))
+      (when (< i 0) (incf (rsr-failures rs)) (incf *rsx-air-fail-flow*) (return-from rsx-air-fp-insn nil))
+      (let ((kind (rsx-air-fp-kind-of i)))
+        (cond ((or (= kind *rsx-air-k-nop*) (= kind *rsx-air-k-fenct*) (= kind *rsx-air-k-fencb*)) nil)
+              ((rsx-air-fp-control-p kind) (incf (rsr-failures rs)) (incf *rsx-air-fail-flow*))
+              ;; a move is its source: the cover has no plan for a copy
+              ((= kind *rsx-air-k-mov*)
+               (rsx-air-fp-write rs insn (rsx-air-fp-src rs insn 0)))
+              ((= (ldb (byte 3 82) insn) 0) (incf (rsr-failures rs)) (incf *rsx-air-fail-write*))
+              (t (let* ((s0 (rsx-air-fp-src rs insn 0)) (s1 (rsx-air-fp-src rs insn 1))
+                        (s2 (rsx-air-fp-src rs insn 2)))
+                   (cond
+                     ((or (= kind *rsx-air-k-tex*) (= kind *rsx-air-k-txp*) (= kind *rsx-air-k-txd*))
+                      (let ((v (rsx-air-fp-sample rs insn s0 kind)))
+                        (if (= v 0) (progn (incf (rsr-failures rs)) (incf *rsx-air-fail-plan*))
+                            (rsx-air-fp-write rs insn v))))
+                     (t (let ((v (if (>= kind +rsx-air-plan-base+)
+                                     (rsxair-plan (rsr-sh rs) (- kind +rsx-air-plan-base+)
+                                                  (rsx-air-sources rs s0 s1 s2))
+                                     0)))
+                          (if (= v 0) (progn (incf (rsr-failures rs)) (incf *rsx-air-fail-plan*))
+                              (rsx-air-fp-write rs insn v)))))))))
+      nil))
+
+  (defun rsx-air-fp-epilogue (rs)
+    "the fragment program's colour and depth outputs"
+    (declare (type rsx-air-shade rs))
+    (let* ((sh (rsr-sh rs)) (key (rsr-key rs)))
+      (unless (logtest (rsk-shader-control key) #x40)
+        (incf (rsr-failures rs))
+        (incf *rsx-air-fail-flow*)
+        (return-from rsx-air-fp-epilogue nil))
+      (let ((n (min 4 (max 1 (rsk-targets key)))))
+        (dotimes (i n)
+          (isa.air::ais-out sh i (aref (rsr-r rs) (case i (0 0) (1 2) (2 3) (otherwise 4))))))
+      (when (logtest (rsk-shader-control key) #x0E)
+        (isa.air::ais-out sh 4 (isa.air::ais-extractelt sh isa.air::+aty-f32+
+                                                         (aref (rsr-r rs) 1)
+                                                         (isa.air::ais-const-i32 sh 2))))
+      nil))
+
+  (defun rsx-air-fp-translate (rs address)
+    "the fragment program at ADDRESS, under the key, as an AIR module -> its byte count"
+    (declare (type rsx-air-shade rs) (type u32 address))
+    (let* ((sh (rsr-sh rs)) (iface (isa.air::ash-iface sh)) (key (rsr-key rs))
+           (interp (if (= (rsk-flat key) 1) (gfx-code shade-interp flat) (gfx-code shade-interp smooth))))
+      (setf (rsr-failures rs) 0 (rsr-address rs) address)
+      (setq *rsx-air-fail-src* 0 *rsx-air-fail-write* 0 *rsx-air-fail-plan* 0 *rsx-air-fail-flow* 0)
+      (shade-iface-reset iface (gfx-code shade-stage fragment))
+      (shade-iface-input iface 0 (gfx-code shade-slot frag-coord) 0 0)
+      (shade-iface-input iface 1 (gfx-code shade-slot varying) 1 interp)
+      (shade-iface-input iface 2 (gfx-code shade-slot varying) 2 interp)
+      (shade-iface-input iface 3 (gfx-code shade-slot varying) 5 0)
+      (dotimes (i 8) (shade-iface-input iface (+ 4 i) (gfx-code shade-slot varying) (+ 7 i) 0))
+      (shade-iface-input iface 12 (gfx-code shade-slot varying) 15 0)
+      (shade-iface-input iface 13 (gfx-code shade-slot varying) 6 0)
+      (shade-iface-input iface 15 (gfx-code shade-slot varying) 3 interp)
+      (shade-iface-input iface 16 (gfx-code shade-slot varying) 4 interp)
+      (dotimes (i 4) (shade-iface-output iface i (gfx-code shade-slot color) i))
+      (shade-iface-output iface 4 (gfx-code shade-slot depth) 0)
+      (rsx-air-fp-scan rs address)
+      (setf (sif-in-used iface) (logior (rsr-in-used rs) 1))
+      (let ((n (min 4 (max 1 (rsk-targets key)))))
+        (setf (sif-out-used iface) (if (logtest (rsk-shader-control key) #x0E)
+                                       (logior (1- (ash 1 n)) #x10)
+                                       (1- (ash 1 n)))))
+      (setf (aref (sif-bank-size iface) 1) (+ +rsx-fp-params+ (rsr-const-count rs)))
+      (isa.air::ais-begin-fragment sh iface)
+      (rsx-air-vp-init rs)
+      (let ((s 0))
+        (declare (type u32 s))
+        (loop
+          (when (>= s (rsr-length rs)) (return))
+          (setf (rsr-pc rs) s)
+          (let ((insn (isa.rsx:fp-fetch address s)))
+            (rsx-air-fp-insn rs insn)
+            (setq s (+ s 1 (isa.rsx:fp-has-constant insn)))
+            (when (= (ldb (byte 1 96) insn) 1) (return)))))
+      (rsx-air-fp-epilogue rs)
+      (setf (rsr-count rs) (isa.air::ais-finish sh))
+      (rsr-count rs)))
+
+  (defun rsx-air-vp-window (rs pos)
+    "POS through the viewport transform (A = c[513], B = c[514]): pos * A + w * B,
+   the harness reads it as it is"
+    (declare (type rsx-air-shade rs) (type u32 pos))
+    (if (= (rsr-harness rs) 1)
+        pos
+        (let* ((sh (rsr-sh rs))
+               (bank (aref (isa.air::ash-bank-handle sh) 0))
+               (a (isa.air::ais-buffer-load sh bank isa.air::+aty-v4f32+ isa.air::+aty-ptr-v4f32-const+
+                                            (isa.air::ais-const-i32 sh (+ +rsx-vp-params+ 1)) 0))
+               (b (isa.air::ais-buffer-load sh bank isa.air::+aty-v4f32+ isa.air::+aty-ptr-v4f32-const+
+                                            (isa.air::ais-const-i32 sh (+ +rsx-vp-params+ 2)) 0))
+               (w (isa.air::ais-swizzle sh pos #b11111111)))
+          (isa.air::ais-fop sh isa.air::+aty-v4f32+ isa.air::+binop-add+
+                            (isa.air::ais-fop sh isa.air::+aty-v4f32+ isa.air::+binop-mul+ pos a)
+                            (isa.air::ais-fop sh isa.air::+aty-v4f32+ isa.air::+binop-mul+ w b)))))
+
+  (defun rsx-air-vp-epilogue (rs)
+    "o[] to the stage outputs: position and the fifteen varyings"
+    (let* ((sh (rsr-sh rs)) (mask (rsk-output-mask (rsr-key rs)))
+           (default (isa.air::ais-const-v4f32 sh 0 0 0 #x3F800000)))
+      (isa.air::ais-out sh 0 (rsx-air-vp-window rs (aref (rsr-o rs) 0)))
+      (dotimes (k 15)
+        (let* ((o (+ k 1)) (bit (case o (1 0) (2 1) (3 2) (4 3) (5 4) (6 13) (15 12) (otherwise (+ o 7)))))
+          (isa.air::ais-out sh o (if (logbitp bit mask) (aref (rsr-o rs) o) default))))
+      nil))
+
+  (defun rsx-air-vp-translate (rs program start)
+    "the vertex program of PROGRAM from slot START, under the key, as an AIR module -> its byte count"
+    (declare (type rsx-air-shade rs) (type (simple-array (unsigned-byte 32) (2176)) program) (type u32 start))
+    (let* ((sh (rsr-sh rs)) (iface (isa.air::ash-iface sh)))
+      (setf (rsr-failures rs) 0)
+      (rsx-air-vp-scan rs program start)
+      (shade-iface-reset iface (gfx-code shade-stage vertex))
+      (dotimes (i 16) (shade-iface-input iface i (gfx-code shade-slot attribute) i 0))
+      (shade-iface-output iface 0 (gfx-code shade-slot position) 0)
+      (dotimes (k 15) (shade-iface-output iface (+ k 1) (gfx-code shade-slot varying) (+ k 1)))
+      (setf (sif-in-used iface) (rsr-in-used rs) (sif-out-used iface) #xFFFF)
+      (setf (aref (sif-bank-size iface) 0) (+ +rsx-vp-params+ 4))
+      (isa.air::ais-begin-vertex sh iface)
+      (rsx-air-vp-init rs)
+      (if (= (rsr-flow rs) 0)
+          (let ((s (min start 543)))
+            (loop
+              (let ((insn (isa.rsx:vp-word program s)))
+                (rsx-air-vp-insn rs insn)
+                (when (or (= (ldb (byte 1 0) insn) 1) (>= (+ s 1) 544)) (return)))
+              (setq s (+ s 1))))
+          (rsx-air-vp-dispatcher rs program start))
+      (rsx-air-vp-epilogue rs)
+      (setf (rsr-count rs) (isa.air::ais-finish sh))
+      (rsr-count rs))))

@@ -53,14 +53,12 @@
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (export '(rsx-shade-key make-rsx-shade-key rsk-output-mask rsk-clip-control rsk-vtex-kind rsk-shader-control
-            rsk-texcoord-control rsk-tex-kind rsk-tex-control rsk-tex-remap rsk-two-side rsk-flat rsk-targets
+            rsk-texcoord-control rsk-tex-kind rsk-tex-control rsk-tex-remap rsk-tex-size rsk-two-side rsk-flat rsk-targets
             rsk-alpha-test rsk-alpha-func rsk-window-origin rsk-srgb-output rsk-debug rsx-shade-key-hash rsx-fp-units rsx-vp-units
             rsx-shade make-rsx-shade rss-sh rss-words rss-key rss-count rss-const-slot rss-const-count
             rss-sampler-mask rss-failures rss-length rss-harness
             rsx-vp-translate rsx-fp-translate rsx-vp-hash rsx-fp-hash +rsx-vp-params+ +rsx-fp-params+)))
 
-(defconstant +rsx-vp-params+ 512)       ; the vertex parameters' index in the constant bank
-(defconstant +rsx-fp-params+ 4)         ; vec4s of fragment parameters before the constants
 
 ;; The pair matched SPIR-V's float semantics under *RSXSPV-FENV* (NaNs,
 ;; infinities and the sign of zero preserved): the modules declare it where
@@ -90,6 +88,9 @@
    :type (simple-array (unsigned-byte 8) (16)))
   (tex-control (make-array 16 :element-type '(unsigned-byte 16) :initial-element 0)
    :type (simple-array (unsigned-byte 16) (16)))
+  ;; the unit's size (width low 16, height high 16): unnormalised coordinates divide by it
+  (tex-size (make-array 16 :element-type '(unsigned-byte 32) :initial-element 0)
+   :type (simple-array (unsigned-byte 32) (16)))
   ;; packed 3-bit canonical swizzles (r + g<<3 + b<<6 + a<<9), used when tex-control bit 14 unpacks depth as color
   (tex-remap (make-array 16 :element-type '(unsigned-byte 16) :initial-element #x0D63)
    :type (simple-array (unsigned-byte 16) (16)))
@@ -124,7 +125,10 @@
               (let ((tc (aref (rsk-tex-control k) i)))
                 (setq h (rsx-mix h (logior (ash i 32) (aref (rsk-tex-kind k) i) (ash tc 8))))
                 (when (logbitp 14 tc)
-                  (setq h (rsx-mix h (aref (rsk-tex-remap k) i)))))))
+                  (setq h (rsx-mix h (aref (rsk-tex-remap k) i))))
+                ;; unnormalised coordinates divide by the unit's size: it is part of the code
+                (when (logbitp 12 tc)
+                  (setq h (rsx-mix h (aref (rsk-tex-size k) i)))))))
           (setq h (rsx-mix h (logior (rsk-two-side k) (ash (rsk-flat k) 1) (ash (rsk-targets k) 2)
                                      (ash (rsk-alpha-test k) 8) (ash (rsk-alpha-func k) 9)
                                      (ash (rsk-window-origin k) 12) (ash (rsk-debug k) 13)
@@ -189,37 +193,6 @@
                                    (if (listp (car c)) (car c) (list (car c))))
                            (cdr c))))
                clauses)))
-
-(defmacro rsx-index (isa name) (insn-index (find-insn isa (intern (symbol-name name) :isa.rsx))))
-
-;;; ---- the texture units a program samples (what of the key its code depends on)
-
-(defun rsx-fp-units (address)
-  "the texture units the fragment program at ADDRESS samples (bit u: unit u)"
-  (declare (type u32 address))
-  (let ((s 0) (units 0))
-    (declare (type u32 s units))
-    (loop
-      (when (>= s 1023) (return units))
-      (let* ((insn (isa.rsx:fp-fetch address s)) (op (isa.rsx:fp-opcode insn)))
-        (when (or (= op #x17) (= op #x18) (= op #x19) (= op #x2F) (= op #x31) (= op #x33) (= op #x34))
-          (setq units (logior units (ash 1 (ldb (byte 4 113) insn)))))
-        (setq s (+ s 1 (isa.rsx:fp-has-constant insn)))
-        (when (= (ldb (byte 1 96) insn) 1) (return units))))))
-
-(defun rsx-vp-units (program start)
-  "the vertex texture units the vertex program from START samples (straight
-   from START to the end bit; bit u: unit u)"
-  (declare (type (simple-array (unsigned-byte 32) (2176)) program) (type u32 start))
-  (let ((s start) (units 0))
-    (declare (type u32 s units))
-    (loop
-      (when (>= s 544) (return units))
-      (let ((insn (isa.rsx:vp-word program s)))
-        (when (= (isa.rsx:vp-decode-vec insn) (rsx-index isa.rsx::rsx-vpv vtxl))
-          (setq units (logior units (ash 1 (ldb (byte 2 40) insn)))))
-        (when (= (ldb (byte 1 0) insn) 1) (return units)))
-      (setq s (+ s 1)))))
 
 ;;; ---- shared SPIR-V helpers -----------------------------------------------------------------------
 
@@ -965,34 +938,44 @@
                (o2 (case (ldb (byte 3 6) rm) (2 c1) (3 rf) (4 gf) (5 bf) (6 af) (otherwise c0)))
                (o3 (case (ldb (byte 3 9) rm) (2 c1) (3 rf) (4 gf) (5 bf) (6 af) (otherwise c0))))
           (setq v (isa.spirv::sps-vec4-of sh o0 o1 o2 o3))))
-      ;; signed: an unsigned byte read as a signed one
-      (unless (= (ldb (byte 4 4) control) 0)
-        (let* ((b (rsxspv-op2 rs 2 v (isa.spirv::sps-splat sh 255.0)))
-               (neg (isa.spirv:spv-op m OpFOrdGreaterThanEqual (isa.spirv::sps-t-v4bool sh) :new b (isa.spirv::sps-splat sh 127.5)))
-               (s (isa.spirv::sps-select sh neg (rsxspv-op2 rs 1 b (isa.spirv::sps-splat sh 256.0)) b))
-               (s (isa.spirv::sps-glsl sh FMax (rsxspv-type rs) (rsxspv-op2 rs 3 s (isa.spirv::sps-splat sh 127.0))
-                                       (isa.spirv::sps-splat sh -1.0))))
-          (setq v (isa.spirv::sps-merge sh v s (ldb (byte 4 4) control)))))
-      ;; sRGB to linear
-      (unless (= (ldb (byte 4 8) control) 0)
-        (let* ((lo (rsxspv-op2 rs 3 v (isa.spirv::sps-splat sh 12.92)))
-               (hi (isa.spirv::sps-glsl sh Pow (rsxspv-type rs)
-                                        (rsxspv-op2 rs 3 (rsxspv-op2 rs 0 v (isa.spirv::sps-splat sh 0.055))
-                                                    (isa.spirv::sps-splat sh 1.055))
-                                        (isa.spirv::sps-splat sh 2.4)))
-               (small (isa.spirv:spv-op m OpFOrdLessThanEqual (isa.spirv::sps-t-v4bool sh) :new v
-                                        (isa.spirv::sps-splat sh 0.04045))))
-          (setq v (isa.spirv::sps-merge sh v (isa.spirv::sps-select sh small lo hi) (ldb (byte 4 8) control)))))
-      ;; expand: x * 2 - 1 (the texture's biased channels; every channel for the instruction's bx2)
-      (let ((x (logior (ldb (byte 4 0) control) (if (= (ldb (byte 1 117) insn) 1) 15 0))))
-        (unless (= x 0)
-          (setq v (isa.spirv::sps-merge sh v (rsxspv-op2 rs 1 (rsxspv-op2 rs 2 v (isa.spirv::sps-splat sh 2.0))
-                                                          (isa.spirv::sps-splat sh 1.0))
-                                        x))))
+      ;; the shader's share of the format, as the shared description orders it: signed, sRGB, expand
+      (let ((ops (isa.rsx:rsx-sample-ops control (ldb (byte 1 117) insn))))
+        (dotimes (oi 3)
+          (let ((e (ldb (byte 8 (* 8 oi)) ops)))
+            (when (/= e 0)
+              (let ((op (ldb (byte 4 0) e)) (mask (ldb (byte 4 4) e)))
+                (case op
+                  ;; signed: an unsigned byte read as a signed one
+                  (1 (let* ((b (rsxspv-op2 rs 2 v (isa.spirv::sps-splat sh isa.rsx:+rsx-tex-snorm-scale+)))
+                            (neg (isa.spirv:spv-op m OpFOrdGreaterThanEqual (isa.spirv::sps-t-v4bool sh) :new b
+                                                  (isa.spirv::sps-splat sh isa.rsx:+rsx-tex-snorm-half+)))
+                            (s (isa.spirv::sps-select sh neg
+                                                      (rsxspv-op2 rs 1 b (isa.spirv::sps-splat sh isa.rsx:+rsx-tex-snorm-bias+))
+                                                      b))
+                            (s (isa.spirv::sps-glsl sh FMax (rsxspv-type rs)
+                                                    (rsxspv-op2 rs 3 s (isa.spirv::sps-splat sh isa.rsx:+rsx-tex-snorm-max+))
+                                                    (isa.spirv::sps-splat sh isa.rsx:+rsx-tex-snorm-floor+))))
+                       (setq v (isa.spirv::sps-merge sh v s mask))))
+                  ;; sRGB to linear
+                  (2 (let* ((lo (rsxspv-op2 rs 3 v (isa.spirv::sps-splat sh isa.rsx:+rsx-tex-srgb-scale+)))
+                            (hi (isa.spirv::sps-glsl sh Pow (rsxspv-type rs)
+                                                     (rsxspv-op2 rs 3 (rsxspv-op2 rs 0 v (isa.spirv::sps-splat sh isa.rsx:+rsx-tex-srgb-offset+))
+                                                                 (isa.spirv::sps-splat sh isa.rsx:+rsx-tex-srgb-gain+))
+                                                     (isa.spirv::sps-splat sh isa.rsx:+rsx-tex-srgb-power+)))
+                            (small (isa.spirv:spv-op m OpFOrdLessThanEqual (isa.spirv::sps-t-v4bool sh) :new v
+                                                     (isa.spirv::sps-splat sh isa.rsx:+rsx-tex-srgb-threshold+))))
+                       (setq v (isa.spirv::sps-merge sh v (isa.spirv::sps-select sh small lo hi) mask))))
+                  ;; expand: x * 2 - 1
+                  (otherwise
+                   (setq v (isa.spirv::sps-merge sh v
+                                                 (rsxspv-op2 rs 1 (rsxspv-op2 rs 2 v (isa.spirv::sps-splat sh isa.rsx:+rsx-tex-expand-scale+))
+                                                             (isa.spirv::sps-splat sh isa.rsx:+rsx-tex-expand-bias+))
+                                                 mask)))))))))
       ;; alpha kill
       (when (logbitp 13 control)
-        (rsxspv-kill-if rs (isa.spirv:spv-op m OpFOrdEqual (isa.spirv::sps-t-bool sh) :new (isa.spirv::sps-component sh v 3)
-                                             (isa.spirv::sps-f32 sh 0.0))))
+        (rsxspv-kill-if rs (isa.spirv:spv-op m OpFOrdEqual (isa.spirv::sps-t-bool sh) :new
+                                             (isa.spirv::sps-component sh v isa.rsx:+rsx-tex-kill-component+)
+                                             (isa.spirv::sps-f32 sh isa.rsx:+rsx-tex-kill-value+))))
       v)))
 
 (defun rsxspv-pack (rs u)

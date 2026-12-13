@@ -383,7 +383,7 @@
           (t (say-stop stop) +run-fault+))))
 
 (defun machine-trace (frames)
-  "the control mode's trace N: a line per draw up to frame FRAMES (src/sys/ps3/present.lisp)"
+  "the control mode's trace N: a line per draw up to frame FRAMES (src/sys/ps3/presentrsx.lisp)"
   (declare (type u64 frames))
   (ps3-trace-until frames)
   0)

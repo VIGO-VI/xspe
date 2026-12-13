@@ -86,10 +86,10 @@ static void rm_rf(const char *path)
 	}
 }
 
-static char root[PATH_MAX];
-static char home[PATH_MAX];
-static char xdg[PATH_MAX];
-static char tmp[PATH_MAX];
+static char root[PATH_MAX + 64];
+static char home[PATH_MAX + 64];
+static char xdg[PATH_MAX + 64];
+static char tmp[PATH_MAX + 64];
 static char real_tmp[PATH_MAX];
 static char real_home[PATH_MAX];
 
@@ -104,13 +104,15 @@ static void unset_xdg(void)
 
 static void case_begin(void)
 {
-	char tmpl[PATH_MAX];
-	snprintf(tmpl, sizeof tmpl, "%s/xspe-state-unix-XXXXXX", real_tmp);
-	if (!mkdtemp(tmpl)) {
+	int n = snprintf(root, sizeof root, "%s/xspe-state-unix-XXXXXX", real_tmp);
+	if (n < 0 || (size_t)n >= sizeof root) {
+		fprintf(stderr, "the temporary path is too long\n");
+		exit(2);
+	}
+	if (!mkdtemp(root)) {
 		fprintf(stderr, "mkdtemp failed: %s\n", strerror(errno));
 		exit(2);
 	}
-	snprintf(root, sizeof root, "%s", tmpl);
 	join(home, sizeof home, root, "home");
 	join(xdg, sizeof xdg, root, "xdg");
 	join(tmp, sizeof tmp, root, "tmp");
@@ -347,11 +349,12 @@ static void test_src(void)
 	/* a read-only folder without <exe>/src falls to the platform data root.
 	   Root ignores the mode, so this case has nothing to show there. */
 	if (geteuid() != 0) {
+		char app[PATH_MAX];
 		rm_rf(tree);
 		chmod(exedir, 0555);
 		CHECK(state_src(exe, p, sizeof p) == 0);
-		CHECK(state_app(ST_DATA, want, sizeof want) == 0);
-		join(want, sizeof want, want, "src");
+		CHECK(state_app(ST_DATA, app, sizeof app) == 0);
+		join(want, sizeof want, app, "src");
 		CHECK_PATH(p, want);
 		chmod(exedir, 0755);
 	}

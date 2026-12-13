@@ -126,22 +126,24 @@ static void rm_rf(const char *path)
 	}
 }
 
-static char root[PATH_MAX];
-static char home[PATH_MAX];
-static char tmp[PATH_MAX];
+static char root[PATH_MAX + 128];
+static char home[PATH_MAX + 128];
+static char tmp[PATH_MAX + 128];
 static char real_tmp[PATH_MAX];
 static char real_home[PATH_MAX];
 
 /* a fresh fake HOME and TMPDIR for one case */
 static void case_begin(const char *name)
 {
-	char tmpl[PATH_MAX];
-	snprintf(tmpl, sizeof tmpl, "%s/xspe-state-%s-XXXXXX", real_tmp, name);
-	if (!mkdtemp(tmpl)) {
+	int n = snprintf(root, sizeof root, "%s/xspe-state-%s-XXXXXX", real_tmp, name);
+	if (n < 0 || (size_t)n >= sizeof root) {
+		fprintf(stderr, "the temporary path is too long\n");
+		exit(2);
+	}
+	if (!mkdtemp(root)) {
 		fprintf(stderr, "mkdtemp failed: %s\n", strerror(errno));
 		exit(2);
 	}
-	snprintf(root, sizeof root, "%s", tmpl);
 	join(home, sizeof home, root, "home");
 	join(tmp, sizeof tmp, root, "tmp");
 	mkdir(home, 0700);

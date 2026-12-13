@@ -305,7 +305,7 @@ company."
 | log | `<build>/gui/log.txt` | `~/Library/Logs/dev.xspe.gui/log.txt` |
 | runtime | `$TMPDIR`, else `/tmp` | `$TMPDIR` |
 
-The resolver is `tools/state/state.c`. `state_base` is the only reader of the
+The resolver is `tools/state/state.c` (#1798). `state_base` is the only reader of the
 environment. An empty or relative variable counts as unset, `HOME` unset is
 refused by name, and a path cut short is refused. `state_mkdir` creates the
 app's directories `0700` and never changes the mode of an existing one.

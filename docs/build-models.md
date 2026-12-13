@@ -207,7 +207,7 @@ the kernel and gives the facts to the solver, which compiles only the ways of wa
 persistent state goes. `ON` writes under the platform's folders and never beside the executable (macOS:
 Application Support, Caches, Logs and `$TMPDIR`, #1800). The portable build, `OFF`, keeps the source, the builds
 and the kits beside the executable. The Linux and BSD row is #1799, the Windows row #1801, and the Android row
-#1802. The resolver is `tools/state/state.c`, and its test is `tests/state` (`ctest -R state`).
+#1802. The resolver is `tools/state/state.c` (#1798), and its test is `tests/state` (`ctest -R state`).
 
 The spec build is not portable: the state is under the platform's folders, not beside the executable. A tree built
 one way does not see the other layout's build trees, logs or caches. The spec build copies the old config once and

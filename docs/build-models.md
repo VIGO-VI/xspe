@@ -211,7 +211,8 @@ and the kits beside the executable. The Linux and BSD row is #1799, the Windows 
 
 The spec build is not portable: the state is under the platform's folders, not beside the executable. A tree built
 one way does not see the other layout's build trees, logs or caches. The spec build copies the old config once and
-uses an old source clone in place. The portable build is the default and the release layout (#1781).
+uses an old source clone in place. The portable build is the default and the release layout (#1781). A
+spec-compliant `.app` is a valid build, but it is not a release artifact.
 
 ## The other facts of a build
 

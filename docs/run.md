@@ -695,7 +695,9 @@ reduces portability: the state is under the platform's folders, so deleting
 the program's folder does not remove it, and a copy of the folder does not
 carry it. A spec build and a portable build do not share their build trees,
 logs or caches. The config is copied once and an old source clone is used in
-place. The portable build is the default (#1781).
+place. The portable build is the default (#1781). The `.app` release is
+the portable build with the bundle fallback. A spec-compliant `.app` is a
+valid build, but it is not a release artifact.
 
 ScarletNX's `scarletnx` folder stays on the platform's data base:
 `~/Library/Application Support/scarletnx` on macOS,

@@ -321,7 +321,9 @@ spec build and a portable build do not share their build trees, logs or
 caches. The spec build copies the old portable config once and uses an old
 source clone in place, and the portable build keeps the config it had. A
 build of one layout may not see the state of the other. The portable build
-is the default and the release layout (#1781).
+is the default and the release layout (#1781). The `.app` is the portable
+build with the bundle fallback. A spec-compliant `.app` is a valid build,
+but it is not a release artifact.
 
 ## Layout
 

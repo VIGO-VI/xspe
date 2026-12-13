@@ -1164,3 +1164,23 @@ xspe_eval_test(isel_carrysh ${XSPE_CORE} ${XSPE_X86} ${isel_carrysh_i386}
 xspe_eval_test(isel_flagfuse ${XSPE_CORE} ${XSPE_X86} ${isel_m65_l} ${isel_c60_6600}
     ${isel_ppc_cell} ${XSPE_A64_EL0} ${XSPE_RV64} ${XSPE_ISEL_CORE}
     ${CMAKE_CURRENT_LIST_DIR}/flagfuse.lisp)
+
+# RSX -> AIR texture sampling and the fragment lane cover (the operand/canon regression)
+if(XSPE_ISEL_AIR)
+    xspe_eval_test(isel_rsxairtx ${XSPE_CORE} ${XSPE_RSX} ${XSPE_SPIRV} ${XSPE_AIR} ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV} ${XSPE_ISEL_AIR}
+        ${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/guest-rsx.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/rsxspv.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/rsxair.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/rsxairemit.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/rsxairt.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/rsxairtx.lisp)
+    xspe_eval_test(isel_rsxairtiles ${XSPE_CORE} ${XSPE_RSX} ${XSPE_SPIRV} ${XSPE_AIR} ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV} ${XSPE_ISEL_AIR}
+        ${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/guest-rsx.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/rsxspv.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/rsxair.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/rsxairemit.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/rsxairt.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/rsxairtiles.lisp)
+endif()

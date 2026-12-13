@@ -1,0 +1,54 @@
+commands 31
+status 1
+frames 1
+clears 1
+draws 1
+skipped 1
+skip program 0
+skip pass 0
+skip indices 0
+skip vertex 0
+skip pipeline 0
+program fail 0
+vs failures 0
+fs failures 0
+fail src 0
+fail write 0
+fail plan 0
+fail flow 0
+uploads 1
+unit levels 1
+unit width 4
+unit height 4
+unit format 00010085
+center (32,16) FF0000FF
+quad (1,1) FF0000FF
+commands 2 9
+frames 2 2
+draws 2 2
+uploads 2 1
+unbound (32,16) 00000000
+commands 3 10
+frames 3 3
+draws 3 3
+bx2 (32,16) 01010101
+commands 4 10
+frames 4 4
+draws 4 4
+srgb (32,16) 373737FF
+commands 5 11
+frames 5 5
+draws 5 5
+signed (32,16) 000000FF
+commands 6 11
+frames 6 6
+draws 6 6
+kill (32,16) 204080FF
+commands 7 15
+frames 7 7
+draws 7 7
+unnormalised (32,16) FF0000FF
+commands 8 25
+frames 8 8
+draws 8 8
+two units (32,16) FFFF00FF

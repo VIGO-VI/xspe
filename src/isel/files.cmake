@@ -223,6 +223,11 @@ foreach(host ${xspe_isel_hosts})
             if(EXISTS ${CMAKE_CURRENT_LIST_DIR}/guest-${g}.lisp)
                 list(APPEND XSPE_ISEL_${name} ${CMAKE_CURRENT_LIST_DIR}/guest-${g}.lisp)
             endif()
+            # the RSX's host-neutral vertex fetch and texture keys (rsxpair.lisp), before its presenter
+            # pairs; the translator pair (rsxspv) does not use them
+            if(g STREQUAL "rsx" AND NOT name STREQUAL "RSXSPV" AND EXISTS ${CMAKE_CURRENT_LIST_DIR}/rsxpair.lisp)
+                list(APPEND XSPE_ISEL_${name} ${CMAKE_CURRENT_LIST_DIR}/rsxpair.lisp)
+            endif()
             foreach(f ${pair})
                 list(APPEND XSPE_ISEL_${name} ${CMAKE_CURRENT_LIST_DIR}/${f})
             endforeach()
@@ -248,6 +253,16 @@ foreach(host ${XSPE_GPU_ISAS} ${XSPE_HOST})
     string(TOUPPER ${h} name)
     list(APPEND XSPE_LISP ${XSPE_ISEL_${name}})
 endforeach()
+# the presenter's SX guest and its pair onto the build's GPU host (src/present/sxspv.lisp, sxair.lisp)
+if(XSPE_GPU STREQUAL "vk")
+    list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/guest-sx.lisp
+                          ${CMAKE_CURRENT_LIST_DIR}/sxspv.lisp
+                          ${CMAKE_CURRENT_LIST_DIR}/sxspvemit.lisp)
+elseif(XSPE_GPU STREQUAL "mtl")
+    list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/guest-sx.lisp
+                          ${CMAKE_CURRENT_LIST_DIR}/sxair.lisp
+                          ${CMAKE_CURRENT_LIST_DIR}/sxairemit.lisp)
+endif()
 if("spirv" IN_LIST XSPE_GPU_ISAS AND "dxil" IN_LIST XSPE_GPU_ISAS AND XSPE_ISEL_SPVDXIL)
     list(APPEND XSPE_LISP ${XSPE_ISEL_SPVDXIL})
 endif()

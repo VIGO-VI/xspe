@@ -21,6 +21,9 @@ uint64_t CTIL_N(host_mtl_arena_base)(uint8_t *bytes);
 /* runtime plan switch (src/isa/mtl/host.lisp) */
 uint32_t CTIL_N(host_mtl_on)(uint32_t key);
 
+/* the MTLResourceID of a texture or sampler object (src/isa/mtl/host.lisp) */
+uint64_t CTIL_N(host_mtl_resource_gpu_id)(uint64_t object);
+
 /* Metal 4 commands (src/isa/mtl/host.lisp) */
 void CTIL_N(host_mtl_4_render_command_encoder_set_viewports_count)(uint64_t enc, uint64_t viewports, uint64_t count);
 void CTIL_N(host_mtl_4_render_command_encoder_set_scissor_rects_count)(uint64_t enc, uint64_t scissor_rects,
@@ -91,7 +94,7 @@ uint32_t CTIL_N(host_mtlp_texture)(uint32_t width, uint32_t height, uint32_t dep
 uint64_t CTIL_N(host_mtlp_image_handle)(uint32_t image);
 void CTIL_N(host_mtlp_image_free)(uint32_t image);
 void CTIL_N(host_mtlp_texture_copy)(uint32_t image, uint32_t level, uint32_t layer, uint32_t width, uint32_t height,
-	uint32_t depth, uint32_t offset);
+	uint32_t depth, uint32_t row_bytes, uint32_t offset);
 uint64_t CTIL_N(host_mtlp_upload_buffer)(uint32_t k);
 uint32_t CTIL_N(host_mtlp_upload_size)(void);
 uint32_t CTIL_N(host_mtlp_upload_chunk)(void);
@@ -114,5 +117,18 @@ uint32_t CTIL_N(host_mtlp_pixel)(uint32_t x, uint32_t y);
 int32_t CTIL_N(host_mtlp_dump)(const char *path);
 void CTIL_N(host_mtlp_say)(const char *s);
 void CTIL_N(host_mtlp_release)(uint64_t handle);
+
+/* the compute rasteriser: a pipeline, an MTL4 argument table, a dispatch and a texture readback */
+uint64_t CTIL_N(host_mtlp_compute_pipeline)(uint64_t function);
+uint64_t CTIL_N(host_mtlp_argument_table)(uint32_t buffers, uint32_t textures);
+void CTIL_N(host_mtlp_compute_begin)(uint64_t pipeline, uint64_t table);
+void CTIL_N(host_mtlp_compute_texture)(uint64_t table, uint32_t slot, uint64_t texture);
+void CTIL_N(host_mtlp_compute_address)(uint64_t table, uint32_t slot, uint64_t address);
+void CTIL_N(host_mtlp_compute_dispatch)(uint32_t gx, uint32_t gy, uint32_t gz);
+void CTIL_N(host_mtlp_compute_end)(void);
+int32_t CTIL_N(host_mtlp_read_texture)(uint32_t image, uint32_t x, uint32_t y, uint32_t w, uint32_t h,
+	uint32_t offset, uint32_t texel_bytes);
+void CTIL_N(host_mtlp_upload_texture)(uint32_t image, uint32_t x, uint32_t y, uint32_t w, uint32_t h,
+	uint32_t offset, uint32_t texel_bytes);
 
 #endif

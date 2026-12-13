@@ -63,6 +63,8 @@ function(xspe_hostisa_table target)
     set(api)
     if(XSPE_GPU MATCHES "^vk")
         set(api ${XSPE_VK} ${PROJECT_SOURCE_DIR}/src/isa/spirv/cost/mesa/lavapipe.lisp)
+    elseif(XSPE_GPU STREQUAL "mtl")
+        set(api ${XSPE_MTL})
     endif()
     set(in ${XSPE_CORE} ${api} ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${XSPE_ISEL_GRV} ${XSPE_ISEL_HOSTISA} ${files} ${facts})
     add_custom_command(OUTPUT ${out}

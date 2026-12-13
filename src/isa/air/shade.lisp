@@ -32,7 +32,14 @@
 (defconstant +aty-ptr-i8-dev+ 18)
 (defconstant +aty-ptr-i8-const+ 19)
 (defconstant +aty-metadata+ 20)
-(defconstant +aty-base-count+ 21)
+(defconstant +aty-ptr-i32-priv+ 21)  ; a private (address space 0) i32
+;; { <4 x i32>, i8 }: what air.read_texture_2d returns ([AIRSPEC], measured).
+(defconstant +aty-struct-v4i32-i8+ 22)
+(defvar *air-tex-struct-ty* +aty-struct-v4i32-i8+
+  "The type index of { <4 x i32>, i8 }, set when ais-finish emits it.")
+(defvar *air-sample-struct-ty* +aty-struct-v4i32-i8+
+  "The type index of { <4 x float>, i8 }, set when ais-finish emits it.")
+(defconstant +aty-base-count+ 22)
 
 ;;; ---- Handle namespaces --------------------------------------------------------------------
 ;;;   0          : void / none
@@ -44,7 +51,7 @@
 (defmacro ais-max-consts () 256)
 (defmacro ais-max-insts () 1024)
 (defmacro ais-max-bbs () 64)
-(defmacro ais-max-externs () 16)
+(defmacro ais-max-externs () 23)
 
 ;; Param kinds
 (defconstant +ap-vertex-in+ 0)
@@ -58,6 +65,12 @@
 (defconstant +ap-sampler+ 8)
 (defconstant +ap-tid+ 9)
 (defconstant +ap-vid+ 10)
+;; A 2D texture parameter.  The LLVM parameter type is a pointer in the device
+;; address space, as Apple emits it; the metadata below says which texture it is.
+;; 11 and 12 say the access; 7 stays as the read-write form older callers used.
+(defconstant +ap-tex2d-rw+ 11)
+(defconstant +ap-tex2d-ro+ 12)
+(defconstant +ap-tex2d-sample+ 13)  ; the fragment's texture2d<float, sample>
 
 ;; Constant kinds
 (defconstant +ac-i32+ 0)
@@ -68,6 +81,7 @@
 (defconstant +ac-i1+ 5)
 (defconstant +ac-f16+ 6)
 (defconstant +ac-undef+ 7)
+(defconstant +ac-null+ 8)          ; the zero of the type (LLVM CST_CODE_NULL)
 
 ;; Instruction op kinds
 (defconstant +ai-binop+ 1)
@@ -90,6 +104,8 @@
 (defconstant +ai-condbr+ 18)
 (defconstant +ai-phi+ 19)
 (defconstant +ai-unreachable+ 20)
+(defconstant +ai-alloca+ 21)
+(defconstant +llvm-alloca+ 26)  ; LLVM Instruction::Alloca
 
 ;; Extern intrinsic IDs (1..14)
 (defconstant +ax-fma-f32+ 1)
@@ -110,6 +126,29 @@
 (defconstant +ax-wg-barrier+ 16)
 (defconstant +ax-sg-barrier+ 17)
 (defconstant +ax-discard+ 18)
+;; A 2D texture read and write, and the sampler a read needs ([AIRSPEC]: the
+;; signatures are those of Apple's own AIR 2.9 output, measured with llvm-dis).
+(defconstant +ax-get-read-sampler+ 19)
+(defconstant +ax-read-tex2d-u+ 20)
+(defconstant +ax-write-tex2d-u+ 21)
+(defconstant +ax-floor-f32+ 22)
+(defconstant +ax-ceil-f32+ 23)
+(defconstant +ax-trunc-f32+ 24)
+(defconstant +ax-rint-f32+ 25)
+(defconstant +ax-exp-f32+ 26)
+(defconstant +ax-log-f32+ 27)
+(defconstant +ax-clz-i32+ 28)
+(defconstant +ax-ctz-i32+ 29)
+(defconstant +ax-popcount-i32+ 30)
+(defconstant +ax-reverse-bits-i32+ 31)
+(defconstant +ax-gather-tex2d+ 32)
+(defconstant +ax-sample-compare2d+ 33)
+(defconstant +ax-sample1d+ 34)
+(defconstant +ax-sample2d-bias+ 35)
+(defconstant +ax-sample2d-grad+ 36)
+(defconstant +ax-sample2d-lod+ 37)
+(defconstant +ax-sample3d+ 38)
+(defconstant +ax-sample-cube+ 39)
 
 (defstruct (air-shader (:conc-name ash-))
   (bc (make-air-bc) :type air-bc)
@@ -136,20 +175,24 @@
    :type (simple-array (unsigned-byte 8) (32)))
   ;; Outputs (max 16)
   (out-n 0 :type u32)
-  (out-kind (make-array 16 :element-type '(unsigned-byte 8) :initial-element 0)
-   :type (simple-array (unsigned-byte 8) (16)))
-  (out-idx (make-array 16 :element-type '(unsigned-byte 8) :initial-element 0)
-   :type (simple-array (unsigned-byte 8) (16)))
-  (out-ty (make-array 16 :element-type '(unsigned-byte 16) :initial-element 0)
-   :type (simple-array (unsigned-byte 16) (16)))
-  (out-val (make-array 16 :element-type '(unsigned-byte 32) :initial-element 0)
-   :type (simple-array (unsigned-byte 32) (16)))
+  (out-kind (make-array 32 :element-type '(unsigned-byte 8) :initial-element 0)
+   :type (simple-array (unsigned-byte 8) (32)))
+  (out-idx (make-array 32 :element-type '(unsigned-byte 8) :initial-element 0)
+   :type (simple-array (unsigned-byte 8) (32)))
+  (out-ty (make-array 32 :element-type '(unsigned-byte 16) :initial-element 0)
+   :type (simple-array (unsigned-byte 16) (32)))
+  (out-val (make-array 32 :element-type '(unsigned-byte 32) :initial-element 0)
+   :type (simple-array (unsigned-byte 32) (32)))
   ;; Input / bank / temp handles (mapped from shade.lisp slots)
   (in-handle (make-array 32 :element-type '(unsigned-byte 32) :initial-element 0)
    :type (simple-array (unsigned-byte 32) (32)))
   (color-in-handle 0 :type u32)
   (bank-handle (make-array 2 :element-type '(unsigned-byte 32) :initial-element 0)
    :type (simple-array (unsigned-byte 32) (2)))
+  (tex-handle (make-array 20 :element-type '(unsigned-byte 32) :initial-element 0)
+   :type (simple-array (unsigned-byte 32) (20)))
+  (samp-handle (make-array 20 :element-type '(unsigned-byte 32) :initial-element 0)
+   :type (simple-array (unsigned-byte 32) (20)))
   (temp-val (make-array 64 :element-type '(unsigned-byte 32) :initial-element 0)
    :type (simple-array (unsigned-byte 32) (64)))
   ;; Constants pool (max 256)
@@ -189,6 +232,16 @@
   (inst-a3 (make-array 1024 :element-type '(unsigned-byte 32) :initial-element 0)
    :type (simple-array (unsigned-byte 32) (1024)))
   (inst-a4 (make-array 1024 :element-type '(unsigned-byte 32) :initial-element 0)
+   :type (simple-array (unsigned-byte 32) (1024)))
+  (inst-a5 (make-array 1024 :element-type '(unsigned-byte 32) :initial-element 0)
+   :type (simple-array (unsigned-byte 32) (1024)))
+  (inst-a6 (make-array 1024 :element-type '(unsigned-byte 32) :initial-element 0)
+   :type (simple-array (unsigned-byte 32) (1024)))
+  (inst-a7 (make-array 1024 :element-type '(unsigned-byte 32) :initial-element 0)
+   :type (simple-array (unsigned-byte 32) (1024)))
+  (inst-a8 (make-array 1024 :element-type '(unsigned-byte 32) :initial-element 0)
+   :type (simple-array (unsigned-byte 32) (1024)))
+  (inst-a9 (make-array 1024 :element-type '(unsigned-byte 32) :initial-element 0)
    :type (simple-array (unsigned-byte 32) (1024)))
   ;; Extern intrinsics used (bitset/array for 1..20)
   (ext-used (make-array 24 :element-type '(unsigned-byte 8) :initial-element 0)
@@ -232,7 +285,8 @@
         (ash-color-in-handle sh) 0 (ash-strtab-len sh) 0 (ash-md-idx sh) 0)
   (dotimes (i 32) (setf (aref (ash-in-handle sh) i) 0))
   (dotimes (i 2) (setf (aref (ash-bank-handle sh) i) 0))
-  (dotimes (i 64) (setf (aref (ash-temp-val sh) i) 0))
+  (dotimes (i 20) (setf (aref (ash-tex-handle sh) i) 0 (aref (ash-samp-handle sh) i) 0))
+  (dotimes (i 24) (setf (aref (ash-temp-val sh) i) 0))
   (dotimes (i 24) (setf (aref (ash-ext-used sh) i) 0 (aref (ash-ext-val sh) i) 0 (aref (ash-ext-ty sh) i) 0))
   (air-bc-reset (ash-bc sh))
   (air-mtlb-reset (ash-mtlb sh))
@@ -254,7 +308,7 @@
 (defun ais-add-out (sh kind idx ty)
   (declare (type air-shader sh) (type u8 kind idx) (type u16 ty))
   (let ((i (ash-out-n sh)))
-    (when (>= i 16)
+    (when (>= i 32)
       (setf (ash-failed sh) 1)
       (return-from ais-add-out 0))
     (setf (aref (ash-out-kind sh) i) kind
@@ -326,9 +380,9 @@
   (declare (type air-shader sh) (type u16 ty))
   (ais-const-add sh +ac-undef+ ty 0 0 0 0))
 
-(defun ais-emit-inst (sh op ty sub a0 a1 a2 a3 a4 fmf)
+(defun ais-emit-inst (sh op ty sub a0 a1 a2 a3 a4 fmf &optional (a5 0) (a6 0) (a7 0) (a8 0) (a9 0))
   (declare (type air-shader sh) (type u8 op) (type u16 ty sub fmf)
-           (type u32 a0 a1 a2 a3 a4))
+           (type u32 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9))
   (let ((i (ash-inst-n sh)))
     (when (>= i (ais-max-insts))
       (setf (ash-failed sh) 1)
@@ -342,7 +396,12 @@
           (aref (ash-inst-a1 sh) i) a1
           (aref (ash-inst-a2 sh) i) a2
           (aref (ash-inst-a3 sh) i) a3
-          (aref (ash-inst-a4 sh) i) a4)
+          (aref (ash-inst-a4 sh) i) a4
+          (aref (ash-inst-a5 sh) i) a5
+          (aref (ash-inst-a6 sh) i) a6
+          (aref (ash-inst-a7 sh) i) a7
+          (aref (ash-inst-a8 sh) i) a8
+          (aref (ash-inst-a9 sh) i) a9)
     (setf (ash-inst-n sh) (+ i 1))
     (+ 1000 i)))
 
@@ -425,6 +484,11 @@
   (declare (type air-shader sh) (type u32 ptr val align))
   (ais-emit-inst sh +ai-store+ +aty-void+ 0 ptr val align 0 0 0))
 
+(defun ais-alloca (sh elem-ty ptr-ty align)
+  "an alloca of ELEM-TY in the private address space -> its PTR-TY handle"
+  (declare (type air-shader sh) (type u16 elem-ty ptr-ty) (type u32 align))
+  (ais-emit-inst sh +ai-alloca+ ptr-ty 0 elem-ty align 0 0 0 0))
+
 (defun ais-buffer-load (sh ptr-handle elem-ty ptr-ty idx-u32 align)
   (declare (type air-shader sh) (type u32 ptr-handle idx-u32 align) (type u16 elem-ty ptr-ty))
   (let* ((idx64 (ais-cast sh +aty-i64+ +cast-zext+ idx-u32))
@@ -445,10 +509,11 @@
   (declare (type air-shader sh) (type u16 elem-ty) (type u32 agg idx))
   (ais-emit-inst sh +ai-extractval+ elem-ty 0 agg idx 0 0 0 0))
 
-(defun ais-call (sh ext-id ret-ty nargs a0 a1 a2 a3)
-  (declare (type air-shader sh) (type u8 ext-id nargs) (type u16 ret-ty) (type u32 a0 a1 a2 a3))
+(defun ais-call (sh ext-id ret-ty nargs a0 a1 a2 a3 &optional (a4 0) (a5 0) (a6 0) (a7 0) (a8 0))
+  (declare (type air-shader sh) (type u8 ext-id nargs) (type u16 ret-ty)
+           (type u32 a0 a1 a2 a3 a4 a5 a6 a7 a8))
   (setf (aref (ash-ext-used sh) ext-id) 1)
-  (ais-emit-inst sh +ai-call+ ret-ty ext-id nargs a0 a1 a2 a3 (ais-active-fmf sh)))
+  (ais-emit-inst sh +ai-call+ ret-ty ext-id nargs a0 a1 a2 a3 (ais-active-fmf sh) a4 a5 a6 a7 a8))
 
 (defun ais-barrier (sh kind flags scope)
   "Emit air.wg.barrier (kind 0) or air.simdgroup.barrier (kind 1)."
@@ -469,14 +534,14 @@
 
 (defun ais-sample (sh tex-param samp-param coords-v2f32)
   (declare (type air-shader sh) (type u32 tex-param samp-param coords-v2f32))
-  (let ((c1 (ais-const-i1 sh 1))
-        (c0 (ais-const-i1 sh 0))
-        (z2 (ais-const-add sh +ac-undef+ +aty-v2i32+ 0 0 0 0))
-        (zf (ais-const-f32 sh 0))
-        (zi (ais-const-i32 sh 0)))
-    (declare (ignore c1 c0 z2 zf zi))
-    ;; Return handle of sample_texture_2d call (simplifies to 4-arg core handle here)
-    (ais-call sh +ax-sample2d-v4f32+ +aty-v4f32+ 2 tex-param samp-param coords-v2f32 0)))
+  (let* ((c1 (ais-const-i1 sh 1))
+         (c0 (ais-const-i1 sh 0))
+         (z2 (ais-const-add sh +ac-null+ +aty-v2i32+ 0 0 0 0))
+         (zf (ais-const-f32 sh 0))
+         (zi (ais-const-i32 sh 0))
+         (v (ais-call sh +ax-sample2d-v4f32+ *air-sample-struct-ty* 9
+                      tex-param samp-param coords-v2f32 c1 z2 c0 zf zf zi)))
+    (ais-extractval sh +aty-v4f32+ v 0)))
 
 (defun ais-kill (sh)
   (declare (type air-shader sh))
@@ -513,6 +578,8 @@
   (ais-emit-inst sh +ai-ret+ +aty-void+ 0 val 0 0 0 0 0))
 
 (defun ais-in (sh slot) (aref (ash-in-handle sh) slot))
+(defun ais-tex (sh u) (aref (ash-tex-handle sh) u))
+(defun ais-samp (sh u) (aref (ash-samp-handle sh) u))
 (defun ais-out (sh idx val) (setf (aref (ash-out-val sh) idx) val) nil)
 (defun ais-temp (sh i) (aref (ash-temp-val sh) i))
 (defun ais-set-temp (sh i v) (setf (aref (ash-temp-val sh) i) v) nil)
@@ -535,7 +602,7 @@
   (dotimes (b 2)
     (when (> (aref (sif-bank-size iface) b) 0)
       (setf (aref (ash-bank-handle sh) b)
-            (ais-add-param sh +ap-buf-const+ +aty-ptr-v4f32-const+ b 0))))
+            (ais-add-param sh +ap-buf-const+ +aty-ptr-v4f32-const+ (+ 16 b) 0))))
   (dotimes (s (shade-slots))
     (when (logbitp s (sif-out-used iface))
       (let ((kind (aref (sif-out-kind iface) s))
@@ -566,7 +633,16 @@
   (dotimes (b 2)
     (when (> (aref (sif-bank-size iface) b) 0)
       (setf (aref (ash-bank-handle sh) b)
-            (ais-add-param sh +ap-buf-const+ +aty-ptr-v4f32-const+ b 0))))
+            (ais-add-param sh +ap-buf-const+ +aty-ptr-v4f32-const+ (+ 16 b) 0))))
+  (dotimes (u 20)
+    (when (logbitp u (sif-sampler-used iface))
+      (let ((dim (aref (sif-sampler-dim iface) u)))
+        (declare (type u8 dim))
+        (when (= dim (gfx-code shade-dim dim-2d))
+          (setf (aref (ash-tex-handle sh) u)
+                (ais-add-param sh +ap-tex2d-sample+ +aty-ptr-i32-dev+ u 0)
+                (aref (ash-samp-handle sh) u)
+                (ais-add-param sh +ap-sampler+ +aty-ptr-i8-const+ u 0))))))
   (dotimes (s (shade-slots))
     (when (logbitp s (sif-out-used iface))
       (let ((kind (aref (sif-out-kind iface) s))
@@ -607,66 +683,88 @@
        (setf (ash-strtab-len ,sh) (+ off ,n))
        off)))
 
-(defun ais-ext-add-name (sh ext-id)
-  "Append external intrinsic name to strtab; return name length."
-  (declare (type air-shader sh) (type u8 ext-id))
-  (let ((len 0))
-    (declare (type u32 len))
-    (block ais-strtab-lit-blk
-      (cond
-        ((= ext-id +ax-fma-f32+)     (ais-strtab-lit sh "air.fma.f32") (setq len 11))
-        ((= ext-id +ax-fma-v4f32+)   (ais-strtab-lit sh "air.fma.v4f32") (setq len 13))
-        ((= ext-id +ax-sqrt-f32+)    (ais-strtab-lit sh "air.sqrt.f32") (setq len 12))
-        ((= ext-id +ax-rsqrt-f32+)   (ais-strtab-lit sh "air.rsqrt.f32") (setq len 13))
-        ((= ext-id +ax-exp2-f32+)    (ais-strtab-lit sh "air.exp2.f32") (setq len 12))
-        ((= ext-id +ax-log2-f32+)    (ais-strtab-lit sh "air.log2.f32") (setq len 12))
-        ((= ext-id +ax-sin-f32+)     (ais-strtab-lit sh "air.sin.f32") (setq len 11))
-        ((= ext-id +ax-cos-f32+)     (ais-strtab-lit sh "air.cos.f32") (setq len 11))
-        ((= ext-id +ax-pow-f32+)     (ais-strtab-lit sh "air.pow.f32") (setq len 11))
-        ((= ext-id +ax-fabs-f32+)    (ais-strtab-lit sh "air.fabs.f32") (setq len 12))
-        ((= ext-id +ax-fmin-f32+)    (ais-strtab-lit sh "air.fmin.f32") (setq len 12))
-        ((= ext-id +ax-fmax-f32+)    (ais-strtab-lit sh "air.fmax.f32") (setq len 12))
-        ((= ext-id +ax-dfdx-v4f32+)  (ais-strtab-lit sh "air.dfdx.v4f32") (setq len 14))
-        ((= ext-id +ax-dfdy-v4f32+)  (ais-strtab-lit sh "air.dfdy.v4f32") (setq len 14))
-        ((= ext-id +ax-wg-barrier+)  (ais-strtab-lit sh "air.wg.barrier") (setq len 14))
-        ((= ext-id +ax-sg-barrier+)  (ais-strtab-lit sh "air.simdgroup.barrier") (setq len 21))
-        ((= ext-id +ax-discard+)     (ais-strtab-lit sh "air.discard_fragment") (setq len 20))
-        (t                           (ais-strtab-lit sh "air.unknown") (setq len 11))))
-    len))
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun air-type-code (k)
+    "the AIR type code of the declarative type keyword K"
+    (ecase k
+      (:void +aty-void+) (:f32 +aty-f32+) (:v4f32 +aty-v4f32+)
+      (:v2f32 +aty-v2f32+) (:v3f32 +aty-v3f32+) (:i32 +aty-i32+)
+      (:v4i32 +aty-v4i32+) (:v2i32 +aty-v2i32+)
+      (:ptr-i32-dev +aty-ptr-i32-dev+) (:ptr-i8-const +aty-ptr-i8-const+)
+      (:i1 +aty-i1+)
+      (:struct '*air-tex-struct-ty*) (:struct-f32 '*air-sample-struct-ty*)))
 
-(defun ais-ext-ret (ext-id)
-  "Return type of intrinsic EXT-ID."
-  (declare (type u8 ext-id))
-  (cond
-    ((or (= ext-id +ax-fma-v4f32+) (= ext-id +ax-dfdx-v4f32+) (= ext-id +ax-dfdy-v4f32+)) +aty-v4f32+)
-    ((or (= ext-id +ax-wg-barrier+) (= ext-id +ax-sg-barrier+) (= ext-id +ax-discard+)) +aty-void+)
-    ((or (= ext-id +ax-fma-f32+) (= ext-id +ax-pow-f32+) (= ext-id +ax-fmin-f32+)
-         (= ext-id +ax-fmax-f32+) (= ext-id +ax-sqrt-f32+) (= ext-id +ax-rsqrt-f32+)
-         (= ext-id +ax-exp2-f32+) (= ext-id +ax-log2-f32+) (= ext-id +ax-sin-f32+)
-         (= ext-id +ax-cos-f32+) (= ext-id +ax-fabs-f32+))
-     +aty-f32+)
-    (t +aty-void+)))
-
-(defun ais-ext-np (ext-id)
-  "Parameter count of intrinsic EXT-ID."
-  (declare (type u8 ext-id))
-  (cond
-    ((or (= ext-id +ax-fma-f32+) (= ext-id +ax-fma-v4f32+)
-         (= ext-id +ax-wg-barrier+) (= ext-id +ax-sg-barrier+)) 3)
-    ((or (= ext-id +ax-pow-f32+) (= ext-id +ax-fmin-f32+) (= ext-id +ax-fmax-f32+)) 2)
-    ((or (= ext-id +ax-sqrt-f32+) (= ext-id +ax-rsqrt-f32+) (= ext-id +ax-exp2-f32+)
-         (= ext-id +ax-log2-f32+) (= ext-id +ax-sin-f32+) (= ext-id +ax-cos-f32+)
-         (= ext-id +ax-fabs-f32+) (= ext-id +ax-dfdx-v4f32+) (= ext-id +ax-dfdy-v4f32+)) 1)
-    (t 0)))
-
-(defun ais-ext-param (ext-id)
-  "Uniform parameter type of intrinsic EXT-ID."
-  (declare (type u8 ext-id))
-  (cond
-    ((or (= ext-id +ax-fma-v4f32+) (= ext-id +ax-dfdx-v4f32+) (= ext-id +ax-dfdy-v4f32+)) +aty-v4f32+)
-    ((or (= ext-id +ax-wg-barrier+) (= ext-id +ax-sg-barrier+)) +aty-i32+)
-    ((= ext-id +ax-discard+) 0)
-    (t +aty-f32+)))
+  (defmacro define-air-ext-decls ()
+    "generate the extern declaration tables from the intrinsic ABI data"
+    (let ((specs `((,+ax-fma-f32+ "air.fma" "air.fma.f32" :f32 (:f32 :f32 :f32) :call)
+                   (,+ax-fma-v4f32+ "air.fma" "air.fma.v4f32" :v4f32 (:v4f32 :v4f32 :v4f32) :call)
+                   (,+ax-sqrt-f32+ "air.sqrt" "air.sqrt.f32" :f32 (:f32) :call)
+                   (,+ax-rsqrt-f32+ "air.rsqrt" "air.rsqrt.f32" :f32 (:f32) :call)
+                   (,+ax-exp2-f32+ "air.exp2" "air.exp2.f32" :f32 (:f32) :call)
+                   (,+ax-log2-f32+ "air.log2" "air.log2.f32" :f32 (:f32) :call)
+                   (,+ax-sin-f32+ "air.sin" "air.sin.f32" :f32 (:f32) :call)
+                   (,+ax-cos-f32+ "air.cos" "air.cos.f32" :f32 (:f32) :call)
+                   (,+ax-pow-f32+ "air.pow" "air.pow.f32" :f32 (:f32 :f32) :call)
+                   (,+ax-fabs-f32+ "air.fabs" "air.fabs.f32" :f32 (:f32) :call)
+                   (,+ax-fmin-f32+ "air.fmin" "air.fmin.f32" :f32 (:f32 :f32) :call)
+                   (,+ax-fmax-f32+ "air.fmax" "air.fmax.f32" :f32 (:f32 :f32) :call)
+                   (,+ax-dfdx-v4f32+ "air.dfdx" "air.dfdx.v4f32" :v4f32 (:v4f32) :call)
+                   (,+ax-dfdy-v4f32+ "air.dfdy" "air.dfdy.v4f32" :v4f32 (:v4f32) :call)
+                   (,+ax-wg-barrier+ "air.wg.barrier" "air.wg.barrier" :void (:i32 :i32 :i32) :barrier)
+                   (,+ax-sg-barrier+ "air.simdgroup.barrier" "air.simdgroup.barrier" :void (:i32 :i32 :i32) :barrier)
+                   (,+ax-discard+ "air.discard_fragment" "air.discard_fragment" :void () :call)
+                   (,+ax-get-read-sampler+ "air.get_read_sampler" "air.get_read_sampler" :ptr-i8-const () :call)
+                   (,+ax-read-tex2d-u+ "air.read_texture_2d" "air.read_texture_2d.u.v4i32" :struct (:ptr-i32-dev :ptr-i8-const :v2i32 :v2i32 :i32 :i32) :call)
+                   (,+ax-write-tex2d-u+ "air.write_texture_2d" "air.write_texture_2d.u.v4i32" :void (:ptr-i32-dev :v2i32 :v4i32 :i32 :i32) :call)
+                   (,+ax-floor-f32+ "air.floor" "air.floor.f32" :f32 (:f32) :call)
+                   (,+ax-ceil-f32+ "air.ceil" "air.ceil.f32" :f32 (:f32) :call)
+                   (,+ax-trunc-f32+ "air.trunc" "air.trunc.f32" :f32 (:f32) :call)
+                   (,+ax-rint-f32+ "air.rint" "air.rint.f32" :f32 (:f32) :call)
+                   (,+ax-exp-f32+ "air.exp" "air.exp.f32" :f32 (:f32) :call)
+                   (,+ax-log-f32+ "air.log" "air.log.f32" :f32 (:f32) :call)
+                   (,+ax-clz-i32+ "air.clz" "air.clz.i32" :i32 (:i32) :call)
+                   (,+ax-ctz-i32+ "air.ctz" "air.ctz.i32" :i32 (:i32) :call)
+                   (,+ax-popcount-i32+ "air.popcount" "air.popcount.i32" :i32 (:i32) :call)
+                   (,+ax-reverse-bits-i32+ "air.reverse_bits" "air.reverse_bits.i32" :i32 (:i32) :call)
+                   (,+ax-gather-tex2d+ "air.gather_texture_2d" "air.gather_texture_2d.v4f32" :v4f32 (:ptr-i32-dev :v2f32 :i32) :call)
+                   (,+ax-sample-compare2d+ "air.sample_compare_texture_2d" "air.sample_compare_texture_2d.v4f32" :v4f32 (:ptr-i32-dev :v2f32 :f32) :call)
+                   (,+ax-sample1d+ "air.sample_texture_1d" "air.sample_texture_1d.v4f32" :v4f32 (:ptr-i32-dev :ptr-i8-const :f32) :call)
+                   (,+ax-sample2d-v4f32+ "air.sample_texture_2d" "air.sample_texture_2d.v4f32" :struct-f32 (:ptr-i32-dev :ptr-i8-const :v2f32 :i1 :v2i32 :i1 :f32 :f32 :i32) :call)
+                   (,+ax-sample2d-bias+ "air.sample_texture_2d_bias" "air.sample_texture_2d_bias.v4f32" :v4f32 (:ptr-i32-dev :ptr-i8-const :v2f32 :f32) :call)
+                   (,+ax-sample2d-grad+ "air.sample_texture_2d_grad" "air.sample_texture_2d_grad.v4f32" :v4f32 (:ptr-i32-dev :ptr-i8-const :v2f32 :v2f32 :v2f32) :call)
+                   (,+ax-sample2d-lod+ "air.sample_texture_2d_lod" "air.sample_texture_2d_lod.v4f32" :v4f32 (:ptr-i32-dev :ptr-i8-const :v2f32 :f32) :call)
+                   (,+ax-sample3d+ "air.sample_texture_3d" "air.sample_texture_3d.v4f32" :v4f32 (:ptr-i32-dev :ptr-i8-const :v3f32) :call)
+                   (,+ax-sample-cube+ "air.sample_texture_cube" "air.sample_texture_cube.v4f32" :v4f32 (:ptr-i32-dev :ptr-i8-const :v3f32) :call)))
+          (name-cases nil) (ret-cases nil) (np-cases nil) (param-cases nil) (emit-ops nil))
+      (dolist (s specs)
+        (destructuring-bind (id op name ret params class) s
+          (when (or (<= id 21) (= id 22))
+          (push `(,id (ais-strtab-lit sh ,name) ,(length name)) name-cases)
+          (push `(,id ,(air-type-code ret)) ret-cases)
+          (push `(,id ,(length params)) np-cases)
+          (let ((i 0))
+            (push `(,id (case k ,@(mapcar (lambda (p) (prog1 `(,i ,(air-type-code p)) (incf i))) params)
+                               (otherwise 0)))
+                  param-cases))
+          (when (or (eq class :barrier) (member ret '(:f32 :v4f32 :i32 :v4i32)))
+            (push `(,op ,class ,id) emit-ops)))))
+      `(progn
+         (defun ais-ext-add-name (sh ext-id)
+           (declare (type air-shader sh) (type u8 ext-id))
+           (block ais-strtab-lit-blk
+             (case ext-id ,@(nreverse name-cases)
+                   (otherwise (ais-strtab-lit sh "air.unknown") 11))))
+         (defun ais-ext-ret (ext-id)
+           (declare (type u8 ext-id))
+           (case ext-id ,@(nreverse ret-cases) (otherwise +aty-void+)))
+         (defun ais-ext-np (ext-id)
+           (declare (type u8 ext-id))
+           (case ext-id ,@(nreverse np-cases) (otherwise 0)))
+         (defun ais-ext-param-ty (ext-id k)
+           (declare (type u8 ext-id) (type u32 k))
+           (case ext-id ,@(nreverse param-cases) (otherwise 0)))
+         (defparameter *air-intr-emit-ops* ',(nreverse emit-ops)))))
+  (define-air-ext-decls))
 
 (defun ais-emit-base-types (bc extra-count)
   "Emit the 21 base types (0..20) plus EXTRA-COUNT slots reserved for function/struct types."
@@ -693,6 +791,7 @@
   (ab-unabbrev2 bc +ty-code-pointer+ +aty-i8+ +air-addr-device+)      ; 18
   (ab-unabbrev2 bc +ty-code-pointer+ +aty-i8+ +air-addr-constant+)    ; 19
   (ab-unabbrev0 bc +ty-code-metadata+)                   ; 20
+  (ab-unabbrev2 bc +ty-code-pointer+ +aty-i32+ 0)        ; 21: i32* in the private address space
   nil)
 
 (defun ais-emit-paramattrs (bc strict)
@@ -782,9 +881,34 @@
       (34 (ab-unabbrev-lit bc +md-code-string-old+ "user(locn1)"))
       (35 (ab-unabbrev-lit bc +md-code-string-old+ "user(locn2)"))
       (36 (ab-unabbrev-lit bc +md-code-string-old+ "user(locn3)"))
-      (37 (ab-unabbrev-lit bc +md-code-string-old+ "air.arg_unused")))
+      (37 (ab-unabbrev-lit bc +md-code-string-old+ "air.arg_unused"))
+      (38 (ab-unabbrev-lit bc +md-code-string-old+ "air.texture"))
+      (39 (ab-unabbrev-lit bc +md-code-string-old+ "texture2d<uint, read>"))
+      (40 (ab-unabbrev-lit bc +md-code-string-old+ "texture2d<uint, read_write>"))
+      (41 (ab-unabbrev-lit bc +md-code-string-old+ "uint2"))
+      (42 (ab-unabbrev-lit bc +md-code-string-old+ "air.sampler"))
+      (43 (ab-unabbrev-lit bc +md-code-string-old+ "sampler"))
+      (44 (ab-unabbrev-lit bc +md-code-string-old+ "air.sample"))
+      (45 (ab-unabbrev-lit bc +md-code-string-old+ "texture2d<float, sample>"))
+      (46 (ab-unabbrev-lit bc +md-code-string-old+ "user(locn4)"))
+      (47 (ab-unabbrev-lit bc +md-code-string-old+ "user(locn5)"))
+      (48 (ab-unabbrev-lit bc +md-code-string-old+ "user(locn6)"))
+      (49 (ab-unabbrev-lit bc +md-code-string-old+ "user(locn7)"))
+      (50 (ab-unabbrev-lit bc +md-code-string-old+ "user(locn8)"))
+      (51 (ab-unabbrev-lit bc +md-code-string-old+ "user(locn9)"))
+      (52 (ab-unabbrev-lit bc +md-code-string-old+ "user(locn10)"))
+      (53 (ab-unabbrev-lit bc +md-code-string-old+ "user(locn11)"))
+      (54 (ab-unabbrev-lit bc +md-code-string-old+ "user(locn12)"))
+      (55 (ab-unabbrev-lit bc +md-code-string-old+ "user(locn13)"))
+      (56 (ab-unabbrev-lit bc +md-code-string-old+ "user(locn14)"))
+      (57 (ab-unabbrev-lit bc +md-code-string-old+ "user(locn15)")))
     (setf (ash-md-idx sh) (+ (ash-md-idx sh) 1))
     (ash-md-idx sh)))
+
+(defun ais-md-loc (sh loc)
+  "Emit user(locnLOC) for a varying location 0..15 into (ASH-BC SH); returns its MD index."
+  (declare (type air-shader sh) (type u16 loc))
+  (if (< loc 4) (ais-md-str sh (+ 33 loc)) (ais-md-str sh (+ 46 (- loc 4)))))
 
 (defun ais-md-node (sh arr count)
   (declare (type air-shader sh) (type (simple-array (unsigned-byte 32) (64)) arr) (type u32 count))
@@ -821,17 +945,16 @@
           (s-fbe (ais-md-str sh 28)) (s-fbd (ais-md-str sh 29))
           (s-mtl (ais-md-str sh 30)) (s-dep (ais-md-str sh 31))
           (s-vid (ais-md-str sh 32))
-          (s-l0 (ais-md-str sh 33)) (s-l1 (ais-md-str sh 34))
-          (s-l2 (ais-md-str sh 35)) (s-l3 (ais-md-str sh 36)))
+          (s-u32x2 (ais-md-str sh 41)))
       (let ((m-fn (ais-md-val sh entry-ptr-ty entry-fn-val))
             (c0 (ais-md-val sh +aty-i32+ md-const-start))
             (c1 (ais-md-val sh +aty-i32+ (+ md-const-start 1)))
             (c2 (ais-md-val sh +aty-i32+ (+ md-const-start 2)))
             (c3 (ais-md-val sh +aty-i32+ (+ md-const-start 3)))
             (c4 (ais-md-val sh +aty-i32+ (+ md-const-start 4)))
-            (c8 (ais-md-val sh +aty-i32+ (+ md-const-start 5)))
-            (c9 (ais-md-val sh +aty-i32+ (+ md-const-start 6)))
-            (c16 (ais-md-val sh +aty-i32+ (+ md-const-start 7)))
+            (c8 (ais-md-val sh +aty-i32+ (+ md-const-start 8)))
+            (c9 (ais-md-val sh +aty-i32+ (+ md-const-start 9)))
+            (c16 (ais-md-val sh +aty-i32+ (+ md-const-start 16)))
             (sc (ash-scratch sh))
             (out-md-ids (ash-out-md-ids sh))
             (in-md-ids (ash-in-md-ids sh)))
@@ -856,7 +979,7 @@
                              (aref sc 3) s-an (aref sc 4) s-arg)
                        (setf (aref out-md-ids i) (ais-md-node sh sc 5)))))
                 ((= ok (gfx-code shade-slot varying))
-                 (let ((sl (case oi (0 s-l0) (1 s-l1) (2 s-l2) (t s-l3))))
+                 (let ((sl (ais-md-loc sh oi)))
                    (setf (aref sc 0) s-vout (aref sc 1) sl (aref sc 2) s-tn
                          (aref sc 3) s-f4 (aref sc 4) s-an (aref sc 5) s-arg)
                    (setf (aref out-md-ids i) (ais-md-node sh sc 6))))
@@ -873,8 +996,8 @@
                    (pty (aref (ash-param-ty sh) i))
                    (pslot (aref (ash-param-slot sh) i))
                    (pinterp (aref (ash-param-interp sh) i))
-                   (ci (cond ((= i 0) c0) ((= i 1) c1) ((= i 2) c2) ((= i 3) c3) (t c4)))
-                   (cloc (cond ((= pslot 0) c0) ((= pslot 1) c1) ((= pslot 2) c2) ((= pslot 3) c3) (t c4))))
+                   (ci (ais-md-val sh +aty-i32+ (+ md-const-start i)))
+                   (cloc (ais-md-val sh +aty-i32+ (+ md-const-start pslot))))
               (cond
                 ((= pk +ap-vertex-in+)
                  (setf (aref sc 0) ci (aref sc 1) s-vin (aref sc 2) s-loc
@@ -887,7 +1010,7 @@
                        (aref sc 6) s-an (aref sc 7) s-arg)
                  (setf (aref in-md-ids i) (ais-md-node sh sc 8)))
                 ((= pk +ap-frag-in+)
-                 (let ((sl (case pslot (0 s-l0) (1 s-l1) (2 s-l2) (t s-l3)))
+                 (let ((sl (ais-md-loc sh pslot))
                        (im (cond ((= pinterp (gfx-code shade-interp flat)) s-flat)
                                  ((= pinterp (gfx-code shade-interp noperspective)) s-nopersp)
                                  (t s-persp))))
@@ -913,10 +1036,38 @@
                          (aref sc 9) esz (aref sc 10) s-al (aref sc 11) esz
                          (aref sc 12) s-tn (aref sc 13) tn (aref sc 14) s-an (aref sc 15) s-arg)
                    (setf (aref in-md-ids i) (ais-md-node sh sc 16))))
+                ((or (= pk +ap-tex2d+) (= pk +ap-tex2d-rw+) (= pk +ap-tex2d-ro+))
+                 ;; !{i32 i, !"air.texture", !"air.location_index", i32 slot,
+                 ;;   i32 1, !"air.read_write", !"air.arg_type_name",
+                 ;;   !"texture2d<uint, read_write>", !"air.arg_name", !"arg"}
+                 (let ((rw (if (= pk +ap-tex2d-ro+) s-ro s-rw))
+                       (tn (ais-md-str sh (if (= pk +ap-tex2d-ro+) 39 40))))
+                   (setf (aref sc 0) ci (aref sc 1) (ais-md-str sh 38) (aref sc 2) s-loc
+                         (aref sc 3) cloc (aref sc 4) c1 (aref sc 5) rw
+                         (aref sc 6) s-tn (aref sc 7) tn (aref sc 8) s-an (aref sc 9) s-arg)
+                   (setf (aref in-md-ids i) (ais-md-node sh sc 10))))
+                ((= pk +ap-tex2d-sample+)
+                 ;; !{i32 i, !"air.texture", !"air.location_index", i32 slot,
+                 ;;   i32 1, !"air.sample", !"air.arg_type_name",
+                 ;;   !"texture2d<float, sample>", !"air.arg_name", !"arg"}
+                 (let ((tn (ais-md-str sh 45)))
+                   (setf (aref sc 0) ci (aref sc 1) (ais-md-str sh 38) (aref sc 2) s-loc
+                         (aref sc 3) cloc (aref sc 4) c1 (aref sc 5) (ais-md-str sh 44)
+                         (aref sc 6) s-tn (aref sc 7) tn (aref sc 8) s-an (aref sc 9) s-arg)
+                   (setf (aref in-md-ids i) (ais-md-node sh sc 10))))
+                ((= pk +ap-sampler+)
+                 ;; !{i32 i, !"air.sampler", !"air.location_index", i32 slot,
+                 ;;   i32 1, !"air.arg_type_name", !"sampler", !"air.arg_name", !"arg"}
+                 (let ((tn (ais-md-str sh 43)))
+                   (setf (aref sc 0) ci (aref sc 1) (ais-md-str sh 42) (aref sc 2) s-loc
+                         (aref sc 3) cloc (aref sc 4) c1 (aref sc 5) s-tn (aref sc 6) tn
+                         (aref sc 7) s-an (aref sc 8) s-arg)
+                   (setf (aref in-md-ids i) (ais-md-node sh sc 9))))
                 ((= pk +ap-tid+)
-                 (setf (aref sc 0) ci (aref sc 1) s-tid (aref sc 2) s-tn
-                       (aref sc 3) s-u32 (aref sc 4) s-an (aref sc 5) s-arg)
-                 (setf (aref in-md-ids i) (ais-md-node sh sc 6)))
+                 (let ((tn (if (= pty isa.air::+aty-v2i32+) s-u32x2 s-u32)))
+                   (setf (aref sc 0) ci (aref sc 1) s-tid (aref sc 2) s-tn
+                         (aref sc 3) tn (aref sc 4) s-an (aref sc 5) s-arg)
+                   (setf (aref in-md-ids i) (ais-md-node sh sc 6))))
                 ((= pk +ap-vid+)
                  (setf (aref sc 0) ci (aref sc 1) s-vid (aref sc 2) s-tn
                        (aref sc 3) s-u32 (aref sc 4) s-an (aref sc 5) s-arg)
@@ -984,12 +1135,19 @@
               (w3 (aref (ash-const-w3 sh) i)))
           (ab-unabbrev1 bc +cst-code-settype+ ty)
           (cond
-            ((or (= k +ac-i32+) (= k +ac-i64+) (= k +ac-i1+))
+            ((or (= k +ac-i32+) (= k +ac-i1+))
              (ab-unabbrev1 bc +cst-code-integer+ (ab-encode-svbr w0)))
+            ((= k +ac-i64+)
+             ;; An i64 constant is one VBR of the full 64 bits ([AIRSPEC]:
+             ;; Apple emits 0x123456789ABCDEF7 as 2623536934927580654).
+             (ab-unabbrev1 bc +cst-code-integer+
+                           (ab-encode-svbr (logior (ash (wrap 64 w1) 32) (wrap 64 w0)))))
             ((or (= k +ac-f32+) (= k +ac-f16+))
              (ab-unabbrev1 bc +cst-code-float+ w0))
             ((or (= k +ac-v4f32+) (= k +ac-v4i32+))
              (ab-unabbrev4 bc +cst-code-data+ w0 w1 w2 w3))
+            ((= k +ac-null+)
+             (ab-unabbrev0 bc +cst-code-null+))
             (t
              (ab-unabbrev0 bc +cst-code-undef+)))
           (setf (aref vid (+ 100 i)) cur)
@@ -1039,7 +1197,12 @@
                   (a1 (aref (ash-inst-a1 sh) i))
                   (a2 (aref (ash-inst-a2 sh) i))
                   (a3 (aref (ash-inst-a3 sh) i))
-                  (a4 (aref (ash-inst-a4 sh) i)))
+                  (a4 (aref (ash-inst-a4 sh) i))
+                  (a5 (aref (ash-inst-a5 sh) i))
+                  (a6 (aref (ash-inst-a6 sh) i))
+                  (a7 (aref (ash-inst-a7 sh) i))
+                  (a8 (aref (ash-inst-a8 sh) i))
+                  (a9 (aref (ash-inst-a9 sh) i)))
               (cond
                 ((= op +ai-binop+)
                  (if (= fmf 0)
@@ -1067,6 +1230,8 @@
                  (ab-unabbrev3 bc +fn-code-shufflevec+ (- cur (aref vid a0)) (- cur (aref vid a1)) (- cur (aref vid a2))))
                 ((= op +ai-gep+)
                  (ab-unabbrev4 bc +fn-code-gep+ 1 sub (- cur (aref vid a0)) (- cur (aref vid a1))))
+                ((= op +ai-alloca+)
+                 (ab-unabbrev4 bc +fn-code-alloca+ +llvm-alloca+ a0 0 (ais-align-enc a1)))
                 ((= op +ai-load+)
                  (ab-unabbrev4 bc +fn-code-load+ (- cur (aref vid a0)) ty (ais-align-enc a1) 0))
                 ((= op +ai-store+)
@@ -1089,7 +1254,12 @@
                    (when (>= a0 1) (ab-unabbrev-arg bc (- cur (aref vid a1))))
                    (when (>= a0 2) (ab-unabbrev-arg bc (- cur (aref vid a2))))
                    (when (>= a0 3) (ab-unabbrev-arg bc (- cur (aref vid a3))))
-                   (when (>= a0 4) (ab-unabbrev-arg bc (- cur (aref vid a4))))))
+                   (when (>= a0 4) (ab-unabbrev-arg bc (- cur (aref vid a4))))
+                   (when (>= a0 5) (ab-unabbrev-arg bc (- cur (aref vid a5))))
+                   (when (>= a0 6) (ab-unabbrev-arg bc (- cur (aref vid a6))))
+                   (when (>= a0 7) (ab-unabbrev-arg bc (- cur (aref vid a7))))
+                   (when (>= a0 8) (ab-unabbrev-arg bc (- cur (aref vid a8))))
+                   (when (>= a0 9) (ab-unabbrev-arg bc (- cur (aref vid a9))))))
                 ((= op +ai-ret+)
                  (if (= a0 0)
                      (ab-unabbrev0 bc +fn-code-ret+)
@@ -1117,6 +1287,8 @@
   "Finalize SSA module, emit AIR 2.9 bitcode, and package into MTLB v1.2.9.
    Returns byte length of (AIR-MTLB-BYTES (ASH-MTLB SH))."
   (declare (type air-shader sh))
+  (let ((built (air-mtlb-length (ash-mtlb sh))))
+    (when (> built 0) (return-from ais-finish built)))
   (let* ((bc (ash-bc sh))
          (nout (ash-out-n sh))
          (np (ash-param-n sh))
@@ -1149,7 +1321,9 @@
     (let ((mp (ab-enter-subblock bc +blk-module+ 3)))
       (ab-unabbrev1 bc +mod-code-version+ 2)
       ;; TYPE_BLOCK (17)
-      (let* ((extra (+ has-ret-struct 2 n-ext)) ; ret-struct?, entry fn + ptr, n-ext fn types
+      (let* ((has-tex-struct (if (= (aref (ash-ext-used sh) +ax-read-tex2d-u+) 1) 1 0))
+             (has-sample-struct (if (= (aref (ash-ext-used sh) +ax-sample2d-v4f32+) 1) 1 0))
+             (extra (+ has-tex-struct has-sample-struct has-ret-struct 2 n-ext)) ; structs?, ret-struct?, entry fn + ptr, n-ext fn types
              (tp (ab-enter-subblock bc +blk-type+ 4))
              (next-ty +aty-base-count+)
              (entry-fn-ty 0)
@@ -1170,18 +1344,34 @@
         (setq entry-ptr-ty next-ty)
         (ab-unabbrev2 bc +ty-code-pointer+ entry-fn-ty 0)
         (setq next-ty (+ next-ty 1))
+        ;; { <4 x i32>, i8 }: air.read_texture_2d's result, after the entry types,
+        ;; and only when a read asks for it (a shader without one pays nothing)
+        (when (= has-tex-struct 1)
+          (setq *air-tex-struct-ty* next-ty)
+          (ab-unabbrev-start bc +ty-code-struct-anon+ 3)
+          (ab-unabbrev-arg bc 0)                               ; not packed
+          (ab-unabbrev-arg bc +aty-v4i32+)
+          (ab-unabbrev-arg bc +aty-i8+)
+          (setq next-ty (+ next-ty 1)))
+        ;; { <4 x float>, i8 }: air.sample_texture_2d's result, after the read struct
+        (when (= has-sample-struct 1)
+          (setq *air-sample-struct-ty* next-ty)
+          (ab-unabbrev-start bc +ty-code-struct-anon+ 3)
+          (ab-unabbrev-arg bc 0)
+          (ab-unabbrev-arg bc +aty-v4f32+)
+          (ab-unabbrev-arg bc +aty-i8+)
+          (setq next-ty (+ next-ty 1)))
         ;; Extern function types
         (dotimes (ei (ais-max-externs))
           (let ((eid (+ ei 1)))
             (when (= (aref (ash-ext-used sh) eid) 1)
               (let ((ert (ais-ext-ret eid))
-                    (enp (ais-ext-np eid))
-                    (ep (ais-ext-param eid)))
+                    (enp (ais-ext-np eid)))
                 (setf (aref (ash-ext-ty sh) eid) next-ty)
                 (ab-unabbrev-start bc +ty-code-function+ (+ 2 enp))
                 (ab-unabbrev-arg bc 0)
                 (ab-unabbrev-arg bc ert)
-                (dotimes (k enp) (declare (ignore k)) (ab-unabbrev-arg bc ep))
+                (dotimes (k enp) (ab-unabbrev-arg bc (ais-ext-param-ty eid k)))
                 (setq next-ty (+ next-ty 1))))))
         (ab-exit-block bc tp 3)
         ;; PARAMATTR_GROUP & PARAMATTR
@@ -1223,20 +1413,14 @@
             (dotimes (z 7) (ab-unabbrev-arg bc 0))
             (ab-unabbrev-arg bc 1) (ab-unabbrev-arg bc 0)
             (setq gvid (+ gvid 1))
-            ;; Global CONSTANTS_BLOCK (11) for metadata i32 constants (0,1,2,3,4,8,9,16)
+            ;; Global CONSTANTS_BLOCK (11) for metadata i32 constants 0..31
             (let ((md-const-start gvid)
                   (cp (ab-enter-subblock bc +blk-constants+ 4)))
               (ab-unabbrev1 bc +cst-code-settype+ +aty-i32+)
-              (ab-unabbrev1 bc +cst-code-integer+ (ab-encode-svbr 0))
-              (ab-unabbrev1 bc +cst-code-integer+ (ab-encode-svbr 1))
-              (ab-unabbrev1 bc +cst-code-integer+ (ab-encode-svbr 2))
-              (ab-unabbrev1 bc +cst-code-integer+ (ab-encode-svbr 3))
-              (ab-unabbrev1 bc +cst-code-integer+ (ab-encode-svbr 4))
-              (ab-unabbrev1 bc +cst-code-integer+ (ab-encode-svbr 8))
-              (ab-unabbrev1 bc +cst-code-integer+ (ab-encode-svbr 9))
-              (ab-unabbrev1 bc +cst-code-integer+ (ab-encode-svbr 16))
+              (dotimes (k 32)
+                (ab-unabbrev1 bc +cst-code-integer+ (ab-encode-svbr k)))
               (ab-exit-block bc cp 3)
-              (setq gvid (+ gvid 8))
+              (setq gvid (+ gvid 32))
               ;; METADATA_BLOCK (15)
               (ais-emit-metadata-clean sh entry-ptr-ty entry-fn-val md-const-start)
               ;; FUNCTION_BLOCK (12)

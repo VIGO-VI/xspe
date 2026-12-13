@@ -1,0 +1,52 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# state-proof: the resolver on a real Linux kernel, the GUI under Xvfb, and the kit list of an older build.
+# A temporary workflow for issue #1800, on a branch that is not the pull request's. It is deleted after the run.
+name: state-proof
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      # actions/checkout v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: macos-state
+          persist-credentials: false
+
+      - name: The build's dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential libx11-dev libgit2-dev pkg-config xvfb
+
+      - name: state_unix, on this kernel
+        run: |
+          cc -std=c99 -Wall -Wextra -Werror -U__APPLE__ -I tools/state \
+            -DXSPE_FILE_SPEC_COMPLIANT=0 tests/state/state_unix.c tools/state/state.c -o /tmp/state_unix
+          /tmp/state_unix
+
+      - name: The GUI under Xvfb, and the files it makes
+        run: |
+          make -C tools/gui gui -j4 FILE_SPEC_COMPLIANT=0
+          mkdir -p /tmp/h/.config
+          HOME=/tmp/h XDG_CONFIG_HOME=/tmp/h/.config timeout 10 xvfb-run -a ./tools/gui/gui --src "$PWD" || true
+          echo "=== under HOME"
+          find /tmp/h -maxdepth 6 | sort
+          echo "=== a log under the source"
+          find "$PWD/build-kit" -name log.txt 2>/dev/null | sort
+          echo "=== the config the GUI read or wrote"
+          find /tmp/h -name '*.cfg' -exec sh -c 'echo "$1"; cat "$1"' _ {} \;
+
+      - name: The kit list finds a kit of an older build
+        run: |
+          mkdir -p build-kit/ps3.hle
+          printf '#!/bin/sh\nexit 0\n' > build-kit/ps3.hle/kit.ps3.cell.hle
+          chmod +x build-kit/ps3.hle/kit.ps3.cell.hle
+          HOME=/tmp/h ./tools/gui/gui --list > /tmp/list.txt 2>&1 || true
+          cat /tmp/list.txt | head -30

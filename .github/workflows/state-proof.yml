@@ -4,6 +4,8 @@
 name: state-proof
 
 on:
+  push:
+    branches: [ci/state-proof]
   workflow_dispatch:
 
 permissions:

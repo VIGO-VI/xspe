@@ -37,7 +37,7 @@
     #:mtl-format-op-plan #:mtl-on #:mtl-op-case #:mtl-key-hash #:host-mtl-on
     ;; pixel and vertex formats (format.lisp)
     #:mtl-format-of #:mtl-format-transform #:mtl-format-host-bytes
-    #:mtl-texture-channel #:mtl-repack #:mtl-srgb-format #:mtl-depth-format-p
+    #:mtl-texture-channel #:mtl-texture-channel-use #:mtl-repack #:mtl-srgb-format #:mtl-depth-format-p
     #:mtl-vertex-format-of #:mtl-format-report #:mtl-plan #:mtl-guest-formats
     ;; host interface, reference trace, and run-time emitters (host.lisp, emit.lisp, sampler.lisp)
     #:*mtl-trace* #:*mtl-reference-model* #:*mtl-reference-off* #:*mtl-hosts*

@@ -7,7 +7,7 @@
 ;;;; state (src/core/gfx.lisp) at each draw and clear, and calls
 ;;;; (MX-EVENT CH KIND). On the Switch the presenter is its consumer, so
 ;;;; this file defines MX-EVENT again over the presenter's entry points, as
-;;;; the PS3's src/sys/ps3/present.lisp does for the RSX. There is no pair
+;;;; the PS3's src/sys/ps3/presentrsx.lisp does for the RSX. There is no pair
 ;;;; file between the Maxwell GPU and Vulkan: the state that reaches the
 ;;;; presenter is the abstract one, and the presenter's own code does the
 ;;;; rest, as for every GPU.

@@ -716,6 +716,10 @@ they belong to.
 
 ### Host: Metal IR (src/isa/air)
 
+- **[LLVMIR]** LLVM Project. *LLVM Language Reference Manual*,
+  https://llvm.org/docs/LangRef.html (LLVM 23.1.6): `shl`, `lshr` and `ashr`
+  are undefined for a shift count at or above the width, and `sub` of zero
+  and a value is the two's-complement negation.
 - **[AIRSPEC]** Apple Inc. *Metal Shading Language Specification*,
   Version 4.0 (2025/2026,
   https://developer.apple.com/metal/Metal-Shading-Language-Specification.pdf)
@@ -725,7 +729,11 @@ they belong to.
   and `llvm-dis` from Homebrew LLVM `23.1.6`): address spaces (`0`
   thread, `1` device, `2` constant, `3` threadgroup), `air.*` intrinsics
   (math, bitops, texture `sample`/`read`/`gather`, quad/SIMD derivatives
-  `air.dfdx`/`air.dfdy`, `air.wg.barrier`/`air.simdgroup.barrier`), stage
+  `air.dfdx`/`air.dfdy`, `air.wg.barrier`/`air.simdgroup.barrier`; a
+  `texture2d<float>.sample` is `air.sample_texture_2d.v4f32` with nine
+  arguments, texture `ptr addrspace(1)`, sampler `ptr addrspace(2)`,
+  `<2 x float>` coords, `i1`, `<2 x i32>`, `i1`, `float`, `float`, `i32`,
+  and a `{ <4 x float>, i8 }` result), stage
   metadata (`!air.vertex`, `!air.fragment`, `!air.kernel`,
   `!air.position` with `air.invariant`, `!air.render_target` for
   `[[color(n)]]` programmable blending, `!air.compile_options`

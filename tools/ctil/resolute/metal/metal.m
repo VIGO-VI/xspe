@@ -415,6 +415,18 @@ void CTIL_N(host_mtl_4_argument_table_set_address_attribute_stride_at_index)(uin
 			atIndex:(NSUInteger)binding_index];
 }
 
+/* An MTL4 argument table binds a resource id, which an object yields ([MTL4]). */
+uint64_t CTIL_N(host_mtl_resource_gpu_id)(uint64_t object)
+{
+	if (!object)
+		return 0;
+	id r = (id)(uintptr_t)object;
+	MTLResourceID rid = [r gpuResourceID];
+	uint64_t v = 0;
+	memcpy(&v, &rid, sizeof rid);
+	return v;
+}
+
 void CTIL_N(host_mtl_4_argument_table_set_texture_at_index)(uint64_t table, uint64_t resource_id,
 	uint64_t binding_index)
 {
@@ -477,7 +489,7 @@ uint64_t CTIL_N(host_mtl_device_new_render_pipeline_state_with_descriptor_error)
 			if (b < 31) {
 				vd.layouts[b].stride = lays[i].stride;
 				vd.layouts[b].stepFunction = lays[i].stepFunction;
-				vd.layouts[b].stepRate = lays[i].stepRate ? lays[i].stepRate : 1;
+				vd.layouts[b].stepRate = lays[i].stepRate;
 			}
 		}
 		for (i = 0; attrs && i < d->vertexAttrCount; i++) {
@@ -521,8 +533,10 @@ uint64_t CTIL_N(host_mtl_device_new_render_pipeline_state_with_descriptor_error)
 	NSError *err = nil;
 	id<MTLRenderPipelineState> pso = [dev newRenderPipelineStateWithDescriptor:rp error:&err];
 	if (!pso && err)
-		fprintf(stderr, CTIL_NAME ": newRenderPipelineStateWithDescriptor failed: %s\n",
-			[[err localizedDescription] UTF8String]);
+		fprintf(stderr, CTIL_NAME ": newRenderPipelineStateWithDescriptor failed: %s (%s) %s\n",
+			[[err localizedDescription] UTF8String],
+			[[err localizedFailureReason] UTF8String] ?: "",
+			[[[err userInfo] description] UTF8String]);
 	if (error_out) {
 		uint64_t *out = (uint64_t *)(uintptr_t)error_out;
 		*out = err ? (uint64_t)(uintptr_t)[err retain] : 0;

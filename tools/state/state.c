@@ -89,7 +89,9 @@ static int join3_out(char *out, size_t size, const char *a, const char *b, const
 	return join_out(out, size, t, c);
 }
 
-/* the folder of PATH, in OUT. "." when PATH has no slash. */
+/* the folder of PATH, in OUT. "." when PATH has no slash. Not built on
+   Windows or DOS, where state_src waits for #1801's row. */
+#if !defined(_WIN32) && !defined(__DJGPP__)
 static int dir_of(const char *path, char *out, size_t size)
 {
 	const char *slash = strrchr(path, '/');
@@ -107,6 +109,7 @@ static int dir_of(const char *path, char *out, size_t size)
 	out[n] = 0;
 	return 0;
 }
+#endif
 
 static int is_dir(const char *path)
 {
@@ -402,7 +405,9 @@ static int old_data(char *out, size_t size)
 #endif
 
 /* the platform root, else an old clone used in place, else the platform root
-   as the place to clone into. */
+   as the place to clone into. Not built on Windows or DOS, where state_src
+   waits for #1801's row. */
+#if !defined(_WIN32) && !defined(__DJGPP__)
 static int src_platform(char *out, size_t size)
 {
 	char root[PATH_MAX], newsrc[PATH_MAX];
@@ -431,6 +436,7 @@ static int src_platform(char *out, size_t size)
 		return -1;
 	return copy_out(out, size, newsrc);
 }
+#endif
 
 int state_src(const char *self, char *out, size_t size)
 {
@@ -441,6 +447,8 @@ int state_src(const char *self, char *out, size_t size)
 #if defined(_WIN32) || defined(__DJGPP__)
 	/* #1801 adds the Windows row: keep the executable's folder or the working folder */
 	(void)self;
+	(void)out;
+	(void)size;
 	return -1;
 #else
 	if (self && self[0]) {

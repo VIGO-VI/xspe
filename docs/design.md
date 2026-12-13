@@ -289,6 +289,12 @@ config is the one per-user exception, at `$XDG_CONFIG_HOME/xspe` else
 `~/.config/xspe`. When the executable's folder is not writable, or it is
 inside an `xspe.app`, the state goes to the platform root.
 
+The portable build uses the platform's folders where it can without losing
+portability: the executable's folder when it is writable and not a bundle,
+else the platform root. The spec build follows them with no exception.
+Portable is the default. The spec build is a reference and local build, off
+by default.
+
 `XSPE_FILE_SPEC_COMPLIANT=1` writes nothing beside the executable. The macOS
 row is implemented (#1800). The Linux and BSD row is #1799, the Windows row
 #1801, and the Android row #1802. On macOS the folder is the GUI's bundle
@@ -308,7 +314,7 @@ company."
 The resolver is `tools/state/state.c` (#1798). `state_base` is the only reader of the
 environment. An empty or relative variable counts as unset, `HOME` unset is
 refused by name, and a path cut short is refused. `state_mkdir` creates the
-app's directories `0700` and never changes the mode of an existing one.
+app's directories `0755` and never changes the mode of an existing one.
 `state_in_bundle` refuses a path with `Contents/` or whose parent holds
 `Info.plist`. An old `~/Library/Application Support/xspe/src` is used in
 place, and the old `~/.config/xspe/<prog>.cfg` is copied once to the spec

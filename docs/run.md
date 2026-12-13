@@ -672,32 +672,27 @@ A setting is declared where its option would be: `(:setting "--option"
 ## Where state goes
 
 The kit writes only the files a run asks for. The GUI keeps its source clone,
-its build trees, its config and its log. In a portable build they stay beside
-the executable. A build with `XSPE_FILE_SPEC_COMPLIANT=1` writes nothing
-beside the executable. On macOS:
+its build trees, its config and its log. The portable build keeps them beside
+the executable when that folder is writable and is not a bundle, and uses the
+platform's folders only as the fallback. A build with
+`XSPE_FILE_SPEC_COMPLIANT=1` writes nothing beside the executable and follows
+the platform's folders with no exception. The design page, "Where state goes",
+has the full table.
 
-| kind | path |
-| --- | --- |
-| source clone | `~/Library/Application Support/dev.xspe.gui/src` |
-| config | `~/Library/Application Support/dev.xspe.gui/<prog>.cfg` |
-| build trees and kits | `~/Library/Caches/dev.xspe.gui/build/<machine>.<mode>` |
-| log | `~/Library/Logs/dev.xspe.gui/log.txt` |
-| temporary options file | `$TMPDIR/xspe-<prog>-<pid>-options` |
-
-`<prog>` is `xmb` for the cross-bar GUI, `dumb` for the simple SDL GUI, and
-`gui` for the X11 GUI. The kit CLI writes no config of its own. The old `~/Library/Application Support/xspe/src` is used in place,
-and the old `~/.config/xspe/<prog>.cfg` is copied once. Neither is deleted.
-The portable build keeps the config at `$XDG_CONFIG_HOME/xspe/<prog>.cfg`,
+On macOS, the spec build's log is
+`~/Library/Logs/dev.xspe.gui/log.txt`. The config is
+`~/Library/Application Support/dev.xspe.gui/<prog>.cfg`, the source clone is
+`~/Library/Application Support/dev.xspe.gui/src`, and the build tree is
+`~/Library/Caches/dev.xspe.gui/build/<machine>.<mode>`. The temporary options
+file is in `$TMPDIR`. `<prog>` is `xmb` for the cross-bar GUI, `dumb` for the
+simple SDL GUI, and `gui` for the X11 GUI. The kit CLI writes no config of its
+own. The portable build keeps the config at `$XDG_CONFIG_HOME/xspe/<prog>.cfg`,
 else `~/.config/xspe/<prog>.cfg`.
 
-`XSPE_FILE_SPEC_COMPLIANT=1` is a build option, not the release layout. It
-reduces portability: the state is under the platform's folders, so deleting
-the program's folder does not remove it, and a copy of the folder does not
-carry it. A spec build and a portable build do not share their build trees,
-logs or caches. The config is copied once and an old source clone is used in
-place. The portable build is the default (#1781). The `.app` release is
-the portable build with the bundle fallback. A spec-compliant `.app` is a
-valid build, but it is not a release artifact.
+The old `~/Library/Application Support/xspe/src` is used in place, and the old
+`~/.config/xspe/<prog>.cfg` is copied once in the spec build. Neither is
+deleted. The `.app` release is the portable build with the bundle fallback. A
+spec-compliant `.app` is a valid build, but it is not a release artifact.
 
 ScarletNX's `scarletnx` folder stays on the platform's data base:
 `~/Library/Application Support/scarletnx` on macOS,

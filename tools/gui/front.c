@@ -379,6 +379,23 @@ static void kits_in(const char *dir, char ***paths, int *n)
 
 static int cmp_path(const void *x, const void *y) { return strcmp(*(char *const *)x, *(char *const *)y); }
 
+/* the kit files in ROOT and in ROOT/<machine>.<mode> */
+static void kits_in_tree(const char *root, char ***paths, int *n)
+{
+	kits_in(root, paths, n);
+	DIR *k = opendir(root);
+	struct dirent *f;
+	while (k && (f = readdir(k)) != NULL) {
+		if (f->d_name[0] == '.')
+			continue;
+		char q[PATH_MAX + 256];
+		snprintf(q, sizeof q, "%s/%s", root, f->d_name);
+		kits_in(q, paths, n);
+	}
+	if (k)
+		closedir(k);
+}
+
 int kit_list(const char *src, char ***paths)
 {
 	int n = 0;
@@ -390,23 +407,20 @@ int kit_list(const char *src, char ***paths)
 			continue;
 		char p[PATH_MAX];
 		snprintf(p, sizeof p, "%s/%s", src, e->d_name);
-		kits_in(p, paths, &n);
-		if (!strcmp(e->d_name, "build-kit")) {
-			DIR *k = opendir(p);
-			struct dirent *f;
-			while (k && (f = readdir(k)) != NULL) {
-				if (f->d_name[0] == '.')
-					continue;
-				char q[PATH_MAX + 256];
-				snprintf(q, sizeof q, "%s/%s", p, f->d_name);
-				kits_in(q, paths, &n);
-			}
-			if (k)
-				closedir(k);
-		}
+		kits_in_tree(p, paths, &n);
 	}
 	if (d)
 		closedir(d);
+	/* the spec build tree is under the platform cache, not the source */
+	char root[PATH_MAX];
+	if (state_build_root(src, root, sizeof root) == 0) {
+		size_t sl = strlen(src);
+		while (sl && src[sl - 1] == '/')
+			sl--;
+		int under_src = !strncmp(root, src, sl) && root[sl] == '/';
+		if (!under_src)
+			kits_in_tree(root, paths, &n);
+	}
 	if (n > 1)
 		qsort(*paths, (size_t)n, sizeof **paths, cmp_path);
 	return n;
@@ -723,7 +737,7 @@ static int fe_line_kind(const char *s)
 void fe_log_add(Fe *a, const char *s)
 {
 	if (a->nlog == FE_MAXLOG) {
-		/* the oldest quarter goes: the file <build>/gui/log.txt keeps all of it */
+		/* the oldest quarter goes: the log keeps all of it */
 		int drop = FE_MAXLOG / 4;
 		for (int i = 0; i < drop; i++)
 			free(a->log[i].s);
@@ -1007,30 +1021,14 @@ void fe_build_start(Fe *a)
 	default_out(a->src, m->name, a->bmode, a->bout, sizeof a->bout);
 	char jobs[16], logp[PATH_MAX + 16];
 	snprintf(jobs, sizeof jobs, "%d", a->jobs);
-#if !XSPE_FILE_SPEC_COMPLIANT
-	char bk[PATH_MAX + 16];
-	snprintf(bk, sizeof bk, "%s/build-kit", a->src);
-	state_mkdir(bk);
-#endif
 	state_mkdir(a->bout);
-#if XSPE_FILE_SPEC_COMPLIANT
-	{
-		char ldir[PATH_MAX];
-		int n = -1;
-		if (state_mkapp(ST_LOG) == 0 && state_app(ST_LOG, ldir, sizeof ldir) == 0)
-			n = snprintf(logp, sizeof logp, "%s/log.txt", ldir);
-		if (n < 0 || (size_t)n >= sizeof logp)
-			logp[0] = 0;
-	}
-#else
-	char gdir[PATH_MAX + 8];
-	snprintf(gdir, sizeof gdir, "%s/gui", a->bout);
-	state_mkdir(gdir);
-	snprintf(logp, sizeof logp, "%s/gui/log.txt", a->bout);
-#endif
+	if (state_log(a->bout, logp, sizeof logp) != 0)
+		logp[0] = 0;
 	if (a->logf)
 		fclose(a->logf);
 	a->logf = fopen(logp, "w");
+	if (!a->logf)
+		snprintf(a->lastline, sizeof a->lastline, "the log cannot be opened");
 	char key[64], gpu[48];
 	snprintf(key, sizeof key, "gpu.%s", m->name);
 	const char *g = fe_conf_get(a, key);
@@ -1243,7 +1241,14 @@ void fe_opts_request(Fe *a)
 		a->ostate = 3;
 		return;
 	}
-	snprintf(out, sizeof out, "%s/xspe-%s-%ld-options", rt, a->prog, (long)getpid());
+	int n = snprintf(out, sizeof out, "%s/xspe-%s-%ld-options", rt, a->prog, (long)getpid());
+	if (n < 0 || (size_t)n >= sizeof out) {
+		snprintf(a->oerr, sizeof a->oerr, "the options path is too long");
+		a->o.fd = -1;
+		a->o.pid = 0;
+		a->ostate = 3;
+		return;
+	}
 	/* the GPU chosen: the switches (@features) are those of the build that Make it starts */
 	char *argv[] = {a->self, "--options", a->machs[a->cur].name, (char *)fe_cur_mode(a), "--format", "panel",
 			"--src", a->src, "--out", out, g ? "-D" : NULL, gd, NULL};

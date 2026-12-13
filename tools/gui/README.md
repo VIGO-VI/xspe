@@ -39,7 +39,8 @@ The program finds the source tree in this order:
 The build with `XSPE_FILE_SPEC_COMPLIANT=1` writes nothing beside the
 executable. It takes `--src`, then the tree the program was built in, then
 `~/Library/Application Support/dev.xspe.gui/src` on macOS. It does not use the
-working folder, `./src` or `<program>/src`.
+working folder, `./src` or `<program>/src`. The full state table is in
+docs/design.md, "Where state goes".
 
 xspe does not compile itself yet, so the builder needs the sources: it reads
 the tree when it runs, and it builds from that tree.

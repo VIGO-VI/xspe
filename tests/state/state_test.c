@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-/* state_test.c - where persistent state goes, in the portable build and in the spec build (#1800)
+/* state_test.c - where persistent state goes, in the portable build and in the spec build (#1798; macOS #1800)
  *
  * Each case gives the resolver a temporary HOME and TMPDIR, so the real ones are untouched. The test is compiled
  * twice: with XSPE_FILE_SPEC_COMPLIANT=0 and =1 (tests/state/tests.cmake).
@@ -130,6 +130,7 @@ static char root[PATH_MAX];
 static char home[PATH_MAX];
 static char tmp[PATH_MAX];
 static char real_tmp[PATH_MAX];
+static char real_home[PATH_MAX];
 
 /* a fresh fake HOME and TMPDIR for one case */
 static void case_begin(const char *name)
@@ -158,6 +159,7 @@ static void case_end(void)
 {
 	rm_rf(root);
 	setenv("TMPDIR", real_tmp, 1);
+	setenv("HOME", real_home, 1);
 	unsetenv("XDG_CONFIG_HOME");
 	unsetenv("XDG_DATA_HOME");
 	unsetenv("XDG_CACHE_HOME");
@@ -550,14 +552,18 @@ static void test_conf(void)
 static void test_out(void)
 {
 	case_begin("out");
-	char p[PATH_MAX], want[PATH_MAX], app[PATH_MAX];
+	char p[PATH_MAX], want[PATH_MAX], app[PATH_MAX], root[PATH_MAX];
 
+	CHECK(state_build_root("the/src", root, sizeof root) == 0);
 	CHECK(state_out("the/src", "ps3", "hle", p, sizeof p) == 0);
 #if XSPE_FILE_SPEC_COMPLIANT
 	CHECK(state_app(ST_CACHE, app, sizeof app) == 0);
+	join(want, sizeof want, app, "build");
+	CHECK_PATH(root, want);
 	join(want, sizeof want, app, "build/ps3.hle");
 	CHECK_PATH(p, want);
 #else
+	CHECK_PATH(root, "the/src/build-kit");
 	CHECK_PATH(p, "the/src/build-kit/ps3.hle");
 #endif
 	(void)app;
@@ -565,10 +571,35 @@ static void test_out(void)
 	case_end();
 }
 
+static void test_log(void)
+{
+	case_begin("log");
+	char build[PATH_MAX], p[PATH_MAX], want[PATH_MAX], app[PATH_MAX], dir[PATH_MAX];
+
+	join(build, sizeof build, root, "build");
+	CHECK(state_log(build, p, sizeof p) == 0);
+#if XSPE_FILE_SPEC_COMPLIANT
+	CHECK(state_app(ST_LOG, app, sizeof app) == 0);
+	join(want, sizeof want, app, "log.txt");
+	CHECK_PATH(p, want);
+	CHECK(is_dir(app));
+#else
+	join(dir, sizeof dir, build, "gui");
+	join(want, sizeof want, dir, "log.txt");
+	CHECK_PATH(p, want);
+	CHECK(is_dir(dir));
+#endif
+	(void)app;
+	(void)dir;
+	case_end();
+}
+
 int main(void)
 {
 	const char *t = getenv("TMPDIR");
+	const char *h = getenv("HOME");
 	snprintf(real_tmp, sizeof real_tmp, "%s", t && t[0] == '/' ? t : "/tmp");
+	snprintf(real_home, sizeof real_home, "%s", h && h[0] == '/' ? h : "/");
 	test_roots();
 	test_xdg();
 	test_runtime();
@@ -578,6 +609,7 @@ int main(void)
 	test_src();
 	test_conf();
 	test_out();
+	test_log();
 	if (fails) {
 		fprintf(stderr, "%d state check(s) failed (%s)\n", fails,
 			XSPE_FILE_SPEC_COMPLIANT ? "spec" : "portable");

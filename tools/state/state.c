@@ -15,9 +15,9 @@
  * per-user exception, at $XDG_CONFIG_HOME/xspe else ~/.config/xspe.
  *
  * Spec mode (XSPE_FILE_SPEC_COMPLIANT=1) writes nothing beside the executable.
- * It is implemented on macOS only. Issue #1800 owns that row. The other
- * platforms keep their portable paths until their own issue (#1799, #1801,
- * #1802) adds the row.
+ * It is implemented on macOS only. The resolver is #1798, and the macOS row
+ * is #1800. The other platforms keep their portable paths until their own
+ * issue (#1799, #1801, #1802) adds the row.
  */
 
 #include "xspe_state.h"
@@ -232,9 +232,11 @@ int state_base(enum state_kind kind, char *out, size_t size)
 	case ST_LOG:
 		return xdg_base(getenv("XDG_STATE_HOME"), ".local/state", out, size);
 	case ST_RUNTIME: {
+#if XSPE_FILE_SPEC_COMPLIANT
 		const char *r = getenv("XDG_RUNTIME_DIR");
 		if (r && r[0] == '/' && dir_or_absent(r) == 0)
 			return copy_out(out, size, r);
+#endif
 		const char *t = getenv("TMPDIR");
 		if (t && t[0] == '/' && dir_or_absent(t) == 0)
 			return copy_out(out, size, t);
@@ -427,6 +429,11 @@ int state_src(const char *self, char *out, size_t size)
 	(void)self;
 	return src_platform(out, size);
 #else
+#if defined(_WIN32) || defined(__DJGPP__)
+	/* #1801 adds the Windows row: keep the executable's folder or the working folder */
+	(void)self;
+	return -1;
+#else
 	if (self && self[0]) {
 		char exedir[PATH_MAX], exesrc[PATH_MAX];
 		if (dir_of(self, exedir, sizeof exedir) == 0 && join_out(exesrc, sizeof exesrc, exedir, "src") == 0) {
@@ -437,6 +444,7 @@ int state_src(const char *self, char *out, size_t size)
 		}
 	}
 	return src_platform(out, size);
+#endif
 #endif
 }
 
@@ -500,10 +508,14 @@ int state_conf(const char *prog, int create, char *out, size_t size)
 		char old[PATH_MAX];
 		int have_old = portable_conf(prog, old, sizeof old) == 0 && state_access(old, R_OK) == 0
 			       && !is_dir(old);
-		if ((create || have_old) && state_mkapp(ST_CONFIG) == 0 && have_old)
-			copy_atomic(old, file);
-	} else if (create) {
-		state_mkapp(ST_CONFIG);
+		if (create || have_old) {
+			if (state_mkapp(ST_CONFIG) != 0)
+				return -1;
+			if (have_old && copy_atomic(old, file) != 0)
+				fprintf(stderr, "state: could not copy %s to %s\n", old, file);
+		}
+	} else if (create && state_mkapp(ST_CONFIG) != 0) {
+		return -1;
 	}
 #else
 	if (create && state_mkapp(ST_CONFIG) != 0)
@@ -514,19 +526,44 @@ int state_conf(const char *prog, int create, char *out, size_t size)
 
 /* ---- the build tree ---- */
 
-int state_out(const char *src, const char *machine, const char *mode, char *out, size_t size)
+int state_build_root(const char *src, char *out, size_t size)
 {
 #if XSPE_FILE_SPEC_COMPLIANT
 	(void)src;
-	char cache[PATH_MAX], dir[PATH_MAX], name[PATH_MAX];
-	if (state_app(ST_CACHE, cache, sizeof cache) != 0 || join_out(dir, sizeof dir, cache, "build") != 0)
+	char cache[PATH_MAX];
+	if (state_app(ST_CACHE, cache, sizeof cache) != 0)
+		return -1;
+	return join_out(out, size, cache, "build");
+#else
+	return join_out(out, size, src, "build-kit");
+#endif
+}
+
+int state_out(const char *src, const char *machine, const char *mode, char *out, size_t size)
+{
+	char root[PATH_MAX], name[PATH_MAX];
+	if (state_build_root(src, root, sizeof root) != 0)
 		return -1;
 	int n = snprintf(name, sizeof name, "%s.%s", machine, mode);
 	if (n < 0 || (size_t)n >= sizeof name)
 		return -1;
-	return join_out(out, size, dir, name);
+	return join_out(out, size, root, name);
+}
+
+/* ---- the log ---- */
+
+int state_log(const char *build, char *out, size_t size)
+{
+#if XSPE_FILE_SPEC_COMPLIANT
+	(void)build;
+	char dir[PATH_MAX];
+	if (state_mkapp(ST_LOG) != 0 || state_app(ST_LOG, dir, sizeof dir) != 0)
+		return -1;
+	return join_out(out, size, dir, "log.txt");
 #else
-	int n = snprintf(out, size, "%s/build-kit/%s.%s", src, machine, mode);
-	return n >= 0 && (size_t)n < size ? 0 : -1;
+	char dir[PATH_MAX];
+	if (join_out(dir, sizeof dir, build, "gui") != 0 || state_mkdir(dir) != 0)
+		return -1;
+	return join_out(out, size, dir, "log.txt");
 #endif
 }

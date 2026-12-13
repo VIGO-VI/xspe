@@ -209,10 +209,9 @@ Application Support, Caches, Logs and `$TMPDIR`, #1800). The portable build, `OF
 and the kits beside the executable. The Linux and BSD row is #1799, the Windows row #1801, and the Android row
 #1802. The resolver is `tools/state/state.c` (#1798), and its test is `tests/state` (`ctest -R state`).
 
-The spec build is not portable: the state is under the platform's folders, not beside the executable. A tree built
-one way does not see the other layout's build trees, logs or caches. The spec build copies the old config once and
-uses an old source clone in place. The portable build is the default and the release layout (#1781). A
-spec-compliant `.app` is a valid build, but it is not a release artifact.
+The portable build uses the platform's folders only as the fallback, so the extracted folder stays self-contained. The
+spec build follows them with no exception and is not portable. Portable is the default and the release layout (#1781).
+The design page has the paths and the migration.
 
 ## The other facts of a build
 

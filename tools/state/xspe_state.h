@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-/* state.h - where persistent state goes: one resolver, one table per platform (docs/design.md) */
+/* xspe_state.h - where persistent state goes: one resolver, one table per platform (docs/design.md) */
 
 #ifndef XSPE_STATE_H
 #define XSPE_STATE_H
@@ -24,10 +24,10 @@ int state_base(enum state_kind kind, char *out, size_t size);
 /* BASE/<app>, where <app> is "xspe", or "dev.xspe.gui" on macOS in spec mode */
 int state_app(enum state_kind kind, char *out, size_t size);
 
-/* create BASE with 0755 and BASE/<app> with 0700, and never change the mode of an existing directory */
+/* create BASE with 0755 and BASE/<app> with 0755, and never change the mode of an existing directory */
 int state_mkapp(enum state_kind kind);
 
-/* create PATH and its missing parents with 0700, and never change the mode of an existing directory */
+/* create PATH and its missing parents with 0755, and never change the mode of an existing directory */
 int state_mkdir(const char *path);
 
 /* 1 when PATH is inside a .app: it holds Contents/, or its parent holds Info.plist */
@@ -45,7 +45,13 @@ int state_src(const char *self, char *out, size_t size);
    portable file once when the spec file is absent. The old file stays. */
 int state_conf(const char *prog, int create, char *out, size_t size);
 
+/* the build root of SRC: <src>/build-kit, or the platform cache's build folder */
+int state_build_root(const char *src, char *out, size_t size);
+
 /* the build tree of SRC for MACHINE.MODE */
 int state_out(const char *src, const char *machine, const char *mode, char *out, size_t size);
+
+/* the log file of BUILD: <build>/gui/log.txt, or the platform log's log.txt */
+int state_log(const char *build, char *out, size_t size);
 
 #endif

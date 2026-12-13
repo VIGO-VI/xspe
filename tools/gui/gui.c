@@ -1825,7 +1825,13 @@ static void opts_request(App *a)
 		a->opid = 0;
 		return;
 	}
-	snprintf(out, sizeof out, "%s/xspe-gui-%ld-options", rt, (long)getpid());
+	int n = snprintf(out, sizeof out, "%s/xspe-gui-%ld-options", rt, (long)getpid());
+	if (n < 0 || (size_t)n >= sizeof out) {
+		snprintf(a->oerr, sizeof a->oerr, "the options path is too long");
+		a->ofd = -1;
+		a->opid = 0;
+		return;
+	}
 	char *argv[] = {a->self, "--options", a->machs[a->cur].name, (char *)mode_name[a->mode], "--format", "panel",
 			"--src", a->src.buf, "--out", out, NULL};
 	char err[256];
@@ -2949,22 +2955,11 @@ static void build_start(App *a)
 	char jobs[16], logp[PATH_MAX + 16];
 	snprintf(jobs, sizeof jobs, "%d", a->jobs);
 	state_mkdir(a->out.buf);
-#if XSPE_FILE_SPEC_COMPLIANT
-	{
-		char ldir[PATH_MAX];
-		int n = -1;
-		if (state_mkapp(ST_LOG) == 0 && state_app(ST_LOG, ldir, sizeof ldir) == 0)
-			n = snprintf(logp, sizeof logp, "%s/log.txt", ldir);
-		if (n < 0 || (size_t)n >= sizeof logp)
-			logp[0] = 0;
-	}
-#else
-	char gdir[PATH_MAX + 8];
-	snprintf(gdir, sizeof gdir, "%s/gui", a->out.buf);
-	state_mkdir(gdir);
-	snprintf(logp, sizeof logp, "%s/gui/log.txt", a->out.buf);
-#endif
+	if (state_log(a->out.buf, logp, sizeof logp) != 0)
+		logp[0] = 0;
 	a->logf = fopen(logp, "w");
+	if (!a->logf)
+		snprintf(a->status, sizeof a->status, "the log cannot be opened");
 	/* the options changed in Config, as -D NAME=VALUE: the build's configure takes them as cmake -D would */
 	int na = 0;
 	char **argv = xmalloc((size_t)(14 + 2 * a->nu) * sizeof *argv);
@@ -3209,7 +3204,7 @@ static void app_init(App *a, const char *self, const char *src, const char *mach
 	a->b_stop.label = "Stop";
 	a->b_stop.tip = "Stop the build: its whole process group";
 	a->b_clear.label = "Clear";
-	a->b_clear.tip = "Clear the log (the file <build>/gui/log.txt keeps it)";
+	a->b_clear.tip = "Clear the log (the log file keeps it)";
 	a->b_quit.label = "Quit";
 	a->b_quit.tip = "Leave the kit builder (a build running is stopped)";
 	a->view = SUB_DESC;

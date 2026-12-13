@@ -5,7 +5,7 @@
 # installed: the window, input, audio). The target is named after the C
 # prefix (XSPE_PREFIX, default kit); the binary is XSPE_KIT_NAME below.
 include(${PROJECT_SOURCE_DIR}/src/files.cmake)
-# where persistent state goes (tools/state/state.c, docs/design.md, #1800): the GUI, the kit and the tests that
+# where persistent state goes (tools/state/state.c, docs/design.md): the GUI, the kit and the tests that
 # compile the unix resolute share one resolver. After src/files.cmake, which includes cmake/switch.cmake and so
 # declares XSPE_FILE_SPEC_COMPLIANT.
 add_library(xspe_state STATIC ${PROJECT_SOURCE_DIR}/tools/state/state.c)

@@ -10,8 +10,8 @@
 #   make win        w64/gui.exe for Windows with MinGW-w64 (WINCC): the Win32 window (wwin.c), CreateProcess
 #   make win-dumb   w64/dumb.exe for Windows: WINPKG names a pkg-config that finds SDL 3 and FreeType for MinGW
 CC = cc
-# state under the platform's folders, never beside the executable (tools/state, docs/design.md, #1800). The macOS
-# row is implemented; the other platforms keep their portable paths until their own issue.
+# state under the platform's folders, never beside the executable (tools/state, docs/design.md). The switch is
+# #1798, and the macOS row is #1800. The other platforms keep their portable paths until their own issue.
 FILE_SPEC_COMPLIANT ?= 0
 STATEINC = -I../state
 STATEDEF = -DXSPE_FILE_SPEC_COMPLIANT=$(FILE_SPEC_COMPLIANT)

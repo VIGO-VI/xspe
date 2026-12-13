@@ -82,7 +82,7 @@ foreach(src ${OUT}/${NAME}.c ${extra_c})
         list(APPEND sources ${src})
     endif()
 endforeach()
-# the unix resolute reads the platform's data folder through the state resolver (tools/state, #1800):
+# the unix resolute reads the platform's data folder through the state resolver (tools/state, #1798):
 # prefix.cmake gives host_src and host_inc its source and include, keyed on RT
 execute_process(COMMAND ${CC} -std=c99 -ffp-contract=off -O2 -Wall -Wextra -Werror -Wno-unused-variable -Wno-unused-label
         -Wno-unused-parameter -Wno-unused-function -Wno-unused-but-set-variable ${cc_prefix}

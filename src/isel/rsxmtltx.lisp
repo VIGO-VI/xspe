@@ -1,0 +1,303 @@
+;;;; rsxmtltx.lisp - the RSX's textures as Metal textures, and their samplers.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; The guest walk and the format plan are the RSX's (src/isa/rsx/texture.lisp)
+;;;; and the shared PRESENT-CONVERT. The host calls are the presenter's:
+;;;; HOST-MTLP-TEXTURE creates, HOST-MTLP-TEXTURE-COPY uploads, and
+;;;; MTL-EMIT-SAMPLER and MTL-EMIT-ARGUMENT-TABLE bind.
+
+(in-package :rsxmtl)
+
+(defmacro present-textures () 32)
+(defmacro present-units () 20)
+
+;;; ---- the texture cache --------------------------------------------------------------------------
+;;;
+;;; The RSX's key is the guest address, the format, the size, the kind (2D,
+;;; 3D, cube), the layout, the border and the pitch, and a content hash says
+;;; when the bytes changed. The presenter's generic cache (src/present/
+;;; texcache.lisp) keys no kind, so a cube and a 2D texture at one address
+;;; would collide; this cache carries the kind.
+
+(defstruct (texcache (:conc-name tc-))
+  (address (make-array 32 :element-type '(unsigned-byte 64) :initial-element 0)
+   :type (simple-array (unsigned-byte 64) (32)))
+  (key (make-array 32 :element-type '(unsigned-byte 64) :initial-element 0)
+   :type (simple-array (unsigned-byte 64) (32)))
+  (hash (make-array 32 :element-type '(unsigned-byte 64) :initial-element 0)
+   :type (simple-array (unsigned-byte 64) (32)))
+  (image (make-array 32 :element-type '(unsigned-byte 32) :initial-element 0)
+   :type (simple-array (unsigned-byte 32) (32)))
+  (view (make-array 32 :element-type '(unsigned-byte 64) :initial-element 0)
+   :type (simple-array (unsigned-byte 64) (32)))
+  (view-image (make-array 32 :element-type '(unsigned-byte 32) :initial-element 0)
+   :type (simple-array (unsigned-byte 32) (32)))
+  (view-key (make-array 32 :element-type '(unsigned-byte 32) :initial-element 0)
+   :type (simple-array (unsigned-byte 32) (32)))
+  (view-format (make-array 32 :element-type '(unsigned-byte 32) :initial-element 0)
+   :type (simple-array (unsigned-byte 32) (32)))
+  (checked (make-array 32 :element-type '(unsigned-byte 32) :initial-element 0)
+   :type (simple-array (unsigned-byte 32) (32)))
+  (count 0 :type u32)
+  (next 0 :type u32)
+  ;; this draw's bindings: Metal resource ids and sampler states
+  (views (make-array 20 :element-type '(unsigned-byte 64) :initial-element 0)
+   :type (simple-array (unsigned-byte 64) (20)))
+  (samplers (make-array 20 :element-type '(unsigned-byte 64) :initial-element 0)
+   :type (simple-array (unsigned-byte 64) (20)))
+  (uploads 0 :type u32)
+  (hits 0 :type u32)
+  (no-format 0 :type u32))
+
+(declaim (type texcache *texcache*))
+(defvar *texcache* (make-texcache))
+
+(defun present-mtl-texcache-reset ()
+  "forget every guest texture (the device was opened or closed)"
+  (let ((c *texcache*))
+    (setf (tc-count c) 0 (tc-next c) 0 (tc-uploads c) 0 (tc-hits c) 0 (tc-no-format c) 0)
+    (dotimes (i (present-textures)) (setf (aref (tc-address c) i) 0 (aref (tc-key c) i) 0
+                                          (aref (tc-image c) i) 0 (aref (tc-hash c) i) 0
+                                          (aref (tc-view c) i) 0 (aref (tc-view-image c) i) 0
+                                          (aref (tc-view-key c) i) 0 (aref (tc-view-format c) i) 0))
+    (rsxpair:rsxpair-dummy-reset)
+    (dotimes (i (present-units)) (setf (aref (tc-views c) i) 0 (aref (tc-samplers c) i) 0)))
+  nil)
+
+;;; ---- the RSX's texture control -------------------------------------------------------------------
+
+(defun rsxpair:rsxpair-srgb-source (code)
+  "the Metal pixel format of guest CODE whose sRGB plan and sibling a view of it may use"
+  (declare (type u32 code))
+  (mtl-format-of code :texture-srgb))
+
+(defun rsxpair:rsxpair-srgb-format (fmt)
+  "the sampled _sRGB sibling of Metal pixel format FMT (0: none)"
+  (declare (type u32 fmt))
+  (mtl-srgb-format fmt))
+
+(defun rsxpair:rsxpair-texture-channel (code c)
+  "the guest component a view of CODE reads for Metal channel C"
+  (declare (type u32 code) (type u8 c))
+  (mtl-texture-channel code c))
+
+(defun rsxpair:rsxpair-srgb-channel (code c)
+  "the guest component a view of CODE's sRGB plan reads for Metal channel C"
+  (declare (type u32 code) (type u8 c))
+  (mtl-texture-channel-use code :texture-srgb c))
+
+;;; ---- the texture cache --------------------------------------------------------------------------
+
+(define-present-convert present-convert-texture :texture)
+(define-present-convert present-convert-texture-srgb :texture-srgb)
+(define-present-convert present-convert-shadow :shadow)
+(define-present-convert present-convert-color :color)
+
+(defun rsxpair:rsxpair-texture-convert (code use src dst n gbytes hbytes)
+  "N blocks of CODE for USE (0 texture, 1 shadow, 2 colour, 3 texture-srgb)"
+  (declare (type u32 code src dst n gbytes hbytes) (type u8 use))
+  (case use
+    (0 (present-convert-texture code src dst n gbytes hbytes))
+    (1 (present-convert-shadow code src dst n gbytes hbytes))
+    (2 (present-convert-color code src dst n gbytes hbytes))
+    (otherwise (present-convert-texture-srgb code src dst n gbytes hbytes))))
+
+(defun present-upload-level (p g u use image face level base)
+  "level LEVEL of face FACE of unit U's texture (guest BASE) into IMAGE -> 0, or 1 when full"
+  (declare (type present p) (type gfx g) (type u8 u use level) (type u32 image face base))
+  (multiple-value-bind (code layout w h d pitch border wb hb dl gbytes hbytes start size)
+      (rsxpair:rsxpair-level g u use level base)
+    (declare (ignore code layout w h d pitch border gbytes))
+    (let ((at (present-align p)))
+    (declare (type u32 at size))
+    (when (> (+ at size) (pr-upload-size p))
+      (return-from present-upload-level 1))
+    (dotimes (z dl)
+      (dotimes (y hb)
+        (let ((row (wrap 32 (+ at (* hbytes wb (+ y (* hb z)))))))
+          (if (= layout (gfx-code texture-layout linear))
+              (present-convert code use
+                               (wrap 32 (+ start (rsx-texel-offset code layout w h d pitch border level 0 y z)))
+                               row wb gbytes hbytes)
+              (dotimes (x wb)
+                (present-convert code use
+                                 (wrap 32 (+ start (rsx-texel-offset code layout w h d pitch border level x y z)))
+                                 (wrap 32 (+ row (* x hbytes)))
+                                 1 gbytes hbytes))))))
+    (setf (pr-upload p) (+ at size))
+    (host-mtlp-texture-copy image level face (rsx-level-extent w level) (rsx-level-extent h level) dl
+                            (* wb hbytes) at)
+    0)))
+
+(defun present-upload-texture (p g u use image)
+  "every level and face of unit U's texture into IMAGE -> 0, 1 when it did not fit"
+  (declare (type present p) (type gfx g) (type u8 u use) (type u32 image))
+  (let* ((code (gfx-ref g texture u format))
+         (face-bytes (rsx-texture-face-bytes code (gfx-ref g texture u layout) (gfx-ref g texture u width)
+                                             (gfx-ref g texture u height) (gfx-ref g texture u depth)
+                                             (gfx-ref g texture u pitch) (gfx-ref g texture u border)
+                                             (gfx-ref g texture u levels)))
+         (base (wrap 32 (gfx-ref g texture u address))))
+    (dotimes (f (present-texture-faces g u))
+      (dotimes (l (gfx-ref g texture u levels))
+        (unless (= (present-upload-level p g u use image f l (wrap 32 (+ base (* f face-bytes)))) 0)
+          (return-from present-upload-texture 1))))
+    (setf (tc-uploads *texcache*) (+ (tc-uploads *texcache*) 1))
+    0))
+
+(defun present-upload-entry (p g u use image)
+  "unit U's texture into IMAGE, with the open pass ended first (a copy is a compute encoder)"
+  (declare (type present p) (type gfx g) (type u8 u use) (type u32 image))
+  (present-end-pass p)
+  (present-upload-texture p g u use image))
+
+(defun present-texture-image (p g u use)
+  "unit U's guest texture as a Metal texture, uploaded when new or changed -> the cache entry + 1, or 0"
+  (declare (type present p) (type gfx g) (type u8 u use))
+  (let* ((c *texcache*) (address (gfx-ref g texture u address)) (key (present-texture-key g u))
+         (frame (wrap 32 (+ (pr-frames p) 1))) (bytes (present-texture-bytes g u)))
+    (declare (type u32 frame bytes))
+    (multiple-value-bind (slot action)
+        (rsxpair:rsxpair-cache-lookup address key frame bytes (tc-count c) (tc-next c)
+                                      (present-textures) (tc-address c) (tc-key c)
+                                      (tc-hash c) (tc-checked c))
+      (case action
+        (0 (setf (tc-hits c) (+ (tc-hits c) 1)) (+ slot 1))
+        (1 (present-upload-entry p g u use (aref (tc-image c) slot))
+           (setf (tc-hits c) (+ (tc-hits c) 1))
+           (+ slot 1))
+        (2
+         (let* ((code (gfx-ref g texture u format))
+                (mtlf (if (= use 3) (mtl-format-of code :texture-srgb) (mtl-format-of code :texture)))
+                (faces (present-texture-faces g u))
+                (flags (logior (if (= (gfx-ref g texture u kind) (gfx-code texture-kind d3)) 2 0)
+                               (if (= faces 6) 4 0))))
+           (when (= mtlf 0)
+             (setf (tc-no-format c) (+ (tc-no-format c) 1))
+             (return-from present-texture-image 0))
+           (when (= slot (tc-count c))
+             (setf (tc-count c) (+ (tc-count c) 1)))
+           (setf (tc-next c) (mod (+ slot 1) (present-textures)))
+           (let ((image (host-mtlp-texture (gfx-ref g texture u width) (gfx-ref g texture u height)
+                                           (gfx-ref g texture u depth) (gfx-ref g texture u levels)
+                                           faces mtlf flags)))
+             (setf (aref (tc-address c) slot) address
+                   (aref (tc-key c) slot) key
+                   (aref (tc-image c) slot) image
+                   (aref (tc-checked c) slot) frame
+                   (aref (tc-hash c) slot) (present-texture-hash (wrap 32 address) bytes))
+             (when (= image 0)
+               (setf (aref (tc-address c) slot) 0 (aref (tc-key c) slot) 0)
+               (return-from present-texture-image 0))
+             (present-upload-entry p g u use image)
+             (+ slot 1))))
+        (otherwise 0)))))
+
+;;; ---- views, samplers, and the draw's units --------------------------------------------------------
+
+(defun present-sampler (p g u)
+  "unit U's Metal sampler, made when new"
+  (declare (type present p) (type gfx g) (type u8 u))
+  (mtl-emit-sampler *present-arena* (pr-device p) g u))
+
+;;; the dummy of an unbound unit: rsxpair's policy over these three host hooks
+(defun rsxpair:rsxpair-dummy-image (p k depth cube layers)
+  "a 1 x 1 Metal texture for some kind -> its image id"
+  (declare (type present p) (type u32 k layers) (type u1 depth cube))
+  (declare (ignore p k cube))
+  (host-mtlp-texture 1 1 1 layers 1
+                     (if (= depth 1) (mtl-value MTLPixelFormatDepth16Unorm)
+                         (mtl-value MTLPixelFormatRGBA8Unorm))
+                     0))
+
+(defun rsxpair:rsxpair-dummy-upload (p image layers depth)
+  "write the zero into each of IMAGE's faces"
+  (declare (type present p) (type u32 image layers) (type u1 depth))
+  (let ((bytes (if (= depth 1) 2 4)))
+    (declare (type u32 bytes))
+    (let ((at (present-align p)))
+      (host-mtlp-put32 at 0)
+      (present-end-pass p)
+      (dotimes (f layers) (host-mtlp-texture-copy image 0 f 1 1 1 bytes at))
+      (setf (pr-upload p) (+ at bytes))))
+  nil)
+
+(defun rsxpair:rsxpair-dummy-bind (p image layers depth)
+  "the Metal texture handle IMAGE binds"
+  (declare (type present p) (type u32 image layers) (type u1 depth))
+  (declare (ignore p layers depth))
+  (host-mtlp-image-handle image))
+
+(defun present-mtl-view-type (g u)
+  "unit U's MTLTextureType: 2D, 3D or cube"
+  (declare (type gfx g) (type u8 u))
+  (case (rsxpair:rsxpair-view-kind g u)
+    (1 (mtl-value MTLTextureType3D))
+    (2 (mtl-value MTLTextureTypeCube))
+    (otherwise (mtl-value MTLTextureType2D))))
+
+(defun present-prepare-unit (p g u)
+  "unit U's Metal view and sampler for this draw"
+  (declare (type present p) (type gfx g) (type u8 u))
+  (let* ((c *texcache*)
+         (code (gfx-ref g texture u format))
+         (shadow (present-texture-shadow-p g u))
+         (by-view (if (or (= (gfx-ref g texture u enable) 0) shadow) 0
+                      (present-srgb-by-view code (gfx-ref g texture u srgb))))
+         (use (cond ((/= by-view 0) 3) (shadow 1) (t 0))))
+    (declare (type u32 code use))
+    (if (or (= (gfx-ref g texture u enable) 0)
+            (= (gfx-ref g texture u kind) (gfx-code texture-kind none)))
+        (let ((d (rsxpair:present-dummy p (gfx-ref g texture u kind))))
+          (setf (aref (tc-views c) u) d
+                (aref (tc-samplers c) u) (present-sampler p g u)))
+        (let ((entry (present-texture-image p g u use)))
+          (if (= entry 0)
+              (setf (aref (tc-views c) u) 0 (aref (tc-samplers c) u) 0)
+              (let* ((slot (- entry 1))
+                     (image (aref (tc-image c) slot))
+                     (base (if (= use 3) (mtl-format-of code :texture-srgb)
+                               (mtl-format-of code :texture)))
+                     (fmt (if (= by-view 0) base
+                              (let ((s (mtl-srgb-format base))) (if (= s 0) base s))))
+                     (sw (rsxpair:present-swizzle-word code g u (if (= by-view 0) 0 1) 0)))
+                (declare (type u32 slot sw base fmt))
+                (when (or (= (aref (tc-view c) slot) 0)
+                          (/= (aref (tc-view-image c) slot) image)
+                          (/= (aref (tc-view-key c) slot) sw)
+                          (/= (aref (tc-view-format c) slot) fmt))
+                  (setf (aref (tc-view c) slot)
+                        (mtl-emit-texture-view *present-arena* (pr-device p)
+                                               (host-mtlp-image-handle image)
+                                               fmt
+                                               (present-mtl-view-type g u)
+                                               sw
+                                               (gfx-ref g texture u levels)
+                                               (present-texture-faces g u))
+                        (aref (tc-view-image c) slot) image
+                        (aref (tc-view-key c) slot) sw
+                        (aref (tc-view-format c) slot) fmt))
+                (setf (aref (tc-views c) u) (aref (tc-view c) slot)
+                      (aref (tc-samplers c) u) (present-sampler p g u))))))))
+
+(defun present-prepare-textures (p rsx mask)
+  "the texture and sampler of each unit in MASK for the coming draw"
+  (declare (type present p) (type rsx rsx) (type u32 mask))
+  (let ((g (rsx-gfx rsx)))
+    (dotimes (u (present-units))
+      (when (logbitp u mask)
+        (present-prepare-unit p g u))))
+  nil)
+
+(defun present-bind-textures (p rsx mask)
+  "bind the units in MASK through the Metal argument table"
+  (declare (type present p) (type rsx rsx) (type u32 mask) (ignore rsx))
+  (let ((c *texcache*) (m (logand mask #xFFFFF)))
+    (declare (type u32 m))
+    (dotimes (u (present-units))
+      (when (or (= (aref (tc-views c) u) 0) (= (aref (tc-samplers c) u) 0))
+        (setq m (logand m (lognot (ash 1 u))))))
+    (when (/= m 0)
+      (mtl-emit-argument-table *present-arena* (pr-enc p) (pr-arg-table p) m
+                               (tc-views c) (tc-samplers c)))
+    nil))

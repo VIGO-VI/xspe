@@ -68,7 +68,7 @@ areas, before `src/isel` (whose pairs use it).
 | `mxdx12.lisp` | the package `MXDX12` (`XSPE_GPU=dx12`): SM53-to-DXIL shader translation (`isel:define-dxil-translator mxdxil`), bindless handle tracking, dedicated VS/PS root signature, target/texture/sampler caches, CBV/vertex/index staging, and draws/clears onto `dx12*.lisp`, wired by thin machine event hooks in `src/sys/nx/gpudx12.lisp` |
 
 The PS3 machine defines `rsx-event` again over `present-clear`,
-`present-draw` and `present-flip` (`src/sys/ps3/present.lisp`); the PS1
+`present-draw` and `present-flip` (`src/sys/ps3/presentrsx.lisp`); the PS1
 and the PS2 show the pictures their display circuits make
 (`src/sys/ps1/show.lisp`, `src/sys/ps2/show.lisp`).
 

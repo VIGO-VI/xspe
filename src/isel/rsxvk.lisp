@@ -18,10 +18,16 @@
 ;;;; The RSX calls (rsx-event rsx kind) after each clear, draw and flip
 ;;;; (src/isa/rsx/state.lisp); the PS3 machine defines it again over
 ;;;; PRESENT-CLEAR (the presenter's, of the state), PRESENT-DRAW and
-;;;; PRESENT-FLIP below (src/sys/ps3/present.lisp). Package RSXVK.
+;;;; PRESENT-FLIP below (src/sys/ps3/presentrsx.lisp). Package RSXVK.
 
 (defpackage :rsxvk
   (:use :cl :core :isa.rsx :isa.vk :present)
+  (:import-from :rsxpair
+    #:present-vertex-input #:*present-vertex-offsets*
+    #:present-texture-kind #:present-texture-key #:present-texture-faces
+    #:present-texture-shadow-p #:present-texture-bytes #:present-texture-hash
+    #:present-texture-control #:present-srgb-by-view
+    #:present-host-block-bytes #:present-convert #:present-key #:present-display-address)
   (:export
     #:present-draw #:present-flip #:present-sync
     ;; textures (rsxvktx.lisp): the shader translation's interface
@@ -247,4 +253,32 @@
       (if (/= written 0)
           (present-write-back-finish p rsx written)
           (present-write-back-defer p rsx slot))))
+  nil)
+
+;;; ---- the shared presenter entry, so the PS3 glue names no pair ------------------------------------
+
+(defun rsxpair:present-rsx-draw (p rsx)
+  "one RSX draw through the Vulkan presenter"
+  (declare (type present p) (type rsx rsx))
+  (present-draw p rsx))
+
+(defun rsxpair:present-rsx-flip (p rsx)
+  "show the RSX's display buffer on Vulkan"
+  (declare (type present p) (type rsx rsx))
+  (present-flip p rsx))
+
+(defun rsxpair:present-rsx-sync (p rsx)
+  "wait for the RSX's Vulkan work"
+  (declare (type present p) (type rsx rsx))
+  (present-sync p rsx))
+
+(defun rsxpair:rsxpair-present-status-suffix ()
+  "the Vulkan shader and texture cache counters"
+  (host-write-string " modules ") (host-write-udec (psh-made *present-shaders*))
+  (host-write-string " failed ") (host-write-udec (psh-failed *present-shaders*))
+  (host-write-string " untranslated ") (host-write-udec (psh-untranslated *present-shaders*))
+  (host-write-string " textures ") (host-write-udec (tc-uploads *texcache*))
+  (host-write-string " without a format ") (host-write-udec (tc-no-format *texcache*))
+  (host-write-string " decoded ") (host-write-udec (tc-decoded *texcache*))
+  (host-write-string " full ") (host-write-udec (tc-full *texcache*))
   nil)

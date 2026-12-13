@@ -1,30 +1,11 @@
-;;;; present.lisp - the PS3's RSX events to the presenter.
+;;;; rsxtrace.lisp - the RSX's draws traced and its programs dumped, for every host pair.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
-;;;;
-;;;; The RSX (src/isa/rsx/state.lisp) calls (rsx-event rsx kind) after each
-;;;; clear, draw and flip; on the PS3 the presenter (src/present, with the
-;;;; RSX's lowering src/isel/rsxvk*.lisp) is its consumer, so this defines
-;;;; that function again over their entry points, and dumps the programs
-;;;; draws use (--dump-programs).
 
-(in-package :rsxvk)
+(defpackage :rsxtrace
+  (:use :cl :core :isa.rsx :present)
+  (:export #:trace-draw #:dump-programs #:*trace-until*))
 
-(defun rsx-event (rsx kind)
-  "the RSX's events while the presenter is open: clears and draws are
-   recorded into the frame, a flip shows it"
-  (declare (type rsx rsx) (type u8 kind))
-  (when (= kind +rsx-event-draw+)
-    (dump-programs rsx))
-  (let ((p *present*) (skipped (pr-skipped *present*)))
-    (declare (type u32 skipped))
-    (when (= (pr-open p) 1)
-      (cond ((= kind +rsx-event-clear+) (present-clear p (rsx-gfx rsx)))
-            ((= kind +rsx-event-draw+) (present-draw p rsx))
-            ((= kind +rsx-event-flip+) (present-flip p rsx))
-            ((= kind +rsx-event-sync+) (present-sync p rsx))))
-    (when (and (= kind +rsx-event-draw+) (< (rsx-flips rsx) *trace-until*))
-      (trace-draw rsx (if (= skipped (pr-skipped p)) 0 1))))
-  nil)
+(in-package :rsxtrace)
 
 ;;; ---- tracing draws (the control mode's trace N) -------------------------------------------------
 ;;; One line per draw of the frames before *TRACE-UNTIL*: the frame, the
@@ -261,39 +242,3 @@
     (dump-fragment-program (gs program (gfx-code shade-stage fragment) identity))
     (dump-textures rsx))))
 
-;;; ---- the entry's view of the presenter (main.lisp), presentvd.lisp's on the Voodoo -----------------
-
-(defpackage :sys.ps3.present
-  (:use :cl :core :lib)
-  (:export #:ps3-present-status #:ps3-present-forget-uploads #:ps3-trace-until))
-
-(in-package :sys.ps3.present)
-
-(defun ps3-present-status ()
-  "the presenter's part of the control mode's status line: draws, those skipped and why, the shaders, the textures"
-  (let ((p present:*present*))
-    (say-on 0 " draws " (udec (present:pr-draws p))
-            " skipped " (udec (present:pr-skipped p))
-            " (programs " (udec (aref (present:pr-skip-why p) 0))
-            " target " (udec (aref (present:pr-skip-why p) 1))
-            " indices " (udec (aref (present:pr-skip-why p) 2))
-            " vertices " (udec (aref (present:pr-skip-why p) 3))
-            " pipeline " (udec (aref (present:pr-skip-why p) 4)) ")"
-            " modules " (udec (rsxvk:psh-made rsxvk:*present-shaders*))
-            " failed " (udec (rsxvk:psh-failed rsxvk:*present-shaders*))
-            " untranslated " (udec (rsxvk:psh-untranslated rsxvk:*present-shaders*))
-            " textures " (udec (rsxvk:tc-uploads rsxvk:*texcache*))
-            " without a format " (udec (rsxvk:tc-no-format rsxvk:*texcache*))
-            " decoded " (udec (rsxvk:tc-decoded rsxvk:*texcache*))
-            " full " (udec (rsxvk:tc-full rsxvk:*texcache*)))))
-
-(defun ps3-present-forget-uploads ()
-  "a state was loaded: the arrays the presenter keeps in the upload space for a draw to take again are forgotten"
-  (setf (present:pr-uploads present:*present*) (wrap 32 (+ (present:pr-uploads present:*present*) 1)))
-  nil)
-
-(defun ps3-trace-until (frames)
-  "trace the draws of the frames before FRAMES (the control mode's trace N)"
-  (declare (type u64 frames))
-  (setq rsxvk::*trace-until* (wrap 32 frames))
-  nil)

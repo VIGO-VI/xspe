@@ -21,7 +21,8 @@
 (in-package :isel)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (export '(usse-lane-map usse-lane-map-static usse-static-of usse-lane-kind usse-lane-write usse-lane-leaf-p))
+  (export '(usse-lane-map usse-lane-map-static usse-static-of usse-lane-kind usse-lane-write usse-lane-leaf-p
+            usse-plan-ssa usse-plan-choices))
 
   (dolist (m '("USSE-SRC" "USSE-SRCC" "USSE-SRCN" "VBW-SRC" "USSE-VEC-WRITE" "USSE-INT-WRITE" "USSE-ANY-WRITE"
                "USSE-PRED-WRITE"))
@@ -209,6 +210,50 @@
             (lane-map (canon (usse-lane-fmap (usse-write-value w))) (usse-insn-fields insn)
                       :operand-p #'usse-lane-leaf-p :static static)
           (and params (values params body args (mapcar #'canon conds)))))))
+
+  (defun usse-plan-ssa (plan)
+    "PLAN as SSA, a step that appears again its first variable; a static choice a step (%n :static test
+     ssa-a ssa-b), each branch its own SSA (nil: no plan)"
+    (let ((out nil) (n 0) (seen nil))
+      (labels ((emit (p)
+                 (cond ((eq (car p) :leaf) (second p))
+                       ((cdr (assoc p seen :test #'equal)))
+                       ((eq (car p) :static)
+                        (let ((v (intern (format nil "%~D" (incf n)) :isel)))
+                          (push (list v :static (second p) (and (third p) (usse-plan-ssa (third p)))
+                                      (and (fourth p) (usse-plan-ssa (fourth p))))
+                                out)
+                          v))
+                       (t (let ((args (mapcar #'emit (cddddr p))) (v (intern (format nil "%~D" (incf n)) :isel)))
+                            (push (list* v (second p) args) out)
+                            (push (cons p v) seen)
+                            v)))))
+        (if (eq (car plan) :leaf)
+            (list (list :leaf (second plan)))
+            (progn (emit plan) (nreverse out))))))
+
+  (defun usse-word-bindings (insn)
+    "the fields of INSN from the word (INSN), and the scratch invocation (CPU), as its body names them"
+    (append (list (list 'isa.usse::cpu 'cpu) (list 'isa.usse::insn 'insn))
+            (mapcar (lambda (f) (list (first f) `(ldb (byte ,(third f) ,(second f)) insn))) (insn-fields insn))))
+
+  (defun usse-plan-choices (plan &optional planned)
+    "the number of PLAN's static choices' outcomes (PLANNED: those with a plan); PLAN shares its steps, so
+     each step is counted once (a table for each of PLANNED's values)"
+    (let ((memos (list (make-hash-table :test 'eq) (make-hash-table :test 'eq))))
+      (labels ((count-of (p planned)
+                 (multiple-value-bind (hit found) (gethash p (if planned (first memos) (second memos)))
+                   (if found
+                       hit
+                       (let ((v (cond ((null p) (if planned 0 1))
+                                      ((eq (car p) :leaf) 0)
+                                      ((eq (car p) :static)
+                                       (flet ((n (b) (if (and b (zerop (count-of b nil))) 1 (count-of b planned))))
+                                         (+ (n (third p)) (n (fourth p)))))
+                                      (t (reduce #'+ (mapcar (lambda (s) (count-of s planned)) (cddddr p)))))))
+                         (when (consp p) (setf (gethash p (if planned (first memos) (second memos))) v))
+                         v)))))
+        (count-of plan planned))))
 
   (defun usse-lane-map-static (insn)
     (usse-lane-map insn :static t)))

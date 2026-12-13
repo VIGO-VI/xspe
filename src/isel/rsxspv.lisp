@@ -49,85 +49,27 @@
   (defparameter *rsxspv-fenv* '(:denorm :preserve :nan :preserve)
     "the float environment the translated modules are matched under")
 
-  (defun expand-fmap (form)
-    "FMAP forms (core vocabulary written for people) as the VMAP they are"
-    (cond ((atom form) form)
-          ((eq (car form) 'quote) form)
-          ((eq (car form) 'fmap) (expand-fmap (macroexpand-1 form)))
-          (t (mapcar #'expand-fmap form))))
-
   (defun rsxspv-tiles ()
     "the SPIR-V host layer's float tiles (spv.lisp) under *RSXSPV-FENV*"
     (spv-float-tiles *rsxspv-fenv*))
 
   ;; ---- the guest side -----------------------------------------------------------------------------
-
-  (defparameter *rsxspv-isas* '(isa.rsx::rsx-vpv isa.rsx::rsx-vps isa.rsx::rsx-fp))
-
-  (defun source-leaf-p (x)
-    (and (consp x) (member (symbol-name (car x)) '("VP-SRC" "VP-SRCX" "FP-SRC" "FP-SRCX") :test #'string=)))
-
-  (defun rsxspv-flat (form)
-    "FORM with its LET and LET* bindings put in place and its COND as IFs, as a cover reads it"
-    (cond ((atom form) form)
-          ((eq (car form) 'quote) form)
-          ((member (car form) '(let let*))
-           (let ((body (car (last form))) (env nil))
-             (dolist (b (second form))
-               (push (cons (first b) (rsxspv-flat (if (eq (car form) 'let*) (sublis env (second b)) (second b))))
-                     env))
-             (rsxspv-flat (sublis env body))))
-          ((eq (car form) 'cond)
-           (let ((clauses (rest form)))
-             (cond ((null clauses) (error "rsxspv: a COND with no clause that always holds"))
-                   ((eq (first (first clauses)) t) (rsxspv-flat (second (first clauses))))
-                   (t `(if ,(rsxspv-flat (first (first clauses))) ,(rsxspv-flat (second (first clauses)))
-                           ,(rsxspv-flat (cons 'cond (rest clauses))))))))
-          (t (mapcar #'rsxspv-flat form))))
-
-  (defun rsxspv-lane-map (insn)
-    "-> lane params, the lane body, the source forms (LANE-MAP of its one
-     write, its LET and COND as a cover reads them); a constant written to
-     every component (VEC4-SPLAT of a constant) is a lane body of no source;
-     or nil when the semantics is not a result written from a lane map of
-     sources"
-    (let ((v (lane-write (insn-body insn) '("VP-VEC-WRITE" "VP-SCA-WRITE" "FP-WRITE"))))
-      (cond ((null v) nil)
-            ((and (consp v) (string= (symbol-name (car v)) "VEC4-SPLAT")
-                  (or (integerp (second v)) (and (consp (second v)) (eq (car (second v)) 'fconst))))
-             (values '(constant) (if (integerp (second v)) (second v) (f32-bits (float (third (second v)) 1.0))) '(nil)))
-            (t (multiple-value-bind (params body sources)
-                   (lane-map (canon (expand-fmap v)) (mapcar (lambda (f) (cons (first f) (third f))) (insn-fields insn))
-                             :operand-p #'source-leaf-p)
-                 (and params (values params (rsxspv-flat body) sources)))))))
-
-  (defun plan-ssa-shared (plan)
-    "PLAN as SSA (PLAN-SSA's form), a step that appears again in the plan its first variable"
-    (let ((out nil) (n 0) (seen nil))
-      (labels ((emit (p)
-                 (cond ((eq (car p) :leaf) (second p))
-                       ((cdr (assoc p seen :test #'equal)))
-                       (t (let ((args (mapcar #'emit (cddddr p)))
-                                (v (intern (format nil "%~D" (incf n)) :isel)))
-                            (push (list* v (second p) args) out)
-                            (push (cons p v) seen)
-                            v)))))
-        (emit plan)
-        (nreverse out))))
+  ;; RSX-EXPAND-FMAP, RSX-SOURCE-LEAF-P, RSX-FLAT, RSX-LANE-MAP, RSX-PLAN-SSA and *RSX-SHADER-ISAS*
+  ;; are guest-rsx.lisp's, written once for this pair and the AIR pair.
 
   (defun rsxspv-plans ()
     "for each RSX shader operation: (isa name cost ssa sources) with the SSA
      plan over lane leaves (sources, integer constants), or cost nil
      (LANE-TILINGS on the float tiles)"
-    (loop for isa in *rsxspv-isas*
-          append (let ((ts (lane-tilings (isa-insn-list isa) #'rsxspv-lane-map (spv-float-host *rsxspv-fenv*) :f32)))
+    (loop for isa in *rsx-shader-isas*
+          append (let ((ts (lane-tilings (isa-insn-list isa) #'rsx-lane-map (spv-float-host *rsxspv-fenv*) :f32)))
                    (mapcar (lambda (insn)
                              (let ((x (assoc insn ts)))
                                (if x
                                    (destructuring-bind (i cost plan params sources) x
                                      (declare (ignore i))
                                      (list isa (insn-name insn) cost
-                                           (and cost (if (eq (car plan) :leaf) (list (list :leaf (second plan))) (plan-ssa-shared plan)))
+                                           (and cost (if (eq (car plan) :leaf) (list (list :leaf (second plan))) (rsx-plan-ssa plan)))
                                            (mapcar #'cons params sources)))
                                    (list isa (insn-name insn) nil nil nil))))
                            (isa-insn-list isa)))))
@@ -141,7 +83,7 @@
                                                                   (cddr s))))
                                   (fifth p))
                           (fourth p)))))
-      (dolist (isa *rsxspv-isas*)
+      (dolist (isa *rsx-shader-isas*)
         (let ((mine (remove isa ps :key #'first :test-not #'eq)))
           (format t "~(~A~): ~D operations, ~D covered by SPIR-V operations; by hand:~{ ~(~A~)~}~%"
                   isa (length mine) (count-if #'third mine)
@@ -184,7 +126,7 @@
 ;; (RSXSPV-USES-<ISA> index) -> a mask of the sources its semantics reads.
 (defmacro define-rsxspv-emitters ()
   (let ((plans (rsxspv-plans)) (forms nil))
-    (dolist (isa *rsxspv-isas*)
+    (dolist (isa *rsx-shader-isas*)
       (let ((fn (intern (format nil "RSXSPV-PLAN-~A" (symbol-name isa)) :isel))
             (uses (intern (format nil "RSXSPV-USES-~A" (symbol-name isa)) :isel))
             (cases nil) (use-cases nil))
@@ -445,7 +387,7 @@
     (let ((entry (or (assoc name *shade-vecs*) (error "rsxspv: ~S is no vector function (DEFVEC)" name))))
       (destructuring-bind (params body) (rest entry)
         (let ((vecs (mapcar #'first (remove-if-not (lambda (p) (eq (second p) 'vec4)) params))))
-          (multiple-value-bind (cost plan) (rsxspv-vec-cover (rsxspv-flat (canon (expand-fmap body))) vecs)
+          (multiple-value-bind (cost plan) (rsxspv-vec-cover (rsx-flat (canon (rsx-expand-fmap body))) vecs)
             (values cost plan params))))))
 
   (defun rsxspv-vec-value (plan bindings)

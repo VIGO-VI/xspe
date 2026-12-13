@@ -35,8 +35,7 @@
 (defun present-display-target (p rsx)
   "the target slot + 1 of the display buffer of the last flip, 0 when none is at its address"
   (declare (type present p) (type rsx rsx))
-  (let* ((b (ldb (byte 3 0) (rsx-flip-buffer rsx)))
-         (address (wrap 32 (+ (rsx-local-base rsx) (aref (rsx-display-offset rsx) b)))))
+  (let* ((address (present-display-address rsx)))
     (dotimes (i (pr-target-count p) 0)
       (when (and (= (aref (pr-target-address p) i) address)
                  (not (vk-depth-format-p (present-surface-vk-format (aref (pr-target-format p) i)))))

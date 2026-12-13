@@ -105,7 +105,7 @@
            (ignorable a))
   (dotimes (b 20)
     (when (logbitp b mask)
-      (host-mtl-4-argument-table-set-texture-at-index table (aref textures b) b)
-      (host-mtl-4-argument-table-set-sampler-state-at-index table (aref samplers b) b)))
+      (host-mtl-4-argument-table-set-texture-at-index table (host-mtl-resource-gpu-id (aref textures b)) b)
+      (host-mtl-4-argument-table-set-sampler-state-at-index table (host-mtl-resource-gpu-id (aref samplers b)) b)))
   (host-mtl-4-render-command-encoder-set-argument-table-at-stages
    enc table (mtl-value MTLRenderStageVertex MTLRenderStageFragment)))

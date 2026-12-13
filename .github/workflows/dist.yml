@@ -11,8 +11,10 @@
 # Each archive holds: xcc (xcc.exe / XCC.EXE), xspe (xmb GUI with libgit2 auto-clone/update, xspe.exe on Windows,
 # xspe.apk on Android, xspe.app on iOS, XSPE.EXE + XSPE.COM + src/ on MS-DOS), LICENSE and README.
 #
-# All actions are pinned by commit SHA; external toolchains and dependencies (SDL 3, FreeType, libgit2, mbedTLS,
-# Android NDK/SDK, llvm-mingw, DJGPP, and the IA-64 toolchain/sysroot) are pinned by SHA-512 in cpmfile.json.
+# Each action is named by its major version tag (checkout v7, cache v6, upload-artifact v7, download-artifact v8),
+# which GitHub moves to the newest release of that major; external toolchains and dependencies (SDL 3, FreeType,
+# libgit2, mbedTLS, Android NDK/SDK, llvm-mingw, DJGPP, and the IA-64 toolchain/sysroot) are pinned by SHA-512 in
+# cpmfile.json.
 # Nothing here reads a game, a firmware or a key.
 name: dist
 
@@ -89,8 +91,7 @@ jobs:
           # iOS
           - {target: ios-arm64, runner: macos-15, cache_group: apple}
     steps:
-      # actions/checkout v7.0.1
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
 
@@ -129,9 +130,9 @@ jobs:
           command -v pkg-config || brew install pkgconf
           xcodebuild -version
 
-      # actions/cache v6.1.0: the pinned downloads, checked by SHA-512 again when they are used
+      # actions/cache: the pinned downloads, checked by SHA-512 again when they are used.
       - name: The pinned downloads
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        uses: actions/cache@v6
         with:
           path: |
             .cache/cpm/sdl3
@@ -151,9 +152,9 @@ jobs:
           restore-keys: |
             dist-pins-${{ runner.os }}-${{ matrix.cache_group }}-
 
-      # actions/cache v6.1.0: xcc, built again only when tools/xcc changes (dist.sh also checks its stamp)
+      # actions/cache: xcc, built again only when tools/xcc changes (dist.sh also checks its stamp)
       - name: xcc
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        uses: actions/cache@v6
         with:
           path: .cache/dist/xcc-${{ matrix.target }}
           key: dist-xcc-${{ matrix.target }}-${{ hashFiles('tools/xcc/**') }}
@@ -161,8 +162,7 @@ jobs:
       - name: The archive
         run: sh tools/dist/dist.sh -t ${{ matrix.target }} -o dist -j 4 -x .cache/dist/xcc-${{ matrix.target }}
 
-      # actions/upload-artifact v7.0.2
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - uses: actions/upload-artifact@v7
         with:
           name: xspe-${{ matrix.target }}
           path: dist/xspe-*
@@ -187,14 +187,12 @@ jobs:
             libwayland-dev libwayland-bin libxkbcommon-dev wayland-protocols libegl-dev libdrm-dev libgbm-dev libdecor-0-dev
           apt-get install -y gcc-loongarch64-linux-gnu
 
-      # actions/checkout v7.0.1
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
 
-      # actions/cache v6.1.0
       - name: The pinned downloads
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        uses: actions/cache@v6
         with:
           path: |
             .cache/cpm/sdl3
@@ -205,9 +203,8 @@ jobs:
           restore-keys: |
             dist-pins-Linux-linux-
 
-      # actions/cache v6.1.0
       - name: xcc
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        uses: actions/cache@v6
         with:
           path: .cache/dist/xcc-linux-loongarch64
           key: dist-xcc-linux-loongarch64-${{ hashFiles('tools/xcc/**') }}
@@ -215,8 +212,7 @@ jobs:
       - name: The archive
         run: sh tools/dist/dist.sh -t linux-loongarch64 -o dist -j 4 -x .cache/dist/xcc-linux-loongarch64
 
-      # actions/upload-artifact v7.0.2
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - uses: actions/upload-artifact@v7
         with:
           name: xspe-linux-loongarch64
           path: dist/xspe-*
@@ -237,15 +233,13 @@ jobs:
     permissions:
       contents: write
     steps:
-      # actions/checkout v7.0.1
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 50
           persist-credentials: false
 
-      # actions/download-artifact v8.0.2
       - name: Download built archives
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        uses: actions/download-artifact@v8
         with:
           pattern: xspe-*
           path: dist-artifacts

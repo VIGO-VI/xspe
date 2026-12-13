@@ -572,7 +572,8 @@ option(XSPE_MEDIA_UNSAFE_DECODE "decode pictures into guest memory for every cod
     ${xspe_unsafe_default})
 # state under the platform's folders, never beside the executable (tools/state/state.c, docs/design.md): the switch
 # is #1798, and the macOS row is #1800. The other platforms keep their portable paths until their own issue adds
-# the row (#1799, #1801, #1802). A compile-time constant, so the portable build carries no spec code.
+# the row (#1799, #1801, #1802). A compile-time constant, so the portable build takes no spec path. The one pure
+# function it also carries is the FNV-1a name of the spec cache folder (tools/state), which the tests pin everywhere.
 option(XSPE_FILE_SPEC_COMPLIANT "write state under the platform's folders, never beside the executable (macOS, #1800)" OFF)
 if(XSPE_FILE_SPEC_COMPLIANT AND NOT APPLE)
     message(FATAL_ERROR "XSPE_FILE_SPEC_COMPLIANT is implemented on macOS only (#1800): the Linux and BSD row is "

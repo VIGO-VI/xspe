@@ -63,7 +63,7 @@ Tooltips also name the radio buttons and the parts of the Board.
 - A few words on xspe and kits, and the counts of the tree: consoles that
   build, skeletons, and kits already built.
 - **Source tree** and **Build folder**. The build folder defaults to
-  `SRC/build-kit/<console>.<mode>`, which `.gitignore` leaves out. Press
+  `SRC/build-kit/<machine>.<mode>`, which `.gitignore` leaves out. Press
   Return in Source tree, or **Rescan**, to read the tree again.
 
 ### Kit manager
@@ -516,8 +516,9 @@ build's `cmake -P` and `cmake -E`, as `gui` is.
 - **Games**: the files of the games folder, and of its folders two levels
   down, whose extension is a game's. A `.bin` with a `.cue` beside it is
   not shown: the `.cue` is the game. **Choose folder** opens SDL's folder
-  dialog. The folder is kept in `$XDG_CONFIG_HOME/xspe/dumb.cfg` (else
-  `~/.config/xspe/dumb.cfg`, or `--conf FILE`), with the choices of More,
+  dialog. The portable build keeps the folder in
+  `$XDG_CONFIG_HOME/xspe/dumb.cfg` (else `~/.config/xspe/dumb.cfg`, or
+  `--conf FILE`), with the choices of More,
   as `NAME=VALUE` lines. The spec build keeps it in
   `~/Library/Application Support/dev.xspe.gui/dumb.cfg` on macOS, and copies
   the portable file once. The old file stays.

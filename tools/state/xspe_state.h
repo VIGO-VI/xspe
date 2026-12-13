@@ -5,6 +5,7 @@
 #define XSPE_STATE_H
 
 #include <stddef.h>
+#include <stdint.h>
 
 #ifndef XSPE_FILE_SPEC_COMPLIANT
 #define XSPE_FILE_SPEC_COMPLIANT 0
@@ -18,7 +19,7 @@ enum state_kind {
 	ST_RUNTIME, /* temporary files */
 };
 
-/* the platform base for KIND, or -1 with a message. The only reader of the environment. */
+/* the platform base for KIND, or -1. The resolver is the only reader of the environment. */
 int state_base(enum state_kind kind, char *out, size_t size);
 
 /* BASE/<app>, where <app> is "xspe", or "dev.xspe.gui" on macOS in spec mode */
@@ -44,6 +45,10 @@ int state_src(const char *self, char *out, size_t size);
 /* the config file of PROG: creates its folder when CREATE is set, and copies the
    portable file once when the spec file is absent. The old file stays. */
 int state_conf(const char *prog, int create, char *out, size_t size);
+
+/* the FNV-1a 64 of SRC, which names its folder in the spec cache [FNV]. The
+   tests pin it to the reference vectors, so it is compiled on every platform. */
+uint64_t state_hash_path(const char *src);
 
 /* the build root of SRC: <src>/build-kit, or the platform cache's build folder */
 int state_build_root(const char *src, char *out, size_t size);

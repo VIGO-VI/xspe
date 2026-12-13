@@ -286,14 +286,14 @@ not yet drawn. Other DOS presets (an i486, SSE) build and are not tested.
 The portable build stays self-contained: the source, the builds and the kits
 sit beside the executable, and deleting that folder removes all of it. The
 config is the one per-user exception, at `$XDG_CONFIG_HOME/xspe` else
-`~/.config/xspe`. When the executable's folder is not writable, or it is
-inside an `xspe.app`, the state goes to the platform root.
+`~/.config/xspe`.
 
-The portable build uses the platform's folders where it can without losing
-portability: the executable's folder when it is writable and not a bundle,
-else the platform root. The spec build follows them with no exception.
-Portable is the default. The spec build is a reference and local build, off
-by default.
+The portable build uses the platform's folders only where it can without
+losing portability: the executable's folder when it is writable and not a
+bundle, else the platform's data folder, and the cache stays under the
+source clone. The spec build follows the platform's folders with no
+exception. Portable is the default. The spec build is a reference and local
+build, off by default.
 
 `XSPE_FILE_SPEC_COMPLIANT=1` writes nothing beside the executable. The macOS
 row is implemented (#1800). The Linux and BSD row is #1799, the Windows row
@@ -305,20 +305,26 @@ company."
 
 | kind | portable | macOS spec |
 | --- | --- | --- |
-| data (the source clone) | `<exe>/src`, else `~/Library/Application Support/dev.xspe.gui` | `~/Library/Application Support/dev.xspe.gui` |
+| data (the source clone) | `<exe>/src`, else `~/Library/Application Support/dev.xspe.gui/src` | `~/Library/Application Support/dev.xspe.gui/src` |
 | config | `$XDG_CONFIG_HOME/xspe`, else `~/.config/xspe` | `~/Library/Application Support/dev.xspe.gui` |
-| cache (build trees and kits) | `<src>/build-kit` | `~/Library/Caches/dev.xspe.gui` |
+| cache (build trees and kits) | `<src>/build-kit/<machine>.<mode>` | `~/Library/Caches/dev.xspe.gui/build/<hash>/<machine>.<mode>` |
 | log | `<build>/gui/log.txt` | `~/Library/Logs/dev.xspe.gui/log.txt` |
 | runtime | `$TMPDIR`, else `/tmp` | `$TMPDIR` |
 
-The resolver is `tools/state/state.c` (#1798). `state_base` is the only reader of the
-environment. An empty or relative variable counts as unset, `HOME` unset is
+The resolver is `tools/state/state.c` (#1798), and it is the only reader of
+the environment. An empty or relative variable counts as unset, `HOME` unset is
 refused by name, and a path cut short is refused. `state_mkdir` creates the
 app's directories `0755` and never changes the mode of an existing one.
 `state_in_bundle` refuses a path with `Contents/` or whose parent holds
 `Info.plist`. An old `~/Library/Application Support/xspe/src` is used in
 place, and the old `~/.config/xspe/<prog>.cfg` is copied once to the spec
 folder. Neither old path is deleted.
+
+`<hash>` is the FNV-1a 64 of the source path, with trailing slashes
+removed, as 16 lowercase hex digits [FNV]. A CMake cache is made for one
+source folder [CMAKE], so the
+build tree follows its source: the old clone used in place and the new clone
+each build in their own tree. The portable tree does this by construction.
 
 A spec build is not portable. It keeps its state under the platform's
 folders, so deleting the folder the program was extracted into does not

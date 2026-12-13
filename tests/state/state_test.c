@@ -385,6 +385,13 @@ static void test_bundle(void)
 	join(nested, sizeof nested, macos, "new");
 	CHECK(state_mkdir(nested) == -1);
 	CHECK(!is_dir(nested));
+
+	/* and a deep path below folders that do not exist yet, which nothing can
+	   resolve: the literal path still holds Contents/ */
+	join(nested, sizeof nested, macos, "a/b/c");
+	CHECK(state_in_bundle(nested) == 1);
+	CHECK(state_mkdir(nested) == -1);
+	CHECK(!is_dir(nested));
 	case_end();
 }
 
@@ -406,7 +413,7 @@ static void test_modes(void)
 	CHECK(state_mkapp(ST_DATA) == 0);
 	CHECK(mode_of(app) == 0700);
 
-	/* a nested directory is 0700 */
+	/* a nested directory is 0755 */
 	join(deep, sizeof deep, app, "a/b/c");
 	CHECK(state_mkdir(deep) == 0);
 	CHECK(mode_of(deep) == 0755);
@@ -489,14 +496,17 @@ static void test_src(void)
 
 	/* spec mode writes nothing under the executable and nothing under ~/.local/share */
 #if XSPE_FILE_SPEC_COMPLIANT
-	char cache[PATH_MAX];
+	char cache[PATH_MAX], brow[PATH_MAX];
 	join(app, sizeof app, home, "Library/Application Support/dev.xspe.gui");
 	join(want, sizeof want, app, "src");
 	CHECK(state_src(exe, p, sizeof p) == 0);
 	CHECK_PATH(p, want);
 	CHECK(state_app(ST_CACHE, cache, sizeof cache) == 0);
+	CHECK(state_build_root(p, brow, sizeof brow) == 0);
+	snprintf(want, sizeof want, "%s/build/", cache);
+	CHECK(!strncmp(brow, want, strlen(want)));
 	CHECK(state_out(p, "ps3", "hle", p, sizeof p) == 0);
-	join(want, sizeof want, cache, "build/ps3.hle");
+	join(want, sizeof want, brow, "ps3.hle");
 	CHECK_PATH(p, want);
 	CHECK(state_conf("dumb", 1, p, sizeof p) == 0);
 	CHECK(entries(exedir) == 1); /* only the executable */
@@ -549,18 +559,47 @@ static void test_conf(void)
 	case_end();
 }
 
+/* The reference vectors of FNV-1a 64 [FNV]: the empty string is the offset
+   basis, and "a", "b", "c" and "foobar" are the published values. A wrong
+   basis or a wrong prime fails here, on every platform. */
+static void test_hash(void)
+{
+	case_begin("hash");
+	CHECK(state_hash_path("") == 0xcbf29ce484222325ULL);
+	CHECK(state_hash_path("a") == 0xaf63dc4c8601ec8cULL);
+	CHECK(state_hash_path("b") == 0xaf63df4c8601f1a5ULL);
+	CHECK(state_hash_path("c") == 0xaf63de4c8601eff2ULL);
+	CHECK(state_hash_path("foobar") == 0x85944171f73967e8ULL);
+	CHECK(state_hash_path("the/src") == 0x711bac0cca749a95ULL);
+	case_end();
+}
+
 static void test_out(void)
 {
 	case_begin("out");
 	char p[PATH_MAX], want[PATH_MAX], app[PATH_MAX], root[PATH_MAX];
 
+	CHECK(state_build_root("", root, sizeof root) == -1);
 	CHECK(state_build_root("the/src", root, sizeof root) == 0);
 	CHECK(state_out("the/src", "ps3", "hle", p, sizeof p) == 0);
+	/* a trailing slash names the same tree */
+	{
+		char again[PATH_MAX];
+		CHECK(state_build_root("the/src/", again, sizeof again) == 0);
+		CHECK_PATH(again, root);
+	}
 #if XSPE_FILE_SPEC_COMPLIANT
 	CHECK(state_app(ST_CACHE, app, sizeof app) == 0);
-	join(want, sizeof want, app, "build");
-	CHECK_PATH(root, want);
-	join(want, sizeof want, app, "build/ps3.hle");
+	char wantroot[PATH_MAX];
+	snprintf(wantroot, sizeof wantroot, "%s/build/", app);
+	CHECK(!strncmp(root, wantroot, strlen(wantroot)));
+	/* the folder is FNV-1a 64 of "the/src", 16 lowercase hex, from the
+	   reference vectors of [FNV]: 711bac0cca749a95 */
+	{
+		const char *slash = strrchr(root, '/');
+		CHECK(slash && !strcmp(slash + 1, "711bac0cca749a95"));
+	}
+	join(want, sizeof want, root, "ps3.hle");
 	CHECK_PATH(p, want);
 #else
 	CHECK_PATH(root, "the/src/build-kit");
@@ -608,6 +647,7 @@ int main(void)
 	test_modes();
 	test_src();
 	test_conf();
+	test_hash();
 	test_out();
 	test_log();
 	if (fails) {

@@ -344,14 +344,17 @@ static void test_src(void)
 	CHECK(state_src(exe, p, sizeof p) == 0);
 	CHECK_PATH(p, tree);
 
-	/* a read-only folder without <exe>/src falls to the platform data root */
-	rm_rf(tree);
-	chmod(exedir, 0555);
-	CHECK(state_src(exe, p, sizeof p) == 0);
-	CHECK(state_app(ST_DATA, want, sizeof want) == 0);
-	join(want, sizeof want, want, "src");
-	CHECK_PATH(p, want);
-	chmod(exedir, 0755);
+	/* a read-only folder without <exe>/src falls to the platform data root.
+	   Root ignores the mode, so this case has nothing to show there. */
+	if (geteuid() != 0) {
+		rm_rf(tree);
+		chmod(exedir, 0555);
+		CHECK(state_src(exe, p, sizeof p) == 0);
+		CHECK(state_app(ST_DATA, want, sizeof want) == 0);
+		join(want, sizeof want, want, "src");
+		CHECK_PATH(p, want);
+		chmod(exedir, 0755);
+	}
 	case_end();
 }
 
@@ -364,6 +367,19 @@ static void test_log(void)
 	CHECK(state_log(build, p, sizeof p) == 0);
 	join(want, sizeof want, build, "gui/log.txt");
 	CHECK_PATH(p, want);
+	case_end();
+}
+
+/* The reference vectors of FNV-1a 64 [FNV], the same as the macOS test: this
+   is the only run of the resolver on Linux and the BSDs. */
+static void test_hash(void)
+{
+	case_begin();
+	CHECK(state_hash_path("") == 0xcbf29ce484222325ULL);
+	CHECK(state_hash_path("a") == 0xaf63dc4c8601ec8cULL);
+	CHECK(state_hash_path("b") == 0xaf63df4c8601f1a5ULL);
+	CHECK(state_hash_path("c") == 0xaf63de4c8601eff2ULL);
+	CHECK(state_hash_path("foobar") == 0x85944171f73967e8ULL);
 	case_end();
 }
 
@@ -380,6 +396,7 @@ int main(void)
 	test_runtime();
 	test_src();
 	test_log();
+	test_hash();
 	if (fails) {
 		fprintf(stderr, "%d state check(s) failed (unix)\n", fails);
 		return 1;

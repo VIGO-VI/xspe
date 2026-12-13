@@ -23,6 +23,8 @@
 #include "xspe_state.h"
 
 #include <errno.h>
+#include <inttypes.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -50,7 +52,11 @@
 #endif
 
 #ifndef S_ISDIR
+#if defined(_WIN32)
+#define S_ISDIR(m) (((m) & _S_IFMT) == _S_IFDIR)
+#else
 #define S_ISDIR(m) (((m) & S_IFMT) == S_IFDIR)
+#endif
 #endif
 
 #if XSPE_FILE_SPEC_COMPLIANT && !defined(__APPLE__)
@@ -129,7 +135,7 @@ static int home_dir(char *out, size_t size)
 		return -1;
 	if (h[0] != '/'
 #if defined(_WIN32)
-	    && !(h[0] && h[1] == ':')
+	    && !(h[1] == ':' && (h[2] == '/' || h[2] == '\\'))
 #endif
 	   )
 		return -1;
@@ -232,11 +238,7 @@ int state_base(enum state_kind kind, char *out, size_t size)
 	case ST_LOG:
 		return xdg_base(getenv("XDG_STATE_HOME"), ".local/state", out, size);
 	case ST_RUNTIME: {
-#if XSPE_FILE_SPEC_COMPLIANT
-		const char *r = getenv("XDG_RUNTIME_DIR");
-		if (r && r[0] == '/' && dir_or_absent(r) == 0)
-			return copy_out(out, size, r);
-#endif
+		/* #1799 adds the spec row here: XDG_RUNTIME_DIR when it is set. */
 		const char *t = getenv("TMPDIR");
 		if (t && t[0] == '/' && dir_or_absent(t) == 0)
 			return copy_out(out, size, t);
@@ -350,8 +352,15 @@ static int real_path(const char *path, char *out, size_t size)
 int state_in_bundle(const char *path)
 {
 #if defined(__APPLE__)
+	if (!path || !path[0])
+		return 0;
+	/* the literal path first: below a folder that does not exist yet nothing
+	   resolves, and Contents/ is what makes a bundle */
+	size_t raw = strlen(path);
+	if (strstr(path, "/Contents/") || (raw >= 9 && strcmp(path + raw - 9, "/Contents") == 0))
+		return 1;
 	char real[PATH_MAX];
-	if (!path || !path[0] || real_path(path, real, sizeof real) != 0)
+	if (real_path(path, real, sizeof real) != 0)
 		return 0;
 	size_t n = strlen(real);
 	if (strstr(real, "/Contents/"))
@@ -526,16 +535,44 @@ int state_conf(const char *prog, int create, char *out, size_t size)
 
 /* ---- the build tree ---- */
 
+/* FNV-1a, 64 bits, with the offset basis and the prime of the reference [FNV].
+   The basis is part of the algorithm: a different seed is a different hash. */
+uint64_t state_hash_path(const char *s)
+{
+	uint64_t h = 0xcbf29ce484222325ULL;
+	for (; *s; s++) {
+		h ^= (unsigned char)*s;
+		h *= 0x100000001b3ULL;
+	}
+	return h;
+}
+
+/* SRC without its trailing slashes, so "a/" and "a" name one tree */
+static int no_slash(const char *src, char *out, size_t size)
+{
+	if (copy_out(out, size, src) != 0)
+		return -1;
+	size_t n = strlen(out);
+	while (n > 1 && out[n - 1] == '/')
+		out[--n] = 0;
+	return 0;
+}
+
 int state_build_root(const char *src, char *out, size_t size)
 {
+	char s[PATH_MAX];
+	if (!src || !src[0] || no_slash(src, s, sizeof s) != 0)
+		return -1;
 #if XSPE_FILE_SPEC_COMPLIANT
-	(void)src;
-	char cache[PATH_MAX];
+	char cache[PATH_MAX], name[32];
 	if (state_app(ST_CACHE, cache, sizeof cache) != 0)
 		return -1;
-	return join_out(out, size, cache, "build");
+	int n = snprintf(name, sizeof name, "%016" PRIx64, state_hash_path(s));
+	if (n < 0 || (size_t)n >= sizeof name)
+		return -1;
+	return join3_out(out, size, cache, "build", name);
 #else
-	return join_out(out, size, src, "build-kit");
+	return join_out(out, size, s, "build-kit");
 #endif
 }
 

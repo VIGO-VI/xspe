@@ -6401,9 +6401,10 @@ to FFmpeg's reading of the same streams (tests/media/fmt.c), which is how a tran
 - **[FNV]** G. Fowler, L. C. Noll, K.-P. Vo, D. Eastlake. The FNV
   Non-Cryptographic Hash Algorithm. IETF Internet-Draft
   draft-eastlake-fnv *(revision unverified)*. FNV-1a 64 (offset basis
-  0xCBF29CE484222325, prime 0x100000001B3), applied to 64-bit words: the
-  Vita's `--state-hash` (src/sys/vita/main.lisp); the flat e-graph's
-  hash-cons table (src/isel/fegcore.lisp).
+  0xCBF29CE484222325, prime 0x100000001B3): byte-wise in the spec build
+  cache's folder name for a source path (tools/state/state.c), and over
+  64-bit words in the Vita's `--state-hash` (src/sys/vita/main.lisp) and
+  the flat e-graph's hash-cons table (src/isel/fegcore.lisp).
 - **[QEMU05]** F. Bellard. QEMU, a fast and portable dynamic translator.
   *Proc. USENIX Annual Technical Conference, FREENIX Track*, 2005. Block-based
   dynamic binary translation with a code cache (src/rec).

@@ -3966,8 +3966,8 @@ static void usage(FILE *f)
 		"                                              clone or update the source tree via libgit2\n"
 		"       gui -P SCRIPT | -E COMMAND...          the build's own `cmake -P` and `cmake -E`\n"
 		"The source tree is --src, else the working folder or one above it that has src/sys, else ./src or\n"
-		"<program>/src, else the tree the GUI was built in. The build folder is --out, else\n"
-		"SRC/build-kit/MACHINE.MODE.\n");
+		"<program>/src, else the tree the GUI was built in. The build folder is --out, else the source's\n"
+		"build folder, which follows the build layout (docs/design.md, \"Where state goes\").\n");
 }
 
 int main(int argc, char **argv)

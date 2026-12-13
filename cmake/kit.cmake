@@ -5,6 +5,16 @@
 # installed: the window, input, audio). The target is named after the C
 # prefix (XSPE_PREFIX, default kit); the binary is XSPE_KIT_NAME below.
 include(${PROJECT_SOURCE_DIR}/src/files.cmake)
+# where persistent state goes (tools/state/state.c, docs/design.md): the GUI, the kit and the tests that
+# compile the unix resolute share one resolver. After src/files.cmake, which includes cmake/switch.cmake and so
+# declares XSPE_FILE_SPEC_COMPLIANT.
+add_library(xspe_state STATIC ${PROJECT_SOURCE_DIR}/tools/state/state.c)
+target_include_directories(xspe_state PUBLIC ${PROJECT_SOURCE_DIR}/tools/state)
+if(XSPE_FILE_SPEC_COMPLIANT)
+    target_compile_definitions(xspe_state PUBLIC XSPE_FILE_SPEC_COMPLIANT=1)
+else()
+    target_compile_definitions(xspe_state PUBLIC XSPE_FILE_SPEC_COMPLIANT=0)
+endif()
 string(TOUPPER ${XSPE_PREFIX} xspe_env_prefix)
 # The binary's name (docs/run.md, "The binary's name"): <prefix>.<console>.<model>.<mode> in lower case,
 # kit.ps3.cell.hle. The console is XSPE_MACHINE and the mode XSPE_MODE. The model is the machine's main CPU,
@@ -381,6 +391,8 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
     else()
         add_executable(${XSPE_PREFIX} ${kit_c} ${xspe_os_rt} ${xspe_gpu_rt})
     endif()
+    # the state resolver (tools/state/state.c): the unix resolute reads ScarletNX's data folder through it
+    target_link_libraries(${XSPE_PREFIX} PRIVATE xspe_state)
     if(XSPE_PLATFORM STREQUAL "android")
         xspe_android_kit(${XSPE_PREFIX})
     endif()

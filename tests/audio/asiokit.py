@@ -27,7 +27,7 @@ def main():
     lisp = sys.argv[8:]
     os.makedirs(out, exist_ok=True)
     pre = ["-DCTIL_PREFIX=kit", '-DCTIL_ENV_PREFIX="KIT_"']
-    inc = ["-I" + rt + "/common", "-I" + rt + "/unix"]
+    inc = ["-I" + rt + "/common", "-I" + rt + "/unix", "-I" + rt + "/../../state"]
     uc, wc = out + "/asiokit_unix.c", out + "/asiokit_win32.c"
     run([ctil, "--emit", uc, "--prefix", "kit"] + lisp)
     # the win32 kit's build keeps the ring in the host (the switch audio-store, as XSPE_AUDIO_HOST=asio's): the build
@@ -37,7 +37,7 @@ def main():
     rest = [f for f in lisp if f not in core]
     run([ctil, "--emit", wc, "-R", "win32", "--prefix", "kit"] + core + [store] + rest)
     run(cc.split(";") + ["-std=c99", "-ffp-contract=off", "-O2"] + pre + inc +
-        [uc, rt + "/unix/unix.c", rt + "/unix/media.c", rt + "/unix/oss.c", "-lm", "-pthread", "-o", out + "/asiokit_unix"])
+        [uc, rt + "/unix/unix.c", rt + "/unix/media.c", rt + "/unix/oss.c", rt + "/../../state/state.c", "-lm", "-pthread", "-o", out + "/asiokit_unix"])
     # wine's <float.h> (its msvcrt's) has no FLT_EVAL_METHOD: the compiler's own is given
     run([winegcc, "-b", "x86_64-windows", "-std=c99", "-ffp-contract=off", "-O2", "-DFLT_EVAL_METHOD=__FLT_EVAL_METHOD__",
          "-DCTIL_AUDIO_ASIO"] + pre + inc + ["-I" + rt + "/win32", wc, rt + "/win32/win32.c", rt + "/unix/media.c",

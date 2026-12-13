@@ -508,6 +508,34 @@ add_test(NAME cost_auto COMMAND ${CMAKE_COMMAND} -DSRC=${PROJECT_SOURCE_DIR}
 # ... and refuses a GPU table it cannot hold to (src/isa/vk/gpus.lisp), the line named
 add_test(NAME cost_auto_table COMMAND ${CMAKE_COMMAND} -DSRC=${PROJECT_SOURCE_DIR}
     -DOUT=${CMAKE_CURRENT_BINARY_DIR}/cost_auto_table -P ${xspe_tests}/core/costtable.cmake)
+# universal peripheral-generic hardware cost-probe manifest (tools/cost-manifest.lisp): deterministic JSON across
+# CPU, GPU, NPU/DSP, coprocessor, buffer/memory, pass-planner, media, storage/io_uring, window/display, input,
+# timer/wait, network, and shared-bus contention registries
+set(xspe_cost_manifest_in ${XSPE_CORE}
+    ${PROJECT_SOURCE_DIR}/src/core/bufplan.lisp
+    ${PROJECT_SOURCE_DIR}/src/core/contend.lisp
+    ${PROJECT_SOURCE_DIR}/src/isa/x86/package.lisp ${PROJECT_SOURCE_DIR}/src/isa/x86/cost/znver4.lisp
+    ${PROJECT_SOURCE_DIR}/src/isa/spirv/package.lisp ${PROJECT_SOURCE_DIR}/src/isa/spirv/cost/amd/rdna2/navi22.lisp
+    ${PROJECT_SOURCE_DIR}/src/isa/ppc/package.lisp ${PROJECT_SOURCE_DIR}/src/isa/ppc/cost.lisp
+    ${PROJECT_SOURCE_DIR}/src/isa/spu/package.lisp ${PROJECT_SOURCE_DIR}/src/isa/spu/cost.lisp
+    ${PROJECT_SOURCE_DIR}/src/isa/rsx/package.lisp ${PROJECT_SOURCE_DIR}/src/isa/rsx/cost.lisp
+    ${PROJECT_SOURCE_DIR}/src/isa/adreno/package.lisp ${PROJECT_SOURCE_DIR}/src/isa/adreno/cost.lisp
+    ${PROJECT_SOURCE_DIR}/src/isa/rdna/package.lisp ${PROJECT_SOURCE_DIR}/src/isa/rdna/cost.lisp
+    ${PROJECT_SOURCE_DIR}/src/isa/hexagon/package.lisp ${PROJECT_SOURCE_DIR}/src/isa/hexagon/cost.lisp
+    ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${PROJECT_SOURCE_DIR}/src/isel/grv.lisp ${PROJECT_SOURCE_DIR}/src/isel/hostisa.lisp
+    ${PROJECT_SOURCE_DIR}/src/hostisa/media/ffmpeg.lisp
+    ${PROJECT_SOURCE_DIR}/src/hostisa/wait/io_uring.lisp
+    ${PROJECT_SOURCE_DIR}/src/hostisa/input/evdev.lisp
+    ${PROJECT_SOURCE_DIR}/src/hostisa/window/wayland_raw.lisp
+    ${PROJECT_SOURCE_DIR}/src/hostisa/platform/unix.lisp
+    ${PROJECT_SOURCE_DIR}/tools/cost-manifest.lisp
+    ${xspe_tests}/core/costmanifest.lisp)
+list(REMOVE_DUPLICATES xspe_cost_manifest_in)
+add_test(NAME cost_manifest
+    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/cost_manifest.rsp
+        -DSRC=${PROJECT_SOURCE_DIR} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/cost_manifest
+        "-DINPUT=${xspe_cost_manifest_in}" -P ${xspe_tests}/core/costmanifest.cmake)
+set_property(GLOBAL PROPERTY xspe_input_cost_manifest "${xspe_cost_manifest_in}")
 # the compilers the configure refuses, and the text it says (cmake/compilercheck.cmake)
 add_test(NAME cmake_compiler_check COMMAND ${CMAKE_COMMAND} -DSRC=${PROJECT_SOURCE_DIR}
     -P ${xspe_tests}/core/compilercheck.cmake)
@@ -703,45 +731,45 @@ foreach(area
         rec
         run
         ${xspe_ps3_late_tests}
-        dev/rcnt
-        dev/spu
-        dev/spu2
-        dev/psg
-        dev/tms9918
-        dev/ay8910
-        dev/sn76489
-        dev/i8255
-        dev/mc6845
-        dev/ym2151
-        dev/msm6295
-        dev/m6522
-        dev/m6821
-        dev/pokey
-        dev/ym2610
-        dev/tiasound
-        dev/namcowsg
-        dev/sid
-        dev/ym2203
-        dev/ym2413
-        dev/tms5220
-        dev/ohci
-        dev/ehci
-        dev/xhci
-        dev/ata
-        dev/pci
-        dev/nvme
-        dev/ahci
-        dev/vga
-        dev/ps2
-        dev/hpet
-        dev/pflash
-        dev/isa
-        dev/sb16
-        dev/gus
-        dev/gic
-        dev/spi
-        dev/bt
-        dev/tegra
+        dev/audio/ay8910
+        dev/audio/gus
+        dev/audio/msm6295
+        dev/audio/namcowsg
+        dev/audio/pokey
+        dev/audio/psg
+        dev/audio/sb16
+        dev/audio/sid
+        dev/audio/sn76489
+        dev/audio/spu
+        dev/audio/spu2
+        dev/audio/tiasound
+        dev/audio/tms5220
+        dev/audio/ym2151
+        dev/audio/ym2203
+        dev/audio/ym2413
+        dev/audio/ym2610
+        dev/bus/isa
+        dev/bus/pci
+        dev/bus/spi
+        dev/input/ps2
+        dev/io/i8255
+        dev/io/m6522
+        dev/io/m6821
+        dev/irq/gic
+        dev/net/bt
+        dev/soc/tegra
+        dev/storage/ahci
+        dev/storage/ata
+        dev/storage/nvme
+        dev/storage/pflash
+        dev/timer/hpet
+        dev/timer/rcnt
+        dev/usb/ehci
+        dev/usb/ohci
+        dev/usb/xhci
+        dev/video/mc6845
+        dev/video/tms9918
+        dev/video/vga
         sys/ps1
         sys/ps2
         sys/n64
@@ -835,6 +863,8 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/xcc/tests.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/window/tests.cmake)
 # the media state's and the media formats' (tests/media), on its own line too
 include(${CMAKE_CURRENT_SOURCE_DIR}/media/tests.cmake)
+# where persistent state goes (tests/state, tools/state): macOS only
+include(${CMAKE_CURRENT_SOURCE_DIR}/state/tests.cmake)
 # tools/emummc's
 include(${CMAKE_CURRENT_SOURCE_DIR}/emummc/tests.cmake)
 # Windows WDDM / D3DKMT hostisa's

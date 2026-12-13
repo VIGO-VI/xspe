@@ -16,6 +16,7 @@
 * [Time](#time)
   * [The files a mode needs](#the-files-a-mode-needs)
 * [Settings: options and environment variables](#settings-options-and-environment-variables)
+* [Where state goes](#where-state-goes)
 * [The Switch's shared fonts](#the-switchs-shared-fonts)
 * [The firmware's flash](#the-firmwares-flash)
 * [Keys](#keys)
@@ -426,7 +427,7 @@ kit: --cdrom (QEMU's shorthand for a CD-ROM drive's disc) names nothing this mac
 A firmware file with a usual place (a package's `share/qemu`) has that
 place as its default: lib's `arg-path` reads the option's path, else the
 first default that opens. Media are never written: a disk's writes go to
-its write overlay (`src/dev/blk`) and last the run.
+its write overlay (`src/dev/storage/blk`) and last the run.
 
 ## ACPI tables
 
@@ -668,6 +669,37 @@ A setting is declared where its option would be: `(:setting "--option"
 `src/run/machine.lisp` or the machine's `main.lisp`. One the resolutes read
 (`CTIL_ENV("NAME")`) and no declaration names fails the test `docs_check`.
 
+## Where state goes
+
+The kit writes only the files a run asks for. The GUI keeps its source clone,
+its build trees, its config and its log. The portable build keeps them beside
+the executable when that folder is writable and is not a bundle, and uses the
+platform's folders only as the fallback. A build with
+`XSPE_FILE_SPEC_COMPLIANT=1` writes nothing beside the executable and follows
+the platform's folders with no exception. The design page, "Where state goes",
+has the full table.
+
+On macOS, the spec build's log is
+`~/Library/Logs/dev.xspe.gui/log.txt`. The config is
+`~/Library/Application Support/dev.xspe.gui/<prog>.cfg`, the source clone is
+`~/Library/Application Support/dev.xspe.gui/src`, and the build tree is
+`~/Library/Caches/dev.xspe.gui/build/<hash>/<machine>.<mode>`, where `<hash>`
+is the FNV-1a 64 of the source path as 16 hex digits. The temporary options
+file is in `$TMPDIR` (the portable build falls back to `/tmp`). `<prog>` is
+`xmb` for the cross-bar GUI, `dumb` for the simple SDL GUI, and `gui` for the
+X11 GUI. The kit CLI writes no config of its own. The portable build keeps
+the config at `$XDG_CONFIG_HOME/xspe/<prog>.cfg`, else
+`~/.config/xspe/<prog>.cfg`.
+
+The old `~/Library/Application Support/xspe/src` is used in place, and the old
+`~/.config/xspe/<prog>.cfg` is copied once in the spec build. Neither is
+deleted. The `.app` release is the portable build with the bundle fallback. A
+spec-compliant `.app` is a valid build, but it is not a release artifact.
+
+ScarletNX's `scarletnx` folder stays on the platform's data base:
+`~/Library/Application Support/scarletnx` on macOS,
+`$XDG_DATA_HOME/scarletnx` else `~/.local/share/scarletnx` elsewhere.
+
 ## The Switch's shared fonts
 
 No system data is needed. pl:u gives the six shared fonts in a shared memory
@@ -776,7 +808,7 @@ key pressed or released, at the level of its key (its USB HID usage,
 which an SDL scancode is), with the modifiers held, in the order typed
 (src/lib's `host-key-event`); a key held repeats at the host's rate. The
 machine's keyboard makes them its own codes (the PS/2 keyboard's set 2,
-or set 1 as the i8042 translates them: `src/dev/ps2`). Scripts type with
+or set 1 as the i8042 translates them: `src/dev/input/ps2`). Scripts type with
 key commands ("Scripted input"). A kit built with `-DXSPE_INPUT_HOST=none`
 ("Input") reads no keys either.
 

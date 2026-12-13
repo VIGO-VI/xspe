@@ -570,6 +570,16 @@ else()
 endif()
 option(XSPE_MEDIA_UNSAFE_DECODE "decode pictures into guest memory for every codec, H.264's references included: a guest that writes over its picture buffers corrupts the decode (the default: ON for hle, OFF for mle and lle)"
     ${xspe_unsafe_default})
+# state under the platform's folders, never beside the executable (tools/state/state.c, docs/design.md): the
+# resolver is #1798, and the option and its macOS row are #1800. The other platforms keep their portable paths
+# until their own issue adds the row (#1799, #1801, #1802). A compile-time constant, so the portable build takes
+# no spec path. The one pure function it also carries is the FNV-1a name of the spec cache folder (tools/state),
+# which the tests pin everywhere.
+option(XSPE_FILE_SPEC_COMPLIANT "write state under the platform's folders, never beside the executable (macOS, #1800)" OFF)
+if(XSPE_FILE_SPEC_COMPLIANT AND NOT APPLE)
+    message(FATAL_ERROR "XSPE_FILE_SPEC_COMPLIANT is implemented on macOS only (#1800): the Linux and BSD row is "
+        "#1799, the Windows row #1801, the Android row #1802")
+endif()
 # an H.264 stream with several slices a picture is decoded with a thread a slice, up to this many (docs/media.md,
 # "Which calls block"); never frame threads. The default: the build host's physical cores (build-specific)
 cmake_host_system_information(RESULT xspe_cores QUERY NUMBER_OF_PHYSICAL_CORES)

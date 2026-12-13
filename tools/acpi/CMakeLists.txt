@@ -24,5 +24,5 @@ foreach(t acpidis acpiasm acpichk)
     set_source_files_properties(${acpi_gen}/${t}.c PROPERTIES COMPILE_OPTIONS
         "-Wno-unused-variable;-Wno-unused-label;-Wno-unused-parameter;-Wno-unused-function;-Wno-unused-but-set-variable")
     find_package(Threads REQUIRED)
-    target_link_libraries(${t} PRIVATE m Threads::Threads)
+    target_link_libraries(${t} PRIVATE m Threads::Threads xspe_state)
 endforeach()

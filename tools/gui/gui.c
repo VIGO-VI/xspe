@@ -14,6 +14,7 @@
 #include "sexp.h"
 #include "lgraph.h"
 #include "isa.h"
+#include "xspe_state.h"
 
 #include <dirent.h>
 #include <errno.h>
@@ -1817,8 +1818,20 @@ static void opts_request(App *a)
 	opts_free(a);
 	a->oerr[0] = 0;
 	a->otop = 0;
-	char out[PATH_MAX];
-	snprintf(out, sizeof out, "%s/xspe-gui-%ld-options", getenv("TMPDIR") ? getenv("TMPDIR") : "/tmp", (long)getpid());
+	char out[PATH_MAX], rt[PATH_MAX];
+	if (state_base(ST_RUNTIME, rt, sizeof rt) != 0) {
+		snprintf(a->oerr, sizeof a->oerr, "no temporary directory: TMPDIR is not set");
+		a->ofd = -1;
+		a->opid = 0;
+		return;
+	}
+	int n = snprintf(out, sizeof out, "%s/xspe-gui-%ld-options", rt, (long)getpid());
+	if (n < 0 || (size_t)n >= sizeof out) {
+		snprintf(a->oerr, sizeof a->oerr, "the options path is too long");
+		a->ofd = -1;
+		a->opid = 0;
+		return;
+	}
 	char *argv[] = {a->self, "--options", a->machs[a->cur].name, (char *)mode_name[a->mode], "--format", "panel",
 			"--src", a->src.buf, "--out", out, NULL};
 	char err[256];
@@ -2752,7 +2765,7 @@ static void draw_isa(App *a)
 		draw_pane(c, &a->itext, 1);
 }
 
-/* ---- the kits already built: kit.* in SRC/build-kit/<console>.<mode>, kit and kit.* in CMake's SRC/build* ---- */
+/* ---- the kits already built: kit.* in the source's build folder, kit and kit.* in CMake's SRC/build* ---- */
 
 static int cmp_str(const void *x, const void *y) { return strcmp(*(char *const *)x, *(char *const *)y); }
 
@@ -2941,12 +2954,12 @@ static void build_start(App *a)
 	MachInfo *mi = &a->machs[a->cur];
 	char jobs[16], logp[PATH_MAX + 16];
 	snprintf(jobs, sizeof jobs, "%d", a->jobs);
-	mkdir(a->out.buf, 0777);
-	char gdir[PATH_MAX + 8];
-	snprintf(gdir, sizeof gdir, "%s/gui", a->out.buf);
-	mkdir(gdir, 0777);
-	snprintf(logp, sizeof logp, "%s/gui/log.txt", a->out.buf);
+	state_mkdir(a->out.buf);
+	if (state_log(a->out.buf, logp, sizeof logp) != 0)
+		logp[0] = 0;
 	a->logf = fopen(logp, "w");
+	if (!a->logf)
+		snprintf(a->status, sizeof a->status, "the log cannot be opened");
 	/* the options changed in Config, as -D NAME=VALUE: the build's configure takes them as cmake -D would */
 	int na = 0;
 	char **argv = xmalloc((size_t)(14 + 2 * a->nu) * sizeof *argv);
@@ -3091,7 +3104,12 @@ static void explore_start(App *a)
 		return;
 	}
 	free(help);
-	snprintf(a->xfile, sizeof a->xfile, "/tmp/xspe-explore.XXXXXX");
+	char rt[PATH_MAX];
+	if (state_base(ST_RUNTIME, rt, sizeof rt) != 0
+	    || snprintf(a->xfile, sizeof a->xfile, "%s/xspe-explore.XXXXXX", rt) >= (int)sizeof a->xfile) {
+		snprintf(a->status, sizeof a->status, "no temporary directory for the explore file");
+		return;
+	}
 	int fd = mkstemp(a->xfile);
 	if (fd < 0) {
 		snprintf(a->status, sizeof a->status, "%s: %s", a->xfile, strerror(errno));
@@ -3186,7 +3204,7 @@ static void app_init(App *a, const char *self, const char *src, const char *mach
 	a->b_stop.label = "Stop";
 	a->b_stop.tip = "Stop the build: its whole process group";
 	a->b_clear.label = "Clear";
-	a->b_clear.tip = "Clear the log (the file <build>/gui/log.txt keeps it)";
+	a->b_clear.tip = "Clear the log (the log file keeps it)";
 	a->b_quit.label = "Quit";
 	a->b_quit.tip = "Leave the kit builder (a build running is stopped)";
 	a->view = SUB_DESC;
@@ -3948,8 +3966,8 @@ static void usage(FILE *f)
 		"                                              clone or update the source tree via libgit2\n"
 		"       gui -P SCRIPT | -E COMMAND...          the build's own `cmake -P` and `cmake -E`\n"
 		"The source tree is --src, else the working folder or one above it that has src/sys, else ./src or\n"
-		"<program>/src, else the tree the GUI was built in. The build folder is --out, else\n"
-		"SRC/build-kit/MACHINE.MODE.\n");
+		"<program>/src, else the tree the GUI was built in. The build folder is --out, else the source's\n"
+		"build folder, which follows the build layout (docs/design.md, \"Where state goes\").\n");
 }
 
 int main(int argc, char **argv)

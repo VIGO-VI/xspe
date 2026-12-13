@@ -31,13 +31,21 @@ endif()
 foreach(src unix.c media.c)
     get_filename_component(stem ${src} NAME_WE)
     execute_process(COMMAND ${CC} -std=c99 -O2 -Wall -Wextra -Werror ${cc_prefix}
-            -c ${RT}/unix/${src} -I${RT}/common -I${RT}/unix -I${RT}/metal -I${OUT}
+            -c ${RT}/unix/${src} -I${RT}/common -I${RT}/unix -I${RT}/../../state -I${RT}/metal -I${OUT}
             -o ${OUT}/${stem}.o
         ERROR_VARIABLE err RESULT_VARIABLE rc)
     if(NOT rc EQUAL 0)
         message(FATAL_ERROR "${src} compile failed (${rc}): ${err}")
     endif()
 endforeach()
+
+execute_process(COMMAND ${CC} -std=c99 -O2 -Wall -Wextra -Werror ${cc_prefix}
+        -c ${RT}/../../state/state.c -I${RT}/../../state
+        -o ${OUT}/state.o
+    ERROR_VARIABLE err RESULT_VARIABLE rc)
+if(NOT rc EQUAL 0)
+    message(FATAL_ERROR "state.c compile failed (${rc}): ${err}")
+endif()
 
 execute_process(COMMAND ${CC} -std=c99 -O2 -Wall -Wextra -Werror ${cc_prefix}
         -c ${RT}/metal/guest.c -I${RT}/common -I${RT}/unix -I${RT}/vulkan -I${RT}/metal -I${OUT}
@@ -59,7 +67,7 @@ foreach(src metal.m present.m)
 endforeach()
 
 execute_process(COMMAND ${CC} -fno-objc-arc -Wall -Wextra -Werror ${cc_prefix}
-        ${OUT}/mtl_gpu.o ${OUT}/unix.o ${OUT}/media.o ${OUT}/guest.o ${OUT}/metal.o ${OUT}/present.o
+        ${OUT}/mtl_gpu.o ${OUT}/unix.o ${OUT}/media.o ${OUT}/state.o ${OUT}/guest.o ${OUT}/metal.o ${OUT}/present.o
         -framework Metal -framework QuartzCore -framework Foundation -framework AppKit -lm -pthread
         -o ${OUT}/mtl_gpu
     ERROR_VARIABLE err RESULT_VARIABLE rc)

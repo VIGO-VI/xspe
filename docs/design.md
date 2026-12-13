@@ -314,6 +314,15 @@ app's directories `0700` and never changes the mode of an existing one.
 place, and the old `~/.config/xspe/<prog>.cfg` is copied once to the spec
 folder. Neither old path is deleted.
 
+A spec build is not portable. It keeps its state under the platform's
+folders, so deleting the folder the program was extracted into does not
+remove the state, and a copy of that folder does not carry the state. A
+spec build and a portable build do not share their build trees, logs or
+caches. The spec build copies the old portable config once and uses an old
+source clone in place, and the portable build keeps the config it had. A
+build of one layout may not see the state of the other. The portable build
+is the default and the release layout (#1781).
+
 ## Layout
 
 ```

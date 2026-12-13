@@ -209,6 +209,10 @@ Application Support, Caches, Logs and `$TMPDIR`, #1800). The portable build, `OF
 and the kits beside the executable. The Linux and BSD row is #1799, the Windows row #1801, and the Android row
 #1802. The resolver is `tools/state/state.c`, and its test is `tests/state` (`ctest -R state`).
 
+The spec build is not portable: the state is under the platform's folders, not beside the executable. A tree built
+one way does not see the other layout's build trees, logs or caches. The spec build copies the old config once and
+uses an old source clone in place. The portable build is the default and the release layout (#1781).
+
 ## The other facts of a build
 
 Every configure-time probe of `cmake/`, `tools/` and `CMakeLists.txt` (`execute_process`, `try_run`,

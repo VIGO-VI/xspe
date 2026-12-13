@@ -690,6 +690,13 @@ and the old `~/.config/xspe/<prog>.cfg` is copied once. Neither is deleted.
 The portable build keeps the config at `$XDG_CONFIG_HOME/xspe/<prog>.cfg`,
 else `~/.config/xspe/<prog>.cfg`.
 
+`XSPE_FILE_SPEC_COMPLIANT=1` is a build option, not the release layout. It
+reduces portability: the state is under the platform's folders, so deleting
+the program's folder does not remove it, and a copy of the folder does not
+carry it. A spec build and a portable build do not share their build trees,
+logs or caches. The config is copied once and an old source clone is used in
+place. The portable build is the default (#1781).
+
 ScarletNX's `scarletnx` folder stays on the platform's data base:
 `~/Library/Application Support/scarletnx` on macOS,
 `$XDG_DATA_HOME/scarletnx` else `~/.local/share/scarletnx` elsewhere.

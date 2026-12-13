@@ -64,7 +64,7 @@ add_executable(i915_smoke EXCLUDE_FROM_ALL ${CMAKE_CURRENT_BINARY_DIR}/i915_smok
 target_include_directories(i915_smoke PRIVATE ${i915_rt}/common ${i915_rt}/unix)
 target_compile_definitions(i915_smoke PRIVATE CTIL_PREFIX=${XSPE_PREFIX})
 target_compile_options(i915_smoke PRIVATE -w)
-target_link_libraries(i915_smoke PRIVATE m pthread)
+target_link_libraries(i915_smoke PRIVATE m pthread xspe_state)
 # the presenter's fill on the device, in growing steps (not a ctest): build the target i915_filldev
 set(i915_present ${PROJECT_SOURCE_DIR}/src/present/i9pkg.lisp ${PROJECT_SOURCE_DIR}/src/present/vdhosts.lisp
     ${PROJECT_SOURCE_DIR}/src/present/i9frame.lisp)
@@ -78,7 +78,7 @@ add_executable(i915_filldev EXCLUDE_FROM_ALL ${CMAKE_CURRENT_BINARY_DIR}/i915_fi
 target_include_directories(i915_filldev PRIVATE ${i915_rt}/common ${i915_rt}/unix ${i915_rt}/screen)
 target_compile_definitions(i915_filldev PRIVATE CTIL_PREFIX=${XSPE_PREFIX} CTIL_SDL3_NO_VULKAN)
 target_compile_options(i915_filldev PRIVATE -w)
-target_link_libraries(i915_filldev PRIVATE m pthread)
+target_link_libraries(i915_filldev PRIVATE m pthread xspe_state)
 # what the lookups refuse, each with the value given and what the generation has (cfl)
 foreach(r cmd field fit enum op)
     xspe_eval_test(i915_refuse_${r} ${XSPE_CORE} ${XSPE_I915_CFL} ${i915_t}/refuse-${r}.lisp)
@@ -124,7 +124,7 @@ add_executable(i915_csdev EXCLUDE_FROM_ALL ${CMAKE_CURRENT_BINARY_DIR}/i915_csde
 target_include_directories(i915_csdev PRIVATE ${i915_rt}/common ${i915_rt}/unix)
 target_compile_definitions(i915_csdev PRIVATE CTIL_PREFIX=${XSPE_PREFIX})
 target_compile_options(i915_csdev PRIVATE -w)
-target_link_libraries(i915_csdev PRIVATE m pthread)
+target_link_libraries(i915_csdev PRIVATE m pthread xspe_state)
 # grv's plans on gen 9's EU (src/isel/grvrules.lisp, proved by SAT), written once a build as the kit's
 # would be: the back end (src/isel/grvi915.lisp) loads them
 if(DEFINED XSPE_ISEL_I915)
@@ -162,7 +162,7 @@ if(DEFINED XSPE_ISEL_I915)
     target_include_directories(i915_grvdev PRIVATE ${i915_rt}/common ${i915_rt}/unix)
     target_compile_definitions(i915_grvdev PRIVATE CTIL_PREFIX=${XSPE_PREFIX})
     target_compile_options(i915_grvdev PRIVATE -w -O1)
-    target_link_libraries(i915_grvdev PRIVATE m pthread)
+    target_link_libraries(i915_grvdev PRIVATE m pthread xspe_state)
     # grv's float kinds (tests/isa/i915/grvfk.lisp) against GRV-FOLD: on the EU guest, and on the device
     # (the target i915_grvfdev: build it, run build/tests/i915_grvfdev, "i915: grvf PASS")
     if(EXISTS ${i915_grvplans})
@@ -179,7 +179,7 @@ if(DEFINED XSPE_ISEL_I915)
     target_include_directories(i915_grvfdev PRIVATE ${i915_rt}/common ${i915_rt}/unix)
     target_compile_definitions(i915_grvfdev PRIVATE CTIL_PREFIX=${XSPE_PREFIX})
     target_compile_options(i915_grvfdev PRIVATE -w -O1)
-    target_link_libraries(i915_grvfdev PRIVATE m pthread)
+    target_link_libraries(i915_grvfdev PRIVATE m pthread xspe_state)
     # the block linear detile shader (src/present/detilebody.lisp from gob.lisp's MX-BL-OFFSET) as grv: on the
     # EU guest, and on the device (i915_grvdetdev), whose lines must be present_mxdetile.out's (Vulkan's)
     set(i915_det ${XSPE_LIB} ${XSPE_MME} ${XSPE_SM53_GM20B} ${PROJECT_SOURCE_DIR}/src/present/detilebody.lisp
@@ -198,7 +198,7 @@ if(DEFINED XSPE_ISEL_I915)
     target_include_directories(i915_grvdetdev PRIVATE ${i915_rt}/common ${i915_rt}/unix)
     target_compile_definitions(i915_grvdetdev PRIVATE CTIL_PREFIX=${XSPE_PREFIX})
     target_compile_options(i915_grvdetdev PRIVATE -w -O1)
-    target_link_libraries(i915_grvdetdev PRIVATE m pthread)
+    target_link_libraries(i915_grvdetdev PRIVATE m pthread xspe_state)
     # the texture decoders (src/present/texdecg.lisp from core's bc.lisp and astc.lisp) as grv: on the EU
     # guest, each texel against core's; the cases are tests/present/texdecgpu.lisp's (Vulkan's)
     set(i915_td ${PROJECT_SOURCE_DIR}/src/core/bc.lisp ${PROJECT_SOURCE_DIR}/src/core/astc.lisp
@@ -221,5 +221,5 @@ if(DEFINED XSPE_ISEL_I915)
     target_include_directories(i915_grvtddev PRIVATE ${i915_rt}/common ${i915_rt}/unix)
     target_compile_definitions(i915_grvtddev PRIVATE CTIL_PREFIX=${XSPE_PREFIX})
     target_compile_options(i915_grvtddev PRIVATE -w -O1)
-    target_link_libraries(i915_grvtddev PRIVATE m pthread)
+    target_link_libraries(i915_grvtddev PRIVATE m pthread xspe_state)
 endif()

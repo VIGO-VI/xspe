@@ -135,10 +135,10 @@ static void mkdirs(const char *path)
 	for (char *s = p + 1; *s; s++)
 		if (*s == '/') {
 			*s = 0;
-			mkdir(p, 0700);
+			mkdir(p, 0755);
 			*s = '/';
 		}
-	mkdir(p, 0700);
+	mkdir(p, 0755);
 	free(p);
 }
 

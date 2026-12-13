@@ -138,42 +138,33 @@ static int home_dir(char *out, size_t size)
 	return copy_out(out, size, h);
 }
 
-/* the base of an XDG variable: VAR when it is an absolute directory (or does
-   not exist yet), else FALLBACK. A relative VAR is ignored. A VAR that names a
-   file is refused, because the specification says it is a directory. */
-static int xdg_base(const char *var, const char *fallback, char *out, size_t size)
-{
-	const char *v = getenv(var);
-	if (v && v[0]) {
-		if (v[0] != '/')
-			return copy_out(out, size, fallback);
-		if (dir_or_absent(v) != 0)
-			return -1;
-		return copy_out(out, size, v);
-	}
-	return copy_out(out, size, fallback);
-}
-
-#if !defined(__APPLE__)
-static int home_base(const char *tail, char *out, size_t size)
+/* the base of an XDG variable: V when it is an absolute directory (or does
+   not exist yet), else HOME/TAIL. A relative V is ignored. A V that names a
+   file is refused. HOME is read only when V gives no base. */
+static int home_tail(const char *tail, char *out, size_t size)
 {
 	char h[PATH_MAX];
 	if (home_dir(h, sizeof h) != 0)
 		return -1;
 	return join_out(out, size, h, tail);
 }
-#endif
+
+static int xdg_base(const char *v, const char *tail, char *out, size_t size)
+{
+	if (v && v[0]) {
+		if (v[0] != '/')
+			return home_tail(tail, out, size);
+		if (dir_or_absent(v) != 0)
+			return -1;
+		return copy_out(out, size, v);
+	}
+	return home_tail(tail, out, size);
+}
 
 /* the portable config base: $XDG_CONFIG_HOME, else ~/.config */
 static int portable_config_base(char *out, size_t size)
 {
-	char h[PATH_MAX];
-	if (home_dir(h, sizeof h) != 0)
-		return -1;
-	char fallback[PATH_MAX];
-	if (join_out(fallback, sizeof fallback, h, ".config") != 0)
-		return -1;
-	return xdg_base("XDG_CONFIG_HOME", fallback, out, size);
+	return xdg_base(getenv("XDG_CONFIG_HOME"), ".config", out, size);
 }
 
 /* the portable config file of PROG, without creating anything */
@@ -183,7 +174,8 @@ static int portable_conf(const char *prog, char *out, size_t size)
 	char base[PATH_MAX], name[PATH_MAX];
 	if (portable_config_base(base, sizeof base) != 0)
 		return -1;
-	if (snprintf(name, sizeof name, "%s.cfg", prog) < 0)
+	int n = snprintf(name, sizeof name, "%s.cfg", prog);
+	if (n < 0 || (size_t)n >= sizeof name)
 		return -1;
 	return join3_out(out, size, base, "xspe", name);
 }
@@ -197,8 +189,14 @@ int state_base(enum state_kind kind, char *out, size_t size)
 	char h[PATH_MAX];
 	if (kind == ST_RUNTIME) {
 		const char *t = getenv("TMPDIR");
-		if (!t || !t[0] || t[0] != '/' || dir_or_absent(t) != 0)
+		if (!t || !t[0] || t[0] != '/' || dir_or_absent(t) != 0) {
+#if !XSPE_FILE_SPEC_COMPLIANT
+			/* the portable build keeps the /tmp it used before */
+			return copy_out(out, size, "/tmp");
+#else
 			return -1;
+#endif
+		}
 		return copy_out(out, size, t);
 	}
 	if (home_dir(h, sizeof h) != 0)
@@ -225,26 +223,14 @@ int state_base(enum state_kind kind, char *out, size_t size)
 	   used for its data and config, and the Windows row when #1801 adds it.
 	   Spec mode is refused on these platforms above. */
 	switch (kind) {
-	case ST_DATA: {
-		char fallback[PATH_MAX];
-		if (home_base(".local/share", fallback, sizeof fallback) != 0)
-			return -1;
-		return xdg_base("XDG_DATA_HOME", fallback, out, size);
-	}
+	case ST_DATA:
+		return xdg_base(getenv("XDG_DATA_HOME"), ".local/share", out, size);
 	case ST_CONFIG:
 		return portable_config_base(out, size);
-	case ST_CACHE: {
-		char fallback[PATH_MAX];
-		if (home_base(".cache", fallback, sizeof fallback) != 0)
-			return -1;
-		return xdg_base("XDG_CACHE_HOME", fallback, out, size);
-	}
-	case ST_LOG: {
-		char fallback[PATH_MAX];
-		if (home_base(".local/state", fallback, sizeof fallback) != 0)
-			return -1;
-		return xdg_base("XDG_STATE_HOME", fallback, out, size);
-	}
+	case ST_CACHE:
+		return xdg_base(getenv("XDG_CACHE_HOME"), ".cache", out, size);
+	case ST_LOG:
+		return xdg_base(getenv("XDG_STATE_HOME"), ".local/state", out, size);
 	case ST_RUNTIME: {
 		const char *r = getenv("XDG_RUNTIME_DIR");
 		if (r && r[0] == '/' && dir_or_absent(r) == 0)
@@ -252,7 +238,12 @@ int state_base(enum state_kind kind, char *out, size_t size)
 		const char *t = getenv("TMPDIR");
 		if (t && t[0] == '/' && dir_or_absent(t) == 0)
 			return copy_out(out, size, t);
+#if !XSPE_FILE_SPEC_COMPLIANT
+		/* the portable build keeps the /tmp it used before */
+		return copy_out(out, size, "/tmp");
+#else
 		return -1;
+#endif
 	}
 	}
 	return -1;
@@ -270,6 +261,8 @@ int state_app(enum state_kind kind, char *out, size_t size)
 	if (kind == ST_CONFIG)
 		name = "xspe";
 #endif
+	if (kind == ST_RUNTIME)
+		name = "xspe";
 	return join_out(out, size, base, name);
 #else
 	if (kind == ST_LOG)
@@ -316,7 +309,7 @@ int state_mkdir(const char *path)
 		fprintf(stderr, "state: %s is inside an app bundle, which is never written to\n", path);
 		return -1;
 	}
-	return mkdir_parents(path, 0700);
+	return mkdir_parents(path, 0755);
 }
 
 int state_mkapp(enum state_kind kind)
@@ -328,7 +321,7 @@ int state_mkapp(enum state_kind kind)
 		return -1;
 	if (state_app(kind, app, sizeof app) != 0)
 		return -1;
-	if (mkdir_one(app, 0700) != 0 && errno != EEXIST)
+	if (mkdir_one(app, 0755) != 0 && errno != EEXIST)
 		return -1;
 	return is_dir(app) ? 0 : -1;
 }
@@ -422,6 +415,9 @@ static int src_platform(char *out, size_t size)
 		return copy_out(out, size, oldsrc);
 	}
 #endif
+	/* the clone target: its folder must exist before libgit2 writes into it */
+	if (state_mkapp(ST_DATA) != 0)
+		return -1;
 	return copy_out(out, size, newsrc);
 }
 
@@ -450,7 +446,8 @@ int state_src(const char *self, char *out, size_t size)
 static int copy_atomic(const char *from, const char *to)
 {
 	char tmp[PATH_MAX];
-	if (snprintf(tmp, sizeof tmp, "%s.tmp.%ld", to, (long)state_getpid()) < 0)
+	int t = snprintf(tmp, sizeof tmp, "%s.tmp.%ld", to, (long)state_getpid());
+	if (t < 0 || (size_t)t >= sizeof tmp)
 		return -1;
 	FILE *in = fopen(from, "rb");
 	if (!in)
@@ -491,7 +488,8 @@ int state_conf(const char *prog, int create, char *out, size_t size)
 	if (state_app(ST_CONFIG, dir, sizeof dir) != 0)
 		return -1;
 	char name[PATH_MAX];
-	if (snprintf(name, sizeof name, "%s.cfg", prog) < 0)
+	int n = snprintf(name, sizeof name, "%s.cfg", prog);
+	if (n < 0 || (size_t)n >= sizeof name)
 		return -1;
 	if (join_out(file, sizeof file, dir, name) != 0)
 		return -1;
@@ -523,7 +521,8 @@ int state_out(const char *src, const char *machine, const char *mode, char *out,
 	char cache[PATH_MAX], dir[PATH_MAX], name[PATH_MAX];
 	if (state_app(ST_CACHE, cache, sizeof cache) != 0 || join_out(dir, sizeof dir, cache, "build") != 0)
 		return -1;
-	if (snprintf(name, sizeof name, "%s.%s", machine, mode) < 0)
+	int n = snprintf(name, sizeof name, "%s.%s", machine, mode);
+	if (n < 0 || (size_t)n >= sizeof name)
 		return -1;
 	return join_out(out, size, dir, name);
 #else

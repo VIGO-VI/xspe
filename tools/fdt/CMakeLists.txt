@@ -29,7 +29,7 @@ foreach(t xdtc xfdtdump xfdtget xfdtput)
     target_include_directories(${t} PRIVATE ${xspe_rt}/common ${xspe_rt}/unix ${XSPE_GEN_DIR})
     target_compile_options(${t} PRIVATE ${XSPE_HOST_C_FLAGS})
     find_package(Threads REQUIRED)
-    target_link_libraries(${t} PRIVATE m Threads::Threads)
+    target_link_libraries(${t} PRIVATE m Threads::Threads xspe_state)
     set_source_files_properties(${fdt_gen}/${t}.c PROPERTIES COMPILE_OPTIONS
         "-Wno-unused-variable;-Wno-unused-label;-Wno-unused-parameter;-Wno-unused-function;-Wno-unused-but-set-variable")
     list(APPEND XSPE_FDT_TOOLS ${t})

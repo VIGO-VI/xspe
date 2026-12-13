@@ -303,7 +303,7 @@ company."
 | config | `$XDG_CONFIG_HOME/xspe`, else `~/.config/xspe` | `~/Library/Application Support/dev.xspe.gui` |
 | cache (build trees and kits) | `<src>/build-kit` | `~/Library/Caches/dev.xspe.gui` |
 | log | `<build>/gui/log.txt` | `~/Library/Logs/dev.xspe.gui/log.txt` |
-| runtime | `$TMPDIR` | `$TMPDIR` |
+| runtime | `$TMPDIR`, else `/tmp` | `$TMPDIR` |
 
 The resolver is `tools/state/state.c`. `state_base` is the only reader of the
 environment. An empty or relative variable counts as unset, `HOME` unset is

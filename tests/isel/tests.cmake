@@ -218,7 +218,7 @@ add_executable(grv_bench EXCLUDE_FROM_ALL ${CMAKE_CURRENT_BINARY_DIR}/grv_bench.
 target_include_directories(grv_bench PRIVATE ${grv_rt}/common ${grv_rt}/unix)
 target_compile_definitions(grv_bench PRIVATE CTIL_PREFIX=${XSPE_PREFIX})
 target_compile_options(grv_bench PRIVATE -w -O2)
-target_link_libraries(grv_bench PRIVATE m pthread)
+target_link_libraries(grv_bench PRIVATE m pthread xspe_state)
 xspe_eval_test(isel_egnative ${XSPE_CORE} ${XSPE_PPC} ${XSPE_ISEL_CORE} ${CMAKE_CURRENT_LIST_DIR}/egnative.lisp)
 # the prover's graph and solver (satcore.lisp) as ctil runs their lowered C, against their Lisp
 xspe_eval_test(isel_satnative ${XSPE_CORE} ${XSPE_ISEL_CORE} ${CMAKE_CURRENT_LIST_DIR}/satnative.lisp)
@@ -968,7 +968,7 @@ target_include_directories(dx12rdna_dev PRIVATE ${xspe_dx12rdna_rt}/common ${xsp
     ${xspe_dx12rdna_rt}/amdgpu ${xspe_dx12rdna_rt}/screen)
 target_compile_definitions(dx12rdna_dev PRIVATE CTIL_PREFIX=${XSPE_PREFIX} CTIL_SDL3_NO_VULKAN _POSIX_C_SOURCE=200809L)
 target_compile_options(dx12rdna_dev PRIVATE -w)
-target_link_libraries(dx12rdna_dev PRIVATE m pthread)
+target_link_libraries(dx12rdna_dev PRIVATE m pthread xspe_state)
 add_test(NAME isel_dxilspv_val
     COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/isel_dxilspv_val.rsp -DVAL=${XSPE_SPIRV_VAL}
         "-DINPUT=${XSPE_CORE};${XSPE_SPIRV};${XSPE_DXIL};${XSPE_ISEL_CORE};${XSPE_ISEL_SPV};${XSPE_ISEL_DXIL};${XSPE_ISEL_SPVDXIL};${XSPE_ISEL_DXILSPV};${CMAKE_CURRENT_LIST_DIR}/dxilspv.lisp"

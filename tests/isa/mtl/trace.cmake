@@ -26,8 +26,8 @@ if(NOT rc EQUAL 0)
 endif()
 execute_process(COMMAND ${CC} -std=c99 -ffp-contract=off -O2 -Wall -Wextra -Werror -Wno-unused-variable -Wno-unused-label
         -Wno-unused-parameter -Wno-unused-function -Wno-unused-but-set-variable ${cc_prefix}
-        -I${RT}/common -I${RT}/unix -I${OUT}
-        ${OUT}/emit.c ${OUT}/trace.c ${RT}/unix/unix.c ${RT}/unix/media.c ${RT}/unix/oss.c -lm -pthread -o ${OUT}/emit
+        -I${RT}/common -I${RT}/unix -I${RT}/../../state -I${OUT}
+        ${OUT}/emit.c ${OUT}/trace.c ${RT}/unix/unix.c ${RT}/unix/media.c ${RT}/unix/oss.c ${RT}/../../state/state.c -lm -pthread -o ${OUT}/emit
     ERROR_VARIABLE err RESULT_VARIABLE rc)
 if(NOT rc EQUAL 0)
     message(FATAL_ERROR "compiling the Metal emitter and trace failed: ${err}")

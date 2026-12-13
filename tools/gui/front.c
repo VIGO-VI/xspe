@@ -1016,9 +1016,11 @@ void fe_build_start(Fe *a)
 #if XSPE_FILE_SPEC_COMPLIANT
 	{
 		char ldir[PATH_MAX];
-		state_mkapp(ST_LOG);
-		state_app(ST_LOG, ldir, sizeof ldir);
-		snprintf(logp, sizeof logp, "%s/log.txt", ldir);
+		int n = -1;
+		if (state_mkapp(ST_LOG) == 0 && state_app(ST_LOG, ldir, sizeof ldir) == 0)
+			n = snprintf(logp, sizeof logp, "%s/log.txt", ldir);
+		if (n < 0 || (size_t)n >= sizeof logp)
+			logp[0] = 0;
 	}
 #else
 	char gdir[PATH_MAX + 8];

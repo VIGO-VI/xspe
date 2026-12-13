@@ -61,6 +61,23 @@ static int is_file(const char *path)
 	return stat(path, &st) == 0 && S_ISREG(st.st_mode);
 }
 
+/* the number of entries in DIR, without "." and "..", or -1 */
+#if XSPE_FILE_SPEC_COMPLIANT
+static int entries(const char *dir)
+{
+	DIR *d = opendir(dir);
+	if (!d)
+		return -1;
+	int n = 0;
+	struct dirent *e;
+	while ((e = readdir(d)))
+		if (strcmp(e->d_name, ".") && strcmp(e->d_name, ".."))
+			n++;
+	closedir(d);
+	return n;
+}
+#endif
+
 static void write_file(const char *path, const char *text)
 {
 	FILE *f = fopen(path, "w");
@@ -277,13 +294,23 @@ static void test_runtime(void)
 	CHECK(state_base(ST_RUNTIME, p, sizeof p) == 0);
 	CHECK_PATH(p, tmp);
 
-	/* /tmp is not used, and there is no fallback to it */
+	/* the spec build uses $TMPDIR and never /tmp; the portable build keeps /tmp as its last resort */
 	unsetenv("TMPDIR");
+#if XSPE_FILE_SPEC_COMPLIANT
 	CHECK(state_base(ST_RUNTIME, p, sizeof p) == -1);
+#else
+	CHECK(state_base(ST_RUNTIME, p, sizeof p) == 0);
+	CHECK_PATH(p, "/tmp");
+#endif
 
 	join(rel, sizeof rel, root, "relative");
 	setenv("TMPDIR", "relative", 1);
+#if XSPE_FILE_SPEC_COMPLIANT
 	CHECK(state_base(ST_RUNTIME, p, sizeof p) == -1);
+#else
+	CHECK(state_base(ST_RUNTIME, p, sizeof p) == 0);
+	CHECK_PATH(p, "/tmp");
+#endif
 	(void)want;
 	case_end();
 }
@@ -370,17 +397,17 @@ static void test_modes(void)
 	CHECK(state_base(ST_DATA, base, sizeof base) == 0);
 	CHECK(mode_of(base) == 0755);
 	CHECK(state_app(ST_DATA, app, sizeof app) == 0);
-	CHECK(mode_of(app) == 0700);
+	CHECK(mode_of(app) == 0755);
 
 	/* an existing directory keeps its mode */
-	chmod(app, 0755);
+	chmod(app, 0700);
 	CHECK(state_mkapp(ST_DATA) == 0);
-	CHECK(mode_of(app) == 0755);
+	CHECK(mode_of(app) == 0700);
 
 	/* a nested directory is 0700 */
 	join(deep, sizeof deep, app, "a/b/c");
 	CHECK(state_mkdir(deep) == 0);
-	CHECK(mode_of(deep) == 0700);
+	CHECK(mode_of(deep) == 0755);
 	(void)p;
 #else
 	CHECK(state_mkapp(ST_CONFIG) == 0);
@@ -389,11 +416,11 @@ static void test_modes(void)
 	CHECK_PATH(base, p);
 	CHECK(mode_of(base) == 0755);
 	CHECK(state_app(ST_CONFIG, app, sizeof app) == 0);
-	CHECK(mode_of(app) == 0700);
-
-	chmod(app, 0755);
-	CHECK(state_mkapp(ST_CONFIG) == 0);
 	CHECK(mode_of(app) == 0755);
+
+	chmod(app, 0700);
+	CHECK(state_mkapp(ST_CONFIG) == 0);
+	CHECK(mode_of(app) == 0700);
 #endif
 	(void)p;
 	case_end();
@@ -460,10 +487,17 @@ static void test_src(void)
 
 	/* spec mode writes nothing under the executable and nothing under ~/.local/share */
 #if XSPE_FILE_SPEC_COMPLIANT
+	char cache[PATH_MAX];
 	join(app, sizeof app, home, "Library/Application Support/dev.xspe.gui");
 	join(want, sizeof want, app, "src");
-	CHECK(state_src(NULL, p, sizeof p) == 0);
+	CHECK(state_src(exe, p, sizeof p) == 0);
 	CHECK_PATH(p, want);
+	CHECK(state_app(ST_CACHE, cache, sizeof cache) == 0);
+	CHECK(state_out(p, "ps3", "hle", p, sizeof p) == 0);
+	join(want, sizeof want, cache, "build/ps3.hle");
+	CHECK_PATH(p, want);
+	CHECK(state_conf("dumb", 1, p, sizeof p) == 0);
+	CHECK(entries(exedir) == 1); /* only the executable */
 	join(p, sizeof p, home, ".local/share");
 	CHECK(!is_dir(p));
 #endif

@@ -684,8 +684,8 @@ beside the executable. On macOS:
 | log | `~/Library/Logs/dev.xspe.gui/log.txt` |
 | temporary options file | `$TMPDIR/xspe-<prog>-<pid>-options` |
 
-`<prog>` is `xmb` for the cross-bar GUI, `dumb` for the CLI, and `gui` for the
-X11 GUI. The old `~/Library/Application Support/xspe/src` is used in place,
+`<prog>` is `xmb` for the cross-bar GUI, `dumb` for the simple SDL GUI, and
+`gui` for the X11 GUI. The kit CLI writes no config of its own. The old `~/Library/Application Support/xspe/src` is used in place,
 and the old `~/.config/xspe/<prog>.cfg` is copied once. Neither is deleted.
 The portable build keeps the config at `$XDG_CONFIG_HOME/xspe/<prog>.cfg`,
 else `~/.config/xspe/<prog>.cfg`.

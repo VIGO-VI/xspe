@@ -52,3 +52,41 @@ jobs:
           chmod +x build-kit/ps3.hle/kit.ps3.cell.hle
           HOME=/tmp/h ./tools/gui/gui --list > /tmp/list.txt 2>&1 || true
           cat /tmp/list.txt | head -30
+
+  macos:
+    runs-on: macos-14
+    timeout-minutes: 25
+    steps:
+      # actions/checkout v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: macos-state
+          persist-credentials: false
+
+      - name: state_test, portable and spec, on a clean Apple runner
+        run: |
+          cc -std=c99 -Wall -Wextra -Werror -I tools/state -DXSPE_FILE_SPEC_COMPLIANT=0 \
+            tests/state/state_test.c tools/state/state.c -o /tmp/st0
+          /tmp/st0
+          cc -std=c99 -Wall -Wextra -Werror -I tools/state -DXSPE_FILE_SPEC_COMPLIANT=1 \
+            tests/state/state_test.c tools/state/state.c -o /tmp/st1
+          /tmp/st1
+
+      - name: The spec binary, a fresh HOME and an old clone
+        run: |
+          brew install sdl3 freetype libgit2 pkg-config
+          mkdir -p /tmp/gui /tmp/dist
+          cp -R tools/gui /tmp/gui/gui
+          cp -R tools/state /tmp/gui/state
+          cp dist/mascot.svg /tmp/dist/
+          make -C /tmp/gui/gui xmb -j4 FILE_SPEC_COMPLIANT=1
+          echo "=== a fresh HOME"
+          mkdir -p /tmp/h1
+          HOME=/tmp/h1 /tmp/gui/gui/xmb --sync status
+          echo "=== an old clone, used in place"
+          mkdir -p "/tmp/h2/Library/Application Support/xspe" /tmp/h2/.config/xspe
+          ln -s "$PWD" "/tmp/h2/Library/Application Support/xspe/src"
+          printf 'games=/nonexistent\n' > /tmp/h2/.config/xspe/xmb.cfg
+          HOME=/tmp/h2 /tmp/gui/gui/xmb --sync status
+          echo "=== the old files still there"
+          ls -l "/tmp/h2/Library/Application Support/xspe/src" /tmp/h2/.config/xspe/xmb.cfg

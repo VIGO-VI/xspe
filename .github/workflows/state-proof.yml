@@ -55,7 +55,7 @@ jobs:
           cat /tmp/list.txt | head -30
 
   macos:
-    runs-on: macos-14
+    runs-on: macos-15
     timeout-minutes: 25
     steps:
       # actions/checkout v7.0.1

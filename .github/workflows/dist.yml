@@ -91,7 +91,6 @@ jobs:
           # iOS
           - {target: ios-arm64, runner: macos-15, cache_group: apple}
     steps:
-      # actions/checkout: major tag (v7.0.1 on 2026-07-20)
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
@@ -131,8 +130,7 @@ jobs:
           command -v pkg-config || brew install pkgconf
           xcodebuild -version
 
-      # actions/cache: major tag (v6.1.0 on 2026-06-26), so each v6 patch arrives without a commit.
-      # The pinned downloads, checked by SHA-512 again when they are used.
+      # actions/cache: the pinned downloads, checked by SHA-512 again when they are used.
       - name: The pinned downloads
         uses: actions/cache@v6
         with:
@@ -154,8 +152,7 @@ jobs:
           restore-keys: |
             dist-pins-${{ runner.os }}-${{ matrix.cache_group }}-
 
-      # actions/cache: major tag (v6.1.0 on 2026-06-26), so each v6 patch arrives without a commit.
-      # xcc, built again only when tools/xcc changes (dist.sh also checks its stamp).
+      # actions/cache: xcc, built again only when tools/xcc changes (dist.sh also checks its stamp)
       - name: xcc
         uses: actions/cache@v6
         with:
@@ -165,7 +162,6 @@ jobs:
       - name: The archive
         run: sh tools/dist/dist.sh -t ${{ matrix.target }} -o dist -j 4 -x .cache/dist/xcc-${{ matrix.target }}
 
-      # actions/upload-artifact: major tag (v7.0.2 on 2026-10-07)
       - uses: actions/upload-artifact@v7
         with:
           name: xspe-${{ matrix.target }}
@@ -191,12 +187,10 @@ jobs:
             libwayland-dev libwayland-bin libxkbcommon-dev wayland-protocols libegl-dev libdrm-dev libgbm-dev libdecor-0-dev
           apt-get install -y gcc-loongarch64-linux-gnu
 
-      # actions/checkout: major tag (v7.0.1 on 2026-07-20)
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
 
-      # actions/cache: major tag (v6.1.0 on 2026-06-26)
       - name: The pinned downloads
         uses: actions/cache@v6
         with:
@@ -209,7 +203,6 @@ jobs:
           restore-keys: |
             dist-pins-Linux-linux-
 
-      # actions/cache: major tag (v6.1.0 on 2026-06-26)
       - name: xcc
         uses: actions/cache@v6
         with:
@@ -219,7 +212,6 @@ jobs:
       - name: The archive
         run: sh tools/dist/dist.sh -t linux-loongarch64 -o dist -j 4 -x .cache/dist/xcc-linux-loongarch64
 
-      # actions/upload-artifact: major tag (v7.0.2 on 2026-10-07)
       - uses: actions/upload-artifact@v7
         with:
           name: xspe-linux-loongarch64
@@ -241,13 +233,11 @@ jobs:
     permissions:
       contents: write
     steps:
-      # actions/checkout: major tag (v7.0.1 on 2026-07-20)
       - uses: actions/checkout@v7
         with:
           fetch-depth: 50
           persist-credentials: false
 
-      # actions/download-artifact: major tag (v8.0.2 on 2026-10-07)
       - name: Download built archives
         uses: actions/download-artifact@v8
         with:

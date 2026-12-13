@@ -39,7 +39,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      # actions/checkout: major tag, so each v7 patch arrives without a commit (v7.0.1 on 2026-07-20)
+      # actions/checkout: the major tag, so each v7 patch arrives without a commit
       - uses: actions/checkout@v7
         with:
           persist-credentials: false

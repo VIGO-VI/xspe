@@ -34,6 +34,10 @@
     (isa.rsx::fp-memory-words (list (isa.rsx::fp-assemble 'isa.rsx::tex :dst 0 :tex 0 :attr 1
                                                           :src0 (isa.rsx::fp-src-bits :input 0) :end t))))
 
+  (defun fp-colour-words ()
+    (isa.rsx::fp-memory-words (list (isa.rsx::fp-assemble 'isa.rsx::mov :dst 0 :attr 1
+                                                          :src0 (isa.rsx::fp-src-bits :input 0) :end t))))
+
   (defun fp2-words ()
     "unit 0 then unit 5 sampled at unit 0's result: the argument table and the AIR interface at
    sparse indices. (An additive version is blocked in the presenter: see the PR notes.)"
@@ -192,6 +196,26 @@
       done
       (:jump done)))
 
+  (defparameter *frame-flat-source*
+    `(;; one triangle, flat shading, three distinct colours: the hardware takes the last
+      (NV4097_SET_COLOR_CLEAR_VALUE #xFF204080)
+      (NV4097_SET_ZSTENCIL_CLEAR_VALUE #xFFFFFF00)
+      (NV4097_SET_CLEAR_RECT_HORIZONTAL ,(ash 64 16) ,(ash 32 16))
+      (NV4097_CLEAR_SURFACE #xF3)
+      (NV4097_SET_SHADE_MODE #x1D00)
+      (NV4097_SET_VERTEX_ATTRIB_OUTPUT_MASK 3)
+      (NV4097_SET_SHADER_CONTROL #x40)
+      (NV4097_SET_SHADER_PROGRAM #x20001)
+      (NV4097_SET_VERTEX_DATA_ARRAY_OFFSET #x80100000 0 0 #x80100010)
+      (NV4097_SET_VERTEX_DATA_ARRAY_FORMAT #x1442 0 0 #x1444)
+      (NV4097_SET_TRANSFORM_PROGRAM_LOAD 0)
+      (NV4097_SET_TRANSFORM_PROGRAM ,@(vp-words))
+      (NV4097_SET_TRANSFORM_PROGRAM_START 0)
+      (NV4097_SET_BEGIN_END 5) (NV4097_DRAW_ARRAYS ,(ash 3 24)) (NV4097_SET_BEGIN_END 0)
+      (GCM_FLIP_COMMAND 0)
+      done
+      (:jump done)))
+
   (defun vertex-words ()
     (mapcar #'f32-bits
             '(-1.0 -1.0 0.5 1.0   1.0 -1.0 0.5 1.0   1.0 1.0 0.5 1.0   -1.0 1.0 0.5 1.0)))
@@ -211,6 +235,13 @@
 (define-words *uvs* (uv-words))
 (define-words *fragment-program* (fp-words))
 (define-words *fragment-program-2* (fp2-words))
+(define-words *fragment-colour* (fp-colour-words))
+(define-words *frame-flat* (rsx-assemble #x9000 *frame-flat-source*))
+(defmacro frame-flat-end () (cdr (assoc 'done (rsx-assemble-labels #x9000 *frame-flat-source*))))
+(define-words *flat-vertices* (list
+                               #xBF800000 #xBF800000 #x3F000000 #x3F800000 #xFF0000FF
+                               #x3F800000 #xBF800000 #x3F000000 #x3F800000 #xFF00FF00
+                               #x00000000 #x3F800000 #x3F000000 #x3F800000 #x0000FFFF))
 (define-words *texels* (make-list 16 :initial-element #xFFFF0000))
 (defmacro frame-end () (cdr (assoc 'done (rsx-assemble-labels #x1000 *frame-source*))))
 (defmacro frame-b-end () (cdr (assoc 'done (rsx-assemble-labels #x2000 *frame-b-source*))))
@@ -245,6 +276,7 @@
 
 (define-entry main "main" ()
   (let ((r *rsx*))
+    (rsx-reset r)
     (setf (rsx-io-base r) +io+ (rsx-io-size r) #x1000000 (rsx-control r) +control+ (rsx-label-base r) +labels+
           (rsx-local-base r) +local+
           (aref (rsx-display-width r) 0) 64 (aref (rsx-display-height r) 0) 32 (rsx-display-count r) 1)
@@ -344,6 +376,18 @@
           (count-line "frames 8" (pr-frames p))
           (count-line "draws 8" (pr-draws p))
           (show "two units (32,16)" (host-mtlp-pixel 32 16))
+          (dotimes (i (length *flat-vertices*))
+            (mem-write 32 (+ +io+ #x100000 (* 4 i)) (aref *flat-vertices* i)))
+          (dotimes (i (length *fragment-colour*))
+            (mem-write 32 (+ #xC0020000 (* 4 i)) (aref *fragment-colour* i)))
+          (dotimes (i (length *frame-flat*)) (mem-write 32 (+ +io+ #x9000 (* 4 i)) (aref *frame-flat* i)))
+          (mem-write 32 (+ +control+ 4) #x9000)
+          (mem-write 32 +control+ (frame-flat-end))
+          (count-line "commands 9" (rsx-run r 1000))
+          (count-line "draws 9" (pr-draws p))
+          (show "flat last vertex (32,16)" (host-mtlp-pixel 32 16))
+          (show "shade model" (gfx-ref (rsx-gfx r) raster shade-model))
+          (show "provoking" (gfx-ref (rsx-gfx r) raster provoking-vertex))
           (host-mtlp-dump "present.ppm")
           (present-close))))
   0)

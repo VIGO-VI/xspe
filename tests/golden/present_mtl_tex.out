@@ -52,3 +52,8 @@ commands 8 25
 frames 8 8
 draws 8 8
 two units (32,16) FFFF00FF
+commands 9 17
+draws 9 9
+flat last vertex (32,16) 0000FFFF
+shade model 00000001
+provoking 00000001

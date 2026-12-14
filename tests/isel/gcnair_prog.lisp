@@ -17,10 +17,10 @@
   (logior (ash 0 31) (ash vdst 17) (ash vsrc1 9) src0 (ash op 25)))
 
 (let* ((sh (isa.air:make-air-shader))
-       (words (make-array 4 :element-type 'u32 :initial-element 0))
+       (words (make-array 6 :element-type 'u32 :initial-element 0))
        (covered nil)
        (refused nil))
-  (declare (type (simple-array u32 (4)) words))
+  (declare (type (simple-array u32 (6)) words))
   (dolist (o (isa.gcn::gcn-op-list))
     (let ((name (isa.gcn::gcno-name o))
           (fmt (symbol-name (isa.gcn::gcno-format o))))
@@ -41,11 +41,16 @@
                     (isa.gcn::gcn-op-list))))
     (setq refused (isa.gcn::gcno-name o))
     (setf (aref words 3) (prog-vop1 (isa.gcn::gcno-opcode o) 2 256)))
+  ;; an export: four components of mrt0. This slice does not describe the AIR interface, so it must be
+  ;; refused by name, never emitted wrong
+  (setf (aref words 4) (logior (ash #x3E 26) (ash 1 12) (ash 0 4) #xF)
+        (aref words 5) (logior 0 (ash 1 8) (ash 2 16) (ash 3 24)))
   (isa.air::ais-begin-compute sh)
-  (multiple-value-bind (steps n names) (gcn-air-program sh words 4)
+  (multiple-value-bind (steps n names) (gcn-air-program sh words 6)
     (let ((len (isa.air::ais-finish sh)))
       (format t "covered ~d steps ~d refused ~d named ~s~%" (length covered) steps n
               (mapcar (lambda (x) (string-downcase (symbol-name x))) names))
       (format t "module ~d bytes failed ~d~%" len (isa.air::ais-failed sh))
-      (unless (and (= steps 3) (= n 1) (member refused names :test #'eq) (> len 0))
+      (unless (and (= steps 3) (= n 2) (member refused names :test #'eq)
+                   (member 'isa.gcn::exp names :test #'eq) (> len 0))
         (error "the program did not translate as expected")))))

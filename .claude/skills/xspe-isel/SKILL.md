@@ -96,3 +96,10 @@ ctest --test-dir build -R 'isel_|rec_' -j3 --output-on-failure
 The price of each host form comes from the cost model of the build (`docs/cost.md`): `x86-form-cost`,
 `spv-op-cost`, summed as `cost-units`. The golden files use the default models. A change for speed measures with
 `rec_bench` and a disc run, before and after (`xspe-profile`).
+
+## Prove an emitted type or width by a field
+
+A change that claims to alter a type or a width must be proved by a field. Read the instruction's type
+field (`ash-inst-ty`, `ash-inst-op`) and assert its value. Do not compare the byte length or the bytes
+of a finished module: two widths can give identical bytes, and a comparison of blobs proved nothing
+twice in PR #4 before the type field settled it.

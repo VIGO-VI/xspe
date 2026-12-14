@@ -25,13 +25,19 @@
 ;; the format indices the translator switches on
 (define-build-constant +gcnfmt-exp+ (isa.gcn::gcnf-index (isa.gcn::find-gcn-format 'EXP)))
 (define-build-constant +gcnfmt-mubuf+ (isa.gcn::gcnf-index (isa.gcn::find-gcn-format 'MUBUF)))
-;; the one buffer instruction this slice takes: its two-dword format holds loads and stores alike, so
-;; the opcode is what tells them apart (a store read as a load is a silent wrong result)
-(define-build-constant +gcnair-bufload+
-  (let ((o (find "BUFFER_LOAD_DWORD" (isa.gcn::gcn-op-list)
-                 :key (lambda (x) (string-upcase (symbol-name (isa.gcn::gcno-name x))))
-                 :test #'string=)))
-    (if o (isa.gcn::gcno-index o) -1)))
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun gcnair-op-index (name)
+    "the index opcode NAME decodes to: GCN has no generic instruction list, so its own op list is
+     searched, and -1 says the name is not there"
+    (let ((o (find name (isa.gcn::gcn-op-list)
+                   :key (lambda (x) (string-upcase (symbol-name (isa.gcn::gcno-name x))))
+                   :test #'string=)))
+      (if o (isa.gcn::gcno-index o) -1))))
+
+;; the two buffer instructions this slice takes: their two-dword format holds loads and stores
+;; alike, so the opcode is what tells them apart (a store read as a load is a silent wrong result)
+(define-build-constant +gcnair-bufload+ (gcnair-op-index "BUFFER_LOAD_DWORD"))
+(define-build-constant +gcnair-bufstore+ (gcnair-op-index "BUFFER_STORE_DWORD"))
 ;; S_ENDPGM's opcode: the one instruction that ends a program and emits nothing
 (define-build-constant +gcnair-endpgm+
   (let ((o (find "S_ENDPGM" (isa.gcn::gcn-op-list)
@@ -184,21 +190,28 @@
                (if (= ok 1)
                    (setq outs (+ outs 1))
                    (setq refused (+ refused (gcn-air-refuse 2))))))
-            ((and (= fi +gcnfmt-mubuf+) (= size 2)
-                  (/= (isa.gcn:gcn-decode lo 0) +gcnair-bufload+))
-             (setq refused (+ refused (gcn-air-refuse 4))))
             ((and (= fi +gcnfmt-mubuf+) (= size 2))
-             (let* ((offen (ldb (byte 1 12) lo))
+             (let* ((op (isa.gcn:gcn-decode lo 0))
+                    (offen (ldb (byte 1 12) lo))
                     (hi (aref words (+ k 1)))
-                    (dst (ldb (byte 8 8) hi)))
-               (declare (type u32 offen hi dst))
-               (if (or (= bank 0) (= offen 1))
-                   (setq refused (+ refused (gcn-air-refuse 3)))
-                   (progn
-                     (setf (aref *gcnair-vg* dst)
-                           (isa.air::ais-buffer-load sh bank ety pty
-                                                     (gcnair-buffer-index sh lo hi) 0))
-                     (setq steps (+ steps 1))))))
+                    (field (ldb (byte 8 8) hi)))
+               (declare (type s32 op) (type u32 offen hi field))
+               (cond
+                 ((and (/= op +gcnair-bufload+) (/= op +gcnair-bufstore+))
+                  (setq refused (+ refused (gcn-air-refuse 4))))
+                 ((or (= bank 0) (= offen 1))
+                  (setq refused (+ refused (gcn-air-refuse 3))))
+                 ;; a load's FIELD is the destination register, a store's the value's
+                 ((= op +gcnair-bufload+)
+                  (setf (aref *gcnair-vg* field)
+                        (isa.air::ais-buffer-load sh bank ety pty
+                                                  (gcnair-buffer-index sh lo hi) 0))
+                  (setq steps (+ steps 1)))
+                 (t
+                  (isa.air::ais-buffer-store sh bank ety pty
+                                             (gcnair-buffer-index sh lo hi)
+                                             (gcnair-vgpr sh field) 0)
+                  (setq steps (+ steps 1))))))
             ((and (= size 1) (/= fi +gcnfmt-exp+) (/= fi +gcnfmt-mubuf+)
                   (= (isa.gcn:gcn-decode lo 0) +gcnair-endpgm+))
              (setq k n))                ; S_ENDPGM ends the program: nothing to emit, nothing after

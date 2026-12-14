@@ -21,6 +21,18 @@ if(XSPE_PRESENT)
         ${PROJECT_SOURCE_DIR}/src/sys/ps4/display.lisp ${PROJECT_SOURCE_DIR}/src/sys/ps4/gpu.lisp
         ${ps4_t}/pair.lisp)
 endif()
+# The refusal every host without a PM4 pair makes, live on the Metal device: a draw and a dispatch are
+# counted, with reason 8, and the first of each kind says so once (src/isel/pm4pair.lisp, refusal.lisp)
+if(XSPE_GPU STREQUAL "mtl" AND XSPE_PRESENT_MTL)
+    add_test(NAME ps4_refusal
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/ps4_refusal.rsp -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
+            -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute
+            "-DINPUT=${XSPE_CORE};${XSPE_LIB};${XSPE_AIR};${XSPE_MTL};${XSPE_PRESENT_MTL};${XSPE_ISEL_CORE};${PROJECT_SOURCE_DIR}/src/isel/pm4pair.lisp;${ps4_t}/refusal.lisp"
+            -DEXPECTED=${XSPE_GOLDEN_DIR}/ps4_refusal.out
+            -DACCEPT=${XSPE_ACCEPT} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/ps4_refusal
+            -P ${PROJECT_SOURCE_DIR}/tests/present/mtlgpu.cmake)
+    set_tests_properties(ps4_refusal PROPERTIES LABELS golden RUN_SERIAL TRUE)
+endif()
 if(XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB AND XSPE_PRESENT)
     add_test(NAME ps4_flip
         COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/ps4_flip.rsp -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}

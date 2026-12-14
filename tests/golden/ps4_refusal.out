@@ -1,0 +1,3 @@
+ps4: this build has no PM4 pair for its GPU host: every draw is counted and skipped
+ps4: this build has no PM4 pair for its GPU host: every dispatch is counted and skipped
+draws 0 skips 2 why 8 dskips 1 dwhy 8

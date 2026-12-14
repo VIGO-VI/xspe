@@ -22,7 +22,8 @@
     #:ps4-skip #:*ps4-draws* #:*ps4-skips* #:*ps4-why* #:*ps4-made* #:*ps4-dispatches*)
   (:export #:pm4mtl-draw #:pm4mtl-compute #:*pm4mtl-cs-reason* #:*pm4mtl-cs-size* #:*pm4mtl-stage* #:*pm4mtl-reason* #:*pm4mtl-refused*
            #:*pm4mtl-refused-at* #:*pm4mtl-read-n* #:*pm4mtl-cs-samp-made* #:*pm4mtl-cs-samp-hits*
-           #:*pm4mtl-cs-samp-retired* #:*pm4mtl-cs-samp-freed*))
+           #:*pm4mtl-cs-samp-retired* #:*pm4mtl-cs-samp-freed* #:*pm4mtl-cs-tex-made* #:*pm4mtl-cs-tex-hits*
+           #:*pm4mtl-cs-tex-retired* #:*pm4mtl-cs-tex-freed*))
 
 (in-package :pm4mtl)
 
@@ -136,7 +137,12 @@
 (defvar *pm4mtl-cs-tex* 0 "the cached compute texture's image id, 0 for none")
 (defvar *pm4mtl-cs-texh* 0 "the cached compute texture's handle")
 (defvar *pm4mtl-cs-texdev* 0 "the device the cached texture belongs to")
+(defvar *pm4mtl-cs-texhash* 0 "the content hash of the guest bytes the cached texture holds")
 (defvar *pm4mtl-cs-texvalid* 0 "1 when *PM4MTL-CS-TEX* is a texture of this T#")
+(defvar *pm4mtl-cs-tex-made* 0 "compute textures created")
+(defvar *pm4mtl-cs-tex-hits* 0 "dispatches that reused the cached compute texture")
+(defvar *pm4mtl-cs-tex-retired* 0 "compute textures retired for release after the frames in flight")
+(defvar *pm4mtl-cs-tex-freed* 0 "compute textures released when the presenter closed or its list was full")
 ;; the compute sampler cache: the S# words a sampler was made from, reused across dispatches and
 ;; retired when the S# or the device changes
 (defparameter *pm4mtl-cs-sampkey* (make-array 4 :element-type 'u32 :initial-element 0)
@@ -190,20 +196,28 @@
   "the compute caches start empty: the device is new"
   (declare (type present p) (ignore p))
   (setq *pm4mtl-cs-samp* 0 *pm4mtl-cs-sampdev* 0 *pm4mtl-cs-sampvalid* 0
-        *pm4mtl-cs-tex* 0 *pm4mtl-cs-texh* 0 *pm4mtl-cs-texdev* 0 *pm4mtl-cs-texvalid* 0
+        *pm4mtl-cs-tex* 0 *pm4mtl-cs-texh* 0 *pm4mtl-cs-texdev* 0 *pm4mtl-cs-texhash* 0
+        *pm4mtl-cs-texvalid* 0
         *pm4mtl-cs-samp-made* 0 *pm4mtl-cs-samp-hits* 0 *pm4mtl-cs-samp-retired* 0
-        *pm4mtl-cs-samp-freed* 0)
+        *pm4mtl-cs-samp-freed* 0 *pm4mtl-cs-tex-made* 0 *pm4mtl-cs-tex-hits* 0
+        *pm4mtl-cs-tex-retired* 0 *pm4mtl-cs-tex-freed* 0)
   nil)
 
 (defun present-gpu-close (p)
-  "release the cached compute sampler and forget the compute caches: the device is closing"
+  "release the cached compute sampler and texture and forget the compute caches: the device is
+   closing"
   (declare (type present p))
   (when (and (= *pm4mtl-cs-sampvalid* 1) (/= *pm4mtl-cs-samp* 0)
              (= *pm4mtl-cs-sampdev* (pr-device p)))
     (host-mtlp-release *pm4mtl-cs-samp*)
     (setq *pm4mtl-cs-samp-freed* (+ *pm4mtl-cs-samp-freed* 1)))
+  (when (and (= *pm4mtl-cs-texvalid* 1) (/= *pm4mtl-cs-tex* 0)
+             (= *pm4mtl-cs-texdev* (pr-device p)))
+    (host-mtlp-image-free *pm4mtl-cs-tex*)
+    (setq *pm4mtl-cs-tex-freed* (+ *pm4mtl-cs-tex-freed* 1)))
   (setq *pm4mtl-cs-samp* 0 *pm4mtl-cs-sampdev* 0 *pm4mtl-cs-sampvalid* 0
-        *pm4mtl-cs-tex* 0 *pm4mtl-cs-texh* 0 *pm4mtl-cs-texdev* 0 *pm4mtl-cs-texvalid* 0)
+        *pm4mtl-cs-tex* 0 *pm4mtl-cs-texh* 0 *pm4mtl-cs-texdev* 0 *pm4mtl-cs-texhash* 0
+        *pm4mtl-cs-texvalid* 0)
   nil)
 
 (defun pm4mtl-cs-range (user)
@@ -229,10 +243,10 @@
   (let ((n (isel:ps4-program at *pm4mtl-words*)) (sh *pm4mtl-csh*) (bank 0) (cbank 0) (len 0)
         (pipe 0) (base 0) (cbase 0) (blk 0) (cblk 0) (bytes 0)
         (has-tex 0) (tex-kind 0) (tbank 0) (tsample 0) (sbank 0) (samp 0) (tex 0) (texh 0)
-        (tcode 0) (tmtl 0) (tw 0) (th 0) (tb 0) (taddr 0) (tblk 0) (texkey-same 1))
+        (tcode 0) (tmtl 0) (tw 0) (th 0) (tb 0) (taddr 0) (tblk 0) (texkey-same 1) (thash 0))
     (declare (type u32 n len bank cbank cbase blk cblk bytes has-tex tex-kind tbank tsample sbank
                    tex tcode tmtl tw th tb taddr tblk texkey-same)
-             (type u64 pipe base texh samp) (type isa.air:air-shader sh))
+             (type u64 pipe base texh samp thash) (type isa.air:air-shader sh))
     (setq *pm4mtl-cs-reason* 0 *pm4mtl-cs-size* 0)
     (when (= n 0)
       (setq *pm4mtl-cs-reason* 1)
@@ -317,8 +331,9 @@
          (+ (present-upload-buffer-of p blk) (present-upload-local p blk))
          (+ (present-upload-buffer-of p cblk) (present-upload-local p cblk))))
     ;; the T# at USER 8..15 and the S# at USER 4..7: their gfx units, a Metal texture of the T#'s
-    ;; format, and a sampler. The texture is cached by the T#'s eight words: a later dispatch of
-    ;; the same T# reads what an earlier one wrote, and the guest image is not read again
+    ;; format, and a sampler. The texture is cached by the T#'s eight words and the hash of its
+    ;; guest bytes: a later dispatch of the same T# reads what an earlier one wrote, and a changed
+    ;; guest texture makes a new image and retires the old one
     (when (= isel:*gcnair-used-tex* 1)
       (dotimes (i 8) (setf (aref *pm4mtl-cs-teximg* i) (aref user (+ 8 i))))
       (dotimes (i 4) (setf (aref *pm4mtl-cs-teximg* (+ 8 i)) (aref user (+ 4 i))))
@@ -331,39 +346,57 @@
           (setq *pm4mtl-cs-reason* 13)
           (return-from pm4mtl-compute #xFFFFFFFF))
         (host-mtlp-compute-sampler *pm4mtl-cs-table* 0 samp))
+      (setq tcode (gfx-ref *pm4mtl-cs-texgfx* texture 0 format)
+            tw (gfx-ref *pm4mtl-cs-texgfx* texture 0 width)
+            th (gfx-ref *pm4mtl-cs-texgfx* texture 0 height)
+            taddr (gfx-ref *pm4mtl-cs-texgfx* texture 0 address)
+            tmtl (mtl-format-of tcode :texture))
+      (when (or (= tmtl 0) (= tw 0) (= th 0))
+        (setq *pm4mtl-cs-reason* 10)
+        (return-from pm4mtl-compute #xFFFFFFFF))
+      (setq tb (* (gcn-format-bytes tcode) tw th)
+            thash (present-texture-hash (wrap 32 taddr) tb))
       (unless (and (= *pm4mtl-cs-texvalid* 1) (= *pm4mtl-cs-texdev* (pr-device p)))
         (setq texkey-same 0))
       (dotimes (i 8)
         (when (/= (aref *pm4mtl-cs-texkey* i) (aref user (+ 8 i)))
           (setq texkey-same 0)))
+      (when (/= thash *pm4mtl-cs-texhash*)
+        (setq texkey-same 0))
       (if (= texkey-same 1)
-          (setq tex *pm4mtl-cs-tex* texh *pm4mtl-cs-texh*)
+          (setq tex *pm4mtl-cs-tex* texh *pm4mtl-cs-texh*
+                *pm4mtl-cs-tex-hits* (+ *pm4mtl-cs-tex-hits* 1))
           (progn
-            (setq tcode (gfx-ref *pm4mtl-cs-texgfx* texture 0 format)
-                  tw (gfx-ref *pm4mtl-cs-texgfx* texture 0 width)
-                  th (gfx-ref *pm4mtl-cs-texgfx* texture 0 height)
-                  taddr (gfx-ref *pm4mtl-cs-texgfx* texture 0 address)
-                  tmtl (mtl-format-of tcode :texture))
-            (when (or (= tmtl 0) (= tw 0) (= th 0))
-              (setq *pm4mtl-cs-reason* 10)
-              (return-from pm4mtl-compute #xFFFFFFFF))
-            (setq tex (host-mtlp-texture tw th 1 1 1 tmtl (if (= (logand tex-kind 2) 2) 0 2)))
-            (when (= tex 0)
-              (setq *pm4mtl-cs-reason* 10)
-              (return-from pm4mtl-compute #xFFFFFFFF))
-            (setq texh (host-mtlp-image-handle tex) tb (* (gcn-format-bytes tcode) tw th))
+            ;; room for the guest bytes is tested before the image exists: a refused upload
+            ;; leaves no texture behind
             (present-upload-room p tb)
             (setq tblk (present-align p))
             (when (> (+ tblk tb) (pr-upload-size p))
               (setq *pm4mtl-cs-reason* 11)
               (return-from pm4mtl-compute #xFFFFFFFF))
+            (setq tex (host-mtlp-texture tw th 1 1 1 tmtl (if (= (logand tex-kind 2) 2) 0 2)))
+            (when (= tex 0)
+              (setq *pm4mtl-cs-reason* 10)
+              (return-from pm4mtl-compute #xFFFFFFFF))
+            (setq texh (host-mtlp-image-handle tex))
             (host-mtlp-put-guest (present-upload-local p tblk) taddr tb 0)
             (setf (pr-upload p) (+ tblk tb))
             (host-mtlp-texture-copy tex 0 0 tw th 1 (* tw (gcn-format-bytes tcode))
                                     (present-upload-local p tblk))
+            ;; the image the T# replaced may still be read by a frame in flight: the presenter
+            ;; frees it after those frames, or at once when its list is full
+            (when (and (= *pm4mtl-cs-texvalid* 1) (/= *pm4mtl-cs-tex* 0)
+                       (= *pm4mtl-cs-texdev* (pr-device p)))
+              (if (= (present-retire-image p *pm4mtl-cs-tex*) 1)
+                  (setq *pm4mtl-cs-tex-retired* (+ *pm4mtl-cs-tex-retired* 1))
+                  (progn
+                    (host-mtlp-image-free *pm4mtl-cs-tex*)
+                    (setq *pm4mtl-cs-tex-freed* (+ *pm4mtl-cs-tex-freed* 1)))))
             (dotimes (i 8) (setf (aref *pm4mtl-cs-texkey* i) (aref user (+ 8 i))))
             (setq *pm4mtl-cs-tex* tex *pm4mtl-cs-texh* texh
-                  *pm4mtl-cs-texdev* (pr-device p) *pm4mtl-cs-texvalid* 1))))
+                  *pm4mtl-cs-texdev* (pr-device p) *pm4mtl-cs-texvalid* 1
+                  *pm4mtl-cs-texhash* thash
+                  *pm4mtl-cs-tex-made* (+ *pm4mtl-cs-tex-made* 1)))))
     (present-dispatch p pipe *pm4mtl-cs-table* blk texh 0 0 gx gy gz)
     blk))
 

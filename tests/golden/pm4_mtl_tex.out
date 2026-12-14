@@ -1,2 +1,7 @@
 pm4 tex dword0=#x0000007F sentinel=#xAABBCCDD range=128
+pm4 tex newdword0=#x00000088
+pm4 tex rehit dword0=#x00000066
+pm4 tex rekey2 dword0=#x00000078
 pm4 tex refused=1 reason=2 translator=8 range=0
+pm4 tex cache made=3 hits=3 retired=2
+pm4 tex close freed=1 images-released=2

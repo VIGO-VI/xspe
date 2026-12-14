@@ -22,7 +22,7 @@
     #:present-texture-kind #:present-texture-key #:present-texture-faces
     #:present-texture-shadow-p #:present-texture-bytes #:present-texture-hash
     #:present-texture-control #:present-srgb-by-view
-    #:present-host-block-bytes #:present-convert #:present-key #:present-display-address)
+    #:present-host-block-bytes #:present-convert #:present-display-address)
   (:export
     #:rsxmtl-draw #:rsxmtl-flip #:rsxmtl-sync
     #:present-texture-kind #:present-texture-control #:present-prepare-textures #:present-bind-textures

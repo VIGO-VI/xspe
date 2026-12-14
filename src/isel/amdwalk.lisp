@@ -163,6 +163,22 @@
           ,@(when (find-package :isa.rdna) '((define-rdna-walk-salu)))))
 (define-amd-walk-salu)
 
+(defun gcn-src-field (isa fmt lo hi literal i)
+  "the operand number of source I of an instruction of family FMT, its words LO and HI and its
+   LITERAL: the reading a back end does before it decides what the operand means"
+  (declare (type u32 isa fmt lo hi literal i))
+  (let ((sdwa (amd-isa-case isa #xFFFF (rdna-sdwa-src fmt lo literal i))))
+    (declare (type u32 sdwa))
+    (cond ((/= sdwa #xFFFF) sdwa)                     ; RDNA: SDWA's sources
+          ((or (= fmt (gfmt vop2)) (= fmt (gfmt vopc)))
+           (if (= i 0) (ldb (byte 9 0) lo) (+ 256 (ldb (byte 8 9) lo))))
+          ((= fmt (gfmt vop1)) (ldb (byte 9 0) lo))
+          ((or (= fmt (gfmt vop3a)) (= fmt (gfmt vop3b)))
+           (case i (0 (ldb (byte 9 0) hi)) (1 (ldb (byte 9 9) hi)) (otherwise (ldb (byte 9 18) hi))))
+          ((or (= fmt (gfmt sop2)) (= fmt (gfmt sopc))) (if (= i 0) (ldb (byte 8 0) lo) (ldb (byte 8 8) lo)))
+          ((= fmt (gfmt sop1)) (ldb (byte 8 0) lo))
+          (t 128))))
+
 (defun gw-salu-any (w op lo s0 s1 s0h s1h dst d dh)
   "the ISA's scalar opcode OP run (GW-SALU, GW-SALU-RDNA) -> 1, or 0 when it has no semantics"
   (declare (type gcn-walk w) (type s32 op) (type u32 lo s0 s1 s0h s1h dst d dh))

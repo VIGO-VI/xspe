@@ -11,9 +11,11 @@
 ;;;; lane per word, and a source register is assembled from its words. Measured on the four words of
 ;;;; tests/sys/vita/gxm.s's vertex program: O0 = x, O1 = y, O2 = z, O3 = w, one word each.
 ;;;;
-;;;; This slice translates the copy (VMOV): its plan is the source, so a program of copies writes
-;;;; its banks. Every other instruction is refused by index. The export is the clip position from
-;;;; the OUT bank's first four words; a fragment's export is not here yet.
+;;;; This slice translates the copy (VMOV), whose plan is the source, and the literal (LIMM), whose
+;;;; value is the word's own bits because the cover has no operation for it. Every other instruction
+;;;; is refused by index. A vertex program exports the clip position from the OUT bank's first four
+;;;; words; a fragment exports its colour from the parameter bank at the GXP header's output
+;;;; register, as the SPIR-V pair does (bank PA, or O with NATIVECOLOR, which this slice refuses).
 
 (in-package :isel)
 
@@ -23,6 +25,7 @@
 
 ;; the one instruction this slice translates, by the index USSE-DECODE returns
 (define-build-constant +usseair-vmov+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::vmov)))
+(define-build-constant +usseair-limm+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::limm)))
 
 ;;; ---- the banks: one AIR id per 32-bit word, sixteen banks of 256 ------------------------------
 (defparameter *usseair-bank* (make-array 4096 :element-type 'u32 :initial-element 0))
@@ -71,6 +74,19 @@
     ((<= bank 4) (usseair-v4 sh bank num))
     (t 0)))
 
+(defun usseair-literal (sh w)
+  "the v4f32 whose lanes are W's literal: the encoding carries it in three fields (6 bits at 44,
+   5 at 36, 21 at 0), as the SPIR-V pair builds it"
+  (declare (type isa.air:air-shader sh) (type (unsigned-byte 64) w))
+  (let* ((bits (logior (ash (ldb (byte 6 44) w) 26) (ash (ldb (byte 5 36) w) 21) (ldb (byte 21 0) w)))
+         (v (isa.air::ais-cast sh isa.air::+aty-f32+ isa.air::+cast-bitcast+
+                               (isa.air::ais-const-i32 sh bits)))
+         (vec (isa.air::ais-undef sh isa.air::+aty-v4f32+)))
+    (dotimes (c 4)
+      (setq vec (isa.air::ais-insertelt sh isa.air::+aty-v4f32+ vec v
+                                        (isa.air::ais-const-i32 sh c))))
+    vec))
+
 (defun usseair-store (sh v bank num mask)
   "V's masked lanes into words NUM..NUM+3 of BANK, one component a word"
   (declare (type isa.air:air-shader sh) (type u32 v bank num mask))
@@ -80,11 +96,12 @@
             (isa.air::ais-extractelt sh isa.air::+aty-f32+ v (isa.air::ais-const-i32 sh c)))))
   nil)
 
-(defun usseair-program (sh addr count)
+(defun usseair-program (sh addr count fragment out)
   "translate the COUNT USSE instructions at ADDR into SH's module, which the caller has begun as a
-   stage and whose interface declares the position, and export the clip position from the OUT bank
-   -> the module's length, or 0 when nothing was translated or the program was refused"
-  (declare (type isa.air:air-shader sh) (type u32 addr count))
+   stage and whose interface declares its output, and export it: a fragment's colour from the
+   parameter bank at OUT (the GXP header's output register), a vertex's clip position from the OUT
+   bank -> the module's length, or 0 when nothing was translated or the program was refused"
+  (declare (type isa.air:air-shader sh) (type u32 addr count fragment out))
   (let ((cpu *usseair-cpu*) (o nil) (w 0) (k 0) (bank 0) (num 0) (mask 0) (v 0))
     (declare (type isa.usse:usse cpu) (type (unsigned-byte 64) w) (type s32 k)
              (type u32 bank num mask v))
@@ -95,8 +112,19 @@
         (setq w (mem-read 64 (wrap 32 (+ addr (* 8 pc))) :le)
               k (isa.usse:usse-decode w))
         (cond
-          ((/= k +usseair-vmov+)
+          ((and (/= k +usseair-vmov+) (/= k +usseair-limm+))
            (setq *usseair-why* 2 *usseair-refused-at* pc *usseair-refused* (+ *usseair-refused* 1)))
+          ((= k +usseair-limm+)
+           (isa.usse:usse-reset cpu 0)
+           (isa.usse:usse-execute cpu w)
+           (setq o (isa.usse::usse-ops cpu)
+                 bank (aref (isa.usse::uo-bank o) 0) num (aref (isa.usse::uo-num o) 0)
+                 mask (isa.usse::uo-mask o))
+           (if (or (> bank 4) (/= (aref (isa.usse::uo-type o) 0) 8))
+               (setq *usseair-why* 4 *usseair-refused-at* pc *usseair-refused* (+ *usseair-refused* 1))
+               (progn
+                 (usseair-store sh (usseair-literal sh w) bank num mask)
+                 (setq *usseair-steps* (+ *usseair-steps* 1)))))
           (t
            (isa.usse:usse-reset cpu 0)
            (isa.usse:usse-execute cpu w)
@@ -119,6 +147,8 @@
     (if (or (/= *usseair-why* 0) (= *usseair-steps* 0))
         0
         (progn
-          (setq *usseair-out* (usseair-v4 sh 2 0))
+          (if (= fragment 1)
+              (setq *usseair-out* (usseair-v4 sh 1 out))
+              (setq *usseair-out* (usseair-v4 sh 2 0)))
           (isa.air::ais-out sh 0 *usseair-out*)
           (isa.air::ais-finish sh)))))

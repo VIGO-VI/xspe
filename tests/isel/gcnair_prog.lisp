@@ -51,20 +51,28 @@
   ;; refused by name, never emitted wrong
   (setf (aref words 4) (logior (ash #x3E 26) (ash 1 12) (ash 0 4) #xF)
         (aref words 5) (logior 0 (ash 1 8) (ash 2 16) (ash 3 24)))
-  (isa.air::ais-begin-compute sh)
+  ;; a fragment entry: the interface declares colour 0, so the export has somewhere to go
+  (let ((iface (make-shade-iface)))
+    (declare (type shade-iface iface))
+    (setf (sif-out-used iface) 1)
+    (shade-iface-output iface 0 (gfx-code shade-slot color) 0)
+    (isa.air::ais-begin-fragment sh iface))
   (setq *words* words)
-  (multiple-value-bind (steps n names) (gcn-air-program sh words 6)
+  (multiple-value-bind (steps n names outs) (gcn-air-program sh words 6)
     (let ((len (isa.air::ais-finish sh)))
       (format t "covered ~d steps ~d refused ~d named ~s~%" (length covered) steps n
               (mapcar (lambda (x) (string-downcase (symbol-name x))) names))
-      (format t "module ~d bytes failed ~d~%" len (isa.air::ais-failed sh))
-      ;; the width of what the translator emitted, read from the instruction itself
-      (let ((ty (aref (isa.air::ash-inst-ty sh) (1- (isa.air::ash-inst-n sh)))))
-        (format t "last step type ~d (i32 ~d v4i32 ~d v4f32 ~d)~%"
-                ty isa.air::+aty-i32+ isa.air::+aty-v4i32+ isa.air::+aty-v4f32+)
-        (unless (= ty isa.air::+aty-v4f32+)
-          (error "the export's last instruction is not the RGBA it built")))
-      (unless (and (= steps 3) (= n 1) (member refused names :test #'eq)
+      (format t "outs ~d of ~d module ~d bytes failed ~d~%" outs (isa.air::ash-out-n sh) len (isa.air::ais-failed sh))
+      ;; the export's RGBA instruction, wherever the fragment entry put it
+      (let ((rgba 0))
+        (declare (type u32 rgba))
+        (dotimes (i (isa.air::ash-inst-n sh))
+          (when (= (aref (isa.air::ash-inst-ty sh) i) isa.air::+aty-v4f32+)
+            (setq rgba (+ rgba 1))))
+        (format t "rgba instructions ~d (v4f32 ~d)~%" rgba isa.air::+aty-v4f32+)
+        (unless (>= rgba 1)
+          (error "the export built no RGBA instruction")))
+      (unless (and (= steps 3) (= n 1) (= outs 1) (member refused names :test #'eq)
                    (not (member 'isa.gcn::exp names :test #'eq)) (> len 0))
         (error "the program did not translate as expected")))))
 

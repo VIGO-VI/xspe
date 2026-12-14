@@ -20,6 +20,37 @@
 
 (in-package :isel)
 
+;; The translation's key and its hash are the guest side's: both roles read them (the SPIR-V pair's
+;; module cache, and the Vita machine's own key in guest-gxm.lisp), and a build whose host has no USSE
+;; pair must still load the guest. Moved here from ussespvt.lisp, which keeps its export list.
+;;; ---- the key: what of the patcher's state changes the code ----------------------------------------
+
+(defstruct (usse-shade-key (:conc-name usk-))
+  ;; vertex: the kind each attribute parameter reaches the shader as: 0 floats (the only one done)
+  (attr-kind (make-array 16 :element-type '(unsigned-byte 8) :initial-element 0)
+   :type (simple-array (unsigned-byte 8) (16)))
+  ;; each texture unit's SceGxmTextureFormat (what a read gives)
+  (tex-format (make-array 16 :element-type '(unsigned-byte 32) :initial-element #x0C000000)
+   :type (simple-array (unsigned-byte 32) (16)))
+  (harness 0 :type u1)
+  ;; the presenter reads a pixel's colour in place (VK_KHR_dynamic_rendering_local_read): a program that reads
+  ;; it is translated, else refused (why 33)
+  (local-read 0 :type u1)
+  ;; the depth transform's form (src/isel/gxmvk.lisp): 0 in the program (z' = zscale z + zoffset w), 1 in the
+  ;; viewport's depth range (z as it is, clip z in [-w, w])
+  (depth-form 0 :type u1))
+
+(defun usse-key-hash (k)
+  (declare (type usse-shade-key k))
+  (let ((h #xCBF29CE484222325))
+    (declare (type (unsigned-byte 64) h))
+    (dotimes (i 16)
+      (setq h (wrap 64 (* (logxor h (logior (ash (aref (usk-attr-kind k) i) 32) (aref (usk-tex-format k) i)))
+                          #x100000001B3))))
+    (wrap 64 (* (logxor h (logior (usk-harness k) (ash (usk-local-read k) 1) (ash (usk-depth-form k) 2)))
+                #x100000001B3))))
+
+
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (export '(usse-lane-map usse-lane-map-static usse-static-of usse-lane-kind usse-lane-write usse-lane-leaf-p
             usse-plan-ssa usse-plan-choices))

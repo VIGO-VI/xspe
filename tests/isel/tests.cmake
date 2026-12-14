@@ -1203,3 +1203,25 @@ if("spu" IN_LIST XSPE_GUESTS AND XSPE_ISEL_AIR)
         ${PROJECT_SOURCE_DIR}/src/isel/spuairemit.lisp
         ${CMAKE_CURRENT_LIST_DIR}/spuair_emit.lisp)
 endif()
+
+# The PS4's GCN on the shader ISA, the same two tests as the SPU's: the plans with every covering
+# proved, and the emitter that finishes a module. The pair and both goldens were in the tree and no
+# test named either, so neither had ever run: no configuration has GCN as a guest and AIR as its GPU
+# ISA. The pair needs the two descriptions, not a machine, so it is named here with their files
+# (tests/isa/air runs the same way in every build).
+if(XSPE_GCN AND XSPE_AIR AND EXISTS ${PROJECT_SOURCE_DIR}/src/isel/gcnair.lisp)
+    xspe_eval_test(isel_gcnair ${XSPE_CORE} ${XSPE_GCN} ${XSPE_AIR} ${XSPE_ISEL_CORE}
+        ${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/air.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/guest-gcn.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/gcnair.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/gcnairplan.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/gcnair.lisp)
+    xspe_eval_test(isel_gcnair_emit ${XSPE_CORE} ${XSPE_GCN} ${XSPE_AIR} ${XSPE_ISEL_CORE}
+        ${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/air.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/guest-gcn.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/gcnair.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/gcnairplan.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/gcnair_emit.lisp)
+endif()

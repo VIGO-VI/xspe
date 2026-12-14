@@ -8703,3 +8703,24 @@ code is never translated or copied. Cite the file and the commit.
   and `pipeline_xmb_ribbon_simple.glsl.frag.h`, the height of the strip (`iqhash`, `noise`) and its colour
   0.05. No asset of RetroArch or of libretro/retroarch-assets is used:
   the icons are drawn in code, and the font is the system's.
+
+### Other implementations (facts and ports)
+
+- **[HWFLAT]** RPCS3 pull request #19251, "rsx: Implement flat shading semantics",
+  merged 2026-08-21 as `b97f4bd8da001396e62b5990b6563c929ec4aaa5`, with the
+  `HWTEST` label. A comment on the pull request reports the result from a real
+  PS3: flat-shaded triangles ABC, CAB, BCA give the whole triangle the colour of
+  the last submitted vertex. RPCS3 is GPL-2.0-or-later for reading only: this
+  entry records the behaviour, not its code. Used by `rsx-reset-clip`
+  (`src/isa/rsx/nv4097.lisp`) to set `raster provoking-vertex` to `last-vertex`.
+- **[KOSMICKRISP]** Mesa's KosmicKrisp Vulkan-on-Metal driver, commit
+  `1388ec1b72` (2026-07-22, merge request !43143), Apache-2.0.
+  `src/kosmickrisp/vulkan/kk_cmd_draw.c` (`requires_unroll_flatshade`) and
+  `src/poly/prim.h` (`poly_output_vertex_id_for_topology`) rotate each triangle
+  `[a b c] -> [c a b]` to move the provoking vertex first, because Metal's flat
+  shading takes the first vertex. This is the form the Metal pair uses in
+  `present-upload-indices` (`src/isel/rsxmtl.lisp`).
+- **[MFTS]** Apple Inc. *Metal Feature Set Tables*, 23 October 2026: flat
+  interpolation takes the first vertex (the "provoking vertex"), and "Access to
+  pre-raster per-vertex values" (`vertex_value` in the fragment stage) is an
+  Apple10 and later feature, so it is not available on Apple7 to Apple9.

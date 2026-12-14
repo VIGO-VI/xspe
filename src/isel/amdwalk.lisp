@@ -163,6 +163,14 @@
           ,@(when (find-package :isa.rdna) '((define-rdna-walk-salu)))))
 (define-amd-walk-salu)
 
+(defun gcn-dst-field (fmt lo hi)
+  "the destination register number of an instruction of family FMT, or 255 for one that writes none"
+  (declare (type u32 fmt lo hi))
+  (cond ((or (= fmt (gfmt vop1)) (= fmt (gfmt vop2))) (ldb (byte 8 17) lo))
+        ((or (= fmt (gfmt vop3a)) (= fmt (gfmt vop3b))) (ldb (byte 8 0) hi))
+        ((or (= fmt (gfmt sop1)) (= fmt (gfmt sop2))) (ldb (byte 7 16) lo))
+        (t 255)))
+
 (defun gcn-operand-kind (src half isa literal)
   "SRC's kind and value, packed: the kind in the high 32 bits (0 VGPR, 1 SGPR, 2 constant, 3 VCCZ,
    4 EXECZ, 5 SCC), the value in the low 32 (a register number, or a constant's bits). HALF 1 is the

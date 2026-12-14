@@ -114,3 +114,32 @@
               vs vn (mapcar (lambda (x) (string-downcase (symbol-name x))) vnames) vouts rgba len)
       (unless (and (= vs 1) (= vn 0) (= vouts 1) (>= rgba 1) (> len 0))
         (error "the vertex export did not reach the module")))))
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+;; A MUBUF encoder from the ISA's own tables: the format marker and the opcode field come from the
+;; format, and the decoder checks the result. The fields are positions in the 64-bit instruction, so
+;; VADDR, SRSRC and SOFFSET are bits of the second word.
+(defun enc-mubuf (op vaddr ssrc soffset offset)
+  "the two words of a MUBUF instruction: OP, the VGPR holding the address, the V#'s SGPR, SOFFSET and
+   the 12-bit OFFSET"
+  (declare (type u32 op vaddr ssrc soffset offset))
+  (let* ((f (isa.gcn::find-gcn-format 'MUBUF))
+         (enc (isa.gcn::gcnf-encoding f))
+         (of nil))
+    (declare (type list enc of))
+    (dolist (fld (isa.gcn::gcnf-fields f))
+      (when (string= (symbol-name (first fld)) "OP") (setq of fld)))
+    (values (logior (ash (third enc) (first enc)) (ash op (second of)) offset)
+            (logior vaddr (ash ssrc 16) (ash soffset 24)))))
+
+(let ((o nil))
+  (dolist (x (isa.gcn::gcn-op-list))
+    (when (and (null o) (string= (symbol-name (isa.gcn::gcno-name x)) "BUFFER_LOAD_DWORD"))
+      (setq o x)))
+  (multiple-value-bind (w0 w1) (enc-mubuf (isa.gcn::gcno-opcode o) 0 0 0 16)
+    (let ((back (isa.gcn:gcn-decode w0 w1)))
+      (format t "mubuf ~x ~x decodes to opcode ~d (wanted ~d)~%" w0 w1 back
+              (isa.gcn::gcno-index o))
+      (unless (= back (isa.gcn::gcno-index o))
+        (error "the MUBUF encoder does not decode to the opcode it meant")))))
+)

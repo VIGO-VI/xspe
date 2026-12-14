@@ -56,4 +56,10 @@ commands 9 17
 draws 9 9
 flat last vertex (32,16) 0000FFFF
 shade model 00000001
+commands 10 31
+draws 10 10
+vertex texture level 1 (32,16) FF00FFFF
+vertex skip 0
+vertex vs failures 0
+vertex fs failures 0
 provoking 00000001

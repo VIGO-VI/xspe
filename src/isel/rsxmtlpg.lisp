@@ -60,7 +60,7 @@
           (progn (setq *rsxmtl-prog-fail* 2) 0)
           (let* ((start (mreg NV4097_SET_TRANSFORM_PROGRAM_START))
                  (address (wrap 32 (gfx-ref (rsx-gfx rsx) program (gfx-code shade-stage fragment) identity))))
-            (setq *rsxmtl-mask* (logior (isel::rsx-vp-units (rsx-program rsx) start)
+            (setq *rsxmtl-mask* (logior (ash (isel::rsx-vp-units (rsx-program rsx) start) 16)
                                         (isel::rsx-fp-units address)))
             1))))
 

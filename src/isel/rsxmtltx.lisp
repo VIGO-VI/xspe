@@ -193,9 +193,10 @@
            (when (= slot (tc-count c))
              (setf (tc-count c) (+ (tc-count c) 1)))
            (setf (tc-next c) (mod (+ slot 1) (present-textures)))
+           ;; host-mtlp-texture takes layers before levels: array layers are the faces
            (let ((image (host-mtlp-texture (gfx-ref g texture u width) (gfx-ref g texture u height)
-                                           (gfx-ref g texture u depth) (gfx-ref g texture u levels)
-                                           faces mtlf flags)))
+                                           (gfx-ref g texture u depth) faces
+                                           (gfx-ref g texture u levels) mtlf flags)))
              (setf (aref (tc-address c) slot) address
                    (aref (tc-key c) slot) key
                    (aref (tc-image c) slot) image
@@ -304,16 +305,34 @@
         (present-prepare-unit p g u))))
   nil)
 
+(defparameter *vp-views* (make-array 20 :element-type '(unsigned-byte 64) :initial-element 0)
+  "the vertex table's four texture views at slots 0..3")
+(defparameter *vp-samplers* (make-array 20 :element-type '(unsigned-byte 64) :initial-element 0)
+  "the vertex table's four samplers at slots 0..3")
+
 (defun present-bind-textures (p rsx mask)
-  "bind the fragment units 0..15 through the fragment Metal argument table"
+  "bind the fragment units 0..15 and the vertex units 16..19 through their own tables"
   (declare (type present p) (type rsx rsx) (type u32 mask) (ignore rsx))
-  (let ((c *texcache*) (fs (logand mask #xFFFF)))
-    (declare (type u32 fs))
+  (let ((c *texcache*) (fs (logand mask #xFFFF)) (vs (ash (logand mask #xF0000) -16)))
+    (declare (type u32 fs vs))
     (dotimes (u 16)
       (when (or (= (aref (tc-views c) u) 0) (= (aref (tc-samplers c) u) 0))
         (setq fs (logand fs (lognot (ash 1 u))))))
+    (dotimes (u 4)
+      (let ((g (+ 16 u)))
+        (declare (type u32 g))
+        (if (or (= (aref (tc-views c) g) 0) (= (aref (tc-samplers c) g) 0))
+            (progn
+              (setq vs (logand vs (lognot (ash 1 u))))
+              (setf (aref *vp-views* u) 0 (aref *vp-samplers* u) 0))
+            (setf (aref *vp-views* u) (aref (tc-views c) g)
+                  (aref *vp-samplers* u) (aref (tc-samplers c) g)))))
     (when (/= fs 0)
       (mtl-emit-argument-table *present-arena* (pr-enc p) (pr-arg-table p) fs
                                (tc-views c) (tc-samplers c)
                                (mtl-value MTLRenderStageFragment)))
+    (when (/= vs 0)
+      (mtl-emit-argument-table *present-arena* (pr-enc p) (pr-arg-table-vs p) vs
+                               *vp-views* *vp-samplers*
+                               (mtl-value MTLRenderStageVertex)))
     nil))

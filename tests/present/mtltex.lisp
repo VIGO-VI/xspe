@@ -30,9 +30,32 @@
                                                :src0 (isa.rsx::vp-src-bits :input 0) :end t))
           append (loop for k below 4 collect (ldb (byte 32 (* 32 (- 3 k))) i))))
 
+  (defun vp-vtxl-words ()
+    "the position and the vertex texture fetch at input 3, into output 1"
+    (loop for i in (list (isa.rsx::vp-assemble :vec 'isa.rsx::vmov :vres t :dst 0 :isrc 0
+                                               :src0 (isa.rsx::vp-src-bits :input 0))
+                          (isa.rsx::vp-assemble :vec 'isa.rsx::vtxl :vres t :dst 1 :isrc 3
+                                                :src0 (isa.rsx::vp-src-bits :input 0) :end t))
+          append (loop for k below 4 collect (ldb (byte 32 (* 32 (- 3 k))) i))))
+
   (defun fp-words ()
     (isa.rsx::fp-memory-words (list (isa.rsx::fp-assemble 'isa.rsx::tex :dst 0 :tex 0 :attr 1
                                                           :src0 (isa.rsx::fp-src-bits :input 0) :end t))))
+
+  (defun vtxl-vertex-words (level)
+    "three vertices of 5 words: the position, then u8x4 (0.5, 0.5, 0, level)"
+    (loop for (x y) in '((-1.0 -1.0) (1.0 -1.0) (0.0 1.0))
+          append (list (f32-bits x) (f32-bits y) (f32-bits 0.5) (f32-bits 1.0)
+                       (logior #x80800000 level))))
+
+  (defun fp-vtxl-words ()
+    "unit 0's texel added to the varying: the fragment and the vertex tables in one draw"
+    (isa.rsx::fp-memory-words
+     (list (isa.rsx::fp-assemble 'isa.rsx::tex :dst 0 :tex 0 :attr 1
+                                 :src0 (isa.rsx::fp-src-bits :input 0))
+           (isa.rsx::fp-assemble 'isa.rsx::add :dst 0 :attr 1
+                                 :src0 (isa.rsx::fp-src-bits :temp 0)
+                                 :src1 (isa.rsx::fp-src-bits :input 0) :end t))))
 
   (defun fp-colour-words ()
     (isa.rsx::fp-memory-words (list (isa.rsx::fp-assemble 'isa.rsx::mov :dst 0 :attr 1
@@ -235,6 +258,47 @@
 (define-words *uvs* (uv-words))
 (define-words *fragment-program* (fp-words))
 (define-words *fragment-program-2* (fp2-words))
+(defparameter *frame-i-source*
+  `(;; the vertex shader samples level 1 of vertex texture unit 16; the fragment
+    ;; samples unit 0 and adds the varying, so both stage tables are in one draw
+    (NV4097_SET_COLOR_CLEAR_VALUE #xFF204080)
+    (NV4097_SET_ZSTENCIL_CLEAR_VALUE #xFFFFFF00)
+    (NV4097_SET_CLEAR_RECT_HORIZONTAL ,(ash 64 16) ,(ash 32 16))
+    (NV4097_CLEAR_SURFACE #xF3)
+    ;; fragment texture unit 0: 4 x 4 blue A8R8G8B8 at local 0
+    ((NV4097_SET_TEXTURE_OFFSET 0) 0)
+    ((NV4097_SET_TEXTURE_FORMAT 0) ,(logior 1 8 (ash 2 4) (ash (logior #x85 #x20) 8) (ash 1 16)))
+    ((NV4097_SET_TEXTURE_ADDRESS 0) #x00030303)
+    ((NV4097_SET_TEXTURE_CONTROL0 0) #x80000000)
+    ((NV4097_SET_TEXTURE_CONTROL1 0) #xAAE4)
+    ((NV4097_SET_TEXTURE_FILTER 0) #x01010000)
+    ((NV4097_SET_TEXTURE_IMAGE_RECT 0) ,(logior (ash 4 16) 4))
+    ((NV4097_SET_TEXTURE_CONTROL3 0) 16)
+    ;; vertex texture unit 16: 2 levels, max lod 4, nearest mipmapped
+    ((NV4097_SET_VERTEX_TEXTURE_OFFSET 0) #x1000)
+    ((NV4097_SET_VERTEX_TEXTURE_FORMAT 0) ,(logior 1 8 (ash 2 4) (ash (logior #x85 #x20) 8) (ash 2 16)))
+    ((NV4097_SET_VERTEX_TEXTURE_ADDRESS 0) #x00030303)
+    ((NV4097_SET_VERTEX_TEXTURE_CONTROL0 0) #x80020000)
+    ((NV4097_SET_VERTEX_TEXTURE_FILTER 0) #x01030000)
+    ((NV4097_SET_VERTEX_TEXTURE_IMAGE_RECT 0) ,(logior (ash 4 16) 4))
+    ((NV4097_SET_VERTEX_TEXTURE_CONTROL3 0) 16)
+    (NV4097_SET_TRANSFORM_PROGRAM_LOAD 0)
+    (NV4097_SET_TRANSFORM_PROGRAM ,@(vp-vtxl-words))
+    (NV4097_SET_TRANSFORM_PROGRAM_START 0)
+    (NV4097_SET_VERTEX_ATTRIB_OUTPUT_MASK 3)
+    (NV4097_SET_SHADER_CONTROL #x40)
+    (NV4097_SET_SHADER_PROGRAM #x20001)
+    (NV4097_SET_VERTEX_DATA_ARRAY_OFFSET #x80100000 0 0 #x80100010)
+    (NV4097_SET_VERTEX_DATA_ARRAY_FORMAT #x1442 0 0 #x1444)
+    (NV4097_SET_BEGIN_END 5) (NV4097_DRAW_ARRAYS ,(ash 3 24)) (NV4097_SET_BEGIN_END 0)
+    (GCM_FLIP_COMMAND 0)
+    done
+    (:jump done)))
+
+(define-words *frame-i* (rsx-assemble #xA000 *frame-i-source*))
+(defmacro frame-i-end () (cdr (assoc 'done (rsx-assemble-labels #xA000 *frame-i-source*))))
+(define-words *fragment-vtxl* (fp-vtxl-words))
+(define-words *vtxl-vertices* (vtxl-vertex-words #xFF))
 (define-words *fragment-colour* (fp-colour-words))
 (define-words *frame-flat* (rsx-assemble #x9000 *frame-flat-source*))
 (defmacro frame-flat-end () (cdr (assoc 'done (rsx-assemble-labels #x9000 *frame-flat-source*))))
@@ -387,6 +451,29 @@
           (count-line "draws 9" (pr-draws p))
           (show "flat last vertex (32,16)" (host-mtlp-pixel 32 16))
           (show "shade model" (gfx-ref (rsx-gfx r) raster shade-model))
+          ;; fragment texture unit 0 at local 0: 4 x 4 blue A8R8G8B8
+          (dotimes (i 16) (mem-write 32 (+ +local+ (* 4 i)) #xFF0000FF))
+          ;; the vertex texture unit 16 at local + 0x1000: 4 x 4 A8R8G8B8 with two levels and
+          ;; a 16-byte pitch: level 0 green (4 rows of 16), level 1 red (2 rows of 2 texels in
+          ;; the same 16-byte pitch, at + 0x40)
+          (dotimes (i 16) (mem-write 32 (+ +local+ #x1000 (* 4 i)) #xFF00FF00))
+          (dotimes (i 4)
+            (mem-write 32 (+ +local+ #x1040 (* 16 (floor i 2)) (* 4 (mod i 2))) #xFFFF0000))
+          (dotimes (i (length *fragment-vtxl*))
+            (mem-write 32 (+ #xC0020000 (* 4 i)) (aref *fragment-vtxl* i)))
+          ;; three vertices at +io+ #x100000, 20 bytes each: the position, then the u8x4
+          ;; attribute 3 = the coordinates (0.5, 0.5, 0) and the level byte in w (0xFF = 1.0)
+          (dotimes (i (length *vtxl-vertices*))
+            (mem-write 32 (+ +io+ #x100000 (* 4 i)) (aref *vtxl-vertices* i)))
+          (dotimes (i (length *frame-i*)) (mem-write 32 (+ +io+ #xA000 (* 4 i)) (aref *frame-i* i)))
+          (mem-write 32 (+ +control+ 4) #xA000)
+          (mem-write 32 +control+ (frame-i-end))
+          (count-line "commands 10" (rsx-run r 1000))
+          (count-line "draws 10" (pr-draws p))
+          (show "vertex texture level 1 (32,16)" (host-mtlp-pixel 32 16))
+          (count-line "vertex skip" (wrap 32 (aref (pr-skip-why p) 4)))
+          (count-line "vertex vs failures" *rsxmtl-vs-failures*)
+          (count-line "vertex fs failures" *rsxmtl-fs-failures*)
           (show "provoking" (gfx-ref (rsx-gfx r) raster provoking-vertex))
           (host-mtlp-dump "present.ppm")
           (present-close))))

@@ -31,3 +31,7 @@ quad (63,31) 00FF00FF
 immediate quad (32,28) 0000FFFF
 immediate quad (24,31) 0000FFFF
 clear (22,28) 204080FF
+no write-back 0
+guest (4,4) 00 00 FF FF
+guest (40,20) 80 40 20 FF
+guest (56,28) 00 FF 00 FF

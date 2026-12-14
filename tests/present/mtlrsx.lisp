@@ -101,6 +101,15 @@
   (host-write-hex x 8)
   (host-newline))
 
+(defun show-bytes (label ea)
+  "the four guest bytes at EA, in memory order: a colour the test knows, from guest memory"
+  (declare (type (unsigned-byte 32) ea))
+  (host-write-string label)
+  (dotimes (i 4)
+    (host-write-string " ")
+    (host-write-hex (host-mem-read8 (+ ea i)) 2))
+  (host-newline))
+
 (defun count-line (label x)
   (declare (type (unsigned-byte 32) x))
   (host-write-string label)
@@ -155,6 +164,11 @@
           (show "immediate quad (32,28)" (host-mtlp-pixel 32 28))
           (show "immediate quad (24,31)" (host-mtlp-pixel 24 31))
           (show "clear (22,28)" (host-mtlp-pixel 22 28))
+          ;; the same pixels again, read from guest memory as 4 bytes in memory order: the write-back
+          (count-line "no write-back" *present-mtl-no-write-back*)
+          (show-bytes "guest (4,4)" (+ (present-display-address r) (* (+ (* 4 64) 4) 4)))
+          (show-bytes "guest (40,20)" (+ (present-display-address r) (* (+ (* 20 64) 40) 4)))
+          (show-bytes "guest (56,28)" (+ (present-display-address r) (* (+ (* 28 64) 56) 4)))
           (host-mtlp-dump "present.ppm")
           (present-close))))
   0)

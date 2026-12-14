@@ -33,6 +33,19 @@ if(XSPE_GPU STREQUAL "mtl" AND XSPE_PRESENT_MTL)
             -P ${PROJECT_SOURCE_DIR}/tests/present/mtlgpu.cmake)
     set_tests_properties(ps4_refusal PROPERTIES LABELS golden RUN_SERIAL TRUE)
 endif()
+# The command side: a GCN program's draw through the Metal pair, one point at the centre of a blue
+# target, one red pixel (src/isel/pm4mtl.lisp, tests/present/pm4mtl.lisp). A module that builds but
+# never draws leaves the pixel blue, so the pixel is the evidence.
+if(XSPE_GPU STREQUAL "mtl" AND XSPE_PRESENT_MTL)
+    add_test(NAME pm4_mtl_draw
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/pm4_mtl_draw.rsp -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
+            -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute
+            "-DINPUT=${XSPE_CORE};${XSPE_LIB};${XSPE_GCN};${XSPE_PM4};${XSPE_AIR};${XSPE_MTL};${XSPE_PRESENT_MTL};${XSPE_ISEL_CORE};${PROJECT_SOURCE_DIR}/src/isel/amddec.lisp;${PROJECT_SOURCE_DIR}/src/isel/gcnwalk.lisp;${PROJECT_SOURCE_DIR}/src/isel/amdwalk.lisp;${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp;${PROJECT_SOURCE_DIR}/src/isel/air.lisp;${PROJECT_SOURCE_DIR}/src/isel/guest-gcn.lisp;${PROJECT_SOURCE_DIR}/src/isel/gcnair.lisp;${PROJECT_SOURCE_DIR}/src/isel/gcnairplan.lisp;${PROJECT_SOURCE_DIR}/src/isel/gcnairt.lisp;${PROJECT_SOURCE_DIR}/src/isel/guest-pm4.lisp;${PROJECT_SOURCE_DIR}/src/isel/pm4pair.lisp;${PROJECT_SOURCE_DIR}/src/isel/pm4mtl.lisp;${PROJECT_SOURCE_DIR}/tests/present/pm4mtl.lisp"
+            -DEXPECTED=${XSPE_GOLDEN_DIR}/pm4_mtl_draw.out
+            -DACCEPT=${XSPE_ACCEPT} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/pm4_mtl_draw
+            -P ${PROJECT_SOURCE_DIR}/tests/present/mtlgpu.cmake)
+    set_tests_properties(pm4_mtl_draw PROPERTIES LABELS golden RUN_SERIAL TRUE)
+endif()
 if(XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB AND XSPE_PRESENT)
     add_test(NAME ps4_flip
         COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/ps4_flip.rsp -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}

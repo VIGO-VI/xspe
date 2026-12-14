@@ -11,8 +11,35 @@
 
 (in-package :isel)
 
+;; The two a pair reads at run time, so they are top level: a value that only exists inside
+;; EVAL-WHEN is absent from the emitted kit.
+(defun ps4-program-address (lvp pgm)
+  "the guest address of the program whose low/high registers start at PGM: LO's [31:8] and HI's
+   [7:0] form the address's [39:8]"
+  (declare (type isa.pm4:lvp lvp) (type u32 pgm))
+  (wrap 32 (ash (logior (isa.pm4:pm4-reg lvp pgm)
+                        (ash (ldb (byte 8 0) (isa.pm4:pm4-reg lvp (+ pgm 1))) 32))
+                8)))
+
+(defun ps4-program (address buf)
+  "the words of the program at ADDRESS, up to and including S_ENDPGM, into BUF -> their count, or 0
+   when BUF is too small or the program does not end"
+  (declare (type u32 address) (type (simple-array u32 (1024)) buf))
+  (let ((n 0) (stop 0))
+    (declare (type u32 n stop))
+    (when (= address 0) (return-from ps4-program 0))
+    (dotimes (k (length buf))
+      (when (= stop 0)
+        (let ((w (mem-read 32 (wrap 32 (+ address (* 4 k))) :le)))
+          (declare (type u32 w))
+          (setf (aref buf k) w)
+          (setq n (+ n 1))
+          (when (= w #xBF810000) (setq stop 1)))))
+    (if (= stop 0) 0 n)))
+
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (export '(*vs-walk* *ps-walk* *cs-walk* *xl* *ps4-failed-op* ps4-walk ps4-index ps4-translate))
+  (export '(*vs-walk* *ps-walk* *cs-walk* *xl* *ps4-failed-op* ps4-walk ps4-index ps4-translate
+            ps4-program-address ps4-program))
 
   (defparameter *vs-walk* (make-gcn-walk :stage 0))
   (defparameter *ps-walk* (make-gcn-walk :stage 1))
@@ -23,9 +50,7 @@
     "walk the program whose address register is PGM with the user data from register USER (NUSER
      of them: the SGPRs after them 0, a compute program's workgroup ids) -> 1 or 0"
     (declare (type isa.pm4:lvp lvp) (type gcn-walk w) (type u32 pgm user nuser))
-    (let ((address (wrap 32 (ash (logior (isa.pm4:pm4-reg lvp pgm)
-                                        (ash (ldb (byte 8 0) (isa.pm4:pm4-reg lvp (+ pgm 1))) 32))
-                                 8))))
+    (let ((address (ps4-program-address lvp pgm)))
       (when (= address 0) (return-from ps4-walk 0))
       (dotimes (i 16)
         (let ((v (if (< i nuser) (isa.pm4:pm4-reg lvp (+ user i)) 0)))

@@ -20,7 +20,7 @@
   ;; the half of the pair that no host owns (pm4pair.lisp): the counts and the skip
   (:import-from :pm4pair
     #:ps4-skip #:*ps4-draws* #:*ps4-skips* #:*ps4-why* #:*ps4-made* #:*ps4-dispatches*)
-  (:export #:pm4mtl-draw #:pm4mtl-compute #:*pm4mtl-cs-reason* #:*pm4mtl-stage* #:*pm4mtl-reason* #:*pm4mtl-refused*
+  (:export #:pm4mtl-draw #:pm4mtl-compute #:*pm4mtl-cs-reason* #:*pm4mtl-cs-size* #:*pm4mtl-stage* #:*pm4mtl-reason* #:*pm4mtl-refused*
            #:*pm4mtl-refused-at* #:*pm4mtl-read-n*))
 
 (in-package :pm4mtl)
@@ -114,30 +114,50 @@
 
 ;;; ---- compute -----------------------------------------------------------------------------------
 ;;; A kernel is the same path with no export: its program is translated from the CS registers, its
-;;; pipeline is cs_main, and its V#'s buffer is uploaded for the slice the kernel writes. This
-;;; slice uploads PM4MTL-CS-BYTES from the descriptor's base, for a caller that reads the slice
-;;; back; sizing it from the descriptor's NUM_RECORDS is the next.
+;;; pipeline is cs_main, and its V#'s buffer is uploaded for the range the descriptor declares,
+;;; NUM_RECORDS times STRIDE, for a caller that reads the slice back. A range beyond
+;;; PM4MTL-CS-MAX is refused by name: the upload ring is not the place for a whole game buffer.
 
 (defparameter *pm4mtl-csh* (isa.air:make-air-shader) "the compute stage's module under construction")
 (defparameter *pm4mtl-cs-user* (make-array 16 :element-type 'u32 :initial-element 0))
 (defparameter *pm4mtl-cs-table* 0 "the compute argument table: one buffer, no textures")
 (defvar *pm4mtl-cs-dev* 0 "the device the table belongs to: a reopened presenter makes another")
-(defparameter *pm4mtl-cs-bytes* 4096 "the slice of a V#'s buffer this slice uploads")
+(defparameter *pm4mtl-cs-max* (* 16 1024 1024)
+  "the largest V# range one dispatch uploads: PS4-CS-DATA's ceiling for the same copy, in pm4vkwg")
+(defvar *pm4mtl-cs-size* 0 "the last kernel's uploaded byte range")
 (defvar *pm4mtl-cs-reason* 0
   "why the last kernel did not run: 1 no program, 2 an instruction was refused, 3 the module did
-   not finish, 4 the library or the pipeline did not build, 5 no argument table; 0 when it ran")
+   not finish, 4 the library or the pipeline did not build, 5 no argument table, 6 the V#'s byte
+   range is empty, malformed or beyond PM4MTL-CS-MAX, 7 the upload ring has no room; 0 when it ran")
+
+(defun pm4mtl-cs-range (user)
+  "the byte range of the V# in USER: word 2's NUM_RECORDS times word 1's STRIDE -> its bytes, or 0
+   when the range is empty, the stride is 0, or it is larger than PM4MTL-CS-MAX"
+  (declare (type (simple-array u32 (16)) user))
+  (let* ((stride (logand (ash (aref user 1) -16) #x3FFF))
+         (records (aref user 2))
+         (bytes 0))
+    (declare (type u32 stride records bytes))
+    (when (and (> stride 0) (> records 0) (<= records (floor *pm4mtl-cs-max* stride)))
+      (setq bytes (* records stride)))
+    bytes))
 
 (defun pm4mtl-compute (p at user gx gy gz)
   "the kernel at AT, its sixteen user SGPR words USER, over GX x GY x GZ groups of 8 x 8: the V#'s
-   buffer (USER word 0 is its base) uploaded and bound -> the upload offset of its slice, which
-   PRESENT-UPLOAD-LOCAL reads back, or #xFFFFFFFF when it did not run"
+   buffer (word 0 its base, word 1 its stride, word 2 its NUM_RECORDS) uploaded and bound -> the
+   upload offset of its range, which PRESENT-UPLOAD-LOCAL reads back, or #xFFFFFFFF when it did not
+   run (the reason is in *PM4MTL-CS-REASON*, the last range in *PM4MTL-CS-SIZE*)"
   (declare (type present p) (type u32 at gx gy gz) (type (simple-array u32 (16)) user))
   (let ((n (isel:ps4-program at *pm4mtl-words*)) (sh *pm4mtl-csh*) (bank 0) (len 0)
-        (pipe 0) (base 0) (blk 0))
-    (declare (type u32 n len bank blk) (type u64 pipe base) (type isa.air:air-shader sh))
-    (setq *pm4mtl-cs-reason* 0)
+        (pipe 0) (base 0) (blk 0) (bytes 0))
+    (declare (type u32 n len bank blk bytes) (type u64 pipe base) (type isa.air:air-shader sh))
+    (setq *pm4mtl-cs-reason* 0 *pm4mtl-cs-size* 0)
     (when (= n 0)
       (setq *pm4mtl-cs-reason* 1)
+      (return-from pm4mtl-compute #xFFFFFFFF))
+    (setq bytes (pm4mtl-cs-range user))
+    (when (= bytes 0)
+      (setq *pm4mtl-cs-reason* 6)
       (return-from pm4mtl-compute #xFFFFFFFF))
     (dotimes (i 16) (setf (aref isel:*gcnair-user* i) (aref user i)))
     (isa.air::ais-begin-compute sh)
@@ -162,11 +182,15 @@
       (setq *pm4mtl-cs-reason* 5)
       (return-from pm4mtl-compute #xFFFFFFFF))
     (present-frame p)
-    (present-upload-room p *pm4mtl-cs-bytes*)
+    (present-upload-room p bytes)
     (setq blk (present-align p))
+    (when (> (+ blk bytes) (pr-upload-size p))
+      (setq *pm4mtl-cs-reason* 7)
+      (return-from pm4mtl-compute #xFFFFFFFF))
     (setq base (aref user 0))   ; the V#'s base is its first word; word 1 holds the stride
-    (host-mtlp-put-guest (present-upload-local p blk) base *pm4mtl-cs-bytes* 0)
-    (setf (pr-upload p) (+ blk *pm4mtl-cs-bytes*))
+    (host-mtlp-put-guest (present-upload-local p blk) base bytes 0)
+    (setf (pr-upload p) (+ blk bytes)
+          *pm4mtl-cs-size* bytes)
     (present-dispatch p pipe *pm4mtl-cs-table* blk 0 0 0 gx gy gz)
     blk))
 

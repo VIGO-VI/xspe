@@ -1,1 +1,3 @@
-pm4 compute block=1 dword0=#xCAFEF00D dword16=#xCAFEF00D sentinel=#xAABBCCDD reason=0
+pm4 compute range=128 dword0=#xCAFEF00D dword16=#xCAFEF00D sentinel=#xAABBCCDD
+pm4 compute last=#xCAFEF00D range=128
+pm4 compute refused=1 reason=6 range=0

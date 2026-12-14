@@ -1240,6 +1240,22 @@ if(XSPE_GCN AND XSPE_AIR AND EXISTS ${PROJECT_SOURCE_DIR}/src/isel/gcnair.lisp)
         ${CMAKE_CURRENT_LIST_DIR}/gcnair_emit.lisp)
 endif()
 
+# The GCN program translator's first slice: a straight-line program's steps into an AIR module, from
+# the plans gcnair made, with one op refused by name. No machine and no device.
+if(XSPE_GCN AND XSPE_AIR AND EXISTS ${PROJECT_SOURCE_DIR}/src/isel/gcnairt.lisp)
+    xspe_eval_test(isel_gcnair_prog ${XSPE_CORE} ${XSPE_GCN} ${XSPE_AIR} ${XSPE_ISEL_CORE}
+        ${PROJECT_SOURCE_DIR}/src/isel/amddec.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/gcnwalk.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/amdwalk.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/air.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/guest-gcn.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/gcnair.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/gcnairplan.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/gcnairt.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/gcnair_prog.lisp)
+endif()
+
 # The Vita's USSE on the shader ISA, on the same terms: the pair's sources and both goldens were in
 # the tree, and no configuration loads USSE with AIR (the Vita declares vk only), so neither test
 # had run. It needs USSE's and AIR's descriptions, not a machine.

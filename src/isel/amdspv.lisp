@@ -50,8 +50,6 @@
 
 ;;; ---- the ISAs ------------------------------------------------------------------------------------------
 
-(defconstant +amd-gfx7+ 0)          ; GCN 2 (Sea Islands): src/isa/gcn
-(defconstant +amd-gfx10+ 1)         ; RDNA: src/isa/rdna
 
 ;;; ---- the translator's state (the run-time part is amdspvt.lisp) ------------------------------------
 

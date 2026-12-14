@@ -51,7 +51,8 @@ tracker or a gist.
 
 The hold has one directory for each specification, with the id `WR-<n>`:
 
-- the brief: the source, the exact version, the licence, the question and the date.
+- the brief: the source, the exact version, the licence, the basis on which the owner holds it, the question and the
+  date.
 - the specification: the numbered requirements, the golden results and the cost budget.
 - the attestation: your statement, the version that you read, and the date.
 - the mapping: the two build hashes and which is which.

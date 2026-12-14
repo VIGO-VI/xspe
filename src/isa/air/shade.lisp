@@ -151,6 +151,7 @@
 (defconstant +ax-sample1d+ 34)
 (defconstant +ax-sample2d-bias+ 35)
 (defconstant +ax-sample2d-grad+ 36)
+;; not an AIR name: Air spells explicit lod as air.sample_texture_2d with the lod flag set
 (defconstant +ax-sample2d-lod+ 37)
 (defconstant +ax-sample3d+ 38)
 (defconstant +ax-sample-cube+ 39)
@@ -548,6 +549,19 @@
                       tex-param samp-param coords-v2f32 c1 z2 c0 zf zf zi)))
     (ais-extractval sh +aty-v4f32+ v 0)))
 
+(defun ais-sample-lod (sh tex-param samp-param coords-v2f32 lod-f32)
+  "the 2D texel of TEX-PARAM at COORDS at explicit level LOD-F32"
+  (declare (type air-shader sh) (type u32 tex-param samp-param coords-v2f32 lod-f32))
+  ;; Air has no air.sample_texture_2d_lod: an explicit-lod 2D sample is air.sample_texture_2d
+  ;; with the second i1 true and the level in the first float ([AIRSPEC])
+  (let* ((c1 (ais-const-i1 sh 1))
+         (z2 (ais-const-add sh +ac-null+ +aty-v2i32+ 0 0 0 0))
+         (zf (ais-const-f32 sh 0))
+         (zi (ais-const-i32 sh 0))
+         (v (ais-call sh +ax-sample2d-v4f32+ *air-sample-struct-ty* 9
+                      tex-param samp-param coords-v2f32 c1 z2 c1 lod-f32 zf zi)))
+    (ais-extractval sh +aty-v4f32+ v 0)))
+
 (defun ais-kill (sh)
   (declare (type air-shader sh))
   (ais-call sh +ax-discard+ +aty-void+ 0 0 0 0 0))
@@ -608,6 +622,19 @@
     (when (> (aref (sif-bank-size iface) b) 0)
       (setf (aref (ash-bank-handle sh) b)
             (ais-add-param sh +ap-buf-const+ +aty-ptr-v4f32-const+ (+ +air-param-bank-base+ b) 0))))
+  ;; a vertex texture unit U >= 16 (the RSX's 16..19) takes the slot U - 16, so the
+  ;; four vertex samplers sit at 0..3; a unit below 16 keeps its own slot
+  (dotimes (u 20)
+    (when (logbitp u (sif-sampler-used iface))
+      (let ((dim (aref (sif-sampler-dim iface) u)))
+        (declare (type u8 dim))
+        (when (= dim (gfx-code shade-dim dim-2d))
+          (let ((slot (if (>= u +air-param-bank-base+) (- u +air-param-bank-base+) u)))
+            (declare (type u32 slot))
+            (setf (aref (ash-tex-handle sh) u)
+                  (ais-add-param sh +ap-tex2d-sample+ +aty-ptr-i32-dev+ slot 0)
+                  (aref (ash-samp-handle sh) u)
+                  (ais-add-param sh +ap-sampler+ +aty-ptr-i8-const+ slot 0)))))))
   (dotimes (s (shade-slots))
     (when (logbitp s (sif-out-used iface))
       (let ((kind (aref (sif-out-kind iface) s))

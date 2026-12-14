@@ -1189,6 +1189,14 @@ if(XSPE_ISEL_AIR)
         ${PROJECT_SOURCE_DIR}/src/isel/rsxairemit.lisp
         ${PROJECT_SOURCE_DIR}/src/isel/rsxairt.lisp
         ${CMAKE_CURRENT_LIST_DIR}/rsxairtx.lisp)
+    xspe_eval_test(isel_rsxairtv ${XSPE_CORE} ${XSPE_RSX} ${XSPE_SPIRV} ${XSPE_AIR} ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV} ${XSPE_ISEL_AIR}
+        ${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/guest-rsx.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/rsxspv.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/rsxair.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/rsxairemit.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/rsxairt.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/rsxairtv.lisp)
     xspe_eval_test(isel_rsxairtiles ${XSPE_CORE} ${XSPE_RSX} ${XSPE_SPIRV} ${XSPE_AIR} ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV} ${XSPE_ISEL_AIR}
         ${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp
         ${PROJECT_SOURCE_DIR}/src/isel/guest-rsx.lisp

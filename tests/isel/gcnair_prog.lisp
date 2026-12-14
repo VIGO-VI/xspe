@@ -51,6 +51,10 @@
       (format t "covered ~d steps ~d refused ~d named ~s~%" (length covered) steps n
               (mapcar (lambda (x) (string-downcase (symbol-name x))) names))
       (format t "module ~d bytes failed ~d~%" len (isa.air::ais-failed sh))
+      ;; the width of what the translator emitted, read from the instruction itself
+      (let ((ty (aref (isa.air::ash-inst-ty sh) (1- (isa.air::ash-inst-n sh)))))
+        (format t "last step type ~d (i32 ~d v4i32 ~d v4f32 ~d)~%"
+                ty isa.air::+aty-i32+ isa.air::+aty-v4i32+ isa.air::+aty-v4f32+))
       (unless (and (= steps 3) (= n 2) (member refused names :test #'eq)
                    (member 'isa.gcn::exp names :test #'eq) (> len 0))
         (error "the program did not translate as expected")))))

@@ -205,8 +205,8 @@ request. The hold is private, and the owner produces it under a protective order
 
 ## Checklist
 
-A reviewer checks every item. An adversarial subagent can uncheck an item. An uncheck names the item, the file and the
-line, and the reason. The work continues until the list is full, or the owner records a named exception.
+A reviewer checks every item. An uncheck names the item, the file and the line, and the reason. The work continues
+until the list is full, or the owner records a named exception.
 
 - [ ] The basis covers read, run and use, and the brief holds it.
 - [ ] The licence of the artifact forbids the direct path. A permissive licence or a public document stops the method

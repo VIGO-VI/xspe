@@ -42,7 +42,7 @@ You saw the reference, so you cannot review this topic. The work waits, or the o
 ## The checklist
 
 You can uncheck an item of `white-room`, "Checklist". Give the item, the file and the line, and the reason. The work
-continues until the list is full. An adversarial subagent can do the same.
+continues until the list is full.
 
 ## The record
 

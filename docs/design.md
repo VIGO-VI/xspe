@@ -8,7 +8,6 @@
 * [Guest addresses on a 32-bit host](#guest-addresses-on-a-32-bit-host)
   * [The PS3 on a 32-bit host](#the-ps3-on-a-32-bit-host)
   * [The PS3 on 32-bit Windows](#the-ps3-on-32-bit-windows)
-* [The web platform](#the-web-platform)
 * [Layout](#layout)
 
 xspe is a kit for emulators ([why.md](why.md) says what it is for,
@@ -318,88 +317,6 @@ an exception that nothing handles; a kit ended from outside (its process
 terminated) leaves them, and the next run is refused, naming what holds
 the region, until they are released. A state is not saved or loaded in
 the regions layout on Windows yet.
-
-## The web platform
-
-Direction, not done: xspe as a WebAssembly module in a browser (and in a
-native WASM/WebGPU runtime), with WebGPU for the picture and WGSL for its
-shaders. The description does not change. The web platform is another set
-of hosts and resolutes, and the solver chooses them as it chooses any
-other ([direction.md](direction.md)).
-
-**A web application, not a widget.** Direction: the target is a web
-application served from its own origin (a PWA), not a library that
-another page embeds. The page can then be cross-origin isolated, run the
-kit in a Web Worker with `OffscreenCanvas`, keep its data in OPFS or
-IndexedDB, and use `SharedArrayBuffer` for the thread machinery. Some
-embeddability is given up for that authority.
-
-The platform sets constraints that a build cannot choose away:
-
-- **WebGPU only, no WebGL.** WebGL has no compute shaders, and the
-  presenter needs them ([WEBGPU], [WGSL]).
-- **WGSL only for shaders.** WebGPU takes a shader only as WGSL, so the
-  abstract graphics state will be emitted as WGSL. No shader source in
-  another language will go into a web build ([WGSL]).
-- **W^X.** A browser refuses memory that is both writable and executable,
-  so a web build has no native RWX JIT arena. The recompiler will emit a
-  `WebAssembly.Module` and instantiate it: the generated WASM is the
-  host code ([WASM2], [WASM3]).
-- **Cross-origin isolation.** `SharedArrayBuffer`, which the thread
-  machinery needs, is available only to a cross-origin isolated page. A
-  page that serves xspe must be served with `Cross-Origin-Opener-Policy:
-  same-origin` and `Cross-Origin-Embedder-Policy: require-corp`
-  ([HTML], `#cross-origin-opener-policies`, `#coep`).
-- **IEEE 754, as the specifications define it.** WebAssembly gives
-  nondeterministic NaN payloads and exact rounding for its arithmetic,
-  and WGSL fixes the accuracy, the reassociation and the conversions of
-  floating point ([WASM2] 4.3, [WGSL] 15.7). A web build must use the
-  descriptions' IEEE primitives, never a host FPU's excess precision,
-  flush-to-zero or denormals-are-zero. `f16` is used only when the
-  optional `shader-f16` feature is present, and the abstract float type
-  decides where a constant is `f32` or `f16` ([WGSL]).
-- **Capability-based host calls.** The WASM machine's host interface
-  (`src/sys/wasm`, direction) is a subset of WASI. A module starts with no ambient
-  authority, and the host grants each capability (files, network,
-  clocks, randomness) explicitly. A run will get only the authority it
-  needs ([WASI]).
-
-**The lowest layer.** A page has no GPU API below WebGPU, so WebGPU is the
-floor there. Outside a browser, a native WASM/WebGPU runtime carries the
-same WGSL to the lowest native GPU API it offers (Vulkan, Metal or
-Direct3D 12), and xspe's native presenters already address those APIs
-directly. A web build never targets a convenience layer above WebGPU,
-such as WebGL or a 2D canvas. On the CPU side it will emit the core
-module directly, not JavaScript glue.
-
-**Host and guest are roles.** WebAssembly and WebGPU are not the web's
-alone. A native program uses WebGPU through Dawn or wgpu-native, and a
-WebAssembly runtime (Wasmtime, or a browser) can drive a native GPU API.
-Direction: a build will choose a CPU host (a native ISA or WASM) and a
-GPU host (a native API or WebGPU) independently, so native CPU with
-WebGPU, WASM with a native GPU, WASM with WebGPU, and native with native
-are all pairings. The solver pairs them as it pairs any other ISAs.
-
-**Validation, one level per fact.** Direction, not done: each layer is
-checked by a tool that is independent of the description at its own
-level. The emitted WASM module is checked by a separate grammar and
-validator ([WABT], [WASMTOOLS]) and run on a native runtime
-([WASMTIME]). The WGSL shader is checked by Tint and Naga ([DAWN],
-[WGPU]). The webgpu.h ABI is checked by its layout for wasm32 (ILP32) and
-native (LP64) ([WEBGPUHEADERS]). The whole is checked by a framebuffer
-differential across the GPU backends. These tools are the web target's
-toolchain, as the Metal tools are the AIR target's.
-
-The reference point for emulation in the browser is Ruffle
-([RUFFLE]), a Flash player in Rust and WebAssembly. xspe describes Flash
-as ISAs too (src/isa/avm1, src/isa/avm2), so a Flash title is not tied to
-the web: the solver can pair it with any host, a native CPU, a GPU or
-another console. The web target aims to be faster and to grant less
-authority than Ruffle on its own ground, WebGPU and WebAssembly, by
-staying lower in the stack (WebGPU compute and WGSL, and a core WASM
-module emitted by the recompiler) and by taking only the WASI
-capabilities a run needs. On a native host, where Ruffle has no answer,
-the gap should be wider.
 
 ## Layout
 

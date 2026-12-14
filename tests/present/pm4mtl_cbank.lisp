@@ -14,6 +14,13 @@
   (mem-write 32 at v :le)
   nil)
 
+(defun pm4c-get (blk off)
+  "the V#'s dword at byte offset OFF: guest memory when imported in place, else the upload copy"
+  (declare (type u32 blk off))
+  (if (= pm4mtl:*pm4mtl-cs-imported* 1)
+      (mem-read 32 (wrap 32 (+ #x30000000 off)) :le)
+      (host-mtlp-get (+ (present-upload-local *present* blk) off) 4)))
+
 (defvar *pm4c-user* (make-array 16 :element-type 'u32 :initial-element 0))
 
 (define-entry main "main" ()
@@ -40,12 +47,14 @@
       (setq blk (pm4mtl:pm4mtl-compute p at u 1 1 1))
       (present-flush p)
       (unless (= blk #xFFFFFFFF)
-        (setq w0 (host-mtlp-get (present-upload-local p blk) 4)
-              sen (host-mtlp-get (+ (present-upload-local p blk) 124) 4)
+        (setq w0 (pm4c-get blk 0)
+              sen (pm4c-get blk 124)
               size pm4mtl:*pm4mtl-cs-size*))
       (host-write-string "pm4 cbank dword0=#x") (host-write-hex w0 8)
       (host-write-string " sentinel=#x") (host-write-hex sen 8)
       (host-write-string " range=") (host-write-udec size)
+      (host-write-string " imported=") (host-write-udec pm4mtl:*pm4mtl-cs-imported*)
+      (host-write-string " cbank-imported=") (host-write-udec pm4mtl:*pm4mtl-cs-cbank-imported*)
       (host-write-string " reason=") (host-write-udec pm4mtl:*pm4mtl-cs-reason*)
       (host-write-string " translator=") (host-write-udec pm4mtl:*pm4mtl-refused*)
       (host-newline)

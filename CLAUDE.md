@@ -58,6 +58,14 @@ benchmarks live in `.claude/rules/`.
   each dependency in `cpmfile.json` and update `docs/design.md`.
 - **Cite each fact (`docs/refs.md`).** Give an exact edition, tag or commit and cite the key in code (for example
   `[RPCS3]`). Mark facts from memory *(unverified)*. Never reuse or renumber a key.
+- **Never copy a restricted reference (`white-room` skill).** A fact that one `facts-scout` report carries needs no
+  split when its source is under a licence xspe can use. The fact can also be public. `facts-scout` is not a licence:
+  a fact from a restricted source stays facts-only, and a fact can be a trade secret.
+- **Use the white room for a component (`white-room` skill).** One session writes a specification of public behaviour,
+  a second implements from it, and a blinded comparison checks the two. The brief holds the right to read, run and use,
+  and a brief without it stops session 1. Name the project once in `docs/refs.md`, never a file, a line or a function
+  of it. The code cites the requirement, and the owner reviews the result and does not read, run or compare the
+  reference.
 - **Ask about design with lettered options.** Put "For the maintainer: (a) ... (b) ..." in the PR body, and record the
   answer in the PR body and commit.
 - **No `getenv` (`tools/ci/check-getenv.py`).** Pass settings as command-line options (`ctil --workers`,

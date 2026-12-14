@@ -39,12 +39,12 @@
                                                           :src0 (isa.rsx::fp-src-bits :input 0) :end t))))
 
   (defun fp2-words ()
-    "unit 0 then unit 5 sampled at unit 0's result: the argument table and the AIR interface at
-   sparse indices. (An additive version is blocked in the presenter: see the PR notes.)"
+    "unit 0 then unit 15 sampled at unit 0's result: the argument table and the AIR interface at
+   sparse indices, the last unit the FP's 4-bit TEX field addresses."
     (isa.rsx::fp-memory-words
      (list (isa.rsx::fp-assemble 'isa.rsx::tex :dst 0 :tex 0 :attr 1
                                  :src0 (isa.rsx::fp-src-bits :input 0))
-           (isa.rsx::fp-assemble 'isa.rsx::tex :dst 4 :tex 5 :attr 1
+           (isa.rsx::fp-assemble 'isa.rsx::tex :dst 4 :tex 15 :attr 1
                                  :src0 (isa.rsx::fp-src-bits :input 0))
            (isa.rsx::fp-assemble 'isa.rsx::add :dst 0 :src0 (isa.rsx::fp-src-bits :temp 0)
                                  :src1 (isa.rsx::fp-src-bits :temp 4) :end t))))
@@ -169,7 +169,7 @@
       (:jump done)))
 
   (defparameter *frame-h-source*
-    `(;; units 0 and 5 sampled in one fragment and added: red plus green
+    `(;; units 0 and 15 sampled in one fragment and added: red plus green
       (NV4097_SET_COLOR_CLEAR_VALUE #xFF204080)
       (NV4097_SET_ZSTENCIL_CLEAR_VALUE #xFFFFFF00)
       (NV4097_SET_CLEAR_RECT_HORIZONTAL ,(ash 64 16) ,(ash 32 16))
@@ -182,14 +182,14 @@
       ((NV4097_SET_TEXTURE_FILTER 0) #x01010000)
       ((NV4097_SET_TEXTURE_IMAGE_RECT 0) ,(logior (ash 4 16) 4))
       ((NV4097_SET_TEXTURE_CONTROL3 0) 16)
-      ((NV4097_SET_TEXTURE_OFFSET 5) #x1000)
-      ((NV4097_SET_TEXTURE_FORMAT 5) ,(logior 1 8 (ash 2 4) (ash (logior #x85 #x20) 8) (ash 1 16)))
-      ((NV4097_SET_TEXTURE_ADDRESS 5) #x00030303)
-      ((NV4097_SET_TEXTURE_CONTROL0 5) #x80000000)
-      ((NV4097_SET_TEXTURE_CONTROL1 5) #xAAE4)
-      ((NV4097_SET_TEXTURE_FILTER 5) #x01010000)
-      ((NV4097_SET_TEXTURE_IMAGE_RECT 5) ,(logior (ash 4 16) 4))
-      ((NV4097_SET_TEXTURE_CONTROL3 5) 16)
+      ((NV4097_SET_TEXTURE_OFFSET 15) #x1000)
+      ((NV4097_SET_TEXTURE_FORMAT 15) ,(logior 1 8 (ash 2 4) (ash (logior #x85 #x20) 8) (ash 1 16)))
+      ((NV4097_SET_TEXTURE_ADDRESS 15) #x00030303)
+      ((NV4097_SET_TEXTURE_CONTROL0 15) #x80000000)
+      ((NV4097_SET_TEXTURE_CONTROL1 15) #xAAE4)
+      ((NV4097_SET_TEXTURE_FILTER 15) #x01010000)
+      ((NV4097_SET_TEXTURE_IMAGE_RECT 15) ,(logior (ash 4 16) 4))
+      ((NV4097_SET_TEXTURE_CONTROL3 15) 16)
       (NV4097_SET_SHADER_PROGRAM #x20001)
       (NV4097_SET_BEGIN_END 8) (NV4097_DRAW_ARRAYS ,(ash 4 24)) (NV4097_SET_BEGIN_END 0)
       (GCM_FLIP_COMMAND 0)

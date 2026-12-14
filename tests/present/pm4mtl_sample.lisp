@@ -35,6 +35,13 @@
   (declare (type u32 at))
   (pm4c-w at #xBF810000))
 
+(defun pm4c-get (blk off)
+  "the V#'s dword at byte offset OFF: guest memory when imported in place, else the upload copy"
+  (declare (type u32 blk off))
+  (if (= pm4mtl:*pm4mtl-cs-imported* 1)
+      (mem-read 32 (wrap 32 (+ #x30000000 off)) :le)
+      (host-mtlp-get (+ (present-upload-local *present* blk) off) 4)))
+
 (defun pm4c-try (p u at op)
   "dispatch a sample of OP at AT and 1 when the stored dword reads 1.0, else 0"
   (declare (type present p) (type (simple-array u32 (16)) u) (type u32 at op))
@@ -45,7 +52,7 @@
     (pm4c-end (+ at 16))
     (setq blk (pm4mtl:pm4mtl-compute p at u 1 1 1))
     (present-flush p)
-    (if (and (/= blk #xFFFFFFFF) (= (host-mtlp-get (present-upload-local p blk) 4) #x3F800000))
+    (if (and (/= blk #xFFFFFFFF) (= (pm4c-get blk 0) #x3F800000))
         1 0)))
 
 (defvar *pm4c-user* (make-array 16 :element-type 'u32 :initial-element 0))
@@ -78,8 +85,8 @@
       (setq blk (pm4mtl:pm4mtl-compute p at u 1 1 1))
       (present-flush p)
       (unless (= blk #xFFFFFFFF)
-        (setq w0 (host-mtlp-get (present-upload-local p blk) 4)
-              sen (host-mtlp-get (+ (present-upload-local p blk) 124) 4)
+        (setq w0 (pm4c-get blk 0)
+              sen (pm4c-get blk 124)
               size pm4mtl:*pm4mtl-cs-size*))
       (host-write-string "pm4 sample dword0=#x") (host-write-hex w0 8)
       (host-write-string " sentinel=#x") (host-write-hex sen 8)
@@ -111,7 +118,7 @@
       (setq blk (pm4mtl:pm4mtl-compute p at u 1 1 1))
       (present-flush p)
       (unless (= blk #xFFFFFFFF)
-        (setq w0 (host-mtlp-get (present-upload-local p blk) 4)))
+        (setq w0 (pm4c-get blk 0)))
       (setq made pm4mtl:*pm4mtl-cs-samp-made*
             hits pm4mtl:*pm4mtl-cs-samp-hits*
             retired pm4mtl:*pm4mtl-cs-samp-retired*)

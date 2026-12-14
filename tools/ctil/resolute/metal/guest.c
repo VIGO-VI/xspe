@@ -6,10 +6,47 @@
  */
 #include <stdint.h>
 #include <stdlib.h>
+#include <unistd.h>
 
 #include "metal.h"
 #include "swapcopy.h"
 #include "unix.h"
+
+/* 1 when guest memory is one flat host mapping with no software alias page table: its pages are contiguous
+   and cannot move independently, so a Metal buffer may import a range where it is */
+uint32_t CTIL_N(host_mtlp_guest_pinned)(void)
+{
+#if CTIL_SOFT_ALIAS
+	if (__atomic_load_n(&CTIL_N(fmem_soft), __ATOMIC_ACQUIRE) != NULL)
+		return 0;
+#endif
+	return CTIL_N(mem) != NULL ? 1u : 0u;
+}
+
+/* the host page size a no-copy Metal buffer's range is aligned to */
+uint32_t CTIL_N(host_mtlp_guest_page)(void)
+{
+	long pg = sysconf(_SC_PAGESIZE);
+	return pg > 0 ? (uint32_t)pg : 4096u;
+}
+
+/* the host address of EA..EA+BYTES in a flat unaliased guest memory, else 0 */
+uint64_t CTIL_N(host_mtlp_guest_flat)(uint32_t ea, uint32_t bytes)
+{
+#if CTIL_SOFT_ALIAS
+	if (__atomic_load_n(&CTIL_N(fmem_soft), __ATOMIC_ACQUIRE) != NULL)
+		return 0;
+#endif
+	if (!CTIL_N(mem) || bytes == 0 || (uint64_t)ea + bytes > CTIL_MEM_SIZE)
+		return 0;
+	return (uint64_t)(uintptr_t)(CTIL_N(mem) + ea);
+}
+
+/* the generation of the guest memory mapping: a state load maps it again */
+uint32_t CTIL_N(host_mtlp_guest_gen)(void)
+{
+	return CTIL_N(host_fmem_gen)();
+}
 
 void CTIL_N(host_mtlp_put_guest)(uint32_t offset, uint32_t ea, uint32_t bytes, uint32_t swap)
 {

@@ -1151,3 +1151,22 @@ if(XSPE_ISEL_AIR)
         ${PROJECT_SOURCE_DIR}/src/isel/rsxairt.lisp
         ${CMAKE_CURRENT_LIST_DIR}/rsxairtiles.lisp)
 endif()
+
+# The PS3's SPU on the shader ISA: the plans with every covering proved, and the emitter that
+# finishes a module. Both goldens were in the tree with no test registered, so neither had run.
+if("spu" IN_LIST XSPE_GUESTS AND XSPE_ISEL_AIR)
+    xspe_eval_test(isel_spuair ${XSPE_CORE} ${XSPE_SPU} ${XSPE_AIR} ${XSPE_ISEL_CORE}
+        ${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/air.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/guest-spu.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/spuair.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/spuairemit.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/spuair.lisp)
+    xspe_eval_test(isel_spuair_emit ${XSPE_CORE} ${XSPE_SPU} ${XSPE_AIR} ${XSPE_ISEL_CORE}
+        ${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/air.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/guest-spu.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/spuair.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/spuairemit.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/spuair_emit.lisp)
+endif()

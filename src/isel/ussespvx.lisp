@@ -93,7 +93,7 @@
   "the SPIR-V module and interface of the GXP program at ADDR for STAGE under KEY (cached)"
   (declare (type u32 addr) (type u8 stage) (type usse-shade-key key))
   (let* ((c *ussespv-cache*) (g (isa.usse:gxp-parse addr))
-         (h (wrap 64 (* (logxor (wrap 64 (* (logxor (isa.usse:gxp-hash g) (ussespv-key-hash key)) #x100000001B3)) stage)
+         (h (wrap 64 (* (logxor (wrap 64 (* (logxor (isa.usse:gxp-hash g) (usse-key-hash key)) #x100000001B3)) stage)
                         #x100000001B3))))
     (dotimes (i (usc-n c))
       (let ((m (aref (usc-mods c) i)))

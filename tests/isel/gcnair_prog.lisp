@@ -143,3 +143,35 @@
       (unless (= back (isa.gcn::gcno-index o))
         (error "the MUBUF encoder does not decode to the opcode it meant")))))
 )
+
+
+;; the vertex load: the pair binds a bank, the translator emits the load at (SOFFSET + offset) >> 2,
+;; and without a bank or in the indexed form the instruction is refused by name
+(let* ((msh (isa.air:make-air-shader))
+       (mif (make-shade-iface))
+       (mw (make-array 2 :element-type 'u32 :initial-element 0))
+       (handle 0))
+  (declare (type u32 handle) (type (simple-array u32 (2)) mw))
+  (setf (sif-out-used mif) 1)
+  (shade-iface-output mif 0 (gfx-code shade-slot position) 0)
+  (isa.air::ais-begin-vertex msh mif)
+  (setq handle (isa.air::ais-add-param msh isa.air::+ap-buf-const+ isa.air::+aty-ptr-i32-dev+ 0 0))
+  (multiple-value-bind (w0 w1) (enc-mubuf 12 0 0 0 16)
+    (setf (aref mw 0) w0 (aref mw 1) w1))
+  (multiple-value-bind (st rf nm)
+      (gcn-air-program msh mw 2 #'gcnair-step 1
+                       (lambda (slot)
+                         (declare (type u32 slot) (ignore slot))
+                         (values handle isa.air::+aty-i32+ isa.air::+aty-ptr-i32-dev+)))
+    (let ((op (aref (isa.air::ash-inst-op msh) (1- (isa.air::ash-inst-n msh)))))
+      (format t "mubuf steps ~d refused ~d last op ~d (load ~d)~%"
+              st rf op isa.air::+ai-load+)
+      (unless (and (= st 1) (= rf 0) (= op isa.air::+ai-load+))
+        (error "the buffer load did not reach the module"))))
+  (let ((msh2 (isa.air:make-air-shader)))
+    (isa.air::ais-begin-vertex msh2 mif)
+    (multiple-value-bind (st rf nm) (gcn-air-program msh2 mw 2 #'gcnair-step 1 nil)
+      (format t "mubuf without a bank ~d refused ~d named ~s~%" st rf
+              (mapcar (lambda (x) (string-downcase (symbol-name x))) nm))
+      (unless (and (= st 0) (= rf 1))
+        (error "a buffer load without a bank was not refused")))))

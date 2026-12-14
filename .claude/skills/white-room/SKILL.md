@@ -1,0 +1,227 @@
+---
+name: white-room
+description: "The white-room method for a restricted reference. One session reads the material and writes a specification of public behaviour. A second session implements from that specification alone. A blinded session compares the two versions for behaviour and for cost. Use it when a source is proprietary under a licence, or its licence does not allow a derivative here. Use it when the work is a component, not one fact."
+---
+
+# The white room
+
+A restricted reference is a source whose code and text xspe cannot copy. Its licence keeps a derivative under the
+source's licence, and this repository is GPL-3.0-or-later. Examples are proprietary material under a licence, and code
+under GPL-2.0-only.
+
+The licence governs distribution, not reading or an independent implementation. xspe reads the source to learn public
+behaviour. The behaviour enters xspe through a specification, and never through the source. The implementation does
+not cite the source.
+
+The method is the clean-room design of the software industry [CLEANROOM], as a legal practice describes it
+[FINNEGAN]. It takes the public behaviour that the test needs and leaves the source's expression and structure. A
+blinded comparison of two versions checks the result [BLIND]. The blinding follows blind analysis: the conductor
+fixes the choice before anyone knows the value. It has three roles, one conductor and a checker. The conductor is the
+session that the owner talks to.
+
+The method serves the licence and the law. xspe is GPL-3.0-or-later. Code that carries behaviour from a restricted
+source must not carry its expression or structure.
+
+## When the method applies
+
+| Source | Method |
+| --- | --- |
+| A restricted source, a fact that one `facts-scout` report carries (a layout, an error code, an encoding, a NID, a register bit) | `facts-scout` reads it and reports the fact. No code, no text |
+| A restricted source, a component: a function, a module, a table, a boot path, an ISA | This skill. The specification is the only channel |
+
+The line is the unit, not the count. A fact is one item that a `facts-scout` report carries, and a second source can
+confirm it. A component needs the method when a session can learn its behaviour only from the source. The specification
+records the public behaviour that the test needs. It does not follow the source's file, module or function structure.
+
+A licence that does not allow a derivative under this repository's licence makes the source restricted, even when the
+source is public. Check the licence first (`CLAUDE.md`, "License"). ScarletNX, Eden, PCSX2 and Play! allow a port
+under their licences, as `CLAUDE.md` says. RPCS3, AnyPS5 and Atmosphère do not. shadPS4 allows one by its licence, but
+`docs/refs.md` reads it for facts only.
+
+## When not to use it
+
+The method costs three roles, one checker and one comparison. It is a fail condition to use it on a source that the
+licence lets xspe use, or on a public document. Stop, and take the normal path.
+
+| The thing read | The right path |
+| --- | --- |
+| Code under a permissive licence (MIT, BSD, Apache-2.0, ISC, zlib), GPL-3.0, GPL-2.0-or-later or LGPL | Read, port and cite the file and the commit. Keep the copyright line |
+| A public manual, an API reference, a published header, a wiki | Read it and implement. Cite the page, the commit or the date. No split |
+| A proprietary product with public documentation, for example Apple's Metal documentation | Read the documentation. The white room is for the code, not the manual |
+| A restricted source, one fact | `facts-scout` |
+| A restricted source, a component | This skill |
+
+The licence of the artifact decides, not the vendor. A proprietary SDK can carry a public header, and a public manual
+can describe a proprietary product. Read what the licence allows, and use the white room only for the part that it
+forbids.
+
+## The legal limit
+
+The method separates expression, not the right to read, run or use. A source that the owner has no right to read, run
+or use is outside the method. A court can allow a temporary copy to study a program for interoperability [SEGA92]
+[SONY00], and it is fact-specific. Circumvention needs the conditions of 17 U.S.C. 1201(f).
+
+It does not cure a breach of confidence [ALTAI]. It also does not answer a patent or a trademark claim. The owner
+settles those questions, with counsel where the owner has counsel, before session 1 starts.
+
+This skill is a procedure. It does not decide whether a use is lawful. The owner's counsel decides that, outside this
+repository.
+
+## The roles
+
+| Role | Reads | Writes | Never |
+| --- | --- | --- | --- |
+| The reader, session 1 | the restricted reference | the specification | code, or a second read |
+| The implementer, session 2 | the specification | the xspe code and its test | the reference, and its names, strings, traces and timings |
+| The comparer, session 3 | two versions, as `v1` and `v2` | the table of differences | the mapping of `v1` and `v2` to their sources |
+| The conductor | the specification and the reports | the briefs, the mapping, the reports | the reference |
+| The owner | the specification, the code, the tests, the goldens and the report | the review and the acceptance | the reference, a name from inside it, the mapping, and a run of it |
+
+The reader uses `white-room-read`, the approver uses `white-room-review`, and the comparer uses
+`white-room-compare`.
+
+The split holds only when the reader does not implement and the implementer does not read. A session that does both
+has no white room, whatever its records say.
+
+The owner stays clean so that the owner can review the result for quality. The project adds only code that the owner
+can review. The owner reads the specification, the code, the tests and the golden files, and never reads the reference
+or the mapping. The conductor passes only the clean channel to the owner: a behaviour, a number, a verdict. It never
+passes a file, a line, a function, a string or a trace of the reference.
+
+The owner does not run the reference and does not compare the two versions. A session runs the comparison on the
+machine, even when the machine is the owner's, and the owner reads the report.
+
+An owner who reads the reference saw it, and cannot review that topic. The work waits, or the owner names a reviewer
+for that topic.
+
+The conductor can also implement. When it does, it takes the rules of session 2, and a benchmark role holds the
+mapping.
+
+The reader and the implementer do not communicate. The specification is the only channel, and the conductor carries
+it. A session that read the source saw it. It does not implement the topic, and it does not review that code.
+
+## The channel
+
+The specification is the only thing that session 2 receives. Session 1 reports one line to the conductor. The line
+gives the path of the specification, its hash, and the exact version or commit that it read. It also gives the
+statement that it read the reference for behaviour only. It gives no fact, name, path, quote or timing from the
+reference.
+
+The conductor spawns session 1 with a brief that names the source, the licence, the right to read, run and use, and
+the question. The brief holds the basis document, the person who decided and the date. A brief without that basis
+stops session 1. The work names the source in the brief and in the entry of `docs/refs.md`. It never names a file, a
+line, a function or a section of the source.
+
+Do not use `facts-scout` as session 1. Its report is a fact, and the conductor would receive the fact.
+
+Before session 2 starts, a reviewer that read the source checks the specification for expression that comes from the
+source. It did not write the specification. It reports `clean`, or the requirement that is too close, and nothing
+else. The checker does not implement. `white-room-read` gives the specification and the check.
+
+## The cost clause
+
+A white-room implementation that gives the right numbers can still be far slower, and no one notices. Cost is a
+property of the product in this tree (#1732, `xspe-profile`, `docs/cost.md`). The method therefore carries cost as
+behaviour:
+
+1. Session 1 records the complexity of each operation, the memory bound, and the budget for latency or throughput.
+   Where the brief allows a run, session 1 records its measured numbers. It never records a trace.
+2. The implementer receives the budget and the golden numbers. It never receives a timing from the reference.
+3. The comparison of cost is not blind for the conductor or for the benchmark role, because each number needs its
+   side. It is blind for the implementer, which sees a target, never the other version's time.
+4. When the conductor implements the change itself, a separate benchmark role holds the mapping. The conductor then
+   receives the verdict and the ratio only, never the reference's absolute numbers.
+5. A new benchmark goes in Amberlith when possible (`.claude/rules/benchmarks.md`). A hardware cost probe goes through
+   `tools/cost-manifest.lisp` (the test `cost_manifest`). Otherwise use `rec_bench`, the kit's summary, or the ctest
+   that carries the case, and give the numbers in the pull request.
+6. `white-room-compare` measures the two versions. It uses one machine, the same inputs and the same build options, 3
+   runs and the median, and the peak memory or the allocation count.
+
+The acceptance rule:
+
+> No algorithmic regression against the reference where the reference can run. Within the tolerance of the
+> specification's budget where it cannot. The pull request records a shortfall with its cost comparison and its
+> reason. The team never accepts a shortfall in silence. Claim a speed win only from a measurement on the same machine
+> and the same inputs.
+
+## The blinded comparison
+
+The two versions are the original and the white-room implementation. Where the reference cannot run, the original is
+the previous xspe implementation. It can also be the golden results of the specification. The cost rule then falls
+back to the budget.
+
+1. The conductor builds both versions, and gives each a neutral name (`v1`, `v2`). It writes the mapping to a file in
+   the hold, with the hash of each build. The mapping does not enter git. The conductor writes the acceptance
+   thresholds at the same time, before anyone sees a number.
+2. The comparison runs after session 2 commits the implementation. A number that arrives before it gives a target to
+   tune to, and it biases the implementation.
+3. The comparer runs `white-room-compare` and reports every difference.
+4. The conductor unblinds the report and attributes each difference to a requirement of the specification. A
+   difference that no requirement covers is a gap in the specification, and session 1 answers it with a new
+   requirement.
+5. Session 2 fixes the difference from the requirement alone. The comparison runs again with new labels.
+
+The mapping is the record that makes the result defensible. Keep it in the hold, and give its hash in the pull
+request. The hold is private, and the owner produces it under a protective order.
+
+## Records and licence
+
+- The code enters the repository under GPL-3.0-or-later, as all code here does. The channel holds no code, comment,
+  string, table or identifier from the reference.
+- Add one entry to `docs/refs.md` for the read. It names the project, the exact version, tag or commit, the licence and
+  the basis. It does not name a file, a line, a function or a section of the source.
+- That entry also gives the words "read for behaviour only, no code or text taken", and the id of the specification.
+  The entry records the instruction to read. It is not a citation by the result.
+- The code and the tests cite the requirement of the specification that they satisfy, for example `WR-3`. They never
+  cite the source.
+- The specification does not name the source. It gives public behaviour, numbers and the cost budget only. The commit
+  subject follows `xspe-pr`. The pull request body names the requirement and the specification id.
+- The record lives in a private hold with an index, off the machine (`white-room-read`, "Where it lives"). The public
+  index is in the pull request. The mapping never enters git.
+- Keep the record until the matter ends. It holds the brief, the basis, the attestation, the specification, the
+  mapping, the report, the session ids and the access log.
+
+## Failure modes
+
+| Symptom | The cause | The correction |
+| --- | --- | --- |
+| The specification holds the source's function names | A paraphrase of code | Write the behaviour in the words of the operation |
+| The specification holds the source's internal order or output | The record is the structure | Keep public behaviour only, and justify each number |
+| Session 1 also wrote the code | The split failed | Discard the code, and use a new implementer |
+| The comparer knew the mapping | A gap in the brief | Blind again with new labels |
+| The owner read or ran the reference | The blind broke | The work waits, or the owner names a reviewer |
+| The brief has no right to read, run or use | The gate has no basis | Stop session 1 |
+| The implementation is correct and much slower | No cost clause | Add the budget, and compare the cost |
+| The method ran on a permissive source or a public document | The licence allowed the direct path | Stop, and use the normal path |
+| The two versions ran on different machines | No control of the input | Measure again on one machine |
+| The pull request says "as in the reference" | The result cites the source | Remove it. Name the requirement |
+| The refs entry names a file of the source | The entry cites a sector | Name the project and the version only |
+| The code cites the source | The channel passed into the result | Cite the requirement of the specification |
+| The specification sits in the issue or git for a confidential source | The record left the hold | Move it to the hold, and keep the public index |
+| The hold lives on one machine only | A wiped device takes the record | Use a private repository, or an encrypted copy off the machine |
+
+## Checklist
+
+A reviewer checks every item. An adversarial subagent can uncheck an item. An uncheck names the item, the file and the
+line, and the reason. The work continues until the list is full, or the owner records a named exception.
+
+- [ ] The basis covers read, run and use, and the brief holds it.
+- [ ] The licence of the artifact forbids the direct path. A permissive licence or a public document stops the method
+  here.
+- [ ] The work names the source in the brief and in the `docs/refs.md` entry only.
+- [ ] Session 1 read the source under `white-room-read`. It wrote no code.
+- [ ] The specification gives each requirement a number, the golden results and a cost budget. It holds public
+  behaviour only, and it names no file, line, function or section of the source.
+- [ ] The specification says why each number is a fact or public behaviour.
+- [ ] A reviewer that read the source checked the specification for the source's expression.
+- [ ] Session 2 read the specification only.
+- [ ] The code cites the requirement that it satisfies, and not the source.
+- [ ] `white-room-compare` compared behaviour and cost on one machine, with the same inputs.
+- [ ] The two builds have neutral labels, and the mapping is in the hold.
+- [ ] The conductor attributes each difference to a requirement, and compares the fixed version again.
+- [ ] The owner, or the reviewer the owner names, reviewed the result under `white-room-review`, and read no part of
+  the reference or the mapping.
+- [ ] The owner did not run the reference or compare the two versions.
+- [ ] The public index is in the pull request, and the hold survives the loss of the machine.
+- [ ] `docs/refs.md` has the entry for the read, and the result does not cite the source.
+- [ ] `xspe-profile`'s before and after table is in the pull request.

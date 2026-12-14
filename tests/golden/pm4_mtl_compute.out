@@ -1,0 +1,1 @@
+pm4 compute block=1 dword0=#xCAFEF00D dword16=#xCAFEF00D sentinel=#xAABBCCDD reason=0

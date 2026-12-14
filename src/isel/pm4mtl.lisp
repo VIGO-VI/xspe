@@ -19,8 +19,8 @@
   (:use :cl :core :isa.pm4 :present)
   ;; the half of the pair that no host owns (pm4pair.lisp): the counts and the skip
   (:import-from :pm4pair
-    #:ps4-skip #:*ps4-draws* #:*ps4-skips* #:*ps4-why* #:*ps4-made*)
-  (:export #:pm4mtl-draw #:*pm4mtl-stage* #:*pm4mtl-reason* #:*pm4mtl-refused*
+    #:ps4-skip #:*ps4-draws* #:*ps4-skips* #:*ps4-why* #:*ps4-made* #:*ps4-dispatches*)
+  (:export #:pm4mtl-draw #:pm4mtl-compute #:*pm4mtl-cs-reason* #:*pm4mtl-stage* #:*pm4mtl-reason* #:*pm4mtl-refused*
            #:*pm4mtl-refused-at* #:*pm4mtl-read-n*))
 
 (in-package :pm4mtl)
@@ -110,6 +110,81 @@
    counted and skipped. The user SGPRs are the translator's file when this is called"
   (declare (type present p) (type gfx g) (type u32 count indexed vs-at ps-at))
   (pm4mtl-present p g count indexed (pm4mtl-program p vs-at 1) (pm4mtl-program p ps-at 0)))
+
+
+;;; ---- compute -----------------------------------------------------------------------------------
+;;; A kernel is the same path with no export: its program is translated from the CS registers, its
+;;; pipeline is cs_main, and its V#'s buffer is uploaded for the slice the kernel writes. This
+;;; slice uploads PM4MTL-CS-BYTES from the descriptor's base, for a caller that reads the slice
+;;; back; sizing it from the descriptor's NUM_RECORDS is the next.
+
+(defparameter *pm4mtl-csh* (isa.air:make-air-shader) "the compute stage's module under construction")
+(defparameter *pm4mtl-cs-user* (make-array 16 :element-type 'u32 :initial-element 0))
+(defparameter *pm4mtl-cs-table* 0 "the compute argument table: one buffer, no textures")
+(defvar *pm4mtl-cs-dev* 0 "the device the table belongs to: a reopened presenter makes another")
+(defparameter *pm4mtl-cs-bytes* 4096 "the slice of a V#'s buffer this slice uploads")
+(defvar *pm4mtl-cs-reason* 0
+  "why the last kernel did not run: 1 no program, 2 an instruction was refused, 3 the module did
+   not finish, 4 the library or the pipeline did not build, 5 no argument table; 0 when it ran")
+
+(defun pm4mtl-compute (p at user gx gy gz)
+  "the kernel at AT, its sixteen user SGPR words USER, over GX x GY x GZ groups of 8 x 8: the V#'s
+   buffer (USER word 0 is its base) uploaded and bound -> the upload offset of its slice, which
+   PRESENT-UPLOAD-LOCAL reads back, or #xFFFFFFFF when it did not run"
+  (declare (type present p) (type u32 at gx gy gz) (type (simple-array u32 (16)) user))
+  (let ((n (isel:ps4-program at *pm4mtl-words*)) (sh *pm4mtl-csh*) (bank 0) (len 0)
+        (pipe 0) (base 0) (blk 0))
+    (declare (type u32 n len bank blk) (type u64 pipe base) (type isa.air:air-shader sh))
+    (setq *pm4mtl-cs-reason* 0)
+    (when (= n 0)
+      (setq *pm4mtl-cs-reason* 1)
+      (return-from pm4mtl-compute #xFFFFFFFF))
+    (dotimes (i 16) (setf (aref isel:*gcnair-user* i) (aref user i)))
+    (isa.air::ais-begin-compute sh)
+    (setq bank (isa.air::ais-add-param sh isa.air::+ap-buf-dev-rw+ isa.air::+aty-ptr-i32-dev+ 0 0))
+    ;; stage 2 is compute: no export, and the translator takes the store this kernel makes
+    (when (/= (isel:gcn-air-program sh *pm4mtl-words* n 2 bank
+                                    isa.air::+aty-i32+ isa.air::+aty-ptr-i32-dev+) 0)
+      (setq *pm4mtl-cs-reason* 2)
+      (return-from pm4mtl-compute #xFFFFFFFF))
+    (setq len (isa.air::ais-finish sh))
+    (when (= len 0)
+      (setq *pm4mtl-cs-reason* 3)
+      (return-from pm4mtl-compute #xFFFFFFFF))
+    (setq pipe (present-mtl-compute-program *present-arena* (pr-device p) sh))
+    (when (= pipe 0)
+      (setq *pm4mtl-cs-reason* 4)
+      (return-from pm4mtl-compute #xFFFFFFFF))
+    (unless (and (/= *pm4mtl-cs-table* 0) (= *pm4mtl-cs-dev* (pr-device p)))
+      (setq *pm4mtl-cs-table* (host-mtlp-argument-table 1 0)
+            *pm4mtl-cs-dev* (pr-device p)))
+    (when (= *pm4mtl-cs-table* 0)
+      (setq *pm4mtl-cs-reason* 5)
+      (return-from pm4mtl-compute #xFFFFFFFF))
+    (present-frame p)
+    (present-upload-room p *pm4mtl-cs-bytes*)
+    (setq blk (present-align p))
+    (setq base (aref user 0))   ; the V#'s base is its first word; word 1 holds the stride
+    (host-mtlp-put-guest (present-upload-local p blk) base *pm4mtl-cs-bytes* 0)
+    (setf (pr-upload p) (+ blk *pm4mtl-cs-bytes*))
+    (present-dispatch p pipe *pm4mtl-cs-table* blk 0 0 0 gx gy gz)
+    blk))
+
+(defun pm4pair:present-ps4-dispatch (lvp)
+  "the dispatch LVP's registers say, through the presenter's Metal path"
+  (declare (type lvp lvp))
+  (let ((p *present*))
+    (when (= (pr-open p) 0) (return-from pm4pair:present-ps4-dispatch nil))
+    (dotimes (i 16)
+      (setf (aref *pm4mtl-cs-user* i)
+            (pm4-reg lvp (+ isa.pm4::+compute-user-data-0+ i))))
+    (unless (= (pm4mtl-compute p (isel:ps4-program-address lvp isa.pm4::+compute-pgm-lo+)
+                               *pm4mtl-cs-user* (lvp-dispatch-x lvp) (lvp-dispatch-y lvp)
+                               (lvp-dispatch-z lvp))
+               #xFFFFFFFF)
+      (setq *ps4-dispatches* (+ *ps4-dispatches* 1))))
+  nil)
+
 
 (defun pm4pair:present-ps4-draw (lvp)
   "the draw LVP's registers and derived state say, through the presenter's Metal path"

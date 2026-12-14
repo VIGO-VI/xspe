@@ -11,8 +11,20 @@
 (in-package :isel)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun usseair-source (p)
+    "the function AIR-EMIT-PLAN-FORM calls for P's plan leaves: the operand slot the leaf names, as
+     (AREF SOURCES i), or 0 for a leaf that is not one of the operation's sources. A pair cannot
+     pass a function value, so the same plans are emitted again over an array"
+    (let ((pairs (fifth p)))
+      (lambda (leaf)
+        (let ((i 0) (found nil))
+          (dolist (pair pairs)
+            (when (eq (car pair) leaf) (setq found i))
+            (incf i))
+          (if found `(aref sources ,found) 0)))))
+
   (defmacro define-usseair-emitter ()
-    (let ((cases nil))
+    (let ((cases nil) (arrays nil))
       (dolist (p (usseair-plans))
         (let* ((name (first p))
                (ssa (fourth p))
@@ -22,8 +34,20 @@
             (push `(,name (let ,word
                             (declare (ignorable ,@(mapcar #'first word) sh leaf))
                             ,(air-emit-plan-form ssa)))
-                  cases))))
-      `(defun usseair-plan (sh op leaf cpu insn)
-         (declare (ignorable cpu insn))
-         (case op ,@(nreverse cases) (otherwise 0)))))
+                  cases)
+            ;; an operation is named by a symbol, which has no runtime form, so this case is keyed by
+            ;; the instruction index an instruction decodes to (USSE-DECODE)
+            (push `(,(insn-index insn) (let ,word
+                                         (declare (ignorable ,@(mapcar #'first word) sh sources))
+                                         ,(air-emit-plan-form ssa (usseair-source p))))
+                  arrays))))
+      `(progn
+         (defun usseair-plan (sh op leaf cpu insn)
+           (declare (ignorable cpu insn))
+           (case op ,@(nreverse cases) (otherwise 0)))
+         ;; the same plans with the operands in a typed array, for a translator that runs in the
+         ;; emitted kit, where a function value has no representation
+         (defun usseair-plan-src (sh k sources cpu insn)
+           (declare (type u32 k) (ignorable cpu insn))
+           (case k ,@(nreverse arrays) (otherwise 0))))))
   (define-usseair-emitter))

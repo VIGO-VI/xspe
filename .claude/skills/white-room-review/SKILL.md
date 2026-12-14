@@ -1,12 +1,12 @@
 ---
 name: white-room-review
-description: "The clean approver of the white room. It reviews the specification, the code, the tests, the golden files and the comparison report for quality, and accepts or refuses. Use it as the owner or maintainer, and never read, run or compare the reference."
+description: "The final review of the white room. It checks the specification, the code, the tests, the golden files and the comparison report after the white room ends. Use it from the main session as soon as the white room ends. Never read, run or compare the reference."
 ---
 
-# The clean review
+# The final review
 
-You are the owner or the maintainer. You stay clean so that you can review the code and the goldens for quality. The
-project adds only code that you can review.
+You run the final review when the white room ends. Do not wait for the end of the session. The owner reviews their own
+work, and the blind is what makes that review possible. The project adds only code that the owner can review.
 
 ## What you read
 
@@ -37,7 +37,7 @@ budget where it cannot. No shortfall in silence.
 
 ## If you read the reference
 
-You saw the reference, so you cannot review this topic. The work waits, or the owner names a reviewer for this topic.
+You saw the reference, so you cannot review this topic. The work waits.
 
 ## The checklist
 

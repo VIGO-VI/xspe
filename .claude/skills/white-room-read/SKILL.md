@@ -62,11 +62,13 @@ The hold has one directory for each specification, with the id `WR-<n>`:
 - the attestation: your statement, the version that you read, and the date.
 - the mapping: the two build hashes and which is which.
 - the report: the differences and the verdict.
+- the redacted transcript: the attestations and the tool log, with no reference text.
 - `INDEX.md`: one row for each specification. It gives the id, the source, the version, the licence, the status, the
   requirement prefix, the pull request and the hash of the specification.
 
 The public index is in the pull request. It gives the id, the source, the version, the licence, the status and the
-hash. The owner produces the hold under a protective order. The hold is private, not hidden.
+hash. The conductor produces the hold under a protective order, and the owner authorises it. The hold is private, not
+hidden.
 
 The status is `read`, `checked`, `implemented`, `compared`, `accepted` or `blocked`. A fresh session reads the index,
 finds the id and continues at its status. It does not need the chat.

@@ -5,19 +5,18 @@ description: "The white-room method for a restricted reference. One session read
 
 # The white room
 
-A restricted reference is a source whose code and text xspe cannot copy. Its licence keeps a derivative under the
-source's licence, and this repository is GPL-3.0-or-later. Examples are proprietary material under a licence, and code
-under GPL-2.0-only.
+A restricted reference is a source whose code and text xspe cannot copy. Examples are proprietary material under a
+licence. The licence governs distribution, not reading or an independent implementation. The white room does not change
+a licence.
 
-The licence governs distribution, not reading or an independent implementation. xspe reads the source to learn public
-behaviour. The behaviour enters xspe through a specification, and never through the source. The implementation does
-not cite the source.
+xspe reads the source to learn public behaviour. The behaviour enters xspe through a specification, and never through
+the source. The implementation does not cite the source.
 
 The method is the clean-room design of the software industry [CLEANROOM], as a legal practice describes it
 [FINNEGAN]. It takes the public behaviour that the test needs and leaves the source's expression and structure. A
 blinded comparison of two versions checks the result [BLIND]. The blinding follows blind analysis: the conductor
-fixes the choice before anyone knows the value. It has three roles, one conductor and a checker. The conductor is the
-session that the owner talks to.
+fixes the choice before anyone knows the value. It has three sessions, one conductor, one owner and a checker. The
+conductor is the session that the owner talks to.
 
 The method serves the licence. xspe is GPL-3.0-or-later. Code that carries behaviour from a restricted source must
 not carry its expression or structure.
@@ -33,17 +32,24 @@ The line is the unit, not the count. A fact is one item that a `facts-scout` rep
 confirm it. A component needs the method when a session can learn its behaviour only from the source. The specification
 records the public behaviour that the test needs. It does not follow the source's file, module or function structure.
 
-A licence that does not allow a derivative under this repository's licence makes the source restricted, even when the
-source is public. Check the licence first (`CLAUDE.md`, "License"). The list of projects and their licences is there.
-shadPS4 is a facts reference only, as `docs/refs.md` says.
+For source code, `CLAUDE.md` gives the licence rule. GPL-2.0-only is facts only. The permitted licences allow a port.
+The white room is for a proprietary source.
 
 ## When not to use it
 
-The method costs three roles, one checker and one comparison. It is a fail condition to use it on a source that the
+The method costs three sessions, one checker and one comparison. It is a fail condition to use it on a source that the
 licence lets xspe use, or on a public document. Stop, and take the normal path.
+
+Before the white room, look for an independent implementation of the same behaviour under a compatible licence. It is a
+permitted source, and it can make the white room unnecessary. The basis is its own licence and its independent creation
+[ALTAI]. Check its provenance: a project that copied the restricted source is not a permitted source, whatever its
+licence. A project with no clear licence, or one that uses the original's assets, is not a source for code. Read it for
+facts only, as `docs/refs.md` says, and it can still inform the method.
 
 | The thing read | The right path |
 | --- | --- |
+| An independent implementation under a compatible licence | Read, port and cite it. You may not need the white room |
+| A project with no clear licence, or one that uses the original's assets | Read it for facts only. No code |
 | Code under a permissive licence (MIT, BSD, Apache-2.0, ISC, zlib), GPL-3.0, GPL-2.0-or-later or LGPL | Read, port and cite the file and the commit. Keep the copyright line |
 | A public manual, an API reference, a published header, a wiki | Read it and implement. Cite the page, the commit or the date. No split |
 | A proprietary product with public documentation, for example Apple's Metal documentation | Read the documentation. The white room is for the code, not the manual |
@@ -80,8 +86,8 @@ repository.
 | The conductor | the specification and the reports | the briefs, the mapping, the reports | the reference |
 | The owner | the specification, the code, the tests, the goldens and the report | the review and the acceptance | the reference, a name from inside it, the mapping, and a run of it |
 
-The reader uses `white-room-read`, the approver uses `white-room-review`, and the comparer uses
-`white-room-compare`.
+The reader uses `white-room-read`, the owner uses `white-room-review` when the white room ends, and the comparer
+uses `white-room-compare`.
 
 The split holds only when the reader does not implement and the implementer does not read. A session that does both
 has no white room, whatever its records say.
@@ -94,10 +100,9 @@ passes a file, a line, a function, a string or a trace of the reference.
 The owner does not run the reference and does not compare the two versions. A session runs the comparison on the
 machine, even when the machine is the owner's, and the owner reads the report.
 
-An owner who reads the reference saw it, and cannot review that topic. The work waits, or the owner names a reviewer
-for that topic.
+An owner who reads the reference saw it, and cannot review that topic. The work waits.
 
-The conductor can also implement. When it does, it takes the rules of session 2, and a benchmark role holds the
+The conductor can also implement. When it does, it takes the rules of session 2, and a separate session holds the
 mapping.
 
 The reader and the implementer do not communicate. The specification is the only channel, and the conductor carries
@@ -130,10 +135,10 @@ behaviour:
 1. Session 1 records the complexity of each operation, the memory bound, and the budget for latency or throughput.
    Where the brief allows a run, session 1 records its measured numbers. It never records a trace.
 2. The implementer receives the budget and the golden numbers. It never receives a timing from the reference.
-3. The comparison of cost is not blind for the conductor or for the benchmark role, because each number needs its
+3. The comparison of cost is not blind for the conductor or for the separate session, because each number needs its
    side. It is blind for the implementer, which sees a target, never the other version's time.
-4. When the conductor implements the change itself, a separate benchmark role holds the mapping. The conductor then
-   receives the verdict and the ratio only, never the reference's absolute numbers.
+4. When the conductor implements the change itself, a separate session holds the mapping. The conductor then receives
+   the verdict and the ratio only, never the reference's absolute numbers.
 5. A new benchmark goes in Amberlith when possible (`.claude/rules/benchmarks.md`). A hardware cost probe goes through
    `tools/cost-manifest.lisp` (the test `cost_manifest`). Otherwise use `rec_bench`, the kit's summary, or the ctest
    that carries the case, and give the numbers in the pull request.
@@ -165,7 +170,13 @@ back to the budget.
 5. Session 2 fixes the difference from the requirement alone. The comparison runs again with new labels.
 
 The mapping is the record that makes the result defensible. Keep it in the hold, and give its hash in the pull
-request. The hold is private, and the owner produces it under a protective order.
+request. The hold is private, and the conductor produces it under a protective order. The owner authorises it.
+
+## The end
+
+The white room ends when the comparison reports no difference, or when session 2 commits the fix and the comparison
+runs again. The conductor runs `white-room-review` at that moment, without a request from the owner. The review does
+not wait for the end of the session, because the context can compact.
 
 ## Records and licence
 
@@ -179,10 +190,10 @@ request. The hold is private, and the owner produces it under a protective order
   cite the source.
 - The specification does not name the source. It gives public behaviour, numbers and the cost budget only. The commit
   subject follows `xspe-pr`. The pull request body names the requirement and the specification id.
-- The record lives in a private hold with an index, off the machine (`white-room-read`, "Where it lives"). The public
-  index is in the pull request. The mapping never enters git.
+- The record lives in a private hold with an index. The hold survives the loss of the machine (`white-room-read`,
+  "Where it lives"). The public index is in the pull request. The mapping never enters git.
 - Keep the record until the matter ends. It holds the brief, the basis, the attestation, the specification, the
-  mapping, the report, the session ids, the access log and the transcript.
+  mapping, the report, the session ids, the access log and the redacted transcript.
 
 ## Failure modes
 
@@ -192,7 +203,7 @@ request. The hold is private, and the owner produces it under a protective order
 | The specification holds the source's internal order or output | The record is the structure | Keep public behaviour only, and justify each number |
 | Session 1 also wrote the code | The split failed | Discard the code, and use a new implementer |
 | The comparer knew the mapping | A gap in the brief | Blind again with new labels |
-| The owner read or ran the reference | The blind broke | The work waits, or the owner names a reviewer |
+| The owner read or ran the reference | The blind broke | The work waits |
 | The brief has no right to read, run or use | The gate has no basis | Stop session 1 |
 | The implementation is correct and much slower | No cost clause | Add the budget, and compare the cost |
 | The method ran on a permissive source or a public document | The licence allowed the direct path | Stop, and use the normal path |
@@ -209,6 +220,7 @@ A reviewer checks every item. An uncheck names the item, the file and the line, 
 until the list is full, or the owner records a named exception.
 
 - [ ] The basis covers read, run and use, and the brief holds it.
+- [ ] The conductor checked for an independent implementation, and its licence and provenance.
 - [ ] The licence of the artifact forbids the direct path. A permissive licence or a public document stops the method
   here.
 - [ ] The work names the source in the brief and in the `docs/refs.md` entry only.
@@ -224,6 +236,7 @@ until the list is full, or the owner records a named exception.
 - [ ] The conductor attributes each difference to a requirement, and compares the fixed version again.
 - [ ] The owner, or the reviewer the owner names, reviewed the result under `white-room-review`, and read no part of
   the reference or the mapping.
+- [ ] The final review ran when the white room ended, before the context compacted.
 - [ ] The owner did not run the reference or compare the two versions.
 - [ ] The public index is in the pull request, and the hold survives the loss of the machine.
 - [ ] `docs/refs.md` has the entry for the read, and the result does not cite the source.

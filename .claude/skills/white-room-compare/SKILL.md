@@ -25,7 +25,7 @@ Use one machine, the same inputs and the same build options. Run each case 3 tim
 (`xspe-profile`, "Rules for a measurement"). Record the peak memory or the allocation count with the input that
 produced it. Report each difference with its input and its size.
 
-The conductor or the benchmark role holds the mapping. Do not ask which build is which. Do not guess.
+The conductor or a separate session holds the mapping. Do not ask which build is which. Do not guess.
 
 ## The report
 

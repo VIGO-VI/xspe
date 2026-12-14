@@ -19,8 +19,8 @@ blinded comparison of two versions checks the result [BLIND]. The blinding follo
 fixes the choice before anyone knows the value. It has three roles, one conductor and a checker. The conductor is the
 session that the owner talks to.
 
-The method serves the licence and the law. xspe is GPL-3.0-or-later. Code that carries behaviour from a restricted
-source must not carry its expression or structure.
+The method serves the licence. xspe is GPL-3.0-or-later. Code that carries behaviour from a restricted source must
+not carry its expression or structure.
 
 ## When the method applies
 
@@ -34,9 +34,8 @@ confirm it. A component needs the method when a session can learn its behaviour 
 records the public behaviour that the test needs. It does not follow the source's file, module or function structure.
 
 A licence that does not allow a derivative under this repository's licence makes the source restricted, even when the
-source is public. Check the licence first (`CLAUDE.md`, "License"). ScarletNX, Eden, PCSX2 and Play! allow a port
-under their licences, as `CLAUDE.md` says. RPCS3, AnyPS5 and Atmosphère do not. shadPS4 allows one by its licence, but
-`docs/refs.md` reads it for facts only.
+source is public. Check the licence first (`CLAUDE.md`, "License"). The list of projects and their licences is there.
+shadPS4 is a facts reference only, as `docs/refs.md` says.
 
 ## When not to use it
 
@@ -59,10 +58,14 @@ forbids.
 
 The method separates expression, not the right to read, run or use. A source that the owner has no right to read, run
 or use is outside the method. A court can allow a temporary copy to study a program for interoperability [SEGA92]
-[SONY00], and it is fact-specific. Circumvention needs the conditions of 17 U.S.C. 1201(f).
+[SONY00], and it is fact-specific. Circumvention needs the conditions of 17 U.S.C. 1201(f): a lawful copy,
+interoperability, information that is not readily available, and no infringement.
 
-It does not cure a breach of confidence [ALTAI]. It also does not answer a patent or a trademark claim. The owner
-settles those questions, with counsel where the owner has counsel, before session 1 starts.
+An independent implementation does not avoid a patent claim. The owner clears the patent, or designs around it, before
+session 2.
+
+It does not cure a breach of confidence [ALTAI]. It also does not answer a trademark claim. The owner settles those
+questions, with counsel where the owner has counsel, before session 1 starts.
 
 This skill is a procedure. It does not decide whether a use is lawful. The owner's counsel decides that, outside this
 repository.
@@ -179,7 +182,7 @@ request. The hold is private, and the owner produces it under a protective order
 - The record lives in a private hold with an index, off the machine (`white-room-read`, "Where it lives"). The public
   index is in the pull request. The mapping never enters git.
 - Keep the record until the matter ends. It holds the brief, the basis, the attestation, the specification, the
-  mapping, the report, the session ids and the access log.
+  mapping, the report, the session ids, the access log and the transcript.
 
 ## Failure modes
 

@@ -1,3 +1,4 @@
 covered 3 steps 3 refused 2 named ("v_nop" "exp")
 module 2093 bytes failed 0
+last step type 10 (i32 5 v4i32 10 v4f32 2)
 [exit 0]

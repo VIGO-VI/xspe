@@ -48,7 +48,7 @@
         (pr-enc p) 0 (pr-vs-lib p) 0 (pr-fs-lib p) 0 (pr-vs-fn p) 0 (pr-fs-fn p) 0
         (pr-vs-len p) 0 (pr-fs-len p) 0 (pr-ds-count p) 0 (pr-ds-next p) 0
         (pr-depth-stencil p) 0 (pr-depth-clip p) 0 (pr-pipe-retired-2-count p) 0
-        (pr-retired-released p) 0)
+        (pr-retired-released p) 0 (pr-img-retired-count p) 0 (pr-images-released p) 0)
   (dotimes (i 5)
     (setf (aref (pr-cfs-lib p) i) 0 (aref (pr-cfs-fn p) i) 0))
   nil)
@@ -138,8 +138,23 @@
         (pr-pipe-retired-count p) (+ (pr-pipe-retired-count p) 1))
   1)
 
+(defun present-retire-image (p image)
+  "retire a Metal texture image IMAGE from a cache: PRESENT-DESTROY-RETIRED frees it once the
+   frames in flight are done -> 1 when queued, 0 when the retirement list is full"
+  (declare (type present p) (type u32 image))
+  (when (or (= image 0) (>= (pr-img-retired-count p) (present-retired-images)))
+    (return-from present-retire-image 0))
+  (setf (aref (pr-img-retired p) (pr-img-retired-count p)) image
+        (pr-img-retired-count p) (+ (pr-img-retired-count p) 1))
+  1)
+
 (defun present-destroy-retired (p)
   (declare (type present p))
+  ;; HOST-MTLP-IMAGE-FREE waits for the last submitted frame, so the images need no generations
+  (dotimes (i (pr-img-retired-count p))
+    (host-mtlp-image-free (aref (pr-img-retired p) i))
+    (setf (pr-images-released p) (+ (pr-images-released p) 1)))
+  (setf (pr-img-retired-count p) 0)
   (cond ((>= (pr-in-flight p) 3)
          (dotimes (i (pr-pipe-retired-2-count p))
            (present-release-retired p (aref (pr-pipe-retired-2 p) i)))

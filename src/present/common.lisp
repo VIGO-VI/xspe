@@ -16,6 +16,17 @@
   (declare (type (unsigned-byte 64) h v))
   (wrap 64 (* (logxor h v) #x100000001B3)))
 
+(defun present-texture-hash (address bytes)
+  "the content hash of BYTES of guest memory: all of it up to 64 KiB, else 256 bytes per 4 KiB"
+  (declare (type u32 address bytes))
+  (if (<= bytes #x10000)
+      (host-mem-hash address bytes)
+      (let ((h #xCBF29CE484222325))
+        (declare (type (unsigned-byte 64) h))
+        (loop for o of-type u32 from 0 below bytes by #x1000
+              do (setq h (present-mix h (host-mem-hash (wrap 32 (+ address o)) (min 256 (- bytes o))))))
+        (present-mix h bytes))))
+
 (defmacro define-present-key-fn (name fields-fn)
   "Define (NAME gfx) hashing the fields returned by FIELDS-FN with FNV-1a"
   (flet ((value (f form) (if (eq (gfx-lisp-type (gff-type f)) 'single-float) `(f32-bits ,form) form)))

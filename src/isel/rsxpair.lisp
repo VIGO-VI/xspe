@@ -32,7 +32,7 @@
   (:export
     #:present-vertex-input #:present-vertex-cache-reset
     #:present-texture-kind #:present-texture-key #:present-texture-faces
-    #:present-texture-shadow-p #:present-texture-bytes #:present-texture-hash
+    #:present-texture-shadow-p #:present-texture-bytes
     #:present-texture-control #:present-srgb-by-view #:present-swizzle-word
     #:present-dummy #:rsxpair-dummy-reset
     #:rsxpair-cache-lookup #:rsxpair-level #:rsxpair-view-kind
@@ -699,17 +699,6 @@
                              (gfx-ref g texture u depth) (gfx-ref g texture u pitch)
                              (gfx-ref g texture u border) (gfx-ref g texture u levels))))
 
-(defun present-texture-hash (address bytes)
-  "the content hash of BYTES of guest memory: all of it up to 64 KiB, else 256 bytes per 4 KiB"
-  (declare (type u32 address bytes))
-  (if (<= bytes #x10000)
-      (host-mem-hash address bytes)
-      (let ((h #xCBF29CE484222325))
-        (declare (type (unsigned-byte 64) h))
-        (loop for o of-type u32 from 0 below bytes by #x1000
-              do (setq h (present-mix h (host-mem-hash (wrap 32 (+ address o)) (min 256 (- bytes o))))))
-        (present-mix h bytes))))
-
 ;;; ---- the texture refusals, shared --------------------------------------------------------------
 ;;;
 ;;; A unit whose guest format has no host format is drawn without it, and the status line counts
@@ -804,7 +793,7 @@
               (values ,c 0)
               (progn
                 (setf (aref ,checked ,c) ,frame)
-                (let ((,h (rsxpair:present-texture-hash (wrap 32 ,address) ,bytes)))
+                (let ((,h (present-texture-hash (wrap 32 ,address) ,bytes)))
                   (if (= ,h (aref ,hashes ,c))
                       (values ,c 0)
                       (progn (setf (aref ,hashes ,c) ,h) (values ,c 1)))))))

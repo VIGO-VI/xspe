@@ -45,9 +45,8 @@ the channel. The second may not.
 
 ## Where it lives
 
-A specification of a proprietary or leaked source stays in the hold directory that the owner names. A specification
-of a public restricted source may live in the issue for the work, or enter the pull request when it holds behaviour
-only. It is the record of independence.
+The specification stays in the hold directory that the owner names. It does not enter the issue, the pull request or
+git. The pull request gives its path and its hash. It is the record of independence.
 
 ## The attestation
 

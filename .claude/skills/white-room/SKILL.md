@@ -168,9 +168,8 @@ directory, and give its path and its hash in the pull request. Do not publish it
   never cite the source.
 - The specification does not name the source. It gives behaviour, numbers and the cost budget only. The commit
   subject follows `xspe-pr`. The pull request body names the requirement and the specification id.
-- Keep a specification of a proprietary or leaked source in the hold directory that the owner names. A
-  specification of a public restricted source may live in the issue for the work, or enter the pull request when it
-  holds behaviour only. It is then the record of independence. The mapping never enters git.
+- Keep the specification in the hold directory that the owner names, whatever the source. It does not enter the
+  issue, the pull request or git. The pull request gives its path and its hash. The mapping never enters git.
 - Keep the record for the life of the release. It holds the brief, the attestation, the specification, the mapping
   and the comparison report. They are the answer to a question about provenance.
 
@@ -188,7 +187,7 @@ directory, and give its path and its hash in the pull request. Do not publish it
 | The pull request says "as in the reference" | The result cites the source | Remove it. Name the requirement |
 | The refs entry names a file of the source | The entry cites a sector | Name the project and the version only |
 | The code cites the source | The channel leaked into the result | Cite the requirement of the specification |
-| The specification sits in git for a proprietary source | The source is proprietary or leaked | Move it to the hold directory, and keep the hash in the pull request |
+| The specification sits in the issue or git | The record left the hold directory | Move it to the hold directory, and keep the hash in the pull request |
 
 ## Checklist
 

@@ -209,6 +209,8 @@
     (setf (aref mw4 0) w0 (aref mw4 1) w1))
   (multiple-value-bind (st rf nm)
       (program msh4 mw4 2 1 h4 isa.air::+aty-i32+ isa.air::+aty-ptr-i32-dev+)
-    (format t "mubuf store steps ~d refused ~d why ~d~%" st rf nm)
-    (unless (and (= st 0) (= rf 1) (= nm 4))
-      (error "a buffer store was translated as a load"))))
+      (let ((op (aref (isa.air::ash-inst-op msh4) (1- (isa.air::ash-inst-n msh4)))))
+        (format t "mubuf store steps ~d refused ~d last op ~d (store ~d)~%"
+                st rf op isa.air::+ai-store+)
+        (unless (and (= st 1) (= rf 0) (= op isa.air::+ai-store+))
+          (error "the buffer store did not reach the module")))))

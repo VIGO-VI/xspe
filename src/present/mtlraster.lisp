@@ -51,11 +51,9 @@
         (dotimes (i len)
           (setf (aref dst (+ off i)) (aref src i))))
       (let* ((lib (mtl-emit-library a (pr-device *present*) addr len))
-             (fn (if (= lib 0) 0 (host-mtlp-library-function lib "cs_main")))
-             (pipe (if (= fn 0) 0 (host-mtlp-compute-pipeline fn))))
+             (pipe (if (= lib 0) 0 (host-mtlp-compute-pipeline lib "cs_main"))))
         (when (= pipe 0)
           (host-write-string "present: mtl raster pipeline: lib ") (host-write-udec (wrap 32 lib))
-          (host-write-string " fn ") (host-write-udec (wrap 32 fn)) (host-newline)
           (return-from present-raster-module-pipeline 0))
         (setq *mtr-pipeline* pipe
               *mtr-table* (host-mtlp-argument-table 2 3))

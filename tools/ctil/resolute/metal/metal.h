@@ -122,7 +122,7 @@ void CTIL_N(host_mtlp_say)(const char *s);
 void CTIL_N(host_mtlp_release)(uint64_t handle);
 
 /* the compute rasteriser: a pipeline, an MTL4 argument table, a dispatch and a texture readback */
-uint64_t CTIL_N(host_mtlp_compute_pipeline)(uint64_t function);
+uint64_t CTIL_N(host_mtlp_compute_pipeline)(uint64_t library, const char *name);
 uint64_t CTIL_N(host_mtlp_argument_table)(uint32_t buffers, uint32_t textures);
 void CTIL_N(host_mtlp_compute_begin)(uint64_t pipeline, uint64_t table);
 void CTIL_N(host_mtlp_compute_texture)(uint64_t table, uint32_t slot, uint64_t texture);

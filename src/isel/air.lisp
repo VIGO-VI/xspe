@@ -245,7 +245,7 @@
             (:cast `(isa.air::ais-cast ,state ,type ,opc ,(first args)))
             (t (error "no AIR encoder class ~S" class))))))))
 
-(defun air-emit-plan-form (ssa &optional source (lanes 4))
+(defun air-emit-plan-form (ssa &optional source)
   "the form that writes SSA's steps into the module of SH, a leaf through LEAF
    or, when SOURCE is given, a source id through SOURCES. A step is
    (var op rkind okinds args...). A plan that is one leaf is that leaf's AIR
@@ -261,8 +261,8 @@
                            (if (eq op :static)
                                (destructuring-bind (test then else) rest
                                  (list var `(if ,test
-                                                ,(if then (air-emit-plan-form then source lanes) 0)
-                                                ,(if else (air-emit-plan-form else source lanes) 0))))
+                                                ,(if then (air-emit-plan-form then source) 0)
+                                                ,(if else (air-emit-plan-form else source) 0))))
                                (let* ((rkind (first rest))
                                       (okinds (second rest))
                                       (args (cddr rest))
@@ -276,21 +276,21 @@
                                                                       (funcall source a)
                                                                       `(funcall leaf ',a))))
                                                             args))
-                                             'sh `(air-lane-code ,rkind ,lanes))))
+                                             'sh `(air-lane-code ,rkind 4))))
                                  (list var form)))))
                        ssa))
         ,(first (car (last ssa)))))))
 
-(defun air-emit-cases (entries name-index ssa-index &optional source (lanes 4))
+(defun air-emit-cases (entries name-index ssa-index &optional source)
   "the CASE clauses of ENTRIES: (op form) for each entry with an SSA at SSA-INDEX"
   (let ((cases nil))
     (dolist (e entries)
       (let ((name (nth name-index e)) (ssa (nth ssa-index e)))
         (when ssa
-          (push `(,name ,(air-emit-plan-form ssa source lanes)) cases))))
+          (push `(,name ,(air-emit-plan-form ssa source)) cases))))
     (nreverse cases)))
 
-(defmacro define-air-emitter (function tilings pattern &key (params '(sh op leaf)) kind source (lanes 4))
+(defmacro define-air-emitter (function tilings pattern &key (params '(sh op leaf)) kind source)
   "Define FUNCTION (SH OP LEAF ...): write OP's covered plan into SH's module
    and return the AIR id of the result, or 0 for an op with no plan. TILINGS
    names the pair's plan function and PATTERN its entry's fields, where NAME

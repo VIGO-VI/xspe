@@ -1181,6 +1181,26 @@ xspe_eval_test(isel_flagfuse ${XSPE_CORE} ${XSPE_X86} ${isel_m65_l} ${isel_c60_6
 
 # RSX -> AIR texture sampling and the fragment lane cover (the operand/canon regression)
 if(XSPE_ISEL_AIR)
+    # every RSX operation's AIR plan, its covering sampled against the RSX semantics,
+    # and the AIR plans compared with the SPIR-V plans for the same operations
+    xspe_eval_test(isel_rsxair ${XSPE_CORE} ${XSPE_RSX} ${XSPE_SPIRV} ${XSPE_AIR} ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV} ${XSPE_ISEL_AIR}
+        ${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/guest-rsx.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/rsxspv.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/rsxair.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/rsxair.lisp)
+    # the lane functions around an operation (precisions, modifiers, scale) covered by AIR tiles
+    xspe_eval_test(isel_rsxairlane ${XSPE_CORE} ${XSPE_RSX} ${XSPE_AIR} ${XSPE_ISEL_CORE} ${XSPE_ISEL_AIR}
+        ${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/guest-rsx.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/rsxair.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/rsxairlane.lisp)
+    # the vector functions around an operation (operand swizzle, masked and conditional write)
+    xspe_eval_test(isel_rsxairvec ${XSPE_CORE} ${XSPE_RSX} ${XSPE_AIR} ${XSPE_ISEL_CORE} ${XSPE_ISEL_AIR}
+        ${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/guest-rsx.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/rsxair.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/rsxairvec.lisp)
     xspe_eval_test(isel_rsxairtx ${XSPE_CORE} ${XSPE_RSX} ${XSPE_SPIRV} ${XSPE_AIR} ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV} ${XSPE_ISEL_AIR}
         ${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp
         ${PROJECT_SOURCE_DIR}/src/isel/guest-rsx.lisp

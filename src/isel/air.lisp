@@ -71,9 +71,11 @@
   "the tile of AIR operation OP with result lane RKIND and operand lanes OKINDS, or nil
    when its lane body is not one form or, for a float operation, is undefined"
   (let* ((raw (isa.air:air-sem-lambda op (air-lane-type rkind lanes) :ops ops :fenv (or fenv *air-fenv*)))
-         (l (canon (if fenv (apply-air-float-rules raw) raw))))
-    (multiple-value-bind (params body) (air-lambda-body l lanes)
-      (let* ((body (if fenv (float-literals body) body))
+         (raw (if fenv (apply-air-float-rules raw) raw)))
+    ;; take the lane lambda before CANON expands AIR-VMAP (a bool vector's lane map is one)
+    (multiple-value-bind (params body) (air-lambda-body raw lanes)
+      (let* ((body (canon body))
+             (body (if fenv (float-literals body) body))
              (body (if (air-undef-guarded-p body) body (explicit-conditions body))))
         (and params (not (and fenv (mentions-p body '(undefined undefined-behavior))))
              (append (list :op op :rkind rkind :params params

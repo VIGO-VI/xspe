@@ -71,6 +71,11 @@
 (defconstant +ap-tex2d-rw+ 11)
 (defconstant +ap-tex2d-ro+ 12)
 (defconstant +ap-tex2d-sample+ 13)  ; the fragment's texture2d<float, sample>
+;; The argument-table slots the constant banks occupy: 16 and 17, as the host binds them
+;; (src/isel/rsxmtlpg.lisp, "bound at argument-table 16 and 17"). A texture unit below this base has a
+;; slot of its own. A unit at or above it would take a bank's slot, so it is refused rather than bound
+;; to the wrong argument: a pair that binds its banks elsewhere must add its base here.
+(defconstant +air-param-bank-base+ 16)
 
 ;; Constant kinds
 (defconstant +ac-i32+ 0)
@@ -286,7 +291,7 @@
   (dotimes (i 32) (setf (aref (ash-in-handle sh) i) 0))
   (dotimes (i 2) (setf (aref (ash-bank-handle sh) i) 0))
   (dotimes (i 20) (setf (aref (ash-tex-handle sh) i) 0 (aref (ash-samp-handle sh) i) 0))
-  (dotimes (i 24) (setf (aref (ash-temp-val sh) i) 0))
+  (dotimes (i 64) (setf (aref (ash-temp-val sh) i) 0))
   (dotimes (i 24) (setf (aref (ash-ext-used sh) i) 0 (aref (ash-ext-val sh) i) 0 (aref (ash-ext-ty sh) i) 0))
   (air-bc-reset (ash-bc sh))
   (air-mtlb-reset (ash-mtlb sh))
@@ -602,7 +607,7 @@
   (dotimes (b 2)
     (when (> (aref (sif-bank-size iface) b) 0)
       (setf (aref (ash-bank-handle sh) b)
-            (ais-add-param sh +ap-buf-const+ +aty-ptr-v4f32-const+ (+ 16 b) 0))))
+            (ais-add-param sh +ap-buf-const+ +aty-ptr-v4f32-const+ (+ +air-param-bank-base+ b) 0))))
   (dotimes (s (shade-slots))
     (when (logbitp s (sif-out-used iface))
       (let ((kind (aref (sif-out-kind iface) s))
@@ -633,16 +638,19 @@
   (dotimes (b 2)
     (when (> (aref (sif-bank-size iface) b) 0)
       (setf (aref (ash-bank-handle sh) b)
-            (ais-add-param sh +ap-buf-const+ +aty-ptr-v4f32-const+ (+ 16 b) 0))))
+            (ais-add-param sh +ap-buf-const+ +aty-ptr-v4f32-const+ (+ +air-param-bank-base+ b) 0))))
   (dotimes (u 20)
     (when (logbitp u (sif-sampler-used iface))
       (let ((dim (aref (sif-sampler-dim iface) u)))
         (declare (type u8 dim))
         (when (= dim (gfx-code shade-dim dim-2d))
-          (setf (aref (ash-tex-handle sh) u)
-                (ais-add-param sh +ap-tex2d-sample+ +aty-ptr-i32-dev+ u 0)
-                (aref (ash-samp-handle sh) u)
-                (ais-add-param sh +ap-sampler+ +aty-ptr-i8-const+ u 0))))))
+          (if (>= u +air-param-bank-base+)
+              ;; the unit's slot would collide with a constant bank's: refuse the shader, do not bind it
+              (setf (ash-failed sh) 1)
+              (setf (aref (ash-tex-handle sh) u)
+                    (ais-add-param sh +ap-tex2d-sample+ +aty-ptr-i32-dev+ u 0)
+                    (aref (ash-samp-handle sh) u)
+                    (ais-add-param sh +ap-sampler+ +aty-ptr-i8-const+ u 0)))))))
   (dotimes (s (shade-slots))
     (when (logbitp s (sif-out-used iface))
       (let ((kind (aref (sif-out-kind iface) s))

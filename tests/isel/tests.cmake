@@ -1274,4 +1274,13 @@ if(XSPE_USSE AND XSPE_AIR AND EXISTS ${PROJECT_SOURCE_DIR}/src/isel/usseair.lisp
         ${PROJECT_SOURCE_DIR}/src/isel/usseair.lisp
         ${PROJECT_SOURCE_DIR}/src/isel/usseairemit.lisp
         ${CMAKE_CURRENT_LIST_DIR}/usseair_emit.lisp)
+    # the same plans over an operands array, emitted to C and run: what a pair can call, since
+    # emitted code has no function value
+    xspe_lower_test(usseair_low ${XSPE_CORE} ${XSPE_USSE} ${XSPE_AIR} ${XSPE_ISEL_CORE}
+        ${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/air.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/guest-usse.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/usseair.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/usseairemit.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/usseair_low.lisp)
 endif()

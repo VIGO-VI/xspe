@@ -1283,4 +1283,15 @@ if(XSPE_USSE AND XSPE_AIR AND EXISTS ${PROJECT_SOURCE_DIR}/src/isel/usseair.lisp
         ${PROJECT_SOURCE_DIR}/src/isel/usseair.lisp
         ${PROJECT_SOURCE_DIR}/src/isel/usseairemit.lisp
         ${CMAKE_CURRENT_LIST_DIR}/usseair_low.lisp)
+    # the translator's first slice: a USSE program's copies into an AIR module, its position exported
+    if(EXISTS ${PROJECT_SOURCE_DIR}/src/isel/usseairt.lisp)
+        xspe_eval_test(isel_usseair_prog ${XSPE_CORE} ${XSPE_USSE} ${XSPE_AIR} ${XSPE_ISEL_CORE}
+            ${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp
+            ${PROJECT_SOURCE_DIR}/src/isel/air.lisp
+            ${PROJECT_SOURCE_DIR}/src/isel/guest-usse.lisp
+            ${PROJECT_SOURCE_DIR}/src/isel/usseair.lisp
+            ${PROJECT_SOURCE_DIR}/src/isel/usseairemit.lisp
+            ${PROJECT_SOURCE_DIR}/src/isel/usseairt.lisp
+            ${CMAKE_CURRENT_LIST_DIR}/usseair_prog.lisp)
+    endif()
 endif()

@@ -327,33 +327,33 @@ shaders. The description does not change. The web platform is another set
 of hosts and resolutes, and the solver chooses them as it chooses any
 other ([direction.md](direction.md)).
 
-**A web application, not a widget.** The target is a web application
-served from its own origin (a PWA), not a library that another page
-embeds. The page can then be cross-origin isolated, run the kit in a Web
-Worker with `OffscreenCanvas`, keep its data in OPFS or IndexedDB, and
-use `SharedArrayBuffer` for the thread machinery. Some embeddability is
-given up for that authority.
+**A web application, not a widget.** Direction: the target is a web
+application served from its own origin (a PWA), not a library that
+another page embeds. The page can then be cross-origin isolated, run the
+kit in a Web Worker with `OffscreenCanvas`, keep its data in OPFS or
+IndexedDB, and use `SharedArrayBuffer` for the thread machinery. Some
+embeddability is given up for that authority.
 
 The platform sets constraints that a build cannot choose away:
 
 - **WebGPU only, no WebGL.** WebGL has no compute shaders, and the
   presenter needs them ([WEBGPU], [WGSL]).
 - **WGSL only for shaders.** WebGPU takes a shader only as WGSL, so the
-  abstract graphics state is emitted as WGSL. No shader source in another
-  language goes into a web build ([WGSL]).
+  abstract graphics state will be emitted as WGSL. No shader source in
+  another language will go into a web build ([WGSL]).
 - **W^X.** A browser refuses memory that is both writable and executable,
-  so a web build has no native RWX JIT arena. The recompiler emits a
-  `WebAssembly.Module` and instantiates it: the generated WASM is the
+  so a web build has no native RWX JIT arena. The recompiler will emit a
+  `WebAssembly.Module` and instantiate it: the generated WASM is the
   host code ([WASM2], [WASM3]).
 - **Cross-origin isolation.** `SharedArrayBuffer`, which the thread
   machinery needs, is available only to a cross-origin isolated page. A
-  page that serves xspe is served with `Cross-Origin-Opener-Policy:
+  page that serves xspe must be served with `Cross-Origin-Opener-Policy:
   same-origin` and `Cross-Origin-Embedder-Policy: require-corp`
   ([WEBGPU], 2.1.7.2).
 - **IEEE 754, as the specifications define it.** WebAssembly gives
   nondeterministic NaN payloads and exact rounding for its arithmetic,
   and WGSL fixes the accuracy, the reassociation and the conversions of
-  floating point ([WASM2] 4.3, [WGSL] 15.7). A web build uses the
+  floating point ([WASM2] 4.3, [WGSL] 15.7). A web build must use the
   descriptions' IEEE primitives, never a host FPU's excess precision,
   flush-to-zero or denormals-are-zero. `f16` is used only when the
   optional `shader-f16` feature is present, and the abstract float type
@@ -361,7 +361,7 @@ The platform sets constraints that a build cannot choose away:
 - **Capability-based host calls.** The `sys/wasm` machine's host
   interface is a subset of WASI. A module starts with no ambient
   authority, and the host grants each capability (files, network,
-  clocks, randomness) explicitly. A run gets the least authority it
+  clocks, randomness) explicitly. A run will get only the authority it
   needs ([WASI]).
 
 **The lowest layer.** A page has no GPU API below WebGPU, so WebGPU is the
@@ -369,16 +369,16 @@ floor there. Outside a browser, a native WASM/WebGPU runtime carries the
 same WGSL to the lowest native GPU API it offers (Vulkan, Metal or
 Direct3D 12), and xspe's native presenters already address those APIs
 directly. A web build never targets a convenience layer above WebGPU,
-such as WebGL or a 2D canvas. On the CPU side it emits the core module
-directly, not JavaScript glue.
+such as WebGL or a 2D canvas. On the CPU side it will emit the core
+module directly, not JavaScript glue.
 
 **Host and guest are roles.** WebAssembly and WebGPU are not the web's
 alone. A native program uses WebGPU through Dawn or wgpu-native, and a
 WebAssembly runtime (Wasmtime, or a browser) can drive a native GPU API.
-A build therefore chooses a CPU host (a native ISA or WASM) and a GPU
-host (a native API or WebGPU) independently: native CPU with WebGPU,
-WASM with a native GPU, WASM with WebGPU, or native with native. The
-solver pairs them as it pairs any other ISAs.
+Direction: a build will choose a CPU host (a native ISA or WASM) and a
+GPU host (a native API or WebGPU) independently, so native CPU with
+WebGPU, WASM with a native GPU, WASM with WebGPU, and native with native
+are all pairings. The solver pairs them as it pairs any other ISAs.
 
 **Validation, one level per fact.** Direction, not done: each layer is
 checked by a tool that is independent of the description at its own

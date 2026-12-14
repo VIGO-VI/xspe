@@ -735,7 +735,7 @@ they belong to.
   `<2 x float>` coords, `i1`, `<2 x i32>`, `i1`, `float`, `float`, `i32`,
   and a `{ <4 x float>, i8 }` result; an explicit-lod `level` sample keeps
   that same intrinsic with the second `i1` true and the level in the first
-  `float`, where the second `i1` false carries a bias instead, and there is
+  `float`, where the second `i1` false carries a `bias` instead, and there is
   no `air.sample_texture_2d_lod`), stage
   metadata (`!air.vertex`, `!air.fragment`, `!air.kernel`,
   `!air.position` with `air.invariant`, `!air.render_target` for

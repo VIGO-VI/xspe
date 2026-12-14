@@ -12,7 +12,7 @@
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (export '(gcn-air-program gcn-air-export gcnair-step gcnair-step4 gcnair-source
             +gcnfmt-exp+ +gcnfmt-mubuf+ +gcnfmt-mimg+ +gcnair-imgload+ +gcnair-imgstore+
-            +gcnair-imgsample+ *gcnair-user* *gcnair-refused*
+            +gcnair-imgsample+ gcnair-sample-op-p *gcnair-user* *gcnair-refused*
             *gcnair-refused-at* *gcnair-steps* *gcnair-outs* *gcnair-used-tex*))
 
   (defun gcnair-source (x)
@@ -48,11 +48,26 @@
 (define-build-constant +gcnair-imgload+ (gcnair-op-index "IMAGE_LOAD"))
 (define-build-constant +gcnair-imgstore+ (gcnair-op-index "IMAGE_STORE"))
 (define-build-constant +gcnair-imgsample+ (gcnair-op-index "IMAGE_SAMPLE"))
+;; the wider MIMG sample forms [AMDCI] 8.2.4: clamp, explicit level, bias, bias-clamp, level zero.
+;; The derivative (_d) and compare (_c) forms stay refused by name
+(define-build-constant +gcnair-imgsample-cl+ (gcnair-op-index "IMAGE_SAMPLE_CL"))
+(define-build-constant +gcnair-imgsample-l+ (gcnair-op-index "IMAGE_SAMPLE_L"))
+(define-build-constant +gcnair-imgsample-b+ (gcnair-op-index "IMAGE_SAMPLE_B"))
+(define-build-constant +gcnair-imgsample-b-cl+ (gcnair-op-index "IMAGE_SAMPLE_B_CL"))
+(define-build-constant +gcnair-imgsample-lz+ (gcnair-op-index "IMAGE_SAMPLE_LZ"))
 ;; S_ENDPGM's opcode: the one instruction that ends a program and emits nothing
 (define-build-constant +gcnair-endpgm+
   (let ((o (find "S_ENDPGM" (isa.gcn::gcn-op-list)
                  :key (lambda (x) (symbol-name (isa.gcn::gcno-name x))) :test #'string=)))
     (if o (isa.gcn::gcno-index o) -1)))
+
+(defun gcnair-sample-op-p (op)
+  "1 when OP is a MIMG sample form this translator takes: plain, clamp, level, bias, bias-clamp or
+   level zero"
+  (declare (type s32 op))
+  (if (or (= op +gcnair-imgsample+) (= op +gcnair-imgsample-cl+) (= op +gcnair-imgsample-l+)
+          (= op +gcnair-imgsample-b+) (= op +gcnair-imgsample-b-cl+) (= op +gcnair-imgsample-lz+))
+      1 0))
 
 ;; the same plans as gcnair-plan, at one lane and at four, dispatched on the plan's position
 (define-air-emitter gcnair-step gcn-air-tilings (name kind cost ssa plan)
@@ -102,8 +117,9 @@
   "why the last instruction was refused: 1 unknown format, 2 export target, 3 buffer, 4 a buffer
    instruction that is not a dword load, or one more than its opcode index, 5 an SMRD that is not
    an aligned s_load_dword, 6 no constant bank, 7 an SMRD base that is not the bound bank,
-   8 an MIMG operation that is not image_load, image_store or image_sample, 9 no texture, 10 a T#
-   base that is not the bound one, 11 no sampler, 12 an S# base that is not the bound one")
+   8 an MIMG operation that is not image_load, image_store or a sample form (plain, cl, l, b,
+   b_cl, lz), 9 no texture, 10 a T# base that is not the bound one, 11 no sampler, 12 an S# base
+   that is not the bound one")
 (defvar *gcnair-used-tex* 0 "1 when the last program read the texture parameter")
 (defvar *gcnair-steps* 0 "the steps the last program emitted")
 (defvar *gcnair-outs* 0 "the exports the last program emitted")
@@ -267,15 +283,22 @@
                     (ssamp (ldb (byte 5 21) hi)))
                (declare (type u32 op hi dmask vaddr vdata srsrc ssamp))
                (cond
-                 ((= op +gcnair-imgsample+)
+                 ((= (gcnair-sample-op-p op) 1)
                   (cond
                     ((= tsample 0) (setq refused (+ refused (gcn-air-refuse 9))))
                     ((= sbank 0) (setq refused (+ refused (gcn-air-refuse 11))))
                     ((/= srsrc tbase) (setq refused (+ refused (gcn-air-refuse 10))))
                     ((/= ssamp ssamp-base) (setq refused (+ refused (gcn-air-refuse 12))))
                     (t
-                     (let* ((x (gcnair-vgpr sh vaddr))
-                            (y (gcnair-vgpr sh (+ vaddr 1)))
+                     ;; VADDR [AMDCI] 8.2.4: a bias comes before the coordinates, a level comes
+                     ;; after them, and the plain and clamp forms hold the coordinates alone
+                     (let* ((bias-p (if (or (= op +gcnair-imgsample-b+) (= op +gcnair-imgsample-b-cl+)) 1 0))
+                            (lod-p (if (= op +gcnair-imgsample-l+) 1 0))
+                            (lz-p (if (= op +gcnair-imgsample-lz+) 1 0))
+                            (ix (if (= bias-p 1) (+ vaddr 1) vaddr))
+                            (iy (if (= bias-p 1) (+ vaddr 2) (+ vaddr 1)))
+                            (x (gcnair-vgpr sh ix))
+                            (y (gcnair-vgpr sh iy))
                             (fx (isa.air::ais-cast sh isa.air::+aty-f32+ isa.air::+cast-bitcast+ x))
                             (fy (isa.air::ais-cast sh isa.air::+aty-f32+ isa.air::+cast-bitcast+ y))
                             (u0 (isa.air::ais-undef sh isa.air::+aty-v2f32+))
@@ -283,8 +306,24 @@
                                                         (isa.air::ais-const-i32 sh 0)))
                             (coord (isa.air::ais-insertelt sh isa.air::+aty-v2f32+ c0 fy
                                                            (isa.air::ais-const-i32 sh 1)))
-                            (res (isa.air::ais-sample sh tsample sbank coord)))
-                       (declare (type u32 x y fx fy u0 c0 coord res))
+                            (res 0))
+                       (declare (type u32 bias-p lod-p lz-p ix iy x y fx fy u0 c0 coord res))
+                       (cond
+                         ((= bias-p 1)
+                          (setq res (isa.air::ais-sample-bias
+                                      sh tsample sbank coord
+                                      (isa.air::ais-cast sh isa.air::+aty-f32+ isa.air::+cast-bitcast+
+                                                         (gcnair-vgpr sh vaddr)))))
+                         ((= lod-p 1)
+                          (setq res (isa.air::ais-sample-lod
+                                      sh tsample sbank coord
+                                      (isa.air::ais-cast sh isa.air::+aty-f32+ isa.air::+cast-bitcast+
+                                                         (gcnair-vgpr sh (+ vaddr 2))))))
+                         ((= lz-p 1)
+                          (setq res (isa.air::ais-sample-lod sh tsample sbank coord
+                                                              (isa.air::ais-const-f32 sh 0))))
+                         (t
+                          (setq res (isa.air::ais-sample sh tsample sbank coord))))
                        (setq *gcnair-used-tex* 1)
                        (dotimes (i 4)
                          (when (logbitp i dmask)

@@ -8,6 +8,7 @@
     #:present #:*present* #:*present-arena* #:*present-gfx* #:present-open #:present-close #:present-poll
     #:present-frame #:present-frame-end #:present-end-pass #:present-pass #:present-clear #:present-clear-masked
     #:present-pipeline #:present-pipeline-key #:present-depth-stencil #:present-draw #:present-dispatch
+    #:present-retire-object
     #:present-mtl-compute-program #:present-mtl-program
     #:present-copy-gfx #:present-align #:present-skip #:present-mix #:present-surface-mtl-format
     #:present-target #:present-image-attach #:present-max-images #:present-gpu-open #:present-gpu-close
@@ -19,7 +20,7 @@
     #:pr-upload #:pr-upload-buffer #:pr-upload-size #:pr-vertices-converted
     #:present-upload-buffer-of #:present-upload-local #:present-upload-room
     #:pr-pass-color #:pr-pass-read #:pr-want-read #:pr-pass-depth #:pr-pass-width #:pr-pass-height
-    #:pr-pipeline #:pr-depth-stencil #:pr-sampled
+    #:pr-pipeline #:pr-depth-stencil #:pr-sampled #:pr-retired-released
     #:pr-target-address #:pr-target-count #:pr-target-format #:pr-target-width #:pr-target-height
     #:pr-target-image #:pr-pipe-key #:pr-pipe-handle #:pr-pipe-count #:pr-pipe-retired #:pr-pipe-retired-count
     #:pr-frames #:pr-uploads #:pr-draws #:pr-clears #:pr-skipped #:pr-skip-why

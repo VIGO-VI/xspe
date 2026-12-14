@@ -21,7 +21,8 @@
   (:import-from :pm4pair
     #:ps4-skip #:*ps4-draws* #:*ps4-skips* #:*ps4-why* #:*ps4-made* #:*ps4-dispatches*)
   (:export #:pm4mtl-draw #:pm4mtl-compute #:*pm4mtl-cs-reason* #:*pm4mtl-cs-size* #:*pm4mtl-stage* #:*pm4mtl-reason* #:*pm4mtl-refused*
-           #:*pm4mtl-refused-at* #:*pm4mtl-read-n*))
+           #:*pm4mtl-refused-at* #:*pm4mtl-read-n* #:*pm4mtl-cs-samp-made* #:*pm4mtl-cs-samp-hits*
+           #:*pm4mtl-cs-samp-retired* #:*pm4mtl-cs-samp-freed*))
 
 (in-package :pm4mtl)
 
@@ -136,6 +137,17 @@
 (defvar *pm4mtl-cs-texh* 0 "the cached compute texture's handle")
 (defvar *pm4mtl-cs-texdev* 0 "the device the cached texture belongs to")
 (defvar *pm4mtl-cs-texvalid* 0 "1 when *PM4MTL-CS-TEX* is a texture of this T#")
+;; the compute sampler cache: the S# words a sampler was made from, reused across dispatches and
+;; retired when the S# or the device changes
+(defparameter *pm4mtl-cs-sampkey* (make-array 4 :element-type 'u32 :initial-element 0)
+  "the S# words the cached compute sampler was made from")
+(defvar *pm4mtl-cs-samp* 0 "the cached compute sampler's MTLSamplerState handle, 0 for none")
+(defvar *pm4mtl-cs-sampdev* 0 "the device the cached sampler belongs to")
+(defvar *pm4mtl-cs-sampvalid* 0 "1 when *PM4MTL-CS-SAMP* is a sampler of this S#")
+(defvar *pm4mtl-cs-samp-made* 0 "compute samplers created")
+(defvar *pm4mtl-cs-samp-hits* 0 "dispatches that reused the cached compute sampler")
+(defvar *pm4mtl-cs-samp-retired* 0 "compute samplers retired for release after the frames in flight")
+(defvar *pm4mtl-cs-samp-freed* 0 "compute samplers released when the presenter closed")
 (defvar *pm4mtl-cs-size* 0 "the last kernel's uploaded byte range")
 (defvar *pm4mtl-cs-reason* 0
   "why the last kernel did not run: 1 no program, 2 an instruction was refused, 3 the module did
@@ -144,6 +156,55 @@
    bank's upload has no room, 9 the T# does not describe a texture, 10 the texture's format has no
    Metal format or the texture did not create, 11 the texture upload has no room, 12 a program uses
    both a storage and a sampled T#, 13 the sampler did not create; 0 when it ran")
+
+(defun pm4mtl-cs-sampler (p user)
+  "the Metal sampler of USER's S# (words 4..7), from the cache or made -> its handle, or 0 when it
+   did not create. A sampler of another S# or device is retired for release after the frames in
+   flight"
+  (declare (type present p) (type (simple-array u32 (16)) user))
+  (let ((same 1) (samp 0))
+    (declare (type u32 same) (type u64 samp))
+    (unless (and (= *pm4mtl-cs-sampvalid* 1) (= *pm4mtl-cs-sampdev* (pr-device p)))
+      (setq same 0))
+    (when (= same 1)
+      (dotimes (i 4)
+        (when (/= (aref *pm4mtl-cs-sampkey* i) (aref user (+ 4 i))) (setq same 0))))
+    (when (= same 1)
+      (setq *pm4mtl-cs-samp-hits* (+ *pm4mtl-cs-samp-hits* 1))
+      (return-from pm4mtl-cs-sampler *pm4mtl-cs-samp*))
+    (setq samp (mtl-emit-sampler *present-arena* (pr-device p) *pm4mtl-cs-texgfx* 0))
+    (when (= samp 0)
+      (return-from pm4mtl-cs-sampler 0))
+    ;; the sampler the S# replaced may be read by a frame still in flight: the presenter releases
+    ;; it after the frames in flight, not here
+    (when (and (= *pm4mtl-cs-sampvalid* 1) (/= *pm4mtl-cs-samp* 0)
+               (= *pm4mtl-cs-sampdev* (pr-device p)))
+      (when (= (present-retire-object p *pm4mtl-cs-samp*) 1)
+        (setq *pm4mtl-cs-samp-retired* (+ *pm4mtl-cs-samp-retired* 1))))
+    (dotimes (i 4) (setf (aref *pm4mtl-cs-sampkey* i) (aref user (+ 4 i))))
+    (setq *pm4mtl-cs-samp* samp *pm4mtl-cs-sampdev* (pr-device p) *pm4mtl-cs-sampvalid* 1
+          *pm4mtl-cs-samp-made* (+ *pm4mtl-cs-samp-made* 1))
+    samp))
+
+(defun present-gpu-open (p)
+  "the compute caches start empty: the device is new"
+  (declare (type present p) (ignore p))
+  (setq *pm4mtl-cs-samp* 0 *pm4mtl-cs-sampdev* 0 *pm4mtl-cs-sampvalid* 0
+        *pm4mtl-cs-tex* 0 *pm4mtl-cs-texh* 0 *pm4mtl-cs-texdev* 0 *pm4mtl-cs-texvalid* 0
+        *pm4mtl-cs-samp-made* 0 *pm4mtl-cs-samp-hits* 0 *pm4mtl-cs-samp-retired* 0
+        *pm4mtl-cs-samp-freed* 0)
+  nil)
+
+(defun present-gpu-close (p)
+  "release the cached compute sampler and forget the compute caches: the device is closing"
+  (declare (type present p))
+  (when (and (= *pm4mtl-cs-sampvalid* 1) (/= *pm4mtl-cs-samp* 0)
+             (= *pm4mtl-cs-sampdev* (pr-device p)))
+    (host-mtlp-release *pm4mtl-cs-samp*)
+    (setq *pm4mtl-cs-samp-freed* (+ *pm4mtl-cs-samp-freed* 1)))
+  (setq *pm4mtl-cs-samp* 0 *pm4mtl-cs-sampdev* 0 *pm4mtl-cs-sampvalid* 0
+        *pm4mtl-cs-tex* 0 *pm4mtl-cs-texh* 0 *pm4mtl-cs-texdev* 0 *pm4mtl-cs-texvalid* 0)
+  nil)
 
 (defun pm4mtl-cs-range (user)
   "the byte range of the V# in USER: word 2's NUM_RECORDS times word 1's STRIDE -> its bytes, or 0
@@ -192,7 +253,7 @@
           (declare (type s32 op))
           (cond ((or (= op isel:+gcnair-imgload+) (= op isel:+gcnair-imgstore+))
                  (setq tex-kind (logior tex-kind 1)))
-                ((= op isel:+gcnair-imgsample+)
+                ((= (isel:gcnair-sample-op-p op) 1)
                  (setq tex-kind (logior tex-kind 2)))))))
     (when (= tex-kind 3)
       (setq *pm4mtl-cs-reason* 12)
@@ -265,7 +326,7 @@
         (setq *pm4mtl-cs-reason* 9)
         (return-from pm4mtl-compute #xFFFFFFFF))
       (when (= (logand tex-kind 2) 2)
-        (setq samp (mtl-emit-sampler *present-arena* (pr-device p) *pm4mtl-cs-texgfx* 0))
+        (setq samp (pm4mtl-cs-sampler p user))
         (when (= samp 0)
           (setq *pm4mtl-cs-reason* 13)
           (return-from pm4mtl-compute #xFFFFFFFF))

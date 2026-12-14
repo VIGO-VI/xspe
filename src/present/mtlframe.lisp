@@ -47,7 +47,8 @@
         (pr-arg-table-vs p) 0
         (pr-enc p) 0 (pr-vs-lib p) 0 (pr-fs-lib p) 0 (pr-vs-fn p) 0 (pr-fs-fn p) 0
         (pr-vs-len p) 0 (pr-fs-len p) 0 (pr-ds-count p) 0 (pr-ds-next p) 0
-        (pr-depth-stencil p) 0 (pr-depth-clip p) 0 (pr-pipe-retired-2-count p) 0)
+        (pr-depth-stencil p) 0 (pr-depth-clip p) 0 (pr-pipe-retired-2-count p) 0
+        (pr-retired-released p) 0)
   (dotimes (i 5)
     (setf (aref (pr-cfs-lib p) i) 0 (aref (pr-cfs-fn p) i) 0))
   nil)
@@ -119,11 +120,29 @@
     (present-gpu-open p)
     0))
 
+(defun present-release-retired (p handle)
+  "release one retired Metal object and count it in PR-RETIRED-RELEASED"
+  (declare (type present p) (type (unsigned-byte 64) handle))
+  (when (/= handle 0)
+    (host-mtlp-release handle)
+    (setf (pr-retired-released p) (+ (pr-retired-released p) 1)))
+  nil)
+
+(defun present-retire-object (p handle)
+  "retire a Metal object HANDLE from a cache: PRESENT-DESTROY-RETIRED releases it after the frames
+   in flight -> 1 when queued, 0 when the retirement ring is full"
+  (declare (type present p) (type (unsigned-byte 64) handle))
+  (when (or (= handle 0) (>= (pr-pipe-retired-count p) (present-pipelines)))
+    (return-from present-retire-object 0))
+  (setf (aref (pr-pipe-retired p) (pr-pipe-retired-count p)) handle
+        (pr-pipe-retired-count p) (+ (pr-pipe-retired-count p) 1))
+  1)
+
 (defun present-destroy-retired (p)
   (declare (type present p))
   (cond ((>= (pr-in-flight p) 3)
          (dotimes (i (pr-pipe-retired-2-count p))
-           (host-mtlp-release (aref (pr-pipe-retired-2 p) i)))
+           (present-release-retired p (aref (pr-pipe-retired-2 p) i)))
          (dotimes (i (pr-pipe-retired-prev-count p))
            (setf (aref (pr-pipe-retired-2 p) i) (aref (pr-pipe-retired-prev p) i)))
          (setf (pr-pipe-retired-2-count p) (pr-pipe-retired-prev-count p))
@@ -133,14 +152,14 @@
                (pr-pipe-retired-count p) 0))
         ((= (pr-in-flight p) 2)
          (dotimes (i (pr-pipe-retired-prev-count p))
-           (host-mtlp-release (aref (pr-pipe-retired-prev p) i)))
+           (present-release-retired p (aref (pr-pipe-retired-prev p) i)))
          (dotimes (i (pr-pipe-retired-count p))
            (setf (aref (pr-pipe-retired-prev p) i) (aref (pr-pipe-retired p) i)))
          (setf (pr-pipe-retired-prev-count p) (pr-pipe-retired-count p)
                (pr-pipe-retired-count p) 0))
         (t
          (dotimes (i (pr-pipe-retired-count p))
-           (host-mtlp-release (aref (pr-pipe-retired p) i)))
+           (present-release-retired p (aref (pr-pipe-retired p) i)))
          (setf (pr-pipe-retired-count p) 0)))
   nil)
 

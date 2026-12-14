@@ -501,21 +501,6 @@
                 (aref (tc-view-handle c) slot) v)))
       v)))
 
-(defmacro define-present-sampler-key ()
-  (let ((fields (remove-if-not (lambda (f) (string= (symbol-name (gff-group f)) "SAMPLER")) *gfx-fields*)))
-    `(defun present-sampler-key (g u)
-       "the hash of sampler U's fields"
-       (declare (type gfx g) (type u8 u))
-       (let ((h #xCBF29CE484222325))
-         (declare (type (unsigned-byte 64) h))
-         ,@(mapcar (lambda (f)
-                     (let ((form `(aref (,(gfx-sym 'gfx (gff-slot f)) g) u)))
-                       `(setq h (present-mix h ,(if (eq (gfx-lisp-type (gff-type f)) 'single-float)
-                                                    `(f32-bits ,form) form)))))
-                   fields)
-         h))))
-(define-present-sampler-key)
-
 (defun present-sampler (p g u)
   "the VkSampler of sampler U, from the cache or made.
    RSX fragment shaders divide unnormalised texture coordinates by the texture size in SPIR-V

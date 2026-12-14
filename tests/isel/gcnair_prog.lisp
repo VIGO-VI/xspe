@@ -8,6 +8,11 @@
 
 (in-package :isel)
 
+(defun program (sh words n &optional (stage 0) (bank 0) (ety 0) (pty 0) (lanes 1))
+  "GCN-AIR-PROGRAM's refusal count, with its counts beside it as the four it used to return"
+  (let ((r (gcn-air-program sh words n stage bank ety pty lanes)))
+    (values *gcnair-steps* r *gcnair-refused* *gcnair-outs*)))
+
 ;; the same plans at one lane, to compare the emitted type with gcnair-step's
 (defvar *words* nil)
 (define-air-emitter prog-step4 gcn-air-tilings (name kind cost ssa plan)
@@ -58,9 +63,9 @@
     (shade-iface-output iface 0 (gfx-code shade-slot color) 0)
     (isa.air::ais-begin-fragment sh iface))
   (setq *words* words)
-  (multiple-value-bind (steps n names outs) (gcn-air-program sh words 6)
+  (multiple-value-bind (steps n names outs) (program sh words 6)
     (let ((len (isa.air::ais-finish sh)))
-      (format t "covered ~d steps ~d refused ~d last ~s~%" (length covered) steps n names)
+      (format t "covered ~d steps ~d refused ~d last ~d~%" (length covered) steps n names)
       (format t "outs ~d of ~d module ~d bytes failed ~d~%" outs (isa.air::ash-out-n sh) len (isa.air::ais-failed sh))
       ;; the export's RGBA instruction, wherever the fragment entry put it
       (let ((rgba 0))
@@ -71,7 +76,7 @@
         (format t "rgba instructions ~d (v4f32 ~d)~%" rgba isa.air::+aty-v4f32+)
         (unless (>= rgba 1)
           (error "the export built no RGBA instruction")))
-      (unless (and (= steps 3) (= n 1) (= outs 1) (eq names 'isa.gcn::v_nop) (> len 0))
+      (unless (and (= steps 3) (= n 1) (= outs 1) (> names 0) (> len 0))
         (error "the program did not translate as expected")))))
 
 ;; the plane's width, read from the type field of the instruction the plan emitted, at four lanes and
@@ -80,8 +85,8 @@
        (b (isa.air:make-air-shader)))
   (isa.air::ais-begin-compute a)
   (isa.air::ais-begin-compute b)
-  (gcn-air-program a *words* 6 #'prog-step4)
-  (gcn-air-program b *words* 6 #'gcnair-step)
+  (program a *words* 6 0 0 0 0 4)
+  (program b *words* 6)
   ;; the first instruction is an ALU step (the export is last), so this is the width oracle
   (let ((ta (aref (isa.air::ash-inst-ty a) 0))
         (tb (aref (isa.air::ash-inst-ty b) 0)))
@@ -102,7 +107,7 @@
   (setf (aref vw 0) (aref *words* 0)
         (aref vw 1) (logior (ash #x3E 26) (ash 1 12) (ash 12 4) #xF)
         (aref vw 2) (logior 0 (ash 1 8) (ash 2 16) (ash 3 24)))
-  (multiple-value-bind (vs vn vnames vouts) (gcn-air-program vsh vw 3 #'gcnair-step 1)
+  (multiple-value-bind (vs vn vnames vouts) (program vsh vw 3 1)
     (let ((len (isa.air::ais-finish vsh)) (rgba 0))
       (declare (type u32 rgba))
       (dotimes (i (isa.air::ash-inst-n vsh))
@@ -157,10 +162,7 @@
   (multiple-value-bind (w0 w1) (enc-mubuf 12 0 0 0 16)
     (setf (aref mw 0) w0 (aref mw 1) w1))
   (multiple-value-bind (st rf nm)
-      (gcn-air-program msh mw 2 #'gcnair-step 1
-                       (lambda (slot)
-                         (declare (type u32 slot) (ignore slot))
-                         (values handle isa.air::+aty-i32+ isa.air::+aty-ptr-i32-dev+)))
+      (program msh mw 2 1 handle isa.air::+aty-i32+ isa.air::+aty-ptr-i32-dev+)
     (let ((op (aref (isa.air::ash-inst-op msh) (1- (isa.air::ash-inst-n msh)))))
       (format t "mubuf steps ~d refused ~d last op ~d (load ~d)~%"
               st rf op isa.air::+ai-load+)
@@ -168,9 +170,9 @@
         (error "the buffer load did not reach the module"))))
   (let ((msh2 (isa.air:make-air-shader)))
     (isa.air::ais-begin-vertex msh2 mif)
-    (multiple-value-bind (st rf nm) (gcn-air-program msh2 mw 2 #'gcnair-step 1 nil)
-      (format t "mubuf without a bank ~d refused ~d last ~s~%" st rf nm)
-      (unless (and (= st 0) (= rf 1) (eq nm 'mubuf))
+    (multiple-value-bind (st rf nm) (program msh2 mw 2 1)
+      (format t "mubuf without a bank ~d refused ~d why ~d~%" st rf nm)
+      (unless (and (= st 0) (= rf 1) (= nm 3))
         (error "a buffer load without a bank was not refused")))))
 
 
@@ -187,10 +189,7 @@
     (multiple-value-bind (w0 w1) (enc-mubuf 12 1 1 0 (logior 16 (ash 1 13)))
       (setf (aref mw3 0) w0 (aref mw3 1) w1))
     (multiple-value-bind (st rf nm)
-        (gcn-air-program msh3 mw3 2 #'gcnair-step 1
-                         (lambda (slot)
-                           (declare (type u32 slot) (ignore slot))
-                           (values h3 isa.air::+aty-i32+ isa.air::+aty-ptr-i32-dev+)))
+        (program msh3 mw3 2 1 h3 isa.air::+aty-i32+ isa.air::+aty-ptr-i32-dev+)
       (format t "mubuf indexed steps ~d refused ~d~%" st rf)
       (unless (and (= st 1) (= rf 0))
         (error "the indexed buffer load was refused")))))

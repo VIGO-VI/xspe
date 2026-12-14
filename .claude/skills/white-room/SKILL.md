@@ -17,8 +17,8 @@ the source. The implementation does not cite the source.
 The method is the clean-room design of the software industry [CLEANROOM], as a legal practice describes it
 [FINNEGAN]. It takes the public behaviour that the test needs and leaves the source's expression and structure. A
 blinded comparison of two versions checks the result [BLIND]. The blinding follows blind analysis: the conductor
-fixes the choice before anyone knows the value. It has three sessions, one conductor, one owner and a checker. The
-conductor is the session that the owner talks to.
+fixes the choice before anyone knows the value. It has three sessions (reader, implementer, comparer), one conductor, one
+owner and a checker. The conductor is the session that the owner talks to.
 
 The method serves the licence. xspe is GPL-3.0-or-later. Code that carries behaviour from a restricted source must
 not carry its expression or structure.
@@ -262,6 +262,6 @@ cover the basis, the trade-secret gate, the blind or the access record.
 - [ ] The final review ran when the white room ended, before the context compacted.
 - [ ] The owner did not run the reference or compare the two versions.
 - [ ] The public index is in the pull request, and the hold survives the loss of the machine.
-- [ ] The record shows the best effort: the basis, the public source of each item, the check and the comparison.
+- [ ] The record shows the reasonable effort: the basis, the public source of each item, the check and the comparison.
 - [ ] `docs/refs.md` has the entry for the read, and the result does not cite the source.
 - [ ] `xspe-profile`'s before and after table is in the pull request.

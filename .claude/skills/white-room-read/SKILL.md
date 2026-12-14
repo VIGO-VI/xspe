@@ -61,8 +61,8 @@ no directory for the index.
 
 The hold has one directory for each specification, with the id `WR-<n>`:
 
-- the brief: the source, the exact version, the licence, the terms, the basis, the person who decided, the date and
-  the question.
+- the brief: the source, the exact version, the licence, the terms, the basis, the person who decided, the model, the
+  date and the question.
 - the specification, when the source is confidential.
 - the attestation: your statement, the version that you read, and the date.
 - the mapping: the two build hashes and which is which.

@@ -41,6 +41,49 @@
             (= len 0) (= *usseair-out* 0))
     (error "usseairt: the program did not translate")))
 
+;; The fragment program of tests/sys/vita/gxm.s (gxp_fc): its GXP flags read the pixel's colour
+;; (bit 7), so the translator preloads the OUT bank's four words from the AIR colour input; the
+;; four VMOVs then write PA0..PA3 with red and blue swapped, and the export reads the parameter bank.
+(let* ((sh (isa.air:make-air-shader))
+       (iface (make-shade-iface))
+       (at #x300)
+       (len 0)
+       (n 0)
+       (m 0))
+  (declare (type u32 at len n m))
+  (setf (sif-out-used iface) 1
+        (sif-reads-color iface) 1)
+  (shade-iface-output iface 0 (gfx-code shade-slot color) 0)
+  (isa.air::ais-begin-fragment sh iface)
+  (usseair-put at #x3800052241000040)          ; vmov.f32 pa0.x, o2.x
+  (usseair-put (+ at 8) #x3800052242000000)    ; vmov.f32 pa0.y, o0.y (pa1 := o1)
+  (usseair-put (+ at 16) #x3800052241040000)   ; vmov.f32 pa2.x, o0.x
+  (usseair-put (+ at 24) #x3800052242040040)   ; vmov.f32 pa2.y, o2.y (pa3 := o3)
+  (setq len (usseair-program sh at 4 1 0))
+  (let ((w0 (aref *usseair-bank* (+ (* 2 256) 0)))
+        (w1 (aref *usseair-bank* (+ (* 2 256) 1)))
+        (w2 (aref *usseair-bank* (+ (* 2 256) 2)))
+        (w3 (aref *usseair-bank* (+ (* 2 256) 3))))
+    (declare (type u32 w0 w1 w2 w3))
+    (dotimes (c 4)
+      (when (/= (aref *usseair-bank* (+ (* 2 256) c)) 0) (setq n (+ n 1)))
+      (when (/= (aref *usseair-bank* (+ (* 1 256) c)) 0) (setq m (+ m 1))))
+    (format t "usseairt fragment colour: steps ~d refused ~d module ~d out words ~d pa words ~d~%"
+            *usseair-steps* *usseair-refused* len n m)
+    ;; each word is an extract of the colour input parameter: without the preload the VMOVs
+    ;; read casts of a zero constant instead
+    (let ((col (isa.air::ash-color-in-handle sh)) (ok 1))
+      (declare (type u32 col ok))
+      (dolist (w (list w0 w1 w2 w3))
+        (declare (type u32 w))
+        (when (or (< w 1000)
+                  (/= (aref (isa.air::ash-inst-op sh) (- w 1000)) isa.air::+ai-extractelt+)
+                  (/= (aref (isa.air::ash-inst-a0 sh) (- w 1000)) col))
+          (setq ok 0)))
+      (unless (and (= *usseair-steps* 4) (= *usseair-refused* 0) (= n 4) (= m 4) (/= len 0)
+                   (= ok 1))
+        (error "usseairt: the colour-reading fragment did not translate")))))
+
 ;; The fragment program of tests/sys/vita/gxm.s (gxp_fa): four literal writes to PA0..PA3, whose
 ;; export reads the parameter bank at the header's output register (0 here). The literal's three
 ;; fields must come out as the words the program means.

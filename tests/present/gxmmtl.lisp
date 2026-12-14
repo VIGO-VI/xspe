@@ -1,11 +1,14 @@
 ;;;; gxmmtl.lisp - a GXM draw through Metal: one point, one pixel (gxm_mtl_draw).
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; The two programs are tests/sys/vita/gxm.s's: its four-word vertex program, which writes
-;;;; (0,0,0,1) to the OUT bank from the fetched attributes (zero here), and its flat fragment, whose
-;;;; four literals put (1.0, 0.502, 0.251, 1.0) in PA0..PA3, which the export reads. One point at
-;;;; the centre of a blue target is one pixel of that colour, and that pixel is the evidence that a
-;;;; Vita draw reaches the Metal device through the pair.
+;;;; The programs are tests/sys/vita/gxm.s's: its four-word vertex program, which writes
+;;;; (0,0,0,1) to the OUT bank from the fetched attributes (zero here); its flat fragment, whose
+;;;; four literals put (1.0, 0.502, 0.251, 1.0) in PA0..PA3, which the export reads; and its
+;;;; colour-reading fragment (gxp_fc, flags 0x81), which starts with the pixel's colour in the OUT
+;;;; bank and writes it to PA0..PA3 with red and blue swapped. A point at the centre of a blue
+;;;; target is drawn twice: the first draw is one pixel of the flat colour, the second fetches
+;;;; that pixel's colour and swaps it, so the pixel is the evidence that a Vita draw with
+;;;; programmable blending reaches the Metal device through the pair.
 
 (in-package :present)
 
@@ -21,13 +24,13 @@
 
 (defvar *gxm-gfx* (make-gfx) "the draw's state, made when the file loads: a struct is not made at run time")
 
-(defun gxm-header (at fragment)
+(defun gxm-header (at flags)
   "a GXP header at AT: four instructions at AT+152 (the +64 field is 88), the parameter and
-   varyings blocks at AT+80, the fragment flag as FRAGMENT says"
-  (declare (type u32 at fragment))
+   varyings blocks at AT+80, and the flags word as FLAGS says (bit 0 fragment, bit 7 colour read)"
+  (declare (type u32 at flags))
   (dotimes (i 20) (gxm-put32 (+ at (* 4 i)) 0))
   (gxm-put32 at #x00505847)
-  (gxm-put32 (+ at 20) fragment)
+  (gxm-put32 (+ at 20) flags)
   (gxm-put32 (+ at 40) 40)
   (gxm-put32 (+ at 44) 36)
   (gxm-put32 (+ at 60) 4)
@@ -42,8 +45,8 @@
     (let* ((p *present*)
            (g *gxm-gfx*)
            (fmt (mtl-value MTLPixelFormatRGBA8Unorm))
-           (v #x1000) (f #x1200))
-      (declare (type gfx g) (type u32 v f))
+           (v #x1000) (f #x1200) (fc #x1400))
+      (declare (type gfx g) (type u32 v f fc))
       (gxm-header v 0)
       (gxm-header f 1)
       ;; the vertex program: vmov o0.xy, pa0.xy; o2.x, #0; o3.x, #1; o4.xy, pa4.xy
@@ -56,6 +59,13 @@
       (gxm-put64 (+ f 160) #xFC20F18200208081)
       (gxm-put64 (+ f 168) #xFC20F14200408081)
       (gxm-put64 (+ f 176) #xFC20F1C200600000)
+      ;; the colour-reading fragment (gxp_fc, flags 0x81): vmov pa0.x, o2.x; pa0.y, o0.y;
+      ;; pa2.x, o0.x; pa2.y, o2.y, so PA0..PA3 is the fetched colour with red and blue swapped
+      (gxm-header fc #x81)
+      (gxm-put64 (+ fc 152) #x3800052241000040)
+      (gxm-put64 (+ fc 160) #x3800052242000000)
+      (gxm-put64 (+ fc 168) #x3800052241040000)
+      (gxm-put64 (+ fc 176) #x3800052242040040)
       (let ((gfx g))
         (declare (type gfx gfx))
         (setf (gfx-ref gfx pass width) 64 (gfx-ref gfx pass height) 64
@@ -87,6 +97,7 @@
         (present-frame p)
         (present-clear p gfx)
         (gxmmtl:gxmmtl-draw p gfx v f 1)
+        (gxmmtl:gxmmtl-draw p gfx v fc 1)
         (let ((img (present-target p #x20000000 64 64 fmt)))
           (present-frame-end p img)))
       (let ((n 0) (px 0) (py 0) (bg 0) (found 0))
@@ -108,8 +119,8 @@
         (host-write-string " bg=#x") (host-write-hex bg 8)
         (host-newline)
         (present-close)
-        (unless (and (= gxmpair:*vita-draws* 1) (= gxmpair:*vita-skips* 0)
-                     (= gxmpair:*vita-made* 2) (= n 1) (= found #xFF8040FF)
+        (unless (and (= gxmpair:*vita-draws* 2) (= gxmpair:*vita-skips* 0)
+                     (= gxmpair:*vita-made* 4) (= n 1) (= found #x4080FFFF)
                      (= bg #x0000FFFF))
           (host-write-string "FAIL: the draw did not reach one pixel") (host-newline)
           (return-from main 1))))

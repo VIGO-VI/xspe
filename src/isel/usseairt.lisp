@@ -16,6 +16,8 @@
 ;;;; is refused by index. A vertex program exports the clip position from the OUT bank's first four
 ;;;; words; a fragment exports its colour from the parameter bank at the GXP header's output
 ;;;; register, as the SPIR-V pair does (bank PA, or O with NATIVECOLOR, which this slice refuses).
+;;;; A fragment whose GXP flags say it reads its pixel's colour (bit 7) starts with the colour
+;;;; target 0 input in the OUT bank's first four words, as ux-fragment-color-in does for SPIR-V.
 
 (in-package :isel)
 
@@ -87,6 +89,16 @@
                                         (isa.air::ais-const-i32 sh c))))
     vec))
 
+(defun usseair-color-in (sh)
+  "the pixel's colour into the OUT bank's first four words, one component a word"
+  (declare (type isa.air:air-shader sh))
+  (let ((col (isa.air::ash-color-in-handle sh)))
+    (declare (type u32 col))
+    (dotimes (c 4)
+      (setf (aref *usseair-bank* (+ (* 2 256) c))
+            (isa.air::ais-extractelt sh isa.air::+aty-f32+ col (isa.air::ais-const-i32 sh c))))
+    nil))
+
 (defun usseair-store (sh v bank num mask)
   "V's masked lanes into words NUM..NUM+3 of BANK, one component a word"
   (declare (type isa.air:air-shader sh) (type u32 v bank num mask))
@@ -108,6 +120,8 @@
              (type u32 bank num mask v))
     (setq *usseair-steps* 0 *usseair-refused* 0 *usseair-refused-at* 0 *usseair-why* 0)
     (dotimes (i 4096) (setf (aref *usseair-bank* i) 0))
+    (when (and (= fragment 1) (= (isa.air::ash-reads-color sh) 1))
+      (usseair-color-in sh))
     (dotimes (pc count)
       (when (= *usseair-why* 0)
         (setq w (mem-read 64 (wrap 32 (+ addr (* 8 pc))) :le)

@@ -219,6 +219,21 @@ foreach(host ${xspe_isel_hosts})
         if(pair)
             string(TOUPPER ${g}${h} name)
             set(XSPE_ISEL_${name})
+            # the ISA's walk semantics (gcnwalk.lisp, rdnawalk.lisp), before the walk that invokes them
+            if(guest STREQUAL "gcn" AND EXISTS ${CMAKE_CURRENT_LIST_DIR}/gcnwalk.lisp)
+                list(APPEND XSPE_ISEL_${name} ${CMAKE_CURRENT_LIST_DIR}/gcnwalk.lisp)
+            endif()
+            if(guest STREQUAL "rdna" AND EXISTS ${CMAKE_CURRENT_LIST_DIR}/rdnawalk.lisp)
+                list(APPEND XSPE_ISEL_${name} ${CMAKE_CURRENT_LIST_DIR}/rdnawalk.lisp)
+            endif()
+            # a family's reading that no host owns (<family>walk.lisp: the AMD program walk), before the
+            # guest's own reading, which builds its walks at load time
+            if(${guest} IN_LIST XSPE_GUESTS AND DEFINED XSPE_ISEL_GUEST_FAMILY_${guest})
+                set(gk ${XSPE_ISEL_GUEST_FAMILY_${guest}})
+                if(EXISTS ${CMAKE_CURRENT_LIST_DIR}/${gk}walk.lisp)
+                    list(APPEND XSPE_ISEL_${name} ${CMAKE_CURRENT_LIST_DIR}/${gk}walk.lisp)
+                endif()
+            endif()
             # the guest side its pairs share (guest-<isa>.lisp), first
             if(EXISTS ${CMAKE_CURRENT_LIST_DIR}/guest-${g}.lisp)
                 list(APPEND XSPE_ISEL_${name} ${CMAKE_CURRENT_LIST_DIR}/guest-${g}.lisp)

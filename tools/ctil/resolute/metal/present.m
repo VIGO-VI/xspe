@@ -1015,13 +1015,14 @@ uint64_t CTIL_N(host_mtlp_compute_pipeline)(uint64_t library, const char *name)
 	return ps ? (uint64_t)(uintptr_t)ps : 0;
 }
 
-uint64_t CTIL_N(host_mtlp_argument_table)(uint32_t buffers, uint32_t textures)
+uint64_t CTIL_N(host_mtlp_argument_table)(uint32_t buffers, uint32_t textures, uint32_t samplers)
 {
 	if (!P.open || !P.dev)
 		return 0;
 	MTL4ArgumentTableDescriptor *d = [[MTL4ArgumentTableDescriptor alloc] init];
 	d.maxBufferBindCount = buffers;
 	d.maxTextureBindCount = textures;
+	d.maxSamplerStateBindCount = samplers;
 	NSError *err = nil;
 	id<MTL4ArgumentTable> t = [P.dev newArgumentTableWithDescriptor:d error:&err];
 	[d release];
@@ -1053,6 +1054,15 @@ void CTIL_N(host_mtlp_compute_texture)(uint64_t table, uint32_t slot, uint64_t t
 	id<MTL4ArgumentTable> t = (id<MTL4ArgumentTable>)(uintptr_t)table;
 	id<MTLTexture> tex = (id<MTLTexture>)(uintptr_t)texture;
 	[t setTexture:tex.gpuResourceID atIndex:(NSUInteger)slot];
+}
+
+void CTIL_N(host_mtlp_compute_sampler)(uint64_t table, uint32_t slot, uint64_t sampler)
+{
+	if (!table)
+		return;
+	id<MTL4ArgumentTable> t = (id<MTL4ArgumentTable>)(uintptr_t)table;
+	id<MTLSamplerState> smp = (id<MTLSamplerState>)(uintptr_t)sampler;
+	[t setSamplerState:smp.gpuResourceID atIndex:(NSUInteger)slot];
 }
 
 void CTIL_N(host_mtlp_compute_address)(uint64_t table, uint32_t slot, uint64_t address)

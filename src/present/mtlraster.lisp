@@ -56,7 +56,7 @@
           (host-write-string "present: mtl raster pipeline: lib ") (host-write-udec (wrap 32 lib))
           (return-from present-raster-module-pipeline 0))
         (setq *mtr-pipeline* pipe
-              *mtr-table* (host-mtlp-argument-table 2 3))
+              *mtr-table* (host-mtlp-argument-table 2 3 0))
         pipe))))
 
 (defun present-raster-memory (width height bits)

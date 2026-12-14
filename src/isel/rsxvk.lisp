@@ -22,12 +22,7 @@
 
 (defpackage :rsxvk
   (:use :cl :core :isa.rsx :isa.vk :present)
-  (:import-from :rsxpair
-    #:present-vertex-input #:*present-vertex-offsets*
-    #:present-texture-kind #:present-texture-key #:present-texture-faces
-    #:present-texture-shadow-p #:present-texture-bytes #:present-texture-hash
-    #:present-texture-control #:present-srgb-by-view
-    #:present-host-block-bytes #:present-convert #:present-key #:present-display-address)
+  (:import-from :rsxpair #:present-display-address)
   (:export
     #:present-draw #:present-flip #:present-sync
     ;; textures (rsxvktx.lisp): the shader translation's interface

@@ -110,6 +110,75 @@
         (emit plan)
         (nreverse out)))))
 
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (export '(rsx-shade-key make-rsx-shade-key rsk-output-mask rsk-clip-control rsk-vtex-kind rsk-shader-control
+            rsk-texcoord-control rsk-tex-kind rsk-tex-control rsk-tex-remap rsk-tex-size rsk-two-side rsk-flat rsk-targets rsk-alpha-test
+            rsk-alpha-func rsk-window-origin rsk-srgb-output rsk-debug rsx-mix rsx-shade-key-hash))
+;;; ---- what of the RSX state changes the code ------------------------------------------------------
+
+(defstruct (rsx-shade-key (:conc-name rsk-))
+  ;; vertex
+  (output-mask #xFFFFFFFF :type u32)    ; SET_VERTEX_ATTRIB_OUTPUT_MASK
+  (clip-control 0 :type u32)            ; SET_USER_CLIP_PLANE_CONTROL: plane i in bits 4i..4i+3, 1 LT 2 GE
+  (vtex-kind (make-array 4 :element-type '(unsigned-byte 8) :initial-element 1)
+   :type (simple-array (unsigned-byte 8) (4)))
+  ;; fragment
+  (shader-control #x40 :type u32)       ; SET_SHADER_CONTROL: #x0E depth export, #x40 32-bit exports
+  (texcoord-control (make-array 10 :element-type '(unsigned-byte 32) :initial-element 0)
+   :type (simple-array (unsigned-byte 32) (10)))
+  ;; texture kinds (none 0, 2d 1, 3d 2, cube 3, 2d-shadow 4, cube-shadow 5) and the
+  ;; shader's share of their formats (the presenter's texture layer)
+  (tex-kind (make-array 16 :element-type '(unsigned-byte 8) :initial-element 1)
+   :type (simple-array (unsigned-byte 8) (16)))
+  (tex-control (make-array 16 :element-type '(unsigned-byte 16) :initial-element 0)
+   :type (simple-array (unsigned-byte 16) (16)))
+  ;; packed 3-bit canonical swizzles (r + g<<3 + b<<6 + a<<9), used when tex-control bit 14 unpacks depth as colour
+  (tex-remap (make-array 16 :element-type '(unsigned-byte 16) :initial-element #x0D63)
+   :type (simple-array (unsigned-byte 16) (16)))
+  ;; 1: SET_SHADER_PACKER encodes linear RGB outputs to sRGB
+  (srgb-output 0 :type u1)
+  ;; the unit's size (width in the low 16, height in the high 16): unnormalised coordinates
+  (tex-size (make-array 16 :element-type '(unsigned-byte 32) :initial-element 0)
+   :type (simple-array (unsigned-byte 32) (16)))
+  (two-side 0 :type u1)
+  (flat 0 :type u1)
+  (targets 1 :type u8)
+  (alpha-test 0 :type u1)
+  (alpha-func 7 :type u8)               ; a canonical compare-op
+  (window-origin 0 :type u1)            ; 1: bottom left (WPOS.y counts up)
+  (debug 0 :type u8))                   ; debugging aids: 1 every fragment magenta, 2 depth as grey
+
+(defun rsx-mix (h v)
+  (declare (type (unsigned-byte 64) h v))
+  (wrap 64 (* (logxor h v) #x100000001B3)))
+
+(defun rsx-shade-key-hash (k fragment units)
+  "the hash of the parts of K the stage (FRAGMENT 1) is translated with; of
+   the textures, only the UNITS the program samples (bit u: unit u)"
+  (declare (type rsx-shade-key k) (type u1 fragment) (type u32 units))
+  (let ((h #xCBF29CE484222325))
+    (declare (type (unsigned-byte 64) h))
+    (if (= fragment 0)
+        (progn (setq h (rsx-mix h (rsk-output-mask k)) h (rsx-mix h (rsk-clip-control k)))
+               (dotimes (i 4)
+                 (when (logbitp i units) (setq h (rsx-mix h (logior (ash i 8) (aref (rsk-vtex-kind k) i)))))))
+        (progn
+          (setq h (rsx-mix h (rsk-shader-control k)))
+          (dotimes (i 10) (setq h (rsx-mix h (aref (rsk-texcoord-control k) i))))
+          (dotimes (i 16)
+            (when (logbitp i units)
+              (let ((tc (aref (rsk-tex-control k) i)))
+                (setq h (rsx-mix h (logior (ash i 32) (aref (rsk-tex-kind k) i) (ash tc 8))))
+                (when (logbitp 14 tc) (setq h (rsx-mix h (aref (rsk-tex-remap k) i)))))
+              ;; unnormalised coordinates divide by the unit's size: it is part of the code
+              (when (logbitp 12 (aref (rsk-tex-control k) i))
+                (setq h (rsx-mix h (aref (rsk-tex-size k) i))))))
+          (setq h (rsx-mix h (logior (rsk-two-side k) (ash (rsk-flat k) 1) (ash (rsk-targets k) 2)
+                                     (ash (rsk-alpha-test k) 8) (ash (rsk-alpha-func k) 9)
+                                     (ash (rsk-window-origin k) 12) (ash (rsk-debug k) 13)
+                                     (ash (rsk-srgb-output k) 21))))))
+    h))
+
   ;; ---- the texture units a program samples (what of the key its code depends on)
 
   (defmacro rsx-index (isa name)
@@ -142,7 +211,6 @@
           (when (= (ldb (byte 1 0) insn) 1) (return units)))
         (setq s (+ s 1)))))
 
-)
 
 ;;; ---- the RSX's presenter side, shared by every host pair --------------------------------
 
@@ -180,3 +248,4 @@
        (,put (+ at (* 16 +rsx-vp-params+)) (f32-bits (gfx-ref g raster point-size)))
        (,put (+ at (+ (* 16 +rsx-vp-params+) 4)) branch)
        (,viewport g (+ at (* 16 (+ +rsx-vp-params+ 1))))))
+)

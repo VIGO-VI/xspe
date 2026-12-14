@@ -57,7 +57,7 @@ xspe_eval_test(present_deferclear ${XSPE_CORE} ${present_t}/deferclearfmt.lisp $
     ${present_t}/deferclear.lisp)
 # PR 10 Vulkan hazard-driven barriers (:vk-pages bufplan-barrier, sx write classification, pre-pass barrier trace)
 xspe_eval_test(present_vk_barriers ${XSPE_CORE} ${XSPE_SPIRV} ${XSPE_VK} ${XSPE_PRESENT} ${present_t}/vk_barriers.lisp)
-# the RSX frame tests load the PS3 machine's Vulkan glue (src/sys/ps3/present.lisp): in a PS3 build only; src/lib
+# the RSX frame tests load the PS3 machine's Vulkan glue (src/sys/ps3/presentrsx.lisp): in a PS3 build only; src/lib
 # before them, whose SAY-ON says the glue's status line
 if(XSPE_MACHINE STREQUAL "ps3")
     set(present_rsx ON)
@@ -65,12 +65,12 @@ else()
     set(present_rsx OFF)
 endif()
 set(present_lisp ${XSPE_CORE} ${XSPE_LIB} ${XSPE_RSX} ${XSPE_SPIRV} ${XSPE_VK} ${XSPE_PRESENT} ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV}
-    ${XSPE_ISEL_RSXSPV} ${XSPE_ISEL_RSXVK} ${PROJECT_SOURCE_DIR}/src/sys/ps3/present.lisp)
+    ${XSPE_ISEL_RSXSPV} ${XSPE_ISEL_RSXVK} ${PROJECT_SOURCE_DIR}/src/isel/rsxtrace.lisp ${PROJECT_SOURCE_DIR}/src/sys/ps3/presentrsx.lisp)
 if(present_rsx)
     set(present_lisp_pinned ${XSPE_CORE} ${XSPE_LIB} ${XSPE_RSX} ${XSPE_SPIRV} ${XSPE_VK_PINNED} ${XSPE_PRESENT}
-        ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV} ${XSPE_ISEL_RSXSPV} ${XSPE_ISEL_RSXVK} ${PROJECT_SOURCE_DIR}/src/sys/ps3/present.lisp)
+        ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV} ${XSPE_ISEL_RSXSPV} ${XSPE_ISEL_RSXVK} ${PROJECT_SOURCE_DIR}/src/isel/rsxtrace.lisp ${PROJECT_SOURCE_DIR}/src/sys/ps3/presentrsx.lisp)
     set(present_lisp_dyn ${XSPE_CORE} ${XSPE_LIB} ${XSPE_RSX} ${XSPE_SPIRV} ${XSPE_VK_PINNED_DYN} ${XSPE_PRESENT}
-        ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV} ${XSPE_ISEL_RSXSPV} ${XSPE_ISEL_RSXVK} ${PROJECT_SOURCE_DIR}/src/sys/ps3/present.lisp)
+        ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV} ${XSPE_ISEL_RSXSPV} ${XSPE_ISEL_RSXVK} ${PROJECT_SOURCE_DIR}/src/isel/rsxtrace.lisp ${PROJECT_SOURCE_DIR}/src/sys/ps3/presentrsx.lisp)
     xspe_eval_test(present_trace ${present_lisp_pinned} ${present_t}/frame.lisp ${present_t}/trace.lisp)
     # frame.lisp's arrays interleaved: each array to the upload buffer in one call (interleave.lisp)
     xspe_eval_test(present_interleave ${present_lisp_pinned} ${present_t}/interleave.lisp ${present_t}/trace.lisp)
@@ -794,6 +794,25 @@ if(APPLE AND xspe_mtl_probe_ok)
             -DACCEPT=${XSPE_ACCEPT} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/present_mtl_cleargpu
             -P ${present_t}/mtlgpu.cmake)
     set_tests_properties(present_mtl_cleargpu PROPERTIES LABELS golden RUN_SERIAL TRUE)
+    add_test(NAME present_mtl_rsx
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/present_mtl_rsx.rsp -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
+            -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute
+            "-DINPUT=${XSPE_CORE};${XSPE_LIB};${XSPE_RSX};${XSPE_AIR};${XSPE_MTL};${XSPE_PRESENT_MTL};${XSPE_ISEL_CORE};${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp;${PROJECT_SOURCE_DIR}/src/isel/air.lisp;${xspe_sx_air_in};${XSPE_SPU};${PROJECT_SOURCE_DIR}/src/isel/guest-spu.lisp;${PROJECT_SOURCE_DIR}/src/isel/spuair.lisp;${PROJECT_SOURCE_DIR}/src/isel/spuairemit.lisp;${PROJECT_SOURCE_DIR}/src/isel/guest-rsx.lisp;${PROJECT_SOURCE_DIR}/src/isel/rsxpair.lisp;${PROJECT_SOURCE_DIR}/src/isel/rsxair.lisp;${PROJECT_SOURCE_DIR}/src/isel/rsxairemit.lisp;${PROJECT_SOURCE_DIR}/src/isel/rsxairt.lisp;${PROJECT_SOURCE_DIR}/src/isel/rsxmtl.lisp;${PROJECT_SOURCE_DIR}/src/isel/rsxmtlpg.lisp;${PROJECT_SOURCE_DIR}/src/isel/rsxmtlsf.lisp;${PROJECT_SOURCE_DIR}/src/isel/rsxmtltx.lisp;${PROJECT_SOURCE_DIR}/src/isel/rsxmtlvx.lisp;${present_t}/mtlrsx.lisp"
+            -DEXPECTED=${XSPE_GOLDEN_DIR}/present_mtl_rsx.out
+            -DACCEPT=${XSPE_ACCEPT} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/present_mtl_rsx
+            -P ${present_t}/mtlgpu.cmake)
+    set_tests_properties(present_mtl_rsx PROPERTIES LABELS golden RUN_SERIAL TRUE)
+    xspe_ctil_opts(TESTS present_mtl_rsx OPTS --workers ${XSPE_CTIL_WORKERS})
+    # the RSX samples a 2D texture through the Metal pair (mtltex.lisp): the texture's red, not the clear
+    add_test(NAME present_mtl_tex
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/present_mtl_tex.rsp -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
+            -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute
+            "-DINPUT=${XSPE_CORE};${XSPE_LIB};${XSPE_RSX};${XSPE_AIR};${XSPE_MTL};${XSPE_PRESENT_MTL};${XSPE_ISEL_CORE};${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp;${PROJECT_SOURCE_DIR}/src/isel/air.lisp;${xspe_sx_air_in};${XSPE_SPU};${PROJECT_SOURCE_DIR}/src/isel/guest-spu.lisp;${PROJECT_SOURCE_DIR}/src/isel/spuair.lisp;${PROJECT_SOURCE_DIR}/src/isel/spuairemit.lisp;${PROJECT_SOURCE_DIR}/src/isel/guest-rsx.lisp;${PROJECT_SOURCE_DIR}/src/isel/rsxpair.lisp;${PROJECT_SOURCE_DIR}/src/isel/rsxair.lisp;${PROJECT_SOURCE_DIR}/src/isel/rsxairemit.lisp;${PROJECT_SOURCE_DIR}/src/isel/rsxairt.lisp;${PROJECT_SOURCE_DIR}/src/isel/rsxmtl.lisp;${PROJECT_SOURCE_DIR}/src/isel/rsxmtlpg.lisp;${PROJECT_SOURCE_DIR}/src/isel/rsxmtlsf.lisp;${PROJECT_SOURCE_DIR}/src/isel/rsxmtltx.lisp;${PROJECT_SOURCE_DIR}/src/isel/rsxmtlvx.lisp;${present_t}/mtltex.lisp"
+            -DEXPECTED=${XSPE_GOLDEN_DIR}/present_mtl_tex.out
+            -DACCEPT=${XSPE_ACCEPT} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/present_mtl_tex
+            -P ${present_t}/mtlgpu.cmake)
+    set_tests_properties(present_mtl_tex PROPERTIES LABELS golden RUN_SERIAL TRUE)
+    xspe_ctil_opts(TESTS present_mtl_tex OPTS --workers ${XSPE_CTIL_WORKERS})
 endif()
 
 # PS2 GS shaders (src/isel/guest-gs.lisp) built as grv graphs through sxgrv.lisp and run on grvrun against the CPU GS reference (no GPU needed)

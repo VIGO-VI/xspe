@@ -211,17 +211,6 @@
                              (gfx-ref g texture u height) (gfx-ref g texture u depth) (gfx-ref g texture u pitch)
                              (gfx-ref g texture u border) (gfx-ref g texture u levels))))
 
-(defun present-texture-hash (address bytes)
-  "the content hash of BYTES of guest memory: all of it up to 64 KiB, else 256 bytes per 4 KiB"
-  (declare (type u32 address bytes))
-  (if (<= bytes #x10000)
-      (host-mem-hash address bytes)
-      (let ((h #xCBF29CE484222325))
-        (declare (type (unsigned-byte 64) h))
-        (loop for o of-type u32 from 0 below bytes by #x1000
-              do (setq h (present-mix h (host-mem-hash (wrap 32 (+ address o)) (min 256 (- bytes o))))))
-        (present-mix h bytes))))
-
 ;; one block of format CODE, use USE, converted from guest SRC to upload offset DST
 (defmacro present-guest-word (bytes offset)
   `(mem-read ,(* 8 bytes) (+ src ,offset)))

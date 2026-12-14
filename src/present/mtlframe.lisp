@@ -44,6 +44,7 @@
   (declare (type present p))
   (present-reset-common p)
   (setf (pr-device p) 0 (pr-queue p) 0 (pr-residency-set p) 0 (pr-arg-table p) 0
+        (pr-arg-table-vs p) 0
         (pr-enc p) 0 (pr-vs-lib p) 0 (pr-fs-lib p) 0 (pr-vs-fn p) 0 (pr-fs-fn p) 0
         (pr-vs-len p) 0 (pr-fs-len p) 0 (pr-ds-count p) 0 (pr-ds-next p) 0
         (pr-depth-stencil p) 0 (pr-depth-clip p) 0 (pr-pipe-retired-2-count p) 0)
@@ -86,6 +87,8 @@
                 0)))
     (present-upload-chunk-at p 0)
     (setf (pr-arg-table p)
+          (isa.mtl::host-mtl-device-new-argument-table-with-descriptor-error (pr-device p) 0 0)
+          (pr-arg-table-vs p)
           (isa.mtl::host-mtl-device-new-argument-table-with-descriptor-error (pr-device p) 0 0))
     (let ((vlib (present-mtl-build-vs a (pr-device p)))
           (vlen (air-mtlb-length (isa.air::ash-mtlb *mtl-air-shader*))))
@@ -99,7 +102,8 @@
               (pr-fs-len p) flen
               (pr-vs-fn p) (if (/= vlib 0) (host-mtlp-library-function vlib "vs_main") 0)
               (pr-fs-fn p) (if (/= flib 0) (host-mtlp-library-function flib "fs_main") 0))))
-    (when (or (= (pr-arg-table p) 0) (= (pr-vs-fn p) 0) (= (pr-fs-fn p) 0))
+    (when (or (= (pr-arg-table p) 0) (= (pr-arg-table-vs p) 0)
+              (= (pr-vs-fn p) 0) (= (pr-fs-fn p) 0))
       (host-write-string "present: mtl open: arg-table ") (host-write-udec (pr-arg-table p))
       (host-write-string " vs-fn ") (host-write-udec (pr-vs-fn p))
       (host-write-string " fs-fn ") (host-write-udec (pr-fs-fn p)) (host-newline)
@@ -108,6 +112,7 @@
       (unless (= (pr-vs-lib p) 0) (host-mtlp-release (pr-vs-lib p)))
       (unless (= (pr-fs-lib p) 0) (host-mtlp-release (pr-fs-lib p)))
       (unless (= (pr-arg-table p) 0) (host-mtlp-release (pr-arg-table p)))
+      (unless (= (pr-arg-table-vs p) 0) (host-mtlp-release (pr-arg-table-vs p)))
       (host-mtlp-close)
       (return-from present-open -3))
     (setf (pr-open p) 1)
@@ -178,6 +183,9 @@
       (unless (= (pr-arg-table p) 0)
         (host-mtlp-release (pr-arg-table p))
         (setf (pr-arg-table p) 0))
+      (unless (= (pr-arg-table-vs p) 0)
+        (host-mtlp-release (pr-arg-table-vs p))
+        (setf (pr-arg-table-vs p) 0))
       (host-mtlp-close)
       (setf (pr-open p) 0 (pr-cb p) 0 (pr-enc p) 0))
     nil))
@@ -542,9 +550,11 @@
       (present-set-raster p a enc (gfx-code cull-mode none) (gfx-code front-face counter-clockwise))
       (present-set-stencil-reference p a enc 0 0)
       (present-set-blend-constants p a enc 0.0 0.0 0.0 0.0)
-      (mtl-emit-vertex-buffer a (pr-arg-table p) 0 (+ (pr-upload-buffer p) at) 32)
+      (mtl-emit-vertex-buffer a (pr-arg-table-vs p) 0 (+ (pr-upload-buffer p) at) 32)
       (isa.mtl::host-mtl-4-render-command-encoder-set-argument-table-at-stages
-       enc (pr-arg-table p) (mtl-value MTLRenderStageVertex MTLRenderStageFragment))
+       enc (pr-arg-table-vs p) (mtl-value MTLRenderStageVertex))
+      (isa.mtl::host-mtl-4-render-command-encoder-set-argument-table-at-stages
+       enc (pr-arg-table p) (mtl-value MTLRenderStageFragment))
       (mtl-emit-draw a enc (gfx-code topology triangle-list) 0 6 1 0)
       (mtla-reset a)
       (setf (pr-clears p) (+ (pr-clears p) 1))))
@@ -725,9 +735,12 @@
       (dotimes (b (min 16 (gfx-ref g vertex-binding count)))
         (let ((addr (gfx-ref g vertex-buffer b buffer)))
           (unless (= addr 0)
-            (mtl-emit-vertex-buffer a (pr-arg-table p) b addr (gfx-ref g vertex-binding b stride)))))
+            (mtl-emit-vertex-buffer a (pr-arg-table p) b addr (gfx-ref g vertex-binding b stride))
+            (mtl-emit-vertex-buffer a (pr-arg-table-vs p) b addr (gfx-ref g vertex-binding b stride)))))
       (isa.mtl::host-mtl-4-render-command-encoder-set-argument-table-at-stages
-       enc (pr-arg-table p) (mtl-value MTLRenderStageVertex MTLRenderStageFragment))
+       enc (pr-arg-table-vs p) (mtl-value MTLRenderStageVertex))
+      (isa.mtl::host-mtl-4-render-command-encoder-set-argument-table-at-stages
+       enc (pr-arg-table p) (mtl-value MTLRenderStageFragment))
       (if (= indexed 0)
           (mtl-emit-draw a enc (gfx-ref g primitive topology) firstv vcount icount base-inst)
           (mtl-emit-draw-indexed a enc (gfx-ref g primitive topology) idx-count itype

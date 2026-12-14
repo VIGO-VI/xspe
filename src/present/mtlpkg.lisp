@@ -14,7 +14,7 @@
     #:present-video-mode #:present-fit-rect #:pr-aspect-w #:pr-aspect-h
     #:present-flush
     ;; state accessors
-    #:pr-open #:pr-quit #:pr-device #:pr-queue #:pr-residency-set #:pr-arg-table #:pr-cb #:pr-enc
+    #:pr-open #:pr-quit #:pr-device #:pr-queue #:pr-residency-set #:pr-arg-table #:pr-arg-table-vs #:pr-cb #:pr-enc
     #:pr-vs-lib #:pr-fs-lib #:pr-vs-fn #:pr-fs-fn #:pr-vs-len #:pr-fs-len
     #:pr-upload #:pr-upload-buffer #:pr-upload-size #:pr-vertices-converted
     #:present-upload-buffer-of #:present-upload-local #:present-upload-room

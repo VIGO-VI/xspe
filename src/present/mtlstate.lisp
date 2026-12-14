@@ -9,6 +9,7 @@
   (queue 0 :type u64)
   (residency-set 0 :type u64)
   (arg-table 0 :type u64)
+  (arg-table-vs 0 :type u64)
   (vs-lib 0 :type u64)
   (fs-lib 0 :type u64)
   (vs-fn 0 :type u64)

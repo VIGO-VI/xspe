@@ -549,6 +549,20 @@
                       tex-param samp-param coords-v2f32 c1 z2 c0 zf zf zi)))
     (ais-extractval sh +aty-v4f32+ v 0)))
 
+(defun ais-sample-bias (sh tex-param samp-param coords-v2f32 bias-f32)
+  "the 2D texel of TEX-PARAM at COORDS with the LOD bias BIAS-F32"
+  (declare (type air-shader sh) (type u32 tex-param samp-param coords-v2f32 bias-f32))
+  ;; the second i1 is false and the first float carries the bias ([AIRSPEC], measured with
+  ;; metal-objdump: t.sample(s, uv, bias(b)) keeps the plain sample and passes the bias there)
+  (let* ((c1 (ais-const-i1 sh 1))
+         (c0 (ais-const-i1 sh 0))
+         (z2 (ais-const-add sh +ac-null+ +aty-v2i32+ 0 0 0 0))
+         (zf (ais-const-f32 sh 0))
+         (zi (ais-const-i32 sh 0))
+         (v (ais-call sh +ax-sample2d-v4f32+ *air-sample-struct-ty* 9
+                      tex-param samp-param coords-v2f32 c1 z2 c0 bias-f32 zf zi)))
+    (ais-extractval sh +aty-v4f32+ v 0)))
+
 (defun ais-sample-lod (sh tex-param samp-param coords-v2f32 lod-f32)
   "the 2D texel of TEX-PARAM at COORDS at explicit level LOD-F32"
   (declare (type air-shader sh) (type u32 tex-param samp-param coords-v2f32 lod-f32))

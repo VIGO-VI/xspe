@@ -2,6 +2,7 @@
 # name of a thing (a Vulkan binding, a setting), not to keep an -ing verb form. One a line, in lower case.
 binding
 bindings
+blinding
 encoding
 encodings
 heading
@@ -14,6 +15,8 @@ setting
 settings
 staging
 tiling
+timing
+timings
 warning
 warnings
 finding

@@ -6726,6 +6726,43 @@ to FFmpeg's reading of the same streams (tests/media/fmt.c), which is how a tran
   the sequence's published first words from seed 0 (0xE220A8397B1DCDAF,
   0x6E789E6AA1B965F4, 0x06C45D188009454F; tests/sys/ps3/lv2/libs.lisp). The
   bytes of `sys_get_random_number` (src/sys/ps3/lv2/prx4user.lisp).
+- **[CLEANROOM]** Wikipedia contributors. "Clean-room design" and "Cleanroom
+  software engineering", Wikipedia, read 2026-12-14,
+  https://en.wikipedia.org/wiki/Clean-room_design and
+  https://en.wikipedia.org/wiki/Cleanroom_software_engineering. R. C. Linger,
+  C. J. Trammell. *Cleanroom Software Engineering Reference Model, Version
+  1.0*, CMU/SEI-96-TR-022, Software Engineering Institute, November 1996,
+  https://www.sei.cmu.edu/documents/1159/1996_005_001_16502.pdf. The team
+  split, the specification as the only channel between the two teams, the
+  review of the specification for copied expression, and the certification of
+  the result against the specification. The method of
+  `.claude/skills/white-room/SKILL.md` adds a blinded comparison of the two
+  versions for behaviour and for cost.
+- **[BLIND]** J. R. Klein, A. Roodman. "Blind analysis in nuclear and particle
+  physics", *Annual Review of Nuclear and Particle Science* 55 (2005),
+  pp. 141-163, doi:10.1146/annurev.nucl.55.090704.151521. The value stays
+  hidden from the analyst until the choices of the analysis are fixed, and
+  the unblinding is recorded. The blinded comparison of
+  `.claude/skills/white-room/SKILL.md` applies that rule, where the analyst is
+  the implementer.
+- **[FINNEGAN]** Mareesa A. Frederick, Nate S. Ngerebara. "Clean Your Room:
+  Protecting Against Trade Secret Misappropriation Claims", Finnegan,
+  Henderson, Farabow, Garrett & Dunner, LLP, 8 May 2019, Westlaw,
+  https://www.finnegan.com/en/insights/articles/clean-your-room-protecting-against-trade-secret-misappropriation-claims.html.
+  The three-team clean-room scheme (specification, coordination or gatekeeper,
+  development), the gatekeeper trained in trade-secret law, the isolation of
+  the development team, and the warning that a clean room does not absolve a
+  product that still carries tainted material. The procedure of
+  `.claude/skills/white-room/SKILL.md`, which adds a blinded comparison of the
+  two versions.
+- **[ALTAI]** *Computer Associates International, Inc. v. Altai, Inc.*,
+  982 F.2d 693 (2d Cir. 1992),
+  https://law.justia.com/cases/federal/appellate-courts/F2/982/693/137252.
+  The abstraction-filtration-comparison test, and the clean-room rewrite of
+  OSCAR 3.5 (the programmer who had the copied code excluded, his copy locked
+  away, a description of the services, programmers who had not worked on 3.4).
+  The trade-secret claim survived because the rewrite carried knowledge of the
+  misappropriation. The limit of `.claude/skills/white-room/SKILL.md`.
 
 ## Projects read as facts references
 

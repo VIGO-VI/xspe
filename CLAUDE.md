@@ -58,6 +58,11 @@ benchmarks live in `.claude/rules/`.
   each dependency in `cpmfile.json` and update `docs/design.md`.
 - **Cite each fact (`docs/refs.md`).** Give an exact edition, tag or commit and cite the key in code (for example
   `[RPCS3]`). Mark facts from memory *(unverified)*. Never reuse or renumber a key.
+- **Never translate a restricted reference (`white-room` skill).** A fact that one `facts-scout` report carries, or
+  a source that the licence lets xspe use, needs no split. For a component, one session writes the specification
+  and a second implements from it. A blinded comparison checks both versions for behaviour and for cost. Name the
+  project once in `docs/refs.md`, never a file, a line or a function of it. The code cites the requirement of the
+  specification, and the owner reviews the result and reads no part of the reference.
 - **Ask about design with lettered options.** Put "For the maintainer: (a) ... (b) ..." in the PR body, and record the
   answer in the PR body and commit.
 - **No `getenv` (`tools/ci/check-getenv.py`).** Pass settings as command-line options (`ctil --workers`,

@@ -26,6 +26,7 @@
   (pipe-retired-2 (make-array 1024 :element-type '(unsigned-byte 64) :initial-element 0)
    :type (simple-array (unsigned-byte 64) (1024)))
   (pipe-retired-2-count 0 :type u32)
+  (retired-released 0 :type u32)
   ;; depth-stencil state cache (Metal separates MTLDepthStencilState from PSO)
   (ds-key (make-array 256 :element-type '(unsigned-byte 64) :initial-element 0)
    :type (simple-array (unsigned-byte 64) (256)))

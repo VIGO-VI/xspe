@@ -88,34 +88,7 @@
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (export '(usse-shade-key make-usse-shade-key usk-attr-kind usk-tex-format usk-harness usk-local-read usk-depth-form
             usse-xl make-usse-xl ux-sh ux-words ux-count ux-key ux-why ux-fail-op ux-fail-pc ux-steps
-            ussespv-translate ussespv-translate-code ussespv-key-hash)))
-
-;;; ---- the key: what of the patcher's state changes the code ----------------------------------------
-
-(defstruct (usse-shade-key (:conc-name usk-))
-  ;; vertex: the kind each attribute parameter reaches the shader as: 0 floats (the only one done)
-  (attr-kind (make-array 16 :element-type '(unsigned-byte 8) :initial-element 0)
-   :type (simple-array (unsigned-byte 8) (16)))
-  ;; each texture unit's SceGxmTextureFormat (what a read gives)
-  (tex-format (make-array 16 :element-type '(unsigned-byte 32) :initial-element #x0C000000)
-   :type (simple-array (unsigned-byte 32) (16)))
-  (harness 0 :type u1)
-  ;; the presenter reads a pixel's colour in place (VK_KHR_dynamic_rendering_local_read): a program that reads
-  ;; it is translated, else refused (why 33)
-  (local-read 0 :type u1)
-  ;; the depth transform's form (src/isel/gxmvk.lisp): 0 in the program (z' = zscale z + zoffset w), 1 in the
-  ;; viewport's depth range (z as it is, clip z in [-w, w])
-  (depth-form 0 :type u1))
-
-(defun ussespv-key-hash (k)
-  (declare (type usse-shade-key k))
-  (let ((h #xCBF29CE484222325))
-    (declare (type (unsigned-byte 64) h))
-    (dotimes (i 16)
-      (setq h (wrap 64 (* (logxor h (logior (ash (aref (usk-attr-kind k) i) 32) (aref (usk-tex-format k) i)))
-                          #x100000001B3))))
-    (wrap 64 (* (logxor h (logior (usk-harness k) (ash (usk-local-read k) 1) (ash (usk-depth-form k) 2)))
-                #x100000001B3))))
+            ussespv-translate ussespv-translate-code usse-key-hash)))
 
 ;;; ---- the translator's state --------------------------------------------------------------------------
 

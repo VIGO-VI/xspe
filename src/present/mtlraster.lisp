@@ -137,18 +137,10 @@
   (declare (type u64 pipeline) (type u32 at w h))
   (host-mtlp-put32 (+ at 12) (wrap 32 w))
   (host-mtlp-put32 (+ at 16) (wrap 32 h))
-  (let ((tbl *mtr-table*)
-        (addr (+ (present-upload-buffer-of *present* at)
-                 (present-upload-local *present* at)))
-        (mem (host-mtlp-image-handle *mtr-memory*))
-        (out (host-mtlp-image-handle *mtr-out-image*)))
-    (host-mtlp-compute-begin pipeline tbl)
-    (host-mtlp-compute-address tbl 1 addr)
-    (host-mtlp-compute-texture tbl 0 mem)
-    (host-mtlp-compute-texture tbl 2 out)
-    (host-mtlp-compute-dispatch (floor (+ w 7) 8) (floor (+ h 7) 8) 1)
-    (host-mtlp-compute-end)
-    (host-mtlp-pass-barrier))
+  ;; the presenter's compute run, the same one a guest kernel takes
+  (present-dispatch *present* pipeline *mtr-table* at
+                    (host-mtlp-image-handle *mtr-memory*) (host-mtlp-image-handle *mtr-out-image*)
+                    1 (floor (+ w 7) 8) (floor (+ h 7) 8) 1)
   (setq *mtr-dispatches* (+ *mtr-dispatches* 1))
   nil)
 

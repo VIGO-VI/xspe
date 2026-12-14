@@ -91,3 +91,26 @@
             ta tb isa.air::+aty-i32+ isa.air::+aty-v4i32+)
     (unless (and (= ta isa.air::+aty-v4i32+) (= tb isa.air::+aty-i32+))
       (error "the lane width did not reach the first step"))))
+
+
+;; a vertex stage: pos0 is slot 0 of the interface, and the same export path writes it
+(let* ((vsh (isa.air:make-air-shader))
+       (vif (make-shade-iface))
+       (vw (make-array 3 :element-type 'u32 :initial-element 0)))
+  (declare (type (simple-array u32 (3)) vw))
+  (setf (sif-out-used vif) 1)
+  (shade-iface-output vif 0 (gfx-code shade-slot position) 0)
+  (isa.air::ais-begin-vertex vsh vif)
+  (setf (aref vw 0) (aref *words* 0)
+        (aref vw 1) (logior (ash #x3E 26) (ash 1 12) (ash 12 4) #xF)
+        (aref vw 2) (logior 0 (ash 1 8) (ash 2 16) (ash 3 24)))
+  (multiple-value-bind (vs vn vnames vouts) (gcn-air-program vsh vw 3 #'gcnair-step 1)
+    (let ((len (isa.air::ais-finish vsh)) (rgba 0))
+      (declare (type u32 rgba))
+      (dotimes (i (isa.air::ash-inst-n vsh))
+        (when (= (aref (isa.air::ash-inst-ty vsh) i) isa.air::+aty-v4f32+)
+          (setq rgba (+ rgba 1))))
+      (format t "vertex steps ~d refused ~d named ~s outs ~d rgba ~d module ~d~%"
+              vs vn (mapcar (lambda (x) (string-downcase (symbol-name x))) vnames) vouts rgba len)
+      (unless (and (= vs 1) (= vn 0) (= vouts 1) (>= rgba 1) (> len 0))
+        (error "the vertex export did not reach the module")))))

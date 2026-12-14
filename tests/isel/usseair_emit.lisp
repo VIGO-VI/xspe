@@ -56,10 +56,17 @@
               (let ((k 0)) (usseair-plan-src sh (insn-index (find-insn 'isa.usse::usse (first p)))
                                              src 0 0))
             (declare (ignore a))
-            (let ((was (let ((k 0))
+            ;; the leaf emitter's value for leaf X is the array's entry for the source slot X
+            ;; names, so the two streams are comparable operand for operand
+            (let ((was (let ((entry p))
                          (lambda (x)
-                           (declare (ignore x))
-                           (prog1 (aref src k) (setq k (+ k 1)))))))
+                           (let ((slot 0))
+                             (dolist (pair (fifth entry))
+                               (when (eq (car pair) x)
+                                 (let ((form (cdr pair)))
+                                   (setq slot (if (and (consp form) (integerp (second form)))
+                                                  (second form) 0)))))
+                             (aref src slot))))))
               ;; the leaf emitter's step, from the same operands in the same order
               (let ((v (usseair-plan sh (first p) was 0 0)))
                 (unless (and (integerp r) (/= r 0) (integerp v) (/= v 0))

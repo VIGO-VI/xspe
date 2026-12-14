@@ -12,15 +12,17 @@
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defun usseair-source (p)
-    "the function AIR-EMIT-PLAN-FORM calls for P's plan leaves: the operand slot the leaf names, as
-     (AREF SOURCES i), or 0 for a leaf that is not one of the operation's sources. A pair cannot
-     pass a function value, so the same plans are emitted again over an array"
+    "the function AIR-EMIT-PLAN-FORM calls for P's plan leaves: the instruction's source SLOT the
+     leaf names, as (AREF SOURCES slot), or 0 for a leaf that is not a source. A pair cannot pass a
+     function value, so the same plans are emitted again over an array indexed by slot (1..3)"
     (let ((pairs (fifth p)))
       (lambda (leaf)
-        (let ((i 0) (found nil))
+        (let ((found nil))
           (dolist (pair pairs)
-            (when (eq (car pair) leaf) (setq found i))
-            (incf i))
+            (when (eq (car pair) leaf)
+              (let ((form (cdr pair)))
+                ;; (USSE-SRC n) and its siblings name the instruction's source slot n
+                (setq found (if (and (consp form) (integerp (second form))) (second form) 0)))))
           (if found `(aref sources ,found) 0)))))
 
   (defmacro define-usseair-emitter ()

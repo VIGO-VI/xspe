@@ -80,8 +80,9 @@
                             (setq outs (+ outs 1))
                             (push 'exp refused))))
                      ;; a buffer load: the vertex stage reads geometry through the V# its SRSRC
-                     ;; names. Only the byte-offset form, whose address is (SGPR's SOFFSET + offset)
-                     ;; shifted to a dword index of the bank the pair bound
+                     ;; names. The V# is four SGPRs at SRSRC*4, and its stride is bits 16..29 of the
+                     ;; second. The address is (SOFFSET + offset [+ stride*VADDR]) >> 2, a dword
+                     ;; index of the bank the pair bound
                      ((and fname (string= (symbol-name fname) "MUBUF") (= size 2))
                       (let* ((off (ldb (byte 12 0) lo))
                              (idxen (ldb (byte 1 13) lo))
@@ -89,9 +90,10 @@
                              (hi (aref words (+ k 1)))
                              (ssrc (ldb (byte 5 16) hi))
                              (soff (ldb (byte 8 24) hi))
+                             (vaddr (ldb (byte 8 0) hi))
                              (dst (ldb (byte 8 8) hi)))
-                        (declare (type u32 off idxen offen hi ssrc soff dst))
-                        (if (or (null bank) (= idxen 1) (= offen 1))
+                        (declare (type u32 off idxen offen hi ssrc soff vaddr dst))
+                        (if (or (null bank) (= offen 1))
                             (push 'mubuf refused)
                             (multiple-value-bind (handle ety pty) (funcall bank ssrc)
                               (declare (type u32 handle ety pty))
@@ -100,13 +102,32 @@
                                   (progn
                                     (when (= (aref sg soff) 0)
                                       (setf (aref sg soff) (isa.air::ais-const-i32 sh 0)))
-                                    (let* ((at (isa.air::ais-binop
-                                                sh isa.air::+aty-i32+ isa.air::+binop-add+
-                                                (aref sg soff) (isa.air::ais-const-i32 sh off)))
+                                    (when (= (aref sg (+ (* ssrc 4) 1)) 0)
+                                      (setf (aref sg (+ (* ssrc 4) 1))
+                                            (isa.air::ais-const-i32 sh 0)))
+                                    (when (= (aref vg vaddr) 0)
+                                      (setf (aref vg vaddr) (isa.air::ais-const-i32 sh 0)))
+                                    (let* ((b (isa.air::ais-binop
+                                               sh isa.air::+aty-i32+ isa.air::+binop-add+
+                                               (aref sg soff) (isa.air::ais-const-i32 sh off)))
+                                           (stride (isa.air::ais-binop
+                                                    sh isa.air::+aty-i32+ isa.air::+binop-and+
+                                                    (isa.air::ais-binop
+                                                     sh isa.air::+aty-i32+ isa.air::+binop-lshr+
+                                                     (aref sg (+ (* ssrc 4) 1))
+                                                     (isa.air::ais-const-i32 sh 16))
+                                                    (isa.air::ais-const-i32 sh #x3FFF)))
+                                           (at (if (= idxen 1)
+                                                   (isa.air::ais-binop
+                                                    sh isa.air::+aty-i32+ isa.air::+binop-add+ b
+                                                    (isa.air::ais-binop
+                                                     sh isa.air::+aty-i32+ isa.air::+binop-mul+
+                                                     stride (aref vg vaddr)))
+                                                   b))
                                            (idx (isa.air::ais-binop
                                                  sh isa.air::+aty-i32+ isa.air::+binop-lshr+
                                                  at (isa.air::ais-const-i32 sh 2))))
-                                      (declare (type u32 at idx))
+                                      (declare (type u32 b stride at idx))
                                       (setf (aref vg dst)
                                             (isa.air::ais-buffer-load sh handle ety pty idx 0))
                                       (setq steps (+ steps 1)))))))))

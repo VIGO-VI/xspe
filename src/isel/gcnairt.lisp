@@ -20,15 +20,19 @@
   (define-air-emitter gcnair-step gcn-air-tilings
     (name kind cost ssa plan) :params (sh op sources) :source gcnair-source :lanes 1)
 
-  (defun gcn-air-export (sh vg lo vals)
-    "the export whose first word is LO, its four component registers in VALS: one invocation's RGBA
-     of the colour target it names -> (values 1 slot), or (values 0 0) for a target this slice has
-     no slot for. Each component is a scalar bit pattern, so it is bitcast to f32 before it becomes
-     a channel"
-    (declare (type isa.air:air-shader sh) (type (simple-array u32 (256)) vg) (type u32 lo vals))
+  (defun gcn-air-export (sh vg lo vals stage)
+    "the export whose first word is LO, its four component registers in VALS, in a stage (0 fragment,
+     1 vertex): one invocation's RGBA written to the slot the export names. Colour target N is slot
+     N in a fragment stage, mrtz is 8, and pos0 is slot 0 of a vertex stage. -> (values 1 slot), or
+     (values 0 0) for a target this slice has no slot for"
+    (declare (type isa.air:air-shader sh) (type (simple-array u32 (256)) vg)
+             (type u32 lo vals stage))
     (let* ((tgt (ldb (byte 6 4) lo))
            (en (ldb (byte 4 0) lo))
-           (slot (cond ((<= tgt 7) tgt) ((= tgt 8) 8) (t 255)))
+           (slot (cond ((and (= stage 0) (<= tgt 7)) tgt)
+                       ((and (= stage 0) (= tgt 8)) 8)
+                       ((and (= stage 1) (= tgt 12)) 0)
+                       (t 255)))
            (rgba (isa.air::ais-undef sh isa.air::+aty-v4f32+)))
       (declare (type u32 tgt en slot rgba))
       (if (= slot 255)
@@ -48,10 +52,11 @@
             (isa.air::ais-out sh slot rgba)
             (values 1 slot)))))
 
-  (defun gcn-air-program (sh words n &optional (step #'gcnair-step))
+  (defun gcn-air-program (sh words n &optional (step #'gcnair-step) (stage 0))
     "SH's module takes N words of a straight-line program: each instruction whose plan exists is
      emitted from its operands, the rest are named. -> (values steps refused names)"
-    (declare (type isa.air:air-shader sh) (type (simple-array u32) words) (type u32 n))
+    (declare (type isa.air:air-shader sh) (type (simple-array u32) words) (type u32 n)
+           (type u32 stage))
     (let* ((vg (make-array 256 :element-type 'u32 :initial-element 0))
            (sg (make-array 128 :element-type 'u32 :initial-element 0))
            (src (make-array 4 :element-type 'u32 :initial-element 0))
@@ -69,7 +74,7 @@
                    (declare (type u32 lo k size) (type s32 fi))
                    (cond
                      ((and fname (string= (symbol-name fname) "EXP") (= size 2))
-                      (multiple-value-bind (ok slot) (gcn-air-export sh vg lo (aref words (+ k 1)))
+                      (multiple-value-bind (ok slot) (gcn-air-export sh vg lo (aref words (+ k 1)) stage)
                         (declare (type u32 ok slot) (ignorable slot))
                         (if (= ok 1)
                             (setq outs (+ outs 1))

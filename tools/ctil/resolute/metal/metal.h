@@ -97,6 +97,7 @@ void CTIL_N(host_mtlp_texture_copy)(uint32_t image, uint32_t level, uint32_t lay
 	uint32_t depth, uint32_t row_bytes, uint32_t offset);
 uint64_t CTIL_N(host_mtlp_upload_buffer)(uint32_t k);
 uint32_t CTIL_N(host_mtlp_upload_size)(void);
+const uint8_t *CTIL_N(host_mtlp_upload_ptr)(void);
 uint32_t CTIL_N(host_mtlp_upload_chunk)(void);
 uint32_t CTIL_N(host_mtlp_in_flight)(void);
 void CTIL_N(host_mtlp_put8)(uint32_t offset, uint32_t value);
@@ -105,6 +106,8 @@ void CTIL_N(host_mtlp_put32)(uint32_t offset, uint32_t value);
 uint32_t CTIL_N(host_mtlp_get)(uint32_t offset, uint32_t bytes);
 void CTIL_N(host_mtlp_put_constants)(uint32_t offset, const uint32_t *words, uint32_t bytes);
 void CTIL_N(host_mtlp_put_guest)(uint32_t offset, uint32_t ea, uint32_t bytes, uint32_t swap);
+void CTIL_N(host_mtlp_get_guest_rect)(uint32_t ea, uint32_t offset, uint32_t row_bytes, uint32_t height,
+	uint32_t dst_pitch, uint32_t swap);
 uint64_t CTIL_N(host_mtlp_library_function)(uint64_t lib, const char *name);
 uint64_t CTIL_N(host_mtlp_frame_begin)(void);
 void CTIL_N(host_mtlp_pass_barrier)(void);

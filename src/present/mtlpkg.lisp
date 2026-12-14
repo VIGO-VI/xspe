@@ -7,8 +7,8 @@
     ;; the presenter (mtlframe.lisp, common.lisp): open it, render the state's targets, clears, pipelines, show
     #:present #:*present* #:*present-arena* #:*present-gfx* #:present-open #:present-close #:present-poll
     #:present-frame #:present-frame-end #:present-end-pass #:present-pass #:present-clear #:present-clear-masked
-    #:present-pipeline #:present-pipeline-key #:present-depth-stencil #:present-draw
-    #:present-mtl-program
+    #:present-pipeline #:present-pipeline-key #:present-depth-stencil #:present-draw #:present-dispatch
+    #:present-mtl-compute-program #:present-mtl-program
     #:present-copy-gfx #:present-align #:present-skip #:present-mix #:present-surface-mtl-format
     #:present-target #:present-image-attach #:present-max-images #:present-gpu-open #:present-gpu-close
     #:present-video-mode #:present-fit-rect #:pr-aspect-w #:pr-aspect-h

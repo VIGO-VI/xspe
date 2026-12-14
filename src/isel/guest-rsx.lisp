@@ -21,7 +21,10 @@
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (export '(*rsx-shader-isas* rsx-expand-fmap rsx-source-leaf-p rsx-flat rsx-lane-map rsx-plan-ssa
             rsx-fp-units rsx-vp-units +rsx-vp-params+ +rsx-fp-params+
-            define-rsx-viewport-params define-rsx-bank-words))
+            define-rsx-viewport-params define-rsx-bank-words
+            *rsx-lane-functions* *rsx-vec-functions* rsx-inline-lanes rsx-lane-body
+            rsx-lane-uncovered rsx-lane-plan-value rsx-lane-plan rsx-lane-cover
+            rsx-vec-cover rsx-vec-plan rsx-vec-value))
 
   (defparameter *rsx-shader-isas* '(isa.rsx::rsx-vpv isa.rsx::rsx-vps isa.rsx::rsx-fp)
     "the RSX shader ISAs a pair reads: vertex program, the vertex program's setup form, fragment program")
@@ -109,6 +112,159 @@
                             v)))))
         (emit plan)
         (nreverse out)))))
+
+;; ---- the lane and vector functions around an operation, shared by both pairs ----------------------
+;;; The guest reading of the RSX's DEFLANEs and DEFVECs. The pair supplies
+;;; its host table and vector cost; the cover, the plan value and the static
+;;; choices are the same for SPIR-V and AIR.
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defparameter *rsx-lane-functions*
+    '(isa.rsx::fp-operand-lane isa.rsx::fp-scale-lane isa.rsx::fp-half-if
+      isa.rsx::fp-result-precision)
+    "the RSX lane functions both pairs cover (FP-RESULT-LANE as its three steps, each its own
+     emitter: one emitter of all their choices together would repeat the steps under each)")
+
+  (defparameter *rsx-vec-functions*
+    '(isa.rsx::vp-operand-value isa.rsx::fp-operand-value core::shade-write-merge)
+    "the vector functions both pairs cover (operand values, masked and conditional write)")
+
+  (defun rsx-inline-lanes (x)
+    "X with the lane functions it calls inlined and float constants as their bits"
+    (cond ((atom x) x)
+          ((eq (car x) 'quote) x)
+          ((eq (car x) 'fconst) (f32-bits (float (third x) 1.0)))
+          ((assoc (car x) *shade-lanes*)
+           (destructuring-bind (params body) (rest (assoc (car x) *shade-lanes*))
+             (rsx-inline-lanes (sublis (mapcar #'cons params (mapcar #'rsx-inline-lanes (rest x)))
+                                       body))))
+          (t (mapcar #'rsx-inline-lanes x))))
+
+  (defun rsx-lane-body (name)
+    "-> the parameters and the body of lane function NAME, the lane functions it calls inlined
+     and float constants as their bits"
+    (let ((entry (or (assoc name *shade-lanes*) (error "rsx: ~S is no lane function (DEFLANE)" name))))
+      (values (second entry) (rsx-inline-lanes (third entry)))))
+
+  (defun rsx-lane-uncovered (plan &optional path)
+    "the static tests on the way to the first choice of PLAN with no cover, or nil"
+    (cond ((null plan) (or (reverse path) '(t)))
+          ((eq (car plan) :leaf) nil)
+          ((eq (car plan) :static) (or (rsx-lane-uncovered (third plan) (cons (second plan) path))
+                                       (rsx-lane-uncovered (fourth plan) (cons (list 'not (second plan)) path))))
+          (t (some (lambda (p) (rsx-lane-uncovered p path)) (cddddr plan)))))
+
+  (defun rsx-lane-plan-value (plan bindings tiles)
+    "PLAN's value on BINDINGS ((variable value) ...), its tiles from TILES: each step the body
+     of its tile (the tiles' bodies are the host semantics), a static test evaluated"
+    (labels ((value (p)
+               (case (car p)
+                 (:leaf (let ((x (second p))) (if (integerp x) x (second (assoc x bindings)))))
+                 (:static (if (eval `(let ,bindings (declare (ignorable ,@(mapcar #'first bindings))) ,(second p)))
+                              (value (third p))
+                              (value (fourth p))))
+                 (t (let ((op (second p)) (kind (third p)) (okinds (fourth p)) (subs (cddddr p)))
+                      (let ((tile (find-if (lambda (tl) (and (equal (getf tl :op) op) (eq (getf tl :rkind) kind)
+                                                             (equal (getf tl :okinds) okinds)))
+                                           tiles)))
+                        (eval `(let ,(mapcar (lambda (v s) (list v (value s)))
+                                             (getf tile :params) subs)
+                                 (declare (ignorable ,@(getf tile :params)))
+                                 ,(getf tile :body)))))))))
+      (value plan)))
+
+  (defun rsx-lane-plan (name host)
+    "-> cost and plan of lane function NAME covered under HOST: its body covered as a v4f32 lane,
+     its first parameter the lane, the others static"
+    (multiple-value-bind (params body) (rsx-lane-body name)
+      (let ((lane (list (first params))))
+        (with-isel-host (host)
+          (let ((*alternatives* nil) (*uwidth-leaf* nil) (*cover-retry-cycles* t)
+                (*static-p* (lambda (test) (not (mentions-p test lane)))))
+            (cover (explicit-conditions (canon body)) :f32 lane (make-hash-table :test 'equal)))))))
+
+  (defun rsx-lane-cover (lane body kind host)
+    "-> cost and plan of BODY as a lane of KIND on the lane variable LANE, the other variables
+     static, under HOST"
+    (with-isel-host (host)
+      (let ((*alternatives* nil) (*uwidth-leaf* nil) (*cover-retry-cycles* t)
+            (*static-p* (lambda (test) (not (mentions-p test (list lane))))))
+        (cover (explicit-conditions (canon (rsx-inline-lanes body))) kind (list lane)
+               (make-hash-table :test 'equal)))))
+
+  (defun rsx-vec-cover (x vecs lane-host vec-cost)
+    "-> cost and plan of the vec4 expression X over the vec4 parameters VECS (the others
+     static), or nil; LANE-HOST covers the condition's lanes and VEC-COST prices :shuffle and
+     :select"
+    (labels ((fail () (return-from rsx-vec-cover (values nil nil)))
+             (sub (e) (multiple-value-bind (c p) (rsx-vec-cover e vecs lane-host vec-cost)
+                        (unless c (fail)) (values c p)))
+             (static-p (e) (not (mentions-p e vecs))))
+      (cond
+        ((member x vecs) (values 0 (list :vleaf x)))
+        ((atom x) (fail))
+        ((and (eq (car x) 'if) (static-p (second x)))
+         (multiple-value-bind (ca pa) (sub (third x))
+           (multiple-value-bind (cb pb) (sub (fourth x))
+             (values (max ca cb) (list :vstatic (second x) pa pb)))))
+        ((eq (car x) 'vec4-swizzle)
+         (unless (static-p (third x)) (fail))
+         (multiple-value-bind (c p) (sub (second x))
+           (values (+ c (funcall vec-cost :shuffle)) (list :shuffle p (third x)))))
+        ((and (eq (car x) 'vec4-merge) (static-p (fourth x)))
+         (multiple-value-bind (ca pa) (sub (second x))
+           (multiple-value-bind (cb pb) (sub (third x))
+             (values (+ ca cb (funcall vec-cost :shuffle)) (list :merge pa pb (fourth x))))))
+        ((and (eq (car x) 'vec4-merge) (consp (fourth x)) (eq (car (fourth x)) 'logand)
+              (static-p (second (fourth x))) (consp (third (fourth x)))
+              (eq (car (third (fourth x))) 'shade-cond-mask))
+         (destructuring-bind (cc sel a b c) (rest (third (fourth x)))
+           (unless (static-p `(,sel ,a ,b ,c)) (fail))
+           (multiple-value-bind (lcost lplan)
+               (rsx-lane-cover 'f `(shade-cond-lane f (logior ,a (ash ,b 1) (ash ,c 2))) :bool lane-host)
+             (unless lcost (fail))
+             (multiple-value-bind (ca pa) (sub (second x))
+               (multiple-value-bind (cb pb) (sub (third x))
+                 (multiple-value-bind (cc0 pc) (sub cc)
+                   (values (+ ca cb cc0 lcost (* 2 (funcall vec-cost :shuffle)) (funcall vec-cost :select))
+                           (list :merge pa
+                                 (list :select (list :lanes lplan (list :shuffle pc sel) 'f) pb pa)
+                                 (second (fourth x))))))))))
+        ((and (eq (car x) 'vmap) (eql (second x) 32) (consp (third x)) (eq (car (third x)) 'lambda)
+              (= (length (second (third x))) 1) (= (length x) 4))
+         (let ((lane (first (second (third x)))))
+           (multiple-value-bind (lcost lplan) (rsx-lane-cover lane (third (third x)) :f32 lane-host)
+             (unless lcost (fail))
+             (multiple-value-bind (c p) (sub (fourth x))
+               (values (+ c lcost) (list :lanes lplan p lane))))))
+        (t (fail)))))
+
+  (defun rsx-vec-plan (name lane-host vec-cost)
+    "-> cost, plan and parameters of vector function NAME (DEFVEC), under LANE-HOST and VEC-COST"
+    (let ((entry (or (assoc name *shade-vecs*) (error "rsx: ~S is no vector function (DEFVEC)" name))))
+      (destructuring-bind (params body) (rest entry)
+        (let ((vecs (mapcar #'first (remove-if-not (lambda (p) (eq (second p) 'vec4)) params))))
+          (multiple-value-bind (cost plan)
+              (rsx-vec-cover (rsx-flat (canon (rsx-expand-fmap body))) vecs lane-host vec-cost)
+            (values cost plan params))))))
+
+  (defun rsx-vec-value (plan bindings lane-plan-value)
+    "PLAN's value on BINDINGS ((variable value) ...): the vector operations by their meaning, a
+     lane plan by its host's tiles (LANE-PLAN-VALUE), a static test evaluated"
+    (labels ((ev (form) (eval `(let ,bindings (declare (ignorable ,@(mapcar #'first bindings))) ,form)))
+             (value (p)
+               (ecase (car p)
+                 (:vleaf (second (assoc (second p) bindings)))
+                 (:vstatic (if (ev (second p)) (value (third p)) (value (fourth p))))
+                 (:shuffle (vec4-swizzle (value (second p)) (ev (third p))))
+                 (:merge (vec4-merge (value (second p)) (value (third p)) (ev (fourth p))))
+                 (:select (let ((b (value (second p))) (n (value (third p))) (o (value (fourth p))))
+                            (vlanes 32 (k) (if (= (lane 32 b k) 1) (lane 32 n k) (lane 32 o k)))))
+                 (:lanes (let ((v (value (third p))) (lane (fourth p)))
+                           (vlanes 32 (k) (funcall lane-plan-value
+                                                   (second p)
+                                                   (cons (list lane (lane 32 v k)) bindings))))))))
+      (value plan))))
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (export '(rsx-shade-key make-rsx-shade-key rsk-output-mask rsk-clip-control rsk-vtex-kind rsk-shader-control

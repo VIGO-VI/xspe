@@ -78,9 +78,10 @@
 ;; build binds these names to present.m's host_mtlp_* ([MTLSDK], MTL4)
 (defhost host-mtlp-compute-pipeline ((library u64) (name string)) u64 0
   "a Metal 4 compute pipeline of LIBRARY's function NAME")
-(defhost host-mtlp-argument-table ((buffers u32) (textures u32)) u64 0)
+(defhost host-mtlp-argument-table ((buffers u32) (textures u32) (samplers u32)) u64 0)
 (defhost host-mtlp-compute-begin ((pipeline u64) (table u64)) nil nil)
 (defhost host-mtlp-compute-texture ((table u64) (slot u32) (texture u64)) nil nil)
+(defhost host-mtlp-compute-sampler ((table u64) (slot u32) (sampler u64)) nil nil)
 (defhost host-mtlp-compute-address ((table u64) (slot u32) (address u64)) nil nil)
 (defhost host-mtlp-compute-dispatch ((gx u32) (gy u32) (gz u32)) nil nil)
 (defhost host-mtlp-compute-end () nil nil)

@@ -8,4 +8,5 @@ mubuf steps 1 refused 0 last op 11 (load 11)
 mubuf without a bank 0 refused 1 why 3
 mubuf indexed steps 1 refused 0
 mubuf store steps 1 refused 0 last op 12 (store 12)
+user sgprs: steps 1 refused 0 operands #x1234 #x0
 [exit 0]

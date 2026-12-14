@@ -90,12 +90,12 @@
   (floor (- *at* +cb+) 4))
 
 (defun report ()
-  (count-line "draws" pm4vk:*ps4-draws*)
-  (count-line "skips" pm4vk:*ps4-skips*)
-  (count-line "why" pm4vk:*ps4-why*)
-  (count-line "ps walk" (isel:gw-why pm4vk::*ps-walk*))
-  (count-line "images" (isel:gw-nimg pm4vk::*ps-walk*))
-  (count-line "failed op" pm4vk:*ps4-failed-op*)
+  (count-line "draws" pm4pair:*ps4-draws*)
+  (count-line "skips" pm4pair:*ps4-skips*)
+  (count-line "why" pm4pair:*ps4-why*)
+  (count-line "ps walk" (isel:gw-why isel:*ps-walk*))
+  (count-line "images" (isel:gw-nimg isel:*ps-walk*))
+  (count-line "failed op" isel:*ps4-failed-op*)
   (count-line "uploads" (pm4vk::ptc-uploads pm4vk::*ps4-tc*))
   (count-line "units failed" (pm4vk::ptc-failed pm4vk::*ps4-tc*)))
 

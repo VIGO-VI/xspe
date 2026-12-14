@@ -18,7 +18,7 @@
 
   ;; the same plans as gcnair-plan, emitted from SOURCES instead of a LEAF closure
   (define-air-emitter gcnair-step gcn-air-tilings
-    (name kind cost ssa plan) :params (sh op sources) :source gcnair-source)
+    (name kind cost ssa plan) :params (sh op sources) :source gcnair-source :lanes 1)
 
   (defun gcn-air-program (sh words n)
     "SH's module takes N words of a straight-line program: each instruction whose plan exists is
@@ -56,17 +56,14 @@
                                (case (ldb (byte 32 32) kind)
                                  (0 (when (= (aref vg (ldb (byte 32 0) kind)) 0)
                                       (setf (aref vg (ldb (byte 32 0) kind))
-                                            (isa.air::ais-const-v4i32 sh 0 0 0 0)))
+                                            (isa.air::ais-const-i32 sh 0)))
                                     (setf (aref src i) (aref vg (ldb (byte 32 0) kind))))
                                  (1 (when (= (aref sg (ldb (byte 32 0) kind)) 0)
                                       (setf (aref sg (ldb (byte 32 0) kind))
-                                            (isa.air::ais-const-v4i32 sh 0 0 0 0)))
+                                            (isa.air::ais-const-i32 sh 0)))
                                     (setf (aref src i) (aref sg (ldb (byte 32 0) kind))))
                                  (2 (setf (aref src i)
-                                          (isa.air::ais-const-v4i32 sh (ldb (byte 32 0) kind)
-                                                                   (ldb (byte 32 0) kind)
-                                                                   (ldb (byte 32 0) kind)
-                                                                   (ldb (byte 32 0) kind))))
+                                          (isa.air::ais-const-i32 sh (ldb (byte 32 0) kind))))
                                  (otherwise (setq ok nil)))))
                            (when ok
                              (let ((r (gcnair-step sh name src)))

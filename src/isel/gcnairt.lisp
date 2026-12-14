@@ -18,7 +18,7 @@
 
   ;; the same plans as gcnair-plan, emitted from SOURCES instead of a LEAF closure
   (define-air-emitter gcnair-step gcn-air-tilings
-    (name kind cost ssa plan) :params (sh op sources) :source gcnair-source :lanes 1)
+    (name kind cost ssa plan) :params (sh op sources) :source gcnair-source)
 
   (defun gcn-air-program (sh words n)
     "SH's module takes N words of a straight-line program: each instruction whose plan exists is

@@ -12,6 +12,9 @@ set(XSPE_MACHINE_NAME "PlayStation Vita")
 set(XSPE_MACHINE_MAKER "Sony")
 set(XSPE_MACHINE_KIND handheld)
 set(XSPE_GUESTS a32 usse gxm)
+# the GPU hosts this machine can answer with: Vulkan through its GXM/SGX pair (gxmvk.lisp), and Metal
+# through the seam (gxmpair.lisp) that a GXM pair for a second host defines (docs/machines.md)
+set(XSPE_MACHINE_GPUS vk mtl)
 # the guest whose recompiler runs the CPU (cmake/switch.cmake): A32's, src/rec/a32<host>.lisp
 set(XSPE_MACHINE_REC a32)
 # the Vita's CPU model: the Cortex-A9's ARMv7-A, VFPv3-D32 and NEON (src/isa/a32/model/a9.lisp), unless the

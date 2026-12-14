@@ -184,3 +184,15 @@ if(XSPE_TEST_VITA_GAME_GIVEN)
             -P ${vt_t}/game.cmake
         DEPENDS ${XSPE_PREFIX} USES_TERMINAL VERBATIM)
 endif()
+# A host with no GXM pair says so, once, and counts it, live on the Metal device
+# (src/isel/gxmpair.lisp, refusal.lisp): the seam the machine reads names no host.
+if(XSPE_GPU STREQUAL "mtl" AND XSPE_PRESENT_MTL)
+    add_test(NAME vita_refusal
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/vita_refusal.rsp -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
+            -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute
+            "-DINPUT=${XSPE_CORE};${XSPE_LIB};${XSPE_AIR};${XSPE_MTL};${XSPE_PRESENT_MTL};${XSPE_ISEL_CORE};${PROJECT_SOURCE_DIR}/src/isel/gxmpair.lisp;${CMAKE_CURRENT_LIST_DIR}/refusal.lisp"
+            -DEXPECTED=${XSPE_GOLDEN_DIR}/vita_refusal.out
+            -DACCEPT=${XSPE_ACCEPT} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/vita_refusal
+            -P ${PROJECT_SOURCE_DIR}/tests/present/mtlgpu.cmake)
+    set_tests_properties(vita_refusal PROPERTIES LABELS golden RUN_SERIAL TRUE)
+endif()

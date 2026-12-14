@@ -138,23 +138,16 @@
 
 (defun gx-operand (x src half)
   "the value of a 9-bit source operand (u32 id); HALF 1: a 64-bit operand's high dword"
-  (declare (type gcn-xl x) (type u32 src half))
-  (cond ((>= src 256) (gx-vgpr-get x (- src 256)))
-        ((and (= src 125) (= half 0)) (amd-isa-case (gx-isa x) (gx-sgpr x 125) (gx-c x 0)))   ; RDNA: SGPR_NULL
-        ((< src 128) (gx-sgpr x (+ src half)))
-        ((= half 1) (gx-c x (if (and (>= src 193) (<= src 208)) #xFFFFFFFF 0)))
-        ((= src 128) (gx-c x 0))
-        ((<= src 192) (gx-c x (- src 128)))
-        ((<= src 208) (gx-c x (wrap 32 (- 192 src))))
-        ((and (>= src 240) (<= src 247))
-         (gx-c x (case src (240 #x3F000000) (241 #xBF000000) (242 #x3F800000) (243 #xBF800000)
-                   (244 #x40000000) (245 #xC0000000) (246 #x40800000) (otherwise #xC0800000))))
-        ((= src 251) (gx-u-of-b x (isa.spirv:spv-op (gx-m x) OpLogicalNot (gx-tb x) :new (gx-lane x 106))))   ; VCCZ
-        ((= src 252) (gx-u-of-b x (isa.spirv:spv-op (gx-m x) OpLogicalNot (gx-tb x) :new (gx-lane x 126))))   ; EXECZ
-        ((= src 248) (gx-c x (amd-isa-case (gx-isa x) 0 #x3E22F983)))                          ; RDNA: 1/(2 pi)
-        ((= src 253) (gx-u-of-b x (gx-scc x)))
-        ((= src 255) (gx-c x (gx-literal x)))
-        (t (gx-c x 0))))
+  (declare (type gcn-xl x) (type u32 src half) (type u64 k))
+  (let ((k (gcn-operand-kind src half (gx-isa x) (gx-literal x))))
+    (case (ldb (byte 32 32) k)
+      (0 (gx-vgpr-get x (ldb (byte 32 0) k)))
+      (1 (gx-sgpr x (ldb (byte 32 0) k)))
+      (2 (gx-c x (ldb (byte 32 0) k)))
+      (3 (gx-u-of-b x (isa.spirv:spv-op (gx-m x) OpLogicalNot (gx-tb x) :new (gx-lane x 106))))
+      (4 (gx-u-of-b x (isa.spirv:spv-op (gx-m x) OpLogicalNot (gx-tb x) :new (gx-lane x 126))))
+      (5 (gx-u-of-b x (gx-scc x)))
+      (t (gx-c x 0)))))
 
 (defun gx-src-field (x i)
   "the operand number of source I of the instruction being translated"

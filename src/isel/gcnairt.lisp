@@ -1,30 +1,85 @@
 ;;;; gcnairt.lisp - GCN programs onto AIR: a draw's steps, from the plans gcnair made.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; A PAIR's translator, not a test's: a draw translates the guest's programs when it runs, so the
-;;;; emitter and the translation are run-time code in the static subset. They use fixed register
-;;;; files and count a refusal with the instruction that caused it, because a run-time body has no
-;;;; conses. The plans and their proofs stay build-time (gcnair.lisp, eval-when).
+;;;; A PAIR's translator: a draw translates the guest's programs when it runs, so this is run-time
+;;;; code in the static subset. Emitted code has no functions as values, no symbols, no run-time
+;;;; sort or reverse, and no eval-when value, so every build-time number it needs is baked as a
+;;;; literal by DEFINE-BUILD-CONSTANT, and a refusal is an integer. The plans and proofs stay
+;;;; build-time (gcnair.lisp).
 
 (in-package :isel)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (export '(gcn-air-program gcn-air-export gcnair-step gcnair-source *gcnair-refused*))
+  (export '(gcn-air-program gcn-air-export gcnair-step gcnair-step4 gcnair-source
+            +gcnfmt-exp+ +gcnfmt-mubuf+ *gcnair-refused* *gcnair-refused-at*
+            *gcnair-steps* *gcnair-outs*))
+
+  (defmacro define-build-constant (name form)
+    "NAME's value, computed now, as a literal the emitted code carries"
+    `(defparameter ,name ,(eval form)))
 
   (defun gcnair-source (x)
     "a plan leaf as a form over the step's SOURCES array: an integer is itself, a register is the
-     array's entry at the operand position the plan names"
-    (if (integerp x) x `(aref sources ,(second x)))))
+     array's entry at the operand position the plan names, and an unused slot is the zero source"
+    (if (integerp x)
+        x
+        (let ((i (second x)))
+          (if (integerp i) `(aref sources ,i) 0)))))
 
-;; the same plans as gcnair-plan, emitted from SOURCES instead of a LEAF closure. Top level: a pair
-;; calls this at run time
+;; the format indices the translator switches on
+(define-build-constant +gcnfmt-exp+ (isa.gcn::gcnf-index (isa.gcn::find-gcn-format 'EXP)))
+(define-build-constant +gcnfmt-mubuf+ (isa.gcn::gcnf-index (isa.gcn::find-gcn-format 'MUBUF)))
+;; S_ENDPGM's opcode: the one instruction that ends a program and emits nothing
+(define-build-constant +gcnair-endpgm+
+  (let ((o (find "S_ENDPGM" (isa.gcn::gcn-op-list)
+                 :key (lambda (x) (symbol-name (isa.gcn::gcno-name x))) :test #'string=)))
+    (if o (isa.gcn::gcno-index o) -1)))
+
+;; the same plans as gcnair-plan, at one lane and at four, dispatched on the plan's position
 (define-air-emitter gcnair-step gcn-air-tilings (name kind cost ssa plan)
-  :params (sh op sources) :source gcnair-source :lanes 1)
+  :params (sh k sources) :source gcnair-source :lanes 1 :kind k)
+(define-air-emitter gcnair-step4 gcn-air-tilings (name kind cost ssa plan)
+  :params (sh k sources) :source gcnair-source :lanes 4 :kind k)
+
+;; Each tiled opcode's plan position and arithmetic family, as a CASE over the opcode index.
+;; Emitted as code, not as a table filled at load time: emitted code runs its defuns, not the
+;; top-level SETFs that would have filled an array, so a plain table reads as -1 everywhere.
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defmacro define-plan-tables ()
+    (let ((plans nil) (fmts nil) (vecs nil) (i 0))
+      (dolist (e (gcn-air-tilings))
+        (when (fourth e)
+          (let ((o nil))
+            (dolist (x (isa.gcn::gcn-op-list))
+              (when (and (null o) (eq (isa.gcn::gcno-name x) (first e))) (setq o x)))
+            (when o
+              (push `(,(isa.gcn::gcno-index o) ,i) plans)
+              (push `(,(isa.gcn::gcno-index o) ,(gfmt-of (isa.gcn::gcno-format o))) fmts)
+              (push `(,(isa.gcn::gcno-index o)
+                      ,(if (char= #\V (char (string (isa.gcn::gcno-format o)) 0)) 1 0)) vecs)
+              (incf i)))))
+      `(progn
+         (defun gcnair-plan-of (op)
+           (declare (type s32 op))
+           (case op ,@(nreverse plans) (otherwise -1)))
+         (defun gcnair-fmt-of (op)
+           (declare (type s32 op))
+           (case op ,@(nreverse fmts) (otherwise 255)))
+         ;; 1: the instruction writes a VGPR (a VOP format); a scalar op writes an SGPR this
+         ;; slice has no register file for, so it is refused rather than written to a VGPR
+         (defun gcnair-vec-of (op)
+           (declare (type s32 op))
+           (case op ,@(nreverse vecs) (otherwise 0))))))
+  (define-plan-tables))
 
 (defparameter *gcnair-vg* (make-array 256 :element-type 'u32 :initial-element 0))
 (defparameter *gcnair-sg* (make-array 128 :element-type 'u32 :initial-element 0))
 (defparameter *gcnair-src* (make-array 4 :element-type 'u32 :initial-element 0))
-(defvar *gcnair-refused* nil "the last instruction this translator refused, by name")
+(defvar *gcnair-refused* 0
+  "why the last instruction was refused: 1 unknown format, 2 export target, 3 buffer, or one more than its opcode index")
+(defvar *gcnair-steps* 0 "the steps the last program emitted")
+(defvar *gcnair-outs* 0 "the exports the last program emitted")
+(defvar *gcnair-refused-at* 0 "the word index of the last refused instruction")
 
 (defun gcnair-vgpr (sh i)
   "the AIR id of VGPR I, a zero constant the first time"
@@ -40,10 +95,14 @@
     (setf (aref *gcnair-sg* i) (isa.air::ais-const-i32 sh 0)))
   (aref *gcnair-sg* i))
 
+(defun gcn-air-refuse (why)
+  (declare (type u32 why))
+  (setq *gcnair-refused* why)
+  1)
+
 (defun gcn-air-export (sh lo vals stage)
   "the export whose first word is LO, its four component registers in VALS, in a stage (0 fragment,
-   1 vertex): one invocation's RGBA written to the slot the export names. Colour target N is slot N
-   in a fragment stage, mrtz is 8, pos0 is slot 0 of a vertex stage. -> (values 1 slot), or
+   1 vertex): one invocation's RGBA written to the slot the export names. -> (values 1 slot), or
    (values 0 0) for a target this slice has no slot for"
   (declare (type isa.air:air-shader sh) (type u32 lo vals stage))
   (let* ((tgt (ldb (byte 6 4) lo))
@@ -67,85 +126,81 @@
           (isa.air::ais-out sh slot rgba)
           (values 1 slot)))))
 
-(defun gcn-air-refuse (name)
-  (declare (ignore name))
-  (setq *gcnair-refused* name)
-  1)
-
-(defun gcn-air-program (sh words n &optional (step #'gcnair-step) (stage 0) bank)
+(defun gcn-air-program (sh words n &optional (stage 0) (bank 0) (ety 0) (pty 0) (lanes 1))
   "SH's module takes N words of a straight-line program: each instruction whose plan exists is
-   emitted from its operands by STEP, an export becomes the interface's output, a buffer load reads
-   through BANK, and the rest are refused. -> (values steps refused last-refused outs)"
-  (declare (type isa.air:air-shader sh) (type (simple-array u32) words) (type u32 n stage))
+   emitted from its operands, an export becomes the interface's output, a buffer load reads through
+   BANK, and the rest are refused with an integer in *GCNAIR-REFUSED*.
+   -> its refusal count (0: every instruction covered), with the counts in *GCNAIR-STEPS* and
+   *GCNAIR-OUTS* and the reason for the last refusal in *GCNAIR-REFUSED*: one value, because
+   emitted code binds no multiple values"
+  (declare (type isa.air:air-shader sh) (type (simple-array u32 (1024)) words)
+           (type u32 n stage bank ety pty lanes))
   (dotimes (i 256) (setf (aref *gcnair-vg* i) 0))
   (dotimes (i 128) (setf (aref *gcnair-sg* i) 0))
-  (setq *gcnair-refused* nil)
+  (setq *gcnair-refused* 0)
   (let ((k 0) (steps 0) (outs 0) (refused 0))
     (declare (type u32 k steps outs refused))
     (dotimes (pass n)
       (when (< k n)
         (let* ((lo (aref words k))
                (fi (isa.gcn::gcn-format-of lo))
-               (fo (and (>= fi 0) (find fi (isa.gcn::gcn-format-list) :key #'isa.gcn::gcnf-index)))
-               (fname (and fo (isa.gcn::gcnf-name fo)))
                (size (isa.gcn::gcn-insn-size lo)))
           (declare (type u32 lo size) (type s32 fi))
           (cond
-            ((and fname (string= (symbol-name fname) "EXP") (= size 2))
+            ((and (= fi +gcnfmt-exp+) (= size 2))
              (multiple-value-bind (ok slot) (gcn-air-export sh lo (aref words (+ k 1)) stage)
                (declare (type u32 ok slot) (ignorable slot))
                (if (= ok 1)
                    (setq outs (+ outs 1))
-                   (setq refused (+ refused (gcn-air-refuse 'exp))))))
-            ((and fname (string= (symbol-name fname) "MUBUF") (= size 2))
+                   (setq refused (+ refused (gcn-air-refuse 2))))))
+            ((and (= fi +gcnfmt-mubuf+) (= size 2))
              (let* ((off (ldb (byte 12 0) lo))
                     (idxen (ldb (byte 1 13) lo))
                     (offen (ldb (byte 1 12) lo))
                     (hi (aref words (+ k 1)))
-                    (ssrc (ldb (byte 5 16) hi))
                     (soff (ldb (byte 8 24) hi))
                     (vaddr (ldb (byte 8 0) hi))
                     (dst (ldb (byte 8 8) hi)))
-               (declare (type u32 off idxen offen hi ssrc soff vaddr dst))
-               (if (or (null bank) (= offen 1))
-                   (setq refused (+ refused (gcn-air-refuse 'mubuf)))
-                   (multiple-value-bind (handle ety pty) (funcall bank ssrc)
-                     (declare (type u32 handle ety pty))
-                     (if (= handle 0)
-                         (setq refused (+ refused (gcn-air-refuse 'mubuf)))
-                         (let* ((b (isa.air::ais-binop
-                                    sh isa.air::+aty-i32+ isa.air::+binop-add+
-                                    (gcnair-sgpr sh soff) (isa.air::ais-const-i32 sh off)))
-                                (stride (isa.air::ais-binop
-                                         sh isa.air::+aty-i32+ isa.air::+binop-and+
-                                         (isa.air::ais-binop
-                                          sh isa.air::+aty-i32+ isa.air::+binop-lshr+
-                                          (gcnair-sgpr sh (+ (* ssrc 4) 1)) (isa.air::ais-const-i32 sh 16))
-                                         (isa.air::ais-const-i32 sh #x3FFF)))
-                                (at (if (= idxen 1)
-                                        (isa.air::ais-binop
-                                         sh isa.air::+aty-i32+ isa.air::+binop-add+ b
-                                         (isa.air::ais-binop
-                                          sh isa.air::+aty-i32+ isa.air::+binop-mul+
-                                          stride (gcnair-vgpr sh vaddr)))
-                                        b))
-                                (idx (isa.air::ais-binop
-                                      sh isa.air::+aty-i32+ isa.air::+binop-lshr+
-                                      at (isa.air::ais-const-i32 sh 2))))
-                           (declare (type u32 b stride at idx))
-                           (setf (aref *gcnair-vg* dst)
-                                 (isa.air::ais-buffer-load sh handle ety pty idx 0))
-                           (setq steps (+ steps 1))))))))
-            ((or (null fo) (/= size 1))
-             (setq refused (+ refused (gcn-air-refuse (or fname 'unknown)))))
-            (t
-             (let* ((op (find (isa.gcn:gcn-decode lo 0) (isa.gcn::gcn-op-list)
-                              :key #'isa.gcn::gcno-index))
-                    (name (and op (isa.gcn::gcno-name op)))
-                    (fmt (and op (gfmt-of (isa.gcn::gcno-format op))))
-                    (dst (and op (gcn-dst-field fmt lo 0)))
-                    (ok (and op name (< dst 255))))
-               (declare (type s32 dst))
+               (declare (type u32 off idxen offen hi soff vaddr dst))
+               (if (or (= bank 0) (= offen 1))
+                   (setq refused (+ refused (gcn-air-refuse 3)))
+                   (let* ((b (isa.air::ais-binop
+                              sh isa.air::+aty-i32+ isa.air::+binop-add+
+                              (gcnair-sgpr sh soff) (isa.air::ais-const-i32 sh off)))
+                          (stride (isa.air::ais-binop
+                                   sh isa.air::+aty-i32+ isa.air::+binop-and+
+                                   (isa.air::ais-binop
+                                    sh isa.air::+aty-i32+ isa.air::+binop-lshr+
+                                    (gcnair-sgpr sh (+ (* 4 (ldb (byte 5 16) hi)) 1))
+                                    (isa.air::ais-const-i32 sh 16))
+                                   (isa.air::ais-const-i32 sh #x3FFF)))
+                          (at (if (= idxen 1)
+                                  (isa.air::ais-binop
+                                   sh isa.air::+aty-i32+ isa.air::+binop-add+ b
+                                   (isa.air::ais-binop
+                                    sh isa.air::+aty-i32+ isa.air::+binop-mul+
+                                    stride (gcnair-vgpr sh vaddr)))
+                                  b))
+                          (idx (isa.air::ais-binop
+                                sh isa.air::+aty-i32+ isa.air::+binop-lshr+
+                                at (isa.air::ais-const-i32 sh 2))))
+                     (declare (type u32 b stride at idx))
+                     (setf (aref *gcnair-vg* dst)
+                           (isa.air::ais-buffer-load sh bank ety pty idx 0))
+                     (setq steps (+ steps 1))))))
+            ((and (= size 1) (/= fi +gcnfmt-exp+) (/= fi +gcnfmt-mubuf+)
+                  (= (isa.gcn:gcn-decode lo 0) +gcnair-endpgm+))
+             (setq k n))                ; S_ENDPGM ends the program: nothing to emit, nothing after
+            ((or (< fi 0) (/= size 1))
+             (setq refused (+ refused (gcn-air-refuse 1))))
+             (t
+              (let* ((o (isa.gcn:gcn-decode lo 0))
+                     (fmt (gcnair-fmt-of o))
+                     (plan (gcnair-plan-of o))
+                     (ok (and (< fmt 255) (>= plan 0) (= (gcnair-vec-of o) 1)))
+                     (dst (if ok (gcn-dst-field fmt lo 0) 255)))
+                (declare (type s32 o fmt dst plan))
+                (when (>= dst 255) (setq ok nil))
                (when ok
                  (dotimes (i 2)
                    (let ((kind (gcn-operand-kind
@@ -160,13 +215,18 @@
                                 (isa.air::ais-const-i32 sh (ldb (byte 32 0) kind))))
                        (otherwise (setq ok nil)))))
                  (when ok
-                   (let ((r (funcall step sh name *gcnair-src*)))
+                   (let ((r (if (= lanes 1)
+                                (gcnair-step sh plan *gcnair-src*)
+                                (gcnair-step4 sh plan *gcnair-src*))))
                      (declare (type u32 r))
                      (if (= r 0)
                          (setq ok nil)
                          (progn (setf (aref *gcnair-vg* dst) r)
                                 (setq steps (+ steps 1)))))))
                (unless ok
-                 (setq refused (+ refused (gcn-air-refuse (or name 'unknown))))))))
+                 (setq *gcnair-refused-at* k)
+                 (setq refused (+ refused (gcn-air-refuse
+                                           (if (and (>= o 0) (< o 1024)) (+ 1 o) 1))))))))
           (setq k (+ k size)))))
-    (values steps refused *gcnair-refused* outs)))
+    (setq *gcnair-steps* steps *gcnair-outs* outs)
+    refused))

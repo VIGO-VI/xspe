@@ -11,6 +11,12 @@
 
 (in-package :isel)
 
+;; A value computed when the build runs, emitted as a literal: an emitted kit carries a defun's body,
+;; not the EVAL-WHEN or the top-level SETF that computed a table (gcnairt.lisp, usseairt.lisp).
+(defmacro define-build-constant (name form)
+  "NAME's value, computed now, as a literal the emitted code carries"
+  `(defparameter ,name ,(eval form)))
+
 (defparameter *air-fenv*
   '(:denorm :preserve :denorm-f16 :preserve :nan :preserve :contract :off)
   "the AIR float environment: denormals preserved, NaN preserved, contraction off")

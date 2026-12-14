@@ -14,10 +14,6 @@
             +gcnfmt-exp+ +gcnfmt-mubuf+ *gcnair-refused* *gcnair-refused-at*
             *gcnair-steps* *gcnair-outs*))
 
-  (defmacro define-build-constant (name form)
-    "NAME's value, computed now, as a literal the emitted code carries"
-    `(defparameter ,name ,(eval form)))
-
   (defun gcnair-source (x)
     "a plan leaf as a form over the step's SOURCES array: an integer is itself, a register is the
      array's entry at the operand position the plan names, and an unused slot is the zero source"

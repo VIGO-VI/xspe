@@ -27,11 +27,6 @@
   (declare (type u32 op vdst src0))
   (pm4-put (logior (ash #x3F 25) (ash vdst 17) (ash op 9) src0)))
 
-(defun pm4-vop2 (op vdst src0 vsrc1)
-  "VOP2: OP, destination VDST, sources SRC0 and VSRC1"
-  (declare (type u32 op vdst src0 vsrc1))
-  (pm4-put (logior (ash op 25) (ash vdst 17) (ash vsrc1 9) src0)))
-
 (defun pm4-exp4 (tgt v0 v1 v2 v3 done)
   "EXP: four VGPRs to export target TGT (12 pos0, 0 mrt0), DONE 1 ends the shader"
   (declare (type u32 tgt v0 v1 v2 v3 done))
@@ -42,21 +37,18 @@
   (pm4-put #xBF810000))
 
 (defun pm4-write-vs (at)
-  "v0..v3 = (0,0,0,1): the zero bits of a vector AND, and 1.0's bits (242) of a vector OR; exp
-   pos0; endpgm. Integer vector ops, because the cover this slice has is integer"
+  "v0..v3 = (0,0,0,1) by four copies from inline constants (128 zero, 242 one); exp pos0; endpgm"
   (declare (type u32 at))
   (setq *pm4-at* at)
-  (pm4-vop2 27 0 128 128) (pm4-vop2 27 1 128 128) (pm4-vop2 27 2 128 128)
-  (pm4-vop2 28 3 242 128)
+  (pm4-vop1 1 0 128) (pm4-vop1 1 1 128) (pm4-vop1 1 2 128) (pm4-vop1 1 3 242)
   (pm4-exp4 12 0 1 2 3 1)
   (pm4-endpgm))
 
 (defun pm4-write-ps (at)
-  "v0..v3 = (1,0,0,1) by the same two ops; exp mrt0; endpgm"
+  "v0..v3 = (1,0,0,1) by the same copies; exp mrt0; endpgm"
   (declare (type u32 at))
   (setq *pm4-at* at)
-  (pm4-vop2 28 0 242 128) (pm4-vop2 27 1 128 128) (pm4-vop2 27 2 128 128)
-  (pm4-vop2 28 3 242 128)
+  (pm4-vop1 1 0 242) (pm4-vop1 1 1 128) (pm4-vop1 1 2 128) (pm4-vop1 1 3 242)
   (pm4-exp4 0 0 1 2 3 1)
   (pm4-endpgm))
 

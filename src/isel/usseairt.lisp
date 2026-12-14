@@ -102,7 +102,8 @@
    parameter bank at OUT (the GXP header's output register), a vertex's clip position from the OUT
    bank -> the module's length, or 0 when nothing was translated or the program was refused"
   (declare (type isa.air:air-shader sh) (type u32 addr count fragment out))
-  (let ((cpu *usseair-cpu*) (o nil) (w 0) (k 0) (bank 0) (num 0) (mask 0) (v 0))
+  (let* ((cpu *usseair-cpu*) (o (isa.usse::usse-ops *usseair-cpu*))
+           (w 0) (k 0) (bank 0) (num 0) (mask 0) (v 0))
     (declare (type isa.usse:usse cpu) (type (unsigned-byte 64) w) (type s32 k)
              (type u32 bank num mask v))
     (setq *usseair-steps* 0 *usseair-refused* 0 *usseair-refused-at* 0 *usseair-why* 0)

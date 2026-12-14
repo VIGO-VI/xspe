@@ -28,26 +28,23 @@
 
 (defpackage :pm4vk
   (:use :cl :core :isa.pm4 :isa.vk :present)
-  (:import-from :isel #:*vs-walk* #:*ps-walk* #:*xl* #:*ps4-failed-op*
+  ;; the half of the pair that no host owns (pm4pair.lisp): the counts, the skip and a target's image
+  (:import-from :pm4pair #:present-ps4-draw #:present-ps4-dispatch #:present-ps4-read-target
+                #:ps4-skip #:*ps4-draws* #:*ps4-skips* #:*ps4-why* #:*ps4-made*
+                #:*ps4-dispatches* #:*ps4-dispatch-skips* #:*ps4-dispatch-why*)
+  (:import-from :isel #:*vs-walk* #:*ps-walk* #:*cs-walk* #:*xl* #:*ps4-failed-op*
                 #:ps4-walk #:ps4-index #:ps4-translate)
-  (:export #:present-ps4-draw #:present-ps4-dispatch #:*ps4-dispatches* #:*ps4-dispatch-skips*
-           #:present-ps4-target-image #:present-ps4-read-target #:*ps4-draws* #:*ps4-skips* #:*ps4-why*
-           #:*ps4-made* #:*ps4-failed-op*))
+  (:export #:*ps4-failed-op*))
 
 (in-package :pm4vk)
 
 (defmacro ps4-modules () 64)
 
-(declaim (type (simple-array u64 (64)) *mod-key* *mod-handle*) (type u32 *mod-count* *mod-next*)
-         (type u32 *ps4-draws* *ps4-skips* *ps4-why* *ps4-made* *ps4-failed-op*))
+(declaim (type (simple-array u64 (64)) *mod-key* *mod-handle*) (type u32 *mod-count* *mod-next*))
 (defparameter *mod-key* (make-array 64 :element-type 'u64 :initial-element 0))
 (defparameter *mod-handle* (make-array 64 :element-type 'u64 :initial-element 0))
 (defparameter *mod-count* 0)
 (defparameter *mod-next* 0)
-(defparameter *ps4-draws* 0)
-(defparameter *ps4-skips* 0)
-(defparameter *ps4-why* 0)              ; the last skip's reason: 1 walk, 2 translate, 3 data, 4 pass, 5 pipeline
-(defparameter *ps4-made* 0)             ; modules translated
 
 (defun present-gpu-open (p)
   "the PS4's modules start empty"
@@ -129,13 +126,7 @@
     (host-vkp-bind-gcn at)
     1))
 
-(defun ps4-skip (p why)
-  (declare (type present p) (type u32 why))
-  (setq *ps4-skips* (+ *ps4-skips* 1) *ps4-why* why)
-  (present-skip p 0)
-  nil)
-
-(defun present-ps4-draw (lvp)
+(defun pm4pair:present-ps4-draw (lvp)
   "the draw LVP's registers and derived state say, through the presenter"
   (declare (type lvp lvp))
   (let ((p *present*))
@@ -256,17 +247,7 @@
         (setf (pr-draws p) (+ (pr-draws p) 1)))))
   nil)
 
-(defun present-ps4-target-image (address)
-  "the presenter's image of the colour target at ADDRESS (a buffer the GPU drew), 0 for none"
-  (declare (type u64 address))
-  (let ((p *present*))
-    (when (= (pr-open p) 0) (return-from present-ps4-target-image 0))
-    (dotimes (i (pr-target-count p))
-      (when (= (aref (pr-target-address p) i) address)
-        (return-from present-ps4-target-image (aref (pr-target-image p) i))))
-    0))
-
-(defun present-ps4-read-target (address width height bytes)
+(defun pm4pair:present-ps4-read-target (address width height bytes)
   "record the copy of the colour target at ADDRESS (WIDTH x HEIGHT, BYTES a texel) to the write-back
    buffer, rows packed -> 1, or 0 when there is none of that size or it does not fit. The frame's
    pass is ended first (a copy is not recorded inside one)"

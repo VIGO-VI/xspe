@@ -241,10 +241,10 @@
   (finish))
 
 (defun report ()
-  (count-line "draws" pm4vk:*ps4-draws*)
-  (count-line "skips" pm4vk:*ps4-skips*)
-  (count-line "why" pm4vk:*ps4-why*)
-  (count-line "failed op" pm4vk:*ps4-failed-op*))
+  (count-line "draws" pm4pair:*ps4-draws*)
+  (count-line "skips" pm4pair:*ps4-skips*)
+  (count-line "why" pm4pair:*ps4-why*)
+  (count-line "failed op" isel:*ps4-failed-op*))
 
 (defun flip-shot (name)
   (display-flip 0 1)

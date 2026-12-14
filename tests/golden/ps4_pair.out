@@ -1,0 +1,5 @@
+draw NIL
+dispatch NIL
+read target 0
+counts 0 0 0 0
+[exit 0]

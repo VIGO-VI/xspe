@@ -25,4 +25,5 @@
   (set-texture g none)
   (check-tex "a texture of no format gives no image" (present-texture-image present:*present* g 0 0) 0)
   (check-tex "two BC textures decoded and one without a format, two formats said"
-             (list (tc-decoded *texcache*) (tc-no-format *texcache*) (tc-no-format-said *texcache*)) (list 2 1 2)))
+             (list (tc-decoded *texcache*) (rsxpair:texrefusal-count (tc-refusal *texcache*))
+                   (rsxpair:texrefusal-said (tc-refusal *texcache*))) (list 2 1 2)))

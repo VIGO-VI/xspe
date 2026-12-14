@@ -83,6 +83,7 @@
 
 (defparameter *gcnair-vg* (make-array 256 :element-type 'u32 :initial-element 0))
 (defparameter *gcnair-sg* (make-array 128 :element-type 'u32 :initial-element 0))
+(declaim (type (simple-array u32 (16)) *gcnair-user*))
 (defparameter *gcnair-user* (make-array 16 :element-type 'u32 :initial-element 0)
   "the user SGPRs (SPI_SHADER_USER_DATA_*_0..15) a caller sets before a program: a V#'s words are
    here, so a buffer load or store addresses the descriptor the guest gave")

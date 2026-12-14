@@ -3,6 +3,8 @@ name: white-room-review
 description: "The final review of the white room. It checks the specification, the code, the tests, the golden files and the comparison report after the white room ends. Use it from the main session as soon as the white room ends. Never read, run or compare the reference."
 ---
 
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+
 # The final review
 
 You run the final review for the owner when the white room ends. Do not wait for the end of the session. The owner
@@ -48,5 +50,5 @@ continues until the list is full.
 
 ## The record
 
-The record keeps the brief, the basis, the attestation, the specification, the mapping and the report until the matter
-ends. The `INDEX.md` gives the state.
+The record keeps the brief, the basis, the attestations, the specification, the mapping and the report while the code
+is in the repository. It keeps them indefinitely after a legal hold. The `INDEX.md` gives the state.

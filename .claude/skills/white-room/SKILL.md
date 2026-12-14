@@ -3,6 +3,8 @@ name: white-room
 description: "The white-room method for a restricted reference. One session reads the material and writes a specification of public behaviour. A second session implements from that specification alone. A blinded session compares the two versions for behaviour and for cost. Use it when a source is proprietary under a licence, or its licence does not allow a derivative here. Use it when the work is a component."
 ---
 
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+
 # The white room
 
 A restricted reference is a source whose code and text xspe cannot copy. Examples are proprietary material under a
@@ -95,7 +97,8 @@ The reader uses `white-room-read`. The conductor runs `white-room-review` for th
 comparer uses `white-room-compare`.
 
 The split holds only when the reader does not implement and the implementer does not read. A session that does both
-has no white room, whatever its records say.
+has no white room, whatever its records say. The split controls the context, not the weights. The brief and the hold
+record the model, and the owner decides the risk that its data carries before session 1.
 
 The owner stays clean so that the owner can review the result for quality. The project adds only code that the owner
 can review. The owner reads the specification, the code, the tests, the golden files and the blinded report, and never
@@ -118,7 +121,7 @@ it. A session that read the source saw it. It does not implement the topic, and 
 The specification is the only thing that session 2 receives. Session 1 reports one line to the conductor. The line
 gives the path of the specification, its hash, and the exact version or commit that it read. It also gives the
 statement that it read the reference for behaviour only. It gives no fact, name, path, quote or timing from the
-reference.
+reference. Session 2 attests that it read the specification only.
 
 The conductor spawns session 1 with a brief that names the source, the licence, the right to read, run and use, and
 the question. The brief holds the basis document, the person who decided and the date. A brief without that basis
@@ -202,8 +205,12 @@ wait for the end of the session, because the context can compact.
 - The record lives where `white-room-read`, "Where it lives" puts it: the issue for a public source, and the private
   hold for a confidential one. The public index is in the pull request. The mapping stays in the hold. The hold
   survives the loss of the machine.
-- Keep the record until the matter ends. It holds the brief, the basis, the attestation, the specification, the
-  mapping, the report, the session ids, the access log and the redacted transcript.
+- The owner holds the copyright. A model or tool is not an author or a copyright holder.
+- A model is not a source. The specification is the source for session 2. The owner marks a fact from the model's
+  memory *(unverified)*.
+- Keep the record while the code is in the repository, and indefinitely after a legal hold. It holds the brief, the
+  basis, the attestations of the reader and the implementer, the specification and the mapping. It also holds the
+  report, the model, the session ids, the access log and the redacted transcript.
 
 ## Failure modes
 
@@ -231,6 +238,7 @@ until the list is full. An exception needs the owner's written approval, with co
 cover the basis, the trade-secret gate, the blind or the access record.
 
 - [ ] The basis covers read, run and use, and the brief holds it.
+- [ ] The brief and the hold record the model, and the owner decided the risk that its data carries.
 - [ ] The owner's counsel reviewed the basis, where there is counsel.
 - [ ] The conductor checked the licence, the upstream history and a diff against the restricted source.
 - [ ] The licence of the artifact forbids the direct path. A permissive licence or a public document stops the method
@@ -242,6 +250,7 @@ cover the basis, the trade-secret gate, the blind or the access record.
 - [ ] The specification says why each number is a fact or public behaviour.
 - [ ] A reviewer that read the source checked the specification for the source's expression.
 - [ ] Session 2 read the specification only.
+- [ ] The implementer attested that it read the specification only.
 - [ ] The code cites the requirement that it satisfies, and not the source.
 - [ ] `white-room-compare` compared behaviour and cost on one machine, with the same inputs.
 - [ ] The two builds have neutral labels, and the mapping is in the hold.

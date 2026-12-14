@@ -28,7 +28,7 @@ check ctil itself. Each area directory has a `tests.cmake` that
 
 Nothing of a game or of a console's firmware is committed (docs/design.md,
 "Game content"): no executables, shader or microcode programs, textures,
-audio, disc sectors or BIOS images, and no listings, disassemblies or dumps
+audio, disc sectors, BIOS images or encryption keys, and no listings, disassemblies or dumps
 of them, whether in a test's source, a golden file or a fixture. The kit
 cannot distribute them.
 

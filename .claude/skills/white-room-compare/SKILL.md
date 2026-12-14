@@ -3,6 +3,8 @@ name: white-room-compare
 description: "The blinded comparer of the white room. It runs two neutral builds on one machine for behaviour and for cost and reports every difference, without the mapping or an expected result. Use it as session 3."
 ---
 
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+
 # The blinded comparison
 
 You receive two builds, `v1` and `v2`, the inputs and the report format. You do not receive the mapping, the source

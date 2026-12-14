@@ -3,6 +3,8 @@ name: white-room-read
 description: "The reading session of the white room. It reads a restricted reference and writes a specification of public behaviour, or checks another session's specification for expression from the source. Use it as session 1, and never as the implementer or the reviewer."
 ---
 
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+
 # The reading session
 
 You read the restricted reference. You write the specification. You saw the source, so you do not implement or review

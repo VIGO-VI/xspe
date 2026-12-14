@@ -67,6 +67,13 @@
         (ais-out sh i col)))
     (mtl-load-air-library a device sh)))
 
+(defun present-mtl-compute-program (a device sh)
+  "Load the finished AIR module SH as a Metal 4 compute pipeline -> it, or 0"
+  (declare (type mtl-arena a) (type (unsigned-byte 64) device) (type air-shader sh))
+  (let ((lib (mtl-load-air-library a device sh)))
+    (mtla-reset a)
+    (if (= lib 0) 0 (host-mtlp-compute-pipeline lib "cs_main"))))
+
 (defun present-mtl-program (a device stage sh)
   "Load the finished AIR module SH as STAGE's program -> its function handle, or 0"
   (declare (type mtl-arena a) (type (unsigned-byte 64) device) (type u8 stage) (type air-shader sh))

@@ -66,6 +66,7 @@ static struct {
 	int follow;
 	int window;
 	id<MTLDevice> dev;
+	id<MTL4Compiler> comp;   /* the Metal 4 compiler, made with the first compute pipeline */
 	id<MTL4CommandQueue> queue;
 	id<MTLResidencySet> residency_set;
 	id<MTLBinaryArchive> binary_archive;
@@ -408,6 +409,10 @@ void CTIL_N(host_mtlp_close)(void)
 	if (P.queue) {
 		[P.queue release];
 		P.queue = nil;
+	}
+	if (P.comp) {
+		[P.comp release];
+		P.comp = nil;
 	}
 	if (P.dev) {
 		[P.dev release];
@@ -971,16 +976,42 @@ void CTIL_N(host_mtlp_release)(uint64_t handle)
 
 static id<MTL4ComputeCommandEncoder> g_raster_comp = nil;
 
-uint64_t CTIL_N(host_mtlp_compute_pipeline)(uint64_t function)
+uint64_t CTIL_N(host_mtlp_compute_pipeline)(uint64_t library, const char *name)
 {
-	id<MTLFunction> fn = (id<MTLFunction>)(uintptr_t)function;
-	if (!P.open || !P.dev || !fn)
+	id<MTLLibrary> lib = (id<MTLLibrary>)(uintptr_t)library;
+	if (!P.open || !P.dev || !lib || !name)
 		return 0;
+	NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
 	NSError *err = nil;
-	id<MTLComputePipelineState> ps = [P.dev newComputePipelineStateWithFunction:fn error:&err];
+	/* the encoder is Metal 4's, so the pipeline must be too: a Metal 3 pipeline state passed to
+	 * setComputePipelineState: on an MTL4ComputeCommandEncoder dispatches nothing, silently. The
+	 * compiler compiles the library's function (the AIR MTLB loaded as an MTLLibrary). */
+	if (!P.comp) {
+		MTL4CompilerDescriptor *cd = [[MTL4CompilerDescriptor alloc] init];
+		if (cd) {
+			P.comp = [P.dev newCompilerWithDescriptor:cd error:&err];
+			[cd release];
+		}
+	}
+	id<MTLComputePipelineState> ps = nil;
+	if (P.comp) {
+		MTL4LibraryFunctionDescriptor *fd = [[MTL4LibraryFunctionDescriptor alloc] init];
+		MTL4ComputePipelineDescriptor *pd = [[MTL4ComputePipelineDescriptor alloc] init];
+		if (fd && pd) {
+			fd.library = lib;
+			fd.name = [NSString stringWithUTF8String:name];
+			pd.computeFunctionDescriptor = fd;
+			pd.maxTotalThreadsPerThreadgroup = 64;
+			pd.threadGroupSizeIsMultipleOfThreadExecutionWidth = YES;
+			ps = [P.comp newComputePipelineStateWithDescriptor:pd compilerTaskOptions:nil error:&err];
+		}
+		if (fd) [fd release];
+		if (pd) [pd release];
+	}
 	if (!ps)
-		fprintf(stderr, CTIL_NAME ": newComputePipelineState failed: %s\n",
+		fprintf(stderr, CTIL_NAME ": compute pipeline failed: %s\n",
 			err ? [[err localizedDescription] UTF8String] : "unknown error");
+	[pool drain];
 	return ps ? (uint64_t)(uintptr_t)ps : 0;
 }
 

@@ -11,8 +11,8 @@
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (export '(gcn-air-program gcn-air-export gcnair-step gcnair-step4 gcnair-source
-            +gcnfmt-exp+ +gcnfmt-mubuf+ *gcnair-user* *gcnair-refused* *gcnair-refused-at*
-            *gcnair-steps* *gcnair-outs*))
+            +gcnfmt-exp+ +gcnfmt-mubuf+ +gcnfmt-mimg+ *gcnair-user* *gcnair-refused*
+            *gcnair-refused-at* *gcnair-steps* *gcnair-outs* *gcnair-used-tex*))
 
   (defun gcnair-source (x)
     "a plan leaf as a form over the step's SOURCES array: an integer is itself, a register is the
@@ -26,6 +26,7 @@
 (define-build-constant +gcnfmt-exp+ (isa.gcn::gcnf-index (isa.gcn::find-gcn-format 'EXP)))
 (define-build-constant +gcnfmt-mubuf+ (isa.gcn::gcnf-index (isa.gcn::find-gcn-format 'MUBUF)))
 (define-build-constant +gcnfmt-smrd+ (isa.gcn::gcnf-index (isa.gcn::find-gcn-format 'SMRD)))
+(define-build-constant +gcnfmt-mimg+ (isa.gcn::gcnf-index (isa.gcn::find-gcn-format 'MIMG)))
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defun gcnair-op-index (name)
     "the index opcode NAME decodes to: GCN has no generic instruction list, so its own op list is
@@ -42,6 +43,8 @@
 ;; S_LOAD_DWORD is the scalar constant-bank load this slice takes; the wider forms and the V#
 ;; buffer forms are refused by name
 (define-build-constant +gcnair-smem-load+ (gcnair-op-index "S_LOAD_DWORD"))
+;; IMAGE_LOAD is the MIMG operation this slice takes; stores and samples are refused by name
+(define-build-constant +gcnair-imgload+ (gcnair-op-index "IMAGE_LOAD"))
 ;; S_ENDPGM's opcode: the one instruction that ends a program and emits nothing
 (define-build-constant +gcnair-endpgm+
   (let ((o (find "S_ENDPGM" (isa.gcn::gcn-op-list)
@@ -95,7 +98,9 @@
 (defvar *gcnair-refused* 0
   "why the last instruction was refused: 1 unknown format, 2 export target, 3 buffer, 4 a buffer
    instruction that is not a dword load, or one more than its opcode index, 5 an SMRD that is not
-   an aligned s_load_dword, 6 no constant bank, 7 an SMRD base that is not the bound bank")
+   an aligned s_load_dword, 6 no constant bank, 7 an SMRD base that is not the bound bank,
+   8 an MIMG operation that is not image_load, 9 no texture, 10 a T# base that is not the bound one")
+(defvar *gcnair-used-tex* 0 "1 when the last program read the texture parameter")
 (defvar *gcnair-steps* 0 "the steps the last program emitted")
 (defvar *gcnair-outs* 0 "the exports the last program emitted")
 (defvar *gcnair-refused-at* 0 "the word index of the last refused instruction")
@@ -174,7 +179,7 @@
 
 
 (defun gcn-air-program (sh words n &optional (stage 0) (bank 0) (ety 0) (pty 0) (lanes 1)
-                                      (cbank 0) (cbank-sbase 4))
+                                      (cbank 0) (cbank-sbase 4) (tbank 0) (tbase 2))
   "SH's module takes N words of a straight-line program: each instruction whose plan exists is
    emitted from its operands, an export becomes the interface's output, a buffer load or store
    reads through BANK, a scalar constant load reads CBANK (the constant bank at the SGPR pair whose
@@ -183,12 +188,12 @@
    *GCNAIR-OUTS* and the reason for the last refusal in *GCNAIR-REFUSED*: one value, because
    emitted code binds no multiple values"
   (declare (type isa.air:air-shader sh) (type (simple-array u32 (1024)) words)
-           (type u32 n stage bank ety pty lanes cbank cbank-sbase))
+           (type u32 n stage bank ety pty lanes cbank cbank-sbase tbank tbase))
   (dotimes (i 256) (setf (aref *gcnair-vg* i) 0))
   (dotimes (i 128) (setf (aref *gcnair-sg* i) 0))
   (dotimes (i 16)
     (setf (aref *gcnair-sg* i) (isa.air::ais-const-i32 sh (aref *gcnair-user* i))))
-  (setq *gcnair-refused* 0)
+  (setq *gcnair-refused* 0 *gcnair-used-tex* 0)
   (let ((k 0) (steps 0) (outs 0) (refused 0))
     (declare (type u32 k steps outs refused))
     (dotimes (pass n)
@@ -246,6 +251,47 @@
                         (isa.air::ais-buffer-load
                          sh cbank ety pty (isa.air::ais-const-i32 sh (ash off -2)) 0))
                   (setq steps (+ steps 1))))))
+            ((= fi +gcnfmt-mimg+)
+             (let* ((op (isa.gcn:gcn-decode lo 0))
+                    (hi (aref words (+ k 1)))
+                    (dmask (ldb (byte 4 8) lo))
+                    (vaddr (ldb (byte 8 0) hi))
+                    (vdata (ldb (byte 8 8) hi))
+                    (srsrc (ldb (byte 5 16) hi)))
+               (declare (type u32 op hi dmask vaddr vdata srsrc))
+               (cond
+                 ((/= op +gcnair-imgload+)
+                  (setq refused (+ refused (gcn-air-refuse 8))))
+                 ((= tbank 0)
+                  (setq refused (+ refused (gcn-air-refuse 9))))
+                 ((/= srsrc tbase)
+                  (setq refused (+ refused (gcn-air-refuse 10))))
+                 (t
+                  (let* ((x (gcnair-vgpr sh vaddr))
+                         (y (gcnair-vgpr sh (+ vaddr 1)))
+                         (undef (isa.air::ais-undef sh isa.air::+aty-v2i32+))
+                         (c0 (isa.air::ais-insertelt sh isa.air::+aty-v2i32+ undef x
+                                                     (isa.air::ais-const-i32 sh 0)))
+                         (coord (isa.air::ais-insertelt sh isa.air::+aty-v2i32+ c0 y
+                                                        (isa.air::ais-const-i32 sh 1)))
+                         (zero (isa.air::ais-const-add sh isa.air::+ac-null+
+                                                        isa.air::+aty-v2i32+ 0 0 0 0))
+                         (samp (isa.air::ais-call sh isa.air::+ax-get-read-sampler+
+                                                  isa.air::+aty-ptr-i8-const+ 0 0 0 0 0))
+                         (res (isa.air::ais-call sh isa.air::+ax-read-tex2d-u+
+                                                 isa.air::+aty-struct-v4i32-i8+ 6
+                                                 tbank samp coord zero
+                                                 (isa.air::ais-const-i32 sh 0)
+                                                 (isa.air::ais-const-i32 sh 3)))
+                         (vec (isa.air::ais-extractval sh isa.air::+aty-v4i32+ res 0)))
+                    (declare (type u32 x y undef c0 coord zero samp res vec))
+                    (setq *gcnair-used-tex* 1)
+                    (dotimes (i 4)
+                      (when (logbitp i dmask)
+                        (setf (aref *gcnair-vg* (+ vdata i))
+                              (isa.air::ais-extractelt sh isa.air::+aty-i32+ vec
+                                                       (isa.air::ais-const-i32 sh i)))))
+                    (setq steps (+ steps 1)))))))
             ((and (= size 1) (/= fi +gcnfmt-exp+) (/= fi +gcnfmt-mubuf+)
                   (= (isa.gcn:gcn-decode lo 0) +gcnair-endpgm+))
              (setq k n))                ; S_ENDPGM ends the program: nothing to emit, nothing after

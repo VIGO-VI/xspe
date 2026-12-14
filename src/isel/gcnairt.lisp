@@ -129,6 +129,34 @@
           (isa.air::ais-out sh slot rgba)
           (values 1 slot)))))
 
+(defun gcnair-buffer-index (sh lo hi)
+  "the dword index MUBUF's words LO and HI address: (SOFFSET + OFFSET) of the V# the SGPRs hold,
+   plus STRIDE * VADDR at the instruction's IDXEN"
+  (declare (type isa.air:air-shader sh) (type u32 lo hi))
+  (let* ((off (ldb (byte 12 0) lo))
+         (idxen (ldb (byte 1 13) lo))
+         (soff (ldb (byte 8 24) hi))
+         (vaddr (ldb (byte 8 0) hi))
+         (b (isa.air::ais-binop sh isa.air::+aty-i32+ isa.air::+binop-add+
+                                (gcnair-sgpr sh soff) (isa.air::ais-const-i32 sh off)))
+         (stride (isa.air::ais-binop
+                  sh isa.air::+aty-i32+ isa.air::+binop-and+
+                  (isa.air::ais-binop
+                   sh isa.air::+aty-i32+ isa.air::+binop-lshr+
+                   (gcnair-sgpr sh (+ (* 4 (ldb (byte 5 16) hi)) 1))
+                   (isa.air::ais-const-i32 sh 16))
+                  (isa.air::ais-const-i32 sh #x3FFF)))
+         (at (if (= idxen 1)
+                 (isa.air::ais-binop
+                  sh isa.air::+aty-i32+ isa.air::+binop-add+ b
+                  (isa.air::ais-binop sh isa.air::+aty-i32+ isa.air::+binop-mul+
+                                      stride (gcnair-vgpr sh vaddr)))
+                 b)))
+    (declare (type u32 off idxen soff vaddr b stride at))
+    (isa.air::ais-binop sh isa.air::+aty-i32+ isa.air::+binop-lshr+
+                        at (isa.air::ais-const-i32 sh 2))))
+
+
 (defun gcn-air-program (sh words n &optional (stage 0) (bank 0) (ety 0) (pty 0) (lanes 1))
   "SH's module takes N words of a straight-line program: each instruction whose plan exists is
    emitted from its operands, an export becomes the interface's output, a buffer load reads through
@@ -160,39 +188,16 @@
                   (/= (isa.gcn:gcn-decode lo 0) +gcnair-bufload+))
              (setq refused (+ refused (gcn-air-refuse 4))))
             ((and (= fi +gcnfmt-mubuf+) (= size 2))
-             (let* ((off (ldb (byte 12 0) lo))
-                    (idxen (ldb (byte 1 13) lo))
-                    (offen (ldb (byte 1 12) lo))
+             (let* ((offen (ldb (byte 1 12) lo))
                     (hi (aref words (+ k 1)))
-                    (soff (ldb (byte 8 24) hi))
-                    (vaddr (ldb (byte 8 0) hi))
                     (dst (ldb (byte 8 8) hi)))
-               (declare (type u32 off idxen offen hi soff vaddr dst))
+               (declare (type u32 offen hi dst))
                (if (or (= bank 0) (= offen 1))
                    (setq refused (+ refused (gcn-air-refuse 3)))
-                   (let* ((b (isa.air::ais-binop
-                              sh isa.air::+aty-i32+ isa.air::+binop-add+
-                              (gcnair-sgpr sh soff) (isa.air::ais-const-i32 sh off)))
-                          (stride (isa.air::ais-binop
-                                   sh isa.air::+aty-i32+ isa.air::+binop-and+
-                                   (isa.air::ais-binop
-                                    sh isa.air::+aty-i32+ isa.air::+binop-lshr+
-                                    (gcnair-sgpr sh (+ (* 4 (ldb (byte 5 16) hi)) 1))
-                                    (isa.air::ais-const-i32 sh 16))
-                                   (isa.air::ais-const-i32 sh #x3FFF)))
-                          (at (if (= idxen 1)
-                                  (isa.air::ais-binop
-                                   sh isa.air::+aty-i32+ isa.air::+binop-add+ b
-                                   (isa.air::ais-binop
-                                    sh isa.air::+aty-i32+ isa.air::+binop-mul+
-                                    stride (gcnair-vgpr sh vaddr)))
-                                  b))
-                          (idx (isa.air::ais-binop
-                                sh isa.air::+aty-i32+ isa.air::+binop-lshr+
-                                at (isa.air::ais-const-i32 sh 2))))
-                     (declare (type u32 b stride at idx))
+                   (progn
                      (setf (aref *gcnair-vg* dst)
-                           (isa.air::ais-buffer-load sh bank ety pty idx 0))
+                           (isa.air::ais-buffer-load sh bank ety pty
+                                                     (gcnair-buffer-index sh lo hi) 0))
                      (setq steps (+ steps 1))))))
             ((and (= size 1) (/= fi +gcnfmt-exp+) (/= fi +gcnfmt-mubuf+)
                   (= (isa.gcn:gcn-decode lo 0) +gcnair-endpgm+))

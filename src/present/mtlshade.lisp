@@ -74,4 +74,7 @@
     (mtla-reset a)
     (when (= lib 0)
       (return-from present-mtl-program 0))
-    (host-mtlp-library-function lib (if (= stage (gfx-code shade-stage vertex)) "vs_main" "fs_main"))))
+    ;; a kernel's entry is cs_main: the name belongs to the stage, so a compute pair finds its own
+    (host-mtlp-library-function lib (if (= stage (gfx-code shade-stage vertex)) "vs_main"
+                                        (if (= stage (gfx-code shade-stage fragment)) "fs_main"
+                                            "cs_main")))))

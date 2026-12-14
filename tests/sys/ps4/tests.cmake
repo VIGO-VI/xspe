@@ -54,6 +54,15 @@ if(XSPE_GPU STREQUAL "mtl" AND XSPE_PRESENT_MTL)
             -DACCEPT=${XSPE_ACCEPT} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/mtl_compute_pipe
             -P ${PROJECT_SOURCE_DIR}/tests/present/mtlgpu.cmake)
     set_tests_properties(mtl_compute_pipe PROPERTIES LABELS golden RUN_SERIAL TRUE)
+    # a GCN kernel's store through Metal, committed and read back from the shared upload buffer
+    add_test(NAME pm4_mtl_compute
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/pm4_mtl_compute.rsp -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
+            -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute
+            "-DINPUT=${XSPE_CORE};${XSPE_LIB};${XSPE_GCN};${XSPE_PM4};${XSPE_AIR};${XSPE_MTL};${XSPE_PRESENT_MTL};${XSPE_ISEL_CORE};${PROJECT_SOURCE_DIR}/src/isel/amddec.lisp;${PROJECT_SOURCE_DIR}/src/isel/gcnwalk.lisp;${PROJECT_SOURCE_DIR}/src/isel/amdwalk.lisp;${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp;${PROJECT_SOURCE_DIR}/src/isel/air.lisp;${PROJECT_SOURCE_DIR}/src/isel/guest-gcn.lisp;${PROJECT_SOURCE_DIR}/src/isel/gcnair.lisp;${PROJECT_SOURCE_DIR}/src/isel/gcnairplan.lisp;${PROJECT_SOURCE_DIR}/src/isel/gcnairt.lisp;${PROJECT_SOURCE_DIR}/src/isel/guest-pm4.lisp;${PROJECT_SOURCE_DIR}/src/isel/pm4pair.lisp;${PROJECT_SOURCE_DIR}/src/isel/pm4mtl.lisp;${PROJECT_SOURCE_DIR}/tests/present/pm4mtl_compute.lisp"
+            -DEXPECTED=${XSPE_GOLDEN_DIR}/pm4_mtl_compute.out
+            -DACCEPT=${XSPE_ACCEPT} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/pm4_mtl_compute
+            -P ${PROJECT_SOURCE_DIR}/tests/present/mtlgpu.cmake)
+    set_tests_properties(pm4_mtl_compute PROPERTIES LABELS golden RUN_SERIAL TRUE)
 endif()
 if(XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB AND XSPE_PRESENT)
     add_test(NAME ps4_flip

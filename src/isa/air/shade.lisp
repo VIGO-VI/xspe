@@ -909,7 +909,9 @@
       (54 (ab-unabbrev-lit bc +md-code-string-old+ "user(locn12)"))
       (55 (ab-unabbrev-lit bc +md-code-string-old+ "user(locn13)"))
       (56 (ab-unabbrev-lit bc +md-code-string-old+ "user(locn14)"))
-      (57 (ab-unabbrev-lit bc +md-code-string-old+ "user(locn15)")))
+      (57 (ab-unabbrev-lit bc +md-code-string-old+ "user(locn15)"))
+      (58 (ab-unabbrev-lit bc +md-code-string-old+ "air.source_file_name"))
+      (59 (ab-unabbrev-lit bc +md-code-string-old+ "xspe.air")))
     (setf (ash-md-idx sh) (+ (ash-md-idx sh) 1))
     (ash-md-idx sh)))
 
@@ -1081,7 +1083,9 @@
                        (aref sc 3) s-u32 (aref sc 4) s-an (aref sc 5) s-arg)
                  (setf (aref in-md-ids i) (ais-md-node sh sc 6))))))
           (let ((m-out-list (if (= nout 0) m-empty (ais-md-node sh out-md-ids nout)))
-                (m-in-list (if (= nin 0) m-empty (ais-md-node sh in-md-ids nin))))
+                (m-in-list (if (= nin 0) m-empty (ais-md-node sh in-md-ids nin)))
+                ;; the source file name's node: one string, as the reference AIR carries
+                (m-src (progn (setf (aref sc 0) (ais-md-str sh 59)) (ais-md-node sh sc 1))))
             (setf (aref sc 0) m-fn (aref sc 1) m-out-list (aref sc 2) m-in-list)
             (let ((m-stage (ais-md-node sh sc 3))
                   (m-den 0) (m-fm 0) (m-fb 0) (m-ver 0) (m-lang 0))
@@ -1093,7 +1097,7 @@
               (setq m-fb (ais-md-node sh sc 1))
               (setf (aref sc 0) c2 (aref sc 1) c9 (aref sc 2) c0)
               (setq m-ver (ais-md-node sh sc 3))
-              (setf (aref sc 0) s-mtl (aref sc 1) c4 (aref sc 2) c0 (aref sc 3) c0)
+              (setf (aref sc 0) s-mtl (aref sc 1) c4 (aref sc 2) c1 (aref sc 3) c0)
               (setq m-lang (ais-md-node sh sc 4))
               (cond
                 ((= (ash-stage sh) +mtlb-func-vertex+)   (ab-unabbrev-lit bc +md-code-name+ "air.vertex"))
@@ -1105,7 +1109,9 @@
               (ab-unabbrev-lit bc +md-code-name+ "air.version")
               (ab-unabbrev1 bc +md-code-named-node+ (- m-ver 1))
               (ab-unabbrev-lit bc +md-code-name+ "air.language_version")
-              (ab-unabbrev1 bc +md-code-named-node+ (- m-lang 1)))))))
+              (ab-unabbrev1 bc +md-code-named-node+ (- m-lang 1))
+              (ab-unabbrev-lit bc +md-code-name+ "air.source_file_name")
+              (ab-unabbrev1 bc +md-code-named-node+ (- m-src 1)))))))
     (ab-exit-block bc md 3))
   nil)
 
@@ -1310,13 +1316,17 @@
     (dotimes (e (ais-max-externs))
       (when (= (aref (ash-ext-used sh) (+ e 1)) 1) (setq n-ext (+ n-ext 1))))
     ;; Emit stage return pack/ret instruction into entry shader if vertex/fragment outputs exist
-    (when (and (/= (ash-stage sh) +mtlb-func-compute+) (> nout 0))
-      (if (= nout 1)
-          (ais-ret sh (aref (ash-out-val sh) 0))
-          (let ((agg (ais-undef sh ret-ty)))
-            (dotimes (i nout)
-              (setq agg (ais-insertval sh ret-ty agg (aref (ash-out-val sh) i) i)))
-            (ais-ret sh agg))))
+    (cond
+      ((and (/= (ash-stage sh) +mtlb-func-compute+) (> nout 0))
+       (if (= nout 1)
+           (ais-ret sh (aref (ash-out-val sh) 0))
+           (let ((agg (ais-undef sh ret-ty)))
+             (dotimes (i nout)
+               (setq agg (ais-insertval sh ret-ty agg (aref (ash-out-val sh) i) i)))
+             (ais-ret sh agg))))
+      ;; a kernel returns void, and a function whose block has no terminator is not valid IR: this
+      ;; device's Metal compiler service dies on such a module instead of refusing it
+      ((= nout 0) (ais-ret sh 0)))
     ;; Reset bitcode & strtab
     (air-bc-reset bc)
     (setf (ash-strtab-len sh) 0)

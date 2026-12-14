@@ -156,6 +156,10 @@
   (mtlp-trace "put-guest" offset ea bytes swap)
   nil)
 
+(defhost host-mtlp-get-guest-rect ((ea u32) (offset u32) (row-bytes u32) (height u32) (dst-pitch u32) (swap u32)) nil
+  (mtlp-trace "get-guest-rect" ea offset row-bytes height dst-pitch swap)
+  nil)
+
 (defhost host-mtlp-library-function ((lib u64) (name string)) u64
   (mtlp-trace "library-function" lib name)
   (if (= lib 0) 0 (logior #xF0000000 (logand lib #xFFFFFFF))))

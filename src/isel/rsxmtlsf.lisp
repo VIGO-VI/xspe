@@ -6,15 +6,17 @@
 ;;;; it on first use. This file therefore only asks for the images a draw and
 ;;;; a flip name; it keeps no cache of its own.
 ;;;;
-;;;; Write-back is refused, with a name: the Metal resolute copies an image
-;;;; into the upload buffer (HOST-MTLP-READ-IMAGE) but has no call that
-;;;; copies the upload buffer back to guest memory (HOST-MTLP-GET-GUEST),
-;;;; so a target the GPU drew cannot reach the guest's memory yet. The
-;;;; counter PRESENT-MTL-NO-WRITE-BACK says how often that was asked.
+;;;; Write-back is eager. At a flip, PRESENT-WRITE-BACK-RECORD says whether the
+;;;; display target can be read back. After the present, PRESENT-WRITE-BACK-FINISH
+;;;; copies the target into the upload buffer (HOST-MTLP-READ-IMAGE) and from
+;;;; there into guest memory in rows (HOST-MTLP-GET-GUEST-RECT), the same two
+;;;; calls the Vulkan pair uses for the same job. A surface format whose host
+;;;; bytes a swap cannot undo (transform 1) is refused and counted in
+;;;; PRESENT-MTL-NO-WRITE-BACK.
 
 (in-package :rsxmtl)
 
-(defvar *present-mtl-no-write-back* 0 "flips whose target could not be written back: no upload-to-guest call")
+(defvar *present-mtl-no-write-back* 0 "flips whose target was not read back: no format, or a repack")
 
 (defun present-pass-rsx (p g)
   "open or reuse the Metal pass for the RSX's targets -> 1, or 0 when there is none"
@@ -41,14 +43,52 @@
   (setq *present-mtl-show-display* (+ *present-mtl-show-display* 1))
   (present-show))
 
-(defun present-write-back-record (p rsx slot)
-  "a target cannot be read back to guest memory yet: count it and refuse"
-  (declare (type present p) (type rsx rsx) (type u32 slot) (ignore p rsx slot))
-  (setq *present-mtl-no-write-back* (+ *present-mtl-no-write-back* 1))
-  0)
+(defun present-surface-transform (code)
+  "how a colour surface's host bytes become guest bytes: 0 as they are, n every n swapped, 1 not at all"
+  (declare (type u32 code))
+  (let ((tr (mtl-format-transform code :color)))
+    (declare (type u32 tr))
+    ;; The plan reverses a whole guest word because the guest format is described
+    ;; big-endian. The RSX writes its surfaces little-endian, so a reversal of the
+    ;; whole word cancels, and the image and the guest hold the same bytes.
+    (if (and (/= tr 0) (/= tr 1) (= tr (rsx-format-bytes code)))
+        0
+        tr)))
 
-(defun present-write-back-finish (p rsx slot)
-  (declare (type present p) (type rsx rsx) (type u32 slot) (ignore p rsx slot))
+(defun present-write-back-record (p rsx image)
+  "the flip's target when it can be read back -> IMAGE, else 0 and counted"
+  (declare (type present p) (type rsx rsx) (type u32 image) (ignore p))
+  (if (or (= image 0) (= *present-write-back* 0))
+      0
+      (let* ((g (rsx-gfx rsx))
+             (w (gfx-ref g pass width)) (h (gfx-ref g pass height))
+             (code (gfx-ref g color-target 0 format)))
+        (declare (type u32 w h code))
+        (if (or (= w 0) (= h 0) (= (rsx-format-bytes code) 0)
+                (= (present-surface-transform code) 1))
+            (progn
+              (setq *present-mtl-no-write-back* (+ *present-mtl-no-write-back* 1))
+              0)
+            image))))
+
+(defun present-write-back-finish (p rsx image)
+  "store the pixels of IMAGE (PRESENT-WRITE-BACK-RECORD) in guest memory"
+  (declare (type present p) (type rsx rsx) (type u32 image))
+  (unless (= image 0)
+    (let* ((g (rsx-gfx rsx))
+           (w (gfx-ref g pass width)) (h (gfx-ref g pass height))
+           (code (gfx-ref g color-target 0 format)) (bytes (rsx-format-bytes code))
+           (b (ldb (byte 3 0) (rsx-flip-buffer rsx)))
+           (stride (max (aref (rsx-display-pitch rsx) b) (* w bytes)))
+           (address (wrap 32 (present-display-address rsx)))
+           (swap (present-surface-transform code)))
+      (declare (type u32 w h code bytes b stride address swap))
+      (present-frame p)
+      (when (= (host-mtlp-read-image image w h 0 bytes) 0)
+        (present-flush p)
+        (host-mtlp-wait)
+        (rsx-display-wrote rsx address (* h stride))
+        (host-mtlp-get-guest-rect address 0 (* w bytes) h stride swap))))
   nil)
 
 (defun present-sync-rsx (p rsx)

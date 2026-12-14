@@ -663,6 +663,11 @@ uint32_t CTIL_N(host_mtlp_upload_size)(void)
 	return P.upload_size;
 }
 
+const uint8_t *CTIL_N(host_mtlp_upload_ptr)(void)
+{
+	return P.upload_ptr;
+}
+
 uint32_t CTIL_N(host_mtlp_upload_chunk)(void)
 {
 	return P.upload_chunk;
@@ -1047,6 +1052,9 @@ int32_t CTIL_N(host_mtlp_read_texture)(uint32_t image, uint32_t x, uint32_t y, u
 	uint32_t offset, uint32_t texel_bytes)
 {
 	if (!P.open || !P.upload_buf || image == 0 || image > P.nimg || !P.img[image - 1].tex)
+		return -1;
+	uint32_t bytes = w * h * texel_bytes;
+	if (offset + bytes > P.upload_size)
 		return -1;
 	if (!P.frame_recording)
 		CTIL_N(host_mtlp_frame_begin)();

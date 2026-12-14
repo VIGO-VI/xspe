@@ -305,14 +305,15 @@
   nil)
 
 (defun present-bind-textures (p rsx mask)
-  "bind the units in MASK through the Metal argument table"
+  "bind the fragment units 0..15 through the fragment Metal argument table"
   (declare (type present p) (type rsx rsx) (type u32 mask) (ignore rsx))
-  (let ((c *texcache*) (m (logand mask #xFFFFF)))
-    (declare (type u32 m))
-    (dotimes (u (present-units))
+  (let ((c *texcache*) (fs (logand mask #xFFFF)))
+    (declare (type u32 fs))
+    (dotimes (u 16)
       (when (or (= (aref (tc-views c) u) 0) (= (aref (tc-samplers c) u) 0))
-        (setq m (logand m (lognot (ash 1 u))))))
-    (when (/= m 0)
-      (mtl-emit-argument-table *present-arena* (pr-enc p) (pr-arg-table p) m
-                               (tc-views c) (tc-samplers c)))
+        (setq fs (logand fs (lognot (ash 1 u))))))
+    (when (/= fs 0)
+      (mtl-emit-argument-table *present-arena* (pr-enc p) (pr-arg-table p) fs
+                               (tc-views c) (tc-samplers c)
+                               (mtl-value MTLRenderStageFragment)))
     nil))

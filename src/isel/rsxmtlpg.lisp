@@ -85,7 +85,7 @@
       (return-from present-bind-program-data 0))
     (present-bank-words g (rsx-constants rsx) (mreg NV4097_SET_TRANSFORM_BRANCH_BITS) vat)
     (setf (pr-upload p) (+ vat vbytes))
-    (mtl-emit-vertex-buffer a (pr-arg-table p) 16 (+ (pr-upload-buffer p) vat) 16)
+    (mtl-emit-vertex-buffer a (pr-arg-table-vs p) 16 (+ (pr-upload-buffer p) vat) 16)
     (let* ((fbytes (* 16 (+ +rsx-fp-params+ (rsr-const-count rs))))
            (fat (present-align p)))
       (declare (type u32 fat fbytes))

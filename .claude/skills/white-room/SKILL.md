@@ -83,8 +83,8 @@ has counsel, before session 1 starts.
 This skill is a procedure. It does not decide whether a use is lawful. The owner decides that outside this repository,
 with counsel where there is one.
 
-The method is a best effort to avoid a violation, not a guarantee. The record shows the effort: the basis, the public
-source of each item, the check, the comparison and the owner's review.
+The method is a best effort in intent and a reasonable effort in its steps. It is not a guarantee. The record shows the
+effort: the basis, the public source of each item, the check, the comparison and the owner's review.
 
 ## The roles
 

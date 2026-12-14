@@ -7,4 +7,5 @@ mubuf E0300010 0 decodes to opcode 992 (wanted 992)
 mubuf steps 1 refused 0 last op 11 (load 11)
 mubuf without a bank 0 refused 1 why 3
 mubuf indexed steps 1 refused 0
+mubuf store steps 0 refused 1 why 4
 [exit 0]

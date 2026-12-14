@@ -25,6 +25,13 @@
 ;; the format indices the translator switches on
 (define-build-constant +gcnfmt-exp+ (isa.gcn::gcnf-index (isa.gcn::find-gcn-format 'EXP)))
 (define-build-constant +gcnfmt-mubuf+ (isa.gcn::gcnf-index (isa.gcn::find-gcn-format 'MUBUF)))
+;; the one buffer instruction this slice takes: its two-dword format holds loads and stores alike, so
+;; the opcode is what tells them apart (a store read as a load is a silent wrong result)
+(define-build-constant +gcnair-bufload+
+  (let ((o (find "BUFFER_LOAD_DWORD" (isa.gcn::gcn-op-list)
+                 :key (lambda (x) (string-upcase (symbol-name (isa.gcn::gcno-name x))))
+                 :test #'string=)))
+    (if o (isa.gcn::gcno-index o) -1)))
 ;; S_ENDPGM's opcode: the one instruction that ends a program and emits nothing
 (define-build-constant +gcnair-endpgm+
   (let ((o (find "S_ENDPGM" (isa.gcn::gcn-op-list)
@@ -72,7 +79,7 @@
 (defparameter *gcnair-sg* (make-array 128 :element-type 'u32 :initial-element 0))
 (defparameter *gcnair-src* (make-array 4 :element-type 'u32 :initial-element 0))
 (defvar *gcnair-refused* 0
-  "why the last instruction was refused: 1 unknown format, 2 export target, 3 buffer, or one more than its opcode index")
+  "why the last instruction was refused: 1 unknown format, 2 export target, 3 buffer, 4 a buffer instruction that is not a dword load, or one more than its opcode index")
 (defvar *gcnair-steps* 0 "the steps the last program emitted")
 (defvar *gcnair-outs* 0 "the exports the last program emitted")
 (defvar *gcnair-refused-at* 0 "the word index of the last refused instruction")
@@ -149,6 +156,9 @@
                (if (= ok 1)
                    (setq outs (+ outs 1))
                    (setq refused (+ refused (gcn-air-refuse 2))))))
+            ((and (= fi +gcnfmt-mubuf+) (= size 2)
+                  (/= (isa.gcn:gcn-decode lo 0) +gcnair-bufload+))
+             (setq refused (+ refused (gcn-air-refuse 4))))
             ((and (= fi +gcnfmt-mubuf+) (= size 2))
              (let* ((off (ldb (byte 12 0) lo))
                     (idxen (ldb (byte 1 13) lo))

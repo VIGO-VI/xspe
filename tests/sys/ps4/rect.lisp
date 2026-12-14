@@ -144,9 +144,9 @@
           (put #x20077FAC))                             ;   DST_SEL xyzw, 32_32_32_32 float
         (put (pm4-header #x2D 2)) (put 3) (put 2)       ; DRAW_INDEX_AUTO 3: rectangle 3
         (count-line "submit" (gpu-submit +cb+ (cb-dwords)))
-        (count-line "draws" pm4vk:*ps4-draws*)
-        (count-line "skips" pm4vk:*ps4-skips*)
-        (count-line "failed op" pm4vk:*ps4-failed-op*)
+        (count-line "draws" pm4pair:*ps4-draws*)
+        (count-line "skips" pm4pair:*ps4-skips*)
+        (count-line "failed op" isel:*ps4-failed-op*)
         (display-flip 0 1)
         (count-line "shown" *dsp-shown*)
         (show "outside (2,2)" (present:host-vkp-pixel 2 2))

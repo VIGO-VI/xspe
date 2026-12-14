@@ -226,10 +226,12 @@ foreach(host ${xspe_isel_hosts})
             if(g STREQUAL "mx" AND EXISTS ${CMAKE_CURRENT_LIST_DIR}/mxgfx.lisp)
                 list(APPEND XSPE_ISEL_${name} ${CMAKE_CURRENT_LIST_DIR}/mxgfx.lisp)
             endif()
-            # the RSX's host-neutral vertex fetch and texture keys (rsxpair.lisp), before its presenter
-            # pairs; the translator pair (rsxspv) does not use them
-            if(g STREQUAL "rsx" AND NOT name STREQUAL "RSXSPV" AND EXISTS ${CMAKE_CURRENT_LIST_DIR}/rsxpair.lisp)
-                list(APPEND XSPE_ISEL_${name} ${CMAKE_CURRENT_LIST_DIR}/rsxpair.lisp)
+            # the guest's half that no host owns (<g>pair.lisp: the RSX's vertex fetch and texture keys,
+            # the PS4's and the Vita's counts and presenter entries), before its presenter pairs. The
+            # translator pair onto the shader ISA (<g>spv) does not use them: it has no presenter
+            string(TOUPPER ${g} gu)
+            if(NOT name STREQUAL "${gu}SPV" AND EXISTS ${CMAKE_CURRENT_LIST_DIR}/${g}pair.lisp)
+                list(APPEND XSPE_ISEL_${name} ${CMAKE_CURRENT_LIST_DIR}/${g}pair.lisp)
             endif()
             foreach(f ${pair})
                 list(APPEND XSPE_ISEL_${name} ${CMAKE_CURRENT_LIST_DIR}/${f})

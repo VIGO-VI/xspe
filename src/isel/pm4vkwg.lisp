@@ -29,7 +29,6 @@
 (defmacro ps4-cs-pipes () 32)
 
 (declaim (type (simple-array u64 (32)) *cs-key* *cs-pipe*) (type u32 *cs-count* *cs-next*)
-         (type u32 *ps4-dispatches* *ps4-dispatch-skips* *ps4-dispatch-why*)
          (type (simple-array u32 (192)) *cs-img*)
          (type (simple-array u32 (4)) *sto-image* *sto-target*) (type (simple-array u64 (4)) *sto-view*)
          (type (simple-array u32 (32)) *cs-buf-off*))
@@ -37,11 +36,6 @@
 (defparameter *cs-pipe* (make-array 32 :element-type 'u64 :initial-element 0))
 (defparameter *cs-count* 0)
 (defparameter *cs-next* 0)
-(defparameter *ps4-dispatches* 0)
-(defparameter *ps4-dispatch-skips* 0)
-(defparameter *ps4-dispatch-why* 0)     ; the last skip's reason: 1 walk, 2 translate, 3 data, 5 pipeline,
-                                        ; 6 LDS too large, 7 a storage image that cannot be made
-(defparameter *cs-walk* (isel:make-gcn-walk :stage 2))
 (defparameter *cs-img* (make-array 192 :element-type 'u32 :initial-element 0))
 (defparameter *sto-image* (make-array 4 :element-type 'u32 :initial-element 0))
 (defparameter *sto-target* (make-array 4 :element-type 'u32 :initial-element 0))
@@ -159,7 +153,7 @@
         (setq k (+ k 1))))
     writes))
 
-(defun present-ps4-dispatch (lvp)
+(defun pm4pair:present-ps4-dispatch (lvp)
   "the dispatch LVP's registers say, through the presenter"
   (declare (type lvp lvp))
   (let ((p *present*))

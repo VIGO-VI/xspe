@@ -45,6 +45,15 @@ if(XSPE_GPU STREQUAL "mtl" AND XSPE_PRESENT_MTL)
             -DACCEPT=${XSPE_ACCEPT} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/pm4_mtl_draw
             -P ${PROJECT_SOURCE_DIR}/tests/present/mtlgpu.cmake)
     set_tests_properties(pm4_mtl_draw PROPERTIES LABELS golden RUN_SERIAL TRUE)
+    # a compute pipeline from a trivial AIR kernel on the device (mtlcpipe.lisp)
+    add_test(NAME mtl_compute_pipe
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/mtl_compute_pipe.rsp -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
+            -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute
+            "-DINPUT=${XSPE_CORE};${XSPE_LIB};${XSPE_AIR};${XSPE_MTL};${XSPE_PRESENT_MTL};${XSPE_ISEL_CORE};${PROJECT_SOURCE_DIR}/tests/present/mtlcpipe.lisp"
+            -DEXPECTED=${XSPE_GOLDEN_DIR}/mtl_compute_pipe.out
+            -DACCEPT=${XSPE_ACCEPT} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/mtl_compute_pipe
+            -P ${PROJECT_SOURCE_DIR}/tests/present/mtlgpu.cmake)
+    set_tests_properties(mtl_compute_pipe PROPERTIES LABELS golden RUN_SERIAL TRUE)
 endif()
 if(XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB AND XSPE_PRESENT)
     add_test(NAME ps4_flip

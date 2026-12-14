@@ -193,3 +193,22 @@
       (format t "mubuf indexed steps ~d refused ~d~%" st rf)
       (unless (and (= st 1) (= rf 0))
         (error "the indexed buffer load was refused")))))
+
+;; a MUBUF instruction that is not the dword load: its two-dword format holds loads and stores
+;; alike, so the opcode is what tells them apart, and a store read as a load is a silent wrong result
+(let* ((msh4 (isa.air:make-air-shader))
+       (mif4 (make-shade-iface))
+       (mw4 (make-array 2 :element-type 'u32 :initial-element 0))
+       (h4 0))
+  (declare (type (simple-array u32 (2)) mw4) (type u32 h4))
+  (setf (sif-out-used mif4) 1)
+  (shade-iface-output mif4 0 (gfx-code shade-slot position) 0)
+  (isa.air::ais-begin-vertex msh4 mif4)
+  (setq h4 (isa.air::ais-add-param msh4 isa.air::+ap-buf-const+ isa.air::+aty-ptr-i32-dev+ 0 0))
+  (multiple-value-bind (w0 w1) (enc-mubuf 28 0 0 0 16)
+    (setf (aref mw4 0) w0 (aref mw4 1) w1))
+  (multiple-value-bind (st rf nm)
+      (program msh4 mw4 2 1 h4 isa.air::+aty-i32+ isa.air::+aty-ptr-i32-dev+)
+    (format t "mubuf store steps ~d refused ~d why ~d~%" st rf nm)
+    (unless (and (= st 0) (= rf 1) (= nm 4))
+      (error "a buffer store was translated as a load"))))

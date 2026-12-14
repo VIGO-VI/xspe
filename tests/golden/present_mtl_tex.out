@@ -63,3 +63,7 @@ vertex skip 0
 vertex vs failures 0
 vertex fs failures 0
 provoking 00000001
+image cache made=34 retired=6
+sampler same 1
+sampler cache made=63 hits=1 retired=1
+cache close images=32 images-released=6 samplers=64 retired-released=7 dummies=1

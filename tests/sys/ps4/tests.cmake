@@ -11,6 +11,15 @@ if(XSPE_PRESENT)
     add_test(NAME ps4_spec_lower
         COMMAND $<TARGET_FILE:ctil> @${xspe_ctil_optdir}/ps4_spec_lower.rsp --emit ${CMAKE_CURRENT_BINARY_DIR}/ps4_spec.c -R unix,vulkan
             --prefix ${XSPE_PREFIX} ${ps4_spec_inputs} ${ps4_t}/draw.lisp)
+    # the machine's glue with no pair at all (pair.lisp): PM4PAIR's defaults answer, so a name of
+    # PM4VK in gpu.lisp or display.lisp stops this test. That is the seam a second host needs
+    # before the machine may declare it; no Vulkan device is needed to see it.
+    xspe_eval_test(ps4_pair ${XSPE_CORE} ${XSPE_LIB} ${XSPE_GCN} ${XSPE_PM4} ${XSPE_SPIRV} ${XSPE_VK}
+        ${XSPE_PRESENT} ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV} ${XSPE_ISEL_GCNSPV}
+        ${PROJECT_SOURCE_DIR}/src/isel/guest-pm4.lisp ${PROJECT_SOURCE_DIR}/src/isel/pm4pair.lisp
+        ${ps4_t}/stub.lisp ${PROJECT_SOURCE_DIR}/src/os/orbis/display.lisp
+        ${PROJECT_SOURCE_DIR}/src/sys/ps4/display.lisp ${PROJECT_SOURCE_DIR}/src/sys/ps4/gpu.lisp
+        ${ps4_t}/pair.lisp)
 endif()
 if(XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB AND XSPE_PRESENT)
     add_test(NAME ps4_flip

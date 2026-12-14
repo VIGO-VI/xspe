@@ -12,10 +12,11 @@
 (in-package :isel)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (export '(*vs-walk* *ps-walk* *xl* *ps4-failed-op* ps4-walk ps4-index ps4-translate))
+  (export '(*vs-walk* *ps-walk* *cs-walk* *xl* *ps4-failed-op* ps4-walk ps4-index ps4-translate))
 
   (defparameter *vs-walk* (make-gcn-walk :stage 0))
   (defparameter *ps-walk* (make-gcn-walk :stage 1))
+  (defparameter *cs-walk* (make-gcn-walk :stage 2))
   (defparameter *xl* (make-gcn-xl))
   (defparameter *ps4-failed-op* 0)        ; the last opcode index (+ 1) a translation failed on
 

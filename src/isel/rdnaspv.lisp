@@ -123,28 +123,6 @@
 
 ;;; ---- SDWA ------------------------------------------------------------------------------------------
 
-(defun rdna-sdwa-p (f lo)
-  "1 when the instruction (family F, first dword LO) is VOP1/VOP2/VOPC with SDWA's word"
-  (declare (type u32 f lo))
-  (if (and (or (= f (gfmt vop1)) (= f (gfmt vop2)) (= f (gfmt vopc))) (= (ldb (byte 9 0) lo) isa.rdna:+src-sdwa+)) 1 0))
-
-(defun rdna-dpp-p (f lo)
-  "1 when the instruction is VOP1/VOP2/VOPC with a DPP word (not translated)"
-  (declare (type u32 f lo))
-  (let ((s (ldb (byte 9 0) lo)))
-    (if (and (or (= f (gfmt vop1)) (= f (gfmt vop2)) (= f (gfmt vopc)))
-             (or (= s isa.rdna:+src-dpp16+) (= s isa.rdna:+src-dpp8+) (= s isa.rdna:+src-dpp8fi+)))
-        1 0)))
-
-(defun rdna-sdwa-src (f lo sd i)
-  "source I's operand number (9 bits, 256 + a VGPR) of the instruction whose SDWA word is SD, #xFFFF when
-   it has none"
-  (declare (type u32 f lo sd i))
-  (cond ((= (rdna-sdwa-p f lo) 0) #xFFFF)
-        ((= i 0) (if (logbitp 23 sd) (ldb (byte 8 0) sd) (+ 256 (ldb (byte 8 0) sd))))
-        ((= i 1) (if (logbitp 31 sd) (ldb (byte 8 9) lo) (+ 256 (ldb (byte 8 9) lo))))
-        (t #xFFFF)))
-
 (defun rdna-sdwa-mods (f lo sd i)
   "source I's modifiers in SDWA's word SD: 1 ABS, 2 NEG; #xFFFF without SDWA"
   (declare (type u32 f lo sd i))

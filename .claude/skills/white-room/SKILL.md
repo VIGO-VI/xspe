@@ -83,6 +83,9 @@ has counsel, before session 1 starts.
 This skill is a procedure. It does not decide whether a use is lawful. The owner decides that outside this repository,
 with counsel where there is one.
 
+The method is a best effort to avoid a violation, not a guarantee. The record shows the effort: the basis, the public
+source of each item, the check, the comparison and the owner's review.
+
 ## The roles
 
 | Role | Reads | Writes | Never |
@@ -259,5 +262,6 @@ cover the basis, the trade-secret gate, the blind or the access record.
 - [ ] The final review ran when the white room ended, before the context compacted.
 - [ ] The owner did not run the reference or compare the two versions.
 - [ ] The public index is in the pull request, and the hold survives the loss of the machine.
+- [ ] The record shows the best effort: the basis, the public source of each item, the check and the comparison.
 - [ ] `docs/refs.md` has the entry for the read, and the result does not cite the source.
 - [ ] `xspe-profile`'s before and after table is in the pull request.

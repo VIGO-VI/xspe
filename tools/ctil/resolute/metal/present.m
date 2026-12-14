@@ -44,6 +44,7 @@ static void win_pixel_size(uint32_t *width, uint32_t *height)
 
 #define MTLP_IN_FLIGHT 3u
 #define MTLP_MAX_IMAGES 256u
+#define MTLP_MAX_IMPORTS 64u
 #define MTLP_UPLOAD_DEFAULT (16u * 1024u * 1024u)
 #define MTLP_UPLOAD_MIN (1u * 1024u * 1024u)
 
@@ -56,6 +57,15 @@ struct mtlp_target {
 	uint32_t levels;
 	MTLPixelFormat fmt;
 	int memoryless;
+};
+
+/* guest memory imported with no copy: an MTLBuffer over the host pointer of one page-aligned range */
+struct mtlp_import {
+	id<MTLBuffer> buf;
+	uint64_t ptr;
+	uint32_t bytes;
+	uint32_t gen;
+	uint64_t gpu;
 };
 
 static struct {
@@ -83,6 +93,9 @@ static struct {
 	uint8_t *upload_ptr;
 	uint32_t upload_size;
 	uint32_t upload_chunk;
+	struct mtlp_import imports[MTLP_MAX_IMPORTS];
+	uint32_t nimports;
+	uint32_t import_gen;
 	id<MTLBuffer> read_buf;
 	uint8_t *read_ptr;
 	uint32_t read_cap;
@@ -136,6 +149,20 @@ static void residency_remove(id<MTLAllocation> alloc)
 		[P.residency_set removeAllocation:alloc];
 		[P.residency_set commit];
 	}
+}
+
+static void imports_clear(void)
+{
+	uint32_t i;
+	for (i = 0; i < P.nimports; i++) {
+		if (P.imports[i].buf) {
+			residency_remove(P.imports[i].buf);
+			[P.imports[i].buf release];
+			P.imports[i].buf = nil;
+		}
+		memset(&P.imports[i], 0, sizeof P.imports[i]);
+	}
+	P.nimports = 0;
 }
 
 static int ensure_read_buffer(uint32_t bytes)
@@ -374,6 +401,7 @@ void CTIL_N(host_mtlp_close)(void)
 		P.upload_buf = nil;
 		P.upload_ptr = NULL;
 	}
+	imports_clear();
 	if (P.residency_set) {
 		if (P.queue)
 			[P.queue removeResidencySet:P.residency_set];
@@ -671,6 +699,40 @@ uint32_t CTIL_N(host_mtlp_upload_size)(void)
 const uint8_t *CTIL_N(host_mtlp_upload_ptr)(void)
 {
 	return P.upload_ptr;
+}
+
+uint64_t CTIL_N(host_mtlp_guest_import)(uint64_t ptr, uint32_t bytes, uint32_t offset, uint32_t gen)
+{
+	uint32_t i;
+	id<MTLBuffer> b;
+	if (!P.open || !P.dev || ptr == 0 || bytes == 0)
+		return 0;
+	if (gen != P.import_gen) {
+		if (P.nimports)
+			CTIL_N(host_mtlp_wait)();
+		imports_clear();
+		P.import_gen = gen;
+	}
+	for (i = 0; i < P.nimports; i++) {
+		if (P.imports[i].ptr == ptr && P.imports[i].bytes == bytes)
+			return P.imports[i].gpu + offset;
+	}
+	if (P.nimports >= MTLP_MAX_IMPORTS)
+		return 0;
+	b = [P.dev newBufferWithBytesNoCopy:(void *)(uintptr_t)ptr
+				     length:(NSUInteger)bytes
+				    options:MTLResourceStorageModeShared
+				deallocator:nil];
+	if (!b)
+		return 0;
+	residency_add(b);
+	i = P.nimports++;
+	P.imports[i].buf = b;
+	P.imports[i].ptr = ptr;
+	P.imports[i].bytes = bytes;
+	P.imports[i].gen = gen;
+	P.imports[i].gpu = (uint64_t)[b gpuAddress];
+	return P.imports[i].gpu + offset;
 }
 
 uint32_t CTIL_N(host_mtlp_upload_chunk)(void)

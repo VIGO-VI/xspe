@@ -119,6 +119,13 @@
   (declare (ignore k))
   #x80000000)
 
+;; guest memory imported in place as an MTLBuffer: the reference host has no flat guest mapping
+(defhost host-mtlp-guest-pinned () u32 0)
+(defhost host-mtlp-guest-page () u32 4096)
+(defhost host-mtlp-guest-flat ((ea u32) (bytes u32)) u64 0)
+(defhost host-mtlp-guest-gen () u32 0)
+(defhost host-mtlp-guest-import ((ptr u64) (bytes u32) (offset u32) (gen u32)) u64 0)
+
 (defhost host-mtlp-upload-size () u32 (* 16 1024 1024))
 (defhost host-mtlp-upload-chunk () u32 (* 16 1024 1024))
 (defhost host-mtlp-in-flight () u32 3)

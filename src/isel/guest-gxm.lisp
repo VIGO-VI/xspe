@@ -36,7 +36,7 @@
                 (aref (usk-tex-format k) i) (if (and (= stage 0) (>= i 4)) 0 (isa.gxm:gxm-tex-format t0 t1 t3)))))
       (setf (usk-harness k) 0 (usk-local-read k) local-read
             (usk-depth-form k) (if (= depth-form 1) 1 0))
-      (ussespv-key-hash k)))
+      (usse-key-hash k)))
 
   (defun vita-index (g k)
     "index K of G's draw, 16 or 32-bit as the index format gives it"

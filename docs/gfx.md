@@ -159,6 +159,12 @@ COMBINER_CONTROL flags, the texture stages' program, their inputs and the dot
 product mapping). src/isa/nv2a/combine.lisp gives the arithmetic of these
 words.
 
+Direction: the RSX's flat shading takes the last submitted vertex ([HWFLAT]).
+A host that fixes the first vertex rewrites the triangle's indices ([KOSMICKRISP]).
+On Apple10 and later a fragment-stage `vertex_value` can select the last vertex without
+that rewrite ([MFTS]), but it costs work for each fragment and is unmeasured, so it is
+a candidate only after a benchmark.
+
 ### Combining
 
 Vulkan's blending (`blend`: source and destination factors, an operation)

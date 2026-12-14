@@ -23,3 +23,12 @@
 (viewportz-check "full" 0.5 0.5 1 0.0 1.0)
 (viewportz-check "offset" 0.25 0.5 0 0.5 0.75)
 (viewportz-check "negative" 0.25 0.5 1 0.25 0.75)
+
+;; the hardware's flat shading takes the last submitted vertex ([HWTEST-RPCS3-19251]):
+;; the RSX derive states it, because the guest has no register for it
+(let* ((r (make-rsx)) (gfx (rsx-gfx r)))
+  (rsx-reset r)
+  (let ((pv (gfx-ref gfx raster provoking-vertex)))
+    (format t "provoking: ~8,'0X~%" pv)
+    (unless (= pv (gfx-code provoking-vertex last-vertex))
+      (error "the RSX provoking vertex is ~A, not last-vertex" pv))))

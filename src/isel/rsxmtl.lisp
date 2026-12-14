@@ -107,12 +107,19 @@
    (INDEXED 1: its index array, the restart index as all ones) or the
    vertices' numbers -> the largest index, or #xFFFFFFFF when there is no room"
   (declare (type present p) (type rsx rsx) (type u8 topology) (type u1 indexed) (type u32 count first))
-  (let ((n (gfx-rewrite-count topology count)) (at (present-align p)) (largest 0))
-    (declare (type u32 n largest))
+  (let ((n (gfx-rewrite-count topology count)) (at (present-align p)) (largest 0)
+        (flat (if (= (gfx-ref (rsx-gfx rsx) raster shade-model) (gfx-code shade-model flat)) 1 0)))
+    (declare (type u32 n largest) (type u1 flat))
     (when (> (+ at (* 4 n)) (pr-upload-size p))
       (return-from present-upload-indices #xFFFFFFFF))
     (dotimes (h n)
-      (let* ((k (+ first (gfx-rewrite-source topology h count)))
+      ;; Metal's flat shading takes the FIRST vertex of a triangle; the RSX takes the last
+      ;; ([HWTEST-RPCS3-19251]). Rotate each triangle [a b c] -> [c a b], as KosmicKrisp does
+      ;; ([KOSMICKRISP]): winding and the index count stay, and only flat draws pay.
+      (let* ((k (if (= flat 1)
+                     (+ first (* 3 (floor h 3))
+                        (case (mod h 3) (0 2) (1 0) (otherwise 1)))
+                     (+ first (gfx-rewrite-source topology h count))))
              (i (if (= indexed 1) (present-guest-index rsx k) k)))
         (unless (= i #xFFFFFFFF)
           (setq largest (max largest i)))
@@ -133,8 +140,9 @@
          (indexed (if (= (gfx-ref g draw kind) (gfx-code draw-kind indexed)) 1 0))
          (count (gfx-ref g draw count)) (first (gfx-ref g draw first))
          (vertex-offset (max 0 (gfx-ref g draw vertex-offset)))
+         (flat (if (= (gfx-ref g raster shade-model) (gfx-code shade-model flat)) 1 0))
          (last 0) (indices 0) (index-count count))
-    (declare (type u8 guest topology) (type u1 listed indexed)
+    (declare (type u8 guest topology) (type u1 listed indexed flat)
              (type u32 count first last indices index-count) (type s32 vertex-offset))
     (unless (or (= topology #xFF) (= count 0))
       (when (= (present-programs p rsx) 0)
@@ -146,7 +154,9 @@
       (return-from rsxmtl-draw (present-skip p 1)))
     (when (= (present-pass-rsx p g) 0)
       (return-from rsxmtl-draw (present-skip p 1)))
-    (if (or (= indexed 1) (= listed 1))
+    ;; a flat draw needs its indices even when the guest drew arrays: the provoking vertex
+    ;; must lead each triangle for Metal, which takes the first ([HWFLAT], [KOSMICKRISP])
+    (if (or (= indexed 1) (= listed 1) (= flat 1))
         (progn
           (setq indices (present-align p))
           (let ((largest (present-upload-indices p rsx guest indexed count first)))
@@ -182,9 +192,9 @@
     (setf (pr-vertices-converted p) 1)
     (let ((ibuf 0) (ilen 0))
       (declare (type u64 ibuf) (type u32 ilen))
-      (when (or (= indexed 1) (= listed 1))
+      (when (or (= indexed 1) (= listed 1) (= flat 1))
         (setq ibuf (wrap 64 (+ (pr-upload-buffer p) indices)) ilen (* 4 index-count)))
-      (present-draw p pg count index-count first 0 (if (or (= indexed 1) (= listed 1)) 1 0)
+      (present-draw p pg count index-count first 0 (if (or (= indexed 1) (= listed 1) (= flat 1)) 1 0)
                     index-count ibuf ilen (gfx-code index-type uint32)
                     (if (= indexed 1) vertex-offset 0)))
     1))

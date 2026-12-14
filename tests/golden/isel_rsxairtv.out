@@ -1,0 +1,8 @@
+rsxairtv: module 3021 bytes, failures 0
+rsxairtv: sampler units 10000
+rsxairtv: param 0 kind 0 slot 0
+rsxairtv: param 1 kind 0 slot 3
+rsxairtv: param 2 kind 6 slot 16
+rsxairtv: param 3 kind 13 slot 0
+rsxairtv: param 4 kind 8 slot 0
+[exit 0]

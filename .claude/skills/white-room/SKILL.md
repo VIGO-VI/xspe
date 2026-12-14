@@ -1,6 +1,6 @@
 ---
 name: white-room
-description: "The white-room method for a restricted reference. One session reads the material and writes a specification of public behaviour. A second session implements from that specification alone. A blinded session compares the two versions for behaviour and for cost. Use it when a source is proprietary under a licence, or its licence does not allow a derivative here. Use it when the work is a component, not one fact."
+description: "The white-room method for a restricted reference. One session reads the material and writes a specification of public behaviour. A second session implements from that specification alone. A blinded session compares the two versions for behaviour and for cost. Use it when a source is proprietary under a licence, or its licence does not allow a derivative here. Use it when the work is a component."
 ---
 
 # The white room

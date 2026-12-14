@@ -29,7 +29,8 @@ Never read the reference or a name from inside it. Never read a trace or a profi
 - `docs/refs.md` names the project once, with the exact version, the licence and the basis, and no file or line of it.
 - The code, the tests, the commit and the pull request body do not cite the source.
 - The code enters the repository under GPL-3.0-or-later, as all code here does.
-- The record shows the split. Whether the result is independent is counsel's question.
+- The record shows the split. Whether the result is independent is a question for the owner, with counsel where there
+  is one.
 
 ## The acceptance
 

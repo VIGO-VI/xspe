@@ -78,8 +78,8 @@ It does not cure a breach of confidence [ALTAI]. It also does not answer a trade
 secret. The owner decides whether the fact is public. The owner settles those questions, with counsel where the owner
 has counsel, before session 1 starts.
 
-This skill is a procedure. It does not decide whether a use is lawful. The owner's counsel decides that, outside this
-repository.
+This skill is a procedure. It does not decide whether a use is lawful. The owner decides that outside this repository,
+with counsel where there is one.
 
 ## The roles
 
@@ -198,7 +198,7 @@ wait for the end of the session, because the context can compact.
 - The specification does not name the source. It gives public behaviour, numbers and the cost budget only. The commit
   subject follows `xspe-pr`. The pull request body names the requirement and the specification id.
 - For a confidential source, the public entry and the public index give a neutral id. The hold keeps the name. The
-  owner's counsel approves the public text.
+  owner approves the public text, with counsel where there is one.
 - The record lives where `white-room-read`, "Where it lives" puts it: the issue for a public source, and the private
   hold for a confidential one. The public index is in the pull request. The mapping stays in the hold. The hold
   survives the loss of the machine.
@@ -227,8 +227,8 @@ wait for the end of the session, because the context can compact.
 ## Checklist
 
 A reviewer checks every item. An uncheck names the item, the file and the line, and the reason. The work continues
-until the list is full. An exception needs a written approval from the owner's counsel, and it cannot cover the basis,
-the trade-secret gate, the blind or the access record.
+until the list is full. An exception needs the owner's written approval, with counsel where there is one. It cannot
+cover the basis, the trade-secret gate, the blind or the access record.
 
 - [ ] The basis covers read, run and use, and the brief holds it.
 - [ ] The owner's counsel reviewed the basis, where there is counsel.

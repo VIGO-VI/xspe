@@ -159,18 +159,7 @@
 (defun gx-src-field (x i)
   "the operand number of source I of the instruction being translated"
   (declare (type gcn-xl x) (type u32 i))
-  (let* ((f (gx-fmt x)) (lo (gx-lo x)) (hi (gx-hi x))
-         (sdwa (amd-isa-case (gx-isa x) #xFFFF (rdna-sdwa-src f lo (gx-literal x) i))))
-    (declare (type u32 f lo hi sdwa))
-    (cond ((/= sdwa #xFFFF) sdwa)                     ; RDNA: SDWA's sources
-          ((or (= f (gfmt vop2)) (= f (gfmt vopc)))
-           (if (= i 0) (ldb (byte 9 0) lo) (+ 256 (ldb (byte 8 9) lo))))
-          ((= f (gfmt vop1)) (ldb (byte 9 0) lo))
-          ((or (= f (gfmt vop3a)) (= f (gfmt vop3b)))
-           (case i (0 (ldb (byte 9 0) hi)) (1 (ldb (byte 9 9) hi)) (otherwise (ldb (byte 9 18) hi))))
-          ((or (= f (gfmt sop2)) (= f (gfmt sopc))) (if (= i 0) (ldb (byte 8 0) lo) (ldb (byte 8 8) lo)))
-          ((= f (gfmt sop1)) (ldb (byte 8 0) lo))
-          (t 128))))
+  (gcn-src-field (gx-isa x) (gx-fmt x) (gx-lo x) (gx-hi x) (gx-literal x) i))
 
 (defun gx-src (x i half)
   "source I (u32 id)"

@@ -2,7 +2,8 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; The T# at user SGPRs 8..15 describes a 1 x 1 8_8_8_8 unorm image at 0x30002000, whose texel is
-;;;; 0xFFFFFFFF (r 1.0); the S# at user 4..7 is zero (nearest, clamp). The kernel image_samples it
+;;;; 0xFFFFFFFF (r 1.0); the S# at user 4..7 is zero (nearest filtering, repeat address mode: a
+;;;; 1 x 1 at (0,0) reads the same texel either way). The kernel image_samples it
 ;;;; at (0,0) into v6 and stores v6 into the V#'s buffer; the test reads the bits of 1.0,
 ;;;; 0x3F800000. A second program image_sample_l is refused by name.
 

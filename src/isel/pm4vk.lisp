@@ -260,3 +260,15 @@
         (present-frame p)
         (present-end-pass p)
         (return (if (= (host-vkp-read-image (aref (pr-target-image p) i) width height 0 bytes) 0) 1 0))))))
+
+;; the write-back buffer, as the machine's tiling reads it (src/sys/ps4/display.lisp): the pair's
+;; own, so that the machine names no host's calls
+(defun pm4pair:present-ps4-write-back-wait ()
+  "wait for the GPU: the write-back buffer is then filled"
+  (host-vkp-wait)
+  nil)
+
+(defun pm4pair:present-ps4-read-back (at bytes)
+  "the write-back buffer's BYTES at AT"
+  (declare (type u32 at bytes))
+  (host-vkp-get at bytes))

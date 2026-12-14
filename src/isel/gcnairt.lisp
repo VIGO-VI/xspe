@@ -25,6 +25,7 @@
 ;; the format indices the translator switches on
 (define-build-constant +gcnfmt-exp+ (isa.gcn::gcnf-index (isa.gcn::find-gcn-format 'EXP)))
 (define-build-constant +gcnfmt-mubuf+ (isa.gcn::gcnf-index (isa.gcn::find-gcn-format 'MUBUF)))
+(define-build-constant +gcnfmt-smrd+ (isa.gcn::gcnf-index (isa.gcn::find-gcn-format 'SMRD)))
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defun gcnair-op-index (name)
     "the index opcode NAME decodes to: GCN has no generic instruction list, so its own op list is
@@ -38,6 +39,9 @@
 ;; alike, so the opcode is what tells them apart (a store read as a load is a silent wrong result)
 (define-build-constant +gcnair-bufload+ (gcnair-op-index "BUFFER_LOAD_DWORD"))
 (define-build-constant +gcnair-bufstore+ (gcnair-op-index "BUFFER_STORE_DWORD"))
+;; S_LOAD_DWORD is the scalar constant-bank load this slice takes; the wider forms and the V#
+;; buffer forms are refused by name
+(define-build-constant +gcnair-smem-load+ (gcnair-op-index "S_LOAD_DWORD"))
 ;; S_ENDPGM's opcode: the one instruction that ends a program and emits nothing
 (define-build-constant +gcnair-endpgm+
   (let ((o (find "S_ENDPGM" (isa.gcn::gcn-op-list)
@@ -89,7 +93,9 @@
    here, so a buffer load or store addresses the descriptor the guest gave")
 (defparameter *gcnair-src* (make-array 4 :element-type 'u32 :initial-element 0))
 (defvar *gcnair-refused* 0
-  "why the last instruction was refused: 1 unknown format, 2 export target, 3 buffer, 4 a buffer instruction that is not a dword load, or one more than its opcode index")
+  "why the last instruction was refused: 1 unknown format, 2 export target, 3 buffer, 4 a buffer
+   instruction that is not a dword load, or one more than its opcode index, 5 an SMRD that is not
+   an aligned s_load_dword, 6 no constant bank, 7 an SMRD base that is not the bound bank")
 (defvar *gcnair-steps* 0 "the steps the last program emitted")
 (defvar *gcnair-outs* 0 "the exports the last program emitted")
 (defvar *gcnair-refused-at* 0 "the word index of the last refused instruction")
@@ -167,15 +173,17 @@
                         at (isa.air::ais-const-i32 sh 2))))
 
 
-(defun gcn-air-program (sh words n &optional (stage 0) (bank 0) (ety 0) (pty 0) (lanes 1))
+(defun gcn-air-program (sh words n &optional (stage 0) (bank 0) (ety 0) (pty 0) (lanes 1)
+                                      (cbank 0) (cbank-sbase 4))
   "SH's module takes N words of a straight-line program: each instruction whose plan exists is
-   emitted from its operands, an export becomes the interface's output, a buffer load reads through
-   BANK, and the rest are refused with an integer in *GCNAIR-REFUSED*.
+   emitted from its operands, an export becomes the interface's output, a buffer load or store
+   reads through BANK, a scalar constant load reads CBANK (the constant bank at the SGPR pair whose
+   SBASE field is CBANK-SBASE), and the rest are refused with an integer in *GCNAIR-REFUSED*.
    -> its refusal count (0: every instruction covered), with the counts in *GCNAIR-STEPS* and
    *GCNAIR-OUTS* and the reason for the last refusal in *GCNAIR-REFUSED*: one value, because
    emitted code binds no multiple values"
   (declare (type isa.air:air-shader sh) (type (simple-array u32 (1024)) words)
-           (type u32 n stage bank ety pty lanes))
+           (type u32 n stage bank ety pty lanes cbank cbank-sbase))
   (dotimes (i 256) (setf (aref *gcnair-vg* i) 0))
   (dotimes (i 128) (setf (aref *gcnair-sg* i) 0))
   (dotimes (i 16)
@@ -217,6 +225,26 @@
                   (isa.air::ais-buffer-store sh bank ety pty
                                              (gcnair-buffer-index sh lo hi)
                                              (gcnair-vgpr sh field) 0)
+                  (setq steps (+ steps 1))))))
+            ((= fi +gcnfmt-smrd+)
+             (let* ((op (isa.gcn:gcn-decode lo 0))
+                    (imm (ldb (byte 1 8) lo))
+                    (sbase (ldb (byte 6 9) lo))
+                    (sdst (ldb (byte 7 15) lo))
+                    (off (ldb (byte 8 0) lo)))
+               (declare (type u32 op imm sbase sdst off))
+               (cond
+                 ((or (/= size 1) (/= op +gcnair-smem-load+) (/= imm 0)
+                      (/= (logand off 3) 0))
+                  (setq refused (+ refused (gcn-air-refuse 5))))
+                 ((= cbank 0)
+                  (setq refused (+ refused (gcn-air-refuse 6))))
+                 ((/= sbase cbank-sbase)
+                  (setq refused (+ refused (gcn-air-refuse 7))))
+                 (t
+                  (setf (aref *gcnair-sg* sdst)
+                        (isa.air::ais-buffer-load
+                         sh cbank ety pty (isa.air::ais-const-i32 sh (ash off -2)) 0))
                   (setq steps (+ steps 1))))))
             ((and (= size 1) (/= fi +gcnfmt-exp+) (/= fi +gcnfmt-mubuf+)
                   (= (isa.gcn:gcn-decode lo 0) +gcnair-endpgm+))

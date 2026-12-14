@@ -142,7 +142,8 @@
    not finish, 4 the library or the pipeline did not build, 5 no argument table, 6 the V#'s byte
    range is empty, malformed or beyond PM4MTL-CS-MAX, 7 the upload ring has no room, 8 the constant
    bank's upload has no room, 9 the T# does not describe a texture, 10 the texture's format has no
-   Metal format or the texture did not create, 11 the texture upload has no room; 0 when it ran")
+   Metal format or the texture did not create, 11 the texture upload has no room, 12 a program uses
+   both a storage and a sampled T#, 13 the sampler did not create; 0 when it ran")
 
 (defun pm4mtl-cs-range (user)
   "the byte range of the V# in USER: word 2's NUM_RECORDS times word 1's STRIDE -> its bytes, or 0
@@ -166,11 +167,11 @@
   (declare (type present p) (type u32 at gx gy gz) (type (simple-array u32 (16)) user))
   (let ((n (isel:ps4-program at *pm4mtl-words*)) (sh *pm4mtl-csh*) (bank 0) (cbank 0) (len 0)
         (pipe 0) (base 0) (cbase 0) (blk 0) (cblk 0) (bytes 0)
-        (has-tex 0) (tbank 0) (tex 0) (texh 0) (tcode 0) (tmtl 0) (tw 0) (th 0) (tb 0)
-        (taddr 0) (tblk 0) (texkey-same 1))
-    (declare (type u32 n len bank cbank cbase blk cblk bytes has-tex tbank tex tcode tmtl tw th tb
-                   taddr tblk texkey-same)
-             (type u64 pipe base texh) (type isa.air:air-shader sh))
+        (has-tex 0) (tex-kind 0) (tbank 0) (tsample 0) (sbank 0) (samp 0) (tex 0) (texh 0)
+        (tcode 0) (tmtl 0) (tw 0) (th 0) (tb 0) (taddr 0) (tblk 0) (texkey-same 1))
+    (declare (type u32 n len bank cbank cbase blk cblk bytes has-tex tex-kind tbank tsample sbank
+                   tex tcode tmtl tw th tb taddr tblk texkey-same)
+             (type u64 pipe base texh samp) (type isa.air:air-shader sh))
     (setq *pm4mtl-cs-reason* 0 *pm4mtl-cs-size* 0)
     (when (= n 0)
       (setq *pm4mtl-cs-reason* 1)
@@ -182,21 +183,35 @@
     ;; USER words 8 and 9 are the constant bank's base: a low word alone is a bank this slice
     ;; uploads, a zero or 64-bit base is no bank, and an SMRD that needs one is refused
     (setq cbase (aref user 8))
-    ;; a MIMG in the program means the module takes a texture parameter; the format check is the
-    ;; translator's own, and an MIMG the translator refuses is still counted here
+    ;; a MIMG in the program means the module takes a texture parameter, and IMAGE_SAMPLE also
+    ;; takes a sampler; the format check is the translator's own
     (dotimes (k n)
       (when (= (isa.gcn::gcn-format-of (aref *pm4mtl-words* k)) isel:+gcnfmt-mimg+)
-        (setq has-tex 1)))
+        (setq has-tex 1)
+        (let ((op (isa.gcn::gcn-decode (aref *pm4mtl-words* k) 0)))
+          (declare (type s32 op))
+          (cond ((or (= op isel:+gcnair-imgload+) (= op isel:+gcnair-imgstore+))
+                 (setq tex-kind (logior tex-kind 1)))
+                ((= op isel:+gcnair-imgsample+)
+                 (setq tex-kind (logior tex-kind 2)))))))
+    (when (= tex-kind 3)
+      (setq *pm4mtl-cs-reason* 12)
+      (return-from pm4mtl-compute #xFFFFFFFF))
     (dotimes (i 16) (setf (aref isel:*gcnair-user* i) (aref user i)))
     (isa.air::ais-begin-compute sh)
     (setq bank (isa.air::ais-add-param sh isa.air::+ap-buf-dev-rw+ isa.air::+aty-ptr-i32-dev+ 0 0))
     (when (and (/= cbase 0) (= (aref user 9) 0))
       (setq cbank (isa.air::ais-add-param sh isa.air::+ap-buf-dev-rw+ isa.air::+aty-ptr-i32-dev+ 1 0)))
-    (when (= has-tex 1)
+    (when (= (logand tex-kind 1) 1)
       (setq tbank (isa.air::ais-add-param sh isa.air::+ap-tex2d-rw+ isa.air::+aty-ptr-i32-dev+ 0 0)))
+    (when (= (logand tex-kind 2) 2)
+      (setq tsample (isa.air::ais-add-param sh isa.air::+ap-tex2d-sample+
+                                              isa.air::+aty-ptr-i32-dev+ 0 0)
+            sbank (isa.air::ais-add-param sh isa.air::+ap-sampler+ isa.air::+aty-ptr-i8-const+ 0 0)))
     ;; stage 2 is compute: no export, and the translator takes the store this kernel makes
     (let ((r (isel:gcn-air-program sh *pm4mtl-words* n 2 bank
-                                   isa.air::+aty-i32+ isa.air::+aty-ptr-i32-dev+ 1 cbank 4 tbank 2)))
+                                   isa.air::+aty-i32+ isa.air::+aty-ptr-i32-dev+ 1 cbank 4 tbank 2
+                                   tsample sbank 1)))
       (declare (type u32 r))
       (when (/= r 0)
         (setq *pm4mtl-cs-reason* 2 *pm4mtl-refused* isel:*gcnair-refused*)
@@ -210,7 +225,7 @@
       (setq *pm4mtl-cs-reason* 4)
       (return-from pm4mtl-compute #xFFFFFFFF))
     (unless (and (/= *pm4mtl-cs-table* 0) (= *pm4mtl-cs-dev* (pr-device p)))
-      (setq *pm4mtl-cs-table* (host-mtlp-argument-table 2 1)
+      (setq *pm4mtl-cs-table* (host-mtlp-argument-table 2 1 1)
             *pm4mtl-cs-dev* (pr-device p)))
     (when (= *pm4mtl-cs-table* 0)
       (setq *pm4mtl-cs-reason* 5)
@@ -240,10 +255,21 @@
      (if (= cbank 0)
          (+ (present-upload-buffer-of p blk) (present-upload-local p blk))
          (+ (present-upload-buffer-of p cblk) (present-upload-local p cblk))))
-    ;; the T# at USER 8..15: its gfx unit, a Metal texture of that format, and its first block.
-    ;; The texture is cached by the T#'s eight words: a later dispatch of the same T# reads what an
-    ;; earlier one wrote, and the guest image is not read again
+    ;; the T# at USER 8..15 and the S# at USER 4..7: their gfx units, a Metal texture of the T#'s
+    ;; format, and a sampler. The texture is cached by the T#'s eight words: a later dispatch of
+    ;; the same T# reads what an earlier one wrote, and the guest image is not read again
     (when (= isel:*gcnair-used-tex* 1)
+      (dotimes (i 8) (setf (aref *pm4mtl-cs-teximg* i) (aref user (+ 8 i))))
+      (dotimes (i 4) (setf (aref *pm4mtl-cs-teximg* (+ 8 i)) (aref user (+ 4 i))))
+      (when (= (gcn-derive-image *pm4mtl-cs-texgfx* 0 *pm4mtl-cs-teximg* 0 0) 0)
+        (setq *pm4mtl-cs-reason* 9)
+        (return-from pm4mtl-compute #xFFFFFFFF))
+      (when (= (logand tex-kind 2) 2)
+        (setq samp (mtl-emit-sampler *present-arena* (pr-device p) *pm4mtl-cs-texgfx* 0))
+        (when (= samp 0)
+          (setq *pm4mtl-cs-reason* 13)
+          (return-from pm4mtl-compute #xFFFFFFFF))
+        (host-mtlp-compute-sampler *pm4mtl-cs-table* 0 samp))
       (unless (and (= *pm4mtl-cs-texvalid* 1) (= *pm4mtl-cs-texdev* (pr-device p)))
         (setq texkey-same 0))
       (dotimes (i 8)
@@ -252,13 +278,6 @@
       (if (= texkey-same 1)
           (setq tex *pm4mtl-cs-tex* texh *pm4mtl-cs-texh*)
           (progn
-            (dotimes (i 8)
-              (setf (aref *pm4mtl-cs-teximg* i) (aref user (+ 8 i))
-                    (aref *pm4mtl-cs-texkey* i) (aref user (+ 8 i))))
-            (dotimes (i 4) (setf (aref *pm4mtl-cs-teximg* (+ 8 i)) 0))
-            (when (= (gcn-derive-image *pm4mtl-cs-texgfx* 0 *pm4mtl-cs-teximg* 0 0) 0)
-              (setq *pm4mtl-cs-reason* 9)
-              (return-from pm4mtl-compute #xFFFFFFFF))
             (setq tcode (gfx-ref *pm4mtl-cs-texgfx* texture 0 format)
                   tw (gfx-ref *pm4mtl-cs-texgfx* texture 0 width)
                   th (gfx-ref *pm4mtl-cs-texgfx* texture 0 height)
@@ -267,7 +286,7 @@
             (when (or (= tmtl 0) (= tw 0) (= th 0))
               (setq *pm4mtl-cs-reason* 10)
               (return-from pm4mtl-compute #xFFFFFFFF))
-            (setq tex (host-mtlp-texture tw th 1 1 1 tmtl 2))
+            (setq tex (host-mtlp-texture tw th 1 1 1 tmtl (if (= (logand tex-kind 2) 2) 0 2)))
             (when (= tex 0)
               (setq *pm4mtl-cs-reason* 10)
               (return-from pm4mtl-compute #xFFFFFFFF))
@@ -281,6 +300,7 @@
             (setf (pr-upload p) (+ tblk tb))
             (host-mtlp-texture-copy tex 0 0 tw th 1 (* tw (gcn-format-bytes tcode))
                                     (present-upload-local p tblk))
+            (dotimes (i 8) (setf (aref *pm4mtl-cs-texkey* i) (aref user (+ 8 i))))
             (setq *pm4mtl-cs-tex* tex *pm4mtl-cs-texh* texh
                   *pm4mtl-cs-texdev* (pr-device p) *pm4mtl-cs-texvalid* 1))))
     (present-dispatch p pipe *pm4mtl-cs-table* blk texh 0 0 gx gy gz)

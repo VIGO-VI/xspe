@@ -41,7 +41,7 @@
     #:present-raster-hash-take #:present-raster-hashes-settle
     ;; the compute bridge (mtlhosts.lisp, present.m)
     #:host-mtlp-compute-pipeline #:host-mtlp-argument-table #:host-mtlp-compute-begin
-    #:host-mtlp-compute-texture #:host-mtlp-compute-address #:host-mtlp-compute-dispatch
+    #:host-mtlp-compute-texture #:host-mtlp-compute-sampler #:host-mtlp-compute-address #:host-mtlp-compute-dispatch
     #:host-mtlp-compute-end #:host-mtlp-read-texture #:host-mtlp-upload-texture
     ;; texture cache (texcache.lisp)
     #:texcache-reset #:texcache-wrote #:texcache-range-valid #:texcache-now #:texcache-range-now #:texcache-find

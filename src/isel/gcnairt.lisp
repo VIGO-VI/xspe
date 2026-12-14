@@ -11,7 +11,8 @@
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (export '(gcn-air-program gcn-air-export gcnair-step gcnair-step4 gcnair-source
-            +gcnfmt-exp+ +gcnfmt-mubuf+ +gcnfmt-mimg+ *gcnair-user* *gcnair-refused*
+            +gcnfmt-exp+ +gcnfmt-mubuf+ +gcnfmt-mimg+ +gcnair-imgload+ +gcnair-imgstore+
+            +gcnair-imgsample+ *gcnair-user* *gcnair-refused*
             *gcnair-refused-at* *gcnair-steps* *gcnair-outs* *gcnair-used-tex*))
 
   (defun gcnair-source (x)
@@ -46,6 +47,7 @@
 ;; IMAGE_LOAD is the MIMG operation this slice takes; stores and samples are refused by name
 (define-build-constant +gcnair-imgload+ (gcnair-op-index "IMAGE_LOAD"))
 (define-build-constant +gcnair-imgstore+ (gcnair-op-index "IMAGE_STORE"))
+(define-build-constant +gcnair-imgsample+ (gcnair-op-index "IMAGE_SAMPLE"))
 ;; S_ENDPGM's opcode: the one instruction that ends a program and emits nothing
 (define-build-constant +gcnair-endpgm+
   (let ((o (find "S_ENDPGM" (isa.gcn::gcn-op-list)
@@ -100,8 +102,8 @@
   "why the last instruction was refused: 1 unknown format, 2 export target, 3 buffer, 4 a buffer
    instruction that is not a dword load, or one more than its opcode index, 5 an SMRD that is not
    an aligned s_load_dword, 6 no constant bank, 7 an SMRD base that is not the bound bank,
-   8 an MIMG operation that is not image_load or image_store, 9 no texture, 10 a T# base that is
-   not the bound one")
+   8 an MIMG operation that is not image_load, image_store or image_sample, 9 no texture, 10 a T#
+   base that is not the bound one, 11 no sampler, 12 an S# base that is not the bound one")
 (defvar *gcnair-used-tex* 0 "1 when the last program read the texture parameter")
 (defvar *gcnair-steps* 0 "the steps the last program emitted")
 (defvar *gcnair-outs* 0 "the exports the last program emitted")
@@ -181,7 +183,8 @@
 
 
 (defun gcn-air-program (sh words n &optional (stage 0) (bank 0) (ety 0) (pty 0) (lanes 1)
-                                      (cbank 0) (cbank-sbase 4) (tbank 0) (tbase 2))
+                                      (cbank 0) (cbank-sbase 4) (tbank 0) (tbase 2)
+                                      (tsample 0) (sbank 0) (ssamp-base 1))
   "SH's module takes N words of a straight-line program: each instruction whose plan exists is
    emitted from its operands, an export becomes the interface's output, a buffer load or store
    reads through BANK, a scalar constant load reads CBANK (the constant bank at the SGPR pair whose
@@ -190,7 +193,8 @@
    *GCNAIR-OUTS* and the reason for the last refusal in *GCNAIR-REFUSED*: one value, because
    emitted code binds no multiple values"
   (declare (type isa.air:air-shader sh) (type (simple-array u32 (1024)) words)
-           (type u32 n stage bank ety pty lanes cbank cbank-sbase tbank tbase))
+           (type u32 n stage bank ety pty lanes cbank cbank-sbase tbank tbase tsample sbank
+                 ssamp-base))
   (dotimes (i 256) (setf (aref *gcnair-vg* i) 0))
   (dotimes (i 128) (setf (aref *gcnair-sg* i) 0))
   (dotimes (i 16)
@@ -259,61 +263,89 @@
                     (dmask (ldb (byte 4 8) lo))
                     (vaddr (ldb (byte 8 0) hi))
                     (vdata (ldb (byte 8 8) hi))
-                    (srsrc (ldb (byte 5 16) hi)))
-               (declare (type u32 op hi dmask vaddr vdata srsrc))
+                    (srsrc (ldb (byte 5 16) hi))
+                    (ssamp (ldb (byte 5 21) hi)))
+               (declare (type u32 op hi dmask vaddr vdata srsrc ssamp))
                (cond
-                 ((and (/= op +gcnair-imgload+) (/= op +gcnair-imgstore+))
-                  (setq refused (+ refused (gcn-air-refuse 8))))
-                 ((= tbank 0)
-                  (setq refused (+ refused (gcn-air-refuse 9))))
-                 ((/= srsrc tbase)
-                  (setq refused (+ refused (gcn-air-refuse 10))))
-                 (t
-                  (let* ((x (gcnair-vgpr sh vaddr))
-                         (y (gcnair-vgpr sh (+ vaddr 1)))
-                         (undef2 (isa.air::ais-undef sh isa.air::+aty-v2i32+))
-                         (h0 (isa.air::ais-insertelt sh isa.air::+aty-v2i32+ undef2 x
-                                                     (isa.air::ais-const-i32 sh 0)))
-                         (coord (isa.air::ais-insertelt sh isa.air::+aty-v2i32+ h0 y
-                                                        (isa.air::ais-const-i32 sh 1))))
-                    (declare (type u32 x y undef2 h0 coord))
-                    (setq *gcnair-used-tex* 1)
-                    (if (= op +gcnair-imgload+)
-                        (let* ((zero (isa.air::ais-const-add sh isa.air::+ac-null+
-                                                              isa.air::+aty-v2i32+ 0 0 0 0))
-                               (samp (isa.air::ais-call sh isa.air::+ax-get-read-sampler+
-                                                        isa.air::+aty-ptr-i8-const+ 0 0 0 0 0))
-                               (res (isa.air::ais-call sh isa.air::+ax-read-tex2d-u+
-                                                       isa.air::+aty-struct-v4i32-i8+ 6
-                                                       tbank samp coord zero
-                                                       (isa.air::ais-const-i32 sh 0)
-                                                       (isa.air::ais-const-i32 sh 3)))
-                               (vec (isa.air::ais-extractval sh isa.air::+aty-v4i32+ res 0)))
-                          (declare (type u32 zero samp res vec))
-                          (dotimes (i 4)
-                            (when (logbitp i dmask)
-                              (setf (aref *gcnair-vg* (+ vdata i))
-                                    (isa.air::ais-extractelt sh isa.air::+aty-i32+ vec
-                                                             (isa.air::ais-const-i32 sh i))))))
-                        (let* ((u0 (isa.air::ais-undef sh isa.air::+aty-v4i32+))
-                               (v0 (isa.air::ais-insertelt sh isa.air::+aty-v4i32+ u0
-                                                           (gcnair-vgpr sh vdata)
-                                                           (isa.air::ais-const-i32 sh 0)))
-                               (v1 (isa.air::ais-insertelt sh isa.air::+aty-v4i32+ v0
-                                                           (gcnair-vgpr sh (+ vdata 1))
+                 ((= op +gcnair-imgsample+)
+                  (cond
+                    ((= tsample 0) (setq refused (+ refused (gcn-air-refuse 9))))
+                    ((= sbank 0) (setq refused (+ refused (gcn-air-refuse 11))))
+                    ((/= srsrc tbase) (setq refused (+ refused (gcn-air-refuse 10))))
+                    ((/= ssamp ssamp-base) (setq refused (+ refused (gcn-air-refuse 12))))
+                    (t
+                     (let* ((x (gcnair-vgpr sh vaddr))
+                            (y (gcnair-vgpr sh (+ vaddr 1)))
+                            (fx (isa.air::ais-cast sh isa.air::+aty-f32+ isa.air::+cast-bitcast+ x))
+                            (fy (isa.air::ais-cast sh isa.air::+aty-f32+ isa.air::+cast-bitcast+ y))
+                            (u0 (isa.air::ais-undef sh isa.air::+aty-v2f32+))
+                            (c0 (isa.air::ais-insertelt sh isa.air::+aty-v2f32+ u0 fx
+                                                        (isa.air::ais-const-i32 sh 0)))
+                            (coord (isa.air::ais-insertelt sh isa.air::+aty-v2f32+ c0 fy
                                                            (isa.air::ais-const-i32 sh 1)))
-                               (v2 (isa.air::ais-insertelt sh isa.air::+aty-v4i32+ v1
-                                                           (gcnair-vgpr sh (+ vdata 2))
-                                                           (isa.air::ais-const-i32 sh 2)))
-                               (texel (isa.air::ais-insertelt sh isa.air::+aty-v4i32+ v2
-                                                              (gcnair-vgpr sh (+ vdata 3))
-                                                              (isa.air::ais-const-i32 sh 3))))
-                          (declare (type u32 u0 v0 v1 v2 texel))
-                          (isa.air::ais-call sh isa.air::+ax-write-tex2d-u+ isa.air::+aty-void+ 5
-                                             tbank coord texel
-                                             (isa.air::ais-const-i32 sh 0)
-                                             (isa.air::ais-const-i32 sh 3))))
-                    (setq steps (+ steps 1)))))))
+                            (res (isa.air::ais-sample sh tsample sbank coord)))
+                       (declare (type u32 x y fx fy u0 c0 coord res))
+                       (setq *gcnair-used-tex* 1)
+                       (dotimes (i 4)
+                         (when (logbitp i dmask)
+                           (setf (aref *gcnair-vg* (+ vdata i))
+                                 (isa.air::ais-cast
+                                  sh isa.air::+aty-i32+ isa.air::+cast-bitcast+
+                                  (isa.air::ais-extractelt sh isa.air::+aty-f32+ res
+                                                           (isa.air::ais-const-i32 sh i))))))
+                       (setq steps (+ steps 1))))))
+                 ((or (= op +gcnair-imgload+) (= op +gcnair-imgstore+))
+                  (cond
+                    ((= tbank 0) (setq refused (+ refused (gcn-air-refuse 9))))
+                    ((/= srsrc tbase) (setq refused (+ refused (gcn-air-refuse 10))))
+                    (t
+                     (let* ((x (gcnair-vgpr sh vaddr))
+                            (y (gcnair-vgpr sh (+ vaddr 1)))
+                            (undef2 (isa.air::ais-undef sh isa.air::+aty-v2i32+))
+                            (h0 (isa.air::ais-insertelt sh isa.air::+aty-v2i32+ undef2 x
+                                                        (isa.air::ais-const-i32 sh 0)))
+                            (coord (isa.air::ais-insertelt sh isa.air::+aty-v2i32+ h0 y
+                                                           (isa.air::ais-const-i32 sh 1))))
+                       (declare (type u32 x y undef2 h0 coord))
+                       (setq *gcnair-used-tex* 1)
+                       (if (= op +gcnair-imgload+)
+                           (let* ((zero (isa.air::ais-const-add sh isa.air::+ac-null+
+                                                                 isa.air::+aty-v2i32+ 0 0 0 0))
+                                  (samp (isa.air::ais-call sh isa.air::+ax-get-read-sampler+
+                                                           isa.air::+aty-ptr-i8-const+ 0 0 0 0 0))
+                                  (res (isa.air::ais-call sh isa.air::+ax-read-tex2d-u+
+                                                          isa.air::+aty-struct-v4i32-i8+ 6
+                                                          tbank samp coord zero
+                                                          (isa.air::ais-const-i32 sh 0)
+                                                          (isa.air::ais-const-i32 sh 3)))
+                                  (vec (isa.air::ais-extractval sh isa.air::+aty-v4i32+ res 0)))
+                             (declare (type u32 zero samp res vec))
+                             (dotimes (i 4)
+                               (when (logbitp i dmask)
+                                 (setf (aref *gcnair-vg* (+ vdata i))
+                                       (isa.air::ais-extractelt sh isa.air::+aty-i32+ vec
+                                                                (isa.air::ais-const-i32 sh i))))))
+                           (let* ((r0 (isa.air::ais-undef sh isa.air::+aty-v4i32+))
+                                  (r1 (isa.air::ais-insertelt sh isa.air::+aty-v4i32+ r0
+                                                              (gcnair-vgpr sh vdata)
+                                                              (isa.air::ais-const-i32 sh 0)))
+                                  (r2 (isa.air::ais-insertelt sh isa.air::+aty-v4i32+ r1
+                                                              (gcnair-vgpr sh (+ vdata 1))
+                                                              (isa.air::ais-const-i32 sh 1)))
+                                  (r3 (isa.air::ais-insertelt sh isa.air::+aty-v4i32+ r2
+                                                              (gcnair-vgpr sh (+ vdata 2))
+                                                              (isa.air::ais-const-i32 sh 2)))
+                                  (texel (isa.air::ais-insertelt sh isa.air::+aty-v4i32+ r3
+                                                                 (gcnair-vgpr sh (+ vdata 3))
+                                                                 (isa.air::ais-const-i32 sh 3))))
+                             (declare (type u32 r0 r1 r2 r3 texel))
+                             (isa.air::ais-call sh isa.air::+ax-write-tex2d-u+ isa.air::+aty-void+ 5
+                                                tbank coord texel
+                                                (isa.air::ais-const-i32 sh 0)
+                                                (isa.air::ais-const-i32 sh 3))))
+                       (setq steps (+ steps 1))))))
+                 (t
+                  (setq refused (+ refused (gcn-air-refuse 8)))))))
             ((and (= size 1) (/= fi +gcnfmt-exp+) (/= fi +gcnfmt-mubuf+)
                   (= (isa.gcn:gcn-decode lo 0) +gcnair-endpgm+))
              (setq k n))                ; S_ENDPGM ends the program: nothing to emit, nothing after

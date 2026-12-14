@@ -60,8 +60,7 @@
   (setq *words* words)
   (multiple-value-bind (steps n names outs) (gcn-air-program sh words 6)
     (let ((len (isa.air::ais-finish sh)))
-      (format t "covered ~d steps ~d refused ~d named ~s~%" (length covered) steps n
-              (mapcar (lambda (x) (string-downcase (symbol-name x))) names))
+      (format t "covered ~d steps ~d refused ~d last ~s~%" (length covered) steps n names)
       (format t "outs ~d of ~d module ~d bytes failed ~d~%" outs (isa.air::ash-out-n sh) len (isa.air::ais-failed sh))
       ;; the export's RGBA instruction, wherever the fragment entry put it
       (let ((rgba 0))
@@ -72,8 +71,7 @@
         (format t "rgba instructions ~d (v4f32 ~d)~%" rgba isa.air::+aty-v4f32+)
         (unless (>= rgba 1)
           (error "the export built no RGBA instruction")))
-      (unless (and (= steps 3) (= n 1) (= outs 1) (member refused names :test #'eq)
-                   (not (member 'isa.gcn::exp names :test #'eq)) (> len 0))
+      (unless (and (= steps 3) (= n 1) (= outs 1) (eq names 'isa.gcn::v_nop) (> len 0))
         (error "the program did not translate as expected")))))
 
 ;; the plane's width, read from the type field of the instruction the plan emitted, at four lanes and
@@ -110,8 +108,8 @@
       (dotimes (i (isa.air::ash-inst-n vsh))
         (when (= (aref (isa.air::ash-inst-ty vsh) i) isa.air::+aty-v4f32+)
           (setq rgba (+ rgba 1))))
-      (format t "vertex steps ~d refused ~d named ~s outs ~d rgba ~d module ~d~%"
-              vs vn (mapcar (lambda (x) (string-downcase (symbol-name x))) vnames) vouts rgba len)
+      (format t "vertex steps ~d refused ~d outs ~d rgba ~d module ~d~%"
+              vs vn vouts rgba len)
       (unless (and (= vs 1) (= vn 0) (= vouts 1) (>= rgba 1) (> len 0))
         (error "the vertex export did not reach the module")))))
 
@@ -171,9 +169,8 @@
   (let ((msh2 (isa.air:make-air-shader)))
     (isa.air::ais-begin-vertex msh2 mif)
     (multiple-value-bind (st rf nm) (gcn-air-program msh2 mw 2 #'gcnair-step 1 nil)
-      (format t "mubuf without a bank ~d refused ~d named ~s~%" st rf
-              (mapcar (lambda (x) (string-downcase (symbol-name x))) nm))
-      (unless (and (= st 0) (= rf 1))
+      (format t "mubuf without a bank ~d refused ~d last ~s~%" st rf nm)
+      (unless (and (= st 0) (= rf 1) (eq nm 'mubuf))
         (error "a buffer load without a bank was not refused")))))
 
 

@@ -7,6 +7,8 @@
 ;;;; and draws again: the fragment still samples it, so the pair must bind
 ;;;; its dummy, and the quad must be the dummy's zero. It is the live
 ;;;; exercise of rsxmtltx.lisp's cache, views, samplers, dummy and binds.
+;;;; The final phase evicts cached images with fresh texture addresses and
+;;;; fills the sampler cache, then checks the retire and close counters.
 
 (in-package :rsxmtl)
 
@@ -299,6 +301,24 @@
 (defmacro frame-i-end () (cdr (assoc 'done (rsx-assemble-labels #xA000 *frame-i-source*))))
 (define-words *fragment-vtxl* (fp-vtxl-words))
 (define-words *vtxl-vertices* (vtxl-vertex-words #xFF))
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun evict-frame-source (off)
+    "a frame like frame i's draw, with unit 0's texture offset changed to OFF"
+    `((NV4097_SET_COLOR_CLEAR_VALUE #xFF204080)
+      (NV4097_SET_ZSTENCIL_CLEAR_VALUE #xFFFFFF00)
+      (NV4097_SET_CLEAR_RECT_HORIZONTAL ,(ash 64 16) ,(ash 32 16))
+      (NV4097_CLEAR_SURFACE #xF3)
+      ((NV4097_SET_TEXTURE_OFFSET 0) ,off)
+      ((NV4097_SET_TEXTURE_CONTROL0 0) #x80000000)
+      (NV4097_SET_BEGIN_END 5) (NV4097_DRAW_ARRAYS ,(ash 3 24)) (NV4097_SET_BEGIN_END 0)
+      (GCM_FLIP_COMMAND 0)
+      done
+      (:jump done))))
+(define-words *evict-words*
+  (loop for i below 33
+        append (rsx-assemble #xB000 (evict-frame-source (+ #x2000 (* i #x100))))))
+(defmacro evict-frame-len () (length (rsx-assemble #xB000 (evict-frame-source #x2000))))
+(defmacro evict-end () (cdr (assoc 'done (rsx-assemble-labels #xB000 (evict-frame-source #x2000)))))
 (define-words *fragment-colour* (fp-colour-words))
 (define-words *frame-flat* (rsx-assemble #x9000 *frame-flat-source*))
 (defmacro frame-flat-end () (cdr (assoc 'done (rsx-assemble-labels #x9000 *frame-flat-source*))))
@@ -475,6 +495,50 @@
           (count-line "vertex vs failures" *rsxmtl-vs-failures*)
           (count-line "vertex fs failures" *rsxmtl-fs-failures*)
           (show "provoking" (gfx-ref (rsx-gfx r) raster provoking-vertex))
-          (host-mtlp-dump "present.ppm")
-          (present-close))))
+          ;; ---- cache cleanup: evicted samplers and images retire, close frees the caches --------
+          (let* ((c *texcache*)
+                 (g (rsx-gfx r))
+                 (sm0 0) (sh0 0) (sr0 0) (im0 0) (ir0 0) (need 0)
+                 (s0 0) (s1 0))
+            (declare (type texcache c) (type gfx g)
+                     (type u32 sm0 sh0 sr0 im0 ir0 need)
+                     (type (unsigned-byte 64) s0 s1))
+            ;; images: 33 fresh addresses through the draw path fill the 32-slot cache, and the
+            ;; extra images retire the slots they replace
+            (setq im0 (tc-img-made c) ir0 (tc-img-retired c))
+            (dotimes (i 33)
+              (dotimes (j (evict-frame-len))
+                (mem-write 32 (+ +io+ #xB000 (* 4 j))
+                           (aref *evict-words* (+ (* i (evict-frame-len)) j))))
+              (mem-write 32 (+ +control+ 4) #xB000)
+              (mem-write 32 +control+ (evict-end))
+              (rsx-run r 1000))
+            (host-write-string "image cache made=") (host-write-udec (- (tc-img-made c) im0))
+            (host-write-string " retired=") (host-write-udec (- (tc-img-retired c) ir0))
+            (host-newline)
+            ;; samplers: a new sampler key makes a sampler, a second call hits it
+            (setf (gfx-ref g sampler 0 region-u0) 1)
+            (setq sm0 (tc-sampler-made c) sh0 (tc-sampler-hits c) sr0 (tc-sampler-retired c))
+            (setq s0 (present-sampler p g 0))
+            (setq s1 (present-sampler p g 0))
+            (count-line "sampler same" (if (and (/= s0 0) (= s0 s1)) 1 0))
+            ;; fill the sampler cache with distinct keys, then one more retires one sampler
+            (setq need (- (present-samplers) (tc-sampler-count c)))
+            (dotimes (k need)
+              (setf (gfx-ref g sampler 0 region-u0) (+ 2 k))
+              (setq s0 (present-sampler p g 0)))
+            (setf (gfx-ref g sampler 0 region-u0) (+ 2 need))
+            (setq s0 (present-sampler p g 0))
+            (host-write-string "sampler cache made=") (host-write-udec (- (tc-sampler-made c) sm0))
+            (host-write-string " hits=") (host-write-udec (- (tc-sampler-hits c) sh0))
+            (host-write-string " retired=") (host-write-udec (- (tc-sampler-retired c) sr0))
+            (host-newline)
+            (host-mtlp-dump "present.ppm")
+            (present-close)
+            (host-write-string "cache close images=") (host-write-udec (tc-img-freed c))
+            (host-write-string " images-released=") (host-write-udec (pr-images-released p))
+            (host-write-string " samplers=") (host-write-udec (tc-sampler-freed c))
+            (host-write-string " retired-released=") (host-write-udec (pr-retired-released p))
+            (host-write-string " dummies=") (host-write-udec (tc-dummy-freed c))
+            (host-newline)))))
   0)

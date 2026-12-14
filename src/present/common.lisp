@@ -27,6 +27,24 @@
               do (setq h (present-mix h (host-mem-hash (wrap 32 (+ address o)) (min 256 (- bytes o))))))
         (present-mix h bytes))))
 
+(defmacro define-present-sampler-key (name)
+  "Define (NAME gfx u) hashing the fields of sampler element U"
+  (let ((fields (remove-if-not (lambda (f) (string= (symbol-name (gff-group f)) "SAMPLER"))
+                               *gfx-fields*)))
+    `(defun ,name (gfx u)
+       "the hash of sampler U's fields"
+       (declare (type gfx gfx) (type u8 u))
+       (let ((h #xCBF29CE484222325))
+         (declare (type (unsigned-byte 64) h))
+         ,@(mapcar (lambda (f)
+                     (let ((form `(aref (,(gfx-sym 'gfx (gff-slot f)) gfx) u)))
+                       `(setq h (present-mix h ,(if (eq (gfx-lisp-type (gff-type f)) 'single-float)
+                                                    `(f32-bits ,form) form)))))
+                   fields)
+         h))))
+
+(define-present-sampler-key present-sampler-key)
+
 (defmacro define-present-key-fn (name fields-fn)
   "Define (NAME gfx) hashing the fields returned by FIELDS-FN with FNV-1a"
   (flet ((value (f form) (if (eq (gfx-lisp-type (gff-type f)) 'single-float) `(f32-bits ,form) form)))

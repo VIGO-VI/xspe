@@ -68,16 +68,17 @@
 ;;; ---- the presenter's hooks -----------------------------------------------------------------------
 
 (defun present-gpu-open (p)
-  "the RSX's caches start empty: textures, vertex arrays"
-  (declare (type present p) (ignore p))
+  "the RSX's caches start empty: textures, samplers, vertex arrays"
+  (declare (type present p))
   (present-vertex-cache-reset)
-  (present-mtl-texcache-reset)
+  (present-mtl-texcache-open p)
   nil)
 
 (defun present-gpu-close (p)
-  (declare (type present p) (ignore p))
+  "the device is closing: free the cached textures, samplers and views"
+  (declare (type present p))
   (present-vertex-cache-reset)
-  (present-mtl-texcache-reset)
+  (present-mtl-texcache-close p)
   nil)
 
 ;;; ---- the RSX's topologies and indices ------------------------------------------------------------

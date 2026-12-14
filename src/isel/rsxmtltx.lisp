@@ -9,6 +9,7 @@
 (in-package :rsxmtl)
 
 (defmacro present-textures () 32)
+(defmacro present-samplers () 64)
 (defmacro present-units () 20)
 
 ;;; ---- the texture cache --------------------------------------------------------------------------
@@ -47,21 +48,80 @@
    :type (simple-array (unsigned-byte 64) (20)))
   (uploads 0 :type u32)
   (hits 0 :type u32)
+  (img-made 0 :type u32)
+  (img-retired 0 :type u32)
+  (img-freed 0 :type u32)
+  (dummy-freed 0 :type u32)
+  (device 0 :type u64)
+  ;; sampler cache: hash of the SAMPLER fields -> MTLSamplerState handle, kept across draws
+  (sampler-key (make-array 64 :element-type '(unsigned-byte 64) :initial-element 0)
+   :type (simple-array (unsigned-byte 64) (64)))
+  (sampler-handle (make-array 64 :element-type '(unsigned-byte 64) :initial-element 0)
+   :type (simple-array (unsigned-byte 64) (64)))
+  (sampler-count 0 :type u32)
+  (sampler-next 0 :type u32)
+  (sampler-made 0 :type u32)
+  (sampler-hits 0 :type u32)
+  (sampler-retired 0 :type u32)
+  (sampler-freed 0 :type u32)
   (refusal (rsxpair:make-texrefusal) :type rsxpair:texrefusal))
 
 (declaim (type texcache *texcache*))
 (defvar *texcache* (make-texcache))
 
-(defun present-mtl-texcache-reset ()
-  "forget every guest texture (the device was opened or closed)"
+(defun present-mtl-texcache-open (p)
+  "the device was opened: the texture and sampler caches start empty"
+  (declare (type present p))
   (let ((c *texcache*))
-    (setf (tc-count c) 0 (tc-next c) 0 (tc-uploads c) 0 (tc-hits c) 0)
+    (setf (tc-device c) (pr-device p)
+          (tc-count c) 0 (tc-next c) 0 (tc-uploads c) 0 (tc-hits c) 0
+          (tc-img-made c) 0 (tc-img-retired c) 0 (tc-img-freed c) 0 (tc-dummy-freed c) 0
+          (tc-sampler-count c) 0 (tc-sampler-next c) 0
+          (tc-sampler-made c) 0 (tc-sampler-hits c) 0
+          (tc-sampler-retired c) 0 (tc-sampler-freed c) 0)
     (rsxpair:texrefusal-reset (tc-refusal c))
-    (dotimes (i (present-textures)) (setf (aref (tc-address c) i) 0 (aref (tc-key c) i) 0
-                                          (aref (tc-image c) i) 0 (aref (tc-hash c) i) 0
-                                          (aref (tc-view c) i) 0 (aref (tc-view-image c) i) 0
-                                          (aref (tc-view-key c) i) 0 (aref (tc-view-format c) i) 0))
+    (dotimes (i (present-textures))
+      (setf (aref (tc-address c) i) 0 (aref (tc-key c) i) 0
+            (aref (tc-image c) i) 0 (aref (tc-hash c) i) 0
+            (aref (tc-view c) i) 0 (aref (tc-view-image c) i) 0
+            (aref (tc-view-key c) i) 0 (aref (tc-view-format c) i) 0))
+    (dotimes (i (present-samplers))
+      (setf (aref (tc-sampler-key c) i) 0 (aref (tc-sampler-handle c) i) 0))
     (rsxpair:rsxpair-dummy-reset)
+    (dotimes (i (present-units)) (setf (aref (tc-views c) i) 0 (aref (tc-samplers c) i) 0)))
+  nil)
+
+(defun present-mtl-texcache-close (p)
+  "the device is closing: free the cached samplers, views, images and dummy images; the counters
+   stay readable until the next open"
+  (declare (type present p))
+  (let ((c *texcache*))
+    (dotimes (i (tc-sampler-count c))
+      (let ((samp (aref (tc-sampler-handle c) i)))
+        (declare (type (unsigned-byte 64) samp))
+        (when (/= samp 0)
+          (host-mtlp-release samp)
+          (setf (tc-sampler-freed c) (+ (tc-sampler-freed c) 1))))
+      (setf (aref (tc-sampler-key c) i) 0 (aref (tc-sampler-handle c) i) 0))
+    (dotimes (i (present-textures))
+      (let ((view (aref (tc-view c) i)))
+        (declare (type (unsigned-byte 64) view))
+        (when (/= view 0)
+          (host-mtlp-release view)))
+      (setf (aref (tc-view c) i) 0 (aref (tc-view-image c) i) 0
+            (aref (tc-view-key c) i) 0 (aref (tc-view-format c) i) 0))
+    (dotimes (i (tc-count c))
+      (let ((image (aref (tc-image c) i)))
+        (declare (type u32 image))
+        (when (/= image 0)
+          (host-mtlp-image-free image)
+          (setf (tc-img-freed c) (+ (tc-img-freed c) 1))))
+      (setf (aref (tc-address c) i) 0 (aref (tc-key c) i) 0
+            (aref (tc-image c) i) 0 (aref (tc-hash c) i) 0
+            (aref (tc-checked c) i) 0))
+    (rsxpair:rsxpair-dummy-clear p)
+    (setf (tc-count c) 0 (tc-next c) 0 (tc-sampler-count c) 0 (tc-sampler-next c) 0
+          (tc-device c) 0)
     (dotimes (i (present-units)) (setf (aref (tc-views c) i) 0 (aref (tc-samplers c) i) 0)))
   nil)
 
@@ -193,6 +253,15 @@
            (when (= slot (tc-count c))
              (setf (tc-count c) (+ (tc-count c) 1)))
            (setf (tc-next c) (mod (+ slot 1) (present-textures)))
+           ;; the slot's old image may still be read by a frame in flight: retire it
+           (let ((old (aref (tc-image c) slot)))
+             (declare (type u32 old))
+             (when (/= old 0)
+               (if (= (present-retire-image p old) 1)
+                   (setf (tc-img-retired c) (+ (tc-img-retired c) 1))
+                   (progn
+                     (host-mtlp-image-free old)
+                     (setf (tc-img-freed c) (+ (tc-img-freed c) 1))))))
            ;; host-mtlp-texture takes layers before levels: array layers are the faces
            (let ((image (host-mtlp-texture (gfx-ref g texture u width) (gfx-ref g texture u height)
                                            (gfx-ref g texture u depth) faces
@@ -205,6 +274,7 @@
              (when (= image 0)
                (setf (aref (tc-address c) slot) 0 (aref (tc-key c) slot) 0)
                (return-from present-texture-image 0))
+             (setf (tc-img-made c) (+ (tc-img-made c) 1))
              (present-upload-entry p g u use image)
              (+ slot 1))))
         (otherwise 0)))))
@@ -212,11 +282,45 @@
 ;;; ---- views, samplers, and the draw's units --------------------------------------------------------
 
 (defun present-sampler (p g u)
-  "unit U's Metal sampler, made when new"
+  "unit U's Metal sampler, from the cache or made; a replaced sampler is retired"
   (declare (type present p) (type gfx g) (type u8 u))
-  (mtl-emit-sampler *present-arena* (pr-device p) g u))
+  (let* ((c *texcache*) (dev (pr-device p)) (key (present-sampler-key g u)))
+    (declare (type (unsigned-byte 64) dev key))
+    (when (/= (tc-device c) dev)
+      ;; a new device's cache starts empty: the old handles belonged to the old device
+      (setf (tc-sampler-count c) 0 (tc-sampler-next c) 0 (tc-device c) dev))
+    (dotimes (i (tc-sampler-count c))
+      (when (= (aref (tc-sampler-key c) i) key)
+        (setf (tc-sampler-hits c) (+ (tc-sampler-hits c) 1))
+        (return-from present-sampler (aref (tc-sampler-handle c) i))))
+    (let ((samp (mtl-emit-sampler *present-arena* dev g u)))
+      (declare (type (unsigned-byte 64) samp))
+      (when (= samp 0)
+        (return-from present-sampler 0))
+      (let ((slot 0))
+        (declare (type u32 slot))
+        (if (< (tc-sampler-count c) (present-samplers))
+            (progn
+              (setq slot (tc-sampler-count c))
+              (setf (tc-sampler-count c) (+ (tc-sampler-count c) 1)))
+            (progn
+              (setq slot (tc-sampler-next c))
+              (setf (tc-sampler-next c) (mod (+ slot 1) (present-samplers)))
+              (let ((old (aref (tc-sampler-handle c) slot)))
+                (declare (type (unsigned-byte 64) old))
+                (when (/= old 0)
+                  (if (= (present-retire-object p old) 1)
+                      (setf (tc-sampler-retired c) (+ (tc-sampler-retired c) 1))
+                      (progn
+                        (host-mtlp-wait)
+                        (host-mtlp-release old)
+                        (setf (tc-sampler-freed c) (+ (tc-sampler-freed c) 1))))))))
+        (setf (aref (tc-sampler-key c) slot) key
+              (aref (tc-sampler-handle c) slot) samp
+              (tc-sampler-made c) (+ (tc-sampler-made c) 1))
+        samp))))
 
-;;; the dummy of an unbound unit: rsxpair's policy over these three host hooks
+;;; the dummy of an unbound unit: rsxpair's policy over these four host hooks
 (defun rsxpair:rsxpair-dummy-image (p k depth cube layers)
   "a 1 x 1 Metal texture for some kind -> its image id"
   (declare (type present p) (type u32 k layers) (type u1 depth cube))
@@ -225,6 +329,14 @@
                      (if (= depth 1) (mtl-value MTLPixelFormatDepth16Unorm)
                          (mtl-value MTLPixelFormatRGBA8Unorm))
                      0))
+
+(defun rsxpair:rsxpair-dummy-free (p image)
+  "free dummy IMAGE at close"
+  (declare (type present p) (type u32 image))
+  (declare (ignore p))
+  (host-mtlp-image-free image)
+  (setf (tc-dummy-freed *texcache*) (+ (tc-dummy-freed *texcache*) 1))
+  nil)
 
 (defun rsxpair:rsxpair-dummy-upload (p image layers depth)
   "write the zero into each of IMAGE's faces"
@@ -282,6 +394,12 @@
                           (/= (aref (tc-view-image c) slot) image)
                           (/= (aref (tc-view-key c) slot) sw)
                           (/= (aref (tc-view-format c) slot) fmt))
+                  (let ((old (aref (tc-view c) slot)))
+                    (declare (type (unsigned-byte 64) old))
+                    (when (/= old 0)
+                      (unless (= (present-retire-object p old) 1)
+                        (host-mtlp-wait)
+                        (host-mtlp-release old))))
                   (setf (aref (tc-view c) slot)
                         (mtl-emit-texture-view *present-arena* (pr-device p)
                                                (host-mtlp-image-handle image)

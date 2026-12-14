@@ -34,9 +34,9 @@
     #:present-texture-kind #:present-texture-key #:present-texture-faces
     #:present-texture-shadow-p #:present-texture-bytes
     #:present-texture-control #:present-srgb-by-view #:present-swizzle-word
-    #:present-dummy #:rsxpair-dummy-reset
+    #:present-dummy #:rsxpair-dummy-reset #:rsxpair-dummy-clear
     #:rsxpair-cache-lookup #:rsxpair-level #:rsxpair-view-kind
-    #:rsxpair-dummy-image #:rsxpair-dummy-upload #:rsxpair-dummy-bind
+    #:rsxpair-dummy-image #:rsxpair-dummy-upload #:rsxpair-dummy-bind #:rsxpair-dummy-free
     #:present-host-block-bytes #:present-convert
     #:*present-vertex-offsets*
     #:rsxpair-format #:rsxpair-host-bytes #:rsxpair-transform #:rsxpair-convert
@@ -171,7 +171,7 @@
 ;;; shadow. The host parts are the pair's hooks: make the image, upload the zero, and give the
 ;;; value the argument table binds.
 
-(declaim (notinline rsxpair-dummy-image rsxpair-dummy-upload rsxpair-dummy-bind))
+(declaim (notinline rsxpair-dummy-image rsxpair-dummy-upload rsxpair-dummy-bind rsxpair-dummy-free))
 
 (defvar *rsxpair-dummy* (make-array 6 :element-type '(unsigned-byte 32) :initial-element 0)
   "one dummy image per texture kind, made on first use")
@@ -180,6 +180,21 @@
   "forget the dummy images (the device was opened or closed)"
   (dotimes (i 6) (setf (aref *rsxpair-dummy* i) 0))
   nil)
+
+(defun rsxpair-dummy-free (p image)
+  "free dummy IMAGE (the device is closing)"
+  (declare (type present p) (type u32 image))
+  (declare (ignore p image))
+  nil)
+
+(defun rsxpair-dummy-clear (p)
+  "free the dummy images and forget them"
+  (declare (type present p))
+  (dotimes (i 6)
+    (let ((image (aref *rsxpair-dummy* i)))
+      (declare (type u32 image))
+      (when (/= image 0) (rsxpair-dummy-free p image))))
+  (rsxpair-dummy-reset))
 
 (defun rsxpair-dummy-image (p k depth cube layers)
   "a 1 x 1 image for texture kind K -> its registry id, 0 for none"

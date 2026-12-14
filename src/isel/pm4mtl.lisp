@@ -114,21 +114,25 @@
 
 ;;; ---- compute -----------------------------------------------------------------------------------
 ;;; A kernel is the same path with no export: its program is translated from the CS registers, its
-;;; pipeline is cs_main, and its V#'s buffer is uploaded for the range the descriptor declares,
-;;; NUM_RECORDS times STRIDE, for a caller that reads the slice back. A range beyond
-;;; PM4MTL-CS-MAX is refused by name: the upload ring is not the place for a whole game buffer.
+;;; pipeline is cs_main, its V#'s buffer is uploaded for the range the descriptor declares,
+;;; NUM_RECORDS times STRIDE, and, when USER words 8 and 9 give a 32-bit base, the 4 KiB constant
+;;; bank is uploaded beside it. A range beyond PM4MTL-CS-MAX is refused by name: the upload ring is
+;;; not the place for a whole game buffer. The constant bank's SGPR pair is fixed at s[8:9] in this
+;;; slice, so an SMRD that names another base is refused by the translator.
 
 (defparameter *pm4mtl-csh* (isa.air:make-air-shader) "the compute stage's module under construction")
 (defparameter *pm4mtl-cs-user* (make-array 16 :element-type 'u32 :initial-element 0))
-(defparameter *pm4mtl-cs-table* 0 "the compute argument table: one buffer, no textures")
+(defparameter *pm4mtl-cs-table* 0 "the compute argument table: the V#'s buffer and the constant bank")
 (defvar *pm4mtl-cs-dev* 0 "the device the table belongs to: a reopened presenter makes another")
 (defparameter *pm4mtl-cs-max* (* 16 1024 1024)
   "the largest V# range one dispatch uploads: PS4-CS-DATA's ceiling for the same copy, in pm4vkwg")
+(defparameter *pm4mtl-cs-cbank-bytes* 4096 "the constant bank slice a dispatch uploads from USER 8")
 (defvar *pm4mtl-cs-size* 0 "the last kernel's uploaded byte range")
 (defvar *pm4mtl-cs-reason* 0
   "why the last kernel did not run: 1 no program, 2 an instruction was refused, 3 the module did
    not finish, 4 the library or the pipeline did not build, 5 no argument table, 6 the V#'s byte
-   range is empty, malformed or beyond PM4MTL-CS-MAX, 7 the upload ring has no room; 0 when it ran")
+   range is empty, malformed or beyond PM4MTL-CS-MAX, 7 the upload ring has no room, 8 the constant
+   bank's upload has no room; 0 when it ran")
 
 (defun pm4mtl-cs-range (user)
   "the byte range of the V# in USER: word 2's NUM_RECORDS times word 1's STRIDE -> its bytes, or 0
@@ -144,13 +148,16 @@
 
 (defun pm4mtl-compute (p at user gx gy gz)
   "the kernel at AT, its sixteen user SGPR words USER, over GX x GY x GZ groups of 8 x 8: the V#'s
-   buffer (word 0 its base, word 1 its stride, word 2 its NUM_RECORDS) uploaded and bound -> the
-   upload offset of its range, which PRESENT-UPLOAD-LOCAL reads back, or #xFFFFFFFF when it did not
-   run (the reason is in *PM4MTL-CS-REASON*, the last range in *PM4MTL-CS-SIZE*)"
+   buffer (word 0 its base, word 1 its stride, word 2 its NUM_RECORDS) and, when USER word 8
+   gives a 32-bit base, the 4 KiB constant bank uploaded and bound -> the upload offset of the V#'s
+   range, which
+   PRESENT-UPLOAD-LOCAL reads back, or #xFFFFFFFF when it did not run (the reason is in
+   *PM4MTL-CS-REASON*, the last range in *PM4MTL-CS-SIZE*)"
   (declare (type present p) (type u32 at gx gy gz) (type (simple-array u32 (16)) user))
-  (let ((n (isel:ps4-program at *pm4mtl-words*)) (sh *pm4mtl-csh*) (bank 0) (len 0)
-        (pipe 0) (base 0) (blk 0) (bytes 0))
-    (declare (type u32 n len bank blk bytes) (type u64 pipe base) (type isa.air:air-shader sh))
+  (let ((n (isel:ps4-program at *pm4mtl-words*)) (sh *pm4mtl-csh*) (bank 0) (cbank 0) (len 0)
+        (pipe 0) (base 0) (cbase 0) (blk 0) (cblk 0) (bytes 0))
+    (declare (type u32 n len bank cbank cbase blk cblk bytes)
+             (type u64 pipe base) (type isa.air:air-shader sh))
     (setq *pm4mtl-cs-reason* 0 *pm4mtl-cs-size* 0)
     (when (= n 0)
       (setq *pm4mtl-cs-reason* 1)
@@ -159,14 +166,21 @@
     (when (= bytes 0)
       (setq *pm4mtl-cs-reason* 6)
       (return-from pm4mtl-compute #xFFFFFFFF))
+    ;; USER words 8 and 9 are the constant bank's base: a low word alone is a bank this slice
+    ;; uploads, a zero or 64-bit base is no bank, and an SMRD that needs one is refused
+    (setq cbase (aref user 8))
     (dotimes (i 16) (setf (aref isel:*gcnair-user* i) (aref user i)))
     (isa.air::ais-begin-compute sh)
     (setq bank (isa.air::ais-add-param sh isa.air::+ap-buf-dev-rw+ isa.air::+aty-ptr-i32-dev+ 0 0))
+    (when (and (/= cbase 0) (= (aref user 9) 0))
+      (setq cbank (isa.air::ais-add-param sh isa.air::+ap-buf-dev-rw+ isa.air::+aty-ptr-i32-dev+ 1 0)))
     ;; stage 2 is compute: no export, and the translator takes the store this kernel makes
-    (when (/= (isel:gcn-air-program sh *pm4mtl-words* n 2 bank
-                                    isa.air::+aty-i32+ isa.air::+aty-ptr-i32-dev+) 0)
-      (setq *pm4mtl-cs-reason* 2)
-      (return-from pm4mtl-compute #xFFFFFFFF))
+    (let ((r (isel:gcn-air-program sh *pm4mtl-words* n 2 bank
+                                   isa.air::+aty-i32+ isa.air::+aty-ptr-i32-dev+ 1 cbank 4)))
+      (declare (type u32 r))
+      (when (/= r 0)
+        (setq *pm4mtl-cs-reason* 2 *pm4mtl-refused* isel:*gcnair-refused*)
+        (return-from pm4mtl-compute #xFFFFFFFF)))
     (setq len (isa.air::ais-finish sh))
     (when (= len 0)
       (setq *pm4mtl-cs-reason* 3)
@@ -176,7 +190,7 @@
       (setq *pm4mtl-cs-reason* 4)
       (return-from pm4mtl-compute #xFFFFFFFF))
     (unless (and (/= *pm4mtl-cs-table* 0) (= *pm4mtl-cs-dev* (pr-device p)))
-      (setq *pm4mtl-cs-table* (host-mtlp-argument-table 1 0)
+      (setq *pm4mtl-cs-table* (host-mtlp-argument-table 2 0)
             *pm4mtl-cs-dev* (pr-device p)))
     (when (= *pm4mtl-cs-table* 0)
       (setq *pm4mtl-cs-reason* 5)
@@ -191,6 +205,21 @@
     (host-mtlp-put-guest (present-upload-local p blk) base bytes 0)
     (setf (pr-upload p) (+ blk bytes)
           *pm4mtl-cs-size* bytes)
+    ;; the constant bank, from the 32-bit base in USER word 8, at argument-table slot 1. Without
+    ;; one the slot takes the V#'s address: the module has no second parameter to read it
+    (unless (= cbank 0)
+      (present-upload-room p *pm4mtl-cs-cbank-bytes*)
+      (setq cblk (present-align p))
+      (when (> (+ cblk *pm4mtl-cs-cbank-bytes*) (pr-upload-size p))
+        (setq *pm4mtl-cs-reason* 8)
+        (return-from pm4mtl-compute #xFFFFFFFF))
+      (host-mtlp-put-guest (present-upload-local p cblk) cbase *pm4mtl-cs-cbank-bytes* 0)
+      (setf (pr-upload p) (+ cblk *pm4mtl-cs-cbank-bytes*)))
+    (host-mtlp-compute-address
+     *pm4mtl-cs-table* 1
+     (if (= cbank 0)
+         (+ (present-upload-buffer-of p blk) (present-upload-local p blk))
+         (+ (present-upload-buffer-of p cblk) (present-upload-local p cblk))))
     (present-dispatch p pipe *pm4mtl-cs-table* blk 0 0 0 gx gy gz)
     blk))
 

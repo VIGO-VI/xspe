@@ -20,7 +20,7 @@
   (:import-from :rsxpair
     #:present-vertex-input #:present-vertex-cache-reset
     #:present-texture-kind #:present-texture-key #:present-texture-faces
-    #:present-texture-shadow-p #:present-texture-bytes #:present-texture-hash
+    #:present-texture-shadow-p #:present-texture-bytes
     #:present-texture-control #:present-srgb-by-view
     #:present-host-block-bytes #:present-convert #:present-display-address)
   (:export

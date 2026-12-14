@@ -4,6 +4,7 @@
 (in-package :present)
 
 (defmacro present-ds-states () 256)
+(defmacro present-retired-images () 1024)
 
 (define-present-state
   (queue 0 :type u64)
@@ -27,6 +28,11 @@
    :type (simple-array (unsigned-byte 64) (1024)))
   (pipe-retired-2-count 0 :type u32)
   (retired-released 0 :type u32)
+  ;; retired texture images: freed once the frames in flight are done, counted in images-released
+  (img-retired (make-array (present-retired-images) :element-type 'u32 :initial-element 0)
+   :type (simple-array u32 (1024)))
+  (img-retired-count 0 :type u32)
+  (images-released 0 :type u32)
   ;; depth-stencil state cache (Metal separates MTLDepthStencilState from PSO)
   (ds-key (make-array 256 :element-type '(unsigned-byte 64) :initial-element 0)
    :type (simple-array (unsigned-byte 64) (256)))

@@ -163,6 +163,30 @@
           ,@(when (find-package :isa.rdna) '((define-rdna-walk-salu)))))
 (define-amd-walk-salu)
 
+(defun gcn-operand-kind (src half isa literal)
+  "SRC's kind and value, packed: the kind in the high 32 bits (0 VGPR, 1 SGPR, 2 constant, 3 VCCZ,
+   4 EXECZ, 5 SCC), the value in the low 32 (a register number, or a constant's bits). HALF 1 is the
+   high dword of a 64-bit operand. No cons: this runs in the static subset"
+  (declare (type u32 src half isa literal) (type u64 k))
+  (cond ((>= src 256) (logior (ash 0 32) (- src 256)))
+        ((and (= src 125) (= half 0))                       ; RDNA: SGPR_NULL
+         (amd-isa-case isa (logior (ash 2 32) 0) (logior (ash 1 32) 125)))
+        ((< src 128) (logior (ash 1 32) (+ src half)))
+        ((= half 1) (logior (ash 2 32) (if (and (>= src 193) (<= src 208)) #xFFFFFFFF 0)))
+        ((= src 128) (logior (ash 2 32) 0))
+        ((<= src 192) (logior (ash 2 32) (- src 128)))
+        ((<= src 208) (logior (ash 2 32) (wrap 32 (- 192 src))))
+        ((and (>= src 240) (<= src 247))
+         (logior (ash 2 32)
+                 (case src (240 #x3F000000) (241 #xBF000000) (242 #x3F800000) (243 #xBF800000)
+                          (244 #x40000000) (245 #xC0000000) (246 #x40800000) (otherwise #xC0800000))))
+        ((= src 251) (ash 3 32))
+        ((= src 252) (ash 4 32))
+        ((= src 248) (logior (ash 2 32) (amd-isa-case isa 0 #x3E22F983)))   ; RDNA: 1/(2 pi)
+        ((= src 253) (ash 5 32))
+        ((= src 255) (logior (ash 2 32) literal))
+        (t (logior (ash 2 32) 0))))
+
 (defun gcn-src-field (isa fmt lo hi literal i)
   "the operand number of source I of an instruction of family FMT, its words LO and HI and its
    LITERAL: the reading a back end does before it decides what the operand means"

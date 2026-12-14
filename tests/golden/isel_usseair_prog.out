@@ -1,4 +1,5 @@
 usseairt: steps 4 refused 0 why 0 module 2653
 out words set 4 exported 1
+usseairt fragment colour: steps 4 refused 0 module 2637 out words 4 pa words 4
 usseairt fragment: steps 4 refused 0 module 2317 pa words set 4 literal #x3F800000
 [exit 0]

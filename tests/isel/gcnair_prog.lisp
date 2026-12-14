@@ -37,8 +37,8 @@
       (when (and (< (length covered) 3)
                  (or (string= fmt "VOP1") (string= fmt "VOP2"))
                  (let ((t2 (find name (gcn-air-tilings) :key #'first :test #'eq)))
-                   (and t2 (third t2) (consp (fourth t2))
-                        (not (eq (car (fourth t2)) :leaf)))))
+                   ;; a copy's plan is a leaf at no cost: this test wants an operation
+                   (and t2 (third t2) (> (third t2) 0) (consp (fourth t2)))))
         (if (string= fmt "VOP1")
             (setf (aref words (length covered)) (prog-vop1 (isa.gcn::gcno-opcode o) 1 256))
             (when (string= fmt "VOP2")

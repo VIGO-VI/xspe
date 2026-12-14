@@ -43,6 +43,19 @@
   (defvar *gcnair-tilings* nil)
   (defvar *gcnair-proofs* nil)
 
+  (defun gcn-air-copy-p (sem)
+    "SEM's whole value write is one source register's value, (GCN-D (GCN-S N)): a copy, not a
+     compare (which writes SCC) and not a legacy MAC, whose description is (GCN-D (GCN-S 0))
+     although the hardware reads the destination (D = D * S0 + S1), so covering it would silently
+     drop the multiply-accumulate until tools/gcngen/sem.c carries the erratum"
+    (let ((b (isa.gcn:gcns-body sem)))
+      (and (consp b) (null (cdr b)) (consp (car b))
+           (eq (car (car b)) 'isa.gcn::gcn-d)
+           (let ((v (second (car b))))
+             (and (consp v) (null (cddr v)) (eq (car v) 'isa.gcn::gcn-s)
+                  (integerp (second v))
+                  (not (eq (isa.gcn:gcns-name sem) 'isa.gcn::v_mac_legacy_f32)))))))
+
   (defun gcn-air-compute ()
     "the proved coverings and the proofs. The superoptimizer is off here: its snip makes a masked
      shift count a free variable, and a free count is what a bounded evaluator cannot carry (the
@@ -58,22 +71,36 @@
                                                 (declare (ignore k))
                                                 (values p b a)))
                                             (gcn-air-host kind) kind))))
-                (when (and x (second x) (not (eq (car (third x)) :leaf)))
-                  (let* ((back (mapcar #'cons (fourth x) (fifth x)))
-                         (plan (sublis-leaves back (third x)))
-                         (host (catch 'unprovable
-                                 (host-plan-expr (leaves-back plan (mapcar #'cons sources params))
-                                                 (gcn-air-host kind))))
-                         (r (if (eq (car host) :unsupported)
-                                host
-                                (prove-same body host :fields (mapcar (lambda (p) (cons p 32)) params)))))
-                    (if (eq (car r) :proved)
-                        (progn
-                          (push (list (isa.gcn:gcns-name sem) r) proofs)
-                          (push (list (isa.gcn:gcns-name sem) kind (second x)
-                                      (sublis back (plan-ssa-kinds (third x))) plan)
-                                out))
-                        (push (list (isa.gcn:gcns-name sem) kind nil nil nil) out))))))))))))
+                (when (and x (second x))
+                  (let ((back (mapcar #'cons (fourth x) (fifth x))))
+                    (if (and (consp (third x)) (eq (car (third x)) :leaf))
+                        ;; a copy: the plan is the source itself, at no cost, and the check is
+                        ;; that the described body IS that source and nothing else
+                        (if (gcn-air-copy-p sem)
+                            (let ((plan (list (list :leaf
+                                                    (list :s (or (position (second (third x))
+                                                                           (fourth x) :test #'equal)
+                                                                 0))))))
+                              (push (list (isa.gcn:gcns-name sem)
+                                          (list :proved :lemma "identity: the value is its source"))
+                                    proofs)
+                              (push (list (isa.gcn:gcns-name sem) kind 0 plan plan) out))
+                            (push (list (isa.gcn:gcns-name sem) kind nil nil nil) out))
+                        (let* ((plan (sublis-leaves back (third x)))
+                               (host (catch 'unprovable
+                                       (host-plan-expr (leaves-back plan (mapcar #'cons sources params))
+                                                       (gcn-air-host kind))))
+                               (r (if (and (consp host) (eq (car host) :unsupported))
+                                      host
+                                      (prove-same body host
+                                                  :fields (mapcar (lambda (p) (cons p 32)) params)))))
+                          (if (eq (car r) :proved)
+                              (progn
+                                (push (list (isa.gcn:gcns-name sem) r) proofs)
+                                (push (list (isa.gcn:gcns-name sem) kind (second x)
+                                            (sublis back (plan-ssa-kinds (third x))) plan)
+                                      out))
+                              (push (list (isa.gcn:gcns-name sem) kind nil nil nil) out))))))))))))))
 
   (defun gcn-air-tilings ()
     "for each 32-bit GCN opcode with a value write: (name kind cost ssa plan), cost nil when no

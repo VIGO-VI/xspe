@@ -43,8 +43,8 @@
     #:rsxpair-put32 #:rsxpair-put-constants #:rsxpair-copy-strided
     #:rsxpair-constant-format #:rsxpair-vertex-mode
     #:rsxpair-srgb-source #:rsxpair-srgb-format #:rsxpair-texture-channel #:rsxpair-srgb-channel
-    #:rsxpair-texture-convert #:rsxpair-shade-debug #:present-key
-    #:present-display-address
+    #:rsxpair-texture-convert #:rsxpair-shade-debug
+    #:present-display-address #:present-texture-remap
     #:present-rsx-draw #:present-rsx-flip #:present-rsx-sync
     #:rsxpair-present-status-suffix
     #:*rsxpair-vfmt-code* #:*rsxpair-vfmt-host*
@@ -281,29 +281,14 @@
   "the host's shade debug byte for the RSX shade key (0: none)"
   0)
 
-(defun present-key (key rsx)
-  "the parts of the RSX state that change the translated code"
-  (declare (type isel:rsx-shade-key key) (type rsx rsx))
+(defun present-texture-remap (rsx u)
+  "unit U's four canonical swizzle codes packed 3 bits each (r + g<<3 + b<<6 + a<<9)"
+  (declare (type rsx rsx) (type u8 u))
   (let ((g (rsx-gfx rsx)))
-    (setf (isel:rsk-output-mask key) (mreg NV4097_SET_VERTEX_ATTRIB_OUTPUT_MASK)
-          (isel:rsk-clip-control key) (mreg NV4097_SET_USER_CLIP_PLANE_CONTROL)
-          (isel:rsk-shader-control key) (mreg NV4097_SET_SHADER_CONTROL)
-          (isel:rsk-two-side key) (if (= (mreg NV4097_SET_TWO_SIDE_LIGHT_EN) 0) 0 1)
-          (isel:rsk-flat key) (if (= (gfx-ref g raster shade-model) (gfx-code shade-model flat)) 1 0)
-          (isel:rsk-targets key) (max 1 (min 4 (gfx-ref g color-target count)))
-          (isel:rsk-alpha-test key) (gfx-ref g alpha-test enable)
-          (isel:rsk-alpha-func key) (gfx-ref g alpha-test compare)
-          (isel:rsk-window-origin key) (ldb (byte 4 12) (mreg NV4097_SET_SHADER_WINDOW))
-          (isel:rsk-debug key) (rsxpair-shade-debug))
-    (when (> (isel:rsk-window-origin key) 1) (setf (isel:rsk-window-origin key) 1))
-    (dotimes (i 10) (setf (aref (isel:rsk-texcoord-control key) i) (mreg NV4097_SET_TEX_COORD_CONTROL i)))
-    (dotimes (i 16)
-      (setf (aref (isel:rsk-tex-kind key) i) (present-texture-kind rsx i)
-            (aref (isel:rsk-tex-control key) i) (present-texture-control rsx i)
-            (aref (isel:rsk-tex-size key) i) (logior (gfx-ref g texture i width)
-                                                     (ash (gfx-ref g texture i height) 16))))
-    (dotimes (i 4) (setf (aref (isel:rsk-vtex-kind key) i) (present-texture-kind rsx (+ 16 i))))
-    nil))
+    (logior (ldb (byte 3 0) (gfx-ref g texture u swizzle-r))
+            (ash (ldb (byte 3 0) (gfx-ref g texture u swizzle-g)) 3)
+            (ash (ldb (byte 3 0) (gfx-ref g texture u swizzle-b)) 6)
+            (ash (ldb (byte 3 0) (gfx-ref g texture u swizzle-a)) 9))))
 
 (defun present-display-address (rsx)
   "the guest address of the display buffer of the last flip"

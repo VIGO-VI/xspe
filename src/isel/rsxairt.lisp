@@ -422,7 +422,7 @@
               (let ((kind (rsx-air-fp-kind-of i)))
                 (when (or (= kind *rsx-air-k-tex*) (= kind *rsx-air-k-txp*) (= kind *rsx-air-k-txd*))
                   (let* ((unit (ldb (byte 4 113) insn))
-                         (tk (aref (isel:rsk-tex-kind (rsr-key rs)) unit))
+                         (tk (aref (isel::rsk-tex-kind (rsr-key rs)) unit))
                          (dim (rsx-air-kind-dim tk))
                          (iface (isa.air::ash-iface (rsr-sh rs))))
                     (setf (sif-sampler-used iface) (logior (sif-sampler-used iface) (ash 1 unit))

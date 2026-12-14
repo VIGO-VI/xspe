@@ -1,2 +1,2 @@
-pm4 cbank dword0=#xDEADBEEF sentinel=#xAABBCCDD range=128 reason=0 translator=0
+pm4 cbank dword0=#xDEADBEEF sentinel=#xAABBCCDD range=128 imported=1 cbank-imported=1 reason=0 translator=0
 pm4 cbank refused=1 reason=2 translator=5 range=0

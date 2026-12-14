@@ -23,7 +23,8 @@
   (:export #:pm4mtl-draw #:pm4mtl-compute #:*pm4mtl-cs-reason* #:*pm4mtl-cs-size* #:*pm4mtl-stage* #:*pm4mtl-reason* #:*pm4mtl-refused*
            #:*pm4mtl-refused-at* #:*pm4mtl-read-n* #:*pm4mtl-cs-samp-made* #:*pm4mtl-cs-samp-hits*
            #:*pm4mtl-cs-samp-retired* #:*pm4mtl-cs-samp-freed* #:*pm4mtl-cs-tex-made* #:*pm4mtl-cs-tex-hits*
-           #:*pm4mtl-cs-tex-retired* #:*pm4mtl-cs-tex-freed*))
+           #:*pm4mtl-cs-tex-retired* #:*pm4mtl-cs-tex-freed* #:*pm4mtl-cs-imported* #:*pm4mtl-cs-cbank-imported*
+           #:*pm4mtl-cs-imports* #:*pm4mtl-cs-copies*))
 
 (in-package :pm4mtl)
 
@@ -116,11 +117,14 @@
 
 ;;; ---- compute -----------------------------------------------------------------------------------
 ;;; A kernel is the same path with no export: its program is translated from the CS registers, its
-;;; pipeline is cs_main, its V#'s buffer is uploaded for the range the descriptor declares,
+;;; pipeline is cs_main, its V#'s buffer is bound for the range the descriptor declares,
 ;;; NUM_RECORDS times STRIDE, and, when USER words 8 and 9 give a 32-bit base, the 4 KiB constant
-;;; bank is uploaded beside it. A range beyond PM4MTL-CS-MAX is refused by name: the upload ring is
-;;; not the place for a whole game buffer. The constant bank's SGPR pair is fixed at s[8:9] in this
-;;; slice, so an SMRD that names another base is refused by the translator.
+;;; bank is bound beside it. The Metal buffer plan (:mtl guest-up) imports a flat guest range in
+;;; place through a no-copy MTLBuffer where the contiguous/pinned fact holds, and falls back to an
+;;; upload-ring copy otherwise or when the host refuses the range. A range beyond PM4MTL-CS-MAX is
+;;; refused by name: the upload ring is not the place for a whole game buffer. The constant bank's
+;;; SGPR pair is fixed at s[8:9] in this slice, so an SMRD that names another base is refused by the
+;;; translator.
 
 (defparameter *pm4mtl-csh* (isa.air:make-air-shader) "the compute stage's module under construction")
 (defparameter *pm4mtl-cs-user* (make-array 16 :element-type 'u32 :initial-element 0))
@@ -155,6 +159,10 @@
 (defvar *pm4mtl-cs-samp-retired* 0 "compute samplers retired for release after the frames in flight")
 (defvar *pm4mtl-cs-samp-freed* 0 "compute samplers released when the presenter closed")
 (defvar *pm4mtl-cs-size* 0 "the last kernel's uploaded byte range")
+(defvar *pm4mtl-cs-imported* 0 "1 when the last dispatch bound the V#'s guest buffer in place")
+(defvar *pm4mtl-cs-cbank-imported* 0 "1 when the last dispatch bound its constant bank in place")
+(defvar *pm4mtl-cs-imports* 0 "guest ranges imported in place")
+(defvar *pm4mtl-cs-copies* 0 "V# ranges copied into the upload ring")
 (defvar *pm4mtl-cs-reason* 0
   "why the last kernel did not run: 1 no program, 2 an instruction was refused, 3 the module did
    not finish, 4 the library or the pipeline did not build, 5 no argument table, 6 the V#'s byte
@@ -200,7 +208,9 @@
         *pm4mtl-cs-texvalid* 0
         *pm4mtl-cs-samp-made* 0 *pm4mtl-cs-samp-hits* 0 *pm4mtl-cs-samp-retired* 0
         *pm4mtl-cs-samp-freed* 0 *pm4mtl-cs-tex-made* 0 *pm4mtl-cs-tex-hits* 0
-        *pm4mtl-cs-tex-retired* 0 *pm4mtl-cs-tex-freed* 0)
+        *pm4mtl-cs-tex-retired* 0 *pm4mtl-cs-tex-freed* 0
+        *pm4mtl-cs-imported* 0 *pm4mtl-cs-cbank-imported* 0
+        *pm4mtl-cs-imports* 0 *pm4mtl-cs-copies* 0)
   nil)
 
 (defun present-gpu-close (p)
@@ -217,7 +227,8 @@
     (setq *pm4mtl-cs-tex-freed* (+ *pm4mtl-cs-tex-freed* 1)))
   (setq *pm4mtl-cs-samp* 0 *pm4mtl-cs-sampdev* 0 *pm4mtl-cs-sampvalid* 0
         *pm4mtl-cs-tex* 0 *pm4mtl-cs-texh* 0 *pm4mtl-cs-texdev* 0 *pm4mtl-cs-texhash* 0
-        *pm4mtl-cs-texvalid* 0)
+        *pm4mtl-cs-texvalid* 0
+        *pm4mtl-cs-imported* 0 *pm4mtl-cs-cbank-imported* 0)
   nil)
 
 (defun pm4mtl-cs-range (user)
@@ -243,11 +254,12 @@
   (let ((n (isel:ps4-program at *pm4mtl-words*)) (sh *pm4mtl-csh*) (bank 0) (cbank 0) (len 0)
         (pipe 0) (base 0) (cbase 0) (blk 0) (cblk 0) (bytes 0)
         (has-tex 0) (tex-kind 0) (tbank 0) (tsample 0) (sbank 0) (samp 0) (tex 0) (texh 0)
-        (tcode 0) (tmtl 0) (tw 0) (th 0) (tb 0) (taddr 0) (tblk 0) (texkey-same 1) (thash 0))
+        (tcode 0) (tmtl 0) (tw 0) (th 0) (tb 0) (taddr 0) (tblk 0) (texkey-same 1) (thash 0)
+        (vaddr 0) (caddr 0))
     (declare (type u32 n len bank cbank cbase blk cblk bytes has-tex tex-kind tbank tsample sbank
                    tex tcode tmtl tw th tb taddr tblk texkey-same)
-             (type u64 pipe base texh samp thash) (type isa.air:air-shader sh))
-    (setq *pm4mtl-cs-reason* 0 *pm4mtl-cs-size* 0)
+             (type u64 pipe base texh samp thash vaddr caddr) (type isa.air:air-shader sh))
+    (setq *pm4mtl-cs-reason* 0 *pm4mtl-cs-size* 0 *pm4mtl-cs-imported* 0 *pm4mtl-cs-cbank-imported* 0)
     (when (= n 0)
       (setq *pm4mtl-cs-reason* 1)
       (return-from pm4mtl-compute #xFFFFFFFF))
@@ -306,30 +318,41 @@
       (setq *pm4mtl-cs-reason* 5)
       (return-from pm4mtl-compute #xFFFFFFFF))
     (present-frame p)
-    (present-upload-room p bytes)
-    (setq blk (present-align p))
-    (when (> (+ blk bytes) (pr-upload-size p))
-      (setq *pm4mtl-cs-reason* 7)
-      (return-from pm4mtl-compute #xFFFFFFFF))
     (setq base (aref user 0))   ; the V#'s base is its first word; word 1 holds the stride
-    (host-mtlp-put-guest (present-upload-local p blk) base bytes 0)
-    (setf (pr-upload p) (+ blk bytes)
-          *pm4mtl-cs-size* bytes)
+    (setq vaddr (present-guest-import-address base bytes))
+    (when (/= vaddr 0)
+      (setq *pm4mtl-cs-size* bytes *pm4mtl-cs-imported* 1
+            *pm4mtl-cs-imports* (+ *pm4mtl-cs-imports* 1)))
+    (when (= vaddr 0)
+      (present-upload-room p bytes)
+      (setq blk (present-align p))
+      (when (> (+ blk bytes) (pr-upload-size p))
+        (setq *pm4mtl-cs-reason* 7)
+        (return-from pm4mtl-compute #xFFFFFFFF))
+      (host-mtlp-put-guest (present-upload-local p blk) base bytes 0)
+      (setf (pr-upload p) (+ blk bytes)
+            *pm4mtl-cs-size* bytes
+            *pm4mtl-cs-copies* (+ *pm4mtl-cs-copies* 1))
+      (setq vaddr (+ (present-upload-buffer-of p blk) (present-upload-local p blk))))
     ;; the constant bank, from the 32-bit base in USER word 8, at argument-table slot 1. Without
     ;; one the slot takes the V#'s address: the module has no second parameter to read it
     (unless (= cbank 0)
-      (present-upload-room p *pm4mtl-cs-cbank-bytes*)
-      (setq cblk (present-align p))
-      (when (> (+ cblk *pm4mtl-cs-cbank-bytes*) (pr-upload-size p))
-        (setq *pm4mtl-cs-reason* 8)
-        (return-from pm4mtl-compute #xFFFFFFFF))
-      (host-mtlp-put-guest (present-upload-local p cblk) cbase *pm4mtl-cs-cbank-bytes* 0)
-      (setf (pr-upload p) (+ cblk *pm4mtl-cs-cbank-bytes*)))
+      (setq caddr (present-guest-import-address cbase *pm4mtl-cs-cbank-bytes*))
+      (when (/= caddr 0)
+        (setq *pm4mtl-cs-cbank-imported* 1
+              *pm4mtl-cs-imports* (+ *pm4mtl-cs-imports* 1)))
+      (when (= caddr 0)
+        (present-upload-room p *pm4mtl-cs-cbank-bytes*)
+        (setq cblk (present-align p))
+        (when (> (+ cblk *pm4mtl-cs-cbank-bytes*) (pr-upload-size p))
+          (setq *pm4mtl-cs-reason* 8)
+          (return-from pm4mtl-compute #xFFFFFFFF))
+        (host-mtlp-put-guest (present-upload-local p cblk) cbase *pm4mtl-cs-cbank-bytes* 0)
+        (setf (pr-upload p) (+ cblk *pm4mtl-cs-cbank-bytes*))
+        (setq caddr (+ (present-upload-buffer-of p cblk) (present-upload-local p cblk)))))
     (host-mtlp-compute-address
      *pm4mtl-cs-table* 1
-     (if (= cbank 0)
-         (+ (present-upload-buffer-of p blk) (present-upload-local p blk))
-         (+ (present-upload-buffer-of p cblk) (present-upload-local p cblk))))
+     (if (= cbank 0) vaddr caddr))
     ;; the T# at USER 8..15 and the S# at USER 4..7: their gfx units, a Metal texture of the T#'s
     ;; format, and a sampler. The texture is cached by the T#'s eight words and the hash of its
     ;; guest bytes: a later dispatch of the same T# reads what an earlier one wrote, and a changed
@@ -397,7 +420,11 @@
                   *pm4mtl-cs-texdev* (pr-device p) *pm4mtl-cs-texvalid* 1
                   *pm4mtl-cs-texhash* thash
                   *pm4mtl-cs-tex-made* (+ *pm4mtl-cs-tex-made* 1)))))
-    (present-dispatch p pipe *pm4mtl-cs-table* blk texh 0 0 gx gy gz)
+    (present-dispatch-address p pipe *pm4mtl-cs-table* vaddr texh 0 0 gx gy gz)
+    (when (or (= *pm4mtl-cs-imported* 1) (= *pm4mtl-cs-cbank-imported* 1))
+      ;; an import has no snapshot: the CPU waits for this submission before writing guest memory
+      ;; again (the buffer plan's :wait-before-cpu-write)
+      (present-flush p))
     blk))
 
 (defun pm4pair:present-ps4-dispatch (lvp)

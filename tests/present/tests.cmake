@@ -777,6 +777,8 @@ endif()
 xspe_mtl_pinned(present_mtl_pinned spec)
 xspe_eval_test(present_mtl_trace ${XSPE_CORE} ${present_t}/mtlvfmt.lisp ${XSPE_AIR} ${present_mtl_pinned} ${XSPE_PRESENT_MTL}
     ${present_t}/mtltrace.lisp)
+xspe_eval_test(present_mtl_plan ${XSPE_CORE} ${present_t}/mtlvfmt.lisp ${XSPE_AIR} ${present_mtl_pinned} ${XSPE_PRESENT_MTL}
+    ${present_t}/mtlplan.lisp)
 if(APPLE AND xspe_mtl_probe_ok)
     add_test(NAME present_mtl_gpu
         COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/present_mtl_gpu.rsp -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}

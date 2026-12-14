@@ -35,7 +35,8 @@ the budget where it cannot. No shortfall in silence.
 
 ## If you read the reference
 
-You carry the taint for that topic. Another clean maintainer reviews it, or the project does not add it.
+You saw the reference, so you cannot review this topic. Another clean maintainer reviews it, or the project does
+not add it.
 
 ## The record
 

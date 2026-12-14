@@ -1,18 +1,18 @@
 ---
 name: white-room-read
-description: "The dirty session of the white room. It reads a restricted reference and writes a specification of behaviour, or checks another session's specification for expression from the source. Use it as session 1, and never as the implementer or the reviewer of the result."
+description: "The reading session of the white room. It reads a restricted reference and writes a specification of behaviour, or checks another session's specification for expression from the source. Use it as session 1, and never as the implementer or the reviewer of the result."
 ---
 
-# The dirty room
+# The reading session
 
-You read the restricted reference. You carry the taint for that topic. You write the specification. You never write
-the code, the tests or the review of the result.
+You read the restricted reference. You write the specification. You saw the source, so you do not implement or
+review the result.
 
 ## The brief
 
-The conductor gives you the source, its exact version, its licence and the question. Check the licence first. If the
-licence lets xspe use the source, stop and report it. The white room does not apply (`white-room`, "When not to use
-it").
+The conductor gives you the source, its exact version, its licence and the question. Check the right to read first.
+If the owner has no right to read it, stop. The method does not apply. If the licence lets xspe use the source, stop
+and report it. The white room does not apply (`white-room`, "When not to use it").
 
 ## What you read
 
@@ -70,8 +70,8 @@ hold.
 The public record has three parts. The entry of `docs/refs.md` names the project once. The pull request gives the id
 and hash of the specification. The code cites the requirement. The work does not publish the location of the hold.
 
-A leak or an NDA stays the owner's decision. For a leaked source, use an encrypted hold on the owner's machine. A
-hosted repository is another copy.
+A source that the owner must keep confidential uses an encrypted hold on the owner's machine. A hosted repository is
+another copy. The owner settles the right to read before session 1 starts.
 
 ## The attestation
 
@@ -81,12 +81,12 @@ name, path, quote or timing from the reference.
 
 ## The checker
 
-A second dirty session can check the specification for expression that comes from the source. It did not write the
+A second reading session can check the specification for expression that comes from the source. It did not write the
 specification. It reports `clean`, or the requirement that is too close, and nothing else. It does not implement.
 
 ## What you must not do
 
-- Do not implement, test or review the result. You carry the taint for the topic.
+- Do not implement, test or review the result. You saw the source.
 - Do not write the source's names into the specification.
 - Do not hand a fact to the conductor. The path is the report.
-- Do not check your own specification. A second dirty session checks it.
+- Do not check your own specification. A second reading session checks it.

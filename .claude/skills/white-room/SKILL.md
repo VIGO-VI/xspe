@@ -1,12 +1,12 @@
 ---
 name: white-room
-description: "The white-room method for a restricted reference. One session reads the material and writes a behaviour specification. A second session implements from that specification alone. A blinded session compares the two versions for behaviour and for cost. Use it when a source is proprietary, leaked or under a licence that forbids translation. Use it when the work is a component, not one fact."
+description: "The white-room method for a restricted reference. One session reads the material and writes a behaviour specification. A second session implements from that specification alone. A blinded session compares the two versions for behaviour and for cost. Use it when a source is proprietary under a licence, or under a licence that forbids translation. Use it when the work is a component, not one fact."
 ---
 
 # The white room
 
 A restricted reference is a source whose code and text xspe cannot copy or translate. Examples are proprietary
-material, a leaked document, and code under a licence that forbids translation. GPL-2.0-only is one such licence.
+material under a licence, and code under a licence that forbids translation. GPL-2.0-only is one such licence.
 xspe reads the source to learn behaviour. The behaviour enters xspe through a specification, and never through the
 source. The implementation does not cite the source.
 
@@ -52,9 +52,9 @@ that it forbids.
 
 ## The legal limit
 
-The method separates expression, not access. It does not make a leak lawful, and it does not cure a breach of
-confidence [ALTAI]. It also does not answer a patent or a trademark claim. If the source came from a leak, an NDA or
-a circumvention, the owner decides that question before session 1 starts.
+The method separates expression, not the right to read. A source that the owner has no right to read is outside the
+method. It does not cure a breach of confidence [ALTAI]. It also does not answer a patent or a trademark claim. The
+owner settles the right to read before session 1 starts.
 
 This skill is not legal advice. A session that follows it as written keeps the copyright and licence position, and
 the record shows how. The other legal questions stay with the owner.
@@ -83,15 +83,15 @@ verdict. It never passes a file, a line, a function, a string or a trace of the 
 The owner does not run the reference and does not compare the two versions. A session runs the comparison on the
 machine, even when the machine is the owner's, and the owner reads the report.
 
-An owner who reads the reference becomes tainted for that topic. Another clean maintainer must review it, or the
-project does not add it.
+An owner who reads the reference saw it, and cannot review that topic. Another clean maintainer must review it, or
+the project does not add it.
 
 The conductor can also implement. When it does, it takes the rules of session 2, and a benchmark role holds the
 mapping.
 
 The reader and the implementer do not communicate. The specification is the only channel, and the conductor
-carries it. A session that read the source stays tainted for that topic. It does not implement the topic, and it
-does not review that code.
+carries it. A session that read the source saw it. It does not implement the topic, and it does not review that
+code.
 
 ## The channel
 
@@ -146,7 +146,7 @@ falls back to the budget.
    in the hold directory, with the hash of each build. The mapping does not enter git. The conductor writes the
    acceptance thresholds at the same time, before anyone sees a number.
 2. The comparison runs after session 2 commits the implementation. A number that arrives before it gives a target
-   to tune to, and it taints the implementation.
+   to tune to, and it biases the implementation.
 3. The comparer runs `white-room-compare` and reports every difference.
 4. The conductor unblinds the report and attributes each difference to a requirement of the specification. A
    difference that no requirement covers is a gap in the specification, and session 1 answers it with a new
@@ -179,14 +179,14 @@ directory, and give its path and its hash in the pull request. Do not publish it
 | --- | --- | --- |
 | The specification holds the source's function names | A paraphrase of code | Write the behaviour in the words of the operation |
 | Session 1 also wrote the code | The split failed | Discard the code, and use a new implementer |
-| The comparer knew the mapping | A leak in the brief | Blind again with new labels |
-| The owner read or ran the reference | The taint reached the reviewer | Another clean maintainer reviews, or the work stops |
+| The comparer knew the mapping | A gap in the brief | Blind again with new labels |
+| The owner read or ran the reference | The reviewer saw the reference | Another clean maintainer reviews, or the work stops |
 | The implementation is correct and much slower | No cost clause | Add the budget, and compare the cost |
 | The method ran on a permissive source or a public document | The licence allowed the direct path | Stop, and use the normal path |
 | The two versions ran on different machines | No control of the input | Measure again on one machine |
 | The pull request says "as in the reference" | The result cites the source | Remove it. Name the requirement |
 | The refs entry names a file of the source | The entry cites a sector | Name the project and the version only |
-| The code cites the source | The channel leaked into the result | Cite the requirement of the specification |
+| The code cites the source | The channel passed into the result | Cite the requirement of the specification |
 | The specification sits in the issue or git | The record left the hold directory | Move it to the hold directory, and keep the hash in the pull request |
 
 ## Checklist

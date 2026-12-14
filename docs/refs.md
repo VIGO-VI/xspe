@@ -6752,7 +6752,7 @@ to FFmpeg's reading of the same streams (tests/media/fmt.c), which is how a tran
   The three-team clean-room scheme (specification, coordination or gatekeeper,
   development), the gatekeeper trained in trade-secret law, the isolation of
   the development team, and the warning that a clean room does not absolve a
-  product that still carries tainted material. The procedure of
+  product that still carries material from the source. The procedure of
   `.claude/skills/white-room/SKILL.md`, which adds a blinded comparison of the
   two versions.
 - **[ALTAI]** *Computer Associates International, Inc. v. Altai, Inc.*,

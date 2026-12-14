@@ -37,8 +37,11 @@
       (when (and (< (length covered) 3)
                  (or (string= fmt "VOP1") (string= fmt "VOP2"))
                  (let ((t2 (find name (gcn-air-tilings) :key #'first :test #'eq)))
-                   ;; a copy's plan is a leaf at no cost: this test wants an operation
-                   (and t2 (third t2) (> (third t2) 0) (consp (fourth t2)))))
+                   ;; a copy's plan is a leaf at no cost: this test wants an operation, and the
+                   ;; first instruction is an ALU step (the width oracle below), not a boolean compare
+                   (and t2 (third t2) (> (third t2) 0) (consp (fourth t2))
+                        (consp (first (fourth t2)))
+                        (eq (third (first (fourth t2))) :u32))))
         (if (string= fmt "VOP1")
             (setf (aref words (length covered)) (prog-vop1 (isa.gcn::gcno-opcode o) 1 256))
             (when (string= fmt "VOP2")

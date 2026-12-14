@@ -1,0 +1,4 @@
+vp-operand-value: cost 8004, 144 choices x vectors, the cover computes it on all
+fp-operand-value: cost 109056, 864 choices x vectors, the cover computes it on all
+shade-write-merge: cost 11700, 960 choices x vectors, the cover computes it on all
+[exit 0]

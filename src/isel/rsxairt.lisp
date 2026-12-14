@@ -68,7 +68,7 @@
       isa.rsx::sbra isa.rsx::sbri isa.rsx::scal isa.rsx::scli isa.rsx::sret isa.rsx::sbrb isa.rsx::sclb
       isa.rsx::nop isa.rsx::fenct isa.rsx::fencb
       isa.rsx::cal isa.rsx::kil isa.rsx::ife isa.rsx::loop isa.rsx::rep isa.rsx::brk isa.rsx::ret
-      isa.rsx::tex isa.rsx::txp isa.rsx::txd))
+      isa.rsx::tex isa.rsx::txp isa.rsx::txd isa.rsx::vtxl))
 
   (defconstant +rsx-air-plan-base+ 64)
 
@@ -143,6 +143,7 @@
   (defparameter *rsx-air-k-tex* (rsx-air-kind-code 'isa.rsx::tex))
   (defparameter *rsx-air-k-txp* (rsx-air-kind-code 'isa.rsx::txp))
   (defparameter *rsx-air-k-txd* (rsx-air-kind-code 'isa.rsx::txd))
+  (defparameter *rsx-air-k-vtxl* (rsx-air-kind-code 'isa.rsx::vtxl))
 
   (defun rsx-air-flow-p (kind)
     "KIND is a vertex program's control flow"
@@ -202,6 +203,17 @@
                      (type (ldb (byte 2 0) operand)))
                 (when (= type 2)
                   (setf (rsr-in-used rs) (logior (rsr-in-used rs) (ash 1 (ldb (byte 4 72) insn))))))))))
+      ;; the vertex texture units a reachable vtxl samples: gfx 16 + u, at slot u - 16
+      (dotimes (s 544)
+        (when (= (aref (rsr-reach rs) s) 1)
+          (let ((insn (isa.rsx:vp-word program s)))
+            (let ((vi (isa.rsx:vp-decode-vec insn)))
+              (when (and (>= vi 0) (= (rsx-air-op-kind 1 vi) *rsx-air-k-vtxl*))
+                (let* ((u (ldb (byte 2 40) insn)) (unit (+ 16 u))
+                       (iface (isa.air::ash-iface (rsr-sh rs))))
+                  (declare (type u32 u unit))
+                  (setf (sif-sampler-used iface) (logior (sif-sampler-used iface) (ash 1 unit))
+                        (aref (sif-sampler-dim iface) unit) (gfx-code shade-dim dim-2d))))))))
       nil))
 
   (defun rsx-air-pc-set (rs v)
@@ -352,6 +364,25 @@
                    (when (< (ldb (byte 5 2) insn) 16) (rsx-air-store rs 2 (ldb (byte 5 2) insn) v mask))))))
       nil))
 
+  (defun rsx-air-vp-sample (rs insn)
+    "a 2D vertex texture sample of unit 16 + source 1's bits 2..3, 0 when refused"
+    (declare (type rsx-air-shade rs) (type (unsigned-byte 128) insn))
+    (let* ((sh (rsr-sh rs)) (u (ldb (byte 2 40) insn)) (unit (+ 16 u))
+           (kind (aref (rsk-vtex-kind (rsr-key rs)) u))
+           (coords (rsx-air-vp-src rs insn 0)))
+      (declare (type u32 u unit coords) (type u8 kind))
+      (unless (and (/= coords 0) (= kind (gfx-code texture-kind d2)))
+        (incf (rsr-failures rs))
+        (return-from rsx-air-vp-sample 0))
+      (let* ((x (isa.air::ais-extractelt sh isa.air::+aty-f32+ coords (isa.air::ais-const-i32 sh 0)))
+             (y (isa.air::ais-extractelt sh isa.air::+aty-f32+ coords (isa.air::ais-const-i32 sh 1)))
+             (v0 (isa.air::ais-undef sh isa.air::+aty-v2f32+))
+             (v1 (isa.air::ais-insertelt sh isa.air::+aty-v2f32+ v0 x (isa.air::ais-const-i32 sh 0)))
+             (xy (isa.air::ais-insertelt sh isa.air::+aty-v2f32+ v1 y (isa.air::ais-const-i32 sh 1)))
+             (lod (isa.air::ais-extractelt sh isa.air::+aty-f32+ coords (isa.air::ais-const-i32 sh 3))))
+        (declare (type u32 x y v0 v1 xy lod))
+        (isa.air::ais-sample-lod sh (isa.air::ais-tex sh unit) (isa.air::ais-samp sh unit) xy lod))))
+
   (defun rsx-air-vp-insn (rs insn)
     "one VP instruction's vector and scalar operations"
     (declare (type rsx-air-shade rs) (type (unsigned-byte 128) insn))
@@ -364,6 +395,10 @@
                 ;; a move is its source: the cover has no plan for a copy
                 ((= vk *rsx-air-k-vmov*)
                  (rsx-air-vp-write rs insn (rsx-air-vp-src rs insn 0) 0))
+                ((= vk *rsx-air-k-vtxl*)
+                 (let ((v (rsx-air-vp-sample rs insn)))
+                   (if (= v 0) (progn (incf (rsr-failures rs)) (incf *rsx-air-fail-plan*))
+                       (rsx-air-vp-write rs insn v 0))))
                 (t (let* ((s0 (rsx-air-vp-src rs insn 0)) (s1 (rsx-air-vp-src rs insn 1))
                           (s2 (rsx-air-vp-src rs insn 2))
                           (v (if (>= vk +rsx-air-plan-base+)
@@ -703,11 +738,12 @@
     (declare (type rsx-air-shade rs) (type (simple-array (unsigned-byte 32) (2176)) program) (type u32 start))
     (let* ((sh (rsr-sh rs)) (iface (isa.air::ash-iface sh)))
       (setf (rsr-failures rs) 0)
-      (rsx-air-vp-scan rs program start)
+      ;; the interface is set up before the scan: the scan marks the sampler units in it
       (shade-iface-reset iface (gfx-code shade-stage vertex))
       (dotimes (i 16) (shade-iface-input iface i (gfx-code shade-slot attribute) i 0))
       (shade-iface-output iface 0 (gfx-code shade-slot position) 0)
       (dotimes (k 15) (shade-iface-output iface (+ k 1) (gfx-code shade-slot varying) (+ k 1)))
+      (rsx-air-vp-scan rs program start)
       (setf (sif-in-used iface) (rsr-in-used rs) (sif-out-used iface) #xFFFF)
       (setf (aref (sif-bank-size iface) 0) (+ +rsx-vp-params+ 4))
       (isa.air::ais-begin-vertex sh iface)

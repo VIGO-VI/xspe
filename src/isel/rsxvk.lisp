@@ -27,7 +27,7 @@
     #:present-draw #:present-flip #:present-sync
     ;; textures (rsxvktx.lisp): the shader translation's interface
     #:present-texture-kind #:present-texture-control #:present-texture-remap #:present-prepare-textures #:present-bind-textures
-    #:present-texture-view #:present-texture-sampler #:*texcache* #:tc-uploads #:tc-hits #:tc-rtt #:tc-full #:tc-no-format #:tc-decoded
+    #:present-texture-view #:present-texture-sampler #:*texcache* #:tc-uploads #:tc-hits #:tc-rtt #:tc-full #:tc-refusal #:tc-decoded
     ;; surfaces (rsxvksf.lisp)
     #:*present-write-back*
     ;; the translated programs (rsxvkpg.lisp)
@@ -273,7 +273,7 @@
   (host-write-string " failed ") (host-write-udec (psh-failed *present-shaders*))
   (host-write-string " untranslated ") (host-write-udec (psh-untranslated *present-shaders*))
   (host-write-string " textures ") (host-write-udec (tc-uploads *texcache*))
-  (host-write-string " without a format ") (host-write-udec (tc-no-format *texcache*))
+  (host-write-string " without a format ") (host-write-udec (rsxpair:texrefusal-count (tc-refusal *texcache*)))
   (host-write-string " decoded ") (host-write-udec (tc-decoded *texcache*))
   (host-write-string " full ") (host-write-udec (tc-full *texcache*))
   nil)

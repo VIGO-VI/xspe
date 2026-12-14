@@ -47,7 +47,7 @@
    :type (simple-array (unsigned-byte 64) (20)))
   (uploads 0 :type u32)
   (hits 0 :type u32)
-  (no-format 0 :type u32))
+  (refusal (rsxpair:make-texrefusal) :type rsxpair:texrefusal))
 
 (declaim (type texcache *texcache*))
 (defvar *texcache* (make-texcache))
@@ -55,13 +55,28 @@
 (defun present-mtl-texcache-reset ()
   "forget every guest texture (the device was opened or closed)"
   (let ((c *texcache*))
-    (setf (tc-count c) 0 (tc-next c) 0 (tc-uploads c) 0 (tc-hits c) 0 (tc-no-format c) 0)
+    (setf (tc-count c) 0 (tc-next c) 0 (tc-uploads c) 0 (tc-hits c) 0)
+    (rsxpair:texrefusal-reset (tc-refusal c))
     (dotimes (i (present-textures)) (setf (aref (tc-address c) i) 0 (aref (tc-key c) i) 0
                                           (aref (tc-image c) i) 0 (aref (tc-hash c) i) 0
                                           (aref (tc-view c) i) 0 (aref (tc-view-image c) i) 0
                                           (aref (tc-view-key c) i) 0 (aref (tc-view-format c) i) 0))
     (rsxpair:rsxpair-dummy-reset)
     (dotimes (i (present-units)) (setf (aref (tc-views c) i) 0 (aref (tc-samplers c) i) 0)))
+  nil)
+
+;;; the pair's sentence of a refused texture, and its count in the status line
+
+(defun rsxpair:present-format-why (code use)
+  "why Metal has no pixel format for guest format CODE for USE"
+  (declare (type u32 code) (type u8 use))
+  (declare (ignore code use))
+  (host-write-string " has no Metal pixel format for this use"))
+
+(defun rsxpair:rsxpair-present-status-suffix ()
+  "the Metal texture cache counters"
+  (host-write-string " textures ") (host-write-udec (tc-uploads *texcache*))
+  (host-write-string " without a format ") (host-write-udec (rsxpair:texrefusal-count (tc-refusal *texcache*)))
   nil)
 
 ;;; ---- the RSX's texture control -------------------------------------------------------------------
@@ -173,7 +188,7 @@
                 (flags (logior (if (= (gfx-ref g texture u kind) (gfx-code texture-kind d3)) 2 0)
                                (if (= faces 6) 4 0))))
            (when (= mtlf 0)
-             (setf (tc-no-format c) (+ (tc-no-format c) 1))
+             (rsxpair:present-texture-no-format (tc-refusal c) code 0)
              (return-from present-texture-image 0))
            (when (= slot (tc-count c))
              (setf (tc-count c) (+ (tc-count c) 1)))

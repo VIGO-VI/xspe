@@ -6763,8 +6763,8 @@ to FFmpeg's reading of the same streams (tests/media/fmt.c), which is how a tran
   away, a description of the services, programmers who had not worked on 3.4).
   The trade-secret claim survived because the rewrite carried knowledge of the
   earlier misappropriation. The method of `.claude/skills/white-room/SKILL.md`
-  answers it with the right-to-use gate, public behaviour only and counsel's
-  review.
+  answers it with the right-to-use gate, public behaviour only and the owner's
+  counsel where there is one.
 - **[SEGA92]** *Sega Enterprises Ltd. v. Accolade, Inc.*, 977 F.2d 1510 (9th
   Cir. 1992),
   https://law.justia.com/cases/federal/appellate-courts/F2/977/1510/305345.

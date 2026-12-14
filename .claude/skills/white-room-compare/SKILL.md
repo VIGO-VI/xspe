@@ -35,5 +35,8 @@ The conductor or a separate session holds the mapping. Do not ask which build is
 
 ## After the report
 
-The conductor unblinds the report and attributes each difference to a requirement. You do not unblind it. A new
-comparison uses new labels.
+The conductor unblinds the report and attributes each difference to a requirement. You do not unblind it. A difference
+that no requirement covers is a gap in the specification. The conductor sends it to `white-room-read`, which adds a
+requirement. The checker checks it, and the owner approves it. Session 2 implements it.
+
+A new comparison uses new labels.

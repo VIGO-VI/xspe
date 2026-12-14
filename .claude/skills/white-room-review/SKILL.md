@@ -5,12 +5,13 @@ description: "The final review of the white room. It checks the specification, t
 
 # The final review
 
-You run the final review when the white room ends. Do not wait for the end of the session. The owner reviews their own
-work, and the blind is what makes that review possible. The project adds only code that the owner can review.
+You run the final review for the owner when the white room ends. Do not wait for the end of the session. The owner
+reviews their own work, and the blind is what makes that review possible. The project adds only code that the owner can
+review.
 
 ## What you read
 
-Read the specification, the code, the tests, the golden files, the comparison report and the public index.
+Read the specification, the code, the tests, the golden files, the blinded comparison report and the public index.
 
 Never read the reference or a name from inside it. Never read a trace or a profile of it, or the mapping of `v1` and
 `v2`. Never run the reference, and never compare the two versions.
@@ -46,5 +47,5 @@ continues until the list is full.
 
 ## The record
 
-The hold keeps the brief, the basis, the attestation, the specification, the mapping and the report until the matter
+The record keeps the brief, the basis, the attestation, the specification, the mapping and the report until the matter
 ends. The `INDEX.md` gives the state.

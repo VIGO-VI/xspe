@@ -6,8 +6,8 @@ description: "The white-room method for a restricted reference. One session read
 # The white room
 
 A restricted reference is a source whose code and text xspe cannot copy. Examples are proprietary material under a
-licence. The licence governs distribution, not reading or an independent implementation. The white room does not change
-a licence.
+licence. A copyright licence governs distribution. A contract can still govern access and use, and the basis decides
+that. A derivative keeps the source's licence. The white room does not change a licence.
 
 xspe reads the source to learn public behaviour. The behaviour enters xspe through a specification, and never through
 the source. The implementation does not cite the source.
@@ -42,9 +42,13 @@ licence lets xspe use, or on a public document. Stop, and take the normal path.
 
 Before the white room, look for an independent implementation of the same behaviour under a compatible licence. It is a
 permitted source, and it can make the white room unnecessary. The basis is its own licence and its independent creation
-[ALTAI]. Check its provenance: a project that copied the restricted source is not a permitted source, whatever its
-licence. A project with no clear licence, or one that uses the original's assets, is not a source for code. Read it for
-facts only, as `docs/refs.md` says, and it can still inform the method.
+[ALTAI].
+
+Check its provenance: a project that copied the restricted source is not a permitted source, whatever its licence. The
+upstream history, the licence file and a diff against the restricted source show it. Record them in the pull request.
+
+A project with no clear licence, or one that uses the original's assets, is not a source for code. Read it for facts
+only, as `docs/refs.md` says, and it can still inform the method.
 
 | The thing read | The right path |
 | --- | --- |
@@ -70,8 +74,9 @@ interoperability, information that is not readily available, and no infringement
 An independent implementation does not avoid a patent claim. The owner clears the patent, or designs around it, before
 session 2.
 
-It does not cure a breach of confidence [ALTAI]. It also does not answer a trademark claim. The owner settles those
-questions, with counsel where the owner has counsel, before session 1 starts.
+It does not cure a breach of confidence [ALTAI]. It also does not answer a trademark claim. A fact can be a trade
+secret. The owner decides whether the fact is public. The owner settles those questions, with counsel where the owner
+has counsel, before session 1 starts.
 
 This skill is a procedure. It does not decide whether a use is lawful. The owner's counsel decides that, outside this
 repository.
@@ -84,21 +89,21 @@ repository.
 | The implementer, session 2 | the specification | the xspe code and its test | the reference, and its names, strings, traces and timings |
 | The comparer, session 3 | two versions, as `v1` and `v2` | the table of differences | the mapping of `v1` and `v2` to their sources |
 | The conductor | the specification and the reports | the briefs, the mapping, the reports | the reference |
-| The owner | the specification, the code, the tests, the goldens and the report | the review and the acceptance | the reference, a name from inside it, the mapping, and a run of it |
+| The owner | the specification, the code, the tests, the goldens and the blinded report | the review and the acceptance | the reference, a name from inside it, the mapping, and a run of it |
 
-The reader uses `white-room-read`, the owner uses `white-room-review` when the white room ends, and the comparer
-uses `white-room-compare`.
+The reader uses `white-room-read`. The conductor runs `white-room-review` for the owner when the white room ends. The
+comparer uses `white-room-compare`.
 
 The split holds only when the reader does not implement and the implementer does not read. A session that does both
 has no white room, whatever its records say.
 
 The owner stays clean so that the owner can review the result for quality. The project adds only code that the owner
-can review. The owner reads the specification, the code, the tests and the golden files, and never reads the reference
-or the mapping. The conductor passes only the clean channel to the owner: a behaviour, a number, a verdict. It never
-passes a file, a line, a function, a string or a trace of the reference.
+can review. The owner reads the specification, the code, the tests, the golden files and the blinded report, and never
+reads the reference or the mapping. The conductor passes only the clean channel to the owner: a behaviour, a number, a
+verdict. It never passes a file, a line, a function, a string or a trace of the reference.
 
 The owner does not run the reference and does not compare the two versions. A session runs the comparison on the
-machine, even when the machine is the owner's, and the owner reads the report.
+machine, even when the machine is the owner's, and the owner reads the blinded report.
 
 An owner who reads the reference saw it, and cannot review that topic. The work waits.
 
@@ -122,9 +127,9 @@ line, a function or a section of the source.
 
 Do not use `facts-scout` as session 1. Its report is a fact, and the conductor would receive the fact.
 
-Before session 2 starts, a reviewer that read the source checks the specification for expression that comes from the
-source. It did not write the specification. It reports `clean`, or the requirement that is too close, and nothing
-else. The checker does not implement. `white-room-read` gives the specification and the check.
+Before session 2 starts, a second reading session runs `white-room-read` as the checker. It checks the specification
+for expression, for trade secrets and for the source's structure. It did not write the specification. It reports
+`clean`, or the requirement that is too close, and nothing else. The checker does not implement.
 
 ## The cost clause
 
@@ -133,9 +138,10 @@ property of the product in this tree (#1732, `xspe-profile`, `docs/cost.md`). Th
 behaviour:
 
 1. Session 1 records the complexity of each operation, the memory bound, and the budget for latency or throughput.
-   Where the brief allows a run, session 1 records its measured numbers. It never records a trace.
+   Where the brief allows a run, session 1 records its measured numbers in the hold, never in the specification. It
+   never records a trace.
 2. The implementer receives the budget and the golden numbers. It never receives a timing from the reference.
-3. The comparison of cost is not blind for the conductor or for the separate session, because each number needs its
+3. The comparison of cost is not blind for the conductor or for the benchmark session, because each number needs its
    side. It is blind for the implementer, which sees a target, never the other version's time.
 4. When the conductor implements the change itself, a separate session holds the mapping. The conductor then receives
    the verdict and the ratio only, never the reference's absolute numbers.
@@ -165,18 +171,19 @@ back to the budget.
    tune to, and it biases the implementation.
 3. The comparer runs `white-room-compare` and reports every difference.
 4. The conductor unblinds the report and attributes each difference to a requirement of the specification. A
-   difference that no requirement covers is a gap in the specification, and session 1 answers it with a new
-   requirement.
+   difference that no requirement covers is a gap. Session 1 adds a requirement, the checker checks it, and the owner
+   approves it.
 5. Session 2 fixes the difference from the requirement alone. The comparison runs again with new labels.
 
 The mapping is the record that makes the result defensible. Keep it in the hold, and give its hash in the pull
-request. The hold is private, and the conductor produces it under a protective order. The owner authorises it.
+request. The hold is private, and the conductor produces it in litigation, under a protective order. The owner
+authorises it.
 
 ## The end
 
-The white room ends when the comparison reports no difference, or when session 2 commits the fix and the comparison
-runs again. The conductor runs `white-room-review` at that moment, without a request from the owner. The review does
-not wait for the end of the session, because the context can compact.
+The white room ends when a comparison reports no difference. The conductor runs `white-room-review` at that moment,
+without a request from the owner. The owner is the reviewer, and the conductor is the initiator. The review does not
+wait for the end of the session, because the context can compact.
 
 ## Records and licence
 
@@ -190,8 +197,11 @@ not wait for the end of the session, because the context can compact.
   cite the source.
 - The specification does not name the source. It gives public behaviour, numbers and the cost budget only. The commit
   subject follows `xspe-pr`. The pull request body names the requirement and the specification id.
-- The record lives in a private hold with an index. The hold survives the loss of the machine (`white-room-read`,
-  "Where it lives"). The public index is in the pull request. The mapping never enters git.
+- For a confidential source, the public entry and the public index give a neutral id. The hold keeps the name. The
+  owner's counsel approves the public text.
+- The record lives where `white-room-read`, "Where it lives" puts it: the issue for a public source, and the private
+  hold for a confidential one. The public index is in the pull request. The mapping stays in the hold. The hold
+  survives the loss of the machine.
 - Keep the record until the matter ends. It holds the brief, the basis, the attestation, the specification, the
   mapping, the report, the session ids, the access log and the redacted transcript.
 
@@ -217,10 +227,12 @@ not wait for the end of the session, because the context can compact.
 ## Checklist
 
 A reviewer checks every item. An uncheck names the item, the file and the line, and the reason. The work continues
-until the list is full, or the owner records a named exception.
+until the list is full. An exception needs a written approval from the owner's counsel, and it cannot cover the basis,
+the trade-secret gate, the blind or the access record.
 
 - [ ] The basis covers read, run and use, and the brief holds it.
-- [ ] The conductor checked for an independent implementation, and its licence and provenance.
+- [ ] The owner's counsel reviewed the basis, where there is counsel.
+- [ ] The conductor checked the licence, the upstream history and a diff against the restricted source.
 - [ ] The licence of the artifact forbids the direct path. A permissive licence or a public document stops the method
   here.
 - [ ] The work names the source in the brief and in the `docs/refs.md` entry only.
@@ -234,8 +246,7 @@ until the list is full, or the owner records a named exception.
 - [ ] `white-room-compare` compared behaviour and cost on one machine, with the same inputs.
 - [ ] The two builds have neutral labels, and the mapping is in the hold.
 - [ ] The conductor attributes each difference to a requirement, and compares the fixed version again.
-- [ ] The owner, or the reviewer the owner names, reviewed the result under `white-room-review`, and read no part of
-  the reference or the mapping.
+- [ ] The owner reviewed the result under `white-room-review`, and read no part of the reference or the mapping.
 - [ ] The final review ran when the white room ended, before the context compacted.
 - [ ] The owner did not run the reference or compare the two versions.
 - [ ] The public index is in the pull request, and the hold survives the loss of the machine.

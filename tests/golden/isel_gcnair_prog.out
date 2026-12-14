@@ -1,5 +1,5 @@
-covered 3 steps 3 refused 2 named ("v_nop" "exp")
-module 2093 bytes failed 0
-last step type 5 (i32 5 v4i32 10 v4f32 2)
-the last step's type at four lanes 10, at one lane 5 (i32 5, v4i32 10)
+covered 3 steps 3 refused 1 named ("v_nop")
+module 2141 bytes failed 0
+last step type 2 (i32 5 v4i32 10 v4f32 2)
+the first step's type at four lanes 10, at one lane 5 (i32 5, v4i32 10)
 [exit 0]

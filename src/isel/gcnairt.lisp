@@ -20,6 +20,34 @@
   (define-air-emitter gcnair-step gcn-air-tilings
     (name kind cost ssa plan) :params (sh op sources) :source gcnair-source :lanes 1)
 
+  (defun gcn-air-export (sh vg lo vals)
+    "the export whose first word is LO, its four component registers in VALS: one invocation's RGBA
+     of the colour target it names -> (values 1 slot), or (values 0 0) for a target this slice has
+     no slot for. Each component is a scalar bit pattern, so it is bitcast to f32 before it becomes
+     a channel"
+    (declare (type isa.air:air-shader sh) (type (simple-array u32 (256)) vg) (type u32 lo vals))
+    (let* ((tgt (ldb (byte 6 4) lo))
+           (en (ldb (byte 4 0) lo))
+           (slot (cond ((<= tgt 7) tgt) ((= tgt 8) 8) (t 255)))
+           (rgba (isa.air::ais-undef sh isa.air::+aty-v4f32+)))
+      (declare (type u32 tgt en slot rgba))
+      (if (= slot 255)
+          (values 0 0)
+          (progn
+            (dotimes (i 4)
+              (when (logbitp i en)
+                (let ((v (ldb (byte 8 (* 8 i)) vals)))
+                  (declare (type u32 v))
+                  (when (= (aref vg v) 0)
+                    (setf (aref vg v) (isa.air::ais-const-i32 sh 0)))
+                  (setq rgba (isa.air::ais-insertelt
+                              sh isa.air::+aty-v4f32+ rgba
+                              (isa.air::ais-cast sh isa.air::+aty-f32+
+                                                 isa.air::+cast-bitcast+ (aref vg v))
+                              (isa.air::ais-const-i32 sh i))))))
+            (isa.air::ais-out sh slot rgba)
+            (values 1 slot)))))
+
   (defun gcn-air-program (sh words n &optional (step #'gcnair-step))
     "SH's module takes N words of a straight-line program: each instruction whose plan exists is
      emitted from its operands, the rest are named. -> (values steps refused names)"
@@ -27,9 +55,10 @@
     (let* ((vg (make-array 256 :element-type 'u32 :initial-element 0))
            (sg (make-array 128 :element-type 'u32 :initial-element 0))
            (src (make-array 4 :element-type 'u32 :initial-element 0))
-           (steps 0) (refused nil))
+           (steps 0) (outs 0) (refused nil))
       (declare (type (simple-array u32 (256)) vg) (type (simple-array u32 (128)) sg)
                (type (simple-array u32 (4)) src))
+      (declare (type u32 outs))
       (let ((k 0))
         (loop while (< k n)
               do (let* ((lo (aref words k))
@@ -38,10 +67,17 @@
                         (fname (and fo (isa.gcn::gcnf-name fo)))
                         (size (isa.gcn::gcn-insn-size lo)))
                    (declare (type u32 lo k size) (type s32 fi))
-                   (if (or (null fo) (/= size 1))
-                       ;; a format this slice does not describe (EXP and every other 2-dword one): named
-                       (push (or fname 'unknown) refused)
-                       (let* ((op (find (isa.gcn:gcn-decode lo 0) (isa.gcn::gcn-op-list)
+                   (cond
+                     ((and fname (string= (symbol-name fname) "EXP") (= size 2))
+                      (multiple-value-bind (ok slot) (gcn-air-export sh vg lo (aref words (+ k 1)))
+                        (declare (type u32 ok slot) (ignorable slot))
+                        (if (= ok 1)
+                            (setq outs (+ outs 1))
+                            (push 'exp refused))))
+                     ((or (null fo) (/= size 1))
+                      (push (or fname 'unknown) refused))
+                     (t
+                      (let* ((op (find (isa.gcn:gcn-decode lo 0) (isa.gcn::gcn-op-list)
                                         :key #'isa.gcn::gcno-index))
                               (name (and op (isa.gcn::gcno-name op)))
                               (fmt (and op (gfmt-of (isa.gcn::gcno-format op))))
@@ -71,6 +107,6 @@
                                (if (= r 0)
                                    (setq ok nil)
                                    (progn (setf (aref vg dst) r) (setq steps (+ steps 1)))))))
-                         (unless ok (push (or name 'unknown) refused))))
+                         (unless ok (push (or name 'unknown) refused)))))
                    (incf k (max 1 size)))))
-      (values steps (length refused) (nreverse refused)))))
+      (values steps (length refused) (nreverse refused) outs))))

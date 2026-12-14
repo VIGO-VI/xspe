@@ -61,9 +61,11 @@
       ;; the width of what the translator emitted, read from the instruction itself
       (let ((ty (aref (isa.air::ash-inst-ty sh) (1- (isa.air::ash-inst-n sh)))))
         (format t "last step type ~d (i32 ~d v4i32 ~d v4f32 ~d)~%"
-                ty isa.air::+aty-i32+ isa.air::+aty-v4i32+ isa.air::+aty-v4f32+))
-      (unless (and (= steps 3) (= n 2) (member refused names :test #'eq)
-                   (member 'isa.gcn::exp names :test #'eq) (> len 0))
+                ty isa.air::+aty-i32+ isa.air::+aty-v4i32+ isa.air::+aty-v4f32+)
+        (unless (= ty isa.air::+aty-v4f32+)
+          (error "the export's last instruction is not the RGBA it built")))
+      (unless (and (= steps 3) (= n 1) (member refused names :test #'eq)
+                   (not (member 'isa.gcn::exp names :test #'eq)) (> len 0))
         (error "the program did not translate as expected")))))
 
 ;; the plane's width, read from the type field of the instruction the plan emitted, at four lanes and
@@ -74,7 +76,10 @@
   (isa.air::ais-begin-compute b)
   (gcn-air-program a *words* 6 #'prog-step4)
   (gcn-air-program b *words* 6 #'gcnair-step)
-  (let ((ta (aref (isa.air::ash-inst-ty a) (1- (isa.air::ash-inst-n a))))
-        (tb (aref (isa.air::ash-inst-ty b) (1- (isa.air::ash-inst-n b)))))
-    (format t "the last step's type at four lanes ~d, at one lane ~d (i32 ~d, v4i32 ~d)~%"
-            ta tb isa.air::+aty-i32+ isa.air::+aty-v4i32+)))
+  ;; the first instruction is an ALU step (the export is last), so this is the width oracle
+  (let ((ta (aref (isa.air::ash-inst-ty a) 0))
+        (tb (aref (isa.air::ash-inst-ty b) 0)))
+    (format t "the first step's type at four lanes ~d, at one lane ~d (i32 ~d, v4i32 ~d)~%"
+            ta tb isa.air::+aty-i32+ isa.air::+aty-v4i32+)
+    (unless (and (= ta isa.air::+aty-v4i32+) (= tb isa.air::+aty-i32+))
+      (error "the lane width did not reach the first step"))))

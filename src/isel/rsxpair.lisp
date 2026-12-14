@@ -44,6 +44,9 @@
     #:rsxpair-constant-format #:rsxpair-vertex-mode
     #:rsxpair-srgb-source #:rsxpair-srgb-format #:rsxpair-texture-channel #:rsxpair-srgb-channel
     #:rsxpair-texture-convert #:rsxpair-shade-debug
+    #:present-texture-name #:present-texture-no-format #:present-format-why
+    #:texrefusal #:make-texrefusal #:texrefusal-reset #:texrefusal-record
+    #:texrefusal-count #:texrefusal-said
     #:present-display-address #:present-texture-remap
     #:present-rsx-draw #:present-rsx-flip #:present-rsx-sync
     #:rsxpair-present-status-suffix
@@ -706,6 +709,76 @@
         (loop for o of-type u32 from 0 below bytes by #x1000
               do (setq h (present-mix h (host-mem-hash (wrap 32 (+ address o)) (min 256 (- bytes o))))))
         (present-mix h bytes))))
+
+;;; ---- the texture refusals, shared --------------------------------------------------------------
+;;;
+;;; A unit whose guest format has no host format is drawn without it, and the status line counts
+;;; it. Each pair's texture cache holds one TEXREFUSAL: the count, and the guest formats already
+;;; said (8 of them), so that one format is said once and not at every draw. A pair says the rest
+;;; of the sentence in its PRESENT-FORMAT-WHY hook.
+
+(defconstant +texrefusal-codes+ 8)
+
+(defstruct (texrefusal (:conc-name texrefusal-))
+  (count 0 :type u32)
+  (said 0 :type u8)
+  (codes (make-array 8 :element-type '(unsigned-byte 32) :initial-element 0)
+   :type (simple-array (unsigned-byte 32) (8))))
+
+(defun texrefusal-reset (r)
+  "forget the refusals (the device was opened or closed)"
+  (declare (type texrefusal r))
+  (setf (texrefusal-count r) 0 (texrefusal-said r) 0)
+  (dotimes (i +texrefusal-codes+) (setf (aref (texrefusal-codes r) i) 0))
+  nil)
+
+(defun texrefusal-record (r code)
+  "record guest format CODE as said, once -> 1 when it is new and there is room, else 0"
+  (declare (type texrefusal r) (type u32 code))
+  (dotimes (i (texrefusal-said r))
+    (when (= (aref (texrefusal-codes r) i) code)
+      (return-from texrefusal-record 0)))
+  (when (< (texrefusal-said r) +texrefusal-codes+)
+    (setf (aref (texrefusal-codes r) (texrefusal-said r)) code
+          (texrefusal-said r) (+ (texrefusal-said r) 1))
+    (return-from texrefusal-record 1))
+  0)
+
+(declaim (notinline present-format-why))
+
+(defun present-format-why (code use)
+  "why the host has no format for guest format CODE for USE, after its name and code: a pair
+   defines this again"
+  (declare (type u32 code) (type u8 use))
+  (declare (ignore code use))
+  (host-write-string " has no host format for this use"))
+
+(defmacro define-present-texture-names ()
+  "PRESENT-TEXTURE-NAME of the guests' texture formats, a case table"
+  (let ((fs (remove-if-not (lambda (f) (and (not (tf-host f)) (member :texture (tf-usage f)))) *texfmts*)))
+    `(defun present-texture-name (code)
+       "the name of texture format CODE"
+       (declare (type u32 code))
+       (case code ,@(mapcar (lambda (f) `(,(tf-code f) ,(string-downcase (symbol-name (tf-name f))))) fs)
+         (otherwise "?")))))
+
+(define-present-texture-names)
+
+(defun present-texture-no-format (r code use)
+  "count a texture of guest format CODE that has no host format for USE (0 sampled, 1 with a depth
+   compare, else as a colour target), drawn without it; the first time for each format (8 of them),
+   say so"
+  (declare (type texrefusal r) (type u32 code) (type u8 use))
+  (setf (texrefusal-count r) (+ (texrefusal-count r) 1))
+  (when (= (texrefusal-record r code) 1)
+    (host-write-string "present: texture format ")
+    (host-write-string (present-texture-name code))
+    (host-write-string " (#x") (host-write-hex code 5)
+    (host-write-string (case use (0 ") sampled") (1 ") sampled with a depth compare") (otherwise ") as a colour target")))
+    (present-format-why code use)
+    (host-write-string "; drawn without it, and counted in the status line")
+    (host-newline))
+  nil)
 
 ;;; ---- the texture cache's slot choice, shared ----------------------------------------------------
 ;;;

@@ -17,7 +17,6 @@
   (defparameter *vs-walk* (make-gcn-walk :stage 0))
   (defparameter *ps-walk* (make-gcn-walk :stage 1))
   (defparameter *cs-walk* (make-gcn-walk :stage 2))
-  (defparameter *xl* (make-gcn-xl))
   (defparameter *ps4-failed-op* 0)        ; the last opcode index (+ 1) a translation failed on
 
   (defun ps4-walk (lvp w pgm user &optional (nuser 16))

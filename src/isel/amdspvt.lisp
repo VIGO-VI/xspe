@@ -70,6 +70,10 @@
   (export '(gcn-xl make-gcn-xl gx-words gx-count gx-failed gx-sh gcnspv-translate amdspv-lane gx-isa
             +amd-gfx7+ +amd-gfx10+ gx-rect)))
 
+;; the translator's own state: the walk (amdwalk.lisp) does not need it, and a build whose GPU
+;; pair is not the SPIR-V one has no translator to hold it
+(defparameter *xl* (make-gcn-xl))
+
 ;;; ---- the translator's registers -------------------------------------------------------------------
 
 (defmacro define-gx-var (name accessor)

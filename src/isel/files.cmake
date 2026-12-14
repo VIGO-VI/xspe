@@ -252,6 +252,29 @@ foreach(host ${xspe_isel_hosts})
                     list(APPEND xspe_isel_family_tails ${CMAKE_CURRENT_LIST_DIR}/${gf}${h}t.lisp)
                 endif()
             endif()
+        else()
+            # no pair of this guest for this host: the machine still needs the ISA's walk semantics
+            # (<isa>walk.lisp), the family's walk (<family>walk.lisp), the guest side its pairs share
+            # (guest-<isa>.lisp) and the half of the pair that no host owns (<g>pair.lisp), which counts
+            # what this host cannot do and names it. The walks come first, because both the guest side
+            # and the pair's half build their walks at load time
+            if(${guest} IN_LIST XSPE_GUESTS)
+                if(EXISTS ${CMAKE_CURRENT_LIST_DIR}/${g}walk.lisp)
+                    list(APPEND xspe_isel_nopair ${CMAKE_CURRENT_LIST_DIR}/${g}walk.lisp)
+                endif()
+                if(DEFINED XSPE_ISEL_GUEST_FAMILY_${guest})
+                    set(gk ${XSPE_ISEL_GUEST_FAMILY_${guest}})
+                    if(EXISTS ${CMAKE_CURRENT_LIST_DIR}/${gk}walk.lisp)
+                        list(APPEND xspe_isel_nopair ${CMAKE_CURRENT_LIST_DIR}/${gk}walk.lisp)
+                    endif()
+                endif()
+                if(EXISTS ${CMAKE_CURRENT_LIST_DIR}/guest-${g}.lisp)
+                    list(APPEND xspe_isel_nopair ${CMAKE_CURRENT_LIST_DIR}/guest-${g}.lisp)
+                endif()
+                if(EXISTS ${CMAKE_CURRENT_LIST_DIR}/${g}pair.lisp)
+                    list(APPEND xspe_isel_nopair ${CMAKE_CURRENT_LIST_DIR}/${g}pair.lisp)
+                endif()
+            endif()
         endif()
     endforeach()
 endforeach()
@@ -314,6 +337,13 @@ foreach(guest ${XSPE_GUESTS})
     endforeach()
 endforeach()
 # a guest side that a host layer also loads (guest-<isa>.lisp, the ISA in both roles) once, where it first comes
+# the machine's glue for a guest whose GPU host has no pair comes after every pair: the walks and the
+# ISA's walk semantics that this glue builds at load time are carried by the family's other pairs
+foreach(f ${xspe_isel_nopair})
+    if(NOT "${f}" IN_LIST XSPE_LISP)
+        list(APPEND XSPE_LISP ${f})
+    endif()
+endforeach()
 set(xspe_isel_added ${XSPE_LISP})
 list(REMOVE_ITEM xspe_isel_added ${xspe_isel_before})
 list(REMOVE_DUPLICATES xspe_isel_added)

@@ -145,6 +145,17 @@
   (declare (type u64 a) (type s32 n))
   (cond ((>= n 64) 0) ((<= n -64) 0) ((>= n 0) (wrap 64 (ash a n))) (t (ash a n))))
 
+;;; The SALU opcodes' semantics evaluated on the walk's values (amdspvt.lisp: GW-SALU, GW-SALU-RDNA, from
+;;; each ISA's DEFINE-<ISA>-WALK-SALU). A shift by a variable count is GW-ASH (bounded: the count from a
+;;; field of up to 7 bits would make the evaluator's integers 128 bits and more)
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun gw-bound-shifts (f)
+    (cond ((atom f) f)
+          ((and (eq (car f) 'ash) (not (integerp (third f))))
+           `(gw-ash (wrap 64 ,(gw-bound-shifts (second f))) ,(gw-bound-shifts (third f))))
+          (t (mapcar #'gw-bound-shifts f)))))
+
 (defmacro define-amd-walk-salu ()
   "the scalar ALU semantics of each AMD ISA the build describes, read from the ISA itself: a machine
    with GCN gets GW-SALU, one with RDNA gets GW-SALU-RDNA, and neither needs the SPIR-V pair loaded"

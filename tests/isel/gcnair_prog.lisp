@@ -8,6 +8,11 @@
 
 (in-package :isel)
 
+;; the same plans at one lane, to compare the emitted type with gcnair-step's
+(defvar *words* nil)
+(define-air-emitter prog-step4 gcn-air-tilings (name kind cost ssa plan)
+  :params (sh op sources) :source gcnair-source :lanes 4)
+
 (defun prog-vop1 (op vdst src0)
   (declare (type u32 op vdst src0))
   (logior (ash #x3F 25) (ash vdst 17) (ash op 9) src0))
@@ -27,7 +32,8 @@
       (when (and (< (length covered) 3)
                  (or (string= fmt "VOP1") (string= fmt "VOP2"))
                  (let ((t2 (find name (gcn-air-tilings) :key #'first :test #'eq)))
-                   (and t2 (third t2))))
+                   (and t2 (third t2) (consp (fourth t2))
+                        (not (eq (car (fourth t2)) :leaf)))))
         (if (string= fmt "VOP1")
             (setf (aref words (length covered)) (prog-vop1 (isa.gcn::gcno-opcode o) 1 256))
             (when (string= fmt "VOP2")
@@ -46,6 +52,7 @@
   (setf (aref words 4) (logior (ash #x3E 26) (ash 1 12) (ash 0 4) #xF)
         (aref words 5) (logior 0 (ash 1 8) (ash 2 16) (ash 3 24)))
   (isa.air::ais-begin-compute sh)
+  (setq *words* words)
   (multiple-value-bind (steps n names) (gcn-air-program sh words 6)
     (let ((len (isa.air::ais-finish sh)))
       (format t "covered ~d steps ~d refused ~d named ~s~%" (length covered) steps n
@@ -58,3 +65,16 @@
       (unless (and (= steps 3) (= n 2) (member refused names :test #'eq)
                    (member 'isa.gcn::exp names :test #'eq) (> len 0))
         (error "the program did not translate as expected")))))
+
+;; the plane's width, read from the type field of the instruction the plan emitted, at four lanes and
+;; at one: the option is proved by this field or it is not proved at all
+(let* ((a (isa.air:make-air-shader))
+       (b (isa.air:make-air-shader)))
+  (isa.air::ais-begin-compute a)
+  (isa.air::ais-begin-compute b)
+  (gcn-air-program a *words* 6 #'prog-step4)
+  (gcn-air-program b *words* 6 #'gcnair-step)
+  (let ((ta (aref (isa.air::ash-inst-ty a) (1- (isa.air::ash-inst-n a))))
+        (tb (aref (isa.air::ash-inst-ty b) (1- (isa.air::ash-inst-n b)))))
+    (format t "the last step's type at four lanes ~d, at one lane ~d (i32 ~d, v4i32 ~d)~%"
+            ta tb isa.air::+aty-i32+ isa.air::+aty-v4i32+)))

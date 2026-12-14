@@ -11,7 +11,7 @@
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (export '(gcn-air-program gcn-air-export gcnair-step gcnair-step4 gcnair-source
-            +gcnfmt-exp+ +gcnfmt-mubuf+ *gcnair-refused* *gcnair-refused-at*
+            +gcnfmt-exp+ +gcnfmt-mubuf+ *gcnair-user* *gcnair-refused* *gcnair-refused-at*
             *gcnair-steps* *gcnair-outs*))
 
   (defun gcnair-source (x)
@@ -83,6 +83,9 @@
 
 (defparameter *gcnair-vg* (make-array 256 :element-type 'u32 :initial-element 0))
 (defparameter *gcnair-sg* (make-array 128 :element-type 'u32 :initial-element 0))
+(defparameter *gcnair-user* (make-array 16 :element-type 'u32 :initial-element 0)
+  "the user SGPRs (SPI_SHADER_USER_DATA_*_0..15) a caller sets before a program: a V#'s words are
+   here, so a buffer load or store addresses the descriptor the guest gave")
 (defparameter *gcnair-src* (make-array 4 :element-type 'u32 :initial-element 0))
 (defvar *gcnair-refused* 0
   "why the last instruction was refused: 1 unknown format, 2 export target, 3 buffer, 4 a buffer instruction that is not a dword load, or one more than its opcode index")
@@ -174,6 +177,8 @@
            (type u32 n stage bank ety pty lanes))
   (dotimes (i 256) (setf (aref *gcnair-vg* i) 0))
   (dotimes (i 128) (setf (aref *gcnair-sg* i) 0))
+  (dotimes (i 16)
+    (setf (aref *gcnair-sg* i) (isa.air::ais-const-i32 sh (aref *gcnair-user* i))))
   (setq *gcnair-refused* 0)
   (let ((k 0) (steps 0) (outs 0) (refused 0))
     (declare (type u32 k steps outs refused))

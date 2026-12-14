@@ -74,31 +74,42 @@
       (unless (= fn 0) (setq *ps4-made* (+ *ps4-made* 1)))
       fn)))
 
-(defun pm4mtl-draw (p g count indexed vs-at ps-at)
-  "one draw of COUNT vertices of the derived state G, INDEXED 1 for a draw the guest indexed,
-   from the programs at VS-AT and PS-AT through the presenter's Metal path -> 1, or 0 when it is
+(defun pm4mtl-user (lvp base)
+  "the 16 user SGPRs a stage reads (SPI_SHADER_USER_DATA_*), from the draw's registers into the
+   translator's file: the V#'s words a program's buffer loads and stores address"
+  (declare (type lvp lvp) (type u32 base))
+  (dotimes (i 16) (setf (aref isel:*gcnair-user* i) (pm4-reg lvp (+ base i))))
+  nil)
+
+(defun pm4mtl-present (p g count indexed vs fs)
+  "the presenter's part of a draw: COUNT vertices of G, the modules VS and FS -> 1, or 0 when it is
    counted and skipped"
-  (declare (type present p) (type gfx g) (type u32 count indexed vs-at ps-at))
+  (declare (type present p) (type gfx g) (type u32 count indexed) (type u64 vs fs))
   (let ((pg *present-gfx*))
     (declare (type gfx pg))
     (when (or (= count 0) (= (gfx-ref g primitive topology) #xFF))
-      (return-from pm4mtl-draw (ps4-skip p 5)))
+      (return-from pm4mtl-present (ps4-skip p 5)))
     ;; the indices and the rewrites are data no slice of this pair uploads yet
     (when (or (= indexed 1)
               (= (gfx-rewrite-indexed (gfx-ref g primitive topology)) 1))
-      (return-from pm4mtl-draw (ps4-skip p 3)))
-    (let ((vs (pm4mtl-program p vs-at 1)) (fs (pm4mtl-program p ps-at 0)))
-      (declare (type u64 vs fs))
-      (when (or (= vs 0) (= fs 0))
-        (return-from pm4mtl-draw (ps4-skip p 2)))
-      (present-copy-gfx pg g)
-      (setf (gfx-ref pg program (gfx-code shade-stage vertex) identity) vs
-            (gfx-ref pg program (gfx-code shade-stage fragment) identity) fs
-            (gfx-ref pg primitive topology) (gfx-rewrite-topology (gfx-ref g primitive topology)))
-      (when (= (present-draw p pg count 1 0 0 0 0 0 0 (gfx-code index-type uint32) 0) 0)
-        (return-from pm4mtl-draw (ps4-skip p 5)))
-      (setq *ps4-draws* (+ *ps4-draws* 1))
-      1)))
+      (return-from pm4mtl-present (ps4-skip p 3)))
+    (when (or (= vs 0) (= fs 0))
+      (return-from pm4mtl-present (ps4-skip p 2)))
+    (present-copy-gfx pg g)
+    (setf (gfx-ref pg program (gfx-code shade-stage vertex) identity) vs
+          (gfx-ref pg program (gfx-code shade-stage fragment) identity) fs
+          (gfx-ref pg primitive topology) (gfx-rewrite-topology (gfx-ref g primitive topology)))
+    (when (= (present-draw p pg count 1 0 0 0 0 0 0 (gfx-code index-type uint32) 0) 0)
+      (return-from pm4mtl-present (ps4-skip p 5)))
+    (setq *ps4-draws* (+ *ps4-draws* 1))
+    1))
+
+(defun pm4mtl-draw (p g count indexed vs-at ps-at)
+  "one draw of COUNT vertices of the derived state G, INDEXED 1 for a draw the guest indexed,
+   from the programs at VS-AT and PS-AT through the presenter's Metal path -> 1, or 0 when it is
+   counted and skipped. The user SGPRs are the translator's file when this is called"
+  (declare (type present p) (type gfx g) (type u32 count indexed vs-at ps-at))
+  (pm4mtl-present p g count indexed (pm4mtl-program p vs-at 1) (pm4mtl-program p ps-at 0)))
 
 (defun pm4pair:present-ps4-draw (lvp)
   "the draw LVP's registers and derived state say, through the presenter's Metal path"
@@ -106,7 +117,13 @@
   (let ((p *present*))
     (when (= (pr-open p) 0) (return-from pm4pair:present-ps4-draw nil))
     (present-frame p)
-    (pm4mtl-draw p (lvp-gfx lvp) (lvp-draw-count lvp) (lvp-draw-index lvp)
-                 (isel:ps4-program-address lvp isa.pm4::+spi-shader-pgm-lo-vs+)
-                 (isel:ps4-program-address lvp isa.pm4::+spi-shader-pgm-lo-ps+)))
+    (let* ((vs (progn (pm4mtl-user lvp isa.pm4::+spi-shader-user-data-vs-0+)
+                      (pm4mtl-program p (isel:ps4-program-address
+                                         lvp isa.pm4::+spi-shader-pgm-lo-vs+) 1)))
+           (fs (progn (pm4mtl-user lvp isa.pm4::+spi-shader-user-data-ps-0+)
+                      (pm4mtl-program p (isel:ps4-program-address
+                                         lvp isa.pm4::+spi-shader-pgm-lo-ps+) 0))))
+      (declare (type u64 vs fs))
+      (pm4mtl-present p (lvp-gfx lvp) (lvp-draw-count lvp) (lvp-draw-index lvp) vs fs)))
   nil)
+

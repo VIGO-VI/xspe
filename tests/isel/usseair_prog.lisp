@@ -25,7 +25,7 @@
   (usseair-put (+ at 8) #x3802052181040000)    ; vmov.f32 o2.x, #0
   (usseair-put (+ at 16) #x3802052182040040)   ; vmov.f32 o3.x, #1
   (usseair-put (+ at 24) #x3800052183080080)   ; vmov.f32 o4.xy, pa4.xy
-  (setq len (usseair-program sh at 4))
+  (setq len (usseair-program sh at 4 0 0))
   (format t "usseairt: steps ~d refused ~d why ~d module ~d~%"
           *usseair-steps* *usseair-refused* *usseair-why* len)
   ;; the ids themselves shift with any emission change, so the golden records that four words and
@@ -40,3 +40,32 @@
   (when (or (/= *usseair-steps* 4) (/= *usseair-refused* 0) (/= *usseair-why* 0)
             (= len 0) (= *usseair-out* 0))
     (error "usseairt: the program did not translate")))
+
+;; The fragment program of tests/sys/vita/gxm.s (gxp_fa): four literal writes to PA0..PA3, whose
+;; export reads the parameter bank at the header's output register (0 here). The literal's three
+;; fields must come out as the words the program means.
+(let* ((sh (isa.air:make-air-shader))
+       (iface (make-shade-iface))
+       (at #x200)
+       (len 0)
+       (n 0))
+  (declare (type u32 at len n))
+  (setf (sif-out-used iface) 1)
+  (shade-iface-output iface 0 (gfx-code shade-slot color) 0)
+  (isa.air::ais-begin-fragment sh iface)
+  (usseair-put at #xFC20F1C200000000)          ; limm pa0, #0x3F800000
+  (usseair-put (+ at 8) #xFC20F18200208081)    ; limm pa1, #0x3F008081
+  (usseair-put (+ at 16) #xFC20F14200408081)   ; limm pa2, #0x3E808081
+  (usseair-put (+ at 24) #xFC20F1C200600000)   ; limm pa3, #0x3F800000
+  (setq len (usseair-program sh at 4 1 0))
+  (dotimes (c 4)
+    (when (/= (aref *usseair-bank* (+ (* 1 256) c)) 0) (setq n (+ n 1))))
+  (let ((bits (logior (ash (ldb (byte 6 44) #xFC20F1C200000000) 26)
+                      (ash (ldb (byte 5 36) #xFC20F1C200000000) 21)
+                      (ldb (byte 21 0) #xFC20F1C200000000))))
+    (format t "usseairt fragment: steps ~d refused ~d module ~d pa words set ~d literal #x~8,'0x~%"
+            *usseair-steps* *usseair-refused* len n bits)
+    (unless (and (= *usseair-steps* 4) (= *usseair-refused* 0) (= n 4) (/= len 0)
+                 (= bits #x3F800000))
+      (error "usseairt: the fragment program did not translate")))
+)

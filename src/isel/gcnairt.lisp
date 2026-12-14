@@ -18,9 +18,9 @@
 
   ;; the same plans as gcnair-plan, emitted from SOURCES instead of a LEAF closure
   (define-air-emitter gcnair-step gcn-air-tilings
-    (name kind cost ssa plan) :params (sh op sources) :source gcnair-source)
+    (name kind cost ssa plan) :params (sh op sources) :source gcnair-source :lanes 1)
 
-  (defun gcn-air-program (sh words n)
+  (defun gcn-air-program (sh words n &optional (step #'gcnair-step))
     "SH's module takes N words of a straight-line program: each instruction whose plan exists is
      emitted from its operands, the rest are named. -> (values steps refused names)"
     (declare (type isa.air:air-shader sh) (type (simple-array u32) words) (type u32 n))
@@ -66,7 +66,7 @@
                                           (isa.air::ais-const-i32 sh (ldb (byte 32 0) kind))))
                                  (otherwise (setq ok nil)))))
                            (when ok
-                             (let ((r (gcnair-step sh name src)))
+                             (let ((r (funcall step sh name src)))
                                (declare (type u32 r))
                                (if (= r 0)
                                    (setq ok nil)

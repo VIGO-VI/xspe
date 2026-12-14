@@ -548,11 +548,10 @@ they belong to.
 ### Web platform (WebAssembly, WebGPU, WGSL, WASI)
 
 - **[WASM2]** W3C, *WebAssembly Core Specification 2.0*, Candidate
-  Recommendation Draft, 11 December 2026,
-  https://www.w3.org/TR/2026/CRD-wasm-core-2-20261211/, W3C Software and
-  Document Licence. The binary format, validation, execution and
-  numerics of a core module, with fixed-width SIMD and bulk memory
-  (src/isa/wasm).
+  Recommendation Draft, 11 December 2026, W3C Software and Document
+  Licence. The binary format, validation, execution and numerics of a
+  core module, with fixed-width SIMD and bulk memory (src/isa/wasm).
+  https://www.w3.org/TR/2026/CRD-wasm-core-2-20261211/
 - **[WASM3]** W3C, *WebAssembly Core Specification 3.0*, SpecTec
   sections 4.2–4.3, 5.1–5.3 and 6.3, W3C Software and Document Licence.
   https://github.com/WebAssembly/spec/tree/c92c47aa986f7e88a1bf355a17aaeeaa401f23ca/specification/wasm-3.0
@@ -561,44 +560,48 @@ they belong to.
   lists no separate terms for proposals. Only encoding facts are used.
   https://github.com/WebAssembly/threads/blob/cc535ada1aa21cfaa3cabf3ac73b89acef78a0a0/proposals/threads/Overview.md
 - **[WASMSIMD]** WebAssembly Community Group, *Fixed-width SIMD
-  proposal*, https://github.com/WebAssembly/simd/tree/a78b98a6899c9e91a13095e560767af6e99d98fd,
-  commit `a78b98a6899c9e91a13095e560767af6e99d98fd` (2021-11-16). The
-  `v128` type, the lane operations and the shuffles
+  proposal*, commit `a78b98a6899c9e91a13095e560767af6e99d98fd`
+  (2021-11-16),
+  https://github.com/WebAssembly/simd/tree/a78b98a6899c9e91a13095e560767af6e99d98fd:
+  the `v128` type, the lane operations and the shuffles
   (src/isa/wasm/simd.lisp). The document's text is the W3C Software and
-  Document Notice and License (interpreter/ and test/ are Apache-2.0,
+  Document Notice and Licence (interpreter/ and test/ are Apache-2.0,
   papers/ CC-BY-4.0).
 - **[WASMRELAX]** WebAssembly Community Group, *Relaxed SIMD proposal*,
-  https://github.com/WebAssembly/relaxed-simd/tree/c3f9359af2cd607cc46b0a3274f90ea52543a2f2,
-  commit `c3f9359af2cd607cc46b0a3274f90ea52543a2f2` (2024-07-18). The
-  relaxed operations and the choices that the specification leaves to
-  the implementation (src/isa/wasm/simd.lisp makes them deterministic).
-  The document's text is the W3C Software and Document Notice and
-  License (interpreter/ and test/ are Apache-2.0, papers/ CC-BY-4.0).
+  commit `c3f9359af2cd607cc46b0a3274f90ea52543a2f2` (2024-07-18),
+  https://github.com/WebAssembly/relaxed-simd/tree/c3f9359af2cd607cc46b0a3274f90ea52543a2f2:
+  the relaxed operations and the choices that the specification leaves
+  to the implementation (src/isa/wasm/simd.lisp makes them
+  deterministic). The document's text is the W3C Software and Document
+  Notice and Licence (interpreter/ and test/ are Apache-2.0, papers/
+  CC-BY-4.0).
 - **[WASMTAIL]** WebAssembly Community Group, *Tail call proposal*,
-  https://github.com/WebAssembly/tail-call/tree/a6003d06aefef41e20a3e36fe2e500062555c895,
-  commit `a6003d06aefef41e20a3e36fe2e500062555c895` (2025-03-03).
+  commit `a6003d06aefef41e20a3e36fe2e500062555c895` (2025-03-03),
+  https://github.com/WebAssembly/tail-call/tree/a6003d06aefef41e20a3e36fe2e500062555c895:
   `return_call` and `return_call_indirect`, for block chaining with no
   JavaScript trampoline. The document's text is the W3C Software and
-  Document Notice and License (interpreter/ and test/ are Apache-2.0,
+  Document Notice and Licence (interpreter/ and test/ are Apache-2.0,
   papers/ CC-BY-4.0).
 - **[WASMBULK]** WebAssembly Community Group, *Bulk memory operations
-  proposal*, https://github.com/WebAssembly/bulk-memory-operations/tree/dcaa1b6791401c29b67e8cd7929ec80949f1f849,
-  commit `dcaa1b6791401c29b67e8cd7929ec80949f1f849` (2021-03-31).
+  proposal*, commit `dcaa1b6791401c29b67e8cd7929ec80949f1f849`
+  (2021-03-31),
+  https://github.com/WebAssembly/bulk-memory-operations/tree/dcaa1b6791401c29b67e8cd7929ec80949f1f849:
   `memory.copy`, `memory.fill`, `memory.init`, `data.drop` and the table
-  and element forms. The document's text is the W3C Software and
-  Document Notice and License (interpreter/ and test/ are Apache-2.0,
-  papers/ CC-BY-4.0).
+  and element forms. The document's text is the W3C Software and Document
+  Notice and Licence (interpreter/ and test/ are Apache-2.0, papers/
+  CC-BY-4.0).
 - **[WASMMULTI]** WebAssembly Community Group, *Multiple memories
-  proposal*, https://github.com/WebAssembly/multi-memory/tree/cf8b5aa27257311b8eac80ae83f4ba22ee308064,
-  commit `cf8b5aa27257311b8eac80ae83f4ba22ee308064` (2024-09-04). Several
-  memories in one module and the memory index of each access. The
-  document's text is the W3C Software and Document Notice and License
-  (interpreter/ and test/ are Apache-2.0, papers/ CC-BY-4.0).
+  proposal*, commit `cf8b5aa27257311b8eac80ae83f4ba22ee308064`
+  (2024-09-04),
+  https://github.com/WebAssembly/multi-memory/tree/cf8b5aa27257311b8eac80ae83f4ba22ee308064:
+  several memories in one module and the memory index of each access.
+  The document's text is the W3C Software and Document Notice and
+  Licence (interpreter/ and test/ are Apache-2.0, papers/ CC-BY-4.0).
 - **[WASMMEM64]** WebAssembly Community Group, *Memory64 proposal*,
-  https://github.com/WebAssembly/memory64/tree/9003cd5e24e53b84cd9027ea3dd7ae57159a6db1,
-  commit `9003cd5e24e53b84cd9027ea3dd7ae57159a6db1` (2025-01-15). 64-bit
-  memory sizes and addresses. The document's text is the W3C Software
-  and Document Notice and License (interpreter/ and test/ are
+  commit `9003cd5e24e53b84cd9027ea3dd7ae57159a6db1` (2025-01-15),
+  https://github.com/WebAssembly/memory64/tree/9003cd5e24e53b84cd9027ea3dd7ae57159a6db1:
+  64-bit memory sizes and addresses. The document's text is the W3C
+  Software and Document Notice and Licence (interpreter/ and test/ are
   Apache-2.0, papers/ CC-BY-4.0).
 - **[WEBGPU]** W3C, *WebGPU*, Candidate Recommendation
   Draft, 16 November 2026,
@@ -613,6 +616,11 @@ they belong to.
   types (6), the uniformity analysis (15.2), the floating point
   evaluation (15.7), `@invariant` (12.10), the subgroups (15.5) and the
   extension enables (4.1).
+- **[HTML]** WHATWG, *HTML Standard*, https://html.spec.whatwg.org/,
+  commit `f63f8faa86838bae5fc2cc168a12023c89733354` (2026-12-14),
+  CC-BY-4.0 (its notice). The cross-origin opener policy
+  (`#cross-origin-opener-policies`), the cross-origin embedder policy
+  (`#coep`) and `SharedArrayBuffer` (`#sharedarraybuffer`).
 - **[WEBGPUHEADERS]** webgpu-native, *webgpu.h*,
   https://github.com/webgpu-native/webgpu-headers, BSD-3-Clause
   (`LICENSE`), commit

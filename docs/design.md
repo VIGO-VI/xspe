@@ -349,7 +349,7 @@ The platform sets constraints that a build cannot choose away:
   machinery needs, is available only to a cross-origin isolated page. A
   page that serves xspe must be served with `Cross-Origin-Opener-Policy:
   same-origin` and `Cross-Origin-Embedder-Policy: require-corp`
-  ([WEBGPU], 2.1.7.2).
+  ([HTML], `#cross-origin-opener-policies`, `#coep`).
 - **IEEE 754, as the specifications define it.** WebAssembly gives
   nondeterministic NaN payloads and exact rounding for its arithmetic,
   and WGSL fixes the accuracy, the reassociation and the conversions of
@@ -358,8 +358,8 @@ The platform sets constraints that a build cannot choose away:
   flush-to-zero or denormals-are-zero. `f16` is used only when the
   optional `shader-f16` feature is present, and the abstract float type
   decides where a constant is `f32` or `f16` ([WGSL]).
-- **Capability-based host calls.** The `sys/wasm` machine's host
-  interface is a subset of WASI. A module starts with no ambient
+- **Capability-based host calls.** The WASM machine's host interface
+  (`src/sys/wasm`, direction) is a subset of WASI. A module starts with no ambient
   authority, and the host grants each capability (files, network,
   clocks, randomness) explicitly. A run will get only the authority it
   needs ([WASI]).

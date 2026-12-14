@@ -69,6 +69,7 @@
 ;; name code DATA_FORMAT (NUM_FORMATs) usage words (msb first, little-endian)
 (define-gcn-formats
   (gcn-8-8-8-8-unorm #x1B000 10 (0) (:color :texture) (32 (a 8 unorm) (b 8 unorm) (g 8 unorm) (r 8 unorm)))
+  (gcn-8-8-8-8-uint #x1B01D 10 (4) (:texture) (32 (a 8 uint) (b 8 uint) (g 8 uint) (r 8 uint)))
   (gcn-8-unorm #x1B001 1 (0) (:color :texture) (8 (r 8 unorm)))
   (gcn-8-8-unorm #x1B002 3 (0) (:color :texture) (16 (g 8 unorm) (r 8 unorm)))
   (gcn-16-unorm #x1B003 2 (0) (:texture) (16 (r 16 unorm)))

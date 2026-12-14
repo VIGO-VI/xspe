@@ -740,9 +740,10 @@
 
 (defun present-dispatch (p pipeline table at tex0 tex1 buffer-slot gx gy gz)
   "PIPELINE over the grid GX x GY x GZ threadgroups, whose upload-buffer block at AT is bound at
-   BUFFER-SLOT by its device address and the images TEX0 and TEX1 when they are not 0. The
+   BUFFER-SLOT by its device address and the texture handles TEX0 and TEX1 when they are not 0. The
    rasteriser's and a guest kernel's compute run, as the resolute's compute encoder takes it -> nil"
-  (declare (type present p) (type u64 pipeline table) (type u32 at tex0 tex1 buffer-slot gx gy gz))
+  (declare (type present p) (type u64 pipeline table tex0 tex1)
+           (type u32 at buffer-slot gx gy gz))
   (let ((addr (+ (present-upload-buffer-of p at) (present-upload-local p at))))
     (declare (type u64 addr))
     (host-mtlp-compute-begin pipeline table)

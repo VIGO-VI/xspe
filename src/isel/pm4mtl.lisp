@@ -16,7 +16,7 @@
 ;;;; those is counted and skipped with a reason, never drawn wrongly.
 
 (defpackage :pm4mtl
-  (:use :cl :core :isa.pm4 :present)
+  (:use :cl :core :isa.pm4 :present :isa.mtl)
   ;; the half of the pair that no host owns (pm4pair.lisp): the counts and the skip
   (:import-from :pm4pair
     #:ps4-skip #:*ps4-draws* #:*ps4-skips* #:*ps4-why* #:*ps4-made* #:*ps4-dispatches*)
@@ -127,12 +127,16 @@
 (defparameter *pm4mtl-cs-max* (* 16 1024 1024)
   "the largest V# range one dispatch uploads: PS4-CS-DATA's ceiling for the same copy, in pm4vkwg")
 (defparameter *pm4mtl-cs-cbank-bytes* 4096 "the constant bank slice a dispatch uploads from USER 8")
+(defparameter *pm4mtl-cs-texgfx* (make-gfx) "the gfx state a compute T# is derived into")
+(defparameter *pm4mtl-cs-teximg* (make-array 192 :element-type 'u32 :initial-element 0)
+  "the T# at USER 8..15, and an empty S# after it, for GCN-DERIVE-IMAGE")
 (defvar *pm4mtl-cs-size* 0 "the last kernel's uploaded byte range")
 (defvar *pm4mtl-cs-reason* 0
   "why the last kernel did not run: 1 no program, 2 an instruction was refused, 3 the module did
    not finish, 4 the library or the pipeline did not build, 5 no argument table, 6 the V#'s byte
    range is empty, malformed or beyond PM4MTL-CS-MAX, 7 the upload ring has no room, 8 the constant
-   bank's upload has no room; 0 when it ran")
+   bank's upload has no room, 9 the T# does not describe a texture, 10 the texture's format has no
+   Metal format or the texture did not create, 11 the texture upload has no room; 0 when it ran")
 
 (defun pm4mtl-cs-range (user)
   "the byte range of the V# in USER: word 2's NUM_RECORDS times word 1's STRIDE -> its bytes, or 0
@@ -155,9 +159,12 @@
    *PM4MTL-CS-REASON*, the last range in *PM4MTL-CS-SIZE*)"
   (declare (type present p) (type u32 at gx gy gz) (type (simple-array u32 (16)) user))
   (let ((n (isel:ps4-program at *pm4mtl-words*)) (sh *pm4mtl-csh*) (bank 0) (cbank 0) (len 0)
-        (pipe 0) (base 0) (cbase 0) (blk 0) (cblk 0) (bytes 0))
-    (declare (type u32 n len bank cbank cbase blk cblk bytes)
-             (type u64 pipe base) (type isa.air:air-shader sh))
+        (pipe 0) (base 0) (cbase 0) (blk 0) (cblk 0) (bytes 0)
+        (has-tex 0) (tbank 0) (tex 0) (texh 0) (tcode 0) (tmtl 0) (tw 0) (th 0) (tb 0)
+        (taddr 0) (tblk 0))
+    (declare (type u32 n len bank cbank cbase blk cblk bytes has-tex tbank tex tcode tmtl tw th tb
+                   taddr tblk)
+             (type u64 pipe base texh) (type isa.air:air-shader sh))
     (setq *pm4mtl-cs-reason* 0 *pm4mtl-cs-size* 0)
     (when (= n 0)
       (setq *pm4mtl-cs-reason* 1)
@@ -169,14 +176,21 @@
     ;; USER words 8 and 9 are the constant bank's base: a low word alone is a bank this slice
     ;; uploads, a zero or 64-bit base is no bank, and an SMRD that needs one is refused
     (setq cbase (aref user 8))
+    ;; a MIMG in the program means the module takes a texture parameter; the format check is the
+    ;; translator's own, and an MIMG the translator refuses is still counted here
+    (dotimes (k n)
+      (when (= (isa.gcn::gcn-format-of (aref *pm4mtl-words* k)) isel:+gcnfmt-mimg+)
+        (setq has-tex 1)))
     (dotimes (i 16) (setf (aref isel:*gcnair-user* i) (aref user i)))
     (isa.air::ais-begin-compute sh)
     (setq bank (isa.air::ais-add-param sh isa.air::+ap-buf-dev-rw+ isa.air::+aty-ptr-i32-dev+ 0 0))
     (when (and (/= cbase 0) (= (aref user 9) 0))
       (setq cbank (isa.air::ais-add-param sh isa.air::+ap-buf-dev-rw+ isa.air::+aty-ptr-i32-dev+ 1 0)))
+    (when (= has-tex 1)
+      (setq tbank (isa.air::ais-add-param sh isa.air::+ap-tex2d-rw+ isa.air::+aty-ptr-i32-dev+ 0 0)))
     ;; stage 2 is compute: no export, and the translator takes the store this kernel makes
     (let ((r (isel:gcn-air-program sh *pm4mtl-words* n 2 bank
-                                   isa.air::+aty-i32+ isa.air::+aty-ptr-i32-dev+ 1 cbank 4)))
+                                   isa.air::+aty-i32+ isa.air::+aty-ptr-i32-dev+ 1 cbank 4 tbank 2)))
       (declare (type u32 r))
       (when (/= r 0)
         (setq *pm4mtl-cs-reason* 2 *pm4mtl-refused* isel:*gcnair-refused*)
@@ -190,7 +204,7 @@
       (setq *pm4mtl-cs-reason* 4)
       (return-from pm4mtl-compute #xFFFFFFFF))
     (unless (and (/= *pm4mtl-cs-table* 0) (= *pm4mtl-cs-dev* (pr-device p)))
-      (setq *pm4mtl-cs-table* (host-mtlp-argument-table 2 0)
+      (setq *pm4mtl-cs-table* (host-mtlp-argument-table 2 1)
             *pm4mtl-cs-dev* (pr-device p)))
     (when (= *pm4mtl-cs-table* 0)
       (setq *pm4mtl-cs-reason* 5)
@@ -220,7 +234,36 @@
      (if (= cbank 0)
          (+ (present-upload-buffer-of p blk) (present-upload-local p blk))
          (+ (present-upload-buffer-of p cblk) (present-upload-local p cblk))))
-    (present-dispatch p pipe *pm4mtl-cs-table* blk 0 0 0 gx gy gz)
+    ;; the T# at USER 8..15: its gfx unit, a Metal texture of that format, and its first block
+    (when (= isel:*gcnair-used-tex* 1)
+      (dotimes (i 8) (setf (aref *pm4mtl-cs-teximg* i) (aref user (+ 8 i))))
+      (dotimes (i 4) (setf (aref *pm4mtl-cs-teximg* (+ 8 i)) 0))
+      (when (= (gcn-derive-image *pm4mtl-cs-texgfx* 0 *pm4mtl-cs-teximg* 0 0) 0)
+        (setq *pm4mtl-cs-reason* 9)
+        (return-from pm4mtl-compute #xFFFFFFFF))
+      (setq tcode (gfx-ref *pm4mtl-cs-texgfx* texture 0 format)
+            tw (gfx-ref *pm4mtl-cs-texgfx* texture 0 width)
+            th (gfx-ref *pm4mtl-cs-texgfx* texture 0 height)
+            taddr (gfx-ref *pm4mtl-cs-texgfx* texture 0 address)
+            tmtl (mtl-format-of tcode :texture))
+      (when (or (= tmtl 0) (= tw 0) (= th 0))
+        (setq *pm4mtl-cs-reason* 10)
+        (return-from pm4mtl-compute #xFFFFFFFF))
+      (setq tex (host-mtlp-texture tw th 1 1 1 tmtl 0))
+      (when (= tex 0)
+        (setq *pm4mtl-cs-reason* 10)
+        (return-from pm4mtl-compute #xFFFFFFFF))
+      (setq texh (host-mtlp-image-handle tex) tb (* (gcn-format-bytes tcode) tw th))
+      (present-upload-room p tb)
+      (setq tblk (present-align p))
+      (when (> (+ tblk tb) (pr-upload-size p))
+        (setq *pm4mtl-cs-reason* 11)
+        (return-from pm4mtl-compute #xFFFFFFFF))
+      (host-mtlp-put-guest (present-upload-local p tblk) taddr tb 0)
+      (setf (pr-upload p) (+ tblk tb))
+      (host-mtlp-texture-copy tex 0 0 tw th 1 (* tw (gcn-format-bytes tcode))
+                              (present-upload-local p tblk)))
+    (present-dispatch p pipe *pm4mtl-cs-table* blk texh 0 0 gx gy gz)
     blk))
 
 (defun pm4pair:present-ps4-dispatch (lvp)

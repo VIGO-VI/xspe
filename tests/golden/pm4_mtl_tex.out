@@ -1,0 +1,2 @@
+pm4 tex dword0=#x00000044 sentinel=#xAABBCCDD range=128
+pm4 tex refused=1 reason=2 translator=8 range=0

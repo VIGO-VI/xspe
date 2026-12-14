@@ -116,6 +116,7 @@
   * [Android arm64 HLE (src/os/android, src/sys/android/arm64)](#android-arm64-hle-srcosandroid-srcsysandroidarm64)
 * [The archives of the GUI (tools/dist)](#the-archives-of-the-gui-toolsdist)
 * [The cross-bar GUI (tools/gui/xmb.c)](#the-cross-bar-gui-toolsguixmbc)
+  * [Other implementations (facts and ports)](#other-implementations-facts-and-ports)
 
 xspe cites its sources. **Rule:** every fact, algorithm or table taken
 from somewhere else is cited here, and the code or document that uses it

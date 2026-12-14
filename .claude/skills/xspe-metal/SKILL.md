@@ -29,5 +29,37 @@ xspe treats the Metal 4 API and binary Metal IR (AIR 2.9) as host ISAs, just lik
 - **Zero runtime capability dispatch**: Fold `MTLGPUFamily` limits and features through `defmodel` and `build-case` at transpile time (`CLAUDE.md`).
 - **TBDR and unified memory discipline**: Set exact `MTLLoadAction` and `MTLStoreAction` values (`[MTLTBDR]`). Use `MTLStorageModePrivate` for render targets, `MTLStorageModeMemoryless` for transient depth or MSAA, and `MTLStorageModeShared` for unified-memory uploads. Avoid `MTLStorageModeManaged` on Apple Silicon and iOS (`[MTLSDK]`).
 - **Modern binding and residency**: Use `MTL4ArgumentTable` and `MTLResidencySet` on Metal 4 (`[MTLSDK]`).
-- **Strict-first validation**: Run `MTL_DEBUG_LAYER=1` in assert mode for `present_mtl_gpu`, `present_mtl_cleargpu`, and `mtl_resolute` (`[MTLVAL]`).
+- **Strict-first validation**: Run both Metal validation modes, API and GPU, for every live Metal test (`[MTLVAL]`). The harness sets them in `tests/present/mtlgpu.cmake` and `tests/isa/air/val.cmake`.
 - **No silent wrong pixels**: Refuse, count, or name an unsupported format or feature once.
+
+## Validation, capture and the toolchain
+
+Metal has two validation modes, and each one finds different defects. Set the
+variables before the process makes a device.
+
+- **API validation** (`MTL_DEBUG_LAYER`) checks the CPU calls. It finds a draw
+  with no pipeline, a bad load action, or a released resource. The harness sets
+  `MTL_DEBUG_LAYER=1`, `MTL_DEBUG_LAYER_ERROR_MODE=assert`,
+  `MTL_DEBUG_LAYER_WARNING_MODE=assert`,
+  `MTL_DEBUG_LAYER_VALIDATE_LOAD_ACTIONS=1`,
+  `MTL_DEBUG_LAYER_VALIDATE_STORE_ACTIONS=1` and
+  `MTL_DEBUG_LAYER_VALIDATE_UNRETAINED_RESOURCES=4`.
+- **GPU validation** (`MTL_SHADER_VALIDATION`) instruments the shader. It finds a
+  nil texture, a texture of the wrong type, a non-resident resource, an
+  out-of-bounds global or threadgroup access, and a NaN. Set
+  `MTL_SHADER_VALIDATION=1` and `MTL_SHADER_VALIDATION_REPORT_TO_STDERR=1` to
+  read the report. The sub-variables of `[MTLVAL]` select the classes, for
+  example `MTL_SHADER_VALIDATION_TEXTURE_USAGE` and
+  `MTL_SHADER_VALIDATION_GLOBAL_MEMORY`.
+- **Capture**: `MTL_CAPTURE_ENABLED=1` permits a programmatic capture.
+  `MTLCaptureManager` writes a `.gputrace` file that the Xcode Metal debugger
+  opens (`[MTLPROF]`). `MTL_HUD_ENABLED=1` shows the performance HUD.
+- **Trace**: `xcrun xctrace record --template 'Metal System Trace' --launch -- <binary>`.
+- **Toolchain**: `xcrun metal` compiles a `.metal` file to AIR. `xcrun metallib`
+  links one. The Apple toolchain ships no `llvm-dis`. Use a standalone
+  `llvm-dis` to read AIR. xspe writes its own AIR
+  (`src/isa/air/shade.lisp`). Use `llvm-dis` on the emitted container to
+  check what it wrote.
+
+A test that passes under API validation can still be wrong on the GPU. A new
+live Metal test enables both modes.

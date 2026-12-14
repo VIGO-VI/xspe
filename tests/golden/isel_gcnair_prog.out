@@ -4,4 +4,6 @@ rgba instructions 4 (v4f32 2)
 the first step's type at four lanes 10, at one lane 5 (i32 5, v4i32 10)
 vertex steps 1 refused 0 named NIL outs 1 rgba 4 module 2157
 mubuf E0300010 0 decodes to opcode 992 (wanted 992)
+mubuf steps 1 refused 0 last op 11 (load 11)
+mubuf without a bank 0 refused 1 named ("mubuf")
 [exit 0]

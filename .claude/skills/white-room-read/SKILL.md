@@ -45,8 +45,32 @@ the channel. The second may not.
 
 ## Where it lives
 
-The specification stays in the hold directory that the owner names. It does not enter the issue, the pull request or
-git. The pull request gives its path and its hash. It is the record of independence.
+The specification goes in a private hold outside the repository. The hold can be a private repository, or a
+directory under version control on the owner's machine. It is not a fork, a branch, a public repository, the issue
+tracker or a gist.
+
+The hold has one directory for each specification, with the id `WR-<n>`:
+
+- the brief: the source, the exact version, the licence, the question and the date.
+- the specification: the numbered requirements, the golden results and the cost budget.
+- the attestation: your statement, the version that you read, and the date.
+- the mapping: the two build hashes and which is which.
+- the report: the differences and the verdict.
+- `INDEX.md`: one row for each specification. It gives the id, the source, the version, the licence, the status, the
+  requirement prefix, the pull request and the hash of the specification.
+
+The status is `read`, `checked`, `implemented`, `compared`, `accepted` or `blocked`. A fresh session reads the
+index, finds the id and continues at its status. It does not need the chat.
+
+The hold never holds the source's code, text, binary, dump, trace, profile, keys, game or firmware content. It
+holds behaviour, metadata and hashes. A specification that cannot avoid the source's expression is not ready for the
+hold.
+
+The public record has three parts. The entry of `docs/refs.md` names the project once. The pull request gives the id
+and hash of the specification. The code cites the requirement. The work does not publish the location of the hold.
+
+A leak or an NDA stays the owner's decision. For a leaked source, use an encrypted hold on the owner's machine. A
+hosted repository is another copy.
 
 ## The attestation
 

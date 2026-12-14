@@ -168,8 +168,8 @@ directory, and give its path and its hash in the pull request. Do not publish it
   never cite the source.
 - The specification does not name the source. It gives behaviour, numbers and the cost budget only. The commit
   subject follows `xspe-pr`. The pull request body names the requirement and the specification id.
-- Keep the specification in the hold directory that the owner names, whatever the source. It does not enter the
-  issue, the pull request or git. The pull request gives its path and its hash. The mapping never enters git.
+- The record lives in a private hold with an index, outside the repository (`white-room-read`, "Where it lives").
+  The pull request gives the id and hash of the specification. The mapping never enters git.
 - Keep the record for the life of the release. It holds the brief, the attestation, the specification, the mapping
   and the comparison report. They are the answer to a question about provenance.
 

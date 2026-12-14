@@ -39,5 +39,5 @@ You carry the taint for that topic. Another clean maintainer reviews it, or the 
 
 ## The record
 
-Keep the brief, the attestation, the specification, the mapping and the comparison report for the life of the
-release.
+The hold keeps the brief, the attestation, the specification, the mapping and the comparison report for the life of
+the release. The `INDEX.md` gives the state.

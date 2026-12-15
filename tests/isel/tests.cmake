@@ -815,6 +815,8 @@ set_tests_properties(isel_sm53rdna_bench PROPERTIES SKIP_REGULAR_EXPRESSION "SKI
 set(rsxrdna_lisp ${XSPE_CORE} ${XSPE_RSX} ${XSPE_RDNA_GFX1033} ${XSPE_ISEL_CORE}
     ${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp ${PROJECT_SOURCE_DIR}/src/isel/rdna.lisp
     ${XSPE_ISEL_RSXRDNA})
+# the RDNA translator has no presenter entries, and its test input does not load :present
+list(REMOVE_ITEM rsxrdna_lisp ${PROJECT_SOURCE_DIR}/src/isel/rsxpair.lisp)
 xspe_eval_test(isel_rsxrdna ${rsxrdna_lisp} ${CMAKE_CURRENT_LIST_DIR}/rsxrdna.lisp)
 xspe_lower_test(rsxrdna ${rsxrdna_lisp} ${CMAKE_CURRENT_LIST_DIR}/rsxrdnalow.lisp)
 add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/rsxrdnadeck.c

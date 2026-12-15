@@ -103,7 +103,22 @@ shadow cube txp (32,16) 00000000
 commands 23 32
 draws 23 23
 shadow cube un (32,16) 00000000
-image cache made=34 retired=8
+commands 24 32
+draws 24 24
+cube tex (32,16) FF0000FF
+commands 25 32
+draws 25 25
+cube txb (32,16) FF0000FF
+commands 26 32
+draws 26 26
+cube txl (32,16) FF0000FF
+commands 27 32
+draws 27 27
+cube txd (32,16) FF0000FF
+commands 28 32
+draws 28 28
+cube txp (32,16) FF0000FF
+image cache made=34 retired=9
 sampler same 1
 sampler cache made=61 hits=1 retired=1
-cache close images=32 images-released=8 samplers=64 retired-released=9 dummies=1
+cache close images=32 images-released=9 samplers=64 retired-released=10 dummies=1

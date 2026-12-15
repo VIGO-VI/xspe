@@ -749,10 +749,10 @@
                    (or (= tk 0) (= tk 1) (= tk 2) (= tk 3) (= tk 4) (= tk 5)))
         (incf (rsr-failures rs))
         (return-from rsx-air-fp-sample 0))
-      ;; the AIR gradient, bias and level samples are 2D only; a 3D or cube unit is refused
+      ;; the AIR gradient, bias and level samples for a 3D unit are refused
       (when (and (or (= kind *rsx-air-k-txd*) (= kind *rsx-air-k-txb*)
                      (= kind *rsx-air-k-txl*))
-                 (or (= tk 2) (= tk 3)))
+                 (= tk 2))
         (return-from rsx-air-fp-sample 0))
       ;; unnormalised coordinates divide by width, height and depth (1 for a cube, so x and y
       ;; scale and z stays). The gradients of a txd are not rescaled, so an unnormalised txd is
@@ -915,8 +915,25 @@
                                sh (isa.air::ais-tex sh unit) (isa.air::ais-samp sh unit)
                                xyz ref)))))
                         (t
-                         (isa.air::ais-sample-cube sh (isa.air::ais-tex sh unit)
-                                                   (isa.air::ais-samp sh unit) xyz))))))
+                         (cond
+                           ((= kind *rsx-air-k-txd*)
+                            (isa.air::ais-sample-cube-grad
+                             sh (isa.air::ais-tex sh unit) (isa.air::ais-samp sh unit)
+                             xyz (rsx-air-fp-v3-of sh dx) (rsx-air-fp-v3-of sh dy)))
+                           ((or (= kind *rsx-air-k-txb*) (= kind *rsx-air-k-txl*))
+                            (let ((lod (isa.air::ais-extractelt sh isa.air::+aty-f32+ dx
+                                                                (isa.air::ais-const-i32 sh 0))))
+                              (if (= kind *rsx-air-k-txl*)
+                                  (isa.air::ais-sample-cube
+                                   sh (isa.air::ais-tex sh unit) (isa.air::ais-samp sh unit)
+                                   xyz 1 lod)
+                                  (isa.air::ais-sample-cube
+                                   sh (isa.air::ais-tex sh unit) (isa.air::ais-samp sh unit)
+                                   xyz 0 lod))))
+                           (t
+                            (isa.air::ais-sample-cube
+                             sh (isa.air::ais-tex sh unit) (isa.air::ais-samp sh unit)
+                             xyz))))))))
              (ops (isa.rsx:rsx-sample-ops control (ldb (byte 1 117) insn))))
         (dotimes (i 3)
           (let ((e (ldb (byte 8 (* 8 i)) ops)))

@@ -324,7 +324,7 @@
           ("air.min.s" :u32 (:u32 :u32))
           ("air.max.s" :u32 (:u32 :u32))
           ("icmp.eq" :bool (:u32 :u32))
-          ("icmp.ne" :bool (:bool :bool))
+          ("icmp.ne" :bool (:u32 :u32))
           ("icmp.ult" :bool (:u32 :u32))
           ("icmp.slt" :bool (:u32 :u32))
           ("select" :u32 (:bool :u32 :u32))

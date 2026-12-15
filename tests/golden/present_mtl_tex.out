@@ -63,7 +63,14 @@ vertex skip 0
 vertex vs failures 0
 vertex fs failures 0
 provoking 00000001
-image cache made=34 retired=6
+commands 11 32
+draws 11 11
+shadow format 000000FC
+shadow greater (32,16) FFFFFFFF
+commands 12 32
+draws 12 12
+shadow less (32,16) 00000000
+image cache made=34 retired=7
 sampler same 1
-sampler cache made=63 hits=1 retired=1
-cache close images=32 images-released=6 samplers=64 retired-released=7 dummies=1
+sampler cache made=61 hits=1 retired=1
+cache close images=32 images-released=7 samplers=64 retired-released=8 dummies=1

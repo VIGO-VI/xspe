@@ -608,3 +608,149 @@
             n (rsr-failures rs) failed kills sats)
     (when (or (= n 0) (/= (rsr-failures rs) 0) (/= failed 0) (/= kills 1) (/= sats 0))
       (error "rsxairmods: the always KIL did not stop the walk"))))
+
+;; a LOOP carries the registers its body writes and its count and index in header phis
+(let* ((rs (make-rsx-air-shade))
+       (address #x17000)
+       (words (isa.rsx::fp-memory-words
+               (list (isa.rsx::fp-assemble 'isa.rsx::mov :dst 1 :attr 1 :setcc t :ccm 0
+                                           :src0 (isa.rsx::fp-src-bits :input 0))
+                     (isa.rsx::fp-assemble 'isa.rsx::loop :count 2 :start 0 :step 0 :endo 4
+                                           :cond "gt" :csw "x")
+                     (isa.rsx::fp-assemble 'isa.rsx::mov :dst 0 :attr 1
+                                           :src0 (isa.rsx::fp-src-bits :input 0))
+                     (isa.rsx::fp-assemble 'isa.rsx::nop)
+                     (isa.rsx::fp-assemble 'isa.rsx::nop :end t)))))
+  (loop for w in words for a from address by 4 do (core:mem-write 32 a w))
+  (setf (rsr-harness rs) 1 (rsk-targets (rsr-key rs)) 1
+        (rsk-shader-control (rsr-key rs)) #x40)
+  (let* ((sh (rsr-sh rs)) (n (rsx-air-fp-translate rs address))
+         (failed (isa.air::ais-failed sh)) (condbrs 0) (brs 0) (phis 0))
+    (declare (type u32 condbrs brs phis))
+    (dotimes (j (isa.air::ash-inst-n sh))
+      (let ((op (aref (isa.air::ash-inst-op sh) j)))
+        (when (= op isa.air::+ai-condbr+) (setq condbrs (+ condbrs 1)))
+        (when (= op isa.air::+ai-br+) (setq brs (+ brs 1)))
+        (when (= op isa.air::+ai-phi+) (setq phis (+ phis 1)))))
+    (format t "rsxairmods: fragment loop module ~D bytes, failures ~D, failed ~D, condbrs ~D, brs ~D, phis ~D~%"
+            n (rsr-failures rs) failed condbrs brs phis)
+    (when (or (= n 0) (/= (rsr-failures rs) 0) (/= failed 0) (/= condbrs 2)
+              (/= brs 2) (/= phis 4))
+      (error "rsxairmods: the LOOP did not translate"))))
+
+;; an IDX source inside a loop selects among TEX0..9 with the loop index
+(let* ((rs (make-rsx-air-shade))
+       (address #x18000)
+       (words (isa.rsx::fp-memory-words
+               (list (isa.rsx::fp-assemble 'isa.rsx::loop :count 4 :start 0 :step 1 :endo 3
+                                           :cond "lt eq gt")
+                     (isa.rsx::fp-assemble 'isa.rsx::mov :dst 0 :attr 4 :idx t :areg 0
+                                           :src0 (isa.rsx::fp-src-bits :input 0))
+                     (isa.rsx::fp-assemble 'isa.rsx::nop)
+                     (isa.rsx::fp-assemble 'isa.rsx::nop :end t)))))
+  (loop for w in words for a from address by 4 do (core:mem-write 32 a w))
+  (setf (rsr-harness rs) 1 (rsk-targets (rsr-key rs)) 1
+        (rsk-shader-control (rsr-key rs)) #x40)
+  (let* ((sh (rsr-sh rs)) (n (rsx-air-fp-translate rs address))
+         (failed (isa.air::ais-failed sh)) (condbrs 0) (brs 0) (phis 0) (sels 0))
+    (declare (type u32 condbrs brs phis sels))
+    (dotimes (j (isa.air::ash-inst-n sh))
+      (let ((op (aref (isa.air::ash-inst-op sh) j)))
+        (when (= op isa.air::+ai-condbr+) (setq condbrs (+ condbrs 1)))
+        (when (= op isa.air::+ai-br+) (setq brs (+ brs 1)))
+        (when (= op isa.air::+ai-phi+) (setq phis (+ phis 1)))
+        (when (= op isa.air::+ai-select+) (setq sels (+ sels 1)))))
+    (format t "rsxairmods: fragment loop index module ~D bytes, failures ~D, failed ~D, condbrs ~D, brs ~D, phis ~D, selects ~D~%"
+            n (rsr-failures rs) failed condbrs brs phis sels)
+    (when (or (= n 0) (/= (rsr-failures rs) 0) (/= failed 0) (/= condbrs 1)
+              (/= brs 2) (/= phis 3) (/= sels 10))
+      (error "rsxairmods: the loop-indexed input did not translate"))))
+
+;; REP uses the same loop lowering
+(let* ((rs (make-rsx-air-shade))
+       (address #x19000)
+       (words (isa.rsx::fp-memory-words
+               (list (isa.rsx::fp-assemble 'isa.rsx::rep :count 3 :start 0 :step 0 :endo 3
+                                           :cond "lt eq gt")
+                     (isa.rsx::fp-assemble 'isa.rsx::mov :dst 0 :attr 1
+                                           :src0 (isa.rsx::fp-src-bits :input 0))
+                     (isa.rsx::fp-assemble 'isa.rsx::nop)
+                     (isa.rsx::fp-assemble 'isa.rsx::nop :end t)))))
+  (loop for w in words for a from address by 4 do (core:mem-write 32 a w))
+  (setf (rsr-harness rs) 1 (rsk-targets (rsr-key rs)) 1
+        (rsk-shader-control (rsr-key rs)) #x40)
+  (let* ((sh (rsr-sh rs)) (n (rsx-air-fp-translate rs address))
+         (failed (isa.air::ais-failed sh)) (condbrs 0) (brs 0) (phis 0))
+    (declare (type u32 condbrs brs phis))
+    (dotimes (j (isa.air::ash-inst-n sh))
+      (let ((op (aref (isa.air::ash-inst-op sh) j)))
+        (when (= op isa.air::+ai-condbr+) (setq condbrs (+ condbrs 1)))
+        (when (= op isa.air::+ai-br+) (setq brs (+ brs 1)))
+        (when (= op isa.air::+ai-phi+) (setq phis (+ phis 1)))))
+    (format t "rsxairmods: fragment rep module ~D bytes, failures ~D, failed ~D, condbrs ~D, brs ~D, phis ~D~%"
+            n (rsr-failures rs) failed condbrs brs phis)
+    (when (or (= n 0) (/= (rsr-failures rs) 0) (/= failed 0) (/= condbrs 1)
+              (/= brs 2) (/= phis 3))
+      (error "rsxairmods: the REP did not translate"))))
+
+;; an IFE inside a loop saves its arm state in a slot above the outer IFE depth
+(let* ((rs (make-rsx-air-shade))
+       (address #x1A000)
+       (words (isa.rsx::fp-memory-words
+               (list (isa.rsx::fp-assemble 'isa.rsx::mov :dst 1 :attr 1 :setcc t :ccm 0
+                                           :src0 (isa.rsx::fp-src-bits :input 0))
+                     (isa.rsx::fp-assemble 'isa.rsx::loop :count 2 :start 0 :step 0 :endo 6
+                                           :cond "lt eq gt")
+                     (isa.rsx::fp-assemble 'isa.rsx::ife :cond "gt" :csw "x" :else 4 :endo 5)
+                     (isa.rsx::fp-assemble 'isa.rsx::mov :dst 0 :attr 1
+                                           :src0 (isa.rsx::fp-src-bits :input 0 :swz "yyyy"))
+                     (isa.rsx::fp-assemble 'isa.rsx::mov :dst 0 :attr 1
+                                           :src0 (isa.rsx::fp-src-bits :input 0 :swz "xxxx"))
+                     (isa.rsx::fp-assemble 'isa.rsx::nop)
+                     (isa.rsx::fp-assemble 'isa.rsx::nop :end t)))))
+  (loop for w in words for a from address by 4 do (core:mem-write 32 a w))
+  (setf (rsr-harness rs) 1 (rsk-targets (rsr-key rs)) 1
+        (rsk-shader-control (rsr-key rs)) #x40)
+  (let* ((sh (rsr-sh rs)) (n (rsx-air-fp-translate rs address))
+         (failed (isa.air::ais-failed sh)) (condbrs 0) (brs 0) (phis 0))
+    (declare (type u32 condbrs brs phis))
+    (dotimes (j (isa.air::ash-inst-n sh))
+      (let ((op (aref (isa.air::ash-inst-op sh) j)))
+        (when (= op isa.air::+ai-condbr+) (setq condbrs (+ condbrs 1)))
+        (when (= op isa.air::+ai-br+) (setq brs (+ brs 1)))
+        (when (= op isa.air::+ai-phi+) (setq phis (+ phis 1)))))
+    (format t "rsxairmods: fragment loop ife module ~D bytes, failures ~D, failed ~D, condbrs ~D, brs ~D, phis ~D~%"
+            n (rsr-failures rs) failed condbrs brs phis)
+    (when (or (= n 0) (/= (rsr-failures rs) 0) (/= failed 0) (/= condbrs 2)
+              (/= brs 4) (/= phis 4))
+      (error "rsxairmods: the IFE inside the LOOP did not translate"))))
+
+;; two loops keep their header phis at separate depths
+(let* ((rs (make-rsx-air-shade))
+       (address #x1B000)
+       (words (isa.rsx::fp-memory-words
+               (list (isa.rsx::fp-assemble 'isa.rsx::loop :count 2 :start 0 :step 0 :endo 5
+                                           :cond "lt eq gt")
+                     (isa.rsx::fp-assemble 'isa.rsx::loop :count 2 :start 0 :step 0 :endo 4
+                                           :cond "lt eq gt")
+                     (isa.rsx::fp-assemble 'isa.rsx::mov :dst 0 :attr 1
+                                           :src0 (isa.rsx::fp-src-bits :input 0))
+                     (isa.rsx::fp-assemble 'isa.rsx::nop)
+                     (isa.rsx::fp-assemble 'isa.rsx::nop)
+                     (isa.rsx::fp-assemble 'isa.rsx::nop :end t)))))
+  (loop for w in words for a from address by 4 do (core:mem-write 32 a w))
+  (setf (rsr-harness rs) 1 (rsk-targets (rsr-key rs)) 1
+        (rsk-shader-control (rsr-key rs)) #x40)
+  (let* ((sh (rsr-sh rs)) (n (rsx-air-fp-translate rs address))
+         (failed (isa.air::ais-failed sh)) (condbrs 0) (brs 0) (phis 0))
+    (declare (type u32 condbrs brs phis))
+    (dotimes (j (isa.air::ash-inst-n sh))
+      (let ((op (aref (isa.air::ash-inst-op sh) j)))
+        (when (= op isa.air::+ai-condbr+) (setq condbrs (+ condbrs 1)))
+        (when (= op isa.air::+ai-br+) (setq brs (+ brs 1)))
+        (when (= op isa.air::+ai-phi+) (setq phis (+ phis 1)))))
+    (format t "rsxairmods: fragment nested loop module ~D bytes, failures ~D, failed ~D, condbrs ~D, brs ~D, phis ~D~%"
+            n (rsr-failures rs) failed condbrs brs phis)
+    (when (or (= n 0) (/= (rsr-failures rs) 0) (/= failed 0) (/= condbrs 2)
+              (/= brs 4) (/= phis 6))
+      (error "rsxairmods: the nested LOOP did not translate"))))

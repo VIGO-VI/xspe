@@ -11,3 +11,13 @@ fs failures 0
 fail flow 0
 left kil (8,16) FF0000FF
 right kil (56,16) 204080FF
+commands 3 23
+status 3 1
+frames 3
+draws 3
+skipped 3
+program fail 0
+fs failures 0
+fail flow 0
+left loop (8,16) BF0000FF
+right loop (56,16) BF0000FF

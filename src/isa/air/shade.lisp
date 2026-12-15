@@ -53,7 +53,7 @@
 (defmacro ais-max-consts () 256)
 (defmacro ais-max-insts () 1024)
 (defmacro ais-max-bbs () 64)
-(defmacro ais-max-externs () 62)
+(defmacro ais-max-externs () 63)
 
 ;; Param kinds
 (defconstant +ap-vertex-in+ 0)
@@ -185,6 +185,7 @@
 (defconstant +ax-sample-compare-cube+ 60)
 (defconstant +ax-sample-compare-2d-grad+ 61)
 (defconstant +ax-sample-compare-cube-grad+ 62)
+(defconstant +ax-sample-cube-grad+ 63)
 
 (defstruct (air-shader (:conc-name ash-))
   (bc (make-air-bc) :type air-bc)
@@ -283,13 +284,13 @@
    :type (simple-array (unsigned-byte 32) (1024)))
   (inst-a11 (make-array 1024 :element-type '(unsigned-byte 32) :initial-element 0)
    :type (simple-array (unsigned-byte 32) (1024)))
-  ;; Extern intrinsics used (arrays for 1..62)
-  (ext-used (make-array 63 :element-type '(unsigned-byte 8) :initial-element 0)
-   :type (simple-array (unsigned-byte 8) (63)))
-  (ext-val (make-array 63 :element-type '(unsigned-byte 32) :initial-element 0)
-   :type (simple-array (unsigned-byte 32) (63)))
-  (ext-ty (make-array 63 :element-type '(unsigned-byte 16) :initial-element 0)
-   :type (simple-array (unsigned-byte 16) (63)))
+  ;; Extern intrinsics used (arrays for 1..63)
+  (ext-used (make-array 64 :element-type '(unsigned-byte 8) :initial-element 0)
+   :type (simple-array (unsigned-byte 8) (64)))
+  (ext-val (make-array 64 :element-type '(unsigned-byte 32) :initial-element 0)
+   :type (simple-array (unsigned-byte 32) (64)))
+  (ext-ty (make-array 64 :element-type '(unsigned-byte 16) :initial-element 0)
+   :type (simple-array (unsigned-byte 16) (64)))
   ;; Handle -> final LLVM value ID table
   (val-id (make-array 2048 :element-type '(unsigned-byte 32) :initial-element 0)
    :type (simple-array (unsigned-byte 32) (2048)))
@@ -327,7 +328,7 @@
   (dotimes (i 2) (setf (aref (ash-bank-handle sh) i) 0))
   (dotimes (i 20) (setf (aref (ash-tex-handle sh) i) 0 (aref (ash-samp-handle sh) i) 0))
   (dotimes (i 64) (setf (aref (ash-temp-val sh) i) 0))
-  (dotimes (i 63) (setf (aref (ash-ext-used sh) i) 0 (aref (ash-ext-val sh) i) 0 (aref (ash-ext-ty sh) i) 0))
+  (dotimes (i 64) (setf (aref (ash-ext-used sh) i) 0 (aref (ash-ext-val sh) i) 0 (aref (ash-ext-ty sh) i) 0))
   (air-bc-reset (ash-bc sh))
   (air-mtlb-reset (ash-mtlb sh))
   nil)
@@ -613,10 +614,30 @@
   (declare (type air-shader sh) (type u32 tex-param samp-param coords-v3f32))
   (ais-call sh +ax-sample3d+ +aty-v4f32+ 3 tex-param samp-param coords-v3f32 0))
 
-(defun ais-sample-cube (sh tex-param samp-param coords-v3f32)
-  "the cube texel of TEX-PARAM at direction COORDS"
-  (declare (type air-shader sh) (type u32 tex-param samp-param coords-v3f32))
-  (ais-call sh +ax-sample-cube+ +aty-v4f32+ 3 tex-param samp-param coords-v3f32 0))
+(defun ais-sample-cube (sh tex-param samp-param coords-v3f32 &optional (explicit-lod 0) (lod-f32 0))
+  "the cube texel of TEX-PARAM at direction COORDS, with EXPLICIT-LOD or a bias"
+  (declare (type air-shader sh)
+           (type u32 tex-param samp-param coords-v3f32 explicit-lod lod-f32))
+  ;; measured from air.sample_texture_cube.v4f32 ([AIRSPEC]): the flag i1 selects explicit LOD
+  ;; and the first float carries the level or bias
+  (let* ((zf (ais-const-f32 sh 0))
+         (zi (ais-const-i32 sh 0))
+         (flag (ais-const-i1 sh explicit-lod))
+         (lod (if (= lod-f32 0) zf lod-f32))
+         (v (ais-call sh +ax-sample-cube+ *air-sample-struct-ty* 7
+                      tex-param samp-param coords-v3f32 flag lod zf zi)))
+    (ais-extractval sh +aty-v4f32+ v 0)))
+
+(defun ais-sample-cube-grad (sh tex-param samp-param coords-v3f32 dx-v3f32 dy-v3f32)
+  "the cube texel of TEX-PARAM at direction COORDS with explicit gradients DX and DY"
+  (declare (type air-shader sh)
+           (type u32 tex-param samp-param coords-v3f32 dx-v3f32 dy-v3f32))
+  ;; measured from air.sample_texture_cube_grad.v4f32 ([AIRSPEC])
+  (let* ((zf (ais-const-f32 sh 0))
+         (zi (ais-const-i32 sh 0))
+         (v (ais-call sh +ax-sample-cube-grad+ *air-sample-struct-ty* 7
+                      tex-param samp-param coords-v3f32 dx-v3f32 dy-v3f32 zf zi)))
+    (ais-extractval sh +aty-v4f32+ v 0)))
 
 (defun ais-sample-grad (sh tex-param samp-param coords-v2f32 dx-v2f32 dy-v2f32)
   "the 2D texel of TEX-PARAM at COORDS with explicit gradients DX and DY"
@@ -928,7 +949,7 @@
                    (,+ax-sample2d-grad+ "air.sample_texture_2d_grad" "air.sample_texture_2d_grad.v4f32" :v4f32 (:ptr-i32-dev :ptr-i8-const :v2f32 :v2f32 :v2f32) :call)
                    (,+ax-sample2d-lod+ "air.sample_texture_2d_lod" "air.sample_texture_2d_lod.v4f32" :v4f32 (:ptr-i32-dev :ptr-i8-const :v2f32 :f32) :call)
                    (,+ax-sample3d+ "air.sample_texture_3d" "air.sample_texture_3d.v4f32" :v4f32 (:ptr-i32-dev :ptr-i8-const :v3f32) :call)
-                   (,+ax-sample-cube+ "air.sample_texture_cube" "air.sample_texture_cube.v4f32" :v4f32 (:ptr-i32-dev :ptr-i8-const :v3f32) :call)
+                   (,+ax-sample-cube+ "air.sample_texture_cube" "air.sample_texture_cube.v4f32" :struct-f32 (:ptr-i32-dev :ptr-i8-const :v3f32 :i1 :f32 :f32 :i32) :call)
                    (,+ax-sqrt-v4f32+ "air.sqrt" "air.sqrt.v4f32" :v4f32 (:v4f32) :call)
                    (,+ax-rsqrt-v4f32+ "air.rsqrt" "air.rsqrt.v4f32" :v4f32 (:v4f32) :call)
                    (,+ax-exp2-v4f32+ "air.exp2" "air.exp2.v4f32" :v4f32 (:v4f32) :call)
@@ -951,7 +972,8 @@
                    (,+ax-reverse-bits-v4i32+ "air.reverse_bits" "air.reverse_bits.v4i32" :v4i32 (:v4i32) :call)
                    (,+ax-sample-compare-cube+ "air.sample_compare_depth_cube" "air.sample_compare_depth_cube.f32" :struct-f32-i8 (:ptr-i32-dev :ptr-i8-const :i32 :v3f32 :f32 :i1 :f32 :f32 :i32) :call)
                    (,+ax-sample-compare-2d-grad+ "air.sample_compare_depth_2d_grad" "air.sample_compare_depth_2d_grad.f32" :struct-f32-i8 (:ptr-i32-dev :ptr-i8-const :i32 :v2f32 :f32 :v2f32 :v2f32 :f32 :i1 :v2i32 :i32) :call)
-                   (,+ax-sample-compare-cube-grad+ "air.sample_compare_depth_cube_grad" "air.sample_compare_depth_cube_grad.f32" :struct-f32-i8 (:ptr-i32-dev :ptr-i8-const :i32 :v3f32 :f32 :v3f32 :v3f32 :f32 :i32) :call)))
+                   (,+ax-sample-compare-cube-grad+ "air.sample_compare_depth_cube_grad" "air.sample_compare_depth_cube_grad.f32" :struct-f32-i8 (:ptr-i32-dev :ptr-i8-const :i32 :v3f32 :f32 :v3f32 :v3f32 :f32 :i32) :call)
+                   (,+ax-sample-cube-grad+ "air.sample_texture_cube_grad" "air.sample_texture_cube_grad.v4f32" :struct-f32 (:ptr-i32-dev :ptr-i8-const :v3f32 :v3f32 :v3f32 :f32 :i32) :call)))
           (name-cases nil) (ret-cases nil) (np-cases nil) (param-cases nil) (emit-ops nil))
       (dolist (s specs)
         (destructuring-bind (id op name ret params class) s
@@ -1562,7 +1584,10 @@
       (ab-unabbrev1 bc +mod-code-version+ 2)
       ;; TYPE_BLOCK (17)
       (let* ((has-tex-struct (if (= (aref (ash-ext-used sh) +ax-read-tex2d-u+) 1) 1 0))
-             (has-sample-struct (if (= (aref (ash-ext-used sh) +ax-sample2d-v4f32+) 1) 1 0))
+             (has-sample-struct (if (or (= (aref (ash-ext-used sh) +ax-sample2d-v4f32+) 1)
+                                        (= (aref (ash-ext-used sh) +ax-sample-cube+) 1)
+                                        (= (aref (ash-ext-used sh) +ax-sample-cube-grad+) 1))
+                                    1 0))
              (has-compare-struct (if (or (= (aref (ash-ext-used sh) +ax-sample-compare2d+) 1)
                                          (= (aref (ash-ext-used sh) +ax-sample-compare-cube+) 1)
                                          (= (aref (ash-ext-used sh) +ax-sample-compare-2d-grad+) 1)

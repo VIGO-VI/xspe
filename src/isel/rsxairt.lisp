@@ -561,6 +561,7 @@
                          (if (or (>= i 15) (>= (rsx-air-fp-slot i) 31))
                              (isa.air::ais-const-v4f32 sh 0 0 0 0)
                              (let ((v (isa.air::ais-in sh (rsx-air-fp-slot i))))
+                               (when (or (= i 1) (= i 2)) (setq v (rsx-air-sat rs v)))
                                (if (and (= (ldb (byte 1 31) insn) 1) (>= i 4) (<= i 13))
                                    (isa.air::ais-fop
                                     sh isa.air::+aty-v4f32+ isa.air::+binop-mul+ v

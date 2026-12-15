@@ -754,11 +754,10 @@
                      (= kind *rsx-air-k-txl*))
                  (or (= tk 2) (= tk 3)))
         (return-from rsx-air-fp-sample 0))
-      ;; unnormalised coordinates divide by width, height and for 3D depth; a cube unit has no
-      ;; unnormalised form here. The gradients of a txd are not rescaled, so an unnormalised txd
-      ;; is refused too.
-      (when (or (and (or (= tk 3) (= tk 5)) (= (ldb (byte 1 12) control) 1))
-                (and (= kind *rsx-air-k-txd*) (= (ldb (byte 1 12) control) 1)))
+      ;; unnormalised coordinates divide by width, height and depth (1 for a cube, so x and y
+      ;; scale and z stays). The gradients of a txd are not rescaled, so an unnormalised txd is
+      ;; refused.
+      (when (and (= kind *rsx-air-k-txd*) (= (ldb (byte 1 12) control) 1))
         (return-from rsx-air-fp-sample 0))
       (let* ((x (isa.air::ais-extractelt sh isa.air::+aty-f32+ coords (isa.air::ais-const-i32 sh 0)))
              (y (isa.air::ais-extractelt sh isa.air::+aty-f32+ coords (isa.air::ais-const-i32 sh 1)))

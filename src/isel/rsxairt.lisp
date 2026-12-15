@@ -694,36 +694,63 @@
       nil))
 
   (defun rsx-air-fp-sample (rs insn coords kind)
-    "a 2D texture sample of the unit in INSN from COORDS, 0 when refused"
+    "a 2D, 3D or cube texture sample of the unit in INSN from COORDS, 0 when refused"
     (declare (type rsx-air-shade rs) (type (unsigned-byte 128) insn) (type u32 coords kind))
     (let* ((sh (rsr-sh rs)) (unit (ldb (byte 4 113) insn))
-           (control (aref (rsk-tex-control (rsr-key rs)) unit)))
-      (declare (type u8 unit) (type u32 control))
-      ;; the shader's share of the format (the key's control bits); the unit must be a 2D sample
-      (unless (= kind *rsx-air-k-tex*)
+           (control (aref (rsk-tex-control (rsr-key rs)) unit))
+           (tk (aref (rsk-tex-kind (rsr-key rs)) unit)))
+      (declare (type u8 unit tk) (type u32 control))
+      ;; plain tex only; an unbound unit samples its 2D dummy, and the unit must be 2D, 3D or
+      ;; cube (shadow compares need another sample)
+      (unless (and (= kind *rsx-air-k-tex*)
+                   (or (= tk 0) (= tk 1) (= tk 2) (= tk 3)))
         (incf (rsr-failures rs))
+        (return-from rsx-air-fp-sample 0))
+      ;; unnormalised coordinates divide by width, height and for 3D depth; the key carries only
+      ;; width and height, so a 3D or cube unit with unnormalised coordinates is refused
+      (when (and (or (= tk 2) (= tk 3)) (= (ldb (byte 1 12) control) 1))
         (return-from rsx-air-fp-sample 0))
       (let* ((x (isa.air::ais-extractelt sh isa.air::+aty-f32+ coords (isa.air::ais-const-i32 sh 0)))
              (y (isa.air::ais-extractelt sh isa.air::+aty-f32+ coords (isa.air::ais-const-i32 sh 1)))
-             (v0 (isa.air::ais-undef sh isa.air::+aty-v2f32+))
-             (v1 (isa.air::ais-insertelt sh isa.air::+aty-v2f32+ v0 x (isa.air::ais-const-i32 sh 0)))
-             (xy (isa.air::ais-insertelt sh isa.air::+aty-v2f32+ v1 y (isa.air::ais-const-i32 sh 1)))
-             ;; unnormalised coordinates are in texels: divided by the unit's size, baked into the key
-             (xy (if (= (ldb (byte 1 12) control) 1)
-                     (let* ((size (aref (rsk-tex-size (rsr-key rs)) unit))
-                            (wf (float (logand size #xFFFF) 1.0))
-                            (hf (float (ldb (byte 16 16) size) 1.0))
-                            (sv (isa.air::ais-insertelt
-                                 sh isa.air::+aty-v2f32+
-                                 (isa.air::ais-insertelt sh isa.air::+aty-v2f32+
-                                                         (isa.air::ais-undef sh isa.air::+aty-v2f32+)
-                                                         (isa.air::ais-const-f32 sh (f32-bits wf))
-                                                         (isa.air::ais-const-i32 sh 0))
-                                 (isa.air::ais-const-f32 sh (f32-bits hf))
-                                 (isa.air::ais-const-i32 sh 1))))
-                       (isa.air::ais-fop sh isa.air::+aty-v2f32+ isa.air::+binop-sdiv+ xy sv))
-                     xy))
-             (v (isa.air::ais-sample sh (isa.air::ais-tex sh unit) (isa.air::ais-samp sh unit) xy))
+             (v (if (or (= tk 0) (= tk 1))
+                    (let* ((v0 (isa.air::ais-undef sh isa.air::+aty-v2f32+))
+                           (v1 (isa.air::ais-insertelt sh isa.air::+aty-v2f32+ v0 x
+                                                       (isa.air::ais-const-i32 sh 0)))
+                           (xy (isa.air::ais-insertelt sh isa.air::+aty-v2f32+ v1 y
+                                                       (isa.air::ais-const-i32 sh 1)))
+                           ;; unnormalised coordinates are in texels: divided by the unit's size
+                           (xy (if (= (ldb (byte 1 12) control) 1)
+                                   (let* ((size (aref (rsk-tex-size (rsr-key rs)) unit))
+                                          (wf (float (logand size #xFFFF) 1.0))
+                                          (hf (float (ldb (byte 16 16) size) 1.0))
+                                          (sv (isa.air::ais-insertelt
+                                               sh isa.air::+aty-v2f32+
+                                               (isa.air::ais-insertelt
+                                                sh isa.air::+aty-v2f32+
+                                                (isa.air::ais-undef sh isa.air::+aty-v2f32+)
+                                                (isa.air::ais-const-f32 sh (f32-bits wf))
+                                                (isa.air::ais-const-i32 sh 0))
+                                               (isa.air::ais-const-f32 sh (f32-bits hf))
+                                               (isa.air::ais-const-i32 sh 1))))
+                                     (isa.air::ais-fop sh isa.air::+aty-v2f32+
+                                                       isa.air::+binop-sdiv+ xy sv))
+                                   xy)))
+                      (isa.air::ais-sample sh (isa.air::ais-tex sh unit)
+                                           (isa.air::ais-samp sh unit) xy))
+                    (let* ((z (isa.air::ais-extractelt sh isa.air::+aty-f32+ coords
+                                                       (isa.air::ais-const-i32 sh 2)))
+                           (v0 (isa.air::ais-undef sh isa.air::+aty-v3f32+))
+                           (v1 (isa.air::ais-insertelt sh isa.air::+aty-v3f32+ v0 x
+                                                       (isa.air::ais-const-i32 sh 0)))
+                           (v2 (isa.air::ais-insertelt sh isa.air::+aty-v3f32+ v1 y
+                                                       (isa.air::ais-const-i32 sh 1)))
+                           (xyz (isa.air::ais-insertelt sh isa.air::+aty-v3f32+ v2 z
+                                                        (isa.air::ais-const-i32 sh 2))))
+                      (if (= tk 2)
+                          (isa.air::ais-sample-3d sh (isa.air::ais-tex sh unit)
+                                                  (isa.air::ais-samp sh unit) xyz)
+                          (isa.air::ais-sample-cube sh (isa.air::ais-tex sh unit)
+                                                    (isa.air::ais-samp sh unit) xyz)))))
              (ops (isa.rsx:rsx-sample-ops control (ldb (byte 1 117) insn))))
         (dotimes (i 3)
           (let ((e (ldb (byte 8 (* 8 i)) ops)))

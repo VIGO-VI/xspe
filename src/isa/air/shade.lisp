@@ -71,6 +71,8 @@
 (defconstant +ap-tex2d-rw+ 11)
 (defconstant +ap-tex2d-ro+ 12)
 (defconstant +ap-tex2d-sample+ 13)  ; the fragment's texture2d<float, sample>
+(defconstant +ap-tex3d-sample+ 14)  ; the fragment's texture3d<float, sample>
+(defconstant +ap-texcube-sample+ 15) ; the fragment's texturecube<float, sample>
 ;; The argument-table slots the constant banks occupy: 16 and 17, as the host binds them
 ;; (src/isel/rsxmtlpg.lisp, "bound at argument-table 16 and 17"). A texture unit below this base has a
 ;; slot of its own. A unit at or above it would take a bank's slot, so it is refused rather than bound
@@ -590,6 +592,16 @@
                       tex-param samp-param coords-v2f32 c1 z2 c0 zf zf zi)))
     (ais-extractval sh +aty-v4f32+ v 0)))
 
+(defun ais-sample-3d (sh tex-param samp-param coords-v3f32)
+  "the 3D texel of TEX-PARAM at COORDS"
+  (declare (type air-shader sh) (type u32 tex-param samp-param coords-v3f32))
+  (ais-call sh +ax-sample3d+ +aty-v4f32+ 3 tex-param samp-param coords-v3f32 0))
+
+(defun ais-sample-cube (sh tex-param samp-param coords-v3f32)
+  "the cube texel of TEX-PARAM at direction COORDS"
+  (declare (type air-shader sh) (type u32 tex-param samp-param coords-v3f32))
+  (ais-call sh +ax-sample-cube+ +aty-v4f32+ 3 tex-param samp-param coords-v3f32 0))
+
 (defun ais-sample-bias (sh tex-param samp-param coords-v2f32 bias-f32)
   "the 2D texel of TEX-PARAM at COORDS with the LOD bias BIAS-F32"
   (declare (type air-shader sh) (type u32 tex-param samp-param coords-v2f32 bias-f32))
@@ -725,14 +737,19 @@
     (when (logbitp u (sif-sampler-used iface))
       (let ((dim (aref (sif-sampler-dim iface) u)))
         (declare (type u8 dim))
-        (when (= dim (gfx-code shade-dim dim-2d))
-          (if (>= u +air-param-bank-base+)
-              ;; the unit's slot would collide with a constant bank's: refuse the shader, do not bind it
-              (setf (ash-failed sh) 1)
-              (setf (aref (ash-tex-handle sh) u)
-                    (ais-add-param sh +ap-tex2d-sample+ +aty-ptr-i32-dev+ u 0)
-                    (aref (ash-samp-handle sh) u)
-                    (ais-add-param sh +ap-sampler+ +aty-ptr-i8-const+ u 0)))))))
+        (let ((pk (cond ((= dim (gfx-code shade-dim dim-2d)) +ap-tex2d-sample+)
+                        ((= dim (gfx-code shade-dim dim-3d)) +ap-tex3d-sample+)
+                        ((= dim (gfx-code shade-dim dim-cube)) +ap-texcube-sample+)
+                        (t 0))))
+          (declare (type u8 pk))
+          (when (/= pk 0)
+            (if (>= u +air-param-bank-base+)
+                ;; the unit's slot would collide with a constant bank's: refuse the shader, do not bind it
+                (setf (ash-failed sh) 1)
+                (setf (aref (ash-tex-handle sh) u)
+                      (ais-add-param sh pk +aty-ptr-i32-dev+ u 0)
+                      (aref (ash-samp-handle sh) u)
+                      (ais-add-param sh +ap-sampler+ +aty-ptr-i8-const+ u 0))))))))
   (dotimes (s (shade-slots))
     (when (logbitp s (sif-out-used iface))
       (let ((kind (aref (sif-out-kind iface) s))
@@ -1012,7 +1029,9 @@
       (56 (ab-unabbrev-lit bc +md-code-string-old+ "user(locn14)"))
       (57 (ab-unabbrev-lit bc +md-code-string-old+ "user(locn15)"))
       (58 (ab-unabbrev-lit bc +md-code-string-old+ "air.source_file_name"))
-      (59 (ab-unabbrev-lit bc +md-code-string-old+ "xspe.air")))
+      (59 (ab-unabbrev-lit bc +md-code-string-old+ "xspe.air"))
+      (60 (ab-unabbrev-lit bc +md-code-string-old+ "texture3d<float, sample>"))
+      (61 (ab-unabbrev-lit bc +md-code-string-old+ "texturecube<float, sample>")))
     (setf (ash-md-idx sh) (+ (ash-md-idx sh) 1))
     (ash-md-idx sh)))
 
@@ -1157,11 +1176,14 @@
                          (aref sc 3) cloc (aref sc 4) c1 (aref sc 5) rw
                          (aref sc 6) s-tn (aref sc 7) tn (aref sc 8) s-an (aref sc 9) s-arg)
                    (setf (aref in-md-ids i) (ais-md-node sh sc 10))))
-                ((= pk +ap-tex2d-sample+)
+                ((or (= pk +ap-tex2d-sample+) (= pk +ap-tex3d-sample+)
+                     (= pk +ap-texcube-sample+))
                  ;; !{i32 i, !"air.texture", !"air.location_index", i32 slot,
                  ;;   i32 1, !"air.sample", !"air.arg_type_name",
                  ;;   !"texture2d<float, sample>", !"air.arg_name", !"arg"}
-                 (let ((tn (ais-md-str sh 45)))
+                 (let ((tn (ais-md-str sh (cond ((= pk +ap-tex2d-sample+) 45)
+                                                ((= pk +ap-tex3d-sample+) 60)
+                                                (t 61)))))
                    (setf (aref sc 0) ci (aref sc 1) (ais-md-str sh 38) (aref sc 2) s-loc
                          (aref sc 3) cloc (aref sc 4) c1 (aref sc 5) (ais-md-str sh 44)
                          (aref sc 6) s-tn (aref sc 7) tn (aref sc 8) s-an (aref sc 9) s-arg)

@@ -3,6 +3,16 @@
 
 (in-package :isel)
 
+(defun rsxmods-calls (sh ext)
+  "the number of AIR call instructions of extern EXT in SH"
+  (let ((n 0))
+    (declare (type u32 n ext))
+    (dotimes (j (isa.air::ash-inst-n sh))
+      (when (and (= (aref (isa.air::ash-inst-op sh) j) isa.air::+ai-call+)
+                 (= (aref (isa.air::ash-inst-sub sh) j) ext))
+        (setq n (+ n 1))))
+    n))
+
 (let* ((rs (make-rsx-air-shade))
        (prog (make-array 2176 :element-type '(unsigned-byte 32) :initial-element 0))
        (insn (isa.rsx::vp-assemble :vec 'isa.rsx::vmul :vres t :dst 0
@@ -100,3 +110,41 @@
             n (rsr-failures rs) failed calls)
     (when (or (= n 0) (/= (rsr-failures rs) 0) (/= failed 0) (/= calls 2))
       (error "rsxairmods: the COL0 saturation did not translate"))))
+
+;; a cube unit samples through air.sample_texture_cube with a texturecube parameter
+(let* ((rs (make-rsx-air-shade))
+       (address #x5000)
+       (words (isa.rsx::fp-memory-words
+               (list (isa.rsx::fp-assemble 'isa.rsx::tex :dst 0 :tex 0 :attr 0
+                                           :src0 (isa.rsx::fp-src-bits :input 0) :end t)))))
+  (loop for w in words for a from address by 4 do (core:mem-write 32 a w))
+  (setf (rsr-harness rs) 1 (rsk-targets (rsr-key rs)) 1
+        (rsk-shader-control (rsr-key rs)) #x40
+        (aref (rsk-tex-kind (rsr-key rs)) 0) 3
+        (aref (rsk-tex-control (rsr-key rs)) 0) 0)
+  (let* ((sh (rsr-sh rs)) (n (rsx-air-fp-translate rs address))
+         (failed (isa.air::ais-failed sh)) (calls (rsxmods-calls sh isa.air::+ax-sample-cube+)))
+    (format t "rsxairmods: fragment cube module ~D bytes, failures ~D, failed ~D, calls ~D, tex ~D~%"
+            n (rsr-failures rs) failed calls (if (/= (isa.air::ais-tex sh 0) 0) 1 0))
+    (when (or (= n 0) (/= (rsr-failures rs) 0) (/= failed 0) (/= calls 1)
+              (= (isa.air::ais-tex sh 0) 0))
+      (error "rsxairmods: the cube sample did not translate"))))
+
+;; a 3D unit samples through air.sample_texture_3d with a texture3d parameter
+(let* ((rs (make-rsx-air-shade))
+       (address #x6000)
+       (words (isa.rsx::fp-memory-words
+               (list (isa.rsx::fp-assemble 'isa.rsx::tex :dst 0 :tex 0 :attr 0
+                                           :src0 (isa.rsx::fp-src-bits :input 0) :end t)))))
+  (loop for w in words for a from address by 4 do (core:mem-write 32 a w))
+  (setf (rsr-harness rs) 1 (rsk-targets (rsr-key rs)) 1
+        (rsk-shader-control (rsr-key rs)) #x40
+        (aref (rsk-tex-kind (rsr-key rs)) 0) 2
+        (aref (rsk-tex-control (rsr-key rs)) 0) 0)
+  (let* ((sh (rsr-sh rs)) (n (rsx-air-fp-translate rs address))
+         (failed (isa.air::ais-failed sh)) (calls (rsxmods-calls sh isa.air::+ax-sample3d+)))
+    (format t "rsxairmods: fragment 3d module ~D bytes, failures ~D, failed ~D, calls ~D, tex ~D~%"
+            n (rsr-failures rs) failed calls (if (/= (isa.air::ais-tex sh 0) 0) 1 0))
+    (when (or (= n 0) (/= (rsr-failures rs) 0) (/= failed 0) (/= calls 1)
+              (= (isa.air::ais-tex sh 0) 0))
+      (error "rsxairmods: the 3D sample did not translate"))))

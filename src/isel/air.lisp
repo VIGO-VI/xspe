@@ -206,8 +206,12 @@
                        `(isa.air::ais-unop ,state ,type ,opc ,(first args))))
             (:fop `(isa.air::ais-fop ,state ,type ,opc ,@args))
             (:fcmp `(isa.air::ais-fcmp ,state ,type ,opc ,@args))
-            (:call (let ((n (length args)))
+            (:call (let* ((extra (if (member op '("air.clz" "air.ctz") :test #'string=) 1 0))
+                          (n (+ (length args) extra)))
                      `(isa.air::ais-call ,state ,opc ,type ,n ,@args
+                                         ,@(if (= extra 1)
+                                               (list `(isa.air::ais-const-i1 ,state 0))
+                                               nil)
                                          ,@(make-list (max 0 (- 9 n)) :initial-element 0))))
             (:barrier `(isa.air::ais-barrier ,state ,(if (= opc isa.air::+ax-sg-barrier+) 1 0)
                                              ,(first args) ,(second args)))

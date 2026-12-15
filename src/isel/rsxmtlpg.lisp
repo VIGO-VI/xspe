@@ -123,7 +123,8 @@
             (aref (isel::rsk-tex-control key) i) (present-texture-control rsx i)
             (aref (isel::rsk-tex-remap key) i) (rsxpair:present-texture-remap rsx i)
             (aref (isel::rsk-tex-size key) i) (logior (gfx-ref g texture i width)
-                                                     (ash (gfx-ref g texture i height) 16))))
+                                                     (ash (gfx-ref g texture i height) 16))
+            (aref (isel::rsk-tex-depth key) i) (gfx-ref g texture i depth)))
     (dotimes (i 4) (setf (aref (isel::rsk-vtex-kind key) i) (present-texture-kind rsx (+ 16 i))))
     nil))
 

@@ -247,3 +247,31 @@
     (when (or (= n 0) (/= (rsr-failures rs) 0) (/= failed 0) (/= calls 1)
               (< lod 1000))
       (error "rsxairmods: the txl sample did not translate"))))
+
+;; unnormalised 3D coordinates divide by width, height and depth
+(let* ((rs (make-rsx-air-shade))
+       (address #xB000)
+       (words (isa.rsx::fp-memory-words
+               (list (isa.rsx::fp-assemble 'isa.rsx::tex :dst 0 :tex 0 :attr 0
+                                           :src0 (isa.rsx::fp-src-bits :input 0) :end t)))))
+  (loop for w in words for a from address by 4 do (core:mem-write 32 a w))
+  (setf (rsr-harness rs) 1 (rsk-targets (rsr-key rs)) 1
+        (rsk-shader-control (rsr-key rs)) #x40
+        (aref (rsk-tex-kind (rsr-key rs)) 0) 2
+        (aref (rsk-tex-control (rsr-key rs)) 0) (ash 1 12)
+        (aref (rsk-tex-size (rsr-key rs)) 0) (logior 16 (ash 8 16))
+        (aref (rsk-tex-depth (rsr-key rs)) 0) 4)
+  (let* ((sh (rsr-sh rs)) (n (rsx-air-fp-translate rs address))
+         (failed (isa.air::ais-failed sh))
+         (calls (rsxmods-calls sh isa.air::+ax-sample3d+))
+         (divs 0))
+    (declare (type u32 divs))
+    (dotimes (j (isa.air::ash-inst-n sh))
+      (when (and (= (aref (isa.air::ash-inst-op sh) j) isa.air::+ai-binop+)
+                 (= (aref (isa.air::ash-inst-sub sh) j) isa.air::+binop-sdiv+)
+                 (= (aref (isa.air::ash-inst-ty sh) j) isa.air::+aty-v3f32+))
+        (setq divs (+ divs 1))))
+    (format t "rsxairmods: fragment 3d-un module ~D bytes, failures ~D, failed ~D, calls ~D, divs ~D~%"
+            n (rsr-failures rs) failed calls divs)
+    (when (or (= n 0) (/= (rsr-failures rs) 0) (/= failed 0) (/= calls 1) (/= divs 1))
+      (error "rsxairmods: the unnormalised 3D sample did not translate"))))

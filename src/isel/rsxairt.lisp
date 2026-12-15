@@ -9,7 +9,8 @@
 ;;;; builder has 64 temps and the RSX has four banks of 128 registers.
 ;;;;
 ;;;; Fragment programs lower their IFE branches to AIR blocks with merged
-;;;; register phis. Loops, calls, returns and kills are still refused by name.
+;;;; register phis and their KIL to discard. Loops, calls and returns are
+;;;; still refused by name.
 ;;;; A half register lowers through its own f32 bank, where every finite value
 ;;;; and infinity a half write stores is exactly the f16 it would hold (a NaN
 ;;;; payload can differ). A register used both as R and as H needs the packed
@@ -184,8 +185,8 @@
     (and (>= kind *rsx-air-k-sbra*) (<= kind *rsx-air-k-sclb*)))
 
   (defun rsx-air-fp-control-p (kind)
-    "KIND is a fragment program's control that the slot walker refuses (IFE is
-     lowered by RSX-AIR-FP-RANGE before it becomes an instruction)"
+    "KIND is a fragment program's control that the slot walker refuses (IFE and
+     KIL are lowered by RSX-AIR-FP-RANGE before they become instructions)"
     (declare (type u32 kind))
     (and (>= kind *rsx-air-k-cal*) (<= kind *rsx-air-k-ret*)))
 
@@ -1071,7 +1072,33 @@
                (i (isa.rsx:fp-decode insn))
                (kind (if (>= i 0) (rsx-air-fp-kind-of i) 0)))
           (declare (type u32 next))
-          (if (= kind *rsx-air-k-ife*)
+          (cond
+            ((= kind *rsx-air-k-kil*)
+             (let ((sh (rsr-sh rs)) (code (ldb (byte 3 82) insn)))
+               (declare (type u8 code))
+               (cond
+                 ((= code 0) (setq s next))
+                 ((= code 7)
+                  (isa.air::ais-kill sh)
+                  (return-from rsx-air-fp-range to))
+                 (t
+                  (when (> (+ (isa.air::ash-bb-n sh) 2) (isa.air::ais-max-bbs))
+                    (incf (rsr-failures rs))
+                    (incf *rsx-air-fail-flow*)
+                    (return-from rsx-air-fp-range to))
+                  (let* ((pred (rsx-air-fp-cond rs insn))
+                         (cur (isa.air::ash-cur-bb sh))
+                         (kill-bb (isa.air::ais-begin-block sh))
+                         (cont-bb (isa.air::ais-begin-block sh)))
+                    (declare (type u32 pred cur kill-bb cont-bb))
+                    (isa.air::ais-set-block sh cur)
+                    (isa.air::ais-condbr sh pred kill-bb cont-bb)
+                    (isa.air::ais-set-block sh kill-bb)
+                    (isa.air::ais-kill sh)
+                    (isa.air::ais-br sh cont-bb)
+                    (isa.air::ais-set-block sh cont-bb))
+                  (setq s next)))))
+            ((= kind *rsx-air-k-ife*)
               (let* ((end (max next (ash (ldb (byte 32 0) insn) -2)))
                      (else (min end (ash (ldb (byte 31 32) insn) -2)))
                      (code (ldb (byte 3 82) insn)))
@@ -1140,7 +1167,8 @@
                                  (setf (aref (rsr-ccb rs) k)
                                        (isa.air::ais-phi sh isa.air::+aty-v4f32+
                                                          tv then-end ev else-end)))))))))
-                   (setq s end))))
+                   (setq s end)))))
+            (t
               (progn
                 (rsx-air-fp-insn rs insn)
                 ;; an end bit inside an arm ends the program on the hardware, while this walker
@@ -1148,7 +1176,7 @@
                 (when (and (= (ldb (byte 1 96) insn) 1) (or (> depth 0) (< next to)))
                   (incf (rsr-failures rs))
                   (incf *rsx-air-fail-flow*))
-                (setq s next)))
+                (setq s next))))
         nil))))
 
   (defun rsx-air-fp-epilogue (rs)

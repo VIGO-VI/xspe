@@ -21,3 +21,13 @@ fs failures 0
 fail flow 0
 left loop (8,16) BF0000FF
 right loop (56,16) BF0000FF
+commands 4 23
+status 4 1
+frames after brk 4
+draws after brk 4
+skipped after brk 4
+program fail after brk 0
+fs failures after brk 0
+fail flow after brk 0
+left brk (8,16) BF0000FF
+right brk (56,16) BF0000FF

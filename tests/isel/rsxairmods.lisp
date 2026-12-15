@@ -468,3 +468,92 @@
     (when (or (= n 0) (/= (rsr-failures rs) 0) (/= failed 0) (/= calls 2) (/= grads 1)
               (/= bias 1) (/= level 1))
       (error "rsxairmods: the cube sample forms did not translate"))))
+
+;; an IFE merges its two arms into a phi at the join block
+(let* ((rs (make-rsx-air-shade))
+       (address #x12000)
+       (words (isa.rsx::fp-memory-words
+               (list (isa.rsx::fp-assemble 'isa.rsx::mov :dst 0 :attr 1 :setcc t :ccm 0
+                                           :src0 (isa.rsx::fp-src-bits :input 0))
+                     (isa.rsx::fp-assemble 'isa.rsx::ife :cond "gt" :csw "y" :else 3 :endo 4)
+                     (isa.rsx::fp-assemble 'isa.rsx::mov :dst 0 :attr 1
+                                           :src0 (isa.rsx::fp-src-bits :input 0 :swz "yyyy"))
+                     (isa.rsx::fp-assemble 'isa.rsx::mov :dst 0 :attr 1
+                                           :src0 (isa.rsx::fp-src-bits :input 0 :swz "xxxx"))
+                     (isa.rsx::fp-assemble 'isa.rsx::nop :end t)))))
+  (loop for w in words for a from address by 4 do (core:mem-write 32 a w))
+  (setf (rsr-harness rs) 1 (rsk-targets (rsr-key rs)) 1
+        (rsk-shader-control (rsr-key rs)) #x40)
+  (let* ((sh (rsr-sh rs)) (n (rsx-air-fp-translate rs address))
+         (failed (isa.air::ais-failed sh)) (condbrs 0) (brs 0) (phis 0))
+    (declare (type u32 condbrs brs phis))
+    (dotimes (j (isa.air::ash-inst-n sh))
+      (let ((op (aref (isa.air::ash-inst-op sh) j)))
+        (when (= op isa.air::+ai-condbr+) (setq condbrs (+ condbrs 1)))
+        (when (= op isa.air::+ai-br+) (setq brs (+ brs 1)))
+        (when (= op isa.air::+ai-phi+) (setq phis (+ phis 1)))))
+    (format t "rsxairmods: fragment ife module ~D bytes, failures ~D, failed ~D, condbrs ~D, brs ~D, phis ~D~%"
+            n (rsr-failures rs) failed condbrs brs phis)
+    (when (or (= n 0) (/= (rsr-failures rs) 0) (/= failed 0) (/= condbrs 1)
+              (/= brs 2) (< phis 1))
+      (error "rsxairmods: the IFE did not translate"))))
+
+;; a nested IFE saves and restores each arm's state at its own depth
+(let* ((rs (make-rsx-air-shade))
+       (address #x13000)
+       (words (isa.rsx::fp-memory-words
+               (list (isa.rsx::fp-assemble 'isa.rsx::mov :dst 1 :attr 1 :setcc t :ccm 0
+                                           :src0 (isa.rsx::fp-src-bits :input 0))
+                     (isa.rsx::fp-assemble 'isa.rsx::ife :cond "gt" :csw "y" :else 6 :endo 8)
+                     (isa.rsx::fp-assemble 'isa.rsx::ife :cond "lt" :csw "x" :else 4 :endo 5)
+                     (isa.rsx::fp-assemble 'isa.rsx::mov :dst 0 :attr 1
+                                           :src0 (isa.rsx::fp-src-bits :input 0 :swz "zzzz"))
+                     (isa.rsx::fp-assemble 'isa.rsx::mov :dst 0 :attr 1
+                                           :src0 (isa.rsx::fp-src-bits :input 0 :swz "wwww"))
+                     (isa.rsx::fp-assemble 'isa.rsx::nop)
+                     (isa.rsx::fp-assemble 'isa.rsx::mov :dst 0 :attr 1
+                                           :src0 (isa.rsx::fp-src-bits :input 0 :swz "yyyy"))
+                     (isa.rsx::fp-assemble 'isa.rsx::nop)
+                     (isa.rsx::fp-assemble 'isa.rsx::nop :end t)))))
+  (loop for w in words for a from address by 4 do (core:mem-write 32 a w))
+  (setf (rsr-harness rs) 1 (rsk-targets (rsr-key rs)) 1
+        (rsk-shader-control (rsr-key rs)) #x40)
+  (let* ((sh (rsr-sh rs)) (n (rsx-air-fp-translate rs address))
+         (failed (isa.air::ais-failed sh)) (condbrs 0) (brs 0) (phis 0))
+    (declare (type u32 condbrs brs phis))
+    (dotimes (j (isa.air::ash-inst-n sh))
+      (let ((op (aref (isa.air::ash-inst-op sh) j)))
+        (when (= op isa.air::+ai-condbr+) (setq condbrs (+ condbrs 1)))
+        (when (= op isa.air::+ai-br+) (setq brs (+ brs 1)))
+        (when (= op isa.air::+ai-phi+) (setq phis (+ phis 1)))))
+    (format t "rsxairmods: fragment nested ife module ~D bytes, failures ~D, failed ~D, condbrs ~D, brs ~D, phis ~D~%"
+            n (rsr-failures rs) failed condbrs brs phis)
+    (when (or (= n 0) (/= (rsr-failures rs) 0) (/= failed 0) (/= condbrs 2)
+              (/= brs 4) (/= phis 2))
+      (error "rsxairmods: the nested IFE did not translate"))))
+
+;; the 22nd branch would need a 65th block: refused by name, not failed inside the builder
+(let* ((rs (make-rsx-air-shade))
+       (address #x14000)
+       (slots nil))
+  (dotimes (i 22)
+    (let ((k (* i 3)))
+      (push (isa.rsx::fp-assemble 'isa.rsx::ife :cond "gt" :csw "x" :else (+ k 2) :endo (+ k 3)) slots)
+      (push (isa.rsx::fp-assemble 'isa.rsx::nop) slots)
+      (push (isa.rsx::fp-assemble 'isa.rsx::nop) slots)))
+  (push (isa.rsx::fp-assemble 'isa.rsx::nop :end t) slots)
+  (let ((words (isa.rsx::fp-memory-words (nreverse slots))))
+    (loop for w in words for a from address by 4 do (core:mem-write 32 a w))
+    (setf (rsr-harness rs) 1 (rsk-targets (rsr-key rs)) 1
+          (rsk-shader-control (rsr-key rs)) #x40)
+    (let* ((sh (rsr-sh rs)) (n (rsx-air-fp-translate rs address))
+           (failed (isa.air::ais-failed sh)) (condbrs 0) (brs 0))
+      (declare (type u32 condbrs brs))
+      (dotimes (j (isa.air::ash-inst-n sh))
+        (let ((op (aref (isa.air::ash-inst-op sh) j)))
+          (when (= op isa.air::+ai-condbr+) (setq condbrs (+ condbrs 1)))
+          (when (= op isa.air::+ai-br+) (setq brs (+ brs 1)))))
+      (format t "rsxairmods: fragment ife blocks module ~D bytes, failures ~D, failed ~D, condbrs ~D, brs ~D~%"
+              n (rsr-failures rs) failed condbrs brs)
+      (when (or (= n 0) (/= (rsr-failures rs) 1) (/= failed 0) (/= condbrs 21) (/= brs 42))
+        (error "rsxairmods: the IFE block limit was not refused")))))

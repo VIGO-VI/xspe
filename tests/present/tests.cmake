@@ -815,6 +815,16 @@ if(APPLE AND xspe_mtl_probe_ok)
             -P ${present_t}/mtlgpu.cmake)
     set_tests_properties(present_mtl_tex PROPERTIES LABELS golden RUN_SERIAL TRUE)
     xspe_ctil_opts(TESTS present_mtl_tex OPTS --workers ${XSPE_CTIL_WORKERS})
+    # the RSX runs a fragment IFE through the Metal pair (mtlflow.lisp): green left, red right
+    add_test(NAME present_mtl_flow
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/present_mtl_flow.rsp -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
+            -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute
+            "-DINPUT=${XSPE_CORE};${XSPE_LIB};${XSPE_RSX};${XSPE_AIR};${XSPE_MTL};${XSPE_PRESENT_MTL};${XSPE_ISEL_CORE};${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp;${PROJECT_SOURCE_DIR}/src/isel/air.lisp;${xspe_sx_air_in};${XSPE_SPU};${PROJECT_SOURCE_DIR}/src/isel/guest-spu.lisp;${PROJECT_SOURCE_DIR}/src/isel/spuair.lisp;${PROJECT_SOURCE_DIR}/src/isel/spuairemit.lisp;${PROJECT_SOURCE_DIR}/src/isel/guest-rsx.lisp;${PROJECT_SOURCE_DIR}/src/isel/rsxpair.lisp;${PROJECT_SOURCE_DIR}/src/isel/rsxair.lisp;${PROJECT_SOURCE_DIR}/src/isel/rsxairemit.lisp;${PROJECT_SOURCE_DIR}/src/isel/rsxairt.lisp;${PROJECT_SOURCE_DIR}/src/isel/rsxmtl.lisp;${PROJECT_SOURCE_DIR}/src/isel/rsxmtlpg.lisp;${PROJECT_SOURCE_DIR}/src/isel/rsxmtlsf.lisp;${PROJECT_SOURCE_DIR}/src/isel/rsxmtltx.lisp;${PROJECT_SOURCE_DIR}/src/isel/rsxmtlvx.lisp;${present_t}/mtlflow.lisp"
+            -DEXPECTED=${XSPE_GOLDEN_DIR}/present_mtl_flow.out
+            -DACCEPT=${XSPE_ACCEPT} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/present_mtl_flow
+            -P ${present_t}/mtlgpu.cmake)
+    set_tests_properties(present_mtl_flow PROPERTIES LABELS golden RUN_SERIAL TRUE)
+    xspe_ctil_opts(TESTS present_mtl_flow OPTS --workers ${XSPE_CTIL_WORKERS})
 endif()
 
 # PS2 GS shaders (src/isel/guest-gs.lisp) built as grv graphs through sxgrv.lisp and run on grvrun against the CPU GS reference (no GPU needed)

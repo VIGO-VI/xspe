@@ -43,7 +43,21 @@
            (isa.rsx::fp-constant 0.0 1.0 0.0 1.0)
            (isa.rsx::fp-assemble 'isa.rsx::nop :end t))))
 
-  (defparameter *frame-source*
+  (defun fp-kil-words ()
+    "slots: add, const, kil, mov, const, nop"
+    (isa.rsx::fp-memory-words
+     (list (isa.rsx::fp-assemble 'isa.rsx::add :dst 1 :src0 (isa.rsx::fp-src-bits :input 0)
+                                 :src1 (isa.rsx::fp-src-bits :const 0 :neg t)
+                                 :setcc t :ccm 0)
+           (isa.rsx::fp-constant 32.0 32.0 32.0 32.0)
+           (isa.rsx::fp-assemble 'isa.rsx::kil :cond "gt" :csw "x")
+           (isa.rsx::fp-assemble 'isa.rsx::mov :dst 0 :attr 1
+                                 :src0 (isa.rsx::fp-src-bits :const 1))
+           (isa.rsx::fp-constant 1.0 0.0 0.0 1.0)
+           (isa.rsx::fp-assemble 'isa.rsx::nop :end t))))
+
+  (defun flow-frame-source (program)
+    "a full-screen quad with the fragment program at PROGRAM"
     `((NV4097_SET_CONTEXT_DMA_COLOR_A #xFEED0000 #xFEED0000)
       (NV4097_SET_SURFACE_CLIP_HORIZONTAL ,(ash 64 16) ,(ash 32 16) #x148 256 0 #x10000)
       (NV4097_SET_SURFACE_PITCH_Z 256)
@@ -60,7 +74,7 @@
       (NV4097_SET_TRANSFORM_PROGRAM_START 0)
       (NV4097_SET_VERTEX_ATTRIB_OUTPUT_MASK 3)
       (NV4097_SET_SHADER_CONTROL #x40)
-      (NV4097_SET_SHADER_PROGRAM #x20001)
+      (NV4097_SET_SHADER_PROGRAM ,program)
       (NV4097_SET_VERTEX_DATA_ARRAY_OFFSET #x80100000 0 0 #x80100100)
       (NV4097_SET_VERTEX_DATA_ARRAY_FORMAT #x1042 0 0 #x0444)
       (NV4097_SET_BEGIN_END 8) (NV4097_DRAW_ARRAYS ,(ash 4 24)) (NV4097_SET_BEGIN_END 0)
@@ -68,15 +82,21 @@
       done
       (:jump done)))
 
+  (defparameter *frame-source* (flow-frame-source #x20001))
+  (defparameter *frame-kil-source* (flow-frame-source #x30001))
+
   (defun vertex-words ()
     (mapcar #'f32-bits
             '(-1.0 -1.0 0.5 1.0   1.0 -1.0 0.5 1.0   1.0 1.0 0.5 1.0   -1.0 1.0 0.5 1.0))))
 
 (define-words *frame* (rsx-assemble #x1000 *frame-source*))
+(define-words *frame-kil* (rsx-assemble #x2000 *frame-kil-source*))
 (define-words *positions* (vertex-words))
 (define-words *colours* (list #xFFFFFFFF #xFFFFFFFF #xFFFFFFFF #xFFFFFFFF))
 (define-words *fragment-program* (fp-words))
+(define-words *fragment-program-kil* (fp-kil-words))
 (defmacro frame-end () (cdr (assoc 'done (rsx-assemble-labels #x1000 *frame-source*))))
+(defmacro frame-kil-end () (cdr (assoc 'done (rsx-assemble-labels #x2000 *frame-kil-source*))))
 
 (declaim (type rsx *rsx*))
 (defvar *rsx* (make-rsx))
@@ -113,21 +133,29 @@
     (dotimes (i 4) (mem-write 32 (+ +io+ #x100100 (* 4 i)) (aref *colours* i)))
     (dotimes (i (length *fragment-program*))
       (mem-write 32 (+ #xC0020000 (* 4 i)) (aref *fragment-program* i)))
+    (dotimes (i (length *fragment-program-kil*))
+      (mem-write 32 (+ #xC0030000 (* 4 i)) (aref *fragment-program-kil* i)))
     (dotimes (i (length *frame*)) (mem-write 32 (+ +io+ #x1000 (* 4 i)) (aref *frame* i)))
+    (dotimes (i (length *frame-kil*)) (mem-write 32 (+ +io+ #x2000 (* 4 i)) (aref *frame-kil* i)))
     (mem-write 32 (+ +control+ 4) #x1000)
     (mem-write 32 +control+ (frame-end))
     (if (/= (present-open 64 32 2) 0)
         (progn (host-write-string "SKIP: no Metal device") (host-newline))
         (let ((p *present*))
           (count-line "commands" (rsx-run r 1000))
-          (count-line "status" (rsx-status r))
+          (show "left ife (8,16)" (host-mtlp-pixel 8 16))
+          (show "right ife (56,16)" (host-mtlp-pixel 56 16))
+          (mem-write 32 (+ +control+ 4) #x2000)
+          (mem-write 32 +control+ (frame-kil-end))
+          (count-line "commands 2" (rsx-run r 1000))
+          (count-line "status 2" (rsx-status r))
           (count-line "frames" (pr-frames p))
           (count-line "draws" (pr-draws p))
           (count-line "skipped" (pr-skipped p))
           (count-line "program fail" *rsxmtl-prog-fail*)
           (count-line "fs failures" *rsxmtl-fs-failures*)
           (count-line "fail flow" isel::*rsx-air-fail-flow*)
-          (show "left (8,16)" (host-mtlp-pixel 8 16))
-          (show "right (56,16)" (host-mtlp-pixel 56 16))
+          (show "left kil (8,16)" (host-mtlp-pixel 8 16))
+          (show "right kil (56,16)" (host-mtlp-pixel 56 16))
           (present-close))))
   0)

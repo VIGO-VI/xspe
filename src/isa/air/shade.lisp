@@ -224,6 +224,9 @@
   (in-handle (make-array 32 :element-type '(unsigned-byte 32) :initial-element 0)
    :type (simple-array (unsigned-byte 32) (32)))
   (color-in-handle 0 :type u32)
+  ;; the test harness's storage buffer and thread position
+  (harness-buf 0 :type u32)
+  (harness-tid 0 :type u32)
   (bank-handle (make-array 2 :element-type '(unsigned-byte 32) :initial-element 0)
    :type (simple-array (unsigned-byte 32) (2)))
   (tex-handle (make-array 20 :element-type '(unsigned-byte 32) :initial-element 0)
@@ -323,7 +326,8 @@
   (setf (ash-stage sh) stage (ash-strict sh) 1 (ash-invariant-pos sh) 1 (ash-failed sh) 0
         (ash-reads-color sh) 0 (ash-param-n sh) 0 (ash-out-n sh) 0 (ash-const-n sh) 0
         (ash-bb-n sh) 1 (ash-cur-bb sh) 0 (ash-inst-n sh) 0
-        (ash-color-in-handle sh) 0 (ash-strtab-len sh) 0 (ash-md-idx sh) 0)
+        (ash-color-in-handle sh) 0 (ash-harness-buf sh) 0 (ash-harness-tid sh) 0
+        (ash-strtab-len sh) 0 (ash-md-idx sh) 0)
   (dotimes (i 32) (setf (aref (ash-in-handle sh) i) 0))
   (dotimes (i 2) (setf (aref (ash-bank-handle sh) i) 0))
   (dotimes (i 20) (setf (aref (ash-tex-handle sh) i) 0 (aref (ash-samp-handle sh) i) 0))
@@ -822,10 +826,7 @@
         (when (= kind (gfx-code shade-slot attribute))
           (setf (aref (ash-in-handle sh) s)
                 (ais-add-param sh +ap-vertex-in+ +aty-v4f32+ idx interp))))))
-  (dotimes (b 2)
-    (when (> (aref (sif-bank-size iface) b) 0)
-      (setf (aref (ash-bank-handle sh) b)
-            (ais-add-param sh +ap-buf-const+ +aty-ptr-v4f32-const+ (+ +air-param-bank-base+ b) 0))))
+  (ais-declare-banks sh iface)
   ;; a vertex texture unit U >= 16 (the RSX's 16..19) takes the slot U - 16, so the
   ;; four vertex samplers sit at 0..3; a unit below 16 keeps its own slot
   (dotimes (u 20)
@@ -866,10 +867,7 @@
   (when (= (sif-reads-color iface) 1)
     (setf (ash-color-in-handle sh)
           (ais-add-param sh +ap-color-in+ +aty-v4f32+ 0 0)))
-  (dotimes (b 2)
-    (when (> (aref (sif-bank-size iface) b) 0)
-      (setf (aref (ash-bank-handle sh) b)
-            (ais-add-param sh +ap-buf-const+ +aty-ptr-v4f32-const+ (+ +air-param-bank-base+ b) 0))))
+  (ais-declare-banks sh iface)
   (dotimes (u 20)
     (when (logbitp u (sif-sampler-used iface))
       (let ((dim (aref (sif-sampler-dim iface) u))
@@ -897,12 +895,59 @@
         (ais-add-out sh kind idx (if (= kind (gfx-code shade-slot depth)) +aty-f32+ +aty-v4f32+)))))
   nil)
 
+(defun ais-declare-banks (sh iface)
+  "Declare the constant banks of SHADE-IFACE IFACE as kernel parameters at slots 16 and 17."
+  (declare (type air-shader sh) (type shade-iface iface))
+  (dotimes (b 2)
+    (when (> (aref (sif-bank-size iface) b) 0)
+      (setf (aref (ash-bank-handle sh) b)
+            (ais-add-param sh +ap-buf-const+ +aty-ptr-v4f32-const+ (+ +air-param-bank-base+ b) 0))))
+  nil)
+
 (defun ais-begin-compute (sh)
   "Configure SH as a compute kernel stage."
   (declare (type air-shader sh))
   (ais-reset sh +mtlb-func-compute+)
   (shade-iface-reset (ash-iface sh) (gfx-code shade-stage compute))
   (ais-set-lit-name sh "cs_main")
+  nil)
+
+(defun ais-begin-compute-harness (sh)
+  "Configure SH as the differential test harness: a compute kernel with an rw vec4 buffer at
+   buffer(0) and the 1D thread position. Invocation g reads input slot S at vec4 64 G + S and
+   writes output slot S at vec4 64 G + 32 + S of the buffer."
+  (declare (type air-shader sh))
+  (ais-begin-compute sh)
+  (setf (ash-harness-buf sh) (ais-add-param sh +ap-buf-dev-rw+ +aty-ptr-v4f32-dev+ 0 0)
+        (ash-harness-tid sh) (ais-add-param sh +ap-tid+ +aty-i32+ 0 0))
+  nil)
+
+(defun ais-harness-index (sh offset)
+  "the 32-bit element index 64 * thread + OFFSET of the harness buffer, recomputed at each use
+   so the value dominates from whichever basic block emits it"
+  (declare (type air-shader sh) (type u32 offset))
+  (let ((b (ais-binop sh +aty-i32+ +binop-mul+ (ash-harness-tid sh)
+                      (ais-const-i32 sh 64))))
+    (ais-binop sh +aty-i32+ +binop-add+ b (ais-const-i32 sh offset))))
+
+(defun ais-harness-load (sh slot)
+  "the vec4 input slot SLOT of the harness buffer"
+  (declare (type air-shader sh) (type u32 slot))
+  (ais-buffer-load sh (ash-harness-buf sh) +aty-v4f32+ +aty-ptr-v4f32-dev+
+                   (ais-harness-index sh slot) 0))
+
+(defun ais-harness-store (sh slot v)
+  "store the vec4 V to output slot SLOT (buffer offset 32 + SLOT)"
+  (declare (type air-shader sh) (type u32 slot v))
+  (ais-buffer-store sh (ash-harness-buf sh) +aty-v4f32+ +aty-ptr-v4f32-dev+
+                    (ais-harness-index sh (+ 32 slot)) v 0))
+
+(defun ais-harness-kill (sh)
+  "mark the invocation killed: output slot 63 := (1.0, 1.0, 1.0, 1.0). The caller returns."
+  (declare (type air-shader sh))
+  (ais-buffer-store sh (ash-harness-buf sh) +aty-v4f32+ +aty-ptr-v4f32-dev+
+                    (ais-harness-index sh 63)
+                    (ais-const-v4f32 sh #x3F800000 #x3F800000 #x3F800000 #x3F800000) 0)
   nil)
 
 ;;; ---- Emission helpers for AIS-FINISH ------------------------------------------------------

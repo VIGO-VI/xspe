@@ -22,7 +22,7 @@
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (export '(rsx-air-shade make-rsx-air-shade rsr-sh rsr-key rsr-count rsr-failures rsr-harness
-            rsr-const-count rsr-const-slot
+            rsr-compute-harness rsr-const-count rsr-const-slot
             rsx-air-vp-translate rsx-air-fp-translate))
 
   (defstruct (rsx-air-shade (:conc-name rsr-))
@@ -31,6 +31,8 @@
     (count 0 :type u32)
     (failures 0 :type u32)
     (harness 0 :type u1)
+    ;; 1: translate as the differential test harness (compute kernel over a storage buffer)
+    (compute-harness 0 :type u1)
     (r (make-array 128 :element-type '(unsigned-byte 32) :initial-element 0)
      :type (simple-array (unsigned-byte 32) (128)))
     (h (make-array 128 :element-type '(unsigned-byte 32) :initial-element 0)
@@ -381,6 +383,27 @@
           (isa.air::ais-set-block sh merge)
           nil)))))
 
+  (defun rsx-air-input (rs slot)
+    "the vec4 fragment/vertex input at SLOT: the interface parameter of a stage, or the harness
+     buffer's input slot"
+    (declare (type rsx-air-shade rs) (type u32 slot))
+    (if (= (rsr-compute-harness rs) 1)
+        (isa.air::ais-harness-load (rsr-sh rs) slot)
+        (isa.air::ais-in (rsr-sh rs) slot)))
+
+  (defun rsx-air-output (rs slot v)
+    "write V to output SLOT: a stage output, or the harness buffer's output slot"
+    (declare (type rsx-air-shade rs) (type u32 slot v))
+    (if (= (rsr-compute-harness rs) 1)
+        (isa.air::ais-harness-store (rsr-sh rs) slot v)
+        (isa.air::ais-out (rsr-sh rs) slot v)))
+
+  (defun rsx-air-fp-input-slot (rs loc)
+    "the input slot a named fragment location LOC reads: its location in the harness buffer,
+     else its compacted interface slot"
+    (declare (type rsx-air-shade rs) (type u32 loc))
+    (if (= (rsr-compute-harness rs) 1) loc (rsx-air-fp-slot (ldb (byte 8 0) loc))))
+
   (defun rsx-air-sources (rs s0 s1 s2)
     "the three source ids for the plan, in the record's array"
     (declare (type rsx-air-shade rs) (type u32 s0 s1 s2))
@@ -397,7 +420,7 @@
            (csrc (ldb (byte 10 76) insn)))
       (let ((raw (case (ldb (byte 2 0) operand)
                    (1 (aref (rsr-r rs) (ldb (byte 6 2) operand)))
-                   (2 (isa.air::ais-in sh (ldb (byte 4 72) insn)))
+                   (2 (rsx-air-input rs (ldb (byte 4 72) insn)))
                    (3 (if (< csrc 468)
                           (isa.air::ais-buffer-load sh (aref (isa.air::ash-bank-handle sh) 0)
                                                      isa.air::+aty-v4f32+ isa.air::+aty-ptr-v4f32-const+
@@ -697,8 +720,9 @@
     (declare (type rsx-air-shade rs) (type (unsigned-byte 128) insn))
     (let* ((sh (rsr-sh rs)) (l (rsr-loops rs)))
       (if (= l 0)
-          (let* ((i (+ 4 (ldb (byte 11 19) insn))) (slot (rsx-air-fp-slot i)))
-            (if (< slot 31) (isa.air::ais-in sh slot) (isa.air::ais-const-v4f32 sh 0 0 0 1)))
+          (let* ((i (+ 4 (ldb (byte 11 19) insn))) (slot (rsx-air-fp-input-slot rs i)))
+            (if (and (< i 15) (< slot 31)) (rsx-air-input rs slot)
+                (isa.air::ais-const-v4f32 sh 0 0 0 1)))
           (let* ((idx (aref (rsr-loop-index rs) (- l 1)))
                  (sum (isa.air::ais-binop sh isa.air::+aty-i32+ isa.air::+binop-add+ idx
                                           (isa.air::ais-const-i32 sh (ldb (byte 11 19) insn))))
@@ -708,8 +732,8 @@
             (dotimes (k 10 v)
               (let* ((kv (isa.air::ais-const-v4i32 sh k k k k))
                      (c (isa.air::ais-icmp sh isa.air::+aty-v4i1+ isa.air::+icmp-eq+ sv kv))
-                     (slot (rsx-air-fp-slot (+ 4 k)))
-                     (in (if (< slot 31) (isa.air::ais-in sh slot)
+                     (slot (rsx-air-fp-input-slot rs (+ 4 k)))
+                     (in (if (< slot 31) (rsx-air-input rs slot)
                              (isa.air::ais-const-v4f32 sh 0 0 0 1))))
                 (setq v (isa.air::ais-select sh isa.air::+aty-v4f32+ c in v))))))))
 
@@ -745,23 +769,25 @@
                                   sh isa.air::+aty-v4f32+ isa.air::+binop-mul+ v
                                   (isa.air::ais-splat
                                    sh (isa.air::ais-extractelt
-                                       sh isa.air::+aty-f32+ (isa.air::ais-in sh 0)
+                                       sh isa.air::+aty-f32+ (rsx-air-input rs 0)
                                        (isa.air::ais-const-i32 sh 3))))
                                  v))
                            (let ((i (rsx-air-fp-input-index insn)))
                              (when (or (< i 4) (> i 13)) (setq prec 0))
-                             (if (or (>= i 15) (>= (rsx-air-fp-slot i) 31))
-                                 (isa.air::ais-const-v4f32 sh 0 0 0 0)
-                                 (let ((v (isa.air::ais-in sh (rsx-air-fp-slot i))))
-                                   (when (or (= i 1) (= i 2)) (setq v (rsx-air-sat rs v)))
-                                   (if (and (= (ldb (byte 1 31) insn) 1) (>= i 4) (<= i 13))
-                                       (isa.air::ais-fop
-                                        sh isa.air::+aty-v4f32+ isa.air::+binop-mul+ v
-                                        (isa.air::ais-splat
-                                         sh (isa.air::ais-extractelt
-                                             sh isa.air::+aty-f32+ (isa.air::ais-in sh 0)
-                                             (isa.air::ais-const-i32 sh 3))))
-                                       v))))))
+                             (let ((slot (rsx-air-fp-input-slot rs i)))
+                               (if (or (>= i 15) (>= slot 31))
+                                   (isa.air::ais-const-v4f32 sh 0 0 0 0)
+                                   (let ((v (rsx-air-input rs slot)))
+                                     (when (or (= i 1) (= i 2))
+                                       (setq v (rsx-air-sat rs v)))
+                                     (if (and (= (ldb (byte 1 31) insn) 1) (>= i 4) (<= i 13))
+                                         (isa.air::ais-fop
+                                          sh isa.air::+aty-v4f32+ isa.air::+binop-mul+ v
+                                          (isa.air::ais-splat
+                                           sh (isa.air::ais-extractelt
+                                               sh isa.air::+aty-f32+ (rsx-air-input rs 0)
+                                               (isa.air::ais-const-i32 sh 3))))
+                                         v)))))))
                     (2 (isa.air::ais-buffer-load sh (aref (isa.air::ash-bank-handle sh) 1)
                                                   isa.air::+aty-v4f32+ isa.air::+aty-ptr-v4f32-const+
                                                   (isa.air::ais-const-i32 sh (+ +rsx-fp-params+
@@ -1632,6 +1658,46 @@
       (declare (type u8 code))
       (cond
         ((= code 0) next)
+        ((= (rsr-compute-harness rs) 1)
+         ;; the harness has no fragment discard: mark the kill in slot 63 and take the return
+         ;; chain so the epilogue stores the register state at the kill point
+         (cond
+           ((= code 7)
+            (when (> (+ (isa.air::ash-bb-n sh) 2) (isa.air::ais-max-bbs))
+              (incf (rsr-failures rs))
+              (incf *rsx-air-fail-flow*)
+              (return-from rsx-air-fp-kil to))
+            (let ((cur (isa.air::ash-cur-bb sh)))
+              (declare (type u32 cur))
+              (isa.air::ais-harness-kill sh)
+              (let ((x (rsx-air-fp-ret-add rs cur (rsr-call-depth rs))))
+                (declare (type u32 x))
+                (when (= x 0) (return-from rsx-air-fp-kil to))
+                (isa.air::ais-set-block sh cur)
+                (isa.air::ais-br sh x)
+                (setf (rsr-closed rs) 1)
+                to)))
+           (t
+            (when (> (+ (isa.air::ash-bb-n sh) 4) (isa.air::ais-max-bbs))
+              (incf (rsr-failures rs))
+              (incf *rsx-air-fail-flow*)
+              (return-from rsx-air-fp-kil to))
+            (let* ((pred (rsx-air-fp-cond rs insn))
+                   (cur (isa.air::ash-cur-bb sh))
+                   (kill-bb (isa.air::ais-begin-block sh))
+                   (cont-bb (isa.air::ais-begin-block sh)))
+              (declare (type u32 pred cur kill-bb cont-bb))
+              (isa.air::ais-set-block sh kill-bb)
+              (isa.air::ais-harness-kill sh)
+              (let ((x (rsx-air-fp-ret-add rs kill-bb (rsr-call-depth rs))))
+                (declare (type u32 x))
+                (when (= x 0) (return-from rsx-air-fp-kil to))
+                (isa.air::ais-set-block sh kill-bb)
+                (isa.air::ais-br sh x)
+                (isa.air::ais-set-block sh cur)
+                (isa.air::ais-condbr sh pred kill-bb cont-bb)
+                (isa.air::ais-set-block sh cont-bb)))
+              next)))
         ((= code 7) (isa.air::ais-kill sh) to)
         (t
          (when (> (+ (isa.air::ash-bb-n sh) 2) (isa.air::ais-max-bbs))
@@ -1865,11 +1931,11 @@
         (return-from rsx-air-fp-epilogue nil))
       (let ((n (min 4 (max 1 (rsk-targets key)))))
         (dotimes (i n)
-          (isa.air::ais-out sh i (aref (rsr-r rs) (case i (0 0) (1 2) (2 3) (otherwise 4))))))
+          (rsx-air-output rs i (aref (rsr-r rs) (case i (0 0) (1 2) (2 3) (otherwise 4))))))
       (when (logtest (rsk-shader-control key) #x0E)
-        (isa.air::ais-out sh 4 (isa.air::ais-extractelt sh isa.air::+aty-f32+
-                                                         (aref (rsr-r rs) 1)
-                                                         (isa.air::ais-const-i32 sh 2))))
+        (rsx-air-output rs 4 (isa.air::ais-extractelt sh isa.air::+aty-f32+
+                                                       (aref (rsr-r rs) 1)
+                                                       (isa.air::ais-const-i32 sh 2))))
       nil))
 
   (defun rsx-air-fp-translate (rs address)
@@ -1897,8 +1963,17 @@
         (setf (sif-out-used iface) (if (logtest (rsk-shader-control key) #x0E)
                                        (logior (1- (ash 1 n)) #x10)
                                        (1- (ash 1 n)))))
-      (setf (aref (sif-bank-size iface) 1) (+ +rsx-fp-params+ (rsr-const-count rs)))
-      (isa.air::ais-begin-fragment sh iface)
+      (if (= (rsr-compute-harness rs) 1)
+          (progn
+            (when (/= (sif-sampler-used iface) 0)
+              (incf (rsr-failures rs))
+              (return-from rsx-air-fp-translate 0))
+            (isa.air::ais-begin-compute-harness sh)
+            (setf (aref (sif-bank-size iface) 1) (+ +rsx-fp-params+ (rsr-const-count rs)))
+            (isa.air::ais-declare-banks sh iface))
+          (progn
+            (setf (aref (sif-bank-size iface) 1) (+ +rsx-fp-params+ (rsr-const-count rs)))
+            (isa.air::ais-begin-fragment sh iface)))
       (rsx-air-vp-init rs)
       (setf (aref (rsr-ret-any rs) 0) 0 (aref (rsr-ret-block rs) 0) 0
             (rsr-call-depth rs) 0 (rsr-closed rs) 0)
@@ -1926,6 +2001,7 @@
                              (setf (aref (rsr-ccb rs) i) (aref (rsr-ret-ccb rs) i)))))
                        (let ((prev (aref (rsr-ret-block rs) 0)))
                          (declare (type u32 prev))
+                         (isa.air::ais-set-block sh cur)
                          (isa.air::ais-br sh x)
                          (isa.air::ais-set-block sh prev)
                          (isa.air::ais-br sh x)
@@ -1951,13 +2027,13 @@
          (incf *rsx-air-fail-flow*)))
       (rsx-air-fp-epilogue rs)
       (setf (rsr-count rs) (isa.air::ais-finish sh))
-      (rsr-count rs)))
+      (rsr-count rs))))
 
   (defun rsx-air-vp-window (rs pos)
     "POS through the viewport transform (A = c[513], B = c[514]): pos * A + w * B,
    the harness reads it as it is"
     (declare (type rsx-air-shade rs) (type u32 pos))
-    (if (= (rsr-harness rs) 1)
+    (if (or (= (rsr-harness rs) 1) (= (rsr-compute-harness rs) 1))
         pos
         (let* ((sh (rsr-sh rs))
                (bank (aref (isa.air::ash-bank-handle sh) 0))
@@ -1974,10 +2050,10 @@
     "o[] to the stage outputs: position and the fifteen varyings"
     (let* ((sh (rsr-sh rs)) (mask (rsk-output-mask (rsr-key rs)))
            (default (isa.air::ais-const-v4f32 sh 0 0 0 #x3F800000)))
-      (isa.air::ais-out sh 0 (rsx-air-vp-window rs (aref (rsr-o rs) 0)))
+      (rsx-air-output rs 0 (rsx-air-vp-window rs (aref (rsr-o rs) 0)))
       (dotimes (k 15)
         (let* ((o (+ k 1)) (bit (case o (1 0) (2 1) (3 2) (4 3) (5 4) (6 13) (15 12) (otherwise (+ o 7)))))
-          (isa.air::ais-out sh o (if (logbitp bit mask) (aref (rsr-o rs) o) default))))
+          (rsx-air-output rs o (if (logbitp bit mask) (aref (rsr-o rs) o) default))))
       nil))
 
   (defun rsx-air-vp-translate (rs program start)
@@ -1992,8 +2068,17 @@
       (dotimes (k 15) (shade-iface-output iface (+ k 1) (gfx-code shade-slot varying) (+ k 1)))
       (rsx-air-vp-scan rs program start)
       (setf (sif-in-used iface) (rsr-in-used rs) (sif-out-used iface) #xFFFF)
-      (setf (aref (sif-bank-size iface) 0) (+ +rsx-vp-params+ 4))
-      (isa.air::ais-begin-vertex sh iface)
+      (if (= (rsr-compute-harness rs) 1)
+          (progn
+            (when (/= (sif-sampler-used iface) 0)
+              (incf (rsr-failures rs))
+              (return-from rsx-air-vp-translate 0))
+            (isa.air::ais-begin-compute-harness sh)
+            (setf (aref (sif-bank-size iface) 0) (+ +rsx-vp-params+ 4))
+            (isa.air::ais-declare-banks sh iface))
+          (progn
+            (setf (aref (sif-bank-size iface) 0) (+ +rsx-vp-params+ 4))
+            (isa.air::ais-begin-vertex sh iface)))
       (rsx-air-vp-init rs)
       (if (= (rsr-flow rs) 0)
           (let ((s (min start 543)))
@@ -2005,4 +2090,4 @@
           (rsx-air-vp-dispatcher rs program start))
       (rsx-air-vp-epilogue rs)
       (setf (rsr-count rs) (isa.air::ais-finish sh))
-      (rsr-count rs))))
+      (rsr-count rs)))

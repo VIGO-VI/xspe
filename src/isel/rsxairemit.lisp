@@ -129,14 +129,16 @@
   (define-rsx-air-vecs)
 
   (defun rsx-air-source (form)
-    "the form that reads source FORM from the SOURCES array"
-    (if (and (consp form)
-             (member (symbol-name (car form)) '("VP-SRC" "FP-SRC" "VP-SRCX" "FP-SRCX") :test #'string=))
-        (let ((k (second form)))
-          (if (member (symbol-name (car form)) '("VP-SRCX" "FP-SRCX") :test #'string=)
-              `(isa.air::ais-swizzle sh (aref sources ,k) 0)
-              `(aref sources ,k)))
-        0))
+    "the form that reads source FORM from the SOURCES array; a constant leaf is a v4f32 constant"
+    (cond
+      ((integerp form) `(isa.air::ais-const-v4f32 sh ,form ,form ,form ,form))
+      ((and (consp form)
+            (member (symbol-name (car form)) '("VP-SRC" "FP-SRC" "VP-SRCX" "FP-SRCX") :test #'string=))
+       (let ((k (second form)))
+         (if (member (symbol-name (car form)) '("VP-SRCX" "FP-SRCX") :test #'string=)
+             `(isa.air::ais-swizzle sh (aref sources ,k) 0)
+             `(aref sources ,k))))
+      (t 0)))
 
   (define-air-emitter rsxair-plan rsx-air-emit-plans (isa name cost ssa sources)
     :params (sh plan sources) :kind plan :source rsx-air-source))

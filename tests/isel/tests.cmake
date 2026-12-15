@@ -1212,6 +1212,13 @@ if(XSPE_ISEL_AIR)
                 "-DMODULES=vs=vs_main=vertex;vsmods=vs_main=vertex;vstex=vs_main=vertex;fsmods=fs_main=fragment;fshalf=fs_main=fragment;fsidx=fs_main=fragment;fscol=fs_main=fragment;fstex2d=fs_main=fragment;fstexcube=fs_main=fragment;fstex3d=fs_main=fragment;fstexp=fs_main=fragment;fstexd=fs_main=fragment;fsife=fs_main=fragment;fskil=fs_main=fragment;fsloop=fs_main=fragment;fsbrk=fs_main=fragment;fsret=fs_main=fragment;fscal=fs_main=fragment"
                 -P ${CMAKE_CURRENT_LIST_DIR}/airval.cmake)
         set_tests_properties(isel_rsxair_val PROPERTIES RUN_SERIAL TRUE)
+        add_test(NAME isel_rsxair_gpu
+            COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/isel_rsxair_gpu.rsp ${XSPE_CC_ARG}
+                "-DINPUT=${XSPE_CORE};${XSPE_RSX};${XSPE_SPIRV};${XSPE_AIR};${XSPE_ISEL_CORE};${XSPE_ISEL_SPV};${XSPE_ISEL_AIR};${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp;${PROJECT_SOURCE_DIR}/src/isel/guest-rsx.lisp;${PROJECT_SOURCE_DIR}/src/isel/rsxspv.lisp;${PROJECT_SOURCE_DIR}/src/isel/rsxair.lisp;${PROJECT_SOURCE_DIR}/src/isel/rsxairemit.lisp;${PROJECT_SOURCE_DIR}/src/isel/rsxairt.lisp;${CMAKE_CURRENT_LIST_DIR}/airgpu_util.lisp;${CMAKE_CURRENT_LIST_DIR}/rsxgpu.lisp"
+                -DOUT=${CMAKE_CURRENT_BINARY_DIR}/rsxairgpu
+                -DTESTSRC=${CMAKE_CURRENT_LIST_DIR}/airgpurun.m
+                -P ${CMAKE_CURRENT_LIST_DIR}/airgpu.cmake)
+        set_tests_properties(isel_rsxair_gpu PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE)
     endif()
 endif()
 
@@ -1320,6 +1327,13 @@ if(XSPE_USSE AND XSPE_AIR AND EXISTS ${PROJECT_SOURCE_DIR}/src/isel/usseair.lisp
                     "-DMODULES=vs=vs_main=vertex;fs=fs_main=fragment;fslit=fs_main=fragment"
                     -P ${CMAKE_CURRENT_LIST_DIR}/airval.cmake)
             set_tests_properties(isel_ussair_val PROPERTIES RUN_SERIAL TRUE)
+            add_test(NAME isel_ussair_gpu
+                COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/isel_ussair_gpu.rsp ${XSPE_CC_ARG}
+                    "-DINPUT=${XSPE_CORE};${XSPE_USSE};${XSPE_AIR};${XSPE_ISEL_CORE};${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp;${PROJECT_SOURCE_DIR}/src/isel/air.lisp;${PROJECT_SOURCE_DIR}/src/isel/guest-usse.lisp;${PROJECT_SOURCE_DIR}/src/isel/usseair.lisp;${PROJECT_SOURCE_DIR}/src/isel/usseairemit.lisp;${PROJECT_SOURCE_DIR}/src/isel/usseairt.lisp;${CMAKE_CURRENT_LIST_DIR}/airgpu_util.lisp;${CMAKE_CURRENT_LIST_DIR}/ussegpu_air.lisp;${CMAKE_CURRENT_LIST_DIR}/ussegpu.lisp"
+                    -DOUT=${CMAKE_CURRENT_BINARY_DIR}/ussegpu_air
+                    -DTESTSRC=${CMAKE_CURRENT_LIST_DIR}/airgpurun.m
+                    -P ${CMAKE_CURRENT_LIST_DIR}/airgpu.cmake)
+            set_tests_properties(isel_ussair_gpu PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE)
         endif()
     endif()
 endif()

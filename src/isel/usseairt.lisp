@@ -12,8 +12,11 @@
 ;;;; tests/sys/vita/gxm.s's vertex program: O0 = x, O1 = y, O2 = z, O3 = w, one word each.
 ;;;;
 ;;;; This slice translates the copy (VMOV), whose plan is the source, and the literal (LIMM), whose
-;;;; value is the word's own bits because the cover has no operation for it. Every other instruction
-;;;; is refused by index. A vertex program exports the clip position from the OUT bank's first four
+;;;; value is the word's own bits because the cover has no operation for it. VMOV reads its source's
+;;;; swizzle, constants, immediate and internal registers; a guard predicate and a repeat are
+;;;; refused by index, as every other instruction is. *USSEAIR-HARNESS* selects the differential
+;;;; test harness: a compute kernel whose storage buffer carries PA and SA words in and the output
+;;;; banks out. A vertex program exports the clip position from the OUT bank's first four
 ;;;; words; a fragment exports its colour from the parameter bank at the GXP header's output
 ;;;; register, as the SPIR-V pair does (bank PA, or O with NATIVECOLOR, which this slice refuses).
 ;;;; A fragment whose GXP flags say it reads its pixel's colour (bit 7) starts with the colour
@@ -23,7 +26,7 @@
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (export '(usseair-program *usseair-steps* *usseair-refused* *usseair-refused-at*
-            *usseair-why* *usseair-out* *usseair-bank* +usseair-vmov+)))
+            *usseair-why* *usseair-out* *usseair-bank* *usseair-harness* +usseair-vmov+)))
 
 ;; the one instruction this slice translates, by the index USSE-DECODE returns
 (define-build-constant +usseair-vmov+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::vmov)))
@@ -39,6 +42,7 @@
 (defvar *usseair-refused* 0 "the instructions refused")
 (defvar *usseair-refused-at* 0 "the pcs of the last refusal")
 (defvar *usseair-why* 0 "why the program stopped: 1 no word, 2 an instruction not taken, 3 no plan, 4 a bank, 5 no export")
+(defvar *usseair-harness* 0 "1: translate as the differential compute harness over the storage buffer")
 
 (defun usseair-word (sh bank i)
   "the f32 AIR id of word I of BANK, a zero constant the first time"
@@ -59,22 +63,54 @@
                                       (isa.air::ais-const-i32 sh c))))
     v))
 
-(defun usseair-slot-v4 (sh bank num type)
-  "the v4f32 a source slot names: BANK's words from NUM, or the immediate's value (bank 8) as the
-   type says. The constant bank (7) needs the module's buffer and is refused here"
-  (declare (type isa.air:air-shader sh) (type u32 bank num type))
-  (cond
-    ((= bank 8)
-     (let ((v (isa.air::ais-cast sh isa.air::+aty-f32+ isa.air::+cast-sitofp+
-                                 (isa.air::ais-const-i32 sh num)))
-           (vec (isa.air::ais-undef sh isa.air::+aty-v4f32+)))
-       (dotimes (c 4)
-         (setq vec (isa.air::ais-insertelt sh isa.air::+aty-v4f32+ vec v
-                                           (isa.air::ais-const-i32 sh c))))
-       vec))
-    ((= bank 7) 0)
-    ((<= bank 4) (usseair-v4 sh bank num))
-    (t 0)))
+(defun usseair-f32-const (sh bits)
+  "the f32 AIR id whose bits are BITS"
+  (declare (type isa.air:air-shader sh) (type u32 bits))
+  (isa.air::ais-cast sh isa.air::+aty-f32+ isa.air::+cast-bitcast+
+                     (isa.air::ais-const-i32 sh bits)))
+
+(defun usseair-source-v4 (sh cpu k)
+  "source slot K as a v4f32: the swizzled words of its bank (internal registers are four words
+   each), its immediate or its swizzle constants; 0 and a nonzero *USSEAIR-WHY* when it cannot
+   be read"
+  (declare (type isa.air:air-shader sh) (type isa.usse:usse cpu) (type (unsigned-byte 4) k))
+  (let* ((o (isa.usse::usse-ops cpu))
+         (bank (aref (isa.usse::uo-bank o) k))
+         (num (aref (isa.usse::uo-num o) k))
+         (type (aref (isa.usse::uo-type o) k))
+         (swz (aref (isa.usse::uo-swz o) k))
+         (v 0))
+    (declare (type (unsigned-byte 8) bank type)
+             (type (unsigned-byte 16) num swz)
+             (type u32 v))
+    (cond
+      ((/= type 5) (setq *usseair-why* 4))
+      ((and (> bank 4) (/= bank 8)) (setq *usseair-why* 4))
+      ((and (= bank 4) (> num 3)) (setq *usseair-why* 4))
+      (t
+       (let ((vec (isa.air::ais-undef sh isa.air::+aty-v4f32+)) (imm 0))
+         (declare (type u32 vec imm))
+         (when (= bank 8)
+           (setq imm (isa.air::ais-cast sh isa.air::+aty-f32+ isa.air::+cast-sitofp+
+                                        (isa.air::ais-const-i32 sh num))))
+         (dotimes (c 4)
+           (let ((ch (ldb (byte 4 (* 4 c)) swz)) (val 0))
+             (declare (type u32 ch val))
+             (cond
+               ((<= ch 3)
+                (if (= bank 8)
+                    (setq val imm)
+                    (setq val (usseair-word sh bank
+                                            (if (= bank 4)
+                                                (+ (* 4 num) ch)
+                                                (wrap 32 (+ num ch)))))))
+               ((<= ch 7)
+                (setq val (usseair-f32-const sh (isa.usse:usse-swizzle-constant ch 1))))
+               (t (setq *usseair-why* 3)))
+             (setq vec (isa.air::ais-insertelt sh isa.air::+aty-v4f32+ vec val
+                                               (isa.air::ais-const-i32 sh c)))))
+         (setq v vec))))
+    v))
 
 (defun usseair-literal (sh w)
   "the v4f32 whose lanes are W's literal: the encoding carries it in three fields (6 bits at 44,
@@ -100,12 +136,45 @@
     nil))
 
 (defun usseair-store (sh v bank num mask)
-  "V's masked lanes into words NUM..NUM+3 of BANK, one component a word"
+  "V's masked lanes into BANK at NUM, one component a word; the internal bank's register NUM is
+   its four words 4*NUM..4*NUM+3"
   (declare (type isa.air:air-shader sh) (type u32 v bank num mask))
-  (dotimes (c 4)
-    (when (logbitp c mask)
-      (setf (aref *usseair-bank* (+ (* bank 256) (+ num c)))
-            (isa.air::ais-extractelt sh isa.air::+aty-f32+ v (isa.air::ais-const-i32 sh c)))))
+  (let ((base (if (= bank 4) (* 4 num) num)))
+    (declare (type u32 base))
+    (dotimes (c 4)
+      (when (logbitp c mask)
+        (setf (aref *usseair-bank* (+ (* bank 256) (+ base c)))
+              (isa.air::ais-extractelt sh isa.air::+aty-f32+ v (isa.air::ais-const-i32 sh c))))))
+  nil)
+
+(defun usseair-harness-in (sh)
+  "the harness inputs: slots 0-15 PA words 0-63, 16-31 SA words 0-63"
+  (declare (type isa.air:air-shader sh))
+  (dotimes (s 32)
+    (let* ((v (isa.air::ais-harness-load sh s))
+           (bank (if (< s 16) 1 3))
+           (base (* 4 (if (< s 16) s (- s 16)))))
+      (declare (type u32 v bank base))
+      (dotimes (c 4)
+        (setf (aref *usseair-bank* (+ (* bank 256) (+ base c)))
+              (isa.air::ais-extractelt sh isa.air::+aty-f32+ v
+                                       (isa.air::ais-const-i32 sh c))))))
+  nil)
+
+(defun usseair-harness-out (sh)
+  "the harness outputs: slots 0-7 O 0-31, 8-23 temporaries 0-63, 24-27 internal
+   registers 0-15, 28 P0-P3 (zero, because this slice writes no predicate)"
+  (declare (type isa.air:air-shader sh))
+  (dotimes (s 29)
+    (let ((v 0))
+      (declare (type u32 v))
+      (if (= s 28)
+          (setq v (isa.air::ais-const-v4f32 sh 0 0 0 0))
+          (let ((bank (cond ((< s 8) 2) ((< s 24) 0) (t 4)))
+                (base (cond ((< s 8) (* 4 s)) ((< s 24) (* 4 (- s 8))) (t (* 4 (- s 24))))))
+            (declare (type u32 bank base))
+            (setq v (usseair-v4 sh bank base))))
+      (isa.air::ais-harness-store sh s v)))
   nil)
 
 (defun usseair-program (sh addr count fragment out)
@@ -120,14 +189,16 @@
              (type u32 bank num mask v))
     (setq *usseair-steps* 0 *usseair-refused* 0 *usseair-refused-at* 0 *usseair-why* 0)
     (dotimes (i 4096) (setf (aref *usseair-bank* i) 0))
-    (when (and (= fragment 1) (= (isa.air::ash-reads-color sh) 1))
+    (when (= *usseair-harness* 1) (usseair-harness-in sh))
+    (when (and (= *usseair-harness* 0) (= fragment 1) (= (isa.air::ash-reads-color sh) 1))
       (usseair-color-in sh))
     (dotimes (pc count)
       (when (= *usseair-why* 0)
         (setq w (mem-read 64 (wrap 32 (+ addr (* 8 pc))) :le)
               k (isa.usse:usse-decode w))
         (cond
-          ((and (/= k +usseair-vmov+) (/= k +usseair-limm+))
+          ((or (and (/= k +usseair-vmov+) (/= k +usseair-limm+))
+               (/= (isa.usse:usse-predicate w) 0))
            (setq *usseair-why* 2 *usseair-refused-at* pc *usseair-refused* (+ *usseair-refused* 1)))
           ((= k +usseair-limm+)
            (isa.usse:usse-reset cpu 0)
@@ -135,7 +206,8 @@
            (setq o (isa.usse::usse-ops cpu)
                  bank (aref (isa.usse::uo-bank o) 0) num (aref (isa.usse::uo-num o) 0)
                  mask (isa.usse::uo-mask o))
-           (if (or (> bank 4) (/= (aref (isa.usse::uo-type o) 0) 8))
+           (if (or (> bank 4) (/= (aref (isa.usse::uo-type o) 0) 8)
+                   (and (= bank 4) (> num 3)))
                (setq *usseair-why* 4 *usseair-refused-at* pc *usseair-refused* (+ *usseair-refused* 1))
                (progn
                  (usseair-store sh (usseair-literal sh w) bank num mask)
@@ -146,24 +218,35 @@
            (setq o (isa.usse::usse-ops cpu)
                  bank (aref (isa.usse::uo-bank o) 0) num (aref (isa.usse::uo-num o) 0)
                  mask (isa.usse::uo-mask o))
-           (dotimes (s 4)
-             (setf (aref *usseair-src* s)
-                   (usseair-slot-v4 sh (aref (isa.usse::uo-bank o) s) (aref (isa.usse::uo-num o) s)
-                                   (aref (isa.usse::uo-type o) s))))
-           (setq v (usseair-plan-src sh k *usseair-src* cpu w))
            (cond
-             ((= v 0)
-              (setq *usseair-why* 3 *usseair-refused-at* pc *usseair-refused* (+ *usseair-refused* 1)))
-             ((or (> bank 4) (/= (aref (isa.usse::uo-type o) 0) 5))
+             ((/= (isa.usse::uo-count o) 0)
+              (setq *usseair-why* 2 *usseair-refused-at* pc *usseair-refused* (+ *usseair-refused* 1)))
+             ((or (> bank 4) (/= (aref (isa.usse::uo-type o) 0) 5)
+                  (and (= bank 4) (> num 3)))
               (setq *usseair-why* 4 *usseair-refused-at* pc *usseair-refused* (+ *usseair-refused* 1)))
              (t
-              (usseair-store sh v bank num mask)
-              (setq *usseair-steps* (+ *usseair-steps* 1))))))))
+              (setf (aref *usseair-src* 2) (usseair-source-v4 sh cpu 2))
+              (if (/= *usseair-why* 0)
+                  (setq *usseair-refused-at* pc *usseair-refused* (+ *usseair-refused* 1))
+                  (progn
+                    (setq v (usseair-plan-src sh k *usseair-src* cpu w))
+                    (cond
+                      ((= v 0)
+                       (setq *usseair-why* 3 *usseair-refused-at* pc
+                             *usseair-refused* (+ *usseair-refused* 1)))
+                      (t
+                       (usseair-store sh v bank num mask)
+                       (setq *usseair-steps* (+ *usseair-steps* 1))))))))))))
     (if (or (/= *usseair-why* 0) (= *usseair-steps* 0))
         0
-        (progn
-          (if (= fragment 1)
-              (setq *usseair-out* (usseair-v4 sh 1 out))
-              (setq *usseair-out* (usseair-v4 sh 2 0)))
-          (isa.air::ais-out sh 0 *usseair-out*)
-          (isa.air::ais-finish sh)))))
+        (if (= *usseair-harness* 1)
+            (progn
+              (setq *usseair-out* 0)
+              (usseair-harness-out sh)
+              (isa.air::ais-finish sh))
+            (progn
+              (if (= fragment 1)
+                  (setq *usseair-out* (usseair-v4 sh 1 out))
+                  (setq *usseair-out* (usseair-v4 sh 2 0)))
+              (isa.air::ais-out sh 0 *usseair-out*)
+              (isa.air::ais-finish sh))))))

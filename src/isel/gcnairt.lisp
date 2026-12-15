@@ -90,7 +90,11 @@
               (push `(,(isa.gcn::gcno-index o) ,i) plans)
               (push `(,(isa.gcn::gcno-index o) ,(gfmt-of (isa.gcn::gcno-format o))) fmts)
               (push `(,(isa.gcn::gcno-index o)
-                      ,(if (char= #\V (char (string (isa.gcn::gcno-format o)) 0)) 1 0)) vecs)
+                      ,(let ((f (string (isa.gcn::gcno-format o))))
+                         (cond ((char= #\V (char f 0)) 1)
+                               ((or (string= f "SOP1") (string= f "SOP2")) 2)
+                               (t 0))))
+                    vecs)
               (incf i)))))
       `(progn
          (defun gcnair-plan-of (op)
@@ -99,9 +103,9 @@
          (defun gcnair-fmt-of (op)
            (declare (type s32 op))
            (case op ,@(nreverse fmts) (otherwise 255)))
-         ;; 1: the instruction writes a VGPR (a VOP format); a scalar op writes an SGPR this
-         ;; slice has no register file for, so it is refused rather than written to a VGPR
-         (defun gcnair-vec-of (op)
+         ;; 1: the instruction writes a VGPR (a VOP format), 2: it writes an SGPR (SOP1/SOP2),
+         ;; 0: neither register file this slice writes is its destination
+         (defun gcnair-reg-of (op)
            (declare (type s32 op))
            (case op ,@(nreverse vecs) (otherwise 0))))))
   (define-plan-tables))
@@ -392,11 +396,12 @@
              (setq refused (+ refused (gcn-air-refuse 1))))
              (t
               (let* ((o (isa.gcn:gcn-decode lo 0))
+                     (regfile (gcnair-reg-of o))
                      (fmt (gcnair-fmt-of o))
                      (plan (gcnair-plan-of o))
-                     (ok (and (< fmt 255) (>= plan 0) (= (gcnair-vec-of o) 1)))
+                     (ok (and (< fmt 255) (>= plan 0) (/= regfile 0)))
                      (dst (if ok (gcn-dst-field fmt lo 0) 255)))
-                (declare (type s32 o fmt dst plan))
+                (declare (type s32 o fmt dst plan) (type u32 regfile))
                 (when (>= dst 255) (setq ok nil))
                (when ok
                  (dotimes (i 2)
@@ -418,7 +423,9 @@
                      (declare (type u32 r))
                      (if (= r 0)
                          (setq ok nil)
-                         (progn (setf (aref *gcnair-vg* dst) r)
+                         (progn (if (= regfile 2)
+                                    (setf (aref *gcnair-sg* dst) r)
+                                    (setf (aref *gcnair-vg* dst) r))
                                 (setq steps (+ steps 1)))))))
                (unless ok
                  (setq *gcnair-refused-at* k)

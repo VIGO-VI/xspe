@@ -43,6 +43,29 @@
   (defvar *gcnair-tilings* nil)
   (defvar *gcnair-proofs* nil)
 
+  (defun gcn-air-top-p (form name)
+    "1 when FORM is a top-level (NAME ...) write"
+    (and (consp form) (symbolp (car form)) (string= (symbol-name (car form)) name)))
+
+  (defun gcn-air-d-write-p (sem)
+    "1 when SEM's body has a top-level (GCN-D V) write"
+    (dolist (f (isa.gcn:gcns-body sem) nil)
+      (when (and (gcn-air-top-p f "GCN-D") (= (length f) 2)) (return t))))
+
+  (defun gcn-air-scc-write-p (sem)
+    "1 when SEM writes SCC and writes no D: a compare, whose value is the SCC result"
+    (and (not (gcn-air-d-write-p sem))
+         (let ((found nil))
+           (dolist (f (isa.gcn:gcns-body sem) nil)
+             (when (and (gcn-air-top-p f "GCN-SET-SCC") (= (length f) 2)) (setq found t)))
+           found)))
+
+  (defun gcn-air-scc-read-p (x)
+    "1 when X reads (GCN-SCC); the translator has no bank for a later consumer until it is wired"
+    (cond ((atom x) nil)
+          ((and (consp x) (symbolp (car x)) (string= (symbol-name (car x)) "GCN-SCC")) t)
+          (t (dolist (y x nil) (when (gcn-air-scc-read-p y) (return t))))))
+
   (defun gcn-air-copy-p (sem)
     "SEM's whole value write is one source register's value, (GCN-D (GCN-S N)): a copy, not a
      compare (which writes SCC) and not a legacy MAC, whose description is (GCN-D (GCN-S 0))

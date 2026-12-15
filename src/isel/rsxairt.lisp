@@ -718,10 +718,10 @@
                      (= kind *rsx-air-k-txl*))
                  (or (= tk 2) (= tk 3)))
         (return-from rsx-air-fp-sample 0))
-      ;; unnormalised coordinates divide by width, height and for 3D depth; the key carries only
-      ;; width and height, so a 3D or cube unit with unnormalised coordinates is refused. The
-      ;; gradients of a txd are not rescaled, so an unnormalised txd is refused too.
-      (when (or (and (or (= tk 2) (= tk 3)) (= (ldb (byte 1 12) control) 1))
+      ;; unnormalised coordinates divide by width, height and for 3D depth; a cube unit has no
+      ;; unnormalised form here. The gradients of a txd are not rescaled, so an unnormalised txd
+      ;; is refused too.
+      (when (or (and (= tk 3) (= (ldb (byte 1 12) control) 1))
                 (and (= kind *rsx-air-k-txd*) (= (ldb (byte 1 12) control) 1)))
         (return-from rsx-air-fp-sample 0))
       (let* ((x (isa.air::ais-extractelt sh isa.air::+aty-f32+ coords (isa.air::ais-const-i32 sh 0)))
@@ -810,6 +810,28 @@
                                                        (isa.air::ais-const-i32 sh 1)))
                            (xyz (isa.air::ais-insertelt sh isa.air::+aty-v3f32+ v2 z
                                                         (isa.air::ais-const-i32 sh 2)))
+                           ;; unnormalised 3D coordinates are divided by width, height and depth
+                           (xyz (if (= (ldb (byte 1 12) control) 1)
+                                   (let* ((size (aref (rsk-tex-size (rsr-key rs)) unit))
+                                          (wf (float (logand size #xFFFF) 1.0))
+                                          (hf (float (ldb (byte 16 16) size) 1.0))
+                                          (df (float (aref (rsk-tex-depth (rsr-key rs)) unit) 1.0))
+                                          (sv (isa.air::ais-insertelt
+                                               sh isa.air::+aty-v3f32+
+                                               (isa.air::ais-insertelt
+                                                sh isa.air::+aty-v3f32+
+                                                (isa.air::ais-insertelt
+                                                 sh isa.air::+aty-v3f32+
+                                                 (isa.air::ais-undef sh isa.air::+aty-v3f32+)
+                                                 (isa.air::ais-const-f32 sh (f32-bits wf))
+                                                 (isa.air::ais-const-i32 sh 0))
+                                                (isa.air::ais-const-f32 sh (f32-bits hf))
+                                                (isa.air::ais-const-i32 sh 1))
+                                               (isa.air::ais-const-f32 sh (f32-bits df))
+                                               (isa.air::ais-const-i32 sh 2))))
+                                     (isa.air::ais-fop sh isa.air::+aty-v3f32+
+                                                       isa.air::+binop-sdiv+ xyz sv))
+                                   xyz))
                            ;; txp of 3D divides by w; the cube direction is not divided
                            (xyz (if (and (= kind *rsx-air-k-txp*) (= tk 2))
                                    (let* ((w (isa.air::ais-extractelt

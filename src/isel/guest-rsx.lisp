@@ -268,7 +268,7 @@
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (export '(rsx-shade-key make-rsx-shade-key rsk-output-mask rsk-clip-control rsk-vtex-kind rsk-shader-control
-            rsk-texcoord-control rsk-tex-kind rsk-tex-control rsk-tex-remap rsk-tex-size rsk-two-side rsk-flat rsk-targets rsk-alpha-test
+            rsk-texcoord-control rsk-tex-kind rsk-tex-control rsk-tex-remap rsk-tex-size rsk-tex-depth rsk-two-side rsk-flat rsk-targets rsk-alpha-test
             rsk-alpha-func rsk-window-origin rsk-srgb-output rsk-debug rsx-mix rsx-shade-key-hash))
 ;;; ---- what of the RSX state changes the code ------------------------------------------------------
 
@@ -295,6 +295,9 @@
   (srgb-output 0 :type u1)
   ;; the unit's size (width in the low 16, height in the high 16): unnormalised coordinates
   (tex-size (make-array 16 :element-type '(unsigned-byte 32) :initial-element 0)
+   :type (simple-array (unsigned-byte 32) (16)))
+  ;; the 3D depth of the unit, for unnormalised 3D coordinates
+  (tex-depth (make-array 16 :element-type '(unsigned-byte 32) :initial-element 0)
    :type (simple-array (unsigned-byte 32) (16)))
   (two-side 0 :type u1)
   (flat 0 :type u1)
@@ -326,9 +329,12 @@
               (let ((tc (aref (rsk-tex-control k) i)))
                 (setq h (rsx-mix h (logior (ash i 32) (aref (rsk-tex-kind k) i) (ash tc 8))))
                 (when (logbitp 14 tc) (setq h (rsx-mix h (aref (rsk-tex-remap k) i)))))
-              ;; unnormalised coordinates divide by the unit's size: it is part of the code
+              ;; unnormalised coordinates divide by the unit's size: it is part of the code, and
+              ;; a 3D unit also divides by its depth
               (when (logbitp 12 (aref (rsk-tex-control k) i))
-                (setq h (rsx-mix h (aref (rsk-tex-size k) i))))))
+                (setq h (rsx-mix h (aref (rsk-tex-size k) i)))
+                (when (= (aref (rsk-tex-kind k) i) 2)
+                  (setq h (rsx-mix h (aref (rsk-tex-depth k) i)))))))
           (setq h (rsx-mix h (logior (rsk-two-side k) (ash (rsk-flat k) 1) (ash (rsk-targets k) 2)
                                      (ash (rsk-alpha-test k) 8) (ash (rsk-alpha-func k) 9)
                                      (ash (rsk-window-origin k) 12) (ash (rsk-debug k) 13)

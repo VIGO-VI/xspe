@@ -125,7 +125,7 @@ set(XSPE_PRESENT_SW
     ${CMAKE_CURRENT_LIST_DIR}/swraster.lisp)
 # on Metal 4 (XSPE_GPU=mtl): Metal presenter over mtl/air and tools/ctil/resolute/metal, sharing ../core/gfx/common.lisp
 set(XSPE_PRESENT_MTL
-    ${CMAKE_CURRENT_LIST_DIR}/../core/bufplan.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/bufplan.lisp
     ${CMAKE_CURRENT_LIST_DIR}/mtlpkg.lisp
     ${CMAKE_CURRENT_LIST_DIR}/mtlhosts.lisp
     ${CMAKE_CURRENT_LIST_DIR}/mtlshade.lisp

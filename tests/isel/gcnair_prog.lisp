@@ -351,3 +351,35 @@
     (unless (and (= ssteps 2) (= sref 0) (= swhy 0)
                  (/= (aref isel::*gcnair-sg* 2) 0))
       (error "the scalar ALU instruction did not write its SGPR"))))
+
+;; a scalar compare writes SCC: s_cmpk_le_u32 s0, 5, then s_endpgm
+(let* ((ssh (isa.air:make-air-shader))
+       (sw (make-array 2 :element-type 'u32 :initial-element 0))
+       (sop (gcn-op-code "S_CMPK_LE_U32")))
+  (declare (type u32 sop) (type (simple-array u32 (2)) sw))
+  (isa.air::ais-begin-compute ssh)
+  ;; SOPK encoding: bits 28..31 = 11, op at 23, sdst at 16, the 16-bit immediate at 0
+  (setf (aref sw 0) (logior (ash 11 28) (ash sop 23) (ash 0 16) 5)
+        (aref sw 1) #xBF810000)
+  (multiple-value-bind (steps refused why souts)
+      (program ssh sw 2 2 0 0 0 1)
+    (declare (ignore souts))
+    (format t "s_cmpk_le_u32 steps ~d refused ~d why ~d~%" steps refused why)
+    (unless (and (= steps 1) (= refused 0) (= why 0))
+      (error "the scalar compare did not write SCC"))))
+
+;; a covered plan that reads SCC has no source path yet: the consumer is refused, not emitted
+;; with the wrong operand
+(let* ((ssh (isa.air:make-air-shader))
+       (sw (make-array 2 :element-type 'u32 :initial-element 0))
+       (sop (gcn-op-code "S_CMOV_B32")))
+  (declare (type u32 sop) (type (simple-array u32 (2)) sw))
+  (isa.air::ais-begin-compute ssh)
+  ;; SOP1 encoding: bits 23..31 = #x17D, sdst at 16, op at 8, ssrc0 at 0
+  (setf (aref sw 0) (logior (ash #x17D 23) (ash 1 16) (ash sop 8) 0)
+        (aref sw 1) #xBF810000)
+  (multiple-value-bind (steps refused why)
+      (program ssh sw 2 2 0 0 0 1)
+    (format t "s_cmov_b32 steps ~d refused ~d why ~d~%" steps refused why)
+    (unless (and (= steps 0) (= refused 1))
+      (error "the SCC consumer was not refused"))))

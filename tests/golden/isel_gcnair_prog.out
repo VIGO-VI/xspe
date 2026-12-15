@@ -17,4 +17,6 @@ image_sample_b_cl: refused 0 why 0 calls 1 bool 0 val 1 word -1
 image_sample_lz: refused 0 why 0 calls 1 bool 1 val 0 word 0
 image_sample_d: refused 1 why 8 calls 0
 scalar alu steps 2 refused 0 why 0 sg2 1
+s_cmpk_le_u32 steps 1 refused 0 why 0
+s_cmov_b32 steps 0 refused 1 why 66
 [exit 0]

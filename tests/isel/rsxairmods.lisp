@@ -869,3 +869,51 @@
     (when (or (= n 0) (/= (rsr-failures rs) 0) (/= failed 0) (/= condbrs 0)
               (/= brs 3) (/= phis 2))
       (error "rsxairmods: the RET in a loop did not translate"))))
+
+;; a CAL inlines a non-recursive subroutine whose RET joins after the call
+(let* ((rs (make-rsx-air-shade))
+       (address #x20000)
+       (words (isa.rsx::fp-memory-words
+               (list (isa.rsx::fp-assemble 'isa.rsx::mov :dst 1 :setcc t :ccm 0
+                                           :src0 (isa.rsx::fp-src-bits :input 0))
+                     (isa.rsx::fp-assemble 'isa.rsx::cal :cond "gt" :csw "x" :else 5)
+                     (isa.rsx::fp-assemble 'isa.rsx::mov :dst 0 :attr 1
+                                           :src0 (isa.rsx::fp-src-bits :input 0))
+                     (isa.rsx::fp-assemble 'isa.rsx::nop)
+                     (isa.rsx::fp-assemble 'isa.rsx::ret :cond "lt eq gt")
+                     (isa.rsx::fp-assemble 'isa.rsx::mov :dst 0 :attr 1
+                                           :src0 (isa.rsx::fp-src-bits :input 0))
+                     (isa.rsx::fp-assemble 'isa.rsx::ret :cond "lt eq gt")
+                     (isa.rsx::fp-assemble 'isa.rsx::nop :end t)))))
+  (loop for w in words for a from address by 4 do (core:mem-write 32 a w))
+  (setf (rsr-harness rs) 1 (rsk-targets (rsr-key rs)) 1
+        (rsk-shader-control (rsr-key rs)) #x40)
+  (let* ((sh (rsr-sh rs)) (n (rsx-air-fp-translate rs address))
+         (failed (isa.air::ais-failed sh)) (condbrs 0) (brs 0) (phis 0))
+    (declare (type u32 condbrs brs phis))
+    (dotimes (j (isa.air::ash-inst-n sh))
+      (let ((op (aref (isa.air::ash-inst-op sh) j)))
+        (when (= op isa.air::+ai-condbr+) (setq condbrs (+ condbrs 1)))
+        (when (= op isa.air::+ai-br+) (setq brs (+ brs 1)))
+        (when (= op isa.air::+ai-phi+) (setq phis (+ phis 1)))))
+    (format t "rsxairmods: fragment cal module ~D bytes, failures ~D, failed ~D, condbrs ~D, brs ~D, phis ~D~%"
+            n (rsr-failures rs) failed condbrs brs phis)
+    (when (or (= n 0) (/= (rsr-failures rs) 0) (/= failed 0) (/= condbrs 1)
+              (/= brs 5) (/= phis 1))
+      (error "rsxairmods: the CAL did not translate"))))
+
+;; a recursive CAL is refused instead of inlining for ever
+(let* ((rs (make-rsx-air-shade))
+       (address #x21000)
+       (words (isa.rsx::fp-memory-words
+               (list (isa.rsx::fp-assemble 'isa.rsx::cal :cond "lt eq gt" :else 0)
+                     (isa.rsx::fp-assemble 'isa.rsx::nop :end t)))))
+  (loop for w in words for a from address by 4 do (core:mem-write 32 a w))
+  (setf (rsr-harness rs) 1 (rsk-targets (rsr-key rs)) 1
+        (rsk-shader-control (rsr-key rs)) #x40)
+  (let* ((sh (rsr-sh rs)) (n (rsx-air-fp-translate rs address))
+         (failed (isa.air::ais-failed sh)))
+    (format t "rsxairmods: fragment cal recursive module ~D bytes, failures ~D, failed ~D~%"
+            n (rsr-failures rs) failed)
+    (when (= (rsr-failures rs) 0)
+      (error "rsxairmods: the recursive CAL was not refused"))))

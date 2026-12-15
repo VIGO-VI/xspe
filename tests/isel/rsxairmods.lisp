@@ -79,3 +79,24 @@
     (when (or (= n 0) (/= (rsr-failures rs) 0) (/= failed 0)
               (= (isa.air::ais-in sh 3) 0) (/= (isa.air::ais-in sh 16) 0) (/= mul 1))
       (error "rsxairmods: the indexed perspective input did not translate"))))
+
+;; COL0 (input 1) is saturated to [0, 1] as fp-input does; the AIR plan clamps with fmax then fmin
+(let* ((rs (make-rsx-air-shade))
+       (address #x4000)
+       (words (isa.rsx::fp-memory-words
+               (list (isa.rsx::fp-assemble 'isa.rsx::mov :dst 0 :mask "xyzw"
+                                           :src0 (isa.rsx::fp-src-bits :input 0)
+                                           :attr 1 :end t)))))
+  (loop for w in words for a from address by 4 do (core:mem-write 32 a w))
+  (setf (rsr-harness rs) 1 (rsk-targets (rsr-key rs)) 1
+        (rsk-shader-control (rsr-key rs)) #x40)
+  (let* ((sh (rsr-sh rs)) (n (rsx-air-fp-translate rs address))
+         (failed (isa.air::ais-failed sh)) (calls 0))
+    (declare (type u32 calls))
+    (dotimes (j (isa.air::ash-inst-n sh))
+      (when (= (aref (isa.air::ash-inst-op sh) j) isa.air::+ai-call+)
+        (setq calls (+ calls 1))))
+    (format t "rsxairmods: fragment col module ~D bytes, failures ~D, failed ~D, calls ~D~%"
+            n (rsr-failures rs) failed calls)
+    (when (or (= n 0) (/= (rsr-failures rs) 0) (/= failed 0) (/= calls 2))
+      (error "rsxairmods: the COL0 saturation did not translate"))))

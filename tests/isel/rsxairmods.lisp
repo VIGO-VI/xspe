@@ -313,3 +313,89 @@
             n (rsr-failures rs) failed calls)
     (when (or (= n 0) (/= (rsr-failures rs) 0) (/= failed 0) (/= calls 1))
       (error "rsxairmods: the cube shadow sample did not translate"))))
+
+;; 2D shadow txp, txd, txb and txl use the compare and gradient compare intrinsics
+(let* ((rs (make-rsx-air-shade))
+       (address #xE000)
+       (words (isa.rsx::fp-memory-words
+               (list (isa.rsx::fp-assemble 'isa.rsx::txp :dst 0 :tex 0 :attr 0
+                                           :src0 (isa.rsx::fp-src-bits :input 0))
+                     (isa.rsx::fp-assemble 'isa.rsx::txd :dst 0 :tex 0 :attr 0
+                                           :src0 (isa.rsx::fp-src-bits :input 0)
+                                           :src1 (isa.rsx::fp-src-bits :input 0)
+                                           :src2 (isa.rsx::fp-src-bits :input 0))
+                     (isa.rsx::fp-assemble 'isa.rsx::txb :dst 0 :tex 0 :attr 0
+                                           :src0 (isa.rsx::fp-src-bits :input 0)
+                                           :src1 (isa.rsx::fp-src-bits :input 0))
+                     (isa.rsx::fp-assemble 'isa.rsx::txl :dst 0 :tex 0 :attr 0
+                                           :src0 (isa.rsx::fp-src-bits :input 0)
+                                           :src1 (isa.rsx::fp-src-bits :input 0) :end t)))))
+  (loop for w in words for a from address by 4 do (core:mem-write 32 a w))
+  (setf (rsr-harness rs) 1 (rsk-targets (rsr-key rs)) 1
+        (rsk-shader-control (rsr-key rs)) #x40
+        (aref (rsk-tex-kind (rsr-key rs)) 0) 4
+        (aref (rsk-tex-control (rsr-key rs)) 0) 0)
+  (let* ((sh (rsr-sh rs)) (n (rsx-air-fp-translate rs address))
+         (failed (isa.air::ais-failed sh))
+         (calls (rsxmods-calls sh isa.air::+ax-sample-compare2d+))
+         (grads (rsxmods-calls sh isa.air::+ax-sample-compare-2d-grad+))
+         (bias 0) (level 0))
+    (declare (type u32 bias level))
+    (dotimes (j (isa.air::ash-inst-n sh))
+      (when (and (= (aref (isa.air::ash-inst-op sh) j) isa.air::+ai-call+)
+                 (= (aref (isa.air::ash-inst-sub sh) j) isa.air::+ax-sample-compare2d+))
+        (let ((flag (aref (isa.air::ash-inst-a8 sh) j))
+              (lod (aref (isa.air::ash-inst-a9 sh) j)))
+          (declare (type u32 flag lod))
+          (when (and (>= flag 100) (< flag 356) (>= lod 1000))
+            (if (= (aref (isa.air::ash-const-w0 sh) (- flag 100)) 1)
+                (setq level (+ level 1))
+                (setq bias (+ bias 1)))))))
+    (format t "rsxairmods: fragment shadow2d forms module ~D bytes, failures ~D, failed ~D, calls ~D, grads ~D, bias ~D, level ~D~%"
+            n (rsr-failures rs) failed calls grads bias level)
+    (when (or (= n 0) (/= (rsr-failures rs) 0) (/= failed 0) (/= calls 3) (/= grads 1)
+              (/= bias 1) (/= level 1))
+      (error "rsxairmods: the 2D shadow sample forms did not translate"))))
+
+;; cube shadow txp, txd, txb and txl use the cube compare and gradient intrinsics
+(let* ((rs (make-rsx-air-shade))
+       (address #xF000)
+       (words (isa.rsx::fp-memory-words
+               (list (isa.rsx::fp-assemble 'isa.rsx::txp :dst 0 :tex 0 :attr 0
+                                           :src0 (isa.rsx::fp-src-bits :input 0))
+                     (isa.rsx::fp-assemble 'isa.rsx::txd :dst 0 :tex 0 :attr 0
+                                           :src0 (isa.rsx::fp-src-bits :input 0)
+                                           :src1 (isa.rsx::fp-src-bits :input 0)
+                                           :src2 (isa.rsx::fp-src-bits :input 0))
+                     (isa.rsx::fp-assemble 'isa.rsx::txb :dst 0 :tex 0 :attr 0
+                                           :src0 (isa.rsx::fp-src-bits :input 0)
+                                           :src1 (isa.rsx::fp-src-bits :input 0))
+                     (isa.rsx::fp-assemble 'isa.rsx::txl :dst 0 :tex 0 :attr 0
+                                           :src0 (isa.rsx::fp-src-bits :input 0)
+                                           :src1 (isa.rsx::fp-src-bits :input 0) :end t)))))
+  (loop for w in words for a from address by 4 do (core:mem-write 32 a w))
+  (setf (rsr-harness rs) 1 (rsk-targets (rsr-key rs)) 1
+        (rsk-shader-control (rsr-key rs)) #x40
+        (aref (rsk-tex-kind (rsr-key rs)) 0) 5
+        (aref (rsk-tex-control (rsr-key rs)) 0) 0)
+  (let* ((sh (rsr-sh rs)) (n (rsx-air-fp-translate rs address))
+         (failed (isa.air::ais-failed sh))
+         (calls (rsxmods-calls sh isa.air::+ax-sample-compare-cube+))
+         (grads (rsxmods-calls sh isa.air::+ax-sample-compare-cube-grad+))
+         (bias 0) (level 0))
+    (declare (type u32 bias level))
+    (dotimes (j (isa.air::ash-inst-n sh))
+      (when (and (= (aref (isa.air::ash-inst-op sh) j) isa.air::+ai-call+)
+                 (= (aref (isa.air::ash-inst-sub sh) j) isa.air::+ax-sample-compare-cube+))
+        (let ((flag (aref (isa.air::ash-inst-a6 sh) j))
+              (lod (aref (isa.air::ash-inst-a7 sh) j)))
+          (declare (type u32 flag lod))
+          (when (and (>= flag 100) (< flag 356) (>= lod 1000))
+            (if (= (aref (isa.air::ash-const-w0 sh) (- flag 100)) 1)
+                (setq level (+ level 1))
+                (setq bias (+ bias 1)))))))
+    (format t "rsxairmods: fragment cubeshadow forms module ~D bytes, failures ~D, failed ~D, calls ~D, grads ~D, bias ~D, level ~D~%"
+            n (rsr-failures rs) failed calls grads bias level)
+    (when (or (= n 0) (/= (rsr-failures rs) 0) (/= failed 0) (/= calls 3) (/= grads 1)
+              (/= bias 1) (/= level 1))
+      (error "rsxairmods: the cube shadow sample forms did not translate"))))

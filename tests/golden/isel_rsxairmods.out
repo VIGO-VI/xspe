@@ -19,4 +19,6 @@ rsxairmods: fragment cube forms module 2701 bytes, failures 0, failed 0, calls 2
 rsxairmods: fragment ife module 2541 bytes, failures 0, failed 0, condbrs 1, brs 2, phis 1
 rsxairmods: fragment nested ife module 2685 bytes, failures 0, failed 0, condbrs 2, brs 4, phis 2
 rsxairmods: fragment ife blocks module 4317 bytes, failures 1, failed 0, condbrs 21, brs 42
+rsxairmods: fragment kil module 2589 bytes, failures 0, failed 0, condbrs 1, brs 1, phis 0, kills 1
+rsxairmods: fragment kil always module 2285 bytes, failures 0, failed 0, kills 1, sats 0
 [exit 0]

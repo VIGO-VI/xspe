@@ -1,10 +1,13 @@
 commands 23
-status 1
-frames 1
-draws 1
-skipped 1
+left ife (8,16) 00FF00FF
+right ife (56,16) FF0000FF
+commands 2 23
+status 2 1
+frames 2
+draws 2
+skipped 2
 program fail 0
 fs failures 0
 fail flow 0
-left (8,16) 00FF00FF
-right (56,16) FF0000FF
+left kil (8,16) FF0000FF
+right kil (56,16) 204080FF

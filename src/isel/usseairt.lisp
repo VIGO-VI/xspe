@@ -12,11 +12,13 @@
 ;;;; tests/sys/vita/gxm.s's vertex program: O0 = x, O1 = y, O2 = z, O3 = w, one word each.
 ;;;;
 ;;;; This slice translates the copy (VMOV), whose plan is the source, the literal (LIMM), whose
-;;;; value is the word's own bits because the cover has no operation for it, and the float
-;;;; arithmetic operations whose COVER plans exist (VMAD2, VMAD, and the V32NMAD add, multiply,
-;;;; fraction, minimum and maximum). A source reads its swizzle, constants, immediate, internal
-;;;; register, and absolute and negated sign bits. A guard predicate and a repeat are refused by
-;;;; index, as every other instruction is. *USSEAIR-HARNESS* selects the differential test harness:
+;;;; value is the word's own bits because the cover has no operation for it, the float arithmetic
+;;;; operations whose COVER plans exist (VMAD2, VMAD, V32NMAD add, multiply, fraction, minimum and
+;;;; maximum, and VCOMP rcp, rsq, log and exp), the bitwise VBW operations, the integer
+;;;; multiply-adds the cover plans, and the conditional move (VMOVC). A source reads its swizzle,
+;;;; constants, immediate, internal register, packed integer type, and absolute and negated
+;;;; modifiers. A guard predicate and a repeat are refused by index, as every other instruction
+;;;; is. *USSEAIR-HARNESS* selects the differential test harness:
 ;;;; a compute kernel whose storage buffer carries PA and SA words in and the output banks out. A
 ;;;; vertex program exports the clip position from the OUT bank's first four
 ;;;; words; a fragment exports its colour from the parameter bank at the GXP header's output
@@ -40,6 +42,23 @@
 (define-build-constant +usseair-nmad-frc+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::v32nmad-frc)))
 (define-build-constant +usseair-nmad-min+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::v32nmad-min)))
 (define-build-constant +usseair-nmad-max+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::v32nmad-max)))
+(define-build-constant +usseair-vcomp-rcp+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::vcomp-rcp)))
+(define-build-constant +usseair-vcomp-rsq+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::vcomp-rsq)))
+(define-build-constant +usseair-vcomp-log+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::vcomp-log)))
+(define-build-constant +usseair-vcomp-exp+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::vcomp-exp)))
+(define-build-constant +usseair-vbw-and+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::vbw-and)))
+(define-build-constant +usseair-vbw-or+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::vbw-or)))
+(define-build-constant +usseair-vbw-xor+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::vbw-xor)))
+(define-build-constant +usseair-vbw-shl+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::vbw-shl)))
+(define-build-constant +usseair-vbw-rol+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::vbw-rol)))
+(define-build-constant +usseair-vbw-rol16+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::vbw-rol16)))
+(define-build-constant +usseair-vbw-shr+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::vbw-shr)))
+(define-build-constant +usseair-vbw-asr+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::vbw-asr)))
+(define-build-constant +usseair-i16mad+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::i16mad)))
+(define-build-constant +usseair-i32mad+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::i32mad)))
+(define-build-constant +usseair-i32mad2+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::i32mad2)))
+(define-build-constant +usseair-i32mad2-sn+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::i32mad2-sn)))
+(define-build-constant +usseair-vmovc+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::vmovc)))
 (defun usseair-arith-p (k)
   "1 when K is one of the float arithmetic instructions in this slice"
   (declare (type s32 k))
@@ -47,6 +66,21 @@
           (= k +usseair-nmad-mul+) (= k +usseair-nmad-add+) (= k +usseair-nmad-frc+)
           (= k +usseair-nmad-min+) (= k +usseair-nmad-max+))
       1 0))
+(defun usseair-op-class (k)
+  "the translator class of instruction index K: 0 not in the slice, 1 VMOV, 2 float arithmetic, 3 VCOMP,
+   4 VBW, 5 VMOVC, 6 I16MAD/I32MAD (SRCN), 7 I32MAD2/I32MAD2-SN (SRC)"
+  (declare (type s32 k))
+  (cond ((= k +usseair-vmov+) 1)
+        ((= (usseair-arith-p k) 1) 2)
+        ((or (= k +usseair-vcomp-rcp+) (= k +usseair-vcomp-rsq+)
+             (= k +usseair-vcomp-log+) (= k +usseair-vcomp-exp+)) 3)
+        ((or (= k +usseair-vbw-and+) (= k +usseair-vbw-or+) (= k +usseair-vbw-xor+)
+             (= k +usseair-vbw-shl+) (= k +usseair-vbw-rol+) (= k +usseair-vbw-rol16+)
+             (= k +usseair-vbw-shr+) (= k +usseair-vbw-asr+)) 4)
+        ((= k +usseair-vmovc+) 5)
+        ((or (= k +usseair-i16mad+) (= k +usseair-i32mad+)) 6)
+        ((or (= k +usseair-i32mad2+) (= k +usseair-i32mad2-sn+)) 7)
+        (t 0)))
 
 ;;; ---- the banks: one AIR id per 32-bit word, sixteen banks of 256 ------------------------------
 (defparameter *usseair-bank* (make-array 4096 :element-type 'u32 :initial-element 0))
@@ -145,6 +179,257 @@
                (setq vec (isa.air::ais-cast sh isa.air::+aty-v4f32+ isa.air::+cast-bitcast+ bits)))))
          (setq v vec))))
     v))
+
+(defun usseair-splat-i32 (sh x)
+  "the v4i32 of the scalar i32 id X in every lane"
+  (declare (type isa.air:air-shader sh) (type u32 x))
+  (let ((v (isa.air::ais-undef sh isa.air::+aty-v4i32+)))
+    (declare (type u32 v))
+    (dotimes (c 4)
+      (setq v (isa.air::ais-insertelt sh isa.air::+aty-v4i32+ v x (isa.air::ais-const-i32 sh c))))
+    v))
+
+(defun usseair-splat-f32 (sh x)
+  "the v4f32 of the scalar f32 id X in every lane"
+  (declare (type isa.air:air-shader sh) (type u32 x))
+  (let ((v (isa.air::ais-undef sh isa.air::+aty-v4f32+)))
+    (declare (type u32 v))
+    (dotimes (c 4)
+      (setq v (isa.air::ais-insertelt sh isa.air::+aty-v4f32+ v x (isa.air::ais-const-i32 sh c))))
+    v))
+
+(defun usseair-int-type-p (ty)
+  "1 when T is a 32-bit, 16-bit or 8-bit integer type this translator packs"
+  (declare (type u32 ty))
+  (if (or (= ty 0) (= ty 1) (= ty 2) (= ty 6) (= ty 7) (= ty 8)) 1 0))
+
+(defun usseair-load-type (bank ty)
+  "the type USSE-LOAD reads from BANK for type TY: the internal bank's type is normalized"
+  (declare (type u32 bank ty))
+  (if (= bank 4)
+      (cond ((= ty 4) 5)
+            ((or (= ty 0) (= ty 1)) 2)
+            ((or (= ty 6) (= ty 7)) 8)
+            (t ty))
+      ty))
+
+(defun usseair-src-per (ty)
+  "the components one 32-bit word holds in type TY"
+  (declare (type u32 ty))
+  (cond ((or (= ty 1) (= ty 7)) 2)
+        ((or (= ty 0) (= ty 6)) 4)
+        (t 1)))
+
+(defun usseair-src-bits (ty)
+  "the bits of one component in type TY"
+  (declare (type u32 ty))
+  (cond ((or (= ty 0) (= ty 6)) 8)
+        ((or (= ty 1) (= ty 7)) 16)
+        (t 32)))
+
+(defun usseair-extract-int (sh wi ty at)
+  "the component AT of the i32 word id WI in integer type TY, sign-extended when signed"
+  (declare (type isa.air:air-shader sh) (type u32 wi ty at))
+  (let ((bits (usseair-src-bits ty)))
+    (declare (type u32 bits))
+    (if (= bits 32)
+        wi
+        (let* ((mask (if (= bits 16) #xFFFF #xFF))
+               (signed (or (= ty 0) (= ty 1)))
+               (shifted (isa.air::ais-binop sh isa.air::+aty-i32+ isa.air::+binop-lshr+ wi
+                                            (isa.air::ais-const-i32 sh (wrap 32 (* at bits)))))
+               (masked (isa.air::ais-binop sh isa.air::+aty-i32+ isa.air::+binop-and+ shifted
+                                           (isa.air::ais-const-i32 sh mask))))
+          (declare (type u32 shifted masked))
+          (if signed
+              (let ((l (isa.air::ais-binop sh isa.air::+aty-i32+ isa.air::+binop-shl+ masked
+                                           (isa.air::ais-const-i32 sh (wrap 32 (- 32 bits))))))
+                (declare (type u32 l))
+                (isa.air::ais-binop sh isa.air::+aty-i32+ isa.air::+binop-ashr+ l
+                                    (isa.air::ais-const-i32 sh (wrap 32 (- 32 bits)))))
+              masked)))))
+
+(defun usseair-modify-i32 (sh x flags)
+  "the scalar i32 id X with integer flags FLAGS: absolute value, then two's complement negation"
+  (declare (type isa.air:air-shader sh) (type u32 x flags))
+  (let ((v x))
+    (declare (type u32 v))
+    (when (logtest flags 1)
+      (let ((neg (isa.air::ais-icmp sh isa.air::+aty-i1+ isa.air::+icmp-slt+ v
+                                    (isa.air::ais-const-i32 sh 0))))
+        (setq v (isa.air::ais-select sh isa.air::+aty-i32+ neg
+                                     (isa.air::ais-binop sh isa.air::+aty-i32+ isa.air::+binop-sub+
+                                                         (isa.air::ais-const-i32 sh 0) v)
+                                     v))))
+    (when (logtest flags 2)
+      (setq v (isa.air::ais-binop sh isa.air::+aty-i32+ isa.air::+binop-sub+
+                                  (isa.air::ais-const-i32 sh 0) v)))
+    v))
+
+(defun usseair-source-i4 (sh cpu k)
+  "source slot K as a v4i32: the swizzled components of its bank, immediate, constants or internal
+   registers in the integer type USSE-LOAD gives, its modifiers applied; 0 and a nonzero *USSEAIR-WHY*
+   when it cannot be read"
+  (declare (type isa.air:air-shader sh) (type isa.usse:usse cpu) (type (unsigned-byte 4) k))
+  (let* ((o (isa.usse::usse-ops cpu))
+         (bank (aref (isa.usse::uo-bank o) k))
+         (num (aref (isa.usse::uo-num o) k))
+         (raw (aref (isa.usse::uo-type o) k))
+         (type (usseair-load-type bank raw))
+         (swz (aref (isa.usse::uo-swz o) k))
+         (flags (aref (isa.usse::uo-flags o) k))
+         (per (usseair-src-per type))
+         (vec (isa.air::ais-undef sh isa.air::+aty-v4i32+)))
+    (declare (type (unsigned-byte 8) bank raw type flags)
+             (type (unsigned-byte 16) num swz)
+             (type u32 per vec))
+    (cond
+      ((/= (usseair-int-type-p type) 1) (setq *usseair-why* 4))
+      ((and (> bank 4) (/= bank 8)) (setq *usseair-why* 4))
+      ((and (= bank 4) (> num 3)) (setq *usseair-why* 4))
+      (t
+       (let ((base (if (= bank 4) (* 4 num) num)))
+         (declare (type u32 base))
+         (dotimes (c 4)
+           (let ((ch (ldb (byte 4 (* 4 c)) swz))
+                 (val 0)
+                 (entry 0))
+             (declare (type u32 ch val entry))
+             (cond
+               ((<= ch 3)
+                (if (= bank 8)
+                    (setq val (isa.air::ais-const-i32 sh (wrap 32 num)))
+                    (let* ((wid (wrap 32 (+ base (floor ch per))))
+                           (wi (isa.air::ais-cast sh isa.air::+aty-i32+ isa.air::+cast-bitcast+
+                                                  (usseair-word sh bank wid))))
+                      (declare (type u32 wid wi))
+                      (setq val (usseair-extract-int sh wi type (mod ch per))))))
+               ((<= ch 7)
+                (case ch (4 (setq entry 0)) (5 (setq entry 1)) (6 (setq entry 2)) (t (setq entry 0)))
+                (setq val (isa.air::ais-const-i32 sh entry)))
+               (t (setq *usseair-why* 3)))
+             (when (= *usseair-why* 0)
+               (setq val (usseair-modify-i32 sh val flags))
+               (setq vec (isa.air::ais-insertelt
+                          sh isa.air::+aty-v4i32+ vec val
+                          (isa.air::ais-const-i32 sh c)))))))))
+    vec))
+
+(defun usseair-source-f32-comp (sh cpu k)
+  "source slot K's component UO-COMP, splatted: the scalar source VCOMP reads"
+  (declare (type isa.air:air-shader sh) (type isa.usse:usse cpu) (type (unsigned-byte 4) k))
+  (let* ((o (isa.usse::usse-ops cpu))
+         (c (logand (isa.usse::uo-comp o) 3))
+         (vec (usseair-source-v4 sh cpu k)))
+    (declare (type u32 c vec))
+    (when (= *usseair-why* 0)
+      (let ((x (isa.air::ais-extractelt sh isa.air::+aty-f32+ vec (isa.air::ais-const-i32 sh c))))
+        (declare (type u32 x))
+        (setq vec (usseair-splat-f32 sh x))))
+    vec))
+
+(defun usseair-source-i4-comp (sh cpu k)
+  "source slot K's component UO-SEL(k), splatted: the source USSE-SRCN reads"
+  (declare (type isa.air:air-shader sh) (type isa.usse:usse cpu) (type (unsigned-byte 4) k))
+  (let* ((o (isa.usse::usse-ops cpu))
+         (c (logand (aref (isa.usse::uo-sel o) k) 3))
+         (vec (usseair-source-i4 sh cpu k)))
+    (declare (type u32 c vec))
+    (when (= *usseair-why* 0)
+      (let ((x (isa.air::ais-extractelt sh isa.air::+aty-i32+ vec (isa.air::ais-const-i32 sh c))))
+        (declare (type u32 x))
+        (setq vec (usseair-splat-i32 sh x))))
+    vec))
+
+(defun usseair-vbw-src (sh cpu insn)
+  "VBW's second operand as a v4i32: src2 rotated left by rot and inverted, or the immediate so"
+  (declare (type isa.air:air-shader sh) (type isa.usse:usse cpu) (type (unsigned-byte 64) insn))
+  (let* ((o (isa.usse::usse-ops cpu))
+         (bits (if (= (ldb (byte 1 34) insn) 1) 16 32))
+         (rot (ldb (byte 5 38) insn))
+         (invert (ldb (byte 1 43) insn))
+         (b0 0)
+         (res 0))
+    (declare (type u32 bits rot invert b0 res))
+    (cond
+      ((and (= (ldb (byte 1 48) insn) 1) (= (aref (isa.usse::uo-bank o) 3) 8))
+       (setq b0 (isa.air::ais-const-i32
+                 sh (wrap 32 (logior (ash (ldb (byte 2 36) insn) 14)
+                                     (ash (ldb (byte 7 14) insn) 7)
+                                     (ldb (byte 7 0) insn))))))
+      (t
+       (let ((v (usseair-source-i4 sh cpu 3)))
+         (declare (type u32 v))
+         (when (= *usseair-why* 0)
+           (setq b0 (isa.air::ais-extractelt sh isa.air::+aty-i32+ v
+                                             (isa.air::ais-const-i32 sh 0)))))))
+    (when (= *usseair-why* 0)
+      (let* ((maskbits (if (= bits 16) 15 31))
+             (nval (logand rot maskbits))
+             (rval (logand (wrap 32 (- bits nval)) maskbits))
+             (x (if (= bits 16)
+                    (isa.air::ais-binop sh isa.air::+aty-i32+ isa.air::+binop-and+ b0
+                                        (isa.air::ais-const-i32 sh #xFFFF))
+                    b0))
+             (l (isa.air::ais-binop sh isa.air::+aty-i32+ isa.air::+binop-shl+ x
+                                    (isa.air::ais-const-i32 sh nval)))
+             (r (isa.air::ais-binop sh isa.air::+aty-i32+ isa.air::+binop-lshr+ x
+                                    (isa.air::ais-const-i32 sh rval))))
+        (declare (type u32 maskbits nval rval x l r))
+        (setq res (isa.air::ais-binop sh isa.air::+aty-i32+ isa.air::+binop-or+ l r))))
+    (when (= *usseair-why* 0)
+      (when (= bits 16)
+        (setq res (isa.air::ais-binop sh isa.air::+aty-i32+ isa.air::+binop-and+ res
+                                      (isa.air::ais-const-i32 sh #xFFFF))))
+      (when (= invert 1)
+        (setq res (isa.air::ais-binop sh isa.air::+aty-i32+ isa.air::+binop-xor+ res
+                                      (isa.air::ais-const-i32 sh #xFFFFFFFF))))
+      (when (= bits 16)
+        (setq res (isa.air::ais-binop sh isa.air::+aty-i32+ isa.air::+binop-and+ res
+                                      (isa.air::ais-const-i32 sh #xFFFF)))))
+    (if (= *usseair-why* 0) (usseair-splat-i32 sh res) 0)))
+
+(defun usseair-store-int (sh v bank num mask type)
+  "V's masked components into BANK at NUM in integer TYPE, packed into the bank's 32-bit words"
+  (declare (type isa.air:air-shader sh) (type u32 v bank num mask type))
+  (let ((base (if (= bank 4) (* 4 num) num))
+        (per (usseair-src-per type))
+        (bits (usseair-src-bits type))
+        (nwords (if (or (= type 2) (= type 8)) 4 (if (or (= type 1) (= type 7)) 2 1))))
+    (declare (type u32 base per bits nwords))
+    (dotimes (g nwords)
+      (let ((word 0) (any 0) (c0 (* g per)) (c1 (* (+ g 1) per)))
+        (declare (type u32 word any c0 c1))
+        (when (> c1 4) (setq c1 4))
+        (setq word (isa.air::ais-cast sh isa.air::+aty-i32+ isa.air::+cast-bitcast+
+                                      (usseair-word sh bank (wrap 32 (+ base g)))))
+        (dotimes (c 4)
+          (when (and (>= c c0) (< c c1) (logbitp c mask))
+            (let* ((x (isa.air::ais-extractelt sh isa.air::+aty-i32+ v
+                                               (isa.air::ais-const-i32 sh c)))
+                   (wide (if (= bits 32) x
+                             (isa.air::ais-binop sh isa.air::+aty-i32+ isa.air::+binop-and+ x
+                                                 (isa.air::ais-const-i32
+                                                  sh (if (= bits 16) #xFFFF #xFF)))))
+                   (at (* (- c c0) bits))
+                   (shifted (if (= at 0) wide
+                                (isa.air::ais-binop sh isa.air::+aty-i32+ isa.air::+binop-shl+ wide
+                                                    (isa.air::ais-const-i32 sh (wrap 32 at))))))
+              (declare (type u32 x wide at shifted))
+              (if (= bits 32)
+                  (setq word shifted)
+                  (let ((fldmask (ash (if (= bits 16) #xFFFF #xFF) at)))
+                    (declare (type u32 fldmask))
+                    (setq word (isa.air::ais-binop sh isa.air::+aty-i32+ isa.air::+binop-and+ word
+                                                   (isa.air::ais-const-i32
+                                                    sh (logxor #xFFFFFFFF (wrap 32 fldmask)))))
+                    (setq word (isa.air::ais-binop sh isa.air::+aty-i32+ isa.air::+binop-or+
+                                                   word shifted))))
+              (setq any 1))))
+        (when (= any 1)
+          (setf (aref *usseair-bank* (+ (* bank 256) (+ base g)))
+                (isa.air::ais-cast sh isa.air::+aty-f32+ isa.air::+cast-bitcast+ word)))))
+  nil))
 
 (defun usseair-literal (sh w)
   "the v4f32 whose lanes are W's literal: the encoding carries it in three fields (6 bits at 44,
@@ -245,7 +530,7 @@
                (progn
                  (usseair-store sh (usseair-literal sh w) bank num mask)
                  (setq *usseair-steps* (+ *usseair-steps* 1)))))
-          ((and (/= k +usseair-vmov+) (= (usseair-arith-p k) 0))
+          ((= (usseair-op-class k) 0)
            (setq *usseair-why* 2 *usseair-refused-at* pc *usseair-refused* (+ *usseair-refused* 1)))
           (t
            (isa.usse:usse-reset cpu 0)
@@ -253,31 +538,59 @@
            (setq o (isa.usse::usse-ops cpu)
                  bank (aref (isa.usse::uo-bank o) 0) num (aref (isa.usse::uo-num o) 0)
                  mask (isa.usse::uo-mask o))
-           (cond
-             ((/= (isa.usse::uo-count o) 0)
-              (setq *usseair-why* 2 *usseair-refused-at* pc *usseair-refused* (+ *usseair-refused* 1)))
-             ((or (> bank 4) (/= (aref (isa.usse::uo-type o) 0) 5)
-                  (and (= bank 4) (> num 3)))
-              (setq *usseair-why* 4 *usseair-refused-at* pc *usseair-refused* (+ *usseair-refused* 1)))
-             (t
-              (if (= k +usseair-vmov+)
-                  (setf (aref *usseair-src* 2) (usseair-source-v4 sh cpu 2))
-                  (progn
-                    (setf (aref *usseair-src* 2) (usseair-source-v4 sh cpu 2)
-                          (aref *usseair-src* 3) (usseair-source-v4 sh cpu 3))
-                    (when (or (= k +usseair-vmad2+) (= k +usseair-vmad+))
-                      (setf (aref *usseair-src* 1) (usseair-source-v4 sh cpu 1)))))
-              (if (/= *usseair-why* 0)
-                  (setq *usseair-refused-at* pc *usseair-refused* (+ *usseair-refused* 1))
-                  (progn
-                    (setq v (usseair-plan-src sh k *usseair-src* cpu w))
-                    (cond
-                      ((= v 0)
-                       (setq *usseair-why* 3 *usseair-refused-at* pc
-                             *usseair-refused* (+ *usseair-refused* 1)))
-                      (t
-                       (usseair-store sh v bank num mask)
-                       (setq *usseair-steps* (+ *usseair-steps* 1))))))))))))
+           (let ((cls (usseair-op-class k))
+                 (dt (aref (isa.usse::uo-type o) 0)))
+             (declare (type s32 cls) (type (unsigned-byte 8) dt))
+             (cond
+               ((/= (isa.usse::uo-count o) 0)
+                (setq *usseair-why* 2 *usseair-refused-at* pc *usseair-refused* (+ *usseair-refused* 1)))
+               ((or (> bank 4) (and (= bank 4) (> num 3))
+                    (if (or (= cls 4) (= cls 6) (= cls 7))
+                        (/= (usseair-int-type-p (usseair-load-type bank dt)) 1)
+                        (/= dt 5)))
+                (setq *usseair-why* 4 *usseair-refused-at* pc *usseair-refused* (+ *usseair-refused* 1)))
+               (t
+                (cond
+                  ((= cls 1) (setf (aref *usseair-src* 2) (usseair-source-v4 sh cpu 2)))
+                  ((= cls 2)
+                   (setf (aref *usseair-src* 2) (usseair-source-v4 sh cpu 2)
+                         (aref *usseair-src* 3) (usseair-source-v4 sh cpu 3))
+                   (when (or (= k +usseair-vmad2+) (= k +usseair-vmad+))
+                     (setf (aref *usseair-src* 1) (usseair-source-v4 sh cpu 1))))
+                  ((= cls 3)
+                   (setf (aref *usseair-src* 2) (usseair-source-f32-comp sh cpu 2)))
+                  ((= cls 4)
+                   (setf (aref *usseair-src* 2) (usseair-source-i4 sh cpu 2)
+                         (aref *usseair-src* 3) (usseair-vbw-src sh cpu w)))
+                  ((= cls 5)
+                   ;; VMOVC's plan is a word plan: its float sources are the words' bits
+                   (dotimes (s 3)
+                     (setq v (usseair-source-v4 sh cpu (+ s 1)))
+                     (setf (aref *usseair-src* (+ s 1))
+                           (isa.air::ais-cast sh isa.air::+aty-v4i32+ isa.air::+cast-bitcast+ v))))
+                  ((= cls 6)
+                   (setf (aref *usseair-src* 1) (usseair-source-i4-comp sh cpu 1)
+                         (aref *usseair-src* 2) (usseair-source-i4-comp sh cpu 2)
+                         (aref *usseair-src* 3) (usseair-source-i4-comp sh cpu 3)))
+                  (t
+                   (setf (aref *usseair-src* 1) (usseair-source-i4 sh cpu 1)
+                         (aref *usseair-src* 2) (usseair-source-i4 sh cpu 2)
+                         (aref *usseair-src* 3) (usseair-source-i4 sh cpu 3))))
+                (if (/= *usseair-why* 0)
+                    (setq *usseair-refused-at* pc *usseair-refused* (+ *usseair-refused* 1))
+                    (progn
+                      (setq v (usseair-plan-src sh k *usseair-src* cpu w))
+                      (cond
+                        ((= v 0)
+                         (setq *usseair-why* 3 *usseair-refused-at* pc
+                               *usseair-refused* (+ *usseair-refused* 1)))
+                        (t
+                         (if (= cls 5)
+                             (setq v (isa.air::ais-cast sh isa.air::+aty-v4f32+ isa.air::+cast-bitcast+ v)))
+                         (if (= (usseair-int-type-p (usseair-load-type bank dt)) 1)
+                             (usseair-store-int sh v bank num mask (usseair-load-type bank dt))
+                             (usseair-store sh v bank num mask))
+                         (setq *usseair-steps* (+ *usseair-steps* 1)))))))))))))
     (if (or (/= *usseair-why* 0) (= *usseair-steps* 0))
         0
         (if (= *usseair-harness* 1)

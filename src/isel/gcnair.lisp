@@ -23,7 +23,9 @@
     "the AIR host's tiles for a lane of KIND that the builder can write, the shifts unguarded
      because the GCN masks their count"
     (let ((tiles (remove-if-not (lambda (tile) (assoc (getf tile :op) *air-emit-ops* :test #'equal))
-                                (if (eq kind :f32) (air-float-tiles *air-fenv*) (air-int-tiles)))))
+                                (if (eq kind :f32)
+                                    (append (air-float-tiles *air-fenv*) (air-int-tiles))
+                                    (air-int-tiles)))))
       (if (eq kind :u32)
           (mapcar (lambda (tile)
                     (if (member (getf tile :op) '("shl" "lshr" "ashr") :test #'equal)
@@ -38,6 +40,7 @@
           :leaf-p #'air-leaf-p
           :cost #'air-tile-cost
           :operand #'gpu-operand-value
+          :alternatives (and (eq kind :f32) #'air-scalar-alternatives)
           :emitter #'air-emit-step))
 
   (defvar *gcnair-tilings* nil)

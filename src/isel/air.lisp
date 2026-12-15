@@ -105,6 +105,13 @@
                  (air-tile "icmp.eq" :bool '(:bool :bool) :ops nil :lanes lanes)
                  (air-tile "icmp.ne" :bool '(:bool :bool) :ops nil :lanes lanes)))))
 
+(defun air-scalar-alternatives (expr kind)
+  "the scalar identities the AIR host covers: the GPU scalar forms, a choice's boolean spellings, and
+   for a float lane the scalar exact-FP alternatives of the guest's float mode (fexact.lisp)"
+  (append (gpu-scalar-alternatives expr kind)
+          (choice-alternatives expr)
+          (when (eq kind :f32) (fp-scalar-alternatives expr))))
+
 (defun air-float-tiles (fenv &optional (lanes 4))
   "the float tiles of the AIR host under FENV at LANES"
   (remove nil
@@ -257,52 +264,67 @@
             (:cast `(isa.air::ais-cast ,state ,type ,opc ,(first args)))
             (t (error "no AIR encoder class ~S" class))))))))
 
-(defun air-emit-plan-form (ssa &optional source (lanes 4))
+(defun air-emit-plan-form (ssa &optional source (lanes 4) coerce result-coerce)
   "the form that writes SSA's steps into the module of SH, a leaf through LEAF
    or, when SOURCE is given, a source id through SOURCES. A step is
    (var op rkind okinds args...). A plan that is one leaf is that leaf's AIR
    id. A static choice is (var :static test then else), TEST a form over the
    word, each branch its own SSA or nil; the branch is chosen when the word is
-   translated, not by the GPU."
+   translated, not by the GPU. COERCE, when given, is called at build time as
+   (kind lanes form) on a source id whose expected kind is :f32 (a bitcast from
+   the source's integer bits); RESULT-COERCE does the same for the plan's f32
+   result, back to its bits for a guest register."
   (cond
     ((and (consp ssa) (null (cdr ssa)) (eq (car (first ssa)) :leaf))
      (if source (funcall source (second (first ssa))) `(funcall leaf ',(second (first ssa)))))
     (t
-     `(let* (,@(mapcar (lambda (step)
-                         (destructuring-bind (var op &rest rest) step
-                           (if (eq op :static)
-                               (destructuring-bind (test then else) rest
-                                 (list var `(if ,test
-                                                ,(if then (air-emit-plan-form then source lanes) 0)
-                                                ,(if else (air-emit-plan-form else source lanes) 0))))
-                               (let* ((rkind (first rest))
-                                      (okinds (second rest))
-                                      (args (cddr rest))
-                                      (form (air-emit-step
-                                             (list* var op rkind okinds
-                                                    (mapcar (lambda (a)
-                                                              (if (and (symbolp a)
-                                                                       (char= (char (symbol-name a) 0) #\%))
-                                                                  a
-                                                                  (if source
-                                                                      (funcall source a)
-                                                                      `(funcall leaf ',a))))
-                                                            args))
-                                             'sh `(air-lane-code ,rkind ,lanes))))
-                                 (list var form)))))
-                       ssa))
-        ,(first (car (last ssa)))))))
+     (let* ((root (first (car (last ssa))))
+            (form
+             `(let* (,@(mapcar (lambda (step)
+                                 (destructuring-bind (var op &rest rest) step
+                                   (if (eq op :static)
+                                       (destructuring-bind (test then else) rest
+                                         (list var `(if ,test
+                                                        ,(if then (air-emit-plan-form then source lanes coerce result-coerce) 0)
+                                                        ,(if else (air-emit-plan-form else source lanes coerce result-coerce) 0))))
+                                       (let* ((rkind (first rest))
+                                              (okinds (second rest))
+                                              (args (cddr rest))
+                                              (arg-forms
+                                               (mapcar (lambda (a k)
+                                                         (cond
+                                                           ((integerp a) a)
+                                                           ((and (symbolp a)
+                                                                 (char= (char (symbol-name a) 0) #\%))
+                                                            a)
+                                                           (t (let ((f (if source
+                                                                           (funcall source a)
+                                                                           `(funcall leaf ',a))))
+                                                                (if (and coerce (eq k :f32))
+                                                                    (funcall coerce k lanes f)
+                                                                    f)))))
+                                                       args okinds))
+                                              (f (air-emit-step
+                                                  (list* var op rkind okinds arg-forms)
+                                                  'sh `(air-lane-code ,rkind ,lanes))))
+                                         (list var f)))))
+                               ssa))
+                ,root)))
+       (if (and result-coerce (eq (third (car (last ssa))) :f32))
+           (funcall result-coerce (third (car (last ssa))) lanes form)
+           form)))))
 
-(defun air-emit-cases (entries name-index ssa-index &optional source (lanes 4))
+(defun air-emit-cases (entries name-index ssa-index &optional source (lanes 4) coerce result-coerce)
   "the CASE clauses of ENTRIES: (op form) for each entry with an SSA at SSA-INDEX"
   (let ((cases nil))
     (dolist (e entries)
       (let ((name (nth name-index e)) (ssa (nth ssa-index e)))
         (when ssa
-          (push `(,name ,(air-emit-plan-form ssa source lanes)) cases))))
+          (push `(,name ,(air-emit-plan-form ssa source lanes coerce result-coerce)) cases))))
     (nreverse cases)))
 
-(defmacro define-air-emitter (function tilings pattern &key (params '(sh op leaf)) kind source (lanes 4))
+(defmacro define-air-emitter (function tilings pattern &key (params '(sh op leaf)) kind source (lanes 4)
+                                                      coerce result-coerce)
   "Define FUNCTION (SH OP LEAF ...): write OP's covered plan into SH's module
    and return the AIR id of the result, or 0 for an op with no plan. TILINGS
    names the pair's plan function and PATTERN its entry's fields, where NAME
@@ -311,13 +333,17 @@
    given, is an integer plan index the case dispatches on, for a translator
    whose ops are kinds from a generated table, not symbols. SOURCE, when
    given, names a function that turns a source form into a form over SOURCES,
-   a typed array of source ids, instead of the LEAF closure."
+   a typed array of source ids, instead of the LEAF closure. COERCE and
+   RESULT-COERCE name the build-time bitcast functions of a source id and a
+   result of kind :f32 (AIR-EMIT-PLAN-FORM)."
   (let* ((tilings-list (funcall tilings))
          (source-fn (and source (symbol-function source)))
+         (coerce-fn (and coerce (symbol-function coerce)))
+         (result-fn (and result-coerce (symbol-function result-coerce)))
          (cases (air-emit-cases tilings-list
                                 (position 'name pattern)
                                 (position 'ssa pattern)
-                                source-fn lanes)))
+                                source-fn lanes coerce-fn result-fn)))
     (if kind
         (let ((i 0))
           `(defun ,function ,params

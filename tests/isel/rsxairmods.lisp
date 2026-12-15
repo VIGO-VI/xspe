@@ -55,3 +55,27 @@
             n (rsr-failures rs) failed)
     (when (or (= n 0) (/= (rsr-failures rs) 0) (/= failed 0))
       (error "rsxairmods: the half source or destination did not translate"))))
+
+;; TEX1 (location 5) selected by IDX with AREG = 1, then scaled by WPOS.w because PERSP is set
+(let* ((rs (make-rsx-air-shade))
+       (address #x3000)
+       (words (isa.rsx::fp-memory-words
+               (list (isa.rsx::fp-assemble 'isa.rsx::mov :dst 0 :mask "xyzw"
+                                           :src0 (isa.rsx::fp-src-bits :input 0)
+                                           :attr 4 :idx t :areg 1 :persp t :end t)))))
+  (loop for w in words for a from address by 4 do (core:mem-write 32 a w))
+  (setf (rsr-harness rs) 1 (rsk-targets (rsr-key rs)) 1
+        (rsk-shader-control (rsr-key rs)) #x40)
+  (let* ((sh (rsr-sh rs)) (n (rsx-air-fp-translate rs address))
+         (failed (isa.air::ais-failed sh)) (mul 0))
+    (declare (type u32 mul))
+    (dotimes (j (isa.air::ash-inst-n sh))
+      (when (and (= (aref (isa.air::ash-inst-op sh) j) isa.air::+ai-binop+)
+                 (= (aref (isa.air::ash-inst-sub sh) j) isa.air::+binop-mul+)
+                 (= (aref (isa.air::ash-inst-ty sh) j) isa.air::+aty-v4f32+))
+        (setq mul (+ mul 1))))
+    (format t "rsxairmods: fragment indexed module ~D bytes, failures ~D, failed ~D, mul ~D~%"
+            n (rsr-failures rs) failed mul)
+    (when (or (= n 0) (/= (rsr-failures rs) 0) (/= failed 0)
+              (= (isa.air::ais-in sh 3) 0) (/= (isa.air::ais-in sh 16) 0) (/= mul 1))
+      (error "rsxairmods: the indexed perspective input did not translate"))))

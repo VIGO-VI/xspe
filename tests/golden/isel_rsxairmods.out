@@ -1,4 +1,5 @@
 rsxairmods: vertex module 2829 bytes, failures 0, failed 0
 rsxairmods: fragment module 2509 bytes, failures 0, failed 0
 rsxairmods: fragment half module 2557 bytes, failures 0, failed 0
+rsxairmods: fragment indexed module 2269 bytes, failures 0, failed 0, mul 1
 [exit 0]

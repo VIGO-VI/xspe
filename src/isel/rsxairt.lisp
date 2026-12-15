@@ -447,6 +447,14 @@
       (dotimes (i 16) (setf (aref (rsr-o rs) i) z))
       (setf (rsr-a rs) z (rsr-cc rs) z (rsr-v rs) z)))
 
+  (defun rsx-air-fp-input-index (insn)
+    "the fragment input location a named source reads: ATTR, or 4 + AREG when IDX asks for a
+     texture input (the loop index is 0 in this straight-line slice)"
+    (declare (type (unsigned-byte 128) insn))
+    (if (= (ldb (byte 1 30) insn) 1)
+        (+ 4 (ldb (byte 11 19) insn))
+        (ldb (byte 4 109) insn)))
+
   (defun rsx-air-fp-slot (loc)
     "the interface slot of fragment input location LOC, 31 for none"
     (declare (type u8 loc))
@@ -493,9 +501,12 @@
             (let* ((operand (ldb (byte 18 (case k (0 64) (1 32) (otherwise 0))) insn))
                    (type (ldb (byte 2 0) operand)))
               (when (= type 1)
-                (let ((slot (rsx-air-fp-slot (ldb (byte 4 109) insn))))
-                  (when (< slot 31)
-                    (setf (rsr-in-used rs) (logior (rsr-in-used rs) (ash 1 slot))))))))
+                (let ((i (rsx-air-fp-input-index insn)))
+                  (when (< i 15)
+                    (let ((slot (rsx-air-fp-slot i)))
+                      (when (< slot 31)
+                        (setf (rsr-in-used rs)
+                              (logior (rsr-in-used rs) (ash 1 slot))))))))))
           ;; each temporary source and the destination, as R or as a half register
           (let ((op (isa.rsx::fp-opcode insn)))
             (unless (isa.rsx::fp-flow-p op)
@@ -530,10 +541,6 @@
            (fp16 (ldb (byte 1 8) operand))
            (prec (ldb (byte 3 (case k (0 51) (1 54) (otherwise 57))) insn))
            (abs (ldb (byte 1 (case k (0 93) (1 50) (otherwise 18))) insn)))
-      (when (or (= (ldb (byte 1 30) insn) 1) (= (ldb (byte 1 31) insn) 1))
-        (incf (rsr-failures rs))
-        (incf *rsx-air-fail-src*)
-        (return-from rsx-air-fp-src 0))
       ;; a half source names H for a temporary; an input or constant has no H form, and a register
       ;; used both as R and as H needs the packed form this bank does not hold
       (when (and (= fp16 1)
@@ -542,15 +549,26 @@
         (incf *rsx-air-fail-src*)
         (return-from rsx-air-fp-src 0))
       (when (and (= type 0) (= fp16 1) (= prec 1)) (setq prec 0))
-      (when (and (= type 1) (>= (ldb (byte 4 109) insn) 14))
+      ;; input 14 is the SSA input and has no AIR fragment parameter; 15 and above are zero
+      (when (and (= type 1) (= (rsx-air-fp-input-index insn) 14))
         (incf (rsr-failures rs))
         (incf *rsx-air-fail-src*)
         (return-from rsx-air-fp-src 0))
       (let* ((raw (case type
                     (0 (if (= fp16 1) (aref (rsr-h rs) index) (aref (rsr-r rs) index)))
-                    (1 (let ((i (ldb (byte 4 109) insn)))
+                    (1 (let ((i (rsx-air-fp-input-index insn)))
                          (when (or (< i 4) (> i 13)) (setq prec 0))
-                         (isa.air::ais-in sh i)))
+                         (if (or (>= i 15) (>= (rsx-air-fp-slot i) 31))
+                             (isa.air::ais-const-v4f32 sh 0 0 0 0)
+                             (let ((v (isa.air::ais-in sh (rsx-air-fp-slot i))))
+                               (if (and (= (ldb (byte 1 31) insn) 1) (>= i 4) (<= i 13))
+                                   (isa.air::ais-fop
+                                    sh isa.air::+aty-v4f32+ isa.air::+binop-mul+ v
+                                    (isa.air::ais-splat
+                                     sh (isa.air::ais-extractelt
+                                         sh isa.air::+aty-f32+ (isa.air::ais-in sh 0)
+                                         (isa.air::ais-const-i32 sh 3))))
+                                   v)))))
                     (2 (isa.air::ais-buffer-load sh (aref (isa.air::ash-bank-handle sh) 1)
                                                   isa.air::+aty-v4f32+ isa.air::+aty-ptr-v4f32-const+
                                                   (isa.air::ais-const-i32 sh (+ +rsx-fp-params+

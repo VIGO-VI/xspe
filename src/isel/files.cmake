@@ -227,8 +227,9 @@ foreach(host ${xspe_isel_hosts})
                 list(APPEND XSPE_ISEL_${name} ${CMAKE_CURRENT_LIST_DIR}/rdnawalk.lisp)
             endif()
             # a family's reading that no host owns (<family>walk.lisp: the AMD program walk), before the
-            # guest's own reading, which builds its walks at load time
-            if(${guest} IN_LIST XSPE_GUESTS AND DEFINED XSPE_ISEL_GUEST_FAMILY_${guest})
+            # guest's own reading, which builds its walks at load time. A pair's test variable must carry
+            # it even when this build does not give the guest a role, because tests load any pair alone
+            if(DEFINED XSPE_ISEL_GUEST_FAMILY_${guest})
                 set(gk ${XSPE_ISEL_GUEST_FAMILY_${guest}})
                 if(EXISTS ${CMAKE_CURRENT_LIST_DIR}/${gk}walk.lisp)
                     list(APPEND XSPE_ISEL_${name} ${CMAKE_CURRENT_LIST_DIR}/${gk}walk.lisp)

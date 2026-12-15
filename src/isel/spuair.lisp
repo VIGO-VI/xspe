@@ -9,10 +9,12 @@
 ;;;; lane map becomes a plan, and prove-spu-air checks every plan against the
 ;;;; SPU semantics, lane-wise, for every value of its operands.
 ;;;;
-;;;; The float instructions stay on the SPU's own path: the AIR integer set
-;;;; is what spuspv.lisp's :spv-int is, and a float lane map is not covered by
-;;;; it. That is the same declared gap the SPIR-V pair has, named here so a
-;;;; Metal compute kernel never gets a silent wrong float.
+;;;; The float instructions stay on the SPU's own path: their lane maps are
+;;;; binary64 expressions (spu-wide/spu-narrow, FADD/FMUL/FDIV/FSQRT/FCVT at
+;;;; :F64), while the AIR host has only 32-bit lanes and its builder has no
+;;;; binary64 type. Metal rejects double. A float lane map is therefore a
+;;;; declared refusal, not a silent approximation in f32; it is tracked as a
+;;;; separate SPU float follow-up.
 
 (in-package :isel)
 

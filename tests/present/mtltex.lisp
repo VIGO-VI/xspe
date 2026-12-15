@@ -44,6 +44,30 @@
     (isa.rsx::fp-memory-words (list (isa.rsx::fp-assemble 'isa.rsx::tex :dst 0 :tex 0 :attr 1
                                                           :src0 (isa.rsx::fp-src-bits :input 0) :end t))))
 
+  (defun fp-txd-words ()
+    (isa.rsx::fp-memory-words
+     (list (isa.rsx::fp-assemble 'isa.rsx::txd :dst 0 :tex 0 :attr 1
+                                 :src0 (isa.rsx::fp-src-bits :input 0)
+                                 :src1 (isa.rsx::fp-src-bits :input 0)
+                                 :src2 (isa.rsx::fp-src-bits :input 0) :end t))))
+
+  (defun fp-txb-words ()
+    (isa.rsx::fp-memory-words
+     (list (isa.rsx::fp-assemble 'isa.rsx::txb :dst 0 :tex 0 :attr 1
+                                 :src0 (isa.rsx::fp-src-bits :input 0)
+                                 :src1 (isa.rsx::fp-src-bits :input 0) :end t))))
+
+  (defun fp-txl-words ()
+    (isa.rsx::fp-memory-words
+     (list (isa.rsx::fp-assemble 'isa.rsx::txl :dst 0 :tex 0 :attr 1
+                                 :src0 (isa.rsx::fp-src-bits :input 0)
+                                 :src1 (isa.rsx::fp-src-bits :input 0) :end t))))
+
+  (defun fp-txp-words ()
+    (isa.rsx::fp-memory-words
+     (list (isa.rsx::fp-assemble 'isa.rsx::txp :dst 0 :tex 0 :attr 1
+                                 :src0 (isa.rsx::fp-src-bits :input 0) :end t))))
+
   (defun shadow-frame-source (zfunc &optional cube)
     "a frame that samples a 4 x 4 depth24-d8 shadow unit with compare function ZFUNC (CUBE: six faces)"
     `((NV4097_SET_SHADE_MODE #x1D01)
@@ -319,6 +343,10 @@
 (define-words *uvs* (uv-words))
 (define-words *fragment-program* (fp-words))
 (define-words *fragment-program-2* (fp2-words))
+(define-words *fp-shadow-txd* (fp-txd-words))
+(define-words *fp-shadow-txb* (fp-txb-words))
+(define-words *fp-shadow-txl* (fp-txl-words))
+(define-words *fp-shadow-txp* (fp-txp-words))
 (defparameter *frame-i-source*
   `(;; the vertex shader samples level 1 of vertex texture unit 16; the fragment
     ;; samples unit 0 and adds the varying, so both stage tables are in one draw
@@ -600,6 +628,67 @@
           (count-line "commands 14" (rsx-run r 1000))
           (count-line "draws 14" (pr-draws p))
           (show "shadow cube less (32,16)" (host-mtlp-pixel 32 16))
+          ;; remaining 2D shadow forms with the same depth texture and compare function
+          (dotimes (i (length *fp-shadow-txd*))
+            (mem-write 32 (+ #xC0020000 (* 4 i)) (aref *fp-shadow-txd* i)))
+          (mem-write 32 (+ +control+ 4) #xC000)
+          (mem-write 32 +control+ (frame-shadow-g-end))
+          (count-line "commands 15" (rsx-run r 1000))
+          (count-line "draws 15" (pr-draws p))
+          (show "shadow txd (32,16)" (host-mtlp-pixel 32 16))
+          (dotimes (i (length *fp-shadow-txb*))
+            (mem-write 32 (+ #xC0020000 (* 4 i)) (aref *fp-shadow-txb* i)))
+          (mem-write 32 (+ +control+ 4) #xC000)
+          (mem-write 32 +control+ (frame-shadow-g-end))
+          (count-line "commands 16" (rsx-run r 1000))
+          (count-line "draws 16" (pr-draws p))
+          (show "shadow txb (32,16)" (host-mtlp-pixel 32 16))
+          (dotimes (i (length *fp-shadow-txl*))
+            (mem-write 32 (+ #xC0020000 (* 4 i)) (aref *fp-shadow-txl* i)))
+          (mem-write 32 (+ +control+ 4) #xC000)
+          (mem-write 32 +control+ (frame-shadow-g-end))
+          (count-line "commands 17" (rsx-run r 1000))
+          (count-line "draws 17" (pr-draws p))
+          (show "shadow txl (32,16)" (host-mtlp-pixel 32 16))
+          ;; txp divides x y by w: set w = 1 so the coordinates keep their values
+          (dotimes (v 4) (mem-write 32 (+ +io+ #x100010 (* 20 v)) #x008080FF))
+          (dotimes (i (length *fp-shadow-txp*))
+            (mem-write 32 (+ #xC0020000 (* 4 i)) (aref *fp-shadow-txp* i)))
+          (mem-write 32 (+ +control+ 4) #xC000)
+          (mem-write 32 +control+ (frame-shadow-g-end))
+          (count-line "commands 18" (rsx-run r 1000))
+          (count-line "draws 18" (pr-draws p))
+          (show "shadow txp (32,16)" (host-mtlp-pixel 32 16))
+          (dotimes (v 4) (mem-write 32 (+ +io+ #x100010 (* 20 v)) (aref *uvs* v)))
+          ;; remaining cube shadow forms with reference w = 0
+          (dotimes (i (length *fp-shadow-txd*))
+            (mem-write 32 (+ #xC0020000 (* 4 i)) (aref *fp-shadow-txd* i)))
+          (mem-write 32 (+ +control+ 4) #xF000)
+          (mem-write 32 +control+ (frame-shadow-cube-g-end))
+          (count-line "commands 19" (rsx-run r 1000))
+          (count-line "draws 19" (pr-draws p))
+          (show "shadow cube txd (32,16)" (host-mtlp-pixel 32 16))
+          (dotimes (i (length *fp-shadow-txb*))
+            (mem-write 32 (+ #xC0020000 (* 4 i)) (aref *fp-shadow-txb* i)))
+          (mem-write 32 (+ +control+ 4) #xF000)
+          (mem-write 32 +control+ (frame-shadow-cube-g-end))
+          (count-line "commands 20" (rsx-run r 1000))
+          (count-line "draws 20" (pr-draws p))
+          (show "shadow cube txb (32,16)" (host-mtlp-pixel 32 16))
+          (dotimes (i (length *fp-shadow-txl*))
+            (mem-write 32 (+ #xC0020000 (* 4 i)) (aref *fp-shadow-txl* i)))
+          (mem-write 32 (+ +control+ 4) #xF000)
+          (mem-write 32 +control+ (frame-shadow-cube-g-end))
+          (count-line "commands 21" (rsx-run r 1000))
+          (count-line "draws 21" (pr-draws p))
+          (show "shadow cube txl (32,16)" (host-mtlp-pixel 32 16))
+          (dotimes (i (length *fp-shadow-txp*))
+            (mem-write 32 (+ #xC0020000 (* 4 i)) (aref *fp-shadow-txp* i)))
+          (mem-write 32 (+ +control+ 4) #xF000)
+          (mem-write 32 +control+ (frame-shadow-cube-g-end))
+          (count-line "commands 22" (rsx-run r 1000))
+          (count-line "draws 22" (pr-draws p))
+          (show "shadow cube txp (32,16)" (host-mtlp-pixel 32 16))
           ;; frame i's programs, unit 0 and shade mode for the cache cleanup exercise
           (dotimes (i (length *fragment-vtxl*))
             (mem-write 32 (+ #xC0020000 (* 4 i)) (aref *fragment-vtxl* i)))

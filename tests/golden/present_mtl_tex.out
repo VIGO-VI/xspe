@@ -76,6 +76,30 @@ shadow cube greater (32,16) 00000000
 commands 14 32
 draws 14 14
 shadow cube less (32,16) FFFFFFFF
+commands 15 32
+draws 15 15
+shadow txd (32,16) FFFFFFFF
+commands 16 32
+draws 16 16
+shadow txb (32,16) FFFFFFFF
+commands 17 32
+draws 17 17
+shadow txl (32,16) FFFFFFFF
+commands 18 32
+draws 18 18
+shadow txp (32,16) FFFFFFFF
+commands 19 32
+draws 19 19
+shadow cube txd (32,16) 00000000
+commands 20 32
+draws 20 20
+shadow cube txb (32,16) 00000000
+commands 21 32
+draws 21 21
+shadow cube txl (32,16) 00000000
+commands 22 32
+draws 22 22
+shadow cube txp (32,16) 00000000
 image cache made=34 retired=8
 sampler same 1
 sampler cache made=61 hits=1 retired=1

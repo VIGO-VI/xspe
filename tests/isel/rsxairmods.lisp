@@ -557,3 +557,54 @@
               n (rsr-failures rs) failed condbrs brs)
       (when (or (= n 0) (/= (rsr-failures rs) 1) (/= failed 0) (/= condbrs 21) (/= brs 42))
         (error "rsxairmods: the IFE block limit was not refused")))))
+
+;; a conditional KIL discards through a branch and continues at its join
+(let* ((rs (make-rsx-air-shade))
+       (address #x15000)
+       (words (isa.rsx::fp-memory-words
+               (list (isa.rsx::fp-assemble 'isa.rsx::add :dst 1 :attr 1 :setcc t :ccm 0
+                                           :src0 (isa.rsx::fp-src-bits :input 0)
+                                           :src1 (isa.rsx::fp-src-bits :const 0 :neg t))
+                     (isa.rsx::fp-constant 32.0 32.0 32.0 32.0)
+                     (isa.rsx::fp-assemble 'isa.rsx::kil :cond "gt" :csw "x")
+                     (isa.rsx::fp-assemble 'isa.rsx::mov :dst 0 :attr 1
+                                           :src0 (isa.rsx::fp-src-bits :const 1))
+                     (isa.rsx::fp-constant 1.0 0.0 0.0 1.0)
+                     (isa.rsx::fp-assemble 'isa.rsx::nop :end t)))))
+  (loop for w in words for a from address by 4 do (core:mem-write 32 a w))
+  (setf (rsr-harness rs) 1 (rsk-targets (rsr-key rs)) 1
+        (rsk-shader-control (rsr-key rs)) #x40)
+  (let* ((sh (rsr-sh rs)) (n (rsx-air-fp-translate rs address))
+         (failed (isa.air::ais-failed sh)) (condbrs 0) (brs 0) (phis 0)
+         (kills (rsxmods-calls sh isa.air::+ax-discard+)))
+    (declare (type u32 condbrs brs phis kills))
+    (dotimes (j (isa.air::ash-inst-n sh))
+      (let ((op (aref (isa.air::ash-inst-op sh) j)))
+        (when (= op isa.air::+ai-condbr+) (setq condbrs (+ condbrs 1)))
+        (when (= op isa.air::+ai-br+) (setq brs (+ brs 1)))
+        (when (= op isa.air::+ai-phi+) (setq phis (+ phis 1)))))
+    (format t "rsxairmods: fragment kil module ~D bytes, failures ~D, failed ~D, condbrs ~D, brs ~D, phis ~D, kills ~D~%"
+            n (rsr-failures rs) failed condbrs brs phis kills)
+    (when (or (= n 0) (/= (rsr-failures rs) 0) (/= failed 0) (/= condbrs 1)
+              (/= brs 1) (/= phis 0) (/= kills 1))
+      (error "rsxairmods: the conditional KIL did not translate"))))
+
+;; an always KIL discards and stops the walk, so the saturating move after it is not emitted
+(let* ((rs (make-rsx-air-shade))
+       (address #x16000)
+       (words (isa.rsx::fp-memory-words
+               (list (isa.rsx::fp-assemble 'isa.rsx::kil :cond "lt eq gt")
+                     (isa.rsx::fp-assemble 'isa.rsx::mov :dst 0 :attr 1
+                                           :src0 (isa.rsx::fp-src-bits :input 1) :end t)))))
+  (loop for w in words for a from address by 4 do (core:mem-write 32 a w))
+  (setf (rsr-harness rs) 1 (rsk-targets (rsr-key rs)) 1
+        (rsk-shader-control (rsr-key rs)) #x40)
+  (let* ((sh (rsr-sh rs)) (n (rsx-air-fp-translate rs address))
+         (failed (isa.air::ais-failed sh)) (kills (rsxmods-calls sh isa.air::+ax-discard+))
+         (sats (+ (rsxmods-calls sh isa.air::+ax-fmin-f32+)
+                  (rsxmods-calls sh isa.air::+ax-fmax-f32+))))
+    (declare (type u32 kills sats))
+    (format t "rsxairmods: fragment kil always module ~D bytes, failures ~D, failed ~D, kills ~D, sats ~D~%"
+            n (rsr-failures rs) failed kills sats)
+    (when (or (= n 0) (/= (rsr-failures rs) 0) (/= failed 0) (/= kills 1) (/= sats 0))
+      (error "rsxairmods: the always KIL did not stop the walk"))))

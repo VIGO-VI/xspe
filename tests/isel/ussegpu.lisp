@@ -1,14 +1,16 @@
-;;;; ussegpu.lisp - differential GPU tests: USSE programs through the interpreter and through SPIR-V (isel_ussespv_gpu).
+;;;; ussegpu.lisp - differential GPU tests: USSE programs through the interpreter and through SPIR-V or AIR.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; Writes into *RSXGPU-DIR* (tests/isel/rsxgpu.cmake's runner, shared with
 ;;;; the RSX) programs of our own, each translated in the harness mode (a
-;;;; compute shader on a storage buffer: src/isel/ussespvt.lisp), with 64
-;;;; invocations' inputs (PA words 0-63 in slots 0-15, SA words 0-63 in
-;;;; 16-31) and what the interpreter (USSE-RUN) leaves in O 0-31, the
-;;;; temporaries 0-63, the internal registers and P0-P3 (slots 32-60), or a
-;;;; kill (slot 63). gpurun.c runs the modules on the device and compares,
-;;;; within a tolerance for the transcendental functions.
+;;;; compute shader on a storage buffer: src/isel/ussespvt.lisp, or
+;;;; src/isel/usseairt.lisp with *GPU-AIR*), with 64 invocations' inputs (PA
+;;;; words 0-63 in slots 0-15, SA words 0-63 in 16-31) and what the
+;;;; interpreter (USSE-RUN) leaves in O 0-31, the temporaries 0-63, the
+;;;; internal registers and P0-P3 (slots 32-60), or a kill (slot 63).
+;;;; *GPU-AIR* nil runs the SPIR-V pair with gpurun.c (isel_ussespv_gpu);
+;;;; t runs the AIR pair with airgpurun.m (isel_ussair_gpu), whose slice
+;;;; compares finite lanes exactly.
 
 (in-package :isel)
 
@@ -17,7 +19,7 @@
 (defun rfloat (lo hi) (+ lo (/ (float (mod (rnd 16) (round (* 64 (- hi lo))))) 64.0)))
 
 (defconstant +n+ 64)
-(defvar *x* (make-usse-xl))
+(defvar *x* nil)
 (defvar *cpu* (isa.usse:make-usse))
 (defvar *cases* nil)
 
@@ -35,12 +37,15 @@
   "translate WORDS in the harness, run them on the interpreter for each of INPUTS (64 lists of 128 words: PA
    then SA), write the case"
   (loop for w in words for i from 0 do (mem-write 64 (+ #x10000 (* 8 i)) w :le))
-  (let ((n (ussespv-translate-code *x* #x10000 (length words) fragment)))
-    (when (= n 0) (error "~A: not translated: why ~D at ~D (op ~D)" name (ux-why *x*) (ux-fail-pc *x*) (ux-fail-op *x*)))
-    (write-words name "spv" (loop for i below n collect (aref (ux-words *x*) i))))
+  (if *gpu-air*
+      (gpu-air-usse-translate name words fragment)
+      (let ((n (progn (unless *x* (setq *x* (make-usse-xl)))
+                      (ussespv-translate-code *x* #x10000 (length words) fragment))))
+        (when (= n 0) (error "~A: not translated: why ~D at ~D (op ~D)" name (ux-why *x*) (ux-fail-pc *x*) (ux-fail-op *x*)))
+        (write-words name "spv" (loop for i below n collect (aref (ux-words *x*) i)))))
   (write-words name "u0" (make-list 64 :initial-element 0))
   (write-words name "u1" (make-list 64 :initial-element 0))
-  (let ((in nil) (want nil))
+  (let ((in nil) (want nil) (skips nil))
     (dolist (inv inputs)
       (isa.usse:usse-reset *cpu* fragment)
       (dotimes (i 64) (setf (aref (isa.usse:usse-pa *cpu*) i) (nth i inv) (aref (isa.usse:usse-sa *cpu*) i) (nth (+ 64 i) inv)))
@@ -55,10 +60,24 @@
              ;; slots 32-60 the state, 61 and 62 nothing, 63 the kill
              (tail (append outs (make-list 8 :initial-element 0) (make-list 4 :initial-element (if killed (f32-bits 1.0) 0)))))
         (setq in (append in inv (make-list 128 :initial-element 0))
-              want (append want inv tail))))
+              want (append want inv tail))
+        (when *gpu-air*
+          (push (loop for s below 64
+                      collect (if (>= s 32)
+                                  (let ((k (- s 32)) (m 0))
+                                    (declare (type u32 k m))
+                                    (dotimes (c 4 m)
+                                      (when (= (logand (nth (+ (* 4 k) c) tail) #x7F800000) #x7F800000)
+                                        (setq m (logior m (ash 1 c))))))
+                                  0))
+                skips))))
     (write-words name "in" in)
     (write-words name "want" want)
-    (push (format nil "~A ~D ~8,'0X 1e-4 2e-3" name +n+ #xBFFFFFFF) *cases*)))
+    (when *gpu-air* (write-words name "skip" (apply #'append (reverse skips))))
+    ;; the AIR slice only moves and bit-casts words, so every finite lane must match exactly
+    (push (format nil "~A ~D ~8,'0X ~A" name +n+ #xBFFFFFFF (if *gpu-air* "-1 0" "1e-4 2e-3")) *cases*)))
+
+(unless *gpu-air*
 
 (defun float-inputs ()
   (loop repeat +n+ collect (append (loop for i below 64 collect (f32-bits (rfloat -4.0 4.0)))
@@ -160,6 +179,71 @@
                 (asm 'smlsi :dest-inc 1 :src0-inc 1 :src1-inc #xFE :src2-inc 1)
                 (asm 'vmov :data-type 5 :repeat-count 1 :dest-n 22 :src1-bank 2 :src1-n 4 :src0-swiz 4 :mask 3))
           0 (float-inputs))
+
+)
+
+(when *gpu-air*
+  (defparameter *air-specials*
+    (list #x00000000 #x80000000 #x7F800000 #xFF800000 #x7FC00000 #x7FA00000 #x00000001 #x3F800000 #xBF800000 #x3EAAAAAB))
+  (defun air-word ()
+    (if (< (mod (rnd 16) 100) 20)
+        (nth (mod (rnd 16) (length *air-specials*)) *air-specials*)
+        (f32-bits (rfloat -4.0 4.0))))
+  (defun air-inputs ()
+    (loop repeat +n+ collect (append (loop for i below 64 collect (air-word))
+                                     (loop for i below 64 collect (air-word)))))
+  ;; a move's operands: destination bank 0 temp (dest-n 60..63 selects internal registers),
+  ;; 1 out, 2 PA; source bank 0 temp (src1-n 60..63 internal), 1 out, 2 PA, 3 SA, or the
+  ;; immediate with src1-ext 1 and bank code 2; src0-swiz chooses the lane permutation or the
+  ;; constant 1.0 at swizzle 15
+  (defun air-vmov (db dn sb sn mask swz ext)
+    (asm 'vmov :data-type 5 :dest-bank db :dest-n dn :src1-bank sb :src1-n sn
+         :src1-ext ext :src0-swiz swz :mask mask))
+  (defun air-limm (db dn bits)
+    (apply #'asm 'limm :dest-bank db :dest-n dn (isa.usse::limm-fields bits)))
+  (defun air-random-dest ()
+    (case (mod (rnd 16) 3)
+      (0 (list 0 (mod (rnd 16) 32)))        ; temp words 0..63
+      (1 (list 1 (mod (rnd 16) 16)))        ; O words 0..31
+      (otherwise (list 0 (+ 60 (mod (rnd 16) 4)))))) ; internal registers 0..3
+  (defun air-random-src ()
+    (case (mod (rnd 16) 6)
+      (0 (list 2 (mod (rnd 16) 31) 0))      ; PA words 0..63
+      (1 (list 3 (mod (rnd 16) 31) 0))      ; SA words 0..63
+      (2 (list 0 (mod (rnd 16) 32) 0))      ; temp words 0..63
+      (3 (list 1 (mod (rnd 16) 16) 0))      ; O words 0..31
+      (4 (list 0 (+ 60 (mod (rnd 16) 4)) 0)) ; internal registers 0..3
+      (otherwise (list 2 (mod (rnd 16) 64) 1)))) ; immediate 0..63
+  (defun air-random-instruction ()
+    (if (< (mod (rnd 16) 100) 70)
+        (let ((d (air-random-dest)) (s (air-random-src)))
+          (air-vmov (first d) (second d) (first s) (second s) (1+ (mod (rnd 16) 15))
+                    (mod (rnd 16) 16) (third s)))
+        (case (mod (rnd 16) 3)
+          (0 (air-limm 0 (mod (rnd 16) 61) (air-word)))
+          (1 (air-limm 1 (mod (rnd 16) 31) (air-word)))
+          (otherwise (air-limm 0 (+ 124 (mod (rnd 16) 4)) (air-word))))))
+  (defun air-random-program ()
+    (loop repeat 12 collect (air-random-instruction)))
+  ;; copies through every bank, swizzles, swizzle constants, the immediate and literals
+  (run-case "air0"
+            (list (air-vmov 0 0 2 0 15 4 0)      ; temp from PA, identity, masked to two words
+                  (air-vmov 0 4 3 2 15 15 0)     ; temp from SA, swizzle 15 (constant 1.0 in w)
+                  (air-vmov 0 60 2 4 15 4 0)     ; internal register 0 from PA
+                  (air-vmov 0 61 0 60 15 4 0)    ; internal register 1 from internal register 0
+                  (air-vmov 0 62 3 2 15 15 0)    ; internal register 2, swizzle 15 (w = 1.0)
+                  (air-vmov 0 6 0 62 15 4 0)     ; temp from internal register 2
+                  (air-vmov 0 8 2 10 15 4 1)     ; temp from immediate 10
+                  (air-vmov 2 4 3 8 3 4 0)       ; PA from SA
+                  (air-vmov 0 10 2 4 15 4 0)     ; temp from the PA just written
+                  (air-vmov 1 0 3 0 15 4 0)      ; O from SA
+                  (air-vmov 1 4 0 61 15 4 0)     ; O from internal register 1
+                  (air-limm 0 20 #x40400000)     ; temp literal
+                  (air-limm 1 8 #x3F800000)      ; O literal
+                  (air-limm 0 127 #x41200000))   ; internal register 3 literal
+            0 (air-inputs))
+  (dotimes (i 8)
+    (run-case (format nil "air~D" (+ i 1)) (air-random-program) 0 (air-inputs))))
 
 (with-open-file (f (format nil "~A/cases" *rsxgpu-dir*) :direction :output :if-exists :supersede)
   (dolist (c (reverse *cases*)) (format f "~A~%" c)))

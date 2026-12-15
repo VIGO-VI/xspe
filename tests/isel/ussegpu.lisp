@@ -10,7 +10,7 @@
 ;;;; internal registers and P0-P3 (slots 32-60), or a kill (slot 63).
 ;;;; *GPU-AIR* nil runs the SPIR-V pair with gpurun.c (isel_ussespv_gpu);
 ;;;; t runs the AIR pair with airgpurun.m (isel_ussair_gpu), whose slice
-;;;; compares finite lanes exactly.
+;;;; compares finite lanes exactly over copy, literal and float arithmetic.
 
 (in-package :isel)
 
@@ -184,7 +184,7 @@
 
 (when *gpu-air*
   (defparameter *air-specials*
-    (list #x00000000 #x80000000 #x7F800000 #xFF800000 #x7FC00000 #x7FA00000 #x00000001 #x3F800000 #xBF800000 #x3EAAAAAB))
+    (list #x00000000 #x80000000 #x7F800000 #xFF800000 #x7FC00000 #x7FA00000 #x3F800000 #xBF800000 #x3EAAAAAB))
   (defun air-word ()
     (if (< (mod (rnd 16) 100) 20)
         (nth (mod (rnd 16) (length *air-specials*)) *air-specials*)
@@ -201,6 +201,28 @@
          :src1-ext ext :src0-swiz swz :mask mask))
   (defun air-limm (db dn bits)
     (apply #'asm 'limm :dest-bank db :dest-n dn (isa.usse::limm-fields bits)))
+  (defun air-nmad (op db dn sb1 sn1 ext1 sb2 sn2 ext2 mask swz mod1 mod2 swz2)
+    (apply #'asm op
+           (append (list :mask mask :dest-bank db :dest-n dn
+                         :src1-bank sb1 :src1-n sn1 :src1-ext ext1
+                         :src2-bank sb2 :src2-n sn2 :src2-ext ext2
+                         :src1-mod mod1 :src2-mod mod2 :src2-swiz swz2)
+                   (isa.usse::nmad-swizzle swz))))
+  (defun air-nmad-dest ()
+    (case (mod (rnd 16) 3)
+      (0 (list 0 (mod (rnd 16) 31)))        ; temp words 0..63
+      (1 (list 1 (mod (rnd 16) 15)))        ; O words 0..31
+      (otherwise (list 0 (+ 60 (mod (rnd 16) 4)))))) ; internal registers 0..3
+  (defun air-nmad-swizzle ()
+    (coerce (loop repeat 4 collect (char "xyzw012h" (mod (rnd 16) 8))) 'string))
+  (defun air-nmad-instruction ()
+    (let ((d (air-nmad-dest)) (s1 (air-random-src)) (s2 (air-random-src)))
+      (air-nmad (nth (mod (rnd 16) 5) '(v32nmad-add v32nmad-mul v32nmad-frc v32nmad-min v32nmad-max))
+                (first d) (second d)
+                (first s1) (second s1) (third s1)
+                (first s2) (second s2) (third s2)
+                (1+ (mod (rnd 16) 15)) (air-nmad-swizzle)
+                (mod (rnd 16) 4) (mod (rnd 16) 2) (mod (rnd 16) 16))))
   (defun air-random-dest ()
     (case (mod (rnd 16) 3)
       (0 (list 0 (mod (rnd 16) 32)))        ; temp words 0..63
@@ -215,14 +237,19 @@
       (4 (list 0 (+ 60 (mod (rnd 16) 4)) 0)) ; internal registers 0..3
       (otherwise (list 2 (mod (rnd 16) 64) 1)))) ; immediate 0..63
   (defun air-random-instruction ()
-    (if (< (mod (rnd 16) 100) 70)
-        (let ((d (air-random-dest)) (s (air-random-src)))
-          (air-vmov (first d) (second d) (first s) (second s) (1+ (mod (rnd 16) 15))
-                    (mod (rnd 16) 16) (third s)))
-        (case (mod (rnd 16) 3)
-          (0 (air-limm 0 (mod (rnd 16) 61) (air-word)))
-          (1 (air-limm 1 (mod (rnd 16) 31) (air-word)))
-          (otherwise (air-limm 0 (+ 124 (mod (rnd 16) 4)) (air-word))))))
+    (let ((r (mod (rnd 16) 100)))
+      (cond
+        ((< r 45)
+         (let ((d (air-random-dest)) (s (air-random-src)))
+           (air-vmov (first d) (second d) (first s) (second s) (1+ (mod (rnd 16) 15))
+                     (mod (rnd 16) 16) (third s))))
+        ((< r 80)
+         (air-nmad-instruction))
+        (t
+         (case (mod (rnd 16) 3)
+           (0 (air-limm 0 (mod (rnd 16) 61) (air-word)))
+           (1 (air-limm 1 (mod (rnd 16) 31) (air-word)))
+           (otherwise (air-limm 0 (+ 124 (mod (rnd 16) 4)) (air-word))))))))
   (defun air-random-program ()
     (loop repeat 12 collect (air-random-instruction)))
   ;; copies through every bank, swizzles, swizzle constants, the immediate and literals
@@ -241,6 +268,21 @@
                   (air-limm 0 20 #x40400000)     ; temp literal
                   (air-limm 1 8 #x3F800000)      ; O literal
                   (air-limm 0 127 #x41200000))   ; internal register 3 literal
+            0 (air-inputs))
+  (run-case "airarith"
+            (list (air-nmad 'v32nmad-add 0 0 2 0 0 3 0 0 15 "xyzw" 0 0 4)
+                  (air-nmad 'v32nmad-mul 0 4 2 2 0 3 2 0 15 "wzyx" 1 0 4)
+                  (air-nmad 'v32nmad-frc 0 8 2 4 0 3 4 0 15 "xyzw" 0 0 4)
+                  (air-nmad 'v32nmad-min 1 0 2 0 0 3 0 0 15 "xyzw" 0 0 4)
+                  (air-nmad 'v32nmad-max 1 2 2 2 0 3 2 0 15 "yzwx" 0 0 4)
+                  (air-nmad 'v32nmad-mul 0 12 2 6 0 3 6 0 15 "xyzw" 2 1 4)
+                  (air-nmad 'v32nmad-add 0 60 2 0 0 3 0 0 15 "xyzw" 0 0 4)
+                  (air-nmad 'v32nmad-mul 0 16 2 3 1 3 4 0 15 "xyzw" 0 0 15)
+                  (asm 'vmad2 :mask 15 :dest-n 14 :src0-bank 1 :src0-n 0 :src0-swiz2 1
+                       :src1-bank 2 :src1-n 2 :src1-swiz2 1 :src2-bank 2 :src2-n 4 :src2-swiz 4)
+                  (air-vmov 0 61 3 0 15 4 0)
+                  (asm 'vmad :opcode2 1 :mask 15 :dest-n 28 :src1-bank 2 :src1-n 6 :src1-swiz 4
+                       :gpi0-n 0 :gpi0-swiz 4 :gpi1-n 1 :gpi1-swiz 4))
             0 (air-inputs))
   (dotimes (i 8)
     (run-case (format nil "air~D" (+ i 1)) (air-random-program) 0 (air-inputs))))

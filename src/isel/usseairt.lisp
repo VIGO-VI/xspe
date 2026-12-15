@@ -11,12 +11,14 @@
 ;;;; lane per word, and a source register is assembled from its words. Measured on the four words of
 ;;;; tests/sys/vita/gxm.s's vertex program: O0 = x, O1 = y, O2 = z, O3 = w, one word each.
 ;;;;
-;;;; This slice translates the copy (VMOV), whose plan is the source, and the literal (LIMM), whose
-;;;; value is the word's own bits because the cover has no operation for it. VMOV reads its source's
-;;;; swizzle, constants, immediate and internal registers; a guard predicate and a repeat are
-;;;; refused by index, as every other instruction is. *USSEAIR-HARNESS* selects the differential
-;;;; test harness: a compute kernel whose storage buffer carries PA and SA words in and the output
-;;;; banks out. A vertex program exports the clip position from the OUT bank's first four
+;;;; This slice translates the copy (VMOV), whose plan is the source, the literal (LIMM), whose
+;;;; value is the word's own bits because the cover has no operation for it, and the float
+;;;; arithmetic operations whose COVER plans exist (VMAD2, VMAD, and the V32NMAD add, multiply,
+;;;; fraction, minimum and maximum). A source reads its swizzle, constants, immediate, internal
+;;;; register, and absolute and negated sign bits. A guard predicate and a repeat are refused by
+;;;; index, as every other instruction is. *USSEAIR-HARNESS* selects the differential test harness:
+;;;; a compute kernel whose storage buffer carries PA and SA words in and the output banks out. A
+;;;; vertex program exports the clip position from the OUT bank's first four
 ;;;; words; a fragment exports its colour from the parameter bank at the GXP header's output
 ;;;; register, as the SPIR-V pair does (bank PA, or O with NATIVECOLOR, which this slice refuses).
 ;;;; A fragment whose GXP flags say it reads its pixel's colour (bit 7) starts with the colour
@@ -28,9 +30,23 @@
   (export '(usseair-program *usseair-steps* *usseair-refused* *usseair-refused-at*
             *usseair-why* *usseair-out* *usseair-bank* *usseair-harness* +usseair-vmov+)))
 
-;; the one instruction this slice translates, by the index USSE-DECODE returns
+;; the instructions this slice translates, by the index USSE-DECODE returns
 (define-build-constant +usseair-vmov+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::vmov)))
 (define-build-constant +usseair-limm+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::limm)))
+(define-build-constant +usseair-vmad2+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::vmad2)))
+(define-build-constant +usseair-vmad+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::vmad)))
+(define-build-constant +usseair-nmad-mul+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::v32nmad-mul)))
+(define-build-constant +usseair-nmad-add+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::v32nmad-add)))
+(define-build-constant +usseair-nmad-frc+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::v32nmad-frc)))
+(define-build-constant +usseair-nmad-min+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::v32nmad-min)))
+(define-build-constant +usseair-nmad-max+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::v32nmad-max)))
+(defun usseair-arith-p (k)
+  "1 when K is one of the float arithmetic instructions in this slice"
+  (declare (type s32 k))
+  (if (or (= k +usseair-vmad2+) (= k +usseair-vmad+)
+          (= k +usseair-nmad-mul+) (= k +usseair-nmad-add+) (= k +usseair-nmad-frc+)
+          (= k +usseair-nmad-min+) (= k +usseair-nmad-max+))
+      1 0))
 
 ;;; ---- the banks: one AIR id per 32-bit word, sixteen banks of 256 ------------------------------
 (defparameter *usseair-bank* (make-array 4096 :element-type 'u32 :initial-element 0))
@@ -79,8 +95,9 @@
          (num (aref (isa.usse::uo-num o) k))
          (type (aref (isa.usse::uo-type o) k))
          (swz (aref (isa.usse::uo-swz o) k))
+         (flags (aref (isa.usse::uo-flags o) k))
          (v 0))
-    (declare (type (unsigned-byte 8) bank type)
+    (declare (type (unsigned-byte 8) bank type flags)
              (type (unsigned-byte 16) num swz)
              (type u32 v))
     (cond
@@ -109,6 +126,23 @@
                (t (setq *usseair-why* 3)))
              (setq vec (isa.air::ais-insertelt sh isa.air::+aty-v4f32+ vec val
                                                (isa.air::ais-const-i32 sh c)))))
+         (when (= *usseair-why* 0)
+           ;; uo-flags: 1 absolute, 2 negated, 4 the GPI register kind (no repeat here). The
+           ;; sign-bit operations keep the sign of zero and NaN payloads as the guest keeps them
+           (let ((bits vec))
+             (declare (type u32 bits))
+             (when (logtest flags 3)
+               (setq bits (isa.air::ais-cast sh isa.air::+aty-v4i32+ isa.air::+cast-bitcast+ vec)))
+             (when (logtest flags 1)
+               (setq bits (isa.air::ais-binop sh isa.air::+aty-v4i32+ isa.air::+binop-and+ bits
+                                               (isa.air::ais-const-v4i32 sh #x7FFFFFFF #x7FFFFFFF
+                                                                         #x7FFFFFFF #x7FFFFFFF))))
+             (when (logtest flags 2)
+               (setq bits (isa.air::ais-binop sh isa.air::+aty-v4i32+ isa.air::+binop-xor+ bits
+                                               (isa.air::ais-const-v4i32 sh #x80000000 #x80000000
+                                                                         #x80000000 #x80000000))))
+             (when (logtest flags 3)
+               (setq vec (isa.air::ais-cast sh isa.air::+aty-v4f32+ isa.air::+cast-bitcast+ bits)))))
          (setq v vec))))
     v))
 
@@ -197,8 +231,7 @@
         (setq w (mem-read 64 (wrap 32 (+ addr (* 8 pc))) :le)
               k (isa.usse:usse-decode w))
         (cond
-          ((or (and (/= k +usseair-vmov+) (/= k +usseair-limm+))
-               (/= (isa.usse:usse-predicate w) 0))
+          ((/= (isa.usse:usse-predicate w) 0)
            (setq *usseair-why* 2 *usseair-refused-at* pc *usseair-refused* (+ *usseair-refused* 1)))
           ((= k +usseair-limm+)
            (isa.usse:usse-reset cpu 0)
@@ -212,6 +245,8 @@
                (progn
                  (usseair-store sh (usseair-literal sh w) bank num mask)
                  (setq *usseair-steps* (+ *usseair-steps* 1)))))
+          ((and (/= k +usseair-vmov+) (= (usseair-arith-p k) 0))
+           (setq *usseair-why* 2 *usseair-refused-at* pc *usseair-refused* (+ *usseair-refused* 1)))
           (t
            (isa.usse:usse-reset cpu 0)
            (isa.usse:usse-execute cpu w)
@@ -225,7 +260,13 @@
                   (and (= bank 4) (> num 3)))
               (setq *usseair-why* 4 *usseair-refused-at* pc *usseair-refused* (+ *usseair-refused* 1)))
              (t
-              (setf (aref *usseair-src* 2) (usseair-source-v4 sh cpu 2))
+              (if (= k +usseair-vmov+)
+                  (setf (aref *usseair-src* 2) (usseair-source-v4 sh cpu 2))
+                  (progn
+                    (setf (aref *usseair-src* 2) (usseair-source-v4 sh cpu 2)
+                          (aref *usseair-src* 3) (usseair-source-v4 sh cpu 3))
+                    (when (or (= k +usseair-vmad2+) (= k +usseair-vmad+))
+                      (setf (aref *usseair-src* 1) (usseair-source-v4 sh cpu 1)))))
               (if (/= *usseair-why* 0)
                   (setq *usseair-refused-at* pc *usseair-refused* (+ *usseair-refused* 1))
                   (progn

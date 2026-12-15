@@ -10,7 +10,8 @@ if(CTIL_OPTS)
 endif()
 file(REMOVE_RECURSE ${OUT})
 file(MAKE_DIRECTORY ${OUT})
-file(WRITE ${OUT}/dir.lisp "(defvar isel::*rsxgpu-dir* \"${OUT}\")\n")
+file(WRITE ${OUT}/dir.lisp
+    "(defvar isel::*rsxgpu-dir* \"${OUT}\")\n(defvar isel::*gpu-air* nil)\n")
 list(POP_BACK INPUT test)
 execute_process(COMMAND ${CTIL} --eval ${INPUT} ${OUT}/dir.lisp ${test}
     OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc)

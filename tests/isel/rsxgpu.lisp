@@ -1,17 +1,25 @@
-;;;; rsxgpu.lisp - differential GPU tests: RSX programs through the reference interpreters and through SPIR-V (isel_rsxspv_gpu).
+;;;; rsxgpu.lisp - differential GPU tests: RSX programs through the reference interpreters and through SPIR-V or AIR.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; Writes into *RSXGPU-DIR* pseudo-random straight-line vertex and
 ;;;; fragment programs and structured fragment programs, each translated in
 ;;;; the harness mode (a compute shader on a storage buffer, set 2), with 64
 ;;;; invocations' inputs and what the reference interpreters (VP-RUN,
-;;;; FP-RUN) compute for them. gpurun.c runs the modules on the device and
-;;;; compares, within a tolerance for transcendentals and fused multiply-adds.
+;;;; FP-RUN) compute for them. *GPU-AIR* nil runs the SPIR-V pair with
+;;;; gpurun.c (isel_rsxspv_gpu); t runs the AIR pair with airgpurun.m
+;;;; (isel_rsxair_gpu). gpurun.c compares within a tolerance for
+;;;; transcendentals and fused multiply-adds.
 ;;;; Random fragment programs keep halves (H6..H9, in R3 and R4) apart from
 ;;;; the R registers they compare (R0, R2): a half's packed bits read as an
-;;;; f32 magnify the last bit of a rounding difference.
+;;;; f32 magnify the last bit of a rounding difference. The AIR slice
+;;;; compares all four R registers and disables halves, whose registers the
+;;;; AIR pair does not mix with R registers.
 
 (in-package :isel)
+
+;; *GPU-AIR* (defined by the test script): nil translates through SPIR-V, T through the AIR
+;; pair (the Metal differential test). The generator is shared; only the module writer and the
+;; translator differ.
 
 ;; *SEED* is tile.lisp's (isel, loaded first: a DEFVAR here never set it), so these samples continue its sequence
 ;; RND is tile.lisp's
@@ -25,7 +33,8 @@
 (defun mask () (coerce (loop for c across "xyzw" when (chance 60) collect c) 'string))
 
 (defconstant +n+ 64)
-(defvar *rs* (make-rsx-shade))
+(defvar *rs* nil)
+(defvar *rs-air* nil)
 (defvar *cases* nil)
 
 (defun write-words (name ext words)
@@ -36,9 +45,19 @@
 
 (defun vec4-words (v) (loop for k below 4 collect (vec4-ref v k)))
 
+(defun write-module (name)
+  (if *gpu-air*
+      (gpu-air-write-module name (rsr-sh *rs-air*) (rsr-count *rs-air*))
+      (write-words name "spv" (loop for i below (rss-count *rs*) collect (aref (rss-words *rs*) i)))))
+
+(defun gpu-const-count ()
+  (if *gpu-air* (rsr-const-count *rs-air*) (rss-const-count *rs*)))
+(defun gpu-const-slot (i)
+  (if *gpu-air* (aref (rsr-const-slot *rs-air*) i) (aref (rss-const-slot *rs*) i)))
+
 (defun write-case (name inputs outputs mask u0 u1)
   "INPUTS and OUTPUTS: per invocation, alists slot -> vec4"
-  (write-words name "spv" (loop for i below (rss-count *rs*) collect (aref (rss-words *rs*) i)))
+  (write-module name)
   (write-words name "u0" u0)
   (write-words name "u1" u1)
   (flet ((buffer (with-outputs)
@@ -60,6 +79,12 @@
                           isa.rsx::vsne isa.rsx::vstr isa.rsx::vssg isa.rsx::vnop))
 (defparameter *sca-ops* '(isa.rsx::snop isa.rsx::smov isa.rsx::srcp isa.rsx::srcc isa.rsx::srsq isa.rsx::sexp
                           isa.rsx::slog isa.rsx::slit isa.rsx::slg2 isa.rsx::sex2 isa.rsx::ssin isa.rsx::scos))
+;; the operations the AIR pair covers: the vector and scalar lanes whose AIR plans exist
+(defparameter *vec-ops-air* '(isa.rsx::vmov isa.rsx::vmul isa.rsx::vadd isa.rsx::vmad isa.rsx::vmin isa.rsx::vmax
+                              isa.rsx::vslt isa.rsx::vsge isa.rsx::vfrc isa.rsx::vflr isa.rsx::vseq isa.rsx::vsfl
+                              isa.rsx::vsgt isa.rsx::vsle isa.rsx::vsne isa.rsx::vstr isa.rsx::vssg))
+(defparameter *sca-ops-air* '(isa.rsx::snop isa.rsx::smov isa.rsx::srcp isa.rsx::srcc isa.rsx::srsq isa.rsx::slg2
+                              isa.rsx::sex2 isa.rsx::ssin isa.rsx::scos))
 
 (defun vp-src ()
   (case (rnd 2)
@@ -74,8 +99,9 @@
    (loop repeat 8
          collect (let ((cc (chance 15)))
                    (isa.rsx::vp-assemble
-                    :vec (pick *vec-ops*) :dtmp (if cc 63 (rnd 2)) :vmask (let ((m (mask))) (if (string= m "") "x" m))
-                    :sca (pick *sca-ops*) :stmp (rnd 2) :smask (mask)
+                    :vec (pick (if *gpu-air* *vec-ops-air* *vec-ops*)) :dtmp (if cc 63 (rnd 2))
+                    :vmask (let ((m (mask))) (if (string= m "") "x" m))
+                    :sca (pick (if *gpu-air* *sca-ops-air* *sca-ops*)) :stmp (rnd 2) :smask (mask)
                     :src0 (vp-src) :src1 (vp-src) :src2 (vp-src) :isrc (rnd 3) :csrc (rnd 3)
                     :abs0 (chance 15) :abs1 (chance 15) :abs2 (chance 15) :sat (chance 15)
                     :cct (and (not cc) (chance 25)) :cond (+ 1 (mod (rnd 4) 6)) :csw (swz))))
@@ -88,8 +114,21 @@
         (inputs nil) (outputs nil))
     (loop for i in insns for s from 0
           do (dotimes (k 4) (setf (aref prog (+ (* 4 s) k)) (ldb (byte 32 (* 32 (- 3 k))) i))))
-    (setf (rss-harness *rs*) 1 (rsk-output-mask (rss-key *rs*)) #xFFFFFFFF)
-    (rsx-vp-translate *rs* prog 0)
+    (if *gpu-air*
+        (progn
+          (setq *rs-air* (make-rsx-air-shade))
+          (setf (rsr-compute-harness *rs-air*) 1
+                (rsk-output-mask (rsr-key *rs-air*)) #xFFFFFFFF)
+          (let ((n (rsx-air-vp-translate *rs-air* prog 0)))
+            (unless (and (> n 0) (= (rsr-failures *rs-air*) 0)
+                         (= (gpu-air-failed-p *rs-air*) 0))
+              (error "air gpu: vertex ~A did not translate (n ~D failures ~D src ~D write ~D plan ~D flow ~D)"
+                     name n (rsr-failures *rs-air*) *rsx-air-fail-src* *rsx-air-fail-write*
+                     *rsx-air-fail-plan* *rsx-air-fail-flow*))))
+        (progn
+          (unless *rs* (setq *rs* (make-rsx-shade)))
+          (setf (rss-harness *rs*) 1 (rsk-output-mask (rss-key *rs*)) #xFFFFFFFF)
+          (rsx-vp-translate *rs* prog 0)))
     (dotimes (g +n+)
       (let ((sh (make-shade))
             (in (loop for s below 16 collect (cons s (vec4 (rfloat -4.0 4.0) (rfloat -4.0 4.0) (rfloat -4.0 4.0)
@@ -111,20 +150,27 @@
                          isa.rsx::seq isa.rsx::frc isa.rsx::flr isa.rsx::rcp isa.rsx::rsq isa.rsx::ex2 isa.rsx::lg2
                          isa.rsx::lrp isa.rsx::str isa.rsx::sfl isa.rsx::fcos isa.rsx::fsin isa.rsx::pow isa.rsx::dp2
                          isa.rsx::dp2a isa.rsx::nrm isa.rsx::div isa.rsx::divsq isa.rsx::refl isa.rsx::lit isa.rsx::bem))
+(defparameter *fp-ops-air* '(isa.rsx::mov isa.rsx::mul isa.rsx::add isa.rsx::mad
+                             isa.rsx::fmin isa.rsx::fmax isa.rsx::slt isa.rsx::sge isa.rsx::sle isa.rsx::sgt isa.rsx::sne
+                             isa.rsx::seq isa.rsx::frc isa.rsx::flr isa.rsx::rcp isa.rsx::rsq isa.rsx::ex2 isa.rsx::lg2
+                             isa.rsx::lrp isa.rsx::str isa.rsx::sfl isa.rsx::fcos isa.rsx::fsin isa.rsx::pow
+                             isa.rsx::div isa.rsx::divsq))
 
 (defun fp-src (const-p)
   (cond (const-p (isa.rsx::fp-src-bits :const 0 :swz (swz) :neg (chance 25)))
         ((chance 40) (isa.rsx::fp-src-bits :input 0 :swz (swz) :neg (chance 25)))
-        ((chance 25) (isa.rsx::fp-src-bits :temp (+ 6 (rnd 2)) :half t :swz (swz) :neg (chance 25)))
+        ((and (not *gpu-air*) (chance 25))
+         (isa.rsx::fp-src-bits :temp (+ 6 (rnd 2)) :half t :swz (swz) :neg (chance 25)))
         (t (isa.rsx::fp-src-bits :temp (rnd 2) :swz (swz) :neg (chance 25)))))
 
 (defun random-fp ()
   (let ((slots nil))
     (dotimes (i 10)
       (let* ((c (chance 40)) (k (if c (mod (rnd 2) 3) 9))
-             (half (chance 20)))
+             (half (and (not *gpu-air*) (chance 20))))
         (push (isa.rsx::fp-assemble
-               (pick *fp-ops*) :dst (if half (+ 6 (rnd 2)) (rnd 2)) :half half :mask (let ((m (mask))) (if (string= m "") "w" m))
+               (pick (if *gpu-air* *fp-ops-air* *fp-ops*))
+               :dst (if half (+ 6 (rnd 2)) (rnd 2)) :half half :mask (let ((m (mask))) (if (string= m "") "w" m))
                :src0 (fp-src (= k 0)) :src1 (fp-src (= k 1)) :src2 (fp-src (= k 2)) :attr (+ 1 (mod (rnd 4) 13))
                :sat (chance 10) :prec (if (chance 15) (rnd 2) 0) :scale (if (chance 10) (pick '(1 2 5 6)) 0)
                :p0 (if (chance 10) (+ 1 (rnd 2)) 0) :p1 (if (chance 10) (+ 1 (rnd 2)) 0)
@@ -146,8 +192,23 @@
                 (format f "~2D ~A~%" s (isa.rsx::fp-disassemble insn))
                 (setq s (+ s 1 (isa.rsx:fp-has-constant insn)))
                 (when (logbitp 96 insn) (return))))))
-    (setf (rss-harness *rs*) 1 (rsk-shader-control (rss-key *rs*)) #x40 (rsk-targets (rss-key *rs*)) 4)
-    (rsx-fp-translate *rs* address)
+    (if *gpu-air*
+        (progn
+          (setq *rs-air* (make-rsx-air-shade))
+          (setf (rsr-compute-harness *rs-air*) 1
+                (rsk-shader-control (rsr-key *rs-air*)) #x40
+                (rsk-targets (rsr-key *rs-air*)) 4)
+          (let ((n (rsx-air-fp-translate *rs-air* address)))
+            (unless (and (> n 0) (= (rsr-failures *rs-air*) 0)
+                         (= (gpu-air-failed-p *rs-air*) 0))
+              (error "air gpu: fragment ~A did not translate (n ~D failures ~D src ~D write ~D plan ~D flow ~D)" name n
+                     (rsr-failures *rs-air*) *rsx-air-fail-src* *rsx-air-fail-write*
+                     *rsx-air-fail-plan* *rsx-air-fail-flow*))))
+        (progn
+          (unless *rs* (setq *rs* (make-rsx-shade)))
+          (setf (rss-harness *rs*) 1 (rsk-shader-control (rss-key *rs*)) #x40
+                (rsk-targets (rss-key *rs*)) 4)
+          (rsx-fp-translate *rs* address)))
     (dotimes (g +n+)
       (let ((sh (make-shade))
             (in (append (list (cons 0 (vec4 (rfloat 0.0 64.0) (rfloat 0.0 64.0) (rfloat 0.0 1.0) (rfloat 0.25 2.0))))
@@ -167,12 +228,13 @@
                               (if (and (>= k 0) (< k 4)) (aref (sh-taint sh) (nth k '(0 2 3 4))) 0)))
               skips)))
     (write-words name "skip" (apply #'append (reverse skips)))
-    (write-case name (reverse inputs) (reverse outputs) (if (string= (subseq name 0 2) "fp") #x80000003 #x8000000F)
+    (write-case name (reverse inputs) (reverse outputs)
+                (if (and (string= (subseq name 0 2) "fp") (not *gpu-air*)) #x80000003 #x8000000F)
                 (make-list (* 4 516) :initial-element 0)
                 (append (make-list (* 4 isel:+rsx-fp-params+) :initial-element 0)
-                        (loop for i below (rss-const-count *rs*)
-                              append (vec4-words (isa.rsx:fp-fetch address (aref (rss-const-slot *rs*) i))))
-                        (make-list (* 4 (- 252 (rss-const-count *rs*))) :initial-element 0)))))
+                        (loop for i below (gpu-const-count)
+                              append (vec4-words (isa.rsx:fp-fetch address (gpu-const-slot i))))
+                        (make-list (* 4 (- 252 (gpu-const-count))) :initial-element 0)))))
 
 (defun fp-flow-program ()
   "a loop over TEX0..2 (indexed input), a conditional break, nested ifs, a kill and a return"

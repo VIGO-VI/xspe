@@ -703,8 +703,8 @@
       nil))
 
   (defun rsx-air-fp-sample (rs insn coords dx dy kind)
-    "a 2D, 3D or cube texture sample of the unit in INSN from COORDS, DX and DY the txd
-     gradients, 0 when refused"
+    "a 2D, 3D or cube texture sample or a 2D or cube shadow compare of the unit in INSN
+     from COORDS, DX and DY the txd gradients, 0 when refused"
     (declare (type rsx-air-shade rs) (type (unsigned-byte 128) insn)
              (type u32 coords dx dy kind))
     (let* ((sh (rsr-sh rs)) (unit (ldb (byte 4 113) insn))
@@ -712,11 +712,11 @@
            (tk (aref (rsk-tex-kind (rsr-key rs)) unit)))
       (declare (type u8 unit tk) (type u32 control))
       ;; tex, txp, txd, txb and txl; an unbound unit samples its 2D dummy, and the unit must be
-      ;; 2D, 3D, cube or a 2D shadow (the AIR compare has no cube shadow lowering here)
+      ;; 2D, 3D, cube, 2D shadow or cube shadow
       (unless (and (or (= kind *rsx-air-k-tex*) (= kind *rsx-air-k-txp*)
                        (= kind *rsx-air-k-txd*) (= kind *rsx-air-k-txb*)
                        (= kind *rsx-air-k-txl*))
-                   (or (= tk 0) (= tk 1) (= tk 2) (= tk 3) (= tk 4)))
+                   (or (= tk 0) (= tk 1) (= tk 2) (= tk 3) (= tk 4) (= tk 5)))
         (incf (rsr-failures rs))
         (return-from rsx-air-fp-sample 0))
       ;; the AIR gradient, bias and level samples are 2D only; a 3D or cube unit is refused
@@ -724,14 +724,14 @@
                      (= kind *rsx-air-k-txl*))
                  (or (= tk 2) (= tk 3)))
         (return-from rsx-air-fp-sample 0))
-      ;; the AIR shadow compare lowering is the implicit-lod 2D tex form; the other sample forms
-      ;; of a shadow unit are refused
-      (when (and (= tk 4) (/= kind *rsx-air-k-tex*))
+      ;; the AIR shadow compare lowering is the implicit-lod tex form of a 2D or cube shadow;
+      ;; the other sample forms of a shadow unit are refused
+      (when (and (or (= tk 4) (= tk 5)) (/= kind *rsx-air-k-tex*))
         (return-from rsx-air-fp-sample 0))
       ;; unnormalised coordinates divide by width, height and for 3D depth; a cube unit has no
       ;; unnormalised form here. The gradients of a txd are not rescaled, so an unnormalised txd
       ;; is refused too.
-      (when (or (and (= tk 3) (= (ldb (byte 1 12) control) 1))
+      (when (or (and (or (= tk 3) (= tk 5)) (= (ldb (byte 1 12) control) 1))
                 (and (= kind *rsx-air-k-txd*) (= (ldb (byte 1 12) control) 1)))
         (return-from rsx-air-fp-sample 0))
       (let* ((x (isa.air::ais-extractelt sh isa.air::+aty-f32+ coords (isa.air::ais-const-i32 sh 0)))
@@ -867,11 +867,20 @@
                                      (isa.air::ais-fop sh isa.air::+aty-v3f32+
                                                        isa.air::+binop-sdiv+ xyz w3))
                                    xyz)))
-                      (if (= tk 2)
-                          (isa.air::ais-sample-3d sh (isa.air::ais-tex sh unit)
-                                                  (isa.air::ais-samp sh unit) xyz)
-                          (isa.air::ais-sample-cube sh (isa.air::ais-tex sh unit)
-                                                    (isa.air::ais-samp sh unit) xyz)))))
+                      (cond
+                        ((= tk 2)
+                         (isa.air::ais-sample-3d sh (isa.air::ais-tex sh unit)
+                                                 (isa.air::ais-samp sh unit) xyz))
+                        ((= tk 5)
+                         (let ((ref (isa.air::ais-extractelt
+                                     sh isa.air::+aty-f32+ coords
+                                     (isa.air::ais-const-i32 sh 3))))
+                           (isa.air::ais-sample-compare-cube
+                            sh (isa.air::ais-tex sh unit) (isa.air::ais-samp sh unit)
+                            xyz ref)))
+                        (t
+                         (isa.air::ais-sample-cube sh (isa.air::ais-tex sh unit)
+                                                   (isa.air::ais-samp sh unit) xyz))))))
              (ops (isa.rsx:rsx-sample-ops control (ldb (byte 1 117) insn))))
         (dotimes (i 3)
           (let ((e (ldb (byte 8 (* 8 i)) ops)))

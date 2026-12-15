@@ -53,7 +53,7 @@
 (defmacro ais-max-consts () 256)
 (defmacro ais-max-insts () 1024)
 (defmacro ais-max-bbs () 64)
-(defmacro ais-max-externs () 59)
+(defmacro ais-max-externs () 60)
 
 ;; Param kinds
 (defconstant +ap-vertex-in+ 0)
@@ -76,6 +76,7 @@
 (defconstant +ap-tex3d-sample+ 14)  ; the fragment's texture3d<float, sample>
 (defconstant +ap-texcube-sample+ 15) ; the fragment's texturecube<float, sample>
 (defconstant +ap-tex2d-shadow+ 16)   ; the fragment's depth2d<float, sample>
+(defconstant +ap-texcube-shadow+ 17) ; the fragment's depthcube<float, sample>
 ;; The argument-table slots the constant banks occupy: 16 and 17, as the host binds them
 ;; (src/isel/rsxmtlpg.lisp, "bound at argument-table 16 and 17"). A texture unit below this base has a
 ;; slot of its own. A unit at or above it would take a bank's slot, so it is refused rather than bound
@@ -181,6 +182,7 @@
 (defconstant +ax-ctz-v4i32+ 57)
 (defconstant +ax-popcount-v4i32+ 58)
 (defconstant +ax-reverse-bits-v4i32+ 59)
+(defconstant +ax-sample-compare-cube+ 60)
 
 (defstruct (air-shader (:conc-name ash-))
   (bc (make-air-bc) :type air-bc)
@@ -279,13 +281,13 @@
    :type (simple-array (unsigned-byte 32) (1024)))
   (inst-a11 (make-array 1024 :element-type '(unsigned-byte 32) :initial-element 0)
    :type (simple-array (unsigned-byte 32) (1024)))
-  ;; Extern intrinsics used (arrays for 1..59)
-  (ext-used (make-array 60 :element-type '(unsigned-byte 8) :initial-element 0)
-   :type (simple-array (unsigned-byte 8) (60)))
-  (ext-val (make-array 60 :element-type '(unsigned-byte 32) :initial-element 0)
-   :type (simple-array (unsigned-byte 32) (60)))
-  (ext-ty (make-array 60 :element-type '(unsigned-byte 16) :initial-element 0)
-   :type (simple-array (unsigned-byte 16) (60)))
+  ;; Extern intrinsics used (arrays for 1..60)
+  (ext-used (make-array 61 :element-type '(unsigned-byte 8) :initial-element 0)
+   :type (simple-array (unsigned-byte 8) (61)))
+  (ext-val (make-array 61 :element-type '(unsigned-byte 32) :initial-element 0)
+   :type (simple-array (unsigned-byte 32) (61)))
+  (ext-ty (make-array 61 :element-type '(unsigned-byte 16) :initial-element 0)
+   :type (simple-array (unsigned-byte 16) (61)))
   ;; Handle -> final LLVM value ID table
   (val-id (make-array 2048 :element-type '(unsigned-byte 32) :initial-element 0)
    :type (simple-array (unsigned-byte 32) (2048)))
@@ -323,7 +325,7 @@
   (dotimes (i 2) (setf (aref (ash-bank-handle sh) i) 0))
   (dotimes (i 20) (setf (aref (ash-tex-handle sh) i) 0 (aref (ash-samp-handle sh) i) 0))
   (dotimes (i 64) (setf (aref (ash-temp-val sh) i) 0))
-  (dotimes (i 60) (setf (aref (ash-ext-used sh) i) 0 (aref (ash-ext-val sh) i) 0 (aref (ash-ext-ty sh) i) 0))
+  (dotimes (i 61) (setf (aref (ash-ext-used sh) i) 0 (aref (ash-ext-val sh) i) 0 (aref (ash-ext-ty sh) i) 0))
   (air-bc-reset (ash-bc sh))
   (air-mtlb-reset (ash-mtlb sh))
   nil)
@@ -663,6 +665,18 @@
                       tex-param samp-param one coords-v2f32 ref-f32 c1 z2 c0 zf zf zi)))
     (ais-splat sh (ais-extractval sh +aty-f32+ v 0))))
 
+(defun ais-sample-compare-cube (sh tex-param samp-param coords-v3f32 ref-f32)
+  "the cube shadow compare of TEX-PARAM at direction COORDS against REF-F32"
+  (declare (type air-shader sh) (type u32 tex-param samp-param coords-v3f32 ref-f32))
+  ;; measured from air.sample_compare_depth_cube.f32: 9 arguments, returned as { float, i8 }
+  (let* ((one (ais-const-i32 sh 1))
+         (c0 (ais-const-i1 sh 0))
+         (zf (ais-const-f32 sh 0))
+         (zi (ais-const-i32 sh 0))
+         (v (ais-call sh +ax-sample-compare-cube+ *air-compare-struct-ty* 9
+                      tex-param samp-param one coords-v3f32 ref-f32 c0 zf zf zi)))
+    (ais-splat sh (ais-extractval sh +aty-f32+ v 0))))
+
 (defun ais-kill (sh)
   (declare (type air-shader sh))
   (ais-call sh +ax-discard+ +aty-void+ 0 0 0 0 0))
@@ -775,7 +789,8 @@
         (let ((pk (cond ((= dim (gfx-code shade-dim dim-2d))
                          (if (= shadow 1) +ap-tex2d-shadow+ +ap-tex2d-sample+))
                         ((= dim (gfx-code shade-dim dim-3d)) +ap-tex3d-sample+)
-                        ((= dim (gfx-code shade-dim dim-cube)) +ap-texcube-sample+)
+                        ((= dim (gfx-code shade-dim dim-cube))
+                         (if (= shadow 1) +ap-texcube-shadow+ +ap-texcube-sample+))
                         (t 0))))
           (declare (type u8 pk))
           (when (/= pk 0)
@@ -898,7 +913,8 @@
                    (,+ax-clz-v4i32+ "air.clz" "air.clz.v4i32" :v4i32 (:v4i32 :i1) :call)
                    (,+ax-ctz-v4i32+ "air.ctz" "air.ctz.v4i32" :v4i32 (:v4i32 :i1) :call)
                    (,+ax-popcount-v4i32+ "air.popcount" "air.popcount.v4i32" :v4i32 (:v4i32) :call)
-                   (,+ax-reverse-bits-v4i32+ "air.reverse_bits" "air.reverse_bits.v4i32" :v4i32 (:v4i32) :call)))
+                   (,+ax-reverse-bits-v4i32+ "air.reverse_bits" "air.reverse_bits.v4i32" :v4i32 (:v4i32) :call)
+                   (,+ax-sample-compare-cube+ "air.sample_compare_depth_cube" "air.sample_compare_depth_cube.f32" :struct-f32-i8 (:ptr-i32-dev :ptr-i8-const :i32 :v3f32 :f32 :i1 :f32 :f32 :i32) :call)))
           (name-cases nil) (ret-cases nil) (np-cases nil) (param-cases nil) (emit-ops nil))
       (dolist (s specs)
         (destructuring-bind (id op name ret params class) s
@@ -1069,7 +1085,8 @@
       (59 (ab-unabbrev-lit bc +md-code-string-old+ "xspe.air"))
       (60 (ab-unabbrev-lit bc +md-code-string-old+ "texture3d<float, sample>"))
       (61 (ab-unabbrev-lit bc +md-code-string-old+ "texturecube<float, sample>"))
-      (62 (ab-unabbrev-lit bc +md-code-string-old+ "depth2d<float, sample>")))
+      (62 (ab-unabbrev-lit bc +md-code-string-old+ "depth2d<float, sample>"))
+      (63 (ab-unabbrev-lit bc +md-code-string-old+ "depthcube<float, sample>")))
     (setf (ash-md-idx sh) (+ (ash-md-idx sh) 1))
     (ash-md-idx sh)))
 
@@ -1215,14 +1232,16 @@
                          (aref sc 6) s-tn (aref sc 7) tn (aref sc 8) s-an (aref sc 9) s-arg)
                    (setf (aref in-md-ids i) (ais-md-node sh sc 10))))
                 ((or (= pk +ap-tex2d-sample+) (= pk +ap-tex3d-sample+)
-                     (= pk +ap-texcube-sample+) (= pk +ap-tex2d-shadow+))
+                     (= pk +ap-texcube-sample+) (= pk +ap-tex2d-shadow+)
+                     (= pk +ap-texcube-shadow+))
                  ;; !{i32 i, !"air.texture", !"air.location_index", i32 slot,
                  ;;   i32 1, !"air.sample", !"air.arg_type_name",
                  ;;   !"texture2d<float, sample>", !"air.arg_name", !"arg"}
                  (let ((tn (ais-md-str sh (cond ((= pk +ap-tex2d-sample+) 45)
                                                 ((= pk +ap-tex3d-sample+) 60)
                                                 ((= pk +ap-texcube-sample+) 61)
-                                                (t 62)))))
+                                                ((= pk +ap-tex2d-shadow+) 62)
+                                                (t 63)))))
                    (setf (aref sc 0) ci (aref sc 1) (ais-md-str sh 38) (aref sc 2) s-loc
                          (aref sc 3) cloc (aref sc 4) c1 (aref sc 5) (ais-md-str sh 44)
                          (aref sc 6) s-tn (aref sc 7) tn (aref sc 8) s-an (aref sc 9) s-arg)
@@ -1507,7 +1526,9 @@
       ;; TYPE_BLOCK (17)
       (let* ((has-tex-struct (if (= (aref (ash-ext-used sh) +ax-read-tex2d-u+) 1) 1 0))
              (has-sample-struct (if (= (aref (ash-ext-used sh) +ax-sample2d-v4f32+) 1) 1 0))
-             (has-compare-struct (if (= (aref (ash-ext-used sh) +ax-sample-compare2d+) 1) 1 0))
+             (has-compare-struct (if (or (= (aref (ash-ext-used sh) +ax-sample-compare2d+) 1)
+                                         (= (aref (ash-ext-used sh) +ax-sample-compare-cube+) 1))
+                                     1 0))
              (extra (+ has-tex-struct has-sample-struct has-compare-struct has-ret-struct 2 n-ext)) ; structs?, ret-struct?, entry fn + ptr, n-ext fn types
              (tp (ab-enter-subblock bc +blk-type+ 4))
              (next-ty +aty-base-count+)

@@ -226,6 +226,13 @@
   (present-end-pass p)
   (present-upload-texture p g u use image))
 
+(defun present-mtl-format-use (code use)
+  "the Metal pixel format of guest texture CODE for USE (0 texture, 1 shadow, 3 texture-srgb)"
+  (declare (type u32 code) (type u8 use))
+  (cond ((= use 3) (mtl-format-of code :texture-srgb))
+        ((= use 1) (mtl-format-of code :shadow))
+        (t (mtl-format-of code :texture))))
+
 (defun present-texture-image (p g u use)
   "unit U's guest texture as a Metal texture, uploaded when new or changed -> the cache entry + 1, or 0"
   (declare (type present p) (type gfx g) (type u8 u use))
@@ -243,7 +250,7 @@
            (+ slot 1))
         (2
          (let* ((code (gfx-ref g texture u format))
-                (mtlf (if (= use 3) (mtl-format-of code :texture-srgb) (mtl-format-of code :texture)))
+                (mtlf (present-mtl-format-use code use))
                 (faces (present-texture-faces g u))
                 (flags (logior (if (= (gfx-ref g texture u kind) (gfx-code texture-kind d3)) 2 0)
                                (if (= faces 6) 4 0))))
@@ -384,8 +391,7 @@
               (setf (aref (tc-views c) u) 0 (aref (tc-samplers c) u) 0)
               (let* ((slot (- entry 1))
                      (image (aref (tc-image c) slot))
-                     (base (if (= use 3) (mtl-format-of code :texture-srgb)
-                               (mtl-format-of code :texture)))
+                     (base (present-mtl-format-use code use))
                      (fmt (if (= by-view 0) base
                               (let ((s (mtl-srgb-format base))) (if (= s 0) base s))))
                      (sw (rsxpair:present-swizzle-word code g u (if (= by-view 0) 0 1) 0)))

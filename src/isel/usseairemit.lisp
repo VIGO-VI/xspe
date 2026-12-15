@@ -13,14 +13,16 @@
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defun usseair-source (p)
     "the function AIR-EMIT-PLAN-FORM calls for P's plan leaves: the instruction's source SLOT the
-     leaf names, as (AREF SOURCES slot), or 0 for a leaf that is not a source. A pair cannot pass a
-     function value, so the same plans are emitted again over an array indexed by slot (1..3).
-     VBW-SRC is the translator's computed second operand, carried in slot 3."
+     leaf names, as (AREF SOURCES slot), or a static leaf evaluated as a constant vector; 0 for a
+     leaf that is not a source. A pair cannot pass a function value, so the same plans are emitted
+     again over an array indexed by slot (1..3). VBW-SRC is the translator's computed second
+     operand, carried in slot 3."
     (let ((pairs (fifth p)))
       (lambda (leaf)
-        (let ((found nil))
+        (let ((found nil) (matched nil))
           (dolist (pair pairs)
             (when (eq (car pair) leaf)
+              (setq matched t)
               (let ((form (cdr pair)))
                 ;; (USSE-SRC n), (USSE-SRCC n) and (USSE-SRCN n) name slot n
                 (cond ((and (consp form) (integerp (second form)))
@@ -30,7 +32,16 @@
                       ((and (consp form) (symbolp (car form))
                             (string= (symbol-name (car form)) "VBW-SRC"))
                        (setq found 3))))))
-          (if found `(aref sources ,found) 0)))))
+          (cond
+            (found `(aref sources ,found))
+            (matched 0)
+            (t
+             ;; a static plan leaf (VTSTMSK's USSE-TEST-ONES): its word at translation time
+             (let ((vec `(let ((w (ldb (byte 32 0) ,leaf)))
+                           (isa.air::ais-const-v4i32 sh w w w w))))
+               (if (eq (second p) :f32)
+                   `(isa.air::ais-cast sh isa.air::+aty-v4f32+ isa.air::+cast-bitcast+ ,vec)
+                   vec))))))))
 
   (defmacro define-usseair-emitter ()
     (let ((cases nil) (arrays nil))

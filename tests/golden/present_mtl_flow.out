@@ -31,3 +31,13 @@ fs failures after brk 0
 fail flow after brk 0
 left brk (8,16) BF0000FF
 right brk (56,16) BF0000FF
+commands 5 23
+status 5 1
+frames after ret 5
+draws after ret 5
+skipped after ret 5
+program fail after ret 0
+fs failures after ret 0
+fail flow after ret 0
+left ret (8,16) FF0000FF
+right ret (56,16) 00FF00FF

@@ -38,7 +38,8 @@ the checks above.
 
 The VOPC compares (and VOP3's copies, 0..255) are read from the families'
 table (`V_CMP_{OP16}_F32 0x00 ...`) and the OP16/OP8 tables: 196 opcodes
-each (`add_family`). Semantics errata (`tools/gcngen/sem.c`, `k_sem_errata`):
+each (`add_family`). Semantics errata (`tools/gcngen/sem.c`, `k_sem_errata`, and `src/isa/gcn/errata.lisp`
+for a generated body corrected after it loads):
 
 | # | Opcode | The guide says | Read as |
 |---|---|---|---|
@@ -50,6 +51,7 @@ each (`add_family`). Semantics errata (`tools/gcngen/sem.c`, `k_sem_errata`):
 | G-12 | v_floor/ceil/trunc_f32 | an implementation in statements | floor, ceil, trunc |
 | G-13 | s_cmpk_* | a parenthesis left open | closed |
 | G-14 | v_bfe_i32, s_bfe_i32 | the field not sign-extended | hand-written in `sem.lisp` (LLVM, shadPS4) |
+| G-15 | s_cmpk_le_u32 | `D.u = SCC = (D.u <= SIMM16)` | `SCC = (D.u <= SIMM16)`, no D write. Hand-written in `errata.lisp` after `gen/sem.lisp` |
 | (U) | v_cmp_u_* | `!isNaN(S0) \|\| !isNaN(S1)` | `isNaN(S0) \|\| isNaN(S1)` |
 
 All 879 unique opcodes in `gen/enc.lisp` have declarative semantics (279

@@ -6,6 +6,24 @@ s_and_b32 u32 [4000] (%1 "and" :U32 (:U32 :U32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN
 s_bcnt1_i32_b32 u32 [12000] (%1 "air.popcount" :U32 (:U32) (ISA.GCN::GCN-S 0))
 s_brev_b32 u32 [12000] (%1 "air.reverse_bits" :U32 (:U32) (ISA.GCN::GCN-S 0))
 s_cmov_b32 u32 [11700] (%1 "icmp.ne" :BOOL (:U32 :U32) (ISA.GCN::GCN-SCC) 0) (%2 "select" :U32 (:BOOL :U32 :U32) %1 (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-D))
+s_cmpk_eq_u32 u32 [11700] (%1 "icmp.eq" :BOOL (:U32 :U32) (ISA.GCN::GCN-D) (ISA.GCN::GCN-SIMM16)) (%2 "select" :U32 (:BOOL :U32 :U32) %1 1 0)
+s_cmpk_ge_u32 u32 [11700] (%1 "icmp.sge" :BOOL (:U32 :U32) (ISA.GCN::GCN-D) (ISA.GCN::GCN-SIMM16)) (%2 "select" :U32 (:BOOL :U32 :U32) %1 1 0)
+s_cmpk_gt_u32 u32 [11700] (%1 "icmp.sgt" :BOOL (:U32 :U32) (ISA.GCN::GCN-D) (ISA.GCN::GCN-SIMM16)) (%2 "select" :U32 (:BOOL :U32 :U32) %1 1 0)
+s_cmpk_le_u32 u32 [11700] (%1 "icmp.ule" :BOOL (:U32 :U32) (ISA.GCN::GCN-D) (ISA.GCN::GCN-SIMM16)) (%2 "select" :U32 (:BOOL :U32 :U32) %1 1 0)
+s_cmpk_lg_u32 u32 [11700] (%1 "icmp.ne" :BOOL (:U32 :U32) (ISA.GCN::GCN-D) (ISA.GCN::GCN-SIMM16)) (%2 "select" :U32 (:BOOL :U32 :U32) %1 1 0)
+s_cmpk_lt_u32 u32 [11700] (%1 "icmp.slt" :BOOL (:U32 :U32) (ISA.GCN::GCN-D) (ISA.GCN::GCN-SIMM16)) (%2 "select" :U32 (:BOOL :U32 :U32) %1 1 0)
+s_cmp_eq_i32 u32 [11700] (%1 "icmp.eq" :BOOL (:U32 :U32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "select" :U32 (:BOOL :U32 :U32) %1 1 0)
+s_cmp_eq_u32 u32 [11700] (%1 "icmp.eq" :BOOL (:U32 :U32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "select" :U32 (:BOOL :U32 :U32) %1 1 0)
+s_cmp_ge_i32 u32 [11700] (%1 "icmp.sge" :BOOL (:U32 :U32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "select" :U32 (:BOOL :U32 :U32) %1 1 0)
+s_cmp_ge_u32 u32 [11700] (%1 "icmp.uge" :BOOL (:U32 :U32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "select" :U32 (:BOOL :U32 :U32) %1 1 0)
+s_cmp_gt_i32 u32 [11700] (%1 "icmp.sgt" :BOOL (:U32 :U32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "select" :U32 (:BOOL :U32 :U32) %1 1 0)
+s_cmp_gt_u32 u32 [11700] (%1 "icmp.ugt" :BOOL (:U32 :U32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "select" :U32 (:BOOL :U32 :U32) %1 1 0)
+s_cmp_le_i32 u32 [11700] (%1 "icmp.sle" :BOOL (:U32 :U32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "select" :U32 (:BOOL :U32 :U32) %1 1 0)
+s_cmp_le_u32 u32 [11700] (%1 "icmp.ule" :BOOL (:U32 :U32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "select" :U32 (:BOOL :U32 :U32) %1 1 0)
+s_cmp_lg_i32 u32 [11700] (%1 "icmp.ne" :BOOL (:U32 :U32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "select" :U32 (:BOOL :U32 :U32) %1 1 0)
+s_cmp_lg_u32 u32 [11700] (%1 "icmp.ne" :BOOL (:U32 :U32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "select" :U32 (:BOOL :U32 :U32) %1 1 0)
+s_cmp_lt_i32 u32 [11700] (%1 "icmp.slt" :BOOL (:U32 :U32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "select" :U32 (:BOOL :U32 :U32) %1 1 0)
+s_cmp_lt_u32 u32 [11700] (%1 "icmp.ult" :BOOL (:U32 :U32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "select" :U32 (:BOOL :U32 :U32) %1 1 0)
 s_cselect_b32 u32 [11700] (%1 "icmp.ne" :BOOL (:U32 :U32) (ISA.GCN::GCN-SCC) 0) (%2 "select" :U32 (:BOOL :U32 :U32) %1 (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1))
 s_ff0_i32_b32 u32 [27700] (%1 "icmp.eq" :BOOL (:U32 :U32) (ISA.GCN::GCN-S 0) 4294967295) (%2 "not" :U32 (:U32) (ISA.GCN::GCN-S 0)) (%3 "air.ctz" :U32 (:U32) %2) (%4 "select" :U32 (:BOOL :U32 :U32) %1 4294967295 %3)
 s_ff1_i32_b32 u32 [23700] (%1 "icmp.eq" :BOOL (:U32 :U32) (ISA.GCN::GCN-S 0) 0) (%2 "air.ctz" :U32 (:U32) (ISA.GCN::GCN-S 0)) (%3 "select" :U32 (:BOOL :U32 :U32) %1 4294967295 %2)
@@ -70,8 +88,8 @@ v_subb_u32 u32 [8170] (%1 "sub" :U32 (:U32 :U32) (ISA.GCN::GCN-S 0) (ISA.GCN::GC
 v_subrev_i32 u32 [4085] (%1 "sub" :U32 (:U32 :U32) (ISA.GCN::GCN-S 1) (ISA.GCN::GCN-S 0))
 v_sub_i32 u32 [4085] (%1 "sub" :U32 (:U32 :U32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1))
 v_xor_b32 u32 [4000] (%1 "xor" :U32 (:U32 :U32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1))
-gcn -> air: 89 32-bit value writes, 72 covered by AIR operations
-not covered: s_cmpk_le_u32 v_add_f32 v_fma_f32 v_mac_f32 v_mac_legacy_f32 v_madak_f32 v_madmk_f32 v_mad_f32 v_mad_legacy_f32 v_mullit_f32 v_mul_f32 v_mul_legacy_f32 v_rndne_f32 v_sqrt_f32 v_subrev_f32 v_sub_f32 v_trunc_f32
+gcn -> air: 106 32-bit value writes, 90 covered by AIR operations
+not covered: v_add_f32 v_fma_f32 v_mac_f32 v_mac_legacy_f32 v_madak_f32 v_madmk_f32 v_mad_f32 v_mad_legacy_f32 v_mullit_f32 v_mul_f32 v_mul_legacy_f32 v_rndne_f32 v_sqrt_f32 v_subrev_f32 v_sub_f32 v_trunc_f32
 s_addc_u32: proved
 s_add_i32: proved
 s_add_u32: proved
@@ -80,6 +98,24 @@ s_and_b32: proved
 s_bcnt1_i32_b32: proved
 s_brev_b32: proved
 s_cmov_b32: proved
+s_cmpk_eq_u32: proved
+s_cmpk_ge_u32: proved
+s_cmpk_gt_u32: proved
+s_cmpk_le_u32: proved
+s_cmpk_lg_u32: proved
+s_cmpk_lt_u32: proved
+s_cmp_eq_i32: proved
+s_cmp_eq_u32: proved
+s_cmp_ge_i32: proved
+s_cmp_ge_u32: proved
+s_cmp_gt_i32: proved
+s_cmp_gt_u32: proved
+s_cmp_le_i32: proved
+s_cmp_le_u32: proved
+s_cmp_lg_i32: proved
+s_cmp_lg_u32: proved
+s_cmp_lt_i32: proved
+s_cmp_lt_u32: proved
 s_cselect_b32: proved
 s_ff0_i32_b32: proved
 s_ff1_i32_b32: proved
@@ -144,5 +180,5 @@ v_subb_u32: proved
 v_subrev_i32: proved
 v_sub_i32: proved
 v_xor_b32: proved
-gcn -> air: 72 coverings, 72 proved, 0 refuted, 0 unknown, 0 unsupported
+gcn -> air: 90 coverings, 90 proved, 0 refuted, 0 unknown, 0 unsupported
 [exit 0]

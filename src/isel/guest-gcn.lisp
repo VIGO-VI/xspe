@@ -26,10 +26,14 @@
                  :test #'string=)))
 
   (defun gcn-lane-value (body)
-    "the value of BODY's (GCN-D V) write, or nil"
-    (dolist (f body nil)
-      (when (and (consp f) (symbolp (car f)) (string= (symbol-name (car f)) "GCN-D") (= (length f) 2))
-        (return (second f)))))
+    "the value of BODY's (GCN-D V) write, or its (GCN-SET-SCC V) write when it writes no D"
+    (let ((scc nil))
+      (dolist (f body nil)
+        (when (and (consp f) (symbolp (car f)) (= (length f) 2))
+          (cond ((string= (symbol-name (car f)) "GCN-D")
+                 (return-from gcn-lane-value (second f)))
+                ((string= (symbol-name (car f)) "GCN-SET-SCC") (setq scc (second f))))))
+      scc))
 
   (defun gcn-collect-sources (x out)
     (cond ((atom x) out)

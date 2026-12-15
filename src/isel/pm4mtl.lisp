@@ -12,9 +12,11 @@
 ;;;; MRT0..7. A vertex program's buffer load reads the V# its user SGPRs hold:
 ;;;; the V# range is bound as argument-table buffer 0 and VertexIndex is v0,
 ;;;; so an indexed draw fetches its vertices through the indices uploaded as
-;;;; u32. No constant buffer (the bank is 0, so an SMRD is refused), no
-;;;; textures, and no depth or blend state yet. A draw of any of those is
-;;;; counted and skipped with a reason, never drawn wrongly.
+;;;; u32. Depth and blend state go to the presenter with the gfx: the draw
+;;;; test covers a GREATER depth test and a source-alpha blend. No constant
+;;;; buffer (the bank is 0, so an SMRD is refused) and no textures yet. A
+;;;; draw of any of those is counted and skipped with a reason, never drawn
+;;;; wrongly.
 
 (defpackage :pm4mtl
   (:use :cl :core :isa.pm4 :present :isa.mtl)

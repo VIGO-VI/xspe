@@ -10,7 +10,8 @@
 ;;;; internal registers and P0-P3 (slots 32-60), or a kill (slot 63).
 ;;;; *GPU-AIR* nil runs the SPIR-V pair with gpurun.c (isel_ussespv_gpu);
 ;;;; t runs the AIR pair with airgpurun.m (isel_ussair_gpu), whose slice
-;;;; compares finite lanes exactly over copy, literal and float arithmetic.
+;;;; compares copy, literal, float arithmetic, VCOMP, VBW, integer MAD and
+;;;; VMOVC against the interpreter, with a tolerance only for VCOMP.
 
 (in-package :isel)
 
@@ -33,9 +34,9 @@
   (apply #'asm name (append fields '(:mask 15 :src1-bank 2 :src1-n 0 :src2-bank 2 :src2-n 2 :src2-swiz 4)
                     (isa.usse::nmad-swizzle (or (getf fields :swz) "xyzw")))))
 
-(defun run-case (name words fragment inputs)
+(defun run-case (name words fragment inputs &optional air-tol)
   "translate WORDS in the harness, run them on the interpreter for each of INPUTS (64 lists of 128 words: PA
-   then SA), write the case"
+   then SA), write the case; AIR-TOL overrides the AIR comparison tolerance when given"
   (loop for w in words for i from 0 do (mem-write 64 (+ #x10000 (* 8 i)) w :le))
   (if *gpu-air*
       (gpu-air-usse-translate name words fragment)
@@ -74,8 +75,10 @@
     (write-words name "in" in)
     (write-words name "want" want)
     (when *gpu-air* (write-words name "skip" (apply #'append (reverse skips))))
-    ;; the AIR slice only moves and bit-casts words, so every finite lane must match exactly
-    (push (format nil "~A ~D ~8,'0X ~A" name +n+ #xBFFFFFFF (if *gpu-air* "-1 0" "1e-4 2e-3")) *cases*)))
+    ;; AIR compares finite lanes exactly unless a case gives its own tolerance (VCOMP's device
+    ;; intrinsics are approximate)
+    (push (format nil "~A ~D ~8,'0X ~A" name +n+ #xBFFFFFFF
+                  (if *gpu-air* (if air-tol air-tol "-1 0") "1e-4 2e-3")) *cases*)))
 
 (unless *gpu-air*
 
@@ -283,6 +286,47 @@
                   (air-vmov 0 61 3 0 15 4 0)
                   (asm 'vmad :opcode2 1 :mask 15 :dest-n 28 :src1-bank 2 :src1-n 6 :src1-swiz 4
                        :gpi0-n 0 :gpi0-swiz 4 :gpi1-n 1 :gpi1-swiz 4))
+            0 (air-inputs))
+  ;; VCOMP's rcp, rsq, log and exp: the device intrinsics are approximate, so compare with the
+  ;; SPIR-V pair's tolerance; NaN and infinite reference lanes are skipped by the runner
+  (run-case "airvcomp"
+            (list (asm 'vcomp-rcp :mask 15 :dest-n 16 :src1-bank 2 :src-comp 1)
+                  (asm 'vcomp-rsq :mask 3 :dest-n 18 :src1-bank 2 :src1-n 2 :src1-mod 2 :src-comp 0)
+                  (asm 'vcomp-log :mask 3 :dest-n 20 :src1-bank 2 :src1-n 2 :src1-mod 2 :src-comp 1)
+                  (asm 'vcomp-exp :mask 15 :dest-n 22 :src1-bank 2 :src-comp 2))
+            0 (air-inputs) "1e-4 2e-3")
+  ;; VBW shifts and rotates, immediate and register forms
+  (run-case "airvbw"
+            (list (asm 'vbw-xor :src1-bank 2 :src1-n 0 :src2-ext 1 :src2-bank 2 :src2-n 0 :rot 31 :invert 0 :exth 2
+                       :dest-n 0)
+                  (asm 'vbw-and :src1-bank 2 :src1-n 1 :src2-ext 1 :src2-bank 2 :src2-sel 127 :src2-n 127 :exth 3
+                       :invert 1 :dest-n 1)
+                  (asm 'vbw-or :src1-bank 2 :src1-n 2 :src2-bank 2 :src2-n 3 :dest-n 2)
+                  (asm 'vbw-shl :src1-bank 2 :src1-n 4 :src2-ext 1 :src2-bank 2 :src2-n 33 :dest-n 3)
+                  (asm 'vbw-shr :src1-bank 2 :src1-n 5 :src2-ext 1 :src2-bank 2 :src2-n 1 :dest-n 4)
+                  (asm 'vbw-asr :src1-bank 2 :src1-n 6 :src2-ext 1 :src2-bank 2 :src2-n 2 :dest-n 5)
+                  (asm 'vbw-rol :src1-bank 2 :src1-n 7 :src2-ext 1 :src2-bank 2 :src2-n 8 :dest-n 6)
+                  (asm 'vbw-rol16 :src1-bank 2 :src1-n 0 :src2-ext 1 :src2-bank 2 :src2-n 4 :dest-n 7))
+            0 (air-inputs))
+  ;; the integer multiply-adds, narrowing and packing
+  (run-case "airimad"
+            (list (apply #'asm 'limm :dest-n 10 (isa.usse::limm-fields 3))
+                  (apply #'asm 'limm :dest-n 11 (isa.usse::limm-fields 0))
+                  (asm 'i32mad2 :is-signed 1 :src0-n 11 :src1-ext 1 :src1-bank 2 :src1-n 1 :src2-ext 1 :src2-bank 2
+                       :src2-n 10 :dest-n 11)
+                  (asm 'i32mad2 :is-signed 1 :neg2 1 :src0-n 10 :src1-ext 1 :src1-bank 2 :src1-n 1 :src2-ext 1
+                       :src2-bank 2 :src2-n 1 :dest-n 10)
+                  (asm 'i32mad2-sn :sn 1 :src0-n 11 :src1-ext 1 :src1-bank 2 :src1-n 1 :src2-ext 1 :src2-bank 2
+                       :src2-n 10 :dest-n 12)
+                  (asm 'i16mad :mode 2 :src1-format 1 :src2-format 1 :sel1h 1 :sel2h 1 :src0-bank 1 :src0-n 0
+                       :src1-bank 2 :src1-n 1 :src2-bank 2 :src2-n 2 :dest-n 13)
+                  (asm 'i32mad :is-signed 1 :src0-high 1 :src1-high 1 :src2-type 2 :src0-bank 1 :src0-n 0
+                       :src1-bank 2 :src1-n 1 :src2-bank 2 :src2-n 2 :dest-n 14))
+            0 (air-inputs))
+  ;; the conditional move whose zero test is chosen from the word at translation time
+  (run-case "airmovc"
+            (list (asm 'vmovc :data-type 5 :move-type 1 :test2 1 :comp-sel 1 :src0-bank 1 :src0-n 0 :dest-n 25
+                       :src1-bank 2 :src1-n 2 :src0-swiz 4 :src2-bank 2 :src2-n 4 :mask 15))
             0 (air-inputs))
   (dotimes (i 8)
     (run-case (format nil "air~D" (+ i 1)) (air-random-program) 0 (air-inputs))))

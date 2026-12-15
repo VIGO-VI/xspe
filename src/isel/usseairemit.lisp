@@ -14,15 +14,22 @@
   (defun usseair-source (p)
     "the function AIR-EMIT-PLAN-FORM calls for P's plan leaves: the instruction's source SLOT the
      leaf names, as (AREF SOURCES slot), or 0 for a leaf that is not a source. A pair cannot pass a
-     function value, so the same plans are emitted again over an array indexed by slot (1..3)"
+     function value, so the same plans are emitted again over an array indexed by slot (1..3).
+     VBW-SRC is the translator's computed second operand, carried in slot 3."
     (let ((pairs (fifth p)))
       (lambda (leaf)
         (let ((found nil))
           (dolist (pair pairs)
             (when (eq (car pair) leaf)
               (let ((form (cdr pair)))
-                ;; (USSE-SRC n) and its siblings name the instruction's source slot n
-                (setq found (if (and (consp form) (integerp (second form))) (second form) 0)))))
+                ;; (USSE-SRC n), (USSE-SRCC n) and (USSE-SRCN n) name slot n
+                (cond ((and (consp form) (integerp (second form)))
+                       (setq found (second form)))
+                      ((and (symbolp form) (string= (symbol-name form) "VBW-SRC"))
+                       (setq found 3))
+                      ((and (consp form) (symbolp (car form))
+                            (string= (symbol-name (car form)) "VBW-SRC"))
+                       (setq found 3))))))
           (if found `(aref sources ,found) 0)))))
 
   (defmacro define-usseair-emitter ()

@@ -16,4 +16,7 @@ rsxairmods: fragment cubeshadow module 2525 bytes, failures 0, failed 0, calls 1
 rsxairmods: fragment shadow2d forms module 2829 bytes, failures 0, failed 0, calls 3, grads 1, bias 1, level 1
 rsxairmods: fragment cubeshadow forms module 2845 bytes, failures 0, failed 0, calls 3, grads 1, bias 1, level 1
 rsxairmods: fragment cube forms module 2701 bytes, failures 0, failed 0, calls 2, grads 1, bias 1, level 1
+rsxairmods: fragment ife module 2541 bytes, failures 0, failed 0, condbrs 1, brs 2, phis 1
+rsxairmods: fragment nested ife module 2685 bytes, failures 0, failed 0, condbrs 2, brs 4, phis 2
+rsxairmods: fragment ife blocks module 4317 bytes, failures 1, failed 0, condbrs 21, brs 42
 [exit 0]

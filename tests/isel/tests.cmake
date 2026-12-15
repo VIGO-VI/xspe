@@ -1132,6 +1132,21 @@ xspe_eval_test(isel_flagfuse ${XSPE_CORE} ${XSPE_X86} ${isel_m65_l} ${isel_c60_6
     ${isel_ppc_cell} ${XSPE_A64_EL0} ${XSPE_RV64} ${XSPE_ISEL_CORE}
     ${CMAKE_CURRENT_LIST_DIR}/flagfuse.lisp)
 
+# SDK and LLVM tools for validating the AIR MTLB libraries of the RSX and USSE pairs.
+# metal-readobj may not be on PATH; ask xcrun for the active Metal toolchain.
+if(APPLE)
+    find_program(xspe_isel_metal_readobj metal-readobj)
+    if(NOT xspe_isel_metal_readobj)
+        execute_process(COMMAND xcrun --find metal-readobj
+            OUTPUT_VARIABLE xspe_isel_metal_readobj OUTPUT_STRIP_TRAILING_WHITESPACE
+            RESULT_VARIABLE xspe_isel_ro_rc ERROR_QUIET)
+        if(NOT xspe_isel_ro_rc EQUAL 0)
+            set(xspe_isel_metal_readobj "")
+        endif()
+    endif()
+    find_program(xspe_isel_llvm_dis llvm-dis HINTS /opt/homebrew/opt/llvm/bin)
+endif()
+
 # RSX -> AIR texture sampling and the fragment lane cover (the operand/canon regression)
 if(XSPE_ISEL_AIR)
     # every RSX operation's AIR plan, its covering sampled against the RSX semantics,
@@ -1186,6 +1201,18 @@ if(XSPE_ISEL_AIR)
         ${PROJECT_SOURCE_DIR}/src/isel/rsxairemit.lisp
         ${PROJECT_SOURCE_DIR}/src/isel/rsxairt.lisp
         ${CMAKE_CURRENT_LIST_DIR}/rsxairtiles.lisp)
+    if(APPLE)
+        add_test(NAME isel_rsxair_val
+            COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/isel_rsxair_val.rsp ${XSPE_CC_ARG}
+                "-DLISP=${XSPE_CORE};${XSPE_RSX};${XSPE_SPIRV};${XSPE_AIR};${XSPE_ISEL_CORE};${XSPE_ISEL_SPV};${XSPE_ISEL_AIR};${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp;${PROJECT_SOURCE_DIR}/src/isel/guest-rsx.lisp;${PROJECT_SOURCE_DIR}/src/isel/rsxspv.lisp;${PROJECT_SOURCE_DIR}/src/isel/rsxair.lisp;${PROJECT_SOURCE_DIR}/src/isel/rsxairemit.lisp;${PROJECT_SOURCE_DIR}/src/isel/rsxairt.lisp"
+                -DGEN=${CMAKE_CURRENT_LIST_DIR}/rsxair_val.lisp
+                -DOUT=${CMAKE_CURRENT_BINARY_DIR}/rsxairval
+                -DTESTSRC=${CMAKE_CURRENT_LIST_DIR}/airval.m
+                -DREADOBJ=${xspe_isel_metal_readobj} -DLLVMDIS=${xspe_isel_llvm_dis}
+                "-DMODULES=vs=vs_main=vertex;vsmods=vs_main=vertex;vstex=vs_main=vertex;fsmods=fs_main=fragment;fshalf=fs_main=fragment;fsidx=fs_main=fragment;fscol=fs_main=fragment;fstex2d=fs_main=fragment;fstexcube=fs_main=fragment;fstex3d=fs_main=fragment;fstexp=fs_main=fragment;fstexd=fs_main=fragment;fsife=fs_main=fragment;fskil=fs_main=fragment;fsloop=fs_main=fragment;fsbrk=fs_main=fragment;fsret=fs_main=fragment;fscal=fs_main=fragment"
+                -P ${CMAKE_CURRENT_LIST_DIR}/airval.cmake)
+        set_tests_properties(isel_rsxair_val PROPERTIES RUN_SERIAL TRUE)
+    endif()
 endif()
 
 # The PS3's SPU on the shader ISA: the plans with every covering proved, and the emitter that
@@ -1282,5 +1309,17 @@ if(XSPE_USSE AND XSPE_AIR AND EXISTS ${PROJECT_SOURCE_DIR}/src/isel/usseair.lisp
             ${PROJECT_SOURCE_DIR}/src/isel/usseairemit.lisp
             ${PROJECT_SOURCE_DIR}/src/isel/usseairt.lisp
             ${CMAKE_CURRENT_LIST_DIR}/usseair_prog.lisp)
+        if(APPLE)
+            add_test(NAME isel_ussair_val
+                COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/isel_ussair_val.rsp ${XSPE_CC_ARG}
+                    "-DLISP=${XSPE_CORE};${XSPE_USSE};${XSPE_AIR};${XSPE_ISEL_CORE};${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp;${PROJECT_SOURCE_DIR}/src/isel/air.lisp;${PROJECT_SOURCE_DIR}/src/isel/guest-usse.lisp;${PROJECT_SOURCE_DIR}/src/isel/usseair.lisp;${PROJECT_SOURCE_DIR}/src/isel/usseairemit.lisp;${PROJECT_SOURCE_DIR}/src/isel/usseairt.lisp"
+                    -DGEN=${CMAKE_CURRENT_LIST_DIR}/usseair_val.lisp
+                    -DOUT=${CMAKE_CURRENT_BINARY_DIR}/usseairval
+                    -DTESTSRC=${CMAKE_CURRENT_LIST_DIR}/airval.m
+                    -DREADOBJ=${xspe_isel_metal_readobj} -DLLVMDIS=${xspe_isel_llvm_dis}
+                    "-DMODULES=vs=vs_main=vertex;fs=fs_main=fragment;fslit=fs_main=fragment"
+                    -P ${CMAKE_CURRENT_LIST_DIR}/airval.cmake)
+            set_tests_properties(isel_ussair_val PROPERTIES RUN_SERIAL TRUE)
+        endif()
     endif()
 endif()

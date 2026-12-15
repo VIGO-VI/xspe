@@ -75,7 +75,7 @@
       isa.rsx::sbra isa.rsx::sbri isa.rsx::scal isa.rsx::scli isa.rsx::sret isa.rsx::sbrb isa.rsx::sclb
       isa.rsx::nop isa.rsx::fenct isa.rsx::fencb
       isa.rsx::cal isa.rsx::kil isa.rsx::ife isa.rsx::loop isa.rsx::rep isa.rsx::brk isa.rsx::ret
-      isa.rsx::tex isa.rsx::txp isa.rsx::txd isa.rsx::vtxl))
+      isa.rsx::tex isa.rsx::txp isa.rsx::txd isa.rsx::vtxl isa.rsx::txb isa.rsx::txl))
 
   (defconstant +rsx-air-plan-base+ 64)
 
@@ -150,6 +150,8 @@
   (defparameter *rsx-air-k-tex* (rsx-air-kind-code 'isa.rsx::tex))
   (defparameter *rsx-air-k-txp* (rsx-air-kind-code 'isa.rsx::txp))
   (defparameter *rsx-air-k-txd* (rsx-air-kind-code 'isa.rsx::txd))
+  (defparameter *rsx-air-k-txb* (rsx-air-kind-code 'isa.rsx::txb))
+  (defparameter *rsx-air-k-txl* (rsx-air-kind-code 'isa.rsx::txl))
   (defparameter *rsx-air-k-vtxl* (rsx-air-kind-code 'isa.rsx::vtxl))
 
   (defun rsx-air-flow-p (kind)
@@ -520,7 +522,8 @@
           (let ((i (isa.rsx:fp-decode insn)))
             (when (>= i 0)
               (let ((kind (rsx-air-fp-kind-of i)))
-                (when (or (= kind *rsx-air-k-tex*) (= kind *rsx-air-k-txp*) (= kind *rsx-air-k-txd*))
+                (when (or (= kind *rsx-air-k-tex*) (= kind *rsx-air-k-txp*) (= kind *rsx-air-k-txd*)
+                          (= kind *rsx-air-k-txb*) (= kind *rsx-air-k-txl*))
                   (let* ((unit (ldb (byte 4 113) insn))
                          (tk (aref (isel::rsk-tex-kind (rsr-key rs)) unit))
                          (dim (rsx-air-kind-dim tk))
@@ -702,15 +705,18 @@
            (control (aref (rsk-tex-control (rsr-key rs)) unit))
            (tk (aref (rsk-tex-kind (rsr-key rs)) unit)))
       (declare (type u8 unit tk) (type u32 control))
-      ;; tex, txp and txd; an unbound unit samples its 2D dummy, and the unit must be 2D, 3D or
-      ;; cube (shadow compares need another sample)
+      ;; tex, txp, txd, txb and txl; an unbound unit samples its 2D dummy, and the unit must be
+      ;; 2D, 3D or cube (shadow compares need another sample)
       (unless (and (or (= kind *rsx-air-k-tex*) (= kind *rsx-air-k-txp*)
-                       (= kind *rsx-air-k-txd*))
+                       (= kind *rsx-air-k-txd*) (= kind *rsx-air-k-txb*)
+                       (= kind *rsx-air-k-txl*))
                    (or (= tk 0) (= tk 1) (= tk 2) (= tk 3)))
         (incf (rsr-failures rs))
         (return-from rsx-air-fp-sample 0))
-      ;; the AIR gradient sample is 2D only; a txd of a 3D or cube unit is refused
-      (when (and (= kind *rsx-air-k-txd*) (or (= tk 2) (= tk 3)))
+      ;; the AIR gradient, bias and level samples are 2D only; a 3D or cube unit is refused
+      (when (and (or (= kind *rsx-air-k-txd*) (= kind *rsx-air-k-txb*)
+                     (= kind *rsx-air-k-txl*))
+                 (or (= tk 2) (= tk 3)))
         (return-from rsx-air-fp-sample 0))
       ;; unnormalised coordinates divide by width, height and for 3D depth; the key carries only
       ;; width and height, so a 3D or cube unit with unnormalised coordinates is refused. The
@@ -758,33 +764,43 @@
                                      (isa.air::ais-fop sh isa.air::+aty-v2f32+
                                                        isa.air::+binop-sdiv+ xy w2))
                                    xy)))
-                      (if (= kind *rsx-air-k-txd*)
-                          (let* ((d0 (isa.air::ais-insertelt
+                      (cond
+                        ((= kind *rsx-air-k-txd*)
+                         (let* ((d0 (isa.air::ais-insertelt
+                                     sh isa.air::+aty-v2f32+
+                                     (isa.air::ais-insertelt
                                       sh isa.air::+aty-v2f32+
-                                      (isa.air::ais-insertelt
-                                       sh isa.air::+aty-v2f32+
-                                       (isa.air::ais-undef sh isa.air::+aty-v2f32+)
-                                       (isa.air::ais-extractelt sh isa.air::+aty-f32+ dx
-                                                                (isa.air::ais-const-i32 sh 0))
-                                       (isa.air::ais-const-i32 sh 0))
+                                      (isa.air::ais-undef sh isa.air::+aty-v2f32+)
                                       (isa.air::ais-extractelt sh isa.air::+aty-f32+ dx
-                                                               (isa.air::ais-const-i32 sh 1))
-                                      (isa.air::ais-const-i32 sh 1)))
-                                 (d1 (isa.air::ais-insertelt
+                                                               (isa.air::ais-const-i32 sh 0))
+                                      (isa.air::ais-const-i32 sh 0))
+                                     (isa.air::ais-extractelt sh isa.air::+aty-f32+ dx
+                                                              (isa.air::ais-const-i32 sh 1))
+                                     (isa.air::ais-const-i32 sh 1)))
+                                (d1 (isa.air::ais-insertelt
+                                     sh isa.air::+aty-v2f32+
+                                     (isa.air::ais-insertelt
                                       sh isa.air::+aty-v2f32+
-                                      (isa.air::ais-insertelt
-                                       sh isa.air::+aty-v2f32+
-                                       (isa.air::ais-undef sh isa.air::+aty-v2f32+)
-                                       (isa.air::ais-extractelt sh isa.air::+aty-f32+ dy
-                                                                (isa.air::ais-const-i32 sh 0))
-                                       (isa.air::ais-const-i32 sh 0))
+                                      (isa.air::ais-undef sh isa.air::+aty-v2f32+)
                                       (isa.air::ais-extractelt sh isa.air::+aty-f32+ dy
-                                                               (isa.air::ais-const-i32 sh 1))
-                                      (isa.air::ais-const-i32 sh 1))))
-                            (isa.air::ais-sample-grad sh (isa.air::ais-tex sh unit)
-                                                      (isa.air::ais-samp sh unit) xy d0 d1))
-                          (isa.air::ais-sample sh (isa.air::ais-tex sh unit)
-                                               (isa.air::ais-samp sh unit) xy)))
+                                                               (isa.air::ais-const-i32 sh 0))
+                                      (isa.air::ais-const-i32 sh 0))
+                                     (isa.air::ais-extractelt sh isa.air::+aty-f32+ dy
+                                                              (isa.air::ais-const-i32 sh 1))
+                                     (isa.air::ais-const-i32 sh 1))))
+                           (isa.air::ais-sample-grad sh (isa.air::ais-tex sh unit)
+                                                     (isa.air::ais-samp sh unit) xy d0 d1)))
+                        ((or (= kind *rsx-air-k-txb*) (= kind *rsx-air-k-txl*))
+                         (let ((lod (isa.air::ais-extractelt sh isa.air::+aty-f32+ dx
+                                                             (isa.air::ais-const-i32 sh 0))))
+                           (if (= kind *rsx-air-k-txl*)
+                               (isa.air::ais-sample-lod sh (isa.air::ais-tex sh unit)
+                                                        (isa.air::ais-samp sh unit) xy lod)
+                               (isa.air::ais-sample-bias sh (isa.air::ais-tex sh unit)
+                                                         (isa.air::ais-samp sh unit) xy lod))))
+                        (t
+                         (isa.air::ais-sample sh (isa.air::ais-tex sh unit)
+                                              (isa.air::ais-samp sh unit) xy))))
                     (let* ((z (isa.air::ais-extractelt sh isa.air::+aty-f32+ coords
                                                        (isa.air::ais-const-i32 sh 2)))
                            (v0 (isa.air::ais-undef sh isa.air::+aty-v3f32+))
@@ -844,7 +860,8 @@
               (t (let* ((s0 (rsx-air-fp-src rs insn 0)) (s1 (rsx-air-fp-src rs insn 1))
                         (s2 (rsx-air-fp-src rs insn 2)))
                    (cond
-                     ((or (= kind *rsx-air-k-tex*) (= kind *rsx-air-k-txp*) (= kind *rsx-air-k-txd*))
+                     ((or (= kind *rsx-air-k-tex*) (= kind *rsx-air-k-txp*) (= kind *rsx-air-k-txd*)
+                          (= kind *rsx-air-k-txb*) (= kind *rsx-air-k-txl*))
                       (let ((v (rsx-air-fp-sample rs insn s0 s1 s2 kind)))
                         (if (= v 0) (progn (incf (rsr-failures rs)) (incf *rsx-air-fail-plan*))
                             (rsx-air-fp-write rs insn v))))

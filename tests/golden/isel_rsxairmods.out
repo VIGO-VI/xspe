@@ -26,4 +26,6 @@ rsxairmods: fragment loop index module 2845 bytes, failures 0, failed 0, condbrs
 rsxairmods: fragment rep module 2397 bytes, failures 0, failed 0, condbrs 1, brs 2, phis 3
 rsxairmods: fragment loop ife module 2589 bytes, failures 0, failed 0, condbrs 2, brs 4, phis 4
 rsxairmods: fragment nested loop module 2445 bytes, failures 0, failed 0, condbrs 2, brs 4, phis 6
+rsxairmods: fragment loop brk module 2541 bytes, failures 0, failed 0, condbrs 2, brs 3, phis 4
+rsxairmods: fragment loop brk two module 2637 bytes, failures 0, failed 0, condbrs 3, brs 4, phis 5
 [exit 0]

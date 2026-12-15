@@ -1,11 +1,11 @@
 vs[0]=7E000280 op=218
 vs[1]=7E020280 op=218
-vs[2]=7E040280 op=218
+vs[2]=7E0402F2 op=218
 vs[3]=7E0602F2 op=218
 vs[4]=F80018CF op=-1
 vs[5]=03020100 op=168
 vs[6]=BF810000 op=129
-pm4 red=1 at=31,31 bg=#x0000FFFF draws=1 skips=0 modules=2 stage=2 reason=0 refused=0 words=7
-pm4 index red=3 center=#x0000FFFF draws=2 skips=0 modules=4 stage=2 refused=0 imported=1
-pm4 index copy red=3 center=#x0000FFFF draws=3 skips=0 modules=6 imported=0
+pm4 red=1 at=31,31 bg=#x0000FFFF blend=1 at=47,15 color=#x00808080 draws=3 skips=0 modules=6 stage=2 reason=0 refused=0 words=7
+pm4 index red=3 center=#x0000FFFF draws=4 skips=0 modules=8 stage=2 refused=0 imported=1
+pm4 index copy red=3 center=#x0000FFFF draws=5 skips=0 modules=10 imported=0
 pm4 index read u16=1,2,3 u32=2

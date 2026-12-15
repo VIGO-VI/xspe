@@ -36,3 +36,22 @@
             n (rsr-failures rs) failed)
     (when (or (= n 0) (/= (rsr-failures rs) 0) (/= failed 0))
       (error "rsxairmods: the modified fragment program did not translate"))))
+
+;; H2 is R1, which the 32-bit colour epilogue does not read, and R4 is used only as R: no
+;; register is both R and H, so the half source and destination lower without a mixed refusal
+(let* ((rs (make-rsx-air-shade))
+       (address #x2000)
+       (words (isa.rsx::fp-memory-words
+               (list (isa.rsx::fp-assemble 'isa.rsx::mul :dst 2 :half t :mask "xy"
+                                           :src0 (isa.rsx::fp-src-bits :temp 2 :half t)
+                                           :src1 (isa.rsx::fp-src-bits :temp 4)
+                                           :end t)))))
+  (loop for w in words for a from address by 4 do (core:mem-write 32 a w))
+  (setf (rsr-harness rs) 1 (rsk-targets (rsr-key rs)) 1
+        (rsk-shader-control (rsr-key rs)) #x40)
+  (let* ((n (rsx-air-fp-translate rs address))
+         (failed (isa.air::ais-failed (rsr-sh rs))))
+    (format t "rsxairmods: fragment half module ~D bytes, failures ~D, failed ~D~%"
+            n (rsr-failures rs) failed)
+    (when (or (= n 0) (/= (rsr-failures rs) 0) (/= failed 0))
+      (error "rsxairmods: the half source or destination did not translate"))))

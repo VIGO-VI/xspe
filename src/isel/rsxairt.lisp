@@ -8,10 +8,13 @@
 ;;;; SSA value ids in this file's record, not the builder's memory: AIR's
 ;;;; builder has 64 temps and the RSX has four banks of 128 registers.
 ;;;;
-;;;; This first slice is the straight-line vertex path: no branches, no
-;;;; conditional writes, no half registers, no texture samples, no viewport
-;;;; transform. Each of those is counted in RSS-FAILURES, so a program that
-;;;; needs one is refused by name rather than translated wrongly.
+;;;; This slice is straight-line: no branches, no conditional writes, no
+;;;; texture samples and no viewport transform. A half register lowers through
+;;;; its own f32 bank, where every finite value and infinity a half write
+;;;; stores is exactly the f16 it would hold (a NaN payload can differ). A
+;;;; register used both as R and as H needs the packed form this bank does not
+;;;; carry and is refused by name. Each refusal is counted in RSS-FAILURES, so
+;;;; a program that needs one is refused rather than translated wrongly.
 
 (in-package :isel)
 
@@ -30,6 +33,8 @@
      :type (simple-array (unsigned-byte 32) (128)))
     (h (make-array 128 :element-type '(unsigned-byte 32) :initial-element 0)
      :type (simple-array (unsigned-byte 32) (128)))
+    (r-use (make-array 48 :element-type '(unsigned-byte 8) :initial-element 0)
+     :type (simple-array (unsigned-byte 8) (48)))
     (ccb (make-array 128 :element-type '(unsigned-byte 32) :initial-element 0)
      :type (simple-array (unsigned-byte 32) (128)))
     (o (make-array 16 :element-type '(unsigned-byte 32) :initial-element 0)
@@ -341,7 +346,7 @@
                (old (aref arr i))
                (new (rsx-air-merge rs old v mask wc)))
           (setf (aref arr i) new))
-        (let* ((arr (if (= bank 1) (rsr-ccb rs) (rsr-r rs)))
+        (let* ((arr (if (= bank 1) (rsr-ccb rs) (if (= bank 3) (rsr-h rs) (rsr-r rs))))
                (old (aref arr i))
                (new (rsx-air-merge rs old v mask wc)))
           (setf (aref arr i) new))))
@@ -448,12 +453,35 @@
     (case loc (0 0) (1 1) (2 2) (5 3) (7 4) (8 5) (9 6) (10 7) (11 8) (12 9) (13 10)
           (14 11) (15 12) (6 13) (3 15) (4 16) (otherwise 31)))
 
+  (defun rsx-air-note-use (rs index half)
+    "temporary INDEX is read or written as R (HALF 0) or as a half register"
+    (declare (type rsx-air-shade rs) (type u32 index) (type u1 half))
+    (let ((n (if (= half 1) (ash index -1) index)))
+      (when (< n 48)
+        (setf (aref (rsr-r-use rs) n)
+              (logior (aref (rsr-r-use rs) n) (if (= half 1) 2 1)))))
+    nil)
+
+  (defun rsx-air-mixed-p (rs n)
+    "1 when R N is used both as R and as a half register"
+    (declare (type rsx-air-shade rs) (type u32 n))
+    (if (and (< n 48) (= (aref (rsr-r-use rs) n) 3)) 1 0))
+
   (defun rsx-air-fp-scan (rs address)
-    "the fragment program's length, the slots of its constants and the inputs it reads"
+    "the fragment program's length, the slots of its constants, the inputs it reads and how each R
+     register is used (R, half, or both)"
     (declare (type rsx-air-shade rs) (type u32 address))
-    (let ((s 0))
+    (let ((s 0) (key (rsr-key rs)))
       (declare (type u32 s))
       (setf (rsr-const-count rs) 0 (rsr-in-used rs) 0)
+      (dotimes (i 48) (setf (aref (rsr-r-use rs) i) 0))
+      ;; what the epilogue reads: one colour register per target (R0, R2, R3, R4), and R1 for depth
+      (when (logtest (rsk-shader-control key) #x40)
+        (let ((n (min 4 (max 1 (rsk-targets key)))))
+          (dotimes (i n)
+            (rsx-air-note-use rs (case i (0 0) (1 2) (2 3) (otherwise 4)) 0))))
+      (when (logtest (rsk-shader-control key) #x0E)
+        (rsx-air-note-use rs 1 0))
       (loop
         (when (>= s 1023) (return))
         (let* ((insn (isa.rsx:fp-fetch address s)) (c (isa.rsx:fp-has-constant insn)))
@@ -468,6 +496,15 @@
                 (let ((slot (rsx-air-fp-slot (ldb (byte 4 109) insn))))
                   (when (< slot 31)
                     (setf (rsr-in-used rs) (logior (rsr-in-used rs) (ash 1 slot))))))))
+          ;; each temporary source and the destination, as R or as a half register
+          (let ((op (isa.rsx::fp-opcode insn)))
+            (unless (isa.rsx::fp-flow-p op)
+              (dotimes (k 3)
+                (let ((o (ldb (byte 18 (case k (0 64) (1 32) (otherwise 0))) insn)))
+                  (when (= (ldb (byte 2 0) o) 0)
+                    (rsx-air-note-use rs (ldb (byte 6 2) o) (ldb (byte 1 8) o)))))
+              (when (= (ldb (byte 1 126) insn) 0)
+                (rsx-air-note-use rs (ldb (byte 6 97) insn) (ldb (byte 1 103) insn)))))
           ;; a texture sample marks its unit and its dimension, so ais-begin-fragment declares it
           (let ((i (isa.rsx:fp-decode insn)))
             (when (>= i 0)
@@ -493,16 +530,24 @@
            (fp16 (ldb (byte 1 8) operand))
            (prec (ldb (byte 3 (case k (0 51) (1 54) (otherwise 57))) insn))
            (abs (ldb (byte 1 (case k (0 93) (1 50) (otherwise 18))) insn)))
-      (unless (and (= fp16 0) (= (ldb (byte 1 30) insn) 0) (= (ldb (byte 1 31) insn) 0))
+      (when (or (= (ldb (byte 1 30) insn) 1) (= (ldb (byte 1 31) insn) 1))
         (incf (rsr-failures rs))
         (incf *rsx-air-fail-src*)
         (return-from rsx-air-fp-src 0))
+      ;; a half source names H for a temporary; an input or constant has no H form, and a register
+      ;; used both as R and as H needs the packed form this bank does not hold
+      (when (and (= fp16 1)
+                 (or (/= type 0) (= (rsx-air-mixed-p rs (ash index -1)) 1)))
+        (incf (rsr-failures rs))
+        (incf *rsx-air-fail-src*)
+        (return-from rsx-air-fp-src 0))
+      (when (and (= type 0) (= fp16 1) (= prec 1)) (setq prec 0))
       (when (and (= type 1) (>= (ldb (byte 4 109) insn) 14))
         (incf (rsr-failures rs))
         (incf *rsx-air-fail-src*)
         (return-from rsx-air-fp-src 0))
       (let* ((raw (case type
-                    (0 (aref (rsr-r rs) index))
+                    (0 (if (= fp16 1) (aref (rsr-h rs) index) (aref (rsr-r rs) index)))
                     (1 (let ((i (ldb (byte 4 109) insn)))
                          (when (or (< i 4) (> i 13)) (setq prec 0))
                          (isa.air::ais-in sh i)))
@@ -536,7 +581,10 @@
               (let ((scaled (rsxair-lane-fp-scale-lane sh v scale)))
                 (rsx-air-store rs 1 ccm scaled mask wc)))
             (progn
-              (when (= dh 1)
+              ;; a half destination writes the H bank; a register used both as R and as H needs the
+              ;; packed form this bank does not hold
+              (when (and (= dh 1)
+                         (= (rsx-air-mixed-p rs (ash (ldb (byte 6 97) insn) -1)) 1))
                 (incf (rsr-failures rs))
                 (incf *rsx-air-fail-write*)
                 (return-from rsx-air-fp-write nil))
@@ -549,7 +597,9 @@
                             dh)
                            dh prec (ldb (byte 1 127) insn)
                            (if (isa.rsx::fp-exempt-p op) 1 0))))
-                (rsx-air-store rs 0 (ldb (byte 6 97) insn) res mask wc)
+                (if (= dh 1)
+                    (rsx-air-store rs 3 (ldb (byte 6 97) insn) res mask wc)
+                    (rsx-air-store rs 0 (ldb (byte 6 97) insn) res mask wc))
                 (when (= setcc 1) (rsx-air-store rs 1 ccm res mask wc)))))))
     nil)
 

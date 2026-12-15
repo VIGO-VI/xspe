@@ -70,6 +70,29 @@
            (isa.rsx::fp-constant 0.25 0.0 0.0 0.0)
            (isa.rsx::fp-assemble 'isa.rsx::nop :end t))))
 
+  (defun fp-brk-words ()
+    "slots: mov, const, mov, const, loop, add, const, add, const, brk, nop, nop"
+    (isa.rsx::fp-memory-words
+     (list (isa.rsx::fp-assemble 'isa.rsx::mov :dst 0 :attr 1
+                                 :src0 (isa.rsx::fp-src-bits :const 0))
+           (isa.rsx::fp-constant 0.0 0.0 0.0 1.0)
+           (isa.rsx::fp-assemble 'isa.rsx::mov :dst 1 :attr 1
+                                 :src0 (isa.rsx::fp-src-bits :const 1))
+           (isa.rsx::fp-constant -1.0 0.0 0.0 0.0)
+           (isa.rsx::fp-assemble 'isa.rsx::loop :count 4 :start 0 :step 0 :endo 11
+                                 :cond "lt eq gt")
+           (isa.rsx::fp-assemble 'isa.rsx::add :dst 0 :attr 1
+                                 :src0 (isa.rsx::fp-src-bits :temp 0)
+                                 :src1 (isa.rsx::fp-src-bits :const 2))
+           (isa.rsx::fp-constant 0.25 0.0 0.0 0.0)
+           (isa.rsx::fp-assemble 'isa.rsx::add :dst 1 :attr 1 :setcc t :ccm 0
+                                 :src0 (isa.rsx::fp-src-bits :temp 1)
+                                 :src1 (isa.rsx::fp-src-bits :const 3))
+           (isa.rsx::fp-constant 0.5 0.0 0.0 0.0)
+           (isa.rsx::fp-assemble 'isa.rsx::brk :cond "gt" :csw "x")
+           (isa.rsx::fp-assemble 'isa.rsx::nop)
+           (isa.rsx::fp-assemble 'isa.rsx::nop :end t))))
+
   (defun flow-frame-source (program)
     "a full-screen quad with the fragment program at PROGRAM"
     `((NV4097_SET_CONTEXT_DMA_COLOR_A #xFEED0000 #xFEED0000)
@@ -99,6 +122,7 @@
   (defparameter *frame-source* (flow-frame-source #x20001))
   (defparameter *frame-kil-source* (flow-frame-source #x30001))
   (defparameter *frame-loop-source* (flow-frame-source #x40001))
+  (defparameter *frame-brk-source* (flow-frame-source #x50001))
 
   (defun vertex-words ()
     (mapcar #'f32-bits
@@ -107,14 +131,17 @@
 (define-words *frame* (rsx-assemble #x1000 *frame-source*))
 (define-words *frame-kil* (rsx-assemble #x2000 *frame-kil-source*))
 (define-words *frame-loop* (rsx-assemble #x3000 *frame-loop-source*))
+(define-words *frame-brk* (rsx-assemble #x4000 *frame-brk-source*))
 (define-words *positions* (vertex-words))
 (define-words *colours* (list #xFFFFFFFF #xFFFFFFFF #xFFFFFFFF #xFFFFFFFF))
 (define-words *fragment-program* (fp-words))
 (define-words *fragment-program-kil* (fp-kil-words))
 (define-words *fragment-program-loop* (fp-loop-words))
+(define-words *fragment-program-brk* (fp-brk-words))
 (defmacro frame-end () (cdr (assoc 'done (rsx-assemble-labels #x1000 *frame-source*))))
 (defmacro frame-kil-end () (cdr (assoc 'done (rsx-assemble-labels #x2000 *frame-kil-source*))))
 (defmacro frame-loop-end () (cdr (assoc 'done (rsx-assemble-labels #x3000 *frame-loop-source*))))
+(defmacro frame-brk-end () (cdr (assoc 'done (rsx-assemble-labels #x4000 *frame-brk-source*))))
 
 (declaim (type rsx *rsx*))
 (defvar *rsx* (make-rsx))
@@ -155,9 +182,12 @@
       (mem-write 32 (+ #xC0030000 (* 4 i)) (aref *fragment-program-kil* i)))
     (dotimes (i (length *fragment-program-loop*))
       (mem-write 32 (+ #xC0040000 (* 4 i)) (aref *fragment-program-loop* i)))
+    (dotimes (i (length *fragment-program-brk*))
+      (mem-write 32 (+ #xC0050000 (* 4 i)) (aref *fragment-program-brk* i)))
     (dotimes (i (length *frame*)) (mem-write 32 (+ +io+ #x1000 (* 4 i)) (aref *frame* i)))
     (dotimes (i (length *frame-kil*)) (mem-write 32 (+ +io+ #x2000 (* 4 i)) (aref *frame-kil* i)))
     (dotimes (i (length *frame-loop*)) (mem-write 32 (+ +io+ #x3000 (* 4 i)) (aref *frame-loop* i)))
+    (dotimes (i (length *frame-brk*)) (mem-write 32 (+ +io+ #x4000 (* 4 i)) (aref *frame-brk* i)))
     (mem-write 32 (+ +control+ 4) #x1000)
     (mem-write 32 +control+ (frame-end))
     (if (/= (present-open 64 32 2) 0)
@@ -190,5 +220,17 @@
           (count-line "fail flow" isel::*rsx-air-fail-flow*)
           (show "left loop (8,16)" (host-mtlp-pixel 8 16))
           (show "right loop (56,16)" (host-mtlp-pixel 56 16))
+          (mem-write 32 (+ +control+ 4) #x4000)
+          (mem-write 32 +control+ (frame-brk-end))
+          (count-line "commands 4" (rsx-run r 1000))
+          (count-line "status 4" (rsx-status r))
+          (count-line "frames after brk" (pr-frames p))
+          (count-line "draws after brk" (pr-draws p))
+          (count-line "skipped after brk" (pr-skipped p))
+          (count-line "program fail after brk" *rsxmtl-prog-fail*)
+          (count-line "fs failures after brk" *rsxmtl-fs-failures*)
+          (count-line "fail flow after brk" isel::*rsx-air-fail-flow*)
+          (show "left brk (8,16)" (host-mtlp-pixel 8 16))
+          (show "right brk (56,16)" (host-mtlp-pixel 56 16))
           (present-close))))
   0)

@@ -196,3 +196,54 @@
             n (rsr-failures rs) failed calls)
     (when (or (= n 0) (/= (rsr-failures rs) 0) (/= failed 0) (/= calls 1))
       (error "rsxairmods: the txd sample did not translate"))))
+
+;; txb and txl sample a 2D unit with the level or bias from source 1's x
+(let* ((rs (make-rsx-air-shade))
+       (address #x9000)
+       (words (isa.rsx::fp-memory-words
+               (list (isa.rsx::fp-assemble 'isa.rsx::txb :dst 0 :tex 0 :attr 0
+                                           :src0 (isa.rsx::fp-src-bits :input 0)
+                                           :src1 (isa.rsx::fp-src-bits :input 0)
+                                           :end t)))))
+  (loop for w in words for a from address by 4 do (core:mem-write 32 a w))
+  (setf (rsr-harness rs) 1 (rsk-targets (rsr-key rs)) 1
+        (rsk-shader-control (rsr-key rs)) #x40
+        (aref (rsk-tex-kind (rsr-key rs)) 0) 1
+        (aref (rsk-tex-control (rsr-key rs)) 0) 0)
+  (let* ((sh (rsr-sh rs)) (n (rsx-air-fp-translate rs address))
+         (failed (isa.air::ais-failed sh)) (calls 0) (lod 0))
+    (declare (type u32 calls lod))
+    (dotimes (j (isa.air::ash-inst-n sh))
+      (when (and (= (aref (isa.air::ash-inst-op sh) j) isa.air::+ai-call+)
+                 (= (aref (isa.air::ash-inst-sub sh) j) isa.air::+ax-sample2d-v4f32+))
+        (setq calls (+ calls 1) lod (aref (isa.air::ash-inst-a7 sh) j))))
+    (format t "rsxairmods: fragment txb module ~D bytes, failures ~D, failed ~D, calls ~D, lod ~D~%"
+            n (rsr-failures rs) failed calls (if (>= lod 1000) 1 0))
+    (when (or (= n 0) (/= (rsr-failures rs) 0) (/= failed 0) (/= calls 1)
+              (< lod 1000))
+      (error "rsxairmods: the txb sample did not translate"))))
+
+(let* ((rs (make-rsx-air-shade))
+       (address #xA000)
+       (words (isa.rsx::fp-memory-words
+               (list (isa.rsx::fp-assemble 'isa.rsx::txl :dst 0 :tex 0 :attr 0
+                                           :src0 (isa.rsx::fp-src-bits :input 0)
+                                           :src1 (isa.rsx::fp-src-bits :input 0)
+                                           :end t)))))
+  (loop for w in words for a from address by 4 do (core:mem-write 32 a w))
+  (setf (rsr-harness rs) 1 (rsk-targets (rsr-key rs)) 1
+        (rsk-shader-control (rsr-key rs)) #x40
+        (aref (rsk-tex-kind (rsr-key rs)) 0) 1
+        (aref (rsk-tex-control (rsr-key rs)) 0) 0)
+  (let* ((sh (rsr-sh rs)) (n (rsx-air-fp-translate rs address))
+         (failed (isa.air::ais-failed sh)) (calls 0) (lod 0))
+    (declare (type u32 calls lod))
+    (dotimes (j (isa.air::ash-inst-n sh))
+      (when (and (= (aref (isa.air::ash-inst-op sh) j) isa.air::+ai-call+)
+                 (= (aref (isa.air::ash-inst-sub sh) j) isa.air::+ax-sample2d-v4f32+))
+        (setq calls (+ calls 1) lod (aref (isa.air::ash-inst-a7 sh) j))))
+    (format t "rsxairmods: fragment txl module ~D bytes, failures ~D, failed ~D, calls ~D, lod ~D~%"
+            n (rsr-failures rs) failed calls (if (>= lod 1000) 1 0))
+    (when (or (= n 0) (/= (rsr-failures rs) 0) (/= failed 0) (/= calls 1)
+              (< lod 1000))
+      (error "rsxairmods: the txl sample did not translate"))))

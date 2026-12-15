@@ -10,8 +10,9 @@
 ;;;; internal registers and P0-P3 (slots 32-60), or a kill (slot 63).
 ;;;; *GPU-AIR* nil runs the SPIR-V pair with gpurun.c (isel_ussespv_gpu);
 ;;;; t runs the AIR pair with airgpurun.m (isel_ussair_gpu), whose slice
-;;;; compares copy, literal, float arithmetic, VCOMP, VBW, integer MAD and
-;;;; VMOVC against the interpreter, with a tolerance only for VCOMP.
+;;;; compares copy, literal, float arithmetic, VCOMP, VBW, integer MAD,
+;;;; VMOVC, VTST and VTSTMSK against the interpreter, with a tolerance only
+;;;; for VCOMP.
 
 (in-package :isel)
 
@@ -327,6 +328,21 @@
   (run-case "airmovc"
             (list (asm 'vmovc :data-type 5 :move-type 1 :test2 1 :comp-sel 1 :src0-bank 1 :src0-n 0 :dest-n 25
                        :src1-bank 2 :src1-n 2 :src0-swiz 4 :src2-bank 2 :src2-n 4 :mask 15))
+            0 (air-inputs))
+  ;; the tests: VTST writes a predicate bit from one lane of the comparison, and VTSTMSK
+  ;; writes all-ones/zero lanes into a register; both select their operation statically
+  (run-case "airpred"
+            (list (apply #'asm 'limm :dest-n 10 (isa.usse::limm-fields 3))
+                  (asm 'vtst :alu-sel 1 :alu-op 12 :src1-n 10 :src2-ext 1 :src2-bank 2 :src2-n 0 :sign-test 2
+                       :pdst-n 0 :chan 0)
+                  (asm 'vtst :alu-sel 0 :alu-op 14 :prec 1 :src1-bank 2 :src1-n 0 :src2-bank 2 :src2-n 2 :chan 1
+                       :sign-test 1 :pdst-n 1)
+                  (asm 'vtst :alu-sel 0 :alu-op 14 :prec 1 :src1-bank 2 :src1-n 2 :src2-bank 2 :src2-n 0 :chan 2
+                       :sign-test 0 :zero-test 1 :pdst-n 2)
+                  (asm 'vtst :alu-sel 0 :alu-op 14 :prec 1 :src1-bank 2 :src1-n 4 :src2-bank 2 :src2-n 6 :chan 3
+                       :sign-test 2 :pdst-n 3)
+                  (asm 'vtstmsk :alu-sel 0 :alu-op 14 :prec 1 :mask-type 2 :sign-test 1 :wben 1 :src1-bank 2
+                       :src1-n 6 :src2-bank 2 :src2-n 8 :dest-n 8))
             0 (air-inputs))
   (dotimes (i 8)
     (run-case (format nil "air~D" (+ i 1)) (air-random-program) 0 (air-inputs))))

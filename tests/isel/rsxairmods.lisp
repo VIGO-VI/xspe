@@ -275,3 +275,22 @@
             n (rsr-failures rs) failed calls divs)
     (when (or (= n 0) (/= (rsr-failures rs) 0) (/= failed 0) (/= calls 1) (/= divs 1))
       (error "rsxairmods: the unnormalised 3D sample did not translate"))))
+
+;; a 2D shadow unit samples through air.sample_compare_depth_2d with the coordinate z as reference
+(let* ((rs (make-rsx-air-shade))
+       (address #xC000)
+       (words (isa.rsx::fp-memory-words
+               (list (isa.rsx::fp-assemble 'isa.rsx::tex :dst 0 :tex 0 :attr 0
+                                           :src0 (isa.rsx::fp-src-bits :input 0) :end t)))))
+  (loop for w in words for a from address by 4 do (core:mem-write 32 a w))
+  (setf (rsr-harness rs) 1 (rsk-targets (rsr-key rs)) 1
+        (rsk-shader-control (rsr-key rs)) #x40
+        (aref (rsk-tex-kind (rsr-key rs)) 0) 4
+        (aref (rsk-tex-control (rsr-key rs)) 0) 0)
+  (let* ((sh (rsr-sh rs)) (n (rsx-air-fp-translate rs address))
+         (failed (isa.air::ais-failed sh))
+         (calls (rsxmods-calls sh isa.air::+ax-sample-compare2d+)))
+    (format t "rsxairmods: fragment shadow2d module ~D bytes, failures ~D, failed ~D, calls ~D~%"
+            n (rsr-failures rs) failed calls)
+    (when (or (= n 0) (/= (rsr-failures rs) 0) (/= failed 0) (/= calls 1))
+      (error "rsxairmods: the 2D shadow sample did not translate"))))

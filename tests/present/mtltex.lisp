@@ -68,8 +68,9 @@
      (list (isa.rsx::fp-assemble 'isa.rsx::txp :dst 0 :tex 0 :attr 1
                                  :src0 (isa.rsx::fp-src-bits :input 0) :end t))))
 
-  (defun shadow-frame-source (zfunc &optional cube)
-    "a frame that samples a 4 x 4 depth24-d8 shadow unit with compare function ZFUNC (CUBE: six faces)"
+  (defun shadow-frame-source (zfunc &optional cube unnorm)
+    "a frame that samples a 4 x 4 depth24-d8 shadow unit with compare function ZFUNC
+     (CUBE: six faces, UNNORM: unnormalised coordinates)"
     `((NV4097_SET_SHADE_MODE #x1D01)
       (NV4097_SET_CONTEXT_DMA_COLOR_A #xFEED0000 #xFEED0000)
       (NV4097_SET_SURFACE_CLIP_HORIZONTAL ,(ash 64 16) ,(ash 32 16) #x148 256 0 #x10000)
@@ -84,7 +85,8 @@
       (NV4097_CLEAR_SURFACE #xF3)
       ((NV4097_SET_TEXTURE_OFFSET 0) ,(if cube #xA000 #x8000))
       ((NV4097_SET_TEXTURE_FORMAT 0)
-       ,(logior 1 (if cube 4 0) 8 (ash 2 4) (ash (logior #x90 #x20) 8) (ash 1 16)))
+       ,(logior 1 (if cube 4 0) 8 (ash 2 4)
+                (ash (logior #x90 #x20 (if unnorm #x40 0)) 8) (ash 1 16)))
       ((NV4097_SET_TEXTURE_ADDRESS 0) ,(logior (ash zfunc 28) #x00030303))
       ((NV4097_SET_TEXTURE_CONTROL0 0) #x80000000)
       ((NV4097_SET_TEXTURE_CONTROL1 0) #xAAE4)
@@ -338,6 +340,7 @@
 (define-words *frame-shadow-l* (rsx-assemble #xD000 (shadow-frame-source 4)))
 (define-words *frame-shadow-cube-g* (rsx-assemble #xF000 (shadow-frame-source 1 t)))
 (define-words *frame-shadow-cube-l* (rsx-assemble #x11000 (shadow-frame-source 4 t)))
+(define-words *frame-shadow-cube-un* (rsx-assemble #x12000 (shadow-frame-source 1 t t)))
 (define-words *shadow-restore* (rsx-assemble #xE000 (shadow-restore-source)))
 (define-words *positions* (vertex-words))
 (define-words *uvs* (uv-words))
@@ -428,6 +431,8 @@
   (cdr (assoc 'done (rsx-assemble-labels #xF000 (shadow-frame-source 1 t)))))
 (defmacro frame-shadow-cube-l-end ()
   (cdr (assoc 'done (rsx-assemble-labels #x11000 (shadow-frame-source 4 t)))))
+(defmacro frame-shadow-cube-un-end ()
+  (cdr (assoc 'done (rsx-assemble-labels #x12000 (shadow-frame-source 1 t t)))))
 (defmacro frame-shadow-restore-end () (cdr (assoc 'done (rsx-assemble-labels #xE000 (shadow-restore-source)))))
 
 (declaim (type rsx *rsx*))
@@ -689,6 +694,16 @@
           (count-line "commands 22" (rsx-run r 1000))
           (count-line "draws 22" (pr-draws p))
           (show "shadow cube txp (32,16)" (host-mtlp-pixel 32 16))
+          ;; an unnormalised cube shadow uses the same texture with UN set
+          (dotimes (i (length *fragment-program*))
+            (mem-write 32 (+ #xC0020000 (* 4 i)) (aref *fragment-program* i)))
+          (dotimes (i (length *frame-shadow-cube-un*))
+            (mem-write 32 (+ +io+ #x12000 (* 4 i)) (aref *frame-shadow-cube-un* i)))
+          (mem-write 32 (+ +control+ 4) #x12000)
+          (mem-write 32 +control+ (frame-shadow-cube-un-end))
+          (count-line "commands 23" (rsx-run r 1000))
+          (count-line "draws 23" (pr-draws p))
+          (show "shadow cube un (32,16)" (host-mtlp-pixel 32 16))
           ;; frame i's programs, unit 0 and shade mode for the cache cleanup exercise
           (dotimes (i (length *fragment-vtxl*))
             (mem-write 32 (+ #xC0020000 (* 4 i)) (aref *fragment-vtxl* i)))

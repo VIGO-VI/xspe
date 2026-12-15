@@ -1,8 +1,9 @@
 covered 3 steps 3 refused 1 last 218
-outs 1 of 1 module 2221 bytes failed 0
+outs 1 of 1 module 2509 bytes failed 0
 rgba instructions 4 (v4f32 2)
 the first step's type at four lanes 10, at one lane 5 (i32 5, v4i32 10)
-vertex steps 1 refused 0 outs 1 rgba 4 module 2205
+vertex steps 1 refused 0 outs 1 rgba 4 module 2317
+f32 steps 3 refused 0 fadd 1 fmul 1 fsub 1 select 16 cast-f32 10 cast-i32 3 module 2509
 mubuf E0300010 0 decodes to opcode 992 (wanted 992)
 mubuf steps 1 refused 0 last op 11 (load 11)
 mubuf without a bank 0 refused 1 why 3

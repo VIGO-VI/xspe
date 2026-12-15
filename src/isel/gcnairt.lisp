@@ -73,9 +73,11 @@
 
 ;; the same plans as gcnair-plan, at one lane and at four, dispatched on the plan's position
 (define-air-emitter gcnair-step gcn-air-tilings (name kind cost ssa plan)
-  :params (sh k sources) :source gcnair-source :lanes 1 :kind k)
+  :params (sh k sources) :source gcnair-source :lanes 1 :kind k
+  :coerce gcnair-cast :result-coerce gcnair-uncast)
 (define-air-emitter gcnair-step4 gcn-air-tilings (name kind cost ssa plan)
-  :params (sh k sources) :source gcnair-source :lanes 4 :kind k)
+  :params (sh k sources) :source gcnair-source :lanes 4 :kind k
+  :coerce gcnair-cast :result-coerce gcnair-uncast)
 
 ;; Each tiled opcode's plan position and arithmetic family, as a CASE over the opcode index.
 ;; Emitted as code, not as a table filled at load time: emitted code runs its defuns, not the

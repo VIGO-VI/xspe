@@ -2945,7 +2945,8 @@
      (src/core/shade.lisp); FDAZ and FFTZ of a single as a choice on its
      magnitude, a subnormal (below 2^-126, a NaN not) times 0, the zero of
      its sign, or the same on its bits; FSAT on the bits; a choice on a
-     single's class (FNAN-P, FINF-P) as a test of its bits; FMIN and FMAX
+     single's class (FNAN-P, FINF-P) as a test of its bits, a single's zero test
+     (FZERO-P) and its B2I as the same on its bits; FMIN and FMAX
      of singles as comparisons and a NaN test; a sum of singles in a
      directed rounding as TwoSum's step (FDIR-SUM32); a choice on (and p
      q), (or p q) or (not p) as choices on P and Q"
@@ -3054,6 +3055,13 @@
         (when (and (eq (car expr) 'fsat) (= (length expr) 2))
           (let ((x (second expr)))
             (push `(if (>= ,x #x80000000) 0 (if (> ,x #x7F800000) 0 (if (>= ,x #x3F800000) #x3F800000 ,x))) out)))
+        ;; a single's zero test, on its bits: the magnitude lacks every non-sign bit
+        (when (and (eq (car expr) 'fzero-p) (eq (second expr) :f32) (= (length expr) 3))
+          (push `(= (logand ,(third expr) #x7FFFFFFF) 0) out))
+        (when (and (eq (car expr) 'b2i) (= (length expr) 2)
+                   (consp (second expr)) (eq (car (second expr)) 'fzero-p)
+                   (eq (second (second expr)) :f32) (= (length (second expr)) 3))
+          (push `(b2i (= (logand ,(third (second expr)) #x7FFFFFFF) 0)) out))
         ;; a choice on a single's class, on its bits: a NaN's magnitude is above the infinity's
         (when (and (eq (car expr) 'if) (= (length expr) 4) (consp (second expr))
                    (member (car (second expr)) '(fnan-p finf-p)) (eq (second (second expr)) :f32))

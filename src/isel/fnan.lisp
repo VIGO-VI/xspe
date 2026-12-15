@@ -131,9 +131,9 @@
            (op (and (consp body) (car body)))
            (fmt (and (consp body) (second body))))
       (if (not (and (eq rule :default)
-                    (member op '(fadd fsub fmul fdiv fsqrt))
+                    (member op '(fadd fsub fmul fdiv fsqrt fround-int))
                     (member fmt '(:f32 :f64))
-                    (= (length body) (if (eq op 'fsqrt) 4 5))
+                    (= (length body) (if (member op '(fsqrt fround-int)) 4 5))
                     (keywordp (third body))))
           body
           (let* ((args (cdddr body))
@@ -170,7 +170,8 @@
                                                     body)))
                                   (fsqrt (fp-all-of (list `(= (logand ,a ,sign) ,sign)
                                                           `(/= (logand ,a ,mag) 0))
-                                                    q body)))))
+                                                    q body))
+                                  (fround-int body))))
                           (fp-any-of (mapcar #'nan? args) q invalid))))))))))
 
   (defun fp-mode-nan-alternatives (expr)

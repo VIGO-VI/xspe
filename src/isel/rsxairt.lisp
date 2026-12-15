@@ -8,13 +8,14 @@
 ;;;; SSA value ids in this file's record, not the builder's memory: AIR's
 ;;;; builder has 64 temps and the RSX has four banks of 128 registers.
 ;;;;
-;;;; This slice is straight-line: no branches, no conditional writes, no
-;;;; texture samples and no viewport transform. A half register lowers through
-;;;; its own f32 bank, where every finite value and infinity a half write
-;;;; stores is exactly the f16 it would hold (a NaN payload can differ). A
-;;;; register used both as R and as H needs the packed form this bank does not
-;;;; carry and is refused by name. Each refusal is counted in RSS-FAILURES, so
-;;;; a program that needs one is refused rather than translated wrongly.
+;;;; Fragment programs lower their IFE branches to AIR blocks with merged
+;;;; register phis. Loops, calls, returns and kills are still refused by name.
+;;;; A half register lowers through its own f32 bank, where every finite value
+;;;; and infinity a half write stores is exactly the f16 it would hold (a NaN
+;;;; payload can differ). A register used both as R and as H needs the packed
+;;;; form this bank does not carry and is refused by name. Each refusal is
+;;;; counted in RSS-FAILURES, so a program that needs one is refused rather
+;;;; than translated wrongly.
 
 (in-package :isel)
 
@@ -37,6 +38,19 @@
      :type (simple-array (unsigned-byte 8) (48)))
     (ccb (make-array 128 :element-type '(unsigned-byte 32) :initial-element 0)
      :type (simple-array (unsigned-byte 32) (128)))
+    ;; saved register banks for nested IFE arms, per nesting depth (8 x 128)
+    (if-r (make-array 1024 :element-type '(unsigned-byte 32) :initial-element 0)
+     :type (simple-array (unsigned-byte 32) (1024)))
+    (if-h (make-array 1024 :element-type '(unsigned-byte 32) :initial-element 0)
+     :type (simple-array (unsigned-byte 32) (1024)))
+    (if-ccb (make-array 1024 :element-type '(unsigned-byte 32) :initial-element 0)
+     :type (simple-array (unsigned-byte 32) (1024)))
+    (then-r (make-array 1024 :element-type '(unsigned-byte 32) :initial-element 0)
+     :type (simple-array (unsigned-byte 32) (1024)))
+    (then-h (make-array 1024 :element-type '(unsigned-byte 32) :initial-element 0)
+     :type (simple-array (unsigned-byte 32) (1024)))
+    (then-ccb (make-array 1024 :element-type '(unsigned-byte 32) :initial-element 0)
+     :type (simple-array (unsigned-byte 32) (1024)))
     (o (make-array 16 :element-type '(unsigned-byte 32) :initial-element 0)
      :type (simple-array (unsigned-byte 32) (16)))
     (a 0 :type u32) (cc 0 :type u32) (v 0 :type u32)
@@ -151,6 +165,11 @@
   (defparameter *rsx-air-k-fenct* (rsx-air-kind-code 'isa.rsx::fenct))
   (defparameter *rsx-air-k-fencb* (rsx-air-kind-code 'isa.rsx::fencb))
   (defparameter *rsx-air-k-cal* (rsx-air-kind-code 'isa.rsx::cal))
+  (defparameter *rsx-air-k-kil* (rsx-air-kind-code 'isa.rsx::kil))
+  (defparameter *rsx-air-k-ife* (rsx-air-kind-code 'isa.rsx::ife))
+  (defparameter *rsx-air-k-loop* (rsx-air-kind-code 'isa.rsx::loop))
+  (defparameter *rsx-air-k-rep* (rsx-air-kind-code 'isa.rsx::rep))
+  (defparameter *rsx-air-k-brk* (rsx-air-kind-code 'isa.rsx::brk))
   (defparameter *rsx-air-k-ret* (rsx-air-kind-code 'isa.rsx::ret))
   (defparameter *rsx-air-k-tex* (rsx-air-kind-code 'isa.rsx::tex))
   (defparameter *rsx-air-k-txp* (rsx-air-kind-code 'isa.rsx::txp))
@@ -165,7 +184,8 @@
     (and (>= kind *rsx-air-k-sbra*) (<= kind *rsx-air-k-sclb*)))
 
   (defun rsx-air-fp-control-p (kind)
-    "KIND is a fragment program's control, which this slice refuses"
+    "KIND is a fragment program's control that the slot walker refuses (IFE is
+     lowered by RSX-AIR-FP-RANGE before it becomes an instruction)"
     (declare (type u32 kind))
     (and (>= kind *rsx-air-k-cal*) (<= kind *rsx-air-k-ret*)))
 
@@ -974,6 +994,163 @@
                               (rsx-air-fp-write rs insn v)))))))))
       nil))
 
+  (defun rsx-air-fp-cond (rs insn)
+    "the condition of a fragment flow instruction as an i1 AIR handle"
+    (declare (type rsx-air-shade rs) (type (unsigned-byte 128) insn))
+    (let* ((sh (rsr-sh rs))
+           (code (ldb (byte 3 82) insn))
+           (pred 0)
+           (zero (isa.air::ais-const-f32 sh 0))
+           (any (isa.air::ais-const-i32 sh 0)))
+      (declare (type u8 code) (type u16 pred) (type u32 zero any))
+      (when (= code 7) (return-from rsx-air-fp-cond (isa.air::ais-const-i1 sh 1)))
+      (when (= code 0) (return-from rsx-air-fp-cond (isa.air::ais-const-i1 sh 0)))
+      (setq pred (case code
+                   (1 isa.air::+fcmp-olt+)
+                   (2 isa.air::+fcmp-oeq+)
+                   (3 isa.air::+fcmp-ole+)
+                   (4 isa.air::+fcmp-ogt+)
+                   (5 isa.air::+fcmp-one+)
+                   (otherwise isa.air::+fcmp-oge+)))
+      (let ((cvec (isa.air::ais-swizzle
+                   sh (aref (rsr-ccb rs) (ldb (byte 1 95) insn))
+                   (ldb (byte 8 85) insn))))
+        (declare (type u32 cvec))
+        (dotimes (k 4)
+          (let* ((idx (isa.air::ais-const-i32 sh k))
+                 (x (isa.air::ais-extractelt sh isa.air::+aty-f32+ cvec idx))
+                 (b (isa.air::ais-fcmp sh isa.air::+aty-i1+ pred x zero))
+                 (u (isa.air::ais-cast sh isa.air::+aty-i32+ isa.air::+cast-zext+ b)))
+            (declare (type u32 idx x b u))
+            (setq any (isa.air::ais-binop sh isa.air::+aty-i32+ isa.air::+binop-or+ any u)))))
+      (isa.air::ais-icmp sh isa.air::+aty-i1+ isa.air::+icmp-ne+ any
+                         (isa.air::ais-const-i32 sh 0))))
+
+  (defun rsx-air-fp-if-save (rs depth)
+    "save the current register banks as an IFE entry state at DEPTH"
+    (declare (type rsx-air-shade rs) (type u32 depth))
+    (let ((off (* depth 128)))
+      (declare (type u32 off))
+      (dotimes (i 128)
+        (setf (aref (rsr-if-r rs) (+ off i)) (aref (rsr-r rs) i)
+              (aref (rsr-if-h rs) (+ off i)) (aref (rsr-h rs) i)
+              (aref (rsr-if-ccb rs) (+ off i)) (aref (rsr-ccb rs) i)))))
+
+  (defun rsx-air-fp-if-restore (rs depth)
+    "restore the IFE entry register banks at DEPTH"
+    (declare (type rsx-air-shade rs) (type u32 depth))
+    (let ((off (* depth 128)))
+      (declare (type u32 off))
+      (dotimes (i 128)
+        (setf (aref (rsr-r rs) i) (aref (rsr-if-r rs) (+ off i))
+              (aref (rsr-h rs) i) (aref (rsr-if-h rs) (+ off i))
+              (aref (rsr-ccb rs) i) (aref (rsr-if-ccb rs) (+ off i))))))
+
+  (defun rsx-air-fp-if-save-then (rs depth)
+    "save the current register banks as the IFE then state at DEPTH"
+    (declare (type rsx-air-shade rs) (type u32 depth))
+    (let ((off (* depth 128)))
+      (declare (type u32 off))
+      (dotimes (i 128)
+        (setf (aref (rsr-then-r rs) (+ off i)) (aref (rsr-r rs) i)
+              (aref (rsr-then-h rs) (+ off i)) (aref (rsr-h rs) i)
+              (aref (rsr-then-ccb rs) (+ off i)) (aref (rsr-ccb rs) i)))))
+
+  (defun rsx-air-fp-range (rs from to depth)
+    "translate the fragment slots FROM up to TO, lowering IFE branches and merging their
+     register states with phis. DEPTH is the current IFE nesting, 0 at the top"
+    (declare (type rsx-air-shade rs) (type u32 from to depth))
+    (let ((s from) (address (rsr-address rs)) (length (rsr-length rs)))
+      (declare (type u32 s))
+      (loop
+        (when (or (>= s to) (>= s length)) (return s))
+        (setf (rsr-pc rs) s)
+        (let* ((insn (isa.rsx:fp-fetch address s))
+               (c (isa.rsx:fp-has-constant insn))
+               (next (+ s 1 c))
+               (i (isa.rsx:fp-decode insn))
+               (kind (if (>= i 0) (rsx-air-fp-kind-of i) 0)))
+          (declare (type u32 next))
+          (if (= kind *rsx-air-k-ife*)
+              (let* ((end (max next (ash (ldb (byte 32 0) insn) -2)))
+                     (else (min end (ash (ldb (byte 31 32) insn) -2)))
+                     (code (ldb (byte 3 82) insn)))
+                (declare (type u32 end else) (type u8 code))
+                (cond
+                  ((<= end next) (setq s next))
+                  ((or (< else next) (>= depth 8))
+                   (incf (rsr-failures rs))
+                   (incf *rsx-air-fail-flow*)
+                   (return-from rsx-air-fp-range end))
+                  ((= code 7)
+                   (rsx-air-fp-range rs next else (+ depth 1))
+                   (setq s end))
+                  ((= code 0)
+                   (rsx-air-fp-range rs else end (+ depth 1))
+                   (setq s end))
+                  (t
+                   (let* ((sh (rsr-sh rs))
+                          (pred (rsx-air-fp-cond rs insn))
+                          (pre (isa.air::ash-cur-bb sh))
+                          (then-bb 0) (else-bb 0) (join-bb 0))
+                     (declare (type u32 pred pre then-bb else-bb join-bb))
+                     ;; the builder refuses a block past its table, so count the three this
+                     ;; branch needs before any of them is allocated
+                     (when (> (+ (isa.air::ash-bb-n sh) 3) (isa.air::ais-max-bbs))
+                       (incf (rsr-failures rs))
+                       (incf *rsx-air-fail-flow*)
+                       (return-from rsx-air-fp-range end))
+                     (rsx-air-fp-if-save rs depth)
+                     (setq then-bb (isa.air::ais-begin-block sh)
+                           else-bb (isa.air::ais-begin-block sh)
+                           join-bb (isa.air::ais-begin-block sh))
+                     (isa.air::ais-set-block sh pre)
+                     (isa.air::ais-condbr sh pred then-bb else-bb)
+                     (isa.air::ais-set-block sh then-bb)
+                     (rsx-air-fp-range rs next else (+ depth 1))
+                     (let ((then-end (isa.air::ash-cur-bb sh)))
+                       (declare (type u32 then-end))
+                       (isa.air::ais-br sh join-bb)
+                       (rsx-air-fp-if-save-then rs depth)
+                       (rsx-air-fp-if-restore rs depth)
+                       (isa.air::ais-set-block sh else-bb)
+                       (rsx-air-fp-range rs else end (+ depth 1))
+                       (let ((else-end (isa.air::ash-cur-bb sh)))
+                         (declare (type u32 else-end))
+                         (isa.air::ais-br sh join-bb)
+                         (isa.air::ais-set-block sh join-bb)
+                         (let ((off (* depth 128)))
+                           (declare (type u32 off))
+                           (dotimes (k 128)
+                             (let ((tv (aref (rsr-then-r rs) (+ off k)))
+                                   (ev (aref (rsr-r rs) k)))
+                               (when (/= tv ev)
+                                 (setf (aref (rsr-r rs) k)
+                                       (isa.air::ais-phi sh isa.air::+aty-v4f32+
+                                                         tv then-end ev else-end))))
+                             (let ((tv (aref (rsr-then-h rs) (+ off k)))
+                                   (ev (aref (rsr-h rs) k)))
+                               (when (/= tv ev)
+                                 (setf (aref (rsr-h rs) k)
+                                       (isa.air::ais-phi sh isa.air::+aty-v4f32+
+                                                         tv then-end ev else-end))))
+                             (let ((tv (aref (rsr-then-ccb rs) (+ off k)))
+                                   (ev (aref (rsr-ccb rs) k)))
+                               (when (/= tv ev)
+                                 (setf (aref (rsr-ccb rs) k)
+                                       (isa.air::ais-phi sh isa.air::+aty-v4f32+
+                                                         tv then-end ev else-end)))))))))
+                   (setq s end))))
+              (progn
+                (rsx-air-fp-insn rs insn)
+                ;; an end bit inside an arm ends the program on the hardware, while this walker
+                ;; would join and continue after the branch, so refuse it until returns exist
+                (when (and (= (ldb (byte 1 96) insn) 1) (or (> depth 0) (< next to)))
+                  (incf (rsr-failures rs))
+                  (incf *rsx-air-fail-flow*))
+                (setq s next)))
+        nil))))
+
   (defun rsx-air-fp-epilogue (rs)
     "the fragment program's colour and depth outputs"
     (declare (type rsx-air-shade rs))
@@ -1019,15 +1196,7 @@
       (setf (aref (sif-bank-size iface) 1) (+ +rsx-fp-params+ (rsr-const-count rs)))
       (isa.air::ais-begin-fragment sh iface)
       (rsx-air-vp-init rs)
-      (let ((s 0))
-        (declare (type u32 s))
-        (loop
-          (when (>= s (rsr-length rs)) (return))
-          (setf (rsr-pc rs) s)
-          (let ((insn (isa.rsx:fp-fetch address s)))
-            (rsx-air-fp-insn rs insn)
-            (setq s (+ s 1 (isa.rsx:fp-has-constant insn)))
-            (when (= (ldb (byte 1 96) insn) 1) (return)))))
+      (rsx-air-fp-range rs 0 (rsr-length rs) 0)
       (rsx-air-fp-epilogue rs)
       (setf (rsr-count rs) (isa.air::ais-finish sh))
       (rsr-count rs)))

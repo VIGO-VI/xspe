@@ -204,19 +204,21 @@
 
 (defun gcn-air-program (sh words n &optional (stage 0) (bank 0) (ety 0) (pty 0) (lanes 1)
                                       (cbank 0) (cbank-sbase 4) (tbank 0) (tbase 2)
-                                      (tsample 0) (sbank 0) (ssamp-base 1))
+                                      (tsample 0) (sbank 0) (ssamp-base 1) (vid 0))
   "SH's module takes N words of a straight-line program: each instruction whose plan exists is
    emitted from its operands, an export becomes the interface's output, a buffer load or store
    reads through BANK, a scalar constant load reads CBANK (the constant bank at the SGPR pair whose
    SBASE field is CBANK-SBASE), and the rest are refused with an integer in *GCNAIR-REFUSED*.
-   -> its refusal count (0: every instruction covered), with the counts in *GCNAIR-STEPS* and
+   VID, when set, is the vertex stage's VertexIndex builtin, and becomes v0 as the hardware makes
+   it. -> its refusal count (0: every instruction covered), with the counts in *GCNAIR-STEPS* and
    *GCNAIR-OUTS* and the reason for the last refusal in *GCNAIR-REFUSED*: one value, because
    emitted code binds no multiple values"
   (declare (type isa.air:air-shader sh) (type (simple-array u32 (1024)) words)
            (type u32 n stage bank ety pty lanes cbank cbank-sbase tbank tbase tsample sbank
-                 ssamp-base))
+                 ssamp-base vid))
   (dotimes (i 256) (setf (aref *gcnair-vg* i) 0))
   (dotimes (i 128) (setf (aref *gcnair-sg* i) 0))
+  (when (/= vid 0) (setf (aref *gcnair-vg* 0) vid))
   (dotimes (i 16)
     (setf (aref *gcnair-sg* i) (isa.air::ais-const-i32 sh (aref *gcnair-user* i))))
   (setq *gcnair-refused* 0 *gcnair-used-tex* 0)

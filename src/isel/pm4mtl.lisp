@@ -8,12 +8,13 @@
 ;;;; the presenter makes the module and the pipeline; and the draw is the
 ;;;; presenter's own, as the RSX's pair issues it.
 ;;;;
-;;;; This first slice translates a straight-line program whose values are
-;;;; inline constants and whose exports are POS0 and MRT0..7: no constant
-;;;; buffer (the bank is 0, so a buffer load is refused), no user SGPRs (an
-;;;; SMRD is refused), no textures, no depth or blend state, and no indexed
-;;;; draw (its indices are data this slice does not upload). A draw of any of
-;;;; those is counted and skipped with a reason, never drawn wrongly.
+;;;; A draw translates straight-line programs whose exports are POS0 and
+;;;; MRT0..7. A vertex program's buffer load reads the V# its user SGPRs hold:
+;;;; the V# range is bound as argument-table buffer 0 and VertexIndex is v0,
+;;;; so an indexed draw fetches its vertices through the indices uploaded as
+;;;; u32. No constant buffer (the bank is 0, so an SMRD is refused), no
+;;;; textures, and no depth or blend state yet. A draw of any of those is
+;;;; counted and skipped with a reason, never drawn wrongly.
 
 (defpackage :pm4mtl
   (:use :cl :core :isa.pm4 :present :isa.mtl)
@@ -21,7 +22,8 @@
   (:import-from :pm4pair
     #:ps4-skip #:*ps4-draws* #:*ps4-skips* #:*ps4-why* #:*ps4-made* #:*ps4-dispatches*)
   (:export #:pm4mtl-draw #:pm4mtl-compute #:*pm4mtl-cs-reason* #:*pm4mtl-cs-size* #:*pm4mtl-stage* #:*pm4mtl-reason* #:*pm4mtl-refused*
-           #:*pm4mtl-refused-at* #:*pm4mtl-read-n* #:*pm4mtl-cs-samp-made* #:*pm4mtl-cs-samp-hits*
+           #:*pm4mtl-refused-at* #:*pm4mtl-read-n* #:*pm4mtl-vb-imported*
+           #:*pm4mtl-cs-samp-made* #:*pm4mtl-cs-samp-hits*
            #:*pm4mtl-cs-samp-retired* #:*pm4mtl-cs-samp-freed* #:*pm4mtl-cs-tex-made* #:*pm4mtl-cs-tex-hits*
            #:*pm4mtl-cs-tex-retired* #:*pm4mtl-cs-tex-freed* #:*pm4mtl-cs-imported* #:*pm4mtl-cs-cbank-imported*
            #:*pm4mtl-cs-imports* #:*pm4mtl-cs-copies*))
@@ -37,6 +39,24 @@
 (defvar *pm4mtl-refused* 0 "the translator's reason for the last refusal")
 (defvar *pm4mtl-read-n* 0 "the words of the last program read")
 (defvar *pm4mtl-refused-at* 0 "the word of the last refused instruction")
+(defparameter *pm4mtl-vb-max* (* 16 1024 1024)
+  "the largest V# range a draw binds: a vertex buffer beyond it is not this pair's to copy")
+(defvar *pm4mtl-vb-used* 0 "1 when the last vertex program read a V# buffer")
+(defvar *pm4mtl-vb-base* 0 "the last vertex program's V# base")
+(defvar *pm4mtl-vb-bytes* 0 "the last vertex program's V# byte range")
+(defvar *pm4mtl-vb-imported* 0 "1 when the last draw bound its V# in place, 0 when it copied it")
+
+(defun pm4mtl-range (user limit)
+  "the byte range of the V# in USER: word 2's NUM_RECORDS times word 1's STRIDE -> its bytes, or 0
+   when the range is empty, the stride is 0, or it is larger than LIMIT"
+  (declare (type (simple-array u32 (16)) user) (type u32 limit))
+  (let* ((stride (logand (ash (aref user 1) -16) #x3FFF))
+         (records (aref user 2))
+         (bytes 0))
+    (declare (type u32 stride records bytes))
+    (when (and (> stride 0) (> records 0) (<= records (floor limit stride)))
+      (setq bytes (* records stride)))
+    bytes))
 
 (defun pm4mtl-program (p at vertex)
   "the module of the stage whose program is at AT -> its handle, or 0 when the program does not
@@ -52,18 +72,39 @@
            (iface (isa.air::ash-iface sh))
            (stage (if (= vertex 1) (gfx-code shade-stage vertex) (gfx-code shade-stage fragment)))
            (slot (if (= vertex 1) (gfx-code shade-slot position) (gfx-code shade-slot color)))
-           (fn 0) (len 0))
+           (used 0) (vid 0) (bank 0) (ety 0) (pty 0) (fn 0) (len 0))
       (declare (type isa.air:air-shader sh) (type shade-iface iface)
-               (type u32 stage slot len) (type u64 fn))
+               (type u32 stage slot used vid bank ety pty len) (type u64 fn))
       (shade-iface-reset iface stage)
       (shade-iface-output iface 0 slot 0)
       (setf (sif-out-used iface) 1)
       (if (= vertex 1)
           (isa.air::ais-begin-vertex sh iface)
           (isa.air::ais-begin-fragment sh iface))
-      ;; stage 1 is the vertex program (its POS0 is export target 12), stage 0 the fragment one;
-      ;; the bank is 0, so a buffer load is refused instead of read
-      (let ((r (isel:gcn-air-program sh *pm4mtl-words* n (if (= vertex 1) 1 0) 0 0 0)))
+      ;; a vertex program's V# is a buffer parameter at argument-table 0 and the part v0 plays is
+      ;; the VertexIndex builtin; a fragment program's buffer load still has no bank
+      (when (= vertex 1)
+        (setq *pm4mtl-vb-used* 0 *pm4mtl-vb-base* 0 *pm4mtl-vb-bytes* 0)
+        (let ((k 0))
+          (declare (type u32 k))
+          (dotimes (pass n)
+            (when (and (< k n) (= used 0))
+              (let ((size (isa.gcn::gcn-insn-size (aref *pm4mtl-words* k))))
+                (declare (type u32 size))
+                (when (= (isa.gcn::gcn-format-of (aref *pm4mtl-words* k)) isel:+gcnfmt-mubuf+)
+                  (setq used 1))
+                (setq k (+ k size))))))
+        (when (= used 1)
+          (setq vid (isa.air::ais-add-param sh isa.air::+ap-vid+ isa.air::+aty-i32+ 0 0)
+                bank (isa.air::ais-add-param sh isa.air::+ap-buf-dev-rw+
+                                             isa.air::+aty-ptr-i32-dev+ 0 0)
+                ety isa.air::+aty-i32+ pty isa.air::+aty-ptr-i32-dev+
+                *pm4mtl-vb-used* 1
+                *pm4mtl-vb-base* (aref isel:*gcnair-user* 0)
+                *pm4mtl-vb-bytes* (pm4mtl-range isel:*gcnair-user* *pm4mtl-vb-max*))))
+      ;; stage 1 is the vertex program (its POS0 is export target 12), stage 0 the fragment one
+      (let ((r (isel:gcn-air-program sh *pm4mtl-words* n (if (= vertex 1) 1 0) bank ety pty 1
+                                     0 4 0 2 0 0 1 vid)))
         (declare (type u32 r))
         (when (/= r 0)
           (setq *pm4mtl-reason* 2 *pm4mtl-refused* r
@@ -84,35 +125,81 @@
   (dotimes (i 16) (setf (aref isel:*gcnair-user* i) (pm4-reg lvp (+ base i))))
   nil)
 
-(defun pm4mtl-present (p g count indexed vs fs)
-  "the presenter's part of a draw: COUNT vertices of G, the modules VS and FS -> 1, or 0 when it is
-   counted and skipped"
-  (declare (type present p) (type gfx g) (type u32 count indexed) (type u64 vs fs))
-  (let ((pg *present-gfx*))
-    (declare (type gfx pg))
+(defun pm4mtl-present (p g count indexed vs fs index-base index-type index-first)
+  "the presenter's part of a draw: COUNT vertices of G, the modules VS and FS, and the index array
+   at INDEX-BASE whose elements are INDEX-TYPE (0: 16-bit, 1: 32-bit) from INDEX-FIRST -> 1, or 0
+   when it is counted and skipped"
+  (declare (type present p) (type gfx g) (type u32 count indexed index-base index-type index-first)
+           (type u64 vs fs))
+  (let ((pg *present-gfx*) (topo 0) (n 0) (ibuf 0) (ilen 0) (vb 0))
+    (declare (type gfx pg) (type u8 topo) (type u32 n index-first index-base index-type)
+             (type u64 ibuf vb) (type u32 ilen))
+    (setq *pm4mtl-vb-imported* 0)
     (when (or (= count 0) (= (gfx-ref g primitive topology) #xFF))
       (return-from pm4mtl-present (ps4-skip p 5)))
-    ;; the indices and the rewrites are data no slice of this pair uploads yet
-    (when (or (= indexed 1)
-              (= (gfx-rewrite-indexed (gfx-ref g primitive topology)) 1))
-      (return-from pm4mtl-present (ps4-skip p 3)))
     (when (or (= vs 0) (= fs 0))
       (return-from pm4mtl-present (ps4-skip p 2)))
+    (setq topo (gfx-ref g primitive topology))
+    ;; the draw's index list, or the vertex numbers a topology rewrite makes, as u32 in the upload
+    ;; buffer; Metal draws indexed even when the guest's draw was a rewrite of a plain one
+    (when (or (= indexed 1) (= (gfx-rewrite-indexed topo) 1))
+      (setq n (gfx-rewrite-count topo count))
+      (when (= n 0)
+        (return-from pm4mtl-present (ps4-skip p 3)))
+      (present-upload-room p (+ 16 (* 4 n)))
+      (let ((at (present-align p)))
+        (declare (type u32 at))
+        (when (> (+ at (* 4 n)) (pr-upload-size p))
+          (return-from pm4mtl-present (ps4-skip p 3)))
+        (dotimes (h n)
+          (let ((k (gfx-rewrite-source topo h count)))
+            (declare (type u32 k))
+            (host-mtlp-put32 (+ at (* 4 h))
+                             (if (= indexed 1)
+                                 (isel:ps4-index-at index-base index-type index-first k)
+                                 k))))
+        (setf (pr-upload p) (+ at (* 4 n)))
+        (setq ibuf (wrap 64 (+ (pr-upload-buffer p) at)) ilen (* 4 n))))
+    ;; the vertex program's V# range, bound at argument-table buffer 0: imported in place where the
+    ;; buffer plan allows, else copied into the upload buffer. PM4's derived state fills no
+    ;; fixed-function vertex binding, so buffer 0 is the V#; a draw that had one would collide
+    (when (= *pm4mtl-vb-used* 1)
+      (when (or (= *pm4mtl-vb-bytes* 0) (> (gfx-ref g vertex-binding count) 0))
+        (return-from pm4mtl-present (ps4-skip p 3)))
+      (setq vb (present-guest-import-address *pm4mtl-vb-base* *pm4mtl-vb-bytes*))
+      (setq *pm4mtl-vb-imported* (if (/= vb 0) 1 0))
+      (when (= vb 0)
+        (present-upload-room p *pm4mtl-vb-bytes*)
+        (let ((at (present-align p)))
+          (declare (type u32 at))
+          (when (> (+ at *pm4mtl-vb-bytes*) (pr-upload-size p))
+            (return-from pm4mtl-present (ps4-skip p 3)))
+          (host-mtlp-put-guest (present-upload-local p at) *pm4mtl-vb-base*
+                               *pm4mtl-vb-bytes* 0)
+          (setf (pr-upload p) (+ at *pm4mtl-vb-bytes*))
+          (setq vb (+ (present-upload-buffer-of p at) (present-upload-local p at)))))
+      (mtl-emit-vertex-buffer *present-arena* (pr-arg-table-vs p) 0 vb 4))
     (present-copy-gfx pg g)
     (setf (gfx-ref pg program (gfx-code shade-stage vertex) identity) vs
           (gfx-ref pg program (gfx-code shade-stage fragment) identity) fs
-          (gfx-ref pg primitive topology) (gfx-rewrite-topology (gfx-ref g primitive topology)))
-    (when (= (present-draw p pg count 1 0 0 0 0 0 0 (gfx-code index-type uint32) 0) 0)
+          (gfx-ref pg primitive topology) (gfx-rewrite-topology topo))
+    (when (= (present-draw p pg count 1 0 0
+                           (if (= n 0) 0 1) n ibuf ilen (gfx-code index-type uint32) 0)
+             0)
       (return-from pm4mtl-present (ps4-skip p 5)))
     (setq *ps4-draws* (+ *ps4-draws* 1))
     1))
 
-(defun pm4mtl-draw (p g count indexed vs-at ps-at)
-  "one draw of COUNT vertices of the derived state G, INDEXED 1 for a draw the guest indexed,
-   from the programs at VS-AT and PS-AT through the presenter's Metal path -> 1, or 0 when it is
+(defun pm4mtl-draw (p g count indexed vs-at ps-at
+                    &optional (index-base 0) (index-type 0) (index-first 0))
+  "one draw of COUNT vertices of the derived state G, INDEXED 1 for a draw the guest indexed (the
+   index array at INDEX-BASE, INDEX-TYPE 0 for 16-bit and 1 for 32-bit, from INDEX-FIRST), from
+   the programs at VS-AT and PS-AT through the presenter's Metal path -> 1, or 0 when it is
    counted and skipped. The user SGPRs are the translator's file when this is called"
-  (declare (type present p) (type gfx g) (type u32 count indexed vs-at ps-at))
-  (pm4mtl-present p g count indexed (pm4mtl-program p vs-at 1) (pm4mtl-program p ps-at 0)))
+  (declare (type present p) (type gfx g)
+           (type u32 count indexed vs-at ps-at index-base index-type index-first))
+  (pm4mtl-present p g count indexed (pm4mtl-program p vs-at 1) (pm4mtl-program p ps-at 0)
+                 index-base index-type index-first))
 
 
 ;;; ---- compute -----------------------------------------------------------------------------------
@@ -235,13 +322,7 @@
   "the byte range of the V# in USER: word 2's NUM_RECORDS times word 1's STRIDE -> its bytes, or 0
    when the range is empty, the stride is 0, or it is larger than PM4MTL-CS-MAX"
   (declare (type (simple-array u32 (16)) user))
-  (let* ((stride (logand (ash (aref user 1) -16) #x3FFF))
-         (records (aref user 2))
-         (bytes 0))
-    (declare (type u32 stride records bytes))
-    (when (and (> stride 0) (> records 0) (<= records (floor *pm4mtl-cs-max* stride)))
-      (setq bytes (* records stride)))
-    bytes))
+  (pm4mtl-range user *pm4mtl-cs-max*))
 
 (defun pm4mtl-compute (p at user gx gy gz)
   "the kernel at AT, its sixteen user SGPR words USER, over GX x GY x GZ groups of 8 x 8: the V#'s
@@ -456,6 +537,7 @@
                       (pm4mtl-program p (isel:ps4-program-address
                                          lvp isa.pm4::+spi-shader-pgm-lo-ps+) 0))))
       (declare (type u64 vs fs))
-      (pm4mtl-present p (lvp-gfx lvp) (lvp-draw-count lvp) (lvp-draw-index lvp) vs fs)))
+      (pm4mtl-present p (lvp-gfx lvp) (lvp-draw-count lvp) (lvp-draw-index lvp) vs fs
+                      (lvp-index-base lvp) (lvp-index-type lvp) (lvp-draw-first lvp))))
   nil)
 

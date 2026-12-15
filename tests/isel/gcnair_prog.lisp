@@ -324,3 +324,30 @@
   (format t "image_sample_d: refused ~d why ~d calls ~d~%" refused why calls)
   (unless (and (= refused 1) (= why 8) (= calls 0))
     (error "the derivative sample form was not refused by name")))
+
+;; a scalar ALU op writes its SGPR from the scalar plan: s_add_u32 s2, s0, s1, then a VOP
+;; reads s2 and writes v0
+(let* ((ssh (isa.air:make-air-shader))
+       (sif (make-shade-iface))
+       (sw (make-array 2 :element-type 'u32 :initial-element 0))
+       (sop (gcn-op-code "S_ADD_U32"))
+       (vop (gcn-op-code "V_ADD_I32")))
+  (declare (type u32 sop vop) (type (simple-array u32 (2)) sw))
+  (setf (sif-out-used sif) 1)
+  (shade-iface-output sif 0 (gfx-code shade-slot position) 0)
+  (isa.air::ais-begin-vertex ssh sif)
+  (setf (aref isel::*gcnair-user* 0) #x1234
+        (aref isel::*gcnair-user* 1) #x5678
+        (aref isel::*gcnair-sg* 2) 0
+        (aref isel::*gcnair-vg* 0) 0)
+  ;; SOP2 encoding: bits 30..31 = 2, op at 23, sdst at 16, ssrc1 at 8, ssrc0 at 0
+  (setf (aref sw 0) (logior (ash 2 30) (ash sop 23) (ash 2 16) (ash 1 8) 0)
+        (aref sw 1) (prog-vop2 vop 0 2 0))
+  (multiple-value-bind (ssteps sref swhy souts)
+      (program ssh sw 2 1)
+    (declare (ignore souts))
+    (format t "scalar alu steps ~d refused ~d why ~d sg2 ~d~%"
+            ssteps sref swhy (if (/= (aref isel::*gcnair-sg* 2) 0) 1 0))
+    (unless (and (= ssteps 2) (= sref 0) (= swhy 0)
+                 (/= (aref isel::*gcnair-sg* 2) 0))
+      (error "the scalar ALU instruction did not write its SGPR"))))

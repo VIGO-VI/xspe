@@ -38,8 +38,8 @@
     (if (= stop 0) 0 n)))
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (export '(*vs-walk* *ps-walk* *cs-walk* *xl* *ps4-failed-op* ps4-walk ps4-index ps4-translate
-            ps4-program-address ps4-program))
+  (export '(*vs-walk* *ps-walk* *cs-walk* *xl* *ps4-failed-op* ps4-walk ps4-index ps4-index-at
+            ps4-translate ps4-program-address ps4-program))
 
   (defparameter *vs-walk* (make-gcn-walk :stage 0))
   (defparameter *ps-walk* (make-gcn-walk :stage 1))
@@ -57,13 +57,21 @@
           (setf (aref (gw-table w) i) v (aref (gw-sgpr w) i) v)))
       (gcn-walk-program w address)))
 
+  (defun ps4-index-at (base type first k)
+    "index K of the array at BASE, whose elements are TYPE 0 (16-bit) or 1 (32-bit), from element
+     FIRST: the guest's own words, as VGT_INDEX_TYPE and DRAW_INDEX_OFFSET_2 give them"
+    (declare (type u32 base type first k))
+    (let ((i (+ k first)))
+      (declare (type u32 i))
+      (if (= type 1)
+          (mem-read 32 (wrap 32 (+ base (* 4 i))) :le)
+          (mem-read 16 (wrap 32 (+ base (* 2 i))) :le))))
+
   (defun ps4-index (lvp k)
     "index K of LVP's draw (after its first: DRAW_INDEX_OFFSET_2), 16 or 32-bit as VGT_INDEX_TYPE"
     (declare (type isa.pm4:lvp lvp) (type u32 k))
-    (let ((i (+ k (isa.pm4:lvp-draw-first lvp))))
-      (if (= (isa.pm4:lvp-index-type lvp) 1)
-          (mem-read 32 (wrap 32 (+ (isa.pm4:lvp-index-base lvp) (* 4 i))) :le)
-          (mem-read 16 (wrap 32 (+ (isa.pm4:lvp-index-base lvp) (* 2 i))) :le))))
+    (ps4-index-at (isa.pm4:lvp-index-base lvp) (isa.pm4:lvp-index-type lvp)
+                  (isa.pm4:lvp-draw-first lvp) k))
 
   (defun ps4-translate (w ps-ena)
     "translate W's program under PS-ENA into *XL* -> its word count, or 0 on failure, with the

@@ -99,7 +99,7 @@ The price of each host form comes from the cost model of the build (`docs/cost.m
 
 ## Prove an emitted type or width by a field
 
-A change that claims to alter a type or a width must be proved by a field. Read the instruction's type
+A field must prove a change that claims to alter a type or a width. Read the instruction's type
 field (`ash-inst-ty`, `ash-inst-op`) and assert its value. Do not compare the byte length or the bytes
-of a finished module: two widths can give identical bytes, and a comparison of blobs proved nothing
+of a finished module. Two widths can give identical bytes. A comparison of blobs proved nothing
 twice in PR #4 before the type field settled it.

@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+cmake_minimum_required(VERSION 3.28)
 # Translate test shaders to AIR MTLB libraries, validate each library offline
 # with metal-readobj and llvm-dis, and load each library and entry function
 # with Metal under the debug layer.

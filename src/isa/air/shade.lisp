@@ -53,7 +53,7 @@
 (defmacro ais-max-consts () 256)
 (defmacro ais-max-insts () 1024)
 (defmacro ais-max-bbs () 64)
-(defmacro ais-max-externs () 60)
+(defmacro ais-max-externs () 62)
 
 ;; Param kinds
 (defconstant +ap-vertex-in+ 0)
@@ -183,6 +183,8 @@
 (defconstant +ax-popcount-v4i32+ 58)
 (defconstant +ax-reverse-bits-v4i32+ 59)
 (defconstant +ax-sample-compare-cube+ 60)
+(defconstant +ax-sample-compare-2d-grad+ 61)
+(defconstant +ax-sample-compare-cube-grad+ 62)
 
 (defstruct (air-shader (:conc-name ash-))
   (bc (make-air-bc) :type air-bc)
@@ -281,13 +283,13 @@
    :type (simple-array (unsigned-byte 32) (1024)))
   (inst-a11 (make-array 1024 :element-type '(unsigned-byte 32) :initial-element 0)
    :type (simple-array (unsigned-byte 32) (1024)))
-  ;; Extern intrinsics used (arrays for 1..60)
-  (ext-used (make-array 61 :element-type '(unsigned-byte 8) :initial-element 0)
-   :type (simple-array (unsigned-byte 8) (61)))
-  (ext-val (make-array 61 :element-type '(unsigned-byte 32) :initial-element 0)
-   :type (simple-array (unsigned-byte 32) (61)))
-  (ext-ty (make-array 61 :element-type '(unsigned-byte 16) :initial-element 0)
-   :type (simple-array (unsigned-byte 16) (61)))
+  ;; Extern intrinsics used (arrays for 1..62)
+  (ext-used (make-array 63 :element-type '(unsigned-byte 8) :initial-element 0)
+   :type (simple-array (unsigned-byte 8) (63)))
+  (ext-val (make-array 63 :element-type '(unsigned-byte 32) :initial-element 0)
+   :type (simple-array (unsigned-byte 32) (63)))
+  (ext-ty (make-array 63 :element-type '(unsigned-byte 16) :initial-element 0)
+   :type (simple-array (unsigned-byte 16) (63)))
   ;; Handle -> final LLVM value ID table
   (val-id (make-array 2048 :element-type '(unsigned-byte 32) :initial-element 0)
    :type (simple-array (unsigned-byte 32) (2048)))
@@ -325,7 +327,7 @@
   (dotimes (i 2) (setf (aref (ash-bank-handle sh) i) 0))
   (dotimes (i 20) (setf (aref (ash-tex-handle sh) i) 0 (aref (ash-samp-handle sh) i) 0))
   (dotimes (i 64) (setf (aref (ash-temp-val sh) i) 0))
-  (dotimes (i 61) (setf (aref (ash-ext-used sh) i) 0 (aref (ash-ext-val sh) i) 0 (aref (ash-ext-ty sh) i) 0))
+  (dotimes (i 63) (setf (aref (ash-ext-used sh) i) 0 (aref (ash-ext-val sh) i) 0 (aref (ash-ext-ty sh) i) 0))
   (air-bc-reset (ash-bc sh))
   (air-mtlb-reset (ash-mtlb sh))
   nil)
@@ -650,31 +652,64 @@
                       tex-param samp-param coords-v2f32 c1 z2 c1 lod-f32 zf zi)))
     (ais-extractval sh +aty-v4f32+ v 0)))
 
-(defun ais-sample-compare-2d (sh tex-param samp-param coords-v2f32 ref-f32)
-  "the implicit-lod 2D shadow compare of TEX-PARAM at COORDS against REF-F32"
-  (declare (type air-shader sh) (type u32 tex-param samp-param coords-v2f32 ref-f32))
-  ;; measured from air.sample_compare_depth_2d.f32: a comparison returns { float, i8 } and the
-  ;; second i1 selects explicit LOD ([AIRSPEC])
+(defun ais-sample-compare-2d (sh tex-param samp-param coords-v2f32 ref-f32
+                              &optional (explicit-lod 0) (lod-f32 0))
+  "the 2D shadow compare of TEX-PARAM at COORDS against REF-F32, with EXPLICIT-LOD or a bias"
+  (declare (type air-shader sh)
+           (type u32 tex-param samp-param coords-v2f32 ref-f32 explicit-lod lod-f32))
+  ;; measured from air.sample_compare_depth_2d.f32 ([AIRSPEC]): the flag i1 selects explicit LOD
+  ;; and the first float carries the level or bias
   (let* ((c1 (ais-const-i1 sh 1))
-         (c0 (ais-const-i1 sh 0))
          (one (ais-const-i32 sh 1))
          (z2 (ais-const-add sh +ac-null+ +aty-v2i32+ 0 0 0 0))
          (zf (ais-const-f32 sh 0))
          (zi (ais-const-i32 sh 0))
+         (flag (ais-const-i1 sh explicit-lod))
+         (lod (if (= lod-f32 0) zf lod-f32))
          (v (ais-call sh +ax-sample-compare2d+ *air-compare-struct-ty* 11
-                      tex-param samp-param one coords-v2f32 ref-f32 c1 z2 c0 zf zf zi)))
+                      tex-param samp-param one coords-v2f32 ref-f32 c1 z2 flag lod zf zi)))
     (ais-splat sh (ais-extractval sh +aty-f32+ v 0))))
 
-(defun ais-sample-compare-cube (sh tex-param samp-param coords-v3f32 ref-f32)
+(defun ais-sample-compare-cube (sh tex-param samp-param coords-v3f32 ref-f32
+                                &optional (explicit-lod 0) (lod-f32 0))
   "the cube shadow compare of TEX-PARAM at direction COORDS against REF-F32"
-  (declare (type air-shader sh) (type u32 tex-param samp-param coords-v3f32 ref-f32))
+  (declare (type air-shader sh)
+           (type u32 tex-param samp-param coords-v3f32 ref-f32 explicit-lod lod-f32))
   ;; measured from air.sample_compare_depth_cube.f32: 9 arguments, returned as { float, i8 }
   (let* ((one (ais-const-i32 sh 1))
-         (c0 (ais-const-i1 sh 0))
          (zf (ais-const-f32 sh 0))
          (zi (ais-const-i32 sh 0))
+         (flag (ais-const-i1 sh explicit-lod))
+         (lod (if (= lod-f32 0) zf lod-f32))
          (v (ais-call sh +ax-sample-compare-cube+ *air-compare-struct-ty* 9
-                      tex-param samp-param one coords-v3f32 ref-f32 c0 zf zf zi)))
+                      tex-param samp-param one coords-v3f32 ref-f32 flag lod zf zi)))
+    (ais-splat sh (ais-extractval sh +aty-f32+ v 0))))
+
+(defun ais-sample-compare-2d-grad (sh tex-param samp-param coords-v2f32 ref-f32 dx-v2f32 dy-v2f32)
+  "the 2D shadow compare of TEX-PARAM at COORDS against REF-F32 with gradients DX and DY"
+  (declare (type air-shader sh)
+           (type u32 tex-param samp-param coords-v2f32 ref-f32 dx-v2f32 dy-v2f32))
+  ;; measured from air.sample_compare_depth_2d_grad.f32 ([AIRSPEC])
+  (let* ((c1 (ais-const-i1 sh 1))
+         (one (ais-const-i32 sh 1))
+         (z2 (ais-const-add sh +ac-null+ +aty-v2i32+ 0 0 0 0))
+         (zf (ais-const-f32 sh 0))
+         (zi (ais-const-i32 sh 0))
+         (v (ais-call sh +ax-sample-compare-2d-grad+ *air-compare-struct-ty* 11
+                      tex-param samp-param one coords-v2f32 ref-f32 dx-v2f32 dy-v2f32
+                      zf c1 z2 zi)))
+    (ais-splat sh (ais-extractval sh +aty-f32+ v 0))))
+
+(defun ais-sample-compare-cube-grad (sh tex-param samp-param coords-v3f32 ref-f32 dx-v3f32 dy-v3f32)
+  "the cube shadow compare of TEX-PARAM at direction COORDS against REF-F32 with gradients DX and DY"
+  (declare (type air-shader sh)
+           (type u32 tex-param samp-param coords-v3f32 ref-f32 dx-v3f32 dy-v3f32))
+  ;; measured from air.sample_compare_depth_cube_grad.f32 ([AIRSPEC])
+  (let* ((one (ais-const-i32 sh 1))
+         (zf (ais-const-f32 sh 0))
+         (zi (ais-const-i32 sh 0))
+         (v (ais-call sh +ax-sample-compare-cube-grad+ *air-compare-struct-ty* 9
+                      tex-param samp-param one coords-v3f32 ref-f32 dx-v3f32 dy-v3f32 zf zi)))
     (ais-splat sh (ais-extractval sh +aty-f32+ v 0))))
 
 (defun ais-kill (sh)
@@ -914,7 +949,9 @@
                    (,+ax-ctz-v4i32+ "air.ctz" "air.ctz.v4i32" :v4i32 (:v4i32 :i1) :call)
                    (,+ax-popcount-v4i32+ "air.popcount" "air.popcount.v4i32" :v4i32 (:v4i32) :call)
                    (,+ax-reverse-bits-v4i32+ "air.reverse_bits" "air.reverse_bits.v4i32" :v4i32 (:v4i32) :call)
-                   (,+ax-sample-compare-cube+ "air.sample_compare_depth_cube" "air.sample_compare_depth_cube.f32" :struct-f32-i8 (:ptr-i32-dev :ptr-i8-const :i32 :v3f32 :f32 :i1 :f32 :f32 :i32) :call)))
+                   (,+ax-sample-compare-cube+ "air.sample_compare_depth_cube" "air.sample_compare_depth_cube.f32" :struct-f32-i8 (:ptr-i32-dev :ptr-i8-const :i32 :v3f32 :f32 :i1 :f32 :f32 :i32) :call)
+                   (,+ax-sample-compare-2d-grad+ "air.sample_compare_depth_2d_grad" "air.sample_compare_depth_2d_grad.f32" :struct-f32-i8 (:ptr-i32-dev :ptr-i8-const :i32 :v2f32 :f32 :v2f32 :v2f32 :f32 :i1 :v2i32 :i32) :call)
+                   (,+ax-sample-compare-cube-grad+ "air.sample_compare_depth_cube_grad" "air.sample_compare_depth_cube_grad.f32" :struct-f32-i8 (:ptr-i32-dev :ptr-i8-const :i32 :v3f32 :f32 :v3f32 :v3f32 :f32 :i32) :call)))
           (name-cases nil) (ret-cases nil) (np-cases nil) (param-cases nil) (emit-ops nil))
       (dolist (s specs)
         (destructuring-bind (id op name ret params class) s
@@ -1527,7 +1564,9 @@
       (let* ((has-tex-struct (if (= (aref (ash-ext-used sh) +ax-read-tex2d-u+) 1) 1 0))
              (has-sample-struct (if (= (aref (ash-ext-used sh) +ax-sample2d-v4f32+) 1) 1 0))
              (has-compare-struct (if (or (= (aref (ash-ext-used sh) +ax-sample-compare2d+) 1)
-                                         (= (aref (ash-ext-used sh) +ax-sample-compare-cube+) 1))
+                                         (= (aref (ash-ext-used sh) +ax-sample-compare-cube+) 1)
+                                         (= (aref (ash-ext-used sh) +ax-sample-compare-2d-grad+) 1)
+                                         (= (aref (ash-ext-used sh) +ax-sample-compare-cube-grad+) 1))
                                      1 0))
              (extra (+ has-tex-struct has-sample-struct has-compare-struct has-ret-struct 2 n-ext)) ; structs?, ret-struct?, entry fn + ptr, n-ext fn types
              (tp (ab-enter-subblock bc +blk-type+ 4))

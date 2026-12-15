@@ -121,6 +121,53 @@
       (unless (and (= vs 1) (= vn 0) (= vouts 1) (>= rgba 1) (> len 0))
         (error "the vertex export did not reach the module")))))
 
+;; f32 arithmetic: v_add_f32, v_mul_f32 and v_sub_f32 each become an AIR f32 operation whose
+;; sources are bitcast from the VGPR bits, with the canonical-NaN selects and the result bitcast
+;; back to the VGPR's bits
+(let* ((sh (isa.air:make-air-shader))
+       (iface (make-shade-iface))
+       (words (make-array 5 :element-type 'u32 :initial-element 0)))
+  (declare (type (simple-array u32 (5)) words))
+  (loop for name in '("V_ADD_F32" "V_MUL_F32" "V_SUB_F32") for at from 0 do
+    (let ((o (find-if (lambda (x)
+                        (and (string= (symbol-name (isa.gcn::gcno-name x)) name)
+                             (string= (symbol-name (isa.gcn::gcno-format x)) "VOP2")))
+                      (isa.gcn::gcn-op-list))))
+      (setf (aref words at) (prog-vop2 (isa.gcn::gcno-opcode o) 0 0 1))))
+  (setf (aref words 3) (logior (ash #x3E 26) (ash 1 12) (ash 0 4) #xF)
+        (aref words 4) (logior 0 (ash 1 8) (ash 2 16) (ash 3 24)))
+  (setf (sif-out-used iface) 1)
+  (shade-iface-output iface 0 (gfx-code shade-slot color) 0)
+  (isa.air::ais-begin-fragment sh iface)
+  (multiple-value-bind (steps n names outs) (program sh words 5)
+    (let ((fadd 0) (fmul 0) (fsub 0) (sel 0) (tof 0) (toi 0) (len 0))
+      (declare (type u32 fadd fmul fsub sel tof toi len))
+      (dotimes (i (isa.air::ash-inst-n sh))
+        (let ((op (aref (isa.air::ash-inst-op sh) i))
+              (ty (aref (isa.air::ash-inst-ty sh) i))
+              (sub (aref (isa.air::ash-inst-sub sh) i)))
+          (cond ((and (= op isa.air::+ai-binop+) (= ty isa.air::+aty-f32+)
+                      (= sub isa.air::+binop-add+))
+                 (incf fadd))
+                ((and (= op isa.air::+ai-binop+) (= ty isa.air::+aty-f32+)
+                      (= sub isa.air::+binop-mul+))
+                 (incf fmul))
+                ((and (= op isa.air::+ai-binop+) (= ty isa.air::+aty-f32+)
+                      (= sub isa.air::+binop-sub+))
+                 (incf fsub))
+                ((and (= op isa.air::+ai-select+) (= ty isa.air::+aty-f32+))
+                 (incf sel))
+                ((and (= op isa.air::+ai-cast+) (= ty isa.air::+aty-f32+))
+                 (incf tof))
+                ((and (= op isa.air::+ai-cast+) (= ty isa.air::+aty-i32+))
+                 (incf toi)))))
+      (setq len (isa.air::ais-finish sh))
+      (format t "f32 steps ~d refused ~d fadd ~d fmul ~d fsub ~d select ~d cast-f32 ~d cast-i32 ~d module ~d~%"
+              steps n fadd fmul fsub sel tof toi len)
+      (unless (and (= steps 3) (= n 0) (= outs 1) (= fadd 1) (= fmul 1) (= fsub 1)
+                   (= sel 16) (= tof 10) (= toi 3) (> len 0))
+        (error "the f32 program did not translate with typed operands")))))
+
 (eval-when (:compile-toplevel :load-toplevel :execute)
 ;; A MUBUF encoder from the ISA's own tables: the format marker and the opcode field come from the
 ;; format, and the decoder checks the result. The fields are positions in the 64-bit instruction, so

@@ -501,6 +501,15 @@
          (mask (ais-const-v4i32 sh 0 0 0 0)))
     (ais-shuffle sh +aty-v4f32+ ins u mask)))
 
+(defun ais-splat-i32 (sh v)
+  "the i32 V in all four lanes of a v4i32"
+  (declare (type air-shader sh) (type u32 v))
+  (let* ((u (ais-undef sh +aty-v4i32+))
+         (z (ais-const-i32 sh 0))
+         (ins (ais-insertelt sh +aty-v4i32+ u v z))
+         (mask (ais-const-v4i32 sh 0 0 0 0)))
+    (ais-shuffle sh +aty-v4i32+ ins u mask)))
+
 (defun ais-swizzle (sh v sel)
   (declare (type air-shader sh) (type u32 v) (type u8 sel))
   (if (= sel #xE4)
@@ -762,6 +771,25 @@
 (defun ais-phi (sh ty v0 b0 v1 b1)
   (declare (type air-shader sh) (type u16 ty) (type u32 v0 b0 v1 b1))
   (ais-emit-inst sh +ai-phi+ ty 0 v0 b0 v1 b1 0 0))
+
+(defun ais-phi-set-v1 (sh phi v1)
+  "set the second incoming value of PHI, for a loop header phi whose back-edge
+   value is known only after its body has been emitted"
+  (declare (type air-shader sh) (type u32 phi v1))
+  (let ((i (- phi 1000)))
+    (declare (type u32 i))
+    (when (and (>= phi 1000) (< i (ash-inst-n sh)) (= (aref (ash-inst-op sh) i) +ai-phi+))
+      (setf (aref (ash-inst-a2 sh) i) v1)))
+  nil)
+
+(defun ais-phi-v0 (sh phi)
+  "the first incoming value of PHI"
+  (declare (type air-shader sh) (type u32 phi))
+  (let ((i (- phi 1000)))
+    (declare (type u32 i))
+    (if (and (>= phi 1000) (< i (ash-inst-n sh)) (= (aref (ash-inst-op sh) i) +ai-phi+))
+        (aref (ash-inst-a0 sh) i)
+        0)))
 
 (defun ais-ret (sh val)
   (declare (type air-shader sh) (type u32 val))

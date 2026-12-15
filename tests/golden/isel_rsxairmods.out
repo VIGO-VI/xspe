@@ -5,4 +5,6 @@ rsxairmods: fragment indexed module 2269 bytes, failures 0, failed 0, mul 1
 rsxairmods: fragment col module 2349 bytes, failures 0, failed 0, calls 2
 rsxairmods: fragment cube module 2461 bytes, failures 0, failed 0, calls 1, tex 1
 rsxairmods: fragment 3d module 2461 bytes, failures 0, failed 0, calls 1, tex 1
+rsxairmods: fragment txp module 2509 bytes, failures 0, failed 0, calls 1, divs 1
+rsxairmods: fragment txd module 2477 bytes, failures 0, failed 0, calls 1
 [exit 0]

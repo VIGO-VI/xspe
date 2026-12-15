@@ -602,6 +602,13 @@
   (declare (type air-shader sh) (type u32 tex-param samp-param coords-v3f32))
   (ais-call sh +ax-sample-cube+ +aty-v4f32+ 3 tex-param samp-param coords-v3f32 0))
 
+(defun ais-sample-grad (sh tex-param samp-param coords-v2f32 dx-v2f32 dy-v2f32)
+  "the 2D texel of TEX-PARAM at COORDS with explicit gradients DX and DY"
+  (declare (type air-shader sh)
+           (type u32 tex-param samp-param coords-v2f32 dx-v2f32 dy-v2f32))
+  (ais-call sh +ax-sample2d-grad+ +aty-v4f32+ 5 tex-param samp-param
+            coords-v2f32 dx-v2f32 dy-v2f32))
+
 (defun ais-sample-bias (sh tex-param samp-param coords-v2f32 bias-f32)
   "the 2D texel of TEX-PARAM at COORDS with the LOD bias BIAS-F32"
   (declare (type air-shader sh) (type u32 tex-param samp-param coords-v2f32 bias-f32))

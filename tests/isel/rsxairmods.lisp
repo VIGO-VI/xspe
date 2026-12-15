@@ -148,3 +148,51 @@
     (when (or (= n 0) (/= (rsr-failures rs) 0) (/= failed 0) (/= calls 1)
               (= (isa.air::ais-tex sh 0) 0))
       (error "rsxairmods: the 3D sample did not translate"))))
+
+;; txp divides the 2D coordinates by w before the sample
+(let* ((rs (make-rsx-air-shade))
+       (address #x7000)
+       (words (isa.rsx::fp-memory-words
+               (list (isa.rsx::fp-assemble 'isa.rsx::txp :dst 0 :tex 0 :attr 0
+                                           :src0 (isa.rsx::fp-src-bits :input 0) :end t)))))
+  (loop for w in words for a from address by 4 do (core:mem-write 32 a w))
+  (setf (rsr-harness rs) 1 (rsk-targets (rsr-key rs)) 1
+        (rsk-shader-control (rsr-key rs)) #x40
+        (aref (rsk-tex-kind (rsr-key rs)) 0) 1
+        (aref (rsk-tex-control (rsr-key rs)) 0) 0)
+  (let* ((sh (rsr-sh rs)) (n (rsx-air-fp-translate rs address))
+         (failed (isa.air::ais-failed sh))
+         (calls (rsxmods-calls sh isa.air::+ax-sample2d-v4f32+))
+         (divs 0))
+    (declare (type u32 divs))
+    (dotimes (j (isa.air::ash-inst-n sh))
+      (when (and (= (aref (isa.air::ash-inst-op sh) j) isa.air::+ai-binop+)
+                 (= (aref (isa.air::ash-inst-sub sh) j) isa.air::+binop-sdiv+)
+                 (= (aref (isa.air::ash-inst-ty sh) j) isa.air::+aty-v2f32+))
+        (setq divs (+ divs 1))))
+    (format t "rsxairmods: fragment txp module ~D bytes, failures ~D, failed ~D, calls ~D, divs ~D~%"
+            n (rsr-failures rs) failed calls divs)
+    (when (or (= n 0) (/= (rsr-failures rs) 0) (/= failed 0) (/= calls 1) (/= divs 1))
+      (error "rsxairmods: the txp sample did not translate"))))
+
+;; txd samples a 2D unit with explicit gradients from sources 1 and 2
+(let* ((rs (make-rsx-air-shade))
+       (address #x8000)
+       (words (isa.rsx::fp-memory-words
+               (list (isa.rsx::fp-assemble 'isa.rsx::txd :dst 0 :tex 0 :attr 0
+                                           :src0 (isa.rsx::fp-src-bits :input 0)
+                                           :src1 (isa.rsx::fp-src-bits :input 0)
+                                           :src2 (isa.rsx::fp-src-bits :input 0)
+                                           :end t)))))
+  (loop for w in words for a from address by 4 do (core:mem-write 32 a w))
+  (setf (rsr-harness rs) 1 (rsk-targets (rsr-key rs)) 1
+        (rsk-shader-control (rsr-key rs)) #x40
+        (aref (rsk-tex-kind (rsr-key rs)) 0) 1
+        (aref (rsk-tex-control (rsr-key rs)) 0) 0)
+  (let* ((sh (rsr-sh rs)) (n (rsx-air-fp-translate rs address))
+         (failed (isa.air::ais-failed sh))
+         (calls (rsxmods-calls sh isa.air::+ax-sample2d-grad+)))
+    (format t "rsxairmods: fragment txd module ~D bytes, failures ~D, failed ~D, calls ~D~%"
+            n (rsr-failures rs) failed calls)
+    (when (or (= n 0) (/= (rsr-failures rs) 0) (/= failed 0) (/= calls 1))
+      (error "rsxairmods: the txd sample did not translate"))))

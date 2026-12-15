@@ -27,6 +27,7 @@ cgt [16000] (%1 "OpSGreaterThan" (:REG ISA.SPU::RA) (:REG ISA.SPU::RB)) (%2 "OpS
 cgti [16000] (%1 "OpSGreaterThan" (:REG ISA.SPU::RA) (VSPLAT 32 (WRAP 32 (SEXT 10 ISA.SPU::I10)))) (%2 "OpSelect" %1 4294967295 0) verified 16/16
 clgt [16000] (%1 "OpUGreaterThan" (:REG ISA.SPU::RA) (:REG ISA.SPU::RB)) (%2 "OpSelect" %1 4294967295 0) verified 16/16
 clgti [16000] (%1 "OpUGreaterThan" (:REG ISA.SPU::RA) (VSPLAT 32 (WRAP 32 (SEXT 10 ISA.SPU::I10)))) (%2 "OpSelect" %1 4294967295 0) verified 16/16
-spu: 62 32-bit lane maps, 29 covered by SPIR-V operations
-not covered: cgx bgx mpy mpyi mpya mpyh mpys mpyhh mpyhha mpyhhau clz xshw shl rot roti rotm rotma fa fs fm fma fms fnms frest frsqest fceq fcgt fcmeq fcmgt cflts cfltu csflt cuflt
+fceq [64012] (%1 "OpBitFieldUExtract" (:REG ISA.SPU::RA) 23 8) (%2 "OpIEqual" %1 0) (%3 "OpSelect" %2 0 (:REG ISA.SPU::RA)) (%4 "OpBitFieldUExtract" (:REG ISA.SPU::RB) 23 8) (%5 "OpIEqual" %4 0) (%6 "OpSelect" %5 0 (:REG ISA.SPU::RB)) (%7 "OpIEqual" %3 %6) (%8 "OpSelect" %7 4294967295 0) verified 16/16
+spu: 62 32-bit lane maps, 30 covered by SPIR-V operations
+not covered: cgx bgx mpy mpyi mpya mpyh mpys mpyhh mpyhha mpyhhau clz xshw shl rot roti rotm rotma fa fs fm fma fms fnms frest frsqest fcgt fcmeq fcmgt cflts cfltu csflt cuflt
 [exit 0]

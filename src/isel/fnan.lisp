@@ -108,6 +108,71 @@
                  (same nan (list `(fquiet ,fmt ,a) `(wrap ,w (fquiet ,fmt ,a))))
                  t)))))
 
+  (defun fp-any-of (tests then else)
+    "nested choices: THEN where any of TESTS (forms of operands' bits) holds, else ELSE"
+    (if (null tests)
+        else
+        (list 'if (first tests) then (fp-any-of (rest tests) then else))))
+
+  (defun fp-all-of (tests then else)
+    "nested choices: THEN where every TEST holds, else ELSE"
+    (if (null tests)
+        then
+        (list 'if (first tests) (fp-all-of (rest tests) then else) else)))
+
+  (defun fp-default-nan-body (isa body)
+    "BODY, a float primitive (fadd fsub fmul fdiv fsqrt) in a format whose ISA float mode declares
+     :nan-rule :default, as the explicit rule: the mode's default NaN where an operand is a NaN or the
+     operation is invalid, else the primitive. The condition reads the operands' bits only, so a proof
+     never reads a host result where it is a NaN. Nested choices keep every test a bit comparison.
+     BODY itself for another form or mode, or with a float operation nested in an operand (whose own
+     NaN result the rule would have to repair first)."
+    (let* ((rule (and isa (float-mode-key isa :nan-rule)))
+           (op (and (consp body) (car body)))
+           (fmt (and (consp body) (second body))))
+      (if (not (and (eq rule :default)
+                    (member op '(fadd fsub fmul fdiv fsqrt))
+                    (member fmt '(:f32 :f64))
+                    (= (length body) (if (eq op 'fsqrt) 4 5))
+                    (keywordp (third body))))
+          body
+          (let* ((args (cdddr body))
+                 (q (float-mode-default-nan isa fmt)))
+            (if (null q)
+                body
+                (let* ((bits (fp-fmt-bits fmt))
+                       (mag (first bits)) (inf (second bits)) (sign (1+ mag))
+                       (a (first args)) (b (second args)))
+                  (flet ((nan? (v) `(> (logand ,v ,mag) ,inf))
+                         (inf? (v) `(= (logand ,v ,mag) ,inf))
+                         (zero? (v) `(= (logand ,v ,mag) 0))
+                         (opposite (x y) `(/= (logand (logxor ,x ,y) ,sign) 0))
+                         (same (x y) `(= (logand (logxor ,x ,y) ,sign) 0))
+                         (arith? (x)
+                           (and (consp x)
+                                (member (car x) '(fadd fsub fmul fdiv fsqrt fround-int ffma
+                                                  int-to-f fcvt fcvt-to-int fdaz fftz)))))
+                    (if (some #'arith? args)
+                        body
+                        (let ((invalid
+                                (case op
+                                  (fadd (fp-all-of (list (inf? a) (inf? b) (opposite a b)) q body))
+                                  (fsub (fp-all-of (list (inf? a) (inf? b) (same a b)) q body))
+                                  (fmul (list 'if (inf? a)
+                                              (list 'if (zero? b) q body)
+                                              (list 'if (zero? a)
+                                                    (list 'if (inf? b) q body)
+                                                    body)))
+                                  (fdiv (list 'if (zero? a)
+                                              (list 'if (zero? b) q body)
+                                              (list 'if (inf? a)
+                                                    (list 'if (inf? b) q body)
+                                                    body)))
+                                  (fsqrt (fp-all-of (list `(= (logand ,a ,sign) ,sign)
+                                                          `(/= (logand ,a ,mag) 0))
+                                                    q body)))))
+                          (fp-any-of (mapcar #'nan? args) q invalid))))))))))
+
   (defun fp-mode-nan-alternatives (expr)
     "a guest's binary32 or binary64 operation (if NAN-TEST NAN-ARM OP) whose float mode (*PROVE-ISA*'s,
      DEFFLOAT-MODE) declares the :snan-first NaN rule and a default NaN, as the host's exact tile value

@@ -52,5 +52,13 @@
       (when value
         (let* ((sources (gcn-collect-sources value nil))
                (params (loop for i from 0 below (length sources) collect (intern (format nil "S~D" i) :isel)))
-               (body (sublis (mapcar #'cons sources params) value :test #'equal)))
-          (values params body sources (gcn-lane-kind body)))))))
+               (body (sublis (mapcar #'cons sources params) value :test #'equal))
+               (kind (gcn-lane-kind body))
+               ;; the four base f32 arithmetic ops whose described body is one core primitive:
+               ;; their NaN rule is GCN's declared default (src/isa/gcn/fpmode.lisp)
+               (body (if (member (isa.gcn:gcns-name sem)
+                                 '(isa.gcn::v_add_f32 isa.gcn::v_sub_f32
+                                   isa.gcn::v_subrev_f32 isa.gcn::v_mul_f32))
+                         (fp-default-nan-body 'isa.gcn::gcn body)
+                         body)))
+          (values params body sources kind))))))

@@ -14,6 +14,7 @@ Revision 1.3, December 2013 [AMDCI] (pinned in `cpmfile.json` as
 | `gen/enc.lisp` | 18 formats (SOP2 SOPK SOP1 SOPC SOPP SMRD VOP2 VOP1 VOPC VOP3a VOP3b VINTRP DS MUBUF MTBUF MIMG EXP FLAT): fields and ENCODING; 790 opcodes with the guide's description (generated) |
 | `gen/unread.lisp` | `*gcn-unread*`: what is not read, with why (generated) |
 | `sem.lisp` | `defgcnsem` / `defgcnsem-hand`, lane and wave/memory/DS/image/interp primitives, and hand-written semantics completing all 879 opcodes (100%) |
+| `fpmode.lisp` | GCN's float mode declared (`src/core/fmode.lisp`): the canonical NaN `:nan-rule :default`, `:default-nan :core` |
 | `gen/sem.lisp` | 279 opcodes' semantics read from the guide's descriptions by `tools/gcngen/sem.c` (generated) |
 | `decode.lisp` | `gcn-decode`, `gcn-insn-size`, `gcn-say-op`: formats by their ENCODING, the widest first |
 

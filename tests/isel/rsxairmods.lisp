@@ -815,3 +815,57 @@
     (when (or (= n 0) (/= (rsr-failures rs) 0) (/= failed 0) (/= condbrs 3)
               (/= brs 4) (/= phis 5))
       (error "rsxairmods: two BRKs did not translate"))))
+
+;; a conditional RET joins the normal end at a function exit phi
+(let* ((rs (make-rsx-air-shade))
+       (address #x1E000)
+       (words (isa.rsx::fp-memory-words
+               (list (isa.rsx::fp-assemble 'isa.rsx::mov :dst 1 :setcc t :ccm 0
+                                           :src0 (isa.rsx::fp-src-bits :input 0))
+                     (isa.rsx::fp-assemble 'isa.rsx::ret :cond "gt" :csw "x")
+                     (isa.rsx::fp-assemble 'isa.rsx::mov :dst 0 :attr 1
+                                           :src0 (isa.rsx::fp-src-bits :input 0))
+                     (isa.rsx::fp-assemble 'isa.rsx::nop :end t)))))
+  (loop for w in words for a from address by 4 do (core:mem-write 32 a w))
+  (setf (rsr-harness rs) 1 (rsk-targets (rsr-key rs)) 1
+        (rsk-shader-control (rsr-key rs)) #x40)
+  (let* ((sh (rsr-sh rs)) (n (rsx-air-fp-translate rs address))
+         (failed (isa.air::ais-failed sh)) (condbrs 0) (brs 0) (phis 0))
+    (declare (type u32 condbrs brs phis))
+    (dotimes (j (isa.air::ash-inst-n sh))
+      (let ((op (aref (isa.air::ash-inst-op sh) j)))
+        (when (= op isa.air::+ai-condbr+) (setq condbrs (+ condbrs 1)))
+        (when (= op isa.air::+ai-br+) (setq brs (+ brs 1)))
+        (when (= op isa.air::+ai-phi+) (setq phis (+ phis 1)))))
+    (format t "rsxairmods: fragment ret module ~D bytes, failures ~D, failed ~D, condbrs ~D, brs ~D, phis ~D~%"
+            n (rsr-failures rs) failed condbrs brs phis)
+    (when (or (= n 0) (/= (rsr-failures rs) 0) (/= failed 0) (/= condbrs 1)
+              (/= brs 2) (/= phis 1))
+      (error "rsxairmods: the RET did not translate"))))
+
+;; an unconditional RET in a loop body closes the loop path and returns from the function
+(let* ((rs (make-rsx-air-shade))
+       (address #x1F000)
+       (words (isa.rsx::fp-memory-words
+               (list (isa.rsx::fp-assemble 'isa.rsx::loop :count 2 :start 0 :step 0 :endo 4
+                                           :cond "lt eq gt")
+                     (isa.rsx::fp-assemble 'isa.rsx::ret :cond "lt eq gt")
+                     (isa.rsx::fp-assemble 'isa.rsx::nop)
+                     (isa.rsx::fp-assemble 'isa.rsx::nop)
+                     (isa.rsx::fp-assemble 'isa.rsx::nop :end t)))))
+  (loop for w in words for a from address by 4 do (core:mem-write 32 a w))
+  (setf (rsr-harness rs) 1 (rsk-targets (rsr-key rs)) 1
+        (rsk-shader-control (rsr-key rs)) #x40)
+  (let* ((sh (rsr-sh rs)) (n (rsx-air-fp-translate rs address))
+         (failed (isa.air::ais-failed sh)) (condbrs 0) (brs 0) (phis 0))
+    (declare (type u32 condbrs brs phis))
+    (dotimes (j (isa.air::ash-inst-n sh))
+      (let ((op (aref (isa.air::ash-inst-op sh) j)))
+        (when (= op isa.air::+ai-condbr+) (setq condbrs (+ condbrs 1)))
+        (when (= op isa.air::+ai-br+) (setq brs (+ brs 1)))
+        (when (= op isa.air::+ai-phi+) (setq phis (+ phis 1)))))
+    (format t "rsxairmods: fragment loop ret module ~D bytes, failures ~D, failed ~D, condbrs ~D, brs ~D, phis ~D~%"
+            n (rsr-failures rs) failed condbrs brs phis)
+    (when (or (= n 0) (/= (rsr-failures rs) 0) (/= failed 0) (/= condbrs 0)
+              (/= brs 3) (/= phis 2))
+      (error "rsxairmods: the RET in a loop did not translate"))))

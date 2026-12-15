@@ -1,0 +1,81 @@
+;;;; usseair_val.lisp - USSE test programs translated to AIR MTLB (isel_ussair_val).
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; The vertex and two fragment programs of tests/sys/vita/gxm.s, as
+;;;; tests/isel/usseair_prog.lisp encodes them, written as MTLB libraries for
+;;;; the common offline and device validation script (airval.cmake).
+
+(in-package :isel)
+
+(defvar *air-val-out-dir* nil "When bound to a directory path, write MTLB libraries there.")
+
+(defun airval-save (name sh n)
+  (declare (type isa.air:air-shader sh) (type u32 n))
+  (unless (and *air-val-out-dir* (> n 0) (= (isa.air::ais-failed sh) 0))
+    (error "usseair_val: ~A did not finish" name))
+  (let ((buf (isa.air::air-mtlb-bytes (isa.air::ash-mtlb sh))))
+    (with-open-file (f (concatenate 'string *air-val-out-dir* "/" name ".metallib")
+                       :direction :output :if-exists :supersede
+                       :element-type '(unsigned-byte 8))
+      (dotimes (i n) (write-byte (aref buf i) f))))
+  (format t "usseair_val: ~A ~D bytes~%" name n))
+
+(defun usseval-put (at w)
+  (declare (type u32 at) (type (unsigned-byte 64) w))
+  (core:mem-write 64 at w :le)
+  nil)
+
+;;; vertex program: O0 = x, O1 = y, O2 = z, O3 = w, one word each
+(let* ((sh (isa.air:make-air-shader))
+       (iface (make-shade-iface))
+       (at #x100)
+       (len 0))
+  (setf (sif-out-used iface) 1)
+  (shade-iface-output iface 0 (gfx-code shade-slot position) 0)
+  (isa.air::ais-begin-vertex sh iface)
+  (usseval-put at #x3800052183000000)
+  (usseval-put (+ at 8) #x3802052181040000)
+  (usseval-put (+ at 16) #x3802052182040040)
+  (usseval-put (+ at 24) #x3800052183080080)
+  (setq len (usseair-program sh at 4 0 0))
+  (unless (and (= *usseair-steps* 4) (= *usseair-refused* 0) (= *usseair-why* 0)
+               (> len 0))
+    (error "usseair_val: the vertex program did not translate"))
+  (airval-save "vs" sh len))
+
+;;; fragment program that reads the pixel colour and writes the parameter bank
+(let* ((sh (isa.air:make-air-shader))
+       (iface (make-shade-iface))
+       (at #x300)
+       (len 0))
+  (setf (sif-out-used iface) 1
+        (sif-reads-color iface) 1)
+  (shade-iface-output iface 0 (gfx-code shade-slot color) 0)
+  (isa.air::ais-begin-fragment sh iface)
+  (usseval-put at #x3800052241000040)
+  (usseval-put (+ at 8) #x3800052242000000)
+  (usseval-put (+ at 16) #x3800052241040000)
+  (usseval-put (+ at 24) #x3800052242040040)
+  (setq len (usseair-program sh at 4 1 0))
+  (unless (and (= *usseair-steps* 4) (= *usseair-refused* 0) (= *usseair-why* 0)
+               (> len 0))
+    (error "usseair_val: the colour fragment did not translate"))
+  (airval-save "fs" sh len))
+
+;;; fragment program with four literal writes
+(let* ((sh (isa.air:make-air-shader))
+       (iface (make-shade-iface))
+       (at #x200)
+       (len 0))
+  (setf (sif-out-used iface) 1)
+  (shade-iface-output iface 0 (gfx-code shade-slot color) 0)
+  (isa.air::ais-begin-fragment sh iface)
+  (usseval-put at #xFC20F1C200000000)
+  (usseval-put (+ at 8) #xFC20F18200208081)
+  (usseval-put (+ at 16) #xFC20F14200408081)
+  (usseval-put (+ at 24) #xFC20F1C200600000)
+  (setq len (usseair-program sh at 4 1 0))
+  (unless (and (= *usseair-steps* 4) (= *usseair-refused* 0) (= *usseair-why* 0)
+               (> len 0))
+    (error "usseair_val: the literal fragment did not translate"))
+  (airval-save "fslit" sh len))

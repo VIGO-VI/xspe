@@ -100,6 +100,9 @@ shadow cube txl (32,16) 00000000
 commands 22 32
 draws 22 22
 shadow cube txp (32,16) 00000000
+commands 23 32
+draws 23 23
+shadow cube un (32,16) 00000000
 image cache made=34 retired=8
 sampler same 1
 sampler cache made=61 hits=1 retired=1

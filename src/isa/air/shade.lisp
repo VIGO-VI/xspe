@@ -795,6 +795,11 @@
   (declare (type air-shader sh) (type u32 val))
   (ais-emit-inst sh +ai-ret+ +aty-void+ 0 val 0 0 0 0 0))
 
+(defun ais-unreachable (sh)
+  "terminate a block that no path reaches"
+  (declare (type air-shader sh))
+  (ais-emit-inst sh +ai-unreachable+ +aty-void+ 0 0 0 0 0 0 0))
+
 (defun ais-in (sh slot) (aref (ash-in-handle sh) slot))
 (defun ais-tex (sh u) (aref (ash-tex-handle sh) u))
 (defun ais-samp (sh u) (aref (ash-samp-handle sh) u))

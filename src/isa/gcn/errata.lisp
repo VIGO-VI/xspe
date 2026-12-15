@@ -14,3 +14,12 @@
 ;; generated file read the leading D.u as a D write of SCC (G-15).
 (defgcnsem-hand s_cmpk_le_u32 32 "G-15: the guide's 'D.u = SCC = ...' is a compare, not a D write"
   (gcn-set-scc (b2i (<= (gcn-d) (gcn-simm16)))))
+
+;; VOP2 7 / VOP3a 263: "D.f = S0.f * S1.f (DX9 rules, 0.0*x = 0.0)" ([AMDCI] 13).
+;; The generated body is a bare fmul, which misses the zero rule.
+(defgcnsem-hand v_mul_legacy_f32 32 "DX9 rule: 0.0*x = 0.0 ([AMDCI] 13 VOP2 7 / VOP3a 263)"
+  (gcn-d (if (fzero-p :f32 (gcn-s 0))
+             (fconst :f32 0)
+             (if (fzero-p :f32 (gcn-s 1))
+                 (fconst :f32 0)
+                 (fmul :f32 :rne (gcn-s 0) (gcn-s 1))))))

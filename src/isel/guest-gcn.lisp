@@ -45,6 +45,13 @@
     "the lane kind of BODY: :f32 when it reads a float primitive, else :u32"
     (if (gpu-float-form-p body) :f32 :u32))
 
+  (defun gcn-default-nan-tree (body)
+    "BODY with each core float primitive in a default-NaN ISA wrapped by FP-DEFAULT-NAN-BODY"
+    (cond ((atom body) body)
+          ((eq (car body) 'quote) body)
+          (t (let ((form (cons (car body) (mapcar #'gcn-default-nan-tree (cdr body)))))
+               (fp-default-nan-body 'isa.gcn::gcn form)))))
+
   (defun gcn-lane-map (sem)
     "-> lane params, the lane body, the source forms and the lane kind of SEM's (GCN-D V) write,
      or nil when it has no value write"
@@ -54,11 +61,13 @@
                (params (loop for i from 0 below (length sources) collect (intern (format nil "S~D" i) :isel)))
                (body (sublis (mapcar #'cons sources params) value :test #'equal))
                (kind (gcn-lane-kind body))
-               ;; the four base f32 arithmetic ops whose described body is one core primitive:
+               ;; the covered f32 ops whose described body reads core float primitives:
                ;; their NaN rule is GCN's declared default (src/isa/gcn/fpmode.lisp)
                (body (if (member (isa.gcn:gcns-name sem)
                                  '(isa.gcn::v_add_f32 isa.gcn::v_sub_f32
-                                   isa.gcn::v_subrev_f32 isa.gcn::v_mul_f32))
-                         (fp-default-nan-body 'isa.gcn::gcn body)
+                                   isa.gcn::v_subrev_f32 isa.gcn::v_mul_f32
+                                   isa.gcn::v_trunc_f32 isa.gcn::v_rndne_f32
+                                   isa.gcn::v_mul_legacy_f32))
+                         (gcn-default-nan-tree body)
                          body)))
           (values params body sources kind))))))

@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+cmake_minimum_required(VERSION 3.28)
 # Differential GPU test of the RSX/USSE AIR translation: tests/isel/rsxgpu.lisp
 # or ussegpu.lisp with *GPU-AIR* set (ctil --eval) writes the cases and MTLB
 # libraries, airgpurun.m runs them on the Metal device and compares with the

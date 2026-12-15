@@ -8,9 +8,9 @@
 ;;;; SSA value ids in this file's record, not the builder's memory: AIR's
 ;;;; builder has 64 temps and the RSX has four banks of 128 registers.
 ;;;;
-;;;; Fragment programs lower their IFE branches to AIR blocks with merged
-;;;; register phis and their KIL to discard. Loops, calls and returns are
-;;;; still refused by name.
+;;;; Fragment programs lower their IFE branches and LOOP or REP bodies to AIR
+;;;; blocks with merged register phis and their KIL to discard. Calls and
+;;;; returns are still refused by name.
 ;;;; A half register lowers through its own f32 bank, where every finite value
 ;;;; and infinity a half write stores is exactly the f16 it would hold (a NaN
 ;;;; payload can differ). A register used both as R and as H needs the packed
@@ -39,19 +39,37 @@
      :type (simple-array (unsigned-byte 8) (48)))
     (ccb (make-array 128 :element-type '(unsigned-byte 32) :initial-element 0)
      :type (simple-array (unsigned-byte 32) (128)))
-    ;; saved register banks for nested IFE arms, per nesting depth (8 x 128)
-    (if-r (make-array 1024 :element-type '(unsigned-byte 32) :initial-element 0)
-     :type (simple-array (unsigned-byte 32) (1024)))
-    (if-h (make-array 1024 :element-type '(unsigned-byte 32) :initial-element 0)
-     :type (simple-array (unsigned-byte 32) (1024)))
-    (if-ccb (make-array 1024 :element-type '(unsigned-byte 32) :initial-element 0)
-     :type (simple-array (unsigned-byte 32) (1024)))
-    (then-r (make-array 1024 :element-type '(unsigned-byte 32) :initial-element 0)
-     :type (simple-array (unsigned-byte 32) (1024)))
-    (then-h (make-array 1024 :element-type '(unsigned-byte 32) :initial-element 0)
-     :type (simple-array (unsigned-byte 32) (1024)))
-    (then-ccb (make-array 1024 :element-type '(unsigned-byte 32) :initial-element 0)
-     :type (simple-array (unsigned-byte 32) (1024)))
+    ;; saved register banks for IFE arms, per IFE depth plus loop depth (16 x 128)
+    (if-r (make-array 2048 :element-type '(unsigned-byte 32) :initial-element 0)
+     :type (simple-array (unsigned-byte 32) (2048)))
+    (if-h (make-array 2048 :element-type '(unsigned-byte 32) :initial-element 0)
+     :type (simple-array (unsigned-byte 32) (2048)))
+    (if-ccb (make-array 2048 :element-type '(unsigned-byte 32) :initial-element 0)
+     :type (simple-array (unsigned-byte 32) (2048)))
+    (then-r (make-array 2048 :element-type '(unsigned-byte 32) :initial-element 0)
+     :type (simple-array (unsigned-byte 32) (2048)))
+    (then-h (make-array 2048 :element-type '(unsigned-byte 32) :initial-element 0)
+     :type (simple-array (unsigned-byte 32) (2048)))
+    (then-ccb (make-array 2048 :element-type '(unsigned-byte 32) :initial-element 0)
+     :type (simple-array (unsigned-byte 32) (2048)))
+    ;; the registers a loop body writes, and the loop header phi of each written entry
+    (loop-wrote-r (make-array 512 :element-type '(unsigned-byte 8) :initial-element 0)
+     :type (simple-array (unsigned-byte 8) (512)))
+    (loop-wrote-h (make-array 512 :element-type '(unsigned-byte 8) :initial-element 0)
+     :type (simple-array (unsigned-byte 8) (512)))
+    (loop-wrote-ccb (make-array 512 :element-type '(unsigned-byte 8) :initial-element 0)
+     :type (simple-array (unsigned-byte 8) (512)))
+    (loop-phi-r (make-array 512 :element-type '(unsigned-byte 32) :initial-element 0)
+     :type (simple-array (unsigned-byte 32) (512)))
+    (loop-phi-h (make-array 512 :element-type '(unsigned-byte 32) :initial-element 0)
+     :type (simple-array (unsigned-byte 32) (512)))
+    (loop-phi-ccb (make-array 512 :element-type '(unsigned-byte 32) :initial-element 0)
+     :type (simple-array (unsigned-byte 32) (512)))
+    (loop-index (make-array 4 :element-type '(unsigned-byte 32) :initial-element 0)
+     :type (simple-array (unsigned-byte 32) (4)))
+    (scan-loop-end (make-array 4 :element-type '(unsigned-byte 32) :initial-element 0)
+     :type (simple-array (unsigned-byte 32) (4)))
+    (loops 0 :type u32)
     (o (make-array 16 :element-type '(unsigned-byte 32) :initial-element 0)
      :type (simple-array (unsigned-byte 32) (16)))
     (a 0 :type u32) (cc 0 :type u32) (v 0 :type u32)
@@ -185,8 +203,8 @@
     (and (>= kind *rsx-air-k-sbra*) (<= kind *rsx-air-k-sclb*)))
 
   (defun rsx-air-fp-control-p (kind)
-    "KIND is a fragment program's control that the slot walker refuses (IFE and
-     KIL are lowered by RSX-AIR-FP-RANGE before they become instructions)"
+    "KIND is a fragment program's control that the slot walker refuses (IFE, KIL,
+     LOOP and REP are lowered by RSX-AIR-FP-RANGE before they become instructions)"
     (declare (type u32 kind))
     (and (>= kind *rsx-air-k-cal*) (<= kind *rsx-air-k-ret*)))
 
@@ -476,8 +494,8 @@
       (setf (rsr-a rs) z (rsr-cc rs) z (rsr-v rs) z)))
 
   (defun rsx-air-fp-input-index (insn)
-    "the fragment input location a named source reads: ATTR, or 4 + AREG when IDX asks for a
-     texture input (the loop index is 0 in this straight-line slice)"
+    "the fragment input location a named source reads: ATTR, or 4 + AREG when IDX
+     asks for a texture input (an IDX source in a loop uses RSX-AIR-FP-INDEXED-INPUT)"
     (declare (type (unsigned-byte 128) insn))
     (if (= (ldb (byte 1 30) insn) 1)
         (+ 4 (ldb (byte 11 19) insn))
@@ -503,13 +521,42 @@
     (declare (type rsx-air-shade rs) (type u32 n))
     (if (and (< n 48) (= (aref (rsr-r-use rs) n) 3)) 1 0))
 
+  (defun rsx-air-fp-mark-writes (rs depth from to)
+    "mark in DEPTH's table the R, H and condition entries the slots FROM up to TO
+     write, so a loop header can carry each one in a phi"
+    (declare (type rsx-air-shade rs) (type u32 depth from to))
+    (let ((s from) (address (rsr-address rs)) (off (* depth 128)))
+      (declare (type u32 s off))
+      (dotimes (i 128)
+        (setf (aref (rsr-loop-wrote-r rs) (+ off i)) 0
+              (aref (rsr-loop-wrote-h rs) (+ off i)) 0
+              (aref (rsr-loop-wrote-ccb rs) (+ off i)) 0))
+      (loop
+        (when (or (>= s to) (>= s 1023)) (return))
+        (let* ((insn (isa.rsx:fp-fetch address s))
+               (c (isa.rsx:fp-has-constant insn))
+               (i (isa.rsx:fp-decode insn)))
+          (when (>= i 0)
+            (let ((kind (rsx-air-fp-kind-of i)))
+              (unless (or (rsx-air-fp-control-p kind)
+                          (= kind *rsx-air-k-nop*)
+                          (= kind *rsx-air-k-fenct*)
+                          (= kind *rsx-air-k-fencb*))
+                (when (= (ldb (byte 1 126) insn) 0)
+                  (if (= (ldb (byte 1 103) insn) 1)
+                      (setf (aref (rsr-loop-wrote-h rs) (+ off (ldb (byte 6 97) insn))) 1)
+                      (setf (aref (rsr-loop-wrote-r rs) (+ off (ldb (byte 6 97) insn))) 1)))
+                (when (= (ldb (byte 1 104) insn) 1)
+                  (setf (aref (rsr-loop-wrote-ccb rs) (+ off (ldb (byte 1 94) insn))) 1)))))
+          (setq s (+ s 1 c))))))
+
   (defun rsx-air-fp-scan (rs address)
     "the fragment program's length, the slots of its constants, the inputs it reads and how each R
      register is used (R, half, or both)"
     (declare (type rsx-air-shade rs) (type u32 address))
     (let ((s 0) (key (rsr-key rs)))
       (declare (type u32 s))
-      (setf (rsr-const-count rs) 0 (rsr-in-used rs) 0)
+      (setf (rsr-const-count rs) 0 (rsr-in-used rs) 0 (rsr-loops rs) 0)
       (dotimes (i 48) (setf (aref (rsr-r-use rs) i) 0))
       ;; what the epilogue reads: one colour register per target (R0, R2, R3, R4), and R1 for depth
       (when (logtest (rsk-shader-control key) #x40)
@@ -520,6 +567,10 @@
         (rsx-air-note-use rs 1 0))
       (loop
         (when (>= s 1023) (return))
+        (loop
+          (when (= (rsr-loops rs) 0) (return))
+          (when (< s (aref (rsr-scan-loop-end rs) (- (rsr-loops rs) 1))) (return))
+          (setf (rsr-loops rs) (- (rsr-loops rs) 1)))
         (let* ((insn (isa.rsx:fp-fetch address s)) (c (isa.rsx:fp-has-constant insn)))
           (when (and (= c 1) (< (rsr-const-count rs) 252))
             (setf (aref (rsr-const-slot rs) (rsr-const-count rs)) (+ s 1)
@@ -529,12 +580,19 @@
             (let* ((operand (ldb (byte 18 (case k (0 64) (1 32) (otherwise 0))) insn))
                    (type (ldb (byte 2 0) operand)))
               (when (= type 1)
-                (let ((i (rsx-air-fp-input-index insn)))
-                  (when (< i 15)
-                    (let ((slot (rsx-air-fp-slot i)))
-                      (when (< slot 31)
-                        (setf (rsr-in-used rs)
-                              (logior (rsr-in-used rs) (ash 1 slot))))))))))
+                (if (and (= (ldb (byte 1 30) insn) 1) (> (rsr-loops rs) 0))
+                    ;; an indexed input can name any of TEX0..9 when a loop selects it
+                    (dotimes (k 10)
+                      (let ((slot (rsx-air-fp-slot (+ 4 k))))
+                        (when (< slot 31)
+                          (setf (rsr-in-used rs)
+                                (logior (rsr-in-used rs) (ash 1 slot))))))
+                    (let ((i (rsx-air-fp-input-index insn)))
+                      (when (< i 15)
+                        (let ((slot (rsx-air-fp-slot i)))
+                          (when (< slot 31)
+                            (setf (rsr-in-used rs)
+                                  (logior (rsr-in-used rs) (ash 1 slot)))))))))))
           ;; each temporary source and the destination, as R or as a half register
           (let ((op (isa.rsx::fp-opcode insn)))
             (unless (isa.rsx::fp-flow-p op)
@@ -548,6 +606,11 @@
           (let ((i (isa.rsx:fp-decode insn)))
             (when (>= i 0)
               (let ((kind (rsx-air-fp-kind-of i)))
+                (when (or (= kind *rsx-air-k-loop*) (= kind *rsx-air-k-rep*))
+                  (let ((end (ash (ldb (byte 32 0) insn) -2)))
+                    (when (< (rsr-loops rs) 4)
+                      (setf (aref (rsr-scan-loop-end rs) (rsr-loops rs)) end)
+                      (setf (rsr-loops rs) (+ (rsr-loops rs) 1)))))
                 (when (or (= kind *rsx-air-k-tex*) (= kind *rsx-air-k-txp*) (= kind *rsx-air-k-txd*)
                           (= kind *rsx-air-k-txb*) (= kind *rsx-air-k-txl*))
                   (let* ((unit (ldb (byte 4 113) insn))
@@ -559,8 +622,29 @@
                           (aref (sif-sampler-flags iface) unit) (rsx-air-kind-flags tk)))))))
           (setq s (+ s 1 c))
           (when (= (ldb (byte 1 96) insn) 1) (return))))
-      (setf (rsr-length rs) s)
+      (setf (rsr-length rs) s (rsr-loops rs) 0)
       nil))
+
+  (defun rsx-air-fp-indexed-input (rs insn)
+    "the vec4 an IDX source reads: TEX0..9 selected by the innermost loop index"
+    (declare (type rsx-air-shade rs) (type (unsigned-byte 128) insn))
+    (let* ((sh (rsr-sh rs)) (l (rsr-loops rs)))
+      (if (= l 0)
+          (let* ((i (+ 4 (ldb (byte 11 19) insn))) (slot (rsx-air-fp-slot i)))
+            (if (< slot 31) (isa.air::ais-in sh slot) (isa.air::ais-const-v4f32 sh 0 0 0 1)))
+          (let* ((idx (aref (rsr-loop-index rs) (- l 1)))
+                 (sum (isa.air::ais-binop sh isa.air::+aty-i32+ isa.air::+binop-add+ idx
+                                          (isa.air::ais-const-i32 sh (ldb (byte 11 19) insn))))
+                 (sv (isa.air::ais-splat-i32 sh sum))
+                 (v (isa.air::ais-const-v4f32 sh 0 0 0 1)))
+            (declare (type u32 idx sum sv v))
+            (dotimes (k 10 v)
+              (let* ((kv (isa.air::ais-const-v4i32 sh k k k k))
+                     (c (isa.air::ais-icmp sh isa.air::+aty-v4i1+ isa.air::+icmp-eq+ sv kv))
+                     (slot (rsx-air-fp-slot (+ 4 k)))
+                     (in (if (< slot 31) (isa.air::ais-in sh slot)
+                             (isa.air::ais-const-v4f32 sh 0 0 0 1))))
+                (setq v (isa.air::ais-select sh isa.air::+aty-v4f32+ c in v))))))))
 
   (defun rsx-air-fp-src (rs insn k)
     "source K of the FP instruction INSN as a v4 id, or 0 when a named input is not supported"
@@ -580,26 +664,37 @@
         (return-from rsx-air-fp-src 0))
       (when (and (= type 0) (= fp16 1) (= prec 1)) (setq prec 0))
       ;; input 14 is the SSA input and has no AIR fragment parameter; 15 and above are zero
-      (when (and (= type 1) (= (rsx-air-fp-input-index insn) 14))
+      (when (and (= type 1) (/= (ldb (byte 1 30) insn) 1)
+                 (= (rsx-air-fp-input-index insn) 14))
         (incf (rsr-failures rs))
         (incf *rsx-air-fail-src*)
         (return-from rsx-air-fp-src 0))
       (let* ((raw (case type
                     (0 (if (= fp16 1) (aref (rsr-h rs) index) (aref (rsr-r rs) index)))
-                    (1 (let ((i (rsx-air-fp-input-index insn)))
-                         (when (or (< i 4) (> i 13)) (setq prec 0))
-                         (if (or (>= i 15) (>= (rsx-air-fp-slot i) 31))
-                             (isa.air::ais-const-v4f32 sh 0 0 0 0)
-                             (let ((v (isa.air::ais-in sh (rsx-air-fp-slot i))))
-                               (when (or (= i 1) (= i 2)) (setq v (rsx-air-sat rs v)))
-                               (if (and (= (ldb (byte 1 31) insn) 1) (>= i 4) (<= i 13))
-                                   (isa.air::ais-fop
-                                    sh isa.air::+aty-v4f32+ isa.air::+binop-mul+ v
-                                    (isa.air::ais-splat
-                                     sh (isa.air::ais-extractelt
-                                         sh isa.air::+aty-f32+ (isa.air::ais-in sh 0)
-                                         (isa.air::ais-const-i32 sh 3))))
-                                   v)))))
+                    (1 (if (= (ldb (byte 1 30) insn) 1)
+                           (let ((v (rsx-air-fp-indexed-input rs insn)))
+                             (if (= (ldb (byte 1 31) insn) 1)
+                                 (isa.air::ais-fop
+                                  sh isa.air::+aty-v4f32+ isa.air::+binop-mul+ v
+                                  (isa.air::ais-splat
+                                   sh (isa.air::ais-extractelt
+                                       sh isa.air::+aty-f32+ (isa.air::ais-in sh 0)
+                                       (isa.air::ais-const-i32 sh 3))))
+                                 v))
+                           (let ((i (rsx-air-fp-input-index insn)))
+                             (when (or (< i 4) (> i 13)) (setq prec 0))
+                             (if (or (>= i 15) (>= (rsx-air-fp-slot i) 31))
+                                 (isa.air::ais-const-v4f32 sh 0 0 0 0)
+                                 (let ((v (isa.air::ais-in sh (rsx-air-fp-slot i))))
+                                   (when (or (= i 1) (= i 2)) (setq v (rsx-air-sat rs v)))
+                                   (if (and (= (ldb (byte 1 31) insn) 1) (>= i 4) (<= i 13))
+                                       (isa.air::ais-fop
+                                        sh isa.air::+aty-v4f32+ isa.air::+binop-mul+ v
+                                        (isa.air::ais-splat
+                                         sh (isa.air::ais-extractelt
+                                             sh isa.air::+aty-f32+ (isa.air::ais-in sh 0)
+                                             (isa.air::ais-const-i32 sh 3))))
+                                       v))))))
                     (2 (isa.air::ais-buffer-load sh (aref (isa.air::ash-bank-handle sh) 1)
                                                   isa.air::+aty-v4f32+ isa.air::+aty-ptr-v4f32-const+
                                                   (isa.air::ais-const-i32 sh (+ +rsx-fp-params+
@@ -1057,9 +1152,122 @@
               (aref (rsr-then-h rs) (+ off i)) (aref (rsr-h rs) i)
               (aref (rsr-then-ccb rs) (+ off i)) (aref (rsr-ccb rs) i)))))
 
+  (defun rsx-air-fp-loop (rs insn next end depth)
+    "lower one LOOP or REP at NEXT whose body ends at END; returns END"
+    (declare (type rsx-air-shade rs) (type (unsigned-byte 128) insn)
+             (type u32 next end depth))
+    (let* ((sh (rsr-sh rs))
+           (count (ldb (byte 8 34) insn))
+           (start (ldb (byte 8 42) insn))
+           (step (wrap 32 (sext 8 (ldb (byte 8 51) insn))))
+           (code (ldb (byte 3 82) insn))
+           (d (rsr-loops rs)))
+      (declare (type u32 count start step d) (type u8 code))
+      (cond
+        ((or (<= end next) (= count 0) (= code 0) (>= d 4)) end)
+        ((> (+ (isa.air::ash-bb-n sh) (if (= code 7) 3 4)) (isa.air::ais-max-bbs))
+         (incf (rsr-failures rs))
+         (incf *rsx-air-fail-flow*)
+         end)
+        (t
+         (let* ((cur (isa.air::ash-cur-bb sh))
+                (header (isa.air::ais-begin-block sh))
+                (latch (isa.air::ais-begin-block sh))
+                (skip (if (= code 7) 0 (isa.air::ais-begin-block sh)))
+                (cnt0 (isa.air::ais-const-i32 sh count))
+                (idx0 (isa.air::ais-const-i32 sh start))
+                (one (isa.air::ais-const-i32 sh 1))
+                (zero (isa.air::ais-const-i32 sh 0))
+                (stepc (isa.air::ais-const-i32 sh step)))
+           (declare (type u32 cur header latch skip cnt0 idx0 one zero stepc))
+           (isa.air::ais-set-block sh cur)
+           (if (= code 7)
+               (isa.air::ais-br sh header)
+               (isa.air::ais-condbr sh (rsx-air-fp-cond rs insn) header skip))
+           (isa.air::ais-set-block sh header)
+           (let* ((cnt (isa.air::ais-phi sh isa.air::+aty-i32+ cnt0 cur cnt0 latch))
+                  (idx (isa.air::ais-phi sh isa.air::+aty-i32+ idx0 cur idx0 latch))
+                  (off (* d 128)))
+             (declare (type u32 cnt idx off))
+             (rsx-air-fp-mark-writes rs d next end)
+             (setf (aref (rsr-loop-index rs) d) idx)
+             (dotimes (i 128)
+               (when (= (aref (rsr-loop-wrote-r rs) (+ off i)) 1)
+                 (let* ((v (aref (rsr-r rs) i))
+                        (p (isa.air::ais-phi sh isa.air::+aty-v4f32+ v cur v latch)))
+                   (setf (aref (rsr-r rs) i) p
+                         (aref (rsr-loop-phi-r rs) (+ off i)) p)))
+               (when (= (aref (rsr-loop-wrote-h rs) (+ off i)) 1)
+                 (let* ((v (aref (rsr-h rs) i))
+                        (p (isa.air::ais-phi sh isa.air::+aty-v4f32+ v cur v latch)))
+                   (setf (aref (rsr-h rs) i) p
+                         (aref (rsr-loop-phi-h rs) (+ off i)) p)))
+               (when (= (aref (rsr-loop-wrote-ccb rs) (+ off i)) 1)
+                 (let* ((v (aref (rsr-ccb rs) i))
+                        (p (isa.air::ais-phi sh isa.air::+aty-v4f32+ v cur v latch)))
+                   (setf (aref (rsr-ccb rs) i) p
+                         (aref (rsr-loop-phi-ccb rs) (+ off i)) p))))
+             (setf (rsr-loops rs) (+ d 1))
+             (rsx-air-fp-range rs next end depth)
+             (setf (rsr-loops rs) d)
+             (isa.air::ais-br sh latch)
+             (let ((after (isa.air::ais-begin-block sh)))
+               (declare (type u32 after))
+               (when (= (isa.air::ais-failed sh) 1)
+                 (incf (rsr-failures rs))
+                 (incf *rsx-air-fail-flow*)
+                 (return-from rsx-air-fp-loop end))
+               (isa.air::ais-set-block sh latch)
+               (let* ((n (isa.air::ais-binop sh isa.air::+aty-i32+ isa.air::+binop-sub+ cnt one))
+                    (j (isa.air::ais-binop sh isa.air::+aty-i32+ isa.air::+binop-add+ idx stepc))
+                    (more (isa.air::ais-icmp sh isa.air::+aty-i1+ isa.air::+icmp-sgt+ n zero)))
+               (declare (type u32 n j more))
+               (isa.air::ais-phi-set-v1 sh cnt n)
+               (isa.air::ais-phi-set-v1 sh idx j)
+               (dotimes (i 128)
+                 (when (= (aref (rsr-loop-wrote-r rs) (+ off i)) 1)
+                   (isa.air::ais-phi-set-v1 sh (aref (rsr-loop-phi-r rs) (+ off i))
+                                            (aref (rsr-r rs) i)))
+                 (when (= (aref (rsr-loop-wrote-h rs) (+ off i)) 1)
+                   (isa.air::ais-phi-set-v1 sh (aref (rsr-loop-phi-h rs) (+ off i))
+                                            (aref (rsr-h rs) i)))
+                 (when (= (aref (rsr-loop-wrote-ccb rs) (+ off i)) 1)
+                   (isa.air::ais-phi-set-v1 sh (aref (rsr-loop-phi-ccb rs) (+ off i))
+                                            (aref (rsr-ccb rs) i))))
+               (isa.air::ais-condbr sh more header after))
+             (unless (= code 7)
+               (isa.air::ais-set-block sh skip)
+               (isa.air::ais-br sh after))
+             (isa.air::ais-set-block sh after)
+             (unless (= code 7)
+               (dotimes (i 128)
+                 (when (= (aref (rsr-loop-wrote-r rs) (+ off i)) 1)
+                   (let* ((p (aref (rsr-loop-phi-r rs) (+ off i)))
+                          (entry (isa.air::ais-phi-v0 sh p))
+                          (body (aref (rsr-r rs) i)))
+                     (when (/= entry body)
+                       (setf (aref (rsr-r rs) i)
+                             (isa.air::ais-phi sh isa.air::+aty-v4f32+ entry skip body latch)))))
+                 (when (= (aref (rsr-loop-wrote-h rs) (+ off i)) 1)
+                   (let* ((p (aref (rsr-loop-phi-h rs) (+ off i)))
+                          (entry (isa.air::ais-phi-v0 sh p))
+                          (body (aref (rsr-h rs) i)))
+                     (when (/= entry body)
+                       (setf (aref (rsr-h rs) i)
+                             (isa.air::ais-phi sh isa.air::+aty-v4f32+ entry skip body latch)))))
+                 (when (= (aref (rsr-loop-wrote-ccb rs) (+ off i)) 1)
+                   (let* ((p (aref (rsr-loop-phi-ccb rs) (+ off i)))
+                          (entry (isa.air::ais-phi-v0 sh p))
+                          (body (aref (rsr-ccb rs) i)))
+                     (when (/= entry body)
+                       (setf (aref (rsr-ccb rs) i)
+                             (isa.air::ais-phi sh isa.air::+aty-v4f32+ entry skip body latch))))))))
+           end))))))
+
   (defun rsx-air-fp-range (rs from to depth)
-    "translate the fragment slots FROM up to TO, lowering IFE branches and merging their
-     register states with phis. DEPTH is the current IFE nesting, 0 at the top"
+    "translate the fragment slots FROM up to TO, lowering IFE branches and LOOP or
+     REP bodies and merging their register states with phis. DEPTH is the current
+     IFE nesting, 0 at the top"
     (declare (type rsx-air-shade rs) (type u32 from to depth))
     (let ((s from) (address (rsr-address rs)) (length (rsr-length rs)))
       (declare (type u32 s))
@@ -1098,6 +1306,8 @@
                     (isa.air::ais-br sh cont-bb)
                     (isa.air::ais-set-block sh cont-bb))
                   (setq s next)))))
+            ((or (= kind *rsx-air-k-loop*) (= kind *rsx-air-k-rep*))
+             (setq s (rsx-air-fp-loop rs insn next (ash (ldb (byte 32 0) insn) -2) depth)))
             ((= kind *rsx-air-k-ife*)
               (let* ((end (max next (ash (ldb (byte 32 0) insn) -2)))
                      (else (min end (ash (ldb (byte 31 32) insn) -2)))
@@ -1118,16 +1328,17 @@
                   (t
                    (let* ((sh (rsr-sh rs))
                           (pred (rsx-air-fp-cond rs insn))
+                          (slot (+ depth (rsr-loops rs)))
                           (pre (isa.air::ash-cur-bb sh))
                           (then-bb 0) (else-bb 0) (join-bb 0))
-                     (declare (type u32 pred pre then-bb else-bb join-bb))
+                     (declare (type u32 pred slot pre then-bb else-bb join-bb))
                      ;; the builder refuses a block past its table, so count the three this
                      ;; branch needs before any of them is allocated
                      (when (> (+ (isa.air::ash-bb-n sh) 3) (isa.air::ais-max-bbs))
                        (incf (rsr-failures rs))
                        (incf *rsx-air-fail-flow*)
                        (return-from rsx-air-fp-range end))
-                     (rsx-air-fp-if-save rs depth)
+                     (rsx-air-fp-if-save rs slot)
                      (setq then-bb (isa.air::ais-begin-block sh)
                            else-bb (isa.air::ais-begin-block sh)
                            join-bb (isa.air::ais-begin-block sh))
@@ -1138,15 +1349,15 @@
                      (let ((then-end (isa.air::ash-cur-bb sh)))
                        (declare (type u32 then-end))
                        (isa.air::ais-br sh join-bb)
-                       (rsx-air-fp-if-save-then rs depth)
-                       (rsx-air-fp-if-restore rs depth)
+                       (rsx-air-fp-if-save-then rs slot)
+                       (rsx-air-fp-if-restore rs slot)
                        (isa.air::ais-set-block sh else-bb)
                        (rsx-air-fp-range rs else end (+ depth 1))
                        (let ((else-end (isa.air::ash-cur-bb sh)))
                          (declare (type u32 else-end))
                          (isa.air::ais-br sh join-bb)
                          (isa.air::ais-set-block sh join-bb)
-                         (let ((off (* depth 128)))
+                         (let ((off (* slot 128)))
                            (declare (type u32 off))
                            (dotimes (k 128)
                              (let ((tv (aref (rsr-then-r rs) (+ off k)))
@@ -1173,7 +1384,8 @@
                 (rsx-air-fp-insn rs insn)
                 ;; an end bit inside an arm ends the program on the hardware, while this walker
                 ;; would join and continue after the branch, so refuse it until returns exist
-                (when (and (= (ldb (byte 1 96) insn) 1) (or (> depth 0) (< next to)))
+                (when (and (= (ldb (byte 1 96) insn) 1)
+                           (or (> depth 0) (> (rsr-loops rs) 0) (< next to)))
                   (incf (rsr-failures rs))
                   (incf *rsx-air-fail-flow*))
                 (setq s next))))

@@ -702,6 +702,36 @@
       (isa.air::ais-set-block sh cont)
       nil))
 
+  (defun rsx-air-fp-v2-of (sh v)
+    "the x and y components of V as a v2f32"
+    (declare (type u32 v))
+    (let* ((v0 (isa.air::ais-undef sh isa.air::+aty-v2f32+))
+           (v1 (isa.air::ais-insertelt
+                sh isa.air::+aty-v2f32+ v0
+                (isa.air::ais-extractelt sh isa.air::+aty-f32+ v (isa.air::ais-const-i32 sh 0))
+                (isa.air::ais-const-i32 sh 0))))
+      (isa.air::ais-insertelt
+       sh isa.air::+aty-v2f32+ v1
+       (isa.air::ais-extractelt sh isa.air::+aty-f32+ v (isa.air::ais-const-i32 sh 1))
+       (isa.air::ais-const-i32 sh 1))))
+
+  (defun rsx-air-fp-v3-of (sh v)
+    "the x, y and z components of V as a v3f32"
+    (declare (type u32 v))
+    (let* ((v0 (isa.air::ais-undef sh isa.air::+aty-v3f32+))
+           (v1 (isa.air::ais-insertelt
+                sh isa.air::+aty-v3f32+ v0
+                (isa.air::ais-extractelt sh isa.air::+aty-f32+ v (isa.air::ais-const-i32 sh 0))
+                (isa.air::ais-const-i32 sh 0)))
+           (v2 (isa.air::ais-insertelt
+                sh isa.air::+aty-v3f32+ v1
+                (isa.air::ais-extractelt sh isa.air::+aty-f32+ v (isa.air::ais-const-i32 sh 1))
+                (isa.air::ais-const-i32 sh 1))))
+      (isa.air::ais-insertelt
+       sh isa.air::+aty-v3f32+ v2
+       (isa.air::ais-extractelt sh isa.air::+aty-f32+ v (isa.air::ais-const-i32 sh 2))
+       (isa.air::ais-const-i32 sh 2))))
+
   (defun rsx-air-fp-sample (rs insn coords dx dy kind)
     "a 2D, 3D or cube texture sample or a 2D or cube shadow compare of the unit in INSN
      from COORDS, DX and DY the txd gradients, 0 when refused"
@@ -723,10 +753,6 @@
       (when (and (or (= kind *rsx-air-k-txd*) (= kind *rsx-air-k-txb*)
                      (= kind *rsx-air-k-txl*))
                  (or (= tk 2) (= tk 3)))
-        (return-from rsx-air-fp-sample 0))
-      ;; the AIR shadow compare lowering is the implicit-lod tex form of a 2D or cube shadow;
-      ;; the other sample forms of a shadow unit are refused
-      (when (and (or (= tk 4) (= tk 5)) (/= kind *rsx-air-k-tex*))
         (return-from rsx-air-fp-sample 0))
       ;; unnormalised coordinates divide by width, height and for 3D depth; a cube unit has no
       ;; unnormalised form here. The gradients of a txd are not rescaled, so an unnormalised txd
@@ -778,35 +804,30 @@
                           (let ((ref (isa.air::ais-extractelt
                                       sh isa.air::+aty-f32+ coords
                                       (isa.air::ais-const-i32 sh 2))))
-                            (isa.air::ais-sample-compare-2d
-                             sh (isa.air::ais-tex sh unit) (isa.air::ais-samp sh unit)
-                             xy ref))
+                            (cond
+                              ((= kind *rsx-air-k-txd*)
+                               (isa.air::ais-sample-compare-2d-grad
+                                sh (isa.air::ais-tex sh unit) (isa.air::ais-samp sh unit)
+                                xy ref (rsx-air-fp-v2-of sh dx) (rsx-air-fp-v2-of sh dy)))
+                              ((or (= kind *rsx-air-k-txb*) (= kind *rsx-air-k-txl*))
+                               (let ((lod (isa.air::ais-extractelt sh isa.air::+aty-f32+ dx
+                                                                   (isa.air::ais-const-i32 sh 0))))
+                                 (if (= kind *rsx-air-k-txl*)
+                                     (isa.air::ais-sample-compare-2d
+                                      sh (isa.air::ais-tex sh unit) (isa.air::ais-samp sh unit)
+                                      xy ref 1 lod)
+                                     (isa.air::ais-sample-compare-2d
+                                      sh (isa.air::ais-tex sh unit) (isa.air::ais-samp sh unit)
+                                      xy ref 0 lod))))
+                              (t
+                               (isa.air::ais-sample-compare-2d
+                                sh (isa.air::ais-tex sh unit) (isa.air::ais-samp sh unit)
+                                xy ref))))
                           (cond
                             ((= kind *rsx-air-k-txd*)
-                             (let* ((d0 (isa.air::ais-insertelt
-                                         sh isa.air::+aty-v2f32+
-                                         (isa.air::ais-insertelt
-                                          sh isa.air::+aty-v2f32+
-                                          (isa.air::ais-undef sh isa.air::+aty-v2f32+)
-                                          (isa.air::ais-extractelt sh isa.air::+aty-f32+ dx
-                                                                   (isa.air::ais-const-i32 sh 0))
-                                          (isa.air::ais-const-i32 sh 0))
-                                         (isa.air::ais-extractelt sh isa.air::+aty-f32+ dx
-                                                                  (isa.air::ais-const-i32 sh 1))
-                                         (isa.air::ais-const-i32 sh 1)))
-                                    (d1 (isa.air::ais-insertelt
-                                         sh isa.air::+aty-v2f32+
-                                         (isa.air::ais-insertelt
-                                          sh isa.air::+aty-v2f32+
-                                          (isa.air::ais-undef sh isa.air::+aty-v2f32+)
-                                          (isa.air::ais-extractelt sh isa.air::+aty-f32+ dy
-                                                                   (isa.air::ais-const-i32 sh 0))
-                                          (isa.air::ais-const-i32 sh 0))
-                                         (isa.air::ais-extractelt sh isa.air::+aty-f32+ dy
-                                                                  (isa.air::ais-const-i32 sh 1))
-                                         (isa.air::ais-const-i32 sh 1))))
-                               (isa.air::ais-sample-grad sh (isa.air::ais-tex sh unit)
-                                                         (isa.air::ais-samp sh unit) xy d0 d1)))
+                             (isa.air::ais-sample-grad
+                              sh (isa.air::ais-tex sh unit) (isa.air::ais-samp sh unit)
+                              xy (rsx-air-fp-v2-of sh dx) (rsx-air-fp-v2-of sh dy)))
                             ((or (= kind *rsx-air-k-txb*) (= kind *rsx-air-k-txl*))
                              (let ((lod (isa.air::ais-extractelt sh isa.air::+aty-f32+ dx
                                                                  (isa.air::ais-const-i32 sh 0))))
@@ -875,9 +896,25 @@
                          (let ((ref (isa.air::ais-extractelt
                                      sh isa.air::+aty-f32+ coords
                                      (isa.air::ais-const-i32 sh 3))))
-                           (isa.air::ais-sample-compare-cube
-                            sh (isa.air::ais-tex sh unit) (isa.air::ais-samp sh unit)
-                            xyz ref)))
+                           (cond
+                             ((= kind *rsx-air-k-txd*)
+                              (isa.air::ais-sample-compare-cube-grad
+                               sh (isa.air::ais-tex sh unit) (isa.air::ais-samp sh unit)
+                               xyz ref (rsx-air-fp-v3-of sh dx) (rsx-air-fp-v3-of sh dy)))
+                             ((or (= kind *rsx-air-k-txb*) (= kind *rsx-air-k-txl*))
+                              (let ((lod (isa.air::ais-extractelt sh isa.air::+aty-f32+ dx
+                                                                  (isa.air::ais-const-i32 sh 0))))
+                                (if (= kind *rsx-air-k-txl*)
+                                    (isa.air::ais-sample-compare-cube
+                                     sh (isa.air::ais-tex sh unit) (isa.air::ais-samp sh unit)
+                                     xyz ref 1 lod)
+                                    (isa.air::ais-sample-compare-cube
+                                     sh (isa.air::ais-tex sh unit) (isa.air::ais-samp sh unit)
+                                     xyz ref 0 lod))))
+                             (t
+                              (isa.air::ais-sample-compare-cube
+                               sh (isa.air::ais-tex sh unit) (isa.air::ais-samp sh unit)
+                               xyz ref)))))
                         (t
                          (isa.air::ais-sample-cube sh (isa.air::ais-tex sh unit)
                                                    (isa.air::ais-samp sh unit) xyz))))))

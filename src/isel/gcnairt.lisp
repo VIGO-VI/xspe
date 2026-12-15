@@ -55,6 +55,8 @@
 (define-build-constant +gcnair-imgsample-b+ (gcnair-op-index "IMAGE_SAMPLE_B"))
 (define-build-constant +gcnair-imgsample-b-cl+ (gcnair-op-index "IMAGE_SAMPLE_B_CL"))
 (define-build-constant +gcnair-imgsample-lz+ (gcnair-op-index "IMAGE_SAMPLE_LZ"))
+;; SOPK: the scalar immediate forms, whose source 0 is the SDST field
+(define-build-constant +gcnfmt-sopk+ (isa.gcn::gcnf-index (isa.gcn::find-gcn-format 'SOPK)))
 ;; S_ENDPGM's opcode: the one instruction that ends a program and emits nothing
 (define-build-constant +gcnair-endpgm+
   (let ((o (find "S_ENDPGM" (isa.gcn::gcn-op-list)
@@ -80,21 +82,31 @@
 ;; top-level SETFs that would have filled an array, so a plain table reads as -1 everywhere.
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defmacro define-plan-tables ()
-    (let ((plans nil) (fmts nil) (vecs nil) (i 0))
+    (let ((plans nil) (fmts nil) (vecs nil) (screads nil) (i 0))
       (dolist (e (gcn-air-tilings))
         (when (fourth e)
-          (let ((o nil))
+          (let* ((o nil)
+                 (sem nil))
             (dolist (x (isa.gcn::gcn-op-list))
               (when (and (null o) (eq (isa.gcn::gcno-name x) (first e))) (setq o x)))
             (when o
+              (dolist (s (isa.gcn:gcn-sem-list))
+                (when (string= (symbol-name (isa.gcn:gcns-name s))
+                               (symbol-name (isa.gcn::gcno-name o)))
+                  (setq sem s)))
               (push `(,(isa.gcn::gcno-index o) ,i) plans)
               (push `(,(isa.gcn::gcno-index o) ,(gfmt-of (isa.gcn::gcno-format o))) fmts)
               (push `(,(isa.gcn::gcno-index o)
                       ,(let ((f (string (isa.gcn::gcno-format o))))
-                         (cond ((char= #\V (char f 0)) 1)
+                         (cond ((and sem (gcn-air-scc-write-p sem)) 3)
+                               ((char= #\V (char f 0)) 1)
                                ((or (string= f "SOP1") (string= f "SOP2")) 2)
+                               ((and sem (gcn-air-d-write-p sem)) 2)
                                (t 0))))
                     vecs)
+              (push `(,(isa.gcn::gcno-index o)
+                      ,(if (and sem (gcn-air-scc-read-p (isa.gcn:gcns-body sem))) 1 0))
+                    screads)
               (incf i)))))
       `(progn
          (defun gcnair-plan-of (op)
@@ -103,15 +115,20 @@
          (defun gcnair-fmt-of (op)
            (declare (type s32 op))
            (case op ,@(nreverse fmts) (otherwise 255)))
-         ;; 1: the instruction writes a VGPR (a VOP format), 2: it writes an SGPR (SOP1/SOP2),
-         ;; 0: neither register file this slice writes is its destination
+         ;; 1: the instruction writes a VGPR (a VOP format), 2: it writes an SGPR (SOP1/SOP2
+         ;; or a SOPK/SOPC with a D write), 3: it writes SCC (a scalar compare), 0: none
          (defun gcnair-reg-of (op)
            (declare (type s32 op))
-           (case op ,@(nreverse vecs) (otherwise 0))))))
+           (case op ,@(nreverse vecs) (otherwise 0)))
+         ;; 1: the plan reads SCC, which this translator has no source path for yet
+         (defun gcnair-scc-read-of (op)
+           (declare (type s32 op))
+           (case op ,@(nreverse screads) (otherwise 0))))))
   (define-plan-tables))
 
 (defparameter *gcnair-vg* (make-array 256 :element-type 'u32 :initial-element 0))
 (defparameter *gcnair-sg* (make-array 128 :element-type 'u32 :initial-element 0))
+(defvar *gcnair-scc* 0 "the AIR id of SCC, a 0 or 1 u32 the scalar compares write")
 (declaim (type (simple-array u32 (16)) *gcnair-user*))
 (defparameter *gcnair-user* (make-array 16 :element-type 'u32 :initial-element 0)
   "the user SGPRs (SPI_SHADER_USER_DATA_*_0..15) a caller sets before a program: a V#'s words are
@@ -218,6 +235,7 @@
                  ssamp-base vid))
   (dotimes (i 256) (setf (aref *gcnair-vg* i) 0))
   (dotimes (i 128) (setf (aref *gcnair-sg* i) 0))
+  (setq *gcnair-scc* (isa.air::ais-const-i32 sh 0))
   (when (/= vid 0) (setf (aref *gcnair-vg* 0) vid))
   (dotimes (i 16)
     (setf (aref *gcnair-sg* i) (isa.air::ais-const-i32 sh (aref *gcnair-user* i))))
@@ -394,6 +412,28 @@
             ((and (= size 1) (/= fi +gcnfmt-exp+) (/= fi +gcnfmt-mubuf+)
                   (= (isa.gcn:gcn-decode lo 0) +gcnair-endpgm+))
              (setq k n))                ; S_ENDPGM ends the program: nothing to emit, nothing after
+            ((and (= fi +gcnfmt-sopk+) (= size 1))
+             (let* ((o (isa.gcn:gcn-decode lo 0))
+                    (regfile (gcnair-reg-of o))
+                    (plan (gcnair-plan-of o))
+                    (scread (gcnair-scc-read-of o))
+                    (sdst (ldb (byte 7 16) lo))
+                    (simm (ldb (byte 16 0) lo))
+                    (ok (and (>= plan 0) (= regfile 3) (= scread 0))))
+               (declare (type s32 o plan) (type u32 regfile scread sdst simm))
+               (when ok
+                 (setf (aref *gcnair-src* 0) (gcnair-sgpr sh sdst)
+                       (aref *gcnair-src* 1) (isa.air::ais-const-i32 sh simm))
+                 (let ((r (gcnair-step sh plan *gcnair-src*)))
+                   (declare (type u32 r))
+                   (if (= r 0)
+                       (setq ok nil)
+                       (progn (setq *gcnair-scc* r)
+                              (setq steps (+ steps 1))))))
+               (unless ok
+                 (setq *gcnair-refused-at* k)
+                 (setq refused (+ refused (gcn-air-refuse
+                                           (if (and (>= o 0) (< o 1024)) (+ 1 o) 1)))))))
             ((or (< fi 0) (/= size 1))
              (setq refused (+ refused (gcn-air-refuse 1))))
              (t
@@ -401,10 +441,11 @@
                      (regfile (gcnair-reg-of o))
                      (fmt (gcnair-fmt-of o))
                      (plan (gcnair-plan-of o))
-                     (ok (and (< fmt 255) (>= plan 0) (/= regfile 0)))
-                     (dst (if ok (gcn-dst-field fmt lo 0) 255)))
-                (declare (type s32 o fmt dst plan) (type u32 regfile))
-                (when (>= dst 255) (setq ok nil))
+                     (scread (gcnair-scc-read-of o))
+                     (ok (and (< fmt 255) (>= plan 0) (/= regfile 0) (= scread 0)))
+                     (dst (if (= regfile 3) 0 (if ok (gcn-dst-field fmt lo 0) 255))))
+                (declare (type s32 o fmt dst plan) (type u32 regfile scread))
+                (when (and (/= regfile 3) (>= dst 255)) (setq ok nil))
                (when ok
                  (dotimes (i 2)
                    (let ((kind (gcn-operand-kind
@@ -427,7 +468,9 @@
                          (setq ok nil)
                          (progn (if (= regfile 2)
                                     (setf (aref *gcnair-sg* dst) r)
-                                    (setf (aref *gcnair-vg* dst) r))
+                                    (if (= regfile 3)
+                                        (setq *gcnair-scc* r)
+                                        (setf (aref *gcnair-vg* dst) r)))
                                 (setq steps (+ steps 1)))))))
                (unless ok
                  (setq *gcnair-refused-at* k)

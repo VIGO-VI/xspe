@@ -178,10 +178,28 @@
       (destructuring-bind (class opc) (cdr e)
         (let ((args (mapcar (lambda (a k)
                               (if (integerp a)
-                                  (case k
-                                    (:bool `(isa.air::ais-const-i1 ,state ,a))
-                                    (:f32 `(isa.air::ais-const-f32 ,state ,a))
-                                    (t `(isa.air::ais-const-i32 ,state ,a)))
+                                  (let ((vec `(or (= ,type isa.air::+aty-v4f32+)
+                                                  (= ,type isa.air::+aty-v4i32+)
+                                                  (= ,type isa.air::+aty-v4i1+))))
+                                    (case k
+                                      (:bool
+                                       `(if ,vec
+                                            ,(if (= a 0)
+                                                 `(isa.air::ais-icmp ,state isa.air::+aty-v4i1+ isa.air::+icmp-eq+
+                                                                     (isa.air::ais-const-v4i32 ,state 1 1 1 1)
+                                                                     (isa.air::ais-const-v4i32 ,state 0 0 0 0))
+                                                 `(isa.air::ais-icmp ,state isa.air::+aty-v4i1+ isa.air::+icmp-eq+
+                                                                     (isa.air::ais-const-v4i32 ,state 0 0 0 0)
+                                                                     (isa.air::ais-const-v4i32 ,state 0 0 0 0)))
+                                            ,(list 'isa.air::ais-const-i1 state a)))
+                                      (:f32
+                                       `(if ,vec
+                                            (isa.air::ais-const-v4f32 ,state ,a ,a ,a ,a)
+                                            ,(list 'isa.air::ais-const-f32 state a)))
+                                      (t
+                                       `(if ,vec
+                                            (isa.air::ais-const-v4i32 ,state ,a ,a ,a ,a)
+                                            ,(list 'isa.air::ais-const-i32 state a)))))
                                   a))
                             args okinds)))
           (case class

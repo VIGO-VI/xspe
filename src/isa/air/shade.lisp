@@ -1619,6 +1619,23 @@
     (ab-exit-block bc fp 3))
   nil)
 
+(defun ais-cur-block-terminated-p (sh)
+  "1 when the current block's last instruction is a terminator, else 0"
+  (declare (type air-shader sh))
+  (let ((bb (ash-cur-bb sh)) (found 0) (term 0))
+    (declare (type u32 bb found term))
+    (dotimes (k (ash-inst-n sh))
+      (let ((i (- (ash-inst-n sh) 1 k)))
+        (declare (type u32 i))
+        (when (and (= found 0) (= (aref (ash-inst-bb sh) i) bb))
+          (setq found 1)
+          (let ((op (aref (ash-inst-op sh) i)))
+            (declare (type u8 op))
+            (when (or (= op +ai-ret+) (= op +ai-br+) (= op +ai-condbr+)
+                      (= op +ai-unreachable+))
+              (setq term 1))))))
+    term))
+
 (defun ais-finish (sh)
   "Finalize SSA module, emit AIR 2.9 bitcode, and package into MTLB v1.2.9.
    Returns byte length of (AIR-MTLB-BYTES (ASH-MTLB SH))."
@@ -1639,7 +1656,8 @@
       (when (= (aref (ash-ext-used sh) (+ e 1)) 1) (setq n-ext (+ n-ext 1))))
     ;; Emit stage return pack/ret instruction into entry shader if vertex/fragment outputs exist
     (cond
-      ((and (/= (ash-stage sh) +mtlb-func-compute+) (> nout 0))
+      ((and (/= (ash-stage sh) +mtlb-func-compute+) (> nout 0)
+            (= (ais-cur-block-terminated-p sh) 0))
        (if (= nout 1)
            (ais-ret sh (aref (ash-out-val sh) 0))
            (let ((agg (ais-undef sh ret-ty)))
@@ -1647,8 +1665,9 @@
                (setq agg (ais-insertval sh ret-ty agg (aref (ash-out-val sh) i) i)))
              (ais-ret sh agg))))
       ;; a kernel returns void, and a function whose block has no terminator is not valid IR: this
-      ;; device's Metal compiler service dies on such a module instead of refusing it
-      ((= nout 0) (ais-ret sh 0)))
+      ;; device's Metal compiler service dies on such a module instead of refusing it. A caller that
+      ;; already emitted the return keeps its terminator.
+      ((and (= nout 0) (= (ais-cur-block-terminated-p sh) 0)) (ais-ret sh 0)))
     ;; Reset bitcode & strtab
     (air-bc-reset bc)
     (setf (ash-strtab-len sh) 0)

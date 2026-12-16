@@ -144,6 +144,7 @@ v_mad_f32 f32 [731784] (%1 "and" :U32 (:U32 :U32) (ISA.GCN::GCN-S 0) 2147483647)
 v_mad_legacy_f32 f32 [731784] (%1 "and" :U32 (:U32 :U32) (ISA.GCN::GCN-S 0) 2147483647) (%2 "icmp.ugt" :BOOL (:U32 :U32) %1 2139095040) (%3 "and" :U32 (:U32 :U32) (ISA.GCN::GCN-S 1) 2147483647) (%4 "icmp.ugt" :BOOL (:U32 :U32) %3 2139095040) (%5 "icmp.eq" :BOOL (:U32 :U32) %1 2139095040) (%6 "icmp.eq" :BOOL (:U32 :U32) %3 0) (%7 "fmul" :F32 (:F32 :F32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%8 "bitcast" :U32 (:F32) %7) (%9 "select" :U32 (:BOOL :U32 :U32) %6 2143289344 %8) (%10 "icmp.eq" :BOOL (:U32 :U32) %1 0) (%11 "icmp.eq" :BOOL (:U32 :U32) %3 2139095040) (%12 "select" :U32 (:BOOL :U32 :U32) %11 2143289344 %8) (%13 "select" :U32 (:BOOL :U32 :U32) %10 %12 %8) (%14 "select" :U32 (:BOOL :U32 :U32) %5 %9 %13) (%15 "select" :U32 (:BOOL :U32 :U32) %4 2143289344 %14) (%16 "select" :U32 (:BOOL :U32 :U32) %2 2143289344 %15) (%17 "and" :U32 (:U32 :U32) %16 2147483647) (%18 "icmp.ugt" :BOOL (:U32 :U32) %17 2139095040) (%19 "and" :U32 (:U32 :U32) (ISA.GCN::GCN-S 2) 2147483647) (%20 "icmp.ugt" :BOOL (:U32 :U32) %19 2139095040) (%21 "icmp.eq" :BOOL (:U32 :U32) %17 2139095040) (%22 "icmp.eq" :BOOL (:U32 :U32) %19 2139095040) (%23 "xor" :U32 (:U32 :U32) %16 (ISA.GCN::GCN-S 2)) (%24 "and" :U32 (:U32 :U32) %23 2147483648) (%25 "icmp.ne" :BOOL (:U32 :U32) %24 0) (%26 "select" :F32 (:BOOL :F32 :F32) %6 2143289344 %7) (%27 "select" :F32 (:BOOL :F32 :F32) %11 2143289344 %7) (%28 "select" :F32 (:BOOL :F32 :F32) %10 %27 %7) (%29 "select" :F32 (:BOOL :F32 :F32) %5 %26 %28) (%30 "select" :F32 (:BOOL :F32 :F32) %4 2143289344 %29) (%31 "select" :F32 (:BOOL :F32 :F32) %2 2143289344 %30) (%32 "fadd" :F32 (:F32 :F32) %31 (ISA.GCN::GCN-S 2)) (%33 "select" :F32 (:BOOL :F32 :F32) %25 2143289344 %32) (%34 "select" :F32 (:BOOL :F32 :F32) %22 %33 %32) (%35 "select" :F32 (:BOOL :F32 :F32) %21 %34 %32) (%36 "select" :F32 (:BOOL :F32 :F32) %20 2143289344 %35) (%37 "select" :F32 (:BOOL :F32 :F32) %18 2143289344 %36)
 v_mad_u32_u24 u32 [12171] (%1 "mul" :U32 (:U32 :U32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "add" :U32 (:U32 :U32) %1 (ISA.GCN::GCN-S 2))
 v_mov_b32 u32 [0] (:LEAF (:S 0))
+v_mullit_f32 f32 [137612] (%1 "and" :U32 (:U32 :U32) (ISA.GCN::GCN-S 0) 2147483647) (%2 "icmp.eq" :BOOL (:U32 :U32) %1 0) (%3 "and" :U32 (:U32 :U32) (ISA.GCN::GCN-S 1) 2147483647) (%4 "icmp.eq" :BOOL (:U32 :U32) %3 0) (%5 "icmp.ugt" :BOOL (:U32 :U32) %1 2139095040) (%6 "icmp.ugt" :BOOL (:U32 :U32) %3 2139095040) (%7 "icmp.eq" :BOOL (:U32 :U32) %1 2139095040) (%8 "fmul" :F32 (:F32 :F32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%9 "select" :F32 (:BOOL :F32 :F32) %4 2143289344 %8) (%10 "icmp.eq" :BOOL (:U32 :U32) %3 2139095040) (%11 "select" :F32 (:BOOL :F32 :F32) %10 2143289344 %8) (%12 "select" :F32 (:BOOL :F32 :F32) %2 %11 %8) (%13 "select" :F32 (:BOOL :F32 :F32) %7 %9 %12) (%14 "select" :F32 (:BOOL :F32 :F32) %6 2143289344 %13) (%15 "select" :F32 (:BOOL :F32 :F32) %5 2143289344 %14) (%16 "select" :F32 (:BOOL :F32 :F32) %4 0 %15) (%17 "select" :F32 (:BOOL :F32 :F32) %2 0 %16)
 v_mul_f32 f32 [106212] (%1 "and" :U32 (:U32 :U32) (ISA.GCN::GCN-S 0) 2147483647) (%2 "icmp.ugt" :BOOL (:U32 :U32) %1 2139095040) (%3 "and" :U32 (:U32 :U32) (ISA.GCN::GCN-S 1) 2147483647) (%4 "icmp.ugt" :BOOL (:U32 :U32) %3 2139095040) (%5 "icmp.eq" :BOOL (:U32 :U32) %1 2139095040) (%6 "icmp.eq" :BOOL (:U32 :U32) %3 0) (%7 "fmul" :F32 (:F32 :F32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%8 "select" :F32 (:BOOL :F32 :F32) %6 2143289344 %7) (%9 "icmp.eq" :BOOL (:U32 :U32) %1 0) (%10 "icmp.eq" :BOOL (:U32 :U32) %3 2139095040) (%11 "select" :F32 (:BOOL :F32 :F32) %10 2143289344 %7) (%12 "select" :F32 (:BOOL :F32 :F32) %9 %11 %7) (%13 "select" :F32 (:BOOL :F32 :F32) %5 %8 %12) (%14 "select" :F32 (:BOOL :F32 :F32) %4 2143289344 %13) (%15 "select" :F32 (:BOOL :F32 :F32) %2 2143289344 %14)
 v_mul_legacy_f32 f32 [137612] (%1 "and" :U32 (:U32 :U32) (ISA.GCN::GCN-S 0) 2147483647) (%2 "icmp.eq" :BOOL (:U32 :U32) %1 0) (%3 "and" :U32 (:U32 :U32) (ISA.GCN::GCN-S 1) 2147483647) (%4 "icmp.eq" :BOOL (:U32 :U32) %3 0) (%5 "icmp.ugt" :BOOL (:U32 :U32) %1 2139095040) (%6 "icmp.ugt" :BOOL (:U32 :U32) %3 2139095040) (%7 "icmp.eq" :BOOL (:U32 :U32) %1 2139095040) (%8 "fmul" :F32 (:F32 :F32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%9 "select" :F32 (:BOOL :F32 :F32) %4 2143289344 %8) (%10 "icmp.eq" :BOOL (:U32 :U32) %3 2139095040) (%11 "select" :F32 (:BOOL :F32 :F32) %10 2143289344 %8) (%12 "select" :F32 (:BOOL :F32 :F32) %2 %11 %8) (%13 "select" :F32 (:BOOL :F32 :F32) %7 %9 %12) (%14 "select" :F32 (:BOOL :F32 :F32) %6 2143289344 %13) (%15 "select" :F32 (:BOOL :F32 :F32) %5 2143289344 %14) (%16 "select" :F32 (:BOOL :F32 :F32) %4 0 %15) (%17 "select" :F32 (:BOOL :F32 :F32) %2 0 %16)
 v_mul_lo_u32 u32 [8086] (%1 "mul" :U32 (:U32 :U32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1))
@@ -166,8 +167,8 @@ v_sub_f32 f32 [94512] (%1 "and" :U32 (:U32 :U32) (ISA.GCN::GCN-S 0) 2147483647) 
 v_sub_i32 u32 [4085] (%1 "sub" :U32 (:U32 :U32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1))
 v_trunc_f32 f32 [25620] (%1 "and" :U32 (:U32 :U32) (ISA.GCN::GCN-S 0) 2147483647) (%2 "icmp.ugt" :BOOL (:U32 :U32) %1 2139095040) (%3 "air.trunc" :F32 (:F32) (ISA.GCN::GCN-S 0)) (%4 "select" :F32 (:BOOL :F32 :F32) %2 2143289344 %3)
 v_xor_b32 u32 [4000] (%1 "xor" :U32 (:U32 :U32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1))
-gcn -> air: 169 32-bit value writes, 168 covered by AIR operations
-not covered: v_mullit_f32
+gcn -> air: 169 32-bit value writes, 169 covered by AIR operations
+not covered:
 s_addc_u32: proved
 s_add_i32: proved
 s_add_u32: proved
@@ -314,6 +315,7 @@ v_mad_f32: proved, a host float result may be a NaN
 v_mad_legacy_f32: proved, a host float result may be a NaN
 v_mad_u32_u24: proved
 v_mov_b32: proved, identity: the value is its source
+v_mullit_f32: proved, a host float result may be a NaN
 v_mul_f32: proved, a host float result may be a NaN
 v_mul_legacy_f32: proved, a host float result may be a NaN
 v_mul_lo_u32: proved
@@ -336,5 +338,5 @@ v_sub_f32: proved, a host float result may be a NaN
 v_sub_i32: proved
 v_trunc_f32: proved
 v_xor_b32: proved
-gcn -> air: 168 coverings, 168 proved, 0 refuted, 0 unknown, 0 unsupported
+gcn -> air: 169 coverings, 169 proved, 0 refuted, 0 unknown, 0 unsupported
 [exit 0]

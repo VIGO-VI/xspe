@@ -176,7 +176,7 @@
 
 ;; a VOP3a instruction: its sources and destination are fields of the two dwords, so an instruction
 ;; whose plan exists in the one-word form translates only when the decoder and translator read it
-(dolist (name '("V_ADD_F32" "V_MAD_F32" "V_MAC_F32" "V_MAC_LEGACY_F32"))
+(dolist (name '("V_ADD_F32" "V_MAD_F32" "V_MAC_F32" "V_MAC_LEGACY_F32" "V_MULLIT_F32"))
   (let* ((sh (isa.air:make-air-shader))
          (words (make-array 2 :element-type 'u32 :initial-element 0))
          (o (find-if (lambda (x)

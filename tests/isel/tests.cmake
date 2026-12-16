@@ -2137,4 +2137,3 @@ xspe_eval_test(isel_a64probe ${XSPE_CORE} ${XSPE_A64} ${XSPE_WASM} ${XSPE_ISEL_C
 xspe_eval_test(isel_wasmx86 ${XSPE_CORE} ${XSPE_WASM} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86}
     ${PROJECT_SOURCE_DIR}/src/isel/wasm.lisp ${PROJECT_SOURCE_DIR}/src/isel/wasmx86.lisp
     ${CMAKE_CURRENT_LIST_DIR}/wasmx86.lisp)
->>>>>>> ef1748d34 (isel: wasm as a guest and a host)

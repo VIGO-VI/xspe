@@ -29,6 +29,19 @@
   (export '(wasm-stack-normal wasm-slot-place wasm-insn-result wasm-tiles
             wasm-moves wasm-host wasm-why-not))
 
+  ;; the wasm exception slot is the pair's trap place (front.lisp's
+  ;; *TRAP-GUESTS*): a trap is a condition of the plan, not a write
+  (pushnew 'isa.wasm::wasm *trap-guests*)
+
+  (defun wasm-symexec (insn)
+    "INSN's writes and traps, the wasm state viewed as slots, its exception
+     as the trap place and its accessors as pure readers"
+    (let* ((*sx-state-view* t)
+           (*trap-place* *guest-trap-place*)
+           (*pure-fns* (guest-readers (insn-isa insn))))
+      ;; no exception on entry: the guard of every update and the trap split
+      (guest-writes insn (append (guest-assumptions insn) '(((isa.wasm:wasm-exc cpu) . 0))) :traps t)))
+
   (defun wasm-sym (name) (intern name :isa.wasm))
 
   (defun wasm-rf-p (x name)
@@ -43,13 +56,11 @@
   (defun wasm-slot-place (idx)
     "the register a stack slot index names: Sk (operand k below the top), Pk
      (the k-th pushed), Ln or a local's field; nil for another index"
-    (let* ((y (if (and (consp idx) (eq (car idx) 'wrap) (eql (second idx) 16))
-                  (wasm-uw (third idx))
-                  idx)))
+    (let ((y (wasm-uw idx)))
       (cond
         ((wasm-rf-p y "SP") (wasm-sym "P0"))
         ((and (consp y) (eq (car y) '+))
-         (let ((base (second y)) (k (wasm-uw (third y))))
+         (let ((base (wasm-uw (second y))) (k (wasm-uw (third y))))
            (cond ((wasm-rf-p base "SP")
                   (if (integerp k)
                       (if (< k 0) (wasm-sym (format nil "S~D" (- k))) (wasm-sym (format nil "P~D" k)))
@@ -58,10 +69,12 @@
                   (if (integerp k)
                       (wasm-sym (format nil "L~D" k))
                       (if (symbolp k) k nil)))
-                 (t nil))))
+                 (t (let ((o (wasm-sp-expr y)))
+                      (and o (if (< o 0) (wasm-sym (format nil "S~D" (- o))) (wasm-sym (format nil "P~D" o)))))))))
         ((and (consp y) (eq (car y) '-) (wasm-rf-p (second y) "SP") (integerp (third y)))
          (wasm-sym (format nil "S~D" (third y))))
-        (t nil))))
+        (t (let ((o (wasm-sp-expr y)))
+             (and o (if (< o 0) (wasm-sym (format nil "S~D" (- o))) (wasm-sym (format nil "P~D" o)))))))))
 
   (defun wasm-stack-normal (x)
     "X with every slot read or written at a fixed offset from sp or lp
@@ -83,6 +96,10 @@
             ((and (consp y) (eq (car y) '-))
              (let ((a (wasm-sp-expr (second y))) (b (wasm-sp-expr (third y))))
                (if (and a b) (- a b) nil)))
+            ((and (consp y) (eq (car y) '1+))
+             (let ((a (wasm-sp-expr (second y)))) (and a (+ a 1))))
+            ((and (consp y) (eq (car y) '1-))
+             (let ((a (wasm-sp-expr (second y)))) (and a (- a 1))))
             (t nil))))
 
   (defun wasm-sp-delta (w)
@@ -92,12 +109,22 @@
                       w)))
       (if s (wasm-sp-expr (cdr s)) 0)))
 
+  (defun wasm-other-state-p (x)
+    "READS-OTHER-STATE-P, but the stack pointer is the plan's own stack
+     discipline (:pops and :delta), not state it does not name"
+    (let ((y (wasm-stack-normal x)))
+      (and (consp y)
+           (not (eq (car y) 'quote))
+           (not (wasm-rf-p y "SP"))
+           (or (member (car y) '(:rf :flag))
+               (some #'wasm-other-state-p y)))))
+
   (defun wasm-why-not (insn)
     "-> nil when INSN gives a tile or a move (WASM-INSN-RESULT), else why not:
      :sp (sp moves by an amount not constant), :writes (more than one place),
      :control (npc or pc), :state (it reads state the plan does not name),
      :unknown (symexec cannot see it)"
-    (multiple-value-bind (w traps) (guest-writes insn (guest-assumptions insn) :traps t)
+    (multiple-value-bind (w traps) (wasm-symexec insn)
       (let* ((d (wasm-sp-delta w))
              (rest (remove-if (lambda (x) (and (consp (car x)) (eq (caar x) :place) (wasm-rf-p (second (car x)) "SP")))
                               w))
@@ -114,7 +141,7 @@
               ((/= (length rest) 1) :writes)
               ((member :unknown traps) :unknown)
               ((or (reads-other-state-p (wasm-stack-normal e))
-                   (some #'reads-other-state-p (mapcar #'wasm-stack-normal traps))
+                   (some #'wasm-other-state-p traps)
                    (and (eq (car key) :reg) (not (wasm-slot-place (second key)))))
                :state)
               ((not (or (eq (car key) :reg)
@@ -127,7 +154,7 @@
      (:effect mem-write)), its value and trap conditions with the slots named,
      and sp's delta; nil when WASM-WHY-NOT says why not"
     (unless (wasm-why-not insn)
-      (multiple-value-bind (w traps) (guest-writes insn (guest-assumptions insn) :traps t)
+      (multiple-value-bind (w traps) (wasm-symexec insn)
         (let* ((rest (remove-if (lambda (x) (and (consp (car x)) (eq (caar x) :place)
                                                   (wasm-rf-p (second (car x)) "SP")))
                                 w))

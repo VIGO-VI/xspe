@@ -91,9 +91,25 @@
 
   (defun cell (env var) (cdr (assoc var env)))
 
+  (defun subst-assume (tree &optional (memo (make-hash-table :test 'eq)))
+    "TREE with the assumed subtrees replaced, a key matched by EQUAL: a form met again is not
+     walked again, and a form in which nothing changes is TREE's own, so that a DAG stays one"
+    (let ((hit (assoc tree *assume* :test #'equal)))
+      (cond (hit (cdr hit))
+            ((atom tree) tree)
+            (t (multiple-value-bind (got found) (gethash tree memo)
+                 (if found got
+                     (setf (gethash tree memo)
+                           (if (eq (car tree) 'quote)
+                               tree
+                               (let ((a (subst-assume (car tree) memo))
+                                     (d (subst-assume (cdr tree) memo)))
+                                 (if (and (eq a (car tree)) (eq d (cdr tree)))
+                                     tree (cons a d)))))))))))
+
   (defun fold-test (test)
     ":true, :false or :unknown, with the field assumptions substituted"
-    (let ((x (sublis-shared *assume* test)))
+    (let ((x (subst-assume test)))
       (if (or (free-symbols-p x) (not (consp x)) (not (plain-calls-p x)))
           (let ((s (if (and (consp x) (fboundp 'simp)) (simp x) x)))
             (cond ((null s) :false) ((eq s t) :true) ((integerp s) :true) (t :unknown)))

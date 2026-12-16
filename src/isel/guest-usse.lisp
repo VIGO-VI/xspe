@@ -464,9 +464,9 @@
     ;;;; value is the word's own bits because the cover has no operation for it, the float arithmetic
     ;;;; operations whose COVER plans exist (VMAD2, VMAD, V32NMAD and V16NMAD add, multiply, fraction,
     ;;;; minimum and maximum, and VCOMP rcp, rsq, log and exp), the cross-lane dot products
-    ;;;; (V32NMAD-DOT, V16NMAD-DOT, VDP), the dual ALU (VDUAL), the bitwise VBW operations, the
-    ;;;; integer multiply-adds the cover plans, the conditional move (VMOVC), and the tests VTST
-    ;;;; and VTSTMSK.
+    ;;;; (V32NMAD-DOT, V16NMAD-DOT, VDP), the derivative NMADs (V32NMAD/V16NMAD DSX and DSY),
+    ;;;; the dual ALU (VDUAL), the bitwise VBW operations, the integer multiply-adds the cover
+    ;;;; plans, the conditional move (VMOVC), and the tests VTST and VTSTMSK.
     ;;;; A source reads its swizzle, constants, immediate, internal register, packed integer type, and
     ;;;; absolute and negated modifiers. A guard predicate and a repeat are refused by index, as every
     ;;;; other instruction is; VTST's predicate bits are kept in P0-P3 and exported by the harness.
@@ -493,6 +493,8 @@
     (define-build-constant +usseair-nmad-frc+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::v32nmad-frc)))
     (define-build-constant +usseair-nmad-min+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::v32nmad-min)))
     (define-build-constant +usseair-nmad-max+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::v32nmad-max)))
+    (define-build-constant +usseair-nmad-dsx+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::v32nmad-dsx)))
+    (define-build-constant +usseair-nmad-dsy+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::v32nmad-dsy)))
     (define-build-constant +usseair-nmad-dot+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::v32nmad-dot)))
     (define-build-constant +usseair-vdp+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::vdp)))
     (define-build-constant +usseair-nmad16-mul+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::v16nmad-mul)))
@@ -500,6 +502,8 @@
     (define-build-constant +usseair-nmad16-frc+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::v16nmad-frc)))
     (define-build-constant +usseair-nmad16-min+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::v16nmad-min)))
     (define-build-constant +usseair-nmad16-max+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::v16nmad-max)))
+    (define-build-constant +usseair-nmad16-dsx+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::v16nmad-dsx)))
+    (define-build-constant +usseair-nmad16-dsy+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::v16nmad-dsy)))
     (define-build-constant +usseair-nmad16-dot+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::v16nmad-dot)))
     (define-build-constant +usseair-vcomp-rcp+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::vcomp-rcp)))
     (define-build-constant +usseair-vcomp-rsq+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::vcomp-rsq)))
@@ -538,6 +542,16 @@
               (= k +usseair-nmad-min+) (= k +usseair-nmad-max+)
               (= (usseair-v16nmad-p k) 1))
           1 0))
+    (defun usseair-v16nmad-ds-p (k)
+      "1 when K is one of the V16NMAD derivative forms"
+      (declare (type s32 k))
+      (if (or (= k +usseair-nmad16-dsx+) (= k +usseair-nmad16-dsy+)) 1 0))
+    (defun usseair-derivative-p (k)
+      "1 when K is one of the derivative NMAD forms"
+      (declare (type s32 k))
+      (if (or (= k +usseair-nmad-dsx+) (= k +usseair-nmad-dsy+)
+              (= (usseair-v16nmad-ds-p k) 1))
+          1 0))
     (defun usseair-dot-p (k)
       "1 when K is one of the cross-lane dot-product instructions in this slice"
       (declare (type s32 k))
@@ -545,7 +559,7 @@
     (defun usseair-op-class (k)
       "the translator class of instruction index K: 0 not in the slice, 1 VMOV, 2 float arithmetic, 3 VCOMP,
        4 VBW, 5 VMOVC, 6 I16MAD/I32MAD (SRCN), 7 I32MAD2/I32MAD2-SN (SRC), 8 VTSTMSK, 9 VTST,
-       10 dot product (V32NMAD-DOT, V16NMAD-DOT, VDP), 11 VDUAL"
+       10 dot product (V32NMAD-DOT, V16NMAD-DOT, VDP), 11 VDUAL, 12 derivative"
       (declare (type s32 k))
       (cond ((= k +usseair-vmov+) 1)
             ((= (usseair-arith-p k) 1) 2)
@@ -561,6 +575,7 @@
             ((= k +usseair-vtst+) 9)
             ((= (usseair-dot-p k) 1) 10)
             ((= k +usseair-vdual+) 11)
+            ((= (usseair-derivative-p k) 1) 12)
             (t 0)))
 
     ;;; ---- the banks: one AIR id per 32-bit word, sixteen banks of 256 ------------------------------
@@ -1272,11 +1287,17 @@
                                        (not (or (= dt 4) (= dt 5)))
                                        (/= dt 5)))
                                   ((= cls 11) (not (or (= dt 4) (= dt 5))))
+                                  ((= cls 12)
+                                   (if (= (usseair-v16nmad-ds-p k) 1)
+                                       (not (or (= dt 4) (= dt 5)))
+                                       (/= dt 5)))
                                   ((= (usseair-v16nmad-p k) 1) (not (or (= dt 4) (= dt 5))))
                                   (t (/= dt 5)))))
                     (setq *usseair-why* 4 *usseair-refused-at* pc *usseair-refused* (+ *usseair-refused* 1)))
                    (t
-                    (when (or (= (usseair-v16nmad-p k) 1) (= k +usseair-nmad16-dot+))
+                    (when (or (= (usseair-v16nmad-p k) 1)
+                              (= (usseair-v16nmad-ds-p k) 1)
+                              (= k +usseair-nmad16-dot+))
                       (air-ais-use-v2f16 sh))
                     (cond
                       ((= cls 1) (setf (aref *usseair-src* 2) (usseair-source-v4 sh cpu 2)))
@@ -1307,6 +1328,8 @@
                        (setf (aref *usseair-src* 2) (usseair-source-v4 sh cpu 2)
                              (aref *usseair-src* 3) (usseair-source-v4 sh cpu 3)))
                       ((= cls 11) nil)
+                      ((= cls 12)
+                       (setf (aref *usseair-src* 2) (usseair-source-v4 sh cpu 2)))
                       (t
                        (setf (aref *usseair-src* 1) (usseair-source-i4 sh cpu 1)
                              (aref *usseair-src* 2) (usseair-source-i4 sh cpu 2)
@@ -1328,7 +1351,16 @@
                                 (setq v (usseair-splat-f32
                                          sh (usseair-dot sh (aref *usseair-src* 2)
                                                          (aref *usseair-src* 3) n))))
-                              (setq v (usseair-plan-src sh k *usseair-src* cpu w)))
+                              (if (= cls 12)
+                                  (let ((a (aref *usseair-src* 2)))
+                                    (declare (type u32 a))
+                                    (if (= (air-ais-fragment-p sh) 1)
+                                        (if (or (= k +usseair-nmad-dsx+)
+                                                (= k +usseair-nmad16-dsx+))
+                                            (setq v (air-ais-dfdx sh a))
+                                            (setq v (air-ais-dfdy sh a)))
+                                        (setq v (air-ais-const-v4f32 sh 0 0 0 0))))
+                                  (setq v (usseair-plan-src sh k *usseair-src* cpu w))))
                           (cond
                             ((= v 0)
                              (setq *usseair-why* 3 *usseair-refused-at* pc

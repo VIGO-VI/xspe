@@ -102,3 +102,32 @@
                (> len 0))
     (error "usseair_val: the V16NMAD fragment did not translate"))
   (airval-save "fs16" sh len))
+
+;;; fragment program with the V32NMAD-DSX and V16NMAD-DSY derivatives
+(let* ((sh (isa.air:make-air-shader))
+       (iface (make-shade-iface))
+       (at #x480)
+       (len 0)
+       (w0 (apply #'isa.usse:usse-assemble 'isa.usse::v32nmad-dsx
+                  (append (list :mask 15 :dest-bank 1 :dest-n 0
+                                :src1-bank 2 :src1-n 0 :src1-ext 0
+                                :src2-bank 2 :src2-n 2 :src2-ext 0
+                                :src1-mod 0 :src2-mod 0 :src2-swiz 4)
+                          (isa.usse::nmad-swizzle "xyzw"))))
+       (w1 (apply #'isa.usse:usse-assemble 'isa.usse::v16nmad-dsy
+                  (append (list :mask 15 :dest-bank 1 :dest-n 4
+                                :src1-bank 2 :src1-n 0 :src1-ext 0
+                                :src2-bank 2 :src2-n 2 :src2-ext 0
+                                :src1-mod 0 :src2-mod 0 :src2-swiz 4)
+                          (isa.usse::nmad-swizzle "xyzw")))))
+  (declare (type u32 at len) (type (unsigned-byte 64) w0 w1))
+  (setf (sif-out-used iface) 1)
+  (shade-iface-output iface 0 (gfx-code shade-slot color) 0)
+  (isa.air::ais-begin-fragment sh iface)
+  (usseval-put at w0)
+  (usseval-put (+ at 8) w1)
+  (setq len (usseair-program sh at 2 1 0))
+  (unless (and (= *usseair-steps* 2) (= *usseair-refused* 0) (= *usseair-why* 0)
+               (> len 0))
+    (error "usseair_val: the derivative fragment did not translate"))
+  (airval-save "fsdv" sh len))

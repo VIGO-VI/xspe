@@ -363,6 +363,13 @@
                   (asm 'vpck :src-fmt 6 :dest-fmt 5 :mask 15 :src1-bank 0 :src1-n 0
                        :src2-bank 2 :src2-n 0 :sel1 1 :sel2 2 :sel3 3 :dest-n 4))
             0 (air-f16-inputs))
+  ;; SOP2: two colours' bytes scaled and combined with add, subtract, min and max
+  (run-case "airsop2"
+            (list (asm 'sop2 :src1-bank 2 :src1-n 16 :src2-bank 2 :src2-n 17 :dest-n 20 :cmod1 1
+                       :csel1 0 :csel2 2 :amod1 1 :asel1 0 :asel2 2 :cop 0 :aop 3)
+                  (asm 'sop2 :src1-bank 2 :src1-n 18 :src2-bank 2 :src2-n 19 :dest-n 21 :csel1 3
+                       :csel2 4 :cop 1 :aop 2 :mod1 1 :amod2 1))
+            0 (air-inputs))
   (run-case "airarith"
             (list (air-nmad 'v32nmad-add 0 0 2 0 0 3 0 0 15 "xyzw" 0 0 4)
                   (air-nmad 'v32nmad-mul 0 4 2 2 0 3 2 0 15 "wzyx" 1 0 4)

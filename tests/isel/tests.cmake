@@ -639,6 +639,12 @@ xspe_eval_test(isel_a64tiles ${XSPE_CORE} ${XSPE_A64_EL0} ${XSPE_ISEL_CORE}
     ${XSPE_ISEL_A64} ${CMAKE_CURRENT_LIST_DIR}/a64tiles.lisp)
 set_tests_properties(isel_a64tiles PROPERTIES PROCESSORS ${XSPE_CTIL_WORKERS})
 xspe_ctil_opts(TESTS isel_a64tiles OPTS --workers ${XSPE_CTIL_WORKERS})
+# A64 -> A64: one description as guest and as host (the identity pair in src/isel/a64.lisp),
+# every covering checked against the guest instruction on random inputs
+xspe_eval_test(isel_a64a64 ${XSPE_CORE} ${XSPE_A64_EL0} ${XSPE_ISEL_CORE} ${XSPE_ISEL_A64}
+    ${CMAKE_CURRENT_LIST_DIR}/a64.lisp)
+set_tests_properties(isel_a64a64 PROPERTIES PROCESSORS ${XSPE_CTIL_WORKERS})
+xspe_ctil_opts(TESTS isel_a64a64 OPTS --workers ${XSPE_CTIL_WORKERS})
 # SPU -> A64 through the generic front (src/isel/front.lisp, a64vec.lisp, spua64.lisp):
 # 128-bit registers in derived NEON tiles, local store as a declared space, every covering
 # checked on samples, proved by SAT, and every emitted A64 tile round-tripped through decode

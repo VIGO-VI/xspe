@@ -21,5 +21,6 @@
     #:a64-bus-read8 #:a64-bus-read16 #:a64-bus-read32 #:a64-bus-read64
     #:a64-bus-write8 #:a64-bus-write16 #:a64-bus-write32 #:a64-bus-write64 #:a64-excl-global
     #:*a64-watch-va* #:*a64-watch-pa* #:*a64-watch-n* #:*a64-watch*
-    ;; the host role (cost.lisp)
-    #:a64-insn-cost #:a64-insn-cost-units))
+    ;; the host role (cost.lisp, hostcpu.lisp)
+    #:a64-insn-cost #:a64-insn-cost-units
+    #:a64-host-features #:a64-host-has-p #:a64-host-prop #:a64-host-sve-vl #:a64-host-mte-p))

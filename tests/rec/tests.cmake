@@ -259,7 +259,7 @@ xspe_lower_run(rec_spui386_space rec_spui386_space NO_ECL ${rec_spu_i386_lisp}
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$" AND XSPE_REC_V4)
     set(rec_a64_x86_lisp ${XSPE_CORE} ${XSPE_A64_EL0} ${CMAKE_CURRENT_LIST_DIR}/a64hz.lisp ${XSPE_X86_V4}
         ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${XSPE_ISEL_A64X86} ${CMAKE_CURRENT_LIST_DIR}/a64plans.lisp)
-    foreach(f package regmap a64x86m hosts emit emitx86 vec space gen genx86 block lcode guest place a64x86)
+    foreach(f package regmap a64x86m hosts emit emitx86 vec space gen genx86 block lcode guest place a64 a64x86)
         list(APPEND rec_a64_x86_lisp ${PROJECT_SOURCE_DIR}/src/rec/${f}.lisp)
     endforeach()
     add_test(NAME rec_a64_x86
@@ -359,6 +359,28 @@ block(PROPAGATE rec_a64)
 endblock()
 set(rec_a64_lisp ${XSPE_CORE} ${XSPE_PPC} ${XSPE_SPU} ${XSPE_A64_EL0} ${XSPE_X86} ${XSPE_ISEL_CORE}
     ${XSPE_ISEL_X86} ${XSPE_ISEL_PPCX86} ${XSPE_ISEL_A64} ${XSPE_ISEL_PPCA64} ${XSPE_ISEL_SPUA64} ${rec_a64})
+# A64 on A64: the identity pair's glue in the A64 guest's (src/rec/a64.lisp, its map and guest
+# declaration taken on the A64 host) with a small plan set (tests/rec/a64a64setup.lisp, before the
+# glue): the register map, the emitters and the dispatch load
+block(PROPAGATE rec_a64a64)
+    set(XSPE_LISP)
+    set(XSPE_HOST a64)
+    set(XSPE_MACHINE nx)
+    set(XSPE_MACHINE_INTERP OFF)
+    xspe_rec_pairs(XSPE_MACHINE_REC_PAIRS ${rec_core} a64 el0 a64)
+    include(${rec_core}/files.cmake)
+    set(rec_a64a64 ${XSPE_LISP})
+endblock()
+xspe_eval_test(rec_a64a64 ${XSPE_CORE} ${XSPE_A64_EL0} ${XSPE_ISEL_CORE} ${XSPE_ISEL_A64}
+    ${rec_t}/a64a64setup.lisp ${rec_a64a64} ${rec_t}/a64a64.lisp)
+set_tests_properties(rec_a64a64 PROPERTIES PROCESSORS ${XSPE_CTIL_WORKERS})
+xspe_ctil_opts(TESTS rec_a64a64 OPTS --workers ${XSPE_CTIL_WORKERS})
+# A64 on A64 lowered to C and run (a64a64low.lisp): the pair's emitters compiled, one block through the run loop,
+# its state compared with the interpreter's
+xspe_lower_run(rec_a64a64low rec_a64a64low NO_ECL ${XSPE_CORE} ${XSPE_A64_EL0} ${XSPE_ISEL_CORE} ${XSPE_ISEL_A64}
+    ${rec_t}/a64a64setup.lisp ${rec_a64a64} ${rec_t}/a64a64low.lisp)
+set_tests_properties(rec_a64a64low PROPERTIES TIMEOUT 3600 PROCESSORS ${XSPE_CTIL_WORKERS})
+xspe_ctil_opts(TESTS rec_a64a64low OPTS --workers ${XSPE_CTIL_WORKERS})
 xspe_lower_run(rec_spua64 rec_spua64 NO_ECL
     PARTS "emit,spu-core,spu-ext,ppu"
     ${rec_a64_lisp} ${rec_t}/spua64.lisp)

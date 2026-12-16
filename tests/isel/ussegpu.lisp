@@ -341,6 +341,24 @@
                        :unified-store-slot-bank 2 :unified-store-swiz 4 :prim-dest-num-gpi 3
                        :write-mask-non-gpi 7 :prim-dest-num 10))
             0 (air-inputs))
+  ;; VPCK: f32 to u8 and i16 packed, u8 back to f32 with scaling, and the split f32 layout
+  (run-case "airvpck"
+            (list (asm 'vpck :src-fmt 6 :dest-fmt 0 :scale 1 :mask 15 :src1-bank 2 :src1-n 0
+                       :src2-bank 2 :src2-n 0 :sel1 1 :sel2 2 :sel3 3 :dest-n 0)
+                  (asm 'vpck :src-fmt 0 :dest-fmt 6 :scale 1 :mask 15 :src1-bank 0 :src1-n 0
+                       :src2-bank 2 :src2-n 0 :sel1 1 :sel2 2 :sel3 3 :dest-n 4)
+                  (asm 'vpck :src-fmt 6 :dest-fmt 4 :scale 1 :mask 15 :src1-bank 2 :src1-n 0
+                       :src2-bank 2 :src2-n 0 :sel1 1 :sel2 2 :sel3 3 :dest-n 8)
+                  (asm 'vpck :src-fmt 6 :dest-fmt 6 :mask 15 :src1-bank 2 :src1-n 0
+                       :src2-bank 3 :src2-n 0 :sel1 1 :sel2 2 :sel3 3 :dest-n 12))
+            0 (air-inputs))
+  ;; VPCK f16 widening and narrowing through the f32 layout
+  (run-case "airvpck16"
+            (list (asm 'vpck :src-fmt 5 :dest-fmt 6 :mask 15 :src1-bank 2 :src1-n 0
+                       :src2-bank 2 :src2-n 0 :sel1 1 :sel2 2 :sel3 3 :dest-n 0)
+                  (asm 'vpck :src-fmt 6 :dest-fmt 5 :mask 15 :src1-bank 0 :src1-n 0
+                       :src2-bank 2 :src2-n 0 :sel1 1 :sel2 2 :sel3 3 :dest-n 4))
+            0 (air-f16-inputs))
   (run-case "airarith"
             (list (air-nmad 'v32nmad-add 0 0 2 0 0 3 0 0 15 "xyzw" 0 0 4)
                   (air-nmad 'v32nmad-mul 0 4 2 2 0 3 2 0 15 "wzyx" 1 0 4)

@@ -176,7 +176,7 @@
 
 ;; a VOP3a instruction: its sources and destination are fields of the two dwords, so an instruction
 ;; whose plan exists in the one-word form translates only when the decoder and translator read it
-(dolist (name '("V_ADD_F32" "V_MAD_F32"))
+(dolist (name '("V_ADD_F32" "V_MAD_F32" "V_MAC_F32" "V_MAC_LEGACY_F32"))
   (let* ((sh (isa.air:make-air-shader))
          (words (make-array 2 :element-type 'u32 :initial-element 0))
          (o (find-if (lambda (x)
@@ -193,6 +193,44 @@
       (format t "vop3a ~(~A~): steps ~d refused ~d dest ~d~%" name steps refused dest)
       (unless (and (= steps 1) (= refused 0) (= dest 1))
         (error "the VOP3a instruction ~A did not translate" name)))))
+
+;; the VOP2 accumulators and literal MADs: v_mac_f32 and v_mac_legacy_f32 read the old
+;; destination, while v_madmk_f32 and v_madak_f32 read K from the dword after the instruction,
+;; which the translator skips
+(let* ((sh (isa.air:make-air-shader))
+       (words (make-array 6 :element-type 'u32 :initial-element 0))
+       (defs '(("V_MAC_F32" 1) ("V_MADMK_F32" 2) ("V_MADAK_F32" 3) ("V_MAC_LEGACY_F32" 4))))
+  (declare (type (simple-array u32 (6)) words) (type list defs))
+  (isa.air::ais-begin-compute sh)
+  (dolist (d defs)
+    (let ((o (find-if (lambda (x)
+                        (and (string= (symbol-name (isa.gcn::gcno-name x)) (first d))
+                             (string= (symbol-name (isa.gcn::gcno-format x)) "VOP2")))
+                      (isa.gcn::gcn-op-list))))
+      (declare (type list o))
+      (when (string= (first d) "V_MAC_F32")
+        (setf (aref words 0) (prog-vop2 (isa.gcn::gcno-opcode o) (second d) 0 0)))
+      (when (string= (first d) "V_MADMK_F32")
+        (setf (aref words 1) (prog-vop2 (isa.gcn::gcno-opcode o) (second d) 0 0)
+              (aref words 2) #x3F800000))
+      (when (string= (first d) "V_MADAK_F32")
+        (setf (aref words 3) (prog-vop2 (isa.gcn::gcno-opcode o) (second d) 0 0)
+              (aref words 4) #x40000000))
+      (when (string= (first d) "V_MAC_LEGACY_F32")
+        (setf (aref words 5) (prog-vop2 (isa.gcn::gcno-opcode o) (second d) 0 0)))))
+  (multiple-value-bind (steps refused why)
+      (program sh words 6)
+    (let ((len (isa.air::ais-finish sh)) (l1 0) (l2 0))
+      (declare (type u32 len l1 l2))
+      (dotimes (i (isa.air::ash-const-n sh))
+        (when (= (aref (isa.air::ash-const-w0 sh) i) #x3F800000) (incf l1))
+        (when (= (aref (isa.air::ash-const-w0 sh) i) #x40000000) (incf l2)))
+      (format t "vop2 mac/madk: steps ~d refused ~d why ~d literals ~d ~d module ~d~%"
+              steps refused why l1 l2 len)
+      (unless (and (= steps 4) (= refused 0) (= why 0) (> l1 0) (> l2 0) (> len 0)
+                   (/= (aref isel::*gcnair-vg* 1) 0) (/= (aref isel::*gcnair-vg* 2) 0)
+                   (/= (aref isel::*gcnair-vg* 3) 0) (/= (aref isel::*gcnair-vg* 4) 0))
+        (error "the VOP2 MAC and literal MAD instructions did not translate")))))
 
 ;; the reciprocal, reciprocal-root and square root VOP1 forms emit AIR operations
 (dolist (name '("V_RCP_F32" "V_RSQ_F32" "V_SQRT_F32"))

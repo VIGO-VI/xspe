@@ -131,8 +131,8 @@
   (isa.air::ais-begin-vertex sh iface)
   (usseair-put at w)
   (setq len (usseair-program sh at 1 0 0))
-  (let ((w0 (aref *usseair-bank* (+ (* 1 256) 0)))
-        (w1 (aref *usseair-bank* (+ (* 1 256) 1))))
+  (let ((w0 (aref *usseair-bank* (+ (* 2 256) 0)))
+        (w1 (aref *usseair-bank* (+ (* 2 256) 1))))
     (declare (type u32 w0 w1))
     (format t "usseairt v16nmad: steps ~d refused ~d why ~d module ~d~%"
             *usseair-steps* *usseair-refused* *usseair-why* len)
@@ -170,9 +170,9 @@
   (usseair-put (+ at 8) w1)
   (usseair-put (+ at 16) w2)
   (setq len (usseair-program sh at 3 0 0))
-  (let ((d0 (aref *usseair-bank* (+ (* 1 256) 0)))
-        (d1 (aref *usseair-bank* (+ (* 1 256) 8)))
-        (d2 (aref *usseair-bank* (+ (* 1 256) 4))))
+  (let ((d0 (aref *usseair-bank* (+ (* 2 256) 0)))
+        (d1 (aref *usseair-bank* (+ (* 2 256) 8)))
+        (d2 (aref *usseair-bank* (+ (* 2 256) 4))))
     (declare (type u32 d0 d1 d2))
     (format t "usseairt dot: steps ~d refused ~d why ~d module ~d~%"
             *usseair-steps* *usseair-refused* *usseair-why* len)
@@ -204,6 +204,39 @@
     (unless (and (= *usseair-steps* 1) (= *usseair-refused* 0) (= *usseair-why* 0)
                  (/= len 0) (/= d0 0))
       (error "usseairt: the VDUAL instruction did not translate"))))
+
+;; the derivative NMADs in a fragment shader emit the screen-space derivative of their source
+(let* ((sh (isa.air:make-air-shader))
+       (iface (make-shade-iface))
+       (at #x800)
+       (len 0)
+       (w0 (apply #'isa.usse:usse-assemble 'isa.usse::v32nmad-dsx
+                  (append (list :mask 15 :dest-bank 1 :dest-n 0
+                                :src1-bank 2 :src1-n 0 :src1-ext 0
+                                :src2-bank 2 :src2-n 2 :src2-ext 0
+                                :src1-mod 0 :src2-mod 0 :src2-swiz 4)
+                          (isa.usse::nmad-swizzle "xyzw"))))
+       (w1 (apply #'isa.usse:usse-assemble 'isa.usse::v16nmad-dsy
+                  (append (list :mask 15 :dest-bank 1 :dest-n 4
+                                :src1-bank 2 :src1-n 0 :src1-ext 0
+                                :src2-bank 2 :src2-n 2 :src2-ext 0
+                                :src1-mod 0 :src2-mod 0 :src2-swiz 4)
+                          (isa.usse::nmad-swizzle "xyzw")))))
+  (declare (type u32 at len) (type (unsigned-byte 64) w0 w1))
+  (setf (sif-out-used iface) 1)
+  (shade-iface-output iface 0 (gfx-code shade-slot color) 0)
+  (isa.air::ais-begin-fragment sh iface)
+  (usseair-put at w0)
+  (usseair-put (+ at 8) w1)
+  (setq len (usseair-program sh at 2 1 0))
+  (let ((d0 (aref *usseair-bank* (+ (* 2 256) 0)))
+        (d1 (aref *usseair-bank* (+ (* 2 256) 8))))
+    (declare (type u32 d0 d1))
+    (format t "usseairt derivative: steps ~d refused ~d why ~d module ~d~%"
+            *usseair-steps* *usseair-refused* *usseair-why* len)
+    (unless (and (= *usseair-steps* 2) (= *usseair-refused* 0) (= *usseair-why* 0)
+                 (/= len 0) (/= d0 0) (/= d1 0))
+      (error "usseairt: the derivative instructions did not translate"))))
 
 ;; unsupported opcodes, a guard predicate and a repeat are refused, counted, and stop the program
 (let ((cases (list (cons "nop" (isa.usse:usse-assemble 'isa.usse::nop))

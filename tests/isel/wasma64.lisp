@@ -3,4 +3,4 @@
 
 (in-package :isel)
 
-(print-wasm-a64 'isa.wasm::wasm :a64)
+(print-wasm-host 'isa.wasm::wasm :a64)

@@ -242,6 +242,45 @@
             do (if (>= (second x) w) (setq x (third x)) (setq done t)))
       (simp `(wrap ,w ,x))))
 
+  (defun wasm-host-result (insn)
+    "-> the register INSN writes (nil for a store), its value at the declared
+     result width, and trap conditions; nil when it has no such result"
+    (multiple-value-bind (key e traps) (wasm-insn-result insn)
+      (when key
+        (let* ((w (wasm-result-width insn))
+               ;; the slots this instruction reads are W-bit values here
+               (*uwidth-leaf* (lambda (x) (cond ((and (consp x) (eq (car x) :reg)) w)
+                                               ((symbolp x) (third (find x (insn-fields insn) :key #'first)))
+                                               (t nil)))))
+          (values (if (eq (car key) :reg) (second key) nil)
+                  (if (eq (car key) :reg)
+                      (wasm-narrow e w)
+                      (list (first e) (second e) (simp (third e)) (simp `(wrap ,(second e) ,(fourth e)))))
+                  (mapcar (lambda (tr) (simp `(b2i ,tr))) traps))))))
+
+  (defun wasm-host-tilings (guest host)
+    "for each instruction of model GUEST with one result: (name cost plan dest
+     guards traps), cost and plan nil when the tiles of host layer HOST cover none"
+    (insn-pair-tilings guest (isel-host host) :result #'wasm-host-result
+                       :uwidth (lambda (insn)
+                                 (lambda (x)
+                                   (cond ((and (consp x) (eq (car x) :reg))
+                                          (wasm-result-width insn))
+                                         ((symbolp x) (third (find x (insn-fields insn) :key #'first)))
+                                         (t nil))))))
+
+  (defun print-wasm-host (guest host)
+    "every plan of GUEST on HOST (a host layer), and why the others have none"
+    (let ((ts (wasm-host-tilings guest host)) (*print-pretty* nil))
+      (format t "~(~A -> ~A~):~%" guest host)
+      (dolist (x ts)
+        (when (second x)
+          (format t "~(~A~) [~D] -> ~(~A~): ~{ ~(~A~)~}~@[ when~{ ~(~A~)~}~]~%"
+                  (first x) (second x) (or (fourth x) "memory") (plan-ssa (third x)) (fifth x))))
+      (format t "~(~A~): ~D instructions with one result, ~D covered, none verified~%"
+              guest (length ts) (count-if #'second ts))
+      (format t "not covered:~{ ~(~A~)~}~%" (mapcar #'first (remove-if #'second ts)))))
+
   (defun wasm-host (isa)
     "the host table (tile.lisp) of wasm model ISA: its stack tiles, every
      tile 1 (2 for one that can trap)"

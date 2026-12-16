@@ -79,3 +79,26 @@
                (> len 0))
     (error "usseair_val: the literal fragment did not translate"))
   (airval-save "fslit" sh len))
+
+;;; fragment program with a V16NMAD instruction: packed f16 bank reads widened and the result
+;;; narrowed and packed back into two words of the output bank
+(let* ((sh (isa.air:make-air-shader))
+       (iface (make-shade-iface))
+       (at #x400)
+       (len 0)
+       (w (apply #'isa.usse:usse-assemble 'isa.usse::v16nmad-add
+                 (append (list :mask 15 :dest-bank 1 :dest-n 0
+                               :src1-bank 2 :src1-n 0 :src1-ext 0
+                               :src2-bank 2 :src2-n 2 :src2-ext 0
+                               :src1-mod 0 :src2-mod 0 :src2-swiz 4)
+                         (isa.usse::nmad-swizzle "xyzw")))))
+  (declare (type u32 at len) (type (unsigned-byte 64) w))
+  (setf (sif-out-used iface) 1)
+  (shade-iface-output iface 0 (gfx-code shade-slot color) 0)
+  (isa.air::ais-begin-fragment sh iface)
+  (usseval-put at w)
+  (setq len (usseair-program sh at 1 1 0))
+  (unless (and (= *usseair-steps* 1) (= *usseair-refused* 0) (= *usseair-why* 0)
+               (> len 0))
+    (error "usseair_val: the V16NMAD fragment did not translate"))
+  (airval-save "fs16" sh len))

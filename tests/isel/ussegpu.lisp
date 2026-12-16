@@ -273,6 +273,22 @@
                   (air-limm 1 8 #x3F800000)      ; O literal
                   (air-limm 0 127 #x41200000))   ; internal register 3 literal
             0 (air-inputs))
+  ;; V16NMAD: the same five lane operations on packed f16 operands and results, two halves a
+  ;; 32-bit word; every input half is finite and in [-4, 4], so no lane skips comparison
+  (defun air-half-word ()
+    (let ((a (f32-bits (rfloat -4.0 4.0)))
+          (b (f32-bits (rfloat -4.0 4.0))))
+      (logior (fcvt :f16 :f32 :rne a) (ash (fcvt :f16 :f32 :rne b) 16))))
+  (defun air-f16-inputs ()
+    (loop repeat +n+ collect (append (loop for i below 64 collect (air-half-word))
+                                     (loop for i below 64 collect (air-half-word)))))
+  (run-case "airf16"
+            (list (air-nmad 'v16nmad-add 0 0 2 0 0 3 0 0 15 "xyzw" 0 0 4)
+                  (air-nmad 'v16nmad-mul 0 4 2 2 0 3 2 0 15 "wzyx" 1 0 4)
+                  (air-nmad 'v16nmad-frc 0 8 2 4 0 3 4 0 15 "xyzw" 0 0 4)
+                  (air-nmad 'v16nmad-min 1 0 2 0 0 3 0 0 15 "xyzw" 0 0 4)
+                  (air-nmad 'v16nmad-max 1 2 2 2 0 3 2 0 15 "yzwx" 0 0 15))
+            0 (air-f16-inputs))
   (run-case "airarith"
             (list (air-nmad 'v32nmad-add 0 0 2 0 0 3 0 0 15 "xyzw" 0 0 4)
                   (air-nmad 'v32nmad-mul 0 4 2 2 0 3 2 0 15 "wzyx" 1 0 4)

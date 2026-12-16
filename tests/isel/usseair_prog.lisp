@@ -113,6 +113,33 @@
       (error "usseairt: the fragment program did not translate")))
 )
 
+;; a V16NMAD instruction: its f16 sources are widened and the f32 result narrowed and packed
+;; two halves per bank word
+(let* ((sh (isa.air:make-air-shader))
+       (iface (make-shade-iface))
+       (at #x500)
+       (len 0)
+       (w (apply #'isa.usse:usse-assemble 'isa.usse::v16nmad-mul
+                 (append (list :mask 15 :dest-bank 1 :dest-n 0
+                               :src1-bank 2 :src1-n 0 :src1-ext 0
+                               :src2-bank 2 :src2-n 2 :src2-ext 0
+                               :src1-mod 0 :src2-mod 0 :src2-swiz 4)
+                         (isa.usse::nmad-swizzle "xyzw")))))
+  (declare (type u32 at len) (type (unsigned-byte 64) w))
+  (setf (sif-out-used iface) 1)
+  (shade-iface-output iface 0 (gfx-code shade-slot position) 0)
+  (isa.air::ais-begin-vertex sh iface)
+  (usseair-put at w)
+  (setq len (usseair-program sh at 1 0 0))
+  (let ((w0 (aref *usseair-bank* (+ (* 1 256) 0)))
+        (w1 (aref *usseair-bank* (+ (* 1 256) 1))))
+    (declare (type u32 w0 w1))
+    (format t "usseairt v16nmad: steps ~d refused ~d why ~d module ~d~%"
+            *usseair-steps* *usseair-refused* *usseair-why* len)
+    (unless (and (= *usseair-steps* 1) (= *usseair-refused* 0) (= *usseair-why* 0)
+                 (/= len 0) (/= w0 0) (/= w1 0))
+      (error "usseairt: the V16NMAD instruction did not translate"))))
+
 ;; unsupported opcodes, a guard predicate and a repeat are refused, counted, and stop the program
 (let ((cases (list (cons "nop" (isa.usse:usse-assemble 'isa.usse::nop))
                    (cons "pred" #x3900052183000000)

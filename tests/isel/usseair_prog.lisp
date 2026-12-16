@@ -418,7 +418,7 @@
       (error "usseairt: the repeated copy did not translate"))))
 
 ;; unsupported opcodes and a guard predicate are refused, counted, and stop the program
-(let ((cases (list (cons "vldst" (isa.usse:usse-assemble 'isa.usse::vldst :op 1))
+(let ((cases (list (cons "unused" (ash #b10110 59))
                    (cons "pred" #x3900052183000000))))
   (dolist (c cases)
     (let* ((sh (isa.air:make-air-shader))

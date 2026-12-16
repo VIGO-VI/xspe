@@ -15,7 +15,9 @@
   (defconstant +air-aty-v2f16+ isa.air::+aty-v2f16+)
   (defconstant +air-aty-i1+ isa.air::+aty-i1+)
   (defconstant +air-aty-i32+ isa.air::+aty-i32+)
+  (defconstant +air-aty-ptr-i32-dev+ isa.air::+aty-ptr-i32-dev+)
   (defconstant +air-aty-ptr-i32-priv+ isa.air::+aty-ptr-i32-priv+)
+  (defconstant +air-ap-buf-dev-rw+ isa.air::+ap-buf-dev-rw+)
   (defconstant +air-aty-ptr-i8-const+ isa.air::+aty-ptr-i8-const+)
   (defconstant +air-aty-ptr-v4f32-const+ isa.air::+aty-ptr-v4f32-const+)
   (defconstant +air-aty-struct-v4i32-i8+ isa.air::+aty-struct-v4i32-i8+)
@@ -70,6 +72,8 @@
 
   (defmacro air-max-bbs () 64)
 
+  (defun air-ais-add-param (sh kind ty slot interp)
+    (isa.air::ais-add-param sh kind ty slot interp))
   (defun air-ais-alloca (sh elem-ty ptr-ty align)
     (isa.air::ais-alloca sh elem-ty ptr-ty align))
   (defun air-ais-begin-block (sh)

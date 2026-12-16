@@ -468,9 +468,9 @@
     ;;;; the dual ALU (VDUAL), the packs and conversions (VPCK), SOP2, SOP2M and SOP3's colour
     ;;;; operations, I8MAD and I8MAD2, the no-op forms PHAS, NOP and SPEC, the repeat
     ;;;; increment controls SMLSI and SMBO, the fragment discard KILL and depth fence DEPTHF,
-    ;;;; the unconditional branch BR, the texture sample SMP, the bitwise VBW operations, the
-    ;;;; integer multiply-adds the cover plans, the conditional move (VMOVC), and the tests VTST
-    ;;;; and VTSTMSK.
+    ;;;; the unconditional branch BR, the texture sample SMP, the data buffer VLDST, the bitwise
+    ;;;; VBW operations, the integer multiply-adds the cover plans, the conditional move (VMOVC),
+    ;;;; and the tests VTST and VTSTMSK.
     ;;;; A source reads its swizzle, constants, immediate, internal register, packed integer type, and
     ;;;; absolute and negated modifiers. A guard predicate is refused by index; a repeat emits each
     ;;;; repeat in turn with its SMLSI or SMBO offset; VTST's predicate bits are kept in P0-P3 and
@@ -509,6 +509,7 @@
     (define-build-constant +usseair-depthf+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::depthf)))
     (define-build-constant +usseair-br+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::br)))
     (define-build-constant +usseair-smp+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::smp)))
+    (define-build-constant +usseair-vldst+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::vldst)))
     (define-build-constant +usseair-nmad-mul+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::v32nmad-mul)))
     (define-build-constant +usseair-nmad-add+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::v32nmad-add)))
     (define-build-constant +usseair-nmad-frc+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::v32nmad-frc)))
@@ -582,7 +583,7 @@
        4 VBW, 5 VMOVC, 6 I16MAD/I32MAD (SRCN), 7 I32MAD2/I32MAD2-SN (SRC), 8 VTSTMSK, 9 VTST,
        10 dot product (V32NMAD-DOT, V16NMAD-DOT, VDP), 11 VDUAL, 12 derivative, 13 VPCK,
        14 SOP2, 15 SOP2M, 16 SOP3, 17 I8MAD, 18 I8MAD2, 19 PHAS, 20 NOP, 21 SPEC, 22 SMLSI, 23 SMBO,
-       24 KILL, 25 DEPTHF, 26 BR, 27 SMP"
+       24 KILL, 25 DEPTHF, 26 BR, 27 SMP, 28 VLDST"
       (declare (type s32 k))
       (cond ((= k +usseair-vmov+) 1)
             ((= (usseair-arith-p k) 1) 2)
@@ -614,6 +615,7 @@
             ((= k +usseair-depthf+) 25)
             ((= k +usseair-br+) 26)
             ((= k +usseair-smp+) 27)
+            ((= k +usseair-vldst+) 28)
             (t 0)))
 
     ;;; ---- the banks: one AIR id per 32-bit word, sixteen banks of 256 ------------------------------
@@ -639,6 +641,7 @@
     (defvar *usseair-depth-index* 0 "the interface output index of the depth")
     (defvar *usseair-branched* 0 "1: the instruction branches")
     (defvar *usseair-branch-offset* 0 "the branch's signed offset")
+    (defvar *usseair-data-buf* 0 "the AIR parameter handle of the VLDST data buffer")
     (defparameter *usseair-dep* (make-array 256 :element-type 'u32 :initial-element 0)
       "the dependent sampler slots: 0 none, otherwise the texture unit plus one")
     (defparameter *usseair-tex-format* (make-array 16 :element-type 'u32 :initial-element #x0C000000)
@@ -2221,6 +2224,94 @@
                                      1))
                                   (t (setq *usseair-why* 4) 0))))))))))))
 
+    (defun usseair-data-buffer (sh)
+      "the location of the VLDST data buffer parameter, adding it on first use -> 0 on failure"
+      (declare (type air-shader sh))
+      (when (= *usseair-data-buf* 0)
+        (setq *usseair-data-buf*
+              (air-ais-add-param sh +air-ap-buf-dev-rw+ +air-aty-ptr-i32-dev+ 0 0)))
+      *usseair-data-buf*)
+
+    (defun usseair-vldst-word (sh cpu o k i)
+      "the i32 value of word I of VLDST's source slot K"
+      (declare (type air-shader sh) (type isa.usse:usse cpu)
+               (type isa.usse::usse-ops o) (type (unsigned-byte 4) k) (type u32 i))
+      (let* ((bank (aref (isa.usse::uo-bank o) k))
+             (num (wrap 32 (+ (aref (isa.usse::uo-num o) k) i))))
+        (declare (type (unsigned-byte 8) bank) (type u32 num))
+        (cond
+          ((= bank isa.usse:+b-imm+) (air-ais-const-i32 sh num))
+          ((<= bank 4)
+           (air-ais-cast sh +air-aty-i32+ +air-cast-bitcast+
+                         (usseair-word sh bank (if (= bank 4) (* 4 num) num))))
+          (t (setq *usseair-why* 4) (air-ais-const-i32 sh 0)))))
+
+    (defun usseair-vldst (sh cpu insn)
+      "translate VLDST INSN through the VLDST data buffer -> 1 or 0"
+      (declare (type air-shader sh) (type isa.usse:usse cpu) (type (unsigned-byte 64) insn))
+      (let* ((o (isa.usse::usse-ops cpu))
+             (size (isa.usse::ops-vldst o insn))
+             (op (ldb (byte 2 59) insn))
+             (moe (ldb (byte 1 53) insn))
+             (mc (ldb (byte 4 44) insn))
+             (dt (ldb (byte 2 36) insn))
+             (prim (ldb (byte 1 39) insn))
+             (a (usseair-vldst-word sh cpu o 1 0))
+             (b0 (usseair-vldst-word sh cpu o 2 0))
+             (b (if (/= (aref (isa.usse::uo-bank o) 2) isa.usse:+b-imm+)
+                    (air-ais-binop sh +air-aty-i32+ +air-binop-sub+ b0
+                                       (air-ais-const-i32 sh #x10000))
+                    b0))
+             (base (air-ais-binop sh +air-aty-i32+ +air-binop-add+ a b))
+             (addr (if (= moe 0)
+                       (air-ais-binop sh +air-aty-i32+ +air-binop-add+ base
+                                        (air-ais-const-i32 sh 4))
+                       base)))
+        (declare (type u32 size op moe mc dt prim a b0 b base addr))
+        (usseair-nums o 0 1)
+        (if (or (and (/= op 1) (/= op 2)) (= dt 3) (/= *usseair-why* 0))
+            (progn (when (= *usseair-why* 0) (setq *usseair-why* 4)) 0)
+            (if (= op 1)
+                (let* ((c (usseair-vldst-word sh cpu o 3 0))
+                       (addr2 (air-ais-binop sh +air-aty-i32+ +air-binop-add+ addr c))
+                       (bank (if (= prim 1) isa.usse:+b-pa+ isa.usse:+b-temp+))
+                       (dest (ldb (byte 7 21) insn))
+                       (words (floor (* size (+ mc 1)) 4))
+                       (buf (usseair-data-buffer sh)))
+                  (declare (type u32 c addr2 bank dest words buf))
+                  (if (or (/= *usseair-why* 0) (= buf 0))
+                      (progn (when (= *usseair-why* 0) (setq *usseair-why* 4)) 0)
+                      (progn
+                        (dotimes (i words)
+                          (let* ((idx (air-ais-binop sh +air-aty-i32+ +air-binop-add+
+                                                     (air-ais-binop sh +air-aty-i32+ +air-binop-lshr+
+                                                                    addr2 (air-ais-const-i32 sh 2))
+                                                     (air-ais-const-i32 sh i)))
+                                 (v (air-ais-buffer-load sh buf +air-aty-i32+
+                                                         +air-aty-ptr-i32-dev+ idx 0)))
+                            (declare (type u32 idx v))
+                            (setf (aref *usseair-bank* (+ (* bank 256) (+ dest i)))
+                                  (air-ais-cast sh +air-aty-f32+ +air-cast-bitcast+ v))))
+                        1)))
+                (let ((words (+ mc 1))
+                      (buf (usseair-data-buffer sh)))
+                  (declare (type u32 words buf))
+                  (if (= buf 0)
+                      (progn (setq *usseair-why* 4) 0)
+                      (progn
+                        (dotimes (i words)
+                          (when (= *usseair-why* 0)
+                            (let* ((val (usseair-vldst-word sh cpu o 3 i))
+                                   (idx (air-ais-binop sh +air-aty-i32+ +air-binop-add+
+                                                       (air-ais-binop sh +air-aty-i32+ +air-binop-lshr+
+                                                                      addr (air-ais-const-i32 sh 2))
+                                                       (air-ais-const-i32 sh i))))
+                              (declare (type u32 val idx))
+                              (if (= *usseair-why* 0)
+                                  (air-ais-buffer-store sh buf +air-aty-i32+
+                                                        +air-aty-ptr-i32-dev+ idx val 0)))))
+                        (if (= *usseair-why* 0) 1 0))))))))
+
     (defun usseair-out-index (sh kind idx)
       "the interface output index of output KIND IDX in SH, or #xFFFFFFFF"
       (declare (type air-shader sh) (type (unsigned-byte 8) kind idx))
@@ -2433,7 +2524,8 @@
                  (type u32 bank num mask v))
         (setq *usseair-steps* 0 *usseair-refused* 0 *usseair-refused-at* 0 *usseair-why* 0
               *usseair-killed* 0 *usseair-depth* 0 *usseair-depth-written* 0
-              *usseair-depth-index* 0 *usseair-branched* 0 *usseair-branch-offset* 0)
+              *usseair-depth-index* 0 *usseair-branched* 0 *usseair-branch-offset* 0
+              *usseair-data-buf* 0)
         (dotimes (i 4096) (setf (aref *usseair-bank* i) 0))
         (dotimes (p 4) (setf (aref *usseair-pred* p) 0))
         (usseair-inc-reset)
@@ -2463,6 +2555,14 @@
                    (progn
                      (usseair-store sh (usseair-literal sh w) bank num mask)
                      (setq *usseair-steps* (+ *usseair-steps* 1)))))
+              ((= k +usseair-vldst+)
+               (isa.usse:usse-reset cpu 0)
+               (if (= (usseair-vldst sh cpu w) 1)
+                   (setq *usseair-steps* (+ *usseair-steps* 1))
+                   (progn
+                     (when (= *usseair-why* 0) (setq *usseair-why* 4))
+                     (setq *usseair-refused-at* pc
+                           *usseair-refused* (+ *usseair-refused* 1)))))
               ((= (usseair-op-class k) 0)
                (setq *usseair-why* 2 *usseair-refused-at* pc *usseair-refused* (+ *usseair-refused* 1)))
               (t

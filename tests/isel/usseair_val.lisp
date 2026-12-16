@@ -176,6 +176,33 @@
     (error "usseair_val: the KILL fragment did not translate"))
   (airval-save "fskill" sh len))
 
+;;; fragment program with a VLDST load and store through the data buffer
+(let* ((sh (isa.air:make-air-shader))
+       (iface (make-shade-iface))
+       (at #x700)
+       (len 0)
+       (w0 (isa.usse:usse-assemble 'isa.usse::vldst
+                                   :op 1 :data-type 0 :mask-count 1 :moe-expand 0
+                                   :primattr 0 :src0-bank 0 :src0-n 0
+                                   :src1-bank 2 :src1-ext 1 :src1-n 0
+                                   :src2-bank 0 :src2-n 0 :dest-n 0))
+       (w1 (isa.usse:usse-assemble 'isa.usse::vldst
+                                   :op 2 :data-type 0 :mask-count 0 :moe-expand 0
+                                   :primattr 0 :src0-bank 0 :src0-n 0
+                                   :src1-bank 2 :src1-ext 1 :src1-n 0
+                                   :src2-bank 0 :src2-n 0 :dest-n 0)))
+  (declare (type u32 at len) (type (unsigned-byte 64) w0 w1))
+  (setf (sif-out-used iface) 1)
+  (shade-iface-output iface 0 (gfx-code shade-slot color) 0)
+  (isa.air::ais-begin-fragment sh iface)
+  (usseval-put at w0)
+  (usseval-put (+ at 8) w1)
+  (setq len (usseair-program sh at 2 1 0))
+  (unless (and (= *usseair-steps* 2) (= *usseair-refused* 0) (= *usseair-why* 0)
+               (> len 0) (> (isa.air::ash-param-n sh) 0))
+    (error "usseair_val: the VLDST fragment did not translate"))
+  (airval-save "fsvld" sh len))
+
 ;;; fragment program with a 2D texture sample
 (let* ((sh (isa.air:make-air-shader))
        (iface (make-shade-iface))

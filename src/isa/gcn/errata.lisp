@@ -23,3 +23,8 @@
              (if (fzero-p :f32 (gcn-s 1))
                  (fconst :f32 0)
                  (fmul :f32 :rne (gcn-s 0) (gcn-s 1))))))
+
+;; VOP2 6 / VOP3a 262: "D.f = S0.F * S1.f + D.f" ([AMDCI] 13). The generated body was a bare
+;; copy of S0, which dropped the multiply and the accumulated destination.
+(defgcnsem-hand v_mac_legacy_f32 32 "the guide VOP2 6 / VOP3a 262: D.f = S0.F * S1.f + D.f"
+  (gcn-d (fadd :f32 :rne (fmul :f32 :rne (gcn-s 0) (gcn-s 1)) (gcn-d))))

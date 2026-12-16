@@ -72,6 +72,8 @@
                                    isa.gcn::v_rcp_iflag_f32 isa.gcn::v_rcp_legacy_f32
                                    isa.gcn::v_rsq_f32 isa.gcn::v_rsq_clamp_f32
                                    isa.gcn::v_rsq_legacy_f32 isa.gcn::v_sqrt_f32
+                                   isa.gcn::v_mac_f32 isa.gcn::v_mac_legacy_f32
+                                   isa.gcn::v_madak_f32 isa.gcn::v_madmk_f32
                                    isa.gcn::v_mad_f32 isa.gcn::v_mad_legacy_f32
                                    isa.gcn::v_fma_f32))
                          (gcn-default-nan-tree body)
@@ -141,16 +143,25 @@
 
     (defun gcn-air-copy-p (sem)
       "SEM's whole value write is one source register's value, (GCN-D (GCN-S N)): a copy, not a
-       compare (which writes SCC) and not a legacy MAC, whose description is (GCN-D (GCN-S 0))
-       although the hardware reads the destination (D = D * S0 + S1), so covering it would silently
-       drop the multiply-accumulate until tools/gcngen/sem.c carries the erratum"
+       compare (which writes SCC)"
       (let ((b (isa.gcn:gcns-body sem)))
         (and (consp b) (null (cdr b)) (consp (car b))
              (eq (car (car b)) 'isa.gcn::gcn-d)
              (let ((v (second (car b))))
                (and (consp v) (null (cddr v)) (eq (car v) 'isa.gcn::gcn-s)
-                    (integerp (second v))
-                    (not (eq (isa.gcn:gcns-name sem) 'isa.gcn::v_mac_legacy_f32)))))))
+                    (integerp (second v)))))))
+
+    (defun gcn-air-dold-read-p (sem)
+      "1 when SEM's written value reads the destination's old value (GCN-D)"
+      (multiple-value-bind (params body sources kind) (gcn-lane-map sem)
+        (declare (ignore params body kind))
+        (if (member '(isa.gcn::gcn-d) sources :test #'equal) 1 0)))
+
+    (defun gcn-air-lit-read-p (sem)
+      "1 when SEM's written value reads the literal constant (GCN-K)"
+      (multiple-value-bind (params body sources kind) (gcn-lane-map sem)
+        (declare (ignore params body kind))
+        (if (member '(isa.gcn::gcn-k) sources :test #'equal) 1 0)))
 
     (defun gcn-air-compute ()
       "the proved coverings and the proofs. The superoptimizer is off here: its snip makes a masked
@@ -260,12 +271,18 @@
                 *gcnair-refused-at* *gcnair-steps* *gcnair-outs* *gcnair-used-tex*))
 
       (defun gcnair-source (x)
-        "a plan leaf as a form over the step's SOURCES array: an integer is itself, a register is the
-         array's entry at the operand position the plan names, and an unused slot is the zero source"
+        "a plan leaf as a form over the step's SOURCES array: an integer is itself, a source
+         position (GCN-S n or the copy plan's (:s n)) is the array's entry n, the old destination
+         (GCN-D) and the literal (GCN-K) are entries 3 and 4, and an unused slot is the zero source"
         (if (integerp x)
             x
-            (let ((i (second x)))
-              (if (integerp i) `(aref sources ,i) 0)))))
+            (if (consp x)
+                (let ((name (symbol-name (car x))) (i (second x)))
+                  (cond ((string= name "GCN-D") '(aref sources 3))
+                        ((string= name "GCN-K") '(aref sources 4))
+                        ((integerp i) `(aref sources ,i))
+                        (t 0)))
+                0))))
 
     ;; the format indices the translator switches on
     (define-build-constant +gcnfmt-exp+ (isa.gcn::gcnf-index (isa.gcn::find-gcn-format 'EXP)))
@@ -330,7 +347,7 @@
     ;; top-level SETFs that would have filled an array, so a plain table reads as -1 everywhere.
     (eval-when (:compile-toplevel :load-toplevel :execute)
       (defmacro define-plan-tables ()
-        (let ((plans nil) (fmts nil) (vecs nil) (screads nil) (i 0))
+        (let ((plans nil) (fmts nil) (vecs nil) (screads nil) (dolds nil) (lits nil) (i 0))
           (dolist (e (gcn-air-tilings))
             (when (fourth e)
               (let ((sem nil) (any nil))
@@ -355,7 +372,13 @@
                           vecs)
                     (push `(,(isa.gcn::gcno-index o)
                             ,(if (and sem (gcn-air-scc-read-p (isa.gcn:gcns-body sem))) 1 0))
-                          screads)))
+                          screads)
+                    (push `(,(isa.gcn::gcno-index o)
+                            ,(if (and sem (gcn-air-dold-read-p sem)) 1 0))
+                          dolds)
+                    (push `(,(isa.gcn::gcno-index o)
+                            ,(if (and sem (gcn-air-lit-read-p sem)) 1 0))
+                          lits)))
                 (when any (incf i)))))
           `(progn
              (defun gcnair-plan-of (op)
@@ -372,7 +395,15 @@
              ;; 1: the plan reads SCC, which this translator has no source path for yet
              (defun gcnair-scc-read-of (op)
                (declare (type s32 op))
-               (case op ,@(nreverse screads) (otherwise 0))))))
+               (case op ,@(nreverse screads) (otherwise 0)))
+             ;; 1: the plan reads the destination's old value (the MAC accumulator)
+             (defun gcnair-dold-read-of (op)
+               (declare (type s32 op))
+               (case op ,@(nreverse dolds) (otherwise 0)))
+             ;; 1: the plan reads the literal dword after the instruction (the MADMK/MADAK K)
+             (defun gcnair-lit-read-of (op)
+               (declare (type s32 op))
+               (case op ,@(nreverse lits) (otherwise 0))))))
       (define-plan-tables))
 
     (defparameter *gcnair-vg* (make-array 256 :element-type 'u32 :initial-element 0))
@@ -382,7 +413,7 @@
     (defparameter *gcnair-user* (make-array 16 :element-type 'u32 :initial-element 0)
       "the user SGPRs (SPI_SHADER_USER_DATA_*_0..15) a caller sets before a program: a V#'s words are
        here, so a buffer load or store addresses the descriptor the guest gave")
-    (defparameter *gcnair-src* (make-array 4 :element-type 'u32 :initial-element 0))
+    (defparameter *gcnair-src* (make-array 5 :element-type 'u32 :initial-element 0))
     (defvar *gcnair-refused* 0
       "why the last instruction was refused: 1 unknown format, 2 export target, 3 buffer, 4 a buffer
        instruction that is not a dword load, or one more than its opcode index, 5 an SMRD that is not
@@ -495,8 +526,10 @@
           (when (< k n)
             (let* ((lo (aref words k))
                    (fi (isa.gcn::gcn-format-of lo))
-                   (size (isa.gcn::gcn-insn-size lo)))
-              (declare (type u32 lo size) (type s32 fi))
+                   (size (isa.gcn::gcn-insn-size lo))
+                   (litp (gcn-literal-of lo))
+                   (lit (if (= litp 1) (aref words (+ k size)) 0)))
+              (declare (type u32 lo size litp lit) (type s32 fi))
               (cond
                 ((and (= fi +gcnfmt-exp+) (= size 2))
                  (multiple-value-bind (ok slot) (gcn-air-export sh lo (aref words (+ k 1)) stage)
@@ -690,14 +723,16 @@
                         (fmt (gcnair-fmt-of o))
                         (plan (gcnair-plan-of o))
                         (scread (gcnair-scc-read-of o))
+                        (dold (gcnair-dold-read-of o))
+                        (litread (gcnair-lit-read-of o))
                         (ok (and (>= plan 0) (= regfile 1) (= scread 0)))
                         (dst (if ok (gcn-dst-field fmt lo hi) 255)))
-                   (declare (type u32 hi fmt dst scread) (type s32 o plan regfile))
+                   (declare (type u32 hi fmt dst scread dold litread) (type s32 o plan regfile))
                    (when (and ok (>= dst 255)) (setq ok nil))
                    (when ok
                      (dotimes (i 3)
                        (let ((kind (gcn-operand-kind
-                                    (gcn-src-field +amd-gfx7+ fmt lo hi 0 i) 0 +amd-gfx7+ 0)))
+                                    (gcn-src-field +amd-gfx7+ fmt lo hi lit i) 0 +amd-gfx7+ lit)))
                          (declare (type u64 kind))
                          (case (ldb (byte 32 32) kind)
                            (0 (setf (aref *gcnair-src* i)
@@ -707,6 +742,10 @@
                            (2 (setf (aref *gcnair-src* i)
                                     (air-ais-const-i32 sh (ldb (byte 32 0) kind))))
                            (otherwise (setq ok nil)))))
+                     (when (and ok (= dold 1))
+                       (setf (aref *gcnair-src* 3) (gcnair-vgpr sh dst)))
+                     (when (and ok (= litread 1))
+                       (setf (aref *gcnair-src* 4) (air-ais-const-i32 sh lit)))
                      (when ok
                        (let ((r (if (= lanes 1)
                                     (gcnair-step sh plan *gcnair-src*)
@@ -728,14 +767,16 @@
                          (fmt (gcnair-fmt-of o))
                          (plan (gcnair-plan-of o))
                          (scread (gcnair-scc-read-of o))
+                         (dold (gcnair-dold-read-of o))
+                         (litread (gcnair-lit-read-of o))
                          (ok (and (< fmt 255) (>= plan 0) (/= regfile 0) (= scread 0)))
                          (dst (if (= regfile 3) 0 (if ok (gcn-dst-field fmt lo 0) 255))))
-                    (declare (type s32 o fmt dst plan) (type u32 regfile scread))
+                    (declare (type s32 o fmt dst plan) (type u32 regfile scread dold litread))
                     (when (and (/= regfile 3) (>= dst 255)) (setq ok nil))
                    (when ok
                      (dotimes (i 2)
                        (let ((kind (gcn-operand-kind
-                                    (gcn-src-field +amd-gfx7+ fmt lo 0 0 i) 0 +amd-gfx7+ 0)))
+                                    (gcn-src-field +amd-gfx7+ fmt lo 0 lit i) 0 +amd-gfx7+ lit)))
                          (declare (type u64 kind))
                          (case (ldb (byte 32 32) kind)
                            (0 (setf (aref *gcnair-src* i)
@@ -745,6 +786,10 @@
                            (2 (setf (aref *gcnair-src* i)
                                     (air-ais-const-i32 sh (ldb (byte 32 0) kind))))
                            (otherwise (setq ok nil)))))
+                     (when (and ok (= dold 1))
+                       (setf (aref *gcnair-src* 3) (gcnair-vgpr sh dst)))
+                     (when (and ok (= litread 1))
+                       (setf (aref *gcnair-src* 4) (air-ais-const-i32 sh lit)))
                      (when ok
                        (let ((r (if (= lanes 1)
                                     (gcnair-step sh plan *gcnair-src*)
@@ -762,7 +807,7 @@
                      (setq *gcnair-refused-at* k)
                      (setq refused (+ refused (gcn-air-refuse
                                                (if (and (>= o 0) (< o 1024)) (+ 1 o) 1))))))))
-              (setq k (+ k size)))))
+              (setq k (+ k size litp)))))
         (setq *gcnair-steps* steps *gcnair-outs* outs)
         refused))
     ))

@@ -6,6 +6,9 @@ vertex steps 1 refused 0 outs 1 rgba 4 module 2317
 f32 steps 3 refused 0 fadd 1 fmul 1 fsub 1 select 16 cast-f32 10 cast-i32 3 module 2509
 vop3a v_add_f32: steps 1 refused 0 dest 1
 vop3a v_mad_f32: steps 1 refused 0 dest 1
+vop3a v_mac_f32: steps 1 refused 0 dest 1
+vop3a v_mac_legacy_f32: steps 1 refused 0 dest 1
+vop2 mac/madk: steps 4 refused 0 why 0 literals 1 1 module 3021
 v_rcp_f32 VOP1: steps 1 refused 0
 v_rsq_f32 VOP1: steps 1 refused 0
 v_sqrt_f32 VOP1: steps 1 refused 0

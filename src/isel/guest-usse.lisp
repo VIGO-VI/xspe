@@ -467,8 +467,8 @@
     ;;;; (V32NMAD-DOT, V16NMAD-DOT, VDP), the derivative NMADs (V32NMAD/V16NMAD DSX and DSY),
     ;;;; the dual ALU (VDUAL), the packs and conversions (VPCK), SOP2, SOP2M and SOP3's colour
     ;;;; operations, I8MAD and I8MAD2, the no-op forms PHAS, NOP and SPEC, the repeat
-    ;;;; increment controls SMLSI and SMBO, the bitwise VBW operations, the integer multiply-adds the
-    ;;;; cover plans, the conditional move (VMOVC), and the tests VTST and VTSTMSK.
+    ;;;; increment controls SMLSI and SMBO, the fragment discard KILL, the bitwise VBW operations,
+    ;;;; the integer multiply-adds the cover plans, the conditional move (VMOVC), and the tests VTST and VTSTMSK.
     ;;;; A source reads its swizzle, constants, immediate, internal register, packed integer type, and
     ;;;; absolute and negated modifiers. A guard predicate is refused by index; a repeat emits each
     ;;;; repeat in turn with its SMLSI or SMBO offset; VTST's predicate bits are kept in P0-P3 and
@@ -502,6 +502,7 @@
     (define-build-constant +usseair-spec+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::spec)))
     (define-build-constant +usseair-smlsi+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::smlsi)))
     (define-build-constant +usseair-smbo+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::smbo)))
+    (define-build-constant +usseair-kill+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::kill)))
     (define-build-constant +usseair-nmad-mul+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::v32nmad-mul)))
     (define-build-constant +usseair-nmad-add+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::v32nmad-add)))
     (define-build-constant +usseair-nmad-frc+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::v32nmad-frc)))
@@ -574,7 +575,7 @@
       "the translator class of instruction index K: 0 not in the slice, 1 VMOV, 2 float arithmetic, 3 VCOMP,
        4 VBW, 5 VMOVC, 6 I16MAD/I32MAD (SRCN), 7 I32MAD2/I32MAD2-SN (SRC), 8 VTSTMSK, 9 VTST,
        10 dot product (V32NMAD-DOT, V16NMAD-DOT, VDP), 11 VDUAL, 12 derivative, 13 VPCK,
-       14 SOP2, 15 SOP2M, 16 SOP3, 17 I8MAD, 18 I8MAD2, 19 PHAS, 20 NOP, 21 SPEC, 22 SMLSI, 23 SMBO"
+       14 SOP2, 15 SOP2M, 16 SOP3, 17 I8MAD, 18 I8MAD2, 19 PHAS, 20 NOP, 21 SPEC, 22 SMLSI, 23 SMBO, 24 KILL"
       (declare (type s32 k))
       (cond ((= k +usseair-vmov+) 1)
             ((= (usseair-arith-p k) 1) 2)
@@ -602,6 +603,7 @@
             ((= k +usseair-spec+) 21)
             ((= k +usseair-smlsi+) 22)
             ((= k +usseair-smbo+) 23)
+            ((= k +usseair-kill+) 24)
             (t 0)))
 
     ;;; ---- the banks: one AIR id per 32-bit word, sixteen banks of 256 ------------------------------
@@ -621,6 +623,7 @@
     (defvar *usseair-refused-at* 0 "the pcs of the last refusal")
     (defvar *usseair-why* 0 "why the program stopped: 1 no word, 2 an instruction not taken, 3 no plan, 4 a bank, 5 no export")
     (defvar *usseair-harness* 0 "1: translate as the differential compute harness over the storage buffer")
+    (defvar *usseair-killed* 0 "1: the harness invocation met KILL and stops")
 
     (defun usseair-inc-reset ()
       "start the repeat increments as USSE-OPS-RESET-REPEATS does"
@@ -2061,13 +2064,13 @@
             (when (= *usseair-why* 0) (setq *usseair-why* 4))
             0)))
 
-    (defun usseair-emit (sh cpu o w k cls dt dtype intdt bank num mask)
-      "emit one repeat of the instruction decoded in O, -> 1 or 0"
+    (defun usseair-emit (sh cpu o w k cls dt dtype intdt bank num mask frag)
+      "emit one repeat of the instruction decoded in O for fragment flag FRAG, -> 1 or 0"
       (declare (type air-shader sh) (type isa.usse:usse cpu) (type isa.usse::usse-ops o)
                (type (unsigned-byte 64) w) (type s32 k cls)
                (type (unsigned-byte 8) dt dtype)
-               (type u32 intdt bank num mask))
-      (if (>= cls 19)
+               (type u32 intdt bank num mask frag))
+      (if (and (>= cls 19) (/= cls 24))
           1
           (progn
             (when (or (= (usseair-v16nmad-p k) 1)
@@ -2113,6 +2116,14 @@
                 0
                 (if (or (= cls 11) (>= cls 13))
                     (cond
+                      ((= cls 24)
+                       (if (= frag 1)
+                           (progn
+                             (if (= *usseair-harness* 1)
+                                 (air-ais-harness-kill sh)
+                                 (air-ais-kill sh))
+                             1)
+                           (progn (setq *usseair-why* 4) 0)))
                       ((= cls 18) (usseair-hand-result (usseair-i8mad2 sh cpu w)))
                       ((= cls 17) (usseair-hand-result (usseair-i8mad sh cpu w)))
                       ((= cls 16) (usseair-hand-result (usseair-sop3 sh cpu w)))
@@ -2217,7 +2228,8 @@
                (w 0) (k 0) (bank 0) (num 0) (mask 0) (v 0))
         (declare (type isa.usse:usse cpu) (type (unsigned-byte 64) w) (type s32 k)
                  (type u32 bank num mask v))
-        (setq *usseair-steps* 0 *usseair-refused* 0 *usseair-refused-at* 0 *usseair-why* 0)
+        (setq *usseair-steps* 0 *usseair-refused* 0 *usseair-refused-at* 0 *usseair-why* 0
+              *usseair-killed* 0)
         (dotimes (i 4096) (setf (aref *usseair-bank* i) 0))
         (dotimes (p 4) (setf (aref *usseair-pred* p) 0))
         (usseair-inc-reset)
@@ -2225,7 +2237,7 @@
         (when (and (= *usseair-harness* 0) (= fragment 1) (= (air-ash-reads-color sh) 1))
           (usseair-color-in sh))
         (dotimes (pc count)
-          (when (= *usseair-why* 0)
+          (when (and (= *usseair-why* 0) (= *usseair-killed* 0))
             (setq w (mem-read 64 (wrap 32 (+ addr (* 8 pc))) :le)
                   k (isa.usse:usse-decode w))
             (cond
@@ -2282,7 +2294,7 @@
                                             (= dt 6) (= dt 7))))
                                   ((or (= cls 14) (= cls 15) (= cls 16)
                                        (= cls 17) (= cls 18)) (/= dt 6))
-                                  ((or (= cls 19) (= cls 20) (= cls 21) (= cls 22) (= cls 23)) nil)
+                                  ((or (= cls 19) (= cls 20) (= cls 21) (= cls 22) (= cls 23) (= cls 24)) nil)
                                   ((= (usseair-v16nmad-p k) 1) (not (or (= dt 4) (= dt 5))))
                                   (t (/= dt 5)))))
                     (setq *usseair-why* 4 *usseair-refused-at* pc *usseair-refused* (+ *usseair-refused* 1)))
@@ -2298,9 +2310,12 @@
                             (if (and (= bank 4) (> num2 3))
                                 (progn (setq *usseair-why* 4 ok 0))
                                 (setq ok (usseair-emit sh cpu o w k cls dt dtype
-                                                       intdt bank num2 mask))))))
+                                                       intdt bank num2 mask fragment))))))
                       (if (= ok 1)
-                          (setq *usseair-steps* (+ *usseair-steps* 1))
+                          (progn
+                            (setq *usseair-steps* (+ *usseair-steps* 1))
+                            (when (and (= cls 24) (= *usseair-harness* 1))
+                              (setq *usseair-killed* 1)))
                           (progn
                             (when (= *usseair-why* 0) (setq *usseair-why* 4))
                             (setq *usseair-refused-at* pc
@@ -2309,8 +2324,11 @@
             0
             (if (= *usseair-harness* 1)
                 (progn
-                  (setq *usseair-out* 0)
-                  (usseair-harness-out sh)
+                  (if (= *usseair-killed* 0)
+                      (progn
+                        (setq *usseair-out* 0)
+                        (usseair-harness-out sh))
+                      nil)
                   (air-ais-finish sh))
                 (progn
                   (if (= fragment 1)

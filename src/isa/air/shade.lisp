@@ -835,7 +835,6 @@
   "Configure SH as a vertex stage from SHADE-IFACE IFACE."
   (declare (type air-shader sh) (type shade-iface iface))
   (ais-reset sh +mtlb-func-vertex+)
-  (setf (ash-iface sh) iface)
   (ais-set-lit-name sh "vs_main")
   (dotimes (s (shade-slots))
     (when (logbitp s (sif-in-used iface))
@@ -870,7 +869,6 @@
   "Configure SH as a fragment stage from SHADE-IFACE IFACE (supports [[color(n)]])."
   (declare (type air-shader sh) (type shade-iface iface))
   (ais-reset sh +mtlb-func-fragment+)
-  (setf (ash-iface sh) iface)
   (setf (ash-reads-color sh) (sif-reads-color iface))
   (ais-set-lit-name sh "fs_main")
   (dotimes (s (shade-slots))

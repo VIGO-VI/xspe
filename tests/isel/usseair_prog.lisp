@@ -14,7 +14,7 @@
   nil)
 
 (let* ((sh (isa.air:make-air-shader))
-       (iface (make-shade-iface))
+       (iface (isa.air::ash-iface sh))
        (at #x100)
        (len 0))
   (declare (type u32 at len))
@@ -45,7 +45,7 @@
 ;; (bit 7), so the translator preloads the OUT bank's four words from the AIR colour input; the
 ;; four VMOVs then write PA0..PA3 with red and blue swapped, and the export reads the parameter bank.
 (let* ((sh (isa.air:make-air-shader))
-       (iface (make-shade-iface))
+       (iface (isa.air::ash-iface sh))
        (at #x300)
        (len 0)
        (n 0)
@@ -88,7 +88,7 @@
 ;; export reads the parameter bank at the header's output register (0 here). The literal's three
 ;; fields must come out as the words the program means.
 (let* ((sh (isa.air:make-air-shader))
-       (iface (make-shade-iface))
+       (iface (isa.air::ash-iface sh))
        (at #x200)
        (len 0)
        (n 0))
@@ -116,7 +116,7 @@
 ;; a V16NMAD instruction: its f16 sources are widened and the f32 result narrowed and packed
 ;; two halves per bank word
 (let* ((sh (isa.air:make-air-shader))
-       (iface (make-shade-iface))
+       (iface (isa.air::ash-iface sh))
        (at #x500)
        (len 0)
        (w (apply #'isa.usse:usse-assemble 'isa.usse::v16nmad-mul
@@ -143,7 +143,7 @@
 ;; the cross-lane dot operations: V32NMAD-DOT and V16NMAD-DOT sum the four source lanes in
 ;; order, and VDP sums the three or four components the mask names into each destination lane
 (let* ((sh (isa.air:make-air-shader))
-       (iface (make-shade-iface))
+       (iface (isa.air::ash-iface sh))
        (at #x600)
        (len 0)
        (w0 (apply #'isa.usse:usse-assemble 'isa.usse::v32nmad-dot
@@ -182,7 +182,7 @@
 
 ;; VDUAL: an add into the unified out bank and a reciprocal into an internal register
 (let* ((sh (isa.air:make-air-shader))
-       (iface (make-shade-iface))
+       (iface (isa.air::ash-iface sh))
        (at #x700)
        (len 0)
        (w (isa.usse:usse-assemble 'isa.usse::vdual
@@ -207,7 +207,7 @@
 
 ;; the derivative NMADs in a fragment shader emit the screen-space derivative of their source
 (let* ((sh (isa.air:make-air-shader))
-       (iface (make-shade-iface))
+       (iface (isa.air::ash-iface sh))
        (at #x800)
        (len 0)
        (w0 (apply #'isa.usse:usse-assemble 'isa.usse::v32nmad-dsx
@@ -240,7 +240,7 @@
 
 ;; VPCK: f32 source components packed into u8 bytes in the out bank
 (let* ((sh (isa.air:make-air-shader))
-       (iface (make-shade-iface))
+       (iface (isa.air::ash-iface sh))
        (at #x900)
        (len 0)
        (w (isa.usse:usse-assemble 'isa.usse::vpck
@@ -263,7 +263,7 @@
 
 ;; SOP2: two u8 colours combined into four bytes of the out bank
 (let* ((sh (isa.air:make-air-shader))
-       (iface (make-shade-iface))
+       (iface (isa.air::ash-iface sh))
        (at #xA00)
        (len 0)
        (w (isa.usse:usse-assemble 'isa.usse::sop2
@@ -286,7 +286,7 @@
 
 ;; SOP2M and SOP3 into the out bank
 (let* ((sh (isa.air:make-air-shader))
-       (iface (make-shade-iface))
+       (iface (isa.air::ash-iface sh))
        (at #xB00)
        (len 0)
        (w0 (isa.usse:usse-assemble 'isa.usse::sop2m
@@ -316,7 +316,7 @@
 
 ;; I8MAD and I8MAD2 into the out bank
 (let* ((sh (isa.air:make-air-shader))
-       (iface (make-shade-iface))
+       (iface (isa.air::ash-iface sh))
        (at #xC00)
        (len 0)
        (w0 (isa.usse:usse-assemble 'isa.usse::i8mad
@@ -345,7 +345,7 @@
 
 ;; PHAS, NOP and SPEC do nothing to one invocation and are counted as steps
 (let* ((sh (isa.air:make-air-shader))
-       (iface (make-shade-iface))
+       (iface (isa.air::ash-iface sh))
        (at #xD00)
        (len 0))
   (declare (type u32 at len))
@@ -367,7 +367,7 @@
 
 ;; SMLSI and SMBO set the increments a following copy reads
 (let* ((sh (isa.air:make-air-shader))
-       (iface (make-shade-iface))
+       (iface (isa.air::ash-iface sh))
        (at #xE00)
        (len 0)
        (w0 (isa.usse:usse-assemble 'isa.usse::smlsi :src1-mode 1 :src1-inc 1))
@@ -393,7 +393,7 @@
 
 ;; a repeated copy writes every repeat
 (let* ((sh (isa.air:make-air-shader))
-       (iface (make-shade-iface))
+       (iface (isa.air::ash-iface sh))
        (at #xF00)
        (len 0)
        (w0 (isa.usse:usse-assemble 'isa.usse::smbo :dest-offset 1 :src1-offset 1))
@@ -422,7 +422,7 @@
                    (cons "pred" #x3900052183000000))))
   (dolist (c cases)
     (let* ((sh (isa.air:make-air-shader))
-           (iface (make-shade-iface))
+           (iface (isa.air::ash-iface sh))
            (at #x400)
            (len 0)
            (n 0))

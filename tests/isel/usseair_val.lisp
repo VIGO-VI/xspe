@@ -27,7 +27,7 @@
 
 ;;; vertex program: O0 = x, O1 = y, O2 = z, O3 = w, one word each
 (let* ((sh (isa.air:make-air-shader))
-       (iface (make-shade-iface))
+       (iface (isa.air::ash-iface sh))
        (at #x100)
        (len 0))
   (setf (sif-out-used iface) 1)
@@ -45,7 +45,7 @@
 
 ;;; fragment program that reads the pixel colour and writes the parameter bank
 (let* ((sh (isa.air:make-air-shader))
-       (iface (make-shade-iface))
+       (iface (isa.air::ash-iface sh))
        (at #x300)
        (len 0))
   (setf (sif-out-used iface) 1
@@ -64,7 +64,7 @@
 
 ;;; fragment program with four literal writes
 (let* ((sh (isa.air:make-air-shader))
-       (iface (make-shade-iface))
+       (iface (isa.air::ash-iface sh))
        (at #x200)
        (len 0))
   (setf (sif-out-used iface) 1)
@@ -83,7 +83,7 @@
 ;;; fragment program with a V16NMAD instruction: packed f16 bank reads widened and the result
 ;;; narrowed and packed back into two words of the output bank
 (let* ((sh (isa.air:make-air-shader))
-       (iface (make-shade-iface))
+       (iface (isa.air::ash-iface sh))
        (at #x400)
        (len 0)
        (w (apply #'isa.usse:usse-assemble 'isa.usse::v16nmad-add
@@ -105,7 +105,7 @@
 
 ;;; fragment program with the V32NMAD-DSX and V16NMAD-DSY derivatives
 (let* ((sh (isa.air:make-air-shader))
-       (iface (make-shade-iface))
+       (iface (isa.air::ash-iface sh))
        (at #x480)
        (len 0)
        (w0 (apply #'isa.usse:usse-assemble 'isa.usse::v32nmad-dsx
@@ -134,7 +134,7 @@
 
 ;;; fragment program with I8MAD and I8MAD2
 (let* ((sh (isa.air:make-air-shader))
-       (iface (make-shade-iface))
+       (iface (isa.air::ash-iface sh))
        (at #x500)
        (len 0)
        (w0 (isa.usse:usse-assemble 'isa.usse::i8mad
@@ -161,7 +161,7 @@
 
 ;;; fragment program that discards the invocation
 (let* ((sh (isa.air:make-air-shader))
-       (iface (make-shade-iface))
+       (iface (isa.air::ash-iface sh))
        (at #x580)
        (len 0)
        (w (isa.usse:usse-assemble 'isa.usse::kill)))
@@ -178,7 +178,7 @@
 
 ;;; fragment program with a VLDST load and store through the data buffer
 (let* ((sh (isa.air:make-air-shader))
-       (iface (make-shade-iface))
+       (iface (isa.air::ash-iface sh))
        (at #x700)
        (len 0)
        (w0 (isa.usse:usse-assemble 'isa.usse::vldst
@@ -205,7 +205,7 @@
 
 ;;; fragment program with a 2D texture sample
 (let* ((sh (isa.air:make-air-shader))
-       (iface (make-shade-iface))
+       (iface (isa.air::ash-iface sh))
        (at #x640)
        (len 0)
        (w (isa.usse:usse-assemble 'isa.usse::smp
@@ -230,7 +230,7 @@
 
 ;;; fragment program with a 2D texture gather
 (let* ((sh (isa.air:make-air-shader))
-       (iface (make-shade-iface))
+       (iface (isa.air::ash-iface sh))
        (at #x680)
        (len 0)
        (w (isa.usse:usse-assemble 'isa.usse::smp
@@ -255,7 +255,7 @@
 
 ;;; fragment program with a cube texture sample and bias
 (let* ((sh (isa.air:make-air-shader))
-       (iface (make-shade-iface))
+       (iface (isa.air::ash-iface sh))
        (at #x6c0)
        (len 0)
        (w (isa.usse:usse-assemble 'isa.usse::smp
@@ -281,7 +281,7 @@
 
 ;;; fragment program with a cube texture gradient
 (let* ((sh (isa.air:make-air-shader))
-       (iface (make-shade-iface))
+       (iface (isa.air::ash-iface sh))
        (at #x6e0)
        (len 0)
        (w (isa.usse:usse-assemble 'isa.usse::smp
@@ -307,7 +307,7 @@
 
 ;;; fragment program that writes the depth output
 (let* ((sh (isa.air:make-air-shader))
-       (iface (make-shade-iface))
+       (iface (isa.air::ash-iface sh))
        (at #x600)
        (len 0)
        (w (isa.usse:usse-assemble 'isa.usse::depthf :src0-bank 1 :src0-n 0)))

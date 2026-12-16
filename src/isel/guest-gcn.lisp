@@ -74,6 +74,7 @@
                                    isa.gcn::v_rsq_legacy_f32 isa.gcn::v_sqrt_f32
                                    isa.gcn::v_mac_f32 isa.gcn::v_mac_legacy_f32
                                    isa.gcn::v_madak_f32 isa.gcn::v_madmk_f32
+                                   isa.gcn::v_mullit_f32
                                    isa.gcn::v_mad_f32 isa.gcn::v_mad_legacy_f32
                                    isa.gcn::v_fma_f32))
                          (gcn-default-nan-tree body)

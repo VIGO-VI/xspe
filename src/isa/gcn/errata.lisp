@@ -28,3 +28,12 @@
 ;; copy of S0, which dropped the multiply and the accumulated destination.
 (defgcnsem-hand v_mac_legacy_f32 32 "the guide VOP2 6 / VOP3a 262: D.f = S0.F * S1.f + D.f"
   (gcn-d (fadd :f32 :rne (fmul :f32 :rne (gcn-s 0) (gcn-s 1)) (gcn-d))))
+
+;; VOP3a 336: "D.f = S0.f * S1.f (0.0 * x = 0.0; special INF, NaN, overflow rules)." The
+;; guide states the same zero rule as the DX9 legacy multiply ([AMDCI] 13 VOP3a 336).
+(defgcnsem-hand v_mullit_f32 32 "0.0*x = 0.0 for the lighting multiply ([AMDCI] 13 VOP3a 336)"
+  (gcn-d (if (fzero-p :f32 (gcn-s 0))
+             (fconst :f32 0)
+             (if (fzero-p :f32 (gcn-s 1))
+                 (fconst :f32 0)
+                 (fmul :f32 :rne (gcn-s 0) (gcn-s 1))))))

@@ -119,6 +119,11 @@
                                      (first (gext-run 'v_mul_legacy_f32 (fconst :f32 0.0) #x7F800000 0))
                                      (first (gext-run 'v_mul_legacy_f32 (fconst :f32 2.0) (fconst :f32 -3.0) 0)))
             (list 0 0 (fconst :f32 -6.0)))
+;; VOP3a 336: 0.0 * x = 0.0, the same rule as the DX9 legacy multiply ([AMDCI] 13 VOP3a 336)
+(gext-check "v_mullit_f32" (list (first (gext-run 'v_mullit_f32 0 (fconst :f32 -3.0) 0))
+                                 (first (gext-run 'v_mullit_f32 (fconst :f32 0.0) #x7F800000 0))
+                                 (first (gext-run 'v_mullit_f32 (fconst :f32 2.0) (fconst :f32 -3.0) 0)))
+            (list 0 0 (fconst :f32 -6.0)))
 (format t "float/vopc/cvt checks passed~%")
 
 ;; 3. Packed SAD, QSAD, MQSAD, LERP, 64-bit shift/MAD, mbcnt

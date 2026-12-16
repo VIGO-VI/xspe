@@ -105,6 +105,17 @@
                  (air-tile "icmp.eq" :bool '(:bool :bool) :ops nil :lanes lanes)
                  (air-tile "icmp.ne" :bool '(:bool :bool) :ops nil :lanes lanes)))))
 
+(defun air-wrap-product-alternatives (expr kind)
+  "a product operand of a wrapped sum or difference as its own 32-bit wrap"
+  (when (and (eq kind :u32) (consp expr) (eq (car expr) 'wrap) (eql (second expr) 32)
+             (consp (third expr)) (member (car (third expr)) '(+ -)) (= (length (third expr)) 3))
+    (let ((a (second (third expr))) (b (third (third expr))) (out nil))
+      (when (and (consp a) (eq (car a) '*) (= (length a) 3))
+        (push `(wrap 32 (,(car (third expr)) (wrap 32 ,a) ,b)) out))
+      (when (and (consp b) (eq (car b) '*) (= (length b) 3))
+        (push `(wrap 32 (,(car (third expr)) ,a (wrap 32 ,b))) out))
+      out)))
+
 (defun air-narrow-sext-alternatives (expr kind)
   "a 32-bit narrow sign extension as its low-bit mask and half-range shift"
   (when (eq kind :u32)

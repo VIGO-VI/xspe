@@ -10,6 +10,7 @@ mpy [32256] (%1 "and" :U32 (:U32 :U32) (:REG ISA.SPU::RA) 65535) (%2 "xor" :U32 
 mpyu [16086] (%1 "and" :U32 (:U32 :U32) (:REG ISA.SPU::RA) 65535) (%2 "and" :U32 (:U32 :U32) (:REG ISA.SPU::RB) 65535) (%3 "mul" :U32 (:U32 :U32) %1 %2)
 mpyi [20171] (%1 "and" :U32 (:U32 :U32) (:REG ISA.SPU::RA) 65535) (%2 "xor" :U32 (:U32 :U32) %1 32768) (%3 "sub" :U32 (:U32 :U32) %2 32768) (%4 "mul" :U32 (:U32 :U32) %3 (VSPLAT 32 (SEXT 10 ISA.SPU::I10)))
 mpyui [16086] (%1 "and" :U32 (:U32 :U32) (:REG ISA.SPU::RA) 65535) (%2 "and" :U32 (:U32 :U32) (VSPLAT 32 (WRAP 32 (SEXT 10 ISA.SPU::I10))) 65535) (%3 "mul" :U32 (:U32 :U32) %1 %2)
+mpya [36341] (%1 "and" :U32 (:U32 :U32) (:REG ISA.SPU::RA) 65535) (%2 "xor" :U32 (:U32 :U32) %1 32768) (%3 "sub" :U32 (:U32 :U32) %2 32768) (%4 "and" :U32 (:U32 :U32) (:REG ISA.SPU::RB) 65535) (%5 "xor" :U32 (:U32 :U32) %4 32768) (%6 "sub" :U32 (:U32 :U32) %5 32768) (%7 "mul" :U32 (:U32 :U32) %3 %6) (%8 "add" :U32 (:U32 :U32) %7 (:REG ISA.SPU::RC))
 clz [12000] (%1 "air.clz" :U32 (:U32) (:REG ISA.SPU::RA))
 xshw [12085] (%1 "and" :U32 (:U32 :U32) (:REG ISA.SPU::RA) 65535) (%2 "xor" :U32 (:U32 :U32) %1 32768) (%3 "sub" :U32 (:U32 :U32) %2 32768)
 and [4000] (%1 "and" :U32 (:U32 :U32) (:REG ISA.SPU::RA) (:REG ISA.SPU::RB))
@@ -30,8 +31,8 @@ cgt [11700] (%1 "icmp.sgt" :BOOL (:U32 :U32) (:REG ISA.SPU::RA) (:REG ISA.SPU::R
 cgti [11700] (%1 "icmp.sgt" :BOOL (:U32 :U32) (:REG ISA.SPU::RA) (VSPLAT 32 (WRAP 32 (SEXT 10 ISA.SPU::I10)))) (%2 "select" :U32 (:BOOL :U32 :U32) %1 4294967295 0)
 clgt [11700] (%1 "icmp.ugt" :BOOL (:U32 :U32) (:REG ISA.SPU::RA) (:REG ISA.SPU::RB)) (%2 "select" :U32 (:BOOL :U32 :U32) %1 4294967295 0)
 clgti [11700] (%1 "icmp.ugt" :BOOL (:U32 :U32) (:REG ISA.SPU::RA) (VSPLAT 32 (WRAP 32 (SEXT 10 ISA.SPU::I10)))) (%2 "select" :U32 (:BOOL :U32 :U32) %1 4294967295 0)
-spu -> air: 62 32-bit lane maps, 32 covered by AIR operations
-not covered: cgx bgx mpya mpyh mpys mpyhh mpyhha mpyhhu mpyhhau shl rot roti rotm rotma fa fs fm fma fms fnms frest frsqest fceq fcgt fcmeq fcmgt cflts cfltu csflt cuflt
+spu -> air: 62 32-bit lane maps, 33 covered by AIR operations
+not covered: cgx bgx mpyh mpys mpyhh mpyhha mpyhhu mpyhhau shl rot roti rotm rotma fa fs fm fma fms fnms frest frsqest fceq fcgt fcmeq fcmgt cflts cfltu csflt cuflt
 a: proved
 ai: proved
 sf: proved
@@ -44,6 +45,7 @@ mpy: proved
 mpyu: proved
 mpyi: proved
 mpyui: proved
+mpya: proved
 clz: proved
 xshw: proved
 and: proved
@@ -64,5 +66,5 @@ cgt: proved
 cgti: proved
 clgt: proved
 clgti: proved
-spu -> air: 32 coverings, 32 proved, 0 refuted, 0 unknown, 0 unsupported
+spu -> air: 33 coverings, 33 proved, 0 refuted, 0 unknown, 0 unsupported
 [exit 0]

@@ -53,6 +53,7 @@
     (defun spu-air-alternatives (expr kind)
       "the scalar alternatives of the SPU AIR host: the core vocabulary and a narrow sign extension"
       (append (vocabulary-alternatives expr kind)
+              (air-wrap-product-alternatives expr kind)
               (air-narrow-sext-alternatives expr kind)))
 
     (defun spu-air-host (&optional (lanes 4))

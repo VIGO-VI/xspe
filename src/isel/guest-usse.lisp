@@ -467,11 +467,12 @@
     ;;;; (V32NMAD-DOT, V16NMAD-DOT, VDP), the derivative NMADs (V32NMAD/V16NMAD DSX and DSY),
     ;;;; the dual ALU (VDUAL), the packs and conversions (VPCK), SOP2, SOP2M and SOP3's colour
     ;;;; operations, I8MAD and I8MAD2, the no-op forms PHAS, NOP and SPEC, the repeat
-    ;;;; increment controls SMLSI and SMBO, the bitwise VBW operations, the integer multiply-adds the cover plans, the conditional move
-    ;;;; (VMOVC), and the tests VTST and VTSTMSK.
+    ;;;; increment controls SMLSI and SMBO, the bitwise VBW operations, the integer multiply-adds the
+    ;;;; cover plans, the conditional move (VMOVC), and the tests VTST and VTSTMSK.
     ;;;; A source reads its swizzle, constants, immediate, internal register, packed integer type, and
-    ;;;; absolute and negated modifiers. A guard predicate and a repeat are refused by index, as every
-    ;;;; other instruction is; VTST's predicate bits are kept in P0-P3 and exported by the harness.
+    ;;;; absolute and negated modifiers. A guard predicate is refused by index; a repeat emits each
+    ;;;; repeat in turn with its SMLSI or SMBO offset; VTST's predicate bits are kept in P0-P3 and
+    ;;;; exported by the harness.
     ;;;; *USSEAIR-HARNESS* selects the differential test harness:
     ;;;; a compute kernel whose storage buffer carries PA and SA words in and the output banks out. A
     ;;;; vertex program exports the clip position from the OUT bank's first four
@@ -642,9 +643,9 @@
         (setf (aref *usseair-inc* i) (aref (isa.usse::uo-inc o) i)))
       nil)
 
-    (defun usseair-nums (o skip-shift)
-      "set *USSEAIR-NUM* from O's slots, adding each slot's repeat offset unless SKIP-SHIFT"
-      (declare (type isa.usse::usse-ops o) (type u32 skip-shift))
+    (defun usseair-nums (o r skip-shift)
+      "set *USSEAIR-NUM* from O's slots at repeat R, adding each slot's repeat offset unless SKIP-SHIFT"
+      (declare (type isa.usse::usse-ops o) (type u32 r skip-shift))
       (dotimes (i 12)
         (setf (aref *usseair-num* i) (aref (isa.usse::uo-num o) i)))
       (when (= skip-shift 0)
@@ -653,7 +654,7 @@
                 (which (if (= i 0) 3 (- i 1))))
             (declare (type (unsigned-byte 8) bank) (type u32 which))
             (when (<= bank 4)
-              (let ((shift (isa.usse::usse-rep o i 0 which (isa.usse::uo-mode o))))
+              (let ((shift (isa.usse::usse-rep o i r which (isa.usse::uo-mode o))))
                 (declare (type (unsigned-byte 32) shift))
                 (setf (aref *usseair-num* i)
                       (wrap 32 (+ (aref (isa.usse::uo-num o) i) shift))))))))
@@ -2051,6 +2052,120 @@
                 (usseair-sop-store sh out bank num 15)
                 1)))))
 
+    (defun usseair-hand-result (r)
+      "a hand lowering's 1/0 result, giving a refusal reason when 0"
+      (declare (type u32 r))
+      (if (= r 1)
+          1
+          (progn
+            (when (= *usseair-why* 0) (setq *usseair-why* 4))
+            0)))
+
+    (defun usseair-emit (sh cpu o w k cls dt dtype intdt bank num mask)
+      "emit one repeat of the instruction decoded in O, -> 1 or 0"
+      (declare (type air-shader sh) (type isa.usse:usse cpu) (type isa.usse::usse-ops o)
+               (type (unsigned-byte 64) w) (type s32 k cls)
+               (type (unsigned-byte 8) dt dtype)
+               (type u32 intdt bank num mask))
+      (if (>= cls 19)
+          1
+          (progn
+            (when (or (= (usseair-v16nmad-p k) 1)
+                      (= (usseair-v16nmad-ds-p k) 1)
+                      (= k +usseair-nmad16-dot+))
+              (air-ais-use-v2f16 sh))
+            (cond
+              ((= cls 1) (setf (aref *usseair-src* 2) (usseair-source-v4 sh cpu 2)))
+              ((= cls 2)
+               (setf (aref *usseair-src* 2) (usseair-source-v4 sh cpu 2)
+                     (aref *usseair-src* 3) (usseair-source-v4 sh cpu 3))
+               (when (or (= k +usseair-vmad2+) (= k +usseair-vmad+))
+                 (setf (aref *usseair-src* 1) (usseair-source-v4 sh cpu 1))))
+              ((= cls 3)
+               (setf (aref *usseair-src* 2) (usseair-source-f32-comp sh cpu 2)))
+              ((= cls 4)
+               (setf (aref *usseair-src* 2) (usseair-source-i4 sh cpu 2)
+                     (aref *usseair-src* 3) (usseair-vbw-src sh cpu w)))
+              ((= cls 5)
+               (dotimes (s 3)
+                 (let ((fv (usseair-source-v4 sh cpu (+ s 1))))
+                   (declare (type u32 fv))
+                   (setf (aref *usseair-src* (+ s 1))
+                         (air-ais-cast sh +air-aty-v4i32+ +air-cast-bitcast+ fv)))))
+              ((= cls 6)
+               (setf (aref *usseair-src* 1) (usseair-source-i4-comp sh cpu 1)
+                     (aref *usseair-src* 2) (usseair-source-i4-comp sh cpu 2)
+                     (aref *usseair-src* 3) (usseair-source-i4-comp sh cpu 3)))
+              ((or (= cls 8) (= cls 9))
+               (setf (aref *usseair-src* 2) (usseair-source-bits sh cpu 2)
+                     (aref *usseair-src* 3) (usseair-source-bits sh cpu 3)))
+              ((= cls 10)
+               (setf (aref *usseair-src* 2) (usseair-source-v4 sh cpu 2)
+                     (aref *usseair-src* 3) (usseair-source-v4 sh cpu 3)))
+              ((= cls 12)
+               (setf (aref *usseair-src* 2) (usseair-source-v4 sh cpu 2)))
+              ((or (= cls 11) (>= cls 13)) nil)
+              (t
+               (setf (aref *usseair-src* 1) (usseair-source-i4 sh cpu 1)
+                     (aref *usseair-src* 2) (usseair-source-i4 sh cpu 2)
+                     (aref *usseair-src* 3) (usseair-source-i4 sh cpu 3))))
+            (if (/= *usseair-why* 0)
+                0
+                (if (or (= cls 11) (>= cls 13))
+                    (cond
+                      ((= cls 18) (usseair-hand-result (usseair-i8mad2 sh cpu w)))
+                      ((= cls 17) (usseair-hand-result (usseair-i8mad sh cpu w)))
+                      ((= cls 16) (usseair-hand-result (usseair-sop3 sh cpu w)))
+                      ((= cls 15) (usseair-hand-result (usseair-sop2m sh cpu w)))
+                      ((= cls 14) (usseair-hand-result (usseair-sop2 sh cpu w)))
+                      ((= cls 13) (usseair-hand-result (usseair-vpck sh cpu w)))
+                      (t (usseair-hand-result (usseair-vdual sh cpu w))))
+                    (let ((v 0))
+                      (declare (type u32 v))
+                      (if (= cls 10)
+                          (let ((n (if (and (= k +usseair-vdp+)
+                                            (/= (isa.usse::uo-smask o) 15))
+                                       3 4)))
+                            (declare (type u32 n))
+                            (setq v (usseair-splat-f32
+                                     sh (usseair-dot sh (aref *usseair-src* 2)
+                                                     (aref *usseair-src* 3) n))))
+                          (if (= cls 12)
+                              (let ((a (aref *usseair-src* 2)))
+                                (declare (type u32 a))
+                                (if (= (air-ais-fragment-p sh) 1)
+                                    (if (or (= k +usseair-nmad-dsx+)
+                                            (= k +usseair-nmad16-dsx+))
+                                        (setq v (air-ais-dfdx sh a))
+                                        (setq v (air-ais-dfdy sh a)))
+                                    (setq v (air-ais-const-v4f32 sh 0 0 0 0))))
+                              (setq v (usseair-plan-src sh k *usseair-src* cpu w))))
+                      (cond
+                        ((= v 0)
+                         (setq *usseair-why* 3)
+                         0)
+                        ((= cls 9)
+                         (let ((chan (ldb (byte 3 +usseair-vtst-chan+) w))
+                               (pn (ldb (byte 2 +usseair-vtst-pdst+) w)))
+                           (declare (type u32 chan pn))
+                           (if (and (< chan 4) (< pn 4))
+                               (progn
+                                 (setf (aref *usseair-pred* pn)
+                                       (air-ais-extractelt
+                                        sh +air-aty-i32+ v (air-ais-const-i32 sh chan)))
+                                 1)
+                               (progn (setq *usseair-why* 3) 0))))
+                        (t
+                         (let ((bv v))
+                           (declare (type u32 bv))
+                           (if (or (= cls 5) (and (= cls 8) (= dt 5)))
+                               (setq bv (air-ais-cast sh +air-aty-v4f32+ +air-cast-bitcast+ bv)))
+                           (cond
+                             ((= intdt 1) (usseair-store-int sh bv bank num mask dtype))
+                             ((= dtype 4) (usseair-store-f16 sh bv bank num mask))
+                             (t (usseair-store sh bv bank num mask)))
+                           1)))))))))
+
     (defun usseair-harness-in (sh)
       "the harness inputs: slots 0-15 PA words 0-63, 16-31 SA words 0-63"
       (declare (type air-shader sh))
@@ -2120,7 +2235,7 @@
                (isa.usse:usse-reset cpu 0)
                (isa.usse:usse-execute cpu w)
                (setq o (isa.usse::usse-ops cpu))
-               (usseair-nums o 1)
+               (usseair-nums o 0 1)
                (setq bank (aref (isa.usse::uo-bank o) 0) num (aref *usseair-num* 0)
                      mask (isa.usse::uo-mask o))
                (if (or (> bank 4) (/= (aref (isa.usse::uo-type o) 0) 8)
@@ -2137,18 +2252,17 @@
                (isa.usse:usse-execute cpu w)
                (setq o (isa.usse::usse-ops cpu))
                (usseair-inc-save o)
-               (usseair-nums o (if (or (= k +usseair-smlsi+) (= k +usseair-smbo+)) 1 0))
-               (setq bank (aref (isa.usse::uo-bank o) 0) num (aref *usseair-num* 0)
-                     mask (isa.usse::uo-mask o))
                (let* ((cls (usseair-op-class k))
                       (dt (aref (isa.usse::uo-type o) 0))
                       (dtype (usseair-load-type bank dt))
-                      (intdt (usseair-int-type-p dtype)))
+                      (intdt (usseair-int-type-p dtype))
+                      (skip (if (or (= k +usseair-smlsi+) (= k +usseair-smbo+)) 1 0)))
                  (declare (type s32 cls) (type (unsigned-byte 8) dt dtype)
-                          (type u32 intdt))
+                          (type u32 intdt skip))
+                 (usseair-nums o 0 skip)
+                 (setq bank (aref (isa.usse::uo-bank o) 0) num (aref *usseair-num* 0)
+                       mask (isa.usse::uo-mask o))
                  (cond
-                   ((and (/= (isa.usse::uo-count o) 0) (/= cls 22) (/= cls 23))
-                    (setq *usseair-why* 2 *usseair-refused-at* pc *usseair-refused* (+ *usseair-refused* 1)))
                    ((if (= cls 9)
                         nil
                         (or (> bank 4) (and (= bank 4) (> num 3))
@@ -2173,137 +2287,24 @@
                                   (t (/= dt 5)))))
                     (setq *usseair-why* 4 *usseair-refused-at* pc *usseair-refused* (+ *usseair-refused* 1)))
                    (t
-                    (when (or (= (usseair-v16nmad-p k) 1)
-                              (= (usseair-v16nmad-ds-p k) 1)
-                              (= k +usseair-nmad16-dot+))
-                      (air-ais-use-v2f16 sh))
-                    (cond
-                      ((= cls 1) (setf (aref *usseair-src* 2) (usseair-source-v4 sh cpu 2)))
-                      ((= cls 2)
-                       (setf (aref *usseair-src* 2) (usseair-source-v4 sh cpu 2)
-                             (aref *usseair-src* 3) (usseair-source-v4 sh cpu 3))
-                       (when (or (= k +usseair-vmad2+) (= k +usseair-vmad+))
-                         (setf (aref *usseair-src* 1) (usseair-source-v4 sh cpu 1))))
-                      ((= cls 3)
-                       (setf (aref *usseair-src* 2) (usseair-source-f32-comp sh cpu 2)))
-                      ((= cls 4)
-                       (setf (aref *usseair-src* 2) (usseair-source-i4 sh cpu 2)
-                             (aref *usseair-src* 3) (usseair-vbw-src sh cpu w)))
-                      ((= cls 5)
-                       ;; VMOVC's plan is a word plan: its float sources are the words' bits
-                       (dotimes (s 3)
-                         (setq v (usseair-source-v4 sh cpu (+ s 1)))
-                         (setf (aref *usseair-src* (+ s 1))
-                               (air-ais-cast sh +air-aty-v4i32+ +air-cast-bitcast+ v))))
-                      ((= cls 6)
-                       (setf (aref *usseair-src* 1) (usseair-source-i4-comp sh cpu 1)
-                             (aref *usseair-src* 2) (usseair-source-i4-comp sh cpu 2)
-                             (aref *usseair-src* 3) (usseair-source-i4-comp sh cpu 3)))
-                      ((or (= cls 8) (= cls 9))
-                       (setf (aref *usseair-src* 2) (usseair-source-bits sh cpu 2)
-                             (aref *usseair-src* 3) (usseair-source-bits sh cpu 3)))
-                      ((= cls 10)
-                       (setf (aref *usseair-src* 2) (usseair-source-v4 sh cpu 2)
-                             (aref *usseair-src* 3) (usseair-source-v4 sh cpu 3)))
-                      ((= cls 11) nil)
-                      ((= cls 12)
-                       (setf (aref *usseair-src* 2) (usseair-source-v4 sh cpu 2)))
-                      ((= cls 13) nil)
-                      ((or (= cls 14) (= cls 15) (= cls 16) (= cls 17) (= cls 18)
-                           (= cls 19) (= cls 20) (= cls 21) (= cls 22) (= cls 23)) nil)
-                      (t
-                       (setf (aref *usseair-src* 1) (usseair-source-i4 sh cpu 1)
-                             (aref *usseair-src* 2) (usseair-source-i4 sh cpu 2)
-                             (aref *usseair-src* 3) (usseair-source-i4 sh cpu 3))))
-                    (if (/= *usseair-why* 0)
-                        (setq *usseair-refused-at* pc *usseair-refused* (+ *usseair-refused* 1))
-                        (if (or (= cls 19) (= cls 20) (= cls 21) (= cls 22) (= cls 23))
-                            (setq *usseair-steps* (+ *usseair-steps* 1))
-                            (if (= cls 18)
-                            (if (= (usseair-i8mad2 sh cpu w) 1)
-                                (setq *usseair-steps* (+ *usseair-steps* 1))
-                                (setq *usseair-why* (if (= *usseair-why* 0) 4 *usseair-why*)
-                                      *usseair-refused-at* pc
-                                      *usseair-refused* (+ *usseair-refused* 1)))
-                            (if (= cls 17)
-                                (if (= (usseair-i8mad sh cpu w) 1)
-                                    (setq *usseair-steps* (+ *usseair-steps* 1))
-                                    (setq *usseair-why* (if (= *usseair-why* 0) 4 *usseair-why*)
-                                          *usseair-refused-at* pc
-                                          *usseair-refused* (+ *usseair-refused* 1)))
-                                (if (= cls 16)
-                            (if (= (usseair-sop3 sh cpu w) 1)
-                                (setq *usseair-steps* (+ *usseair-steps* 1))
-                                (setq *usseair-why* (if (= *usseair-why* 0) 4 *usseair-why*)
-                                      *usseair-refused-at* pc
-                                      *usseair-refused* (+ *usseair-refused* 1)))
-                            (if (= cls 15)
-                                (if (= (usseair-sop2m sh cpu w) 1)
-                                    (setq *usseair-steps* (+ *usseair-steps* 1))
-                                    (setq *usseair-why* (if (= *usseair-why* 0) 4 *usseair-why*)
-                                          *usseair-refused-at* pc
-                                          *usseair-refused* (+ *usseair-refused* 1)))
-                                (if (= cls 14)
-                                    (if (= (usseair-sop2 sh cpu w) 1)
-                                        (setq *usseair-steps* (+ *usseair-steps* 1))
-                                        (setq *usseair-why* (if (= *usseair-why* 0) 4 *usseair-why*)
-                                              *usseair-refused-at* pc
-                                              *usseair-refused* (+ *usseair-refused* 1)))
-                                    (if (= cls 13)
-                                (if (= (usseair-vpck sh cpu w) 1)
-                                    (setq *usseair-steps* (+ *usseair-steps* 1))
-                                    (setq *usseair-why* (if (= *usseair-why* 0) 4 *usseair-why*)
-                                          *usseair-refused-at* pc
-                                          *usseair-refused* (+ *usseair-refused* 1)))
-                                (if (= cls 11)
-                                (if (= (usseair-vdual sh cpu w) 1)
-                                    (setq *usseair-steps* (+ *usseair-steps* 1))
-                                    (setq *usseair-why* (if (= *usseair-why* 0) 4 *usseair-why*)
-                                          *usseair-refused-at* pc
-                                          *usseair-refused* (+ *usseair-refused* 1)))
-                                (progn
-                          (if (= cls 10)
-                              (let ((n (if (and (= k +usseair-vdp+)
-                                                (/= (isa.usse::uo-smask o) 15))
-                                            3 4)))
-                                (declare (type u32 n))
-                                (setq v (usseair-splat-f32
-                                         sh (usseair-dot sh (aref *usseair-src* 2)
-                                                         (aref *usseair-src* 3) n))))
-                              (if (= cls 12)
-                                  (let ((a (aref *usseair-src* 2)))
-                                    (declare (type u32 a))
-                                    (if (= (air-ais-fragment-p sh) 1)
-                                        (if (or (= k +usseair-nmad-dsx+)
-                                                (= k +usseair-nmad16-dsx+))
-                                            (setq v (air-ais-dfdx sh a))
-                                            (setq v (air-ais-dfdy sh a)))
-                                        (setq v (air-ais-const-v4f32 sh 0 0 0 0))))
-                                  (setq v (usseair-plan-src sh k *usseair-src* cpu w))))
-                          (cond
-                            ((= v 0)
-                             (setq *usseair-why* 3 *usseair-refused-at* pc
-                                   *usseair-refused* (+ *usseair-refused* 1)))
-                            ((= cls 9)
-                             (let ((chan (ldb (byte 3 +usseair-vtst-chan+) w))
-                                   (pn (ldb (byte 2 +usseair-vtst-pdst+) w)))
-                               (declare (type u32 chan pn))
-                               (if (and (< chan 4) (< pn 4))
-                                   (progn
-                                     (setf (aref *usseair-pred* pn)
-                                           (air-ais-extractelt
-                                            sh +air-aty-i32+ v (air-ais-const-i32 sh chan)))
-                                     (setq *usseair-steps* (+ *usseair-steps* 1)))
-                                   (setq *usseair-why* 3 *usseair-refused-at* pc
-                                         *usseair-refused* (+ *usseair-refused* 1)))))
-                            (t
-                             (if (or (= cls 5) (and (= cls 8) (= dt 5)))
-                                 (setq v (air-ais-cast sh +air-aty-v4f32+ +air-cast-bitcast+ v)))
-                             (cond
-                               ((= intdt 1) (usseair-store-int sh v bank num mask dtype))
-                               ((= dtype 4) (usseair-store-f16 sh v bank num mask))
-                               (t (usseair-store sh v bank num mask)))
-                             (setq *usseair-steps* (+ *usseair-steps* 1)))))))))))))))))))))
+                    (let ((ok 1)
+                          (rpt (if (>= cls 19) 0 (isa.usse::uo-count o))))
+                      (declare (type u32 ok rpt))
+                      (dotimes (rep (+ rpt 1))
+                        (when (= ok 1)
+                          (usseair-nums o rep skip)
+                          (let ((num2 (aref *usseair-num* 0)))
+                            (declare (type u32 num2))
+                            (if (and (= bank 4) (> num2 3))
+                                (progn (setq *usseair-why* 4 ok 0))
+                                (setq ok (usseair-emit sh cpu o w k cls dt dtype
+                                                       intdt bank num2 mask))))))
+                      (if (= ok 1)
+                          (setq *usseair-steps* (+ *usseair-steps* 1))
+                          (progn
+                            (when (= *usseair-why* 0) (setq *usseair-why* 4))
+                            (setq *usseair-refused-at* pc
+                                  *usseair-refused* (+ *usseair-refused* 1))))))))))))
         (if (or (/= *usseair-why* 0) (= *usseair-steps* 0))
             0
             (if (= *usseair-harness* 1)

@@ -180,6 +180,31 @@
                  (/= len 0) (/= d0 0) (/= d1 0) (/= d2 0))
       (error "usseairt: the dot instructions did not translate"))))
 
+;; VDUAL: an add into the unified out bank and a reciprocal into an internal register
+(let* ((sh (isa.air:make-air-shader))
+       (iface (make-shade-iface))
+       (at #x700)
+       (len 0)
+       (w (isa.usse:usse-assemble 'isa.usse::vdual
+                                  :comp-count-type 1 :op1 4 :op1-ext 1 :op2 7 :prim-ustore 1
+                                  :src-config 2 :gpi0-slot-num 0 :gpi0-swiz 4 :gpi1-slot-num 1
+                                  :gpi1-swiz 4 :unified-store-slot-bank 2 :unified-store-swiz 4
+                                  :prim-dest-bank 1 :prim-dest-num 0 :prim-dest-num-gpi 2
+                                  :write-mask-non-gpi 7)))
+  (declare (type u32 at len) (type (unsigned-byte 64) w))
+  (setf (sif-out-used iface) 1)
+  (shade-iface-output iface 0 (gfx-code shade-slot position) 0)
+  (isa.air::ais-begin-vertex sh iface)
+  (usseair-put at w)
+  (setq len (usseair-program sh at 1 0 0))
+  (let ((d0 (aref *usseair-bank* (+ (* 1 256) 0))))
+    (declare (type u32 d0))
+    (format t "usseairt vdual: steps ~d refused ~d why ~d module ~d~%"
+            *usseair-steps* *usseair-refused* *usseair-why* len)
+    (unless (and (= *usseair-steps* 1) (= *usseair-refused* 0) (= *usseair-why* 0)
+                 (/= len 0) (/= d0 0))
+      (error "usseairt: the VDUAL instruction did not translate"))))
+
 ;; unsupported opcodes, a guard predicate and a repeat are refused, counted, and stop the program
 (let ((cases (list (cons "nop" (isa.usse:usse-assemble 'isa.usse::nop))
                    (cons "pred" #x3900052183000000)

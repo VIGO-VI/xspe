@@ -462,9 +462,10 @@
     ;;;;
     ;;;; This slice translates the copy (VMOV), whose plan is the source, the literal (LIMM), whose
     ;;;; value is the word's own bits because the cover has no operation for it, the float arithmetic
-    ;;;; operations whose COVER plans exist (VMAD2, VMAD, V32NMAD add, multiply, fraction, minimum and
-    ;;;; maximum, and VCOMP rcp, rsq, log and exp), the bitwise VBW operations, the integer
-    ;;;; multiply-adds the cover plans, the conditional move (VMOVC), and the tests VTST and VTSTMSK.
+    ;;;; operations whose COVER plans exist (VMAD2, VMAD, V32NMAD and V16NMAD add, multiply, fraction,
+    ;;;; minimum and maximum, and VCOMP rcp, rsq, log and exp), the cross-lane dot products
+    ;;;; (V32NMAD-DOT, V16NMAD-DOT, VDP), the bitwise VBW operations, the integer multiply-adds the
+    ;;;; cover plans, the conditional move (VMOVC), and the tests VTST and VTSTMSK.
     ;;;; A source reads its swizzle, constants, immediate, internal register, packed integer type, and
     ;;;; absolute and negated modifiers. A guard predicate and a repeat are refused by index, as every
     ;;;; other instruction is; VTST's predicate bits are kept in P0-P3 and exported by the harness.
@@ -490,11 +491,14 @@
     (define-build-constant +usseair-nmad-frc+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::v32nmad-frc)))
     (define-build-constant +usseair-nmad-min+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::v32nmad-min)))
     (define-build-constant +usseair-nmad-max+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::v32nmad-max)))
+    (define-build-constant +usseair-nmad-dot+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::v32nmad-dot)))
+    (define-build-constant +usseair-vdp+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::vdp)))
     (define-build-constant +usseair-nmad16-mul+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::v16nmad-mul)))
     (define-build-constant +usseair-nmad16-add+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::v16nmad-add)))
     (define-build-constant +usseair-nmad16-frc+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::v16nmad-frc)))
     (define-build-constant +usseair-nmad16-min+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::v16nmad-min)))
     (define-build-constant +usseair-nmad16-max+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::v16nmad-max)))
+    (define-build-constant +usseair-nmad16-dot+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::v16nmad-dot)))
     (define-build-constant +usseair-vcomp-rcp+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::vcomp-rcp)))
     (define-build-constant +usseair-vcomp-rsq+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::vcomp-rsq)))
     (define-build-constant +usseair-vcomp-log+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::vcomp-log)))
@@ -532,9 +536,14 @@
               (= k +usseair-nmad-min+) (= k +usseair-nmad-max+)
               (= (usseair-v16nmad-p k) 1))
           1 0))
+    (defun usseair-dot-p (k)
+      "1 when K is one of the cross-lane dot-product instructions in this slice"
+      (declare (type s32 k))
+      (if (or (= k +usseair-nmad-dot+) (= k +usseair-nmad16-dot+) (= k +usseair-vdp+)) 1 0))
     (defun usseair-op-class (k)
       "the translator class of instruction index K: 0 not in the slice, 1 VMOV, 2 float arithmetic, 3 VCOMP,
-       4 VBW, 5 VMOVC, 6 I16MAD/I32MAD (SRCN), 7 I32MAD2/I32MAD2-SN (SRC), 8 VTSTMSK, 9 VTST"
+       4 VBW, 5 VMOVC, 6 I16MAD/I32MAD (SRCN), 7 I32MAD2/I32MAD2-SN (SRC), 8 VTSTMSK, 9 VTST,
+       10 dot product (V32NMAD-DOT, V16NMAD-DOT, VDP)"
       (declare (type s32 k))
       (cond ((= k +usseair-vmov+) 1)
             ((= (usseair-arith-p k) 1) 2)
@@ -548,6 +557,7 @@
             ((or (= k +usseair-i32mad2+) (= k +usseair-i32mad2-sn+)) 7)
             ((= k +usseair-vtstmsk+) 8)
             ((= k +usseair-vtst+) 9)
+            ((= (usseair-dot-p k) 1) 10)
             (t 0)))
 
     ;;; ---- the banks: one AIR id per 32-bit word, sixteen banks of 256 ------------------------------
@@ -680,6 +690,23 @@
         (dotimes (c 4)
           (setq v (air-ais-insertelt sh +air-aty-v4f32+ v x (air-ais-const-i32 sh c))))
         v))
+
+    (defun usseair-dot (sh a b n)
+      "the scalar f32 AIR id of the first N components of the v4f32 ids A and B dotted in
+       order, each product and sum rounded as the interpreter's VEC4-DOT"
+      (declare (type air-shader sh) (type u32 a b n))
+      (let ((s (air-ais-fop sh +air-aty-f32+ +air-binop-mul+
+                            (air-ais-extractelt sh +air-aty-f32+ a (air-ais-const-i32 sh 0))
+                            (air-ais-extractelt sh +air-aty-f32+ b (air-ais-const-i32 sh 0)))))
+        (declare (type u32 s))
+        (dotimes (c (- n 1) s)
+          (let ((p (air-ais-fop sh +air-aty-f32+ +air-binop-mul+
+                                (air-ais-extractelt sh +air-aty-f32+ a
+                                                        (air-ais-const-i32 sh (+ c 1)))
+                                (air-ais-extractelt sh +air-aty-f32+ b
+                                                        (air-ais-const-i32 sh (+ c 1))))))
+            (declare (type u32 p))
+            (setq s (air-ais-fop sh +air-aty-f32+ +air-binop-add+ s p))))))
 
     (defun usseair-int-type-p (ty)
       "1 when T is a 32-bit, 16-bit or 8-bit integer type this translator packs"
@@ -1096,11 +1123,16 @@
                         (or (> bank 4) (and (= bank 4) (> num 3))
                             (cond ((or (= cls 4) (= cls 6) (= cls 7)) (/= intdt 1))
                                   ((= cls 8) (if (= dt 5) nil (/= intdt 1)))
+                                  ((= cls 10)
+                                   (if (= k +usseair-nmad16-dot+)
+                                       (not (or (= dt 4) (= dt 5)))
+                                       (/= dt 5)))
                                   ((= (usseair-v16nmad-p k) 1) (not (or (= dt 4) (= dt 5))))
                                   (t (/= dt 5)))))
                     (setq *usseair-why* 4 *usseair-refused-at* pc *usseair-refused* (+ *usseair-refused* 1)))
                    (t
-                    (when (= (usseair-v16nmad-p k) 1) (air-ais-use-v2f16 sh))
+                    (when (or (= (usseair-v16nmad-p k) 1) (= k +usseair-nmad16-dot+))
+                      (air-ais-use-v2f16 sh))
                     (cond
                       ((= cls 1) (setf (aref *usseair-src* 2) (usseair-source-v4 sh cpu 2)))
                       ((= cls 2)
@@ -1126,6 +1158,9 @@
                       ((or (= cls 8) (= cls 9))
                        (setf (aref *usseair-src* 2) (usseair-source-bits sh cpu 2)
                              (aref *usseair-src* 3) (usseair-source-bits sh cpu 3)))
+                      ((= cls 10)
+                       (setf (aref *usseair-src* 2) (usseair-source-v4 sh cpu 2)
+                             (aref *usseair-src* 3) (usseair-source-v4 sh cpu 3)))
                       (t
                        (setf (aref *usseair-src* 1) (usseair-source-i4 sh cpu 1)
                              (aref *usseair-src* 2) (usseair-source-i4 sh cpu 2)
@@ -1133,7 +1168,15 @@
                     (if (/= *usseair-why* 0)
                         (setq *usseair-refused-at* pc *usseair-refused* (+ *usseair-refused* 1))
                         (progn
-                          (setq v (usseair-plan-src sh k *usseair-src* cpu w))
+                          (if (= cls 10)
+                              (let ((n (if (and (= k +usseair-vdp+)
+                                                (/= (isa.usse::uo-smask o) 15))
+                                            3 4)))
+                                (declare (type u32 n))
+                                (setq v (usseair-splat-f32
+                                         sh (usseair-dot sh (aref *usseair-src* 2)
+                                                         (aref *usseair-src* 3) n))))
+                              (setq v (usseair-plan-src sh k *usseair-src* cpu w)))
                           (cond
                             ((= v 0)
                              (setq *usseair-why* 3 *usseair-refused-at* pc

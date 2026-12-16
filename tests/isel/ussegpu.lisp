@@ -289,6 +289,16 @@
                   (air-nmad 'v16nmad-min 1 0 2 0 0 3 0 0 15 "xyzw" 0 0 4)
                   (air-nmad 'v16nmad-max 1 2 2 2 0 3 2 0 15 "yzwx" 0 0 15))
             0 (air-f16-inputs))
+  (run-case "airf16dot"
+            (list (air-nmad 'v16nmad-dot 0 12 2 0 0 3 0 0 15 "xyzw" 0 0 4))
+            0 (air-f16-inputs))
+  ;; V32NMAD-DOT and VDP: cross-lane sums, with VDP's GPI0 internal register loaded from SA
+  (run-case "airdot"
+            (list (air-nmad 'v32nmad-dot 0 0 2 0 0 3 0 0 15 "xyzw" 0 0 4)
+                  (air-vmov 0 60 3 0 15 4 0)
+                  (asm 'vdp :mask 1 :dest-n 4 :src1-bank 2 :src1-n 4 :src1-swiz-x 0 :src1-swiz-y 1
+                       :src1-swiz-z 2 :src1-swiz-w 3 :gpi0-swiz 4 :opcode2 1))
+            0 (air-inputs))
   (run-case "airarith"
             (list (air-nmad 'v32nmad-add 0 0 2 0 0 3 0 0 15 "xyzw" 0 0 4)
                   (air-nmad 'v32nmad-mul 0 4 2 2 0 3 2 0 15 "wzyx" 1 0 4)

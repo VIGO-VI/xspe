@@ -67,7 +67,10 @@
                                  '(isa.gcn::v_add_f32 isa.gcn::v_sub_f32
                                    isa.gcn::v_subrev_f32 isa.gcn::v_mul_f32
                                    isa.gcn::v_trunc_f32 isa.gcn::v_rndne_f32
-                                   isa.gcn::v_mul_legacy_f32))
+                                   isa.gcn::v_mul_legacy_f32
+                                   isa.gcn::v_rcp_f32 isa.gcn::v_rcp_clamp_f32
+                                   isa.gcn::v_rcp_iflag_f32 isa.gcn::v_rcp_legacy_f32
+                                   isa.gcn::v_sqrt_f32))
                          (gcn-default-nan-tree body)
                          body)))
           (values params body sources kind))))))

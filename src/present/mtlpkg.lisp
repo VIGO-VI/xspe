@@ -10,6 +10,7 @@
     #:present-pipeline #:present-pipeline-key #:present-depth-stencil #:present-draw #:present-dispatch
     #:present-dispatch-address #:present-guest-pinned #:present-guest-address #:present-guest-import-address
     #:present-guest-window-address #:pr-data-buffer
+    #:pr-tex-mask #:pr-tex-views #:pr-tex-samplers
     #:present-retire-object #:present-retire-image
     #:present-mtl-compute-program #:present-mtl-program
     #:present-copy-gfx #:present-align #:present-skip #:present-mix #:present-texture-hash

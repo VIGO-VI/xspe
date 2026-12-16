@@ -51,6 +51,9 @@
         (pr-retired-released p) 0 (pr-img-retired-count p) 0 (pr-images-released p) 0)
   (dotimes (i 5)
     (setf (aref (pr-cfs-lib p) i) 0 (aref (pr-cfs-fn p) i) 0))
+  (setf (pr-tex-mask p) 0)
+  (dotimes (i 20)
+    (setf (aref (pr-tex-views p) i) 0 (aref (pr-tex-samplers p) i) 0))
   nil)
 
 (defun present-open (width height mode)
@@ -776,6 +779,10 @@
         (when (/= databuf 0)
           (mtl-emit-argument-buffer a (pr-arg-table p) isa.air::+air-data-buffer-slot+ databuf)
           (mtl-emit-argument-buffer a (pr-arg-table-vs p) isa.air::+air-data-buffer-slot+ databuf)))
+      (let ((texmask (pr-tex-mask p)))
+        (when (/= texmask 0)
+          (mtl-emit-argument-table-entries a (pr-arg-table p) (logand texmask #xFFFF)
+                                           (pr-tex-views p) (pr-tex-samplers p))))
       (isa.mtl::host-mtl-4-render-command-encoder-set-argument-table-at-stages
        enc (pr-arg-table-vs p) (mtl-value MTLRenderStageVertex))
       (isa.mtl::host-mtl-4-render-command-encoder-set-argument-table-at-stages
@@ -785,7 +792,8 @@
           (mtl-emit-draw-indexed a enc (gfx-ref g primitive topology) idx-count itype
                                  ibuf ilen icount base-v base-inst))
       (mtla-reset a)
-      (setf (pr-draws p) (+ (pr-draws p) 1))
+      (setf (pr-draws p) (+ (pr-draws p) 1)
+            (pr-tex-mask p) 0)
       1)))
 
 ;;; ---- compute ------------------------------------------------------------------------------------

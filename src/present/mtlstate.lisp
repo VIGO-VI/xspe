@@ -12,6 +12,12 @@
   (arg-table 0 :type u64)
   (arg-table-vs 0 :type u64)
   (data-buffer 0 :type u64)
+  ;; the sampled textures and samplers of this draw: bit u is texture unit u
+  (tex-mask 0 :type u32)
+  (tex-views (make-array 20 :element-type '(unsigned-byte 64) :initial-element 0)
+   :type (simple-array (unsigned-byte 64) (20)))
+  (tex-samplers (make-array 20 :element-type '(unsigned-byte 64) :initial-element 0)
+   :type (simple-array (unsigned-byte 64) (20)))
   (vs-lib 0 :type u64)
   (fs-lib 0 :type u64)
   (vs-fn 0 :type u64)

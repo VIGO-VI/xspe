@@ -388,6 +388,28 @@
                        :dest-n 27 :cop 1 :aop 0 :cmod1 0 :cmod2 1 :amod1 0 :asel1 3 :csel1 5
                        :csel2 7 :dmod 0))
             0 (air-inputs))
+  ;; I8MAD and I8MAD2: 8-bit integer and normalized fixed-point multiply-add of three colours and
+  ;; their alphas, with selectors, complements, source negation and saturation
+  (run-case "airi8mad0"
+            (list (asm 'i8mad :src0-bank 1 :src0-n 16 :src1-bank 2 :src1-n 17 :src2-bank 2 :src2-n 18
+                       :dest-n 12 :csel0 2 :csel1 1 :csel2 1 :asel0 1 :src0-neg 1
+                       :cmod0 1 :cmod1 0 :cmod2 1 :amod0 1 :amod1 0 :amod2 1 :saturated 0))
+            0 (air-inputs))
+  (run-case "airi8mad1"
+            (list (asm 'i8mad :src0-bank 1 :src0-n 19 :src1-bank 2 :src1-n 20 :src2-bank 2 :src2-n 21
+                       :dest-n 13 :csel0 3 :csel1 0 :csel2 0 :asel0 0 :src0-neg 1
+                       :cmod0 0 :cmod1 0 :cmod2 0 :amod0 0 :amod1 0 :amod2 0 :saturated 1))
+            0 (air-inputs))
+  (run-case "airi8mad20"
+            (list (asm 'i8mad2 :src0-bank 1 :src0-n 22 :src1-bank 2 :src1-n 23 :src2-bank 2 :src2-n 24
+                       :dest-n 14 :csel0 2 :csel1 1 :csel2 1 :asel0 1 :src0-neg 1
+                       :cmod0 1 :cmod1 0 :cmod2 1 :amod0 1 :amod1 0 :amod2 1 :saturated 0))
+            0 (air-inputs))
+  (run-case "airi8mad21"
+            (list (asm 'i8mad2 :src0-bank 1 :src0-n 25 :src1-bank 2 :src1-n 26 :src2-bank 2 :src2-n 27
+                       :dest-n 15 :csel0 3 :csel1 0 :csel2 0 :asel0 0 :src0-neg 0
+                       :cmod0 0 :cmod1 1 :cmod2 1 :amod0 0 :amod1 1 :amod2 0 :saturated 1))
+            0 (air-inputs))
   (run-case "airarith"
             (list (air-nmad 'v32nmad-add 0 0 2 0 0 3 0 0 15 "xyzw" 0 0 4)
                   (air-nmad 'v32nmad-mul 0 4 2 2 0 3 2 0 15 "wzyx" 1 0 4)

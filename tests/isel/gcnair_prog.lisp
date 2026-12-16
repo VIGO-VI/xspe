@@ -193,6 +193,22 @@
     (unless (and (= steps 1) (= refused 0) (= dest 1))
       (error "the VOP3a instruction did not translate"))))
 
+;; the reciprocal and square root VOP1 forms emit AIR division and square root operations
+(dolist (name '("V_RCP_F32" "V_SQRT_F32"))
+  (let* ((sh (isa.air:make-air-shader))
+         (words (make-array 1 :element-type 'u32 :initial-element 0))
+         (o (find-if (lambda (x)
+                       (and (string= (symbol-name (isa.gcn::gcno-name x)) name)
+                            (string= (symbol-name (isa.gcn::gcno-format x)) "VOP1")))
+                     (isa.gcn::gcn-op-list))))
+    (declare (type (simple-array u32 (1)) words))
+    (isa.air::ais-begin-compute sh)
+    (setf (aref words 0) (prog-vop1 (isa.gcn::gcno-opcode o) 1 0))
+    (multiple-value-bind (steps refused) (program sh words 1)
+      (format t "~(~A~) VOP1: steps ~d refused ~d~%" name steps refused)
+      (unless (and (= steps 1) (= refused 0))
+        (error "the ~A VOP1 instruction did not translate" name)))))
+
 (eval-when (:compile-toplevel :load-toplevel :execute)
 ;; A MUBUF encoder from the ISA's own tables: the format marker and the opcode field come from the
 ;; format, and the decoder checks the result. The fields are positions in the 64-bit instruction, so

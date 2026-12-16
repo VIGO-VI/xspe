@@ -448,6 +448,12 @@
                   (asm 'kill)
                   (air-vmov 0 11 2 4 15 4 0))
             1 (air-inputs))
+  (run-case "airbr"
+            (list (air-vmov 0 10 2 0 15 4 0)
+                  (asm 'br :offset 2)
+                  (air-vmov 0 11 2 1 15 4 0)
+                  (air-vmov 0 12 2 2 15 4 0))
+            0 (air-inputs))
   (run-case "airarith"
             (list (air-nmad 'v32nmad-add 0 0 2 0 0 3 0 0 15 "xyzw" 0 0 4)
                   (air-nmad 'v32nmad-mul 0 4 2 2 0 3 2 0 15 "wzyx" 1 0 4)

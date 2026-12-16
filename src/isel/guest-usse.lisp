@@ -468,8 +468,8 @@
     ;;;; the dual ALU (VDUAL), the packs and conversions (VPCK), SOP2, SOP2M and SOP3's colour
     ;;;; operations, I8MAD and I8MAD2, the no-op forms PHAS, NOP and SPEC, the repeat
     ;;;; increment controls SMLSI and SMBO, the fragment discard KILL and depth fence DEPTHF,
-    ;;;; the bitwise VBW operations, the integer multiply-adds the cover plans, the conditional move
-    ;;;; (VMOVC), and the tests VTST and VTSTMSK.
+    ;;;; the unconditional branch BR, the bitwise VBW operations, the integer multiply-adds the cover
+    ;;;; plans, the conditional move (VMOVC), and the tests VTST and VTSTMSK.
     ;;;; A source reads its swizzle, constants, immediate, internal register, packed integer type, and
     ;;;; absolute and negated modifiers. A guard predicate is refused by index; a repeat emits each
     ;;;; repeat in turn with its SMLSI or SMBO offset; VTST's predicate bits are kept in P0-P3 and
@@ -505,6 +505,7 @@
     (define-build-constant +usseair-smbo+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::smbo)))
     (define-build-constant +usseair-kill+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::kill)))
     (define-build-constant +usseair-depthf+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::depthf)))
+    (define-build-constant +usseair-br+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::br)))
     (define-build-constant +usseair-nmad-mul+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::v32nmad-mul)))
     (define-build-constant +usseair-nmad-add+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::v32nmad-add)))
     (define-build-constant +usseair-nmad-frc+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::v32nmad-frc)))
@@ -578,7 +579,7 @@
        4 VBW, 5 VMOVC, 6 I16MAD/I32MAD (SRCN), 7 I32MAD2/I32MAD2-SN (SRC), 8 VTSTMSK, 9 VTST,
        10 dot product (V32NMAD-DOT, V16NMAD-DOT, VDP), 11 VDUAL, 12 derivative, 13 VPCK,
        14 SOP2, 15 SOP2M, 16 SOP3, 17 I8MAD, 18 I8MAD2, 19 PHAS, 20 NOP, 21 SPEC, 22 SMLSI, 23 SMBO,
-       24 KILL, 25 DEPTHF"
+       24 KILL, 25 DEPTHF, 26 BR"
       (declare (type s32 k))
       (cond ((= k +usseair-vmov+) 1)
             ((= (usseair-arith-p k) 1) 2)
@@ -608,6 +609,7 @@
             ((= k +usseair-smbo+) 23)
             ((= k +usseair-kill+) 24)
             ((= k +usseair-depthf+) 25)
+            ((= k +usseair-br+) 26)
             (t 0)))
 
     ;;; ---- the banks: one AIR id per 32-bit word, sixteen banks of 256 ------------------------------
@@ -631,6 +633,8 @@
     (defvar *usseair-depth* 0 "the last DEPTHF f32 AIR id")
     (defvar *usseair-depth-written* 0 "1: the program wrote its depth")
     (defvar *usseair-depth-index* 0 "the interface output index of the depth")
+    (defvar *usseair-branched* 0 "1: the instruction branches")
+    (defvar *usseair-branch-offset* 0 "the branch's signed offset")
 
     (defun usseair-inc-reset ()
       "start the repeat increments as USSE-OPS-RESET-REPEATS does"
@@ -2090,7 +2094,7 @@
                (type (unsigned-byte 64) w) (type s32 k cls)
                (type (unsigned-byte 8) dt dtype)
                (type u32 intdt bank num mask frag))
-      (if (and (>= cls 19) (/= cls 24) (/= cls 25))
+      (if (and (>= cls 19) (/= cls 24) (/= cls 25) (/= cls 26))
           1
           (progn
             (when (or (= (usseair-v16nmad-p k) 1)
@@ -2136,6 +2140,13 @@
                 0
                 (if (or (= cls 11) (>= cls 13))
                     (cond
+                      ((= cls 26)
+                       (if (/= (ldb (byte 1 41) w) 0)
+                           (progn (setq *usseair-why* 4) 0)
+                           (progn
+                             (setq *usseair-branch-offset* (isa.usse::usse-branch-offset w)
+                                   *usseair-branched* 1)
+                             1)))
                       ((= cls 25)
                        (let ((di (usseair-out-index sh (gfx-code shade-slot depth) 0)))
                          (declare (type u32 di))
@@ -2266,15 +2277,18 @@
                  (type u32 bank num mask v))
         (setq *usseair-steps* 0 *usseair-refused* 0 *usseair-refused-at* 0 *usseair-why* 0
               *usseair-killed* 0 *usseair-depth* 0 *usseair-depth-written* 0
-              *usseair-depth-index* 0)
+              *usseair-depth-index* 0 *usseair-branched* 0 *usseair-branch-offset* 0)
         (dotimes (i 4096) (setf (aref *usseair-bank* i) 0))
         (dotimes (p 4) (setf (aref *usseair-pred* p) 0))
         (usseair-inc-reset)
         (when (= *usseair-harness* 1) (usseair-harness-in sh))
         (when (and (= *usseair-harness* 0) (= fragment 1) (= (air-ash-reads-color sh) 1))
           (usseair-color-in sh))
-        (dotimes (pc count)
-          (when (and (= *usseair-why* 0) (= *usseair-killed* 0))
+        (let ((pc 0) (next 0))
+          (declare (type u32 pc next))
+          (dotimes (icount count)
+            (when (and (< pc count) (= *usseair-why* 0) (= *usseair-killed* 0))
+              (setq next (wrap 32 (+ pc 1)) *usseair-branched* 0)
             (setq w (mem-read 64 (wrap 32 (+ addr (* 8 pc))) :le)
                   k (isa.usse:usse-decode w))
             (cond
@@ -2356,7 +2370,13 @@
                           (progn
                             (when (= *usseair-why* 0) (setq *usseair-why* 4))
                             (setq *usseair-refused-at* pc
-                                  *usseair-refused* (+ *usseair-refused* 1))))))))))))
+                                  *usseair-refused* (+ *usseair-refused* 1))))))))))
+              (when (= *usseair-branched* 1)
+                (setq next (wrap 32 (+ pc *usseair-branch-offset*))
+                      *usseair-branched* 0))
+              (setq pc next)))
+          (when (and (= *usseair-why* 0) (= *usseair-killed* 0) (< pc count))
+            (setq *usseair-why* 4)))
         (if (or (/= *usseair-why* 0) (= *usseair-steps* 0))
             0
             (if (= *usseair-harness* 1)

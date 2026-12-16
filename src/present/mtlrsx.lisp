@@ -1,9 +1,9 @@
-;;;; rsxmtl.lisp - the pair RSX -> Metal: the RSX's draws and flips through the Metal presenter.
+;;;; mtlrsx.lisp - the pair RSX -> Metal: the RSX's draws and flips through the Metal presenter.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; The presenter (src/present) draws the abstract graphics state on Metal
 ;;;; whatever GPU wrote it; what only the RSX needs is this pair's
-;;;; (src/isel/rsxmtl*.lisp, loaded when the build's GPUs include the RSX):
+;;;; (src/present/mtlrsx*.lisp, loaded when the build's GPUs include the RSX):
 ;;;;
 ;;;;   rsxmtl.lisp   draws: the RSX's arrays and indices in guest memory
 ;;;;                 (topologies Metal lacks as the core rewrites them, the

@@ -140,6 +140,46 @@
                  (/= len 0) (/= w0 0) (/= w1 0))
       (error "usseairt: the V16NMAD instruction did not translate"))))
 
+;; the cross-lane dot operations: V32NMAD-DOT and V16NMAD-DOT sum the four source lanes in
+;; order, and VDP sums the three or four components the mask names into each destination lane
+(let* ((sh (isa.air:make-air-shader))
+       (iface (make-shade-iface))
+       (at #x600)
+       (len 0)
+       (w0 (apply #'isa.usse:usse-assemble 'isa.usse::v32nmad-dot
+                  (append (list :mask 15 :dest-bank 1 :dest-n 0
+                                :src1-bank 2 :src1-n 0 :src1-ext 0
+                                :src2-bank 2 :src2-n 2 :src2-ext 0
+                                :src1-mod 0 :src2-mod 0 :src2-swiz 4)
+                          (isa.usse::nmad-swizzle "xyzw"))))
+       (w1 (apply #'isa.usse:usse-assemble 'isa.usse::v16nmad-dot
+                  (append (list :mask 15 :dest-bank 1 :dest-n 4
+                                :src1-bank 2 :src1-n 0 :src1-ext 0
+                                :src2-bank 2 :src2-n 2 :src2-ext 0
+                                :src1-mod 0 :src2-mod 0 :src2-swiz 4)
+                          (isa.usse::nmad-swizzle "xyzw"))))
+       (w2 (isa.usse:usse-assemble 'isa.usse::vdp
+                                   :mask 1 :dest-bank 1 :dest-n 2 :src1-bank 2 :src1-n 4
+                                   :src1-swiz-x 0 :src1-swiz-y 1 :src1-swiz-z 2 :src1-swiz-w 3
+                                   :gpi0-swiz 4 :opcode2 1)))
+  (declare (type u32 at len) (type (unsigned-byte 64) w0 w1 w2))
+  (setf (sif-out-used iface) 1)
+  (shade-iface-output iface 0 (gfx-code shade-slot position) 0)
+  (isa.air::ais-begin-vertex sh iface)
+  (usseair-put at w0)
+  (usseair-put (+ at 8) w1)
+  (usseair-put (+ at 16) w2)
+  (setq len (usseair-program sh at 3 0 0))
+  (let ((d0 (aref *usseair-bank* (+ (* 1 256) 0)))
+        (d1 (aref *usseair-bank* (+ (* 1 256) 8)))
+        (d2 (aref *usseair-bank* (+ (* 1 256) 4))))
+    (declare (type u32 d0 d1 d2))
+    (format t "usseairt dot: steps ~d refused ~d why ~d module ~d~%"
+            *usseair-steps* *usseair-refused* *usseair-why* len)
+    (unless (and (= *usseair-steps* 3) (= *usseair-refused* 0) (= *usseair-why* 0)
+                 (/= len 0) (/= d0 0) (/= d1 0) (/= d2 0))
+      (error "usseairt: the dot instructions did not translate"))))
+
 ;; unsupported opcodes, a guard predicate and a repeat are refused, counted, and stop the program
 (let ((cases (list (cons "nop" (isa.usse:usse-assemble 'isa.usse::nop))
                    (cons "pred" #x3900052183000000)

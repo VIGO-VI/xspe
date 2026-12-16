@@ -50,12 +50,18 @@
       (remove-if-not (lambda (tile) (assoc (getf tile :op) *air-emit-ops* :test #'equal))
                      (air-int-tiles lanes)))
 
+    (defun spu-air-alternatives (expr kind)
+      "the scalar alternatives of the SPU AIR host: the core vocabulary and a narrow sign extension"
+      (append (vocabulary-alternatives expr kind)
+              (air-narrow-sext-alternatives expr kind)))
+
     (defun spu-air-host (&optional (lanes 4))
       "the AIR host table for a lane of words, as spv.lisp's :spv-int is for SPIR-V"
       (list :tiles (lambda () (spu-air-tiles lanes))
             :leaf-p #'air-leaf-p
             :cost #'air-tile-cost
             :operand #'gpu-operand-value
+            :alternatives #'spu-air-alternatives
             :emitter #'air-emit-step))
 
     (defun spu-air-tilings (&optional (lanes 4))

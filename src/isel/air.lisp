@@ -105,11 +105,27 @@
                  (air-tile "icmp.eq" :bool '(:bool :bool) :ops nil :lanes lanes)
                  (air-tile "icmp.ne" :bool '(:bool :bool) :ops nil :lanes lanes)))))
 
+(defun air-narrow-sext-alternatives (expr kind)
+  "a 32-bit narrow sign extension as its low-bit mask and half-range shift"
+  (when (eq kind :u32)
+    (let ((se (cond ((and (consp expr) (eq (car expr) 'sext) (= (length expr) 3)) expr)
+                    ((and (consp expr) (eq (car expr) 'wrap) (eql (second expr) 32)
+                          (consp (third expr)) (eq (car (third expr)) 'sext)
+                          (= (length (third expr)) 3))
+                     (third expr))
+                    (t nil))))
+      (when (and se (integerp (second se)) (< 0 (second se)) (< (second se) 32))
+        (let* ((k (second se)) (x (third se))
+               (mask (1- (ash 1 k))) (half (ash 1 (1- k))))
+          (list `(wrap 32 (- (logxor (logand ,x ,mask) ,half) ,half))))))))
+
 (defun air-scalar-alternatives (expr kind)
-  "the scalar identities the AIR host covers: the GPU scalar forms, a choice's boolean spellings, and
-   for a float lane the scalar exact-FP alternatives of the guest's float mode (fexact.lisp)"
+  "the scalar identities the AIR host covers: the GPU scalar forms, a choice's boolean spellings,
+   a narrow sign extension as the 32-bit mask and subtraction that make it, and for a float lane the
+   scalar exact-FP alternatives of the guest's float mode (fexact.lisp)"
   (append (gpu-scalar-alternatives expr kind)
           (choice-alternatives expr)
+          (air-narrow-sext-alternatives expr kind)
           (when (eq kind :f32) (fp-scalar-alternatives expr))))
 
 (defun air-float-tiles (fenv &optional (lanes 4))

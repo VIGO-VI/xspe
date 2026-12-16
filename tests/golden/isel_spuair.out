@@ -6,9 +6,12 @@ cg [15785] (%1 "add" :U32 (:U32 :U32) (:REG ISA.SPU::RA) (:REG ISA.SPU::RB)) (%2
 bg [11700] (%1 "icmp.uge" :BOOL (:U32 :U32) (:REG ISA.SPU::RB) (:REG ISA.SPU::RA)) (%2 "select" :U32 (:BOOL :U32 :U32) %1 1 0)
 addx [12170] (%1 "add" :U32 (:U32 :U32) (:REG ISA.SPU::RA) (:REG ISA.SPU::RB)) (%2 "and" :U32 (:U32 :U32) (:REG ISA.SPU::RT) 1) (%3 "add" :U32 (:U32 :U32) %1 %2)
 sfx [16170] (%1 "sub" :U32 (:U32 :U32) (:REG ISA.SPU::RB) (:REG ISA.SPU::RA)) (%2 "not" :U32 (:U32) (:REG ISA.SPU::RT)) (%3 "and" :U32 (:U32 :U32) %2 1) (%4 "sub" :U32 (:U32 :U32) %1 %3)
+mpy [32256] (%1 "and" :U32 (:U32 :U32) (:REG ISA.SPU::RA) 65535) (%2 "xor" :U32 (:U32 :U32) %1 32768) (%3 "sub" :U32 (:U32 :U32) %2 32768) (%4 "and" :U32 (:U32 :U32) (:REG ISA.SPU::RB) 65535) (%5 "xor" :U32 (:U32 :U32) %4 32768) (%6 "sub" :U32 (:U32 :U32) %5 32768) (%7 "mul" :U32 (:U32 :U32) %3 %6)
 mpyu [16086] (%1 "and" :U32 (:U32 :U32) (:REG ISA.SPU::RA) 65535) (%2 "and" :U32 (:U32 :U32) (:REG ISA.SPU::RB) 65535) (%3 "mul" :U32 (:U32 :U32) %1 %2)
+mpyi [20171] (%1 "and" :U32 (:U32 :U32) (:REG ISA.SPU::RA) 65535) (%2 "xor" :U32 (:U32 :U32) %1 32768) (%3 "sub" :U32 (:U32 :U32) %2 32768) (%4 "mul" :U32 (:U32 :U32) %3 (VSPLAT 32 (SEXT 10 ISA.SPU::I10)))
 mpyui [16086] (%1 "and" :U32 (:U32 :U32) (:REG ISA.SPU::RA) 65535) (%2 "and" :U32 (:U32 :U32) (VSPLAT 32 (WRAP 32 (SEXT 10 ISA.SPU::I10))) 65535) (%3 "mul" :U32 (:U32 :U32) %1 %2)
 clz [12000] (%1 "air.clz" :U32 (:U32) (:REG ISA.SPU::RA))
+xshw [12085] (%1 "and" :U32 (:U32 :U32) (:REG ISA.SPU::RA) 65535) (%2 "xor" :U32 (:U32 :U32) %1 32768) (%3 "sub" :U32 (:U32 :U32) %2 32768)
 and [4000] (%1 "and" :U32 (:U32 :U32) (:REG ISA.SPU::RA) (:REG ISA.SPU::RB))
 or [4000] (%1 "or" :U32 (:U32 :U32) (:REG ISA.SPU::RA) (:REG ISA.SPU::RB))
 xor [4000] (%1 "xor" :U32 (:U32 :U32) (:REG ISA.SPU::RA) (:REG ISA.SPU::RB))
@@ -27,8 +30,8 @@ cgt [11700] (%1 "icmp.sgt" :BOOL (:U32 :U32) (:REG ISA.SPU::RA) (:REG ISA.SPU::R
 cgti [11700] (%1 "icmp.sgt" :BOOL (:U32 :U32) (:REG ISA.SPU::RA) (VSPLAT 32 (WRAP 32 (SEXT 10 ISA.SPU::I10)))) (%2 "select" :U32 (:BOOL :U32 :U32) %1 4294967295 0)
 clgt [11700] (%1 "icmp.ugt" :BOOL (:U32 :U32) (:REG ISA.SPU::RA) (:REG ISA.SPU::RB)) (%2 "select" :U32 (:BOOL :U32 :U32) %1 4294967295 0)
 clgti [11700] (%1 "icmp.ugt" :BOOL (:U32 :U32) (:REG ISA.SPU::RA) (VSPLAT 32 (WRAP 32 (SEXT 10 ISA.SPU::I10)))) (%2 "select" :U32 (:BOOL :U32 :U32) %1 4294967295 0)
-spu -> air: 62 32-bit lane maps, 29 covered by AIR operations
-not covered: cgx bgx mpy mpyi mpya mpyh mpys mpyhh mpyhha mpyhhu mpyhhau xshw shl rot roti rotm rotma fa fs fm fma fms fnms frest frsqest fceq fcgt fcmeq fcmgt cflts cfltu csflt cuflt
+spu -> air: 62 32-bit lane maps, 32 covered by AIR operations
+not covered: cgx bgx mpya mpyh mpys mpyhh mpyhha mpyhhu mpyhhau shl rot roti rotm rotma fa fs fm fma fms fnms frest frsqest fceq fcgt fcmeq fcmgt cflts cfltu csflt cuflt
 a: proved
 ai: proved
 sf: proved
@@ -37,9 +40,12 @@ cg: proved
 bg: proved
 addx: proved
 sfx: proved
+mpy: proved
 mpyu: proved
+mpyi: proved
 mpyui: proved
 clz: proved
+xshw: proved
 and: proved
 or: proved
 xor: proved
@@ -58,5 +64,5 @@ cgt: proved
 cgti: proved
 clgt: proved
 clgti: proved
-spu -> air: 29 coverings, 29 proved, 0 refuted, 0 unknown, 0 unsupported
+spu -> air: 32 coverings, 32 proved, 0 refuted, 0 unknown, 0 unsupported
 [exit 0]

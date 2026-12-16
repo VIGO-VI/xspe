@@ -417,6 +417,22 @@
                   (asm 'spec :category 1)
                   (air-vmov 0 10 2 0 15 4 0))
             0 (air-inputs))
+  ;; SMLSI and SMBO set the repeat increments a following VMOV reads at repeat 0
+  (run-case "airsmbo"
+            (list (asm 'smbo :src1-offset 1 :dest-offset 2)
+                  (asm 'vmov :data-type 5 :dest-bank 0 :dest-n 10 :src1-bank 2 :src1-n 0
+                       :src1-ext 0 :src0-swiz 4 :mask 15))
+            0 (air-inputs))
+  (run-case "airsmlsi"
+            (list (asm 'smlsi :src1-mode 1 :src1-inc 1)
+                  (asm 'vmov :data-type 5 :dest-bank 0 :dest-n 10 :src1-bank 2 :src1-n 0
+                       :src1-ext 0 :src0-swiz 4 :mask 15))
+            0 (air-inputs))
+  (run-case "airsmbo2"
+            (list (asm 'smbo :src1-offset 1 :src2-offset 2 :dest-offset 1)
+                  (asm 'sop2 :src1-bank 2 :src1-n 16 :src2-bank 2 :src2-n 17 :dest-n 20
+                       :cmod1 1 :csel1 2 :csel2 3 :cop 0 :aop 1))
+            0 (air-inputs))
   (run-case "airarith"
             (list (air-nmad 'v32nmad-add 0 0 2 0 0 3 0 0 15 "xyzw" 0 0 4)
                   (air-nmad 'v32nmad-mul 0 4 2 2 0 3 2 0 15 "wzyx" 1 0 4)

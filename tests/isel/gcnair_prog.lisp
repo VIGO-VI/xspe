@@ -26,6 +26,12 @@
   (declare (type u32 op vdst src0 vsrc1))
   (logior (ash 0 31) (ash vdst 17) (ash vsrc1 9) src0 (ash op 25)))
 
+(defun prog-vop3a (op vdst src0 src1 src2)
+  "the two words of a VOP3a instruction: vdst is field 0, op 17, the sources bits 32, 41 and 50"
+  (declare (type u32 op vdst src0 src1 src2))
+  (values (logior (ash 52 26) vdst (ash op 17))
+          (logior src0 (ash src1 9) (ash src2 18))))
+
 (let* ((sh (isa.air:make-air-shader))
        (words (make-array 6 :element-type 'u32 :initial-element 0))
        (covered nil)
@@ -167,6 +173,25 @@
       (unless (and (= steps 3) (= n 0) (= outs 1) (= fadd 1) (= fmul 1) (= fsub 1)
                    (= sel 16) (= tof 10) (= toi 3) (> len 0))
         (error "the f32 program did not translate with typed operands")))))
+
+;; a VOP3a instruction: its sources and destination are fields of the two dwords, so an instruction
+;; whose plan exists in the one-word form translates only when the decoder and translator read it
+(let* ((sh (isa.air:make-air-shader))
+       (words (make-array 2 :element-type 'u32 :initial-element 0))
+       (o (find-if (lambda (x)
+                     (and (string= (symbol-name (isa.gcn::gcno-name x)) "V_ADD_F32")
+                          (string= (symbol-name (isa.gcn::gcno-format x)) "VOP3A")))
+                   (isa.gcn::gcn-op-list))))
+  (declare (type (simple-array u32 (2)) words))
+  (isa.air::ais-begin-compute sh)
+  (multiple-value-bind (w0 w1) (prog-vop3a (isa.gcn::gcno-opcode o) 2 0 1 3)
+    (setf (aref words 0) w0 (aref words 1) w1))
+  (let ((refused (gcn-air-program sh words 2 2 0 0 0 1))
+        (steps *gcnair-steps*)
+        (dest (if (/= (aref isel::*gcnair-vg* 2) 0) 1 0)))
+    (format t "vop3a v_add_f32: steps ~d refused ~d dest ~d~%" steps refused dest)
+    (unless (and (= steps 1) (= refused 0) (= dest 1))
+      (error "the VOP3a instruction did not translate"))))
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
 ;; A MUBUF encoder from the ISA's own tables: the format marker and the opcode field come from the

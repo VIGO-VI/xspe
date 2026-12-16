@@ -158,6 +158,8 @@
     (isa.air::ais-phi-v0 sh phi))
   (defun air-ais-samp (sh u)
     (isa.air::ais-samp sh u))
+  (defun air-ais-gather (sh tex-param coords-v2f32 comp)
+    (isa.air::ais-gather sh tex-param coords-v2f32 comp))
   (defun air-ais-sample (sh tex-param samp-param coords-v2f32)
     (isa.air::ais-sample sh tex-param samp-param coords-v2f32))
   (defun air-ais-sample-3d (sh tex-param samp-param coords-v3f32)

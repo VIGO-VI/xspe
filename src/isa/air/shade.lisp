@@ -670,6 +670,13 @@
   (ais-call sh +ax-sample2d-grad+ +aty-v4f32+ 5 tex-param samp-param
             coords-v2f32 dx-v2f32 dy-v2f32))
 
+(defun ais-gather (sh tex-param coords-v2f32 comp)
+  "the four texels around COORDS' component COMP of TEX-PARAM"
+  (declare (type air-shader sh) (type u32 tex-param coords-v2f32 comp))
+  (let ((c (ais-const-i32 sh comp)))
+    (declare (type u32 c))
+    (ais-call sh +ax-gather-tex2d+ +aty-v4f32+ 3 tex-param coords-v2f32 c 0)))
+
 (defun ais-sample-bias (sh tex-param samp-param coords-v2f32 bias-f32)
   "the 2D texel of TEX-PARAM at COORDS with the LOD bias BIAS-F32"
   (declare (type air-shader sh) (type u32 tex-param samp-param coords-v2f32 bias-f32))

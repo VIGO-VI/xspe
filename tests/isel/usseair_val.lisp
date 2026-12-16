@@ -228,6 +228,83 @@
     (error "usseair_val: the SMP fragment did not translate"))
   (airval-save "fssmp" sh len))
 
+;;; fragment program with a 2D texture gather
+(let* ((sh (isa.air:make-air-shader))
+       (iface (make-shade-iface))
+       (at #x680)
+       (len 0)
+       (w (isa.usse:usse-assemble 'isa.usse::smp
+                                  :dim 1 :sb-mode 1 :fconv 3 :src0-bank 1 :src0-n 0
+                                  :src1-bank 3 :src1-n 2 :dest-bank 0 :dest-n 8)))
+  (declare (type u32 at len) (type (unsigned-byte 64) w))
+  (usseair-clear-textures)
+  (usseair-bind-texture 4 0 #x0C000000)
+  (setf (sif-out-used iface) 1
+        (sif-sampler-used iface) 1)
+  (shade-iface-output iface 0 (gfx-code shade-slot color) 0)
+  (setf (aref (sif-sampler-dim iface) 0) (gfx-code shade-dim dim-2d))
+  (isa.air::ais-begin-fragment sh iface)
+  (usseval-put at w)
+  (setq len (usseair-program sh at 1 1 0))
+  (unless (and (= *usseair-steps* 1) (= *usseair-refused* 0) (= *usseair-why* 0)
+               (> len 0)
+               (> (aref (isa.air::ash-ext-used sh)
+                        isa.air::+ax-gather-tex2d+) 0))
+    (error "usseair_val: the SMP gather fragment did not translate"))
+  (airval-save "fssgth" sh len))
+
+;;; fragment program with a cube texture sample and bias
+(let* ((sh (isa.air:make-air-shader))
+       (iface (make-shade-iface))
+       (at #x6c0)
+       (len 0)
+       (w (isa.usse:usse-assemble 'isa.usse::smp
+                                  :dim 2 :lod-mode 1 :fconv 3 :src0-bank 1 :src0-n 0
+                                  :src1-bank 3 :src1-n 2 :src2-bank 0 :src2-n 0
+                                  :dest-bank 0 :dest-n 8)))
+  (declare (type u32 at len) (type (unsigned-byte 64) w))
+  (usseair-clear-textures)
+  (usseair-bind-texture 4 0 #x0C000000)
+  (setf (sif-out-used iface) 1
+        (sif-sampler-used iface) 1)
+  (shade-iface-output iface 0 (gfx-code shade-slot color) 0)
+  (setf (aref (sif-sampler-dim iface) 0) (gfx-code shade-dim dim-cube))
+  (isa.air::ais-begin-fragment sh iface)
+  (usseval-put at w)
+  (setq len (usseair-program sh at 1 1 0))
+  (unless (and (= *usseair-steps* 1) (= *usseair-refused* 0) (= *usseair-why* 0)
+               (> len 0)
+               (> (aref (isa.air::ash-ext-used sh)
+                        isa.air::+ax-sample-cube+) 0))
+    (error "usseair_val: the cube bias fragment did not translate"))
+  (airval-save "fsscb" sh len))
+
+;;; fragment program with a cube texture gradient
+(let* ((sh (isa.air:make-air-shader))
+       (iface (make-shade-iface))
+       (at #x6e0)
+       (len 0)
+       (w (isa.usse:usse-assemble 'isa.usse::smp
+                                  :dim 2 :lod-mode 3 :fconv 3 :src0-bank 1 :src0-n 0
+                                  :src1-bank 3 :src1-n 2 :src2-bank 0 :src2-n 0
+                                  :dest-bank 0 :dest-n 8)))
+  (declare (type u32 at len) (type (unsigned-byte 64) w))
+  (usseair-clear-textures)
+  (usseair-bind-texture 4 0 #x0C000000)
+  (setf (sif-out-used iface) 1
+        (sif-sampler-used iface) 1)
+  (shade-iface-output iface 0 (gfx-code shade-slot color) 0)
+  (setf (aref (sif-sampler-dim iface) 0) (gfx-code shade-dim dim-cube))
+  (isa.air::ais-begin-fragment sh iface)
+  (usseval-put at w)
+  (setq len (usseair-program sh at 1 1 0))
+  (unless (and (= *usseair-steps* 1) (= *usseair-refused* 0) (= *usseair-why* 0)
+               (> len 0)
+               (> (aref (isa.air::ash-ext-used sh)
+                        isa.air::+ax-sample-cube-grad+) 0))
+    (error "usseair_val: the cube gradient fragment did not translate"))
+  (airval-save "fsscg" sh len))
+
 ;;; fragment program that writes the depth output
 (let* ((sh (isa.air:make-air-shader))
        (iface (make-shade-iface))

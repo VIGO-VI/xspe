@@ -261,6 +261,29 @@
                  (/= len 0) (/= d0 0))
       (error "usseairt: the VPCK instruction did not translate"))))
 
+;; SOP2: two u8 colours combined into four bytes of the out bank
+(let* ((sh (isa.air:make-air-shader))
+       (iface (make-shade-iface))
+       (at #xA00)
+       (len 0)
+       (w (isa.usse:usse-assemble 'isa.usse::sop2
+                                  :src1-bank 2 :src1-n 16 :src2-bank 2 :src2-n 17
+                                  :dest-bank 1 :dest-n 0 :cmod1 1 :csel1 0 :csel2 2
+                                  :amod1 1 :asel1 0 :asel2 2 :cop 0 :aop 3)))
+  (declare (type u32 at len) (type (unsigned-byte 64) w))
+  (setf (sif-out-used iface) 1)
+  (shade-iface-output iface 0 (gfx-code shade-slot position) 0)
+  (isa.air::ais-begin-vertex sh iface)
+  (usseair-put at w)
+  (setq len (usseair-program sh at 1 0 0))
+  (let ((d0 (aref *usseair-bank* (+ (* 2 256) 0))))
+    (declare (type u32 d0))
+    (format t "usseairt sop2: steps ~d refused ~d why ~d module ~d~%"
+            *usseair-steps* *usseair-refused* *usseair-why* len)
+    (unless (and (= *usseair-steps* 1) (= *usseair-refused* 0) (= *usseair-why* 0)
+                 (/= len 0) (/= d0 0))
+      (error "usseairt: the SOP2 instruction did not translate"))))
+
 ;; unsupported opcodes, a guard predicate and a repeat are refused, counted, and stop the program
 (let ((cases (list (cons "nop" (isa.usse:usse-assemble 'isa.usse::nop))
                    (cons "pred" #x3900052183000000)

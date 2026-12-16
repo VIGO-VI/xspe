@@ -12,7 +12,7 @@
 (in-package :isel)
 
 ;; A value computed when the build runs, emitted as a literal: an emitted kit carries a defun's body,
-;; not the EVAL-WHEN or the top-level SETF that computed a table (gcnairt.lisp, usseairt.lisp).
+;; not the EVAL-WHEN or the top-level SETF that computed a table (guest-gcn.lisp, guest-usse.lisp).
 (defmacro define-build-constant (name form)
   "NAME's value, computed now, as a literal the emitted code carries"
   `(defparameter ,name ,(eval form)))

@@ -1205,30 +1205,26 @@ if(XSPE_ISEL_AIR)
         ${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp
         ${PROJECT_SOURCE_DIR}/src/isel/guest-rsx.lisp
         ${PROJECT_SOURCE_DIR}/src/isel/rsxspv.lisp
-        ${PROJECT_SOURCE_DIR}/src/isel/rsxairt.lisp
         ${CMAKE_CURRENT_LIST_DIR}/rsxairtx.lisp)
     xspe_eval_test(isel_rsxairtv ${XSPE_CORE} ${XSPE_RSX} ${XSPE_SPIRV} ${XSPE_AIR} ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV} ${XSPE_ISEL_AIR}
         ${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp
         ${PROJECT_SOURCE_DIR}/src/isel/guest-rsx.lisp
         ${PROJECT_SOURCE_DIR}/src/isel/rsxspv.lisp
-        ${PROJECT_SOURCE_DIR}/src/isel/rsxairt.lisp
         ${CMAKE_CURRENT_LIST_DIR}/rsxairtv.lisp)
     xspe_eval_test(isel_rsxairmods ${XSPE_CORE} ${XSPE_RSX} ${XSPE_SPIRV} ${XSPE_AIR} ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV} ${XSPE_ISEL_AIR}
         ${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp
         ${PROJECT_SOURCE_DIR}/src/isel/guest-rsx.lisp
         ${PROJECT_SOURCE_DIR}/src/isel/rsxspv.lisp
-        ${PROJECT_SOURCE_DIR}/src/isel/rsxairt.lisp
         ${CMAKE_CURRENT_LIST_DIR}/rsxairmods.lisp)
     xspe_eval_test(isel_rsxairtiles ${XSPE_CORE} ${XSPE_RSX} ${XSPE_SPIRV} ${XSPE_AIR} ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV} ${XSPE_ISEL_AIR}
         ${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp
         ${PROJECT_SOURCE_DIR}/src/isel/guest-rsx.lisp
         ${PROJECT_SOURCE_DIR}/src/isel/rsxspv.lisp
-        ${PROJECT_SOURCE_DIR}/src/isel/rsxairt.lisp
         ${CMAKE_CURRENT_LIST_DIR}/rsxairtiles.lisp)
     if(APPLE)
         add_test(NAME isel_rsxair_val
             COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/isel_rsxair_val.rsp ${XSPE_CC_ARG}
-                "-DLISP=${XSPE_CORE};${XSPE_RSX};${XSPE_SPIRV};${XSPE_AIR};${XSPE_ISEL_CORE};${XSPE_ISEL_SPV};${XSPE_ISEL_AIR};${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp;${PROJECT_SOURCE_DIR}/src/isel/guest-rsx.lisp;${PROJECT_SOURCE_DIR}/src/isel/rsxspv.lisp;${PROJECT_SOURCE_DIR}/src/isel/rsxairt.lisp"
+                "-DLISP=${XSPE_CORE};${XSPE_RSX};${XSPE_SPIRV};${XSPE_AIR};${XSPE_ISEL_CORE};${XSPE_ISEL_SPV};${XSPE_ISEL_AIR};${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp;${PROJECT_SOURCE_DIR}/src/isel/guest-rsx.lisp;${PROJECT_SOURCE_DIR}/src/isel/rsxspv.lisp"
                 -DGEN=${CMAKE_CURRENT_LIST_DIR}/rsxair_val.lisp
                 -DOUT=${CMAKE_CURRENT_BINARY_DIR}/rsxairval
                 -DTESTSRC=${CMAKE_CURRENT_LIST_DIR}/airval.m
@@ -1238,7 +1234,7 @@ if(XSPE_ISEL_AIR)
         set_tests_properties(isel_rsxair_val PROPERTIES RUN_SERIAL TRUE)
         add_test(NAME isel_rsxair_gpu
             COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/isel_rsxair_gpu.rsp ${XSPE_CC_ARG}
-                "-DINPUT=${XSPE_CORE};${XSPE_RSX};${XSPE_SPIRV};${XSPE_AIR};${XSPE_ISEL_CORE};${XSPE_ISEL_SPV};${XSPE_ISEL_AIR};${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp;${PROJECT_SOURCE_DIR}/src/isel/guest-rsx.lisp;${PROJECT_SOURCE_DIR}/src/isel/rsxspv.lisp;${PROJECT_SOURCE_DIR}/src/isel/rsxairt.lisp;${CMAKE_CURRENT_LIST_DIR}/airgpu_util.lisp;${CMAKE_CURRENT_LIST_DIR}/rsxgpu.lisp"
+                "-DINPUT=${XSPE_CORE};${XSPE_RSX};${XSPE_SPIRV};${XSPE_AIR};${XSPE_ISEL_CORE};${XSPE_ISEL_SPV};${XSPE_ISEL_AIR};${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp;${PROJECT_SOURCE_DIR}/src/isel/guest-rsx.lisp;${PROJECT_SOURCE_DIR}/src/isel/rsxspv.lisp;${CMAKE_CURRENT_LIST_DIR}/airgpu_util.lisp;${CMAKE_CURRENT_LIST_DIR}/rsxgpu.lisp"
                 -DOUT=${CMAKE_CURRENT_BINARY_DIR}/rsxairgpu
                 -DTESTSRC=${CMAKE_CURRENT_LIST_DIR}/airgpurun.m
                 -P ${CMAKE_CURRENT_LIST_DIR}/airgpu.cmake)
@@ -1252,11 +1248,13 @@ if("spu" IN_LIST XSPE_GUESTS AND XSPE_ISEL_AIR)
     xspe_eval_test(isel_spuair ${XSPE_CORE} ${XSPE_SPU} ${XSPE_AIR} ${XSPE_ISEL_CORE}
         ${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp
         ${PROJECT_SOURCE_DIR}/src/isel/air.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/airxl.lisp
         ${PROJECT_SOURCE_DIR}/src/isel/guest-spu.lisp
         ${CMAKE_CURRENT_LIST_DIR}/spuair.lisp)
     xspe_eval_test(isel_spuair_emit ${XSPE_CORE} ${XSPE_SPU} ${XSPE_AIR} ${XSPE_ISEL_CORE}
         ${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp
         ${PROJECT_SOURCE_DIR}/src/isel/air.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/airxl.lisp
         ${PROJECT_SOURCE_DIR}/src/isel/guest-spu.lisp
         ${CMAKE_CURRENT_LIST_DIR}/spuair_emit.lisp)
 endif()
@@ -1268,28 +1266,36 @@ endif()
 # (tests/isa/air runs the same way in every build).
 if(XSPE_GCN AND XSPE_AIR)
     xspe_eval_test(isel_gcnair ${XSPE_CORE} ${XSPE_GCN} ${XSPE_AIR} ${XSPE_ISEL_CORE}
+        ${PROJECT_SOURCE_DIR}/src/isel/amddec.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/gcnwalk.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/amdwalk.lisp
         ${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp
         ${PROJECT_SOURCE_DIR}/src/isel/air.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/airxl.lisp
         ${PROJECT_SOURCE_DIR}/src/isel/guest-gcn.lisp
         ${CMAKE_CURRENT_LIST_DIR}/gcnair.lisp)
     xspe_eval_test(isel_gcnair_emit ${XSPE_CORE} ${XSPE_GCN} ${XSPE_AIR} ${XSPE_ISEL_CORE}
+        ${PROJECT_SOURCE_DIR}/src/isel/amddec.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/gcnwalk.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/amdwalk.lisp
         ${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp
         ${PROJECT_SOURCE_DIR}/src/isel/air.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/airxl.lisp
         ${PROJECT_SOURCE_DIR}/src/isel/guest-gcn.lisp
         ${CMAKE_CURRENT_LIST_DIR}/gcnair_emit.lisp)
 endif()
 
 # The GCN program translator's first slice: a straight-line program's steps into an AIR module, from
 # the plans gcnair made, with one op refused by name. No machine and no device.
-if(XSPE_GCN AND XSPE_AIR AND EXISTS ${PROJECT_SOURCE_DIR}/src/isel/gcnairt.lisp)
+if(XSPE_GCN AND XSPE_AIR)
     xspe_eval_test(isel_gcnair_prog ${XSPE_CORE} ${XSPE_GCN} ${XSPE_AIR} ${XSPE_ISEL_CORE}
         ${PROJECT_SOURCE_DIR}/src/isel/amddec.lisp
         ${PROJECT_SOURCE_DIR}/src/isel/gcnwalk.lisp
         ${PROJECT_SOURCE_DIR}/src/isel/amdwalk.lisp
         ${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp
         ${PROJECT_SOURCE_DIR}/src/isel/air.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/airxl.lisp
         ${PROJECT_SOURCE_DIR}/src/isel/guest-gcn.lisp
-        ${PROJECT_SOURCE_DIR}/src/isel/gcnairt.lisp
         ${CMAKE_CURRENT_LIST_DIR}/gcnair_prog.lisp)
 endif()
 
@@ -1300,11 +1306,13 @@ if(XSPE_USSE AND XSPE_AIR)
     xspe_eval_test(isel_ussair ${XSPE_CORE} ${XSPE_USSE} ${XSPE_AIR} ${XSPE_ISEL_CORE}
         ${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp
         ${PROJECT_SOURCE_DIR}/src/isel/air.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/airxl.lisp
         ${PROJECT_SOURCE_DIR}/src/isel/guest-usse.lisp
         ${CMAKE_CURRENT_LIST_DIR}/ussair.lisp)
     xspe_eval_test(isel_usseair_emit ${XSPE_CORE} ${XSPE_USSE} ${XSPE_AIR} ${XSPE_ISEL_CORE}
         ${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp
         ${PROJECT_SOURCE_DIR}/src/isel/air.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/airxl.lisp
         ${PROJECT_SOURCE_DIR}/src/isel/guest-usse.lisp
         ${CMAKE_CURRENT_LIST_DIR}/usseair_emit.lisp)
     # the same plans over an operands array, emitted to C and run: what a pair can call, since
@@ -1312,20 +1320,21 @@ if(XSPE_USSE AND XSPE_AIR)
     xspe_lower_test(usseair_low ${XSPE_CORE} ${XSPE_USSE} ${XSPE_AIR} ${XSPE_ISEL_CORE}
         ${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp
         ${PROJECT_SOURCE_DIR}/src/isel/air.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/airxl.lisp
         ${PROJECT_SOURCE_DIR}/src/isel/guest-usse.lisp
         ${CMAKE_CURRENT_LIST_DIR}/usseair_low.lisp)
     # the translator's first slice: a USSE program's copies into an AIR module, its position exported
-    if(EXISTS ${PROJECT_SOURCE_DIR}/src/isel/usseairt.lisp)
+    if(XSPE_USSE AND XSPE_AIR)
         xspe_eval_test(isel_usseair_prog ${XSPE_CORE} ${XSPE_USSE} ${XSPE_AIR} ${XSPE_ISEL_CORE}
             ${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp
             ${PROJECT_SOURCE_DIR}/src/isel/air.lisp
+            ${PROJECT_SOURCE_DIR}/src/isel/airxl.lisp
             ${PROJECT_SOURCE_DIR}/src/isel/guest-usse.lisp
-            ${PROJECT_SOURCE_DIR}/src/isel/usseairt.lisp
             ${CMAKE_CURRENT_LIST_DIR}/usseair_prog.lisp)
         if(APPLE)
             add_test(NAME isel_ussair_val
                 COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/isel_ussair_val.rsp ${XSPE_CC_ARG}
-                    "-DLISP=${XSPE_CORE};${XSPE_USSE};${XSPE_AIR};${XSPE_ISEL_CORE};${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp;${PROJECT_SOURCE_DIR}/src/isel/air.lisp;${PROJECT_SOURCE_DIR}/src/isel/guest-usse.lisp;${PROJECT_SOURCE_DIR}/src/isel/usseairt.lisp"
+                    "-DLISP=${XSPE_CORE};${XSPE_USSE};${XSPE_AIR};${XSPE_ISEL_CORE};${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp;${PROJECT_SOURCE_DIR}/src/isel/air.lisp;${PROJECT_SOURCE_DIR}/src/isel/airxl.lisp;${PROJECT_SOURCE_DIR}/src/isel/guest-usse.lisp"
                     -DGEN=${CMAKE_CURRENT_LIST_DIR}/usseair_val.lisp
                     -DOUT=${CMAKE_CURRENT_BINARY_DIR}/usseairval
                     -DTESTSRC=${CMAKE_CURRENT_LIST_DIR}/airval.m
@@ -1335,7 +1344,7 @@ if(XSPE_USSE AND XSPE_AIR)
             set_tests_properties(isel_ussair_val PROPERTIES RUN_SERIAL TRUE)
             add_test(NAME isel_ussair_gpu
                 COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/isel_ussair_gpu.rsp ${XSPE_CC_ARG}
-                    "-DINPUT=${XSPE_CORE};${XSPE_USSE};${XSPE_AIR};${XSPE_ISEL_CORE};${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp;${PROJECT_SOURCE_DIR}/src/isel/air.lisp;${PROJECT_SOURCE_DIR}/src/isel/guest-usse.lisp;${PROJECT_SOURCE_DIR}/src/isel/usseairt.lisp;${CMAKE_CURRENT_LIST_DIR}/airgpu_util.lisp;${CMAKE_CURRENT_LIST_DIR}/ussegpu_air.lisp;${CMAKE_CURRENT_LIST_DIR}/ussegpu.lisp"
+                    "-DINPUT=${XSPE_CORE};${XSPE_USSE};${XSPE_AIR};${XSPE_ISEL_CORE};${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp;${PROJECT_SOURCE_DIR}/src/isel/air.lisp;${PROJECT_SOURCE_DIR}/src/isel/airxl.lisp;${PROJECT_SOURCE_DIR}/src/isel/guest-usse.lisp;${CMAKE_CURRENT_LIST_DIR}/airgpu_util.lisp;${CMAKE_CURRENT_LIST_DIR}/ussegpu_air.lisp;${CMAKE_CURRENT_LIST_DIR}/ussegpu.lisp"
                     -DOUT=${CMAKE_CURRENT_BINARY_DIR}/ussegpu_air
                     -DTESTSRC=${CMAKE_CURRENT_LIST_DIR}/airgpurun.m
                     -P ${CMAKE_CURRENT_LIST_DIR}/airgpu.cmake)

@@ -6,11 +6,87 @@ set(ps4_t ${CMAKE_CURRENT_LIST_DIR})
 find_library(XSPE_VULKAN_LIB vulkan)
 # the PS4's GPU on the presenter: the GCN/SPIR-V pair and the PM4/Vulkan draws (src/isel)
 set(ps4_inputs "${XSPE_CORE};${XSPE_LIB};${XSPE_GCN};${XSPE_PM4};${XSPE_SPIRV};${XSPE_VK};${XSPE_PRESENT};${XSPE_ISEL_CORE};${XSPE_ISEL_SPV};${XSPE_ISEL_GCNSPV};${XSPE_ISEL_PM4VK};${ps4_t}/stub.lisp;${PROJECT_SOURCE_DIR}/src/os/orbis/display.lisp;${PROJECT_SOURCE_DIR}/src/sys/ps4/display.lisp;${PROJECT_SOURCE_DIR}/src/sys/ps4/gpu.lisp;${ps4_t}/asm.lisp")
-set(ps4_spec_inputs "${XSPE_CORE};${XSPE_LIB};${XSPE_GCN};${XSPE_PM4};${XSPE_SPIRV};${XSPE_VK_PINNED};${XSPE_PRESENT};${XSPE_ISEL_CORE};${XSPE_ISEL_SPV};${XSPE_ISEL_GCNSPV};${XSPE_ISEL_PM4VK};${ps4_t}/stub.lisp;${PROJECT_SOURCE_DIR}/src/os/orbis/display.lisp;${PROJECT_SOURCE_DIR}/src/sys/ps4/display.lisp;${PROJECT_SOURCE_DIR}/src/sys/ps4/gpu.lisp;${ps4_t}/asm.lisp")
+set(ps4_spec_inputs "${XSPE_CORE};${XSPE_LIB};${XSPE_GCN};${XSPE_PM4};${XSPE_SPIRV};${XSPE_VK_PINNED};${XSPE_PRESENT};${XSPE_ISEL_CORE};${XSPE_ISEL_SPV};${XSPE_ISEL_GCNSPV};${XSPE_ISEL_PM4VK};${PROJECT_SOURCE_DIR}/src/isel/amddec.lisp;${PROJECT_SOURCE_DIR}/src/isel/gcnwalk.lisp;${PROJECT_SOURCE_DIR}/src/isel/amdwalk.lisp;${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp;${XSPE_AIR};${PROJECT_SOURCE_DIR}/src/isel/air.lisp;${PROJECT_SOURCE_DIR}/src/isel/airxl.lisp;${ps4_t}/stub.lisp;${PROJECT_SOURCE_DIR}/src/os/orbis/display.lisp;${PROJECT_SOURCE_DIR}/src/sys/ps4/display.lisp;${PROJECT_SOURCE_DIR}/src/sys/ps4/gpu.lisp;${ps4_t}/asm.lisp")
 if(XSPE_PRESENT)
     add_test(NAME ps4_spec_lower
         COMMAND $<TARGET_FILE:ctil> @${xspe_ctil_optdir}/ps4_spec_lower.rsp --emit ${CMAKE_CURRENT_BINARY_DIR}/ps4_spec.c -R unix,vulkan
             --prefix ${XSPE_PREFIX} ${ps4_spec_inputs} ${ps4_t}/draw.lisp)
+    # the machine's glue with no pair at all (pair.lisp): PM4PAIR's defaults answer, so a name of
+    # PM4VK in gpu.lisp or display.lisp stops this test. That is the seam a second host needs
+    # before the machine may declare it; no Vulkan device is needed to see it.
+    xspe_eval_test(ps4_pair ${XSPE_CORE} ${XSPE_LIB} ${XSPE_GCN} ${XSPE_PM4} ${XSPE_SPIRV} ${XSPE_VK}
+        ${XSPE_PRESENT} ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV} ${XSPE_ISEL_GCNSPV}
+        ${PROJECT_SOURCE_DIR}/src/isel/guest-pm4.lisp ${PROJECT_SOURCE_DIR}/src/isel/pm4pair.lisp
+        ${ps4_t}/stub.lisp ${PROJECT_SOURCE_DIR}/src/os/orbis/display.lisp
+        ${PROJECT_SOURCE_DIR}/src/sys/ps4/display.lisp ${PROJECT_SOURCE_DIR}/src/sys/ps4/gpu.lisp
+        ${ps4_t}/pair.lisp)
+endif()
+# The refusal every host without a PM4 pair makes, live on the Metal device: a draw and a dispatch are
+# counted, with reason 8, and the first of each kind says so once (src/isel/pm4pair.lisp, refusal.lisp)
+if(XSPE_GPU STREQUAL "mtl" AND XSPE_PRESENT_MTL)
+    add_test(NAME ps4_refusal
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/ps4_refusal.rsp -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
+            -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute
+            "-DINPUT=${XSPE_CORE};${XSPE_LIB};${XSPE_AIR};${XSPE_MTL};${XSPE_PRESENT_MTL};${XSPE_ISEL_CORE};${PROJECT_SOURCE_DIR}/src/isel/pm4pair.lisp;${ps4_t}/refusal.lisp"
+            -DEXPECTED=${XSPE_GOLDEN_DIR}/ps4_refusal.out
+            -DACCEPT=${XSPE_ACCEPT} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/ps4_refusal
+            -P ${PROJECT_SOURCE_DIR}/tests/present/mtlgpu.cmake)
+    set_tests_properties(ps4_refusal PROPERTIES LABELS golden RUN_SERIAL TRUE)
+endif()
+# The command side: a GCN program's draw through the Metal pair, one point at the centre of a blue
+# target, one red pixel (src/present/mtlpm4.lisp, tests/present/pm4mtl.lisp). A module that builds but
+# never draws leaves the pixel blue, so the pixel is the evidence.
+if(XSPE_GPU STREQUAL "mtl" AND XSPE_PRESENT_MTL)
+    add_test(NAME pm4_mtl_draw
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/pm4_mtl_draw.rsp -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
+            -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute
+            "-DINPUT=${XSPE_CORE};${XSPE_LIB};${XSPE_GCN};${XSPE_PM4};${XSPE_AIR};${XSPE_MTL};${XSPE_PRESENT_MTL};${XSPE_ISEL_CORE};${PROJECT_SOURCE_DIR}/src/isel/amddec.lisp;${PROJECT_SOURCE_DIR}/src/isel/gcnwalk.lisp;${PROJECT_SOURCE_DIR}/src/isel/amdwalk.lisp;${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp;${PROJECT_SOURCE_DIR}/src/isel/air.lisp;${PROJECT_SOURCE_DIR}/src/isel/airxl.lisp;${PROJECT_SOURCE_DIR}/src/isel/guest-gcn.lisp;${PROJECT_SOURCE_DIR}/src/isel/guest-pm4.lisp;${PROJECT_SOURCE_DIR}/src/isel/pm4pair.lisp;${PROJECT_SOURCE_DIR}/src/present/mtlpm4.lisp;${PROJECT_SOURCE_DIR}/tests/present/pm4mtl.lisp"
+            -DEXPECTED=${XSPE_GOLDEN_DIR}/pm4_mtl_draw.out
+            -DACCEPT=${XSPE_ACCEPT} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/pm4_mtl_draw
+            -P ${PROJECT_SOURCE_DIR}/tests/present/mtlgpu.cmake)
+    set_tests_properties(pm4_mtl_draw PROPERTIES LABELS golden RUN_SERIAL TRUE)
+    # a compute pipeline from a trivial AIR kernel on the device (mtlcpipe.lisp)
+    add_test(NAME mtl_compute_pipe
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/mtl_compute_pipe.rsp -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
+            -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute
+            "-DINPUT=${XSPE_CORE};${XSPE_LIB};${XSPE_AIR};${XSPE_MTL};${XSPE_PRESENT_MTL};${XSPE_ISEL_CORE};${PROJECT_SOURCE_DIR}/tests/present/mtlcpipe.lisp"
+            -DEXPECTED=${XSPE_GOLDEN_DIR}/mtl_compute_pipe.out
+            -DACCEPT=${XSPE_ACCEPT} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/mtl_compute_pipe
+            -P ${PROJECT_SOURCE_DIR}/tests/present/mtlgpu.cmake)
+    set_tests_properties(mtl_compute_pipe PROPERTIES LABELS golden RUN_SERIAL TRUE)
+    # a GCN kernel's store through Metal, committed and read back from the shared upload buffer
+    add_test(NAME pm4_mtl_compute
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/pm4_mtl_compute.rsp -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
+            -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute
+            "-DINPUT=${XSPE_CORE};${XSPE_LIB};${XSPE_GCN};${XSPE_PM4};${XSPE_AIR};${XSPE_MTL};${XSPE_PRESENT_MTL};${XSPE_ISEL_CORE};${PROJECT_SOURCE_DIR}/src/isel/amddec.lisp;${PROJECT_SOURCE_DIR}/src/isel/gcnwalk.lisp;${PROJECT_SOURCE_DIR}/src/isel/amdwalk.lisp;${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp;${PROJECT_SOURCE_DIR}/src/isel/air.lisp;${PROJECT_SOURCE_DIR}/src/isel/airxl.lisp;${PROJECT_SOURCE_DIR}/src/isel/guest-gcn.lisp;${PROJECT_SOURCE_DIR}/src/isel/guest-pm4.lisp;${PROJECT_SOURCE_DIR}/src/isel/pm4pair.lisp;${PROJECT_SOURCE_DIR}/src/present/mtlpm4.lisp;${PROJECT_SOURCE_DIR}/tests/present/pm4mtl_compute.lisp"
+            -DEXPECTED=${XSPE_GOLDEN_DIR}/pm4_mtl_compute.out
+            -DACCEPT=${XSPE_ACCEPT} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/pm4_mtl_compute
+            -P ${PROJECT_SOURCE_DIR}/tests/present/mtlgpu.cmake)
+    # a GCN kernel's scalar load from the constant bank, and the refusal of the wider form
+    add_test(NAME pm4_mtl_cbank
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/pm4_mtl_cbank.rsp -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
+            -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute
+            "-DINPUT=${XSPE_CORE};${XSPE_LIB};${XSPE_GCN};${XSPE_PM4};${XSPE_AIR};${XSPE_MTL};${XSPE_PRESENT_MTL};${XSPE_ISEL_CORE};${PROJECT_SOURCE_DIR}/src/isel/amddec.lisp;${PROJECT_SOURCE_DIR}/src/isel/gcnwalk.lisp;${PROJECT_SOURCE_DIR}/src/isel/amdwalk.lisp;${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp;${PROJECT_SOURCE_DIR}/src/isel/air.lisp;${PROJECT_SOURCE_DIR}/src/isel/airxl.lisp;${PROJECT_SOURCE_DIR}/src/isel/guest-gcn.lisp;${PROJECT_SOURCE_DIR}/src/isel/guest-pm4.lisp;${PROJECT_SOURCE_DIR}/src/isel/pm4pair.lisp;${PROJECT_SOURCE_DIR}/src/present/mtlpm4.lisp;${PROJECT_SOURCE_DIR}/tests/present/pm4mtl_cbank.lisp"
+            -DEXPECTED=${XSPE_GOLDEN_DIR}/pm4_mtl_cbank.out
+            -DACCEPT=${XSPE_ACCEPT} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/pm4_mtl_cbank
+            -P ${PROJECT_SOURCE_DIR}/tests/present/mtlgpu.cmake)
+    # a GCN image_load from a T#, stored through Metal, and the refusal of image_store
+    add_test(NAME pm4_mtl_tex
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/pm4_mtl_tex.rsp -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
+            -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute
+            "-DINPUT=${XSPE_CORE};${XSPE_LIB};${XSPE_GCN};${XSPE_PM4};${XSPE_AIR};${XSPE_MTL};${XSPE_PRESENT_MTL};${XSPE_ISEL_CORE};${PROJECT_SOURCE_DIR}/src/isel/amddec.lisp;${PROJECT_SOURCE_DIR}/src/isel/gcnwalk.lisp;${PROJECT_SOURCE_DIR}/src/isel/amdwalk.lisp;${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp;${PROJECT_SOURCE_DIR}/src/isel/air.lisp;${PROJECT_SOURCE_DIR}/src/isel/airxl.lisp;${PROJECT_SOURCE_DIR}/src/isel/guest-gcn.lisp;${PROJECT_SOURCE_DIR}/src/isel/guest-pm4.lisp;${PROJECT_SOURCE_DIR}/src/isel/pm4pair.lisp;${PROJECT_SOURCE_DIR}/src/present/mtlpm4.lisp;${PROJECT_SOURCE_DIR}/tests/present/pm4mtl_tex.lisp"
+            -DEXPECTED=${XSPE_GOLDEN_DIR}/pm4_mtl_tex.out
+            -DACCEPT=${XSPE_ACCEPT} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/pm4_mtl_tex
+            -P ${PROJECT_SOURCE_DIR}/tests/present/mtlgpu.cmake)
+    # a GCN image_sample through Metal with its S# sampler, and the refusal of image_sample_l
+    add_test(NAME pm4_mtl_sample
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/pm4_mtl_sample.rsp -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
+            -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute
+            "-DINPUT=${XSPE_CORE};${XSPE_LIB};${XSPE_GCN};${XSPE_PM4};${XSPE_AIR};${XSPE_MTL};${XSPE_PRESENT_MTL};${XSPE_ISEL_CORE};${PROJECT_SOURCE_DIR}/src/isel/amddec.lisp;${PROJECT_SOURCE_DIR}/src/isel/gcnwalk.lisp;${PROJECT_SOURCE_DIR}/src/isel/amdwalk.lisp;${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp;${PROJECT_SOURCE_DIR}/src/isel/air.lisp;${PROJECT_SOURCE_DIR}/src/isel/airxl.lisp;${PROJECT_SOURCE_DIR}/src/isel/guest-gcn.lisp;${PROJECT_SOURCE_DIR}/src/isel/guest-pm4.lisp;${PROJECT_SOURCE_DIR}/src/isel/pm4pair.lisp;${PROJECT_SOURCE_DIR}/src/present/mtlpm4.lisp;${PROJECT_SOURCE_DIR}/tests/present/pm4mtl_sample.lisp"
+            -DEXPECTED=${XSPE_GOLDEN_DIR}/pm4_mtl_sample.out
+            -DACCEPT=${XSPE_ACCEPT} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/pm4_mtl_sample
+            -P ${PROJECT_SOURCE_DIR}/tests/present/mtlgpu.cmake)
+    set_tests_properties(pm4_mtl_sample PROPERTIES LABELS golden RUN_SERIAL TRUE)
 endif()
 if(XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB AND XSPE_PRESENT)
     add_test(NAME ps4_flip

@@ -1,0 +1,342 @@
+s_addc_u32 u32 [8170] (%1 "add" :U32 (:U32 :U32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "add" :U32 (:U32 :U32) %1 (ISA.GCN::GCN-SCC))
+s_add_i32 u32 [4085] (%1 "add" :U32 (:U32 :U32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1))
+s_add_u32 u32 [4085] (%1 "add" :U32 (:U32 :U32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1))
+s_andn2_b32 u32 [8000] (%1 "not" :U32 (:U32) (ISA.GCN::GCN-S 1)) (%2 "and" :U32 (:U32 :U32) (ISA.GCN::GCN-S 0) %1)
+s_and_b32 u32 [4000] (%1 "and" :U32 (:U32 :U32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1))
+s_bcnt1_i32_b32 u32 [12000] (%1 "air.popcount" :U32 (:U32) (ISA.GCN::GCN-S 0))
+s_brev_b32 u32 [12000] (%1 "air.reverse_bits" :U32 (:U32) (ISA.GCN::GCN-S 0))
+s_cmov_b32 u32 [11700] (%1 "icmp.ne" :BOOL (:U32 :U32) (ISA.GCN::GCN-SCC) 0) (%2 "select" :U32 (:BOOL :U32 :U32) %1 (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-D))
+s_cmpk_eq_u32 u32 [11700] (%1 "icmp.eq" :BOOL (:U32 :U32) (ISA.GCN::GCN-D) (ISA.GCN::GCN-SIMM16)) (%2 "select" :U32 (:BOOL :U32 :U32) %1 1 0)
+s_cmpk_ge_u32 u32 [11700] (%1 "icmp.sge" :BOOL (:U32 :U32) (ISA.GCN::GCN-D) (ISA.GCN::GCN-SIMM16)) (%2 "select" :U32 (:BOOL :U32 :U32) %1 1 0)
+s_cmpk_gt_u32 u32 [11700] (%1 "icmp.sgt" :BOOL (:U32 :U32) (ISA.GCN::GCN-D) (ISA.GCN::GCN-SIMM16)) (%2 "select" :U32 (:BOOL :U32 :U32) %1 1 0)
+s_cmpk_le_u32 u32 [11700] (%1 "icmp.ule" :BOOL (:U32 :U32) (ISA.GCN::GCN-D) (ISA.GCN::GCN-SIMM16)) (%2 "select" :U32 (:BOOL :U32 :U32) %1 1 0)
+s_cmpk_lg_u32 u32 [11700] (%1 "icmp.ne" :BOOL (:U32 :U32) (ISA.GCN::GCN-D) (ISA.GCN::GCN-SIMM16)) (%2 "select" :U32 (:BOOL :U32 :U32) %1 1 0)
+s_cmpk_lt_u32 u32 [11700] (%1 "icmp.slt" :BOOL (:U32 :U32) (ISA.GCN::GCN-D) (ISA.GCN::GCN-SIMM16)) (%2 "select" :U32 (:BOOL :U32 :U32) %1 1 0)
+s_cmp_eq_i32 u32 [11700] (%1 "icmp.eq" :BOOL (:U32 :U32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "select" :U32 (:BOOL :U32 :U32) %1 1 0)
+s_cmp_eq_u32 u32 [11700] (%1 "icmp.eq" :BOOL (:U32 :U32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "select" :U32 (:BOOL :U32 :U32) %1 1 0)
+s_cmp_ge_i32 u32 [11700] (%1 "icmp.sge" :BOOL (:U32 :U32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "select" :U32 (:BOOL :U32 :U32) %1 1 0)
+s_cmp_ge_u32 u32 [11700] (%1 "icmp.uge" :BOOL (:U32 :U32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "select" :U32 (:BOOL :U32 :U32) %1 1 0)
+s_cmp_gt_i32 u32 [11700] (%1 "icmp.sgt" :BOOL (:U32 :U32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "select" :U32 (:BOOL :U32 :U32) %1 1 0)
+s_cmp_gt_u32 u32 [11700] (%1 "icmp.ugt" :BOOL (:U32 :U32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "select" :U32 (:BOOL :U32 :U32) %1 1 0)
+s_cmp_le_i32 u32 [11700] (%1 "icmp.sle" :BOOL (:U32 :U32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "select" :U32 (:BOOL :U32 :U32) %1 1 0)
+s_cmp_le_u32 u32 [11700] (%1 "icmp.ule" :BOOL (:U32 :U32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "select" :U32 (:BOOL :U32 :U32) %1 1 0)
+s_cmp_lg_i32 u32 [11700] (%1 "icmp.ne" :BOOL (:U32 :U32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "select" :U32 (:BOOL :U32 :U32) %1 1 0)
+s_cmp_lg_u32 u32 [11700] (%1 "icmp.ne" :BOOL (:U32 :U32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "select" :U32 (:BOOL :U32 :U32) %1 1 0)
+s_cmp_lt_i32 u32 [11700] (%1 "icmp.slt" :BOOL (:U32 :U32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "select" :U32 (:BOOL :U32 :U32) %1 1 0)
+s_cmp_lt_u32 u32 [11700] (%1 "icmp.ult" :BOOL (:U32 :U32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "select" :U32 (:BOOL :U32 :U32) %1 1 0)
+s_cselect_b32 u32 [11700] (%1 "icmp.ne" :BOOL (:U32 :U32) (ISA.GCN::GCN-SCC) 0) (%2 "select" :U32 (:BOOL :U32 :U32) %1 (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1))
+s_ff0_i32_b32 u32 [27700] (%1 "icmp.eq" :BOOL (:U32 :U32) (ISA.GCN::GCN-S 0) 4294967295) (%2 "not" :U32 (:U32) (ISA.GCN::GCN-S 0)) (%3 "air.ctz" :U32 (:U32) %2) (%4 "select" :U32 (:BOOL :U32 :U32) %1 4294967295 %3)
+s_ff1_i32_b32 u32 [23700] (%1 "icmp.eq" :BOOL (:U32 :U32) (ISA.GCN::GCN-S 0) 0) (%2 "air.ctz" :U32 (:U32) (ISA.GCN::GCN-S 0)) (%3 "select" :U32 (:BOOL :U32 :U32) %1 4294967295 %2)
+s_flbit_i32_b32 u32 [23700] (%1 "icmp.eq" :BOOL (:U32 :U32) (ISA.GCN::GCN-S 0) 0) (%2 "air.clz" :U32 (:U32) (ISA.GCN::GCN-S 0)) (%3 "select" :U32 (:BOOL :U32 :U32) %1 4294967295 %2)
+s_max_i32 u32 [16900] (%1 "icmp.sgt" :BOOL (:U32 :U32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "icmp.ne" :BOOL (:BOOL :BOOL) %1 0) (%3 "select" :U32 (:BOOL :U32 :U32) %2 (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1))
+s_max_u32 u32 [16900] (%1 "icmp.ugt" :BOOL (:U32 :U32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "icmp.ne" :BOOL (:BOOL :BOOL) %1 0) (%3 "select" :U32 (:BOOL :U32 :U32) %2 (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1))
+s_min_i32 u32 [16900] (%1 "icmp.slt" :BOOL (:U32 :U32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "icmp.ne" :BOOL (:BOOL :BOOL) %1 0) (%3 "select" :U32 (:BOOL :U32 :U32) %2 (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1))
+s_min_u32 u32 [16900] (%1 "icmp.ult" :BOOL (:U32 :U32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "icmp.ne" :BOOL (:BOOL :BOOL) %1 0) (%3 "select" :U32 (:BOOL :U32 :U32) %2 (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1))
+s_mov_b32 u32 [0] (:LEAF (:S 0))
+s_nand_b32 u32 [8000] (%1 "and" :U32 (:U32 :U32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "not" :U32 (:U32) %1)
+s_nor_b32 u32 [8000] (%1 "or" :U32 (:U32 :U32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "not" :U32 (:U32) %1)
+s_not_b32 u32 [4000] (%1 "not" :U32 (:U32) (ISA.GCN::GCN-S 0))
+s_orn2_b32 u32 [8000] (%1 "not" :U32 (:U32) (ISA.GCN::GCN-S 1)) (%2 "or" :U32 (:U32 :U32) (ISA.GCN::GCN-S 0) %1)
+s_or_b32 u32 [4000] (%1 "or" :U32 (:U32 :U32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1))
+s_subb_u32 u32 [8170] (%1 "sub" :U32 (:U32 :U32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "sub" :U32 (:U32 :U32) %1 (ISA.GCN::GCN-SCC))
+s_sub_i32 u32 [4085] (%1 "sub" :U32 (:U32 :U32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1))
+s_sub_u32 u32 [4085] (%1 "sub" :U32 (:U32 :U32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1))
+s_xnor_b32 u32 [8000] (%1 "xor" :U32 (:U32 :U32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "not" :U32 (:U32) %1)
+s_xor_b32 u32 [4000] (%1 "xor" :U32 (:U32 :U32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1))
+v_addc_u32 u32 [8170] (%1 "add" :U32 (:U32 :U32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "add" :U32 (:U32 :U32) %1 (ISA.GCN::GCN-VCC))
+v_add_f32 f32 [94512] (%1 "and" :U32 (:U32 :U32) (ISA.GCN::GCN-S 0) 2147483647) (%2 "icmp.ugt" :BOOL (:U32 :U32) %1 2139095040) (%3 "and" :U32 (:U32 :U32) (ISA.GCN::GCN-S 1) 2147483647) (%4 "icmp.ugt" :BOOL (:U32 :U32) %3 2139095040) (%5 "icmp.eq" :BOOL (:U32 :U32) %1 2139095040) (%6 "icmp.eq" :BOOL (:U32 :U32) %3 2139095040) (%7 "xor" :U32 (:U32 :U32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%8 "and" :U32 (:U32 :U32) %7 2147483648) (%9 "icmp.ne" :BOOL (:U32 :U32) %8 0) (%10 "fadd" :F32 (:F32 :F32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%11 "select" :F32 (:BOOL :F32 :F32) %9 2143289344 %10) (%12 "select" :F32 (:BOOL :F32 :F32) %6 %11 %10) (%13 "select" :F32 (:BOOL :F32 :F32) %5 %12 %10) (%14 "select" :F32 (:BOOL :F32 :F32) %4 2143289344 %13) (%15 "select" :F32 (:BOOL :F32 :F32) %2 2143289344 %14)
+v_add_i32 u32 [4085] (%1 "add" :U32 (:U32 :U32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1))
+v_and_b32 u32 [4000] (%1 "and" :U32 (:U32 :U32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1))
+v_bcnt_u32_b32 u32 [16085] (%1 "air.popcount" :U32 (:U32) (ISA.GCN::GCN-S 0)) (%2 "add" :U32 (:U32 :U32) %1 (ISA.GCN::GCN-S 1))
+v_bfi_b32 u32 [16000] (%1 "and" :U32 (:U32 :U32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "not" :U32 (:U32) (ISA.GCN::GCN-S 0)) (%3 "and" :U32 (:U32 :U32) %2 (ISA.GCN::GCN-S 2)) (%4 "or" :U32 (:U32 :U32) %1 %3)
+v_bfrev_b32 u32 [12000] (%1 "air.reverse_bits" :U32 (:U32) (ISA.GCN::GCN-S 0))
+v_cmpsx_eq_f32 f32 [11700] (%1 "fcmp.oeq" :BOOL (:F32 :F32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "select" :U32 (:BOOL :U32 :U32) %1 1 0) (%3 "bitcast" :F32 (:U32) %2)
+v_cmpsx_ge_f32 f32 [11700] (%1 "fcmp.ole" :BOOL (:F32 :F32) (ISA.GCN::GCN-S 1) (ISA.GCN::GCN-S 0)) (%2 "select" :U32 (:BOOL :U32 :U32) %1 1 0) (%3 "bitcast" :F32 (:U32) %2)
+v_cmpsx_gt_f32 f32 [11700] (%1 "fcmp.olt" :BOOL (:F32 :F32) (ISA.GCN::GCN-S 1) (ISA.GCN::GCN-S 0)) (%2 "select" :U32 (:BOOL :U32 :U32) %1 1 0) (%3 "bitcast" :F32 (:U32) %2)
+v_cmpsx_le_f32 f32 [11700] (%1 "fcmp.ole" :BOOL (:F32 :F32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "select" :U32 (:BOOL :U32 :U32) %1 1 0) (%3 "bitcast" :F32 (:U32) %2)
+v_cmpsx_lg_f32 f32 [20900] (%1 "fcmp.olt" :BOOL (:F32 :F32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "fcmp.olt" :BOOL (:F32 :F32) (ISA.GCN::GCN-S 1) (ISA.GCN::GCN-S 0)) (%3 "or" :BOOL (:BOOL :BOOL) %1 %2) (%4 "select" :U32 (:BOOL :U32 :U32) %3 1 0) (%5 "bitcast" :F32 (:U32) %4)
+v_cmpsx_lt_f32 f32 [11700] (%1 "fcmp.olt" :BOOL (:F32 :F32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "select" :U32 (:BOOL :U32 :U32) %1 1 0) (%3 "bitcast" :F32 (:U32) %2)
+v_cmpsx_neq_f32 f32 [15700] (%1 "fcmp.oeq" :BOOL (:F32 :F32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "xor" :BOOL (:BOOL :BOOL) 1 %1) (%3 "select" :U32 (:BOOL :U32 :U32) %2 1 0) (%4 "bitcast" :F32 (:U32) %3)
+v_cmpsx_nge_f32 f32 [15700] (%1 "fcmp.ole" :BOOL (:F32 :F32) (ISA.GCN::GCN-S 1) (ISA.GCN::GCN-S 0)) (%2 "xor" :BOOL (:BOOL :BOOL) 1 %1) (%3 "select" :U32 (:BOOL :U32 :U32) %2 1 0) (%4 "bitcast" :F32 (:U32) %3)
+v_cmpsx_ngt_f32 f32 [15700] (%1 "fcmp.olt" :BOOL (:F32 :F32) (ISA.GCN::GCN-S 1) (ISA.GCN::GCN-S 0)) (%2 "xor" :BOOL (:BOOL :BOOL) 1 %1) (%3 "select" :U32 (:BOOL :U32 :U32) %2 1 0) (%4 "bitcast" :F32 (:U32) %3)
+v_cmpsx_nle_f32 f32 [15700] (%1 "fcmp.ole" :BOOL (:F32 :F32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "xor" :BOOL (:BOOL :BOOL) 1 %1) (%3 "select" :U32 (:BOOL :U32 :U32) %2 1 0) (%4 "bitcast" :F32 (:U32) %3)
+v_cmpsx_nlg_f32 f32 [24900] (%1 "fcmp.olt" :BOOL (:F32 :F32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "fcmp.olt" :BOOL (:F32 :F32) (ISA.GCN::GCN-S 1) (ISA.GCN::GCN-S 0)) (%3 "or" :BOOL (:BOOL :BOOL) %1 %2) (%4 "xor" :BOOL (:BOOL :BOOL) 1 %3) (%5 "select" :U32 (:BOOL :U32 :U32) %4 1 0) (%6 "bitcast" :F32 (:U32) %5)
+v_cmpsx_nlt_f32 f32 [15700] (%1 "fcmp.olt" :BOOL (:F32 :F32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "xor" :BOOL (:BOOL :BOOL) 1 %1) (%3 "select" :U32 (:BOOL :U32 :U32) %2 1 0) (%4 "bitcast" :F32 (:U32) %3)
+v_cmpsx_o_f32 f32 [47300] (%1 "fcmp.une" :BOOL (:F32 :F32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 0)) (%2 "or" :BOOL (:BOOL :BOOL) %1 %1) (%3 "xor" :BOOL (:BOOL :BOOL) 1 %2) (%4 "fcmp.une" :BOOL (:F32 :F32) (ISA.GCN::GCN-S 1) (ISA.GCN::GCN-S 1)) (%5 "or" :BOOL (:BOOL :BOOL) %4 %4) (%6 "xor" :BOOL (:BOOL :BOOL) 1 %5) (%7 "and" :BOOL (:BOOL :BOOL) %3 %6) (%8 "select" :U32 (:BOOL :U32 :U32) %7 1 0) (%9 "bitcast" :F32 (:U32) %8)
+v_cmpsx_u_f32 f32 [39300] (%1 "fcmp.une" :BOOL (:F32 :F32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 0)) (%2 "or" :BOOL (:BOOL :BOOL) %1 %1) (%3 "fcmp.une" :BOOL (:F32 :F32) (ISA.GCN::GCN-S 1) (ISA.GCN::GCN-S 1)) (%4 "or" :BOOL (:BOOL :BOOL) %3 %3) (%5 "or" :BOOL (:BOOL :BOOL) %2 %4) (%6 "select" :U32 (:BOOL :U32 :U32) %5 1 0) (%7 "bitcast" :F32 (:U32) %6)
+v_cmps_eq_f32 f32 [11700] (%1 "fcmp.oeq" :BOOL (:F32 :F32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "select" :U32 (:BOOL :U32 :U32) %1 1 0) (%3 "bitcast" :F32 (:U32) %2)
+v_cmps_ge_f32 f32 [11700] (%1 "fcmp.ole" :BOOL (:F32 :F32) (ISA.GCN::GCN-S 1) (ISA.GCN::GCN-S 0)) (%2 "select" :U32 (:BOOL :U32 :U32) %1 1 0) (%3 "bitcast" :F32 (:U32) %2)
+v_cmps_gt_f32 f32 [11700] (%1 "fcmp.olt" :BOOL (:F32 :F32) (ISA.GCN::GCN-S 1) (ISA.GCN::GCN-S 0)) (%2 "select" :U32 (:BOOL :U32 :U32) %1 1 0) (%3 "bitcast" :F32 (:U32) %2)
+v_cmps_le_f32 f32 [11700] (%1 "fcmp.ole" :BOOL (:F32 :F32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "select" :U32 (:BOOL :U32 :U32) %1 1 0) (%3 "bitcast" :F32 (:U32) %2)
+v_cmps_lg_f32 f32 [20900] (%1 "fcmp.olt" :BOOL (:F32 :F32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "fcmp.olt" :BOOL (:F32 :F32) (ISA.GCN::GCN-S 1) (ISA.GCN::GCN-S 0)) (%3 "or" :BOOL (:BOOL :BOOL) %1 %2) (%4 "select" :U32 (:BOOL :U32 :U32) %3 1 0) (%5 "bitcast" :F32 (:U32) %4)
+v_cmps_lt_f32 f32 [11700] (%1 "fcmp.olt" :BOOL (:F32 :F32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "select" :U32 (:BOOL :U32 :U32) %1 1 0) (%3 "bitcast" :F32 (:U32) %2)
+v_cmps_neq_f32 f32 [15700] (%1 "fcmp.oeq" :BOOL (:F32 :F32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "xor" :BOOL (:BOOL :BOOL) 1 %1) (%3 "select" :U32 (:BOOL :U32 :U32) %2 1 0) (%4 "bitcast" :F32 (:U32) %3)
+v_cmps_nge_f32 f32 [15700] (%1 "fcmp.ole" :BOOL (:F32 :F32) (ISA.GCN::GCN-S 1) (ISA.GCN::GCN-S 0)) (%2 "xor" :BOOL (:BOOL :BOOL) 1 %1) (%3 "select" :U32 (:BOOL :U32 :U32) %2 1 0) (%4 "bitcast" :F32 (:U32) %3)
+v_cmps_ngt_f32 f32 [15700] (%1 "fcmp.olt" :BOOL (:F32 :F32) (ISA.GCN::GCN-S 1) (ISA.GCN::GCN-S 0)) (%2 "xor" :BOOL (:BOOL :BOOL) 1 %1) (%3 "select" :U32 (:BOOL :U32 :U32) %2 1 0) (%4 "bitcast" :F32 (:U32) %3)
+v_cmps_nle_f32 f32 [15700] (%1 "fcmp.ole" :BOOL (:F32 :F32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "xor" :BOOL (:BOOL :BOOL) 1 %1) (%3 "select" :U32 (:BOOL :U32 :U32) %2 1 0) (%4 "bitcast" :F32 (:U32) %3)
+v_cmps_nlg_f32 f32 [24900] (%1 "fcmp.olt" :BOOL (:F32 :F32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "fcmp.olt" :BOOL (:F32 :F32) (ISA.GCN::GCN-S 1) (ISA.GCN::GCN-S 0)) (%3 "or" :BOOL (:BOOL :BOOL) %1 %2) (%4 "xor" :BOOL (:BOOL :BOOL) 1 %3) (%5 "select" :U32 (:BOOL :U32 :U32) %4 1 0) (%6 "bitcast" :F32 (:U32) %5)
+v_cmps_nlt_f32 f32 [15700] (%1 "fcmp.olt" :BOOL (:F32 :F32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "xor" :BOOL (:BOOL :BOOL) 1 %1) (%3 "select" :U32 (:BOOL :U32 :U32) %2 1 0) (%4 "bitcast" :F32 (:U32) %3)
+v_cmps_o_f32 f32 [47300] (%1 "fcmp.une" :BOOL (:F32 :F32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 0)) (%2 "or" :BOOL (:BOOL :BOOL) %1 %1) (%3 "xor" :BOOL (:BOOL :BOOL) 1 %2) (%4 "fcmp.une" :BOOL (:F32 :F32) (ISA.GCN::GCN-S 1) (ISA.GCN::GCN-S 1)) (%5 "or" :BOOL (:BOOL :BOOL) %4 %4) (%6 "xor" :BOOL (:BOOL :BOOL) 1 %5) (%7 "and" :BOOL (:BOOL :BOOL) %3 %6) (%8 "select" :U32 (:BOOL :U32 :U32) %7 1 0) (%9 "bitcast" :F32 (:U32) %8)
+v_cmps_u_f32 f32 [39300] (%1 "fcmp.une" :BOOL (:F32 :F32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 0)) (%2 "or" :BOOL (:BOOL :BOOL) %1 %1) (%3 "fcmp.une" :BOOL (:F32 :F32) (ISA.GCN::GCN-S 1) (ISA.GCN::GCN-S 1)) (%4 "or" :BOOL (:BOOL :BOOL) %3 %3) (%5 "or" :BOOL (:BOOL :BOOL) %2 %4) (%6 "select" :U32 (:BOOL :U32 :U32) %5 1 0) (%7 "bitcast" :F32 (:U32) %6)
+v_cmpx_eq_f32 f32 [11700] (%1 "fcmp.oeq" :BOOL (:F32 :F32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "select" :U32 (:BOOL :U32 :U32) %1 1 0) (%3 "bitcast" :F32 (:U32) %2)
+v_cmpx_eq_i32 u32 [11700] (%1 "icmp.eq" :BOOL (:U32 :U32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "select" :U32 (:BOOL :U32 :U32) %1 1 0)
+v_cmpx_eq_u32 u32 [11700] (%1 "icmp.eq" :BOOL (:U32 :U32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "select" :U32 (:BOOL :U32 :U32) %1 1 0)
+v_cmpx_ge_f32 f32 [11700] (%1 "fcmp.ole" :BOOL (:F32 :F32) (ISA.GCN::GCN-S 1) (ISA.GCN::GCN-S 0)) (%2 "select" :U32 (:BOOL :U32 :U32) %1 1 0) (%3 "bitcast" :F32 (:U32) %2)
+v_cmpx_ge_i32 u32 [11700] (%1 "icmp.sge" :BOOL (:U32 :U32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "select" :U32 (:BOOL :U32 :U32) %1 1 0)
+v_cmpx_ge_u32 u32 [11700] (%1 "icmp.uge" :BOOL (:U32 :U32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "select" :U32 (:BOOL :U32 :U32) %1 1 0)
+v_cmpx_gt_f32 f32 [11700] (%1 "fcmp.olt" :BOOL (:F32 :F32) (ISA.GCN::GCN-S 1) (ISA.GCN::GCN-S 0)) (%2 "select" :U32 (:BOOL :U32 :U32) %1 1 0) (%3 "bitcast" :F32 (:U32) %2)
+v_cmpx_gt_i32 u32 [11700] (%1 "icmp.sgt" :BOOL (:U32 :U32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "select" :U32 (:BOOL :U32 :U32) %1 1 0)
+v_cmpx_gt_u32 u32 [11700] (%1 "icmp.ugt" :BOOL (:U32 :U32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "select" :U32 (:BOOL :U32 :U32) %1 1 0)
+v_cmpx_le_f32 f32 [11700] (%1 "fcmp.ole" :BOOL (:F32 :F32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "select" :U32 (:BOOL :U32 :U32) %1 1 0) (%3 "bitcast" :F32 (:U32) %2)
+v_cmpx_le_i32 u32 [11700] (%1 "icmp.sle" :BOOL (:U32 :U32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "select" :U32 (:BOOL :U32 :U32) %1 1 0)
+v_cmpx_le_u32 u32 [11700] (%1 "icmp.ule" :BOOL (:U32 :U32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "select" :U32 (:BOOL :U32 :U32) %1 1 0)
+v_cmpx_lg_f32 f32 [20900] (%1 "fcmp.olt" :BOOL (:F32 :F32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "fcmp.olt" :BOOL (:F32 :F32) (ISA.GCN::GCN-S 1) (ISA.GCN::GCN-S 0)) (%3 "or" :BOOL (:BOOL :BOOL) %1 %2) (%4 "select" :U32 (:BOOL :U32 :U32) %3 1 0) (%5 "bitcast" :F32 (:U32) %4)
+v_cmpx_lg_i32 u32 [11700] (%1 "icmp.ne" :BOOL (:U32 :U32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "select" :U32 (:BOOL :U32 :U32) %1 1 0)
+v_cmpx_lg_u32 u32 [11700] (%1 "icmp.ne" :BOOL (:U32 :U32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "select" :U32 (:BOOL :U32 :U32) %1 1 0)
+v_cmpx_lt_f32 f32 [11700] (%1 "fcmp.olt" :BOOL (:F32 :F32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "select" :U32 (:BOOL :U32 :U32) %1 1 0) (%3 "bitcast" :F32 (:U32) %2)
+v_cmpx_lt_i32 u32 [11700] (%1 "icmp.slt" :BOOL (:U32 :U32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "select" :U32 (:BOOL :U32 :U32) %1 1 0)
+v_cmpx_lt_u32 u32 [11700] (%1 "icmp.ult" :BOOL (:U32 :U32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "select" :U32 (:BOOL :U32 :U32) %1 1 0)
+v_cmpx_neq_f32 f32 [15700] (%1 "fcmp.oeq" :BOOL (:F32 :F32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "xor" :BOOL (:BOOL :BOOL) 1 %1) (%3 "select" :U32 (:BOOL :U32 :U32) %2 1 0) (%4 "bitcast" :F32 (:U32) %3)
+v_cmpx_nge_f32 f32 [15700] (%1 "fcmp.ole" :BOOL (:F32 :F32) (ISA.GCN::GCN-S 1) (ISA.GCN::GCN-S 0)) (%2 "xor" :BOOL (:BOOL :BOOL) 1 %1) (%3 "select" :U32 (:BOOL :U32 :U32) %2 1 0) (%4 "bitcast" :F32 (:U32) %3)
+v_cmpx_ngt_f32 f32 [15700] (%1 "fcmp.olt" :BOOL (:F32 :F32) (ISA.GCN::GCN-S 1) (ISA.GCN::GCN-S 0)) (%2 "xor" :BOOL (:BOOL :BOOL) 1 %1) (%3 "select" :U32 (:BOOL :U32 :U32) %2 1 0) (%4 "bitcast" :F32 (:U32) %3)
+v_cmpx_nle_f32 f32 [15700] (%1 "fcmp.ole" :BOOL (:F32 :F32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "xor" :BOOL (:BOOL :BOOL) 1 %1) (%3 "select" :U32 (:BOOL :U32 :U32) %2 1 0) (%4 "bitcast" :F32 (:U32) %3)
+v_cmpx_nlg_f32 f32 [24900] (%1 "fcmp.olt" :BOOL (:F32 :F32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "fcmp.olt" :BOOL (:F32 :F32) (ISA.GCN::GCN-S 1) (ISA.GCN::GCN-S 0)) (%3 "or" :BOOL (:BOOL :BOOL) %1 %2) (%4 "xor" :BOOL (:BOOL :BOOL) 1 %3) (%5 "select" :U32 (:BOOL :U32 :U32) %4 1 0) (%6 "bitcast" :F32 (:U32) %5)
+v_cmpx_nlt_f32 f32 [15700] (%1 "fcmp.olt" :BOOL (:F32 :F32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "xor" :BOOL (:BOOL :BOOL) 1 %1) (%3 "select" :U32 (:BOOL :U32 :U32) %2 1 0) (%4 "bitcast" :F32 (:U32) %3)
+v_cmpx_o_f32 f32 [47300] (%1 "fcmp.une" :BOOL (:F32 :F32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 0)) (%2 "or" :BOOL (:BOOL :BOOL) %1 %1) (%3 "xor" :BOOL (:BOOL :BOOL) 1 %2) (%4 "fcmp.une" :BOOL (:F32 :F32) (ISA.GCN::GCN-S 1) (ISA.GCN::GCN-S 1)) (%5 "or" :BOOL (:BOOL :BOOL) %4 %4) (%6 "xor" :BOOL (:BOOL :BOOL) 1 %5) (%7 "and" :BOOL (:BOOL :BOOL) %3 %6) (%8 "select" :U32 (:BOOL :U32 :U32) %7 1 0) (%9 "bitcast" :F32 (:U32) %8)
+v_cmpx_u_f32 f32 [39300] (%1 "fcmp.une" :BOOL (:F32 :F32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 0)) (%2 "or" :BOOL (:BOOL :BOOL) %1 %1) (%3 "fcmp.une" :BOOL (:F32 :F32) (ISA.GCN::GCN-S 1) (ISA.GCN::GCN-S 1)) (%4 "or" :BOOL (:BOOL :BOOL) %3 %3) (%5 "or" :BOOL (:BOOL :BOOL) %2 %4) (%6 "select" :U32 (:BOOL :U32 :U32) %5 1 0) (%7 "bitcast" :F32 (:U32) %6)
+v_cmp_eq_f32 f32 [11700] (%1 "fcmp.oeq" :BOOL (:F32 :F32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "select" :U32 (:BOOL :U32 :U32) %1 1 0) (%3 "bitcast" :F32 (:U32) %2)
+v_cmp_eq_i32 u32 [11700] (%1 "icmp.eq" :BOOL (:U32 :U32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "select" :U32 (:BOOL :U32 :U32) %1 1 0)
+v_cmp_eq_u32 u32 [11700] (%1 "icmp.eq" :BOOL (:U32 :U32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "select" :U32 (:BOOL :U32 :U32) %1 1 0)
+v_cmp_ge_f32 f32 [11700] (%1 "fcmp.ole" :BOOL (:F32 :F32) (ISA.GCN::GCN-S 1) (ISA.GCN::GCN-S 0)) (%2 "select" :U32 (:BOOL :U32 :U32) %1 1 0) (%3 "bitcast" :F32 (:U32) %2)
+v_cmp_ge_i32 u32 [11700] (%1 "icmp.sge" :BOOL (:U32 :U32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "select" :U32 (:BOOL :U32 :U32) %1 1 0)
+v_cmp_ge_u32 u32 [11700] (%1 "icmp.uge" :BOOL (:U32 :U32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "select" :U32 (:BOOL :U32 :U32) %1 1 0)
+v_cmp_gt_f32 f32 [11700] (%1 "fcmp.olt" :BOOL (:F32 :F32) (ISA.GCN::GCN-S 1) (ISA.GCN::GCN-S 0)) (%2 "select" :U32 (:BOOL :U32 :U32) %1 1 0) (%3 "bitcast" :F32 (:U32) %2)
+v_cmp_gt_i32 u32 [11700] (%1 "icmp.sgt" :BOOL (:U32 :U32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "select" :U32 (:BOOL :U32 :U32) %1 1 0)
+v_cmp_gt_u32 u32 [11700] (%1 "icmp.ugt" :BOOL (:U32 :U32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "select" :U32 (:BOOL :U32 :U32) %1 1 0)
+v_cmp_le_f32 f32 [11700] (%1 "fcmp.ole" :BOOL (:F32 :F32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "select" :U32 (:BOOL :U32 :U32) %1 1 0) (%3 "bitcast" :F32 (:U32) %2)
+v_cmp_le_i32 u32 [11700] (%1 "icmp.sle" :BOOL (:U32 :U32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "select" :U32 (:BOOL :U32 :U32) %1 1 0)
+v_cmp_le_u32 u32 [11700] (%1 "icmp.ule" :BOOL (:U32 :U32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "select" :U32 (:BOOL :U32 :U32) %1 1 0)
+v_cmp_lg_f32 f32 [20900] (%1 "fcmp.olt" :BOOL (:F32 :F32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "fcmp.olt" :BOOL (:F32 :F32) (ISA.GCN::GCN-S 1) (ISA.GCN::GCN-S 0)) (%3 "or" :BOOL (:BOOL :BOOL) %1 %2) (%4 "select" :U32 (:BOOL :U32 :U32) %3 1 0) (%5 "bitcast" :F32 (:U32) %4)
+v_cmp_lg_i32 u32 [11700] (%1 "icmp.ne" :BOOL (:U32 :U32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "select" :U32 (:BOOL :U32 :U32) %1 1 0)
+v_cmp_lg_u32 u32 [11700] (%1 "icmp.ne" :BOOL (:U32 :U32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "select" :U32 (:BOOL :U32 :U32) %1 1 0)
+v_cmp_lt_f32 f32 [11700] (%1 "fcmp.olt" :BOOL (:F32 :F32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "select" :U32 (:BOOL :U32 :U32) %1 1 0) (%3 "bitcast" :F32 (:U32) %2)
+v_cmp_lt_i32 u32 [11700] (%1 "icmp.slt" :BOOL (:U32 :U32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "select" :U32 (:BOOL :U32 :U32) %1 1 0)
+v_cmp_lt_u32 u32 [11700] (%1 "icmp.ult" :BOOL (:U32 :U32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "select" :U32 (:BOOL :U32 :U32) %1 1 0)
+v_cmp_neq_f32 f32 [15700] (%1 "fcmp.oeq" :BOOL (:F32 :F32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "xor" :BOOL (:BOOL :BOOL) 1 %1) (%3 "select" :U32 (:BOOL :U32 :U32) %2 1 0) (%4 "bitcast" :F32 (:U32) %3)
+v_cmp_nge_f32 f32 [15700] (%1 "fcmp.ole" :BOOL (:F32 :F32) (ISA.GCN::GCN-S 1) (ISA.GCN::GCN-S 0)) (%2 "xor" :BOOL (:BOOL :BOOL) 1 %1) (%3 "select" :U32 (:BOOL :U32 :U32) %2 1 0) (%4 "bitcast" :F32 (:U32) %3)
+v_cmp_ngt_f32 f32 [15700] (%1 "fcmp.olt" :BOOL (:F32 :F32) (ISA.GCN::GCN-S 1) (ISA.GCN::GCN-S 0)) (%2 "xor" :BOOL (:BOOL :BOOL) 1 %1) (%3 "select" :U32 (:BOOL :U32 :U32) %2 1 0) (%4 "bitcast" :F32 (:U32) %3)
+v_cmp_nle_f32 f32 [15700] (%1 "fcmp.ole" :BOOL (:F32 :F32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "xor" :BOOL (:BOOL :BOOL) 1 %1) (%3 "select" :U32 (:BOOL :U32 :U32) %2 1 0) (%4 "bitcast" :F32 (:U32) %3)
+v_cmp_nlg_f32 f32 [24900] (%1 "fcmp.olt" :BOOL (:F32 :F32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "fcmp.olt" :BOOL (:F32 :F32) (ISA.GCN::GCN-S 1) (ISA.GCN::GCN-S 0)) (%3 "or" :BOOL (:BOOL :BOOL) %1 %2) (%4 "xor" :BOOL (:BOOL :BOOL) 1 %3) (%5 "select" :U32 (:BOOL :U32 :U32) %4 1 0) (%6 "bitcast" :F32 (:U32) %5)
+v_cmp_nlt_f32 f32 [15700] (%1 "fcmp.olt" :BOOL (:F32 :F32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "xor" :BOOL (:BOOL :BOOL) 1 %1) (%3 "select" :U32 (:BOOL :U32 :U32) %2 1 0) (%4 "bitcast" :F32 (:U32) %3)
+v_cmp_o_f32 f32 [47300] (%1 "fcmp.une" :BOOL (:F32 :F32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 0)) (%2 "or" :BOOL (:BOOL :BOOL) %1 %1) (%3 "xor" :BOOL (:BOOL :BOOL) 1 %2) (%4 "fcmp.une" :BOOL (:F32 :F32) (ISA.GCN::GCN-S 1) (ISA.GCN::GCN-S 1)) (%5 "or" :BOOL (:BOOL :BOOL) %4 %4) (%6 "xor" :BOOL (:BOOL :BOOL) 1 %5) (%7 "and" :BOOL (:BOOL :BOOL) %3 %6) (%8 "select" :U32 (:BOOL :U32 :U32) %7 1 0) (%9 "bitcast" :F32 (:U32) %8)
+v_cmp_u_f32 f32 [39300] (%1 "fcmp.une" :BOOL (:F32 :F32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 0)) (%2 "or" :BOOL (:BOOL :BOOL) %1 %1) (%3 "fcmp.une" :BOOL (:F32 :F32) (ISA.GCN::GCN-S 1) (ISA.GCN::GCN-S 1)) (%4 "or" :BOOL (:BOOL :BOOL) %3 %3) (%5 "or" :BOOL (:BOOL :BOOL) %2 %4) (%6 "select" :U32 (:BOOL :U32 :U32) %5 1 0) (%7 "bitcast" :F32 (:U32) %6)
+v_cndmask_b32 u32 [11700] (%1 "icmp.ne" :BOOL (:U32 :U32) (ISA.GCN::GCN-VCC) 0) (%2 "select" :U32 (:BOOL :U32 :U32) %1 (ISA.GCN::GCN-S 1) (ISA.GCN::GCN-S 0))
+v_cvt_f32_i32 f32 [9920] (%1 "sitofp" :F32 (:U32) (ISA.GCN::GCN-S 0))
+v_cvt_f32_u32 f32 [9920] (%1 "uitofp" :F32 (:U32) (ISA.GCN::GCN-S 0))
+v_ffbh_u32 u32 [23700] (%1 "icmp.eq" :BOOL (:U32 :U32) (ISA.GCN::GCN-S 0) 0) (%2 "air.clz" :U32 (:U32) (ISA.GCN::GCN-S 0)) (%3 "select" :U32 (:BOOL :U32 :U32) %1 4294967295 %2)
+v_ffbl_b32 u32 [23700] (%1 "icmp.eq" :BOOL (:U32 :U32) (ISA.GCN::GCN-S 0) 0) (%2 "air.ctz" :U32 (:U32) (ISA.GCN::GCN-S 0)) (%3 "select" :U32 (:BOOL :U32 :U32) %1 4294967295 %2)
+v_fma_f32 f32 [731784] (%1 "and" :U32 (:U32 :U32) (ISA.GCN::GCN-S 0) 2147483647) (%2 "icmp.ugt" :BOOL (:U32 :U32) %1 2139095040) (%3 "and" :U32 (:U32 :U32) (ISA.GCN::GCN-S 1) 2147483647) (%4 "icmp.ugt" :BOOL (:U32 :U32) %3 2139095040) (%5 "icmp.eq" :BOOL (:U32 :U32) %1 2139095040) (%6 "icmp.eq" :BOOL (:U32 :U32) %3 0) (%7 "fmul" :F32 (:F32 :F32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%8 "bitcast" :U32 (:F32) %7) (%9 "select" :U32 (:BOOL :U32 :U32) %6 2143289344 %8) (%10 "icmp.eq" :BOOL (:U32 :U32) %1 0) (%11 "icmp.eq" :BOOL (:U32 :U32) %3 2139095040) (%12 "select" :U32 (:BOOL :U32 :U32) %11 2143289344 %8) (%13 "select" :U32 (:BOOL :U32 :U32) %10 %12 %8) (%14 "select" :U32 (:BOOL :U32 :U32) %5 %9 %13) (%15 "select" :U32 (:BOOL :U32 :U32) %4 2143289344 %14) (%16 "select" :U32 (:BOOL :U32 :U32) %2 2143289344 %15) (%17 "and" :U32 (:U32 :U32) %16 2147483647) (%18 "icmp.ugt" :BOOL (:U32 :U32) %17 2139095040) (%19 "and" :U32 (:U32 :U32) (ISA.GCN::GCN-S 2) 2147483647) (%20 "icmp.ugt" :BOOL (:U32 :U32) %19 2139095040) (%21 "icmp.eq" :BOOL (:U32 :U32) %17 2139095040) (%22 "icmp.eq" :BOOL (:U32 :U32) %19 2139095040) (%23 "xor" :U32 (:U32 :U32) %16 (ISA.GCN::GCN-S 2)) (%24 "and" :U32 (:U32 :U32) %23 2147483648) (%25 "icmp.ne" :BOOL (:U32 :U32) %24 0) (%26 "select" :F32 (:BOOL :F32 :F32) %6 2143289344 %7) (%27 "select" :F32 (:BOOL :F32 :F32) %11 2143289344 %7) (%28 "select" :F32 (:BOOL :F32 :F32) %10 %27 %7) (%29 "select" :F32 (:BOOL :F32 :F32) %5 %26 %28) (%30 "select" :F32 (:BOOL :F32 :F32) %4 2143289344 %29) (%31 "select" :F32 (:BOOL :F32 :F32) %2 2143289344 %30) (%32 "fadd" :F32 (:F32 :F32) %31 (ISA.GCN::GCN-S 2)) (%33 "select" :F32 (:BOOL :F32 :F32) %25 2143289344 %32) (%34 "select" :F32 (:BOOL :F32 :F32) %22 %33 %32) (%35 "select" :F32 (:BOOL :F32 :F32) %21 %34 %32) (%36 "select" :F32 (:BOOL :F32 :F32) %20 2143289344 %35) (%37 "select" :F32 (:BOOL :F32 :F32) %18 2143289344 %36)
+v_mac_f32 f32 [731784] (%1 "and" :U32 (:U32 :U32) (ISA.GCN::GCN-S 0) 2147483647) (%2 "icmp.ugt" :BOOL (:U32 :U32) %1 2139095040) (%3 "and" :U32 (:U32 :U32) (ISA.GCN::GCN-S 1) 2147483647) (%4 "icmp.ugt" :BOOL (:U32 :U32) %3 2139095040) (%5 "icmp.eq" :BOOL (:U32 :U32) %1 2139095040) (%6 "icmp.eq" :BOOL (:U32 :U32) %3 0) (%7 "fmul" :F32 (:F32 :F32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%8 "bitcast" :U32 (:F32) %7) (%9 "select" :U32 (:BOOL :U32 :U32) %6 2143289344 %8) (%10 "icmp.eq" :BOOL (:U32 :U32) %1 0) (%11 "icmp.eq" :BOOL (:U32 :U32) %3 2139095040) (%12 "select" :U32 (:BOOL :U32 :U32) %11 2143289344 %8) (%13 "select" :U32 (:BOOL :U32 :U32) %10 %12 %8) (%14 "select" :U32 (:BOOL :U32 :U32) %5 %9 %13) (%15 "select" :U32 (:BOOL :U32 :U32) %4 2143289344 %14) (%16 "select" :U32 (:BOOL :U32 :U32) %2 2143289344 %15) (%17 "and" :U32 (:U32 :U32) %16 2147483647) (%18 "icmp.ugt" :BOOL (:U32 :U32) %17 2139095040) (%19 "and" :U32 (:U32 :U32) (ISA.GCN::GCN-D) 2147483647) (%20 "icmp.ugt" :BOOL (:U32 :U32) %19 2139095040) (%21 "icmp.eq" :BOOL (:U32 :U32) %17 2139095040) (%22 "icmp.eq" :BOOL (:U32 :U32) %19 2139095040) (%23 "xor" :U32 (:U32 :U32) %16 (ISA.GCN::GCN-D)) (%24 "and" :U32 (:U32 :U32) %23 2147483648) (%25 "icmp.ne" :BOOL (:U32 :U32) %24 0) (%26 "select" :F32 (:BOOL :F32 :F32) %6 2143289344 %7) (%27 "select" :F32 (:BOOL :F32 :F32) %11 2143289344 %7) (%28 "select" :F32 (:BOOL :F32 :F32) %10 %27 %7) (%29 "select" :F32 (:BOOL :F32 :F32) %5 %26 %28) (%30 "select" :F32 (:BOOL :F32 :F32) %4 2143289344 %29) (%31 "select" :F32 (:BOOL :F32 :F32) %2 2143289344 %30) (%32 "fadd" :F32 (:F32 :F32) %31 (ISA.GCN::GCN-D)) (%33 "select" :F32 (:BOOL :F32 :F32) %25 2143289344 %32) (%34 "select" :F32 (:BOOL :F32 :F32) %22 %33 %32) (%35 "select" :F32 (:BOOL :F32 :F32) %21 %34 %32) (%36 "select" :F32 (:BOOL :F32 :F32) %20 2143289344 %35) (%37 "select" :F32 (:BOOL :F32 :F32) %18 2143289344 %36)
+v_mac_legacy_f32 f32 [731784] (%1 "and" :U32 (:U32 :U32) (ISA.GCN::GCN-S 0) 2147483647) (%2 "icmp.ugt" :BOOL (:U32 :U32) %1 2139095040) (%3 "and" :U32 (:U32 :U32) (ISA.GCN::GCN-S 1) 2147483647) (%4 "icmp.ugt" :BOOL (:U32 :U32) %3 2139095040) (%5 "icmp.eq" :BOOL (:U32 :U32) %1 2139095040) (%6 "icmp.eq" :BOOL (:U32 :U32) %3 0) (%7 "fmul" :F32 (:F32 :F32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%8 "bitcast" :U32 (:F32) %7) (%9 "select" :U32 (:BOOL :U32 :U32) %6 2143289344 %8) (%10 "icmp.eq" :BOOL (:U32 :U32) %1 0) (%11 "icmp.eq" :BOOL (:U32 :U32) %3 2139095040) (%12 "select" :U32 (:BOOL :U32 :U32) %11 2143289344 %8) (%13 "select" :U32 (:BOOL :U32 :U32) %10 %12 %8) (%14 "select" :U32 (:BOOL :U32 :U32) %5 %9 %13) (%15 "select" :U32 (:BOOL :U32 :U32) %4 2143289344 %14) (%16 "select" :U32 (:BOOL :U32 :U32) %2 2143289344 %15) (%17 "and" :U32 (:U32 :U32) %16 2147483647) (%18 "icmp.ugt" :BOOL (:U32 :U32) %17 2139095040) (%19 "and" :U32 (:U32 :U32) (ISA.GCN::GCN-D) 2147483647) (%20 "icmp.ugt" :BOOL (:U32 :U32) %19 2139095040) (%21 "icmp.eq" :BOOL (:U32 :U32) %17 2139095040) (%22 "icmp.eq" :BOOL (:U32 :U32) %19 2139095040) (%23 "xor" :U32 (:U32 :U32) %16 (ISA.GCN::GCN-D)) (%24 "and" :U32 (:U32 :U32) %23 2147483648) (%25 "icmp.ne" :BOOL (:U32 :U32) %24 0) (%26 "select" :F32 (:BOOL :F32 :F32) %6 2143289344 %7) (%27 "select" :F32 (:BOOL :F32 :F32) %11 2143289344 %7) (%28 "select" :F32 (:BOOL :F32 :F32) %10 %27 %7) (%29 "select" :F32 (:BOOL :F32 :F32) %5 %26 %28) (%30 "select" :F32 (:BOOL :F32 :F32) %4 2143289344 %29) (%31 "select" :F32 (:BOOL :F32 :F32) %2 2143289344 %30) (%32 "fadd" :F32 (:F32 :F32) %31 (ISA.GCN::GCN-D)) (%33 "select" :F32 (:BOOL :F32 :F32) %25 2143289344 %32) (%34 "select" :F32 (:BOOL :F32 :F32) %22 %33 %32) (%35 "select" :F32 (:BOOL :F32 :F32) %21 %34 %32) (%36 "select" :F32 (:BOOL :F32 :F32) %20 2143289344 %35) (%37 "select" :F32 (:BOOL :F32 :F32) %18 2143289344 %36)
+v_madak_f32 f32 [731784] (%1 "and" :U32 (:U32 :U32) (ISA.GCN::GCN-S 0) 2147483647) (%2 "icmp.ugt" :BOOL (:U32 :U32) %1 2139095040) (%3 "and" :U32 (:U32 :U32) (ISA.GCN::GCN-S 1) 2147483647) (%4 "icmp.ugt" :BOOL (:U32 :U32) %3 2139095040) (%5 "icmp.eq" :BOOL (:U32 :U32) %1 2139095040) (%6 "icmp.eq" :BOOL (:U32 :U32) %3 0) (%7 "fmul" :F32 (:F32 :F32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%8 "bitcast" :U32 (:F32) %7) (%9 "select" :U32 (:BOOL :U32 :U32) %6 2143289344 %8) (%10 "icmp.eq" :BOOL (:U32 :U32) %1 0) (%11 "icmp.eq" :BOOL (:U32 :U32) %3 2139095040) (%12 "select" :U32 (:BOOL :U32 :U32) %11 2143289344 %8) (%13 "select" :U32 (:BOOL :U32 :U32) %10 %12 %8) (%14 "select" :U32 (:BOOL :U32 :U32) %5 %9 %13) (%15 "select" :U32 (:BOOL :U32 :U32) %4 2143289344 %14) (%16 "select" :U32 (:BOOL :U32 :U32) %2 2143289344 %15) (%17 "and" :U32 (:U32 :U32) %16 2147483647) (%18 "icmp.ugt" :BOOL (:U32 :U32) %17 2139095040) (%19 "and" :U32 (:U32 :U32) (ISA.GCN::GCN-K) 2147483647) (%20 "icmp.ugt" :BOOL (:U32 :U32) %19 2139095040) (%21 "icmp.eq" :BOOL (:U32 :U32) %17 2139095040) (%22 "icmp.eq" :BOOL (:U32 :U32) %19 2139095040) (%23 "xor" :U32 (:U32 :U32) %16 (ISA.GCN::GCN-K)) (%24 "and" :U32 (:U32 :U32) %23 2147483648) (%25 "icmp.ne" :BOOL (:U32 :U32) %24 0) (%26 "select" :F32 (:BOOL :F32 :F32) %6 2143289344 %7) (%27 "select" :F32 (:BOOL :F32 :F32) %11 2143289344 %7) (%28 "select" :F32 (:BOOL :F32 :F32) %10 %27 %7) (%29 "select" :F32 (:BOOL :F32 :F32) %5 %26 %28) (%30 "select" :F32 (:BOOL :F32 :F32) %4 2143289344 %29) (%31 "select" :F32 (:BOOL :F32 :F32) %2 2143289344 %30) (%32 "fadd" :F32 (:F32 :F32) %31 (ISA.GCN::GCN-K)) (%33 "select" :F32 (:BOOL :F32 :F32) %25 2143289344 %32) (%34 "select" :F32 (:BOOL :F32 :F32) %22 %33 %32) (%35 "select" :F32 (:BOOL :F32 :F32) %21 %34 %32) (%36 "select" :F32 (:BOOL :F32 :F32) %20 2143289344 %35) (%37 "select" :F32 (:BOOL :F32 :F32) %18 2143289344 %36)
+v_madmk_f32 f32 [731784] (%1 "and" :U32 (:U32 :U32) (ISA.GCN::GCN-S 0) 2147483647) (%2 "icmp.ugt" :BOOL (:U32 :U32) %1 2139095040) (%3 "and" :U32 (:U32 :U32) (ISA.GCN::GCN-K) 2147483647) (%4 "icmp.ugt" :BOOL (:U32 :U32) %3 2139095040) (%5 "icmp.eq" :BOOL (:U32 :U32) %1 2139095040) (%6 "icmp.eq" :BOOL (:U32 :U32) %3 0) (%7 "fmul" :F32 (:F32 :F32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-K)) (%8 "bitcast" :U32 (:F32) %7) (%9 "select" :U32 (:BOOL :U32 :U32) %6 2143289344 %8) (%10 "icmp.eq" :BOOL (:U32 :U32) %1 0) (%11 "icmp.eq" :BOOL (:U32 :U32) %3 2139095040) (%12 "select" :U32 (:BOOL :U32 :U32) %11 2143289344 %8) (%13 "select" :U32 (:BOOL :U32 :U32) %10 %12 %8) (%14 "select" :U32 (:BOOL :U32 :U32) %5 %9 %13) (%15 "select" :U32 (:BOOL :U32 :U32) %4 2143289344 %14) (%16 "select" :U32 (:BOOL :U32 :U32) %2 2143289344 %15) (%17 "and" :U32 (:U32 :U32) %16 2147483647) (%18 "icmp.ugt" :BOOL (:U32 :U32) %17 2139095040) (%19 "and" :U32 (:U32 :U32) (ISA.GCN::GCN-S 1) 2147483647) (%20 "icmp.ugt" :BOOL (:U32 :U32) %19 2139095040) (%21 "icmp.eq" :BOOL (:U32 :U32) %17 2139095040) (%22 "icmp.eq" :BOOL (:U32 :U32) %19 2139095040) (%23 "xor" :U32 (:U32 :U32) %16 (ISA.GCN::GCN-S 1)) (%24 "and" :U32 (:U32 :U32) %23 2147483648) (%25 "icmp.ne" :BOOL (:U32 :U32) %24 0) (%26 "select" :F32 (:BOOL :F32 :F32) %6 2143289344 %7) (%27 "select" :F32 (:BOOL :F32 :F32) %11 2143289344 %7) (%28 "select" :F32 (:BOOL :F32 :F32) %10 %27 %7) (%29 "select" :F32 (:BOOL :F32 :F32) %5 %26 %28) (%30 "select" :F32 (:BOOL :F32 :F32) %4 2143289344 %29) (%31 "select" :F32 (:BOOL :F32 :F32) %2 2143289344 %30) (%32 "fadd" :F32 (:F32 :F32) %31 (ISA.GCN::GCN-S 1)) (%33 "select" :F32 (:BOOL :F32 :F32) %25 2143289344 %32) (%34 "select" :F32 (:BOOL :F32 :F32) %22 %33 %32) (%35 "select" :F32 (:BOOL :F32 :F32) %21 %34 %32) (%36 "select" :F32 (:BOOL :F32 :F32) %20 2143289344 %35) (%37 "select" :F32 (:BOOL :F32 :F32) %18 2143289344 %36)
+v_mad_f32 f32 [731784] (%1 "and" :U32 (:U32 :U32) (ISA.GCN::GCN-S 0) 2147483647) (%2 "icmp.ugt" :BOOL (:U32 :U32) %1 2139095040) (%3 "and" :U32 (:U32 :U32) (ISA.GCN::GCN-S 1) 2147483647) (%4 "icmp.ugt" :BOOL (:U32 :U32) %3 2139095040) (%5 "icmp.eq" :BOOL (:U32 :U32) %1 2139095040) (%6 "icmp.eq" :BOOL (:U32 :U32) %3 0) (%7 "fmul" :F32 (:F32 :F32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%8 "bitcast" :U32 (:F32) %7) (%9 "select" :U32 (:BOOL :U32 :U32) %6 2143289344 %8) (%10 "icmp.eq" :BOOL (:U32 :U32) %1 0) (%11 "icmp.eq" :BOOL (:U32 :U32) %3 2139095040) (%12 "select" :U32 (:BOOL :U32 :U32) %11 2143289344 %8) (%13 "select" :U32 (:BOOL :U32 :U32) %10 %12 %8) (%14 "select" :U32 (:BOOL :U32 :U32) %5 %9 %13) (%15 "select" :U32 (:BOOL :U32 :U32) %4 2143289344 %14) (%16 "select" :U32 (:BOOL :U32 :U32) %2 2143289344 %15) (%17 "and" :U32 (:U32 :U32) %16 2147483647) (%18 "icmp.ugt" :BOOL (:U32 :U32) %17 2139095040) (%19 "and" :U32 (:U32 :U32) (ISA.GCN::GCN-S 2) 2147483647) (%20 "icmp.ugt" :BOOL (:U32 :U32) %19 2139095040) (%21 "icmp.eq" :BOOL (:U32 :U32) %17 2139095040) (%22 "icmp.eq" :BOOL (:U32 :U32) %19 2139095040) (%23 "xor" :U32 (:U32 :U32) %16 (ISA.GCN::GCN-S 2)) (%24 "and" :U32 (:U32 :U32) %23 2147483648) (%25 "icmp.ne" :BOOL (:U32 :U32) %24 0) (%26 "select" :F32 (:BOOL :F32 :F32) %6 2143289344 %7) (%27 "select" :F32 (:BOOL :F32 :F32) %11 2143289344 %7) (%28 "select" :F32 (:BOOL :F32 :F32) %10 %27 %7) (%29 "select" :F32 (:BOOL :F32 :F32) %5 %26 %28) (%30 "select" :F32 (:BOOL :F32 :F32) %4 2143289344 %29) (%31 "select" :F32 (:BOOL :F32 :F32) %2 2143289344 %30) (%32 "fadd" :F32 (:F32 :F32) %31 (ISA.GCN::GCN-S 2)) (%33 "select" :F32 (:BOOL :F32 :F32) %25 2143289344 %32) (%34 "select" :F32 (:BOOL :F32 :F32) %22 %33 %32) (%35 "select" :F32 (:BOOL :F32 :F32) %21 %34 %32) (%36 "select" :F32 (:BOOL :F32 :F32) %20 2143289344 %35) (%37 "select" :F32 (:BOOL :F32 :F32) %18 2143289344 %36)
+v_mad_legacy_f32 f32 [731784] (%1 "and" :U32 (:U32 :U32) (ISA.GCN::GCN-S 0) 2147483647) (%2 "icmp.ugt" :BOOL (:U32 :U32) %1 2139095040) (%3 "and" :U32 (:U32 :U32) (ISA.GCN::GCN-S 1) 2147483647) (%4 "icmp.ugt" :BOOL (:U32 :U32) %3 2139095040) (%5 "icmp.eq" :BOOL (:U32 :U32) %1 2139095040) (%6 "icmp.eq" :BOOL (:U32 :U32) %3 0) (%7 "fmul" :F32 (:F32 :F32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%8 "bitcast" :U32 (:F32) %7) (%9 "select" :U32 (:BOOL :U32 :U32) %6 2143289344 %8) (%10 "icmp.eq" :BOOL (:U32 :U32) %1 0) (%11 "icmp.eq" :BOOL (:U32 :U32) %3 2139095040) (%12 "select" :U32 (:BOOL :U32 :U32) %11 2143289344 %8) (%13 "select" :U32 (:BOOL :U32 :U32) %10 %12 %8) (%14 "select" :U32 (:BOOL :U32 :U32) %5 %9 %13) (%15 "select" :U32 (:BOOL :U32 :U32) %4 2143289344 %14) (%16 "select" :U32 (:BOOL :U32 :U32) %2 2143289344 %15) (%17 "and" :U32 (:U32 :U32) %16 2147483647) (%18 "icmp.ugt" :BOOL (:U32 :U32) %17 2139095040) (%19 "and" :U32 (:U32 :U32) (ISA.GCN::GCN-S 2) 2147483647) (%20 "icmp.ugt" :BOOL (:U32 :U32) %19 2139095040) (%21 "icmp.eq" :BOOL (:U32 :U32) %17 2139095040) (%22 "icmp.eq" :BOOL (:U32 :U32) %19 2139095040) (%23 "xor" :U32 (:U32 :U32) %16 (ISA.GCN::GCN-S 2)) (%24 "and" :U32 (:U32 :U32) %23 2147483648) (%25 "icmp.ne" :BOOL (:U32 :U32) %24 0) (%26 "select" :F32 (:BOOL :F32 :F32) %6 2143289344 %7) (%27 "select" :F32 (:BOOL :F32 :F32) %11 2143289344 %7) (%28 "select" :F32 (:BOOL :F32 :F32) %10 %27 %7) (%29 "select" :F32 (:BOOL :F32 :F32) %5 %26 %28) (%30 "select" :F32 (:BOOL :F32 :F32) %4 2143289344 %29) (%31 "select" :F32 (:BOOL :F32 :F32) %2 2143289344 %30) (%32 "fadd" :F32 (:F32 :F32) %31 (ISA.GCN::GCN-S 2)) (%33 "select" :F32 (:BOOL :F32 :F32) %25 2143289344 %32) (%34 "select" :F32 (:BOOL :F32 :F32) %22 %33 %32) (%35 "select" :F32 (:BOOL :F32 :F32) %21 %34 %32) (%36 "select" :F32 (:BOOL :F32 :F32) %20 2143289344 %35) (%37 "select" :F32 (:BOOL :F32 :F32) %18 2143289344 %36)
+v_mad_u32_u24 u32 [12171] (%1 "mul" :U32 (:U32 :U32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "add" :U32 (:U32 :U32) %1 (ISA.GCN::GCN-S 2))
+v_mov_b32 u32 [0] (:LEAF (:S 0))
+v_mullit_f32 f32 [137612] (%1 "and" :U32 (:U32 :U32) (ISA.GCN::GCN-S 0) 2147483647) (%2 "icmp.eq" :BOOL (:U32 :U32) %1 0) (%3 "and" :U32 (:U32 :U32) (ISA.GCN::GCN-S 1) 2147483647) (%4 "icmp.eq" :BOOL (:U32 :U32) %3 0) (%5 "icmp.ugt" :BOOL (:U32 :U32) %1 2139095040) (%6 "icmp.ugt" :BOOL (:U32 :U32) %3 2139095040) (%7 "icmp.eq" :BOOL (:U32 :U32) %1 2139095040) (%8 "fmul" :F32 (:F32 :F32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%9 "select" :F32 (:BOOL :F32 :F32) %4 2143289344 %8) (%10 "icmp.eq" :BOOL (:U32 :U32) %3 2139095040) (%11 "select" :F32 (:BOOL :F32 :F32) %10 2143289344 %8) (%12 "select" :F32 (:BOOL :F32 :F32) %2 %11 %8) (%13 "select" :F32 (:BOOL :F32 :F32) %7 %9 %12) (%14 "select" :F32 (:BOOL :F32 :F32) %6 2143289344 %13) (%15 "select" :F32 (:BOOL :F32 :F32) %5 2143289344 %14) (%16 "select" :F32 (:BOOL :F32 :F32) %4 0 %15) (%17 "select" :F32 (:BOOL :F32 :F32) %2 0 %16)
+v_mul_f32 f32 [106212] (%1 "and" :U32 (:U32 :U32) (ISA.GCN::GCN-S 0) 2147483647) (%2 "icmp.ugt" :BOOL (:U32 :U32) %1 2139095040) (%3 "and" :U32 (:U32 :U32) (ISA.GCN::GCN-S 1) 2147483647) (%4 "icmp.ugt" :BOOL (:U32 :U32) %3 2139095040) (%5 "icmp.eq" :BOOL (:U32 :U32) %1 2139095040) (%6 "icmp.eq" :BOOL (:U32 :U32) %3 0) (%7 "fmul" :F32 (:F32 :F32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%8 "select" :F32 (:BOOL :F32 :F32) %6 2143289344 %7) (%9 "icmp.eq" :BOOL (:U32 :U32) %1 0) (%10 "icmp.eq" :BOOL (:U32 :U32) %3 2139095040) (%11 "select" :F32 (:BOOL :F32 :F32) %10 2143289344 %7) (%12 "select" :F32 (:BOOL :F32 :F32) %9 %11 %7) (%13 "select" :F32 (:BOOL :F32 :F32) %5 %8 %12) (%14 "select" :F32 (:BOOL :F32 :F32) %4 2143289344 %13) (%15 "select" :F32 (:BOOL :F32 :F32) %2 2143289344 %14)
+v_mul_legacy_f32 f32 [137612] (%1 "and" :U32 (:U32 :U32) (ISA.GCN::GCN-S 0) 2147483647) (%2 "icmp.eq" :BOOL (:U32 :U32) %1 0) (%3 "and" :U32 (:U32 :U32) (ISA.GCN::GCN-S 1) 2147483647) (%4 "icmp.eq" :BOOL (:U32 :U32) %3 0) (%5 "icmp.ugt" :BOOL (:U32 :U32) %1 2139095040) (%6 "icmp.ugt" :BOOL (:U32 :U32) %3 2139095040) (%7 "icmp.eq" :BOOL (:U32 :U32) %1 2139095040) (%8 "fmul" :F32 (:F32 :F32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%9 "select" :F32 (:BOOL :F32 :F32) %4 2143289344 %8) (%10 "icmp.eq" :BOOL (:U32 :U32) %3 2139095040) (%11 "select" :F32 (:BOOL :F32 :F32) %10 2143289344 %8) (%12 "select" :F32 (:BOOL :F32 :F32) %2 %11 %8) (%13 "select" :F32 (:BOOL :F32 :F32) %7 %9 %12) (%14 "select" :F32 (:BOOL :F32 :F32) %6 2143289344 %13) (%15 "select" :F32 (:BOOL :F32 :F32) %5 2143289344 %14) (%16 "select" :F32 (:BOOL :F32 :F32) %4 0 %15) (%17 "select" :F32 (:BOOL :F32 :F32) %2 0 %16)
+v_mul_lo_u32 u32 [8086] (%1 "mul" :U32 (:U32 :U32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1))
+v_not_b32 u32 [4000] (%1 "not" :U32 (:U32) (ISA.GCN::GCN-S 0))
+v_or_b32 u32 [4000] (%1 "or" :U32 (:U32 :U32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1))
+v_rcp_clamp_f32 f32 [138360] (%1 "and" :U32 (:U32 :U32) 1065353216 2147483647) (%2 "icmp.ugt" :BOOL (:U32 :U32) %1 2139095040) (%3 "and" :U32 (:U32 :U32) (ISA.GCN::GCN-S 0) 2147483647) (%4 "icmp.ugt" :BOOL (:U32 :U32) %3 2139095040) (%5 "icmp.eq" :BOOL (:U32 :U32) %1 0) (%6 "icmp.eq" :BOOL (:U32 :U32) %3 0) (%7 "fdiv" :F32 (:F32 :F32) 1065353216 (ISA.GCN::GCN-S 0)) (%8 "select" :F32 (:BOOL :F32 :F32) %6 2143289344 %7) (%9 "icmp.eq" :BOOL (:U32 :U32) %1 2139095040) (%10 "icmp.eq" :BOOL (:U32 :U32) %3 2139095040) (%11 "select" :F32 (:BOOL :F32 :F32) %10 2143289344 %7) (%12 "select" :F32 (:BOOL :F32 :F32) %9 %11 %7) (%13 "select" :F32 (:BOOL :F32 :F32) %5 %8 %12) (%14 "select" :F32 (:BOOL :F32 :F32) %4 2143289344 %13) (%15 "select" :F32 (:BOOL :F32 :F32) %2 2143289344 %14)
+v_rcp_f32 f32 [138360] (%1 "and" :U32 (:U32 :U32) 1065353216 2147483647) (%2 "icmp.ugt" :BOOL (:U32 :U32) %1 2139095040) (%3 "and" :U32 (:U32 :U32) (ISA.GCN::GCN-S 0) 2147483647) (%4 "icmp.ugt" :BOOL (:U32 :U32) %3 2139095040) (%5 "icmp.eq" :BOOL (:U32 :U32) %1 0) (%6 "icmp.eq" :BOOL (:U32 :U32) %3 0) (%7 "fdiv" :F32 (:F32 :F32) 1065353216 (ISA.GCN::GCN-S 0)) (%8 "select" :F32 (:BOOL :F32 :F32) %6 2143289344 %7) (%9 "icmp.eq" :BOOL (:U32 :U32) %1 2139095040) (%10 "icmp.eq" :BOOL (:U32 :U32) %3 2139095040) (%11 "select" :F32 (:BOOL :F32 :F32) %10 2143289344 %7) (%12 "select" :F32 (:BOOL :F32 :F32) %9 %11 %7) (%13 "select" :F32 (:BOOL :F32 :F32) %5 %8 %12) (%14 "select" :F32 (:BOOL :F32 :F32) %4 2143289344 %13) (%15 "select" :F32 (:BOOL :F32 :F32) %2 2143289344 %14)
+v_rcp_iflag_f32 f32 [138360] (%1 "and" :U32 (:U32 :U32) 1065353216 2147483647) (%2 "icmp.ugt" :BOOL (:U32 :U32) %1 2139095040) (%3 "and" :U32 (:U32 :U32) (ISA.GCN::GCN-S 0) 2147483647) (%4 "icmp.ugt" :BOOL (:U32 :U32) %3 2139095040) (%5 "icmp.eq" :BOOL (:U32 :U32) %1 0) (%6 "icmp.eq" :BOOL (:U32 :U32) %3 0) (%7 "fdiv" :F32 (:F32 :F32) 1065353216 (ISA.GCN::GCN-S 0)) (%8 "select" :F32 (:BOOL :F32 :F32) %6 2143289344 %7) (%9 "icmp.eq" :BOOL (:U32 :U32) %1 2139095040) (%10 "icmp.eq" :BOOL (:U32 :U32) %3 2139095040) (%11 "select" :F32 (:BOOL :F32 :F32) %10 2143289344 %7) (%12 "select" :F32 (:BOOL :F32 :F32) %9 %11 %7) (%13 "select" :F32 (:BOOL :F32 :F32) %5 %8 %12) (%14 "select" :F32 (:BOOL :F32 :F32) %4 2143289344 %13) (%15 "select" :F32 (:BOOL :F32 :F32) %2 2143289344 %14)
+v_rcp_legacy_f32 f32 [138360] (%1 "and" :U32 (:U32 :U32) 1065353216 2147483647) (%2 "icmp.ugt" :BOOL (:U32 :U32) %1 2139095040) (%3 "and" :U32 (:U32 :U32) (ISA.GCN::GCN-S 0) 2147483647) (%4 "icmp.ugt" :BOOL (:U32 :U32) %3 2139095040) (%5 "icmp.eq" :BOOL (:U32 :U32) %1 0) (%6 "icmp.eq" :BOOL (:U32 :U32) %3 0) (%7 "fdiv" :F32 (:F32 :F32) 1065353216 (ISA.GCN::GCN-S 0)) (%8 "select" :F32 (:BOOL :F32 :F32) %6 2143289344 %7) (%9 "icmp.eq" :BOOL (:U32 :U32) %1 2139095040) (%10 "icmp.eq" :BOOL (:U32 :U32) %3 2139095040) (%11 "select" :F32 (:BOOL :F32 :F32) %10 2143289344 %7) (%12 "select" :F32 (:BOOL :F32 :F32) %9 %11 %7) (%13 "select" :F32 (:BOOL :F32 :F32) %5 %8 %12) (%14 "select" :F32 (:BOOL :F32 :F32) %4 2143289344 %13) (%15 "select" :F32 (:BOOL :F32 :F32) %2 2143289344 %14)
+v_rndne_f32 f32 [25620] (%1 "and" :U32 (:U32 :U32) (ISA.GCN::GCN-S 0) 2147483647) (%2 "icmp.ugt" :BOOL (:U32 :U32) %1 2139095040) (%3 "air.rint" :F32 (:F32) (ISA.GCN::GCN-S 0)) (%4 "select" :F32 (:BOOL :F32 :F32) %2 2143289344 %3)
+v_rsq_clamp_f32 f32 [613140] (%1 "and" :U32 (:U32 :U32) 1065353216 2147483647) (%2 "icmp.ugt" :BOOL (:U32 :U32) %1 2139095040) (%3 "and" :U32 (:U32 :U32) (ISA.GCN::GCN-S 0) 2147483647) (%4 "icmp.ugt" :BOOL (:U32 :U32) %3 2139095040) (%5 "and" :U32 (:U32 :U32) (ISA.GCN::GCN-S 0) 2147483648) (%6 "icmp.eq" :BOOL (:U32 :U32) %5 2147483648) (%7 "icmp.ne" :BOOL (:U32 :U32) %3 0) (%8 "air.sqrt" :F32 (:F32) (ISA.GCN::GCN-S 0)) (%9 "bitcast" :U32 (:F32) %8) (%10 "select" :U32 (:BOOL :U32 :U32) %7 2143289344 %9) (%11 "select" :U32 (:BOOL :U32 :U32) %6 %10 %9) (%12 "select" :U32 (:BOOL :U32 :U32) %4 2143289344 %11) (%13 "and" :U32 (:U32 :U32) %12 2147483647) (%14 "icmp.ugt" :BOOL (:U32 :U32) %13 2139095040) (%15 "icmp.eq" :BOOL (:U32 :U32) %1 0) (%16 "icmp.eq" :BOOL (:U32 :U32) %13 0) (%17 "select" :F32 (:BOOL :F32 :F32) %7 2143289344 %8) (%18 "select" :F32 (:BOOL :F32 :F32) %6 %17 %8) (%19 "select" :F32 (:BOOL :F32 :F32) %4 2143289344 %18) (%20 "fdiv" :F32 (:F32 :F32) 1065353216 %19) (%21 "select" :F32 (:BOOL :F32 :F32) %16 2143289344 %20) (%22 "icmp.eq" :BOOL (:U32 :U32) %1 2139095040) (%23 "icmp.eq" :BOOL (:U32 :U32) %13 2139095040) (%24 "select" :F32 (:BOOL :F32 :F32) %23 2143289344 %20) (%25 "select" :F32 (:BOOL :F32 :F32) %22 %24 %20) (%26 "select" :F32 (:BOOL :F32 :F32) %15 %21 %25) (%27 "select" :F32 (:BOOL :F32 :F32) %14 2143289344 %26) (%28 "select" :F32 (:BOOL :F32 :F32) %2 2143289344 %27)
+v_rsq_f32 f32 [613140] (%1 "and" :U32 (:U32 :U32) 1065353216 2147483647) (%2 "icmp.ugt" :BOOL (:U32 :U32) %1 2139095040) (%3 "and" :U32 (:U32 :U32) (ISA.GCN::GCN-S 0) 2147483647) (%4 "icmp.ugt" :BOOL (:U32 :U32) %3 2139095040) (%5 "and" :U32 (:U32 :U32) (ISA.GCN::GCN-S 0) 2147483648) (%6 "icmp.eq" :BOOL (:U32 :U32) %5 2147483648) (%7 "icmp.ne" :BOOL (:U32 :U32) %3 0) (%8 "air.sqrt" :F32 (:F32) (ISA.GCN::GCN-S 0)) (%9 "bitcast" :U32 (:F32) %8) (%10 "select" :U32 (:BOOL :U32 :U32) %7 2143289344 %9) (%11 "select" :U32 (:BOOL :U32 :U32) %6 %10 %9) (%12 "select" :U32 (:BOOL :U32 :U32) %4 2143289344 %11) (%13 "and" :U32 (:U32 :U32) %12 2147483647) (%14 "icmp.ugt" :BOOL (:U32 :U32) %13 2139095040) (%15 "icmp.eq" :BOOL (:U32 :U32) %1 0) (%16 "icmp.eq" :BOOL (:U32 :U32) %13 0) (%17 "select" :F32 (:BOOL :F32 :F32) %7 2143289344 %8) (%18 "select" :F32 (:BOOL :F32 :F32) %6 %17 %8) (%19 "select" :F32 (:BOOL :F32 :F32) %4 2143289344 %18) (%20 "fdiv" :F32 (:F32 :F32) 1065353216 %19) (%21 "select" :F32 (:BOOL :F32 :F32) %16 2143289344 %20) (%22 "icmp.eq" :BOOL (:U32 :U32) %1 2139095040) (%23 "icmp.eq" :BOOL (:U32 :U32) %13 2139095040) (%24 "select" :F32 (:BOOL :F32 :F32) %23 2143289344 %20) (%25 "select" :F32 (:BOOL :F32 :F32) %22 %24 %20) (%26 "select" :F32 (:BOOL :F32 :F32) %15 %21 %25) (%27 "select" :F32 (:BOOL :F32 :F32) %14 2143289344 %26) (%28 "select" :F32 (:BOOL :F32 :F32) %2 2143289344 %27)
+v_rsq_legacy_f32 f32 [613140] (%1 "and" :U32 (:U32 :U32) 1065353216 2147483647) (%2 "icmp.ugt" :BOOL (:U32 :U32) %1 2139095040) (%3 "and" :U32 (:U32 :U32) (ISA.GCN::GCN-S 0) 2147483647) (%4 "icmp.ugt" :BOOL (:U32 :U32) %3 2139095040) (%5 "and" :U32 (:U32 :U32) (ISA.GCN::GCN-S 0) 2147483648) (%6 "icmp.eq" :BOOL (:U32 :U32) %5 2147483648) (%7 "icmp.ne" :BOOL (:U32 :U32) %3 0) (%8 "air.sqrt" :F32 (:F32) (ISA.GCN::GCN-S 0)) (%9 "bitcast" :U32 (:F32) %8) (%10 "select" :U32 (:BOOL :U32 :U32) %7 2143289344 %9) (%11 "select" :U32 (:BOOL :U32 :U32) %6 %10 %9) (%12 "select" :U32 (:BOOL :U32 :U32) %4 2143289344 %11) (%13 "and" :U32 (:U32 :U32) %12 2147483647) (%14 "icmp.ugt" :BOOL (:U32 :U32) %13 2139095040) (%15 "icmp.eq" :BOOL (:U32 :U32) %1 0) (%16 "icmp.eq" :BOOL (:U32 :U32) %13 0) (%17 "select" :F32 (:BOOL :F32 :F32) %7 2143289344 %8) (%18 "select" :F32 (:BOOL :F32 :F32) %6 %17 %8) (%19 "select" :F32 (:BOOL :F32 :F32) %4 2143289344 %18) (%20 "fdiv" :F32 (:F32 :F32) 1065353216 %19) (%21 "select" :F32 (:BOOL :F32 :F32) %16 2143289344 %20) (%22 "icmp.eq" :BOOL (:U32 :U32) %1 2139095040) (%23 "icmp.eq" :BOOL (:U32 :U32) %13 2139095040) (%24 "select" :F32 (:BOOL :F32 :F32) %23 2143289344 %20) (%25 "select" :F32 (:BOOL :F32 :F32) %22 %24 %20) (%26 "select" :F32 (:BOOL :F32 :F32) %15 %21 %25) (%27 "select" :F32 (:BOOL :F32 :F32) %14 2143289344 %26) (%28 "select" :F32 (:BOOL :F32 :F32) %2 2143289344 %27)
+v_sqrt_f32 f32 [79130] (%1 "and" :U32 (:U32 :U32) (ISA.GCN::GCN-S 0) 2147483647) (%2 "icmp.ugt" :BOOL (:U32 :U32) %1 2139095040) (%3 "and" :U32 (:U32 :U32) (ISA.GCN::GCN-S 0) 2147483648) (%4 "icmp.eq" :BOOL (:U32 :U32) %3 2147483648) (%5 "icmp.ne" :BOOL (:U32 :U32) %1 0) (%6 "air.sqrt" :F32 (:F32) (ISA.GCN::GCN-S 0)) (%7 "select" :F32 (:BOOL :F32 :F32) %5 2143289344 %6) (%8 "select" :F32 (:BOOL :F32 :F32) %4 %7 %6) (%9 "select" :F32 (:BOOL :F32 :F32) %2 2143289344 %8)
+v_subbrev_u32 u32 [8170] (%1 "sub" :U32 (:U32 :U32) (ISA.GCN::GCN-S 1) (ISA.GCN::GCN-S 0)) (%2 "sub" :U32 (:U32 :U32) %1 (ISA.GCN::GCN-VCC))
+v_subb_u32 u32 [8170] (%1 "sub" :U32 (:U32 :U32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "sub" :U32 (:U32 :U32) %1 (ISA.GCN::GCN-VCC))
+v_subrev_f32 f32 [94512] (%1 "and" :U32 (:U32 :U32) (ISA.GCN::GCN-S 1) 2147483647) (%2 "icmp.ugt" :BOOL (:U32 :U32) %1 2139095040) (%3 "and" :U32 (:U32 :U32) (ISA.GCN::GCN-S 0) 2147483647) (%4 "icmp.ugt" :BOOL (:U32 :U32) %3 2139095040) (%5 "icmp.eq" :BOOL (:U32 :U32) %1 2139095040) (%6 "icmp.eq" :BOOL (:U32 :U32) %3 2139095040) (%7 "xor" :U32 (:U32 :U32) (ISA.GCN::GCN-S 1) (ISA.GCN::GCN-S 0)) (%8 "and" :U32 (:U32 :U32) %7 2147483648) (%9 "icmp.eq" :BOOL (:U32 :U32) %8 0) (%10 "fsub" :F32 (:F32 :F32) (ISA.GCN::GCN-S 1) (ISA.GCN::GCN-S 0)) (%11 "select" :F32 (:BOOL :F32 :F32) %9 2143289344 %10) (%12 "select" :F32 (:BOOL :F32 :F32) %6 %11 %10) (%13 "select" :F32 (:BOOL :F32 :F32) %5 %12 %10) (%14 "select" :F32 (:BOOL :F32 :F32) %4 2143289344 %13) (%15 "select" :F32 (:BOOL :F32 :F32) %2 2143289344 %14)
+v_subrev_i32 u32 [4085] (%1 "sub" :U32 (:U32 :U32) (ISA.GCN::GCN-S 1) (ISA.GCN::GCN-S 0))
+v_sub_f32 f32 [94512] (%1 "and" :U32 (:U32 :U32) (ISA.GCN::GCN-S 0) 2147483647) (%2 "icmp.ugt" :BOOL (:U32 :U32) %1 2139095040) (%3 "and" :U32 (:U32 :U32) (ISA.GCN::GCN-S 1) 2147483647) (%4 "icmp.ugt" :BOOL (:U32 :U32) %3 2139095040) (%5 "icmp.eq" :BOOL (:U32 :U32) %1 2139095040) (%6 "icmp.eq" :BOOL (:U32 :U32) %3 2139095040) (%7 "xor" :U32 (:U32 :U32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%8 "and" :U32 (:U32 :U32) %7 2147483648) (%9 "icmp.eq" :BOOL (:U32 :U32) %8 0) (%10 "fsub" :F32 (:F32 :F32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%11 "select" :F32 (:BOOL :F32 :F32) %9 2143289344 %10) (%12 "select" :F32 (:BOOL :F32 :F32) %6 %11 %10) (%13 "select" :F32 (:BOOL :F32 :F32) %5 %12 %10) (%14 "select" :F32 (:BOOL :F32 :F32) %4 2143289344 %13) (%15 "select" :F32 (:BOOL :F32 :F32) %2 2143289344 %14)
+v_sub_i32 u32 [4085] (%1 "sub" :U32 (:U32 :U32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1))
+v_trunc_f32 f32 [25620] (%1 "and" :U32 (:U32 :U32) (ISA.GCN::GCN-S 0) 2147483647) (%2 "icmp.ugt" :BOOL (:U32 :U32) %1 2139095040) (%3 "air.trunc" :F32 (:F32) (ISA.GCN::GCN-S 0)) (%4 "select" :F32 (:BOOL :F32 :F32) %2 2143289344 %3)
+v_xor_b32 u32 [4000] (%1 "xor" :U32 (:U32 :U32) (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1))
+gcn -> air: 169 32-bit value writes, 169 covered by AIR operations
+not covered:
+s_addc_u32: proved
+s_add_i32: proved
+s_add_u32: proved
+s_andn2_b32: proved
+s_and_b32: proved
+s_bcnt1_i32_b32: proved
+s_brev_b32: proved
+s_cmov_b32: proved
+s_cmpk_eq_u32: proved
+s_cmpk_ge_u32: proved
+s_cmpk_gt_u32: proved
+s_cmpk_le_u32: proved
+s_cmpk_lg_u32: proved
+s_cmpk_lt_u32: proved
+s_cmp_eq_i32: proved
+s_cmp_eq_u32: proved
+s_cmp_ge_i32: proved
+s_cmp_ge_u32: proved
+s_cmp_gt_i32: proved
+s_cmp_gt_u32: proved
+s_cmp_le_i32: proved
+s_cmp_le_u32: proved
+s_cmp_lg_i32: proved
+s_cmp_lg_u32: proved
+s_cmp_lt_i32: proved
+s_cmp_lt_u32: proved
+s_cselect_b32: proved
+s_ff0_i32_b32: proved
+s_ff1_i32_b32: proved
+s_flbit_i32_b32: proved
+s_max_i32: proved
+s_max_u32: proved
+s_min_i32: proved
+s_min_u32: proved
+s_mov_b32: proved, identity: the value is its source
+s_nand_b32: proved
+s_nor_b32: proved
+s_not_b32: proved
+s_orn2_b32: proved
+s_or_b32: proved
+s_subb_u32: proved
+s_sub_i32: proved
+s_sub_u32: proved
+s_xnor_b32: proved
+s_xor_b32: proved
+v_addc_u32: proved
+v_add_f32: proved, a host float result may be a NaN
+v_add_i32: proved
+v_and_b32: proved
+v_bcnt_u32_b32: proved
+v_bfi_b32: proved
+v_bfrev_b32: proved
+v_cmpsx_eq_f32: proved, by the exact cases: a single's comparison by its bits (0 of 2400 sampled differ)
+v_cmpsx_ge_f32: proved, by the exact cases: a single's comparison by its bits (0 of 2400 sampled differ)
+v_cmpsx_gt_f32: proved, by the exact cases: a single's comparison by its bits (0 of 2400 sampled differ)
+v_cmpsx_le_f32: proved, by the exact cases: a single's comparison by its bits (0 of 2400 sampled differ)
+v_cmpsx_lg_f32: proved, by the exact cases: a single's comparison by its bits (0 of 2400 sampled differ)
+v_cmpsx_lt_f32: proved, by the exact cases: a single's comparison by its bits (0 of 2400 sampled differ)
+v_cmpsx_neq_f32: proved, by the exact cases: a single's comparison by its bits (0 of 2400 sampled differ)
+v_cmpsx_nge_f32: proved, by the exact cases: a single's comparison by its bits (0 of 2400 sampled differ)
+v_cmpsx_ngt_f32: proved, by the exact cases: a single's comparison by its bits (0 of 2400 sampled differ)
+v_cmpsx_nle_f32: proved, by the exact cases: a single's comparison by its bits (0 of 2400 sampled differ)
+v_cmpsx_nlg_f32: proved, by the exact cases: a single's comparison by its bits (0 of 2400 sampled differ)
+v_cmpsx_nlt_f32: proved, by the exact cases: a single's comparison by its bits (0 of 2400 sampled differ)
+v_cmpsx_o_f32: proved, by the exact cases: a single's comparison by its bits (0 of 2400 sampled differ)
+v_cmpsx_u_f32: proved, by the exact cases: a single's comparison by its bits (0 of 2400 sampled differ)
+v_cmps_eq_f32: proved, by the exact cases: a single's comparison by its bits (0 of 2400 sampled differ)
+v_cmps_ge_f32: proved, by the exact cases: a single's comparison by its bits (0 of 2400 sampled differ)
+v_cmps_gt_f32: proved, by the exact cases: a single's comparison by its bits (0 of 2400 sampled differ)
+v_cmps_le_f32: proved, by the exact cases: a single's comparison by its bits (0 of 2400 sampled differ)
+v_cmps_lg_f32: proved, by the exact cases: a single's comparison by its bits (0 of 2400 sampled differ)
+v_cmps_lt_f32: proved, by the exact cases: a single's comparison by its bits (0 of 2400 sampled differ)
+v_cmps_neq_f32: proved, by the exact cases: a single's comparison by its bits (0 of 2400 sampled differ)
+v_cmps_nge_f32: proved, by the exact cases: a single's comparison by its bits (0 of 2400 sampled differ)
+v_cmps_ngt_f32: proved, by the exact cases: a single's comparison by its bits (0 of 2400 sampled differ)
+v_cmps_nle_f32: proved, by the exact cases: a single's comparison by its bits (0 of 2400 sampled differ)
+v_cmps_nlg_f32: proved, by the exact cases: a single's comparison by its bits (0 of 2400 sampled differ)
+v_cmps_nlt_f32: proved, by the exact cases: a single's comparison by its bits (0 of 2400 sampled differ)
+v_cmps_o_f32: proved, by the exact cases: a single's comparison by its bits (0 of 2400 sampled differ)
+v_cmps_u_f32: proved, by the exact cases: a single's comparison by its bits (0 of 2400 sampled differ)
+v_cmpx_eq_f32: proved, by the exact cases: a single's comparison by its bits (0 of 2400 sampled differ)
+v_cmpx_eq_i32: proved
+v_cmpx_eq_u32: proved
+v_cmpx_ge_f32: proved, by the exact cases: a single's comparison by its bits (0 of 2400 sampled differ)
+v_cmpx_ge_i32: proved
+v_cmpx_ge_u32: proved
+v_cmpx_gt_f32: proved, by the exact cases: a single's comparison by its bits (0 of 2400 sampled differ)
+v_cmpx_gt_i32: proved
+v_cmpx_gt_u32: proved
+v_cmpx_le_f32: proved, by the exact cases: a single's comparison by its bits (0 of 2400 sampled differ)
+v_cmpx_le_i32: proved
+v_cmpx_le_u32: proved
+v_cmpx_lg_f32: proved, by the exact cases: a single's comparison by its bits (0 of 2400 sampled differ)
+v_cmpx_lg_i32: proved
+v_cmpx_lg_u32: proved
+v_cmpx_lt_f32: proved, by the exact cases: a single's comparison by its bits (0 of 2400 sampled differ)
+v_cmpx_lt_i32: proved
+v_cmpx_lt_u32: proved
+v_cmpx_neq_f32: proved, by the exact cases: a single's comparison by its bits (0 of 2400 sampled differ)
+v_cmpx_nge_f32: proved, by the exact cases: a single's comparison by its bits (0 of 2400 sampled differ)
+v_cmpx_ngt_f32: proved, by the exact cases: a single's comparison by its bits (0 of 2400 sampled differ)
+v_cmpx_nle_f32: proved, by the exact cases: a single's comparison by its bits (0 of 2400 sampled differ)
+v_cmpx_nlg_f32: proved, by the exact cases: a single's comparison by its bits (0 of 2400 sampled differ)
+v_cmpx_nlt_f32: proved, by the exact cases: a single's comparison by its bits (0 of 2400 sampled differ)
+v_cmpx_o_f32: proved, by the exact cases: a single's comparison by its bits (0 of 2400 sampled differ)
+v_cmpx_u_f32: proved, by the exact cases: a single's comparison by its bits (0 of 2400 sampled differ)
+v_cmp_eq_f32: proved, by the exact cases: a single's comparison by its bits (0 of 2400 sampled differ)
+v_cmp_eq_i32: proved
+v_cmp_eq_u32: proved
+v_cmp_ge_f32: proved, by the exact cases: a single's comparison by its bits (0 of 2400 sampled differ)
+v_cmp_ge_i32: proved
+v_cmp_ge_u32: proved
+v_cmp_gt_f32: proved, by the exact cases: a single's comparison by its bits (0 of 2400 sampled differ)
+v_cmp_gt_i32: proved
+v_cmp_gt_u32: proved
+v_cmp_le_f32: proved, by the exact cases: a single's comparison by its bits (0 of 2400 sampled differ)
+v_cmp_le_i32: proved
+v_cmp_le_u32: proved
+v_cmp_lg_f32: proved, by the exact cases: a single's comparison by its bits (0 of 2400 sampled differ)
+v_cmp_lg_i32: proved
+v_cmp_lg_u32: proved
+v_cmp_lt_f32: proved, by the exact cases: a single's comparison by its bits (0 of 2400 sampled differ)
+v_cmp_lt_i32: proved
+v_cmp_lt_u32: proved
+v_cmp_neq_f32: proved, by the exact cases: a single's comparison by its bits (0 of 2400 sampled differ)
+v_cmp_nge_f32: proved, by the exact cases: a single's comparison by its bits (0 of 2400 sampled differ)
+v_cmp_ngt_f32: proved, by the exact cases: a single's comparison by its bits (0 of 2400 sampled differ)
+v_cmp_nle_f32: proved, by the exact cases: a single's comparison by its bits (0 of 2400 sampled differ)
+v_cmp_nlg_f32: proved, by the exact cases: a single's comparison by its bits (0 of 2400 sampled differ)
+v_cmp_nlt_f32: proved, by the exact cases: a single's comparison by its bits (0 of 2400 sampled differ)
+v_cmp_o_f32: proved, by the exact cases: a single's comparison by its bits (0 of 2400 sampled differ)
+v_cmp_u_f32: proved, by the exact cases: a single's comparison by its bits (0 of 2400 sampled differ)
+v_cndmask_b32: proved
+v_cvt_f32_i32: proved, host float results no NaN
+v_cvt_f32_u32: proved, host float results no NaN
+v_ffbh_u32: proved
+v_ffbl_b32: proved
+v_fma_f32: proved, a host float result may be a NaN
+v_mac_f32: proved, a host float result may be a NaN
+v_mac_legacy_f32: proved, a host float result may be a NaN
+v_madak_f32: proved, a host float result may be a NaN
+v_madmk_f32: proved, a host float result may be a NaN
+v_mad_f32: proved, a host float result may be a NaN
+v_mad_legacy_f32: proved, a host float result may be a NaN
+v_mad_u32_u24: proved
+v_mov_b32: proved, identity: the value is its source
+v_mullit_f32: proved, a host float result may be a NaN
+v_mul_f32: proved, a host float result may be a NaN
+v_mul_legacy_f32: proved, a host float result may be a NaN
+v_mul_lo_u32: proved
+v_not_b32: proved
+v_or_b32: proved
+v_rcp_clamp_f32: proved, a host float result may be a NaN
+v_rcp_f32: proved, a host float result may be a NaN
+v_rcp_iflag_f32: proved, a host float result may be a NaN
+v_rcp_legacy_f32: proved, a host float result may be a NaN
+v_rndne_f32: proved
+v_rsq_clamp_f32: proved, a host float result may be a NaN
+v_rsq_f32: proved, a host float result may be a NaN
+v_rsq_legacy_f32: proved, a host float result may be a NaN
+v_sqrt_f32: proved, a host float result may be a NaN
+v_subbrev_u32: proved
+v_subb_u32: proved
+v_subrev_f32: proved, a host float result may be a NaN
+v_subrev_i32: proved
+v_sub_f32: proved, a host float result may be a NaN
+v_sub_i32: proved
+v_trunc_f32: proved
+v_xor_b32: proved
+gcn -> air: 169 coverings, 169 proved, 0 refuted, 0 unknown, 0 unsupported
+[exit 0]

@@ -1,0 +1,6 @@
+pm4 sample dword0=#x3F800000 sentinel=#xAABBCCDD range=128
+pm4 sample cache made=1 hits=0
+pm4 sample widened=5 made=1 hits=5
+pm4 sample rekey dword0=#x3F800000 made=2 hits=5 retired=1
+pm4 sample refused=1 reason=2 translator=8 range=0
+pm4 sample close freed=1 retired-released=1

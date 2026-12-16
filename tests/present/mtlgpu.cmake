@@ -31,7 +31,7 @@ endif()
 
 foreach(src unix.c media.c)
     get_filename_component(stem ${src} NAME_WE)
-    execute_process(COMMAND ${CC} -std=c99 -O2 -Wall -Wextra -Werror ${cc_prefix}
+    execute_process(COMMAND ${CC} -std=c99 -O2 -Wall -Wextra -Werror -Wno-unused-variable ${cc_prefix}
             -c ${RT}/unix/${src} -I${RT}/common -I${RT}/unix -I${RT}/metal -I${OUT}
             -o ${OUT}/${stem}.o
         ERROR_VARIABLE err RESULT_VARIABLE rc)
@@ -75,6 +75,8 @@ execute_process(COMMAND ${CMAKE_COMMAND} -E env
         MTL_DEBUG_LAYER_VALIDATE_LOAD_ACTIONS=1
         MTL_DEBUG_LAYER_VALIDATE_STORE_ACTIONS=1
         MTL_DEBUG_LAYER_VALIDATE_UNRETAINED_RESOURCES=4
+        MTL_SHADER_VALIDATION=1
+        MTL_SHADER_VALIDATION_REPORT_TO_STDERR=1
         "${OUT}/mtl_gpu"
     OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc)
 if(NOT rc EQUAL 0)

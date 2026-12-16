@@ -94,11 +94,8 @@
   (hits 0 :type u32)
   (rtt 0 :type u32)
   (full 0 :type u32)                    ; uploads that did not fit in the frame's upload buffer
-  (no-format 0 :type u32)               ; textures with no Vulkan format, drawn without them
-  (decoded 0 :type u32)                 ; BC/ASTC textures decoded on the GPU (no native format on the device)
-  (no-format-codes (make-array 8 :element-type '(unsigned-byte 32) :initial-element 0)  ; their guest formats, said
-   :type (simple-array (unsigned-byte 32) (8)))
-  (no-format-said 0 :type u8))
+  (refusal (rsxpair:make-texrefusal) :type rsxpair:texrefusal) ; textures with no Vulkan format
+  (decoded 0 :type u32))                ; BC/ASTC textures decoded on the GPU (no native format on the device)
 
 (declaim (type texcache *texcache*))
 (defvar *texcache* (make-texcache))
@@ -107,10 +104,9 @@
   "forget everything (the device was opened or closed)"
   (declare (type texcache c))
   (setf (tc-count c) 0 (tc-next c) 0 (tc-view-count c) 0 (tc-view-next c) 0 (tc-sampler-count c) 0
-        (tc-sampler-next c) 0 (tc-uploads c) 0 (tc-hits c) 0 (tc-rtt c) 0 (tc-no-format c) 0 (tc-no-format-said c) 0
-        (tc-decoded c) 0)
+        (tc-sampler-next c) 0 (tc-uploads c) 0 (tc-hits c) 0 (tc-rtt c) 0 (tc-decoded c) 0)
+  (rsxpair:texrefusal-reset (tc-refusal c))
   (dotimes (i 6) (setf (aref (tc-dummy c) i) 0))
-  (dotimes (i 8) (setf (aref (tc-no-format-codes c) i) 0))
   nil)
 
 (defun present-close-textures (p)
@@ -214,17 +210,6 @@
      (rsx-texture-face-bytes (gfx-ref g texture u format) (gfx-ref g texture u layout) (gfx-ref g texture u width)
                              (gfx-ref g texture u height) (gfx-ref g texture u depth) (gfx-ref g texture u pitch)
                              (gfx-ref g texture u border) (gfx-ref g texture u levels))))
-
-(defun present-texture-hash (address bytes)
-  "the content hash of BYTES of guest memory: all of it up to 64 KiB, else 256 bytes per 4 KiB"
-  (declare (type u32 address bytes))
-  (if (<= bytes #x10000)
-      (host-mem-hash address bytes)
-      (let ((h #xCBF29CE484222325))
-        (declare (type (unsigned-byte 64) h))
-        (loop for o of-type u32 from 0 below bytes by #x1000
-              do (setq h (present-mix h (host-mem-hash (wrap 32 (+ address o)) (min 256 (- bytes o))))))
-        (present-mix h bytes))))
 
 ;; one block of format CODE, use USE, converted from guest SRC to upload offset DST
 (defmacro present-guest-word (bytes offset)
@@ -386,17 +371,6 @@
             (tc-full c) (+ (tc-full c) 1)))
     nil))
 
-(defmacro define-present-texture-names ()
-  "PRESENT-TEXTURE-NAME of the guests' texture formats, a case table"
-  (let ((fs (remove-if-not (lambda (f) (and (not (tf-host f)) (member :texture (tf-usage f)))) *texfmts*)))
-    `(defun present-texture-name (code)
-       "the name of texture format CODE"
-       (declare (type u32 code))
-       (case code ,@(mapcar (lambda (f) `(,(tf-code f) ,(string-downcase (symbol-name (tf-name f))))) fs)
-         (otherwise "?")))))
-
-(define-present-texture-names)
-
 (defmacro present-format-limits ()
   "what this build's Vulkan formats are, for a message"
   (cond ((eq isa.vk::*vk-limits-source* :spec)
@@ -407,38 +381,19 @@
          " has no Vulkan format on this device (XSPE_VK_LIMITS=profile: the device lacks it, or the driver table turns it off)")
         (t " has no Vulkan format under this build's limits (XSPE_VK_LIMITS=device: this GPU's formats)")))
 
-(defun present-texture-no-format (c code use)
-  "count a texture of guest format CODE that has no Vulkan format for USE (0 sampled, 1 with a depth compare,
-   else as a colour target), drawn without it; the first time for each format (8 of them), say so"
-  (declare (type texcache c) (type u32 code) (type u8 use))
-  (setf (tc-no-format c) (+ (tc-no-format c) 1))
-  (dotimes (i (tc-no-format-said c))
-    (when (= (aref (tc-no-format-codes c) i) code)
-      (return-from present-texture-no-format nil)))
-  (when (< (tc-no-format-said c) 8)
-    (setf (aref (tc-no-format-codes c) (tc-no-format-said c)) code
-          (tc-no-format-said c) (+ (tc-no-format-said c) 1))
-    (host-write-string "present: texture format ")
-    (host-write-string (present-texture-name code))
-    (host-write-string " (#x") (host-write-hex code 5)
-    (host-write-string (case use (0 ") sampled") (1 ") sampled with a depth compare") (otherwise ") as a colour target")))
-    (host-write-string (present-format-limits))
-    (host-write-string "; drawn without it, and counted in the status line")
-    (host-newline))
-  nil)
+(defun rsxpair:present-format-why (code use)
+  "why Vulkan has no format for guest format CODE for USE: this build's Vulkan formats"
+  (declare (type u32 code) (type u8 use))
+  (declare (ignore code use))
+  (host-write-string (present-format-limits)))
 
 (defun present-texture-decoded (c code)
   "count a compressed texture of guest format CODE decoded on the GPU; the first time for each format, say so"
   (declare (type texcache c) (type u32 code))
   (setf (tc-decoded c) (+ (tc-decoded c) 1))
-  (dotimes (i (tc-no-format-said c))
-    (when (= (aref (tc-no-format-codes c) i) code)
-      (return-from present-texture-decoded nil)))
-  (when (< (tc-no-format-said c) 8)
-    (setf (aref (tc-no-format-codes c) (tc-no-format-said c)) code
-          (tc-no-format-said c) (+ (tc-no-format-said c) 1))
+  (when (= (rsxpair:texrefusal-record (tc-refusal c) code) 1)
     (host-write-string "present: texture format ")
-    (host-write-string (present-texture-name code))
+    (host-write-string (rsxpair:present-texture-name code))
     (host-write-string " (#x") (host-write-hex code 5)
     (host-write-string ") sampled")
     (host-write-string (present-format-limits))
@@ -480,7 +435,7 @@
              (when (and dec (/= vk 0))
                (present-texture-decoded c code))
              (when (= vk 0)
-               (present-texture-no-format c code use)
+               (rsxpair:present-texture-no-format (tc-refusal c) code use)
                (return-from present-texture-image 0))
              ;; a slot: a free one, or the next not used in this frame
              (if (< (tc-count c) (present-textures))
@@ -545,21 +500,6 @@
           (setf (aref (tc-view-image c) slot) image (aref (tc-view-key c) slot) key
                 (aref (tc-view-handle c) slot) v)))
       v)))
-
-(defmacro define-present-sampler-key ()
-  (let ((fields (remove-if-not (lambda (f) (string= (symbol-name (gff-group f)) "SAMPLER")) *gfx-fields*)))
-    `(defun present-sampler-key (g u)
-       "the hash of sampler U's fields"
-       (declare (type gfx g) (type u8 u))
-       (let ((h #xCBF29CE484222325))
-         (declare (type (unsigned-byte 64) h))
-         ,@(mapcar (lambda (f)
-                     (let ((form `(aref (,(gfx-sym 'gfx (gff-slot f)) g) u)))
-                       `(setq h (present-mix h ,(if (eq (gfx-lisp-type (gff-type f)) 'single-float)
-                                                    `(f32-bits ,form) form)))))
-                   fields)
-         h))))
-(define-present-sampler-key)
 
 (defun present-sampler (p g u)
   "the VkSampler of sampler U, from the cache or made.

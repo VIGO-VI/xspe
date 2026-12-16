@@ -7,8 +7,8 @@ vdhosts.lisp, scframe.lisp and sgraster.lisp: src/isa/gxm/README.md, "The
 GPU host". On Direct3D 12, `-DXSPE_GPU=dx12`, it is dx12pkg.lisp,
 dx12hosts.lisp, dx12shader.lisp and dx12frame.lisp. On Metal 4,
 `-DXSPE_GPU=mtl`, it is
-mtlpkg.lisp, mtlhosts.lisp, mtlshade.lisp, state.lisp, mtlstate.lisp, common.lisp
-and mtlframe.lisp. On the CPU, `-DXSPE_GPU=sw`, it is swpkg.lisp, vdhosts.lisp,
+mtlpkg.lisp, mtlhosts.lisp, mtlshade.lisp, state.lisp, mtlstate.lisp, common.lisp,
+mtlplan.lisp and mtlframe.lisp. On the CPU, `-DXSPE_GPU=sw`, it is swpkg.lisp, vdhosts.lisp,
 swframe.lisp, swshade.lisp and swraster.lisp: "On the CPU" below. On an Adreno,
 `-DXSPE_GPU=adreno`, the same with a8hosts.lisp in vdhosts.lisp's place: the
 pictures through KGSL, src/isa/adreno/README.md, "The Adreno screen".)
@@ -34,9 +34,9 @@ areas, before `src/isel` (whose pairs use it).
 | `shader.lisp` | the placeholder SPIR-V vertex and fragment shaders, built at run time (kept as a fallback and for tests) |
 | `state.lisp` | the `define-present-state` macro defining the 54 shared `present` slots across GPU hosts |
 | `vkstate.lisp` | the Vulkan `present` state struct and scratch objects |
-| `common.lisp` | backend-neutral presenter core shared across GPU hosts (`present-mix`, `define-present-key-fn`, `present-copy-gfx`, `present-surface-name`, upload chunk tracking, target/pipeline cache lookup and eviction, `present-fit-rect`, `present-align`, `present-skip`, `present-note-no-format`) |
+| `common.lisp` | backend-neutral presenter core shared across GPU hosts (`present-mix`, `present-texture-hash`, `present-sampler-key`, `define-present-key-fn`, `define-present-sampler-key`, `present-copy-gfx`, `present-surface-name`, upload chunk tracking, target/pipeline cache lookup and eviction, `present-fit-rect`, `present-align`, `present-skip`, `present-note-no-format`) |
 | `frame.lisp` | the Vulkan presenter: frames, renderings to the state's targets, clears, pipelines (`present-pass`, `present-clear`, `present-pipeline`, `present-frame-end`); `present-gpu-open`/`-close`, which a GPU's pair defines again |
-| `mtlpkg.lisp`, `mtlhosts.lisp`, `mtlshade.lisp`, `mtlstate.lisp`, `mtlframe.lisp` | the Metal 4 presenter (`XSPE_GPU=mtl`) over `ISA.MTL`, binary AIR 2.9 (`ISA.AIR`), and `tools/ctil/resolute/metal`, sharing `state.lisp`, `common.lisp`, and `texcache.lisp` |
+| `mtlpkg.lisp`, `mtlhosts.lisp`, `mtlshade.lisp`, `mtlstate.lisp`, `mtlplan.lisp`, `mtlframe.lisp` | the Metal 4 presenter (`XSPE_GPU=mtl`) over `ISA.MTL`, binary AIR 2.9 (`ISA.AIR`), and `tools/ctil/resolute/metal`, sharing `state.lisp`, `common.lisp`, and `texcache.lisp`; `mtlplan.lisp` declares the `:mtl` buffer plan for guest-memory import in place (`guest-up`, class `:guest-import`, with the host's flat/pinned fact) |
 | `picture.lisp` | pictures a machine makes itself (a display area read on the CPU), uploaded and shown (`present-picture`, `present-show`) |
 | `sx.lisp` | integer shader expressions: Lisp forms written as SPIR-V instructions when a shader is built (`sx`, `define-sx`, `define-sx-params`), and the bodies of a machine's lane functions (`deflane`) |
 | `sxgrv.lisp` | the non-Vulkan sink for `sx`: builds the same shader forms as `grv` RVSDG nodes (`src/isel/grv.lisp`) for raw GPU and CPU compute hosts (`amdgpu`, `i915`, `sw`, `adreno`) |
@@ -68,7 +68,7 @@ areas, before `src/isel` (whose pairs use it).
 | `mxdx12.lisp` | the package `MXDX12` (`XSPE_GPU=dx12`): SM53-to-DXIL shader translation (`isel:define-dxil-translator mxdxil`), bindless handle tracking, dedicated VS/PS root signature, target/texture/sampler caches, CBV/vertex/index staging, and draws/clears onto `dx12*.lisp`, wired by thin machine event hooks in `src/sys/nx/gpudx12.lisp` |
 
 The PS3 machine defines `rsx-event` again over `present-clear`,
-`present-draw` and `present-flip` (`src/sys/ps3/present.lisp`); the PS1
+`present-draw` and `present-flip` (`src/sys/ps3/presentrsx.lisp`); the PS1
 and the PS2 show the pictures their display circuits make
 (`src/sys/ps1/show.lisp`, `src/sys/ps2/show.lisp`).
 

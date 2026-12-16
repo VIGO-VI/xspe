@@ -1,0 +1,32 @@
+covered 3 steps 3 refused 1 last 218
+outs 1 of 1 module 2509 bytes failed 0
+rgba instructions 4 (v4f32 2)
+the first step's type at four lanes 10, at one lane 5 (i32 5, v4i32 10)
+vertex steps 1 refused 0 outs 1 rgba 4 module 2317
+f32 steps 3 refused 0 fadd 1 fmul 1 fsub 1 select 16 cast-f32 10 cast-i32 3 module 2509
+vop3a v_add_f32: steps 1 refused 0 dest 1
+vop3a v_mad_f32: steps 1 refused 0 dest 1
+vop3a v_mac_f32: steps 1 refused 0 dest 1
+vop3a v_mac_legacy_f32: steps 1 refused 0 dest 1
+vop3a v_mullit_f32: steps 1 refused 0 dest 1
+vop2 mac/madk: steps 4 refused 0 why 0 literals 1 1 module 3021
+v_rcp_f32 VOP1: steps 1 refused 0
+v_rsq_f32 VOP1: steps 1 refused 0
+v_sqrt_f32 VOP1: steps 1 refused 0
+mubuf E0300010 0 decodes to opcode 992 (wanted 992)
+mubuf steps 1 refused 0 last op 11 (load 11)
+mubuf without a bank 0 refused 1 why 3
+mubuf indexed steps 1 refused 0
+mubuf store steps 1 refused 0 last op 12 (store 12)
+user sgprs: steps 1 refused 0 operands #x1234 #x0
+image_sample: refused 0 why 0 calls 1 bool 0 val 0 word 0
+image_sample_cl: refused 0 why 0 calls 1 bool 0 val 0 word 0
+image_sample_l: refused 0 why 0 calls 1 bool 1 val 1 word -1
+image_sample_b: refused 0 why 0 calls 1 bool 0 val 1 word -1
+image_sample_b_cl: refused 0 why 0 calls 1 bool 0 val 1 word -1
+image_sample_lz: refused 0 why 0 calls 1 bool 1 val 0 word 0
+image_sample_d: refused 1 why 8 calls 0
+scalar alu steps 2 refused 0 why 0 sg2 1
+s_cmpk_le_u32 steps 1 refused 0 why 0
+s_cmov_b32 steps 0 refused 1 why 66
+[exit 0]

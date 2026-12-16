@@ -1,0 +1,18 @@
+usseairt: steps 4 refused 0 why 0 module 2317
+out words set 4 exported 1
+usseairt fragment colour: steps 4 refused 0 module 2317 out words 4 pa words 4
+usseairt fragment: steps 4 refused 0 module 2317 pa words set 4 literal #x3F800000
+usseairt v16nmad: steps 1 refused 0 why 0 module 2493
+usseairt dot: steps 3 refused 0 why 0 module 2893
+usseairt vdual: steps 1 refused 0 why 0 module 2365
+usseairt derivative: steps 2 refused 0 why 0 module 2509
+usseairt vpck: steps 1 refused 0 why 0 module 2733
+usseairt sop2: steps 1 refused 0 why 0 module 3133
+usseairt sop2m-sop3: steps 2 refused 0 why 0 module 4093
+usseairt i8mad: steps 2 refused 0 why 0 module 3869
+usseairt noop: steps 4 refused 0 why 0 module 2237
+usseairt smlsi: steps 3 refused 0 why 0 module 2237
+usseairt repeat: steps 2 refused 0 why 0 module 2269 out words 8
+usseairt refusal unused: steps 0 refused 1 why 2 module 0
+usseairt refusal pred: steps 0 refused 1 why 2 module 0
+[exit 0]

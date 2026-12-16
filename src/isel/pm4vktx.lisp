@@ -97,17 +97,6 @@
     (* (ldb (byte 32 0) geo) (ldb (byte 32 32) geo) (gfx-ref g texture u depth)
        (gcn-format-bytes (gfx-ref g texture u format)))))
 
-(defun ps4-texture-hash (address bytes)
-  "the content hash of BYTES of guest memory: all of it up to 64 KiB, else 256 bytes per 4 KiB"
-  (declare (type u32 address bytes))
-  (if (<= bytes #x10000)
-      (host-mem-hash address bytes)
-      (let ((h #xCBF29CE484222325))
-        (declare (type u64 h))
-        (loop for o of-type u32 from 0 below bytes by #x1000
-              do (setq h (present-mix h (host-mem-hash (wrap 32 (+ address o)) (min 256 (- bytes o))))))
-        (present-mix h bytes))))
-
 ;; one block converted by a repack plan: the guest's words little-endian
 (defmacro ps4-guest-word (bytes offset)
   `(mem-read ,(* 8 bytes) (+ src ,offset) :le))
@@ -167,7 +156,7 @@
         (progn
           (unless (= (aref (ptc-checked c) slot) frame)
             (setf (aref (ptc-checked c) slot) frame)
-            (let ((hash (ps4-texture-hash (wrap 32 address) bytes)))
+            (let ((hash (present-texture-hash (wrap 32 address) bytes)))
               (unless (= hash (aref (ptc-hash c) slot))
                 (setf (aref (ptc-hash c) slot) hash)
                 (present-end-pass p)
@@ -194,7 +183,7 @@
                                          (gfx-ref g texture u depth) 1 1 vk flags)))
             (setf (aref (ptc-address c) slot) address (aref (ptc-key c) slot) key (aref (ptc-image c) slot) image
                   (aref (ptc-vkformat c) slot) vk (aref (ptc-checked c) slot) frame
-                  (aref (ptc-hash c) slot) (ps4-texture-hash (wrap 32 address) bytes))
+                  (aref (ptc-hash c) slot) (present-texture-hash (wrap 32 address) bytes))
             (when (= image 0)
               (setf (aref (ptc-address c) slot) 0 (aref (ptc-key c) slot) 0)
               (return-from ps4-texture-image 0))

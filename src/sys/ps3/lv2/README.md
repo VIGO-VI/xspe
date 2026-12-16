@@ -10,7 +10,7 @@ Package `SYS.PS3.LV2` (uses `CORE`, `ISA.PPC`, `ISA.RSX`, names `ISA.SPU`'s expo
 the guest structs from `LIB`, src/core/crypto/sha1.lisp and gstruct.lisp, and
 exports the latter again). `plat.lisp` is the PS3 machine's glue (RSX,
 vblank, audio, handlers on the scheduler's clock); the machine's other glue
-is `src/sys/ps3/present.lisp` (the RSX's events to the presenter).
+is `src/sys/ps3/presentrsx.lisp` (the RSX's events to the presenter).
 
 | File | Contents |
 |---|---|

@@ -1245,6 +1245,50 @@
           (t (list* (first plan) (second plan) (third plan) (fourth plan)
                     (mapcar (lambda (p) (sublis-leaves alist p)) (cddddr plan))))))
 
+  (defun leaves-back (plan alist)
+    "PLAN with each leaf found in ALIST ((operand . param) ...) as its lane param"
+    (if (eq (car plan) :leaf)
+        (let ((hit (assoc (second plan) alist :test #'equal)))
+          (if hit (list :leaf (cdr hit)) plan))
+        (list* (first plan) (second plan) (third plan) (fourth plan)
+               (mapcar (lambda (p) (leaves-back p alist)) (cddddr plan)))))
+
+  (defun tile-unguarded (tile)
+    "TILE with its undefined guard removed, for a shift whose count the guest masks"
+    (let ((body (getf tile :body)))
+      (if (and (consp body) (eq (car body) 'if) (= (length body) 4)
+               (consp (third body))
+               (member (car (third body)) '(undefined undefined-behavior)))
+          (let ((copy (copy-list tile)))
+            (setf (getf copy :body) (fourth body))
+            copy)
+          tile)))
+
+  (defun plan-ssa-kinds (plan)
+    "PLAN as steps (var op rkind okinds args...), a step repeated once. Unlike
+     PLAN-SSA this keeps the kinds, because an AIR emitter writes each step at
+     its own result type."
+    (let ((out nil) (n 0) (seen nil))
+      (labels ((emit (p)
+                 (cond ((eq (car p) :leaf) (second p))
+                       ((cdr (assoc p seen :test #'equal)))
+                       ((eq (car p) :static)
+                        (let ((v (intern (format nil "%~D" (incf n)) :isel)))
+                          (push (list v :static (second p)
+                                      (and (third p) (plan-ssa-kinds (third p)))
+                                      (and (fourth p) (plan-ssa-kinds (fourth p))))
+                                out)
+                          v))
+                       (t (destructuring-bind (op rkind okinds &rest kids) (cdr p)
+                            (let ((args (mapcar #'emit kids))
+                                  (v (intern (format nil "%~D" (incf n)) :isel)))
+                              (push (list* v op rkind okinds args) out)
+                              (push (cons p v) seen)
+                              v))))))
+        (if (eq (car plan) :leaf)
+            (list (list :leaf (second plan)))
+            (progn (emit plan) (nreverse out))))))
+
   ;; ---- verification: run the guest instruction and the plan on samples ----
 
   (defvar *seed* 12345)
@@ -2901,7 +2945,8 @@
      (src/core/shade.lisp); FDAZ and FFTZ of a single as a choice on its
      magnitude, a subnormal (below 2^-126, a NaN not) times 0, the zero of
      its sign, or the same on its bits; FSAT on the bits; a choice on a
-     single's class (FNAN-P, FINF-P) as a test of its bits; FMIN and FMAX
+     single's class (FNAN-P, FINF-P) as a test of its bits, a single's zero test
+     (FZERO-P) and its B2I as the same on its bits; FMIN and FMAX
      of singles as comparisons and a NaN test; a sum of singles in a
      directed rounding as TwoSum's step (FDIR-SUM32); a choice on (and p
      q), (or p q) or (not p) as choices on P and Q"
@@ -3010,6 +3055,13 @@
         (when (and (eq (car expr) 'fsat) (= (length expr) 2))
           (let ((x (second expr)))
             (push `(if (>= ,x #x80000000) 0 (if (> ,x #x7F800000) 0 (if (>= ,x #x3F800000) #x3F800000 ,x))) out)))
+        ;; a single's zero test, on its bits: the magnitude lacks every non-sign bit
+        (when (and (eq (car expr) 'fzero-p) (eq (second expr) :f32) (= (length expr) 3))
+          (push `(= (logand ,(third expr) #x7FFFFFFF) 0) out))
+        (when (and (eq (car expr) 'b2i) (= (length expr) 2)
+                   (consp (second expr)) (eq (car (second expr)) 'fzero-p)
+                   (eq (second (second expr)) :f32) (= (length (second expr)) 3))
+          (push `(b2i (= (logand ,(third (second expr)) #x7FFFFFFF) 0)) out))
         ;; a choice on a single's class, on its bits: a NaN's magnitude is above the infinity's
         (when (and (eq (car expr) 'if) (= (length expr) 4) (consp (second expr))
                    (member (car (second expr)) '(fnan-p finf-p)) (eq (second (second expr)) :f32))
@@ -3377,6 +3429,11 @@
 (defrewrite not-equal (a b)
   (b2i (not (= a b)))
   (b2i (/= a b)))
+
+;; a unary minus is a subtraction from zero (two's complement negation)
+(defrewrite unary-minus-is-sub-zero (a)
+  (- a)
+  (- 0 a))
 
 ;; a bit field is the value shifted down, then masked
 (defrewrite bit-field-is-shift-and-mask (x k m)

@@ -132,7 +132,7 @@ if("vk" IN_LIST XSPE_GPU_ISAS)
 else()
     set(XSPE_GPU_HAS_VK OFF)
 endif()
-if(XSPE_GPU MATCHES "^(vk|vk-cuda|cuda|vk-cuda-rop|vk-rocm|rocm|amdgpu|sw|adreno)$"
+if(XSPE_GPU MATCHES "^(vk|vk-cuda|cuda|vk-cuda-rop|vk-rocm|rocm|amdgpu|sw|adreno|mtl)$"
    OR (XSPE_GPU STREQUAL "i915" AND (NOT DEFINED XSPE_I915_MODEL OR XSPE_I915_MODEL STREQUAL "" OR XSPE_I915_MODEL STREQUAL "cfl")))
     set(XSPE_GPU_HAS_RASTER ON)
 else()
@@ -401,6 +401,20 @@ foreach(area ${xspe_areas})
         set(XSPE_${AREA} ${added})
     endif()
 endforeach()
+
+# the Metal presenter's guest command glue uses the isel guest layers and presenter, so it comes after the
+# areas, and only for the guest command streams this machine has
+if(XSPE_GPU STREQUAL "mtl")
+    if("rsx" IN_LIST XSPE_GUESTS)
+        list(APPEND XSPE_LISP ${XSPE_PRESENT_MTL_RSX})
+    endif()
+    if("gcn" IN_LIST XSPE_GUESTS OR "pm4" IN_LIST XSPE_GUESTS)
+        list(APPEND XSPE_LISP ${XSPE_PRESENT_MTL_PM4})
+    endif()
+    if("gxm" IN_LIST XSPE_GUESTS)
+        list(APPEND XSPE_LISP ${XSPE_PRESENT_MTL_GXM})
+    endif()
+endif()
 
 # XSPE_PRESENT: the Vulkan presenter's files, whatever the build's GPU host (the tests of
 # tests/present load it); XSPE_PRESENT_VD the Voodoo's (src/present/files.cmake)

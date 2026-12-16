@@ -9,6 +9,13 @@ set(XSPE_MACHINE_NAME "PlayStation 4")
 set(XSPE_MACHINE_MAKER "Sony")
 set(XSPE_MACHINE_KIND home)
 set(XSPE_GUESTS x86 gcn pm4)
+# The GPU hosts this machine reaches the presenter through: Vulkan with SPIR-V, and Metal 4 with AIR
+# (src/isa/air). Metal has the GCN programs' lowering to AIR (src/isel/gcnwalk.lisp, amdwalk.lisp,
+# guest-gcn.lisp) and not the PM4 command pair yet, so in that build the machine loads, every draw and
+# dispatch is counted as skipped with reason 8, and the run says so once (src/isel/pm4pair.lisp).
+# A build that cannot draw says it, and it does not draw nothing in silence. #1732: the pair is
+# filled from the descriptions, not hand-written.
+set(XSPE_MACHINE_GPUS vk mtl)
 # the Orbis family's shared area, before the machine's own files; its
 # build-time parameters for this machine (SELF version, address layout)
 set(XSPE_MACHINE_OS orbis)

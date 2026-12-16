@@ -1,0 +1,4 @@
+import off 128: copy imported 0 wait 0
+import on 128: import imported 1 wait 1
+import on 4096: import
+[exit 0]

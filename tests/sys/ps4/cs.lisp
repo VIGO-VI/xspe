@@ -141,12 +141,12 @@
   (host-write-hex (mem-read 32 (+ +buf+ (* 4 i)) :le) 8) (host-newline))
 
 (defun report ()
-  (count-line "dispatches" pm4vk:*ps4-dispatches*)
-  (count-line "dispatch skips" pm4vk:*ps4-dispatch-skips*)
-  (count-line "why" pm4vk::*ps4-dispatch-why*)
-  (count-line "failed op" pm4vk:*ps4-failed-op*)
-  (count-line "draws" pm4vk:*ps4-draws*)
-  (count-line "skips" pm4vk:*ps4-skips*))
+  (count-line "dispatches" pm4pair:*ps4-dispatches*)
+  (count-line "dispatch skips" pm4pair:*ps4-dispatch-skips*)
+  (count-line "why" pm4pair:*ps4-dispatch-why*)
+  (count-line "failed op" isel:*ps4-failed-op*)
+  (count-line "draws" pm4pair:*ps4-draws*)
+  (count-line "skips" pm4pair:*ps4-skips*))
 
 (define-entry main "main" ()
   (cs-store) (cs-lds) (vs-triangle-uv) (ps-texture)

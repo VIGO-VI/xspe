@@ -815,6 +815,8 @@ set_tests_properties(isel_sm53rdna_bench PROPERTIES SKIP_REGULAR_EXPRESSION "SKI
 set(rsxrdna_lisp ${XSPE_CORE} ${XSPE_RSX} ${XSPE_RDNA_GFX1033} ${XSPE_ISEL_CORE}
     ${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp ${PROJECT_SOURCE_DIR}/src/isel/rdna.lisp
     ${XSPE_ISEL_RSXRDNA})
+# the RDNA translator has no presenter entries, and its test input does not load :present
+list(REMOVE_ITEM rsxrdna_lisp ${PROJECT_SOURCE_DIR}/src/isel/rsxpair.lisp)
 xspe_eval_test(isel_rsxrdna ${rsxrdna_lisp} ${CMAKE_CURRENT_LIST_DIR}/rsxrdna.lisp)
 xspe_lower_test(rsxrdna ${rsxrdna_lisp} ${CMAKE_CURRENT_LIST_DIR}/rsxrdnalow.lisp)
 add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/rsxrdnadeck.c
@@ -1178,3 +1180,189 @@ xspe_eval_test(isel_carrysh ${XSPE_CORE} ${XSPE_X86} ${isel_carrysh_i386}
 xspe_eval_test(isel_flagfuse ${XSPE_CORE} ${XSPE_X86} ${isel_m65_l} ${isel_c60_6600}
     ${isel_ppc_cell} ${XSPE_A64_EL0} ${XSPE_RV64} ${XSPE_ISEL_CORE}
     ${CMAKE_CURRENT_LIST_DIR}/flagfuse.lisp)
+
+# SDK and LLVM tools for validating the AIR MTLB libraries of the RSX and USSE pairs.
+# metal-readobj may not be on PATH; ask xcrun for the active Metal toolchain.
+if(APPLE)
+    find_program(xspe_isel_metal_readobj metal-readobj)
+    if(NOT xspe_isel_metal_readobj)
+        execute_process(COMMAND xcrun --find metal-readobj
+            OUTPUT_VARIABLE xspe_isel_metal_readobj OUTPUT_STRIP_TRAILING_WHITESPACE
+            RESULT_VARIABLE xspe_isel_ro_rc ERROR_QUIET)
+        if(NOT xspe_isel_ro_rc EQUAL 0)
+            set(xspe_isel_metal_readobj "")
+        endif()
+    endif()
+    find_program(xspe_isel_llvm_dis llvm-dis HINTS /opt/homebrew/opt/llvm/bin)
+endif()
+
+# RSX -> AIR texture sampling and the fragment lane cover (the operand/canon regression)
+if(XSPE_ISEL_AIR)
+    # every RSX operation's AIR plan, its covering sampled against the RSX semantics,
+    # and the AIR plans compared with the SPIR-V plans for the same operations
+    xspe_eval_test(isel_rsxair ${XSPE_CORE} ${XSPE_RSX} ${XSPE_SPIRV} ${XSPE_AIR} ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV} ${XSPE_ISEL_AIR}
+        ${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/guest-rsx.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/rsxspv.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/rsxair.lisp)
+    # the lane functions around an operation (precisions, modifiers, scale) covered by AIR tiles
+    xspe_eval_test(isel_rsxairlane ${XSPE_CORE} ${XSPE_RSX} ${XSPE_AIR} ${XSPE_ISEL_CORE} ${XSPE_ISEL_AIR}
+        ${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/guest-rsx.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/rsxairlane.lisp)
+    # the vector functions around an operation (operand swizzle, masked and conditional write)
+    xspe_eval_test(isel_rsxairvec ${XSPE_CORE} ${XSPE_RSX} ${XSPE_AIR} ${XSPE_ISEL_CORE} ${XSPE_ISEL_AIR}
+        ${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/guest-rsx.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/rsxairvec.lisp)
+    xspe_eval_test(isel_rsxairtx ${XSPE_CORE} ${XSPE_RSX} ${XSPE_SPIRV} ${XSPE_AIR} ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV} ${XSPE_ISEL_AIR}
+        ${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/guest-rsx.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/rsxspv.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/rsxairtx.lisp)
+    xspe_eval_test(isel_rsxairtv ${XSPE_CORE} ${XSPE_RSX} ${XSPE_SPIRV} ${XSPE_AIR} ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV} ${XSPE_ISEL_AIR}
+        ${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/guest-rsx.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/rsxspv.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/rsxairtv.lisp)
+    xspe_eval_test(isel_rsxairmods ${XSPE_CORE} ${XSPE_RSX} ${XSPE_SPIRV} ${XSPE_AIR} ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV} ${XSPE_ISEL_AIR}
+        ${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/guest-rsx.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/rsxspv.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/rsxairmods.lisp)
+    xspe_eval_test(isel_rsxairtiles ${XSPE_CORE} ${XSPE_RSX} ${XSPE_SPIRV} ${XSPE_AIR} ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV} ${XSPE_ISEL_AIR}
+        ${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/guest-rsx.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/rsxspv.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/rsxairtiles.lisp)
+    if(APPLE)
+        add_test(NAME isel_rsxair_val
+            COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/isel_rsxair_val.rsp ${XSPE_CC_ARG}
+                "-DLISP=${XSPE_CORE};${XSPE_RSX};${XSPE_SPIRV};${XSPE_AIR};${XSPE_ISEL_CORE};${XSPE_ISEL_SPV};${XSPE_ISEL_AIR};${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp;${PROJECT_SOURCE_DIR}/src/isel/guest-rsx.lisp;${PROJECT_SOURCE_DIR}/src/isel/rsxspv.lisp"
+                -DGEN=${CMAKE_CURRENT_LIST_DIR}/rsxair_val.lisp
+                -DOUT=${CMAKE_CURRENT_BINARY_DIR}/rsxairval
+                -DTESTSRC=${CMAKE_CURRENT_LIST_DIR}/airval.m
+                -DREADOBJ=${xspe_isel_metal_readobj} -DLLVMDIS=${xspe_isel_llvm_dis}
+                "-DMODULES=vs=vs_main=vertex;vsmods=vs_main=vertex;vstex=vs_main=vertex;fsmods=fs_main=fragment;fshalf=fs_main=fragment;fsidx=fs_main=fragment;fscol=fs_main=fragment;fstex2d=fs_main=fragment;fstexcube=fs_main=fragment;fstex3d=fs_main=fragment;fstexp=fs_main=fragment;fstexd=fs_main=fragment;fsife=fs_main=fragment;fskil=fs_main=fragment;fsloop=fs_main=fragment;fsbrk=fs_main=fragment;fsret=fs_main=fragment;fscal=fs_main=fragment;fscalrec=fs_main=fragment"
+                -P ${CMAKE_CURRENT_LIST_DIR}/airval.cmake)
+        set_tests_properties(isel_rsxair_val PROPERTIES RUN_SERIAL TRUE)
+        add_test(NAME isel_rsxair_gpu
+            COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/isel_rsxair_gpu.rsp ${XSPE_CC_ARG}
+                "-DINPUT=${XSPE_CORE};${XSPE_RSX};${XSPE_SPIRV};${XSPE_AIR};${XSPE_ISEL_CORE};${XSPE_ISEL_SPV};${XSPE_ISEL_AIR};${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp;${PROJECT_SOURCE_DIR}/src/isel/guest-rsx.lisp;${PROJECT_SOURCE_DIR}/src/isel/rsxspv.lisp;${CMAKE_CURRENT_LIST_DIR}/airgpu_util.lisp;${CMAKE_CURRENT_LIST_DIR}/rsxgpu.lisp"
+                -DOUT=${CMAKE_CURRENT_BINARY_DIR}/rsxairgpu
+                -DTESTSRC=${CMAKE_CURRENT_LIST_DIR}/airgpurun.m
+                -P ${CMAKE_CURRENT_LIST_DIR}/airgpu.cmake)
+        set_tests_properties(isel_rsxair_gpu PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE)
+    endif()
+endif()
+
+# The PS3's SPU on the shader ISA: the plans with every covering proved, and the emitter that
+# finishes a module. Both goldens were in the tree with no test registered, so neither had run.
+if("spu" IN_LIST XSPE_GUESTS AND XSPE_ISEL_AIR)
+    xspe_eval_test(isel_spuair ${XSPE_CORE} ${XSPE_SPU} ${XSPE_AIR} ${XSPE_ISEL_CORE}
+        ${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/air.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/airxl.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/guest-spu.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/spuair.lisp)
+    xspe_eval_test(isel_spuair_emit ${XSPE_CORE} ${XSPE_SPU} ${XSPE_AIR} ${XSPE_ISEL_CORE}
+        ${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/air.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/airxl.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/guest-spu.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/spuair_emit.lisp)
+endif()
+
+# The PS4's GCN on the shader ISA, the same two tests as the SPU's: the plans with every covering
+# proved, and the emitter that finishes a module. The pair and both goldens were in the tree and no
+# test named either, so neither had ever run: no configuration has GCN as a guest and AIR as its GPU
+# ISA. The pair needs the two descriptions, not a machine, so it is named here with their files
+# (tests/isa/air runs the same way in every build).
+if(XSPE_GCN AND XSPE_AIR)
+    xspe_eval_test(isel_gcnair ${XSPE_CORE} ${XSPE_GCN} ${XSPE_AIR} ${XSPE_ISEL_CORE}
+        ${PROJECT_SOURCE_DIR}/src/isel/amddec.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/gcnwalk.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/amdwalk.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/air.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/airxl.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/guest-gcn.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/gcnair.lisp)
+    xspe_eval_test(isel_gcnair_emit ${XSPE_CORE} ${XSPE_GCN} ${XSPE_AIR} ${XSPE_ISEL_CORE}
+        ${PROJECT_SOURCE_DIR}/src/isel/amddec.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/gcnwalk.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/amdwalk.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/air.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/airxl.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/guest-gcn.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/gcnair_emit.lisp)
+endif()
+
+# The GCN program translator's first slice: a straight-line program's steps into an AIR module, from
+# the plans gcnair made, with one op refused by name. No machine and no device.
+if(XSPE_GCN AND XSPE_AIR)
+    xspe_eval_test(isel_gcnair_prog ${XSPE_CORE} ${XSPE_GCN} ${XSPE_AIR} ${XSPE_ISEL_CORE}
+        ${PROJECT_SOURCE_DIR}/src/isel/amddec.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/gcnwalk.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/amdwalk.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/air.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/airxl.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/guest-gcn.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/gcnair_prog.lisp)
+endif()
+
+# The Vita's USSE on the shader ISA, on the same terms: the pair's sources and both goldens were in
+# the tree, and no configuration loads USSE with AIR (the Vita declares vk only), so neither test
+# had run. It needs USSE's and AIR's descriptions, not a machine.
+if(XSPE_USSE AND XSPE_AIR)
+    xspe_eval_test(isel_ussair ${XSPE_CORE} ${XSPE_USSE} ${XSPE_AIR} ${XSPE_ISEL_CORE}
+        ${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/air.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/airxl.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/guest-usse.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/ussair.lisp)
+    xspe_eval_test(isel_usseair_emit ${XSPE_CORE} ${XSPE_USSE} ${XSPE_AIR} ${XSPE_ISEL_CORE}
+        ${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/air.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/airxl.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/guest-usse.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/usseair_emit.lisp)
+    # the same plans over an operands array, emitted to C and run: what a pair can call, since
+    # emitted code has no function value
+    xspe_lower_test(usseair_low ${XSPE_CORE} ${XSPE_USSE} ${XSPE_AIR} ${XSPE_ISEL_CORE}
+        ${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/air.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/airxl.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/guest-usse.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/usseair_low.lisp)
+    # the translator's first slice: a USSE program's copies into an AIR module, its position exported
+    if(XSPE_USSE AND XSPE_AIR)
+        xspe_eval_test(isel_usseair_prog ${XSPE_CORE} ${XSPE_USSE} ${XSPE_AIR} ${XSPE_ISEL_CORE}
+            ${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp
+            ${PROJECT_SOURCE_DIR}/src/isel/air.lisp
+            ${PROJECT_SOURCE_DIR}/src/isel/airxl.lisp
+            ${PROJECT_SOURCE_DIR}/src/isel/guest-usse.lisp
+            ${CMAKE_CURRENT_LIST_DIR}/usseair_prog.lisp)
+        if(APPLE)
+            add_test(NAME isel_ussair_val
+                COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/isel_ussair_val.rsp ${XSPE_CC_ARG}
+                    "-DLISP=${XSPE_CORE};${XSPE_USSE};${XSPE_AIR};${XSPE_ISEL_CORE};${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp;${PROJECT_SOURCE_DIR}/src/isel/air.lisp;${PROJECT_SOURCE_DIR}/src/isel/airxl.lisp;${PROJECT_SOURCE_DIR}/src/isel/guest-usse.lisp"
+                    -DGEN=${CMAKE_CURRENT_LIST_DIR}/usseair_val.lisp
+                    -DOUT=${CMAKE_CURRENT_BINARY_DIR}/usseairval
+                    -DTESTSRC=${CMAKE_CURRENT_LIST_DIR}/airval.m
+                    -DREADOBJ=${xspe_isel_metal_readobj} -DLLVMDIS=${xspe_isel_llvm_dis}
+                    "-DMODULES=vs=vs_main=vertex;fs=fs_main=fragment;fslit=fs_main=fragment;fs16=fs_main=fragment;fsdv=fs_main=fragment;fsimad=fs_main=fragment;fskill=fs_main=fragment;fsdepth=fs_main=fragment;fssmp=fs_main=fragment;fssgth=fs_main=fragment;fsscb=fs_main=fragment;fsscg=fs_main=fragment;fsvld=fs_main=fragment"
+                    -P ${CMAKE_CURRENT_LIST_DIR}/airval.cmake)
+            set_tests_properties(isel_ussair_val PROPERTIES RUN_SERIAL TRUE)
+            add_test(NAME isel_ussair_gpu
+                COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/isel_ussair_gpu.rsp ${XSPE_CC_ARG}
+                    "-DINPUT=${XSPE_CORE};${XSPE_USSE};${XSPE_AIR};${XSPE_ISEL_CORE};${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp;${PROJECT_SOURCE_DIR}/src/isel/air.lisp;${PROJECT_SOURCE_DIR}/src/isel/airxl.lisp;${PROJECT_SOURCE_DIR}/src/isel/guest-usse.lisp;${CMAKE_CURRENT_LIST_DIR}/airgpu_util.lisp;${CMAKE_CURRENT_LIST_DIR}/ussegpu_air.lisp;${CMAKE_CURRENT_LIST_DIR}/ussegpu.lisp"
+                    -DOUT=${CMAKE_CURRENT_BINARY_DIR}/ussegpu_air
+                    -DTESTSRC=${CMAKE_CURRENT_LIST_DIR}/airgpurun.m
+                    -P ${CMAKE_CURRENT_LIST_DIR}/airgpu.cmake)
+            set_tests_properties(isel_ussair_gpu PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE)
+        endif()
+    endif()
+endif()

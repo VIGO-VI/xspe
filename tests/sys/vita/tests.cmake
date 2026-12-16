@@ -184,3 +184,24 @@ if(XSPE_TEST_VITA_GAME_GIVEN)
             -P ${vt_t}/game.cmake
         DEPENDS ${XSPE_PREFIX} USES_TERMINAL VERBATIM)
 endif()
+# A host with no GXM pair says so, once, and counts it, live on the Metal device
+# (src/isel/gxmpair.lisp, refusal.lisp): the seam the machine reads names no host.
+if(XSPE_GPU STREQUAL "mtl" AND XSPE_PRESENT_MTL)
+    add_test(NAME vita_refusal
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/vita_refusal.rsp -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
+            -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute
+            "-DINPUT=${XSPE_CORE};${XSPE_LIB};${XSPE_AIR};${XSPE_MTL};${XSPE_PRESENT_MTL};${XSPE_ISEL_CORE};${PROJECT_SOURCE_DIR}/src/isel/gxmpair.lisp;${CMAKE_CURRENT_LIST_DIR}/refusal.lisp"
+            -DEXPECTED=${XSPE_GOLDEN_DIR}/vita_refusal.out
+            -DACCEPT=${XSPE_ACCEPT} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/vita_refusal
+            -P ${PROJECT_SOURCE_DIR}/tests/present/mtlgpu.cmake)
+    set_tests_properties(vita_refusal PROPERTIES LABELS golden RUN_SERIAL TRUE)
+    # The command side: a GXM draw through Metal, one point, one pixel (gxmmtl.lisp)
+    add_test(NAME gxm_mtl_draw
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/gxm_mtl_draw.rsp -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
+            -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute
+            "-DINPUT=${XSPE_CORE};${XSPE_LIB};${PROJECT_SOURCE_DIR}/src/isa/gxm/package.lisp;${PROJECT_SOURCE_DIR}/src/isa/gxm/gxp.lisp;${PROJECT_SOURCE_DIR}/src/isa/gxm/format.lisp;${PROJECT_SOURCE_DIR}/src/isa/gxm/layout.lisp;${PROJECT_SOURCE_DIR}/src/isa/gxm/texture.lisp;${PROJECT_SOURCE_DIR}/src/isa/gxm/state.lisp;${PROJECT_SOURCE_DIR}/src/isa/gxm/derive.lisp;${PROJECT_SOURCE_DIR}/src/isa/gxm/cmd.lisp;${PROJECT_SOURCE_DIR}/src/isa/gxm/blend.lisp;${XSPE_USSE};${XSPE_AIR};${XSPE_MTL};${XSPE_PRESENT_MTL};${XSPE_ISEL_CORE};${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp;${PROJECT_SOURCE_DIR}/src/isel/air.lisp;${PROJECT_SOURCE_DIR}/src/isel/airxl.lisp;${PROJECT_SOURCE_DIR}/src/isel/guest-usse.lisp;${PROJECT_SOURCE_DIR}/src/isel/guest-gxm.lisp;${PROJECT_SOURCE_DIR}/src/isel/gxmpair.lisp;${PROJECT_SOURCE_DIR}/src/present/mtlgxm.lisp;${PROJECT_SOURCE_DIR}/tests/present/gxmmtl.lisp"
+            -DEXPECTED=${XSPE_GOLDEN_DIR}/gxm_mtl_draw.out
+            -DACCEPT=${XSPE_ACCEPT} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/gxm_mtl_draw
+            -P ${PROJECT_SOURCE_DIR}/tests/present/mtlgpu.cmake)
+    set_tests_properties(gxm_mtl_draw PROPERTIES LABELS golden RUN_SERIAL TRUE)
+endif()

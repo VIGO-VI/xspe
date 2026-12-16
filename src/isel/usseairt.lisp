@@ -3,7 +3,7 @@
 ;;;;
 ;;;; A PAIR's translator: a draw translates a GXP program when it runs, so this is run-time code in
 ;;;; the static subset (no conses, no closures, fixed arrays, and a refusal counted as an integer).
-;;;; The plans are usseair.lisp's, emitted over an operands array by USSEAIR-PLAN-SRC because an
+;;;; The plans are guest-usse.lisp's, emitted over an operands array by USSEAIR-PLAN-SRC because an
 ;;;; emitted kit has no function value.
 ;;;;
 ;;;; The bank is words, as the ISA's own interpreter keeps it: an f32 destination word holds one

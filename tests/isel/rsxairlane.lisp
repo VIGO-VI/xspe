@@ -1,5 +1,5 @@
 ;; SPDX-License-Identifier: GPL-3.0-or-later
-;; The AIR translator's lane functions (src/isa/rsx/fp.lisp's DEFLANEs, src/isel/rsxair.lisp's
+;; The AIR translator's lane functions (src/isa/rsx/fp.lisp's DEFLANEs, src/isel/guest-rsx.lisp's
 ;; RSX-AIR-LANE-* plans): each one's cover, every static choice covered, the cover's value
 ;; against the lane function's on special and random lanes, and the lane functions against the
 ;; precision functions they replace (copied below as they were)

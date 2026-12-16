@@ -3,7 +3,7 @@
 ;;;;
 ;;;; The run-time translator of the RSX/AIR pair. For each instruction of a
 ;;;; vertex program it reads the sources (registers, inputs, constants), writes
-;;;; the operation through the plan the cover proved (rsxairemit.lisp:
+;;;; the operation through the plan the cover proved (guest-rsx.lisp:
 ;;;; RSXAIR-PLAN) and writes the result back (masks, saturation). The banks are
 ;;;; SSA value ids in this file's record, not the builder's memory: AIR's
 ;;;; builder has 64 temps and the RSX has four banks of 128 registers.

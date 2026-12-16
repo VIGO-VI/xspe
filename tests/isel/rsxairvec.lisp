@@ -1,6 +1,6 @@
 ;; SPDX-License-Identifier: GPL-3.0-or-later
 ;; The AIR translator's vector functions (DEFVECs: src/isa/rsx/vp.lisp's and fp.lisp's operand
-;; values, src/core/shade.lisp's masked and conditional write; src/isel/rsxair.lisp's
+;; values, src/core/shade.lisp's masked and conditional write; src/isel/guest-rsx.lisp's
 ;; RSX-AIR-VEC-* plans): each function's cover and its value against the function, on every
 ;; choice and on special and random vectors
 

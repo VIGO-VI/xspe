@@ -288,3 +288,156 @@
 
   (defun usse-lane-map-static (insn)
     (usse-lane-map insn :static t)))
+
+;;; ---- the AIR host's lane cover and emitter ------------------------------------------------
+;;; The AIR host layer is loaded only in builds with AIR as a host, so these definitions exist only
+;;; there. The USSE -> SPIR-V pair (ussespv.lisp) loads this file without them.
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (when (fboundp 'air-int-tiles)
+    (export '(usseair-word-tiles usseair-plans print-usseair-plans usseair-plan-value))
+
+    (defun usseair-const-p (expr)
+      "a constant leaf: an integer, or (one word translated) a static form, computed then"
+      (or (integerp expr) (and *static-p* (consp expr) (static-p expr))))
+
+    (defvar *usseair-word-tiles* nil)
+
+    (defun usseair-word-tiles ()
+      "the tiles of a lane of words the builder can write: the AIR integer and float sets, and the
+       bitcasts between a float lane and its bits (a move's and a test's float comparisons read the
+       word's bits as a float)"
+      (or *usseair-word-tiles*
+          (setq *usseair-word-tiles*
+                (append (remove-if-not (lambda (tile) (assoc (getf tile :op) *air-emit-ops* :test #'equal))
+                                       (air-int-tiles))
+                        (remove-if-not (lambda (tile) (assoc (getf tile :op) *air-emit-ops* :test #'equal))
+                                       (air-float-tiles *air-fenv*))
+                        (list (list :op "bitcast" :rkind :u32 :params '(b) :okinds '(:f32) :body 'b)
+                              (list :op "bitcast" :rkind :f32 :params '(b) :okinds '(:u32) :body 'b))))))
+
+    (defun usseair-int-host ()
+      "the host table of a lane of words (an integer result, a move, a test's 0 or 1): USSEAIR-WORD-TILES,
+       the sources words"
+      (list :tiles #'usseair-word-tiles
+            :leaf-p (lambda (expr kind leaves)
+                      (or (and (eq kind :u32) (member expr leaves))
+                          (and (member kind '(:u32 :f32)) (usseair-const-p expr))))
+            :cost #'air-tile-cost :operand #'gpu-operand-value :emitter #'air-emit-step))
+
+    (defun usseair-float-host ()
+      "the host table of a float lane: the float tiles, the sources floats"
+      (list :tiles (lambda () (air-float-tiles *air-fenv*))
+            :leaf-p (lambda (expr kind leaves)
+                      (and (eq kind :f32) (or (member expr leaves) (usseair-const-p expr))))
+            :cost #'air-tile-cost :operand #'gpu-operand-value :emitter #'air-emit-step))
+
+    (defvar *usseair-plans* nil)
+    (defvar *usseair-uncovered* nil "the operations no tile covers, written by hand or refused")
+
+    (defun usseair-lane-class (insn)
+      (case (usse-lane-kind insn) (:f32 :f32) ((:u32 :any :pred) :u32) (t nil)))
+
+    (defun usseair-plans ()
+      "for each USSE operation: (name kind cost ssa sources plan) with the SSA plan over lane leaves
+       (static choices on the word's fields and decoded types), or cost nil"
+      (or *usseair-plans*
+          (let* ((insns (isa-insn-list 'isa.usse::usse))
+                 (fl (remove-if-not (lambda (i) (eq (usseair-lane-class i) :f32)) insns))
+                 (in (remove-if-not (lambda (i) (eq (usseair-lane-class i) :u32)) insns))
+                 (ts (append (lane-tilings fl #'usse-lane-map-static (usseair-float-host) :f32 :static-of #'usse-static-of)
+                             (lane-tilings in #'usse-lane-map-static (usseair-int-host) :u32 :static-of #'usse-static-of))))
+            (setq *usseair-uncovered* nil
+                  *usseair-plans*
+                  (mapcar (lambda (insn)
+                            (let ((x (assoc insn ts)))
+                              (if (and x (second x))
+                                  (destructuring-bind (i cost plan params sources) x
+                                    (declare (ignore i))
+                                    (list (insn-name insn) (usse-lane-kind insn) cost (plan-ssa-kinds plan)
+                                          (mapcar #'cons params sources) plan))
+                                  (progn (push (insn-name insn) *usseair-uncovered*)
+                                         (list (insn-name insn) (usse-lane-kind insn) nil nil nil nil)))))
+                          insns)))))
+
+    (defun print-usseair-plans ()
+      (let ((ps (usseair-plans)) (*print-pretty* nil))
+        (dolist (p ps)
+          (when (and (third p) (> (usse-plan-choices (sixth p)) 8))
+            ;; many choices (a test's operation and comparison): their count, the test checks each plan
+            (format t "~(~A~) ~(~A~) [~D] ~D static choices, ~D with a plan~%" (first p) (second p) (third p)
+                    (usse-plan-choices (sixth p)) (usse-plan-choices (sixth p) t)))
+          (when (and (third p) (<= (usse-plan-choices (sixth p)) 8))
+            (format t "~(~A~) ~(~A~) [~D]~{ ~S~}~%" (first p) (second p) (third p)
+                    (sublis (mapcar (lambda (s) (cons (car s) (list* (intern (string-downcase (symbol-name (car (cdr s)))) :keyword)
+                                                                     (cddr s))))
+                                    (fifth p))
+                            (fourth p)))))
+        (format t "usse -> air: ~D operations, ~D covered by AIR operations; by hand or refused:~{ ~(~A~)~}~%"
+                (length ps) (count-if #'third ps) (mapcar #'first (remove-if #'third ps)))))
+
+    (defun usseair-plan-value (plan bindings)
+      "PLAN's value on BINDINGS; see AIR-PLAN-VALUE"
+      (air-plan-value plan bindings))
+
+    (defun usseair-source (p)
+      "the function AIR-EMIT-PLAN-FORM calls for P's plan leaves: the instruction's source SLOT the
+       leaf names, as (AREF SOURCES slot), or a static leaf evaluated as a constant vector; 0 for a
+       leaf that is not a source. A pair cannot pass a function value, so the same plans are emitted
+       again over an array indexed by slot (1..3). VBW-SRC is the translator's computed second
+       operand, carried in slot 3."
+      (let ((pairs (fifth p)))
+        (lambda (leaf)
+          (let ((found nil) (matched nil))
+            (dolist (pair pairs)
+              (when (eq (car pair) leaf)
+                (setq matched t)
+                (let ((form (cdr pair)))
+                  ;; (USSE-SRC n), (USSE-SRCC n) and (USSE-SRCN n) name slot n
+                  (cond ((and (consp form) (integerp (second form)))
+                         (setq found (second form)))
+                        ((and (symbolp form) (string= (symbol-name form) "VBW-SRC"))
+                         (setq found 3))
+                        ((and (consp form) (symbolp (car form))
+                              (string= (symbol-name (car form)) "VBW-SRC"))
+                         (setq found 3))))))
+            (cond
+              (found `(aref sources ,found))
+              (matched 0)
+              (t
+               ;; a static plan leaf (VTSTMSK's USSE-TEST-ONES): its word at translation time
+               (let ((vec `(let ((w (ldb (byte 32 0) ,leaf)))
+                             ,(air-v4-splat-form :u32 'w))))
+                 (if (eq (second p) :f32)
+                     (air-bitcast-form :f32 4 vec)
+                     vec))))))))
+
+    (defmacro define-usseair-emitter ()
+      (let ((cases nil) (arrays nil))
+        (dolist (p (usseair-plans))
+          (let* ((name (first p))
+                 (ssa (fourth p))
+                 (insn (find-insn 'isa.usse::usse name))
+                 (word (usse-word-bindings insn)))
+            (when ssa
+              (push `(,name (let ,word
+                              (declare (ignorable ,@(mapcar #'first word) sh leaf))
+                              ,(air-emit-plan-form ssa)))
+                    cases)
+              ;; an operation is named by a symbol, which has no runtime form, so this case is keyed by
+              ;; the instruction index an instruction decodes to (USSE-DECODE)
+              (push `(,(insn-index insn) (let ,word
+                                           (declare (ignorable ,@(mapcar #'first word) sh sources))
+                                           ,(air-emit-plan-form ssa (usseair-source p))))
+                    arrays))))
+        `(progn
+           (defun usseair-plan (sh op leaf cpu insn)
+             (declare (ignorable cpu insn))
+             (case op ,@(nreverse cases) (otherwise 0)))
+           ;; the same plans with the operands in a typed array, for a translator that runs in the
+           ;; emitted kit, where a function value has no representation
+           (defun usseair-plan-src (sh k sources cpu insn)
+             (declare (type u32 k) (ignorable cpu insn))
+             (case k ,@(nreverse arrays) (otherwise 0))))))
+
+    (define-usseair-emitter)))

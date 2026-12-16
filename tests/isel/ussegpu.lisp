@@ -350,7 +350,11 @@
                   (asm 'vpck :src-fmt 6 :dest-fmt 4 :scale 1 :mask 15 :src1-bank 2 :src1-n 0
                        :src2-bank 2 :src2-n 0 :sel1 1 :sel2 2 :sel3 3 :dest-n 8)
                   (asm 'vpck :src-fmt 6 :dest-fmt 6 :mask 15 :src1-bank 2 :src1-n 0
-                       :src2-bank 3 :src2-n 0 :sel1 1 :sel2 2 :sel3 3 :dest-n 12))
+                       :src2-bank 3 :src2-n 0 :sel1 1 :sel2 2 :sel3 3 :dest-n 12)
+                  (asm 'vpck :src-fmt 6 :dest-fmt 7 :mask 15 :src1-bank 2 :src1-n 0
+                       :src2-bank 2 :src2-n 0 :sel1 1 :sel2 2 :sel3 3 :dest-n 16)
+                  (asm 'vpck :src-fmt 7 :dest-fmt 6 :mask 15 :src1-bank 0 :src1-n 8
+                       :src2-bank 2 :src2-n 0 :sel1 1 :sel2 2 :sel3 3 :dest-n 20))
             0 (air-inputs))
   ;; VPCK f16 widening and narrowing through the f32 layout
   (run-case "airvpck16"

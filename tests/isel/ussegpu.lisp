@@ -433,6 +433,16 @@
                   (asm 'sop2 :src1-bank 2 :src1-n 16 :src2-bank 2 :src2-n 17 :dest-n 20
                        :cmod1 1 :csel1 2 :csel2 3 :cop 0 :aop 1))
             0 (air-inputs))
+  (run-case "airrepeat"
+            (list (asm 'smbo :dest-offset 1 :src1-offset 1)
+                  (asm 'vmov :data-type 5 :repeat-count 1 :dest-n 20 :src1-bank 2 :src1-n 4
+                       :src0-swiz 4 :mask 3))
+            0 (air-inputs))
+  (run-case "airrepeat2"
+            (list (asm 'smbo :src1-offset 1 :src2-offset 1 :dest-offset 1)
+                  (asm 'sop2 :src1-bank 2 :src1-n 16 :src2-bank 2 :src2-n 17 :dest-n 20
+                       :count 1 :cmod1 1 :csel1 2 :csel2 3 :cop 0 :aop 1))
+            0 (air-inputs))
   (run-case "airarith"
             (list (air-nmad 'v32nmad-add 0 0 2 0 0 3 0 0 15 "xyzw" 0 0 4)
                   (air-nmad 'v32nmad-mul 0 4 2 2 0 3 2 0 15 "wzyx" 1 0 4)

@@ -167,7 +167,7 @@
   "the destination register number of an instruction of family FMT, or 255 for one that writes none"
   (declare (type u32 fmt lo hi))
   (cond ((or (= fmt (gfmt vop1)) (= fmt (gfmt vop2))) (ldb (byte 8 17) lo))
-        ((or (= fmt (gfmt vop3a)) (= fmt (gfmt vop3b))) (ldb (byte 8 0) hi))
+        ((or (= fmt (gfmt vop3a)) (= fmt (gfmt vop3b))) (ldb (byte 8 0) lo))
         ((or (= fmt (gfmt sop1)) (= fmt (gfmt sop2))) (ldb (byte 7 16) lo))
         (t 255)))
 

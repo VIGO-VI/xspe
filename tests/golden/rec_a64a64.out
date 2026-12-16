@@ -1,0 +1,3 @@
+a64a64: 3 instruction(s) planned: cls-int-32 clz-int-32 rbit-int-32
+a64a64 block: X1 8 X2 1F X3 F7B3D591 pc 800000C exc 3, 3 instruction(s) native (the interpreter's)
+[exit 0]

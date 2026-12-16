@@ -20,7 +20,12 @@ if(xspe_rec_pairs)
         ${CMAKE_CURRENT_LIST_DIR}/package.lisp
         ${CMAKE_CURRENT_LIST_DIR}/regmap.lisp)
     foreach(p ${xspe_rec_pairs})
-        list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/${p}m.lisp)
+        if(EXISTS ${CMAKE_CURRENT_LIST_DIR}/${p}m.lisp)
+            list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/${p}m.lisp)
+        elseif(EXISTS ${CMAKE_CURRENT_LIST_DIR}/host-${XSPE_HOST}.lisp)
+            # the identity pair's map: the host layer's own (host-a64.lisp), before the emitter
+            list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/host-${XSPE_HOST}.lisp)
+        endif()
     endforeach()
     # the machine's own guest on this host alone (the N64's RSP on x86-64): its map, before the emitter
     if(EXISTS ${CMAKE_CURRENT_LIST_DIR}/${XSPE_MACHINE}${XSPE_HOST}m.lisp)

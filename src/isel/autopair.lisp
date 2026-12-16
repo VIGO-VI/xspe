@@ -199,12 +199,13 @@
         (dolist (e (sort reasons #'> :key (lambda (e) (length (cdr e)))))
           (format t "  ~D ~A:~{ ~(~A~)~}~%" (length (cdr e)) (car e) (reverse (cdr e)))))))
 
-  (defmacro define-auto-pair (name &key guest host var (parts 1))
+  (defmacro define-auto-pair (name &key guest host var (parts 1) limit)
     "pair NAME (the build's name, \"a64x86\"): GUEST (an ISA) on HOST (an ISEL-HOST key) with no list, its
      mode fields planned at one value each (GUEST-SEEDS, seeds.lisp). VAR
      holds (plans . refusals) once known: the build's plans files (PARTS of them, searched at once,
-     DEFINE-PAIR-PLANS) append to it, else the first call of (NAME-PLANS) searches. Defines NAME-PLANS (the
-     recompiler's plans), NAME-REFUSALS and DUMP-NAME-PLANS"
+     DEFINE-PAIR-PLANS) append to it, else the first call of (NAME-PLANS) searches. LIMIT is the seconds
+     one instruction's search may take (the global *AUTO-PAIR-LIMIT* when nil): a pair whose full search is
+     not bounded sets one. Defines NAME-PLANS (the recompiler's plans), NAME-REFUSALS and DUMP-NAME-PLANS"
     (let ((plans (intern (format nil "~:@(~A~)-PLANS" name)))
           (refusals (intern (format nil "~:@(~A~)-REFUSALS" name)))
           (dump (intern (format nil "DUMP-~:@(~A~)-PLANS" name)))
@@ -216,7 +217,8 @@
            (car (or ,var
                     ;; a build without the guest (a pair file every model of its ISA loads): no plans
                     (and (not (gethash ',guest core::*isas*)) (setq ,var (cons nil nil)))
-                    (setq ,var (let ((all (loop for k from 0 below ,parts
+                    (setq ,var (let ((*auto-pair-limit* ,(or limit '*auto-pair-limit*))
+                                     (all (loop for k from 0 below ,parts
                                                 collect (auto-pair-plans ,what ',guest (isel-host ,host)
                                                                          :part k :parts ,parts))))
                                  (cons (sort (loop for a in all append (car a)) #'<
@@ -231,7 +233,8 @@
          (defun ,dump (&optional (part 0) (parts 1))
            ,(format nil "print part PART of PARTS of the ~A plans as a file that adds them to ~A" name var)
            (let ((r (if (gethash ',guest core::*isas*)
-                        (auto-pair-plans ,what ',guest (isel-host ,host) :part part :parts parts)
+                        (let ((*auto-pair-limit* ,(or limit '*auto-pair-limit*)))
+                          (auto-pair-plans ,what ',guest (isel-host ,host) :part part :parts parts))
                         (cons nil nil)))
                  (*print-pretty* nil))
              (format t ";;;; ~(~A~)pl~D.lisp - the ~A plans of this build, part ~D of ~D (cmake/isplans.cmake). GENERATED.~%"

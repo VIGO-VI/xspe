@@ -1599,6 +1599,52 @@ interpreted; other code written where a block ran runs its old block until
 BRK are one block; calls and returns through registers (BLR, BL, RET, BR)
 end as the interpreter's, whole, linked and one instruction at a time.
 
+**A64 on A64.** `src/isel/a64.lisp` is the identity pair, one description
+as guest and as host (`insn-pair-tilings`, as RV64's): 117 instructions with a
+coverable result, 116 of them verified on 50 samples each (`isel_a64a64`).
+`rev-32` is covered but not verified: its body reads the raw instruction word,
+and the verifier's symbolic execution binds the fields' values only. The
+recompiler plan function is `a64-a64-plans` (the A64 host's own tiles), its
+register map is `src/rec/host-a64.lisp` (the A64 host layer's own guest) and
+its `define-rec-guest` is in `src/rec/a64.lisp`, A64's guest glue
+that its hosts share (the wide space, the step entry,
+the run loops and Horizon's run when the kernel is in the build), loaded
+for every host as `mips.lisp` is. `rec_a64a64` loads the whole
+stack, emits the dispatch for the pair's plan set (`cls-int-32`,
+`clz-int-32`, `rbit-int-32`: `*a64-a64-names*`), and runs one block of them
+through the run loop and the reference host code: all three run native and
+the state is the interpreter's. `rec_a64a64low` lowers the pair to C, compiles
+and runs it, and translates the same block there; running its emitted code is
+only for an A64 machine (on an x86 building host the lowered run loop jumps
+into the A64 block). On the Pixel 9, the lowered program cross-compiled for
+Android arm64 enters the block with 3 native forms and 1 interpreted BRK, and
+ends in the interpreter's state (X1 8, X2 1F, X3 F7B3D591), in the default
+configuration: the wide-space block path asks for the software alias table
+only when the host's pages are larger than the guest's 4 KiB (unix.c,
+`ALIAS_USE_SOFT`), and the Pixel's are 4 KiB. A host of larger pages still
+refuses by name, not with a silent wrong result.
+
+A bounded whole-ISA sweep (30 s an instruction, 8 workers, 2026-12-15) proved
+227 plans. The rest are refused by reason: 177 timed out at the bound, 185
+with no covering on the host's tiles, 90 on a value symexec cannot follow, 42
+on a sample disagreement, 40 trivial (a sample disagrees), 21 refuted, 20
+trivial (FPSR), 18 partial (a sample disagrees), 14 on a shift by a register
+count, 13 on the exclusives' monitor state, 8 on two stores (STP), 8 not
+proved (a logical immediate), and the rest on single unsupported effects. The
+pair commits the 227, and `rec_a64a64` emitted every one of them. The bound is
+the clock's stop, not a refusal: a restartable search may prove more.
+
+The nx kit builds on A64: `src/sys/nx/files.cmake` (and the Switch 2's) loads
+its Vulkan present interface only for Vulkan-family GPU hosts, not for the
+software rasterizer, so `XSPE_GPU=sw` needs no Vulkan. `libkit.nx.a57.hle.so`
+(Android arm64) has the pair's native emitters (`rec__rec_native__clz_int_32`
+and the rest of the 192), and the PS3 kit `libkit.ps3.cell.hle.so` builds too. The pair is registered for the
+Switch and the Switch 2 on an A64 host (`want_nx_a64`, `want_ounce_a64`,
+tests/cmake/rec_pairs.cmake). The full A64 -> A64 search is not bounded in a
+build (an instruction may spend its whole limit with no covering), so the pair
+plans the proved set and every other instruction runs in the interpreter, as
+a partial plan does.
+
 ## Frames from .eh_frame
 
 Status: facts only. The PS4's and the PS5's modules carry DWARF call frame information (`.eh_frame` and its

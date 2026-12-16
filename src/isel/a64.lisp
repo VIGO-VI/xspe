@@ -1139,3 +1139,81 @@
     :leaf-cost a64-leaf-cost :unify-hook dshift-unify-hook
     :bind-target a64-bind-target :operand a64-operand-value :alternatives a64-alternatives :lane-cover a64-vec-lane-cover
     :memory (:order :le :read le-mem :write le-store :address-width 32 :space-read a64-smem :space-write a64-sstore)))
+
+
+;;;; ---- the identity pair: A64 in both roles (docs/isa.md) ----
+;;;;
+;;;; The identity pair: A64 (src/isa/a64) as the guest and as the host. Nobody
+;;;; would recompile A64 to itself for speed; the pair shows that one
+;;;; description serves both roles (docs/isa.md): the guest side reads each
+;;;; instruction's semantics as an expression to cover, the host side
+;;;; (insn-host) reads the same DEFINSNs as tiles, the generic matcher covers
+;;;; the one with the other, and A64-A64-TILINGS' VERIFY runs the guest
+;;;; instruction (its interpreter function) and the plan (the tiles' bodies)
+;;;; on random registers, fields and memory and compares what they write. A
+;;;; plan that differs would mean the description reads differently in its
+;;;; two roles.
+;;;;
+;;;; The A64 host tiles of src/isel/a64.lisp, derived from the ISA's whole
+;;;; DEFINSN set with the A64 encoder, are the recompiler's; this pair's host
+;;;; table is the ISA's own (INSN-HOST), the direct reading of the same
+;;;; description that the identity proves.
+;;;;
+;;;; An instruction whose body reads the raw instruction word INSN
+;;;; ((bit-at insn N): rev-32, the hints) is covered but not verified: the
+;;;; verifier's symbolic execution binds the fields' values, not the word.
+;;;; It prints as unverified, with that reason, never as passed.
+
+
+(in-package :isel)
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (export '(a64-a64-tilings a64-a64-word-reader-p verify-a64-a64 print-a64-a64 a64-a64-plans))
+
+  (defun a64-a64-tilings ()
+    "for each A64 instruction with one GPR result, or a store and nothing else: (name cost plan dest guards
+     traps), cost and plan nil when no covering exists (INSN-PAIR-TILINGS)"
+    (insn-pair-tilings 'isa.a64::a64 (insn-host 'isa.a64::a64)))
+
+  (defun a64-a64-word-reader-p (name)
+    "does NAME's canonical body read the raw instruction word INSN? The verifier cannot bind it (it gives the
+     fields' values), so such an instruction is not verified."
+    (labels ((walk (x)
+               (cond ((eq x 'isa.a64::insn) t)
+                     ((consp x) (or (walk (car x)) (walk (cdr x))))
+                     (t nil))))
+      (walk (insn-canon (find-insn 'isa.a64::a64 name)))))
+
+  (defun verify-a64-a64 (name plan dest samples)
+    "VERIFY-INSN-PAIR of A64 instruction NAME's PLAN"
+    (verify-insn-pair 'isa.a64::a64 (insn-host 'isa.a64::a64) name plan dest nil samples))
+
+  (defun print-a64-a64 (&optional (samples 0))
+    (let ((ts (a64-a64-tilings)) (*print-pretty* nil))
+      (format t "a64 tiles: ~D~%" (length (insn-tiles 'isa.a64::a64)))
+      (dolist (x ts)
+        (when (second x)
+          (format t "~(~A~) [~D]~{ ~(~A~)~}~@[ when~{ ~(~A~)~}~]" (first x) (second x)
+                  (plan-ssa (third x)) (fifth x))
+          (cond ((a64-a64-word-reader-p (first x))
+                 (format t " unverified (the body reads the instruction word)~%"))
+                ((> samples 0)
+                 (format t " verified ~D/~D~%" (verify-a64-a64 (first x) (third x) (fourth x) samples) samples))
+                (t (terpri)))))
+      (format t "a64: ~D instructions with one GPR result or a store, ~D covered, ~D unverified~%"
+              (length ts) (count-if #'second ts)
+              (count-if (lambda (x) (and (second x) (a64-a64-word-reader-p (first x)))) ts))
+      (format t "not covered:~{ ~(~A~)~}~%" (mapcar #'first (remove-if #'second ts)))
+      (format t "no result to cover (control flow...):~{ ~(~A~)~}~%"
+              (loop for i in (isa-insn-list 'isa.a64::a64)
+                    unless (find (insn-name i) ts :key #'first) collect (insn-name i))))))
+
+;; The recompiler's plans with no list: every A64 instruction on the A64 host's tiles, each searched alone
+;; with a 10 s limit (a full search is not bounded), its variants sampled and proved; the build searches
+;; them ahead in parts (cmake/pairplans.cmake) and keeps the refusals beside the plans. A test sets
+;; *A64A64-AUTO* to a small plan set before the glue loads.
+(define-auto-pair "a64a64" :guest isa.a64::a64 :host :a64 :var *a64a64-auto* :parts 8 :limit 10)
+
+(defun a64-a64-plans ()
+  "the recompiler's A64 -> A64 plans of this build (A64A64-PLANS, the auto pair)"
+  (a64a64-plans))

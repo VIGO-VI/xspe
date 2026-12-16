@@ -70,7 +70,10 @@
                                    isa.gcn::v_mul_legacy_f32
                                    isa.gcn::v_rcp_f32 isa.gcn::v_rcp_clamp_f32
                                    isa.gcn::v_rcp_iflag_f32 isa.gcn::v_rcp_legacy_f32
-                                   isa.gcn::v_sqrt_f32))
+                                   isa.gcn::v_rsq_f32 isa.gcn::v_rsq_clamp_f32
+                                   isa.gcn::v_rsq_legacy_f32 isa.gcn::v_sqrt_f32
+                                   isa.gcn::v_mad_f32 isa.gcn::v_mad_legacy_f32
+                                   isa.gcn::v_fma_f32))
                          (gcn-default-nan-tree body)
                          body)))
           (values params body sources kind))))))
@@ -85,10 +88,13 @@
 
     (defun gcn-air-tiles (kind)
       "the AIR host's tiles for a lane of KIND that the builder can write, the shifts unguarded
-       because the GCN masks their count"
+       because the GCN masks their count, and bitcasts between a float result and its word bits"
       (let ((tiles (remove-if-not (lambda (tile) (assoc (getf tile :op) *air-emit-ops* :test #'equal))
                                   (if (eq kind :f32)
-                                      (append (air-float-tiles *air-fenv*) (air-int-tiles))
+                                      (append (air-float-tiles *air-fenv*) (air-int-tiles)
+                                              (remove nil
+                                                      (list (air-tile "bitcast" :u32 '(:f32) :lanes 1)
+                                                            (air-tile "bitcast" :f32 '(:u32) :lanes 1))))
                                       (air-int-tiles)))))
         (if (eq kind :u32)
             (mapcar (lambda (tile)
@@ -155,7 +161,8 @@
           (when (= (isa.gcn:gcns-width sem) 32)
             (multiple-value-bind (params body sources kind) (gcn-lane-map sem)
               (when params
-                (let ((x (first (lane-tilings (list sem)
+                (let ((*cover-retry-cycles* t)
+                      (x (first (lane-tilings (list sem)
                                               (lambda (s)
                                                 (multiple-value-bind (p b a k) (gcn-lane-map s)
                                                   (declare (ignore k))

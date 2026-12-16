@@ -372,3 +372,66 @@
         `(defun ,function ,params
            (declare (ignorable ,@params))
            (case op ,@cases (otherwise 0))))))
+
+;;; ---- forms the AIR emitters build -----------------------------------------------------------
+;;; Guest emitters build AIR calls as code forms; the type names and builder calls live here so
+;;; guest layers do not name the AIR package.
+
+(defun air-bitcast-form (kind lanes form)
+  "FORM, a builder expression of lane bits or floats, bitcast to KIND at LANES"
+  (let ((ty (ecase kind
+              (:u32 (if (= lanes 4) 'isa.air::+aty-v4i32+ 'isa.air::+aty-i32+))
+              (:f32 (if (= lanes 4) 'isa.air::+aty-v4f32+ 'isa.air::+aty-f32+)))))
+    `(isa.air::ais-cast sh ,ty isa.air::+cast-bitcast+ ,form)))
+
+(defun air-v4-splat-form (kind x)
+  "AIR builder form of the four-lane constant whose lanes are X at KIND"
+  (case kind
+    (:f32 `(isa.air::ais-const-v4f32 sh ,x ,x ,x ,x))
+    (:u32 `(isa.air::ais-const-v4i32 sh ,x ,x ,x ,x))
+    (:bool (if (zerop x)
+               `(isa.air::ais-icmp sh isa.air::+aty-v4i1+ isa.air::+icmp-eq+
+                                   (isa.air::ais-const-v4i32 sh 1 1 1 1)
+                                   (isa.air::ais-const-v4i32 sh 0 0 0 0))
+               `(isa.air::ais-icmp sh isa.air::+aty-v4i1+ isa.air::+icmp-eq+
+                                   (isa.air::ais-const-v4i32 sh 0 0 0 0)
+                                   (isa.air::ais-const-v4i32 sh 0 0 0 0))))
+    (otherwise (error "air: no four-lane constant of kind ~S" kind))))
+
+(defun air-v4-swizzle-form (value mask)
+  "AIR builder form of the four-lane swizzle of VALUE by MASK"
+  `(isa.air::ais-swizzle sh ,value ,mask))
+
+(defun air-v4-merge-form (old new mask)
+  "AIR builder form of the four-lane merge of OLD and NEW by MASK"
+  `(isa.air::ais-merge sh ,old ,new ,mask))
+
+(defun air-v4-select-form (test new old)
+  "AIR builder form of the four-lane float select of NEW or OLD by TEST"
+  `(isa.air::ais-select sh isa.air::+aty-v4f32+ ,test ,new ,old))
+
+(defun air-sem-type (kind)
+  "the AIR semantic type of lane KIND"
+  (ecase kind (:f32 'isa.air::f32) (:u32 'isa.air::i32) (:bool 'isa.air::i1)))
+
+(defun air-plan-value (plan bindings)
+  "PLAN's value on BINDINGS ((variable value) ...): each step its operation's AIR semantics under
+   *AIR-FENV*, each static choice evaluated, or :none where a choice has no plan"
+  (labels ((static (form)
+             (eval `(let ,bindings (declare (ignorable ,@(mapcar #'first bindings))) ,form)))
+           (value (p)
+             (cond ((null p) (throw 'none :none))
+                   ((eq (car p) :leaf)
+                    (let ((x (second p)))
+                      (cond ((integerp x) x)
+                            ((assoc x bindings) (second (assoc x bindings)))
+                            (t (ldb (byte 32 0) (static x))))))
+                   ((eq (car p) :static) (value (if (static (second p)) (third p) (fourth p))))
+                   (t (destructuring-bind (op rkind okinds &rest subs) (cdr p)
+                        (let ((fn (eval `(function
+                                          ,(isa.air:air-sem-lambda
+                                            op (air-sem-type rkind)
+                                            :ops (mapcar #'air-sem-type okinds)
+                                            :fenv *air-fenv*)))))
+                          (apply fn (mapcar #'value subs))))))))
+    (catch 'none (value plan))))

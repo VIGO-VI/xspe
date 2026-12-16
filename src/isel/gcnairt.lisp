@@ -5,7 +5,7 @@
 ;;;; code in the static subset. Emitted code has no functions as values, no symbols, no run-time
 ;;;; sort or reverse, and no eval-when value, so every build-time number it needs is baked as a
 ;;;; literal by DEFINE-BUILD-CONSTANT, and a refusal is an integer. The plans and proofs stay
-;;;; build-time (gcnair.lisp).
+;;;; build-time (guest-gcn.lisp).
 
 (in-package :isel)
 

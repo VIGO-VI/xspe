@@ -402,6 +402,11 @@ foreach(area ${xspe_areas})
     endif()
 endforeach()
 
+# the Metal presenter's guest command glue uses the isel guest layers and presenter, so it comes after the areas
+if(XSPE_GPU STREQUAL "mtl")
+    list(APPEND XSPE_LISP ${XSPE_PRESENT_MTL_GUESTS})
+endif()
+
 # XSPE_PRESENT: the Vulkan presenter's files, whatever the build's GPU host (the tests of
 # tests/present load it); XSPE_PRESENT_VD the Voodoo's (src/present/files.cmake)
 set(XSPE_PRESENT ${XSPE_PRESENT_VK})

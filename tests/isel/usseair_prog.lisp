@@ -365,6 +365,32 @@
                  (/= len 0) (/= d0 0))
       (error "usseairt: the PHAS, NOP and SPEC instructions did not translate"))))
 
+;; SMLSI and SMBO set the increments a following copy reads
+(let* ((sh (isa.air:make-air-shader))
+       (iface (make-shade-iface))
+       (at #xE00)
+       (len 0)
+       (w0 (isa.usse:usse-assemble 'isa.usse::smlsi :src1-mode 1 :src1-inc 1))
+       (w1 (isa.usse:usse-assemble 'isa.usse::smbo :src1-offset 1))
+       (w2 (isa.usse:usse-assemble 'isa.usse::vmov
+                                   :data-type 5 :dest-bank 1 :dest-n 0 :src1-bank 2
+                                   :src1-n 0 :src1-ext 0 :src0-swiz 4 :mask 15)))
+  (declare (type u32 at len) (type (unsigned-byte 64) w0 w1 w2))
+  (setf (sif-out-used iface) 1)
+  (shade-iface-output iface 0 (gfx-code shade-slot position) 0)
+  (isa.air::ais-begin-vertex sh iface)
+  (usseair-put at w0)
+  (usseair-put (+ at 8) w1)
+  (usseair-put (+ at 16) w2)
+  (setq len (usseair-program sh at 3 0 0))
+  (let ((d0 (aref *usseair-bank* (+ (* 2 256) 0))))
+    (declare (type u32 d0))
+    (format t "usseairt smlsi: steps ~d refused ~d why ~d module ~d~%"
+            *usseair-steps* *usseair-refused* *usseair-why* len)
+    (unless (and (= *usseair-steps* 3) (= *usseair-refused* 0) (= *usseair-why* 0)
+                 (/= len 0) (/= d0 0))
+      (error "usseairt: the SMLSI and SMBO instructions did not translate"))))
+
 ;; unsupported opcodes, a guard predicate and a repeat are refused, counted, and stop the program
 (let ((cases (list (cons "vldst" (isa.usse:usse-assemble 'isa.usse::vldst :op 1))
                    (cons "pred" #x3900052183000000)

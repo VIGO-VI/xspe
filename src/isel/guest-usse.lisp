@@ -2272,7 +2272,8 @@
       (declare (type air-shader sh))
       (when (= *usseair-data-buf* 0)
         (setq *usseair-data-buf*
-              (air-ais-add-param sh +air-ap-buf-dev-rw+ +air-aty-ptr-i32-dev+ 0 0)))
+              (air-ais-add-param sh +air-ap-buf-dev-rw+ +air-aty-ptr-i32-dev+
+                                 +air-data-buffer-slot+ 0)))
       *usseair-data-buf*)
 
     (defun usseair-vldst-word (sh cpu o k i)

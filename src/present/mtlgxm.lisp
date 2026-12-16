@@ -23,6 +23,7 @@
 (defparameter *gxmmtl-vsh* (isa.air:make-air-shader) "the vertex stage's module under construction")
 (defparameter *gxmmtl-fsh* (isa.air:make-air-shader) "the fragment stage's module under construction")
 (defvar *gxmmtl-reads-color* 0 "1 when the bound fragment stage reads its pixel's colour")
+(defvar *gxmmtl-data* 0 "1 when a bound stage reads the VLDST data buffer")
 
 (defun gxmmtl-module (p addr vertex)
   "the module of the stage (1 vertex, 0 fragment) whose GXP header is at ADDR -> its handle, or 0
@@ -63,6 +64,10 @@
           (isa.air::ais-begin-fragment sh iface))
       (setq len (isel:usseair-program sh code count (if (= vertex 1) 0 1) out))
       (when (= len 0) (return-from gxmmtl-module 0))
+      (dotimes (i (isa.air::ash-param-n sh))
+        (when (and (= (aref (isa.air::ash-param-kind sh) i) isa.air::+ap-buf-dev-rw+)
+                   (= (aref (isa.air::ash-param-slot sh) i) isa.air::+air-data-buffer-slot+))
+          (setq *gxmmtl-data* 1)))
       (setq fn (present-mtl-program *present-arena* (pr-device p) stage sh))
       (unless (= fn 0)
         (setq *vita-made* (+ *vita-made* 1))
@@ -73,15 +78,19 @@
   "one draw of the derived state GFX: COUNT vertices, the stages' GXP headers at VADDR and FADDR,
    through the presenter's Metal path -> 1, or 0 when it is counted and skipped"
   (declare (type present p) (type gfx gfx) (type u32 vaddr faddr count))
-  (let ((topology 0))
-    (declare (type u8 topology))
-    (setq topology (gfx-ref gfx primitive topology))
+  (let ((topology 0) (databuf 0))
+    (declare (type u8 topology) (type u64 databuf))
+    (setq topology (gfx-ref gfx primitive topology) *gxmmtl-data* 0)
     (when (or (= count 0) (= topology #xFF))
       (return-from gxmmtl-draw (vita-skip p 2)))
     (let ((vs (gxmmtl-module p vaddr 1)) (fs (gxmmtl-module p faddr 0)))
       (declare (type u64 vs fs))
       (when (or (= vs 0) (= fs 0))
         (return-from gxmmtl-draw (vita-skip p 1)))
+      (when (= *gxmmtl-data* 1)
+        (setq databuf (present-guest-window-address))
+        (when (= databuf 0)
+          (return-from gxmmtl-draw (vita-skip p 2))))
       (let ((pg *present-gfx*))
         (present-copy-gfx pg gfx)
         (setf (gfx-ref pg program (gfx-code shade-stage vertex) identity) vs
@@ -98,9 +107,11 @@
               (gfx-ref pg scissor 0 x) 0 (gfx-ref pg scissor 0 y) 0
               (gfx-ref pg scissor 0 width) (gfx-ref gfx scissor 0 width)
               (gfx-ref pg scissor 0 height) (gfx-ref gfx scissor 0 height))
-        (setf (pr-want-read p) *gxmmtl-reads-color*)
+        (setf (pr-want-read p) *gxmmtl-reads-color*
+              (pr-data-buffer p) databuf)
         (let ((drawn (present-draw p pg count 1 0 0 0 0 0 0 (gfx-code index-type uint32) 0)))
-          (setf (pr-want-read p) 0)
+          (setf (pr-want-read p) 0
+                (pr-data-buffer p) 0)
           (when (= drawn 0)
             (return-from gxmmtl-draw (vita-skip p 4))))
         (setq *vita-draws* (+ *vita-draws* 1))

@@ -56,6 +56,18 @@
                                                  (host-mtlp-guest-gen))))))))
     addr))
 
+(defun present-guest-window-address ()
+  "The Metal GPU address of the whole guest memory window imported in place, or 0 when it is not one
+   flat unaliased mapping"
+  (let ((bytes 0) (ptr 0) (addr 0))
+    (declare (type u32 bytes) (type u64 ptr addr))
+    (setq bytes (host-mtlp-guest-size))
+    (when (> bytes 0)
+      (setq ptr (host-mtlp-guest-flat 0 bytes))
+      (when (/= ptr 0)
+        (setq addr (host-mtlp-guest-import ptr bytes 0 (host-mtlp-guest-gen)))))
+    addr))
+
 (defun present-guest-import-address (ea bytes)
   "The Metal GPU address of guest memory EA..EA+BYTES when the plan takes the import option and the
    host imports it in place, else 0 (the pair falls back to the upload copy)"

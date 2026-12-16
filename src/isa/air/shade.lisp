@@ -86,6 +86,10 @@
 ;; to the wrong argument: a pair that binds its banks elsewhere must add its base here.
 (defconstant +air-param-bank-base+ 16)
 
+;; The USSE VLDST data buffer's argument-table slot: clear of vertex streams 0..15 and the constant
+;; banks at 16 and 17 (src/isa/air/shade.lisp's +air-param-bank-base+).
+(defconstant +air-data-buffer-slot+ 30)
+
 ;; Constant kinds
 (defconstant +ac-i32+ 0)
 (defconstant +ac-i64+ 1)

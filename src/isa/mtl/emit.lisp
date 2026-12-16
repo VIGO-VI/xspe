@@ -74,6 +74,11 @@
            (type (unsigned-byte 32) index) (ignorable a))
   (host-mtl-4-argument-table-set-address-attribute-stride-at-index table addr stride index))
 
+(defun mtl-emit-argument-buffer (a table index addr)
+  (declare (type mtl-arena a) (type (unsigned-byte 64) table addr)
+           (type (unsigned-byte 32) index) (ignorable a))
+  (host-mtl-4-argument-table-set-address-at-index table addr index))
+
 (defun mtl-emit-begin-rendering (a cb gfx clear)
   "Begin a Metal 4 render pass from GFX, with TBDR load/store actions and storage modes"
   (declare (type mtl-arena a) (type (unsigned-byte 64) cb) (type gfx gfx)

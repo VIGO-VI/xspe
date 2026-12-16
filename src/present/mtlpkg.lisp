@@ -9,6 +9,7 @@
     #:present-frame #:present-frame-end #:present-end-pass #:present-pass #:present-clear #:present-clear-masked
     #:present-pipeline #:present-pipeline-key #:present-depth-stencil #:present-draw #:present-dispatch
     #:present-dispatch-address #:present-guest-pinned #:present-guest-address #:present-guest-import-address
+    #:present-guest-window-address #:pr-data-buffer
     #:present-retire-object #:present-retire-image
     #:present-mtl-compute-program #:present-mtl-program
     #:present-copy-gfx #:present-align #:present-skip #:present-mix #:present-texture-hash
@@ -57,8 +58,8 @@
     #:host-mtlp-image #:host-mtlp-image-memoryless #:host-mtlp-texture #:host-mtlp-image-handle
     #:host-mtlp-image-free #:host-mtlp-texture-copy
     #:host-mtlp-upload-buffer #:host-mtlp-upload-size #:host-mtlp-upload-chunk #:host-mtlp-in-flight
-    #:host-mtlp-guest-pinned #:host-mtlp-guest-page #:host-mtlp-guest-flat #:host-mtlp-guest-gen
-    #:host-mtlp-guest-import
+    #:host-mtlp-guest-pinned #:host-mtlp-guest-page #:host-mtlp-guest-flat #:host-mtlp-guest-size
+    #:host-mtlp-guest-gen #:host-mtlp-guest-import
     #:host-mtlp-put8 #:host-mtlp-put16 #:host-mtlp-put32 #:host-mtlp-get #:host-mtlp-put-constants
     #:host-mtlp-put-guest #:host-mtlp-get-guest-rect #:host-mtlp-library-function
     #:host-mtlp-frame-begin #:host-mtlp-pass-barrier #:host-mtlp-frame-end #:host-mtlp-wait #:host-mtlp-flush

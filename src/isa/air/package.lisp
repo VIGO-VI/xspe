@@ -27,6 +27,7 @@
     #:ais-binop #:ais-fop #:ais-unop #:ais-cast #:ais-icmp #:ais-fcmp #:ais-select
     #:ais-swizzle #:ais-merge #:ais-splat #:ais-sample #:ais-dfdx #:ais-dfdy #:ais-barrier
     #:ais-buffer-load #:ais-buffer-store
+    #:+air-data-buffer-slot+
     ;; cost model (cost.lisp)
     #:air-op-class #:air-op-cost #:air-op-cost-units #:air-cost-coverage
     #:air-generic-gpu #:air-apple-m5))

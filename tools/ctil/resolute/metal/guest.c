@@ -23,6 +23,12 @@ uint32_t CTIL_N(host_mtlp_guest_pinned)(void)
 	return CTIL_N(mem) != NULL ? 1u : 0u;
 }
 
+/* the largest page-multiple guest window a 32-bit byte count can import */
+uint32_t CTIL_N(host_mtlp_guest_size)(void)
+{
+	return CTIL_MEM_SIZE >= 0x100000000ull ? 0xFFFFF000u : (uint32_t)CTIL_MEM_SIZE;
+}
+
 /* the host page size a no-copy Metal buffer's range is aligned to */
 uint32_t CTIL_N(host_mtlp_guest_page)(void)
 {

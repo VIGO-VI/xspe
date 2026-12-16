@@ -18,6 +18,7 @@
   (defconstant +air-aty-ptr-i32-dev+ isa.air::+aty-ptr-i32-dev+)
   (defconstant +air-aty-ptr-i32-priv+ isa.air::+aty-ptr-i32-priv+)
   (defconstant +air-ap-buf-dev-rw+ isa.air::+ap-buf-dev-rw+)
+  (defconstant +air-data-buffer-slot+ isa.air::+air-data-buffer-slot+)
   (defconstant +air-aty-ptr-i8-const+ isa.air::+aty-ptr-i8-const+)
   (defconstant +air-aty-ptr-v4f32-const+ isa.air::+aty-ptr-v4f32-const+)
   (defconstant +air-aty-struct-v4i32-i8+ isa.air::+aty-struct-v4i32-i8+)

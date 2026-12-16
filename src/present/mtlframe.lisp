@@ -772,6 +772,10 @@
           (unless (= addr 0)
             (mtl-emit-vertex-buffer a (pr-arg-table p) b addr (gfx-ref g vertex-binding b stride))
             (mtl-emit-vertex-buffer a (pr-arg-table-vs p) b addr (gfx-ref g vertex-binding b stride)))))
+      (let ((databuf (pr-data-buffer p)))
+        (when (/= databuf 0)
+          (mtl-emit-argument-buffer a (pr-arg-table p) isa.air::+air-data-buffer-slot+ databuf)
+          (mtl-emit-argument-buffer a (pr-arg-table-vs p) isa.air::+air-data-buffer-slot+ databuf)))
       (isa.mtl::host-mtl-4-render-command-encoder-set-argument-table-at-stages
        enc (pr-arg-table-vs p) (mtl-value MTLRenderStageVertex))
       (isa.mtl::host-mtl-4-render-command-encoder-set-argument-table-at-stages

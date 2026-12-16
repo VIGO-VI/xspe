@@ -199,7 +199,9 @@
   (usseval-put (+ at 8) w1)
   (setq len (usseair-program sh at 2 1 0))
   (unless (and (= *usseair-steps* 2) (= *usseair-refused* 0) (= *usseair-why* 0)
-               (> len 0) (> (isa.air::ash-param-n sh) 0))
+               (> len 0) (> (isa.air::ash-param-n sh) 0)
+               (= (aref (isa.air::ash-param-kind sh) 0) isa.air::+ap-buf-dev-rw+)
+               (= (aref (isa.air::ash-param-slot sh) 0) isa.air::+air-data-buffer-slot+))
     (error "usseair_val: the VLDST fragment did not translate"))
   (airval-save "fsvld" sh len))
 

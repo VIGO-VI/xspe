@@ -46,6 +46,7 @@
     #:mtl-emit-depth-clip #:mtl-emit-depth-bias #:mtl-emit-depth-bounds
     #:mtl-emit-stencil-reference #:mtl-emit-blend-constants
     #:mtl-emit-bind-pipeline #:mtl-emit-bind-depth-stencil #:mtl-emit-vertex-buffer
+    #:mtl-emit-argument-buffer
     #:mtl-emit-begin-rendering #:mtl-emit-end-rendering
     #:mtl-emit-draw #:mtl-emit-draw-indexed
     #:mtl-emit-render-pipeline #:mtl-emit-depth-stencil

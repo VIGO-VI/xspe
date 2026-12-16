@@ -12,45 +12,7 @@
 (in-package :isel)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (pushnew :gcn *amdspv-isas*)
-  (defun gcnspv-format-index (name)
-    "the GCN format index of the shared family NAME (SMEM is GCN's SMRD), or nil"
-    (let* ((n (if (string= (symbol-name name) "SMEM") "SMRD" (symbol-name name)))
-           (f (find n isa.gcn::*gcn-formats* :key (lambda (f) (symbol-name (isa.gcn::gcnf-name f))) :test #'string=)))
-      (and f (isa.gcn::gcnf-index f)))))
-
-(defmacro define-gcn-afmt ()
-  `(defun gcn-afmt (lo)
-     "the shared family (GFMT) of the GCN instruction whose first dword is LO, 255 for one the translator has not"
-     (declare (type u32 lo))
-     (case (isa.gcn::gcn-format-of lo)
-       ,@(loop for f in *amd-families* for i from 0
-               for g = (gcnspv-format-index f)
-               when g collect `(,g ,i))
-       (otherwise 255))))
-(define-gcn-afmt)
-
-(defun gcn-literal-of (lo)
-  "1 when the instruction whose first dword is LO carries a 32-bit literal after it"
-  (declare (type u32 lo))
-  (let ((f (gcn-afmt lo)) (s0 (ldb (byte 8 0) lo)) (s1 (ldb (byte 8 8) lo)) (v0 (ldb (byte 9 0) lo)))
-    (cond ((or (= f (gfmt vop2)) (= f (gfmt vop1)) (= f (gfmt vopc)))
-           (if (or (= v0 255)
-                   (and (= f (gfmt vop2)) (or (= (ldb (byte 6 25) lo) 32) (= (ldb (byte 6 25) lo) 33)))) ; v_madmk, v_madak: K
-               1 0))
-          ((or (= f (gfmt sop2)) (= f (gfmt sopc))) (if (or (= s0 255) (= s1 255)) 1 0))
-          ((= f (gfmt sop1)) (if (= s0 255) 1 0))
-          ((= f (gfmt smrd)) (if (and (= (ldb (byte 1 8) lo) 0) (= (ldb (byte 8 0) lo) 255)) 1 0))
-          (t 0))))
-
-(defun gcn-insn-dwords (lo)
-  (declare (type u32 lo))
-  (+ (isa.gcn:gcn-insn-size lo) (gcn-literal-of lo)))
-
-(defun gcn-literal (at lo)
-  "the literal of the instruction at AT whose first dword is LO, 0 for none"
-  (declare (type u32 at lo))
-  (if (= (gcn-literal-of lo) 1) (mem-read 32 (+ at (* 4 (isa.gcn:gcn-insn-size lo))) :le) 0))
+  (pushnew :gcn *amdspv-isas*))
 
 ;; SMRD [AMDCI] 13.4: OFFSET [7:0], IMM [8], SBASE [14:9] (an even SGPR / 2), SDST [21:15], OP [26:22]
 (defmacro gcn-smem-op (lo) `(ldb (byte 5 22) ,lo))

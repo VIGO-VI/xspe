@@ -17,6 +17,8 @@
                 isa.gcn::v_rcp_f32 isa.gcn::v_rcp_clamp_f32 isa.gcn::v_rcp_iflag_f32
                 isa.gcn::v_rcp_legacy_f32 isa.gcn::v_rsq_f32 isa.gcn::v_rsq_clamp_f32
                 isa.gcn::v_rsq_legacy_f32 isa.gcn::v_sqrt_f32
+                isa.gcn::v_mac_f32 isa.gcn::v_mac_legacy_f32
+                isa.gcn::v_madak_f32 isa.gcn::v_madmk_f32
                 isa.gcn::v_mad_f32 isa.gcn::v_mad_legacy_f32 isa.gcn::v_fma_f32))
   (let ((entry (find name (gcn-air-tilings) :key #'first :test #'eq)))
     (unless (and entry (third entry))

@@ -468,8 +468,9 @@
     ;;;; the dual ALU (VDUAL), the packs and conversions (VPCK), SOP2, SOP2M and SOP3's colour
     ;;;; operations, I8MAD and I8MAD2, the no-op forms PHAS, NOP and SPEC, the repeat
     ;;;; increment controls SMLSI and SMBO, the fragment discard KILL and depth fence DEPTHF,
-    ;;;; the unconditional branch BR, the bitwise VBW operations, the integer multiply-adds the cover
-    ;;;; plans, the conditional move (VMOVC), and the tests VTST and VTSTMSK.
+    ;;;; the unconditional branch BR, the texture sample SMP, the bitwise VBW operations, the
+    ;;;; integer multiply-adds the cover plans, the conditional move (VMOVC), and the tests VTST
+    ;;;; and VTSTMSK.
     ;;;; A source reads its swizzle, constants, immediate, internal register, packed integer type, and
     ;;;; absolute and negated modifiers. A guard predicate is refused by index; a repeat emits each
     ;;;; repeat in turn with its SMLSI or SMBO offset; VTST's predicate bits are kept in P0-P3 and
@@ -484,7 +485,8 @@
 
     (eval-when (:compile-toplevel :load-toplevel :execute)
       (export '(usseair-program *usseair-steps* *usseair-refused* *usseair-refused-at*
-                *usseair-why* *usseair-out* *usseair-bank* *usseair-harness* +usseair-vmov+)))
+                *usseair-why* *usseair-out* *usseair-bank* *usseair-harness* +usseair-vmov+
+                usseair-clear-textures usseair-bind-texture)))
 
     ;; the instructions this slice translates, by the index USSE-DECODE returns
     (define-build-constant +usseair-vmov+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::vmov)))
@@ -506,6 +508,7 @@
     (define-build-constant +usseair-kill+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::kill)))
     (define-build-constant +usseair-depthf+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::depthf)))
     (define-build-constant +usseair-br+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::br)))
+    (define-build-constant +usseair-smp+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::smp)))
     (define-build-constant +usseair-nmad-mul+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::v32nmad-mul)))
     (define-build-constant +usseair-nmad-add+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::v32nmad-add)))
     (define-build-constant +usseair-nmad-frc+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::v32nmad-frc)))
@@ -579,7 +582,7 @@
        4 VBW, 5 VMOVC, 6 I16MAD/I32MAD (SRCN), 7 I32MAD2/I32MAD2-SN (SRC), 8 VTSTMSK, 9 VTST,
        10 dot product (V32NMAD-DOT, V16NMAD-DOT, VDP), 11 VDUAL, 12 derivative, 13 VPCK,
        14 SOP2, 15 SOP2M, 16 SOP3, 17 I8MAD, 18 I8MAD2, 19 PHAS, 20 NOP, 21 SPEC, 22 SMLSI, 23 SMBO,
-       24 KILL, 25 DEPTHF, 26 BR"
+       24 KILL, 25 DEPTHF, 26 BR, 27 SMP"
       (declare (type s32 k))
       (cond ((= k +usseair-vmov+) 1)
             ((= (usseair-arith-p k) 1) 2)
@@ -610,6 +613,7 @@
             ((= k +usseair-kill+) 24)
             ((= k +usseair-depthf+) 25)
             ((= k +usseair-br+) 26)
+            ((= k +usseair-smp+) 27)
             (t 0)))
 
     ;;; ---- the banks: one AIR id per 32-bit word, sixteen banks of 256 ------------------------------
@@ -635,6 +639,24 @@
     (defvar *usseair-depth-index* 0 "the interface output index of the depth")
     (defvar *usseair-branched* 0 "1: the instruction branches")
     (defvar *usseair-branch-offset* 0 "the branch's signed offset")
+    (defparameter *usseair-dep* (make-array 256 :element-type 'u32 :initial-element 0)
+      "the dependent sampler slots: 0 none, otherwise the texture unit plus one")
+    (defparameter *usseair-tex-format* (make-array 16 :element-type 'u32 :initial-element #x0C000000)
+      "the texture format of each unit, U8U8U8U8 by default")
+
+    (defun usseair-clear-textures ()
+      "forget all bound dependent samplers and reset the texture formats"
+      (dotimes (i 256) (setf (aref *usseair-dep* i) 0))
+      (dotimes (i 16) (setf (aref *usseair-tex-format* i) #x0C000000))
+      nil)
+
+    (defun usseair-bind-texture (slot unit format)
+      "bind dependent sampler SLOT to texture UNIT with SceGxmTextureFormat FORMAT"
+      (declare (type u32 slot unit format))
+      (when (and (< slot 256) (< unit 16))
+        (setf (aref *usseair-dep* slot) (+ unit 1)
+              (aref *usseair-tex-format* unit) format))
+      nil)
 
     (defun usseair-inc-reset ()
       "start the repeat increments as USSE-OPS-RESET-REPEATS does"
@@ -648,6 +670,13 @@
       (declare (type isa.usse::usse-ops o))
       (dotimes (i 68)
         (setf (aref (isa.usse::uo-inc o) i) (aref *usseair-inc* i)))
+      nil)
+
+    (defun usseair-dep-restore (cpu)
+      "copy the bound dependent sampler slots into CPU before an instruction executes"
+      (declare (type isa.usse:usse cpu))
+      (dotimes (i 256)
+        (setf (aref (isa.usse:usse-dependent cpu) i) (aref *usseair-dep* i)))
       nil)
 
     (defun usseair-inc-save (o)
@@ -2066,6 +2095,132 @@
                 (usseair-sop-store sh out bank num 15)
                 1)))))
 
+    (defun usseair-v2f32 (sh x y)
+      "the v2f32 of the scalar f32 ids X and Y"
+      (declare (type air-shader sh) (type u32 x y))
+      (let ((v (air-ais-undef sh +air-aty-v2f32+)))
+        (declare (type u32 v))
+        (setq v (air-ais-insertelt sh +air-aty-v2f32+ v x (air-ais-const-i32 sh 0)))
+        (air-ais-insertelt sh +air-aty-v2f32+ v y (air-ais-const-i32 sh 1))))
+
+    (defun usseair-v3f32 (sh x y z)
+      "the v3f32 of the scalar f32 ids X, Y and Z"
+      (declare (type air-shader sh) (type u32 x y z))
+      (let ((v (air-ais-undef sh +air-aty-v3f32+)))
+        (declare (type u32 v))
+        (setq v (air-ais-insertelt sh +air-aty-v3f32+ v x (air-ais-const-i32 sh 0)))
+        (setq v (air-ais-insertelt sh +air-aty-v3f32+ v y (air-ais-const-i32 sh 1)))
+        (air-ais-insertelt sh +air-aty-v3f32+ v z (air-ais-const-i32 sh 2))))
+
+    (defun usseair-smp (sh cpu o w frag)
+      "translate SMP INSN as a texture sample into the destination bank -> 1 or 0"
+      (declare (type air-shader sh) (type isa.usse:usse cpu) (type isa.usse::usse-ops o)
+               (type (unsigned-byte 64) w) (type u32 frag))
+      (let* ((d (+ (ldb (byte 2 42) w) 1))
+             (sb (ldb (byte 2 37) w))
+             (lod-mode (ldb (byte 2 40) w))
+             (fconv (ldb (byte 2 46) w))
+             (bank2 (aref (isa.usse::uo-bank o) 2))
+             (dep (if (= bank2 isa.usse:+b-sa+)
+                      (aref *usseair-dep* (logand (aref (isa.usse::uo-num o) 2) 255))
+                      0))
+             (unit (if (= dep 0) 0 (- dep 1)))
+             (bank (aref (isa.usse::uo-bank o) 0))
+             (num (aref *usseair-num* 0)))
+        (declare (type u32 d sb lod-mode fconv dep unit bank num)
+                 (type (unsigned-byte 8) bank2))
+        (if (or (= dep 0) (> d 3) (>= unit 16) (/= sb 0)
+                (> bank 4) (and (= bank 4) (> num 3)))
+            (progn (setq *usseair-why* 4) 0)
+            (let* ((iface (air-ash-iface sh))
+                   (sdim (if (= d 3) (gfx-code shade-dim dim-cube)
+                             (gfx-code shade-dim dim-2d)))
+                   (format (aref *usseair-tex-format* unit))
+                   (n (isa.usse:usse-tex-components format))
+                   (ty (case fconv (2 isa.usse:+t-f16+) (3 isa.usse:+t-f32+)
+                                (otherwise (isa.usse:usse-tex-component-type format))))
+                   (mask (ldb (byte 4 0) (1- (ash 1 n))))
+                   (tex (air-ais-tex sh unit))
+                   (samp (air-ais-samp sh unit))
+                   (implicit (and (= frag 1) (<= lod-mode 1)))
+                   (v 0))
+              (declare (type shade-iface iface) (type u32 sdim format n ty mask tex samp v))
+              (if (or (not (logbitp unit (sif-sampler-used iface)))
+                      (/= (aref (sif-sampler-dim iface) unit) sdim))
+                  (progn (setq *usseair-why* 4) 0)
+                  (let* ((c (usseair-source-v4 sh cpu 1))
+                         (x (air-ais-extractelt sh +air-aty-f32+ c (air-ais-const-i32 sh 0)))
+                         (y (if (= d 1) (air-ais-const-f32 sh 0)
+                                (air-ais-extractelt sh +air-aty-f32+ c (air-ais-const-i32 sh 1))))
+                         (z (air-ais-extractelt sh +air-aty-f32+ c (air-ais-const-i32 sh 2))))
+                    (declare (type u32 c x y z))
+                    (if (/= *usseair-why* 0)
+                        0
+                        (let ((xy (usseair-v2f32 sh x y))
+                              (xyz (usseair-v3f32 sh x y z)))
+                          (declare (type u32 xy xyz))
+                          (cond
+                            ((= lod-mode 3)
+                             (if (= d 3)
+                                 (progn (setq *usseair-why* 4) 0)
+                                 (let* ((g (usseair-source-v4 sh cpu 3))
+                                        (gx (air-ais-extractelt sh +air-aty-f32+ g (air-ais-const-i32 sh 0)))
+                                        (gy (air-ais-extractelt sh +air-aty-f32+ g (air-ais-const-i32 sh 1)))
+                                        (gz (air-ais-extractelt sh +air-aty-f32+ g (air-ais-const-i32 sh 2)))
+                                        (gw (air-ais-extractelt sh +air-aty-f32+ g (air-ais-const-i32 sh 3))))
+                                   (declare (type u32 g gx gy gz gw))
+                                   (if (/= *usseair-why* 0)
+                                       0
+                                       (progn
+                                         (setq v (air-ais-sample-grad
+                                                  sh tex samp xy
+                                                  (usseair-v2f32 sh gx gy)
+                                                  (usseair-v2f32 sh gz gw)))
+                                         1)))))
+                            ((or (= lod-mode 1) (= lod-mode 2))
+                             (let ((lv (usseair-source-v4 sh cpu 3))
+                                   (lod (air-ais-const-f32 sh 0)))
+                               (declare (type u32 lv lod))
+                               (if (/= *usseair-why* 0)
+                                   0
+                                   (progn
+                                     (setq lod (air-ais-extractelt sh +air-aty-f32+ lv
+                                                                   (air-ais-const-i32 sh 0)))
+                                     (if implicit
+                                         (if (= d 3)
+                                             (progn (setq *usseair-why* 4) 0)
+                                             (progn
+                                               (setq v (air-ais-sample-bias sh tex samp xy lod))
+                                               1))
+                                         (let ((lod2 (if (= lod-mode 1) (air-ais-const-f32 sh 0) lod)))
+                                           (if (= d 3)
+                                               (setq v (air-ais-sample-cube sh tex samp xyz 1 lod2))
+                                               (setq v (air-ais-sample-lod sh tex samp xy lod2)))
+                                           1))))))
+                            (t
+                             (if (= d 3)
+                                 (progn
+                                   (setq v (air-ais-sample-cube sh tex samp xyz (if implicit 0 1) 0))
+                                   1)
+                                 (progn
+                                   (if implicit
+                                       (setq v (air-ais-sample sh tex samp xy))
+                                       (setq v (air-ais-sample-lod sh tex samp xy (air-ais-const-f32 sh 0))))
+                                   1))))
+                          (if (= v 0)
+                              0
+                              (let ((dtype (usseair-load-type bank ty)))
+                                (declare (type (unsigned-byte 8) dtype))
+                                (cond
+                                  ((= dtype 5) (usseair-store sh v bank num mask) 1)
+                                  ((= dtype 4) (usseair-store-f16 sh v bank num mask) 1)
+                                  ((or (= dtype 0) (= dtype 1) (= dtype 2) (= dtype 6) (= dtype 7) (= dtype 8))
+                                   (let ((iv (usseair-vpck-f32-to-int sh v ty 1 mask)))
+                                     (declare (type u32 iv))
+                                     (usseair-store-int sh iv bank num mask dtype)
+                                     1))
+                                  (t (setq *usseair-why* 4) 0))))))))))))
+
     (defun usseair-out-index (sh kind idx)
       "the interface output index of output KIND IDX in SH, or #xFFFFFFFF"
       (declare (type air-shader sh) (type (unsigned-byte 8) kind idx))
@@ -2094,7 +2249,7 @@
                (type (unsigned-byte 64) w) (type s32 k cls)
                (type (unsigned-byte 8) dt dtype)
                (type u32 intdt bank num mask frag))
-      (if (and (>= cls 19) (/= cls 24) (/= cls 25) (/= cls 26))
+      (if (and (>= cls 19) (/= cls 24) (/= cls 25) (/= cls 26) (/= cls 27))
           1
           (progn
             (when (or (= (usseair-v16nmad-p k) 1)
@@ -2140,6 +2295,7 @@
                 0
                 (if (or (= cls 11) (>= cls 13))
                     (cond
+                      ((= cls 27) (usseair-hand-result (usseair-smp sh cpu o w frag)))
                       ((= cls 26)
                        (if (/= (ldb (byte 1 41) w) 0)
                            (progn (setq *usseair-why* 4) 0)
@@ -2312,6 +2468,7 @@
               (t
                (isa.usse:usse-reset cpu 0)
                (usseair-inc-restore (isa.usse::usse-ops cpu))
+               (usseair-dep-restore cpu)
                (isa.usse:usse-execute cpu w)
                (setq o (isa.usse::usse-ops cpu))
                (usseair-inc-save o)
@@ -2319,7 +2476,7 @@
                       (dt (aref (isa.usse::uo-type o) 0))
                       (dtype (usseair-load-type bank dt))
                       (intdt (usseair-int-type-p dtype))
-                      (skip (if (or (= k +usseair-smlsi+) (= k +usseair-smbo+)) 1 0)))
+                      (skip (if (or (= k +usseair-smlsi+) (= k +usseair-smbo+) (= k +usseair-smp+)) 1 0)))
                  (declare (type s32 cls) (type (unsigned-byte 8) dt dtype)
                           (type u32 intdt skip))
                  (usseair-nums o 0 skip)
@@ -2345,7 +2502,7 @@
                                             (= dt 6) (= dt 7))))
                                   ((or (= cls 14) (= cls 15) (= cls 16)
                                        (= cls 17) (= cls 18)) (/= dt 6))
-                                  ((or (= cls 19) (= cls 20) (= cls 21) (= cls 22) (= cls 23) (= cls 24) (= cls 25)) nil)
+                                  ((or (= cls 19) (= cls 20) (= cls 21) (= cls 22) (= cls 23) (= cls 24) (= cls 25) (= cls 26) (= cls 27)) nil)
                                   ((= (usseair-v16nmad-p k) 1) (not (or (= dt 4) (= dt 5))))
                                   (t (/= dt 5)))))
                     (setq *usseair-why* 4 *usseair-refused-at* pc *usseair-refused* (+ *usseair-refused* 1)))

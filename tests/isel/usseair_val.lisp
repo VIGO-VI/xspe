@@ -176,6 +176,31 @@
     (error "usseair_val: the KILL fragment did not translate"))
   (airval-save "fskill" sh len))
 
+;;; fragment program with a 2D texture sample
+(let* ((sh (isa.air:make-air-shader))
+       (iface (make-shade-iface))
+       (at #x640)
+       (len 0)
+       (w (isa.usse:usse-assemble 'isa.usse::smp
+                                  :dim 1 :fconv 3 :src0-bank 1 :src0-n 0
+                                  :src1-bank 3 :src1-n 2 :dest-bank 0 :dest-n 8)))
+  (declare (type u32 at len) (type (unsigned-byte 64) w))
+  (usseair-clear-textures)
+  (usseair-bind-texture 4 0 #x0C000000)
+  (setf (sif-out-used iface) 1
+        (sif-sampler-used iface) 1)
+  (shade-iface-output iface 0 (gfx-code shade-slot color) 0)
+  (setf (aref (sif-sampler-dim iface) 0) (gfx-code shade-dim dim-2d))
+  (isa.air::ais-begin-fragment sh iface)
+  (usseval-put at w)
+  (setq len (usseair-program sh at 1 1 0))
+  (unless (and (= *usseair-steps* 1) (= *usseair-refused* 0) (= *usseair-why* 0)
+               (> len 0)
+               (> (aref (isa.air::ash-ext-used sh)
+                        isa.air::+ax-sample2d-v4f32+) 0))
+    (error "usseair_val: the SMP fragment did not translate"))
+  (airval-save "fssmp" sh len))
+
 ;;; fragment program that writes the depth output
 (let* ((sh (isa.air:make-air-shader))
        (iface (make-shade-iface))

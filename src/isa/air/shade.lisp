@@ -35,6 +35,9 @@
 (defconstant +aty-ptr-i32-priv+ 21)  ; a private (address space 0) i32
 ;; { <4 x i32>, i8 }: what air.read_texture_2d returns ([AIRSPEC], measured).
 (defconstant +aty-struct-v4i32-i8+ 22)
+;; A 32-bit vector of two f16 lanes, emitted at the first dynamic type index after the fixed base
+;; types only when a shader asks for it (AIS-USE-V2F16); otherwise index 22 is the first extra type.
+(defconstant +aty-v2f16+ 22)
 (defvar *air-tex-struct-ty* +aty-struct-v4i32-i8+
   "The type index of { <4 x i32>, i8 }, set when ais-finish emits it.")
 (defvar *air-sample-struct-ty* +aty-struct-v4i32-i8+
@@ -196,6 +199,7 @@
   (strict 1 :type u1)                   ; 1 = strict IEEE (FMF=0, fast_math_disable)
   (invariant-pos 1 :type u1)            ; 1 = air.invariant on vertex position
   (failed 0 :type u1)
+  (v2f16 0 :type u1)
   ;; Entry name bytes
   (name (make-array 64 :element-type '(unsigned-byte 8) :initial-element 0)
    :type (simple-array (unsigned-byte 8) (64)))
@@ -324,6 +328,7 @@
 (defun ais-reset (sh stage)
   (declare (type air-shader sh) (type u8 stage))
   (setf (ash-stage sh) stage (ash-strict sh) 1 (ash-invariant-pos sh) 1 (ash-failed sh) 0
+        (ash-v2f16 sh) 0
         (ash-reads-color sh) 0 (ash-param-n sh) 0 (ash-out-n sh) 0 (ash-const-n sh) 0
         (ash-bb-n sh) 1 (ash-cur-bb sh) 0 (ash-inst-n sh) 0
         (ash-color-in-handle sh) 0 (ash-harness-buf sh) 0 (ash-harness-tid sh) 0
@@ -408,6 +413,12 @@
 (defun ais-const-f16 (sh bits)
   (declare (type air-shader sh) (type u16 bits))
   (ais-const-add sh +ac-f16+ +aty-f16+ bits 0 0 0))
+
+(defun ais-use-v2f16 (sh)
+  "mark SH to emit the 32-bit vector of two f16 lanes at +ATY-V2F16+, and return its type index"
+  (declare (type air-shader sh))
+  (setf (ash-v2f16 sh) 1)
+  +aty-v2f16+)
 
 (defun ais-const-v4f32 (sh x y z w)
   (declare (type air-shader sh) (type u32 x y z w))
@@ -983,7 +994,7 @@
       (:v2f32 +aty-v2f32+) (:v3f32 +aty-v3f32+) (:i32 +aty-i32+)
       (:v4i32 +aty-v4i32+) (:v2i32 +aty-v2i32+)
       (:ptr-i32-dev +aty-ptr-i32-dev+) (:ptr-i8-const +aty-ptr-i8-const+)
-      (:i1 +aty-i1+)
+      (:i1 +aty-i1+) (:f16 +aty-f16+) (:v2f16 +aty-v2f16+)
       (:struct '*air-tex-struct-ty*) (:struct-f32 '*air-sample-struct-ty*)
       (:struct-f32-i8 '*air-compare-struct-ty*)))
 
@@ -1082,9 +1093,9 @@
          (defparameter *air-intr-emit-ops* ',(nreverse emit-ops)))))
   (define-air-ext-decls))
 
-(defun ais-emit-base-types (bc extra-count)
-  "Emit the 21 base types (0..20) plus EXTRA-COUNT slots reserved for function/struct types."
-  (declare (type air-bc bc) (type u32 extra-count))
+(defun ais-emit-base-types (bc extra-count v2f16)
+  "Emit the fixed base types 0..21, optional v2f16, and EXTRA-COUNT slots for function/struct types."
+  (declare (type air-bc bc) (type u32 extra-count v2f16))
   (ab-unabbrev1 bc +ty-code-numentry+ (+ +aty-base-count+ extra-count))
   (ab-unabbrev0 bc +ty-code-void+)                       ; 0
   (ab-unabbrev0 bc +ty-code-float+)                      ; 1
@@ -1108,6 +1119,8 @@
   (ab-unabbrev2 bc +ty-code-pointer+ +aty-i8+ +air-addr-constant+)    ; 19
   (ab-unabbrev0 bc +ty-code-metadata+)                   ; 20
   (ab-unabbrev2 bc +ty-code-pointer+ +aty-i32+ 0)        ; 21: i32* in the private address space
+  (when (= v2f16 1)
+    (ab-unabbrev2 bc +ty-code-vector+ 2 +aty-f16+))      ; 22: v2f16, when used
   nil)
 
 (defun ais-emit-paramattrs (bc strict)
@@ -1646,9 +1659,10 @@
          (nout (ash-out-n sh))
          (np (ash-param-n sh))
          (has-ret-struct (if (>= nout 2) 1 0))
+         (v2f16 (if (= (ash-v2f16 sh) 1) 1 0))
          (ret-ty (cond ((= nout 0) +aty-void+)
                        ((= nout 1) (aref (ash-out-ty sh) 0))
-                       (t +aty-base-count+)))
+                       (t (+ +aty-base-count+ v2f16))))
          ;; Count externs used
          (n-ext 0))
     (declare (type u32 nout np n-ext))
@@ -1690,12 +1704,12 @@
                                          (= (aref (ash-ext-used sh) +ax-sample-compare-2d-grad+) 1)
                                          (= (aref (ash-ext-used sh) +ax-sample-compare-cube-grad+) 1))
                                      1 0))
-             (extra (+ has-tex-struct has-sample-struct has-compare-struct has-ret-struct 2 n-ext)) ; structs?, ret-struct?, entry fn + ptr, n-ext fn types
+             (extra (+ has-tex-struct has-sample-struct has-compare-struct has-ret-struct 2 n-ext v2f16)) ; structs?, ret-struct?, entry fn + ptr, n-ext fn types, v2f16
              (tp (ab-enter-subblock bc +blk-type+ 4))
-             (next-ty +aty-base-count+)
+             (next-ty (+ +aty-base-count+ v2f16))
              (entry-fn-ty 0)
              (entry-ptr-ty 0))
-        (ais-emit-base-types bc extra)
+        (ais-emit-base-types bc extra v2f16)
         (when (= has-ret-struct 1)
           (ab-unabbrev-start bc +ty-code-struct-anon+ (+ 1 nout))
           (ab-unabbrev-arg bc 1) ; packed struct <{ ... }>

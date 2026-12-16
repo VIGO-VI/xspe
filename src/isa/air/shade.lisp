@@ -55,7 +55,7 @@
 (defmacro ais-max-params () 32)
 (defmacro ais-max-consts () 256)
 (defmacro ais-max-insts () 1024)
-(defmacro ais-max-bbs () 64)
+(defmacro ais-max-bbs () 128)
 (defmacro ais-max-externs () 63)
 
 ;; Param kinds
@@ -257,7 +257,7 @@
    :type (simple-array (unsigned-byte 32) (256)))
   (const-w3 (make-array 256 :element-type '(unsigned-byte 32) :initial-element 0)
    :type (simple-array (unsigned-byte 32) (256)))
-  ;; Basic blocks & SSA instructions (max 64 BBs, 1024 insts)
+  ;; Basic blocks & SSA instructions (max 128 BBs, 1024 insts)
   (bb-n 1 :type u32)
   (cur-bb 0 :type u32)
   (inst-n 0 :type u32)

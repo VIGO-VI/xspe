@@ -1243,7 +1243,7 @@ if(XSPE_ISEL_AIR)
                 -DOUT=${CMAKE_CURRENT_BINARY_DIR}/rsxairval
                 -DTESTSRC=${CMAKE_CURRENT_LIST_DIR}/airval.m
                 -DREADOBJ=${xspe_isel_metal_readobj} -DLLVMDIS=${xspe_isel_llvm_dis}
-                "-DMODULES=vs=vs_main=vertex;vsmods=vs_main=vertex;vstex=vs_main=vertex;fsmods=fs_main=fragment;fshalf=fs_main=fragment;fsidx=fs_main=fragment;fscol=fs_main=fragment;fstex2d=fs_main=fragment;fstexcube=fs_main=fragment;fstex3d=fs_main=fragment;fstexp=fs_main=fragment;fstexd=fs_main=fragment;fsife=fs_main=fragment;fskil=fs_main=fragment;fsloop=fs_main=fragment;fsbrk=fs_main=fragment;fsret=fs_main=fragment;fscal=fs_main=fragment"
+                "-DMODULES=vs=vs_main=vertex;vsmods=vs_main=vertex;vstex=vs_main=vertex;fsmods=fs_main=fragment;fshalf=fs_main=fragment;fsidx=fs_main=fragment;fscol=fs_main=fragment;fstex2d=fs_main=fragment;fstexcube=fs_main=fragment;fstex3d=fs_main=fragment;fstexp=fs_main=fragment;fstexd=fs_main=fragment;fsife=fs_main=fragment;fskil=fs_main=fragment;fsloop=fs_main=fragment;fsbrk=fs_main=fragment;fsret=fs_main=fragment;fscal=fs_main=fragment;fscalrec=fs_main=fragment"
                 -P ${CMAKE_CURRENT_LIST_DIR}/airval.cmake)
         set_tests_properties(isel_rsxair_val PROPERTIES RUN_SERIAL TRUE)
         add_test(NAME isel_rsxair_gpu

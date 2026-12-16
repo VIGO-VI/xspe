@@ -71,7 +71,7 @@
   (defconstant +air-icmp-slt+ isa.air::+icmp-slt+)
   (deftype air-shader () 'isa.air:air-shader)
 
-  (defmacro air-max-bbs () 64)
+  (defmacro air-max-bbs () 128)
 
   (defun air-ais-add-param (sh kind ty slot interp)
     (isa.air::ais-add-param sh kind ty slot interp))

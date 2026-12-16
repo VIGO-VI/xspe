@@ -265,3 +265,32 @@
         (isa.rsx::fp-constant 1.0 0.0 0.0 1.0)
         (isa.rsx::fp-assemble 'isa.rsx::ret :cond "lt eq gt")
         (isa.rsx::fp-assemble 'isa.rsx::nop :end t))))
+
+;; a subroutine that decrements R1 and calls itself while R1 > 0, adding 1 to R0 on each return
+(rsxval-fp-save
+ "fscalrec" #x15000
+ (isa.rsx::fp-memory-words
+  (list (isa.rsx::fp-assemble 'isa.rsx::mov :dst 0
+                              :src0 (isa.rsx::fp-src-bits :const 0))
+        (isa.rsx::fp-constant 0.0 0.0 0.0 0.0)
+        (isa.rsx::fp-assemble 'isa.rsx::mov :dst 1
+                              :src0 (isa.rsx::fp-src-bits :const 1))
+        (isa.rsx::fp-constant 3.0 3.0 3.0 3.0)
+        (isa.rsx::fp-assemble 'isa.rsx::cal :cond "lt eq gt" :else 6)
+        (isa.rsx::fp-assemble 'isa.rsx::ret :cond "lt eq gt")
+        (isa.rsx::fp-assemble 'isa.rsx::add :dst 1
+                              :src0 (isa.rsx::fp-src-bits :temp 1)
+                              :src1 (isa.rsx::fp-src-bits :const 2))
+        (isa.rsx::fp-constant -1.0 -1.0 -1.0 -1.0)
+        (isa.rsx::fp-assemble 'isa.rsx::add :dst 0 :mask "x" :nodst t :setcc t :ccm 0
+                              :cond "lt eq gt" :csw "x"
+                              :src0 (isa.rsx::fp-src-bits :temp 1)
+                              :src1 (isa.rsx::fp-src-bits :const 3))
+        (isa.rsx::fp-constant 0.0 0.0 0.0 0.0)
+        (isa.rsx::fp-assemble 'isa.rsx::cal :cond "gt" :csw "x" :else 6)
+        (isa.rsx::fp-assemble 'isa.rsx::add :dst 0
+                              :src0 (isa.rsx::fp-src-bits :temp 0)
+                              :src1 (isa.rsx::fp-src-bits :const 4))
+        (isa.rsx::fp-constant 1.0 1.0 1.0 1.0)
+        (isa.rsx::fp-assemble 'isa.rsx::ret :cond "lt eq gt")
+        (isa.rsx::fp-assemble 'isa.rsx::nop :end t))))

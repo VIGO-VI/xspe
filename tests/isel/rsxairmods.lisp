@@ -532,11 +532,11 @@
               (/= brs 4) (/= phis 2))
       (error "rsxairmods: the nested IFE did not translate"))))
 
-;; the 22nd branch would need a 65th block: refused by name, not failed inside the builder
+;; the 43rd branch would need a 131st block: refused by name, not failed inside the builder
 (let* ((rs (make-rsx-air-shade))
        (address #x14000)
        (slots nil))
-  (dotimes (i 22)
+  (dotimes (i 43)
     (let ((k (* i 3)))
       (push (isa.rsx::fp-assemble 'isa.rsx::ife :cond "gt" :csw "x" :else (+ k 2) :endo (+ k 3)) slots)
       (push (isa.rsx::fp-assemble 'isa.rsx::nop) slots)
@@ -555,7 +555,7 @@
           (when (= op isa.air::+ai-br+) (setq brs (+ brs 1)))))
       (format t "rsxairmods: fragment ife blocks module ~D bytes, failures ~D, failed ~D, condbrs ~D, brs ~D~%"
               n (rsr-failures rs) failed condbrs brs)
-      (when (or (= n 0) (/= (rsr-failures rs) 1) (/= failed 0) (/= condbrs 21) (/= brs 42))
+      (when (or (= n 0) (/= (rsr-failures rs) 1) (/= failed 0) (/= condbrs 42) (/= brs 84))
         (error "rsxairmods: the IFE block limit was not refused")))))
 
 ;; a conditional KIL discards through a branch and continues at its join
@@ -902,7 +902,7 @@
               (/= brs 5) (/= phis 1))
       (error "rsxairmods: the CAL did not translate"))))
 
-;; a recursive CAL is refused instead of inlining for ever
+;; a recursive CAL inlines to the interpreter's stack depth of 16 and then ends the lane
 (let* ((rs (make-rsx-air-shade))
        (address #x21000)
        (words (isa.rsx::fp-memory-words
@@ -915,5 +915,5 @@
          (failed (isa.air::ais-failed sh)))
     (format t "rsxairmods: fragment cal recursive module ~D bytes, failures ~D, failed ~D~%"
             n (rsr-failures rs) failed)
-    (when (= (rsr-failures rs) 0)
-      (error "rsxairmods: the recursive CAL was not refused"))))
+    (when (or (= n 0) (/= (rsr-failures rs) 0) (/= failed 0))
+      (error "rsxairmods: the recursive CAL did not translate"))))

@@ -13,13 +13,22 @@
 # and bus.lisp are loaded for every model and define nothing without the a57 model's features.
 file(GLOB xspe_a64_models RELATIVE ${CMAKE_CURRENT_LIST_DIR}/model ${CMAKE_CURRENT_LIST_DIR}/model/*.lisp)
 list(TRANSFORM xspe_a64_models REPLACE "\\.lisp$" "")
-set(XSPE_A64_MODEL el0 CACHE STRING "AArch64 CPU model: src/isa/a64/model/<model>.lisp (el0, a78c, a57)")
+set(XSPE_A64_MODEL el0 CACHE STRING "AArch64 CPU model: src/isa/a64/model/<model>.lisp (el0, a78c, a57, g4)")
 set_property(CACHE XSPE_A64_MODEL PROPERTY STRINGS ${xspe_a64_models})
 if(NOT XSPE_A64_MODEL IN_LIST xspe_a64_models)
     message(FATAL_ERROR "XSPE_A64_MODEL=${XSPE_A64_MODEL}: no such model (${xspe_a64_models})")
 endif()
+# the building CPU's A64 model, when A64 is the kit's CPU host (cmake/hostcpu.cmake): HOST, loaded before the
+# guest's model so that the guest's stays the ISA's model (ISA-MODEL), which instructions read; HOST is asked
+# for by name (src/isa/a64/hostcpu.lisp)
+set(xspe_a64_host_model)
+if(XSPE_HOST STREQUAL "a64" AND XSPE_HOST_CPU_LISP)
+    set(xspe_a64_host_model ${XSPE_HOST_CPU_LISP})
+endif()
 list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/package.lisp
+    ${xspe_a64_host_model}
+    ${CMAKE_CURRENT_LIST_DIR}/hostcpu.lisp
     ${CMAKE_CURRENT_LIST_DIR}/model/${XSPE_A64_MODEL}.lisp
     ${CMAKE_CURRENT_LIST_DIR}/sreg.lisp
     ${CMAKE_CURRENT_LIST_DIR}/state.lisp
@@ -37,6 +46,8 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/lse.lisp
     ${CMAKE_CURRENT_LIST_DIR}/pauth.lisp
     ${CMAKE_CURRENT_LIST_DIR}/sys.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/mte.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/sve.lisp
     ${CMAKE_CURRENT_LIST_DIR}/fp.lisp
     ${CMAKE_CURRENT_LIST_DIR}/fpmode.lisp
     ${CMAKE_CURRENT_LIST_DIR}/fpu.lisp

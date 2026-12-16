@@ -575,6 +575,12 @@ set_property(GLOBAL PROPERTY xspe_input_cost_manifest "${xspe_cost_manifest_in}"
 # the compilers the configure refuses, and the text it says (cmake/compilercheck.cmake)
 add_test(NAME cmake_compiler_check COMMAND ${CMAKE_COMMAND} -DSRC=${PROJECT_SOURCE_DIR}
     -P ${xspe_tests}/core/compilercheck.cmake)
+# the processor's clusters from sysfs (cmake/cputopo.cmake): a Pixel-shaped tree, and one with no sysfs
+add_test(NAME cmake_cputopo COMMAND ${CMAKE_COMMAND} -DSRC=${PROJECT_SOURCE_DIR}
+    -P ${xspe_tests}/core/cputopo.cmake)
+# the A64 host's model from cmake/hostcpu.cmake: its package, features and C defines, with no x86 cost model
+add_test(NAME cmake_hostcpu_a64 COMMAND ${CMAKE_COMMAND} -DSRC=${PROJECT_SOURCE_DIR}
+    -P ${xspe_tests}/core/hostcpu.cmake)
 # the window's parts the binary gets (SDL 3, the icon), and what the configure says of one left out (cmake/window.cmake)
 add_test(NAME cmake_window_check COMMAND ${CMAKE_COMMAND} -DSRC=${PROJECT_SOURCE_DIR}
     -P ${xspe_tests}/core/windowcheck.cmake)
@@ -794,6 +800,8 @@ xspe_eval_test(core_sigisa ${XSPE_CORE} ${XSPE_A64_EL0} ${xspe_tests}/core/sigis
 # the register families and lanes the descriptions' views give (REGS-FAMILY, REGS-LANES): where a 128-bit value
 # can live on x86-64 with AVX-512 and on A64, and which register and lane names each place
 xspe_eval_test(core_reglanes ${XSPE_CORE} ${XSPE_X86} ${XSPE_A64_EL0} ${xspe_tests}/core/reglanes.lisp)
+set(XSPE_A64_G4 ${XSPE_A64})
+list(TRANSFORM XSPE_A64_G4 REPLACE "/model/${XSPE_A64_MODEL}\\.lisp$" "/model/g4.lisp")
 # can the compiler build and run a 32-bit i486 program (the lower_*_i486 tests below, rec_vr4300_i486)?
 include(CheckCSourceRuns)
 set(CMAKE_REQUIRED_FLAGS "-m32 -march=i486")

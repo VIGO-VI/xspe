@@ -4,7 +4,7 @@
 ;;;; Before each draw, PRESENT-PROGRAMS makes sure the current vertex program
 ;;;; (the RSX's transform program from its start slot) and fragment program
 ;;;; (guest memory at the shader address) are AIR modules: the key is the RSX
-;;;; shade key, the translation is src/isel/rsxairt.lisp, and the loader is
+;;;; shade key, the translation is src/isel/guest-rsx.lisp, and the loader is
 ;;;; the presenter's PRESENT-MTL-PROGRAM.
 ;;;;
 ;;;; The first pass translates each draw. The cache and the constants binding

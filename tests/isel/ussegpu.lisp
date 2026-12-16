@@ -4,7 +4,7 @@
 ;;;; Writes into *RSXGPU-DIR* (tests/isel/rsxgpu.cmake's runner, shared with
 ;;;; the RSX) programs of our own, each translated in the harness mode (a
 ;;;; compute shader on a storage buffer: src/isel/ussespvt.lisp, or
-;;;; src/isel/usseairt.lisp with *GPU-AIR*), with 64 invocations' inputs (PA
+;;;; src/isel/guest-usse.lisp with *GPU-AIR*), with 64 invocations' inputs (PA
 ;;;; words 0-63 in slots 0-15, SA words 0-63 in 16-31) and what the
 ;;;; interpreter (USSE-RUN) leaves in O 0-31, the temporaries 0-63, the
 ;;;; internal registers and P0-P3 (slots 32-60), or a kill (slot 63).

@@ -10,7 +10,7 @@
 ;;;;                 restart index), the pipeline state with the translated
 ;;;;                 programs, the dynamic state;
 ;;;;                 flips: the display buffer's image shown
-;;;;   rsxmtlpg.lisp the RSX's programs as AIR modules (src/isel/rsxairt.lisp)
+;;;;   rsxmtlpg.lisp the RSX's programs as AIR modules (src/isel/guest-rsx.lisp)
 ;;;;   rsxmtlsf.lisp surfaces and guest memory: write-back, CPU-drawn buffers
 ;;;;   rsxmtltx.lisp the texture cache: RSX textures as Metal textures, samplers
 ;;;;   rsxmtlvx.lisp the RSX's vertex arrays as vertex input

@@ -5,7 +5,7 @@
 ;;;; a lane map of its sources (VP-VEC-WRITE, VP-SCA-WRITE, FP-WRITE) is read
 ;;;; here as lane variables, a lane body and the source forms, with its LET
 ;;;; and COND put in place as a cover reads them. The RSX -> SPIR-V pair
-;;;; (rsxspv.lisp) and the RSX -> AIR pair (rsxair.lisp) both cover this one
+;;;; (rsxspv.lisp) and the RSX -> AIR plans (guest-rsx.lisp's AIR section) both cover this one
 ;;;; reading; files.cmake loads this file before either pair, so the guest
 ;;;; side is written once.
 ;;;;
@@ -411,3 +411,259 @@
        (,put (+ at (+ (* 16 +rsx-vp-params+) 4)) branch)
        (,viewport g (+ at (* 16 (+ +rsx-vp-params+ 1))))))
 )
+
+;;; ---- the AIR host's lane and vector cover, and the emitter -------------------------------
+;;; The AIR host layer is loaded only in builds with AIR as a host, so these definitions exist only
+;;; there. The RSX -> SPIR-V pair (rsxspv.lisp) loads this file without them.
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (when (fboundp 'air-int-tiles)
+    (export '(rsx-air-tiles rsx-air-host rsx-air-plans print-rsxair-plans
+              *rsx-air-lanes* *rsx-air-vecs* rsx-air-lane-tiles rsx-air-lane-leaf-p
+              rsx-air-lane-host rsx-air-lane-plan rsx-air-lane-plan-value rsx-air-lane-uncovered
+              rsx-air-lane-body rsx-air-vec-cost rsx-air-vec-plan rsx-air-vec-value))
+
+    (defun rsx-air-tiles ()
+      "the AIR host layer's float tiles under *AIR-FENV* that the builder can write"
+      (remove-if-not (lambda (tile) (assoc (getf tile :op) *air-emit-ops* :test #'equal))
+                     (air-float-tiles *air-fenv*)))
+
+    (defun rsx-air-host ()
+      "the AIR host table for a float lane, as rsxspv.lisp's spv-float-host is for SPIR-V"
+      (list :tiles #'rsx-air-tiles
+            :leaf-p #'air-leaf-p
+            :cost #'air-tile-cost
+            :operand #'gpu-operand-value
+            :emitter #'air-emit-step))
+
+    ;; PLAN-SSA-KINDS is tile.lisp's, shared with the SX and SPU AIR pairs.
+
+    (defun rsx-air-plans ()
+      "for each RSX shader operation: (isa name cost ssa sources) with the SSA
+       plan over lane leaves (sources, integer constants), or cost nil
+       (LANE-TILINGS on the AIR float tiles)"
+      (let ((*tile-index* nil))
+        (loop for isa in *rsx-shader-isas*
+              append (let ((ts (lane-tilings (isa-insn-list isa) #'rsx-lane-map (rsx-air-host) :f32)))
+                       (mapcar (lambda (insn)
+                                 (let ((x (assoc insn ts)))
+                                   (if x
+                                       (destructuring-bind (i cost plan params sources) x
+                                         (declare (ignore i))
+                                         (list isa (insn-name insn) cost
+                                               (and cost (plan-ssa-kinds plan))
+                                               (mapcar #'cons params sources)))
+                                       (list isa (insn-name insn) nil nil nil))))
+                               (isa-insn-list isa))))))
+
+    (defun rsx-air-emit-plans ()
+      "the plan table with the guest sources in place of the tile params"
+      (mapcar (lambda (p)
+                (list (first p) (second p) (third p)
+                      (and (fourth p) (sublis (fifth p) (fourth p)))
+                      (fifth p)))
+              (rsx-air-plans)))
+
+    ;; ---- the lane and vector functions around an operation, with the AIR host -----------------
+
+    (defparameter *rsx-air-lanes* *rsx-lane-functions*
+      "the RSX lane functions covered by AIR operations")
+    (defparameter *rsx-air-vecs* *rsx-vec-functions*
+      "the RSX vector functions covered by AIR operations")
+
+    (defvar *rsx-air-lane-tiles* nil)
+
+    (defun rsx-air-lane-tiles ()
+      "the AIR float tiles under *AIR-FENV*, the integer tiles, and the bitcasts between a float
+       lane and its bits"
+      (or *rsx-air-lane-tiles*
+          (setq *rsx-air-lane-tiles*
+                (append (air-float-tiles *air-fenv*) (air-int-tiles)
+                        (remove nil (list (air-tile "bitcast" :u32 '(:f32) :lanes 1)
+                                          (air-tile "bitcast" :f32 '(:u32) :lanes 1)))))))
+
+    (defun rsx-air-lane-leaf-p (expr kind leaves)
+      "a lane variable as the float it is, a constant as either kind"
+      (or (and (eq kind :f32) (member expr leaves))
+          (and (member kind '(:f32 :u32)) (integerp expr))
+          (and (eq kind :bool) (member expr '(0 1)))))
+
+    (defun rsx-air-lane-host ()
+      "the host table of the AIR lane and vector passes"
+      (list :tiles #'rsx-air-lane-tiles :leaf-p #'rsx-air-lane-leaf-p :cost #'air-tile-cost
+            :operand #'gpu-operand-value :emitter #'air-emit-step))
+
+    (defun rsx-air-lane-body (name)
+      "-> the parameters and the body of lane function NAME, the lane functions it calls inlined and
+       float constants as their bits"
+      (rsx-lane-body name))
+
+    (defun rsx-air-lane-plan (name)
+      "-> cost and plan of lane function NAME: its body covered as a v4f32 lane under the AIR tiles,
+       its first parameter the lane, the others static"
+      (rsx-lane-plan name (rsx-air-lane-host)))
+
+    (defun rsx-air-lane-uncovered (plan &optional path)
+      "the static tests on the way to the first choice of PLAN with no cover, or nil"
+      (rsx-lane-uncovered plan path))
+
+    (defun rsx-air-lane-plan-value (plan bindings)
+      "PLAN's value on BINDINGS ((variable value) ...): each step the body of its AIR tile
+       semantics, a static test evaluated"
+      (rsx-lane-plan-value plan bindings (rsx-air-lane-tiles)))
+
+    (defun rsx-air-vec-cost (op)
+      "the AIR price of the vector plan's operations: a shuffle is a register permute (the SPIR-V
+       cost model's free OpVectorShuffle), a select the AIR cost model's select"
+      (ecase op (:shuffle 0)
+                (:select (air-tile-cost "select" :f32))))
+
+    (defun rsx-air-vec-plan (name)
+      "-> cost, plan and parameters of vector function NAME (DEFVEC) under the AIR tiles"
+      (rsx-vec-plan name (rsx-air-lane-host) #'rsx-air-vec-cost))
+
+    (defun rsx-air-vec-value (plan bindings)
+      "PLAN's value on BINDINGS ((variable value) ...): the vector operations by their meaning, a
+       lane plan by its AIR tiles' bodies, a static test evaluated"
+      (rsx-vec-value plan bindings #'rsx-air-lane-plan-value))
+
+    (defun print-rsxair-plans ()
+      "the covered operations, one a line, then the count"
+      (let ((ps (rsx-air-plans)) (*print-pretty* nil))
+        (dolist (p ps)
+          (when (third p)
+            (format t "~(~A ~A~) [~D]~{ ~S~}~%" (first p) (second p) (third p)
+                    (sublis (mapcar (lambda (s) (cons (car s) (list* (intern (string-downcase (symbol-name (car (cdr s)))) :keyword)
+                                                                    (cddr s))))
+                                    (fifth p))
+                            (fourth p)))))
+        (dolist (isa *rsx-shader-isas*)
+          (let ((mine (remove isa ps :key #'first :test-not #'eq)))
+            (format t "~(~A~): ~D operations, ~D covered by AIR operations; by hand:~{ ~(~A~)~}~%"
+                    isa (length mine) (count-if #'third mine)
+                    (mapcar #'second (remove-if #'third mine)))))))
+
+    ;; ---- the emitter --------------------------------------------------------------------------
+
+    (defun rsx-air-lane-const-form (x kind)
+      "the AIR vector constant of the 32-bit integer X at KIND"
+      (case kind
+        ((:f32 :u32 :bool) (air-v4-splat-form kind x))
+        (otherwise (error "rsxair: no lane constant of kind ~S" kind))))
+
+    (defun rsx-air-lane-plan-kind (plan)
+      "the result kind of a lane plan: its root operation's kind, or a branch's when it is static"
+      (case (car plan)
+        (:leaf :f32)
+        (:static (or (and (third plan) (rsx-air-lane-plan-kind (third plan)))
+                     (and (fourth plan) (rsx-air-lane-plan-kind (fourth plan)))
+                     :f32))
+        (:op (third plan))
+        (otherwise :f32)))
+
+    (defun rsx-air-lane-form (plan lane &optional (kind :f32))
+      "the AIR builder form for PLAN, a lane plan on the vector LANE producing KIND"
+      (labels ((emit (p k)
+                 (case (car p)
+                   (:leaf
+                    (let ((x (second p)))
+                      (cond ((eq x lane) x)
+                            ((integerp x) (rsx-air-lane-const-form x k))
+                            (t (error "rsxair: unknown lane leaf ~S" x)))))
+                   (:static
+                    (let ((then (third p)) (else (fourth p)))
+                      (unless (and then else)
+                        (error "rsxair: a static choice has an uncovered branch"))
+                      (list 'if (second p) (emit then k) (emit else k))))
+                   (:op
+                    (destructuring-bind (op rk okinds &rest subs) (cdr p)
+                      (let ((args (loop for s in subs for sub-kind in okinds
+                                        collect (emit s sub-kind))))
+                        (air-emit-step (list* '%v op rk okinds args) 'sh (air-lane-code rk 4)))))
+                   (otherwise (error "rsxair: unknown plan node ~S" p)))))
+        (emit plan kind)))
+
+    (defun rsx-air-vec-form (plan)
+      "the AIR builder form for PLAN, a vector plan of the RSX DEFVECs"
+      (labels ((form (p)
+                 (ecase (car p)
+                   (:vleaf (second p))
+                   (:vstatic
+                    (let ((then (third p))
+                          (else (fourth p)))
+                      (unless (and then else)
+                        (error "rsxair: a static vector choice has an uncovered branch"))
+                      (list 'if (second p) (form then) (form else))))
+                   (:shuffle
+                    (let ((value (form (second p))) (mask (third p)))
+                      `(let ((%v ,value) (%s ,mask))
+                         ,(air-v4-swizzle-form '%v '%s))))
+                   (:merge
+                    (let ((old (form (second p))) (new (form (third p))) (mask (fourth p)))
+                      `(let ((%o ,old) (%n ,new) (%m ,mask))
+                         ,(air-v4-merge-form '%o '%n '%m))))
+                   (:select
+                    (let ((cond (form (second p))) (new (form (third p))) (old (form (fourth p))))
+                      `(let ((%c ,cond) (%n ,new) (%o ,old))
+                         ,(air-v4-select-form '%c '%n '%o))))
+                   (:lanes
+                    (let* ((lplan (second p))
+                           (vplan (third p))
+                           (lane (fourth p))
+                           (kind (rsx-air-lane-plan-kind lplan)))
+                      (let ((vform (form vplan)))
+                        `(let ((,lane ,vform))
+                           ,(rsx-air-lane-form lplan lane kind))))))))
+        (form plan)))
+
+    (defmacro define-rsx-air-lanes ()
+      `(progn
+         ,@(mapcar (lambda (name)
+                     (multiple-value-bind (params body) (rsx-air-lane-body name)
+                       (declare (ignore body))
+                       (multiple-value-bind (cost plan) (rsx-air-lane-plan name)
+                         (unless cost (error "rsxair: no cover of lane function ~S" name))
+                         (let ((miss (rsx-air-lane-uncovered plan)))
+                           (when miss (error "rsxair: lane function ~S has no cover where ~S" name miss)))
+                         (let ((lane (first params)))
+                           `(defun ,(intern (format nil "RSXAIR-LANE-~A" (symbol-name name)) :isel) (sh ,@params)
+                              ,(format nil "~(~A~) on the v4f32 ~(~A~), as matched (cost ~D)" name lane cost)
+                              (declare (type u32 ,lane)
+                                       (type u8 ,@(rest params))
+                                       (ignorable ,@(rest params)))
+                              ,(rsx-air-lane-form plan lane :f32))))))
+                   *rsx-air-lanes*)))
+
+    (define-rsx-air-lanes)
+
+    (defmacro define-rsx-air-vecs ()
+      `(progn
+         ,@(mapcar (lambda (name)
+                     (multiple-value-bind (cost plan params) (rsx-air-vec-plan name)
+                       (unless cost (error "rsxair: no cover of vector function ~S" name))
+                       `(defun ,(intern (format nil "RSXAIR-VEC-~A" (symbol-name name)) :isel)
+                            (sh ,@(mapcar #'first params))
+                          ,(format nil "~(~A~) on v4f32 ids, as matched (cost ~D)" name cost)
+                          (declare ,@(mapcar (lambda (p)
+                                               `(type ,(if (eq (second p) 'vec4) 'u32 (second p)) ,(first p)))
+                                             params)
+                                   (ignorable ,@(mapcar #'first params)))
+                          ,(rsx-air-vec-form plan))))
+                   *rsx-air-vecs*)))
+
+    (define-rsx-air-vecs)
+
+    (defun rsx-air-source (form)
+      "the form that reads source FORM from the SOURCES array; a constant leaf is a v4f32 constant"
+      (cond
+        ((integerp form) (air-v4-splat-form :f32 form))
+        ((and (consp form)
+              (member (symbol-name (car form)) '("VP-SRC" "FP-SRC" "VP-SRCX" "FP-SRCX") :test #'string=))
+         (let ((k (second form)))
+           (if (member (symbol-name (car form)) '("VP-SRCX" "FP-SRCX") :test #'string=)
+               (air-v4-swizzle-form `(aref sources ,k) 0)
+               `(aref sources ,k))))
+        (t 0)))
+
+    (define-air-emitter rsxair-plan rsx-air-emit-plans (isa name cost ssa sources)
+      :params (sh plan sources) :kind plan :source rsx-air-source)))

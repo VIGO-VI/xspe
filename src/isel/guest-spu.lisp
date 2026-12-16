@@ -3,7 +3,7 @@
 ;;;;
 ;;;; An SPU instruction whose semantics is a 32-bit lane map (VMAP) is read
 ;;;; here as lane variables and a lane body over its operands. The SPU -> SPIR-V
-;;;; pair (spuspv.lisp) and the SPU -> AIR pair (spuair.lisp) both cover this
+;;;; pair (spuspv.lisp) and the SPU -> AIR cover (guest-spu.lisp's AIR section) both cover this
 ;;;; one reading; files.cmake loads this file before either pair, and before
 ;;;; the SPU host layer, so the reading is written once.
 ;;;;
@@ -35,3 +35,68 @@
      (LANE-MAP of its one write, the FPSCR's apart), or nil"
     (let ((v (lane-write (spu-lane-map-body insn))))
       (and v (lane-map v (mapcar (lambda (f) (cons (first f) (third f))) (insn-fields insn)))))))
+
+;;; ---- the AIR host's lane cover -------------------------------------------------------------
+;;; The AIR host layer is loaded only in builds with AIR as a host, so these definitions exist only
+;;; there. The SPU -> SPIR-V pair (spuspv.lisp) loads this file without them.
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (when (fboundp 'air-int-tiles)
+    (export '(spu-air-tiles spu-air-host spu-air-tilings print-spu-air-tilings
+              prove-spu-air print-spu-air-proofs))
+
+    (defun spu-air-tiles (&optional (lanes 4))
+      "the AIR host's integer and boolean tiles at LANES that the builder can write"
+      (remove-if-not (lambda (tile) (assoc (getf tile :op) *air-emit-ops* :test #'equal))
+                     (air-int-tiles lanes)))
+
+    (defun spu-air-host (&optional (lanes 4))
+      "the AIR host table for a lane of words, as spv.lisp's :spv-int is for SPIR-V"
+      (list :tiles (lambda () (spu-air-tiles lanes))
+            :leaf-p #'air-leaf-p
+            :cost #'air-tile-cost
+            :operand #'gpu-operand-value
+            :emitter #'air-emit-step))
+
+    (defun spu-air-tilings (&optional (lanes 4))
+      "for each SPU 32-bit lane map: (name cost ssa plan), cost nil when the AIR
+       tiles cover none (LANE-TILINGS), its lane variables back to the guest
+       operands"
+      (mapcar (lambda (x)
+                (destructuring-bind (insn cost plan params args) x
+                  (let ((back (mapcar #'cons params args)))
+                    (list (insn-name insn) cost (sublis back (and cost (plan-ssa-kinds plan)))
+                          (and cost (sublis-leaves back plan))))))
+              (lane-tilings (isa-insn-list 'isa.spu::spu) #'spu-lane-map (spu-air-host lanes) :u32)))
+
+    (defun print-spu-air-tilings ()
+      "the AIR coverings, one a line, then the count and the declared gaps"
+      (let ((ts (spu-air-tilings)) (*print-pretty* nil))
+        (dolist (x ts)
+          (when (second x)
+            (format t "~(~A~) [~D]~{ ~S~}~%" (first x) (second x) (third x))))
+        (format t "spu -> air: ~D 32-bit lane maps, ~D covered by AIR operations~%"
+                (length ts) (count-if #'second ts))
+        (format t "not covered:~{ ~(~A~)~}~%" (mapcar #'first (remove-if #'second ts)))))
+
+    (defun prove-spu-air ()
+      "((name status microseconds) ...) for every SPU lane covering by AIR"
+      (loop for (name cost ssa plan) in (spu-air-tilings)
+            when plan
+              collect (multiple-value-bind (r us)
+                          (timed
+                            (multiple-value-bind (params body args)
+                                (spu-lane-map (find-insn 'isa.spu::spu name))
+                              (let ((host (catch 'unprovable
+                                            (host-plan-expr (leaves-back plan (mapcar #'cons args params))
+                                                            (spu-air-host)))))
+                                (if (eq (car host) :unsupported)
+                                    host
+                                    (prove-same `(wrap 32 ,body) `(wrap 32 ,host)
+                                                :fields (mapcar (lambda (p) (cons p 32)) params))))))
+                        (list name r us))))
+
+    (defun print-spu-air-proofs ()
+      (prove-report "spu -> air" (prove-spu-air)))
+
+    (define-air-emitter spuair-plan spu-air-tilings (name cost ssa plan))))

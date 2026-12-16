@@ -13,11 +13,16 @@
 set(XSPE_REC_PAIR_MODELS_mipsx86 vr4300 r5900 r3000a allegrex)
 set(XSPE_REC_PAIR_MODELS_mipsi386 vr4300 r3000a)
 set(XSPE_REC_PAIR_MODELS_m68kx86 m68000)
+# The identity pairs, a guest recompiled on its own ISA: no <guest><host>m.lisp, since the
+# register map and the guest's glue are the ISA's own (src/rec/<guest>.lisp, taken only on
+# that host by REC-HOST-KEY, regmap.lisp). A pair here still needs the guest's glue file.
+set(XSPE_REC_IDENTITY_PAIRS a64a64)
 function(xspe_rec_pairs out recdir host cpu)
     set(pairs)
     foreach(guest ${ARGN})
         if(EXISTS ${recdir}/${guest}${host}m.lisp
-                OR (EXISTS ${recdir}/../isel/${guest}${host}.lisp AND EXISTS ${recdir}/guest.lisp))
+                OR (EXISTS ${recdir}/../isel/${guest}${host}.lisp AND EXISTS ${recdir}/guest.lisp)
+                OR (${guest}${host} IN_LIST XSPE_REC_IDENTITY_PAIRS AND EXISTS ${recdir}/${guest}.lisp))
             if(NOT DEFINED XSPE_REC_PAIR_MODELS_${guest}${host} OR cpu IN_LIST XSPE_REC_PAIR_MODELS_${guest}${host})
                 list(APPEND pairs ${guest}${host})
             endif()

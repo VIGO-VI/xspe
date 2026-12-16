@@ -3372,13 +3372,20 @@ uint32_t CTIL_N(host_code_run_spu)(uint32_t entry, void *cpu)
 	return CTIL_N(host_code_run)(entry, cpu);
 }
 
+#if CTIL_SOFT_ALIAS
+static int alias_use_soft(void);
+#endif
+
 /* the wide space's base for a block's membase (define-rec-wide-space, src/rec/space.lisp): a block reads the
- * space at [membase + address], so the space must be reserved and its pages the host's own (no 4 KiB
- * software page table of aliases, which only wmem_at reads) */
+ * space at [membase + address], so the space must be reserved and its pages the host's own. The software page
+ * table of aliases (which only wmem_at reads) is used when the host's pages are larger than the guest's 4 KiB
+ * (ALIAS_USE_SOFT); on 4 KiB pages an alias is the same page at both addresses, mapped at the base, so a block
+ * reads it. */
 static uint8_t *code_wide_base(const char *who)
 {
 #if CTIL_SOFT_ALIAS
-	CTIL_N(trap)("recompiled code reads the wide space at its base, which a host of soft aliases (CTIL_SOFT_ALIAS) cannot give", who);
+	if (alias_use_soft())
+		CTIL_N(trap)("recompiled code reads the wide space at its base, which a host of soft aliases (CTIL_SOFT_ALIAS) cannot give", who);
 #endif
 	if (!CTIL_N(wmem))
 		CTIL_N(trap)("a block of the wide space run before host_wmem_reserve", who);

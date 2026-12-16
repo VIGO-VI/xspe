@@ -1,0 +1,118 @@
+a64 tiles: 113
+add-addsub-imm-32 [1] (%1 add-addsub-imm-32 (reg rn) sh imm12) verified 50/50
+add-addsub-imm-64 [1] (%1 add-addsub-imm-64 (reg rn) sh imm12) verified 50/50
+sub-addsub-imm-32 [1] (%1 sub-addsub-imm-32 (reg rn) sh imm12) verified 50/50
+sub-addsub-imm-64 [1] (%1 sub-addsub-imm-64 (reg rn) sh imm12) verified 50/50
+add-addsub-shift-32 [2] (%1 add-addsub-shift-32 (reg rm) (reg rn) shift imm6) when (/= rm 31) (/= rn 31) (/= rd 31) verified 25/50
+add-addsub-shift-64 [2] (%1 add-addsub-shift-64 (reg rm) (reg rn) shift imm6) when (/= rm 31) (/= rn 31) (/= rd 31) verified 50/50
+sub-addsub-shift-32 [2] (%1 sub-addsub-shift-32 (reg rm) (reg rn) shift imm6) when (/= rm 31) (/= rn 31) (/= rd 31) verified 27/50
+sub-addsub-shift-64 [2] (%1 sub-addsub-shift-64 (reg rm) (reg rn) shift imm6) when (/= rm 31) (/= rn 31) (/= rd 31) verified 50/50
+add-addsub-ext-32 [2] (%1 add-addsub-ext-32 (reg rm) (reg rn) option imm3) when (/= rm 31) verified 25/50
+add-addsub-ext-64 [2] (%1 add-addsub-ext-64 (reg rm) (reg rn) option imm3) when (/= rm 31) verified 25/50
+sub-addsub-ext-32 [2] (%1 sub-addsub-ext-32 (reg rm) (reg rn) option imm3) when (/= rm 31) verified 25/50
+sub-addsub-ext-64 [2] (%1 sub-addsub-ext-64 (reg rm) (reg rn) option imm3) when (/= rm 31) verified 25/50
+and-log-imm-32 [2] (%1 and-log-imm-32 (reg rn) n immr imms) when (/= rn 31) verified 40/50
+and-log-imm-64 [2] (%1 and-log-imm-64 (reg rn) n immr imms) when (/= rn 31) verified 41/50
+orr-log-imm-32 [2] (%1 orr-log-imm-32 (reg rn) n immr imms) when (/= rn 31) verified 40/50
+orr-log-imm-64 [2] (%1 orr-log-imm-64 (reg rn) n immr imms) when (/= rn 31) verified 41/50
+eor-log-imm-32 [2] (%1 eor-log-imm-32 (reg rn) n immr imms) when (/= rn 31) verified 40/50
+eor-log-imm-64 [2] (%1 eor-log-imm-64 (reg rn) n immr imms) when (/= rn 31) verified 42/50
+and-log-shift-32 [2] (%1 and-log-shift-32 (reg rm) (reg rn) shift imm6) when (/= rm 31) (/= rn 31) (/= rd 31) verified 23/50
+and-log-shift-64 [1] (%1 and-log-shift-64 (reg rm) (reg rn) shift imm6) when (/= rm 31) (/= rn 31) (/= rd 31) verified 50/50
+orr-log-shift-32 [2] (%1 orr-log-shift-32 (reg rm) (reg rn) shift imm6) when (/= rm 31) (/= rn 31) (/= rd 31) verified 25/50
+orr-log-shift-64 [1] (%1 orr-log-shift-64 (reg rm) (reg rn) shift imm6) when (/= rm 31) (/= rn 31) (/= rd 31) verified 50/50
+eor-log-shift-32 [2] (%1 eor-log-shift-32 (reg rm) (reg rn) shift imm6) when (/= rm 31) (/= rn 31) (/= rd 31) verified 27/50
+eor-log-shift-64 [1] (%1 eor-log-shift-64 (reg rm) (reg rn) shift imm6) when (/= rm 31) (/= rn 31) (/= rd 31) verified 50/50
+bic-log-shift-32 [2] (%1 bic-log-shift-32 (reg rm) (reg rn) shift imm6) when (/= rm 31) (/= rn 31) (/= rd 31) verified 29/50
+bic-log-shift-64 [1] (%1 bic-log-shift-64 (reg rm) (reg rn) shift imm6) when (/= rm 31) (/= rn 31) (/= rd 31) verified 50/50
+orn-log-shift-32 [2] (%1 orn-log-shift-32 (reg rm) (reg rn) shift imm6) when (/= rm 31) (/= rn 31) (/= rd 31) verified 27/50
+orn-log-shift-64 [1] (%1 orn-log-shift-64 (reg rm) (reg rn) shift imm6) when (/= rm 31) (/= rn 31) (/= rd 31) verified 50/50
+eon-32 [2] (%1 eon-32 (reg rm) (reg rn) shift imm6) when (/= rm 31) (/= rn 31) (/= rd 31) verified 25/50
+eon-64 [1] (%1 eon-64 (reg rm) (reg rn) shift imm6) when (/= rm 31) (/= rn 31) (/= rd 31) verified 50/50
+lslv-32 [1] (%1 lslv-32 (reg rm) (reg rn)) when (/= rm 31) (/= rn 31) (/= rd 31) verified 50/50
+lslv-64 [1] (%1 lslv-64 (reg rm) (reg rn)) when (/= rm 31) (/= rn 31) (/= rd 31) verified 50/50
+lsrv-32 [1] (%1 lsrv-32 (reg rm) (reg rn)) when (/= rm 31) (/= rn 31) (/= rd 31) verified 50/50
+lsrv-64 [1] (%1 lsrv-64 (reg rm) (reg rn)) when (/= rm 31) (/= rn 31) (/= rd 31) verified 50/50
+asrv-32 [1] (%1 asrv-32 (reg rm) (reg rn)) when (/= rm 31) (/= rn 31) (/= rd 31) verified 50/50
+asrv-64 [1] (%1 asrv-64 (reg rm) (reg rn)) when (/= rm 31) (/= rn 31) (/= rd 31) verified 50/50
+rorv-32 [1] (%1 rorv-32 (reg rm) (reg rn)) when (/= rm 31) (/= rn 31) (/= rd 31) verified 50/50
+rorv-64 [1] (%1 rorv-64 (reg rm) (reg rn)) when (/= rm 31) (/= rn 31) (/= rd 31) verified 50/50
+cls-int-32 [1] (%1 cls-int-32 (reg rn)) when (/= rn 31) (/= rd 31) verified 50/50
+cls-int-64 [1] (%1 cls-int-64 (reg rn)) when (/= rn 31) (/= rd 31) verified 50/50
+clz-int-32 [1] (%1 clz-int-32 (reg rn)) when (/= rn 31) (/= rd 31) verified 50/50
+clz-int-64 [1] (%1 clz-int-64 (reg rn)) when (/= rn 31) (/= rd 31) verified 50/50
+rbit-int-32 [1] (%1 rbit-int-32 (reg rn)) when (/= rn 31) (/= rd 31) verified 50/50
+rbit-int-64 [1] (%1 rbit-int-64 (reg rn)) when (/= rn 31) (/= rd 31) verified 50/50
+rev-32 [2] (%1 rev-32 (reg rn)) when (/= rn 31) (/= rd 31) unverified (the body reads the instruction word)
+rev-64 [1] (%1 rev-64 (reg rn)) when (/= rn 31) (/= rd 31) verified 50/50
+rev16-int-32 [1] (%1 rev16-int-32 (reg rn)) when (/= rn 31) (/= rd 31) verified 50/50
+rev16-int-64 [1] (%1 rev16-int-64 (reg rn)) when (/= rn 31) (/= rd 31) verified 50/50
+rev32-int [1] (%1 rev32-int (reg rn)) when (/= rn 31) (/= rd 31) verified 50/50
+movz-32 [2] (%1 movz-32 hw imm16) when (/= rd 31) verified 25/50
+movz-64 [1] (%1 movz-64 hw imm16) when (/= rd 31) verified 50/50
+movn-32 [2] (%1 movn-32 hw imm16) when (/= rd 31) verified 25/50
+movn-64 [1] (%1 movn-64 hw imm16) when (/= rd 31) verified 50/50
+movk-32 [2] (%1 movk-32 (reg rd) hw imm16) when (/= rd 31) verified 25/50
+movk-64 [1] (%1 movk-64 (reg rd) hw imm16) when (/= rd 31) verified 50/50
+sbfm-32 [2] (%1 sbfm-32 (reg rn) n immr imms) when (/= rn 31) (/= rd 31) verified 10/50
+bfm-32 [2] (%1 bfm-32 (reg rn) (reg rd) n immr imms) when (/= rn 31) (/= rd 31) verified 9/50
+ubfm-32 [2] (%1 ubfm-32 (reg rn) n immr imms) when (/= rn 31) (/= rd 31) verified 10/50
+extr-32 [2] (%1 extr-32 (reg rm) (reg rn) imms) when (/= rm 31) (/= rn 31) (/= rd 31) verified 24/50
+madd-32 [1] (%1 madd-32 (reg rm) (reg ra) (reg rn)) when (/= rm 31) (/= ra 31) (/= rn 31) (/= rd 31) verified 50/50
+madd-64 [1] (%1 madd-64 (reg rm) (reg ra) (reg rn)) when (/= rm 31) (/= ra 31) (/= rn 31) (/= rd 31) verified 50/50
+msub-32 [1] (%1 msub-32 (reg rm) (reg ra) (reg rn)) when (/= rm 31) (/= ra 31) (/= rn 31) (/= rd 31) verified 50/50
+msub-64 [1] (%1 msub-64 (reg rm) (reg ra) (reg rn)) when (/= rm 31) (/= ra 31) (/= rn 31) (/= rd 31) verified 50/50
+smaddl [1] (%1 smaddl (reg rm) (reg ra) (reg rn)) when (/= rm 31) (/= ra 31) (/= rn 31) (/= rd 31) verified 50/50
+umaddl [1] (%1 umaddl (reg rm) (reg ra) (reg rn)) when (/= rm 31) (/= ra 31) (/= rn 31) (/= rd 31) verified 50/50
+smsubl [1] (%1 smsubl (reg rm) (reg ra) (reg rn)) when (/= rm 31) (/= ra 31) (/= rn 31) (/= rd 31) verified 50/50
+umsubl [1] (%1 umsubl (reg rm) (reg ra) (reg rn)) when (/= rm 31) (/= ra 31) (/= rn 31) (/= rd 31) verified 50/50
+smulh [1] (%1 smulh (reg rm) (reg rn)) when (/= rm 31) (/= rn 31) (/= rd 31) verified 50/50
+umulh [1] (%1 umulh (reg rm) (reg rn)) when (/= rm 31) (/= rn 31) (/= rd 31) verified 50/50
+sdiv-32 [1] (%1 sdiv-32 (reg rm) (reg rn)) when (/= rm 31) (/= rn 31) (/= rd 31) verified 50/50
+sdiv-64 [1] (%1 sdiv-64 (reg rm) (reg rn)) when (/= rm 31) (/= rn 31) (/= rd 31) verified 50/50
+udiv-32 [1] (%1 udiv-32 (reg rm) (reg rn)) when (/= rm 31) (/= rn 31) (/= rd 31) verified 50/50
+udiv-64 [1] (%1 udiv-64 (reg rm) (reg rn)) when (/= rm 31) (/= rn 31) (/= rd 31) verified 50/50
+ldr-32-uimm [1] (%1 ldr-32-uimm (reg rn) imm12) when (/= rt 31) verified 50/50
+ldr-32-unscaled [1] (%1 ldr-32-unscaled (reg rn) imm9) when (/= rt 31) verified 50/50
+ldr-32-unpriv [1] (%1 ldr-32-unscaled (reg rn) imm9) when (/= rt 31) verified 50/50
+ldr-32-reg [2] (%1 ldr-32-reg (reg rm) (reg rn) option s) when (/= rm 31) (/= rt 31) verified 26/50
+ldr-64-uimm [1] (%1 ldr-64-uimm (reg rn) imm12) when (/= rt 31) verified 50/50
+ldr-64-unscaled [1] (%1 ldr-64-unscaled (reg rn) imm9) when (/= rt 31) verified 50/50
+ldr-64-unpriv [1] (%1 ldr-64-unscaled (reg rn) imm9) when (/= rt 31) verified 50/50
+ldr-64-reg [2] (%1 ldr-64-reg (reg rm) (reg rn) option s) when (/= rm 31) (/= rt 31) verified 26/50
+ldrb-uimm [1] (%1 ldrb-uimm (reg rn) imm12) when (/= rt 31) verified 50/50
+ldrb-unscaled [1] (%1 ldrb-unscaled (reg rn) imm9) when (/= rt 31) verified 50/50
+ldrb-unpriv [1] (%1 ldrb-unscaled (reg rn) imm9) when (/= rt 31) verified 50/50
+ldrb-reg [2] (%1 ldrb-reg (reg rm) (reg rn) option s) when (/= rm 31) (/= rt 31) verified 25/50
+ldrh-uimm [1] (%1 ldrh-uimm (reg rn) imm12) when (/= rt 31) verified 50/50
+ldrh-unscaled [1] (%1 ldrh-unscaled (reg rn) imm9) when (/= rt 31) verified 50/50
+ldrh-unpriv [1] (%1 ldrh-unscaled (reg rn) imm9) when (/= rt 31) verified 50/50
+ldrh-reg [2] (%1 ldrh-reg (reg rm) (reg rn) option s) when (/= rm 31) (/= rt 31) verified 25/50
+ldrsb-64-uimm [1] (%1 ldrsb-64-uimm (reg rn) imm12) when (/= rt 31) verified 50/50
+ldrsb-64-unscaled [1] (%1 ldrsb-64-unscaled (reg rn) imm9) when (/= rt 31) verified 50/50
+ldrsb-64-unpriv [1] (%1 ldrsb-64-unscaled (reg rn) imm9) when (/= rt 31) verified 50/50
+ldrsb-64-reg [2] (%1 ldrsb-64-reg (reg rm) (reg rn) option s) when (/= rm 31) (/= rt 31) verified 25/50
+ldrsb-32-uimm [1] (%1 ldrsb-32-uimm (reg rn) imm12) when (/= rt 31) verified 50/50
+ldrsb-32-unscaled [1] (%1 ldrsb-32-unscaled (reg rn) imm9) when (/= rt 31) verified 50/50
+ldrsb-32-unpriv [1] (%1 ldrsb-32-unscaled (reg rn) imm9) when (/= rt 31) verified 50/50
+ldrsb-32-reg [2] (%1 ldrsb-32-reg (reg rm) (reg rn) option s) when (/= rm 31) (/= rt 31) verified 25/50
+ldrsh-64-uimm [1] (%1 ldrsh-64-uimm (reg rn) imm12) when (/= rt 31) verified 50/50
+ldrsh-64-unscaled [1] (%1 ldrsh-64-unscaled (reg rn) imm9) when (/= rt 31) verified 50/50
+ldrsh-64-unpriv [1] (%1 ldrsh-64-unscaled (reg rn) imm9) when (/= rt 31) verified 50/50
+ldrsh-64-reg [2] (%1 ldrsh-64-reg (reg rm) (reg rn) option s) when (/= rm 31) (/= rt 31) verified 25/50
+ldrsh-32-uimm [1] (%1 ldrsh-32-uimm (reg rn) imm12) when (/= rt 31) verified 50/50
+ldrsh-32-unscaled [1] (%1 ldrsh-32-unscaled (reg rn) imm9) when (/= rt 31) verified 50/50
+ldrsh-32-unpriv [1] (%1 ldrsh-32-unscaled (reg rn) imm9) when (/= rt 31) verified 50/50
+ldrsh-32-reg [2] (%1 ldrsh-32-reg (reg rm) (reg rn) option s) when (/= rm 31) (/= rt 31) verified 25/50
+ldrsw-uimm [1] (%1 ldrsw-uimm (reg rn) imm12) when (/= rt 31) verified 50/50
+ldrsw-unscaled [1] (%1 ldrsw-unscaled (reg rn) imm9) when (/= rt 31) verified 50/50
+ldrsw-unpriv [1] (%1 ldrsw-unscaled (reg rn) imm9) when (/= rt 31) verified 50/50
+ldrsw-reg [2] (%1 ldrsw-reg (reg rm) (reg rn) option s) when (/= rm 31) (/= rt 31) verified 26/50
+ldar-32 [1] (%1 ldar-32 (reg rn)) when (/= rt 31) verified 50/50
+ldar-64 [1] (%1 ldar-64 (reg rn)) when (/= rt 31) verified 50/50
+ldarb [1] (%1 ldarb (reg rn)) when (/= rt 31) verified 50/50
+ldarh [1] (%1 ldarh (reg rn)) when (/= rt 31) verified 50/50
+a64: 117 instructions with one GPR result or a store, 113 covered, 1 unverified
+not covered: sbfm-64 bfm-64 ubfm-64 extr-64
+no result to cover (control flow...): adds-addsub-imm-32 adds-addsub-imm-64 subs-addsub-imm-32 subs-addsub-imm-64 adds-addsub-shift-32 adds-addsub-shift-64 subs-addsub-shift-32 subs-addsub-shift-64 adds-addsub-ext-32 adds-addsub-ext-64 subs-addsub-ext-32 subs-addsub-ext-64 ands-log-imm-32 ands-log-imm-64 ands-log-shift-32 ands-log-shift-64 bics-32 bics-64 adc-32 adc-64 adcs-32 adcs-64 sbc-32 sbc-64 sbcs-32 sbcs-64 udf-perm-undef csel-32 csel-64 csinc-32 csinc-64 csinv-32 csinv-64 csneg-32 csneg-64 ccmp-reg-32 ccmp-reg-64 ccmn-reg-32 ccmn-reg-64 ccmp-imm-32 ccmp-imm-64 ccmn-imm-32 ccmn-imm-64 b-uncond bl br blr ret b-cond cbz-32 cbz-64 cbnz-32 cbnz-64 tbz tbnz adr adrp ldr-32-post ldr-32-pre ldr-64-post ldr-64-pre str-32-post str-32-pre str-32-uimm str-32-unscaled str-32-unpriv str-32-reg str-64-post str-64-pre str-64-uimm str-64-unscaled str-64-unpriv str-64-reg ldrb-post ldrb-pre ldrh-post ldrh-pre strb-post strb-pre strb-uimm strb-unscaled strb-unpriv strb-reg strh-post strh-pre strh-uimm strh-unscaled strh-unpriv strh-reg ldrsb-64-post ldrsb-64-pre ldrsb-32-post ldrsb-32-pre ldrsh-64-post ldrsh-64-pre ldrsh-32-post ldrsh-32-pre ldrsw-post ldrsw-pre prfm-imm prfm-reg prfm-lit prfum ldr-lit-32 ldr-lit-64 ldrsw-lit ldp-32-post ldp-32-pre ldp-32-off ldp-64-post ldp-64-pre ldp-64-off stp-32-post stp-32-pre stp-32-off stp-64-post stp-64-pre stp-64-off ldpsw-post ldpsw-pre ldpsw-off ldnp-32 ldnp-64 stnp-32 stnp-64 stlr-32 stlr-64 stlrb stlrh ldxr-32 ldxr-64 ldxrb ldxrh ldaxr-32 ldaxr-64 ldaxrb ldaxrh stxr-32 stxr-64 stxrb stxrh stlxr-32 stlxr-64 stlxrb stlxrh ldxp-32 ldxp-64 ldaxp-32 ldaxp-64 stxp-32 stxp-64 stlxp-32 stlxp-64 clrex svc brk hlt mrs msr-reg sys sysl hint dmb dsb isb fmov-float fabs-float fneg-float fsqrt-float fadd-float fsub-float fmul-float fnmul-float fdiv-float fmax-float fmin-float fmaxnm-float fminnm-float fmadd-float fmsub-float fnmadd-float fnmsub-float fcmp-float-reg fcmp-float-zero fcmpe-float-reg fcmpe-float-zero fccmp-float fccmpe-float fcsel-float fmov-float-imm fcvt-float frintn-float frinta-float frintp-float frintm-float frintz-float frintx-float frinti-float fcvtns-float-32 fcvtns-float-64 fcvtnu-float-32 fcvtnu-float-64 fcvtas-float-32 fcvtas-float-64 fcvtau-float-32 fcvtau-float-64 fcvtps-float-32 fcvtps-float-64 fcvtpu-float-32 fcvtpu-float-64 fcvtms-float-32 fcvtms-float-64 fcvtmu-float-32 fcvtmu-float-64 fcvtzs-float-int-32 fcvtzs-float-int-64 fcvtzu-float-int-32 fcvtzu-float-int-64 scvtf-float-int-32 scvtf-float-int-64 ucvtf-float-int-32 ucvtf-float-int-64 fcvtzs-float-fix-32 fcvtzs-float-fix-64 fcvtzu-float-fix-32 fcvtzu-float-fix-64 scvtf-float-fix-32 scvtf-float-fix-64 ucvtf-float-fix-32 ucvtf-float-fix-64 fmov-float-gen-w2s fmov-float-gen-s2w fmov-float-gen-x2d fmov-float-gen-d2x fmov-float-gen-x2top fmov-float-gen-top2x ldr-v-bhsd-post ldr-v-bhsd-pre ldr-v-bhsd-uimm ldr-v-bhsd-unscaled ldr-v-bhsd-reg ldr-v-q-post ldr-v-q-pre ldr-v-q-uimm ldr-v-q-unscaled ldr-v-q-reg str-v-bhsd-post str-v-bhsd-pre str-v-bhsd-uimm str-v-bhsd-unscaled str-v-bhsd-reg str-v-q-post str-v-q-pre str-v-q-uimm str-v-q-unscaled str-v-q-reg ldp-fpsimd ldp-fpsimd-pre-idx ldp-fpsimd-simdfp-offset ldnp-fpsimd stp-fpsimd stp-fpsimd-pre-idx stp-fpsimd-simdfp-offset stnp-fpsimd ldr-lit-fpsimd ld1-mult1 ld1-mult1-post ld1-mult2 ld1-mult2-post ld1-mult3 ld1-mult3-post ld1-mult4 ld1-mult4-post ld2-advsimd-mult ld2-advsimd-mult-post-inc ld3-advsimd-mult ld3-advsimd-mult-post-inc ld4-advsimd-mult ld4-advsimd-mult-post-inc st1-mult1 st1-mult1-post st1-mult2 st1-mult2-post st1-mult3 st1-mult3-post st1-mult4 st1-mult4-post st2-advsimd-mult st2-advsimd-mult-post-inc st3-advsimd-mult st3-advsimd-mult-post-inc st4-advsimd-mult st4-advsimd-mult-post-inc ld1-sngl-b ld1-sngl-b-post ld1-sngl-h ld1-sngl-h-post ld1-sngl-s ld1-sngl-s-post ld2-sngl-b ld2-sngl-b-post ld2-sngl-h ld2-sngl-h-post ld2-sngl-s ld2-sngl-s-post ld3-sngl-b ld3-sngl-b-post ld3-sngl-h ld3-sngl-h-post ld3-sngl-s ld3-sngl-s-post ld4-sngl-b ld4-sngl-b-post ld4-sngl-h ld4-sngl-h-post ld4-sngl-s ld4-sngl-s-post st1-sngl-b st1-sngl-b-post st1-sngl-h st1-sngl-h-post st1-sngl-s st1-sngl-s-post st2-sngl-b st2-sngl-b-post st2-sngl-h st2-sngl-h-post st2-sngl-s st2-sngl-s-post st3-sngl-b st3-sngl-b-post st3-sngl-h st3-sngl-h-post st3-sngl-s st3-sngl-s-post st4-sngl-b st4-sngl-b-post st4-sngl-h st4-sngl-h-post st4-sngl-s st4-sngl-s-post ld1r-advsimd ld1r-advsimd-post-inc ld2r-advsimd ld2r-advsimd-post-inc ld3r-advsimd ld3r-advsimd-post-inc ld4r-advsimd ld4r-advsimd-post-inc add-advsimd add-advsimd-single-simd sub-advsimd sub-advsimd-single-simd shadd-advsimd uhadd-advsimd srhadd-advsimd urhadd-advsimd shsub-advsimd uhsub-advsimd sqadd-advsimd sqadd-advsimd-saturating-simd uqadd-advsimd uqadd-advsimd-saturating-simd sqsub-advsimd sqsub-advsimd-saturating-simd uqsub-advsimd uqsub-advsimd-saturating-simd suqadd-advsimd suqadd-advsimd-saturating-simd usqadd-advsimd usqadd-advsimd-saturating-simd cmgt-advsimd-reg cmgt-advsimd-reg-int-simd cmge-advsimd-reg cmge-advsimd-reg-int-simd cmhi-advsimd cmhi-advsimd-int-simd cmhs-advsimd cmhs-advsimd-int-simd cmeq-advsimd-reg cmeq-advsimd-reg-bitwise-simd cmtst-advsimd cmtst-advsimd-bitwise-simd cmgt-advsimd-zero cmgt-advsimd-zero-bulk-simd cmge-advsimd-zero cmge-advsimd-zero-bulk-simd cmeq-advsimd-zero cmeq-advsimd-zero-bulk-simd cmle-advsimd cmle-advsimd-bulk-simd cmlt-advsimd cmlt-advsimd-lessthan-simd smax-advsimd smin-advsimd umax-advsimd umin-advsimd sabd-advsimd uabd-advsimd saba-advsimd uaba-advsimd mla-advsimd-vec mls-advsimd-vec mul-advsimd-vec pmul-advsimd sqdmulh-advsimd-vec sqdmulh-advsimd-vec-doubling-simd sqrdmulh-advsimd-vec sqrdmulh-advsimd-vec-doubling-simd addp-advsimd-vec smaxp-advsimd sminp-advsimd umaxp-advsimd uminp-advsimd addp-advsimd-pair saddlp-advsimd uaddlp-advsimd sadalp-advsimd uadalp-advsimd addv-advsimd saddlv-advsimd uaddlv-advsimd smaxv-advsimd sminv-advsimd umaxv-advsimd uminv-advsimd abs-advsimd abs-advsimd-int-simd neg-advsimd neg-advsimd-int-simd sqabs-advsimd sqabs-advsimd-sat-simd sqneg-advsimd sqneg-advsimd-sat-simd cls-advsimd clz-advsimd cnt-advsimd not-advsimd rbit-advsimd rev16-advsimd rev32-advsimd rev64-advsimd urecpe-advsimd ursqrte-advsimd and-advsimd bic-advsimd-reg orr-advsimd-reg orn-advsimd eor-advsimd bsl-advsimd bit-advsimd bif-advsimd saddl-advsimd uaddl-advsimd ssubl-advsimd usubl-advsimd saddw-advsimd uaddw-advsimd ssubw-advsimd usubw-advsimd sabdl-advsimd uabdl-advsimd sabal-advsimd uabal-advsimd smull-advsimd-vec umull-advsimd-vec smlal-advsimd-vec umlal-advsimd-vec smlsl-advsimd-vec umlsl-advsimd-vec sqdmull-advsimd-vec sqdmull-advsimd-vec-double-simd sqdmlal-advsimd-vec sqdmlal-advsimd-vec-dmacc-simd sqdmlsl-advsimd-vec sqdmlsl-advsimd-vec-dmacc-simd pmull-advsimd addhn-advsimd raddhn-advsimd subhn-advsimd rsubhn-advsimd mul-advsimd-elt mla-advsimd-elt mls-advsimd-elt smull-advsimd-elt umull-advsimd-elt smlal-advsimd-elt umlal-advsimd-elt smlsl-advsimd-elt umlsl-advsimd-elt sqdmull-advsimd-elt sqdmull-advsimd-elt-double-simd sqdmlal-advsimd-elt sqdmlal-advsimd-elt-double-simd sqdmlsl-advsimd-elt sqdmlsl-advsimd-elt-double-simd sqdmulh-advsimd-elt sqdmulh-advsimd-elt-high-simd sqrdmulh-advsimd-elt sqrdmulh-advsimd-elt-high-simd sshr-advsimd sshr-advsimd-right-simd ushr-advsimd ushr-advsimd-right-simd srshr-advsimd srshr-advsimd-right-simd urshr-advsimd urshr-advsimd-right-simd ssra-advsimd ssra-advsimd-right-simd usra-advsimd usra-advsimd-right-simd srsra-advsimd srsra-advsimd-right-simd ursra-advsimd ursra-advsimd-right-simd shl-advsimd shl-advsimd-left-simd sli-advsimd sli-advsimd-insert-simd sri-advsimd sri-advsimd-insert-simd sqshl-advsimd-imm sqshl-advsimd-imm-sat-simd uqshl-advsimd-imm uqshl-advsimd-imm-sat-simd sqshlu-advsimd sqshlu-advsimd-sat-simd shrn-advsimd rshrn-advsimd sqshrn-advsimd sqshrn-advsimd-uniform-simd uqshrn-advsimd uqshrn-advsimd-uniform-simd sqrshrn-advsimd sqrshrn-advsimd-uniform-simd uqrshrn-advsimd uqrshrn-advsimd-uniform-simd sqshrun-advsimd sqshrun-advsimd-nonuniform-simd sqrshrun-advsimd sqrshrun-advsimd-nonuniform-simd sshll-advsimd ushll-advsimd shll-advsimd xtn-advsimd sqxtn-advsimd sqxtn-advsimd-sat-simd uqxtn-advsimd uqxtn-advsimd-sat-simd sqxtun-advsimd sqxtun-advsimd-sqxtun-simd sshl-advsimd sshl-advsimd-shift-simd ushl-advsimd ushl-advsimd-shift-simd srshl-advsimd srshl-advsimd-shift-simd urshl-advsimd urshl-advsimd-shift-simd sqshl-advsimd-reg sqshl-advsimd-reg-shift-simd uqshl-advsimd-reg uqshl-advsimd-reg-shift-simd sqrshl-advsimd sqrshl-advsimd-shift-simd uqrshl-advsimd uqrshl-advsimd-shift-simd dup-advsimd-elt dup-advsimd-elt-dup-simd dup-advsimd-gen ins-advsimd-elt ins-advsimd-gen smov-advsimd umov-advsimd zip1-advsimd zip2-advsimd uzp1-advsimd uzp2-advsimd trn1-advsimd trn2-advsimd ext-advsimd tbl-advsimd tbx-advsimd movi-advsimd mvni-advsimd orr-advsimd-imm bic-advsimd-imm fmov-advsimd fadd-advsimd fsub-advsimd fmul-advsimd-vec fdiv-advsimd fmax-advsimd fmin-advsimd fmaxnm-advsimd fminnm-advsimd fmla-advsimd-vec fmls-advsimd-vec fmulx-advsimd-vec fmulx-advsimd-vec-extended-simd fabd-advsimd fabd-advsimd-fp-simd frecps-advsimd frecps-advsimd-recps-simd frsqrts-advsimd frsqrts-advsimd-rsqrts-simd fcmeq-advsimd-reg fcmeq-advsimd-reg-fp-simd fcmge-advsimd-reg fcmge-advsimd-reg-fp-simd fcmgt-advsimd-reg fcmgt-advsimd-reg-fp-simd facge-advsimd facge-advsimd-fp-simd facgt-advsimd facgt-advsimd-fp-simd fcmeq-advsimd-zero fcmeq-advsimd-zero-bulk-simd fcmge-advsimd-zero fcmge-advsimd-zero-bulk-simd fcmgt-advsimd-zero fcmgt-advsimd-zero-bulk-simd fcmle-advsimd fcmle-advsimd-bulk-simd fcmlt-advsimd fcmlt-advsimd-lessthan-simd fabs-advsimd fneg-advsimd fsqrt-advsimd frintn-advsimd frinta-advsimd frintp-advsimd frintm-advsimd frintz-advsimd frintx-advsimd frinti-advsimd frecpe-advsimd frecpe-advsimd-float-simd frsqrte-advsimd frsqrte-advsimd-float-simd frecpx-advsimd fcvtns-advsimd fcvtns-advsimd-bulk-simd fcvtnu-advsimd fcvtnu-advsimd-bulk-simd fcvtms-advsimd fcvtms-advsimd-bulk-simd fcvtmu-advsimd fcvtmu-advsimd-bulk-simd fcvtps-advsimd fcvtps-advsimd-bulk-simd fcvtpu-advsimd fcvtpu-advsimd-bulk-simd fcvtzs-advsimd-int fcvtzs-advsimd-int-bulk-simd fcvtzu-advsimd-int fcvtzu-advsimd-int-bulk-simd fcvtas-advsimd fcvtas-advsimd-tieaway-simd fcvtau-advsimd fcvtau-advsimd-tieaway-simd scvtf-advsimd-int scvtf-advsimd-int-int-simd ucvtf-advsimd-int ucvtf-advsimd-int-int-simd fcvtzs-advsimd-fix fcvtzs-advsimd-fix-float-simd fcvtzu-advsimd-fix fcvtzu-advsimd-fix-float-simd scvtf-advsimd-fix scvtf-advsimd-fix-int-simd ucvtf-advsimd-fix ucvtf-advsimd-fix-int-simd fcvtl-advsimd fcvtn-advsimd fcvtxn-advsimd fcvtxn-advsimd-xtn-simd faddp-advsimd-vec fmaxp-advsimd-vec fminp-advsimd-vec fmaxnmp-advsimd-vec fminnmp-advsimd-vec faddp-advsimd-pair fmaxp-advsimd-pair fminp-advsimd-pair fmaxnmp-advsimd-pair fminnmp-advsimd-pair fmaxv-advsimd fminv-advsimd fmaxnmv-advsimd fminnmv-advsimd fmul-advsimd-elt fmul-advsimd-elt-fp-simd fmulx-advsimd-elt fmulx-advsimd-elt-fp-simd fmla-advsimd-elt fmla-advsimd-elt-fp-simd fmls-advsimd-elt fmls-advsimd-elt-fp-simd crc32-32 crc32-64 crc32c-32 crc32c-64 aese-advsimd aesd-advsimd aesmc-advsimd aesimc-advsimd sha1c-advsimd sha1p-advsimd sha1m-advsimd sha1h-advsimd sha1su0-advsimd sha1su1-advsimd sha256h-advsimd sha256h2-advsimd sha256su0-advsimd sha256su1-advsimd
+[exit 0]

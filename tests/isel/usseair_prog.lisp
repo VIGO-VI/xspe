@@ -391,10 +391,35 @@
                  (/= len 0) (/= d0 0))
       (error "usseairt: the SMLSI and SMBO instructions did not translate"))))
 
-;; unsupported opcodes, a guard predicate and a repeat are refused, counted, and stop the program
+;; a repeated copy writes every repeat
+(let* ((sh (isa.air:make-air-shader))
+       (iface (make-shade-iface))
+       (at #xF00)
+       (len 0)
+       (w0 (isa.usse:usse-assemble 'isa.usse::smbo :dest-offset 1 :src1-offset 1))
+       (w1 (isa.usse:usse-assemble 'isa.usse::vmov
+                                   :data-type 5 :repeat-count 1 :dest-bank 1 :dest-n 4
+                                   :src1-bank 2 :src1-n 4 :src0-swiz 4 :mask 3)))
+  (declare (type u32 at len) (type (unsigned-byte 64) w0 w1))
+  (setf (sif-out-used iface) 1)
+  (shade-iface-output iface 0 (gfx-code shade-slot position) 0)
+  (isa.air::ais-begin-vertex sh iface)
+  (usseair-put at w0)
+  (usseair-put (+ at 8) w1)
+  (setq len (usseair-program sh at 2 0 0))
+  (let ((n 0))
+    (declare (type u32 n))
+    (dotimes (c 32)
+      (when (/= (aref *usseair-bank* (+ (* 2 256) c)) 0) (setq n (+ n 1))))
+    (format t "usseairt repeat: steps ~d refused ~d why ~d module ~d out words ~d~%"
+            *usseair-steps* *usseair-refused* *usseair-why* len n)
+    (unless (and (= *usseair-steps* 2) (= *usseair-refused* 0) (= *usseair-why* 0)
+                 (/= len 0) (> n 0))
+      (error "usseairt: the repeated copy did not translate"))))
+
+;; unsupported opcodes and a guard predicate are refused, counted, and stop the program
 (let ((cases (list (cons "vldst" (isa.usse:usse-assemble 'isa.usse::vldst :op 1))
-                   (cons "pred" #x3900052183000000)
-                   (cons "repeat" #x3800152183000000))))
+                   (cons "pred" #x3900052183000000))))
   (dolist (c cases)
     (let* ((sh (isa.air:make-air-shader))
            (iface (make-shade-iface))

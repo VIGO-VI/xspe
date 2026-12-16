@@ -1353,7 +1353,7 @@ if(XSPE_USSE AND XSPE_AIR)
                     -DOUT=${CMAKE_CURRENT_BINARY_DIR}/usseairval
                     -DTESTSRC=${CMAKE_CURRENT_LIST_DIR}/airval.m
                     -DREADOBJ=${xspe_isel_metal_readobj} -DLLVMDIS=${xspe_isel_llvm_dis}
-                    "-DMODULES=vs=vs_main=vertex;fs=fs_main=fragment;fslit=fs_main=fragment;fs16=fs_main=fragment;fsdv=fs_main=fragment"
+                    "-DMODULES=vs=vs_main=vertex;fs=fs_main=fragment;fslit=fs_main=fragment;fs16=fs_main=fragment;fsdv=fs_main=fragment;fsimad=fs_main=fragment"
                     -P ${CMAKE_CURRENT_LIST_DIR}/airval.cmake)
             set_tests_properties(isel_ussair_val PROPERTIES RUN_SERIAL TRUE)
             add_test(NAME isel_ussair_gpu

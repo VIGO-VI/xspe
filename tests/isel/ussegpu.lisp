@@ -299,6 +299,48 @@
                   (asm 'vdp :mask 1 :dest-n 4 :src1-bank 2 :src1-n 4 :src1-swiz-x 0 :src1-swiz-y 1
                        :src1-swiz-z 2 :src1-swiz-w 3 :gpi0-swiz 4 :opcode2 1))
             0 (air-inputs))
+  ;; VDUAL: two operations from shared internal sources, one to the unified store and one
+  ;; internal, including add, multiply, fraction, dot, reciprocal, rsqrt, exp and log
+  (run-case "airdual"
+            (list (air-vmov 0 60 2 0 15 4 0)
+                  (air-vmov 0 61 2 4 15 4 0)
+                  (asm 'vdual :comp-count-type 1 :op1 4 :op1-ext 1 :op2 7 :prim-ustore 1 :src-config 2
+                       :gpi0-slot-num 0 :gpi0-swiz 4 :gpi1-slot-num 1 :gpi1-swiz 4
+                       :unified-store-slot-bank 2 :unified-store-swiz 4 :prim-dest-num-gpi 2
+                       :write-mask-non-gpi 7 :prim-dest-num 2)
+                  (asm 'vdual :comp-count-type 1 :op1 0 :op2 7 :prim-ustore 0 :src-config 0
+                       :gpi1-slot-num 1 :gpi1-swiz 4 :gpi2-slot-num-bit-1 1
+                       :unified-store-slot-bank 2 :unified-store-slot-num 8 :unified-store-swiz 4
+                       :prim-dest-num-gpi 3 :write-mask-non-gpi 7 :prim-dest-num 4))
+            0 (air-inputs))
+  (run-case "airdual2"
+            (list (air-vmov 0 60 2 0 15 4 0)
+                  (air-vmov 0 61 2 4 15 4 0)
+                  (asm 'vdual :comp-count-type 1 :op1 3 :op2 12 :prim-ustore 1 :src-config 2
+                       :gpi0-slot-num 0 :gpi0-swiz 4 :gpi1-slot-num 1 :gpi1-swiz 4
+                       :unified-store-slot-bank 2 :unified-store-swiz 4 :prim-dest-num-gpi 2
+                       :write-mask-non-gpi 7 :prim-dest-num 4)
+                  (asm 'vdual :comp-count-type 1 :op1 11 :op2 13 :prim-ustore 1 :src-config 2
+                       :gpi0-slot-num 0 :gpi0-swiz 4 :gpi1-slot-num 1 :gpi1-swiz 4
+                       :unified-store-slot-bank 2 :unified-store-swiz 4 :prim-dest-num-gpi 3
+                       :write-mask-non-gpi 7 :prim-dest-num 8)
+                  (asm 'vdual :comp-count-type 1 :op1 1 :op2 6 :prim-ustore 0 :src-config 2
+                       :gpi0-slot-num 0 :gpi0-swiz 4 :gpi1-slot-num 1 :gpi1-swiz 4
+                       :unified-store-slot-bank 2 :unified-store-swiz 4 :prim-dest-num-gpi 2
+                       :write-mask-non-gpi 7 :prim-dest-num 12))
+            0 (air-inputs))
+  (run-case "airdual3"
+            (list (air-vmov 0 60 2 0 15 4 0)
+                  (air-vmov 0 61 2 4 15 4 0)
+                  (asm 'vdual :comp-count-type 1 :op1 5 :op2 5 :prim-ustore 1 :src-config 2
+                       :gpi0-slot-num 0 :gpi0-swiz 4 :gpi1-slot-num 1 :gpi1-swiz 4
+                       :unified-store-slot-bank 2 :unified-store-swiz 4 :prim-dest-num-gpi 2
+                       :write-mask-non-gpi 7 :prim-dest-num 6)
+                  (asm 'vdual :comp-count-type 1 :op1 4 :op2 2 :prim-ustore 1 :src-config 2
+                       :gpi0-slot-num 0 :gpi0-swiz 4 :gpi1-slot-num 1 :gpi1-swiz 4
+                       :unified-store-slot-bank 2 :unified-store-swiz 4 :prim-dest-num-gpi 3
+                       :write-mask-non-gpi 7 :prim-dest-num 10))
+            0 (air-inputs))
   (run-case "airarith"
             (list (air-nmad 'v32nmad-add 0 0 2 0 0 3 0 0 15 "xyzw" 0 0 4)
                   (air-nmad 'v32nmad-mul 0 4 2 2 0 3 2 0 15 "wzyx" 1 0 4)

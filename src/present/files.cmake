@@ -137,15 +137,17 @@ set(XSPE_PRESENT_MTL
     ${CMAKE_CURRENT_LIST_DIR}/mtlframe.lisp
     ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/texcache.lisp)
 # Metal presenter glue for the guest command streams: needs the isel guest layers, so src/files.cmake
-# appends it after the isel area.
-set(XSPE_PRESENT_MTL_GUESTS
+# appends the list of the guests the machine has after the isel area.
+set(XSPE_PRESENT_MTL_RSX
     ${CMAKE_CURRENT_LIST_DIR}/mtlrsx.lisp
     ${CMAKE_CURRENT_LIST_DIR}/mtlrsxpg.lisp
     ${CMAKE_CURRENT_LIST_DIR}/mtlrsxsf.lisp
     ${CMAKE_CURRENT_LIST_DIR}/mtlrsxtx.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/mtlrsxvx.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/mtlpm4.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/mtlgxm.lisp)
+    ${CMAKE_CURRENT_LIST_DIR}/mtlrsxvx.lisp)
+set(XSPE_PRESENT_MTL_PM4 ${CMAKE_CURRENT_LIST_DIR}/mtlpm4.lisp)
+set(XSPE_PRESENT_MTL_GXM ${CMAKE_CURRENT_LIST_DIR}/mtlgxm.lisp)
+set(XSPE_PRESENT_MTL_GUESTS
+    ${XSPE_PRESENT_MTL_RSX} ${XSPE_PRESENT_MTL_PM4} ${XSPE_PRESENT_MTL_GXM})
 # on direct NVIDIA D3DKMT (XSPE_GPU=d3dkmt_nv): NVIDIA WDDM adapter via tools/ctil/resolute/{d3dkmt,d3dkmt_nv}
 # and src/hostisa/d3dkmt/{wddm,nv}.lisp, pictures shown on the platform's screen (vdhosts.lisp)
 set(XSPE_PRESENT_D3DKMT_NV

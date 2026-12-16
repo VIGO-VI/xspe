@@ -402,9 +402,18 @@ foreach(area ${xspe_areas})
     endif()
 endforeach()
 
-# the Metal presenter's guest command glue uses the isel guest layers and presenter, so it comes after the areas
+# the Metal presenter's guest command glue uses the isel guest layers and presenter, so it comes after the
+# areas, and only for the guest command streams this machine has
 if(XSPE_GPU STREQUAL "mtl")
-    list(APPEND XSPE_LISP ${XSPE_PRESENT_MTL_GUESTS})
+    if("rsx" IN_LIST XSPE_GUESTS)
+        list(APPEND XSPE_LISP ${XSPE_PRESENT_MTL_RSX})
+    endif()
+    if("gcn" IN_LIST XSPE_GUESTS OR "pm4" IN_LIST XSPE_GUESTS)
+        list(APPEND XSPE_LISP ${XSPE_PRESENT_MTL_PM4})
+    endif()
+    if("gxm" IN_LIST XSPE_GUESTS)
+        list(APPEND XSPE_LISP ${XSPE_PRESENT_MTL_GXM})
+    endif()
 endif()
 
 # XSPE_PRESENT: the Vulkan presenter's files, whatever the build's GPU host (the tests of

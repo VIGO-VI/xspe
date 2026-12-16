@@ -8777,7 +8777,7 @@ code is never translated or copied. Cite the file and the commit.
   `src/poly/prim.h` (`poly_output_vertex_id_for_topology`) rotate each triangle
   `[a b c] -> [c a b]` to move the provoking vertex first, because Metal's flat
   shading takes the first vertex. This is the form the Metal pair uses in
-  `present-upload-indices` (`src/isel/rsxmtl.lisp`).
+  `present-upload-indices` (`src/present/mtlrsx.lisp`).
 - **[MFTS]** Apple Inc. *Metal Feature Set Tables*, 23 October 2026: flat
   interpolation takes the first vertex (the "provoking vertex"), and "Access to
   pre-raster per-vertex values" (`vertex_value` in the fragment stage) is an

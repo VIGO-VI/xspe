@@ -1,4 +1,4 @@
-;;;; gxmmtl.lisp - the pair GXM -> Metal: the Vita's draws through the presenter, from AIR.
+;;;; mtlgxm.lisp - the pair GXM -> Metal: the Vita's draws through the presenter, from AIR.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; The command side of #184 for the Vita, as pm4mtl.lisp is for the PS4. The SceGxm command

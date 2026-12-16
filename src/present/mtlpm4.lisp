@@ -1,4 +1,4 @@
-;;;; pm4mtl.lisp - the pair PM4 -> Metal: the PS4 GPU's draws through the presenter, from AIR.
+;;;; mtlpm4.lisp - the pair PM4 -> Metal: the PS4 GPU's draws through the presenter, from AIR.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; The command side of #184 for the PS4, as pm4vk.lisp is for Vulkan. The

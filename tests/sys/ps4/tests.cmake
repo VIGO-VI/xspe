@@ -34,13 +34,13 @@ if(XSPE_GPU STREQUAL "mtl" AND XSPE_PRESENT_MTL)
     set_tests_properties(ps4_refusal PROPERTIES LABELS golden RUN_SERIAL TRUE)
 endif()
 # The command side: a GCN program's draw through the Metal pair, one point at the centre of a blue
-# target, one red pixel (src/isel/pm4mtl.lisp, tests/present/pm4mtl.lisp). A module that builds but
+# target, one red pixel (src/present/mtlpm4.lisp, tests/present/pm4mtl.lisp). A module that builds but
 # never draws leaves the pixel blue, so the pixel is the evidence.
 if(XSPE_GPU STREQUAL "mtl" AND XSPE_PRESENT_MTL)
     add_test(NAME pm4_mtl_draw
         COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/pm4_mtl_draw.rsp -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
             -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute
-            "-DINPUT=${XSPE_CORE};${XSPE_LIB};${XSPE_GCN};${XSPE_PM4};${XSPE_AIR};${XSPE_MTL};${XSPE_PRESENT_MTL};${XSPE_ISEL_CORE};${PROJECT_SOURCE_DIR}/src/isel/amddec.lisp;${PROJECT_SOURCE_DIR}/src/isel/gcnwalk.lisp;${PROJECT_SOURCE_DIR}/src/isel/amdwalk.lisp;${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp;${PROJECT_SOURCE_DIR}/src/isel/air.lisp;${PROJECT_SOURCE_DIR}/src/isel/airxl.lisp;${PROJECT_SOURCE_DIR}/src/isel/guest-gcn.lisp;${PROJECT_SOURCE_DIR}/src/isel/guest-pm4.lisp;${PROJECT_SOURCE_DIR}/src/isel/pm4pair.lisp;${PROJECT_SOURCE_DIR}/src/isel/pm4mtl.lisp;${PROJECT_SOURCE_DIR}/tests/present/pm4mtl.lisp"
+            "-DINPUT=${XSPE_CORE};${XSPE_LIB};${XSPE_GCN};${XSPE_PM4};${XSPE_AIR};${XSPE_MTL};${XSPE_PRESENT_MTL};${XSPE_ISEL_CORE};${PROJECT_SOURCE_DIR}/src/isel/amddec.lisp;${PROJECT_SOURCE_DIR}/src/isel/gcnwalk.lisp;${PROJECT_SOURCE_DIR}/src/isel/amdwalk.lisp;${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp;${PROJECT_SOURCE_DIR}/src/isel/air.lisp;${PROJECT_SOURCE_DIR}/src/isel/airxl.lisp;${PROJECT_SOURCE_DIR}/src/isel/guest-gcn.lisp;${PROJECT_SOURCE_DIR}/src/isel/guest-pm4.lisp;${PROJECT_SOURCE_DIR}/src/isel/pm4pair.lisp;${PROJECT_SOURCE_DIR}/src/present/mtlpm4.lisp;${PROJECT_SOURCE_DIR}/tests/present/pm4mtl.lisp"
             -DEXPECTED=${XSPE_GOLDEN_DIR}/pm4_mtl_draw.out
             -DACCEPT=${XSPE_ACCEPT} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/pm4_mtl_draw
             -P ${PROJECT_SOURCE_DIR}/tests/present/mtlgpu.cmake)
@@ -58,7 +58,7 @@ if(XSPE_GPU STREQUAL "mtl" AND XSPE_PRESENT_MTL)
     add_test(NAME pm4_mtl_compute
         COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/pm4_mtl_compute.rsp -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
             -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute
-            "-DINPUT=${XSPE_CORE};${XSPE_LIB};${XSPE_GCN};${XSPE_PM4};${XSPE_AIR};${XSPE_MTL};${XSPE_PRESENT_MTL};${XSPE_ISEL_CORE};${PROJECT_SOURCE_DIR}/src/isel/amddec.lisp;${PROJECT_SOURCE_DIR}/src/isel/gcnwalk.lisp;${PROJECT_SOURCE_DIR}/src/isel/amdwalk.lisp;${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp;${PROJECT_SOURCE_DIR}/src/isel/air.lisp;${PROJECT_SOURCE_DIR}/src/isel/airxl.lisp;${PROJECT_SOURCE_DIR}/src/isel/guest-gcn.lisp;${PROJECT_SOURCE_DIR}/src/isel/guest-pm4.lisp;${PROJECT_SOURCE_DIR}/src/isel/pm4pair.lisp;${PROJECT_SOURCE_DIR}/src/isel/pm4mtl.lisp;${PROJECT_SOURCE_DIR}/tests/present/pm4mtl_compute.lisp"
+            "-DINPUT=${XSPE_CORE};${XSPE_LIB};${XSPE_GCN};${XSPE_PM4};${XSPE_AIR};${XSPE_MTL};${XSPE_PRESENT_MTL};${XSPE_ISEL_CORE};${PROJECT_SOURCE_DIR}/src/isel/amddec.lisp;${PROJECT_SOURCE_DIR}/src/isel/gcnwalk.lisp;${PROJECT_SOURCE_DIR}/src/isel/amdwalk.lisp;${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp;${PROJECT_SOURCE_DIR}/src/isel/air.lisp;${PROJECT_SOURCE_DIR}/src/isel/airxl.lisp;${PROJECT_SOURCE_DIR}/src/isel/guest-gcn.lisp;${PROJECT_SOURCE_DIR}/src/isel/guest-pm4.lisp;${PROJECT_SOURCE_DIR}/src/isel/pm4pair.lisp;${PROJECT_SOURCE_DIR}/src/present/mtlpm4.lisp;${PROJECT_SOURCE_DIR}/tests/present/pm4mtl_compute.lisp"
             -DEXPECTED=${XSPE_GOLDEN_DIR}/pm4_mtl_compute.out
             -DACCEPT=${XSPE_ACCEPT} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/pm4_mtl_compute
             -P ${PROJECT_SOURCE_DIR}/tests/present/mtlgpu.cmake)
@@ -66,7 +66,7 @@ if(XSPE_GPU STREQUAL "mtl" AND XSPE_PRESENT_MTL)
     add_test(NAME pm4_mtl_cbank
         COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/pm4_mtl_cbank.rsp -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
             -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute
-            "-DINPUT=${XSPE_CORE};${XSPE_LIB};${XSPE_GCN};${XSPE_PM4};${XSPE_AIR};${XSPE_MTL};${XSPE_PRESENT_MTL};${XSPE_ISEL_CORE};${PROJECT_SOURCE_DIR}/src/isel/amddec.lisp;${PROJECT_SOURCE_DIR}/src/isel/gcnwalk.lisp;${PROJECT_SOURCE_DIR}/src/isel/amdwalk.lisp;${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp;${PROJECT_SOURCE_DIR}/src/isel/air.lisp;${PROJECT_SOURCE_DIR}/src/isel/airxl.lisp;${PROJECT_SOURCE_DIR}/src/isel/guest-gcn.lisp;${PROJECT_SOURCE_DIR}/src/isel/guest-pm4.lisp;${PROJECT_SOURCE_DIR}/src/isel/pm4pair.lisp;${PROJECT_SOURCE_DIR}/src/isel/pm4mtl.lisp;${PROJECT_SOURCE_DIR}/tests/present/pm4mtl_cbank.lisp"
+            "-DINPUT=${XSPE_CORE};${XSPE_LIB};${XSPE_GCN};${XSPE_PM4};${XSPE_AIR};${XSPE_MTL};${XSPE_PRESENT_MTL};${XSPE_ISEL_CORE};${PROJECT_SOURCE_DIR}/src/isel/amddec.lisp;${PROJECT_SOURCE_DIR}/src/isel/gcnwalk.lisp;${PROJECT_SOURCE_DIR}/src/isel/amdwalk.lisp;${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp;${PROJECT_SOURCE_DIR}/src/isel/air.lisp;${PROJECT_SOURCE_DIR}/src/isel/airxl.lisp;${PROJECT_SOURCE_DIR}/src/isel/guest-gcn.lisp;${PROJECT_SOURCE_DIR}/src/isel/guest-pm4.lisp;${PROJECT_SOURCE_DIR}/src/isel/pm4pair.lisp;${PROJECT_SOURCE_DIR}/src/present/mtlpm4.lisp;${PROJECT_SOURCE_DIR}/tests/present/pm4mtl_cbank.lisp"
             -DEXPECTED=${XSPE_GOLDEN_DIR}/pm4_mtl_cbank.out
             -DACCEPT=${XSPE_ACCEPT} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/pm4_mtl_cbank
             -P ${PROJECT_SOURCE_DIR}/tests/present/mtlgpu.cmake)
@@ -74,7 +74,7 @@ if(XSPE_GPU STREQUAL "mtl" AND XSPE_PRESENT_MTL)
     add_test(NAME pm4_mtl_tex
         COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/pm4_mtl_tex.rsp -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
             -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute
-            "-DINPUT=${XSPE_CORE};${XSPE_LIB};${XSPE_GCN};${XSPE_PM4};${XSPE_AIR};${XSPE_MTL};${XSPE_PRESENT_MTL};${XSPE_ISEL_CORE};${PROJECT_SOURCE_DIR}/src/isel/amddec.lisp;${PROJECT_SOURCE_DIR}/src/isel/gcnwalk.lisp;${PROJECT_SOURCE_DIR}/src/isel/amdwalk.lisp;${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp;${PROJECT_SOURCE_DIR}/src/isel/air.lisp;${PROJECT_SOURCE_DIR}/src/isel/airxl.lisp;${PROJECT_SOURCE_DIR}/src/isel/guest-gcn.lisp;${PROJECT_SOURCE_DIR}/src/isel/guest-pm4.lisp;${PROJECT_SOURCE_DIR}/src/isel/pm4pair.lisp;${PROJECT_SOURCE_DIR}/src/isel/pm4mtl.lisp;${PROJECT_SOURCE_DIR}/tests/present/pm4mtl_tex.lisp"
+            "-DINPUT=${XSPE_CORE};${XSPE_LIB};${XSPE_GCN};${XSPE_PM4};${XSPE_AIR};${XSPE_MTL};${XSPE_PRESENT_MTL};${XSPE_ISEL_CORE};${PROJECT_SOURCE_DIR}/src/isel/amddec.lisp;${PROJECT_SOURCE_DIR}/src/isel/gcnwalk.lisp;${PROJECT_SOURCE_DIR}/src/isel/amdwalk.lisp;${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp;${PROJECT_SOURCE_DIR}/src/isel/air.lisp;${PROJECT_SOURCE_DIR}/src/isel/airxl.lisp;${PROJECT_SOURCE_DIR}/src/isel/guest-gcn.lisp;${PROJECT_SOURCE_DIR}/src/isel/guest-pm4.lisp;${PROJECT_SOURCE_DIR}/src/isel/pm4pair.lisp;${PROJECT_SOURCE_DIR}/src/present/mtlpm4.lisp;${PROJECT_SOURCE_DIR}/tests/present/pm4mtl_tex.lisp"
             -DEXPECTED=${XSPE_GOLDEN_DIR}/pm4_mtl_tex.out
             -DACCEPT=${XSPE_ACCEPT} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/pm4_mtl_tex
             -P ${PROJECT_SOURCE_DIR}/tests/present/mtlgpu.cmake)
@@ -82,7 +82,7 @@ if(XSPE_GPU STREQUAL "mtl" AND XSPE_PRESENT_MTL)
     add_test(NAME pm4_mtl_sample
         COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/pm4_mtl_sample.rsp -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
             -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute
-            "-DINPUT=${XSPE_CORE};${XSPE_LIB};${XSPE_GCN};${XSPE_PM4};${XSPE_AIR};${XSPE_MTL};${XSPE_PRESENT_MTL};${XSPE_ISEL_CORE};${PROJECT_SOURCE_DIR}/src/isel/amddec.lisp;${PROJECT_SOURCE_DIR}/src/isel/gcnwalk.lisp;${PROJECT_SOURCE_DIR}/src/isel/amdwalk.lisp;${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp;${PROJECT_SOURCE_DIR}/src/isel/air.lisp;${PROJECT_SOURCE_DIR}/src/isel/airxl.lisp;${PROJECT_SOURCE_DIR}/src/isel/guest-gcn.lisp;${PROJECT_SOURCE_DIR}/src/isel/guest-pm4.lisp;${PROJECT_SOURCE_DIR}/src/isel/pm4pair.lisp;${PROJECT_SOURCE_DIR}/src/isel/pm4mtl.lisp;${PROJECT_SOURCE_DIR}/tests/present/pm4mtl_sample.lisp"
+            "-DINPUT=${XSPE_CORE};${XSPE_LIB};${XSPE_GCN};${XSPE_PM4};${XSPE_AIR};${XSPE_MTL};${XSPE_PRESENT_MTL};${XSPE_ISEL_CORE};${PROJECT_SOURCE_DIR}/src/isel/amddec.lisp;${PROJECT_SOURCE_DIR}/src/isel/gcnwalk.lisp;${PROJECT_SOURCE_DIR}/src/isel/amdwalk.lisp;${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp;${PROJECT_SOURCE_DIR}/src/isel/air.lisp;${PROJECT_SOURCE_DIR}/src/isel/airxl.lisp;${PROJECT_SOURCE_DIR}/src/isel/guest-gcn.lisp;${PROJECT_SOURCE_DIR}/src/isel/guest-pm4.lisp;${PROJECT_SOURCE_DIR}/src/isel/pm4pair.lisp;${PROJECT_SOURCE_DIR}/src/present/mtlpm4.lisp;${PROJECT_SOURCE_DIR}/tests/present/pm4mtl_sample.lisp"
             -DEXPECTED=${XSPE_GOLDEN_DIR}/pm4_mtl_sample.out
             -DACCEPT=${XSPE_ACCEPT} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/pm4_mtl_sample
             -P ${PROJECT_SOURCE_DIR}/tests/present/mtlgpu.cmake)

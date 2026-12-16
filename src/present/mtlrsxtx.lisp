@@ -1,4 +1,4 @@
-;;;; rsxmtltx.lisp - the RSX's textures as Metal textures, and their samplers.
+;;;; mtlrsxtx.lisp - the RSX's textures as Metal textures, and their samplers.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; The guest walk and the format plan are the RSX's (src/isa/rsx/texture.lisp)

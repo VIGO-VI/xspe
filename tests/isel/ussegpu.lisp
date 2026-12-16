@@ -370,6 +370,24 @@
                   (asm 'sop2 :src1-bank 2 :src1-n 18 :src2-bank 2 :src2-n 19 :dest-n 21 :csel1 3
                        :csel2 4 :cop 1 :aop 2 :mod1 1 :amod2 1))
             0 (air-inputs))
+  ;; SOP2M: SOP2's operations on the bytes the rotated write mask enables
+  (run-case "airsop2m"
+            (list (asm 'sop2m :src1-bank 2 :src1-n 2 :src2-bank 2 :src2-n 3 :dest-n 24
+                       :mod1 1 :mod2 0 :cop 0 :aop 1 :wmask 15 :sel1 2 :sel2 6)
+                  (asm 'sop2m :src1-bank 2 :src1-n 4 :src2-bank 2 :src2-n 5 :dest-n 25
+                       :mod1 0 :mod2 1 :cop 3 :aop 0 :wmask 5 :sel1 7 :sel2 3))
+            0 (air-inputs))
+  ;; SOP3: three colours and their alpha factors with add and subtract
+  (run-case "airsop3"
+            (list (asm 'sop3 :src0-bank 1 :src0-n 8 :src1-bank 2 :src1-n 9 :src2-bank 2 :src2-n 10
+                       :dest-n 26 :cop 0 :aop 1 :cmod1 1 :cmod2 0 :amod1 1 :asel1 2 :csel1 2
+                       :csel2 4 :dmod 0))
+            0 (air-inputs))
+  (run-case "airsop3b"
+            (list (asm 'sop3 :src0-bank 1 :src0-n 11 :src1-bank 2 :src1-n 12 :src2-bank 2 :src2-n 13
+                       :dest-n 27 :cop 1 :aop 0 :cmod1 0 :cmod2 1 :amod1 0 :asel1 3 :csel1 5
+                       :csel2 7 :dmod 0))
+            0 (air-inputs))
   (run-case "airarith"
             (list (air-nmad 'v32nmad-add 0 0 2 0 0 3 0 0 15 "xyzw" 0 0 4)
                   (air-nmad 'v32nmad-mul 0 4 2 2 0 3 2 0 15 "wzyx" 1 0 4)

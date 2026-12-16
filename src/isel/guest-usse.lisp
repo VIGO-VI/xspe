@@ -491,6 +491,8 @@
     (define-build-constant +usseair-vdual+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::vdual)))
     (define-build-constant +usseair-vpck+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::vpck)))
     (define-build-constant +usseair-sop2+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::sop2)))
+    (define-build-constant +usseair-sop2m+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::sop2m)))
+    (define-build-constant +usseair-sop3+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::sop3)))
     (define-build-constant +usseair-nmad-mul+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::v32nmad-mul)))
     (define-build-constant +usseair-nmad-add+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::v32nmad-add)))
     (define-build-constant +usseair-nmad-frc+ (insn-index (find-insn 'isa.usse::usse 'isa.usse::v32nmad-frc)))
@@ -563,7 +565,7 @@
       "the translator class of instruction index K: 0 not in the slice, 1 VMOV, 2 float arithmetic, 3 VCOMP,
        4 VBW, 5 VMOVC, 6 I16MAD/I32MAD (SRCN), 7 I32MAD2/I32MAD2-SN (SRC), 8 VTSTMSK, 9 VTST,
        10 dot product (V32NMAD-DOT, V16NMAD-DOT, VDP), 11 VDUAL, 12 derivative, 13 VPCK,
-       14 SOP2"
+       14 SOP2, 15 SOP2M, 16 SOP3"
       (declare (type s32 k))
       (cond ((= k +usseair-vmov+) 1)
             ((= (usseair-arith-p k) 1) 2)
@@ -582,6 +584,8 @@
             ((= (usseair-derivative-p k) 1) 12)
             ((= k +usseair-vpck+) 13)
             ((= k +usseair-sop2+) 14)
+            ((= k +usseair-sop2m+) 15)
+            ((= k +usseair-sop3+) 16)
             (t 0)))
 
     ;;; ---- the banks: one AIR id per 32-bit word, sixteen banks of 256 ------------------------------
@@ -1624,6 +1628,189 @@
                               (usseair-store-int sh out bank num 15 6))
                           1))))))))
 
+    (defun usseair-sop-store (sh out bank num mask)
+      "store a SOP colour vector in the destination bank's packed u8 or internal u32 form"
+      (declare (type air-shader sh) (type u32 out bank num mask))
+      (if (= bank 4)
+          (usseair-store-int sh out 4 num mask 8)
+          (usseair-store-int sh out bank num mask 6))
+      nil)
+
+    (defun usseair-sop2m-pick (sh sel x y aa ba)
+      "the SOP2M factor selection for two colours' bytes and alphas"
+      (declare (type air-shader sh) (type u32 sel x y aa ba))
+      (cond ((= sel 0) (air-ais-const-f32 sh 0))
+            ((= sel 2) x)
+            ((= sel 3) aa)
+            ((= sel 6) y)
+            (t ba)))
+
+    (defun usseair-sop2m (sh cpu insn)
+      "translate SOP2M INSN: SOP2's operations on the masked bytes of two colours -> 1 or 0"
+      (declare (type air-shader sh) (type isa.usse:usse cpu) (type (unsigned-byte 64) insn))
+      (let* ((o (isa.usse::usse-ops cpu))
+             (bank (aref (isa.usse::uo-bank o) 0))
+             (num (aref (isa.usse::uo-num o) 0))
+             (mod1 (ldb (byte 1 56) insn))
+             (mod2 (ldb (byte 1 47) insn))
+             (cop (ldb (byte 2 52) insn))
+             (aop (ldb (byte 2 41) insn))
+             (sel1 (ldb (byte 3 38) insn))
+             (sel2 (ldb (byte 3 35) insn))
+             (wmask (ldb (byte 4 43) insn)))
+        (declare (type u32 bank num mod1 mod2 cop aop sel1 sel2 wmask))
+        (if (or (= sel1 1) (= sel1 4) (= sel1 5)
+                (= sel2 1) (= sel2 4) (= sel2 5)
+                (> bank 4) (and (= bank 4) (> num 3)))
+            (progn (setq *usseair-why* 4) 0)
+            (let ((s1 (usseair-source-i4 sh cpu 2)))
+              (declare (type u32 s1))
+              (if (/= *usseair-why* 0)
+                  0
+                  (let ((s2 (usseair-source-i4 sh cpu 3)))
+                    (declare (type u32 s2))
+                    (if (/= *usseair-why* 0)
+                        0
+                        (let* ((f1 (usseair-vpck-int-to-f32 sh s1 6 1 15))
+                               (f2 (usseair-vpck-int-to-f32 sh s2 6 1 15))
+                               (aa (air-ais-extractelt sh +air-aty-f32+ f1
+                                                       (air-ais-const-i32 sh 3)))
+                               (ba (air-ais-extractelt sh +air-aty-f32+ f2
+                                                       (air-ais-const-i32 sh 3)))
+                               (out (air-ais-undef sh +air-aty-v4i32+)))
+                          (declare (type u32 f1 f2 aa ba out))
+                          (dotimes (c 4)
+                            (let* ((x (air-ais-extractelt sh +air-aty-f32+ f1
+                                                          (air-ais-const-i32 sh c)))
+                                   (y (air-ais-extractelt sh +air-aty-f32+ f2
+                                                          (air-ais-const-i32 sh c)))
+                                   (fx (air-ais-fop
+                                        sh +air-aty-f32+ +air-binop-mul+
+                                        (usseair-sop-compl
+                                         sh (usseair-sop2m-pick sh sel1 x y aa ba) mod1)
+                                        x))
+                                   (fy (air-ais-fop
+                                        sh +air-aty-f32+ +air-binop-mul+
+                                        (usseair-sop-compl
+                                         sh (usseair-sop2m-pick sh sel2 x y aa ba) mod2)
+                                        y))
+                                   (byte (usseair-vpck-f2i
+                                          sh (usseair-sop-op sh (if (= c 3) aop cop) fx fy)
+                                          6 1)))
+                              (declare (type u32 x y fx fy byte))
+                              (setq out (air-ais-insertelt
+                                         sh +air-aty-v4i32+ out byte
+                                         (air-ais-const-i32 sh c)))))
+                          (let ((wm (logior (ash wmask -1) (ash (logand wmask 1) 3))))
+                            (declare (type u32 wm))
+                            (usseair-sop-store sh out bank num wm))
+                          1))))))))
+
+    (defun usseair-sop3-pick (sh sel c0 c1 c2 a0 a1 a2)
+      "the SOP3 colour factor selection over three colours' bytes and alphas"
+      (declare (type air-shader sh) (type u32 sel c0 c1 c2 a0 a1 a2))
+      (cond ((= sel 0) (air-ais-const-f32 sh 0))
+            ((= sel 2) c1)
+            ((= sel 3) a1)
+            ((= sel 4) c0)
+            ((= sel 5) a0)
+            ((= sel 6) c2)
+            (t a2)))
+
+    (defun usseair-sop3 (sh cpu insn)
+      "translate SOP3 INSN: three u8 colours' bytes through the colour and alpha factors -> 1 or 0"
+      (declare (type air-shader sh) (type isa.usse:usse cpu) (type (unsigned-byte 64) insn))
+      (let* ((o (isa.usse::usse-ops cpu))
+             (bank (aref (isa.usse::uo-bank o) 0))
+             (num (aref (isa.usse::uo-num o) 0))
+             (cmod1 (ldb (byte 1 56) insn))
+             (cop (ldb (byte 2 52) insn))
+             (cmod2 (ldb (byte 1 47) insn))
+             (amod1 (ldb (byte 1 46) insn))
+             (asel1 (ldb (byte 2 44) insn))
+             (dmod (ldb (byte 1 43) insn))
+             (aop (ldb (byte 2 41) insn))
+             (csel1 (ldb (byte 3 38) insn))
+             (csel2 (ldb (byte 3 35) insn)))
+        (declare (type u32 bank num cmod1 cop cmod2 amod1 asel1 dmod aop csel1 csel2))
+        (if (or (> cop 1) (> aop 1) (= dmod 1) (= csel1 1) (= csel2 1)
+                (> bank 4) (and (= bank 4) (> num 3)))
+            (progn (setq *usseair-why* 4) 0)
+            (let ((s0 (usseair-source-i4 sh cpu 1)))
+              (declare (type u32 s0))
+              (if (/= *usseair-why* 0)
+                  0
+                  (let ((s1 (usseair-source-i4 sh cpu 2)))
+                    (declare (type u32 s1))
+                    (if (/= *usseair-why* 0)
+                        0
+                        (let ((s2 (usseair-source-i4 sh cpu 3)))
+                          (declare (type u32 s2))
+                          (if (/= *usseair-why* 0)
+                              0
+                              (let* ((f0 (usseair-vpck-int-to-f32 sh s0 6 1 15))
+                                     (f1 (usseair-vpck-int-to-f32 sh s1 6 1 15))
+                                     (f2 (usseair-vpck-int-to-f32 sh s2 6 1 15))
+                                     (a0 (air-ais-extractelt sh +air-aty-f32+ f0
+                                                             (air-ais-const-i32 sh 3)))
+                                     (a1 (air-ais-extractelt sh +air-aty-f32+ f1
+                                                             (air-ais-const-i32 sh 3)))
+                                     (a2 (air-ais-extractelt sh +air-aty-f32+ f2
+                                                             (air-ais-const-i32 sh 3)))
+                                     (out (air-ais-undef sh +air-aty-v4i32+)))
+                                (declare (type u32 f0 f1 f2 a0 a1 a2 out))
+                                (dotimes (c 3)
+                                  (let* ((c0 (air-ais-extractelt sh +air-aty-f32+ f0
+                                                                 (air-ais-const-i32 sh c)))
+                                         (c1 (air-ais-extractelt sh +air-aty-f32+ f1
+                                                                 (air-ais-const-i32 sh c)))
+                                         (c2 (air-ais-extractelt sh +air-aty-f32+ f2
+                                                                 (air-ais-const-i32 sh c)))
+                                         (l (air-ais-fop
+                                             sh +air-aty-f32+ +air-binop-mul+
+                                             (usseair-sop-compl
+                                              sh (usseair-sop3-pick sh csel1 c0 c1 c2 a0 a1 a2)
+                                              cmod1)
+                                             c1))
+                                         (r (air-ais-fop
+                                             sh +air-aty-f32+ +air-binop-mul+
+                                             (usseair-sop-compl
+                                              sh (usseair-sop3-pick sh csel2 c0 c1 c2 a0 a1 a2)
+                                              cmod2)
+                                             c2))
+                                         (byte (usseair-vpck-f2i
+                                                sh (usseair-sop-op sh cop l r) 6 1)))
+                                    (declare (type u32 c0 c1 c2 l r byte))
+                                    (setq out (air-ais-insertelt
+                                               sh +air-aty-v4i32+ out byte
+                                               (air-ais-const-i32 sh c)))))
+                                (let* ((zero (air-ais-const-f32 sh 0))
+                                       (l (air-ais-fop
+                                           sh +air-aty-f32+ +air-binop-mul+
+                                           (usseair-sop-compl
+                                            sh (case asel1
+                                                 (0 zero) (1 a0) (2 a1) (otherwise a2))
+                                            amod1)
+                                           a1))
+                                       (r (air-ais-fop
+                                           sh +air-aty-f32+ +air-binop-mul+
+                                           (usseair-sop-compl
+                                            sh (case csel2
+                                                 (0 zero)
+                                                 ((2 3) a1)
+                                                 ((4 5) a0)
+                                                 (otherwise a2))
+                                            cmod2)
+                                           a2))
+                                       (abyte (usseair-vpck-f2i
+                                               sh (usseair-sop-op sh aop l r) 6 1)))
+                                  (declare (type u32 zero l r abyte))
+                                  (setq out (air-ais-insertelt
+                                             sh +air-aty-v4i32+ out abyte
+                                             (air-ais-const-i32 sh 3))))
+                                (usseair-sop-store sh out bank num 15)
+                                1))))))))))
+
     (defun usseair-harness-in (sh)
       "the harness inputs: slots 0-15 PA words 0-63, 16-31 SA words 0-63"
       (declare (type air-shader sh))
@@ -1734,7 +1921,7 @@
                                   ((= cls 13)
                                    (not (or (= dt 0) (= dt 1) (= dt 3) (= dt 4) (= dt 5)
                                             (= dt 6) (= dt 7))))
-                                  ((= cls 14) (/= dt 6))
+                                  ((or (= cls 14) (= cls 15) (= cls 16)) (/= dt 6))
                                   ((= (usseair-v16nmad-p k) 1) (not (or (= dt 4) (= dt 5))))
                                   (t (/= dt 5)))))
                     (setq *usseair-why* 4 *usseair-refused-at* pc *usseair-refused* (+ *usseair-refused* 1)))
@@ -1775,20 +1962,32 @@
                       ((= cls 12)
                        (setf (aref *usseair-src* 2) (usseair-source-v4 sh cpu 2)))
                       ((= cls 13) nil)
-                      ((= cls 14) nil)
+                      ((or (= cls 14) (= cls 15) (= cls 16)) nil)
                       (t
                        (setf (aref *usseair-src* 1) (usseair-source-i4 sh cpu 1)
                              (aref *usseair-src* 2) (usseair-source-i4 sh cpu 2)
                              (aref *usseair-src* 3) (usseair-source-i4 sh cpu 3))))
                     (if (/= *usseair-why* 0)
                         (setq *usseair-refused-at* pc *usseair-refused* (+ *usseair-refused* 1))
-                        (if (= cls 14)
-                            (if (= (usseair-sop2 sh cpu w) 1)
+                        (if (= cls 16)
+                            (if (= (usseair-sop3 sh cpu w) 1)
                                 (setq *usseair-steps* (+ *usseair-steps* 1))
                                 (setq *usseair-why* (if (= *usseair-why* 0) 4 *usseair-why*)
                                       *usseair-refused-at* pc
                                       *usseair-refused* (+ *usseair-refused* 1)))
-                            (if (= cls 13)
+                            (if (= cls 15)
+                                (if (= (usseair-sop2m sh cpu w) 1)
+                                    (setq *usseair-steps* (+ *usseair-steps* 1))
+                                    (setq *usseair-why* (if (= *usseair-why* 0) 4 *usseair-why*)
+                                          *usseair-refused-at* pc
+                                          *usseair-refused* (+ *usseair-refused* 1)))
+                                (if (= cls 14)
+                                    (if (= (usseair-sop2 sh cpu w) 1)
+                                        (setq *usseair-steps* (+ *usseair-steps* 1))
+                                        (setq *usseair-why* (if (= *usseair-why* 0) 4 *usseair-why*)
+                                              *usseair-refused-at* pc
+                                              *usseair-refused* (+ *usseair-refused* 1)))
+                                    (if (= cls 13)
                                 (if (= (usseair-vpck sh cpu w) 1)
                                     (setq *usseair-steps* (+ *usseair-steps* 1))
                                     (setq *usseair-why* (if (= *usseair-why* 0) 4 *usseair-why*)
@@ -1842,7 +2041,7 @@
                                ((= intdt 1) (usseair-store-int sh v bank num mask dtype))
                                ((= dtype 4) (usseair-store-f16 sh v bank num mask))
                                (t (usseair-store sh v bank num mask)))
-                             (setq *usseair-steps* (+ *usseair-steps* 1))))))))))))))))
+                             (setq *usseair-steps* (+ *usseair-steps* 1))))))))))))))))))
         (if (or (/= *usseair-why* 0) (= *usseair-steps* 0))
             0
             (if (= *usseair-harness* 1)

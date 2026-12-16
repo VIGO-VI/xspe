@@ -131,3 +131,30 @@
                (> len 0))
     (error "usseair_val: the derivative fragment did not translate"))
   (airval-save "fsdv" sh len))
+
+;;; fragment program with I8MAD and I8MAD2
+(let* ((sh (isa.air:make-air-shader))
+       (iface (make-shade-iface))
+       (at #x500)
+       (len 0)
+       (w0 (isa.usse:usse-assemble 'isa.usse::i8mad
+                                   :src0-bank 1 :src0-n 0 :src1-bank 2 :src1-n 1
+                                   :src2-bank 2 :src2-n 2 :dest-bank 1 :dest-n 0
+                                   :csel0 2 :csel1 1 :csel2 0 :asel0 1 :src0-neg 1
+                                   :saturated 1))
+       (w1 (isa.usse:usse-assemble 'isa.usse::i8mad2
+                                   :src0-bank 1 :src0-n 3 :src1-bank 2 :src1-n 4
+                                   :src2-bank 2 :src2-n 5 :dest-bank 1 :dest-n 1
+                                   :csel0 1 :csel1 0 :csel2 1 :asel0 0 :src0-neg 1
+                                   :cmod1 1 :saturated 0)))
+  (declare (type u32 at len) (type (unsigned-byte 64) w0 w1))
+  (setf (sif-out-used iface) 1)
+  (shade-iface-output iface 0 (gfx-code shade-slot color) 0)
+  (isa.air::ais-begin-fragment sh iface)
+  (usseval-put at w0)
+  (usseval-put (+ at 8) w1)
+  (setq len (usseair-program sh at 2 1 0))
+  (unless (and (= *usseair-steps* 2) (= *usseair-refused* 0) (= *usseair-why* 0)
+               (> len 0))
+    (error "usseair_val: the I8MAD fragment did not translate"))
+  (airval-save "fsimad" sh len))

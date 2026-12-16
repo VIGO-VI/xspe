@@ -227,14 +227,11 @@
 
   (defun wasm-result-width (insn)
     "the bit width a wasm instruction's result is declared at: 32, 64 or 128"
-    (let* ((row (assoc (string-downcase (symbol-name (insn-name insn))) isa.wasm::*wasm-sigs* :test #'string=))
-           (s (and row (cdr row))))
-      (if (and (listp s) (position :out s))
-          (let ((ty (first (subseq s (1+ (position :out s))))))
-            (cond ((member ty '(:i32 :f32)) 32)
-                  ((member ty '(:i64 :f64)) 64)
-                  (t 128)))
-          128)))
+    (let* ((row (gethash (string-downcase (symbol-name (insn-name insn))) isa.wasm::*by-name*))
+           (ty (and row (second (fifth row)))))
+      (cond ((member ty '(:i32 :f32)) 32)
+            ((member ty '(:i64 :f64)) 64)
+            (t 128))))
 
   (defun wasm-narrow (e w)
     "E viewed at W bits: the wraps wider than W stripped, then one W-bit wrap.

@@ -2122,12 +2122,6 @@ endif()
 xspe_eval_test(isel_wasm ${XSPE_CORE} ${XSPE_WASM} ${XSPE_ISEL_CORE}
     ${PROJECT_SOURCE_DIR}/src/isel/wasm.lisp ${PROJECT_SOURCE_DIR}/src/isel/wasmwasm.lisp
     ${CMAKE_CURRENT_LIST_DIR}/wasmcover.lisp)
-xspe_eval_test(isel_wasma64 ${XSPE_CORE} ${XSPE_A64} ${XSPE_WASM} ${XSPE_ISEL_CORE}
-    ${PROJECT_SOURCE_DIR}/src/isel/wasm.lisp ${PROJECT_SOURCE_DIR}/src/isel/a64.lisp
-    ${PROJECT_SOURCE_DIR}/src/isel/wasma64.lisp ${CMAKE_CURRENT_LIST_DIR}/wasma64.lisp)
-xspe_eval_test(isel_wasmppc ${XSPE_CORE} ${XSPE_PPC} ${XSPE_WASM} ${XSPE_ISEL_CORE}
-    ${PROJECT_SOURCE_DIR}/src/isel/wasm.lisp ${PROJECT_SOURCE_DIR}/src/isel/ppc.lisp
-    ${PROJECT_SOURCE_DIR}/src/isel/wasmppc.lisp ${CMAKE_CURRENT_LIST_DIR}/wasmppc.lisp)
 xspe_eval_test(isel_ppcprobe ${XSPE_CORE} ${XSPE_PPC} ${XSPE_WASM} ${XSPE_ISEL_CORE}
     ${PROJECT_SOURCE_DIR}/src/isel/wasm.lisp ${PROJECT_SOURCE_DIR}/src/isel/ppc.lisp
     ${CMAKE_CURRENT_LIST_DIR}/ppcprobe.lisp)
@@ -2137,3 +2131,11 @@ xspe_eval_test(isel_a64probe ${XSPE_CORE} ${XSPE_A64} ${XSPE_WASM} ${XSPE_ISEL_C
 xspe_eval_test(isel_wasmx86 ${XSPE_CORE} ${XSPE_WASM} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86}
     ${PROJECT_SOURCE_DIR}/src/isel/wasm.lisp ${PROJECT_SOURCE_DIR}/src/isel/wasmx86.lisp
     ${CMAKE_CURRENT_LIST_DIR}/wasmx86.lisp)
+xspe_eval_test(isel_wasma64 ${XSPE_CORE} ${XSPE_A64} ${XSPE_WASM} ${XSPE_ISEL_CORE}
+    ${PROJECT_SOURCE_DIR}/src/isel/wasm.lisp ${PROJECT_SOURCE_DIR}/src/isel/a64vec.lisp
+    ${PROJECT_SOURCE_DIR}/src/isel/a64.lisp
+    ${PROJECT_SOURCE_DIR}/src/isel/wasma64.lisp ${CMAKE_CURRENT_LIST_DIR}/wasma64.lisp)
+xspe_eval_test(isel_wasmppc ${XSPE_CORE} ${XSPE_PPC} ${XSPE_WASM} ${XSPE_ISEL_CORE}
+    ${PROJECT_SOURCE_DIR}/src/isel/wasm.lisp ${PROJECT_SOURCE_DIR}/src/isel/guest-ppc.lisp
+    ${PROJECT_SOURCE_DIR}/src/isel/ppc.lisp
+    ${PROJECT_SOURCE_DIR}/src/isel/wasmppc.lisp ${CMAKE_CURRENT_LIST_DIR}/wasmppc.lisp)

@@ -8,6 +8,7 @@ usseairt vdual: steps 1 refused 0 why 0 module 2365
 usseairt derivative: steps 2 refused 0 why 0 module 2509
 usseairt vpck: steps 1 refused 0 why 0 module 2733
 usseairt sop2: steps 1 refused 0 why 0 module 3133
+usseairt sop2m-sop3: steps 2 refused 0 why 0 module 4093
 usseairt refusal nop: steps 0 refused 1 why 2 module 0
 usseairt refusal pred: steps 0 refused 1 why 2 module 0
 usseairt refusal repeat: steps 0 refused 1 why 2 module 0

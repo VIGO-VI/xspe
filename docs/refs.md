@@ -128,6 +128,7 @@
   * [Android arm64 HLE (src/os/android, src/sys/android/arm64)](#android-arm64-hle-srcosandroid-srcsysandroidarm64)
 * [The archives of the GUI (tools/dist)](#the-archives-of-the-gui-toolsdist)
 * [The cross-bar GUI (tools/gui/xmb.c)](#the-cross-bar-gui-toolsguixmbc)
+  * [Other implementations (facts and ports)](#other-implementations-facts-and-ports)
 
 xspe cites its sources. **Rule:** every fact, algorithm or table taken
 from somewhere else is cited here, and the code or document that uses it
@@ -813,6 +814,10 @@ they belong to.
 
 ### Host: Metal IR (src/isa/air)
 
+- **[LLVMIR]** LLVM Project. *LLVM Language Reference Manual*,
+  https://llvm.org/docs/LangRef.html (LLVM 23.1.6): `shl`, `lshr` and `ashr`
+  are undefined for a shift count at or above the width, and `sub` of zero
+  and a value is the two's-complement negation.
 - **[AIRSPEC]** Apple Inc. *Metal Shading Language Specification*,
   Version 4.0 (2025/2026,
   https://developer.apple.com/metal/Metal-Shading-Language-Specification.pdf)
@@ -822,7 +827,14 @@ they belong to.
   and `llvm-dis` from Homebrew LLVM `23.1.6`): address spaces (`0`
   thread, `1` device, `2` constant, `3` threadgroup), `air.*` intrinsics
   (math, bitops, texture `sample`/`read`/`gather`, quad/SIMD derivatives
-  `air.dfdx`/`air.dfdy`, `air.wg.barrier`/`air.simdgroup.barrier`), stage
+  `air.dfdx`/`air.dfdy`, `air.wg.barrier`/`air.simdgroup.barrier`; a
+  `texture2d<float>.sample` is `air.sample_texture_2d.v4f32` with nine
+  arguments, texture `ptr addrspace(1)`, sampler `ptr addrspace(2)`,
+  `<2 x float>` coords, `i1`, `<2 x i32>`, `i1`, `float`, `float`, `i32`,
+  and a `{ <4 x float>, i8 }` result; an explicit-lod `level` sample keeps
+  that same intrinsic with the second `i1` true and the level in the first
+  `float`, where the second `i1` false carries a `bias` instead, and there is
+  no `air.sample_texture_2d_lod`), stage
   metadata (`!air.vertex`, `!air.fragment`, `!air.kernel`,
   `!air.position` with `air.invariant`, `!air.render_target` for
   `[[color(n)]]` programmable blending, `!air.compile_options`
@@ -9332,3 +9344,24 @@ code is never translated or copied. Cite the file and the commit.
   and `pipeline_xmb_ribbon_simple.glsl.frag.h`, the height of the strip (`iqhash`, `noise`) and its colour
   0.05. No asset of RetroArch or of libretro/retroarch-assets is used:
   the icons are drawn in code, and the font is the system's.
+
+### Other implementations (facts and ports)
+
+- **[HWFLAT]** RPCS3 pull request #19251, "rsx: Implement flat shading semantics",
+  merged 2026-08-21 as `b97f4bd8da001396e62b5990b6563c929ec4aaa5`, with the
+  `HWTEST` label. A comment on the pull request reports the result from a real
+  PS3: flat-shaded triangles ABC, CAB, BCA give the whole triangle the colour of
+  the last submitted vertex. RPCS3 is GPL-2.0-or-later for reading only: this
+  entry records the behaviour, not its code. Used by `rsx-reset-clip`
+  (`src/isa/rsx/nv4097.lisp`) to set `raster provoking-vertex` to `last-vertex`.
+- **[KOSMICKRISP]** Mesa's KosmicKrisp Vulkan-on-Metal driver, commit
+  `1388ec1b72` (2026-07-22, merge request !43143), Apache-2.0.
+  `src/kosmickrisp/vulkan/kk_cmd_draw.c` (`requires_unroll_flatshade`) and
+  `src/poly/prim.h` (`poly_output_vertex_id_for_topology`) rotate each triangle
+  `[a b c] -> [c a b]` to move the provoking vertex first, because Metal's flat
+  shading takes the first vertex. This is the form the Metal pair uses in
+  `present-upload-indices` (`src/present/mtlrsx.lisp`).
+- **[MFTS]** Apple Inc. *Metal Feature Set Tables*, 23 October 2026: flat
+  interpolation takes the first vertex (the "provoking vertex"), and "Access to
+  pre-raster per-vertex values" (`vertex_value` in the fragment stage) is an
+  Apple10 and later feature, so it is not available on Apple7 to Apple9.

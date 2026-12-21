@@ -81,7 +81,7 @@
 (defconstant +ap-tex2d-shadow+ 16)   ; the fragment's depth2d<float, sample>
 (defconstant +ap-texcube-shadow+ 17) ; the fragment's depthcube<float, sample>
 ;; The argument-table slots the constant banks occupy: 16 and 17, as the host binds them
-;; (src/present/mtlrsxpg.lisp, "bound at argument-table 16 and 17"). A texture unit below this base has a
+;; (src/sys/ps3/rsx-mtl/pg.lisp, "bound at argument-table 16 and 17"). A texture unit below this base has a
 ;; slot of its own. A unit at or above it would take a bank's slot, so it is refused rather than bound
 ;; to the wrong argument: a pair that binds its banks elsewhere must add its base here.
 (defconstant +air-param-bank-base+ 16)

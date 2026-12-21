@@ -1,19 +1,19 @@
-;;;; mtlrsx.lisp - the pair RSX -> Metal: the RSX's draws and flips through the Metal presenter.
+;;;; pair.lisp - the pair RSX -> Metal: the RSX's draws and flips through the Metal presenter.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; The presenter (src/present) draws the abstract graphics state on Metal
 ;;;; whatever GPU wrote it; what only the RSX needs is this pair's
-;;;; (src/present/mtlrsx*.lisp, loaded when the build's GPUs include the RSX):
+;;;; (src/sys/ps3/rsx-mtl/*.lisp, loaded when the build's GPUs include the RSX):
 ;;;;
-;;;;   rsxmtl.lisp   draws: the RSX's arrays and indices in guest memory
+;;;;   pair.lisp   draws: the RSX's arrays and indices in guest memory
 ;;;;                 (topologies Metal lacks as the core rewrites them, the
 ;;;;                 restart index), the pipeline state with the translated
 ;;;;                 programs, the dynamic state;
 ;;;;                 flips: the display buffer's image shown
-;;;;   rsxmtlpg.lisp the RSX's programs as AIR modules (src/isel/guest-rsx.lisp)
-;;;;   rsxmtlsf.lisp surfaces and guest memory: write-back, CPU-drawn buffers
-;;;;   rsxmtltx.lisp the texture cache: RSX textures as Metal textures, samplers
-;;;;   rsxmtlvx.lisp the RSX's vertex arrays as vertex input
+;;;;   pg.lisp the RSX's programs as AIR modules (src/isel/guest-rsx.lisp)
+;;;;   sf.lisp surfaces and guest memory: write-back, CPU-drawn buffers
+;;;;   tx.lisp the texture cache: RSX textures as Metal textures, samplers
+;;;;   vx.lisp the RSX's vertex arrays as vertex input
 
 (defpackage :rsxmtl
   (:use :cl :core :lib :isa.rsx :isa.mtl :isa.air :present :isel)

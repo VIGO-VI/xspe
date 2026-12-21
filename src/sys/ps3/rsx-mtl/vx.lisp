@@ -1,4 +1,4 @@
-;;;; mtlrsxvx.lisp - the RSX's vertex arrays as Metal vertex input: the host hooks.
+;;;; vx.lisp - the RSX's vertex arrays as Metal vertex input: the host hooks.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; Input location i is RSX attribute i (what the translated vertex program

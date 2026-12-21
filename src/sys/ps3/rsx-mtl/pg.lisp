@@ -1,4 +1,4 @@
-;;;; mtlrsxpg.lisp - the RSX's vertex and fragment programs as AIR modules: translated, loaded.
+;;;; pg.lisp - the RSX's vertex and fragment programs as AIR modules: translated, loaded.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; Before each draw, PRESENT-PROGRAMS makes sure the current vertex program

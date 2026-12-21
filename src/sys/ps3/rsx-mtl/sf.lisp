@@ -1,4 +1,4 @@
-;;;; mtlrsxsf.lisp - the RSX's render targets on Metal: the pass, the flip's image, write-back.
+;;;; sf.lisp - the RSX's render targets on Metal: the pass, the flip's image, write-back.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; The Metal presenter owns the target cache: PRESENT-TARGET (mtlframe.lisp)

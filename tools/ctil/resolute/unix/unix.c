@@ -2557,6 +2557,7 @@ int32_t CTIL_N(host_nx_keys_path)(uint32_t which, uint32_t ea, uint32_t max)
 	const char *name = which == 0 ? "prod.keys" : "title.keys";
 	const char *home = getenv("HOME"), *xdg = getenv("XDG_DATA_HOME");
 	char path[4096];
+	(void)xdg;
 	struct stat st;
 	int k;
 	for (k = 0; k < 2; k++) {
@@ -2668,6 +2669,7 @@ int32_t CTIL_N(host_asset_path)(uint32_t rel, uint32_t rlen, uint32_t ea, uint32
 	char name[4096], dir[4096], path[4096];
 	const char *home = getenv("HOME"), *xdg = getenv("XDG_DATA_HOME");
 	struct stat st;
+	(void)xdg;
 	int has_dir, k;
 	if (rlen == 0 || !guest_string(rel, rlen, name, sizeof name))
 		return -1;

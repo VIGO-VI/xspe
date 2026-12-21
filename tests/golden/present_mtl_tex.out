@@ -1,0 +1,124 @@
+commands 31
+status 1
+frames 1
+clears 1
+draws 1
+skipped 1
+skip program 0
+skip pass 0
+skip indices 0
+skip vertex 0
+skip pipeline 0
+program fail 0
+vs failures 0
+fs failures 0
+fail src 0
+fail write 0
+fail plan 0
+fail flow 0
+uploads 1
+unit levels 1
+unit width 4
+unit height 4
+unit format 00010085
+center (32,16) FF0000FF
+quad (1,1) FF0000FF
+commands 2 9
+frames 2 2
+draws 2 2
+uploads 2 1
+unbound (32,16) 00000000
+commands 3 10
+frames 3 3
+draws 3 3
+bx2 (32,16) 01010101
+commands 4 10
+frames 4 4
+draws 4 4
+srgb (32,16) 373737FF
+commands 5 11
+frames 5 5
+draws 5 5
+signed (32,16) 000000FF
+commands 6 11
+frames 6 6
+draws 6 6
+kill (32,16) 204080FF
+commands 7 15
+frames 7 7
+draws 7 7
+unnormalised (32,16) FF0000FF
+commands 8 25
+frames 8 8
+draws 8 8
+two units (32,16) FFFF00FF
+commands 9 17
+draws 9 9
+flat last vertex (32,16) 0000FFFF
+shade model 00000001
+commands 10 31
+draws 10 10
+vertex texture level 1 (32,16) FF00FFFF
+vertex skip 0
+vertex vs failures 0
+vertex fs failures 0
+provoking 00000001
+commands 11 32
+draws 11 11
+shadow format 000000FC
+shadow greater (32,16) FFFFFFFF
+commands 12 32
+draws 12 12
+shadow less (32,16) 00000000
+commands 13 32
+draws 13 13
+shadow cube greater (32,16) 00000000
+commands 14 32
+draws 14 14
+shadow cube less (32,16) FFFFFFFF
+commands 15 32
+draws 15 15
+shadow txd (32,16) FFFFFFFF
+commands 16 32
+draws 16 16
+shadow txb (32,16) FFFFFFFF
+commands 17 32
+draws 17 17
+shadow txl (32,16) FFFFFFFF
+commands 18 32
+draws 18 18
+shadow txp (32,16) FFFFFFFF
+commands 19 32
+draws 19 19
+shadow cube txd (32,16) 00000000
+commands 20 32
+draws 20 20
+shadow cube txb (32,16) 00000000
+commands 21 32
+draws 21 21
+shadow cube txl (32,16) 00000000
+commands 22 32
+draws 22 22
+shadow cube txp (32,16) 00000000
+commands 23 32
+draws 23 23
+shadow cube un (32,16) 00000000
+commands 24 32
+draws 24 24
+cube tex (32,16) FF0000FF
+commands 25 32
+draws 25 25
+cube txb (32,16) FF0000FF
+commands 26 32
+draws 26 26
+cube txl (32,16) FF0000FF
+commands 27 32
+draws 27 27
+cube txd (32,16) FF0000FF
+commands 28 32
+draws 28 28
+cube txp (32,16) FF0000FF
+image cache made=34 retired=9
+sampler same 1
+sampler cache made=61 hits=1 retired=1
+cache close images=32 images-released=9 samplers=64 retired-released=10 dummies=1

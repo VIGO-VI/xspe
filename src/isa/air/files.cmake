@@ -1,6 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Apple Metal IR (AIR 2.9) and MTLB metallib container (docs/isa.md, docs/refs.md).
 set(XSPE_PAIR_NAME_air air)
+# the host layer's family (src/isel/files.cmake): AIR, like SPIR-V and RDNA,
+# is a scalar GPU host and shares src/isel/host-gpu.lisp's guest view
+set(XSPE_ISEL_FAMILY_air gpu)
 
 set(XSPE_COST_AIR generic CACHE STRING "AIR GPU cost model: generic or apple-m5")
 set_property(CACHE XSPE_COST_AIR PROPERTY STRINGS generic apple-m5)

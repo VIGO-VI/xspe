@@ -59,17 +59,11 @@
                  :bitcast (lambda (to form) (if (eq to :f32) `(ga-f32 ,form) `(ga-bits ,form)))
                  :val 'ga-val :ids '*ga-id* :float '*ga-float* :approx '*ga-approx* :canon 'ga-canon-nan)))
 
-(defconstant +grvair-expand-slot+ (grv-reserve-expand-slot :air))
-(declaim (type (simple-array (unsigned-byte 8) (256)) *grvair-expanded*))
-(defvar *grvair-expanded* (make-array 256 :element-type '(unsigned-byte 8) :initial-element 0)
-  "the kinds the AIR back end expands (grvexp.lisp), registered as :air")
+(define-grv-expand-table grvair :air)
 
 (defmacro define-grvair-plans (host kinds fusions &optional expand)
-  "GRVAIR-EMIT-KIND and the fusions' switches from the proved plans"
   (declare (ignore host))
-  `(progn
-     (grv-populate-expand-table *grvair-expanded* :air ,@expand)
-     (define-grv-plan-switches grvair *grvair-gen* ,kinds ,fusions)))
+  `(define-grvgen-plans grvair :air *grvair-gen* ,kinds ,fusions ,expand))
 
 ;;; ---- the run time's state and writer ---------------------------------------------------------------
 

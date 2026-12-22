@@ -39,22 +39,30 @@
 (defvar *rt-avm1* (isa.avm1:make-avm1))
 (defvar *rt-avm2* (isa.avm2:make-avm2))
 (declaim (type isa.avm1:avm1 *rt-avm1*) (type isa.avm2:avm2 *rt-avm2*))
-(declaim (type u32 *rt-vm* *rt-stop* *rt-arg* *rt-swf-bytes* *rt-name-ea* *rt-name-len* *rt-init-len*))
+(declaim (type u32 *rt-vm* *rt-stop* *rt-arg* *rt-swf-bytes* *rt-name-ea* *rt-name-len*))
 (defparameter *rt-vm* 0)
 (defparameter *rt-stop* 0)
 (defparameter *rt-arg* 0)
 (defparameter *rt-swf-bytes* 0)
 (defparameter *rt-name-ea* 0)
 (defparameter *rt-name-len* 0)
-(defparameter *rt-init-len* 0)
 
 (defmacro stop (why arg) `(progn (setq *rt-stop* ,why *rt-arg* ,arg) 0))
 
 ;;; ---- HLE hooks (hle/flash.lisp defines them again in hle mode) ----------------
 
 (declaim (notinline hle-avm1-start hle-avm1-resolve hle-avm1-native
+                    hle-movie-created hle-movie-frame
                     hle-avm2-start hle-avm2-find hle-avm2-call hle-avm2-get hle-avm2-set
                     hle-avm2-coerce-s))
+
+(defun hle-movie-created (cpu mid)
+  (declare (type isa.avm1:avm1 cpu) (type u16 mid) (ignorable cpu mid))
+  nil)
+
+(defun hle-movie-frame (cpu mid)
+  (declare (type isa.avm1:avm1 cpu) (type u16 mid) (ignorable cpu mid))
+  nil)
 
 (defun hle-avm1-start (cpu) (declare (type isa.avm1:avm1 cpu) (ignorable cpu)) 1)
 (defun hle-avm1-resolve (cpu name-ea)
@@ -88,21 +96,6 @@
 (defun set-stop-name (ea len)
   (declare (type u32 ea len))
   (setq *rt-name-ea* ea *rt-name-len* len))
-
-(defun rt-find-init-action ()
-  "find first DoInitAction (tag 59) payload after its 2-byte sprite ID -> ea (sets *RT-INIT-LEN*)"
-  (setq *rt-init-len* 0)
-  (let ((ntags (mem-read 32 (+ +rt-swfix+ swf-ix-ntags))))
-    (declare (type u32 ntags))
-    (dotimes (k ntags 0)
-      (let* ((rec (swf-tag-at +rt-swfix+ k))
-             (tt (mem-read 32 (+ rec swf-t-type)))
-             (ea (mem-read 32 (+ rec swf-t-ea)))
-             (len (mem-read 32 (+ rec swf-t-len))))
-        (declare (type u32 rec tt ea len))
-        (when (and (= tt swf-tag-do-init-action) (> len 2))
-          (setq *rt-init-len* (- len 2))
-          (return-from rt-find-init-action (+ ea 2)))))))
 
 (defun rt-load (size)
   "parse SWF of SIZE bytes at +RT-SWF+ and select AVM1 or AVM2 -> 1 or 0"
@@ -145,19 +138,13 @@
 (defun rt-start ()
   "initialize selected VM for entry execution -> 1 or 0"
   (cond ((= *rt-vm* +vm-avm1+)
-         (let ((cpu *rt-avm1*)
-               (ea (mem-read 32 (+ +rt-swfix+ swf-ix-avm1-ea)))
-               (len (mem-read 32 (+ +rt-swfix+ swf-ix-avm1-len))))
-           (when (= ea 0)
-             (setq ea (rt-find-init-action) len *rt-init-len*))
-           (when (or (= ea 0) (= len 0))
-             (return-from rt-start (stop +rt-no-code+ 0)))
+         (let ((cpu *rt-avm1*))
            (setf (isa.avm1:avm1-sp cpu) 0
                  (isa.avm1:avm1-depth cpu) 0
-                 (isa.avm1:avm1-pc cpu) ea
-                 (isa.avm1:avm1-npc cpu) ea
-                 (isa.avm1:avm1-cb cpu) ea
-                 (isa.avm1:avm1-cend cpu) (+ ea len)
+                 (isa.avm1:avm1-pc cpu) 0
+                 (isa.avm1:avm1-npc cpu) 0
+                 (isa.avm1:avm1-cb cpu) 0
+                 (isa.avm1:avm1-cend cpu) 0
                  (isa.avm1:avm1-cp cpu) 0
                  (isa.avm1:avm1-cplen cpu) 0
                  (isa.avm1:avm1-swfver cpu) (wrap 8 (mem-read 32 (+ +rt-swfix+ swf-ix-ver)))
@@ -169,6 +156,7 @@
            (let ((g (isa.avm1:avm1-make-obj cpu 32)))
              (when (= g 0) (return-from rt-start (stop +rt-no-heap+ 0)))
              (setf (isa.avm1:avm1-globals cpu) g))
+           (movie-reset)
            (hle-avm1-start cpu)))
         ((= *rt-vm* +vm-avm2+)
          (let* ((cpu *rt-avm2*)

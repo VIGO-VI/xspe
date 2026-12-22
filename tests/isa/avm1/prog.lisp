@@ -28,7 +28,7 @@
 (define-entry main "main" ()
   (put-table +rt-swf+ *avm1-swf* 0 +avm1-swf-size+)
   (when (and (= (rt-load +avm1-swf-size+) 1) (= (rt-start) 1))
-    (rt-run 100000))
+    (rt-slice 100000))
   (rt-report))
 
 #-ctil (main)

@@ -150,7 +150,7 @@
             (raise :unresolved :address name-ea)))))
 
 (defavm1 action-call-method
-  (raise :native :address #x53))
+  (raise :native :address #x52))
 
 (defavm1 action-return
   (let ((rv-tag (stack-tag -1))

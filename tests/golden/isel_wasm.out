@@ -179,6 +179,6 @@ i32x4.relaxed_trunc_f64x2_s_zero [2] -> s1: (%1 i32x4.trunc_sat_f64x2_s_zero)
 i32x4.relaxed_trunc_f64x2_u_zero [2] -> s1: (%1 i32x4.trunc_sat_f64x2_u_zero)
 i16x8.relaxed_dot_i8x16_i7x16_s [2] -> s2: (%1 i16x8.relaxed_dot_i8x16_i7x16_s)
 i32x4.relaxed_dot_i8x16_i7x16_add_s [2] -> s3: (%1 i32x4.relaxed_dot_i8x16_i7x16_add_s)
-wasm: 171 instructions with one result, 170 covered, none verified
+wasm: 171 instructions with one result, 170 covered, 170 verified of 4 samples
 not covered: ref.null
 [exit 0]

@@ -199,7 +199,7 @@
                                       (and plans (insn-pair-guards insn)) ntraps)
                                 out)))))))))))))
 
-  (defun verify-insn-pair (guest host name plan dest traps samples &key image files slots clobbered)
+  (defun verify-insn-pair (guest host name plan dest traps samples &key image files slots clobbered slot-value index-env)
     "how many of SAMPLES random runs of GUEST instruction NAME agree with
      PLAN on HOST (a host table) (VERIFY-PLANS): the trap conditions TRAPS
      hold exactly when the guest raises, and when it does not, the plan
@@ -210,7 +210,7 @@
     (let ((insn (find-insn guest name)))
       (values (verify-plans insn (if (eq dest :writes) (cdr plan) (list (cons (dest-target dest) plan))) samples
                             :guards (insn-pair-guards insn) :assume (guest-assumptions insn) :traps traps
-                            :host host :image (image-function image) :files files :slots slots :clobbered clobbered))))
+                            :host host :image (image-function image) :files files :slots slots :clobbered clobbered :slot-value slot-value :index-env index-env))))
 
   (defun prove-pair-traps (guest host tiling image trap-ops)
     "nil when no tile in the plan of TILING (INSN-PAIR-TILINGS's) can trap itself (its :op is none of TRAP-OPS,

@@ -484,7 +484,7 @@
       (and acc (fboundp acc) (symbol-function acc))))
 
   (defun verify-plans (insn plans samples &key guards assume traps host (image #'identity) slots files
-                                                statics slot-value bytes registers clobbered dead canon exprs values)
+                                                statics slot-value index-env bytes registers clobbered dead canon exprs values)
     "-> how many of SAMPLES random runs (header) of guest instruction INSN
      its PLANS ((target . plan) ..., of HOST's tiles: a host table) do alike,
      and how many the plans applied to (a static choice may leave the
@@ -540,6 +540,7 @@
                                             :initial-value (insn-mask insn)))
                           0))
            (args (append (cons 'pc fields) (and word-read '(insn)) (mapcar #'car statics)))
+           (xargs (append args (index-slot-names slots index-env) (mapcar #'car index-env)))
            (jviews (join-views isa))
            (plan-fns (mapcar (lambda (w)
                                (if (eq (caar w) :call)
@@ -550,7 +551,7 @@
                                                         (host-plan-expr (cdr w) host
                                                                         :uncovered '(throw 'uncovered :none) :traps t)
                                                         isa))
-                                                   isa args)))
+                                                   isa xargs)))
                              plans))
            (writes (if canon (let ((*assume* assume)) (symexec canon)) (guest-writes insn assume)))
            (plan-ranks (core::canon-write-ranks isa (or canon (insn-canon insn)) (mapcar #'car plans)))
@@ -564,12 +565,12 @@
                                    (and old (eq (cadr w) :static) (state-function (kept (cdr w)) isa args)))))
                              plans))
            (accesses (guest-accesses writes))
-           (span-fns (mapcar (lambda (m) (cons (state-function (third m) isa args) (floor (second m) 8))) accesses))
+           (span-fns (mapcar (lambda (m) (cons (state-function (third m) isa xargs) (floor (second m) 8))) accesses))
            (address-fields (register-fields-read (mapcar #'third accesses) fields))
            (source-fields (register-fields-read (mapcar #'cdr writes) fields))
            (guard-fn (state-function `(and ,@guards) isa args))
-           (value-fns (loop for (target . e) in values collect (cons target (state-function e isa args))))
-           (trap-fn (and traps (state-function `(or ,@(mapcar (lambda (tr) `(= ,tr 1)) traps)) isa args)))
+           (value-fns (loop for (target . e) in values collect (cons target (state-function e isa xargs))))
+           (trap-fn (and traps (state-function `(or ,@(mapcar (lambda (tr) `(= ,tr 1)) traps)) isa xargs)))
            (exc (find-exceptions isa nil))
            ;; a plan that writes the exceptions' place itself (the SPU's stop and halts write the status, where
            ;; an exception is told too): the place is compared as the plan's write, no raise is looked for
@@ -641,7 +642,14 @@
                                (let ((v (if (string= (symbol-name (car x)) "NPC") (+ pc bytes) (rnd (cdr x)))))
                                  (cons (car x) (if slot-value (funcall slot-value (car x) v) v))))
                              slots))
-                 (fl (loop for name in files
+                 (eval-env (append (mapcar (lambda (n) (list n (cdr (assoc n sl))))
+                                            (index-slot-names slots index-env))
+                                  (mapcar (lambda (x) (list (car x) (cdr x))) index-env)))
+                  (xvals (append vals
+                                 (mapcar (lambda (n) (cdr (assoc n sl)))
+                                         (index-slot-names slots index-env))
+                                 (mapcar (lambda (x) (eval `(let* ,eval-env ,(cdr x)))) index-env)))
+                  (fl (loop for name in files
                            append (let* ((w (state-width isa name)) (f (core::regs-file isa name))
                                          (jzero (loop for (nil lo hi nil) in jviews
                                                       for lz = (core::rf-zero (core::regs-file isa lo))
@@ -679,7 +687,7 @@
                                   (car call-res-box)
                                   (let ((v (funcall guest-view name n)))
                                     (if (and gsym (string= (symbol-name name) gsym)) (funcall image v) v)))))
-                 (spans (mapcar (lambda (sp) (cons (ldb (byte addr-bits 0) (apply (car sp) guest-view vals)) (cdr sp)))
+                 (spans (mapcar (lambda (sp) (cons (ldb (byte addr-bits 0) (apply (car sp) guest-view xvals)) (cdr sp)))
                                 span-fns))
                  (cpu (funcall make)))
             (labels ((read-byte-at (a)
@@ -740,7 +748,7 @@
                      (call-args (and call-info
                                      (loop for w in plans for fn in plan-fns
                                            when (eq (caar w) :call-arg)
-                                             collect (ldb (byte (fourth (car w)) 0) (apply fn host-view vals)))))
+                                             collect (ldb (byte (fourth (car w)) 0) (apply fn host-view xvals)))))
                      (call-blocked nil)
                      (results (loop for w in plans for fn in plan-fns
                                     collect (cond ((member (caar w) '(:store :sstore)) :store)
@@ -758,8 +766,8 @@
                                                                    (/= (logand (funcall sref cpu-call) (second em)) 0))))))
                                                      :call))
                                                   ((eq (caar w) :call-arg)
-                                                   (ldb (byte (fourth (car w)) 0) (apply fn host-view vals)))
-                                                  (t (apply fn host-view vals)))))
+                                                   (ldb (byte (fourth (car w)) 0) (apply fn host-view xvals)))
+                                                  (t (apply fn host-view xvals)))))
                      (trapped *host-trapped*))
                 (when (and (not (member :none results)) (apply guard-fn host-view vals))
                   (incf applied)
@@ -773,7 +781,7 @@
                     (let ((raised (and exc-read
                                        (not (eql (funcall exc-read cpu)
                                                  (if cpu-call (funcall exc-read cpu-call) exc0)))))
-                          (trap (and trap-fn (apply trap-fn host-view vals) t)))
+                          (trap (and trap-fn (apply trap-fn host-view xvals) t)))
                       ;; under *SX-STATE-VIEW*, a trap condition holds: the interpreter runs the instruction,
                       ;; whatever it does (it raises, or keeps a rare path's state, symexec.lisp's
                       ;; *SX-RARE-TRAPS*); none holds: the guest must not raise, and the plans must do what it
@@ -798,7 +806,7 @@
                                                ;; found: together they leave the guest's bytes (below)
                                                (let ((*host-trapped* nil))
                                                  (unless stored (restore before) (setq stored t))
-                                                 (when (or (eq (apply fn host-view vals) :none) *host-trapped*)
+                                                 (when (or (eq (apply fn host-view xvals) :none) *host-trapped*)
                                                    (setq good nil))))
                                               ((member (car target) '(:call :call-arg)))
                                               ;; a value no place holds: the guest's expression's, on the sample
@@ -806,7 +814,7 @@
                                                (unless (= (ldb (byte (target-width isa target) 0) v)
                                                           (ldb (byte (target-width isa target) 0)
                                                                (apply (cdr (assoc target value-fns :test #'equal))
-                                                                      guest-view vals)))
+                                                                      guest-view xvals)))
                                                  (setq good nil)))
                                               ((and call-blocked (not (eq (car target) :slot))))
                                               ((eq (car target) :field)
@@ -823,7 +831,7 @@
                                                  (if jview
                                                      (destructuring-bind (view lo hi lw) jview
                                                        (let* ((vw (state-width isa view))
-                                                              (idx (target-eval-index target fields fv))
+                                                              (idx (target-eval-index target fields fv env))
                                                               (lo-zero (core::rf-zero (core::regs-file isa lo)))
                                                               (hi-zero (or (core::rf-zero (core::regs-file isa hi))
                                                                            lo-zero)))
@@ -831,7 +839,7 @@
                                                                      (if (eql idx lo-zero) 0 (ldb (byte lw 0) v)) rk)
                                                          (set-expect (cons (symbol-name hi) idx)
                                                                      (if (eql idx hi-zero) 0 (ldb (byte (- vw lw) lw) v)) rk)))
-                                                     (set-expect (target-key isa target fields fv)
+                                                     (set-expect (target-key isa target fields fv eval-env)
                                                                  (ldb (byte (if (member (car target) '(:gpr :reg))
                                                                                 (max 64 gw)
                                                                                 (target-width isa target))
@@ -887,7 +895,14 @@
                                      (setq good nil))))
                                (when good (incf ok)))))))))))))))
 
-  (defun target-eval-index (target fields fv)
+  (defun index-slot-names (slots index-env)
+    "duckindices" (let ((out nil))
+      (dolist (x index-env (nreverse out))
+        (dolist (sl slots)
+          (when (and (mentions-p (cdr x) (list (car sl))) (not (member (car sl) out)))
+            (push (car sl) out))))))
+
+  (defun target-eval-index (target fields fv &optional env)
     "evaluate TARGET's register index expression under FIELDS/FV (0 when none)"
     (let ((expr (ecase (car target)
                   ((:gpr :reg :fpr) (second target))
@@ -895,12 +910,12 @@
                   (:slot 0))))
       (if (integerp expr)
           expr
-          (eval `(let ,(mapcar #'list fields fv) (declare (ignorable ,@fields)) ,expr)))))
+          (eval `(let* ,(append (mapcar #'list fields fv) env) (declare (ignorable ,@fields)) ,expr)))))
 
-  (defun target-key (isa target fields fv)
+  (defun target-key (isa target fields fv &optional env)
     "the sampled register ((name . n), the name a string) TARGET names, for
      field values FV of FIELDS"
-    (let ((idx (target-eval-index target fields fv)))
+    (let ((idx (target-eval-index target fields fv env)))
       (ecase (car target)
         ((:gpr :reg) (cons (symbol-name (core::rf-name (gpr-file isa))) idx))
         (:fpr (cons "FPR" idx))

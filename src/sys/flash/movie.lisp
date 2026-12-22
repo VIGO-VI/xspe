@@ -198,6 +198,7 @@
           (aref *mv-playing* mid) 1
           (aref *mv-obj* mid) 0)
     (mv-clear mid)
+    (hle-movie-created *rt-avm1* mid)
     mid))
 
 (defun mv-define-tag-p (ttype)
@@ -465,11 +466,20 @@
           (isa.avm1:avm1-npc cpu) pay
           (isa.avm1:avm1-cb cpu) pay
           (isa.avm1:avm1-cend cpu) (+ pay len)
+          (isa.avm1:avm1-exc cpu) 0
+          (isa.avm1:avm1-xarg cpu) 0
           (isa.avm1:avm1-halt cpu) isa.avm1:+halt-run+)
-    (let ((k (isa.avm1:avm1-run cpu 1000000)))
+    (let ((k 0))
       (declare (type u32 k))
+      (loop
+        (when (/= (isa.avm1:avm1-exc cpu) 0)
+          (unless (= (rt-handle-avm1 cpu) 1) (return)))
+        (when (/= (isa.avm1:avm1-halt cpu) isa.avm1:+halt-run+) (return))
+        (let ((n (isa.avm1:avm1-run cpu 1000000)))
+          (declare (type u32 n))
+          (setq k (+ k n))
+          (when (= n 0) (return))))
       (setq *mv-insns* (+ *mv-insns* k)))
-    (rt-handle-avm1 cpu)
     (setq *mv-cur-movie* old))
   nil)
 
@@ -504,6 +514,7 @@
                      (aref *mv-frame* mid) 0))
               ((= tt swf-tag-show-frame)
                (setf (aref *mv-frame* mid) (wrap 16 (+ 1 (aref *mv-frame* mid))))
+               (hle-movie-frame *rt-avm1* mid)
                (setq done 1))
               ((= tt swf-tag-place-object2) (mv-place2 mid pay tl))
               ((= tt swf-tag-place-object3) (mv-place3 mid pay tl))
@@ -609,3 +620,11 @@
 (defun movie-run ()
   "one frame of the root movie -> 1, or 0 when it does not run"
   (movie-step 0 0))
+
+(defun movies-playing ()
+  "1 if any movie is still playing, else 0"
+  (let ((r 0))
+    (dotimes (i +mv-max+)
+      (when (and (= (aref *mv-used* i) 1) (/= (aref *mv-playing* i) 0))
+        (setq r 1)))
+    r))

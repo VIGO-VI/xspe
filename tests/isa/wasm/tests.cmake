@@ -5,6 +5,9 @@ foreach(test enc sem fetch)
         --eval ${xspe_ctil_cache_args} ${XSPE_CORE} ${XSPE_WASM} ${CMAKE_CURRENT_LIST_DIR}/${test}.lisp)
 endforeach()
 xspe_lower_test(wasm ${XSPE_CORE} ${XSPE_WASM} ${CMAKE_CURRENT_LIST_DIR}/prog.lisp)
+# the generic CPU model prices every described instruction from its semantics, and the measured
+# engine models (cost/jsc.lisp, cost/v8.lisp) load
+xspe_eval_test(wasm_cost ${XSPE_CORE} ${XSPE_WASM} ${CMAKE_CURRENT_LIST_DIR}/cost.lisp)
 # the module reader (src/lib/wasmmod.lisp) on our own modules (wmods.lisp) and on broken copies, and the store
 # (src/sys/wasm/link.lisp) linking one to another by name, each failing import rolled back; src/sys/wasm runs
 # the ISA's executor (run.lisp), so its files come after the ISA's

@@ -180,6 +180,18 @@
         (set-mem 8 (+ s +str-data+ len) 0)))
     s))
 
+(defmacro avm1-lit (cpu s)
+  "allocate a string record holding the literal S"
+  (let ((buf (gensym "B")))
+    `(let ((,buf (avm1-alloc ,cpu ,(logand (+ +str-header+ (length s) 1 7) #xFFFFFFF8))))
+       (when (/= ,buf 0)
+         (with-isa (avm1)
+           (set-mem 32 (+ ,buf +str-len+) ,(length s))
+           ,@(loop for ch across s for i from 0
+                   collect `(set-mem 8 (+ ,buf +str-data+ ,i) ,(char-code ch)))
+           (set-mem 8 (+ ,buf +str-data+ ,(length s)) 0)))
+       ,buf)))
+
 (defun avm1-str-eq (a b)
   "1 if string records A and B have identical bytes, else 0"
   (declare (type (unsigned-byte 32) a b))
@@ -232,17 +244,77 @@
 (defparameter *avm1-res-val* 0)
 
 (defun avm1-obj-get (obj key-str)
-  "return 1 if KEY-STR is found on OBJ (setting *AVM1-RES-TAG* and *AVM1-RES-VAL*), else 0"
+  "return 1 if KEY-STR is found on OBJ or its prototypes (setting *AVM1-RES-TAG* and
+   *AVM1-RES-VAL*), else 0"
   (declare (type (unsigned-byte 32) obj key-str))
+  (let ((o obj))
+    (declare (type (unsigned-byte 32) o))
+    (loop
+      (when (= o 0)
+        (setq *avm1-res-tag* +t-undef+ *avm1-res-val* 0)
+        (return 0))
+      (let ((idx (avm1-obj-find o key-str)))
+        (declare (type (unsigned-byte 32) idx))
+        (when (/= idx #xFFFFFFFF)
+          (with-isa (avm1)
+            (let ((e (+ (mem 32 (+ o +obj-entries+)) (* idx +ent-size+))))
+              (setq *avm1-res-tag* (wrap 8 (mem 32 (+ e +ent-tag+)))
+                    *avm1-res-val* (mem 64 (+ e +ent-val+)))))
+          (return 1)))
+      (setq o (with-isa (avm1) (mem 32 (+ o +obj-proto+)))))))
+
+(defun avm1-obj-count (obj)
+  "the number of own entries of OBJ"
+  (declare (type (unsigned-byte 32) obj))
+  (if (= obj 0) 0 (with-isa (avm1) (mem 32 (+ obj +obj-count+)))))
+
+(defun avm1-obj-key-at (obj i)
+  "the key string record of own entry I of OBJ, or 0"
+  (declare (type (unsigned-byte 32) obj i))
+  (when (= obj 0) (return-from avm1-obj-key-at 0))
+  (with-isa (avm1)
+    (let ((ents (mem 32 (+ obj +obj-entries+))))
+      (declare (type (unsigned-byte 32) ents))
+      (mem 32 (+ ents (* i +ent-size+) +ent-key+)))))
+
+(defun avm1-obj-del (obj key-str)
+  "delete own property KEY-STR of OBJ -> 1 if it was there, else 0"
+  (declare (type (unsigned-byte 32) obj key-str))
+  (when (= obj 0) (return-from avm1-obj-del 0))
   (let ((idx (avm1-obj-find obj key-str)))
     (declare (type (unsigned-byte 32) idx))
     (if (= idx #xFFFFFFFF)
-        (progn (setq *avm1-res-tag* +t-undef+ *avm1-res-val* 0) 0)
+        0
         (with-isa (avm1)
-          (let ((e (+ (mem 32 (+ obj +obj-entries+)) (* idx +ent-size+))))
-            (setq *avm1-res-tag* (wrap 8 (mem 32 (+ e +ent-tag+)))
-                  *avm1-res-val* (mem 64 (+ e +ent-val+)))
+          (let* ((cnt (mem 32 (+ obj +obj-count+)))
+                 (ents (mem 32 (+ obj +obj-entries+)))
+                 (last (wrap 32 (- cnt 1)))
+                 (e (+ ents (* idx +ent-size+)))
+                 (le (+ ents (* last +ent-size+))))
+            (declare (type (unsigned-byte 32) cnt ents last e le))
+            (when (/= idx last)
+              (set-mem 32 (+ e +ent-key+) (mem 32 (+ le +ent-key+)))
+              (set-mem 32 (+ e +ent-tag+) (mem 32 (+ le +ent-tag+)))
+              (set-mem 64 (+ e +ent-val+) (mem 64 (+ le +ent-val+))))
+            (set-mem 32 (+ obj +obj-count+) last)
             1)))))
+
+(defun avm1-instance-of (cpu obj con)
+  "1 if CON's prototype object is in OBJ's prototype chain, else 0"
+  (declare (type avm1 cpu) (type (unsigned-byte 32) obj con))
+  (when (or (= obj 0) (= con 0)) (return-from avm1-instance-of 0))
+  (let ((key (avm1-lit cpu "prototype")))
+    (when (or (= key 0) (/= (avm1-obj-get con key) 1))
+      (return-from avm1-instance-of 0)))
+  (let ((want (wrap 32 *avm1-res-val*))
+        (p obj)
+        (n 0))
+    (declare (type (unsigned-byte 32) want p n))
+    (loop
+      (when (or (= p 0) (>= n 256)) (return 0))
+      (when (= p want) (return 1))
+      (setq p (with-isa (avm1) (mem 32 (+ p +obj-proto+)))
+            n (+ n 1)))))
 
 (defun avm1-obj-set (cpu obj key-str tag val)
   "set property KEY-STR on OBJ to (TAG, VAL); returns 1 on success, 0 if full"

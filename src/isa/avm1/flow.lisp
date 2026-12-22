@@ -144,7 +144,7 @@
          (name-ea (wrap 32 (stack-val -1)))
          (nargs (avm1-to-u32 (stack-tag -2) (stack-val -2))))
     (if (/= name-tag +t-str+)
-        (raise :refused :address #x3E)
+        (raise :refused :address #x3D)
         (if (and (= (avm1-obj-get (avm1-globals cpu) name-ea) 1) (= *avm1-res-tag* +t-fn+))
             (progn (move-sp -2) (avm1-enter-fn cpu (wrap 32 *avm1-res-val*) nargs))
             (raise :unresolved :address name-ea)))))

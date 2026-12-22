@@ -28,14 +28,14 @@
         (ntag (stack-tag -2))
         (nea (wrap 32 (stack-val -2))))
     (if (/= ntag +t-str+)
-        (raise :refused :address #x3D)
+        (raise :refused :address #x3C)
         (progn (move-sp -2)
                (when (= (avm1-obj-set cpu (avm1-globals cpu) nea vtag vval) 0)
                  (raise :refused :address 1))))))
 
 (defavm1 action-define-local2
   (if (/= (stack-tag -1) +t-str+)
-      (raise :refused :address #x42)
+      (raise :refused :address #x41)
       (let ((nea (wrap 32 (stack-val -1))))
         (move-sp -1)
         (when (= (avm1-obj-set cpu (avm1-globals cpu) nea +t-undef+ 0) 0)
@@ -113,12 +113,54 @@
       (when (= (avm1-obj-set cpu oea kea vtag vval) 0)
         (raise :refused :address 1)))))
 
-(defavm1 action-delete (raise :refused :address #x3B))
-(defavm1 action-delete2 (raise :refused :address #x3C))
-(defavm1 action-enumerate (raise :refused :address #x47))
-(defavm1 action-enumerate2 (raise :refused :address #x55))
-(defavm1 action-new-object (raise :native :address #x41))
-(defavm1 action-new-method (raise :native :address #x54))
+(defavm1 action-delete
+  (let ((kt (stack-tag -1)) (kea (wrap 32 (stack-val -1)))
+        (ot (stack-tag -2)) (oea (wrap 32 (stack-val -2))))
+    (move-sp -2)
+    (push-tv +t-bool+
+             (if (and (or (= ot +t-obj+) (= ot +t-arr+)) (= kt +t-str+))
+                 (avm1-obj-del oea kea)
+                 0))))
+
+(defavm1 action-delete2
+  (let ((kt (stack-tag -1)) (kea (wrap 32 (stack-val -1))))
+    (move-sp -1)
+    (push-tv +t-bool+
+             (if (= kt +t-str+) (avm1-obj-del (avm1-globals cpu) kea) 0))))
+
+(defun avm1-enumerate (cpu ot oea)
+  "push the end sentinel, then the keys of the object (OT, OEA) in reverse"
+  (push-tv +t-undef+ 0)
+  (when (or (= ot +t-obj+) (= ot +t-arr+))
+    (let ((n (avm1-obj-count oea)))
+      (dotimes (j n)
+        (push-tv +t-str+ (avm1-obj-key-at oea (- n 1 j)))))))
+
+(defavm1 action-enumerate
+  (let ((kt (stack-tag -1)) (kea (wrap 32 (stack-val -1))))
+    (move-sp -1)
+    (if (= kt +t-str+)
+        (progn (avm1-obj-get (avm1-globals cpu) kea)
+               (avm1-enumerate cpu *avm1-res-tag* (wrap 32 *avm1-res-val*)))
+        (push-tv +t-undef+ 0))))
+
+(defavm1 action-enumerate2
+  (let ((ot (stack-tag -1)) (oea (wrap 32 (stack-val -1))))
+    (move-sp -1)
+    (avm1-enumerate cpu ot oea)))
+
+(defavm1 action-instance-of
+  (let ((ct (stack-tag -1)) (cv (wrap 32 (stack-val -1)))
+        (ot (stack-tag -2)) (ov (wrap 32 (stack-val -2))))
+    (move-sp -2)
+    (push-tv +t-bool+
+             (if (and (or (= ot +t-obj+) (= ot +t-arr+))
+                      (or (= ct +t-obj+) (= ct +t-arr+)))
+                 (avm1-instance-of cpu ov cv)
+                 0))))
+
+(defavm1 action-new-object (raise :native :address #x40))
+(defavm1 action-new-method (raise :native :address #x53))
 (defavm1 action-cast-op (raise :refused :address #x2B))
 (defavm1 action-implements-op (raise :refused :address #x2C))
 (defavm1 action-extends (raise :refused :address #x69))

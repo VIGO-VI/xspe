@@ -75,7 +75,7 @@
          (op (mem-read 8 pc))
          (ea (+ name-ea isa.avm1:+str-data+))
          (len (with-isa (isa.avm1:avm1) (mem 32 (+ name-ea isa.avm1:+str-len+)))))
-    (when (and (= op #x3E) (= len 5) (bytes= ea "trace"))
+    (when (and (= op #x3D) (= len 5) (bytes= ea "trace"))
       (let* ((sp (isa.avm1:avm1-sp cpu))
              (nargs (isa.avm1:avm1-to-u32 (aref (isa.avm1:avm1-tags cpu) (wrap 16 (- sp 2)))
                                           (aref (isa.avm1:avm1-vals cpu) (wrap 16 (- sp 2)))))

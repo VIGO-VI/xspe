@@ -189,7 +189,8 @@ one front-end per pair:
   front end from a guest ISA's description and `:grv-gpu-int` (over
   `core:grv`'s own node kinds in `grvop.lisp`) into a pure SSA `core:grv`
   RVSDG graph, lowered by any `grv` back end (`grvrdna.lisp` for RDNA 2,
-  and next `grvdxil.lisp` / `grvspv.lisp`). Straight-line programs emit
+  `grvdxil.lisp`, `grvspv.lisp`, and `grvair.lisp` for Metal's AIR, whose host layer is
+  `air.lisp`). Straight-line programs emit
   direct SSA in region 0; arbitrary multi-block CFGs, loops, conditional
   exits, and BRX switches (from `gpuxlf.lisp`) emit a single `theta` loop
   with a balanced binary `gamma` block dispatcher carrying only the

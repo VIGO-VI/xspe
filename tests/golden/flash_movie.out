@@ -1,11 +1,12 @@
-0
-chars 2
-movie 0 frame 0 entries 0
+swf: v9 FWS frames 2 fps 24 tags 9 AVM1
+stage 100x100 chars 2
 movie 0 frame 1 entries 2
   depth 1 char 1 child 65535
   depth 2 char 2 child 1
 movie 1 frame 1 entries 1
   depth 1 char 1 child 65535
+picture 100x100 hash 02FB03493CC1BCFA at 25,25 FFFF0000 at 0,0 FFFFFFFF red 2500
 movie 0 frame 2 entries 0
 movie 1 frame 1 entries 0
+picture 100x100 hash 02FB0407FD04FBF8 at 25,25 FFFFFFFF at 0,0 FFFFFFFF red 0
 [exit 0]

@@ -119,7 +119,10 @@
       (host-write-string " frames ") (host-write-udec frames)
       (host-write-string " fps ") (host-write-udec fps)
       (host-write-string " tags ") (host-write-udec ntags)
-      (host-write-string (if (> abc-cnt 0) " AVM2" (if (> avm1-cnt 0) " AVM1" " no-code")))
+      (host-write-string (if (> abc-cnt 0) " AVM2"
+                             (if (or (> avm1-cnt 0)
+                                     (> (mem-read 32 (+ +rt-swfix+ swf-ix-shows)) 0))
+                                 " AVM1" " no-code")))
       (host-newline))
     (cond ((> abc-cnt 0)
            (let* ((aea (mem-read 32 (+ +rt-swfix+ swf-ix-abc-ea)))
@@ -131,6 +134,10 @@
              (setq *rt-vm* +vm-avm2+)
              1))
           ((> avm1-cnt 0)
+           (setq *rt-vm* +vm-avm1+)
+           1)
+          ;; an animation without code is an AVM1 movie: its timeline runs
+          ((> (mem-read 32 (+ +rt-swfix+ swf-ix-shows)) 0)
            (setq *rt-vm* +vm-avm1+)
            1)
           (t (stop +rt-no-code+ 0)))))

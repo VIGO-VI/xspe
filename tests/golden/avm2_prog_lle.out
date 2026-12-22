@@ -1,5 +1,4 @@
 swf: v9 FWS frames 1 fps 25 tags 4 AVM2
 flash: stopped: unresolved global/property [trace] (arg=00000001)
-swf: v13 ZWS frames 1 fps 12 tags 2 no-code
-flash: stopped: no AVM script (arg=00000000)
+swf: v13 ZWS frames 1 fps 12 tags 2 AVM1
 [exit 0]

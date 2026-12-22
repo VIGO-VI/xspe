@@ -596,12 +596,15 @@
          (nbits (ash (mem-read 8 body) -3))
          (hdr (ash (+ 5 (* 4 nbits) 7) -3)))
     (declare (type u32 body blen frames nbits hdr))
-    (setq *flash-stage-w* (ash (- (mem-read 32 (+ +rt-swfix+ swf-ix-xmax))
-                                  (mem-read 32 (+ +rt-swfix+ swf-ix-xmin)))
-                                -4)
-          *flash-stage-h* (ash (- (mem-read 32 (+ +rt-swfix+ swf-ix-ymax))
-                                  (mem-read 32 (+ +rt-swfix+ swf-ix-ymin)))
-                                -4))
+    (setq *flash-stage-w* (wrap 32 (floor (- (sext 32 (mem-read 32 (+ +rt-swfix+ swf-ix-xmax)))
+                                             (sext 32 (mem-read 32 (+ +rt-swfix+ swf-ix-xmin))))
+                                         20))
+          *flash-stage-h* (wrap 32 (floor (- (sext 32 (mem-read 32 (+ +rt-swfix+ swf-ix-ymax)))
+                                             (sext 32 (mem-read 32 (+ +rt-swfix+ swf-ix-ymin))))
+                                         20)))
+    ;; the root picture, for a run that draws it
+    (when (and (= *rt-vm* +vm-avm1+) (> *flash-stage-w* 0) (> *flash-stage-h* 0))
+      (fb-alloc *flash-stage-w* *flash-stage-h*))
     (mov-scan (+ body hdr 4) (+ body blen) 0)
     (setf (aref *mv-used* 0) 1
           (aref *mv-parent* 0) +mv-none+

@@ -1,13 +1,13 @@
-expanded: fmad fdiv fsqrt frcp frsq ffract f2h h2f fquant16 fpack-unorm8 funpack-unorm8 ibfe
+expanded: fmad fdiv fsqrt fmin fmax frcp frsq ffract f2i f2h h2f fquant16 fpack-unorm8 funpack-unorm8 ibfe
 int: 3277 bytes, hash A2A10939, float 0, approximate nodes 0, result words 20, 0 of them reached by an f32 subnormal
 gamma: 2621 bytes, hash 94B94C19, float 0, approximate nodes 0, result words 4, 0 of them reached by an f32 subnormal
 theta: 2717 bytes, hash 944FBB70, float 0, approximate nodes 0, result words 4, 0 of them reached by an f32 subnormal
 mem: 2541 bytes, hash 689B433F, float 0, approximate nodes 0, result words 8, 0 of them reached by an f32 subnormal
 atomic: refused, why 2 (atomic-add)
-float: refused, why 1 (f2i)
-pairs0: refused, why 1 (f2i)
-pairs1: refused, why 1 (f2i)
-pairs2: refused, why 1 (f2i)
-pairs3: refused, why 1 (f2i)
-pairs4: refused, why 1 (f2i)
+float: 7309 bytes, hash 14E20E21, float 1, approximate nodes 0, result words 32, 354 of them reached by an f32 subnormal
+pairs0: 7309 bytes, hash 14E20E21, float 1, approximate nodes 0, result words 32, 372 of them reached by an f32 subnormal
+pairs1: 7309 bytes, hash 14E20E21, float 1, approximate nodes 0, result words 32, 318 of them reached by an f32 subnormal
+pairs2: 7309 bytes, hash 14E20E21, float 1, approximate nodes 0, result words 32, 636 of them reached by an f32 subnormal
+pairs3: 7309 bytes, hash 14E20E21, float 1, approximate nodes 0, result words 32, 1086 of them reached by an f32 subnormal
+pairs4: 7309 bytes, hash 14E20E21, float 1, approximate nodes 0, result words 32, 300 of them reached by an f32 subnormal
 [exit 0]

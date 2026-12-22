@@ -3,6 +3,5 @@ avm2 ok
 3
 42
 avm2: returned
-swf: v13 ZWS frames 1 fps 12 tags 2 no-code
-flash: stopped: no AVM script (arg=00000000)
+swf: v13 ZWS frames 1 fps 12 tags 2 AVM1
 [exit 0]

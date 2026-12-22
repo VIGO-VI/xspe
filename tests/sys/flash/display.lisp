@@ -1,4 +1,4 @@
-;;;; display.lisp - the SWF display list and timeline (src/sys/flash/movie.lisp).
+;;;; display.lisp - the SWF display list, timeline and shape rasterizer (src/sys/flash).
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 
 (in-package :sys.flash)
@@ -8,9 +8,57 @@
   (defun tsw-u32 (v) (append (tsw-u16 (logand v #xFFFF)) (tsw-u16 (ash v -16))))
   (defun tsw-tag (code payload)
     (append (tsw-u16 (logior (ash code 6) (length payload))) payload))
+  ;; bits are a list, MSB first; fields are packed as the SWF packs them
+  (defun tsw-bits (bits n v)
+    (append bits (loop for i from (- n 1) downto 0 collect (ldb (byte 1 i) v))))
+  (defun tsw-bytes (bits)
+    (let* ((pad (mod (- 8 (mod (length bits) 8)) 8))
+           (all (append bits (make-list pad :initial-element 0))))
+      (loop for i from 0 below (length all) by 8
+            collect (loop for j from 0 below 8
+                          for b in (subseq all i (+ i 8))
+                          sum (ash b (- 7 j))))))
+  (defun tsw-rect (xmin xmax ymin ymax)
+    (let ((vals (list xmin xmax ymin ymax))
+          (nbits 1))
+      (loop while (loop for v in vals
+                        thereis (or (< v (- (ash 1 (- nbits 1))))
+                                    (> v (1- (ash 1 (- nbits 1))))))
+            do (incf nbits))
+      (let ((bits (tsw-bits '() 5 nbits)))
+        (dolist (v vals)
+          (setq bits (tsw-bits bits nbits (logand v (1- (ash 1 nbits))))))
+        (tsw-bytes bits))))
+  ;; a solid red square of 50 x 50 pixels at (25, 25) pixels
+  (defun tsw-shape-records ()
+    (let ((bits '()))
+      ;; style change: move to (500, 500) twips, fill 1 is 1
+      (setq bits (tsw-bits bits 1 0))      ; type flag: a style change
+      (setq bits (tsw-bits bits 1 0))      ; new styles
+      (setq bits (tsw-bits bits 1 0))      ; line style
+      (setq bits (tsw-bits bits 1 1))      ; fill 1
+      (setq bits (tsw-bits bits 1 0))      ; fill 0
+      (setq bits (tsw-bits bits 1 1))      ; move to
+      (setq bits (tsw-bits bits 5 10))     ; move bits
+      (setq bits (tsw-bits bits 10 500))
+      (setq bits (tsw-bits bits 10 500))
+      (setq bits (tsw-bits bits 1 1))      ; fill 1 index
+      (dolist (d '((1000 0) (0 1000) (-1000 0) (0 -1000)))
+        (setq bits (tsw-bits bits 1 1))    ; edge
+        (setq bits (tsw-bits bits 1 1))    ; straight
+        (setq bits (tsw-bits bits 4 9))    ; 11 bits
+        (setq bits (tsw-bits bits 1 1))    ; general line
+        (setq bits (tsw-bits bits 11 (logand (first d) (1- (ash 1 11)))))
+        (setq bits (tsw-bits bits 11 (logand (second d) (1- (ash 1 11))))))
+      (setq bits (tsw-bits bits 6 0))      ; end record
+      (tsw-bytes bits)))
   ;; frame 1 places shape 1 at depth 1 and sprite 2 at depth 2, frame 2 removes both
   (defparameter *display-swf-bytes*
-    (let* ((shape (tsw-tag 2 (append (tsw-u16 1) (list 0 0))))
+    (let* ((shape (tsw-tag 2 (append (tsw-u16 1) (list 0)   ; id, empty bounds
+                                     (list 1 0 255 0 0)    ; one solid red fill
+                                     (list 0)              ; no line styles
+                                     (list #x10)           ; 1 fill bit, 0 line bits
+                                     (tsw-shape-records))))
            (place1 (tsw-tag 26 (list 2 1 0 1 0)))
            (sprite (tsw-tag 39 (append (tsw-u16 2) (tsw-u16 1)
                                       (tsw-tag 26 (list 2 1 0 1 0))
@@ -21,12 +69,11 @@
            (remove1 (tsw-tag 28 (tsw-u16 1)))
            (remove2 (tsw-tag 28 (tsw-u16 2)))
            (tags (append shape place1 sprite place2 show remove1 remove2 show (tsw-tag 0 nil)))
-           (body (append (list 0) (tsw-u16 0) (tsw-u16 2) tags))
+           (body (append (tsw-rect 0 2000 0 2000) (tsw-u16 (ash 24 8)) (tsw-u16 2) tags))
            (flen (+ 8 (length body))))
       (append (list 70 87 83 9) (tsw-u32 flen) body))))
 
 (defconstant +display-swf-size+ (length *display-swf-bytes*))
-
 (defmacro def-display-arr ()
   `(progn
      (declaim (type (simple-array (unsigned-byte 8) (,+display-swf-size+)) *display-swf*))
@@ -52,19 +99,41 @@
       (host-write-udec (aref *dl* (+ base (* i +dl-size+) +dl-child+)))
       (host-newline))))
 
+(defun fb-count (color)
+  (let ((n 0))
+    (dotimes (i (* *fb-w* *fb-h*))
+      (when (= (mem-read 32 (+ *fb-ea* (* i 4))) color)
+        (setq n (+ n 1))))
+    n))
+
+(defun dump-picture ()
+  (host-write-string "picture ") (host-write-udec *fb-w*)
+  (host-write-string "x") (host-write-udec *fb-h*)
+  (host-write-string " hash ") (host-write-hex (fb-hash) 16)
+  (host-write-string " at 25,25 ")
+  (host-write-hex (mem-read 32 (+ *fb-ea* (* 4 (+ (* 25 *fb-w*) 25)))) 8)
+  (host-write-string " at 0,0 ")
+  (host-write-hex (mem-read 32 *fb-ea*) 8)
+  (host-write-string " red ") (host-write-udec (fb-count #xFFFF0000))
+  (host-newline))
+
 (define-entry main "main" ()
   (put-table +rt-swf+ *display-swf* 0 +display-swf-size+)
-  (host-write-dec (swf-parse +rt-swf+ +display-swf-size+ +rt-body+ +rt-body-room+
-                             +rt-swfix+ +rt-swfix-room+))
-  (host-newline)
-  (movie-reset)
-  (host-write-string "chars ") (host-write-udec *ch-count*) (host-newline)
-  (dump-dl 0)
-  (movie-run)
-  (dump-dl 0)
-  (dump-dl 1)
-  (movie-run)
-  (dump-dl 0)
-  (dump-dl 1))
+  (when (= (rt-load +display-swf-size+) 1)
+    (rt-start)
+    (host-write-string "stage ") (host-write-udec *flash-stage-w*)
+    (host-write-string "x") (host-write-udec *flash-stage-h*)
+    (host-write-string " chars ") (host-write-udec *ch-count*)
+    (host-newline)
+    (movie-run)
+    (dump-dl 0)
+    (dump-dl 1)
+    (movie-render)
+    (dump-picture)
+    (movie-run)
+    (dump-dl 0)
+    (dump-dl 1)
+    (movie-render)
+    (dump-picture)))
 
 #-ctil (main)

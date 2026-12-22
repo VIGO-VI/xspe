@@ -266,8 +266,10 @@ cross-checks, with the label `oracle`:
   the interpolated texels its way (`present_texbc_native`: 1 on lavapipe, 2 on
   RADV, 3/4/5 for BC1/BC2/BC3 on NVIDIA RTX 4090). The run prints how many it took; its golden holds the exact texels,
   so `ACCEPT` is refused there.
-* **AIR and Metal** (`air_val`, `isel_airval`, `isel_airgpu`): the shared AIR validation
-  harness and differential compute runner. Generators print emitted `.metallib`, case and input
+* **AIR and Metal** (`air_val`, `isel_airval`, `isel_airgpu`, `isel_grvair`, `isel_grvair_gpu`): the shared AIR
+  validation harness and differential compute runner, and grv's AIR back end
+  (`src/isel/grvair.lisp`), whose plans `grvrules.lisp` proves at build time. Generators print emitted `.metallib`,
+  case and input
   files as `#xspe-file` lines on every platform. Offline `val.cmake` checks the MTLB header,
   wrapper and metadata with `metal-readobj` or `metal-objdump` when one is found, and with
   `llvm-dis` when it and Python for inner bitcode extraction are found. On Apple with

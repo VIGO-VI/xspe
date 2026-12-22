@@ -19,8 +19,9 @@
 ;;;; (wrap 16 (wrap 32 (- sp k))) and a read one (wrap 16 (- sp k)), so
 ;;;; WASM-UW strips the wrapping before the place is named.
 ;;;;
-;;;; The pair wasm -> wasm (wasmwasm.lisp) prints the coverings and verifies
-;;;; each plan on samples: the emission of a stack host's plan is not checked.
+;;;; The pair wasm -> wasm (wasmwasm.lisp) prints the coverings, covered and
+;;;; not verified, as the JVM's does (jvmjvm.lisp): verifying a stack host's
+;;;; plan is not written.
 
 (in-package :isel)
 

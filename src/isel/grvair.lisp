@@ -77,7 +77,7 @@
   "GRVAIR-EMIT-KIND and the fusions' switches from the proved plans"
   (declare (ignore host))
   `(progn
-     (grv-populate-expand-table *grvair-expanded* :air ,@expand)
+     (grv-populate-backend-tables *grvair-expanded* :air ,kinds ,expand)
      (define-grv-plan-switches grvair *grvair-gen* ,kinds ,fusions)))
 
 ;;; ---- the run time's state and writer ---------------------------------------------------------------

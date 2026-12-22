@@ -387,14 +387,19 @@
     (setf (pr-quit p) 1))
   nil)
 
+(defun present-submitted (p)
+  "the command buffer is the GPU's: the next one takes the next slot"
+  (declare (type present p))
+  (setf (pr-slot p) (mod (+ (pr-slot p) 1) (max 1 (pr-in-flight p)))
+        (pr-cb p) 0 (pr-enc p) 0 (pr-pipeline p) 0 (pr-depth-stencil p) 0 (pr-depth-clip p) 0)
+  nil)
+
 (defun present-flush (p)
   (declare (type present p))
   (present-end-pass p)
   (unless (= (pr-cb p) 0)
     (maybe-prof-phase-void 2 (maybe-prof-finish-void 2 (host-mtlp-flush)))
-    (let ((inf (max 1 (pr-in-flight p))))
-      (setf (pr-slot p) (mod (+ (pr-slot p) 1) inf))))
-  (setf (pr-cb p) 0 (pr-enc p) 0 (pr-pipeline p) 0 (pr-depth-stencil p) 0 (pr-depth-clip p) 0)
+    (present-submitted p))
   nil)
 
 (defun present-end-pass (p)
@@ -477,12 +482,15 @@
                                                                          (gfx-ref g depth-target stencil-format)))
             (gfx-ref pg pass x) 0 (gfx-ref pg pass y) 0 (gfx-ref pg pass width) w (gfx-ref pg pass height) h
             (gfx-ref pg pass layers) 1
-            (gfx-ref pg multisample samples) (max 1 (gfx-ref g multisample samples))
+            (gfx-ref pg depth-attachment stencil-view)
+            (if (= (gfx-ref pg depth-target stencil-format) 0) 0 (gfx-ref pg depth-attachment view))
+            (gfx-ref pg multisample samples) 1       ; PRESENT-TARGET's images have one sample
             (gfx-ref pg clear r) (gfx-ref g clear r) (gfx-ref pg clear g) (gfx-ref g clear g)
             (gfx-ref pg clear b) (gfx-ref g clear b) (gfx-ref pg clear a) (gfx-ref g clear a)
             (gfx-ref pg clear depth) (gfx-ref g clear depth) (gfx-ref pg clear stencil) (gfx-ref g clear stencil))
       (dotimes (i 4)
         (setf (gfx-ref pg attachment i view) (host-mtlp-image-handle (aref want i))
+              (gfx-ref pg color-target i format) (gfx-ref g color-target i format)
               (aref (pr-pass-color p) i) (aref want i)))
       (let ((enc (mtl-emit-begin-rendering *present-arena* (pr-cb p) pg clear)))
         (mtla-reset *present-arena*)
@@ -710,9 +718,11 @@
         (texcache-clear-dirty i)
         (values y0 band-h)))))
 
-(defun present-clear-draw (p g att mask fs x y w h)
-  "Draw a masked clear quad on colour attachment ATT using FS and write mask MASK"
-  (declare (type present p) (type gfx g) (type u8 att) (type u4 mask) (type u64 fs) (type u32 x y w h))
+(defun present-clear-draw (p g att mask fs x y w h &optional (aspects 0) (depth 0.0) (stencil 0))
+  "Draw a masked clear quad on colour attachment ATT using FS and write mask MASK; with ASPECTS bit 1 it writes DEPTH,
+   with bit 2 STENCIL"
+  (declare (type present p) (type gfx g) (type u8 att stencil) (type u4 mask) (type u64 fs) (type u32 x y w h aspects)
+           (type single-float depth))
   (let* ((cg *present-clear-gfx*) (a *present-arena*) (enc (pr-enc p))
          (pw (float (pr-pass-width p) 1.0)) (ph (float (pr-pass-height p) 1.0))
          (x0 (- (/ (* 2.0 (float x 1.0)) pw) 1.0)) (x1 (- (/ (* 2.0 (float (+ x w) 1.0)) pw) 1.0))
@@ -741,10 +751,17 @@
           (gfx-ref cg raster discard) 0 (gfx-ref cg raster cull-mode) (gfx-code cull-mode none)
           (gfx-ref cg raster polygon-mode-front) (gfx-code polygon-mode fill)
           (gfx-ref cg raster polygon-mode-back) (gfx-code polygon-mode fill)
-          (gfx-ref cg depth test) 0 (gfx-ref cg depth write) 0 (gfx-ref cg depth bounds-test) 0
-          (gfx-ref cg stencil test) 0 (gfx-ref cg alpha-test enable) 0 (gfx-ref cg logic-op enable) 0
+          (gfx-ref cg depth test) (ldb (byte 1 1) aspects) (gfx-ref cg depth write) (ldb (byte 1 1) aspects)
+          (gfx-ref cg depth bounds-test) 0 (gfx-ref cg stencil test) (ldb (byte 1 2) aspects)
+          (gfx-ref cg alpha-test enable) 0 (gfx-ref cg logic-op enable) 0
           (gfx-ref cg multisample samples) 1 (gfx-ref cg multisample alpha-to-coverage) 0
           (gfx-ref cg viewport count) 1 (gfx-ref cg scissor count) 1)
+    (unless (= aspects 0)
+      (setf (gfx-ref cg depth compare) (gfx-code compare-op always))
+      (dotimes (f 2)
+        (setf (gfx-ref cg stencil-face f compare) (gfx-code compare-op always)
+              (gfx-ref cg stencil-face f pass-op) (gfx-code stencil-op replace)
+              (gfx-ref cg stencil-face f write-mask) #xFF)))
     (dotimes (i 16)
       (setf (gfx-ref cg vertex-attribute i enable) 0))
     (setf (gfx-ref cg vertex-attribute 0 enable) 1 (gfx-ref cg vertex-attribute 0 binding) 0
@@ -767,10 +784,11 @@
       (unless (= ds (pr-depth-stencil p))
         (mtl-emit-bind-depth-stencil a enc ds)
         (setf (pr-depth-stencil p) ds))
-      (present-set-viewport p a enc 0.0 0.0 pw ph 0.0 1.0)
+      ;; the quad's z is 0: a depth goes in by the viewport's range
+      (present-set-viewport p a enc 0.0 0.0 pw ph depth (if (= aspects 0) 1.0 depth))
       (present-set-scissor p a enc x y w h)
       (present-set-raster p a enc (gfx-code cull-mode none) (gfx-code front-face counter-clockwise))
-      (present-set-stencil-reference p a enc 0 0)
+      (present-set-stencil-reference p a enc stencil stencil)
       (present-set-blend-constants p a enc 0.0 0.0 0.0 0.0)
       (mtl-emit-vertex-buffer a (pr-arg-table-vs p) 0 (+ (pr-upload-buffer p) at) 32)
       (isa.mtl::host-mtl-4-render-command-encoder-set-argument-table-at-stages
@@ -794,6 +812,18 @@
       (setf (pr-skipped p) (+ (pr-skipped p) 1))
       (return-from present-clear-masked nil))
     (present-clear-draw p g att mask fs x y w h))
+  nil)
+
+(defun present-clear-pass-rect (p aspects att r g b a depth stencil x y w h)
+  "in P's open pass, rectangle X Y W H of ASPECTS (bit 0 colour attachment ATT, 1 depth, 2 stencil) cleared by a quad"
+  (declare (type present p) (type u32 aspects att stencil x y w h) (type single-float r g b a depth))
+  (let* ((pg *present-gfx*) (ds (if (= (pr-pass-depth p) 0) 0 (logand aspects 6)))
+         (fs (present-clear-fs p (max 1 (min 4 (gfx-ref pg color-target count))))))
+    (declare (type u32 ds) (type u64 fs))
+    (setf (gfx-ref pg clear r) r (gfx-ref pg clear g) g (gfx-ref pg clear b) b (gfx-ref pg clear a) a)
+    (if (= fs 0)
+        (setf (pr-skipped p) (+ (pr-skipped p) 1))
+        (present-clear-draw p pg att (if (logbitp 0 aspects) 15 0) fs x y w h ds depth (logand stencil 255))))
   nil)
 
 (defun present-clear (p g)
@@ -905,8 +935,10 @@
     (dotimes (i 16)
       (when (= (gfx-ref g vertex-attribute i enable) 1)
         (let* ((code (gfx-ref g vertex-attribute i format))
-               (v (mtl-vertex-format-of (mtl-format-of code :vertex))))
-          (declare (type u32 code v))
+               (host (mtl-format-of code :vertex))
+               ;; a draw layer that has converted the elements gives the MTLPixelFormat itself
+               (v (mtl-vertex-format-of (if (= host 0) code host))))
+          (declare (type u32 code host v))
           (when (or (= v 0)
                     (/= (mtl-format-transform code :vertex) 0))
             (present-skip p 3)
@@ -942,7 +974,13 @@
       (let ((texmask (pr-tex-mask p)))
         (when (/= texmask 0)
           (mtl-emit-argument-table-entries a (pr-arg-table p) (logand texmask #xFFFF)
-                                           (pr-tex-views p) (pr-tex-samplers p))))
+                                           (pr-tex-views p) (pr-tex-samplers p))
+          (dotimes (u 4)                       ; units 16 to 19 are the vertex stage's 0 to 3
+            (when (logbitp (+ 16 u) texmask)
+              (isa.mtl::host-mtl-4-argument-table-set-texture-at-index
+               (pr-arg-table-vs p) (isa.mtl::host-mtl-resource-gpu-id (aref (pr-tex-views p) (+ 16 u))) u)
+              (isa.mtl::host-mtl-4-argument-table-set-sampler-state-at-index
+               (pr-arg-table-vs p) (isa.mtl::host-mtl-resource-gpu-id (aref (pr-tex-samplers p) (+ 16 u))) u)))))
       (isa.mtl::host-mtl-4-render-command-encoder-set-argument-table-at-stages
        enc (pr-arg-table-vs p) (mtl-value MTLRenderStageVertex))
       (isa.mtl::host-mtl-4-render-command-encoder-set-argument-table-at-stages

@@ -275,18 +275,3 @@
                 :descriptor-type (vk-value VK_DESCRIPTOR_TYPE_STORAGE_IMAGE) :p-image-info info)
         (setq k (+ k 1))))
     writes))
-
-(defun present-tex-swizzle (code g u rtt)
-  "view component mapping word for texture unit U: its swizzle over format CODE's channels through
-   VK-TEXTURE-CHANNEL (or raw channels when RTT = 1)"
-  (declare (type u32 code) (type gfx g) (type u8 u) (type u1 rtt))
-  (let ((w 0))
-    (declare (type u32 w))
-    (dotimes (o 4)
-      (let* ((s (case o (0 (gfx-ref g texture u swizzle-r)) (1 (gfx-ref g texture u swizzle-g))
-                  (2 (gfx-ref g texture u swizzle-b)) (otherwise (gfx-ref g texture u swizzle-a))))
-             (v (if (or (< s (gfx-code component-swizzle r)) (= rtt 1))
-                    s
-                    (vk-texture-channel code (- s (gfx-code component-swizzle r))))))
-        (setq w (logior w (ash v (* 8 o))))))
-    w))

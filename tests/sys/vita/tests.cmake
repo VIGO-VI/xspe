@@ -12,7 +12,7 @@
 #   (a flat triangle; then a quad sampling an 8 x 8 swizzled texture over it; then a quad over the triangle whose
 #   program reads its pixel's colour and swaps red and blue; then a triangle and a quad that cross in depth, with
 #   a depth buffer and the depth test LESS), run headless on the device: the four frames' hashes (--frame-hashes)
-#   and the exit status 0x6D. Skipped with no Vulkan device. Its programs hold USSE code
+#   and the exit status 0x6D. Skipped with no GPU device. Its programs hold USSE code
 #   (VMOV, LIMM, SMP), translated by src/isel/ussegrv.lisp -> grvspv.lisp. The frames were looked at: the triangle
 #   (255, 128, 64) over (48, 517)-(912, 517)-(480, 28); the quad over (240, 136)-(720, 408), texel (x, y) in the
 #   cell x from the left, y from the bottom (v = 0 at NDC y = -0.5, the default viewport's flip); the third
@@ -22,6 +22,8 @@
 # - vita_gxm_write_back: the same; each scene's colour surface is written back to guest memory at the scene's end,
 #   as the console's GPU stores its tiles: the fourth scene's, read with --peek on its row 300 from x 448, holds 32
 #   pixels of the triangle (where it is nearer) and then 32 of the quad, the depth test's result in memory.
+#   On Metal (XSPE_GPU=mtl) vita_gxm and vita_gxm_write_back are the same tests with the same values, the programs
+#   lowered to AIR by src/isel/grvair.lisp and drawn by src/present/mtlgfx.lisp; the --vk-* variants are Vulkan's.
 # - vita_gxm_split: the same with the upload buffer in eight allocations (--vk-upload-chunk 32).
 # - vita_gxm_depth0: the same with the depth transform in the vertex program (form 0): --vk-off turns
 #   VK_EXT_depth_clip_control off, which form 1 needs (vita_gxm takes the cheapest form the device takes, form 1
@@ -124,28 +126,30 @@ if(XSPE_LLVM_MC AND XSPE_LD_LLD)
     set_tests_properties(vita_gxm_write_back PROPERTIES FIXTURES_REQUIRED vita_fix RUN_SERIAL TRUE
         SKIP_REGULAR_EXPRESSION "run: no presenter"
         PASS_REGULAR_EXPRESSION "written back 4 \\(not: 0\\).*peek 90719B00 FF4080FF\n${vt_wb_tri}${vt_wb_quad}")
-    add_test(NAME vita_gxm_no_local_read COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --deterministic --insns 50M
-        --frame-hashes --vk-off VK_KHR_dynamic_rendering_local_read ${vt_out}/app/TEST00003)
-    set_tests_properties(vita_gxm_no_local_read PROPERTIES FIXTURES_REQUIRED vita_fix RUN_SERIAL TRUE
-        SKIP_REGULAR_EXPRESSION "run: no presenter"
-        PASS_REGULAR_EXPRESSION "is not translated \\(33: it reads its pixel's colour, which.*frame 2 shown 1 hash CBA23C303AFD73C5\nframe 3 shown 2 hash 5DAB4A8023561CC5\nframe 4 shown 3 hash CBA23C303AFD73C5\nframe 5 shown 4 hash 113A8FC35AD72AC5\n")
-    add_test(NAME vita_gxm_depth0 COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --deterministic --insns 50M
-        --frame-hashes --vk-off VK_EXT_depth_clip_control ${vt_out}/app/TEST00003)
-    set_tests_properties(vita_gxm_depth0 PROPERTIES FIXTURES_REQUIRED vita_fix RUN_SERIAL TRUE
-        SKIP_REGULAR_EXPRESSION "run: no presenter"
-        PASS_REGULAR_EXPRESSION "the depth transform in the vertex program \\(form 0.*frame 2 shown 1 hash CBA23C303AFD73C5\nframe 3 shown 2 hash 5DAB4A8023561CC5\nframe 4 shown 3 hash 14DD7CA721AE67C5\nframe 5 shown 4 hash 113A8FC35AD72AC5\n")
-    add_test(NAME vita_gxm_no_push COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --deterministic --insns 50M
-        --frame-hashes --vk-off VK_KHR_push_descriptor ${vt_out}/app/TEST00003)
-    set_tests_properties(vita_gxm_no_push PROPERTIES FIXTURES_REQUIRED vita_fix RUN_SERIAL TRUE
-        SKIP_REGULAR_EXPRESSION "run: no presenter"
-        PASS_REGULAR_EXPRESSION "VK_KHR_push_descriptor off \\(--vk-off\\).*frame 2 shown 1 hash CBA23C303AFD73C5\nframe 3 shown 2 hash 5DAB4A8023561CC5\nframe 4 shown 3 hash 14DD7CA721AE67C5\nframe 5 shown 4 hash 113A8FC35AD72AC5\n.*the program exited \\(0000006D\\)")
-    # vita_gxm_split: the same with the upload buffer in eight allocations (--vk-upload-chunk 32,
-    # tools/ctil/resolute/vulkan/present.c's make_upload): the same frames
-    add_test(NAME vita_gxm_split COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --deterministic --insns 50M
-        --frame-hashes --vk-upload-chunk 32 ${vt_out}/app/TEST00003)
-    set_tests_properties(vita_gxm_split PROPERTIES FIXTURES_REQUIRED vita_fix RUN_SERIAL TRUE
-        SKIP_REGULAR_EXPRESSION "run: no presenter"
-        PASS_REGULAR_EXPRESSION "the upload buffer is 8 allocations of 32 MB.*frame 2 shown 1 hash CBA23C303AFD73C5\nframe 3 shown 2 hash 5DAB4A8023561CC5\nframe 4 shown 3 hash 14DD7CA721AE67C5\nframe 5 shown 4 hash 113A8FC35AD72AC5\n.*the program exited \\(0000006D\\)")
+    if(NOT XSPE_GPU STREQUAL "mtl")            # the Vulkan device's switches
+        add_test(NAME vita_gxm_no_local_read COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --deterministic --insns 50M
+            --frame-hashes --vk-off VK_KHR_dynamic_rendering_local_read ${vt_out}/app/TEST00003)
+        set_tests_properties(vita_gxm_no_local_read PROPERTIES FIXTURES_REQUIRED vita_fix RUN_SERIAL TRUE
+            SKIP_REGULAR_EXPRESSION "run: no presenter"
+            PASS_REGULAR_EXPRESSION "is not translated \\(33: it reads its pixel's colour, which.*frame 2 shown 1 hash CBA23C303AFD73C5\nframe 3 shown 2 hash 5DAB4A8023561CC5\nframe 4 shown 3 hash CBA23C303AFD73C5\nframe 5 shown 4 hash 113A8FC35AD72AC5\n")
+        add_test(NAME vita_gxm_depth0 COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --deterministic --insns 50M
+            --frame-hashes --vk-off VK_EXT_depth_clip_control ${vt_out}/app/TEST00003)
+        set_tests_properties(vita_gxm_depth0 PROPERTIES FIXTURES_REQUIRED vita_fix RUN_SERIAL TRUE
+            SKIP_REGULAR_EXPRESSION "run: no presenter"
+            PASS_REGULAR_EXPRESSION "the depth transform in the vertex program \\(form 0.*frame 2 shown 1 hash CBA23C303AFD73C5\nframe 3 shown 2 hash 5DAB4A8023561CC5\nframe 4 shown 3 hash 14DD7CA721AE67C5\nframe 5 shown 4 hash 113A8FC35AD72AC5\n")
+        add_test(NAME vita_gxm_no_push COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --deterministic --insns 50M
+            --frame-hashes --vk-off VK_KHR_push_descriptor ${vt_out}/app/TEST00003)
+        set_tests_properties(vita_gxm_no_push PROPERTIES FIXTURES_REQUIRED vita_fix RUN_SERIAL TRUE
+            SKIP_REGULAR_EXPRESSION "run: no presenter"
+            PASS_REGULAR_EXPRESSION "VK_KHR_push_descriptor off \\(--vk-off\\).*frame 2 shown 1 hash CBA23C303AFD73C5\nframe 3 shown 2 hash 5DAB4A8023561CC5\nframe 4 shown 3 hash 14DD7CA721AE67C5\nframe 5 shown 4 hash 113A8FC35AD72AC5\n.*the program exited \\(0000006D\\)")
+        # vita_gxm_split: the same with the upload buffer in eight allocations (--vk-upload-chunk 32,
+        # tools/ctil/resolute/vulkan/present.c's make_upload): the same frames
+        add_test(NAME vita_gxm_split COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --deterministic --insns 50M
+            --frame-hashes --vk-upload-chunk 32 ${vt_out}/app/TEST00003)
+        set_tests_properties(vita_gxm_split PROPERTIES FIXTURES_REQUIRED vita_fix RUN_SERIAL TRUE
+            SKIP_REGULAR_EXPRESSION "run: no presenter"
+            PASS_REGULAR_EXPRESSION "the upload buffer is 8 allocations of 32 MB.*frame 2 shown 1 hash CBA23C303AFD73C5\nframe 3 shown 2 hash 5DAB4A8023561CC5\nframe 4 shown 3 hash 14DD7CA721AE67C5\nframe 5 shown 4 hash 113A8FC35AD72AC5\n.*the program exited \\(0000006D\\)")
+    endif()
     # vita_sys: sys.s calls the HLE's functions from a table and prints each result (tests/sys/vita/sys.txt holds
     # the lines, in order; sys.pad the pad script, tropconf.sfm its trophy set; its memory card emptied by
     # vita_fixtures): SceSysmem (a memory block past its image's 16 MiB .bss: at 0x82100000, not over it), the ttys, SceFiber, SceTouch, SceMotion, SceCtrl, SceNpTrophy, SceAppUtil, SceSysmodule, SceCommonDialog.

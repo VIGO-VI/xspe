@@ -14,7 +14,7 @@
 ;;;;            written by GPU-TICK, in order, once the guest's time is there
 ;;;;   events   GXM-EVENT (src/isa/gxm/state.lisp) defined again: each draw's
 ;;;;            abstract state derived, then drawn by the presenter
-;;;;            (src/isel/gxmvk.lisp) when it is open
+;;;;            when it is open
 ;;;;
 ;;;; Nothing here depends on the HLE. The display (display.lisp) shows a
 ;;;; frame buffer the GPU drew from the presenter's image of it.
@@ -81,78 +81,28 @@
         *gpu-scene-draws* 0)
   *gpu-done-at*)
 
-;;; ---- presenter bridge over guest-agnostic vkgfx (src/present/vkgfx.lisp) -------------------------------
+;;; ---- the presenter, by the names it has on every GPU host (src/present/vkgfx.lisp, mtlgfx.lisp) ----------
 
 (declaim (type isel:usse-shade-key *gpu-key*))
 (defparameter *gpu-key* (isel:make-usse-shade-key))
 
-(defmacro define-vita-layout-sx ()
-  `(progn
-     ,@(mapcar (lambda (f)
-                 (destructuring-bind (name params form) f
-                   `(present::define-sx ,name ,params
-                      ,(sublis (list (cons 'isa.gxm::shl 'present::shl) (cons 'isa.gxm::lsr 'present::lsr)) form))))
-               *gxm-layout-forms*)))
-(define-vita-layout-sx)
+(declaim (type u32 *gpu-filled* *gpu-one-sample* *gpu-loads* *gpu-writebacks* *gpu-wb-refused* *gpu-wb-said* *gpu-yuv*))
+(defparameter *gpu-filled* 0)              ; draws whose polygon mode is not fill, filled
+(defparameter *gpu-one-sample* 0)          ; multisampled draws, drawn at one sample
+(defparameter *gpu-loads* 0)               ; colour surfaces loaded from guest memory,
+(defparameter *gpu-writebacks* 0)          ; written back to it,
+(defparameter *gpu-wb-refused* 0)          ; and neither
+(defparameter *gpu-wb-said* 0)             ; the reasons said, a bit each
+(defparameter *gpu-yuv* 0)                 ; YUV texture levels not made
 
-(defun gpu-src-elem (x y)
-  (declare (type u32 x y))
-  (present::sx (let ((mode (present::param 7)))
-                 (if (= mode 0) (gxm-morton-yx x y (present::param 12))
-                     (if (= mode 1) (gxm-tile32 x y (present::param 13)) (+ (* y (present::param 11)) x))))))
-
-(defun gpu-tex-byte (s)
-  (declare (type u32 s))
-  (present::sx (logand (present::lsr (present::param (min (+ (present::param 1) (present::lsr s 2)) (present::param 5)))
-                                     (present::shl (logand s 3) 3)) 255)))
-
-(defun gpu-detile-body ()
-  (let* ((w (present::sx (+ (present::sx-gid 0) (* (present::sx-gid 1) (present::param 6)))))
-         (merge (present::sx-when-begin (present::sx (< w (present::param 0))))))
-    (let ((m2 (present::sx-when-begin (present::sx (and (= (present::param 10) 0) (>= (present::param 8) 2))))))
-      (let* ((es2 (present::sx (- (present::param 8) 2))) (e (present::sx (present::lsr w es2)))
-             (x (present:detile-rem e (present::sx (present::param 3)))) (y (present:detile-div e (present::sx (present::param 3))))
-             (se (gpu-src-elem x y))
-             (idx (present::sx (min (+ (present::param 1) (+ (present::shl se es2) (logand w (- (present::shl 1 es2) 1)))) (present::param 5)))))
-        (present:detile-store (present::sx (+ (present::param 2) w)) (present::sx (present::param idx))))
-      (present::sx-when-end m2))
-    (let ((m2 (present::sx-when-begin (present::sx (and (= (present::param 10) 0) (< (present::param 8) 2))))))
-      (let ((v (present::sx 0)))
-        (dotimes (b 4)
-          (let* ((at (present::sx (+ (ash w 2) (present::sx-const b)))) (es (present::sx (present::param 8)))
-                 (e (present::sx (present::lsr at es)))
-                 (x (present:detile-rem e (present::sx (present::param 3)))) (y (present:detile-div e (present::sx (present::param 3))))
-                 (se (gpu-src-elem x y))
-                 (s (present::sx (+ (present::shl se es) (logand at (- (present::shl 1 es) 1)))))
-                 (bits (present::sx-const (* 8 b))))
-            (setq v (present::sx (logior v (present::shl (gpu-tex-byte s) bits))))))
-        (present:detile-store (present::sx (+ (present::param 2) w)) v))
-      (present::sx-when-end m2))
-    (let ((m2 (present::sx-when-begin (present::sx (= (present::param 10) 1)))))
-      (let* ((x (present:detile-rem w (present::sx (present::param 3)))) (y (present:detile-div w (present::sx (present::param 3))))
-             (se (gpu-src-elem x y)))
-        (present:detile-store (present::sx (+ (present::param 2) w)) (present::sx (present::param (min (+ (present::param 9) (gpu-tex-byte se)) (present::param 5))))))
-      (present::sx-when-end m2))
-    (let ((m2 (present::sx-when-begin (present::sx (= (present::param 10) 2)))))
-      (let* ((x (present:detile-rem w (present::sx (present::param 3)))) (y (present:detile-div w (present::sx (present::param 3))))
-             (se (gpu-src-elem x y))
-             (i (present::sx (logand (present::lsr (gpu-tex-byte (present::sx (present::lsr se 1))) (present::shl (logand se 1) 2)) 15))))
-        (present:detile-store (present::sx (+ (present::param 2) w)) (present::sx (present::param (min (+ (present::param 9) i) (present::param 5))))))
-      (present::sx-when-end m2))
-    (present::sx-when-end merge))
-  nil)
-
-(defun gpu-detile-pipe (p)
-  (declare (type present:present p))
-  (let ((vx present:*vkgfx*))
-    (when (= (present:vgx-detile-pipe vx) 0)
-      (present:detile-begin) (gpu-detile-body)
-      (setf (present:vgx-detile-pipe vx) (present:detile-pipeline-of p)))
-    (present:vgx-detile-pipe vx)))
+(present:present-replay-define-detile (x y mode pitch log2 tiles)
+  (if (= mode 0) (gxm-morton-yx x y log2)
+      (if (= mode 1) (gxm-tile32 x y tiles) (+ (* y pitch) x)))
+  :layouts *gxm-layout-forms*)
 
 (defun gpu-upload-level (p g u image level layer base)
   (declare (type present:present p) (type gfx g) (type u8 u) (type u32 image level layer base))
-  (let* ((vx present:*vkgfx*) (code (gfx-ref g texture u format)) (cls (gfx-ref g texture u tile-mode))
+  (let* ((code (gfx-ref g texture u format)) (cls (gfx-ref g texture u tile-mode))
          (entries (gxm-palette-entries cls)) (block (gxm-format-block-side code))
          (w (max 1 (ash (gfx-ref g texture u width) (- level)))) (h (max 1 (ash (gfx-ref g texture u height) (- level))))
          (cols (floor (+ w block -1) block)) (rows (floor (+ h block -1) block))
@@ -161,13 +111,13 @@
          (pitch (gfx-ref g texture u pitch)) (ml2 (min (gxm-log2 pcols) (gxm-log2 prows))))
     (declare (type u32 code cls entries block w h cols rows mode pcols prows pitch ml2))
     (cond ((/= entries 0)
-           (present:present-vkgfx-upload-tex-paletted
-            p vx (gpu-detile-pipe p) base (gfx-ref g texture u clut-address) entries pcols prows mode pitch w h image level layer ml2))
-          ((/= cls +gxm-class-plain+) (setf (present:vgx-tex-yuv vx) (+ (present:vgx-tex-yuv vx) 1)) 2)
+           (present:present-replay-upload-tex-paletted
+            p base (gfx-ref g texture u clut-address) entries pcols prows mode pitch w h image level layer ml2))
+          ((/= cls +gxm-class-plain+) (setq *gpu-yuv* (+ *gpu-yuv* 1)) 2)
           ((= mode 2)
-           (present:present-vkgfx-upload-tex-linear p code base pitch cols rows (gxm-format-bytes code) image level layer w h))
-          (t (present:present-vkgfx-upload-tex-detile
-              p vx (gpu-detile-pipe p) code base (gxm-format-bytes code) pcols prows cols rows mode w h image level layer ml2)))))
+           (present:present-replay-upload-tex-linear p code base pitch cols rows (gxm-format-bytes code) image level layer w h))
+          (t (present:present-replay-upload-tex-detile
+              p code base (gxm-format-bytes code) pcols prows cols rows mode w h image level layer ml2)))))
 
 (defun gpu-upload-tex (p g u image)
   (declare (type present:present p) (type gfx g) (type u8 u) (type u32 image))
@@ -184,38 +134,37 @@
             (setq r (gpu-upload-level p g u image l f
                                       (wrap 32 (+ (gfx-ref g texture u address) (* f face)
                                                   (gxm-level-offset type (if (= levels 1) 1 0) w h bytes block l))))))))
-      (when (= r 0) (present:present-vkgfx-tex-finish-upload present:*vkgfx* image))
+      (when (= r 0) (present:present-replay-tex-finish-upload image))
       r)))
 
 (defun gpu-texture-image (p g u)
   (declare (type present:present p) (type gfx g) (type u8 u))
   (let* ((addr (wrap 32 (gfx-ref g texture u address)))
-         (key (present:present-mix (present:present-mix (present:present-vk-texture-shape-key g u)
+         (key (present:present-mix (present:present-mix (present:present-texture-shape-key g u)
                                                         (logior (gfx-ref g texture u levels) (ash (gfx-ref g texture u kind) 16)))
                                    (gfx-ref g texture u clut-address)))
          (hbytes (min #x1000000 (* (max 1 (gfx-ref g texture u pitch)) (gfx-ref g texture u height) 2))))
     (declare (type u32 addr hbytes) (type u64 key))
-    (present:present-vkgfx-ensure-cube-tex
-      (present:*vkgfx* p g u addr key hbytes image :clut-addr (wrap 32 (gfx-ref g texture u clut-address)) :clut-bytes 1024)
+    (present:present-replay-ensure-cube-tex
+      (p g u addr key hbytes image :clut-addr (wrap 32 (gfx-ref g texture u clut-address)) :clut-bytes 1024)
       (gpu-upload-tex p g u image))))
 
 (defun gpu-wb-refused (why address)
   (declare (type u32 why address))
-  (let ((vx present:*vkgfx*))
-    (setf (present:vgx-wb-refused vx) (+ (present:vgx-wb-refused vx) 1))
-    (unless (logbitp why (present:vgx-wb-said vx))
-      (setf (present:vgx-wb-said vx) (logior (present:vgx-wb-said vx) (ash 1 why)))
-      (say-on 0 "gxmvk: the colour surface at " (hex address 8) " is not loaded from or written back to guest memory (")
-      (host-write-string (case why
-                           (0 "its format's host bytes are not the guest's")
-                           (1 "it is multisampled, drawn at one sample")
-                           (t "it is larger than the write-back or the upload buffer, 16 MiB")))
-      (say 0 ")")))
+  (setq *gpu-wb-refused* (+ *gpu-wb-refused* 1))
+  (unless (logbitp why *gpu-wb-said*)
+    (setq *gpu-wb-said* (logior *gpu-wb-said* (ash 1 why)))
+    (say-on 0 "gxmvk: the colour surface at " (hex address 8) " is not loaded from or written back to guest memory (")
+    (host-write-string (case why
+                         (0 "its format's host bytes are not the guest's")
+                         (1 "it is multisampled, drawn at one sample")
+                         (t "it is larger than the write-back or the upload buffer, 16 MiB")))
+    (say 0 ")"))
   nil)
 
 (defun gpu-surface-refused-p (g code w h address)
   (declare (type sgx g) (type u32 code w h address))
-  (let ((why (cond ((not (present:present-vkgfx-color-format-ok-p code)) 0)
+  (let ((why (cond ((not (present:present-replay-color-format-ok-p code)) 0)
                    ((/= (sgx-target-msaa g) 0) 1)
                    ((> (* w h (gxm-format-bytes code)) (* 16 1024 1024)) 2)
                    (t 3))))
@@ -224,7 +173,7 @@
 
 (defun gpu-load-color (p g)
   (declare (type present:present p) (type sgx g))
-  (let* ((vx present:*vkgfx*) (gfx (sgx-gfx g)) (address (sgx-color-data g)) (code (gfx-ref gfx color-target 0 format))
+  (let* ((gfx (sgx-gfx g)) (address (sgx-color-data g)) (code (gfx-ref gfx color-target 0 format))
          (w (gfx-ref gfx pass width)) (h (gfx-ref gfx pass height)))
     (declare (type u32 address code w h))
     (when (or (= address 0) (= code 0) (= w 0) (= h 0) (gpu-surface-refused-p g code w h address))
@@ -234,15 +183,15 @@
            (layout (gxm-color-surface-layout (sgx-color-type g) w h bytes)))
       (declare (type u32 image bytes stride layout))
       (when (= image 0) (return-from gpu-load-color nil))
-      (unless (present:present-with-image-upload (p at image 0 0 w h (* w h bytes))
-                (present:present-vkgfx-transfer-surface (address code w h bytes stride layout at t x y)
+      (unless (present:present-replay-with-image-upload (p at image w h (* w h bytes))
+                (present:present-replay-transfer-surface (address code w h bytes stride layout at t x y)
                   (gxm-surface-pixel-address layout address stride x y w h bytes)))
         (return-from gpu-load-color (gpu-wb-refused 2 address)))
       (let ((cur (rtcache-slot-of image)) (slot (rtcache-pick-slot address)))
         (declare (type u32 cur slot))
         (when (and (< cur (+rtcache-entries+)) (/= cur slot)) (rtcache-clear-slot *rtcache* cur))
-        (rtcache-record slot image 1 address w h (present:present-surface-vk-format code) code layout stride 0 (* (the u64 stride) h) 0))
-      (setf (present:vgx-loads vx) (+ (present:vgx-loads vx) 1))))
+        (rtcache-record slot image 1 address w h (present:present-replay-surface-format code) code layout stride 0 (* (the u64 stride) h) 0))
+      (setq *gpu-loads* (+ *gpu-loads* 1))))
   nil)
 
 (defun gpu-present-scene-begin (g)
@@ -260,7 +209,7 @@
 
 (defun gpu-present-scene-end (g)
   (declare (type sgx g))
-  (let* ((vx present:*vkgfx*) (p present:*present*) (address (sgx-color-data g))
+  (let* ((p present:*present*) (address (sgx-color-data g))
          (slot (if (or (= (present:pr-open p) 0) (= address 0)) 0 (present:present-color-target-at p address))))
     (declare (type u32 slot))
     (when (/= slot 0)
@@ -269,17 +218,21 @@
              (bytes (gxm-format-bytes code)) (stride (* (max (sgx-color-stride g) w) bytes))
              (layout (gxm-color-surface-layout (sgx-color-type g) w h bytes)) (rslot (rtcache-slot-of image)))
         (declare (type u32 i code image w h bytes stride layout rslot))
-        (cond ((gpu-surface-refused-p g code w h address))
-              ((/= (present:present-read-image-wait p image w h bytes) 0) (gpu-wb-refused 2 address))
-              (t (setf (present:vgx-writebacks vx) (+ (present:vgx-writebacks vx) 1))
-                 (present:present-vkgfx-transfer-surface (address code w h bytes stride layout 0 nil x y)
-                   (gxm-surface-pixel-address layout address stride x y w h bytes))
-                 (when (< rslot (+rtcache-entries+)) (present:rtcache-finish-writeback rslot address)))))))
+        (unless (gpu-surface-refused-p g code w h address)
+          (let ((at (present:present-replay-read-back p image w h bytes)))
+            (declare (type u32 at))
+            (if (= at #xFFFFFFFF)
+                (gpu-wb-refused 2 address)
+                (progn
+                  (setq *gpu-writebacks* (+ *gpu-writebacks* 1))
+                  (present:present-replay-transfer-surface (address code w h bytes stride layout at nil x y)
+                    (gxm-surface-pixel-address layout address stride x y w h bytes))
+                  (when (< rslot (+rtcache-entries+)) (present:rtcache-finish-writeback rslot address)))))))))
   nil)
 
 (defun gpu-key (g stage)
   (declare (type sgx g) (type u32 stage))
-  (let ((k *gpu-key*) (df (present:present-vkgfx-depth-form present:*vkgfx* "gxmvk" *fmt-verbose*)))
+  (let ((k *gpu-key*) (df (present:present-replay-depth-form "gxmvk" *fmt-verbose*)))
     (declare (type u32 df))
     (dotimes (i 16)
       (let* ((u (if (= stage 0) (if (< i 4) (+ 16 i) 0) i))
@@ -287,16 +240,16 @@
         (declare (type u32 u))
         (setf (aref (isel:usk-attr-kind k) i) 0
               (aref (isel:usk-tex-format k) i) (if (and (= stage 0) (>= i 4)) 0 (gxm-tex-format t0 t1 t3)))))
-    (setf (isel:usk-harness k) 0 (isel:usk-local-read k) (present:present-vkgfx-local-read-p)
+    (setf (isel:usk-harness k) 0 (isel:usk-local-read k) (present:present-replay-local-read-p)
           (isel:usk-depth-form k) (if (= df 1) 1 0))
     (isel:ussegrv-key-hash k)))
 
 (defun gpu-module (p gxp stage key)
   (declare (type present:present p) (type u32 gxp) (type u8 stage) (type u64 key))
   (when (= (gxp-p gxp) 0) (return-from gpu-module 0))
-  (present:present-vkgfx-progs-module
-    (present:*vkgfx* p gxp (gxp-size gxp) stage key :nunits 15 :unit-var c
-     :translate (isel:ussegrv-translate-graph isel:*gs-iface* gxp
+  (present:present-replay-progs-module
+    (p gxp (gxp-size gxp) stage key :nunits 15 :unit-var c
+     :translate (isel:ussegrv-translate-graph (present:present-replay-iface) gxp
                                               (if (= stage 0) (gfx-code shade-stage vertex) (gfx-code shade-stage fragment))
                                               *gpu-key*)
      :unit-words-form (min 4096 (gxm-gxp-container-words gxp c))
@@ -309,23 +262,23 @@
 
 (defun gpu-draw (g)
   (declare (type sgx g))
-  (let* ((vx present:*vkgfx*) (gfx (sgx-gfx g)) (vs 0) (fs 0) (last 0) (df 0) (v (sgx-viewport g)))
+  (let* ((gfx (sgx-gfx g)) (vs 0) (fs 0) (last 0) (df 0) (v (sgx-viewport g)))
     (declare (type u32 vs fs last df))
-    (present:present-vkgfx-draw-vb
-      (vx gfx p pg :vp-limit 32768.0 :vp-flip t :use-pair-vbs t :read-barrier-p t
-       :vs-handle (progn (setq vs (gpu-module p (sgx-vertex-gxp g) 0 (gpu-key g 0)) df (present:vgx-depth-form vx))
+    (present:present-replay-draw-vb
+      (gfx p pg :vp-limit 32768.0
+       :vs-handle (progn (setq vs (gpu-module p (sgx-vertex-gxp g) 0 (gpu-key g 0)) df (isel:usk-depth-form *gpu-key*))
                          (if (= vs 0) 0 (present:progs-handle (- vs 1))))
        :fs-handle (progn (setq fs (gpu-module p (sgx-fragment-gxp g) 1 (gpu-key g 1)))
                          (if (= fs 0) 0 (present:progs-handle (- fs 1))))
        :prepare-textures
-       (present:present-vkgfx-prepare-masked-textures
-         (vx p gfx (logior (logand (ldb (byte 32 0) (present:progs-extra (- fs 1))) #xFFFF)
+       (present:present-replay-prepare-masked-textures
+         (p gfx (logior (logand (ldb (byte 32 0) (present:progs-extra (- fs 1))) #xFFFF)
                            (logand (ldb (byte 32 0) (present:progs-extra (- vs 1))) #xF0000))
-          20 u :color-only-rtt t :allow-cube t)
+          20 u)
          (gxm-derive-texture g gfx u)
          (gpu-texture-image p gfx u))
        :stage-data
-       (present:present-vkgfx-uniform-data
+       (present:present-replay-uniform-data
          (p vs fs s c (f32-bits (aref v 4)) (f32-bits (aref v 5)) (sgx-viewport-on g)
           (f32-bits (float (gfx-ref gfx pass width) 1.0)) (f32-bits (float (gfx-ref gfx pass height) 1.0)))
          (aref (sgx-uniform g) (+ c (* 16 s))))
@@ -335,8 +288,8 @@
        :vertex-input-form
        (progn
          (setq last (gxm-max-index g))
-         (present:present-vkgfx-upload-vertices
-           (vx p pg (sgx-attr-count g) (ldb (byte 32 0) (present:progs-mask (- vs 1))) k
+         (present:present-replay-upload-vertices
+           (p pg (sgx-attr-count g) (ldb (byte 32 0) (present:progs-mask (- vs 1))) k
             (gxp-attribute-location (sgx-vertex-gxp g) (aref (sgx-attr-register g) k))
             (gxm-attribute-format (aref (sgx-attr-format g) k) (aref (sgx-attr-components g) k))
             (if (logbitp 1 (aref (sgx-stream-source g) (aref (sgx-attr-stream g) k))) (max 1 (sgx-instances g)) (+ last 1))
@@ -346,14 +299,13 @@
             (logbitp 1 (aref (sgx-stream-source g) (aref (sgx-attr-stream g) k))))))
        :patch-pipeline
        (progn
-         (when (> (gfx-ref gfx multisample samples) 1) (setf (present:vgx-aux2 vx) (+ (present:vgx-aux2 vx) 1)))
+         (when (> (gfx-ref gfx multisample samples) 1) (setq *gpu-one-sample* (+ *gpu-one-sample* 1)))
          (unless (and (= (gfx-ref gfx raster polygon-mode-front) (gfx-code polygon-mode fill))
                       (= (gfx-ref gfx raster polygon-mode-back) (gfx-code polygon-mode fill)))
-           (setf (present:vgx-aux1 vx) (+ (present:vgx-aux1 vx) 1)))
+           (setq *gpu-filled* (+ *gpu-filled* 1)))
          (setf (gfx-ref pg raster polygon-mode-front) (gfx-code polygon-mode fill)
                (gfx-ref pg raster polygon-mode-back) (gfx-code polygon-mode fill)
                (gfx-ref pg raster depth-negative-one) (if (= df 1) 1 0)))
-       :color-view-form (if (= (ldb (byte 1 32) (present:progs-extra (- fs 1))) 1) (present:present-vkgfx-pass-color-view p) 0)
        :vp-x (gfx-ref gfx viewport 0 x) :vp-y (gfx-ref gfx viewport 0 y)
        :vp-w (gfx-ref gfx viewport 0 width) :vp-h (gfx-ref gfx viewport 0 height)
        :vp-min-d (if (and (= df 1) (= (sgx-viewport-on g) 1)) (- (aref v 4) (aref v 5)) (min 1.0 (max 0.0 (gfx-ref gfx viewport 0 min-depth))))
@@ -367,18 +319,18 @@
   nil)
 
 (defun gpu-say-status ()
-  (let* ((vx present:*vkgfx*) (wc (present:vgx-why-count vx)) (c (present:vgx-pc vx)))
-    (say 0 "gxmvk: draws " (udec (present:vgx-draws vx)) ", skipped " (udec (present:vgx-skips vx)) " (programs "
-         (udec (aref wc 1)) ", data " (udec (aref wc 2)) ", vertices " (udec (aref wc 3)) ", pass " (udec (aref wc 4))
-         ", pipeline " (udec (aref wc 5)) ", viewport " (udec (aref wc 6)) ", indices " (udec (aref wc 7))
-         ", descriptors " (udec (aref wc 8)) "), modules " (udec (present:vgx-made vx)) " made "
-         (udec (present:vgx-failed vx)) " failed, filled " (udec (present:vgx-aux1 vx)) ", one-sample "
-         (udec (present:vgx-aux2 vx)) ", surfaces loaded " (udec (present:vgx-loads vx)) ", written back "
-         (udec (present:vgx-writebacks vx)) " (not: " (udec (present:vgx-wb-refused vx)) ")")
-    (say 0 "gxmvk: textures " (udec (present:pc-tex-count c)) ", uploads " (udec (present:pc-tex-uploads c))
-         " (dispatches " (udec (present:vgx-tex-dispatches vx)) "), hits " (udec (present:pc-tex-hits c))
-         ", render to texture " (udec (present:pc-tex-rtt c)) ", full " (udec (present:pc-tex-full c))
-         ", not made " (udec (present:pc-tex-failed c)) " (YUV " (udec (present:vgx-tex-yuv vx)) ")"))
+  (say 0 "gxmvk: draws " (udec (present:present-replay-draws)) ", skipped " (udec (present:present-replay-skips))
+       " (programs " (udec (present:present-replay-why-count 1)) ", data " (udec (present:present-replay-why-count 2))
+       ", vertices " (udec (present:present-replay-why-count 3)) ", pass " (udec (present:present-replay-why-count 4))
+       ", pipeline " (udec (present:present-replay-why-count 5)) ", viewport " (udec (present:present-replay-why-count 6))
+       ", indices " (udec (present:present-replay-why-count 7)) ", descriptors " (udec (present:present-replay-why-count 8))
+       "), modules " (udec (present:present-replay-made)) " made " (udec (present:present-replay-failed))
+       " failed, filled " (udec *gpu-filled*) ", one-sample " (udec *gpu-one-sample*) ", surfaces loaded "
+       (udec *gpu-loads*) ", written back " (udec *gpu-writebacks*) " (not: " (udec *gpu-wb-refused*) ")")
+  (say 0 "gxmvk: textures " (udec (present:present-replay-tex-stat 0)) ", uploads " (udec (present:present-replay-tex-stat 1))
+       " (dispatches " (udec (present:present-replay-tex-stat 2)) "), hits " (udec (present:present-replay-tex-stat 3))
+       ", render to texture " (udec (present:present-replay-tex-stat 4)) ", full " (udec (present:present-replay-tex-stat 5))
+       ", not made " (udec (present:present-replay-tex-stat 6)) " (YUV " (udec *gpu-yuv*) ")")
   nil)
 
 ;;; ---- the events ----------------------------------------------------------------------------------------

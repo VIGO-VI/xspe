@@ -125,23 +125,9 @@
           (host-vkp-put32 (+ ,base ,off 4) (ldb (byte 32 32) v64))))))
 
 (defmacro present-vk-convert-le (use code src dst n gbytes hbytes)
-  "Convert N little-endian guest elements/blocks of format CODE (USE :texture or :vertex) from SRC (GBYTES
-   apart) to upload DST (HBYTES apart), repacking via VK-REPACK when needed or copying via HOST-VKP-PUT-GUEST."
-  (let ((cv (gensym "CODE")) (sv (gensym "SRC")) (dv (gensym "DST")) (nv (gensym "N"))
-        (gv (gensym "GB")) (hv (gensym "HB")) (kv (gensym "K")) (s (gensym "S")) (d (gensym "D")))
-    `(let ((,cv ,code) (,sv ,src) (,dv ,dst) (,nv ,n) (,gv ,gbytes) (,hv ,hbytes))
-       (declare (type u32 ,cv ,sv ,dv ,nv ,gv ,hv))
-       (if (= (vk-format-transform ,cv ,use) 1)
-           (dotimes (,kv ,nv)
-             (let ((,s (wrap 32 (+ ,sv (* ,kv ,gv)))) (,d (+ ,dv (* ,kv ,hv))))
-               (declare (type u32 ,s ,d) (ignorable ,s ,d))
-               (macrolet ((rd (bytes off)
-                            (if (= bytes 3)
-                                `(logior (mem-read 16 (+ ,',s ,off) :le) (ash (mem-read 8 (+ ,',s ,off 2)) 16))
-                                `(mem-read ,(* 8 bytes) (+ ,',s ,off) :le)))
-                          (wr (bytes off val) `(present-tex-uput ,bytes ,',d ,off ,val)))
-                 (vk-repack ,cv ,use rd wr))))
-           (host-vkp-put-guest ,dv ,sv (* ,nv ,gv) 0)))))
+  "PRESENT-CONVERT-LE (core/gfx/drawdata.lisp) into the Vulkan upload buffer"
+  `(present-convert-le (vk-format-transform vk-repack host-vkp-put-guest present-tex-uput)
+                       ,use ,code ,src ,dst ,n ,gbytes ,hbytes))
 
 (defmacro present-vk-convert-be (use code src dst n gbytes hbytes)
   "Convert N big-endian guest elements/blocks of format CODE (USE :texture, :shadow, :color, or :vertex)
@@ -161,15 +147,6 @@
                (host-vkp-put-guest ,dv ,sv (* ,nv ,gv) ,tr)
                (dotimes (,kv ,nv)
                  (host-vkp-put-guest (+ ,dv (* ,kv ,hv)) (wrap 32 (+ ,sv (* ,kv ,gv))) ,hv ,tr)))))))
-
-(defun present-vk-texture-shape-key (g u)
-  "FNV-1a key of abstract gfx texture unit U's shape (format, dimensions, pitch, tile mode, layout)."
-  (declare (type gfx g) (type u8 u))
-  (present-mix (present-mix (present-mix #xCBF29CE484222325 (gfx-ref g texture u format))
-                            (logior (gfx-ref g texture u width) (ash (gfx-ref g texture u height) 16)
-                                    (ash (gfx-ref g texture u depth) 32)))
-               (logior (gfx-ref g texture u pitch) (ash (gfx-ref g texture u tile-mode) 16)
-                       (ash (gfx-ref g texture u layout) 24))))
 
 (defun present-vk-depth-swizzle (w)
   "Collapse any R/G/B/A component swizzle in mapping word W to R (a depth view's single channel)."

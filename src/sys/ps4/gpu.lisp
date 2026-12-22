@@ -127,7 +127,7 @@
     (declare (type u32 code side gbytes w h d wb hb pitch rows mode base))
     (present:present-vkgfx-texture-image
       (present:*vkgfx* p g u w h d wb hb gbytes (= (gfx-ref g texture u layout) (gfx-code texture-layout amd-tiled))
-       (present:present-vk-texture-shape-key g u) (* pitch rows d gbytes) x y z :allow-3d t :track-stats t)
+       (present:present-texture-shape-key g u) (* pitch rows d gbytes) x y z :allow-3d t :track-stats t)
       (wrap 32 (+ base (* (+ (* z pitch rows) (* y pitch)) gbytes)))
       (wrap 32 (+ base (* z pitch rows gbytes) (tile-offset mode (* 8 gbytes) x y pitch rows))))))
 

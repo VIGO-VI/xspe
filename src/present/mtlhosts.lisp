@@ -227,6 +227,11 @@
   (declare (ignore x y))
   0)
 
+;; the shown picture's pixel, by the name every host's machine files use
+(defun host-vkp-pixel (x y)
+  (declare (type u32 x y))
+  (host-mtlp-pixel x y))
+
 (defhost host-mtlp-dump ((path string)) s32
   (mtlp-trace "dump" path)
   0)

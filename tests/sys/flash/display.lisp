@@ -34,11 +34,23 @@
   (defun tsw-matrix-identity ()
     (let ((bits '()))
       (setq bits (tsw-bits bits 1 1))     ; has scale
-      (setq bits (tsw-bits bits 5 17))    ; 17 scale bits
-      (setq bits (tsw-bits bits 17 65536))
-      (setq bits (tsw-bits bits 17 65536))
+      (setq bits (tsw-bits bits 5 18))    ; 18 scale bits
+      (setq bits (tsw-bits bits 18 65536))
+      (setq bits (tsw-bits bits 18 65536))
       (setq bits (tsw-bits bits 1 0))     ; no rotate
       (setq bits (tsw-bits bits 5 0))     ; no translate
+      (tsw-bytes bits)))
+  ;; the same matrix, moved by (100, 100) twips: 5 pixels
+  (defun tsw-matrix-translate (tx ty)
+    (let ((bits '()))
+      (setq bits (tsw-bits bits 1 1))
+      (setq bits (tsw-bits bits 5 18))
+      (setq bits (tsw-bits bits 18 65536))
+      (setq bits (tsw-bits bits 18 65536))
+      (setq bits (tsw-bits bits 1 0))     ; no rotate
+      (setq bits (tsw-bits bits 5 9))     ; 9 translate bits
+      (setq bits (tsw-bits bits 9 (logand tx (1- (ash 1 9)))))
+      (setq bits (tsw-bits bits 9 (logand ty (1- (ash 1 9)))))
       (tsw-bytes bits)))
   ;; a solid red square of 50 x 50 pixels at (25, 25) pixels
   (defun tsw-shape-records ()
@@ -71,6 +83,12 @@
                                      (list #x10)           ; 1 fill bit, 0 line bits
                                      (tsw-shape-records))))
            (place1 (tsw-tag 26 (append (list 6 1 0 1 0) (tsw-matrix-identity))))
+           ;; a 2 x 2 32-bit bitmap: red, green, blue, white in zlib form of
+           ;; B G R X bytes (python3: zlib.compress(bytes(...)))
+           (bmp (tsw-tag 20 (append (tsw-u16 3) (list 5) (tsw-u16 2) (tsw-u16 2)
+                                   '(120 218 99 248 207 0 4 80 226 255 255 255
+                                     0 35 236 5 251))))
+           (place3 (tsw-tag 26 (append (list 6 3 0 3 0) (tsw-matrix-translate 100 100))))
            (sprite (tsw-tag 39 (append (tsw-u16 2) (tsw-u16 1)
                                       (tsw-tag 26 (list 2 1 0 1 0))
                                       (tsw-tag 1 nil)
@@ -79,7 +97,9 @@
            (show (tsw-tag 1 nil))
            (remove1 (tsw-tag 28 (tsw-u16 1)))
            (remove2 (tsw-tag 28 (tsw-u16 2)))
-           (tags (append shape place1 sprite place2 show remove1 remove2 show (tsw-tag 0 nil)))
+           (remove3 (tsw-tag 28 (tsw-u16 3)))
+           (tags (append shape place1 sprite place2 bmp place3 show
+                         remove1 remove2 remove3 show (tsw-tag 0 nil)))
            (body (append (tsw-rect 0 2000 0 2000) (tsw-u16 (ash 24 8)) (tsw-u16 2) tags))
            (flen (+ 8 (length body))))
       (append (list 70 87 83 9) (tsw-u32 flen) body))))
@@ -108,6 +128,11 @@
       (host-write-udec (aref *dl* (+ base (* i +dl-size+) +dl-char+)))
       (host-write-string " child ")
       (host-write-udec (aref *dl* (+ base (* i +dl-size+) +dl-child+)))
+      (host-write-string " mat ")
+      (host-write-udec (aref *dl* (+ base (* i +dl-size+) +dl-mat+ 0)))
+      (host-write-string " ") (host-write-udec (aref *dl* (+ base (* i +dl-size+) +dl-mat+ 3)))
+      (host-write-string " ") (host-write-udec (aref *dl* (+ base (* i +dl-size+) +dl-mat+ 4)))
+      (host-write-string " ") (host-write-udec (aref *dl* (+ base (* i +dl-size+) +dl-mat+ 5)))
       (host-newline))))
 
 (defun fb-count (color)
@@ -126,6 +151,11 @@
   (host-write-string " at 0,0 ")
   (host-write-hex (mem-read 32 *fb-ea*) 8)
   (host-write-string " red ") (host-write-udec (fb-count #xFFFF0000))
+  (host-write-string " bmp ")
+  (host-write-hex (mem-read 32 (+ *fb-ea* (* 4 (+ (* 5 *fb-w*) 5)))) 8)
+  (host-write-hex (mem-read 32 (+ *fb-ea* (* 4 (+ (* 5 *fb-w*) 6)))) 8)
+  (host-write-hex (mem-read 32 (+ *fb-ea* (* 4 (+ (* 6 *fb-w*) 5)))) 8)
+  (host-write-hex (mem-read 32 (+ *fb-ea* (* 4 (+ (* 6 *fb-w*) 6)))) 8)
   (host-newline))
 
 (define-entry main "main" ()

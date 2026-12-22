@@ -503,9 +503,21 @@
 (defun shape-fill (style color)
   "fill the edges of fill STYLE with COLOR"
   (declare (type u16 style) (type u32 color))
+  ;; the rows the style's edges can touch, so a small shape costs its own rows
+  (let ((ylo 2147483647) (yhi -2147483648))
+    (declare (type s32 ylo yhi))
+    (dotimes (e *se-count*)
+      (when (and (= (aref *se-style* e) style) (= (aref *se-line* e) 0))
+        (let ((a (aref *se-y0* e)) (b (aref *se-y1* e)))
+          (declare (type s32 a b))
+          (when (< a ylo) (setq ylo a))
+          (when (> a yhi) (setq yhi a))
+          (when (< b ylo) (setq ylo b))
+          (when (> b yhi) (setq yhi b)))))
   (dotimes (y *fb-h*)
     (let ((yc (+ (ash y 16) 32768)))
       (declare (type s32 yc))
+      (when (and (>= yc ylo) (< yc (+ yhi 65535)))
       (setq *cr-n* 0)
       (dotimes (e *se-count*)
         (let ((es (aref *se-style* e)))
@@ -542,8 +554,8 @@
                   (setq wind (+ wind ww))
                   (cond ((and (= old 0) (/= wind 0)) (setq start xx))
                         ((and (/= old 0) (= wind 0)) (fb-span start xx (wrap 32 y) color)))))
-              (setq k (+ k 1))))))
-  nil)
+              (setq k (+ k 1)))))))
+  nil))
 
 (defun shape-line-draw (style)
   "draw the line edges of line style STYLE as thick segments"

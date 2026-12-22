@@ -1603,6 +1603,8 @@
                 ((= op +ai-gep+)
                  (ab-unabbrev4 bc +fn-code-gep+ 1 sub (- cur (aref vid a0)) (- cur (aref vid a1))))
                 ((= op +ai-alloca+)
+                 ;; [LLVMBC]: ALLOCA is [element type, size's type, size, packed align], the explicit type of the
+                 ;; element in the packed align's bit 6
                  (ab-unabbrev4 bc +fn-code-alloca+ a0 +aty-i32+ (aref vid a1)
                                (logior +alloca-explicit-type+ (ais-align-enc a2))))
                 ((= op +ai-load+)

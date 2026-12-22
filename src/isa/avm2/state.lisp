@@ -224,6 +224,32 @@
           (set-mem 32 (+ o +avm2-obj-slots+) 0)
           o))))
 
+;;; ---- ABC classes ------------------------------------------------------
+
+(defparameter *cls-cache* (make-array 4096 :element-type '(unsigned-byte 32) :initial-element 0))
+
+(defun avm2-class-at (cpu cidx)
+  "the class record of ABC class CIDX, made once -> record address, or 0"
+  (declare (type avm2 cpu) (type u32 cidx))
+  (when (>= cidx 4096) (return-from avm2-class-at 0))
+  (let ((c (aref *cls-cache* cidx)))
+    (declare (type u32 c))
+    (if (/= c 0)
+        c
+        (let* ((abc (avm2-abc cpu))
+               (inst (+ (with-isa (avm2) (mem 32 (+ abc abc-ix-insts)))
+                        (* cidx abc-inst-size)))
+               (rec (avm2-alloc cpu +avm2-cls-header+)))
+          (declare (type u32 abc inst rec))
+          (when (= rec 0) (return-from avm2-class-at 0))
+          (with-isa (avm2)
+            (set-mem 32 (+ rec +avm2-cls-inst+) inst)
+            (set-mem 32 (+ rec +avm2-cls-iinit+) (mem 32 (+ inst abc-i-init)))
+            (set-mem 32 (+ rec +avm2-cls-super+) (mem 32 (+ inst abc-i-super)))
+            (set-mem 32 (+ rec +avm2-cls-obj+) 0))
+          (setf (aref *cls-cache* cidx) rec)
+          rec))))
+
 ;;; ---- ABC traits -------------------------------------------------------
 
 (defparameter *tr-kind* 0)

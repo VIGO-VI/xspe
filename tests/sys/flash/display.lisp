@@ -29,6 +29,17 @@
         (dolist (v vals)
           (setq bits (tsw-bits bits nbits (logand v (1- (ash 1 nbits))))))
         (tsw-bytes bits))))
+  ;; an identity MATRIX written with a 17-bit scale of 1.0: a 5-bit field with
+  ;; its top bit set, which a signed bit read would turn negative
+  (defun tsw-matrix-identity ()
+    (let ((bits '()))
+      (setq bits (tsw-bits bits 1 1))     ; has scale
+      (setq bits (tsw-bits bits 5 17))    ; 17 scale bits
+      (setq bits (tsw-bits bits 17 65536))
+      (setq bits (tsw-bits bits 17 65536))
+      (setq bits (tsw-bits bits 1 0))     ; no rotate
+      (setq bits (tsw-bits bits 5 0))     ; no translate
+      (tsw-bytes bits)))
   ;; a solid red square of 50 x 50 pixels at (25, 25) pixels
   (defun tsw-shape-records ()
     (let ((bits '()))
@@ -59,7 +70,7 @@
                                      (list 0)              ; no line styles
                                      (list #x10)           ; 1 fill bit, 0 line bits
                                      (tsw-shape-records))))
-           (place1 (tsw-tag 26 (list 2 1 0 1 0)))
+           (place1 (tsw-tag 26 (append (list 6 1 0 1 0) (tsw-matrix-identity))))
            (sprite (tsw-tag 39 (append (tsw-u16 2) (tsw-u16 1)
                                       (tsw-tag 26 (list 2 1 0 1 0))
                                       (tsw-tag 1 nil)

@@ -38,7 +38,7 @@
 
 ;; the current composed matrix, 6 s32 words per level
 (defconstant +mx-levels+ 34)
-(defparameter *mx-stack* (make-array (* +mx-levels+ 6) :element-type '(signed-byte 32) :initial-element 0))
+(defparameter *mx-stack* (make-array (* +mx-levels+ 6) :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *mx-base* 0)
 (defparameter *pt-x* 0)
 (defparameter *pt-y* 0)
@@ -261,13 +261,13 @@
   (declare (type u32 ea))
   (let ((bp 0))
     (declare (type u32 bp))
-    (when (= (swf-read-sbits ea bp 1) 1)
-      (let ((nb (swf-read-sbits ea (+ bp 1) 5)))
+    (when (/= (swf-read-sbits ea bp 1) 0)
+      (let ((nb (logand (swf-read-sbits ea (+ bp 1) 5) 31)))
         (setq bp (+ bp 6 (* 2 nb)))))
-    (when (= (swf-read-sbits ea bp 1) 1)
-      (let ((nb (swf-read-sbits ea (+ bp 1) 5)))
+    (when (/= (swf-read-sbits ea bp 1) 0)
+      (let ((nb (logand (swf-read-sbits ea (+ bp 1) 5) 31)))
         (setq bp (+ bp 6 (* 2 nb)))))
-    (let ((nb (swf-read-sbits ea (+ bp 5) 5)))
+    (let ((nb (logand (swf-read-sbits ea (+ bp 5) 5) 31)))
       (setq bp (+ bp 5 (* 2 nb))))
     (+ ea (ash (+ bp 7) -3))))
 

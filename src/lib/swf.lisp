@@ -111,10 +111,13 @@
         (loop (when (>= i nbits) (return))
               (let* ((bp (+ bitpos i))
                      (byte (wrap 32 (mem-read 8 (+ buf (ash bp -3)))))
-                     (bit (logand (ash byte (- (logand bp 7) 7)) 1)))
+                     ;; shift left by the bit's index and take the top bit,
+                     ;; so the shift count is never negative
+                     (bit (if (/= (logand (ash byte (logand bp 7)) #x80) 0) 1 0)))
                 (setq acc (logior (ash acc 1) (wrap 64 bit)) i (+ i 1))))
         (if (and (< nbits 32) (/= (logand acc (ash (wrap 64 1) (- nbits 1))) 0))
-            (wrap 32 (- acc (ash (wrap 64 1) nbits)))
+            ;; sign-extend by setting the bits above NBITS (no unsigned underflow)
+            (wrap 32 (+ acc (- (ash (wrap 64 1) 32) (ash (wrap 64 1) nbits))))
             (wrap 32 acc)))))
 
 (defun swf-parse (ea size dst dst-room ix ix-room)

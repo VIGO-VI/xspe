@@ -30,7 +30,7 @@
 
   (defparameter *spec-instance-slots*
     '(wasm-pc wasm-npc wasm-exc wasm-imm wasm-index wasm-lane wasm-pages wasm-limit
-      wasm-mcount wasm-mbase wasm-epoch wasm-data-base wasm-data-size wasm-elem-size
+      wasm-mcount wasm-mem-base wasm-epoch wasm-data-base wasm-data-size wasm-elem-size
       wasm-size wasm-target wasm-taken wasm-tcount wasm-fcount wasm-fimp wasm-gcount
       wasm-ecount wasm-rpos wasm-ccount wasm-vsp wasm-vcp wasm-verr wasm-free
       (wasm-globals 256) (wasm-heap 8192) (wasm-fields 256) (wasm-packed 256)

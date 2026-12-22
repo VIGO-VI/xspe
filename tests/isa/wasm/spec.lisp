@@ -94,11 +94,11 @@
     (setq *spec-loaded* t)
     (setq *spec-cpu* (make-wasm))
     (setq *spec-current* *spec-instance*)
-    (setf (wasm-mbase *spec-cpu*) (wrap 32 (+ #x80000000 (ash *spec-instance* 20))))
+    (setf (wasm-mem-base *spec-cpu*) (wrap 32 (+ #x80000000 (ash *spec-instance* 20))))
     (setq *spec-instance* (+ *spec-instance* 1))
     (wasm-load *spec-cpu* bytes *spec-registry*)
     (push (list '(115 112 101 99 116 101 115 116) '(112 114 105 110 116 95 105 51 50) 0
-                (wasm-mbase *spec-cpu*) (wasm-pages *spec-cpu*) (wasm-limit *spec-cpu*)
+                (wasm-mem-base *spec-cpu*) (wasm-pages *spec-cpu*) (wasm-limit *spec-cpu*)
                 0 *spec-current* (spec-instance-swap *spec-cpu*))
           *spec-registry*)))
 
@@ -115,7 +115,7 @@
      (setq *spec-loaded* t)
      (setq *spec-cpu* (make-wasm))
      ;; each instance's linear memory is its own window, at the top of the space
-     (setf (wasm-mbase *spec-cpu*) (wrap 32 (+ #x80000000 (ash *spec-instance* 20))))
+     (setf (wasm-mem-base *spec-cpu*) (wrap 32 (+ #x80000000 (ash *spec-instance* 20))))
      (setq *spec-instance* (+ *spec-instance* 1))
      (setq *spec-current* (- *spec-instance* 1))
      (setq *spec-module* (second c))
@@ -160,7 +160,7 @@
            (dotimes (k (aref (wasm-enlen cpu) j) (setq fn (nreverse fn)))
              (push (aref bytes (+ (aref (wasm-ename cpu) j) k)) fn))
            (push (list name fn (aref (wasm-ekind cpu) j)
-                       (wasm-mbase cpu) (wasm-pages cpu) (wasm-limit cpu) (aref (wasm-eidx cpu) j) *spec-current*)
+                       (wasm-mem-base cpu) (wasm-pages cpu) (wasm-limit cpu) (aref (wasm-eidx cpu) j) *spec-current*)
                  *spec-registry*)))
        :pass))
     (t :skip)))

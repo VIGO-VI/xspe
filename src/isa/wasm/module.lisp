@@ -177,7 +177,7 @@
                                                               (wasm-name-eq bytes fs nl (second x)))
                                                      (setq hit x)))
                                                  (if (and hit (<= (first li) (fifth hit)))
-                                                     (setf (wasm-mbase cpu) (fourth hit) (wasm-pages cpu) (fifth hit)
+                                                     (setf (wasm-mem-base cpu) (fourth hit) (wasm-pages cpu) (fifth hit)
                                                            (wasm-limit cpu) (sixth hit) (wasm-mcount cpu) 1)
                                                      (raise :instance))))
                                             ((1 3) (raise :instance)) ; a table or global import
@@ -203,7 +203,7 @@
                                              ;; a new instance's memory starts zero: clear what an
                                              ;; earlier one left, up to the 8-page embedding limit
                                              (dotimes (k (if (> (wasm-pages cpu) 8) #x80000 (ash (wasm-pages cpu) 16)))
-                                               (set-mem 8 (wrap 32 (+ (wasm-mbase cpu) k)) 0))))))))
+                                               (set-mem 8 (wrap 32 (+ (wasm-mem-base cpu) k)) 0))))))))
                                (6                  ; global
                                 (let ((n (u32)))
                                   (dotimes (i n)
@@ -294,12 +294,12 @@
                                               (progn
                                                 (when (member flags '(0 2))
                                                   (dotimes (k sz)
-                                                    (set-mem 8 (wrap 32 (+ (wasm-mbase cpu) off k)) (aref bytes (+ p k)))))
+                                                    (set-mem 8 (wrap 32 (+ (wasm-mem-base cpu) off k)) (aref bytes (+ p k)))))
                                                 ;; a passive segment's bytes live in the window, above the memory cap
                                                 (when (= flags 1)
                                                   (let ((at (+ #x80000 (wasm-data-size cpu))))
                                                     (dotimes (k sz)
-                                                      (set-mem 8 (wrap 32 (+ (wasm-mbase cpu) at k)) (aref bytes (+ p k))))
+                                                      (set-mem 8 (wrap 32 (+ (wasm-mem-base cpu) at k)) (aref bytes (+ p k))))
                                                     (setf (wasm-data-base cpu) at
                                                           (wasm-data-size cpu) (+ (wasm-data-size cpu) sz))))
                                                 (skip sz)))))))))

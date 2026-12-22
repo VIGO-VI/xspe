@@ -623,6 +623,11 @@
                                              (sext 32 (mem-read 32 (+ +rt-swfix+ swf-ix-ymin))))
                                          20)))
     ;; the root picture, for a run that draws it
+    (when (>= *fmt-verbose* 1)
+      (host-write-string "flash: stage ") (host-write-udec *flash-stage-w*)
+      (host-write-string "x") (host-write-udec *flash-stage-h*)
+      (host-write-string " frames ") (host-write-udec frames)
+      (host-newline))
     (when (and (= *rt-vm* +vm-avm1+) (> *flash-stage-w* 0) (> *flash-stage-h* 0))
       (fb-alloc *flash-stage-w* *flash-stage-h*))
     (mov-scan (+ body hdr 4) (+ body blen) 0)

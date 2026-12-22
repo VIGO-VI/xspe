@@ -51,7 +51,8 @@
   (if (> (length args) 16)
       :many
       (let ((fa (wasm-func-addr *spec-inst* f)))
-        (if (= fa 0) +wr-bad-call+ (wasm-call fa (spec-args args))))))
+        (if (= fa 0) +wr-bad-call+
+            (progn (wr-switch *wr-cpu* *spec-inst*) (wasm-call fa (spec-args args))))))
 
 (defun spec-width (ty)
   (cond ((eq ty :i32) #xFFFFFFFF) ((eq ty :v128) (ones 128)) (t (ones 64))))
@@ -111,17 +112,17 @@
     (:assert-invalid
      (if (null (nth (second c) isa.wasm::*spec-modules*))
          :skip
-         (if (spec-load-module (second c)) :fail :pass)))
+         (if (spec-instantiate (nth (second c) isa.wasm::*spec-modules*)) :fail :pass)))
     (:assert-malformed
      (if (null (nth (second c) isa.wasm::*spec-modules*))
          :skip
-         (if (spec-load-module (second c)) :fail :pass)))
+         (if (spec-instantiate (nth (second c) isa.wasm::*spec-modules*)) :fail :pass)))
     (:assert-return
      (if *spec-skip*
          :skip
          (let ((st (spec-invoke (second c) (third c))))
            (cond ((eq st :many) :skip)
-                 ((or (spec-trap-p st) (= st +wr-exit+)) :fail)
+                 ((or (spec-trap-p st) (= st +wr-exit+)) (format t "  trap st ~A kind ~A arg ~A~%" st *wr-trap* *wr-arg*) :fail)
                   ((= (spec-check (fourth c)) 1) :pass)
                   (t :fail)))))
     (:assert-trap

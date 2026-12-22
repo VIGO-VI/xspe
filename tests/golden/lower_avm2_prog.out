@@ -3,4 +3,5 @@ avm2 ok
 3
 42
 avm2: returned
-flash: stopped: an LZMA-compressed SWF (ZWS), not read yet; arg: its version (arg=0000000D)
+swf: v13 ZWS frames 1 fps 12 tags 2 no-code
+flash: stopped: no AVM script (arg=00000000)

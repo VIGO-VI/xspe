@@ -1,6 +1,6 @@
 # src/sys/flash: Adobe Flash Player (AVM1 and AVM2)
 
-Package `SYS.FLASH` (uses `CL`, `CORE`, `LIB`). Loads SWF containers (`FWS` uncompressed and `CWS` zlib-compressed via `src/lib/swf.lisp`) and dispatches automatically between ActionScript 1/2 (`src/isa/avm1`) and ActionScript 3 ABC v46.16 (`src/isa/avm2` via `src/lib/abc.lisp`).
+Package `SYS.FLASH` (uses `CL`, `CORE`, `LIB`). Loads SWF containers (`FWS` uncompressed, `CWS` zlib-compressed and `ZWS` LZMA-compressed via `src/lib/swf.lisp`) and dispatches automatically between ActionScript 1/2 (`src/isa/avm1`) and ActionScript 3 ABC v46.16 (`src/isa/avm2` via `src/lib/abc.lisp`).
 
 | File | Contents |
 | --- | --- |
@@ -11,7 +11,6 @@ Package `SYS.FLASH` (uses `CL`, `CORE`, `LIB`). Loads SWF containers (`FWS` unco
 
 ## Gaps
 
-- `ZWS` (LZMA) SWF compression returns `fmt-e-unsupported`.
 - No 2D vector shape tessellation, morph shapes, bitmaps, text/fonts, audio mixer, or display list rendering yet.
 - `flash.*` API classes (`flash.display.*`, `flash.events.*`, `flash.utils.*`) and timeline actions stop cleanly with the unresolved class/property/API name.
 

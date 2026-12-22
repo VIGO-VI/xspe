@@ -7,18 +7,19 @@
 ;;;;   +3  version (u8)
 ;;;;   +4  FileLength (u32 LE, total uncompressed size including 8-byte header)
 ;;;;   +8  SWF body (compressed if CWS): RECT, FrameRate (8.8), FrameCount, Tags
+;;;;       for ZWS: CompressedLength (u32), LZMAProperties (5), LZMA data
 ;;;;
 ;;;; (swf-parse ea size dst dst-room ix ix-room) reads the SIZE bytes at EA,
-;;;; inflates CWS into DST (DST-ROOM bytes) if needed, and writes an index at
-;;;; IX (IX-ROOM bytes). Returns FMT-OK, FMT-E-UNSUPPORTED for ZWS, or
-;;;; FMT-E-FORMAT / FMT-E-SPACE / FMT-E-INFLATE. Leaves *SWF-END* at the first
-;;;; free byte after the index.
+;;;; inflates CWS (zlib) or ZWS (LZMA) into DST (DST-ROOM bytes) if needed, and
+;;;; writes an index at IX (IX-ROOM bytes). Returns FMT-OK, or FMT-E-FORMAT /
+;;;; FMT-E-SPACE / FMT-E-INFLATE / the LZMA decoder's error. Leaves *SWF-END* at
+;;;; the first free byte after the index.
 
 (in-package :lib)
 
 ;;; the index words (u32 each)
 (defconstant swf-ix-ver 0)
-(defconstant swf-ix-comp 4)         ; 0 = FWS, 1 = CWS
+(defconstant swf-ix-comp 4)         ; 0 = FWS, 1 = CWS, 2 = ZWS
 (defconstant swf-ix-flen 8)         ; FileLength from header
 (defconstant swf-ix-body 12)        ; guest address of uncompressed body (after 8-byte header)
 (defconstant swf-ix-blen 16)        ; byte length of uncompressed body
@@ -118,7 +119,23 @@
                  (when (< r 0) (return-from parse (wrap 32 r)))
                  (setq body dst blen (wrap 32 r)))))
             ((= b0 90)                                  ; 'ZWS' (LZMA)
-             (return-from parse fmt-e-unsupported))
+             ;; CompressedLength (u32) at +8, LZMAProperties (5) at +12: one
+             ;; property byte (lc, lp, pb) and the dictionary size (u32), then
+             ;; the raw LZMA1 stream [SWF19].
+             (setq comp 2)
+             (when (or (< size 17) (< flen 8)) (return-from parse fmt-e-format))
+             (let* ((need (- flen 8))
+                    (prop (mem-read 8 (+ ea 12)))
+                    (lc (mod prop 9))
+                    (rem (floor prop 9))
+                    (lp (mod rem 5))
+                    (pb (floor rem 5)))
+               (declare (type u32 need prop lc lp pb))
+               (when (> need dst-room) (return-from parse fmt-e-space))
+               (let ((r (lzma-decode (+ ea 17) (- size 17) dst need lc lp pb)))
+                 (declare (type s32 r))
+                 (when (< r 0) (return-from parse (wrap 32 r)))
+                 (setq body dst blen (wrap 32 r)))))
             (t (return-from parse fmt-e-format)))
       (when (< blen 5) (return-from parse fmt-e-format))
       ;; RECT (nbits + 4 * nbits) followed by FrameRate (2) + FrameCount (2)

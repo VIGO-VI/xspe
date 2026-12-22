@@ -34,18 +34,23 @@
        (make-array ,+avm2-swf-size+ :element-type '(unsigned-byte 8) :initial-contents ',*avm2-swf-data*))))
 (define-avm2-swf)
 
-;; an LZMA-compressed SWF's header: 'ZWS', version 13, its length
-(declaim (type (simple-array (unsigned-byte 8) (16)) *zws-swf*))
+;; a ZWS SWF of 35 bytes: 'ZWS', version 13, FileLength 17, CompressedLength 23,
+;; LZMAProperties 5D 00 10 00 00, and a raw LZMA1 stream from real xz:
+;;   xz --format=raw --lzma1=lc=3,lp=0,pb=2,dict=4096
+;; Its 9-byte body is RECT 0, 12 fps, 1 frame, ShowFrame, End: no AVM code.
 (defparameter *zws-swf*
-  (make-array 16 :element-type '(unsigned-byte 8) :initial-contents '(90 87 83 13 16 0 0 0 0 0 0 0 0 0 0 0)))
+  (make-array 35 :element-type '(unsigned-byte 8)
+              :initial-contents '(90 87 83 13 17 0 0 0 23 0 0 0 93 0 16 0 0
+                                  0 0 96 46 129 207 18 253 175 223 253 199
+                                  255 255 226 51 128 0)))
 
 (define-entry main "main" ()
   (put-table +rt-swf+ *avm2-swf* 0 +avm2-swf-size+)
   (when (and (= (rt-load +avm2-swf-size+) 1) (= (rt-start) 1))
     (rt-run 100000))
   (rt-report)
-  (put-table +rt-swf+ *zws-swf* 0 16)
-  (when (= (rt-load 16) 0)
+  (put-table +rt-swf+ *zws-swf* 0 35)
+  (when (= (rt-load 35) 0)
     (rt-report)))
 
 #-ctil (main)

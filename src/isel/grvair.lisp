@@ -11,7 +11,7 @@
 ;;;;   GRVAIR-COMPILE-IFACE    a vertex or fragment stage by its SHADE-IFACE. Banks at buffers 16 and 17, the guest's
 ;;;;                           data (storage binding 2) at buffer 30, texture and sampler U at U (a vertex's 16-19 at 0-3)
 ;;;;   GRVAIR-COMPILE-HARNESS  the same graph as a kernel over a buffer of 64 vec4s an invocation: inputs 0-31, outputs
-;;;;                           32-62, 63 the kill (tests/isel/airgpurun.m)
+;;;;                           32-62, 63 the kill; the interface's banks as the stage has them (tests/isel/airgpurun.m)
 ;;;;   GRVAIR-COMPILE          a compute graph: storage binding B at buffer B, the parameters at buffer 16
 
 (in-package :isel)
@@ -197,19 +197,26 @@
                      (isa.air::ash-color-in-handle *ga-sh*)
                      (isa.air:ais-in *ga-sh* slot))))
           (declare (type u32 v))
-          (if (= v 0)
-              (ga-refuse 2 (aref *grv-kind* x))
-              (setf (aref *ga-id* x)
-                    (ga-bits (isa.air::ais-extractelt *ga-sh* isa.air::+aty-f32+ v (ga-k32 (logand imm 3)))))))))
+          (setf (aref *ga-id* x)
+                (cond ((= v 0) (ga-refuse 2 (aref *grv-kind* x)) 0)
+                      ;; 1.0 or -1.0 in every component
+                      ((= (aref (sif-in-kind *ga-iface*) slot) (gfx-code shade-slot front-facing))
+                       (ga-sel :u32 v (ga-k32 (fconst :f32 1.0)) (ga-k32 (fconst :f32 -1.0))))
+                      ;; x, y, 0, 1
+                      ((and (= (aref (sif-in-kind *ga-iface*) slot) (gfx-code shade-slot point-coord)) (>= (logand imm 3) 2))
+                       (ga-k32 (if (logtest imm 1) (fconst :f32 1.0) 0)))
+                      (t (ga-bits (isa.air::ais-extractelt *ga-sh* isa.air::+aty-f32+ v (ga-k32 (logand imm 3))))))))))
   nil)
 
 (defun ga-output (x)
   (declare (type u32 x))
   (let ((imm (grv-imm-of x)) (v (ga-val (grv-arg-of x 1))))
     (declare (type u32 imm v))
-    (if (= *ga-mode* +ga-stage-harness+)
-        (isa.air::ais-store *ga-sh* (ga-harness-ptr (+ 128 imm)) v 4)
-        (ga-slot-set (aref *ga-slots* (aref *ga-out* imm)) v)))
+    (cond ((= (aref *grv-type* (grv-arg-of x 1)) +grv-bool+)
+           (ga-refuse 2 (aref *grv-kind* x)))   ; an output is a dword: a predicate goes through a select
+          ((= *ga-mode* +ga-stage-harness+)
+           (isa.air::ais-store *ga-sh* (ga-harness-ptr (+ 128 imm)) v 4))
+          (t (ga-slot-set (aref *ga-slots* (aref *ga-out* imm)) v))))
   nil)
 
 (defun ga-kill (x)
@@ -239,17 +246,21 @@
   (if (< i (aref *grv-nargs* x)) (ga-f32 (ga-val (grv-arg-of x i))) (isa.air::ais-const-f32 *ga-sh* 0)))
 
 (defun ga-sample (x)
-  "sample X -> its texel's v4f32: a 2D or cube texture, plain or compared, by any level of detail; the rest refused"
+  "sample X -> its texel's v4f32: a 2D, 3D or cube texture, plain or compared, by any level of detail; the rest refused"
   (declare (type u32 x))
   (let* ((sh *ga-sh*) (imm (grv-imm-of x)) (unit (logand imm #xFF)) (dim (logand (ash imm -8) 15))
          (lod (logand (ash imm -12) 15)) (flags (logand (ash imm -16) #xFF))
          (cube (if (= dim (gfx-code shade-dim dim-cube)) 1 0))
+         (three (if (= dim (gfx-code shade-dim dim-2d)) 0 1))
          (shadow (if (logtest flags +shade-sample-shadow+) 1 0))
          (tex (isa.air::ais-tex sh unit)) (smp (isa.air::ais-samp sh unit)))
-    (declare (type u32 imm unit dim lod flags cube shadow tex smp))
+    (declare (type u32 imm unit dim lod flags cube three shadow tex smp))
     (when (= tex 0) (ga-refuse 2 (aref *grv-kind* x)) (return-from ga-sample nil))
     (let ((s (ga-arg-f32 x 0)) (tt (ga-arg-f32 x 1)) (r (ga-arg-f32 x 2)) (q (ga-arg-f32 x 3)))
       (declare (type u32 s tt r q))
+      (when (logtest flags +shade-sample-texels+)
+        (setq s (isa.air::ais-over-size sh s tex 0 dim shadow) tt (isa.air::ais-over-size sh tt tex 1 dim shadow))
+        (when (= three 1) (setq r (isa.air::ais-over-size sh r tex 2 dim shadow))))
       (when (and (logtest flags +shade-sample-project+) (= cube 0))
         (macrolet ((over-q (v) `(isa.air:ais-fop sh isa.air::+aty-f32+ ,(isa.air::air-op-code "fdiv") ,v q)))
           (setq s (over-q s) tt (over-q tt) r (over-q r))))
@@ -258,11 +269,11 @@
         (when (<= lod (gfx-code shade-lod bias)) (setq lod (gfx-code shade-lod explicit))))
       (macrolet ((coords (i)
                    `(if (= lod (gfx-code shade-lod gradient))
-                        (isa.air::ais-coords sh cube (ga-arg-f32 x ,i) (ga-arg-f32 x (+ ,i 1))
+                        (isa.air::ais-coords sh three (ga-arg-f32 x ,i) (ga-arg-f32 x (+ ,i 1))
                                              (ga-arg-f32 x (+ ,i 2)))
                         0)))
         (setf (aref *ga-id* x)
-              (isa.air::ais-sample-by sh tex smp cube shadow lod (isa.air::ais-coords sh cube s tt r)
+              (isa.air::ais-sample-by sh tex smp dim shadow lod (isa.air::ais-coords sh three s tt r)
                                       (if (= cube 1) q r) (ga-arg-f32 x 4) (coords 4) (coords 7))))
       (setq *ga-float* 1)))
   nil)
@@ -373,22 +384,16 @@
                  (flags (logand (ash imm -16) #xFF)) (what (logand (ash imm -24) 7)))
              (declare (type u32 unit dim lod flags what))
              (cond ((>= unit (if (= frag 1) isa.air::+air-param-bank-base+ 20)) (ga-refuse 3 unit))
-                   ;; no kernel samples; a 1D or 3D texture, an array, a fetch, a gather and a query have no form here
+                   ;; no kernel samples; a 1D texture, an array, a volume compared, a fetch, a gather and a query have no
+                   ;; form here, nor has a cube addressed in texels
                    ((or (/= mode +ga-stage-graphics+) (/= what 0) (> lod (gfx-code shade-lod gradient))
-                        (not (or (= dim (gfx-code shade-dim dim-2d)) (= dim (gfx-code shade-dim dim-cube))))
-                        (/= 0 (logandc2 flags (logior +shade-sample-project+ +shade-sample-shadow+)))
-                        ;; AIS-BEGIN-VERTEX declares 2D textures alone
-                        (and (= frag 0) (or (/= dim (gfx-code shade-dim dim-2d)) (logtest flags +shade-sample-shadow+))))
+                        (= dim (gfx-code shade-dim dim-1d))
+                        (and (= dim (gfx-code shade-dim dim-3d)) (logtest flags +shade-sample-shadow+))
+                        (and (= dim (gfx-code shade-dim dim-cube)) (logtest flags +shade-sample-texels+))
+                        (/= 0 (logandc2 flags (logior +shade-sample-project+ +shade-sample-shadow+ +shade-sample-texels+))))
                     (ga-refuse 2 k))
-                   (t (let ((fl (logand flags +shade-sample-shadow+)))
-                        (declare (type u32 fl))
-                        ;; one unit is one texture: of one shape
-                        (when (and (logbitp unit (sif-sampler-used f))
-                                   (or (/= (aref (sif-sampler-dim f) unit) dim) (/= (aref (sif-sampler-flags f) unit) fl)))
-                          (ga-refuse 2 k))
-                        (setf (sif-sampler-used f) (logior (sif-sampler-used f) (ash 1 unit))
-                              (aref (sif-sampler-dim f) unit) dim (aref (sif-sampler-flags f) unit) fl)
-                        (when (and (= frag 1) (<= lod (gfx-code shade-lod bias))) (setf (sif-derivatives f) 1))))))))
+                   ((= (shade-iface-claim-unit f unit dim flags) 0) (ga-refuse 2 k))
+                   ((and (= frag 1) (<= lod (gfx-code shade-lod bias))) (setf (sif-derivatives f) 1))))))
     nil))
 
 (defmacro ga-do-live ((x) &body body)
@@ -398,13 +403,14 @@
 (defun ga-begin ()
   "the function's parameters by what the graph asks, then the slots in the entry block"
   (let ((sh *ga-sh*) (f *ga-iface*))
-    (setf (sif-in-used f) 0 (sif-out-used f) 0 (sif-sampler-used f) 0 (sif-kills f) 0 (sif-derivatives f) 0
-          (sif-reads-color f) 0)
+    (shade-iface-clear-use f)
     (setq *ga-float* 0 *ga-approx* 0 *ga-slot-n* 0 *ga-buf-used* 0 *ga-buf-stored* 0 *ga-ids-used* 0 *ga-params-used* 0)
     (dotimes (x *grv-n*) (setf (aref *ga-id* x) +ga-unset+ (aref *ga-slot-base* x) +ga-unset+))
     (ga-do-live (x) (ga-scan-node x))
     (when (/= *grvair-why* 0) (return-from ga-begin nil))
-    (cond ((/= *ga-mode* +ga-stage-graphics+) (isa.air:ais-begin-compute sh))
+    (cond ((/= *ga-mode* +ga-stage-graphics+)
+           (isa.air:ais-begin-compute sh)
+           (when (= *ga-mode* +ga-stage-harness+) (isa.air::ais-declare-banks sh f)))
           ((= (sif-stage f) (gfx-code shade-stage fragment)) (isa.air:ais-begin-fragment sh f))
           (t (isa.air:ais-begin-vertex sh f)))
     (dotimes (b 16) (setf (aref *ga-buf* b) 0))
@@ -436,22 +442,18 @@
 
 (defun ga-finish ()
   "the stage's outputs from their slots, then the library's bytes"
-  (let ((sh *ga-sh*) (f *ga-iface*) (n 0))
-    (declare (type u32 n))
+  (let ((sh *ga-sh*) (f *ga-iface*))
     (when (= *ga-mode* +ga-stage-graphics+)
       (dotimes (slot 32)
         (when (logbitp slot (sif-out-used f))
           (macrolet ((word (c)
                        `(ga-f32 (ga-slot-get (aref *ga-slots* (aref *ga-out* (+ (* 4 slot) ,c)))))))
-            (isa.air:ais-out
-             sh n
-             (if (= (aref (isa.air::ash-out-ty sh) n) isa.air::+aty-f32+)
-                 (word 0)
-                 (let ((v (isa.air::ais-undef sh isa.air::+aty-v4f32+)))
-                   (declare (type u32 v))
-                   (dotimes (c 4) (setq v (isa.air::ais-insertelt sh isa.air::+aty-v4f32+ v (word c) (ga-k32 c))))
-                   v))))
-          (setq n (+ n 1)))))
+            (if (= (isa.air::ais-scalar-slot-p (aref (sif-out-kind f) slot)) 1)
+                (isa.air::ais-out-slot sh f slot (word 0))
+                (let ((v (isa.air::ais-undef sh isa.air::+aty-v4f32+)))
+                  (declare (type u32 v))
+                  (dotimes (c 4) (setq v (isa.air::ais-insertelt sh isa.air::+aty-v4f32+ v (word c) (ga-k32 c))))
+                  (isa.air::ais-out-slot sh f slot v)))))))
     (isa.air:ais-finish sh)))
 
 (defun grvair-compile-mode (mode)
@@ -479,7 +481,10 @@
     (shade-iface-copy f *ga-iface*)
     n))
 
-(defun grvair-compile-harness () "the active graph as the differential tests' kernel -> bytes, or 0"
+(defun grvair-compile-harness (f)
+  "the active graph, a stage of SHADE-IFACE F, as the differential tests' kernel -> bytes, or 0"
+  (declare (type shade-iface f))
+  (shade-iface-copy *ga-iface* f)
   (grvair-compile-mode +ga-stage-harness+))
 
 (defun grvair-compile () "the active compute graph -> bytes, or 0"

@@ -1,12 +1,14 @@
-;;;; rsxgpu.lisp - differential GPU tests: RSX programs through the reference interpreters and through SPIR-V (isel_rsxspv_gpu).
+;;;; rsxgpu.lisp - differential GPU tests: RSX programs through the reference interpreters and a GPU host's compiler.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; Prints, for rsxgpu.cmake to write (tests/isel/fileout.lisp), pseudo-random straight-line vertex and
+;;;; Prints, for the test's script to write (tests/isel/fileout.lisp), pseudo-random straight-line vertex and
 ;;;; fragment programs and structured fragment programs, each translated in
-;;;; the harness mode (a compute shader on a storage buffer, set 2), with 64
+;;;; the harness mode (a compute shader on a storage buffer), with 64
 ;;;; invocations' inputs and what the reference interpreters (VP-RUN,
-;;;; FP-RUN) compute for them. gpurun.c runs the modules on the device and
-;;;; compares, within a tolerance for transcendentals and fused multiply-adds.
+;;;; FP-RUN) compute for them. The host is the file loaded before this one: rsxspvh.lisp (SPIR-V, isel_rsxspv_gpu,
+;;;; run by gpurun.c) or rsxairgpu.lisp (AIR, isel_rsxair_gpu, run by airgpurun.m). It defines RSXH-BEGIN,
+;;;; RSXH-COMPILE, RSXH-WRITE, RSXH-WHY and *RSXH-IFACE*. The runner compares the device's
+;;;; words within a tolerance for transcendentals and fused multiply-adds.
 ;;;; Random fragment programs keep halves (H6..H9, in R3 and R4) apart from
 ;;;; the R registers they compare (R0, R2): a half's packed bits read as an
 ;;;; f32 magnify the last bit of a rounding difference.
@@ -37,7 +39,7 @@
 
 (defun write-case (name nwords inputs outputs mask u0 u1)
   "INPUTS and OUTPUTS: per invocation, alists slot -> vec4"
-  (write-words name "spv" (loop for i below nwords collect (aref *gs-words* i)))
+  (rsxh-write name nwords)
   (write-words name "u0" u0)
   (write-words name "u1" u1)
   (flet ((buffer (with-outputs)
@@ -88,11 +90,10 @@
     (loop for i in insns for s from 0
           do (dotimes (k 4) (setf (aref prog (+ (* 4 s) k)) (ldb (byte 32 (* 32 (- 3 k))) i))))
     (setf (rsk-output-mask *rkey*) #xFFFFFFFF)
-    (setq *gs-use-iface* 1 *gs-harness* 1 *gs-nan-preserve* 1 *gs-denorm-preserve* 0 *gs-allow-fpow* 1)
-    (let* ((ok (rsxgrv-vp-stage-graph prog 0 1000 *rkey* *gs-iface* 1))
-           (nw (if (= ok 1) (grvspv-compile-vs) 0)))
-      (setq *gs-use-iface* 0 *gs-harness* 0)
-      (when (= nw 0) (error "vp-case ~A failed: rsxgrv=~D grvspv=~D kind=~D" name *rsxgrv-why* *grvspv-why* *grvspv-why-kind*))
+    (rsxh-begin 1)
+    (let* ((ok (rsxgrv-vp-stage-graph prog 0 1000 *rkey* *rsxh-iface* 1))
+           (nw (if (= ok 1) (rsxh-compile 0) 0)))
+      (when (= nw 0) (error "vp-case ~A failed: rsxgrv=~D ~A" name *rsxgrv-why* (rsxh-why)))
       (dotimes (g +n+)
         (let ((sh (make-shade))
               (in (loop for s below 16 collect (cons s (vec4 (rfloat -4.0 4.0) (rfloat -4.0 4.0) (rfloat -4.0 4.0)
@@ -151,11 +152,10 @@
                                (setq s (+ s 1 (isa.rsx:fp-has-constant insn)))
                                (when (logbitp 96 insn) (return)))))))
     (setf (rsk-shader-control *rkey*) #x40 (rsk-targets *rkey*) 4)
-    (setq *gs-use-iface* 1 *gs-harness* 1 *gs-nan-preserve* 1 *gs-denorm-preserve* 0 *gs-allow-fpow* 1)
-    (let* ((nc (rsxgrv-fp-stage-graph address *rkey* *gs-iface* *rslots*))
-           (nw (if (/= nc #xFFFFFFFF) (grvspv-compile-fs) 0)))
-      (setq *gs-use-iface* 0 *gs-harness* 0)
-      (when (= nw 0) (error "fp-case ~A failed: rsxgrv=~D grvspv=~D kind=~D" name *rsxgrv-why* *grvspv-why* *grvspv-why-kind*))
+    (rsxh-begin 1)
+    (let* ((nc (rsxgrv-fp-stage-graph address *rkey* *rsxh-iface* *rslots*))
+           (nw (if (/= nc #xFFFFFFFF) (rsxh-compile 1) 0)))
+      (when (= nw 0) (error "fp-case ~A failed: rsxgrv=~D ~A" name *rsxgrv-why* (rsxh-why)))
       (dotimes (g +n+)
         (let ((sh (make-shade))
               (in (append (list (cons 0 (vec4 (rfloat 0.0 64.0) (rfloat 0.0 64.0) (rfloat 0.0 1.0) (rfloat 0.25 2.0))))

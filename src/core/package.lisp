@@ -40,6 +40,8 @@
     #:defgpu #:defgfxop #:defgfxread #:find-gpu #:gpu-name #:gpu-state #:gpu-doc #:*gpus* #:*gfx-ops* #:gfx-op #:gop-name #:gop-fn
     #:gop-params #:gop-body #:gop-writes #:gop-doc #:gfx-type-width #:defgfxrewrite #:*gfx-rewrites*
     #:gfx-rewrite-topology #:gfx-rewrite-indexed #:gfx-rewrite-count #:gfx-rewrite-source
+    ;; a draw's lines and triangles as a list (gfx/prims.lisp)
+    #:defgfxprim #:gfx-prims-corners #:gfx-prims-count #:gfx-prims-corner #:gfx-prims-provoking #:gfx-prims-source
     #:gfx-draw-indirect #:gfx-clear #:gfx-clear-masked #:gfx-descriptor #:gfx-dispatch #:gfx-dispatch-indirect #:gfx-collect-writes #:*gfx-fields* #:*gfx-enums* #:gfx-enum-names #:gfx-enum-code
     #:gfx-find-field
     #:define-gfx-copy-fn #:gfx-copy-state #:gfx-finite-f32 #:gfx-clamp01 #:gfx-clamp-rect

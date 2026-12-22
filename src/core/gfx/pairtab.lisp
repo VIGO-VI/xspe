@@ -469,13 +469,6 @@
         (gfx-ref pg vertex-binding bind divisor) 1)
   nil)
 
-(defun pair-bind-upload-vbs (c p)
-  "bind this draw's active upload-buffer vertex bindings from pair-cache C"
-  (declare (type pair-cache c) (type present p))
-  (dotimes (b (pc-vb-count c))
-    (present-emit-upload-vb p b (aref (pc-vb-offsets c) b)))
-  nil)
-
 (defmacro pair-upload-vertex-stream
     ((c p code address count stride gbytes hbytes
       &key (freq 1) (key-fmt code) (run 0) (writes 0) (cache-p nil) (v-var (gensym "V")) (at-var (gensym "AT")))
@@ -564,6 +557,7 @@
   (pc (make-pair-cache) :type pair-cache)
   (vs-cache (make-stage-cache) :type stage-cache)
   (fs-cache (make-stage-cache) :type stage-cache)
+  (index-count 0 :type u32)             ; the indices of the last list made (PRESENT-REPLAY-UPLOAD-PRIMS)
   (made 0 :type u32) (failed 0 :type u32) (untranslated 0 :type u32) (tex-decoded 0 :type u32)
   (dummy (make-array 10 :element-type 'u32 :initial-element 0) :type (simple-array u32 (10)))
   (refusal (make-texrefusal) :type texrefusal)

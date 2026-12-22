@@ -13,6 +13,62 @@
   (let ((h (gfx-rewrite-topology topology)))
     (if (> h (gfx-code topology triangle-fan)) #xFF h)))
 
+(defun present-replay-prims-p (g indexed)
+  "1 when G's draw is drawn as the list of its lines or triangles (GFX-PRIMS-SOURCE), not as its topology: a flat colour
+   is of a vertex that the host would not take it from, the host has no fans, or a restart parts a run that is rewritten"
+  (declare (type gfx g) (type u1 indexed))
+  (let ((topology (gfx-ref g primitive topology)))
+    (declare (type u8 topology))
+    (cond ((= (gfx-prims-corners topology) 0) 0)
+          ((and (= (gfx-ref g raster shade-model) (gfx-code shade-model flat))
+                (or (/= (rh-provoking-last-p g)
+                        (if (= (gfx-ref g raster provoking-vertex) (gfx-code provoking-vertex last-vertex)) 1 0))
+                    (= topology (gfx-code topology quad-list)) (= topology (gfx-code topology quad-strip))
+                    (= topology (gfx-code topology polygon))))
+           1)
+          ((and (= (rh-triangle-fan-p) 0)
+                (or (= topology (gfx-code topology triangle-fan)) (= topology (gfx-code topology polygon))))
+           1)
+          ((and (= indexed 1) (= (gfx-ref g primitive restart) 1) (= (gfx-rewrite-indexed topology) 1)) 1)
+          (t 0))))
+
+(defun present-replay-prims-topology (topology)
+  "the list that PRESENT-REPLAY-UPLOAD-PRIMS makes of a draw of TOPOLOGY"
+  (declare (type u8 topology))
+  (if (= (gfx-prims-corners topology) 2) (gfx-code topology line-list) (gfx-code topology triangle-list)))
+
+(defun present-replay-index-count () "the indices the last upload of a draw's indices wrote" (rp-index-count (rh-ctx)))
+
+(defmacro present-replay-upload-prims ((p g count first k-var) guest-index-form)
+  "Upload the u32 indices of the lines or triangles of G's draw of COUNT vertices from position FIRST, a run ending at
+   each #xFFFFFFFF that GUEST-INDEX-FORM (the index at position K-VAR) gives -> the largest, or #xFFFFFFFF when they do
+   not fit; PRESENT-REPLAY-INDEX-COUNT has how many"
+  (let ((pv (gensym "P")) (gv (gensym "G")) (tv (gensym "TOPO")) (cv (gensym "CNT")) (fv (gensym "FIRST"))
+        (last (gensym "LAST")) (host (gensym "HOST")) (at (gensym "AT")) (out (gensym "OUT")) (start (gensym "START"))
+        (largest (gensym "MAX")) (e (gensym "E")) (n (gensym "N")) (h (gensym "H")) (ii (gensym "I")))
+    `(block replay-prims
+       (let* ((,pv ,p) (,gv ,g) (,tv (gfx-ref ,gv primitive topology)) (,cv ,count) (,fv ,first)
+              (,last (if (= (gfx-ref ,gv raster provoking-vertex) (gfx-code provoking-vertex last-vertex)) 1 0))
+              (,host (rh-provoking-last-p ,gv)) (,at (present-align ,pv)) (,out 0) (,start 0) (,largest 0))
+         (declare (type present ,pv) (type gfx ,gv) (type u8 ,tv) (type u1 ,last ,host)
+                  (type u32 ,cv ,fv ,at ,out ,start ,largest))
+         ;; runs of a vertices and of b have no more of them than one of a + b
+         (when (> (+ ,at (* 4 (gfx-prims-corners ,tv) (gfx-prims-count ,tv ,cv))) (pr-upload-size ,pv))
+           (return-from replay-prims #xFFFFFFFF))
+         (dotimes (,e (+ ,cv 1))
+           (when (or (= ,e ,cv) (let ((,k-var (+ ,fv ,e))) (= ,guest-index-form #xFFFFFFFF)))
+             (let ((,n (- ,e ,start)))
+               (declare (type u32 ,n))
+               (dotimes (,h (* (gfx-prims-corners ,tv) (gfx-prims-count ,tv ,n)))
+                 (let* ((,k-var (+ ,fv ,start (gfx-prims-source ,tv ,last ,host ,h ,n))) (,ii ,guest-index-form))
+                   (declare (type u32 ,k-var ,ii))
+                   (setq ,largest (max ,largest ,ii))
+                   (rh-put32 (+ ,at (* 4 ,out)) ,ii)
+                   (setq ,out (+ ,out 1)))))
+             (setq ,start (+ ,e 1))))
+         (setf (pr-upload ,pv) (+ ,at (* 4 ,out)) (rp-index-count (rh-ctx)) ,out)
+         ,largest))))
+
 (defmacro present-replay-upload-indices ((p g topology indexed count first k-var) guest-index-form)
   "Upload u32 indices for TOPOLOGY/INDEXED/COUNT/FIRST into P's upload buffer -> largest index or #xFFFFFFFF."
   (let ((pv (gensym "P")) (gv (gensym "G")) (tv (gensym "TOPO")) (iv (gensym "IDX")) (cv (gensym "CNT"))
@@ -55,10 +111,10 @@
         (x (gfx-ref g viewport 0 x)) (w (gfx-ref g viewport 0 width))
         (y (gfx-ref g viewport 0 y)) (h (gfx-ref g viewport 0 height)))
     (rh-put32 at (f32-bits (/ w pw))) (rh-put32 (+ at 4) (f32-bits (rh-clip-y (/ h ph))))
-    (rh-put32 (+ at 8) (f32-bits 1.0)) (rh-put32 (+ at 12) (f32-bits 1.0))
+    (rh-put32 (+ at 8) (f32-bits (rh-clip-z-scale g))) (rh-put32 (+ at 12) (f32-bits 1.0))
     (rh-put32 (+ at 16) (f32-bits (/ (- (+ (* 2.0 x) w) pw) pw)))
     (rh-put32 (+ at 20) (f32-bits (rh-clip-y (/ (- (+ (* 2.0 y) h) ph) ph))))
-    (rh-put32 (+ at 24) 0) (rh-put32 (+ at 28) 0))
+    (rh-put32 (+ at 24) (f32-bits (rh-clip-z-offset g))) (rh-put32 (+ at 28) 0))
   nil)
 
 (defmacro present-replay-put-constants (vp arr bytes)

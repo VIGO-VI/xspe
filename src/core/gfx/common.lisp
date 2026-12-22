@@ -259,11 +259,17 @@
   -1)
 
 (defun present-target-find (p address width height format)
-  "Find cached render target image id matching ADDRESS, WIDTH, HEIGHT, FORMAT -> image id or 0"
+  "Find cached render target image id matching ADDRESS, WIDTH, HEIGHT, FORMAT for a pass -> image id or 0. The pass is
+   the target's latest use: PRESENT-TARGET-STORE puts out the one whose use is the oldest, and what was made from a
+   target (a cube of its faces) is made again when its use is another"
   (declare (type present p) (type u64 address) (type u32 width height format))
   (let ((slot (present-target-find-slot p address width height format)))
     (declare (type s32 slot))
-    (if (< slot 0) 0 (aref (pr-target-image p) slot))))
+    (when (< slot 0) (return-from present-target-find 0))
+    (let ((stamp (wrap 32 (+ (pr-target-stamp p) 1))))
+      (declare (type u32 stamp))
+      (setf (pr-target-stamp p) stamp (aref (pr-target-use p) slot) stamp))
+    (aref (pr-target-image p) slot)))
 
 (defun present-target-at (p address)
   "1-based render target slot at guest ADDRESS, or 0 for none"
@@ -334,6 +340,26 @@
                (= (aref (pr-target-format p) i) format))
           (setf (aref (pr-target-pitch p) i) pitch (aref (pr-target-new p) i) 1)
           (setf (aref (pr-target-new p) i) 0)))))
+
+(defun present-depth-aliased-p (g n daddr)
+  "1 when depth address DADDR aliases an active colour attachment (dummy depth surface)"
+  (declare (type gfx g) (type u32 n) (type u64 daddr))
+  (when (= daddr 0)
+    (return-from present-depth-aliased-p 0))
+  (dotimes (i n 0)
+    (when (= (gfx-ref g attachment i address) daddr)
+      (return 1))))
+
+(defun present-reset-vertex-input (pg)
+  "reset all 16 vertex attributes and bindings of pipeline state PG to disabled/default"
+  (declare (type gfx pg))
+  (dotimes (i 16)
+    (setf (gfx-ref pg vertex-attribute i enable) 0 (gfx-ref pg vertex-attribute i binding) 0
+          (gfx-ref pg vertex-attribute i format) 0 (gfx-ref pg vertex-attribute i offset) 0
+          (gfx-ref pg vertex-binding i stride) 0
+          (gfx-ref pg vertex-binding i input-rate) (gfx-code input-rate vertex)
+          (gfx-ref pg vertex-binding i divisor) 1))
+  nil)
 
 (defun present-align (p)
   (declare (type present p))

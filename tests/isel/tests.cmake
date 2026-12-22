@@ -283,7 +283,7 @@ set(rsxspv_lisp_pinned ${XSPE_CORE} ${XSPE_RSX} ${XSPE_SPIRV} ${XSPE_VK_PINNED} 
     ${rsxspv_grv_tail})
 add_test(NAME isel_rsxspv_val
     COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} ${XSPE_CC_ARG} -DCTIL_OPTS=@${xspe_ctil_optdir}/isel_rsxspv_val.rsp -DVAL=${XSPE_SPIRV_VAL}
-        "-DINPUT=${rsxspv_lisp_pinned};${PROJECT_SOURCE_DIR}/tests/isa/rsx/gameprogs.lisp;${CMAKE_CURRENT_LIST_DIR}/rsxval.lisp"
+        "-DINPUT=${rsxspv_lisp_pinned};${PROJECT_SOURCE_DIR}/tests/isa/rsx/gameprogs.lisp;${CMAKE_CURRENT_LIST_DIR}/rsxspvh.lisp;${CMAKE_CURRENT_LIST_DIR}/rsxval.lisp"
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/rsxval -DEXPECTED=${XSPE_GOLDEN_DIR}/isel_rsxspv_val.out
         -DACCEPT=${XSPE_ACCEPT} -DBIN=${PROJECT_BINARY_DIR} -DSRC=${PROJECT_SOURCE_DIR}
         -P ${CMAKE_CURRENT_LIST_DIR}/rsxval.cmake)
@@ -293,7 +293,7 @@ if(XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB)
     add_test(NAME isel_rsxspv_gpu
         COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} -DCTIL_OPTS=@${xspe_ctil_optdir}/isel_rsxspv_gpu.rsp ${XSPE_VK_PINNED_CC_ARG}
             -DVKINC=${XSPE_VULKAN_INCLUDE} -DVKLIB=${XSPE_VULKAN_LIB}
-            "-DINPUT=${rsxspv_lisp_pinned};${CMAKE_CURRENT_LIST_DIR}/rsxgpu.lisp" -DRUNNER=${CMAKE_CURRENT_LIST_DIR}/gpurun.c
+            "-DINPUT=${rsxspv_lisp_pinned};${CMAKE_CURRENT_LIST_DIR}/rsxspvh.lisp;${CMAKE_CURRENT_LIST_DIR}/rsxgpu.lisp" -DRUNNER=${CMAKE_CURRENT_LIST_DIR}/gpurun.c
             -DOUT=${CMAKE_CURRENT_BINARY_DIR}/rsxgpu -P ${CMAKE_CURRENT_LIST_DIR}/rsxgpu.cmake)
     set_tests_properties(isel_rsxspv_gpu PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE)
 endif()
@@ -2014,4 +2014,33 @@ add_test(NAME isel_grvval
 set_tests_properties(isel_grvval PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: ")
 if(isel_airval_live)
     set_tests_properties(isel_grvval PROPERTIES RUN_SERIAL TRUE)
+endif()
+# RSX programs -> core:grv -> AIR (src/isel/rsxgrv.lisp + src/isel/grvair.lisp): the programs of isel_rsxspv_val and
+# isel_rsxspv_gpu on the other host (rsxairgpu.lisp), without the game's. isel_rsxair_val: each operation's stage, checked
+# offline and loaded by Metal; isel_rsxair_gpu: the kernels on the Metal device against VP-RUN and FP-RUN
+set(rsxair_lisp ${XSPE_CORE} ${XSPE_AIR} ${XSPE_RSX} ${XSPE_ISEL_CORE} ${XSPE_ISEL_AIR} ${grvspv_grv_unsafe}
+    ${PROJECT_SOURCE_DIR}/src/isel/grvair.lisp ${grvair_plans_unsafe} ${PROJECT_SOURCE_DIR}/src/isel/rsxgrv.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/airgpu_util.lisp ${CMAKE_CURRENT_LIST_DIR}/rsxairgpu.lisp)
+add_test(NAME isel_rsxair_val
+    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches}
+        -DCTIL_OPTS=@${xspe_ctil_optdir}/isel_rsxair_val.rsp ${XSPE_CC_ARG}
+        "-DLISP=${rsxair_lisp}" -DGEN=${CMAKE_CURRENT_LIST_DIR}/rsxval.lisp -DMODULES=@modules
+        -DLISTING=${XSPE_GOLDEN_DIR}/isel_rsxair_val.out -DACCEPT=${XSPE_ACCEPT}
+        -DBIN=${PROJECT_BINARY_DIR} -DSRC=${PROJECT_SOURCE_DIR}
+        -DTESTSRC=${PROJECT_SOURCE_DIR}/tests/isa/air/airval.m
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/isel_rsxair_val
+        -DLIVE=${isel_airval_live} -DRUN_SPECS=ON "-DRUN_OK=air val ok"
+        -P ${PROJECT_SOURCE_DIR}/tests/isa/air/val.cmake)
+add_test(NAME isel_rsxair_gpu
+    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches}
+        -DCTIL_OPTS=@${xspe_ctil_optdir}/isel_rsxair_gpu.rsp ${XSPE_CC_ARG}
+        "-DINPUT=${rsxair_lisp};${CMAKE_CURRENT_LIST_DIR}/rsxgpu.lisp"
+        -DTESTSRC=${CMAKE_CURRENT_LIST_DIR}/airgpurun.m
+        -DLIVE=${isel_airval_live}
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/isel_rsxair_gpu
+        -P ${CMAKE_CURRENT_LIST_DIR}/airgpu.cmake)
+set_tests_properties(isel_rsxair_val isel_rsxair_gpu PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: ")
+set_tests_properties(isel_rsxair_val PROPERTIES LABELS golden)
+if(isel_airval_live)
+    set_tests_properties(isel_rsxair_val isel_rsxair_gpu PROPERTIES RUN_SERIAL TRUE)
 endif()

@@ -100,6 +100,12 @@ a fold candidate.
   subnormal reached). `isel_grvgfx` compiles a vertex, two fragment and a compute stage into
   `tests/golden/isel_grvgfx.out`, and `isel_grvval` gives those modules to the shared AIR
   validator (`val.cmake`).
+- `isel_rsxair_val`, `isel_rsxair_gpu` (tests/isel): the RSX programs of `isel_rsxspv_val` and
+  `isel_rsxspv_gpu` through `rsxgrv.lisp` and `grvair.lisp` (`rsxairgpu.lisp` is the host file of the
+  shared generators), without the game's. The first gives each stage to the shared validator: every
+  operation, the six texture kinds with each level-of-detail form, coordinates in texels, two-sided
+  colours by the front face, a point's size and the clip distances. The second runs 52 kernels of 64
+  invocations against `VP-RUN` and `FP-RUN`.
 - `air_math_strict` (macOS): executes emitted strict-IEEE AIR shaders
   on real Apple Silicon GPU hardware and asserts exact bit-for-bit
   results for NaN, Inf, signed zero, uncontracted `a * b + c`, `f32`

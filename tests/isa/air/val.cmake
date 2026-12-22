@@ -10,6 +10,9 @@
 #       [-DREADOBJ=... -DLLVMDIS=...] [-DLIVE=ON] [-DRUN_SPECS=ON]
 #       [-DRUN_OK=air_val ok] [-DEXPECT=name=regex,...] [-DCTIL_OPTS=@<file>]
 #       [-DRUN_CACHE=... -DRUN_CACHE_MAX=...] -P val.cmake
+# MODULES may be @NAME: the generator printed the list as the file NAME, a
+# module a line. LISTING=file: what it printed besides its files is compared
+# with that golden file (-DACCEPT=ON accepts it).
 # LISP must load src/isel/package.lisp before the generator; the generator
 # prints files through tests/isel/fileout.lisp, which this script loads.
 cmake_minimum_required(VERSION 3.28)
@@ -41,8 +44,22 @@ if(NOT gen_rc EQUAL 0)
     xspe_printed_text(${OUT}/ctil.out gen_out)
     message(FATAL_ERROR "AIR module generation failed (${gen_rc}): ${gen_err}\n${gen_out}")
 endif()
-xspe_files_from_out(${OUT}/ctil.out ${OUT})
+if(LISTING)
+    include(${CMAKE_CURRENT_LIST_DIR}/../../goldcmp.cmake)
+    xspe_files_from_out(${OUT}/ctil.out ${OUT} REST ${OUT}/listing.out)
+    file(READ ${OUT}/listing.out listing)
+    golden_check("${listing}" ${LISTING})
+else()
+    xspe_files_from_out(${OUT}/ctil.out ${OUT})
+endif()
 
+if(MODULES MATCHES "^@(.+)$")
+    set(modfile ${OUT}/${CMAKE_MATCH_1})
+    if(NOT EXISTS "${modfile}")
+        message(FATAL_ERROR "val.cmake: the generator printed no file ${CMAKE_MATCH_1}")
+    endif()
+    file(STRINGS "${modfile}" MODULES)
+endif()
 if(NOT MODULES)
     message(FATAL_ERROR "val.cmake: no modules given")
 endif()

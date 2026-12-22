@@ -1,25 +1,26 @@
-;;;; rsxval.lisp - every RSX shader operation, and one game's programs, translated to SPIR-V modules (isel_rsxspv_val).
+;;;; rsxval.lisp - every RSX shader operation, and one game's programs, translated to a GPU host's modules.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; Writes one module per vector, scalar and fragment operation (with
 ;;;; typical operands: temporaries, inputs, constants, a swizzle, a
 ;;;; condition), modules for control flow, half registers, precisions,
-;;;; textures of every kind, and one game's programs, into *RSXVAL-DIR*;
-;;;; rsxval.cmake runs spirv-val on each: the modules are printed, and the
-;;;; script writes them there (fileout.lisp). Prints each module's size and the
-;;;; instructions it could not translate.
+;;;; textures of every kind, and one game's programs where tests/isa/rsx/gameprogs.lisp is loaded. The host
+;;;; is the file loaded before this one, as for rsxgpu.lisp: rsxspvh.lisp (isel_rsxspv_val, whose script runs
+;;;; spirv-val on each) or rsxairgpu.lisp (isel_rsxair_val, whose script gives each to Metal's tools and device).
+;;;; The modules are printed (fileout.lisp), then each one's size and the instructions it could not translate.
 
 (in-package :isel)
 
 (defvar *rkey* (make-rsx-shade-key))
 (defvar *rslots* (make-array 256 :element-type 'u32 :initial-element 0))
 (defvar *rcount* 0)
-(defvar *modules* 0)
+(defvar *modules* nil "(name . vp or fp), the last first")
 
 (defun write-module (name n)
-  (file-out-words (format nil "~A.spv" name) (loop for i below n collect (aref *gs-words* i)))
-  (incf *modules*)
-  (format t "~A ~D words~:[~; (~D not translated)~]~%" name n (> *rsxgrv-untranslated* 0) *rsxgrv-untranslated*))
+  (rsxh-write name n)
+  (push (cons name (subseq name 0 2)) *modules*)
+  (format t "~A ~D ~A~:[~; (~D not translated)~]~%" name n *rsxh-unit* (> *rsxgrv-untranslated* 0)
+          *rsxgrv-untranslated*))
 
 (defun vp-program (insns &optional (start 0))
   (let ((prog (make-array 2176 :element-type '(unsigned-byte 32) :initial-element 0)))
@@ -28,21 +29,19 @@
     prog))
 
 (defun vp-module (name insns &optional (start 0))
-  (setq *gs-use-iface* 1 *gs-harness* 0 *gs-nan-preserve* 0 *gs-denorm-preserve* 0 *gs-allow-fpow* 1)
-  (let ((ok (rsxgrv-vp-stage-graph (vp-program insns start) start 65536 *rkey* *gs-iface* 0)))
-    (let ((n (if (= ok 1) (grvspv-compile-vs) 0)))
-      (setq *gs-use-iface* 0)
-      (when (= n 0) (error "vp-module ~A failed: rsxgrv=~D grvspv=~D kind=~D" name *rsxgrv-why* *grvspv-why* *grvspv-why-kind*))
+  (rsxh-begin 0)
+  (let ((ok (rsxgrv-vp-stage-graph (vp-program insns start) start 65536 *rkey* *rsxh-iface* 0)))
+    (let ((n (if (= ok 1) (rsxh-compile 0) 0)))
+      (when (= n 0) (error "vp-module ~A failed: rsxgrv=~D ~A" name *rsxgrv-why* (rsxh-why)))
       (write-module name n))))
 
 (defun fp-module (name slots &optional (address #x20000))
   (loop for w in (isa.rsx::fp-memory-words slots) for a from address by 4 do (mem-write 32 a w))
-  (setq *gs-use-iface* 1 *gs-harness* 0 *gs-nan-preserve* 0 *gs-denorm-preserve* 0 *gs-allow-fpow* 1)
-  (let ((nc (rsxgrv-fp-stage-graph address *rkey* *gs-iface* *rslots*)))
+  (rsxh-begin 0)
+  (let ((nc (rsxgrv-fp-stage-graph address *rkey* *rsxh-iface* *rslots*)))
     (setq *rcount* (if (= nc #xFFFFFFFF) 0 nc))
-    (let ((n (if (/= nc #xFFFFFFFF) (grvspv-compile-fs) 0)))
-      (setq *gs-use-iface* 0)
-      (when (= n 0) (error "fp-module ~A failed: rsxgrv=~D grvspv=~D kind=~D" name *rsxgrv-why* *grvspv-why* *grvspv-why-kind*))
+    (let ((n (if (/= nc #xFFFFFFFF) (rsxh-compile 1) 0)))
+      (when (= n 0) (error "fp-module ~A failed: rsxgrv=~D ~A" name *rsxgrv-why* (rsxh-why)))
       (write-module name n))))
 
 ;;; vertex programs: each vector operation, each scalar operation (writing o[0], end)
@@ -160,24 +159,23 @@
   (dotimes (u 16) (setf (aref (rsk-tex-kind k) u) 1 (aref (rsk-tex-control k) u) 0)))
 
 ;;; Reference game programs
-(dolist (p isa.rsx::*game-vps*)
+(dolist (p (and (boundp 'isa.rsx::*game-vps*) (symbol-value 'isa.rsx::*game-vps*)))
   (destructuring-bind (name start &rest words) p
     (let ((prog (make-array 2176 :element-type '(unsigned-byte 32) :initial-element 0)))
       (loop for w in words for i from (* 4 start) do (setf (aref prog i) w))
-      (setq *gs-use-iface* 1 *gs-harness* 0 *gs-nan-preserve* 0 *gs-denorm-preserve* 0 *gs-allow-fpow* 1)
-      (let* ((ok (rsxgrv-vp-stage-graph prog start 65536 *rkey* *gs-iface* 0))
-             (n (if (= ok 1) (grvspv-compile-vs) 0)))
-        (setq *gs-use-iface* 0)
-        (when (= n 0) (error "vp ~A failed: rsxgrv=~D grvspv=~D kind=~D" name *rsxgrv-why* *grvspv-why* *grvspv-why-kind*))
+      (rsxh-begin 0)
+      (let* ((ok (rsxgrv-vp-stage-graph prog start 65536 *rkey* *rsxh-iface* 0))
+             (n (if (= ok 1) (rsxh-compile 0) 0)))
+        (when (= n 0) (error "vp ~A failed: rsxgrv=~D ~A" name *rsxgrv-why* (rsxh-why)))
         (write-module (subseq name 0 7) n)))))
-(dolist (p isa.rsx::*game-fps*)
+(dolist (p (and (boundp 'isa.rsx::*game-fps*) (symbol-value 'isa.rsx::*game-fps*)))
   (destructuring-bind (name address &rest words) p
     (loop for w in words for a from address by 4 do (mem-write 32 a w))
-    (setq *gs-use-iface* 1 *gs-harness* 0 *gs-nan-preserve* 0 *gs-denorm-preserve* 0 *gs-allow-fpow* 1)
-    (let* ((nc (rsxgrv-fp-stage-graph address *rkey* *gs-iface* *rslots*))
-           (n (if (/= nc #xFFFFFFFF) (grvspv-compile-fs) 0)))
-      (setq *gs-use-iface* 0)
-      (when (= n 0) (error "fp ~A failed: rsxgrv=~D grvspv=~D kind=~D" name *rsxgrv-why* *grvspv-why* *grvspv-why-kind*))
+    (rsxh-begin 0)
+    (let* ((nc (rsxgrv-fp-stage-graph address *rkey* *rsxh-iface* *rslots*))
+           (n (if (/= nc #xFFFFFFFF) (rsxh-compile 1) 0)))
+      (when (= n 0) (error "fp ~A failed: rsxgrv=~D ~A" name *rsxgrv-why* (rsxh-why)))
       (format t "  constants at slots~{ ~D~}~%" (loop for i below nc collect (aref *rslots* i)))
       (write-module (subseq name 0 7) n))))
-(format t "~D modules~%" *modules*)
+(rsxh-modules (reverse *modules*))
+(format t "~D modules~%" (length *modules*))

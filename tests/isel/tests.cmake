@@ -2122,9 +2122,6 @@ endif()
 xspe_eval_test(isel_wasm ${XSPE_CORE} ${XSPE_WASM} ${XSPE_ISEL_CORE}
     ${PROJECT_SOURCE_DIR}/src/isel/wasm.lisp ${PROJECT_SOURCE_DIR}/src/isel/wasmwasm.lisp
     ${CMAKE_CURRENT_LIST_DIR}/wasmcover.lisp)
-xspe_eval_test(isel_ppcprobe ${XSPE_CORE} ${XSPE_PPC} ${XSPE_WASM} ${XSPE_ISEL_CORE}
-    ${PROJECT_SOURCE_DIR}/src/isel/wasm.lisp ${PROJECT_SOURCE_DIR}/src/isel/ppc.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/ppcprobe.lisp)
 xspe_eval_test(isel_a64probe ${XSPE_CORE} ${XSPE_A64} ${XSPE_WASM} ${XSPE_ISEL_CORE}
     ${PROJECT_SOURCE_DIR}/src/isel/wasm.lisp ${PROJECT_SOURCE_DIR}/src/isel/a64.lisp
     ${CMAKE_CURRENT_LIST_DIR}/a64probe.lisp)

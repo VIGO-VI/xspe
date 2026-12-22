@@ -325,8 +325,8 @@
              (("fsin") (ga-bounded x isa.air::+ax-sin-f32+ 1))
              (("fcos") (ga-bounded x isa.air::+ax-cos-f32+ 1))
              (("fpow") (ga-bounded x isa.air::+ax-pow-f32+ 2))
-              (t (cond (;; AIR has no atomic instruction: refused, not written
-                        (= (grv-p-atomic-kind-p k) 1) (ga-refuse 2 k))
+             (t (cond (;; AIR has no atomic instruction: refused, not written
+                       (= (grv-p-atomic-kind-p k) 1) (ga-refuse 2 k))
                       ((or (= (aref *grv-type* x) +grv-u64+) (= (aref *grv-kind-wide* k) 1))
                        (when (= (ga-u64-emit x) 0) (ga-refuse 2 k)))
                       ((/= (aref *grv-p-fuse* x) 0) (grvair-fuse-emit x (aref *grv-p-fuse* x)))

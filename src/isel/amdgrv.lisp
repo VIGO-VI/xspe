@@ -1793,6 +1793,8 @@
           (ag-emit-output slot kind index (aref out 0) (aref out 1) (aref out 2) (aref out 3))))))
   nil)
 
+(defun amdgrv-copy-iface (dst) (shade-iface-copy dst *amdgrv-iface*))
+
 (defun amdgrv-translate (x w ps-ena)
   "lift the walked GCN/RDNA program W into core:grv and populate *AMDGRV-IFACE* -> 1, or 0 on failure (gx-failed)"
   (declare (type gcn-xl x) (type gcn-walk w) (type u32 ps-ena))

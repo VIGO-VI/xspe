@@ -59,7 +59,21 @@
   (hend 0 :type (unsigned-byte 32))
   (exc 0 :type (unsigned-byte 8))
   (xarg 0 :type (unsigned-byte 32))
-  (halt 0 :type (unsigned-byte 8)))
+  (halt 0 :type (unsigned-byte 8))
+  ;; ActionWith blocks: saved code bounds, scope object and its prototype
+  (wdepth 0 :type (unsigned-byte 16))
+  (wcend (make-array 256 :element-type '(unsigned-byte 32) :initial-element 0)
+   :type (simple-array (unsigned-byte 32) (256)))
+  (wcp (make-array 256 :element-type '(unsigned-byte 32) :initial-element 0)
+   :type (simple-array (unsigned-byte 32) (256)))
+  (wcplen (make-array 256 :element-type '(unsigned-byte 32) :initial-element 0)
+   :type (simple-array (unsigned-byte 32) (256)))
+  (wglobals (make-array 256 :element-type '(unsigned-byte 32) :initial-element 0)
+   :type (simple-array (unsigned-byte 32) (256)))
+  (wobj (make-array 256 :element-type '(unsigned-byte 32) :initial-element 0)
+   :type (simple-array (unsigned-byte 32) (256)))
+  (wproto (make-array 256 :element-type '(unsigned-byte 32) :initial-element 0)
+   :type (simple-array (unsigned-byte 32) (256))))
 
 ;;; halt codes
 (defconstant +halt-run+ 0)

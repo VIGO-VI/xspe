@@ -4,17 +4,31 @@
 (in-package :isa.avm1)
 
 (defavm1 action-end
-  (let ((d (avm1-depth cpu)))
-    (if (> d 0)
-        ;; returning past end of a function body returns undefined
-        (let ((nd (- d 1)))
-          (setf (avm1-depth cpu) nd
-                (avm1-cend cpu) (aref (avm1-fcend cpu) nd)
-                (avm1-cp cpu) (aref (avm1-fcp cpu) nd)
-                (avm1-cplen cpu) (aref (avm1-fcplen cpu) nd))
-          (push-tv +t-undef+ 0)
-          (branch-to (aref (avm1-fpc cpu) nd)))
-        (setf (avm1-halt cpu) +halt-end+))))
+  (let ((wd (avm1-wdepth cpu)))
+    (if (> wd 0)
+        ;; the end of an ActionWith block: put the scope back and resume after it
+        (let ((nd (- wd 1))
+              (o (aref (avm1-wobj cpu) (- wd 1))))
+          (when (/= o 0)
+            (with-isa (avm1) (set-mem 32 (+ o +obj-proto+) (aref (avm1-wproto cpu) nd)))
+            (setf (avm1-globals cpu) (aref (avm1-wglobals cpu) nd)))
+          (let ((resume (avm1-cend cpu)))
+            (setf (avm1-cend cpu) (aref (avm1-wcend cpu) nd)
+                  (avm1-cp cpu) (aref (avm1-wcp cpu) nd)
+                  (avm1-cplen cpu) (aref (avm1-wcplen cpu) nd)
+                  (avm1-wdepth cpu) nd)
+            (branch-to resume)))
+        (let ((d (avm1-depth cpu)))
+          (if (> d 0)
+              ;; returning past end of a function body returns undefined
+              (let ((nd (- d 1)))
+                (setf (avm1-depth cpu) nd
+                      (avm1-cend cpu) (aref (avm1-fcend cpu) nd)
+                      (avm1-cp cpu) (aref (avm1-fcp cpu) nd)
+                      (avm1-cplen cpu) (aref (avm1-fcplen cpu) nd))
+                (push-tv +t-undef+ 0)
+                (branch-to (aref (avm1-fpc cpu) nd)))
+              (setf (avm1-halt cpu) +halt-end+))))))
 
 (defavm1 action-pop
   (move-sp -1))

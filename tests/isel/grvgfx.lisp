@@ -27,9 +27,12 @@
   (declare (type string name) (type u32 n))
   (let ((bytes (isa.air:air-shader-mtlb-bytes *ga-sh*)) (f *gavg-iface*))
     (declare (type (simple-array (unsigned-byte 8) (*)) bytes) (type shade-iface f))
-    (format t "~A: ~D bytes, hash ~8,'0X, why ~D (~D), bounded ~D, in ~X, out ~X, samplers ~X, kills ~D~%"
-            name n (if (> n 0) (gavg-hash bytes n) 0) *grvair-why* *grvair-why-kind* *ga-approx*
-            (sif-in-used f) (sif-out-used f) (sif-sampler-used f) (sif-kills f))
+    (format t "~A: ~D bytes, hash ~8,'0X, why ~D (~A), bounded ~D, in ~X, out ~X, samplers ~X, kills ~D~%"
+            name n (if (> n 0) (gavg-hash bytes n) 0) *grvair-why*
+            (if (and (> *grvair-why-kind* 0) (<= *grvair-why-kind* (length (grv-kind-list))))
+                (first (nth (- *grvair-why-kind* 1) (grv-kind-list)))
+                *grvair-why-kind*)
+            *ga-approx* (sif-in-used f) (sif-out-used f) (sif-sampler-used f) (sif-kills f))
     (when (and (> n 0) (fboundp 'file-out-bytes))
       (file-out-bytes (format nil "~A.metallib" name) bytes n))
     n))
@@ -73,6 +76,31 @@
     (setq s (gag "output" s (grv-out si 0 +grv-u32+) :imm 0))
     (grv-root s)))
 (gavg-report "fragment" (grvair-compile-iface *gavg-iface*))
+
+;;; ---- a fragment stage: cube with gradients, a 2D shadow compare, a 2D bias ---------------------------------
+
+(let ((f (gavg-iface (gfx-code shade-stage fragment))))
+  (shade-iface-input f 0 (gfx-code shade-slot frag-coord) 0 0)
+  (shade-iface-input f 1 (gfx-code shade-slot varying) 0 (gfx-code shade-interp smooth))
+  (shade-iface-output f 0 (gfx-code shade-slot color) 0)
+  (shade-iface-output f 1 (gfx-code shade-slot color) 1)
+  (setf (aref (sif-bank-size f) 0) 16))
+(grv-reset)
+(let* ((s (gag "state0" :imm 0))
+       (x (gag "input" :imm 4)) (y (gag "input" :imm 5)) (z (gag "input" :imm 6)) (w (gag "input" :imm 7)))
+  (dotimes (i 4) (grv-stage i (aref (vector x y z w) i)))
+  (dotimes (i 4) (grv-stage (+ i 4) (aref (vector w z y x) i)))
+  (dotimes (i 4) (grv-stage (+ i 8) (aref (vector y x w z) i)))
+  ;; one unit is one texture: of one shape
+  (let* ((cube (grv-sample 0 (gfx-code shade-dim dim-cube) (gfx-code shade-lod gradient) 0 10))
+         (cmp (grv-sample 1 (gfx-code shade-dim dim-2d) (gfx-code shade-lod implicit) +shade-sample-shadow+ 4))
+         (bias (grv-sample 2 (gfx-code shade-dim dim-2d) (gfx-code shade-lod bias) 0 5))
+         (r (gag "fadd" (grv-out cube 0 +grv-u32+) (grv-out cmp 1 +grv-u32+)))
+         (g (gag "fadd" (grv-out cube 1 +grv-u32+) (grv-out bias 2 +grv-u32+))))
+    (setq s (gag "output" s r :imm 0))
+    (setq s (gag "output" s g :imm 4))
+    (grv-root s)))
+(gavg-report "fragment-samples" (grvair-compile-iface *gavg-iface*))
 
 ;;; ---- a compute kernel: the parameter bank, a storage binding, the group and local ids -------------------
 

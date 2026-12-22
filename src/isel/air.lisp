@@ -10,8 +10,6 @@
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (export '(air-lane-type air-tile air-scalar-tiles air-scalar-tile-cost))
 
-  (defun air-bits-kind (kind) "grv's view of a lane: a float is its bits" (if (eq kind :f32) :u32 kind))
-
   (defun air-lane-type (kind) (ecase kind (:u32 'isa.air::i32) (:f32 'isa.air::f32) (:bool 'isa.air::i1)))
 
   (defparameter *air-float-rules*
@@ -48,7 +46,9 @@
                      (member (car (third body)) ub)
                      (not (mentions-p (second body) ub)) (not (mentions-p (fourth body) ub))))
         ;; grv holds a float as its bits: :rkind and :okinds are its view, :air-rkind and :air-okinds AIR's
-        (append (list :op op :rkind (air-bits-kind rkind) :okinds (mapcar #'air-bits-kind okinds)
+        ;; grv holds a float as its bits: :rkind and :okinds are its view, :air-rkind and :air-okinds AIR's
+        (append (list :op op :rkind (if (eq rkind :f32) :u32 rkind)
+                      :okinds (mapcar (lambda (k) (if (eq k :f32) :u32 k)) okinds)
                       :air-rkind rkind :air-okinds okinds :params (second l) :body body :lanes 1)
                 (and flt (mentions-p raw '(isa.air::air-ulp isa.air::air-inexact)) (list :approx t))))))
 

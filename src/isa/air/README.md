@@ -29,10 +29,15 @@ container) as a bidirectional GPU shader ISA (`ISA.AIR`), mirroring
   `MTLB` v1.2.9 container builder (with 16-byte module alignment required
   by Apple's `metal-readobj` and `MTLDevice.newLibraryWithData:error:`).
 - `shade.lisp`: static-Lisp realisation of `src/core/shade.lisp`
-  (`shade-stage`, `shade-iface`, vertex `air.invariant` position,
-  fragment `[[color(n)]]` programmable blending via `air.render_target`
-  and `air.compile.framebuffer_fetch_enable`, compute kernels, argument
-  table bindings, and structured control flow).
+  (`shade-stage`, `shade-iface`, vertex `air.invariant` position and
+  `air.point_size`, fragment `[[color(n)]]` programmable blending via
+  `air.render_target` and `air.compile.framebuffer_fetch_enable`,
+  compute kernels, argument table bindings, structured control flow,
+  scalar `air.dfdx`/`air.dfdy`, relaxed global i32 atomics via
+  `ais-atomic`, measured `:struct-f32` `sample-grad`/`gather`
+  signatures, linear block emission via `ais-order-blocks`, and fixed
+  limits of 8192 instructions, 1024 blocks, and 896 constants with
+  `ais-finish` returning `0` on failure or overflow).
 - `cost/generic.lisp`, `cost/apple-m5.lisp`, `cost.lisp`: `:role :gpu`
   cost models (`air-generic-gpu`, `air-apple-m5`) and `air-op-cost`.
 

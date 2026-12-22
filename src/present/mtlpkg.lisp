@@ -42,16 +42,27 @@
     #:present-raster-open #:present-raster-draw #:present-raster-upload-begin #:present-raster-upload
     #:present-raster-show #:present-raster-read #:present-raster-put16 #:present-raster-get
     #:present-raster-want-x #:present-raster-want-y #:present-raster-want-w #:present-raster-want-h
+    ;; a guest's draws by their neutral names (core/gfx/drawdata.lisp, mtlgfx.lisp), vkgfx.lisp's on Vulkan
+    #:present-replay-iface #:present-replay-local-read-p #:present-replay-depth-form #:present-replay-progs-module
+    #:present-replay-uniform-data #:present-replay-upload-vertices #:present-replay-ensure-cube-tex
+    #:present-replay-tex-finish-upload #:present-replay-prepare-masked-textures #:present-replay-define-detile
+    #:present-replay-upload-tex-linear #:present-replay-upload-tex-detile #:present-replay-upload-tex-paletted
+    #:present-replay-transfer-surface #:present-replay-surface-format #:present-replay-color-format-ok-p
+    #:present-replay-with-image-upload #:present-replay-read-back #:present-replay-draw-vb
+    #:present-replay-draws #:present-replay-skips #:present-replay-why-count #:present-replay-tex-stat
+    #:present-replay-made #:present-replay-failed #:present-texture-shape-key
+    #:present-color-target-at #:present-color-target-image #:present-clear-pass-rect
+    #:progs-handle #:progs-mask #:progs-extra
     ;; the compute bridge (mtlhosts.lisp, present.m)
     #:host-mtlp-compute-pipeline #:host-mtlp-argument-table #:host-mtlp-compute-begin
     #:host-mtlp-compute-texture #:host-mtlp-compute-sampler #:host-mtlp-compute-address #:host-mtlp-compute-dispatch
-    #:host-mtlp-compute-end #:host-mtlp-read-texture #:host-mtlp-upload-texture
+    #:host-mtlp-compute-dispatch-1d #:host-mtlp-compute-end #:host-mtlp-read-texture #:host-mtlp-upload-texture
     ;; texture cache (texcache.lisp)
     #:texcache-reset #:texcache-wrote #:texcache-range-valid #:texcache-now #:texcache-range-now #:texcache-find
     #:texcache-uploaded #:texcache-image #:texcache-set-image #:texcache-say #:*texcache-fresh* #:*texcache-evicted*
     #:texcache-dirty-lo #:texcache-dirty-hi #:texcache-clear-dirty #:texcache-mark-dirty
     #:texcache-mark-dirty-range #:texcache-dirty-row-band
-    #:tcx-bumped #:tcx-skipped
+    #:tcx-bumped #:tcx-skipped #:rtcache-finish-writeback
     ;; Metal device layer (mtlhosts.lisp, tools/ctil/resolute/metal/present.m)
     #:host-mtlp-open #:host-mtlp-close #:host-mtlp-device #:host-mtlp-queue #:host-mtlp-residency-set
     #:host-mtlp-binary-archive #:host-mtlp-poll #:host-mtlp-title #:host-mtlp-title-fact
@@ -66,5 +77,5 @@
     #:host-mtlp-frame-begin #:host-mtlp-pass-barrier #:host-mtlp-frame-end #:host-mtlp-wait #:host-mtlp-flush
     #:host-mtlp-read-image #:host-mtlp-pixel #:host-mtlp-dump #:host-mtlp-say #:host-mtlp-release
     #:host-mtlp-host-mem-import-align #:present-host-mem-import-align #:present-cap-host-mem-import
-    #:host-vkp-title #:host-vkp-title-fact
+    #:host-vkp-title #:host-vkp-title-fact #:host-vkp-pixel
     #:*present-mtl-trace* #:present-mtl-trace-reset #:*ref-title* #:*ref-surface-size*))

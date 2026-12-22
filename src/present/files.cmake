@@ -34,6 +34,7 @@ set(XSPE_PRESENT_VK
     ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/state.lisp
     ${CMAKE_CURRENT_LIST_DIR}/vkstate.lisp
     ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/common.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/drawdata.lisp
     ${CMAKE_CURRENT_LIST_DIR}/frame.lisp
     ${CMAKE_CURRENT_LIST_DIR}/envshade.lisp
     ${CMAKE_CURRENT_LIST_DIR}/envgx.lisp
@@ -156,6 +157,15 @@ set(XSPE_PRESENT_MTL
     ${CMAKE_CURRENT_LIST_DIR}/mtlplan.lisp
     ${CMAKE_CURRENT_LIST_DIR}/mtlframe.lisp
     ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/texcache.lisp)
+# and a guest's draws on it: loaded after the pair's grvair.lisp, whose AIR it takes (src/isel/files.cmake)
+set(XSPE_PRESENT_MTL_GFX
+    ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/progs.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/input.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/drawdata.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/sxgrv.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/detilebody.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/detilegrv.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/mtlgfx.lisp)
 # on direct NVIDIA D3DKMT (XSPE_GPU=d3dkmt_nv): NVIDIA WDDM adapter via tools/ctil/resolute/{d3dkmt,d3dkmt_nv}
 # and src/hostisa/d3dkmt/{wddm,nv}.lisp, pictures shown on the platform's screen (vdhosts.lisp)
 set(XSPE_PRESENT_D3DKMT_NV

@@ -52,7 +52,7 @@ static void win_pixel_size(uint32_t *width, uint32_t *height)
 #define MTLP_RASTER_TG_H 8u
 #define MTLP_RASTER_TG_D 1u
 #define MTLP_RASTER_TG_THREADS (MTLP_RASTER_TG_W * MTLP_RASTER_TG_H * MTLP_RASTER_TG_D)
-#define MTLP_UPLOAD_DEFAULT (16u * 1024u * 1024u)
+#define MTLP_UPLOAD_DEFAULT (96u * 1024u * 1024u) /* 32 MiB for each frame in flight */
 #define MTLP_UPLOAD_MIN (1u * 1024u * 1024u)
 
 struct mtlp_target {
@@ -835,7 +835,8 @@ void CTIL_N(host_mtlp_pass_barrier)(void)
 	pass_barrier_cb(P.cb[P.slot]);
 }
 
-int32_t CTIL_N(host_mtlp_frame_end)(uint32_t image)
+/* the command buffer to the GPU; with show, image (0: black) is put on the window or kept for a headless read */
+static int32_t frame_submit(uint32_t image, int show)
 {
 	if (!P.open)
 		return -1;
@@ -848,7 +849,7 @@ int32_t CTIL_N(host_mtlp_frame_end)(uint32_t image)
 	id<CAMetalDrawable> drawable = nil;
 
 	NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
-	if (P.window && P.metal_layer) {
+	if (show && P.window && P.metal_layer) {
 #ifdef PRESENT_WINDOW
 		uint32_t pw = P.layer_w;
 		uint32_t ph = P.layer_h;
@@ -882,7 +883,7 @@ int32_t CTIL_N(host_mtlp_frame_end)(uint32_t image)
 				[comp endEncoding];
 			}
 		}
-	} else if (src && src->tex) {
+	} else if (show && src && src->tex) {
 		uint32_t bytes = src->w * src->h * 4u;
 		if (ensure_read_buffer(bytes) == 0) {
 			id<MTL4ComputeCommandEncoder> comp = [cb computeCommandEncoder];
@@ -944,6 +945,11 @@ int32_t CTIL_N(host_mtlp_frame_end)(uint32_t image)
 	return 0;
 }
 
+int32_t CTIL_N(host_mtlp_frame_end)(uint32_t image)
+{
+	return frame_submit(image, 1);
+}
+
 void CTIL_N(host_mtlp_wait)(void)
 {
 	if (!P.open || !P.shared_event || P.next_fence_val == 0)
@@ -954,7 +960,7 @@ void CTIL_N(host_mtlp_wait)(void)
 void CTIL_N(host_mtlp_flush)(void)
 {
 	if (P.open && P.frame_recording)
-		CTIL_N(host_mtlp_frame_end)(0);
+		frame_submit(0, 0);
 	CTIL_N(host_mtlp_wait)();
 }
 
@@ -984,7 +990,7 @@ int32_t CTIL_N(host_mtlp_read_image)(uint32_t image, uint32_t width, uint32_t he
        destinationBytesPerRow:(NSUInteger)width * texel_bytes
      destinationBytesPerImage:(NSUInteger)bytes];
 	[comp endEncoding];
-	return CTIL_N(host_mtlp_frame_end)(0);
+	return frame_submit(0, 0);
 }
 
 uint32_t CTIL_N(host_mtlp_pixel)(uint32_t x, uint32_t y)
@@ -1163,6 +1169,14 @@ void CTIL_N(host_mtlp_compute_dispatch)(uint32_t gx, uint32_t gy, uint32_t gz)
 	       threadsPerThreadgroup:MTLSizeMake(MTLP_RASTER_TG_W, MTLP_RASTER_TG_H, MTLP_RASTER_TG_D)];
 }
 
+void CTIL_N(host_mtlp_compute_dispatch_1d)(uint32_t gx, uint32_t gy, uint32_t gz, uint32_t tx)
+{
+	if (!g_raster_comp)
+		return;
+	[g_raster_comp dispatchThreadgroups:MTLSizeMake((NSUInteger)gx, (NSUInteger)gy, (NSUInteger)gz)
+	       threadsPerThreadgroup:MTLSizeMake((NSUInteger)tx, 1u, 1u)];
+}
+
 void CTIL_N(host_mtlp_compute_end)(void)
 {
 	if (!g_raster_comp)
@@ -1197,7 +1211,7 @@ int32_t CTIL_N(host_mtlp_read_texture)(uint32_t image, uint32_t x, uint32_t y, u
        destinationBytesPerRow:(NSUInteger)w * texel_bytes
      destinationBytesPerImage:(NSUInteger)w * (NSUInteger)h * texel_bytes];
 	[comp endEncoding];
-	return CTIL_N(host_mtlp_frame_end)(0);
+	return frame_submit(0, 0);
 }
 
 void CTIL_N(host_mtlp_upload_texture)(uint32_t image, uint32_t x, uint32_t y, uint32_t w, uint32_t h,

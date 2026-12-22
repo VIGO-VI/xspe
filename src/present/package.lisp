@@ -75,7 +75,7 @@
     #:*present-texpart* #:ptp-stage-entry #:ptp-stage-key #:ptp-stage-mask
     #:present-texpart-invalidate #:present-texpart-env-ok-p #:present-texpart-miss-why #:present-texpart-commit
     ;; generic Vulkan texture upload, RT alias/crop lookup & cache sync (texup.lisp)
-    #:present-vk-convert-le #:present-vk-convert-be #:present-vk-texture-shape-key #:present-vk-depth-swizzle #:pair-upload-blocks-le
+    #:present-vk-convert-le #:present-vk-convert-be #:present-texture-shape-key #:present-vk-depth-swizzle #:pair-upload-blocks-le
     #:present-tex-view-type #:present-tex-aspect #:present-vk-tex-ds-stencil-p
     #:present-resolve-tex-format #:present-corner-put
     #:present-vk-tex-reserve #:present-vk-tex-pitch-stage #:present-vk-tex-decode-slices
@@ -203,23 +203,19 @@
     #:vkgfx #:make-vkgfx #:*vkgfx* #:vgx-pc #:vgx-draws #:vgx-skips #:vgx-why #:vgx-why-count
     #:vgx-made #:vgx-failed #:vgx-failed-op #:vgx-dispatches #:vgx-dispatch-skips #:vgx-dispatch-why #:vgx-dispatch-aux
     #:vgx-loads #:vgx-writebacks #:vgx-depth-loads #:vgx-depth-writebacks #:vgx-tex-decoded
-    #:vgx-aux1 #:vgx-aux2 #:vgx-pending #:vgx-vs-slot #:vgx-detile-pipe #:vgx-wb-refused #:vgx-wb-said
-    #:vgx-depth-form #:vgx-depth-said #:vgx-tex-dispatches #:vgx-tex-yuv
+    #:vgx-aux1 #:vgx-aux2 #:vgx-pending #:vgx-vs-slot #:vgx-detile-pipe
+    #:vgx-depth-form #:vgx-depth-said #:vgx-tex-dispatches
     #:vgx-dirty #:vgx-stale #:vgx-known #:vgx-fmt #:vgx-cs-img
     #:vgx-vs-cache #:vgx-fs-cache #:vgx-dummy #:vgx-refusal
     #:vgx-untranslated #:vgx-vp-up #:vgx-vp-off #:vgx-fp-up #:vgx-fp-off #:vgx-bound-up #:vgx-bound-vp #:vgx-bound-fp
     #:vgx-direct-vg #:vgx-direct-pso #:vgx-direct-vs #:vgx-direct-pass-open #:vgx-direct-img #:vgx-direct-w #:vgx-direct-h
     #:vgx-efb-dirty #:vgx-efb-cpu-newer #:vgx-efb-zdirty #:vgx-efb-zcpu-newer #:vgx-batch-count #:vgx-kept-used
     #:present-vkgfx-reset #:present-vkgfx-skip #:present-vkgfx-cs-skip #:present-vkgfx-module #:present-vkgfx-env-module
-    #:present-vkgfx-progs-module #:present-vkgfx-depth-form #:present-vkgfx-local-read-p
-    #:present-vkgfx-uniform-data #:present-vkgfx-upload-vertices
     #:present-vkgfx-texture-image #:present-vkgfx-prepare-textures #:present-vkgfx-prepare-env-textures
-    #:present-vkgfx-prepare-masked-textures #:present-vkgfx-decode-tex-levels #:present-vkgfx-ensure-cube-tex
-    #:present-vkgfx-upload-tex-linear #:present-vkgfx-upload-tex-paletted #:present-vkgfx-upload-tex-detile
-    #:present-vkgfx-tex-finish-upload #:present-vkgfx-pass-color-view
+    #:present-vkgfx-decode-tex-levels
+    #:present-vkgfx-pass-color-view
     #:present-vkgfx-note-target #:present-vkgfx-load-color-pixels #:present-vkgfx-load-depth-pixels
     #:present-vkgfx-writeback-color-pixels #:present-vkgfx-writeback-depth-pixels #:present-vkgfx-sync-targets
-    #:present-vkgfx-transfer-surface #:present-vkgfx-color-format-ok-p
     #:present-vkgfx-stage-draw-data #:present-vkgfx-draw #:present-vkgfx-draw-vb #:present-vkgfx-dispatch
     #:present-vkgfx-topology #:present-vkgfx-upload-indices #:present-vkgfx-compile-stage-cache
     #:present-vkgfx-disk-backend #:present-vkgfx-disk-limits #:present-vkgfx-spv-to-payload
@@ -247,6 +243,14 @@
     #:present-vkgfx-forget-target-keys
     ;; backend-neutral presenter replay API (vkgfx.lisp; wired to the active replay backend)
     #:present-replay-pc #:present-replay-stage-cache
+    ;; a guest's draws by their neutral names, mtlgfx.lisp's on Metal (core/gfx/drawdata.lisp, vkgfx.lisp)
+    #:present-replay-iface #:present-replay-local-read-p #:present-replay-depth-form #:present-replay-progs-module
+    #:present-replay-uniform-data #:present-replay-upload-vertices #:present-replay-ensure-cube-tex
+    #:present-replay-tex-finish-upload #:present-replay-prepare-masked-textures #:present-replay-define-detile
+    #:present-replay-upload-tex-linear #:present-replay-upload-tex-detile #:present-replay-upload-tex-paletted
+    #:present-replay-transfer-surface #:present-replay-surface-format #:present-replay-color-format-ok-p
+    #:present-replay-with-image-upload #:present-replay-read-back #:present-replay-draw-vb
+    #:present-replay-draws #:present-replay-skips #:present-replay-why-count #:present-replay-tex-stat
     #:present-replay-stage-inputs #:present-replay-stage-samplers #:present-replay-stage-aux
     #:present-replay-made #:present-replay-failed #:present-replay-untranslated
     #:present-replay-no-format #:present-replay-tex-decoded

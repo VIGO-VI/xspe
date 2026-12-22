@@ -3,7 +3,7 @@ int: 3277 bytes, hash A2A10939, float 0, approximate nodes 0, result words 20, 0
 gamma: 2621 bytes, hash 94B94C19, float 0, approximate nodes 0, result words 4, 0 of them reached by an f32 subnormal
 theta: 2717 bytes, hash 944FBB70, float 0, approximate nodes 0, result words 4, 0 of them reached by an f32 subnormal
 mem: 2541 bytes, hash 689B433F, float 0, approximate nodes 0, result words 8, 0 of them reached by an f32 subnormal
-atomic: refused, why 2 (atomic-add)
+atomic: 2845 bytes, hash AF374AEF, float 0, approximate nodes 0, result words 8, 0 of them reached by an f32 subnormal
 float: 7309 bytes, hash 14E20E21, float 1, approximate nodes 0, result words 32, 354 of them reached by an f32 subnormal
 pairs0: 7309 bytes, hash 14E20E21, float 1, approximate nodes 0, result words 32, 372 of them reached by an f32 subnormal
 pairs1: 7309 bytes, hash 14E20E21, float 1, approximate nodes 0, result words 32, 318 of them reached by an f32 subnormal

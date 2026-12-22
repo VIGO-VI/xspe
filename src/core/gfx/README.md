@@ -27,7 +27,8 @@ Loaded in exact order by [src/present/files.cmake](../../present/files.cmake) af
 | [texcache.lisp](texcache.lisp) | `:present` | Generic guest texture cache keyed by address/format/extent with write invalidation |
 | [progs.lisp](progs.lisp) | `:present` | Generic translated shader-program cache with write invalidation |
 | [input.lisp](input.lisp) | `:present` | Generic vertex-input and constant-buffer staging from guest memory |
-| [detilebody.lisp](detilebody.lisp) | `:present` | Sink-agnostic SX detile shader body shared by SPIR-V (`detile.lisp`) and `grv` (`detilegrv.lisp`) |
+| [drawdata.lisp](drawdata.lisp) | `:present` | Shared draw-data walkers (`present-convert-le`, `define-present-tex-swizzle`, `present-texture-shape-key`, `present-replay-uniform-data`, `-upload-vertices`, `-transfer-surface`) for Vulkan and Metal |
+| [detilebody.lisp](detilebody.lisp) | `:present` | Sink-agnostic SX detile shader bodies shared by SPIR-V (`detile.lisp`, `vkgfx.lisp`) and `grv` (`detilegrv.lisp`, `mtlgfx.lisp`) |
 | [texdeck.lisp](texdeck.lisp) | `:present` | The compressed texture codecs, one row each: the core function of a texel, its arguments and its result; the decoder graphs (`texdecg.lisp`), the codec numbers and names come from the rows |
 | [gputrack.lisp](gputrack.lisp) | `:gputrack` | Shared raw-GPU 4 KiB page/range tracker, static/dynamic splitter, budget predictor, and N-in-flight submission ring |
 | [bake.lisp](bake.lisp) | `:present` | Host register baking as affine/enumerated forms of run-time values from a state planner |

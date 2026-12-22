@@ -22,6 +22,9 @@ if(NOT DEFINED CACHE{XSPE_A32_MODELS})
 endif()
 xspe_isa_old_model(a32 XSPE_A32_MODEL)
 set(XSPE_MACHINE_MODES hle lle)
+# the GPU hosts: GXM's draws go through core's grv graphs and the presenter's neutral names (gpu.lisp), on Vulkan
+# and on Metal 4
+set(XSPE_MACHINE_GPUS vk mtl)
 # the main CPU's model, which a window's title names after the machine (cmake/switch.cmake): the Cortex-A9's model
 list(GET XSPE_A32_MODELS 0 XSPE_MACHINE_CPU)
 # the network state's sockets (src/lib/net.lisp): sceNet's IDs 1 to 32

@@ -724,6 +724,8 @@
          (host-vkp-bind-gcn ,at-var)
          1))))
 
+(define-present-tex-swizzle present-tex-swizzle vk-texture-channel)
+
 (defmacro pair-prepare-sampled-unit
     ((c p g u sampler-key enabled-p &key (depth-rtt nil) (color-only-rtt nil) (allow-3d nil) (allow-cube nil))
      texture-image-form)

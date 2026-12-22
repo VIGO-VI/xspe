@@ -94,6 +94,7 @@
 (defhost host-mtlp-compute-sampler ((table u64) (slot u32) (sampler u64)) nil nil)
 (defhost host-mtlp-compute-address ((table u64) (slot u32) (address u64)) nil nil)
 (defhost host-mtlp-compute-dispatch ((gx u32) (gy u32) (gz u32)) nil nil)
+(defhost host-mtlp-compute-dispatch-1d ((gx u32) (gy u32) (gz u32) (tx u32)) nil nil)
 (defhost host-mtlp-compute-end () nil nil)
 (defhost host-mtlp-read-texture ((image u32) (x u32) (y u32) (w u32) (h u32) (offset u32) (texel-bytes u32)) s32 0)
 (defhost host-mtlp-upload-texture ((image u32) (x u32) (y u32) (w u32) (h u32) (offset u32) (texel-bytes u32)) nil nil)
@@ -226,6 +227,11 @@
 (defhost host-mtlp-pixel ((x u32) (y u32)) u32
   (declare (ignore x y))
   0)
+
+;; the shown picture's pixel, by the name every host's machine files use
+(defun host-vkp-pixel (x y)
+  (declare (type u32 x y))
+  (host-mtlp-pixel x y))
 
 (defhost host-mtlp-dump ((path string)) s32
   (mtlp-trace "dump" path)

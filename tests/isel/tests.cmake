@@ -1062,17 +1062,17 @@ set(ussespv_lisp ${XSPE_CORE} ${XSPE_USSE} ${XSPE_SPIRV} ${XSPE_VK_PINNED} ${XSP
     ${grvspv_grv_unsafe} ${PROJECT_SOURCE_DIR}/src/isel/grvop.lisp ${PROJECT_SOURCE_DIR}/src/isel/grvspv.lisp
     ${grvspv_plans_unsafe} ${XSPE_ISEL_USSEGRV})
 xspe_eval_test(isel_ussespv ${ussespv_lisp} ${CMAKE_CURRENT_LIST_DIR}/ussespv.lisp)
-xspe_lower_test(ussespv ${ussespv_lisp} ${CMAKE_CURRENT_LIST_DIR}/usselow.lisp)
+xspe_lower_test(ussespv ${ussespv_lisp} ${CMAKE_CURRENT_LIST_DIR}/usseprog.lisp ${CMAKE_CURRENT_LIST_DIR}/usselow.lisp)
 add_test(NAME isel_ussespv_val
     COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} ${XSPE_CC_ARG} -DCTIL_OPTS=@${xspe_ctil_optdir}/isel_ussespv_val.rsp -DVAL=${XSPE_SPIRV_VAL}
         -DSPV_ENV=vulkan1.2
-        "-DINPUT=${ussespv_lisp};${CMAKE_CURRENT_LIST_DIR}/usselow.lisp;${CMAKE_CURRENT_LIST_DIR}/usseval.lisp"
+        "-DINPUT=${ussespv_lisp};${CMAKE_CURRENT_LIST_DIR}/usseprog.lisp;${CMAKE_CURRENT_LIST_DIR}/usselow.lisp;${CMAKE_CURRENT_LIST_DIR}/usseval.lisp"
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/usseval -P ${CMAKE_CURRENT_LIST_DIR}/usseval.cmake)
 if(XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB)
     add_test(NAME isel_ussespv_gpu
         COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} -DCTIL_OPTS=@${xspe_ctil_optdir}/isel_ussespv_gpu.rsp ${XSPE_VK_PINNED_CC_ARG}
             -DVKINC=${XSPE_VULKAN_INCLUDE} -DVKLIB=${XSPE_VULKAN_LIB}
-            "-DINPUT=${ussespv_lisp};${CMAKE_CURRENT_LIST_DIR}/ussegpu.lisp" -DRUNNER=${CMAKE_CURRENT_LIST_DIR}/gpurun.c
+            "-DINPUT=${ussespv_lisp};${CMAKE_CURRENT_LIST_DIR}/ussegpu_spv.lisp;${CMAKE_CURRENT_LIST_DIR}/ussegpu.lisp" -DRUNNER=${CMAKE_CURRENT_LIST_DIR}/gpurun.c
             -DOUT=${CMAKE_CURRENT_BINARY_DIR}/ussegpu -P ${CMAKE_CURRENT_LIST_DIR}/rsxgpu.cmake)
     set_tests_properties(isel_ussespv_gpu PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE)
 endif()
@@ -1963,4 +1963,32 @@ add_test(NAME isel_grvval
 set_tests_properties(isel_grvval PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: ")
 if(isel_airval_live)
     set_tests_properties(isel_grvval PROPERTIES RUN_SERIAL TRUE)
+endif()
+# USSE programs -> core:grv -> AIR (src/isel/ussegrv.lisp + grvair.lisp): the libraries evaluated and lowered to C, the
+# same bytes; checked offline and loaded by Metal, one that blends in place among them; the interpreter against the device
+set(ussair_lisp ${XSPE_CORE} ${XSPE_USSE} ${XSPE_AIR} ${XSPE_ISEL_CORE} ${XSPE_ISEL_AIR} ${grvspv_grv_unsafe}
+    ${PROJECT_SOURCE_DIR}/src/isel/grvop.lisp ${PROJECT_SOURCE_DIR}/src/isel/grvair.lisp ${grvair_plans_unsafe}
+    ${XSPE_ISEL_USSEGRV})
+set(ussair_prog ${ussair_lisp} ${CMAKE_CURRENT_LIST_DIR}/usseprog.lisp ${CMAKE_CURRENT_LIST_DIR}/ussair.lisp)
+xspe_eval_test(isel_ussair ${ussair_prog} ${CMAKE_CURRENT_LIST_DIR}/ussairval.lisp)
+xspe_lower_test(ussair ${ussair_prog})
+add_test(NAME isel_ussair_val
+    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches}
+        -DCTIL_OPTS=@${xspe_ctil_optdir}/isel_ussair_val.rsp ${XSPE_CC_ARG}
+        "-DLISP=${ussair_prog}" -DGEN=${CMAKE_CURRENT_LIST_DIR}/ussairval.lisp
+        "-DMODULES=harness=cs_main=kernel;vertex=vs_main=vertex;point=vs_main=vertex;fragment=fs_main=fragment;blend=fs_main=fragment;texture=fs_main=fragment;kill=fs_main=fragment"
+        "-DEXPECT=blend=air\\.render_target,blend=framebuffer_fetch_enable,point=air\\.point_size,texture=air\\.sample_texture_2d,kill=air\\.discard_fragment"
+        -DTESTSRC=${PROJECT_SOURCE_DIR}/tests/isa/air/airval.m
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/isel_ussair_val
+        -DLIVE=${isel_airval_live} -DRUN_SPECS=ON "-DRUN_OK=air val ok"
+        -P ${PROJECT_SOURCE_DIR}/tests/isa/air/val.cmake)
+add_test(NAME isel_ussair_gpu
+    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches}
+        -DCTIL_OPTS=@${xspe_ctil_optdir}/isel_ussair_gpu.rsp ${XSPE_CC_ARG}
+        "-DINPUT=${ussair_lisp};${CMAKE_CURRENT_LIST_DIR}/ussegpu_air.lisp;${CMAKE_CURRENT_LIST_DIR}/ussegpu.lisp"
+        -DTESTSRC=${CMAKE_CURRENT_LIST_DIR}/airgpurun.m -DLIVE=${isel_airval_live}
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/isel_ussair_gpu -P ${CMAKE_CURRENT_LIST_DIR}/airgpu.cmake)
+set_tests_properties(isel_ussair_val isel_ussair_gpu PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: ")
+if(isel_airval_live)
+    set_tests_properties(isel_ussair_val isel_ussair_gpu PROPERTIES RUN_SERIAL TRUE)
 endif()

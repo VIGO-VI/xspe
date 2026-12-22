@@ -31,12 +31,9 @@
   (pending 0 :type u32)
   (vs-slot 0 :type u32)
   (detile-pipe 0 :type u64)
-  (wb-refused 0 :type u32)
-  (wb-said 0 :type u32)
   (depth-form 0 :type u32)
   (depth-said 0 :type u32)
   (tex-dispatches 0 :type u32)
-  (tex-yuv 0 :type u32)
   (dirty (make-array 2048 :element-type 'u8 :initial-element 0) :type (simple-array u8 (2048)))
   (stale (make-array 2048 :element-type 'u8 :initial-element 0) :type (simple-array u8 (2048)))
   (known (make-array 2048 :element-type 'u8 :initial-element 0) :type (simple-array u8 (2048)))
@@ -73,7 +70,7 @@
   (stage-cache-reset (vgx-vs-cache c) device)
   (stage-cache-reset (vgx-fs-cache c) device)
   (progs-async-reset)
-  (setf (vgx-vs-slot c) 0 (vgx-pending c) 0 (vgx-wb-said c) 0 (vgx-tex-dispatches c) 0 (vgx-tex-yuv c) 0
+  (setf (vgx-vs-slot c) 0 (vgx-pending c) 0 (vgx-tex-dispatches c) 0
         (vgx-tex-decoded c) 0
         (vgx-made c) 0 (vgx-failed c) 0 (vgx-untranslated c) 0
         (vgx-vp-up c) 0 (vgx-fp-up c) 0 (vgx-bound-up c) 0
@@ -484,8 +481,8 @@
         (vka-reset a)
         (if (= h 0) 0 (pair-module-store c p key h))))))
 
-(defmacro present-vkgfx-progs-module
-    ((ctx p addr size stage key &key (sb-set 1) (sb-base 0) (sb-readonly 1) (nunits 0)
+(defmacro present-replay-progs-module
+    ((p addr size stage key &key (sb-set 1) (sb-base 0) (sb-readonly 1) (nunits 0)
                                      translate on-fail unit-var unit-words-form))
   "Look up or compile a core:grv -> grvspv shader module in the progs cache -> slot+1 or 0."
   (let ((cv (gensym "CTX")) (pv (gensym "P")) (av (gensym "ADDR")) (sv (gensym "SZ")) (stv (gensym "ST"))
@@ -495,7 +492,7 @@
         (lim (gensym "LIM")) (klo (gensym "KLO")) (khi (gensym "KHI")) (disk-hit (gensym "DH"))
         (mask (gensym "MASK")) (extra (gensym "EXTRA")) (nb (gensym "NB")))
     `(block vkgfx-pmod
-       (let* ((,cv ,ctx) (,pv ,p) (,av ,addr) (,sv ,size) (,stv ,stage) (,kv ,key)
+       (let* ((,cv *vkgfx*) (,pv ,p) (,av ,addr) (,sv ,size) (,stv ,stage) (,kv ,key)
               (,bytes (min 65536 (max 16 ,sv))) (,hash (present-mix (host-mem-hash ,av ,bytes) ,sv))
               (,found (progs-find ,av 0 ,stv ,kv)))
          (declare (type vkgfx ,cv) (type present ,pv) (type u32 ,av ,sv ,bytes ,found) (type u8 ,stv) (type u64 ,kv ,hash))
@@ -555,12 +552,12 @@
     `(cond ,@(mapcar (lambda (f) `((and ,@(mapcar (lambda (e) `(= (vk-on ,e) 1)) (cdr f))) ,(car f))) forms)
            (t 0))))
 
-(defun present-vkgfx-depth-form (ctx prefix verbose)
+(defun present-replay-depth-form (prefix verbose)
   "pick cheapest Vulkan depth transform (0 shader, 1 viewport) supported by the device, logging once"
-  (declare (type vkgfx ctx) (type u32 verbose))
+  (declare (type u32 verbose))
   (let* ((want #.(destructuring-bind (c0 c1) (vkgfx-depth-form-costs) (if (< c1 c0) 1 0)))
-         (form (vkgfx-depth-form-pick)))
-    (declare (type u32 want form))
+         (form (vkgfx-depth-form-pick)) (ctx *vkgfx*))
+    (declare (type u32 want form) (type vkgfx ctx))
     (setf (vgx-depth-form ctx) form)
     (when (= (vgx-depth-said ctx) 0)
       (setf (vgx-depth-said ctx) 1)
@@ -575,68 +572,9 @@
         (host-write-string ")") (host-newline)))
     form))
 
-(defun present-vkgfx-local-read-p ()
+(defun present-replay-local-read-p ()
   "1 when VK_KHR_dynamic_rendering_local_read is enabled on this device"
   (if (= (vk-on "VK_KHR_dynamic_rendering_local_read") 1) 1 0))
-
-(defmacro present-vkgfx-uniform-data
-    ((p vs fs s-var c-var w0 w1 w2 w3 w4) addr-form)
-  "Stage 2 stages x 16 uniform buffers from PROGS-UNIT plus 5 trailer u32 words into P's GCN data block -> 1 or 0."
-  (let ((pv (gensym "P")) (vsv (gensym "VS")) (fsv (gensym "FS")) (at (gensym "AT")) (next (gensym "NEXT"))
-        (slot (gensym "SLOT")) (words (gensym "WORDS")) (addr (gensym "ADDR")))
-    `(block vkgfx-udata
-       (let* ((,pv ,p) (,vsv ,vs) (,fsv ,fs) (,at (present-reserve-gcn-data ,pv)) (,next 64))
-         (declare (type present ,pv) (type u32 ,vsv ,fsv ,at ,next))
-         (when (= ,at #xFFFFFFFF) (return-from vkgfx-udata 0))
-         (dotimes (,s-var 2)
-           (let ((,slot (- (if (= ,s-var 0) ,vsv ,fsv) 1)))
-             (declare (type u32 ,slot))
-             (dotimes (,c-var 16)
-               (let ((,words (if (< ,c-var 15) (progs-unit ,slot ,c-var) 0)) (,addr ,addr-form))
-                 (declare (type u32 ,words ,addr))
-                 (if (or (= ,words 0) (= ,addr 0))
-                     (host-vkp-put32 (+ ,at (* 4 (+ ,c-var (* 16 ,s-var)))) 0)
-                     (progn
-                       (when (> (+ ,at (* 4 (+ ,next ,words))) (pr-upload-size ,pv)) (return-from vkgfx-udata 0))
-                       (host-vkp-put-guest (+ ,at (* 4 ,next)) ,addr (* 4 ,words) 0)
-                       (host-vkp-put32 (+ ,at (* 4 (+ ,c-var (* 16 ,s-var)))) ,next)
-                       (setq ,next (+ ,next ,words))))))))
-         (host-vkp-put32 (+ ,at 128) ,w0) (host-vkp-put32 (+ ,at 132) ,w1) (host-vkp-put32 (+ ,at 136) ,w2)
-         (host-vkp-put32 (+ ,at 140) ,w3) (host-vkp-put32 (+ ,at 144) ,w4)
-         (setf (pr-upload ,pv) (+ ,at (* 4 ,next)))
-         (host-vkp-bind-gcn ,at)
-         1))))
-
-(defmacro present-vkgfx-upload-vertices
-    ((ctx p pg nattr used k-var loc-form code-form count-form stride-form gbytes-form base-form instanced-form))
-  "Upload NATTR vertex attributes into CTX's pair-cache and configure PG's vertex bindings -> 0 ok, 1 fail."
-  (let ((cv (gensym "CTX")) (pv (gensym "P")) (pgv (gensym "PG")) (pc (gensym "PC")) (fed (gensym "FED"))
-        (i (gensym "I")) (loc (gensym "LOC")) (code (gensym "CODE")) (vk (gensym "VK")) (cnt (gensym "CNT"))
-        (st (gensym "ST")) (hb (gensym "HB")) (gb (gensym "GB")) (base (gensym "BASE")) (inst (gensym "INST"))
-        (at (gensym "AT")) (v (gensym "V")) (dst (gensym "DST")))
-    `(block vkgfx-vtx
-       (let* ((,cv ,ctx) (,pv ,p) (,pgv ,pg) (,pc (vgx-pc ,cv)) (,fed 0))
-         (declare (type vkgfx ,cv) (type present ,pv) (type gfx ,pgv) (type pair-cache ,pc) (type u32 ,fed))
-         (present-reset-vertex-input ,pgv)
-         (dotimes (,i 16) (setf (aref (pc-vb-offsets ,pc) ,i) 0))
-         (dotimes (,k-var ,nattr)
-           (let* ((,loc ,loc-form) (,code ,code-form) (,vk (vk-format-of ,code :vertex)) (,inst ,instanced-form)
-                  (,cnt ,count-form) (,st ,stride-form) (,hb (vk-format-host-bytes ,code :vertex))
-                  (,gb ,gbytes-form) (,base ,base-form))
-             (declare (type u32 ,loc ,code ,vk ,cnt ,st ,hb ,gb ,base))
-             (when (< ,loc 16)
-               (when (= ,vk 0) (return-from vkgfx-vtx 1))
-               (let ((,at (pair-upload-vertex-stream (,pc ,pv ,code ,base ,cnt ,st ,gb ,hb :v-var ,v :at-var ,dst)
-                            :packed-form (host-vkp-put-guest ,dst ,base (* ,cnt ,gb) (vk-format-transform ,code :vertex))
-                            :element-form (present-vk-convert-le :vertex ,code (wrap 32 (+ ,base (* ,v ,st)))
-                                                                 (+ ,dst (* ,v ,hb)) 1 ,gb ,hb))))
-                 (declare (type u32 ,at))
-                 (when (= ,at #xFFFFFFFF) (return-from vkgfx-vtx 1))
-                 (setf (aref (pc-vb-offsets ,pc) ,loc) ,at ,fed (logior ,fed (ash 1 ,loc)))
-                 (pair-vertex-binding-set ,pgv ,loc ,loc ,vk (if (= ,st 0) 0 ,hb) 0
-                                          (if ,inst (gfx-code input-rate instance) (gfx-code input-rate vertex)))))))
-         (setf (gfx-ref ,pgv vertex-binding count) 16 (pc-vb-count ,pc) 16)
-         (if (= (logand ,used (lognot ,fed)) 0) 0 1)))))
 
 (defun present-vkgfx-note-target (ctx image format)
   "record IMAGE as known with FORMAT in CTX; a first-seen image starts stale"
@@ -732,25 +670,7 @@
            (setf (vgx-pending ,cv) 0)))
        nil)))
 
-(defmacro present-vkgfx-transfer-surface ((address code w h bytes stride layout at load-p x-var y-var) pixel-addr-form)
-  "Copy a linear or tiled colour surface between guest memory and upload offset AT."
-  (let ((av (gensym "ADDR")) (cv (gensym "CODE")) (wv (gensym "W")) (hv (gensym "H")) (bv (gensym "BYTES"))
-        (sv (gensym "STRIDE")) (lv (gensym "LAY")) (atv (gensym "AT")) (sw (gensym "SWAP")) (ga (gensym "GA"))
-        (ua (gensym "UA")) (n (gensym "N")))
-    `(let* ((,av ,address) (,cv ,code) (,wv ,w) (,hv ,h) (,bv ,bytes) (,sv ,stride) (,lv ,layout) (,atv ,at)
-            (,sw (vk-format-transform ,cv :color)))
-       (declare (type u32 ,av ,cv ,wv ,hv ,bv ,sv ,lv ,atv ,sw))
-       (dotimes (,y-var ,hv)
-         (if (= ,lv 0)
-             (let ((,ga (wrap 32 (+ ,av (* ,y-var ,sv)))) (,ua (+ ,atv (* ,y-var ,wv ,bv))) (,n (* ,wv ,bv)))
-               (declare (type u32 ,ga ,ua ,n))
-               ,(if load-p `(host-vkp-put-guest ,ua ,ga ,n ,sw) `(host-vkp-get-guest ,ga ,ua ,n ,sw)))
-             (dotimes (,x-var ,wv)
-               (let ((,ga ,pixel-addr-form) (,ua (+ ,atv (* 4 (+ ,x-var (* ,y-var ,wv))))))
-                 (declare (type u32 ,ga ,ua))
-                 ,(if load-p `(host-vkp-put-guest ,ua ,ga 4 ,sw) `(host-vkp-get-guest ,ga ,ua 4 ,sw)))))))))
-
-(defun present-vkgfx-color-format-ok-p (code)
+(defun present-replay-color-format-ok-p (code)
   "true when colour format CODE has a direct Vulkan host format matching guest byte size"
   (declare (type u32 code))
   (and (/= (vk-format-of code :color) 0) (/= (vk-format-transform code :color) 1)))
@@ -875,14 +795,14 @@
                  ,@(when on-drawn `(,on-drawn)))))))
        nil)))
 
-(defun present-vkgfx-upload-tex-linear (p code base pitch cols rows gbytes image level layer w h)
+(defun present-replay-upload-tex-linear (p code base pitch cols rows gbytes image level layer w h)
   "upload a linear texture level (CODE, COLS x ROWS blocks, PITCH bytes/row) into IMAGE -> 0 ok, 1 full"
   (declare (type present p) (type u32 code base pitch cols rows gbytes image level layer w h))
   (let* ((hbytes (vk-format-host-bytes code :texture))
          (at (logand (+ (pr-upload p) 255) (lognot 255)))
          (out-bytes (* cols rows hbytes)))
     (declare (type u32 hbytes at out-bytes))
-    (when (> (+ at out-bytes) (pr-upload-size p)) (return-from present-vkgfx-upload-tex-linear 1))
+    (when (> (+ at out-bytes) (pr-upload-size p)) (return-from present-replay-upload-tex-linear 1))
     (host-vkp-tex-cpu-begin at out-bytes)
     (if (and (= pitch (* cols gbytes)) (= (vk-format-transform code :texture) 0))
         (host-vkp-put-guest at base (* pitch rows) 0)
@@ -893,64 +813,27 @@
     (host-vkp-tex-cpu-end)
     0))
 
-(defun present-vkgfx-upload-tex-paletted (p ctx pipe base pal-addr entries pcols prows mode pitch w h image level layer min-log2)
-  "upload and detile a 4/8-bit paletted texture level via PIPE into IMAGE -> 0 ok, 1 full, 2 fail"
-  (declare (type present p) (type vkgfx ctx) (type u64 pipe)
-           (type u32 base pal-addr entries pcols prows mode pitch w h image level layer min-log2))
-  (let* ((at (logand (+ (pr-upload p) 255) (lognot 255)))
-         (p4 (= entries 16))
-         (src-bytes (if (= mode 2) (* pitch h) (if p4 (floor (+ (* pcols prows) 1) 2) (* pcols prows))))
-         (src 16) (pal (+ src (* 4 (floor (+ src-bytes 15) 16)))) (dst (+ pal entries)) (end (+ dst (* w h))))
-    (declare (type u32 at src-bytes src pal dst end))
-    (unless (detile-block-room-p p at (* 4 end)) (return-from present-vkgfx-upload-tex-paletted 1))
-    (host-vkp-put-guest (+ at (* 4 src)) base src-bytes 0)
-    (host-vkp-put-guest (+ at (* 4 pal)) pal-addr (* 4 entries) 0)
-    (let ((r (detile-dispatch-to-image p pipe at (* w h) src dst w h mode 0 pal (if p4 2 1)
-                                       (if (= mode 2) (if p4 (* 2 pitch) pitch) w) min-log2 (floor (+ w 31) 32)
-                                       end image level layer w h)))
-      (when (= r 0) (setf (vgx-tex-dispatches ctx) (+ (vgx-tex-dispatches ctx) 1)))
-      r)))
-
-(defun present-vkgfx-upload-tex-detile (p ctx pipe code base gbytes pcols prows cols rows mode w h image level layer min-log2)
-  "convert and detile a tiled/swizzled texture level via PIPE into IMAGE -> 0 ok, 1 full, 2 fail"
-  (declare (type present p) (type vkgfx ctx) (type u64 pipe)
-           (type u32 code base gbytes pcols prows cols rows mode w h image level layer min-log2))
-  (let* ((hbytes (vk-format-host-bytes code :texture)) (eshift 0)
-         (at (logand (+ (pr-upload p) 255) (lognot 255)))
-         (out-bytes (* cols rows hbytes)))
-    (declare (type u32 hbytes eshift at out-bytes))
-    (loop while (> (ash 1 eshift) 0) do (when (= (ash 1 eshift) hbytes) (return)) (setq eshift (+ eshift 1)) (when (>= eshift 8) (return-from present-vkgfx-upload-tex-detile 2)))
-    (let* ((src 16) (src-words (floor (+ (* pcols prows hbytes) 15) 16)) (dst (+ src (* 4 src-words)))
-           (out-words (floor (+ out-bytes 3) 4)) (end (+ dst (* 4 (floor (+ out-words 3) 4)))))
-      (declare (type u32 src src-words dst out-words end))
-      (unless (detile-block-room-p p at (* 4 end)) (return-from present-vkgfx-upload-tex-detile 1))
-      (present-vk-convert-le :texture code base (+ at (* 4 src)) (* pcols prows) gbytes hbytes)
-      (let ((r (detile-dispatch-to-image p pipe at out-words src dst cols rows mode eshift 0 0 cols min-log2
-                                         (floor (+ cols 31) 32) end image level layer w h)))
-        (when (= r 0) (setf (vgx-tex-dispatches ctx) (+ (vgx-tex-dispatches ctx) 1)))
-        r))))
-
 (defun present-vkgfx-pass-color-view (p)
   "Vulkan VkImageView of P's current render pass colour target 0"
   (declare (type present p))
   (host-vkp-image-view (aref (pr-pass-color p) 0)))
 
-(defun present-vkgfx-tex-finish-upload (ctx image)
-  "transition IMAGE to sampled layout and increment CTX's pair-cache upload counter"
-  (declare (type vkgfx ctx) (type u32 image))
+(defun present-replay-tex-finish-upload (image)
+  "transition IMAGE to sampled layout and count the upload"
+  (declare (type u32 image))
   (host-vkp-image-use image 1)
-  (let ((c (vgx-pc ctx))) (setf (pc-tex-uploads c) (+ (pc-tex-uploads c) 1)))
+  (let ((c (vgx-pc *vkgfx*))) (setf (pc-tex-uploads c) (+ (pc-tex-uploads c) 1)))
   nil)
 
-(defmacro present-vkgfx-ensure-cube-tex
-    ((ctx p g u addr key hash-bytes image-var &key (clut-addr 0) (clut-bytes 0)) upload-form)
-  "Ensure 2D or cube texture unit U in CTX's pair-cache using UPLOAD-FORM (returns 0 ok, 1 full, 2 unsupported) -> slot+1 or 0."
+(defmacro present-replay-ensure-cube-tex
+    ((p g u addr key hash-bytes image-var &key (clut-addr 0) (clut-bytes 0)) upload-form)
+  "Ensure 2D or cube texture unit U in the pair cache using UPLOAD-FORM (returns 0 ok, 1 full, 2 unsupported) -> slot+1 or 0."
   (let ((cv (gensym "CTX")) (pv (gensym "P")) (gv (gensym "G")) (uv (gensym "U")) (pc (gensym "PC"))
         (av (gensym "ADDR")) (kv (gensym "KEY")) (hb (gensym "HB")) (ca (gensym "CA"))
         (vk (gensym "VK")) (cube (gensym "CUBE")) (fl (gensym "FL")) (sl (gensym "SLOT"))
         (h (gensym "H")) (r (gensym "R")))
     `(block vkgfx-ctex
-       (let* ((,cv ,ctx) (,pv ,p) (,gv ,g) (,uv ,u) (,pc (vgx-pc ,cv)) (,av ,addr) (,kv ,key)
+       (let* ((,cv *vkgfx*) (,pv ,p) (,gv ,g) (,uv ,u) (,pc (vgx-pc ,cv)) (,av ,addr) (,kv ,key)
               (,hb ,hash-bytes) (,ca ,clut-addr) (,vk 0) (,cube nil) (,fl 0))
          (declare (type vkgfx ,cv) (type present ,pv) (type gfx ,gv) (type u8 ,uv) (type pair-cache ,pc)
                   (type u32 ,av ,hb ,ca ,vk ,fl) (type u64 ,kv))
@@ -976,17 +859,16 @@
                  ,fl (logior (if ,cube 1 0) (if (= (vk-srgb-format ,vk) 0) 0 4)))
            (when (= ,vk 0) (return-from vkgfx-ctex 0)))))))
 
-(defmacro present-vkgfx-prepare-masked-textures ((ctx p g mask nunits u-var &key (color-only-rtt nil) (allow-cube nil))
-                                                 derive-form tex-image-form)
-  "Prepare every unit U in MASK (< NUNITS) into CTX's pair-cache -> MASK."
-  (let ((cv (gensym "CTX")) (pv (gensym "P")) (gv (gensym "G")) (mv (gensym "MASK")))
-    `(let ((,cv ,ctx) (,pv ,p) (,gv ,g) (,mv ,mask))
-       (declare (type vkgfx ,cv) (type present ,pv) (type gfx ,gv) (type u32 ,mv))
+(defmacro present-replay-prepare-masked-textures ((p g mask nunits u-var) derive-form tex-image-form)
+  "Prepare every unit U in MASK (< NUNITS) into the pair cache (2D or cube, a colour target sampled in place) -> MASK."
+  (let ((pv (gensym "P")) (gv (gensym "G")) (mv (gensym "MASK")))
+    `(let ((,pv ,p) (,gv ,g) (,mv ,mask))
+       (declare (type present ,pv) (type gfx ,gv) (type u32 ,mv))
        (dotimes (,u-var ,nunits ,mv)
          (when (logbitp ,u-var ,mv)
            ,derive-form
-           (pair-prepare-sampled-unit ((vgx-pc ,cv) ,pv ,gv ,u-var nil (= (gfx-ref ,gv texture ,u-var enable) 1)
-                                       :color-only-rtt ,color-only-rtt :allow-cube ,allow-cube)
+           (pair-prepare-sampled-unit ((vgx-pc *vkgfx*) ,pv ,gv ,u-var nil (= (gfx-ref ,gv texture ,u-var enable) 1)
+                                       :color-only-rtt t :allow-cube t)
              ,tex-image-form))))))
 
 ;;; ---- rewritten-topology indexed draw, stage-cache UBOs, and generic core:gfx textures -----------
@@ -1585,7 +1467,7 @@
                         0)
                (host-vkp-image-use ,imv 1)
                (return-from vkgfx-utex 1))))
-         (present-vkgfx-tex-finish-upload ,cv ,imv)
+         (present-replay-tex-finish-upload ,imv)
          0))))
 
 (defmacro present-vkgfx-ensure-gfx-texture
@@ -2328,3 +2210,120 @@
 (defun present-replay-async-reset ()
   "Clear all queued/compiling/completed async shader/PSO compile entries and counters."
   (progs-async-reset))
+
+;;; ---- a guest's draws by their neutral names (as mtlgfx.lisp has them on Metal) ------------------------------
+;;; the hooks of core/gfx/drawdata.lisp first
+
+(defmacro present-put32 (at v) `(host-vkp-put32 ,at ,v))
+(defmacro present-put-guest (at ea bytes swap) `(host-vkp-put-guest ,at ,ea ,bytes ,swap))
+(defmacro present-get-guest (ea at bytes swap) `(host-vkp-get-guest ,ea ,at ,bytes ,swap))
+(defmacro present-surface-transform (code) `(vk-format-transform ,code :color))
+
+(defun present-data-begin (p) (declare (type present p)) (present-reserve-gcn-data p))
+(defun present-data-bind (p at) (declare (type present p) (type u32 at) (ignore p)) (host-vkp-bind-gcn at) nil)
+
+(defun present-stream-format (code) (declare (type u32 code)) (vk-format-of code :vertex))
+
+(defun present-stream-begin (pg)
+  (declare (type gfx pg))
+  (present-reset-vertex-input pg)
+  (dotimes (i 16) (setf (aref (pc-vb-offsets (vgx-pc *vkgfx*)) i) 0))
+  nil)
+
+(defun present-stream-stage (p code base n stride gbytes)
+  "N elements of format CODE, STRIDE apart from BASE, into the upload space -> offset, or #xFFFFFFFF"
+  (declare (type present p) (type u32 code base n stride gbytes))
+  (let ((c (vgx-pc *vkgfx*)) (hbytes (vk-format-host-bytes code :vertex)))
+    (declare (type pair-cache c) (type u32 hbytes))
+    (pair-upload-vertex-stream (c p code base n stride gbytes hbytes :v-var v :at-var at)
+      :packed-form (host-vkp-put-guest at base (* n gbytes) (vk-format-transform code :vertex))
+      :element-form (present-vk-convert-le :vertex code (wrap 32 (+ base (* v stride))) (+ at (* v hbytes))
+                                           1 gbytes hbytes))))
+
+(defun present-stream-bind (pg loc at code stride instanced)
+  (declare (type gfx pg) (type u8 loc instanced) (type u32 at code stride))
+  (setf (aref (pc-vb-offsets (vgx-pc *vkgfx*)) loc) at)
+  (pair-vertex-binding-set pg loc loc (vk-format-of code :vertex) (if (= stride 0) 0 (vk-format-host-bytes code :vertex)) 0
+                           (if (= instanced 1) (gfx-code input-rate instance) (gfx-code input-rate vertex)))
+  nil)
+
+(defun present-stream-end (pg)
+  (declare (type gfx pg))
+  (setf (gfx-ref pg vertex-binding count) 16 (pc-vb-count (vgx-pc *vkgfx*)) 16)
+  nil)
+
+(defmacro present-replay-iface () "the SHADE-IFACE a program's translation fills in" `isel:*gs-iface*)
+
+;; a texture layout's element function on the GPU: FORM and the LAYOUTS it calls as SX expanders, and the detile shader's
+;; body over them (detile.lisp's block; words 7 the mode, 8 log2 of an element's bytes, 9 the palette's first word, 10 0
+;; plain, 1 8 bit indices, 2 4 bit indices, 11 the pitch in elements, 12 log2 of the smaller side, 13 the tiles across)
+(defmacro present-replay-define-detile ((x y mode pitch log2 tiles) form &key layouts)
+  `(progn
+     (define-present-detile-elem-body (,x ,y ,mode ,pitch ,log2 ,tiles) ,form :layouts ,layouts)
+     (defun present-detile-pipe (p)
+       (declare (type present p))
+       (let ((c *vkgfx*))
+         (when (= (vgx-detile-pipe c) 0)
+           (detile-begin) (present-detile-body)
+           (setf (vgx-detile-pipe c) (detile-pipeline-of p)))
+         (vgx-detile-pipe c)))
+     (defun present-replay-upload-tex-paletted (p base pal-addr entries pcols prows mode pitch w h image level layer min-log2)
+       "upload and detile a 4/8-bit paletted texture level on the GPU into IMAGE -> 0 ok, 1 full, 2 fail"
+       (declare (type present p) (type u32 base pal-addr entries pcols prows mode pitch w h image level layer min-log2))
+       (let* ((at (logand (+ (pr-upload p) 255) (lognot 255)))
+              (p4 (= entries 16))
+              (src-bytes (if (= mode 2) (* pitch h) (if p4 (floor (+ (* pcols prows) 1) 2) (* pcols prows))))
+              (src 16) (pal (+ src (* 4 (floor (+ src-bytes 15) 16)))) (dst (+ pal entries)) (end (+ dst (* w h))))
+         (declare (type u32 at src-bytes src pal dst end))
+         (unless (detile-block-room-p p at (* 4 end)) (return-from present-replay-upload-tex-paletted 1))
+         (host-vkp-put-guest (+ at (* 4 src)) base src-bytes 0)
+         (host-vkp-put-guest (+ at (* 4 pal)) pal-addr (* 4 entries) 0)
+         (let ((r (detile-dispatch-to-image p (present-detile-pipe p) at (* w h) src dst w h mode 0 pal (if p4 2 1)
+                                            (if (= mode 2) (if p4 (* 2 pitch) pitch) w) min-log2 (floor (+ w 31) 32)
+                                            end image level layer w h)))
+           (when (= r 0) (setf (vgx-tex-dispatches *vkgfx*) (+ (vgx-tex-dispatches *vkgfx*) 1)))
+           r)))
+     (defun present-replay-upload-tex-detile (p code base gbytes pcols prows cols rows mode w h image level layer min-log2)
+       "convert and detile a tiled/swizzled texture level on the GPU into IMAGE -> 0 ok, 1 full, 2 fail"
+       (declare (type present p) (type u32 code base gbytes pcols prows cols rows mode w h image level layer min-log2))
+       (let* ((hbytes (vk-format-host-bytes code :texture)) (eshift 0)
+              (at (logand (+ (pr-upload p) 255) (lognot 255)))
+              (out-bytes (* cols rows hbytes)))
+         (declare (type u32 hbytes eshift at out-bytes))
+         (loop while (> (ash 1 eshift) 0) do (when (= (ash 1 eshift) hbytes) (return)) (setq eshift (+ eshift 1)) (when (>= eshift 8) (return-from present-replay-upload-tex-detile 2)))
+         (let* ((src 16) (src-words (floor (+ (* pcols prows hbytes) 15) 16)) (dst (+ src (* 4 src-words)))
+                (out-words (floor (+ out-bytes 3) 4)) (end (+ dst (* 4 (floor (+ out-words 3) 4)))))
+           (declare (type u32 src src-words dst out-words end))
+           (unless (detile-block-room-p p at (* 4 end)) (return-from present-replay-upload-tex-detile 1))
+           (present-vk-convert-le :texture code base (+ at (* 4 src)) (* pcols prows) gbytes hbytes)
+           (let ((r (detile-dispatch-to-image p (present-detile-pipe p) at out-words src dst cols rows mode eshift 0 0 cols min-log2
+                                              (floor (+ cols 31) 32) end image level layer w h)))
+             (when (= r 0) (setf (vgx-tex-dispatches *vkgfx*) (+ (vgx-tex-dispatches *vkgfx*) 1)))
+             r))))))
+
+(defmacro present-replay-draw-vb ((g p-var pg-var &rest keys &key (want-read-form 0) &allow-other-keys) &rest none)
+  "one indexed draw of core:gfx state G, whose vertices PRESENT-REPLAY-UPLOAD-VERTICES bound -> nil"
+  (declare (ignore none))
+  `(present-vkgfx-draw-vb (*vkgfx* ,g ,p-var ,pg-var :vp-flip t :use-pair-vbs t :read-barrier-p t
+                           :color-view-form (if (= ,want-read-form 1) (present-vkgfx-pass-color-view ,p-var) 0) ,@keys)))
+
+(defun present-replay-surface-format (code) (declare (type u32 code)) (present-surface-vk-format code))
+
+(defmacro present-replay-with-image-upload ((p at image w h bytes) &body body)
+  `(present-with-image-upload (,p ,at ,image 0 0 ,w ,h ,bytes) ,@body))
+
+(defun present-replay-read-back (p image w h texel)
+  "IMAGE's W x H texels of TEXEL bytes read back, the GPU's work done -> their offset, or #xFFFFFFFF"
+  (declare (type present p) (type u32 image w h texel))
+  (if (= (present-read-image-wait p image w h texel) 0) 0 #xFFFFFFFF))
+
+(defun present-replay-draws () (vgx-draws *vkgfx*))
+(defun present-replay-skips () (vgx-skips *vkgfx*))
+(defun present-replay-why-count (why) (declare (type u32 why)) (aref (vgx-why-count *vkgfx*) why))
+(defun present-replay-tex-stat (which)
+  "textures: 0 held, 1 uploads, 2 of them by a compute shader, 3 hits, 4 render targets sampled, 5 with no room,
+   6 not made"
+  (declare (type u32 which))
+  (let ((c (vgx-pc *vkgfx*)))
+    (case which (0 (pc-tex-count c)) (1 (pc-tex-uploads c)) (2 (vgx-tex-dispatches *vkgfx*)) (3 (pc-tex-hits c))
+      (4 (pc-tex-rtt c)) (5 (pc-tex-full c)) (otherwise (pc-tex-failed c)))))

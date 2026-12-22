@@ -308,6 +308,9 @@ endif()
 # grvairpl.lisp right after grvair.lisp); air.lisp is AIR's host layer, loaded with the GPU ISAs above
 if(XSPE_GPU STREQUAL "mtl")
     list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/grvair.lisp ${XSPE_ISEL_GRVXL})
+    if("usse" IN_LIST XSPE_GUESTS)
+        list(APPEND XSPE_LISP ${XSPE_PRESENT_MTL_GFX} ${XSPE_ISEL_USSEGRV})
+    endif()
 endif()
 # on Vulkan (XSPE_GPU=vk) when nvgpu (SM53/SM86) is present, shader translators route through core:grv -> grvspv.lisp
 # (cmake/kit.cmake inserts grvspvpl.lisp right after grvspv.lisp)

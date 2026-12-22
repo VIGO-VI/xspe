@@ -148,6 +148,7 @@ foreach(_grv_spec
         "grvadreno;define-grvadreno-plans;:adreno"
         "grvi915;define-grv-host-plans;:i915"
         "grvdxil;define-grvdxil-plans;:dxil"
+        "grvair;define-grvair-plans;:air"
         "grvdxbc;define-grvdxbc-plans;:dxbc"
         "grvcuda;define-grvcuda-plans;:cuda")
     list(GET _grv_spec 0 _grv_name)

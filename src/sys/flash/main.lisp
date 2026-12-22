@@ -27,16 +27,23 @@
 
 (defun present-frame ()
   "show the rendered picture through the presenter, if it is open"
-  (when (and (= *fb-ok* 1)
-             (= (present:present-picture *fb-w* *fb-h*) 1))
-    (dotimes (i (* *fb-w* *fb-h*))
-      (let ((c (mem-read 32 (+ *fb-ea* (* i 4)))))
-        (declare (type u32 c))
-        ;; the picture wants R in the low byte, the buffer keeps #xAARRGGBB
-        (present:present-picture-put i (logior (logand c #xFF00FF00)
-                                              (ash (logand c #xFF) 16)
-                                              (logand (ash c -16) #xFF)))))
-    (present:present-show)))
+  (when (= *fb-ok* 1)
+    (let ((r (present:present-picture *fb-w* *fb-h*)))
+      (declare (type u32 r))
+      (when (>= *fmt-verbose* 1)
+        (host-write-string "flash: picture ") (host-write-udec r)
+        (host-write-string " ") (host-write-udec *fb-w*)
+        (host-write-string "x") (host-write-udec *fb-h*)
+        (host-newline))
+      (when (= r 1)
+        (dotimes (i (* *fb-w* *fb-h*))
+          (let ((c (mem-read 32 (+ *fb-ea* (* i 4)))))
+            (declare (type u32 c))
+            ;; the picture wants R in the low byte, the buffer keeps #xAARRGGBB
+            (present:present-picture-put i (logior (logand c #xFF00FF00)
+                                                  (ash (logand c #xFF) 16)
+                                                  (logand (ash c -16) #xFF)))))
+        (present:present-show)))))
 
 (defun machine-peek (address) (declare (type u32 address)) (mem-read 32 address))
 

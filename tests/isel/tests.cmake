@@ -2054,7 +2054,7 @@ add_test(NAME isel_grvval
         -DCTIL_OPTS=@${xspe_ctil_optdir}/isel_grvval.rsp ${XSPE_CC_ARG}
         "-DLISP=${grvair_lisp}" -DGEN=${CMAKE_CURRENT_LIST_DIR}/grvgfx.lisp
         "-DMODULES=vertex=vs_main=vertex;fragment=fs_main=fragment;fragment-samples=fs_main=fragment;compute=cs_main=kernel"
-        "-DEXPECT=vertex=air\\.vertex,fragment=air\\.fragment,fragment-samples=air\\.sample_cube_grad,compute=air\\.kernel"
+        "-DEXPECT=vertex=air\\.vertex,fragment=air\\.fragment,fragment-samples=air\\.sample_texture_cube_grad,compute=air\\.kernel"
         -DTESTSRC=${PROJECT_SOURCE_DIR}/tests/isa/air/airval.m
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/isel_grvval
         -DLIVE=${isel_airval_live} -DRUN_SPECS=ON "-DRUN_OK=air val ok"

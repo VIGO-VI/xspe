@@ -1,14 +1,15 @@
-swf: v9 FWS frames 2 fps 24 tags 12 AVM1
+swf: v9 FWS frames 2 fps 24 tags 16 AVM1
 flash: stage 100x100 frames 2
-stage 100x100 chars 3
-movie 0 frame 1 entries 3
+stage 100x100 chars 5
+movie 0 frame 1 entries 4
   depth 1 char 1 child 65535 mat 65536 65536 0 0
   depth 2 char 2 child 1 mat 65536 65536 0 0
   depth 3 char 3 child 65535 mat 65536 65536 100 100
+  depth 4 char 6 child 65535 mat 65536 65536 500 500
 movie 1 frame 1 entries 1
   depth 1 char 1 child 65535 mat 65536 65536 0 0
-picture 100x100 hash 02FB0344E3C323EF at 25,25 FFFF0000 at 0,0 FFFFFFFF red 2501 bmp FFFF0000FF00FF00FF0000FFFFFFFFFF
+picture 100x100 hash 02FADC581CB211ED at 25,25 FF0000FF at 0,0 FFFFFFFF red 1825 blue 677 at 30,30 FF0000FF bmp FFFF0000FF00FF00FF0000FFFFFFFFFF
 movie 0 frame 2 entries 0
 movie 1 frame 1 entries 0
-picture 100x100 hash 02FB0407FD04FBF8 at 25,25 FFFFFFFF at 0,0 FFFFFFFF red 0 bmp FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF
+picture 100x100 hash 02FB0407FD04FBF8 at 25,25 FFFFFFFF at 0,0 FFFFFFFF red 0 blue 0 at 30,30 FFFFFFFF bmp FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF
 [exit 0]

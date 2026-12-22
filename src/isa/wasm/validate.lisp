@@ -24,6 +24,8 @@
     (vunreach (make-array 256 :element-type 'u32 :initial-element 0)))
 
   (defvar *vs* (make-wasm-valid) "the validator's own state, not the machine's")
+  (defvar *vmod* 0 "the module's bytes' guest base, for the validator")
+  (defvar *vtypes* 0 "the type section's entries' base in the index space")
 
   (defun vfail (cpu) (setf (wasm-valid-verr *vs*) 1) nil)
 
@@ -50,21 +52,26 @@
                      (vfail cpu))
                    v))))))
 
+  (defun vbt-entry (bt)
+    "the type entry of block type BT in the index space"
+    (+ *vtypes* (* wmod-type-size (wrap 8 bt))))
+
   (defun vbt-params (cpu bt)
-    (if (>= bt 0) (aref (wasm-tparam cpu) (wrap 8 bt)) 0))
+    (declare (ignore cpu))
+    (if (>= bt 0) (mem-read 32 (vbt-entry bt)) 0))
 
   (defun vbt-results (cpu bt)
-    (if (>= bt 0)
-        (aref (wasm-tresult cpu) (wrap 8 bt))
-        (if (= bt -64) 0 1)))
+    (declare (ignore cpu))
+    (if (>= bt 0) (mem-read 32 (+ (vbt-entry bt) 8)) (if (= bt -64) 0 1)))
 
   (defun vbt-param (cpu bt k)
-    (aref (wasm-tv cpu) (+ (aref (wasm-tbase cpu) (wrap 8 bt)) k)))
+    (declare (ignore cpu))
+    (mem-read 8 (+ *vmod* (mem-read 32 (+ (vbt-entry bt) 4)) k)))
 
   (defun vbt-result (cpu bt k)
+    (declare (ignore cpu))
     (if (>= bt 0)
-        (aref (wasm-tv cpu) (+ (aref (wasm-tbase cpu) (wrap 8 bt))
-                              (aref (wasm-tparam cpu) (wrap 8 bt)) k))
+        (mem-read 8 (+ *vmod* (mem-read 32 (+ (vbt-entry bt) 12)) k))
         (logand bt #x7F)))
 
   (defun vctrl-push (cpu kind bt)

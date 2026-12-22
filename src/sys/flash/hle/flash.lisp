@@ -133,7 +133,8 @@
     (declare (type u32 o))
     (when (/= o 0)
       (mov-prop-set-int cpu o "_currentframe" (aref *mv-frame* mid))
-      (mov-prop-set-int cpu o "_framesloaded" (aref *mv-frame* mid)))))
+      ;; the whole SWF is in memory: every frame is loaded
+      (mov-prop-set-int cpu o "_framesloaded" (aref *mv-total* mid)))))
 
 (defmacro mov-name-is (name s)
   "true if the string record NAME holds the literal S"

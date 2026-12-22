@@ -1437,6 +1437,12 @@ else()
     set(xspe_ps3_tests)
     set(xspe_ps3_late_tests)
 endif()
+# the Flash machine's own (src/sys/flash)
+if(XSPE_MACHINE STREQUAL "flash")
+    set(xspe_flash_tests sys/flash)
+else()
+    set(xspe_flash_tests)
+endif()
 # the A64 files of each model (src/isa/arm/a64/files.cmake, XSPE_A64_MODEL): a test names the model it is
 # written for, el0 (a Switch program under Horizon's HLE, the x86-64 pair), a78c (a Switch 2 program: the
 # features after ARMv8.0) or a57, whichever the build selects
@@ -1534,6 +1540,7 @@ foreach(area
         ${xspe_test_areas}
         ${xspe_present_tests}
         ${xspe_ps3_tests}
+        ${xspe_flash_tests}
         isel
         grv
         rec

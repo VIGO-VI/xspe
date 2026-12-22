@@ -4,7 +4,8 @@ Package `SYS.FLASH` (uses `CL`, `CORE`, `LIB`). Loads SWF containers (`FWS` unco
 
 | File | Contents |
 | --- | --- |
-| `link.lisp` | SWF loading, `CWS` inflation, ABC parsing, AVM1/AVM2 initial frame setup, HLE hooks. |
+| `link.lisp` | SWF loading, `CWS`/`ZWS` inflation, ABC parsing, AVM1/AVM2 initial frame setup, HLE hooks. |
+| `movie.lisp` | SWF movies: the character dictionary, the depth-ordered display list and the timeline of the root and of each placed sprite. |
 | `rt.lisp` | Multiname/global resolution, native call dispatch, `rt-slice`, `rt-run`, `rt-report`. |
 | `main.lisp` | Machine entry for `kit` (`-DXSPE_MACHINE=flash`). |
 | `hle/flash.lisp` | Core builtins (`trace`, `Math`) in `hle` mode. |

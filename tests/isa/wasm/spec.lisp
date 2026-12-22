@@ -52,7 +52,7 @@
       :many
       (let ((fa (wasm-func-addr *spec-inst* f)))
         (if (= fa 0) +wr-bad-call+
-            (progn (wr-switch *wr-cpu* *spec-inst*) (wasm-call fa (spec-args args))))))
+            (progn (wr-switch *wr-cpu* *spec-inst*) (wasm-call fa (spec-args args)))))))
 
 (defun spec-width (ty)
   (cond ((eq ty :i32) #xFFFFFFFF) ((eq ty :v128) (ones 128)) (t (ones 64))))

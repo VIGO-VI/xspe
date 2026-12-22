@@ -52,4 +52,4 @@
     #:mtl-emit-render-pipeline #:mtl-emit-depth-stencil
     #:mtl-emit-library #:mtl-emit-residency-set
     #:mtl-address-mode #:mtl-border-color #:mtl-filter
-    #:mtl-emit-sampler #:mtl-emit-texture-view #:mtl-emit-argument-table #:mtl-emit-argument-table-entries))
+    #:mtl-emit-sampler #:mtl-emit-texture-view #:mtl-emit-argument-table #:mtl-emit-argument-table-entry #:mtl-emit-argument-table-entries))

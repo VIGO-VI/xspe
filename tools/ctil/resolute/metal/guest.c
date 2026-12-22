@@ -11,6 +11,7 @@
 #include "metal.h"
 #include "swapcopy.h"
 #include "unix.h"
+#include "guestput.h"
 
 /* 1 when guest memory is one flat host mapping with no software alias page table: its pages are contiguous
    and cannot move independently, so a Metal buffer may import a range where it is */
@@ -171,4 +172,28 @@ void CTIL_N(host_mtlp_get_guest_rect)(uint32_t ea, uint32_t offset, uint32_t row
 	}
 	for (y = 0; y < height; y++)
 		get_guest((uint32_t)(ea + (uint64_t)y * dst_pitch), offset + y * row_bytes, row_bytes, swap);
+}
+
+/* BYTES of the upload buffer at OFFSET, or NULL when they do not fit */
+static uint8_t *up_at(uint32_t offset, uint32_t bytes)
+{
+	uint8_t *p = (uint8_t *)(uintptr_t)CTIL_N(host_mtlp_upload_ptr)();
+	return p && (uint64_t)offset + bytes <= CTIL_N(host_mtlp_upload_size)() ? p + offset : NULL;
+}
+
+uint32_t CTIL_N(host_mtlp_put_indices)(uint32_t offset, uint32_t ea, uint32_t count, uint32_t wide, uint32_t restart,
+	uint32_t restart_index)
+{
+	return guest_put_indices(up_at, offset, ea, count, wide, restart, restart_index);
+}
+
+int32_t CTIL_N(host_mtlp_put_quad_indices)(uint32_t offset, uint32_t quad_count, uint32_t first)
+{
+	return guest_put_quad_indices(up_at, offset, quad_count, first);
+}
+
+void CTIL_N(host_mtlp_put_guest_strided)(uint32_t offset, uint32_t ea, uint32_t count, uint32_t stride, uint32_t bytes,
+	uint32_t step, uint32_t swap)
+{
+	guest_put_strided(up_at, offset, ea, count, stride, bytes, step, swap);
 }

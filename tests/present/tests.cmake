@@ -1048,6 +1048,30 @@ if(APPLE AND xspe_mtl_probe_ok)
     set_tests_properties(present_mtl_cleargpu PROPERTIES LABELS golden RUN_SERIAL TRUE)
 endif()
 
+# the RSX's frames above on the Metal presenter (src/present/mtlgfx.lisp): the same programs, the same pixels, so the
+# same golden files as on Vulkan
+if(present_rsx AND APPLE AND xspe_mtl_probe_ok)
+    set(present_rsx_mtl_lisp ${XSPE_CORE} ${XSPE_LIB} ${XSPE_RSX} ${XSPE_AIR} ${XSPE_MTL} ${XSPE_PRESENT_MTL}
+        ${XSPE_ISEL_CORE} ${XSPE_ISEL_AIR} ${XSPE_CORE_FMODEL_UNSAFE} ${XSPE_ISEL_GRV}
+        ${PROJECT_SOURCE_DIR}/src/isel/grvair.lisp ${CMAKE_CURRENT_BINARY_DIR}/grvairpl_unsafe.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/rsxgrv.lisp ${XSPE_PRESENT_MTL_REPLAY}
+        ${PROJECT_SOURCE_DIR}/src/sys/ps3/present.lisp)
+    # frame.lisp's golden file is gpu.out; Metal's presenter has no layered targets, so targetevict.lisp's has a line less
+    set(present_frame_mtl_out ${present_t}/gpu.out)
+    set(present_targetevict_mtl_out ${XSPE_GOLDEN_DIR}/present_targetevict_mtlgpu.out)
+    foreach(t rsxstate frame rttreuse cpuflip targetevict cubetarget texatlas consts indices)
+        if(NOT present_${t}_mtl_out)
+            set(present_${t}_mtl_out ${XSPE_GOLDEN_DIR}/present_${t}gpu.out)
+        endif()
+        add_test(NAME present_${t}_mtlgpu
+            COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} -DCTIL_OPTS=@${xspe_ctil_optdir}/present_${t}_mtlgpu.rsp -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
+                -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute "-DINPUT=${present_rsx_mtl_lisp};${present_t}/${t}.lisp"
+                -DEXPECTED=${present_${t}_mtl_out} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/present_${t}_mtlgpu
+                -P ${present_t}/mtlgpu.cmake)
+        set_tests_properties(present_${t}_mtlgpu PROPERTIES RUN_SERIAL TRUE)
+    endforeach()
+endif()
+
 # PS2 GS shaders (src/isel/guest-gs.lisp) built as grv graphs through sxgrv.lisp and run on grvrun against the CPU GS reference (no GPU needed)
 xspe_eval_test(present_gsgrv ${XSPE_CORE} ${XSPE_GS} ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${XSPE_ISEL_GRV}
     ${PROJECT_SOURCE_DIR}/src/isel/grvrun.lisp ${PROJECT_SOURCE_DIR}/src/present/swpkg.lisp

@@ -160,6 +160,15 @@ set(XSPE_PRESENT_MTL
     ${CMAKE_CURRENT_LIST_DIR}/mtlplan.lisp
     ${CMAKE_CURRENT_LIST_DIR}/mtlframe.lisp
     ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/texcache.lisp)
+# the shared draw replay on Metal (XSPE_PRESENT_REPLAY), its stages through src/isel/grvair.lisp
+set(XSPE_PRESENT_MTL_REPLAY
+    ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/progs.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/input.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/mtlhook.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/pairtab.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/mtlgfx.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/prims.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/replay.lisp)
 # on direct NVIDIA D3DKMT (XSPE_GPU=d3dkmt_nv): NVIDIA WDDM adapter via tools/ctil/resolute/{d3dkmt,d3dkmt_nv}
 # and src/hostisa/d3dkmt/{wddm,nv}.lisp, pictures shown on the platform's screen (vdhosts.lisp)
 set(XSPE_PRESENT_D3DKMT_NV
@@ -224,18 +233,24 @@ endif()
 #                              PRESENT-GRV-FP-*: am3d.lisp, a8raster.lisp); the CPU's lanes are XSPE_GRVX64's (src/isel)
 #   XSPE_PRESENT_CLEARS_ONLY   the neutral interface's clears and pictures, no draw run (PRESENT-CLEAR, PRESENT-SKIP)
 #   XSPE_PRESENT_GUEST_MEMORY  the GPU writes the machine's surfaces where the guest has them (PRESENT-GUEST-*)
+#   XSPE_PRESENT_REPLAY        the files of the draw replay (PRESENT-REPLAY-*) that the pair appends before its own, as
+#                              the host's grv compiler (src/isel) loads after this area; empty where they are loaded
 set(XSPE_PRESENT_SWRASTER OFF)
 set(XSPE_PRESENT_GRV_FP OFF)
 set(XSPE_PRESENT_CLEARS_ONLY OFF)
 set(XSPE_PRESENT_GUEST_MEMORY OFF)
+set(XSPE_PRESENT_REPLAY)
 if(XSPE_GPU MATCHES "^(sw|amdgpu|adreno|i915)$")
     set(XSPE_PRESENT_SWRASTER ON)
 endif()
 if(XSPE_GPU MATCHES "^(amdgpu|adreno)$" OR (XSPE_GPU STREQUAL "i915" AND XSPE_I915_GEN EQUAL 90))
     set(XSPE_PRESENT_GRV_FP ON)
 endif()
-if(XSPE_GPU MATCHES "^(mtl|d3dkmt_nv|nvrm)$")
+if(XSPE_GPU MATCHES "^(d3dkmt_nv|nvrm)$")
     set(XSPE_PRESENT_CLEARS_ONLY ON)
+endif()
+if(XSPE_GPU STREQUAL "mtl")
+    set(XSPE_PRESENT_REPLAY ${XSPE_PRESENT_MTL_REPLAY})
 endif()
 if(XSPE_GPU STREQUAL "adreno")
     set(XSPE_PRESENT_GUEST_MEMORY ON)

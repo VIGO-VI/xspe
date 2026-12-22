@@ -868,9 +868,9 @@
 (defun ais-set-target (sh ins k block)
   "set target K of branch INS (0: a br's block, or a condbr's true; 1: a condbr's false) to BLOCK"
   (declare (type air-shader sh) (type u32 ins k block))
-  (ecase k
-    (0 (setf (aref (ash-inst-a0 sh) ins) block))
-    (1 (setf (aref (ash-inst-a1 sh) ins) block)))
+  (if (= k 0)
+      (setf (aref (ash-inst-a0 sh) ins) block)
+      (setf (aref (ash-inst-a1 sh) ins) block))
   nil)
 
 (defun ais-phi (sh ty v0 b0 v1 b1)

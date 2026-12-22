@@ -92,6 +92,10 @@ uint32_t CTIL_N(host_mtlp_image_memoryless)(uint32_t width, uint32_t height, uin
 uint32_t CTIL_N(host_mtlp_texture)(uint32_t width, uint32_t height, uint32_t depth, uint32_t layers, uint32_t levels,
 	uint32_t format, uint32_t flags);
 uint64_t CTIL_N(host_mtlp_image_handle)(uint32_t image);
+uint32_t CTIL_N(host_mtlp_image_gen)(uint32_t image);
+uint32_t CTIL_N(host_mtlp_image_format)(uint32_t image);
+uint32_t CTIL_N(host_mtlp_image_copy)(uint32_t src, uint32_t dst, uint32_t level, uint32_t layer, uint32_t width,
+	uint32_t height);
 void CTIL_N(host_mtlp_image_free)(uint32_t image);
 void CTIL_N(host_mtlp_texture_copy)(uint32_t image, uint32_t level, uint32_t layer, uint32_t width, uint32_t height,
 	uint32_t depth, uint32_t row_bytes, uint32_t offset);
@@ -112,6 +116,11 @@ void CTIL_N(host_mtlp_put32)(uint32_t offset, uint32_t value);
 uint32_t CTIL_N(host_mtlp_get)(uint32_t offset, uint32_t bytes);
 void CTIL_N(host_mtlp_put_constants)(uint32_t offset, const uint32_t *words, uint32_t bytes);
 void CTIL_N(host_mtlp_put_guest)(uint32_t offset, uint32_t ea, uint32_t bytes, uint32_t swap);
+uint32_t CTIL_N(host_mtlp_put_indices)(uint32_t offset, uint32_t ea, uint32_t count, uint32_t wide, uint32_t restart,
+	uint32_t restart_index);
+int32_t CTIL_N(host_mtlp_put_quad_indices)(uint32_t offset, uint32_t quad_count, uint32_t first);
+void CTIL_N(host_mtlp_put_guest_strided)(uint32_t offset, uint32_t ea, uint32_t count, uint32_t stride, uint32_t bytes,
+	uint32_t step, uint32_t swap);
 void CTIL_N(host_mtlp_get_guest_rect)(uint32_t ea, uint32_t offset, uint32_t row_bytes, uint32_t height,
 	uint32_t dst_pitch, uint32_t swap);
 uint64_t CTIL_N(host_mtlp_library_function)(uint64_t lib, const char *name);

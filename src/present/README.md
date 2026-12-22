@@ -6,8 +6,9 @@ vdhosts.lisp, vdframe.lisp and vdraster.lisp: src/isa/voodoo/README.md,
 dx12hosts.lisp, dx12shader.lisp and dx12frame.lisp. On Metal 4,
 `-DXSPE_GPU=mtl`, it is
 mtlpkg.lisp, mtlhosts.lisp, mtlshade.lisp, state.lisp, mtlstate.lisp, common.lisp,
-mtlplan.lisp and mtlframe.lisp. On the CPU, `-DXSPE_GPU=sw`, it is swpkg.lisp, vdhosts.lisp,
-swframe.lisp, swshade.lisp and swraster.lisp: "On the CPU" below. On an Adreno,
+mtlplan.lisp and mtlframe.lisp, and for a machine that draws through the
+shared replay (`XSPE_PRESENT_REPLAY`: the PS3) mtlhook.lisp and mtlgfx.lisp.
+On the CPU, `-DXSPE_GPU=sw`, it is swpkg.lisp, vdhosts.lisp, swframe.lisp, swshade.lisp and swraster.lisp: "On the CPU" below. On an Adreno,
 `-DXSPE_GPU=adreno`, the same with a8hosts.lisp in vdhosts.lisp's place: the
 pictures through KGSL, src/isa/adreno/README.md, "The Adreno screen".)
 
@@ -35,6 +36,7 @@ areas, before `src/isel` (whose pairs use it).
 | `common.lisp` | backend-neutral presenter core shared across GPU hosts (`present-mix`, `present-texture-hash`, `present-sampler-key`, `define-present-key-fn`, `define-present-sampler-key`, `present-copy-gfx`, `define-present-format-names`, `present-surface-name`, upload chunk tracking, target/pipeline cache lookup and eviction, `present-fit-rect`, `present-align`, `present-skip`, `present-note-no-format`, `present-texture-name`, `present-texture-no-format`, `present-texture-decoded`, `present-format-why`) |
 | `frame.lisp` | the Vulkan presenter: frames, renderings to the state's targets, clears, pipelines (`present-pass`, `present-clear`, `present-pipeline`, `present-frame-end`); `present-gpu-open`/`-close`, which a GPU's pair defines again |
 | `mtlpkg.lisp`, `mtlhosts.lisp`, `mtlshade.lisp`, `mtlstate.lisp`, `mtlplan.lisp`, `mtlframe.lisp` | the Metal 4 presenter (`XSPE_GPU=mtl`) over `ISA.MTL`, binary AIR 2.9 (`ISA.AIR`), and `tools/ctil/resolute/metal`, sharing `state.lisp`, `common.lisp`, and `texcache.lisp`; `mtlplan.lisp` declares the `:mtl` buffer plan for guest-memory import in place (`guest-up`, class `:guest-import`, with the host's flat/pinned fact) and routes the guest-address helpers through its chosen branch and declared limit and alignment |
+| `mtlhook.lisp`, `mtlgfx.lisp` | the shared draw replay (`src/core/gfx/replay.lisp`) on Metal: the `rh-*` macros as Metal's calls, and what takes more than one: stage functions from `grv` graphs (`src/isel/grvair.lisp`), the argument tables, a draw's commit, read-back. "On Metal" below |
 | `picture.lisp` | pictures a machine makes itself (a display area read on the CPU), uploaded and shown (`present-picture`, `present-show`) |
 | `sxgrv.lisp` | integer shader expressions (`sx`, `define-sx`, `define-sx-params`, `deflane`): builds shader forms as `core:grv` RVSDG nodes (`src/core/grv.lisp`), lowered to SPIR-V by `grvspv.lisp` on Vulkan and to native shaders on raw GPU / CPU hosts (`amdgpu`, `i915`, `sw`, `adreno`) |
 | `texcache.lisp` | the generic texture cache, for every GPU and both hosts: entries by key (address, format, size, levels, layout, tile mode, pitch), a fixed bound of 256 taken over in turn, and page buckets whose write serials make an entry invalid, skipping bumps on unread buckets (`texcache-find`, `-uploaded`, `-wrote`, `-range-now`) |
@@ -179,8 +181,19 @@ device (default: the first discrete GPU).
   Topologies: quad strips draw as triangle strips, polygons as fans, line
   loops as line strips. A draw whose flat colours the host would take from
   another vertex than the guest does (Vulkan: quads, quad strips and
-  polygons) and quads with a restart index are drawn as the list of their
+  polygons; Metal, whose first vertex always gives it: every one), a fan on
+  Metal, and quads with a restart index are drawn as the list of their lines or
   triangles (`present-replay-prims-p`, `src/core/gfx/prims.lisp`).
+* **On Metal** (`mtlhook.lisp`, `mtlgfx.lisp`). The same replay and the same
+  `src/sys/ps3/present.lisp`. Metal has no state for z in [-w, w]: the vertex
+  stage maps it to [0, w] by its viewport parameters (`sif-clip-z`). A target
+  that a draw samples and draws to is copied first, as a pass's colours are in
+  tile memory. Write-back to guest memory is synchronous in every mode, also
+  where Vulkan defers it. Translated stages are not kept on disk. A format with
+  no Metal format is refused by name. Tests: `present_*_mtlgpu` run the RSX
+  programs of the Vulkan tests against the same golden files, under Metal's API
+  and shader validation; `rsxstate.lisp` (`present_rsxstategpu`,
+  `present_rsxstate_mtlgpu`) has the state that the two hosts differ in.
 
 ### The programs
 

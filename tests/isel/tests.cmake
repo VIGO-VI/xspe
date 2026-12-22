@@ -1955,7 +1955,7 @@ add_test(NAME isel_grvval
     COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches}
         -DCTIL_OPTS=@${xspe_ctil_optdir}/isel_grvval.rsp ${XSPE_CC_ARG}
         "-DLISP=${grvair_lisp}" -DGEN=${CMAKE_CURRENT_LIST_DIR}/grvgfx.lisp
-        "-DMODULES=vertex=vs_main=vertex;fragment=fs_main=fragment;compute=cs_main=kernel"
+        "-DMODULES=vertex=vs_main=vertex;fragment=fs_main=fragment;fragment-samples=fs_main=fragment;compute=cs_main=kernel"
         "-DEXPECT=vertex=air\\.vertex,fragment=air\\.fragment"
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/isel_grvval
         -DLIVE=OFF -DRUN_SPECS=OFF

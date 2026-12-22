@@ -349,6 +349,17 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
         math(EXPR at "${at} + 1")
         list(INSERT kit_lisp ${at} ${kit_grvdxilplans})
     endif()
+    # grv's plans on AIR (src/isel/grvrules.lisp, cmake/grvair.lisp), when grvair.lisp is in the kit
+    list(FIND kit_lisp ${PROJECT_SOURCE_DIR}/src/isel/grvair.lisp at)
+    if(at GREATER_EQUAL 0)
+        set(kit_grvairplans ${XSPE_GEN_DIR}/grvairpl.lisp)
+        xspe_bulk_append_section(kit_bulk_manifest_exact kit_bulk_outs kit_bulk_deps "${kit_grvairplans}"
+            SCRIPT "${PROJECT_SOURCE_DIR}/cmake/grvair.lisp"
+            LOAD ${XSPE_AIR} ${XSPE_ISEL_CORE} ${XSPE_ISEL_AIR} ${XSPE_ISEL_GRV}
+                 ${PROJECT_SOURCE_DIR}/src/isel/grvrules.lisp ${PROJECT_SOURCE_DIR}/src/isel/grvair.lisp)
+        math(EXPR at "${at} + 1")
+        list(INSERT kit_lisp ${at} ${kit_grvairplans})
+    endif()
     # host native AES-CTR kernels (src/core/crypto/plan.lisp, cmake/aesctr.lisp), loaded right before
     # src/core/crypto/aes-modes.lisp so its DEFVARs keep the pre-generated kernel tables
     if(XSPE_AESCTR_PLANS)

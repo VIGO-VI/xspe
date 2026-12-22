@@ -59,7 +59,9 @@
        "icmp.slt" "icmp.sle")
       (:bool (:bool :bool) "and" "or" "xor")
       (:u32 (:bool :u32 :u32) "select")
-      (:f32 (:f32 :f32) "fadd" "fsub" "fmul" "fdiv" "air.fmin" "air.fmax" "air.pow")
+      ;; not air.fmin / air.fmax: the device does not keep core minNum's sign of a zero, so fmin and fmax
+      ;; expand through grvx-minmax instead
+      (:f32 (:f32 :f32) "fadd" "fsub" "fmul" "fdiv" "air.pow")
       (:f32 (:f32 :f32 :f32) "air.fma")
       (:f32 (:f32) "fneg" "air.fabs" "air.floor" "air.ceil" "air.trunc" "air.rint" "air.sqrt" "air.rsqrt" "air.exp2"
        "air.log2" "air.sin" "air.cos")

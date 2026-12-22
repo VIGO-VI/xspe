@@ -238,6 +238,7 @@ set(XSPE_CORE_GRV
     ${CMAKE_CURRENT_LIST_DIR}/core/grv.lisp
     ${CMAKE_CURRENT_LIST_DIR}/core/grvexp.lisp
     ${CMAKE_CURRENT_LIST_DIR}/core/grvpass.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/core/grvssa.lisp
     ${CMAKE_CURRENT_LIST_DIR}/core/grvpeep.lisp
     ${CMAKE_CURRENT_LIST_DIR}/core/grvcover.lisp)
 # the work of a grv program in the cost models' kinds: build time only, loaded after XSPE_CORE_GRV by what prices one

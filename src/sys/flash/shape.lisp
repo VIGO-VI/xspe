@@ -684,6 +684,7 @@
              (vis (aref *dl* (+ e +dl-visible+))))
         (declare (type u32 e child cid vis))
         (when (/= vis 0)
+          (hle-movie-sync *rt-avm1* mid e)
           (mx-compose (wrap 32 (+ level 1)) (+ e +dl-mat+))
           (let ((mb (* (+ level 1) 6)))
             (declare (type u32 mb))

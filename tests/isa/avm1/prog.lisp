@@ -15,6 +15,15 @@
           (isa.avm1::action-push (:i32 99) (:i32 1) (:str "trace"))
           (isa.avm1::action-call-function)
           (isa.avm1::action-pop)
+          ;; _root._x = 50, then read it by member and by getProperty
+          (isa.avm1::action-push (:str "_root")) (isa.avm1::action-get-variable)
+          (isa.avm1::action-push (:str "_x") (:i32 50)) (isa.avm1::action-set-member)
+          (isa.avm1::action-push (:str "_root")) (isa.avm1::action-get-variable)
+          (isa.avm1::action-push (:str "_x")) (isa.avm1::action-get-member)
+          (isa.avm1::action-trace)
+          (isa.avm1::action-push (:str "_root")) (isa.avm1::action-get-variable)
+          (isa.avm1::action-push (:i32 0)) (isa.avm1::action-get-property)
+          (isa.avm1::action-trace)
           (isa.avm1::action-end))))))
 
 (defconstant +avm1-swf-size+ (length *avm1-swf-data*))

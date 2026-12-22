@@ -52,9 +52,14 @@
 ;;; ---- HLE hooks (hle/flash.lisp defines them again in hle mode) ----------------
 
 (declaim (notinline hle-avm1-start hle-avm1-resolve hle-avm1-native
-                    hle-movie-created hle-movie-frame
+                    hle-movie-created hle-movie-frame hle-movie-sync
                     hle-avm2-start hle-avm2-find hle-avm2-call hle-avm2-get hle-avm2-set
                     hle-avm2-coerce-s))
+
+(defun hle-movie-sync (cpu mid e)
+  "write the MovieClip properties of MID into display entry E"
+  (declare (type isa.avm1:avm1 cpu) (type u16 mid) (type u32 e) (ignorable cpu mid e))
+  nil)
 
 (defun hle-movie-created (cpu mid)
   (declare (type isa.avm1:avm1 cpu) (type u16 mid) (ignorable cpu mid))

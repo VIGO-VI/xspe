@@ -111,7 +111,7 @@
         (loop (when (>= i nbits) (return))
               (let* ((bp (+ bitpos i))
                      (byte (wrap 32 (mem-read 8 (+ buf (ash bp -3)))))
-                     (bit (logand (ash byte (- 7 (logand bp 7))) 1)))
+                     (bit (logand (ash byte (- (logand bp 7) 7)) 1)))
                 (setq acc (logior (ash acc 1) (wrap 64 bit)) i (+ i 1))))
         (if (and (< nbits 32) (/= (logand acc (ash (wrap 64 1) (- nbits 1))) 0))
             (wrap 32 (- acc (ash (wrap 64 1) nbits)))

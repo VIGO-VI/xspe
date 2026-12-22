@@ -56,7 +56,7 @@
        (cb (gag "cbank" (gagk 0) :imm 0))
        (x (gag "fadd" (gag "fmul" a cb) b)))
   (setq s (gag "output" s x :imm 0))
-  (setq s (gag "output" s (gag "flt" a b) :imm 4))
+  (setq s (gag "output" s (gag "select" (gag "flt" a b) (gagk (fconst :f32 1.0)) (gagk 0)) :imm 4))
   (grv-root s))
 (gavg-report "vertex" (grvair-compile-iface *gavg-iface*))
 
@@ -123,3 +123,12 @@
   (grv-root (gag "output" s x :imm 0)))
 (shade-iface-reset *gavg-iface* (gfx-code shade-stage compute))
 (gavg-report "refused" (grvair-compile))
+
+;;; ---- a refusal: a predicate as an output, which is a dword -----------------------------------------------
+
+(shade-iface-input (gavg-iface (gfx-code shade-stage vertex)) 0 (gfx-code shade-slot attribute) 0 0)
+(shade-iface-output *gavg-iface* 0 (gfx-code shade-slot position) 0)
+(grv-reset)
+(let* ((s (gag "state0" :imm 0)) (a (gag "input" :imm 0)))
+  (grv-root (gag "output" s (gag "flt" a (gag "input" :imm 1)) :imm 0)))
+(gavg-report "refused-predicate" (grvair-compile-iface *gavg-iface*))

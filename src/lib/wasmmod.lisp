@@ -122,6 +122,33 @@
           (return v))
         (when (>= n most) (setq *wmod-bad* 1) (return 0))))))
 
+(defun wmod-utf8-ok (a n)
+  "the N bytes at guest A are well-formed UTF-8 ([WASM3] 5.3.2: shortest form, no surrogate, <= 10FFFF)"
+  (declare (type u32 a n))
+  (let ((k 0) (ok 1))
+    (loop while (and (= ok 1) (< k n))
+          do (let* ((x (mem-read 8 (+ a k)))
+                    (y (and (< (+ k 1) n) (mem-read 8 (+ a (+ k 1)))))
+                    (z (and (< (+ k 2) n) (mem-read 8 (+ a (+ k 2)))))
+                    (w (and (< (+ k 3) n) (mem-read 8 (+ a (+ k 3))))))
+               (cond ((< x #x80) (setq k (+ k 1)))
+                     ((< x #xC2) (setq ok 0))
+                     ((< x #xE0)
+                      (if (and y (= (logand y #xC0) #x80)) (setq k (+ k 2)) (setq ok 0)))
+                     ((< x #xF0)
+                      (if (and y z (= (logand y #xC0) #x80) (= (logand z #xC0) #x80)
+                               (let ((cp (+ (ash (logand x #x0F) 12) (ash (logand y #x3F) 6) (logand z #x3F))))
+                                 (and (>= cp #x800) (not (and (>= cp #xD800) (<= cp #xDFFF))))))
+                          (setq k (+ k 3)) (setq ok 0)))
+                     ((< x #xF5)
+                      (if (and y z w (= (logand y #xC0) #x80) (= (logand z #xC0) #x80) (= (logand w #xC0) #x80)
+                               (let ((cp (+ (ash (logand x #x07) 18) (ash (logand y #x3F) 12)
+                                            (ash (logand z #x3F) 6) (logand w #x3F))))
+                                 (and (>= cp #x10000) (<= cp #x10FFFF))))
+                          (setq k (+ k 4)) (setq ok 0)))
+                     (t (setq ok 0)))))
+    ok))
+
 (defun wmod-bytes= (a alen b blen)
   "1 when the ALEN bytes at guest A are the BLEN bytes at guest B (a name and a name)"
   (declare (type u32 a alen b blen))
@@ -200,8 +227,10 @@
                 (setq last rank)))
             (case id
               (0 (let ((n (rd32)))
-                    ;; the name's bytes inside the section, its length a well-formed LEB
+                    ;; the name: its bytes inside the section, its length a well-formed LEB,
+                    ;; and the name well-formed UTF-8
                     (when (> (+ *wmod-p* n) end) (bad))
+                    (unless (= (wmod-utf8-ok (+ m *wmod-p*) n) 1) (bad))
                     (setq *wmod-p* end)))
               (1 (let* ((n (rd32)) (tt (table (* wmod-type-size n))))
                    (put (+ ix wmod-ix-ntypes) n) (put (+ ix wmod-ix-types) tt)

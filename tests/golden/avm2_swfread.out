@@ -2,6 +2,7 @@ parse: 0
 ver=9 fps=25 frames=1 attrs=08 abc-cnt=1 tags=4
 short: -2
 no room: -6
-zws: -7
+zws: 0
+zws-comp=2 zws-blen=9 zws-frames=1 zws-tags=2
 bad: -2
 [exit 0]

@@ -35,7 +35,6 @@
 (defconstant +rt-pending+ 11)
 (defconstant +rt-no-heap+ 12)
 (defconstant +rt-budget+ 13)
-(defconstant +rt-lzma+ 14)
 
 (defvar *rt-avm1* (isa.avm1:make-avm1))
 (defvar *rt-avm2* (isa.avm2:make-avm2))
@@ -112,9 +111,7 @@
         *rt-name-ea* 0 *rt-name-len* 0)
   (let ((rc (swf-parse +rt-swf+ size +rt-body+ +rt-body-room+ +rt-swfix+ +rt-swfix-room+)))
     (declare (type s32 rc))
-    ;; the one container swf-parse cannot read is ZWS: said as such, with the SWF's version
-    (cond ((= rc fmt-e-unsupported) (return-from rt-load (stop +rt-lzma+ (mem-read 8 (+ +rt-swf+ 3)))))
-          ((/= rc fmt-ok) (return-from rt-load (stop +rt-format+ (wrap 32 rc))))))
+    (when (/= rc fmt-ok) (return-from rt-load (stop +rt-format+ (wrap 32 rc)))))
   (let ((ver (mem-read 32 (+ +rt-swfix+ swf-ix-ver)))
         (comp (mem-read 32 (+ +rt-swfix+ swf-ix-comp)))
         (frames (mem-read 32 (+ +rt-swfix+ swf-ix-frames)))
@@ -125,7 +122,7 @@
     (declare (type u32 ver comp frames fps ntags abc-cnt avm1-cnt))
     (when (>= *fmt-verbose* 1)
       (host-write-string "swf: v") (host-write-udec ver)
-      (host-write-string (if (= comp 1) " CWS" " FWS"))
+      (host-write-string (cond ((= comp 1) " CWS") ((= comp 2) " ZWS") (t " FWS")))
       (host-write-string " frames ") (host-write-udec frames)
       (host-write-string " fps ") (host-write-udec fps)
       (host-write-string " tags ") (host-write-udec ntags)

@@ -21,6 +21,8 @@
     #:+link-slots+
     #:+avm2-str-len+ #:+avm2-str-data+ #:+avm2-str-header+
     #:+avm2-obj-cls+ #:+avm2-obj-count+ #:+avm2-obj-cap+ #:+avm2-obj-ents+ #:+avm2-obj-slots+ #:+avm2-obj-header+
+    #:+avm2-cls-inst+ #:+avm2-cls-iinit+ #:+avm2-cls-super+ #:+avm2-cls-obj+ #:avm2-class-at
+    #:avm2-trait-find #:*tr-kind* #:*tr-method* #:*tr-slot*
     #:+avm2-ent-key+ #:+avm2-ent-tag+ #:+avm2-ent-val+ #:+avm2-ent-size+
     #:+avm2-cls-inst+ #:+avm2-cls-cinit+ #:+avm2-cls-iinit+ #:+avm2-cls-super+ #:+avm2-cls-obj+ #:+avm2-cls-header+
     #:avm2-alloc #:avm2-make-str #:avm2-make-str-lit #:avm2-str-eq #:avm2-make-obj #:avm2-obj-get #:avm2-obj-set

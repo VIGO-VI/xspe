@@ -7,9 +7,10 @@
   (defparameter *avm2-swf-data*
     (isa.avm2:avm2-swf-bytes
       (isa.avm2:avm2-abc-bytes
-        :strings '("" "trace" "Math" "sqrt" "abs" "avm2 ok" "Sprite" "stop")
+        :strings '("" "trace" "Math" "sqrt" "abs" "avm2 ok" "Sprite" "stop" "C" "m")
         :namespaces '((22 1))
-        :multinames '((7 1 2) (7 1 3) (7 1 4) (7 1 5) (7 1 7) (7 1 8))
+        :multinames '((7 1 2) (7 1 3) (7 1 4) (7 1 5) (7 1 7) (7 1 8) (7 1 9) (7 1 10))
+        :classes (list '(:name 7 :super 0 :init 0 :itraits ((:method 8 0))))
         :methods (list '(:nparams 0 :locals 4 :maxstack 8
                          :code ((findpropstrict 1)
                                 (pushstring 6)
@@ -34,6 +35,14 @@
                                 (findpropstrict 5)
                                 (constructprop 5 0)
                                 (callproperty 6 0)
+                                (callpropvoid 1 1)
+                                ;; class C { function m() {} }; new C().m() traced
+                                (newclass 0)
+                                (pop)
+                                (findpropstrict 1)
+                                (findpropstrict 7)
+                                (constructprop 7 0)
+                                (getproperty 8)
                                 (callpropvoid 1 1)
                                 (returnvoid))))))))
 

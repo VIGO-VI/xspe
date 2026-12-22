@@ -304,9 +304,8 @@ endforeach()
 if(XSPE_GPU STREQUAL "dx12" AND "dxil" IN_LIST XSPE_GPU_ISAS)
     list(APPEND XSPE_LISP ${XSPE_ISEL_GRV} ${CMAKE_CURRENT_LIST_DIR}/grvdxil.lisp ${XSPE_ISEL_GRVXL})
 endif()
-# on Metal (XSPE_GPU=mtl), GPU shader translators route through core:grv -> grvair.lisp
-# (cmake/kit.cmake inserts grvairpl.lisp right after grvair.lisp); air.lisp is AIR's host layer, loaded with the
-# GPU ISAs above
+# on Metal (XSPE_GPU=mtl), GPU shader translators route through core:grv -> grvair.lisp (cmake/kit.cmake inserts
+# grvairpl.lisp right after grvair.lisp); air.lisp is AIR's host layer, loaded with the GPU ISAs above
 if(XSPE_GPU STREQUAL "mtl")
     list(APPEND XSPE_LISP ${XSPE_ISEL_GRV} ${CMAKE_CURRENT_LIST_DIR}/grvair.lisp ${XSPE_ISEL_GRVXL})
 endif()

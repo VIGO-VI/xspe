@@ -199,6 +199,12 @@
 (defconstant +ax-sample-compare-cube-grad+ 62)
 (defconstant +ax-sample-cube-grad+ 63)
 
+(defparameter *air-float-rules*
+  '((air-precision (w n x) (air-ulp w n x) x)
+    (air-inherited (w x) (air-inexact w x) x)
+    (air-same-format (f m x) (fcvt f f m x) x))
+  "a bounded result's exact value (the tile is then :approx) and a conversion to its own format")
+
 (defstruct (air-shader (:conc-name ash-))
   (bc (make-air-bc) :type air-bc)
   (mtlb (make-air-mtlb) :type air-mtlb)

@@ -392,3 +392,10 @@
                       0)
                (,on-skip 3) (return-from pair-cs-run 0))
              ,data))))))
+
+(defun pair-bind-upload-vbs (c p)
+  "bind this draw's active upload-buffer vertex bindings from pair-cache C"
+  (declare (type pair-cache c) (type present p))
+  (dotimes (b (pc-vb-count c))
+    (present-emit-upload-vb p b (aref (pc-vb-offsets c) b)))
+  nil)

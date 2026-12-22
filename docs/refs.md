@@ -9690,6 +9690,12 @@ code is never translated or copied. Cite the file and the commit.
   give the whole triangle the colour of the last submitted vertex. Used by
   `rsx-reset-clip` (`src/isa/rsx/nv4097.lisp`) and checked in
   `tests/isa/rsx/viewportz.lisp`.
+- **[GLPROV]** The Khronos Group. *ARB_provoking_vertex*, version 3, last modified 2 August 2009
+  (https://registry.khronos.org/OpenGL/extensions/ARB/ARB_provoking_vertex.txt, read 2026-12-22): table 2.12, the
+  vertex of each primitive that gives a flat-shaded colour, in the first-vertex and the last-vertex convention, for
+  lines, triangles, quads and quad strips, and a polygon's first vertex in both. That the RSX's quads and polygons do as
+  OpenGL's is *(unverified)*: [HWTEST-RPCS3-19251] measured triangles only. Used by `src/core/gfx/prims.lisp`, checked
+  in `tests/present/rsxstate.lisp`.
 - **[PS3HEN]** PS3HEN, https://github.com/PS3Xploit/PS3HEN, commit
   `a8c849edf7d81617931d28151fe2ef4cb959ea0f` (2026-12-13, GPL-3.0): `payload/modulespatch.c`, read for facts only:
   when it takes its patches out of LV2 as a SELF is decrypted (`post_lv1_call_99_wrapper`: the word at 0x48 of the

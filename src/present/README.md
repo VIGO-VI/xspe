@@ -177,7 +177,10 @@ device (default: the first discrete GPU).
   a white constant (stride 0) is bound. Indices become u32, the restart
   index all ones (the planner's `:data` route), quads two triangles each.
   Topologies: quad strips draw as triangle strips, polygons as fans, line
-  loops as line strips (without the closing line).
+  loops as line strips. A draw whose flat colours the host would take from
+  another vertex than the guest does (Vulkan: quads, quad strips and
+  polygons) and quads with a restart index are drawn as the list of their
+  triangles (`present-replay-prims-p`, `src/core/gfx/prims.lisp`).
 
 ### The programs
 

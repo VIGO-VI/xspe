@@ -80,4 +80,12 @@
 ;;; ---- clip space, the context ----
 
 (defmacro rh-clip-y (y) "a clip-space Y scale or offset, given for Y down, as the host's clip space has it" y)
+(defmacro rh-clip-z-scale (g) "z's scale into the host's clip volume: a pipeline's state says it" (declare (ignore g)) 1.0)
+(defmacro rh-clip-z-offset (g) (declare (ignore g)) 0.0)
+(defmacro rh-triangle-fan-p () "1 when the host draws triangle fans" 1)
+(defmacro rh-provoking-last-p (g)
+  "1 when a draw of G takes a flat colour from its primitive's last vertex: the guest's own convention, by the pipeline"
+  `(if (= (gfx-ref ,g raster provoking-vertex) (gfx-code provoking-vertex last-vertex)) 1 0))
+(defmacro rh-pixel (x y) "the shown picture's texel, RRGGBBAA (the tests' look at it)" `(host-vkp-pixel ,x ,y))
+(defmacro rh-dump (path) "the shown picture as a PPM file" `(host-vkp-dump ,path))
 (defmacro rh-ctx () "the replay state, a REPLAY" `*vkgfx*)

@@ -26,7 +26,7 @@
     (rsx-flip r 0)
     (host-write-string label)
     (host-write-string ": ")
-    (host-write-hex (host-vkp-pixel x y) 8)
+    (host-write-hex (present::rh-pixel x y) 8)
     (host-write-string ", uploads ")
     (host-write-udec (- (pc-tex-uploads pc) uploads))
     (host-write-string ", CPU frames ")
@@ -44,7 +44,7 @@
     (setf (aref (rsx-display-width r) 0) +width+ (aref (rsx-display-height r) 0) +height+
           (aref (rsx-display-pitch r) 0) 640 (rsx-display-count r) 1)
     (when (/= (present-open +width+ +height+ 2) 0)
-      (host-write-string "SKIP: no Vulkan device") (host-newline)
+      (host-write-string "SKIP: no GPU device") (host-newline)
       (return-from main nil))
     (dotimes (i (* +width+ +height+)) (mem-write 32 (+ +buffer+ (* 4 i)) #xFF102030))
     (shown "the first picture" 0 8)
@@ -69,5 +69,5 @@
     (shown "one word, by a copy" 0 24)
     ;; counted as the CPU's though nothing changed: the flip before, an RSX write's, kept no hash to compare with
     (shown "the same" 0 24)
-    (host-vkp-dump "present.ppm")
+    (present::rh-dump "present.ppm")
     (present-close)))

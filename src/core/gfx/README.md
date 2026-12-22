@@ -27,6 +27,7 @@ Loaded in exact order by [src/present/files.cmake](../../present/files.cmake) af
 | [texcache.lisp](texcache.lisp) | `:present` | Generic guest texture cache keyed by address/format/extent with write invalidation |
 | [progs.lisp](progs.lisp) | `:present` | Generic translated shader-program cache with write invalidation |
 | [pairtab.lisp](pairtab.lisp) | `:present` | What a GPU's pair keeps between draws, on any host: samplers, views, textures and vertex arrays by key, the shader stages' cache, the replay state (`replay`) |
+| [prims.lisp](prims.lisp) | `:core` | A draw's lines and triangles as a list (`defgfxprim`, `gfx-prims-source`), each with the vertex that gives a flat colour at the corner the host reads ([GLPROV]) |
 | [replay.lisp](replay.lisp) | `:present` | `present-replay-*`: `core:gfx` draws replayed for any guest and host. The host gives its calls as the `rh-*` macros (`src/present/vkhook.lisp`) |
 | [input.lisp](input.lisp) | `:present` | Generic vertex-input and constant-buffer staging from guest memory |
 | [detilebody.lisp](detilebody.lisp) | `:present` | Sink-agnostic SX detile shader body shared by SPIR-V (`detile.lisp`) and `grv` (`detilegrv.lisp`) |

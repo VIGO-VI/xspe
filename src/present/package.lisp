@@ -253,7 +253,8 @@
     #:present-replay-texture-faces #:present-replay-texture-shadow-p
     #:present-replay-host-block-bytes #:present-replay-convert-be #:present-replay-upload-const4
     #:present-replay-vertex-format-ok-p #:present-replay-upload-imm4 #:present-replay-bind-vertex-attr
-    #:present-replay-topology #:present-replay-upload-indices #:present-replay-commit-draw
+    #:present-replay-topology #:present-replay-upload-indices #:present-replay-commit-draw #:present-replay-prims-p
+    #:present-replay-prims-topology #:present-replay-upload-prims #:present-replay-index-count #:present-replay-iface
     #:present-replay-note-main-targets #:present-replay-target-containing #:present-replay-target-at-for
     #:present-replay-record-readback #:present-replay-mark-target #:present-replay-target-current-p
     #:present-replay-overwritten

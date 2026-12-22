@@ -430,10 +430,13 @@
   ;; target 0 as input attachment 0: set 0 binding 20, src/isa/spirv/shade.lisp's sps-pixel-color)
   (kills 0 :type u1)
   (derivatives 0 :type u1)
-  (reads-color 0 :type u1))
+  (reads-color 0 :type u1)
+  ;; a fact of the host, not of the program: 1 when a vertex stage must bring z into the host's clip volume itself, by
+  ;; its viewport parameters, as the host has no state for a guest whose z is clipped to [-w, w]
+  (clip-z 0 :type u1))
 
 (defun shade-iface-reset (f stage)
-  "make F the empty interface of STAGE (a shade-stage code)"
+  "make F the empty interface of STAGE (a shade-stage code); what it says of the host stays"
   (declare (type shade-iface f) (type u8 stage))
   (setf (sif-stage f) stage (sif-in-used f) 0 (sif-out-used f) 0 (sif-sampler-used f) 0
         (sif-kills f) 0 (sif-derivatives f) 0 (sif-reads-color f) 0)
@@ -451,7 +454,7 @@
         (sif-in-used dst) (sif-in-used src) (sif-out-used dst) (sif-out-used src)
         (sif-sampler-used dst) (sif-sampler-used src)
         (sif-kills dst) (sif-kills src) (sif-derivatives dst) (sif-derivatives src)
-        (sif-reads-color dst) (sif-reads-color src))
+        (sif-reads-color dst) (sif-reads-color src) (sif-clip-z dst) (sif-clip-z src))
   (dotimes (i 32)
     (setf (aref (sif-in-kind dst) i) (aref (sif-in-kind src) i)
           (aref (sif-in-index dst) i) (aref (sif-in-index src) i)
@@ -710,7 +713,7 @@
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (export '(sif-stage sif-in-kind sif-in-index sif-in-interp sif-in-used sif-out-kind sif-out-index
             sif-out-used sif-bank-size sif-sampler-used sif-sampler-dim sif-sampler-flags sif-kills
-            sif-derivatives sif-reads-color
+            sif-derivatives sif-reads-color sif-clip-z
             sh-temp sh-in sh-out sh-const sh-cc sh-addr sh-ip sh-next sh-stack sh-sp sh-loop-count
             sh-loop-index sh-loop-step sh-loop-start sh-loop-end sh-loops sh-if-else sh-if-end sh-ifs sh-base
             sh-branch-bits sh-facing

@@ -7,9 +7,9 @@
   (defparameter *avm2-swf-data*
     (isa.avm2:avm2-swf-bytes
       (isa.avm2:avm2-abc-bytes
-        :strings '("" "trace" "Math" "sqrt" "abs" "avm2 ok")
+        :strings '("" "trace" "Math" "sqrt" "abs" "avm2 ok" "Sprite")
         :namespaces '((22 1))
-        :multinames '((7 1 2) (7 1 3) (7 1 4) (7 1 5))
+        :multinames '((7 1 2) (7 1 3) (7 1 4) (7 1 5) (7 1 7))
         :methods (list '(:nparams 0 :locals 4 :maxstack 8
                          :code ((findpropstrict 1)
                                 (pushstring 6)
@@ -23,6 +23,11 @@
                                 (getlex 2)
                                 (pushbyte -42)
                                 (callproperty 4 1)
+                                (callpropvoid 1 1)
+                                ;; new Sprite(), then trace it
+                                (findpropstrict 1)
+                                (findpropstrict 5)
+                                (constructprop 5 0)
                                 (callpropvoid 1 1)
                                 (returnvoid))))))))
 

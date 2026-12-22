@@ -712,6 +712,7 @@
        "bor" "bor" "flt64" "feq64" "or64" "select64" "select64" "select64" "select64")
       ("ubfe" "shr" "shl" "sub" "and" "eq" "select")
       ("ibfe" "add" "sub" "shl" "sar" "eq" "select")
+      ("f2i" "f2u" "ult" "select" "xor" "fmin" "f2u" "sub" "flt" "select")
       ("h2f" . 22) ("f2h" . 36) ("popcnt" . 12) ("clz" . 20) ("brev" . 20) ("fpack-unorm8" . 20)
       ("udiv" . 160) ("urem" . 160) ("sdiv" . 170) ("srem" . 170)
       ("udiv64" . 320) ("urem64" . 320) ("sdiv64" . 340) ("srem64" . 340)

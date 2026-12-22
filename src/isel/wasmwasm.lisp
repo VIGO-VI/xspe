@@ -8,9 +8,10 @@
 ;;;; them (Sk, Pk, Ln, a field); the generic matcher covers it with the
 ;;;; host's tiles. A stack slot of the guest is a register of the host.
 ;;;;
-;;;; Not verified: VERIFY-PLANS runs a plan on a host whose operands are
-;;;; registers; a stack host's plan is its operands pushed in order, and
-;;;; neither that emission nor its check is written (wasm.lisp).
+;;;; Not verified: the emission of a stack host's plan (its operands pushed in
+;;;; order) and its check are not written (wasm.lisp). The value of each plan
+;;;; IS verified on samples: VERIFY-PLANS holds it to the interpreter's on
+;;;; random states, the destination register and memory compared.
 
 (in-package :isel)
 
@@ -32,24 +33,36 @@
                       (list (first e) (second e) (simp (third e)) (simp `(wrap ,(second e) ,(fourth e)))))
                   (mapcar (lambda (tr) (simp `(b2i ,tr))) traps))))))
 
-  (defun wasm-wasm-tilings (guest host)
+  (defun wasm-wasm-tilings (guest host &key samples)
     "for each instruction of model GUEST with one result: (name cost plan dest
-     guards traps), cost and plan nil when the tiles of model HOST cover none"
-    (insn-pair-tilings guest (wasm-host host) :result #'wasm-guest-result
-                       :uwidth (lambda (insn)
-                                 (lambda (x) (cond ((and (consp x) (eq (car x) :reg)) 128)
-                                                   ((symbolp x) (third (find x (insn-fields insn) :key #'first)))
-                                                   (t nil))))))
+     guards traps verified), cost and plan nil when the tiles of model HOST
+     cover none, verified the samples of its plan that agree with the
+     interpreter (nil without SAMPLES)"
+    (let ((ts (insn-pair-tilings guest (wasm-host host) :result #'wasm-guest-result
+                                :uwidth (lambda (insn)
+                                          (lambda (x) (cond ((and (consp x) (eq (car x) :reg)) 128)
+                                                            ((symbolp x) (third (find x (insn-fields insn) :key #'first)))
+                                                            (t nil)))))))
+      (if samples
+          (mapcar (lambda (x)
+                    (append x (list (and (second x)
+                                         (verify-insn-pair guest (wasm-host host) (first x) (third x)
+                                                           (fourth x) (sixth x) samples
+                                                           :slots (guest-slots guest))))))
+                  ts)
+          ts)))
 
-  (defun print-wasm-wasm (guest host)
-    "every plan of GUEST on HOST (model ISAs), and why the others have none"
-    (let ((ts (wasm-wasm-tilings guest host)) (*print-pretty* nil))
+  (defun print-wasm-wasm (guest host &key (samples 4))
+    "every plan of GUEST on HOST (model ISAs), and why the others have none,
+     each plan verified on SAMPLES states"
+    (let ((ts (wasm-wasm-tilings guest host :samples samples)) (*print-pretty* nil))
       (format t "~(~A -> ~A~): ~D ~(~A~) stack tiles, ~D moves to a local (prices: 1, 2 for a trap)~%"
               guest host (length (wasm-tiles host)) host (length (wasm-moves host)))
       (dolist (x ts)
         (when (second x)
-          (format t "~(~A~) [~D] -> ~(~A~):~{ ~(~A~)~}~@[ when~{ ~(~A~)~}~]~%"
+          (format t "~(~A~) [~D] -> ~(~A~):~{ ~(~A~)~}~@[ when~{ ~(~A~)~}~]~%" 
                   (first x) (second x) (or (fourth x) "memory") (plan-ssa (third x)) (fifth x))))
-      (format t "~(~A~): ~D instructions with one result, ~D covered, none verified~%"
-              guest (length ts) (count-if #'second ts))
+      (format t "~(~A~): ~D instructions with one result, ~D covered, ~D verified of ~D samples~%"
+              guest (length ts) (count-if #'second ts)
+              (count-if (lambda (x) (eql (nth 6 x) samples)) ts) samples)
       (format t "not covered:~{ ~(~A~)~}~%" (mapcar #'first (remove-if #'second ts))))))

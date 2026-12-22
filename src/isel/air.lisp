@@ -8,15 +8,11 @@
 (in-package :isel)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (export '(air-lane-type air-tile air-scalar-tiles air-scalar-tile-cost))
+  (export '(air-lane-type air-tile))
 
   (defun air-lane-type (kind) (ecase kind (:u32 'isa.air::i32) (:f32 'isa.air::f32) (:bool 'isa.air::i1)))
 
-  (defparameter *air-float-rules*
-    '((air-precision (w n x) (isa.air::air-ulp w n x) x)
-      (air-inherited (w x) (isa.air::air-inexact w x) x)
-      (air-same-format (f m x) (fcvt f f m x) x))
-    "a bounded result's exact value (the tile is then :approx) and a conversion to its own format")
+
 
   (defun air-one-guard (body ub)
     "BODY with every undefined branch peeled into its one outer guard: (if G UB (if T V UB)) is
@@ -34,7 +30,8 @@
     "the tile of AIR's OP under the float environment FENV, or nil: its lane body is not one form, or is undefined
      other than by its outer guard"
     (let* ((flt (member :f32 (cons rkind okinds))) (raw (isa.air:air-sem-lambda op (air-lane-type rkind) :ops (mapcar #'air-lane-type okinds) :fenv fenv))
-           (l (canon (if flt (apply-gpu-float-rules (let-inline raw) *air-float-rules*) (let-inline raw))))
+           (l (canon (if flt (apply-gpu-float-rules (let-inline raw) isa.air::*air-float-rules*)
+                         (let-inline raw))))
            (body (if flt (float-literals (car (last l))) (car (last l))))
            (ub '(undefined undefined-behavior))
            (body (air-one-guard body ub)))
@@ -67,11 +64,4 @@
       (:u32 (:f32) "fptoui" "fptosi")
       (:f32 (:u32) "uitofp" "sitofp"))
     "(result-kind (operand-kind ...) operation ...): the operations with an instruction or an extern of the module
-     writer (src/isa/air/shade.lisp)")
-
-  (defun air-scalar-tiles (fenv)
-    (loop for (rk oks . ops) in *air-tile-specs*
-          append (remove nil (mapcar (lambda (op) (air-tile op rk oks fenv)) ops))))
-
-  (defun air-scalar-tile-cost (op kind)
-    (or (isa.air:air-op-cost-units op (air-lane-type kind)) 1000000)))
+     writer (src/isa/air/shade.lisp)"))

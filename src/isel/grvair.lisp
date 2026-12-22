@@ -22,10 +22,19 @@
   (defvar *grvair-tiles* nil)
 
   (defun grvair-tiles ()
-    (or *grvair-tiles* (setq *grvair-tiles* (air-scalar-tiles isa.air:*air-strict-fenv*))))
+    "AIR's scalar operations under its strict float environment, as tiles"
+    (or *grvair-tiles*
+        (setq *grvair-tiles*
+              (loop for (rk oks . ops) in *air-tile-specs*
+                    append (remove nil (mapcar (lambda (op) (air-tile op rk oks isa.air:*air-strict-fenv*))
+                                               ops))))))
+
+  (defun grvair-tile-cost (op kind)
+    (or (isa.air:air-op-cost-units op (ecase kind (:u32 'isa.air::i32) (:f32 'isa.air::f32) (:bool 'isa.air::i1))) 1000000))
 
   (define-isel-host :air-grv
-    :tiles grvair-tiles :leaf-p grv-bits-leaf-p :cost air-scalar-tile-cost :operand gpu-operand-value
+    :tiles grvair-tiles :leaf-p grv-bits-leaf-p :cost grvair-tile-cost
+    :operand gpu-operand-value
     :bind-target gpu-scalar-bind-target :alternatives gpu-dxil-bit-alternatives
     :partial t :expand t :floats t :trees t :flush-meaning grv-flush-meaning)
 

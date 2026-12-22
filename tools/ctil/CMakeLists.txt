@@ -402,7 +402,8 @@ set(kernplan_lisp_base
     ${PROJECT_SOURCE_DIR}/src/isel/spv.lisp
     ${PROJECT_SOURCE_DIR}/src/core/grv.lisp
     ${PROJECT_SOURCE_DIR}/src/core/grvexp.lisp
-    ${PROJECT_SOURCE_DIR}/src/core/grvpass.lisp)
+    ${PROJECT_SOURCE_DIR}/src/core/grvpass.lisp
+    ${PROJECT_SOURCE_DIR}/src/core/grvssa.lisp)
 set(kernplan_spv_plans ${CMAKE_CURRENT_BINARY_DIR}/grvspvpl.lisp)
 set(kernplan_isplans_args)
 if(DEFINED xspe_isplans_cache)

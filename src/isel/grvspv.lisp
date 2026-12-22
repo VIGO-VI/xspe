@@ -83,8 +83,6 @@
                                                      :fenv *grvspv-fenv*)
                            '(isa.spirv::spv-ulp isa.spirv::spv-inexact))))))
 
-  (defun grvspv-bits (k) (if (eq k :f32) :u32 k))
-
   (defvar *grvspv-tiles* nil)
 
   (defun grvspv-tiles ()
@@ -105,10 +103,10 @@
                          (not (equal op "OpBitcast"))
                          (not (and (consp op) (eq (car op) :f64)))
                          (not (find-if (lambda (o) (and (equal (getf o :op) op)
-                                                        (eq (getf o :rkind) (grvspv-bits rk))
-                                                        (equal (getf o :okinds) (mapcar #'grvspv-bits oks))))
+                                                        (eq (getf o :rkind) (grvgen-bits rk))
+                                                        (equal (getf o :okinds) (mapcar #'grvgen-bits oks))))
                                        out)))
-                (push (append (list :op op :rkind (grvspv-bits rk) :okinds (mapcar #'grvspv-bits oks)
+                (push (append (list :op op :rkind (grvgen-bits rk) :okinds (mapcar #'grvgen-bits oks)
                                     :spv-rkind rk :spv-okinds oks)
                               (and (grvspv-tile-approx-p tl) (list :approx t))
                               (loop for (k v) on tl by #'cddr
@@ -187,68 +185,12 @@
           ((equal op '(:f32-to-half)) `(gs-pack-half ,@args))
           (t (error "grvspv: no SPIR-V writing of the form ~S" op))))
 
-  (defun grvspv-convert (form from to)
-    "FORM's id of kind FROM as kind TO: a float's bits are an OpBitcast"
-    (cond ((eq from to) form)
-          ((and (eq from :f32) (eq to :u32)) `(gs-bitcast *gs-t-u32* ,form))
-          ((and (eq from :u32) (eq to :f32)) `(gs-bitcast *gs-t-f32* ,form))
-          (t (error "grvspv: a ~S value where a ~S is read" from to))))
-
-  (defun grvspv-gen (plan want bind lkinds)
-    "the form of PLAN's id as a value of kind WANT (:u32 :f32 :bool); BIND gives leaf N's id form, LKINDS the
-     leaves' kinds (nil: not checked)"
-    (cond ((integerp plan)
-           (let ((lk (nth plan lkinds)))
-             (when (and lk (if (eq lk :bool) (not (eq want :bool)) (eq want :bool)))
-               (error "grvspv: leaf ~D is a ~S, the form reads a ~S" plan lk want))
-             (grvspv-convert (funcall bind plan) (if (eq want :bool) :bool :u32) want)))
-          ((eq (car plan) :const) `(gs-const ,(grvspv-const-code want) ,(second plan)))
-          (t (let* ((tl (grvspv-tile-of (first plan) (length (rest plan))))
-                    (rk (getf tl :spv-rkind))
-                    (args (loop for o in (rest plan) for k in (getf tl :spv-okinds)
-                                collect (grvspv-gen o k bind lkinds))))
-               (grvspv-convert (grvspv-call (first plan) rk args) rk want)))))
-
-  (defun grvspv-plan-tiles (plan)
-    (if (and (consp plan) (not (eq (car plan) :const)))
-        (cons (grvspv-tile-of (first plan) (length (rest plan))) (mapcan #'grvspv-plan-tiles (rest plan)))
-        nil))
-
-  (defun grvspv-plan-float-p (plan)
-    "true when PLAN has a float form (the module then declares its float environment)"
-    (some (lambda (tl) (member :f32 (cons (getf tl :spv-rkind) (getf tl :spv-okinds)))) (grvspv-plan-tiles plan)))
-
-  (defun grvspv-plan-approx-p (plan)
-    (some (lambda (tl) (getf tl :approx)) (grvspv-plan-tiles plan)))
-
-  (defun grvspv-nan-format (name)
-    "the format whose quiet NaN kind NAME's meaning gives for every NaN result (its body's outer IEEE
-     primitive: the result's format), or nil: a kind whose result is no new float"
-    (let ((body (grv-kind-prop name :body)))
-      (and (consp body)
-           (member (car body) '(fadd fsub fmul ffma fdiv fsqrt fminnum fmaxnum fexp2 flog2 fsin fcos fround-int
-                                fpow fcvt))
-           (member (second body) '(:f32 :f16))
-           (second body))))
-
-  (defun grvspv-kind-form (name plan)
-    "the form writing kind NAME's node X by PLAN, its id set"
-    (let* ((want (if (eq (grv-kind-prop name :type) :bool) :bool :u32))
-           (f (grvspv-gen plan want (lambda (n) `(gs-val (grv-arg-of x ,n))) (grv-kind-prop name :okinds)))
-           ;; the unsafe float model keeps the device's NaN payload (as gen 9's back end, docs/todo/gpu.md)
-           (fmt (and (not (eq *grv-float-model* :unsafe)) (grvspv-nan-format name)))
-           (f (case fmt (:f32 `(gs-canon-nan ,f #x7FFFFFFF #x7F800000 #x7FC00000))
-                    (:f16 `(gs-canon-nan ,f #x7FFF #x7C00 #x7E00))
-                    (t f))))
-      `(progn ,@(and (grvspv-plan-float-p plan) '((setq *gs-float* 1)))
-              ,@(and (grvspv-plan-approx-p plan) '((setq *gs-approx* (+ *gs-approx* 1))))
-              (setf (aref *gs-id* x) ,f))))
-
-  (defun grvspv-fuse-form (plan x bind)
-    "a fusion's PLAN written at its root X (its leaves BIND's node forms), the root's id set"
-    (let* ((tl (grvspv-tile-of (first plan) (length (rest plan))))
-           (want (if (eq (getf tl :spv-rkind) :bool) :bool :u32)))
-      `(setf (aref *gs-id* ,x) ,(grvspv-gen plan want (lambda (n) `(gs-val ,(funcall bind n))) nil)))))
+  (defparameter *grvspv-gen*
+    (make-grvgen :name "grvspv" :rkind :spv-rkind :okinds :spv-okinds :call #'grvspv-call
+                 :tile-of (lambda (op n want subs lkinds) (declare (ignore want subs lkinds)) (grvspv-tile-of op n))
+                 :bitcast (lambda (to form) `(gs-bitcast ,(grvspv-type-form to) ,form))
+                 :const (lambda (want imm) `(gs-const ,(grvspv-const-code want) ,imm))
+                 :val 'gs-val :ids '*gs-id* :float '*gs-float* :approx '*gs-approx* :canon 'gs-canon-nan)))
 
 (defconstant +grvspv-expand-slot+ (grv-reserve-expand-slot :spv))
 (declaim (type (simple-array (unsigned-byte 8) (256)) *grvspv-expanded*))
@@ -304,16 +246,7 @@
        (setq *grvspv-kind-plans* ',(loop for (name cost plan) in kinds when plan collect (cons name plan))
              *grvspv-kind-cost-memo* nil))
      (grv-populate-expand-table *grvspv-expanded* :spv ,@expand)
-     (defun grvspv-emit-kind (x)
-       "node X by its kind's plan -> 1, or 0: no plan"
-       (declare (type u32 x))
-       (let ((k (aref *grv-kind* x)))
-         (declare (type u32 k))
-         (cond ,@(loop for (name cost plan) in kinds
-                       when plan
-                         collect `((= k ,(grv-kind-number name)) ,(grvspv-kind-form name plan) 1))
-               (t 0))))
-     (define-grv-fuse-switches grvspv ,fusions grvspv-fuse-form)))
+     (define-grv-plan-switches grvspv *grvspv-gen* ,kinds ,fusions)))
 
 ;;; ---- the run time's state
 
@@ -1701,17 +1634,7 @@
                (gs-refuse 1 k))))
     nil))
 
-(defun gs-region (r)
-  "region R's live nodes in order (an inner node a fusion absorbed not written)"
-  (declare (type u32 r))
-  (let ((x (aref *grv-rg-first* r)) (end (if (= r 0) *grv-n* (aref *grv-rg-end* r))))
-    (declare (type u32 x end))
-    (loop
-      (when (or (>= x end) (/= *grvspv-why* 0)) (return))
-      (when (and (= (aref *grv-region* x) r) (grv-live-p x) (= (aref *grv-p-absorbed* x) 0))
-        (gs-node x))
-      (setq x (+ x 1))))
-  nil)
+(define-grv-region gs-region gs-node *grvspv-why*)
 
 ;;; ---- the module
 
@@ -1937,26 +1860,6 @@
 (defun grvspv-compile-vs () (grvspv-compile-stage-raw (gfx-code shade-stage vertex) 0 0 0))
 (defun grvspv-compile-fs () (grvspv-compile-stage-raw (gfx-code shade-stage fragment) 0 0 0))
 
-(defun gs-copy-iface (dst src)
-  "Copy shade-iface SRC into DST in place (C99 static-Lisp safe)."
-  (declare (type shade-iface dst src))
-  (setf (sif-stage dst) (sif-stage src)
-        (sif-in-used dst) (sif-in-used src) (sif-out-used dst) (sif-out-used src)
-        (sif-sampler-used dst) (sif-sampler-used src)
-        (sif-kills dst) (sif-kills src) (sif-derivatives dst) (sif-derivatives src)
-        (sif-reads-color dst) (sif-reads-color src))
-  (dotimes (i 32)
-    (setf (aref (sif-in-kind dst) i) (aref (sif-in-kind src) i)
-          (aref (sif-in-index dst) i) (aref (sif-in-index src) i)
-          (aref (sif-in-interp dst) i) (aref (sif-in-interp src) i)
-          (aref (sif-out-kind dst) i) (aref (sif-out-kind src) i)
-          (aref (sif-out-index dst) i) (aref (sif-out-index src) i)))
-  (dotimes (i 2) (setf (aref (sif-bank-size dst) i) (aref (sif-bank-size src) i)))
-  (dotimes (i 20)
-    (setf (aref (sif-sampler-dim dst) i) (aref (sif-sampler-dim src) i)
-          (aref (sif-sampler-flags dst) i) (aref (sif-sampler-flags src) i)))
-  nil)
-
 (defmacro define-grvspv-spvxl ()
   `(progn
      (defun gs-copy-module (dst src)
@@ -1981,7 +1884,7 @@
                 (type (simple-array (unsigned-byte 32) (,(isa.spirv::spv-total-words))) out-words))
        (let ((n 0))
          (declare (type u32 n))
-         (gs-copy-iface *gs-iface* (isa.spirv::sps-iface sh))
+         (shade-iface-copy *gs-iface* (isa.spirv::sps-iface sh))
          (setq *gs-spvxl* 1 *gs-use-iface* 1 *gs-harness* harness
                *gs-sb-set* sb-set *gs-sb-base* sb-base *gs-sb-readonly* sb-readonly *gs-sb-clamp* sb-clamp
                *gs-sb-flat* 0 *gs-const-pool-words* 0 *gs-priv-words* 0 *gs-raster-mem-bits* 0
@@ -2009,7 +1912,7 @@
                     (setq *gs-words-n* n))))))
          (when (> n 0)
            (gs-copy-module (isa.spirv::sps-m sh) *gs-m*)
-           (gs-copy-iface (isa.spirv::sps-iface sh) *gs-iface*)
+           (shade-iface-copy (isa.spirv::sps-iface sh) *gs-iface*)
            (dotimes (i n) (setf (aref out-words i) (aref *gs-words* i)))
            (setf (isa.spirv::sps-stage sh) (logand stage #xFF)
                  (isa.spirv::sps-main sh) *gs-main*

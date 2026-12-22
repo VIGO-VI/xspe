@@ -130,15 +130,15 @@
            (member (second body) '(:f32 :f16))
            (second body))))
 
-  (defun grvgen-kind-form (g name plan)
-    "the form writing kind NAME's node X by PLAN, its value set"
+  (defun grvgen-kind-form (g name plan x)
+    "the form writing kind NAME's node (the form X) by PLAN, its value set"
     (let* ((want (if (eq (grv-kind-prop name :type) :bool) :bool :u32))
            (lkinds (grv-kind-prop name :okinds))
            (tiles (grvgen-plan-tiles g plan want lkinds))
-           (f (grvgen-form g plan want (lambda (n) `(,(gvg-val g) (grv-arg-of x ,n))) lkinds))
+           (f (grvgen-form g plan want (lambda (n) `(,(gvg-val g) (grv-arg-of ,x ,n))) lkinds))
            ;; the unsafe float model keeps the device's NaN payload
            (fmt (and (not (eq *grv-float-model* :unsafe)) (grvgen-nan-format name)))
-           (f (or (and (gvg-fixup g) (funcall (gvg-fixup g) name f 'x))
+           (f (or (and (gvg-fixup g) (funcall (gvg-fixup g) name f x))
                   (case fmt (:f32 `(,(gvg-canon g) ,f #x7FFFFFFF #x7F800000 #x7FC00000))
                             (:f16 `(,(gvg-canon g) ,f #x7FFF #x7C00 #x7E00))
                             (t f)))))
@@ -146,7 +146,7 @@
                      `((setq ,(gvg-float g) 1)))
               ,@(and (some (lambda (tl) (getf tl :approx)) tiles)
                      `((setq ,(gvg-approx g) (+ ,(gvg-approx g) 1))))
-              (setf (aref ,(gvg-ids g) x) ,f))))
+              (setf (aref ,(gvg-ids g) ,x) ,f))))
 
   (defun grvgen-fuse-form (g plan x bind)
     "a fusion's PLAN written at its root X (its leaves BIND's node forms), the root's value set"
@@ -154,21 +154,26 @@
       `(setf (aref ,(gvg-ids g) ,x)
              ,(grvgen-form g plan want (lambda (n) `(,(gvg-val g) ,(funcall bind n))) nil)))))
 
-(defmacro define-grv-plan-switches (prefix gen kinds fusions)
-  "PREFIX-EMIT-KIND and the fusions' switches (DEFINE-GRV-FUSE-SWITCHES) from the proved plans KINDS ((name cost
-   plan) ...) and FUSIONS, written as the GRVGEN that GEN names says"
-  (let ((g (symbol-value gen)))
-    `(progn
-       (defun ,(intern (format nil "~A-EMIT-KIND" prefix) (symbol-package prefix)) (x)
-         "node X by its kind's plan -> 1, or 0: no plan"
-         (declare (type u32 x))
-         (let ((k (aref *grv-kind* x)))
-           (declare (type u32 k))
-           (cond ,@(loop for (name cost plan) in kinds
-                         when plan collect `((= k ,(grv-kind-number name)) ,(grvgen-kind-form g name plan) 1))
-                 (t 0))))
-       (define-grv-fuse-switches ,prefix ,fusions
-         ,(lambda (plan x bind) (grvgen-fuse-form g plan x bind))))))
+(defmacro define-grvgen-plans (prefix backend gen kinds fusions expand)
+  "DEFINE-GRV-PLANS for a back end whose forms are written as the GRVGEN that GEN names says"
+  (let ((g (symbol-value gen)) (x (intern "X" (symbol-package prefix))))    ; the node's name in DEFINE-GRV-PLANS
+    `(define-grv-plans ,prefix ,backend ,kinds ,fusions ,expand
+       :kind-fn ,(lambda (name plan) (grvgen-kind-form g name plan x))
+       :fuse-fn ,(lambda (plan x bind) (grvgen-fuse-form g plan x bind)))))
+
+(defmacro define-grv-region (region node why)
+  "REGION: region R's live nodes in order, each written by NODE, stopped when WHY is not 0"
+  `(defun ,region (r)
+     "region R's live nodes in order (an inner node a fusion absorbed not written)"
+     (declare (type u32 r))
+     (let ((x (aref *grv-rg-first* r)) (end (if (= r 0) *grv-n* (aref *grv-rg-end* r))))
+       (declare (type u32 x end))
+       (loop
+         (when (or (>= x end) (/= ,why 0)) (return))
+         (when (and (= (aref *grv-region* x) r) (grv-live-p x) (= (aref *grv-p-absorbed* x) 0))
+           (,node x))
+         (setq x (+ x 1))))
+     nil))
 
 ;;; ---- the run time: values, slots, gamma and theta, the 64-bit kinds --------------------------------
 
@@ -459,7 +464,7 @@
                 grvgen make-grvgen gvg-name gvg-tile-of gvg-rkind gvg-okinds gvg-call gvg-bitcast gvg-const gvg-val
                 gvg-ids gvg-float gvg-approx gvg-canon gvg-fixup grvgen-bits grvgen-arg-kind grvgen-find-tile
                 grvgen-plan-tile grvgen-form grvgen-plan-tiles grvgen-nan-format grvgen-kind-form grvgen-fuse-form
-                define-grv-plan-switches grv-template define-grv-ssa-flow)))
+                define-grvgen-plans grv-template define-grv-ssa-flow define-grv-region)))
     (export syms :core)
     (when (find-package :isel)
       (export syms :isel))))

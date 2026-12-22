@@ -1,2 +1,5 @@
 air private: module 2157 bytes, failed 0
+a chain of 100 adds: a module, failed 0
+a chain of 3000 adds: a module, failed 0
+a chain of 9000 adds: no module, failed 1
 [exit 0]

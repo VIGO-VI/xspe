@@ -162,7 +162,7 @@
                    (avm2-advance cpu)
                    (progn (set-stop-name ea len) (stop +rt-no-prop+ mn-idx))))))
         ;; setproperty / initproperty
-        ((or (= op #x61) (= op #x67))
+        ((or (= op #x61) (= op #x68))
          (let* ((sp (isa.avm2:avm2-sp cpu))
                 (vidx (wrap 16 (- sp 1)))
                 (ridx (wrap 16 (- sp 2)))

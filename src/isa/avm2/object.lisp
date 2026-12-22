@@ -81,7 +81,15 @@
 (defavm2 getproperty (raise :unresolved :address (insn-pc)))
 (defavm2 setproperty (raise :unresolved :address (insn-pc)))
 (defavm2 initproperty (raise :unresolved :address (insn-pc)))
-(defavm2 setpropertylate (raise :unresolved :address (insn-pc)))
+(defavm2 getouterscope
+  ;; index 0 is the outermost scope of the activation: the bottom of the
+  ;; scope stack here, which starts with the global scope object
+  (let ((idx (op-u30))
+        (sc (avm2-sc cpu)))
+    (if (< idx sc)
+        (let ((i (wrap 16 (- sc 1 idx))))
+          (push-tv (aref (avm2-stags cpu) i) (aref (avm2-svals cpu) i)))
+        (push-tv +t-obj+ (avm2-globals cpu)))))
 (defavm2 deleteproperty (raise :unresolved :address (insn-pc)))
 (defavm2 getdescendants (raise :unresolved :address (insn-pc)))
 (defavm2 getsuper (raise :unresolved :address (insn-pc)))

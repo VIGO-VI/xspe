@@ -57,6 +57,10 @@
 (show "fcmp-oeq-zero" (air-eval (fcmp.oeq i1 :ops (f32 f32)) #x80000000 #x00000000))
 (show "fma-exact" (air-eval (air.fma f32) #x3F800001 #x3F800001 #xBF800002))
 (show "fmin-nan" (air-eval (air.fmin f32) #x7FC00000 (f32-bits 3.5)))
+;; a signaling NaN loses to a number too (an Apple M5's answer: isel_grvair_gpu), two NaNs are the quiet one
+(show "fmin-snan" (air-eval (air.fmin f32) #x7F800001 (f32-bits 3.5)))
+(show "fmax-snan" (air-eval (air.fmax f32) (f32-bits 3.5) #x7F800001))
+(show "fmin-nans" (air-eval (air.fmin f32) #x7F800001 #xFFC00000))
 (show "fmax-nan" (air-eval (air.fmax f32) (f32-bits -2.5) #x7FC00000))
 (show "saturate" (air-eval (air.saturate f32) (f32-bits 1.5)))
 (show "saturate-nan" (air-eval (air.saturate f32) #x7FC00000))
@@ -72,6 +76,11 @@
 (show "dot4" (air-eval (air.dot f32 :ops (float4 float4)) (vec4 1.0 2.0 3.0 4.0) (vec4 5.0 6.0 7.0 8.0)))
 (show "fptosi" (air-eval (fptosi i32 :ops (f32)) (f32-bits -7.9)))
 (show "sitofp" (air-eval (sitofp f32 :ops (i32)) (wrap 32 -7)))
+;; where f32 subnormals flush, a small integer is still no subnormal; a conversion's bounds in their one form
+(show "uitofp-flush" (air-eval (uitofp f32 :ops (i32) :fenv (:denorm :flush :nan :preserve)) 5))
+(show "sitofp-fast" (air-eval (sitofp f32 :ops (i32) :fenv (:denorm :flush :nan :fast)) #x7FC00000))
+(show "fptosi-min" (air-eval (fptosi i32 :ops (f32)) (f32-bits -2147483648.0)))
+(show "fptosi-ub" (air-eval (fptosi i32 :ops (f32)) (f32-bits 2147483648.0)))
 (show "fptrunc" (air-eval (fptrunc f16 :ops (f32)) (f32-bits 1.5)))
 (show "fpext" (air-eval (fpext f32 :ops (f16)) #x3E00))
 

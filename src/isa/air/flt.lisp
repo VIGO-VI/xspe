@@ -60,9 +60,8 @@
 (defair fptosi (a)
   (:float (w rw)
     (fop w (a)
-         (let ((lo (- (ash 1 (1- rw)))) (hi (1- (ash 1 (1- rw)))))
-           (let ((i (fcvt-to-int (ffmt w) :rtz a (1- lo) (1+ hi))))
-             (if (<= lo i hi) (wrap rw i) (undefined-behavior))))
+         (let ((i (fcvt-to-int (ffmt w) :rtz a (- -1 (ash 1 (1- rw))) (ash 1 (1- rw)))))
+           (if (<= (- (ash 1 (1- rw))) i (1- (ash 1 (1- rw)))) (wrap rw i) (undefined-behavior)))
          :result :int :rw rw
          :guard ((or (finf-p (ffmt w) a) (fnan-p (ffmt w) a)) (undefined-behavior)))))
 
@@ -90,17 +89,24 @@
   "Clear sign bit. Exact."
   (:float (w) (fop w (a) (fabs (ffmt w) a))))
 
+(defmacro minmax-number (prim fmt a b)
+  "PRIM (FMINNUM or FMAXNUM) where any NaN gives the other operand, a signaling one too: IEEE 754-2019's
+   minimumNumber and maximumNumber, as an Apple M5 answers (isel_grvair_gpu measures it)"
+  `(cond ((fnan-p ,fmt ,a) (if (fnan-p ,fmt ,b) (fdefault-nan ,fmt) ,b))
+         ((fnan-p ,fmt ,b) ,a)
+         (t (,prim ,fmt ,a ,b))))
+
 (defair air.fmin (a b)
-  "IEEE 754-2008 minNum / Metal fmin: non-NaN wins if one operand is NaN."
-  (:float (w) (fop w (a b) (fminnum (ffmt w) a b))))
+  "Metal's fmin: the lesser, and the number where one operand is a NaN."
+  (:float (w) (fop w (a b) (minmax-number fminnum (ffmt w) a b))))
 
 (defair air.fmax (a b)
-  "IEEE 754-2008 maxNum / Metal fmax: non-NaN wins if one operand is NaN."
-  (:float (w) (fop w (a b) (fmaxnum (ffmt w) a b))))
+  "Metal's fmax: the greater, and the number where one operand is a NaN."
+  (:float (w) (fop w (a b) (minmax-number fmaxnum (ffmt w) a b))))
 
 (defair air.fclamp (x lo hi)
   "min(max(x, lo), hi)."
-  (:float (w) (fop w (x lo hi) (fminnum (ffmt w) (fmaxnum (ffmt w) x lo) hi))))
+  (:float (w) (fop w (x lo hi) (let ((m (minmax-number fmaxnum (ffmt w) x lo))) (minmax-number fminnum (ffmt w) m hi)))))
 
 (defair air.saturate (x)
   "Clamp to [0.0, 1.0]; a NaN becomes +0.0 (Metal saturate)."

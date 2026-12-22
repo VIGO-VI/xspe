@@ -38,6 +38,9 @@ fcmp-uno-nan 1
 fcmp-oeq-zero 1
 fma-exact 28800000
 fmin-nan 40600000
+fmin-snan 40600000
+fmax-snan 40600000
+fmin-nans 7FC00000
 fmax-nan C0200000
 saturate 3F800000
 saturate-nan 0
@@ -53,6 +56,10 @@ isinf 1
 dot4 428C0000
 fptosi FFFFFFF9
 sitofp C0E00000
+uitofp-flush 40A00000
+sitofp-fast 4EFF8000
+fptosi-min 80000000
+fptosi-ub 0 UB
 fptrunc 3E00
 fpext 3FC00000
 sample2d 0

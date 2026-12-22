@@ -52,6 +52,9 @@
                              (list op 1 0 (ldb (byte 8 0) (second f))))
                             ((or (= op #x99) (= op #x9D)) ; Jump / If (placeholder)
                              (list :branch op (second f) pc))
+                            ((= op #x94) ; ActionWith body...
+                             (let ((body (avm1-assemble (cdr f))))
+                               (append (list op) (avm1-u16le (length body)) body)))
                             ((= op #x9B) ; ActionDefineFunction name params body
                              (destructuring-bind (name params body) (cdr f)
                                (let* ((body-bytes (avm1-assemble body))

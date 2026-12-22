@@ -16,10 +16,27 @@
 (define-state :packages (:sys.flash :sys.flash.main))
 
 (defun apply-options ()
-  (setq *fmt-verbose* (min *opt-log* 3) *opt-no-gpu* 1))
+  (setq *fmt-verbose* (min *opt-log* 3)))
 
 (define-machine-counters :frames *flash-slices* :insns *flash-insns* :clock (floor *flash-insns* 1000)
                          :loaded ((apply-options)))
+
+(defun machine-size ()
+  "the stage's width in the low 16 bits and height in the high 16"
+  (logior (logand *flash-stage-w* #xFFFF) (ash (logand *flash-stage-h* #xFFFF) 16)))
+
+(defun present-frame ()
+  "show the rendered picture through the presenter, if it is open"
+  (when (and (= *fb-ok* 1)
+             (= (present:present-picture *fb-w* *fb-h*) 1))
+    (dotimes (i (* *fb-w* *fb-h*))
+      (let ((c (mem-read 32 (+ *fb-ea* (* i 4)))))
+        (declare (type u32 c))
+        ;; the picture wants R in the low byte, the buffer keeps #xAARRGGBB
+        (present:present-picture-put i (logior (logand c #xFF00FF00)
+                                              (ash (logand c #xFF) 16)
+                                              (logand (ash c -16) #xFF)))))
+    (present:present-show)))
 
 (defun machine-peek (address) (declare (type u32 address)) (mem-read 32 address))
 
@@ -44,6 +61,9 @@
   (declare (type u64 until) (ignorable until))
   (let ((k (rt-slice +slice+)))
     (setq *flash-insns* (+ *flash-insns* k) *flash-slices* (+ *flash-slices* 1))
+    (when (= *rt-vm* +vm-avm1+)
+      (movie-render)
+      (present-frame))
     (cond ((rt-going-p) +run-go+)
           ((and (= *rt-vm* +vm-avm1+) (/= (isa.avm1:avm1-halt *rt-avm1*) isa.avm1:+halt-run+)) +run-exit+)
           ((and (= *rt-vm* +vm-avm2+) (= (isa.avm2:avm2-halt *rt-avm2*) isa.avm2:+halt-return+)) +run-exit+)

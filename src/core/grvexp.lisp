@@ -95,6 +95,17 @@
 ;; minNum and maxNum, for a host whose min and max differ on NaNs or zeros
 (defgrv-expand "fmin" (a b) (grvx-minmax a b 0))
 (defgrv-expand "fmax" (a b) (grvx-minmax a b 1))
+;; f2i: A truncated and saturated to i32, a NaN 0. Below 0: -f2u(min(-A, 2^31)), -A being its sign bit
+;; flipped. f2u of at most 2^31 negates into -2^31 .. 0 already. Not below 0 (a NaN too): f2u(A), which
+;; is at most 2^32 - 1, and the unsigned min with 2^31 - 1 takes it.
+(defgrv-expand "f2i" (a)
+  (let* ((zero (gx 0)) (imax (gx #x7FFFFFFF)) (sign (gx #x80000000)) (bound (gx #x4F000000))
+         (u (grv "f2u" a))
+         (pos (grv "select" (grv "ult" imax u) imax u))
+         (mag (grv "f2u" (grv "fmin" (grv "xor" a sign) bound)))
+         (neg (grv "sub" zero mag)))
+    (declare (type u32 zero imax sign bound u pos mag neg))
+    (grv "select" (grv "flt" a zero) neg pos)))
 (defgrv-expand "fne" (a b)
   (if (= a b) (grv-make (grv-kind "const") +grv-bool+ 0 0 0 0 0) (grv "bor" (grv "flt" a b) (grv "flt" b a))))
 (defgrv-expand "ffract" (a) (grv "fsub" a (grv "ffloor" a)))

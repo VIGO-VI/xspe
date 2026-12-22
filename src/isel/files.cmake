@@ -123,7 +123,8 @@ set(XSPE_ISEL_CORE
     ${CMAKE_CURRENT_LIST_DIR}/glue.lisp
     ${CMAKE_CURRENT_LIST_DIR}/autopair.lisp
     ${CMAKE_CURRENT_LIST_DIR}/handles.lisp)
-list(APPEND XSPE_LISP ${XSPE_ISEL_CORE})
+# grv's own core (the RVSDG and its shared flow) right after isel's, before any back end that uses it
+list(APPEND XSPE_LISP ${XSPE_ISEL_CORE} ${XSPE_ISEL_GRV})
 # a raw GPU host builds its shaders as grv graphs (no SPIR-V): grv.lisp and the back end; its plans are the
 # build's (cmake/kit.cmake runs grvrules.lisp, cmake/grvi915.lisp) and come right after the back end
 if(XSPE_GPU STREQUAL "i915" AND XSPE_I915_GEN EQUAL 90)

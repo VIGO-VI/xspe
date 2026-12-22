@@ -1,0 +1,11 @@
+ok b's pc in a
+ok b's global in a
+ok a's pc back
+ok a's window back
+ok a's global back
+ok a's type back
+ok round trip
+ok b's pc
+ok b's global
+instance swap: all checks hold
+[exit 0]

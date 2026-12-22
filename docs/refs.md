@@ -688,6 +688,11 @@ they belong to.
 - **[WASM3]** W3C, *WebAssembly Core Specification 3.0*, SpecTec
   sections 4.2–4.3, 5.1–5.3 and 6.3, W3C Software and Document Licence.
   https://github.com/WebAssembly/spec/tree/c92c47aa986f7e88a1bf355a17aaeeaa401f23ca/specification/wasm-3.0
+- **[WASM3TESTS]** The WebAssembly 3.0 specification's test suite
+  (test/core), commit `9d36019973201a19f9c9ebb0f10828b2fe2374aa`
+  (2025-09-26), Apache-2.0: the vectors that
+  tests/isa/wasm/spec.lisp runs (XSPE_WASM_SPEC_DIR).
+  https://github.com/WebAssembly/spec/tree/9d36019973201a19f9c9ebb0f10828b2fe2374aa/test/core
 - **[WASMTH]** WebAssembly Community Group, *Threads proposal*, binary
   instruction table and atomic operations. The repository licence
   lists no separate terms for proposals. Only encoding facts are used.

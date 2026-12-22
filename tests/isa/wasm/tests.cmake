@@ -4,6 +4,8 @@ foreach(test enc sem fetch)
     add_test(NAME wasm_${test} COMMAND $<TARGET_FILE:ctil> @${xspe_ctil_optdir}/wasm_${test}.rsp
         --eval ${xspe_ctil_cache_args} ${XSPE_CORE} ${XSPE_WASM} ${CMAKE_CURRENT_LIST_DIR}/${test}.lisp)
 endforeach()
+add_test(NAME wasm_mod COMMAND $<TARGET_FILE:ctil> @${xspe_ctil_optdir}/wasm_enc.rsp
+    --eval ${XSPE_CORE} ${XSPE_WASM} ${CMAKE_CURRENT_LIST_DIR}/mod.lisp)
 xspe_lower_test(wasm ${XSPE_CORE} ${XSPE_WASM} ${CMAKE_CURRENT_LIST_DIR}/prog.lisp)
 # the module reader (src/lib/wasmmod.lisp) on our own modules (wmods.lisp) and on broken copies, and the store
 # (src/sys/wasm/link.lisp) linking one to another by name, each failing import rolled back; src/sys/wasm runs
@@ -32,3 +34,25 @@ xspe_eval_test(wasm_wasi ${XSPE_CORE} ${XSPE_LIB} ${XSPE_WASM} ${wasm_sys} ${CMA
 # without the eval's [exit 0], which a lowered program does not print
 xspe_lower_run(lower_wasm_wasi lower_wasm_wasi ${XSPE_CORE} ${XSPE_LIB} ${XSPE_WASM} ${wasm_sys}
     ${CMAKE_CURRENT_LIST_DIR}/wmods.lisp ${CMAKE_CURRENT_LIST_DIR}/wasi.lisp)
+# the W3C spec vectors, when the suite is on the machine (XSPE_WASM_SPEC_DIR)
+find_program(wasm_tools wasm-tools)
+find_program(spec_python python3)
+if(EXISTS ${XSPE_WASM_SPEC_DIR} AND wasm_tools AND spec_python)
+    file(GLOB spec_files ${XSPE_WASM_SPEC_DIR}/*.wast)
+    add_test(NAME wasm_spec
+        COMMAND ${CMAKE_COMMAND}
+            -DCTIL=$<TARGET_FILE:ctil>
+            "-DLISP=${XSPE_CORE};${XSPE_WASM}"
+            -DSPEC=${XSPE_WASM_SPEC_DIR}
+            -DWORK=${CMAKE_CURRENT_BINARY_DIR}/wasm_spec
+            -DGOLDEN=${PROJECT_SOURCE_DIR}/tests/golden/wasm_spec.out
+            -DRUNNER=${CMAKE_CURRENT_LIST_DIR}/spec.lisp
+            -DSPECGEN=${CMAKE_CURRENT_LIST_DIR}/specgen.py
+            "-DFILES=${spec_files}"
+            -DXSPE_ACCEPT=${XSPE_ACCEPT}
+            -P ${CMAKE_CURRENT_LIST_DIR}/spec.cmake)
+    set_tests_properties(wasm_spec PROPERTIES TIMEOUT 7200)
+endif()
+# the instance state swap the runner's cross-instance calls use: a round trip
+xspe_eval_test(wasm_instance ${XSPE_CORE} ${XSPE_WASM}
+    ${PROJECT_SOURCE_DIR}/src/isa/wasm/instance.lisp ${CMAKE_CURRENT_LIST_DIR}/instance_test.lisp)

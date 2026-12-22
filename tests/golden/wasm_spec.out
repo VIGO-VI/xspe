@@ -1,0 +1,291 @@
+== address ==
+pass 260 fail 0 skip 0
+left out by the converter: NIL
+== align ==
+pass 118 fail 0 skip 47
+left out by the converter: NIL
+== annotations ==
+pass 65 fail 0 skip 9
+left out by the converter: NIL
+== binary-leb128 ==
+pass 84 fail 0 skip 7
+left out by the converter: NIL
+== binary ==
+pass 122 fail 0 skip 5
+left out by the converter: NIL
+== block ==
+pass 170 fail 0 skip 53
+left out by the converter: NIL
+== br ==
+pass 20 fail 0 skip 77
+left out by the converter: NIL
+== br_if ==
+pass 30 fail 0 skip 89
+left out by the converter: NIL
+== br_on_non_null ==
+pass 1 fail 0 skip 11
+left out by the converter: NIL
+== br_on_null ==
+pass 1 fail 0 skip 9
+left out by the converter: NIL
+== br_table ==
+pass 24 fail 0 skip 147
+left out by the converter: ((ASSERT_RETURN 15))
+== call ==
+pass 18 fail 0 skip 71
+left out by the converter: ((ASSERT_EXHAUSTION 2))
+== call_indirect ==
+pass 35 fail 0 skip 135
+left out by the converter: ((ASSERT_EXHAUSTION 2))
+== call_ref ==
+pass 4 fail 0 skip 31
+left out by the converter: NIL
+== comments ==
+pass 4 fail 0 skip 1
+left out by the converter: ((ASSERT_RETURN 3))
+== const ==
+pass 778 fail 0 skip 0
+left out by the converter: NIL
+== conversions ==
+pass 25 fail 0 skip 594
+left out by the converter: NIL
+== custom ==
+pass 10 fail 0 skip 1
+left out by the converter: NIL
+== data ==
+pass 31 fail 0 skip 20
+left out by the converter: ((ASSERT_UNINSTANTIABLE 14))
+== elem ==
+pass 29 fail 0 skip 95
+left out by the converter: ((ASSERT_RETURN 14) (ASSERT_UNINSTANTIABLE 12) (REGISTER 1))
+== endianness ==
+pass 0 fail 0 skip 69
+left out by the converter: NIL
+== exports ==
+pass 78 fail 0 skip 15
+left out by the converter: ((ASSERT_RETURN 4))
+== f32 ==
+pass 2514 fail 0 skip 0
+left out by the converter: NIL
+== f32_bitwise ==
+pass 3 fail 0 skip 361
+left out by the converter: NIL
+== f32_cmp ==
+pass 2407 fail 0 skip 0
+left out by the converter: NIL
+== f64 ==
+pass 2514 fail 0 skip 0
+left out by the converter: NIL
+== f64_bitwise ==
+pass 3 fail 0 skip 361
+left out by the converter: NIL
+== f64_cmp ==
+pass 2407 fail 0 skip 0
+left out by the converter: NIL
+== fac ==
+pass 0 fail 0 skip 7
+left out by the converter: ((ASSERT_EXHAUSTION 1))
+== float_exprs ==
+pass 82 fail 0 skip 845
+left out by the converter: NIL
+== float_literals ==
+pass 179 fail 0 skip 0
+left out by the converter: NIL
+== float_memory ==
+pass 90 fail 0 skip 0
+left out by the converter: NIL
+== float_misc ==
+pass 0 fail 0 skip 471
+left out by the converter: NIL
+== forward ==
+pass 5 fail 0 skip 0
+left out by the converter: NIL
+== func ==
+pass 80 fail 0 skip 95
+left out by the converter: NIL
+== func_ptrs ==
+pass 12 fail 0 skip 24
+left out by the converter: NIL
+== global ==
+pass 53 fail 0 skip 63
+left out by the converter: ((ASSERT_RETURN 7) (REGISTER 1))
+== i32 ==
+pass 460 fail 0 skip 0
+left out by the converter: NIL
+== i64 ==
+pass 416 fail 0 skip 0
+left out by the converter: NIL
+== id ==
+pass 7 fail 0 skip 0
+left out by the converter: NIL
+== if ==
+pass 116 fail 0 skip 125
+left out by the converter: NIL
+== imports ==
+pass 29 fail 0 skip 90
+left out by the converter: ((ASSERT_UNLINKABLE 93) (REGISTER 6))
+== inline-module ==
+pass 1 fail 0 skip 0
+left out by the converter: NIL
+== instance ==
+pass 2 fail 0 skip 12
+left out by the converter: ((ASSERT_RETURN 3) (MODULE_DEFINITION 2) (MODULE_INSTANCE 3) (REGISTER 1))
+== int_exprs ==
+pass 5 fail 0 skip 103
+left out by the converter: NIL
+== int_literals ==
+pass 51 fail 0 skip 0
+left out by the converter: NIL
+== labels ==
+pass 3 fail 0 skip 26
+left out by the converter: NIL
+== left-to-right ==
+pass 0 fail 0 skip 96
+left out by the converter: NIL
+== linking ==
+pass 31 fail 0 skip 37
+left out by the converter: ((ASSERT_RETURN 36) (ASSERT_TRAP 8) (ASSERT_UNINSTANTIABLE 7) (ASSERT_UNLINKABLE 43) (REGISTER 1))
+== load ==
+pass 59 fail 0 skip 38
+left out by the converter: NIL
+== local_get ==
+pass 16 fail 0 skip 20
+left out by the converter: NIL
+== local_init ==
+pass 4 fail 0 skip 2
+left out by the converter: ((ASSERT_RETURN 4))
+== local_set ==
+pass 33 fail 0 skip 20
+left out by the converter: NIL
+== local_tee ==
+pass 42 fail 0 skip 56
+left out by the converter: NIL
+== loop ==
+pass 42 fail 0 skip 78
+left out by the converter: NIL
+== memory ==
+pass 46 fail 0 skip 43
+left out by the converter: ((MODULE_DEFINITION 1))
+== memory_grow ==
+pass 29 fail 0 skip 75
+left out by the converter: ((REGISTER 2))
+== memory_redundancy ==
+pass 0 fail 0 skip 8
+left out by the converter: NIL
+== memory_size ==
+pass 2 fail 0 skip 40
+left out by the converter: NIL
+== memory_trap ==
+pass 0 fail 0 skip 182
+left out by the converter: NIL
+== names ==
+pass 4 fail 0 skip 482
+left out by the converter: NIL
+== nop ==
+pass 4 fail 0 skip 84
+left out by the converter: NIL
+== obsolete-keywords ==
+pass 11 fail 0 skip 0
+left out by the converter: NIL
+== ref ==
+pass 13 fail 0 skip 0
+left out by the converter: NIL
+== ref_as_non_null ==
+pass 1 fail 0 skip 6
+left out by the converter: NIL
+== ref_func ==
+pass 4 fail 0 skip 12
+left out by the converter: ((REGISTER 1))
+== ref_is_null ==
+pass 3 fail 0 skip 15
+left out by the converter: ((ACTION 1) (ASSERT_RETURN 3))
+== ref_null ==
+pass 0 fail 0 skip 2
+left out by the converter: ((ASSERT_RETURN 32))
+== return ==
+pass 20 fail 0 skip 64
+left out by the converter: NIL
+== return_call ==
+pass 11 fail 0 skip 36
+left out by the converter: NIL
+== return_call_indirect ==
+pass 27 fail 0 skip 52
+left out by the converter: NIL
+== return_call_ref ==
+pass 11 fail 0 skip 40
+left out by the converter: NIL
+== select ==
+pass 31 fail 0 skip 120
+left out by the converter: ((ASSERT_RETURN 6))
+== skip-stack-guard-page ==
+pass 0 fail 0 skip 1
+left out by the converter: ((ASSERT_EXHAUSTION 10))
+== stack ==
+pass 6 fail 0 skip 1
+left out by the converter: NIL
+== start ==
+pass 4 fail 0 skip 15
+left out by the converter: ((ASSERT_UNINSTANTIABLE 1))
+== store ==
+pass 68 fail 0 skip 0
+left out by the converter: NIL
+== switch ==
+pass 1 fail 0 skip 27
+left out by the converter: NIL
+== table ==
+pass 22 fail 0 skip 17
+left out by the converter: ((ASSERT_RETURN 5) (MODULE_DEFINITION 1) (REGISTER 1))
+== table_get ==
+pass 5 fail 0 skip 7
+left out by the converter: ((ACTION 1) (ASSERT_RETURN 3))
+== table_grow ==
+pass 7 fail 0 skip 32
+left out by the converter: ((ASSERT_RETURN 14) (ASSERT_TRAP 3) (REGISTER 2))
+== table_set ==
+pass 7 fail 0 skip 5
+left out by the converter: ((ASSERT_RETURN 8) (ASSERT_TRAP 6))
+== table_size ==
+pass 2 fail 0 skip 37
+left out by the converter: NIL
+== token ==
+pass 44 fail 0 skip 17
+left out by the converter: NIL
+== traps ==
+pass 15 fail 0 skip 21
+left out by the converter: NIL
+== type-canon ==
+pass 0 fail 0 skip 2
+left out by the converter: NIL
+== type-equivalence ==
+pass 7 fail 0 skip 19
+left out by the converter: ((REGISTER 6))
+== type-rec ==
+pass 11 fail 0 skip 14
+left out by the converter: ((ASSERT_UNLINKABLE 2))
+== type ==
+pass 3 fail 0 skip 0
+left out by the converter: NIL
+== unreachable ==
+pass 0 fail 0 skip 64
+left out by the converter: NIL
+== unreached-invalid ==
+pass 121 fail 0 skip 0
+left out by the converter: NIL
+== unreached-valid ==
+pass 2 fail 0 skip 11
+left out by the converter: NIL
+== unwind ==
+pass 50 fail 0 skip 0
+left out by the converter: NIL
+== utf8-custom-section-id ==
+pass 176 fail 0 skip 0
+left out by the converter: NIL
+== utf8-import-field ==
+pass 176 fail 0 skip 0
+left out by the converter: NIL
+== utf8-import-module ==
+pass 176 fail 0 skip 0
+left out by the converter: NIL
+== utf8-invalid-encoding ==
+pass 176 fail 0 skip 0
+left out by the converter: NIL

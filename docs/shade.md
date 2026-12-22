@@ -29,7 +29,7 @@ time and writes the translator that runs.
 | `src/isa/spirv/shade.lisp` | the pipeline in SPIR-V, at run time: registers, interface slots, uniform banks, samplers, control, a test harness |
 | `src/isel/rsxgrv.lisp` | RSX vertex and fragment programs lowered to `core:grv` RVSDG graphs (operations covered at build time; structured flow, stage keys and interfaces at run time) |
 | `src/isel/grvspv.lisp` | `core:grv` RVSDG graphs lowered to SPIR-V (Compute, Vertex, and Fragment stages) |
-| `src/isel/air.lisp`, `grvair.lisp` | AIR's host layer (its operations as scalar tiles) and `core:grv` RVSDG graphs lowered to Metal's AIR (Compute, Vertex, and Fragment stages) |
+| `src/isel/air.lisp`, `src/isel/grvair.lisp` | AIR's host layer (its operations as scalar tiles) and `core:grv` RVSDG graphs lowered to Metal's AIR (Compute, Vertex, and Fragment stages) |
 | `src/isa/nv2a/vp.lisp`, `combine.lisp` | the Xbox NV2A's vertex program (MAC and ILU slots) and register combiners |
 | `src/isel/guest-nv2a.lisp` | the NV2A's vertex program lane maps and lowering to `grv` RVSDG nodes (`grvspv` compiles to SPIR-V; no run-time translator yet) |
 | `src/isel/rsxvkpg.lisp` | modules per program and key, cached; constants uploaded per draw |

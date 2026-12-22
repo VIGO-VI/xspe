@@ -1,4 +1,4 @@
-;;;; grvref.lisp - grvrun.lisp's reference run of grvspvk.lisp's graphs, for each back end's differential test.
+;;;; grvref.lisp - grvrun.lisp's reference run of grvspvk.lisp's graphs, for a back end's differential test.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; The inputs of each invocation are random words (a float graph's: IEEE's special operands half the time), the

@@ -333,6 +333,11 @@
       (move-sp -1)
       (push-tv +t-null+ 0))))
 
+(defavm2 coerce_u
+  (let ((v (wrap 32 (avm2-to-i32 (stack-tag -1) (stack-val -1)))))
+    (move-sp -1)
+    (push-tv +t-uint+ v)))
+
 (defavm2 coerce
   ;; runtime type coercion: * (0) or matching/basic types are no-ops, else runtime resolves
   (let ((mn (op-u30)))

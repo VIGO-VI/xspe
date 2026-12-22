@@ -172,6 +172,11 @@ one front-end per pair:
   directed rounding is Fast2Sum's step from the nearest-even sum
   (`fdir-sum32`, docs/float.md); FFMA in a directed rounding and MUFU
   under `:exact` have no plan;
+* `air.lisp`: the AIR host layer: a tile is one AIR operation's semantics on scalar lanes
+  (`air-tile`), the integer and float sets under one float environment
+  (`air-scalar-tiles`), priced by `air-op-cost` (`air-scalar-tile-cost`);
+  `grvair.lisp` lowers a `core:grv` graph onto them, one proved plan per node
+  kind, AIR's own bounded functions counted, and gamma and theta by slots;
 * `gpuxl.lisp`: what the GPU hosts' generated translators share, once: a
   variant's plans as one graph of steps and the rows of a step table, the
   static tests and the values the fields decide, the guard's plan and its

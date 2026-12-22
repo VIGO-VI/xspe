@@ -267,7 +267,7 @@
     (when (/= (swf-read-sbits ea bp 1) 0)
       (let ((nb (logand (swf-read-sbits ea (+ bp 1) 5) 31)))
         (setq bp (+ bp 6 (* 2 nb)))))
-    (let ((nb (logand (swf-read-sbits ea (+ bp 5) 5) 31)))
+    (let ((nb (logand (swf-read-sbits ea bp 5) 31)))
       (setq bp (+ bp 5 (* 2 nb))))
     (+ ea (ash (+ bp 7) -3))))
 
@@ -559,10 +559,10 @@
               (when (> y0 y1) (setq ymin y1 ymax y0))
               (let ((yy (- ymin w)))
                 (declare (type s32 yy))
-                (loop (when (> yy (+ ymax w)) (return))
+                (loop while (<= yy (+ ymax w)) do
                       (let ((xx (- xa w)))
                         (declare (type s32 xx))
-                        (loop (when (> xx (+ xb w)) (return))
+                        (loop while (<= xx (+ xb w)) do
                               (let ((wf (int-to-f :f64 :rne w)))
                               (declare (type u64 wf))
                               (when (= (flt :f64 (seg-dist2 xx yy x0 y0 x1 y1) (fmul :f64 :rne wf wf)) 1)
@@ -703,5 +703,8 @@
               ((= tt swf-tag-define-shape3)
                (shape-draw ea len 1 0 0 cx-base))
               ((= tt swf-tag-define-shape4)
-               (shape-draw ea len 1 1 0 cx-base))))))
+               (shape-draw ea len 1 1 0 cx-base))
+              ((or (= tt swf-tag-define-bits-lossless)
+                   (= tt swf-tag-define-bits-lossless2))
+               (bitmap-draw s cx-base))))))
   nil)

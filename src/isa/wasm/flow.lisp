@@ -49,7 +49,7 @@
         ((:local.get :local.set :local.tee :global.get :global.set)
          (let* ((file (if (member op '(:global.get :global.set)) 'global 'local))
                 (ix (if (eq file 'local)
-                        `(+ (wasm-lp cpu) (wrap 16 (reg imm)))
+                        `(wrap 16 (reg imm))
                         `(wrap 8 (reg imm)))))
            `(if (>= (reg imm) 65536) (raise :instance)
                 ,(case op

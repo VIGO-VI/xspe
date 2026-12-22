@@ -515,6 +515,8 @@
 
 ;;; AVM2 HLE
 
+(defparameter *hle-display-class* 0)
+
 (defun hle-avm2-start (cpu)
   (declare (type isa.avm2:avm2 cpu))
   (let ((g (isa.avm2:avm2-globals cpu))
@@ -529,6 +531,7 @@
     (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "Object") isa.avm2:+t-cls+ disp)
     (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "Sprite") isa.avm2:+t-cls+ disp)
     (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "MovieClip") isa.avm2:+t-cls+ disp)
+    (setq *hle-display-class* disp)
     1))
 
 (defun hle-avm2-find (cpu name-ea name-len)
@@ -573,6 +576,18 @@
         (setf (isa.avm2:avm2-sp cpu) base)
         (when (/= retp 0) (avm2-push-rt cpu isa.avm2:+t-num+ (fsqrt :f64 :rne a)))
         (return-from hle-avm2-call 1)))
+    ;; the first flash.display.Sprite methods: stop and play
+    (when (and (= rtag isa.avm2:+t-obj+) (= nargs 0)
+               (or (and (= name-len 4) (bytes= name-ea "stop"))
+                   (and (= name-len 4) (bytes= name-ea "play"))))
+      (let ((cls (mem-read 32 (+ (wrap 32 rval) isa.avm2:+avm2-obj-cls+))))
+        (declare (type u32 cls))
+        (when (= cls *hle-display-class*)
+          (let ((base (wrap 16 (- sp nargs 1))))
+            (declare (type u16 base))
+            (setf (isa.avm2:avm2-sp cpu) base)
+            (when (/= retp 0) (avm2-push-rt cpu isa.avm2:+t-undef+ 0))
+            (return-from hle-avm2-call 1)))))
     0))
 
 (defun hle-avm2-get (cpu rtag rval name-ea name-len)

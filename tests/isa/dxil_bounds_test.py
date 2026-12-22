@@ -65,11 +65,11 @@ def main() -> int:
     assert "(type dxil-module m)" in patch_body, "dxil-patch-arg must declare (type dxil-module m)"
     assert "#:dxil-patch-arg" in pkg, "dxil-patch-arg not exported from src/isa/dxil/package.lisp"
 
-    # 3. gd-patch-br delegates to dxil-patch-arg with no raw unchecked dxm-ins-args setf aref.
-    br_m = re.search(r"\(defun gd-patch-br\b.*?\)\)\)", grvdxil, re.S)
-    assert br_m, "gd-patch-br not found in src/isel/grvdxil.lisp"
-    br_body = br_m.group(0)
-    assert "dxil-patch-arg" in br_body, "gd-patch-br must call dxil-patch-arg"
+    # 3. gd-patch (the writer DEFINE-GRV-SSA-FLOW patches branches with) delegates to dxil-patch-arg with no raw
+    #    unchecked dxm-ins-args setf aref.
+    br_m = re.search(r"\(defmacro gd-patch \(.*?\)\)\n", grvdxil, re.S)
+    assert br_m, "gd-patch not found in src/isel/grvdxil.lisp"
+    assert "dxil-patch-arg" in br_m.group(0), "gd-patch must call dxil-patch-arg"
     assert "dxm-ins-args" not in grvdxil, "raw dxm-ins-args reference still present in grvdxil.lisp"
 
     # 4. gd-finish / grvdxil-compile-stage checks dxm-overflow and returns 0 on overflow.

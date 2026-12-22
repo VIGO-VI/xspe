@@ -1964,3 +1964,38 @@ set_tests_properties(isel_airgpu PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: ")
 if(isel_airval_live)
     set_tests_properties(isel_airgpu PROPERTIES RUN_SERIAL TRUE)
 endif()
+# grv's AIR back end (src/isel/grvair.lisp): its plans proved under Metal's strict mode as a kit's build makes them
+# (cmake/grvair.lisp, the target grvair_plans); grvspvk.lisp's graphs compiled (isel_grvair, the plans' refused kinds
+# in the golden file too) and run on the Metal device against grvrun.lisp's reference, bit for bit (isel_grvair_gpu)
+foreach(model exact unsafe)
+    set(grvair_plans_${model} ${CMAKE_CURRENT_BINARY_DIR}/grvairpl_${model}.lisp)
+    set(grvair_plans_in_${model} ${XSPE_CORE} ${XSPE_AIR} ${XSPE_ISEL_CORE} ${XSPE_ISEL_AIR} ${grvspv_grv_${model}}
+        ${PROJECT_SOURCE_DIR}/src/core/grvssa.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/grvrules.lisp ${PROJECT_SOURCE_DIR}/src/isel/grvair.lisp)
+    add_custom_command(OUTPUT ${grvair_plans_${model}}
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> "-DINPUT=${grvair_plans_in_${model}}"
+            -DSCRIPT=${PROJECT_SOURCE_DIR}/cmake/grvair.lisp -DOUT=${grvair_plans_${model}}
+            ${xspe_isplans_cache} -P ${PROJECT_SOURCE_DIR}/cmake/isplans.cmake
+        DEPENDS ctil ${grvair_plans_in_${model}} ${PROJECT_SOURCE_DIR}/cmake/grvair.lisp
+            ${PROJECT_SOURCE_DIR}/cmake/isplans.cmake
+        COMMENT "isel: grv's plans on AIR, the ${model} float model"
+        VERBATIM)
+endforeach()
+add_custom_target(grvair_plans ALL DEPENDS ${grvair_plans_exact} ${grvair_plans_unsafe})
+set(grvair_lisp ${XSPE_CORE} ${XSPE_AIR} ${XSPE_ISEL_CORE} ${XSPE_ISEL_AIR} ${grvspv_grv_exact}
+    ${PROJECT_SOURCE_DIR}/src/core/grvssa.lisp
+    ${PROJECT_SOURCE_DIR}/src/isel/grvrun.lisp ${PROJECT_SOURCE_DIR}/src/isel/grvair.lisp ${grvair_plans_exact}
+    ${CMAKE_CURRENT_LIST_DIR}/grvspvk.lisp ${CMAKE_CURRENT_LIST_DIR}/grvref.lisp)
+xspe_eval_test(isel_grvair ${grvair_lisp} ${CMAKE_CURRENT_LIST_DIR}/grvairpl.lisp ${CMAKE_CURRENT_LIST_DIR}/grvair.lisp)
+add_test(NAME isel_grvair_gpu
+    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches}
+        -DCTIL_OPTS=@${xspe_ctil_optdir}/isel_grvair_gpu.rsp ${XSPE_CC_ARG}
+        "-DINPUT=${grvair_lisp};${CMAKE_CURRENT_LIST_DIR}/grvair.lisp"
+        -DTESTSRC=${CMAKE_CURRENT_LIST_DIR}/airgpurun.m
+        -DLIVE=${isel_airval_live}
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/isel_grvair_gpu
+        -P ${CMAKE_CURRENT_LIST_DIR}/airgpu.cmake)
+set_tests_properties(isel_grvair_gpu PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: ")
+if(isel_airval_live)
+    set_tests_properties(isel_grvair_gpu PROPERTIES RUN_SERIAL TRUE)
+endif()

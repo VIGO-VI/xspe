@@ -55,6 +55,8 @@
 #endif
 #if defined(__APPLE__)
 #include <libkern/OSCacheControl.h>
+#include <mach/mach.h>
+#include <mach/mach_vm.h>
 #include <mach-o/dyld.h>
 #include <pthread/qos.h>
 #endif
@@ -5200,23 +5202,46 @@ static int anon_fd(const char *tag)
 /* one memory with no file behind it, mapped twice: a page of code is never
  * writable where it runs, and writing a block never takes the execute right
  * from a page another thread runs (as an mprotect of it would) */
+static void code_two_views(size_t bytes, uint8_t **rw_view, uint8_t **rx_view, const char *who)
+{
+	void *rw, *rx;
+#if defined(__APPLE__)
+	/* macOS runs no page of an unsigned file (the EPERM of a PROT_EXEC map): anonymous memory and a second view
+	 * of it, which mach_vm_remap makes and which then loses its write right */
+	mach_vm_address_t at = 0;
+	vm_prot_t cur, most;
+	rw = mmap(NULL, bytes, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
+	if (rw == MAP_FAILED)
+		CTIL_N(trap)("mmap of the code memory failed", who);
+	if (mach_vm_remap(mach_task_self(), &at, bytes, 0, VM_FLAGS_ANYWHERE, mach_task_self(),
+			  (mach_vm_address_t)(uintptr_t)rw, FALSE, &cur, &most, VM_INHERIT_NONE) != KERN_SUCCESS)
+		CTIL_N(trap)("mach_vm_remap of the code memory failed", who);
+	rx = (void *)(uintptr_t)at;
+	if (mprotect(rx, bytes, PROT_READ | PROT_EXEC) != 0)
+		CTIL_N(trap)("mprotect of the code memory failed", who);
+#else
+	int fd = anon_fd("xspe-code");
+	if (fd < 0)
+		CTIL_N(trap)("memfd_create of the code memory failed", who);
+	if (ftruncate(fd, (off_t)bytes) != 0)
+		CTIL_N(trap)("ftruncate of the code memory failed", who);
+	rw = mmap(NULL, bytes, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+	rx = mmap(NULL, bytes, PROT_READ | PROT_EXEC, MAP_SHARED, fd, 0);
+	if (rw == MAP_FAILED || rx == MAP_FAILED)
+		CTIL_N(trap)("mmap of the code memory failed", who);
+	close(fd);
+#endif
+	*rw_view = rw;
+	*rx_view = rx;
+}
+
 static pthread_once_t code_map_once = PTHREAD_ONCE_INIT;
 
 static void code_map_do(void)
 {
-	int fd = anon_fd("xspe-code");
-	void *rw, *rx;
-	if (fd < 0)
-		CTIL_N(trap)("memfd_create of the code cache failed", "code_map");
-	if (ftruncate(fd, (off_t)CODE_SIZE) != 0)
-		CTIL_N(trap)("ftruncate of the code cache failed", "code_map");
-	rw = mmap(NULL, CODE_SIZE, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
-	rx = mmap(NULL, CODE_SIZE, PROT_READ | PROT_EXEC, MAP_SHARED, fd, 0);
-	if (rw == MAP_FAILED || rx == MAP_FAILED)
-		CTIL_N(trap)("mmap of the code cache failed", "code_map");
-	close(fd);
-	code_view = rw;
-	__atomic_store_n(&code_base, (uint8_t *)rx, __ATOMIC_RELEASE);
+	uint8_t *rx;
+	code_two_views(CODE_SIZE, &code_view, &rx, "code_map");
+	__atomic_store_n(&code_base, rx, __ATOMIC_RELEASE);
 }
 
 static void code_map(void)
@@ -5235,19 +5260,7 @@ uint64_t CTIL_N(host_code_stub)(const uint8_t *buf, uint32_t len)
 {
 	size_t at = (stub_used + 15u) & ~(size_t)15u;
 	if (!stub_base) {
-		int fd = anon_fd("xspe-stub");
-		void *rw, *rx;
-		if (fd < 0)
-			CTIL_N(trap)("memfd_create of the code stubs failed", "host_code_stub");
-		if (ftruncate(fd, (off_t)CODE_STUB_SIZE) != 0)
-			CTIL_N(trap)("ftruncate of the code stubs failed", "host_code_stub");
-		rw = mmap(NULL, CODE_STUB_SIZE, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
-		rx = mmap(NULL, CODE_STUB_SIZE, PROT_READ | PROT_EXEC, MAP_SHARED, fd, 0);
-		if (rw == MAP_FAILED || rx == MAP_FAILED)
-			CTIL_N(trap)("mmap of the code stubs failed", "host_code_stub");
-		close(fd);
-		stub_view = rw;
-		stub_base = rx;
+		code_two_views(CODE_STUB_SIZE, &stub_view, &stub_base, "host_code_stub");
 	}
 	if (at + len > CODE_STUB_SIZE)
 		CTIL_N(trap)("the code stubs are full", "host_code_stub");

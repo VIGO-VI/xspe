@@ -20,10 +20,11 @@ if(XSPE_PRESENT_SWRASTER)
         list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/rastergrv.lisp)
     endif()
 elseif(XSPE_PRESENT_CLEARS_ONLY)
-    # the neutral interface's clears and pictures, draws counted (presentgen.lisp): Metal, D3DKMT
+    # the neutral interface's clears and pictures, draws counted (presentgen.lisp): D3DKMT, NVIDIA's RM
     list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/presentgen.lisp)
 else()
-    list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/present.lisp)
+    # the draws, through the shared replay, loaded first where the presenter has not (XSPE_PRESENT_REPLAY)
+    list(APPEND XSPE_LISP ${XSPE_PRESENT_REPLAY} ${CMAKE_CURRENT_LIST_DIR}/present.lisp)
 endif()
 # the RSX's local memory, where the host writes the surfaces in place: LV2 gives its place, so after LV2, before
 # main.lisp

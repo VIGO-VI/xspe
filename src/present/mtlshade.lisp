@@ -11,17 +11,16 @@
 (defvar *mtl-air-shader* (make-air-shader))
 (defvar *mtl-air-iface* (make-shade-iface))
 
-(defun mtl-load-air-library (a device sh)
-  "Finalize AIR-SHADER SH, copy its MTLB container into MTL-ARENA A, and load MTLLibrary on DEVICE"
-  (declare (type mtl-arena a) (type (unsigned-byte 64) device) (type air-shader sh))
-  (let ((len (ais-finish sh)))
-    (declare (type u32 len))
+(defun mtl-load-air-bytes (a device sh len)
+  "Copy the LEN bytes of AIR-SHADER SH's finished MTLB container into MTL-ARENA A, and load MTLLibrary on DEVICE"
+  (declare (type mtl-arena a) (type (unsigned-byte 64) device) (type air-shader sh) (type u32 len))
+  (progn
     (when (or (/= (isa.air::ash-failed sh) 0) (= len 0))
-      (return-from mtl-load-air-library 0))
+      (return-from mtl-load-air-bytes 0))
     (let ((addr (isa.mtl::mtla-alloc a len 16)))
       (declare (type u64 addr))
       (when (or (= addr 0) (= (mtla-overflow a) 1))
-        (return-from mtl-load-air-library 0))
+        (return-from mtl-load-air-bytes 0))
       (let ((off (mtla-off a addr))
             (src (air-mtlb-bytes (isa.air::ash-mtlb sh)))
             (dst (isa.mtl::mtla-bytes a)))
@@ -29,6 +28,11 @@
         (dotimes (i len)
           (setf (aref dst (+ off i)) (aref src i))))
       (mtl-emit-library a device addr len))))
+
+(defun mtl-load-air-library (a device sh)
+  "Finalize AIR-SHADER SH and load it on DEVICE -> its MTLLibrary, or 0"
+  (declare (type mtl-arena a) (type (unsigned-byte 64) device) (type air-shader sh))
+  (mtl-load-air-bytes a device sh (ais-finish sh)))
 
 (defun present-mtl-build-vs (a device)
   "Build and load the default passthrough AIR vertex shader (attr 0 pos, attr 1 col -> position, varying 0)"
@@ -74,15 +78,21 @@
     (mtla-reset a)
     (if (= lib 0) 0 (host-mtlp-compute-pipeline lib "cs_main"))))
 
-(defun present-mtl-program (a device stage sh)
-  "Load the finished AIR module SH as STAGE's program -> its function handle, or 0"
-  (declare (type mtl-arena a) (type (unsigned-byte 64) device) (type u8 stage) (type air-shader sh))
-  (let ((lib (mtl-load-air-library a device sh)))
+(defun present-mtl-program-bytes (a device stage sh len)
+  "Load the LEN bytes of the finished MTLB of SH as STAGE's program -> its function handle, or 0"
+  (declare (type mtl-arena a) (type (unsigned-byte 64) device) (type u8 stage) (type air-shader sh) (type u32 len))
+  (let ((lib (mtl-load-air-bytes a device sh len)))
     (mtla-reset a)
     (when (= lib 0)
-      (return-from present-mtl-program 0))
+      (return-from present-mtl-program-bytes 0))
     ;; a kernel's entry is cs_main: the name belongs to the stage, so a compute pair finds its own
-    (host-mtlp-library-function lib
-      (cond ((= stage (gfx-code shade-stage vertex)) "vs_main")
-            ((= stage (gfx-code shade-stage fragment)) "fs_main")
-            (t "cs_main")))))
+    (prog1 (host-mtlp-library-function lib
+             (cond ((= stage (gfx-code shade-stage vertex)) "vs_main")
+                   ((= stage (gfx-code shade-stage fragment)) "fs_main")
+                   (t "cs_main")))
+      (host-mtlp-release lib))))        ; the function keeps what it needs of it
+
+(defun present-mtl-program (a device stage sh)
+  "Finish the AIR module SH and load it as STAGE's program -> its function handle, or 0"
+  (declare (type mtl-arena a) (type (unsigned-byte 64) device) (type u8 stage) (type air-shader sh))
+  (present-mtl-program-bytes a device stage sh (ais-finish sh)))

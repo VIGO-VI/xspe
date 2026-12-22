@@ -97,6 +97,14 @@
              :storage-mode (mtl-storage-mode-for-usage :gpu-only))
     (host-mtl-device-new-texture-with-descriptor device desc)))
 
+(defun mtl-emit-argument-table-entry (a table index texture sampler)
+  "bind TEXTURE and SAMPLER at INDEX of MTL4ArgumentTable TABLE"
+  (declare (type mtl-arena a) (type (unsigned-byte 64) table texture sampler) (type (unsigned-byte 32) index)
+           (ignorable a))
+  (host-mtl-4-argument-table-set-texture-at-index table (host-mtl-resource-gpu-id texture) index)
+  (host-mtl-4-argument-table-set-sampler-state-at-index table (host-mtl-resource-gpu-id sampler) index)
+  nil)
+
 (defun mtl-emit-argument-table-entries (a table mask textures samplers)
   "populate MTL4ArgumentTable TABLE for active texture/sampler bindings in MASK"
   (declare (type mtl-arena a) (type (unsigned-byte 64) table)
@@ -105,8 +113,7 @@
            (ignorable a))
   (dotimes (b 20)
     (when (logbitp b mask)
-      (host-mtl-4-argument-table-set-texture-at-index table (host-mtl-resource-gpu-id (aref textures b)) b)
-      (host-mtl-4-argument-table-set-sampler-state-at-index table (host-mtl-resource-gpu-id (aref samplers b)) b)))
+      (mtl-emit-argument-table-entry a table b (aref textures b) (aref samplers b))))
   nil)
 
 (defun mtl-emit-argument-table (a enc table mask textures samplers stages)

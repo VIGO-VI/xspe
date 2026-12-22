@@ -170,6 +170,20 @@
        (define-grv-fuse-switches ,prefix ,fusions
          ,(lambda (plan x bind) (grvgen-fuse-form g plan x bind))))))
 
+(defmacro define-grv-region (region node why)
+  "REGION: region R's live nodes in order, each written by NODE, stopped when WHY is not 0"
+  `(defun ,region (r)
+     "region R's live nodes in order (an inner node a fusion absorbed not written)"
+     (declare (type u32 r))
+     (let ((x (aref *grv-rg-first* r)) (end (if (= r 0) *grv-n* (aref *grv-rg-end* r))))
+       (declare (type u32 x end))
+       (loop
+         (when (or (>= x end) (/= ,why 0)) (return))
+         (when (and (= (aref *grv-region* x) r) (grv-live-p x) (= (aref *grv-p-absorbed* x) 0))
+           (,node x))
+         (setq x (+ x 1))))
+     nil))
+
 ;;; ---- the run time: values, slots, gamma and theta, the 64-bit kinds --------------------------------
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
@@ -459,7 +473,7 @@
                 grvgen make-grvgen gvg-name gvg-tile-of gvg-rkind gvg-okinds gvg-call gvg-bitcast gvg-const gvg-val
                 gvg-ids gvg-float gvg-approx gvg-canon gvg-fixup grvgen-bits grvgen-arg-kind grvgen-find-tile
                 grvgen-plan-tile grvgen-form grvgen-plan-tiles grvgen-nan-format grvgen-kind-form grvgen-fuse-form
-                define-grv-plan-switches grv-template define-grv-ssa-flow)))
+                define-grv-plan-switches grv-template define-grv-ssa-flow define-grv-region)))
     (export syms :core)
     (when (find-package :isel)
       (export syms :isel))))

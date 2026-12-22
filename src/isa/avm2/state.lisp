@@ -224,6 +224,56 @@
           (set-mem 32 (+ o +avm2-obj-slots+) 0)
           o))))
 
+;;; ---- ABC traits -------------------------------------------------------
+
+(defparameter *tr-kind* 0)
+(defparameter *tr-method* 0)
+(defparameter *tr-slot* 0)
+(defparameter *tr-disp* 0)
+(declaim (type u32 *tr-kind* *tr-method* *tr-slot* *tr-disp*))
+
+(defun avm2-trait-find (tp nt end mn)
+  "find the trait named multiname MN among the NT traits at TP (ABC ends at END)
+   -> 1, setting *TR-KIND*, *TR-DISP*, *TR-METHOD* and *TR-SLOT*, or 0"
+  (declare (type u32 tp nt end mn))
+  (setq *tr-kind* 0 *tr-method* 0 *tr-slot* 0 *tr-disp* 0)
+  (let ((p tp))
+    (declare (type u32 p))
+    (dotimes (k nt 0)
+      (let ((name (abc-u30-at p end)))
+        (setq p *abc-pos*)
+        (let ((kb (mem-read 8 p)))
+          (declare (type u32 kb))
+          (setq p (+ p 1))
+          (let ((kind (logand kb 15))
+                (attrs (ash kb -4)))
+            (declare (type u32 kind attrs))
+            (when (= name mn)
+              (setq *tr-kind* kind)
+              (cond ((or (= kind 1) (= kind 2) (= kind 3) (= kind 5))
+                     (setq *tr-disp* (abc-u30-at p end))
+                     (setq p *abc-pos*)
+                     (setq *tr-method* (abc-u30-at p end)))
+                    ((or (= kind 0) (= kind 6))
+                     (setq *tr-slot* (abc-u30-at p end))))
+              (return 1))
+            ;; skip the fields of this trait
+            (cond ((or (= kind 0) (= kind 6))
+                   (abc-u30-at p end) (setq p *abc-pos*)   ; slot id
+                   (abc-u30-at p end) (setq p *abc-pos*)   ; type name
+                   (let ((vi (abc-u30-at p end)))
+                     (setq p *abc-pos*)
+                     (when (/= vi 0) (setq p (+ p 1)))))   ; value kind
+                  ((or (= kind 1) (= kind 2) (= kind 3) (= kind 4) (= kind 5))
+                   (abc-u30-at p end) (setq p *abc-pos*)   ; disp id
+                   (abc-u30-at p end) (setq p *abc-pos*))  ; method/class/function
+                  (t nil))
+            (when (/= (logand attrs 4) 0)
+              (let ((mc (abc-u30-at p end)))
+                (setq p *abc-pos*)
+                (dotimes (j mc)
+                  (abc-u30-at p end) (setq p *abc-pos*))))))))))
+
 (defun avm2-obj-find (obj key-str)
   (declare (type (unsigned-byte 32) obj key-str))
   (when (= obj 0) (return-from avm2-obj-find #xFFFFFFFF))

@@ -408,20 +408,27 @@
      per write"
     (lambda (target e assume guards-fn)
       (declare (ignore assume))
-      (let* ((kind (write-kind target))
+      (let* ((kind0 (write-kind target))
+             (u (and (eq kind0 :v128) (uwidth e)))
+             (narrow (and u (<= u 64) (not (eq kind0 :i64))))
              (memo (make-hash-table :test 'equal))
              (w (if (eq (car target) :slot) (third target) 64)))
-        (multiple-value-bind (best-c best-p) (multiple-value-bind (c p) (cover-whole e kind leaves memo)
-                                               (cover-next-pc c p e kind memo target leaves))
-          (if (and *p2-egraph-fuse-enabled* (isel-superopt-enabled-p))
-              (multiple-value-bind (c p)
-                  (port-improve-cover e kind w best-c best-p
-                                      :memo memo :cover-leaves leaves
-                                      :fields leaves :reg-width w
-                                      :isa *prove-isa* :guards-fn guards-fn
-                                      :allow-stoke (null best-c))
-                (values c p best-c best-p))
-              (values best-c best-p))))))
+        (multiple-value-bind (best-c best-p)
+            (multiple-value-bind (c p) (cover-whole e kind0 leaves memo)
+              (cover-next-pc c p e kind0 memo target leaves))
+          (let ((kind kind0))
+            (when (and narrow (null best-c))
+              (multiple-value-bind (c p) (cover-whole e :i64 leaves memo)
+                (when c (setq best-c c best-p p kind :i64))))
+            (if (and *p2-egraph-fuse-enabled* (isel-superopt-enabled-p))
+                (multiple-value-bind (c p)
+                    (port-improve-cover e kind w best-c best-p
+                                        :memo memo :cover-leaves leaves
+                                        :fields leaves :reg-width w
+                                        :isa *prove-isa* :guards-fn guards-fn
+                                        :allow-stoke (null best-c))
+                  (values c p best-c best-p))
+                (values best-c best-p)))))))
 
   (defun one-write-result (insn front strategy)
     "for a front of one case with one write ((:gpr dest) or (:store)):

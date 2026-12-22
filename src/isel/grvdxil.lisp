@@ -56,12 +56,8 @@
                       out))))
           (setq *grvdxil-tiles* (nreverse out)))))
 
-  (defun grvdxil-leaf-p (expr kind leaves)
-    (or (and (eq kind :u32) (or (member expr leaves) (and (integerp expr) (<= 0 expr #xFFFFFFFF))))
-        (and (eq kind :bool) (or (member expr leaves) (eql expr 0) (eql expr 1)))))
-
   (define-isel-host :dxil-grv
-    :tiles grvdxil-tiles :leaf-p grvdxil-leaf-p :cost dxil-scalar-tile-cost :operand gpu-operand-value
+    :tiles grvdxil-tiles :leaf-p grv-bits-leaf-p :cost dxil-scalar-tile-cost :operand gpu-operand-value
     :bind-target gpu-scalar-bind-target :alternatives dxil-gpu-alternatives
     :partial t :expand t :floats t :trees t))
 
@@ -1053,25 +1049,10 @@
   "Lower the active grv pixel graph to a ps_6_0 DXBC/DXIL container in (dxm-out *gd-m*) -> bytes, or 0."
   (grvdxil-compile-stage isa.dxil:+dxil-stage-ps+))
 
-(defun grvdxil-copy-iface (f)
-  "Copy SHADE-IFACE F into *GD-IFACE* (for graphics stage compilation via GRVDXIL-COMPILE-IFACE)."
-  (declare (type shade-iface f))
-  (let ((dst *gd-iface*))
-    (dotimes (i 32)
-      (setf (aref (sif-in-kind dst) i) (aref (sif-in-kind f) i)
-            (aref (sif-in-index dst) i) (aref (sif-in-index f) i)
-            (aref (sif-in-interp dst) i) (aref (sif-in-interp f) i)
-            (aref (sif-out-kind dst) i) (aref (sif-out-kind f) i)
-            (aref (sif-out-index dst) i) (aref (sif-out-index f) i)))
-    (dotimes (i 20)
-      (setf (aref (sif-sampler-dim dst) i) (aref (sif-sampler-dim f) i)
-            (aref (sif-sampler-flags dst) i) (aref (sif-sampler-flags f) i))))
-  nil)
-
 (defun grvdxil-compile-iface (stage f in-attr-types out-rt-types tex-types relaxed cbank-range &optional (flip-y 0))
   "Compile the active grv graph for DXIL STAGE using SHADE-IFACE F and type/policy knobs -> bytes, or 0."
   (declare (type u32 stage in-attr-types out-rt-types relaxed cbank-range flip-y) (type u64 tex-types) (type shade-iface f))
-  (grvdxil-copy-iface f)
+  (shade-iface-copy *gd-iface* f)
   (setq *gd-use-iface* 1 *gd-in-attr-types* in-attr-types *gd-out-rt-types* out-rt-types
         *gd-tex-types* tex-types *gd-relaxed* relaxed *gd-cbank-range* cbank-range *gd-flip-y* flip-y)
   (let ((n (grvdxil-compile-stage stage)))
@@ -1082,6 +1063,6 @@
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (export '(grvdxil-compile-stage grvdxil-compile grvdxil-compile-vs grvdxil-compile-ps
-            grvdxil-copy-iface grvdxil-compile-iface
+            grvdxil-compile-iface
             *gd-m* *gd-iface* *gd-bytes* *grvdxil-why* *grvdxil-why-kind* *gd-relaxed* *gd-flip-y*
             grv-reset grv grv-root)))

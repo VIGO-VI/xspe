@@ -316,6 +316,12 @@ if(XSPE_GPU STREQUAL "vk" AND "usse" IN_LIST XSPE_GUESTS)
     list(APPEND XSPE_LISP ${XSPE_ISEL_GRV} ${CMAKE_CURRENT_LIST_DIR}/grvop.lisp
         ${CMAKE_CURRENT_LIST_DIR}/grvspv.lisp ${XSPE_ISEL_USSEGRV})
 endif()
+# on Metal (XSPE_GPU=mtl) when USSE is a guest, the same graphs lower to AIR (cmake/kit.cmake inserts grvairpl.lisp
+# right after grvair.lisp)
+if(XSPE_GPU STREQUAL "mtl" AND "usse" IN_LIST XSPE_GUESTS)
+    list(APPEND XSPE_LISP ${XSPE_ISEL_GRV} ${CMAKE_CURRENT_LIST_DIR}/grvop.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/grvair.lisp ${XSPE_PRESENT_MTL_GFX} ${XSPE_ISEL_USSEGRV})
+endif()
 # on Vulkan (XSPE_GPU=vk) when GCN or RDNA is a guest (PS4 / PS5), AMD shaders route through core:grv (amdgrv.lisp -> grvspv.lisp)
 if(XSPE_GPU STREQUAL "vk" AND ("gcn" IN_LIST XSPE_GUESTS OR "rdna" IN_LIST XSPE_GUESTS))
     list(APPEND XSPE_LISP ${XSPE_ISEL_GRV} ${CMAKE_CURRENT_LIST_DIR}/grvop.lisp ${CMAKE_CURRENT_LIST_DIR}/grvspv.lisp)

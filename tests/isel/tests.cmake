@@ -201,7 +201,7 @@ foreach(model exact unsafe)
         VERBATIM)
     set(grvspv_in_${model} ${XSPE_CORE} ${XSPE_SPIRV} ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV} ${grvspv_grv_${model}}
         ${PROJECT_SOURCE_DIR}/src/isel/grvrun.lisp ${PROJECT_SOURCE_DIR}/src/isel/grvspv.lisp ${grvspv_plans_${model}}
-        ${CMAKE_CURRENT_LIST_DIR}/grvspvk.lisp ${CMAKE_CURRENT_LIST_DIR}/grvspv.lisp)
+        ${CMAKE_CURRENT_LIST_DIR}/grvspvk.lisp ${CMAKE_CURRENT_LIST_DIR}/grvref.lisp ${CMAKE_CURRENT_LIST_DIR}/grvspv.lisp)
 endforeach()
 add_custom_target(grvspv_plans ALL DEPENDS ${grvspv_plans_exact} ${grvspv_plans_unsafe})
 # SPU 32-bit lane maps -> core:grv -> SPIR-V (src/isel/spugrv.lisp + src/isel/grvspv.lisp)
@@ -375,7 +375,7 @@ xspe_lower_test(grvspv ${XSPE_CORE} ${XSPE_SPIRV} ${XSPE_ISEL_CORE} ${XSPE_ISEL_
 # 64-bit integer lowering and OpSRem-ban expansion in grvspv: spirv-val and GPU vs grvrun differential
 set(grvspv64_in ${XSPE_CORE} ${XSPE_SPIRV} ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV} ${grvspv_grv_exact}
     ${PROJECT_SOURCE_DIR}/src/isel/grvrun.lisp ${PROJECT_SOURCE_DIR}/src/isel/grvspv.lisp ${grvspv_plans_exact}
-    ${CMAKE_CURRENT_LIST_DIR}/grvspvk.lisp ${CMAKE_CURRENT_LIST_DIR}/grvspv.lisp)
+    ${CMAKE_CURRENT_LIST_DIR}/grvspvk.lisp ${CMAKE_CURRENT_LIST_DIR}/grvref.lisp ${CMAKE_CURRENT_LIST_DIR}/grvspv.lisp)
 # grvspv.lisp runs 32-bit cases at load time cleanly; grvspv64 runs its 64-bit cases right after on the same helpers
 add_test(NAME isel_grvspv64
     COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} -DCTIL_OPTS=@${xspe_ctil_optdir}/isel_grvspv.rsp
@@ -1051,17 +1051,17 @@ set(ussespv_lisp ${XSPE_CORE} ${XSPE_USSE} ${XSPE_SPIRV} ${XSPE_VK_PINNED} ${XSP
     ${grvspv_grv_unsafe} ${PROJECT_SOURCE_DIR}/src/isel/grvop.lisp ${PROJECT_SOURCE_DIR}/src/isel/grvspv.lisp
     ${grvspv_plans_unsafe} ${XSPE_ISEL_USSEGRV})
 xspe_eval_test(isel_ussespv ${ussespv_lisp} ${CMAKE_CURRENT_LIST_DIR}/ussespv.lisp)
-xspe_lower_test(ussespv ${ussespv_lisp} ${CMAKE_CURRENT_LIST_DIR}/usselow.lisp)
+xspe_lower_test(ussespv ${ussespv_lisp} ${CMAKE_CURRENT_LIST_DIR}/usseprog.lisp ${CMAKE_CURRENT_LIST_DIR}/usselow.lisp)
 add_test(NAME isel_ussespv_val
     COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} ${XSPE_CC_ARG} -DCTIL_OPTS=@${xspe_ctil_optdir}/isel_ussespv_val.rsp -DVAL=${XSPE_SPIRV_VAL}
         -DSPV_ENV=vulkan1.2
-        "-DINPUT=${ussespv_lisp};${CMAKE_CURRENT_LIST_DIR}/usselow.lisp;${CMAKE_CURRENT_LIST_DIR}/usseval.lisp"
+        "-DINPUT=${ussespv_lisp};${CMAKE_CURRENT_LIST_DIR}/usseprog.lisp;${CMAKE_CURRENT_LIST_DIR}/usselow.lisp;${CMAKE_CURRENT_LIST_DIR}/usseval.lisp"
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/usseval -P ${CMAKE_CURRENT_LIST_DIR}/usseval.cmake)
 if(XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB)
     add_test(NAME isel_ussespv_gpu
         COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} -DCTIL_OPTS=@${xspe_ctil_optdir}/isel_ussespv_gpu.rsp ${XSPE_VK_PINNED_CC_ARG}
             -DVKINC=${XSPE_VULKAN_INCLUDE} -DVKLIB=${XSPE_VULKAN_LIB}
-            "-DINPUT=${ussespv_lisp};${CMAKE_CURRENT_LIST_DIR}/ussegpu.lisp" -DRUNNER=${CMAKE_CURRENT_LIST_DIR}/gpurun.c
+            "-DINPUT=${ussespv_lisp};${CMAKE_CURRENT_LIST_DIR}/ussegpu_spv.lisp;${CMAKE_CURRENT_LIST_DIR}/ussegpu.lisp" -DRUNNER=${CMAKE_CURRENT_LIST_DIR}/gpurun.c
             -DOUT=${CMAKE_CURRENT_BINARY_DIR}/ussegpu -P ${CMAKE_CURRENT_LIST_DIR}/rsxgpu.cmake)
     set_tests_properties(isel_ussespv_gpu PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE)
 endif()
@@ -1898,4 +1898,58 @@ add_test(NAME isel_airgpu
 set_tests_properties(isel_airgpu PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: ")
 if(isel_airval_live)
     set_tests_properties(isel_airgpu PROPERTIES RUN_SERIAL TRUE)
+endif()
+# grv's AIR back end (src/isel/grvair.lisp): its plans proved under Metal's strict mode as a kit's build makes them
+# (cmake/grvair.lisp, the target grvair_plans); grvspvk.lisp's graphs compiled (isel_grvair, the plans' refused kinds
+# in the golden file too) and run on the Metal device against grvrun.lisp's reference, bit for bit (isel_grvair_gpu)
+foreach(model exact unsafe)
+    set(grvair_plans_${model} ${CMAKE_CURRENT_BINARY_DIR}/grvairpl_${model}.lisp)
+    set(grvair_plans_in_${model} ${XSPE_CORE} ${XSPE_AIR} ${XSPE_ISEL_CORE} ${XSPE_ISEL_AIR} ${grvspv_grv_${model}}
+        ${PROJECT_SOURCE_DIR}/src/isel/grvrules.lisp ${PROJECT_SOURCE_DIR}/src/isel/grvair.lisp)
+    add_custom_command(OUTPUT ${grvair_plans_${model}}
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> "-DINPUT=${grvair_plans_in_${model}}"
+            -DSCRIPT=${PROJECT_SOURCE_DIR}/cmake/grvair.lisp -DOUT=${grvair_plans_${model}}
+            ${xspe_isplans_cache} -P ${PROJECT_SOURCE_DIR}/cmake/isplans.cmake
+        DEPENDS ctil ${grvair_plans_in_${model}} ${PROJECT_SOURCE_DIR}/cmake/grvair.lisp
+            ${PROJECT_SOURCE_DIR}/cmake/isplans.cmake
+        COMMENT "isel: grv's plans on AIR, the ${model} float model"
+        VERBATIM)
+endforeach()
+add_custom_target(grvair_plans ALL DEPENDS ${grvair_plans_exact} ${grvair_plans_unsafe})
+set(grvair_lisp ${XSPE_CORE} ${XSPE_AIR} ${XSPE_ISEL_CORE} ${XSPE_ISEL_AIR} ${grvspv_grv_exact}
+    ${PROJECT_SOURCE_DIR}/src/isel/grvrun.lisp ${PROJECT_SOURCE_DIR}/src/isel/grvair.lisp ${grvair_plans_exact} ${CMAKE_CURRENT_LIST_DIR}/grvspvk.lisp ${CMAKE_CURRENT_LIST_DIR}/grvref.lisp)
+xspe_eval_test(isel_grvair ${grvair_lisp} ${CMAKE_CURRENT_LIST_DIR}/grvairpl.lisp ${CMAKE_CURRENT_LIST_DIR}/grvair.lisp)
+# USSE programs -> core:grv -> AIR (src/isel/ussegrv.lisp + grvair.lisp): the libraries evaluated and lowered to C, the
+# same bytes; checked offline and loaded by Metal, one that blends in place among them; the interpreter against the device
+set(ussair_lisp ${XSPE_CORE} ${XSPE_USSE} ${XSPE_AIR} ${XSPE_ISEL_CORE} ${XSPE_ISEL_AIR} ${grvspv_grv_unsafe}
+    ${PROJECT_SOURCE_DIR}/src/isel/grvop.lisp ${PROJECT_SOURCE_DIR}/src/isel/grvair.lisp ${grvair_plans_unsafe}
+    ${XSPE_ISEL_USSEGRV})
+set(ussair_prog ${ussair_lisp} ${CMAKE_CURRENT_LIST_DIR}/usseprog.lisp ${CMAKE_CURRENT_LIST_DIR}/ussair.lisp)
+xspe_eval_test(isel_ussair ${ussair_prog} ${CMAKE_CURRENT_LIST_DIR}/ussairval.lisp)
+xspe_lower_test(ussair ${ussair_prog})
+add_test(NAME isel_ussair_val
+    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches}
+        -DCTIL_OPTS=@${xspe_ctil_optdir}/isel_ussair_val.rsp ${XSPE_CC_ARG}
+        "-DLISP=${ussair_prog}" -DGEN=${CMAKE_CURRENT_LIST_DIR}/ussairval.lisp
+        "-DMODULES=harness=cs_main=kernel;vertex=vs_main=vertex;point=vs_main=vertex;fragment=fs_main=fragment;blend=fs_main=fragment;texture=fs_main=fragment;kill=fs_main=fragment"
+        "-DEXPECT=blend=air.render_target,blend=framebuffer_fetch_enable,point=air.point_size,texture=air.sample_texture_2d,kill=air.discard_fragment"
+        -DTESTSRC=${PROJECT_SOURCE_DIR}/tests/isa/air/airval.m
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/isel_ussair_val
+        -DLIVE=${isel_airval_live} -DRUN_SPECS=ON "-DRUN_OK=air val ok"
+        -P ${PROJECT_SOURCE_DIR}/tests/isa/air/val.cmake)
+foreach(t grvair ussair)
+    if(t STREQUAL "grvair")
+        set(in "${grvair_lisp};${CMAKE_CURRENT_LIST_DIR}/grvair.lisp")
+    else()
+        set(in "${ussair_lisp};${CMAKE_CURRENT_LIST_DIR}/ussegpu_air.lisp;${CMAKE_CURRENT_LIST_DIR}/ussegpu.lisp")
+    endif()
+    add_test(NAME isel_${t}_gpu
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches}
+            -DCTIL_OPTS=@${xspe_ctil_optdir}/isel_${t}_gpu.rsp ${XSPE_CC_ARG} "-DINPUT=${in}"
+            -DTESTSRC=${CMAKE_CURRENT_LIST_DIR}/airgpurun.m -DLIVE=${isel_airval_live}
+            -DOUT=${CMAKE_CURRENT_BINARY_DIR}/isel_${t}_gpu -P ${CMAKE_CURRENT_LIST_DIR}/airgpu.cmake)
+endforeach()
+set_tests_properties(isel_ussair_val isel_grvair_gpu isel_ussair_gpu PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: ")
+if(isel_airval_live)
+    set_tests_properties(isel_ussair_val isel_grvair_gpu isel_ussair_gpu PROPERTIES RUN_SERIAL TRUE)
 endif()

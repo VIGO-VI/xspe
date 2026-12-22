@@ -10,8 +10,9 @@
 // buffer(16) and buffer(17)), NAME.in (buffer(0): 64 vec4s per invocation,
 // inputs in slots 0..31) and NAME.want (the reference: 64 vec4s per
 // invocation). NAME.skip, when there is one (64 words per invocation, bit c
-// of word 32 + k: component c of slot 32 + k), names lanes to skip. Lanes
-// the reference marks non-finite are counted too, never compared. Prints one
+// of word 32 + k: component c of slot 32 + k), names lanes to skip. ABS -1
+// compares every other word bit for bit, a NaN's too; under a tolerance a
+// lane whose reference is non-finite is counted, not compared. Prints one
 // line per case; exits 1 on a mismatch, 77 (SKIP) without a device.
 #import <Foundation/Foundation.h>
 #import <Metal/Metal.h>
@@ -207,10 +208,6 @@ static int run_case(NSString *dir, const char *name, uint32_t invocations, uint3
 					uint32_t wa, wb;
 					memcpy(&wa, &got[at], 4);
 					memcpy(&wb, &wants[at], 4);
-					if (!isfinite(b)) {
-						skipped_nonfinite++;
-						continue;
-					}
 					if (wa != wb && bad++ < 4)
 						printf("%s: invocation %u word %u: got %08x, the interpreter %08x\n",
 						       name, g, (32 + k) * 4 + c, wa, wb);

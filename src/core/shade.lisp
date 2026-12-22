@@ -372,6 +372,26 @@
   (dotimes (i 20) (setf (aref (sif-sampler-dim f) i) 0 (aref (sif-sampler-flags f) i) 0))
   nil)
 
+(defun shade-iface-copy (dst src)
+  "make DST the same interface as SRC: an interface held in a global is filled, not replaced"
+  (declare (type shade-iface dst src))
+  (setf (sif-stage dst) (sif-stage src)
+        (sif-in-used dst) (sif-in-used src) (sif-out-used dst) (sif-out-used src)
+        (sif-sampler-used dst) (sif-sampler-used src)
+        (sif-kills dst) (sif-kills src) (sif-derivatives dst) (sif-derivatives src)
+        (sif-reads-color dst) (sif-reads-color src))
+  (dotimes (i 32)
+    (setf (aref (sif-in-kind dst) i) (aref (sif-in-kind src) i)
+          (aref (sif-in-index dst) i) (aref (sif-in-index src) i)
+          (aref (sif-in-interp dst) i) (aref (sif-in-interp src) i)
+          (aref (sif-out-kind dst) i) (aref (sif-out-kind src) i)
+          (aref (sif-out-index dst) i) (aref (sif-out-index src) i)))
+  (dotimes (i 2) (setf (aref (sif-bank-size dst) i) (aref (sif-bank-size src) i)))
+  (dotimes (i 20)
+    (setf (aref (sif-sampler-dim dst) i) (aref (sif-sampler-dim src) i)
+          (aref (sif-sampler-flags dst) i) (aref (sif-sampler-flags src) i)))
+  nil)
+
 (defun shade-iface-input (f slot kind index interp)
   "slot SLOT of F's inputs carries KIND (shade-slot) INDEX, interpolated as INTERP"
   (declare (type shade-iface f) (type u8 slot kind index interp))

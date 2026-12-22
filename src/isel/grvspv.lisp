@@ -1860,26 +1860,6 @@
 (defun grvspv-compile-vs () (grvspv-compile-stage-raw (gfx-code shade-stage vertex) 0 0 0))
 (defun grvspv-compile-fs () (grvspv-compile-stage-raw (gfx-code shade-stage fragment) 0 0 0))
 
-(defun gs-copy-iface (dst src)
-  "Copy shade-iface SRC into DST in place (C99 static-Lisp safe)."
-  (declare (type shade-iface dst src))
-  (setf (sif-stage dst) (sif-stage src)
-        (sif-in-used dst) (sif-in-used src) (sif-out-used dst) (sif-out-used src)
-        (sif-sampler-used dst) (sif-sampler-used src)
-        (sif-kills dst) (sif-kills src) (sif-derivatives dst) (sif-derivatives src)
-        (sif-reads-color dst) (sif-reads-color src))
-  (dotimes (i 32)
-    (setf (aref (sif-in-kind dst) i) (aref (sif-in-kind src) i)
-          (aref (sif-in-index dst) i) (aref (sif-in-index src) i)
-          (aref (sif-in-interp dst) i) (aref (sif-in-interp src) i)
-          (aref (sif-out-kind dst) i) (aref (sif-out-kind src) i)
-          (aref (sif-out-index dst) i) (aref (sif-out-index src) i)))
-  (dotimes (i 2) (setf (aref (sif-bank-size dst) i) (aref (sif-bank-size src) i)))
-  (dotimes (i 20)
-    (setf (aref (sif-sampler-dim dst) i) (aref (sif-sampler-dim src) i)
-          (aref (sif-sampler-flags dst) i) (aref (sif-sampler-flags src) i)))
-  nil)
-
 (defmacro define-grvspv-spvxl ()
   `(progn
      (defun gs-copy-module (dst src)
@@ -1904,7 +1884,7 @@
                 (type (simple-array (unsigned-byte 32) (,(isa.spirv::spv-total-words))) out-words))
        (let ((n 0))
          (declare (type u32 n))
-         (gs-copy-iface *gs-iface* (isa.spirv::sps-iface sh))
+         (shade-iface-copy *gs-iface* (isa.spirv::sps-iface sh))
          (setq *gs-spvxl* 1 *gs-use-iface* 1 *gs-harness* harness
                *gs-sb-set* sb-set *gs-sb-base* sb-base *gs-sb-readonly* sb-readonly *gs-sb-clamp* sb-clamp
                *gs-sb-flat* 0 *gs-const-pool-words* 0 *gs-priv-words* 0 *gs-raster-mem-bits* 0
@@ -1932,7 +1912,7 @@
                     (setq *gs-words-n* n))))))
          (when (> n 0)
            (gs-copy-module (isa.spirv::sps-m sh) *gs-m*)
-           (gs-copy-iface (isa.spirv::sps-iface sh) *gs-iface*)
+           (shade-iface-copy (isa.spirv::sps-iface sh) *gs-iface*)
            (dotimes (i n) (setf (aref out-words i) (aref *gs-words* i)))
            (setf (isa.spirv::sps-stage sh) (logand stage #xFF)
                  (isa.spirv::sps-main sh) *gs-main*

@@ -107,3 +107,13 @@
           (incf priced)
           (when (airo-sem o) (incf sem-priced)))))
     (values priced total sem-priced sem)))
+
+;;; ---- a scalar lane of an instruction selection (src/isel/air.lisp) ----
+
+(defun air-lane-type (kind)
+  "the AIR type of a lane KIND (:u32, :f32, :bool)"
+  (ecase kind (:u32 'i32) (:f32 'f32) (:bool 'i1)))
+
+(defun air-lane-cost (op kind)
+  "OP's cost with a result of lane KIND, out of every plan where the model has none"
+  (or (air-op-cost-units op (air-lane-type kind)) 1000000))

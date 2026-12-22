@@ -30,7 +30,7 @@
     #:ais-buffer-load #:ais-buffer-store
     #:+air-data-buffer-slot+
     ;; cost model (cost.lisp)
-    #:air-op-class #:air-op-cost #:air-op-cost-units #:air-cost-coverage
+    #:air-op-class #:air-op-cost #:air-op-cost-units #:air-lane-type #:air-lane-cost #:air-cost-coverage
     #:air-generic-gpu #:air-apple-m5
     ;; core:definsn ISA & decoder/executor (definsn.lisp)
     #:+air-ty-default+ #:+air-ty-f32+ #:+air-ty-i32+ #:+air-ty-i64+

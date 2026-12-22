@@ -1,0 +1,9 @@
+harness bytes 12205 why 0/0 bounded 1 in 00000000 out 00000000 samplers 00000000 kills 0 colour 0 hash 0DF241DCF64BDFE6
+vertex bytes 6397 why 0/0 bounded 0 in 00000001 out 00003FFF samplers 00000000 kills 0 colour 0 hash AD4389E3EF74EA98
+point bytes 6493 why 0/0 bounded 0 in 00000001 out 00013FFF samplers 00000000 kills 0 colour 0 hash 3829C23BAAD7489A
+fragment bytes 2525 why 0/0 bounded 0 in 00000010 out 00000001 samplers 00000000 kills 0 colour 0 hash CE3E1AA201A0443A
+blend bytes 2493 why 0/0 bounded 0 in 00200010 out 00000001 samplers 00000000 kills 0 colour 1 hash 39735C69A155DEB1
+blend-refused bytes 0 why 33/0 bounded 0 in 00000000 out 00000000 samplers 00000000 kills 0 colour 0 hash CBF29CE484222325
+texture bytes 2845 why 0/0 bounded 0 in 00000010 out 00000001 samplers 00000001 kills 0 colour 0 hash BB11AC4836DB3954
+kill bytes 2429 why 0/0 bounded 0 in 00000010 out 00000001 samplers 00000000 kills 1 colour 0 hash 2492C99FCF010BCD
+[exit 0]

@@ -67,6 +67,12 @@
 
   (defun grvgen-bits (k) "a kind as grv sees it: a float is its bits" (if (eq k :f32) :u32 k))
 
+  (defun grv-bits-leaf-p (expr kind leaves)
+    "a free operand of a kind's plan (a host table's :leaf-p), a float as its bits: an operand or a constant"
+    (and (or (member expr leaves)
+             (case kind (:u32 (typep expr '(unsigned-byte 32))) (:bool (typep expr 'bit))))
+         t))
+
   (defun grvgen-arg-kind (tiles sub lkinds)
     "the kind plan SUB gives as grv sees it, or nil (a constant, a leaf of no known kind)"
     (cond ((integerp sub) (let ((k (nth sub lkinds))) (and k (grvgen-bits k))))
@@ -445,7 +451,7 @@
          1)))))
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (let ((syms '(*grv-flush-prims* grv-flush-form grv-flush-meaning
+  (let ((syms '(*grv-flush-prims* grv-flush-form grv-flush-meaning grv-bits-leaf-p
                 grvgen make-grvgen gvg-name gvg-tile-of gvg-rkind gvg-okinds gvg-call gvg-bitcast gvg-const gvg-val
                 gvg-ids gvg-float gvg-approx gvg-canon gvg-fixup grvgen-bits grvgen-arg-kind grvgen-find-tile
                 grvgen-plan-tile grvgen-form grvgen-plan-tiles grvgen-nan-format grvgen-kind-form grvgen-fuse-form

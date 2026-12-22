@@ -640,6 +640,15 @@
   (declare (type air-shader sh) (type u32 v))
   (ais-call sh +ax-dfdy-v4f32+ +aty-v4f32+ 1 v 0 0 0))
 
+(defun ais-coords (sh cube a b c)
+  "f32 A and B, and C for a cube, as one coordinate vector"
+  (declare (type air-shader sh) (type u32 cube a b c))
+  (let* ((ty (if (= cube 1) +aty-v3f32+ +aty-v2f32+))
+         (v (ais-insertelt sh ty (ais-undef sh ty) a (ais-const-i32 sh 0)))
+         (v (ais-insertelt sh ty v b (ais-const-i32 sh 1))))
+    (declare (type u32 ty v))
+    (if (= cube 1) (ais-insertelt sh ty v c (ais-const-i32 sh 2)) v)))
+
 (defun ais-sample (sh tex-param samp-param coords-v2f32)
   (declare (type air-shader sh) (type u32 tex-param samp-param coords-v2f32))
   (let* ((c1 (ais-const-i1 sh 1))
@@ -828,6 +837,24 @@
         ((= k 0) (setf (aref (ash-inst-a0 sh) ins) bb))
         (t (setf (aref (ash-inst-a1 sh) ins) bb)))
   nil)
+
+(defun ais-sample-by (sh tex smp cube shadow lod co ref level dx dy)
+  "the texel of a 2D (CUBE 0) or cube texture at CO by the shade-lod LOD: SHADOW 1 compares REF, LEVEL is the bias or
+   the explicit level, DX and DY the gradients"
+  (declare (type air-shader sh) (type u32 tex smp cube shadow lod co ref level dx dy))
+  (let ((exp (if (= lod (gfx-code shade-lod explicit)) 1 0)))
+    (declare (type u32 exp))
+    (if (= lod (gfx-code shade-lod gradient))
+        (cond ((and (= shadow 1) (= cube 1)) (ais-sample-compare-cube-grad sh tex smp co ref dx dy))
+              ((= shadow 1) (ais-sample-compare-2d-grad sh tex smp co ref dx dy))
+              ((= cube 1) (ais-sample-cube-grad sh tex smp co dx dy))
+              (t (ais-sample-grad sh tex smp co dx dy)))
+        (cond ((and (= shadow 1) (= cube 1)) (ais-sample-compare-cube sh tex smp co ref exp level))
+              ((= shadow 1) (ais-sample-compare-2d sh tex smp co ref exp level))
+              ((= cube 1) (ais-sample-cube sh tex smp co exp level))
+              ((= exp 1) (ais-sample-lod sh tex smp co level))
+              ((= lod (gfx-code shade-lod bias)) (ais-sample-bias sh tex smp co level))
+              (t (ais-sample sh tex smp co))))))
 
 (defun ais-atomic (sh ext ptr val)
   "the relaxed atomic EXT (+AX-ATOMIC-...) of i32 VAL at device pointer PTR -> the word before"

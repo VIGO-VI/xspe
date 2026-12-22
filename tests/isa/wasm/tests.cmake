@@ -42,7 +42,7 @@ if(EXISTS ${XSPE_WASM_SPEC_DIR} AND wasm_tools AND spec_python)
     add_test(NAME wasm_spec
         COMMAND ${CMAKE_COMMAND}
             -DCTIL=$<TARGET_FILE:ctil>
-            "-DLISP=${XSPE_CORE};${XSPE_WASM}"
+            "-DLISP=${XSPE_CORE};${XSPE_LIB};${XSPE_WASM};${wasm_sys}"
             -DSPEC=${XSPE_WASM_SPEC_DIR}
             -DWORK=${CMAKE_CURRENT_BINARY_DIR}/wasm_spec
             -DGOLDEN=${PROJECT_SOURCE_DIR}/tests/golden/wasm_spec.out

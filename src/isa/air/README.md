@@ -91,13 +91,15 @@ a fold candidate.
   in `/usr/lib/llvm/bin`, and runs the bitcode checks only when both
   `llvm-dis` and `python3` or `python` for inner bitcode extraction are
   found.
-- `isel_grvair`, `isel_grvair_gpu` (tests/isel): a `core:grv` graph lowered to AIR by
-  `src/isel/grvair.lisp`, through the host layer `src/isel/air.lisp` and the plans
-  `grvrules.lisp` proves at build time (`cmake/grvair.lisp`). The first records each
-  library's bytes and hash, or its refusal, in `tests/golden/isel_grvair.out`. The second
-  runs the same libraries on the Metal device against `grvrun.lisp`'s reference, bit for
-  bit for every word that is not marked in the `.skip` file (an f32 subnormal reached)
-  and is finite on the interpreter's path.
+- `isel_grvair`, `isel_grvair_gpu`, `isel_grvgfx`, `isel_grvval` (tests/isel): a `core:grv`
+  graph lowered to AIR by `src/isel/grvair.lisp`, through the host layer `src/isel/air.lisp`
+  and the plans `grvrules.lisp` proves at build time (`cmake/grvair.lisp`). `isel_grvair`
+  records each library's bytes and hash, or its refusal, in `tests/golden/isel_grvair.out`.
+  `isel_grvair_gpu` runs the same libraries on the Metal device against `grvrun.lisp`'s
+  reference, bit for bit for every word that is not marked in the `.skip` file (an f32
+  subnormal reached). `isel_grvgfx` compiles a vertex, two fragment and a compute stage into
+  `tests/golden/isel_grvgfx.out`, and `isel_grvval` gives those modules to the shared AIR
+  validator (`val.cmake`).
 - `air_math_strict` (macOS): executes emitted strict-IEEE AIR shaders
   on real Apple Silicon GPU hardware and asserts exact bit-for-bit
   results for NaN, Inf, signed zero, uncontracted `a * b + c`, `f32`

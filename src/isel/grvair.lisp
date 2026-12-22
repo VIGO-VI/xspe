@@ -7,7 +7,7 @@
 ;;;; functions with no exact form on any GPU: AIR's own, each counted in *GA-APPROX*. SSA values, gamma and theta are
 ;;;; core's (src/core/grvssa.lisp); this file is what they write with, and AIR's inputs, outputs, memory and textures.
 ;;;;
-;;;; Three ways in, each -> the library's bytes in (AIR-MTLB-BYTES (ASH-MTLB *GA-SH*)), or 0 (*GRVAIR-WHY*):
+;;;; Three ways in, each -> the library's bytes in (ISA.AIR:AIR-SHADER-MTLB-BYTES *GA-SH*), or 0 (*GRVAIR-WHY*):
 ;;;;   GRVAIR-COMPILE-IFACE    a vertex or fragment stage by its SHADE-IFACE. Banks at buffers 16 and 17, the guest's
 ;;;;                           data (storage binding 2) at buffer 30, texture and sampler U at U (a vertex's 16-19 at 0-3)
 ;;;;   GRVAIR-COMPILE-HARNESS  the same graph as a kernel over a buffer of 64 vec4s an invocation: inputs 0-31, outputs
@@ -299,11 +299,11 @@
              (("out")
               (let* ((g (grv-arg-of x 0)) (gk (aref *grv-kind* g)))
                 (declare (type u32 g gk))
-                (cond ((and (= (grv-p-atomic-kind-p gk) 1) (= (grv-imm-of x) 0)) (setf (aref *ga-id* x) (ga-val g)))
-                      ((= gk (grv-kind "sample"))
-                       (setf (aref *ga-id* x)
-                             (ga-bits (isa.air::ais-extractelt *ga-sh* isa.air::+aty-f32+ (ga-val g)
-                                                               (ga-k32 (logand (grv-imm-of x) 3)))))))))
+                ;; atomics are refused in ga-scan-node, so only sample tuples produce OUT values here
+                (when (= gk (grv-kind "sample"))
+                  (setf (aref *ga-id* x)
+                        (ga-bits (isa.air::ais-extractelt *ga-sh* isa.air::+aty-f32+ (ga-val g)
+                                                          (ga-k32 (logand (grv-imm-of x) 3))))))))
              (("gamma") (ga-gamma x))
              (("theta") (ga-theta x))
              (("const") (when (= (ga-u64-emit x) 0)

@@ -1,5 +1,6 @@
 vertex: 2669 bytes, hash 05649F5D, why 0 (0), bounded 0, in 3, out 3, samplers 0, kills 0
 fragment: 2733 bytes, hash 409D45B9, why 0 (0), bounded 0, in 2, out 1, samplers 1, kills 1
+fragment-samples: 3565 bytes, hash 23C049B7, why 0 (0), bounded 0, in 2, out 3, samplers 7, kills 0
 compute: 2317 bytes, hash 52F7387F, why 0 (0), bounded 0, in 0, out 0, samplers 0, kills 0
-refused: 0 bytes, hash 00000000, why 2 (137), bounded 0, in 0, out 0, samplers 0, kills 0
+refused: 0 bytes, hash 00000000, why 2 (input), bounded 0, in 0, out 0, samplers 0, kills 0
 [exit 0]

@@ -1909,3 +1909,15 @@ set_tests_properties(isel_grvair_gpu PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: "
 if(isel_airval_live)
     set_tests_properties(isel_grvair_gpu PROPERTIES RUN_SERIAL TRUE)
 endif()
+# grv's AIR back end as a stage: a vertex, a fragment and a compute graph (isel_grvairgfx), then the
+# same modules validated offline by the shared AIR validator, MTLB structure and metadata (isel_grvairval)
+xspe_eval_test(isel_grvairgfx ${grvair_lisp} ${CMAKE_CURRENT_LIST_DIR}/grvairgfx.lisp)
+add_test(NAME isel_grvairval
+    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches}
+        -DCTIL_OPTS=@${xspe_ctil_optdir}/isel_grvairval.rsp ${XSPE_CC_ARG}
+        "-DLISP=${grvair_lisp}" -DGEN=${CMAKE_CURRENT_LIST_DIR}/grvairgfx.lisp
+        "-DMODULES=vertex=vs_main=vertex;fragment=fs_main=fragment;compute=cs_main=kernel"
+        "-DEXPECT=vertex=air\\.vertex,fragment=air\\.fragment"
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/isel_grvairval
+        -DLIVE=OFF -DRUN_SPECS=OFF
+        -P ${PROJECT_SOURCE_DIR}/tests/isa/air/val.cmake)

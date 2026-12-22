@@ -42,6 +42,7 @@
 (defparameter *mx-base* 0)
 (defparameter *pt-x* 0)
 (defparameter *pt-y* 0)
+(declaim (type s32 *pt-x* *pt-y*))
 
 ;; scanline crossings
 (defconstant +cr-max+ 1024)
@@ -129,6 +130,10 @@
           (aref *se-style* i) style (aref *se-line* i) line)
     (setq *se-count* (+ i 1)))
   nil)
+
+(defmacro s32of (e)
+  "the signed 32-bit reading of the wrapped expression E"
+  `(sext 32 (wrap 32 ,e)))
 
 (defun shape-pt (x y)
   "transform the shape point (X, Y) in twips by the current matrix into *PT-X*, *PT-Y*
@@ -222,8 +227,9 @@
       (logand (swf-read-sbits eb bp n) (- (ash 1 n) 1))))
 
 (defun sh-sg (eb bp n)
+  "N signed MSB-first bits at bit BP of EB"
   (declare (type u32 eb bp n))
-  (swf-read-sbits eb bp n))
+  (sext 32 (swf-read-sbits eb bp n)))
 
 (defun sh-color (p alpha cx-base)
   "a colour at P (RGB, or RGBA when ALPHA), after the CXFORM at CX-BASE
@@ -384,8 +390,8 @@
                               (let ((dx (sh-sg eb bp nb)) (dy (sh-sg eb (+ bp nb) nb)))
                                 (declare (type s32 dx dy))
                                 (setq bp (+ bp nb nb))
-                                (shape-edge (wrap 32 x) (wrap 32 y)
-                                            (wrap 32 (+ x dx)) (wrap 32 (+ y dy)) f0 f1 ln)
+                                (shape-edge (s32of x) (s32of y)
+                                            (s32of (+ x dx)) (s32of (+ y dy)) f0 f1 ln)
                                 (setq x (wrap 32 (+ x dx)) y (wrap 32 (+ y dy))))
                               (let ((vert (sh-un eb bp 1)))
                                 (declare (type u32 vert))
@@ -394,11 +400,11 @@
                                   (declare (type s32 dd))
                                   (setq bp (+ bp nb))
                                   (if (= vert 1)
-                                      (progn (shape-edge (wrap 32 x) (wrap 32 y)
-                                                         (wrap 32 x) (wrap 32 (+ y dd)) f0 f1 ln)
+                                      (progn (shape-edge (s32of x) (s32of y)
+                                                         (s32of x) (s32of (+ y dd)) f0 f1 ln)
                                              (setq y (wrap 32 (+ y dd))))
-                                      (progn (shape-edge (wrap 32 x) (wrap 32 y)
-                                                         (wrap 32 (+ x dd)) (wrap 32 y) f0 f1 ln)
+                                      (progn (shape-edge (s32of x) (s32of y)
+                                                         (s32of (+ x dd)) (s32of y) f0 f1 ln)
                                              (setq x (wrap 32 (+ x dd)))))))))
                         ;; curved
                         (let ((cx (sh-sg eb bp nb))
@@ -407,9 +413,9 @@
                               (ay (sh-sg eb (+ bp nb nb nb) nb)))
                           (declare (type s32 cx cy ax ay))
                           (setq bp (+ bp nb nb nb nb))
-                          (shape-curve (wrap 32 x) (wrap 32 y)
-                                       (wrap 32 (+ x cx)) (wrap 32 (+ y cy))
-                                       (wrap 32 (+ x ax)) (wrap 32 (+ y ay)) f0 f1 ln)
+                          (shape-curve (s32of x) (s32of y)
+                                       (s32of (+ x cx)) (s32of (+ y cy))
+                                       (s32of (+ x ax)) (s32of (+ y ay)) f0 f1 ln)
                           (setq x (wrap 32 (+ x ax)) y (wrap 32 (+ y ay)))))))
                 ;; a style change, or the end
                 (let ((nw (sh-un eb bp 1)) (ls (sh-un eb (+ bp 1) 1))

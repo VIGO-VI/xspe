@@ -48,9 +48,9 @@
       (setq bits (tsw-bits bits 18 65536))
       (setq bits (tsw-bits bits 18 65536))
       (setq bits (tsw-bits bits 1 0))     ; no rotate
-      (setq bits (tsw-bits bits 5 9))     ; 9 translate bits
-      (setq bits (tsw-bits bits 9 (logand tx (1- (ash 1 9)))))
-      (setq bits (tsw-bits bits 9 (logand ty (1- (ash 1 9)))))
+      (setq bits (tsw-bits bits 5 12))    ; 12 translate bits
+      (setq bits (tsw-bits bits 12 (logand tx (1- (ash 1 12)))))
+      (setq bits (tsw-bits bits 12 (logand ty (1- (ash 1 12)))))
       (tsw-bytes bits)))
   ;; a solid red square of 50 x 50 pixels at (25, 25) pixels
   (defun tsw-shape-records ()
@@ -75,6 +75,28 @@
         (setq bits (tsw-bits bits 11 (logand (second d) (1- (ash 1 11))))))
       (setq bits (tsw-bits bits 6 0))      ; end record
       (tsw-bytes bits)))
+  ;; a glyph: a 512-unit square in a 1024-unit em
+  (defun tsw-font-records ()
+    (let ((bits '()))
+      (setq bits (tsw-bits bits 1 0))      ; type: style change
+      (setq bits (tsw-bits bits 1 0))      ; new styles
+      (setq bits (tsw-bits bits 1 0))      ; line style
+      (setq bits (tsw-bits bits 1 1))      ; fill 1
+      (setq bits (tsw-bits bits 1 0))      ; fill 0
+      (setq bits (tsw-bits bits 1 1))      ; move to
+      (setq bits (tsw-bits bits 5 1))      ; move bits
+      (setq bits (tsw-bits bits 1 0))
+      (setq bits (tsw-bits bits 1 0))
+      (setq bits (tsw-bits bits 1 1))      ; fill 1 index
+      (dolist (d '((512 0) (0 512) (-512 0) (0 -512)))
+        (setq bits (tsw-bits bits 1 1))    ; edge
+        (setq bits (tsw-bits bits 1 1))    ; straight
+        (setq bits (tsw-bits bits 4 9))    ; 11 bits
+        (setq bits (tsw-bits bits 1 1))    ; general line
+        (setq bits (tsw-bits bits 11 (logand (first d) (1- (ash 1 11)))))
+        (setq bits (tsw-bits bits 11 (logand (second d) (1- (ash 1 11))))))
+      (setq bits (tsw-bits bits 6 0))      ; end record
+      (tsw-bytes bits)))
   ;; frame 1 places shape 1 at depth 1 and sprite 2 at depth 2, frame 2 removes both
   (defparameter *display-swf-bytes*
     (let* ((shape (tsw-tag 2 (append (tsw-u16 1) (list 0)   ; id, empty bounds
@@ -89,6 +111,18 @@
                                    '(120 218 99 248 207 0 4 80 226 255 255 255
                                      0 35 236 5 251))))
            (place3 (tsw-tag 26 (append (list 6 3 0 3 0) (tsw-matrix-translate 100 100))))
+           ;; a font of one glyph (character 5) and a text of it (character 6)
+           (font (let* ((glyph (append (list #x10) (tsw-font-records)))
+                        (goff 13)
+                        (ctoff (+ goff (length glyph))))
+                   (tsw-tag 48 (append (tsw-u16 5) (list 0 0 0) (tsw-u16 1)
+                                      (tsw-u16 goff) (tsw-u32 ctoff) glyph (list 0)))))
+           (txt (let* ((gbytes (tsw-bytes (tsw-bits (tsw-bits '() 8 0) 12 1024)))
+                       (record (append (list #x0C) (tsw-u16 5) (list 0 0 255)
+                                       (tsw-u16 1024) (list 1))))
+                   (tsw-tag 11 (append (tsw-u16 6) (list 0) (list 0)
+                                      (list 8 12) record gbytes (list 0)))))
+           (place4 (tsw-tag 26 (append (list 6 4 0 6 0) (tsw-matrix-translate 500 500))))
            (sprite (tsw-tag 39 (append (tsw-u16 2) (tsw-u16 1)
                                       (tsw-tag 26 (list 2 1 0 1 0))
                                       (tsw-tag 1 nil)
@@ -98,8 +132,9 @@
            (remove1 (tsw-tag 28 (tsw-u16 1)))
            (remove2 (tsw-tag 28 (tsw-u16 2)))
            (remove3 (tsw-tag 28 (tsw-u16 3)))
-           (tags (append shape place1 sprite place2 bmp place3 show
-                         remove1 remove2 remove3 show (tsw-tag 0 nil)))
+           (remove4 (tsw-tag 28 (tsw-u16 4)))
+           (tags (append shape place1 sprite place2 bmp place3 font txt place4 show
+                         remove1 remove2 remove3 remove4 show (tsw-tag 0 nil)))
            (body (append (tsw-rect 0 2000 0 2000) (tsw-u16 (ash 24 8)) (tsw-u16 2) tags))
            (flen (+ 8 (length body))))
       (append (list 70 87 83 9) (tsw-u32 flen) body))))
@@ -151,6 +186,9 @@
   (host-write-string " at 0,0 ")
   (host-write-hex (mem-read 32 *fb-ea*) 8)
   (host-write-string " red ") (host-write-udec (fb-count #xFFFF0000))
+  (host-write-string " blue ") (host-write-udec (fb-count #xFF0000FF))
+  (host-write-string " at 30,30 ")
+  (host-write-hex (mem-read 32 (+ *fb-ea* (* 4 (+ (* 30 *fb-w*) 30)))) 8)
   (host-write-string " bmp ")
   (host-write-hex (mem-read 32 (+ *fb-ea* (* 4 (+ (* 5 *fb-w*) 5)))) 8)
   (host-write-hex (mem-read 32 (+ *fb-ea* (* 4 (+ (* 5 *fb-w*) 6)))) 8)

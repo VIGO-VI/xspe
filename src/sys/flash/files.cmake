@@ -6,4 +6,5 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/movie.lisp
     ${CMAKE_CURRENT_LIST_DIR}/shape.lisp
     ${CMAKE_CURRENT_LIST_DIR}/bitmap.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/font.lisp
     ${CMAKE_CURRENT_LIST_DIR}/rt.lisp)

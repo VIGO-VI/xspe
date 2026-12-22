@@ -6,14 +6,17 @@ Package `SYS.FLASH` (uses `CL`, `CORE`, `LIB`). Loads SWF containers (`FWS` unco
 | --- | --- |
 | `link.lisp` | SWF loading, `CWS`/`ZWS` inflation, ABC parsing, AVM1/AVM2 initial frame setup, HLE hooks. |
 | `movie.lisp` | SWF movies: the character dictionary, the depth-ordered display list and the timeline of the root and of each placed sprite. |
+| `shape.lisp` | `SHAPEWITHSTYLE` edges, the matrix stack, and the scanline software rasterizer into an RGBA picture in guest memory. |
+| `bitmap.lisp` | `DefineBitsLossless(2)` bitmaps (palette, RGB15, XRGB/ARGB), decoded once into the heap and sampled through the inverse matrix. |
+| `font.lisp` | `DefineFont`/`DefineFont2`/`DefineFont3` glyphs and `DefineText`/`DefineText2` records, drawn by the shape rasterizer. |
 | `rt.lisp` | Multiname/global resolution, native call dispatch, `rt-slice`, `rt-run`, `rt-report`. |
 | `main.lisp` | Machine entry for `kit` (`-DXSPE_MACHINE=flash`). |
 | `hle/flash.lisp` | Core builtins (`trace`, `Math`) in `hle` mode. |
 
 ## Gaps
 
-- No 2D vector shape tessellation, morph shapes, bitmaps, text/fonts, audio mixer, or display list rendering yet.
-- `flash.*` API classes (`flash.display.*`, `flash.events.*`, `flash.utils.*`) and timeline actions stop cleanly with the unresolved class/property/API name.
+- No morph shapes, gradient or bitmap fills, clip depth or masks, audio mixer, or button events yet. Shape and text drawing is a CPU rasterizer; the GPU path through `src/core/gfx` is not wired.
+- `flash.*` API classes (`flash.display.*`, `flash.events.*`, `flash.utils.*`) stop cleanly with the unresolved class/property/API name. The AVM1 MovieClip properties and timeline methods are answered.
 
 ## The command line
 

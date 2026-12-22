@@ -18,9 +18,6 @@
       (air-same-format (f m x) (fcvt f f m x) x))
     "a bounded result's exact value (the tile is then :approx) and a conversion to its own format")
 
-  (defun air-op-lambda (op rkind okinds fenv)
-    (isa.air:air-sem-lambda op (air-lane-type rkind) :ops (mapcar #'air-lane-type okinds) :fenv fenv))
-
   (defun air-one-guard (body ub)
     "BODY with every undefined branch peeled into its one outer guard: (if G UB (if T V UB)) is
      (if (not (and (not G) T)) UB V), which the cover reads as the tile's guard (tile-defined-body)"
@@ -36,7 +33,7 @@
   (defun air-tile (op rkind okinds fenv)
     "the tile of AIR's OP under the float environment FENV, or nil: its lane body is not one form, or is undefined
      other than by its outer guard"
-    (let* ((flt (member :f32 (cons rkind okinds))) (raw (air-op-lambda op rkind okinds fenv))
+    (let* ((flt (member :f32 (cons rkind okinds))) (raw (isa.air:air-sem-lambda op (air-lane-type rkind) :ops (mapcar #'air-lane-type okinds) :fenv fenv))
            (l (canon (if flt (apply-gpu-float-rules (let-inline raw) *air-float-rules*) (let-inline raw))))
            (body (if flt (float-literals (car (last l))) (car (last l))))
            (ub '(undefined undefined-behavior))

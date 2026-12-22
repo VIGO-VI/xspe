@@ -176,8 +176,9 @@ one front-end per pair:
 * `air.lisp`: the AIR host layer: a tile is one AIR operation's semantics on scalar lanes
   (`air-tile`), the integer and float sets under one float environment
   (`air-scalar-tiles`), priced by `air-op-cost` (`air-scalar-tile-cost`);
-  `grvair.lisp` lowers a `core:grv` graph onto them, one proved plan per node
-  kind, AIR's own bounded functions counted, and gamma and theta by slots;
+  `grvair.lisp` lowers a `core:grv` graph onto them: a kind's proved plan
+  where one exists, its expansion otherwise, a fused plan where a fusion is
+  proved, AIR's own bounded functions counted, and gamma and theta by slots;
 * `gpuxl.lisp`: what the GPU hosts' generated translators share, once: a
   variant's plans as one graph of steps and the rows of a step table, the
   static tests and the values the fields decide, the guard's plan and its

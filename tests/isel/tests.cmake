@@ -2019,7 +2019,6 @@ endif()
 foreach(model exact unsafe)
     set(grvair_plans_${model} ${CMAKE_CURRENT_BINARY_DIR}/grvairpl_${model}.lisp)
     set(grvair_plans_in_${model} ${XSPE_CORE} ${XSPE_AIR} ${XSPE_ISEL_CORE} ${XSPE_ISEL_AIR} ${grvspv_grv_${model}}
-        ${PROJECT_SOURCE_DIR}/src/core/grvssa.lisp
         ${PROJECT_SOURCE_DIR}/src/isel/grvrules.lisp ${PROJECT_SOURCE_DIR}/src/isel/grvair.lisp)
     add_custom_command(OUTPUT ${grvair_plans_${model}}
         COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> "-DINPUT=${grvair_plans_in_${model}}"
@@ -2032,7 +2031,6 @@ foreach(model exact unsafe)
 endforeach()
 add_custom_target(grvair_plans ALL DEPENDS ${grvair_plans_exact} ${grvair_plans_unsafe})
 set(grvair_lisp ${XSPE_CORE} ${XSPE_AIR} ${XSPE_ISEL_CORE} ${XSPE_ISEL_AIR} ${grvspv_grv_exact}
-    ${PROJECT_SOURCE_DIR}/src/core/grvssa.lisp
     ${PROJECT_SOURCE_DIR}/src/isel/grvrun.lisp ${PROJECT_SOURCE_DIR}/src/isel/grvair.lisp ${grvair_plans_exact}
     ${CMAKE_CURRENT_LIST_DIR}/grvspvk.lisp ${CMAKE_CURRENT_LIST_DIR}/grvref.lisp)
 xspe_eval_test(isel_grvair ${grvair_lisp} ${CMAKE_CURRENT_LIST_DIR}/grvairpl.lisp ${CMAKE_CURRENT_LIST_DIR}/grvair.lisp)
@@ -2048,15 +2046,20 @@ set_tests_properties(isel_grvair_gpu PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: "
 if(isel_airval_live)
     set_tests_properties(isel_grvair_gpu PROPERTIES RUN_SERIAL TRUE)
 endif()
-# grv's AIR back end as a stage: a vertex, a fragment and a compute graph (isel_grvgfx), then the
-# same modules validated offline by the shared AIR validator, MTLB structure and metadata (isel_grvval)
+# grv's AIR back end as a stage: a vertex, two fragment and a compute graph (isel_grvgfx), then the
+# same modules validated by the shared AIR validator, MTLB structure, metadata and live Metal load (isel_grvval)
 xspe_eval_test(isel_grvgfx ${grvair_lisp} ${CMAKE_CURRENT_LIST_DIR}/grvgfx.lisp)
 add_test(NAME isel_grvval
     COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches}
         -DCTIL_OPTS=@${xspe_ctil_optdir}/isel_grvval.rsp ${XSPE_CC_ARG}
         "-DLISP=${grvair_lisp}" -DGEN=${CMAKE_CURRENT_LIST_DIR}/grvgfx.lisp
         "-DMODULES=vertex=vs_main=vertex;fragment=fs_main=fragment;fragment-samples=fs_main=fragment;compute=cs_main=kernel"
-        "-DEXPECT=vertex=air\\.vertex,fragment=air\\.fragment"
+        "-DEXPECT=vertex=air\\.vertex,fragment=air\\.fragment,fragment-samples=air\\.sample_cube_grad,compute=air\\.kernel"
+        -DTESTSRC=${PROJECT_SOURCE_DIR}/tests/isa/air/airval.m
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/isel_grvval
-        -DLIVE=OFF -DRUN_SPECS=OFF
+        -DLIVE=${isel_airval_live} -DRUN_SPECS=ON "-DRUN_OK=air val ok"
         -P ${PROJECT_SOURCE_DIR}/tests/isa/air/val.cmake)
+set_tests_properties(isel_grvval PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: ")
+if(isel_airval_live)
+    set_tests_properties(isel_grvval PROPERTIES RUN_SERIAL TRUE)
+endif()

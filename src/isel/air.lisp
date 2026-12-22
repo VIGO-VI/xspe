@@ -12,8 +12,6 @@
 
   (defun air-lane-type (kind) (ecase kind (:u32 'isa.air::i32) (:f32 'isa.air::f32) (:bool 'isa.air::i1)))
 
-
-
   (defun air-one-guard (body ub)
     "BODY with every undefined branch peeled into its one outer guard: (if G UB (if T V UB)) is
      (if (not (and (not G) T)) UB V), which the cover reads as the tile's guard (tile-defined-body)"
@@ -39,7 +37,6 @@
                 (and (consp body) (eq (car body) 'if) (= (length body) 4) (consp (third body))
                      (member (car (third body)) ub)
                      (not (mentions-p (second body) ub)) (not (mentions-p (fourth body) ub))))
-        ;; grv holds a float as its bits: :rkind and :okinds are its view, :air-rkind and :air-okinds AIR's
         ;; grv holds a float as its bits: :rkind and :okinds are its view, :air-rkind and :air-okinds AIR's
         (append (list :op op :rkind (if (eq rkind :f32) :u32 rkind)
                       :okinds (mapcar (lambda (k) (if (eq k :f32) :u32 k)) okinds)

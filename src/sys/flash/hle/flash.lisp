@@ -367,7 +367,7 @@
                           (aref *dl* (+ e +dl-mat+ 2))
                           (wrap 32 (fcvt-to-int :f64 :rtz
                                                 (fmul :f64 :rne (int-to-f :f64 :rne sd)
-                                                      (fneg :f64 :rne si))
+                                                      (fneg :f64 si))
                                                 -2147483648 2147483647))
                           (aref *dl* (+ e +dl-mat+ 3))
                           (wrap 32 (fcvt-to-int :f64 :rtz

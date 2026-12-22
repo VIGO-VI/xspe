@@ -103,6 +103,37 @@
         (wasm-register *spec-name* (spec-name '(115 112 101 99 116 101 115 116)) inst)
         (format t "SPECTEST FAILED why ~A arg ~A~%" *wl-why* *wl-arg*))))
 
+(defun spec-invalid-p (bytes)
+  "the module BYTES is rejected: by the store's reader, or by the validator"
+  (let ((inst (spec-instantiate bytes)))
+    (if (null inst)
+        t
+        (let* ((ix (aref *wl-i-ix* inst))
+               (m (aref *wl-i-mod* inst))
+               (n (aref *wl-i-nf* inst))
+               (vtypes (mem-read 32 (+ ix wmod-ix-types)))
+               (code (mem-read 32 (+ ix wmod-ix-code))))
+          (let ((isa.wasm::*vmod* m)
+                (isa.wasm::*vtypes* vtypes)
+                (isa.wasm::*vfunc* (make-array n))
+                (isa.wasm::*vcode* (make-array n))
+                (isa.wasm::*vend* (make-array n))
+                (isa.wasm::*vmem* (aref *wl-i-nm* inst)))
+            (dotimes (i n)
+              (let ((fa (wasm-func-addr inst i)))
+                (setf (aref isa.wasm::*vfunc* i) (aref *wl-f-type* fa))
+                (when (= (aref *wl-f-inst* fa) inst)
+                  (let* ((ce (+ code (* wmod-code-size (aref *wl-f-code* fa))))
+                         (start (+ m (mem-read 32 ce)))
+                         (size (mem-read 32 (+ ce 4))))
+                    (setq *wmod-p* 0 *wmod-bad* 0)
+                    (dotimes (k (wrap 32 (wmod-leb start size 32 0)))
+                      (wmod-leb start size 32 0)
+                      (wmod-u8 start size))
+                    (setf (aref isa.wasm::*vcode* i) (+ start *wmod-p*)
+                          (aref isa.wasm::*vend* i) (+ start size))))))
+            (/= 0 (isa.wasm::wasm-validate *spec-cpu* bytes)))))))
+
 (defun spec-run-command (c)
   "run one command: :pass, :fail, :refused or :skip"
   (case (first c)
@@ -114,14 +145,18 @@
      (if (null (nth (second c) isa.wasm::*spec-modules*))
          :skip
          (progn (setq *ainv* (+ *ainv* 1))
-            (if (spec-instantiate (nth (second c) isa.wasm::*spec-modules*))
-                (progn (format t "INVALID #~D accepted~%" *ainv*) :fail) :pass))))
+            (let ((bytes (nth (second c) isa.wasm::*spec-modules*)))
+              (if (and bytes (not (spec-invalid-p bytes)))
+                  (progn (format t "INVALID #~D accepted~%" *ainv*) :fail)
+                  :pass)))))
     (:assert-malformed
      (if (null (nth (second c) isa.wasm::*spec-modules*))
          :skip
          (progn (setq *ainv* (+ *ainv* 1))
-            (if (spec-instantiate (nth (second c) isa.wasm::*spec-modules*))
-                (progn (format t "INVALID #~D accepted~%" *ainv*) :fail) :pass))))
+            (let ((bytes (nth (second c) isa.wasm::*spec-modules*)))
+              (if (and bytes (not (spec-invalid-p bytes)))
+                  (progn (format t "INVALID #~D accepted~%" *ainv*) :fail)
+                  :pass)))))
     (:assert-return
      (if *spec-skip*
          :skip

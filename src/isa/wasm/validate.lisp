@@ -26,8 +26,12 @@
   (defvar *vs* (make-wasm-valid) "the validator's own state, not the machine's")
   (defvar *vmod* 0 "the module's bytes' guest base, for the validator")
   (defvar *vtypes* 0 "the type section's entries' base in the index space")
+  (defvar *vfunc* nil "a function index of the instance -> its type index")
+  (defvar *vcode* nil "a function index of the instance -> its body's start (0: imported)")
+  (defvar *vend* nil "a function index of the instance -> its body's end")
+  (defvar *vmem* 0 "the instance's memories")
 
-  (defun vfail (cpu) (setf (wasm-valid-verr *vs*) 1) nil)
+  (defun vfail (cpu) (setf (wasm-valid-err *vs*) 1) nil)
 
   (defun vpush (cpu ty)
     (with-isa (wasm)
@@ -175,10 +179,10 @@
             do (if (and (= (aref (wasm-ekind cpu) i) 0) (= (aref (wasm-eidx cpu) i) f))
                    (setq r 1)
                    (setq i (+ i 1))))
-      (if (and (< f (wasm-fcount cpu)) (= r 1)) 1 0)))
+      (if (and (< f (length *vfunc*)) (= r 1)) 1 0)))
 
   (defun vlocal-type (cpu f i)
-    (let* ((ti (aref (wasm-ftype cpu) (wrap 10 f)))
+    (let* ((ti (aref *vfunc* (wrap 10 f)))
            (np (aref (wasm-tparam cpu) (wrap 8 ti))))
       (if (< i np)
           (aref (wasm-tv cpu) (+ (aref (wasm-tbase cpu) (wrap 8 ti)) i))
@@ -187,7 +191,7 @@
   (defun vlocal (cpu f i get set)
     "validate local I of function F: a GET pushes it, a SET pops it; an index
      past the parameters and declared locals is a validation error"
-    (let* ((ti (aref (wasm-ftype cpu) (wrap 10 f)))
+    (let* ((ti (aref *vfunc* (wrap 10 f)))
            (np (aref (wasm-tparam cpu) (wrap 8 ti)))
            (i (wrap 32 i)))
       (if (or (< i np) (< (- i np) (aref (wasm-flocal cpu) (wrap 10 f))))
@@ -211,7 +215,7 @@
       (when (> align max) (vfail cpu))
       ;; a 32-bit memory takes a 32-bit offset, and there is only memory 0
       (when (/= 0 (logand (second a) (lognot (ones 32)))) (vfail cpu))
-      (when (>= (third a) (wasm-mcount cpu)) (vfail cpu))))
+      (when (>= (third a) *vmem*) (vfail cpu))))
 
   (defun wasm-validate-insn (cpu bytes p)
     "validate one instruction of BYTES at P; the next position"
@@ -284,8 +288,8 @@
           (:store (progn (vmemarg cpu a ty key) (vpop cpu (vtype-byte cpu ty)) (vpop cpu #x7F)))
           (:cvtop (progn (vpop cpu (vtype-byte cpu (third key)))
                          (vpush cpu (vtype-byte cpu ty))))
-          (:memory.size (progn (when (= (wasm-mcount cpu) 0) (vfail cpu)) (vpush cpu #x7F)))
-          (:memory.grow (progn (when (= (wasm-mcount cpu) 0) (vfail cpu))
+          (:memory.size (progn (when (= *vmem* 0) (vfail cpu)) (vpush cpu #x7F)))
+          (:memory.grow (progn (when (= *vmem* 0) (vfail cpu))
                                (vpop cpu #x7F) (vpush cpu #x7F)))
           (:binop (vbin cpu (vtype-byte cpu ty)))
           (:relop (vrel cpu (vtype-byte cpu ty)))
@@ -308,7 +312,7 @@
           (:ref.func (if (= (vfunc-declared cpu a) 1) (vpush cpu #x70) (vfail cpu)))
           (otherwise
            ;; not typed yet: refused, never accepted
-           (setf (wasm-valid-verr *vs*) 1))))
+           (setf (wasm-valid-err *vs*) 1))))
       next))
 
   (defun vtype-byte (cpu ty)
@@ -328,9 +332,9 @@
 
   (defun vcall (cpu f)
     (let ((i (wrap 32 f)))
-      (if (>= i (wasm-fcount cpu))
+      (if (>= i (length *vfunc*))
           (vfail cpu)
-          (let ((ti (aref (wasm-ftype cpu) (wrap 10 i))))
+          (let ((ti (aref *vfunc* (wrap 10 i))))
             (dotimes (k (aref (wasm-tparam cpu) (wrap 8 ti)))
               (vpop cpu (aref (wasm-tv cpu) (+ (aref (wasm-tbase cpu) (wrap 8 ti))
                                               (- (aref (wasm-tparam cpu) (wrap 8 ti)) 1 k)))))
@@ -341,19 +345,20 @@
   (defun wasm-validate-body (cpu bytes f)
     "validate function F's body in BYTES: 0 or a trap code"
     (declare (type wasm cpu) (type (unsigned-byte 32) f))
-    (let ((p (aref (wasm-fcode cpu) (wrap 10 f)))
-          (end (aref (wasm-fend cpu) (wrap 10 f))))
-      (setf (wasm-valid-vsp *vs*) 0 (wasm-valid-vcp *vs*) 0 (wasm-valid-verr *vs*) 0)
-      (vctrl-push cpu 4 (aref (wasm-ftype cpu) (wrap 10 f))) ; the function frame
-      (loop while (and (< p end) (= (wasm-valid-verr *vs*) 0))
+    (let ((p (aref *vcode* (wrap 10 f)))
+          (end (aref *vend* (wrap 10 f))))
+      (setf (wasm-valid-vsp *vs*) 0 (wasm-valid-vcp *vs*) 0 (wasm-valid-err *vs*) 0)
+      (vctrl-push cpu 4 (aref *vfunc* (wrap 10 f))) ; the function frame
+      (loop while (and (< p end) (= (wasm-valid-err *vs*) 0))
             do (setq p (wasm-validate-insn cpu bytes p)))
-      (when (and (= (wasm-valid-verr *vs*) 0) (/= (wasm-valid-vcp *vs*) 0)) (vfail cpu))
-      (if (= (wasm-valid-verr *vs*) 0) 0 (with-isa (wasm) (raise :instance) (wasm-exc cpu)))))
+      (when (and (= (wasm-valid-err *vs*) 0) (/= (wasm-valid-vcp *vs*) 0)) (vfail cpu))
+      (if (= (wasm-valid-err *vs*) 0) 0 (with-isa (wasm) (raise :instance) (wasm-exc cpu)))))
 
   (defun wasm-validate (cpu bytes)
     "validate every function of the module in BYTES: 0 or a trap code"
     (let ((r 0))
       ;; the imported functions have no body: the defined ones follow them
-      (dotimes (i (- (wasm-fcount cpu) (wasm-fimp cpu)) r)
-        (when (= r 0) (setq r (wasm-validate-body cpu bytes (+ i (wasm-fimp cpu))))))
+      (dotimes (i (length *vfunc*) r)
+        (when (and (= r 0) (/= (aref *vcode* i) 0))
+          (setq r (wasm-validate-body cpu bytes i))))
       r))

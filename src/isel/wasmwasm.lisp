@@ -77,6 +77,34 @@
           (+ 8 (mod value 504))
           value)))
 
+  (defun wasm-plan-shared (plan)
+    "the subplans of PLAN met more than once, by EQ (a stack emission that
+     recomputes an operand emits each of these again)"
+    (let ((seen (make-hash-table :test 'eq)) (shared nil))
+      (labels ((walk (x)
+                 (when (consp x)
+                   (if (gethash x seen)
+                       (pushnew x shared :test #'eq)
+                       (progn (setf (gethash x seen) t)
+                              (walk (car x)) (walk (cdr x)))))))
+        (walk plan))
+      shared))
+
+  (defun wasm-effectful-p (x)
+    "does X name a store or a call?"
+    (cond ((member x '(:store :sstore :call)) t)
+          ((consp x) (if (eq (car x) 'quote)
+                         nil
+                         (or (wasm-effectful-p (car x)) (wasm-effectful-p (cdr x)))))
+          (t nil)))
+
+  (defun wasm-emission-unsafe-p (plan)
+    "would recomputing PLAN's shared operands repeat an effect?"
+    (let ((bad nil))
+      (dolist (y (wasm-plan-shared plan))
+        (when (wasm-effectful-p y) (setq bad t)))
+      bad))
+
   (defun wasm-verify-tiling (guest host x samples)
     "the samples of X's plan (a tiling of GUEST on HOST) that agree with the interpreter"
     (and (second x)
@@ -99,7 +127,8 @@
         (when (second x)
           (format t "~(~A~) [~D] -> ~(~A~):~{ ~(~A~)~}~@[ when~{ ~(~A~)~}~]~%"
                   (first x) (second x) (or (fourth x) "memory") (plan-ssa (third x)) (fifth x))))
-      (format t "~(~A~): ~D instructions with one result, ~D covered, ~D verified of ~D samples~%"
+      (format t "~(~A~): ~D instructions with one result, ~D covered, ~D verified of ~D samples, ~D emission-unsafe~%"
               guest (length ts) (count-if #'second ts)
-              (count-if (lambda (k) (eql k samples)) vs) samples)
+              (count-if (lambda (k) (eql k samples)) vs) samples
+              (count-if (lambda (x) (and (second x) (wasm-emission-unsafe-p (third x)))) ts))
       (format t "not covered:~{ ~(~A~)~}~%" (mapcar #'first (remove-if #'second ts))))))

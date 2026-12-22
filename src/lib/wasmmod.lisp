@@ -199,7 +199,10 @@
                 (when (or (> id 12) (<= rank last)) (bad))
                 (setq last rank)))
             (case id
-              (0 (setq *wmod-p* end))
+              (0 (let ((n (rd32)))
+                    ;; the name's bytes inside the section, its length a well-formed LEB
+                    (when (> (+ *wmod-p* n) end) (bad))
+                    (setq *wmod-p* end)))
               (1 (let* ((n (rd32)) (tt (table (* wmod-type-size n))))
                    (put (+ ix wmod-ix-ntypes) n) (put (+ ix wmod-ix-types) tt)
                    (dotimes (k n)

@@ -18,6 +18,7 @@
 (defvar *spec-ix* #x110000 "the instantiate scratch")
 (defvar *spec-name* #x0F0000 "where a name's bytes are written")
 (defvar *spec-loaded* nil "is an instance loaded?")
+(defvar *ainv* 0)
 (defvar *spec-pass* 0)
 (defvar *spec-fail* 0)
 (defvar *spec-skip-count* 0)
@@ -112,11 +113,15 @@
     (:assert-invalid
      (if (null (nth (second c) isa.wasm::*spec-modules*))
          :skip
-         (if (spec-instantiate (nth (second c) isa.wasm::*spec-modules*)) :fail :pass)))
+         (progn (setq *ainv* (+ *ainv* 1))
+            (if (spec-instantiate (nth (second c) isa.wasm::*spec-modules*))
+                (progn (format t "INVALID #~D accepted~%" *ainv*) :fail) :pass))))
     (:assert-malformed
      (if (null (nth (second c) isa.wasm::*spec-modules*))
          :skip
-         (if (spec-instantiate (nth (second c) isa.wasm::*spec-modules*)) :fail :pass)))
+         (progn (setq *ainv* (+ *ainv* 1))
+            (if (spec-instantiate (nth (second c) isa.wasm::*spec-modules*))
+                (progn (format t "INVALID #~D accepted~%" *ainv*) :fail) :pass))))
     (:assert-return
      (if *spec-skip*
          :skip

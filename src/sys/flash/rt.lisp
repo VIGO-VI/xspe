@@ -192,7 +192,10 @@
            (if (and (= rtag isa.avm2:+t-obj+)
                     (= (avm2-obj-find-raw (wrap 32 rval) ea len) 1)
                     (= *rt-find-tag* isa.avm2:+t-cls+))
-               (let ((o (isa.avm2:avm2-make-obj cpu 0 8)))
+               (let ((o (isa.avm2:avm2-make-obj cpu (wrap 32 *rt-find-val*) 8)))
+                 (when (/= o 0)
+                   ;; the class of the instance, for the native methods
+                   (mem-write 32 (+ o isa.avm2:+avm2-obj-cls+) (wrap 32 *rt-find-val*)))
                  (if (= o 0)
                      (stop +rt-no-heap+ 0)
                      (progn (setf (isa.avm2:avm2-sp cpu) ridx)

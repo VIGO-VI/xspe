@@ -1,11 +1,11 @@
-;;;; grvairgfx.lisp - grv graphs as AIR stages, evaluated (isel_grvairgfx) and validated (isel_grvairval).
+;;;; grvgfx.lisp - grv graphs as AIR stages, evaluated (isel_grvgfx) and validated (isel_grvval).
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; A vertex stage with attributes, a constant bank and Position + varying outputs; a fragment stage
 ;;;; that samples a 2D texture, keeps a colour in place and kills; a compute kernel over a storage
 ;;;; binding and the parameter bank; and one refusal. Each line: the stage, its bytes, an FNV-1a hash,
 ;;;; why it failed (0: it did not), its bounded functions, and what its interface uses.
-;;;; tests/isa/air/val.cmake validates the modules when FILE-OUT-BYTES is loaded (isel_grvairval).
+;;;; tests/isa/air/val.cmake validates the modules when FILE-OUT-BYTES is loaded (isel_grvval).
 
 (in-package :isel)
 

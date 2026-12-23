@@ -432,6 +432,7 @@ The translator is generated from SM53's description (`define-spv-translator`,
 | `isel_rsxspv_gpu` | 52 random and structured programs, the interpreters against the device (compute harness, `tests/isel/gpurun.c`) |
 | `isel_rsxair_val`, `isel_rsxair_gpu` | the same programs without the game's, via `rsxgrv` -> `grvair`: 106 stages each compiled to a Metal pipeline, and the 52 kernels on the Metal device (`tests/isel/airgpurun.m`) |
 | `isel_gcnair_gpu`, `isel_gcnair_val` | GCN via `amdgrv` -> `grvair`: each lowered ALU opcode on the Metal device against `tests/isa/gcn/vectors.lisp`, bit for bit where no f32 subnormal is reached (`v_ldexp_f32`, on AIR's bounded `exp2`, within 1e-5), and the stages of `ps4_cs` compiled to Metal pipelines |
+| `ps4_*`, `ps4_*_mtl` | the PS4's command buffers with GCN stages of our own, drawn and dispatched on Vulkan and on Metal: one expected file for both |
 | `present_gpu`, `present_texgpu` | frames drawn with translated programs on the device |
 | `isel_rsxgrv` | fragment programs as graphs against FP-RUN, and vertex programs against VP-RUN: each operation, ARL's edges, random dual-issue programs, loops, calls, recursion past the stack, an entry inside a loop, the limit, random flow; on grvrun's eight lanes, bit for bit |
 | `isel_rsxgrv_vp` | the same kinds of vertex program compiled by `grvx64.lisp` at the build's x86-64 level and run eight lanes a call, against VP-RUN word for word |

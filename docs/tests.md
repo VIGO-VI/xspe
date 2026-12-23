@@ -292,7 +292,8 @@ cmake -B build "-DXSPE_BE_CC=clang;--target=powerpc64-linux-musl;--sysroot=<root
   `XSPE_WITH_METAL=ON`, `air_val`, `isel_airval`, `isel_grvval`, `isel_gcnair_val` and `isel_rsxair_val` load the
   libraries, check their entry-point types and compile each function into a pipeline (loading alone
   does not reach the GPU's compiler), and `isel_airgpu`, `isel_grvair_gpu`, `isel_gcnair_gpu` and `isel_rsxair_gpu` run
-  the compute cases, all on the Metal device under `MTL_DEBUG_LAYER=1`.
+  the compute cases, all on the Metal device under `MTL_DEBUG_LAYER=1`. `ps4_*_mtl` and `present_*_mtlgpu` run
+  the PS4's and the RSX's programs of the Vulkan tests through the presenter, against the same expected files.
   Elsewhere the offline checks still run.
 * **Input** (`hid_win32_rawinput`, `hid_win32_xinput`, `hid_win32_xinput_dll` on Windows): tests Win32 rawinput
   alone, direct-linked `rawinput_xinput`, and dynamically loaded `rawinput_xinput_dll` XInput polling,

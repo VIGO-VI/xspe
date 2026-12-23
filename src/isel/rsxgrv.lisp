@@ -1129,19 +1129,23 @@
 
 ;;; ---- the program
 
-(defun rsxgrv-fp-graph (address control)
-  "the fragment program at ADDRESS (SET_SHADER_CONTROL CONTROL) as a grv graph (GRV-RESET first; its
-   roots given) -> 1, or 0 with *RSXGRV-WHY* the reason"
-  (declare (type u32 address control))
-  (grv-reset)
-  (setq *rsxgrv-why* 0 *rg-address* address *rg-loops* 0 *rg-ifs* 0 *rg-level* 0)
+(defun rg-start ()
+  "a fragment program's state before its first instruction"
   (let ((z (rsxgrv-c 0)) (f (rsxgrv-b 0)))
     (declare (type u32 z f))
     (dotimes (k +rg-cc+) (setf (aref *rg-st* k) z))
     (dotimes (k 8) (setf (aref *rg-st* (+ +rg-cc+ k)) z))
     (dotimes (k 6) (setf (aref *rg-st* (+ +rg-killed+ k)) f))
     (dotimes (k 512) (setf (aref *rg-hx* k) +grv-none+)))
-  (rg-refresh)
+  (rg-refresh))
+
+(defun rsxgrv-fp-graph (address control)
+  "the fragment program at ADDRESS (SET_SHADER_CONTROL CONTROL) as a grv graph (GRV-RESET first; its
+   roots given) -> 1, or 0 with *RSXGRV-WHY* the reason"
+  (declare (type u32 address control))
+  (grv-reset)
+  (setq *rsxgrv-why* 0 *rg-address* address *rg-loops* 0 *rg-ifs* 0 *rg-level* 0)
+  (rg-start)
   (let ((n (isa.rsx:fp-length address 4096)))
     (declare (type u32 n))
     ;; FP-LENGTH gives its limit when no slot has the end bit
@@ -1238,13 +1242,7 @@
     (shade-iface-input iface 16 (gfx-code shade-slot varying) 4 col)
     (dotimes (i 4) (shade-iface-output iface i (gfx-code shade-slot color) i))
     (shade-iface-output iface 4 (gfx-code shade-slot depth) 0))
-  (let ((z (rsxgrv-c 0)) (f (rsxgrv-b 0)))
-    (declare (type u32 z f))
-    (dotimes (k +rg-cc+) (setf (aref *rg-st* k) z))
-    (dotimes (k 8) (setf (aref *rg-st* (+ +rg-cc+ k)) z))
-    (dotimes (k 6) (setf (aref *rg-st* (+ +rg-killed+ k)) f))
-    (dotimes (k 512) (setf (aref *rg-hx* k) +grv-none+)))
-  (rg-refresh)
+  (rg-start)
   ;; scan program length and packed constant slots
   (let ((s 0) (n (isa.rsx:fp-length address 4096)))
     (declare (type u32 s n))
@@ -1842,14 +1840,9 @@
 
 ;;; ---- the program
 
-(defun rsxgrv-vp-graph (program start limit)
-  "the vertex program of PROGRAM (544 slots of 4 words, D0 first) from slot START, VP-RUN's LIMIT of
-   instructions, as a grv graph (GRV-RESET first; its roots given): inputs 4 i + c, constants bank 0
-   (RSXGRV-VP-CONSTANTS), the transform branch bits parameter word 0, outputs o[k] at 4 k + c -> 1, or 0
-   with *RSXGRV-WHY* the reason"
-  (declare (type (simple-array u32 (2176)) program) (type u32 start limit))
-  (grv-reset)
-  (setq *rsxgrv-why* 0 *rv-level* 0 *rv-limit* limit *rv-smax* 0 *rv-budget* 0)
+(defun rv-run (program start)
+  "the vertex program of PROGRAM from slot START, into the state"
+  (declare (type (simple-array u32 (2176)) program) (type u32 start))
   (dotimes (k 2176) (setf (aref *rv-program* k) (aref program k)))
   (let ((z (rsxgrv-c 0)))
     (declare (type u32 z))
@@ -1862,7 +1855,17 @@
     (if (= (aref *rv-lo* 0) start)
         (setf (aref *rv-st* +rv-on+) (rsxgrv-b 1))
         (setf (aref *rv-st* +rv-pend+) (rsxgrv-c start)))
-    (rv-range (aref *rv-lo* 0) (+ (aref *rv-hi* 0) 1) 0 0))
+    (rv-range (aref *rv-lo* 0) (+ (aref *rv-hi* 0) 1) 0 0)))
+
+(defun rsxgrv-vp-graph (program start limit)
+  "the vertex program of PROGRAM (544 slots of 4 words, D0 first) from slot START, VP-RUN's LIMIT of
+   instructions, as a grv graph (GRV-RESET first; its roots given): inputs 4 i + c, constants bank 0
+   (RSXGRV-VP-CONSTANTS), the transform branch bits parameter word 0, outputs o[k] at 4 k + c -> 1, or 0
+   with *RSXGRV-WHY* the reason"
+  (declare (type (simple-array u32 (2176)) program) (type u32 start limit))
+  (grv-reset)
+  (setq *rsxgrv-why* 0 *rv-level* 0 *rv-limit* limit *rv-smax* 0 *rv-budget* 0)
+  (rv-run program start)
   (when (/= *rsxgrv-why* 0) (return-from rsxgrv-vp-graph 0))
   (let ((s (grv "state0" :imm 0)))
     (declare (type u32 s))
@@ -1907,17 +1910,7 @@
   (shade-iface-output iface 16 (gfx-code shade-slot point-size) 0)
   (dotimes (i 6) (shade-iface-output iface (+ 17 i) (gfx-code shade-slot clip-distance) i))
   (setf (aref (sif-bank-size iface) 0) (+ +rsx-vp-params+ 4))
-  (dotimes (k 2176) (setf (aref *rv-program* k) (aref program k)))
-  (let ((z (rsxgrv-c 0)))
-    (declare (type u32 z))
-    (dotimes (k +rv-slots+) (setf (aref *rv-st* k) z))
-    (dotimes (o 16) (setf (aref *rv-st* (+ +rv-out+ (* 4 o) 3)) (rsxgrv-c #x3F800000))))
-  (setf (aref *rv-st* +rv-on+) (rsxgrv-b 0) (aref *rv-st* +rv-pend+) (rsxgrv-c +rv-none+))
-  (when (and (< start 544) (= (rv-scan start 0) 1))
-    (if (= (aref *rv-lo* 0) start)
-        (setf (aref *rv-st* +rv-on+) (rsxgrv-b 1))
-        (setf (aref *rv-st* +rv-pend+) (rsxgrv-c start)))
-    (rv-range (aref *rv-lo* 0) (+ (aref *rv-hi* 0) 1) 0 0))
+  (rv-run program start)
   (when (/= *rsxgrv-why* 0) (setq *rv-key-mode* 0) (return-from rsxgrv-vp-stage-graph 0))
   (let ((s (grv "state0" :imm 0)))
     (declare (type u32 s))

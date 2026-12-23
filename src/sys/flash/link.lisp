@@ -137,8 +137,8 @@
             ;; DoABCDefine has a flags word and a name string before the ABC
             (when (= tt 82)
               (when (< tlen 5) (return-from rt-load-abcs fmt-e-format))
-              (abc-u30-at (+ pay 4) (+ pay tlen))
-              (setq off (wrap 32 (- *abc-pos* pay))))
+              ;; the name is a NUL-terminated string, as swf-parse reads it
+              (setq off (wrap 32 (+ 4 (cstr-len (+ pay 4) (- tlen 4)) 1))))
             (let ((aea (+ pay off))
                   (alen (- tlen off)))
               (declare (type u32 aea alen))

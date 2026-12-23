@@ -223,7 +223,7 @@
       (declare (ignore name))
       (let* ((row (gethash word *by-code*)) (key (fifth row)) (op (car key))
              (ty (second key)) (a (first args)) (b (second args)))
-        (case op
+        (let ((v (case op
           (:unreachable (vunreachable cpu))
           (:nop nil)
           ;; a reference block type ((#x63 ht) or (#x64 ht)) is not typed yet
@@ -312,7 +312,7 @@
           (:ref.func (if (= (vfunc-declared cpu a) 1) (vpush cpu #x70) (vfail cpu)))
           (otherwise
            ;; not typed yet: refused, never accepted
-           (setf (wasm-valid-err *vs*) 1))))
+           (setf (wasm-valid-err *vs*) 1))))) (if (integerp v) v next)))
       next))
 
   (defun vtype-byte (cpu ty)

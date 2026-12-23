@@ -11,6 +11,7 @@
 
 (in-package :sys.wasm)
 
+(defvar *spec-cpu* (make-wasm) "a spare CPU, the validator's")
 (defvar *spec-module* 0 "the current module's index")
 (defvar *spec-inst* 0 "the current instance")
 (defvar *spec-skip* nil "a refused module skips its commands")
@@ -127,14 +128,22 @@
                          (start (+ m (mem-read 32 ce)))
                          (size (mem-read 32 (+ ce 4))))
                     (setq *wmod-p* 0 *wmod-bad* 0)
-                    (dotimes (k (wrap 32 (wmod-leb start size 32 0)))
-                      (wmod-leb start size 32 0)
-                      (wmod-u8 start size))
+                    ;; a local declaration is (count type)*: a count may be huge, so the
+                    ;; body's size bounds the read, not the count
+                    (loop while (and (= *wmod-bad* 0) (< *wmod-p* size))
+                          do (let ((k (wmod-leb start size 32 0)))
+                               (dotimes (j k)
+                                 (when (= *wmod-bad* 1) (return))
+                                 (wmod-u8 start size))))
                     (setf (aref isa.wasm::*vcode* i) (+ start *wmod-p*)
                           (aref isa.wasm::*vend* i) (+ start size))))))
             (/= 0 (isa.wasm::wasm-validate *spec-cpu* bytes)))))))
 
+(defvar *cmd* 0)
+
 (defun spec-run-command (c)
+  (setq *cmd* (+ *cmd* 1))
+  (format t "CMD ~D~%" *cmd*)
   "run one command: :pass, :fail, :refused or :skip"
   (case (first c)
     (:module

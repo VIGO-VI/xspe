@@ -53,6 +53,7 @@
 (defparameter *rt-abc-count* 0)
 (defparameter *rt-abc-slice* 0)
 (defparameter *rt-abc-cur* 0)
+(defparameter *rt-script-cur* 0)
 
 (defmacro stop (why arg) `(progn (setq *rt-stop* ,why *rt-arg* ,arg) 0))
 
@@ -198,18 +199,17 @@
            1)
           (t (stop +rt-no-code+ 0)))))
 
-(defun avm2-start-script (cpu unit)
-  "set up the entry frame of ABC unit UNIT -> 1, or 0"
-  (declare (type isa.avm2:avm2 cpu) (type u32 unit))
+(defun avm2-start-script (cpu unit script)
+  "set up the frame of script SCRIPT of ABC unit UNIT -> 1, or 0"
+  (declare (type isa.avm2:avm2 cpu) (type u32 unit script))
   (when (>= unit *rt-abc-count*) (return-from avm2-start-script 0))
   (let ((aix (aref *rt-abcs* unit)))
     (declare (type u32 aix))
     (let ((ns (mem-read 32 (+ aix abc-ix-nscript)))
           (nbody (mem-read 32 (+ aix abc-ix-nbody))))
       (declare (type u32 ns nbody))
-      (when (or (= ns 0) (= nbody 0)) (return-from avm2-start-script 0))
-      ;; last script in the ABC holds the entry script [AVM2]
-      (let* ((scr (+ (mem-read 32 (+ aix abc-ix-scripts)) (* (- ns 1) abc-scr-size)))
+      (when (or (= ns 0) (= nbody 0) (>= script ns)) (return-from avm2-start-script 0))
+      (let* ((scr (+ (mem-read 32 (+ aix abc-ix-scripts)) (* script abc-scr-size)))
              (midx (mem-read 32 (+ scr abc-sc-init)))
              (mt (mem-read 32 (+ aix abc-ix-methods)))
              (bidx (mem-read 32 (+ mt (* midx abc-m-size) abc-m-body))))
@@ -235,7 +235,7 @@
                 (isa.avm2:avm2-exc cpu) 0
                 (isa.avm2:avm2-xarg cpu) 0
                 (isa.avm2:avm2-halt cpu) isa.avm2:+halt-run+)
-          (setq *rt-abc-cur* unit)
+          (setq *rt-abc-cur* unit *rt-script-cur* script)
           ;; the script's classes are in scope before its init method runs
           (let ((tp (mem-read 32 (+ scr abc-sc-traits)))
                 (nt (mem-read 32 (+ scr abc-sc-ntraits))))
@@ -298,6 +298,6 @@
              (setf (aref (isa.avm2:avm2-tags cpu) 0) isa.avm2:+t-obj+
                    (aref (isa.avm2:avm2-vals cpu) 0) g))
            (if (= (hle-avm2-start cpu) 1)
-               (avm2-start-script cpu 0)
+               (avm2-start-script cpu 0 0)
                (stop +rt-no-heap+ 0))))
         (t (stop +rt-no-code+ 0))))

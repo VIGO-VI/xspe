@@ -24,6 +24,7 @@ swf: v13 ZWS frames 1 fps 12 tags 2 AVM1
 swf: v9 FWS frames 1 fps 25 tags 5 AVM2
 one
 meth
+meth
 two
 avm2: returned
 [exit 0]

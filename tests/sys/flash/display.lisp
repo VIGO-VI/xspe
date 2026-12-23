@@ -112,7 +112,7 @@
            (out (isa.avm1:avm1-assemble
                   '((isa.avm1::action-push (:str "out")) (isa.avm1::action-trace))))
            (recs (append (list 1) (tsw-u16 3) (tsw-u16 1) (tsw-matrix-identity) (list 0)
-                         (list 8) (tsw-u16 1) (tsw-u16 2) (tsw-matrix-identity) (list 0)
+                         (list 8) (tsw-u16 2) (tsw-u16 2) (tsw-matrix-identity) (list 0)
                          (list 0)))
            (acts (append (tsw-u16 (+ 4 (length over))) (tsw-u16 #x4000) over
                          (tsw-u16 (+ 4 (length press))) (tsw-u16 #x0200) press

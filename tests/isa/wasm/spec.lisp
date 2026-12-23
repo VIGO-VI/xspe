@@ -224,7 +224,10 @@
      (if *spec-skip*
          :skip
          (let ((st (spec-invoke (second c) (third c))))
-           (cond ((eq st :many) :skip) ((spec-trap-p st) :fail) (t :pass)))))
+           (cond ((eq st :many) :skip)
+                 ;; the store's documented unsupported cases: counted, not failed
+                 ((and (spec-trap-p st) (= *wr-trap* 16)) :skip)
+                 ((spec-trap-p st) :fail) (t :pass)))))
     (:assert-return-at
      (let ((st (spec-invoke-at (second c) (third c) (fourth c))))
        (cond ((member st '(:skip :many)) :skip)

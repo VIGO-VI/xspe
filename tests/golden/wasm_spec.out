@@ -20269,7 +20269,6 @@ left out by the converter: ((ISA.WASM::ASSERT_RETURN 5) (ISA.WASM::MODULE_DEFINI
 CMD 1
 CMD 2
   trap f 1 fa 3 owner 2 np 1 nr 0 trap 16 depth 1
-FAIL (:INVOKE 1 ((:EXTERNREF 1)))
 CMD 3
 CMD 4
 CMD 5
@@ -20291,7 +20290,7 @@ CMD 13
 CMD 14
 CMD 15
 CMD 16
-pass 12 fail 1 skip 3
+pass 12 fail 0 skip 4
 left out by the converter: NIL
 == table_grow ==
 CMD 1

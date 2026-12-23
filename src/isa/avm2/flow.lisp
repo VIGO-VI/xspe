@@ -66,7 +66,8 @@
                 (avm2-cb cpu) (wrap 32 (aref (avm2-vals cpu) (wrap 16 (+ fl +link-cb+))))
                 (avm2-cend cpu) (wrap 32 (aref (avm2-vals cpu) (wrap 16 (+ fl +link-cend+))))
                 (avm2-mth cpu) (wrap 32 (aref (avm2-vals cpu) (wrap 16 (+ fl +link-mth+))))
-                (avm2-fl cpu) (wrap 16 (aref (avm2-vals cpu) (wrap 16 (+ fl +link-fl+)))))
+                (avm2-fl cpu) (wrap 16 (aref (avm2-vals cpu) (wrap 16 (+ fl +link-fl+))))
+                (avm2-abc cpu) (wrap 32 (aref (avm2-vals cpu) (wrap 16 (+ fl +link-abc+)))))
           ;; a constructor's result is its instance, and a setter has none
           (let ((o (wrap 32 (aref (avm2-vals cpu) (wrap 16 (+ fl +link-ctor+)))))
                 (dr (wrap 32 (aref (avm2-vals cpu) (wrap 16 (+ fl +link-drop+))))))
@@ -112,6 +113,7 @@
               (aref vals (wrap 16 (+ nfl +link-sc+))) (wrap 64 (avm2-sc cpu))
               (aref vals (wrap 16 (+ nfl +link-cb+))) (wrap 64 (avm2-cb cpu))
               (aref vals (wrap 16 (+ nfl +link-cend+))) (wrap 64 (avm2-cend cpu))
+              (aref vals (wrap 16 (+ nfl +link-abc+))) (wrap 64 (avm2-abc cpu))
               (aref vals (wrap 16 (+ nfl +link-mth+))) (wrap 64 (avm2-mth cpu))
               (aref vals (wrap 16 (+ nfl +link-ctor+))) 0
               (aref vals (wrap 16 (+ nfl +link-drop+))) 0))

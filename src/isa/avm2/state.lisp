@@ -87,9 +87,10 @@
 (defconstant +link-cb+ 5)
 (defconstant +link-cend+ 6)
 (defconstant +link-mth+ 7)
+(defconstant +link-abc+ 10)           ; the caller's ABC index
 (defconstant +link-ctor+ 8)             ; the instance of a constructor frame, or 0
 (defconstant +link-drop+ 9)            ; 1 if the caller discards the return value
-(defconstant +link-slots+ 10)
+(defconstant +link-slots+ 11)
 
 ;;; string record (+0 len u32, +4 utf8 bytes...)
 (defconstant +avm2-str-len+ 0)
@@ -228,16 +229,24 @@
 
 ;;; ---- ABC classes ------------------------------------------------------
 
-(defparameter *cls-cache* (make-array 4096 :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *cls-cache* (make-array 8192 :element-type '(unsigned-byte 32) :initial-element 0))
+
+(defun avm2-class-reset ()
+  "forget the cached class records, which belong to one movie's heap"
+  (dotimes (k 8192) (setf (aref *cls-cache* k) 0))
+  1)
 
 (defun avm2-class-at (cpu cidx)
   "the class record of ABC class CIDX, made once -> record address, or 0"
   (declare (type avm2 cpu) (type u32 cidx))
   (when (>= cidx 4096) (return-from avm2-class-at 0))
-  (let ((c (aref *cls-cache* cidx)))
+  ;; two words per class index: the ABC it came from, then its record
+  (let ((key (avm2-abc cpu)))
+    (declare (type u32 key))
+    (let ((c (aref *cls-cache* (* cidx 2))))
     (declare (type u32 c))
-    (if (/= c 0)
-        c
+    (if (and (/= key 0) (= c key))
+        (aref *cls-cache* (+ 1 (* cidx 2)))
         (let* ((abc (avm2-abc cpu))
                ;; the ABC index words are read with MEM-READ, as rt-start reads
                ;; them: the ISA accessor's byte order is not the index's
@@ -250,8 +259,10 @@
           (mem-write 32 (+ rec +avm2-cls-iinit+) (mem-read 32 (+ inst abc-i-init)))
           (mem-write 32 (+ rec +avm2-cls-super+) (mem-read 32 (+ inst abc-i-super)))
           (mem-write 32 (+ rec +avm2-cls-obj+) 0)
-          (setf (aref *cls-cache* cidx) rec)
-          rec))))
+          (when (/= key 0)
+            (setf (aref *cls-cache* (* cidx 2)) key
+                  (aref *cls-cache* (+ 1 (* cidx 2))) rec))
+          rec)))))
 
 ;;; ---- ABC traits -------------------------------------------------------
 

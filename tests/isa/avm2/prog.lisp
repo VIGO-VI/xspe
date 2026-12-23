@@ -146,6 +146,26 @@
        (make-array ,+avm2-swf-size+ :element-type '(unsigned-byte 8) :initial-contents ',*avm2-swf-data*))))
 (define-avm2-swf)
 
+;; Two ABC units in one SWF: each unit's entry script traces its own word.
+(defparameter *avm2-two-swf-data*
+  (isa.avm2:avm2-swf-bytes
+    (isa.avm2:avm2-abc-bytes
+      :strings '("" "trace" "one")
+      :namespaces '((22 1))
+      :multinames '((7 1 2))
+      :methods (list '(:nparams 0 :locals 2 :maxstack 2
+                       :code ((findpropstrict 1) (pushstring 3) (callpropvoid 1 1) (returnvoid)))))
+    :extra-abcs (list
+      (isa.avm2:avm2-abc-bytes
+        :strings '("" "trace" "two")
+        :namespaces '((22 1))
+        :multinames '((7 1 2))
+        :methods (list '(:nparams 0 :locals 2 :maxstack 2
+                         :code ((findpropstrict 1) (pushstring 3) (callpropvoid 1 1) (returnvoid))))))))
+(defconstant +avm2-two-size+ (length *avm2-two-swf-data*))
+(defparameter *avm2-two-swf*
+  (make-array +avm2-two-size+ :element-type '(unsigned-byte 8) :initial-contents *avm2-two-swf-data*))
+
 ;; a ZWS SWF of 35 bytes: 'ZWS', version 13, FileLength 17, CompressedLength 23,
 ;; LZMAProperties 5D 00 10 00 00, and a raw LZMA1 stream from real xz:
 ;;   xz --format=raw --lzma1=lc=3,lp=0,pb=2,dict=4096
@@ -163,6 +183,11 @@
   (rt-report)
   (put-table +rt-swf+ *zws-swf* 0 35)
   (when (= (rt-load 35) 0)
+    (rt-report))
+  ;; two ABC units run in order
+  (put-table +rt-swf+ *avm2-two-swf* 0 +avm2-two-size+)
+  (when (= (rt-load +avm2-two-size+) 1)
+    (when (= (rt-start) 1) (rt-run 100000))
     (rt-report)))
 
 #-ctil (main)

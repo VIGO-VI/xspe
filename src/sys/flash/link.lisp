@@ -46,6 +46,12 @@
 (defparameter *rt-swf-bytes* 0)
 (defparameter *rt-name-ea* 0)
 (defparameter *rt-name-len* 0)
+;; the ABC units of the movie: each DoABC block has its own index
+(defparameter *rt-abcs* (make-array 8 :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *rt-abc-ea* (make-array 8 :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *rt-abc-len* (make-array 8 :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *rt-abc-count* 0)
+(defparameter *rt-abc-cur* 0)
 
 (defmacro stop (why arg) `(progn (setq *rt-stop* ,why *rt-arg* ,arg) 0))
 
@@ -110,6 +116,42 @@
   (declare (type u32 ea len))
   (setq *rt-name-ea* ea *rt-name-len* len))
 
+(defun rt-load-abcs ()
+  "parse every DoABC block of the loaded SWF into its ABC index -> fmt-ok, or an error"
+  (let* ((tags (mem-read 32 (+ +rt-swfix+ swf-ix-tags)))
+         (nt (mem-read 32 (+ +rt-swfix+ swf-ix-ntags)))
+         (cnt (mem-read 32 (+ +rt-swfix+ swf-ix-abc-cnt)))
+         (slice (wrap 32 (floor +rt-abcix-room+ (if (= cnt 0) 1 cnt))))
+         (unit 0))
+    (declare (type u32 tags nt cnt slice unit))
+    (dotimes (i nt)
+      (let ((tt (mem-read 32 (+ tags (* i swf-tag-size) swf-t-type))))
+        (declare (type u32 tt))
+        (when (and (or (= tt 72) (= tt 82)) (< unit 8))
+          (let ((pay (mem-read 32 (+ tags (* i swf-tag-size) swf-t-ea)))
+                (tlen (mem-read 32 (+ tags (* i swf-tag-size) swf-t-len)))
+                (ix (wrap 32 (+ +rt-abcix+ (* unit slice))))
+                (off 0))
+            (declare (type u32 pay tlen ix off))
+            ;; DoABCDefine has a flags word and a name string before the ABC
+            (when (= tt 82)
+              (when (< tlen 5) (return-from rt-load-abcs fmt-e-format))
+              (abc-u30-at (+ pay 4) (+ pay tlen))
+              (setq off (wrap 32 (- *abc-pos* pay))))
+            (let ((aea (+ pay off))
+                  (alen (- tlen off)))
+              (declare (type u32 aea alen))
+              (let ((arc (abc-parse aea alen ix slice)))
+                (declare (type s32 arc))
+                (when (/= arc fmt-ok) (return-from rt-load-abcs arc)))
+              (setf (aref *rt-abcs* unit) ix
+                    (aref *rt-abc-ea* unit) aea
+                    (aref *rt-abc-len* unit) alen)
+              (setq unit (+ unit 1)))))))
+    (setq *rt-abc-count* unit)
+    (if (= unit 0) fmt-e-format fmt-ok)))
+
+
 (defun rt-load (size)
   "parse SWF of SIZE bytes at +RT-SWF+ and select AVM1 or AVM2 -> 1 or 0"
   (declare (type u32 size))
@@ -138,18 +180,14 @@
                                  " AVM1" " no-code")))
       (host-newline))
     (cond ((> abc-cnt 0)
-           ;; only the first DoABC block is parsed today: name the rest
-           (when (> abc-cnt 1)
-             (host-write-string "flash: DoABC blocks ") (host-write-udec abc-cnt)
-             (host-write-string ", loaded 1") (host-newline))
-           (let* ((aea (mem-read 32 (+ +rt-swfix+ swf-ix-abc-ea)))
-                  (alen (mem-read 32 (+ +rt-swfix+ swf-ix-abc-len)))
-                  (arc (abc-parse aea alen +rt-abcix+ +rt-abcix-room+)))
-             (declare (type u32 aea alen) (type s32 arc))
-             (cond ((= arc fmt-e-unsupported) (return-from rt-load (stop +rt-unsupported+ 46)))
-                   ((/= arc fmt-ok) (return-from rt-load (stop +rt-format+ (wrap 32 arc)))))
-             (setq *rt-vm* +vm-avm2+)
-             1))
+           (let ((arc (rt-load-abcs)))
+             (declare (type s32 arc))
+             (cond ((= arc fmt-e-unsupported)
+                    (return-from rt-load (stop +rt-unsupported+ 46)))
+                   ((/= arc fmt-ok)
+                    (return-from rt-load (stop +rt-format+ (wrap 32 arc))))))
+           (setq *rt-vm* +vm-avm2+)
+           1)
           ((> avm1-cnt 0)
            (setq *rt-vm* +vm-avm1+)
            1)
@@ -158,6 +196,64 @@
            (setq *rt-vm* +vm-avm1+)
            1)
           (t (stop +rt-no-code+ 0)))))
+
+(defun avm2-start-script (cpu unit)
+  "set up the entry frame of ABC unit UNIT -> 1, or 0"
+  (declare (type isa.avm2:avm2 cpu) (type u32 unit))
+  (when (>= unit *rt-abc-count*) (return-from avm2-start-script 0))
+  (let ((aix (aref *rt-abcs* unit)))
+    (declare (type u32 aix))
+    (let ((ns (mem-read 32 (+ aix abc-ix-nscript)))
+          (nbody (mem-read 32 (+ aix abc-ix-nbody))))
+      (declare (type u32 ns nbody))
+      (when (or (= ns 0) (= nbody 0)) (return-from avm2-start-script 0))
+      ;; last script in the ABC holds the entry script [AVM2]
+      (let* ((scr (+ (mem-read 32 (+ aix abc-ix-scripts)) (* (- ns 1) abc-scr-size)))
+             (midx (mem-read 32 (+ scr abc-sc-init)))
+             (mt (mem-read 32 (+ aix abc-ix-methods)))
+             (bidx (mem-read 32 (+ mt (* midx abc-m-size) abc-m-body))))
+        (declare (type u32 scr midx mt bidx))
+        (when (= bidx #xFFFFFFFF) (return-from avm2-start-script 0))
+        (let* ((b (+ (mem-read 32 (+ aix abc-ix-bodies)) (* bidx abc-body-size)))
+               (cea (mem-read 32 (+ b abc-b-code)))
+               (clen (mem-read 32 (+ b abc-b-codelen)))
+               (locs (mem-read 32 (+ b abc-b-locals)))
+               (fl (if (< locs 16) 16 locs)))
+          (declare (type u32 b cea clen locs fl))
+          (setf (isa.avm2:avm2-lp cpu) 0
+                (isa.avm2:avm2-fl cpu) fl
+                (isa.avm2:avm2-sp cpu) (+ fl isa.avm2:+link-slots+)
+                (isa.avm2:avm2-sc cpu) 0
+                (isa.avm2:avm2-depth cpu) 0
+                (isa.avm2:avm2-pc cpu) cea
+                (isa.avm2:avm2-npc cpu) cea
+                (isa.avm2:avm2-cb cpu) cea
+                (isa.avm2:avm2-cend cpu) (+ cea clen)
+                (isa.avm2:avm2-abc cpu) aix
+                (isa.avm2:avm2-mth cpu) b
+                (isa.avm2:avm2-exc cpu) 0
+                (isa.avm2:avm2-xarg cpu) 0
+                (isa.avm2:avm2-halt cpu) isa.avm2:+halt-run+)
+          (setq *rt-abc-cur* unit)
+          ;; the script's classes are in scope before its init method runs
+          (let ((tp (mem-read 32 (+ scr abc-sc-traits)))
+                (nt (mem-read 32 (+ scr abc-sc-ntraits))))
+            (declare (type u32 tp nt))
+            (dotimes (k nt)
+              (setq tp (isa.avm2:avm2-trait-next tp #xFFFFFFFF))
+              (when (= tp 0) (return))
+              (when (= isa.avm2:*tr-kind* 4)
+                (let ((ea (abc-mn-str isa.avm2:*tr-name*))
+                      (len *rt-mn-len*))
+                  (declare (type u32 ea len))
+                  (when (/= ea 0)
+                    (let ((ks (isa.avm2:avm2-make-str cpu ea len))
+                          (rec (isa.avm2:avm2-class-at cpu isa.avm2:*tr-method*)))
+                      (declare (type u32 ks rec))
+                      (when (and (/= ks 0) (/= rec 0))
+                        (isa.avm2:avm2-obj-set cpu (isa.avm2:avm2-globals cpu) ks isa.avm2:+t-cls+ rec)))))))))
+          1))))
+
 
 (defun rt-start ()
   "initialize selected VM for entry execution -> 1 or 0"
@@ -183,61 +279,21 @@
            (movie-reset)
            (hle-avm1-start cpu)))
         ((= *rt-vm* +vm-avm2+)
-         (let* ((cpu *rt-avm2*)
-                (ns (mem-read 32 (+ +rt-abcix+ abc-ix-nscript)))
-                (nbody (mem-read 32 (+ +rt-abcix+ abc-ix-nbody))))
-           (when (or (= ns 0) (= nbody 0))
-             (return-from rt-start (stop +rt-no-code+ 0)))
-           ;; last script in ABC holds the main entry script [AVM2]
-           (let* ((scr (+ (mem-read 32 (+ +rt-abcix+ abc-ix-scripts)) (* (- ns 1) abc-scr-size)))
-                  (midx (mem-read 32 (+ scr abc-sc-init)))
-                  (mt (mem-read 32 (+ +rt-abcix+ abc-ix-methods)))
-                  (bidx (mem-read 32 (+ mt (* midx abc-m-size) abc-m-body))))
-             (when (= bidx #xFFFFFFFF)
-               (return-from rt-start (stop +rt-no-code+ midx)))
-             (let* ((b (+ (mem-read 32 (+ +rt-abcix+ abc-ix-bodies)) (* bidx abc-body-size)))
-                    (cea (mem-read 32 (+ b abc-b-code)))
-                    (clen (mem-read 32 (+ b abc-b-codelen)))
-                    (locs (mem-read 32 (+ b abc-b-locals)))
-                    (fl (if (< locs 16) 16 locs)))
-               (setf (isa.avm2:avm2-lp cpu) 0
-                     (isa.avm2:avm2-fl cpu) fl
-                     (isa.avm2:avm2-sp cpu) (+ fl isa.avm2:+link-slots+)
-                     (isa.avm2:avm2-sc cpu) 0
-                     (isa.avm2:avm2-depth cpu) 0
-                     (isa.avm2:avm2-pc cpu) cea
-                     (isa.avm2:avm2-npc cpu) cea
-                     (isa.avm2:avm2-cb cpu) cea
-                     (isa.avm2:avm2-cend cpu) (+ cea clen)
-                     (isa.avm2:avm2-abc cpu) +rt-abcix+
-                     (isa.avm2:avm2-mth cpu) b
-                     (isa.avm2:avm2-heap cpu) +rt-heap+
-                     (isa.avm2:avm2-hend cpu) +rt-heap-end+
-                     (isa.avm2:avm2-exc cpu) 0
-                     (isa.avm2:avm2-xarg cpu) 0
-                     (isa.avm2:avm2-halt cpu) isa.avm2:+halt-run+)
-               (let ((g (isa.avm2:avm2-make-obj cpu 0 32)))
-                 (when (= g 0) (return-from rt-start (stop +rt-no-heap+ 0)))
-                 (setf (isa.avm2:avm2-globals cpu) g)
-                 ;; local 0 = global scope object
-                 (setf (aref (isa.avm2:avm2-tags cpu) 0) isa.avm2:+t-obj+
-                       (aref (isa.avm2:avm2-vals cpu) 0) g)
-                 ;; the script's classes are in scope before its init method runs
-                 (let ((tp (mem-read 32 (+ scr abc-sc-traits)))
-                       (nt (mem-read 32 (+ scr abc-sc-ntraits))))
-                   (declare (type u32 tp nt))
-                   (dotimes (k nt)
-                     (setq tp (isa.avm2:avm2-trait-next tp #xFFFFFFFF))
-                     (when (= tp 0) (return))
-                     (when (= isa.avm2:*tr-kind* 4)
-                       (let ((ea (abc-mn-str isa.avm2:*tr-name*))
-                             (len *rt-mn-len*))
-                         (declare (type u32 ea len))
-                         (when (/= ea 0)
-                           (let ((ks (isa.avm2:avm2-make-str cpu ea len))
-                                 (rec (isa.avm2:avm2-class-at cpu isa.avm2:*tr-method*)))
-                             (declare (type u32 ks rec))
-                             (when (and (/= ks 0) (/= rec 0))
-                               (isa.avm2:avm2-obj-set cpu g ks isa.avm2:+t-cls+ rec)))))))))
-               (hle-avm2-start cpu)))))
+         (let ((cpu *rt-avm2*))
+           (setf (isa.avm2:avm2-heap cpu) +rt-heap+
+                 (isa.avm2:avm2-hend cpu) +rt-heap-end+
+                 (isa.avm2:avm2-abc cpu) 0
+                 (isa.avm2:avm2-exc cpu) 0
+                 (isa.avm2:avm2-xarg cpu) 0
+                 (isa.avm2:avm2-halt cpu) isa.avm2:+halt-run+)
+           (isa.avm2:avm2-class-reset)
+           (let ((g (isa.avm2:avm2-make-obj cpu 0 32)))
+             (when (= g 0) (return-from rt-start (stop +rt-no-heap+ 0)))
+             (setf (isa.avm2:avm2-globals cpu) g)
+             ;; local 0 = global scope object
+             (setf (aref (isa.avm2:avm2-tags cpu) 0) isa.avm2:+t-obj+
+                   (aref (isa.avm2:avm2-vals cpu) 0) g))
+           (if (= (hle-avm2-start cpu) 1)
+               (avm2-start-script cpu 0)
+               (stop +rt-no-heap+ 0))))
         (t (stop +rt-no-code+ 0))))

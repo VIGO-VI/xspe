@@ -79,7 +79,7 @@
             (dotimes (i r)
               (dotimes (c ch)
                 (mem-write 16 (+ buf (* 2 (+ (* (+ out i) ch) c)))
-                           (logand (media-lisp-sample h c i) #xFFFF))))
+                           (logand (media-lisp-sample h c i) #xFFFF) :le)))
             (setq out (+ out r))
             (setq off (+ off *mp3-frame-len*)))))
       (media-lisp-close h)
@@ -97,8 +97,9 @@
          (fmt (ash fmtb -4)))
     (declare (type u32 ea fmtb fmt))
     (cond ((= fmt 2) (sound-play-mp3 s ea))
+          ((= fmt 1) (sound-play-adpcm s ea fmtb))
           ((= fmt 0)
-           (snd-start (snd-slot) (+ ea 7) (mem-read 32 (+ ea 3))
+           (snd-start (snd-slot) (+ ea 7) (le32 (+ ea 3))
                       (if (/= (logand fmtb 1) 0) 2 1)
                       (if (/= (logand (ash fmtb -1) 1) 0) 16 8)
                       (snd-rate (logand (ash fmtb -2) 3))))
@@ -178,3 +179,91 @@
   "N bits as a signed value"
   (declare (type u32 ea bp n))
   (sext n (abr-read ea bp n)))
+
+;;; ---- ADPCM samples -----------------------------------------------------
+;;; A sample code is sign-magnitude, and the step index moves by a table
+;;; entry per code.
+
+(defparameter *adpcm-step* (make-array 89 :element-type '(unsigned-byte 16) :initial-contents
+  '(7 8 9 10 11 12 13 14 16 17 19 21 23 25 28 31 34 37 41 45 50 55 60 66 73 80 88 97 107 118
+    130 143 157 173 190 209 230 253 279 307 337 371 408 449 494 544 598 658 724 796 876 963
+    1060 1166 1282 1411 1552 1707 1878 2066 2272 2499 2749 3024 3327 3660 4026 4428 4871 5358
+    5894 6484 7132 7845 8630 9493 10442 11487 12635 13899 15289 16818 18500 20350 22385 24623
+    27086 29794 32767)))
+
+(defparameter *adpcm-idx* (make-array 30 :element-type '(signed-byte 16) :initial-contents
+  '(-1 2
+    -1 -1 2 4
+    -1 -1 -1 -1 2 4 6 8
+    -1 -1 -1 -1 -1 -1 -1 -1 1 2 4 6 8 10 13 16)))
+
+(defparameter *adpcm-idxoff* (make-array 4 :element-type '(unsigned-byte 32) :initial-contents
+  '(0 2 6 14)))
+
+(defparameter *adpcm-smp* (make-array 2 :element-type '(signed-byte 32) :initial-element 0))
+(defparameter *adpcm-st* (make-array 2 :element-type '(signed-byte 32) :initial-element 0))
+
+(defun adpcm-delta (step mag bps)
+  "the sample change of one ADPCM code: MAG the magnitude, BPS its bits"
+  (declare (type s32 step mag) (type u32 bps))
+  (let ((d (ash step (- 1 bps))))
+    (declare (type s32 d))
+    (dotimes (i (- bps 1))
+      (when (/= (logand mag (ash 1 i)) 0)
+        (setq d (+ d (ash step (- i (- bps 2)))))))
+    d))
+
+(defun adpcm-index (idx mag bps)
+  "the next step index from IDX, MAG and BPS"
+  (declare (type s32 idx mag) (type u32 bps))
+  (let ((n (+ idx (aref *adpcm-idx* (+ (aref *adpcm-idxoff* (- bps 2)) mag)))))
+    (declare (type s32 n))
+    (if (< n 0) 0 (if (> n 88) 88 n))))
+
+(defun adpcm-code (ea bit bps c)
+  "decode channel C's BPS-bit code at EA, BIT: updates its sample and step -> the sample"
+  (declare (type u32 ea bit bps c))
+  (let ((d (abr-read ea bit bps)))
+    (declare (type u32 d))
+    (let ((step (aref *adpcm-step* (aref *adpcm-st* c)))
+          (mag (logand d (1- (ash 1 (- bps 1)))))
+          (smp (aref *adpcm-smp* c)))
+      (declare (type s32 step mag smp))
+      (let ((dd (adpcm-delta step mag bps)))
+        (declare (type s32 dd))
+        (setq smp (if (/= (logand d (ash 1 (- bps 1))) 0)
+                      (if (< (- smp dd) -32768) -32768 (- smp dd))
+                      (if (> (+ smp dd) 32767) 32767 (+ smp dd)))))
+      (setf (aref *adpcm-smp* c) smp
+            (aref *adpcm-st* c) (adpcm-index (aref *adpcm-st* c) mag bps))
+      smp)))
+
+(defun sound-play-adpcm (s ea fmtb)
+  "decode the ADPCM sound S at EA into a PCM channel -> the channel, or 0"
+  (declare (type u32 s ea fmtb))
+  (let* ((n (le32 (+ ea 3)))
+         (ch (if (/= (logand fmtb 1) 0) 2 1))
+         (rate (snd-rate (logand (ash fmtb -2) 3)))
+         (buf (isa.avm1:avm1-alloc *rt-avm1* (wrap 32 (* n ch 2)))))
+    (declare (type u32 n ch rate buf))
+    (when (or (= buf 0) (= n 0)) (return-from sound-play-adpcm 0))
+    (let ((base (+ ea 7)) (bit 0) (bps 0))
+      (declare (type u32 base bit bps))
+      (setq bps (+ 2 (abr-read base bit 2)) bit (+ bit 2))
+      (dotimes (i n)
+        (when (= (mod i 4095) 0)
+          (setf (aref *adpcm-smp* 0) (abr-sread base bit 16)) (setq bit (+ bit 16))
+          (setf (aref *adpcm-st* 0) (abr-read base bit 6)) (setq bit (+ bit 6))
+          (when (= ch 2)
+            (setf (aref *adpcm-smp* 1) (abr-sread base bit 16)) (setq bit (+ bit 16))
+            (setf (aref *adpcm-st* 1) (abr-read base bit 6)) (setq bit (+ bit 6)))
+          (when (> (aref *adpcm-st* 0) 88) (setf (aref *adpcm-st* 0) 88))
+          (when (> (aref *adpcm-st* 1) 88) (setf (aref *adpcm-st* 1) 88)))
+        (mem-write 16 (+ buf (* 2 (+ (* i ch) 0)))
+                   (logand (adpcm-code base bit bps 0) #xFFFF) :le)
+        (setq bit (+ bit bps))
+        (when (= ch 2)
+          (mem-write 16 (+ buf (* 2 (+ (* i ch) 1)))
+                     (logand (adpcm-code base bit bps 1) #xFFFF) :le)
+          (setq bit (+ bit bps))))
+      (snd-start (snd-slot) buf n ch 16 rate))))

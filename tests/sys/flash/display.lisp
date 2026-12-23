@@ -395,6 +395,10 @@
                               (getlocal 3) (pushbyte 10) (pushbyte 10) (pushbyte 20) (pushbyte 20)
                               (callpropvoid 6 4)
                               (getlocal 3) (callpropvoid 7 0)
+                              ;; a second shape in the same graphics object
+                              (getlocal 3) (pushshort 65280) (callpropvoid 5 1)
+                              (getlocal 3) (pushbyte 50) (pushbyte 50) (pushbyte 10) (pushbyte 10)
+                              (callpropvoid 6 4)
                               (getlocal 1) (getlocal 2) (callpropvoid 8 1)
                               ;; a second square, blue, moved by x and y
                               (findpropstrict 3) (constructprop 3 0) (setlocal 2)
@@ -499,6 +503,8 @@
       (host-write-string " px ") (host-write-hex (mem-read 32 (+ *fb-ea* (* 4 (+ (* 15 64) 15)))) 8)
       (host-write-string " blue ") (host-write-udec (fb-count #xFF0000FF))
       (host-write-string " px2 ") (host-write-hex (mem-read 32 (+ *fb-ea* (* 4 (+ (* 45 64) 45)))) 8)
+      (host-write-string " green ") (host-write-udec (fb-count #xFF00FF00))
+      (host-write-string " px3 ") (host-write-hex (mem-read 32 (+ *fb-ea* (* 4 (+ (* 55 64) 55)))) 8)
       (host-newline))))
 
 #-ctil (main)

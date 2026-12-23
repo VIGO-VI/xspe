@@ -163,13 +163,16 @@
                   (mapcar #'wasm-stack-normal traps)
                   (wasm-sp-delta w))))))
 
+  (defun wasm-slot-offset (name)
+    "the offset from sp a slot name means: Sk is -k, Pk is +k"
+    (let* ((n (symbol-name name)) (k (parse-integer n :start 1)))
+      (if (char= (char n 0) #\S) (- k) k)))
+
   (defun wasm-top-p (key delta)
     "does the write KEY, with sp moved by DELTA, leave its value as the new
-     top of the stack (slot[sp + delta - 1])?"
+     top of the stack (slot[sp + delta - 1])? The names are one view: S0 is P0."
     (and (eq (car key) :reg)
-         (eq (second key)
-             (let ((k (+ delta -1)))
-               (if (< k 0) (wasm-sym (format nil "S~D" (- k))) (wasm-sym (format nil "P~D" k)))))))
+         (= (wasm-slot-offset (second key)) (- delta 1))))
 
   (defun wasm-operands (x)
     "the stack operands (:reg Sk) X reads, deepest first, then the others"

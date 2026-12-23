@@ -21,6 +21,7 @@
 #include "proc.h"
 #include "cmk.h"
 #include "mach.h"
+#include "../state/state.h"
 #include "draw.h"
 #include "metro.h"
 #include "ftext.h"
@@ -1316,7 +1317,8 @@ static void make_items(App *a, int cat)
 		snprintf(it->sub, sizeof it->sub, "Output from builds and running games.");
 		it = add(a, A_LOG_CLEAR, 0, IK_GLYPH, G_TRASH);
 		snprintf(it->title, sizeof it->title, "Clear messages");
-		snprintf(it->sub, sizeof it->sub, "The file log.txt of each build keeps them.");
+		snprintf(it->sub, sizeof it->sub, XSPE_FILE_SPEC_COMPLIANT ? "The file log.txt keeps the last build's."
+							 : "The file log.txt of each build keeps them.");
 		break;
 	}
 	case C_SETTINGS: {

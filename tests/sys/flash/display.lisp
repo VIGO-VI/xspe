@@ -384,9 +384,9 @@
 (defparameter *avm2-draw-swf-bytes*
   (isa.avm2:avm2-swf-bytes
     (isa.avm2:avm2-abc-bytes
-      :strings '("" "trace" "stage" "Sprite" "graphics" "beginFill" "drawRect" "endFill" "addChild")
+      :strings '("" "trace" "stage" "Sprite" "graphics" "beginFill" "drawRect" "endFill" "addChild" "x" "y")
       :namespaces '((22 1))
-      :multinames '((7 1 2) (7 1 3) (7 1 4) (7 1 5) (7 1 6) (7 1 7) (7 1 8) (7 1 9))
+      :multinames '((7 1 2) (7 1 3) (7 1 4) (7 1 5) (7 1 6) (7 1 7) (7 1 8) (7 1 9) (7 1 10) (7 1 11))
       :methods (list '(:nparams 0 :locals 4 :maxstack 6
                        :code ((getlex 2) (setlocal 1)
                               (findpropstrict 3) (constructprop 3 0) (setlocal 2)
@@ -395,6 +395,15 @@
                               (getlocal 3) (pushbyte 10) (pushbyte 10) (pushbyte 20) (pushbyte 20)
                               (callpropvoid 6 4)
                               (getlocal 3) (callpropvoid 7 0)
+                              (getlocal 1) (getlocal 2) (callpropvoid 8 1)
+                              ;; a second square, blue, moved by x and y
+                              (findpropstrict 3) (constructprop 3 0) (setlocal 2)
+                              (getlocal 2) (getproperty 4) (setlocal 3)
+                              (getlocal 3) (pushshort 255) (callpropvoid 5 1)
+                              (getlocal 3) (pushbyte 0) (pushbyte 0) (pushbyte 10) (pushbyte 10)
+                              (callpropvoid 6 4)
+                              (getlocal 2) (pushbyte 40) (setproperty 9)
+                              (getlocal 2) (pushbyte 40) (setproperty 10)
                               (getlocal 1) (getlocal 2) (callpropvoid 8 1)
                               (returnvoid)))))))
 (defconstant +avm2-draw-size+ (length *avm2-draw-swf-bytes*))
@@ -488,6 +497,8 @@
       (host-write-string " hash ") (host-write-hex (fb-hash) 16)
       (host-write-string " red ") (host-write-udec (fb-count #xFFFF0000))
       (host-write-string " px ") (host-write-hex (mem-read 32 (+ *fb-ea* (* 4 (+ (* 15 64) 15)))) 8)
+      (host-write-string " blue ") (host-write-udec (fb-count #xFF0000FF))
+      (host-write-string " px2 ") (host-write-hex (mem-read 32 (+ *fb-ea* (* 4 (+ (* 45 64) 45)))) 8)
       (host-newline))))
 
 #-ctil (main)

@@ -3,4 +3,7 @@
 
 (in-package :isel)
 
-(print-wasm-host 'isa.wasm::wasm :x86)
+;; the wasm ISA's cost model (V8) loads after the x86 one and sets *COST-CPU*;
+;; the plans printed here are x86's, so price them with the test's x86v4 model
+(let ((*cost-cpu* 'isa.x86::x86v4))
+  (print-wasm-host 'isa.wasm::wasm :x86))

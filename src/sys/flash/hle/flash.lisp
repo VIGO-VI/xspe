@@ -477,7 +477,7 @@
                  ((= op #x04) (mv-step-one mid 1) 1)
                  ((= op #x05) (mv-step-one mid -1) 1)
                  ((= op #x08) 1)         ; toggle quality: nothing to change yet
-                 ((= op #x09) 1)         ; stop all sounds: no sound yet
+                 ((= op #x09) (sound-stop-all) 1)         ; stop all sounds
                  ((= op #x81) (mv-goto mid (wrap 16 (+ 1 (le16 (+ pc 1)))) 0) 1)
                  ((= op #x8A) 1)         ; wait for frame: every frame is loaded
                  ((= op #x8D) 1)

@@ -1,6 +1,7 @@
-swf: v9 FWS frames 2 fps 24 tags 31 AVM1
+swf: v9 FWS frames 2 fps 24 tags 33 AVM1
 flash: stage 100x100 frames 2
-stage 100x100 chars 10
+stage 100x100 chars 11
+sound 1000 1000 -1000 -1000 2000 2000 -2000 -2000
 movie 0 frame 1 entries 9
   depth 1 char 1 child 65535 mat 65536 65536 0 0
   depth 2 char 2 child 1 mat 65536 65536 0 0

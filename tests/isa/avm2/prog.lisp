@@ -8,10 +8,10 @@
     (isa.avm2:avm2-swf-bytes
       (isa.avm2:avm2-abc-bytes
         :strings '("" "trace" "Math" "sqrt" "abs" "avm2 ok" "Sprite" "stop" "C" "m" "m ran" "ctor" "s" "g" "p" "got"
-                    "EventDispatcher" "addEventListener" "dispatchEvent" "type" "x" "l" "listened" "DisplayObject" "InteractiveObject" "DisplayObjectContainer" "D" "k" "inherited" "Event")
+                    "EventDispatcher" "addEventListener" "dispatchEvent" "type" "x" "l" "listened" "DisplayObject" "InteractiveObject" "DisplayObjectContainer" "D" "k" "inherited" "Event" "hasEventListener" "removeEventListener")
         :namespaces '((22 1))
         :multinames '((7 1 2) (7 1 3) (7 1 4) (7 1 5) (7 1 7) (7 1 8) (7 1 9) (7 1 10) (7 1 13) (7 1 14) (7 1 15)
-                        (7 1 17) (7 1 18) (7 1 19) (7 1 20) (7 1 21) (7 1 22) (7 1 23) (7 1 24) (7 1 25) (7 1 26) (7 1 27) (7 1 28) (7 1 30))
+                        (7 1 17) (7 1 18) (7 1 19) (7 1 20) (7 1 21) (7 1 22) (7 1 23) (7 1 24) (7 1 25) (7 1 26) (7 1 27) (7 1 28) (7 1 30) (7 1 31) (7 1 32))
         :classes (list '(:name 7 :super 1 :init 2
                         :itraits ((:slot 9 1 0 0) (:method 8 1) (:getter 10 3) (:setter 11 4)
                                   (:method 17 5)))
@@ -104,6 +104,10 @@
                                 ;; Event(type) keeps its type, and the dispatch finds the listener
                                 (findpropstrict 24) (pushstring 21) (constructprop 24 1) (setlocal 2)
                                 (getlocal 1) (getlocal 2) (callproperty 14 1) (pop)
+                                ;; hasEventListener is true, removeEventListener clears it
+                                (findpropstrict 1) (getlocal 1) (pushstring 21) (callproperty 25 1) (callpropvoid 1 1)
+                                (getlocal 1) (pushstring 21) (getlocal 1) (getproperty 16) (callpropvoid 26 2)
+                                (findpropstrict 1) (getlocal 1) (pushstring 21) (callproperty 25 1) (callpropvoid 1 1)
                                 ;; DisplayObject resolves, constructs, and keeps a property
                                 (findpropstrict 19)
                                 (constructprop 19 0)

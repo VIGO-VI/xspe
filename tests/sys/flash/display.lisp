@@ -243,6 +243,9 @@
                                    (tsw-u16 1000) (tsw-u16 -1000)
                                    (tsw-u16 2000) (tsw-u16 -2000))))
            (startsnd (tsw-tag 15 (append (tsw-u16 13) (list 0))))
+           ;; an ADPCM sound: 44 kHz mono, six 4-bit samples
+           (snda (tsw-tag 14 (append (tsw-u16 22) (list #x1E) (tsw-u32 6)
+                                    '(128 250 10 23 248 3))))
            ;; an MP3 sound: two frames of the media test's tone, 48 kHz stereo
            (snd2 (tsw-tag 14 (append (tsw-u16 21) (list #x2E) (tsw-u32 0) (tsw-u16 0) *tone-mp3*)))
            (startsnd2 (tsw-tag 15 (append (tsw-u16 21) (list 0))))
@@ -283,7 +286,7 @@
            (remove8 (tsw-tag 28 (tsw-u16 8)))
            (remove9 (tsw-tag 28 (tsw-u16 9)))
            (remove10 (tsw-tag 28 (tsw-u16 10)))
-           (tags (append snd startsnd act
+           (tags (append snd startsnd snda act
                          shape place1 sprite place2 bmp place3 font txt place4 bmshape place5
                          gshape place6 mshape ssprite place7 cshape place8 btn place9 place10
                          show snd2 startsnd2
@@ -374,6 +377,13 @@
   (host-write-string " sample ") (host-write-udec (abr-sread +rt-swf+ 2 16))
   (host-write-string " index ") (host-write-udec (abr-read +rt-swf+ 18 6))
   (host-newline)
+  ;; the six samples that follow, 4 bits each from bit 24
+  (setf (aref *adpcm-smp* 0) (abr-sread +rt-swf+ 2 16)
+        (aref *adpcm-st* 0) (abr-read +rt-swf+ 18 6))
+  (host-write-string "adpcm seq")
+  (dotimes (k 6)
+    (host-write-string " ") (host-write-udec (adpcm-code +rt-swf+ (+ 24 (* k 4)) 4 0)))
+  (host-newline)
   (put-table +rt-swf+ *display-swf* 0 +display-swf-size+)
   (when (= (rt-load +display-swf-size+) 1)
     (rt-start)
@@ -390,6 +400,13 @@
     (dotimes (i 8)
       (host-write-string " ") (host-write-dec (aref *snd-out* i)))
     (host-newline)
+    ;; the ADPCM sound alone
+    (sound-play (dict-find 22))
+    (sound-mix 8)
+    (host-write-string "sound3")
+    (dotimes (i 8)
+      (host-write-string " ") (host-write-dec (aref *snd-out* i)))
+    (host-newline)
     (dump-dl 0)
     (dump-dl 1)
     (movie-render)
@@ -398,10 +415,12 @@
     (flash-pointer-down)
     (flash-pointer-up)
     (movie-run)
-    (sound-mix 8)
+    ;; past the encoder's silent lead-in
+    (sound-mix 1500)
     (host-write-string "sound2")
-    (dotimes (i 8)
-      (host-write-string " ") (host-write-dec (aref *snd-out* i)))
+    (dotimes (i 4)
+      (host-write-string " ") (host-write-dec (aref *snd-out* (* (+ 1400 i) 2)))
+      (host-write-string " ") (host-write-dec (aref *snd-out* (+ (* (+ 1400 i) 2) 1))))
     (host-newline)
     (dump-dl 0)
     (dump-dl 1)

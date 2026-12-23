@@ -60,13 +60,18 @@
     "the type entry of block type BT in the index space"
     (+ *vtypes* (* wmod-type-size (wrap 8 bt))))
 
+  (defun vcount (n)
+    "N, a count from the module, or 0 with the validator failed when it is absurd
+     (a malformed type may declare more than the module holds)"
+    (if (> n #x10000) (progn (setf (wasm-valid-err *vs*) 1) 0) n))
+
   (defun vbt-params (cpu bt)
     (declare (ignore cpu))
-    (if (>= bt 0) (mem-read 32 (vbt-entry bt)) 0))
+    (if (>= bt 0) (vcount (mem-read 32 (vbt-entry bt))) 0))
 
   (defun vbt-results (cpu bt)
     (declare (ignore cpu))
-    (if (>= bt 0) (mem-read 32 (+ (vbt-entry bt) 8)) (if (= bt -64) 0 1)))
+    (if (>= bt 0) (vcount (mem-read 32 (+ (vbt-entry bt) 8))) (if (= bt -64) 0 1)))
 
   (defun vbt-param (cpu bt k)
     (declare (ignore cpu))

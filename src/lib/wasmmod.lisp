@@ -88,11 +88,16 @@
 (defparameter *wmod-end* 0 "after WASM-MOD-PARSE: the first free byte after the index's tables")
 (defparameter *wmod-bad* 0 "1 once a read ran past its section or a LEB ran too long")
 
+(defvar *wmod-catch* nil "1 inside WASM-MOD-PARSE: a read past its end unwinds to it")
+
 (defun wmod-u8 (m end)
-  "the byte at the reader's position, the position after it; past END: 0, *WMOD-BAD* 1"
+  "the byte at the reader's position, the position after it; past END: 0, *WMOD-BAD* 1,
+   or (inside WASM-MOD-PARSE) a throw out of the parse"
   (declare (type u32 m) (type u64 end))
   (if (>= *wmod-p* end)
-      (progn (setq *wmod-bad* 1) 0)
+      (progn (setq *wmod-bad* 1)
+             (when *wmod-catch* (throw 'wmod-bad :bad))
+             0)
       (let ((b (mem-read 8 (+ m *wmod-p*))))
         (setq *wmod-p* (+ *wmod-p* 1))
         b)))
@@ -163,7 +168,8 @@
   "read the module of SIZE bytes at M into the index at IX (ROOM bytes): FMT-OK or a failure"
   (declare (type u32 m size ix room))
   (setq *wmod-bad* 0 *wmod-p* 0)
-  (block parse
+  (let ((*wmod-catch* t))
+      (let ((r (catch 'wmod-bad (block parse
     (let ((top (+ ix wmod-ix-size)) (last 0) (end 0))
       (declare (type u64 top end) (type u32 last))
       (macrolet ((bad () `(return-from parse fmt-e-format))
@@ -309,4 +315,5 @@
             (unless (= *wmod-p* end) (bad))))
         (unless (= (mem-read 32 (+ ix wmod-ix-nfuncs)) (mem-read 32 (+ ix wmod-ix-ncode))) (bad))
         (setq *wmod-end* top)
-        fmt-ok))))
+        fmt-ok))))))
+        (if (eq r :bad) fmt-e-format r))))

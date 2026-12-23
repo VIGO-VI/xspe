@@ -22,6 +22,8 @@
 ;; Frame header bitrate (kbit/s) and sample rate (Hz) tables matching src/lib/mediafmt/mpa.lisp
 (declaim (type (simple-array (unsigned-byte 16) (32)) *mp3-bitrate*)
          (type (simple-array (unsigned-byte 16) (16)) *mp3-rate*))
+(defparameter *mp3-frame-len* 0 "the bytes of the frame the last decode read")
+
 (defparameter *mp3-bitrate*
   (make-array 32 :element-type '(unsigned-byte 16)
               :initial-contents
@@ -1816,6 +1818,7 @@
                   (> (+ pos hdr-bytes side-bytes) len))
           (return-from mp3-decode-frame host-media-invalid))
         (when (> (+ pos fbytes) len) (setq fbytes (- len pos)))
+        (setq *mp3-frame-len* fbytes)
         ;; Copy side information (<= 32 bytes) to *mp3-side-buf* with zero padding and parse
         (dotimes (i side-bytes)
           (setf (aref *mp3-side-buf* i) (aref src (+ pos hdr-bytes i))))

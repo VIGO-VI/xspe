@@ -29,6 +29,64 @@
   (declare (type s32 v))
   (if (> v 32767) 32767 (if (< v -32768) -32768 v)))
 
+(defun snd-slot ()
+  "a free mixer channel, or the first one -> its number"
+  (let ((c 0))
+    (declare (type u32 c))
+    (loop (when (>= c +snd-max+) (return 0))
+          (when (= (aref *snd-on* c) 0) (return c))
+          (setq c (+ c 1)))))
+
+(defun snd-start (slot ea n ch bits rate)
+  "play the samples at EA, N frames of CH channels and BITS, on SLOT at RATE"
+  (declare (type u32 slot ea n ch bits rate))
+  (setf (aref *snd-on* slot) 1
+        (aref *snd-ea* slot) ea
+        (aref *snd-n* slot) n
+        (aref *snd-pos* slot) 0
+        (aref *snd-step* slot) (wrap 64 (floor (* rate 65536) +snd-out-rate+))
+        (aref *snd-ch* slot) ch
+        (aref *snd-bits* slot) bits)
+  slot)
+
+(defun sound-play-mp3 (s ea)
+  "decode the MP3 sound S at EA into a PCM channel -> the channel, or 0"
+  (declare (type u32 s ea))
+  (let ((len (wrap 32 (- (aref *ch-len* s) 9)))  ; past id, format, count, seek
+        (h (media-lisp-open media-mp3)))
+    (declare (type u32 len h))
+    (when (< h 0) (return-from sound-play-mp3 0))
+    ;; a decoded frame needs at most 16 times its MP3 bytes here
+    (let ((buf (isa.avm1:avm1-alloc *rt-avm1* (wrap 32 (* len 16))))
+          (cap (wrap 32 (* len 16)))
+          (out 0) (off 0) (ch 0) (rate 44100))
+      (declare (type u32 buf cap out off ch rate))
+      (when (= buf 0)
+        (media-lisp-close h)
+        (return-from sound-play-mp3 0))
+      ;; the decoder reads frame by frame from the staging buffer
+      (loop
+        (when (>= off len) (return))
+        (let ((n (if (> (- len off) 4096) 4096 (- len off))))
+          (declare (type u32 n))
+          (media-lisp-input h (+ ea 9 off) n)
+          (let ((r (media-lisp-decode h n)))
+            (declare (type s32 r))
+            (when (<= r 0) (return))
+            (setq ch (media-lisp-channels h)
+                  rate (aref *mp3-out-rate* h))
+            (when (> (* (+ out r) ch 2) cap) (return))
+            (dotimes (i r)
+              (dotimes (c ch)
+                (mem-write 16 (+ buf (* 2 (+ (* (+ out i) ch) c)))
+                           (logand (media-lisp-sample h c i) #xFFFF))))
+            (setq out (+ out r))
+            (setq off (+ off *mp3-frame-len*)))))
+      (media-lisp-close h)
+      (if (or (= out 0) (= ch 0))
+          0
+          (snd-start (snd-slot) buf out ch 16 rate)))))
+
 (defun sound-play (s)
   "start sound character S on a channel -> the channel, or 0"
   (declare (type u32 s))
@@ -36,27 +94,15 @@
     (return-from sound-play 0))
   (let* ((ea (aref *ch-ea* s))
          (fmtb (mem-read 8 (+ ea 2)))
-         (fmt (ash fmtb -4))
-         (rate (snd-rate (logand (ash fmtb -2) 3)))
-         (bits (if (/= (logand (ash fmtb -1) 1) 0) 16 8))
-         (chans (if (/= (logand fmtb 1) 0) 2 1)))
-    (declare (type u32 ea fmtb fmt rate bits chans))
-    ;; only uncompressed PCM is mixed yet
-    (when (/= fmt 0) (return-from sound-play 0))
-    (let ((c 0) (slot +snd-max+))
-      (declare (type u32 c slot))
-      (loop (when (>= c +snd-max+) (return))
-            (when (= (aref *snd-on* c) 0) (setq slot c) (return))
-            (setq c (+ c 1)))
-      (when (= slot +snd-max+) (setq slot 0)) ; steal the first channel
-      (setf (aref *snd-on* slot) 1
-            (aref *snd-ea* slot) (+ ea 7)
-            (aref *snd-n* slot) (mem-read 32 (+ ea 3))
-            (aref *snd-pos* slot) 0
-            (aref *snd-step* slot) (wrap 64 (floor (* rate 65536) +snd-out-rate+))
-            (aref *snd-ch* slot) chans
-            (aref *snd-bits* slot) bits)
-      slot)))
+         (fmt (ash fmtb -4)))
+    (declare (type u32 ea fmtb fmt))
+    (cond ((= fmt 2) (sound-play-mp3 s ea))
+          ((= fmt 0)
+           (snd-start (snd-slot) (+ ea 7) (mem-read 32 (+ ea 3))
+                      (if (/= (logand fmtb 1) 0) 2 1)
+                      (if (/= (logand (ash fmtb -1) 1) 0) 16 8)
+                      (snd-rate (logand (ash fmtb -2) 3))))
+          (t 0))))
 
 (defun sound-stop-all ()
   (dotimes (c +snd-max+) (setf (aref *snd-on* c) 0))

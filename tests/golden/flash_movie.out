@@ -1,6 +1,6 @@
-swf: v9 FWS frames 2 fps 24 tags 37 AVM1
+swf: v9 FWS frames 2 fps 24 tags 39 AVM1
 flash: stage 100x100 frames 2
-stage 100x100 chars 12
+stage 100x100 chars 13
 true
 key down
 key down
@@ -22,6 +22,7 @@ picture 100x100 hash 02FACF5E2594A790 at 25,25 FF0000FF at 0,0 FFFF0000 red 1826
 over
 press
 release
+sound2 0 0 -27136 -27136 5 5 16647 16647
 movie 0 frame 2 entries 0
 movie 1 frame 1 entries 0
 picture 100x100 hash 02FB0407FD04FBF8 at 25,25 FFFFFFFF at 0,0 FFFFFFFF red 0 blue 0 at 30,30 FFFFFFFF bfill FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF mask FFFFFFFFFFFFFFFF gfill FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF bmp FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF

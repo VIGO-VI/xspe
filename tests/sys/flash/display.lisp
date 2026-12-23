@@ -52,6 +52,38 @@
       (setq bits (tsw-bits bits 12 (logand tx (1- (ash 1 12)))))
       (setq bits (tsw-bits bits 12 (logand ty (1- (ash 1 12)))))
       (tsw-bytes bits)))
+  ;; the same matrix as a uniform scale of SC (16.16): 22 bits hold 20.0
+  (defun tsw-matrix-scale (sc)
+    (let ((bits '()))
+      (setq bits (tsw-bits bits 1 1))     ; has scale
+      (setq bits (tsw-bits bits 5 22))    ; 22 scale bits
+      (setq bits (tsw-bits bits 22 sc))
+      (setq bits (tsw-bits bits 22 sc))
+      (setq bits (tsw-bits bits 1 0))     ; no rotate
+      (setq bits (tsw-bits bits 5 0))     ; no translate
+      (tsw-bytes bits)))
+  ;; a 50 x 50 pixel square at (5, 5) pixels, filled by fill 2 (the bitmap)
+  (defun tsw-bmp-shape-records ()
+    (let ((bits '()))
+      (setq bits (tsw-bits bits 1 0))      ; type flag: a style change
+      (setq bits (tsw-bits bits 1 0))      ; not new styles
+      (setq bits (tsw-bits bits 1 0))      ; line style
+      (setq bits (tsw-bits bits 1 1))      ; fill 1
+      (setq bits (tsw-bits bits 1 0))      ; fill 0
+      (setq bits (tsw-bits bits 1 1))      ; move to
+      (setq bits (tsw-bits bits 5 1))      ; move bits
+      (setq bits (tsw-bits bits 1 0))
+      (setq bits (tsw-bits bits 1 0))
+      (setq bits (tsw-bits bits 2 2))      ; fill 1 index
+      (dolist (d '((40 0) (0 40) (-40 0) (0 -40)))
+        (setq bits (tsw-bits bits 1 1))    ; edge
+        (setq bits (tsw-bits bits 1 1))    ; straight
+        (setq bits (tsw-bits bits 4 5))    ; 7 bits
+        (setq bits (tsw-bits bits 1 1))    ; general line
+        (setq bits (tsw-bits bits 7 (logand (first d) (1- (ash 1 7)))))
+        (setq bits (tsw-bits bits 7 (logand (second d) (1- (ash 1 7))))))
+      (setq bits (tsw-bits bits 6 0))      ; end record
+      (tsw-bytes bits)))
   ;; a solid red square of 50 x 50 pixels at (25, 25) pixels
   (defun tsw-shape-records ()
     (let ((bits '()))
@@ -105,6 +137,15 @@
                                      (list #x10)           ; 1 fill bit, 0 line bits
                                      (tsw-shape-records))))
            (place1 (tsw-tag 26 (append (list 6 1 0 1 0) (tsw-matrix-identity))))
+           ;; shape 4: a solid fill and a bitmap fill of bitmap 3, 20 twips a texel
+           (bmshape (tsw-tag 2 (append (tsw-u16 4) (list 0)   ; id, empty bounds
+                                      (list 2 0 255 0 0)     ; fill 1: solid red
+                                      (append (list #x40) (tsw-u16 3)
+                                              (tsw-matrix-scale 1310720))
+                                      (list 0)              ; no line styles
+                                      (list #x20)           ; 2 fill bits, 0 line bits
+                                      (tsw-bmp-shape-records))))
+           (place5 (tsw-tag 26 (append (list 6 5 0 4 0) (tsw-matrix-identity))))
            ;; a 2 x 2 32-bit bitmap: red, green, blue, white in zlib form of
            ;; B G R X bytes (python3: zlib.compress(bytes(...)))
            (bmp (tsw-tag 20 (append (tsw-u16 3) (list 5) (tsw-u16 2) (tsw-u16 2)
@@ -133,8 +174,9 @@
            (remove2 (tsw-tag 28 (tsw-u16 2)))
            (remove3 (tsw-tag 28 (tsw-u16 3)))
            (remove4 (tsw-tag 28 (tsw-u16 4)))
-           (tags (append shape place1 sprite place2 bmp place3 font txt place4 show
-                         remove1 remove2 remove3 remove4 show (tsw-tag 0 nil)))
+           (remove5 (tsw-tag 28 (tsw-u16 5)))
+           (tags (append shape place1 sprite place2 bmp place3 font txt place4 bmshape place5
+                         show remove1 remove2 remove3 remove4 remove5 show (tsw-tag 0 nil)))
            (body (append (tsw-rect 0 2000 0 2000) (tsw-u16 (ash 24 8)) (tsw-u16 2) tags))
            (flen (+ 8 (length body))))
       (append (list 70 87 83 9) (tsw-u32 flen) body))))
@@ -189,6 +231,11 @@
   (host-write-string " blue ") (host-write-udec (fb-count #xFF0000FF))
   (host-write-string " at 30,30 ")
   (host-write-hex (mem-read 32 (+ *fb-ea* (* 4 (+ (* 30 *fb-w*) 30)))) 8)
+  (host-write-string " bfill ")
+  (host-write-hex (mem-read 32 (+ *fb-ea* 0)) 8)
+  (host-write-hex (mem-read 32 (+ *fb-ea* 4)) 8)
+  (host-write-hex (mem-read 32 (+ *fb-ea* (* 4 *fb-w*))) 8)
+  (host-write-hex (mem-read 32 (+ *fb-ea* (* 4 (+ *fb-w* 1)))) 8)
   (host-write-string " bmp ")
   (host-write-hex (mem-read 32 (+ *fb-ea* (* 4 (+ (* 5 *fb-w*) 5)))) 8)
   (host-write-hex (mem-read 32 (+ *fb-ea* (* 4 (+ (* 5 *fb-w*) 6)))) 8)

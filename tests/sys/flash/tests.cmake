@@ -4,6 +4,7 @@ set(flash_t ${CMAKE_CURRENT_LIST_DIR})
 set(flash_saved ${XSPE_LISP})
 set(XSPE_LISP)
 include(${PROJECT_SOURCE_DIR}/src/sys/flash/files.cmake)
+include(${PROJECT_SOURCE_DIR}/src/sys/flash/hle/files.cmake)
 set(flash_vm ${XSPE_LISP})
 set(XSPE_LISP ${flash_saved})
 

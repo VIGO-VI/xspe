@@ -92,6 +92,19 @@
         (setq bits (tsw-bits bits eb (logand (second d) (1- (ash 1 eb))))))
       (setq bits (tsw-bits bits 6 0))      ; end record
       (tsw-bytes bits)))
+  ;; a button: an up and a hit record of shape 1, and a press and a release
+  ;; action that trace
+  (defun tsw-button-tag (id)
+    (let* ((press (isa.avm1:avm1-assemble
+                    '((isa.avm1::action-push (:str "press")) (isa.avm1::action-trace))))
+           (release (isa.avm1:avm1-assemble
+                      '((isa.avm1::action-push (:str "release")) (isa.avm1::action-trace))))
+           (recs (append (list 1) (tsw-u16 3) (tsw-u16 1) (tsw-matrix-identity) (list 0)
+                         (list 8) (tsw-u16 1) (tsw-u16 2) (tsw-matrix-identity) (list 0)
+                         (list 0)))
+           (acts (append (tsw-u16 (+ 4 (length press))) (tsw-u16 #x0200) press
+                         (tsw-u16 0) (tsw-u16 #x0100) release)))
+      (tsw-tag 34 (append (tsw-u16 id) (list 0) (tsw-u16 (+ 5 (length recs))) recs acts))))
   ;; a solid red square of 50 x 50 pixels at (25, 25) pixels
   (defun tsw-shape-records ()
     (let ((bits '()))
@@ -139,7 +152,7 @@
       (tsw-bytes bits)))
   ;; frame 1 places shape 1 at depth 1 and sprite 2 at depth 2, frame 2 removes both
   (defparameter *display-swf-bytes*
-    (let* ((shape (tsw-tag 2 (append (tsw-u16 1) (list 0)   ; id, empty bounds
+    (let* ((shape (tsw-tag 2 (append (tsw-u16 1) (tsw-rect 500 1500 500 1500) ; id, bounds
                                      (list 1 0 255 0 0)    ; one solid red fill
                                      (list 0)              ; no line styles
                                      (list #x10)           ; 1 fill bit, 0 line bits
@@ -179,6 +192,8 @@
            (place7 (tsw-tag 26 (append (list #x46 7 0 9 0) (tsw-matrix-identity)
                                       (tsw-u16 8))))
            (place8 (tsw-tag 26 (append (list 6 8 0 10 0) (tsw-matrix-identity))))
+           (btn (tsw-button-tag 11))
+           (place9 (tsw-tag 26 (append (list 6 9 0 11 0) (tsw-matrix-identity))))
            ;; a 2 x 2 32-bit bitmap: red, green, blue, white in zlib form of
            ;; B G R X bytes (python3: zlib.compress(bytes(...)))
            (bmp (tsw-tag 20 (append (tsw-u16 3) (list 5) (tsw-u16 2) (tsw-u16 2)
@@ -211,10 +226,11 @@
            (remove6 (tsw-tag 28 (tsw-u16 6)))
            (remove7 (tsw-tag 28 (tsw-u16 7)))
            (remove8 (tsw-tag 28 (tsw-u16 8)))
+           (remove9 (tsw-tag 28 (tsw-u16 9)))
            (tags (append shape place1 sprite place2 bmp place3 font txt place4 bmshape place5
-                         gshape place6 mshape place7 cshape place8
+                         gshape place6 mshape place7 cshape place8 btn place9
                          show remove1 remove2 remove3 remove4 remove5 remove6 remove7 remove8
-                         show (tsw-tag 0 nil)))
+                         remove9 show (tsw-tag 0 nil)))
            (body (append (tsw-rect 0 2000 0 2000) (tsw-u16 (ash 24 8)) (tsw-u16 2) tags))
            (flen (+ 8 (length body))))
       (append (list 70 87 83 9) (tsw-u32 flen) body))))
@@ -302,6 +318,9 @@
     (dump-dl 1)
     (movie-render)
     (dump-picture)
+    (flash-pointer-move 30 30)
+    (flash-pointer-down)
+    (flash-pointer-up)
     (movie-run)
     (dump-dl 0)
     (dump-dl 1)

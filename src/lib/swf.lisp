@@ -60,6 +60,7 @@
 (defconstant swf-tag-remove-object 5)
 (defconstant swf-tag-define-bits 6)
 (defconstant swf-tag-define-button 7)
+(defconstant swf-tag-define-button2 34)
 (defconstant swf-tag-jpeg-tables 8)
 (defconstant swf-tag-set-bg 9)
 (defconstant swf-tag-define-font 10)

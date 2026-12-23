@@ -248,7 +248,8 @@
     #:swf-ix-sym-ea #:swf-ix-sym-len #:swf-ix-shows #:swf-ix-ntags #:swf-ix-tags #:swf-ix-size
     #:swf-tag-size #:swf-t-type #:swf-t-ea #:swf-t-len #:swf-read-sbits
     #:swf-tag-end #:swf-tag-show-frame #:swf-tag-define-shape #:swf-tag-place-object
-    #:swf-tag-remove-object #:swf-tag-define-bits #:swf-tag-define-button #:swf-tag-jpeg-tables
+    #:swf-tag-remove-object #:swf-tag-define-bits #:swf-tag-define-button
+    #:swf-tag-define-button2 #:swf-tag-jpeg-tables
     #:swf-tag-set-bg #:swf-tag-define-font #:swf-tag-define-text #:swf-tag-do-action
     #:swf-tag-define-sound #:swf-tag-start-sound #:swf-tag-sound-stream-head
     #:swf-tag-sound-stream-block #:swf-tag-define-bits-lossless #:swf-tag-define-bits-jpeg2

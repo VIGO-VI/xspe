@@ -130,6 +130,10 @@
                                  " AVM1" " no-code")))
       (host-newline))
     (cond ((> abc-cnt 0)
+           ;; only the first DoABC block is parsed today: name the rest
+           (when (> abc-cnt 1)
+             (host-write-string "flash: DoABC blocks ") (host-write-udec abc-cnt)
+             (host-write-string ", loaded 1") (host-newline))
            (let* ((aea (mem-read 32 (+ +rt-swfix+ swf-ix-abc-ea)))
                   (alen (mem-read 32 (+ +rt-swfix+ swf-ix-abc-len)))
                   (arc (abc-parse aea alen +rt-abcix+ +rt-abcix-room+)))

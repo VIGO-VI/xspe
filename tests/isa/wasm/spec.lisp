@@ -17,7 +17,7 @@
 (defvar *spec-skip* nil "a refused module skips its commands")
 (defvar *spec-base* #x100000 "where a module's bytes are written")
 (defvar *spec-ix* #x110000 "the instantiate scratch")
-(defvar *spec-name* #x0F0000 "where a name's bytes are written")
+(defvar *spec-name* #x040000 "where a name's bytes are written, each name its own region")
 (defvar *spec-loaded* nil "is an instance loaded?")
 (defvar *ainv* 0)
 (defvar *spec-pass* 0)
@@ -25,11 +25,13 @@
 (defvar *spec-skip-count* 0)
 
 (defun spec-name (bytes)
-  "the BYTES of a name written at *SPEC-NAME* -> their length"
-  (let ((n (length bytes)))
+  "the BYTES of a name written at the next name region -> its address (the store
+   keeps the address, so a name must not be overwritten)"
+  (let ((n (length bytes)) (a *spec-name*))
     (dotimes (k n)
-      (mem-write 8 (+ *spec-name* k) (nth k bytes)))
-    n))
+      (mem-write 8 (+ a k) (nth k bytes)))
+    (setq *spec-name* (+ a 256))
+    a))
 
 (defun spec-instantiate (bytes)
   "instantiate the module BYTES -> its instance, or nil (the reason in *WL-WHY*)"
@@ -54,7 +56,13 @@
       :many
       (let ((fa (wasm-func-addr *spec-inst* f)))
         (if (= fa 0) +wr-bad-call+
-            (progn (wr-switch *wr-cpu* *spec-inst*) (wasm-call fa (spec-args args)))))))
+            (let ((np (wasm-func-arity fa 0)) (nr (wasm-func-arity fa 1))
+                  (own (aref *wl-f-inst* fa))
+                  (st (progn (wr-switch *wr-cpu* *spec-inst*) (wasm-call fa (spec-args args)))))
+              (when (spec-trap-p st)
+                (format t "  trap f ~A fa ~A owner ~A np ~A nr ~A trap ~A depth ~A~%"
+                        f fa own np nr *wr-trap* *wr-depth*))
+              st)))))
 
 (defun spec-width (ty)
   (cond ((eq ty :i32) #xFFFFFFFF) ((eq ty :v128) (ones 128)) (t (ones 64))))
@@ -106,7 +114,7 @@
                          7 13 1 9 112 114 105 110 116 95 105 51 50 0 0 10 4 1 2 0 11)
                        'vector))))
     (if inst
-        (wasm-register *spec-name* (spec-name '(115 112 101 99 116 101 115 116)) inst)
+        (let ((at (spec-name '(115 112 101 99 116 101 115 116)))) (wasm-register at 8 inst))
         (format t "SPECTEST FAILED why ~A arg ~A~%" *wl-why* *wl-arg*))))
 
 (defun spec-invalid-p (bytes)
@@ -195,7 +203,7 @@
     (:register
      (if (null *spec-inst*)
          :skip
-         (progn (wasm-register *spec-name* (spec-name (second c)) *spec-inst*) :pass)))
+         (let ((at (spec-name (second c)))) (wasm-register at (length (second c)) *spec-inst*) :pass)))
     (t :skip)))
 
 (spec-install-spectest)

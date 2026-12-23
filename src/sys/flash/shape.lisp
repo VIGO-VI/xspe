@@ -988,7 +988,7 @@
                 (movie-draw (wrap 16 child) (wrap 16 (+ level 1)))
                 (movie-draw-char cid mb (+ e +dl-cx+)))
             ;; a character with a clip depth masks the entries after it
-            (when (and (> clip depth) (< *clip-n* +clip-max+) (= child +mv-none+))
+            (when (and (> clip depth) (< *clip-n* +clip-max+))
               (let ((k *clip-n*)
                     (ea (aref *clip-mask* *clip-n*)))
                 (declare (type u32 k ea))
@@ -998,7 +998,9 @@
                 (when (/= ea 0)
                   (dotimes (j (* *fb-w* *fb-h*)) (mem-write 8 (+ ea j) 0))
                   (setq *clip-mode* 1 *clip-mask-ea* ea)
-                  (movie-draw-char cid mb (+ e +dl-cx+))
+                  (if (and (/= child +mv-none+) (< child +mv-max+))
+                      (movie-draw (wrap 16 child) (wrap 16 (+ level 1)))
+                      (movie-draw-char cid mb (+ e +dl-cx+)))
                   (setq *clip-mode* 0)
                   ;; inside a mask, only what the enclosing mask shows
                   (when (/= *clip-cur* 0)

@@ -189,7 +189,12 @@
                                      (list 2 0 0 255 0) (list 0 0 255 0)
                                      (list 0) (list #x20)
                                      (tsw-square-records 1600 1600 400))))
-           (place7 (tsw-tag 26 (append (list #x46 7 0 9 0) (tsw-matrix-identity)
+           ;; a sprite that holds the mask shape 9
+           (ssprite (tsw-tag 39 (append (tsw-u16 14) (tsw-u16 1)
+                                        (tsw-tag 26 (list 2 1 0 9 0))
+                                        (tsw-tag 1 nil)
+                                        (tsw-tag 0 nil))))
+           (place7 (tsw-tag 26 (append (list #x46 7 0 14 0) (tsw-matrix-identity)
                                       (tsw-u16 8))))
            (place8 (tsw-tag 26 (append (list 6 8 0 10 0) (tsw-matrix-identity))))
            (btn (tsw-button-tag 11))
@@ -234,7 +239,7 @@
            (remove9 (tsw-tag 28 (tsw-u16 9)))
            (tags (append snd startsnd
                          shape place1 sprite place2 bmp place3 font txt place4 bmshape place5
-                         gshape place6 mshape place7 cshape place8 btn place9
+                         gshape place6 mshape ssprite place7 cshape place8 btn place9
                          show remove1 remove2 remove3 remove4 remove5 remove6 remove7 remove8
                          remove9 show (tsw-tag 0 nil)))
            (body (append (tsw-rect 0 2000 0 2000) (tsw-u16 (ash 24 8)) (tsw-u16 2) tags))

@@ -85,16 +85,16 @@
   (mtlp-trace "show-rect" x y w h)
   nil)
 
-;; the compute rasteriser: the reference bodies answer nothing, the compiled
+;; compute: the reference bodies answer nothing, the compiled
 ;; build binds these names to present.m's host_mtlp_* ([MTLSDK])
-;; host-mtlp-compute-pipeline: a Metal 4 compute pipeline of LIBRARY's function NAME
-(defhost host-mtlp-compute-pipeline ((library u64) (name string)) u64 0 0)
+;; host-mtlp-compute-pipeline: a Metal 4 compute pipeline of LIBRARY's function NAME, THREADS a threadgroup
+(defhost host-mtlp-compute-pipeline ((library u64) (name string) (threads u32)) u64 0 0)
 (defhost host-mtlp-argument-table ((buffers u32) (textures u32) (samplers u32)) u64 0)
 (defhost host-mtlp-compute-begin ((pipeline u64) (table u64)) nil nil)
 (defhost host-mtlp-compute-texture ((table u64) (slot u32) (texture u64)) nil nil)
 (defhost host-mtlp-compute-sampler ((table u64) (slot u32) (sampler u64)) nil nil)
 (defhost host-mtlp-compute-address ((table u64) (slot u32) (address u64)) nil nil)
-(defhost host-mtlp-compute-dispatch ((gx u32) (gy u32) (gz u32)) nil nil)
+(defhost host-mtlp-compute-dispatch ((gx u32) (gy u32) (gz u32) (tx u32) (ty u32) (tz u32)) nil nil)
 (defhost host-mtlp-compute-end () nil nil)
 (defhost host-mtlp-read-texture ((image u32) (x u32) (y u32) (w u32) (h u32) (offset u32) (texel-bytes u32)) s32 0)
 (defhost host-mtlp-upload-texture ((image u32) (x u32) (y u32) (w u32) (h u32) (offset u32) (texel-bytes u32)) nil nil)
@@ -126,6 +126,10 @@
 
 (defhost host-mtlp-image-format ((image u32)) u32
   (if (< image 4096) (aref *ref-image-format* image) 0))
+
+(defhost host-mtlp-image-writable ((image u32)) u32
+  (declare (ignore image))
+  0)
 
 (defhost host-mtlp-image-copy ((src u32) (dst u32) (level u32) (layer u32) (width u32) (height u32)) u32
   (mtlp-trace "image-copy" src dst level layer width height)

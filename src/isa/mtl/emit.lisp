@@ -24,10 +24,12 @@
     (mtl-set a MTLScissorRect r :x x :y y :width width :height height)
     (host-mtl-4-render-command-encoder-set-scissor-rects-count enc r 1)))
 
-(defun mtl-emit-raster (a enc cull face)
-  (declare (type mtl-arena a) (type (unsigned-byte 64) enc)
-           (type (unsigned-byte 8) cull face) (ignorable a))
-  (host-mtl-4-render-command-encoder-set-cull-mode enc (gfx->mtl cull-mode cull))
+(defun mtl-emit-cull-mode (a enc cull)
+  (declare (type mtl-arena a) (type (unsigned-byte 64) enc) (type (unsigned-byte 8) cull) (ignorable a))
+  (host-mtl-4-render-command-encoder-set-cull-mode enc (gfx->mtl cull-mode cull)))
+
+(defun mtl-emit-front-face (a enc face)
+  (declare (type mtl-arena a) (type (unsigned-byte 64) enc) (type (unsigned-byte 8) face) (ignorable a))
   (host-mtl-4-render-command-encoder-set-front-facing-winding enc (gfx->mtl front-face face)))
 
 (defun mtl-emit-fill-mode (a enc mode)

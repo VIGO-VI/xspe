@@ -42,7 +42,7 @@
     ;; host interface, reference trace, and run-time emitters (host.lisp, emit.lisp, sampler.lisp)
     #:*mtl-trace* #:*mtl-reference-model* #:*mtl-reference-off* #:*mtl-hosts*
     #:define-mtl-host
-    #:mtl-emit-viewport #:mtl-emit-scissor #:mtl-emit-raster #:mtl-emit-fill-mode
+    #:mtl-emit-viewport #:mtl-emit-scissor #:mtl-emit-cull-mode #:mtl-emit-front-face #:mtl-emit-fill-mode
     #:mtl-emit-depth-clip #:mtl-emit-depth-bias #:mtl-emit-depth-bounds
     #:mtl-emit-stencil-reference #:mtl-emit-blend-constants
     #:mtl-emit-bind-pipeline #:mtl-emit-bind-depth-stencil #:mtl-emit-vertex-buffer

@@ -122,6 +122,13 @@
         (when (= *wmod-bad* 1) (return 0))
         (setq v (logior v (wrap 64 (ash (logand b 127) shift))) n (+ n 1) shift (+ shift 7))
         (when (< b 128)
+          ;; the last byte's bits past BITS are unused: 0 unsigned, the sign's signed
+          (let ((u (- shift bits)))
+            (when (> u 0)
+              (let ((hi (ash b (- 7 u))))
+                (unless (if (= signed 1) (or (= hi 0) (= hi (1- (ash 1 u)))) (= hi 0))
+                  (setq *wmod-bad* 1)
+                  (return 0)))))
           (when (and (= signed 1) (< shift 64) (logbitp 6 b))
             (setq v (logior v (wrap 64 (lognot (- (ash 1 shift) 1))))))
           (return v))

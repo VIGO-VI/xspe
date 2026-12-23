@@ -106,7 +106,7 @@
       (let ((vals (avm2-vals cpu)))
         (declare (type (simple-array (unsigned-byte 64) (65536)) vals))
         (setf (aref vals (wrap 16 (+ nfl +link-pc+))) (wrap 64 (avm2-npc cpu))
-              (aref vals (wrap 16 (+ nfl +link-lp+))) (wrap 64 lp)
+              (aref vals (wrap 16 (+ nfl +link-lp+))) (wrap 64 (avm2-lp cpu))
               (aref vals (wrap 16 (+ nfl +link-fl+))) (wrap 64 (avm2-fl cpu))
               (aref vals (wrap 16 (+ nfl +link-sp+))) (wrap 64 lp)
               (aref vals (wrap 16 (+ nfl +link-sc+))) (wrap 64 (avm2-sc cpu))

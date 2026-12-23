@@ -31,7 +31,7 @@
 (defconstant +dl-size+ 22)
 
 (defparameter *dl*
-  (make-array (* +mv-max+ +mv-dl-max+ +dl-size+)
+  (make-array (+ (* +mv-max+ +mv-dl-max+ +dl-size+) 8)
               :element-type '(unsigned-byte 32) :initial-element 0))
 
 (defparameter *mv-used* (make-array +mv-max+ :element-type '(unsigned-byte 8) :initial-element 0))
@@ -217,6 +217,7 @@
           (= ttype swf-tag-define-font2) (= ttype swf-tag-define-font3)
           (= ttype swf-tag-define-text) (= ttype swf-tag-define-text2)
           (= ttype swf-tag-define-edit-text) (= ttype swf-tag-define-button)
+          (= ttype swf-tag-define-button2)
           (= ttype swf-tag-define-sound))
       1
       0))
@@ -661,6 +662,195 @@
 (defun movie-run ()
   "one frame of the root movie -> 1, or 0 when it does not run"
   (movie-step 0 0))
+
+;;; ---- buttons -----------------------------------------------------------
+;;; A button character [SWF19] holds button records (state flags, a character,
+;;; a matrix, a cxform) and, for DefineButton2, conditional actions. The
+;;; pointer comes from the presenter or a test, and a state change runs the
+;;; matching action list. A button character has one state for now.
+
+(defconstant +dl-scratch+ (* +mv-max+ +mv-dl-max+ +dl-size+))
+(defconstant +btn-max+ 256)
+
+(defparameter *ptr-x* 0)
+(defparameter *ptr-y* 0)
+(defparameter *ptr-down* 0)
+
+(defparameter *btn-n* 0)
+(defparameter *btn-flags* (make-array +btn-max+ :element-type '(unsigned-byte 8) :initial-element 0))
+(defparameter *btn-char* (make-array +btn-max+ :element-type '(unsigned-byte 16) :initial-element 0))
+(defparameter *btn-mat* (make-array (* +btn-max+ 6) :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *btn-an* 0)
+(defparameter *btn-cond* (make-array +btn-max+ :element-type '(unsigned-byte 16) :initial-element 0))
+(defparameter *btn-aea* (make-array +btn-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *btn-alen* (make-array +btn-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *btn-state* (make-array +ch-max+ :element-type '(unsigned-byte 8) :initial-element 0))
+
+(defun button-parse (s)
+  "read button character S into the *BTN-* arrays -> 1, or 0"
+  (declare (type u32 s))
+  (let ((ea (aref *ch-ea* s))
+        (tt (aref *ch-type* s))
+        (len (aref *ch-len* s)))
+    (declare (type u32 ea len) (type u16 tt))
+    (setq *btn-n* 0 *btn-an* 0)
+    (when (< len 5) (return-from button-parse 0))
+    (let ((p (if (= tt swf-tag-define-button2) (+ ea 5) (+ ea 2))))
+      (declare (type u32 p))
+      ;; the button records end at a zero flag
+      (loop
+        (let ((flags (mem-read 8 p)))
+          (declare (type u32 flags))
+          (setq p (+ p 1))
+          (when (= flags 0) (return))
+          (when (< *btn-n* +btn-max+)
+            (let ((k *btn-n*))
+              (declare (type u32 k))
+              (setf (aref *btn-flags* k) flags
+                    (aref *btn-char* k) (le16 p))
+              (setq p (sh-mat-skip (+ p 4)))
+              ;; the reader's scratch holds the record matrix: keep it
+              (dotimes (j 6)
+                (setf (aref *btn-mat* (+ (* k 6) j)) (aref *sf-mat* (+ +sf-mat-scratch+ j))))
+              (when (= tt swf-tag-define-button2)
+                (setq p (cx-parse p +dl-scratch+ 1)))
+              (setq *btn-n* (+ k 1))))))
+      ;; the conditional actions: length, condition, then the action bytes
+      (when (= tt swf-tag-define-button2)
+        (loop
+          (when (>= (+ p 4) (+ ea len)) (return))
+          (let ((blen (le16 p))
+                (cond2 (le16 (+ p 2))))
+            (declare (type u32 blen cond2))
+            (let ((al (if (= blen 0) (- (+ ea len) (+ p 4)) (- blen 4))))
+              (declare (type u32 al))
+              (when (and (> al 0) (< *btn-an* +btn-max+))
+                (setf (aref *btn-cond* *btn-an*) cond2
+                      (aref *btn-aea* *btn-an*) (+ p 4)
+                      (aref *btn-alen* *btn-an*) al)
+                (setq *btn-an* (+ *btn-an* 1))))
+            (if (= blen 0) (return) (setq p (+ p blen)))))))
+    1))
+
+(defun button-record-hit (s k px py)
+  "the point (PX, PY), 16.16 pixels, inside record K's character bounds -> 1, or 0"
+  (declare (type u32 s k) (type s32 px py))
+  (let ((cid (aref *btn-char* k)))
+    (declare (type u16 cid))
+    (let ((cs (dict-find cid)))
+      (declare (type u32 cs))
+      (when (>= cs #xFFFFFFFF) (return-from button-record-hit 0))
+      (let ((tt (aref *ch-type* cs))
+            (ea (aref *ch-ea* cs)))
+        (declare (type u16 tt) (type u32 ea))
+        ;; only a shape has bounds the hit test can read yet
+        (when (or (< tt swf-tag-define-shape) (> tt swf-tag-define-shape4))
+          (return-from button-record-hit 0))
+        (let ((p (+ ea 2)))
+          (declare (type u32 p))
+          (let ((nb (logand (swf-read-sbits p 0 5) 31)))
+            (declare (type u32 nb))
+            (let ((x0 (sext 32 (swf-read-sbits p 5 nb)))
+                  (x1 (sext 32 (swf-read-sbits p (+ 5 nb) nb)))
+                  (y0 (sext 32 (swf-read-sbits p (+ 5 (* 2 nb)) nb)))
+                  (y1 (sext 32 (swf-read-sbits p (+ 5 (* 3 nb)) nb))))
+              (declare (type s32 x0 x1 y0 y1))
+              (mx-compose-vals 2
+                               (sext 32 (aref *btn-mat* (* k 6)))
+                               (sext 32 (aref *btn-mat* (+ (* k 6) 1)))
+                               (sext 32 (aref *btn-mat* (+ (* k 6) 2)))
+                               (sext 32 (aref *btn-mat* (+ (* k 6) 3)))
+                               (sext 32 (aref *btn-mat* (+ (* k 6) 4)))
+                               (sext 32 (aref *btn-mat* (+ (* k 6) 5))))
+              (let ((old *mx-base*) (minx 0) (maxx 0) (miny 0) (maxy 0))
+                (declare (type u32 old) (type s32 minx maxx miny maxy))
+                (setq *mx-base* 12)
+                (shape-pt x0 y0) (setq minx *pt-x* maxx *pt-x* miny *pt-y* maxy *pt-y*)
+                (shape-pt x1 y0)
+                (when (< *pt-x* minx) (setq minx *pt-x*)) (when (> *pt-x* maxx) (setq maxx *pt-x*))
+                (when (< *pt-y* miny) (setq miny *pt-y*)) (when (> *pt-y* maxy) (setq maxy *pt-y*))
+                (shape-pt x0 y1)
+                (when (< *pt-x* minx) (setq minx *pt-x*)) (when (> *pt-x* maxx) (setq maxx *pt-x*))
+                (when (< *pt-y* miny) (setq miny *pt-y*)) (when (> *pt-y* maxy) (setq maxy *pt-y*))
+                (setq *mx-base* old)
+                (if (and (>= px minx) (<= px maxx) (>= py miny) (<= py maxy)) 1 0)))))))))
+
+(defun button-hit (s e)
+  "the pointer over button S at display entry E -> 1, or 0"
+  (declare (type u32 s e))
+  (button-parse s)
+  ;; the entry matrix at level 1, over the identity
+  (setf (aref *mx-stack* 0) #x10000 (aref *mx-stack* 1) 0
+        (aref *mx-stack* 2) 0 (aref *mx-stack* 3) #x10000
+        (aref *mx-stack* 4) 0 (aref *mx-stack* 5) 0)
+  (mx-compose 1 (+ e +dl-mat+))
+  (let ((px (* *ptr-x* 65536))
+        (py (* *ptr-y* 65536)))
+    (declare (type s32 px py))
+    (dotimes (k *btn-n* 0)
+      (let ((flags (aref *btn-flags* k)))
+        (declare (type u32 flags))
+        (when (/= (logand flags 8) 0)
+          (when (= (button-record-hit s k px py) 1) (return 1)))))))
+
+(defun button-action (s cond2)
+  "run the action lists of button S whose condition has COND2"
+  (declare (type u32 s cond2))
+  (button-parse s)
+  (dotimes (k *btn-an* 1)
+    (when (/= (logand (aref *btn-cond* k) cond2) 0)
+      (mv-action 0 (aref *btn-aea* k) (aref *btn-alen* k))
+)))
+
+(defun button-update (s e)
+  "move button S at entry E to its pointer state, and run its actions"
+  (declare (type u32 s e))
+  (let ((hit (button-hit s e))
+        (old (aref *btn-state* s)))
+    (declare (type u32 hit) (type u8 old))
+    (let ((new (if (= hit 1) (if (/= *ptr-down* 0) 2 1) 0)))
+      (declare (type u32 new))
+      (when (/= new old)
+        (setf (aref *btn-state* s) new)
+        (cond ((and (= old 0) (= new 1)) (button-action s #x4000))
+              ((and (= old 1) (= new 2)) (button-action s #x0200))
+              ((and (= old 2) (= new 1)) (button-action s #x0100))
+              ((and (= old 1) (= new 0)) (button-action s #x8000))))))
+  nil)
+
+(defun button-input ()
+  "update the buttons of the root display list from the pointer"
+  (let ((n (aref *mv-count* 0))
+        (base (dl-base 0)))
+    (declare (type u16 n) (type u32 base))
+    (dotimes (i n)
+      (let* ((e (+ base (* i +dl-size+)))
+             (cid (aref *dl* (+ e +dl-char+)))
+             (vis (aref *dl* (+ e +dl-visible+))))
+        (declare (type u32 e cid vis))
+        (when (/= vis 0)
+          (let ((s (dict-find cid)))
+            (declare (type u32 s))
+            (when (< s #xFFFFFFFF)
+              (let ((tt (aref *ch-type* s)))
+                (declare (type u16 tt))
+                (when (or (= tt swf-tag-define-button) (= tt swf-tag-define-button2))
+                  (button-update s e))))))))
+  nil))
+
+(defun flash-pointer-move (x y)
+  "the presenter's pointer moved to (X, Y) pixels"
+  (declare (type u32 x y))
+  (setq *ptr-x* x *ptr-y* y)
+  (button-input))
+
+(defun flash-pointer-down ()
+  (setq *ptr-down* 1)
+  (button-input))
+
+(defun flash-pointer-up ()
+  (setq *ptr-down* 0)
+  (button-input))
 
 (defun movies-playing ()
   "1 if any movie is still playing, else 0"

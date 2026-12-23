@@ -2323,7 +2323,7 @@
                           (fp-lane-mode-nan-alternatives expr w)
                           (fp-lane-mode-fma-alternatives expr w)
                           (fp-lane-fma-rule-alternatives expr w)
-                          (lane-saturating-cvt-alternatives expr w) host
+                          (lane-saturating-cvt-alternatives expr w) (ieee-cvt-alternatives expr) host
                           (field-sum-alternatives expr) (field-move-alternatives expr)
                           (choice-common-alternatives expr) (choice-alternatives expr))))
         ;; a reader of single precision off the quotient to nearest even

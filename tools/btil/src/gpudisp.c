@@ -8,6 +8,9 @@
 #if !defined(__FreeBSD__) && !defined(_POSIX_C_SOURCE)
 #define _POSIX_C_SOURCE 200809L
 #endif
+#if defined(__APPLE__) && !defined(_DARWIN_C_SOURCE)
+#define _DARWIN_C_SOURCE /* Darwin: flock under _POSIX_C_SOURCE */
+#endif
 #include "gpudisp.h"
 #include "gpuback.h"
 

@@ -238,6 +238,15 @@
                                    (tsw-u16 1000) (tsw-u16 -1000)
                                    (tsw-u16 2000) (tsw-u16 -2000))))
            (startsnd (tsw-tag 15 (append (tsw-u16 13) (list 0))))
+           ;; frame 1 asks Key.isDown(65) while key 65 is held
+           (act (tsw-tag 12 (isa.avm1:avm1-assemble
+                              '((isa.avm1::action-push (:i32 65))
+                                (isa.avm1::action-push (:i32 1))
+                                (isa.avm1::action-push (:str "Key"))
+                                (isa.avm1::action-get-variable)
+                                (isa.avm1::action-push (:str "isDown"))
+                                (isa.avm1::action-call-method)
+                                (isa.avm1::action-trace)))))
            (show (tsw-tag 1 nil))
            (remove1 (tsw-tag 28 (tsw-u16 1)))
            (remove2 (tsw-tag 28 (tsw-u16 2)))
@@ -249,7 +258,7 @@
            (remove8 (tsw-tag 28 (tsw-u16 8)))
            (remove9 (tsw-tag 28 (tsw-u16 9)))
            (remove10 (tsw-tag 28 (tsw-u16 10)))
-           (tags (append snd startsnd
+           (tags (append snd startsnd act
                          shape place1 sprite place2 bmp place3 font txt place4 bmshape place5
                          gshape place6 mshape ssprite place7 cshape place8 btn place9 place10
                          show remove1 remove2 remove3 remove4 remove5 remove6 remove7 remove8
@@ -336,6 +345,7 @@
     (host-write-string "x") (host-write-udec *flash-stage-h*)
     (host-write-string " chars ") (host-write-udec *ch-count*)
     (host-newline)
+    (flash-key-down 65)
     (movie-run)
     (sound-mix 8)
     (host-write-string "sound")

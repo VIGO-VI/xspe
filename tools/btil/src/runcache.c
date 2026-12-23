@@ -129,6 +129,8 @@ static struct {
 	ctil_sha256 loaded;     /* the same digest over the files as the run loaded them */
 	int static_next;        /* the next load is of a file ctil was started with */
 	int notes_fd;           /* what the Lisp read besides, a line each: shared with workers */
+	int stdout_fd;          /* [TODO] the capture of the streams, unlinked: the kernel reclaims it */
+	int stderr_fd;
 	int out_fd, err_fd;     /* the streams ctil was started with */
 #ifdef CTIL_HAVE_FORK
 	pid_t tee;              /* the copy of the streams */
@@ -1025,10 +1027,43 @@ static void at_exit(void)
 	rc.on = 0;
 }
 
+#ifdef CTIL_HAVE_FORK
+/* all of FD from its start -> malloc'd bytes, NUL-ended, or NULL, with *LEN set */
+static char *read_fd_all(int fd, size_t *len)
+{
+	off_t end, at = 0;
+	char *p;
+	*len = 0;
+	if (fd < 0)
+		return NULL;
+	end = lseek(fd, 0, SEEK_END);
+	if (end < 0 || lseek(fd, 0, SEEK_SET) < 0)
+		return NULL;
+	p = malloc((size_t)end + 1);
+	if (!p)
+		return NULL;
+	while (at < end) {
+		ssize_t got = read(fd, p + at, (size_t)(end - at));
+		if (got < 0 && errno == EINTR)
+			continue;
+		if (got < 0) {
+			free(p);
+			return NULL;
+		}
+		if (got == 0)
+			break;
+		at += got;
+	}
+	p[at] = 0;
+	*len = (size_t)at;
+	return p;
+}
+#endif
+
 static int open_tmp(const char *path, int append)
 {
 #ifdef CTIL_HAVE_FORK
-	int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC | (append ? O_APPEND : 0), 0666);
+	int fd = open(path, O_RDWR | O_CREAT | O_TRUNC | (append ? O_APPEND : 0), 0666);
 #else
 	int fd = _open(path, _O_WRONLY | _O_CREAT | _O_TRUNC | _O_BINARY | (append ? _O_APPEND : 0), _S_IREAD | _S_IWRITE);
 #endif
@@ -1171,6 +1206,16 @@ int runcache_take(const char *dir, long max_mib, const char *mode, const char *o
 	rc.notes_fd = open_tmp(rc.notes_path, 1);
 	fout = open_tmp(rc.stdout_path, 0);
 	ferr = open_tmp(rc.stderr_path, 0);
+	rc.stdout_fd = rc.stderr_fd = -1;
+#ifdef CTIL_HAVE_FORK
+	/* [TODO] the rest of #4371: Win32 needs FILE_FLAG_DELETE_ON_CLOSE, and the
+	 * in-flight stream cap needs --cache-stream-max so a test can reach it */
+	/* no name for the capture: a killed run cannot leave it on the disk */
+	unlink_file(rc.stdout_path);
+	unlink_file(rc.stderr_path);
+	rc.stdout_fd = fout;
+	rc.stderr_fd = ferr;
+#endif
 	fflush(stdout);
 	fflush(stderr);
 #ifdef CTIL_HAVE_FORK
@@ -1191,8 +1236,6 @@ int runcache_take(const char *dir, long max_mib, const char *mode, const char *o
 	}
 	close(pout[0]);
 	close(perr[0]);
-	close(fout);
-	close(ferr);
 	dup2(pout[1], 1);
 	dup2(perr[1], 2);
 	close(pout[1]);
@@ -1442,8 +1485,16 @@ void runcache_keep(void)
 	}
 	if (rc.out && !(emitted = pack_emitted(rc.out, &no)))
 		die("--cache %s: cannot read %s back to keep it", rc.dir, rc.out);
+#ifdef CTIL_HAVE_FORK
+	sout = read_fd_all(rc.stdout_fd, &ns);
+	serr = read_fd_all(rc.stderr_fd, &ne);
+	close_fd(rc.stdout_fd);
+	close_fd(rc.stderr_fd);
+	rc.stdout_fd = rc.stderr_fd = -1;
+#else
 	sout = ctil_read_whole(rc.stdout_path, &ns);
 	serr = ctil_read_whole(rc.stderr_path, &ne);
+#endif
 	if (!sout || !serr)
 		die("--cache %s: cannot read the copy of the streams (%s)", rc.dir, rc.stdout_path);
 	text = (char *)ctil_read_whole(rc.notes_path, &ntext);

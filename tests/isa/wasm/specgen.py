@@ -66,6 +66,8 @@ def exports(buf):
 def value(v):
     "one JSON value as a Lisp form, or None when the runner cannot carry it"
     t = v["type"]
+    if t in ("externref", "funcref", "anyref", "eqref") and v.get("value") == "null":
+        return "(:%s 0)" % t
     if t in ("i32", "i64"):
         return "(:%s %s)" % (t, v["value"])
     if t in ("f32", "f64"):

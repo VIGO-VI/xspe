@@ -8,13 +8,19 @@
 (defparameter *rt-find-tag* 0)
 (defparameter *rt-find-val* 0)
 
+(defun rt-abc-ix ()
+  "the ABC index of the running unit -> its address"
+  (let ((a (isa.avm2:avm2-abc *rt-avm2*)))
+    (declare (type u32 a))
+    (if (= a 0) +rt-abcix+ a)))
+
 (defun abc-mn-str (mn-idx)
   "return str-ea for ABC multiname MN-IDX (setting *RT-MN-LEN*), or 0"
   (declare (type u32 mn-idx))
   (setq *rt-mn-len* 0)
-  (let ((nmn (mem-read 32 (+ +rt-abcix+ abc-ix-nmn))))
+  (let ((nmn (mem-read 32 (+ (rt-abc-ix) abc-ix-nmn))))
     (when (or (= mn-idx 0) (>= mn-idx nmn)) (return-from abc-mn-str 0))
-    (let* ((e (+ (mem-read 32 (+ +rt-abcix+ abc-ix-mns)) (* mn-idx abc-mn-size)))
+    (let* ((e (+ (mem-read 32 (+ (rt-abc-ix) abc-ix-mns)) (* mn-idx abc-mn-size)))
            (kind (mem-read 32 (+ e abc-mn-kind)))
            (d1 (mem-read 32 (+ e abc-mn-d1)))
            (d2 (mem-read 32 (+ e abc-mn-d2)))
@@ -236,7 +242,7 @@
                              (aref (isa.avm2:avm2-vals cpu) ridx) o)
                         (if (and (= (hle-avm2-construct cpu rec o ridx nargs) 0)
                                  (/= iinit 0)
-                                 (= (isa.avm2:avm2-enter-frame cpu iinit nargs) 1))
+                                 (= (rt-enter-method cpu (rt-pack-method (rt-class-unit cpu inst) iinit) nargs) 1))
                             (progn
                               ;; its frame returns the instance, not the method's value
                               (setf (aref (isa.avm2:avm2-vals cpu)
@@ -315,6 +321,49 @@
           (when (= next 0) (return 0))
           (setq cls next))))))
 
+(defun rt-abc-of-ea (ea)
+  "the ABC index whose source bytes hold EA -> its address, or 0"
+  (declare (type u32 ea))
+  (let ((k 0))
+    (declare (type u32 k))
+    (loop
+      (when (>= k *rt-abc-count*) (return 0))
+      (let ((a (aref *rt-abcs* k))
+            (s (aref *rt-abc-ea* k))
+            (l (aref *rt-abc-len* k)))
+        (declare (type u32 a s l))
+        (when (and (>= ea s) (< ea (+ s l))) (return a)))
+      (setq k (+ k 1)))))
+
+(defun rt-class-unit (cpu inst)
+  "the ABC index of the unit that holds INST, or the current unit"
+  (declare (type isa.avm2:avm2 cpu) (type u32 inst))
+  (let ((u (rt-abc-of-ea inst)))
+    (declare (type u32 u))
+    (if (= u 0) (isa.avm2:avm2-abc cpu) u)))
+
+(defun rt-pack-method (abc m)
+  "a method value: the ABC index above the method index"
+  (declare (type u32 abc m))
+  (logior (ash (wrap 64 abc) 32) (wrap 64 m)))
+
+(defun rt-enter-method (cpu packed nargs)
+  "enter the frame of the packed method -> 1, or 0"
+  (declare (type isa.avm2:avm2 cpu) (type u64 packed) (type u32 nargs))
+  (let ((abc (wrap 32 (ash packed -32)))
+        (m (wrap 32 packed)))
+    (declare (type u32 abc m))
+    (let ((caller (isa.avm2:avm2-abc cpu)))
+      (declare (type u32 caller))
+      (when (/= abc 0) (setf (isa.avm2:avm2-abc cpu) abc))
+      (if (= (isa.avm2:avm2-enter-frame cpu m nargs) 1)
+          ;; the frame restores the caller's unit, not the callee's
+          (progn (setf (aref (isa.avm2:avm2-vals cpu)
+                            (wrap 16 (+ (isa.avm2:avm2-fl cpu) isa.avm2:+link-abc+)))
+                        (wrap 64 caller))
+                 1)
+          (progn (setf (isa.avm2:avm2-abc cpu) caller) 0)))))
+
 (defun avm2-trait-call (cpu rtag rval mn nargs)
   "enter the Method or Getter trait MN of the receiver -> 1, or 0"
   (declare (type isa.avm2:avm2 cpu) (type u8 rtag) (type u64 rval) (type u32 mn nargs))
@@ -330,7 +379,7 @@
         (let ((k isa.avm2:*tr-kind*) (m isa.avm2:*tr-method*))
           (declare (type u32 k m))
           (when (or (= k 1) (= k 2))
-            (return-from avm2-trait-call (isa.avm2:avm2-enter-frame cpu m nargs)))))))
+            (return-from avm2-trait-call (rt-enter-method cpu (rt-pack-method (rt-class-unit cpu inst) m) nargs)))))))
   0)
 
 (defun avm2-cls-obj (cpu rec)
@@ -359,12 +408,12 @@
         (let ((k isa.avm2:*tr-kind*) (m isa.avm2:*tr-method*))
           (declare (type u32 k m))
           (cond ((= k 2)
-                 (if (= (isa.avm2:avm2-enter-frame cpu m 0) 1)
+                 (if (= (rt-enter-method cpu (rt-pack-method (rt-class-unit cpu inst) m) 0) 1)
                      (return-from avm2-trait-get 2)
                      0))
                 ((= k 1)
                  (setf (isa.avm2:avm2-sp cpu) ridx)
-                 (avm2-push-rt cpu isa.avm2:+t-fn+ m)
+                 (avm2-push-rt cpu isa.avm2:+t-fn+ (rt-pack-method (rt-class-unit cpu inst) m))
                  (return-from avm2-trait-get 1)))))))
   0)
 
@@ -383,7 +432,7 @@
         (let ((k isa.avm2:*tr-kind*) (m isa.avm2:*tr-method*))
           (declare (type u32 k m))
           (when (= k 3)
-            (when (= (isa.avm2:avm2-enter-frame cpu m nargs) 1)
+            (when (= (rt-enter-method cpu (rt-pack-method (rt-class-unit cpu inst) m) nargs) 1)
               ;; a setter has no result, so its return value is dropped
               (setf (aref (isa.avm2:avm2-vals cpu)
                           (wrap 16 (+ (isa.avm2:avm2-fl cpu) isa.avm2:+link-drop+)))
@@ -441,6 +490,14 @@
         ((= *rt-vm* +vm-avm2+)
          (let ((k (isa.avm2:avm2-run *rt-avm2* n)))
            (rt-handle-avm2 *rt-avm2*)
+           ;; the units' entry scripts run in order
+           (when (and (= (isa.avm2:avm2-halt *rt-avm2*) isa.avm2:+halt-return+)
+                      (< *rt-abc-cur* (- *rt-abc-count* 1)))
+             (let ((next (+ *rt-abc-cur* 1)))
+               (declare (type u32 next))
+               (if (= (avm2-start-script *rt-avm2* next) 1)
+                   (setf (isa.avm2:avm2-halt *rt-avm2*) isa.avm2:+halt-run+)
+                   (stop +rt-no-code+ 0))))
            k))
         (t 0)))
 

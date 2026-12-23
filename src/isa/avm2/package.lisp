@@ -18,10 +18,10 @@
     #:+exc-type-error+ #:+exc-ref-error+ #:+exc-range-error+ #:+exc-refused+
     #:+t-undef+ #:+t-null+ #:+t-bool+ #:+t-int+ #:+t-uint+ #:+t-num+
     #:+t-str+ #:+t-obj+ #:+t-arr+ #:+t-ns+ #:+t-cls+ #:+t-fn+
-    #:+link-slots+ #:+link-ctor+ #:+link-drop+
+    #:+link-slots+ #:+link-ctor+ #:+link-drop+ #:+link-abc+ #:+link-pc+
     #:+avm2-str-len+ #:+avm2-str-data+ #:+avm2-str-header+
     #:+avm2-obj-cls+ #:+avm2-obj-count+ #:+avm2-obj-cap+ #:+avm2-obj-ents+ #:+avm2-obj-slots+ #:+avm2-obj-header+
-    #:+avm2-cls-inst+ #:+avm2-cls-iinit+ #:+avm2-cls-super+ #:+avm2-cls-obj+ #:avm2-class-at
+    #:+avm2-cls-inst+ #:+avm2-cls-iinit+ #:+avm2-cls-super+ #:+avm2-cls-obj+ #:avm2-class-at #:avm2-class-reset
     #:avm2-trait-find #:avm2-trait-next #:avm2-enter-frame
     #:*tr-kind* #:*tr-method* #:*tr-slot* #:*tr-name* #:*tr-vindex* #:*tr-vkind*
     #:+avm2-ent-key+ #:+avm2-ent-tag+ #:+avm2-ent-val+ #:+avm2-ent-size+

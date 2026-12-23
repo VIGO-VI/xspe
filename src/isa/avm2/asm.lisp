@@ -173,19 +173,25 @@
                                   (avm2-u30-bytes 0)))))
       out))
 
-  (defun avm2-swf-bytes (abc-bytes &key (ver 9) (fps 25))
-    "wrap ABC-BYTES in a minimal uncompressed FWS SWF with FileAttributes (AS3) and DoABCDefine"
+  (defun avm2-do-abc-tag (abc-bytes)
+    "a DoABCDefine tag for ABC-BYTES"
+    (let* ((pay (append (avm2-u32le 1) (list 0) abc-bytes))
+           (n (length pay)))
+      (if (< n #x3F)
+          (append (avm2-u16le (logior (ash 82 6) n)) pay)
+          (append (avm2-u16le (logior (ash 82 6) #x3F)) (avm2-u32le n) pay))))
+
+  (defun avm2-swf-bytes (abc-bytes &key (ver 9) (fps 25) extra-abcs)
+    "wrap ABC-BYTES in a minimal uncompressed FWS SWF with FileAttributes (AS3) and DoABCDefine;
+     EXTRA-ABCS is a list of further ABC byte lists, each in its own DoABCDefine tag"
     (let* ((fa-tag (append (avm2-u16le (logior (ash 69 6) 4)) (avm2-u32le #x00000008)))
-           (abc-pay (append (avm2-u32le 1) (list 0) abc-bytes))
-           (abc-tag (let ((n (length abc-pay)))
-                      (if (< n #x3F)
-                          (append (avm2-u16le (logior (ash 82 6) n)) abc-pay)
-                          (append (avm2-u16le (logior (ash 82 6) #x3F)) (avm2-u32le n) abc-pay))))
+           (abc-tag (avm2-do-abc-tag abc-bytes))
+           (more-tags (loop for a in extra-abcs append (avm2-do-abc-tag a)))
            (rect (list #x00))
            (hdr2 (append rect (list 0 (ldb (byte 8 0) fps)) (avm2-u16le 1)))
            (show-frame (avm2-u16le (logior (ash 1 6) 0)))
            (end-tag (avm2-u16le 0))
-           (payload (append hdr2 fa-tag abc-tag show-frame end-tag))
+           (payload (append hdr2 fa-tag abc-tag more-tags show-frame end-tag))
            (flen (+ 8 (length payload))))
       (append (list 70 87 83 (ldb (byte 8 0) ver))
               (avm2-u32le flen)

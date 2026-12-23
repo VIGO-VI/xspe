@@ -847,6 +847,10 @@
 (defparameter *key-str-up* 0)
 (defparameter *key-block-down* 0)
 (defparameter *key-block-up* 0)
+(defparameter *key-listeners* (make-array 32 :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *key-n* 0)
+;; the register the dispatch block reads its object from
+(defconstant +key-reg+ 255)
 
 ;; "onKeyDown" and "onKeyUp", each with its terminator
 (defparameter *key-lit* (make-array 18 :element-type '(unsigned-byte 8) :initial-contents
@@ -880,7 +884,7 @@
   (if (and (< code 256) (= (aref *key-down* code) 1)) 1 0))
 
 (defun key-block (which)
-  "the action block that calls the Key object's handler for WHICH -> its EA, or 0"
+  "the action block that calls register 255's handler for WHICH -> its EA, or 0"
   (declare (type u32 which))
   (let ((cached (if (= which 0) *key-block-down* *key-block-up*)))
     (declare (type u32 cached))
@@ -890,20 +894,14 @@
       (when (= ea 0) (return-from key-block 0))
       (let ((p ea))
         (declare (type u32 p))
-        ;; push 0 (the argument count) and "Key"
-        (mem-write 8 p #x96) (setq p (+ p 1))
-        (mem-write 8 p 10) (mem-write 8 (+ p 1) 0) (setq p (+ p 2))
+        ;; push 0 (the argument count) and register 255
+        (mem-write 8 p #x96) (mem-write 8 (+ p 1) 7) (mem-write 8 (+ p 2) 0) (setq p (+ p 3))
         (mem-write 8 p 7) (setq p (+ p 1))            ; push type: i32
         (dotimes (i 4) (mem-write 8 (+ p i) 0))
         (setq p (+ p 4))
-        (mem-write 8 p 0) (setq p (+ p 1))            ; push type: string
-        (mem-write 8 p 75) (mem-write 8 (+ p 1) 101)
-        (mem-write 8 (+ p 2) 121) (mem-write 8 (+ p 3) 0)
-        (setq p (+ p 4))
-        (mem-write 8 p #x1C) (setq p (+ p 1))         ; get-variable
+        (mem-write 8 p 4) (mem-write 8 (+ p 1) +key-reg+) (setq p (+ p 2))
         ;; push the handler name
-        (mem-write 8 p #x96) (setq p (+ p 1))
-        (mem-write 8 p 11) (mem-write 8 (+ p 1) 0) (setq p (+ p 2))
+        (mem-write 8 p #x96) (mem-write 8 (+ p 1) 11) (mem-write 8 (+ p 2) 0) (setq p (+ p 3))
         (mem-write 8 p 0) (setq p (+ p 1))
         (dotimes (i 10)
           (mem-write 8 (+ p i) (aref *key-lit* (+ (if (= which 0) 0 9) i))))
@@ -912,17 +910,33 @@
       (if (= which 0) (setq *key-block-down* ea) (setq *key-block-up* ea))
       ea)))
 
+(defun key-run-handler (which o)
+  "run object O's handler for key event WHICH through the action runner"
+  (declare (type u32 which o))
+  (let ((blk (key-block which)))
+    (declare (type u32 blk))
+    (when (/= blk 0)
+      (setf (aref (isa.avm1:avm1-rtags *rt-avm1*) +key-reg+) isa.avm1:+t-obj+
+            (aref (isa.avm1:avm1-rvals *rt-avm1*) +key-reg+) (wrap 64 o))
+      (mv-action 0 blk 26))))
+
+(defun key-run-if (which o)
+  "run object O's handler for event WHICH if it has one -> 1, or 0"
+  (declare (type u32 which o))
+  (let ((nm (key-name which)))
+    (declare (type u32 nm))
+    (when (= (isa.avm1:avm1-obj-get o nm) 1)
+      (when (= isa.avm1:*avm1-res-tag* isa.avm1:+t-fn+)
+        (key-run-handler which o)
+        (return-from key-run-if 1))))
+  0)
+
 (defun key-dispatch (which)
-  "run the Key object's handler for event WHICH through the action runner"
+  "run the Key object's handler for event WHICH, and each listener's"
   (declare (type u32 which))
-  (when (/= *key-obj* 0)
-    (let ((nm (key-name which)))
-      (declare (type u32 nm))
-      (when (= (isa.avm1:avm1-obj-get *key-obj* nm) 1)
-        (when (= isa.avm1:*avm1-res-tag* isa.avm1:+t-fn+)
-          (let ((blk (key-block which)))
-            (declare (type u32 blk))
-            (when (/= blk 0) (mv-action 0 blk 30)))))))
+  (when (/= *key-obj* 0) (key-run-if which *key-obj*))
+  (dotimes (i *key-n*)
+    (key-run-if which (aref *key-listeners* i)))
   nil)
 
 (defun flash-key-down (code)

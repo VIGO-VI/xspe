@@ -91,6 +91,24 @@
 
   (defun cell (env var) (cdr (assoc var env)))
 
+  (defun core-macro-p (f)
+    "is F a macro of the core vocabulary with no effect (BIT-AT, BIT-FIELD,
+     B2I ...), whose value on constants is a constant?"
+    (and (symbolp f) (macro-function f) (symbol-package f)
+         (string= (package-name (symbol-package f)) "CORE")
+         (not (member (symbol-name f) *effectful-vocabulary* :test #'string=))))
+
+  (defun plain-calls-p (x)
+    "is X built only of calls to ordinary functions (or the core
+     vocabulary's pure macros: a field's bit of a constant is one), numbers
+     and quoted data?"
+    (cond ((atom x) t)
+          ((eq (car x) 'quote) t)
+          (t (and (symbolp (car x)) (not (keywordp (car x))) (fboundp (car x))
+                  (or (not (macro-function (car x))) (core-macro-p (car x)))
+                  (not (special-operator-p (car x)))
+                  (every #'plain-calls-p (cdr x))))))
+
   (defun subst-assume (tree)
     "TREE with the assumed subtrees replaced, a key matched by EQUAL"
     (let ((hit (assoc tree *assume* :test #'equal)))

@@ -364,6 +364,16 @@
   (host-newline))
 
 (define-entry main "main" ()
+  ;; the ADPCM stream fields of 128 250 10 23 248 3: code 2 (4 bits a
+  ;; sample), header sample 1000, step index 10
+  (put-table +rt-swf+ (make-array 6 :element-type '(unsigned-byte 8)
+                                  :initial-contents '(128 250 10 23 248 3))
+             0 6)
+  (host-write-string "adpcm")
+  (host-write-string " code ") (host-write-udec (abr-read +rt-swf+ 0 2))
+  (host-write-string " sample ") (host-write-udec (abr-sread +rt-swf+ 2 16))
+  (host-write-string " index ") (host-write-udec (abr-read +rt-swf+ 18 6))
+  (host-newline)
   (put-table +rt-swf+ *display-swf* 0 +display-swf-size+)
   (when (= (rt-load +display-swf-size+) 1)
     (rt-start)

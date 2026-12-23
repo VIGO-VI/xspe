@@ -482,7 +482,7 @@
                          (min64 min) (room64 room)
                          (base (logand (+ *wl-mem-next* (- +wl-page+ 1)) (lognot (- +wl-page+ 1)))))
                     (declare (type u32 e min max cap room) (type u64 min64 room64 base))
-                    (when (> max 65536) (wl-fail +wl-mem-room+ k))
+                    (when (and (/= max wmod-no-max) (> max 65536)) (wl-fail +wl-mem-room+ k))
                     (when (> min room) (wl-fail +wl-mem-room+ k))
                     (when (> (+ base (* room64 +wl-page+)) *wl-mem-region-end*) (wl-fail +wl-full+ 9))
                     (setq *wl-nmem* (+ *wl-nmem* 1))

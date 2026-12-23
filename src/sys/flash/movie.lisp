@@ -28,7 +28,8 @@
 (defconstant +dl-visible+ 7)
 (defconstant +dl-mat+ 8)        ; a b c d tx ty (16.16 scale, twips translate)
 (defconstant +dl-cx+ 14)       ; mult r g b a (8.8), add r g b a
-(defconstant +dl-size+ 22)
+(defconstant +dl-bstate+ 22)    ; a button's state: 0 up, 1 over, 2 down
+(defconstant +dl-size+ 23)
 
 (defparameter *dl*
   (make-array (+ (* +mv-max+ +mv-dl-max+ +dl-size+) 8)
@@ -685,7 +686,6 @@
 (defparameter *btn-cond* (make-array +btn-max+ :element-type '(unsigned-byte 16) :initial-element 0))
 (defparameter *btn-aea* (make-array +btn-max+ :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *btn-alen* (make-array +btn-max+ :element-type '(unsigned-byte 32) :initial-element 0))
-(defparameter *btn-state* (make-array +ch-max+ :element-type '(unsigned-byte 8) :initial-element 0))
 
 (defun button-parse (s)
   "read button character S into the *BTN-* arrays -> 1, or 0"
@@ -807,12 +807,12 @@
   "move button S at entry E to its pointer state, and run its actions"
   (declare (type u32 s e))
   (let ((hit (button-hit s e))
-        (old (aref *btn-state* s)))
+        (old (aref *dl* (+ e +dl-bstate+))))
     (declare (type u32 hit) (type u8 old))
     (let ((new (if (= hit 1) (if (/= *ptr-down* 0) 2 1) 0)))
       (declare (type u32 new))
       (when (/= new old)
-        (setf (aref *btn-state* s) new)
+        (setf (aref *dl* (+ e +dl-bstate+)) new)
         (cond ((and (= old 0) (= new 1)) (button-action s #x4000))
               ((and (= old 1) (= new 2)) (button-action s #x0200))
               ((and (= old 2) (= new 1)) (button-action s #x0100))

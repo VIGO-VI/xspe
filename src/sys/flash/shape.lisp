@@ -986,7 +986,7 @@
             (setq *mx-base* mb)
             (if (and (/= child +mv-none+) (< child +mv-max+))
                 (movie-draw (wrap 16 child) (wrap 16 (+ level 1)))
-                (movie-draw-char cid mb (+ e +dl-cx+)))
+                (movie-draw-char cid mb (+ e +dl-cx+) (aref *dl* (+ e +dl-bstate+))))
             ;; a character with a clip depth masks the entries after it
             (when (and (> clip depth) (< *clip-n* +clip-max+))
               (let ((k *clip-n*)
@@ -1000,7 +1000,7 @@
                   (setq *clip-mode* 1 *clip-mask-ea* ea)
                   (if (and (/= child +mv-none+) (< child +mv-max+))
                       (movie-draw (wrap 16 child) (wrap 16 (+ level 1)))
-                      (movie-draw-char cid mb (+ e +dl-cx+)))
+                      (movie-draw-char cid mb (+ e +dl-cx+) 0))
                   (setq *clip-mode* 0)
                   ;; inside a mask, only what the enclosing mask shows
                   (when (/= *clip-cur* 0)
@@ -1012,12 +1012,11 @@
     (setq *clip-n* saved))
   nil)
 
-(defun button-draw (s mb cx-base)
-  "draw the records of button S for its state, under the matrix at MB"
-  (declare (type u32 s mb cx-base))
+(defun button-draw (s mb cx-base st)
+  "draw the records of button S for state ST, under the matrix at MB"
+  (declare (type u32 s mb cx-base) (type u8 st))
   (button-parse s)
-  (let ((st (aref *btn-state* s)))
-    (declare (type u8 st))
+  (let ()
     (let ((want (cond ((= st 2) 4) ((= st 1) 2) (t 1)))
           (lvl (floor mb 6)))
       (declare (type u32 want lvl))
@@ -1035,13 +1034,13 @@
             (let ((old *mx-base*))
               (declare (type u32 old))
               (setq *mx-base* (* (+ lvl 1) 6))
-              (movie-draw-char (aref *btn-char* k) *mx-base* cx-base)
+              (movie-draw-char (aref *btn-char* k) *mx-base* cx-base 0)
               (setq *mx-base* old)))))))
   nil)
 
-(defun movie-draw-char (cid mb cx-base)
-  "draw character CID with the matrix at MB and the CXFORM at CX-BASE"
-  (declare (type u16 cid mb cx-base))
+(defun movie-draw-char (cid mb cx-base bs)
+  "draw character CID with the matrix at MB, the CXFORM at CX-BASE and button state BS"
+  (declare (type u16 cid mb cx-base) (type u8 bs))
   (declare (ignore mb))
   (let ((s (dict-find cid)))
     (declare (type u32 s))
@@ -1062,5 +1061,5 @@
               ((or (= tt swf-tag-define-text) (= tt swf-tag-define-text2))
                (text-draw s))
               ((or (= tt swf-tag-define-button) (= tt swf-tag-define-button2))
-               (button-draw s mb cx-base))))))
+               (button-draw s mb cx-base bs))))))
   nil)

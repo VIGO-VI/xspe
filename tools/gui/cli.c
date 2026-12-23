@@ -6,6 +6,7 @@
 #include "front.h"
 #include "isa.h"
 #include "mach.h"
+#include "../state/state.h"
 #include "sync.h"
 
 #include <errno.h>
@@ -31,9 +32,14 @@ void cli_usage(FILE *f, const char *prog)
 		"                                              NAME (main) only, its last N commits (1; 0: all, as a\n"
 		"                                              local URL needs); branches lists the remote's\n"
 		"       %s -P SCRIPT | -E COMMAND...          the build's own `cmake -P` and `cmake -E`\n"
+#if XSPE_FILE_SPEC_COMPLIANT
+		"The source tree is --src, else the tree the program was built in, else\n"
+		"~/Library/Application Support/dev.xspe.gui/src. The build folder is --out, else\n"
+#else
 		"The source tree is --src, else the working folder or one above it that has src/sys, else ./src or\n"
 		"<program>/src, else the tree the program was built in. The build folder is --out, else\n"
-		"SRC/build-kit/MACHINE.MODE.\n",
+#endif
+		STATE_OUT_TEXT ".\n",
 		p, p, p, p, p, p, p, p, p);
 }
 

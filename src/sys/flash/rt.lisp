@@ -202,10 +202,12 @@
                  (declare (type u32 rec))
                  (if (= o 0)
                      (stop +rt-no-heap+ 0)
-                     (let ((iinit (mem-read 32 (+ rec isa.avm2:+avm2-cls-iinit+))))
-                       (declare (type u32 iinit))
-                       ;; the class of the instance, for the native methods
+                     (let ((iinit (mem-read 32 (+ rec isa.avm2:+avm2-cls-iinit+)))
+                           (inst (mem-read 32 (+ rec isa.avm2:+avm2-cls-inst+))))
+                       (declare (type u32 iinit inst))
+                       ;; the class of the instance, and its slot properties
                        (mem-write 32 (+ o isa.avm2:+avm2-obj-cls+) rec)
+                       (avm2-obj-init-slots cpu o inst)
                        ;; the instance is the receiver of the init method
                        (setf (aref (isa.avm2:avm2-tags cpu) ridx) isa.avm2:+t-obj+
                              (aref (isa.avm2:avm2-vals cpu) ridx) o)
@@ -222,6 +224,28 @@
                                   (avm2-advance cpu))))))
                (progn (set-stop-name ea len) (stop +rt-no-class+ mn-idx)))))
         (t (set-stop-name ea len) (stop +rt-no-api+ op))))))
+
+(defun avm2-obj-init-slots (cpu o inst)
+  "give the new object O the Slot traits of the instance INST, with their defaults"
+  (declare (type isa.avm2:avm2 cpu) (type u32 o inst))
+  (when (or (= o 0) (= inst 0)) (return-from avm2-obj-init-slots 0))
+  (let ((p (mem-read 32 (+ inst abc-i-traits)))
+        (nt (mem-read 32 (+ inst abc-i-ntraits))))
+    (declare (type u32 p nt))
+    (dotimes (k nt 1)
+      (setq p (isa.avm2:avm2-trait-next p #xFFFFFFFF))
+      (when (= p 0) (return 0))
+      (let ((kind isa.avm2:*tr-kind*))
+        (declare (type u32 kind))
+        (when (or (= kind 0) (= kind 6))
+          (let ((ea (abc-mn-str isa.avm2:*tr-name*))
+                (len *rt-mn-len*))
+            (declare (type u32 ea len))
+            (when (/= ea 0)
+              (let ((ks (isa.avm2:avm2-make-str cpu ea len)))
+                (declare (type u32 ks))
+                (when (/= ks 0)
+                  (isa.avm2:avm2-obj-set cpu o ks isa.avm2:+t-undef+ 0))))))))))
 
 (defun avm2-trait-call (cpu rtag rval mn nargs)
   "enter the Method or Getter trait MN of the receiver -> 1, or 0"

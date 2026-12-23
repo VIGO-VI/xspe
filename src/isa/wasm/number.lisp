@@ -15,7 +15,7 @@
     (let* ((signed (eq mode :s)) (a (if signed `(sext ,w x) 'x)) (b (if signed `(sext ,w y) 'y))
            (k `(logand y ,(1- w))))
       (ecase op
-        (:eqz '(b2i (zerop x))) (:eq '(b2i (= x y))) (:ne '(b2i (/= x y)))
+        (:eqz '(b2i (= x 0))) (:eq '(b2i (= x y))) (:ne '(b2i (/= x y)))
         (:lt `(b2i (< ,a ,b))) (:gt `(b2i (> ,a ,b))) (:le `(b2i (<= ,a ,b))) (:ge `(b2i (>= ,a ,b)))
         (:clz `(clz ,w x)) (:ctz `(ctz ,w x)) (:popcnt '(logcount x))
         (:abs `(abs (sext ,w x))) (:neg '(- x))

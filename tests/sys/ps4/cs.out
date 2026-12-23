@@ -23,3 +23,14 @@ buf 69 3EA00000
 buf 95 3F700000
 buf 96 DEAD0060
 buf 127 DEAD007F
+submit 0
+dispatches 3
+dispatch skips 0
+why 0
+failed op 0
+draws 1
+skips 0
+shown 2
+texel of the target (5,3) 503000FF
+texel of the target (12,2) BF2040FF
+texel (3,12) at (52,100) 30BF80FF

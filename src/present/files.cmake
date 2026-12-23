@@ -59,7 +59,8 @@ set(XSPE_PRESENT_VK
     ${CMAKE_CURRENT_LIST_DIR}/texup.lisp
     ${CMAKE_CURRENT_LIST_DIR}/vkgfx.lisp
     ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/prims.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/replay.lisp)
+    ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/replay.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/datadraw.lisp)
 set(XSPE_PRESENT_VD
     ${CMAKE_CURRENT_LIST_DIR}/vdpkg.lisp
     ${CMAKE_CURRENT_LIST_DIR}/vdhosts.lisp
@@ -168,7 +169,8 @@ set(XSPE_PRESENT_MTL_REPLAY
     ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/pairtab.lisp
     ${CMAKE_CURRENT_LIST_DIR}/mtlgfx.lisp
     ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/prims.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/replay.lisp)
+    ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/replay.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/datadraw.lisp)
 # on direct NVIDIA D3DKMT (XSPE_GPU=d3dkmt_nv): NVIDIA WDDM adapter via tools/ctil/resolute/{d3dkmt,d3dkmt_nv}
 # and src/hostisa/d3dkmt/{wddm,nv}.lisp, pictures shown on the platform's screen (vdhosts.lisp)
 set(XSPE_PRESENT_D3DKMT_NV

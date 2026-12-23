@@ -1,23 +1,13 @@
-;;;; vkgfx.lisp - guest-agnostic core:gfx + core:grv Vulkan draw and compute replay layer.
+;;;; vkgfx.lisp - the Vulkan part of the shared draw and dispatch replay.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; Shared Vulkan presenter execution engine over abstract core:gfx state, core:grv -> grvspv
-;;;; shaders, and paircache/texup/frame subsystems. Parameterized by guest callbacks so any
-;;;; machine whose command processor derives core:gfx state and lifts shaders to core:grv
-;;;; executes draws and compute dispatches on Vulkan with zero per-pair Vulkan glue.
+;;;; What src/core/gfx/datadraw.lisp and replay.lisp ask of Vulkan beyond the RH-* macros (vkhook.lisp): a stage's
+;;;; module from its core:grv graph (grvspv.lisp) or the disk, a draw's and a dispatch's commit, texture images and
+;;;; their detiling (texup.lisp, paircache.lisp). No guest is named here.
 
 (in-package :present)
 
 (defstruct (vkgfx (:include replay) (:conc-name vgx-))
-  (draws 0 :type u32)
-  (skips 0 :type u32)
-  (why 0 :type u32)
-  (why-count (make-array 9 :element-type 'u32 :initial-element 0) :type (simple-array u32 (9)))
-  (failed-op 0 :type u32)
-  (dispatches 0 :type u32)
-  (dispatch-skips 0 :type u32)
-  (dispatch-why 0 :type u32)
-  (dispatch-aux 0 :type u32)
   (loads 0 :type u32)
   (writebacks 0 :type u32)
   (depth-loads 0 :type u32)
@@ -37,7 +27,6 @@
   (stale (make-array 2048 :element-type 'u8 :initial-element 0) :type (simple-array u8 (2048)))
   (known (make-array 2048 :element-type 'u8 :initial-element 0) :type (simple-array u8 (2048)))
   (fmt (make-array 2048 :element-type 'u32 :initial-element 0) :type (simple-array u32 (2048)))
-  (cs-img (make-array 192 :element-type 'u32 :initial-element 0) :type (simple-array u32 (192)))
   (direct-vg (make-gfx) :type gfx) (direct-pso 0 :type u64) (direct-vs 0 :type u64)
   (direct-pass-open 0 :type u1) (direct-img 0 :type u32) (direct-w 0 :type u32) (direct-h 0 :type u32)
   (efb-dirty 0 :type u32) (efb-cpu-newer 1 :type u32) (efb-zdirty 0 :type u32) (efb-zcpu-newer 1 :type u32)
@@ -84,21 +73,9 @@
     (present-vkgfx-reset c (pr-device p)))
   nil)
 
-(defun present-vkgfx-skip (ctx p why)
-  "record a skipped draw in CTX and inform the presenter P -> nil"
-  (declare (type vkgfx ctx) (type present p) (type u32 why))
-  (setf (vgx-skips ctx) (+ (vgx-skips ctx) 1) (vgx-why ctx) why)
-  (when (< why 9) (setf (aref (vgx-why-count ctx) why) (+ (aref (vgx-why-count ctx) why) 1)))
-  (maybe-prof-dispatch-skip why)
-  (present-skip p 0)
-  nil)
-
-(defun present-vkgfx-cs-skip (ctx why)
-  "record a skipped compute dispatch in CTX -> nil"
-  (declare (type vkgfx ctx) (type u32 why))
-  (setf (vgx-dispatch-skips ctx) (+ (vgx-dispatch-skips ctx) 1) (vgx-dispatch-why ctx) why)
-  (maybe-prof-dispatch-skip why)
-  nil)
+(defmacro present-vkgfx-skip (ctx p why) "a draw not made, by the shared replay's count (CTX is it) -> nil"
+  (declare (ignore ctx))
+  `(present-replay-skip-draw ,p ,why))
 
 (defmacro present-vkgfx-disk-backend () (progs-disk-backend-id #x564B475800000002))  ; VKGX, format 2
 
@@ -186,246 +163,6 @@
     (host-write-string " would draw is skipped, and counted in the status line") (host-newline))
   (setq *vkgfx-int64-refused* (+ *vkgfx-int64-refused* 1))
   0)
-
-(defmacro present-vkgfx-module
-    ((ctx p key stage &key (sb-set 1) (sb-base 2) (sb-readonly 1) (img-set 0) (img-base 20)
-                           (lds-dwords 0) (local-x 0) (local-y 0) (local-z 0)
-                           translate copy-iface failed-code on-fail spv-key-var spv-n-var on-spv))
-  "Look up or compile a core:grv -> grvspv shader module into CTX's pair-cache -> VkShaderModule handle or 0."
-  (let ((cv (gensym "CTX")) (pv (gensym "P")) (kv (or spv-key-var (gensym "KEY"))) (stv (gensym "ST"))
-        (pc (gensym "PC")) (found (gensym "FOUND")) (ok (gensym "OK")) (n (or spv-n-var (gensym "N")))
-        (fc (gensym "FC")) (h (gensym "H"))
-        (sbs (gensym "SBS")) (sbb (gensym "SBB")) (sbr (gensym "SBR"))
-        (ims (gensym "IMS")) (imb (gensym "IMB")) (lds (gensym "LDS"))
-        (lx (gensym "LX")) (ly (gensym "LY")) (lz (gensym "LZ"))
-        (lim (gensym "LIM")) (klo (gensym "KLO")) (khi (gensym "KHI")) (nb (gensym "NB")))
-    `(block vkgfx-mod
-       (let* ((,cv ,ctx) (,pv ,p) (,kv ,key) (,stv ,stage) (,pc (vgx-pc ,cv))
-              (,found (pair-module-find ,pc ,kv)))
-         (declare (type vkgfx ,cv) (type present ,pv) (type u64 ,kv) (type u32 ,stv ,found) (type pair-cache ,pc))
-         (unless (= ,found 0) (return-from vkgfx-mod (pair-module-at ,pc (- ,found 1))))
-         (let* ((,sbs ,sb-set) (,sbb ,sb-base) (,sbr ,sb-readonly)
-                (,ims ,img-set) (,imb ,img-base) (,lds ,lds-dwords)
-                (,lx ,local-x) (,ly ,local-y) (,lz ,local-z)
-                (,lim (present-vkgfx-disk-limits 2 ,sbs ,sbb ,sbr ,ims ,imb ,lds ,lx ,ly ,lz 0))
-                (,klo (progs-disk-key-lo (present-vkgfx-disk-backend) ,lim (ldb (byte 8 0) ,stv) 0 ,kv 1))
-                (,khi (progs-disk-key-hi (present-vkgfx-disk-backend) ,lim (ldb (byte 8 0) ,stv) 0 ,kv 1))
-                (,n (present-vkgfx-disk-load-spv ,klo ,khi)))
-           (declare (type u32 ,sbs ,sbb ,sbr ,ims ,imb ,lds ,lx ,ly ,lz ,n)
-                    (type u64 ,lim ,klo ,khi))
-           (when (= ,n 0)
-             (let ((,ok ,translate))
-               (declare (type u32 ,ok))
-               (when (= ,ok 1)
-                 ,copy-iface
-                 (setq ,n (present-vkgfx-takes
-                           (isel:grvspv-compile-iface ,stv :sb-set ,sbs :sb-base ,sbb :sb-readonly ,sbr
-                                                      :img-set ,ims :img-base ,imb :lds-dwords ,lds
-                                                      :local-x ,lx :local-y ,ly :local-z ,lz)))))
-             (when (= ,n 0)
-               (let ((,fc ,failed-code))
-                 (declare (type u32 ,fc))
-                 (setf (vgx-failed-op ,cv) (if (= ,fc 0) #x20000 ,fc)))
-               ,@(when on-fail `(,on-fail))
-               (return-from vkgfx-mod 0))
-             (let ((,nb (present-vkgfx-spv-to-payload isel:*gs-words* ,n)))
-               (declare (type u32 ,nb))
-               (when (> ,nb 0)
-                 (progs-disk-save ,klo ,khi 0 0 0 0
-                                  (pdk-units *progs-disk-meta*) (pdk-unit-bindless *progs-disk-meta*)
-                                  *progs-disk-payload* ,nb))))
-           ,@(when on-spv `(,on-spv))
-           (let ((,h (present-vk-module (pr-device ,pv) isel:*gs-words* ,n)))
-             (declare (type u64 ,h))
-             (if (= ,h 0)
-                 (setf (vgx-failed-op ,cv) #x20002)
-                 (progn
-                   (pair-module-store ,pc ,pv ,kv ,h 0)
-                   (setf (vgx-made ,cv) (+ (vgx-made ,cv) 1))))
-             ,h))))))
-
-(defmacro present-vkgfx-texture-image
-    ((ctx p g u w h d wb hb gbytes tiled-p shape-key hash-bytes x-var y-var z-var
-      &key (allow-3d nil) (check-once t) (max-texels nil) (track-stats nil))
-     lin-addr-form tile-addr-form)
-  "Ensure unit U's cached Vulkan image in CTX's pair-cache, detiling and uploading via PAIR-UPLOAD-BLOCKS-LE -> slot+1 or 0."
-  (let* ((cv (gensym "CTX")) (pv (gensym "P")) (gv (gensym "G")) (uv (gensym "U")) (pc (gensym "PC"))
-         (code (gensym "CODE")) (vk (gensym "VK")) (hbytes (gensym "HB")) (wv (gensym "W")) (hv (gensym "H"))
-         (dv (gensym "D")) (wbv (gensym "WB")) (hbv (gensym "HBL")) (gbv (gensym "GB")) (srgb (gensym "SRGB"))
-         (flags (gensym "FL")) (addr (gensym "ADDR")) (img (gensym "IMG")) (slot (gensym "SLOT"))
-         (up `(when (= (pair-upload-blocks-le (,pv ,img ,code ,wv ,hv ,dv ,wbv ,hbv ,gbv ,hbytes ,tiled-p
-                                               ,x-var ,y-var ,z-var ,@(when track-stats `(,pc)))
-                         ,lin-addr-form ,tile-addr-form)
-                       0)
-                (setf (aref (pc-tex-hash ,pc) ,slot) 0)
-                ,@(if track-stats
-                      `((setf (pc-tex-full ,pc) (+ (pc-tex-full ,pc) 1)))
-                      `((return-from vkgfx-tex 0))))))
-    `(block vkgfx-tex
-       (let* ((,cv ,ctx) (,pv ,p) (,gv ,g) (,uv ,u) (,pc (vgx-pc ,cv))
-              (,code (gfx-ref ,gv texture ,uv format)) (,vk (vk-format-of ,code :texture))
-              (,hbytes (vk-format-host-bytes ,code :texture))
-              (,wv ,w) (,hv ,h) (,dv ,d) (,wbv ,wb) (,hbv ,hb) (,gbv ,gbytes)
-              (,addr (gfx-ref ,gv texture ,uv address))
-              (,srgb (if (and (= (gfx-ref ,gv texture ,uv srgb) 7) (/= (vk-srgb-format ,vk) 0)) 1 0))
-              (,flags (logior ,@(when allow-3d `((if (= (gfx-ref ,gv texture ,uv kind) (gfx-code texture-kind d3)) 2 0)))
-                              (if ,(if allow-3d `(/= (vk-srgb-format ,vk) 0) `(= ,srgb 1)) 4 0))))
-         (declare (type vkgfx ,cv) (type present ,pv) (type gfx ,gv) (type u8 ,uv) (type pair-cache ,pc)
-                  (type u32 ,code ,vk ,hbytes ,wv ,hv ,dv ,wbv ,hbv ,gbv ,srgb ,flags) (type u64 ,addr))
-         (when (or (= ,vk 0) ,@(when max-texels `((> (* ,wv ,hv) ,max-texels))))
-           (return-from vkgfx-tex 0))
-         (pair-texture-ensure
-           (,pc ,pv ,addr ,shape-key (+ (pr-frames ,pv) 1) ,img ,slot
-            :check-once ,check-once :return-slot t :format ,vk :w ,wv :h ,hv :d ,dv :flags ,flags
-            :hash-form (present-texture-hash (wrap 32 ,addr) ,hash-bytes)
-            ,@(when track-stats `(:on-hit (setf (pc-tex-hits ,pc) (+ (pc-tex-hits ,pc) 1))))
-            :on-upload-hit ,up :on-upload-new ,up))))))
-
-(defmacro present-vkgfx-prepare-textures
-    ((ctx p g first count k-var u-var key-var &key (depth-rtt nil) (allow-3d nil))
-     derive-enabled-form sampler-key-form tex-image-form)
-  "Prepare COUNT sampled texture units starting at FIRST into CTX's pair-cache -> unit bitmask."
-  (let ((cv (gensym "CTX")) (pv (gensym "P")) (gv (gensym "G")) (fv (gensym "FIRST"))
-        (mask (gensym "MASK")) (en (gensym "EN")))
-    `(let ((,cv ,ctx) (,pv ,p) (,gv ,g) (,fv ,first) (,mask 0))
-       (declare (type vkgfx ,cv) (type present ,pv) (type gfx ,gv) (type u8 ,fv) (type u32 ,mask))
-       (dotimes (,k-var ,count ,mask)
-         (let ((,u-var (+ ,fv ,k-var)) (,key-var #xCBF29CE484222325))
-           (declare (type u8 ,u-var) (type u64 ,key-var))
-           (let ((,en ,derive-enabled-form))
-             (declare (type u32 ,en))
-             ,sampler-key-form
-             (pair-prepare-sampled-unit ((vgx-pc ,cv) ,pv ,gv ,u-var ,key-var (/= ,en 0)
-                                         :depth-rtt ,depth-rtt :allow-3d ,allow-3d)
-               ,tex-image-form))
-           (setq ,mask (logior ,mask (ash 1 ,u-var))))))))
-
-(defmacro present-vkgfx-stage-draw-data
-    ((p base-words table-dwords w0 w1 nbuf-fn addr-fn bytes-fn slot-fn table-fn tn-fn
-      &key rect-p indexed-p count rect-slot index-var index-form))
-  "Stage two draw stages' tables and buffers into P's upload buffer (with optional rect-list u32 index staging) -> 1 or 0."
-  (let ((at (gensym "AT")) (next (gensym "NEXT")) (cnt (gensym "CNT")))
-    (if rect-slot
-        `(pair-stage-draw-data
-           (,p ,base-words ,table-dwords ,w0 ,w1 ,nbuf-fn ,addr-fn ,bytes-fn ,slot-fn ,table-fn ,tn-fn ,at ,next)
-           (setf (aref (,table-fn ,w0) ,rect-slot) 0)
-           (when (and ,rect-p ,indexed-p)
-             (let ((,cnt ,count))
-               (declare (type u32 ,cnt))
-               (when (or (> (+ ,next (* 4 ,cnt)) (* 16 1024 1024)) (> (+ ,at ,next (* 4 ,cnt)) (pr-upload-size ,p)))
-                 (return-from pair-stage-draw 0))
-               (dotimes (,index-var ,cnt) (host-vkp-put32 (+ ,at ,next (* 4 ,index-var)) ,index-form))
-               (setf (aref (,table-fn ,w0) ,rect-slot) (floor ,next 4))
-               (setq ,next (logand (+ ,next (* 4 ,cnt) 15) (lognot 15)))))
-           (when (> (+ ,at ,next) (pr-upload-size ,p)) (return-from pair-stage-draw 0))
-           (host-vkp-put32 (+ ,at (* 4 ,rect-slot)) (aref (,table-fn ,w0) ,rect-slot)))
-        `(pair-stage-draw-data
-           (,p ,base-words ,table-dwords ,w0 ,w1 ,nbuf-fn ,addr-fn ,bytes-fn ,slot-fn ,table-fn ,tn-fn ,at ,next)))))
-
-(defmacro present-vkgfx-draw
-    ((ctx g count indexed-p p-var pg-var
-      &key (rect-p nil) (depth-mask nil) pre-derive walk-form compile-vs compile-fs stage-data
-           prepare-textures clear-form patch-pipeline tex-mask
-           blend-r blend-g blend-b blend-a index-var index-form on-skip on-drawn))
-  "Execute one guest-agnostic core:gfx draw on Vulkan through CTX -> nil."
-  (let* ((cv (gensym "CTX")) (gv (gensym "G")) (cnt (gensym "CNT")) (a (gensym "A")) (cb (gensym "CB"))
-        (vs (gensym "VS")) (fs (gensym "FS")) (tex (gensym "TEX")) (sx (gensym "SX")) (sy (gensym "SY"))
-        (rec (gensym "RECT"))
-        (skip (lambda (code)
-                (if on-skip
-                    `(progn (present-vkgfx-skip ,cv ,p-var ,code) (,on-skip ,code) (return-from vkgfx-draw nil))
-                    `(return-from vkgfx-draw (present-vkgfx-skip ,cv ,p-var ,code))))))
-    `(block vkgfx-draw
-       (let ((,cv ,ctx) (,p-var *present*))
-         (declare (type vkgfx ,cv) (type present ,p-var))
-         (when (= (pr-open ,p-var) 0) (return-from vkgfx-draw nil))
-         (present-frame ,p-var)
-         (let* ((,gv ,g) (,pg-var *present-gfx*) (,a *present-arena*) (,cb (pr-cb ,p-var)) (,cnt ,count)
-                (,rec ,(if rect-p `(if ,rect-p 1 0) 0)))
-           (declare (type gfx ,gv ,pg-var) (type u32 ,cnt ,rec))
-           (when (= ,cnt 0) (return-from vkgfx-draw nil))
-           ,@(when pre-derive `(,pre-derive))
-           (unless (present-valid-viewport-p ,gv 32768.0) ,(funcall skip 6))
-           (when (= ,walk-form 0) ,(funcall skip 1))
-           (let ((,vs ,compile-vs) (,fs ,compile-fs))
-             (declare (type u64 ,vs ,fs))
-             (when (or (= ,vs 0) (= ,fs 0)) ,(funcall skip 2))
-             (when (= ,stage-data 0) ,(funcall skip 3))
-             (let ((,tex ,prepare-textures))
-               (declare (type u32 ,tex))
-               (when (= (present-pass ,p-var ,gv) 0) ,(funcall skip 4))
-               ,@(when clear-form `(,clear-form))
-               (present-prepare-pipeline-gfx ,p-var ,pg-var ,gv ,vs ,fs)
-               (setf (gfx-ref ,pg-var primitive topology) (gfx-rewrite-topology (gfx-ref ,gv primitive topology)))
-               ,@(when patch-pipeline `(,patch-pipeline))
-               (when (= (present-use-pipeline ,p-var ,a ,cb ,pg-var) 0) ,(funcall skip 5))
-               (pair-bind-textures (vgx-pc ,cv) ,p-var ,(if tex-mask `(logand ,tex ,tex-mask) tex))
-               (let* ((,sx (min (gfx-ref ,gv scissor 0 x) (pr-pass-width ,p-var)))
-                      (,sy (min (gfx-ref ,gv scissor 0 y) (pr-pass-height ,p-var))))
-                 (declare (type u32 ,sx ,sy))
-                 (present-emit-dynamic-state
-                  ,p-var ,a ,cb (gfx-ref ,gv viewport 0 x) (gfx-ref ,gv viewport 0 y)
-                  (gfx-ref ,gv viewport 0 width) (gfx-ref ,gv viewport 0 height)
-                  (min 1.0 (max 0.0 (gfx-ref ,gv viewport 0 min-depth)))
-                  (min 1.0 (max 0.0 (gfx-ref ,gv viewport 0 max-depth)))
-                  ,sx ,sy (min (gfx-ref ,gv scissor 0 width) (- (pr-pass-width ,p-var) ,sx))
-                  (min (gfx-ref ,gv scissor 0 height) (- (pr-pass-height ,p-var) ,sy))
-                  ,(if depth-mask 0 `(gfx-ref ,pg-var depth test))
-                  ,(if depth-mask 0 `(gfx-ref ,pg-var depth write))
-                  (gfx-ref ,gv depth compare)
-                  (if (= ,rec 1) 0 (gfx-ref ,gv raster cull-mode))
-                  (gfx-ref ,gv raster front-face)
-                  ,(if depth-mask 0 `(gfx-ref ,gv stencil-face 0 reference))
-                  ,(if depth-mask 0 `(gfx-ref ,gv stencil-face 1 reference))
-                  0 ,blend-r ,blend-g ,blend-b ,blend-a))
-               (if (= ,rec 1)
-                   (vk-emit-draw ,a ,cb (* 6 (floor ,cnt 3)) 1 0 0)
-                   (present-emit-rewritten-draw
-                    (,p-var ,a ,cb (gfx-ref ,gv primitive topology) ,cnt ,indexed-p ,index-var
-                     ,(funcall skip 6) ,(funcall skip 3))
-                    ,index-form))
-               (vka-reset ,a)
-               (setf (vgx-draws ,cv) (+ (vgx-draws ,cv) 1) (pr-draws ,p-var) (+ (pr-draws ,p-var) 1))
-               ,@(when on-drawn `(,on-drawn))))))
-       nil)))
-
-(defmacro present-vkgfx-dispatch
-    ((ctx p-var nunits nsto sto-fmt base-hash rsrc2 tx ty tz lds gx gy gz extra-var
-      &key walk-form prepare-storage prepare-textures compile-module stage-data
-           nbuf buf-wr buf-addr buf-bytes addr-var on-writeback (aux-inc 0) on-skip on-dispatched))
-  "Execute one guest-agnostic core:grv compute dispatch on Vulkan through CTX -> nil."
-  (let ((cv (gensym "CTX")) (pc (gensym "PC")) (data (gensym "DATA")) (why (gensym "WHY"))
-        (gxv (gensym "GX")) (gyv (gensym "GY")) (gzv (gensym "GZ")))
-    `(block vkgfx-cs
-       (let ((,cv ,ctx) (,p-var *present*))
-         (declare (type vkgfx ,cv) (type present ,p-var))
-         (when (= (pr-open ,p-var) 0) (return-from vkgfx-cs nil))
-         (present-frame ,p-var)
-         (let ((,gxv ,gx) (,gyv ,gy) (,gzv ,gz) (,pc (vgx-pc ,cv)))
-           (declare (type u32 ,gxv ,gyv ,gzv) (type pair-cache ,pc))
-           (when (or (= ,gxv 0) (= ,gyv 0) (= ,gzv 0)) (return-from vkgfx-cs nil))
-           (macrolet ((cs-skip (,why)
-                        (list 'progn (list 'present-vkgfx-cs-skip ',cv ,why)
-                              ,@(when on-skip `((list ',on-skip ,why)))
-                              nil)))
-             (when (= ,walk-form 0) (return-from vkgfx-cs (cs-skip 1)))
-             (let ((,data (pair-run-compute-dispatch
-                            (,pc ,p-var ,nunits ,nsto ,sto-fmt ,base-hash ,rsrc2 ,tx ,ty ,tz ,lds ,gxv ,gyv ,gzv ,extra-var)
-                            :prepare-storage ,prepare-storage
-                            :prepare-textures ,prepare-textures
-                            :compile-module ,compile-module
-                            :stage-data ,stage-data
-                            :on-skip cs-skip)))
-               (declare (type u32 ,data))
-               (unless (= ,data 0)
-                 (setf (vgx-dispatches ,cv) (+ (vgx-dispatches ,cv) 1)
-                       (vgx-dispatch-aux ,cv) (+ (vgx-dispatch-aux ,cv) ,aux-inc))
-                 (maybe-prof-dispatch)
-                 (present-readback-compute-buffers
-                  (,p-var ,nbuf ,buf-wr ,buf-addr ,buf-bytes (pc-cs-buf-off ,pc) (- ,data 1) ,addr-var)
-                  ,on-writeback)
-                 ,@(when on-dispatched `(,on-dispatched)))))))
-       nil)))
 
 ;;; ---- guest-agnostic envshade, progs-cache, vertex-buffer, surface-coherence & detile helpers -------
 
@@ -1515,6 +1252,96 @@
           (when (= (aref (pr-target-address p) t0) key) (pair-forget-views pc p (aref (pr-target-image p) t0))))
         (present-target-forget p key))))
   nil)
+
+(defun present-vkgfx-stage-keys (stage key sb-readonly lds-dwords local-x local-y local-z)
+  "the disk cache's key of a stage that reads a data block (binding 2 of set 1, its images set 0's) -> low, high"
+  (declare (type u8 stage) (type u64 key) (type u32 sb-readonly lds-dwords local-x local-y local-z))
+  (let ((lim (present-vkgfx-disk-limits 2 1 2 sb-readonly 0 20 lds-dwords local-x local-y local-z 0)))
+    (declare (type u64 lim))
+    (values (progs-disk-key-lo (present-vkgfx-disk-backend) lim stage 0 key 1)
+            (progs-disk-key-hi (present-vkgfx-disk-backend) lim stage 0 key 1))))
+
+(defun present-replay-stage-load (p stage key sb-readonly lds-dwords local-x local-y local-z)
+  "the module kept on disk of STAGE by KEY -> its handle, 0 when there is none, 1 when the device makes none of it"
+  (declare (type present p) (type u8 stage) (type u64 key) (type u32 sb-readonly lds-dwords local-x local-y local-z))
+  (multiple-value-bind (lo hi) (present-vkgfx-stage-keys stage key sb-readonly lds-dwords local-x local-y local-z)
+    (declare (type u64 lo hi))
+    (let ((n (present-vkgfx-disk-load-spv lo hi)))
+      (declare (type u32 n))
+      (if (= n 0) 0 (max 1 (present-vk-module (pr-device p) isel:*gs-words* n))))))
+
+(defun present-replay-stage-make (p stage key iface sb-readonly lds-dwords local-x local-y local-z)
+  "the active graph, STAGE of interface IFACE, as a module, kept on disk by KEY -> its handle, 0 when it is refused, 1 when
+   the device makes none of it"
+  (declare (type present p) (type u8 stage) (type u64 key) (type shade-iface iface)
+           (type u32 sb-readonly lds-dwords local-x local-y local-z))
+  (shade-iface-copy isel:*gs-iface* iface)
+  (let ((n (present-vkgfx-takes
+            (isel:grvspv-compile-iface stage :sb-set 1 :sb-base 2 :sb-readonly sb-readonly :img-set 0 :img-base 20
+                                       :lds-dwords lds-dwords :local-x local-x :local-y local-y :local-z local-z))))
+    (declare (type u32 n))
+    (when (= n 0) (return-from present-replay-stage-make 0))
+    (let ((bytes (present-vkgfx-spv-to-payload isel:*gs-words* n)))
+      (declare (type u32 bytes))
+      (when (> bytes 0)
+        (multiple-value-bind (lo hi) (present-vkgfx-stage-keys stage key sb-readonly lds-dwords local-x local-y local-z)
+          (declare (type u64 lo hi))
+          (progs-disk-save lo hi 0 0 0 0 (pdk-units *progs-disk-meta*) (pdk-unit-bindless *progs-disk-meta*)
+                           *progs-disk-payload* bytes))))
+    (max 1 (present-vk-module (pr-device p) isel:*gs-words* n))))
+
+(defun present-replay-commit-data (p pg indices index-count count tex-mask)
+  "the draw that PG, whole, describes, its data block bound: COUNT vertices, or INDEX-COUNT u32 indices at INDICES when that
+   is not 0 -> 1, 0 when there is no pipeline"
+  (declare (type present p) (type gfx pg) (type u32 indices index-count count tex-mask))
+  (let ((a *present-arena*) (cb (pr-cb p)))
+    (declare (type u64 cb))
+    (when (= (present-use-pipeline p a cb pg) 0) (return-from present-replay-commit-data 0))
+    (pair-bind-textures (vgx-pc *vkgfx*) p tex-mask)
+    (present-emit-dynamic-state
+     p a cb (gfx-ref pg viewport 0 x) (gfx-ref pg viewport 0 y) (gfx-ref pg viewport 0 width) (gfx-ref pg viewport 0 height)
+     (gfx-ref pg viewport 0 min-depth) (gfx-ref pg viewport 0 max-depth)
+     (gfx-ref pg scissor 0 x) (gfx-ref pg scissor 0 y) (gfx-ref pg scissor 0 width) (gfx-ref pg scissor 0 height)
+     (gfx-ref pg depth test) (gfx-ref pg depth write) (gfx-ref pg depth compare)
+     (gfx-ref pg raster cull-mode) (gfx-ref pg raster front-face)
+     (gfx-ref pg stencil-face 0 reference) (gfx-ref pg stencil-face 1 reference) 0
+     (gfx-ref pg blend-constant r) (gfx-ref pg blend-constant g) (gfx-ref pg blend-constant b) (gfx-ref pg blend-constant a))
+    (if (= index-count 0)
+        (vk-emit-draw a cb count 1 0 0)
+        (progn
+          (vk-emit-index-buffer a cb (present-upload-buffer-of p indices) (present-upload-local p indices)
+                                (gfx-code index-type uint32))
+          (vk-emit-draw-indexed a cb index-count 1 0 0 0)))
+    (vka-reset a))
+  1)
+
+(defun present-replay-commit-dispatch (p pipe data mask nunits nsto gx gy gz tx ty tz)
+  "transition NSTO storage images to GENERAL, emit set-0 descriptor writes for sampled units of MASK
+   (0..NUNITS-1) plus storage images, dispatch compute PIPE at DATA over GX x GY x GZ, and restore storage
+   image layouts -> 1 on dispatch, 0 if descriptor arena overflowed"
+  (declare (type present p) (type u64 pipe) (type u32 data mask nunits nsto gx gy gz tx ty tz) (ignore tx ty tz))
+  (let ((c (vgx-pc *vkgfx*)) (m mask))
+    (declare (type pair-cache c) (type u32 m))
+    (dotimes (u nunits)
+      (when (or (= (aref (pc-views c) u) 0) (= (aref (pc-samplers c) u) 0))
+        (setq m (logand m (lognot (ash 1 u))))))
+    (let* ((nw (+ (logcount m) nsto))
+           (writes (if (= nw 0) 0
+                       (present-vk-compute-writes m nunits (pc-samplers c) (pc-views c) (pc-layouts c)
+                                                  nsto (pc-sto-view c)))))
+      (declare (type u32 nw) (type u64 writes))
+      (when (and (/= nw 0) (= writes 0))
+        (vka-reset *present-arena*)
+        (return-from present-replay-commit-dispatch 0))
+      (dotimes (k nsto)
+        (host-vkp-image-use (aref (pc-sto-image c) k) 4)
+        (when (= (aref (pc-sto-target c) k) 1) (setf (aref (pr-sampled p) (aref (pc-sto-image c) k)) 0)))
+      (host-vkp-compute-dispatch pipe data nw writes gx gy gz)
+      (present-vkcache-invalidate-binds)
+      (vka-reset *present-arena*)
+      (dotimes (k nsto)
+        (host-vkp-image-use (aref (pc-sto-image c) k) (if (= (aref (pc-sto-target c) k) 1) 0 1)))
+      1)))
 
 (defun present-replay-iface ()
   "the interface a machine's pair describes a stage in"

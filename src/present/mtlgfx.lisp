@@ -84,6 +84,7 @@
   (declare (type present p))
   (let ((c *mtlgfx*))
     (setf (mgx-closing c) 1)
+    (dotimes (i (pc-mod-count (mgx-pc c))) (present-release-retired p (aref (pc-mod-handle (mgx-pc c)) i)))
     (pair-cache-close (mgx-pc c) p)
     (dotimes (i 10)
       (unless (= (aref (mgx-dummy c) i) 0) (host-mtlp-image-free (aref (mgx-dummy c) i))))
@@ -143,6 +144,34 @@
               ((= f (mtl-value MTLPixelFormatRGBA8Unorm)) (mtl-value MTLPixelFormatBGRA8Unorm))
               (t surface)))
       surface))
+
+(defun present-mtl-storage-format (format)
+  "the storage image code of an MTLPixelFormat (RH-STORAGE-FORMAT), 0 when no dispatch stores to it"
+  (declare (type u32 format))
+  (cond ((= format (mtl-value MTLPixelFormatRGBA32Float)) 1)
+        ((= format (mtl-value MTLPixelFormatRGBA16Float)) 2)
+        ((= format (mtl-value MTLPixelFormatR32Float)) 3)
+        ((= format (mtl-value MTLPixelFormatRGBA8Unorm)) 4)
+        ((= format (mtl-value MTLPixelFormatRGBA8Snorm)) 5)
+        (t 0)))
+
+(defun present-mtl-storage-target (p i)
+  "target I's image for a dispatch to store to. A target is made without that use, which costs it its compression: the first
+   dispatch to store to one moves it to an image that has it -> the image, 0 when it cannot be"
+  (declare (type present p) (type u32 i))
+  (let ((image (aref (pr-target-image p) i)) (w (aref (pr-target-width p) i)) (h (aref (pr-target-height p) i)))
+    (declare (type u32 image w h))
+    (when (= (host-mtlp-image-writable image) 1) (return-from present-mtl-storage-target image))
+    (present-end-pass p)
+    (let ((new (host-mtlp-texture w h 1 1 1 (host-mtlp-image-format image) (logior 1 2 16))))
+      (declare (type u32 new))
+      (when (= new 0) (return-from present-mtl-storage-target 0))
+      (when (= (host-mtlp-image-copy image new 0 0 w h) 0)
+        (host-mtlp-image-free new)
+        (return-from present-mtl-storage-target 0))
+      (setf (aref (pr-target-image p) i) new)
+      (present-mtl-image-free image)
+      new)))
 
 (defun present-mtl-attached-p (p g image)
   "1 when IMAGE is a target that a draw of G renders to"
@@ -237,6 +266,24 @@
       (setf (mgx-made c) (+ (mgx-made c) 1))
       (+ slot 1))))
 
+(defun present-replay-stage-load (p stage key sb-readonly lds-dwords local-x local-y local-z)
+  "0: no module is kept on disk here (PRESENT-REPLAY-STAGE-CACHE-LOAD)"
+  (declare (type present p) (type u8 stage) (type u64 key) (type u32 sb-readonly lds-dwords local-x local-y local-z)
+           (ignore p stage key sb-readonly lds-dwords local-x local-y local-z))
+  0)
+
+(defun present-replay-stage-make (p stage key iface sb-readonly lds-dwords local-x local-y local-z)
+  "the active graph, STAGE of interface IFACE, as its function, a dispatch's as its library -> the handle, 0 when it is
+   refused, 1 when Metal makes none of it"
+  (declare (type present p) (type u8 stage) (type u64 key) (type shade-iface iface)
+           (type u32 sb-readonly lds-dwords local-x local-y local-z) (ignore key sb-readonly local-x local-y local-z))
+  (let ((n (isel::grvair-compile-iface iface :lds-dwords lds-dwords)) (a *present-arena*))
+    (declare (type u32 n))
+    (cond ((= n 0) 0)
+          ((= stage (gfx-code shade-stage compute))
+           (prog1 (max 1 (mtl-load-air-bytes a (pr-device p) isel::*ga-sh* n)) (mtla-reset a)))
+          (t (max 1 (present-mtl-program-bytes a (pr-device p) stage isel::*ga-sh* n))))))
+
 ;;; ---- the draw ----
 
 (defun present-ubo-alloc (p bytes)
@@ -282,9 +329,22 @@
   (declare (type present p) (type u32 at))
   (+ (present-upload-buffer-of p at) (present-upload-local p at)))
 
-(defun present-mtl-bind-draw (p c a tex-mask)
-  "the draw's vertex buffers, banks, textures and samplers in the two stages' argument tables"
-  (declare (type present p) (type mtlgfx c) (type mtl-arena a) (type u32 tex-mask))
+(defun present-mtl-bind-textures (p tex-mask)
+  "the textures and samplers of the units of TEX-MASK that have both, in the two stages' argument tables"
+  (declare (type present p) (type u32 tex-mask))
+  (let ((vt (pr-arg-table-vs p)) (ft (pr-arg-table p)) (pc (mgx-pc *mtlgfx*)) (a *present-arena*))
+    (declare (type u64 vt ft))
+    ;; a unit from 16 on is the vertex stage's, at that table's slot U - 16 (src/isa/air/shade.lisp)
+    (dotimes (u 20)
+      (when (and (logbitp u tex-mask) (/= (aref (pc-views pc) u) 0) (/= (aref (pc-samplers pc) u) 0))
+        (if (< u 16)
+            (mtl-emit-argument-table-entry a ft u (aref (pc-views pc) u) (aref (pc-samplers pc) u))
+            (mtl-emit-argument-table-entry a vt (- u 16) (aref (pc-views pc) u) (aref (pc-samplers pc) u))))))
+  nil)
+
+(defun present-mtl-bind-draw (p c a)
+  "the draw's vertex buffers and banks in the two stages' argument tables"
+  (declare (type present p) (type mtlgfx c) (type mtl-arena a))
   (let ((vt (pr-arg-table-vs p)) (ft (pr-arg-table p)) (pg *present-gfx*) (pc (mgx-pc c))
         (vp (present-mtl-upload-address p (mgx-bound-vp c))) (fp (present-mtl-upload-address p (mgx-bound-fp c))))
     (declare (type u64 vt ft vp fp))
@@ -295,14 +355,22 @@
       (let ((table (if (= s 0) vt ft)))
         (declare (type u64 table))
         (mtl-emit-argument-buffer a table isa.air::+air-param-bank-base+ vp)
-        (mtl-emit-argument-buffer a table (+ isa.air::+air-param-bank-base+ 1) fp)))
-    ;; a unit from 16 on is the vertex stage's, at that table's slot U - 16 (src/isa/air/shade.lisp)
-    (dotimes (u 20)
-      (when (and (logbitp u tex-mask) (/= (aref (pc-views pc) u) 0) (/= (aref (pc-samplers pc) u) 0))
-        (if (< u 16)
-            (mtl-emit-argument-table-entry a ft u (aref (pc-views pc) u) (aref (pc-samplers pc) u))
-            (mtl-emit-argument-table-entry a vt (- u 16) (aref (pc-views pc) u) (aref (pc-samplers pc) u))))))
+        (mtl-emit-argument-buffer a table (+ isa.air::+air-param-bank-base+ 1) fp))))
   nil)
+
+(defun present-mtl-draw (p enc topology indices index-count vertex-offset first count)
+  "COUNT vertices from FIRST, or with INDEX-COUNT that many u32 indices at upload offset INDICES, the tables' bindings as
+   they are -> 1"
+  (declare (type present p) (type u64 enc) (type u8 topology) (type u32 indices index-count vertex-offset first count))
+  (let ((a *present-arena*))
+    (present-set-tables p enc)
+    (if (= index-count 0)
+        (mtl-emit-draw a enc topology first count 1 0)
+        (mtl-emit-draw-indexed a enc topology index-count (gfx-code index-type uint32)
+                               (present-mtl-upload-address p indices) (* 4 index-count) 1 vertex-offset 0))
+    (mtla-reset a))
+  (maybe-prof-dispatch)
+  1)
 
 (defun present-replay-commit-draw (p g pg topology indexed listed indices index-count count first-sub vertex-offset tex-mask)
   "the pipeline of PG, the dynamic state of G, the bindings and the draw -> 1, 0 when there is no pipeline"
@@ -328,29 +396,49 @@
       (when (= (gfx-ref pg vertex-binding b stride) 0)
         (setf (gfx-ref pg vertex-binding b stride) 16
               (gfx-ref pg vertex-binding b input-rate) (gfx-code input-rate constant))))
-    (let ((pipeline (present-pipeline p pg)) (ds (present-depth-stencil p pg)))
-      (declare (type u64 pipeline ds))
-      (when (or (= pipeline 0) (= ds 0)) (return-from present-replay-commit-draw 0))
-      (unless (= pipeline (pr-pipeline p))
-        (mtl-emit-bind-pipeline a enc pipeline)
-        (setf (pr-pipeline p) pipeline))
-      (unless (= ds (pr-depth-stencil p))
-        (mtl-emit-bind-depth-stencil a enc ds)
-        (setf (pr-depth-stencil p) ds)))
+    (when (= (present-use-pipeline p a enc pg) 0) (return-from present-replay-commit-draw 0))
     (present-emit-dynamic-state p a enc pg)
-    (present-mtl-bind-draw p c a tex-mask)
-    (isa.mtl::host-mtl-4-render-command-encoder-set-argument-table-at-stages
-     enc (pr-arg-table-vs p) (mtl-value MTLRenderStageVertex))
-    (isa.mtl::host-mtl-4-render-command-encoder-set-argument-table-at-stages
-     enc (pr-arg-table p) (mtl-value MTLRenderStageFragment))
-    (if (or indexed (= listed 1))
-        (mtl-emit-draw-indexed a enc topology index-count (gfx-code index-type uint32)
-                               (present-mtl-upload-address p indices) (* 4 index-count) 1 (if indexed vertex-offset 0) 0)
-        (mtl-emit-draw a enc topology first-sub count 1 0))
-    (mtla-reset a)
+    (present-mtl-bind-draw p c a)
+    (present-mtl-bind-textures p tex-mask)
     (setf (pr-draws p) (+ (pr-draws p) 1))
-    (maybe-prof-dispatch)
-    1))
+    (if (or indexed (= listed 1))
+        (present-mtl-draw p enc topology indices index-count (if indexed vertex-offset 0) 0 0)
+        (present-mtl-draw p enc topology 0 0 0 first-sub count))))
+
+(defun present-replay-commit-data (p pg indices index-count count tex-mask)
+  "the draw that PG, whole, describes, its data block bound: COUNT vertices, or INDEX-COUNT u32 indices at INDICES when that
+   is not 0 -> 1, 0 when there is no pipeline"
+  (declare (type present p) (type gfx pg) (type u32 indices index-count count tex-mask))
+  (let ((a *present-arena*) (enc (pr-enc p)) (data (present-mtl-upload-address p (mgx-data-at *mtlgfx*))))
+    (declare (type u64 enc data))
+    ;; the state's viewport has clip space's y down, Metal's has it up
+    (setf (gfx-ref pg viewport 0 y) (+ (gfx-ref pg viewport 0 y) (gfx-ref pg viewport 0 height))
+          (gfx-ref pg viewport 0 height) (- (gfx-ref pg viewport 0 height)))
+    (when (= (present-use-pipeline p a enc pg) 0) (return-from present-replay-commit-data 0))
+    (present-emit-dynamic-state p a enc pg)
+    (mtl-emit-argument-buffer a (pr-arg-table-vs p) isa.air::+air-data-buffer-slot+ data)
+    (mtl-emit-argument-buffer a (pr-arg-table p) isa.air::+air-data-buffer-slot+ data)
+    (present-mtl-bind-textures p tex-mask)
+    (present-mtl-draw p enc (gfx-ref pg primitive topology) indices index-count 0 0 count)))
+
+(defun present-replay-commit-dispatch (p pipe data mask nunits nsto gx gy gz tx ty tz)
+  "GX x GY x GZ groups of TX x TY x TZ threads of PIPE, on the data block at DATA (storage binding 0),
+   the units of MASK among NUNITS and the NSTO storage images -> 1"
+  (declare (type present p) (type u64 pipe) (type u32 data mask nunits nsto gx gy gz tx ty tz))
+  (let ((table (pr-arg-table p)) (pc (mgx-pc *mtlgfx*)))
+    (declare (type u64 table))
+    (host-mtlp-compute-begin pipe table)
+    (host-mtlp-compute-address table 0 (present-mtl-upload-address p data))
+    (dotimes (u nunits)
+      (when (and (logbitp u mask) (/= (aref (pc-views pc) u) 0) (/= (aref (pc-samplers pc) u) 0))
+        (host-mtlp-compute-texture table u (aref (pc-views pc) u))
+        (host-mtlp-compute-sampler table u (aref (pc-samplers pc) u))))
+    (dotimes (i nsto)
+      (host-mtlp-compute-texture table (+ isa.air::+air-storage-image-slot+ i) (aref (pc-sto-view pc) i)))
+    (host-mtlp-compute-dispatch gx gy gz tx ty tz)
+    (host-mtlp-compute-end)
+    (host-mtlp-pass-barrier))
+  1)
 
 ;;; ---- read-back: at once, as Metal's frame is submitted and waited for ----
 

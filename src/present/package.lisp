@@ -14,9 +14,8 @@
     #:present-retire-shader #:present-texture-fs #:present-read-tile-w #:present-read-tile-h
     #:present-read-rect #:present-read-rect-enqueue #:present-read-flush-wait
     #:present-read-depth-stencil-rect #:present-read-image-wait
-    #:present-writeback-sync-p #:present-writeback-slot #:present-writeback-display #:present-read-target-at
+    #:present-writeback-sync-p #:present-writeback-slot #:present-writeback-display
     #:present-clear-pass-rect #:present-reset-vertex-input #:present-reset-blend-default
-    #:present-emit-rewritten-draw #:present-readback-compute-buffers
     #:define-present-skip #:present-valid-viewport-p #:present-set-sampler
     #:present-reserve-gcn-data #:present-prepare-pipeline-gfx
     #:present-reserve-upload #:present-upload-block #:present-with-image-upload
@@ -75,7 +74,7 @@
     #:*present-texpart* #:ptp-stage-entry #:ptp-stage-key #:ptp-stage-mask
     #:present-texpart-invalidate #:present-texpart-env-ok-p #:present-texpart-miss-why #:present-texpart-commit
     ;; generic Vulkan texture upload, RT alias/crop lookup & cache sync (texup.lisp)
-    #:present-vk-convert-le #:present-vk-convert-be #:present-vk-texture-shape-key #:present-vk-depth-swizzle #:pair-upload-blocks-le
+    #:present-vk-convert-le #:present-vk-convert-be
     #:present-tex-view-type #:present-tex-aspect #:present-vk-tex-ds-stencil-p
     #:present-resolve-tex-format #:present-corner-put
     #:present-vk-tex-reserve #:present-vk-tex-pitch-stage #:present-vk-tex-decode-slices
@@ -112,9 +111,7 @@
     #:pair-module-at #:define-pair-module #:pair-sampler #:pair-sampler-key #:pair-cs-pipeline
     #:pair-view #:pair-view-of #:pair-forget-views #:pair-dummy #:pair-texture-find
     #:pair-texture-check #:pair-texture-new #:pair-texture-ensure #:pair-ready-mask #:pair-bind-textures
-    #:pair-prepare-sampled-unit #:pair-prepare-storage-images #:pair-run-compute-dispatch
     #:pair-vertex-binding-set #:pair-bind-upload-vbs #:pair-upload-vertex-stream
-    #:pair-dispatch-compute #:pair-stage-compute-data #:pair-stage-draw-data #:pair-storage-image-view
     #:pc-mod-count #:pc-tex-count #:pc-tex-hash #:pc-tex-image
     #:pc-tex-uploads #:pc-tex-hits #:pc-tex-rtt #:pc-tex-full #:pc-tex-failed
     #:pc-sto-image #:pc-sto-target #:pc-sto-view #:pc-cs-buf-off
@@ -211,17 +208,17 @@
     #:vgx-untranslated #:vgx-vp-up #:vgx-vp-off #:vgx-fp-up #:vgx-fp-off #:vgx-bound-up #:vgx-bound-vp #:vgx-bound-fp
     #:vgx-direct-vg #:vgx-direct-pso #:vgx-direct-vs #:vgx-direct-pass-open #:vgx-direct-img #:vgx-direct-w #:vgx-direct-h
     #:vgx-efb-dirty #:vgx-efb-cpu-newer #:vgx-efb-zdirty #:vgx-efb-zcpu-newer #:vgx-batch-count #:vgx-kept-used
-    #:present-vkgfx-reset #:present-vkgfx-skip #:present-vkgfx-cs-skip #:present-vkgfx-module #:present-vkgfx-env-module
+    #:present-vkgfx-reset #:present-vkgfx-skip #:present-vkgfx-env-module
     #:present-vkgfx-progs-module #:present-vkgfx-depth-form #:present-vkgfx-local-read-p
     #:present-vkgfx-uniform-data #:present-vkgfx-upload-vertices
-    #:present-vkgfx-texture-image #:present-vkgfx-prepare-textures #:present-vkgfx-prepare-env-textures
+    #:present-vkgfx-prepare-env-textures
     #:present-vkgfx-prepare-masked-textures #:present-vkgfx-decode-tex-levels #:present-vkgfx-ensure-cube-tex
     #:present-vkgfx-upload-tex-linear #:present-vkgfx-upload-tex-paletted #:present-vkgfx-upload-tex-detile
     #:present-vkgfx-pass-color-view
     #:present-vkgfx-note-target #:present-vkgfx-load-color-pixels #:present-vkgfx-load-depth-pixels
     #:present-vkgfx-writeback-color-pixels #:present-vkgfx-writeback-depth-pixels #:present-vkgfx-sync-targets
     #:present-vkgfx-transfer-surface #:present-vkgfx-color-format-ok-p
-    #:present-vkgfx-stage-draw-data #:present-vkgfx-draw #:present-vkgfx-draw-vb #:present-vkgfx-dispatch
+    #:present-vkgfx-draw-vb
     #:present-vkgfx-compile-stage-cache
     #:present-vkgfx-disk-backend #:present-vkgfx-disk-limits #:present-vkgfx-spv-to-payload
     #:present-vkgfx-payload-to-spv #:present-vkgfx-disk-load-spv #:present-vkgfx-stage-cache-load

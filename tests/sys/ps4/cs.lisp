@@ -9,6 +9,7 @@
 ;;      s_and_saveexec_b64, s_cbranch_execz) also load the red of texel (v0 & 15, v0 >> 4) of the
 ;;      image (image_load, its T# in s[4:11]) and store it to dword 64 + v0. The buffer is read back
 ;;      from guest memory: the stores are copied there after the dispatch.
+;;   4. the dispatch of 1 again, its image the colour target the draw of 2 made (8_8_8_8), shown again
 ;; Registers: COMPUTE_PGM_RSRC2 and the others as [AMDCI] and shadPS4's regs_shader.h ComputeProgram;
 ;; encodings asm.lisp and [AMDCI] 13 (DS, MUBUF, MIMG). Frame: cs.ppm.
 
@@ -23,12 +24,15 @@
   (declare (type u32 reg))
   (dotimes (i 8) (sh (+ reg i) (image-tsharp-word i))))
 
-(defun dispatch-store-packets ()
+(defun dispatch-store-packets (target-p)
+  "the image stored, or with TARGET-P the same texels of the colour target, 256 x 128 of 8_8_8_8"
   (setq *at* +cb+)
   (sh #x2E0C (ash +cs1+ -8)) (sh #x2E0D 0)
   (sh #x2E07 8) (sh #x2E08 8) (sh #x2E09 1)
   (sh #x2E13 (logior (ash 8 1) (ash 1 7) (ash 1 8) (ash 1 11)))     ; 8 user SGPRs, TGID_X/Y, TIDIG 1
   (image-tsharp #x2E40)
+  (when target-p
+    (sh #x2E40 (ash +rt+ -8)) (sh #x2E41 (ash 10 20)) (sh #x2E42 (logior 255 (ash 127 14))) (sh #x2E44 (ash 255 13)))
   (put (pm4-header #x15 4)) (put 2) (put 2) (put 1) (put 1)
   (floor (- *at* +cb+) 4))
 
@@ -67,34 +71,41 @@
   (host-write-hex (mem-read 32 (+ +buf+ (* 4 i)) :le) 8) (host-newline))
 
 (defun report ()
-  (count-line "dispatches" (present:vgx-dispatches present:*vkgfx*))
-  (count-line "dispatch skips" (present:vgx-dispatch-skips present:*vkgfx*))
-  (count-line "why" (present:vgx-dispatch-why present:*vkgfx*))
-  (count-line "failed op" (present:vgx-failed-op present:*vkgfx*))
-  (count-line "draws" (present:vgx-draws present:*vkgfx*))
-  (count-line "skips" (present:vgx-skips present:*vkgfx*)))
+  (count-line "dispatches" (present:rp-dispatches (present:rh-ctx)))
+  (count-line "dispatch skips" (present:rp-dispatch-skips (present:rh-ctx)))
+  (count-line "why" (present:rp-dispatch-why (present:rh-ctx)))
+  (count-line "failed op" (present:rp-failed-op (present:rh-ctx)))
+  (count-line "draws" (present:rp-draws (present:rh-ctx)))
+  (count-line "skips" (present:rp-skips (present:rh-ctx))))
 
 (define-entry main "main" ()
   (cs-store) (cs-lds) (vs-triangle-uv) (ps-texture)
   (dotimes (i 128) (mem-write 32 (+ +buf+ (* 4 i)) (logior #xDEAD0000 i) :le))
   (mem-write 32 +args+ 1 :le) (mem-write 32 (+ +args+ 4) 1 :le) (mem-write 32 (+ +args+ 8) 1 :le)
   (if (/= (present:present-open 256 128 2) 0)
-      (progn (host-write-string "SKIP: no Vulkan device") (host-newline))
+      (progn (host-write-string "SKIP: no GPU device") (host-newline))
       (progn
         (display-register 0 +rt+ #x80002200 1 256 128 256)
-        (count-line "submit" (gpu-submit +cb+ (dispatch-store-packets)))
+        (count-line "submit" (gpu-submit +cb+ (dispatch-store-packets nil)))
         (count-line "submit" (gpu-submit +cb+ (draw-packets)))
         (count-line "submit" (gpu-submit +cb+ (dispatch-lds-packets)))
         (report)
         (display-flip 0 1)
         (count-line "shown" *dsp-shown*)
         ;; pixel (px, py) samples texel (px / 16, py / 8)
-        (show "texel (0,0) at (4,2)" (present:host-vkp-pixel 4 2))
-        (show "texel (5,3) at (84,26)" (present:host-vkp-pixel 84 26))
-        (show "texel (12,2) at (196,20)" (present:host-vkp-pixel 196 20))
-        (show "texel (3,12) at (52,100)" (present:host-vkp-pixel 52 100))
-        (show "texel (15,15) at (250,126)" (present:host-vkp-pixel 250 126))
+        (show "texel (0,0) at (4,2)" (present:rh-pixel 4 2))
+        (show "texel (5,3) at (84,26)" (present:rh-pixel 84 26))
+        (show "texel (12,2) at (196,20)" (present:rh-pixel 196 20))
+        (show "texel (3,12) at (52,100)" (present:rh-pixel 52 100))
+        (show "texel (15,15) at (250,126)" (present:rh-pixel 250 126))
         (show-buf 0) (show-buf 1) (show-buf 31) (show-buf 62) (show-buf 63)
         (show-buf 64) (show-buf 69) (show-buf 95) (show-buf 96) (show-buf 127)
-        (present:host-vkp-dump "cs.ppm")
+        (present:rh-dump "cs.ppm")
+        (count-line "submit" (gpu-submit +cb+ (dispatch-store-packets t)))
+        (report)
+        (display-flip 0 1)
+        (count-line "shown" *dsp-shown*)
+        (show "texel of the target (5,3)" (present:rh-pixel 5 3))
+        (show "texel of the target (12,2)" (present:rh-pixel 12 2))
+        (show "texel (3,12) at (52,100)" (present:rh-pixel 52 100))
         (present:present-close))))

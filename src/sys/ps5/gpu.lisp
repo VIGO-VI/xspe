@@ -123,7 +123,7 @@
       r)))
 
 (defun gpu-module (p w ps-ena extra)
-  "compile or look up walked RDNA stage W via amdgrv -> core:grv -> present-vkgfx-module"
+  "compile or look up walked RDNA stage W via amdgrv -> core:grv -> the presenter's module"
   (declare (type present:present p) (type isel:gcn-walk w) (type u32 ps-ena) (type u64 extra))
   (let* ((cs (= (isel:gw-stage w) 2))
          (st (cond (cs (gfx-code shade-stage compute))
@@ -131,15 +131,15 @@
                    (t (gfx-code shade-stage vertex)))))
     (declare (type u32 st))
     (setq isel::*gx-lds-why* 0 isel::*gx-buf-why* 0)
-    (present:present-vkgfx-module
-      (present:*vkgfx* p (wrap 64 (logxor (isel:gw-hash w) (* ps-ena #x9E3779B9) extra)) st
+    (present:present-replay-module
+      (p (wrap 64 (logxor (isel:gw-hash w) (* ps-ena #x9E3779B9) extra)) st
        :sb-readonly (if cs 0 1) :lds-dwords (if cs (isel::gx-lds-dwords *xl*) 0)
        :local-x (if cs (isel::gx-cs-x *xl*) 0) :local-y (if cs (isel::gx-cs-y *xl*) 0) :local-z (if cs (isel::gx-cs-z *xl*) 0)
        :translate (isel:amdgrv-translate *xl* w ps-ena)
-       :copy-iface (shade-iface-copy isel:*gs-iface* isel:*amdgrv-iface*)
+       :iface isel:*amdgrv-iface*
        :failed-code (isel:gx-failed *xl*)
        :on-fail (progn
-                  (say 2 "gpu: stage " (udec (isel:gw-stage w)) " not translated: " (hex (present:vgx-failed-op present:*vkgfx*) 1))
+                  (say 2 "gpu: stage " (udec (isel:gw-stage w)) " not translated: " (hex (present:rp-failed-op (present:rh-ctx)) 1))
                   (when (and (< (isel:gx-failed *xl*) #x10000) (>= *fmt-verbose* 2))
                     (say-on 2 "gpu:   the opcode ") (isa.rdna:rdna-say-op (- (isel:gx-failed *xl*) 1)) (say 2 ""))
                   (when (>= *fmt-verbose* 2) (isel:amd-say-bad-src (isel:gx-bad-src *xl*) 0)))))))
@@ -152,8 +152,8 @@
          (srgb-flag (if (= (gfx-ref g texture u srgb) 7) 1 0))
          (base (wrap 32 (gfx-ref g texture u address))))
     (declare (type u32 code w h gbytes mode srgb-flag base))
-    (present:present-vkgfx-texture-image
-      (present:*vkgfx* p g u w h 1 w h gbytes (/= mode 0)
+    (present:present-replay-block-image
+      (p g u w h 1 w h gbytes (/= mode 0)
        (present:present-mix (logior code (ash w 16) (ash h 32)) (logior mode (ash srgb-flag 8)))
        (* w h gbytes) x y z :max-texels (* 4096 4096))
       (wrap 32 (+ base (* gbytes y w)))
@@ -165,8 +165,8 @@
   "prepare walk W's sampled RDNA textures at units 0.. -> unit bitmask"
   (declare (type present:present p) (type gfx g) (type isel:gcn-walk w))
   (let ((img (isel:gw-img w)))
-    (present:present-vkgfx-prepare-textures
-      (present:*vkgfx* p g 0 (min (isel:gw-nimg w) 16) k u key)
+    (present:present-replay-data-textures
+      (p g 0 (min (isel:gw-nimg w) 16) k u key :dispatch-p (= (isel:gw-stage w) 2))
       (gpu-rdna-derive-image g u img (* 12 k))
       (dotimes (i 4) (setq key (present:present-mix key (aref img (+ (* 12 k) 8 i)))))
       (gpu-texture-image p g u))))
@@ -176,9 +176,8 @@
   (declare (type lvp lvp))
   (let* ((g (lvp-gfx lvp)) (ena (pm4-reg lvp #xA1B3)) (cntl-hash 0))
     (declare (type u32 ena) (type u64 cntl-hash))
-    (present:present-vkgfx-draw
-      (present:*vkgfx* g (lvp-draw-count lvp) (= (lvp-draw-index lvp) 1) p pg
-       :depth-mask t
+    (present:present-replay-draw-data
+      (g (lvp-draw-count lvp) (= (lvp-draw-index lvp) 1) p pg :first (lvp-draw-first lvp)
        :pre-derive (progn (pm4-rdna-derive-target lvp g) (pm4-rdna-derive-viewport lvp g))
        :walk-form (if (or (= (gpu-walk lvp *gs-walk* #x2CC8 #x2C8C (pm4-user-sgprs lvp #x2C8B) 1) 0)
                           (= (gpu-walk lvp *ps-walk* #x2C08 #x2C0C (pm4-user-sgprs lvp #x2C0B) 0) 0))
@@ -188,7 +187,7 @@
                         (setf (isel:gx-rect *xl*) 0) 1))
        :compile-vs (gpu-module p *gs-walk* 0 0)
        :compile-fs (gpu-module p *ps-walk* ena cntl-hash)
-       :stage-data (present:present-vkgfx-stage-draw-data
+       :stage-data (present:present-replay-stage-draw-data
                      (p isel:+gcn-data-buffers+ isel:+gcn-table-dwords+ *gs-walk* *ps-walk*
                       isel:gw-nbuf isel:gw-buf-addr isel:gw-buf-bytes isel:gw-buf-slot isel:gw-table isel:gw-tn))
        :prepare-textures (gpu-prepare-textures p g *ps-walk*)
@@ -202,13 +201,13 @@
 (defun gpu-dispatch (lvp)
   "run LVP's RDNA compute dispatch through the guest-agnostic presenter layer"
   (declare (type lvp lvp))
-  (let* ((g (lvp-gfx lvp)) (w *cs-walk*) (x *xl*) (cs-img (present:vgx-cs-img present:*vkgfx*))
+  (let* ((g (lvp-gfx lvp)) (w *cs-walk*) (x *xl*) (cs-img (present:rp-cs-img (present:rh-ctx)))
          (rsrc2 (pm4-reg lvp #x2E13)) (w32 (ldb (byte 1 15) (pm4-reg lvp #x2E00)))
          (tx (ldb (byte 16 0) (pm4-reg lvp #x2E07))) (ty (ldb (byte 16 0) (pm4-reg lvp #x2E08)))
          (tz (ldb (byte 16 0) (pm4-reg lvp #x2E09))) (lds (* 128 (ldb (byte 9 15) rsrc2))))
     (declare (type u32 rsrc2 w32 tx ty tz lds))
-    (present:present-vkgfx-dispatch
-      (present:*vkgfx* p 16 (isel:gw-nsto w) (isel::gx-sto-format x) (isel:gw-hash w)
+    (present:present-replay-dispatch-data
+      (p 16 (isel:gw-nsto w) (isel::gx-sto-format x) (isel:gw-hash w)
        rsrc2 tx ty tz lds (lvp-dispatch-x lvp) (lvp-dispatch-y lvp) (lvp-dispatch-z lvp) extra
        :walk-form (let ((nu (min 16 (ldb (byte 5 1) rsrc2))))
                     (setf (isel::gw-vary-from w) nu)
@@ -217,34 +216,34 @@
                         (setf (isel::gx-cs-rsrc2 x) rsrc2 (isel::gx-cs-x x) tx (isel::gx-cs-y x) ty (isel::gx-cs-z x) tz
                               (isel::gx-lds-dwords x) lds))
                       ok))
-       :prepare-storage (present:pair-prepare-storage-images
-                          ((present:vgx-pc present:*vkgfx*) p g (isel:gw-nsto w) (isel::gx-sto-format x) 16 k u
+       :prepare-storage (present:present-replay-storage-images
+                          (p g (isel:gw-nsto w) (isel::gx-sto-format x) 16 k u
                            :pre-reject-form (= (gfx-ref g texture u srgb) 7))
                           (progn (dotimes (i 12) (setf (aref cs-img (+ (* 12 k) i)) (if (< i 8) (aref (isel:gw-sto w) (+ (* 8 k) i)) 0)))
                                  (gpu-rdna-derive-image g u cs-img (* 12 k)))
                           (gpu-texture-image p g u))
        :prepare-textures (gpu-prepare-textures p g w)
        :compile-module (gpu-module p w 0 extra)
-       :stage-data (present:pair-stage-compute-data p (isel:gw-nbuf w) (isel:gw-buf-addr w) (isel:gw-buf-bytes w)
-                                                    (isel:gw-buf-slot w) (isel:gw-table w) (isel:gw-tn w)
-                                                    (present:pc-cs-buf-off (present:vgx-pc present:*vkgfx*)) isel:+gcn-data-buffers+)
+       :stage-data (present:present-replay-stage-compute-data p (isel:gw-nbuf w) (isel:gw-buf-addr w) (isel:gw-buf-bytes w)
+                                                             (isel:gw-buf-slot w) (isel:gw-table w) (isel:gw-tn w)
+                                                             isel:+gcn-data-buffers+)
        :nbuf (isel:gw-nbuf w) :buf-wr (isel:gw-buf-wr w) :buf-addr (isel:gw-buf-addr w) :buf-bytes (isel:gw-buf-bytes w)
        :addr-var addr :on-writeback (pm4-meta-cleared lvp addr) :aux-inc w32))))
 
 (defun pm4-event (lvp kind)
   (declare (type lvp lvp) (type u8 kind))
-  (let ((vx present:*vkgfx*))
+  (let ((vx (present:rh-ctx)))
     (cond ((= kind +pm4-event-draw+)
            (when (>= *fmt-verbose* 3) (gpu-say-draw lvp))
            (gpu-draw lvp))
           ((= kind +pm4-event-dispatch+)
-           (let ((skips (present:vgx-dispatch-skips vx)))
+           (let ((skips (present:rp-dispatch-skips vx)))
              (gpu-dispatch lvp)
              (say 2 "gpu: dispatch " (udec (lvp-dispatches lvp)) " " (udec (lvp-dispatch-x lvp)) "x"
                   (udec (lvp-dispatch-y lvp)) "x" (udec (lvp-dispatch-z lvp)) " threads " (hex (pm4-reg lvp #x2E07) 1)
                   " " (hex (pm4-reg lvp #x2E08) 1) " " (hex (pm4-reg lvp #x2E09) 1) " rsrc2 " (hex (pm4-reg lvp #x2E13) 1)
-                  " initiator " (hex (pm4-reg lvp #x2E00) 1) " skips " (udec (- (present:vgx-dispatch-skips vx) skips))
-                  " why " (udec (present:vgx-dispatch-why vx)) " failed op " (hex (present:vgx-failed-op vx) 1))
+                  " initiator " (hex (pm4-reg lvp #x2E00) 1) " skips " (udec (- (present:rp-dispatch-skips vx) skips))
+                  " why " (udec (present:rp-dispatch-why vx)) " failed op " (hex (present:rp-failed-op vx) 1))
              (when (>= *fmt-verbose* 3)
                (gpu-say-program 2 (pm4-reg lvp #x2E0C) (pm4-reg lvp #x2E0D) #x2E40))))
           ((= kind +pm4-event-userdata+)

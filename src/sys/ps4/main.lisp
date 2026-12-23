@@ -60,8 +60,8 @@
        ", unknown calls " (udec *hle-unknown-calls*) ", real " (udec (floor real-us 1000)) " ms")
   (say 0 "gpu: submits " (udec *gpu-submits*) ", packets " (udec (isa.pm4:lvp-packets isa.pm4:*lvp*))
        ", draws " (udec (isa.pm4:lvp-draws isa.pm4:*lvp*)) ", flips " (udec *dsp-flips*) ", shown " (udec *dsp-shown*)
-       ", drawn " (udec (present:vgx-draws present:*vkgfx*)) ", skipped " (udec (present:vgx-skips present:*vkgfx*))
-       ", dispatches " (udec (isa.pm4:lvp-dispatches isa.pm4:*lvp*)) ", run " (udec (present:vgx-dispatches present:*vkgfx*))
-       ", skipped " (udec (present:vgx-dispatch-skips present:*vkgfx*))))
+       ", drawn " (udec (present:rp-draws (present:rh-ctx))) ", skipped " (udec (present:rp-skips (present:rh-ctx)))
+       ", dispatches " (udec (isa.pm4:lvp-dispatches isa.pm4:*lvp*)) ", run " (udec (present:rp-dispatches (present:rh-ctx)))
+       ", skipped " (udec (present:rp-dispatch-skips (present:rh-ctx)))))
 
 (define-machine-entry)

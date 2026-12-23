@@ -514,6 +514,63 @@
                      (aref (pc-va-writes ,cv) ,slv) ,wv (aref (pc-va-uploads ,cv) ,slv) (pr-uploads ,pv))))
          ,at-var))))
 
+;;; ---- shader modules, compute pipelines, the image of a unit nothing samples ----
+
+(defun pair-module-find (c key)
+  "the module of KEY -> its slot + 1, 0 when the cache has none"
+  (declare (type pair-cache c) (type u64 key))
+  (dotimes (i (pc-mod-count c) 0)
+    (when (= (aref (pc-mod-key c) i) key) (return (+ i 1)))))
+
+(defun pair-module-store (c p key handle &optional (keep-first 1))
+  "the module HANDLE of KEY kept -> its slot + 1; when KEEP-FIRST = 1 a full cache replaces from slot 1
+   (the vertex shader, made first, keeps slot 0), else from slot 0, destroying what it replaces"
+  (declare (type pair-cache c) (type present p) (type u64 key handle) (type u1 keep-first))
+  (let* ((base keep-first)
+         (span (- (pair-modules) base))
+         (slot (if (< (pc-mod-count c) (pair-modules))
+                   (prog1 (pc-mod-count c) (setf (pc-mod-count c) (+ (pc-mod-count c) 1)))
+                   (prog1 (+ base (pc-mod-next c)) (setf (pc-mod-next c) (mod (+ (pc-mod-next c) 1) span))))))
+    (declare (type u32 base span slot))
+    (let ((old (aref (pc-mod-handle c) slot)))
+      (declare (type u64 old))
+      (unless (= old 0) (rh-module-free (pr-device p) old)))
+    (setf (aref (pc-mod-key c) slot) key (aref (pc-mod-handle c) slot) handle)
+    (+ slot 1)))
+
+(defun pair-cs-pipeline (c key module threads)
+  "the pipeline of compute MODULE, THREADS invocations a group, by KEY -> its handle, 0 on failure"
+  (declare (type pair-cache c) (type u64 key module) (type u32 threads) (ignorable threads))
+  (dotimes (i (pc-cs-count c))
+    (when (= (aref (pc-cs-key c) i) key) (return-from pair-cs-pipeline (aref (pc-cs-pipe c) i))))
+  (let ((h (rh-compute-pipeline module threads)))
+    (unless (= h 0)
+      (let ((slot (if (< (pc-cs-count c) (pair-cs-pipes))
+                      (prog1 (pc-cs-count c) (setf (pc-cs-count c) (+ (pc-cs-count c) 1)))
+                      (prog1 (pc-cs-next c) (setf (pc-cs-next c) (mod (+ (pc-cs-next c) 1) (pair-cs-pipes)))))))
+        (setf (aref (pc-cs-key c) slot) key (aref (pc-cs-pipe c) slot) h)))
+    h))
+
+(defun pair-module-at (c i)
+  "the module of slot I"
+  (declare (type pair-cache c) (type u32 i))
+  (aref (pc-mod-handle c) i))
+
+(defun pair-dummy (c p texel)
+  "a 1 x 1 RGBA8 image of TEXEL (its bytes R G B A from the low one) for a unit nothing samples -> its view"
+  (declare (type pair-cache c) (type present p) (type u32 texel))
+  (when (= (pc-dummy c) 0)
+    (let ((image (rh-texture 1 1 1 1 1 (rh-rgba8-format) 0)))
+      (when (= image 0) (return-from pair-dummy 0))
+      (present-end-pass p)
+      (let ((at (present-align p)))
+        (rh-put32 at texel)
+        (setf (pr-upload p) (+ at 4))
+        (rh-texture-copy image 0 0 1 1 1 at))
+      (rh-image-use image 1)
+      (setf (pc-dummy c) image)))
+  (pair-view-of c p (pc-dummy c) (rh-rgba8-format) (rh-view-2d) #x06050403 (rh-aspect 0 0) 1 1))
+
 ;;; ---- 512-entry staged shader module cache ---------------------------------------------------------
 
 (defstruct (stage-cache (:conc-name sc-))
@@ -558,6 +615,12 @@
   (vs-cache (make-stage-cache) :type stage-cache)
   (fs-cache (make-stage-cache) :type stage-cache)
   (index-count 0 :type u32)             ; the indices of the last list made (PRESENT-REPLAY-UPLOAD-PRIMS)
+  ;; draws and dispatches from a data block (datadraw.lisp): made, skipped and why, the last program refused
+  (draws 0 :type u32) (skips 0 :type u32) (why 0 :type u32) (failed-op 0 :type u32)
+  (why-count (make-array 9 :element-type 'u32 :initial-element 0) :type (simple-array u32 (9)))
+  (dispatches 0 :type u32) (dispatch-skips 0 :type u32) (dispatch-why 0 :type u32) (dispatch-aux 0 :type u32)
+  (cs-img (make-array 192 :element-type 'u32 :initial-element 0) :type (simple-array u32 (192)))
+  (data-at 0 :type u32)                 ; the draw's data block, where the host binds it with the draw
   (made 0 :type u32) (failed 0 :type u32) (untranslated 0 :type u32) (tex-decoded 0 :type u32)
   (dummy (make-array 10 :element-type 'u32 :initial-element 0) :type (simple-array u32 (10)))
   (refusal (make-texrefusal) :type texrefusal)

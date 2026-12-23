@@ -1458,44 +1458,6 @@
           (gfx-ref pg blend i alpha-op) (gfx-code blend-op add) (gfx-ref pg blend i write-bits) #xFFFFFFFF))
   nil)
 
-(defmacro present-emit-rewritten-draw ((p a cb topo count indexed-p k-var on-empty on-full) index-expr)
-  "Emit an indexed or direct Vulkan draw for TOPO/COUNT, staging u32 rewritten/guest indices via INDEX-EXPR (bound to K-VAR)."
-  (let ((pv (gensym "P")) (av (gensym "A")) (cbv (gensym "CB")) (tv (gensym "TOPO")) (cv (gensym "CNT"))
-        (iv (gensym "IDX")) (at (gensym "AT")) (n (gensym "N")) (h (gensym "H")))
-    `(let ((,pv ,p) (,av ,a) (,cbv ,cb) (,tv ,topo) (,cv ,count) (,iv ,indexed-p))
-       (declare (type present ,pv) (type vk-arena ,av) (type u64 ,cbv) (type u8 ,tv) (type u32 ,cv))
-       (if (or ,iv (= (gfx-rewrite-indexed ,tv) 1))
-           (let* ((,n (gfx-rewrite-count ,tv ,cv)) (,at (if (= ,n 0) 0 (present-upload-block ,pv (* 4 ,n)))))
-             (declare (type u32 ,n ,at))
-             (when (= ,n 0) ,on-empty)
-             (when (= ,at #xFFFFFFFF) ,on-full)
-             (dotimes (,h ,n)
-               (let ((,k-var (gfx-rewrite-source ,tv ,h ,cv)))
-                 (declare (type u32 ,k-var))
-                 (host-vkp-put32 (+ ,at (* 4 ,h)) (if ,iv ,index-expr ,k-var))))
-             (vk-emit-index-buffer ,av ,cbv (present-upload-buffer-of ,pv ,at) (present-upload-local ,pv ,at)
-                                   (gfx-code index-type uint32))
-             (vk-emit-draw-indexed ,av ,cbv ,n 1 0 0 0))
-           (vk-emit-draw ,av ,cbv ,cv 1 0 0)))))
-
-(defmacro present-readback-compute-buffers ((p nbuf buf-wr buf-addr buf-bytes buf-off data-base addr-var) &body on-write)
-  "If any of NBUF compute buffers was written (BUF-WR /= 0), flush and wait on P, run ON-WRITE with ADDR-VAR
-   bound to each written buffer's guest address, and copy its bytes back from UPLOAD[DATA-BASE + BUF-OFF]."
-  (let ((pv (gensym "P")) (nv (gensym "N")) (dbv (gensym "DB")) (stored (gensym "ST")) (b (gensym "B")))
-    `(let ((,pv ,p) (,nv ,nbuf) (,dbv ,data-base) (,stored 0))
-       (declare (type present ,pv) (type u32 ,nv ,dbv ,stored))
-       (dotimes (,b ,nv) (setq ,stored (logior ,stored (aref ,buf-wr ,b))))
-       (unless (= ,stored 0)
-         (present-flush ,pv)
-         (maybe-prof-wait 0 (host-vkp-wait))
-         (dotimes (,b ,nv)
-           (unless (= (aref ,buf-wr ,b) 0)
-             (let ((,addr-var (aref ,buf-addr ,b)))
-               (declare (type u64 ,addr-var))
-               ,@on-write
-               (host-vkp-upload-to-guest (wrap 32 ,addr-var) (+ ,dbv (aref ,buf-off ,b))
-                                         (aref ,buf-bytes ,b)))))))))
-
 (defun present-reserve-gcn-data (p)
   "ensure 16 MiB (the uniform/GCN descriptor binding range) fits in the active upload chunk at a 256-byte
    boundary -> aligned offset, or #xFFFFFFFF when there is no room"
@@ -1524,14 +1486,6 @@
      ,@(when count-var `((when (< why ,limit) (setf (aref ,count-var why) (+ (aref ,count-var why) 1)))))
      (present-skip p 0)
      nil))
-
-(defun present-valid-viewport-p (g max-dim &optional (check-scissor 0))
-  "non-nil when viewport 0 of G is non-degenerate (within (0.5, MAX-DIM)), plus non-empty scissor 0 when CHECK-SCISSOR=1"
-  (declare (type gfx g) (type single-float max-dim) (type u8 check-scissor))
-  (let ((vw (gfx-ref g viewport 0 width)) (vh (gfx-ref g viewport 0 height)))
-    (and (> (abs vw) 0.5) (> (abs vh) 0.5) (< (abs vw) max-dim) (< (abs vh) max-dim)
-         (or (= check-scissor 0)
-             (and (> (gfx-ref g scissor 0 width) 0) (> (gfx-ref g scissor 0 height) 0))))))
 
 (defun present-set-sampler (g u addr-u addr-v mag min &optional (max-lod 0.0))
   "populate sampler unit U of G with 2D address modes, filters, clamp-to-edge W, mipmap none, and MAX-LOD"
@@ -1617,17 +1571,6 @@
         (when (and (= mode 1) (= (present-writeback-sync-p mode) 0) (/= swap 1))
           (host-vkp-defer-writeback (aref (pr-target-image p) i) w h bytes address stride swap)))
     (* h stride)))
-
-(defun present-read-target-at (p address width height bytes)
-  "end pass and record a copy of the target at ADDRESS (>= WIDTH x HEIGHT, BYTES/texel) to write-back -> 1 or 0"
-  (declare (type present p) (type u64 address) (type u32 width height bytes))
-  (when (= (pr-open p) 0) (return-from present-read-target-at 0))
-  (dotimes (i (pr-target-count p) 0)
-    (when (and (= (aref (pr-target-address p) i) address)
-               (>= (aref (pr-target-width p) i) width) (>= (aref (pr-target-height p) i) height))
-      (present-frame p)
-      (present-end-pass p)
-      (return (if (= (host-vkp-read-image (aref (pr-target-image p) i) width height 0 bytes) 0) 1 0)))))
 
 (defconstant +present-writeback-limit+ +gfx-writeback-limit+)
 (defconstant +present-writeback-chunk+ +gfx-writeback-chunk+)

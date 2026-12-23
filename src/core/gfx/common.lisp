@@ -526,6 +526,14 @@
                  (pr-mod-retired-count ,pv) (+ ,mc 1))))
        nil)))
 
+(defun present-valid-viewport-p (g max-dim &optional (check-scissor 0))
+  "non-nil when viewport 0 of G is non-degenerate (within (0.5, MAX-DIM)), plus non-empty scissor 0 when CHECK-SCISSOR=1"
+  (declare (type gfx g) (type single-float max-dim) (type u8 check-scissor))
+  (let ((vw (gfx-ref g viewport 0 width)) (vh (gfx-ref g viewport 0 height)))
+    (and (> (abs vw) 0.5) (> (abs vh) 0.5) (< (abs vw) max-dim) (< (abs vh) max-dim)
+         (or (= check-scissor 0)
+             (and (> (gfx-ref g scissor 0 width) 0) (> (gfx-ref g scissor 0 height) 0))))))
+
 (defun present-skip (p why)
   "a draw not made; WHY counts in PR-SKIP-WHY: 0 programs, 1 no rendering or an empty
    viewport or scissor, 2 indices, 3 vertex input, 4 pipeline"

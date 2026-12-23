@@ -53,7 +53,7 @@
 
 (declaim (notinline hle-avm1-start hle-avm1-resolve hle-avm1-native
                     hle-movie-created hle-movie-frame hle-movie-sync
-                    hle-avm2-start hle-avm2-find hle-avm2-call hle-avm2-get hle-avm2-set
+                    hle-avm2-start hle-avm2-find hle-avm2-call hle-avm2-construct hle-avm2-get hle-avm2-set
                     hle-avm2-coerce-s))
 
 (defun hle-movie-sync (cpu mid e)
@@ -85,6 +85,10 @@
   (declare (type isa.avm2:avm2 cpu) (type u8 rtag) (type u64 rval)
            (type u32 name-ea name-len nargs retp)
            (ignorable cpu rtag rval name-ea name-len nargs retp))
+  0)
+(defun hle-avm2-construct (cpu rec o ridx nargs)
+  (declare (type isa.avm2:avm2 cpu) (type u32 rec o nargs) (type u16 ridx)
+           (ignorable cpu rec o ridx nargs))
   0)
 (defun hle-avm2-get (cpu rtag rval name-ea name-len)
   (declare (type isa.avm2:avm2 cpu) (type u8 rtag) (type u64 rval)

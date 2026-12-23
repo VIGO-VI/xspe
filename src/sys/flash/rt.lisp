@@ -234,17 +234,18 @@
                        ;; the instance is the receiver of the init method
                        (setf (aref (isa.avm2:avm2-tags cpu) ridx) isa.avm2:+t-obj+
                              (aref (isa.avm2:avm2-vals cpu) ridx) o)
-                       (if (and (/= iinit 0)
-                                (= (isa.avm2:avm2-enter-frame cpu iinit nargs) 1))
-                           (progn
-                             ;; its frame returns the instance, not the method's value
-                             (setf (aref (isa.avm2:avm2-vals cpu)
-                                         (wrap 16 (+ (isa.avm2:avm2-fl cpu) isa.avm2:+link-ctor+)))
-                                   (wrap 64 o))
-                             1)
-                           (progn (setf (isa.avm2:avm2-sp cpu) ridx)
-                                  (avm2-push-rt cpu isa.avm2:+t-obj+ o)
-                                  (avm2-advance cpu))))))
+                        (if (and (= (hle-avm2-construct cpu rec o ridx nargs) 0)
+                                 (/= iinit 0)
+                                 (= (isa.avm2:avm2-enter-frame cpu iinit nargs) 1))
+                            (progn
+                              ;; its frame returns the instance, not the method's value
+                              (setf (aref (isa.avm2:avm2-vals cpu)
+                                          (wrap 16 (+ (isa.avm2:avm2-fl cpu) isa.avm2:+link-ctor+)))
+                                    (wrap 64 o))
+                              1)
+                            (progn (setf (isa.avm2:avm2-sp cpu) ridx)
+                                   (avm2-push-rt cpu isa.avm2:+t-obj+ o)
+                                   (avm2-advance cpu))))))
                (progn (set-stop-name ea len) (stop +rt-no-class+ mn-idx)))))
         (t (set-stop-name ea len) (stop +rt-no-api+ op))))))
 

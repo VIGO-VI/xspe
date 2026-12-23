@@ -21,6 +21,10 @@
 (defparameter *snd-win* (make-array +snd-max+ :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *snd-wend* (make-array +snd-max+ :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *snd-loops* (make-array +snd-max+ :element-type '(unsigned-byte 32) :initial-element 1))
+(defparameter *snd-ecount* (make-array +snd-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *env-pos* (make-array (* +snd-max+ 8) :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *env-l* (make-array (* +snd-max+ 8) :element-type '(unsigned-byte 32) :initial-element 32768))
+(defparameter *env-r* (make-array (* +snd-max+ 8) :element-type '(unsigned-byte 32) :initial-element 32768))
 (defparameter *snd-out* (make-array 4096 :element-type '(signed-byte 16) :initial-element 0))
 
 (defun snd-rate (code)
@@ -52,7 +56,8 @@
         (aref *snd-bits* slot) bits
         (aref *snd-win* slot) 0
         (aref *snd-wend* slot) n
-        (aref *snd-loops* slot) 1)
+        (aref *snd-loops* slot) 1
+        (aref *snd-ecount* slot) 0)
   (+ slot 1))
 
 (defun sound-play-mp3 (s ea)
@@ -138,7 +143,11 @@
     (when (/= (logand info 1) 0) (setq in (le32 p) p (+ p 4)))
     (when (/= (logand info 2) 0) (setq out (le32 p) p (+ p 4)))
     (when (/= (logand info 4) 0) (setq loops (le16 p) p (+ p 2)))
-    ;; the envelope records follow, and are not mixed yet
+    (let ((en 0) (npts 0))
+      (declare (type u32 en npts))
+      (when (/= (logand info 8) 0)
+        (setq npts (mem-read 8 p) p (+ p 1))
+        (when (> npts 8) (setq npts 8)))
     (if (= (logand (ash info -4) 3) 2)
         (sound-stop-all)
         (let ((s (dict-find id)))
@@ -146,9 +155,44 @@
           (when (< s #xFFFFFFFF)
             (let ((c (sound-play s)))
               (declare (type u32 c))
-              (when (/= c 0) (sound-window (- c 1) in out loops)))))))
-  nil)
-
+              (when (/= c 0)
+                (sound-window (- c 1) in out loops)
+                (setq en (- c 1))
+                (setf (aref *snd-ecount* en) npts)
+                (dotimes (i npts)
+                  (setf (aref *env-pos* (+ (* en 8) i)) (le32 p)
+                        (aref *env-l* (+ (* en 8) i)) (le16 (+ p 4))
+                        (aref *env-r* (+ (* en 8) i)) (le16 (+ p 6)))
+                  (setq p (+ p 8)))))))))
+  nil))
+(defun snd-gain (c frame side)
+  "the envelope gain of channel C at source frame FRAME, side SIDE (32768 is 1.0)"
+  (declare (type u32 c frame side))
+  (let ((n (aref *snd-ecount* c)))
+    (declare (type u32 n))
+    (when (= n 0) (return-from snd-gain 32768))
+    (let ((base (* c 8)))
+      (declare (type u32 base))
+      (let ((k 0) (k1 0))
+        (declare (type u32 k k1))
+        (loop (when (>= k (- n 1)) (return))
+              (when (< frame (aref *env-pos* (+ base (+ k 1)))) (return))
+              (setq k (+ k 1)))
+        (setq k1 (if (>= (+ k 1) n) k (+ k 1)))
+        (let ((p0 (aref *env-pos* (+ base k)))
+              (p1 (aref *env-pos* (+ base k1)))
+              (g0 (if (= side 0) (aref *env-l* (+ base k)) (aref *env-r* (+ base k))))
+              (g1 (if (= side 0) (aref *env-l* (+ base k1)) (aref *env-r* (+ base k1)))))
+          (declare (type u32 p0 p1 g0 g1))
+          (if (or (<= frame p0) (<= p1 p0))
+              g0
+              (let ((o (- frame p0))
+                    (d (- (sext 32 g1) (sext 32 g0)))
+                    (f (- p1 p0)))
+                (declare (type u32 o f) (type s32 d))
+                (let ((g (+ (sext 32 g0) (floor (* d (wrap 32 o)) f))))
+                  (declare (type s32 g))
+                  (if (< g 0) 0 (if (> g 65535) 65535 (wrap 32 g)))))))))))
 (defun snd-frame (c frame side)
   "the sample of channel C at FRAME, SIDE 0 left or 1 right -> s32"
   (declare (type u32 c frame side))
@@ -160,7 +204,10 @@
       (declare (type u32 col))
       (let ((o (+ ea (* (+ (* frame nch) col) (ash bits -3)))))
         (declare (type u32 o))
-        (if (= bits 16) (sext 16 (le16 o)) (sext 8 (mem-read 8 o)))))))
+        (let ((smp (if (= bits 16) (sext 16 (le16 o)) (sext 8 (mem-read 8 o))))
+              (g (s32of (snd-gain c frame side))))
+          (declare (type s32 smp g))
+          (ash (* smp g) -15))))))
 
 (defun sound-mix (frames)
   "mix FRAMES stereo frames of the playing sounds into *SND-OUT* -> frames"

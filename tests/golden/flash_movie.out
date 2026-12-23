@@ -1,8 +1,8 @@
 adpcm code 2 sample 1000 index 10
 adpcm seq 1006 1037 969 959 968 1025
-swf: v9 FWS frames 2 fps 24 tags 40 AVM1
+swf: v9 FWS frames 2 fps 24 tags 42 AVM1
 flash: stage 100x100 frames 2
-stage 100x100 chars 14
+stage 100x100 chars 15
 true
 key down
 key down
@@ -25,7 +25,8 @@ picture 100x100 hash 02FACF5E2594A790 at 25,25 FF0000FF at 0,0 FFFF0000 red 1826
 over
 press
 release
-sound2 -2397 -2397 -2315 -2315 -2225 -2225 -2026 -2026
+sound4 1000 500 -800 -600 1199 1399 -800 -1600
+sound2 -1413 -1413 -1274 -1274 -1132 -1132 -986 -986
 movie 0 frame 2 entries 0
 movie 1 frame 1 entries 0
 picture 100x100 hash 02FB0407FD04FBF8 at 25,25 FFFFFFFF at 0,0 FFFFFFFF red 0 blue 0 at 30,30 FFFFFFFF bfill FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF mask FFFFFFFFFFFFFFFF gfill FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF bmp FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF

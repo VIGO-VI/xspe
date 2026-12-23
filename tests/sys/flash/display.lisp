@@ -247,6 +247,13 @@
            ;; an ADPCM sound: 44 kHz mono, six 4-bit samples
            (snda (tsw-tag 14 (append (tsw-u16 22) (list #x1E) (tsw-u32 6)
                                     '(128 250 10 23 248 3))))
+           ;; a PCM sound enveloped from (0: left 1.0, right 0.5) to (5: 0, 1.0)
+           (snd24 (tsw-tag 14 (append (tsw-u16 23) (list #x0E) (tsw-u32 6)
+                                     (tsw-u16 1000) (tsw-u16 -1000) (tsw-u16 2000)
+                                     (tsw-u16 -2000) (tsw-u16 1000) (tsw-u16 -1000))))
+           (snde (tsw-tag 15 (append (tsw-u16 23) (list 8) (list 2)
+                                    (tsw-u32 0) (tsw-u16 32768) (tsw-u16 16384)
+                                    (tsw-u32 5) (tsw-u16 0) (tsw-u16 32768))))
            ;; an MP3 sound: two frames of the media test's tone, 48 kHz stereo
            (snd2 (tsw-tag 14 (append (tsw-u16 21) (list #x2E) (tsw-u32 0) (tsw-u16 0) *tone-mp3*)))
            (startsnd2 (tsw-tag 15 (append (tsw-u16 21) (list 0))))
@@ -290,7 +297,7 @@
            (tags (append snd startsnd snda act
                          shape place1 sprite place2 bmp place3 font txt place4 bmshape place5
                          gshape place6 mshape ssprite place7 cshape place8 btn place9 place10
-                         show snd2 startsnd2
+                         show snd24 snde snd2 startsnd2
                          remove1 remove2 remove3 remove4 remove5 remove6 remove7 remove8
                          remove9 remove10 show (tsw-tag 0 nil)))
            (body (append (tsw-rect 0 2000 0 2000) (tsw-u16 (ash 24 8)) (tsw-u16 2) tags))
@@ -417,6 +424,12 @@
     (flash-pointer-up)
     (movie-run)
     ;; past the encoder's silent lead-in
+    ;; the enveloped sound, while the MP3 is still in its lead-in
+    (sound-mix 8)
+    (host-write-string "sound4")
+    (dotimes (i 8)
+      (host-write-string " ") (host-write-dec (aref *snd-out* i)))
+    (host-newline)
     (sound-mix 1500)
     (host-write-string "sound2")
     (dotimes (i 4)

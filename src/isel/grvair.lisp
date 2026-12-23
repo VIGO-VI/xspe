@@ -8,8 +8,10 @@
 ;;;; core's (src/core/grvssa.lisp); this file is what they write with, and AIR's inputs, outputs, memory and textures.
 ;;;;
 ;;;; Three ways in, each -> the library's bytes in (ISA.AIR:AIR-SHADER-MTLB-BYTES *GA-SH*), or 0 (*GRVAIR-WHY*):
-;;;;   GRVAIR-COMPILE-IFACE    a vertex or fragment stage by its SHADE-IFACE. Banks at buffers 16 and 17, the guest's
-;;;;                           data (storage binding 2) at buffer 30, texture and sampler U at U (a vertex's 16-19 at 0-3)
+;;;;   GRVAIR-COMPILE-IFACE    a stage by its SHADE-IFACE. Banks at buffers 16 and 17, the guest's data (storage binding
+;;;;                           0 or 2, one of them) at buffer 30, texture and sampler U at U (a vertex's 16-19 at 0-3).
+;;;;                           A compute stage as GRVAIR-COMPILE, with textures, storage image I at texture 20 + I and
+;;;;                           :LDS-DWORDS of threadgroup memory; the dispatch gives the group's size
 ;;;;   GRVAIR-COMPILE-HARNESS  the same graph as a kernel over a buffer of 64 vec4s an invocation: inputs 0-31, outputs
 ;;;;                           32-62, 63 the kill; the interface's banks as the stage has them (tests/isel/airgpurun.m)
 ;;;;   GRVAIR-COMPILE          a compute graph: storage binding B at buffer B, the parameters at buffer 16
@@ -88,7 +90,8 @@
          (type (simple-array u32 (128)) *ga-out*)
          (type (simple-array u32 (16)) *ga-buf*)
          (type u32 *grvair-why* *grvair-why-kind* *ga-mode* *ga-float* *ga-approx* *ga-slot-n* *ga-params* *ga-tid*
-               *ga-buf-used* *ga-buf-stored* *ga-ids-used* *ga-params-used*))
+               *ga-buf-used* *ga-buf-stored* *ga-ids-used* *ga-params-used* *ga-lds-dwords* *ga-img-load* *ga-img-store*)
+         (type (simple-array u32 (8)) *ga-img*))
 (defvar *ga-sh* (isa.air:make-air-shader))
 (defvar *ga-iface* (make-shade-iface) "a stage's: its caller's, copied")
 (defvar *ga-id* (make-array 65536 :element-type 'u32 :initial-element +ga-unset+))
@@ -101,9 +104,13 @@
 (defparameter *grvair-why-kind* 0)
 (defparameter *ga-mode* 0)
 (defparameter *ga-float* 0) (defparameter *ga-approx* 0) (defparameter *ga-slot-n* 0)
-(defparameter *ga-params* 0) (defparameter *ga-tid* 0)
+(defparameter *ga-params* 0) (defparameter *ga-tid* 0 "the harness's invocation, or a kernel's group id (its local id next)")
 (defparameter *ga-buf-used* 0) (defparameter *ga-buf-stored* 0) (defparameter *ga-ids-used* 0)
 (defparameter *ga-params-used* 0)
+(defparameter *ga-lds-dwords* 0 "a kernel's threadgroup memory in dwords")
+(defparameter *ga-img-load* 0 "the storage images a kernel reads, a bit each")
+(defparameter *ga-img-store* 0 "... and those it writes")
+(defvar *ga-img* (make-array 8 :element-type 'u32 :initial-element 0) "a storage image's parameter")
 
 (defun ga-refuse (why kind)
   (declare (type u32 why kind))
@@ -171,18 +178,36 @@
   nil)
 
 (defun ga-thread-id (x local)
-  "component IMM of the work group's id, or of the invocation's in it (LOCAL 1): a group is 2^*GRV-GROUP-LOG2* by 1 by 1"
+  "component IMM of the work group's id, or of the invocation's in it (LOCAL 1)"
   (declare (type u32 x local))
-  (let ((c (grv-imm-of x)))
-    (declare (type u32 c))
-    (cond ((and (= local 1) (/= c 0)) (setf (aref *ga-id* x) (ga-k32 0)))
-          ((>= c 2) (ga-refuse 2 (aref *grv-kind* x)))       ; the grid's position is AIR's uint2
-          (t (let ((v (isa.air::ais-extractelt *ga-sh* isa.air::+aty-i32+ *ga-tid* (ga-k32 c))))
-               (declare (type u32 v))
-               (setf (aref *ga-id* x)
-                     (cond ((= c 1) v)
-                           ((= local 1) (ga-bin "and" :u32 v (ga-k32 (- (ash 1 *grv-group-log2*) 1))))
-                           (t (ga-bin "lshr" :u32 v (ga-k32 *grv-group-log2*)))))))))
+  (setf (aref *ga-id* x)
+        (isa.air::ais-extractelt *ga-sh* isa.air::+aty-i32+ (+ *ga-tid* local) (ga-k32 (min 2 (grv-imm-of x)))))
+  nil)
+
+(defun ga-lds-ptr (a)
+  "the pointer to the threadgroup memory's dword at byte address A, the last one for an address past it"
+  (declare (type u32 a))
+  (let ((dw (ga-bin "lshr" :u32 a (ga-k32 2))) (last (ga-k32 (- *ga-lds-dwords* 1))))
+    (declare (type u32 dw last))
+    (isa.air::ais-lds-ptr *ga-sh* (ga-sel :u32 (ga-cmp "icmp.ult" dw last) dw last))))
+
+(defun ga-image (x)
+  "image-load4 X, its texel, or image-store4 X: storage image IMM & 255 at the texel of operands 1 and 2"
+  (declare (type u32 x))
+  (let* ((sh *ga-sh*) (slot (logand (grv-imm-of x) 7)) (img (aref *ga-img* slot))
+         (rw (if (logbitp slot (logand *ga-img-load* *ga-img-store*)) 1 0))
+         (at (isa.air::ais-insertelt sh isa.air::+aty-v2i32+ (isa.air::ais-undef sh isa.air::+aty-v2i32+)
+                                     (ga-val (grv-arg-of x 1)) (ga-k32 0)))
+         (at (isa.air::ais-insertelt sh isa.air::+aty-v2i32+ at (ga-val (grv-arg-of x 2)) (ga-k32 1))))
+    (declare (type u32 slot img rw at))
+    (setq *ga-float* 1)
+    (if (= (aref *grv-kind* x) (grv-kind "image-load4"))
+        (setf (aref *ga-id* x) (isa.air::ais-image-load sh img at (if (= rw 1) 3 1)))
+        (let ((v (isa.air::ais-undef sh isa.air::+aty-v4f32+)))
+          (declare (type u32 v))
+          (dotimes (c 4)
+            (setq v (isa.air::ais-insertelt sh isa.air::+aty-v4f32+ v (ga-f32 (ga-val (grv-arg-of x (+ 3 c)))) (ga-k32 c))))
+          (isa.air::ais-image-store sh img at v (if (= rw 1) 3 2)))))
   nil)
 
 ;;; ---- a stage's inputs, outputs, kill and textures ----------------------------------------------------
@@ -202,6 +227,7 @@
                       ;; 1.0 or -1.0 in every component
                       ((= (aref (sif-in-kind *ga-iface*) slot) (gfx-code shade-slot front-facing))
                        (ga-sel :u32 v (ga-k32 (fconst :f32 1.0)) (ga-k32 (fconst :f32 -1.0))))
+                      ((= (aref (sif-in-kind *ga-iface*) slot) (gfx-code shade-slot vertex-id)) v)
                       ;; x, y, 0, 1
                       ((and (= (aref (sif-in-kind *ga-iface*) slot) (gfx-code shade-slot point-coord)) (>= (logand imm 3) 2))
                        (ga-k32 (if (logtest imm 1) (fconst :f32 1.0) 0)))
@@ -264,8 +290,8 @@
       (when (and (logtest flags +shade-sample-project+) (= cube 0))
         (macrolet ((over-q (v) `(isa.air:ais-fop sh isa.air::+aty-f32+ ,(isa.air::air-op-code "fdiv") ,v q)))
           (setq s (over-q s) tt (over-q tt) r (over-q r))))
-      ;; a vertex has no derivatives: the level is the operand, or 0
-      (when (= (isa.air::ash-stage sh) isa.air:+mtlb-func-vertex+)
+      ;; a vertex and a kernel have no derivatives: the level is the operand, or 0
+      (when (/= (isa.air::ash-stage sh) isa.air:+mtlb-func-fragment+)
         (when (<= lod (gfx-code shade-lod bias)) (setq lod (gfx-code shade-lod explicit))))
       (macrolet ((coords (i)
                    `(if (= lod (gfx-code shade-lod gradient))
@@ -304,8 +330,8 @@
              (("out")
               (let* ((g (grv-arg-of x 0)) (gk (aref *grv-kind* g)))
                 (declare (type u32 g gk))
-                ;; atomics are refused in ga-scan-node, so only sample tuples produce OUT values here
-                (when (= gk (grv-kind "sample"))
+                ;; atomics are refused in ga-scan-node, so only texels' tuples produce OUT values here
+                (when (or (= gk (grv-kind "sample")) (= gk (grv-kind "image-load4")))
                   (setf (aref *ga-id* x)
                         (ga-bits (isa.air::ais-extractelt *ga-sh* isa.air::+aty-f32+ (ga-val g)
                                                           (ga-k32 (logand (grv-imm-of x) 3))))))))
@@ -323,7 +349,14 @@
              (("load") (setf (aref *ga-id* x)
                              (isa.air::ais-load *ga-sh* isa.air::+aty-i32+ (ga-mem-ptr x (ga-val (grv-arg-of x 1))) 4)))
              (("store") (isa.air::ais-store *ga-sh* (ga-mem-ptr x (ga-val (grv-arg-of x 1))) (ga-val (grv-arg-of x 2)) 4))
-             (("barrier") (isa.air:ais-barrier *ga-sh* 0 1 5))
+             ;; the group's: device memory, the group's own (2) and the storage images' (4) where it has them
+             (("barrier") (isa.air:ais-barrier *ga-sh* 0 (logior 1 (if (> *ga-lds-dwords* 0) 2 0)
+                                                                 (if (/= 0 (logior *ga-img-load* *ga-img-store*)) 4 0))
+                                               5))
+             (("lds-load") (setf (aref *ga-id* x) (isa.air::ais-load *ga-sh* isa.air::+aty-i32+
+                                                                     (ga-lds-ptr (ga-val (grv-arg-of x 1))) 4)))
+             (("lds-store") (isa.air::ais-store *ga-sh* (ga-lds-ptr (ga-val (grv-arg-of x 1))) (ga-val (grv-arg-of x 2)) 4))
+             (("image-load4" "image-store4") (ga-image x))
              (("input") (ga-input x))
              (("output") (ga-output x))
              (("cbank") (ga-cbank x))
@@ -373,8 +406,24 @@
           ((or (= k (grv-kind "group-id")) (= k (grv-kind "local-id")))
            (if (= mode +ga-stage-compute+) (setq *ga-ids-used* 1) (ga-refuse 2 k)))
           ((= k (grv-kind "barrier")) (when (/= mode +ga-stage-compute+) (ga-refuse 2 k)))
+          ((or (= k (grv-kind "lds-load")) (= k (grv-kind "lds-store")))
+           (cond ((/= mode +ga-stage-compute+) (ga-refuse 2 k)) ((= *ga-lds-dwords* 0) (ga-refuse 3 0))))
+          ((or (= k (grv-kind "image-load4")) (= k (grv-kind "image-store4")))
+           (let ((slot (logand imm #xFF)))
+             (declare (type u32 slot))
+             (cond ((/= mode +ga-stage-compute+) (ga-refuse 2 k))
+                   ((>= slot 8) (ga-refuse 3 slot))
+                   (t (if (= k (grv-kind "image-load4"))
+                          (setq *ga-img-load* (logior *ga-img-load* (ash 1 slot)))
+                          (setq *ga-img-store* (logior *ga-img-store* (ash 1 slot))))
+                      ;; RGBA8Snorm is in neither of Metal's tiers of textures a kernel both reads and writes
+                      (when (and (= (ash imm -8) 5) (logbitp slot (logand *ga-img-load* *ga-img-store*)))
+                        (ga-refuse 2 k))))))
           ((or (= k (grv-kind "load")) (= k (grv-kind "store")) (= (grv-p-atomic-kind-p k) 1))
-           (if (or (>= imm 16) (and (/= mode +ga-stage-compute+) (/= imm 2)))
+           ;; a graphics stage has one data buffer, the harness its own at 0
+           (if (or (>= imm 16) (and (/= mode +ga-stage-compute+) (/= imm 2)
+                                    (or (/= imm 0) (= mode +ga-stage-harness+) (logbitp 2 *ga-buf-used*)))
+                   (and (= mode +ga-stage-graphics+) (= imm 2) (logbitp 0 *ga-buf-used*)))
                (ga-refuse 3 imm)
                (progn (setq *ga-buf-used* (logior *ga-buf-used* (ash 1 imm)))
                       (when (/= k (grv-kind "load"))
@@ -383,10 +432,10 @@
            (let ((unit (logand imm #xFF)) (dim (logand (ash imm -8) 15)) (lod (logand (ash imm -12) 15))
                  (flags (logand (ash imm -16) #xFF)) (what (logand (ash imm -24) 7)))
              (declare (type u32 unit dim lod flags what))
-             (cond ((>= unit (if (= frag 1) isa.air::+air-param-bank-base+ 20)) (ga-refuse 3 unit))
-                   ;; no kernel samples; a 1D texture, an array, a volume compared, a fetch, a gather and a query have no
-                   ;; form here, nor has a cube addressed in texels
-                   ((or (/= mode +ga-stage-graphics+) (/= what 0) (> lod (gfx-code shade-lod gradient))
+             (cond ((>= unit (if (= (sif-stage f) (gfx-code shade-stage vertex)) 20 isa.air::+air-param-bank-base+)) (ga-refuse 3 unit))
+                   ;; the harness has no textures; a 1D texture, an array, a volume compared, a fetch, a gather and a query
+                   ;; have no form here, nor has a cube addressed in texels
+                   ((or (= mode +ga-stage-harness+) (/= what 0) (> lod (gfx-code shade-lod gradient))
                         (= dim (gfx-code shade-dim dim-1d))
                         (and (= dim (gfx-code shade-dim dim-3d)) (logtest flags +shade-sample-shadow+))
                         (and (= dim (gfx-code shade-dim dim-cube)) (logtest flags +shade-sample-texels+))
@@ -404,7 +453,8 @@
   "the function's parameters by what the graph asks, then the slots in the entry block"
   (let ((sh *ga-sh*) (f *ga-iface*))
     (shade-iface-clear-use f)
-    (setq *ga-float* 0 *ga-approx* 0 *ga-slot-n* 0 *ga-buf-used* 0 *ga-buf-stored* 0 *ga-ids-used* 0 *ga-params-used* 0)
+    (setq *ga-float* 0 *ga-approx* 0 *ga-slot-n* 0 *ga-buf-used* 0 *ga-buf-stored* 0 *ga-ids-used* 0 *ga-params-used* 0
+          *ga-img-load* 0 *ga-img-store* 0)
     (dotimes (x *grv-n*) (setf (aref *ga-id* x) +ga-unset+ (aref *ga-slot-base* x) +ga-unset+))
     (ga-do-live (x) (ga-scan-node x))
     (when (/= *grvair-why* 0) (return-from ga-begin nil))
@@ -426,8 +476,23 @@
                         (if (= *ga-mode* +ga-stage-compute+) b isa.air:+air-data-buffer-slot+)))))
       (when (= *ga-params-used* 1)
         (setq *ga-params* (buffer isa.air::+ap-buf-dev-ro+ isa.air::+air-param-bank-base+))))
-    (when (= *ga-ids-used* 1)
-      (setq *ga-tid* (isa.air::ais-add-param sh isa.air::+ap-tid+ isa.air::+aty-v2i32+ 0 0)))
+    (when (= *ga-mode* +ga-stage-compute+)
+      (setf (isa.air::ash-lds-n sh) *ga-lds-dwords*)
+      (when (> *ga-lds-dwords* 0) (isa.air::ais-use-type sh isa.air::+aty-ptr-i32-tg+))
+      (dotimes (u isa.air::+air-param-bank-base+)
+        (when (logbitp u (sif-sampler-used f)) (isa.air::ais-add-texture sh f u u)))
+      (dotimes (i 8)
+        (when (logbitp i (logior *ga-img-load* *ga-img-store*))
+          (setf (aref *ga-img* i)
+                (isa.air::ais-add-param sh (cond ((not (logbitp i *ga-img-store*)) isa.air::+ap-image-ro+)
+                                                 ((logbitp i *ga-img-load*) isa.air::+ap-image-rw+)
+                                                 (t isa.air::+ap-image-wo+))
+                                        isa.air::+aty-ptr-i32-dev+ (+ isa.air::+air-storage-image-slot+ i) 0))))
+      (when (= *ga-ids-used* 1)
+        (let ((v3 (isa.air::ais-use-type sh isa.air::+aty-v3i32+)))
+          (declare (type u32 v3))
+          (setq *ga-tid* (isa.air::ais-add-param sh isa.air::+ap-group-id+ v3 0 0))
+          (isa.air::ais-add-param sh isa.air::+ap-local-id+ v3 0 0))))
     (dotimes (i 128)
       (setf (aref *ga-out* i) +ga-unset+)
       ;; a word no path writes is 0
@@ -472,11 +537,13 @@
     (when (= n 0) (ga-refuse 4 0))
     n))
 
-(defun grvair-compile-iface (f)
-  "the active graph as the vertex or fragment stage of SHADE-IFACE F, what it uses marked in F -> bytes, or 0"
-  (declare (type shade-iface f))
+(defun grvair-compile-iface (f &key (lds-dwords 0))
+  "the active graph as the stage of SHADE-IFACE F, what it uses marked in F -> bytes, or 0"
+  (declare (type shade-iface f) (type u32 lds-dwords))
   (shade-iface-copy *ga-iface* f)
-  (let ((n (grvair-compile-mode +ga-stage-graphics+)))
+  (setq *ga-lds-dwords* lds-dwords)
+  (let ((n (grvair-compile-mode (if (= (sif-stage f) (gfx-code shade-stage compute)) +ga-stage-compute+
+                                    +ga-stage-graphics+))))
     (declare (type u32 n))
     (shade-iface-copy f *ga-iface*)
     n))
@@ -488,6 +555,8 @@
   (grvair-compile-mode +ga-stage-harness+))
 
 (defun grvair-compile () "the active compute graph -> bytes, or 0"
+  (shade-iface-reset *ga-iface* (gfx-code shade-stage compute))
+  (setq *ga-lds-dwords* 0)
   (grvair-compile-mode +ga-stage-compute+))
 
 (eval-when (:compile-toplevel :load-toplevel :execute)

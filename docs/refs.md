@@ -883,7 +883,12 @@ they belong to.
   preserves NaNs, infinities, signed zeros, and non-contracted
   `a * b + c`, while `f32` subnormals flush to zero even when
   `air.compile.denorms_disable` is omitted and `f16` subnormals are
-  preserved (`src/isa/air/`).
+  preserved. The forms of a kernel's storage
+  textures (`air.read_texture_2d`, `air.write_texture_2d`,
+  `air.fence_texture_2d` and their access numbers), of a threadgroup
+  array and of the group and local id parameters are those of the
+  system's run-time compiler (macOS `27.2`, `newLibraryWithSource`), read
+  with `llvm-dis` from the `MTLBinaryArchive` it writes (`src/isa/air/`).
 - **[LLVMBC]** LLVM Project. *LLVM Bitcode File Format*
   (https://llvm.org/docs/BitCodeFormat.html, cross-checked against
   Homebrew LLVM `23.1.6` `llvm-bcanalyzer` and Apple `metalfe-32023.922.4`

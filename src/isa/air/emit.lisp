@@ -75,11 +75,11 @@
   nil)
 
 (defun ab-encode-svbr (x)
-  "Encode signed integer X as LLVM bitcode unsigned VBR (LSB is sign)."
+  "Encode signed integer X as LLVM bitcode unsigned VBR (LSB is sign); the least s64 is 1, as LLVM reads it."
   (declare (type s64 x))
   (if (>= x 0)
       (ash x 1)
-      (logior (ash (- x) 1) 1)))
+      (logior (wrap 64 (ash (- (wrap 64 x)) 1)) 1)))
 
 (defun ab-align32 (bc)
   "Pad bitstream to the next 32-bit word boundary with zero bits."

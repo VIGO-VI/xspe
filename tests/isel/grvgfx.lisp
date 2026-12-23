@@ -116,6 +116,56 @@
 (shade-iface-reset *gavg-iface* (gfx-code shade-stage compute))
 (gavg-report "compute" (grvair-compile))
 
+;;; ---- a compute kernel by its interface: threadgroup memory, storage images and a texture ------------------
+
+(defun gavg-kernel (fmt)
+  "a kernel that writes and reads threadgroup memory, samples unit 1, reads image 0 and writes image 1, or image 0
+   itself where FMT is not 0, that format's"
+  (grv-reset)
+  (let* ((s (gag "state0" :imm 0))
+         (lx (gag "local-id" :imm 0)) (ly (gag "local-id" :imm 1)) (gz (gag "group-id" :imm 2))
+         (at (gag "shl" (gag "add" lx (gag "shl" ly (gagk 2))) (gagk 2))))
+    (setq s (gag "lds-store" s at gz))
+    (grv-stage 0 s)
+    (setq s (grv-out (grv-barrier 1) 0 +grv-state+))
+    (let* ((v (gag "lds-load" s (gag "xor" at (gagk 4))))
+           (u (gag "u2f" lx))
+           (ld (grv-node (grv-kind "image-load4") +grv-tuple+ (logior 0 (ash (max fmt 1) 8)) s lx ly 3))
+           (si (progn (grv-stage 0 u) (grv-stage 1 u) (grv-stage 2 u) (grv-stage 3 u)
+                      (grv-sample 1 (gfx-code shade-dim dim-2d) (gfx-code shade-lod implicit) 0 4))))
+      (grv-stage 0 s) (grv-stage 1 lx) (grv-stage 2 ly)
+      (dotimes (c 4) (grv-stage (+ 3 c) (gag "fadd" (grv-out ld c +grv-u32+) (grv-out si c +grv-u32+))))
+      (setq s (grv-make-n (grv-kind "image-store4") +grv-state+ (logior (if (= fmt 0) 1 0) (ash (max fmt 1) 8)) 7))
+      (grv-root (gag "store" s at v :imm 0)))))
+
+(gavg-iface (gfx-code shade-stage compute))
+(gavg-kernel 0)
+(gavg-report "compute-images" (grvair-compile-iface *gavg-iface* :lds-dwords 64))
+(gavg-iface (gfx-code shade-stage compute))
+(gavg-kernel 4)
+(gavg-report "compute-image-rw" (grvair-compile-iface *gavg-iface* :lds-dwords 64))
+;; Metal has no read_write texture of RGBA8Snorm, and a kernel without threadgroup memory cannot use it
+(gavg-iface (gfx-code shade-stage compute))
+(gavg-kernel 5)
+(gavg-report "refused-snorm-rw" (grvair-compile-iface *gavg-iface* :lds-dwords 64))
+(gavg-iface (gfx-code shade-stage compute))
+(gavg-kernel 0)
+(gavg-report "refused-lds" (grvair-compile-iface *gavg-iface*))
+
+;;; ---- a vertex stage that fetches its own data: the vertex's id and the data buffer ------------------------
+
+(let ((f (gavg-iface (gfx-code shade-stage vertex))))
+  (shade-iface-input f 31 (gfx-code shade-slot vertex-id) 0 0)
+  (shade-iface-output f 0 (gfx-code shade-slot position) 0))
+(defun gavg-fetch (both)
+  (grv-reset)
+  (let* ((s (gag "state0" :imm 0)) (at (gag "shl" (gag "input" :imm 124) (gagk 2))) (v (gag "load" s at :imm 0)))
+    (grv-root (gag "output" s (if both (gag "add" v (gag "load" s at :imm 2)) v) :imm 0))))
+(gavg-fetch nil)
+(gavg-report "vertex-fetch" (grvair-compile-iface *gavg-iface*))
+(gavg-fetch t)
+(gavg-report "refused-two-buffers" (grvair-compile-iface *gavg-iface*))
+
 ;;; ---- a refusal: an input in a compute stage ------------------------------------------------------------
 
 (grv-reset)

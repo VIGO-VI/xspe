@@ -283,15 +283,15 @@ cmake -B build "-DXSPE_BE_CC=clang;--target=powerpc64-linux-musl;--sysroot=<root
   RADV, 3/4/5 for BC1/BC2/BC3 on NVIDIA RTX 4090). The run prints how many it took; its golden holds the exact texels,
   so `ACCEPT` is refused there.
 * **AIR and Metal** (`air_val`, `isel_airval`, `isel_airgpu`, `isel_grvair`, `isel_grvair_gpu`,
-  `isel_grvgfx`, `isel_grvval`): the shared AIR validation harness and differential compute runner, and grv's AIR
+  `isel_grvgfx`, `isel_grvval`, `isel_gcnair_gpu`, `isel_gcnair_val`): the shared AIR validation harness and differential compute runner, and grv's AIR
   back end (`src/isel/grvair.lisp`), whose plans `grvrules.lisp` proves at build time. Generators print emitted
   `.metallib`, case and input
   files as `#xspe-file` lines on every platform. Offline `val.cmake` checks the MTLB header,
   wrapper and metadata with `metal-readobj` or `metal-objdump` when one is found, and with
   `llvm-dis` when it and Python for inner bitcode extraction are found. On Apple with
-  `XSPE_WITH_METAL=ON`, `air_val`, `isel_airval`, `isel_grvval` and `isel_rsxair_val` load the
+  `XSPE_WITH_METAL=ON`, `air_val`, `isel_airval`, `isel_grvval`, `isel_gcnair_val` and `isel_rsxair_val` load the
   libraries, check their entry-point types and compile each function into a pipeline (loading alone
-  does not reach the GPU's compiler), and `isel_airgpu`, `isel_grvair_gpu` and `isel_rsxair_gpu` run
+  does not reach the GPU's compiler), and `isel_airgpu`, `isel_grvair_gpu`, `isel_gcnair_gpu` and `isel_rsxair_gpu` run
   the compute cases, all on the Metal device under `MTL_DEBUG_LAYER=1`.
   Elsewhere the offline checks still run.
 * **Input** (`hid_win32_rawinput`, `hid_win32_xinput`, `hid_win32_xinput_dll` on Windows): tests Win32 rawinput

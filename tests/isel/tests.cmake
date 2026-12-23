@@ -2046,6 +2046,35 @@ set_tests_properties(isel_grvair_gpu PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: "
 if(isel_airval_live)
     set_tests_properties(isel_grvair_gpu PROPERTIES RUN_SERIAL TRUE)
 endif()
+# GCN -> core:grv -> AIR (src/isel/amdgrv.lisp + src/isel/grvair.lisp). isel_gcnair_gpu: every ALU opcode on the Metal
+# device against tests/isa/gcn/vectors.lisp's values; isel_gcnair_val: the stages of the PS4's compute test
+# (tests/sys/ps4/csprog.lisp), checked offline and loaded by Metal
+set(gcnair_isel ${PROJECT_SOURCE_DIR}/src/lib/amdsrc.lisp ${XSPE_GCN} ${XSPE_ISEL_GCNGRV} ${CMAKE_CURRENT_LIST_DIR}/airgpu_util.lisp)
+add_test(NAME isel_gcnair_gpu
+    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches}
+        -DCTIL_OPTS=@${xspe_ctil_optdir}/isel_gcnair_gpu.rsp ${XSPE_CC_ARG}
+        "-DINPUT=${grvair_lisp};${gcnair_isel};${PROJECT_SOURCE_DIR}/tests/isa/gcn/vectors.lisp;${CMAKE_CURRENT_LIST_DIR}/gcnword.lisp;${CMAKE_CURRENT_LIST_DIR}/gcnair.lisp"
+        -DTESTSRC=${CMAKE_CURRENT_LIST_DIR}/airgpurun.m
+        -DLIVE=${isel_airval_live}
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/isel_gcnair_gpu
+        -P ${CMAKE_CURRENT_LIST_DIR}/airgpu.cmake)
+set(ps4_test_dir ${PROJECT_SOURCE_DIR}/tests/sys/ps4)
+add_test(NAME isel_gcnair_val
+    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches}
+        -DCTIL_OPTS=@${xspe_ctil_optdir}/isel_gcnair_val.rsp ${XSPE_CC_ARG}
+        "-DLISP=${grvair_lisp};${gcnair_isel};${XSPE_LIB};${XSPE_PM4};${ps4_test_dir}/stub.lisp;${ps4_test_dir}/asm.lisp;${ps4_test_dir}/csprog.lisp"
+        -DGEN=${CMAKE_CURRENT_LIST_DIR}/gcnval.lisp -DMODULES=@modules
+        -DLISTING=${XSPE_GOLDEN_DIR}/isel_gcnair_val.out -DACCEPT=${XSPE_ACCEPT}
+        -DBIN=${PROJECT_BINARY_DIR} -DSRC=${PROJECT_SOURCE_DIR}
+        -DTESTSRC=${PROJECT_SOURCE_DIR}/tests/isa/air/airval.m
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/isel_gcnair_val
+        -DLIVE=${isel_airval_live} -DRUN_SPECS=ON "-DRUN_OK=air val ok"
+        -P ${PROJECT_SOURCE_DIR}/tests/isa/air/val.cmake)
+set_tests_properties(isel_gcnair_gpu isel_gcnair_val PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: ")
+set_tests_properties(isel_gcnair_val PROPERTIES LABELS golden)
+if(isel_airval_live)
+    set_tests_properties(isel_gcnair_gpu isel_gcnair_val PROPERTIES RUN_SERIAL TRUE)
+endif()
 # grv's AIR back end as a stage: a vertex, two fragment and a compute graph (isel_grvgfx), then the
 # same modules validated by the shared AIR validator, MTLB structure, metadata and live Metal load (isel_grvval)
 xspe_eval_test(isel_grvgfx ${grvair_lisp} ${CMAKE_CURRENT_LIST_DIR}/grvgfx.lisp)
@@ -2053,8 +2082,8 @@ add_test(NAME isel_grvval
     COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches}
         -DCTIL_OPTS=@${xspe_ctil_optdir}/isel_grvval.rsp ${XSPE_CC_ARG}
         "-DLISP=${grvair_lisp}" -DGEN=${CMAKE_CURRENT_LIST_DIR}/grvgfx.lisp
-        "-DMODULES=vertex=vs_main=vertex;fragment=fs_main=fragment;fragment-samples=fs_main=fragment;compute=cs_main=kernel"
-        "-DEXPECT=vertex=air\\.vertex,fragment=air\\.fragment,fragment-samples=air\\.sample_texture_cube_grad,compute=air\\.kernel"
+        "-DMODULES=vertex=vs_main=vertex;fragment=fs_main=fragment;fragment-samples=fs_main=fragment;compute=cs_main=kernel;compute-images=cs_main=kernel;compute-image-rw=cs_main=kernel;vertex-fetch=vs_main=vertex"
+        "-DEXPECT=vertex=air\\.vertex,fragment=air\\.fragment,fragment-samples=air\\.sample_texture_cube_grad,compute=air\\.kernel,compute-images=air\\.write_texture_2d,compute-image-rw=air\\.fence_texture_2d,vertex-fetch=air\\.vertex_id"
         -DTESTSRC=${PROJECT_SOURCE_DIR}/tests/isa/air/airval.m
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/isel_grvval
         -DLIVE=${isel_airval_live} -DRUN_SPECS=ON "-DRUN_OK=air val ok"

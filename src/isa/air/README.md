@@ -97,7 +97,7 @@ a fold candidate.
   records each library's bytes and hash, or its refusal, in `tests/golden/isel_grvair.out`.
   `isel_grvair_gpu` runs the same libraries on the Metal device against `grvrun.lisp`'s
   reference, bit for bit for every word that is not marked in the `.skip` file (an f32
-  subnormal reached). `isel_grvgfx` compiles a vertex, two fragment and a compute stage into
+  subnormal reached). `isel_grvgfx` compiles vertex, fragment and compute stages into
   `tests/golden/isel_grvgfx.out`, and `isel_grvval` gives those modules to the shared AIR
   validator (`val.cmake`).
 - `isel_rsxair_val`, `isel_rsxair_gpu` (tests/isel): the RSX programs of `isel_rsxspv_val` and
@@ -106,6 +106,11 @@ a fold candidate.
   operation, the six texture kinds with each level-of-detail form, coordinates in texels, two-sided
   colours by the front face, a point's size and the clip distances. The second runs 52 kernels of 64
   invocations against `VP-RUN` and `FP-RUN`.
+- `isel_gcnair_gpu`, `isel_gcnair_val` (tests/isel): GCN through `amdgrv.lisp` and `grvair.lisp`. The
+  first runs every ALU opcode the translator lowers on the device, on the operands of
+  `tests/isa/gcn/vectors.lisp` and against its values. The second gives the shared validator the stages of
+  the PS4's compute test (`tests/sys/ps4/csprog.lisp`): storage images, threadgroup memory and a barrier,
+  a vertex stage plain and as a rectangle list's, and a fragment stage that samples.
 - `air_math_strict` (macOS): executes emitted strict-IEEE AIR shaders
   on real Apple Silicon GPU hardware and asserts exact bit-for-bit
   results for NaN, Inf, signed zero, uncontracted `a * b + c`, `f32`

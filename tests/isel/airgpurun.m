@@ -97,7 +97,7 @@ static int run_case(NSString *dir, const char *name, uint32_t invocations, uint3
 	id<MTLCommandBuffer> cb = nil;
 	id<MTLComputeCommandEncoder> enc = nil;
 	NSError *err = nil;
-	uint32_t bad = 0, compared = 0, skipped_skip = 0, skipped_nonfinite = 0, g, k, c;
+	uint32_t bad = 0, compared = 0, skipped_skip = 0, skipped_nonfinite = 0, per_group, g, k, c;
 	const uint32_t *got, *wants, *skipw;
 	int rc = 1;
 
@@ -171,7 +171,10 @@ static int run_case(NSString *dir, const char *name, uint32_t invocations, uint3
 		[enc setBuffer:bu0 offset:0 atIndex:16];
 	if (use17 && nu1 > 0)
 		[enc setBuffer:bu1 offset:0 atIndex:17];
-	[enc dispatchThreadgroups:MTLSizeMake(1, 1, 1) threadsPerThreadgroup:MTLSizeMake(invocations, 1, 1)];
+	/* gpurun.c's groups, 64 invocations each; a case of another count is one group */
+	per_group = invocations % 64 == 0 ? 64 : invocations;
+	[enc dispatchThreadgroups:MTLSizeMake(invocations / per_group, 1, 1)
+	    threadsPerThreadgroup:MTLSizeMake(per_group, 1, 1)];
 	[enc endEncoding];
 	[cb commit];
 	[cb waitUntilCompleted];

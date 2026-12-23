@@ -40,6 +40,9 @@
 (defconstant +aty-v2f16+ 22)            ; a 32-bit vector of two f16 lanes (AIS-USE-V2F16)
 (defconstant +aty-v3i32+ 23)            ; a 3D sample's offset
 (defconstant +aty-clip+ 24)             ; [N x float], a vertex's clip distances (ASH-CLIP-N)
+(defconstant +aty-lds+ 25)              ; [N x i32], a kernel's threadgroup memory (ASH-LDS-N)
+(defconstant +aty-ptr-lds+ 26)          ; the pointer to it, in the threadgroup address space
+(defconstant +aty-ptr-i32-tg+ 27)       ; the pointer to one of its words
 (defvar *air-tex-struct-ty* +aty-struct-v4i32-i8+
   "The type index of { <4 x i32>, i8 }, set when ais-finish emits it.")
 (defvar *air-sample-struct-ty* +aty-struct-v4i32-i8+
@@ -51,6 +54,7 @@
 ;;; ---- Handle namespaces --------------------------------------------------------------------
 ;;;   0          : void / none
 ;;;   1..64      : function parameter (idx = h - 1)
+;;;   99         : the module's threadgroup memory (AIS-LDS-PTR)
 ;;;   100..867   : local constant     (idx = h - 100)
 ;;;   1000..9191 : SSA instruction    (idx = h - 1000)
 
@@ -58,7 +62,8 @@
 (defmacro ais-max-consts () 768)
 (defmacro ais-max-insts () 8192)
 (defmacro ais-max-bbs () 1024)
-(defmacro ais-max-externs () 73)
+(defconstant +ah-lds+ 99)
+(defmacro ais-max-externs () 76)
 
 ;; Param kinds
 (defconstant +ap-vertex-in+ 0)
@@ -84,6 +89,12 @@
 (defconstant +ap-texcube-shadow+ 17) ; the fragment's depthcube<float, sample>
 (defconstant +ap-front-facing+ 18)   ; the fragment's bool [[front_facing]]
 (defconstant +ap-point-coord+ 19)    ; the fragment's float2 [[point_coord]]
+(defconstant +ap-group-id+ 20)       ; the kernel's uint3 [[threadgroup_position_in_grid]]
+(defconstant +ap-local-id+ 21)       ; the kernel's uint3 [[thread_position_in_threadgroup]]
+;; a kernel's storage image, by how it uses it: texture2d<float, read>, <float, write>, <float, read_write>
+(defconstant +ap-image-ro+ 22)
+(defconstant +ap-image-wo+ 23)
+(defconstant +ap-image-rw+ 24)
 ;; The argument-table slots the constant banks occupy: 16 and 17, where the presenter binds them
 ;; (src/present/mtlframe.lisp). A texture unit below this base has a
 ;; slot of its own. A unit at or above it would take a bank's slot, so it is refused rather than bound
@@ -93,6 +104,9 @@
 ;; The USSE VLDST data buffer's argument-table slot: clear of vertex streams 0..15 and the constant
 ;; banks at 16 and 17 (src/isa/air/shade.lisp's +air-param-bank-base+).
 (defconstant +air-data-buffer-slot+ 30)
+
+;; A kernel's storage image I is texture argument 20 + I, clear of the sampled units 0..15.
+(defconstant +air-storage-image-slot+ 20)
 
 ;; The compute dispatch's two input texture argument-table slots: the presenter binds a compute
 ;; kernel's textures at these slots (src/present/mtlframe.lisp's present-dispatch).
@@ -213,6 +227,10 @@
 (defconstant +ax-height-depth2d+ 71)
 (defconstant +ax-dfdx-f32+ 72)
 (defconstant +ax-dfdy-f32+ 73)
+;; a storage image's texel read and written, and the fence between a thread's write and its later read
+(defconstant +ax-read-tex2d-f+ 74)
+(defconstant +ax-write-tex2d-f+ 75)
+(defconstant +ax-fence-tex2d+ 76)
 
 (defparameter *air-float-rules*
   '((air-precision (w n x) (air-ulp w n x) x)
@@ -232,6 +250,7 @@
   (xtypes 0 :type u8)                   ; how many of the types from +ATY-V2F16+ on the module has
   (clip-n 0 :type u8)                   ; a vertex's clip distances: the length of its one array output, 0 for none
   (clip-at 0 :type u8)                  ; ... and which output it is
+  (lds-n 0 :type u32)                   ; a kernel's threadgroup memory in dwords, 0 for none
   ;; Entry name bytes
   (name (make-array 64 :element-type '(unsigned-byte 8) :initial-element 0)
    :type (simple-array (unsigned-byte 8) (64)))
@@ -360,7 +379,7 @@
 (defun ais-reset (sh stage)
   (declare (type air-shader sh) (type u8 stage))
   (setf (ash-stage sh) stage (ash-strict sh) 1 (ash-invariant-pos sh) 1 (ash-failed sh) 0
-        (ash-xtypes sh) 0 (ash-clip-n sh) 0 (ash-clip-at sh) 0
+        (ash-xtypes sh) 0 (ash-clip-n sh) 0 (ash-clip-at sh) 0 (ash-lds-n sh) 0
         (ash-reads-color sh) 0 (ash-param-n sh) 0 (ash-out-n sh) 0 (ash-const-n sh) 0
         (ash-bb-n sh) 1 (ash-cur-bb sh) 0 (ash-inst-n sh) 0
         (ash-color-in-handle sh) 0 (ash-harness-buf sh) 0 (ash-harness-tid sh) 0
@@ -581,9 +600,10 @@
                                      (if (logbitp 3 mask) 7 3))))
              (ais-shuffle sh +aty-v4f32+ old new c)))))
 
-(defun ais-gep (sh ptr-ty elem-ty ptr idx)
-  (declare (type air-shader sh) (type u16 ptr-ty elem-ty) (type u32 ptr idx))
-  (ais-emit-inst sh +ai-gep+ ptr-ty elem-ty ptr idx 0 0 0 0))
+(defun ais-gep (sh ptr-ty elem-ty ptr idx &optional (inner 0))
+  "PTR + IDX elements of ELEM-TY; INNER, when given, indexes the array that element is"
+  (declare (type air-shader sh) (type u16 ptr-ty elem-ty) (type u32 ptr idx inner))
+  (ais-emit-inst sh +ai-gep+ ptr-ty elem-ty ptr idx inner 0 0 0))
 
 (defun ais-load (sh val-ty ptr align)
   (declare (type air-shader sh) (type u16 val-ty) (type u32 ptr align))
@@ -598,6 +618,13 @@
   (declare (type air-shader sh) (type u16 elem-ty ptr-ty) (type u32 align))
   ;; LLVM 23's ALLOCA record is [element type, size's type, size, packed align]: one element
   (ais-emit-inst sh +ai-alloca+ ptr-ty 0 elem-ty (ais-const-i32 sh 1) align 0 0 0))
+
+(defun ais-lds-ptr (sh word)
+  "the pointer to dword WORD (an i32) of the kernel's threadgroup memory, a module's global of ASH-LDS-N dwords as
+   Apple emits a threadgroup array ([AIRSPEC], measured)"
+  (declare (type air-shader sh) (type u32 word))
+  (ais-use-type sh +aty-ptr-i32-tg+)
+  (ais-gep sh +aty-ptr-i32-tg+ +aty-lds+ +ah-lds+ (ais-const-i64 sh 0) (ais-cast sh +aty-i64+ +cast-zext+ word)))
 
 (defun ais-buffer-load (sh ptr-handle elem-ty ptr-ty idx-u32 align)
   (declare (type air-shader sh) (type u32 ptr-handle idx-u32 align) (type u16 elem-ty ptr-ty))
@@ -839,6 +866,23 @@
                       tex-param samp-param one coords-v3f32 ref-f32 dx-v3f32 dy-v3f32 zf zi)))
     (ais-splat sh (ais-extractval sh +aty-f32+ v 0))))
 
+(defun ais-image-load (sh tex coords-v2i32 access)
+  "the v4f32 texel at COORDS of the storage image TEX, whose ACCESS is 1 read or 3 read_write"
+  (declare (type air-shader sh) (type u32 tex coords-v2i32 access))
+  (let ((v (ais-call sh +ax-read-tex2d-f+ *air-sample-struct-ty* 6 tex
+                     (ais-call sh +ax-get-read-sampler+ +aty-ptr-i8-const+ 0 0 0 0 0)
+                     coords-v2i32 (ais-const-add sh +ac-null+ +aty-v2i32+ 0 0 0 0)
+                     (ais-const-i32 sh 0) (ais-const-i32 sh access))))
+    (declare (type u32 v))
+    (ais-extractval sh +aty-v4f32+ v 0)))
+
+(defun ais-image-store (sh tex coords-v2i32 texel-v4f32 access)
+  "TEXEL to COORDS of the storage image TEX, whose ACCESS is 2 write or 3 read_write: then the thread's later reads see it"
+  (declare (type air-shader sh) (type u32 tex coords-v2i32 texel-v4f32 access))
+  (ais-call sh +ax-write-tex2d-f+ +aty-void+ 5 tex coords-v2i32 texel-v4f32 (ais-const-i32 sh 0) (ais-const-i32 sh access))
+  (when (= access 3) (ais-call sh +ax-fence-tex2d+ +aty-void+ 1 tex 0 0 0))
+  nil)
+
 (defun ais-kill (sh)
   (declare (type air-shader sh))
   (ais-call sh +ax-discard+ +aty-void+ 0 0 0 0 0))
@@ -964,9 +1008,11 @@
       (let ((kind (aref (sif-in-kind iface) s))
             (idx (aref (sif-in-index iface) s))
             (interp (aref (sif-in-interp iface) s)))
-        (when (= kind (gfx-code shade-slot attribute))
-          (setf (aref (ash-in-handle sh) s)
-                (ais-add-param sh +ap-vertex-in+ +aty-v4f32+ idx interp))))))
+        (cond ((= kind (gfx-code shade-slot attribute))
+               (setf (aref (ash-in-handle sh) s)
+                     (ais-add-param sh +ap-vertex-in+ +aty-v4f32+ idx interp)))
+              ((= kind (gfx-code shade-slot vertex-id))
+               (setf (aref (ash-in-handle sh) s) (ais-add-param sh +ap-vid+ +aty-i32+ 0 0)))))))
   (ais-declare-banks sh iface)
   ;; a vertex texture unit U >= 16 (the RSX's 16..19) takes the slot U - 16, so the
   ;; four vertex samplers sit at 0..3; a unit below 16 keeps its own slot
@@ -1189,7 +1235,10 @@
                    (,+ax-width-depth2d+ "air.get_width_depth_2d" "air.get_width_depth_2d" :i32 (:ptr-i32-dev :i32) :query)
                    (,+ax-height-depth2d+ "air.get_height_depth_2d" "air.get_height_depth_2d" :i32 (:ptr-i32-dev :i32) :query)
                    (,+ax-dfdx-f32+ "air.dfdx" "air.dfdx.f32" :f32 (:f32) :call)
-                   (,+ax-dfdy-f32+ "air.dfdy" "air.dfdy.f32" :f32 (:f32) :call)))
+                   (,+ax-dfdy-f32+ "air.dfdy" "air.dfdy.f32" :f32 (:f32) :call)
+                   (,+ax-read-tex2d-f+ "air.read_texture_2d" "air.read_texture_2d.v4f32" :struct-f32 (:ptr-i32-dev :ptr-i8-const :v2i32 :v2i32 :i32 :i32) :call)
+                   (,+ax-write-tex2d-f+ "air.write_texture_2d" "air.write_texture_2d.v4f32" :void (:ptr-i32-dev :v2i32 :v4f32 :i32 :i32) :call)
+                   (,+ax-fence-tex2d+ "air.fence_texture_2d" "air.fence_texture_2d" :void (:ptr-i32-dev) :call)))
           (name-cases nil) (ret-cases nil) (np-cases nil) (param-cases nil) (emit-ops nil))
       (dolist (s specs)
         (destructuring-bind (id op name ret params class) s
@@ -1220,10 +1269,10 @@
          (defparameter *air-intr-emit-ops* ',(nreverse emit-ops)))))
   (define-air-ext-decls))
 
-(defun ais-emit-base-types (bc extra-count xtypes clip-n)
-  "Emit the fixed base types 0..21, the first XTYPES of the asked ones (the last an array of CLIP-N floats), and
+(defun ais-emit-base-types (bc extra-count xtypes clip-n lds-n)
+  "Emit the fixed base types 0..21, the first XTYPES of the asked ones (CLIP-N and LDS-N the lengths of its arrays), and
    EXTRA-COUNT slots for them and the function/struct types."
-  (declare (type air-bc bc) (type u32 extra-count xtypes clip-n))
+  (declare (type air-bc bc) (type u32 extra-count xtypes clip-n lds-n))
   (ab-unabbrev1 bc +ty-code-numentry+ (+ +aty-base-count+ extra-count))
   (ab-unabbrev0 bc +ty-code-void+)                       ; 0
   (ab-unabbrev0 bc +ty-code-float+)                      ; 1
@@ -1250,6 +1299,9 @@
   (when (>= xtypes 1) (ab-unabbrev2 bc +ty-code-vector+ 2 +aty-f16+))           ; 22: v2f16
   (when (>= xtypes 2) (ab-unabbrev2 bc +ty-code-vector+ 3 +aty-i32+))           ; 23: v3i32
   (when (>= xtypes 3) (ab-unabbrev2 bc +ty-code-array+ (max 1 clip-n) +aty-f32+)) ; 24: [N x float]
+  (when (>= xtypes 4) (ab-unabbrev2 bc +ty-code-array+ (max 1 lds-n) +aty-i32+))              ; 25: [N x i32]
+  (when (>= xtypes 5) (ab-unabbrev2 bc +ty-code-pointer+ +aty-lds+ +air-addr-threadgroup+))   ; 26
+  (when (>= xtypes 6) (ab-unabbrev2 bc +ty-code-pointer+ +aty-i32+ +air-addr-threadgroup+))   ; 27
   nil)
 
 (defun ais-emit-paramattrs (bc strict)
@@ -1374,7 +1426,14 @@
       (69 (ab-unabbrev-lit bc +md-code-string-old+ "air.point_coord"))
       (70 (ab-unabbrev-lit bc +md-code-string-old+ "float2"))
       (71 (ab-unabbrev-lit bc +md-code-string-old+ "air.depth_qualifier"))
-      (72 (ab-unabbrev-lit bc +md-code-string-old+ "air.any")))
+      (72 (ab-unabbrev-lit bc +md-code-string-old+ "air.any"))
+      (73 (ab-unabbrev-lit bc +md-code-string-old+ "air.threadgroup_position_in_grid"))
+      (74 (ab-unabbrev-lit bc +md-code-string-old+ "air.thread_position_in_threadgroup"))
+      (75 (ab-unabbrev-lit bc +md-code-string-old+ "uint3"))
+      (76 (ab-unabbrev-lit bc +md-code-string-old+ "air.write"))
+      (77 (ab-unabbrev-lit bc +md-code-string-old+ "texture2d<float, read>"))
+      (78 (ab-unabbrev-lit bc +md-code-string-old+ "texture2d<float, write>"))
+      (79 (ab-unabbrev-lit bc +md-code-string-old+ "texture2d<float, read_write>")))
     (setf (ash-md-idx sh) (+ (ash-md-idx sh) 1))
     (ash-md-idx sh)))
 
@@ -1520,12 +1579,19 @@
                          (aref sc 9) esz (aref sc 10) s-al (aref sc 11) esz
                          (aref sc 12) s-tn (aref sc 13) tn (aref sc 14) s-an (aref sc 15) s-arg)
                    (setf (aref in-md-ids i) (ais-md-node sh sc 16))))
-                ((or (= pk +ap-tex2d+) (= pk +ap-tex2d-rw+) (= pk +ap-tex2d-ro+))
+                ((or (= pk +ap-tex2d+) (= pk +ap-tex2d-rw+) (= pk +ap-tex2d-ro+)
+                     (= pk +ap-image-ro+) (= pk +ap-image-wo+) (= pk +ap-image-rw+))
                  ;; !{i32 i, !"air.texture", !"air.location_index", i32 slot,
                  ;;   i32 1, !"air.read_write", !"air.arg_type_name",
                  ;;   !"texture2d<uint, read_write>", !"air.arg_name", !"arg"}
-                 (let ((rw (if (= pk +ap-tex2d-ro+) s-ro s-rw))
-                       (tn (ais-md-str sh (if (= pk +ap-tex2d-ro+) 39 40))))
+                 (let ((rw (cond ((or (= pk +ap-tex2d-ro+) (= pk +ap-image-ro+)) s-ro)
+                                 ((= pk +ap-image-wo+) (ais-md-str sh 76))
+                                 (t s-rw)))
+                       (tn (ais-md-str sh (cond ((= pk +ap-tex2d-ro+) 39)
+                                                ((= pk +ap-image-ro+) 77)
+                                                ((= pk +ap-image-wo+) 78)
+                                                ((= pk +ap-image-rw+) 79)
+                                                (t 40)))))
                    (setf (aref sc 0) ci (aref sc 1) (ais-md-str sh 38) (aref sc 2) s-loc
                          (aref sc 3) cloc (aref sc 4) c1 (aref sc 5) rw
                          (aref sc 6) s-tn (aref sc 7) tn (aref sc 8) s-an (aref sc 9) s-arg)
@@ -1558,9 +1624,10 @@
                    (setf (aref sc 0) ci (aref sc 1) s-tid (aref sc 2) s-tn
                          (aref sc 3) tn (aref sc 4) s-an (aref sc 5) s-arg)
                    (setf (aref in-md-ids i) (ais-md-node sh sc 6))))
-                ((or (= pk +ap-front-facing+) (= pk +ap-point-coord+))
-                 (let ((k (ais-md-str sh (if (= pk +ap-front-facing+) 67 69)))
-                       (tn (ais-md-str sh (if (= pk +ap-front-facing+) 68 70))))
+                ((or (= pk +ap-front-facing+) (= pk +ap-point-coord+) (= pk +ap-group-id+) (= pk +ap-local-id+))
+                 (let ((k (ais-md-str sh (cond ((= pk +ap-front-facing+) 67) ((= pk +ap-point-coord+) 69)
+                                               ((= pk +ap-group-id+) 73) (t 74))))
+                       (tn (ais-md-str sh (cond ((= pk +ap-front-facing+) 68) ((= pk +ap-point-coord+) 70) (t 75)))))
                    (setf (aref sc 0) ci (aref sc 1) k (aref sc 2) s-tn (aref sc 3) tn (aref sc 4) s-an
                          (aref sc 5) s-arg)
                    (setf (aref in-md-ids i) (ais-md-node sh sc 6))))
@@ -1641,7 +1708,7 @@
              ;; An i64 constant is one VBR of the full 64 bits ([AIRSPEC]:
              ;; Apple emits 0x123456789ABCDEF7 as 2623536934927580654).
              (ab-unabbrev1 bc +cst-code-integer+
-                           (ab-encode-svbr (logior (ash (wrap 64 w1) 32) (wrap 64 w0)))))
+                           (ab-encode-svbr (sext 64 (logior (ash (wrap 64 w1) 32) (wrap 64 w0))))))
             ((or (= k +ac-f32+) (= k +ac-f16+))
              (ab-unabbrev1 bc +cst-code-float+ w0))
             ((or (= k +ac-v4f32+) (= k +ac-v4i32+))
@@ -1731,7 +1798,10 @@
                 ((= op +ai-shuffle+)
                  (ab-unabbrev3 bc +fn-code-shufflevec+ (- cur (aref vid a0)) (- cur (aref vid a1)) (- cur (aref vid a2))))
                 ((= op +ai-gep+)
-                 (ab-unabbrev4 bc +fn-code-gep+ 1 sub (- cur (aref vid a0)) (- cur (aref vid a1))))
+                 (ab-unabbrev-start bc +fn-code-gep+ (if (= a2 0) 4 5))
+                 (ab-unabbrev-arg bc 1) (ab-unabbrev-arg bc sub)
+                 (ab-unabbrev-arg bc (- cur (aref vid a0))) (ab-unabbrev-arg bc (- cur (aref vid a1)))
+                 (when (/= a2 0) (ab-unabbrev-arg bc (- cur (aref vid a2)))))
                 ((= op +ai-alloca+)
                  ;; [LLVMBC]: ALLOCA is [element type, size's type, size, packed align], the explicit type of the
                  ;; element in the packed align's bit 6
@@ -1858,7 +1928,8 @@
                                         (= (aref (ash-ext-used sh) +ax-sample3d+) 1)
                                         (= (aref (ash-ext-used sh) +ax-sample3d-grad+) 1)
                                         (= (aref (ash-ext-used sh) +ax-sample-cube+) 1)
-                                        (= (aref (ash-ext-used sh) +ax-sample-cube-grad+) 1))
+                                        (= (aref (ash-ext-used sh) +ax-sample-cube-grad+) 1)
+                                        (= (aref (ash-ext-used sh) +ax-read-tex2d-f+) 1))
                                     1 0))
              (has-compare-struct (if (or (= (aref (ash-ext-used sh) +ax-sample-compare2d+) 1)
                                          (= (aref (ash-ext-used sh) +ax-sample-compare-cube+) 1)
@@ -1870,7 +1941,7 @@
              (next-ty (+ +aty-base-count+ xtypes))
              (entry-fn-ty 0)
              (entry-ptr-ty 0))
-        (ais-emit-base-types bc extra xtypes (ash-clip-n sh))
+        (ais-emit-base-types bc extra xtypes (ash-clip-n sh) (ash-lds-n sh))
         (when (= has-ret-struct 1)
           (ab-unabbrev-start bc +ty-code-struct-anon+ (+ 1 nout))
           (ab-unabbrev-arg bc 1) ; packed struct <{ ... }>
@@ -1931,8 +2002,22 @@
         (ab-unabbrev-lit bc +mod-code-datalayout+
                          "e-p:64:64:64-i1:8:8-i8:8:8-i16:16:16-i32:32:32-i64:64:64-f32:32:32-f64:64:64-v16:16:16-v24:32:32-v32:32:32-v48:64:64-v64:64:64-v96:128:128-v128:128:128-v192:256:256-v256:256:256-v512:512:512-v1024:1024:1024-n8:16:32")
         (ab-unabbrev-lit bc +mod-code-source-filename+ "xspe.air")
-        ;; MODULE_CODE_FUNCTION for externs (value IDs 0..n-ext-1)
+        ;; MODULE_CODE_FUNCTION for externs (value IDs 0..n-ext-1, or from 1 after the threadgroup memory's)
         (let ((gvid 0))
+          (when (> (ash-lds-n sh) 0)
+            ;; @lds = internal addrspace(3) global [N x i32] undef, align 4. Its initializer is the value after the
+            ;; externs, the entry function and the metadata's constants, by its ID + 1 ([LLVMBC] GLOBALVAR)
+            (let* ((soff (ash-strtab-len sh)) (slen (block ais-strtab-lit-blk (ais-strtab-lit sh "lds") 3)))
+              (ab-unabbrev-start bc +mod-code-globalvar+ 8)
+              (ab-unabbrev-arg bc soff) (ab-unabbrev-arg bc slen)
+              (ab-unabbrev-arg bc +aty-lds+)
+              (ab-unabbrev-arg bc (logior 2 (ash +air-addr-threadgroup+ 2))) ; not constant, the type explicit
+              (ab-unabbrev-arg bc (+ 1 n-ext 1 (if (> np 32) 64 32) 1))
+              (ab-unabbrev-arg bc 3)                                         ; internal
+              (ab-unabbrev-arg bc (ais-align-enc 4))
+              (ab-unabbrev-arg bc 0))                                        ; no section
+            (setf (aref (ash-val-id sh) +ah-lds+) gvid)
+            (setq gvid (+ gvid 1)))
           (dotimes (ei (ais-max-externs))
             (let ((eid (+ ei 1)))
               (when (= (aref (ash-ext-used sh) eid) 1)
@@ -1970,8 +2055,12 @@
               (ab-unabbrev1 bc +cst-code-settype+ +aty-i32+)
               (dotimes (k md-const-n)
                 (ab-unabbrev1 bc +cst-code-integer+ (ab-encode-svbr k)))
-              (ab-exit-block bc cp 3)
               (setq gvid (+ gvid md-const-n))
+              (when (> (ash-lds-n sh) 0)
+                (ab-unabbrev1 bc +cst-code-settype+ +aty-lds+)
+                (ab-unabbrev0 bc +cst-code-undef+)
+                (setq gvid (+ gvid 1)))
+              (ab-exit-block bc cp 3)
               ;; METADATA_BLOCK (15)
               (ais-emit-metadata-clean sh entry-ptr-ty entry-fn-val md-const-start)
               ;; FUNCTION_BLOCK (12)

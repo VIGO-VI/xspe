@@ -566,6 +566,7 @@
 
 (defparameter *hle-display-class* 0)
 (defparameter *hle-event-class* 0)
+(defparameter *hle-eventobj-class* 0)
 (defparameter *hle-type-str* 0)
 
 (defun hle-avm2-start (cpu)
@@ -591,6 +592,11 @@
         (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "EventDispatcher")
                                isa.avm2:+t-cls+ ev)
         (setq *hle-event-class* ev)))
+    (let ((ev (isa.avm2:avm2-alloc cpu isa.avm2:+avm2-cls-header+)))
+      (when (/= ev 0)
+        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "Event")
+                               isa.avm2:+t-cls+ ev)
+        (setq *hle-eventobj-class* ev)))
     (setq *hle-display-class* disp)
     1))
 
@@ -605,7 +611,8 @@
           (and (= name-len 13) (bytes= name-ea "DisplayObject"))
           (and (= name-len 17) (bytes= name-ea "InteractiveObject"))
           (and (= name-len 22) (bytes= name-ea "DisplayObjectContainer"))
-          (and (= name-len 15) (bytes= name-ea "EventDispatcher")))
+          (and (= name-len 15) (bytes= name-ea "EventDispatcher"))
+          (and (= name-len 5) (bytes= name-ea "Event")))
       1
       0))
 
@@ -695,6 +702,24 @@
             (when (/= retp 0) (avm2-push-rt cpu isa.avm2:+t-undef+ 0))
             (return-from hle-avm2-call 1)))))
     0))
+
+(defun hle-avm2-construct (cpu rec o ridx nargs)
+  "set up the builtin class instance O of class REC from the arguments at RIDX -> 1, or 0"
+  (declare (type isa.avm2:avm2 cpu) (type u32 rec o nargs) (type u16 ridx))
+  (when (and (= rec *hle-eventobj-class*) (/= o 0))
+    (when (= *hle-type-str* 0)
+      (setq *hle-type-str* (isa.avm2:avm2-make-str-lit cpu "type")))
+    ;; Event(type, bubbles = false, cancelable = false): the type is the first argument
+    (when (and (>= nargs 1) (/= *hle-type-str* 0))
+      (let ((a0 (wrap 16 (+ ridx 1))))
+        (declare (type u16 a0))
+        (let ((tg (aref (isa.avm2:avm2-tags cpu) a0))
+              (vl (aref (isa.avm2:avm2-vals cpu) a0)))
+          (declare (type u8 tg) (type u64 vl))
+          (when (= tg isa.avm2:+t-str+)
+            (isa.avm2:avm2-obj-set cpu o *hle-type-str* tg vl)))))
+    (return-from hle-avm2-construct 1))
+  0)
 
 (defun hle-avm2-get (cpu rtag rval name-ea name-len)
   (declare (type isa.avm2:avm2 cpu) (type u8 rtag) (type u64 rval) (type u32 name-ea name-len))

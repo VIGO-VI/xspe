@@ -88,9 +88,14 @@
   (or (= status +wr-trap+) (/= *wr-trap* 0)))
 
 (defun spec-load-module (i)
-  "instance I loaded into the current instance -> did it load?"
+  "instance I loaded into the current instance -> did it load? Its start function runs,
+   as instantiation does in the spec"
   (setq *spec-loaded* t)
   (setq *spec-inst* (spec-instantiate (nth i isa.wasm::*spec-modules*)))
+  (when *spec-inst*
+    (wr-switch *wr-cpu* *spec-inst*)
+    (unless (= (wasm-run-start *spec-inst*) +wr-done+)
+      (setq *spec-inst* nil)))
   (not (null *spec-inst*)))
 
 (defun spec-install-spectest ()

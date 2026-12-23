@@ -271,6 +271,27 @@
                 (when (/= ks 0)
                   (isa.avm2:avm2-obj-set cpu o ks isa.avm2:+t-undef+ 0))))))))))
 
+(defun avm2-class-by-name (cpu ea len)
+  "resolve the class named by LEN bytes at EA through the scope, then the globals
+   -> class record, or 0"
+  (declare (type isa.avm2:avm2 cpu) (type u32 ea len))
+  (when (= ea 0) (return-from avm2-class-by-name 0))
+  (let ((sc (isa.avm2:avm2-sc cpu)))
+    (declare (type u16 sc))
+    (loop while (> sc 0) do
+      (setq sc (- sc 1))
+      (when (= (aref (isa.avm2:avm2-stags cpu) sc) isa.avm2:+t-obj+)
+        (let ((o (wrap 32 (aref (isa.avm2:avm2-svals cpu) sc))))
+          (declare (type u32 o))
+          (when (= (avm2-obj-find-raw o ea len) 1)
+            (when (= *rt-find-tag* isa.avm2:+t-cls+)
+              (return-from avm2-class-by-name (wrap 32 *rt-find-val*))))))))
+  (let ((g (isa.avm2:avm2-globals cpu)))
+    (declare (type u32 g))
+    (when (and (= (avm2-obj-find-raw g ea len) 1) (= *rt-find-tag* isa.avm2:+t-cls+))
+      (return-from avm2-class-by-name (wrap 32 *rt-find-val*))))
+  0)
+
 (defun avm2-trait-find-super (cpu cls mn)
   "find trait MN in the instance traits of CLS or of a super class -> 1, or 0"
   (declare (type isa.avm2:avm2 cpu) (type u32 cls mn))
@@ -286,11 +307,13 @@
                                                (mem-read 32 (+ inst abc-i-ntraits))
                                                #xFFFFFFFF mn) 1))
           (return 1)))
-      (let* ((sup (mem-read 32 (+ cls isa.avm2:+avm2-cls-super+)))
-             (next (isa.avm2:avm2-class-at cpu sup)))
-        (declare (type u32 sup next))
-        (when (= next cls) (return 0))
-        (setq cls next)))))
+      ;; the super field is a multiname index, not a class index
+      (let ((ea (abc-mn-str (mem-read 32 (+ cls isa.avm2:+avm2-cls-super+)))))
+        (declare (type u32 ea))
+        (let ((next (avm2-class-by-name cpu ea *rt-mn-len*)))
+          (declare (type u32 next))
+          (when (= next 0) (return 0))
+          (setq cls next))))))
 
 (defun avm2-trait-call (cpu rtag rval mn nargs)
   "enter the Method or Getter trait MN of the receiver -> 1, or 0"

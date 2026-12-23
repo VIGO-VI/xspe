@@ -748,12 +748,8 @@ CMD 95
 CMD 96
 CMD 97
 CMD 98
-INVALID #80 accepted
-FAIL (:ASSERT-MALFORMED 97)
 CMD 99
 CMD 100
-INVALID #82 accepted
-FAIL (:ASSERT-MALFORMED 99)
 CMD 101
 CMD 102
 CMD 103
@@ -781,7 +777,7 @@ CMD 124
 CMD 125
 CMD 126
 CMD 127
-pass 125 fail 2 skip 0
+pass 127 fail 0 skip 0
 left out by the converter: NIL
 == block ==
 CMD 1

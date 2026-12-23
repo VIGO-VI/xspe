@@ -67,7 +67,12 @@
                 (avm2-cend cpu) (wrap 32 (aref (avm2-vals cpu) (wrap 16 (+ fl +link-cend+))))
                 (avm2-mth cpu) (wrap 32 (aref (avm2-vals cpu) (wrap 16 (+ fl +link-mth+))))
                 (avm2-fl cpu) (wrap 16 (aref (avm2-vals cpu) (wrap 16 (+ fl +link-fl+)))))
-          (push-tv rv-tag rv-val)
+          ;; a constructor's result is its instance, not the init method's return
+          (let ((o (wrap 32 (aref (avm2-vals cpu) (wrap 16 (+ fl +link-ctor+))))))
+            (declare (type u32 o))
+            (if (/= o 0)
+                (push-tv +t-obj+ o)
+                (push-tv rv-tag rv-val)))
           (with-isa (avm2)
             (branch-to (wrap 32 (aref (avm2-vals cpu) (wrap 16 (+ fl +link-pc+))))))))))
 
@@ -106,7 +111,8 @@
               (aref vals (wrap 16 (+ nfl +link-sc+))) (wrap 64 (avm2-sc cpu))
               (aref vals (wrap 16 (+ nfl +link-cb+))) (wrap 64 (avm2-cb cpu))
               (aref vals (wrap 16 (+ nfl +link-cend+))) (wrap 64 (avm2-cend cpu))
-              (aref vals (wrap 16 (+ nfl +link-mth+))) (wrap 64 (avm2-mth cpu))))
+              (aref vals (wrap 16 (+ nfl +link-mth+))) (wrap 64 (avm2-mth cpu))
+              (aref vals (wrap 16 (+ nfl +link-ctor+))) 0))
       (setf (avm2-lp cpu) lp
             (avm2-fl cpu) nfl
             (avm2-sp cpu) (wrap 16 (+ nfl +link-slots+))
@@ -118,8 +124,8 @@
             (avm2-exc cpu) 0
             (avm2-xarg cpu) 0
             (avm2-depth cpu) (wrap 16 (+ (avm2-depth cpu) 1))
-            (avm2-halt cpu) +halt-run+))
-    1))
+            (avm2-halt cpu) +halt-run+)
+      1)))
 
 (defavm2 returnvoid
   (avm2-leave-frame cpu +t-undef+ 0))

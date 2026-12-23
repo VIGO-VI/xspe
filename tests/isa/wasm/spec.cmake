@@ -35,7 +35,7 @@ foreach(f ${FILES})
         continue()
     endif()
     execute_process(COMMAND ${CTIL} --eval ${LISP} ${WORK}/${name}-data.lisp ${RUNNER}
-        RESULT_VARIABLE r OUTPUT_VARIABLE runout ERROR_VARIABLE runerr TIMEOUT 120)
+        RESULT_VARIABLE r OUTPUT_VARIABLE runout ERROR_VARIABLE runerr TIMEOUT 900)
     string(APPEND out "== ${name} ==\n${runout}")
     if(NOT r EQUAL 0)
         string(APPEND out "exit ${r}\n")

@@ -209,6 +209,31 @@
           (declare (type s32 smp g))
           (ash (* smp g) -15))))))
 
+;;; the host's audio device: a block of stereo frames in guest memory
+(defhost host-audio-block ((port u32) (ea u32) (channels u32) (level u32)) nil nil)
+
+(defparameter *audio-on* 0)
+(defparameter *audio-buf* 0)
+(defparameter *audio-frames* 2048)
+
+(defun audio-start ()
+  "set the audio device up: a stereo block in guest memory -> 1, or 0"
+  (when (= *audio-buf* 0)
+    (setq *audio-buf* (isa.avm1:avm1-alloc *rt-avm1* (wrap 32 (* *audio-frames* 4)))))
+  (setq *audio-on* (if (/= *audio-buf* 0) 1 0))
+  *audio-on*)
+
+(defun sound-submit (frames)
+  "mix FRAMES and hand them to the host's audio device -> frames"
+  (declare (type u32 frames))
+  (when (or (= *audio-on* 0) (= frames 0)) (return-from sound-submit 0))
+  (when (> frames *audio-frames*) (setq frames *audio-frames*))
+  (sound-mix frames)
+  (dotimes (i (* frames 2))
+    (mem-write 16 (+ *audio-buf* (* i 2)) (logand (aref *snd-out* i) #xFFFF) :le))
+  (host-audio-block 0 *audio-buf* 2 #x3F800000)
+  frames)
+
 (defun sound-mix (frames)
   "mix FRAMES stereo frames of the playing sounds into *SND-OUT* -> frames"
   (declare (type u32 frames))

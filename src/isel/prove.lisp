@@ -1421,7 +1421,7 @@
       (cond
       ((eq x t) 1)
       ((null x) 0)
-      ((integerp x) 1)
+      ((integerp x) (if (zerop x) 0 1))
       ((symbolp x)
        (unprovable "a variable as a test" x))
       ((atom x) (unprovable "a test" x))

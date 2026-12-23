@@ -839,6 +839,28 @@
                   (button-update s e))))))))
   nil))
 
+;;; ---- keyboard ---------------------------------------------------------
+
+(defparameter *key-down* (make-array 256 :element-type '(unsigned-byte 8) :initial-element 0))
+(defparameter *key-obj* 0)
+
+(defun key-is-down (code)
+  "1 if key CODE is down, or 0"
+  (declare (type u32 code))
+  (if (and (< code 256) (= (aref *key-down* code) 1)) 1 0))
+
+(defun flash-key-down (code)
+  "the presenter's key CODE went down"
+  (declare (type u32 code))
+  (when (< code 256) (setf (aref *key-down* code) 1))
+  nil)
+
+(defun flash-key-up (code)
+  "the presenter's key CODE went up"
+  (declare (type u32 code))
+  (when (< code 256) (setf (aref *key-down* code) 0))
+  nil)
+
 (defun flash-pointer-move (x y)
   "the presenter's pointer moved to (X, Y) pixels"
   (declare (type u32 x y))

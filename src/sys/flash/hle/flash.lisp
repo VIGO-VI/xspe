@@ -158,6 +158,21 @@
     (declare (type u16 sp mti oi ni) (type u8 mt ot nt) (type u64 mv ov nv))
     (when (or (/= mt isa.avm1:+t-str+) (/= ot isa.avm1:+t-obj+))
       (return-from hle-avm1-call-method 0))
+    ;; Key.isDown(code): the key state of the machine
+    (when (and (/= *key-obj* 0) (= (wrap 32 ov) *key-obj*))
+      (let ((name (wrap 32 mv))
+            (nargs (isa.avm1:avm1-to-u32 nt nv)))
+        (declare (type u32 name nargs))
+        (if (and (= nargs 1) (mov-name-is name "isDown"))
+            (let ((base (wrap 16 (- sp 4))))
+              (declare (type u16 base))
+              (return-from hle-avm1-call-method
+                (hle-avm1-ret cpu base isa.avm1:+t-bool+
+                              (wrap 64 (key-is-down
+                                        (isa.avm1:avm1-to-u32
+                                         (aref (isa.avm1:avm1-tags cpu) base)
+                                         (aref (isa.avm1:avm1-vals cpu) base)))))))
+            (return-from hle-avm1-call-method 0))))
     (let ((mid (mov-of-obj (wrap 32 ov))))
       (declare (type u16 mid))
       (when (= mid #xFFFF) (return-from hle-avm1-call-method 0))
@@ -201,6 +216,10 @@
     (when (= math 0) (return-from hle-avm1-start (stop +rt-no-heap+ 0)))
     (isa.avm1:avm1-obj-set cpu math (make-avm1-lit cpu "PI") isa.avm1:+t-num+ #x400921FB54442D18)
     (isa.avm1:avm1-obj-set cpu g (make-avm1-lit cpu "Math") isa.avm1:+t-obj+ math)
+    (let ((key (isa.avm1:avm1-make-obj cpu 8)))
+      (when (/= key 0)
+        (isa.avm1:avm1-obj-set cpu g (make-avm1-lit cpu "Key") isa.avm1:+t-obj+ key)
+        (setq *key-obj* key)))
     (hle-movie-created cpu 0)
     1))
 

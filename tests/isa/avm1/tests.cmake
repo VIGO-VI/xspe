@@ -18,5 +18,8 @@ set(XSPE_LISP ${avm1_saved})
 xspe_eval_test(avm1_prog ${XSPE_CORE} ${XSPE_LIB} ${XSPE_AVM1} ${XSPE_AVM2} ${flash_rt} ${avm1_t}/prog.lisp
     ${avm1_t}/progrun.lisp)
 xspe_lower_test(avm1_prog ${XSPE_CORE} ${XSPE_LIB} ${XSPE_AVM1} ${XSPE_AVM2} ${flash_rt} ${avm1_t}/prog.lisp)
+xspe_eval_test(avm1_goto ${XSPE_CORE} ${XSPE_LIB} ${XSPE_AVM1} ${XSPE_AVM2} ${flash_rt} ${avm1_t}/goto.lisp
+    ${avm1_t}/progrun.lisp)
+xspe_lower_test(avm1_goto ${XSPE_CORE} ${XSPE_LIB} ${XSPE_AVM1} ${XSPE_AVM2} ${flash_rt} ${avm1_t}/goto.lisp)
 xspe_eval_test(avm1_prog_lle ${XSPE_CORE} ${XSPE_LIB} ${XSPE_AVM1} ${XSPE_AVM2} ${flash_vm} ${avm1_t}/prog.lisp
     ${avm1_t}/progrun.lisp)

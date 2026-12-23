@@ -50,6 +50,8 @@
                                (append (list op) (avm1-u16le (length pay)) pay)))
                             ((= op #x87) ; ActionStoreRegister
                              (list op 1 0 (ldb (byte 8 0) (second f))))
+                            ((= op #x81) ; ActionGotoFrame
+                             (append (list op) (avm1-u16le (second f))))
                             ((or (= op #x99) (= op #x9D)) ; Jump / If (placeholder)
                              (list :branch op (second f) pc))
                             ((= op #x94) ; ActionWith body...
@@ -80,21 +82,27 @@
               (setq out (nconc out (copy-list e)))))
         out)))
 
-  (defun avm1-swf-bytes (actions &key (ver 8) (fps 25))
-    "wrap compiled AVM1 ACTIONS byte list in a minimal uncompressed FWS SWF"
-    (let* ((do-action (let ((n (length actions)))
-                        (if (< n #x3F)
-                            (append (avm1-u16le (logior (ash 12 6) n)) actions)
-                            (append (avm1-u16le (logior (ash 12 6) #x3F)) (avm1-u32le n) actions))))
-           (body (append (list #x30 #x00 #x00 #x00 #x00) ; 1-byte minimal RECT (0,0,0,0)? wait: NBits=0 is 1 byte 0x00!
-                         ))
+  (defun avm1-do-action-bytes (actions)
+    "one DoAction tag's payload for ACTIONS"
+    (let ((n (length actions)))
+      (if (< n #x3F)
+          (append (avm1-u16le (logior (ash 12 6) n)) actions)
+          (append (avm1-u16le (logior (ash 12 6) #x3F)) (avm1-u32le n) actions))))
+
+  (defun avm1-swf-bytes (actions &key (ver 8) (fps 25) frame-actions)
+    "wrap compiled AVM1 ACTIONS byte list in a minimal uncompressed FWS SWF;
+     FRAME-ACTIONS holds the compiled action lists of the frames after the first"
+    (let* ((do-action (avm1-do-action-bytes actions))
            (rect (list #x00))
-           (hdr2 (append rect (list 0 (ldb (byte 8 0) fps)) (avm1-u16le 1)))
+           (hdr2 (append rect (list 0 (ldb (byte 8 0) fps))
+                         (avm1-u16le (+ 1 (length frame-actions)))))
            (show-frame (avm1-u16le (logior (ash 1 6) 0)))
            (end-tag (avm1-u16le 0))
-           (payload (append hdr2 do-action show-frame end-tag))
-           (flen (+ 8 (length payload))))
-      (declare (ignore body))
-      (append (list 70 87 83 (ldb (byte 8 0) ver))
-              (avm1-u32le flen)
-              payload))))
+           (extra nil))
+      (dotimes (i (length frame-actions))
+        (setq extra (append extra (avm1-do-action-bytes (nth i frame-actions)) show-frame)))
+      (let* ((payload (append hdr2 do-action show-frame extra end-tag))
+             (flen (+ 8 (length payload))))
+        (append (list 70 87 83 (ldb (byte 8 0) ver))
+                (avm1-u32le flen)
+                payload)))))

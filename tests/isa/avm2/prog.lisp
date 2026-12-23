@@ -61,6 +61,14 @@
                                 (constructprop 7 0)
                                 (callproperty 8 0)
                                 (callpropvoid 1 1)
+                                ;; a static property of the class object
+                                (getlex 7)
+                                (pushstring 12)
+                                (setproperty 9)
+                                (findpropstrict 1)
+                                (getlex 7)
+                                (getproperty 9)
+                                (callpropvoid 1 1)
                                 ;; new C().g runs the getter
                                 (findpropstrict 1)
                                 (findpropstrict 7)

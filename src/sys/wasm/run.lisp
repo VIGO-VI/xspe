@@ -129,7 +129,7 @@
   (let ((tt (if (> (aref *wl-i-nt* inst) 0) (wasm-table-addr inst 0) 0))
         (mm (if (> (aref *wl-i-nm* inst) 0) (wasm-mem-addr inst 0) 0)))
     (declare (type u32 tt mm))
-    (if (or (> (aref *wl-i-ng* inst) 256) (and (/= tt 0) (> (aref *wl-t-room* tt) 1024)))
+    (if (or (> (aref *wl-i-ng* inst) 256) (and (/= tt 0) (> (aref *wl-t-size* tt) 1024)))
         (wr-trap 16)
         (progn
           (dotimes (k (aref *wl-i-ng* inst))

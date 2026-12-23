@@ -78,7 +78,7 @@
 (defconstant +t-cls+ 10)
 (defconstant +t-fn+ 11)
 
-;;; frame link slots (9 slots at fl)
+;;; frame link slots (10 slots at fl)
 (defconstant +link-pc+ 0)
 (defconstant +link-lp+ 1)
 (defconstant +link-fl+ 2)
@@ -88,7 +88,8 @@
 (defconstant +link-cend+ 6)
 (defconstant +link-mth+ 7)
 (defconstant +link-ctor+ 8)             ; the instance of a constructor frame, or 0
-(defconstant +link-slots+ 9)
+(defconstant +link-drop+ 9)            ; 1 if the caller discards the return value
+(defconstant +link-slots+ 10)
 
 ;;; string record (+0 len u32, +4 utf8 bytes...)
 (defconstant +avm2-str-len+ 0)

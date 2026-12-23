@@ -156,3 +156,25 @@
       (setf (aref *snd-out* (* i 2)) (snd-clip l)
             (aref *snd-out* (+ (* i 2) 1)) (snd-clip r))))
   frames)
+
+;;; ---- the ADPCM bit stream ----------------------------------------------
+;;; SWF ADPCM is a big-endian bit stream: a 2-bit sample size code, then
+;;; blocks that start with a sample and a step index for every channel.
+
+(defun abr-read (ea bp n)
+  "N bits, most significant first, from EA at bit BP -> the value"
+  (declare (type u32 ea bp n))
+  (let ((v 0))
+    (declare (type u32 v))
+    (dotimes (i n)
+      (let* ((q (+ bp i))
+             (by (mem-read 8 (+ ea (ash q -3))))
+             (bt (if (/= (logand (ash by (logand q 7)) #x80) 0) 1 0)))
+        (declare (type u32 q by bt))
+        (setq v (logior (ash v 1) bt))))
+    v))
+
+(defun abr-sread (ea bp n)
+  "N bits as a signed value"
+  (declare (type u32 ea bp n))
+  (sext n (abr-read ea bp n)))

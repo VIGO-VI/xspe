@@ -68,48 +68,28 @@
   ;; the same matrix as a uniform scale of SC (16.16): 22 bits hold 20.0
   (defun tsw-matrix-scale (sc)
     (tsw-matrix-full sc sc 0 0 22 0))
-  ;; a 50 x 50 pixel square at (5, 5) pixels, filled by fill 2 (the bitmap)
-  (defun tsw-bmp-shape-records ()
-    (let ((bits '()))
+  ;; a SZ-twip square at (MX, MY), filled by fill 2 (the shape has two fills)
+  (defun tsw-square-records (mx my sz)
+    (let* ((mb 12)
+           (eb 12)
+           (bits '()))
       (setq bits (tsw-bits bits 1 0))      ; type flag: a style change
       (setq bits (tsw-bits bits 1 0))      ; not new styles
       (setq bits (tsw-bits bits 1 0))      ; line style
       (setq bits (tsw-bits bits 1 1))      ; fill 1
       (setq bits (tsw-bits bits 1 0))      ; fill 0
       (setq bits (tsw-bits bits 1 1))      ; move to
-      (setq bits (tsw-bits bits 5 1))      ; move bits
-      (setq bits (tsw-bits bits 1 0))
-      (setq bits (tsw-bits bits 1 0))
+      (setq bits (tsw-bits bits 5 mb))     ; move bits
+      (setq bits (tsw-bits bits mb (logand mx (1- (ash 1 mb)))))
+      (setq bits (tsw-bits bits mb (logand my (1- (ash 1 mb)))))
       (setq bits (tsw-bits bits 2 2))      ; fill 1 index
-      (dolist (d '((40 0) (0 40) (-40 0) (0 -40)))
+      (dolist (d (list (list sz 0) (list 0 sz) (list (- sz) 0) (list 0 (- sz))))
         (setq bits (tsw-bits bits 1 1))    ; edge
         (setq bits (tsw-bits bits 1 1))    ; straight
-        (setq bits (tsw-bits bits 4 5))    ; 7 bits
+        (setq bits (tsw-bits bits 4 (- eb 2)))
         (setq bits (tsw-bits bits 1 1))    ; general line
-        (setq bits (tsw-bits bits 7 (logand (first d) (1- (ash 1 7)))))
-        (setq bits (tsw-bits bits 7 (logand (second d) (1- (ash 1 7))))))
-      (setq bits (tsw-bits bits 6 0))      ; end record
-      (tsw-bytes bits)))
-  ;; a 40 x 40 twip square at the origin, filled by fill 2 (a gradient)
-  (defun tsw-gradient-records ()
-    (let ((bits '()))
-      (setq bits (tsw-bits bits 1 0))      ; type flag: a style change
-      (setq bits (tsw-bits bits 1 0))      ; not new styles
-      (setq bits (tsw-bits bits 1 0))      ; line style
-      (setq bits (tsw-bits bits 1 1))      ; fill 1
-      (setq bits (tsw-bits bits 1 0))      ; fill 0
-      (setq bits (tsw-bits bits 1 1))      ; move to
-      (setq bits (tsw-bits bits 5 1))      ; move bits
-      (setq bits (tsw-bits bits 1 0))
-      (setq bits (tsw-bits bits 1 0))
-      (setq bits (tsw-bits bits 2 2))      ; fill 1 index
-      (dolist (d '((40 0) (0 40) (-40 0) (0 -40)))
-        (setq bits (tsw-bits bits 1 1))    ; edge
-        (setq bits (tsw-bits bits 1 1))    ; straight
-        (setq bits (tsw-bits bits 4 5))    ; 7 bits
-        (setq bits (tsw-bits bits 1 1))    ; general line
-        (setq bits (tsw-bits bits 7 (logand (first d) (1- (ash 1 7)))))
-        (setq bits (tsw-bits bits 7 (logand (second d) (1- (ash 1 7))))))
+        (setq bits (tsw-bits bits eb (logand (first d) (1- (ash 1 eb)))))
+        (setq bits (tsw-bits bits eb (logand (second d) (1- (ash 1 eb))))))
       (setq bits (tsw-bits bits 6 0))      ; end record
       (tsw-bytes bits)))
   ;; a solid red square of 50 x 50 pixels at (25, 25) pixels
@@ -172,7 +152,7 @@
                                               (tsw-matrix-scale 1310720))
                                       (list 0)              ; no line styles
                                       (list #x20)           ; 2 fill bits, 0 line bits
-                                      (tsw-bmp-shape-records))))
+                                      (tsw-square-records 0 0 40))))
            (place5 (tsw-tag 26 (append (list 6 5 0 4 0) (tsw-matrix-identity))))
            ;; shape 5: a linear red to blue gradient, one unit over 50 twips
            (gshape (tsw-tag 2 (append (tsw-u16 7) (list 0)   ; id, empty bounds
@@ -184,8 +164,21 @@
                                               (list 255 0 0 255)); ratio 255: blue
                                       (list 0)              ; no line styles
                                       (list #x20)           ; 2 fill bits, 0 line bits
-                                      (tsw-gradient-records))))
+                                      (tsw-square-records 0 0 40))))
            (place6 (tsw-tag 26 (append (list 6 6 0 7 0) (tsw-matrix-translate 100 0))))
+           ;; shape 9 masks shape 10: a red 200-twip square at (1600, 1600), and
+           ;; a green 400-twip square that only shows inside it
+           (mshape (tsw-tag 2 (append (tsw-u16 9) (list 0)
+                                     (list 2 0 255 0 0) (list 0 255 0 0)
+                                     (list 0) (list #x20)
+                                     (tsw-square-records 1600 1600 200))))
+           (cshape (tsw-tag 2 (append (tsw-u16 10) (list 0)
+                                     (list 2 0 0 255 0) (list 0 0 255 0)
+                                     (list 0) (list #x20)
+                                     (tsw-square-records 1600 1600 400))))
+           (place7 (tsw-tag 26 (append (list #x46 7 0 9 0) (tsw-matrix-identity)
+                                      (tsw-u16 8))))
+           (place8 (tsw-tag 26 (append (list 6 8 0 10 0) (tsw-matrix-identity))))
            ;; a 2 x 2 32-bit bitmap: red, green, blue, white in zlib form of
            ;; B G R X bytes (python3: zlib.compress(bytes(...)))
            (bmp (tsw-tag 20 (append (tsw-u16 3) (list 5) (tsw-u16 2) (tsw-u16 2)
@@ -216,8 +209,11 @@
            (remove4 (tsw-tag 28 (tsw-u16 4)))
            (remove5 (tsw-tag 28 (tsw-u16 5)))
            (remove6 (tsw-tag 28 (tsw-u16 6)))
+           (remove7 (tsw-tag 28 (tsw-u16 7)))
+           (remove8 (tsw-tag 28 (tsw-u16 8)))
            (tags (append shape place1 sprite place2 bmp place3 font txt place4 bmshape place5
-                         gshape place6 show remove1 remove2 remove3 remove4 remove5 remove6
+                         gshape place6 mshape place7 cshape place8
+                         show remove1 remove2 remove3 remove4 remove5 remove6 remove7 remove8
                          show (tsw-tag 0 nil)))
            (body (append (tsw-rect 0 2000 0 2000) (tsw-u16 (ash 24 8)) (tsw-u16 2) tags))
            (flen (+ 8 (length body))))
@@ -278,6 +274,9 @@
   (host-write-hex (mem-read 32 (+ *fb-ea* 4)) 8)
   (host-write-hex (mem-read 32 (+ *fb-ea* (* 4 *fb-w*))) 8)
   (host-write-hex (mem-read 32 (+ *fb-ea* (* 4 (+ *fb-w* 1)))) 8)
+  (host-write-string " mask ")
+  (host-write-hex (mem-read 32 (+ *fb-ea* (* 4 (+ (* 80 *fb-w*) 80)))) 8)
+  (host-write-hex (mem-read 32 (+ *fb-ea* (* 4 (+ (* 95 *fb-w*) 95)))) 8)
   (host-write-string " gfill ")
   (host-write-hex (mem-read 32 (+ *fb-ea* (* 4 (* 0 *fb-w*)))) 8)
   (host-write-hex (mem-read 32 (+ *fb-ea* (* 4 (+ (* 0 *fb-w*) 5)))) 8)

@@ -180,7 +180,7 @@
     #:wmod-ix-version #:wmod-ix-ntypes #:wmod-ix-types #:wmod-ix-nimports #:wmod-ix-imports #:wmod-ix-nfuncs
     #:wmod-ix-funcs #:wmod-ix-ntables #:wmod-ix-tables #:wmod-ix-nmems #:wmod-ix-mems #:wmod-ix-nglobals
     #:wmod-ix-globals #:wmod-ix-nexports #:wmod-ix-exports #:wmod-ix-start #:wmod-ix-nelems #:wmod-ix-elems
-    #:wmod-ix-ncode #:wmod-ix-code #:wmod-ix-ndata #:wmod-ix-data #:wmod-ix-ifuncs #:wmod-ix-itables
+    #:wmod-ix-ncode #:wmod-ix-code #:wmod-ix-ndata #:wmod-ix-data #:wmod-ix-dataend #:wmod-ix-ifuncs #:wmod-ix-itables
     #:wmod-ix-imems #:wmod-ix-iglobals #:wmod-ix-size #:wmod-type-size #:wmod-import-size #:wmod-i-module
     #:wmod-i-module-len #:wmod-i-name #:wmod-i-name-len #:wmod-i-kind #:wmod-i-d0 #:wmod-i-d1 #:wmod-i-d2
     #:wmod-table-size #:wmod-mem-size #:wmod-global-size #:wmod-export-size #:wmod-code-size

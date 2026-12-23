@@ -60,7 +60,8 @@
 (defconstant wmod-ix-itables 92)
 (defconstant wmod-ix-imems 96)
 (defconstant wmod-ix-iglobals 100)
-(defconstant wmod-ix-size 104)
+(defconstant wmod-ix-dataend 104)             ; the data section's end
+(defconstant wmod-ix-size 108)
 ;;; the tables' entries
 (defconstant wmod-type-size 16)
 (defconstant wmod-import-size 32)
@@ -316,7 +317,8 @@
                         (put (+ ct (* wmod-code-size k)) at)
                         (put (+ ct (* wmod-code-size k) 4) len)
                         (setq *wmod-p* (+ at len))))))
-              (11 (put (+ ix wmod-ix-ndata) (rd32)) (put (+ ix wmod-ix-data) from) (setq *wmod-p* end))
+              (11 (put (+ ix wmod-ix-ndata) (rd32)) (put (+ ix wmod-ix-data) from)
+                    (put (+ ix wmod-ix-dataend) end) (setq *wmod-p* end))
               (12 (setq dcount (rd32)))
               (t (bad)))
             (unless (= *wmod-p* end) (bad))))

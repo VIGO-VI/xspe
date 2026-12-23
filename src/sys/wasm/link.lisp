@@ -394,7 +394,10 @@
                      (end (+ (logand offset #xFFFFFFFF) len)))
                 (declare (type u32 maddr) (type u64 end))
                 (when (> end (* (aref *wl-m-pages* maddr) +wl-page+)) (wl-seg-fail +wl-data-bounds+ k))
-                (guest-move (+ (aref *wl-m-base* maddr) offset) (+ m at) len))))))))
+                (guest-move (+ (aref *wl-m-base* maddr) offset) (+ m at) len))))))
+      ;; the entries fill the section exactly
+      (when (and (> n 0) (/= *wmod-p* (mem-read 32 (+ ix wmod-ix-dataend))))
+        (wl-seg-fail +wl-format+ (wrap 32 fmt-e-format)))))
   nil)
 
 (defmacro wl-fail (why arg) `(progn (setq *wl-why* ,why *wl-arg* ,arg) (return-from instantiate 0)))

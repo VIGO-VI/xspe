@@ -230,10 +230,23 @@
   (defun wasm-result-width (insn)
     "the bit width a wasm instruction's result is declared at: 32, 64 or 128"
     (let* ((row (gethash (string-downcase (symbol-name (insn-name insn))) isa.wasm::*by-name*))
-           (ty (and row (second (fifth row)))))
-      (cond ((member ty '(:i32 :f32)) 32)
-            ((member ty '(:i64 :f64)) 64)
-            (t 128))))
+           (key (and row (fifth row)))
+           (fam (and key (first key)))
+           (ty (and key (second key))))
+      (cond
+        ;; the vector families' result types ([WASM3] 3.0, the Instr_ok rules
+        ;; of specification/wasm-3.0/2.3-validation.instructions.spectec): a
+        ;; shape operation gives v128, a test or bitmask gives i32, an extract
+        ;; gives its lane's scalar
+        ((member fam '(:vvunop :vvbinop :vvternop :vunop :vbinop :vternop :vrelop :vshiftop
+                       :vswizzlop :vshuffle :vcvtop :vnarrow :vextbinop :vextunop :vextternop
+                       :vsplat :vreplace_lane :vload :vload_lane :vconst :vload_splat))
+         128)
+        ((member fam '(:vvtestop :vtestop :vbitmask)) 32)
+        ((eq fam :vextract_lane) (if (member ty '(:i64 :f64)) 64 32))
+        ((member ty '(:i32 :f32)) 32)
+        ((member ty '(:i64 :f64)) 64)
+        (t 128))))
 
   (defun wasm-narrow (e w)
     "E viewed at W bits: the wraps wider than W stripped, then one W-bit wrap.

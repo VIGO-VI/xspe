@@ -101,6 +101,10 @@
   (declare (type u32 type) (type u64 v))
   (if (= type #x70) (wrap 30 v) v))
 
+(defvar *wr-tables* nil
+  "((inst mem table loaded) ...) of the outer instances a nested enter left")
+(defvar *wr-loaded* nil "the table window WR-ENTER loaded: (size . entries)")
+
 (defun wr-leave (cpu)
   "the ISA state's globals and table written back to the store (its memory's pages are there already)"
   (declare (type wasm cpu))
@@ -115,18 +119,27 @@
       (unless (= *wr-table* 0)
         (let ((tt *wr-table*))
           (declare (type u32 tt))
-          (setf (aref *wl-t-size* tt) (wasm-size cpu))
-          (dotimes (k (wasm-size cpu))
-            (setf (aref *wl-elems* (+ (aref *wl-t-base* tt) k))
-                  (wrap 32 (wr-ref-in (aref *wl-t-type* tt) (aref (wasm-table cpu) k))))))))
-    (setq *wr-inst* 0 *wr-mem* 0 *wr-table* 0)
+          ;; only what this window changed: the store may have changed under it
+          (let ((sz (wasm-size cpu)) (ls (car *wr-loaded*)) (lv (cdr *wr-loaded*)))
+            (unless (= sz ls) (setf (aref *wl-t-size* tt) sz))
+            (dotimes (k sz)
+              (let ((cur (aref (wasm-table cpu) k)))
+                (when (or (>= k ls) (/= cur (aref lv k)))
+                  (setf (aref *wl-elems* (+ (aref *wl-t-base* tt) k))
+                        (wrap 32 (wr-ref-in (aref *wl-t-type* tt) cur))))))))))
+    (if *wr-tables*
+        (let ((x (pop *wr-tables*)))
+          (setq *wr-inst* (first x) *wr-mem* (second x) *wr-table* (third x) *wr-loaded* (fourth x)))
+        (setq *wr-inst* 0 *wr-mem* 0 *wr-table* 0))
     nil))
 
 (defun wr-enter (cpu inst)
   "instance INST's globals, table 0 and memory 0 into the ISA state -> +WR-MORE+, or an instance trap when they
    do not fit it (more than 256 globals, a table of more than 1024 elements)"
   (declare (type wasm cpu) (type u32 inst))
-  (let ((tt (if (> (aref *wl-i-nt* inst) 0) (wasm-table-addr inst 0) 0))
+  (when (/= *wr-inst* 0)
+      (push (list *wr-inst* *wr-mem* *wr-table* *wr-loaded*) *wr-tables*))
+    (let ((tt (if (> (aref *wl-i-nt* inst) 0) (wasm-table-addr inst 0) 0))
         (mm (if (> (aref *wl-i-nm* inst) 0) (wasm-mem-addr inst 0) 0)))
     (declare (type u32 tt mm))
     (if (or (> (aref *wl-i-ng* inst) 256) (and (/= tt 0) (> (aref *wl-t-size* tt) 1024)))
@@ -140,7 +153,11 @@
           (unless (= tt 0)
             (dotimes (k (aref *wl-t-size* tt))
               (setf (aref (wasm-table cpu) k)
-                    (wrap 32 (wr-ref-out (aref *wl-t-type* tt) (aref *wl-elems* (+ (aref *wl-t-base* tt) k)))))))
+                    (wrap 32 (wr-ref-out (aref *wl-t-type* tt) (aref *wl-elems* (+ (aref *wl-t-base* tt) k))))))
+          (setq *wr-loaded*
+                (let ((v (make-array 1024)))
+                  (dotimes (k (wasm-size cpu)) (setf (aref v k) (aref (wasm-table cpu) k)))
+                  (cons (wasm-size cpu) v))))
           (if (= mm 0)
               (setf (wasm-mem-base cpu) 0 (wasm-pages cpu) 0 (wasm-limit cpu) 0)
               (setf (wasm-mem-base cpu) (wrap 32 (aref *wl-m-base* mm)) (wasm-pages cpu) (aref *wl-m-pages* mm)

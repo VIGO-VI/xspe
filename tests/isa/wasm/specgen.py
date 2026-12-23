@@ -113,6 +113,10 @@ def main():
             modules.append(b)
             commands.append("(:%s %d)" % ("assert-invalid" if kind == "assert_invalid" else "assert-malformed",
                                           len(modules) - 1))
+        elif kind in ("assert_trap", "assert_unlinkable", "assert_uninstantiable") and c.get("filename") and "action" not in c:
+            b = open(base + "/" + c["filename"], "rb").read()
+            modules.append(b)
+            commands.append("(:module-fails %d)" % (len(modules) - 1))
         elif kind in ("assert_return", "assert_trap", "action"):
             act = c.get("action", {})
             if act.get("type") != "invoke" or current is None:

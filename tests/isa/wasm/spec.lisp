@@ -198,6 +198,12 @@
               (if (and bytes (not (spec-invalid-p bytes)))
                   (progn (format t "INVALID #~D accepted~%" *ainv*) :fail)
                   :pass)))))
+    (:module-fails
+     (let ((inst (spec-instantiate (nth (second c) isa.wasm::*spec-modules*))))
+       (if (null inst)
+           :pass
+           (progn (wr-switch *wr-cpu* inst)
+                  (if (= (wasm-run-start inst) +wr-done+) :fail :pass)))))
     (:assert-return
      (if *spec-skip*
          :skip

@@ -17,7 +17,7 @@
       (ecase op
         (:eqz '(b2i (= x 0))) (:eq '(b2i (= x y))) (:ne '(b2i (/= x y)))
         (:lt `(b2i (< ,a ,b))) (:gt `(b2i (> ,a ,b))) (:le `(b2i (<= ,a ,b))) (:ge `(b2i (>= ,a ,b)))
-        (:clz `(clz ,w x)) (:ctz `(ctz ,w x)) (:popcnt '(logcount x))
+        (:clz `(clz ,w x)) (:ctz `(ctz ,w x)) (:popcnt `(popcnt ,w x))
         (:abs `(abs (sext ,w x))) (:neg '(- x))
         (:add '(+ x y)) (:sub '(- x y)) (:mul '(* x y))
         (:add_sat (wasm-clamp-form w signed `(+ ,a ,b))) (:sub_sat (wasm-clamp-form w signed `(- ,a ,b)))

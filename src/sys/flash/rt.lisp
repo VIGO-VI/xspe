@@ -147,9 +147,11 @@
                 (retp (if (= op #x4F) 0 1)))
            (if (= (avm2-trait-call cpu rtag rval mn-idx nargs) 1)
                nil
-               (if (= (hle-avm2-call cpu rtag rval ea len nargs retp) 1)
-                   (avm2-advance cpu)
-                   (progn (set-stop-name ea len) (stop +rt-no-method+ mn-idx))))))
+               (let ((h (hle-avm2-call cpu rtag rval ea len nargs retp)))
+                 (cond ((= h 1) (avm2-advance cpu))
+                       ;; 2: the HLE entered a guest frame, which runs instead
+                       ((= h 2) nil)
+                       (t (progn (set-stop-name ea len) (stop +rt-no-method+ mn-idx))))))))
         ;; getproperty
         ((= op #x66)
          (let* ((sp (isa.avm2:avm2-sp cpu))

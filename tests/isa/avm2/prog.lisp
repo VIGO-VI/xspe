@@ -7,11 +7,14 @@
   (defparameter *avm2-swf-data*
     (isa.avm2:avm2-swf-bytes
       (isa.avm2:avm2-abc-bytes
-        :strings '("" "trace" "Math" "sqrt" "abs" "avm2 ok" "Sprite" "stop" "C" "m" "m ran" "ctor" "s" "g" "p" "got")
+        :strings '("" "trace" "Math" "sqrt" "abs" "avm2 ok" "Sprite" "stop" "C" "m" "m ran" "ctor" "s" "g" "p" "got"
+                    "EventDispatcher" "addEventListener" "dispatchEvent" "type" "x" "l" "listened")
         :namespaces '((22 1))
-        :multinames '((7 1 2) (7 1 3) (7 1 4) (7 1 5) (7 1 7) (7 1 8) (7 1 9) (7 1 10) (7 1 13) (7 1 14) (7 1 15))
+        :multinames '((7 1 2) (7 1 3) (7 1 4) (7 1 5) (7 1 7) (7 1 8) (7 1 9) (7 1 10) (7 1 13) (7 1 14) (7 1 15)
+                        (7 1 17) (7 1 18) (7 1 19) (7 1 20) (7 1 21) (7 1 22) (7 1 23))
         :classes (list '(:name 7 :super 0 :init 2
-                        :itraits ((:slot 9 1 0 0) (:method 8 1) (:getter 10 3) (:setter 11 4))))
+                        :itraits ((:slot 9 1 0 0) (:method 8 1) (:getter 10 3) (:setter 11 4)
+                                  (:method 17 5))))
         ;; the script itself has class C's trait, so its name is in scope
         :straits '((:class 7 0))
         :methods (list '(:nparams 0 :locals 4 :maxstack 8
@@ -80,6 +83,21 @@
                                 (constructprop 7 0)
                                 (pushstring 12)
                                 (setproperty 11)
+                                ;; EventDispatcher: a listener runs on dispatch
+                                (findpropstrict 12)      ; EventDispatcher
+                                (constructprop 12 0)     ; ed
+                                (setlocal 1)
+                                (getlocal 1)
+                                (pushstring 21)          ; "x"
+                                (findpropstrict 7) (constructprop 7 0) (getproperty 17) ; fn
+                                (callpropvoid 13 2)      ; ed.addEventListener("x", fn)
+                                ;; event = new C(); event.type = "x"
+                                (findpropstrict 7) (constructprop 7 0)
+                                (dup) (pushstring 21) (setproperty 15)
+                                ;; ed.dispatchEvent(event)
+                                (getlocal 1) (swap)
+                                (callproperty 14 1)
+                                (pop)
                                 (returnvoid)))
                 '(:nparams 0 :locals 2 :maxstack 4
                   :code ((pushstring 11) (returnvalue)))
@@ -88,7 +106,9 @@
                 '(:nparams 0 :locals 2 :maxstack 2
                   :code ((pushstring 16) (returnvalue)))
                 '(:nparams 1 :locals 3 :maxstack 4
-                  :code ((findpropstrict 1) (getlocal 1) (callpropvoid 1 1) (returnvoid))))))))
+                  :code ((findpropstrict 1) (getlocal 1) (callpropvoid 1 1) (returnvoid)))
+                '(:nparams 0 :locals 2 :maxstack 4
+                  :code ((findpropstrict 1) (pushstring 23) (callpropvoid 1 1) (returnvoid))))))))
 
 (defconstant +avm2-swf-size+ (length *avm2-swf-data*))
 (defmacro define-avm2-swf ()

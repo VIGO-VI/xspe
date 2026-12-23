@@ -7,10 +7,10 @@
   (defparameter *avm2-swf-data*
     (isa.avm2:avm2-swf-bytes
       (isa.avm2:avm2-abc-bytes
-        :strings '("" "trace" "Math" "sqrt" "abs" "avm2 ok" "Sprite" "stop" "C" "m" "m ran")
+        :strings '("" "trace" "Math" "sqrt" "abs" "avm2 ok" "Sprite" "stop" "C" "m" "m ran" "ctor")
         :namespaces '((22 1))
         :multinames '((7 1 2) (7 1 3) (7 1 4) (7 1 5) (7 1 7) (7 1 8) (7 1 9) (7 1 10))
-        :classes (list '(:name 7 :super 0 :init 0 :itraits ((:method 8 1))))
+        :classes (list '(:name 7 :super 0 :init 2 :itraits ((:method 8 1))))
         :methods (list '(:nparams 0 :locals 4 :maxstack 8
                          :code ((findpropstrict 1)
                                 (pushstring 6)
@@ -42,11 +42,17 @@
                                 (findpropstrict 1)
                                 (findpropstrict 7)
                                 (constructprop 7 0)
+                                (callpropvoid 1 1)
+                                (findpropstrict 1)
+                                (findpropstrict 7)
+                                (constructprop 7 0)
                                 (callproperty 8 0)
                                 (callpropvoid 1 1)
                                 (returnvoid)))
                 '(:nparams 0 :locals 2 :maxstack 4
-                  :code ((pushstring 11) (returnvalue))))))))
+                  :code ((pushstring 11) (returnvalue)))
+                '(:nparams 0 :locals 2 :maxstack 2
+                  :code ((pushstring 12) (returnvalue))))))))
 
 (defconstant +avm2-swf-size+ (length *avm2-swf-data*))
 (defmacro define-avm2-swf ()

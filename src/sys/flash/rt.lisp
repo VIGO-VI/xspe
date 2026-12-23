@@ -197,15 +197,29 @@
            (if (and (= rtag isa.avm2:+t-obj+)
                     (= (avm2-obj-find-raw (wrap 32 rval) ea len) 1)
                     (= *rt-find-tag* isa.avm2:+t-cls+))
-               (let ((o (isa.avm2:avm2-make-obj cpu (wrap 32 *rt-find-val*) 8)))
-                 (when (/= o 0)
-                   ;; the class of the instance, for the native methods
-                   (mem-write 32 (+ o isa.avm2:+avm2-obj-cls+) (wrap 32 *rt-find-val*)))
+               (let ((rec (wrap 32 *rt-find-val*))
+                     (o (isa.avm2:avm2-make-obj cpu (wrap 32 *rt-find-val*) 8)))
+                 (declare (type u32 rec))
                  (if (= o 0)
                      (stop +rt-no-heap+ 0)
-                     (progn (setf (isa.avm2:avm2-sp cpu) ridx)
-                            (avm2-push-rt cpu isa.avm2:+t-obj+ o)
-                            (avm2-advance cpu))))
+                     (let ((iinit (mem-read 32 (+ rec isa.avm2:+avm2-cls-iinit+))))
+                       (declare (type u32 iinit))
+                       ;; the class of the instance, for the native methods
+                       (mem-write 32 (+ o isa.avm2:+avm2-obj-cls+) rec)
+                       ;; the instance is the receiver of the init method
+                       (setf (aref (isa.avm2:avm2-tags cpu) ridx) isa.avm2:+t-obj+
+                             (aref (isa.avm2:avm2-vals cpu) ridx) o)
+                       (if (and (/= iinit 0)
+                                (= (isa.avm2:avm2-enter-frame cpu iinit nargs) 1))
+                           (progn
+                             ;; its frame returns the instance, not the method's value
+                             (setf (aref (isa.avm2:avm2-vals cpu)
+                                         (wrap 16 (+ (isa.avm2:avm2-fl cpu) isa.avm2:+link-ctor+)))
+                                   (wrap 64 o))
+                             1)
+                           (progn (setf (isa.avm2:avm2-sp cpu) ridx)
+                                  (avm2-push-rt cpu isa.avm2:+t-obj+ o)
+                                  (avm2-advance cpu))))))
                (progn (set-stop-name ea len) (stop +rt-no-class+ mn-idx)))))
         (t (set-stop-name ea len) (stop +rt-no-api+ op))))))
 
@@ -219,6 +233,7 @@
     (when (= cls 0) (return-from avm2-trait-call 0))
     (let ((inst (mem-read 32 (+ cls isa.avm2:+avm2-cls-inst+))))
       (declare (type u32 inst))
+      (when (= inst 0) (return-from avm2-trait-call 0))
       (when (= (isa.avm2:avm2-trait-find (mem-read 32 (+ inst abc-i-traits))
                                          (mem-read 32 (+ inst abc-i-ntraits))
                                          #xFFFFFFFF mn) 1)
@@ -238,6 +253,7 @@
     (when (= cls 0) (return-from avm2-trait-get 0))
     (let ((inst (mem-read 32 (+ cls isa.avm2:+avm2-cls-inst+))))
       (declare (type u32 inst))
+      (when (= inst 0) (return-from avm2-trait-get 0))
       (when (= (isa.avm2:avm2-trait-find (mem-read 32 (+ inst abc-i-traits))
                                          (mem-read 32 (+ inst abc-i-ntraits))
                                          #xFFFFFFFF mn) 1)

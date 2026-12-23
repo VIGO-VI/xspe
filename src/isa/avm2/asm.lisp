@@ -146,7 +146,9 @@
                                   (avm2-u30-bytes 0)   ; interfaces
                                   (avm2-u30-bytes (getf c :init 0))
                                   (avm2-u30-bytes (length it))
-                                  (loop for tr in it append (avm2-trait-bytes tr)))))
+                                  (loop for tr in it append (avm2-trait-bytes tr))))))
+        ;; every instance_info comes before every class_info
+        (dolist (c classes)
           (let ((ct (getf c :ctraits)))
             (setq out (nconc out (avm2-u30-bytes (getf c :cinit 0))
                                   (avm2-u30-bytes (length ct))

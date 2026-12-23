@@ -378,6 +378,29 @@
   (host-write-hex (mem-read 32 (+ *fb-ea* (* 4 (+ (* 6 *fb-w*) 6)))) 8)
   (host-newline))
 
+;; An AVM2 SWF that draws a red 20 x 20 square through the Graphics API and adds
+;; it to the stage. Strings are 1-based in the pool: 2 "trace", 3 "stage",
+;; 4 "Sprite", 5 "graphics", 6 "beginFill", 7 "drawRect", 8 "endFill", 9 "addChild".
+(defparameter *avm2-draw-swf-bytes*
+  (isa.avm2:avm2-swf-bytes
+    (isa.avm2:avm2-abc-bytes
+      :strings '("" "trace" "stage" "Sprite" "graphics" "beginFill" "drawRect" "endFill" "addChild")
+      :namespaces '((22 1))
+      :multinames '((7 1 2) (7 1 3) (7 1 4) (7 1 5) (7 1 6) (7 1 7) (7 1 8) (7 1 9))
+      :methods (list '(:nparams 0 :locals 4 :maxstack 6
+                       :code ((getlex 2) (setlocal 1)
+                              (findpropstrict 3) (constructprop 3 0) (setlocal 2)
+                              (getlocal 2) (getproperty 4) (setlocal 3)
+                              (getlocal 3) (pushshort 16711680) (callpropvoid 5 1)
+                              (getlocal 3) (pushbyte 10) (pushbyte 10) (pushbyte 20) (pushbyte 20)
+                              (callpropvoid 6 4)
+                              (getlocal 3) (callpropvoid 7 0)
+                              (getlocal 1) (getlocal 2) (callpropvoid 8 1)
+                              (returnvoid)))))))
+(defconstant +avm2-draw-size+ (length *avm2-draw-swf-bytes*))
+(defparameter *avm2-draw-swf*
+  (make-array +avm2-draw-size+ :element-type '(unsigned-byte 8) :initial-contents *avm2-draw-swf-bytes*))
+
 (define-entry main "main" ()
   ;; the ADPCM stream fields of 128 250 10 23 248 3: code 2 (4 bits a
   ;; sample), header sample 1000, step index 10
@@ -452,6 +475,19 @@
     (dump-dl 0)
     (dump-dl 1)
     (movie-render)
-    (dump-picture)))
+    (dump-picture))
+  ;; AVM2: a Sprite drawn with the Graphics API, added to the stage
+  (put-table +rt-swf+ *avm2-draw-swf* 0 +avm2-draw-size+)
+  (when (= (rt-load +avm2-draw-size+) 1)
+    (when (= (rt-start) 1) (rt-run 100000))
+    (rt-report)
+    (when (= (fb-alloc 64 64) 1)
+      (hle-avm2-render)
+      (host-write-string "avm2 picture ") (host-write-udec *fb-w*)
+      (host-write-string "x") (host-write-udec *fb-h*)
+      (host-write-string " hash ") (host-write-hex (fb-hash) 16)
+      (host-write-string " red ") (host-write-udec (fb-count #xFFFF0000))
+      (host-write-string " px ") (host-write-hex (mem-read 32 (+ *fb-ea* (* 4 (+ (* 15 64) 15)))) 8)
+      (host-newline))))
 
 #-ctil (main)

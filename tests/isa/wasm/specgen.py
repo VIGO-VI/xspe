@@ -68,6 +68,8 @@ def value(v):
     t = v["type"]
     if t in ("externref", "funcref", "anyref", "eqref") and v.get("value") == "null":
         return "(:%s 0)" % t
+    if t == "externref":
+        return "(:externref %s)" % v["value"]
     if t in ("i32", "i64"):
         return "(:%s %s)" % (t, v["value"])
     if t in ("f32", "f64"):

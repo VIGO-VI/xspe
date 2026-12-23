@@ -858,12 +858,6 @@
               (when (other-read-p body) (return-from roll-lanes nil)))
             (list* 'vmap w (list 'lambda vars body) ops))))))
 
-;; ---- forms as DAGs -----------------------------------------------------------------
-  ;; A form the cover reads is a DAG: a LET's value put in at each of its variable's reads is one form,
-  ;; read there each time. CL's SUBST and SUBLIS (ctil's prelude) copy the tree: each read becomes a
-  ;; copy of its own, and a copy of copies at each nesting, so a lane body of nested LETs (the EE's
-  ;; adder, eefloat.lisp) grew from 556 conses to 280 thousand. DAG-SUBST and DAG-SUBLIS keep each
-  ;; part that changes nothing as it is, and walk each shared part once.
 
   ;; SIMP depends on its form and (*UWIDTH-LEAF* *FIELD-WIDTHS* *SIZED-FORMS* *RANGE-LEAF*; none under
   ;; *RANGE-FACTS*). *SIMP-MEMO* keeps LRU EQ tables per context, bounded globally across all contexts.

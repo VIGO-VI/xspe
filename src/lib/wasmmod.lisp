@@ -177,7 +177,7 @@
   (setq *wmod-bad* 0 *wmod-p* 0)
   (let ((*wmod-catch* t))
       (let ((r (catch 'wmod-bad (block parse
-    (let ((top (+ ix wmod-ix-size)) (last 0) (end 0))
+    (let ((top (+ ix wmod-ix-size)) (last 0) (end 0) (dcount #xFFFFFFFF))
       (declare (type u64 top end) (type u32 last))
       (macrolet ((bad () `(return-from parse fmt-e-format))
                  (rd8 () `(let ((b (wmod-u8 m end))) (when (= *wmod-bad* 1) (bad)) b))
@@ -317,10 +317,12 @@
                         (put (+ ct (* wmod-code-size k) 4) len)
                         (setq *wmod-p* (+ at len))))))
               (11 (put (+ ix wmod-ix-ndata) (rd32)) (put (+ ix wmod-ix-data) from) (setq *wmod-p* end))
-              (12 (rd32))
+              (12 (setq dcount (rd32)))
               (t (bad)))
             (unless (= *wmod-p* end) (bad))))
         (unless (= (mem-read 32 (+ ix wmod-ix-nfuncs)) (mem-read 32 (+ ix wmod-ix-ncode))) (bad))
+        ;; the data count section, when there is one, counts the data section's entries
+        (when (and (/= dcount #xFFFFFFFF) (/= dcount (mem-read 32 (+ ix wmod-ix-ndata)))) (bad))
         (setq *wmod-end* top)
         fmt-ok))))))
         (if (eq r :bad) fmt-e-format r))))

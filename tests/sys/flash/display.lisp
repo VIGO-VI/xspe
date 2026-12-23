@@ -217,6 +217,11 @@
                                       (tsw-tag 1 nil)
                                       (tsw-tag 0 nil))))
            (place2 (tsw-tag 26 (list 2 2 0 2 0)))
+           ;; a 44 kHz mono 16-bit sound of four samples, started in frame 1
+           (snd (tsw-tag 14 (append (tsw-u16 13) (list #x0E) (tsw-u32 4)
+                                   (tsw-u16 1000) (tsw-u16 -1000)
+                                   (tsw-u16 2000) (tsw-u16 -2000))))
+           (startsnd (tsw-tag 15 (append (tsw-u16 13) (list 0))))
            (show (tsw-tag 1 nil))
            (remove1 (tsw-tag 28 (tsw-u16 1)))
            (remove2 (tsw-tag 28 (tsw-u16 2)))
@@ -227,7 +232,8 @@
            (remove7 (tsw-tag 28 (tsw-u16 7)))
            (remove8 (tsw-tag 28 (tsw-u16 8)))
            (remove9 (tsw-tag 28 (tsw-u16 9)))
-           (tags (append shape place1 sprite place2 bmp place3 font txt place4 bmshape place5
+           (tags (append snd startsnd
+                         shape place1 sprite place2 bmp place3 font txt place4 bmshape place5
                          gshape place6 mshape place7 cshape place8 btn place9
                          show remove1 remove2 remove3 remove4 remove5 remove6 remove7 remove8
                          remove9 show (tsw-tag 0 nil)))
@@ -314,6 +320,11 @@
     (host-write-string " chars ") (host-write-udec *ch-count*)
     (host-newline)
     (movie-run)
+    (sound-mix 8)
+    (host-write-string "sound")
+    (dotimes (i 8)
+      (host-write-string " ") (host-write-dec (aref *snd-out* i)))
+    (host-newline)
     (dump-dl 0)
     (dump-dl 1)
     (movie-render)

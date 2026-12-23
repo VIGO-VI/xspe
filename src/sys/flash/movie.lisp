@@ -555,6 +555,7 @@
               ((= tt swf-tag-remove-object) (mv-remove1 mid pay tl))
               ((= tt swf-tag-remove-object2) (mv-remove2 mid pay tl))
               ((= tt swf-tag-do-action) (mv-action mid pay tl))
+              ((= tt swf-tag-start-sound) (sound-start-tag pay tl))
               ((= tt swf-tag-do-init-action)
                (when (> tl 2) (mv-action mid (+ pay 2) (- tl 2))))
               ((= tt swf-tag-define-sprite)

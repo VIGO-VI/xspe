@@ -355,7 +355,10 @@
       (setf (wasm-valid-vsp *vs*) 0 (wasm-valid-vcp *vs*) 0 (wasm-valid-err *vs*) 0)
       (vctrl-push cpu 4 (aref *vfunc* (wrap 10 f))) ; the function frame
       (loop while (and (< p end) (= (wasm-valid-err *vs*) 0))
-            do (setq p (wasm-validate-insn cpu bytes p)))
+            do (let ((next (wasm-validate-insn cpu bytes p)))
+                 (if (<= next p)
+                     (setf (wasm-valid-err *vs*) 1)
+                     (setq p next))))
       (when (and (= (wasm-valid-err *vs*) 0) (/= (wasm-valid-vcp *vs*) 0)) (vfail cpu))
       (if (= (wasm-valid-err *vs*) 0) 0 (with-isa (wasm) (raise :instance) (wasm-exc cpu)))))
 

@@ -1525,20 +1525,28 @@
         (setq found 1)))
     found))
 
+(defmacro grv-state-when ((state p) &body body)
+  "BODY, which moves the state node in the place STATE on, where the bool node P holds; the state as it was elsewhere"
+  `(let ((pre-st ,state) (rt (grv-region-open)))
+     (declare (type u32 pre-st rt))
+     ,@body
+     (grv-stage 0 ,state)
+     (grv-region-close rt 1)
+     (let ((re (grv-region-open)))
+       (declare (type u32 re))
+       (grv-stage 0 pre-st)
+       (grv-region-close re 1)
+       (setf ,state (grv-out (grv-gamma ,p rt re) 0 +grv-state+)))))
+
 (defun grvxl-guarded-store (mem guard addr val wb)
   "Emit a store of VAL to byte address ADDR on storage WB, predicated by 1-based GUARD (0 = unconditional) -> state node."
   (declare (type u32 mem guard addr val wb))
   (if (= guard 0)
       (grv "store" mem addr val :imm wb)
-      (let ((rt (grv-region-open)))
-        (declare (type u32 rt))
-        (grv-stage 0 (grv "store" mem addr val :imm wb))
-        (grv-region-close rt 1)
-        (let ((re (grv-region-open)))
-          (declare (type u32 re))
-          (grv-stage 0 mem)
-          (grv-region-close re 1)
-          (grv-out (grv-gamma (- guard 1) rt re) 0 +grv-state+)))))
+      (let ((st mem))
+        (declare (type u32 st))
+        (grv-state-when (st (- guard 1)) (setq st (grv "store" st addr val :imm wb)))
+        st)))
 
 (defun grvxl-window-store64 (mem guard lo hi off val)
   "Emit pure-32-bit core:grv store of VAL to 64-bit byte address (LO + (HI<<32) + sext32(OFF)) & ~3
@@ -1686,7 +1694,7 @@
                 grv-fold-case grv-defined grv-fold grv-defined64 grv-fold64-case grv-fold64 grv-reset grv-visible-p
                 grv-hash grv-same-p grv-make grv-const-p grv-imm-of grv-imm64-of grv-const64 grv-arg-of grv-rule
                 grv-arm grv-node grv grv-root grv-stage grv-make-n grv-region-open grv-region-close grv-result
-                +grv-dropped+ grv-region-into grv-gamma grv-theta-open grv-arg grv-theta grv-out grv-image-store
+                +grv-dropped+ grv-region-into grv-gamma grv-theta-open grv-arg grv-theta grv-out grv-state-when grv-image-store
                 grv-join grv-sample grv-barrier grv-atomic-add grv-atomic-and grv-atomic-or grv-live-mark
                 grv-live-results grv-dropped-p grv-output-drop grv-dead grv-u grv-set-u grv-uniform-range grv-uniform grv-uniform-p
                 grv-live-p grv-has-store-p grv-write-kind grv-write-node

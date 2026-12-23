@@ -560,6 +560,14 @@
   (declare (type air-shader sh) (type u16 vec-ty) (type u32 vec elt idx-val))
   (ais-emit-inst sh +ai-insertelt+ vec-ty 0 vec elt idx-val 0 0 0))
 
+(defmacro ais-vector (sh ty &rest elements)
+  "the vector of type TY of ELEMENTS, each evaluated where it is put in"
+  (let ((v (gensym "V")))
+    `(let ((,v (ais-undef ,sh ,ty)))
+       (declare (type u32 ,v))
+       ,@(loop for e in elements for i from 0 collect `(setq ,v (ais-insertelt ,sh ,ty ,v ,e (ais-const-i32 ,sh ,i))))
+       ,v)))
+
 (defun ais-shuffle (sh vec-ty v0 v1 mask-const)
   (declare (type air-shader sh) (type u16 vec-ty) (type u32 v0 v1 mask-const))
   (ais-emit-inst sh +ai-shuffle+ vec-ty 0 v0 v1 mask-const 0 0 0))
@@ -620,11 +628,13 @@
   (ais-emit-inst sh +ai-alloca+ ptr-ty 0 elem-ty (ais-const-i32 sh 1) align 0 0 0))
 
 (defun ais-lds-ptr (sh word)
-  "the pointer to dword WORD (an i32) of the kernel's threadgroup memory, a module's global of ASH-LDS-N dwords as
-   Apple emits a threadgroup array ([AIRSPEC], measured)"
+  "the pointer to dword WORD (an i32) of the kernel's threadgroup memory, the last one for a word past it: a module's
+   global of ASH-LDS-N dwords as Apple emits a threadgroup array ([AIRSPEC], measured)"
   (declare (type air-shader sh) (type u32 word))
-  (ais-use-type sh +aty-ptr-i32-tg+)
-  (ais-gep sh +aty-ptr-i32-tg+ +aty-lds+ +ah-lds+ (ais-const-i64 sh 0) (ais-cast sh +aty-i64+ +cast-zext+ word)))
+  (let* ((last (ais-const-i32 sh (- (ash-lds-n sh) 1)))
+         (word (ais-select sh +aty-i32+ (ais-icmp sh +aty-i1+ +icmp-ult+ word last) word last)))
+    (declare (type u32 last word))
+    (ais-gep sh +aty-ptr-i32-tg+ +aty-lds+ +ah-lds+ (ais-const-i64 sh 0) (ais-cast sh +aty-i64+ +cast-zext+ word))))
 
 (defun ais-buffer-load (sh ptr-handle elem-ty ptr-ty idx-u32 align)
   (declare (type air-shader sh) (type u32 ptr-handle idx-u32 align) (type u16 elem-ty ptr-ty))
@@ -866,21 +876,30 @@
                       tex-param samp-param one coords-v3f32 ref-f32 dx-v3f32 dy-v3f32 zf zi)))
     (ais-splat sh (ais-extractval sh +aty-f32+ v 0))))
 
-(defun ais-image-load (sh tex coords-v2i32 access)
-  "the v4f32 texel at COORDS of the storage image TEX, whose ACCESS is 1 read or 3 read_write"
-  (declare (type air-shader sh) (type u32 tex coords-v2i32 access))
+(defun ais-image-access (sh tex)
+  "the access the calls on the storage image parameter TEX name: 1 read, 2 write, 3 read_write"
+  (declare (type air-shader sh) (type u32 tex))
+  (let ((kind (aref (ash-param-kind sh) (- tex 1))))
+    (declare (type u8 kind))
+    (cond ((= kind +ap-image-ro+) 1) ((= kind +ap-image-wo+) 2) (t 3))))
+
+(defun ais-image-load (sh tex at)
+  "the v4f32 texel at the v2i32 AT of the storage image TEX"
+  (declare (type air-shader sh) (type u32 tex at))
   (let ((v (ais-call sh +ax-read-tex2d-f+ *air-sample-struct-ty* 6 tex
                      (ais-call sh +ax-get-read-sampler+ +aty-ptr-i8-const+ 0 0 0 0 0)
-                     coords-v2i32 (ais-const-add sh +ac-null+ +aty-v2i32+ 0 0 0 0)
-                     (ais-const-i32 sh 0) (ais-const-i32 sh access))))
+                     at (ais-const-add sh +ac-null+ +aty-v2i32+ 0 0 0 0)
+                     (ais-const-i32 sh 0) (ais-const-i32 sh (ais-image-access sh tex)))))
     (declare (type u32 v))
     (ais-extractval sh +aty-v4f32+ v 0)))
 
-(defun ais-image-store (sh tex coords-v2i32 texel-v4f32 access)
-  "TEXEL to COORDS of the storage image TEX, whose ACCESS is 2 write or 3 read_write: then the thread's later reads see it"
-  (declare (type air-shader sh) (type u32 tex coords-v2i32 texel-v4f32 access))
-  (ais-call sh +ax-write-tex2d-f+ +aty-void+ 5 tex coords-v2i32 texel-v4f32 (ais-const-i32 sh 0) (ais-const-i32 sh access))
-  (when (= access 3) (ais-call sh +ax-fence-tex2d+ +aty-void+ 1 tex 0 0 0))
+(defun ais-image-store (sh tex at texel)
+  "the v4f32 TEXEL to the v2i32 AT of the storage image TEX; the thread's later reads see it"
+  (declare (type air-shader sh) (type u32 tex at texel))
+  (let ((access (ais-image-access sh tex)))
+    (declare (type u32 access))
+    (ais-call sh +ax-write-tex2d-f+ +aty-void+ 5 tex at texel (ais-const-i32 sh 0) (ais-const-i32 sh access))
+    (when (= access 3) (ais-call sh +ax-fence-tex2d+ +aty-void+ 1 tex 0 0 0)))
   nil)
 
 (defun ais-kill (sh)
@@ -1068,6 +1087,25 @@
             (idx (aref (sif-out-index iface) s)))
         (ais-add-out sh kind idx (if (= kind (gfx-code shade-slot depth)) +aty-f32+ +aty-v4f32+)))))
   nil)
+
+(defun ais-kernel-params (sh iface load store image ids)
+  "a kernel's parameters past its buffers: IFACE's textures, each at its unit, the storage images of the masks LOAD and
+   STORE, each one's parameter in IMAGE, and with IDS 1 the group's id and the invocation's in it -> the first of the two"
+  (declare (type air-shader sh) (type shade-iface iface) (type u32 load store ids) (type (simple-array u32 (8)) image))
+  (when (> (ash-lds-n sh) 0) (ais-use-type sh +aty-ptr-i32-tg+))
+  (dotimes (u +air-param-bank-base+)
+    (when (logbitp u (sif-sampler-used iface)) (ais-add-texture sh iface u u)))
+  (dotimes (i 8)
+    (when (logbitp i (logior load store))
+      (setf (aref image i)
+            (ais-add-param sh (cond ((not (logbitp i store)) +ap-image-ro+) ((logbitp i load) +ap-image-rw+) (t +ap-image-wo+))
+                           +aty-ptr-i32-dev+ (+ +air-storage-image-slot+ i) 0))))
+  (if (= ids 0)
+      0
+      (let ((v3 (ais-use-type sh +aty-v3i32+)))
+        (declare (type u32 v3))
+        (prog1 (ais-add-param sh +ap-group-id+ v3 0 0)
+          (ais-add-param sh +ap-local-id+ v3 0 0)))))
 
 (defun ais-declare-banks (sh iface)
   "Declare the constant banks of SHADE-IFACE IFACE as kernel parameters at slots 16 and 17."
@@ -2090,11 +2128,7 @@
 (defun ais-coords (sh three a b c)
   "f32 A and B, and C where THREE is 1 (a cube's or a volume's), as one coordinate vector"
   (declare (type air-shader sh) (type u32 three a b c))
-  (let* ((ty (if (= three 1) +aty-v3f32+ +aty-v2f32+))
-         (v (ais-insertelt sh ty (ais-undef sh ty) a (ais-const-i32 sh 0)))
-         (v (ais-insertelt sh ty v b (ais-const-i32 sh 1))))
-    (declare (type u32 ty v))
-    (if (= three 1) (ais-insertelt sh ty v c (ais-const-i32 sh 2)) v)))
+  (if (= three 1) (ais-vector sh +aty-v3f32+ a b c) (ais-vector sh +aty-v2f32+ a b)))
 
 (defun ais-sample-by (sh tex smp dim shadow lod co ref level dx dy)
   "the texel of a 2D, 3D or cube texture (the shade-dim DIM) at CO by the shade-lod LOD: SHADOW 1 compares REF, LEVEL is

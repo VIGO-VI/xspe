@@ -12,6 +12,8 @@
         :multinames '((7 1 2) (7 1 3) (7 1 4) (7 1 5) (7 1 7) (7 1 8) (7 1 9) (7 1 10) (7 1 13) (7 1 14) (7 1 15))
         :classes (list '(:name 7 :super 0 :init 2
                         :itraits ((:slot 9 1 0 0) (:method 8 1) (:getter 10 3) (:setter 11 4))))
+        ;; the script itself has class C's trait, so its name is in scope
+        :straits '((:class 7 0))
         :methods (list '(:nparams 0 :locals 4 :maxstack 8
                          :code ((findpropstrict 1)
                                 (pushstring 6)
@@ -38,6 +40,10 @@
                                 (callproperty 6 0)
                                 (callpropvoid 1 1)
                                 ;; class C { function m() {} }; new C().m() traced
+                                ;; the class name resolves before newclass runs
+                                (findpropstrict 1)
+                                (findpropstrict 7)
+                                (callpropvoid 1 1)
                                 (newclass 0)
                                 (pop)
                                 (findpropstrict 1)

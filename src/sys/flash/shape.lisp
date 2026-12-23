@@ -59,6 +59,14 @@
 (defparameter *clip-mode* 0)
 (defparameter *clip-mask-ea* 0)
 
+(defun clip-and (ea other)
+  "clear mask EA where mask OTHER is clear"
+  (declare (type u32 ea other))
+  (dotimes (j (* *fb-w* *fb-h*))
+    (when (= (mem-read 8 (+ other j)) 0)
+      (mem-write 8 (+ ea j) 0)))
+  nil)
+
 ;; scanline crossings
 (defconstant +cr-max+ 1024)
 (defparameter *cr-x* (make-array +cr-max+ :element-type '(signed-byte 32) :initial-element 0))
@@ -107,7 +115,9 @@
     (let ((i (+ (* y *fb-w*) x)))
       (declare (type u32 i))
       (cond ((/= *clip-mode* 0)
-             (mem-write 8 (+ *clip-mask-ea* i) 1))
+             ;; a mask inside a mask writes only where the inner one shows
+             (when (or (= *clip-cur* 0) (/= (mem-read 8 (+ *clip-cur* i)) 0))
+               (mem-write 8 (+ *clip-mask-ea* i) 1)))
             ((and (/= *clip-cur* 0) (= (mem-read 8 (+ *clip-cur* i)) 0))
              nil)
             (t
@@ -997,16 +1007,17 @@
                   (setf (aref *clip-mask* k) ea))
                 (when (/= ea 0)
                   (dotimes (j (* *fb-w* *fb-h*)) (mem-write 8 (+ ea j) 0))
-                  (setq *clip-mode* 1 *clip-mask-ea* ea)
-                  (if (and (/= child +mv-none+) (< child +mv-max+))
-                      (movie-draw (wrap 16 child) (wrap 16 (+ level 1)))
-                      (movie-draw-char cid mb (+ e +dl-cx+) 0))
-                  (setq *clip-mode* 0)
-                  ;; inside a mask, only what the enclosing mask shows
-                  (when (/= *clip-cur* 0)
-                    (dotimes (j (* *fb-w* *fb-h*))
-                      (when (= (mem-read 8 (+ *clip-cur* j)) 0)
-                        (mem-write 8 (+ ea j) 0))))
+                  ;; a mask inside a mask keeps the outer one's mode and target
+                  (let ((sm *clip-mode*) (se *clip-mask-ea*))
+                    (declare (type u32 sm se))
+                    (setq *clip-mode* 1 *clip-mask-ea* ea)
+                    (if (and (/= child +mv-none+) (< child +mv-max+))
+                        (movie-draw (wrap 16 child) (wrap 16 (+ level 1)))
+                        (movie-draw-char cid mb (+ e +dl-cx+) 0))
+                    (setq *clip-mode* sm *clip-mask-ea* se)
+                    ;; inside a mask, only what the enclosing masks show
+                    (when (/= *clip-cur* 0) (clip-and ea *clip-cur*))
+                    (when (/= sm 0) (clip-and ea se)))
                   (setf (aref *clip-end* k) clip)
                   (setq *clip-n* (+ k 1)))))))))
     (setq *clip-n* saved))

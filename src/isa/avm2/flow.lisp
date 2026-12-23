@@ -71,6 +71,56 @@
           (with-isa (avm2)
             (branch-to (wrap 32 (aref (avm2-vals cpu) (wrap 16 (+ fl +link-pc+))))))))))
 
+(defun avm2-enter-frame (cpu midx nargs)
+  "enter ABC method MIDX with NARGS arguments and the receiver on the stack -> 1, or 0"
+  (declare (type avm2 cpu) (type u32 midx nargs))
+  (let* ((ix (avm2-abc cpu))
+         (mt (mem-read 32 (+ ix abc-ix-methods)))
+         (mrec (wrap 32 (+ mt (* midx abc-m-size))))
+         (bidx (mem-read 32 (+ mrec abc-m-body))))
+    (declare (type u32 ix mt mrec bidx))
+    (when (= bidx #xFFFFFFFF) (return-from avm2-enter-frame 0))
+    (let* ((b (wrap 32 (+ (mem-read 32 (+ ix abc-ix-bodies)) (* bidx abc-body-size))))
+           (cea (mem-read 32 (+ b abc-b-code)))
+           (clen (mem-read 32 (+ b abc-b-codelen)))
+           (locs (mem-read 32 (+ b abc-b-locals)))
+           (sp (avm2-sp cpu))
+           (lp (wrap 16 (- sp nargs 1)))
+           (nfl (wrap 16 (+ lp locs))))
+      (declare (type u32 b cea clen locs) (type u16 sp lp nfl))
+      (when (< nfl sp) (setq nfl sp))
+      ;; the locals the arguments do not fill are undefined
+      (let ((k sp))
+        (declare (type u16 k))
+        (loop (when (>= k nfl) (return))
+              (setf (aref (avm2-tags cpu) k) +t-undef+
+                    (aref (avm2-vals cpu) k) 0)
+              (setq k (+ k 1))))
+      ;; the caller's frame goes in the callee's link slots
+      (let ((vals (avm2-vals cpu)))
+        (declare (type (simple-array (unsigned-byte 64) (65536)) vals))
+        (setf (aref vals (wrap 16 (+ nfl +link-pc+))) (wrap 64 (avm2-npc cpu))
+              (aref vals (wrap 16 (+ nfl +link-lp+))) (wrap 64 lp)
+              (aref vals (wrap 16 (+ nfl +link-fl+))) (wrap 64 (avm2-fl cpu))
+              (aref vals (wrap 16 (+ nfl +link-sp+))) (wrap 64 lp)
+              (aref vals (wrap 16 (+ nfl +link-sc+))) (wrap 64 (avm2-sc cpu))
+              (aref vals (wrap 16 (+ nfl +link-cb+))) (wrap 64 (avm2-cb cpu))
+              (aref vals (wrap 16 (+ nfl +link-cend+))) (wrap 64 (avm2-cend cpu))
+              (aref vals (wrap 16 (+ nfl +link-mth+))) (wrap 64 (avm2-mth cpu))))
+      (setf (avm2-lp cpu) lp
+            (avm2-fl cpu) nfl
+            (avm2-sp cpu) (wrap 16 (+ nfl +link-slots+))
+            (avm2-pc cpu) cea
+            (avm2-npc cpu) cea
+            (avm2-cb cpu) cea
+            (avm2-cend cpu) (wrap 32 (+ cea clen))
+            (avm2-mth cpu) b
+            (avm2-exc cpu) 0
+            (avm2-xarg cpu) 0
+            (avm2-depth cpu) (wrap 16 (+ (avm2-depth cpu) 1))
+            (avm2-halt cpu) +halt-run+))
+    1))
+
 (defavm2 returnvoid
   (avm2-leave-frame cpu +t-undef+ 0))
 

@@ -145,9 +145,11 @@
                 (rtag (aref (isa.avm2:avm2-tags cpu) ridx))
                 (rval (aref (isa.avm2:avm2-vals cpu) ridx))
                 (retp (if (= op #x4F) 0 1)))
-           (if (= (hle-avm2-call cpu rtag rval ea len nargs retp) 1)
-               (avm2-advance cpu)
-               (progn (set-stop-name ea len) (stop +rt-no-method+ mn-idx)))))
+           (if (= (avm2-trait-call cpu rtag rval mn-idx nargs) 1)
+               nil
+               (if (= (hle-avm2-call cpu rtag rval ea len nargs retp) 1)
+                   (avm2-advance cpu)
+                   (progn (set-stop-name ea len) (stop +rt-no-method+ mn-idx))))))
         ;; getproperty
         ((= op #x66)
          (let* ((sp (isa.avm2:avm2-sp cpu))
@@ -206,6 +208,25 @@
                             (avm2-advance cpu))))
                (progn (set-stop-name ea len) (stop +rt-no-class+ mn-idx)))))
         (t (set-stop-name ea len) (stop +rt-no-api+ op))))))
+
+(defun avm2-trait-call (cpu rtag rval mn nargs)
+  "enter the Method or Getter trait MN of the receiver -> 1, or 0"
+  (declare (type isa.avm2:avm2 cpu) (type u8 rtag) (type u64 rval) (type u32 mn nargs))
+  (when (or (/= rtag isa.avm2:+t-obj+) (= rval 0))
+    (return-from avm2-trait-call 0))
+  (let ((cls (mem-read 32 (+ (wrap 32 rval) isa.avm2:+avm2-obj-cls+))))
+    (declare (type u32 cls))
+    (when (= cls 0) (return-from avm2-trait-call 0))
+    (let ((inst (mem-read 32 (+ cls isa.avm2:+avm2-cls-inst+))))
+      (declare (type u32 inst))
+      (when (= (isa.avm2:avm2-trait-find (mem-read 32 (+ inst abc-i-traits))
+                                         (mem-read 32 (+ inst abc-i-ntraits))
+                                         #xFFFFFFFF mn) 1)
+        (let ((k isa.avm2:*tr-kind*) (m isa.avm2:*tr-method*))
+          (declare (type u32 k m))
+          (when (or (= k 1) (= k 2))
+            (return-from avm2-trait-call (isa.avm2:avm2-enter-frame cpu m nargs)))))))
+  0)
 
 (defun avm2-trait-get (cpu rtag rval mn ridx)
   "push the Method or Getter trait MN of the receiver's class -> 1, or 0"

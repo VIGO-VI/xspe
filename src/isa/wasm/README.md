@@ -38,3 +38,17 @@ no other waiting agents. The model does not run concurrent modules.
 
 Run `ctest -R wasm` for the encoding, fetch, expression and C lowering tests.
 With regeneration on, this also compares the generated file byte for byte.
+
+## The operand-register convention
+
+The isel's wasm tile names an instruction's operands by their S registers
+(`S1` the top of the stack, `S2` below it), while the wasm semantics reads
+the stack slots at `sp`. The two name the same state under this
+convention: for a binary instruction, `S2` holds slot `(sp - 2)` and `S1`
+holds slot `(sp - 1)`.
+
+The pair proof of `i64.add` assumes it (`wasm-operand-assume`,
+`tests/isel/wasmx86.lisp`), and the sampled verifier supplies the same
+fact through `:slot-value` (`tests/isel/wasm.lisp`). It is not yet proved
+from the semantics: the proof reads it as a hypothesis, so a plan is
+correct only where it holds.

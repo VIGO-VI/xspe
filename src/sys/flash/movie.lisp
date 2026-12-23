@@ -548,6 +548,11 @@
                      (aref *mv-frame* mid) 0))
               ((= tt swf-tag-show-frame)
                (setf (aref *mv-frame* mid) (wrap 16 (+ 1 (aref *mv-frame* mid))))
+               ;; a real device takes one frame of audio per movie frame
+               (when (= *audio-on* 1)
+                 (let ((fps (ash (mem-read 32 (+ +rt-swfix+ swf-ix-fps)) -8)))
+                   (declare (type u32 fps))
+                   (when (> fps 0) (sound-submit (wrap 32 (floor +snd-out-rate+ fps))))))
                (hle-movie-frame *rt-avm1* mid)
                (setq done 1))
               ((= tt swf-tag-place-object2) (mv-place2 mid pay tl))

@@ -7,7 +7,7 @@
 ;;;;                           :flush-meaning): its plans are proved against what the hardware computes
 ;;;;   GRVGEN                  how a back end writes: its tiles, its call, its bitcast, its constants, its variables.
 ;;;;                           GRVGEN-KIND-FORM and GRVGEN-FUSE-FORM are the forms its plans' switches hold
-;;;;   DEFINE-GRV-PLAN-SWITCHES <prefix>-emit-kind and the fusions' switches from the plans file
+;;;;   DEFINE-GRVGEN-PLANS     DEFINE-GRV-PLANS (grvpass.lisp) with those two forms
 ;;;;   DEFINE-GRV-SSA-FLOW     the run time of a back end with typed SSA values and basic blocks but no patched phi:
 ;;;;                           gamma and theta through i32 slots in the entry block, and the 64-bit integer kinds
 ;;;;
@@ -160,20 +160,6 @@
     `(define-grv-plans ,prefix ,backend ,kinds ,fusions ,expand
        :kind-fn ,(lambda (name plan) (grvgen-kind-form g name plan x))
        :fuse-fn ,(lambda (plan x bind) (grvgen-fuse-form g plan x bind)))))
-
-(defmacro define-grv-region (region node why)
-  "REGION: region R's live nodes in order, each written by NODE, stopped when WHY is not 0"
-  `(defun ,region (r)
-     "region R's live nodes in order (an inner node a fusion absorbed not written)"
-     (declare (type u32 r))
-     (let ((x (aref *grv-rg-first* r)) (end (if (= r 0) *grv-n* (aref *grv-rg-end* r))))
-       (declare (type u32 x end))
-       (loop
-         (when (or (>= x end) (/= ,why 0)) (return))
-         (when (and (= (aref *grv-region* x) r) (grv-live-p x) (= (aref *grv-p-absorbed* x) 0))
-           (,node x))
-         (setq x (+ x 1))))
-     nil))
 
 ;;; ---- the run time: values, slots, gamma and theta, the 64-bit kinds --------------------------------
 
@@ -464,7 +450,7 @@
                 grvgen make-grvgen gvg-name gvg-tile-of gvg-rkind gvg-okinds gvg-call gvg-bitcast gvg-const gvg-val
                 gvg-ids gvg-float gvg-approx gvg-canon gvg-fixup grvgen-bits grvgen-arg-kind grvgen-find-tile
                 grvgen-plan-tile grvgen-form grvgen-plan-tiles grvgen-nan-format grvgen-kind-form grvgen-fuse-form
-                define-grvgen-plans grv-template define-grv-ssa-flow define-grv-region)))
+                define-grvgen-plans grv-template define-grv-ssa-flow)))
     (export syms :core)
     (when (find-package :isel)
       (export syms :isel))))

@@ -91,7 +91,8 @@
     #:*jpeg-plane-y* #:*jpeg-plane-u* #:*jpeg-plane-v*
     #:*jpeg-w* #:*jpeg-h* #:*jpeg-ncomp* #:*jpeg-out-ypitch* #:*jpeg-out-cpitch*
     #:*jpeg-out-layout* #:*jpeg-out-color* #:jpeg-decode-frame
-    #:*mp3-pcm* #:*mp3-out-ch* #:*mp3-out-rate* #:*mp3-out-samples* #:mp3-reset #:mp3-decode-frame
+    #:*mp3-pcm* #:*mp3-out-ch* #:*mp3-out-rate* #:*mp3-out-samples* #:*mp3-frame-len*
+    #:mp3-reset #:mp3-decode-frame
     #:*ml-aud-pcm* #:*ml-aud-ch* #:*ml-aud-rate* #:*ml-aud-samples*
     #:aac-reset #:aac-open-config #:aac-decode-frame
     #:atrac3-reset #:atrac3-open-config #:atrac3-decode-frame

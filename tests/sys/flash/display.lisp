@@ -3,6 +3,11 @@
 
 (in-package :sys.flash)
 
+;; two MPEG-1 layer III frames of tests/media/data/tone.mp3 (48 kHz stereo,
+;; 128 kbit/s, a 440 Hz tone), as bytes
+(defparameter *tone-mp3*
+  '(#xff #xfb #x94 #x64 #x00 #x00 #x01 #xee #x08 #x50 #xbd #x3c #x60 #x08 #x00 #x00 #x0d #x20 #xa0 #x00 #x01 #x16 #x81 #x39 #x18 #xb9 #xea #x00 #x00 #x00 #x00 #x34 #x83 #x00 #x00 #x00 #x00 #x25 #xdf #x6c #x97 #x04 #x8c #x43 #xcb #x9b #x10 #xdc #x02 #xe0 #x0b #x00 #x60 #x1f #x8a #xb8 #x6c #x6a #xf6 #x77 #xef #xc1 #xf0 #x40 #x10 #x04 #x01 #x0c #x1f #x0f #xe0 #x80 #x21 #xac #x1f #x3f #x94 #x39 #x29 #xef #xe8 #xf7 #xf4 #x7b #xfa #x3d #xff #xa8 #x30 #x0f #x9f #xac #x08 #x18 #xe0 #xff #x47 #xbc #x08 #x00 #x00 #x02 #x4c #x44 #x4b #x60 #xd5 #x9e #xe3 #x0c #x3f #x86 #x54 #xd5 #xef #x28 #xcc #x12 #x46 #x2c #xd3 #xa3 #x75 #x4e #x02 #x88 #x34 #xc1 #x94 #x30 #x0d #x74 #x03 #xed #x43 #x4d #x60 #x48 #x65 #x9e #x18 #x84 #x86 #x71 #x85 #xb8 #x61 #x06 #x00 #x86 #x42 #x40 #x2b #x2c #x03 #x30 #xfc #x0d #xe3 #x53 #x23 #xf8 #x1b #x27 #xa0 #x60 #x4c #x01 #x99 #x28 #x8a #xfc #x0c #xb9 #xc0 #x10 #x1c #x0c #x30 #x74 #x95 #xe0 #x61 #x85 #x83 #x79 #x81 #xb3 #x40 #x02 #x08 #x39 #x16 #x5b #x2b #x57 #x0b #x21 #x0b #x09 #x13 #x70 #x62 #xa0 #xc0 #x42 #x91 #xd9 #xaf #xf8 #x82 #xa1 #xab #x46 #x38 #x50 #x42 #x16 #x1c #x91 #x72 #xff #xfe #x2b #x52 #x1c #x2e #x61 #x73 #x13 #x23 #x9a #x39 #xa4 #xd2 #x1f #xfa #xaa #xc8 #xb1 #x16 #x28 #x91 #x52 #x2a #x64 #x45 #x8b #xc6 #x25 #xdf #xab #xb5 #xae #x8a #x96 #xb5 #x4b #xa6 #x45 #xe2 #xf2 #xcb #xa1 #x20 #xe8 #x94 #x6b #xff #xbd #xd1 #x83 #x0f #x7f #xff #xff #xff #xa5 #x00 #x00 #x95 #xb9 #x14 #x4c #x00 #x40 #x88 #xc1 #x3c #x1e #x8c #x17 #x40 #xec #xc2 #xa0 #x29 #xcc #x7b #x25 #x5c #xf2 #x6e #x7b #x8d #x07 #xc8 #x90 #xc6 #x0c #x44 #x0c #x19 #xc0 #x84 #xc0 #x34 #x0d #x4c #x19 #x01 #x5c #xc1 #x08 #x10 #x42 #x01 #xf5 #x12 #x4e #xbd #x0f #x8c #xd9 #x4b #x94 #x38 #x20 #x78 #x1f #x0b #x07 #xbe #x61 #x7d #x3b #xfb #x7a #x15 #xa6 #x85 #x55 #x62 #x8f #x78 #x18 #xc3 #x5b #xb3 #x77 #xf5 #x4f #xfb #xd9 #xeb #x32 #x50 #xfc #xcd #x64 #x63 #x58 #x1c #x4e #xc3 #x06 #x31 #x0c #x06 #x89 #x38 #xb3 #x88 #x54 #xff #xfb #x94 #x64 #x35 #x08 #xf2 #xb8 #x07 #x45 #x4f #x78 #x40 #x00 #x00 #x00 #x0d #x20 #xe0 #x00 #x01 #x0b #xfc #x21 #x0c #x0e #x7f #x62 #x40 #x00 #x00 #x34 #x80 #x00 #x00 #x04 #x31 #x26 #x80 #xfd #x30 #x58 #x40 #x2c #x38 #xa2 #x43 #x10 #x4a #x30 #x24 #xd3 #x13 #x4a #x32 #xe1 #xa5 #x2d #x95 #x55 #xa9 #xb0 #x2d #xe6 #x69 #x72 #x9a #xc6 #x82 #x03 #x59 #xdd #x08 #x42 #xc2 #xe9 #x45 #x66 #xa3 #x1a #x2d #xa0 #xb0 #xaa #x69 #x41 #x01 #x91 #x76 #xd6 #x1a #xe9 #x50 #x02 #x27 #x5b #x0f #x88 #x94 #xd2 #xac #x26 #xb6 #xad #x4b #x9c #xa6 #xe3 #xc2 #x0a #xda #xb5 #x50 #x60 #x0c #x06 #x40 #xe8 #x2c #x0e #x26 #x00 #x81 #xb0 #x60 #x82 #x3f #xe6 #x20 #x58 #x74 #x71 #xc5 #xf3 #x26 #x25 #x84 #x44 #x60 #xe2 #x1c #x27 #x63 #xa1 #xc6 #x58 #x74 #x45 #x80 #xc2 #x09 #xe2 #x26 #x1f #x38 #x76 #x75 #xfb #x3f #xaf #xbb #x76 #x50 #x6a #xc3 #x61 #xf3 #xbd #xd1 #x45 #x24 #x65 #x79 #x88 #xc6 #x89 #x97 #x2c #xb5 #x23 #xb1 #xce #x5a #xda #xa0 #xea #x2f #xa8 #x65 #x96 #xb8 #x95 #xe2 #xa1 #x86 #xae #xde #xdb #xa8 #x61 #x0e #xa5 #xe3 #x8c #xb2 #x18 #x06 #x20 #x0c #x18 #x0b #x00 #x02 #x86 #x02 #x7c #x34 #x14 #x21 #x87 #xbe #x01 #x59 #xc0 #x6e #x02 #x31 #x88 #x8e #x00 #xf9 #x82 #x9c #x01 #x91 #xc9 #xa7 #x99 #x6a #x89 #x82 #x24 #x0c #xa2 #x92 #x0b #xbe #x17 #x53 #xab #xd6 #x76 #xf1 #x75 #x87 #x24 #x90 #x44 #x0a #x00 #x33 #xd0 #xb9 #xa5 #x35 #xb6 #x51 #x8a #xcd #x6d #x61 #xdd #xca #x42 #x14 #x28 #xa8 #x3b #x7e #xe2 #x02 #x8a #x62 #x12 #x97 #x9a #x9a #x1b #xed #xab #x74 #x65 #xca #x14 #x5b #x59 #x4c #x41 #x4d #x45 #x34 #x2e #x30 #x55 #x55 #x55 #x55 #x55 #x55 #x55 #x55 #x55 #x55 #x55 #x55 #x55 #x55 #x55 #x55 #x55 #x55 #x55 #x55 #x55 #x55 #x55 #x55 #x55 #x55 #x55 #x55 #x55 #x55 #x55 #x55 #x55 #x55 #x55 #x55 #x55 #x00 #x5c #x01 #x81 #x70 #x23 #x98 #x12 #x83 #xb1 #x81 #x40 #x6d #x98 #x26 #x8f #xf1 #x88 #x46 #x1a #x9c #xa6 #x7c #x81 #x88 #xb1 #x0d #x98 #x0f #x86 #x81 #x99 #xb2 #x6c #xc2 #x87 #x91 #x03 #x86 #x0f #xc0 #x4c #x36 #x8c))
+
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defun tsw-u16 (v) (list (logand v #xFF) (logand (ash v -8) #xFF)))
   (defun tsw-u32 (v) (append (tsw-u16 (logand v #xFFFF)) (tsw-u16 (ash v -16))))
@@ -238,6 +243,9 @@
                                    (tsw-u16 1000) (tsw-u16 -1000)
                                    (tsw-u16 2000) (tsw-u16 -2000))))
            (startsnd (tsw-tag 15 (append (tsw-u16 13) (list 0))))
+           ;; an MP3 sound: two frames of the media test's tone, 48 kHz stereo
+           (snd2 (tsw-tag 14 (append (tsw-u16 21) (list #x2E) (tsw-u32 0) (tsw-u16 0) *tone-mp3*)))
+           (startsnd2 (tsw-tag 15 (append (tsw-u16 21) (list 0))))
            ;; frame 1 asks Key.isDown(65) while key 65 is held
            (act (tsw-tag 12 (isa.avm1:avm1-assemble
                               '((isa.avm1::action-push (:i32 65))
@@ -278,7 +286,8 @@
            (tags (append snd startsnd act
                          shape place1 sprite place2 bmp place3 font txt place4 bmshape place5
                          gshape place6 mshape ssprite place7 cshape place8 btn place9 place10
-                         show remove1 remove2 remove3 remove4 remove5 remove6 remove7 remove8
+                         show snd2 startsnd2
+                         remove1 remove2 remove3 remove4 remove5 remove6 remove7 remove8
                          remove9 remove10 show (tsw-tag 0 nil)))
            (body (append (tsw-rect 0 2000 0 2000) (tsw-u16 (ash 24 8)) (tsw-u16 2) tags))
            (flen (+ 8 (length body))))
@@ -379,6 +388,11 @@
     (flash-pointer-down)
     (flash-pointer-up)
     (movie-run)
+    (sound-mix 8)
+    (host-write-string "sound2")
+    (dotimes (i 8)
+      (host-write-string " ") (host-write-dec (aref *snd-out* i)))
+    (host-newline)
     (dump-dl 0)
     (dump-dl 1)
     (movie-render)

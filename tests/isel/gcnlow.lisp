@@ -8,18 +8,6 @@
 (in-package :isel)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (defun gl-words (f opcode simm)
-    "format F's OPCODE: sources registers 0, 2 and 4 of its file, SDST 4 or VDST 6, a carry to SGPR 20"
-    (flet ((is (&rest names) (member f names :test #'string-equal)))
-      (cond ((is "sop2") (list (logior (ash 2 30) (ash opcode 23) (ash 4 16) (ash 2 8)) 0))
-            ((is "sop1") (list (logior (ash #x17D 23) (ash 4 16) (ash opcode 8)) 0))
-            ((is "sopc") (list (logior (ash #x17E 23) (ash opcode 16) (ash 2 8)) 0))
-            ((is "sopk") (list (logior (ash 11 28) (ash opcode 23) (ash 4 16) simm) 0))
-            ((is "vop2") (list (logior (ash opcode 25) (ash 6 17) (ash 2 9) 256) 0))
-            ((is "vop1") (list (logior (ash #x3F 25) (ash 6 17) (ash opcode 9) 256) 0))
-            ((is "vopc") (list (logior (ash #x3E 25) (ash opcode 17) (ash 2 9) 256) 0))
-            (t (list (logior (ash #x34 26) (ash opcode 17) (if (is "vop3b") (ash 20 8) 0) 6)
-                     (logior 256 (ash 258 9) (ash 260 18)))))))
   (defun gl-table ()
     "16 dwords a run: the opcode's index, its two words, S0 S1 S2 D EXEC (low, high), SCC, VCC, K"
     (loop for want in isa.gcn::*gcn-wants*
@@ -28,7 +16,8 @@
                        append (destructuring-bind (s0 &optional (s1 0) (s2 0) (d 0) (scc 0) (vcc 0) (exec 0) (k 0) lane) row
                                 (declare (ignore lane))
                                 (append (list (isa.gcn:gcno-index o))
-                                        (gl-words (symbol-name (isa.gcn:gcno-format o)) (isa.gcn:gcno-opcode o) (ldb (byte 16 0) s1))
+                                        (multiple-value-list
+                                         (gt-words (symbol-name (isa.gcn:gcno-format o)) (isa.gcn:gcno-opcode o) (ldb (byte 16 0) s1)))
                                         (loop for v in (list s0 s1 s2 d exec) append (list (ldb (byte 32 0) v) (ldb (byte 32 32) v)))
                                         (list scc vcc (ldb (byte 32 0) k))))))))
 

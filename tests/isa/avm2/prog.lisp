@@ -149,19 +149,30 @@
 ;; Two ABC units in one SWF: each unit's entry script traces its own word.
 (defparameter *avm2-two-swf-data*
   (isa.avm2:avm2-swf-bytes
+    ;; unit 0: trace "one", then define class A with method m (trace "meth")
     (isa.avm2:avm2-abc-bytes
-      :strings '("" "trace" "one")
+      :strings '("" "trace" "one" "A" "m" "meth")
       :namespaces '((22 1))
-      :multinames '((7 1 2))
+      :multinames '((7 1 2) (7 1 4) (7 1 5))
+      :classes (list '(:name 2 :super 0 :init 1 :itraits ((:method 3 2))))
+      :straits '((:class 2 0))
       :methods (list '(:nparams 0 :locals 2 :maxstack 2
-                       :code ((findpropstrict 1) (pushstring 3) (callpropvoid 1 1) (returnvoid)))))
+                       :code ((findpropstrict 1) (pushstring 3) (callpropvoid 1 1)
+                              (newclass 0) (pop) (returnvoid)))
+                     '(:nparams 0 :locals 2 :maxstack 2
+                       :code ((returnvoid)))
+                     '(:nparams 0 :locals 2 :maxstack 2
+                       :code ((findpropstrict 1) (pushstring 6) (callpropvoid 1 1) (returnvoid)))))
+    ;; unit 1: new A(), call m on it, then trace "two"
     :extra-abcs (list
       (isa.avm2:avm2-abc-bytes
-        :strings '("" "trace" "two")
+        :strings '("" "trace" "two" "A" "m")
         :namespaces '((22 1))
-        :multinames '((7 1 2))
+        :multinames '((7 1 2) (7 1 4) (7 1 5))
         :methods (list '(:nparams 0 :locals 2 :maxstack 2
-                         :code ((findpropstrict 1) (pushstring 3) (callpropvoid 1 1) (returnvoid))))))))
+                         :code ((findpropstrict 2) (constructprop 2 0) (callpropvoid 3 0)
+                                (findpropstrict 1) (pushstring 3) (callpropvoid 1 1)
+                                (returnvoid))))))))
 (defconstant +avm2-two-size+ (length *avm2-two-swf-data*))
 (defparameter *avm2-two-swf*
   (make-array +avm2-two-size+ :element-type '(unsigned-byte 8) :initial-contents *avm2-two-swf-data*))

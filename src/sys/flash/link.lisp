@@ -51,6 +51,7 @@
 (defparameter *rt-abc-ea* (make-array 8 :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *rt-abc-len* (make-array 8 :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *rt-abc-count* 0)
+(defparameter *rt-abc-slice* 0)
 (defparameter *rt-abc-cur* 0)
 
 (defmacro stop (why arg) `(progn (setq *rt-stop* ,why *rt-arg* ,arg) 0))
@@ -148,7 +149,7 @@
                     (aref *rt-abc-ea* unit) aea
                     (aref *rt-abc-len* unit) alen)
               (setq unit (+ unit 1)))))))
-    (setq *rt-abc-count* unit)
+    (setq *rt-abc-count* unit *rt-abc-slice* slice)
     (if (= unit 0) fmt-e-format fmt-ok)))
 
 

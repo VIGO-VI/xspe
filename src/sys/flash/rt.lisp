@@ -328,11 +328,11 @@
     (declare (type u32 k))
     (loop
       (when (>= k *rt-abc-count*) (return 0))
+      ;; a record lives in the unit's slice of the index area
       (let ((a (aref *rt-abcs* k))
-            (s (aref *rt-abc-ea* k))
-            (l (aref *rt-abc-len* k)))
-        (declare (type u32 a s l))
-        (when (and (>= ea s) (< ea (+ s l))) (return a)))
+            (l *rt-abc-slice*))
+        (declare (type u32 a l))
+        (when (and (>= ea a) (< ea (+ a l))) (return a)))
       (setq k (+ k 1)))))
 
 (defun rt-class-unit (cpu inst)
@@ -509,12 +509,17 @@
 
 (defun rt-run (budget)
   (declare (type u64 budget))
-  (let ((n 0))
-    (declare (type u64 n))
+  (let ((n 0) (idle 0))
+    (declare (type u64 n) (type u32 idle))
     (loop
       (unless (rt-going-p) (return))
       (when (>= n budget) (stop +rt-budget+ 0) (return))
-      (setq n (+ n (rt-slice 100000))))
+      (let ((k (rt-slice 100000)))
+        (declare (type u64 k))
+        (setq n (+ n k))
+        ;; a slice that runs no instruction cannot charge the budget
+        (if (= k 0) (setq idle (+ idle 1)) (setq idle 0))
+        (when (>= idle 8) (stop +rt-budget+ 0) (return))))
     n))
 
 (defun rt-report ()

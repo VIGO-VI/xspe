@@ -621,6 +621,16 @@
             (aref *mv-playing* mid) play)))
   nil)
 
+(defun flash-stage-size ()
+  "the stage size of the loaded SWF into *FLASH-STAGE-W* and *FLASH-STAGE-H*"
+  (setq *flash-stage-w* (wrap 32 (floor (- (sext 32 (mem-read 32 (+ +rt-swfix+ swf-ix-xmax)))
+                                          (sext 32 (mem-read 32 (+ +rt-swfix+ swf-ix-xmin))))
+                                      20))
+        *flash-stage-h* (wrap 32 (floor (- (sext 32 (mem-read 32 (+ +rt-swfix+ swf-ix-ymax)))
+                                          (sext 32 (mem-read 32 (+ +rt-swfix+ swf-ix-ymin))))
+                                      20)))
+  1)
+
 (defun movie-reset ()
   "clear the dictionary and display lists, and start the root movie"
   (setq *ch-count* 0 *mv-overflow* 0 *mv-insns* 0)
@@ -637,12 +647,7 @@
          (nbits (ash (mem-read 8 body) -3))
          (hdr (ash (+ 5 (* 4 nbits) 7) -3)))
     (declare (type u32 body blen frames nbits hdr))
-    (setq *flash-stage-w* (wrap 32 (floor (- (sext 32 (mem-read 32 (+ +rt-swfix+ swf-ix-xmax)))
-                                             (sext 32 (mem-read 32 (+ +rt-swfix+ swf-ix-xmin))))
-                                         20))
-          *flash-stage-h* (wrap 32 (floor (- (sext 32 (mem-read 32 (+ +rt-swfix+ swf-ix-ymax)))
-                                             (sext 32 (mem-read 32 (+ +rt-swfix+ swf-ix-ymin))))
-                                         20)))
+    (flash-stage-size)
     ;; the root picture, for a run that draws it
     (when (>= *fmt-verbose* 1)
       (host-write-string "flash: stage ") (host-write-udec *flash-stage-w*)

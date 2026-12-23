@@ -100,7 +100,7 @@
                       (if (/= vindex 0) (list vkind) nil))))
            (t (list 0)))))
 
-  (defun avm2-abc-bytes (&key ints uints doubles strings namespaces multinames methods classes straits)
+  (defun avm2-abc-bytes (&key ints uints doubles strings namespaces multinames methods classes straits scripts)
     "build a minimal valid ABC v46.16 binary; METHODS is a list of (:nparams N :locals L :maxstack S :code FORMS);
      CLASSES is a list of (:name M :super M :flags F :init M :itraits (...) :cinit M :ctraits (...))"
     (let ((out (append (avm2-u16le 16) (avm2-u16le 46))))
@@ -153,10 +153,14 @@
             (setq out (nconc out (avm2-u30-bytes (getf c :cinit 0))
                                   (avm2-u30-bytes (length ct))
                                   (loop for tr in ct append (avm2-trait-bytes tr))))))
-        ;; scripts (1 script running method 0)
-        (setq out (nconc out (avm2-u30-bytes 1) (avm2-u30-bytes 0)
-                         (avm2-u30-bytes (length straits))
-                         (loop for tr in straits append (avm2-trait-bytes tr))))
+        ;; scripts, or one script running method 0
+        (let ((ss (if scripts scripts (list (list :init 0 :straits straits)))))
+          (setq out (nconc out (avm2-u30-bytes (length ss))))
+          (dolist (sc ss)
+            (let ((trs (getf sc :straits)))
+              (setq out (nconc out (avm2-u30-bytes (getf sc :init 0))
+                               (avm2-u30-bytes (length trs))
+                               (loop for tr in trs append (avm2-trait-bytes tr)))))))
         ;; method_body_info
         (setq out (nconc out (avm2-u30-bytes nm)))
         (loop for m in methods for i from 0

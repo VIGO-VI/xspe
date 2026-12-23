@@ -155,14 +155,19 @@
       :namespaces '((22 1))
       :multinames '((7 1 2) (7 1 4) (7 1 5))
       :classes (list '(:name 2 :super 0 :init 1 :itraits ((:method 3 2))))
-      :straits '((:class 2 0))
+      :scripts (list '(:init 0 :straits ((:class 2 0)))
+                     ;; a second script of the same unit uses the class the first defined
+                     '(:init 3 :straits nil))
       :methods (list '(:nparams 0 :locals 2 :maxstack 2
                        :code ((findpropstrict 1) (pushstring 3) (callpropvoid 1 1)
                               (newclass 0) (pop) (returnvoid)))
                      '(:nparams 0 :locals 2 :maxstack 2
                        :code ((returnvoid)))
                      '(:nparams 0 :locals 2 :maxstack 2
-                       :code ((findpropstrict 1) (pushstring 6) (callpropvoid 1 1) (returnvoid)))))
+                       :code ((findpropstrict 1) (pushstring 6) (callpropvoid 1 1) (returnvoid)))
+                     '(:nparams 0 :locals 3 :maxstack 3
+                       :code ((findpropstrict 2) (constructprop 2 0) (callpropvoid 3 0)
+                              (returnvoid)))))
     ;; unit 1: new A(), call m on it, then trace "two"
     :extra-abcs (list
       (isa.avm2:avm2-abc-bytes

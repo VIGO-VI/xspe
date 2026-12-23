@@ -75,22 +75,39 @@ CMD 73
 CMD 74
 CMD 75
 CMD 76
+  trap f 24 fa 26 owner 2 np 1 nr 1 trap 6 depth 1
 CMD 77
+  trap f 2 fa 4 owner 2 np 1 nr 1 trap 6 depth 1
 CMD 78
+  trap f 7 fa 9 owner 2 np 1 nr 1 trap 6 depth 1
 CMD 79
+  trap f 12 fa 14 owner 2 np 1 nr 1 trap 6 depth 1
 CMD 80
+  trap f 17 fa 19 owner 2 np 1 nr 1 trap 6 depth 1
 CMD 81
+  trap f 22 fa 24 owner 2 np 1 nr 1 trap 6 depth 1
 CMD 82
+  trap f 22 fa 24 owner 2 np 1 nr 1 trap 6 depth 1
 CMD 83
+  trap f 25 fa 27 owner 2 np 1 nr 0 trap 6 depth 1
 CMD 84
+  trap f 26 fa 28 owner 2 np 1 nr 0 trap 6 depth 1
 CMD 85
+  trap f 27 fa 29 owner 2 np 1 nr 0 trap 6 depth 1
 CMD 86
+  trap f 28 fa 30 owner 2 np 1 nr 0 trap 6 depth 1
 CMD 87
+  trap f 29 fa 31 owner 2 np 1 nr 0 trap 6 depth 1
 CMD 88
+  trap f 25 fa 27 owner 2 np 1 nr 0 trap 6 depth 1
 CMD 89
+  trap f 26 fa 28 owner 2 np 1 nr 0 trap 6 depth 1
 CMD 90
+  trap f 27 fa 29 owner 2 np 1 nr 0 trap 6 depth 1
 CMD 91
+  trap f 28 fa 30 owner 2 np 1 nr 0 trap 6 depth 1
 CMD 92
+  trap f 29 fa 31 owner 2 np 1 nr 0 trap 6 depth 1
 CMD 93
 CMD 94
 CMD 95
@@ -198,27 +215,49 @@ CMD 196
 CMD 197
 CMD 198
 CMD 199
+  trap f 34 fa 66 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 200
+  trap f 2 fa 34 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 201
+  trap f 7 fa 39 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 202
+  trap f 12 fa 44 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 203
+  trap f 17 fa 49 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 204
+  trap f 22 fa 54 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 205
+  trap f 27 fa 59 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 206
+  trap f 32 fa 64 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 207
+  trap f 35 fa 67 owner 3 np 1 nr 0 trap 6 depth 1
 CMD 208
+  trap f 36 fa 68 owner 3 np 1 nr 0 trap 6 depth 1
 CMD 209
+  trap f 37 fa 69 owner 3 np 1 nr 0 trap 6 depth 1
 CMD 210
+  trap f 38 fa 70 owner 3 np 1 nr 0 trap 6 depth 1
 CMD 211
+  trap f 39 fa 71 owner 3 np 1 nr 0 trap 6 depth 1
 CMD 212
+  trap f 40 fa 72 owner 3 np 1 nr 0 trap 6 depth 1
 CMD 213
+  trap f 41 fa 73 owner 3 np 1 nr 0 trap 6 depth 1
 CMD 214
+  trap f 35 fa 67 owner 3 np 1 nr 0 trap 6 depth 1
 CMD 215
+  trap f 36 fa 68 owner 3 np 1 nr 0 trap 6 depth 1
 CMD 216
+  trap f 37 fa 69 owner 3 np 1 nr 0 trap 6 depth 1
 CMD 217
+  trap f 38 fa 70 owner 3 np 1 nr 0 trap 6 depth 1
 CMD 218
+  trap f 39 fa 71 owner 3 np 1 nr 0 trap 6 depth 1
 CMD 219
+  trap f 40 fa 72 owner 3 np 1 nr 0 trap 6 depth 1
 CMD 220
+  trap f 41 fa 73 owner 3 np 1 nr 0 trap 6 depth 1
 CMD 221
 CMD 222
 CMD 223
@@ -235,10 +274,15 @@ CMD 233
 CMD 234
 CMD 235
 CMD 236
+  trap f 4 fa 78 owner 4 np 1 nr 1 trap 6 depth 1
 CMD 237
+  trap f 2 fa 76 owner 4 np 1 nr 1 trap 6 depth 1
 CMD 238
+  trap f 2 fa 76 owner 4 np 1 nr 1 trap 6 depth 1
 CMD 239
+  trap f 5 fa 79 owner 4 np 1 nr 0 trap 6 depth 1
 CMD 240
+  trap f 5 fa 79 owner 4 np 1 nr 0 trap 6 depth 1
 CMD 241
 CMD 242
 CMD 243
@@ -255,10 +299,15 @@ CMD 253
 CMD 254
 CMD 255
 CMD 256
+  trap f 4 fa 84 owner 5 np 1 nr 1 trap 6 depth 1
 CMD 257
+  trap f 2 fa 82 owner 5 np 1 nr 1 trap 6 depth 1
 CMD 258
+  trap f 2 fa 82 owner 5 np 1 nr 1 trap 6 depth 1
 CMD 259
+  trap f 5 fa 85 owner 5 np 1 nr 0 trap 6 depth 1
 CMD 260
+  trap f 5 fa 85 owner 5 np 1 nr 0 trap 6 depth 1
 pass 260 fail 0 skip 0
 left out by the converter: NIL
 == align ==
@@ -598,7 +647,7 @@ CMD 88
 CMD 89
 CMD 90
 CMD 91
-pass 86 fail 0 skip 5
+pass 89 fail 0 skip 2
 left out by the converter: NIL
 == binary ==
 CMD 1
@@ -654,14 +703,8 @@ CMD 50
 CMD 51
 CMD 52
 CMD 53
-INVALID #46 accepted
-FAIL (:ASSERT-MALFORMED 52)
 CMD 54
-INVALID #47 accepted
-FAIL (:ASSERT-MALFORMED 53)
 CMD 55
-INVALID #48 accepted
-FAIL (:ASSERT-MALFORMED 54)
 CMD 56
 CMD 57
 CMD 58
@@ -738,13 +781,14 @@ CMD 124
 CMD 125
 CMD 126
 CMD 127
-pass 122 fail 5 skip 0
+pass 125 fail 2 skip 0
 left out by the converter: NIL
 == block ==
 CMD 1
 CMD 2
 CMD 3
 CMD 4
+  trap f 3 fa 5 owner 2 np 0 nr 1 trap 16 depth 1
 CMD 5
 CMD 6
 CMD 7
@@ -779,21 +823,32 @@ CMD 35
 CMD 36
 CMD 37
 CMD 38
+  trap f 39 fa 41 owner 2 np 0 nr 1 trap 16 depth 1
 CMD 39
+  trap f 40 fa 42 owner 2 np 0 nr 1 trap 16 depth 1
 CMD 40
+  trap f 41 fa 43 owner 2 np 0 nr 1 trap 16 depth 1
 CMD 41
 CMD 42
 CMD 43
+  trap f 44 fa 46 owner 2 np 0 nr 3 trap 16 depth 1
 CMD 44
 CMD 45
 CMD 46
+  trap f 47 fa 49 owner 2 np 0 nr 1 trap 16 depth 1
 CMD 47
+  trap f 48 fa 50 owner 2 np 0 nr 1 trap 16 depth 1
 CMD 48
+  trap f 49 fa 51 owner 2 np 0 nr 1 trap 16 depth 1
 CMD 49
+  trap f 50 fa 52 owner 2 np 0 nr 1 trap 16 depth 1
 CMD 50
+  trap f 51 fa 53 owner 2 np 0 nr 1 trap 16 depth 1
 CMD 51
+  trap f 52 fa 54 owner 2 np 0 nr 1 trap 16 depth 1
 CMD 52
 CMD 53
+  trap f 54 fa 56 owner 2 np 0 nr 0 trap 16 depth 1
 CMD 54
 CMD 55
 CMD 56
@@ -981,6 +1036,7 @@ CMD 11
 CMD 12
 CMD 13
 CMD 14
+  trap f 13 fa 15 owner 2 np 0 nr 2 trap 16 depth 1
 CMD 15
 CMD 16
 CMD 17
@@ -1388,13 +1444,12 @@ CMD 168
 CMD 169
 CMD 170
 CMD 171
-pass 24 fail 0 skip 147
-left out by the converter: ((ISA.WASM::ASSERT_RETURN 15))
+CMD 172
+CMD 173
+CMD 174
+pass 24 fail 0 skip 150
+left out by the converter: ((ISA.WASM::ASSERT_RETURN 12))
 == call ==
-exit Process terminated due to timeout
-== call_indirect ==
-exit Process terminated due to timeout
-== call_ref ==
 CMD 1
 CMD 2
 CMD 3
@@ -1426,6 +1481,104 @@ CMD 28
 CMD 29
 CMD 30
 CMD 31
+CMD 32
+CMD 33
+CMD 34
+CMD 35
+CMD 36
+CMD 37
+CMD 38
+CMD 39
+CMD 40
+CMD 41
+CMD 42
+CMD 43
+CMD 44
+CMD 45
+CMD 46
+CMD 47
+CMD 48
+CMD 49
+CMD 50
+CMD 51
+CMD 52
+CMD 53
+  trap f 56 fa 58 owner 2 np 0 nr 1 trap 6 depth 1
+CMD 54
+CMD 55
+CMD 56
+CMD 57
+CMD 58
+CMD 59
+CMD 60
+CMD 61
+CMD 62
+CMD 63
+CMD 64
+CMD 65
+CMD 66
+CMD 67
+CMD 68
+CMD 69
+CMD 70
+CMD 71
+CMD 72
+CMD 73
+CMD 74
+CMD 75
+CMD 76
+CMD 77
+CMD 78
+CMD 79
+CMD 80
+CMD 81
+CMD 82
+CMD 83
+CMD 84
+CMD 85
+CMD 86
+CMD 87
+CMD 88
+CMD 89
+pass 89 fail 0 skip 0
+left out by the converter: ((ISA.WASM::ASSERT_EXHAUSTION 2))
+== call_indirect ==
+exit Process terminated due to timeout
+== call_ref ==
+CMD 1
+CMD 2
+CMD 3
+CMD 4
+CMD 5
+CMD 6
+CMD 7
+CMD 8
+CMD 9
+CMD 10
+CMD 11
+CMD 12
+CMD 13
+CMD 14
+CMD 15
+CMD 16
+CMD 17
+CMD 18
+CMD 19
+CMD 20
+CMD 21
+CMD 22
+CMD 23
+CMD 24
+CMD 25
+CMD 26
+CMD 27
+  trap f 0 fa 2 owner 2 np 0 nr 1 trap 2 depth 1
+CMD 28
+CMD 29
+  trap f 1 fa 4 owner 3 np 0 nr 1 trap 2 depth 1
+CMD 30
+CMD 31
+  trap f 1 fa 6 owner 4 np 0 nr 1 trap 2 depth 1
 CMD 32
 CMD 33
 CMD 34
@@ -2262,13 +2415,21 @@ CMD 37
 CMD 38
 CMD 39
 CMD 40
+  trap f 3 fa 5 owner 2 np 1 nr 1 trap 4 depth 1
 CMD 41
+  trap f 3 fa 5 owner 2 np 1 nr 1 trap 4 depth 1
 CMD 42
+  trap f 3 fa 5 owner 2 np 1 nr 1 trap 4 depth 1
 CMD 43
+  trap f 3 fa 5 owner 2 np 1 nr 1 trap 4 depth 1
 CMD 44
+  trap f 3 fa 5 owner 2 np 1 nr 1 trap 5 depth 1
 CMD 45
+  trap f 3 fa 5 owner 2 np 1 nr 1 trap 5 depth 1
 CMD 46
+  trap f 3 fa 5 owner 2 np 1 nr 1 trap 5 depth 1
 CMD 47
+  trap f 3 fa 5 owner 2 np 1 nr 1 trap 5 depth 1
 CMD 48
 CMD 49
 CMD 50
@@ -2283,13 +2444,21 @@ CMD 58
 CMD 59
 CMD 60
 CMD 61
+  trap f 4 fa 6 owner 2 np 1 nr 1 trap 4 depth 1
 CMD 62
+  trap f 4 fa 6 owner 2 np 1 nr 1 trap 4 depth 1
 CMD 63
+  trap f 4 fa 6 owner 2 np 1 nr 1 trap 4 depth 1
 CMD 64
+  trap f 4 fa 6 owner 2 np 1 nr 1 trap 4 depth 1
 CMD 65
+  trap f 4 fa 6 owner 2 np 1 nr 1 trap 5 depth 1
 CMD 66
+  trap f 4 fa 6 owner 2 np 1 nr 1 trap 5 depth 1
 CMD 67
+  trap f 4 fa 6 owner 2 np 1 nr 1 trap 5 depth 1
 CMD 68
+  trap f 4 fa 6 owner 2 np 1 nr 1 trap 5 depth 1
 CMD 69
 CMD 70
 CMD 71
@@ -2307,13 +2476,21 @@ CMD 82
 CMD 83
 CMD 84
 CMD 85
+  trap f 5 fa 7 owner 2 np 1 nr 1 trap 4 depth 1
 CMD 86
+  trap f 5 fa 7 owner 2 np 1 nr 1 trap 4 depth 1
 CMD 87
+  trap f 5 fa 7 owner 2 np 1 nr 1 trap 4 depth 1
 CMD 88
+  trap f 5 fa 7 owner 2 np 1 nr 1 trap 4 depth 1
 CMD 89
+  trap f 5 fa 7 owner 2 np 1 nr 1 trap 5 depth 1
 CMD 90
+  trap f 5 fa 7 owner 2 np 1 nr 1 trap 5 depth 1
 CMD 91
+  trap f 5 fa 7 owner 2 np 1 nr 1 trap 5 depth 1
 CMD 92
+  trap f 5 fa 7 owner 2 np 1 nr 1 trap 5 depth 1
 CMD 93
 CMD 94
 CMD 95
@@ -2331,16 +2508,27 @@ CMD 106
 CMD 107
 CMD 108
 CMD 109
+  trap f 6 fa 8 owner 2 np 1 nr 1 trap 4 depth 1
 CMD 110
+  trap f 6 fa 8 owner 2 np 1 nr 1 trap 4 depth 1
 CMD 111
+  trap f 6 fa 8 owner 2 np 1 nr 1 trap 4 depth 1
 CMD 112
+  trap f 6 fa 8 owner 2 np 1 nr 1 trap 4 depth 1
 CMD 113
+  trap f 6 fa 8 owner 2 np 1 nr 1 trap 4 depth 1
 CMD 114
+  trap f 6 fa 8 owner 2 np 1 nr 1 trap 4 depth 1
 CMD 115
+  trap f 6 fa 8 owner 2 np 1 nr 1 trap 4 depth 1
 CMD 116
+  trap f 6 fa 8 owner 2 np 1 nr 1 trap 5 depth 1
 CMD 117
+  trap f 6 fa 8 owner 2 np 1 nr 1 trap 5 depth 1
 CMD 118
+  trap f 6 fa 8 owner 2 np 1 nr 1 trap 5 depth 1
 CMD 119
+  trap f 6 fa 8 owner 2 np 1 nr 1 trap 5 depth 1
 CMD 120
 CMD 121
 CMD 122
@@ -2358,13 +2546,21 @@ CMD 133
 CMD 134
 CMD 135
 CMD 136
+  trap f 7 fa 9 owner 2 np 1 nr 1 trap 4 depth 1
 CMD 137
+  trap f 7 fa 9 owner 2 np 1 nr 1 trap 4 depth 1
 CMD 138
+  trap f 7 fa 9 owner 2 np 1 nr 1 trap 4 depth 1
 CMD 139
+  trap f 7 fa 9 owner 2 np 1 nr 1 trap 4 depth 1
 CMD 140
+  trap f 7 fa 9 owner 2 np 1 nr 1 trap 5 depth 1
 CMD 141
+  trap f 7 fa 9 owner 2 np 1 nr 1 trap 5 depth 1
 CMD 142
+  trap f 7 fa 9 owner 2 np 1 nr 1 trap 5 depth 1
 CMD 143
+  trap f 7 fa 9 owner 2 np 1 nr 1 trap 5 depth 1
 CMD 144
 CMD 145
 CMD 146
@@ -2377,13 +2573,21 @@ CMD 152
 CMD 153
 CMD 154
 CMD 155
+  trap f 8 fa 10 owner 2 np 1 nr 1 trap 4 depth 1
 CMD 156
+  trap f 8 fa 10 owner 2 np 1 nr 1 trap 4 depth 1
 CMD 157
+  trap f 8 fa 10 owner 2 np 1 nr 1 trap 4 depth 1
 CMD 158
+  trap f 8 fa 10 owner 2 np 1 nr 1 trap 4 depth 1
 CMD 159
+  trap f 8 fa 10 owner 2 np 1 nr 1 trap 5 depth 1
 CMD 160
+  trap f 8 fa 10 owner 2 np 1 nr 1 trap 5 depth 1
 CMD 161
+  trap f 8 fa 10 owner 2 np 1 nr 1 trap 5 depth 1
 CMD 162
+  trap f 8 fa 10 owner 2 np 1 nr 1 trap 5 depth 1
 CMD 163
 CMD 164
 CMD 165
@@ -2401,13 +2605,21 @@ CMD 176
 CMD 177
 CMD 178
 CMD 179
+  trap f 9 fa 11 owner 2 np 1 nr 1 trap 4 depth 1
 CMD 180
+  trap f 9 fa 11 owner 2 np 1 nr 1 trap 4 depth 1
 CMD 181
+  trap f 9 fa 11 owner 2 np 1 nr 1 trap 4 depth 1
 CMD 182
+  trap f 9 fa 11 owner 2 np 1 nr 1 trap 4 depth 1
 CMD 183
+  trap f 9 fa 11 owner 2 np 1 nr 1 trap 5 depth 1
 CMD 184
+  trap f 9 fa 11 owner 2 np 1 nr 1 trap 5 depth 1
 CMD 185
+  trap f 9 fa 11 owner 2 np 1 nr 1 trap 5 depth 1
 CMD 186
+  trap f 9 fa 11 owner 2 np 1 nr 1 trap 5 depth 1
 CMD 187
 CMD 188
 CMD 189
@@ -2424,13 +2636,21 @@ CMD 199
 CMD 200
 CMD 201
 CMD 202
+  trap f 10 fa 12 owner 2 np 1 nr 1 trap 4 depth 1
 CMD 203
+  trap f 10 fa 12 owner 2 np 1 nr 1 trap 4 depth 1
 CMD 204
+  trap f 10 fa 12 owner 2 np 1 nr 1 trap 4 depth 1
 CMD 205
+  trap f 10 fa 12 owner 2 np 1 nr 1 trap 4 depth 1
 CMD 206
+  trap f 10 fa 12 owner 2 np 1 nr 1 trap 5 depth 1
 CMD 207
+  trap f 10 fa 12 owner 2 np 1 nr 1 trap 5 depth 1
 CMD 208
+  trap f 10 fa 12 owner 2 np 1 nr 1 trap 5 depth 1
 CMD 209
+  trap f 10 fa 12 owner 2 np 1 nr 1 trap 5 depth 1
 CMD 210
 CMD 211
 CMD 212
@@ -2855,9 +3075,7 @@ CMD 8
 CMD 9
 CMD 10
 CMD 11
-INVALID #8 accepted
-FAIL (:ASSERT-MALFORMED 10)
-pass 10 fail 1 skip 0
+pass 11 fail 0 skip 0
 left out by the converter: NIL
 == data ==
 CMD 1
@@ -2898,8 +3116,6 @@ CMD 35
 CMD 36
 CMD 37
 CMD 38
-INVALID #7 accepted
-FAIL (:ASSERT-INVALID 37)
 CMD 39
 CMD 40
 CMD 41
@@ -2913,8 +3129,22 @@ CMD 48
 CMD 49
 CMD 50
 CMD 51
-pass 31 fail 1 skip 19
-left out by the converter: ((ISA.WASM::ASSERT_UNINSTANTIABLE 14))
+CMD 52
+CMD 53
+CMD 54
+CMD 55
+CMD 56
+CMD 57
+CMD 58
+CMD 59
+CMD 60
+CMD 61
+CMD 62
+CMD 63
+CMD 64
+CMD 65
+pass 46 fail 0 skip 19
+left out by the converter: NIL
 == elem ==
 CMD 1
 CMD 2
@@ -3040,8 +3270,34 @@ CMD 121
 CMD 122
 CMD 123
 CMD 124
-pass 45 fail 0 skip 79
-left out by the converter: ((ISA.WASM::ASSERT_RETURN 14) (ISA.WASM::ASSERT_UNINSTANTIABLE 12) (ISA.WASM::REGISTER 1))
+CMD 125
+CMD 126
+CMD 127
+CMD 128
+CMD 129
+CMD 130
+CMD 131
+CMD 132
+CMD 133
+CMD 134
+CMD 135
+CMD 136
+CMD 137
+CMD 138
+CMD 139
+CMD 140
+CMD 141
+CMD 142
+CMD 143
+CMD 144
+CMD 145
+CMD 146
+CMD 147
+CMD 148
+CMD 149
+CMD 150
+pass 61 fail 0 skip 89
+left out by the converter: ((ISA.WASM::REGISTER 1))
 == endianness ==
 CMD 1
 CMD 2
@@ -3208,8 +3464,9 @@ CMD 90
 CMD 91
 CMD 92
 CMD 93
-pass 82 fail 0 skip 11
-left out by the converter: ((ISA.WASM::ASSERT_RETURN 4))
+CMD 94
+pass 82 fail 0 skip 12
+left out by the converter: ((ISA.WASM::ASSERT_RETURN 3))
 == f32 ==
 CMD 1
 CMD 2
@@ -13806,6 +14063,7 @@ CMD 4
 CMD 5
 CMD 6
 CMD 7
+  trap f 7 fa 9 owner 2 np 1 nr 1 trap 16 depth 1
 pass 6 fail 0 skip 1
 left out by the converter: ((ISA.WASM::ASSERT_EXHAUSTION 1))
 == float_exprs ==
@@ -15533,6 +15791,7 @@ CMD 34
 CMD 35
 CMD 36
 CMD 37
+  trap f 64 fa 66 owner 2 np 0 nr 2 trap 16 depth 1
 CMD 38
 CMD 39
 CMD 40
@@ -15542,6 +15801,7 @@ CMD 43
 CMD 44
 CMD 45
 CMD 46
+  trap f 73 fa 75 owner 2 np 0 nr 2 trap 16 depth 1
 CMD 47
 CMD 48
 CMD 49
@@ -15551,6 +15811,7 @@ CMD 52
 CMD 53
 CMD 54
 CMD 55
+  trap f 82 fa 84 owner 2 np 0 nr 2 trap 16 depth 1
 CMD 56
 CMD 57
 CMD 58
@@ -15578,9 +15839,13 @@ CMD 79
 CMD 80
 CMD 81
 CMD 82
+  trap f 91 fa 93 owner 2 np 1 nr 2 trap 16 depth 1
 CMD 83
+  trap f 91 fa 93 owner 2 np 1 nr 2 trap 16 depth 1
 CMD 84
+  trap f 91 fa 93 owner 2 np 1 nr 2 trap 16 depth 1
 CMD 85
+  trap f 91 fa 93 owner 2 np 1 nr 2 trap 16 depth 1
 CMD 86
 CMD 87
 CMD 88
@@ -15682,8 +15947,6 @@ CMD 5
 CMD 6
 CMD 7
 CMD 8
-INVALID #3 accepted
-FAIL (:ASSERT-INVALID 3)
 CMD 9
 CMD 10
 CMD 11
@@ -15697,8 +15960,11 @@ CMD 18
 CMD 19
 CMD 20
 CMD 21
+  trap f 5 fa 15 owner 9 np 1 nr 1 trap 6 depth 1
 CMD 22
+  trap f 5 fa 15 owner 9 np 1 nr 1 trap 6 depth 1
 CMD 23
+  trap f 5 fa 15 owner 9 np 1 nr 1 trap 6 depth 1
 CMD 24
 CMD 25
 CMD 26
@@ -15707,12 +15973,15 @@ CMD 28
 CMD 29
 CMD 30
 CMD 31
+  trap f 6 fa 16 owner 9 np 1 nr 1 trap 6 depth 1
 CMD 32
+  trap f 6 fa 16 owner 9 np 1 nr 1 trap 6 depth 1
 CMD 33
+  trap f 6 fa 16 owner 9 np 1 nr 1 trap 6 depth 1
 CMD 34
 CMD 35
 CMD 36
-pass 30 fail 1 skip 5
+pass 36 fail 0 skip 0
 left out by the converter: NIL
 == global ==
 CMD 1
@@ -15831,8 +16100,12 @@ CMD 113
 CMD 114
 CMD 115
 CMD 116
-pass 53 fail 0 skip 63
-left out by the converter: ((ISA.WASM::ASSERT_RETURN 7) (ISA.WASM::REGISTER 1))
+CMD 117
+CMD 118
+CMD 119
+CMD 120
+pass 53 fail 0 skip 67
+left out by the converter: ((ISA.WASM::ASSERT_RETURN 3) (ISA.WASM::REGISTER 1))
 == i32 ==
 CMD 1
 CMD 2
@@ -15860,9 +16133,13 @@ CMD 23
 CMD 24
 CMD 25
 CMD 26
+  trap f 3 fa 5 owner 2 np 2 nr 1 trap 3 depth 1
 CMD 27
+  trap f 3 fa 5 owner 2 np 2 nr 1 trap 3 depth 1
 CMD 28
+  trap f 3 fa 5 owner 2 np 2 nr 1 trap 4 depth 1
 CMD 29
+  trap f 3 fa 5 owner 2 np 2 nr 1 trap 3 depth 1
 CMD 30
 CMD 31
 CMD 32
@@ -15880,7 +16157,9 @@ CMD 43
 CMD 44
 CMD 45
 CMD 46
+  trap f 4 fa 6 owner 2 np 2 nr 1 trap 3 depth 1
 CMD 47
+  trap f 4 fa 6 owner 2 np 2 nr 1 trap 3 depth 1
 CMD 48
 CMD 49
 CMD 50
@@ -15896,7 +16175,9 @@ CMD 59
 CMD 60
 CMD 61
 CMD 62
+  trap f 5 fa 7 owner 2 np 2 nr 1 trap 3 depth 1
 CMD 63
+  trap f 5 fa 7 owner 2 np 2 nr 1 trap 3 depth 1
 CMD 64
 CMD 65
 CMD 66
@@ -15916,7 +16197,9 @@ CMD 79
 CMD 80
 CMD 81
 CMD 82
+  trap f 6 fa 8 owner 2 np 2 nr 1 trap 3 depth 1
 CMD 83
+  trap f 6 fa 8 owner 2 np 2 nr 1 trap 3 depth 1
 CMD 84
 CMD 85
 CMD 86
@@ -16323,9 +16606,13 @@ CMD 23
 CMD 24
 CMD 25
 CMD 26
+  trap f 3 fa 5 owner 2 np 2 nr 1 trap 3 depth 1
 CMD 27
+  trap f 3 fa 5 owner 2 np 2 nr 1 trap 3 depth 1
 CMD 28
+  trap f 3 fa 5 owner 2 np 2 nr 1 trap 4 depth 1
 CMD 29
+  trap f 3 fa 5 owner 2 np 2 nr 1 trap 3 depth 1
 CMD 30
 CMD 31
 CMD 32
@@ -16343,7 +16630,9 @@ CMD 43
 CMD 44
 CMD 45
 CMD 46
+  trap f 4 fa 6 owner 2 np 2 nr 1 trap 3 depth 1
 CMD 47
+  trap f 4 fa 6 owner 2 np 2 nr 1 trap 3 depth 1
 CMD 48
 CMD 49
 CMD 50
@@ -16359,7 +16648,9 @@ CMD 59
 CMD 60
 CMD 61
 CMD 62
+  trap f 5 fa 7 owner 2 np 2 nr 1 trap 3 depth 1
 CMD 63
+  trap f 5 fa 7 owner 2 np 2 nr 1 trap 3 depth 1
 CMD 64
 CMD 65
 CMD 66
@@ -16379,7 +16670,9 @@ CMD 79
 CMD 80
 CMD 81
 CMD 82
+  trap f 6 fa 8 owner 2 np 2 nr 1 trap 3 depth 1
 CMD 83
+  trap f 6 fa 8 owner 2 np 2 nr 1 trap 3 depth 1
 CMD 84
 CMD 85
 CMD 86
@@ -16736,6 +17029,282 @@ CMD 7
 CMD 8
 CMD 9
 CMD 10
+  trap f 3 fa 5 owner 2 np 1 nr 2 trap 16 depth 1
+CMD 11
+  trap f 3 fa 5 owner 2 np 1 nr 2 trap 16 depth 1
+CMD 12
+  trap f 3 fa 5 owner 2 np 1 nr 2 trap 16 depth 1
+CMD 13
+  trap f 3 fa 5 owner 2 np 1 nr 2 trap 16 depth 1
+CMD 14
+CMD 15
+CMD 16
+CMD 17
+CMD 18
+CMD 19
+CMD 20
+CMD 21
+CMD 22
+CMD 23
+CMD 24
+CMD 25
+CMD 26
+CMD 27
+CMD 28
+CMD 29
+CMD 30
+CMD 31
+CMD 32
+CMD 33
+CMD 34
+CMD 35
+CMD 36
+CMD 37
+CMD 38
+CMD 39
+CMD 40
+CMD 41
+CMD 42
+CMD 43
+CMD 44
+CMD 45
+CMD 46
+CMD 47
+CMD 48
+CMD 49
+  trap f 19 fa 21 owner 2 np 1 nr 1 trap 6 depth 1
+CMD 50
+CMD 51
+CMD 52
+CMD 53
+CMD 54
+CMD 55
+CMD 56
+CMD 57
+CMD 58
+CMD 59
+CMD 60
+CMD 61
+CMD 62
+CMD 63
+CMD 64
+CMD 65
+CMD 66
+CMD 67
+CMD 68
+CMD 69
+CMD 70
+CMD 71
+CMD 72
+CMD 73
+CMD 74
+CMD 75
+CMD 76
+CMD 77
+CMD 78
+CMD 79
+CMD 80
+CMD 81
+CMD 82
+CMD 83
+CMD 84
+CMD 85
+  trap f 36 fa 38 owner 2 np 1 nr 1 trap 16 depth 1
+CMD 86
+  trap f 36 fa 38 owner 2 np 1 nr 1 trap 16 depth 1
+CMD 87
+  trap f 37 fa 39 owner 2 np 1 nr 1 trap 16 depth 1
+CMD 88
+  trap f 37 fa 39 owner 2 np 1 nr 1 trap 16 depth 1
+CMD 89
+  trap f 38 fa 40 owner 2 np 1 nr 1 trap 16 depth 1
+CMD 90
+  trap f 38 fa 40 owner 2 np 1 nr 1 trap 16 depth 1
+CMD 91
+CMD 92
+CMD 93
+CMD 94
+  trap f 41 fa 43 owner 2 np 1 nr 3 trap 16 depth 1
+CMD 95
+  trap f 41 fa 43 owner 2 np 1 nr 3 trap 16 depth 1
+CMD 96
+  trap f 42 fa 44 owner 2 np 1 nr 1 trap 16 depth 1
+CMD 97
+  trap f 42 fa 44 owner 2 np 1 nr 1 trap 16 depth 1
+CMD 98
+  trap f 43 fa 45 owner 2 np 1 nr 1 trap 16 depth 1
+CMD 99
+  trap f 43 fa 45 owner 2 np 1 nr 1 trap 16 depth 1
+CMD 100
+  trap f 44 fa 46 owner 2 np 1 nr 1 trap 16 depth 1
+CMD 101
+  trap f 44 fa 46 owner 2 np 1 nr 1 trap 16 depth 1
+CMD 102
+  trap f 45 fa 47 owner 2 np 1 nr 1 trap 16 depth 1
+CMD 103
+  trap f 45 fa 47 owner 2 np 1 nr 1 trap 16 depth 1
+CMD 104
+  trap f 46 fa 48 owner 2 np 1 nr 1 trap 16 depth 1
+CMD 105
+  trap f 46 fa 48 owner 2 np 1 nr 1 trap 16 depth 1
+CMD 106
+  trap f 47 fa 49 owner 2 np 1 nr 1 trap 16 depth 1
+CMD 107
+  trap f 47 fa 49 owner 2 np 1 nr 1 trap 16 depth 1
+CMD 108
+CMD 109
+CMD 110
+CMD 111
+CMD 112
+CMD 113
+CMD 114
+CMD 115
+CMD 116
+CMD 117
+CMD 118
+  trap f 50 fa 52 owner 2 np 2 nr 1 trap 16 depth 1
+CMD 119
+  trap f 50 fa 52 owner 2 np 2 nr 1 trap 16 depth 1
+CMD 120
+  trap f 50 fa 52 owner 2 np 2 nr 1 trap 16 depth 1
+CMD 121
+  trap f 50 fa 52 owner 2 np 2 nr 1 trap 16 depth 1
+CMD 122
+  trap f 50 fa 52 owner 2 np 2 nr 1 trap 16 depth 1
+CMD 123
+  trap f 50 fa 52 owner 2 np 2 nr 1 trap 16 depth 1
+CMD 124
+  trap f 51 fa 53 owner 2 np 0 nr 0 trap 16 depth 1
+CMD 125
+CMD 126
+CMD 127
+CMD 128
+CMD 129
+CMD 130
+CMD 131
+CMD 132
+CMD 133
+CMD 134
+CMD 135
+CMD 136
+CMD 137
+CMD 138
+CMD 139
+CMD 140
+CMD 141
+CMD 142
+CMD 143
+CMD 144
+CMD 145
+CMD 146
+CMD 147
+CMD 148
+CMD 149
+CMD 150
+CMD 151
+CMD 152
+CMD 153
+CMD 154
+CMD 155
+CMD 156
+CMD 157
+CMD 158
+CMD 159
+CMD 160
+CMD 161
+CMD 162
+CMD 163
+CMD 164
+CMD 165
+CMD 166
+CMD 167
+CMD 168
+CMD 169
+CMD 170
+CMD 171
+CMD 172
+CMD 173
+CMD 174
+CMD 175
+CMD 176
+CMD 177
+CMD 178
+CMD 179
+CMD 180
+CMD 181
+CMD 182
+CMD 183
+CMD 184
+CMD 185
+CMD 186
+CMD 187
+CMD 188
+CMD 189
+CMD 190
+CMD 191
+CMD 192
+CMD 193
+CMD 194
+CMD 195
+CMD 196
+CMD 197
+CMD 198
+CMD 199
+CMD 200
+CMD 201
+CMD 202
+CMD 203
+CMD 204
+CMD 205
+CMD 206
+CMD 207
+CMD 208
+CMD 209
+CMD 210
+CMD 211
+CMD 212
+CMD 213
+CMD 214
+CMD 215
+CMD 216
+CMD 217
+CMD 218
+CMD 219
+CMD 220
+CMD 221
+CMD 222
+CMD 223
+CMD 224
+CMD 225
+CMD 226
+CMD 227
+CMD 228
+CMD 229
+CMD 230
+CMD 231
+CMD 232
+CMD 233
+CMD 234
+CMD 235
+CMD 236
+CMD 237
+CMD 238
+CMD 239
+CMD 240
+CMD 241
+pass 210 fail 0 skip 31
+left out by the converter: NIL
+== imports ==
+CMD 1
+CMD 2
+CMD 3
+CMD 4
+CMD 5
+CMD 6
+CMD 7
+CMD 8
+CMD 9
+CMD 10
 CMD 11
 CMD 12
 CMD 13
@@ -16938,160 +17507,8 @@ CMD 209
 CMD 210
 CMD 211
 CMD 212
-CMD 213
-CMD 214
-CMD 215
-CMD 216
-CMD 217
-CMD 218
-CMD 219
-CMD 220
-CMD 221
-CMD 222
-CMD 223
-CMD 224
-CMD 225
-CMD 226
-CMD 227
-CMD 228
-CMD 229
-CMD 230
-CMD 231
-CMD 232
-CMD 233
-CMD 234
-CMD 235
-CMD 236
-CMD 237
-CMD 238
-CMD 239
-CMD 240
-CMD 241
-pass 210 fail 0 skip 31
-left out by the converter: NIL
-== imports ==
-CMD 1
-CMD 2
-CMD 3
-CMD 4
-CMD 5
-CMD 6
-CMD 7
-CMD 8
-CMD 9
-CMD 10
-CMD 11
-FAIL (:ASSERT-RETURN 1 ((:I32 13)) NIL)
-CMD 12
-CMD 13
-CMD 14
-CMD 15
-CMD 16
-CMD 17
-CMD 18
-CMD 19
-CMD 20
-CMD 21
-CMD 22
-CMD 23
-CMD 24
-CMD 25
-CMD 26
-CMD 27
-CMD 28
-CMD 29
-CMD 30
-CMD 31
-CMD 32
-CMD 33
-CMD 34
-CMD 35
-CMD 36
-CMD 37
-CMD 38
-CMD 39
-CMD 40
-CMD 41
-CMD 42
-CMD 43
-CMD 44
-CMD 45
-CMD 46
-CMD 47
-CMD 48
-CMD 49
-CMD 50
-CMD 51
-CMD 52
-CMD 53
-CMD 54
-CMD 55
-CMD 56
-CMD 57
-CMD 58
-CMD 59
-CMD 60
-CMD 61
-CMD 62
-CMD 63
-CMD 64
-CMD 65
-CMD 66
-CMD 67
-CMD 68
-CMD 69
-CMD 70
-CMD 71
-CMD 72
-CMD 73
-CMD 74
-CMD 75
-CMD 76
-CMD 77
-CMD 78
-CMD 79
-CMD 80
-CMD 81
-CMD 82
-CMD 83
-CMD 84
-CMD 85
-CMD 86
-CMD 87
-CMD 88
-CMD 89
-CMD 90
-CMD 91
-CMD 92
-CMD 93
-CMD 94
-CMD 95
-CMD 96
-CMD 97
-CMD 98
-CMD 99
-CMD 100
-CMD 101
-CMD 102
-CMD 103
-CMD 104
-CMD 105
-CMD 106
-CMD 107
-CMD 108
-CMD 109
-CMD 110
-CMD 111
-CMD 112
-CMD 113
-CMD 114
-CMD 115
-CMD 116
-CMD 117
-CMD 118
-CMD 119
-pass 27 fail 1 skip 91
-left out by the converter: ((ISA.WASM::ASSERT_UNLINKABLE 93) (ISA.WASM::REGISTER 6))
+pass 121 fail 0 skip 91
+left out by the converter: ((ISA.WASM::REGISTER 6))
 == inline-module ==
 CMD 1
 pass 1 fail 0 skip 0
@@ -17141,14 +17558,22 @@ CMD 24
 CMD 25
 CMD 26
 CMD 27
+  trap f 0 fa 20 owner 8 np 1 nr 1 trap 3 depth 1
 CMD 28
+  trap f 1 fa 21 owner 8 np 1 nr 1 trap 3 depth 1
 CMD 29
+  trap f 2 fa 22 owner 8 np 1 nr 1 trap 3 depth 1
 CMD 30
+  trap f 3 fa 23 owner 8 np 1 nr 1 trap 3 depth 1
 CMD 31
 CMD 32
+  trap f 0 fa 24 owner 9 np 1 nr 1 trap 3 depth 1
 CMD 33
+  trap f 1 fa 25 owner 9 np 1 nr 1 trap 3 depth 1
 CMD 34
+  trap f 2 fa 26 owner 9 np 1 nr 1 trap 3 depth 1
 CMD 35
+  trap f 3 fa 27 owner 9 np 1 nr 1 trap 3 depth 1
 CMD 36
 CMD 37
 CMD 38
@@ -17162,9 +17587,13 @@ CMD 45
 CMD 46
 CMD 47
 CMD 48
+  trap f 0 fa 36 owner 13 np 1 nr 1 trap 3 depth 1
 CMD 49
+  trap f 1 fa 37 owner 13 np 1 nr 1 trap 3 depth 1
 CMD 50
+  trap f 2 fa 38 owner 13 np 1 nr 1 trap 3 depth 1
 CMD 51
+  trap f 3 fa 39 owner 13 np 1 nr 1 trap 3 depth 1
 CMD 52
 CMD 53
 CMD 54
@@ -17221,7 +17650,9 @@ CMD 104
 CMD 105
 CMD 106
 CMD 107
+  trap f 0 fa 64 owner 20 np 1 nr 1 trap 4 depth 1
 CMD 108
+  trap f 1 fa 65 owner 20 np 1 nr 1 trap 4 depth 1
 pass 108 fail 0 skip 0
 left out by the converter: NIL
 == int_literals ==
@@ -17461,7 +17892,6 @@ CMD 48
 CMD 49
 CMD 50
 CMD 51
-FAIL (:ASSERT-RETURN 0 ((:I32 12)) ((:I32 2)))
 CMD 52
 CMD 53
 CMD 54
@@ -17476,11 +17906,115 @@ CMD 62
 CMD 63
 CMD 64
 CMD 65
+  trap f 2 fa 13 owner 7 np 1 nr 1 trap 9 depth 1
 CMD 66
+  trap f 0 fa 13 owner 7 np 1 nr 1 trap 9 depth 1
 CMD 67
 CMD 68
-pass 14 fail 1 skip 53
-left out by the converter: ((ISA.WASM::ASSERT_RETURN 36) (ISA.WASM::ASSERT_TRAP 8) (ISA.WASM::ASSERT_UNINSTANTIABLE 7) (ISA.WASM::ASSERT_UNLINKABLE 43) (ISA.WASM::REGISTER 1))
+  trap f 3 fa 15 owner 8 np 1 nr 1 trap 9 depth 2
+CMD 69
+  trap f 2 fa 13 owner 7 np 1 nr 1 trap 9 depth 1
+CMD 70
+  trap f 0 fa 13 owner 7 np 1 nr 1 trap 9 depth 1
+CMD 71
+CMD 72
+  trap f 3 fa 15 owner 8 np 1 nr 1 trap 9 depth 2
+CMD 73
+  trap f 2 fa 13 owner 7 np 1 nr 1 trap 6 depth 1
+CMD 74
+  trap f 0 fa 13 owner 7 np 1 nr 1 trap 6 depth 1
+CMD 75
+  trap f 4 fa 16 owner 8 np 1 nr 1 trap 6 depth 1
+CMD 76
+  trap f 3 fa 15 owner 8 np 1 nr 1 trap 6 depth 2
+CMD 77
+CMD 78
+  trap f 4 fa 16 owner 8 np 1 nr 1 trap 32 depth 1
+CMD 79
+CMD 80
+CMD 81
+CMD 82
+CMD 83
+CMD 84
+CMD 85
+CMD 86
+CMD 87
+CMD 88
+CMD 89
+CMD 90
+CMD 91
+CMD 92
+CMD 93
+CMD 94
+  trap f 2 fa 13 owner 7 np 1 nr 1 trap 9 depth 1
+CMD 95
+  trap f 0 fa 13 owner 7 np 1 nr 1 trap 9 depth 1
+CMD 96
+CMD 97
+  trap f 3 fa 15 owner 8 np 1 nr 1 trap 9 depth 2
+CMD 98
+  trap f 2 fa 18 owner 9 np 1 nr 1 trap 9 depth 1
+CMD 99
+  trap f 2 fa 18 owner 9 np 1 nr 1 trap 6 depth 1
+CMD 100
+CMD 101
+CMD 102
+CMD 103
+CMD 104
+CMD 105
+CMD 106
+  trap f 2 fa 13 owner 7 np 1 nr 1 trap 9 depth 1
+CMD 107
+CMD 108
+CMD 109
+  trap f 2 fa 13 owner 7 np 1 nr 1 trap 9 depth 1
+CMD 110
+CMD 111
+CMD 112
+CMD 113
+CMD 114
+CMD 115
+CMD 116
+CMD 117
+CMD 118
+CMD 119
+CMD 120
+CMD 121
+CMD 122
+CMD 123
+CMD 124
+CMD 125
+CMD 126
+CMD 127
+CMD 128
+CMD 129
+CMD 130
+CMD 131
+CMD 132
+CMD 133
+CMD 134
+CMD 135
+CMD 136
+CMD 137
+CMD 138
+CMD 139
+CMD 140
+CMD 141
+CMD 142
+CMD 143
+CMD 144
+CMD 145
+CMD 146
+CMD 147
+CMD 148
+CMD 149
+CMD 150
+CMD 151
+CMD 152
+CMD 153
+CMD 154
+pass 148 fail 0 skip 6
+left out by the converter: ((ISA.WASM::ASSERT_RETURN 8) (ISA.WASM::REGISTER 1))
 == load ==
 CMD 1
 CMD 2
@@ -17627,8 +18161,12 @@ CMD 3
 CMD 4
 CMD 5
 CMD 6
-pass 4 fail 0 skip 2
-left out by the converter: ((ISA.WASM::ASSERT_RETURN 4))
+CMD 7
+CMD 8
+CMD 9
+CMD 10
+pass 4 fail 0 skip 6
+left out by the converter: NIL
 == local_set ==
 CMD 1
 CMD 2
@@ -17791,6 +18329,7 @@ CMD 1
 CMD 2
 CMD 3
 CMD 4
+  trap f 3 fa 5 owner 2 np 0 nr 1 trap 16 depth 1
 CMD 5
 CMD 6
 CMD 7
@@ -17822,19 +18361,30 @@ CMD 32
 CMD 33
 CMD 34
 CMD 35
+  trap f 36 fa 38 owner 2 np 0 nr 1 trap 16 depth 1
 CMD 36
+  trap f 37 fa 39 owner 2 np 0 nr 1 trap 16 depth 1
 CMD 37
+  trap f 38 fa 40 owner 2 np 0 nr 1 trap 16 depth 1
 CMD 38
 CMD 39
+  trap f 40 fa 42 owner 2 np 0 nr 1 trap 16 depth 1
 CMD 40
+  trap f 41 fa 43 owner 2 np 0 nr 3 trap 16 depth 1
 CMD 41
 CMD 42
 CMD 43
+  trap f 45 fa 47 owner 2 np 0 nr 1 trap 16 depth 1
 CMD 44
+  trap f 46 fa 48 owner 2 np 0 nr 1 trap 16 depth 1
 CMD 45
+  trap f 47 fa 49 owner 2 np 0 nr 1 trap 16 depth 1
 CMD 46
+  trap f 48 fa 50 owner 2 np 0 nr 1 trap 16 depth 1
 CMD 47
+  trap f 49 fa 51 owner 2 np 0 nr 1 trap 16 depth 1
 CMD 48
+  trap f 50 fa 52 owner 2 np 0 nr 1 trap 16 depth 1
 CMD 49
 CMD 50
 CMD 51
@@ -17865,6 +18415,7 @@ CMD 75
 CMD 76
 CMD 77
 CMD 78
+  trap f 55 fa 57 owner 2 np 0 nr 0 trap 16 depth 1
 CMD 79
 CMD 80
 CMD 81
@@ -18064,183 +18615,353 @@ CMD 1
 CMD 2
 CMD 3
 CMD 4
+  trap f 1 fa 3 owner 2 np 2 nr 0 trap 6 depth 1
 CMD 5
+  trap f 2 fa 4 owner 2 np 1 nr 1 trap 6 depth 1
 CMD 6
+  trap f 1 fa 3 owner 2 np 2 nr 0 trap 6 depth 1
 CMD 7
+  trap f 2 fa 4 owner 2 np 1 nr 1 trap 6 depth 1
 CMD 8
+  trap f 1 fa 3 owner 2 np 2 nr 0 trap 6 depth 1
 CMD 9
+  trap f 2 fa 4 owner 2 np 1 nr 1 trap 6 depth 1
 CMD 10
+  trap f 1 fa 3 owner 2 np 2 nr 0 trap 6 depth 1
 CMD 11
+  trap f 2 fa 4 owner 2 np 1 nr 1 trap 6 depth 1
 CMD 12
+  trap f 1 fa 3 owner 2 np 2 nr 0 trap 6 depth 1
 CMD 13
+  trap f 2 fa 4 owner 2 np 1 nr 1 trap 6 depth 1
 CMD 14
 CMD 15
 CMD 16
+  trap f 14 fa 20 owner 3 np 2 nr 0 trap 6 depth 1
 CMD 17
+  trap f 14 fa 20 owner 3 np 2 nr 0 trap 6 depth 1
 CMD 18
+  trap f 14 fa 20 owner 3 np 2 nr 0 trap 6 depth 1
 CMD 19
+  trap f 14 fa 20 owner 3 np 2 nr 0 trap 6 depth 1
 CMD 20
+  trap f 14 fa 20 owner 3 np 2 nr 0 trap 6 depth 1
 CMD 21
+  trap f 14 fa 20 owner 3 np 2 nr 0 trap 6 depth 1
 CMD 22
+  trap f 14 fa 20 owner 3 np 2 nr 0 trap 6 depth 1
 CMD 23
+  trap f 14 fa 20 owner 3 np 2 nr 0 trap 6 depth 1
 CMD 24
+  trap f 15 fa 21 owner 3 np 2 nr 0 trap 6 depth 1
 CMD 25
+  trap f 15 fa 21 owner 3 np 2 nr 0 trap 6 depth 1
 CMD 26
+  trap f 15 fa 21 owner 3 np 2 nr 0 trap 6 depth 1
 CMD 27
+  trap f 15 fa 21 owner 3 np 2 nr 0 trap 6 depth 1
 CMD 28
+  trap f 15 fa 21 owner 3 np 2 nr 0 trap 6 depth 1
 CMD 29
+  trap f 15 fa 21 owner 3 np 2 nr 0 trap 6 depth 1
 CMD 30
+  trap f 15 fa 21 owner 3 np 2 nr 0 trap 6 depth 1
 CMD 31
+  trap f 15 fa 21 owner 3 np 2 nr 0 trap 6 depth 1
 CMD 32
+  trap f 15 fa 21 owner 3 np 2 nr 0 trap 6 depth 1
 CMD 33
+  trap f 15 fa 21 owner 3 np 2 nr 0 trap 6 depth 1
 CMD 34
+  trap f 15 fa 21 owner 3 np 2 nr 0 trap 6 depth 1
 CMD 35
+  trap f 15 fa 21 owner 3 np 2 nr 0 trap 6 depth 1
 CMD 36
+  trap f 15 fa 21 owner 3 np 2 nr 0 trap 6 depth 1
 CMD 37
+  trap f 15 fa 21 owner 3 np 2 nr 0 trap 6 depth 1
 CMD 38
+  trap f 15 fa 21 owner 3 np 2 nr 0 trap 6 depth 1
 CMD 39
+  trap f 15 fa 21 owner 3 np 2 nr 0 trap 6 depth 1
 CMD 40
+  trap f 16 fa 22 owner 3 np 2 nr 0 trap 6 depth 1
 CMD 41
+  trap f 16 fa 22 owner 3 np 2 nr 0 trap 6 depth 1
 CMD 42
+  trap f 16 fa 22 owner 3 np 2 nr 0 trap 6 depth 1
 CMD 43
+  trap f 16 fa 22 owner 3 np 2 nr 0 trap 6 depth 1
 CMD 44
+  trap f 16 fa 22 owner 3 np 2 nr 0 trap 6 depth 1
 CMD 45
+  trap f 16 fa 22 owner 3 np 2 nr 0 trap 6 depth 1
 CMD 46
+  trap f 16 fa 22 owner 3 np 2 nr 0 trap 6 depth 1
 CMD 47
+  trap f 16 fa 22 owner 3 np 2 nr 0 trap 6 depth 1
 CMD 48
+  trap f 17 fa 23 owner 3 np 2 nr 0 trap 6 depth 1
 CMD 49
+  trap f 17 fa 23 owner 3 np 2 nr 0 trap 6 depth 1
 CMD 50
+  trap f 17 fa 23 owner 3 np 2 nr 0 trap 6 depth 1
 CMD 51
+  trap f 17 fa 23 owner 3 np 2 nr 0 trap 6 depth 1
 CMD 52
+  trap f 17 fa 23 owner 3 np 2 nr 0 trap 6 depth 1
 CMD 53
+  trap f 17 fa 23 owner 3 np 2 nr 0 trap 6 depth 1
 CMD 54
+  trap f 17 fa 23 owner 3 np 2 nr 0 trap 6 depth 1
 CMD 55
+  trap f 17 fa 23 owner 3 np 2 nr 0 trap 6 depth 1
 CMD 56
+  trap f 17 fa 23 owner 3 np 2 nr 0 trap 6 depth 1
 CMD 57
+  trap f 17 fa 23 owner 3 np 2 nr 0 trap 6 depth 1
 CMD 58
+  trap f 17 fa 23 owner 3 np 2 nr 0 trap 6 depth 1
 CMD 59
+  trap f 17 fa 23 owner 3 np 2 nr 0 trap 6 depth 1
 CMD 60
+  trap f 17 fa 23 owner 3 np 2 nr 0 trap 6 depth 1
 CMD 61
+  trap f 17 fa 23 owner 3 np 2 nr 0 trap 6 depth 1
 CMD 62
+  trap f 17 fa 23 owner 3 np 2 nr 0 trap 6 depth 1
 CMD 63
+  trap f 17 fa 23 owner 3 np 2 nr 0 trap 6 depth 1
 CMD 64
+  trap f 18 fa 24 owner 3 np 2 nr 0 trap 6 depth 1
 CMD 65
+  trap f 18 fa 24 owner 3 np 2 nr 0 trap 6 depth 1
 CMD 66
+  trap f 19 fa 25 owner 3 np 2 nr 0 trap 6 depth 1
 CMD 67
+  trap f 19 fa 25 owner 3 np 2 nr 0 trap 6 depth 1
 CMD 68
+  trap f 19 fa 25 owner 3 np 2 nr 0 trap 6 depth 1
 CMD 69
+  trap f 19 fa 25 owner 3 np 2 nr 0 trap 6 depth 1
 CMD 70
+  trap f 20 fa 26 owner 3 np 2 nr 0 trap 6 depth 1
 CMD 71
+  trap f 20 fa 26 owner 3 np 2 nr 0 trap 6 depth 1
 CMD 72
+  trap f 21 fa 27 owner 3 np 2 nr 0 trap 6 depth 1
 CMD 73
+  trap f 21 fa 27 owner 3 np 2 nr 0 trap 6 depth 1
 CMD 74
+  trap f 21 fa 27 owner 3 np 2 nr 0 trap 6 depth 1
 CMD 75
+  trap f 21 fa 27 owner 3 np 2 nr 0 trap 6 depth 1
 CMD 76
+  trap f 22 fa 28 owner 3 np 2 nr 0 trap 6 depth 1
 CMD 77
+  trap f 22 fa 28 owner 3 np 2 nr 0 trap 6 depth 1
 CMD 78
+  trap f 22 fa 28 owner 3 np 2 nr 0 trap 6 depth 1
 CMD 79
+  trap f 22 fa 28 owner 3 np 2 nr 0 trap 6 depth 1
 CMD 80
+  trap f 22 fa 28 owner 3 np 2 nr 0 trap 6 depth 1
 CMD 81
+  trap f 22 fa 28 owner 3 np 2 nr 0 trap 6 depth 1
 CMD 82
+  trap f 22 fa 28 owner 3 np 2 nr 0 trap 6 depth 1
 CMD 83
+  trap f 22 fa 28 owner 3 np 2 nr 0 trap 6 depth 1
 CMD 84
+  trap f 0 fa 6 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 85
+  trap f 0 fa 6 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 86
+  trap f 0 fa 6 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 87
+  trap f 0 fa 6 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 88
+  trap f 0 fa 6 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 89
+  trap f 0 fa 6 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 90
+  trap f 0 fa 6 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 91
+  trap f 0 fa 6 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 92
+  trap f 1 fa 7 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 93
+  trap f 1 fa 7 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 94
+  trap f 1 fa 7 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 95
+  trap f 1 fa 7 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 96
+  trap f 1 fa 7 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 97
+  trap f 1 fa 7 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 98
+  trap f 1 fa 7 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 99
+  trap f 1 fa 7 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 100
+  trap f 1 fa 7 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 101
+  trap f 1 fa 7 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 102
+  trap f 1 fa 7 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 103
+  trap f 1 fa 7 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 104
+  trap f 1 fa 7 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 105
+  trap f 1 fa 7 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 106
+  trap f 1 fa 7 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 107
+  trap f 1 fa 7 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 108
+  trap f 2 fa 8 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 109
+  trap f 2 fa 8 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 110
+  trap f 2 fa 8 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 111
+  trap f 2 fa 8 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 112
+  trap f 2 fa 8 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 113
+  trap f 2 fa 8 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 114
+  trap f 2 fa 8 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 115
+  trap f 2 fa 8 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 116
+  trap f 3 fa 9 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 117
+  trap f 3 fa 9 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 118
+  trap f 3 fa 9 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 119
+  trap f 3 fa 9 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 120
+  trap f 3 fa 9 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 121
+  trap f 3 fa 9 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 122
+  trap f 3 fa 9 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 123
+  trap f 3 fa 9 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 124
+  trap f 3 fa 9 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 125
+  trap f 3 fa 9 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 126
+  trap f 3 fa 9 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 127
+  trap f 3 fa 9 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 128
+  trap f 3 fa 9 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 129
+  trap f 3 fa 9 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 130
+  trap f 3 fa 9 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 131
+  trap f 3 fa 9 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 132
+  trap f 4 fa 10 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 133
+  trap f 4 fa 10 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 134
+  trap f 5 fa 11 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 135
+  trap f 5 fa 11 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 136
+  trap f 6 fa 12 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 137
+  trap f 6 fa 12 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 138
+  trap f 6 fa 12 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 139
+  trap f 6 fa 12 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 140
+  trap f 7 fa 13 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 141
+  trap f 7 fa 13 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 142
+  trap f 7 fa 13 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 143
+  trap f 7 fa 13 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 144
+  trap f 8 fa 14 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 145
+  trap f 8 fa 14 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 146
+  trap f 9 fa 15 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 147
+  trap f 9 fa 15 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 148
+  trap f 10 fa 16 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 149
+  trap f 10 fa 16 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 150
+  trap f 10 fa 16 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 151
+  trap f 10 fa 16 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 152
+  trap f 11 fa 17 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 153
+  trap f 11 fa 17 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 154
+  trap f 11 fa 17 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 155
+  trap f 11 fa 17 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 156
+  trap f 12 fa 18 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 157
+  trap f 12 fa 18 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 158
+  trap f 12 fa 18 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 159
+  trap f 12 fa 18 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 160
+  trap f 12 fa 18 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 161
+  trap f 12 fa 18 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 162
+  trap f 12 fa 18 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 163
+  trap f 12 fa 18 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 164
+  trap f 13 fa 19 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 165
+  trap f 13 fa 19 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 166
+  trap f 13 fa 19 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 167
+  trap f 13 fa 19 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 168
+  trap f 13 fa 19 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 169
+  trap f 13 fa 19 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 170
+  trap f 13 fa 19 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 171
+  trap f 13 fa 19 owner 3 np 1 nr 1 trap 6 depth 1
 CMD 172
 CMD 173
 CMD 174
 CMD 175
+  trap f 14 fa 20 owner 3 np 2 nr 0 trap 6 depth 1
 CMD 176
 CMD 177
+  trap f 15 fa 21 owner 3 np 2 nr 0 trap 6 depth 1
 CMD 178
 CMD 179
+  trap f 16 fa 22 owner 3 np 2 nr 0 trap 6 depth 1
 CMD 180
 CMD 181
+  trap f 17 fa 23 owner 3 np 2 nr 0 trap 6 depth 1
 CMD 182
 pass 182 fail 0 skip 0
 left out by the converter: NIL
@@ -18731,7 +19452,7 @@ CMD 483
 CMD 484
 CMD 485
 CMD 486
-pass 484 fail 0 skip 2
+pass 486 fail 0 skip 0
 left out by the converter: NIL
 == nop ==
 CMD 1
@@ -18902,13 +19623,27 @@ CMD 15
 CMD 16
 CMD 17
 CMD 18
-pass 2 fail 0 skip 16
-left out by the converter: ((ISA.WASM::ACTION 1) (ISA.WASM::ASSERT_RETURN 3))
+CMD 19
+CMD 20
+CMD 21
+CMD 22
+pass 2 fail 0 skip 20
+left out by the converter: NIL
 == ref_null ==
 CMD 1
 CMD 2
-pass 0 fail 0 skip 2
-left out by the converter: ((ISA.WASM::ASSERT_RETURN 32))
+CMD 3
+CMD 4
+CMD 5
+CMD 6
+CMD 7
+CMD 8
+CMD 9
+CMD 10
+CMD 11
+CMD 12
+pass 0 fail 0 skip 12
+left out by the converter: ((ISA.WASM::ASSERT_RETURN 22))
 == return ==
 CMD 1
 CMD 2
@@ -19171,10 +19906,13 @@ CMD 39
 CMD 40
 CMD 41
 CMD 42
+  trap f 0 fa 2 owner 2 np 0 nr 1 trap 2 depth 1
 CMD 43
 CMD 44
+  trap f 1 fa 4 owner 3 np 0 nr 1 trap 2 depth 1
 CMD 45
 CMD 46
+  trap f 1 fa 6 owner 4 np 0 nr 1 trap 2 depth 1
 CMD 47
 CMD 48
 CMD 49
@@ -19237,9 +19975,13 @@ CMD 51
 CMD 52
 CMD 53
 CMD 54
+  trap f 13 fa 15 owner 2 np 1 nr 1 trap 2 depth 1
 CMD 55
+  trap f 13 fa 15 owner 2 np 1 nr 1 trap 2 depth 1
 CMD 56
+  trap f 14 fa 16 owner 2 np 1 nr 1 trap 2 depth 1
 CMD 57
+  trap f 14 fa 16 owner 2 np 1 nr 1 trap 2 depth 1
 CMD 58
 CMD 59
 CMD 60
@@ -19267,11 +20009,17 @@ CMD 81
 CMD 82
 CMD 83
 CMD 84
+  trap f 32 fa 34 owner 2 np 1 nr 1 trap 16 depth 1
 CMD 85
+  trap f 32 fa 34 owner 2 np 1 nr 1 trap 16 depth 1
 CMD 86
+  trap f 33 fa 35 owner 2 np 1 nr 1 trap 16 depth 1
 CMD 87
+  trap f 33 fa 35 owner 2 np 1 nr 1 trap 16 depth 1
 CMD 88
+  trap f 34 fa 36 owner 2 np 1 nr 1 trap 16 depth 1
 CMD 89
+  trap f 34 fa 36 owner 2 np 1 nr 1 trap 16 depth 1
 CMD 90
 CMD 91
 CMD 92
@@ -19334,8 +20082,12 @@ CMD 148
 CMD 149
 CMD 150
 CMD 151
-pass 147 fail 0 skip 4
-left out by the converter: ((ISA.WASM::ASSERT_RETURN 6))
+CMD 152
+CMD 153
+CMD 154
+CMD 155
+pass 151 fail 0 skip 4
+left out by the converter: ((ISA.WASM::ASSERT_RETURN 2))
 == skip-stack-guard-page ==
 CMD 1
 pass 1 fail 0 skip 0
@@ -19356,34 +20108,23 @@ CMD 2
 CMD 3
 CMD 4
 CMD 5
-  got 0000000000000041 want 0000000000000044
-FAIL (:ASSERT-RETURN 1 NIL ((:I32 68)))
 CMD 6
 CMD 7
-  got 0000000000000042 want 0000000000000045
-FAIL (:ASSERT-RETURN 1 NIL ((:I32 69)))
 CMD 8
 CMD 9
-  got 0000000000000043 want 0000000000000046
-FAIL (:ASSERT-RETURN 1 NIL ((:I32 70)))
 CMD 10
 CMD 11
-  got 0000000000000041 want 0000000000000044
-FAIL (:ASSERT-RETURN 1 NIL ((:I32 68)))
 CMD 12
 CMD 13
-  got 0000000000000042 want 0000000000000045
-FAIL (:ASSERT-RETURN 1 NIL ((:I32 69)))
 CMD 14
 CMD 15
-  got 0000000000000043 want 0000000000000046
-FAIL (:ASSERT-RETURN 1 NIL ((:I32 70)))
 CMD 16
 CMD 17
 CMD 18
 CMD 19
-pass 10 fail 6 skip 3
-left out by the converter: ((ISA.WASM::ASSERT_UNINSTANTIABLE 1))
+CMD 20
+pass 19 fail 0 skip 1
+left out by the converter: NIL
 == store ==
 CMD 1
 CMD 2
@@ -19531,30 +20272,47 @@ left out by the converter: ((ISA.WASM::ASSERT_RETURN 5) (ISA.WASM::MODULE_DEFINI
 == table_get ==
 CMD 1
 CMD 2
+  trap f 1 fa 3 owner 2 np 1 nr 0 trap 16 depth 1
+FAIL (:INVOKE 1 ((:EXTERNREF 1)))
 CMD 3
 CMD 4
 CMD 5
+  trap f 3 fa 5 owner 2 np 1 nr 1 trap 16 depth 1
 CMD 6
+  trap f 4 fa 6 owner 2 np 1 nr 1 trap 16 depth 2
 CMD 7
+  trap f 4 fa 6 owner 2 np 1 nr 1 trap 16 depth 2
 CMD 8
+  trap f 2 fa 4 owner 2 np 1 nr 1 trap 6 depth 1
 CMD 9
+  trap f 3 fa 5 owner 2 np 1 nr 1 trap 16 depth 1
 CMD 10
+  trap f 2 fa 4 owner 2 np 1 nr 1 trap 6 depth 1
 CMD 11
+  trap f 3 fa 5 owner 2 np 1 nr 1 trap 16 depth 1
 CMD 12
-pass 10 fail 0 skip 2
-left out by the converter: ((ISA.WASM::ACTION 1) (ISA.WASM::ASSERT_RETURN 3))
+CMD 13
+CMD 14
+CMD 15
+CMD 16
+pass 12 fail 1 skip 3
+left out by the converter: NIL
 == table_grow ==
 CMD 1
 CMD 2
 CMD 3
+  trap f 1 fa 3 owner 2 np 2 nr 0 trap 6 depth 1
 CMD 4
+  trap f 0 fa 2 owner 2 np 1 nr 1 trap 6 depth 1
 CMD 5
 CMD 6
 CMD 7
 CMD 8
 CMD 9
 CMD 10
+  trap f 1 fa 3 owner 2 np 2 nr 0 trap 6 depth 1
 CMD 11
+  trap f 0 fa 2 owner 2 np 1 nr 1 trap 6 depth 1
 CMD 12
 CMD 13
 CMD 14
@@ -19565,7 +20323,9 @@ CMD 18
 CMD 19
 CMD 20
 CMD 21
+  trap f 1 fa 3 owner 2 np 2 nr 0 trap 6 depth 1
 CMD 22
+  trap f 0 fa 2 owner 2 np 1 nr 1 trap 6 depth 1
 CMD 23
 CMD 24
 CMD 25
@@ -19583,8 +20343,25 @@ CMD 36
 CMD 37
 CMD 38
 CMD 39
-pass 24 fail 0 skip 15
-left out by the converter: ((ISA.WASM::ASSERT_RETURN 14) (ISA.WASM::ASSERT_TRAP 3) (ISA.WASM::REGISTER 2))
+CMD 40
+CMD 41
+CMD 42
+CMD 43
+CMD 44
+CMD 45
+CMD 46
+CMD 47
+CMD 48
+CMD 49
+CMD 50
+CMD 51
+CMD 52
+CMD 53
+CMD 54
+CMD 55
+CMD 56
+pass 52 fail 0 skip 4
+left out by the converter: ((ISA.WASM::REGISTER 2))
 == table_set ==
 CMD 1
 CMD 2
@@ -19593,13 +20370,40 @@ CMD 4
 CMD 5
 CMD 6
 CMD 7
+  trap f 2 fa 4 owner 2 np 1 nr 1 trap 16 depth 1
 CMD 8
+  trap f 5 fa 7 owner 2 np 2 nr 0 trap 16 depth 1
 CMD 9
+  trap f 6 fa 8 owner 2 np 1 nr 1 trap 16 depth 2
 CMD 10
+  trap f 4 fa 6 owner 2 np 2 nr 0 trap 16 depth 1
 CMD 11
+  trap f 2 fa 4 owner 2 np 1 nr 1 trap 16 depth 1
 CMD 12
-pass 10 fail 0 skip 2
-left out by the converter: ((ISA.WASM::ASSERT_RETURN 8) (ISA.WASM::ASSERT_TRAP 6))
+  trap f 3 fa 5 owner 2 np 2 nr 0 trap 6 depth 1
+CMD 13
+  trap f 4 fa 6 owner 2 np 2 nr 0 trap 16 depth 1
+CMD 14
+  trap f 3 fa 5 owner 2 np 2 nr 0 trap 6 depth 1
+CMD 15
+  trap f 4 fa 6 owner 2 np 2 nr 0 trap 16 depth 1
+CMD 16
+  trap f 3 fa 5 owner 2 np 2 nr 0 trap 6 depth 1
+CMD 17
+  trap f 5 fa 7 owner 2 np 2 nr 0 trap 16 depth 1
+CMD 18
+  trap f 3 fa 5 owner 2 np 2 nr 0 trap 6 depth 1
+CMD 19
+  trap f 5 fa 7 owner 2 np 2 nr 0 trap 16 depth 1
+CMD 20
+CMD 21
+CMD 22
+CMD 23
+CMD 24
+CMD 25
+CMD 26
+pass 21 fail 0 skip 5
+left out by the converter: NIL
 == table_size ==
 CMD 1
 CMD 2
@@ -19610,37 +20414,66 @@ CMD 6
 CMD 7
 CMD 8
 CMD 9
+  trap f 1 fa 3 owner 2 np 0 nr 1 trap 16 depth 1
 CMD 10
+  trap f 5 fa 7 owner 2 np 1 nr 0 trap 16 depth 1
 CMD 11
+  trap f 1 fa 3 owner 2 np 0 nr 1 trap 16 depth 1
 CMD 12
+  trap f 5 fa 7 owner 2 np 1 nr 0 trap 16 depth 1
 CMD 13
+  trap f 1 fa 3 owner 2 np 0 nr 1 trap 16 depth 1
 CMD 14
+  trap f 5 fa 7 owner 2 np 1 nr 0 trap 16 depth 1
 CMD 15
+  trap f 1 fa 3 owner 2 np 0 nr 1 trap 16 depth 1
 CMD 16
+  trap f 2 fa 4 owner 2 np 0 nr 1 trap 16 depth 1
 CMD 17
+  trap f 6 fa 8 owner 2 np 1 nr 0 trap 16 depth 1
 CMD 18
+  trap f 2 fa 4 owner 2 np 0 nr 1 trap 16 depth 1
 CMD 19
+  trap f 6 fa 8 owner 2 np 1 nr 0 trap 16 depth 1
 CMD 20
+  trap f 2 fa 4 owner 2 np 0 nr 1 trap 16 depth 1
 CMD 21
+  trap f 6 fa 8 owner 2 np 1 nr 0 trap 16 depth 1
 CMD 22
+  trap f 2 fa 4 owner 2 np 0 nr 1 trap 16 depth 1
 CMD 23
+  trap f 6 fa 8 owner 2 np 1 nr 0 trap 16 depth 1
 CMD 24
+  trap f 2 fa 4 owner 2 np 0 nr 1 trap 16 depth 1
 CMD 25
+  trap f 6 fa 8 owner 2 np 1 nr 0 trap 16 depth 1
 CMD 26
+  trap f 2 fa 4 owner 2 np 0 nr 1 trap 16 depth 1
 CMD 27
+  trap f 3 fa 5 owner 2 np 0 nr 1 trap 16 depth 1
 CMD 28
+  trap f 7 fa 9 owner 2 np 1 nr 0 trap 16 depth 1
 CMD 29
+  trap f 3 fa 5 owner 2 np 0 nr 1 trap 16 depth 1
 CMD 30
+  trap f 7 fa 9 owner 2 np 1 nr 0 trap 16 depth 1
 CMD 31
+  trap f 3 fa 5 owner 2 np 0 nr 1 trap 16 depth 1
 CMD 32
+  trap f 7 fa 9 owner 2 np 1 nr 0 trap 16 depth 1
 CMD 33
+  trap f 3 fa 5 owner 2 np 0 nr 1 trap 16 depth 1
 CMD 34
+  trap f 7 fa 9 owner 2 np 1 nr 0 trap 16 depth 1
 CMD 35
+  trap f 3 fa 5 owner 2 np 0 nr 1 trap 16 depth 1
 CMD 36
+  trap f 7 fa 9 owner 2 np 1 nr 0 trap 16 depth 1
 CMD 37
+  trap f 3 fa 5 owner 2 np 0 nr 1 trap 16 depth 1
 CMD 38
 CMD 39
-pass 3 fail 0 skip 36
+pass 10 fail 0 skip 29
 left out by the converter: NIL
 == token ==
 CMD 1
@@ -19709,40 +20542,72 @@ left out by the converter: NIL
 == traps ==
 CMD 1
 CMD 2
+  trap f 0 fa 2 owner 2 np 2 nr 0 trap 3 depth 1
 CMD 3
+  trap f 1 fa 3 owner 2 np 2 nr 0 trap 3 depth 1
 CMD 4
+  trap f 2 fa 4 owner 2 np 2 nr 0 trap 3 depth 1
 CMD 5
+  trap f 3 fa 5 owner 2 np 2 nr 0 trap 3 depth 1
 CMD 6
+  trap f 0 fa 2 owner 2 np 2 nr 0 trap 4 depth 1
 CMD 7
+  trap f 2 fa 4 owner 2 np 2 nr 0 trap 4 depth 1
 CMD 8
 CMD 9
+  trap f 0 fa 6 owner 3 np 2 nr 0 trap 3 depth 1
 CMD 10
+  trap f 1 fa 7 owner 3 np 2 nr 0 trap 3 depth 1
 CMD 11
+  trap f 2 fa 8 owner 3 np 2 nr 0 trap 3 depth 1
 CMD 12
+  trap f 3 fa 9 owner 3 np 2 nr 0 trap 3 depth 1
 CMD 13
 CMD 14
+  trap f 0 fa 10 owner 4 np 1 nr 0 trap 5 depth 1
 CMD 15
+  trap f 1 fa 11 owner 4 np 1 nr 0 trap 5 depth 1
 CMD 16
+  trap f 2 fa 12 owner 4 np 1 nr 0 trap 5 depth 1
 CMD 17
+  trap f 3 fa 13 owner 4 np 1 nr 0 trap 5 depth 1
 CMD 18
+  trap f 4 fa 14 owner 4 np 1 nr 0 trap 5 depth 1
 CMD 19
+  trap f 5 fa 15 owner 4 np 1 nr 0 trap 5 depth 1
 CMD 20
+  trap f 6 fa 16 owner 4 np 1 nr 0 trap 5 depth 1
 CMD 21
+  trap f 7 fa 17 owner 4 np 1 nr 0 trap 5 depth 1
 CMD 22
 CMD 23
+  trap f 0 fa 18 owner 5 np 1 nr 0 trap 6 depth 1
 CMD 24
+  trap f 1 fa 19 owner 5 np 1 nr 0 trap 6 depth 1
 CMD 25
+  trap f 2 fa 20 owner 5 np 1 nr 0 trap 6 depth 1
 CMD 26
+  trap f 3 fa 21 owner 5 np 1 nr 0 trap 6 depth 1
 CMD 27
+  trap f 4 fa 22 owner 5 np 1 nr 0 trap 6 depth 1
 CMD 28
+  trap f 5 fa 23 owner 5 np 1 nr 0 trap 6 depth 1
 CMD 29
+  trap f 6 fa 24 owner 5 np 1 nr 0 trap 6 depth 1
 CMD 30
+  trap f 7 fa 25 owner 5 np 1 nr 0 trap 6 depth 1
 CMD 31
+  trap f 8 fa 26 owner 5 np 1 nr 0 trap 6 depth 1
 CMD 32
+  trap f 9 fa 27 owner 5 np 1 nr 0 trap 6 depth 1
 CMD 33
+  trap f 10 fa 28 owner 5 np 1 nr 0 trap 6 depth 1
 CMD 34
+  trap f 11 fa 29 owner 5 np 1 nr 0 trap 6 depth 1
 CMD 35
+  trap f 12 fa 30 owner 5 np 1 nr 0 trap 6 depth 1
 CMD 36
+  trap f 13 fa 31 owner 5 np 1 nr 0 trap 6 depth 1
 pass 36 fail 0 skip 0
 left out by the converter: NIL
 == type-canon ==
@@ -19805,8 +20670,10 @@ CMD 22
 CMD 23
 CMD 24
 CMD 25
-pass 10 fail 0 skip 15
-left out by the converter: ((ISA.WASM::ASSERT_UNLINKABLE 2))
+CMD 26
+CMD 27
+pass 12 fail 0 skip 15
+left out by the converter: NIL
 == type ==
 CMD 1
 CMD 2
@@ -19816,68 +20683,126 @@ left out by the converter: NIL
 == unreachable ==
 CMD 1
 CMD 2
+  trap f 2 fa 4 owner 2 np 0 nr 1 trap 2 depth 1
 CMD 3
+  trap f 3 fa 5 owner 2 np 0 nr 1 trap 2 depth 1
 CMD 4
+  trap f 4 fa 6 owner 2 np 0 nr 1 trap 2 depth 1
 CMD 5
+  trap f 5 fa 7 owner 2 np 0 nr 1 trap 2 depth 1
 CMD 6
+  trap f 6 fa 8 owner 2 np 0 nr 1 trap 2 depth 1
 CMD 7
+  trap f 7 fa 9 owner 2 np 0 nr 1 trap 2 depth 1
 CMD 8
+  trap f 8 fa 10 owner 2 np 0 nr 0 trap 2 depth 1
 CMD 9
+  trap f 9 fa 11 owner 2 np 0 nr 1 trap 2 depth 1
 CMD 10
+  trap f 10 fa 12 owner 2 np 0 nr 1 trap 2 depth 1
 CMD 11
+  trap f 11 fa 13 owner 2 np 0 nr 1 trap 2 depth 1
 CMD 12
+  trap f 12 fa 14 owner 2 np 0 nr 0 trap 2 depth 1
 CMD 13
+  trap f 13 fa 15 owner 2 np 0 nr 1 trap 2 depth 1
 CMD 14
 CMD 15
+  trap f 15 fa 17 owner 2 np 0 nr 1 trap 2 depth 1
 CMD 16
+  trap f 16 fa 18 owner 2 np 0 nr 1 trap 2 depth 1
 CMD 17
+  trap f 17 fa 19 owner 2 np 0 nr 0 trap 2 depth 1
 CMD 18
 CMD 19
+  trap f 19 fa 21 owner 2 np 0 nr 1 trap 2 depth 1
 CMD 20
+  trap f 20 fa 22 owner 2 np 0 nr 0 trap 2 depth 1
 CMD 21
+  trap f 21 fa 23 owner 2 np 0 nr 1 trap 2 depth 1
 CMD 22
+  trap f 22 fa 24 owner 2 np 0 nr 1 trap 2 depth 1
 CMD 23
+  trap f 23 fa 25 owner 2 np 0 nr 0 trap 2 depth 1
 CMD 24
+  trap f 24 fa 26 owner 2 np 0 nr 1 trap 2 depth 1
 CMD 25
+  trap f 25 fa 27 owner 2 np 0 nr 1 trap 2 depth 1
 CMD 26
+  trap f 26 fa 28 owner 2 np 0 nr 1 trap 2 depth 1
 CMD 27
+  trap f 27 fa 29 owner 2 np 0 nr 1 trap 2 depth 1
 CMD 28
+  trap f 28 fa 30 owner 2 np 0 nr 1 trap 2 depth 1
 CMD 29
+  trap f 29 fa 31 owner 2 np 0 nr 1 trap 2 depth 1
 CMD 30
+  trap f 30 fa 32 owner 2 np 2 nr 1 trap 2 depth 1
 CMD 31
 CMD 32
+  trap f 31 fa 33 owner 2 np 2 nr 1 trap 2 depth 1
 CMD 33
 CMD 34
+  trap f 32 fa 34 owner 2 np 2 nr 1 trap 2 depth 1
 CMD 35
 CMD 36
+  trap f 33 fa 35 owner 2 np 2 nr 1 trap 2 depth 1
 CMD 37
+  trap f 33 fa 35 owner 2 np 2 nr 1 trap 2 depth 1
 CMD 38
+  trap f 34 fa 36 owner 2 np 2 nr 1 trap 2 depth 1
 CMD 39
+  trap f 34 fa 36 owner 2 np 2 nr 1 trap 2 depth 1
 CMD 40
+  trap f 35 fa 37 owner 2 np 0 nr 1 trap 2 depth 1
 CMD 41
+  trap f 36 fa 38 owner 2 np 0 nr 0 trap 2 depth 1
 CMD 42
+  trap f 37 fa 39 owner 2 np 0 nr 0 trap 2 depth 1
 CMD 43
+  trap f 38 fa 40 owner 2 np 0 nr 0 trap 2 depth 1
 CMD 44
+  trap f 39 fa 41 owner 2 np 0 nr 0 trap 2 depth 1
 CMD 45
+  trap f 40 fa 42 owner 2 np 0 nr 0 trap 2 depth 1
 CMD 46
+  trap f 41 fa 43 owner 2 np 0 nr 0 trap 2 depth 1
 CMD 47
+  trap f 42 fa 44 owner 2 np 0 nr 0 trap 2 depth 1
 CMD 48
+  trap f 43 fa 45 owner 2 np 0 nr 0 trap 2 depth 1
 CMD 49
+  trap f 44 fa 46 owner 2 np 0 nr 1 trap 2 depth 1
 CMD 50
+  trap f 45 fa 47 owner 2 np 0 nr 1 trap 2 depth 1
 CMD 51
+  trap f 46 fa 48 owner 2 np 0 nr 1 trap 2 depth 1
 CMD 52
+  trap f 47 fa 49 owner 2 np 0 nr 1 trap 2 depth 1
 CMD 53
+  trap f 48 fa 50 owner 2 np 0 nr 0 trap 2 depth 1
 CMD 54
+  trap f 49 fa 51 owner 2 np 0 nr 0 trap 2 depth 1
 CMD 55
+  trap f 50 fa 52 owner 2 np 0 nr 0 trap 2 depth 1
 CMD 56
+  trap f 51 fa 53 owner 2 np 0 nr 0 trap 2 depth 1
 CMD 57
+  trap f 52 fa 54 owner 2 np 0 nr 1 trap 2 depth 1
 CMD 58
+  trap f 53 fa 55 owner 2 np 0 nr 1 trap 2 depth 1
 CMD 59
+  trap f 54 fa 56 owner 2 np 0 nr 1 trap 2 depth 1
 CMD 60
+  trap f 55 fa 57 owner 2 np 0 nr 1 trap 2 depth 1
 CMD 61
+  trap f 56 fa 58 owner 2 np 0 nr 1 trap 2 depth 1
 CMD 62
+  trap f 57 fa 59 owner 2 np 0 nr 1 trap 2 depth 1
 CMD 63
+  trap f 58 fa 60 owner 2 np 0 nr 1 trap 2 depth 1
 CMD 64
+  trap f 59 fa 61 owner 2 np 0 nr 1 trap 2 depth 1
 pass 64 fail 0 skip 0
 left out by the converter: NIL
 == unreached-invalid ==
@@ -20007,22 +20932,33 @@ left out by the converter: NIL
 == unreached-valid ==
 CMD 1
 CMD 2
+  trap f 0 fa 2 owner 2 np 1 nr 1 trap 2 depth 1
 CMD 3
+  trap f 0 fa 2 owner 2 np 1 nr 1 trap 2 depth 1
 CMD 4
+  trap f 1 fa 3 owner 2 np 1 nr 1 trap 2 depth 1
 CMD 5
+  trap f 1 fa 3 owner 2 np 1 nr 1 trap 2 depth 1
 CMD 6
+  trap f 3 fa 5 owner 2 np 0 nr 1 trap 2 depth 1
 CMD 7
+  trap f 4 fa 6 owner 2 np 0 nr 1 trap 2 depth 1
 CMD 8
+  trap f 5 fa 7 owner 2 np 0 nr 0 trap 2 depth 1
 CMD 9
+  trap f 6 fa 8 owner 2 np 0 nr 0 trap 2 depth 1
 CMD 10
+  trap f 7 fa 9 owner 2 np 0 nr 1 trap 2 depth 1
 CMD 11
 CMD 12
+  trap f 0 fa 10 owner 3 np 0 nr 0 trap 2 depth 1
 CMD 13
 pass 12 fail 0 skip 1
 left out by the converter: NIL
 == unwind ==
 CMD 1
 CMD 2
+  trap f 0 fa 2 owner 2 np 0 nr 0 trap 2 depth 1
 CMD 3
 CMD 4
 CMD 5
@@ -20031,6 +20967,7 @@ CMD 7
 CMD 8
 CMD 9
 CMD 10
+  trap f 8 fa 10 owner 2 np 0 nr 0 trap 2 depth 1
 CMD 11
 CMD 12
 CMD 13
@@ -20039,6 +20976,7 @@ CMD 15
 CMD 16
 CMD 17
 CMD 18
+  trap f 16 fa 18 owner 2 np 0 nr 1 trap 2 depth 1
 CMD 19
 CMD 20
 CMD 21
@@ -20047,26 +20985,31 @@ CMD 23
 CMD 24
 CMD 25
 CMD 26
+  trap f 24 fa 26 owner 2 np 0 nr 1 trap 2 depth 1
 CMD 27
 CMD 28
 CMD 29
 CMD 30
 CMD 31
+  trap f 29 fa 31 owner 2 np 0 nr 1 trap 2 depth 1
 CMD 32
 CMD 33
 CMD 34
 CMD 35
 CMD 36
+  trap f 34 fa 36 owner 2 np 0 nr 1 trap 2 depth 1
 CMD 37
 CMD 38
 CMD 39
 CMD 40
 CMD 41
+  trap f 39 fa 41 owner 2 np 0 nr 1 trap 2 depth 1
 CMD 42
 CMD 43
 CMD 44
 CMD 45
 CMD 46
+  trap f 44 fa 46 owner 2 np 0 nr 1 trap 2 depth 1
 CMD 47
 CMD 48
 CMD 49

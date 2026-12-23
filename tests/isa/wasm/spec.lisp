@@ -33,11 +33,17 @@
     (setq *spec-name* (+ a 256))
     a))
 
+(defvar *spec-next* 0 "the module and index regions taken")
+
 (defun spec-instantiate (bytes)
-  "instantiate the module BYTES -> its instance, or nil (the reason in *WL-WHY*)"
-  (let ((m *spec-base*) (size (length bytes)))
+  "instantiate the module BYTES -> its instance, or nil (the reason in *WL-WHY*).
+   A live instance keeps reading its module bytes and index space, so each gets its own region."
+  (let* ((m (+ *spec-base* (* *spec-next* #x40000)))
+         (ix (+ m #x30000))
+         (size (length bytes)))
     (put-table m bytes 0 size)
-    (let ((inst (wasm-instantiate m size *spec-ix* #x4000)))
+    (let ((inst (wasm-instantiate m size ix #x4000)))
+      (when (/= inst 0) (setq *spec-next* (+ *spec-next* 1)))
       (if (= inst 0) nil inst))))
 
 (defun spec-args (args)

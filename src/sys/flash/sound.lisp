@@ -18,6 +18,9 @@
 (defparameter *snd-step* (make-array +snd-max+ :element-type '(unsigned-byte 64) :initial-element 65536))
 (defparameter *snd-ch* (make-array +snd-max+ :element-type '(unsigned-byte 8) :initial-element 0))
 (defparameter *snd-bits* (make-array +snd-max+ :element-type '(unsigned-byte 8) :initial-element 0))
+(defparameter *snd-win* (make-array +snd-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *snd-wend* (make-array +snd-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *snd-loops* (make-array +snd-max+ :element-type '(unsigned-byte 32) :initial-element 1))
 (defparameter *snd-out* (make-array 4096 :element-type '(signed-byte 16) :initial-element 0))
 
 (defun snd-rate (code)
@@ -46,8 +49,11 @@
         (aref *snd-pos* slot) 0
         (aref *snd-step* slot) (wrap 64 (floor (* rate 65536) +snd-out-rate+))
         (aref *snd-ch* slot) ch
-        (aref *snd-bits* slot) bits)
-  slot)
+        (aref *snd-bits* slot) bits
+        (aref *snd-win* slot) 0
+        (aref *snd-wend* slot) n
+        (aref *snd-loops* slot) 1)
+  (+ slot 1))
 
 (defun sound-play-mp3 (s ea)
   "decode the MP3 sound S at EA into a PCM channel -> the channel, or 0"
@@ -88,7 +94,7 @@
           (snd-start (snd-slot) buf out ch 16 rate)))))
 
 (defun sound-play (s)
-  "start sound character S on a channel -> the channel, or 0"
+  "start sound character S on a channel -> its number plus 1, or 0"
   (declare (type u32 s))
   (when (or (>= s +ch-max+) (/= (aref *ch-type* s) swf-tag-define-sound))
     (return-from sound-play 0))
@@ -105,6 +111,16 @@
                       (snd-rate (logand (ash fmtb -2) 3))))
           (t 0))))
 
+(defun sound-window (slot in out loops)
+  "set channel SLOT's play window and loop count (0 loops forever)"
+  (declare (type u32 slot in out loops))
+  (when (< slot +snd-max+)
+    (setf (aref *snd-win* slot) in
+          (aref *snd-wend* slot) (if (= out 0) (aref *snd-n* slot) out)
+          (aref *snd-pos* slot) (wrap 64 (* in 65536))
+          (aref *snd-loops* slot) (if (= loops 0) #xFFFFFFFF loops)))
+  nil)
+
 (defun sound-stop-all ()
   (dotimes (c +snd-max+) (setf (aref *snd-on* c) 0))
   nil)
@@ -114,13 +130,23 @@
   (declare (type u32 pay len))
   (when (< len 3) (return-from sound-start-tag nil))
   (let ((id (le16 pay))
-        (info (mem-read 8 (+ pay 2))))
-    (declare (type u32 id info))
-    (if (/= (logand (ash info -7) 1) 0)   ; SyncStop
+        (info (mem-read 8 (+ pay 2)))
+        (p (+ pay 3))
+        (in 0) (out 0) (loops 1))
+    (declare (type u32 id info p in out loops))
+    ;; SoundInfo: InPoint, OutPoint, HasLoops, HasEnvelope, then the event
+    (when (/= (logand info 1) 0) (setq in (le32 p) p (+ p 4)))
+    (when (/= (logand info 2) 0) (setq out (le32 p) p (+ p 4)))
+    (when (/= (logand info 4) 0) (setq loops (le16 p) p (+ p 2)))
+    ;; the envelope records follow, and are not mixed yet
+    (if (= (logand (ash info -4) 3) 2)
         (sound-stop-all)
         (let ((s (dict-find id)))
           (declare (type u32 s))
-          (when (< s #xFFFFFFFF) (sound-play s)))))
+          (when (< s #xFFFFFFFF)
+            (let ((c (sound-play s)))
+              (declare (type u32 c))
+              (when (/= c 0) (sound-window (- c 1) in out loops)))))))
   nil)
 
 (defun snd-frame (c frame side)
@@ -144,16 +170,27 @@
     (let ((l 0) (r 0))
       (declare (type s32 l r))
       (dotimes (c +snd-max+)
+        ;; a finished play loops or ends before this frame is mixed
+        (when (= (aref *snd-on* c) 1)
+          (loop
+            (let ((fr (wrap 32 (ash (aref *snd-pos* c) -16)))
+                  (end (aref *snd-wend* c)))
+              (declare (type u32 fr end))
+              (when (< fr end) (return))
+              (let ((lp (aref *snd-loops* c)))
+                (declare (type u32 lp))
+                (if (or (= lp #xFFFFFFFF) (> lp 1))
+                    (progn (when (/= lp #xFFFFFFFF)
+                             (setf (aref *snd-loops* c) (- lp 1)))
+                           (setf (aref *snd-pos* c) (wrap 64 (* (aref *snd-win* c) 65536))))
+                    (progn (setf (aref *snd-on* c) 0) (return)))))))
         (when (= (aref *snd-on* c) 1)
           (let ((fr (wrap 32 (ash (aref *snd-pos* c) -16))))
             (declare (type u32 fr))
-            (if (>= fr (aref *snd-n* c))
-                (setf (aref *snd-on* c) 0)
-                (progn
-                  (setq l (+ l (snd-frame c fr 0))
-                        r (+ r (snd-frame c fr 1)))
-                  (setf (aref *snd-pos* c)
-                        (wrap 64 (+ (aref *snd-pos* c) (aref *snd-step* c)))))))))
+            (setq l (+ l (snd-frame c fr 0))
+                  r (+ r (snd-frame c fr 1)))
+            (setf (aref *snd-pos* c)
+                  (wrap 64 (+ (aref *snd-pos* c) (aref *snd-step* c)))))))
       (setf (aref *snd-out* (* i 2)) (snd-clip l)
             (aref *snd-out* (+ (* i 2) 1)) (snd-clip r))))
   frames)

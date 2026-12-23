@@ -242,7 +242,8 @@
            (snd (tsw-tag 14 (append (tsw-u16 13) (list #x0E) (tsw-u32 4)
                                    (tsw-u16 1000) (tsw-u16 -1000)
                                    (tsw-u16 2000) (tsw-u16 -2000))))
-           (startsnd (tsw-tag 15 (append (tsw-u16 13) (list 0))))
+           ;; the PCM sound plays twice
+           (startsnd (tsw-tag 15 (append (tsw-u16 13) (list 4) (tsw-u16 2))))
            ;; an ADPCM sound: 44 kHz mono, six 4-bit samples
            (snda (tsw-tag 14 (append (tsw-u16 22) (list #x1E) (tsw-u32 6)
                                     '(128 250 10 23 248 3))))
@@ -395,9 +396,9 @@
     (movie-run)
     (flash-key-up 65)
     (flash-key-down 65)
-    (sound-mix 8)
+    (sound-mix 16)
     (host-write-string "sound")
-    (dotimes (i 8)
+    (dotimes (i 16)
       (host-write-string " ") (host-write-dec (aref *snd-out* i)))
     (host-newline)
     ;; the ADPCM sound alone

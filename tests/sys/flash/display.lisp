@@ -384,9 +384,9 @@
 (defparameter *avm2-draw-swf-bytes*
   (isa.avm2:avm2-swf-bytes
     (isa.avm2:avm2-abc-bytes
-      :strings '("" "trace" "stage" "Sprite" "graphics" "beginFill" "drawRect" "endFill" "addChild" "x" "y")
+      :strings '("" "trace" "stage" "Sprite" "graphics" "beginFill" "drawRect" "endFill" "addChild" "x" "y" "drawCircle")
       :namespaces '((22 1))
-      :multinames '((7 1 2) (7 1 3) (7 1 4) (7 1 5) (7 1 6) (7 1 7) (7 1 8) (7 1 9) (7 1 10) (7 1 11))
+      :multinames '((7 1 2) (7 1 3) (7 1 4) (7 1 5) (7 1 6) (7 1 7) (7 1 8) (7 1 9) (7 1 10) (7 1 11) (7 1 12))
       :methods (list '(:nparams 0 :locals 4 :maxstack 6
                        :code ((getlex 2) (setlocal 1)
                               (findpropstrict 3) (constructprop 3 0) (setlocal 2)
@@ -399,6 +399,9 @@
                               (getlocal 3) (pushshort 65280) (callpropvoid 5 1)
                               (getlocal 3) (pushbyte 50) (pushbyte 50) (pushbyte 10) (pushbyte 10)
                               (callpropvoid 6 4)
+                              ;; a circle in the same graphics object
+                              (getlocal 3) (pushshort 65535) (callpropvoid 5 1)
+                              (getlocal 3) (pushbyte 30) (pushbyte 55) (pushbyte 5) (callpropvoid 11 3)
                               (getlocal 1) (getlocal 2) (callpropvoid 8 1)
                               ;; a second square, blue, moved by x and y
                               (findpropstrict 3) (constructprop 3 0) (setlocal 2)
@@ -505,6 +508,8 @@
       (host-write-string " px2 ") (host-write-hex (mem-read 32 (+ *fb-ea* (* 4 (+ (* 45 64) 45)))) 8)
       (host-write-string " green ") (host-write-udec (fb-count #xFF00FF00))
       (host-write-string " px3 ") (host-write-hex (mem-read 32 (+ *fb-ea* (* 4 (+ (* 55 64) 55)))) 8)
+      (host-write-string " cyan ") (host-write-udec (fb-count #xFF00FFFF))
+      (host-write-string " px4 ") (host-write-hex (mem-read 32 (+ *fb-ea* (* 4 (+ (* 55 64) 30)))) 8)
       (host-newline))))
 
 #-ctil (main)

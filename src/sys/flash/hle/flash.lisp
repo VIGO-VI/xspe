@@ -171,16 +171,38 @@
       (let ((name (wrap 32 mv))
             (nargs (isa.avm1:avm1-to-u32 nt nv)))
         (declare (type u32 name nargs))
-        (if (and (= nargs 1) (mov-name-is name "isDown"))
-            (let ((base (wrap 16 (- sp 4))))
-              (declare (type u16 base))
-              (return-from hle-avm1-call-method
-                (hle-avm1-ret cpu base isa.avm1:+t-bool+
-                              (wrap 64 (key-is-down
-                                        (isa.avm1:avm1-to-u32
-                                         (aref (isa.avm1:avm1-tags cpu) base)
-                                         (aref (isa.avm1:avm1-vals cpu) base)))))))
-            (return-from hle-avm1-call-method 0))))
+        (return-from hle-avm1-call-method
+          (cond
+          ((and (= nargs 1) (mov-name-is name "isDown"))
+           (let ((base (wrap 16 (- sp 4))))
+             (declare (type u16 base))
+             (hle-avm1-ret cpu base isa.avm1:+t-bool+
+                           (wrap 64 (key-is-down
+                                     (isa.avm1:avm1-to-u32
+                                      (aref (isa.avm1:avm1-tags cpu) base)
+                                      (aref (isa.avm1:avm1-vals cpu) base)))))))
+          ((and (= nargs 1) (mov-name-is name "addListener"))
+           (let ((at (wrap 16 (- sp 4))))
+             (declare (type u16 at))
+             (when (and (< *key-n* 32)
+                        (= (aref (isa.avm1:avm1-tags cpu) at) isa.avm1:+t-obj+))
+               (setf (aref *key-listeners* *key-n*) (wrap 32 (aref (isa.avm1:avm1-vals cpu) at)))
+               (setq *key-n* (+ *key-n* 1)))
+             (hle-avm1-ret cpu at isa.avm1:+t-undef+ 0)))
+          ((and (= nargs 1) (mov-name-is name "removeListener"))
+           (let ((at (wrap 16 (- sp 4)))
+                 (j 0) (k 0))
+             (declare (type u16 at) (type u32 j k))
+             (let ((lv (wrap 32 (aref (isa.avm1:avm1-vals cpu) at))))
+               (declare (type u32 lv))
+               (loop (when (>= j *key-n*) (return))
+                     (unless (= (aref *key-listeners* j) lv)
+                       (setf (aref *key-listeners* k) (aref *key-listeners* j))
+                       (setq k (+ k 1)))
+                     (setq j (+ j 1)))
+               (setq *key-n* k))
+             (hle-avm1-ret cpu at isa.avm1:+t-undef+ 0)))
+          (t 0)))))
     (let ((mid (mov-of-obj (wrap 32 ov))))
       (declare (type u16 mid))
       (when (= mid #xFFFF) (return-from hle-avm1-call-method 0))

@@ -270,13 +270,14 @@
   (let ((op (wmod-u8 m end)) (v 0))
     (declare (type u32 op) (type u64 v))
     (case op
-      (#x41 (setq v (wrap 32 (wmod-leb m end 32 1))))
-      (#x42 (setq v (wmod-leb m end 64 1)))
-      (#x43 (setq v (wmod-le (+ m *wmod-p*) 4) *wmod-p* (+ *wmod-p* 4)))
-      (#x44 (setq v (wmod-le (+ m *wmod-p*) 8) *wmod-p* (+ *wmod-p* 8)))
+      (#x41 (setq v (wrap 32 (wmod-leb m end 32 1))) (setq *wl-const-type* #x7F))
+      (#x42 (setq v (wmod-leb m end 64 1)) (setq *wl-const-type* #x7E))
+      (#x43 (setq v (wmod-le (+ m *wmod-p*) 4) *wmod-p* (+ *wmod-p* 4)) (setq *wl-const-type* #x7D))
+      (#x44 (setq v (wmod-le (+ m *wmod-p*) 8) *wmod-p* (+ *wmod-p* 8)) (setq *wl-const-type* #x7C))
       (#x23 (let ((g (wrap 32 (wmod-leb m end 32 0))))
-              (if (< g (aref *wl-i-ng* inst))
-                  (setq v (aref *wl-g-val* (wasm-global-addr inst g)))
+              (if (and (< g (aref *wl-i-ng* inst)) (< g *wl-global-limit*))
+                  (progn (setq v (aref *wl-g-val* (wasm-global-addr inst g)))
+                         (setq *wl-const-type* (aref *wl-g-type* (wasm-global-addr inst g))))
                   (setq *wmod-bad* 1))))
       (#xD2 (let ((f (wrap 32 (wmod-leb m end 32 0))))
               (if (< f (aref *wl-i-nf* inst)) (setq v (wasm-func-addr inst f)) (setq *wmod-bad* 1))))
@@ -285,10 +286,14 @@
     (unless (= (wmod-u8 m end) #x0B) (setq *wmod-bad* 1))
     v))
 
+(defvar *wl-global-limit* #xFFFFFFFF
+  "in a global's initializer, the globals it may read: the imported ones and those before it")
+(defvar *wl-const-type* #xFFFFFFFF "the last constant expression op's value type, #xFFFFFFFF unknown")
+
 (defun wl-const (inst m off)
   "the value of the constant expression at offset OFF of the module at M (read: WL-EXPR), in instance INST"
   (declare (type u32 inst m off))
-  (setq *wmod-p* off *wmod-bad* 0)
+  (setq *wmod-p* off *wmod-bad* 0 *wl-const-type* #xFFFFFFFF)
   (wl-expr inst m #xFFFFFFFF))
 
 (defmacro wl-seg-fail (why arg) `(progn (setq *wl-why* ,why *wl-arg* ,arg) (return-from segments nil)))
@@ -477,6 +482,7 @@
                          (min64 min) (room64 room)
                          (base (logand (+ *wl-mem-next* (- +wl-page+ 1)) (lognot (- +wl-page+ 1)))))
                     (declare (type u32 e min max cap room) (type u64 min64 room64 base))
+                    (when (> max 65536) (wl-fail +wl-mem-room+ k))
                     (when (> min room) (wl-fail +wl-mem-room+ k))
                     (when (> (+ base (* room64 +wl-page+)) *wl-mem-region-end*) (wl-fail +wl-full+ 9))
                     (setq *wl-nmem* (+ *wl-nmem* 1))
@@ -497,7 +503,12 @@
                     (setf (aref *wl-g-type* *wl-nglobal*) (mem-read 32 e) (aref *wl-g-mut* *wl-nglobal*) (mem-read 32 (+ e 4))
                           (aref *wl-space* (+ (aref *wl-i-gx* i) (aref cursor 3) k)) *wl-nglobal*)
                     ;; after its space's slot: a global.get reads only the globals before it
-                    (setf (aref *wl-g-val* *wl-nglobal*) (wl-const i m (mem-read 32 (+ e 8))))
+                    (setf (aref *wl-g-val* *wl-nglobal*)
+                          (let ((*wl-global-limit* (+ (- (aref *wl-i-ng* i) n) k)))
+                            (wl-const i m (mem-read 32 (+ e 8)))))
+                    (let ((ty (logand (mem-read 32 e) #xFF)))
+                      (when (and (<= #x7C ty) (<= ty #x7F) (/= ty *wl-const-type*))
+                        (wl-fail +wl-format+ k)))
                     (when (= *wmod-bad* 1) (wl-fail +wl-format+ (wrap 32 fmt-e-format))))))
               ;; allocated: from here on a failure takes nothing back ([WASM3] 4.5.4)
               (setq kept 1)

@@ -206,6 +206,10 @@
            ;; a sprite that holds the mask shape 9
            (ssprite (tsw-tag 39 (append (tsw-u16 14) (tsw-u16 1)
                                         (tsw-tag 26 (list 2 1 0 9 0))
+                                        ;; a clip depth inside the mask sprite
+                                        (tsw-tag 26 (append (list #x46 2 0 9 0)
+                                                           (tsw-matrix-identity) (tsw-u16 3)))
+                                        (tsw-tag 26 (list 2 3 0 10 0))
                                         (tsw-tag 1 nil)
                                         (tsw-tag 0 nil))))
            (place7 (tsw-tag 26 (append (list #x46 7 0 14 0) (tsw-matrix-identity)

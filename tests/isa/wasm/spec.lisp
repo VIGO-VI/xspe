@@ -13,6 +13,7 @@
 
 (defvar *spec-cpu* (make-wasm) "a spare CPU, the validator's")
 (defvar *spec-module* 0 "the current module's index")
+(defvar *spec-insts* nil "((module . instance) ...) of the modules loaded")
 (defvar *spec-inst* 0 "the current instance")
 (defvar *spec-skip* nil "a refused module skips its commands")
 (defvar *spec-base* #x100000 "where a module's bytes are written")
@@ -55,6 +56,17 @@
               (cond ((eq ty :i32) (wrap 32 v)) ((eq ty :i64) (wrap 64 v)) (t v))))
       (setq k (+ k 1)))
     k))
+
+(defun spec-invoke-at (m f args)
+  "invoke function F with ARGS in module M's instance, then back to the current one"
+  (let ((inst (cdr (assoc m *spec-insts*))))
+    (if (null inst)
+        :skip
+        (let ((saved *spec-inst*))
+          (setq *spec-inst* inst)
+          (let ((st (spec-invoke f args)))
+            (setq *spec-inst* saved)
+            st)))))
 
 (defun spec-invoke (f args)
   "call function F of the current instance with ARGS -> the call's status, :many past the store's slots"
@@ -168,6 +180,7 @@
     (:module
      (setq *spec-module* (second c))
      (setq *spec-skip* (not (spec-load-module *spec-module*)))
+     (when *spec-inst* (push (cons *spec-module* *spec-inst*) *spec-insts*))
      (if *spec-skip* :refused :pass))
     (:assert-invalid
      (if (null (nth (second c) isa.wasm::*spec-modules*))
@@ -206,6 +219,17 @@
          :skip
          (let ((st (spec-invoke (second c) (third c))))
            (cond ((eq st :many) :skip) ((spec-trap-p st) :fail) (t :pass)))))
+    (:assert-return-at
+     (let ((st (spec-invoke-at (second c) (third c) (fourth c))))
+       (cond ((member st '(:skip :many)) :skip)
+             ((or (spec-trap-p st) (= st +wr-exit+)) :fail)
+             ((= (spec-check (fifth c)) 1) :pass) (t :fail))))
+    (:assert-trap-at
+     (let ((st (spec-invoke-at (second c) (third c) (fourth c))))
+       (cond ((member st '(:skip :many)) :skip) ((spec-trap-p st) :pass) (t :fail))))
+    (:invoke-at
+     (let ((st (spec-invoke-at (second c) (third c) (fourth c))))
+       (cond ((member st '(:skip :many)) :skip) ((spec-trap-p st) :fail) (t :pass))))
     (:register
      (if (null *spec-inst*)
          :skip

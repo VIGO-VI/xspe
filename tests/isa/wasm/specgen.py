@@ -118,30 +118,33 @@ def main():
             if act.get("type") != "invoke" or current is None:
                 skipped[kind] = skipped.get(kind, 0) + 1
                 continue
-            b = modules[current]
-            ex = exports(b)
+            target = current
             if act.get("module"):
-                # the action names another instance: the runner has one instance
+                # the action names another instance: the store keeps them all,
+                # so the command carries the module and the runner switches
                 m = index.get(act["module"])
-                if m is None or m != current:
+                if m is None:
                     skipped[kind] = skipped.get(kind, 0) + 1
                     continue
-                ex = exports(modules[m])
+                target = m
+            ex = exports(modules[target])
             f = ex.get(act["field"])
             args = [value(a) for a in act.get("args", [])]
             if f is None or None in args:
                 skipped[kind] = skipped.get(kind, 0) + 1
                 continue
+            at = "" if target == current else "-at"
+            where = "" if target == current else " %d" % target
             if kind == "assert_return":
                 exp = [value(e) for e in c.get("expected", [])]
                 if None in exp:
                     skipped[kind] = skipped.get(kind, 0) + 1
                     continue
-                commands.append("(:assert-return %d (%s) (%s))" % (f, " ".join(args), " ".join(exp)))
+                commands.append("(:assert-return%s%s %d (%s) (%s))" % (at, where, f, " ".join(args), " ".join(exp)))
             elif kind == "assert_trap":
-                commands.append("(:assert-trap %d (%s))" % (f, " ".join(args)))
+                commands.append("(:assert-trap%s%s %d (%s))" % (at, where, f, " ".join(args)))
             elif kind == "action":
-                commands.append("(:invoke %d (%s))" % (f, " ".join(args)))
+                commands.append("(:invoke%s%s %d (%s))" % (at, where, f, " ".join(args)))
             else:
                 skipped[kind] = skipped.get(kind, 0) + 1
         elif kind == "register":

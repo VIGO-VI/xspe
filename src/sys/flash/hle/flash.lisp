@@ -158,6 +158,14 @@
     (declare (type u16 sp mti oi ni) (type u8 mt ot nt) (type u64 mv ov nv))
     (when (or (/= mt isa.avm1:+t-str+) (/= ot isa.avm1:+t-obj+))
       (return-from hle-avm1-call-method 0))
+    ;; a method that is a function stored on the object itself
+    (when (= (isa.avm1:avm1-obj-get (wrap 32 ov) (wrap 32 mv)) 1)
+      (when (= isa.avm1:*avm1-res-tag* isa.avm1:+t-fn+)
+        (let ((nargs (isa.avm1:avm1-to-u32 nt nv)))
+          (declare (type u32 nargs))
+          (setf (isa.avm1:avm1-sp cpu) (wrap 16 (- sp 3)))
+          (isa.avm1:avm1-enter-fn cpu (wrap 32 isa.avm1:*avm1-res-val*) nargs)
+          (return-from hle-avm1-call-method 1))))
     ;; Key.isDown(code): the key state of the machine
     (when (and (/= *key-obj* 0) (= (wrap 32 ov) *key-obj*))
       (let ((name (wrap 32 mv))

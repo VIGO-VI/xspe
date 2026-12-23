@@ -843,22 +843,100 @@
 
 (defparameter *key-down* (make-array 256 :element-type '(unsigned-byte 8) :initial-element 0))
 (defparameter *key-obj* 0)
+(defparameter *key-str-down* 0)
+(defparameter *key-str-up* 0)
+(defparameter *key-block-down* 0)
+(defparameter *key-block-up* 0)
+
+;; "onKeyDown" and "onKeyUp", each with its terminator
+(defparameter *key-lit* (make-array 18 :element-type '(unsigned-byte 8) :initial-contents
+                                   '(111 110 75 101 121 68 111 119 110 0
+                                     111 110 75 101 121 85 112 0)))
+
+(defun key-make-str (off len)
+  "a guest string record for LEN bytes of *KEY-LIT* at OFF -> its EA, or 0"
+  (declare (type u32 off len))
+  (let ((src (isa.avm1:avm1-alloc *rt-avm1* (wrap 32 len))))
+    (declare (type u32 src))
+    (when (= src 0) (return-from key-make-str 0))
+    (dotimes (i len)
+      (mem-write 8 (+ src i) (aref *key-lit* (+ off i))))
+    (isa.avm1:avm1-make-str *rt-avm1* src len)))
+
+(defun key-name (which)
+  "the property name of key event WHICH: onKeyDown (0) or onKeyUp (1)"
+  (declare (type u32 which))
+  (if (= which 0)
+      (progn (when (= *key-str-down* 0)
+               (setq *key-str-down* (key-make-str 0 9)))
+             *key-str-down*)
+      (progn (when (= *key-str-up* 0)
+               (setq *key-str-up* (key-make-str 9 8)))
+             *key-str-up*)))
 
 (defun key-is-down (code)
   "1 if key CODE is down, or 0"
   (declare (type u32 code))
   (if (and (< code 256) (= (aref *key-down* code) 1)) 1 0))
 
+(defun key-block (which)
+  "the action block that calls the Key object's handler for WHICH -> its EA, or 0"
+  (declare (type u32 which))
+  (let ((cached (if (= which 0) *key-block-down* *key-block-up*)))
+    (declare (type u32 cached))
+    (when (/= cached 0) (return-from key-block cached))
+    (let ((ea (isa.avm1:avm1-alloc *rt-avm1* 32)))
+      (declare (type u32 ea))
+      (when (= ea 0) (return-from key-block 0))
+      (let ((p ea))
+        (declare (type u32 p))
+        ;; push 0 (the argument count) and "Key"
+        (mem-write 8 p #x96) (setq p (+ p 1))
+        (mem-write 8 p 10) (mem-write 8 (+ p 1) 0) (setq p (+ p 2))
+        (mem-write 8 p 7) (setq p (+ p 1))            ; push type: i32
+        (dotimes (i 4) (mem-write 8 (+ p i) 0))
+        (setq p (+ p 4))
+        (mem-write 8 p 0) (setq p (+ p 1))            ; push type: string
+        (mem-write 8 p 75) (mem-write 8 (+ p 1) 101)
+        (mem-write 8 (+ p 2) 121) (mem-write 8 (+ p 3) 0)
+        (setq p (+ p 4))
+        (mem-write 8 p #x1C) (setq p (+ p 1))         ; get-variable
+        ;; push the handler name
+        (mem-write 8 p #x96) (setq p (+ p 1))
+        (mem-write 8 p 11) (mem-write 8 (+ p 1) 0) (setq p (+ p 2))
+        (mem-write 8 p 0) (setq p (+ p 1))
+        (dotimes (i 10)
+          (mem-write 8 (+ p i) (aref *key-lit* (+ (if (= which 0) 0 9) i))))
+        (setq p (+ p 10))
+        (mem-write 8 p #x52) (mem-write 8 (+ p 1) 0))  ; call-method, end
+      (if (= which 0) (setq *key-block-down* ea) (setq *key-block-up* ea))
+      ea)))
+
+(defun key-dispatch (which)
+  "run the Key object's handler for event WHICH through the action runner"
+  (declare (type u32 which))
+  (when (/= *key-obj* 0)
+    (let ((nm (key-name which)))
+      (declare (type u32 nm))
+      (when (= (isa.avm1:avm1-obj-get *key-obj* nm) 1)
+        (when (= isa.avm1:*avm1-res-tag* isa.avm1:+t-fn+)
+          (let ((blk (key-block which)))
+            (declare (type u32 blk))
+            (when (/= blk 0) (mv-action 0 blk 30)))))))
+  nil)
+
 (defun flash-key-down (code)
   "the presenter's key CODE went down"
   (declare (type u32 code))
   (when (< code 256) (setf (aref *key-down* code) 1))
+  (key-dispatch 0)
   nil)
 
 (defun flash-key-up (code)
   "the presenter's key CODE went up"
   (declare (type u32 code))
   (when (< code 256) (setf (aref *key-down* code) 0))
+  (key-dispatch 1)
   nil)
 
 (defun flash-pointer-move (x y)

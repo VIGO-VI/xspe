@@ -29,10 +29,14 @@ benchmarks live in `.claude/rules/`.
 - **Declare the meaning, never hand-write translations.** Special cases for one pair or game are wrong (PRs #44, #46,
   #54). Put shared identities in `src/core/` or the generic matcher. Keep each host isel file small, build host tiles
   from `DEFINSN` through `guest-writes` with a SAT proof, and put shared passes in new files, not in `tile.lisp`.
-- **Read each touched area's README before you edit.** Read `AGENTS.md`, `docs/design.md`, `docs/direction.md` and
-  each touched area's `README.md` before you change code. Obey that area's boundary, name and exclusion rules. Do not
-  copy a pattern from another area when a local README forbids it. Record the checked files and rules under
-  `## Sector compliance` in the pull request body.
+- **Read each touched area's README before you edit.** Read `AGENTS.md`, `docs/design.md` and `docs/direction.md`
+  before you change code. Then read each `README.md` and `AGENTS.md` from each touched directory up to the root. Do
+  this again before you open or update a pull request.
+  - Obey the boundary, name and exclusion rules of each area. A local `README.md` overrides a pattern from another
+    area. Example: `src/hostisa/README.md` forbids an ISA that is also a guest, such as `mtl`.
+  - Do not write the same logic two times. Do not build for one user a part that all can share. Do not write by hand
+    what the tiles, the solver or a table generator can derive.
+  - Record the checked files and rules under `## Sector compliance` in the pull request body.
 - **Check placement before you write code.** If a helper or identity names no ISA or host, put it in `src/core/`
   (`bits.lisp`, `float.lisp`, `rules.lisp`, `analysis.lisp`, `cost.lisp`). Keep `src/isel/` thin (`src/isel/` net
   `<= 0`). Run `python3 tools/ci/check-placement.py --base origin/main` before you start slow `ctest` runs.

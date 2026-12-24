@@ -1121,17 +1121,6 @@
     (setf (ash-strtab-len sh) (+ off len))
     off))
 
-(defmacro ais-strtab-lit (sh str)
-  (let ((n (length str)))
-    `(let ((off (ash-strtab-len ,sh)))
-       (when (> (+ off ,n) 1024)
-         (setf (ash-failed ,sh) 1)
-         (return-from ais-strtab-lit-blk 0))
-       ,@(loop for i below n
-               collect `(setf (aref (ash-strtab ,sh) (+ off ,i)) ,(char-code (char str i))))
-       (setf (ash-strtab-len ,sh) (+ off ,n))
-       off)))
-
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defun air-type-code (k)
     "the AIR type code of the declarative type keyword K"
@@ -1223,10 +1212,10 @@
                    (,+ax-atomic-add+ "air.atomic.global.add.u" "air.atomic.global.add.u.i32" :i32 (:ptr-i32-dev :i32 :i32 :i32 :i32 :i1) :own)
                    (,+ax-atomic-and+ "air.atomic.global.and.u" "air.atomic.global.and.u.i32" :i32 (:ptr-i32-dev :i32 :i32 :i32 :i32 :i1) :own)
                    (,+ax-atomic-or+ "air.atomic.global.or.u" "air.atomic.global.or.u.i32" :i32 (:ptr-i32-dev :i32 :i32 :i32 :i32 :i1) :own)))
-          (name-cases nil) (ret-cases nil) (np-cases nil) (param-cases nil) (emit-ops nil))
+          (names nil) (ret-cases nil) (np-cases nil) (param-cases nil) (emit-ops nil))
       (dolist (s specs)
         (destructuring-bind (id op name ret params class) s
-          (push `(,id (ais-strtab-lit sh ,name) ,(length name)) name-cases)
+          (push (cons id name) names)
           (push `(,id ,(air-type-code ret)) ret-cases)
           (push `(,id ,(length params)) np-cases)
           (let ((i 0))
@@ -1236,11 +1225,30 @@
           (when (or (eq class :barrier) (and (eq class :call) (member ret '(:f32 :v4f32 :i32 :v4i32))))
             (push `(,op ,class ,id) emit-ops))))
       `(progn
+         ;; the names one after another, and where each begins, by its number: a CASE that writes each letter of
+         ;; each name is past the jumps of ECL's bytecode
+         ,@(let ((text "") (at (list 0)))
+             (dotimes (id (+ (ais-max-externs) 1))
+               (setq text (concatenate 'string text (or (cdr (assoc id names)) "air.unknown")))
+               (push (length text) at))
+             `((declaim (type (simple-array (unsigned-byte 8) (,(length text))) *air-ext-names*)
+                        (type (simple-array (unsigned-byte 16) (,(length at))) *air-ext-name-at*))
+               (defparameter *air-ext-names*
+                 (make-array ,(length text) :element-type '(unsigned-byte 8) :initial-contents ',(map 'list #'char-code text)))
+               (defparameter *air-ext-name-at*
+                 (make-array ,(length at) :element-type '(unsigned-byte 16) :initial-contents ',(reverse at)))))
          (defun ais-ext-add-name (sh ext-id)
+           "put the name of the intrinsic EXT-ID in SH's string table -> its length; 0 and a failed shader when it is full"
            (declare (type air-shader sh) (type u8 ext-id))
-           (block ais-strtab-lit-blk
-             (case ext-id ,@(nreverse name-cases)
-                   (otherwise (ais-strtab-lit sh "air.unknown") 11))))
+           (let* ((at (aref *air-ext-name-at* ext-id)) (n (- (aref *air-ext-name-at* (+ ext-id 1)) at))
+                  (off (ash-strtab-len sh)))
+             (declare (type u32 at n off))
+             (when (> (+ off n) 1024)
+               (setf (ash-failed sh) 1)
+               (return-from ais-ext-add-name 0))
+             (dotimes (i n) (setf (aref (ash-strtab sh) (+ off i)) (aref *air-ext-names* (+ at i))))
+             (setf (ash-strtab-len sh) (+ off n))
+             n))
          (defun ais-ext-ret (ext-id)
            (declare (type u8 ext-id))
            (case ext-id ,@(nreverse ret-cases) (otherwise +aty-void+)))

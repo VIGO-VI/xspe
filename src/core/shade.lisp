@@ -101,8 +101,10 @@
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defun host-float-form (fmt fn args)
-    "FN (a function of float forms to a float form) on the bits ARGS in FMT, as bits"
+    "FN (a function of float forms to a float form) on the bits ARGS in FMT, as bits: a half is widened to a
+     single, which holds it exactly, and the single FN gives is rounded to a half"
     (ecase fmt
+      (:f16 `(f16-bits (f32-bits ,(apply fn (mapcar (lambda (a) `(bits-f32 (fcvt :f32 :f16 :rne ,a))) args)))))
       (:f32 `(f32-bits ,(apply fn (mapcar (lambda (a) `(bits-f32 ,a)) args))))
       (:f64 `(f64-bits ,(apply fn (mapcar (lambda (a) `(bits-f64 ,a)) args)))))))
 
@@ -116,11 +118,12 @@
 ;; give them too; CL's EXPT and LOG signal)
 (defmacro fexp2 (fmt a)
   "2^A (local helper), exact at the special values"
-  (let ((v (gensym "V")) (hi (ecase fmt (:f32 128) (:f64 1024))) (lo (ecase fmt (:f32 -151) (:f64 -1076))))
+  (let ((v (gensym "V")) (hi (ecase fmt (:f16 16) (:f32 128) (:f64 1024)))
+        (lo (ecase fmt (:f16 -26) (:f32 -151) (:f64 -1076))))
     `(let ((,v ,a))
        (cond ((fnan-p ,fmt ,v) ,v)
              ((finf-p ,fmt ,v) (if (= (fsign ,fmt ,v) 1) 0 ,v))
-             ((= (fle ,fmt (fconst ,fmt ,hi) ,v) 1) ,(ecase fmt (:f32 #x7F800000) (:f64 #x7FF0000000000000)))
+             ((= (fle ,fmt (fconst ,fmt ,hi) ,v) 1) ,(ecase fmt (:f16 #x7C00) (:f32 #x7F800000) (:f64 #x7FF0000000000000)))
              ((= (fle ,fmt ,v (fconst ,fmt ,lo)) 1) 0)
              (t ,(host-float-form fmt (lambda (x) `(expt 2 ,x)) (list v)))))))
 (defmacro fexp (fmt a) "e^A (local helper)" (host-float-form fmt (lambda (x) `(exp ,x)) (list a)))
@@ -129,7 +132,7 @@
   (let ((v (gensym "V")))
     `(let ((,v ,a))
        (cond ((fnan-p ,fmt ,v) ,v)
-             ((fzero-p ,fmt ,v) ,(ecase fmt (:f32 #xFF800000) (:f64 #xFFF0000000000000)))
+             ((fzero-p ,fmt ,v) ,(ecase fmt (:f16 #xFC00) (:f32 #xFF800000) (:f64 #xFFF0000000000000)))
              ((= (fsign ,fmt ,v) 1) (fdefault-nan ,fmt))
              ((finf-p ,fmt ,v) ,v)
              (t ,(host-float-form fmt (lambda (x) `(log ,x 2)) (list v)))))))

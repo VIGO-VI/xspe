@@ -49,6 +49,10 @@
 #include <crt_externs.h>
 #include <fcntl.h>
 #include <libkern/OSCacheControl.h>
+#ifndef __xspe_cc__
+#include <mach/mach.h>
+#include <mach/mach_vm.h>
+#endif
 #include <sys/sysctl.h>
 #elif defined(__FreeBSD__)
 #include <sys/auxv.h>
@@ -854,7 +858,12 @@ static void ensure_dispatched(void);
  * so run its __attribute__((constructor)) table (__xcc_ctors, e.g. ctil_globals_init) once after load.
  * Built by xcc itself, this runtime is part of an xcc program whose own __xcc_ctors (host addresses, which
  * start.c runs) is the one the name reaches, not the image's: none is run here. */
+#if defined(__APPLE__)
+/* Mach-O's ld wants a definition of a weak name also: none to run, unless the image has its own */
+__attribute__((weak)) const uint64_t __xcc_ctors[1] = { 0 };
+#else
 extern const uint64_t __xcc_ctors[] __attribute__((weak));
+#endif
 static int ctors_state; /* 0: unrun, 1: running, 2: done */
 static __thread int ctors_in_thread;
 
@@ -1487,6 +1496,47 @@ CBCAOT_EXPORT uint64_t cbc_dispatch_host_features(void)
 	return f;
 }
 
+#if defined(__APPLE__) && !defined(__xspe_cc__)
+/* the LEN bytes P written over the code at AT -> 0, or -1. macOS lets no one write to a signed program's code, only to
+ * a copy of its pages that is the process's own */
+static int disp_patch_pages(uintptr_t at, const uint8_t *p, size_t len)
+{
+	mach_vm_size_t page = (mach_vm_size_t)sysconf(_SC_PAGESIZE), n;
+	mach_vm_address_t from = at & ~(page - 1);
+	mach_port_t me = mach_task_self();
+	int ok;
+
+	n = ((at + len + page - 1) & ~(page - 1)) - from;
+#if defined(__x86_64__)
+	/* the copy made in place, executable all along: this code itself may be on it. (Rosetta does not see code change
+	 * where other pages take its place) */
+	if (mach_vm_protect(me, from, n, FALSE, VM_PROT_ALL | VM_PROT_COPY) != KERN_SUCCESS)
+		return -1;
+	memcpy((void *)at, p, len);
+	ok = mach_vm_protect(me, from, n, FALSE, VM_PROT_READ | VM_PROT_EXECUTE) == KERN_SUCCESS;
+#else
+	/* no page is writable and executable at once: the copy is written elsewhere, then takes the code's place */
+	{
+		mach_vm_address_t copy = 0, to = from;
+		vm_prot_t cur, max;
+
+		if (mach_vm_allocate(me, &copy, n, VM_FLAGS_ANYWHERE) != KERN_SUCCESS)
+			return -1;
+		memcpy((void *)(uintptr_t)copy, (const void *)(uintptr_t)from, (size_t)n);
+		memcpy((uint8_t *)(uintptr_t)copy + (at - from), p, len);
+		ok = mach_vm_protect(me, copy, n, FALSE, VM_PROT_READ | VM_PROT_EXECUTE) == KERN_SUCCESS &&
+		     mach_vm_remap(me, &to, n, 0, VM_FLAGS_FIXED | VM_FLAGS_OVERWRITE, me, copy, FALSE, &cur, &max,
+				   VM_INHERIT_COPY) == KERN_SUCCESS;
+		mach_vm_deallocate(me, copy, n);
+	}
+#endif
+	if (!ok)
+		return -1;
+	sys_icache_invalidate((void *)at, len);
+	return 0;
+}
+#endif
+
 static int disp_patch_text_jump(uint32_t target_off, uint32_t winner_off)
 {
 	uint8_t patch[8];
@@ -1550,6 +1600,9 @@ static int disp_patch_text_jump(uint32_t target_off, uint32_t winner_off)
 			return -1;
 		return 0;
 	}
+#elif defined(__APPLE__) && !defined(__xspe_cc__)
+	(void)i;
+	return disp_patch_pages(at, patch, patch_len);
 #else
 	{
 #if !defined(__xspe_cc__) && defined(_SC_PAGESIZE)

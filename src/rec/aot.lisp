@@ -3611,6 +3611,9 @@
   ;; .data: the table, the image's words, the descriptor
   (setq *aot-table-off* 0)
   (dotimes (i (* 4 *aot-ncode*)) (elfout:elf-data-byte 0))
+  ;; Apple's ld refuses a pointer that is not at a multiple of 8, as a host object's word of the image is
+  (when (= *aot-format* 2)
+    (loop while (/= (logand elfout:*elf-ndata* 7) 0) do (elfout:elf-data-byte 0)))
   (let ((image elfout:*elf-ndata*))
     (dotimes (i (* 8 *aot-words*)) (elfout:elf-data-byte (mem-read 8 (+ +aot-load+ i))))
     (loop while (/= (logand elfout:*elf-ndata* 7) 0) do (elfout:elf-data-byte 0))

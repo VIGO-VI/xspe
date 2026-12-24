@@ -5777,8 +5777,14 @@ __thread struct CTIL_N(lcode_thread) CTIL_N(lcode_mine);
 static struct CTIL_N(rec_counts) *rec_counts_all; /* every thread's that counted and runs */
 static uint64_t rec_counts_gone[REC_COUNTS];       /* those of the threads that ended */
 static pthread_mutex_t rec_counts_lock = PTHREAD_MUTEX_INITIALIZER;
+#ifdef __APPLE__
+/* what the C++ compilers call for a thread_local object's destructor: F(P) as the thread ends, before its __thread
+ * objects are freed. A pthread key's destructor may run after that, where the thread's counters are gone */
+extern void _tlv_atexit(void (*f)(void *), void *p);
+#else
 static pthread_key_t rec_counts_key;
 static pthread_once_t rec_counts_once = PTHREAD_ONCE_INIT;
+#endif
 
 /* a thread that counted ends: its counts stay in the sum */
 static void rec_counts_leave(void *p)
@@ -5796,23 +5802,31 @@ static void rec_counts_leave(void *p)
 	pthread_mutex_unlock(&rec_counts_lock);
 }
 
+#ifndef __APPLE__
 static void rec_counts_key_make(void)
 {
 	if (pthread_key_create(&rec_counts_key, rec_counts_leave) != 0)
 		CTIL_TRAP_HOST("pthread_key_create for the rec counters failed", "rec_counts_key_make");
 }
+#endif
 
 void CTIL_N(rec_counts_join)(void)
 {
 	struct CTIL_N(rec_counts) *c = &CTIL_N(rec_counts_mine);
+#ifndef __APPLE__
 	pthread_once(&rec_counts_once, rec_counts_key_make);
+#endif
 	pthread_mutex_lock(&rec_counts_lock);
 	c->next = rec_counts_all;
 	rec_counts_all = c;
 	c->joined = 1;
 	pthread_mutex_unlock(&rec_counts_lock);
+#ifdef __APPLE__
+	_tlv_atexit(rec_counts_leave, c);
+#else
 	if (pthread_setspecific(rec_counts_key, c) != 0)
 		CTIL_TRAP_HOST("pthread_setspecific for the rec counters failed", "CTIL_N(rec_counts_join)");
+#endif
 }
 
 struct CTIL_N(rec_counts) *CTIL_N(rec_counts_here)(void)

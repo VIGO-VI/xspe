@@ -64,6 +64,22 @@ Strict mode (`*air-strict-fenv*`, default) matches Metal 4 compiled with
   subnormals matching `src/core/float.lisp`) and `*air-fast-fenv*`
   (`:nan :fast`) for bidirectional matching.
 
+## Departures (`departures.lisp`)
+
+`flt.lisp` describes `air.fmin` and `air.fmax` as IEEE 754-2008 minNum and
+maxNum. The Apple M5 (macOS 27.2.1) selects an operand instead:
+
+- with one NaN, quiet or signaling, the other operand;
+- else `a` where it is less (`fmin`) or greater (`fmax`), subnormals
+  compared as zeros and returned as they are;
+- else `b`: on equal zeros of either sign, and on two NaNs, whose sign and
+  signaling bit it keeps.
+
+`departures.lisp` declares this for `f32` (`defdeparture`, `:chip
+apple-m5`) and `air_minmax` compares it with the device, scalar and
+`v4f32`. The `f16` intrinsics gave the same results for zeros and NaNs from
+Metal's own compiler; the builder has no `f16` `fmin`, so no test runs them.
+
 ## Direction
 
 The AIR bitcode emitter (`emit.lisp`, `shade.lisp`) and its type and metadata
@@ -83,6 +99,8 @@ a fold candidate.
   gather, texture sizes, derivatives, facing and point coordinate, atomics)
   and compiles each into a Metal pipeline. The kernel made after the atomics
   must be the module that a new shader object gives.
+- `air_minmax`: `air.fmin` and `air.fmax` on the device against
+  `departures.lisp`, bit for bit on 576 pairs of special values.
 - `air_emit`: emits reference vertex, fragment (with `[[color(0)]]`),
   and compute `.metallib` buffers and checks `MTLB` structure.
 - `air_private`: emits a module with a private alloca, load and store, and

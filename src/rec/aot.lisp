@@ -430,11 +430,15 @@
                      (> (* 4 *aot-ncode*) (- +aot-mark+ +aot-inner+))
                      (> (- size (+ +aot-head+ (* 8 *aot-words*))) (- +aot-load+ +aot-syms+))
                      (< *aot-base* #x10000) (/= (logand *aot-base* #xFFF) 0)
-                     (>= (+ *aot-base* (* 8 *aot-words*) *aot-bss*) #x80000000))
+                     ;; below 2^31 for an address of one li, or in the 4 GiB of the base's high half (li and lih)
+                     (if (< *aot-base* #x80000000)
+                         (>= (+ *aot-base* (* 8 *aot-words*) *aot-bss*) #x80000000)
+                         (/= (ash (+ *aot-base* (* 8 *aot-words*) *aot-bss*) -32) (ash *aot-base* -32))))
                  (aot-refuse-start) (host-write-string "the image's words (") (host-write-udec *aot-words*)
                  (host-write-string ", ") (host-write-udec *aot-ncode*)
                  (host-write-string " of code) and its symbols do not fit its file of ") (host-write-udec size)
-                 (host-write-string " bytes, this tool's room or the addresses from 2^16 to 2^31 from its base, on a page, ")
+                 (host-write-string " bytes, this tool's room or the addresses from 2^16 to 2^31 (above it, one 4 GiB) ")
+                 (host-write-string "from its base, on a page, ")
                  (host-write-hex *aot-base* 8) (host-newline))
                 ((/= (lib::host-file-read h +aot-head+ +aot-load+ (wrap 32 (* 8 *aot-words*))) (* 8 *aot-words*))
                  (aot-refuse-start) (host-write-string "the image's words do not read") (host-newline))
@@ -445,6 +449,16 @@
                      (lib::host-file-read h (+ +aot-head+ (* 8 *aot-words*)) +aot-syms+ (wrap 32 rest))))))
           (lib::host-file-close h)
           (if (= *aot-bad* 0) 1 0))))))
+
+;;; an address of an image above 2^31 is a li and the lih after it (xcc's lower.lisp, address)
+(defun aot-li-value (i w)
+  "what the li W at code word I leaves in its register: with a lih of the same register right after it, both halves"
+  (declare (type u64 i w))
+  (let ((next (if (< (+ i 1) *aot-ncode*) (aot-word (+ +aot-load+ (* 8 (+ i 1)))) 0)))
+    (declare (type u64 next))
+    (if (and (= (ldb (byte 8 56) next) #x1B) (= (ldb (byte 8 32) next) (ldb (byte 8 32) w)))
+        (logior (ash (ldb (byte 32 0) next) 32) (ldb (byte 32 0) w))
+        (wrap 64 (sext 32 (ldb (byte 32 0) w))))))
 
 ;;; ---- where blocks start ----------------------------------------------------------------------------
 
@@ -556,7 +570,7 @@
                        (aot-refuse-start) (host-write-string "the image has no entry and calls the bitcode's sys at ")
                        (host-write-hex pc 8)
                        (host-write-string ": an image the host enters calls the host's functions instead") (host-newline)))
-                    ((= op #x1A) (aot-mark-taken imm)))) ; li of an address in the code
+                    ((= op #x1A) (aot-mark-taken (aot-li-value i w))))) ; li of an address in the code
             (aot-mark-taken w)))))
   ;; Scan .data for CBCDISP1 load-time dispatch descriptors (struct cbc_dispatch_desc: 11 u64 words):
   ;; only those target_fn entries are patched at ext+0 at startup and require the ext+0 unwind jump.
@@ -672,7 +686,10 @@
               (t (when (/= (logand (mem-read 8 (+ +aot-mark+ i)) 4) 0)
                    (setq lo pc hi (+ *aot-base* (* 8 (aot-fn-end i)))))
                  (cond ((or (and (>= op #x30) (<= op #x33)) (= op #x38)) (aot-goes-to (wrap 64 (+ pc imm))))
-                       ((and (= op #x1A) (>= imm lo) (< imm hi)) (aot-goes-to imm))))))))
+                       ((= op #x1A)
+                        (let ((at (aot-li-value i w)))
+                          (declare (type u64 at))
+                          (when (and (>= at lo) (< at hi)) (aot-goes-to at))))))))))
   nil)
 
 (defun aot-inner-word-p (i)
@@ -732,7 +749,7 @@
             (t
              (when (or (= op #x36) (= op #x37)) (setq host 1))
              (when (= op #x1A)
-               (let ((at (wrap 64 (sext 32 (ldb (byte 32 0) w)))))
+               (let ((at (aot-li-value i w)))
                  (declare (type u64 at))
                  (when (and (aot-code-p at) (> at (+ *aot-base* (* 8 lo))) (< at (+ *aot-base* (* 8 hi))))
                    (setq inside 1))))
@@ -2159,9 +2176,15 @@
 ;;; (runtime.c), so each object the image exports is a symbol of .bss at its place there: the host reads and
 ;;; writes the bytes the bitcode does, through any relocation.
 
+(defun aot-home-page ()
+  "the page the runtime maps the image in (runtime.c, IMAGE_PAGE): 16 KiB on macOS, else 4 KiB"
+  (if (= *aot-format* 2) 16384 4096))
+
 (defun aot-home-size ()
   "the image's words and zeroed bytes, in whole pages"
-  (wrap 32 (* 4096 (ceiling (+ (* 8 *aot-words*) *aot-bss*) 4096))))
+  (let ((page (aot-home-page)))
+    (declare (type u64 page))
+    (wrap 32 (* page (ceiling (+ (* 8 *aot-words*) *aot-bss*) page)))))
 
 (defun aot-data-symbols (home)
   "each object the symbol table names (flags bit 0 clear) as a symbol of .bss at its place in the home at HOME"
@@ -3602,7 +3625,7 @@
       (aot-host-objects image)))
   ;; the image's home: pages of .bss the runtime maps the image's own over (runtime.c), so that its objects
   ;; have names the host links to (an image without an entry: aot-data-symbols)
-  (let ((home (elfout:elf-bss (aot-home-size) 4096)))
+  (let ((home (elfout:elf-bss (aot-home-size) (aot-home-page))))
     (declare (type u32 home))
     (aot-symbol "cbc_aot_home" elfout:+elf-bss+ home (aot-home-size) elfout:+elf-object+ 1)
     (when (= *aot-entry* 0)

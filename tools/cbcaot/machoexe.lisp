@@ -12,12 +12,14 @@
 ;;;;     arm64), and __const (immutable metadata)
 ;;;;   - __DATA (RW):  __got (S_NON_LAZY_SYMBOL_POINTERS: GOT[0] = _cbc_aot_shared_main, GOT[1..n] = imported
 ;;;;     functions), __data (.data + 56-byte "CBCLINK1" cbc_aot_link table), and __bss (S_ZEROFILL, page-aligned)
+;;;;   - LC_LOAD_DYLIB of @rpath/libcbcaot_lib.dylib, the runtime (libSystem has no _cbc_aot_shared_main), with an
+;;;;     LC_RPATH of @loader_path and one of the runtime's directory; then of libSystem
 ;;;;   - __LINKEDIT (R): dyld rebase/bind opcodes (LC_DYLD_INFO_ONLY), nlist_64 symbol table (LC_SYMTAB),
 ;;;;     indirect symbol table (LC_DYSYMTAB), string table, and an embedded ad-hoc SHA-256 CodeDirectory
 ;;;;     superblob (LC_CODE_SIGNATURE, version 0x20400 with execSegBase/Limit/Flags) so Apple Silicon macOS
 ;;;;     accepts the executable without running codesign.
 ;;;;
-;;;;   (macho-exec-write ea room scratch)  write the Mach-O 64 executable at guest EA in ROOM bytes,
+;;;;   (macho-exec-write ea room scratch dir ndir)  write the Mach-O 64 executable at guest EA in ROOM bytes,
 ;;;;                                       using 128 bytes at SCRATCH for SHA-256 tail padding -> size or 0.
 
 (in-package :elfout)
@@ -37,13 +39,13 @@
 ;; Mach-O header and load command constants
 (defconstant +me-filetype-exec+ 2)
 (defconstant +me-mh-flags+ #x00200085 "MH_NOUNDEFS | MH_DYLDLINK | MH_TWOLEVEL | MH_PIE")
-(defconstant +me-ncmds+ 12)
-(defconstant +me-sizeofcmds+ 1072 "72+312+312+72+48+24+80+32+56+24+24+16")
-(defconstant +me-hdr-end+ 1104 "32 mach_header_64 + 1072 load commands (16-byte aligned)")
+(defconstant +me-ncmds+ 14 "without the LC_RPATH of the runtime's directory")
+(defconstant +me-sizeofcmds+ 1160 "72+312+312+72+48+24+80+32+56+56+32+24+24+16, without that LC_RPATH")
 
 (defconstant +me-lc-symtab+ #x2)
 (defconstant +me-lc-dysymtab+ #xB)
 (defconstant +me-lc-load-dylib+ #xC)
+(defconstant +me-lc-rpath+ #x8000001C)
 (defconstant +me-lc-load-dylinker+ #xE)
 (defconstant +me-lc-segment-64+ #x19)
 (defconstant +me-lc-code-signature+ #x1D)
@@ -371,10 +373,11 @@
                          (elf-put 4 (+ sea 2) (ldb (byte 32 0) d))))))))
     ok))
 
-(defun macho-exec-write (ea room scratch)
+(defun macho-exec-write (ea room scratch dir ndir)
   "Write a standalone Mach-O 64-bit executable (x86_64 or arm64) at guest EA in ROOM bytes, using 128 bytes
-   at SCRATCH for SHA-256 tail padding -> total file size in bytes, or 0 after saying why."
-  (declare (type u64 ea room scratch))
+   at SCRATCH for SHA-256 tail padding. It loads the runtime libcbcaot_lib.dylib from its own directory, else from
+   the one named by the NDIR bytes at DIR (none: 0) -> total file size in bytes, or 0 after saying why."
+  (declare (type u64 ea room scratch dir) (type u32 ndir))
   (when (= *elf-failed* 1)
     (elf-full ".text's bytes" *elf-ntext* *elf-text-room*)
     (elf-full ".data's bytes" *elf-ndata* *elf-data-room*)
@@ -490,7 +493,9 @@
                (main-sz (if (= is-a64 1) +me-main-size-a64+ +me-main-size-x86+))
                (stub-sz (if (= is-a64 1) +me-stub-size-a64+ +me-stub-size-x86+))
                ;; __TEXT
-               (off-text +me-hdr-end+)
+               ;; LC_RPATH: 12 bytes, the directory, a NUL
+               (rpath-sz (if (= ndir 0) 0 (elf-align (+ 12 ndir 1) 8)))
+               (off-text (elf-align (+ 32 +me-sizeofcmds+ rpath-sz) 16))
                (off-main (elf-align (+ off-text *elf-ntext*) 16))
                (sz-text (- (+ off-main main-sz) off-text))
                (off-stubs (elf-align (+ off-main main-sz) 16))
@@ -523,11 +528,12 @@
                (link-seg-off (- off-link data-fileoff))
                (data-seg-off (- off-data data-fileoff))
                (rebase-raw 2) ; SET_TYPE(1) + DONE(1)
-               (bind-raw (+ 3 1 20 1 1 (me-uleb-len 0) 1)) ; DYLIB_ORD(1)+TYPE(1)+DONE(1) + GOT[0] _cbc_aot_shared_main
+               ; DYLIB_ORD(1)+TYPE(1)+FLAT(1)+DONE(1) + GOT[0] _cbc_aot_shared_main
+               (bind-raw (+ 4 1 20 1 1 (me-uleb-len 0) 1))
                (n-loc 0) (n-extdef 2) (n-undef (+ 1 n-ext))
                ;; strtab starts with "\0_main\0_cbc_aot_link\0_cbc_aot_shared_main\0" = 1+6+14+21 = 42 bytes
                (str-raw 42))
-          (declare (type u64 seg-align main-sz stub-sz off-text off-main sz-text off-stubs sz-stubs off-const
+          (declare (type u64 rpath-sz seg-align main-sz stub-sz off-text off-main sz-text off-stubs sz-stubs off-const
                          text-filesz va-text va-main va-stubs va-const data-fileoff data-vmaddr off-got sz-got
                          va-got off-data va-data off-link va-link sz-data data-file-end data-filesz bss-align
                          va-bss data-vmsz le-fileoff le-vmaddr link-seg-off data-seg-off rebase-raw bind-raw str-raw)
@@ -604,8 +610,8 @@
             (elf-put 4 (+ ea 4) cputype)
             (elf-put 4 (+ ea 8) (macho-cpu-subtype))
             (elf-put 4 (+ ea 12) +me-filetype-exec+)
-            (elf-put 4 (+ ea 16) +me-ncmds+)
-            (elf-put 4 (+ ea 20) +me-sizeofcmds+)
+            (elf-put 4 (+ ea 16) (if (= ndir 0) +me-ncmds+ (+ +me-ncmds+ 1)))
+            (elf-put 4 (+ ea 20) (wrap 32 (+ +me-sizeofcmds+ rpath-sz)))
             (elf-put 4 (+ ea 24) +me-mh-flags+)
             (elf-put 4 (+ ea 28) 0)
             ;; Load commands starting at ea + 32
@@ -678,7 +684,28 @@
               (elf-put 4 (+ lc 8) 12)
               (me-put-str (+ lc 12) "/usr/lib/dyld")
               (setq lc (+ lc 32))
-              ;; 9. LC_LOAD_DYLIB (56 bytes)
+              ;; 9. LC_LOAD_DYLIB of the runtime (56 bytes): the first, dylib 1
+              (elf-put 4 lc +me-lc-load-dylib+)
+              (elf-put 4 (+ lc 4) 56)
+              (elf-put 4 (+ lc 8) 24)
+              (elf-put 4 (+ lc 12) 2)
+              (elf-put 4 (+ lc 16) 0)
+              (elf-put 4 (+ lc 20) 0)
+              (me-put-str (+ lc 24) "@rpath/libcbcaot_lib.dylib")
+              (setq lc (+ lc 56))
+              ;; 10. LC_RPATH (32 bytes): beside the executable, then the runtime's directory (12 + its name)
+              (elf-put 4 lc +me-lc-rpath+)
+              (elf-put 4 (+ lc 4) 32)
+              (elf-put 4 (+ lc 8) 12)
+              (me-put-str (+ lc 12) "@loader_path")
+              (setq lc (+ lc 32))
+              (when (/= ndir 0)
+                (elf-put 4 lc +me-lc-rpath+)
+                (elf-put 4 (+ lc 4) (wrap 32 rpath-sz))
+                (elf-put 4 (+ lc 8) 12)
+                (dotimes (i ndir) (mem-write 8 (+ lc 12 i) (mem-read 8 (+ dir i))))
+                (setq lc (+ lc rpath-sz)))
+              ;; 11. LC_LOAD_DYLIB of libSystem (56 bytes)
               (elf-put 4 lc +me-lc-load-dylib+)
               (elf-put 4 (+ lc 4) 56)
               (elf-put 4 (+ lc 8) 24)
@@ -687,7 +714,7 @@
               (elf-put 4 (+ lc 20) #x00010000) ; compatibility_version 1.0.0
               (me-put-str (+ lc 24) "/usr/lib/libSystem.B.dylib")
               (setq lc (+ lc 56))
-              ;; 10. LC_BUILD_VERSION (24 bytes)
+              ;; 12. LC_BUILD_VERSION (24 bytes)
               (elf-put 4 lc +me-lc-build-version+)
               (elf-put 4 (+ lc 4) 24)
               (elf-put 4 (+ lc 8) 1)           ; PLATFORM_MACOS
@@ -695,13 +722,13 @@
               (elf-put 4 (+ lc 16) #x000E0000) ; sdk 14.0.0
               (elf-put 4 (+ lc 20) 0)          ; ntools 0
               (setq lc (+ lc 24))
-              ;; 11. LC_MAIN (24 bytes)
+              ;; 13. LC_MAIN (24 bytes)
               (elf-put 4 lc +me-lc-main+)
               (elf-put 4 (+ lc 4) 24)
               (elf-put 8 (+ lc 8) off-main)
               (elf-put 8 (+ lc 16) 0)
               (setq lc (+ lc 24))
-              ;; 12. LC_CODE_SIGNATURE (16 bytes)
+              ;; 14. LC_CODE_SIGNATURE (16 bytes)
               (elf-put 4 lc +me-lc-code-signature+)
               (elf-put 4 (+ lc 4) 16)
               (elf-put 4 (+ lc 8) (wrap 32 cs-off))
@@ -738,7 +765,7 @@
                 (mem-write 8 rb #x51) ; REBASE_OPCODE_DO_REBASE_IMM_TIMES | 1
                 (setq rb (+ rb 1)))
               ;; Bind header + GOT[0] (_cbc_aot_shared_main) + GOT[1..n-stubs]
-              (mem-write 8 bd #x11) ; BIND_OPCODE_SET_DYLIB_ORDINAL_IMM | 1 (libSystem)
+              (mem-write 8 bd #x11) ; BIND_OPCODE_SET_DYLIB_ORDINAL_IMM | 1 (the runtime)
               (mem-write 8 (+ bd 1) #x51) ; BIND_OPCODE_SET_TYPE_IMM | BIND_TYPE_POINTER
               (setq bd (+ bd 2))
               (mem-write 8 bd #x40)
@@ -748,7 +775,9 @@
               (mem-write 8 bd #x72)
               (setq bd (me-put-uleb (+ bd 1) 0))
               (mem-write 8 bd #x90)
-              (setq bd (+ bd 1))
+              ;; the program's other names are the runtime's (aot_sys, its libc) or libSystem's: the first that has one
+              (mem-write 8 (+ bd 1) #x3E) ; BIND_OPCODE_SET_DYLIB_SPECIAL_IMM | BIND_SPECIAL_DYLIB_FLAT_LOOKUP (-2)
+              (setq bd (+ bd 2))
               (dotimes (p n-stubs)
                 (let* ((j (aref *me-stub-ext* p))
                        (sym (aref *me-ext-sym* j))
@@ -876,7 +905,8 @@
                              (mem-write 8 (+ ea off-str str-pos) 95)
                              (dotimes (i slen) (mem-write 8 (+ ea off-str str-pos 1 i) (mem-read 8 (+ src i))))
                              (setq str-pos (+ str-pos 1 slen 1) sym-idx (+ sym-idx 1))))))
-              ;; 3. Undefined symbols: _cbc_aot_shared_main, then n-ext external imports (dylib ordinal 1 in n_desc)
+              ;; 3. Undefined symbols: _cbc_aot_shared_main, dylib 1, then n-ext external imports, looked up in every
+              ;; dylib (DYNAMIC_LOOKUP_ORDINAL)
               (me-nlist (+ ea off-sym (* 16 sym-idx)) 21 #x01 0 #x0100 0)
               (setq sym-idx (+ sym-idx 1))
               (dotimes (j n-ext)
@@ -884,7 +914,7 @@
                        (src (+ *elf-strtab* (aref *elf-sym-name* sym)))
                        (slen (macho-sym-len sym)))
                   (declare (type u32 sym slen) (type u64 src))
-                  (me-nlist (+ ea off-sym (* 16 sym-idx)) str-pos #x01 0 #x0100 0)
+                  (me-nlist (+ ea off-sym (* 16 sym-idx)) str-pos #x01 0 #xFE00 0)
                   (mem-write 8 (+ ea off-str str-pos) 95)
                   (dotimes (i slen) (mem-write 8 (+ ea off-str str-pos 1 i) (mem-read 8 (+ src i))))
                   (setq str-pos (+ str-pos 1 slen 1) sym-idx (+ sym-idx 1))))

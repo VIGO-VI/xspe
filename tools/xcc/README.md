@@ -76,7 +76,10 @@ its mnemonic, then the data and the names that are not `static`.
 tests of `src/isa/cbc`; with `--image BIN` the words go to the file BIN, 8
 bytes each, little-endian, and the Lisp file names it (a large program:
 `tests/xcc/runfile.lisp` reads it at run time). `--base` gives the address
-of the first word (`0x10000`). The image is the code, then the data.
+of the first word (`0x10000`; with `--native` and in the link
+`0x10000000` for Windows and `0x10000000000` for macOS, whose hosts do not
+map the default). In an image above 2^31 each address is `li` and
+`lih`. The image is the code, then the data.
 
 `xcc --exe OUT FILE.c...` writes a program for the C bitcode's machine
 (`src/sys/cbc`, `kit [options] OUT [-- ARGS]`): fourteen 64-bit little-endian
@@ -94,8 +97,8 @@ one), its length, its signature's length (a function's, in the host table's
 letters, 0 for one they cannot say), then its bytes and the signature's,
 each to a multiple of 8 (what an ahead-of-time object exports, and the
 signature by which a host calls a function whose address it was given). With
-`--native` the data starts on the 4096-byte page after the code's last word,
-zeros between (flags bit 1), so that no data shares a page with code. An object with static storage that nothing
+`--native` the data starts on the page (4096 bytes, 16384 for macOS) after
+the code's last word, zeros between (flags bit 1), so that no data shares a page with code. An object with static storage that nothing
 initialises has its place in those zeroed bytes, from a 64-byte boundary after
 the words: the image holds their size, not their zeros (an object aligned to
 more than 64 bytes there is refused). The entry is `__xcc_start` (`libc/start.c`, which calls
@@ -1011,14 +1014,18 @@ All planned Track 3 roadmap items (`C3`–`R3`, `P1`, `X1`, `N2b`/`N2c`, `N3b`, 
   executables with `__PAGEZERO`, 4 KiB (x86_64) / 16 KiB (arm64) W^X
   `__TEXT`/`__DATA`/`__LINKEDIT`, `LC_DYLD_INFO_ONLY` rebase/bind opcodes,
   `LC_SYMTAB`, `LC_DYSYMTAB`, `LC_LOAD_DYLINKER` (`/usr/lib/dyld`),
-  `LC_LOAD_DYLIB` (`/usr/lib/libSystem.B.dylib`), `LC_BUILD_VERSION`,
+  `LC_LOAD_DYLIB` (`@rpath/libcbcaot_lib.dylib`, the runtime, and
+  `/usr/lib/libSystem.B.dylib`), `LC_RPATH` (the executable's directory,
+  then the runtime's: that of `--runtime`, else of cbcaot's build, so a
+  program copied to another machine needs the dylib beside it),
+  `LC_BUILD_VERSION`,
   `LC_MAIN` (`_main` prologue + `CBCLINK1` link table), and an embedded
   ad-hoc SHA-256 `LC_CODE_SIGNATURE` `CodeDirectory` superblob; `xcc -t
   x86_64-darwin` and `xcc -t aarch64-darwin` forward `--format=macho` to
   `cbcaot` / `cbcaot_a64`, macOS builds provide dynamic `cbcaot_exe` and
   `libcbcaot_lib.dylib` (`cbcaot_lib_macos`), and `tools/dist/dist.sh`
   bundles them alongside `libc/` for `macos-x86_64` and `macos-arm64`
-  (`xcc_macho`, `xcc_march`).
+  (`xcc_macho`, `xcc_march`, and on macOS `xcc_exec`, which runs them).
 - Refused by name, with the reason, each other flag: `-m...`, `-f...`,
   `-Wl,`, `-S`, `-shared`, `-pie`, `-rdynamic`, `-x` of
   another language, the other `-W...` ... (`*refused*` in `main.lisp`), and

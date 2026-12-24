@@ -12,6 +12,9 @@ if(WIN32)
     set(aot_exec_out "${OUT}.exe")
 else()
     set(cbcaot_fmt)
+    if(APPLE)
+        set(cbcaot_fmt --format=macho)
+    endif()
     set(aot_link_libs -lm -pthread)
     set(aot_exec_out "${OUT}.elf")
 endif()
@@ -33,8 +36,9 @@ golden_check("${out}${err}" "${EXPECTED}")
 # linker and no C compiler on the PATH: the same output
 execute_process(COMMAND ${CMAKE_COMMAND} -E env PATH=/nonexistent ${CBCAOT} ${cbcaot_fmt} --exec ${aot_exec_out} ${IMAGE}
     ERROR_VARIABLE err RESULT_VARIABLE rc TIMEOUT 120)
-# EXEC_REFUSED: the host functions that the runtime lacks, each refused by name, and no executable
-if(EXEC_REFUSED)
+# EXEC_REFUSED: the host functions that the runtime lacks, each refused by name, and no executable (macOS: dyld finds
+# them in libSystem, and the executable runs)
+if(EXEC_REFUSED AND NOT APPLE)
     foreach(f ${EXEC_REFUSED})
         string(FIND "${err}" "the program calls ${f}, which neither" at)
         if(rc EQUAL 0 OR at EQUAL -1)

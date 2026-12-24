@@ -3,3 +3,5 @@
 (in-package :rec)
 
 (defconstant +cbcaot-exe-path+ "@cbcaot_exe_path@")
+(defconstant +cbcaot-dylib-path+ "@cbcaot_dylib_path@"
+  "the runtime a Mach-O executable loads; empty on a host with none")

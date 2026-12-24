@@ -471,7 +471,11 @@
                                 (when (/= ks 0)
                                   (isa.avm2:avm2-obj-set cpu (isa.avm2:avm2-globals cpu) ks
                                                         isa.avm2:+t-cls+ rec))))
-                            (avm2-push-rt cpu isa.avm2:+t-cls+ rec)
+                            ;; newclass replaces the base class on the stack
+                            (let ((tid (wrap 16 (- (isa.avm2:avm2-sp cpu) 1))))
+                              (declare (type u16 tid))
+                              (setf (aref (isa.avm2:avm2-tags cpu) tid) isa.avm2:+t-cls+
+                                    (aref (isa.avm2:avm2-vals cpu) tid) rec))
                             (avm2-advance cpu)))))
                    (t (stop +rt-no-api+ op)))))
           ((= x isa.avm2:+exc-refused+) (stop +rt-refused+ a))

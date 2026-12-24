@@ -50,7 +50,7 @@
                                 (findpropstrict 1)
                                 (findpropstrict 7)
                                 (callpropvoid 1 1)
-                                (newclass 0)
+                                (pushnull) (newclass 0)
                                 (pop)
                                 (findpropstrict 1)
                                 (findpropstrict 7)
@@ -160,7 +160,7 @@
                      '(:init 3 :straits nil))
       :methods (list '(:nparams 0 :locals 2 :maxstack 2
                        :code ((findpropstrict 1) (pushstring 3) (callpropvoid 1 1)
-                              (newclass 0) (pop) (returnvoid)))
+                              (pushnull) (newclass 0) (pop) (returnvoid)))
                      '(:nparams 0 :locals 2 :maxstack 2
                        :code ((returnvoid)))
                      '(:nparams 0 :locals 2 :maxstack 2

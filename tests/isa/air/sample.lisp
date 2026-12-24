@@ -23,10 +23,6 @@
     (let ((n (ais-finish sh)))
       (format t "air sample: module ~D bytes, failed ~D~%" n (ais-failed sh))
       (when *air-out-dir*
-        (let ((buf (air-bc-bytes (ash-bc sh))) (len (air-bc-length (ash-bc sh))))
-          (with-open-file (f (format nil "~A/sample.air" *air-out-dir*)
-                             :direction :output :if-exists :supersede
-                             :element-type '(unsigned-byte 8))
-            (dotimes (i len) (write-byte (aref buf i) f)))))
+        (isel::file-out-bytes "sample.air" (air-bc-bytes (ash-bc sh)) (air-bc-length (ash-bc sh))))
       (when (or (= n 0) (/= (ais-failed sh) 0))
         (error "air sample: the module did not finish")))))

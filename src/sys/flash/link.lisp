@@ -262,6 +262,12 @@
                (locs (mem-read 32 (+ b abc-b-locals)))
                (fl (if (< locs 16) 16 locs)))
           (declare (type u32 b cea clen locs fl))
+          ;; a fresh script frame has undefined locals and local 0 = global object
+          (dotimes (li fl)
+            (setf (aref (isa.avm2:avm2-tags cpu) (wrap 16 li)) isa.avm2:+t-undef+
+                  (aref (isa.avm2:avm2-vals cpu) (wrap 16 li)) 0))
+          (setf (aref (isa.avm2:avm2-tags cpu) 0) isa.avm2:+t-obj+
+                (aref (isa.avm2:avm2-vals cpu) 0) (isa.avm2:avm2-globals cpu))
           (setf (isa.avm2:avm2-lp cpu) 0
                 (isa.avm2:avm2-fl cpu) fl
                 (isa.avm2:avm2-sp cpu) (+ fl isa.avm2:+link-slots+)

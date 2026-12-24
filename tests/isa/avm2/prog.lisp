@@ -155,9 +155,9 @@
       :namespaces '((22 1))
       :multinames '((7 1 2) (7 1 4) (7 1 5))
       :classes (list '(:name 2 :super 0 :init 1 :itraits ((:method 3 2))))
-      :scripts (list '(:init 0 :straits ((:class 2 0)))
-                     ;; a second script of the same unit uses the class the first defined
-                     '(:init 3 :straits nil))
+      ;; the first script uses a class defined by the second script of the same unit
+      :scripts (list '(:init 3 :straits nil)
+                     '(:init 0 :straits ((:class 2 0))))
       :methods (list '(:nparams 0 :locals 2 :maxstack 2
                        :code ((findpropstrict 1) (pushstring 3) (callpropvoid 1 1)
                               (pushnull) (newclass 0) (pop) (returnvoid)))

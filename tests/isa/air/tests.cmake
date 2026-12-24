@@ -63,3 +63,14 @@ air_val_test(air_abi GEN abi.lisp SRC airval.m OK "air val ok" SPECS
         cube=fs_main=fragment shadowcube=fs_main=fragment point=fs_main=fragment atomic=cs_main=kernel after=cs_main=kernel
     EXPECT "blocks=alloca i32,vertex=air\\.point_size,vertex=air\\.clip_distance,tex2d=air\\.sample_texture_2d_grad,tex2d=air\\.gather_texture_2d,tex2d=air\\.get_width_texture_2d,tex2d=air\\.dfdy\\.f32,shadow2d=air\\.get_height_depth_2d,tex3d=air\\.sample_texture_3d_grad,tex3d=air\\.get_depth_texture_3d,point=air\\.front_facing,point=air\\.point_coord,atomic=air\\.atomic\\.global\\.add,atomic=air\\.atomic\\.global\\.and,atomic=air\\.atomic\\.global\\.or"
     REJECT "after=air\\.atomic")
+
+# air.fmin and air.fmax on the device against departures.lisp, bit for bit
+add_test(NAME air_minmax
+    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} -DCTIL_OPTS=@${xspe_ctil_optdir}/air_minmax.rsp ${XSPE_CC_ARG}
+        "-DINPUT=${XSPE_CORE};${PROJECT_SOURCE_DIR}/src/isel/package.lisp;${XSPE_AIR};${PROJECT_SOURCE_DIR}/tests/isel/airgpu_util.lisp;${air_dir}/minmax.lisp"
+        -DTESTSRC=${PROJECT_SOURCE_DIR}/tests/isel/airgpurun.m -DLIVE=${air_val_live}
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/air_minmax -P ${PROJECT_SOURCE_DIR}/tests/isel/airgpu.cmake)
+set_tests_properties(air_minmax PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: ")
+if(air_val_live)
+    set_tests_properties(air_minmax PROPERTIES RUN_SERIAL TRUE)
+endif()

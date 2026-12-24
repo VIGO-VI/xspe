@@ -479,6 +479,30 @@
   (setf (aref (sif-out-kind f) slot) kind (aref (sif-out-index f) slot) index)
   nil)
 
+(defun shade-iface-clear-use (f)
+  "forget what a stage of F used, not what its slots are: a compiler marks the use again"
+  (declare (type shade-iface f))
+  (setf (sif-in-used f) 0 (sif-out-used f) 0 (sif-sampler-used f) 0
+        (sif-kills f) 0 (sif-derivatives f) 0 (sif-reads-color f) 0)
+  nil)
+
+(defun shade-iface-default (f stage)
+  "F as the interface of a STAGE nobody described: slot S an attribute or a varying S, slot 0 the position; a
+   fragment's outputs 0-7 the colours, 8 and 16 the depth"
+  (declare (type shade-iface f) (type u8 stage))
+  (shade-iface-reset f stage)
+  (let ((vs (if (= stage (gfx-code shade-stage vertex)) 1 0)) (fs (if (= stage (gfx-code shade-stage fragment)) 1 0)))
+    (declare (type u8 vs fs))
+    (dotimes (s 32)
+      (when (= vs 1)
+        (shade-iface-input f s (gfx-code shade-slot attribute) s 0)
+        (shade-iface-output f s (if (= s 0) (gfx-code shade-slot position) (gfx-code shade-slot varying)) s))
+      (when (= fs 1)
+        (shade-iface-input f s (if (= s 0) (gfx-code shade-slot frag-coord) (gfx-code shade-slot varying)) s 0)
+        (when (< s 8) (shade-iface-output f s (gfx-code shade-slot color) s))
+        (when (or (= s 8) (= s 16)) (shade-iface-output f s (gfx-code shade-slot depth) 0)))))
+  nil)
+
 ;;; ---- the shading machine (reference interpretation) -----------------------------------------------
 
 (defmacro shade-temps () 64)

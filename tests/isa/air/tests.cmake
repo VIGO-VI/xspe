@@ -56,3 +56,10 @@ air_val_test(air_val GEN emit.lisp SRC val_test.m OK "air_val ok"
 # strict IEEE f32 and f16: NaNs, infinities, signed zeros, a*b+c not contracted, denormals, on the device
 air_val_test(air_math_strict GEN math_strict.lisp SRC math_strict.m OK "air_math_strict ok"
     MODULES strict_f32=k_f32=kernel strict_f16=k_f16=kernel)
+
+# each part of the interface shade.lisp writes makes a pipeline, and a module has nothing of the one before
+air_val_test(air_abi GEN abi.lisp SRC airval.m OK "air val ok" SPECS
+    MODULES blocks=cs_main=kernel vertex=vs_main=vertex tex2d=fs_main=fragment shadow2d=fs_main=fragment tex3d=fs_main=fragment
+        cube=fs_main=fragment shadowcube=fs_main=fragment point=fs_main=fragment atomic=cs_main=kernel after=cs_main=kernel
+    EXPECT "blocks=alloca i32,vertex=air\\.point_size,vertex=air\\.clip_distance,tex2d=air\\.sample_texture_2d_grad,tex2d=air\\.gather_texture_2d,tex2d=air\\.get_width_texture_2d,tex2d=air\\.dfdy\\.f32,shadow2d=air\\.get_height_depth_2d,tex3d=air\\.sample_texture_3d_grad,tex3d=air\\.get_depth_texture_3d,point=air\\.front_facing,point=air\\.point_coord,atomic=air\\.atomic\\.global\\.add,atomic=air\\.atomic\\.global\\.and,atomic=air\\.atomic\\.global\\.or"
+    REJECT "after=air\\.atomic")

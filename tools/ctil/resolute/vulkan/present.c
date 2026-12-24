@@ -172,16 +172,20 @@ struct target {
 	VkImageView view;
 	VkImageView *layer_views;
 	VkDeviceMemory mem;
+	uint64_t mem_bytes;
 	uint32_t width, height, format, depth;
 	VkImageLayout layout;
 	uint32_t extent, layers, levels, flags;  /* textures: depth (3D), layers, levels, host_vkp_texture flags */
 	uint32_t host_transfer;                  /* 1: created with VK_IMAGE_USAGE_HOST_TRANSFER_BIT_EXT */
+	uint32_t poolable;                       /* 1: recyclable render target from host_vkp_image_layers */
 };
 
 #define RASTER_PIPES 64 /* the rasterizers' compute pipelines kept (raster.lisp makes 4, gsvk.lisp 9; a machine's
 			   picture made from its rules one a program, 32 at most: pixelpicture.lisp) */
 #define FRAMES_IN_FLIGHT 2 /* double-buffered command buffers, fences, pools, and retire lists */
-#define QUERY_POOL_CAP 256 /* occlusion queries per frame-in-flight slot */
+#define QUERY_POOL_CAP 8192 /* occlusion queries per frame-in-flight slot */
+#define RT_POOL_CAP 64u /* recyclable render target count cap */
+#define RT_POOL_MAX_BYTES (256ULL << 20) /* 256 MiB device-memory cap for recyclable render targets */
 #define PIPE_CACHE_MAX_BYTES (32u << 20) /* 32 MiB cap for persisted VkPipelineCache blobs */
 
 /* The queue has two users in a window, the frame's thread and the display's (show_thread), and Vulkan wants
@@ -316,6 +320,9 @@ static struct {
 	/* images freed while a frame is recording or in flight: destroyed once that slot's fence completes */
 	struct target retire[FRAMES_IN_FLIGHT][MAX_IMAGES];
 	uint32_t nretire[FRAMES_IN_FLIGHT];
+	struct target rt_pool[RT_POOL_CAP];
+	uint32_t rt_pool_n;
+	uint64_t rt_pool_bytes;
 	/* image views and samplers freed while a frame is recording or in flight */
 	VkImageView *retire_views[FRAMES_IN_FLIGHT];
 	uint32_t nretire_views[FRAMES_IN_FLIGHT], cap_retire_views[FRAMES_IN_FLIGHT];
@@ -334,6 +341,7 @@ static struct {
 	int provoking_vertex, list_restart, patch_list_restart;
 	int tex_bc, tex_astc_ldr, tex_etc2; /* compressed texture features enabled on P.dev */
 	int int64;                        /* shaderInt64 on: 64-bit integers in the rasterizers' shaders */
+	int image_cube_array;             /* imageCubeArray on: SampledCubeArray / VK_IMAGE_VIEW_TYPE_CUBE_ARRAY */
 	int float64;                      /* shaderFloat64 on: 64-bit floats in them (the GS's HLE depth) */
 	/* without VK_KHR_push_descriptor: each draw's textures are a set of
 	   tex_pool[slot], which frame_begin empties once that slot's fence completes */
@@ -905,6 +913,7 @@ static int make_layered_image(struct target *t, uint32_t width, uint32_t height,
 		return -1;
 	}
 	vkBindImageMemory(P.dev, t->image, t->mem, 0);
+	t->mem_bytes = (uint64_t)req.size;
 	t->width = width;
 	t->height = height;
 	t->format = format;
@@ -952,11 +961,32 @@ static void destroy_image(struct target *t)
 	memset(t, 0, sizeof *t);
 }
 
+static void rt_pool_put(struct target *rt)
+{
+	if (!rt->image || !rt->poolable || !rt->view || (rt->flags & 8u) ||
+	    rt->extent > 1u || rt->levels > 1u || rt->mem_bytes > RT_POOL_MAX_BYTES) {
+		destroy_image(rt);
+		return;
+	}
+	while (P.rt_pool_n >= RT_POOL_CAP ||
+	       (P.rt_pool_n > 0u && P.rt_pool_bytes + rt->mem_bytes > RT_POOL_MAX_BYTES)) {
+		P.rt_pool_bytes -= P.rt_pool[0].mem_bytes;
+		destroy_image(&P.rt_pool[0]);
+		if (P.rt_pool_n > 1u)
+			memmove(&P.rt_pool[0], &P.rt_pool[1], (P.rt_pool_n - 1u) * sizeof P.rt_pool[0]);
+		P.rt_pool_n--;
+		memset(&P.rt_pool[P.rt_pool_n], 0, sizeof P.rt_pool[0]);
+	}
+	P.rt_pool[P.rt_pool_n++] = *rt;
+	P.rt_pool_bytes += rt->mem_bytes;
+	memset(rt, 0, sizeof *rt);
+}
+
 static void drain_retire(uint32_t s)
 {
 	uint32_t i;
 	for (i = 0; i < P.nretire[s]; i++)
-		destroy_image(&P.retire[s][i]);
+		rt_pool_put(&P.retire[s][i]);
 	P.nretire[s] = 0;
 	for (i = 0; i < P.nretire_views[s]; i++)
 		if (P.retire_views[s][i])
@@ -1051,16 +1081,25 @@ static void slot_done(uint32_t s)
 	drain_retire(s);
 	if (P.qpool[s] && P.q_used[s] > 0) {
 		if (P.q_slot_gen[s] == P.q_gen && P.q_base[s] < P.q_used[s]) {
-			uint32_t n = P.q_used[s] - P.q_base[s];
-			uint64_t vals[QUERY_POOL_CAP];
-			if (vkGetQueryPoolResults(P.dev, P.qpool[s], P.q_base[s], n,
-						  (size_t)n * sizeof(uint64_t), vals, sizeof(uint64_t),
-						  VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT) == VK_SUCCESS) {
-				uint32_t k;
-				for (k = 0; k < n; k++)
-					P.q_accum += vals[k];
-				VKP_STATE_SYNC();
+			uint32_t off = P.q_base[s];
+			uint32_t rem = P.q_used[s] - off;
+			uint64_t vals[256];
+			int got = 0;
+			while (rem > 0) {
+				uint32_t chunk = rem > 256u ? 256u : rem;
+				if (vkGetQueryPoolResults(P.dev, P.qpool[s], off, chunk,
+							  (size_t)chunk * sizeof(uint64_t), vals, sizeof(uint64_t),
+							  VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT) == VK_SUCCESS) {
+					uint32_t k;
+					for (k = 0; k < chunk; k++)
+						P.q_accum += vals[k];
+					got = 1;
+				}
+				off += chunk;
+				rem -= chunk;
 			}
+			if (got)
+				VKP_STATE_SYNC();
 		}
 		P.q_used[s] = 0;
 		P.q_base[s] = 0;
@@ -1863,11 +1902,12 @@ static int make_device(void)
 	f2.features.shaderFloat64 = has.shaderFloat64;
 	P.float64 = has.shaderFloat64 == VK_TRUE;
 	f2.features.fragmentStoresAndAtomics = has.fragmentStoresAndAtomics;
+	f2.features.imageCubeArray = has.imageCubeArray;
+	P.image_cube_array = has.imageCubeArray == VK_TRUE;
 #if defined(KIT_VK_FORMAT_PICK) && !defined(KIT_VK_DYNAMIC)
 	/* a spec or profile build samples the compressed formats the device has (present-pick-formats): enable them */
 	f2.features.textureCompressionBC = !key_off("textureCompressionBC") ? has.textureCompressionBC : VK_FALSE;
-	f2.features.textureCompressionASTC_LDR =
-		!key_off("textureCompressionASTC_LDR") ? has.textureCompressionASTC_LDR : VK_FALSE;
+	f2.features.textureCompressionASTC_LDR = !key_off("textureCompressionASTC_LDR") ? has.textureCompressionASTC_LDR : VK_FALSE;
 	f2.features.textureCompressionETC2 = !key_off("textureCompressionETC2") ? has.textureCompressionETC2 : VK_FALSE;
 #endif
 	P.tex_bc = f2.features.textureCompressionBC == VK_TRUE;
@@ -2626,6 +2666,10 @@ void CTIL_N(host_vkp_close)(void)
 		P.cap_retire_views[i] = 0;
 		P.cap_retire_samplers[i] = 0;
 	}
+	for (i = 0; i < P.rt_pool_n; i++)
+		destroy_image(&P.rt_pool[i]);
+	P.rt_pool_n = 0;
+	P.rt_pool_bytes = 0;
 	for (i = 0; i < P.nimg; i++)
 		destroy_image(&P.img[i]);
 	destroy_image(&P.out);
@@ -2889,37 +2933,57 @@ uint32_t CTIL_N(host_vkp_image_layers)(uint32_t width, uint32_t height, uint32_t
 	if (storage_ok(format))
 		usage |= VK_IMAGE_USAGE_STORAGE_BIT;     /* a compute program may store to it */
 	t = &P.img[slot];
-	if (make_layered_image(t, width, height, format, layers, usage)) {
-		destroy_image(t);
+	cb = (VkCommandBuffer)(uintptr_t)CTIL_N(host_vkp_frame_begin)();
+	if (!cb)
 		return 0;
-	}
 	{
-		VkImageSubresourceRange range;
-		memset(&range, 0, sizeof range);
-		range.aspectMask = aspects(format);
-		range.levelCount = 1;
-		range.layerCount = layers;
-		cb = (VkCommandBuffer)(uintptr_t)CTIL_N(host_vkp_frame_begin)();
-		if (!cb) {
+		uint32_t pi;
+		int pooled = 0;
+		for (pi = P.rt_pool_n; pi > 0; pi--) {
+			struct target *pt = &P.rt_pool[pi - 1u];
+			if (pt->image && pt->width == width && pt->height == height &&
+			    pt->format == format && pt->layers == layers) {
+				uint32_t idx = pi - 1u;
+				*t = *pt;
+				P.rt_pool_bytes -= pt->mem_bytes;
+				if (idx + 1u < P.rt_pool_n)
+					memmove(&P.rt_pool[idx], &P.rt_pool[idx + 1u],
+						(P.rt_pool_n - idx - 1u) * sizeof P.rt_pool[0]);
+				P.rt_pool_n--;
+				memset(&P.rt_pool[P.rt_pool_n], 0, sizeof P.rt_pool[0]);
+				pooled = 1;
+				break;
+			}
+		}
+		if (!pooled && make_layered_image(t, width, height, format, layers, usage)) {
 			destroy_image(t);
 			return 0;
 		}
-		barrier(cb, t->image, format, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
-		flush_img_barriers(cb);
-		if (is_depth(format)) {
-			VkClearDepthStencilValue dz;
-			dz.depth = 1.0f;
-			dz.stencil = 0;
-			vkCmdClearDepthStencilImage(cb, t->image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &dz, 1, &range);
-		} else {
-			VkClearColorValue zero;
-			memset(&zero, 0, sizeof zero);
-			vkCmdClearColorImage(cb, t->image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &zero, 1, &range);
+		{
+			VkImageSubresourceRange range;
+			memset(&range, 0, sizeof range);
+			range.aspectMask = aspects(format);
+			range.levelCount = 1;
+			range.layerCount = layers;
+			barrier(cb, t->image, format, VK_IMAGE_LAYOUT_UNDEFINED,
+				VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+			flush_img_barriers(cb);
+			if (is_depth(format)) {
+				VkClearDepthStencilValue dz;
+				dz.depth = 1.0f;
+				dz.stencil = 0;
+				vkCmdClearDepthStencilImage(cb, t->image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &dz, 1, &range);
+			} else {
+				VkClearColorValue zero;
+				memset(&zero, 0, sizeof zero);
+				vkCmdClearColorImage(cb, t->image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &zero, 1, &range);
+			}
+			barrier(cb, t->image, format, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, attachment_layout(format));
 		}
-		barrier(cb, t->image, format, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, attachment_layout(format));
 	}
 	t->layout = attachment_layout(format);
 	t->levels = t->extent = 1;
+	t->poolable = 1;
 	if (slot == P.nimg)
 		P.nimg++;
 	return slot + 1;
@@ -4592,6 +4656,7 @@ uint32_t CTIL_N(host_vkp_texture)(uint32_t width, uint32_t height, uint32_t dept
 		return 0;
 	}
 	vkBindImageMemory(P.dev, t->image, t->mem, 0);
+	t->mem_bytes = (uint64_t)req.size;
 	t->width = width;
 	t->height = height;
 	t->format = format;
@@ -4629,7 +4694,7 @@ void CTIL_N(host_vkp_image_free)(uint32_t image)
 		drain_retire(0);
 		drain_retire(1);
 	}
-	destroy_image(&P.img[image - 1]);
+	rt_pool_put(&P.img[image - 1]);
 }
 
 /* the generation of IMAGE's number: another once the number went to another image */
@@ -5696,6 +5761,12 @@ uint32_t CTIL_N(host_vkp_shader_float64)(void)
 uint32_t CTIL_N(host_vkp_shader_int64)(void)
 {
 	return P.open && P.int64 ? 1u : 0u;
+}
+
+/* 1 when the device was made with imageCubeArray (SampledCubeArray / VK_IMAGE_VIEW_TYPE_CUBE_ARRAY) */
+uint32_t CTIL_N(host_vkp_image_cube_array)(void)
+{
+	return P.open && P.image_cube_array ? 1u : 0u;
 }
 
 /* a compute pipeline of shader MODULE (entry "main") in the raster layout -> its handle, 0 on failure.

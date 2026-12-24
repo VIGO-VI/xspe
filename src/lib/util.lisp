@@ -48,15 +48,23 @@
 (defparameter *fmt-verbose* 1
   "0 quiet, 1 a summary of each step, 2 every import too")
 
+(defun write-oct (x digits)
+  "the low DIGITS octal digits of X"
+  (declare (type u64 x) (type u8 digits))
+  (dotimes (k digits)
+    (host-write-char (+ 48 (logand (ash x (- (* 3 (- digits 1 k)))) 7))))
+  nil)
+
 ;; (say level item...): print ITEMs and a newline when *fmt-verbose* >= LEVEL.
-;; An item is a string literal, (hex x digits), (dec x), (udec x) or
-;; (text ea len), LEN guest bytes as text. (say-on level item...): the same
+;; An item is a string literal, (hex x digits), (oct x digits), (dec x), (udec x)
+;; or (text ea len), LEN guest bytes as text. (say-on level item...): the same
 ;; without the newline, a part of a line another SAY ends.
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defun say-item (i)
     ;; items by name: SAY is used from other packages
     (cond ((stringp i) `(host-write-string ,i))
           ((string= (car i) "HEX") `(host-write-hex ,(second i) ,(third i)))
+          ((string= (car i) "OCT") `(write-oct ,(second i) ,(third i)))
           ((string= (car i) "DEC") `(host-write-dec ,(second i)))
           ((string= (car i) "UDEC") `(host-write-udec ,(second i)))
           ((string= (car i) "TEXT") `(host-write-bytes ,(second i) ,(third i)))
@@ -74,22 +82,24 @@
 
 ;;; ---- the staging area ------------------------------------------------------------------
 
-;; The full PS3 map puts staging just below local graphics memory, above the low mapper areas.
-;; Other maps use #x60000000. In a build whose guest memory is smaller than 4 GiB (:mem-size, a
+;; A machine that declares its address space (src/core/addrspace.lisp) has a line STAGING there, whose place the build's
+;; plan gives. Every other machine's is at #x60000000. In a build whose guest memory is smaller than 4 GiB (:mem-size, a
 ;; host's window, cmake/switch.cmake) its top 512 MiB, or the top sixteenth of a window of 512 MiB or less (the PS3
 ;; as a host, docs/ps3-host.md); in one whose memory's regions leave out #x70000000
 ;; (:mem-regions; the PS3 on DOS has it: tools/ctil/resolute/dos/dos.h) the 256 MiB at #x60000000 only
+(defmacro build-staging (&optional at)
+  "the bytes (or, with AT, the address) of the line STAGING in the plan of the build's machine, nil where there is no plan"
+  (let ((plan (build-plan))) (and plan (if at (plan-at plan 'staging) (plan-size plan 'staging)))))
 (defconstant stage-size
   (let ((size (build-value :mem-size #x100000000)))
-    (cond ((<= size #x20000000) (ash size -4))
+    (cond ((build-staging))
+          ((<= size #x20000000) (ash size -4))
           ((or (< size #x100000000) (logbitp 7 (build-value :mem-regions #xFFFF))) #x20000000)
           (t #x10000000))))
 (defconstant stage-base
   (let ((size (build-value :mem-size #x100000000)))
-    (cond ((< size #x100000000) (- size stage-size))
-          ((and (eq (build-value :machine :none) :ps3)
-                (= (logand (build-value :mem-regions #xFFFF) #xC00) #xC00))
-           #xA0000000)
+    (cond ((build-staging :at))
+          ((< size #x100000000) (- size stage-size))
           (t #x60000000))))
 
 (declaim (type u32 *stage-top*))

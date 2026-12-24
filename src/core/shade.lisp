@@ -65,7 +65,9 @@
   vertex-id                             ; vertex input: VertexIndex (uint bits in every component)
   instance-id                           ; vertex input: InstanceIndex (uint bits in every component)
   point-coord                           ; fragment input: PointCoord (x, y, 0, 1)
-  y-direction)                          ; fragment input: window Y direction (+1.0 top-left, -1.0 bottom-left)
+  y-direction                           ; fragment input: window Y direction (+1.0 top-left, -1.0 bottom-left)
+  local-id                              ; compute input: LocalInvocationId (x, y, z, packed)
+  group-id)                             ; compute input: WorkgroupId (x, y, z, 0)
 
 (defgfxenum shade-interp smooth flat noperspective)
 
@@ -99,8 +101,10 @@
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defun host-float-form (fmt fn args)
-    "FN (a function of float forms to a float form) on the bits ARGS in FMT, as bits"
+    "FN (a function of float forms to a float form) on the bits ARGS in FMT, as bits: a half is widened to a
+     single, which holds it exactly, and the single FN gives is rounded to a half"
     (ecase fmt
+      (:f16 `(f16-bits (f32-bits ,(apply fn (mapcar (lambda (a) `(bits-f32 (fcvt :f32 :f16 :rne ,a))) args)))))
       (:f32 `(f32-bits ,(apply fn (mapcar (lambda (a) `(bits-f32 ,a)) args))))
       (:f64 `(f64-bits ,(apply fn (mapcar (lambda (a) `(bits-f64 ,a)) args)))))))
 
@@ -114,11 +118,12 @@
 ;; give them too; CL's EXPT and LOG signal)
 (defmacro fexp2 (fmt a)
   "2^A (local helper), exact at the special values"
-  (let ((v (gensym "V")) (hi (ecase fmt (:f32 128) (:f64 1024))) (lo (ecase fmt (:f32 -151) (:f64 -1076))))
+  (let ((v (gensym "V")) (hi (ecase fmt (:f16 16) (:f32 128) (:f64 1024)))
+        (lo (ecase fmt (:f16 -26) (:f32 -151) (:f64 -1076))))
     `(let ((,v ,a))
        (cond ((fnan-p ,fmt ,v) ,v)
              ((finf-p ,fmt ,v) (if (= (fsign ,fmt ,v) 1) 0 ,v))
-             ((= (fle ,fmt (fconst ,fmt ,hi) ,v) 1) ,(ecase fmt (:f32 #x7F800000) (:f64 #x7FF0000000000000)))
+             ((= (fle ,fmt (fconst ,fmt ,hi) ,v) 1) ,(ecase fmt (:f16 #x7C00) (:f32 #x7F800000) (:f64 #x7FF0000000000000)))
              ((= (fle ,fmt ,v (fconst ,fmt ,lo)) 1) 0)
              (t ,(host-float-form fmt (lambda (x) `(expt 2 ,x)) (list v)))))))
 (defmacro fexp (fmt a) "e^A (local helper)" (host-float-form fmt (lambda (x) `(exp ,x)) (list a)))
@@ -127,7 +132,7 @@
   (let ((v (gensym "V")))
     `(let ((,v ,a))
        (cond ((fnan-p ,fmt ,v) ,v)
-             ((fzero-p ,fmt ,v) ,(ecase fmt (:f32 #xFF800000) (:f64 #xFFF0000000000000)))
+             ((fzero-p ,fmt ,v) ,(ecase fmt (:f16 #xFC00) (:f32 #xFF800000) (:f64 #xFFF0000000000000)))
              ((= (fsign ,fmt ,v) 1) (fdefault-nan ,fmt))
              ((finf-p ,fmt ,v) ,v)
              (t ,(host-float-form fmt (lambda (x) `(log ,x 2)) (list v)))))))
@@ -477,6 +482,30 @@
   (setf (aref (sif-out-kind f) slot) kind (aref (sif-out-index f) slot) index)
   nil)
 
+(defun shade-iface-clear-use (f)
+  "forget what a stage of F used, not what its slots are: a compiler marks the use again"
+  (declare (type shade-iface f))
+  (setf (sif-in-used f) 0 (sif-out-used f) 0 (sif-sampler-used f) 0
+        (sif-kills f) 0 (sif-derivatives f) 0 (sif-reads-color f) 0)
+  nil)
+
+(defun shade-iface-default (f stage)
+  "F as the interface of a STAGE nobody described: slot S an attribute or a varying S, slot 0 the position; a
+   fragment's outputs 0-7 the colours, 8 and 16 the depth"
+  (declare (type shade-iface f) (type u8 stage))
+  (shade-iface-reset f stage)
+  (let ((vs (if (= stage (gfx-code shade-stage vertex)) 1 0)) (fs (if (= stage (gfx-code shade-stage fragment)) 1 0)))
+    (declare (type u8 vs fs))
+    (dotimes (s 32)
+      (when (= vs 1)
+        (shade-iface-input f s (gfx-code shade-slot attribute) s 0)
+        (shade-iface-output f s (if (= s 0) (gfx-code shade-slot position) (gfx-code shade-slot varying)) s))
+      (when (= fs 1)
+        (shade-iface-input f s (if (= s 0) (gfx-code shade-slot frag-coord) (gfx-code shade-slot varying)) s 0)
+        (when (< s 8) (shade-iface-output f s (gfx-code shade-slot color) s))
+        (when (or (= s 8) (= s 16)) (shade-iface-output f s (gfx-code shade-slot depth) 0)))))
+  nil)
+
 ;;; ---- the shading machine (reference interpretation) -----------------------------------------------
 
 (defmacro shade-temps () 64)
@@ -598,7 +627,7 @@
 ;;; are pure: the same arguments give the same bits, so a translator takes
 ;;; the four components of one sample from one host sample. Here each is 0;
 ;;; a harness with textures defines them again.
-(declaim (notinline shade-tex-sample shade-tex-fetch shade-tex-gather shade-tex-query shade-tex-grad shade-tex-lod shade-surf-load))
+(declaim (notinline shade-tex-sample shade-tex-sample4 shade-tex-fetch shade-tex-gather shade-tex-query shade-tex-grad shade-tex-lod shade-surf-load))
 
 (defun shade-surf-load (k handle dim raw x y z)
   "component K of surface HANDLE at integer X Y Z (DIM: 1 buffer, 3 2d, 4 2d-array, 5 3d; RAW 1 for unformatted) -> its bits. Here 0"
@@ -609,6 +638,12 @@
   "component K of texture HANDLE sampled at X Y Z (REF, LOD: above) -> its bits. Here 0"
   (declare (type u8 k dim lod-kind flags) (type u32 handle x y z ref lod)
            (ignorable k handle dim lod-kind flags x y z ref lod))
+  0)
+
+(defun shade-tex-sample4 (k handle dim lod-kind flags x y z w ref lod)
+  "component K of cube-array / 4-coordinate texture HANDLE sampled at X Y Z W (REF, LOD: above) -> its bits. Here 0"
+  (declare (type u8 k dim lod-kind flags) (type u32 handle x y z w ref lod)
+           (ignorable k handle dim lod-kind flags x y z w ref lod))
   0)
 
 (defun shade-tex-fetch (k handle dim flags x y z lod)

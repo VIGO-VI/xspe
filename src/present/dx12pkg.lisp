@@ -80,7 +80,7 @@
     #:present-replay-topology #:present-replay-upload-indices #:present-replay-commit-draw
     #:present-replay-note-main-targets #:present-replay-target-containing #:present-replay-target-at-for
     #:present-replay-record-readback #:present-replay-mark-target #:present-replay-target-current-p
-    #:present-replay-overwritten
+    #:present-replay-invalidate-rect #:present-rows-overlap #:present-targets #:present-replay-overwritten
     #:present-replay-async-enable #:present-replay-async-enqueue
     #:present-replay-async-poll #:present-replay-async-pump
     #:present-replay-async-pending #:present-replay-async-stats
@@ -96,6 +96,7 @@
     #:present-texture-upload #:present-reserve-tex-upload #:present-tex-slice-fits-p
     #:present-invalidate-targets #:present-dx12-tex-swizzle
     #:present-dx12-build-gfx-root-sig #:present-dx12-gpu-teardown #:present-dx12-dispatch-uav
+    #:present-compute-dispatch
     #:present-align #:present-skip #:present-mix #:present-copy-gfx #:present-register-shader #:present-retire-shader
     #:present-destroy-retired #:present-drain-retired #:present-upload-slice #:present-reserve-upload #:present-bind-cbv
     #:present-upload #:present-put8 #:present-put16 #:present-put32

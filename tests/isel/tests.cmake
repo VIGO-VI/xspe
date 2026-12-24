@@ -107,6 +107,8 @@ xspe_eval_test(isel_c16tiles ${XSPE_CORE} ${isel_c16_l} ${XSPE_ISEL_CORE} ${XSPE
 # the generic part of G10 (RV32I on the UNIVAC 1219): a sign extension and a MIN that ranges make no-ops fold
 # (SIMP), and a shift by a register count refused with its name (GUEST-SEARCH-ENTRY)
 xspe_eval_test(isel_shiftrange ${XSPE_CORE} ${XSPE_ISEL_CORE} ${CMAKE_CURRENT_LIST_DIR}/shiftrange.lisp)
+# a plan's conditions (tile.lisp's PLAN-STATIC-GUARDS) stand once each, however many ways lead to them
+xspe_eval_test(isel_plguards ${XSPE_CORE} ${XSPE_ISEL_CORE} ${CMAKE_CURRENT_LIST_DIR}/plguards.lisp)
 # core's identities (src/core/rules.lisp) proved, and SIMP's normal form of a NOT of tests (an address map's guard)
 xspe_eval_test(isel_corerules ${XSPE_CORE} ${XSPE_ISEL_CORE} ${CMAKE_CURRENT_LIST_DIR}/corerules.lisp)
 # the UNIVAC 1219's words (src/isa/u1219): a right shift by a constant has a range (CONST-RANGE), core's
@@ -985,6 +987,16 @@ xspe_eval_test(isel_branchsel ${XSPE_CORE} ${XSPE_RV64} ${isel_ppc_cell} ${XSPE_
 # a host's own skip and compare-and-branch forms read as control forms, on a host made for the test
 # (tests/isel/branchskip.lisp)
 xspe_eval_test(isel_branchskip ${XSPE_CORE} ${XSPE_ISEL_CORE} ${CMAKE_CURRENT_LIST_DIR}/branchskip.lisp)
+# the recompiler's own compare and branch (src/isa/rop) proved on x86-64's CMP and JNE, and wrong pairs refused
+# (tests/isel/brne.lisp)
+xspe_eval_test(isel_brne ${XSPE_CORE} ${XSPE_ROP} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86}
+    ${CMAKE_CURRENT_LIST_DIR}/brne.lisp)
+# the same operations proved on RV64's BNE, the reach from the ABI's relocations (tests/isel/brnerv64.lisp)
+xspe_eval_test(isel_brnerv64 ${XSPE_CORE} ${XSPE_ROP} ${XSPE_RV64} ${XSPE_ISEL_CORE}
+    ${CMAKE_CURRENT_LIST_DIR}/brnerv64.lisp)
+# an x86 form that raises an exception matches no control goal of glue.lisp (tests/isel/ctlforms.lisp)
+xspe_eval_test(isel_ctlforms ${XSPE_CORE} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86}
+    ${CMAKE_CURRENT_LIST_DIR}/ctlforms.lisp)
 # a host whose instructions write condition codes beside their result (DEFREGS :codes, src/isel/host.lisp): which
 # are tiles, and a table whose tile reads a code that another clobbers, refused (exit 1)
 xspe_eval_test(isel_hostcodes ${XSPE_CORE} ${XSPE_ISEL_CORE} ${CMAKE_CURRENT_LIST_DIR}/hostcodes.lisp)
@@ -1111,6 +1123,9 @@ xspe_eval_test(isel_i386mmx_p5 ${XSPE_CORE} ${isel_mmx_p5} ${PROJECT_SOURCE_DIR}
 i386_files(isel_mmx_p6 i686 ${PROJECT_SOURCE_DIR}/tests/isa/x86/ia32/featsse.lisp)
 xspe_eval_test(isel_i386mmx_p6 ${XSPE_CORE} ${isel_mmx_p6} ${PROJECT_SOURCE_DIR}/src/isa/x86/ia32/cost/p6.lisp
     ${PROJECT_SOURCE_DIR}/src/isa/x86/ia32/cost.lisp ${XSPE_ISEL_CORE} ${XSPE_ISEL_I386} ${CMAKE_CURRENT_LIST_DIR}/i386mmx.lisp)
+# the same check as isel_ctlforms, on IA-32's forms
+xspe_eval_test(isel_ctlformsi386 ${XSPE_CORE} ${isel_mmx_p6} ${PROJECT_SOURCE_DIR}/src/isa/x86/ia32/cost/p6.lisp
+    ${PROJECT_SOURCE_DIR}/src/isa/x86/ia32/cost.lisp ${XSPE_ISEL_CORE} ${XSPE_ISEL_I386} ${CMAKE_CURRENT_LIST_DIR}/ctlforms.lisp)
 # SPU -> IA-32 (i686), the PS3 on MS-DOS: a 128-bit register as four words of 32 bits (XSPE_AUTO_PAIR_spui386);
 # every word's plan proved
 i386_files(isel_spu_i386 i686 ${PROJECT_SOURCE_DIR}/tests/isa/x86/ia32/feat0.lisp)
@@ -1412,6 +1427,12 @@ xspe_eval_test(isel_cbcx86_native ${XSPE_CORE} ${CMAKE_CURRENT_LIST_DIR}/cbcnati
 set_tests_properties(isel_cbcx86_native PROPERTIES
     PROCESSORS ${XSPE_CTIL_WORKERS})
 xspe_ctil_opts(TESTS isel_cbcx86_native OPTS --workers ${XSPE_CTIL_WORKERS})
+# a tiles file and a plan file the same, byte for byte, from 1 worker and from 2; no search cache, which would give the
+# second search the first one's plans
+xspe_eval_test(isel_pllabels ${XSPE_CORE} ${XSPE_CBC} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${XSPE_ISEL_CBCX86}
+    ${CMAKE_CURRENT_LIST_DIR}/pllabels.lisp)
+set_tests_properties(isel_pllabels PROPERTIES PROCESSORS 2)
+xspe_ctil_opts(TESTS isel_pllabels OPTS --workers 2 --set "search-cache=")
 # the structurizer (src/isel/struct.lisp, Ramsey's placement, for any guest): named graphs, lowered to C
 # (structc.lisp, lower_struct) and evaluated, then random graphs walked through the graph and through
 # the tokens, and structured exactly when they are reducible (struct.lisp, isel_struct)
@@ -1462,6 +1483,14 @@ xspe_eval_test(isel_sm53rdna ${sm53rdna_lisp} ${CMAKE_CURRENT_LIST_DIR}/verifyse
 # isel_workers): in ctil alone it sits at the cons container's bound, past it with one more key in the front
 xspe_ctil_opts(TESTS isel_sm53rdna OPTS --workers ${XSPE_CTIL_WORKERS})
 set_tests_properties(isel_sm53rdna PROPERTIES PROCESSORS ${XSPE_CTIL_WORKERS})
+# PowerPC onto RDNA's scalar lanes by the auto pair: a wide guest's register files as limbs, wide and signed
+# comparisons, constant shifts
+xspe_eval_test(isel_ppcrdna ${XSPE_CORE} ${XSPE_PPC} ${XSPE_RDNA_GFX1103_COMPUTE} ${XSPE_ISEL_CORE}
+    ${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp ${PROJECT_SOURCE_DIR}/src/isel/rdna.lisp
+    ${PROJECT_SOURCE_DIR}/src/isa/rdna/cost.lisp ${PROJECT_SOURCE_DIR}/src/isa/rdna/cost/amd/rdna3/phoenix.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/ppcrdna.lisp)
+xspe_ctil_opts(TESTS isel_ppcrdna OPTS --workers ${XSPE_CTIL_WORKERS})
+set_tests_properties(isel_ppcrdna PROPERTIES PROCESSORS ${XSPE_CTIL_WORKERS})
 # SM53's integer, float and constant-buffer instructions on the DXIL host's scalar/float tiles
 # (src/isel/dxil.lisp: :dxil-gpu, :dxil-float, :dxil-float-any) through host-gpu and the generic front.
 set(sm53dxil_lisp ${XSPE_CORE} ${XSPE_LIB} ${XSPE_NVMME_MME} ${XSPE_NVSASS_SM53} ${XSPE_DXIL} ${XSPE_ISEL_CORE} ${XSPE_ISEL_DXIL})

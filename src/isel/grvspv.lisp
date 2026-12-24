@@ -301,7 +301,7 @@
   (export '(grvspv-compile grvspv-compile-stage grvspv-compile-iface grvspv-compile-spvxl grvspv-compile-vs grvspv-compile-fs
             *gs-iface* *gs-use-iface* *gs-harness* *gs-nan-preserve* *gs-denorm-preserve* *gs-allow-fpow*
             *gs-sb-set* *gs-sb-base* *gs-sb-readonly* *gs-sb-flat* *gs-const-pool-data* *gs-const-pool-words*
-            *gs-priv-words* *gs-raster-mem-bits* *gs-int64* *gs-float64* *gs-img-set* *gs-img-base*
+            *gs-priv-words* *gs-raster-mem-bits* *gs-int64* *gs-float64* *gs-cap-cube-arr* *gs-img-set* *gs-img-base*
             *gs-lds-dwords* *gs-local-x* *gs-local-y* *gs-local-z* *gs-approx*
             *gs-words* *gs-words-n* *grvspv-why* *grvspv-why-kind*)))
 
@@ -975,11 +975,11 @@
   (let ((m *gs-m*))
     (if (= *gs-spvxl* 1)
         (let ((y (if (= dim (gfx-code shade-dim dim-1d)) (gs-const 2 #x3F000000) tt))
-              (three (or (= dim (gfx-code shade-dim dim-3d)) (= dim (gfx-code shade-dim dim-cube)) (= arrayed 1))))
+              (cube (= dim (gfx-code shade-dim dim-cube))))
           (declare (type u32 y))
-          (if three
-              (isa.spirv:spv-op m isa.spirv::OpCompositeConstruct (gs-v3f32) :new s y r)
-              (isa.spirv:spv-op m isa.spirv::OpCompositeConstruct (gs-v2f32) :new s y)))
+          (cond ((and cube (= arrayed 1)) (isa.spirv:spv-op m isa.spirv::OpCompositeConstruct (gs-v4f32) :new s y r q))
+                ((or (= dim (gfx-code shade-dim dim-3d)) cube (= arrayed 1)) (isa.spirv:spv-op m isa.spirv::OpCompositeConstruct (gs-v3f32) :new s y r))
+                (t (isa.spirv:spv-op m isa.spirv::OpCompositeConstruct (gs-v2f32) :new s y))))
         (cond ((= dim (gfx-code shade-dim dim-1d))
                (if (= arrayed 1) (isa.spirv:spv-op m isa.spirv::OpCompositeConstruct (gs-v2f32) :new s tt) s))
               ((= dim (gfx-code shade-dim dim-2d))
@@ -1118,7 +1118,7 @@
        (setq *gs-float* 1)
        (let* ((shadow (if (logtest flags +shade-sample-shadow+) 1 0))
               (arrayed (if (logtest flags +shade-sample-array+) 1 0))
-              (unnorm (if (and (= *gs-spvxl* 0) (logtest flags 8)) 1 0))
+              (unnorm (if (and (= *gs-spvxl* 0) (logtest flags +shade-sample-texels+)) 1 0))
               (proj (if (and (logtest flags +shade-sample-project+) (/= dim (gfx-code shade-dim dim-cube))) 1 0))
               (si (gs-sampler unit dim shadow arrayed 0))
               (s (gs-sample-arg x 0)) (tt (gs-sample-arg x 1))
@@ -1742,20 +1742,8 @@
           *gs-cap-fma* 0 *gs-cap-subgroup* 0 *gs-cap-quad* 0 *gs-last-deriv* 0 *gs-color-in-var* 0 *gs-color-in-img* 0 *gs-lds-var* 0 *gs-p-wg-u32* 0
           *gs-pool-var* 0 *gs-priv-var* 0 *gs-p-priv-u32* 0 *gs-rmem-img* 0 *gs-rmem-var* 0 *gs-rout-img* 0 *gs-rout-var* 0)
     (if (= *gs-use-iface* 0)
-        (let ((f *gs-iface*))
-          (shade-iface-reset f stage)
-          (cond ((= stage (gfx-code shade-stage vertex))
-                 (dotimes (s 32)
-                   (shade-iface-input f s (gfx-code shade-slot attribute) s 0)
-                   (shade-iface-output f s (if (= s 0) (gfx-code shade-slot position) (gfx-code shade-slot varying)) s)))
-                ((= stage (gfx-code shade-stage fragment))
-                 (dotimes (s 32)
-                   (shade-iface-input f s (if (= s 0) (gfx-code shade-slot frag-coord) (gfx-code shade-slot varying)) s 0))
-                 (dotimes (s 8) (shade-iface-output f s (gfx-code shade-slot color) s))
-                 (shade-iface-output f 8 (gfx-code shade-slot depth) 0)
-                 (shade-iface-output f 16 (gfx-code shade-slot depth) 0))))
-        (setf (sif-in-used *gs-iface*) 0 (sif-out-used *gs-iface*) 0 (sif-sampler-used *gs-iface*) 0
-              (sif-kills *gs-iface*) 0 (sif-derivatives *gs-iface*) 0))
+        (shade-iface-default *gs-iface* stage)
+        (shade-iface-clear-use *gs-iface*))
     ;; pre-scan live cbank usage/sizes and last derivative/implicit-sample node index
     (dotimes (x *grv-n*)
       (when (and (grv-live-p x) (= (aref *grv-p-absorbed* x) 0))
@@ -1973,8 +1961,9 @@
                *gs-sb-flat* 0 *gs-const-pool-words* 0 *gs-priv-words* 0 *gs-raster-mem-bits* 0
                *gs-cbank-set* cbank-set *gs-cbank-range* cbank-range
                *gs-nan-preserve* nan-preserve *gs-denorm* denorm *gs-denorm-preserve* (if (= denorm 1) 1 0)
-               *gs-fma* fma *gs-relaxed* relaxed *gs-reconverge* reconverge
-               *gs-allow-fpow* relaxed *gs-lds-dwords* 0 *gs-local-x* 0 *gs-local-y* 0 *gs-local-z* 0 *gs-origin-bottom* origin-bottom)
+               *gs-fma* fma *gs-relaxed* relaxed *gs-reconverge* reconverge *gs-allow-fpow* relaxed *gs-origin-bottom* origin-bottom)
+         (unless (and (= stage (gfx-code shade-stage compute)) (= harness 0))
+           (setq *gs-lds-dwords* 0 *gs-local-x* 0 *gs-local-y* 0 *gs-local-z* 0))
          (setq *grvspv-why* 0 *grvspv-why-kind* 0 *gs-words-n* 0)
          (if (= relaxed 0)
              (grv-expand-graph (grv-exact-expand-fill *grvspv-expanded* fma) 0)
@@ -2023,9 +2012,9 @@
              (setf (aref (isa.spirv::sps-sampler-var sh) i) (aref *gs-smp-var* i)
                    (aref (isa.spirv::sps-sampler-type sh) i) (aref *gs-smp-type* i)
                    (aref (isa.spirv::sps-image-type sh) i) (aref *gs-smp-img* i))))
-         (setq *gs-spvxl* 0 *gs-use-iface* 0
-               *gs-harness* 0 *gs-sb-clamp* 0 *gs-cbank-set* 1 *gs-cbank-range* 0
-               *gs-fma* 0 *gs-relaxed* 0 *gs-reconverge* 0 *gs-denorm* 0 *gs-denorm-preserve* 1 *gs-origin-bottom* 0)
+         (setq *gs-spvxl* 0 *gs-use-iface* 0 *gs-harness* 0 *gs-sb-clamp* 0 *gs-cbank-set* 1 *gs-cbank-range* 0
+               *gs-fma* 0 *gs-relaxed* 0 *gs-reconverge* 0 *gs-denorm* 0 *gs-denorm-preserve* 1 *gs-origin-bottom* 0
+               *gs-lds-dwords* 0 *gs-local-x* 0 *gs-local-y* 0 *gs-local-z* 0)
          n))))
 (define-grvspv-spvxl)
 

@@ -650,9 +650,11 @@ worker processes (`worker-map`, `src/core/worker.lisp`; `ctil --workers`,
 workers (by default one for each physical core, at most one for each 2 GiB
 of memory). With 1 worker the search
 runs in ctil alone, as before; the plans are the same byte for byte with
-any count (isel_workers). The proofs of a pair's plans and their checks on
-samples (`prove-guest-tilings`, `print-guest-tilings` with samples) give
-the instructions to the workers too, each instruction's lines kept in its
+any count (isel_workers). So are the files that the build prints plans
+and tiles to: their equal lists are one list each (`equal-lists-once`,
+isel_pllabels). The proofs of a pair's plans and their checks on samples
+(`prove-guest-tilings`, `print-guest-tilings` with samples) give the
+instructions to the workers too, each instruction's lines kept in its
 place; an instruction's samples come from a seed of its name
 (`guest-sample-seed`), so they are the same whatever was checked before it
 and with any count.
@@ -809,6 +811,13 @@ prover. It searches what does not hold here and what the set does not name,
 and says how many of each. An instruction that the set says has no plan has
 none here: it runs in the interpreter, which is right whoever says so. The solver's own answers are in no set: a false "no
 counterexample" would make each proof empty.
+
+What a change makes dearer or loses, only a search of the kits shows:
+`tools/ci/plan-compare.py NEW OLD` compares the plan files of two runs of
+xspe-ci's `plans.yml`, by instruction and by the conditions of its variants.
+It exits 1 when something is dearer or lost, and 3 when it cannot judge a
+difference, which it names: another body at the same price, say, or a file that
+is no list of plans.
 
 A set's plan holds, but it may not be the cheapest: only a search finds what
 a new tile or a new price makes cheaper. So `auto` looks at the tree's own

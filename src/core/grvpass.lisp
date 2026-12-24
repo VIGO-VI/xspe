@@ -306,6 +306,34 @@
                                                   (t +grv-none+)))))
                (t +grv-none+))))))
 
+(defmacro define-grv-region (region node &optional why)
+  "REGION: region R's live nodes in order, each written by NODE, stopped when WHY (if any) is not 0"
+  `(defun ,region (r)
+     "region R's live nodes in order (an inner node a fusion absorbed not written)"
+     (declare (type u32 r))
+     (let ((x (aref *grv-rg-first* r)) (end (if (= r 0) *grv-n* (aref *grv-rg-end* r))))
+       (declare (type u32 x end))
+       (loop
+         (when ,(if why `(or (>= x end) (/= ,why 0)) '(>= x end)) (return))
+         (when (and (= (aref *grv-region* x) r) (grv-live-p x) (= (aref *grv-p-absorbed* x) 0))
+           (,node x))
+         (setq x (+ x 1))))
+     nil))
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defparameter *grv-stage-kinds*
+    '("gamma" "theta" "out" "arg" "param" "group-id" "local-id" "barrier" "atomic-add" "atomic-and" "atomic-or"
+      "image-load" "image-store" "input" "output" "cbank" "kill" "sample" "ddx" "ddy")
+    "the kinds of a region, a dispatch or a graphics stage: a back end of plain blocks refuses them")
+
+  (defun grv-kind-makes-nan-p (name)
+    "does kind NAME's meaning make an f32 NaN of its own (its outer IEEE primitive's)?"
+    (let ((body (grv-kind-prop name :body)))
+      (and (consp body) (eq (second body) :f32)
+           (member (car body) '(fadd fsub fmul ffma fdiv fsqrt fminnum fmaxnum fexp2 flog2 fsin fcos fround-int fpow))))))
+
+(defmacro grv-stage-kind-p (k) `(or ,@(mapcar (lambda (n) `(= ,k ,(grv-kind-number n))) *grv-stage-kinds*)))
+
 (defmacro define-grv-expand-table (prefix backend)
   "Declare +<PREFIX>-EXPAND-SLOT+ and *<PREFIX>-EXPANDED* for BACKEND."
   (let* ((pkg (symbol-package prefix))
@@ -4827,7 +4855,8 @@
                 *grv-p-umin64* *grv-p-umax64* *grv-p-k0-64* *grv-p-k1-64* *grv-p-smin* *grv-p-smax* grv-p-s32
                 grv-p-smin grv-p-smax grv-p-atomic-kind-p grv-p-out-type grv-p-out grv-p-read-out grv-p-own-out-p grv-p-theta-out
                 grv-p-alias grv-p-compress-aliases grv-p-outs grv-p-count-uses grv-p-fuse-pattern-tests
-                define-grv-fuse-switches define-grv-expand-table define-grv-plans grv-p-fuse grv-p-uses-of grv-p-liveness-reset grv-p-def-pos grv-p-use-pos
+                define-grv-fuse-switches define-grv-expand-table define-grv-plans define-grv-region
+                *grv-stage-kinds* grv-stage-kind-p grv-kind-makes-nan-p grv-p-fuse grv-p-uses-of grv-p-liveness-reset grv-p-def-pos grv-p-use-pos
                 grv-p-theta-extend grv-p-gamma-states-same-p grv-p-gamma-sel-p grv-p-theta-carry-p
                 grv-p-theta-move-kind grv-p-theta-pred-clobbered-p grv-p-theta-max-carry grv-p-ctz32 grv-p-ctz64
                 grv-p-lo-mask grv-p-lo-mask64 grv-p-bset-narrower grv-p-bset grv-p-sset grv-p-bset64 grv-p-bcopy64 grv-p-bjoin64

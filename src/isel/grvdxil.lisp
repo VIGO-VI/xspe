@@ -1423,22 +1423,10 @@
 (defun grvdxil-compile () "Lower active grv compute graph to DXBC/DXIL -> bytes, or 0." (grvdxil-compile-stage isa.dxil:+dxil-stage-cs+))
 (defun grvdxil-compile-vs () "Lower active grv vertex graph to vs_6_0 DXBC/DXIL -> bytes, or 0." (grvdxil-compile-stage isa.dxil:+dxil-stage-vs+))
 (defun grvdxil-compile-ps () "Lower active grv pixel graph to ps_6_0 DXBC/DXIL -> bytes, or 0." (grvdxil-compile-stage isa.dxil:+dxil-stage-ps+))
-(defun grvdxil-copy-iface (f)
-  "Copy SHADE-IFACE F into *GD-IFACE* (for graphics stage compilation via GRVDXIL-COMPILE-IFACE)."
-  (declare (type shade-iface f))
-  (let ((dst *gd-iface*))
-    (dotimes (i 32)
-      (setf (aref (sif-in-kind dst) i) (aref (sif-in-kind f) i) (aref (sif-in-index dst) i) (aref (sif-in-index f) i)
-            (aref (sif-in-interp dst) i) (aref (sif-in-interp f) i) (aref (sif-out-kind dst) i) (aref (sif-out-kind f) i)
-            (aref (sif-out-index dst) i) (aref (sif-out-index f) i)))
-    (dotimes (i 20)
-      (setf (aref (sif-sampler-dim dst) i) (aref (sif-sampler-dim f) i) (aref (sif-sampler-flags dst) i) (aref (sif-sampler-flags f) i))))
-  nil)
-
 (defun grvdxil-compile-iface (stage f in-attr-types out-rt-types tex-types relaxed cbank-range &optional (flip-y 0) (origin-bottom 0) (depth-neg-one 0))
   "Compile the active grv graph for DXIL STAGE using SHADE-IFACE F and type/policy knobs -> bytes, or 0."
   (declare (type u32 stage in-attr-types out-rt-types relaxed cbank-range flip-y origin-bottom depth-neg-one) (type u64 tex-types) (type shade-iface f))
-  (grvdxil-copy-iface f)
+  (shade-iface-copy *gd-iface* f)
   (setq *gd-use-iface* 1 *gd-in-attr-types* in-attr-types *gd-out-rt-types* out-rt-types
         *gd-tex-types* tex-types *gd-relaxed* relaxed *gd-cbank-range* cbank-range
         *gd-flip-y* flip-y *gd-origin-bottom* origin-bottom *gd-depth-neg-one* depth-neg-one)
@@ -1449,6 +1437,6 @@
     n))
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (export '(grvdxil-compile-stage grvdxil-compile grvdxil-compile-vs grvdxil-compile-ps
-            grvdxil-copy-iface grvdxil-compile-iface
+            grvdxil-compile-iface
             *gd-m* *gd-iface* *gd-bytes* *grvdxil-why* *grvdxil-why-kind* *gd-relaxed* *gd-flip-y* *gd-origin-bottom* *gd-depth-neg-one*
             grv-reset grv grv-root)))

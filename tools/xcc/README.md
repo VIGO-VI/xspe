@@ -60,13 +60,16 @@ targets.
 | --- | --- | --- | --- |
 | `x86_64-sysv` | LP64 | signed | 16 bytes |
 | `aarch64-aapcs` | LP64 | unsigned | 16 bytes |
+| `aarch64-darwin` | LP64 | signed | 16 bytes |
 | `mipsel-o32` | ILP32, `long long` and `double` aligned to 8 | signed | 8 bytes |
 | `arm-aapcs` | ILP32, `long long` and `double` aligned to 8 | unsigned | 8 bytes |
 
 `tests/xcc` holds what each target gives for `layout.c`. The sizes, the
 alignment and the sign of `char` of `x86_64-sysv` and `mipsel-o32` agree with
 GCC 15.2 for those targets on the same file. Those of `aarch64-aapcs` and
-`arm-aapcs` are from memory of their ABI documents *(unverified)*.
+`arm-aapcs` are from memory of their ABI documents *(unverified)*. The sign
+of `char` of `aarch64-darwin` is that of Apple clang version 21.0.0 (clang-2100.5.3.3)
+(`CHAR_SIGNED` in `src/isa/arm/a64/cabi.cmake`).
 
 ## The lowering
 

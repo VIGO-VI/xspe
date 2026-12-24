@@ -254,7 +254,7 @@
   (defun mem-order-key (order env)
     "ORDER (:be, :le, :big, :little, or a form that expands to one in ENV) as :be or :le"
     (let ((o (if (keywordp order) order (static-value order env))))
-      (ecase o ((:be :big) :be) ((:le :little) :le))))
+      (ecase o ((:be :big) :be) ((:le :little :word :barrier) :le))))
 
   (defun mem-swap-p (n order env)
     (and (> n 8) (not (eq (mem-order-key order env) *mem-layout*))))
@@ -325,6 +325,9 @@
 ;; an n-bit access of a per-state byte-array secondary space (SLOT cpu) of
 ;; size 2^BITS (e.g. the SPU's 256 KiB local store), wrapping modulo 2^BITS
 (defmacro smem-read (slot bits n ea &optional (order :le) &environment env)
+  (when (eq order :word)
+    (return-from smem-read
+      `(aref ,slot (mod (ash (wrap 32 ,ea) -2) (length ,slot)))))
   (let ((mask (1- (ash 1 bits)))
         (k (floor n 8))
         (be (eq (mem-order-key order env) :be))
@@ -340,6 +343,11 @@
                                               ,shift))))))))
 
 (defmacro smem-write (slot bits n ea value &optional (order :le) hook wanted &environment env)
+  (when (eq order :barrier)
+    (return-from smem-write nil))
+  (when (eq order :word)
+    (return-from smem-write
+      `(progn (setf (aref ,slot (mod (ash (wrap 32 ,ea) -2) (length ,slot))) (wrap 32 ,value)) nil)))
   (let ((mask (1- (ash 1 bits)))
         (k (floor n 8))
         (be (eq (mem-order-key order env) :be))
@@ -1003,8 +1011,9 @@
 ;;;                       the N bytes from physical P were written
 ;;;
 ;;; and records the declaration (*code-watches*), from which src/rec's DEFINE-REC-CODE-CHECK makes the drop of the
-;;; blocks that may hold a written line under every view. A build whose CPU runs in its interpreter only calls
-;;; none of it (the machine's CODE-WRITE is a BUILD-CASE).
+;;; blocks that may hold a written line under every view. The variables are the run's (DEFINE-RUN-VARIABLES): no save
+;;; state holds them, and a machine drops its blocks when one was loaded. A build whose CPU runs in its interpreter
+;;; only calls none of it (the machine's CODE-WRITE is a BUILD-CASE).
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defvar *code-watches* nil "((package-name . (:base :bytes :line-shift :queue :views)) ...): DEFINE-CODE-WATCH's"))
@@ -1033,6 +1042,7 @@
            "the marked lines written since the recompiler last looked")
          (defparameter ,ndirty 0)
          (defparameter ,over 0 "1: more lines were written than the queue holds")
+         (define-run-variables ,lines* ,dirty ,ndirty ,over) ; the recompiler's, in no save state
          (defun ,(s "CODE-MARK") (p)
            "the line of physical P (in the code memory) holds a block's code"
            (declare (type (unsigned-byte 64) p))

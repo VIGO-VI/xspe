@@ -136,6 +136,7 @@
   * [Android arm64 HLE (src/os/android, src/sys/android/arm64)](#android-arm64-hle-srcosandroid-srcsysandroidarm64)
 * [The archives of the GUI (tools/dist)](#the-archives-of-the-gui-toolsdist)
 * [The cross-bar GUI (tools/gui/xmb.c)](#the-cross-bar-gui-toolsguixmbc)
+* [Where state goes (tools/state)](#where-state-goes-toolsstate)
 
 xspe cites its sources. **Rule:** every fact, algorithm or table taken
 from somewhere else is cited here, and the code or document that uses it
@@ -6929,6 +6930,10 @@ documents, read for facts.
   atomic `CAXI`, IEEE 754 single-precision FPU (`ADDF.S`, `SUBF.S`, `MULF.S`,
   `DIVF.S`, `CMPF.S`, `CVT.WS`, `CVT.SW`, `TRNC.SW`), and VUE extensions
   (`XB`, `XH`, `REV`, `MPYHW`) (`src/isa/v810`).
+- **[BEETLE-VB]** Mednafen's core of the machine as libretro carries it, *beetle-vb-libretro*,
+  https://github.com/libretro/beetle-vb-libretro, commit `3d8052cfee21bf3987545edc684c37f150155d4f`, GPL-2.0-or-later. Read for
+  behaviour only: the VSU's noise (`mednafen/vb/vsu.c`: when the shift register is loaded, its clock, its eight taps)
+  (src/sys/vb/vsu.lisp).
 - **[MAME-V810]** MAME (`mame0274`, `cpmfile.json`, BSD-3-Clause):
   `src/devices/cpu/v810/v810dasm.cpp` and `src/devices/cpu/v810/v810.cpp`.
   `tools/isagen/v810.lisp` generates `src/isa/v810/gen/opcodes.lisp` (91
@@ -7808,7 +7813,8 @@ to FFmpeg's reading of the same streams (tests/media/fmt.c), which is how a tran
   draft-eastlake-fnv *(revision unverified)*. FNV-1a 64 (offset basis
   0xCBF29CE484222325, prime 0x100000001B3), applied to 64-bit words: the
   Vita's `--state-hash` (src/sys/vita/main.lisp); the flat e-graph's
-  hash-cons table (src/isel/fegcore.lisp).
+  hash-cons table (src/isel/fegcore.lisp). Applied to bytes: the name of a
+  source tree's folder in the GUI's cache (tools/state/state.c).
 - **[QEMU05]** F. Bellard. QEMU, a fast and portable dynamic translator.
   *Proc. USENIX Annual Technical Conference, FREENIX Track*, 2005. Block-based
   dynamic binary translation with a code cache (src/rec).
@@ -10131,3 +10137,15 @@ code is never translated or copied. Cite the file and the commit.
   (cpmfile.json `gcc-testsuite`, its SHA-512, that of the release's
   `sha512.sum`; fetched 2026-12-24). GPL-3.0-or-later. Test data only: never
   in git, and no code from it in xspe (tests/xcc/torture.cmake).
+
+## Where state goes (tools/state)
+
+- [APPLEFS] Apple. File System Programming Guide, "File System Basics",
+  2018-04-09,
+  https://developer.apple.com/library/archive/documentation/FileManagement/Conceptual/FileSystemProgrammingGuide/FileSystemOverview/FileSystemOverview.html.
+  The Library table: Application Support for the files an app makes and its
+  configuration, in a folder named for the bundle identifier or the company;
+  Caches for what the app can make again; Preferences only through
+  `NSUserDefaults`. Logs is macOS's own place for a program's log
+  *(unverified: the table does not name it)*. `$TMPDIR` is the user's, set by
+  launchd. The macOS row of tools/ctil/resolute/statedir.h.

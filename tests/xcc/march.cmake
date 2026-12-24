@@ -199,7 +199,7 @@ foreach(c
         "sh-elf|bo = 1234|sp = 4|sl = 4|cu = 0|lp = 0|sh4 = 1"
         "x86_64-win64|bo = 1234|sp = 8|sl = 4|cu = 0|lp = 0|lx = 0|w64 = 1"
         "x86_64-darwin|bo = 1234|sp = 8|sl = 8|cu = 0|lp = 1|lx = 0|el = 0|ap = 1|mh = 1"
-        "aarch64-darwin|bo = 1234|sp = 8|sl = 8|cu = 1|lp = 1|lx = 0|el = 0|ap = 1|mh = 1|a64d = 1")
+        "aarch64-darwin|bo = 1234|sp = 8|sl = 8|cu = 0|lp = 1|lx = 0|el = 0|ap = 1|mh = 1|a64d = 1")
     string(REPLACE "|" ";" parts "${c}")
     list(GET parts 0 tgt)
     list(REMOVE_AT parts 0)

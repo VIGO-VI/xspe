@@ -268,7 +268,7 @@
   "Tag the most recently emitted (address ...) word with deterministic symbol/node ID TAG."
   (declare (type (unsigned-byte 32) tag))
   (when (and (= (opt active) 1) (= (opt ovf) 0) (> (lw nw) (opt fn-start)))
-    (let ((k (- (lw nw) (opt fn-start) 1)))
+    (let ((k (- (lw nw) (opt fn-start) (if (base-high-p) 2 1))))
       (declare (type (unsigned-byte 32) k))
       (when (< k +opt-fn-cap+)
         (setf (opt addr-id k) tag))))
@@ -6124,6 +6124,22 @@
 
 ;;; ---- Pass 4: compaction, label remapping, branch patching, debug-word remapping -------------------------
 
+(defun opt-put-high (fs n nhigh)
+  "a lih after each address's li among the N words from FS, NHIGH of them: from the last word down, in place. The
+   branches' labels (opt br-lab) go with their words"
+  (declare (type (unsigned-byte 32) fs n nhigh))
+  (let ((at (+ n nhigh)) (hi (ash (lw base) -32)))
+    (declare (type (unsigned-byte 32) at) (type (unsigned-byte 64) hi))
+    (loop for k from (- n 1) downto 0
+          do (let ((v (lw w (+ fs k))) (bl (opt br-lab k)))
+               (declare (type (unsigned-byte 64) v) (type (unsigned-byte 32) bl))
+               (when (/= (logand (opt wflag k) +of-high+) 0)
+                 (setq at (- at 1))
+                 (setf (lw w (+ fs at)) (opt-pack-imm32 +o-lih+ (ldb (byte 16 32) v) (s64 hi)))
+                 (setf (opt br-lab at) 0))
+               (setq at (- at 1))
+               (setf (lw w (+ fs at)) v (opt br-lab at) bl)))))
+
 (defun opt-fn-end (dbg0)
   "Optimize the just-lowered function [fn-start .. nw-1], compact in place, and update labels & debug entries."
   (declare (type (unsigned-byte 32) dbg0))
@@ -6137,6 +6153,11 @@
     ;; Mark label targets and run fast O(N) rounds + LVN load/address pinning + loop opts + constant sinking + local coloring
     ;; both passes over a function count the range pass's calls from 0: their words must be as many
     (setf (opt pin-mask) 0 (rng calls) 0)
+    ;; an address is its li here; the lih comes back below
+    (when (base-high-p)
+      (dotimes (k n)
+        (when (= (logand (opt wflag k) (logior +of-high+ +of-addr+)) +of-high+)
+          (setf (opt wflag k) +of-dead+))))
     (opt-mark-targets n)
     (opt-pass-cfg n)
     (opt-mark-targets n)
@@ -6207,16 +6228,24 @@
     (setq n (opt-pass-tail n dbg0))
     (opt-pass-leaf n)
     ;; Compact live words in place
-    (let ((new-n 0))
-      (declare (type (unsigned-byte 32) new-n))
+    (let ((new-n 0) (nhigh 0))          ; NHIGH: the lih words to come before this place
+      (declare (type (unsigned-byte 32) new-n nhigh))
       (dotimes (k n)
-        (setf (opt remap k) new-n)
+        (setf (opt remap k) (+ new-n nhigh))
         (when (= (logand (opt wflag k) +of-dead+) 0)
           (when (/= new-n k)
             (setf (lw w (+ fs new-n)) (lw w (+ fs k))
                   (opt br-lab new-n) (opt br-lab k)
                   (opt wflag new-n) (opt wflag k)))
+          (when (/= (logand (opt wflag new-n) +of-high+) 0) (setq nhigh (+ nhigh 1)))
           (setq new-n (+ new-n 1))))
+      (when (> nhigh 0)
+        (when (> (+ fs new-n nhigh) +words-cap+) (lw-full-k 1) (return-from opt-fn-end 0))
+        (when (> (+ new-n nhigh) +opt-fn-cap+)
+          (lrefuse "a function of more than " (:udec +opt-fn-cap+) " words")
+          (return-from opt-fn-end 0))
+        (opt-put-high fs new-n nhigh)
+        (setq new-n (+ new-n nhigh)))
       (setf (opt remap n) new-n)
       (setf (lw nw) (+ fs new-n))
       ;; Verify pass 1 and pass 2 emit identical word counts for every function (never silently shift labels!)

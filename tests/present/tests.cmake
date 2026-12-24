@@ -1072,6 +1072,15 @@ if(APPLE AND xspe_mtl_probe_ok)
             -DACCEPT=${XSPE_ACCEPT} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/present_mtl_cleargpu
             -P ${present_t}/mtlgpu.cmake)
     set_tests_properties(present_mtl_cleargpu PROPERTIES LABELS golden RUN_SERIAL TRUE)
+    # a pass's depth is there after the pass: what a second pass on the same target loads
+    add_test(NAME present_mtl_depthstore
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} -DCTIL_OPTS=@${xspe_ctil_optdir}/present_mtl_depthstore.rsp -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
+            -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute
+            "-DINPUT=${XSPE_CORE};${XSPE_AIR};${XSPE_MTL};${XSPE_PRESENT_MTL};${present_t}/mtldepthstore.lisp"
+            -DEXPECTED=${XSPE_GOLDEN_DIR}/present_mtl_depthstore.out
+            -DACCEPT=${XSPE_ACCEPT} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/present_mtl_depthstore
+            -P ${present_t}/mtlgpu.cmake)
+    set_tests_properties(present_mtl_depthstore PROPERTIES LABELS golden RUN_SERIAL TRUE)
 endif()
 
 # PS2 GS shaders (src/isel/guest-gs.lisp) built as grv graphs through sxgrv.lisp and run on grvrun against the CPU GS reference (no GPU needed)
@@ -1176,6 +1185,8 @@ xspe_eval_test(present_rsxlv2 ${present_rsxlv2_lisp})
 set_tests_properties(present_rsxlv2 PROPERTIES LABELS "golden;build:grvrsx_plans")
 # a value from 0 to 1 as an unorm: to nearest, 1.0 never past the format (no GPU needed)
 xspe_eval_test(present_sw_unorm ${XSPE_CORE} ${XSPE_PRESENT_SW} ${present_t}/swunorm.lisp)
+# software rasterizer surface and vertex pools sized to the machine's picture on LV2 (#4709)
+xspe_eval_test(present_swlv2 ${XSPE_CORE} ${present_t}/swlv2b.lisp ${XSPE_PRESENT_SW} ${present_t}/swlv2.lisp)
 # swgrvraster over gputrack: N=2/3 ring slot rotation, deferred FIFO RGB hashing, poll-complete, and 4 KiB dirty coalescing (no GPU needed)
 xspe_eval_test(sw_raster_ring ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${XSPE_ISEL_GRV}
     ${PROJECT_SOURCE_DIR}/src/isel/grvrun.lisp ${XSPE_PRESENT_SW}

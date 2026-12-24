@@ -465,12 +465,22 @@ static const uint8_t *desc_next(const uint8_t *d)
 	return d + ((n + 7) & ~(size_t)7);
 }
 
+/* the pages the image's memory is mapped and protected in, as large as any of this host's: xcc starts an image's data
+ * on a page of its target's host after the code (page-words, tools/xcc/src/lower.lisp) */
+#if defined(__APPLE__)
+#define IMAGE_PAGE ((uint64_t)16384)
+#else
+#define IMAGE_PAGE ((uint64_t)4096)
+#endif
+
 /* the ways in (the comment at the top), in pages at AFTER, past the image's memory at BASE -> 0, or -1
  * after saying why */
 static int ways_in(uint64_t base, uint64_t after, int noreplace)
 {
-	uint64_t n = cbc_aot_fns[0], code = 8 * cbc_aot_desc[3], room = (WAY_BYTES * n + 4095) & ~(uint64_t)4095, i;
-	uint64_t pages = (code + 4095) & ~(uint64_t)4095; /* to the data's page (cbcaot checks the image's flags) */
+	uint64_t n = cbc_aot_fns[0], code = 8 * cbc_aot_desc[3], i;
+	uint64_t room = (WAY_BYTES * n + IMAGE_PAGE - 1) & ~(IMAGE_PAGE - 1);
+	/* to the data's page (cbcaot checks the image's flags) */
+	uint64_t pages = (code + IMAGE_PAGE - 1) & ~(IMAGE_PAGE - 1);
 	const uint8_t *d = (const uint8_t *)&cbc_aot_fns[1];
 	void *want = (void *)(uintptr_t)after, *m;
 	uint64_t *slot, enter_fn;
@@ -624,7 +634,7 @@ static void fork_child(void);
 
 static void load(void)
 {
-	uint64_t base, words, bss, page = 4096, size;
+	uint64_t base, words, bss, page = IMAGE_PAGE, size;
 	void *want, *m, *h;
 	int flags = MAP_SHARED, fd;
 
@@ -700,7 +710,7 @@ static int fork_errno;
 static void fork_prepare(void)
 {
 	uint64_t base = cbc_aot_desc[0], words = cbc_aot_desc[2], bss = cbc_aot_desc[4];
-	uint64_t page = 4096, size = (8 * words + bss + page - 1) & ~(page - 1);
+	uint64_t page = IMAGE_PAGE, size = (8 * words + bss + page - 1) & ~(page - 1);
 	const char *why = NULL;
 	off_t at = 0, end;
 	int fd;
@@ -776,7 +786,7 @@ static void fork_parent(void)
 static void fork_child(void)
 {
 	uint64_t base = cbc_aot_desc[0], words = cbc_aot_desc[2], bss = cbc_aot_desc[4];
-	uint64_t page = 4096, size = (8 * words + bss + page - 1) & ~(page - 1);
+	uint64_t page = IMAGE_PAGE, size = (8 * words + bss + page - 1) & ~(page - 1);
 	uint64_t code = (8 * cbc_aot_desc[3] + page - 1) & ~(page - 1);
 	const char *why = fork_why;
 	int e = fork_errno;
@@ -937,6 +947,17 @@ uint64_t CTIL_N(host_aot_word)(uint64_t pc)
 	else
 		memcpy(&w, (const void *)(uintptr_t)pc, 8);
 	return w;
+}
+
+/* macOS gives any address space asked for, so a program's first thread has room for calls far deeper than another's */
+uint64_t CTIL_N(host_aot_stack)(uint32_t slot)
+{
+#if defined(__APPLE__)
+	if (slot == 0)
+		return UINT64_C(2) << 30;
+#endif
+	(void)slot;
+	return UINT64_C(256) << 20;
 }
 
 uint64_t CTIL_N(host_aot_map)(uint64_t n)

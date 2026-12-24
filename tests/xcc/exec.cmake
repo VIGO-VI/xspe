@@ -24,11 +24,17 @@ endif()
 file(READ ${OUT} head LIMIT 124 HEX)
 # e_ident, e_type 2 (ET_EXEC), e_machine 62 (183 for AArch64); at 64 the first program header's type 6 (PT_PHDR),
 # at 120 the second's 1 (PT_LOAD)
+# (on macOS, without XCC_TARGET: a Mach-O executable, MH_MAGIC_64 and at 12 MH_EXECUTE, which loads cbcaot's runtime)
 string(SUBSTRING "${head}" 0 8 magic)
 string(SUBSTRING "${head}" 32 8 type)
 string(SUBSTRING "${head}" 128 8 ph0)
 string(SUBSTRING "${head}" 240 8 ph1)
-if(NOT magic STREQUAL "7f454c46" OR NOT type STREQUAL "0200${machine}" OR NOT ph0 STREQUAL "06000000"
+if(APPLE AND NOT XCC_TARGET)
+    string(SUBSTRING "${head}" 24 8 type)
+    if(NOT magic STREQUAL "cffaedfe" OR NOT type STREQUAL "02000000")
+        message(FATAL_ERROR "${OUT} is not the Mach-O executable cbcaot writes: ${head}")
+    endif()
+elseif(NOT magic STREQUAL "7f454c46" OR NOT type STREQUAL "0200${machine}" OR NOT ph0 STREQUAL "06000000"
    OR NOT ph1 STREQUAL "01000000")
     message(FATAL_ERROR "${OUT} is not the static executable cbcaot writes for ${XCC_TARGET}: ${head}")
 endif()

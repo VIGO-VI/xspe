@@ -1286,7 +1286,7 @@
         (declare (type (unsigned-byte 32) b))
         (when (/= b 0)
           (setq cb b
-                rt (cond ((= darwin 1) 0)
+                rt (cond ((= darwin 1) (cc-beside "libcbcaot_lib.dylib"))
                          ((and (= a64 1) (= pe-out 1))
                           (let ((w (cc-beside "cbcaot_exe_winarm64.exe")))
                             (declare (type (unsigned-byte 32) w))
@@ -1301,7 +1301,7 @@
       (let ((b (cc-beside "libcbcaot_a64.so")))
         (declare (type (unsigned-byte 32) b))
         (when (/= b 0)
-          (setq cb b rt (if (= darwin 1) 0 (cc-beside "libcbcaot_exe_a64.so"))))))
+          (setq cb b rt (if (= darwin 1) (cc-beside "libcbcaot_lib.dylib") (cc-beside "libcbcaot_exe_a64.so"))))))
     (when (= (st-length cb) 0)
       (msg-lit "xcc: the link of ") (msg-st out) (msg-lit " needs ")
       (if (= a64 1) (msg-lit "cbcaot_a64") (msg-lit "cbcaot"))
@@ -1512,6 +1512,16 @@
       (msg-lit " \"") (msg-st (ag h a)) (msg-byte 34)))
   (msg-byte 10)
   (write-msg))
+
+(defun image-base (native)
+  "the base of the image: --base's, or without one what the host maps in the NATIVE memory mode. Windows keeps the
+   lowest 64 KiB and more, macOS the lowest 4 GiB of an arm64 program (__PAGEZERO) and what dyld, the program and the
+   heaps have above them up to 512 GiB: 1 TiB there"
+  (declare (type (unsigned-byte 32) native))
+  (cond ((or (= native 0) (/= (mn base) #x10000)) (mn base))
+        ((tg-darwin-p (mn tg)) #x10000000000)
+        ((or (= (mn tg) +tg-x86-64-win64+) (= (mn host-os) 3)) #x10000000)
+        (t (mn base))))
 
 (defun link-target-p (tg)
   "is TG a target whose executables the link writes (main.c's cc_link_target): x86-64 (SysV/Win64/Darwin) or AArch64 (AAPCS64/Darwin)"
@@ -2106,14 +2116,14 @@
       (when (or (= (mn want-c) 1) (= (mn want-e) 1) (= (mn want-m) 1)) (return-from run 0))
       (when (= (mn link-mode) 1)
         (when (> nmember 0) (link-select-members npath nmember))
-        (setf (lw tg) (mn tg) (lw base) (if (and (or (= (mn tg) +tg-x86-64-win64+) (= (mn host-os) 3)) (= (mn base) #x10000)) #x10000000 (mn base)))
+        (setf (lw tg) (mn tg) (lw base) (image-base 1))
         (return-from run
           (if (and (= (code) 0) (= (shared-check) 1)
                    (= (cc-link-exec (mn exe-file) (mn link-out) (if (= (tg-x86 (mn tg)) 0) 1 0)) 1))
               0
               1)))
       (when (/= (mn want-code) 0)
-        (setf (lw tg) (mn tg) (lw base) (if (and (= (mn native-memory) 1) (or (= (mn tg) +tg-x86-64-win64+) (= (mn host-os) 3)) (= (mn base) #x10000)) #x10000000 (mn base)))
+        (setf (lw tg) (mn tg) (lw base) (image-base (mn native-memory)))
         (return-from run (code))))
     ;; not what the built-in headers declare: the first unit's
     (let ((k 0))

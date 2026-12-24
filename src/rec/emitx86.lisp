@@ -1949,7 +1949,10 @@
   "compare stored next pc (rax) with PC and emit a skip branch if not equal -> patch pos"
   (declare (type u64 pc) (ignorable pc))
   (rec-host-case
-    :x86-64 ((rec-x86 (rec-form cmp.r/m64.imm32) 0 0 0 pc)
+    :x86-64 ((if (< pc #x80000000)
+                 (rec-x86 (rec-form cmp.r/m64.imm32) 0 0 0 pc)
+                 (progn (rec-x86 (rec-form mov.r64.imm64) 0 1 0 pc)   ; an image above 2^31: rcx is free here
+                        (rec-x86 (rec-form cmp.r/m64.r64) 1 0 0 0)))
              (rec-x86 (rec-form jne.rel32) 0 0 0 0)
              *rec-pos*)
     :i386 (0)))
@@ -1973,6 +1976,18 @@
              *rec-pos*)
     :i386 (0)))
 
+(defun rec-x86-pc-off (from)
+  "rcx = the pc in rax, less the image's address FROM"
+  (declare (type u64 from) (ignorable from))
+  (x86-64-only
+    (if (< from #x80000000)
+        (progn (rec-x86 (rec-form mov.r64.r/m64) 1 0 0 0)
+               (rec-x86 (rec-form sub.r/m64.imm32) 0 1 0 from))
+        ;; an image above 2^31 (macOS): past an imm32
+        (progn (rec-x86 (rec-form mov.r64.imm64) 0 1 0 (wrap 64 (- 0 from)))
+               (rec-x86 (rec-form add.r/m64.r64) 0 1 0 0))))
+  nil)
+
 (defun rec-aot-emit-indirect-link (base ncode table-sym text-sym ctx-arg mem-arg)
   "emit inline dense-table tail-jump on the stored next pc (rax)"
   (declare (type u64 base ncode) (type u32 table-sym text-sym) (type u8 ctx-arg mem-arg)
@@ -1980,8 +1995,7 @@
   (x86-64-only
     (emit-rec-aot-indirect-link ctx-arg mem-arg
       :range-check (progn
-                     (rec-x86 (rec-form mov.r64.r/m64) 1 0 0 0)
-                     (rec-x86 (rec-form sub.r/m64.imm32) 0 1 0 base)
+                     (rec-x86-pc-off base)
                      (rec-x86 (rec-form cmp.r/m64.imm32) 0 1 0 (* 8 ncode))
                      (rec-x86 (rec-form jae.rel32) 0 0 0 0)
                      *rec-pos*)
@@ -2091,8 +2105,14 @@
   "the return address PC into its place in the frame of FRAME bytes the callee will take: [r255 - FRAME]"
   (declare (type u32 frame) (type u64 pc) (ignorable frame pc))
   (x86-64-only
-    (rec-emit-m (rec-form mov.r/m64.imm32) 0 (rec-reg :membase) (rec-aot-sp-reg) 1
-                (- (the (signed-byte 32) frame)) 0 pc))
+    (if (< pc #x80000000)
+        (rec-emit-m (rec-form mov.r/m64.imm32) 0 (rec-reg :membase) (rec-aot-sp-reg) 1
+                    (- (the (signed-byte 32) frame)) 0 pc)
+        ;; an image above 2^31: by halves, as no register is free here
+        (progn (rec-emit-m (rec-form mov.r/m32.imm32) 0 (rec-reg :membase) (rec-aot-sp-reg) 1
+                           (- (the (signed-byte 32) frame)) 0 (ldb (byte 32 0) pc))
+               (rec-emit-m (rec-form mov.r/m32.imm32) 0 (rec-reg :membase) (rec-aot-sp-reg) 1
+                           (- 4 (the (signed-byte 32) frame)) 0 (ash pc -32)))))
   nil)
 
 (defun rec-aot-emit-slot-in (frame)
@@ -2223,8 +2243,7 @@
         (rec-patch-rel32 miss))
       (when (/= ra-hreg 0)
         (rec-x86 (rec-form mov.r64.r/m64) 0 ra-hreg 0 0))
-      (rec-x86 (rec-form mov.r64.r/m64) 1 0 0 0)
-      (rec-x86 (rec-form sub.r/m64.imm32) 0 1 0 base)
+      (rec-x86-pc-off base)
       (rec-x86 (rec-form cmp.r/m64.imm32) 0 1 0 (* 8 ncode))
       (rec-x86 (rec-form jae.rel32) 0 0 0 0)
       (setq oob *rec-pos*)
@@ -2317,8 +2336,7 @@
    it is (kind 10); any other pc (a longjmp) by the stub of kind FAR, which drops the native frames"
   (declare (type u64 fn-lo fn-size) (type u8 far) (ignorable fn-lo fn-size far))
   (x86-64-only
-    (rec-x86 (rec-form mov.r64.r/m64) 1 0 0 0)
-    (rec-x86 (rec-form sub.r/m64.imm32) 0 1 0 (+ fn-lo 8))
+    (rec-x86-pc-off (+ fn-lo 8))
     (rec-x86 (rec-form cmp.r/m64.imm32) 0 1 0 (- fn-size 8))
     (rec-x86 (rec-form jae.rel32) 0 0 0 0)
     (rec-aot-note 0 far)
@@ -2328,8 +2346,7 @@
 (defmacro x86-aot-lookup (base ncode table-sym past odd none)
   "edx = cbc_aot_table's word of the pc in rax; the places of the jumps for a pc that has none into PAST, ODD, NONE"
   `(progn
-     (rec-x86 (rec-form mov.r64.r/m64) 1 0 0 0)
-     (rec-x86 (rec-form sub.r/m64.imm32) 0 1 0 ,base)
+     (rec-x86-pc-off ,base)
      (rec-x86 (rec-form cmp.r/m64.imm32) 0 1 0 (* 8 ,ncode))
      (rec-x86 (rec-form jae.rel32) 0 0 0 0)
      (setq ,past *rec-pos*)

@@ -1,0 +1,53 @@
+commands 23
+left ife (8,16) 00FF00FF
+right ife (56,16) FF0000FF
+commands 2 23
+status 2 1
+frames 2
+draws 2
+skipped 2
+program fail 0
+fs failures 0
+fail flow 0
+left kil (8,16) FF0000FF
+right kil (56,16) 204080FF
+commands 3 23
+status 3 1
+frames 3
+draws 3
+skipped 3
+program fail 0
+fs failures 0
+fail flow 0
+left loop (8,16) BF0000FF
+right loop (56,16) BF0000FF
+commands 4 23
+status 4 1
+frames after brk 4
+draws after brk 4
+skipped after brk 4
+program fail after brk 0
+fs failures after brk 0
+fail flow after brk 0
+left brk (8,16) BF0000FF
+right brk (56,16) BF0000FF
+commands 5 23
+status 5 1
+frames after ret 5
+draws after ret 5
+skipped after ret 5
+program fail after ret 0
+fs failures after ret 0
+fail flow after ret 0
+left ret (8,16) FF0000FF
+right ret (56,16) 00FF00FF
+commands 6 23
+status 6 1
+frames after cal 6
+draws after cal 6
+skipped after cal 6
+program fail after cal 0
+fs failures after cal 0
+fail flow after cal 0
+left cal (8,16) 00FF00FF
+right cal (56,16) FF0000FF

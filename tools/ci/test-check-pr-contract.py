@@ -32,6 +32,10 @@ TEMPLATE_TEXT = TEMPLATE_PATH.read_text(encoding='utf-8')
 def make_valid_body(
     *,
     summary='Add enforceable PR sign-off template and CI contract checker for xspe.',
+    sector_compliance=(
+        'Checked `AGENTS.md`, `docs/design.md`, `docs/direction.md`, and `src/hostisa/README.md`. '
+        'The change obeys every boundary and exclusion rule with no new duplicates.'
+    ),
     verification=(
         '- `cmake --build build --target ctil kit` — exit 0\n'
         '- `python3 tools/ci/affected-tests.py --build build origin/main...HEAD` — 4 affected tests\n'
@@ -61,6 +65,10 @@ def make_valid_body(
         '## Summary',
         '',
         summary,
+        '',
+        '## Sector compliance',
+        '',
+        sector_compliance,
         '',
         '## Verification',
         '',
@@ -185,12 +193,93 @@ def test_cli():
 def main():
     ordered_items = check_pr_contract.parse_template_items(TEMPLATE_TEXT)
     items = dict(ordered_items)
-    if [item_id for item_id, _ in ordered_items] != ['build', 'tests', 'goldens', 'track']:
-        print(f'FAIL template items: expected [build, tests, goldens, track], got {[i for i, _ in ordered_items]}')
+    if [item_id for item_id, _ in ordered_items] != ['sectors', 'build', 'tests', 'goldens', 'track']:
+        print(f'FAIL template items: expected [sectors, build, tests, goldens, track], got {[i for i, _ in ordered_items]}')
         return 1
 
     cases = [
         expect_pass('valid full PR body', make_valid_body()),
+        expect_pass(
+            'valid PR body using CLAUDE.md alias',
+            make_valid_body(
+                sector_compliance=(
+                    'Checked `CLAUDE.md`, `docs/design.md`, `docs/direction.md`, and `src/hostisa/README.md`. '
+                    'The change obeys every boundary and exclusion rule.'
+                )
+            ),
+        ),
+        expect_pass(
+            'valid PR body noting touched dirs have no README.md',
+            make_valid_body(
+                sector_compliance=(
+                    'Checked `AGENTS.md`, `docs/design.md`, and `docs/direction.md`. '
+                    'Touched directories have no README.md; the change follows every rule.'
+                )
+            ),
+        ),
+        expect_fail(
+            'sector compliance empty',
+            make_valid_body(sector_compliance=''),
+            'empty',
+        ),
+        expect_fail(
+            'sector compliance missing policy',
+            make_valid_body(
+                sector_compliance=(
+                    'Checked `docs/design.md`, `docs/direction.md`, and `src/hostisa/README.md`. '
+                    'The change obeys every boundary rule.'
+                )
+            ),
+            'AGENTS.md',
+        ),
+        expect_fail(
+            'sector compliance missing design',
+            make_valid_body(
+                sector_compliance=(
+                    'Checked `AGENTS.md`, `docs/direction.md`, and `src/hostisa/README.md`. '
+                    'The change obeys every boundary rule.'
+                )
+            ),
+            'docs/design.md',
+        ),
+        expect_fail(
+            'sector compliance missing direction',
+            make_valid_body(
+                sector_compliance=(
+                    'Checked `AGENTS.md`, `docs/design.md`, and `src/hostisa/README.md`. '
+                    'The change obeys every boundary rule.'
+                )
+            ),
+            'docs/direction.md',
+        ),
+        expect_fail(
+            'sector compliance root-only README.md rejected',
+            make_valid_body(
+                sector_compliance=(
+                    'Checked `AGENTS.md`, `docs/design.md`, `docs/direction.md`, and `README.md`. '
+                    'The change obeys every boundary rule.'
+                )
+            ),
+            'bare root',
+        ),
+        expect_fail(
+            'sector compliance missing statement',
+            make_valid_body(
+                sector_compliance=(
+                    'AGENTS.md, docs/design.md, docs/direction.md, and src/hostisa/README.md listed here.'
+                )
+            ),
+            'state how the change obeys',
+        ),
+        expect_fail(
+            'unconditional sectors item rejects N/A',
+            make_valid_body(
+                overrides={
+                    'sectors': f'- [x] **[sectors]** {items["sectors"]} — N/A: docs-only change.'
+                }
+            ),
+            'N/A',
+        ),
         expect_pass('valid PR body with CRLF', make_valid_body().replace('\n', '\r\n')),
         expect_pass(
             'valid PR body with justified N/A on conditional items',

@@ -22,13 +22,26 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_TEMPLATE = ROOT / '.github' / 'PULL_REQUEST_TEMPLATE.md'
 
-UNCONDITIONAL_ITEMS = frozenset()
+UNCONDITIONAL_ITEMS = frozenset({'sectors'})
 
 REQUIRED_SECTIONS = (
     'summary',
+    'sector compliance',
     'verification',
     'unverified / skipped',
     'sign-off checklist',
+)
+
+SECTOR_POLICY_RE = re.compile(r'\b(?:AGENTS|CLAUDE)\.md\b')
+SECTOR_DESIGN_RE = re.compile(r'\bdocs/design\.md\b')
+SECTOR_DIRECTION_RE = re.compile(r'\bdocs/direction\.md\b')
+SECTOR_README_RE = re.compile(
+    r'(?:[A-Za-z0-9_.-]+/)+README\.md\b|\bno\s+README\.md\b|\bwithout\s+(?:a\s+)?README\.md\b',
+    re.IGNORECASE,
+)
+SECTOR_COMPLIANCE_RE = re.compile(
+    r'\b(?:obey(?:s|ed)?|comply|complies|compliant|follow(?:s|ed)?|satisf(?:y|ies|ied)|boundary|boundaries|exclusion(?:s)?|rule(?:s)?|unchanged|no\s+new)\b',
+    re.IGNORECASE,
 )
 
 FENCE_OPEN_RE = re.compile(r'^\s*(`{3,}|~{3,})(.*)$')
@@ -296,7 +309,36 @@ def check_pr_body(body_text, template_text):
         elif PLACEHOLDER_ANGLE_RE.search(summary_prose) or PLACEHOLDER_WORD_RE.search(summary_prose):
             failures.append('section "## Summary" still contains template placeholder text')
 
-    # 2. Verification section
+    # 2. Sector compliance section
+    if 'sector compliance' in sections:
+        sector_visible = filter_markdown(sections['sector compliance'], keep_fences=True).strip()
+        sector_prose = _strip_inline_code(filter_markdown(sections['sector compliance'], keep_fences=False))
+        compact = re.sub(r'\s+', '', sector_visible)
+        if not compact:
+            failures.append(
+                'section "## Sector compliance" is empty; name `AGENTS.md`, `docs/design.md`, `docs/direction.md`, '
+                'each touched sector `README.md`, and how the change obeys their rules'
+            )
+        elif _clean_token(sector_visible) in VACUOUS_VALUES or len(compact) < 40:
+            failures.append(
+                'section "## Sector compliance" is too brief; name policy, design, direction, sector READMEs, and '
+                'how the change obeys their boundary, naming and exclusion rules'
+            )
+        elif PLACEHOLDER_ANGLE_RE.search(sector_prose) or PLACEHOLDER_WORD_RE.search(sector_prose):
+            failures.append('section "## Sector compliance" still contains unfilled placeholder text')
+        else:
+            if not SECTOR_POLICY_RE.search(sector_visible):
+                failures.append('section "## Sector compliance" must name `AGENTS.md` or `CLAUDE.md`')
+            if not SECTOR_DESIGN_RE.search(sector_visible):
+                failures.append('section "## Sector compliance" must name `docs/design.md`')
+            if not SECTOR_DIRECTION_RE.search(sector_visible):
+                failures.append('section "## Sector compliance" must name `docs/direction.md`')
+            if not SECTOR_README_RE.search(sector_visible):
+                failures.append('section "## Sector compliance" must name a touched sector `README.md` (not bare root `README.md`) or note that touched directories have no `README.md`')
+            if not SECTOR_COMPLIANCE_RE.search(sector_visible):
+                failures.append('section "## Sector compliance" must state how the change obeys the sector rules')
+
+    # 3. Verification section
     if 'verification' in sections:
         ver_visible = filter_markdown(sections['verification'], keep_fences=True).strip()
         ver_prose = _strip_inline_code(filter_markdown(sections['verification'], keep_fences=False))

@@ -4,6 +4,10 @@
 
 <!-- Describe what changed and why. -->
 
+## Sector compliance
+
+<!-- Name `AGENTS.md` (or `CLAUDE.md`), `docs/design.md`, `docs/direction.md`, each touched sector `README.md`, and how the change obeys their rules. -->
+
 ## Verification
 
 <!--
@@ -20,7 +24,9 @@ Example:
 ## Sign-off checklist
 
 Check every box (`- [x]`) before merge. Enforced by `.github/workflows/pr-contract.yml`.
-If an item does not apply, check it and append `— N/A: <concrete reason>` (never bare `N/A`).
+If an item does not apply, check it and append `— N/A: <concrete reason>` (never bare `N/A`). The `[sectors]` item applies to every PR.
+
+- [ ] **[sectors]** Read `AGENTS.md`, `docs/design.md`, `docs/direction.md`, and every touched sector `README.md`, and recorded how the change obeys their rules in `## Sector compliance`.
 
 - [ ] **[build]** Affected targets build cleanly with no new warnings.
 - [ ] **[tests]** Ran affected tests (`ctest` / `tools/ci` suites) with zero new failures and zero timeouts.

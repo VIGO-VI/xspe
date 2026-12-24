@@ -363,6 +363,18 @@
   (gx-run-lanes "frsq" (grv-kind "frsq"))
   (gx-kind "funpack-unorm8" (grv-kind "funpack-unorm8") 1)
   (gx-kind "fpack-unorm8" (grv-kind "fpack-unorm8") 1)
+  (gx-kind "f2i" (grv-kind "f2i") 1)
+  ;; f2i at i32 boundaries: -2^31, just past -2^31, largest f32 < 2^31, 2^31, overflow, negative saturation
+  (let ((bad 0)
+        (edges '(#x00000000 #x80000000 #x7FC00000 #x7F800001 #x7F800000 #xFF800000
+                 #xCF000000 #xCF000001 #xD0000000 #x4EFFFFFF #x4F000000 #x50000000
+                 #x3F800000 #xBF800000 #x3F7FFFFF #xBF7FFFFF #x3F000000 #xBF000000)))
+    (declare (type u32 bad))
+    (dolist (a edges)
+      (setq bad (+ bad (- 1 (gx-one (grv-kind "f2i") a 0 0 1)))))
+    (host-write-string "f2i edges: differ ")
+    (host-write-udec bad)
+    (host-newline))
   ;; every 16-bit integer over 65535 and 32767 (BC4's and BC5's float outputs)
   (let ((bad 0))
     (declare (type u32 bad))

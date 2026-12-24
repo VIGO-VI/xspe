@@ -27,24 +27,32 @@ if(APPLE)
         set(air_val_live ON)
     endif()
 endif()
-add_test(NAME air_val
-    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} -DCTIL_OPTS=@${xspe_ctil_optdir}/air_val.rsp ${XSPE_CC_ARG}
-        "-DLISP=${XSPE_CORE};${PROJECT_SOURCE_DIR}/src/isel/package.lisp;${XSPE_AIR}" -DGEN=${air_dir}/emit.lisp
-        "-DMODULES=vs=vs_main=vertex;fs=fs_main=fragment;cs=cs_main=kernel;tw=cs_main=kernel"
-        -DTESTSRC=${air_dir}/val_test.m -DOUT=${CMAKE_CURRENT_BINARY_DIR}/airval
-        -DLIVE=${air_val_live} -DRUN_SPECS=OFF "-DRUN_OK=air_val ok"
-        "-DEXPECT=vs=air\\.invariant,fs=air\\.compile\\.framebuffer_fetch_enable"
-        -P ${air_dir}/val.cmake)
-set_tests_properties(air_val PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: ")
-if(air_val_live)
-    set_tests_properties(air_val PROPERTIES RUN_SERIAL TRUE)
-endif()
+# air_val_test(<name> GEN <file> SRC <runner> MODULES <name>=<function>=<type>... OK <text> [SPECS]
+#   [EXPECT <name>=<regex>,...] [REJECT <name>=<regex>...]): val.cmake on the modules of GEN, checked offline
+#   everywhere and on the Metal device where the build has one
+function(air_val_test name)
+    cmake_parse_arguments(PARSE_ARGV 1 t "SPECS" "GEN;SRC;OK;EXPECT" "MODULES;REJECT")
+    if(t_SPECS)
+        set(specs ON)
+    else()
+        set(specs OFF)
+    endif()
+    add_test(NAME ${name}
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} -DCTIL_OPTS=@${xspe_ctil_optdir}/${name}.rsp ${XSPE_CC_ARG}
+            "-DLISP=${XSPE_CORE};${PROJECT_SOURCE_DIR}/src/isel/package.lisp;${XSPE_AIR}" -DGEN=${air_dir}/${t_GEN}
+            "-DMODULES=${t_MODULES}" -DTESTSRC=${air_dir}/${t_SRC} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/${name}
+            -DLIVE=${air_val_live} -DRUN_SPECS=${specs} "-DRUN_OK=${t_OK}" "-DEXPECT=${t_EXPECT}" "-DREJECT=${t_REJECT}"
+            -P ${air_dir}/val.cmake)
+    set_tests_properties(${name} PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: ")
+    if(air_val_live)
+        set_tests_properties(${name} PROPERTIES RUN_SERIAL TRUE)
+    endif()
+endfunction()
 
-if(APPLE)
-    add_test(NAME air_math_strict
-        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} -DCTIL_OPTS=@${xspe_ctil_optdir}/air_math_strict.rsp ${XSPE_CC_ARG}
-            "-DLISP=${XSPE_CORE};${XSPE_AIR}" -DGEN=${air_dir}/math_strict.lisp
-            -DTESTSRC=${air_dir}/math_strict.m -DOUT=${CMAKE_CURRENT_BINARY_DIR}/airmath
-            -P ${air_dir}/math_strict.cmake)
-    set_tests_properties(air_math_strict PROPERTIES RUN_SERIAL TRUE)
-endif()
+air_val_test(air_val GEN emit.lisp SRC val_test.m OK "air_val ok"
+    MODULES vs=vs_main=vertex fs=fs_main=fragment cs=cs_main=kernel tw=cs_main=kernel
+    EXPECT "vs=air\\.invariant,fs=air\\.compile\\.framebuffer_fetch_enable")
+
+# strict IEEE f32 and f16: NaNs, infinities, signed zeros, a*b+c not contracted, denormals, on the device
+air_val_test(air_math_strict GEN math_strict.lisp SRC math_strict.m OK "air_math_strict ok"
+    MODULES strict_f32=k_f32=kernel strict_f16=k_f16=kernel)

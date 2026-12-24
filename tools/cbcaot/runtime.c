@@ -949,6 +949,17 @@ uint64_t CTIL_N(host_aot_word)(uint64_t pc)
 	return w;
 }
 
+/* macOS gives any address space asked for, so a program's first thread has room for calls far deeper than another's */
+uint64_t CTIL_N(host_aot_stack)(uint32_t slot)
+{
+#if defined(__APPLE__)
+	if (slot == 0)
+		return UINT64_C(2) << 30;
+#endif
+	(void)slot;
+	return UINT64_C(256) << 20;
+}
+
 uint64_t CTIL_N(host_aot_map)(uint64_t n)
 {
 #ifdef _WIN32

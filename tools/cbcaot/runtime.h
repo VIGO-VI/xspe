@@ -15,6 +15,8 @@ uint32_t CTIL_N(host_aot_block)(uint64_t pc);
 uint32_t CTIL_N(host_aot_run)(uint32_t off, void *cpu);
 /* N bytes of fresh pages, which the system gives memory when touched -> their address, or 0 */
 uint64_t CTIL_N(host_aot_map)(uint64_t n);
+/* the bytes of the stack of slot SLOT, a multiple of 64 KiB: address space, given memory when touched */
+uint64_t CTIL_N(host_aot_stack)(uint32_t slot);
 /* this host thread's slot, a state of runtime.lisp's, given at its first ask (CBC_AOT_THREADS of them) */
 uint32_t CTIL_N(host_aot_slot)(void);
 /* the instruction word at PC as the object holds it (the image's memory has the ways in over some) */

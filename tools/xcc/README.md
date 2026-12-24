@@ -640,7 +640,9 @@ the runtime starts the process, and `runtime-main.lisp` gives the main
 thread its stack (`r255`), its thread-local block (`r252`, with the
 image's initial values) and its halt, and enters `__xcc_start`. `sys arg`
 and `sys env` read the process's arguments and environment through the
-unix resolute, and `sys exit` ends the run with its status. It is the
+unix resolute, and `sys exit` ends the run with its status. The stack
+is 256 MiB of address space, and 2 GiB for a program's first thread on
+macOS (`host_aot_stack`). All this is the
 runtime's because the runtime already owns each host thread's state (a
 slot): a thread that a host starts and that calls into the image gets its
 stack and its TLS block the same way. xcc's `start.c` stays the bitcode's

@@ -1136,6 +1136,12 @@ uint64_t CTIL_N(host_aot_word)(uint64_t pc)
 	return w;
 }
 
+uint64_t CTIL_N(host_aot_stack)(uint32_t slot)
+{
+	(void)slot;
+	return (uint64_t)256 << 20;
+}
+
 uint64_t CTIL_N(host_aot_map)(uint64_t n)
 {
 	int64_t m = rt_mmap(0, n, L_PROT_READ | L_PROT_WRITE, L_MAP_PRIVATE | L_MAP_ANON, -1, 0);

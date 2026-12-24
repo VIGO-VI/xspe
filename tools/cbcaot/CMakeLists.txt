@@ -51,7 +51,7 @@ foreach(f package regmap)
     list(APPEND cbcaot_lisp ${PROJECT_SOURCE_DIR}/src/rec/${f}.lisp)
 endforeach()
 xspe_rec_auto_regmap(cbcaot_lisp "${cbcaot_gen}" cbc x86)
-foreach(f hosts emit emitx86 vec space gen genx86 block lcode guest place)
+foreach(f hosts emit ../isa/x86/shortwords emitx86 vec space gen genx86 block lcode guest place)
     list(APPEND cbcaot_lisp ${PROJECT_SOURCE_DIR}/src/rec/${f}.lisp)
 endforeach()
 xspe_rec_auto_guest(cbcaot_lisp "${cbcaot_gen}" cbc x86)
@@ -64,6 +64,7 @@ list(APPEND cbcaot_lisp ${PROJECT_SOURCE_DIR}/src/lib/util.lisp ${PROJECT_SOURCE
     ${CMAKE_CURRENT_SOURCE_DIR}/elfso.lisp ${CMAKE_CURRENT_SOURCE_DIR}/machoexe.lisp
     ${CMAKE_CURRENT_SOURCE_DIR}/win64-x86.lisp
     ${PROJECT_SOURCE_DIR}/src/rec/aot.lisp ${CMAKE_CURRENT_SOURCE_DIR}/recolour.lisp
+    ${CMAKE_CURRENT_SOURCE_DIR}/switch.lisp
     ${CMAKE_CURRENT_SOURCE_DIR}/syslin.lisp
     ${CMAKE_CURRENT_SOURCE_DIR}/idiom.lisp ${CMAKE_CURRENT_SOURCE_DIR}/fpreg.lisp
     ${CMAKE_CURRENT_SOURCE_DIR}/winpass.lisp
@@ -93,6 +94,7 @@ list(APPEND cbcaot_a64_lisp ${PROJECT_SOURCE_DIR}/src/lib/util.lisp ${PROJECT_SO
     ${CMAKE_CURRENT_SOURCE_DIR}/dosexe.lisp ${CMAKE_CURRENT_SOURCE_DIR}/dwarf.lisp
     ${CMAKE_CURRENT_SOURCE_DIR}/elfso.lisp ${CMAKE_CURRENT_SOURCE_DIR}/machoexe.lisp
     ${PROJECT_SOURCE_DIR}/src/rec/aot.lisp ${CMAKE_CURRENT_SOURCE_DIR}/recolour.lisp
+    ${CMAKE_CURRENT_SOURCE_DIR}/switch.lisp
     ${CMAKE_CURRENT_SOURCE_DIR}/syslin.lisp
     ${CMAKE_CURRENT_SOURCE_DIR}/idiom.lisp ${CMAKE_CURRENT_SOURCE_DIR}/fpreg.lisp
     ${CMAKE_CURRENT_SOURCE_DIR}/winpass.lisp
@@ -123,6 +125,7 @@ list(APPEND cbcaot_rv64_lisp ${PROJECT_SOURCE_DIR}/src/lib/util.lisp ${PROJECT_S
     ${CMAKE_CURRENT_SOURCE_DIR}/dosexe.lisp ${CMAKE_CURRENT_SOURCE_DIR}/dwarf.lisp
     ${CMAKE_CURRENT_SOURCE_DIR}/elfso.lisp ${CMAKE_CURRENT_SOURCE_DIR}/machoexe.lisp
     ${PROJECT_SOURCE_DIR}/src/rec/aot.lisp ${CMAKE_CURRENT_SOURCE_DIR}/recolour.lisp
+    ${CMAKE_CURRENT_SOURCE_DIR}/switch.lisp
     ${CMAKE_CURRENT_SOURCE_DIR}/syslin.lisp
     ${CMAKE_CURRENT_SOURCE_DIR}/idiom.lisp ${CMAKE_CURRENT_SOURCE_DIR}/fpreg.lisp
     ${CMAKE_CURRENT_SOURCE_DIR}/winpass.lisp

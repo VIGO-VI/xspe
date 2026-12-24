@@ -23,7 +23,8 @@
   (color-img 0 :type u32) (depth-img 0 :type u32)
   (root-sig 0 :type u64) (saved-root-sig 0 :type u64) (sync-gen 1 :type u64) (last-image 0 :type u32)
   (made 0 :type u32) (failed 0 :type u32) (untranslated 0 :type u32)
-  (no-format 0 :type u32) (tex-decoded 0 :type u32)
+  ;; shared refusal record for texture format refusals and decoded formats
+  (refusal (make-texrefusal) :type texrefusal) (tex-decoded 0 :type u32)
   (vp-up 0 :type u32) (vp-off 0 :type u32) (fp-up 0 :type u32) (fp-off 0 :type u32)
   (vb-count 0 :type u32))
 
@@ -37,15 +38,18 @@
   (setf (dgx-clear-serial s) 0 (dgx-draw-serial s) 0 (dgx-pso-dirty s) 1
         (dgx-color-img s) 0 (dgx-depth-img s) 0 (dgx-sync-gen s) 1 (dgx-last-image s) 0
         (dgx-made s) 0 (dgx-failed s) 0 (dgx-untranslated s) 0
-        (dgx-no-format s) 0 (dgx-tex-decoded s) 0
+        (dgx-tex-decoded s) 0
         (dgx-vp-up s) 0 (dgx-vp-off s) 0 (dgx-fp-up s) 0 (dgx-fp-off s) 0
-        (dgx-vb-count s) 0) 0)
+        (dgx-vb-count s) 0)
+  (texrefusal-reset (dgx-refusal s))
+  0)
 
 (defun present-dx12gfx-open-root-sig (p cb-banks tex-units &optional (s *dx12gfx*))
   "Reset texture cache and bind a dedicated VS/PS CBV+SRV+sampler root signature on P -> root-sig handle."
   (declare (type present p) (type u32 cb-banks tex-units) (type dx12gfx s))
   (texcache-reset)
-  (setf (dgx-sync-gen s) 1 (dgx-last-image s) 0)
+  (texrefusal-reset (dgx-refusal s))
+  (setf (dgx-sync-gen s) 1 (dgx-last-image s) 0 (dgx-tex-decoded s) 0)
   (multiple-value-bind (rs saved) (present-dx12-build-gfx-root-sig p cb-banks tex-units)
     (declare (type u64 rs saved))
     (setf (dgx-root-sig s) rs (dgx-saved-root-sig s) saved) rs))
@@ -61,7 +65,7 @@
   (setf (dgx-sync-gen s) (+ (dgx-sync-gen s) 1)))
 
 (defun present-dx12gfx-make-shader (words len)
-  (declare (type (simple-array (unsigned-byte 8) (262144)) words) (type u32 len))
+  (declare (type (simple-array (unsigned-byte 8) (1048576)) words) (type u32 len))
   (let ((h (host-dx12p-shader-make words len)))
     (declare (type u64 h))
     (when (/= h 0) (present-register-shader h len nil)) h))
@@ -89,7 +93,7 @@
 
 (defun present-dx12gfx-dxil-to-payload (bytes len)
   "Copy LEN DXBC/DXIL bytes from BYTES into *PROGS-DISK-PAYLOAD* -> byte length, or 0 if invalid/too large."
-  (declare (type (simple-array (unsigned-byte 8) (262144)) bytes)
+  (declare (type (simple-array (unsigned-byte 8) (1048576)) bytes)
            (type u32 len))
   (when (or (< len 32) (> len (+progs-disk-payload-cap+)))
     (return-from present-dx12gfx-dxil-to-payload 0))
@@ -105,7 +109,7 @@
 
 (defun present-dx12gfx-payload-to-dxil (bytes nbytes)
   "Copy NBYTES of DXBC/DXIL from *PROGS-DISK-PAYLOAD* into BYTES -> byte length, or 0 if invalid."
-  (declare (type (simple-array (unsigned-byte 8) (262144)) bytes)
+  (declare (type (simple-array (unsigned-byte 8) (1048576)) bytes)
            (type u32 nbytes))
   (when (or (< nbytes 32) (> nbytes (+progs-disk-payload-cap+)))
     (return-from present-dx12gfx-payload-to-dxil 0))
@@ -136,7 +140,7 @@
   "Persist *PROGS* slot SLOT metadata and DXBC/DXIL BYTES[0..LEN-1] under (KEY-LO, KEY-HI) -> 1 or 0."
   (declare (type u64 key-lo key-hi)
            (type u32 slot nunits len)
-           (type (simple-array (unsigned-byte 8) (262144)) bytes))
+           (type (simple-array (unsigned-byte 8) (1048576)) bytes))
   (let ((nb (present-dx12gfx-dxil-to-payload bytes len)))
     (declare (type u32 nb))
     (if (= nb 0)
@@ -206,6 +210,23 @@
 (defun present-dx12gfx-wb-read (image x y width height offset texel-bytes plane)
   (declare (type u32 image x y width height offset texel-bytes plane))
   (host-dx12p-read-image-rect image x y width height offset texel-bytes plane))
+
+(defun present-format-why (code use)
+  "why Direct3D 12 has no format for guest format CODE for USE"
+  (declare (type u32 code) (type u8 use))
+  (declare (ignore code use))
+  (host-write-string " has no Direct3D 12 format"))
+
+(defun present-dx12gfx-texture-no-format (ctx code use)
+  "Count a texture of guest format CODE with no Direct3D 12 format for USE, saying each format once."
+  (declare (type dx12gfx ctx) (type u32 code) (type u8 use))
+  (present-texture-no-format (dgx-refusal ctx) code use))
+
+(defun present-dx12gfx-texture-decoded (ctx code)
+  "Count a compressed texture of guest format CODE decoded for Direct3D 12, saying each format once."
+  (declare (type dx12gfx ctx) (type u32 code))
+  (setf (dgx-tex-decoded ctx) (+ (dgx-tex-decoded ctx) 1))
+  (present-texture-decoded (dgx-refusal ctx) code))
 
 (defun present-dx12gfx-tex-dxf (code depth-kind &optional (srgb 0))
   "Resolve host DXGI texture format for CODE with DEPTH-KIND (1=d24s8 2=d32f 3=d32s8 4=d16) and SRGB."
@@ -328,12 +349,12 @@
 
 (defmacro present-dx12gfx-tex-cache-upload (p gva code w h d layers levels layout key pitch size
                                             upload-d host-dxf dim-kind has-st hash-form prep-form on-refuse
-                                            &optional (s 'present:*dx12gfx*))
+                                            &optional (s 'present:*dx12gfx*) (job-gen 0))
   "Look up/evict/recheck texcache entry, upload on miss via PREP-FORM + present-texture-upload -> (values img made)."
   (let ((iv (gensym "I")) (sg (gensym "SG")) (sz (gensym "SZ")))
     `(let* ((,sz ,size)
             (,iv (present:texcache-find ,gva ,code ,w ,h ,d ,levels ,layout ,key ,pitch ,sz))
-            (,sg (present:texcache-sync-gen (present:pr-uploads ,p) (present:dgx-sync-gen ,s) 0)))
+            (,sg (present:texcache-sync-gen (core:wrap 32 (present:pr-frames ,p)) (present:dgx-sync-gen ,s) ,job-gen)))
        (declare (type (unsigned-byte 32) ,iv) (type (unsigned-byte 64) ,sg ,sz))
        (unless (= present:*texcache-evicted* 0)
          (present:present-srvs-drop present:*texcache-evicted*)
@@ -551,7 +572,7 @@
 (defun present-replay-made () (dgx-made *dx12gfx*))
 (defun present-replay-failed () (dgx-failed *dx12gfx*))
 (defun present-replay-untranslated () (dgx-untranslated *dx12gfx*))
-(defun present-replay-no-format () (dgx-no-format *dx12gfx*))
+(defun present-replay-no-format () (texrefusal-count (dgx-refusal *dx12gfx*)))
 (defun present-replay-tex-decoded () (dgx-tex-decoded *dx12gfx*))
 
 (defun present-replay-add-untranslated (n)

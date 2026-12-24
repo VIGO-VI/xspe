@@ -32,7 +32,8 @@
     #:timer-fifo
     ;; the recompiler's hooks (board.lisp): CPU-BLOCK its own, the others the machine's bus's
     #:cpu-block #:cpu-block-say #:fetch-cycles #:fetch-take #:fetch-costs #:fetch-costs-gone #:fetch-follows-p
-    #:fetch-took #:define-access-costs #:access-cycles #:*access-costs* #:code-block-p #:code-line #:code-line-address
+    #:*fetching* #:fetches-idle #:fetch-took #:fetch-refill
+    #:fetch-unit-cycles #:fetch-unit-walk #:fetch-unit-took #:fetch-unit-again #:fetch-unit-at #:define-access-costs #:access-cycles #:access-cycles-in-window #:*access-costs* #:code-block-p #:code-line #:code-line-address
     ;; the recompiler's lines of code (board.lisp)
     #:+code-lines+ #:+code-line-shift+ #:code-mark #:code-store #:code-all-changed #:code-dirty-next #:+code-none+ #:+code-all+
     #:*code-stored*
@@ -45,12 +46,12 @@
     #:cpu-due #:cpu-block-fits #:cpu-block-ran #:cpu-loop-acts-p
     ;; the BIOS's calls (bios.lisp)
     #:cr8 #:cr16 #:cr32 #:cw8 #:cw16 #:cw32 #:s32 #:bios-div #:bios-sqrt #:bios-cpu-set #:bios-bit-unpack
-    #:out-start #:out-put #:out-end #:bios-lz77 #:bios-huffman #:bios-run-length #:bios-unfilter
+    #:out-start #:out-put #:bios-lz77 #:bios-huffman #:bios-run-length #:bios-unfilter
     #:*bios-src-end* #:*bios-dst-end*
     ;; the BIOS's interrupt entry, its waits' frames, IntrWait's check, and the machine's hooks for them (bios.lisp)
     #:*bios-calls* #:*bios-unknown* #:*bios-unknown-last* #:*bios-irqs* #:+bios-left-irq+ #:+bios-left-irq-return+
     #:+bios-left-swi+ #:bios-handler-slot #:bios-irq-r0 #:bios-irq-return-at #:bios-swi-return-at #:bios-flags-at
     #:bios-left #:bios-irq-enter #:bios-irq-return #:bios-wait-enter #:bios-wait-return #:intr-check
     ;; what the machine's entry gives runmain.lisp
-    #:*opt-hashes* #:*opt-state-hash* #:board-power-on #:board-load #:board-load-say #:board-boot
+    #:*opt-hashes* #:*opt-state-hash* #:board-power-on #:board-load #:board-load-say #:board-boot #:board-loaded
     #:board-keys-update #:board-frame-hash #:board-say-summary #:board-state-hash))

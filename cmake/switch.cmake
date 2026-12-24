@@ -39,12 +39,10 @@
 # Lisp, <build>/gen/build.lisp: the build as a model,
 #
 #   (defmodel build :family build :role :build :machine :ps1 :cpu :r3000a :mode :hle
-#     :host "Linux 6.18.60 clang 22.1.8" :features (:hle :interp :mips-bus))
+#     :os :unix :features (:hle :interp :mips-bus))
 #
 # with the machine's main CPU model where its machine.cmake names one
-# (XSPE_MACHINE_CPU) and the host's system and C compiler with their versions,
-# which a window's title says (src/run/machine.lisp),
-# whose features are the switches that are on, read at transpile time with
+# (XSPE_MACHINE_CPU), whose features are the switches that are on, read at transpile time with
 # build-has, build-case and build-value (src/core/model.lisp). A switch puts
 # code in the build or keeps it out; what a run does with it is the run's
 # (threads-host: a run picks host threads or, with --deterministic, the
@@ -133,9 +131,10 @@ xspe_switch(boot-direct VAR XSPE_BOOT_DIRECT
     DOC "with devices: the run starts where a boot ROM the machine does not run leaves its payload (its place, registers, clocks)")
 # The machine's recompiler on the CPU host: XSPE_MACHINE_REC in its machine.cmake names the guests whose
 # recompiler runs its CPU, and each one with a register map onto this host (src/rec/<guest><host>m.lisp, docs/rec.md)
-# is a pair of it (cmake/recpairs.cmake). A machine with such a pair runs it by default, but on a host that says its
-# recompiler is only for a build that asks (REC_ON_REQUEST, src/isa/<host>/cpuhost.cmake); one with none interprets,
-# and is refused the switch off.
+# is a pair of it (cmake/recpairs.cmake). A machine with such a pair runs it by default, but where its machine.cmake
+# says why it is only for a build that asks (XSPE_MACHINE_REC_ON_REQUEST_<host>, a reason: the measurement in which the
+# interpreter was the faster one, or that there is none yet); one with no pair interprets, and is refused the switch off.
+# A machine that has a recompiler and leaves it out of a mode says why in XSPE_MACHINE_NO_REC_WHY.
 include(${CMAKE_CURRENT_LIST_DIR}/recpairs.cmake)
 foreach(guest ${XSPE_MACHINE_REC})
     if(NOT guest IN_LIST XSPE_GUESTS
@@ -146,7 +145,7 @@ foreach(guest ${XSPE_MACHINE_REC})
 endforeach()
 xspe_rec_pairs(XSPE_MACHINE_REC_PAIRS ${CMAKE_CURRENT_LIST_DIR}/../src/rec ${XSPE_HOST} "${XSPE_MACHINE_CPU}"
     ${XSPE_MACHINE_REC})
-if(XSPE_MACHINE_REC_PAIRS AND NOT XSPE_CPU_HOST_REC_ON_REQUEST_${XSPE_HOST})
+if(XSPE_MACHINE_REC_PAIRS AND NOT XSPE_MACHINE_REC_ON_REQUEST_${XSPE_HOST})
     set(xspe_interp_default OFF)
 else()
     set(xspe_interp_default ON)
@@ -157,14 +156,28 @@ xspe_switch(interp VAR XSPE_MACHINE_INTERP DEFAULT ${xspe_interp_default}
 if(DEFINED CACHE{XSPE_PPC_ELFV2})
     message(FATAL_ERROR "XSPE_PPC_ELFV2 is not given: the compiler's -mabi= says it (now: ${xspe_ppc_elfv2})")
 endif()
+if(XSPE_PLATFORM STREQUAL "lv2")
+    # the kit's own files alone are compiled for the PS3 (cmake/lv2plat.cmake, -mabi=elfv2): cpuhost.cmake asked the
+    # compiler without these flags
+    set(xspe_ppc_elfv2 ON)
+endif()
 set(XSPE_PPC_ELFV2 ${xspe_ppc_elfv2})
 xspe_switch(ppc-elfv2 VAR XSPE_PPC_ELFV2
     DOC "the PowerPC64 host's code follows version 2 of the ELF ABI: no function descriptors (src/core/abi.lisp, ppc64-elfv2)")
+if(XSPE_PLATFORM STREQUAL "lv2")
+    set(xspe_rec_small_default ON)
+else()
+    set(xspe_rec_small_default OFF)
+endif()
+xspe_switch(rec-small VAR XSPE_REC_SMALL DEFAULT ${xspe_rec_small_default}
+    DOC "the recompiler's tables and code region for a host that gives its memory whole (LV2: cmake/lv2mem.cmake; src/rec/hosts.lisp)")
 if(NOT XSPE_MACHINE_INTERP AND NOT XSPE_MACHINE_REC_PAIRS)
     if(XSPE_MACHINE_REC)
         string(REPLACE ";" " " xspe_rec_names "${XSPE_MACHINE_REC}")
         string(CONCAT xspe_rec_why "none of its recompiled guests (${xspe_rec_names}) has a register map onto it for "
             "its CPU (${XSPE_MACHINE_CPU}), src/rec/<guest>${XSPE_HOST}m.lisp and cmake/recpairs.cmake")
+    elseif(XSPE_MACHINE_NO_REC_WHY)
+        set(xspe_rec_why "${XSPE_MACHINE_NO_REC_WHY}")
     else()
         set(xspe_rec_why "its machine.cmake names no guest with a recompiler (XSPE_MACHINE_REC)")
     endif()
@@ -177,6 +190,8 @@ xspe_switch(mips-bus VAR XSPE_MIPS_BUS
     DOC "the MIPS models' loads, stores and fetches go through the machine's memory map (src/isa/mips/bus.lisp)")
 xspe_switch(a32-bus VAR XSPE_A32_BUS
     DOC "AArch32's loads, stores and fetches go through the machine's memory map (src/isa/arm/a32/bus.lisp)")
+xspe_switch(a32-cycles VAR XSPE_A32_CYCLES HLE OFF MLE OFF LLE OFF
+    DOC "AArch32's internal cycles and its branches' two more fetches are counted (src/isa/arm/a32/cycles.lisp)")
 xspe_switch(m68k-bus VAR XSPE_M68K_BUS
     DOC "the 680x0's reads, writes, fetches and interrupt acknowledges go through the machine's memory map (src/isa/m68k/bus.lisp)")
 xspe_switch(i386-bus VAR XSPE_I386_BUS
@@ -903,14 +918,20 @@ xspe_switch(pt-sparse VAR XSPE_PT_SPARSE HLE ON MLE OFF LLE OFF
     DOC "page tables (src/core/pt.lisp) in the sparse form: an index by u32 on a fixed arena, no permission checks, no faults but a recoverable format's; off, the fine form: each level walked, each permission checked")
 xspe_switch(voodoo VAR XSPE_VOODOO_GPU
     DOC "the N64 RDP's drawing goes to a 3dfx Voodoo2 (src/present/vdgfx.lisp, src/sys/n64/rdppair.lisp; the card, or the reference without one): the Voodoo in the build as a GPU host")
-if("rdp" IN_LIST XSPE_GUESTS AND XSPE_GPU MATCHES "^(amdgpu|adreno)$"
-   AND NOT XSPE_VOODOO_GPU AND NOT XSPE_MODE STREQUAL "lle")
-    set(xspe_rdp_grv_default ON)
+# the RDP's triangles on a card are close to the RDP's picture and not the same (the head of src/sys/n64/rdpgrv.lisp): hle's
+# choice alone, by the rule above. An i915 draws so only when it is asked to
+if("rdp" IN_LIST XSPE_GUESTS AND XSPE_GPU_DRAWS_GRV AND NOT XSPE_VOODOO_GPU AND NOT XSPE_GPU STREQUAL "i915")
+    set(xspe_rdp_grv_hle ON)
 else()
-    set(xspe_rdp_grv_default OFF)
+    set(xspe_rdp_grv_hle OFF)
 endif()
-xspe_switch(rdp-grv VAR XSPE_RDP_GRV DEFAULT ${xspe_rdp_grv_default}
-    DOC "the N64 RDP's drawing goes through the host-neutral core:grv presenter (src/sys/n64/rdpgrv.lisp)")
+xspe_switch(rdp-grv VAR XSPE_RDP_GRV HLE ${xspe_rdp_grv_hle} MLE OFF LLE OFF
+    DOC "the N64 RDP's drawing goes through the host-neutral core:grv presenter (src/sys/n64/rdpgrv.lisp), an approximation; off, the RDP's own drawing, by its rules")
+if(XSPE_RDP_GRV AND NOT XSPE_GPU_DRAWS_GRV)
+    message(FATAL_ERROR "XSPE_RDP_GRV=ON (${XSPE_SWITCH_FROM_rdp-grv}): with XSPE_GPU=${XSPE_GPU} no GPU draws the RDP's "
+        "triangles from grv graphs; amdgpu, adreno and an i915 of generation 9 do (XSPE_GPU_DRAWS_GRV, src/files.cmake). "
+        "Without it the RDP's own rasteriser draws")
+endif()
 # the GPU host (XSPE_GPU, src/files.cmake) as a switch, so that a description tells the builds apart
 # at build time; set from XSPE_GPU only
 if(DEFINED CACHE{XSPE_GPU_VOODOO})
@@ -1125,7 +1146,7 @@ elseif(XSPE_GPU STREQUAL "mtl" OR APPLE)
 elseif(XSPE_PLATFORM STREQUAL "win32")
     set(xspe_window_auto =win_gdi,none)
 elseif(XSPE_PLATFORM STREQUAL "lv2")
-    set(xspe_window_auto =lv2_gcm,none)
+    set(xspe_window_auto =lv2_rsx,none)
 elseif(WIN32)
     if(XSPE_GPU STREQUAL "dx12")
         set(xspe_window_auto =win_raw,sdl3,none)
@@ -1173,8 +1194,7 @@ xspe_host_option(XSPE_WINDOW_HOST auto
     "android_ndk|android+app|the app's ANativeWindow: a picture locked in the window's own buffer, VK_KHR_android_surface (window/winand.c)"
     "android_kms|android>=21+root|the display through atomic KMS, SurfaceFlinger stopped: dumb buffers as pictures and scanout buffers, non-blocking commits, the flip event read in the pump (window/winkms.c)"
     "android_fbdev|android+root|the display's framebuffer, /dev/graphics/fb0, mapped, two pages panned (window/winkms.c)"
-    "lv2_gcm|lv2|the PS3's TV through the firmware's cellGcmSys: pictures in memory, scaled into the display buffers of the RSX (window/winlv2.c, window/lv2gcm.c)"
-    "lv2_rsx|lv2|the PS3's TV through LV2's sys_rsx calls alone, no firmware module for the RSX (window/winlv2.c, window/lv2rsx.c)"
+    "lv2_rsx|lv2|the PS3's TV through LV2's sys_rsx calls and the RSX's own commands, no firmware module for the RSX: pictures in memory, scaled by the RSX (window/winlv2.c, window/lv2rsx.c)"
     "none|unix,dos,android,win32,lv2|no window system: offscreen (--headless, --shot, --dump-frames), or the platform's direct display (MS-DOS: VESA)"
     "sdl|=sdl3|SDL's window: the newest SDL there is"
     "x11|=x11_raw,x11_xcb,x11_xlib|an X11 window: our own wire protocol, else XCB, else Xlib"
@@ -1334,9 +1354,9 @@ elseif(xspe_x11xcb_win)
     set(xspe_input_auto =x11_xinput,x11_core,none)
 elseif(XSPE_WINDOW_HOST_IS STREQUAL "win_raw")
     if(xspe_host_native)
-        set(xspe_input_auto =rawinput_xinput,rawinput_xinput_dll,rawinput,none)
+        set(xspe_input_auto =sdl3,rawinput_xinput,rawinput_xinput_dll,rawinput,none)
     else()
-        set(xspe_input_auto =rawinput_xinput_dll,rawinput_xinput,rawinput,none)
+        set(xspe_input_auto =sdl3,rawinput_xinput_dll,rawinput_xinput,rawinput,none)
     endif()
 elseif(XSPE_WINDOW_HOST_IS STREQUAL "win_gdi")
     set(xspe_input_auto =winmm,none)
@@ -1732,6 +1752,13 @@ else()
     set(xspe_mem_regions 0xFFFF)
 endif()
 string(REPLACE "0x" "#x" xspe_mem_regions_lisp ${xspe_mem_regions})
+# :code-size, the bytes of the recompiler's code region where the host has to share out its memory (src/rec/hosts.lisp)
+set(xspe_code_size_lisp)
+if(XSPE_PLATFORM STREQUAL "lv2")
+    include(${CMAKE_CURRENT_LIST_DIR}/lv2mem.cmake)
+    math(EXPR xspe_code_size_lisp "${xspe_lv2_code_mib} * 1048576")
+    set(xspe_code_size_lisp " :code-size ${xspe_code_size_lisp}")
+endif()
 # :net-sockets, the number of sockets of the network state (src/lib/net.lisp): the machine's, from its
 # machine.cmake (XSPE_MACHINE_NET_SOCKETS), else 32
 if(NOT XSPE_MACHINE_NET_SOCKETS)
@@ -1866,6 +1893,18 @@ if(xspe_host_os_version)
 else()
     set(xspe_host_words "${CMAKE_SYSTEM_NAME} ${xspe_host_cc} ${CMAKE_C_COMPILER_VERSION}")
 endif()
+# in a file of its own, loaded with the run interface (src/run/files.cmake): a kept plan search is named by all that
+# ctil read before it (docs/ctil.md), and no plan depends on a kernel's or a compiler's version
+set(XSPE_HOST_WORDS_LISP ${XSPE_GEN_DIR}/hostwords.lisp)
+file(CONFIGURE OUTPUT ${XSPE_HOST_WORDS_LISP} @ONLY CONTENT [[;;;; hostwords.lisp - the host in a window's title (cmake/switch.cmake). GENERATED.
+(in-package :core)
+(defmodel host-words :role :facts :words "@xspe_host_words@")
+]])
+# the plan set of the build's kit, beside it: none, until cmake/planset.cmake, which a check of the files alone does not
+# read (tools/ci/check-machines.py), says which
+if(NOT EXISTS ${XSPE_GEN_DIR}/planset.lisp)
+    file(WRITE ${XSPE_GEN_DIR}/planset.lisp "(in-package :core)\n(defmodel plan-set :role :facts :name nil)\n")
+endif()
 # the A64 system counter's frequency (CNTFRQ_EL0 and the rate of CNTPCT_EL0, src/isa/arm/a64/sys.lisp): a machine
 # whose counter is not the Switch's 19.2 MHz sets XSPE_A64_CNTFRQ in its machine.cmake (sys/ounce: 31.25 MHz), the
 # build model's :a64-cntfrq
@@ -1957,7 +1996,7 @@ string(CONCAT xspe_build_text
     "\n(in-package :core)\n\n"
     "(defmodel build :family build :role :build :machine :${xspe_machine_id}${xspe_cpu_lisp} :mode :${XSPE_MODE} :modes (${xspe_modes_lisp})\n"
     "  :rec (${xspe_rec_lisp}) :rec-host :${XSPE_HOST}\n"
-    "  :host \"${xspe_host_words}\" :host-map ${xspe_host_map_lisp} :mem-size ${xspe_mem_size} :mem-regions ${xspe_mem_regions_lisp}\n"
+    "  :host-map ${xspe_host_map_lisp} :mem-size ${xspe_mem_size} :mem-regions ${xspe_mem_regions_lisp}${xspe_code_size_lisp}\n"
     "  :net-sockets ${XSPE_MACHINE_NET_SOCKETS} :display-fourcc ${xspe_display_fourcc}\n"
     "  :abi ${xspe_abi_lisp} :stack-ram ${xspe_stack_ram_lisp}\n"
     "  :platform :${xspe_platform_lisp} :os :${xspe_os_lisp} :input-host :${XSPE_INPUT_HOST_IS} :hid-paths (${xspe_hid_paths_lisp})\n"
@@ -1975,8 +2014,11 @@ if(NOT xspe_switches_reported)
         set(xspe_cpu_is "recompiled by ${xspe_cpu_pairs}")
     elseif(NOT XSPE_MACHINE_REC_PAIRS)
         set(xspe_cpu_is "interpreted: no recompiler onto ${XSPE_HOST}")
-    elseif(XSPE_CPU_HOST_REC_ON_REQUEST_${XSPE_HOST})
-        set(xspe_cpu_is "interpreted: ${xspe_cpu_pairs} only with -DXSPE_MACHINE_INTERP=OFF, as ${XSPE_CPU_HOST_REC_ON_REQUEST_${XSPE_HOST}}")
+        if(XSPE_MACHINE_NO_REC_WHY)
+            string(APPEND xspe_cpu_is ", for ${XSPE_MACHINE_NO_REC_WHY}")
+        endif()
+    elseif(XSPE_MACHINE_REC_ON_REQUEST_${XSPE_HOST})
+        set(xspe_cpu_is "interpreted: ${xspe_cpu_pairs} only with -DXSPE_MACHINE_INTERP=OFF: ${XSPE_MACHINE_REC_ON_REQUEST_${XSPE_HOST}}")
     else()
         set(xspe_cpu_is "interpreted: ${xspe_cpu_pairs} left out")
     endif()

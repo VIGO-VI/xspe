@@ -26,7 +26,8 @@ uint64_t CTIL_N(host_clock_real)(void)
 	return CTIL_N(host_clock)() + 1;
 }
 '''
-ROW = {'src/hostisa/x.lisp': ('gpu',)}
+ROW = {'src/hostisa/x.lisp': {'not': ('gpu',)}}
+BESIDE = {'src/hostisa/x.lisp': {'beside': ('unix',), 'off': 'LISP'}}
 TREE = {'src/hostisa/x.lisp': LAYER, 'tools/ctil/resolute/gpu/gpu.c': GPU_C, 'tools/ctil/resolute/unix/unix.c': UNIX_C}
 
 
@@ -41,16 +42,36 @@ def said(files, replaces):
 
 def main():
     both = 'uint64_t CTIL_N(host_clock)(void)\n{\n\treturn 0;\n}\n'
+    off = '#ifndef LISP\n' + '#if X\n' + both + '#endif\n#endif\n'
+    guarded = '#ifndef CTIL_HOST_BODY_HOST_CLOCK\nuint64_t CTIL_N(host_clock)(void)\n{\n\treturn 0;\n}\n#endif\n'
+    wrong_guard = '#ifndef CTIL_HOST_BODY_HOST_OTHER\nuint64_t CTIL_N(host_clock)(void)\n{\n\treturn 0;\n}\n#endif\n'
+    if_layer = LAYER + '(defhost-if "HOST-FLAG" () 0)\n'
+    flag_c = 'int CTIL_N(host_flag)(void)\n{\n\treturn 0;\n}\n'
     cases = (
         # name, files changed, rows, what each line said must have
         ('clean: declared, called or in a comment is no definition', {}, ROW, ()),
+        ('clean: guarded standalone fallback matching CTIL_HOST_BODY_<NAME>',
+         {'tools/ctil/resolute/unix/unix.c': UNIX_C + guarded}, ROW, ()),
+        ('wrong guard name still refused',
+         {'tools/ctil/resolute/unix/unix.c': UNIX_C + wrong_guard}, ROW,
+         ('unix/unix.c:8: host_clock is answered by src/hostisa/x.lisp',)),
+        ('defhost-if and unguarded C refused',
+         {'src/hostisa/x.lisp': if_layer, 'tools/ctil/resolute/unix/unix.c': UNIX_C + flag_c}, ROW,
+         ('unix/unix.c:7: host_flag is answered by src/hostisa/x.lisp',)),
         ('a body by name and C', {'tools/ctil/resolute/unix/unix.c': UNIX_C + both}, ROW,
          ('unix/unix.c:7: host_clock is answered by src/hostisa/x.lisp',)),
         ('a body by the rule and C', {'tools/ctil/resolute/dos/dos.c': GPU_C}, ROW, ('dos/dos.c:1: host_gpu_open',)),
-        ('the replaced resolute is not beside it', {}, {'src/hostisa/x.lisp': ()}, ('gpu/gpu.c:1: host_gpu_open',)),
+        ('the replaced resolute is not beside it', {}, {'src/hostisa/x.lisp': {'not': ()}}, ('gpu/gpu.c:1: host_gpu_open',)),
+        ('another system has the function in C', {'tools/ctil/resolute/dos/dos.c': both}, BESIDE, ()),
+        ('its own has it too', {'tools/ctil/resolute/unix/unix.c': UNIX_C + both}, BESIDE, ('unix/unix.c:7: host_clock',)),
+        ('left out by the macro', {'tools/ctil/resolute/unix/unix.c': UNIX_C + off}, BESIDE, ()),
+        ('left in by the macro', {'tools/ctil/resolute/unix/unix.c': UNIX_C + off.replace('ifndef', 'ifdef')}, BESIDE,
+         ('unix/unix.c:9: host_clock',)),
+        ('the other side of an #else', {'tools/ctil/resolute/unix/unix.c': UNIX_C + '#ifdef LISP\n#if X\n#endif\n#else\n'
+                                        + both + '#endif\n'}, BESIDE, ()),
         ('a layer with no row', {}, {}, ('src/hostisa/x.lisp: a host layer with no row',)),
-        ('a row with no layer', {}, {**ROW, 'src/hostisa/y.lisp': ()}, ('names src/hostisa/y.lisp',)),
-        ('a row with no resolute', {}, {'src/hostisa/x.lisp': ('gpu', 'gone')}, ('no tools/ctil/resolute/gone',)),
+        ('a row with no layer', {}, {**ROW, 'src/hostisa/y.lisp': {'not': ()}}, ('names src/hostisa/y.lisp',)),
+        ('a row with no resolute', {}, {'src/hostisa/x.lisp': {'not': ('gpu', 'gone')}}, ('no tools/ctil/resolute/gone',)),
     )
     fails = 0
     for name, files, rows, wanted in cases:

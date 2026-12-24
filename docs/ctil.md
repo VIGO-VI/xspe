@@ -157,21 +157,34 @@ A search's result follows from what ctil read before it, and from ctil
 itself. `digest.c` notes each input in order: the bytes of each file loaded,
 the path and the bytes of each file opened for reading, the path of a probed
 file and whether it is there, each setting the Lisp reads (`%setting`,
-ctil's `--set`). Not the
+ctil's `--set`), once however often it is read. Not where a plan set is
+(`plan-set`: [isel.md](isel.md#plan-sets)), and not the
 path of a file loaded: the same bytes from another file are the same input.
 
-* `(%input-digest NAME)` is SHA-256 of ctil's own binary (`/proc/self/exe`,
-  else the path it was started by: an error when it can read neither), the
-  notes so far and NAME, as 64 hex digits. Two evaluations that read the
-  same things before they ask give the same digest.
-* The binary counts without the paths of the prelude and of the symbols'
-  file, the only bytes in it that say where it was built (`paths.c` holds
-  them in a field of a fixed length, and their bytes are inputs as loads). So
-  two trees built from the same sources with the same compiler and flags are
-  the same ctil, and a cache serves both; `eval_digest` checks it with
-  `ctil_moved`, the same ctil with those files elsewhere. Debug information
-  holds paths too: a build with it (`RelWithDebInfo`, `Debug`) shares with
-  the trees of its own folders alone.
+* `(%input-digest NAME)` is SHA-256 of ctil's identity, the notes so far and
+  NAME, as 64 hex digits. Two evaluations that read the same things before
+  they ask give the same digest.
+* The identity is that of ctil's sources (`cmake/ctilid.cmake`): its C, the
+  Lisp it loads first, its engines' Lisp and the containers' bounds a flag
+  gives. One commit has one identity on every machine, so a search that one
+  machine did serves the others. The compiler, its flags and the build CPU's
+  cost model (which picks how an engine's loop runs) are not in it: they
+  change the time of a result and not the result. A build that makes no
+  identity (`tools/gui`) has the binary's digest in its place. `eval_digest`
+  checks it with another build of the same sources.
+* `(%ctil-build)` names the build that runs: the first digits of the
+  binary's own digest, the system and the processor. An entry of
+  the search cache ends with a line of it for each build that found it. One
+  in 20 of the entries that another build wrote is searched again, once by
+  each build, and held to what it finds; another plan is an error that names
+  the file and both builds ([isel.md](isel.md#the-search-cache)).
+* The run cache keeps the binary's digest in its key: ctil's own tests run
+  through it, and a ctil that a compiler made wrong must not be given the
+  results of a right one. The binary counts without the paths of the prelude
+  and of the symbols' file, the only bytes in it that say where it was built
+  (`paths.c` holds them in a field of a fixed length). Debug information
+  holds paths too: a build with it (`RelWithDebInfo`, `Debug`) shares its
+  runs with the trees of its own folders alone.
 * `(%form-digest NAME TAG)` is `%input-digest` of one tag: of each file
   loaded with a tagged form (`(%form-tag TAG OWNED...)`, which core's
   `REGISTER-INSN` gives each instruction with its function), only the forms
@@ -767,6 +780,11 @@ it is. ctil's planner (`lw_independent`, `lower.c`) maps it onto the host:
   narrowing: [Integers: exact, or trap](#integers-exact-or-trap)) keeps a lanes loop scalar;
   `-Rpass-missed=loop-vectorize` names it. Bound the values with their types (a per-worker
   row of 2^k elements indexed by `(+ (* 2^k (par-worker)) i)`), and the loop vectorises.
+* `(declare (independent :lanes))` keeps the loop from the workers and the GPU, whatever its body costs: the short inner
+  part of a loop that runs often.
+* What the body wants modulo 2^32 (`(wrap 32 ...)`) is computed in `uint32_t` there, a shift by a count below 32 too, where
+  the ordinary C computes the low half of a `uint64_t`. The value is the same. A C compiler does not always narrow the
+  arithmetic back, and on a host whose vectors have no lanes of 64 bits (VMX) it then takes each vector apart.
 * `(par-worker)` is the number of the worker that runs the iteration, 0 to
   `+par-workers-max+` - 1 (32): the index of the state each worker keeps of its own. Two
   iterations on one worker run one after the other. It is 0 outside a loop.
@@ -789,7 +807,7 @@ it is. ctil's planner (`lw_independent`, `lower.c`) maps it onto the host:
   ...`). Of the CPU alone that is the split: one thread below the count where the workers' start pays,
   the workers from it.
 
-Tests: `lower_indep`, `lower_indep_c`, `reject_indepset`, `reject_indepexit`, `lower_passplan` (an
+Tests: `lower_indep`, `lower_indep_c`, `lower_narrow`, `lower_narrow_c`, `reject_indepset`, `reject_indepexit`, `lower_passplan` (an
 envelope against the pick of every count), `isel_gpudispatch`.
 
 ### Recognised loops
@@ -998,8 +1016,16 @@ form:
   are bound in their order, then its text goes into the buffer. An argument that cannot
   print stays in place.
 * A run is in one body only: a form that is not an output form ends the run.
+* **Execution character set** (`-DXSPE_KIT_CHARSET=ebcdic`, `resolute/common/charset.h`):
+  guest memory and Lisp integer character codes remain ASCII/UTF-8, while generated C
+  literals (`kit.c`) may use IBM-1047 EBCDIC (either via `-fexec-charset=IBM1047` on an
+  ASCII host or on a native EBCDIC host such as s390/z/OS). `%text-byte`, and `%text-code`
+  for a byte on its own, lower through `CTIL_EXEC_BYTE`, `%text-fresh` uses `(uint8_t)'\n'`,
+  and resolutes translate only at boundaries whose character sets differ (zero overhead when
+  kit and host share an encoding, whether native UTF-8, UTF-16, MS-DOS code pages or
+  native EBCDIC).
 
-Tests: `lower_text`, `lower_text_ecl`.
+Tests: `lower_text`, `lower_text_ecl`, `lower_text_ebcdic`, `lower_ebcdic`.
 
 ### The C prefix
 
@@ -1037,11 +1063,18 @@ kit alone loads, after the description and before its main.
 `(defhost-bodies (starts of names) :signed -1 :unsigned 0)` one answer for a
 whole interface. ctil compiles such a function as any other of the description,
 so the C compiler sees through it, and so does each walk of ctil's that stops
-at a host function. `src/hostisa/gpu/none.lisp` answers the presenter's API in
-a kit with no driver behind it (`XSPE_WITH_VULKAN=OFF`, `XSPE_WITH_METAL=OFF`).
-What loads the description without a layer (the tests, a plan search) keeps the
-`DEFHOST`'s own body. A body and a C function in one kit are refused by
-`tools/ci/check-hosts.py`; neither, by the C compiler, at the function's name.
+at a host function. `src/hostisa/gpu/none.lisp` answers the presenter's API in a kit with no
+driver behind it (`XSPE_WITH_VULKAN=OFF`, `XSPE_WITH_METAL=OFF`), and the
+platform/GPU body layers (`src/hostisa/platform/{unix,win,dos,lv2}body.lisp`,
+`src/hostisa/gpu/{vk,dx12}body.lisp`) fold trivial constants and no-ops and
+declare state shared with C resolutes once in Lisp via `(define-host-var sym
+"c_name" :tls ... :volatile ...)`. With `--emit-host-h FILE`, ctil emits the
+matching C struct layouts, `extern` declarations (`CTIL_HAVE_HOST_VAR_*`),
+and `CTIL_HOST_BODY_*` guards so both sides read the same storage directly
+without crossing a C getter boundary. What loads the description without a
+layer (the tests, a plan search) keeps the `DEFHOST`'s own body. A body and
+an unguarded C function in one kit are refused by `tools/ci/check-hosts.py`;
+neither, by the C compiler, at the function's name.
 
 The resolutes, each described in the comment at the top of its header:
 
@@ -1063,5 +1096,5 @@ The resolutes, each described in the comment at the top of its header:
 | `hsa` | an AMD GPU through ROCm's HSA runtime (`src/isa/rdna/host.lisp`) |
 | `d3dkmt` | shared Windows `gdi32.dll` `D3DKMT*` WDDM thunks, adapter queries, and escape transport (`src/hostisa/d3dkmt/wddm.lisp`) |
 | `d3dkmt_nv` | NVIDIA Windows D3DKMT escapes and RM channels on top of `d3dkmt` (`src/hostisa/d3dkmt/nv.lisp`) |
-| `nvrm` | Linux `/dev/nvidia*` RM ioctls, QMD v2.01/v2.03/v3.00 and the SASS compute channel (`src/hostisa/nvrm/linux.lisp`) |
+| `nvrm` | Linux `/dev/nvidia*` RM ioctls, QMD v2.01/v2.03/v3.00, the SASS compute channel and its 3D class (`src/hostisa/nvrm/linux.lisp`) |
 | `pica` | a PICA200 through the 3DS's GSP (`src/isa/pica/host.lisp`); on unix every call answers that there is none |

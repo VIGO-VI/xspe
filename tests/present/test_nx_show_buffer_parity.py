@@ -79,6 +79,11 @@ class TestNxShowBufferParity(unittest.TestCase):
                         f"{pkg_path.name} exports rtcache-find-for-cpu while {path.name} has 1-arg present-frame-end",
                     )
 
+    def test_nvidia_frame_end_takes_the_image(self) -> None:
+        # core exports RTCACHE-FIND-FOR-CPU and :present uses core, so the macro's call is there whatever the packages export
+        text = (PRESENT_DIR / "nvframe.lisp").read_text(encoding="utf-8")
+        self.assertRegex(text, r"\(defun\s+present-frame-end\s+\(p image\)")
+
 
 if __name__ == "__main__":
     unittest.main()

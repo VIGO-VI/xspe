@@ -83,6 +83,23 @@ process.
 Lisp files in their order, the kit's C sources and the ctil command. You
 can compare that output with a real `cmake` configure.
 
+
+## Every menu has every row
+
+One list of rows serves every system: PC, console, telephone, and MS-DOS when its
+turn comes. A row that a system cannot do is there all the same, in its place, and
+grey. It can be reached and read; the line under it says why it is grey ("Needs a
+compiler, which this system has not"), and a press on it changes nothing. No row
+is left out, and no system has a list of its own.
+
+In the Lisp menu a row names what it needs (`:needs can-build`, `src/lists.lisp`),
+and `src/system.lisp` alone says which systems have it. Three tests hold the rule:
+`gui_panels` makes each list, dialog and machine's page on each system, holds its rows
+and their order against the first system's, and prints how many are grey;
+`gui_panels_same` wants the text cases of the C menu (`tests/xmb.txt`) from the Lisp
+menu, word for word; `gui_options_same` wants the options that `mopts.c` reads
+(`tests/mopts.txt`).
+
 ## On MS-DOS
 
 `xmb` runs on MS-DOS with its own back end, `dosfe.c` (`xplat.h`), for a
@@ -216,7 +233,9 @@ built: `sdlfe.c` (SDL 3), `dosfe.c` (MS-DOS, see [On MS-DOS](#on-ms-dos))
 or `nofe.c` (no screen). The command line and
 `--shot`'s presses are in `xargs.c`. The drawing and the input are in
 `xmb.c`, and a part of its logic is in Lisp (see
-[The Lisp UI](#the-lisp-ui)). Its choices go in `xmb.cfg`.
+[The Lisp UI](#the-lisp-ui)). Its choices go in `xmb.cfg`. They are written
+whole into `xmb.cfg.new`, which then takes its name, so a full disk or a
+crash leaves the old file. When that fails, the menu and Messages say why.
 
 ### The start
 
@@ -284,8 +303,14 @@ console's panel:
 
 The disks are kept as the options of the run
 (`opt.<machine>.<mode>.--hdX` or `.--hdX-rw`). A mark to commit is
-`commit.<machine>.<mode>.hdX`. The next run gives `--commit hdX` after
-IMAGE, and the mark goes. The kit takes one NAME after `--commit`, so
+`commit.<machine>.<mode>.hdX=<bytes> <seconds> <image>`, for that file alone, by
+its size and the time of its last change. The next run gives
+`--commit hdX` after IMAGE, and the mark goes. When the disk has another image by
+then, or another file is under the image's name, however it came to that, the disk's
+row says so, nothing is committed and the mark goes too. A disk with both keys has the image of
+`.--hdX-rw`, in its row, for its mark and for the run; the other key is taken out of the settings, and Messages says
+so. The mark goes out of the file before the run; when the file cannot be written, nothing is committed and the mark
+stays. The kit takes one NAME after `--commit`, so
 two marked disks take two runs. A commit cannot be undone: the dialog
 says so.
 
@@ -431,7 +456,7 @@ file:
 - `--log` reads a file as a build's output, with its progress.
 - `--size 390x800` shows the phone layout.
 - With `--shot`, the configuration file is read only when `--conf FILE`
-  names it, and it is never written. A test gives its own file, for example
+  names it, and written only with `--save`. A test gives its own file, for example
   with `gpu.ps1=voodoo` or `opt.nx.mle.--keys=PATH`.
 
 Its screens and dialogs are `--screen games|consoles|console|build|log|settings`,

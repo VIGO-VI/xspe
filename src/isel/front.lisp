@@ -734,33 +734,35 @@
                                (push (list* :refused target "a value of state the pair does not name") out)
                                (return-from guest-effects (guest-effects-fail "a value of state the pair does not name")))
                            (push (cons target (funcall mmodel view)) out)))))))))
-      (setq out (append (remove-if #'consp out :key #'car) (guest-join-writes isa (remove-if-not #'consp out :key #'car))))
-      (when (and (not *guest-effects-each*) (rf-targets-alias-p out *field-widths*))
-        (when *sx-alias-fail* (setf (car *sx-alias-fail*) t))
-        (return-from guest-effects (guest-effects-fail "two writes to register file slots that may alias")))
-      (when call-info
-        (let ((fn (core:call-name call-info))
-              (arg-writes nil))
-          (loop for param in (core:call-params call-info)
-                for arg in (cddr call-form)
-                for k from 0
-                for bits = (third param)
-                do (let ((view (funcall mmodel
-                                        (guest-state-view isa `(wrap ,bits ,arg) :slots sl :files fl :fpr-compat fpr-compat))))
-                     (when (guest-unnamed-state-p view sl fl)
+      (let* ((non-w (remove-if #'consp out :key #'car))
+             (raw-w (remove-if-not #'consp out :key #'car))
+             (joined-w (guest-join-writes isa raw-w))
+             (alt-out (and (not (eq joined-w raw-w)) (null call-info)
+                           (> (host-join-xfer-cost (or host *isel-host*)) 0)
+                           (append non-w (mapcar (lambda (w) (cons (car w) (core:simplify-bit-slice (cdr w) #'uwidth)))
+                                                 raw-w)))))
+        (setq out (append non-w joined-w))
+        (when (and (not *guest-effects-each*) (rf-targets-alias-p out *field-widths*))
+          (when *sx-alias-fail* (setf (car *sx-alias-fail*) t))
+          (return-from guest-effects (guest-effects-fail "two writes to register file slots that may alias")))
+        (when call-info
+          (let ((fn (core:call-name call-info)) (arg-writes nil))
+            (loop for param in (core:call-params call-info) for arg in (cddr call-form) for k from 0
+                  for bits = (third param)
+                  for view = (funcall mmodel (guest-state-view isa `(wrap ,bits ,arg) :slots sl :files fl :fpr-compat fpr-compat))
+                  do (when (guest-unnamed-state-p view sl fl)
                        (return-from guest-effects (guest-effects-fail "a call argument of state the pair does not name")))
-                     (push (cons (list :call-arg fn k bits) view) arg-writes)))
-          (setq out (append (nreverse arg-writes)
-                            (list (cons (list :call fn)
-                                        (list :call fn (core:call-c-name call-info)
-                                              (core:call-result-bits call-info)
-                                              (core:call-side-effects-summary call-info))))
-                            out))))
-      ;; the host's own conditions where it leaves the instruction to the interpreter (x86: a quotient
-      ;; IDIV cannot hold)
-      (when (and trap host (host-entry host :trap-extend nil))
-        (setq trap (cons (car trap) (funcall (host-entry host :trap-extend) (cdr trap) out))))
-      (values (if trap (cons trap out) out) (nreverse guards))))
+                     (push (cons (list :call-arg fn k bits) view) arg-writes))
+            (setq out (append (nreverse arg-writes)
+                              (list (cons (list :call fn)
+                                          (list :call fn (core:call-c-name call-info)
+                                                (core:call-result-bits call-info)
+                                                (core:call-side-effects-summary call-info))))
+                              out))))
+        (when (and trap host (host-entry host :trap-extend nil))
+          (setq trap (cons (car trap) (funcall (host-entry host :trap-extend) (cdr trap) out))))
+        (values (if trap (cons trap out) out) (nreverse guards)
+                (and alt-out (if trap (cons trap alt-out) alt-out))))))
 
   ;; ---- control summaries (step 9's gap G5) ----------------------------------------
   ;; What an instruction does to the control, read from its body as its writes
@@ -1161,14 +1163,6 @@
                     (reduce #'+ split :key (lambda (a) (third (find (car a) (insn-fields insn) :key #'first)))))))
       (and fields (<= bits +front-split-bits+) fields)))
 
-  (defun front-target-leaf (target)
-    "leaf expression reading TARGET's own value, or nil"
-    (case (car target)
-      (:gpr (list :reg (second target)))
-      (:rf target)
-      (:slot (list :slot (second target)))
-      (t nil)))
-
   (defun front-small-split-field (insn assume split effects alias-fail depth)
     "a tested 2-bit non-flag/non-mode/non-register field of INSN to split on when EFFECTS
      failed on aliasing :rf targets (depth < 1) or has a non-NPC write unchanged under a
@@ -1192,7 +1186,7 @@
                         (some (lambda (e)
                                 (let* ((leaf (and (not (and (consp (car e)) (eq (caar e) :slot)
                                                             (eq (second (car e)) 'npc)))
-                                                  (front-target-leaf (car e))))
+                                                  (target-old-leaf (car e))))
                                        (g (and leaf (static-unchanged leaf (cdr e)))))
                                   (and g (not (eq g t)) (mentions-p g (list f)))))
                               effects))
@@ -1204,9 +1198,8 @@
      SEARCH-VARIANTS, driven entirely from ISA's declarations; with SEEDS, an
      instruction its slots leave out is planned under them (above). A test
      of small fields that chooses how many times the instruction stores
-     (A64's ST1-ST4 of multiple structures: a store for each lane, their
-     count by size) makes the store :UNKNOWN (symexec.lisp,
-     *SX-COUNT-TESTS*): the instruction is then planned at each value of
+     (A64's ST1-ST4 of multiple structures by size, a VU's SQ by DEST) is
+     named by symexec (*SX-COUNT-TESTS*): the instruction is then planned at each value of
      those fields (FRONT-SPLIT-FIELDS), each value a variant whose guards
      are (= field value), and a value whose effects the front takes none of
      (an encoding that raises) is no variant: the interpreter runs it. COMBINE:
@@ -1233,14 +1226,14 @@
                            ;; ASSUME's effects (:fail for none), a variant when no other had them. SPLIT ((field .
                            ;; value) ...): the fields the variant is planned at one value each, its guards
                            ;; (FRONT-SPLIT-FIELDS: a test of them chooses how many times it stores)
-                           (multiple-value-bind (effects static-guards seed-guards tests alias-fail)
+                           (multiple-value-bind (effects static-guards seed-guards alt-effects tests alias-fail)
                                (let ((keys (list :host host :slots sl :files fl :extra-readers extra-readers
                                                  :drop-flags drop-flags :fpr-compat fpr-compat :carried cval))
                                      (at (append split assume))
                                      (*sx-count-tests* (list nil))
                                      (*sx-alias-fail* (list nil)))
-                                 (multiple-value-bind (e st) (apply #'guest-effects isa insn at keys)
-                                   (multiple-value-bind (e st sg)
+                                 (multiple-value-bind (e st alt) (apply #'guest-effects isa insn at keys)
+                                   (multiple-value-bind (e st sg alt)
                                        (cond ((and (eq e :fail) seeds)
                                               (apply #'guest-seeded-effects isa insn at seeds keys))
                                              ;; a seed's slot the pair holds (the SPU's FPSCR, its moves native): an
@@ -1248,10 +1241,10 @@
                                              ((and seeds (listp e) (seeds-read-p e seeds))
                                               (multiple-value-bind (se sst sg)
                                                   (apply #'guest-seeded-effects isa insn at seeds keys)
-                                                (if (eq se :fail) (values e st nil) (values se sst sg))))
-                                             (t (values e st nil)))
-                                     (values e st sg (car *sx-count-tests*) (car *sx-alias-fail*)))))
-                             (let* ((more (and (eq effects :fail) (front-split-fields insn tests assume split)))
+                                                (if (eq se :fail) (values e st nil alt) (values se sst sg nil))))
+                                             (t (values e st nil alt)))
+                                     (values e st sg alt (car *sx-count-tests*) (car *sx-alias-fail*)))))
+                             (let* ((more (front-split-fields insn tests assume split))
                                     (small (and (null more)
                                                 (front-small-split-field insn assume split effects alias-fail depth))))
                                (cond
@@ -1312,7 +1305,8 @@
                                                                             (guest-guards insn #'writes a)
                                                                             s)))))))))
                                         (push (cons key gfn) seen)
-                                        (push (list full effects gfn seed-guards) out))))
+                                        (push (if alt-effects (list full effects gfn seed-guards alt-effects)
+                                                  (list full effects gfn seed-guards)) out))))
                                   effects))))))
                   (let ((tried (copy-list singles)))
                     (dolist (assume singles)
@@ -1451,29 +1445,25 @@
   ;; digest.c): a test or a build that read the same takes them from there; a change to any input is
   ;; another digest, and the search runs whole.
 
+  (defmacro stoke-count-name (what)
+    "WHAT, and where STOKE may run what the count of its chains follows from"
+    `(if (and (fboundp 'isel-superopt-enabled-p) (funcall 'isel-superopt-enabled-p))
+         (passplan-count-name ,what "STKC-SEARCH" "isel-stoke-chains")
+         ,what))
+
   (defun search-cache-file (what)
     "the file of WHAT's search in the build's search cache, after what ctil read so far; nil when the
      build keeps none (XSPE_SEARCH_CACHE=OFF)"
     (let ((dir (%setting "search-cache")))
-      (and dir (string/= dir "") (format nil "~A/~A.lisp" dir (%input-digest what)))))
+      (and dir (string/= dir "") (format nil "~A/~A.lisp" dir (%input-digest (stoke-count-name what))))))
 
   (defun pair-search (what search &key (cache-file nil cache-file-p))
     "SEARCH called for WHAT's plans, stopped past *PAIR-SEARCH-LIMIT* seconds (GUEST-SEARCH checks it);
      the plans the build's search cache holds for this search when it has them (SEARCH-CACHE-FILE, or
      CACHE-FILE when computed ahead), and kept there when not: refused when their printed form does
      not read back the same"
-    (let* ((file (if cache-file-p cache-file (search-cache-file what)))
-           (kept (and file (%cache-read file))))
-      (if kept
-          (search-cache-plans kept)
-          (let ((plans (let ((*pair-search* (list what (get-internal-real-time)))) (funcall search))))
-            (when file
-              (let ((text (search-cache-text plans)))
-                (unless (same-plans-p (search-cache-plans text) plans)
-                  (error "isel: the ~A plans do not read back as they print: the search cache cannot keep them"
-                         what))
-                (%cache-write file text)))
-            plans))))
+    (kept-search what (if cache-file-p cache-file (search-cache-file what))
+                 (lambda () (let ((*pair-search* (list what (get-internal-real-time)))) (funcall search)))))
 
   (defparameter *auto-pair-default-limit* 900
     "the clock's stop of each instruction of an auto pair that declares none (autopair.lisp,
@@ -1779,7 +1769,7 @@
           (verify-guest-wide-variant isa host name variant samples limb-width limbs stride
                                      :slots slots :files files :extra-readers extra-readers
                                      :addr-slots addr-slots))))
-    (let ((sl (or slots (guest-slots isa)))
+    (let ((sl (or slots (guest-slots isa :exclude (loop for f in (core::find-regs isa nil) when (eq (core::rf-role f) :lane) collect (core::rf-name f)))))
           (fl (if files files (guest-files isa))))
       (destructuring-bind (cost guards writes assume) variant
         (declare (ignore cost))

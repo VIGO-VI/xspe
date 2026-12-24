@@ -124,9 +124,14 @@
                             (others (loop for a in args for k in okinds for idx from 0
                                           when (and (eq k :i64) (not (eql idx tidx))) collect a))
                             (r (funcall new-var 'u8)))
-                       (funcall emit `(setq ,r (rec-dest ,want ,rwin
-                                                         ,(or (first others) 255)
-                                                         ,(or (second others) 255))))
+                       (funcall emit
+                                (if (and (null tidx) (consp op) (eq (car op) :cc) (= (length okinds) 2))
+                                    `(setq ,r (rec-scalar-cc-dest ,want
+                                                                  ,(or (first others) 255)
+                                                                  ,(or (second others) 255)))
+                                    `(setq ,r (rec-dest ,want ,rwin
+                                                        ,(or (first others) 255)
+                                                        ,(or (second others) 255)))))
                        (funcall emit (if tidx
                                          (funcall emit-form-fn tile r args t)
                                          (funcall emit-form-fn tile r args)))
@@ -385,6 +390,25 @@
                                   v)))))))
         (walk plan kind))))
 
+  (defun word0-slot-leaf-p (x)
+    "is X a narrow state slot held in VMX/SPU word 0 (bits 96..127): (ash (:slot S) 96)?"
+    (and (consp x) (eq (car x) 'ash) (eql (third x) 96)
+         (consp (second x)) (eq (car (second x)) :slot) (symbolp (second (second x)))))
+
+  (defun word0-slot-write-p (target plan)
+    "does writing PLAN to TARGET store a vector register's word 0 (:word) into a narrow state slot?"
+    (and (consp target) (eq (car target) :slot) (symbolp (second target)) (integerp (third target))
+         (<= (third target) 32)
+         (consp plan) (eq (car plan) :op) (eq (second plan) :word) (consp (fifth plan))))
+
+  (defun write-effective (w)
+    "when W is a word-0 narrow slot write on a vector host, unwrap (:op :word ...) to its inner :v128 plan;
+     otherwise return W unchanged. Returns (values effective-write kind)"
+    (let ((target (car w)) (plan (cdr w)))
+      (if (and (> +rec-nvscratch+ 0) (word0-slot-write-p target plan))
+          (values (cons target (fifth plan)) :v128)
+          (values w (plan-kind target plan)))))
+
   (defun plan-slots (plan &optional (kind :i64) (v128-p t))
     "the state slot names a plan (a value of KIND) reads at :v128 (V128-P true) or non-:v128 (V128-P nil)"
     (let ((memo (make-hash-table :test 'eq)))
@@ -392,9 +416,11 @@
                  (cond ((or (null p) (eq (car p) :call)) nil)
                        ((eq (car p) :leaf)
                         (let ((x (second p)))
-                          (when (and (if v128-p (eq k :v128) (not (eq k :v128)))
-                                     (consp x) (eq (car x) :slot) (symbolp (second x)))
-                            (list (second x)))))
+                          (cond ((and v128-p (eq k :v128) (word0-slot-leaf-p x))
+                                 (list (second (second x))))
+                                ((and (if v128-p (eq k :v128) (not (eq k :v128)))
+                                      (consp x) (eq (car x) :slot) (symbolp (second x)))
+                                 (list (second x))))))
                        (t (let ((hit (assoc k (gethash p memo))))
                             (if hit
                                 (cdr hit)
@@ -405,6 +431,54 @@
                                   (push (cons k v) (gethash p memo))
                                   v)))))))
         (walk plan kind))))
+
+  (defun plan-word0-slots (plan &optional (kind :i64))
+    "the narrow state slot names a plan reads as word-0 vector leaves (ash (:slot S) 96)"
+    (let ((memo (make-hash-table :test 'eq)))
+      (labels ((walk (p k)
+                 (cond ((or (null p) (eq (car p) :call)) nil)
+                       ((eq (car p) :leaf)
+                        (when (and (eq k :v128) (word0-slot-leaf-p (second p)))
+                          (list (second (second (second p))))))
+                       (t (let ((hit (assoc k (gethash p memo))))
+                            (if hit
+                                (cdr hit)
+                                (let ((v (if (eq (car p) :static)
+                                             (remove-duplicates (append (walk (third p) k) (walk (fourth p) k)))
+                                             (remove-duplicates
+                                              (loop for c in (cddddr p) for ck in (fourth p) append (walk c ck))))))
+                                  (push (cons k v) (gethash p memo))
+                                  v)))))))
+        (walk plan kind))))
+
+  (defun plan-vconst-leaves (plan &optional (kind :i64) (seen (make-hash-table :test 'eq)))
+    "non-memory 128-bit constant leaf expressions in PLAN (walking each shared DAG node once)"
+    (let ((out nil))
+      (labels ((walk (p k)
+                 (cond ((or (null p) (eq (car p) :call)) nil)
+                       ((eq (car p) :leaf)
+                        (when (and (eq k :v128) (pool-leaf-p p :v128) (not (mem-leaf-p p))
+                                   (not (word0-slot-leaf-p (second p))))
+                          (push (second p) out)))
+                       ((member k (gethash p seen)) nil)
+                       (t (push k (gethash p seen))
+                          (if (eq (car p) :static)
+                              (progn (walk (third p) k) (walk (fourth p) k))
+                              (loop for c in (cddddr p) for ck in (fourth p) do (walk c ck)))))))
+        (walk plan kind)
+        (nreverse out))))
+
+  (defun plan-vconst-counts (leaves)
+    "group constant leaf expressions LEAVES into ((expr . count) ...) in first-seen order,
+     normalising integer constants to 128 bits and clamping each count to 255"
+    (let ((out nil))
+      (dolist (x leaves)
+        (let* ((k (if (integerp x) (wrap 128 x) x))
+               (e (assoc k out :test #'equal)))
+          (if e
+              (when (< (cdr e) 255) (incf (cdr e)))
+              (push (cons k 1) out))))
+      (nreverse out)))
 
   (defun v128-state-slot-base (slot)
     "if SLOT (or a limb NAME-0 / NAME-1 of one) refers to a 128-bit state slot of *PROVE-ISA*,
@@ -541,8 +615,9 @@
         (setq held 1 need (max need 1)))
       (dolist (w (append (remove :store main :key #'caar)
                          (remove-if-not (lambda (w) (eq (caar w) :store)) main)))
-        (multiple-value-bind (n h) (plan-temps (cdr w) (plan-kind (car w) (cdr w)) class)
-          (setq need (max need (+ held n)) held (+ held h))))
+        (multiple-value-bind (ew kind) (write-effective w)
+          (multiple-value-bind (n h) (plan-temps (cdr ew) kind class)
+            (setq need (max need (+ held n)) held (+ held h)))))
       ;; the others' results stay taken (a temporary is dead at the
       ;; instruction's end only)
       (dolist (w then need)
@@ -583,13 +658,13 @@
       (t nil)))
 
   (defun writes-slot-reads (writes)
-    "the state slots WRITES' plans read ((:slot name) anywhere in them), each once"
-    (let ((out nil))
+    "the state slots WRITES' plans read ((:slot name) anywhere in them), each once; a shared piece is walked once"
+    (let ((out nil) (seen (make-hash-table :test 'eq)))
       (labels ((walk (x)
-                 (cond ((atom x))
+                 (cond ((or (atom x) (gethash x seen)))
                        ((and (eq (car x) :slot) (consp (cdr x)) (symbolp (second x)) (null (cddr x)))
                         (pushnew (second x) out))
-                       (t (walk (car x)) (walk (cdr x))))))
+                       (t (setf (gethash x seen) t) (walk (car x)) (walk (cdr x))))))
         (dolist (w writes) (walk (cdr w))))
       (nreverse out)))
 
@@ -687,20 +762,24 @@
                    "count an occurrence of KK -> is it the last (its reader frees the register)?"
                    (let ((rem (1- (gethash kk left 0))))
                      (setf (gethash kk left) rem)
-                     (when (or (> isel::*walk-static* 0)
-                               ;; a form that has not run yet got it from an operand before this one
-                               (and (= rem 0) (some (lambda (f) (member kk (car f) :test #'eql)) frames)))
+                     (when (> isel::*walk-static* 0)
                        (setf (gethash kk kept) t))
-                     (prog1 (and (= rem 0) (not (gethash kk kept)))
-                       (when frames (push kk (car (first frames))))))))
+                     (let ((outer (and (= rem 0) (not (gethash kk kept))
+                                       ;; an enclosing form still needs KK from an earlier operand:
+                                       ;; defer freeing KK until that outermost enclosing form finishes
+                                       (find-if (lambda (f) (member kk (first f) :test #'eql)) frames :from-end t))))
+                       (when outer (incf (second outer)))
+                       (prog1 (and (= rem 0) (not (gethash kk kept)) (null outer))
+                         (when frames (push kk (first (first frames)))))))))
           (isel::walk-shared
            writes kind-of
            (lambda (p kind first args)
              ;; -> the registers of CLASS this value's reader frees after it
-             (let ((kk (kkey kind p)))
+             (let* ((kk (kkey kind p))
+                    ;; the form has run: nothing holds its operands for it any more
+                    (popped (and first (not (eq first :static)) (not (eq (car p) :leaf)) (pop frames)))
+                    (deferred (if popped (second popped) 0)))
                (setq most live)
-               ;; the form has run: nothing holds its operands for it any more
-               (when (and first (not (eq first :static)) (not (eq (car p) :leaf))) (pop frames))
                (prog1
                 (cond ((eq first :static)
                        ;; its register is a branch's: freed by its reader only if either's would be
@@ -725,10 +804,11 @@
                          (take (+ 1 extra))
                          (decf live (+ extra (reduce #'+ (remove nil args))))
                          (if (gethash kk shared) (if (last-p kk) 1 0) 1))))
+                (when (> deferred 0) (decf live deferred))
                 (when *shared-temps-trace* (push most (car *shared-temps-trace*))))))
            nil
            ;; a form's operands are read when it runs: what they gave it is held till then
-           (lambda (p kind) (declare (ignore p kind)) (push (list nil) frames)))
+           (lambda (p kind) (declare (ignore p kind)) (push (list nil 0) frames)))
           peak))))
 
   (defun count-bump (counts key)
@@ -839,16 +919,20 @@
     (when *variant-share-base-memo*
       (multiple-value-bind (hit found) (gethash writes *variant-share-base-memo*)
         (when found (return-from variant-share-base hit))))
-    (let* ((pwrites (writes-pool-operands writes))
-           (kinds (mapcar (lambda (w) (cons (car w) (plan-kind (car w) (cdr w)))) pwrites))
+    (let* ((raw-pwrites (writes-pool-operands writes))
+           (pwrites (mapcar (lambda (w) (nth-value 0 (write-effective w))) raw-pwrites))
+           (kinds (mapcar (lambda (w)
+                            (multiple-value-bind (ew kind) (write-effective w)
+                              (cons (car ew) kind)))
+                          raw-pwrites))
            (uses (path-uses pwrites (lambda (target) (cdr (assoc target kinds :test #'equal))))))
       (let ((result
               (and (some (lambda (e) (> (cdr e) 1)) uses)
                    ;; a write left out under a static test (PLAN-SAME): what it computes is not always there
-                   (notany (lambda (w)
-                             (and (not (eq (car (car w)) :store))
+                   (notany (lambda (w ew)
+                             (and (eq w ew) (not (eq (car (car w)) :store))
                                   (let ((same (plan-same (cdr w) (car w)))) (and same (not (eq same t))))))
-                           pwrites)
+                           raw-pwrites pwrites)
                    (notany (lambda (w) (> (plan-count (cdr w) (lambda (p kind)
                                                                 (declare (ignore kind))
                                                                 (and (eq (car p) :op) (implicit-result-p (second p)))))
@@ -891,6 +975,35 @@
            (<= (getf (cdr share) :temps) +rec-nscratch+) (<= (getf (cdr share) :vtemps) +rec-nvscratch+)
            (<= (getf (cdr share) :values) +rec-pool-insn+) (<= (getf (cdr share) :loads) +rec-pool-insn-loads+)
            share)))
+
+  (defun writes-op-count (writes &optional once)
+    "the host operations of WRITES' plans on the longest path through their static choices: as trees, or with
+     ONCE each repeated subplan counted where it is first computed alone. A choice met again on another path
+     counts there what it did on the first: walked anew for each path to it, nested choices double the work"
+    (let ((ids (isel::plan-id-table (mapcar #'cdr writes))) (memo (make-hash-table :test 'eql))
+          (seen (make-hash-table :test 'eql)) (trail nil))
+      (labels ((undo (mark) (loop until (eq trail mark) do (remhash (pop trail) seen)))
+               (size (p)
+                 (cond ((or (null p) (member (car p) '(:leaf :call))) 0)
+                       (once (let ((id (gethash p ids)))
+                               (cond ((gethash id seen) 0)
+                                     ((eq (car p) :static)
+                                      (let ((n (or (gethash id memo)
+                                                   (let* ((mark trail) (a (size (third p))) (b (progn (undo mark) (size (fourth p)))))
+                                                     (undo mark)
+                                                     (setf (gethash id memo) (max a b))))))
+                                        (setf (gethash id seen) t)
+                                        (push id trail)
+                                        n))
+                                     (t (setf (gethash id seen) t)
+                                        (push id trail)
+                                        (1+ (loop for c in (cddddr p) sum (size c)))))))
+                       ((gethash (gethash p ids) memo))
+                       (t (setf (gethash (gethash p ids) memo)
+                                (if (eq (car p) :static)
+                                    (max (size (third p)) (size (fourth p)))
+                                    (1+ (loop for c in (cddddr p) sum (size c)))))))))
+        (loop for w in writes sum (size (cdr w))))))
 
   ;; ---- the spill (vec.lisp's spill area) ----------------------------------------------------------
 
@@ -1323,14 +1436,26 @@
                  (spans (make-array nkeys :initial-element nil))
                  (spikes (make-array nkeys :initial-element nil)))
             (labels ((take (n) (incf live n) (setq most (max most live)))
-                     (last-p-in (kk lht kht)
+                     (record-span (kidx at nv)
+                       (let ((prev (svref spans kidx)))
+                         (if (and prev (= (caar prev) at))
+                             (setf (cdr (car prev)) nv)
+                             (push (cons at nv) (svref spans kidx)))))
+                     (last-p-in (kk lht kht &optional delta-idx)
                        (let ((rem (1- (gethash kk lht 0))))
                          (setf (gethash kk lht) rem)
-                         (when (or (> isel::*walk-static* 0)
-                                   (and (= rem 0) (some (lambda (f) (member kk (car f) :test #'eql)) frames)))
+                         (when (> isel::*walk-static* 0)
                            (setf (gethash kk kht) t))
-                         (prog1 (and (= rem 0) (not (gethash kk kht)))
-                           (when frames (push kk (car (first frames)))))))
+                         (let ((outer (and (= rem 0) (not (gethash kk kht))
+                                           ;; an enclosing form still needs KK from an earlier operand:
+                                           ;; defer freeing KK until that outermost enclosing form finishes
+                                           (find-if (lambda (f) (member kk (first f) :test #'eql)) frames :from-end t))))
+                           (when outer
+                             (if delta-idx
+                                 (push delta-idx (third outer))
+                                 (incf (second outer))))
+                           (prog1 (and (= rem 0) (not (gethash kk kht)) (null outer))
+                             (when frames (push kk (first (first frames))))))))
                      (merge-drets (args)
                        (let ((acc nil))
                          (dolist (a args acc)
@@ -1341,10 +1466,12 @@
               (isel::walk-shared
                writes kind-of
                (lambda (p kind first args)
-                 (let ((kk (plan-kkey kind (gethash p ids)))
-                       (cur-step step))
+                 (let* ((kk (plan-kkey kind (gethash p ids)))
+                        (cur-step step)
+                        (popped (and first (not (eq first :static)) (not (eq (car p) :leaf)) (pop frames)))
+                        (deferred-base (if popped (second popped) 0))
+                        (deferred-deltas (and popped (third popped))))
                    (setq most live)
-                   (when (and first (not (eq first :static)) (not (eq (car p) :leaf))) (pop frames))
                    (let ((ret-uall 0) (drets nil))
                      (cond
                        ((eq first :static)
@@ -1375,7 +1502,7 @@
                               (let* ((idx (car e)) (old (svref dlive idx)) (nv (- old (cdr e))))
                                 (unless (= nv old)
                                   (setf (svref dlive idx) nv)
-                                  (push (cons (1+ cur-step) nv) (svref spans idx)))))))
+                                  (record-span idx (1+ cur-step) nv))))))
                         (setq ret-uall 0))
                        ((mem-leaf-p p)
                         (setq ret-uall 0))
@@ -1390,10 +1517,10 @@
                                 (let* ((old (svref dlive idx)) (nv (- old 1)))
                                   (push (cons cur-step (- old 1)) (svref spikes idx))
                                   (setf (svref dlive idx) nv)
-                                  (push (cons (1+ cur-step) nv) (svref spans idx))
-                                  (let ((rk (if (last-p-in kk left kept) 1 0)))
+                                  (record-span idx (1+ cur-step) nv)
+                                  (let ((rk (if (last-p-in kk left kept idx) 1 0)))
                                     (unless (= rk 1) (push (cons idx (- rk 1)) drets))))
-                                (let ((rk (if (last-p-in kk left kept) 1 0)))
+                                (let ((rk (if (last-p-in kk left kept idx) 1 0)))
                                   (unless (= rk 1) (push (cons idx (- rk 1)) drets)))))))
                        (t
                         (let* ((idx (gethash kk key-idx))
@@ -1414,20 +1541,25 @@
                                     (push (cons cur-step (- (svref dlive idx) (+ 1 extra))) (svref spikes idx))
                                     (let ((hit (assoc idx next-deltas :test #'eql)))
                                       (if hit (decf (cdr hit) 1) (push (cons idx -1) next-deltas)))
-                                    (let ((rk (if (last-p-in kk left kept) 1 0)))
+                                    (let ((rk (if (last-p-in kk left kept idx) 1 0)))
                                       (unless (= rk 1) (push (cons idx (- rk 1)) drets))))
-                                  (let ((rk (if (last-p-in kk left kept) 1 0)))
+                                  (let ((rk (if (last-p-in kk left kept idx) 1 0)))
                                     (unless (= rk 1) (push (cons idx (- rk 1)) drets)))))
                             (dolist (nd next-deltas)
                               (let* ((kidx (car nd)) (old (svref dlive kidx)) (nv (+ old (cdr nd))))
                                 (unless (= nv old)
                                   (setf (svref dlive kidx) nv)
-                                  (push (cons (1+ cur-step) nv) (svref spans kidx)))))))))
+                                  (record-span kidx (1+ cur-step) nv))))))))
                      (push most b-rev)
+                     (when (> deferred-base 0) (decf live deferred-base))
+                     (dolist (kidx deferred-deltas)
+                       (let ((nv (1- (svref dlive kidx))))
+                         (setf (svref dlive kidx) nv)
+                         (record-span kidx (1+ cur-step) nv)))
                      (incf step)
                      (cons ret-uall drets))))
                nil
-               (lambda (p kind) (declare (ignore p kind)) (push (list nil) frames))))
+               (lambda (p kind) (declare (ignore p kind)) (push (list nil 0 nil) frames))))
             (let* ((b (coerce (nreverse b-rev) 'vector))
                    (len (length b)))
               (dotimes (i nkeys) (setf (svref spans i) (nreverse (svref spans i))))
@@ -1722,6 +1854,30 @@
           (let ((sp (variant-spill-need-1 level pwrites kinds uses roots reads consts loads shared opbase ktemps)))
             (when (spill-fits-p sp) (return sp)))))))
 
+  (defun spill-op-count (once spill)
+    "about how many host operations SPILL (VARIANT-SPILL's of writes that are ONCE operations with each value
+     computed once) writes: those, a store for each value kept in the spill area and a load for each time it is
+     read again; at level 2 a store and a load for an operand of each form"
+    (+ once
+       (case (getf (cdr spill) :spill)
+         (1 (loop for k in (getf (cdr spill) :spill-keys)
+                  sum (or (cdr (assoc k (getf (cdr spill) :uses) :test #'equal)) 2)))
+         (2 (* 2 once))
+         (t 0))))
+
+  (defun trees-or-spill (writes &optional (tree-count (writes-op-count writes)) (once (writes-op-count writes t)))
+    "-> how WRITES' plans are emitted, in the operand order bound, where their repeated subplans computed once do
+     not fit the registers, and its host operations: nil, as trees (WRITES-OP-COUNT), or VARIANT-SPILL's
+     (SPILL-OP-COUNT), the fewer of those that fit; :none when neither does. A tree computes a repeated subplan
+     again at each reader, and where the readers repeat too it multiplies: the PPU's fcmpu is 38 operations
+     shared, 897 as trees. The two counts are TREE-COUNT and ONCE, the same in every order"
+    (let* ((trees (and (writes-trees-fit-p writes) tree-count))
+           (spill (and (or (null trees) (> trees once)) (variant-spill writes)))
+           (spilled (and spill (spill-op-count once spill))))
+      (cond ((and trees (or (null spilled) (<= trees spilled))) (values nil trees))
+            (spill (values spill spilled))
+            (t :none))))
+
   (defun needs-bounds ()
     "what the map, the pool and the state give a variant, in the order of a need list (VARIANT-NEEDS)"
     (list +rec-nscratch+ +rec-nvscratch+ +rec-pool-insn+ +rec-pool-insn-loads+ (rec-gen-spill-slots)))
@@ -1889,8 +2045,64 @@
               (getf (cdr share) :uses-ht) uses-ht
               (getf (cdr share) :spill-ht) spill-ht
               (getf (cdr share) :roots-ht) roots-ht
-              (getf (cdr share) :defs-ht) defs-ht)))
+              (getf (cdr share) :defs-ht) defs-ht)
+        ;; the pool values' copies are the first definitions, made before any plan (no path), numbered as their slots
+        (when (getf (cdr share) :spill)
+          (dolist (x (getf (cdr share) :consts)) (declare (ignorable x)) (share-hold share nil)))))
     share)
+
+  ;; What holds a value for its later readers (a pin, a store to its spill slot, a pool value's copy) is written where
+  ;; the value is defined, before the readers are known, and only the static choices taken when the instruction is
+  ;; translated say which of them come. So each such form ends in its definition's number (:held n), each read notes
+  ;; the choices that lead from the definition to it (SHARE-READ), and SHARE-SETTLE puts the form under them.
+
+  (defun share-reader-tests (path from)
+    "the tests of the static choices that lead from the definition's place FROM to PATH, a tail of which it is (a
+     run-time condition and a write left out under a test add none: the reader may come), :never where one is
+     decided the other way on FROM already"
+    (let ((tests nil))
+      (loop for x on path
+            until (eq x from)
+            do (destructuring-bind (p branch) (car x)
+                 (when (and (eq (car p) :static) (member branch '(1 2)))
+                   (let ((known (find-if (lambda (e) (and (eq (car (first e)) :static) (equal (second (first e)) (second p))))
+                                         from)))
+                     (cond ((null known) (pushnew (if (= branch 1) (second p) `(not ,(second p))) tests :test #'equal))
+                           ((/= (second known) branch) (return-from share-reader-tests :never)))))))
+      tests))
+
+  (defun share-hold (share path)
+    "the number of a new definition at PATH, for the form that holds its value and for SHARE-READ"
+    (let ((n (getf (cdr share) :held 0)))
+      (setf (getf (cdr share) :held) (1+ n))
+      (push (list n path) (getf (cdr share) :readers))
+      n))
+
+  (defun share-read (share n path)
+    "definition N is read again at PATH"
+    (let* ((e (assoc n (getf (cdr share) :readers))) (tests (share-reader-tests path (second e))) (readers (cdr e)))
+      (unless (or (eq tests :never) (member tests (cdr readers) :test #'equal))
+        (push tests (cdr readers)))))
+
+  (defun share-settle (share forms)
+    "FORMS, a variant's, each form that holds a value (:held n) under the tests of the readers it has: left out where
+     it has none, as it is where one always comes"
+    (labels ((settle (fs)
+               (loop for f in fs
+                     for held = (and (consp f) (member (car f) '(rec-pin rec-vpin rec-kpin rec-spill-out progn))
+                                     (member :held f))
+                     append (cond (held
+                                   (let ((readers (cddr (assoc (second held) (getf (cdr share) :readers))))
+                                         (form (subseq f 0 (- (length f) 2))))
+                                     (cond ((null readers) nil)
+                                           ((member nil readers) (list form))
+                                           (t `((when (or ,@(mapcar (lambda (ts) (if (cdr ts) `(and ,@ts) (car ts))) readers))
+                                                  ,form))))))
+                                  ((and (consp f) (member (car f) '(if unless)))
+                                   (list (list* (first f) (second f) (settle (cddr f)))))
+                                  ((and (consp f) (eq (car f) 'progn)) (list (cons 'progn (settle (cdr f)))))
+                                  (t (list f))))))
+      (settle forms)))
 
   (defun gen-plan-core (plan kind want share path emit-op
                         &key share-want-p (share-kinds '(:i64 :v128 :k64)) post-root)
@@ -1911,7 +2123,10 @@
            (last-repeat nil))
       (labels ((emit (form) (push form forms))
                (const-slot (x)
-                 (and spill (position x (getf (cdr share) :consts) :test #'equal)))
+                 (let ((slot (and spill (position x (getf (cdr share) :consts) :test #'equal))))
+                   ;; its copy is the definition of its slot's number (GEN-VARIANT-1)
+                   (when slot (share-read share slot path))
+                   slot))
                (new-var (type)
                  (let ((v (intern (format nil "V~D" (incf n)) :rec)))
                    (push (cons v type) vars)
@@ -1952,6 +2167,9 @@
                              (push `(setq ,v (rec-vec-in ,(second x))) forms))
                             ((and (consp x) (eq (car x) :slot))
                              (push `(setq ,v (rec-vslot-in (rec-state-off ,(second x)))) forms))
+                            ((word0-slot-leaf-p x)
+                             (let ((s (second (second x))))
+                               (push `(setq ,v (rec-vslot-word0-in (rec-state-off ,s) (rec-state-width ,s))) forms)))
                             ((and (consp x) (eq (car x) :rf) (cddr x) (gen-join (second x)))
                              (push `(setq ,v (rec-vjoin-in ,(third x) (rec-file-off ,(gen-join (second x)) ,(third x))))
                                    forms))
@@ -1968,13 +2186,17 @@
                                        forms))))
                       v))
                    ((member kind '(:f32 :f64))
-                    (let ((v (new-var 'u8)) (fw (if (eq kind :f32) 32 64)))
+                    (let ((v (new-var 'u8)) (fw (if (eq kind :f32) 32 64))
+                          (fbytes (if (eq kind :f32) 4 8)))
                       (cond ((and (consp x) (eq (car x) :fpr))
-                             (push `(setq ,v (rec-fstate-in (rec-fpr-off ,(second x)) ,fw)) forms))
+                             (push `(setq ,v (rec-fstate-in (+ (rec-fpr-off ,(second x))
+                                                               ,(rec-low-part-off 8 fbytes)) ,fw)) forms))
                             ((and (consp x) (eq (car x) :slot))
-                             (push `(setq ,v (rec-fstate-in (rec-state-off ,(second x)) ,fw)) forms))
+                             (push `(setq ,v (rec-fstate-in (+ (rec-state-off ,(second x))
+                                                               (rec-low-part-bits (rec-state-width ,(second x)) ,fw)) ,fw)) forms))
                             ((and (consp x) (eq (car x) :rf) (cddr x))
-                             (push `(setq ,v (rec-fstate-in (rec-file-off ,(second x) ,(third x)) ,fw)) forms))
+                             (push `(setq ,v (rec-fstate-in (+ (rec-file-off ,(second x) ,(third x))
+                                                               (rec-low-part-bits (rec-file-width ,(second x)) ,fw)) ,fw)) forms))
                             ((and (consp x) (keywordp (car x)))
                              (error "no emitter for ~S leaf ~S" kind x))
                             (t (push `(setq ,v (rec-fconst-in ,fw (wrap ,fw ,x))) forms)))
@@ -2009,22 +2231,30 @@
                                   (find-if (lambda (d)
                                              (or (null (second d)) (loop for x on path thereis (eq x (second d)))))
                                            kdefs))))
+                   (when def (share-read share (fifth def) path))
                    (cond ((and spilled def)
                           (let ((v (new-var 'u8)))
                             (push `(setq ,v (rec-spill-in ,(third def) ,(if (eq kind :v128) 1 0))) forms)
                             (setq last-repeat t)
                             v))
                          (spilled
-                          (let ((r (progn (push (list nil) frames)
-                                          (prog1 (node-1 p kind want) (pop frames)))))
+                          (let* ((frame (list nil nil))
+                                 (r (progn (push frame frames)
+                                           (prog1 (node-1 p kind want) (pop frames)))))
+                            (dolist (du (nreverse (second frame)))
+                              (let ((dk (car du)) (dr (cdr du)))
+                                (push `(,(ecase dk (:v128 'rec-vunpin) (:k64 'rec-kunpin) (:i64 'rec-unpin)) ,dr) forms)
+                                (push `(,(ecase dk (:v128 'rec-vtemp-free) (:k64 'rec-ktemp-free) (:i64 'rec-temp-free))
+                                        ,dr ,(if (and r (eq dk kind)) r 255))
+                                      forms)))
                             ;; computed where no definition reaches (one made in a static choice's other
                             ;; branch, or in a branch before this place): this is the one of the readers after
                             ;; it, as WALK-SHARED counts them, in the slot the value has already
                             (let* ((old (first (gethash kk s-defs)))
                                    (slot (if old (third old) (getf (cdr share) :next)))
-                                   (entry (list (cons kind p) path slot :spill)))
+                                   (entry (list (cons kind p) path slot :spill (share-hold share path))))
                               (unless old (setf (getf (cdr share) :next) (1+ slot)))
-                              (push `(rec-spill-out ,slot ,(if (eq kind :v128) 1 0) ,r) forms)
+                              (push `(rec-spill-out ,slot ,(if (eq kind :v128) 1 0) ,r :held ,(fifth entry)) forms)
                               (push entry (gethash kk s-defs))
                               (push entry (getf (cdr share) :defs)))
                             (setq last-repeat nil)
@@ -2034,23 +2264,35 @@
                           (when (fourth def)
                             (decf (fourth def))
                             (when (= (fourth def) 0)
-                              (if (some (lambda (f) (member kk (car f) :test #'eql)) frames)
-                                  (setf (fourth def) nil)
-                                  (push `(,(ecase kind (:v128 'rec-vunpin) (:k64 'rec-kunpin) (:i64 'rec-unpin))
-                                          ,(third def))
-                                        forms))))
-                          (when (and shared frames) (push kk (car (first frames))))
+                              (let ((outer (find-if (lambda (f) (member kk (first f) :test #'eql)) frames :from-end t)))
+                                (if outer
+                                    (progn
+                                      (setf (fourth def) nil)
+                                      (push (cons kind (third def)) (second outer)))
+                                    (push `(,(ecase kind (:v128 'rec-vunpin) (:k64 'rec-kunpin) (:i64 'rec-unpin))
+                                            ,(third def))
+                                          forms)))))
+                          (when (and shared frames) (push kk (first (first frames))))
                           (setq last-repeat t)
                           (third def))
                          (t
-                          (let ((r (progn (push (list nil) frames)
-                                          (prog1 (node-1 p kind (if (and shared (not share-want-p)) 255 want))
-                                            (pop frames)))))
-                            (when (and shared frames) (push kk (car (first frames))))
+                          (let* ((frame (list nil nil))
+                                 (r (progn (push frame frames)
+                                           (prog1 (node-1 p kind (if (and shared (not share-want-p)) 255 want))
+                                             (pop frames)))))
+                            (dolist (du (nreverse (second frame)))
+                              (let ((dk (car du)) (dr (cdr du)))
+                                (push `(,(ecase dk (:v128 'rec-vunpin) (:k64 'rec-kunpin) (:i64 'rec-unpin)) ,dr) forms)
+                                (push `(,(ecase dk (:v128 'rec-vtemp-free) (:k64 'rec-ktemp-free) (:i64 'rec-temp-free))
+                                        ,dr ,(if (and r (eq dk kind)) r 255))
+                                      forms)))
+                            (when (and shared frames) (push kk (first (first frames))))
                             ;; a definition of its own here too, where none reaches (above)
                             (when shared
-                              (let ((entry (list (cons kind p) path r (and (null path) (1- uses)))))
-                                (push `(,(ecase kind (:v128 'rec-vpin) (:k64 'rec-kpin) (:i64 'rec-pin)) ,r) forms)
+                              (let ((entry (list (cons kind p) path r (and (null path) (1- uses)) (share-hold share path))))
+                                (push `(,(ecase kind (:v128 'rec-vpin) (:k64 'rec-kpin) (:i64 'rec-pin)) ,r
+                                        :held ,(fifth entry))
+                                      forms)
                                 (push entry (gethash kk s-defs))
                                 (push entry (getf (cdr share) :defs))))
                             (setq last-repeat nil)
@@ -2086,13 +2328,14 @@
             (dolist (d (getf (cdr share) :defs))
               (when (eq (third d) root)
                 (setf (fourth d) nil)
+                (share-read share (fifth d) (second d))
                 (when (and forms (member (car (first forms)) '(rec-unpin rec-vunpin rec-kunpin)) (eq (second (first forms)) root))
                   (pop forms)))))
           (when post-root
             (setq root (funcall post-root root kind want #'new-var #'emit)))
           (values (nreverse forms) root (nreverse vars))))))
 
-  (defun gen-variant (writes)
+  (defun gen-variant (writes &optional cold-exact-p)
     "-> the forms that emit the variant's WRITES ((target . plan) ...), the
      forms that count its registers, and its variables, its operands in
      WRITES-ORDER's order. A (:gpr-then n) write (a VR4300's high half from
@@ -2100,9 +2343,9 @@
      after the others' commits"
     (multiple-value-bind (order ordered fits plan) (writes-order writes)
       (declare (ignore fits))
-      (with-operand-order (order) (gen-variant-1 ordered plan))))
+      (with-operand-order (order) (gen-variant-1 ordered plan cold-exact-p))))
 
-  (defun gen-variant-1 (writes &optional (plan :compute))
+  (defun gen-variant-1 (writes &optional (plan :compute) cold-exact-p)
     "GEN-VARIANT in the operand order bound"
     (let* ((writes (writes-pool-operands writes))
            (calls (remove-if-not (lambda (w) (eq (caar w) :call)) writes))
@@ -2120,9 +2363,13 @@
            (stores (loop for w in writes sum (plan-count (cdr w) #'space-store-p)))
            (share (let ((plan (if (eq plan :compute) (writes-plan writes) plan))) (if (eq plan :none) nil (share-ensure-index plan writes))))
            ;; a trap condition (isel's (:trap) write): its value's register once its plan ran,
-           ;; and where its test's jump to the interpreter's way is
-           (trap (and (find :trap writes :key #'caar) t)) (trap-root nil) (trap-tested nil)
+           ;; its register class (:i64 or :v128), and where its test's jump to the cold/interpreter way is
+           (trap (and (find :trap writes :key #'caar) t)) (trap-root nil) (trap-kind :i64) (trap-tested nil)
            (slow (and trap (gensym "SLOW")))
+           (use-cold (and trap (gensym "TCOLD")))
+           (pre-dirty (and trap (gensym "PD")))
+           (pre-vdirty (and trap (gensym "PVD")))
+           (pre-fp (and trap (gensym "PFP")))
            ;; a host form that traps itself where the instruction's conditions hold (x86's DIV: isel's
            ;; :traps tiles) runs only once they are tested: the trap condition's plan first, and its test
            (early (and trap
@@ -2145,8 +2392,12 @@
       (when (> (length calls) 1)
         (error "a variant makes ~D calls: at most one defcall per instruction" (length calls)))
       (labels ((emit-write (w &key no-commit)
-                 (let* ((target (car w)) (plan (cdr w)) (kind (plan-kind target plan)) (effect (eq kind :effect))
-                        (same (and (not effect) (plan-same plan target))))
+                 (let* ((target (car w)) (raw-plan (cdr w))
+                        (w0-p (and (not no-commit) (> +rec-nvscratch+ 0) (word0-slot-write-p target raw-plan)))
+                        (plan (if w0-p (fifth raw-plan) raw-plan))
+                        (kind (if w0-p :v128 (plan-kind target raw-plan)))
+                        (effect (eq kind :effect))
+                        (same (and (not effect) (not w0-p) (plan-same plan target))))
                    (unless (eq same t)
                      (multiple-value-bind (forms root vs)
                          (gen-plan plan kind
@@ -2183,7 +2434,9 @@
                                     (if (eq kind :v128)
                                         (case (car target)
                                           (:gpr `((rec-vec-out ,(second target) ,root)))
-                                          (:slot `((rec-vslot-out (rec-state-off ,(second target)) ,root)))
+                                          (:slot (if w0-p
+                                                     `((rec-vslot-word0-out (rec-state-off ,(second target)) ,(third target) ,root))
+                                                     `((rec-vslot-out (rec-state-off ,(second target)) ,root))))
                                           (:rf (let ((hi (gen-join (second target))))
                                                  (cond
                                                    ((gen-vec-file-p (second target))
@@ -2192,6 +2445,7 @@
                                                     `((rec-vjoin-out ,(third target) (rec-file-off ,hi ,(third target)) ,root)))
                                                    (t
                                                     `((rec-vstate-out (rec-file-off ,(second target) ,(third target)) ,root))))))
+                                          (:trap (setq trap-root root trap-kind :v128) nil)
                                           (t (error "no emitter for the 128-bit target ~S" target)))
                                         (case (car target)
                                           ((:gpr :gpr-then :gpr-seq) `((rec-gpr-out ,(second target) ,root)))
@@ -2258,18 +2512,19 @@
                 do (let ((c (gensym "C")))
                      (push (cons c '(unsigned-byte 128)) vars)
                      (push `(progn (setq ,c (wrap 128 ,x))
-                                   (rec-spill-const ,slot (ldb (byte 64 64) ,c) (ldb (byte 64 0) ,c)))
+                                   (rec-spill-const ,slot (ldb (byte 64 64) ,c) (ldb (byte 64 0) ,c))
+                                   :held ,slot)
                            emit))))
         (dolist (w (if early (cons (find :trap order :key #'caar) (remove :trap order :key #'caar)) order))
           ;; the trap conditions are tested once every value is computed, before the first store; first,
           ;; where a host form would trap itself (EARLY), and their register is free again then
           (when (and trap (eq (caar w) :store) (not trap-tested))
-            (push `(setq ,slow (rec-trap-check ,trap-root)) emit)
+            (push `(setq ,slow ,(if (eq trap-kind :v128) `(rec-vtrap-check ,trap-root) `(rec-trap-check ,trap-root))) emit)
             (setq trap-tested t))
           (emit-write w)
           (when (and early (eq (caar w) :trap))
-            (push `(setq ,slow (rec-trap-check ,trap-root)) emit)
-            (push `(rec-temp-free ,trap-root 255) emit)
+            (push `(setq ,slow ,(if (eq trap-kind :v128) `(rec-vtrap-check ,trap-root) `(rec-trap-check ,trap-root))) emit)
+            (push (if (eq trap-kind :v128) `(rec-vtemp-free ,trap-root 255) `(rec-temp-free ,trap-root 255)) emit)
             (setq trap-tested t))))
       (let* ((gprs (remove-duplicates
                     (append (loop for w in writes
@@ -2284,11 +2539,25 @@
                              when (and (eq (caar w) :gpr) (eq (plan-kind (car w) (cdr w)) :v128))
                                collect (second (car w)))))
              (vgprs (remove-duplicates (append vwrites vreads)))
+             (w0-reads (remove-duplicates
+                        (mapcan (lambda (w) (plan-word0-slots (cdr w) (plan-kind (car w) (cdr w)))) writes)))
+             (w0-writes (remove-duplicates
+                         (loop for w in writes
+                               when (and (> +rec-nvscratch+ 0) (word0-slot-write-p (car w) (cdr w)))
+                                 collect (second (car w)))))
+             (w0-all (remove-duplicates (append w0-writes w0-reads)))
+             (vconsts (and (> +rec-nvscratch+ 0)
+                           (let ((seen (make-hash-table :test 'eq)))
+                             (plan-vconst-counts
+                              (mapcan (lambda (w) (plan-vconst-leaves (cdr w) (plan-kind (car w) (cdr w)) seen))
+                                      writes)))))
              ;; the 128-bit state slots its plans read and write whole, as their offsets' forms: the slots by name,
              ;; and the elements of the files the guest's blocks may alias (*REC-GEN-VEC-FILES*)
              (vslot-reads (remove-duplicates
                            (append (mapcar (lambda (s) `(rec-state-off ,s))
-                                           (mapcan (lambda (w) (plan-slots (cdr w) (plan-kind (car w) (cdr w)) t)) writes))
+                                           (set-difference
+                                            (mapcan (lambda (w) (plan-slots (cdr w) (plan-kind (car w) (cdr w)) t)) writes)
+                                            w0-all))
                                    (mapcar #'vec-file-off
                                            (mapcan (lambda (w) (plan-vec-file-elems (cdr w) (plan-kind (car w) (cdr w)) t))
                                                    writes)))
@@ -2319,9 +2588,24 @@
                                                    (append
                                                     (mapcan (lambda (w) (plan-slots (cdr w) (plan-kind (car w) (cdr w)) nil)) writes)
                                                     (loop for w in writes
-                                                          when (or (and (eq (caar w) :slot) (not (eq (plan-kind (car w) (cdr w)) :v128)))
+                                                          when (or (and (eq (caar w) :slot) (not (eq (plan-kind (car w) (cdr w)) :v128))
+                                                                        (not (word0-slot-write-p (car w) (cdr w))))
                                                                    (eq (caar w) :field))
                                                             collect (second (car w)))))))
+                           ;; narrow state slots accessed as non-vector scalar (e.g. cfc2/ctc2 on rspvco/vcc/vce)
+                           (mapcar (lambda (s) `(rec-state-off ,s))
+                                   (remove-if-not
+                                    (lambda (s)
+                                      (and isel::*prove-isa* (symbolp s)
+                                           (let ((d (assoc (symbol-name s) (isel::guest-slots isel::*prove-isa*)
+                                                           :key #'symbol-name :test #'string=)))
+                                             (and d (<= (cdr d) 16)))))
+                                    (append
+                                     (mapcan (lambda (w) (plan-slots (cdr w) (plan-kind (car w) (cdr w)) nil)) writes)
+                                     (loop for w in writes
+                                           when (and (eq (caar w) :slot) (not (eq (plan-kind (car w) (cdr w)) :v128))
+                                                     (not (word0-slot-write-p (car w) (cdr w))))
+                                             collect (second (car w))))))
                            ;; an aliased file's element read or written other than whole stays in the state
                            (mapcar #'vec-file-off
                                    (append
@@ -2333,15 +2617,24 @@
                           :test #'equal)))
         ;; a variant with no store: the test after its last plan
         (when (and trap (not trap-tested))
-          (push `(setq ,slow (rec-trap-check ,trap-root)) emit))
-        (when trap (setq vars (append vars (list (cons slow 'u32)))))
-        (values (append (and trap '((rec-trap-begin)))
-                        (nreverse emit) (nreverse commit)
+          (push `(setq ,slow ,(if (eq trap-kind :v128) `(rec-vtrap-check ,trap-root) `(rec-trap-check ,trap-root))) emit))
+        (when trap
+          (setq vars (append vars (list (cons slow 'u32) (cons use-cold 'u8)
+                                        (cons pre-dirty 'u64) (cons pre-vdirty 'u32) (cons pre-fp 'u32)))))
+        (values (append (and trap
+                             `((setq ,use-cold (if (and (= *rec-tcold-on* 1) (= *rec-aot* 0) (< *rec-tcold-n* 64)) 1 0))
+                               (when (= ,use-cold 0) (rec-trap-begin))
+                               (setq ,pre-dirty *rec-dirty* ,pre-vdirty *rec-vdirty* ,pre-fp *rec-fp-cur-word*)))
+                        (if share (share-settle share (nreverse emit)) (nreverse emit))
+                        (if share (share-settle share (nreverse commit)) (nreverse commit))
                         (and calls '((rec-call-result-free)))
                         ;; the space's write hook, once the instruction's writes are in the state
                         (and (> stores 0) '((rec-space-store-check)))
-                        ;; the interpreter's way, where the trap conditions' test jumps
-                        (and trap `((rec-trap-join ,slow insn))))
+                        ;; cold trap stub (deferred past exit, before pool) or inline fallback when full/AOT
+                        (and trap
+                             `((if (= ,use-cold 1)
+                                   (rec-trap-queue ,slow insn ,pre-dirty ,pre-vdirty ,pre-fp ,(if cold-exact-p 1 0))
+                                   (rec-trap-join ,slow insn)))))
                 `(,@(and trap '((setq *rec-two-ways* 1)))
                   ,@(loop for w in writes
                           when (and (eq (caar w) :slot) (string= (symbol-name (second (car w))) "NPC"))
@@ -2380,6 +2673,20 @@
                                         (remove-duplicates (append vslot-reads vslot-cond-writes) :test #'equal))
                                 (mapcar (lambda (o) `(rec-vslot-write ,o))
                                         (set-difference vslot-writes vslot-cond-writes :test #'equal))))
+                  ,@(mapcar (lambda (s) `(rec-vslot-word0-count (rec-state-off ,s) (rec-state-width ,s))) w0-all)
+                  ,@(mapcar (lambda (entry)
+                              (let ((x (car entry)) (n (cdr entry)))
+                                (if (integerp x)
+                                    `(rec-vconst-count ,(ldb (byte 64 64) x) ,(ldb (byte 64 0) x) ,n)
+                                    `(let ((c (wrap 128 ,x)))
+                                       (declare (type (unsigned-byte 128) c))
+                                       (rec-vconst-count (ldb (byte 64 64) c) (ldb (byte 64 0) c) ,n)))))
+                            vconsts)
+                  ,@(if (or trap calls)
+                        (mapcar (lambda (s) `(rec-vslot-word0-read (rec-state-off ,s) (rec-state-width ,s))) w0-all)
+                        (append (mapcar (lambda (s) `(rec-vslot-word0-read (rec-state-off ,s) (rec-state-width ,s))) w0-reads)
+                                (mapcar (lambda (s) `(rec-vslot-word0-write (rec-state-off ,s) (rec-state-width ,s)))
+                                        (set-difference w0-writes w0-reads))))
                   ,@(mapcar (lambda (o) `(rec-vslot-ban ,o)) vslot-bans))
                 vars))))
 
@@ -2419,26 +2726,31 @@
     (let ((orders (write-orders writes))
           (omemos (mapcar (lambda (o) (cons o (cons (make-plan-temps-memo) (make-hash-table :test 'eq))))
                           *operand-orders*)))
-      (dolist (spill '(nil t) (values nil writes nil :none))
-        (dolist (ws orders)
-          (dolist (om omemos)
-            (with-operand-order ((car om))
-              (let ((*plan-temps-memo* (cadr om))
-                    (*operand-order-memo* (cddr om)))
-                (if spill
-                    (let ((sp (variant-spill ws)))
-                      (when sp (return-from writes-order-1 (values (car om) ws t sp))))
-                    (let ((sh (variant-share ws)))
-                      (cond (sh (return-from writes-order-1 (values (car om) ws t sh)))
-                            ((writes-trees-fit-p ws) (return-from writes-order-1 (values (car om) ws t nil)))))))))))))
+      (let ((best nil) (counts nil))
+        (dolist (share '(t nil))
+          (unless share (setq counts (list (writes-op-count writes) (writes-op-count writes t))))
+          (dolist (ws orders)
+            (dolist (om omemos)
+              (with-operand-order ((car om))
+                (let ((*plan-temps-memo* (cadr om))
+                      (*operand-order-memo* (cddr om)))
+                  (if share
+                      (let ((sh (variant-share ws)))
+                        (when sh (return-from writes-order-1 (values (car om) ws t sh))))
+                      (multiple-value-bind (plan n)
+                          ;; no order writes fewer than each value once
+                          (and (or (null best) (> (first best) (second counts))) (apply #'trees-or-spill ws counts))
+                        (when (and n (or (null best) (< n (first best))))
+                          (setq best (list n (car om) ws plan))))))))))
+        (if best
+            (values (second best) (third best) t (fourth best))
+            (values nil writes nil :none)))))
 
   (defun writes-order (writes)
-    "-> the first operand order of *OPERAND-ORDERS* and write order of
-     WRITE-ORDERS in which WRITES' plans fit the registers and the pool
-     shared or as trees, else the first in which they fit with the spill
-     area (WRITES-PLAN), the writes in that order, and t; nil, WRITES and
-     nil when none does. An order that needs no spill is taken over an
-     earlier one that does: what fits so is emitted as before the spill"
+    "-> an operand order of *OPERAND-ORDERS*, WRITES in an order of WRITE-ORDERS, t, and how their plans are
+     emitted so (WRITES-PLAN); nil, WRITES, nil and :none when they fit in no order. The first orders in which
+     their repeated subplans fit the registers, else those of the fewest host operations, as trees or with the
+     spill area (TREES-OR-SPILL)"
     (when *writes-order-memo*
       (multiple-value-bind (hit found) (gethash writes *writes-order-memo*)
         (when found (return-from writes-order (values (first hit) (second hit) (third hit) (fourth hit))))))
@@ -2585,6 +2897,20 @@
                                                 (1+ depth)))))))))
       (loop for v in variants append (split v 0))))
 
+  (defun variant-spills-p (variant)
+    "do the variant's plans fit through the spill area alone (WRITES-ORDER's :spill)?"
+    (multiple-value-bind (order writes fits plan) (writes-order (third variant))
+      (declare (ignore order writes))
+      (and fits (consp plan) (getf (cdr plan) :spill) t)))
+
+  (defun variants-split-spilled (variants)
+    "VARIANTS, one whose plans need the spill area (VARIANT-SPILLS-P) taken apart on its static choices
+     (VARIANTS-STATIC-SPLIT) where each part then fits without it. To fit is not to be cheap: a value that several
+     choices read is computed in each of them, and a part has it once (the VU's ADD: 8.7 KiB whole, 1.7 a part)"
+    (loop for v in variants
+          append (let ((parts (and (variant-spills-p v) (variants-static-split (list v)))))
+                   (if (and parts (every #'variant-fits-p parts) (notany #'variant-spills-p parts)) parts (list v)))))
+
   (defun variant-fits-p (variant)
     "do the variant's plans fit in some order (WRITES-ORDER)?"
     (multiple-value-bind (order writes fits) (writes-order (third variant))
@@ -2610,12 +2936,9 @@
 
   (defun writes-plan (writes)
     "how the emitter writes WRITES' plans in the operand order bound: VARIANT-SHARE's when their repeated
-     subplans computed once fit, else nil (as trees) when the trees fit, else VARIANT-SPILL's (vec.lisp's
-     spill area) when it fits; :none when nothing does"
-    (cond ((variant-share writes))
-          ((writes-trees-fit-p writes) nil)
-          ((variant-spill writes))
-          (t :none)))
+     subplans computed once fit the registers, else TREES-OR-SPILL's: nil (as trees), the spill (vec.lisp's
+     spill area) or :none when nothing fits"
+    (or (variant-share writes) (values (trees-or-spill writes))))
 
   (defun writes-fit-p (writes)
     "do WRITES' plans, in the operand order bound, fit the scratch registers
@@ -2666,6 +2989,58 @@
               ,@emit
               (rec-seed-join ,slow insn)))))))
 
+  (defun host-mode-guard-p (g)
+    "is G a (host-mode SPEC) guard?"
+    (and (consp g) (symbolp (car g)) (string= (symbol-name (car g)) "HOST-MODE")))
+
+  (defun variant-host-mode-spec (guards)
+    "the SPEC of the (host-mode SPEC) guard in GUARDS, or nil when none (reset mode)"
+    (let ((g (find-if #'host-mode-guard-p guards)))
+      (and g (second g))))
+
+  (defun rec-host-mode-word (spec)
+    "the u32 host FP control word for mode SPEC, :any for any mode, or nil when unsupported on this host"
+    (cond ((null spec) nil)
+          ((eq spec :any) :any)
+          ((eq spec :reset) (rec-host-fp-reset-word))
+          ((integerp spec) (wrap 32 spec))
+          ((fboundp 'isel::host-mode-word) (isel::host-mode-word spec))
+          (t nil)))
+
+  (defun variant-reads-host-mode-p (writes)
+    "does a variant with no host-mode guard depend on the host's FP control register?"
+    (if (fboundp 'isel::writes-read-host-mode-p)
+        (isel::writes-read-host-mode-p writes)
+        ;; conservative fallback before isel exports writes-read-host-mode-p:
+        ;; only variants that touch float/vector forms (zero overhead on integer blocks)
+        (variant-vec-p (list 0 nil writes nil))))
+
+  (defun variant-traps-p (v)
+    "does variant V have a (:trap) write?"
+    (and (find :trap (third v) :key #'caar) t))
+
+  (defun gen-variant-mode-guards (variant)
+    "runtime mode gate list for VARIANT's cond clause (empty when reset/:any, (nil) when unsupported)"
+    (let ((spec (variant-host-mode-spec (second variant))))
+      (cond ((null spec) nil)
+            ((eq spec :any) nil)
+            (t (let ((w (rec-host-mode-word spec)))
+                 (cond ((null w) '(nil))
+                       ((= w (rec-host-fp-reset-word)) nil)
+                       (t `((= *rec-aot* 0) (= *rec-fp-chain-word* ,w)))))))))
+
+  (defun gen-variant-mode-prefix (variant)
+    "mode-switch form(s) to emit before VARIANT's body"
+    (let ((spec (variant-host-mode-spec (second variant))))
+      (cond ((eq spec :any) nil)
+            ((null spec)
+             (when (variant-reads-host-mode-p (third variant))
+               '((rec-fp-ensure +rec-fp-reset+))))
+            (t (let ((w (rec-host-mode-word spec)))
+                 (cond ((null w) nil)
+                       ((= w (rec-host-fp-reset-word)) '((rec-fp-ensure +rec-fp-reset+)))
+                       (t `((rec-fp-ensure ,w)))))))))
+
   (defun gen-guard (g)
     "a variant's guard G as the translator tests it: a field test as it is;
      a contract (isel's (dead-fields SLOT MASK): the bits MASK of SLOT a
@@ -2687,6 +3062,13 @@
       (when (/= m 0)
         `((rec-host-features-allow-p ,m)))))
 
+  (defun variant-cond-guards (v)
+    "all non-seed runtime guards for variant V"
+    (append (gen-variant-feature-guards v)
+            (gen-variant-mode-guards v)
+            (mapcar #'gen-guard
+                    (remove-if (lambda (g) (or (isel::seed-guard-p g) (host-mode-guard-p g))) (second v)))))
+
   (defun gen-native-test (fn insn variants)
     "(FN insn) for INSN's VARIANTS: true when the guards of one that fits
      hold, the test by which (P-NATIVE insn emit) picks a variant
@@ -2701,18 +3083,26 @@
            (cond
              ,@(loop for v in variants
                      when (variant-fits-p v)
-                       collect `((and ,@(gen-variant-feature-guards v)
-                                      ,@(mapcar #'gen-guard (remove-if #'isel::seed-guard-p (second v)))) t))
+                       collect `((and ,@(variant-cond-guards v)) t))
              (t nil))))))
+
+  (defun variants-have-cold-exact-p (insn variants)
+    "true when VARIANTS has a fitting trapped variant followed by a fitting unconditional variant"
+    (let* ((isel::*prove-isa* (insn-isa insn))
+           (fit (remove-if-not #'variant-fits-p variants)))
+      (loop for tail on fit
+            thereis (and (variant-traps-p (car tail))
+                         (some (lambda (u) (not (variant-traps-p u))) (cdr tail))))))
 
   (defun gen-emitter (fn insn variants)
     "(FN insn emit) for INSN's VARIANTS ((cost guards writes assume) ...):
      the first whose guards hold emits (EMIT) or counts its registers -> t;
      none -> nil. A variant under a contract counts itself when it emits
      (*REC-CONTRACT-NATIVES*)"
-    (let ((fields (insn-fields insn)) (isel::*prove-isa* (insn-isa insn))
-          ;; the barriers an access with an order of its own asks for (core's order.lisp)
-          (ordered (mapcar (lambda (m) (and (/= m 0) `((rec-emit-order ,m)))) (multiple-value-list (insn-ordering insn)))))
+    (let* ((fields (insn-fields insn)) (isel::*prove-isa* (insn-isa insn))
+           ;; the barriers an access with an order of its own asks for (core's order.lisp)
+           (ordered (mapcar (lambda (m) (and (/= m 0) `((rec-emit-order ,m)))) (multiple-value-list (insn-ordering insn))))
+           (fit (remove-if-not #'variant-fits-p variants)))
       `(defun ,fn (insn emit)
          (declare (type ,*rec-gen-word-type* insn) (ignorable insn))
          (let ((isel::pc *rec-insn-pc*) ,@*rec-statics*
@@ -2720,25 +3110,62 @@
            (declare (type u64 isel::pc ,@(mapcar #'first *rec-statics*))
                     (ignorable isel::pc ,@(mapcar #'first *rec-statics*) ,@(mapcar #'first fields)))
            (cond
-             ,@(loop for v in variants
-                     when (variant-fits-p v)
-                       collect (multiple-value-bind (emit count vars) (gen-variant (third v))
-                                 (let ((seeds (remove-if-not #'isel::seed-guard-p (second v)))
-                                       (contract (some #'isel::contract-guard-p (second v))))
-                                   `((and ,@(gen-variant-feature-guards v)
-                                          ,@(mapcar #'gen-guard (remove-if #'isel::seed-guard-p (second v))))
-                                     (if emit
-                                         (let ,(mapcar (lambda (v) `(,(car v) 0)) vars)
-                                           (declare ,@(mapcar (lambda (v) `(type ,(cdr v) ,(car v))) vars)
-                                                    (ignorable ,@(mapcar #'car vars)))
-                                           (rec-begin-insn)
-                                           ,@(first ordered)
-                                           ,@(and contract '((setq *rec-contract-natives* (+ *rec-contract-natives* 1))))
-                                           ,@(and (variant-vec-p v) '((rec-vec-begin)))
-                                           ,@(if seeds (seeded-emit seeds emit) emit)
-                                           ,@(second ordered))
-                                         (progn ,@count))
-                                     t))))
+             ,@(loop for tail on fit
+                     for v = (car tail)
+                     for fallback = (and (variant-traps-p v)
+                                         (find-if-not #'variant-traps-p (cdr tail)))
+                     collect (multiple-value-bind (emit count vars) (gen-variant (third v) (and fallback t))
+                               (let ((seeds (remove-if-not #'isel::seed-guard-p (second v)))
+                                     (contract (some #'isel::contract-guard-p (second v)))
+                                     (mode-pre (gen-variant-mode-prefix v))
+                                     (fb-count (when fallback
+                                                 (multiple-value-bind (fe fc fv) (gen-variant (third fallback))
+                                                   (declare (ignore fe fv))
+                                                   fc))))
+                                 `((and ,@(variant-cond-guards v))
+                                   (if emit
+                                       (let ,(mapcar (lambda (v) `(,(car v) 0)) vars)
+                                         (declare ,@(mapcar (lambda (v) `(type ,(cdr v) ,(car v))) vars)
+                                                  (ignorable ,@(mapcar #'car vars)))
+                                         (rec-begin-insn)
+                                         ,@(first ordered)
+                                         ,@(and contract '((setq *rec-contract-natives* (+ *rec-contract-natives* 1))))
+                                         ,@(and (variant-vec-p v) '((rec-vec-begin)))
+                                         ,@mode-pre
+                                         ,@(if seeds (seeded-emit seeds emit) emit)
+                                         ,@(second ordered))
+                                       (progn ,@count ,@fb-count))
+                                   t))))
+             (t nil))))))
+
+  (defun gen-cold-emitter (fn insn variants)
+    "(FN insn) for INSN's unconditional fallback variants emitted in the block's cold end -> t, or nil"
+    (let* ((fields (insn-fields insn)) (isel::*prove-isa* (insn-isa insn))
+           (ordered (mapcar (lambda (m) (and (/= m 0) `((rec-emit-order ,m)))) (multiple-value-list (insn-ordering insn))))
+           (uncond (remove-if #'variant-traps-p (remove-if-not #'variant-fits-p variants))))
+      `(defun ,fn (insn)
+         (declare (type ,*rec-gen-word-type* insn) (ignorable insn))
+         (let ((isel::pc *rec-insn-pc*) ,@*rec-statics*
+               ,@(mapcar (lambda (f) `(,(first f) (ldb (byte ,(third f) ,(second f)) insn))) fields))
+           (declare (type u64 isel::pc ,@(mapcar #'first *rec-statics*))
+                    (ignorable isel::pc ,@(mapcar #'first *rec-statics*) ,@(mapcar #'first fields)))
+           (cond
+             ,@(loop for v in uncond
+                     collect (multiple-value-bind (emit count vars) (gen-variant (third v))
+                               (declare (ignore count))
+                               (let ((seeds (remove-if-not #'isel::seed-guard-p (second v)))
+                                     (mode-pre (gen-variant-mode-prefix v)))
+                                 `((and ,@(variant-cond-guards v))
+                                   (let ,(mapcar (lambda (v) `(,(car v) 0)) vars)
+                                     (declare ,@(mapcar (lambda (v) `(type ,(cdr v) ,(car v))) vars)
+                                              (ignorable ,@(mapcar #'car vars)))
+                                     (rec-begin-insn)
+                                     ,@(first ordered)
+                                     ,@(and (variant-vec-p v) '((rec-vec-begin)))
+                                     ,@mode-pre
+                                     ,@(if seeds (seeded-emit seeds emit) emit)
+                                     ,@(second ordered))
+                                   t))))
              (t nil)))))))
 
 ;;; ---- an emitter that runs out of scratch registers -----------------------------------------------------------
@@ -2773,8 +3200,9 @@
          nil))))
 
 (define-rec-undo
-  ;; the code, its aliases not stored yet, its pool, the space's cold stubs, an object's relocations
+  ;; the code, its aliases not stored yet, its pool, the cold stubs, FP mode state, an object's relocations
   (*rec-pos* u32) (*rec-dirty* u64) (*rec-vdirty* u32) (*rec-npool* u32) (*rec-nfix* u32) (*rec-scold-n* u32)
+  (*rec-tcold-n* u32) (*rec-fp-cur-word* u32)
   (*rec-aot-nrel* u32)
   (*rec-store-pending* u8)
   ;; what the block's end reads of a branch
@@ -2785,10 +3213,11 @@
 (defmacro define-rec-refused (name isa)
   "(NAME ix): say, once an instruction, that the emitter of ISA's instruction IX (its decoder's index) was taken
    back (WITH-REC-UNDO)"
-  (let* ((insns (isa-insn-list isa)) (said (intern (format nil "*~A-SAID*" (symbol-name name)) :rec)))
+  (let* ((insns (isa-insn-list isa)) (said (intern (format nil "*~A-SAID*" (symbol-name name)) :rec))
+         (n (max 1 (length insns)))) ; a machine's CPU may have none of a set (T32), and C has no empty array
     `(progn
-       (declaim (type (simple-array u8 (,(length insns))) ,said))
-       (defparameter ,said (make-array ,(length insns) :element-type '(unsigned-byte 8) :initial-element 0))
+       (declaim (type (simple-array u8 (,n)) ,said))
+       (defparameter ,said (make-array ,n :element-type '(unsigned-byte 8) :initial-element 0))
        (defun ,name (ix)
          (declare (type u32 ix))
          (when (= (aref ,said ix) 0)

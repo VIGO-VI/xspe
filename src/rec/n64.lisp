@@ -68,20 +68,24 @@
   (setq *rec-plan-nfails* (+ *rec-plan-nfails* 1))
   nil)
 
+(defmacro rec-bulk-if (&body forms)
+  (when (host-layer (rec-host-key) :bulk-mem) `(progn ,@forms)))
+
 (defun rec-plan-addr (g r n)
   "host register R = the physical address in guest GPR G (from the state), jumping to the call unless its
    N bytes are KSEG0/KSEG1 RDRAM"
-  (declare (type u8 g r) (type u64 n))
-  (rec-load-gpr r g)
-  (rec-emit-sext32-guard r (rec-bulk-tmp-reg))
-  (rec-plan-fail)
-  (rec-emit-range-guard r r #xDFFFFFFF #x80000000 (wrap 32 (- sys.n64::*rdram-size* n)) 1)
-  (rec-plan-fail)
+  (declare (type u8 g r) (type u64 n) (ignorable g r n))
+  (rec-bulk-if
+    (rec-load-gpr r g)
+    (rec-emit-sext32-guard r (rec-bulk-tmp-reg))
+    (rec-plan-fail)
+    (rec-emit-range-guard r r #xDFFFFFFF #x80000000 (wrap 32 (- sys.n64::*rdram-size* n)) 1)
+    (rec-plan-fail))
   nil)
 
 (defun rec-emit-call-plan (plan n ra)
-  (declare (type u64 plan n) (type u32 ra))
-  (when (rec-bulk-mem-p)
+  (declare (type u64 plan n) (type u32 ra) (ignorable plan n ra))
+  (rec-bulk-if
     (let ((kind (ldb (byte 8 0) plan)) (dst (ldb (byte 8 8) plan)) (src (ldb (byte 8 16) plan))
           (fill (ldb (byte 8 32) plan)))
       (declare (type u8 kind dst src fill))
@@ -107,8 +111,17 @@
         (rec-patch-rel32 done))))
   nil)
 
-;; a store through the map: none (mips.lisp, DEFINE-REC-RAM-WRITE: RDRAM holds code)
-(define-rec-ram-write)
+;; A store to RDRAM through KSEG0/KSEG1: native on 64-bit hosts in HLE builds without Voodoo2
+;; (LLE needs RDP ninth-bit hidden-write; Voodoo2 needs RV-RDRAM-WRITTEN; MI repeat mode steps
+;; via the interpreter in cpu-steps). A marked code line exits to the interpreter.
+(defmacro define-n64-ram-write ()
+  (if (or (find-package :isa.voodoo) (rec-i386-p))
+      '(define-rec-ram-write)
+      '(build-case
+         (:hle (define-rec-ram-write :sext32 :align (:range #xDFFFFFFF #x80000000 sys.n64::*rdram-size*)
+                                     :bswap (:code :sys.n64)))
+         (t (define-rec-ram-write)))))
+(define-n64-ram-write)
 
 ;;; A load from RDRAM. The machine's host map (src/sys/n64/rdram.lisp): a
 ;;; KSEG0 or KSEG1 address whose physical one is in RDRAM is at guest
@@ -250,6 +263,12 @@
   (sys.n64::n64-exception cpu)
   1)
 
+(defmacro rec-repeat-armed-p ()
+  "true when MI repeat mode is armed in a full N64 machine build (bus.lisp), nil in standalone VR4300 stubs"
+  (if (macro-function 'sys.n64::repeat-armed-p)
+      '(sys.n64::repeat-armed-p)
+      nil))
+
 (defmacro rec-interp-steps (cpu cpi)
   (if (fboundp 'sys.n64::cpu-interp-steps)
       `(sys.n64::cpu-interp-steps ,cpu ,cpi)
@@ -271,7 +290,7 @@
              (setq *rec-step-next* 0)
              (rec-interp-steps cpu cpi))
             ((or (/= (isa.mips::mips-bd cpu) 0) (= (rec-phys pc) #xFFFFFFFF)
-                 (= *rec-step-next* 1))
+                 (= *rec-step-next* 1) (rec-repeat-armed-p))
              (setq *rec-step-next* 0)
              (rec-step-one cpu))
             ((/= (rec-self-loop pc) 0)
@@ -298,12 +317,12 @@
 ;; the VR4300's, in the same code region. A translation of either takes the
 ;; translation lock (N64-REC-LOOKUP here, the RSP's lookup there), and every
 ;; block is dropped only while the RSP's thread is out of its window:
-;; REC-STOP-WORLD is RSP-SYNC, which waits for the window's end, and a block
+;; REC-STOP-WORLD is RSP-THREAD-REST, which waits for the window's end, and a block
 ;; the RSP's thread cannot fit drops nothing there: it asks this thread
 ;; (*REC-ROOM-WANTED*), which drops them at its next step (CPU-STEPS). In step
-;; (--deterministic, a build without host threads) there is one thread and
-;; RSP-SYNC does nothing.
-(defun rec-stop-world () (sys.n64::rsp-sync) nil)
+;; and in turns there is one thread and RSP-THREAD-REST does nothing: that a
+;; region is full is the host's affair, and the guest's time must not see it.
+(defun rec-stop-world () (sys.n64::rsp-thread-rest) nil)
 (defun rec-resume-world () nil)
 
 (declaim (type u8 *rec-room-wanted*) (type u32 *rec-room-gen*))
@@ -376,6 +395,7 @@
                                 (/= (rec-phys at) #xFFFFFFFF) (= (rec-self-loop at) 0)
                                 ;; a thunk site: the run loop's (CPU-STEPS)
                                 (= (aref sys.n64.libultra::*ultra-at* (ash (logand at #x7FFFFF) -2)) 0)
+                                (not (rec-repeat-armed-p))
                                 (not (isa.mips::vr4300-interrupt-p cpu))))))))))
     (if (= total 0)
         (progn (setq *rec-step-next* 0) (rec-step-one cpu))

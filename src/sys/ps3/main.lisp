@@ -100,8 +100,9 @@
 (define-lv2-state :variables (*cpu* *run-total* *run-todo* *run-unknown* *state-version*))
 
 ;; what the states hold is of this version, and a state of another one is refused. Version 1: a flip that waits for the
-;; vblank has the FIFO past it (rsx-flip-wait), where the FIFO stood at it in the states before
-(defconstant ps3-state-version 1)
+;; vblank has the FIFO past it (rsx-flip-wait), where the FIFO stood at it in the states before. Version 2: the RSX holds
+;; how often a flip waited for the display (rsx-display-waits), a byte that was padding: 0 there is a dark display
+(defconstant ps3-state-version 2)
 
 ;;; ---- --watch ADDR[,LEN] (src/sys/ps3/lv2/watch.lisp) -------------------------------------------
 
@@ -353,24 +354,10 @@
                                     (if wide 16 4) (if wide 9 3)))))
   nil)
 
-;; the game's TITLE_ID from its PARAM.SFO (the disc's, or the HDD's once the game asked for it): its key found in
-;; the guest copy without the HLE's scratch, as the run loop's thread reads it beside the guest's
+;; the game's TITLE_ID from its PARAM.SFO (the disc's, or the HDD's once the game asked for it): TITLE-SFO-ID takes no
+;; scratch memory, as the run loop's thread reads it beside the guest's
 (defun machine-title-id ()
-  (let ((sfo sys.ps3.lv2::*game-sfo*) (size sys.ps3.lv2::*game-sfo-size*) (done nil))
-    (declare (type u32 sfo size))
-    (when (and (/= size 0) (>= size 20) (= (le32 sfo) #x46535000))
-      (let ((keys (+ sfo (le32 (+ sfo 8)))) (data (+ sfo (le32 (+ sfo 12)))))
-        (declare (type u32 keys data))
-        (dotimes (i (min (le32 (+ sfo 16)) 64))
-          (let ((e (+ sfo 20 (* 16 i))))
-            (when (and (not done) (bytes= (+ keys (le16 e)) "TITLE_ID") (= (mem-read 8 (+ keys (le16 e) 8)) 0))
-              (let ((v (+ data (le32 (+ e 12)))) (n (min 16 (le32 (+ e 4)))))
-                (dotimes (k n)
-                  (let ((c (mem-read 8 (+ v k))))
-                    (when (or (= c 0) (< c 32) (> c 126)) (return))
-                    (present:host-vkp-title c)
-                    (setq done t)))))))))
-    done))
+  (title-sfo-id sys.ps3.lv2::*game-sfo* sys.ps3.lv2::*game-sfo-size* 0))
 
 (defun machine-deterministic-p ()
   "the guest threads on the deterministic scheduler: --deterministic, or a build without host threads"
@@ -387,7 +374,7 @@
                " again once the program has closed them"))
     (> n 0)))
 
-(defun machine-before-save () (setq *state-version* ps3-state-version) nil)
+(defun machine-before-save () (setq *state-version* ps3-state-version) (sys.ps3.lv2::page-fault-open-all))
 (defun machine-before-load () (setq *state-version* 0) (hle-state-before-load))
 (defun machine-state-check (r)
   (declare (type (signed-byte 32) r))
@@ -398,6 +385,7 @@
    the presenter keeps in the upload space for a draw to take again are forgotten, the memory they came from being
    the state's now"
   (ps3-rec-reset)
+  (sys.ps3.lv2::page-fault-open-all)
   (lib:media-close-all)
   (sys.ps3.lv2::codec-reset)
   (sys.ps3.lv2::jpgdec-loaded)

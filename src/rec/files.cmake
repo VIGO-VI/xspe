@@ -40,8 +40,10 @@ if(xspe_rec_pairs)
     # forms
     # (the host's fact, src/isa/<host>/cpuhost.cmake: read for XSPE_HOST here, as a caller may set another
     # host than the build's, tests/rec/tests.cmake's pinned x86-64 files)
+    # (on FreeBSD a PowerPC alone, as src/isa/ppc/cpuhost.cmake has it)
     if(XSPE_HOST STREQUAL "ppc" AND (CMAKE_SYSTEM_PROCESSOR MATCHES "^(ppc64le|PPC64LE|powerpc64le|POWERPC64LE)$"
-            OR CMAKE_SYSTEM_NAME STREQUAL "FreeBSD"))
+            OR (CMAKE_SYSTEM_NAME STREQUAL "FreeBSD"
+                AND CMAKE_SYSTEM_PROCESSOR MATCHES "${XSPE_CPU_HOST_PROCESSORS_ppc}")))
         message(FATAL_ERROR "XSPE_HOST=ppc: src/rec/emitppc.lisp stores big-endian instruction words, and its calls "
             "were run on Linux and the PS3 alone: ${CMAKE_SYSTEM_PROCESSOR} on ${CMAKE_SYSTEM_NAME} has no host layer")
     endif()
@@ -52,9 +54,14 @@ if(xspe_rec_pairs)
     endif()
     list(APPEND XSPE_LISP
         ${CMAKE_CURRENT_LIST_DIR}/hosts.lisp
-        ${CMAKE_CURRENT_LIST_DIR}/emit.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/emit.lisp)
+    if(xspe_rec_family STREQUAL "x86")
+        # the forms' shorter words, proved (REC-SHORT-FORM, emitx86.lisp)
+        list(APPEND XSPE_LISP ${PROJECT_SOURCE_DIR}/src/isa/x86/shortwords.lisp)
+    endif()
+    list(APPEND XSPE_LISP
         ${CMAKE_CURRENT_LIST_DIR}/emit${xspe_rec_family}.lisp)
-    if(xspe_rec_family STREQUAL "x86" OR xspe_rec_family STREQUAL "a64")
+    if(xspe_rec_family STREQUAL "x86" OR xspe_rec_family STREQUAL "a64" OR xspe_rec_family STREQUAL "ppc")
         list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/vec.lisp ${CMAKE_CURRENT_LIST_DIR}/space.lisp)
     endif()
     list(APPEND XSPE_LISP
@@ -79,6 +86,9 @@ if(xspe_rec_pairs)
     endif()
     foreach(p ${xspe_rec_pairs})
         string(REGEX REPLACE "${XSPE_HOST}$" "" guest ${p})
+        if(guest STREQUAL "a32")
+            list(APPEND XSPE_LISP ${PROJECT_SOURCE_DIR}/src/isel/liveness.lisp)
+        endif()
         if(EXISTS ${CMAKE_CURRENT_LIST_DIR}/${p}.lisp)
             list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/${p}.lisp)
         elseif(EXISTS ${CMAKE_CURRENT_LIST_DIR}/${guest}.lisp)

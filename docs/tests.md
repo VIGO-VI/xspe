@@ -20,6 +20,7 @@
 * [The core/ and present/ boundary check](#the-core-and-present-boundary-check)
 * [The host functions check](#the-host-functions-check)
 * [The src/hostisa/ boundary check](#the-srchostisa-boundary-check)
+* [A kit's C before and after a change](#a-kits-c-before-and-after-a-change)
 
 The tests are configured only in a tree given `-DXSPE_ENABLE_TESTING=ON`: a new tree takes OFF, so a
 user's build makes no test target and registers no test (configure says so once). A tree configured before
@@ -116,7 +117,7 @@ the checkout lives. A mismatch leaves the output in
 A plan golden file (`isel_*.out`, `rec_*.out`) is one-sided: `tools/ci/goldplan.py` reads each moved line as a
 priced plan record (`name [price]`, `...: cost N`, `name=price`, `bytes addr N hash`), a variant of one (its write
 and guard), a proof's status, a list of what has no plan (`with a plan:`, `not covered:`, `not native:`) or a count
-of plans and proofs. The test fails on a lost plan, variant or proof, a dearer plan or variant, a refuted proof
+of plans, proofs or a recompiler's native instructions. The test fails on a lost plan, variant or proof, a dearer plan or variant, a refuted proof
 (a claim marked `(false` or `(not proved` is expected to be refuted), a changed exit status, a new `timed out`
 line (machine-local: run it again on an unloaded machine) or a moved line goldplan cannot read. When every moved
 line is the same price, cheaper or gained, it passes, prints the improvements and keeps the `.got` to accept:
@@ -281,6 +282,19 @@ cmake -B build "-DXSPE_BE_CC=clang;--target=powerpc64-linux-musl;--sysroot=<root
   the interpolated texels its way (`present_texbc_native`: 1 on lavapipe, 2 on
   RADV, 3/4/5 for BC1/BC2/BC3 on NVIDIA RTX 4090). The run prints how many it took; its golden holds the exact texels,
   so `ACCEPT` is refused there.
+* **AIR and Metal** (`air_val`, `isel_airval`, `isel_airgpu`, `isel_grvair`, `isel_grvair_gpu`,
+  `isel_grvgfx`, `isel_grvval`, `isel_gcnair_gpu`, `isel_gcnair_val`): the shared AIR validation harness and differential compute runner, and grv's AIR
+  back end (`src/isel/grvair.lisp`), whose plans `grvrules.lisp` proves at build time. Generators print emitted
+  `.metallib`, case and input
+  files as `#xspe-file` lines on every platform. Offline `val.cmake` checks the MTLB header,
+  wrapper and metadata with `metal-readobj` or `metal-objdump` when one is found, and with
+  `llvm-dis` when it and Python for inner bitcode extraction are found. On Apple with
+  `XSPE_WITH_METAL=ON`, `air_val`, `isel_airval`, `isel_grvval`, `isel_gcnair_val` and `isel_rsxair_val` load the
+  libraries, check their entry-point types and compile each function into a pipeline (loading alone
+  does not reach the GPU's compiler), and `isel_airgpu`, `isel_grvair_gpu`, `isel_gcnair_gpu` and `isel_rsxair_gpu` run
+  the compute cases, all on the Metal device under `MTL_DEBUG_LAYER=1`. `ps4_*_mtl` and `present_*_mtlgpu` run
+  the PS4's and the RSX's programs of the Vulkan tests through the presenter, against the same expected files.
+  Elsewhere the offline checks still run.
 * **Input** (`hid_win32_rawinput`, `hid_win32_xinput`, `hid_win32_xinput_dll` on Windows): tests Win32 rawinput
   alone, direct-linked `rawinput_xinput`, and dynamically loaded `rawinput_xinput_dll` XInput polling,
   button/stick/trigger mapping, slot 0 keyboard-as-pad merging, and per-slot `dwPacketNumber` timestamp
@@ -326,6 +340,11 @@ boots it headless and deterministic, and compares Amberlith's report with its fi
   cases reported by then are compared; its golden file names the last.
   `amberlith_ps3_disc_full` runs it to its summary (`-DXSPE_TEST_AMBERLITH_PS3_FULL=ON`), with
   the mode file `quick` under `--fs-root` (`dev_hdd0/game/AMBR00001/USRDIR/mode`).
+* `amberlith_nds_card` (nds, `hle` and `mle`; `XSPE_TEST_AMBERLITH_NDS`, the release's `amberlith-1.30.0.nds`):
+  the run to its summary, begun by a scripted press, its report on no$gba's debug port. Its one failed case wants a
+  card that homebrew can write to (DLDI), which the machine does not have.
+* `amberlith_gba_rom` (gba; `XSPE_TEST_AMBERLITH_GBA`, the release's `amberlith-1.30.0.gba`): the run to its
+  summary, its report in the cartridge's save file.
 
 On the Switch's machines Amberlith is a Switch program, pinned by the same release in that
 file, and its report is a file on the SD card (`tests/amberlith/card.cmake`). The test writes the
@@ -527,7 +546,7 @@ file and line:
 | Test | |
 |---|---|
 | `sys_check` | the checkout (`src/sys/`): rejects new host-backend-named `.lisp` files outside `LEGACY_BACKEND_FILES`, new `if`/`elseif` branches on `XSPE_GPU` or `XSPE_HOST` in `.cmake` files outside `LEGACY_CMAKE_BRANCHES`, and stale allowlist entries once legacy files are removed |
-| `ci_check_sys` | the check itself (`tools/ci/test-check-sys.py`): clean synthetic trees, host-backend filenames, CMake `XSPE_GPU`/`XSPE_HOST` branches, Lisp host API references, and stale allowlist detection |
+| `ci_check_sys` | the check itself (`tools/ci/test-check-sys.py`): clean synthetic trees, host-backend filenames, CMake `XSPE_GPU`/`XSPE_HOST` branches, Lisp host API references, names in a save state that no variable has, and stale allowlist detection |
 
 ## The core/ and present/ boundary check
 
@@ -555,8 +574,9 @@ character literals left out) for the packages it names:
 
 `tools/ci/check-hosts.py` keeps one implementation of a host function in a kit: the body that a host layer
 gives it in Lisp ([ctil.md](ctil.md#resolutes)) or a resolute's C function, not both. It reads each
-`DEFHOST-BODY` and `DEFHOST-BODIES` under `src/` and each definition under `tools/ctil/resolute/`. `REPLACES`
-names, for each layer, the resolutes that a kit has in its place; a layer with no row fails.
+`DEFHOST-BODY` and `DEFHOST-BODIES` under `src/` and each definition under `tools/ctil/resolute/`. `LAYERS`
+says, for each layer, which resolutes are in its kit and which macro leaves C functions out of them; a layer with
+no row fails.
 
 | Test | |
 |---|---|
@@ -576,3 +596,35 @@ removed: any duplicate fails, and any stale entry fails until it is removed.
 |---|---|
 | `hostisa_boundary_check` | the checkout |
 | `ci_check_hostisa_boundary` | the check itself (`tools/ci/test-check-hostisa-boundary.py`): a clean tree, the `src/hostisa/gpu/mtl.lisp` Metal duplicates, a new duplicate, stale entries, another API's command and a wrapper macro command |
+
+## A kit's C before and after a change
+
+A change that only moves, merges or renames Lisp files leaves the C of every kit as it was. `tools/ci/kit-c-compare.py`
+shows it: it makes the C of the machines it is given from two commits or two source trees, with a `ctil` that is there
+already, and compares.
+
+```sh
+tools/ci/kit-c-compare.py --ctil build/tools/ctil/ctil origin/main HEAD n64:sw+rec n64:sw+lle
+tools/ci/kit-c-compare.py build-before build-after     # two build folders, or two C files: no ctil runs
+```
+
+A machine is named as `check-machines.py` takes it; its file list comes from there, so nothing is configured or
+compiled, and a recompiler has a few sampled plans. The mode is an option too (`+hle`, `+mle`, `+lle`).
+
+A checked access carries the place of its form in the C (`"si.lisp:42"`), so the C of a moved file is never the same
+byte for byte. The places are masked. What is left has one of three answers, each with its exit status:
+
+| Answer | Exit | |
+|---|---|---|
+| `SAME` | 0 | the C is the same but for the places |
+| `ORDER` | 3 | every type, variable and function is there, and what is another is named: their order, a number that `ctil` gave, a section, a part |
+| `DIFFERS` | 1 | the first difference with its form in both trees and the first line of C; also whatever the script cannot name |
+
+Exit 2 is for what could not be compared: a kit that `ctil` does not make, an empty or broken C, a folder with a
+`kit.c` and parts, two commits with the same `src`, `cmake` and `tools`. A longer file name alone can move a function out
+of the hot section, for `ctil` reckons the section's size from the letters of the C, places and all: that is `ORDER`.
+A case of `check-machines.py` that leaves files out names them in the answer.
+
+| Test | |
+|---|---|
+| `ci_kit_c_compare` | the script itself (`tools/ci/test-kit-c-compare.py`): small texts of C with one change each, folders in parts, and a tiny machine in a git repository, whose files are merged, whose entries change places and whose code is changed |

@@ -193,6 +193,47 @@ for label, got, want_rc, words in (
     if (rc == 0) != (want_rc == 0):
         bad.append('goldcmp, %s: exit %d (want %s), output:\n%s' % (label, rc, want_rc, out))
 
+# the same counts within one line, as the R5900's and the Allegrex's tests print them: a gain passes when nothing else
+# of the line moved; a count that got worse is lost, another number that moved is no gain
+LINE_BASE = ('blocks 300; instructions native 2000, interpreted 90 (through the step that decodes 0), interpreter calls '
+             'run 700; branches 300 (native slots 250), lines dropped 14, cells emptied for a dropped block 23\n'
+             'branches 60 (native slots 40)\n[exit 0]\n')
+for label, got, want_rc, words in (
+    ('rec line gain', LINE_BASE.replace('native 2000, interpreted 90', 'native 2010, interpreted 80')
+     .replace('run 700', 'run 600').replace('slots 40', 'slots 41'), 0,
+     ['instructions native 2000 -> 2010', 'interpreted 90 -> 80', 'interpreter calls run 700 -> 600',
+      'native slots 40 -> 41']),
+    ('rec line fewer native', LINE_BASE.replace('native 2000', 'native 1990'), 1, ['FAIL', 'lost', '2000 -> 1990']),
+    ('rec line more interpreted', LINE_BASE.replace('interpreted 90', 'interpreted 91'), 1, ['FAIL', 'lost', '90 -> 91']),
+    ('rec line fewer slots', LINE_BASE.replace('slots 40', 'slots 39'), 1, ['FAIL', 'lost', '40 -> 39']),
+    ('rec line gain beside another number', LINE_BASE.replace('native 2000', 'native 2010').replace('dropped 14', 'dropped 15'),
+     1, ['FAIL', 'other']),
+):
+    d = tempfile.mkdtemp(prefix='goldplan-')
+    rc, out = plan(d, got, base=LINE_BASE)
+    if rc != want_rc or any(w not in out for w in words):
+        bad.append('goldplan.py, %s: exit %d (want %d), output:\n%s' % (label, rc, want_rc, out))
+
+# VU1 held-register summary line: floor on VI and VF/ACC, small slack on synced calls across host CPU models
+VU_BASE = "held: VI 363, VF and ACC 16; calls synced 228\n[exit 0]\n"
+for label, got, want_rc, words in (
+    ('vu held more vec within sync slack', VU_BASE.replace('16; calls synced 228', '41; calls synced 231'), 0,
+     ['gained', 'held VF and ACC 16 -> 41', 'calls synced 228 -> 231']),
+    ('vu held fewer syncs', VU_BASE.replace('228', '220'), 0, ['cheaper', 'calls synced 228 -> 220']),
+    ('vu held vec below floor', VU_BASE.replace('16;', '15;'), 1, ['FAIL', 'lost', 'held VF and ACC 16 -> 15']),
+    ('vu held vi below floor', VU_BASE.replace('363,', '360,'), 1, ['FAIL', 'lost', 'held VI 363 -> 360']),
+    ('vu held syncs over slack', VU_BASE.replace('16; calls synced 228', '41; calls synced 239'), 1,
+     ['FAIL', 'dearer', 'calls synced 228 -> 239']),
+):
+    d = tempfile.mkdtemp(prefix='goldplan-')
+    rc, out = plan(d, got, base=VU_BASE)
+    if rc != want_rc or any(w not in out for w in words):
+        bad.append('goldplan.py, %s: exit %d (want %d), output:\n%s' % (label, rc, want_rc, out))
+    golden = write(d, 'rec_vu1_fake.out', VU_BASE)
+    rc, out, _ = golden_check(d, golden, got)
+    if (rc == 0) != (want_rc == 0):
+        bad.append('goldcmp, %s: exit %d (want %s), output:\n%s' % (label, rc, want_rc, out))
+
 # a golden file that is not a plan's: any change fails, a cheaper plan too
 d = tempfile.mkdtemp(prefix='goldplan-')
 rc, out, _ = golden_check(d, write(d, 'lower_fake.out', BASE), BASE.replace('slw [6540]', 'slw [6289]'))
@@ -205,6 +246,19 @@ rc, out, _ = golden_check(d, g, BASE.replace('slw [6540]', 'slw [7000]'), accept
 with open(g) as f:
     if rc != 0 or 'slw [7000]' not in f.read():
         bad.append('goldcmp -DACCEPT=ON: exit %d, the file not written, output:\n%s' % (rc, out))
+# nor over a golden that ended well the output of a run that stopped; a refusal's golden ([exit 1]) and a test with no
+# golden yet are written
+stopped = 'ctil: gen.lisp:1: no guest ISA is bound\n[exit 1]\n'
+for label, was, text, written in (('a stopped run', 'a\n[exit 0]\n', 'a\n' + stopped, False),
+                                  ('a run cut short', 'a\n[exit 0]\n', 'a\n', False),
+                                  ('a run that ended well', 'a\n[exit 0]\n', 'b\n[exit 0]\n', True),
+                                  ('a refusal', 'a\n[exit 1]\n', stopped, True), ('no golden yet', None, stopped, True)):
+    d = tempfile.mkdtemp(prefix='goldplan-')
+    g = os.path.join(d, 'rec_fake.out') if was is None else write(d, 'rec_fake.out', was)
+    rc, out, _ = golden_check(d, g, text, accept=True)
+    now = open(g).read() if os.path.exists(g) else None
+    if (rc == 0) != written or now != (text if written else was) or (not written and 'not accepted' not in out):
+        bad.append('goldcmp -DACCEPT=ON, %s: exit %d, output:\n%s' % (label, rc, out))
 
 if bad:
     print('\n'.join(bad))

@@ -1,4 +1,4 @@
-;;;; kmd.lisp - verify src/hostisa/nvrm/{rm,qmd,qmd1,qmd2,qmd3,linux}.lisp structs, ioctls, QMD v2.01/v2.03/v3.00 and ref kernel.
+;;;; kmd.lisp - verify src/hostisa/nvrm/{rm,qmd,qmd1,qmd2,qmd3,cls3d,linux}.lisp structs, ioctls, QMD v2.01/v2.03/v3.00 and ref kernel.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 
 (in-package :hostisa.nvrm)
@@ -126,10 +126,11 @@
 ;; Turing sm75 with TURING_COMPUTE_A, TURING_CHANNEL_GPFIFO_A and QMD v2.03; an SM with no row (Volta sm70,
 ;; GA100 sm80, Hopper sm90) has no class, so it is refused.
 (check-eq "sm-table" (length *nvrm-sms*) 5)
-(dolist (c '((60 #xC0C0 #xC06F 0 1 64 #x0600) (61 #xC1C0 #xC06F 0 1 96 #x0601)
-             (75 #xC5C0 #xC46F 1 2 64 #x0705) (86 #xC7C0 #xC56F 1 3 100 #x0806)
-             (89 #xC9C0 #xC56F 1 3 100 #x0809)))
-  (destructuring-bind (sm cls ch gfmt qmd kib spa) c
+(dolist (c '((60 #xC0C0 #xC06F 0 1 64 #x0600 #xC097) (61 #xC1C0 #xC06F 0 1 96 #x0601 #xC197)
+             (75 #xC5C0 #xC46F 1 2 64 #x0705 #xC597) (86 #xC7C0 #xC56F 1 3 100 #x0806 #xC797)
+             (89 #xC9C0 #xC56F 1 3 100 #x0809 #xC997)))
+  (destructuring-bind (sm cls ch gfmt qmd kib spa cls3d) c
+    (check-eq "sm-3d" (nvrm-3d-class-for-sm sm) cls3d)
     (check-eq "sm-compute" (nvrm-compute-class-for-sm sm) cls)
     (check-eq "sm-channel" (nvrm-channel-class-for-sm sm) ch)
     (check-eq "sm-gpfifo" (nvrm-gpfifo-format-for-sm sm) gfmt)
@@ -138,7 +139,55 @@
     (check-eq "class-spa" (nvrm-spa-version-for-class cls) spa)))
 (dolist (sm '(53 70 80 87 90 100 120 0))
   (check-eq "sm-unsupported-compute" (nvrm-compute-class-for-sm sm) 0)
-  (check-eq "sm-unsupported-channel" (nvrm-channel-class-for-sm sm) 0))
+  (check-eq "sm-unsupported-channel" (nvrm-channel-class-for-sm sm) 0)
+  (check-eq "sm-unsupported-3d" (nvrm-3d-class-for-sm sm) 0))
+
+;; The host's 3D class tables: a method, a field and a value of each, by NVIDIA's names, against the numbers of the
+;; class headers ([OPENGPUDOC] clb197.h, clc797.h), and one that only Ampere has. The compute classes of the same
+;; gen/ files are no host classes.
+(dolist (e '((:host #xB197) (:host #xC797)))
+  (check-eq "3d-clear-surface" (* 4 (dev.gpu.nvgpu:mx-method-index e 'clear-surface)) #x19D0)
+  (check-eq "3d-target-1-format" (* 4 (dev.gpu.nvgpu:mx-method-index e 'set-color-target-format 1)) #x850))
+(defun host-method-p (class name)
+  (if (gethash (dev.gpu.nvgpu::mx-key (list :host class) name) dev.gpu.nvgpu::*mx-class-methods*) 1 0))
+(check-eq "3d-mark-b197" (host-method-p #xB197 'set-color-target-mark) 1)
+(check-eq "3d-mark-c797" (host-method-p #xC797 'set-color-target-mark) 0)
+(check-eq "3d-no-compute" (host-method-p #xC797 'send-pcas-a) 0)
+(check-eq "3d-method" (nvrm-3d-method set-color-clear-value 3) #xD8C)
+(check-eq "3d-word" (nvrm-3d-word clear-surface (r-enable :true) (a-enable :true) (mrt-select 2)) #xA4)
+(let ((w #x12345))                      ; a form fills its field and no more
+  (check-eq "3d-word-form" (nvrm-3d-word set-clear-rect-horizontal (xmin 5) (xmax w)) #x23450005))
+(check-eq "3d-format" (nvrm-3d-color-format :a8r8g8b8) #xCF)
+
+;; The pushbuffers, each word worked out by hand from the headers: a header is mode 1 in bits 31:29, the count in
+;; 28:16, subchannel 0 and the method's offset divided by 4
+(defun check-words (what bytes want)
+  (check-eq (format nil "~A-bytes" what) bytes (* 4 (length want)))
+  (let ((i 0))
+    (dolist (w want)
+      (check-eq (format nil "~A-word-~D" what i) (host-nvrm-arg-get32 (* 4 i)) w)
+      (incf i))))
+(check-words "3d-bind" (nvrm-arg-pb-emit-3d-bind 0 #xC797) '(#x20010000 #xC797))
+(check-words "3d-release" (nvrm-arg-pb-emit-3d-release 0 #x212345670 7)
+             '(#x200406C0 #x2 #x12345670 #x7 #x1000F010))
+(check-words "3d-clear"
+             (nvrm-arg-pb-emit-3d-clear 0 #x212345680 384 64 32 #xCF 5 3 37 21 #x11 #x22 #x33 #x44)
+             '(#x20010556 #x1                  ; SET_RENDER_ENABLE_C TRUE
+               #x20010653 #x0                  ; SET_WINDOW_CLIP_ENABLE
+               #x20010574 #x0                  ; SET_ANTI_ALIAS 1x1
+               #x200203FD #x00400000 #x00200000 ; SET_SURFACE_CLIP_HORIZONTAL, _VERTICAL: 64 by 32 from 0
+               #x20090200 #x2 #x12345680 384 32 #xCF #x1000 1 0 0 ; SET_COLOR_TARGET_A(0) to _LAYER(0)
+               #x20010678 #x0                  ; SET_COLOR_COMPRESSION(0)
+               #x20010487 #x1                  ; SET_CT_SELECT: one target, 0
+               #x2001054E #x0                  ; SET_ZT_SELECT: none
+               #x2001043E #x10                 ; SET_CLEAR_SURFACE_CONTROL: the clear rectangle alone
+               #x2002035B #x00250005 #x00150003 ; SET_CLEAR_RECT_HORIZONTAL, _VERTICAL
+               #x20040360 #x11 #x22 #x33 #x44  ; SET_COLOR_CLEAR_VALUE(0..3)
+               #x20010674 #x3C))               ; CLEAR_SURFACE: R, G, B, A of target 0, layer 0
+(dolist (c '((#x212345640 384 64 32 5 3 37 21) (#x212345680 320 64 32 5 3 37 21) (#x212345680 384 64 32 5 3 65 21)
+             (#x212345680 384 64 32 5 3 37 33) (#x212345680 384 64 32 5 3 5 21) (0 384 64 32 5 3 37 21)))
+  (destructuring-bind (va pitch w h x0 y0 x1 y1) c
+    (check-eq "3d-clear-refused" (nvrm-arg-pb-emit-3d-clear 0 va pitch w h #xCF x0 y0 x1 y1 0 0 0 0) 0)))
 (check-eq "smem-cfg-32k" (nvrm-qmd-sm-config 32) #x09)
 (check-eq "smem-cfg-64k" (nvrm-qmd-sm-config 64) #x11)
 (check-eq "smem-cfg-100k" (nvrm-qmd-sm-config 100) #x1A)
@@ -344,6 +393,105 @@
   (check-eq "qmd1-rel1-pay" (nvrm-words-get-bits q 0 896 927) #xC0DE0002)
   (check-eq "qmd1-membar" (nvrm-words-get-bits q 0 366 366) 1))
 
+;; Buffers on an open channel: the arguments of the RM calls, addresses, a new allocation after a free, and what a
+;; refused one gives back
+(defun mem-held ()
+  (list (length *nvrm-ref-objects*) (length *nvrm-ref-mems*) (length *nvrm-ref-vas*) (length *nvrm-ref-maps*)
+        (length *nvrm-ref-open-fds*) (length *nvrm-ref-lins*)))
+(defun mem-param (field bytes)
+  (nvrm-ref-get (+ 256 (first (kmd-field "nv_memory_allocation_params" field))) bytes))
+(defun check-mem-refused (what b ex n bytes video mapped step err)
+  (let ((held (mem-held)))
+    (check-eq (format nil "~A" what) (nvrm-linux-mem-alloc b ex n bytes video mapped) 0)
+    (check-eq (format nil "~A-step" what) (nvrmm-fail-step b) step)
+    (check-eq (format nil "~A-err" what) (nvrmm-last-err b) err)
+    (check-eq (format nil "~A-held" what) (if (equal (mem-held) held) 1 0) 1)
+    (check-eq (format nil "~A-none" what) (+ (nvrmm-hmem b) (nvrmm-gpu-va b) (nvrmm-bytes b) (nvrmm-map b)) 0)))
+(defun check-mem (ex n)
+  (let ((held (mem-held)) (v (make-nvrm-linux-mem)) (s (make-nvrm-linux-mem)) (h0 0) (p0 0))
+    ;; video memory, not mapped for the CPU
+    (check-eq "vid" (nvrm-linux-mem-alloc v ex n 300001 1 0) 1)
+    (check-eq "vid-bytes" (nvrmm-bytes v) 303104)
+    (check-eq "vid-map" (nvrmm-map v) 0)
+    (check-eq "vid-class" (fourth (find (nvrmm-hmem v) *nvrm-ref-objects* :key #'third))
+              (nvrm-const "NV01_MEMORY_LOCAL_USER"))
+    (check-eq "vid-owner" (mem-param "owner" 4) (nvrml-rm-client n))
+    (check-eq "vid-size" (mem-param "size" 8) 303104)
+    (check-eq "vid-align" (mem-param "alignment" 8) 4096)
+    (check-eq "vid-attr" (mem-param "attr" 4) #x18800000) ; 4 KiB pages, video, contiguous or not, uncached
+    (check-eq "vid-attr2" (mem-param "attr2" 4) 0)
+    (check-eq "vid-dma-hdma" (nvrm-ref-get (nvrm-off "nvos46_parameters" "h_dma") 4) (nvrmx-hvirt ex))
+    (check-eq "vid-dma-hmem" (nvrm-ref-get (nvrm-off "nvos46_parameters" "h_memory") 4) (nvrmm-hmem v))
+    (check-eq "vid-dma-length" (nvrm-ref-get (nvrm-off "nvos46_parameters" "length") 8) 303104)
+    (check-eq "vid-dma-flags" (nvrm-ref-get (nvrm-off "nvos46_parameters" "flags") 4) 0)
+    ;; system memory: snooped, first without and then with the CPU's mapping
+    (check-eq "sys" (nvrm-linux-mem-alloc s ex n 16384 0 0) 1)
+    (check-eq "sys-class" (fourth (find (nvrmm-hmem s) *nvrm-ref-objects* :key #'third))
+              (nvrm-const "NV01_MEMORY_SYSTEM"))
+    (check-eq "sys-attr" (mem-param "attr" 4) #x2A800000) ; 4 KiB pages, PCI, not contiguous, cached
+    (check-eq "sys-attr2" (mem-param "attr2" 4) 8)
+    (check-eq "sys-dma-flags" (nvrm-ref-get (nvrm-off "nvos46_parameters" "flags") 4) #x10)
+    (check-eq "sys-free" (nvrm-linux-mem-free s n) 0)
+    (check-eq "sys-mapped" (nvrm-linux-mem-alloc s ex n 16384 0 1) 1)
+    (check-eq "sys-own-handle" (if (= (nvrmm-hmem s) (nvrmm-hmem v)) 1 0) 0)
+    (check-eq "sys-own-va" (if (>= (nvrmm-gpu-va s) (+ (nvrmm-gpu-va v) (nvrmm-bytes v))) 1 0) 1)
+    (host-nvrm-map-write32 (nvrmm-map s) 16380 #xC0DE0042)
+    (check-eq "sys-cpu-gpu" (nvrm-ref-gpu-read-u32 (+ (nvrmm-gpu-va s) 16380)) #xC0DE0042)
+    ;; a buffer in use is kept
+    (setq h0 (nvrmm-hmem s))
+    (check-eq "held" (nvrm-linux-mem-alloc s ex n 4096 0 0) 0)
+    (check-eq "held-step" (nvrmm-fail-step s) 1)
+    (check-eq "held-hmem" (nvrmm-hmem s) h0)
+    ;; parts of a buffer, and programs in it
+    (check-eq "take" (nvrm-linux-mem-take v 100 4) (nvrmm-gpu-va v))
+    (check-eq "take-aligned" (nvrm-linux-mem-take v 303000 64) 0)
+    (check-eq "take-rest" (nvrm-linux-mem-take v (- 303104 128) 64) (+ (nvrmm-gpu-va v) 128))
+    (check-eq "take-full" (nvrm-linux-mem-take v 1 1) 0)
+    (check-eq "prog-unmapped" (nvrm-linux-prog-put v 0 16) 0)
+    (host-nvrm-arg-clear)
+    (host-nvrm-arg-set32 512 #x11223344)
+    (setq p0 (nvrm-linux-prog-put s 512 300))
+    (check-eq "prog-0" p0 (nvrmm-gpu-va s))
+    (check-eq "prog-0-word" (nvrm-ref-gpu-read-u32 p0) #x11223344)
+    ;; every byte of a program is written, and none after it
+    (dotimes (i 304) (host-nvrm-arg-set8 (+ 512 i) (logand (+ (* i 7) 1) #xFF)))
+    (dotimes (i 1024) (setf (aref (cdr (assoc (nvrmm-hmem s) *nvrm-ref-mems*)) i) #xEE))
+    (setf (nvrmm-used s) 0)
+    (check-eq "prog-again" (nvrm-linux-prog-put s 512 301) p0)
+    (dotimes (i 1024)
+      (check-eq (format nil "prog-byte-~D" i) (aref (cdr (assoc (nvrmm-hmem s) *nvrm-ref-mems*)) i)
+                (if (< i 301) (logand (+ (* i 7) 1) #xFF) #xEE)))
+    (check-eq "prog-1" (nvrm-linux-prog-put s 512 8192) (+ p0 512))
+    (check-eq "prog-full" (nvrm-linux-prog-put s 512 4096) 0)
+    ;; free, then allocate anew
+    (setq h0 (nvrmm-hmem v))
+    (check-eq "vid-free" (nvrm-linux-mem-free v n) 0)
+    (check-eq "vid-freed" (if (find h0 *nvrm-ref-objects* :key #'third) 1 0) 0)
+    (check-eq "vid-anew" (nvrm-linux-mem-alloc v ex n 4096 1 1) 1)
+    (check-eq "vid-anew-used" (nvrmm-used v) 0)
+    (check-eq "vid-anew-map" (if (/= (nvrmm-map v) 0) 1 0) 1)
+    (check-eq "vid-anew-free" (nvrm-linux-mem-free v n) 0)
+    ;; each step refused
+    (check-mem-refused "no-bytes" v ex n 0 1 0 1 -22)
+    (check-mem-refused "too-large" v ex n #x10000000000 1 1 2 #x51)
+    (setq *nvrm-ref-refuse-dma* (nvrmx-next-hmem ex))
+    (check-mem-refused "no-dma" v ex n 4096 1 1 3 1)
+    (setq *nvrm-ref-refuse-dma* 0 *nvrm-ref-refuse-map* (nvrmx-next-hmem ex))
+    (check-mem-refused "no-cpu-map" v ex n 4096 0 1 5 1)
+    (setq *nvrm-ref-refuse-map* 0 *nvrm-ref-refuse-open* t)
+    (check-mem-refused "no-fd" v ex n 4096 1 1 4 -24)
+    (setq *nvrm-ref-refuse-open* nil *nvrm-ref-refuse-mmap* t)
+    (check-mem-refused "no-mmap" v ex n 4096 0 1 6 -12)
+    (setq *nvrm-ref-refuse-mmap* nil)
+    ;; an address that is aligned to 4 KiB only: the address is aligned, not the offset
+    (let ((b (make-nvrm-linux-mem :hmem 1 :gpu-va #x200001000 :bytes #x20000)))
+      (check-eq "take-va-aligned" (nvrm-linux-mem-take b 16 #x10000) #x200010000)
+      (check-eq "take-va-used" (nvrmm-used b) #xF010)
+      (check-eq "take-va-full" (nvrm-linux-mem-take b #x2000 #x10000) 0))
+    (check-eq "mem-close" (nvrm-linux-mem-free s n) 0)
+    (check-eq "mem-close-again" (nvrm-linux-mem-free s n) 0)
+    (check-eq "mem-given-back" (if (equal (mem-held) held) 1 0) 1)))
+
 ;; Linux NVRM reference kernel lifecycle: offline (:none), Pascal GP107, Ampere GA104, Ada AD102, Turing TU104
 (let ((n (make-nvrm-linux)))
   (setq *nvrm-ref-mode* :none)
@@ -384,6 +532,18 @@
         (check-eq "exec-userd-class" (or (fourth (find #xD0000012 *nvrm-ref-objects* :key #'third)) 0)
                   (if (= (sixth card) 0) 0 (nvrm-const "NV01_MEMORY_LOCAL_USER")))
         (check-eq "exec-channel-class" (fourth (find #xD0000016 *nvrm-ref-objects* :key #'third)) (seventh card))
+        ;; the 3D object is the channel's child, of the SM's class, and bound to its subchannel
+        (check-eq "exec-h3d" (nvrmx-h3d ex) #xD0000019)
+        (check-eq "exec-3d-step" (nvrmx-step-3d ex) 0)
+        ;; and older than the compute object: a GP107 faults at its first clear otherwise (the newest object is first)
+        (check-eq "exec-3d-first" (if (find (nvrmx-h3d ex) (member (nvrmx-hcompute ex) *nvrm-ref-objects* :key #'third)
+                                            :key #'third)
+                                      1 0)
+                  1)
+        (let ((o (find #xD0000019 *nvrm-ref-objects* :key #'third)))
+          (check-eq "exec-3d-parent" (second o) #xD0000016)
+          (check-eq "exec-3d-class" (fourth o) (nvrm-3d-class-for-sm (fourth card))))
+        (check-eq "exec-3d-bound" *nvrm-ref-bound-3d* (nvrm-3d-class-for-sm (fourth card)))
         (check-eq "get-vram" (nvrm-linux-rm-get-vram n #xD0000002) 0)
         (check-eq "vram-kib" (nvrml-vram-kib n) #x800000)
         (check-eq "exec-token" (nvrmx-work-token ex) (if (= (sixth card) 0) 0 #x123))
@@ -392,7 +552,44 @@
         (host-nvrm-map-write-arg (nvrmx-buf-map ex) (nvrmx-cmd-base ex) 0 20)
         (check-eq "exec-submit" (nvrm-linux-exec-submit-pb ex (nvrmx-cmd-base ex) 20) 0)
         (check-eq "exec-wait" (nvrm-linux-exec-wait-sem ex 42 100) 1)
-        (check-eq "exec-close" (nvrm-linux-exec-close ex n) 0))
+        (check-mem ex n)
+        ;; the channel is stopped, then a buffer freed, then the address space
+        (let ((b (make-nvrm-linux-mem)) (h 0))
+          (check-eq "order-alloc" (nvrm-linux-mem-alloc b ex n 4096 0 1) 1)
+          (setq h (nvrmm-hmem b) *nvrm-ref-freed* nil)
+          (check-eq "exec-stop" (nvrm-linux-exec-stop ex n) 0)
+          (check-eq "order-mem-free" (nvrm-linux-mem-free b n) 0)
+          (check-eq "exec-close" (nvrm-linux-exec-close ex n) 0)
+          (check-eq "free-order" (if (equal (remove-if-not (lambda (x) (member x (list #xD0000019 #xD0000017 #xD0000016 #xD0000014
+                                                                                       h #xD0000011 #xD0000010)))
+                                                           (reverse *nvrm-ref-freed*))
+                                            (list #xD0000019 #xD0000017 #xD0000016 #xD0000014 h #xD0000011 #xD0000010))
+                                     1 0) 1))
+        (check-eq "lins-empty" (length *nvrm-ref-lins*) 0)
+        (check-eq "mem-vas-empty" (length *nvrm-ref-vas*) 0)
+        (check-eq "mem-objects-empty" (length *nvrm-ref-mems*) 0))
+      ;; A 3D class that RM refuses, whose bind stops the channel, or that lets no compute object be made leaves a channel that runs, without the object
+      (let ((cls (nvrm-3d-class-for-sm (fourth card))) (fds (length *nvrm-ref-open-fds*)))
+        (dolist (step '(1 2 3))
+          (let ((ex (make-nvrm-linux-exec)))
+            (case step
+              (1 (setq *nvrm-ref-refuse-class* cls))
+              (2 (setq *nvrm-ref-refuse-bind* cls))
+              (t (setq *nvrm-ref-refuse-beside* cls)))
+            (check-eq "no-3d-open" (nvrm-linux-exec-open ex n #x10000) 1)
+            (setq *nvrm-ref-refuse-class* 0 *nvrm-ref-refuse-bind* 0 *nvrm-ref-refuse-beside* 0)
+            (check-eq "no-3d-handle" (nvrmx-h3d ex) 0)
+            (check-eq "no-3d-step" (nvrmx-step-3d ex) step)
+            (check-eq "no-3d-err" (nvrmx-err-3d ex) (if (= step 2) -110 (nvrm-const "NV_STATUS_NOT_SUPPORTED")))
+            (check-eq "no-3d-objects" (if (find cls *nvrm-ref-objects* :key #'fourth) 1 0) 0)
+            (host-nvrm-arg-clear)
+            (nvrm-arg-pb-emit-sem-release 0 (+ (nvrmx-buf-gpu-va ex) (nvrmx-sem-off ex)) 42)
+            (host-nvrm-map-write-arg (nvrmx-buf-map ex) (nvrmx-cmd-base ex) 0 20)
+            (check-eq "no-3d-submit" (nvrm-linux-exec-submit-pb ex (nvrmx-cmd-base ex) 20) 0)
+            (check-eq "no-3d-runs" (nvrm-linux-exec-wait-sem ex 42 100) 1)
+            (check-eq "no-3d-close" (nvrm-linux-exec-close ex n) 0)
+            (check-eq "no-3d-fds" (length *nvrm-ref-open-fds*) fds)
+            (check-eq "no-3d-mems" (length *nvrm-ref-mems*) 0))))
       ;; An open whose USERD does not map leaves no descriptor open: only the control and the device ones
       (let ((ex (make-nvrm-linux-exec)) (fds (length *nvrm-ref-open-fds*)))
         (setq *nvrm-ref-refuse-map* (if (= (sixth card) 0) #xD0000016 #xD0000012))
@@ -432,6 +629,6 @@
     (check-eq (string-downcase (symbol-name (first spec)))
               (if (and (> sz 0) (= (rem sz 32) 0)) 1 0) 1)))
 
-(format t "nvrm_kmd: ~D rm + ~D linux structs, ~D+~D constants, QMD1 C0C0/C1C0, QMD2 C5C0, QMD3 C7C0/C9C0 & ref ok~%"
+(format t "nvrm_kmd: ~D rm + ~D linux structs, ~D+~D constants, QMD1 C0C0/C1C0, QMD2 C5C0, QMD3 C7C0/C9C0, 3D C097..C997 & ref ok~%"
         (length *nvrm-rm-structs*) (length *nvrm-linux-structs*)
         (length *nvrm-constants*) (length *nvrm-linux-constants*))

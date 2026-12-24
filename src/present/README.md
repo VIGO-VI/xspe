@@ -6,8 +6,9 @@ vdhosts.lisp, vdframe.lisp and vdraster.lisp: src/isa/voodoo/README.md,
 dx12hosts.lisp, dx12shader.lisp and dx12frame.lisp. On Metal 4,
 `-DXSPE_GPU=mtl`, it is
 mtlpkg.lisp, mtlhosts.lisp, mtlshade.lisp, state.lisp, mtlstate.lisp, common.lisp,
-mtlplan.lisp and mtlframe.lisp. On the CPU, `-DXSPE_GPU=sw`, it is swpkg.lisp, vdhosts.lisp,
-swframe.lisp, swshade.lisp and swraster.lisp: "On the CPU" below. On an Adreno,
+mtlplan.lisp and mtlframe.lisp, and for a machine that draws through the
+shared replay (`XSPE_PRESENT_REPLAY`: the PS3) mtlhook.lisp and mtlgfx.lisp.
+On the CPU, `-DXSPE_GPU=sw`, it is swpkg.lisp, vdhosts.lisp, swframe.lisp, swshade.lisp and swraster.lisp: "On the CPU" below. On an Adreno,
 `-DXSPE_GPU=adreno`, the same with a8hosts.lisp in vdhosts.lisp's place: the
 pictures through KGSL, src/isa/adreno/README.md, "The Adreno screen".)
 
@@ -30,11 +31,12 @@ areas, before `src/isel` (whose pairs use it).
 | `package.lisp` | the Vulkan package and its exports |
 | `hosts.lisp` | the Vulkan device layer as `defhost`s (`host-vkp-*`): open, images, upload buffer, frames, pixels, dump |
 | `shader.lisp` | the placeholder SPIR-V vertex and fragment shaders, built at run time (kept as a fallback and for tests) |
-| `state.lisp` | the `define-present-state` macro defining the 54 shared `present` slots across GPU hosts |
+| `state.lisp` | the `define-present-state` macro defining the shared `present` slots across GPU hosts, and the `texrefusal` accounting record |
 | `vkstate.lisp` | the Vulkan `present` state struct and scratch objects |
-| `common.lisp` | backend-neutral presenter core shared across GPU hosts (`present-mix`, `present-texture-hash`, `present-sampler-key`, `define-present-key-fn`, `define-present-sampler-key`, `present-copy-gfx`, `present-surface-name`, upload chunk tracking, target/pipeline cache lookup and eviction, `present-fit-rect`, `present-align`, `present-skip`, `present-note-no-format`) |
+| `common.lisp` | backend-neutral presenter core shared across GPU hosts (`present-mix`, `present-texture-hash`, `present-sampler-key`, `define-present-key-fn`, `define-present-sampler-key`, `present-copy-gfx`, `define-present-format-names`, `present-surface-name`, upload chunk tracking, target/pipeline cache lookup and eviction, `present-fit-rect`, `present-align`, `present-skip`, `present-note-no-format`, `present-texture-name`, `present-texture-no-format`, `present-texture-decoded`, `present-format-why`) |
 | `frame.lisp` | the Vulkan presenter: frames, renderings to the state's targets, clears, pipelines (`present-pass`, `present-clear`, `present-pipeline`, `present-frame-end`); `present-gpu-open`/`-close`, which a GPU's pair defines again |
 | `mtlpkg.lisp`, `mtlhosts.lisp`, `mtlshade.lisp`, `mtlstate.lisp`, `mtlplan.lisp`, `mtlframe.lisp` | the Metal 4 presenter (`XSPE_GPU=mtl`) over `ISA.MTL`, binary AIR 2.9 (`ISA.AIR`), and `tools/ctil/resolute/metal`, sharing `state.lisp`, `common.lisp`, and `texcache.lisp`; `mtlplan.lisp` declares the `:mtl` buffer plan for guest-memory import in place (`guest-up`, class `:guest-import`, with the host's flat/pinned fact) and routes the guest-address helpers through its chosen branch and declared limit and alignment |
+| `mtlhook.lisp`, `mtlgfx.lisp` | the shared replay (`src/core/gfx/replay.lisp`, `datadraw.lisp`) on Metal: the `rh-*` macros as Metal's calls, and what takes more than one: stage functions from `grv` graphs (`src/isel/grvair.lisp`), the argument tables, a draw's and a dispatch's commit, read-back. "On Metal" below |
 | `picture.lisp` | pictures a machine makes itself (a display area read on the CPU), uploaded and shown (`present-picture`, `present-show`) |
 | `sxgrv.lisp` | integer shader expressions (`sx`, `define-sx`, `define-sx-params`, `deflane`): builds shader forms as `core:grv` RVSDG nodes (`src/core/grv.lisp`), lowered to SPIR-V by `grvspv.lisp` on Vulkan and to native shaders on raw GPU / CPU hosts (`amdgpu`, `i915`, `sw`, `adreno`) |
 | `texcache.lisp` | the generic texture cache, for every GPU and both hosts: entries by key (address, format, size, levels, layout, tile mode, pitch), a fixed bound of 256 taken over in turn, and page buckets whose write serials make an entry invalid, skipping bumps on unread buckets (`texcache-find`, `-uploaded`, `-wrote`, `-range-now`) |
@@ -43,7 +45,8 @@ areas, before `src/isel` (whose pairs use it).
 | `covshade.lisp` | cached SPIR-V coverage-mask/resolve fragment shaders and multi-pass multisample/TIR/alpha-to-coverage/modulation draw driver (`present-cov-draw`, `present-cov-clear-ms-depth`) |
 | `vkcache.lisp` | generic Vulkan `VkImageView`, `VkSampler`, and render-target crop ring caches, constant-bank staging, paged guest-memory helpers, unit descriptor binding, and two-stage texture-unit continuation cache (`present-vkcache-*`, `present-texpart-*`, `present-stage-cbufs`) |
 | `texup.lisp` | generic Vulkan texture upload, detile/decode/repack staging, render-target alias/crop lookup, view/format/corner helpers, and mip/slice/band cache-sync orchestration (`present-vk-tex-*`, `present-upload-region-body`, `present-tex-cache-sync`) |
-| `vkgfx.lisp` | guest-agnostic `core:gfx` + `core:grv` Vulkan draw and compute replay layer (`vkgfx`, `*vkgfx*`, `present-vkgfx-module`, `-texture-image`, `-prepare-textures`, `-stage-draw-data`, `-draw`, `-dispatch`) |
+| `vkhook.lisp` | what the shared replay layer (`src/core/gfx/pairtab.lisp`, `replay.lisp`, `datadraw.lisp`: `present-replay-*`) asks of its host, as Vulkan's calls: the `rh-*` macros |
+| `vkgfx.lisp` | the host's part of the shared replay on Vulkan: the state it adds (`vkgfx`, `*vkgfx*`), a stage's module (kept on disk), a draw's and a dispatch's commit (`present-replay-stage-make`, `-commit-data`, `-commit-dispatch`), texture images and detiling. The draws and dispatches themselves are `src/core/gfx/datadraw.lisp`'s |
 | `spvadapt.lisp` | SPIR-V shader interface type adapter (`present-spv-adapt-interface`) rewriting float-typed translated modules for UINT/SINT vertex attributes, colour targets, textures, and vertex position swizzles |
 | `raster.lisp` | Vulkan compute rasterizer primitives (`present-raster-memory`, `-module-pipeline`, `-block`, `-block-data`, `-dispatch`, `-upload*`, `-read`, `-output`, `-hash-*`) over `host-vkp-raster-*` |
 | `sxspr.lisp` | host-neutral PS1 SX compute rasterizer (`psx-spans`): shaders, primitive setup (`present-raster-open`, `-draw`, `-show`) shared across Vulkan, `amdgpu`, `sw`, `adreno`, and `i915` |
@@ -51,7 +54,9 @@ areas, before `src/isel` (whose pairs use it).
 | `amraster.lisp` | `amdgpu` compute rasterizer backend (`XSPE_GPU=amdgpu`): VRAM local memory, `gputrack` N-in-flight submission ring (disjoint per-slot IB/kernarg/upload/output slices, per-submit dispatch & wave32 work caps), 4 KiB dirty-chunk upload hash-skip and coalescing, `grvrdna` wave32 pipelines, PM4 2D dispatches, built-in 16/32-bit rect-copy kernels, readback, and pipelined deferred FNV-1a RGB hashes |
 | `swgrvraster.lisp` | CPU compute rasterizer backend (`XSPE_GPU=sw`, `adreno`): flat Data-Oriented snapshots of `grv` graphs executed on 8-lane `grvrun-wave` compute waves (`*GRV-GROUP-LOG2* = 3`), `gputrack` N-in-flight ring (disjoint per-slot upload/output slices), 4 KiB dirty-chunk upload hash-skip and coalescing, and pipelined deferred FNV-1a RGB hashes |
 | `i9raster.lisp` | Intel gen 9 compute rasterizer backend (`XSPE_GPU=i915`, `cfl`): `gputrack` N-in-flight submission ring (disjoint per-slot batch BOs, CURBE/upload/output slices), 4 KiB dirty-chunk upload hash-skip and coalescing, SIMD16 `grvi915` pipelines (`*GRV-GROUP-LOG2* = 4`), batched 2D `GPGPU_WALKER` dispatches with per-submit cap (`*i9r-max-submit-dispatches*`), stateless A32 bindings, and pipelined deferred FNV-1a RGB hashes |
-| `nvcommon.lisp`, `nvrmpkg.lisp`, `nvrmframe.lisp`, `nvrmgrv.lisp` | shared OS-independent NVIDIA clear/mask/PRMT/edge helpers (`nvcommon.lisp`, also loaded by `d3dkmt_nv`) and the Linux NVIDIA RM presenter (`XSPE_GPU=nvrm`) over `hostisa.nvrm` and `tools/ctil/resolute/nvrm`, showing pictures on `vdhosts.lisp` |
+| `nvframe.lisp`, `nvcommon.lisp`, `nvgrv.lisp`, `nvrmframe.lisp`, `nvrmpkg.lisp`, `nvrmsw.lisp`, `d3dkmtframe.lisp`, `d3dkmtpkg.lisp` | the raw NVIDIA presenter, one for Linux (`XSPE_GPU=nvrm`) and Windows (`XSPE_GPU=d3dkmt_nv`): `nvframe.lisp`, with its clear, mask, swizzle and edge helpers (`nvcommon.lisp`) and the compiled shaders (`nvgrv.lisp`). It reaches the card through `src/core/gfx/gpucard.lisp` alone; `nvrmframe.lisp` and `d3dkmtframe.lisp` hold a system's constants, that is where things lie in its memory. Pictures show on `vdhosts.lisp`. On Linux a machine's clears, draws and flips are the software rasterizer's (`swshade.lisp`, `swraster.lisp`), all on the CPU, with the card or without it, and the card runs the compute programs (`nvrmsw.lisp`). A card whose 3D class does not come up is named once, and the compute class goes on alone (the presenter draws nothing with the 3D class yet) |
+| `pixelpicture.lisp` | `define-pixel-picture`: the picture of a machine that keeps what each line saw (`src/lib/picrows.lisp`), made from the machine's own rules (`core/grvpixel.lisp`) on every host that has `present-raster-*`: one draw for each run of lines with the same program (the CoCo, the MC-10, Midway's 8080 boards). Not for the PS2, the N64 or the DS's 3D engine, which draw many primitives into a picture that they read again |
+| `nopixelpicture.lisp` | `define-pixel-picture` for the hosts of `noraster.lisp`: says so once, and the processor makes the picture |
 | `noraster.lisp` | fallback `present-raster-*` surface (`present-raster-open` -> `-1`) for hosts without a compute rasterizer (`mtl`, `d3dkmt_nv`, `nvrm`, `dx12`, non-`cfl` `i915`) |
 
 | The RSX's pair (`src/isel`) | Role |
@@ -68,7 +73,7 @@ areas, before `src/isel` (whose pairs use it).
 
 | Guest-agnostic DX12 replay (`src/present/dx12gfx.lisp`) | Role |
 |---|---|
-| `dx12gfx.lisp` | guest-agnostic `core:gfx` + DXIL replay layer (`present-dx12gfx-*`), format/repack/writeback/unit-binding helpers, and dedicated root-signature lifecycle; `src/sys/nx/gpupresent.lisp` wires SM53/SM86 DXIL translation (`isel::mxdxil`) and NVGPU events onto it with no per-pair file in `src/isel/` |
+| `dx12gfx.lisp` | guest-agnostic `core:gfx` + DXIL replay layer (`present-dx12gfx-*`), format/repack/writeback/unit-binding helpers, and dedicated root-signature lifecycle; `dgx-refusal` records refused and decoded texture formats through `present-dx12gfx-texture-no-format` and `present-dx12gfx-texture-decoded` (counted in `present-replay-no-format` and `present-replay-tex-decoded`), while `dx12frame.lisp` records refused render-target formats through `present-note-no-format` on `pr-refusal`; `src/sys/nx/gpupresent.lisp` wires SM53/SM86 DXIL translation (`isel::mxdxil`) and NVGPU events onto it with no per-pair file in `src/isel/` |
 
 The PS3 machine defines `rsx-event` again over `present-clear`,
 `present-draw` and `present-flip` (`src/sys/ps3/present.lisp`); the PS1
@@ -130,7 +135,7 @@ device (default: the first discrete GPU).
   in `DEPTH_(STENCIL_)ATTACHMENT_OPTIMAL`. The guest memory behind a
   surface is not read or written yet: a frame the CPU draws shows black.
 * **A target or its memory.** A console's targets are its memory, so a texture at a target's address reads what
-  was written there last. The replay layer (`vkgfx.lisp`, `present-vkgfx-texture-target`) must know which of the
+  was written there last. The replay layer (`src/core/gfx/replay.lisp`, `present-replay-texture-target`) must know which of the
   two is newer: at most 33 lines of 64 bytes of the memory under a target are hashed when the GPU clears or draws
   it (`present-replay-mark-target`) and again when a texture, a flip or a write-back would read it. When the hashes
   differ, something else wrote the memory since: it is counted (`overwritten targets` of the PS3's status line) and
@@ -142,7 +147,7 @@ device (default: the first discrete GPU).
   between two draws to the same surfaces in one run of the FIFO; and, as the hash is taken when a clear or a draw is
   carried out and not when the program queued it, a write the program makes before that without waiting for the GPU.
   Tests: `present_rttreuse`, `present_rttreusegpu`.
-* **A texture the CPU goes on writing.** The pair cache (`paircache.lisp`: PS3, PS4, PS5, Vita) keeps a texture's image
+* **A texture the CPU goes on writing.** The pair cache (`src/core/gfx/pairtab.lisp`: PS3, PS4, PS5, Vita) keeps a texture's image
   with a hash of its guest bytes, all of them (`present-texture-hash`), taken again at the texture's first use in each
   frame; when it differs, the texture is uploaded again. A frame so reads the textures it uses once, however many
   draws use them. A texture that is written and used again inside one frame is seen in the next one: the RSX's
@@ -174,7 +179,27 @@ device (default: the first discrete GPU).
   a white constant (stride 0) is bound. Indices become u32, the restart
   index all ones (the planner's `:data` route), quads two triangles each.
   Topologies: quad strips draw as triangle strips, polygons as fans, line
-  loops as line strips (without the closing line).
+  loops as line strips. A draw whose flat colours the host would take from
+  another vertex than the guest does (Vulkan: quads, quad strips and
+  polygons; Metal, whose first vertex always gives it: every one), a fan on
+  Metal, and quads with a restart index are drawn as the list of their lines or
+  triangles (`present-replay-prims-p`, `src/core/gfx/prims.lisp`).
+* **On Metal** (`mtlhook.lisp`, `mtlgfx.lisp`). The same replay and the same
+  `src/sys/ps3/present.lisp`. Metal has no state for z in [-w, w]: the vertex
+  stage maps it to [0, w] by its viewport parameters (`sif-clip-z`). A target
+  that a draw samples and draws to is copied first, as a pass's colours are in
+  tile memory. Write-back to guest memory is synchronous in every mode, also
+  where Vulkan defers it. Translated stages are not kept on disk. A format with
+  no Metal format is refused by name. Tests: `present_*_mtlgpu` run the RSX
+  programs of the Vulkan tests against the same golden files, under Metal's API
+  and shader validation; `rsxstate.lisp` (`present_rsxstategpu`,
+  `present_rsxstate_mtlgpu`) has the state that the two hosts differ in.
+* **The PS4 on Metal.** Its draws and dispatches are `datadraw.lisp`'s on both hosts. A guest viewport of Vulkan's
+  y direction is Metal's with y + h and -h, so the front face keeps its sense. The data block is buffer 30 of both
+  stages' argument tables (`+air-data-buffer-slot+`), buffer 0 of a kernel's; a vertex stage's texture unit U >= 16
+  is that table's U - 16; storage image I is texture 20 + I. A target gets the shader-write use, which costs it its
+  compression, only at the first dispatch that stores to it (`present-mtl-storage-target`: a copy to a new image).
+  Tests: `ps4_*_mtl` run the programs of `ps4_*` against the same expected files, under the same two validations.
 
 ### The programs
 

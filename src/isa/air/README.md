@@ -78,10 +78,39 @@ a fold candidate.
 - `air_bidir`: proves bidirectional generic matching (`SPIR-V -> AIR`
   and `AIR -> SPIR-V`, 4-lane vector and scalar) via `src/isel/cover`
   with differential bit-for-bit evaluation.
-- `air_val` (macOS): validates emitted `.metallib` libraries offline
-  with `xcrun metal-readobj --all` and `llvm-dis`, then loads them via
+- `air_val`: validates emitted `.metallib` libraries offline on every
+  platform with `metal-readobj --all` or `metal-objdump -ml
+  --disassemble` when found, and with `llvm-dis`. On macOS with
+  `XSPE_WITH_METAL=ON` it also loads them via
   `MTLDevice.newLibraryWithData:error:` and builds Metal pipeline states
-  under `MTL_DEBUG_LAYER=1`.
+  under `MTL_DEBUG_LAYER=1`. Its `val.cmake` validator and `airlib.h`
+  loader are shared with `isel_airval`. `isel_airgpu` uses the
+  differential runner `tests/isel/airgpu.cmake` and `airgpurun.m`.
+  `val.cmake` discovers the Metal tools in PATH and the mounted
+  MetalToolchain bin. It finds `llvm-dis` on PATH, in Homebrew LLVM, or
+  in `/usr/lib/llvm/bin`, and runs the bitcode checks only when both
+  `llvm-dis` and `python3` or `python` for inner bitcode extraction are
+  found.
+- `isel_grvair`, `isel_grvair_gpu`, `isel_grvgfx`, `isel_grvval` (tests/isel): a `core:grv`
+  graph lowered to AIR by `src/isel/grvair.lisp`, through the host layer `src/isel/air.lisp`
+  and the plans `grvrules.lisp` proves at build time (`cmake/grvair.lisp`). `isel_grvair`
+  records each library's bytes and hash, or its refusal, in `tests/golden/isel_grvair.out`.
+  `isel_grvair_gpu` runs the same libraries on the Metal device against `grvrun.lisp`'s
+  reference, bit for bit for every word that is not marked in the `.skip` file (an f32
+  subnormal reached). `isel_grvgfx` compiles vertex, fragment and compute stages into
+  `tests/golden/isel_grvgfx.out`, and `isel_grvval` gives those modules to the shared AIR
+  validator (`val.cmake`).
+- `isel_rsxair_val`, `isel_rsxair_gpu` (tests/isel): the RSX programs of `isel_rsxspv_val` and
+  `isel_rsxspv_gpu` through `rsxgrv.lisp` and `grvair.lisp` (`rsxairgpu.lisp` is the host file of the
+  shared generators), without the game's. The first gives each stage to the shared validator: every
+  operation, the six texture kinds with each level-of-detail form, coordinates in texels, two-sided
+  colours by the front face, a point's size and the clip distances. The second runs 52 kernels of 64
+  invocations against `VP-RUN` and `FP-RUN`.
+- `isel_gcnair_gpu`, `isel_gcnair_val` (tests/isel): GCN through `amdgrv.lisp` and `grvair.lisp`. The
+  first runs every ALU opcode the translator lowers on the device, on the operands of
+  `tests/isa/gcn/vectors.lisp` and against its values. The second gives the shared validator the stages of
+  the PS4's compute test (`tests/sys/ps4/csprog.lisp`): storage images, threadgroup memory and a barrier,
+  a vertex stage plain and as a rectangle list's, and a fragment stage that samples.
 - `air_math_strict` (macOS): executes emitted strict-IEEE AIR shaders
   on real Apple Silicon GPU hardware and asserts exact bit-for-bit
   results for NaN, Inf, signed zero, uncontracted `a * b + c`, `f32`

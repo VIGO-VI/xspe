@@ -28,7 +28,7 @@
     #:os-setup #:os-call-p #:os-call #:os-call-weak #:os-weak-allow-p #:os-call-not-weak #:os-step #:os-fault-p #:os-set-result #:os-timeout #:os-pick
     #:os-tick #:os-expire #:os-next-deadline #:os-slice-begin #:os-slice-done #:os-exit-p #:os-busy-p
     #:os-idle-run #:os-stall-dump #:*sched-dump* #:os-units-dispatch #:os-unit-ready-p #:os-unit-recheck #:os-unit-begin #:os-unit-run
-    #:os-unit-end #:os-host-core-limit
+    #:os-unit-end #:os-host-core-limit #:os-host-quantum #:os-host-post-turn
     ;; blocking and waking (wait.lisp)
     #:sched-block #:sched-wait-bit-set #:sched-wait-bit-clear #:sched-waiting-bits-any-p
     #:sched-wait-bucket #:sched-wait-bucket-set #:sched-wait-bucket-clear
@@ -42,7 +42,8 @@
     #:sched-stop-running
     #:*sched-quantum* #:*sched-stop* #:*sched-ran* #:*sched-stamp* #:*sched-last* #:*sched-idle*
     #:*sched-until* #:sched-stop-thread #:sched-reset #:sched-expire #:sched-next-deadline #:sched-budget #:sched-slice
-    #:sched-loop #:sched-host-mode-p #:sched-host-set #:*sched-host* #:sched-unit-wake #:sched-unit-locked #:sched-stop-world
+    #:sched-loop #:sched-wait-inside #:*sched-in* #:*sched-inside* #:sched-in-code #:sched-in-call
+    #:sched-host-mode-p #:sched-host-set #:*sched-host* #:sched-unit-wake #:sched-unit-locked #:sched-stop-world
     #:sched-resume-world #:*thr-held-core* #:sched-host-core-waiters-p #:sched-host-core-keep-p #:sched-host-quantum #:sched-host-spawn
     #:*sched-spawn-pending* #:sched-spawn-arm #:sched-host-start-needed-p #:sched-ready-p
     #:sched-host-need-yield-p #:sched-host-unlock-step #:sched-host-relock-step #:sched-host-yield-wait

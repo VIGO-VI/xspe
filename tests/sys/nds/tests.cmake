@@ -21,6 +21,10 @@ set(nds_gpu_board ${XSPE_CORE} ${XSPE_LIB} ${XSPE_NDSGX} ${XSPE_NDS2D} ${nds_t}/
     ${PROJECT_SOURCE_DIR}/src/sys/nds/gpu.lisp ${nds_t}/gpuboard.lisp)
 xspe_eval_test(nds_gpu_board ${nds_gpu_board} ${nds_t}/runboard.lisp)
 xspe_lower_test(nds_gpu_board ${nds_gpu_board})
+# The DS's 512 MiB card image and GBA slot need the whole 4 GiB guest memory: refused in a 1 GiB window.
+xspe_eval_test(nds_ownmem_1g ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/tests/lib/win1g.lisp ${XSPE_LIB}
+    ${PROJECT_SOURCE_DIR}/src/isa/arm/a32/package.lisp ${PROJECT_SOURCE_DIR}/src/sys/gbads/package.lisp
+    ${PROJECT_SOURCE_DIR}/src/sys/nds/package.lisp ${PROJECT_SOURCE_DIR}/src/sys/nds/params.lisp)
 # The board on a program of its own (boot.lisp, in a build of the DS: XSPE_MACHINE=nds), no card image:
 # the direct boot's MAC address, the IPC send FIFO's bits, its interrupt and the ARM7's latency.
 if(XSPE_MACHINE STREQUAL "nds")
@@ -46,6 +50,18 @@ if(XSPE_MACHINE STREQUAL "nds")
         ${XSPE_NDS} ${XSPE_BIOS} ${XSPE_ARM7} ${nds_t}/savechip.lisp)
     xspe_eval_test(nds_save_chip ${nds_save_chip} ${nds_t}/runboot.lisp)
     xspe_lower_test(nds_save_chip ${nds_save_chip})
+    # --check-bands: frames whose memories change between their lines, made a second time in bands (bands.lisp)
+    set(nds_bands ${XSPE_CORE} ${XSPE_BUILD_LISP} ${XSPE_LIB} ${XSPE_A32} ${XSPE_NDSGX} ${XSPE_NDS2D} ${XSPE_GBADS}
+        ${XSPE_NDS} ${XSPE_BIOS} ${XSPE_ARM7} ${nds_t}/bands.lisp)
+    xspe_eval_test(nds_bands ${nds_bands} ${nds_t}/runboot.lisp)
+    xspe_lower_test(nds_bands ${nds_bands})
+    # what of the save files is the run's and in no save state (staterun.lisp)
+    xspe_eval_test(nds_state_run ${XSPE_CORE} ${XSPE_BUILD_LISP} ${XSPE_LIB} ${XSPE_A32} ${XSPE_NDSGX} ${XSPE_NDS2D}
+        ${XSPE_GBADS} ${XSPE_NDS} ${XSPE_BIOS} ${XSPE_ARM7} ${nds_t}/savechip.lisp ${nds_t}/staterun.lisp)
+    # the rest of a save file longer than the save memory, on a host that cannot give it (savetail.lisp)
+    set(nds_save_tail ${XSPE_CORE} ${XSPE_BUILD_LISP} ${XSPE_LIB} ${XSPE_A32} ${XSPE_NDSGX} ${XSPE_NDS2D} ${XSPE_GBADS}
+        ${XSPE_NDS} ${XSPE_BIOS} ${XSPE_ARM7})
+    xspe_eval_test(nds_save_tail ${nds_save_tail} ${nds_t}/savetail.lisp)
     # sleep: HALTCNT's mode 3 stops the board, the ARM7's interrupts wake it (sleep.lisp)
     set(nds_sleep ${XSPE_CORE} ${XSPE_BUILD_LISP} ${XSPE_LIB} ${XSPE_A32} ${XSPE_NDSGX} ${XSPE_NDS2D} ${XSPE_GBADS}
         ${XSPE_NDS} ${XSPE_BIOS} ${XSPE_ARM7} ${nds_t}/sleep.lisp)
@@ -69,6 +85,11 @@ if(XSPE_MACHINE STREQUAL "nds")
             ${XSPE_GBADS} ${XSPE_NDS} ${XSPE_BIOS} ${XSPE_ARM7} ${nds_t}/bios7snd.lisp)
         xspe_eval_test(nds_bios7_sound ${nds_bios7_sound} ${nds_t}/runboot.lisp)
         xspe_lower_test(nds_bios7_sound ${nds_bios7_sound})
+        # CpuFastSet of both BIOSes (bioscopy.lisp)
+        set(nds_bios_copy ${XSPE_CORE} ${XSPE_BUILD_LISP} ${XSPE_LIB} ${XSPE_A32} ${XSPE_NDSGX} ${XSPE_NDS2D}
+            ${XSPE_GBADS} ${XSPE_NDS} ${XSPE_BIOS} ${XSPE_ARM7} ${nds_t}/bioscopy.lisp)
+        xspe_eval_test(nds_bios_copy ${nds_bios_copy} ${nds_t}/runboot.lisp)
+        xspe_lower_test(nds_bios_copy ${nds_bios_copy})
     endif()
     # the pad's solve onto the abstract HID state, its transform proved (hidpad.lisp)
     xspe_eval_test(nds_hidpad ${XSPE_CORE} ${XSPE_BUILD_LISP} ${XSPE_LIB} ${XSPE_A32} ${XSPE_NDSGX} ${XSPE_NDS2D}

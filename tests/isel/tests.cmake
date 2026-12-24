@@ -125,6 +125,8 @@ xspe_eval_test(isel_prove_rv64 ${XSPE_CORE} ${XSPE_RV64} ${XSPE_ISEL_CORE} ${XSP
 # the prover where a value or a store is read only where an assumption or a choice holds: a shift count
 # bounded by the assumption (A64's DecodeBitMasks), a static choice of stores, refusals where it cannot
 xspe_eval_test(isel_proveguard ${XSPE_CORE} ${XSPE_ISEL_CORE} ${CMAKE_CURRENT_LIST_DIR}/proveguard.lisp)
+# the exact quotient that a GS triangle's pixel takes in 32 bits (src/isa/gs/pixel.lisp, GS-VALUE), each step proved
+xspe_eval_test(isel_gsplane ${XSPE_CORE} ${XSPE_ISEL_CORE} ${CMAKE_CURRENT_LIST_DIR}/gsplane.lisp)
 # sums the prover flattens through byte shifts and deposits: x86-64 trees of lane adds (PADDB ... beside PSRLDQ and
 # PALIGNR) proved against the chain of the lanes' sum, at the lanes' width and at twice it; a wrong sum refuted
 xspe_eval_test(isel_provesums ${XSPE_CORE} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${CMAKE_CURRENT_LIST_DIR}/provesums.lisp)
@@ -161,6 +163,9 @@ xspe_eval_test(isel_grv ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/isel/package.lisp
 # shared grv backend pass helpers (src/isel/grvpass.lisp): nested alias compression, theta cycle/predicate checks, gamma predicates
 xspe_eval_test(isel_grvpass ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${XSPE_ISEL_GRV}
     ${PROJECT_SOURCE_DIR}/src/isel/grvrun.lisp ${CMAKE_CURRENT_LIST_DIR}/grvpass.lisp)
+# random graphs through that pass: grvrun gives the same before it and after it
+xspe_eval_test(isel_grvfuzz ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${XSPE_ISEL_GRV}
+    ${PROJECT_SOURCE_DIR}/src/isel/grvrun.lisp ${CMAKE_CURRENT_LIST_DIR}/grvfuzz.lisp)
 # grvrules prover (src/isel/grvrules.lisp): nested UB stripping, rule proof checks, counterexample refutation, float contraction legality
 xspe_eval_test(isel_grvrules ${XSPE_CORE} ${XSPE_ISEL_CORE} ${XSPE_ISEL_GRV}
     ${PROJECT_SOURCE_DIR}/src/isel/grvrules.lisp ${CMAKE_CURRENT_LIST_DIR}/grvrules.lisp)
@@ -168,6 +173,8 @@ xspe_eval_test(isel_grvrules ${XSPE_CORE} ${XSPE_ISEL_CORE} ${XSPE_ISEL_GRV}
 # frsq's also expanded in a graph as a back end does and run on lanes by grvrun.lisp
 xspe_eval_test(isel_grvexp ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${XSPE_ISEL_GRV}
     ${PROJECT_SOURCE_DIR}/src/isel/grvrun.lisp ${CMAKE_CURRENT_LIST_DIR}/grvexp.lisp)
+xspe_eval_test(isel_grvexp_elem ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${XSPE_ISEL_GRV}
+    ${CMAKE_CURRENT_LIST_DIR}/grvexp_elem.lisp)
 # the float model (src/isel/fmodel*.lisp, docs/float.md): FP contraction's rules in the unsafe build only, each
 # model whatever XSPE_FLOAT_MODEL the build takes
 xspe_eval_test(isel_grvfm_exact ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${XSPE_ISEL_FMODEL_EXACT}
@@ -189,7 +196,8 @@ xspe_eval_test(isel_grvwork ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/isel/package.
 foreach(model exact unsafe)
     string(TOUPPER ${model} m)
     set(grvspv_grv_${model} ${XSPE_ISEL_FMODEL_${m}} ${PROJECT_SOURCE_DIR}/src/core/grv.lisp
-        ${PROJECT_SOURCE_DIR}/src/core/grvexp.lisp ${PROJECT_SOURCE_DIR}/src/core/grvpass.lisp)
+        ${PROJECT_SOURCE_DIR}/src/core/grvexp.lisp ${PROJECT_SOURCE_DIR}/src/core/grvpass.lisp
+        ${PROJECT_SOURCE_DIR}/src/core/grvssa.lisp)
     set(grvspv_plans_${model} ${CMAKE_CURRENT_BINARY_DIR}/grvspvpl_${model}.lisp)
     set(grvspv_plans_in_${model} ${XSPE_CORE} ${XSPE_SPIRV} ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV} ${grvspv_grv_${model}}
         ${PROJECT_SOURCE_DIR}/src/isel/grvrules.lisp ${PROJECT_SOURCE_DIR}/src/isel/grvspv.lisp)
@@ -277,7 +285,7 @@ set(rsxspv_lisp_pinned ${XSPE_CORE} ${XSPE_RSX} ${XSPE_SPIRV} ${XSPE_VK_PINNED} 
     ${rsxspv_grv_tail})
 add_test(NAME isel_rsxspv_val
     COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} ${XSPE_CC_ARG} -DCTIL_OPTS=@${xspe_ctil_optdir}/isel_rsxspv_val.rsp -DVAL=${XSPE_SPIRV_VAL}
-        "-DINPUT=${rsxspv_lisp_pinned};${PROJECT_SOURCE_DIR}/tests/isa/rsx/gameprogs.lisp;${CMAKE_CURRENT_LIST_DIR}/rsxval.lisp"
+        "-DINPUT=${rsxspv_lisp_pinned};${PROJECT_SOURCE_DIR}/tests/isa/rsx/gameprogs.lisp;${CMAKE_CURRENT_LIST_DIR}/rsxspvh.lisp;${CMAKE_CURRENT_LIST_DIR}/rsxval.lisp"
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/rsxval -DEXPECTED=${XSPE_GOLDEN_DIR}/isel_rsxspv_val.out
         -DACCEPT=${XSPE_ACCEPT} -DBIN=${PROJECT_BINARY_DIR} -DSRC=${PROJECT_SOURCE_DIR}
         -P ${CMAKE_CURRENT_LIST_DIR}/rsxval.cmake)
@@ -287,7 +295,7 @@ if(XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB)
     add_test(NAME isel_rsxspv_gpu
         COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} -DCTIL_OPTS=@${xspe_ctil_optdir}/isel_rsxspv_gpu.rsp ${XSPE_VK_PINNED_CC_ARG}
             -DVKINC=${XSPE_VULKAN_INCLUDE} -DVKLIB=${XSPE_VULKAN_LIB}
-            "-DINPUT=${rsxspv_lisp_pinned};${CMAKE_CURRENT_LIST_DIR}/rsxgpu.lisp" -DRUNNER=${CMAKE_CURRENT_LIST_DIR}/gpurun.c
+            "-DINPUT=${rsxspv_lisp_pinned};${CMAKE_CURRENT_LIST_DIR}/rsxspvh.lisp;${CMAKE_CURRENT_LIST_DIR}/rsxgpu.lisp" -DRUNNER=${CMAKE_CURRENT_LIST_DIR}/gpurun.c
             -DOUT=${CMAKE_CURRENT_BINARY_DIR}/rsxgpu -P ${CMAKE_CURRENT_LIST_DIR}/rsxgpu.cmake)
     set_tests_properties(isel_rsxspv_gpu PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE)
 endif()
@@ -509,10 +517,59 @@ endif()
 # 64-bit integer and IEEE binary64 float kinds in grv: folding, rules, f64 expansions, and 8-lane grvrun compute
 xspe_eval_test(isel_grv64 ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${XSPE_ISEL_GRV}
     ${PROJECT_SOURCE_DIR}/src/isel/grvrun.lisp ${CMAKE_CURRENT_LIST_DIR}/grv64.lisp)
+# a rule's body in whole numbers as steps on 32 bits (src/core/bodysteps.lisp, bodyplan.lisp; XSPE_CORE does not have them): each row of its tables proved, rows made
+# wrong refuted, and bodies of the tree planned on grv's kinds, their steps proved equal to them on all of their ranges
+xspe_eval_test(isel_grvbody ${XSPE_CORE} ${XSPE_PICA} ${XSPE_ISEL_CORE} ${XSPE_ISEL_GRV}
+    ${PROJECT_SOURCE_DIR}/src/core/bodysteps.lisp ${PROJECT_SOURCE_DIR}/src/core/bodyplan.lisp
+    ${PROJECT_SOURCE_DIR}/src/isel/grvop.lisp ${CMAKE_CURRENT_LIST_DIR}/grvbody.lisp)
+# a pixel's instructions as grv nodes (src/core/bodycut.lisp, grvpixel.lisp): the graph (GRVRUN-WAVE) against the executor made
+# from the same bodies, on random programs, registers and memories; the bodies that are refused
+xspe_eval_test(isel_grvpixel ${XSPE_CORE} ${XSPE_ISEL_CORE} ${XSPE_ISEL_GRV} ${PROJECT_SOURCE_DIR}/src/isel/grvrun.lisp
+    ${PROJECT_SOURCE_DIR}/src/core/bodysteps.lisp ${PROJECT_SOURCE_DIR}/src/core/bodyplan.lisp
+    ${PROJECT_SOURCE_DIR}/src/core/bodycut.lisp ${PROJECT_SOURCE_DIR}/src/core/pixelcuts.lisp ${PROJECT_SOURCE_DIR}/src/core/grvpixel.lisp
+    ${PROJECT_SOURCE_DIR}/src/isel/grvop.lisp ${CMAKE_CURRENT_LIST_DIR}/grvpixel.lisp)
+# the same instructions as loops over a line of pixels, the processor's code (src/core/pixelloops.lisp), against the executor: random
+# programs on lines of random pixels; what is refused; and as C, whose loops are vectors
+set(isel_pixelloops ${XSPE_CORE} ${XSPE_ISEL_CORE} ${PROJECT_SOURCE_DIR}/src/core/bodysteps.lisp ${PROJECT_SOURCE_DIR}/src/core/bodyplan.lisp
+    ${PROJECT_SOURCE_DIR}/src/core/bodycut.lisp ${PROJECT_SOURCE_DIR}/src/core/pixelcuts.lisp ${PROJECT_SOURCE_DIR}/src/core/pixelloops.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/pixelloops.lisp)
+xspe_eval_test(isel_pixelloops ${isel_pixelloops} ${PROJECT_SOURCE_DIR}/tests/grv/run.lisp)
+xspe_lower_test(isel_pixelloops ${isel_pixelloops})
+# rules drawn from the grammar of a pixel's rules, by the loops against the executor: 60 evaluated, 240 others lowered, 6 written out in both
+list(REMOVE_ITEM isel_pixelloops ${CMAKE_CURRENT_LIST_DIR}/pixelloops.lisp)
+xspe_eval_test(isel_looprules ${isel_pixelloops} ${CMAKE_CURRENT_LIST_DIR}/looprules.lisp ${PROJECT_SOURCE_DIR}/tests/grv/run.lisp)
+xspe_lower_test(isel_looprules ${isel_pixelloops} ${CMAKE_CURRENT_LIST_DIR}/looprulesmany.lisp ${CMAKE_CURRENT_LIST_DIR}/looprules.lisp)
+# whole numbers held in floats, for a host without integers (src/core/grvwhole.lisp; XSPE_CORE does not have it): random graphs,
+# each number against its float by GRVRUN, and the cases at the limit
+xspe_eval_test(isel_grvwhole ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${XSPE_ISEL_GRV}
+    ${PROJECT_SOURCE_DIR}/src/isel/grvrun.lisp ${PROJECT_SOURCE_DIR}/src/core/grvwhole.lisp ${CMAKE_CURRENT_LIST_DIR}/grvwhole.lisp)
 # RSX fragment programs as grv graphs (src/isel/rsxgrv.lisp): FP-RUN against GRVRUN bit for bit, on random and
 # structured programs; the cover's identities proved
 xspe_eval_test(isel_rsxgrv ${XSPE_CORE} ${XSPE_RSX} ${XSPE_ISEL_CORE} ${XSPE_ISEL_GRV}
     ${PROJECT_SOURCE_DIR}/src/isel/grvrun.lisp ${PROJECT_SOURCE_DIR}/src/isel/rsxgrv.lisp ${CMAKE_CURRENT_LIST_DIR}/rsxgrv.lisp)
+# The RSX as a host: every tile of its two programs (src/isel/rsxfp.lisp) run by FP-RUN and VP-RUN
+xspe_eval_test(isel_rsxfp_tiles ${XSPE_CORE} ${XSPE_RSX} ${XSPE_ISEL_CORE} ${XSPE_ISEL_GRV}
+    ${PROJECT_SOURCE_DIR}/src/isel/grvrun.lisp ${PROJECT_SOURCE_DIR}/src/isel/rsxgrv.lisp ${PROJECT_SOURCE_DIR}/src/isel/rsxfp.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/rsxfptiles.lisp)
+# grv on the RSX (src/isel/grvrsx.lisp): its plans on the vertex program's forms (src/isel/grvrules.lisp, proved by SAT),
+# written once a build as a kit's would be; vertex programs through grv and back, both run by VP-RUN
+set(grvrsx_plans ${CMAKE_CURRENT_BINARY_DIR}/grvrsxpl.lisp)
+set(grvrsx_plans_in ${XSPE_CORE} ${XSPE_RSX} ${XSPE_ISEL_CORE} ${XSPE_ISEL_GRV} ${PROJECT_SOURCE_DIR}/src/isel/rsxgrv.lisp
+    ${PROJECT_SOURCE_DIR}/src/isel/grvrules.lisp ${PROJECT_SOURCE_DIR}/src/isel/rsxfp.lisp)
+add_custom_command(OUTPUT ${grvrsx_plans}
+    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> "-DINPUT=${grvrsx_plans_in}"
+        -DSCRIPT=${PROJECT_SOURCE_DIR}/cmake/grvrsx.lisp -DOUT=${grvrsx_plans} -P ${PROJECT_SOURCE_DIR}/cmake/isplans.cmake
+    DEPENDS ctil ${grvrsx_plans_in} ${PROJECT_SOURCE_DIR}/cmake/grvrsx.lisp ${PROJECT_SOURCE_DIR}/cmake/isplans.cmake
+    COMMENT "isel: grv's plans on the RSX's vertex program"
+    VERBATIM)
+add_custom_target(grvrsx_plans ALL DEPENDS ${grvrsx_plans})
+xspe_lower_run(isel_grvrsx_vp isel_grvrsx_vp ${XSPE_CORE} ${XSPE_RSX} ${XSPE_ISEL_CORE} ${XSPE_ISEL_GRV}
+    ${PROJECT_SOURCE_DIR}/src/isel/grvrun.lisp ${PROJECT_SOURCE_DIR}/src/isel/rsxgrv.lisp ${PROJECT_SOURCE_DIR}/src/isel/rsxfp.lisp ${PROJECT_SOURCE_DIR}/src/isel/grvrsx.lisp
+    ${grvrsx_plans} ${CMAKE_CURRENT_LIST_DIR}/grvrsx.lisp NO_ECL)
+# the same for fragment programs, FP-RUN as their judge
+xspe_lower_run(isel_grvrsx_fp isel_grvrsx_fp ${XSPE_CORE} ${XSPE_RSX} ${XSPE_ISEL_CORE} ${XSPE_ISEL_GRV}
+    ${PROJECT_SOURCE_DIR}/src/isel/rsxgrv.lisp ${PROJECT_SOURCE_DIR}/src/isel/rsxfp.lisp ${PROJECT_SOURCE_DIR}/src/isel/grvrsx.lisp
+    ${grvrsx_plans} ${CMAKE_CURRENT_LIST_DIR}/grvrsxfp.lisp NO_ECL)
 # NV4097_SET_SHADER_PACKER linear-to-sRGB fragment output (isa.rsx, rsxgrv, grvspv)
 xspe_eval_test(isel_rsxsrgb ${rsxspv_lisp_pinned} ${PROJECT_SOURCE_DIR}/src/isel/grvrun.lisp
     ${CMAKE_CURRENT_LIST_DIR}/rsxsrgb.lisp)
@@ -881,6 +938,13 @@ xspe_ppc_files(isel_ppc_cell cell OFF)
 xspe_eval_test(isel_r3kppc ${XSPE_CORE} ${isel_r3k_flat} ${isel_ppc_cell} ${XSPE_ISEL_CORE}
     ${PROJECT_SOURCE_DIR}/src/isel/guest-mips.lisp ${XSPE_ISEL_PPC}
     ${CMAKE_CURRENT_LIST_DIR}/r3kppc.lisp)
+# host-neutral :join split-register transfer costing (cell-ppu :lhs-stall-cycles vs split scalar)
+xspe_mips_files(isel_r59_flat r5900 OFF)
+add_test(NAME isel_join_xfer
+    COMMAND $<TARGET_FILE:ctil> @${xspe_ctil_optdir}/isel_join_xfer.rsp --eval ${xspe_ctil_cache_args}
+        ${XSPE_CORE} ${isel_r59_flat} ${isel_ppc_cell} ${XSPE_X86} ${XSPE_ISEL_CORE}
+        ${XSPE_ISEL_X86} ${XSPE_ISEL_PPC} ${CMAKE_CURRENT_LIST_DIR}/joinxfer.lisp)
+set_tests_properties(isel_join_xfer PROPERTIES PASS_REGULAR_EXPRESSION "joinxfer: PASS")
 # a guest's conditional branch on a host with no select (the PPU): its next pc as a flag and a mask
 # (tests/isel/branchsel.lisp)
 xspe_eval_test(isel_branchsel ${XSPE_CORE} ${XSPE_RV64} ${isel_ppc_cell} ${XSPE_ISEL_CORE} ${XSPE_ISEL_PPC}
@@ -930,6 +994,14 @@ xspe_eval_test(isel_cellvec ${XSPE_CORE} ${XSPE_X86} ${XSPE_A64_EL0} ${isel_ppc_
     ${CMAKE_CURRENT_LIST_DIR}/cellvec.lisp)
 set_tests_properties(isel_cellvec PROPERTIES PROCESSORS ${XSPE_CTIL_WORKERS})
 xspe_ctil_opts(TESTS isel_cellvec OPTS --workers ${XSPE_CTIL_WORKERS})
+# a lane map done on all lanes at once (core's VMAP): each step of it proved against the map lane by lane
+xspe_eval_test(isel_lanesatonce ${XSPE_CORE} ${isel_ppc_cell} ${XSPE_SPU} ${XSPE_ISEL_CORE} ${XSPE_ISEL_PPC} ${XSPE_ISEL_CELLVEC}
+    ${CMAKE_CURRENT_LIST_DIR}/lanesatonce.lisp)
+# core's spellings of a lane's value, each proved
+xspe_eval_test(isel_lanevalues ${XSPE_CORE} ${XSPE_ISEL_CORE} ${CMAKE_CURRENT_LIST_DIR}/lanevalues.lisp)
+# every vector tile and lane view of the SPU and of VMX run as its instruction by the ISA's own executor
+xspe_eval_test(isel_celltiles ${XSPE_CORE} ${isel_ppc_cell} ${XSPE_SPU} ${XSPE_ISEL_CORE} ${XSPE_ISEL_PPC} ${XSPE_ISEL_CELLVEC}
+    ${CMAKE_CURRENT_LIST_DIR}/celltiles.lisp)
 # Arbitrary cross-ISA automatic isel matrix with zero pair files and zero hand-written host tiles,
 # plus neutral host-core hook checks (*never-static*, register-host-space-memory, :call-cost)
 xspe_sh_files(isel_cross_sh4 "sh4" OFF)
@@ -943,6 +1015,15 @@ xspe_mips_files(isel_eebus r5900 ON)
 set(isel_r5900_search_lisp ${XSPE_CORE} ${isel_eebus} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86}
     ${XSPE_ISEL_MIPSX86} ${PROJECT_SOURCE_DIR}/tests/rec/eeplans.lisp)
 xspe_eval_test(isel_r5900x86 ${isel_r5900_search_lisp} ${CMAKE_CURRENT_LIST_DIR}/r5900x86.lisp)
+# a plan set (XSPE_PLAN_SET, cmake/planset.cmake): each of its plans proved before its use, a spoiled one left to the search;
+# and which published set XSPE_PLAN_SET=auto takes
+xspe_eval_test(isel_planset ${XSPE_CORE} ${isel_eebus} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${XSPE_ISEL_MIPSX86}
+    ${CMAKE_CURRENT_LIST_DIR}/planset.lisp)
+file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/planset/cache)
+xspe_ctil_opts(TESTS isel_planset OPTS --workers 2 --set plan-set=${CMAKE_CURRENT_BINARY_DIR}/planset
+    --set search-cache=${CMAKE_CURRENT_BINARY_DIR}/planset/cache)
+add_test(NAME isel_plansetauto COMMAND ${CMAKE_COMMAND} -DSRC=${PROJECT_SOURCE_DIR} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/plansetauto
+    -P ${CMAKE_CURRENT_LIST_DIR}/plansetauto.cmake)
 # the recompiler's rows (MIPS-REC-ROWS): a partial auto row never takes a whole hand row's place
 xspe_eval_test(isel_eerows ${XSPE_CORE} ${isel_eebus} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86}
     ${XSPE_ISEL_MIPSX86} ${CMAKE_CURRENT_LIST_DIR}/eerows.lisp)
@@ -971,6 +1052,11 @@ xspe_eval_test(isel_rspa64 ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/tests/isa/mips/vrh
     ${XSPE_ISEL_CORE} ${XSPE_ISEL_A64} ${PROJECT_SOURCE_DIR}/src/isel/guest-mips.lisp ${CMAKE_CURRENT_LIST_DIR}/rspa64.lisp)
 set_tests_properties(isel_rspa64 PROPERTIES PROCESSORS ${XSPE_CTIL_WORKERS})
 xspe_ctil_opts(TESTS isel_rspa64 OPTS --workers ${XSPE_CTIL_WORKERS})
+# and its vector instructions -> the Cell's vector hosts: the SPU, VMX, and PowerPC with VMX's tiles beside its own
+xspe_eval_test(isel_rspcell ${XSPE_CORE} ${isel_rsp} ${isel_ppc_cell} ${XSPE_SPU} ${XSPE_ISEL_CORE} ${XSPE_ISEL_PPC}
+    ${XSPE_ISEL_CELLVEC} ${CMAKE_CURRENT_LIST_DIR}/rspcell.lisp)
+set_tests_properties(isel_rspcell PROPERTIES PROCESSORS ${XSPE_CTIL_WORKERS})
+xspe_ctil_opts(TESTS isel_rspcell OPTS --workers ${XSPE_CTIL_WORKERS})
 # The Allegrex (the PSP's CPU, a 32-bit MIPS with no load delay) -> IA-32 (i686), the R3000A's pair on its
 # description alone (allegrex, the flat memory): every covering sampled and proved, then the count of the
 # instructions the pair covers, per instruction set (mipssets.lisp)
@@ -1082,7 +1168,7 @@ xspe_eval_test(isel_usse ${XSPE_CORE} ${XSPE_USSE} ${XSPE_USSE_COST} ${XSPE_ISEL
 # GCN's ALU opcodes (the PS4's shaders) as core:grv nodes and in the scalar walk (src/isel/amdgrv.lisp, guest-gcn.lisp):
 # each plan proved as it is made, then folded on the rows that hold the bodies (tests/isa/gcn/vectors.lisp)
 set(gcngrv_lisp ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/lib/amdsrc.lisp ${XSPE_GCN} ${XSPE_ISEL_CORE} ${XSPE_ISEL_GRV} ${XSPE_ISEL_GCNGRV}
-    ${PROJECT_SOURCE_DIR}/tests/isa/gcn/vectors.lisp)
+    ${PROJECT_SOURCE_DIR}/tests/isa/gcn/vectors.lisp ${CMAKE_CURRENT_LIST_DIR}/gcnword.lisp)
 xspe_eval_test(isel_gcngrv ${gcngrv_lisp} ${PROJECT_SOURCE_DIR}/tests/isa/rdna/floatcard.lisp ${CMAKE_CURRENT_LIST_DIR}/gcngrv.lisp)
 xspe_lower_test(gcngrv ${gcngrv_lisp} ${CMAKE_CURRENT_LIST_DIR}/gcnlow.lisp)
 # RDNA's (the PS5's) the same way, each body against its own nodes
@@ -1116,7 +1202,7 @@ xspe_eval_test(isel_pica ${XSPE_CORE} ${XSPE_PICA} ${XSPE_ISEL_CORE} ${XSPE_ISEL
 # the PS1's blend modes matched onto the PICA's blend unit (PICA-BLEND-MATCH): searched, proved by SAT
 xspe_eval_test(isel_picabl ${XSPE_CORE} ${XSPE_PICA} ${XSPE_ISEL_CORE} ${XSPE_ISEL_PICA} ${CMAKE_CURRENT_LIST_DIR}/picabl.lisp)
 # AArch32 host tiles derived from src/isa/arm/a32 DEFINSNs (src/isel/a32.lisp): semantic soundness and encode/decode round-trip
-xspe_isa_with_models(isel_a32_host a32 ${PROJECT_SOURCE_DIR}/src/isa/arm/a32 "v7a;v5te" ${XSPE_A32})
+xspe_isa_with_models(isel_a32_host a32 ${PROJECT_SOURCE_DIR}/src/isa/arm/a32 "v7a;v5te" ${XSPE_A32_FLAT})
 # Form and compound tile lengths against the descriptions' encoders.
 xspe_m6502_files(isel_size_m65 "mos6502;w65c816" OFF)
 xspe_eval_test(isel_encoded_size ${XSPE_CORE} ${isel_size_m65} ${isel_a32_host} ${isel_m68kx86_files}
@@ -1128,7 +1214,7 @@ xspe_eval_test(isel_a32tiles ${XSPE_CORE} ${isel_a32_host} ${PROJECT_SOURCE_DIR}
 # a32names.lisp lists, checked on samples, the conditions' plans, and each
 # covering proved by SAT (a32x86p.lisp); on the Vita's model, a9, whatever the
 # build's XSPE_A32_MODELS
-xspe_isa_with_models(isel_a32_a9 a32 ${PROJECT_SOURCE_DIR}/src/isa/arm/a32 a9 ${XSPE_A32})
+xspe_isa_with_models(isel_a32_a9 a32 ${PROJECT_SOURCE_DIR}/src/isa/arm/a32 a9 ${XSPE_A32_FLAT})
 set(isel_a32x86_lisp ${XSPE_CORE} ${isel_a32_a9} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${XSPE_ISEL_A32X86}
     ${CMAKE_CURRENT_LIST_DIR}/a32h.lisp ${CMAKE_CURRENT_LIST_DIR}/a32names.lisp)
 xspe_eval_test(isel_a32 ${isel_a32x86_lisp} ${CMAKE_CURRENT_LIST_DIR}/a32.lisp)
@@ -1152,6 +1238,7 @@ xspe_rec_auto_regmap(isel_a32cond_rec "${CMAKE_CURRENT_BINARY_DIR}/gen/rec" a32 
 list(APPEND isel_a32cond_rec
     ${PROJECT_SOURCE_DIR}/src/rec/hosts.lisp
     ${PROJECT_SOURCE_DIR}/src/rec/emit.lisp
+    ${PROJECT_SOURCE_DIR}/src/isa/x86/shortwords.lisp
     ${PROJECT_SOURCE_DIR}/src/rec/emitx86.lisp
     ${PROJECT_SOURCE_DIR}/src/rec/vec.lisp
     ${PROJECT_SOURCE_DIR}/src/rec/space.lisp
@@ -1300,6 +1387,11 @@ set(sm53spv_lisp ${XSPE_CORE} ${XSPE_LIB} ${XSPE_NVMME_MME} ${XSPE_NVSASS_SM53} 
 set(grvspv_xl_lisp ${grvspv_grv_unsafe} ${PROJECT_SOURCE_DIR}/src/isel/grvspv.lisp ${grvspv_plans_unsafe} ${XSPE_ISEL_GRVXL})
 xspe_eval_test(isel_sm53brx ${sm53spv_lisp} ${grvspv_xl_lisp} ${CMAKE_CURRENT_LIST_DIR}/sm53brx.lisp)
 xspe_eval_test(isel_sm53ldg ${sm53spv_lisp} ${grvspv_xl_lisp} ${CMAKE_CURRENT_LIST_DIR}/sm53ldg.lisp)
+xspe_eval_test(isel_sm53quad ${sm53spv_lisp} ${grvspv_xl_lisp} ${CMAKE_CURRENT_LIST_DIR}/sm53quad.lisp)
+xspe_eval_test(isel_sm53fset ${sm53spv_lisp} ${grvspv_xl_lisp} ${CMAKE_CURRENT_LIST_DIR}/sm53fset.lisp)
+# the translator's cover on grv: which uint operands each kind reads past their low 32 bits (core's LOW-BITS-ONLY-P), and
+# each row of the instructions that compare, shift or take fields proved (VSET, VSETP, VMNMX: a signed immediate)
+xspe_eval_test(isel_sm53rows ${sm53spv_lisp} ${grvspv_xl_lisp} ${CMAKE_CURRENT_LIST_DIR}/sm53rows.lisp)
 xspe_eval_test(isel_sm53spv ${sm53spv_lisp} ${PROJECT_SOURCE_DIR}/src/isel/gpuxl.lisp ${CMAKE_CURRENT_LIST_DIR}/sm53spv.lisp)
 xspe_ctil_opts(TESTS isel_sm53spv OPTS --workers ${XSPE_CTIL_WORKERS})
 set_tests_properties(isel_sm53spv PROPERTIES PROCESSORS ${XSPE_CTIL_WORKERS})
@@ -1549,6 +1641,9 @@ xspe_eval_test(isel_coverord ${XSPE_CORE} ${XSPE_SPU} ${XSPE_X86} ${XSPE_ISEL_CO
 xspe_eval_test(isel_covermem ${XSPE_CORE} ${XSPE_ISEL_CORE} ${CMAKE_CURRENT_LIST_DIR}/covermem.lisp)
 # ... nor, made while a failure of that cover is covered again, a plan other than its plan alone
 xspe_eval_test(isel_coverreval ${XSPE_CORE} ${XSPE_ISEL_CORE} ${CMAKE_CURRENT_LIST_DIR}/coverreval.lisp)
+# two writes of one instruction that compute the same take one form of it
+xspe_eval_test(isel_oneform ${XSPE_CORE} ${XSPE_SPU} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86}
+    ${CMAKE_CURRENT_LIST_DIR}/oneform.lisp)
 # the SPU's plans searched in 4 workers (src/core/worker.lisp) the same, byte for byte, as in one process
 xspe_eval_test(isel_workers ${XSPE_CORE} ${XSPE_SPU} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${XSPE_ISEL_SPUX86}
     ${CMAKE_CURRENT_LIST_DIR}/workers.lisp)
@@ -1695,11 +1790,11 @@ xspe_eval_test(isel_sm89 ${XSPE_CORE} ${XSPE_NVSASS_SM89} ${XSPE_ISEL_CORE} ${XS
 xspe_eval_test(isel_prove_sm89 ${XSPE_CORE} ${XSPE_NVSASS_SM89} ${XSPE_ISEL_CORE} ${XSPE_ISEL_SM89}
     ${CMAKE_CURRENT_LIST_DIR}/provesm89.lisp)
 xspe_eval_test(isel_grvsm89_opt ${XSPE_CORE} ${XSPE_NVSASS_SM89} ${XSPE_ISEL_CORE} ${XSPE_ISEL_SM89} ${XSPE_ISEL_GRV}
-    ${PROJECT_SOURCE_DIR}/src/isel/grvnv.lisp ${CMAKE_CURRENT_LIST_DIR}/grvsm89opt.lisp)
+    ${PROJECT_SOURCE_DIR}/src/isel/grvnv.lisp ${grvnv_plans} ${CMAKE_CURRENT_LIST_DIR}/grvsm89opt.lisp)
 
 # CUDA/PTX <-> SM89 through grv (grvop.lisp lift; grvnv.lisp and grvcuda.lisp lowering)
 xspe_eval_test(isel_cudasm89 ${XSPE_CORE} ${XSPE_NVSASS_SM89} ${XSPE_CUDA} ${XSPE_ISEL_CORE} ${XSPE_ISEL_SM89}
-    ${XSPE_ISEL_CUDA} ${XSPE_ISEL_GRV} ${PROJECT_SOURCE_DIR}/src/isel/grvnv.lisp
+    ${XSPE_ISEL_CUDA} ${XSPE_ISEL_GRV} ${PROJECT_SOURCE_DIR}/src/isel/grvnv.lisp ${grvnv_plans}
     ${PROJECT_SOURCE_DIR}/src/isel/grvop.lisp ${CMAKE_CURRENT_LIST_DIR}/cudasm89.lisp)
 xspe_eval_test(isel_sm89cuda ${XSPE_CORE} ${XSPE_NVSASS_SM89} ${XSPE_CUDA} ${XSPE_ISEL_CORE} ${XSPE_ISEL_SM89}
     ${XSPE_ISEL_CUDA} ${grvcuda_grv} ${CMAKE_CURRENT_LIST_DIR}/sm89cuda.lisp)
@@ -1833,6 +1928,11 @@ add_test(NAME isel_vufront COMMAND $<TARGET_FILE:ctil> @${xspe_ctil_optdir}/isel
     ${XSPE_CORE} ${isel_eebus} ${XSPE_VU} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${XSPE_ISEL_VUX86}
     ${CMAKE_CURRENT_LIST_DIR}/vufront.lisp)
 set_tests_properties(isel_vufront PROPERTIES PASS_REGULAR_EXPRESSION "PASS: vufront")
+# which cases of an instruction have a plan, by its fields, for a few whose plans depend on what is known of a lane's sign
+xspe_eval_test(isel_casesplanned_vu ${XSPE_CORE} ${isel_eebus} ${XSPE_VU} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86}
+    ${XSPE_ISEL_VUX86} ${CMAKE_CURRENT_LIST_DIR}/casesplanned.lisp)
+xspe_eval_test(isel_casesplanned_a64 ${XSPE_CORE} ${XSPE_A64_EL0} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86}
+    ${XSPE_ISEL_A64X86} ${CMAKE_CURRENT_LIST_DIR}/casesplanned.lisp)
 # Backend-neutral Maxwell 3D -> core:gfx state sync, operations, and interface helpers (src/isel/mxgfx.lisp)
 xspe_eval_test(isel_mxgfx ${XSPE_CORE} ${XSPE_LIB} ${XSPE_NVMME_MME} ${XSPE_DEV_GPU_NVGPU_GM20B}
     ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${PROJECT_SOURCE_DIR}/src/isel/mxgfx.lisp
@@ -1874,3 +1974,150 @@ xspe_eval_test(isel_provesplit ${XSPE_CORE} ${XSPE_ISEL_CORE} ${CMAKE_CURRENT_LI
 # DXIL VS ISG1 live-mask filtering (gd-setup-gfx-sigs-iface) and :dxil-float-*any relax-ffma parity
 xspe_eval_test(isel_grvdxil_isg1 ${XSPE_CORE} ${XSPE_DXIL} ${XSPE_ISEL_CORE} ${XSPE_ISEL_DXIL}
     ${grvdxil_xl_lisp} ${CMAKE_CURRENT_LIST_DIR}/grvdxil_isg1.lisp)
+# Shared AIR GPU validation harness: the generator prints AIR MTLB libraries
+# and differential cases as #xspe-file lines; tests/isa/air/val.cmake writes
+# and checks the emitted modules offline (and loads them under
+# MTL_DEBUG_LAYER=1 on Metal), and airgpu.cmake runs the compute cases on the
+# Metal device against the integer reference words. Offline checks run with
+# XSPE_WITH_METAL=OFF too.
+set(isel_airgpu_lisp ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${XSPE_AIR}
+    ${CMAKE_CURRENT_LIST_DIR}/airgpu_util.lisp)
+set(isel_airgpu_modules "selftest=cs_main=kernel;selftest_vs=vs_main=vertex")
+set(isel_airval_live OFF)
+if(APPLE)
+    if(XSPE_WITH_METAL)
+        set(isel_airval_live ON)
+    endif()
+endif()
+add_test(NAME isel_airval
+    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches}
+        -DCTIL_OPTS=@${xspe_ctil_optdir}/isel_airval.rsp ${XSPE_CC_ARG}
+        "-DLISP=${isel_airgpu_lisp}" -DGEN=${CMAKE_CURRENT_LIST_DIR}/airgpu_selftest.lisp
+        "-DMODULES=${isel_airgpu_modules}" -DTESTSRC=${PROJECT_SOURCE_DIR}/tests/isa/air/airval.m
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/isel_airval
+        -DLIVE=${isel_airval_live} -DRUN_SPECS=ON "-DRUN_OK=air val ok"
+        -P ${PROJECT_SOURCE_DIR}/tests/isa/air/val.cmake)
+set_tests_properties(isel_airval PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: ")
+if(isel_airval_live)
+    set_tests_properties(isel_airval PROPERTIES RUN_SERIAL TRUE)
+endif()
+add_test(NAME isel_airgpu
+    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches}
+        -DCTIL_OPTS=@${xspe_ctil_optdir}/isel_airgpu.rsp ${XSPE_CC_ARG}
+        "-DINPUT=${isel_airgpu_lisp};${CMAKE_CURRENT_LIST_DIR}/airgpu_selftest.lisp"
+        -DTESTSRC=${CMAKE_CURRENT_LIST_DIR}/airgpurun.m
+        -DLIVE=${isel_airval_live} -DSELFTEST_NEG=ON
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/isel_airgpu
+        -P ${CMAKE_CURRENT_LIST_DIR}/airgpu.cmake)
+set_tests_properties(isel_airgpu PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: ")
+if(isel_airval_live)
+    set_tests_properties(isel_airgpu PROPERTIES RUN_SERIAL TRUE)
+endif()
+# grv's AIR back end (src/isel/grvair.lisp): its plans proved under Metal's strict mode as a kit's build makes them
+# (cmake/grvair.lisp, the target grvair_plans); grvspvk.lisp's graphs compiled (isel_grvair, the plans' refused kinds
+# in the golden file too) and run on the Metal device against grvrun.lisp's reference, bit for bit (isel_grvair_gpu)
+foreach(model exact unsafe)
+    set(grvair_plans_${model} ${CMAKE_CURRENT_BINARY_DIR}/grvairpl_${model}.lisp)
+    set(grvair_plans_in_${model} ${XSPE_CORE} ${XSPE_AIR} ${XSPE_ISEL_CORE} ${XSPE_ISEL_AIR} ${grvspv_grv_${model}}
+        ${PROJECT_SOURCE_DIR}/src/isel/grvrules.lisp ${PROJECT_SOURCE_DIR}/src/isel/grvair.lisp)
+    add_custom_command(OUTPUT ${grvair_plans_${model}}
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> "-DINPUT=${grvair_plans_in_${model}}"
+            -DSCRIPT=${PROJECT_SOURCE_DIR}/cmake/grvair.lisp -DOUT=${grvair_plans_${model}}
+            ${xspe_isplans_cache} -P ${PROJECT_SOURCE_DIR}/cmake/isplans.cmake
+        DEPENDS ctil ${grvair_plans_in_${model}} ${PROJECT_SOURCE_DIR}/cmake/grvair.lisp
+            ${PROJECT_SOURCE_DIR}/cmake/isplans.cmake
+        COMMENT "isel: grv's plans on AIR, the ${model} float model"
+        VERBATIM)
+endforeach()
+add_custom_target(grvair_plans ALL DEPENDS ${grvair_plans_exact} ${grvair_plans_unsafe})
+set(grvair_lisp ${XSPE_CORE} ${XSPE_AIR} ${XSPE_ISEL_CORE} ${XSPE_ISEL_AIR} ${grvspv_grv_exact}
+    ${PROJECT_SOURCE_DIR}/src/isel/grvrun.lisp ${PROJECT_SOURCE_DIR}/src/isel/grvair.lisp ${grvair_plans_exact}
+    ${CMAKE_CURRENT_LIST_DIR}/grvspvk.lisp ${CMAKE_CURRENT_LIST_DIR}/grvref.lisp)
+xspe_eval_test(isel_grvair ${grvair_lisp} ${CMAKE_CURRENT_LIST_DIR}/grvairpl.lisp ${CMAKE_CURRENT_LIST_DIR}/grvair.lisp)
+add_test(NAME isel_grvair_gpu
+    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches}
+        -DCTIL_OPTS=@${xspe_ctil_optdir}/isel_grvair_gpu.rsp ${XSPE_CC_ARG}
+        "-DINPUT=${grvair_lisp};${CMAKE_CURRENT_LIST_DIR}/grvair.lisp"
+        -DTESTSRC=${CMAKE_CURRENT_LIST_DIR}/airgpurun.m
+        -DLIVE=${isel_airval_live}
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/isel_grvair_gpu
+        -P ${CMAKE_CURRENT_LIST_DIR}/airgpu.cmake)
+set_tests_properties(isel_grvair_gpu PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: ")
+if(isel_airval_live)
+    set_tests_properties(isel_grvair_gpu PROPERTIES RUN_SERIAL TRUE)
+endif()
+# GCN -> core:grv -> AIR (src/isel/amdgrv.lisp + src/isel/grvair.lisp). isel_gcnair_gpu: every ALU opcode on the Metal
+# device against tests/isa/gcn/vectors.lisp's values; isel_gcnair_val: the stages of the PS4's compute test
+# (tests/sys/ps4/csprog.lisp), checked offline and loaded by Metal
+set(gcnair_isel ${PROJECT_SOURCE_DIR}/src/lib/amdsrc.lisp ${XSPE_GCN} ${XSPE_ISEL_GCNGRV} ${CMAKE_CURRENT_LIST_DIR}/airgpu_util.lisp)
+add_test(NAME isel_gcnair_gpu
+    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches}
+        -DCTIL_OPTS=@${xspe_ctil_optdir}/isel_gcnair_gpu.rsp ${XSPE_CC_ARG}
+        "-DINPUT=${grvair_lisp};${gcnair_isel};${PROJECT_SOURCE_DIR}/tests/isa/gcn/vectors.lisp;${CMAKE_CURRENT_LIST_DIR}/gcnword.lisp;${CMAKE_CURRENT_LIST_DIR}/gcnair.lisp"
+        -DTESTSRC=${CMAKE_CURRENT_LIST_DIR}/airgpurun.m
+        -DLIVE=${isel_airval_live}
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/isel_gcnair_gpu
+        -P ${CMAKE_CURRENT_LIST_DIR}/airgpu.cmake)
+set(ps4_test_dir ${PROJECT_SOURCE_DIR}/tests/sys/ps4)
+add_test(NAME isel_gcnair_val
+    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches}
+        -DCTIL_OPTS=@${xspe_ctil_optdir}/isel_gcnair_val.rsp ${XSPE_CC_ARG}
+        "-DLISP=${grvair_lisp};${gcnair_isel};${XSPE_LIB};${XSPE_PM4};${ps4_test_dir}/stub.lisp;${ps4_test_dir}/asm.lisp;${ps4_test_dir}/csprog.lisp"
+        -DGEN=${CMAKE_CURRENT_LIST_DIR}/gcnval.lisp -DMODULES=@modules
+        -DLISTING=${XSPE_GOLDEN_DIR}/isel_gcnair_val.out -DACCEPT=${XSPE_ACCEPT}
+        -DBIN=${PROJECT_BINARY_DIR} -DSRC=${PROJECT_SOURCE_DIR}
+        -DTESTSRC=${PROJECT_SOURCE_DIR}/tests/isa/air/airval.m
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/isel_gcnair_val
+        -DLIVE=${isel_airval_live} -DRUN_SPECS=ON "-DRUN_OK=air val ok"
+        -P ${PROJECT_SOURCE_DIR}/tests/isa/air/val.cmake)
+set_tests_properties(isel_gcnair_gpu isel_gcnair_val PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: ")
+set_tests_properties(isel_gcnair_val PROPERTIES LABELS golden)
+if(isel_airval_live)
+    set_tests_properties(isel_gcnair_gpu isel_gcnair_val PROPERTIES RUN_SERIAL TRUE)
+endif()
+# grv's AIR back end as a stage: a vertex, two fragment and a compute graph (isel_grvgfx), then the
+# same modules validated by the shared AIR validator, MTLB structure, metadata and live Metal load (isel_grvval)
+xspe_eval_test(isel_grvgfx ${grvair_lisp} ${CMAKE_CURRENT_LIST_DIR}/grvgfx.lisp)
+add_test(NAME isel_grvval
+    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches}
+        -DCTIL_OPTS=@${xspe_ctil_optdir}/isel_grvval.rsp ${XSPE_CC_ARG}
+        "-DLISP=${grvair_lisp}" -DGEN=${CMAKE_CURRENT_LIST_DIR}/grvgfx.lisp
+        "-DMODULES=vertex=vs_main=vertex;fragment=fs_main=fragment;fragment-samples=fs_main=fragment;compute=cs_main=kernel;compute-images=cs_main=kernel;compute-image-rw=cs_main=kernel;vertex-fetch=vs_main=vertex"
+        "-DEXPECT=vertex=air\\.vertex,fragment=air\\.fragment,fragment-samples=air\\.sample_texture_cube_grad,compute=air\\.kernel,compute-images=air\\.write_texture_2d,compute-image-rw=air\\.fence_texture_2d,vertex-fetch=air\\.vertex_id"
+        -DTESTSRC=${PROJECT_SOURCE_DIR}/tests/isa/air/airval.m
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/isel_grvval
+        -DLIVE=${isel_airval_live} -DRUN_SPECS=ON "-DRUN_OK=air val ok"
+        -P ${PROJECT_SOURCE_DIR}/tests/isa/air/val.cmake)
+set_tests_properties(isel_grvval PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: ")
+if(isel_airval_live)
+    set_tests_properties(isel_grvval PROPERTIES RUN_SERIAL TRUE)
+endif()
+# RSX programs -> core:grv -> AIR (src/isel/rsxgrv.lisp + src/isel/grvair.lisp): the programs of isel_rsxspv_val and
+# isel_rsxspv_gpu on the other host (rsxairgpu.lisp), without the game's. isel_rsxair_val: each operation's stage, checked
+# offline and loaded by Metal; isel_rsxair_gpu: the kernels on the Metal device against VP-RUN and FP-RUN
+set(rsxair_lisp ${XSPE_CORE} ${XSPE_AIR} ${XSPE_RSX} ${XSPE_ISEL_CORE} ${XSPE_ISEL_AIR} ${grvspv_grv_unsafe}
+    ${PROJECT_SOURCE_DIR}/src/isel/grvair.lisp ${grvair_plans_unsafe} ${PROJECT_SOURCE_DIR}/src/isel/rsxgrv.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/airgpu_util.lisp ${CMAKE_CURRENT_LIST_DIR}/rsxairgpu.lisp)
+add_test(NAME isel_rsxair_val
+    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches}
+        -DCTIL_OPTS=@${xspe_ctil_optdir}/isel_rsxair_val.rsp ${XSPE_CC_ARG}
+        "-DLISP=${rsxair_lisp}" -DGEN=${CMAKE_CURRENT_LIST_DIR}/rsxval.lisp -DMODULES=@modules
+        -DLISTING=${XSPE_GOLDEN_DIR}/isel_rsxair_val.out -DACCEPT=${XSPE_ACCEPT}
+        -DBIN=${PROJECT_BINARY_DIR} -DSRC=${PROJECT_SOURCE_DIR}
+        -DTESTSRC=${PROJECT_SOURCE_DIR}/tests/isa/air/airval.m
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/isel_rsxair_val
+        -DLIVE=${isel_airval_live} -DRUN_SPECS=ON "-DRUN_OK=air val ok"
+        -P ${PROJECT_SOURCE_DIR}/tests/isa/air/val.cmake)
+add_test(NAME isel_rsxair_gpu
+    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches}
+        -DCTIL_OPTS=@${xspe_ctil_optdir}/isel_rsxair_gpu.rsp ${XSPE_CC_ARG}
+        "-DINPUT=${rsxair_lisp};${CMAKE_CURRENT_LIST_DIR}/rsxgpu.lisp"
+        -DTESTSRC=${CMAKE_CURRENT_LIST_DIR}/airgpurun.m
+        -DLIVE=${isel_airval_live}
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/isel_rsxair_gpu
+        -P ${CMAKE_CURRENT_LIST_DIR}/airgpu.cmake)
+set_tests_properties(isel_rsxair_val isel_rsxair_gpu PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: ")
+set_tests_properties(isel_rsxair_val PROPERTIES LABELS golden)
+if(isel_airval_live)
+    set_tests_properties(isel_rsxair_val isel_rsxair_gpu PROPERTIES RUN_SERIAL TRUE)
+endif()

@@ -102,7 +102,7 @@ kit is organised by what things are, not by the PS3:
   may use (ELF, ISO 9660, inflate, guest structs) and `src/core/crypto` the shared cryptographic algorithms (AES, SHA-1, SHA-256, HMAC-SHA1, AES-CMAC); `src/dev` the devices
   machines share, each described once and instantiated by each machine
   (`src/dev/timer/rcnt`, the root counters of the PS1 and of the PS2's IOP; `src/dev/usb/ohci`, a USB host
-  controller, the PS2's IOP's; `src/dev/usb/ehci`, a USB 2.0 one; `src/dev/usb/xhci`, an xHCI one; `src/dev/storage/ata`, an ATA channel with its disk, ATAPI drive and bus master DMA; `src/dev/bus/pci`, a PCI function's interrupts (MSI, MSI-X, INTx) and the messages they send; `src/dev/storage/nvme`, an NVM Express controller with its namespace; `src/dev/storage/blk`, the block medium over a host image that the SD card, the ATA devices and the NVMe namespace read; `src/dev/audio/psg`, the sound channels of the Game Boy and the GBA). The PS3 is the first; the
+  controller, the PS2's IOP's; `src/dev/usb/ehci`, a USB 2.0 one; `src/dev/usb/xhci`, an xHCI one; `src/dev/storage/ata`, an ATA channel with its disk, ATAPI drive and bus master DMA; `src/dev/bus/pci`, a PCI function's interrupts (MSI, MSI-X, INTx) and the messages they send; `src/dev/bus/virtio`, virtio devices of every revision (0.9.5 to 1.3), their split and packed virtqueues and their PCI, MMIO and CCW transports; `src/dev/storage/nvme`, an NVM Express controller with its namespace; `src/dev/storage/blk`, the block medium over a host image that the SD card, the ATA devices and the NVMe namespace read; `src/dev/audio/psg`, the sound channels of the Game Boy and the GBA). The PS3 is the first; the
   PS1 (`-DXSPE_MACHINE=ps1`, src/sys/ps1/README.md) the second: its
   `machine.cmake` routes the R3000A's memory accesses through its memory
   map (the `mips-bus` switch) and runs its guests interpreted (`interp`),
@@ -192,11 +192,12 @@ changes it runs those instructions in the interpreter.
 | `services` | `XSPE_SERVICES` | the mode (hle and mle on, lle off) | the system's kernel and services answered by xspe (`XSPE_MACHINE_SERVICE_AREAS`, the Switch's `os/horizon/kernel`) are in the build |
 | `devices` | `XSPE_DEVICES` | the mode (lle on, hle and mle off) | the machine's hardware devices are modelled: its `XSPE_MACHINE_DEVICE_AREAS` (`src/dev/*` and the machine's bus, the Switch's `sys/nx/soc`) are in the build |
 | `boot-direct` | `XSPE_BOOT_DIRECT` | the machine (the Switch's lle on) | with devices, the run starts where a boot ROM the machine does not describe leaves its payload (its place, the devices at reset): the Switch places a payload in IRAM as RCM does (`src/sys/nx/soc/boot.lisp`) |
-| `interp` | `XSPE_MACHINE_INTERP` | the machine's recompiler: off where a guest of its `XSPE_MACHINE_REC` has a register map onto the CPU host (`src/rec/<guest><host>m.lisp` for the machine's CPU, `cmake/recpairs.cmake`: the PS3, the Vita, the 3DS, the N64, the PS1, the PSP, the PS2, the Switch and the Switch 2 on x86-64), on elsewhere, and on a host whose recompiler is only for a build that asks (`REC_ON_REQUEST`, `src/isa/<host>/cpuhost.cmake`: PowerPC64); the user's `-DXSPE_MACHINE_INTERP=ON` leaves the recompiler out, and `OFF` for a machine with none is refused, with the reason | the guests run in their interpreters only: no isel pair or recompiler onto the CPU host is needed, and none is loaded. A run's first line says which runs the CPU (docs/run.md, "Mode, time and guest threads"); `--interp` interprets one run of a build with the recompiler |
+| `interp` | `XSPE_MACHINE_INTERP` | the machine's recompiler: off where a guest of its `XSPE_MACHINE_REC` has a register map onto the CPU host (`src/rec/<guest><host>m.lisp` for the machine's CPU, `cmake/recpairs.cmake`: the PS3, the Vita, the 3DS, the N64, the PS1, the PSP, the PS2, the Switch and the Switch 2 on x86-64), on elsewhere, and where the machine says for a host why its recompiler is only for a build that asks (`XSPE_MACHINE_REC_ON_REQUEST_<host>` in its `machine.cmake`: onto PowerPC64 every machine with a pair but the N64, until its number is there); the user's `-DXSPE_MACHINE_INTERP=ON` leaves the recompiler out, and `OFF` for a machine with none is refused, with the reason | the guests run in their interpreters only: no isel pair or recompiler onto the CPU host is needed, and none is loaded. A run's first line says which runs the CPU (docs/run.md, "Mode, time and guest threads"); `--interp` interprets one run of a build with the recompiler |
 | `cbc-native` | `XSPE_CBC_NATIVE` | the build (off; refused by `XSPE_MACHINE=cbc`) | the C bitcode's memory is the host's own, 64-bit addresses from 0 (the wide space at base 0): the native memory mode of an ahead-of-time image (`src/isa/cbc/state.lisp`, `xcc --native`) |
 | `mips-bus` | `XSPE_MIPS_BUS` | the machine (PS1, PS2) | the MIPS models' loads, stores and fetches go through the machine's memory map (`src/isa/mips/bus.lisp`, core's `defbus`, `src/core/bus.lisp`) |
 | `hexagon-bus` | `XSPE_HEXAGON_BUS` | the machine (the aDSP, the cDSP) | Hexagon's loads, stores and fetches go through the machine's memory map (`src/isa/hexagon/bus.lisp`; the map declared once with core's `defbusmap`, `src/core/bus.lisp`) |
 | `a32-bus` | `XSPE_A32_BUS` | the machine (Nintendo DS) | AArch32's loads, stores and fetches go through the machine's memory map (`src/isa/arm/a32/bus.lisp`) |
+| `a32-cycles` | `XSPE_A32_CYCLES` | the machine (Game Boy Advance) | AArch32's internal cycles and its branches' two more fetches are counted (`src/isa/arm/a32/cycles.lisp`) |
 | `m68k-bus` | `XSPE_M68K_BUS` | the machine (Mega Drive) | the 680x0's reads, writes, fetches and interrupt acknowledges go through the machine's memory map (`src/isa/m68k/bus.lisp`) |
 | `ppc-bus` | `XSPE_PPC_BUS` | the machine (GameCube) | the PowerPC's loads, stores and fetches go through the machine's memory map, its address translation included (`src/isa/ppc/bus.lisp`) |
 | `i386-bus` | `XSPE_I386_BUS` | the machine (Xbox, Q35) | IA-32's loads, stores and fetches go through the machine's memory map (`src/isa/x86/ia32/bus.lisp`) |
@@ -419,6 +420,10 @@ src/isa/f8        the Fairchild F8: the 3850 CPU with the 3851 PSU or a 3852/385
 src/isa/avm1      ActionScript 1/2 (AVM1): SWF 3..8+ ActionRecord bytecode, tagged stack, registers, heap objects
 src/isa/avm2      ActionScript 3 (AVM2): ABC v46.16 bytecode, tagged frame/scope stacks, multiname boundary
 src/isa/psxgpu    the PS1's GPU: GP0/GP1 commands on the abstract graphics state and VRAM, its reference rasterizer
+src/isa/mc6847    Motorola's MC6847: a pixel of its picture as instructions, the CoCo's and the MC-10's; no letters yet
+src/isa/tms9918a  Texas Instruments' TMS9918A: a pixel of its picture as instructions, for MSX1, ColecoVision, SG-1000, TI-99
+src/isa/mw8080    the picture of Midway's 8080 boards: a pixel of their 7 KiB of bits as instructions
+src/isa/scanout   a frame buffer in memory: a pixel as a display controller reads it, as instructions; N-Gage, Zeebo, iOS
 src/isa/gs        the PS2's GS: its registers as an ISA, local memory layouts, GIF packets, a reference rasterizer
 src/isa/rdp       the N64's RDP: its commands as an ISA, TMEM, the rasteriser and pixel pipeline drawing into RDRAM
 src/isa/ndsgx     the DS's 3D engine: geometry commands as an ISA, polygon RAM, polygons on the abstract graphics
@@ -648,7 +653,8 @@ src/dev/usb/ehci      an EHCI USB 2.0 host controller on the baseline device, no
 src/dev/usb/xhci      an xHCI USB host controller on the baseline device (registers, ports, command and
                   event rings, interrupter), no device on its ports yet; mapped by no machine yet, as
                   src/dev/usb/ehci
-src/dev/storage/blk       a block medium over a host image, raw or Android sparse, under a write overlay (its map
+src/dev/storage/blk       a block medium over a host image, raw, Android sparse or Hercules CKD (a track a
+                  block, src/lib/cckd.lisp), under a write overlay (its map
                   in the wide space, its blocks in the overlay's file IMAGE.xov that later runs load), or
                   the image written in place (--hdX-rw), and --commit: every device over an image takes its
                   blocks from it (src/dev/storage/sdcard, src/dev/storage/ata, src/dev/storage/nvme)
@@ -658,6 +664,9 @@ src/dev/storage/ata       an ATA channel on the baseline device: its task file, 
 src/dev/storage/ahci      an AHCI SATA host bus adapter on the baseline device, as ICH9's at PCI 00:1F.2: its
                   registers, six ports, command lists, received FISes, PRDTs, interrupts (INTA# or MSI
                   through src/dev/bus/pci); each port's device an ATA disk or an ATAPI drive of src/dev/storage/ata
+src/dev/storage/ckd       a count-key-data DASD control unit and its disks (2314 to 3390) over Hercules CKD
+                  images: the CCW commands MVS 3.8 issues, from Hercules' facts ([HYPERION]); called by
+                  the S/370 machine's channel (src/sys/s390)
 src/dev/video/vga       a standard VGA with the Bochs VBE, as QEMU's PCI 1234:1111: its registers, the window
                   A0000h-BFFFFh (planar, odd/even, chain 4), the DISPI registers, its memory in the
                   flat space (the linear frame buffer BAR), the MMIO BAR, the option ROM given at run
@@ -677,6 +686,14 @@ src/dev/bus/pci       a PCI function's type 0 configuration header (IDs, CMD, ST
                   bit until they end. A message sent joins one queue for every function, with its
                   requester ID, address and data, which the machine drains and routes to its
                   interrupt controller (PCI-MSG-*); INTA# is the device's baseline line 0
+src/dev/bus/virtio    virtio ([VIRTIO095] to [VIRTIO13]): the device types, the status, feature negotiation
+                  by revision, the configuration space with its generation, the split ring (indirect
+                  descriptors, EVENT_IDX, the legacy layout) and the packed ring (wrap counters, event
+                  suppression), a device type declared with DEFVIRTIO; the transports PCI (the legacy
+                  I/O BAR, the 1.0+ capabilities, MSI-X and INTx through src/dev/bus/pci), MMIO
+                  (version 1 and 2) and CCW (revisions 0 to 2, not wired: no ESA/390 channel
+                  subsystem); guest memory and interrupts through notinline hooks; mapped by no
+                  machine yet
 src/dev/storage/nvme      an NVM Express controller on the baseline device: its PCI Express configuration
                   space, registers, admin and I/O queues, PRP lists, MSI-X and INTx interrupts through
                   src/dev/bus/pci, the Admin command set, one namespace over src/dev/storage/blk with Read, Write,

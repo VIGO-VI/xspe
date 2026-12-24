@@ -15,6 +15,8 @@ instructions are those register writes, as the RSX's are method writes
 | `xfer.lisp` | transfers: host to local (HWREG), local to host, local to local |
 | `gif.lisp` | GIF packets: GIFtags (`defisa gif`), PACKED data (`defisa gif-packed`), REGLIST, IMAGE (`gif-qword`) |
 | `priv.lisp` | privileged registers (`defprivreg`, of `gs-priv`: PMODE ... BGCOLOR, CSR, IMR, SIGLBLID), VSYNC, the interrupt, the picture the display circuits read |
+| `pixel.lisp` | the pixel's rules as an ISA (`defisa gs-pixel`): one instruction a rule, its word a stage's number above the register that rules it; `gs-pixel-program`, a state's list of words. Nothing draws with it yet |
+| `prim.lisp` | a triangle as instructions: what is worked out once for it (`defisa gs-setup`) and once for each of its rows (`defisa gs-row`); what is left for each pixel is in `pixel.lisp` |
 
 ## The register form
 
@@ -95,7 +97,8 @@ reference reads them.
 
 The reference rasterizer: coverage at pixels' top-left corners in the
 12.4 coordinates less XYOFFSET, top-left fill rule; sprites cover `[x0,
-x1)` rounded up. The pixel pipeline: scissor, SCANMSK, texture (all
+x1)` rounded up. A triangle's colour and depth are the exact quotients of
+its planes, rounded down (`gs-plane`), in whole numbers. The pixel pipeline: scissor, SCANMSK, texture (all
 PSMs, CLAMP's four wrap modes, CLUT CSM1/CSM2, TEXA), the four texture
 functions, nearest or (TEX1.MMAG) bilinear texels, fog, alpha test with
 AFAIL, destination alpha test, depth test (Z32/24/16/16S), blending with
@@ -106,6 +109,65 @@ console's texture page buffer still holds then, texel by texel; a small
 program on a console could tell. Not yet:
 minification by the LOD and mipmaps (MMAG's filter serves every size), AA1, the
 hardware's exact texel and line rules.
+
+## The pixel as instructions (`pixel.lisp`)
+
+What a pixel goes through after a primitive gave it is described a second
+way, as 29 instructions of the ISA `gs-pixel`, from which a GPU's graph and
+the processor's code are to be made
+([#3954](https://github.com/scarletnx/xspe/issues/3954)); until then
+`gs-shade` and `gs-pixel` draw, and are the judge. The form:
+
+```lisp
+(defgspixel pabe #x30 PABE "blended only where the source alpha's top bit is set"
+  (set-registers (mix (if (and (= pabe 1) (< (reg c 3) 128)) 0 (reg mix)))))
+```
+
+The word is the stage (8 bits) above the register's own 64 bits: `TEST` is
+the word of `atest`, `date` and `ztest`, `TEX0` of `texsize`, `texel` and
+`tfx`. An instruction makes all its values before it writes one
+(`set-registers`). The filter's four texels are four stages (`clamp0` to `clamp3`,
+`filter0` to `filter3`). The memories are register files: `vram`, `clut`,
+`target` (FRAME's buffer) and `depth` (ZBUF's); all but `clut` are local
+memory, so what is written by one name may be read by another.
+`gs-pixel-program` lists a state's words and leaves out a stage that its
+register switches off.
+
+## A triangle as instructions (`prim.lisp`)
+
+Which pixels a triangle covers, and their depth and colour, is said in three
+programs, one for each rate, on one state: a register that one writes is
+read by the next by its name.
+
+| Program | Runs | Gives |
+| --- | --- | --- |
+| `gs-setup` | once a triangle | its rows, each edge's bound as a line of the row, each value as a plane |
+| `gs-row` | once a row | the row's first and last pixel (`first`, `past`), each value at the first |
+| `gs-pixel` | once a pixel | `cover`, `depth`, `gouraud`, then the pixel's own rules |
+
+Only the last becomes a GPU's graph; the other two run on the processor and
+divide in numbers as wide as they need. The pixel's three stages stay in 32
+bits: a value is the exact quotient by twice the triangle's area, guessed in
+20 bits of fraction and put right by the sign of its remainder
+(`isel_gsplane` has the solver prove it, for every area and every place in a
+row). That holds up to an area of 2^31 in square sixteenths, about 2900
+pixels each way.
+
+A triangle that the programs do not describe is refused: `refused` says why, and
+it has no rows, so nothing is drawn of it. `gs-triangle-refusal` names the reason:
+
+| `refused` | The triangle has |
+| --- | --- |
+| 1 | an area of 2^31 or more |
+| 2 | a texture, whose coordinates are not described yet |
+| 3 | fog, which is not described yet |
+
+Whoever runs the programs gives such a triangle to what draws today: on the
+processor `gs-triangle`, on a GPU the shader `gs-triangle-frag`
+(`src/isel/guest-gs.lisp`), which has the area in 64 bits and takes every
+triangle. So that shader can only go once no triangle is refused.
+
+Not described yet: sprites, lines and points.
 
 ## What a presenter is told
 
@@ -149,3 +211,13 @@ against values worked out by hand: masks and wraps, the queue of each
 primitive type, CLD, the transfers' start and end, events, CSR, the GIF's
 packed places. Evaluated, each `definsn`'s own function also runs against
 the executor (`run.lisp`).
+
+`gs_pixel`, `lower_gs_pixel` (`pixel.lisp`): the pixel's instructions
+against `gs-shade` and `gs-pixel` on random states of 64 pixels
+(`tests/grv/judge.lisp`; 1000 of them evaluated, 100000 compiled), the words of FRAME's and ZBUF's pixel compared;
+then with each instruction left out, which some pixel must show.
+
+`gs_triangle`, `lower_gs_triangle` (`prim.lisp`): a triangle's three programs
+against `gs-triangle`, on 40 random triangles evaluated and 20000 compiled,
+every pixel of a window of 64 x 32 tried; then with each instruction of the
+set-up, the row, and the pixel's cover, depth and colour left out.

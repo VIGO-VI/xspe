@@ -64,7 +64,8 @@
   depth                                 ; fragment output: depth
   vertex-id                             ; vertex input: VertexIndex (uint bits in every component)
   instance-id                           ; vertex input: InstanceIndex (uint bits in every component)
-  point-coord)                          ; fragment input: PointCoord (x, y, 0, 1)
+  point-coord                           ; fragment input: PointCoord (x, y, 0, 1)
+  y-direction)                          ; fragment input: window Y direction (+1.0 top-left, -1.0 bottom-left)
 
 (defgfxenum shade-interp smooth flat noperspective)
 
@@ -77,6 +78,7 @@
 (defconstant +shade-sample-project+ 1)  ; coordinates divided by w (or the last component) first
 (defconstant +shade-sample-shadow+ 2)   ; a depth compare against the reference in the coordinates
 (defconstant +shade-sample-array+ 4)    ; a layered texture: the coordinate after the last of DIM is the layer
+(defconstant +shade-sample-texels+ 8)   ; coordinates in texels, 0 to the size, not 0 to 1
 
 ;;; ---- float constants and transcendental functions: LOCAL HELPERS --------------------------
 ;;; Not (yet) in src/core/float.lisp, asked of its owner (docs/float.md):
@@ -160,6 +162,76 @@
   (check-type unit (member :ulp :abs :rel :none))
   (check-type bound integer)
   x)
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun grv-fapprox-exact-ok-p (fmt unit bound op)
+    "True when grvexp's exact/bounded expansion of OP provably meets (FAPPROX FMT UNIT BOUND OP)."
+    (cond
+      ((eq fmt :f64) (eq unit :none))
+      ((and (eq fmt :f32) (consp op))
+       (let ((k (car op)))
+         (cond
+           ((and (eq k 'fdiv) (= (length op) 5) (eq (second op) :f32) (member (third op) '(0 :rne))
+                 (or (eql (fourth op) #x3F800000) (equal (fourth op) '(fconst :f32 1.0))))
+            (if (and (consp (fifth op)) (eq (car (fifth op)) 'fsqrt) (eq (second (fifth op)) :f32))
+                (or (eq unit :none) (and (eq unit :ulp) (>= bound 15)) (and (eq unit :rel) (>= bound -230)))
+                (or (eq unit :none) (and (eq unit :ulp) (>= bound 5)) (and (eq unit :rel) (>= bound -240)))))
+           ((and (eq k 'fsqrt) (= (length op) 4) (eq (second op) :f32) (member (third op) '(0 :rne)))
+            (or (eq unit :none) (and (eq unit :ulp) (>= bound 5)) (and (eq unit :rel) (>= bound -240))))
+           ((and (eq k 'fexp2) (= (length op) 3) (eq (second op) :f32))
+            (or (eq unit :none) (and (eq unit :ulp) (>= bound 11)) (and (eq unit :rel) (>= bound -230))))
+           ((and (eq k 'flog2) (= (length op) 3) (eq (second op) :f32))
+            (or (eq unit :none) (and (eq unit :abs) (>= bound -230)) (and (eq unit :rel) (>= bound -230))
+                (and (eq unit :ulp) (>= bound 18))))
+           ((and (member k '(fsin fcos)) (= (length op) 3) (eq (second op) :f32))
+            (or (eq unit :none) (and (eq unit :abs) (>= bound -220))))
+           (t nil))))
+      (t nil)))
+
+  (defun grv-flush-fapprox-form (expr)
+    "Rewrite FAPPROX over binary32 ops to their flushed-input/flushed-output forms, or nil if unchanged."
+    (labels ((daz-wrap (x)
+               (cond ((integerp x) x)
+                     ((and (consp x) (eq (car x) 'wrap) (eql (second x) 31) (= (length x) 3))
+                      `(fdaz :f32 (fftz :f32 (wrap 31 ,(daz-wrap (third x))))))
+                     ((and (consp x) (eq (car x) 'logxor) (= (length x) 3) (eql (third x) #x80000000))
+                      `(fdaz :f32 (fftz :f32 (logxor ,(daz-wrap (second x)) #x80000000))))
+                     (t `(fdaz :f32 ,x))))
+             (flush-op (x)
+               (cond ((atom x) x)
+                     ((and (member (car x) '(fcos fsin fexp2 flog2)) (eq (second x) :f32) (= (length x) 3))
+                      `(,(car x) :f32 ,(daz-wrap (third x))))
+                     ((and (eq (car x) 'fsqrt) (eq (second x) :f32) (= (length x) 4))
+                      `(fsqrt :f32 ,(third x) ,(daz-wrap (fourth x))))
+                     ((and (eq (car x) 'fdiv) (eq (second x) :f32) (= (length x) 5))
+                      (let ((a (fourth x)) (b (fifth x)))
+                        (if (and (consp b) (eq (car b) 'fsqrt) (eq (second b) :f32))
+                            `(fdiv :f32 ,(third x) ,a ,(flush-op b))
+                            `(fdiv :f32 ,(third x) ,(daz-wrap a) ,(daz-wrap b)))))
+                     (t x)))
+             (rewrite (x)
+               (cond ((or (atom x) (eq (car x) 'quote)) x)
+                     ((and (eq (car x) 'fapprox) (= (length x) 5) (eq (second x) :f32))
+                      (let* ((op (fifth x)) (fo (flush-op op)))
+                        (if (equal fo op) x `(fftz :f32 ,fo))))
+                     (t (cons (rewrite (car x)) (mapcar #'rewrite (cdr x)))))))
+      (let ((r (rewrite expr)))
+        (unless (equal r expr) r))))
+
+  (defun grv-fapprox-exact-form (expr)
+    "Rewrite EXPR by unwrapping FAPPROX nodes whose bounds grvexp provably meets, and collapsing identical IF arms."
+    (labels ((walk (x)
+               (if (or (atom x) (eq (car x) 'quote))
+                   x
+                   (let ((e (mapcar #'walk x)))
+                     (cond ((and (eq (car e) 'fapprox) (= (length e) 5)
+                                 (grv-fapprox-exact-ok-p (second e) (third e) (fourth e) (fifth e)))
+                            (fifth e))
+                           ((and (eq (car e) 'if) (= (length e) 4) (equal (third e) (fourth e)))
+                            (third e))
+                           (t e))))))
+      (let ((r (walk expr)))
+        (unless (equal r expr) r)))))
 
 (defmacro fpow (fmt a b) "A^B (local helper)" (host-float-form fmt (lambda (x y) `(expt ,x ,y)) (list a b)))
 
@@ -358,10 +430,13 @@
   ;; target 0 as input attachment 0: set 0 binding 20, src/isa/spirv/shade.lisp's sps-pixel-color)
   (kills 0 :type u1)
   (derivatives 0 :type u1)
-  (reads-color 0 :type u1))
+  (reads-color 0 :type u1)
+  ;; a fact of the host, not of the program: 1 when a vertex stage must bring z into the host's clip volume itself, by
+  ;; its viewport parameters, as the host has no state for a guest whose z is clipped to [-w, w]
+  (clip-z 0 :type u1))
 
 (defun shade-iface-reset (f stage)
-  "make F the empty interface of STAGE (a shade-stage code)"
+  "make F the empty interface of STAGE (a shade-stage code); what it says of the host stays"
   (declare (type shade-iface f) (type u8 stage))
   (setf (sif-stage f) stage (sif-in-used f) 0 (sif-out-used f) 0 (sif-sampler-used f) 0
         (sif-kills f) 0 (sif-derivatives f) 0 (sif-reads-color f) 0)
@@ -370,6 +445,26 @@
           (aref (sif-out-kind f) i) 0 (aref (sif-out-index f) i) 0))
   (dotimes (i 2) (setf (aref (sif-bank-size f) i) 0))
   (dotimes (i 20) (setf (aref (sif-sampler-dim f) i) 0 (aref (sif-sampler-flags f) i) 0))
+  nil)
+
+(defun shade-iface-copy (dst src)
+  "copy shade-iface SRC into DST in place"
+  (declare (type shade-iface dst src))
+  (setf (sif-stage dst) (sif-stage src)
+        (sif-in-used dst) (sif-in-used src) (sif-out-used dst) (sif-out-used src)
+        (sif-sampler-used dst) (sif-sampler-used src)
+        (sif-kills dst) (sif-kills src) (sif-derivatives dst) (sif-derivatives src)
+        (sif-reads-color dst) (sif-reads-color src) (sif-clip-z dst) (sif-clip-z src))
+  (dotimes (i 32)
+    (setf (aref (sif-in-kind dst) i) (aref (sif-in-kind src) i)
+          (aref (sif-in-index dst) i) (aref (sif-in-index src) i)
+          (aref (sif-in-interp dst) i) (aref (sif-in-interp src) i)
+          (aref (sif-out-kind dst) i) (aref (sif-out-kind src) i)
+          (aref (sif-out-index dst) i) (aref (sif-out-index src) i)))
+  (dotimes (i 2) (setf (aref (sif-bank-size dst) i) (aref (sif-bank-size src) i)))
+  (dotimes (i 20)
+    (setf (aref (sif-sampler-dim dst) i) (aref (sif-sampler-dim src) i)
+          (aref (sif-sampler-flags dst) i) (aref (sif-sampler-flags src) i)))
   nil)
 
 (defun shade-iface-input (f slot kind index interp)
@@ -384,6 +479,43 @@
   (declare (type shade-iface f) (type u8 slot kind index))
   (setf (aref (sif-out-kind f) slot) kind (aref (sif-out-index f) slot) index)
   nil)
+
+(defun shade-iface-clear-use (f)
+  "forget what a stage of F used, not what its slots are: a compiler marks the use again"
+  (declare (type shade-iface f))
+  (setf (sif-in-used f) 0 (sif-out-used f) 0 (sif-sampler-used f) 0
+        (sif-kills f) 0 (sif-derivatives f) 0 (sif-reads-color f) 0)
+  nil)
+
+(defun shade-iface-default (f stage)
+  "F as the interface of a STAGE nobody described: slot S an attribute or a varying S, slot 0 the position; a
+   fragment's outputs 0-7 the colours, 8 and 16 the depth"
+  (declare (type shade-iface f) (type u8 stage))
+  (shade-iface-reset f stage)
+  (let ((vs (if (= stage (gfx-code shade-stage vertex)) 1 0)) (fs (if (= stage (gfx-code shade-stage fragment)) 1 0)))
+    (declare (type u8 vs fs))
+    (dotimes (s 32)
+      (when (= vs 1)
+        (shade-iface-input f s (gfx-code shade-slot attribute) s 0)
+        (shade-iface-output f s (if (= s 0) (gfx-code shade-slot position) (gfx-code shade-slot varying)) s))
+      (when (= fs 1)
+        (shade-iface-input f s (if (= s 0) (gfx-code shade-slot frag-coord) (gfx-code shade-slot varying)) s 0)
+        (when (< s 8) (shade-iface-output f s (gfx-code shade-slot color) s))
+        (when (or (= s 8) (= s 16)) (shade-iface-output f s (gfx-code shade-slot depth) 0)))))
+  nil)
+
+(defun shade-iface-claim-unit (f unit dim flags)
+  "texture unit UNIT of F is used as a DIM with FLAGS, of which its type has the compare and the layers -> 1; 0 where
+   the stage uses it as another shape already: one unit is one texture"
+  (declare (type shade-iface f) (type u32 unit dim flags))
+  (let ((fl (logand flags (logior +shade-sample-shadow+ +shade-sample-array+))))
+    (declare (type u32 fl))
+    (when (and (logbitp unit (sif-sampler-used f))
+               (or (/= (aref (sif-sampler-dim f) unit) dim) (/= (aref (sif-sampler-flags f) unit) fl)))
+      (return-from shade-iface-claim-unit 0))
+    (setf (sif-sampler-used f) (logior (sif-sampler-used f) (ash 1 unit))
+          (aref (sif-sampler-dim f) unit) dim (aref (sif-sampler-flags f) unit) fl)
+    1))
 
 ;;; ---- the shading machine (reference interpretation) -----------------------------------------------
 
@@ -550,11 +682,38 @@
   (declare (type shade sh) (type vec4 v) (type u1 axis) (ignorable sh v axis))
   0)
 
+;;; Quad-lane exchange primitives (2x2 pixel/subgroup quad). Reference interpreters
+;;; populate *SHADE-LANE*, *SHADE-WARP-LANES* and *SHADE-WARP-VALS* before running a
+;;; warp step; a standalone lane (*SHADE-WARP-LANES* = 0) gets its own value X back.
+(declaim (type (unsigned-byte 5) *shade-lane*)
+         (type (unsigned-byte 32) *shade-warp-lanes*)
+         (type (simple-array (unsigned-byte 32) (32)) *shade-warp-vals*))
+(defvar *shade-lane* 0 "current invocation lane id (0..31) for reference warp interpreters")
+(defvar *shade-warp-lanes* 0 "active lane mask for the current warp exchange (0 for a lone lane)")
+(defvar *shade-warp-vals* (make-array 32 :element-type '(unsigned-byte 32) :initial-element 0)
+  "per-lane 32-bit operand values for the current warp exchange")
+
+(declaim (notinline shade-quad-swap shade-quad-bcast))
+
+(defun shade-quad-swap (x dir)
+  "32-bit value X exchanged with the 2x2 quad neighbour in direction DIR (0 horiz ^1, 1 vert ^2, 2 diag ^3)"
+  (declare (type u32 x) (type u8 dir))
+  (let ((src (logxor *shade-lane* (+ (logand dir 3) 1))))
+    (declare (type (unsigned-byte 5) src))
+    (if (= (bit-at *shade-warp-lanes* src) 1) (aref *shade-warp-vals* src) x)))
+
+(defun shade-quad-bcast (x idx)
+  "32-bit value X broadcast from quad lane IDX (0..3) of the current 2x2 quad"
+  (declare (type u32 x) (type u8 idx))
+  (let ((src (logior (logand *shade-lane* #x1C) (logand idx 3))))
+    (declare (type (unsigned-byte 5) src))
+    (if (= (bit-at *shade-warp-lanes* src) 1) (aref *shade-warp-vals* src) x)))
+
 ;; the accessors of the two structs are vocabulary too
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (export '(sif-stage sif-in-kind sif-in-index sif-in-interp sif-in-used sif-out-kind sif-out-index
             sif-out-used sif-bank-size sif-sampler-used sif-sampler-dim sif-sampler-flags sif-kills
-            sif-derivatives sif-reads-color
+            sif-derivatives sif-reads-color sif-clip-z
             sh-temp sh-in sh-out sh-const sh-cc sh-addr sh-ip sh-next sh-stack sh-sp sh-loop-count
             sh-loop-index sh-loop-step sh-loop-start sh-loop-end sh-loops sh-if-else sh-if-end sh-ifs sh-base
             sh-branch-bits sh-facing

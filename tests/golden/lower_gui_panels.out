@@ -1,0 +1,1590 @@
+== start
+bar: [Games] Home consoles Handhelds Arcade Computers Other machines Making Messages Settings
+> item Alpha = .CUE
+    about: Disc image (.cue)
+  item Beta = .ISO
+  item Games folders = 1 folder
+== consoles
+bar: Games [Home consoles] Handhelds Arcade Computers Other machines Making Messages Settings
+> item Nintendo 64 of the tests = Unfinished
+    about: Not finished in xspe yet.
+  item PlayStation of the tests = Ready
+  item Show fewer machines
+== console
+bar: Games [Home consoles] Handhelds Arcade Computers Other machines Making Messages Settings
+  item Nintendo 64 of the tests = Unfinished
+> item PlayStation of the tests = Ready
+  item Show fewer machines
+list: PlayStation of the tests (Ready)
+  row Fast (HLE) = Selected
+  row Balanced (MLE)
+  row Accurate (LLE)
+> row Make it again = Rebuild
+    about: Ready to play. Rebuild after updating xspe.
+  row Play a game = Games
+  info Graphics driver = Vulkan
+  row start the game with no logo = Off
+  row a log of each call = Off
+  row Save as my own machine
+  info Accuracy = Fast (HLE)
+  info Short name = ps1 (hle mode)
+  info Emulator file = (not known)
+  info Build folder = ps1.hle
+== set_move
+bar: Games Home consoles Handhelds Arcade Computers Other machines Making Messages [Settings]
+> item Jobs at once = 4
+    about: How many parts the build makes at once. Enter changes it.
+  item Graphics limits = Standard
+  item Compiler = Auto
+  item Render scale = Auto
+  off File picker = Auto
+  off Update xspe sources
+  off Sources branch
+  item Look = Electric Blue
+  item Quit
+== set_editing
+bar: Games Home consoles Handhelds Arcade Computers Other machines Making Messages [Settings]
+> item Jobs at once = < 6 >
+    about: Left and right change it. Enter keeps it, Esc does not.
+  item Graphics limits = Standard
+  item Compiler = Auto
+  item Render scale = Auto
+  off File picker = Auto
+  off Update xspe sources
+  off Sources branch
+  item Look = Electric Blue
+  item Quit
+== set_drop
+bar: Games Home consoles Handhelds Arcade Computers Other machines Making Messages [Settings]
+> item Jobs at once = 4
+    about: How many parts the build makes at once. Enter changes it.
+  item Graphics limits = Standard
+  item Compiler = Auto
+  item Render scale = Auto
+  off File picker = Auto
+  off Update xspe sources
+  off Sources branch
+  item Look = Electric Blue
+  item Quit
+== set_keep
+bar: Games Home consoles Handhelds Arcade Computers Other machines Making Messages [Settings]
+  item Jobs at once = 6
+> item Graphics limits = This computer's
+    about: Standard limits make an emulator that runs on any computer.
+  item Compiler = Auto
+  item Render scale = Auto
+  off File picker = Auto
+  off Update xspe sources
+  off Sources branch
+  item Look = Electric Blue
+  item Quit
+== set_cc
+bar: Games Home consoles Handhelds Arcade Computers Other machines Making Messages [Settings]
+  item Jobs at once = 4
+  item Graphics limits = Standard
+> item Compiler = xcc
+    about: The C compiler for builds. Auto uses the system cc if present, else xcc.
+  item Render scale = Auto
+  off File picker = Auto
+  off Update xspe sources
+  off Sources branch
+  item Look = Electric Blue
+  item Quit
+== flag_keep
+bar: Games [Home consoles] Handhelds Arcade Computers Other machines Making Messages Settings
+  item Nintendo 64 of the tests = Unfinished
+> item PlayStation of the tests = Ready
+  item Show fewer machines
+list: PlayStation of the tests (Ready)
+  row Fast (HLE) = Selected
+  row Balanced (MLE)
+  row Accurate (LLE)
+  row Make it again = Rebuild
+  row Play a game = Games
+  info Graphics driver = Vulkan
+> row start the game with no logo = On
+    about: --fast-boot
+  row a log of each call = Off
+  row Save as my own machine
+  info Accuracy = Fast (HLE)
+  info Short name = ps1 (hle mode)
+  info Emulator file = (not known)
+  info Build folder = ps1.hle
+== group2
+bar: Games [Home consoles] Handhelds Arcade Computers Other machines Making Messages Settings
+> item Nintendo 64 of the tests = Unfinished
+    about: Not finished in xspe yet.
+  item PlayStation of the tests = Ready
+  item Show fewer machines
+== group3
+bar: Games Home consoles [Handhelds] Arcade Computers Other machines Making Messages Settings
+> item Game Boy Advance of the tests = Not made
+    about: Not made yet. Open it to make it.
+  item Show fewer machines
+== group4
+bar: Games Home consoles Handhelds [Arcade] Computers Other machines Making Messages Settings
+> item CPS-1 of the tests = Not made
+    about: Not made yet. Open it to make it.
+  item Show fewer machines
+== group5
+bar: Games Home consoles Handhelds Arcade [Computers] Other machines Making Messages Settings
+> item XPS H266 of the tests = Ready
+    about: Ready to play. Open to configure or rebuild.
+  item Show fewer machines
+== group_kind
+bar: Games Home consoles Handhelds Arcade Computers [Other machines] Making Messages Settings
+  item Snapdragon aDSP of the tests = Not made
+> item Test toaster of the tests = Not made
+    about: Its kind "toaster" is not in cmake/kinds.cmake: it is here for that reason.
+  item Show fewer machines
+== folders
+bar: [Games] Home consoles Handhelds Arcade Computers Other machines Making Messages Settings
+  item Alpha = .CUE
+  item Beta = .ISO
+  item Delta = .Z64
+  item Gamma = .GBA
+> item Games folders = 2 folders
+list: Games folders (4 games)
+> row g1 = 2 games
+    about: WORK/g1
+  row g2 = 2 games
+  row Add a folder
+== folders_move
+bar: [Games] Home consoles Handhelds Arcade Computers Other machines Making Messages Settings
+  item Delta = .Z64
+  item Gamma = .GBA
+  item Alpha = .CUE
+  item Beta = .ISO
+> item Games folders = 2 folders
+list: Games folders (4 games)
+> row g2 = 2 games
+    about: WORK/g2
+  row g1 = 2 games
+  row Add a folder
+== folders_remove
+bar: [Games] Home consoles Handhelds Arcade Computers Other machines Making Messages Settings
+  item Delta = .Z64
+  item Gamma = .GBA
+> item Games folders = 1 folder
+list: Games folders (2 games)
+> row g2 = 2 games
+    about: WORK/g2
+  row Add a folder
+== look_preview
+bar: Games Home consoles Handhelds Arcade Computers Other machines Making Messages [Settings]
+  item Jobs at once = 4
+  item Graphics limits = Standard
+  item Compiler = Auto
+  item Render scale = Auto
+  off File picker = Auto
+  off Update xspe sources
+  off Sources branch
+> item Look = Electric Blue
+  item Quit
+list: Look
+> row Colours = < Midnight >
+    about: The colours of the background.
+  row Background = Gradient and wave
+  info Categories of the bar
+  row Games = Shown
+  row Home consoles = Shown
+  row Handhelds = Shown
+  row Arcade = Shown
+  row Computers = Shown
+  row Other machines = Shown
+  row Making = Shown
+  row Messages = Shown
+  row Settings = Always shown
+== look_theme
+bar: Games Home consoles Handhelds Arcade Computers Other machines Making Messages [Settings]
+  item Jobs at once = 4
+  item Graphics limits = Standard
+  item Compiler = Auto
+  item Render scale = Auto
+  off File picker = Auto
+  off Update xspe sources
+  off Sources branch
+> item Look = Midnight
+  item Quit
+list: Look
+> row Colours = Midnight
+    about: The colours of the background.
+  row Background = Gradient and wave
+  info Categories of the bar
+  row Games = Shown
+  row Home consoles = Shown
+  row Handhelds = Shown
+  row Arcade = Shown
+  row Computers = Shown
+  row Other machines = Shown
+  row Making = Shown
+  row Messages = Shown
+  row Settings = Always shown
+== look_bg
+bar: Games Home consoles Handhelds Arcade Computers Other machines Making Messages [Settings]
+  item Jobs at once = 4
+  item Graphics limits = Standard
+  item Compiler = Auto
+  item Render scale = Auto
+  off File picker = Auto
+  off Update xspe sources
+  off Sources branch
+> item Look = Electric Blue
+  item Quit
+list: Look
+  row Colours = Electric Blue
+> row Background = One colour
+    about: The wave is drawn each picture: One colour costs the least on a slow computer.
+  info Categories of the bar
+  row Games = Shown
+  row Home consoles = Shown
+  row Handhelds = Shown
+  row Arcade = Shown
+  row Computers = Shown
+  row Other machines = Shown
+  row Making = Shown
+  row Messages = Shown
+  row Settings = Always shown
+== look_move
+bar: Games Arcade Home consoles Handhelds Computers Other machines Making Messages [Settings]
+  item Jobs at once = 4
+  item Graphics limits = Standard
+  item Compiler = Auto
+  item Render scale = Auto
+  off File picker = Auto
+  off Update xspe sources
+  off Sources branch
+> item Look = Electric Blue
+  item Quit
+list: Look
+  row Colours = Electric Blue
+  row Background = Gradient and wave
+  info Categories of the bar
+  row Games = Shown
+> row Arcade = Shown
+    about: Its place on the bar, and whether it is there.
+  row Home consoles = Shown
+  row Handhelds = Shown
+  row Computers = Shown
+  row Other machines = Shown
+  row Making = Shown
+  row Messages = Shown
+  row Settings = Always shown
+== look_hide
+bar: Games Home consoles Arcade Computers Other machines Making Messages [Settings]
+  item Jobs at once = 4
+  item Graphics limits = Standard
+  item Compiler = Auto
+  item Render scale = Auto
+  off File picker = Auto
+  off Update xspe sources
+  off Sources branch
+> item Look = Electric Blue
+  item Quit
+list: Look
+  row Colours = Electric Blue
+  row Background = Gradient and wave
+  info Categories of the bar
+  row Games = Shown
+  row Home consoles = Shown
+> row Handhelds = Hidden
+    about: Its place on the bar, and whether it is there.
+  row Arcade = Shown
+  row Computers = Shown
+  row Other machines = Shown
+  row Making = Shown
+  row Messages = Shown
+  row Settings = Always shown
+== look_nohide
+bar: Games Home consoles Handhelds Arcade Computers Other machines Making Messages [Settings]
+  item Jobs at once = 4
+  item Graphics limits = Standard
+  item Compiler = Auto
+  item Render scale = Auto
+  off File picker = Auto
+  off Update xspe sources
+  off Sources branch
+> item Look = Electric Blue
+  item Quit
+list: Look
+  row Colours = Electric Blue
+  row Background = Gradient and wave
+  info Categories of the bar
+  row Games = Shown
+  row Home consoles = Shown
+> row Handhelds = Shown
+    about: Its place on the bar, and whether it is there.
+  row Arcade = Shown
+  row Computers = Shown
+  row Other machines = Shown
+  row Making = Shown
+  row Messages = Shown
+  row Settings = Always shown
+== look_settings
+bar: Games Home consoles Handhelds Arcade Computers Other machines Making Messages [Settings]
+  item Jobs at once = 4
+  item Graphics limits = Standard
+  item Compiler = Auto
+  item Render scale = Auto
+  off File picker = Auto
+  off Update xspe sources
+  off Sources branch
+> item Look = Electric Blue
+  item Quit
+list: Look
+  row Colours = Electric Blue
+  row Background = Gradient and wave
+  info Categories of the bar
+  row Games = Shown
+  row Home consoles = Shown
+  row Handhelds = Shown
+  row Arcade = Shown
+  row Computers = Shown
+  row Other machines = Shown
+  row Making = Shown
+  row Messages = Shown
+> row Settings = Always shown
+    about: Settings cannot be hidden: this list is in it.
+== disks
+bar: Games Home consoles Handhelds Arcade [Computers] Other machines Making Messages Settings
+> item XPS H266 of the tests = Ready
+  item Show fewer machines
+list: XPS H266 of the tests (Ready)
+  row Fast (HLE)
+  row Balanced (MLE)
+  row Accurate (LLE) = Selected
+> row Make it again = Rebuild
+    about: Ready to play. Rebuild after updating xspe.
+  row Play a game = Games
+  info Graphics driver = Vulkan
+  row the flash's contents = Not chosen
+  row Memory = Its own
+  row a Sound Blaster 16 = Off
+  row an NE2000 network card = Off
+  row Start it = Its disks
+  row Disk hda = win.img
+  row Disk hdb = data.img
+  row Disk hdc = raw.img
+  row Disk hdd = bad.img
+  row Save as my own machine
+  info Accuracy = Accurate (LLE)
+  info Short name = xpsh266 (lle mode)
+  info Emulator file = (not known)
+  info Build folder = xpsh266.lle
+== disk_each
+bar: Games Home consoles Handhelds Arcade [Computers] Other machines Making Messages Settings
+> item XPS H266 of the tests = Ready
+  item Show fewer machines
+list: XPS H266 of the tests (Ready)
+  row Fast (HLE)
+  row Balanced (MLE)
+  row Accurate (LLE) = Selected
+  row Make it again = Rebuild
+  row Play a game = Games
+  info Graphics driver = Vulkan
+  row the flash's contents = Not chosen
+  row Memory = Its own
+  row a Sound Blaster 16 = Off
+  row an NE2000 network card = Off
+> row Start it = Its disks
+    about: Start the machine with no game: it boots from its own disks.
+  row Disk hda = win.img
+  row Disk hdb = data.img
+  row Disk hdc = raw.img
+  row Disk hdd = bad.img
+  row Save as my own machine
+  info Accuracy = Accurate (LLE)
+  info Short name = xpsh266 (lle mode)
+  info Emulator file = (not known)
+  info Build folder = xpsh266.lle
+== disk_boot
+bar: Games Home consoles Handhelds Arcade [Computers] Other machines Making Messages Settings
+> item XPS H266 of the tests = Ready
+  item Show fewer machines
+list: XPS H266 of the tests (Ready)
+  row Fast (HLE)
+  row Balanced (MLE)
+  row Accurate (LLE) = Selected
+  row Make it again = Rebuild
+  row Play a game = Games
+  info Graphics driver = Vulkan
+  row the flash's contents = Not chosen
+> row Memory = 24 MiB
+    about: Bank 0: 2 SIMMs of 8 MiB (2M x 32) · Bank 1: 2 SIMMs of 4 MiB (1M x 32)
+  row a Sound Blaster 16 = Off
+  row an NE2000 network card = Off
+  row Start it = Its disks
+  row Disk hda = win.img
+  row Disk hdb = data.img
+  row Disk hdc = raw.img
+  row Disk hdd = bad.img
+  row Save as my own machine
+  info Accuracy = Accurate (LLE)
+  info Short name = xpsh266 (lle mode)
+  info Emulator file = (not known)
+  info Build folder = xpsh266.lle
+== disk_dialog
+bar: Games Home consoles Handhelds Arcade [Computers] Other machines Making Messages Settings
+> item XPS H266 of the tests = Ready
+  item Show fewer machines
+list: XPS H266 of the tests (Ready)
+  row Fast (HLE)
+  row Balanced (MLE)
+  row Accurate (LLE) = Selected
+  row Make it again = Rebuild
+  row Play a game = Games
+  info Graphics driver = Vulkan
+  row the flash's contents = Not chosen
+  row Memory = Its own
+> row a Sound Blaster 16 = < Off >
+    about: -device sb16: a card on the ISA bus
+  row an NE2000 network card = Off
+  row Start it = Its disks
+  row Disk hda = win.img
+  row Disk hdb = data.img
+  row Disk hdc = raw.img
+  row Disk hdd = bad.img
+  row Save as my own machine
+  info Accuracy = Accurate (LLE)
+  info Short name = xpsh266 (lle mode)
+  info Emulator file = (not known)
+  info Build folder = xpsh266.lle
+== disk_commit
+bar: Games Home consoles Handhelds Arcade [Computers] Other machines Making Messages Settings
+> item XPS H266 of the tests = Ready
+  item Show fewer machines
+list: XPS H266 of the tests (Ready)
+  row Fast (HLE)
+  row Balanced (MLE)
+  row Accurate (LLE) = Selected
+  row Make it again = Rebuild
+  row Play a game = Games
+  info Graphics driver = Vulkan
+  row the flash's contents = Not chosen
+> row Memory = 24 MiB
+    about: Bank 0: 2 SIMMs of 8 MiB (2M x 32) · Bank 1: 2 SIMMs of 4 MiB (1M x 32)
+  row a Sound Blaster 16 = On
+  row an NE2000 network card = Off
+  row Start it = Its disks
+  row Disk hda = win.img
+  row Disk hdb = data.img
+  row Disk hdc = raw.img
+  row Disk hdd = bad.img
+  row Save as my own machine
+  info Accuracy = Accurate (LLE)
+  info Short name = xpsh266 (lle mode)
+  info Emulator file = (not known)
+  info Build folder = xpsh266.lle
+== disk_rw
+bar: Games Home consoles Handhelds Arcade [Computers] Other machines Making Messages Settings
+> item XPS H266 of the tests = Ready
+  item Show fewer machines
+list: XPS H266 of the tests (Ready)
+  row Fast (HLE)
+  row Balanced (MLE)
+  row Accurate (LLE) = Selected
+  row Make it again = Rebuild
+  row Play a game = Games
+  info Graphics driver = Vulkan
+  row the flash's contents = Not chosen
+  row Memory = Its own
+  row a Sound Blaster 16 = Off
+> row an NE2000 network card = On
+    about: -device ne2k: a card on the ISA bus
+  row Start it = Its disks
+  row Disk hda = win.img
+  row Disk hdb = data.img
+  row Disk hdc = raw.img
+  row Disk hdd = bad.img
+  row Save as my own machine
+  info Accuracy = Accurate (LLE)
+  info Short name = xpsh266 (lle mode)
+  info Emulator file = (not known)
+  info Build folder = xpsh266.lle
+== disk_remove
+bar: Games Home consoles Handhelds Arcade [Computers] Other machines Making Messages Settings
+> item XPS H266 of the tests = Ready
+  item Show fewer machines
+list: XPS H266 of the tests (Ready)
+  row Fast (HLE)
+  row Balanced (MLE)
+  row Accurate (LLE) = Selected
+  row Make it again = Rebuild
+  row Play a game = Games
+  info Graphics driver = Vulkan
+  row the flash's contents = Not chosen
+  row Memory = Its own
+  row a Sound Blaster 16 = Off
+  row an NE2000 network card = Off
+  row Start it = Its disks
+> row Disk hda = win.img
+    about: hda · Written in place (--hda-rw). Its old overlay has changes: the run writes nothing until they are committed.
+  row Disk hdb = data.img
+  row Disk hdc = raw.img
+  row Disk hdd = bad.img
+  row Save as my own machine
+  info Accuracy = Accurate (LLE)
+  info Short name = xpsh266 (lle mode)
+  info Emulator file = (not known)
+  info Build folder = xpsh266.lle
+== disk_hda
+bar: Games Home consoles Handhelds Arcade [Computers] Other machines Making Messages Settings
+> item XPS H266 of the tests = Ready
+  item Show fewer machines
+list: XPS H266 of the tests (Ready)
+  row Fast (HLE)
+  row Balanced (MLE)
+  row Accurate (LLE) = Selected
+  row Make it again = Rebuild
+  row Play a game = Games
+  info Graphics driver = Vulkan
+  row the flash's contents = Not chosen
+  row Memory = Its own
+> row a Sound Blaster 16 = Off
+    about: -device sb16: a card on the ISA bus
+  row an NE2000 network card = Off
+  row Start it = Its disks
+  row Disk hda = win.img
+  row Disk hdb = data.img
+  row Disk hdc = raw.img
+  row Disk hdd = bad.img
+  row Save as my own machine
+  info Accuracy = Accurate (LLE)
+  info Short name = xpsh266 (lle mode)
+  info Emulator file = (not known)
+  info Build folder = xpsh266.lle
+== disk_marked
+bar: Games Home consoles Handhelds Arcade [Computers] Other machines Making Messages Settings
+> item XPS H266 of the tests = Ready
+  item Show fewer machines
+list: XPS H266 of the tests (Ready)
+  row Fast (HLE)
+  row Balanced (MLE)
+  row Accurate (LLE) = Selected
+  row Make it again = Rebuild
+  row Play a game = Games
+  info Graphics driver = Vulkan
+  row the flash's contents = Not chosen
+  row Memory = Its own
+> row a Sound Blaster 16 = On
+    about: -device sb16: a card on the ISA bus
+  row an NE2000 network card = Off
+  row Start it = Its disks
+  row Disk hda = win.img
+  row Disk hdb = data.img
+  row Disk hdc = raw.img
+  row Disk hdd = bad.img
+  row Save as my own machine
+  info Accuracy = Accurate (LLE)
+  info Short name = xpsh266 (lle mode)
+  info Emulator file = (not known)
+  info Build folder = xpsh266.lle
+== disk_bad
+bar: Games Home consoles Handhelds Arcade [Computers] Other machines Making Messages Settings
+> item XPS H266 of the tests = Ready
+  item Show fewer machines
+list: XPS H266 of the tests (Ready)
+  row Fast (HLE)
+  row Balanced (MLE)
+  row Accurate (LLE) = Selected
+  row Make it again = Rebuild
+  row Play a game = Games
+  info Graphics driver = Vulkan
+  row the flash's contents = Not chosen
+  row Memory = Its own
+  row a Sound Blaster 16 = Off
+  row an NE2000 network card = Off
+  row Start it = Its disks
+> row Disk hda = win.img
+    about: hda · 12 blocks changed, in win.img.xov, not committed.
+  row Disk hdb = data.img
+  row Disk hdc = raw.img
+  row Disk hdd = bad.img
+  row Save as my own machine
+  info Accuracy = Accurate (LLE)
+  info Short name = xpsh266 (lle mode)
+  info Emulator file = (not known)
+  info Build folder = xpsh266.lle
+== disk_mark
+bar: Games Home consoles Handhelds Arcade [Computers] Other machines Making Messages Settings
+> item XPS H266 of the tests = Ready
+  item Show fewer machines
+list: XPS H266 of the tests (Ready)
+  row Fast (HLE)
+  row Balanced (MLE)
+  row Accurate (LLE) = Selected
+  row Make it again = Rebuild
+  row Play a game = Games
+  info Graphics driver = Vulkan
+  row the flash's contents = Not chosen
+  row Memory = Its own
+  row a Sound Blaster 16 = Off
+  row an NE2000 network card = Off
+  row Start it = Its disks
+> row Disk hda = win.img
+    about: hda · 12 blocks changed, in win.img.xov, not committed. The next run commits them.
+  row Add a disk
+  row Save as my own machine
+  info Accuracy = Accurate (LLE)
+  info Short name = xpsh266 (lle mode)
+  info Emulator file = (not known)
+  info Build folder = xpsh266.lle
+== disk_mark_other
+bar: Games Home consoles Handhelds Arcade [Computers] Other machines Making Messages Settings
+> item XPS H266 of the tests = Ready
+  item Show fewer machines
+list: XPS H266 of the tests (Ready)
+  row Fast (HLE)
+  row Balanced (MLE)
+  row Accurate (LLE) = Selected
+  row Make it again = Rebuild
+  row Play a game = Games
+  info Graphics driver = Vulkan
+  row the flash's contents = Not chosen
+  row Memory = Its own
+  row a Sound Blaster 16 = Off
+  row an NE2000 network card = Off
+  row Start it = Its disks
+> row Disk hda = data.img
+    about: hda · Its overlay data.img.xov has no changes.
+  row Add a disk
+  row Save as my own machine
+  info Accuracy = Accurate (LLE)
+  info Short name = xpsh266 (lle mode)
+  info Emulator file = (not known)
+  info Build folder = xpsh266.lle
+== disk_two_page
+bar: Games Home consoles Handhelds Arcade [Computers] Other machines Making Messages Settings
+> item XPS H266 of the tests = Ready
+  item Show fewer machines
+list: XPS H266 of the tests (Ready)
+  row Fast (HLE)
+  row Balanced (MLE)
+  row Accurate (LLE) = Selected
+  row Make it again = Rebuild
+  row Play a game = Games
+  info Graphics driver = Vulkan
+  row the flash's contents = Not chosen
+  row Memory = Its own
+  row a Sound Blaster 16 = Off
+  row an NE2000 network card = Off
+  row Start it = Its disks
+> row Disk hda = data.img
+    about: hda · Nothing is committed: the mark was for another image. Written in place (--hda-rw).
+  row Add a disk
+  row Save as my own machine
+  info Accuracy = Accurate (LLE)
+  info Short name = xpsh266 (lle mode)
+  info Emulator file = (not known)
+  info Build folder = xpsh266.lle
+== disk_two_overlay
+bar: Games Home consoles Handhelds Arcade [Computers] Other machines Making Messages Settings
+> item XPS H266 of the tests = Ready
+  item Show fewer machines
+list: XPS H266 of the tests (Ready)
+  row Fast (HLE)
+  row Balanced (MLE)
+  row Accurate (LLE) = Selected
+  row Make it again = Rebuild
+  row Play a game = Games
+  info Graphics driver = Vulkan
+  row the flash's contents = Not chosen
+  row Memory = Its own
+  row a Sound Blaster 16 = Off
+  row an NE2000 network card = Off
+  row Start it = Its disks
+> row Disk hda = data.img
+    about: hda · Its overlay data.img.xov has no changes.
+  row Add a disk
+  row Save as my own machine
+  info Accuracy = Accurate (LLE)
+  info Short name = xpsh266 (lle mode)
+  info Emulator file = (not known)
+  info Build folder = xpsh266.lle
+== mem_banks
+bar: Games Home consoles Handhelds Arcade [Computers] Other machines Making Messages Settings
+> item XPS H266 of the tests = Ready
+  item Show fewer machines
+list: XPS H266 of the tests (Ready)
+  row Fast (HLE)
+  row Balanced (MLE)
+  row Accurate (LLE) = Selected
+  row Make it again = Rebuild
+  row Play a game = Games
+  info Graphics driver = Vulkan
+  row the flash's contents = Not chosen
+> row Memory = 24 MiB
+    about: Bank 0: 2 SIMMs of 8 MiB (2M x 32) · Bank 1: 2 SIMMs of 4 MiB (1M x 32)
+  row a Sound Blaster 16 = Off
+  row an NE2000 network card = Off
+  row Start it = Its disks
+  row Choose a disk
+  row Save as my own machine
+  info Accuracy = Accurate (LLE)
+  info Short name = xpsh266 (lle mode)
+  info Emulator file = (not known)
+  info Build folder = xpsh266.lle
+== mem_preview
+bar: Games Home consoles Handhelds Arcade [Computers] Other machines Making Messages Settings
+> item XPS H266 of the tests = Ready
+  item Show fewer machines
+list: XPS H266 of the tests (Ready)
+  row Fast (HLE)
+  row Balanced (MLE)
+  row Accurate (LLE) = Selected
+  row Make it again = Rebuild
+  row Play a game = Games
+  info Graphics driver = Vulkan
+  row the flash's contents = Not chosen
+> row Memory = < 32 MiB >
+    about: Bank 0: 2 SIMMs of 16 MiB (4M x 32) · Bank 1: empty
+  row a Sound Blaster 16 = Off
+  row an NE2000 network card = Off
+  row Start it = Its disks
+  row Choose a disk
+  row Save as my own machine
+  info Accuracy = Accurate (LLE)
+  info Short name = xpsh266 (lle mode)
+  info Emulator file = (not known)
+  info Build folder = xpsh266.lle
+== mem_drop
+bar: Games Home consoles Handhelds Arcade [Computers] Other machines Making Messages Settings
+> item XPS H266 of the tests = Ready
+  item Show fewer machines
+list: XPS H266 of the tests (Ready)
+  row Fast (HLE)
+  row Balanced (MLE)
+  row Accurate (LLE) = Selected
+  row Make it again = Rebuild
+  row Play a game = Games
+  info Graphics driver = Vulkan
+  row the flash's contents = Not chosen
+> row Memory = 24 MiB
+    about: Bank 0: 2 SIMMs of 8 MiB (2M x 32) · Bank 1: 2 SIMMs of 4 MiB (1M x 32)
+  row a Sound Blaster 16 = Off
+  row an NE2000 network card = Off
+  row Start it = Its disks
+  row Choose a disk
+  row Save as my own machine
+  info Accuracy = Accurate (LLE)
+  info Short name = xpsh266 (lle mode)
+  info Emulator file = (not known)
+  info Build folder = xpsh266.lle
+== mem_own
+bar: Games Home consoles Handhelds Arcade [Computers] Other machines Making Messages Settings
+> item XPS H266 of the tests = Ready
+  item Show fewer machines
+list: XPS H266 of the tests (Ready)
+  row Fast (HLE)
+  row Balanced (MLE)
+  row Accurate (LLE) = Selected
+  row Make it again = Rebuild
+  row Play a game = Games
+  info Graphics driver = Vulkan
+  row the flash's contents = Not chosen
+> row Memory = Its own
+    about: -m (not given): the RAM
+  row a Sound Blaster 16 = Off
+  row an NE2000 network card = Off
+  row Start it = Its disks
+  row Choose a disk
+  row Save as my own machine
+  info Accuracy = Accurate (LLE)
+  info Short name = xpsh266 (lle mode)
+  info Emulator file = (not known)
+  info Build folder = xpsh266.lle
+== mine_save
+bar: Games Home consoles Handhelds Arcade [Computers] Other machines Making Messages Settings
+> item XPS H266 of the tests = Ready
+  item My XPS H266 of the tests = Ready
+  item Show fewer machines
+list: My XPS H266 of the tests (Ready)
+  row Fast (HLE)
+  row Balanced (MLE)
+  row Accurate (LLE) = Selected
+> row Make it again = Rebuild
+    about: Ready to play. Rebuild after updating xspe.
+  row Play a game = Games
+  info Graphics driver = Vulkan
+  row the flash's contents = Not chosen
+  row Memory = 32 MiB
+  row a Sound Blaster 16 = Off
+  row an NE2000 network card = Off
+  row Start it = Its disks
+  row Choose a disk
+  row Remove my machine
+  info Accuracy = Accurate (LLE)
+  info Short name = xpsh266 (lle mode)
+  info Emulator file = (not known)
+  info Build folder = xpsh266.lle
+said: Saved as My XPS H266 of the tests, under XPS H266 of the tests.
+== mine_list
+bar: Games Home consoles Handhelds Arcade [Computers] Other machines Making Messages Settings
+> item XPS H266 of the tests = Ready
+    about: Ready to play. Open to configure or rebuild.
+  item My XPS = Ready
+  item Show fewer machines
+== mine_open
+bar: Games Home consoles Handhelds Arcade [Computers] Other machines Making Messages Settings
+  item XPS H266 of the tests = Ready
+> item My XPS = Ready
+  item Show fewer machines
+list: My XPS (Ready)
+  row Fast (HLE)
+  row Balanced (MLE)
+  row Accurate (LLE) = Selected
+  row Make it again = Rebuild
+  row Play a game = Games
+  info Graphics driver = Vulkan
+  row the flash's contents = Not chosen
+> row Memory = 48 MiB
+    about: Bank 0: 2 SIMMs of 16 MiB (4M x 32) · Bank 1: 2 SIMMs of 8 MiB (2M x 32)
+  row a Sound Blaster 16 = Off
+  row an NE2000 network card = On
+  row Start it = Its disks
+  row Choose a disk
+  row Remove my machine
+  info Accuracy = Accurate (LLE)
+  info Short name = xpsh266 (lle mode)
+  info Emulator file = (not known)
+  info Build folder = xpsh266.lle
+== mine_del
+bar: Games Home consoles Handhelds Arcade [Computers] Other machines Making Messages Settings
+  item XPS H266 of the tests = Ready
+> item Show fewer machines
+    about: Only those whose games the library lists.
+said: My XPS removed.
+== home_end
+bar: [Games] Home consoles Handhelds Arcade Computers Other machines Making Messages Settings
+  item Alpha = .CUE
+  item Beta = .ISO
+> item Games folders = 1 folder
+    about: Add, remove and order the folders that xspe lists games from.
+== home_rows
+bar: Games Home consoles Handhelds Arcade [Computers] Other machines Making Messages Settings
+> item XPS H266 of the tests = Ready
+  item Show fewer machines
+list: XPS H266 of the tests (Ready)
+  row Fast (HLE)
+  row Balanced (MLE)
+  row Accurate (LLE) = Selected
+  row Make it again = Rebuild
+  row Play a game = Games
+  info Graphics driver = Vulkan
+  row the flash's contents = Not chosen
+  row Memory = Its own
+  row a Sound Blaster 16 = Off
+  row an NE2000 network card = Off
+  row Start it = Its disks
+  row Choose a disk
+  row Save as my own machine
+  info Accuracy = Accurate (LLE)
+  info Short name = xpsh266 (lle mode)
+  info Emulator file = (not known)
+> info Build folder = xpsh266.lle
+    about: WORK/tree/build-kit/xpsh266.lle
+== browse_open
+bar: [Games] Home consoles Handhelds Arcade Computers Other machines Making Messages Settings
+  item Alpha = .CUE
+  item Beta = .ISO
+> item Games folders = 1 folder
+list: Choose folder: WORK (4 folders)
+> row Use this folder = Select
+    about: WORK
+  row .. = Parent folder
+  row d = Folder
+  row g1 = Folder
+  row g2 = Folder
+  row tree = Folder
+== browse_folder
+bar: [Games] Home consoles Handhelds Arcade Computers Other machines Making Messages Settings
+  item Alpha = .CUE
+  item Beta = .ISO
+> item Delta = .Z64
+  item Gamma = .GBA
+  item Games folders = 2 folders
+list: Games folders (4 games)
+> row g1 = 2 games
+    about: WORK/g1
+  row g2 = 2 games
+  row Add a folder
+== browse_file
+bar: Games Home consoles Handhelds Arcade [Computers] Other machines Making Messages Settings
+> item XPS H266 of the tests = Ready
+  item Show fewer machines
+list: XPS H266 of the tests (Ready)
+  row Fast (HLE)
+  row Balanced (MLE)
+  row Accurate (LLE) = Selected
+> row Make it again = Rebuild
+    about: Ready to play. Rebuild after updating xspe.
+  row Play a game = Games
+  info Graphics driver = Vulkan
+  row the flash's contents = Not chosen
+  row Memory = Its own
+  row a Sound Blaster 16 = Off
+  row an NE2000 network card = Off
+  row Start it = Its disks
+  row Disk hda = bad.img
+  row Add a disk
+  row Save as my own machine
+  info Accuracy = Accurate (LLE)
+  info Short name = xpsh266 (lle mode)
+  info Emulator file = (not known)
+  info Build folder = xpsh266.lle
+== browse_cancel
+bar: [Games] Home consoles Handhelds Arcade Computers Other machines Making Messages Settings
+  item Alpha = .CUE
+  item Beta = .ISO
+> item Games folders = 1 folder
+list: Games folders (2 games)
+> row g1 = 2 games
+    about: WORK/g1
+  row Add a folder
+== last_cat
+bar: Games Home consoles Handhelds Arcade Computers Other machines [Making] Messages Settings
+> item Nothing is being made
+    about: Open a console in Consoles, then select Make it.
+system files
+== set_keep
+bar: Games Home consoles Handhelds Arcade Computers Other machines Making Messages [Settings]
+  item Jobs at once = 6
+> item Graphics limits = This computer's
+    about: Standard limits make an emulator that runs on any computer.
+  item Compiler = Auto
+  item Render scale = Auto
+  off File picker = Auto
+  off Update xspe sources
+  off Sources branch
+  item Look = Electric Blue
+  item Quit
+-- the file after set_keep
+| games.0=WORK/g1
+| jobs=6
+| vk=device
+started again: the same
+== look_hide
+bar: Games Home consoles Arcade Computers Other machines Making Messages [Settings]
+  item Jobs at once = 4
+  item Graphics limits = Standard
+  item Compiler = Auto
+  item Render scale = Auto
+  off File picker = Auto
+  off Update xspe sources
+  off Sources branch
+> item Look = Electric Blue
+  item Quit
+list: Look
+  row Colours = Electric Blue
+  row Background = Gradient and wave
+  info Categories of the bar
+  row Games = Shown
+  row Home consoles = Shown
+> row Handhelds = Hidden
+    about: Its place on the bar, and whether it is there.
+  row Arcade = Shown
+  row Computers = Shown
+  row Other machines = Shown
+  row Making = Shown
+  row Messages = Shown
+  row Settings = Always shown
+-- the file after look_hide
+| games.0=WORK/g1
+| jobs=4
+| ui.order=games,home,handheld,arcade,computer,program,making,messages,settings
+| ui.hide=handheld
+started again: the same
+== look_move
+bar: Games Home consoles Handhelds Other machines Arcade Computers Making Messages [Settings]
+  item Jobs at once = 4
+  item Graphics limits = Standard
+  item Compiler = Auto
+  item Render scale = Auto
+  off File picker = Auto
+  off Update xspe sources
+  off Sources branch
+> item Look = Electric Blue
+  item Quit
+list: Look
+  row Colours = Electric Blue
+  row Background = Gradient and wave
+  info Categories of the bar
+  row Games = Shown
+  row Home consoles = Shown
+  row Handhelds = Shown
+> row Other machines = Shown
+    about: Its place on the bar, and whether it is there.
+  row Arcade = Shown
+  row Computers = Shown
+  row Making = Shown
+  row Messages = Shown
+  row Settings = Always shown
+-- the file after look_move
+| games.0=WORK/g1
+| jobs=4
+| ui.order=games,home,handheld,program,arcade,computer,making,messages,settings
+started again: the same
+== folders_move
+bar: [Games] Home consoles Handhelds Arcade Computers Other machines Making Messages Settings
+  item Delta = .Z64
+  item Gamma = .GBA
+  item Alpha = .CUE
+  item Beta = .ISO
+> item Games folders = 2 folders
+list: Games folders (4 games)
+> row g2 = 2 games
+    about: WORK/g2
+  row g1 = 2 games
+  row Add a folder
+-- the file after folders_move
+| games.0=WORK/g2
+| games.1=WORK/g1
+started again: the same
+== folders_remove
+bar: [Games] Home consoles Handhelds Arcade Computers Other machines Making Messages Settings
+  item Delta = .Z64
+  item Gamma = .GBA
+> item Games folders = 1 folder
+list: Games folders (2 games)
+> row g2 = 2 games
+    about: WORK/g2
+  row Add a folder
+-- the file after folders_remove
+| games.0=WORK/g2
+started again: the same
+== hidden_by_the_c_menu
+bar: [Games] Home consoles Handhelds Arcade Computers Making Messages Settings
+> item Alpha = .CUE
+    about: Disc image (.cue)
+  item Beta = .ISO
+  item Games folders = 1 folder
+Jobs at once = All processors: Not kept: the settings file has 256 settings, and this would be one more than the 256 there is room for
+Jobs at once = All processors: Not kept: the settings file has 256 settings, and this would be one more than the 256 there is room for
+> row g1 = 2 games
+    about: WORK/g1
+  row g2 = 2 games
+  row Add a folder
+Not moved: the settings file could not be written, as it could not be read at the start
+Jobs at once = 4: Not kept: the settings file could not be written, as it could not be read at the start
+Jobs at once = 4: Not kept: the settings file could not be written, as no file can be made beside it
+> row g1 = 2 games
+    about: WORK/g1
+  row g2 = 2 games
+  row Add a folder
+-- the file after a save that failed
+| games.0=WORK/g1
+| games.1=WORK/g2
+| jobs=4
+| ui.theme=Forest
+Jobs at once = 6: Not kept: the settings file could not be written, as no file can be made beside it
+-- the file after the next one
+| games.0=WORK/g1
+| jobs=6
+| ui.theme=Forest
+| games.1=WORK/g2
+-- the file after a start on a file cut short, the one beside whole
+| games.0=WORK/g2
+| jobs=7
+-- the file after a start on a whole file, the one beside cut short
+| games.0=WORK/g1
+== page_computer
+bar: Games Home consoles Handhelds Arcade [Computers] Other machines Making Messages Settings
+> item XPS H266 of the tests = Ready
+  item Show fewer machines
+list: XPS H266 of the tests (Ready)
+  row Fast (HLE)
+  row Balanced (MLE)
+  row Accurate (LLE) = Selected
+  row Make it again = Rebuild
+  row Play a game = Games
+  info Graphics driver = Vulkan
+  row the flash's contents = Not chosen
+  row Memory = Its own
+  row a Sound Blaster 16 = Off
+  row an NE2000 network card = Off
+  row Start it = Its disks
+  row Choose a disk
+  row Save as my own machine
+  info Accuracy = Accurate (LLE)
+  info Short name = xpsh266 (lle mode)
+  info Emulator file = (not known)
+> info Build folder = xpsh266.lle
+    about: WORK/tree/build-kit/xpsh266.lle
+== page_unfinished
+bar: Games [Home consoles] Handhelds Arcade Computers Other machines Making Messages Settings
+> item Nintendo 64 of the tests = Unfinished
+  item PlayStation of the tests = Ready
+  item Show fewer machines
+list: Nintendo 64 of the tests (Not finished)
+> info Not finished yet
+    about: the n64 of the tests is a skeleton
+== page_needs
+bar: Games [Home consoles] Handhelds Arcade Computers Other machines Making Messages Settings
+  item Nintendo 64 of the tests = Unfinished
+> item PlayStation of the tests = Ready
+  item Show fewer machines
+list: PlayStation of the tests (Not made yet)
+  row Fast (HLE)
+  row Balanced (MLE) = Selected
+  row Accurate (LLE)
+  row Make it = Build
+  info Graphics driver = Vulkan
+> row the BIOS's ROM image = Needed
+    about: --bios
+  row start the game with no logo = Off
+  row a log of each call = Off
+  row Save as my own machine
+  info Accuracy = Balanced (MLE)
+  info Short name = ps1 (mle mode)
+  info Emulator file = kit.ps1.r3000.mle
+  info Build folder = ps1.mle
+start: 0 It needs a file first: the BIOS's ROM image. Choose it in PlayStation of the tests, Balanced (MLE).
+== page_browser
+bar: Games [Home consoles] Handhelds Arcade Computers Other machines Making Messages Settings
+  item Nintendo 64 of the tests = Unfinished
+> item PlayStation of the tests = Ready
+  item Show fewer machines
+list: Choose file: WORK/g1 (2 items)
+> row .. = Parent folder
+  row Alpha.cue = File
+  row Beta.iso = File
+== page_browser_up
+bar: Games [Home consoles] Handhelds Arcade Computers Other machines Making Messages Settings
+  item Nintendo 64 of the tests = Unfinished
+> item PlayStation of the tests = Ready
+  item Show fewer machines
+list: Choose file: WORK (6 items)
+> row .. = Parent folder
+  row d = Folder
+  row g1 = Folder
+  row g2 = Folder
+  row tree = Folder
+  row case.cfg = File
+  row case.cfg.new = File
+== page_browser_in
+bar: Games [Home consoles] Handhelds Arcade Computers Other machines Making Messages Settings
+  item Nintendo 64 of the tests = Unfinished
+> item PlayStation of the tests = Ready
+  item Show fewer machines
+list: Choose file: WORK/g1 (2 items)
+> row .. = Parent folder
+  row Alpha.cue = File
+  row Beta.iso = File
+== page_chosen
+bar: Games [Home consoles] Handhelds Arcade Computers Other machines Making Messages Settings
+  item Nintendo 64 of the tests = Unfinished
+> item PlayStation of the tests = Ready
+  item Show fewer machines
+list: PlayStation of the tests (Not made yet)
+  row Fast (HLE)
+  row Balanced (MLE) = Selected
+  row Accurate (LLE)
+> row Make it = Build
+    about: Before playing its games, xspe builds an emulator for this computer (takes a few minutes).
+  info Graphics driver = Vulkan
+  row the BIOS's ROM image = Alpha.cue
+  row Clear chosen path
+  row start the game with no logo = Off
+  row a log of each call = Off
+  row Save as my own machine
+  info Accuracy = Balanced (MLE)
+  info Short name = ps1 (mle mode)
+  info Emulator file = kit.ps1.r3000.mle
+  info Build folder = ps1.mle
+== page_flag
+bar: Games [Home consoles] Handhelds Arcade Computers Other machines Making Messages Settings
+  item Nintendo 64 of the tests = Unfinished
+> item PlayStation of the tests = Ready
+  item Show fewer machines
+list: PlayStation of the tests (Not made yet)
+  row Fast (HLE)
+  row Balanced (MLE) = Selected
+  row Accurate (LLE)
+  row Make it = Build
+  info Graphics driver = Vulkan
+  row the BIOS's ROM image = Alpha.cue
+  row Clear chosen path
+> row start the game with no logo = On
+    about: --fast-boot
+  row a log of each call = Off
+  row Save as my own machine
+  info Accuracy = Balanced (MLE)
+  info Short name = ps1 (mle mode)
+  info Emulator file = kit.ps1.r3000.mle
+  info Build folder = ps1.mle
+-- the file after the page
+| games.0=WORK/g1
+| kit.ps1=WORK/kit.ps1.r3000.mle
+| opt.ps1.mle.--bios=WORK/g1/Alpha.cue
+| opt.ps1.mle.--fast-boot=1
+start: 1 WORK/g1/Alpha.cue
+  arg WORK/kit.ps1.r3000.mle
+  arg --bios
+  arg WORK/g1/Alpha.cue
+  arg --fast-boot
+  arg WORK/g1/Alpha.cue
+== page_cleared
+bar: Games [Home consoles] Handhelds Arcade Computers Other machines Making Messages Settings
+  item Nintendo 64 of the tests = Unfinished
+> item PlayStation of the tests = Ready
+  item Show fewer machines
+list: PlayStation of the tests (Not made yet)
+  row Fast (HLE)
+  row Balanced (MLE) = Selected
+  row Accurate (LLE)
+  row Make it = Build
+  info Graphics driver = Vulkan
+> row the BIOS's ROM image = Needed
+    about: --bios
+  row start the game with no logo = On
+  row a log of each call = Off
+  row Save as my own machine
+  info Accuracy = Balanced (MLE)
+  info Short name = ps1 (mle mode)
+  info Emulator file = kit.ps1.r3000.mle
+  info Build folder = ps1.mle
+== page_back
+bar: Games [Home consoles] Handhelds Arcade Computers Other machines Making Messages Settings
+  item Nintendo 64 of the tests = Unfinished
+> item PlayStation of the tests = Ready
+    about: Ready to play. Open to configure or rebuild.
+  item Show fewer machines
+== page_again
+bar: Games [Home consoles] Handhelds Arcade Computers Other machines Making Messages Settings
+  item Nintendo 64 of the tests = Unfinished
+> item PlayStation of the tests = Ready
+  item Show fewer machines
+list: PlayStation of the tests (Not made yet)
+  row Fast (HLE)
+  row Balanced (MLE) = Selected
+  row Accurate (LLE)
+> row Make it = Build
+    about: Before playing its games, xspe builds an emulator for this computer (takes a few minutes).
+  info Graphics driver = Vulkan
+  row the BIOS's ROM image = Needed
+  row start the game with no logo = On
+  row a log of each call = Off
+  row Save as my own machine
+  info Accuracy = Balanced (MLE)
+  info Short name = ps1 (mle mode)
+  info Emulator file = kit.ps1.r3000.mle
+  info Build folder = ps1.mle
+start: 0 It needs a file first: the BIOS's ROM image. Choose it in PlayStation of the tests, Balanced (MLE).
+kit.ps1 is ps1 in mode 3
+kit.ps1.hle is ps1 in mode 0
+kit.ps1.r3000.lle is ps1 in mode 2
+kit.ps1.r3000.mle.exe is ps1 in mode 1
+kit.gba.arm7tdmi.hle.self is gba in mode 0
+kit.ps1.log is ps1 in mode 3
+kit.ps is no emulator
+kit.ps11.hle is no emulator
+kit. is no emulator
+menu is no emulator
+== switch_not_said
+  row the cartridge's save memory in a file = On: --saves
+  off a part that some builds have = Not used: Only an emulator that was built with the switch extra has it. Its value stays in the settings and is not given to this one.
+  row Clear this setting = : --extra
+  off what that part reads = d: Only an emulator that was built with the switch extra has it. Its value stays in the settings and is not given to this one.
+  row Clear chosen path = : WORK/d
+start: 1
+  arg WORK/g2/sub/kit.gba.arm7tdmi.hle
+  arg --saves
+  arg --by-hand
+  arg 7
+  arg WORK/g1/Alpha.cue
+  log == --extra is in the settings and is not given to this emulator: it was not built with the switch extra
+  log == --extra-file is in the settings and is not given to this emulator: it was not built with the switch extra
+== switch_here
+  row the cartridge's save memory in a file = On: --saves
+  row a part that some builds have = On: --extra
+  row what that part reads = d: --extra-file
+  row Clear chosen path = : WORK/d
+start: 1
+  arg WORK/g2/sub/kit.gba.arm7tdmi.hle
+  arg --saves
+  arg --extra
+  arg --extra-file
+  arg WORK/d
+  arg --by-hand
+  arg 7
+  arg WORK/g1/Alpha.cue
+== switch_missing
+  row the cartridge's save memory in a file = On: --saves
+  off a part that some builds have = Not used: Only an emulator that was built with the switch extra has it. Its value stays in the settings and is not given to this one.
+  row Clear this setting = : --extra
+  off what that part reads = d: Only an emulator that was built with the switch extra has it. Its value stays in the settings and is not given to this one.
+  row Clear chosen path = : WORK/d
+start: 1
+  arg WORK/g2/sub/kit.gba.arm7tdmi.hle
+  arg --saves
+  arg --by-hand
+  arg 7
+  arg WORK/g1/Alpha.cue
+  log == --extra is in the settings and is not given to this emulator: it was not built with the switch extra
+  log == --extra-file is in the settings and is not given to this emulator: it was not built with the switch extra
+  row the cartridge's save memory in a file = On: --saves
+  off a part that some builds have = Not used: Only an emulator that was built with the switch extra has it. Its value stays in the settings and is not given to this one.
+  row Clear this setting = : --extra
+  off what that part reads = d: Only an emulator that was built with the switch extra has it. Its value stays in the settings and is not given to this one.
+  row Clear chosen path = : WORK/d
+  row the cartridge's save memory in a file = On: --saves
+  off a part that some builds have = Off: Only an emulator that was built with the switch extra has it.
+  off what that part reads = Not chosen: Only an emulator that was built with the switch extra has it.
+-- the file after both are cleared
+| games.0=WORK/g1
+| kit.gba=WORK/g2/sub/kit.gba.arm7tdmi.hle
+| opt.gba.hle.--saves=1
+| opt.gba.hle.--by-hand=7
+== disk_question
+bar: Games Home consoles Handhelds Arcade [Computers] Other machines Making Messages Settings
+> item XPS H266 of the tests = Ready
+  item Show fewer machines
+list: XPS H266 of the tests (Ready)
+  row Fast (HLE)
+  row Balanced (MLE)
+  row Accurate (LLE) = Selected
+  row Make it again = Rebuild
+  row Play a game = Games
+  info Graphics driver = Vulkan
+  row the flash's contents = Not chosen
+  row Memory = Its own
+  row a Sound Blaster 16 = Off
+  row an NE2000 network card = Off
+  row Start it = Its disks
+> row Disk hda = win.img
+  row Disk hdb = data.img
+  row Add a disk
+  row Save as my own machine
+  info Accuracy = Accurate (LLE)
+  info Short name = xpsh266 (lle mode)
+  info Emulator file = (not known)
+  info Build folder = xpsh266.lle
+dialog: [Choose another image] Commit at the next run Write in place Remove Cancel
+  Disk hda = win.img: hda · 12 blocks changed, in win.img.xov, not committed.
+  Disk hdb = data.img: hdb · Its overlay data.img.xov has no changes.
+  Add a disk = : --hdc: a hard disk's image, its writes in IMAGE.xov
+  Save as my own machine = : A copy of these choices (memory, disks, cards, files) as a machine of your own, under this one.
+  asked: [Choose another image] [Commit at the next run] [Write in place] [Remove] [Cancel]
+== disk_commit_next
+  Disk hda = win.img: hda · 12 blocks changed, in win.img.xov, not committed. The next run commits them.
+  Disk hdb = data.img: hdb · Its overlay data.img.xov has no changes.
+  Add a disk = : --hdc: a hard disk's image, its writes in IMAGE.xov
+  Save as my own machine = : A copy of these choices (memory, disks, cards, files) as a machine of your own, under this one.
+== disk_start
+  Disk hda = win.img: hda · 12 blocks changed, in win.img.xov, not committed. The next run commits them.
+  Disk hdb = data.img: hdb · Its overlay data.img.xov has no changes.
+  Add a disk = : --hdc: a hard disk's image, its writes in IMAGE.xov
+  Save as my own machine = : A copy of these choices (memory, disks, cards, files) as a machine of your own, under this one.
+  start 1
+  arg kit.xpsh266
+  arg --hda
+  arg WORK/d/win.img
+  arg --hdb
+  arg WORK/d/data.img
+  arg --commit
+  arg hda
+== disk_in_place
+  Disk hda = win.img: hda · Written in place (--hda-rw). Its old overlay has changes: the run writes nothing until they are committed.
+  Disk hdb = data.img: hdb · Its overlay data.img.xov has no changes.
+  Add a disk = : --hdc: a hard disk's image, its writes in IMAGE.xov
+  Save as my own machine = : A copy of these choices (memory, disks, cards, files) as a machine of your own, under this one.
+== disk_asked_again
+  Disk hda = win.img: hda · Written in place (--hda-rw). Its old overlay has changes: the run writes nothing until they are committed.
+  Disk hdb = data.img: hdb · Its overlay data.img.xov has no changes.
+  Add a disk = : --hdc: a hard disk's image, its writes in IMAGE.xov
+  Save as my own machine = : A copy of these choices (memory, disks, cards, files) as a machine of your own, under this one.
+  asked: [Choose another image] [Commit at the next run] [Write to its overlay] [Remove] [Cancel]
+== disk_marked_in_place
+  Disk hda = win.img: hda · Written in place (--hda-rw). Its old overlay has changes: the run writes nothing until they are committed. The next run commits them.
+  Disk hdb = data.img: hdb · Its overlay data.img.xov has no changes.
+  Add a disk = : --hdc: a hard disk's image, its writes in IMAGE.xov
+  Save as my own machine = : A copy of these choices (memory, disks, cards, files) as a machine of your own, under this one.
+== disk_other_image
+  Disk hda = bad.img: hda · Written in place (--hda-rw).
+  Disk hdb = data.img: hdb · Its overlay data.img.xov has no changes.
+  Add a disk = : --hdc: a hard disk's image, its writes in IMAGE.xov
+  Save as my own machine = : A copy of these choices (memory, disks, cards, files) as a machine of your own, under this one.
+-- the file after the disks
+| games.0=WORK/g1
+| opt.xpsh266.lle.--hda-rw=WORK/d/bad.img
+| opt.xpsh266.lle.--hdb=WORK/d/data.img
+== disk_mark_of_another
+  Disk hda = bad.img: hda · Nothing is committed: the mark does not say for which file it was. Written in place (--hda-rw).
+  Disk hdb = data.img: hdb · Nothing is committed: the mark does not say for which file it was. Its overlay data.img.xov has no changes.
+  Add a disk = : --hdc: a hard disk's image, its writes in IMAGE.xov
+  Save as my own machine = : A copy of these choices (memory, disks, cards, files) as a machine of your own, under this one.
+  start 1
+  arg kit.xpsh266
+  arg --hda-rw
+  arg WORK/d/bad.img
+  arg --hdb
+  arg WORK/d/data.img
+-- the file after the start
+| games.0=WORK/g1
+| opt.xpsh266.lle.--hda-rw=WORK/d/bad.img
+| opt.xpsh266.lle.--hdb=WORK/d/data.img
+  log == hda was marked to be committed when it had WORK/d/win.img, and it has another image now: the mark is taken out
+  log == hda was marked to be committed, and the mark does not say which file it was for: it is taken out, mark the disk again
+  log == hdb was marked to be committed, and the mark does not say which file it was for: it is taken out, mark the disk again
+== disk_taken_out
+  Disk hda = bad.img: hda · Written in place (--hda-rw).
+  Add a disk = : --hdb: a hard disk's image, its writes in IMAGE.xov
+  Save as my own machine = : A copy of these choices (memory, disks, cards, files) as a machine of your own, under this one.
+== disk_not_written
+  Disk hda = bad.img: hda · Written in place (--hda-rw).
+  Add a disk = : --hdb: a hard disk's image, its writes in IMAGE.xov
+  Save as my own machine = : A copy of these choices (memory, disks, cards, files) as a machine of your own, under this one.
+  said: Not kept: the settings file could not be written, as it could not be read at the start
+== mine_not_written
+  Disk hda = bad.img: hda · Written in place (--hda-rw).
+  Add a disk = : --hdb: a hard disk's image, its writes in IMAGE.xov
+  Save as my own machine = : A copy of these choices (memory, disks, cards, files) as a machine of your own, under this one.
+  said: Not saved: the settings file could not be written, as it could not be read at the start
+== mine_written
+  Disk hda = bad.img: hda · Written in place (--hda-rw).
+  Add a disk = : --hdb: a hard disk's image, its writes in IMAGE.xov
+  Remove my machine = : Its choices go. Its disks' images and their files stay.
+  said: Saved as My XPS H266 of the tests, under XPS H266 of the tests.
+-- the file after an own machine
+| games.0=WORK/g1
+| opt.xpsh266.lle.--hda-rw=WORK/d/bad.img
+| opt.xpsh266~1.lle.--hda-rw=WORK/d/bad.img
+| mine.1=xpsh266
+| mine.1.name=My XPS H266 of the tests
+== mine_start
+  Disk hda = bad.img: hda · Written in place (--hda-rw).
+  Add a disk = : --hdb: a hard disk's image, its writes in IMAGE.xov
+  Remove my machine = : Its choices go. Its disks' images and their files stay.
+  start 1
+  arg kit.xpsh266
+  arg --hda-rw
+  arg WORK/d/bad.img
+== mine_not_removed
+  Disk hda = bad.img: hda · Written in place (--hda-rw).
+  Add a disk = : --hdb: a hard disk's image, its writes in IMAGE.xov
+  Remove my machine = : Its choices go. Its disks' images and their files stay.
+  said: Not removed: the settings file could not be written, as it could not be read at the start
+== mine_removed
+  Disk hda = bad.img: hda · Written in place (--hda-rw).
+  Add a disk = : --hdb: a hard disk's image, its writes in IMAGE.xov
+  Remove my machine = : Its choices go. Its disks' images and their files stay.
+  said: My XPS H266 of the tests removed.
+-- the file after the removal
+| games.0=WORK/g1
+| opt.xpsh266.lle.--hda-rw=WORK/d/bad.img
+== mine_fitted
+bar: Games Home consoles Handhelds Arcade [Computers] Other machines Making Messages Settings
+  item XPS H266 of the tests = Ready
+> item My XPS = Ready
+  item Show fewer machines
+list: My XPS (Ready)
+  row Fast (HLE)
+  row Balanced (MLE)
+  row Accurate (LLE) = Selected
+> row Make it again = Rebuild
+    about: Ready to play. Rebuild after updating xspe.
+  row Play a game = Games
+  info Graphics driver = Vulkan
+  row the flash's contents = Not chosen
+  row Memory = 48 MiB
+  row a Sound Blaster 16 = Off
+  row an NE2000 network card = On
+  row Start it = Its disks
+  row Choose a disk
+  row Remove my machine
+  info Accuracy = Accurate (LLE)
+  info Short name = xpsh266 (lle mode)
+  info Emulator file = (not known)
+  info Build folder = xpsh266.lle
+  start 1
+  arg kit.xpsh266
+  arg -m
+  arg 48
+  arg -device
+  arg ne2k
+== many_names
+bar: Games Home consoles Handhelds Arcade [Computers] Other machines Making Messages Settings
+> item XPS H266 of the tests = Ready
+  item Show fewer machines
+list: XPS H266 of the tests (Ready)
+  row Fast (HLE)
+  row Balanced (MLE)
+  row Accurate (LLE) = Selected
+> row Make it again = Rebuild
+    about: Ready to play. Rebuild after updating xspe.
+  row Play a game = Games
+  info Graphics driver = Vulkan
+  row the flash's contents = Not chosen
+  row Memory = Its own
+  row a Sound Blaster 16 = Off
+  row an NE2000 network card = Off
+  row Start it = Its disks
+  row Choose a disk
+  row Save as my own machine
+  info Accuracy = Accurate (LLE)
+  info Short name = xpsh266 (lle mode)
+  info Emulator file = (not known)
+  info Build folder = xpsh266.lle
+== the folder
+302 items, 303 rows, at ..
+.. aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa f000 f001 f002 f149
+== its end
+302 items, 303 rows, at Zbios.bin
+WORK/tree/many/Zbios.bin
+== the last long folder
+3 items, 4 rows, at ..
+== a folder that is too long
+3 items, 4 rows, at xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+said: Not opened: its path would have 1039 bytes, and this menu takes 1023: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+== a file that is too long
+3 items, 4 rows, at yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy
+said: Not chosen: its path would have 1039 bytes, and this menu takes 1023: yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy
+WORK/tree/many/Zbios.bin
+984 bytes chosen
+== beside
+bar: Games Home consoles Handhelds Arcade [Computers] Other machines Making Messages Settings
+> item XPS H266 of the tests = Ready
+  item Show fewer machines
+list: XPS H266 of the tests (Ready)
+  row Fast (HLE)
+  row Balanced (MLE)
+  row Accurate (LLE) = Selected
+> row Make it again = Rebuild
+    about: Ready to play. Rebuild after updating xspe.
+  row Play a game = Games
+  info Graphics driver = Vulkan
+  row the flash's contents = Not chosen
+  row Memory = Its own
+  row a Sound Blaster 16 = Off
+  row an NE2000 network card = Off
+  row Start it = Its disks
+  row Choose a disk
+  row Save as my own machine
+  info Accuracy = Accurate (LLE)
+  info Short name = xpsh266 (lle mode)
+  info Emulator file = (not known)
+  info Build folder = xpsh266.lle
+MORE
+WORK
+WORK
+system 0 2:58014878:0 3:4156765141:0 2:2809327873:0 2:3246847919:0 2:843197676:0 3:660186027:0 1:3528253935:0 2:625723248:0 9:1390315293:3 2:449034073:0 7:1760455629:0 1:1931632937:0 12:3330319435:0 13:3390236747:0 11:3824303681:0 11:3824303681:0 11:3824303681:0 11:3824303681:0 11:3824303681:0 11:3824303681:0 13:241819201:2 13:241819201:2 13:241819201:2 1:2966942605:0 13:3390236747:0 13:834255059:0 13:834255059:0 15:3467931269:0 15:3467931269:0 17:1504373473:0 11:3824303681:0 11:3824303681:0 11:3824303681:0 2:1387963044:0 4:1981536191:0 4:3300947664:0 as the first
+system 1 2:58014878:0 3:4156765141:0 2:2809327873:0 2:3246847919:0 2:843197676:0 3:660186027:0 1:3528253935:0 2:625723248:0 9:1390315293:3 2:449034073:0 7:1760455629:0 1:1931632937:0 12:3330319435:0 13:3390236747:0 11:3824303681:0 11:3824303681:0 11:3824303681:0 11:3824303681:0 11:3824303681:0 11:3824303681:0 13:241819201:2 13:241819201:2 13:241819201:2 1:2966942605:0 13:3390236747:0 13:834255059:0 13:834255059:0 15:3467931269:0 15:3467931269:0 17:1504373473:0 11:3824303681:0 11:3824303681:0 11:3824303681:0 2:1387963044:0 4:1981536191:0 4:3300947664:0 as the first
+system 2 2:58014878:0 3:4156765141:0 2:2809327873:0 2:3246847919:0 2:843197676:0 3:660186027:0 1:3528253935:1 2:625723248:2 9:1390315293:6 2:449034073:0 7:1760455629:0 1:1931632937:0 12:3330319435:0 13:3390236747:1 11:3824303681:1 11:3824303681:1 11:3824303681:1 11:3824303681:1 11:3824303681:1 11:3824303681:1 13:241819201:3 13:241819201:3 13:241819201:3 1:2966942605:0 13:3390236747:1 13:834255059:1 13:834255059:1 15:3467931269:1 15:3467931269:1 17:1504373473:1 11:3824303681:1 11:3824303681:1 11:3824303681:1 2:1387963044:0 4:1981536191:0 4:3300947664:0 as the first
+system 3 2:58014878:0 3:4156765141:0 2:2809327873:0 2:3246847919:0 2:843197676:0 3:660186027:0 1:3528253935:1 2:625723248:2 9:1390315293:6 2:449034073:0 7:1760455629:0 1:1931632937:0 12:3330319435:0 13:3390236747:1 11:3824303681:1 11:3824303681:1 11:3824303681:1 11:3824303681:1 11:3824303681:1 11:3824303681:1 13:241819201:3 13:241819201:3 13:241819201:3 1:2966942605:0 13:3390236747:1 13:834255059:1 13:834255059:1 15:3467931269:1 15:3467931269:1 17:1504373473:1 11:3824303681:1 11:3824303681:1 11:3824303681:1 2:1387963044:0 4:1981536191:0 4:3300947664:0 as the first
+system 4 2:58014878:0 3:4156765141:0 2:2809327873:0 2:3246847919:0 2:843197676:0 3:660186027:0 1:3528253935:1 2:625723248:2 9:1390315293:6 2:449034073:0 7:1760455629:0 1:1931632937:0 12:3330319435:0 13:3390236747:1 11:3824303681:1 11:3824303681:1 11:3824303681:1 11:3824303681:1 11:3824303681:1 11:3824303681:1 13:241819201:3 13:241819201:3 13:241819201:3 1:2966942605:0 13:3390236747:1 13:834255059:1 13:834255059:1 15:3467931269:1 15:3467931269:1 17:1504373473:1 11:3824303681:1 11:3824303681:1 11:3824303681:1 2:1387963044:0 4:1981536191:0 4:3300947664:0 as the first
+Gradient 3 gradient
+One colour 4 flat
+Two thin waves 2 waves
+Gradient and wave 1 wave
+Auto (two thin waves) 2 -
+bar: Games Home consoles Handhelds Arcade Computers Other machines Making Messages [Settings]
+> off Jobs at once = All processors
+    about: Needs a compiler, which this system has not: its emulators come ready made.
+  off Graphics limits = Standard
+  off Compiler = Auto
+  item Render scale = Auto
+  off File picker = Auto
+  off Update xspe sources
+  off Sources branch
+  item Look = Electric Blue
+  item Quit

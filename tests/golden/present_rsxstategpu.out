@@ -1,0 +1,25 @@
+flat triangle: 0000FF
+flat strip: 0000FF 00FFFF FF00FF
+flat fan: 0000FF 00FFFF
+flat quads: FFFFFF FFFFFF FF00FF FF00FF
+flat quad strip: FFFFFF FFFFFF FF00FF FF00FF
+flat polygon: FFFF00 FFFF00
+flat lines, the closing one: 00FF00 0000FF 00FFFF FF0000
+smooth polygon, fan: FFFF00 FFFF00 00FFFF 00FFFF
+clip z: FF0000 00FF00 204060 204060
+depth, less: 0000FF FF0000
+depth kept while another surface is drawn: 0000FF FF0000
+depth alone cleared: 00FF00 FF0000
+colour alone cleared: FF00FF
+stencil alone cleared: FF0000 0000FF FF0000 0000FF
+depth offset ended: 0000FF FF0000
+clip plane: 00FF00 00FF00 204060 204060
+point of 4: FFFFFF FFFFFF 204060 204060
+back faces culled: FF0000 204060
+restart, strips: FF0000 204060 00FF00
+restart, fans: FF0000 FF0000 204060 00FF00 00FF00
+restart, quads: FF0000 FF0000 204060 00FF00 00FF00
+no whole quad: 204060
+a target sampled by a draw to it: 0000FF 0000FF FF0000
+a volume: DDEEFF
+skipped 0

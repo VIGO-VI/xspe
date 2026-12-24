@@ -33,21 +33,21 @@
   (:number "--save-size" *opt-save-size* "BYTES" "the save memory's size, the card's own (with a wrong one the game's writes land wrong in the save), for a program that drives its chip: 512, 8192, 65536, 131072 (EEPROM), 262144, 524288, 1048576 (flash); default: the game's own word, else its file's, else 8192 and no file"
     :one-of (512 8192 65536 131072 262144 524288 1048576))
   (:flag "--frame-hashes" *opt-hashes* "say each frame's hash (its pixels, both screens)")
+  (:flag "--check-bands" *opt-bands*
+    "make each frame a second time from the marks of what changed between its lines, as a GPU would; at the end: what differed, and how many draws a frame took")
   (:flag "--state-hash" *opt-state-hash* "at the end: a hash of the ARM9's registers and of main memory"))
 
 (defconstant +board-hz+ +bus-hz+)
 
-(defmacro hash-mix (h w) `(setq ,h (wrap 64 (* (logxor ,h ,w) #x100000001B3))))
-
 (defun board-state-hash ()
   "the ARM9's registers and main memory, by 64-bit words (FNV-1a's step)"
-  (let ((h #xCBF29CE484222325) (c *cpu*) (a +main-base+))
+  (let ((h +gfx-fnv-offset+) (c *cpu*) (a +main-base+))
     (declare (type u64 h a))
-    (dotimes (i 15) (hash-mix h (aref (arm-r c) i)))
-    (hash-mix h (arm-pc c))
-    (hash-mix h (arm-cpsr c))
+    (dotimes (i 15) (setq h (gfx-mix h (aref (arm-r c) i))))
+    (setq h (gfx-mix h (arm-pc c)))
+    (setq h (gfx-mix h (arm-cpsr c)))
     (loop while (< a (+ +main-base+ +main-size+))
-          do (hash-mix h (mem-read 64 a :le))
+          do (setq h (gfx-mix h (mem-read 64 a :le)))
              (setq a (+ a 8)))
     h))
 

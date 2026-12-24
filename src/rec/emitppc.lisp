@@ -70,20 +70,41 @@
   (setq *rec-pos* (+ *rec-pos* 4))
   nil)
 
-(defconstant +ppc-r0+  0  "r0: volatile scratch / LR temp (RA=0 reads as 0 in addi/ld/std)")
-(defconstant +ppc-sp+  1  "r1: stack pointer (16-byte aligned)")
-(defconstant +ppc-toc+ 2  "r2: TOC pointer (reserved)")
-(defconstant +ppc-a0+  3  "r3: arg0 (ctx) and integer return register")
-(defconstant +ppc-a1+  4  "r4: arg1 (membase)")
-(defconstant +ppc-a2+  5  "r5: arg2 (chain record)")
-(defconstant +ppc-t2+  6  "r6: volatile scratch (chain record in linked exits / probe stub)")
-(defconstant +ppc-t3+  7  "r7: volatile scratch (link cell in linked exits / probe stub)")
-(defconstant +ppc-t4+  8  "r8: volatile scratch (preloaded guest PC / tag)")
-(defconstant +ppc-t5+  9  "r9: volatile scratch (table base / temp)")
-(defconstant +ppc-t6+  10 "r10: volatile scratch (index / mask / temp)")
-(defconstant +ppc-ip0+ 11 "r11: emitter scratch 0 (also probe stub return value)")
-(defconstant +ppc-ip1+ 12 "r12: emitter scratch 1")
-(defconstant +ppc-tls+ 13 "r13: thread pointer (reserved)")
+;; calling-convention registers and frame geometry derived from DEFABI (ppc64-elf / ppc64-elfv2)
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun ppc-abi () (abi-of-host :ppc))
+  ;; 3 extra slots: 16-byte vector/FP scratch at :extra-base (16-byte aligned under ELFv1 and ELFv2) + 8-byte chain slot
+  (defun ppc-frame () (abi-frame-layout (ppc-abi) :extra-slots 3))
+  (defun ppc-call-frame () (abi-call-frame-layout (ppc-abi) 5))
+  (defun ppc-host-call (key) (getf (abi (ppc-abi) :host-call) key)))
+
+(defmacro ppc-abi-val (kind &optional arg)
+  (ecase kind
+    (:reg           (abi-reg-number (ppc-abi) (abi (ppc-abi) arg)))
+    (:reserved      (abi-reg-number (ppc-abi) (abi-reserved (ppc-abi) arg)))
+    (:arg           (nth arg (abi-arg-numbers (ppc-abi))))
+    (:result        (nth arg (abi-result-numbers (ppc-abi))))
+    (:frame         (getf (ppc-frame) arg))
+    (:frame-neg-ds  (logand (ash (- (getf (ppc-frame) :size)) -2) #x3FFF))
+    (:lr-ds         (ash (getf (ppc-frame) :lr-off) -2))
+    (:cframe        (getf (ppc-call-frame) arg))
+    (:cframe-neg-ds (logand (ash (- (getf (ppc-call-frame) :size)) -2) #x3FFF))))
+
+(defconstant +ppc-r0+   0  "r0: volatile scratch / LR temp (RA=0 reads as 0 in addi/ld/std)")
+(defconstant +ppc-sp+   (ppc-abi-val :reg :sp) "stack pointer (DEFABI :sp)")
+(defconstant +ppc-toc+  (ppc-abi-val :reserved :toc) "TOC pointer (DEFABI :reserved :toc)")
+(defconstant +ppc-a0+   (ppc-abi-val :arg 0) "arg0 (DEFABI :args)")
+(defconstant +ppc-a1+   (ppc-abi-val :arg 1) "arg1 (DEFABI :args)")
+(defconstant +ppc-a2+   (ppc-abi-val :arg 2) "arg2 (DEFABI :args)")
+(defconstant +ppc-ret0+ (ppc-abi-val :result 0) "integer return register (DEFABI :results)")
+(defconstant +ppc-t2+   (ppc-abi-val :arg 3) "volatile scratch (chain record in linked exits / probe stub)")
+(defconstant +ppc-t3+   (ppc-abi-val :arg 4) "volatile scratch (link cell in linked exits / probe stub)")
+(defconstant +ppc-t4+   (ppc-abi-val :arg 5) "volatile scratch (preloaded guest PC / tag)")
+(defconstant +ppc-t5+   (ppc-abi-val :arg 6) "volatile scratch (table base / temp)")
+(defconstant +ppc-t6+   (ppc-abi-val :arg 7) "volatile scratch (index / mask / temp)")
+(defconstant +ppc-ip0+  11 "r11: emitter scratch 0 (also probe stub return value)")
+(defconstant +ppc-ip1+  12 "r12: emitter scratch 1 (ELFv2 entry-reg)")
+(defconstant +ppc-tls+  (ppc-abi-val :reserved :tls) "thread pointer (DEFABI :reserved :tls)")
 
 (defconstant +ppc-spr-lr+  256 "encoded SPR field for LR (8)")
 (defconstant +ppc-spr-ctr+ 288 "encoded SPR field for CTR (9)")
@@ -94,13 +115,19 @@
 (defconstant +ppc-bi-gt+     1 "CR0[GT]")
 (defconstant +ppc-bi-eq+     2 "CR0[EQ]")
 
-(defconstant +ppc-frame-size+     272 "PPC64 ELFv1 block stack frame size (16-byte aligned)")
-(defconstant +ppc-frame-neg-ds+   16316 "14-bit signed DS encoding of -272 (-68 & 0x3FFF)")
-;; how a block calls C code through a pointer: the facts of the build's PowerPC ABI (src/core/abi.lisp, :host-call)
-(eval-when (:compile-toplevel :load-toplevel :execute)
-  (defun ppc-host-call (key) (getf (abi (abi-of-host :ppc) :host-call) key)))
 (defmacro ppc-host-fact (key) (ppc-host-call key))
-(defconstant +ppc-toc-save-slot+ (ppc-host-fact :toc-save) "the caller's TOC save slot, from r1 (std/ld r2)")
+(defconstant +ppc-frame-size+         (ppc-abi-val :frame :size))
+(defconstant +ppc-frame-neg-ds+       (ppc-abi-val :frame-neg-ds))
+(defconstant +ppc-lr-caller-off+      (ppc-abi-val :frame :lr-caller-off))
+(defconstant +ppc-lr-restore-ds+      (ppc-abi-val :lr-ds))
+(defconstant +ppc-toc-save-slot+      (ppc-abi-val :frame :toc-save))
+(defconstant +ppc-vscratch-slot+      (ppc-abi-val :frame :extra-base)
+  "16-byte-aligned frame byte offset for VMX kit_u128 and scalar FP transfers")
+(defconstant +ppc-chain-slot+         (+ (ppc-abi-val :frame :extra-base) 16))
+(defconstant +ppc-save-base+          (ppc-abi-val :frame :save-base))
+(defconstant +ppc-arg-frame-size+     (ppc-abi-val :cframe :size))
+(defconstant +ppc-arg-frame-neg-ds+   (ppc-abi-val :cframe-neg-ds))
+(defconstant +ppc-arg-save-base+      (ppc-abi-val :cframe :save-base))
 (defmacro rec-ppc-call-target ()
   "CTR and what else the ABI's callee needs, from the pointer in r12: a descriptor's entry, and its TOC in r2; or the
    pointer itself, the code's address, which stays in r12 for the callee to find its TOC"
@@ -110,15 +137,10 @@
                 (rec-ppc (ppcw ld :rt +ppc-toc+ :ra +ppc-ip1+ :ds ,(ash (getf d :toc) -2)))
                 (rec-ppc (ppcw mtspr :rs +ppc-r0+ :spr +ppc-spr-ctr+)))
         (progn
-          (unless (= (abi-reg-number (abi-of-host :ppc) (ppc-host-call :entry-reg)) +ppc-ip1+)
-            (error "the ABI ~S wants the entry in ~A, and a call has it in r~D" (abi-of-host :ppc)
+          (unless (= (abi-reg-number (ppc-abi) (ppc-host-call :entry-reg)) +ppc-ip1+)
+            (error "the ABI ~S wants the entry in ~A, and a call has it in r~D" (ppc-abi)
                    (ppc-host-call :entry-reg) +ppc-ip1+))
           '(rec-ppc (ppcw mtspr :rs +ppc-ip1+ :spr +ppc-spr-ctr+))))))
-(defconstant +ppc-lr-restore-ds+  72 "DS offset of caller LR save slot (+272 + 16 = 288 -> 72)")
-(defconstant +ppc-chain-slot+     112 "frame byte offset of saved chain-record pointer")
-(defconstant +ppc-save-base+      120 "frame byte offset of saved r14..r31 (18 * 8 = 144 bytes)")
-(defconstant +ppc-arg-frame-size+ 160 "temporary ELFv1 call-arg save frame size (16-byte aligned)")
-(defconstant +ppc-arg-frame-neg-ds+ 16344 "14-bit signed DS encoding of -160 (-40 & 0x3FFF)")
 
 ;;; ---- MD-form shift/mask, branch, and cache/barrier helpers ------------------------------------------
 
@@ -329,40 +351,46 @@
   nil)
 
 (defun rec-ppc-mem-le (load width r addr)
-  "load (LOAD 1, zero-extended) or store WIDTH bits (8/16/32/64) of R at [membase + ADDR] byte-reversed (LE)"
+  "load (LOAD 1, zero-extended) or store WIDTH bits (8/16/32/64) of R at [membase + ADDR] byte-reversed (LE);
+   uses 32-bit lwbrx/stwbrx pairs for 64-bit so PowerPC 970 (ISA 2.02, qemu-ppc64 -cpu 970, no ldbrx/stdbrx)
+   runs it too (Cell PPU supports both ldbrx and stdbrx natively; probed on real PS3 silicon, 2026-12-22)"
   (declare (type u8 load width r addr))
   (let ((mb (rec-reg :membase)))
     (declare (type u8 mb))
-    (rec-ppc
-     (if (= load 1)
-         (case width
-           (8  (ppcw lbzx  :rt r :ra mb :rb addr))
-           (16 (ppcw lhbrx :rt r :ra mb :rb addr))
-           (32 (ppcw lwbrx :rt r :ra mb :rb addr))
-           (t  (ppcw ldbrx :rt r :ra mb :rb addr)))
-         (case width
-           (8  (ppcw stbx   :rs r :ra mb :rb addr))
-           (16 (ppcw sthbrx :rs r :ra mb :rb addr))
-           (32 (ppcw stwbrx :rs r :ra mb :rb addr))
-           (t  (ppcw stdbrx :rs r :ra mb :rb addr))))))
+    (if (= width 64)
+        (if (= load 1)
+            (progn
+              (rec-ppc (ppcw add :rt +ppc-ip0+ :ra mb :rb addr))
+              (rec-ppc (ppcw lwbrx :rt r :ra 0 :rb +ppc-ip0+))
+              (rec-ppc (ppcw addi :rt +ppc-ip0+ :ra +ppc-ip0+ :si 4))
+              (rec-ppc (ppcw lwbrx :rt +ppc-ip1+ :ra 0 :rb +ppc-ip0+))
+              (rec-ppc (ppcw rldimi :rs +ppc-ip1+ :ra r :sh 0 :sh5 1 :mb 0 :rc 0)))
+            (progn
+              (rec-ppc (ppcw add :rt +ppc-ip0+ :ra mb :rb addr))
+              (rec-ppc (ppcw stwbrx :rs r :ra 0 :rb +ppc-ip0+))
+              (rec-ppc-srdi +ppc-ip1+ r 32)
+              (rec-ppc (ppcw addi :rt +ppc-ip0+ :ra +ppc-ip0+ :si 4))
+              (rec-ppc (ppcw stwbrx :rs +ppc-ip1+ :ra 0 :rb +ppc-ip0+))))
+        (rec-ppc
+         (if (= load 1)
+             (case width
+               (8  (ppcw lbzx  :rt r :ra mb :rb addr))
+               (16 (ppcw lhbrx :rt r :ra mb :rb addr))
+               (t  (ppcw lwbrx :rt r :ra mb :rb addr)))
+             (case width
+               (8  (ppcw stbx   :rs r :ra mb :rb addr))
+               (16 (ppcw sthbrx :rs r :ra mb :rb addr))
+               (t  (ppcw stwbrx :rs r :ra mb :rb addr)))))))
   nil)
 
-(defmacro define-rec-wide-space (state)
-  "STATE's memory, the wide space, for PPC64 recompiled code (DEFMEM :space with no :slot)"
-  (let ((m (core::find-mem state)))
-    (unless (and (getf m :space) (null (getf m :slot)))
-      (error "define-rec-wide-space: ~S's memory is not the wide space (DEFMEM :space with no :slot): ~S"
-             state m))
-    `(progn
-       (defun rec-ppc-space (load width r addr)
-         "load (LOAD 1) or store WIDTH bits of register R at [membase + ADDR]"
-         (declare (type u8 load width r addr))
-         (rec-ppc-mem load width r addr))
-       (defun rec-space-stored (addr nbytes)
-         (declare (type u8 addr nbytes) (ignore addr nbytes))
-         nil)
-       (defun rec-space-store-check ()
-         nil))))
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun rec-space-wide-access-forms (bits)
+    "PPC64 wide-space memory access helper expanded by space.lisp's DEFINE-REC-WIDE-SPACE"
+    (declare (ignore bits))
+    '(defun rec-ppc-space (load width r addr)
+       "load (LOAD 1) or store WIDTH bits of register R at [membase + ADDR]"
+       (declare (type u8 load width r addr))
+       (rec-ppc-mem load width r addr))))
 
 ;;; ---- branches inside the block ----------------------------------------------------------------------
 
@@ -383,7 +411,7 @@
   (host-write-hex target 8)
   (host-write-string " is out of range")
   (host-newline)
-  (setf (aref *rec-code* (+ 65536 opc)) 0)
+  (setf (aref *rec-code* (+ (length *rec-code*) opc)) 0)
   nil)
 
 (defun rec-ppc-branch-ok-p (opc p target)
@@ -424,12 +452,24 @@
 
 (defmacro ppc-skip () '(rec-ppc-b 0 0))
 
-;;; ---- the frame (PPC64 ELFv1, 16-byte aligned 272-byte frame saving LR + r14..r31) -------------------
+;;; ---- the frame (derived from DEFABI: ppc64-elf 272 bytes, ppc64-elfv2 192 bytes) --------------------
+
+(defmacro rec-ppc-emit-callee-saves (store-p)
+  "emit STD (STORE-P true) or LD for every callee-saved register in DEFABI at its derived frame offset"
+  (let* ((lay (ppc-frame))
+         (base (getf lay :save-base))
+         (step (getf lay :slot-bytes))
+         (regs (getf lay :save-regs)))
+    `(progn
+       ,@(loop for r in regs
+               for off from base by step
+               collect (if store-p
+                           `(rec-ppc (ppcw std :rs ,r :ra +ppc-sp+ :ds ,(ash off -2)))
+                           `(rec-ppc (ppcw ld  :rt ,r :ra +ppc-sp+ :ds ,(ash off -2))))))))
 
 (defun rec-emit-pops ()
-  "restore r14..r31, LR, and release the 272-byte stack frame"
-  (dotimes (k 18)
-    (rec-ppc (ppcw ld :rt (+ 14 k) :ra +ppc-sp+ :ds (ash (+ +ppc-save-base+ (* 8 k)) -2))))
+  "restore callee-saved registers and LR, and release the ABI stack frame"
+  (rec-ppc-emit-callee-saves nil)
   (rec-ppc (ppcw ld :rt +ppc-r0+ :ra +ppc-sp+ :ds +ppc-lr-restore-ds+))
   (rec-ppc (ppcw mtspr :rs +ppc-r0+ :spr +ppc-spr-lr+))
   (rec-ppc (ppcw addi :rt +ppc-sp+ :ra +ppc-sp+ :si +ppc-frame-size+))
@@ -439,20 +479,22 @@
   (when (= *rec-chain* 1)
     (rec-ppc (ppcw ld :rt +ppc-ip0+ :ra +ppc-sp+ :ds (ash +ppc-chain-slot+ -2)))
     (rec-ppc (ppcw lwz :rt +ppc-ip1+ :ra +ppc-ip0+ :d 0))
-    (rec-ppc (ppcw add :rt +ppc-a0+ :ra +ppc-a0+ :rb +ppc-ip1+))
-    (rec-ppc-clrldi +ppc-a0+ +ppc-a0+ 32))
+    (rec-ppc (ppcw add :rt +ppc-ret0+ :ra +ppc-ret0+ :rb +ppc-ip1+))
+    (rec-ppc-clrldi +ppc-ret0+ +ppc-ret0+ 32))
   (rec-emit-pops)
   (rec-ppc (ppcw bclr :bo 20 :bi 0 :bh 0 :lk 0))
   nil)
 
 (defmacro rec-ppc-chain-entry-off ()
-  "exact byte offset from a chained PPC64 block's C entry to its post-prologue chain entry
-   (22 frame/save words: mflr + std lr + stdu sp + 18 callee-saved + std chain, plus MOV ctx/membase)"
-  (let ((ctx (first (regmap-numbers :context)))
-        (mem (first (regmap-numbers-opt :membase))))
-    (+ 88
-       (if (eql ctx 3) 0 4)
-       (if (or (null mem) (eql mem 4)) 0 4))))
+  "exact byte offset from a chained PPC64 block's C entry to its post-prologue chain entry"
+  (let* ((abi (ppc-abi))
+         (args (abi-arg-numbers abi))
+         (nwords (+ 4 (length (getf (ppc-frame) :save-regs))))
+         (ctx (first (regmap-numbers :context)))
+         (mem (first (regmap-numbers-opt :membase))))
+    (+ (* 4 nwords)
+       (if (eql ctx (first args)) 0 4)
+       (if (or (null mem) (eql mem (second args))) 0 4))))
 
 (defconstant +rec-chain-entry-off+ (rec-ppc-chain-entry-off)
   "byte offset from a chained PPC64 block's C entry to its post-prologue chain entry")
@@ -468,10 +510,9 @@
   (let ((entry (rec-prologue-begin)))
     (declare (type u32 entry))
     (rec-ppc (ppcw mfspr :rt +ppc-r0+ :spr +ppc-spr-lr+))
-    (rec-ppc (ppcw std :rs +ppc-r0+ :ra +ppc-sp+ :ds 4))
+    (rec-ppc (ppcw std :rs +ppc-r0+ :ra +ppc-sp+ :ds (ash +ppc-lr-caller-off+ -2)))
     (rec-ppc (ppcw stdu :rs +ppc-sp+ :ra +ppc-sp+ :ds +ppc-frame-neg-ds+))
-    (dotimes (k 18)
-      (rec-ppc (ppcw std :rs (+ 14 k) :ra +ppc-sp+ :ds (ash (+ +ppc-save-base+ (* 8 k)) -2))))
+    (rec-ppc-emit-callee-saves t)
     (when (= *rec-chain* 1)
       (rec-ppc (ppcw std :rs +ppc-a2+ :ra +ppc-sp+ :ds (ash +ppc-chain-slot+ -2))))
     (rec-mov (rec-reg :context) +ppc-a0+)
@@ -656,7 +697,22 @@
 
 ;;; ---- scalar host protocol, exits, traps, seeds and calls --------------------------------------------
 
-(define-rec-scalar-host)
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun rec-host-fp-reset-word () 0)
+  (defun rec-host-fp-mode-entry-bytes () 0))
+(defun rec-fp-reset-word () 0)
+(defun rec-fp-mode-load (word) (declare (type u32 word) (ignore word)) nil)
+
+(defun rec-vtrap-check (r)
+  "branch (+/-32 MiB via branch-around-B) to fallback when any bit of 128-bit VMX register R is nonzero -> patch pos"
+  (declare (type u8 r))
+  (rec-ppc (ppcw addi :rt +ppc-ip0+ :ra 0 :si +ppc-vscratch-slot+))
+  (rec-ppc (ppcw stvx :vd r :ra +ppc-sp+ :rb +ppc-ip0+))
+  (rec-ppc (ppcw ld :rt +ppc-ip0+ :ra +ppc-sp+ :ds (ash +ppc-vscratch-slot+ -2)))
+  (rec-ppc (ppcw ld :rt +ppc-ip1+ :ra +ppc-sp+ :ds (ash (+ +ppc-vscratch-slot+ 8) -2)))
+  (rec-ppc (ppcw or :rs +ppc-ip0+ :ra +ppc-ip0+ :rb +ppc-ip1+ :rc 0))
+  (rec-ppc (ppcw cmpi :bf 0 :l 1 :ra +ppc-ip0+ :si 0))
+  (rec-ppc-bc-long +ppc-bo-false+ +ppc-bi-eq+))
 (define-rec-block-exit 3 ppc-skip)
 
 (defun rec-seed-check (off mask set)
@@ -664,6 +720,7 @@
    (SET 1: all ones, SET 0: all zeros) -> patch pos"
   (declare (type u32 off mask) (type u8 set))
   (rec-flush-dirty)
+  (rec-fp-restore-chain)
   (rec-ppc-ctx 4 1 +ppc-ip1+ off)
   (rec-mov-imm +ppc-ip0+ mask)
   (rec-ppc (ppcw and :rs +ppc-ip1+ :ra +ppc-ip1+ :rb +ppc-ip0+))
@@ -683,6 +740,198 @@
   (declare (type u8 r))
   (rec-ppc (ppcw cmpi :bf 0 :l 0 :ra r :si 0))
   (rec-ppc-bc-long +ppc-bo-true+ +ppc-bi-eq+))
+
+;;; ---- addresses, branches and memory of a guest with delay slots (mips.lisp) ---------------------------
+
+(defun rec-mov-u32 (dst src)
+  "DST = SRC's low 32 bits, zero-extended"
+  (declare (type u8 dst src))
+  (rec-ppc-clrldi dst src 32))
+
+(defun rec-emit-mask-u32 (dst src mask)
+  "DST = SRC & MASK, a 32-bit mask (clobbers ip0 unless MASK is a run of low ones)"
+  (declare (type u8 dst src) (type u32 mask))
+  (if (and (> mask 0) (= (logand mask (+ mask 1)) 0))
+      (rec-ppc-clrldi dst src (- 64 (integer-length mask)))
+      (progn (rec-mov-imm +ppc-ip0+ mask)
+             (rec-ppc (ppcw and :rs src :ra dst :rb +ppc-ip0+))))
+  nil)
+
+(defun rec-emit-cmp-u32-branch (r imm cond)
+  "branch out when R's low 32 bits, unsigned, stand to IMM as COND says (0: <, 1: >=, 2: >) -> patch pos"
+  (declare (type u8 r cond) (type u32 imm))
+  (if (< imm #x10000)
+      (rec-ppc (ppcw cmpli :bf 0 :l 0 :ra r :ui imm))
+      (progn (rec-mov-imm +ppc-ip0+ imm)
+             (rec-ppc (ppcw cmpl :bf 0 :l 0 :ra r :rb +ppc-ip0+))))
+  (case cond
+    (0 (rec-ppc-bc-long +ppc-bo-true+ +ppc-bi-lt+))
+    (1 (rec-ppc-bc-long +ppc-bo-false+ +ppc-bi-lt+))
+    (t (rec-ppc-bc-long +ppc-bo-true+ +ppc-bi-gt+))))
+
+(defun rec-emit-sext32-guard (k0 k1)
+  "branch out unless K0 holds a sign-extended 32-bit value (K1 clobbered) -> patch pos"
+  (declare (type u8 k0 k1))
+  (rec-ppc (ppcw extsw :rs k0 :ra k1))
+  (rec-ppc (ppcw cmp :bf 0 :l 1 :ra k0 :rb k1))
+  (rec-ppc-bc-long +ppc-bo-false+ +ppc-bi-eq+))
+
+(defun rec-emit-range-guard (dst src mask base limit inclusive)
+  "DST = (SRC & MASK) - BASE in 32 bits; branch out unless DST < LIMIT (INCLUSIVE 1: <= LIMIT) -> patch pos"
+  (declare (type u8 dst src inclusive) (type u32 mask base limit))
+  (rec-emit-mask-u32 dst src mask)
+  (unless (= base 0)
+    (rec-mov-imm +ppc-ip0+ (wrap 32 (- base)))
+    (rec-ppc (ppcw add :rt dst :ra dst :rb +ppc-ip0+))
+    (rec-mov-u32 dst dst))
+  (rec-emit-cmp-u32-branch dst limit (if (= inclusive 1) 2 1)))
+
+(defun rec-emit-test-u32-nz (r mask)
+  "branch out when R & MASK is not 0 -> patch pos"
+  (declare (type u8 r) (type u32 mask))
+  (rec-mov-imm +ppc-ip1+ mask)
+  (rec-ppc (ppcw and :rs r :ra +ppc-ip1+ :rb +ppc-ip1+ :rc 1))
+  (rec-ppc-bc-long +ppc-bo-false+ +ppc-bi-eq+))
+
+(defun rec-emit-state-branch-zero (off width nz)
+  "branch when the WIDTH-bit state slot at OFF is 0 (NZ 1: is not) -> patch pos"
+  (declare (type u32 off) (type u8 width nz))
+  (rec-ppc-ctx (rec-slot-bytes width) 1 +ppc-ip1+ off)
+  (rec-ppc (ppcw cmpi :bf 0 :l 1 :ra +ppc-ip1+ :si 0))
+  (rec-ppc-bc-long (if (= nz 1) +ppc-bo-false+ +ppc-bo-true+) +ppc-bi-eq+))
+
+(defun rec-emit-end-pc-step (r bytes mask)
+  "R = R + BYTES in 32 bits, and with MASK when it is not 0"
+  (declare (type u8 r bytes) (type u32 mask))
+  (rec-ppc (ppcw addi :rt r :ra r :si bytes))
+  (rec-mov-u32 r r)
+  (unless (= mask 0) (rec-emit-mask-u32 r r mask))
+  nil)
+
+(defun rec-emit-branch-taken (r off indirect)
+  "R = whether the branch is taken: the condition in the 32-bit state slot at OFF, 1 for a register jump (INDIRECT 1)"
+  (declare (type u8 r indirect) (type u32 off))
+  (if (= indirect 1)
+      (rec-mov-imm r 1)
+      (rec-ppc-ctx 4 1 r off)))
+
+(defun rec-emit-branch-select (r off target past indirect)
+  "R = the pc after the slot: a register jump's (INDIRECT 1) in the slot at OFF, else TARGET when the condition there
+   (0 or 1) holds and PAST when not, with no branch: PAST ^ ((TARGET ^ PAST) & -condition)"
+  (declare (type u8 r indirect) (type u32 off target past))
+  (rec-ppc-ctx 4 1 r off)
+  (when (= indirect 0)
+    (rec-ppc (ppcw neg :rt +ppc-ip1+ :ra r))
+    (rec-mov-imm +ppc-ip0+ (logxor target past))
+    (rec-ppc (ppcw and :rs +ppc-ip0+ :ra +ppc-ip1+ :rb +ppc-ip1+))
+    (rec-mov-imm r past)
+    (rec-ppc (ppcw xor :rs r :ra r :rb +ppc-ip1+)))
+  nil)
+
+(defun rec-emit-ram-read (width k0 k1 high bswap)
+  "K0 = the WIDTH bits of guest memory at the offset K1, zero-extended (WIDTH 128: the high half to the state slot at
+   HIGH): a little-endian guest's, which this host reads byte-reversed, or (BSWAP 1) a big-endian one's"
+  (declare (type u32 width high) (type u8 k0 k1 bswap))
+  (flet ((mem (w r)
+           (declare (type u8 w r))
+           (if (= bswap 1) (rec-ppc-mem 1 w r k1) (rec-ppc-mem-le 1 w r k1))))
+    (if (= width 128)
+        (progn (mem 64 k0)
+               (rec-ppc (ppcw addi :rt k1 :ra k1 :si 8))
+               (mem 64 k1)
+               (rec-state-out high 64 k1))
+        (mem width k0)))
+  nil)
+
+(defun rec-emit-ram-write (width v k1 high bswap)
+  "store the low WIDTH bits of V in guest memory at the offset K1 (WIDTH 128: V's 64, then the state slot's at HIGH):
+   as a little-endian guest has them, byte-reversed here, or (BSWAP 1) as a big-endian one"
+  (declare (type u32 width high) (type u8 v k1 bswap))
+  (flet ((mem (w r)
+           (declare (type u8 w r))
+           (if (= bswap 1) (rec-ppc-mem 0 w r k1) (rec-ppc-mem-le 0 w r k1))))
+    (if (= width 128)
+        (progn (mem 64 v)
+               (rec-ppc-ctx 8 1 v high)
+               (rec-ppc (ppcw addi :rt k1 :ra k1 :si 8))
+               (mem 64 v))
+        (mem width v)))
+  nil)
+
+(defun rec-emit-window-guard (dst src base size)
+  "DST = (u32)(SRC - BASE); branch to window when DST < SIZE (unsigned) -> patch pos"
+  (declare (type u8 dst src) (type u32 base size))
+  (if (= base 0)
+      (rec-mov-u32 dst src)
+      (progn (rec-mov-imm +ppc-ip0+ (wrap 32 (- base)))
+             (rec-ppc (ppcw add :rt dst :ra src :rb +ppc-ip0+))
+             (rec-mov-u32 dst dst)))
+  (rec-emit-cmp-u32-branch dst size 0))
+
+(defun rec-emit-window-access (store width r idx base bswap)
+  "read (STORE 0) or write (STORE 1) WIDTH bits of R at [membase + (u32)(IDX + BASE)];
+   BSWAP 1 = big-endian guest (native BE on PPC64), BSWAP 0 = little-endian guest (byte-reversed)"
+  (declare (type u8 store r idx bswap) (type u32 width) (type (signed-byte 32) base))
+  (let ((b (wrap 32 base)))
+    (declare (type u32 b))
+    (if (= b 0)
+        (rec-mov-u32 +ppc-ip0+ idx)
+        (progn (rec-mov-imm +ppc-ip0+ b)
+               (rec-ppc (ppcw add :rt +ppc-ip0+ :ra idx :rb +ppc-ip0+))
+               (rec-mov-u32 +ppc-ip0+ +ppc-ip0+))))
+  (if (= bswap 1)
+      (rec-ppc-mem (if (= store 1) 0 1) width r +ppc-ip0+)
+      (rec-ppc-mem-le (if (= store 1) 0 1) width r +ppc-ip0+))
+  nil)
+
+(defun rec-emit-code-line-check (addr base shift lines-addr k l)
+  "branch out when the code-watch byte at LINES-ADDR + ((ADDR - BASE) >> SHIFT) is not 0 (K, L clobbered) -> patch pos"
+  (declare (type u8 addr shift k l) (type u32 base) (type u64 lines-addr))
+  (if (= base 0)
+      (rec-mov-u32 k addr)
+      (progn (rec-mov-imm l (wrap 32 (- base)))
+             (rec-ppc (ppcw add :rt k :ra addr :rb l))
+             (rec-mov-u32 k k)))
+  (rec-ppc-srdi k k shift)
+  (rec-mov-imm l lines-addr)
+  (rec-ppc (ppcw lbzx :rt +ppc-ip0+ :ra l :rb k))
+  (rec-ppc (ppcw cmpi :bf 0 :l 1 :ra +ppc-ip0+ :si 0))
+  (rec-ppc-bc-long +ppc-bo-false+ +ppc-bi-eq+))
+
+;; an exit's link guard (mips.lisp, REC-LOAD-BOUNDARY; the machines' REC-EMIT-LINK-GUARD) in r9, with r10: the chain
+;; record and the cell are in r6 and r7 there (REC-EMIT-LINK), and both are volatile
+(defun rec-guard-begin-diff64 (off-a off-b)
+  "start a link guard: not 0 unless the 64-bit state slots at OFF-A and OFF-B are equal"
+  (declare (type u32 off-a off-b))
+  (rec-ppc-ctx 8 1 +ppc-t5+ off-a)
+  (rec-ppc-ctx 8 1 +ppc-t6+ off-b)
+  (rec-ppc (ppcw xor :rs +ppc-t5+ :ra +ppc-t5+ :rb +ppc-t6+))
+  nil)
+
+(defun rec-guard-or-slot32-mask (off mask)
+  "OR the 32-bit state slot at OFF, and with MASK, into the link guard"
+  (declare (type u32 off mask))
+  (rec-ppc-ctx 4 1 +ppc-t6+ off)
+  (rec-emit-mask-u32 +ppc-t6+ +ppc-t6+ mask)
+  (rec-ppc (ppcw or :rs +ppc-t5+ :ra +ppc-t5+ :rb +ppc-t6+))
+  nil)
+
+(defun rec-guard-or-slot8 (off)
+  "OR the byte of state at OFF into the link guard"
+  (declare (type u32 off))
+  (rec-ppc-ctx 1 1 +ppc-t6+ off)
+  (rec-ppc (ppcw or :rs +ppc-t5+ :ra +ppc-t5+ :rb +ppc-t6+))
+  nil)
+
+(defun rec-guard-finish ()
+  "branch out when the link guard is not 0 -> where that branch ends"
+  (rec-ppc (ppcw cmpi :bf 0 :l 1 :ra +ppc-t5+ :si 0))
+  (rec-ppc-bc +ppc-bo-false+ +ppc-bi-eq+ 0)
+  *rec-pos*)
+
+(defun rec-guard-scratch-mask () "the callee-saved registers a link guard writes: none" 0)
+
+;;; ---- state fields and calls ----------------------------------------------------------------------------
 
 (defun rec-slot-mask-update (off clear-mask or-val)
   "update 32-bit state slot at OFF: clear CLEAR-MASK and OR in OR-VAL"
@@ -715,13 +964,13 @@
   (declare (type u8 nargs a0 a1 a2 a3 a4))
   (rec-ppc (ppcw stdu :rs +ppc-sp+ :ra +ppc-sp+ :ds +ppc-arg-frame-neg-ds+))
   (dotimes (k nargs)
-    (rec-ppc (ppcw std :rs (rec-call-arg-reg k a0 a1 a2 a3 a4) :ra +ppc-sp+ :ds (ash (+ 112 (* 8 k)) -2))))
+    (rec-ppc (ppcw std :rs (rec-call-arg-reg k a0 a1 a2 a3 a4) :ra +ppc-sp+ :ds (ash (+ +ppc-arg-save-base+ (* 8 k)) -2))))
   nil)
 
 (defun rec-ppc-restore-args (nargs)
   (declare (type u8 nargs))
   (dotimes (k nargs)
-    (rec-ppc (ppcw ld :rt (+ +ppc-a1+ k) :ra +ppc-sp+ :ds (ash (+ 112 (* 8 k)) -2))))
+    (rec-ppc (ppcw ld :rt (+ +ppc-a1+ k) :ra +ppc-sp+ :ds (ash (+ +ppc-arg-save-base+ (* 8 k)) -2))))
   (rec-ppc (ppcw addi :rt +ppc-sp+ :ra +ppc-sp+ :si +ppc-arg-frame-size+))
   nil)
 
@@ -730,24 +979,24 @@
    a frame of its own, and branches out when the returned C bool is nonzero -> where that branch ends"
   (declare (type u64 fn-addr))
   (rec-ppc (ppcw stdu :rs +ppc-sp+ :ra +ppc-sp+ :ds +ppc-arg-frame-neg-ds+))
-  (rec-ppc (ppcw std :rs +ppc-t2+ :ra +ppc-sp+ :ds 28))                    ; 112(r1)
-  (rec-ppc (ppcw std :rs +ppc-t3+ :ra +ppc-sp+ :ds 30))                    ; 120(r1)
+  (rec-ppc (ppcw std :rs +ppc-t2+ :ra +ppc-sp+ :ds (ash +ppc-arg-save-base+ -2)))
+  (rec-ppc (ppcw std :rs +ppc-t3+ :ra +ppc-sp+ :ds (ash (+ +ppc-arg-save-base+ 8) -2)))
   (rec-mov-imm +ppc-ip0+ (host-code-link-at 0))
   (rec-ppc (ppcw subf :rt +ppc-a1+ :ra +ppc-ip0+ :rb +ppc-t3+))
   (rec-ppc-srdi +ppc-a1+ +ppc-a1+ 5)                                       ; (cell - link0) / 32
   (rec-mov +ppc-a0+ (rec-reg :context))
   (rec-emit-entry-call fn-addr 0)
-  (rec-ppc (ppcw ld :rt +ppc-t2+ :ra +ppc-sp+ :ds 28))
-  (rec-ppc (ppcw ld :rt +ppc-t3+ :ra +ppc-sp+ :ds 30))
+  (rec-ppc (ppcw ld :rt +ppc-t2+ :ra +ppc-sp+ :ds (ash +ppc-arg-save-base+ -2)))
+  (rec-ppc (ppcw ld :rt +ppc-t3+ :ra +ppc-sp+ :ds (ash (+ +ppc-arg-save-base+ 8) -2)))
   (rec-ppc (ppcw addi :rt +ppc-sp+ :ra +ppc-sp+ :si +ppc-arg-frame-size+))
-  (rec-ppc (ppcw rlwinm :rs +ppc-a0+ :ra +ppc-a0+ :sh 0 :mb 24 :me 31))    ; the bool, a byte
-  (rec-ppc (ppcw cmpi :bf 0 :l 1 :ra +ppc-a0+ :si 0))
+  (rec-ppc (ppcw rlwinm :rs +ppc-ret0+ :ra +ppc-ret0+ :sh 0 :mb 24 :me 31))    ; the bool, a byte
+  (rec-ppc (ppcw cmpi :bf 0 :l 1 :ra +ppc-ret0+ :si 0))
   (rec-ppc-bc +ppc-bo-false+ +ppc-bi-eq+ 0)
   *rec-pos*)
 
 (defun rec-ppc-step-continues ()
   "branch past early exit if C bool return in r3 (low byte) is 0 -> patch pos"
-  (rec-ppc (ppcw andi. :rs +ppc-a0+ :ra +ppc-ip0+ :ui #xFF))
+  (rec-ppc (ppcw andi. :rs +ppc-ret0+ :ra +ppc-ip0+ :ui #xFF))
   (rec-ppc-bc +ppc-bo-true+ +ppc-bi-eq+ 0)
   *rec-pos*)
 
@@ -766,7 +1015,7 @@
   (unless (= i 0) (rec-ppc (ppcw addi :rt r :ra r :si i)))
   nil)
 
-(define-rec-scalar-calls 3 4 5 3 rec-ppc-save-args rec-ppc-restore-args rec-ppc-step-continues rec-ppc-mask-clear
+(define-rec-scalar-calls +ppc-a0+ +ppc-a1+ +ppc-a2+ +ppc-ret0+ rec-ppc-save-args rec-ppc-restore-args rec-ppc-step-continues rec-ppc-mask-clear
   :fallback-chain t :call-chain t :chain-pos rec-ppc-chain-pos)
 
 ;;; ---- ahead-of-time host hooks (aot.lisp) ------------------------------------------------------------
@@ -943,4 +1192,320 @@
     (3 (rec-ppc-clrldi +ppc-a0+ +ppc-a0+ 48))
     (4 (rec-ppc (ppcw extsw :rs +ppc-a0+ :ra +ppc-a0+)))
     (5 (rec-ppc-clrldi +ppc-a0+ +ppc-a0+ 32)))
+  nil)
+
+;;; ---- 128-bit VMX vector registers (v0..v19) and scalar FPRs (f0..f13) -------------------------------
+;;;
+;;; VMX registers v0..v19 are volatile under PPC64 ELFv1 and ELFv2 (v20..v31 are callee-saved, untouched):
+;;; HOST-VECTOR-SPLIT (:alias :pool) places all 20 volatile registers in the shared scratch/alias pool so
+;;; long plans (e.g. RSP VCL needing >12 temporaries) fit natively while normal blocks dynamically get
+;;; (20 - *rec-vtemps-max*) block-hot aliases.
+;;; Scalar FPRs f0..f13 are volatile (f14..f31 callee-saved, untouched) and managed in a separate temp pool
+;;; so VMX and scalar FP never collide on Cell PPU's disjoint VR and FPR register files.
+;;;
+;;; Memory layout note: ctil's kit_u128 is 16-byte aligned and laid out as { uint64_t hi, lo; } on
+;;; big-endian hosts, matching VMX lvx/stvx (hi << 64 | lo) directly with no stack bounce or LHS stall.
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun rec-vec-host-tables ()
+    "the PPC64 VMX register split: (values scratch-list extra-alias-list) from HOST-VECTOR-SPLIT"
+    (multiple-value-bind (scratch wide alias) (host-vector-split :ppc)
+      (declare (ignore wide))
+      (unless scratch (error "emitppc.lisp: no V registers for PPC64's blocks (is src/isa/ppc loaded?)"))
+      (values scratch alias)))
+
+  (defun rec-vec-pool-insn-loads ()
+    "the reads of the 128-bit pool one guest instruction's code may hold on PPC64"
+    96)
+
+  (defun rec-vec-prefer-extra-p ()
+    "all 32 VMX registers share the same encoding width, so assign v12..v19 extra aliases first"
+    t)
+
+  (defun rec-vec-host-extra-forms ()
+    "PPC64 literal-pool load and disjoint scalar FPR (f0..f13) helpers expanded inside vec.lisp"
+    '((defun rec-ppc-splat16-p (hi lo)
+        "true when HI:LO has all eight 16-bit halfwords equal and representable by vspltish (simm5 in [-16, 15])"
+        (declare (type u64 hi lo))
+        (let* ((h (ldb (byte 16 0) lo))
+               (w (logior (ash h 16) h))
+               (d (logior (ash w 32) w)))
+          (declare (type u64 h w d))
+          (and (= hi d) (= lo d) (or (<= h 15) (>= h #xFFF0)))))
+
+      (defun rec-ppc-splat8-p (hi lo)
+        "true when HI:LO has all sixteen bytes equal and representable by vspltisb (simm5 in [-16, 15])"
+        (declare (type u64 hi lo))
+        (let* ((b (ldb (byte 8 0) lo))
+               (h (logior (ash b 8) b))
+               (w (logior (ash h 16) h))
+               (d (logior (ash w 32) w)))
+          (declare (type u64 b h w d))
+          (and (= hi d) (= lo d) (or (<= b 15) (>= b #xF0)))))
+
+      (defun rec-vconst-cheap-p (hi lo)
+        "true when HI:LO materializes in 1 PPC64 instruction without a literal-pool load"
+        (declare (type u64 hi lo))
+        (or (and (= hi 0) (= lo 0))
+            (rec-ppc-splat16-p hi lo)
+            (rec-ppc-splat8-p hi lo)))
+
+      (defun rec-vconst-emit (r hi lo)
+        "materialize 128-bit constant HI:LO into VMX register R: vxor for 0, vspltish/vspltisb for small
+         uniform splats, else position-independent +/-2 GiB literal-pool load (bcl 20,31,.+4; mflr; addis; addi; lvx)"
+        (declare (type u8 r) (type u64 hi lo))
+        (cond
+          ((and (= hi 0) (= lo 0))
+           (rec-ppc (ppcw vxor :vd r :va r :vb r)))
+          ((rec-ppc-splat16-p hi lo)
+           (rec-ppc (ppcw vspltish :vd r :simm (ldb (byte 5 0) lo))))
+          ((rec-ppc-splat8-p hi lo)
+           (rec-ppc (ppcw vspltisb :vd r :simm (ldb (byte 5 0) lo))))
+          (t
+           ;; bcl 20, 31, .+4 reads PC into LR without disturbing the Cell PPU link stack;
+           ;; addis + addi gives signed 32-bit (+/-2 GiB) reach so long VCH/VCL blocks never overflow
+           (rec-ppc (ppcw bc :bo 20 :bi 31 :bd 1 :aa 0 :lk 1))
+           (rec-ppc (ppcw mfspr :rt +ppc-ip0+ :spr +ppc-spr-lr+))
+           (rec-ppc (ppcw addis :rt +ppc-ip0+ :ra +ppc-ip0+ :si 0))
+           (rec-ppc (ppcw addi :rt +ppc-ip0+ :ra +ppc-ip0+ :si 0))
+           (rec-ppc (ppcw lvx :vd r :ra 0 :rb +ppc-ip0+))
+           (rec-pool-read hi lo 8)))
+        nil)
+
+      ;; Disjoint scalar FPR temporary allocator over volatile f0..f13 (#x3FFF)
+      (declaim (type u32 *rec-ffree*))
+      (define-tls *rec-ffree*)
+      (defparameter *rec-ffree* #x3FFF "bitmask of free volatile scalar FPRs f0..f13 for the current instruction")
+
+      (defun rec-fbegin-insn ()
+        (setq *rec-ffree* #x3FFF)
+        nil)
+
+      (defun rec-ftemp ()
+        "allocate a volatile scalar FPR temporary from f0..f13"
+        (let ((i 0))
+          (declare (type u8 i))
+          (loop (when (or (logbitp i *rec-ffree*) (>= i 14)) (return)) (setq i (+ i 1)))
+          (when (>= i 14) (rec-scratch-exhausted 1) (setq i 0))
+          (setq *rec-ffree* (logand *rec-ffree* (lognot (ash 1 i))))
+          i))
+
+      (defun rec-ftemp-free (r keep)
+        "release volatile scalar FPR temporary R unless it equals KEEP"
+        (declare (type u8 r keep))
+        (when (and (/= r keep) (< r 14))
+          (setq *rec-ffree* (logior *rec-ffree* (ash 1 r))))
+        nil)
+
+      (defun rec-fdest (want rwin o1 o2)
+        "choose a volatile scalar FPR destination (reusing WANT or RWIN when safe, else a fresh FPR temp)"
+        (declare (type u8 want rwin o1 o2))
+        (let ((r (cond ((and (/= want +no-reg+) (< want 14)
+                             (or (= rwin +no-reg+) (= rwin want) (and (/= o1 want) (/= o2 want))))
+                        want)
+                       ((and (/= rwin +no-reg+) (< rwin 14) (/= rwin o1) (/= rwin o2)) rwin)
+                       (t (rec-ftemp)))))
+          (declare (type u8 r))
+          (when (/= rwin +no-reg+) (rec-fmov r rwin))
+          r))
+
+      (defun rec-fstate-in (off width)
+        "a volatile scalar FPR temporary loaded with the WIDTH-bit (32 or 64) float at [context + OFF]"
+        (declare (type u32 off) (type u8 width))
+        (let ((r (rec-ftemp)))
+          (rec-ppc-fctx width 1 r off)
+          r))
+
+      (defun rec-vjoin-in (g off)
+        "a VMX temporary holding the 128-bit register whose low 64 bits are guest GPR G and high 64 the state at OFF"
+        (declare (type u16 g) (type u32 off))
+        (let ((r (rec-vtemp)) (a (aref *rec-alias* g)))
+          (declare (type u8 r a))
+          ;; Big-endian VMX lvx loads bytes 0..7 as high 64 bits and bytes 8..15 as low 64 bits
+          (rec-ppc-ctx 8 1 +ppc-ip0+ off)
+          (rec-ppc (ppcw std :rs +ppc-ip0+ :ra +ppc-sp+ :ds (ash +ppc-vscratch-slot+ -2)))
+          (if (/= a +no-reg+)
+              (rec-ppc (ppcw std :rs a :ra +ppc-sp+ :ds (ash (+ +ppc-vscratch-slot+ 8) -2)))
+              (progn
+                (rec-ppc-ctx 8 1 +ppc-ip0+ (rec-gpr-off g))
+                (rec-ppc (ppcw std :rs +ppc-ip0+ :ra +ppc-sp+ :ds (ash (+ +ppc-vscratch-slot+ 8) -2)))))
+          (rec-ppc (ppcw addi :rt +ppc-ip0+ :ra 0 :si +ppc-vscratch-slot+))
+          (rec-ppc (ppcw lvx :vd r :ra +ppc-sp+ :rb +ppc-ip0+))
+          r))
+
+      (defun rec-fconst-in (width v)
+        "a volatile scalar FPR temporary loaded with the WIDTH-bit (32 or 64) IEEE bit pattern V"
+        (declare (type u8 width) (type u64 v))
+        (let ((r (rec-ftemp)))
+          (rec-mov-imm +ppc-ip0+ (if (= width 32) (ldb (byte 32 0) v) v))
+          (rec-g2f width r +ppc-ip0+)
+          r)))))
+
+(defun rec-ppc-vctx (load r off)
+  "128-bit direct VMX load (LOAD 1: lvx) or store (stvx) of register R at 16-byte-aligned [context + OFF]"
+  (declare (type u8 load r) (type u32 off))
+  (let ((c (rec-reg :context)))
+    (declare (type u8 c))
+    (if (= off 0)
+        (rec-ppc (if (= load 1) (ppcw lvx :vd r :ra 0 :rb c) (ppcw stvx :vd r :ra 0 :rb c)))
+        (progn
+          (if (< off 32768)
+              (rec-ppc (ppcw addi :rt +ppc-ip0+ :ra 0 :si off))
+              (rec-mov-imm +ppc-ip0+ off))
+          (rec-ppc (if (= load 1)
+                       (ppcw lvx :vd r :ra c :rb +ppc-ip0+)
+                       (ppcw stvx :vd r :ra c :rb +ppc-ip0+))))))
+  nil)
+
+(defun rec-vctx-load (r off)
+  "load 16-byte-aligned big-endian kit_u128 {hi, lo} at [context + OFF] into VMX register R"
+  (declare (type u8 r) (type u32 off))
+  (rec-ppc-vctx 1 r off))
+
+(defun rec-vctx-store (r off)
+  "store VMX register R into 16-byte-aligned big-endian kit_u128 {hi, lo} at [context + OFF]"
+  (declare (type u8 r) (type u32 off))
+  (rec-ppc-vctx 0 r off))
+
+(defun rec-vctx-load-word0 (r off width)
+  "load narrow WIDTH-bit (8/16/32) state slot at [context + OFF] into VMX word 0 (bits 96..127), other words 0"
+  (declare (type u8 r width) (type u32 off))
+  (rec-ppc (ppcw addi :rt +ppc-ip0+ :ra 0 :si 0))
+  (rec-ppc (ppcw std :rs +ppc-ip0+ :ra +ppc-sp+ :ds (ash +ppc-vscratch-slot+ -2)))
+  (rec-ppc (ppcw std :rs +ppc-ip0+ :ra +ppc-sp+ :ds (ash (+ +ppc-vscratch-slot+ 8) -2)))
+  (rec-ppc-ctx (rec-slot-bytes width) 1 +ppc-ip0+ off)
+  (rec-ppc (ppcw stw :rs +ppc-ip0+ :ra +ppc-sp+ :d +ppc-vscratch-slot+))
+  (rec-ppc (ppcw addi :rt +ppc-ip0+ :ra 0 :si +ppc-vscratch-slot+))
+  (rec-ppc (ppcw lvx :vd r :ra +ppc-sp+ :rb +ppc-ip0+))
+  nil)
+
+(defun rec-vctx-store-word0 (r off width)
+  "store VMX word 0 (bits 96..127) of register R into narrow WIDTH-bit (8/16/32) state slot at [context + OFF]"
+  (declare (type u8 r width) (type u32 off))
+  (rec-ppc (ppcw addi :rt +ppc-ip0+ :ra 0 :si +ppc-vscratch-slot+))
+  (rec-ppc (ppcw stvx :vd r :ra +ppc-sp+ :rb +ppc-ip0+))
+  (rec-ppc (ppcw lwz :rt +ppc-ip0+ :ra +ppc-sp+ :d +ppc-vscratch-slot+))
+  (rec-ppc-ctx (rec-slot-bytes width) 0 +ppc-ip0+ off)
+  nil)
+
+(defun rec-vmov (dst src)
+  "128-bit VMX register copy vDST = vSRC via vor"
+  (declare (type u8 dst src))
+  (unless (= dst src)
+    (rec-ppc (ppcw vor :vd dst :va src :vb src)))
+  nil)
+
+(defun rec-v2g-word0 (dst src)
+  "extract VMX word 0 (bits 96..127, :word tile) from vSRC into GPR DST, zero-extended"
+  (declare (type u8 dst src))
+  (rec-ppc (ppcw addi :rt +ppc-ip0+ :ra 0 :si +ppc-vscratch-slot+))
+  (rec-ppc (ppcw stvx :vd src :ra +ppc-sp+ :rb +ppc-ip0+))
+  (rec-ppc (ppcw lwz :rt dst :ra +ppc-sp+ :d +ppc-vscratch-slot+))
+  nil)
+
+(defun rec-vjoin-out (g off r)
+  "the 128-bit register whose low 64 bits are guest GPR G and high 64 the state at OFF = VMX register R"
+  (declare (type u16 g) (type u32 off) (type u8 r))
+  (let ((a (aref *rec-alias* g)))
+    (declare (type u8 a))
+    (rec-ppc (ppcw addi :rt +ppc-ip0+ :ra 0 :si +ppc-vscratch-slot+))
+    (rec-ppc (ppcw stvx :vd r :ra +ppc-sp+ :rb +ppc-ip0+))
+    (rec-ppc (ppcw ld :rt +ppc-ip0+ :ra +ppc-sp+ :ds (ash +ppc-vscratch-slot+ -2)))
+    (rec-ppc-ctx 8 0 +ppc-ip0+ off)
+    (if (/= a +no-reg+)
+        (progn
+          (rec-ppc (ppcw ld :rt a :ra +ppc-sp+ :ds (ash (+ +ppc-vscratch-slot+ 8) -2)))
+          (setq *rec-dirty* (logior *rec-dirty* (ash 1 (rec-alias-slot a)))))
+        (progn
+          (rec-ppc (ppcw ld :rt +ppc-ip0+ :ra +ppc-sp+ :ds (ash (+ +ppc-vscratch-slot+ 8) -2)))
+          (rec-ppc-ctx 8 0 +ppc-ip0+ (rec-gpr-off g)))))
+  nil)
+
+(defun rec-fmov (dst src)
+  "scalar FPR register copy fDST = fSRC via fmr"
+  (declare (type u8 dst src))
+  (unless (= dst src)
+    (rec-ppc (ppcw fmr :frt dst :frb src)))
+  nil)
+
+(defun rec-ppc-fctx (width load r off)
+  "32-bit (lfs/stfs) or 64-bit (lfd/stfd) scalar FP load (LOAD 1) or store of FPR R at [context + OFF]"
+  (declare (type u8 width load r) (type u32 off))
+  (let ((c (rec-reg :context)))
+    (declare (type u8 c))
+    (if (< off 32768)
+        (rec-ppc (if (= load 1)
+                     (if (= width 32) (ppcw lfs :frt r :ra c :d off) (ppcw lfd :frt r :ra c :d off))
+                     (if (= width 32) (ppcw stfs :frt r :ra c :d off) (ppcw stfd :frt r :ra c :d off))))
+        (progn
+          (rec-mov-imm +ppc-ip0+ off)
+          (rec-ppc (if (= load 1)
+                       (if (= width 32) (ppcw lfsx :frt r :ra c :rb +ppc-ip0+) (ppcw lfdx :frt r :ra c :rb +ppc-ip0+))
+                       (if (= width 32) (ppcw stfsx :frt r :ra c :rb +ppc-ip0+) (ppcw stfdx :frt r :ra c :rb +ppc-ip0+)))))))
+  nil)
+
+(defun rec-g2f (width dst src)
+  "GPR -> scalar FPR transfer via frame scratch slot (stw+lfs for 32-bit, std+lfd for 64-bit)"
+  (declare (type u8 width dst src))
+  (if (= width 32)
+      (progn (rec-ppc (ppcw stw :rs src :ra +ppc-sp+ :d +ppc-vscratch-slot+))
+             (rec-ppc (ppcw lfs :frt dst :ra +ppc-sp+ :d +ppc-vscratch-slot+)))
+      (progn (rec-ppc (ppcw std :rs src :ra +ppc-sp+ :ds (ash +ppc-vscratch-slot+ -2)))
+             (rec-ppc (ppcw lfd :frt dst :ra +ppc-sp+ :d +ppc-vscratch-slot+))))
+  nil)
+
+(defun rec-f2g (width dst src)
+  "scalar FPR -> GPR transfer via frame scratch slot (stfs+lwz for 32-bit, stfd+ld for 64-bit)"
+  (declare (type u8 width dst src))
+  (if (= width 32)
+      (progn (rec-ppc (ppcw stfs :frt src :ra +ppc-sp+ :d +ppc-vscratch-slot+))
+             (rec-ppc (ppcw lwz :rt dst :ra +ppc-sp+ :d +ppc-vscratch-slot+)))
+      (progn (rec-ppc (ppcw stfd :frt src :ra +ppc-sp+ :d +ppc-vscratch-slot+))
+             (rec-ppc (ppcw ld :rt dst :ra +ppc-sp+ :ds (ash +ppc-vscratch-slot+ -2)))))
+  nil)
+
+(defun rec-spill-gpr-load (r off)
+  "load 64-bit GPR R from spill slot at [context + OFF]"
+  (declare (type u8 r) (type u32 off))
+  (rec-ppc-ctx 8 1 r off))
+
+(defun rec-spill-gpr-store (r off)
+  "store 64-bit GPR R to spill slot at [context + OFF]"
+  (declare (type u8 r) (type u32 off))
+  (rec-ppc-ctx 8 0 r off))
+
+(defun rec-pool-pad ()
+  "pad *REC-CODE* with PowerPC NOP (ori 0, 0, 0) up to a 16-byte boundary before the block's literal pool"
+  (loop
+    (when (= (logand *rec-pos* 15) 0) (return))
+    (rec-ppc (ppcw ori :rs 0 :ra 0 :ui 0)))
+  nil)
+
+(defun rec-pool-patch (at target ib)
+  "patch the ADDIS/ADDI pair at AT and AT+4 to point to 16-byte-aligned literal pool entry TARGET
+   relative to LR = mflr address (AT - 4), using sign-adjusted ha16/lo16 for +/-2 GiB reach"
+  (declare (type u32 at target ib) (ignore ib))
+  (let* ((base (- at 4))
+         (d (wrap 64 (- target base)))
+         (sd (sext 64 d))
+         (w0 (logior (ash (aref *rec-code* at) 24) (ash (aref *rec-code* (+ at 1)) 16)
+                     (ash (aref *rec-code* (+ at 2)) 8) (aref *rec-code* (+ at 3))))
+         (w1 (logior (ash (aref *rec-code* (+ at 4)) 24) (ash (aref *rec-code* (+ at 5)) 16)
+                     (ash (aref *rec-code* (+ at 6)) 8) (aref *rec-code* (+ at 7)))))
+    (declare (type u32 base) (type u64 d w0 w1) (type (signed-byte 64) sd))
+    (if (or (< sd -2147483648) (> sd 2147483647))
+        (rec-ppc-branch-overflow at target 15)
+        (let* ((lo (ldb (byte 16 0) d))
+               (ha (ldb (byte 16 0) (ash (wrap 64 (+ d #x8000)) -16)))
+               (nw0 (logior (logand w0 #xFFFF0000) ha))
+               (nw1 (logior (logand w1 #xFFFF0000) lo)))
+          (declare (type u64 lo ha nw0 nw1))
+          (setf (aref *rec-code* at)       (ldb (byte 8 24) nw0)
+                (aref *rec-code* (+ at 1)) (ldb (byte 8 16) nw0)
+                (aref *rec-code* (+ at 2)) (ldb (byte 8 8)  nw0)
+                (aref *rec-code* (+ at 3)) (ldb (byte 8 0)  nw0)
+                (aref *rec-code* (+ at 4)) (ldb (byte 8 24) nw1)
+                (aref *rec-code* (+ at 5)) (ldb (byte 8 16) nw1)
+                (aref *rec-code* (+ at 6)) (ldb (byte 8 8)  nw1)
+                (aref *rec-code* (+ at 7)) (ldb (byte 8 0)  nw1)))))
   nil)

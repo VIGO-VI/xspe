@@ -20,7 +20,7 @@
 | Category | Scope |
 | --- | --- |
 | `audio/` | PSGs, shared FM core (`fm`) and FM synthesizers, wavetable / ADPCM / speech chips, sound cards, SPUs |
-| `bus/` | System and serial buses and bridges (`i2c`, `isa`, `pci`, `spi`) |
+| `bus/` | System and serial buses and bridges (`css`, `i2c`, `isa`, `pci`, `spi`, `virtio`) |
 | `coproc/` | Shared coprocessors and DSP blocks |
 | `crypto/` | Cryptographic engines and security accelerators |
 | `gpu/` | Shared discrete or integrated GPU device blocks |
@@ -29,12 +29,12 @@
 | `irq/` | Interrupt controllers (`gic`, `i8259`, `ioapic`, `lapic`) |
 | `mem/` | Memory controllers, mappers, and SRAM/DRAM subsystems |
 | `misc/` | Firmware configuration and miscellaneous board glue (`fwcfg`) |
-| `net/` | Network, wireless, and Bluetooth controllers (`bt`) |
+| `net/` | Network, wireless, and Bluetooth controllers, communications controllers (`bt`, `c3705`) |
 | `soc/` | Multi-block SoC device collections (`tegra`) |
-| `storage/` | Block media, ATA/AHCI, NVMe, SD/SDHCI, and parallel flash (`ahci`, `ata`, `blk`, `nvme`, `pflash`, `sdcard`, `sdhci`) |
+| `storage/` | Block media, ATA/AHCI, NVMe, SD/SDHCI, CKD DASDs, and parallel flash (`ahci`, `ata`, `blk`, `ckd`, `nvme`, `pflash`, `sdcard`, `sdhci`) |
 | `timer/` | System timers, counters, RTCs, and power-management timers (`acpipm`, `hpet`, `i8254`, `rcnt`, `rtc`) |
 | `usb/` | Shared USB host controller core (`core`) and host controllers (`ehci`, `ohci`, `xhci`) |
-| `video/` | Display scanout, CRTCs, VDPs, and VGA (`fb`, `mc6845`, `tms9918`, `vga`) |
+| `video/` | Display scanout, CRTCs, VDPs, and VGA (`fb`, `fbpicture`, `mc6845`, `tms9918`, `vga`) |
 
 ## Contract
 

@@ -177,6 +177,17 @@ CTIL_COLD __attribute__((noreturn))
 __attribute__((noreturn))
 #endif
 void CTIL_N(trap)(const char *what, const char *where);
+#if CTIL_KIT_EBCDIC != CTIL_EXEC_EBCDIC
+#if defined(__GNUC__) || defined(__clang__) || defined(__xspe_cc__)
+__attribute__((noreturn))
+#elif defined(_MSC_VER)
+__declspec(noreturn)
+#endif
+void CTIL_N(trap_host)(const char *what, const char *where);
+#define CTIL_TRAP_HOST(what, where) CTIL_N(trap_host)(what, where)
+#else
+#define CTIL_TRAP_HOST(what, where) CTIL_N(trap)(what, where)
+#endif
 
 /* Generated entry wrappers whose address is taken (%entry-address) are called
  * by x86-64 recompiled code with the System V AMD64 ABI, so on Windows x64
@@ -228,6 +239,11 @@ struct ctil_state_var {
 #else
 #define CTIL_INLINE static inline
 #endif
+
+#ifdef CTIL_HOST_H
+#include CTIL_HOST_H
+#endif
+#include "charset.h"
 
 /* the part of an accessor a fast path rarely takes (a word across the memory's top or an aliased page): out of
    line and cold, so that only the fast path is inlined where the accessor is used */
@@ -1116,11 +1132,19 @@ CTIL_INLINE double CTIL_N(ddiv)(double x, double y)
 	return CTIL_N(rf64)(r);
 }
 
-/* ---- 128-bit unsigned values (v128 and wide exact results) ------------ */
+/* ---- 128-bit unsigned values (v128 and wide exact results) ------------
+ *
+ * 16-byte aligned so SIMD host emitters (e.g. PPC64 VMX lvx/stvx) can load
+ * and store state slots directly without a stack bounce. On big-endian hosts
+ * { hi, lo } matches native 128-bit register byte order (hi << 64 | lo). */
 
 typedef struct {
+#if (defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__) || defined(__BIG_ENDIAN__)
+	uint64_t hi, lo;
+#else
 	uint64_t lo, hi;
-} CTIL_N(u128);
+#endif
+} CTIL_ALIGN(16) CTIL_N(u128);
 
 CTIL_INLINE CTIL_N(u128) CTIL_N(mk128)(uint64_t hi, uint64_t lo)
 {

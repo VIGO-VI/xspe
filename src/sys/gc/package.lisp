@@ -7,8 +7,8 @@
     ;; model (model.lisp)
     #:+gc-wii+
     ;; the machine and its clock (sched.lisp, loop.lisp)
-    #:*cpu* #:*now* #:*insns* #:*frames* #:*cpi* #:*gc-stop* #:*frame-limit* #:*insn-limit* #:+cpu-hz+
-    #:gc-reset #:gc-run #:run-events
+    #:*cpu* #:*now* #:*insns* #:*frames* #:*cpi* #:*gc-deterministic* #:*gc-stop* #:*frame-limit* #:*insn-limit* #:+cpu-hz+
+    #:gc-reset #:gc-run #:run-events #:state-note #:state-loaded
     ;; the recompiler's blocks (loop.lisp, bus.lisp; src/rec/ppcx86.lisp)
     #:cpu-block #:cpu-block-say #:cpu-block-fits #:cpu-block-budget #:cpu-block-clock #:cpu-loop-acts-p #:cpu-exception
     #:code-block-p #:code-read #:code-dirty-next #:+code-none+ #:+code-all+ #:*code-stored*
@@ -19,7 +19,8 @@
     ;; the boot (dol.lisp)
     #:dol-load #:dol-boot #:*dol-entry*
     ;; the disc interface (di.lisp)
-    #:*di-fh* #:*di-size* #:*di-buf* #:*di-hdr-buf* #:*di-sec-buf* #:*di-sec-cache* #:+wii-common-key+
+    #:*di-fh* #:*di-size* #:*di-buf* #:*di-hdr-buf* #:*di-sec-buf* #:*di-sec-cache*
+    #:*wii-common-key* #:*wii-key-read* #:wii-keys-load #:wii-files-load
     #:*wbfs-active* #:*wbfs-sec-shift* #:*wbfs-n-blocks* #:*wbfs-file-size* #:*wbfs-wlba*
     #:*wbfs-integrity-flags* #:*wbfs-oob-blocks* #:wbfs-check-integrity #:wbfs-range-mapped-p
     #:+wbfs-err-none+ #:+wbfs-err-magic+ #:+wbfs-err-shift+ #:+wbfs-err-truncated+

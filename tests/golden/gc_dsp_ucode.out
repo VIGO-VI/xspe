@@ -1,0 +1,19 @@
+all-table-crcs: 30/30 passed
+card (65D6CC6F): kind=3 boot=5CD10000 ready=00000000 probe=00000001
+gba (DD7E72D5): kind=4 boot=5CD10000 ready=00000000 probe=5CD10003
+ax-1 (3AD3B7AC): kind=1 boot=5CD10000 ready=00000000 probe=00000000
+axwii-1 (347112BA): kind=1 boot=5CD10000 ready=00000000 probe=00000000
+zelda-f355 (4BE6A5CB): kind=2 boot=5CD10000 ready=73551111
+dsp: unknown ucode crc=11111111 iram=00C0 dram=0000
+unk-small-card-sz (11111111): kind=0 boot=5CD10000 ready=00000000
+unk-small-card-dup (11111111): kind=0 boot=5CD10000 ready=00000000
+dsp: unknown ucode crc=22222222 iram=01A0 dram=0000
+unk-gba-sz (22222222): kind=0 boot=5CD10000 ready=00000000
+dsp: unknown ucode crc=33333333 iram=1CE0 dram=0000
+unk-zelda-sig-8888 (33333333): kind=0 boot=5CD10000 ready=00000000
+dsp: unknown ucode crc=44444444 iram=1CE0 dram=0000
+unk-zelda-sig-f355 (44444444): kind=0 boot=5CD10000 ready=00000000
+dsp: unknown ucode crc=97A779C2 iram=0400 dram=0000
+dropped-old (97A779C2): kind=0 boot=5CD10000 ready=00000000
+unknown-said: 5
+[exit 0]

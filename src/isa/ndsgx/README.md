@@ -28,7 +28,9 @@ Package `ISA.NDSGX` (uses `CL` and `CORE`). Pair name: `ndsgx`.
 | `format.lisp` | the seven texture formats (`deftexfmt`, codes #x16000 and up where core has none) and `gx-texel` |
 | `raster.lisp` | the reference rasterizer: spans, perspective-correct interpolation, textures, the texture functions, depth, translucency by polygon ID, shadows, the rear plane, edge marking, fog |
 | `render.lisp` | each polygon said in the abstract state and drawn (`gx-render`); the picture's hash |
-| `cmd.lisp` | `defisa gx`, `defgx`, every command, `gx-execute`, `gx-params`; the FIFO and the ports; the registers (`gx-io-read`, `gx-io-write`); the swap and `gx-vblank` |
+| `cmd.lisp` | `defisa gx`, `defgx`, every command, `gx-execute`, `gx-params`; the FIFO and the ports; the registers (`gx-io-read`, `gx-io-write`); the swap, `gx-vblank` and `gx-draw-frame` |
+| `pixel.lisp` | `defisa px`, `defpx`: the rules of a pixel as instructions, and the program a polygon's registers give |
+| `pass.lisp` | `defisa pass`, `defpass`: the passes over the whole picture as instructions: the rear plane, edge marking, fog |
 
 ## The interface for the machine
 
@@ -37,7 +39,8 @@ Package `ISA.NDSGX` (uses `CL` and `CORE`). Pair name: `ndsgx`.
 (gx-io-read g width addr)              ; addr: offset from 4000000h (060h, 320h-6A3h)
 (gx-io-write g width addr value)
 (setf (gx-powcnt g) v)                 ; POWCNT1: bit 2 rendering, bit 3 geometry
-(gx-vblank g)                          ; line 192: the swap, the picture drawn again when it changed
+(gx-vblank g)                          ; line 192: the swap, the rendering registers taken
+(gx-draw-frame g textures)             ; line 214: the picture drawn again when it changed; textures 1: they may have
 (gx-irq-level g)                       ; 1 while GXSTAT's FIFO interrupt condition holds (IRQ 21)
 (gx-wants-dma g)                       ; 1 while a geometry FIFO DMA is to send
 (gx-line-rgba g x y)                   ; the picture's pixel: R G B 6 bits, alpha 5 (byte 3)
@@ -73,6 +76,51 @@ plane. The texture-function enumerants `toon` and `toon-highlight`, the
 fog source `depth-table`, the rules `nds-spans`, the immediate field `w`
 and 10 immediate vertices were added to core for it.
 
+## A pixel as instructions (`pixel.lisp`)
+
+What the rendering engine does to one pixel is a chain of rules, and each
+is an instruction of the ISA `px`: 31 of them in 15 stages. They are the
+text from which the processor's code and a GPU's graph are to be generated
+(docs/plan.md, "Every machine's graphics as grv graphs, both ways"); today
+`raster.lisp` draws, and the test `ndsgx_pixel` holds the two equal. The
+word is the stage's number above a register of the machine, as the machine
+holds it:
+
+| Stage | Register | Instructions |
+|---|---|---|
+| `depth` | POLYGON_ATTR 14 | `depth-less`, `depth-equal` |
+| `shadow` | POLYGON_ATTR 4-5, 24-29 | `shadow-mask`, `shadow-draw` |
+| `alpha` | POLYGON_ATTR 16-20 | `solid`, `wireframe` |
+| `colour` | none of its bits | `vertex-colour` |
+| `toon`, `light` | DISP3DCNT 1 | `toon-table`, `toon-grey`; `highlight` |
+| `place-s`, `place-t` | TEXIMAGE_PARAM 16-25 | `clamp`, `repeat` and `mirror` on each axis |
+| `texel` | TEXIMAGE_PARAM 0-15, 20-22, 26-29 | one for each of the seven formats |
+| `function` | POLYGON_ATTR 4-5 | `modulate`, `decal` |
+| `visible`, `alpha-test` | none, ALPHA_TEST_REF | `visible`, `alpha-test` |
+| `layer` | POLYGON_ATTR 16-20, 24-29 | `layer`, `layer-wireframe` |
+| `blend` | DISP3DCNT 3 | `blend` |
+| `put` | POLYGON_ATTR 11, 15, 24-29 | `put` |
+
+A `pixel` is a `gx` with the pixel's registers (`defregs`). Its memories
+are register files too, each under the name of its use: `target`,
+`target-z` and `target-att` (the picture), `texture`, `palette`, `toon`.
+`px-assemble` makes a polygon's program; `px-step` runs one instruction.
+Shadows write `target-att` in the middle of a program, and later
+instructions read it: the order of the instructions counts.
+
+The passes over the whole picture are an ISA of their own on the same
+state (`pass.lisp`, 10 instructions), run once for each pixel of the
+picture. Before the polygons, `pass-assemble-rear`: `rear` and `rear-depth`
+(CLEAR_COLOR, CLEAR_DEPTH) or `rear-image` (CLRIMAGE_OFFSET), `store-all`.
+After them, `pass-assemble-end`: `load`, `edge` (DISP3DCNT 5), `density`
+(DISP3DCNT 8-11), `fog-all` or `fog-alone` (DISP3DCNT 6), `store`. A place
+in the picture is said by X and Y, `(place x y)`, a neighbour's as well,
+behind the test that it is in the picture. No instruction reads at another
+place what its pass writes, so all pixels of a pass may run at once.
+
+Not instructions yet: which pixels a polygon covers and the interpolation
+of its values (the spans, which are not the console's: below).
+
 ## Not described: the gaps
 
 | Gap | When | What is done instead |
@@ -93,3 +141,6 @@ blank, not line by line through the next frame.
 |---|---|
 | `ndsgx_cmd` | hand-made cases, each label with the value worked out by hand: matrices, stacks and the error bit, the packed FIFO, the tests, lighting, the viewport, the RAM counts, the swap's queue, the pixels of a triangle, a textured quad and a translucent triangle |
 | `ndsgx_frame`, `lower_ndsgx_frame` | one frame through every part (strips, clipping, the seven formats, toon, translucency, a shadow, edge marking, fog; then the W-buffer), evaluated and lowered: the same counts and picture hash |
+| `ndsgx_pixel`, `lower_ndsgx_pixel` | the instructions of a pixel against `plot` on random states: colour, depth and attributes, with each of the 31 instructions left out in turn, which must be missed; and what the instructions share with the reference (a channel's 5 bits as 6, a register from its bytes) against the manual's values |
+| `ndsgx_pass`, `lower_ndsgx_pass` | the passes' instructions on random pictures and registers: the rear plane and the clear image against `raster-clear`, edges and fog against `raster-edges` and `raster-fog`, with each of the 10 instructions left out in turn, which must be missed |
+| `ndsgx_place` | the places the reference draws at, over 400 random polygons with corners on and past the screen's edges: none outside the picture, which the instructions' `at` takes for granted |

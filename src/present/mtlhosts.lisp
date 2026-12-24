@@ -10,6 +10,7 @@
 (defvar *present-mtl-trace* nil
   "When non-nil, a list accumulating traced host_mtlp_* calls (newest first).")
 (defvar *ref-images* 0)
+(defvar *ref-image-format* (make-array 4096 :element-type '(unsigned-byte 32) :initial-element 0))
 (defvar *ref-surface-size* 0)
 (defvar *ref-title* "")
 (defvar *ref-title-chars* nil)
@@ -84,37 +85,55 @@
   (mtlp-trace "show-rect" x y w h)
   nil)
 
-;; the compute rasteriser: the reference bodies answer nothing, the compiled
+;; compute: the reference bodies answer nothing, the compiled
 ;; build binds these names to present.m's host_mtlp_* ([MTLSDK])
-;; host-mtlp-compute-pipeline: a Metal 4 compute pipeline of LIBRARY's function NAME
-(defhost host-mtlp-compute-pipeline ((library u64) (name string)) u64 0 0)
+;; host-mtlp-compute-pipeline: a Metal 4 compute pipeline of LIBRARY's function NAME, THREADS a threadgroup
+(defhost host-mtlp-compute-pipeline ((library u64) (name string) (threads u32)) u64 0 0)
 (defhost host-mtlp-argument-table ((buffers u32) (textures u32) (samplers u32)) u64 0)
 (defhost host-mtlp-compute-begin ((pipeline u64) (table u64)) nil nil)
 (defhost host-mtlp-compute-texture ((table u64) (slot u32) (texture u64)) nil nil)
 (defhost host-mtlp-compute-sampler ((table u64) (slot u32) (sampler u64)) nil nil)
 (defhost host-mtlp-compute-address ((table u64) (slot u32) (address u64)) nil nil)
-(defhost host-mtlp-compute-dispatch ((gx u32) (gy u32) (gz u32)) nil nil)
+(defhost host-mtlp-compute-dispatch ((gx u32) (gy u32) (gz u32) (tx u32) (ty u32) (tz u32)) nil nil)
 (defhost host-mtlp-compute-end () nil nil)
 (defhost host-mtlp-read-texture ((image u32) (x u32) (y u32) (w u32) (h u32) (offset u32) (texel-bytes u32)) s32 0)
 (defhost host-mtlp-upload-texture ((image u32) (x u32) (y u32) (w u32) (h u32) (offset u32) (texel-bytes u32)) nil nil)
 
 (defhost host-mtlp-image ((width u32) (height u32) (format u32)) u32
   (setq *ref-images* (+ *ref-images* 1))
+  (setf (aref *ref-image-format* (logand *ref-images* 4095)) format)
   (mtlp-trace "image" width height format)
   *ref-images*)
 
 (defhost host-mtlp-image-memoryless ((width u32) (height u32) (format u32)) u32
   (setq *ref-images* (+ *ref-images* 1))
+  (setf (aref *ref-image-format* (logand *ref-images* 4095)) format)
   (mtlp-trace "image-memoryless" width height format)
   *ref-images*)
 
 (defhost host-mtlp-texture ((width u32) (height u32) (depth u32) (layers u32) (levels u32) (format u32) (flags u32)) u32
   (setq *ref-images* (+ *ref-images* 1))
+  (setf (aref *ref-image-format* (logand *ref-images* 4095)) format)
   (mtlp-trace "texture" width height depth layers levels format flags)
   *ref-images*)
 
 (defhost host-mtlp-image-handle ((image u32)) u64
   (if (= image 0) 0 (logior #x7E000000 image)))
+
+(defhost host-mtlp-image-gen ((image u32)) u32
+  (declare (ignore image))
+  0)
+
+(defhost host-mtlp-image-format ((image u32)) u32
+  (if (< image 4096) (aref *ref-image-format* image) 0))
+
+(defhost host-mtlp-image-writable ((image u32)) u32
+  (declare (ignore image))
+  0)
+
+(defhost host-mtlp-image-copy ((src u32) (dst u32) (level u32) (layer u32) (width u32) (height u32)) u32
+  (mtlp-trace "image-copy" src dst level layer width height)
+  1)
 
 (defhost host-mtlp-image-free ((image u32)) nil
   (mtlp-trace "image-free" image)
@@ -189,6 +208,25 @@
 
 (defhost host-mtlp-put-guest ((offset u32) (ea u32) (bytes u32) (swap u32)) nil
   (mtlp-trace "put-guest" offset ea bytes swap)
+  nil)
+
+(defhost host-mtlp-put-indices ((offset u32) (ea u32) (count u32) (wide u32) (restart u32) (restart-index u32)) u32
+  (mtlp-trace "put-indices" offset ea count wide restart restart-index)
+  (let ((largest 0))
+    (dotimes (k count largest)
+      (let* ((i (if (= wide 1) (mem-read 32 (wrap 32 (+ ea (* 4 k)))) (mem-read 16 (wrap 32 (+ ea (* 2 k))))))
+             (cut (or (= i #xFFFFFFFF) (and (= restart 1) (= i restart-index)))))
+        (host-mtlp-put32 (+ offset (* 4 k)) (if cut #xFFFFFFFF i))
+        (unless cut (setq largest (max largest i)))))))
+
+(defhost host-mtlp-put-quad-indices ((offset u32) (quad-count u32) (first u32)) s32
+  (mtlp-trace "put-quad-indices" offset quad-count first)
+  (dotimes (h (* 6 quad-count) 0)
+    (host-mtlp-put32 (+ offset (* 4 h)) (+ first (gfx-rewrite-source (gfx-code topology quad-list) h (* 4 quad-count))))))
+
+(defhost host-mtlp-put-guest-strided ((offset u32) (ea u32) (count u32) (stride u32) (bytes u32) (step u32) (swap u32))
+    nil
+  (mtlp-trace "put-guest-strided" offset ea count stride bytes step swap)
   nil)
 
 (defhost host-mtlp-get-guest-rect ((ea u32) (offset u32) (row-bytes u32) (height u32) (dst-pitch u32) (swap u32)) nil

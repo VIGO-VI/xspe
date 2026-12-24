@@ -297,6 +297,14 @@
       (eval-when (:compile-toplevel :load-toplevel :execute)
         (setq *own-command-line* t))
       ,(needed-check own)
+      ;; what the user asks of this run is in no state, whatever package holds it. A list inside an option is not looked
+      ;; into, on purpose: those of a :device are a card's registers' places, read at each access, so the card is the
+      ;; machine's and stays in its state
+      (define-run-variables ,@(loop for o in own
+                                    append (remove-if-not (lambda (x)
+                                                            (and x (symbolp x) (not (keywordp x))
+                                                                 (char= (char (symbol-name x) 0) #\*)))
+                                                          (rest o))))
       (define-options parse-args usage
        (:arg *opt-image* "IMAGE" ,image)
        (:group "options of every machine:")
@@ -340,8 +348,10 @@
              `((setq ,rsp (if (= *opt-interp* 1) 0 1))))))))
 
 (defmacro build-words ()
-  "\"machine M, mode MODE\" of this build, at build time (a binary with no build model: a test's)"
-  (format nil "machine ~(~A~), mode ~(~A~)" (build-value :machine :none) (build-value :mode :none)))
+  "\"machine M, mode MODE\" of this build, and the plan set its kit has (cmake/planset.cmake), at build time (a binary with
+   no build model: a test's)"
+  (format nil "machine ~(~A~), mode ~(~A~)~@[, plans of the set ~A~]" (build-value :machine :none) (build-value :mode :none)
+          (getf (find-model 'core::plan-set) :name)))
 
 (defmacro build-title-words ()
   "\"MACHINE-CPU-MODE\" of this build for a window's title, as \"ps3-cell-hle\": the machine, its main CPU's model
@@ -350,8 +360,8 @@
 
 (defmacro build-host-words ()
   "the host this build is for, at build time: its system and its C compiler with their versions, \"FreeBSD 15.0 clang
-   22.1.8\""
-  (format nil "~A" (build-value :host "an unknown host")))
+   22.1.8\" (<build>/gen/hostwords.lisp)"
+  (getf (find-model 'core::host-words) :words))
 
 (defmacro build-cost-words ()
   "the cost models the build selected (XSPE_COST_GPU, XSPE_COST_CPU), at build time, as \", gpu ga104, cpu znver4\":
@@ -568,32 +578,20 @@
   "the TITLE_ID (DISC-P 0) or DISC_ID (DISC-P 1) of an SFO (SIZE bytes at SFO) to the title being written -> T,
    or NIL when absent or malformed"
   (declare (type u32 sfo size disc-p))
-  (let ((done nil))
-    (when (and (/= sfo 0) (>= size 20) (= (mem-read 32 sfo :le) #x46535000))
-      (let ((keys-off (mem-read 32 (+ sfo 8) :le))
-            (data-off (mem-read 32 (+ sfo 12) :le))
-            (count (min (mem-read 32 (+ sfo 16) :le) 256)))
-        (declare (type u32 keys-off data-off count))
-        (when (and (<= keys-off size) (<= data-off size) (<= (+ 20 (* 16 count)) size))
-          (dotimes (i count)
-            (let* ((e (+ sfo 20 (* 16 i)))
-                   (koff (mem-read 16 e :le))
-                   (klen (if (= disc-p 0) 8 7)))
-              (declare (type u32 e koff klen))
-              (when (and (not done)
-                         (<= koff (- size keys-off))
-                         (<= (+ klen 1) (- (- size keys-off) koff))
-                         (let ((k (+ sfo keys-off koff)))
-                           (and (= (mem-read 8 (+ k klen)) 0)
-                                (if (= disc-p 0) (bytes= k "TITLE_ID") (bytes= k "DISC_ID")))))
-                (let ((vlen (mem-read 32 (+ e 4) :le))
-                      (doff (mem-read 32 (+ e 12) :le)))
-                  (declare (type u32 vlen doff))
-                  (when (< doff (- size data-off))
-                    (let ((avail (min 16 (min vlen (- (- size data-off) doff)))))
-                      (declare (type u32 avail))
-                      (setq done (title-bytes (+ sfo data-off doff) avail)))))))))))
-    done))
+  (when (and (/= sfo 0) (= (psf-check sfo size) fmt-ok))
+    (let ((e (if (= disc-p 0)
+                 (psf-entry-bounded sfo size "TITLE_ID")
+                 (psf-entry-bounded sfo size "DISC_ID"))))
+      (declare (type u32 e))
+      (when (/= e 0)
+        (let ((data-off (le32 (+ sfo 12)))
+              (vlen (le32 (+ e 4)))
+              (doff (le32 (+ e 12))))
+          (declare (type u32 data-off vlen doff))
+          (when (< doff (- size data-off))
+            (return-from title-sfo-id
+              (title-bytes (+ sfo data-off doff) (min 16 (min vlen (- (- size data-off) doff))))))))))
+  nil)
 
 (defun title-json-title-id (buf size)
   "the string value of \"titleId\" in a JSON file (SIZE bytes at BUF, a PS5 param.json) to the title being

@@ -69,7 +69,7 @@ xspe_lower_test(rtcache_occupied ${XSPE_CORE} ${present_t}/rtcache_occupied.lisp
 # present-paged-put-wmem contiguous page coalescing and unmapped hole zeroing (vkcache.lisp)
 xspe_eval_test(present_paged_wmem ${XSPE_CORE} ${XSPE_SPIRV} ${XSPE_VK} ${XSPE_PRESENT} ${present_t}/paged_wmem.lisp)
 # pdraw.lisp topology/restart/divisor handling, bounds checks, and frame.lisp upload headroom auto-flush
-xspe_eval_test(present_pdraw ${XSPE_CORE} ${present_t}/pdrawfmt.lisp ${XSPE_SPIRV} ${XSPE_VK} ${XSPE_PRESENT} ${present_t}/pdraw.lisp)
+xspe_eval_test(present_pdraw ${XSPE_CORE} ${present_t}/pdrawfmt.lisp ${XSPE_SPIRV} ${XSPE_VK_PINNED} ${XSPE_PRESENT} ${present_t}/pdraw.lisp)
 # staged-buffer cache, cbuf intra-draw dedup / continuation cache, and dynamic-state dirty bitmask
 xspe_eval_test(present_bufcache_draw ${XSPE_CORE} ${XSPE_SPIRV} ${XSPE_VK} ${XSPE_PRESENT} ${present_t}/bufcache_draw.lisp)
 # deferred LOAD_OP_CLEAR target visibility, pr-sampled reset, skip clearing, and present-pass fast-path count sync
@@ -85,6 +85,10 @@ xspe_eval_test(present_o1_caches ${XSPE_CORE} ${XSPE_SPIRV} ${XSPE_VK} ${XSPE_PR
 xspe_eval_test(present_replay_api ${XSPE_CORE} ${XSPE_SPIRV} ${XSPE_VK} ${XSPE_PRESENT} ${present_t}/replay_api.lisp)
 # backend-neutral present-replay-async-* facade checks (enable, sync bypass, dedup, pump, poll, stats, reset)
 xspe_eval_test(present_replay_async ${XSPE_CORE} ${XSPE_SPIRV} ${XSPE_VK} ${XSPE_PRESENT} ${present_t}/replay_async.lisp)
+# the shared refusal accounting on a synthetic guest format: a format is said once, eight fit, a reset clears
+# (texrefusal.lisp). The synthetic format does not depend on the machine's format tables.
+xspe_eval_test(present_texrefusal ${XSPE_CORE} ${present_t}/texrefmt.lisp
+    ${XSPE_SPIRV} ${XSPE_VK} ${XSPE_PRESENT} ${present_t}/texrefusal.lisp)
 # the RSX frame tests load the PS3 machine's Vulkan glue (src/sys/ps3/present.lisp): in a PS3 build only; src/lib
 # before them, whose SAY-ON says the glue's status line
 if(XSPE_MACHINE STREQUAL "ps3")
@@ -249,6 +253,14 @@ if(XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB AND present_rsx)
             "-DINPUT=${present_lisp_pinned};${present_t}/texatlas.lisp" -DEXPECTED=${PROJECT_SOURCE_DIR}/tests/golden/present_texatlasgpu.out
             -DOUT=${CMAKE_CURRENT_BINARY_DIR}/texatlasgpu -DACCEPT=${XSPE_ACCEPT} -P ${present_t}/gpu.cmake)
     set_tests_properties(present_texatlasgpu PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE)
+    # what a draw's state means, step by step: flat colours, polygons, clip z, depth and stencil kept and cleared, the
+    # depth offset, clip planes, points, culling, a target sampled by a draw to it, a volume (rsxstate.lisp)
+    add_test(NAME present_rsxstategpu
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} -DCTIL_OPTS=@${xspe_ctil_optdir}/present_rsxstategpu.rsp -DPREFIX=${XSPE_PREFIX} ${XSPE_VK_PINNED_CC_ARG}
+            -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DVKINC=${XSPE_VULKAN_INCLUDE} -DVKLIB=${XSPE_VULKAN_LIB}
+            "-DINPUT=${present_lisp_pinned};${present_t}/rsxstate.lisp" -DEXPECTED=${PROJECT_SOURCE_DIR}/tests/golden/present_rsxstategpu.out
+            -DOUT=${CMAKE_CURRENT_BINARY_DIR}/rsxstategpu -DACCEPT=${XSPE_ACCEPT} -P ${present_t}/gpu.cmake)
+    set_tests_properties(present_rsxstategpu PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE)
     # the colours of the constants each draw had, the bank put in one call (consts.lisp)
     add_test(NAME present_constsgpu
         COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} -DCTIL_OPTS=@${xspe_ctil_optdir}/present_constsgpu.rsp -DPREFIX=${XSPE_PREFIX} ${XSPE_VK_PINNED_CC_ARG}
@@ -930,6 +942,7 @@ set_tests_properties(present_pcraster PROPERTIES TIMEOUT 2400)
 # dedicated Direct3D 12 presenter (src/present/dx12*.lisp): eval/trace and live D3D12 GPU
 xspe_eval_test(present_dx12_trace ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/lib/surface.lisp ${XSPE_DX12} ${XSPE_DXIL} ${XSPE_PRESENT_DX12} ${present_t}/dx12trace.lisp)
 xspe_eval_test(present_dx12_skip_units ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/lib/surface.lisp ${XSPE_DX12} ${XSPE_DXIL} ${XSPE_PRESENT_DX12} ${present_t}/dx12_skip_units.lisp)
+xspe_eval_test(present_dx12_refusal ${XSPE_CORE} ${present_t}/texrefmt.lisp ${PROJECT_SOURCE_DIR}/src/lib/surface.lisp ${XSPE_DX12} ${XSPE_DXIL} ${XSPE_PRESENT_DX12} ${present_t}/dx12_refusal.lisp)
 # DX12 staged-buffer cache, cbuf dedup/continuation/elision, and dynamic-state dirty bitmask parity
 xspe_eval_test(present_dx12_opt_parity ${XSPE_CORE} ${present_t}/mtlvfmt.lisp ${PROJECT_SOURCE_DIR}/src/lib/surface.lisp ${XSPE_DX12} ${XSPE_DXIL} ${XSPE_PRESENT_DX12} ${present_t}/dx12_opt_parity.lisp)
 if(WIN32)
@@ -961,7 +974,8 @@ endif()
 # shared grv -> DXIL presenter shader bridge (src/present/dx12grv.lisp)
 set(present_dx12_grv_lisp ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/lib/surface.lisp ${XSPE_DX12} ${XSPE_DXIL} ${XSPE_ISEL_CORE} ${XSPE_ISEL_DXIL}
     ${XSPE_ISEL_FMODEL_EXACT} ${PROJECT_SOURCE_DIR}/src/core/grv.lisp ${PROJECT_SOURCE_DIR}/src/core/grvexp.lisp
-    ${PROJECT_SOURCE_DIR}/src/core/grvpass.lisp ${PROJECT_SOURCE_DIR}/src/isel/grvdxil.lisp
+    ${PROJECT_SOURCE_DIR}/src/core/grvpass.lisp ${PROJECT_SOURCE_DIR}/src/core/grvssa.lisp
+    ${PROJECT_SOURCE_DIR}/src/isel/grvdxil.lisp
     ${CMAKE_CURRENT_BINARY_DIR}/grvdxilpl_exact.lisp ${XSPE_PRESENT_DX12} ${XSPE_PRESENT_DX12_GRV})
 xspe_eval_test(present_dx12_grv_trace ${present_dx12_grv_lisp} ${present_t}/dx12grvtrace.lisp)
 xspe_eval_test(present_dx12_disk_cache ${present_dx12_grv_lisp} ${present_t}/dx12_disk_cache.lisp)
@@ -1035,6 +1049,30 @@ if(APPLE AND xspe_mtl_probe_ok)
     set_tests_properties(present_mtl_cleargpu PROPERTIES LABELS golden RUN_SERIAL TRUE)
 endif()
 
+# the RSX's frames above on the Metal presenter (src/present/mtlgfx.lisp): the same programs, the same pixels, so the
+# same golden files as on Vulkan
+if(present_rsx AND APPLE AND xspe_mtl_probe_ok)
+    set(present_rsx_mtl_lisp ${XSPE_CORE} ${XSPE_LIB} ${XSPE_RSX} ${XSPE_AIR} ${XSPE_MTL} ${XSPE_PRESENT_MTL}
+        ${XSPE_ISEL_CORE} ${XSPE_ISEL_AIR} ${XSPE_CORE_FMODEL_UNSAFE} ${XSPE_ISEL_GRV}
+        ${PROJECT_SOURCE_DIR}/src/isel/grvair.lisp ${CMAKE_CURRENT_BINARY_DIR}/grvairpl_unsafe.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/rsxgrv.lisp ${XSPE_PRESENT_MTL_REPLAY}
+        ${PROJECT_SOURCE_DIR}/src/sys/ps3/present.lisp)
+    # frame.lisp's golden file is gpu.out; Metal's presenter has no layered targets, so targetevict.lisp's has a line less
+    set(present_frame_mtl_out ${present_t}/gpu.out)
+    set(present_targetevict_mtl_out ${XSPE_GOLDEN_DIR}/present_targetevict_mtlgpu.out)
+    foreach(t rsxstate frame rttreuse cpuflip targetevict cubetarget texatlas consts indices)
+        if(NOT present_${t}_mtl_out)
+            set(present_${t}_mtl_out ${XSPE_GOLDEN_DIR}/present_${t}gpu.out)
+        endif()
+        add_test(NAME present_${t}_mtlgpu
+            COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} -DCTIL_OPTS=@${xspe_ctil_optdir}/present_${t}_mtlgpu.rsp -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
+                -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute "-DINPUT=${present_rsx_mtl_lisp};${present_t}/${t}.lisp"
+                -DEXPECTED=${present_${t}_mtl_out} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/present_${t}_mtlgpu
+                -P ${present_t}/mtlgpu.cmake)
+        set_tests_properties(present_${t}_mtlgpu PROPERTIES RUN_SERIAL TRUE)
+    endforeach()
+endif()
+
 # PS2 GS shaders (src/isel/guest-gs.lisp) built as grv graphs through sxgrv.lisp and run on grvrun against the CPU GS reference (no GPU needed)
 xspe_eval_test(present_gsgrv ${XSPE_CORE} ${XSPE_GS} ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${XSPE_ISEL_GRV}
     ${PROJECT_SOURCE_DIR}/src/isel/grvrun.lisp ${PROJECT_SOURCE_DIR}/src/present/swpkg.lisp
@@ -1061,17 +1099,29 @@ xspe_eval_test(present_gssw ${XSPE_CORE} ${XSPE_GS} ${PROJECT_SOURCE_DIR}/src/is
 # Switch (Maxwell 3D + SM53) through shared swraster (src/sys/nx/raster.lisp, no GPU needed)
 xspe_eval_test(present_nxsw ${XSPE_CORE} ${XSPE_BUILD_LISP} ${XSPE_LIB} ${XSPE_NVMME_MME}
     ${XSPE_DEV_GPU_NVGPU_GM20B} ${XSPE_NVSASS_SM53} ${XSPE_PRESENT_SW}
-    ${PROJECT_SOURCE_DIR}/src/sys/nx/raster.lisp ${present_t}/nxsw.lisp)
+    ${PROJECT_SOURCE_DIR}/src/sys/nx/swshow.lisp ${PROJECT_SOURCE_DIR}/src/sys/nx/raster.lisp ${present_t}/nxsw.lisp)
 # the Switch 2's neutral events (src/sys/nx/presentgen.lisp) on the hosts whose draws swraster takes: a clear in the
-# surface, a DRAW_TEXTURE counted; on the CPU, and on the i915 over its reference kernel (no GPU needed)
+# surface, a DRAW_TEXTURE counted; on the CPU, on the i915 over its reference kernel, and on nvrm without a device
+# (no GPU needed)
 set(present_mxgen_lisp ${XSPE_LIB} ${XSPE_NVMME_MME} ${XSPE_DEV_GPU_NVGPU_GM20B})
 xspe_eval_test(present_mxgen ${XSPE_CORE} ${XSPE_BUILD_LISP} ${present_mxgen_lisp} ${XSPE_PRESENT_SW}
     ${PROJECT_SOURCE_DIR}/src/sys/nx/presentgen.lisp ${present_t}/mxgen.lisp)
 xspe_eval_test(present_mxgen_i9 ${XSPE_CORE} ${XSPE_BUILD_LISP} ${present_mxgen_lisp} ${XSPE_I915_CFL} ${XSPE_PRESENT_I9}
     ${PROJECT_SOURCE_DIR}/src/sys/nx/presentgen.lisp ${present_t}/mxgen.lisp)
+# (the host's 3D class tables name files of the guest's NVIDIA GPU too: each once)
+set(present_mxgen_nvrm_lisp ${XSPE_CORE} ${XSPE_BUILD_LISP} ${present_mxgen_lisp} ${XSPE_HOSTISA_NVRM} ${XSPE_PRESENT_NVRM})
+list(REMOVE_DUPLICATES present_mxgen_nvrm_lisp)
+xspe_eval_test(present_mxgen_nvrm ${present_mxgen_nvrm_lisp}
+    ${PROJECT_SOURCE_DIR}/src/sys/nx/presentgen.lisp ${present_t}/mxgen.lisp)
 # the software path's surface table: a colour and a depth target at one address, the depth unused and used (no GPU needed)
 xspe_eval_test(present_sw_alias ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/isa/rsx/package.lisp
     ${PROJECT_SOURCE_DIR}/src/isa/rsx/format.lisp ${XSPE_PRESENT_SW} ${present_t}/swalias.lisp)
+# an indexed draw's vertices: each one through the vertex program once, however often it is named (no GPU needed)
+xspe_eval_test(present_sw_vertex ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/isa/rsx/package.lisp
+    ${PROJECT_SOURCE_DIR}/src/isa/rsx/format.lisp ${XSPE_PRESENT_SW} ${present_t}/swvertex.lisp)
+# a depth test, a blend and a texture, their pixels known beforehand (nvrm_present_draw: the same over nvrm; no GPU needed)
+xspe_eval_test(present_sw_draw ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/isa/rsx/package.lisp
+    ${PROJECT_SOURCE_DIR}/src/isa/rsx/format.lisp ${XSPE_PRESENT_SW} ${present_t}/swdraw.lisp)
 # a value from 0 to 1 as an unorm: to nearest, 1.0 never past the format (no GPU needed)
 xspe_eval_test(present_sw_unorm ${XSPE_CORE} ${XSPE_PRESENT_SW} ${present_t}/swunorm.lisp)
 # swgrvraster over gputrack: N=2/3 ring slot rotation, deferred FIFO RGB hashing, poll-complete, and 4 KiB dirty coalescing (no GPU needed)
@@ -1079,6 +1129,18 @@ xspe_eval_test(sw_raster_ring ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/isel/packag
     ${PROJECT_SOURCE_DIR}/src/isel/grvrun.lisp ${XSPE_PRESENT_SW}
     ${PROJECT_SOURCE_DIR}/src/present/sxgrv.lisp ${PROJECT_SOURCE_DIR}/src/present/swgrvraster.lisp
     ${present_t}/swring.lisp)
+# what a picture from a machine's rules refuses (pixelpicture.lisp): a store, a register that nothing gives, a value or a
+# memory's word too wide, a memory too small (no GPU needed)
+xspe_eval_test(present_pixelrefuse ${XSPE_CORE} ${XSPE_LIB} ${XSPE_ISEL_CORE} ${XSPE_ISEL_GRV}
+    ${PROJECT_SOURCE_DIR}/src/isel/grvrun.lisp ${XSPE_PRESENT_SW}
+    ${PROJECT_SOURCE_DIR}/src/present/sxgrv.lisp ${PROJECT_SOURCE_DIR}/src/present/swgrvraster.lisp
+    ${XSPE_PIXEL_SEARCH} ${PROJECT_SOURCE_DIR}/src/present/pixelpicture.lisp ${present_t}/pixelrefuse.lisp)
+# pictures whose registers, program and memories change between the lines (src/lib/picrows.lisp), by the processor and by
+# the software host from the same rows
+xspe_eval_test(present_picrows ${XSPE_CORE} ${XSPE_LIB} ${XSPE_ISEL_CORE} ${XSPE_ISEL_GRV}
+    ${PROJECT_SOURCE_DIR}/src/isel/grvrun.lisp ${XSPE_PRESENT_SW}
+    ${PROJECT_SOURCE_DIR}/src/present/sxgrv.lisp ${PROJECT_SOURCE_DIR}/src/present/swgrvraster.lisp
+    ${XSPE_PIXEL_SEARCH} ${PROJECT_SOURCE_DIR}/src/present/pixelpicture.lisp ${present_t}/picrows.lisp)
 # Step 6: full PS2 GS compute rasterizer (guest-gs.lisp + src/sys/ps2/gsqueue.lisp) over sxgrv + grvrdna + amraster + rdnaexec (no GPU needed)
 xspe_eval_test(present_gsam ${XSPE_CORE} ${XSPE_GS} ${XSPE_RDNA_GFX1036}
     ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${XSPE_ISEL_GRV}
@@ -1221,8 +1283,22 @@ foreach(m a610 a830)
     xspe_eval_test(present_a8_clipz_${m} ${present_a8_inplace} ${present_t}/a8_clipz.lisp)
     # each fragment program where the chip begins one, and none written over while a draw may read it
     xspe_eval_test(present_a8_programs_${m} ${present_a8_inplace} ${present_t}/a8_programs.lisp)
+    # a draw's corners as indices, each of its vertices in the buffer once
+    xspe_eval_test(present_a8_index_${m} ${present_a8_inplace} ${present_t}/a8_index.lisp)
     # none of its targets read back for want of a window, however many there are
     xspe_eval_test(present_a8_windows_${m} ${present_a8_inplace} ${present_t}/a8_windows.lisp)
+    # a vertex carries the varyings the draw's fragment program reads, and the program finds them there
+    xspe_eval_test(present_a8_reads_${m} ${XSPE_CORE} ${XSPE_LIB} ${XSPE_ADRENO_${M}} ${PROJECT_SOURCE_DIR}/src/isa/adreno/ir3exec.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${XSPE_ISEL_GRV} ${PROJECT_SOURCE_DIR}/src/isel/ir3forms.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/grvadreno.lisp ${CMAKE_CURRENT_BINARY_DIR}/grvadrenopl_${m}.lisp ${XSPE_PRESENT_A8}
+        ${present_t}/a8_reads.lisp)
+    # an RSX draw's vertices by the chip's vertex stage: the program, inputs and constants it is given, run on the
+    # reference Adreno, against the RSX's interpreter
+    xspe_eval_test(present_a8_vp_${m} ${XSPE_CORE} ${XSPE_BUILD_LISP} ${XSPE_LIB} ${XSPE_RSX} ${XSPE_ADRENO_${M}}
+        ${PROJECT_SOURCE_DIR}/src/isa/adreno/ir3exec.lisp ${XSPE_ISEL_CORE} ${XSPE_ISEL_GRV}
+        ${PROJECT_SOURCE_DIR}/src/isel/ir3forms.lisp ${PROJECT_SOURCE_DIR}/src/isel/grvadreno.lisp
+        ${CMAKE_CURRENT_BINARY_DIR}/grvadrenopl_${m}.lisp ${XSPE_PRESENT_A8} ${PROJECT_SOURCE_DIR}/src/sys/ps3/raster.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/rsxgrv.lisp ${PROJECT_SOURCE_DIR}/src/sys/ps3/rastergrv.lisp ${present_t}/a8_vp.lisp)
     # the PS3's texture formats as the chip samples them, against the software path's texels
     xspe_eval_test(present_a8_texplan_${m} ${XSPE_CORE} ${XSPE_LIB} ${XSPE_ADRENO_${M}}
         ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${XSPE_ISEL_GRV}

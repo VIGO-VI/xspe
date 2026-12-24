@@ -32,13 +32,30 @@
   (zb-write16 (+ +vram-base+ 0) #xF800)      ; red
   (zb-write16 (+ +vram-base+ 2) #x07E0)      ; green
   (zb-write16 (+ +vram-base+ 4) #x001F)      ; blue
-  (check "mdp-565-r" (= (zeebo-screen-rgb 0 0) #xFF0000))
-  (check "mdp-565-g" (= (zeebo-screen-rgb 1 0) #x00FF00))
-  (check "mdp-565-b" (= (zeebo-screen-rgb 2 0) #x0000FF))
+  (zeebo-latch)
+  (check "mdp-565-r" (= (zeebo-pixel 0 0) #xFF0000))
+  (check "mdp-565-g" (= (zeebo-pixel 1 0) #x00FF00))
+  (check "mdp-565-b" (= (zeebo-pixel 2 0) #x0000FF))
   (zb-write32 (+ +mmio-base+ #x00) #x03)    ; enable + XRGB8888
   (zb-write32 (+ +mmio-base+ #x10) (* +screen-w+ 4))
   (zb-write32 +vram-base+ #x00123456)
-  (check "mdp-8888" (= (zeebo-screen-rgb 0 0) #x123456))
+  (zeebo-latch)
+  (check "mdp-8888" (= (zeebo-pixel 0 0) #x123456))
+  ;; the program chooses the size, up to 640 x 480, and the stride
+  (zb-write32 (+ +mmio-base+ #x08) 1000)
+  (zb-write32 (+ +mmio-base+ #x0C) 2)
+  (zb-write32 (+ +mmio-base+ #x10) 4096)
+  (zb-write32 (+ +vram-base+ 4096 (* 639 4)) #x00654321)
+  (zeebo-latch)
+  (check "mdp-size" (and (= (zeebo-size) (+ 640 (ash 2 16))) (= (zeebo-pixel 639 1) #x654321)))
+  ;; any stride: a line that lies too far away is black, and the first one is there
+  (zb-write32 (+ +mmio-base+ #x00) #x01)    ; RGB565
+  (zb-write32 (+ +mmio-base+ #x0C) 480)
+  (zb-write16 +vram-base+ #xF800)
+  (dolist (stride '(#x01000000 #x02000000 #xFFFFFFFE))
+    (zb-write32 (+ +mmio-base+ #x10) stride)
+    (zeebo-latch)
+    (check "mdp-far-lines" (and (= (zeebo-pixel 0 0) #xFF0000) (= (zeebo-pixel 0 1) 0) (= (zeebo-pixel 639 479) 0))))
 
   ;; 3. BREW vtable installation and direct SWI dispatch
   (zeebo-reset)

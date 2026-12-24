@@ -19,17 +19,14 @@
 (starlet-set-seeprom-word 0 #x5A3C)
 
 ;; ---- Stage 1: Seed encrypted boot1 in NAND page 0 and boot0 ROM at FFFF0000h ----
-;; boot1 (64B = 16 LE ARM words): writes B0071001h to SRAM 0D400800h and halts (keeps Broadway in reset).
+;; boot1 (64B = 16 ARM words): writes B0071001h to SRAM 0D400800h and halts (keeps Broadway in reset).
 (let ((boot1-words '(#xE59F0018 #xE59F1018 #xE5801000 #xE59F2014
                      #xE5923000 #xE3833030 #xE1A00000 #xEAFFFFFE
                      #x0D400800 #xB0071001 #x0D800194 #x00000000
                      #x00000000 #x00000000 #x00000000 #x00000000))
       (off 0))
   (dolist (w boot1-words)
-    (sys.gc::gc-write8 (+ #x10008000 off)       (logand w #xFF))
-    (sys.gc::gc-write8 (+ #x10008000 (+ off 1)) (logand (ash w -8) #xFF))
-    (sys.gc::gc-write8 (+ #x10008000 (+ off 2)) (logand (ash w -16) #xFF))
-    (sys.gc::gc-write8 (+ #x10008000 (+ off 3)) (logand (ash w -24) #xFF))
+    (sys.gc::gc-write32 (+ #x10008000 off) w)
     (setq off (+ off 4))))
 
 ;; Compute SHA-1(boot1) into OTP 0..4 and seed boot1 AES-128 key into OTP 5..8.
@@ -90,7 +87,7 @@
          #xE5831004 #xE3A00C10 #xE12FFF13 #xE3A01000
          #xE5871010 #xEAFFFFFE #x0D800000 #x0D010000
          #x0D020000 #x0D030000 #x0D400400 #x0D400800
-         #xFFFFFFFF #xD0300040 #xD8000003 #x67452301
+         #xFFFFFFFF #xC0302040 #xD8000003 #x67452301
          #xEFCDAB89 #x98BADCFE #x10325476 #xC3D2E1F0
          #xC0000000 #x0D4003F0 #xE58A018C #xE12FFF18))
       (off 0))
@@ -121,10 +118,7 @@
   (dotimes (i 32)
     (let ((w (if (= i 0) magic (wrap 32 (+ #x20020000 i))))
           (pa (+ #x10008000 (ash i 2))))
-      (sys.gc::gc-write8 pa       (logand w #xFF))
-      (sys.gc::gc-write8 (+ pa 1) (logand (ash w -8) #xFF))
-      (sys.gc::gc-write8 (+ pa 2) (logand (ash w -16) #xFF))
-      (sys.gc::gc-write8 (+ pa 3) (logand (ash w -24) #xFF)))))
+      (sys.gc::gc-write32 pa w))))
 
 ;; Compute SHA-1(boot2) into OTP 0..4 and seed boot2 AES-128 key into OTP 5..8.
 (sys.gc::hw-write32 #x30008 #x67452301)
@@ -153,8 +147,8 @@
 (sys.gc::hw-write32 #x10008 #x00000000)
 (sys.gc::hw-write32 #x1000C #x00000001)
 (sys.gc::hw-write32 #x10010 #x10008100)
-(sys.gc::hw-write32 #x10000 #x80800000)
-(sys.gc::hw-write32 #x10000 #xC8100080)
+(sys.gc::hw-write32 #x10000 #x9F804080)
+(sys.gc::hw-write32 #x10000 #xC0108000)
 
 ;; Scrub AES/SHA state and clear ARM IRQs.
 (dotimes (i 4)
@@ -263,7 +257,7 @@
 (starlet-sram-write32 #x18C #x0D030000)
 (starlet-sram-write32 #x190 #x0D400400)
 (starlet-sram-write32 #x194 #x0D400800)
-(starlet-sram-write32 #x198 #xD0300080)
+(starlet-sram-write32 #x198 #xC0302080)
 (starlet-sram-write32 #x19C #xD8000003)
 (starlet-sram-write32 #x1A0 #xDC000003)
 (starlet-sram-write32 #x1A4 #xC0000001)
@@ -296,8 +290,6 @@
 ;; ---- Stage 3: IOS kernel -> Broadway PPC entry + HW_RESETS release + live IPC X1/Y1/Y2/X2 roundtrip ----
 (starlet-set-ipc-lle 1)
 (sys.gc::hw-write32 #x038 #xFFFFFFFF)
-(setf (aref (arm-cp15 *starlet*) +cp15-control+)
-      (logior (aref (arm-cp15 *starlet*) +cp15-control+) #x80))
 (setf (arm-pc *starlet*) +starlet-high-base+
       (arm-cpsr *starlet*) #xD3)
 
@@ -314,7 +306,7 @@
 (starlet-sram-write32 #x40 #xE59F0028)
 (starlet-sram-write32 #x44 #xE3A01030)
 (starlet-sram-write32 #x48 #xE580100C)
-(starlet-sram-write32 #x4C #xE3A01101)
+(starlet-sram-write32 #x4C #xE3A01102)
 (starlet-sram-write32 #x50 #xE580103C)
 (starlet-sram-write32 #x54 #xE321F053)
 (starlet-sram-write32 #x58 #xE5901194)
@@ -349,7 +341,7 @@
 (starlet-sram-write32 #xD0 #xE5812024)
 (starlet-sram-write32 #xD4 #xE3A03038)
 (starlet-sram-write32 #xD8 #xE580300C)
-(starlet-sram-write32 #xDC #xE3A03101)
+(starlet-sram-write32 #xDC #xE3A03102)
 (starlet-sram-write32 #xE0 #xE5803038)
 (starlet-sram-write32 #xE4 #xE25EF004)
 (starlet-sram-write32 #xF0 #x0D800000)

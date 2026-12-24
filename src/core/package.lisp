@@ -40,6 +40,8 @@
     #:defgpu #:defgfxop #:defgfxread #:find-gpu #:gpu-name #:gpu-state #:gpu-doc #:*gpus* #:*gfx-ops* #:gfx-op #:gop-name #:gop-fn
     #:gop-params #:gop-body #:gop-writes #:gop-doc #:gfx-type-width #:defgfxrewrite #:*gfx-rewrites*
     #:gfx-rewrite-topology #:gfx-rewrite-indexed #:gfx-rewrite-count #:gfx-rewrite-source
+    ;; a draw's lines and triangles as a list (gfx/prims.lisp)
+    #:defgfxprim #:gfx-prims-corners #:gfx-prims-count #:gfx-prims-corner #:gfx-prims-provoking #:gfx-prims-source
     #:gfx-draw-indirect #:gfx-clear #:gfx-clear-masked #:gfx-descriptor #:gfx-dispatch #:gfx-dispatch-indirect #:gfx-collect-writes #:*gfx-fields* #:*gfx-enums* #:gfx-enum-names #:gfx-enum-code
     #:gfx-find-field
     #:define-gfx-copy-fn #:gfx-copy-state #:gfx-finite-f32 #:gfx-clamp01 #:gfx-clamp-rect
@@ -62,9 +64,13 @@
     #:defcostmodel #:cost-entry #:make-cost-entry #:cost-entry-p #:cost-lat #:cost-rtp #:cost-uops
     #:cost-ports #:cost-src #:cost-model #:cost-model-p #:costm-name #:costm-isa #:costm-role #:costm-unit
     #:costm-doc #:costm-props #:*cost-models* #:*cost-cpu* #:*cost-gpu* #:*cost-gpu-device* #:find-cost-model
-    #:cost-class-entry #:cost-model-classes #:cost-units #:cost-key-hash
+    #:cost-class-entry #:cost-model-classes #:cost-model-prop #:join-xfer-count #:expr-field-range
+    #:cost-units #:cost-key-hash
     #:defcostkinds #:*cost-kinds* #:cost-kind-units #:defvkcost #:defapicall #:*api-call-fields* #:*api-calls* #:register-api-call #:api-call-props #:costm-commands #:cost-command-groups #:cost-fit-price #:cost-command-price
     #:*driver-bans* #:driver-banned #:driver-ban
+    #:defdeparture #:*departures* #:*departure-driver* #:*departure-version* #:*departure-chip*
+    #:departure-active-p #:find-departure #:apply-departures-to-tiles
+    #:unmeasured-departures #:report-unmeasured-departures
     #:*cost-sem-kinds* #:cost-sem-kinds #:cost-sem-entry #:generic-cpu #:generic-gpu
     ;; per-port pressure, macro-fusion and pipeline-interleaving cost model (portcost.lisp)
     #:model-port-caps #:model-port-op #:macro-fuse-ops #:gate-sequence-cost
@@ -73,8 +79,8 @@
     #:port-regplace-eval #:co-solve-port-regplace #:select-optimal-loop-plan
     #:cacheline-overread-safe-p #:tail-strategy-cost #:hot-section-placement
     #:hot-section-classify-body #:hot-section-loop-align
-    #:*ctil-hot-fns* #:*ctil-cold-fns* #:*ctil-aligned-globals* #:*ctil-tls-globals*
-    #:define-hot #:define-cold #:define-aligned #:define-tls
+    #:*ctil-hot-fns* #:*ctil-cold-fns* #:*ctil-aligned-globals* #:*ctil-tls-globals* #:*ctil-host-vars*
+    #:define-hot #:define-cold #:define-aligned #:define-tls #:define-host-var
     #:uarch-wide-effective-cycles #:uarch-prefetch-recognized-p #:uarch-prefetch-cost
     #:uarch-dram-params #:uarch-ns-to-cycles #:uarch-dram-refresh-prob
     #:uarch-dram-tail-cycles #:uarch-dram-channel-aliasing
@@ -112,7 +118,7 @@
     #:copy-gfx-field #:gff-group #:gff-name #:gff-slot #:gff-type #:gff-index #:gff-count #:gff-binding #:gff-event #:gff-part #:gff-default #:gfx-field #:gfx-field-p #:gfx-lisp-type #:gfx-slot-spec #:gfx-sym #:make-gfx-field
     #:gfx-same #:gfx-place-get #:gfx-changes-at #:gfx-deps #:gfx-bit-fields #:gfx-solve-monotone #:gfx-solve-word
     #:u1 #:u2 #:u3 #:u4 #:u5 #:u6 #:u7 #:u8 #:u16 #:u24 #:u32 #:u64 #:u128 #:s8 #:s16 #:s32 #:s64 #:f32 #:f64 #:v128 #:v256 #:v512
-    #:*ctil-entries* #:*ctil-engines* #:*ctil-hosts* #:*ctil-state* #:*ctil-state-except* #:*guest-memory* #:*isas* #:add-overflow #:b2i #:bit-at
+    #:*ctil-entries* #:*ctil-engines* #:*ctil-hosts* #:*ctil-state* #:*ctil-state-except* #:*ctil-state-run* #:define-run-variables #:*guest-memory* #:*isas* #:add-overflow #:b2i #:bit-at
     #:*identities* #:defidentity #:identity-rewrite #:identity-cover-rewrites
     #:*identity-rewrite-hooks* #:register-identity-rewrite-hook
     #:dioph-try-rewrite #:lperm-try-fuse #:core-cas-simplify
@@ -122,7 +128,7 @@
     #:dtree-flow-sh #:dtree-flow-add #:dtree-flow-bound
     #:dtree-flatten-and #:dtree-compile #:dtree-static-expr-p #:dtree-reg-flow-form
     #:bit-field #:bits-f32 #:bits-f64 #:bswap #:carry-out #:clz #:copy-insn-info #:copy-isa-info
-    #:cpu #:ctz #:decode-tree #:build-setting #:defhost #:define-decoder #:define-engine-entry #:defstore #:define-entry #:define-executor #:define-index-executor #:define-state #:define-state-mirror #:definsn #:defsemantics #:fields-encoding #:insn-field-byte
+    #:cpu #:ctz #:decode-tree #:build-setting #:defhost #:define-decoder #:define-engine-entry #:defstore #:define-entry #:define-executor #:define-index-executor #:define-state #:define-state-mirror #:definsn #:defsemantics #:defun-in-place #:fields-encoding #:insn-field-byte
     #:defisa #:f32-round-half-up #:f32-bits #:f64-bits #:find-insn #:find-isa #:guest-page #:host-mem-read128
     #:host-mem-read16 #:host-mem-read32 #:host-mem-read64 #:host-mem-read8 #:host-mem-write128
     #:host-mem-hash #:host-mem-zero #:host-mem-move #:host-mem-write16 #:host-mem-write32 #:host-mem-write64 #:host-mem-write8 #:host-newline
@@ -150,7 +156,7 @@
     #:insn-info-p #:insn-isa #:insn-mask #:insn-match #:insn-name #:insn-operands #:insn-props #:isa-doc
     #:isa-definer #:isa-encode #:isa-encode-units #:isa-encoder
     #:isa-endian #:isa-fields-of #:isa-listing #:isa-info #:isa-info-p #:isa-insn-list #:isa-insns #:isa-name
-    #:isa-state #:isa-width #:isa-word #:isa-word-bits #:isa-word-units #:lane #:lowest-run #:make-insn-info #:make-isa-info #:mem-read
+    #:isa-state #:isa-width #:isa-word #:isa-word-bits #:isa-word-put #:isa-word-set #:isa-word-units #:isa-field-parts #:lane #:lowest-run #:make-insn-info #:make-isa-info #:mem-read
     #:mem-write #:define-code-watch #:*code-watches* #:ones #:parse-encoding #:popcnt #:register-insn #:rotl
     #:rotr #:saturate #:set-lane #:sext #:vlanes #:vmap #:vsplat #:wrap
     #:*host-tsc-value* #:host-tsc #:host-tsc-scale #:host-tsc-offset
@@ -173,11 +179,14 @@
     ;; the programmable pipeline (shade.lisp): values, interfaces, the shading machine
     #:fmap #:deflane #:*shade-lanes* #:defvec #:*shade-vecs* #:vec4 #:vec4-bits #:vec4-splat #:vec4-ref #:vec4-float #:vec4-swizzle #:vec4-merge #:vec4-dot #:fsat
     #:fmax2 #:fmin2 #:fclamp #:fconst #:fexp2 #:fexp #:flog2 #:fsin #:fcos #:fpow #:fapprox
+    #:grv-fapprox-exact-ok-p #:grv-fapprox-exact-form #:grv-flush-fapprox-form #:grv-exact-expand-fill
     #:f32-floor #:f32-fract #:f32-sign #:shade-cond-mask #:shade-cond-lane #:shade-write-merge #:f16-bits #:bits16-f32
-    #:shade-iface #:make-shade-iface #:shade-iface-reset #:shade-iface-input #:shade-iface-output
-    #:shade-slots #:shade-samplers #:+shade-sample-project+ #:+shade-sample-shadow+ #:+shade-sample-array+
+    #:shade-iface #:make-shade-iface #:shade-iface-reset #:shade-iface-copy #:shade-iface-input #:shade-iface-output
+    #:shade-iface-clear-use #:shade-iface-default #:shade-iface-claim-unit
+    #:shade-slots #:shade-samplers #:+shade-sample-project+ #:+shade-sample-shadow+ #:+shade-sample-array+ #:+shade-sample-texels+
     #:shade #:make-shade #:shade-reset #:shade-sample #:shade-tex-sample #:shade-tex-fetch #:shade-tex-gather
     #:shade-tex-query #:shade-tex-grad #:shade-tex-lod #:shade-derivative #:shade-temps #:shade-consts
+    #:*shade-lane* #:*shade-warp-lanes* #:*shade-warp-vals* #:shade-quad-swap #:shade-quad-bcast
     #:shade-stack #:shade-pack-unorm8 #:shade-pack-snorm8 #:shade-pack-unorm16 #:shade-pack-half
     #:shade-unpack-unorm8 #:shade-unpack-snorm8 #:shade-unpack-unorm16 #:shade-unpack-half
     #:shade-srgb-encode #:shade-srgb-decode
@@ -185,10 +194,10 @@
     #:shade-const #:shade-set-const #:shade-cc #:shade-set-cc #:shade-addr #:shade-set-addr
     ;; the ISA in scope (isa.lisp) and register files (regs.lisp): docs/norm.md, topic 1
     #:with-isa #:%isa #:*isa-context* #:isa-in-scope #:isa-key #:static-value
-    #:defregs #:reg #:reg0 #:set-reg #:set-reg-ext #:find-regs #:regs-file #:regs-files #:regs-names #:regs-codes-p
+    #:defregs #:reg #:reg0 #:set-reg #:set-registers #:set-reg-ext #:find-regs #:regs-file #:regs-files #:regs-names #:regs-codes-p
     #:regfile #:regfile-p #:rf-name #:rf-count #:rf-width #:rf-storage #:rf-zero #:rf-zero-reads
     #:rf-slot #:rf-role #:rf-scratch #:rf-names #:rf-fields #:rf-codes #:rf-uniform #:rf-doc
-    #:rf-alias #:rf-join #:rf-view-p #:regs-views #:rf-storage-bits
+    #:rf-alias #:rf-join #:rf-memory #:rf-order #:rf-below #:regs-limit #:rf-view-p #:regs-views #:rf-storage-bits
     #:regs-units #:regs-unit #:regs-slots #:regs-family #:regs-lanes #:rf-unit-bits #:defreach #:regs-reach #:regs-reached
     ;; flags as registers (regs.lisp): docs/norm.md, topic 2
     #:reg-field #:set-reg-field #:set-reg-fields #:rf-field
@@ -199,7 +208,7 @@
     #:defcontrol #:find-control #:defpredicate #:find-predicate #:defspecifiers #:find-specifier #:find-mode-field #:insn-pc #:branch-to #:pc-rel #:link-address #:nullify #:branch-now
     #:set-reg-load #:end-block #:step-begin #:step-end
     ;; lanes (vec.lisp): docs/norm.md, topic 5; LSB-0 canonical, big-endian a view
-    #:lane-le #:set-lane-le #:vlanes-le #:lane-be #:set-lane-be #:vlanes-be #:vext #:vext-form #:lane-sub-kind
+    #:lane-le #:set-lane-le #:vlanes-le #:lane-be #:set-lane-be #:vlanes-be #:lanes-at-once #:lanes-one-by-one #:gather-bits #:vext #:vext-form #:lane-sub-kind
     #:iota-p #:lane-as-field #:narrowing-vlanes-vmap
     #:field-of #:field-low-zeros #:field-merge
     #:sat-single-top-rewrite #:sat-flags-differ-form #:sat-value-alts #:sat-flag-alts #:mulh-double-alts
@@ -223,7 +232,7 @@
     #:tree-unfolds-past-p #:mentions-name-p #:bool-expr-p
     #:bitgather-flatten-logior #:bitgather-source #:bitgather-term #:bitgather-match
     #:make-hcons #:hcons-key #:hcons-record #:hcons-clear
-    #:lognot-expr-p #:commute-pair-needed-p #:narrow-wrap-form #:wrap-mask-redundant-p #:wrap-as-mask-p
+    #:lognot-expr-p #:commute-pair-needed-p #:narrow-wrap-form #:low-bits-only-p #:wrap-mask-redundant-p #:wrap-as-mask-p
     #:unwrap-wide-target #:funnel-shift-forms #:crc32-le-forms
     ;; memory and byte order (mem.lisp): docs/norm.md, topic 8
     #:*mem-layout* #:defmem #:find-mem #:mem #:set-mem #:ea #:mem-order
@@ -238,6 +247,7 @@
     ;; calling conventions as data (abi.lisp)
     #:deftls #:tls-fact #:tls-slot-index #:tls-slot-offset #:tls-slot-count #:tls-slot-bytes
     #:defabi #:defabi-isa #:abi #:abi-c-model #:abi-object-model #:abi-om #:define-rtti #:rtti-name-hash #:abi-reg-number #:abi-reg-dwarf #:abi-args #:abi-results #:abi-reserved
+    #:abi-frame #:abi-arg-numbers #:abi-result-numbers #:abi-callee-saved-numbers #:abi-frame-layout #:abi-call-frame-layout #:abi-reserved-number
     #:abi-fixed-regs #:abi-callee-saved-slots #:abi-of-build #:abi-hosts #:abi-isa-names #:abi-of-host #:abi-number #:abi-dwarf
     #:host-model #:host-dynamic-p #:host-model-case #:host-model-of
     ;; the host locks and the sections that run without one (lock.lisp)
@@ -328,7 +338,7 @@
     #:file-value-width #:narrow-registers #:writes-keep-widths-p #:state-int-fields #:state-array-element-bits
     #:state-read-width #:declared-call-width #:remainder-divisor #:quotient-remainder-width #:zero-test-facts #:width-by-arms
     #:alpha-norm-gensyms #:subst-call-head #:pair-32-64-results #:seed-fold-rf-call
-    #:view-chain #:view-maps-p #:flatten-symbols
+    #:view-chain #:view-maps-p #:flatten-symbols #:tuples-of #:lane-leaf-p #:truth-table-form
     #:range-facts-bounds #:merge-range-bounds #:filter-new-range-facts #:test-ranges #:decide-comparison-from-bounds
     ;; zero copy as a solver strategy: a backend's buffer facts, the plan's branch, the run's class (bufplan.lisp)
     #:define-buffer-host #:define-buffer #:define-buffer-flow #:define-buffer-copy #:define-buffer-pass
@@ -366,7 +376,7 @@
     #:+pp-rt-max-segs+ #:pp-rt-env #:make-pp-rt-env #:ppe-nseg #:ppe-from #:ppe-dom
     #:pp-rt-sat-add #:pp-rt-sat-mul #:pp-rt-exec-cost #:pp-rt-xfer-item-cost #:pp-rt-items-legal-p
     #:pp-rt-items-cost #:pp-rt-pick-items #:pp-rt-envelope #:pp-rt-least-cost #:pp-rt-items-within
-    #:passplan-items-check #:passplan-prices-within #:passplan-loop-items #:passplan-loop-count
+    #:passplan-items-check #:passplan-prices-within #:passplan-loop-items #:passplan-loop-count #:passplan-count-name
     #:pp-rt-dag #:make-pp-rt-dag #:ppd-nops #:ppd-nedges
     #:ppd-op-kind #:ppd-op-items #:ppd-op-bytes #:ppd-op-res-in #:ppd-op-res-out
     #:ppd-op-in-mem #:ppd-op-out-mem #:ppd-op-flags #:ppd-op-pin
@@ -502,9 +512,10 @@
     #:+gfx-cap-host-mem-import+ #:gfx-host-mem-import-eligible-p
     ;; pure ISA, register, control, and expression utilities shared with instruction selection
     #:alpha-equal #:choice-as-lane-map #:cond-as-if #:let-inline #:sublis-shared #:mentions-form-p #:plan-node-id #:vmap-param-order
-    #:dag-tree-size #:dag-hoist #:dag-plan-fill #:plan-tile-ops #:dag-mentions-p #:dag-cover #:dag-cover-steps #:dag-replace
-    #:guest-proof-guard-implied-p #:same-plans-p #:search-cache-text #:search-cache-plans
-    #:keyed-plans #:plans-kept #:keep-plans #:*keyed-plans-kept* #:*keyed-plans-searched* #:insn-form-tag #:insn-in-part-p #:insn-part-names
+    #:dag-walk #:dag-rewrite #:dag-subst #:dag-sublis #:dag-tree-size #:dag-hoist #:dag-plan-fill #:plan-tile-ops #:plans-ops-once #:dag-mentions-p #:dag-cover #:dag-cover-steps #:dag-replace #:exclusive-flags
+    #:cheapest-cover
+    #:guest-proof-guard-implied-p #:same-plans-p #:simplify-bit-slice #:search-cache-text #:search-cache-plans
+    #:kept-search #:search-entry-foreign-p #:*search-doubt* #:keyed-plans #:plan-set-file #:plan-set-read #:plan-set-write #:plan-set-search #:plan-set-entry #:equal-lists-once #:plan-set-plans #:plan-set-held #:plan-set-holds #:search-cache-form-file #:checked-plans #:plans-kept #:keep-plans #:*keyed-plans-kept* #:*keyed-plans-searched* #:insn-form-tag #:insn-in-part-p #:insn-part-names
     #:asm-operand-names #:resolve-field-alias #:parse-split-register-form
     #:resolve-split-register #:walk-with-field-aliases #:guest-combined-assumptions
     #:expr-undefined-p #:expr-never-equal-p #:rf-targets-alias-p #:tested-insn-fields

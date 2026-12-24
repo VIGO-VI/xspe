@@ -43,7 +43,8 @@
 (defconstant +rsx-spin+ 2)           ; a jump to itself: waiting for the PPU to patch it
 (defconstant +rsx-blocked+ 3)        ; a semaphore acquire that does not hold yet
 (defconstant +rsx-limit+ 4)          ; the command budget of RSX-RUN ran out
-(defconstant +rsx-error+ 5)          ; an invalid command, a call within a call, a return without one
+(defconstant +rsx-error+ 5)          ; an invalid command, a call within a call, a return without one, a GET that
+                                     ; is not mapped, a semaphore in no memory (its context was never named)
 
 (defmacro rsx-program-words () 2176)    ; 544 transform instructions of 4 words
 (defmacro rsx-constant-words () 1872)   ; 468 transform constants of 4 words
@@ -136,6 +137,7 @@
   (label-base 0 :type u32)
   (driver-info 0 :type u32)             ; the driver's info area (per-head flip flags), 0 none
   (device-base 0 :type u32)             ; LV2 device area (sys_rsx_device_map), 0 none
+  (display-waits 2 :type u8)            ; flips whose commands waited for the display, up to 2: below 2 it is dark
   ;; the command processor
   (status 0 :type u8)
   (call-return 3 :type u32)             ; 3: no call in progress
@@ -285,7 +287,7 @@
      (rsx-fill (rsx-immediate rsx) 65536 0)
      (rsx-fill (rsx-inline-bytes rsx) 260 0)
      (setf (rsx-io-base rsx) 0 (rsx-io-size rsx) 0 (rsx-local-base rsx) #xC0000000
-           (rsx-control rsx) 0 (rsx-label-base rsx) 0 (rsx-driver-info rsx) 0 (rsx-device-base rsx) 0 (rsx-status rsx) 0 (rsx-call-return rsx) 3
+           (rsx-control rsx) 0 (rsx-label-base rsx) 0 (rsx-driver-info rsx) 0 (rsx-device-base rsx) 0 (rsx-display-waits rsx) 2 (rsx-status rsx) 0 (rsx-call-return rsx) 3
            (rsx-commands rsx) 0 (rsx-runs rsx) 0 (rsx-draw-open rsx) 0 (rsx-draw-kind rsx) 0 (rsx-draw-first rsx) 0
            (rsx-draw-count rsx) 0 (rsx-immediate-count rsx) 0 (rsx-immediate-lost rsx) 0
            (rsx-immediate-gaps rsx) 0 (rsx-element-base rsx) 0 (rsx-element-count rsx) 0 (rsx-element-lost rsx) 0
@@ -379,6 +381,31 @@
     ;; the reports in main memory: IO offset 0x0E000000 (RPCS3's CELL_GCM_CONTEXT_DMA_REPORT_LOCATION_MAIN, facts only)
     (#xBAD68000 (rsx-io rsx (wrap 32 (+ #x0E000000 offset))))
     (otherwise 0)))
+
+;; the first label in memory that RSX-ADDRESS has none of: its DMA object (0: none yet) and its offset. LV2 says it
+;; (GCM-SERVICE), and leaves FFFFFFFFh in the object
+(declaim (type u32 *rsx-lost-object* *rsx-lost-offset*))
+(defparameter *rsx-lost-object* 0)
+(defparameter *rsx-lost-offset* 0)
+
+(defun rsx-label-state (location offset addr)
+  "may a label at OFFSET in the DMA object LOCATION, ADDR by RSX-ADDRESS, be used? 0: yes. 2: its object was never named
+   (0, which is none for a label), and the RSX stops, as a console hung there. 1: RSX-ADDRESS does not know the object, or
+   nothing is mapped at the offset: that is kept for LV2 to say, nothing is written, and nothing waits for it. The
+   display's own label page (56616660h, 56616661h), which libgcm's flip names between two of the labels', is a memory
+   where no device is mapped too"
+  (declare (type u32 location offset addr))
+  (cond ((= location 0) 2)
+        ((or (/= addr 0) (= (logand location #xFFFFFFFE) #x56616660)) 0)
+        (t (when (= *rsx-lost-object* 0) (setq *rsx-lost-object* location *rsx-lost-offset* offset))
+           1)))
+
+(defmacro rsx-with-label ((rsx location offset addr) &body body)
+  "BODY uses the label at ADDR (RSX-LABEL-STATE), or the RSX goes on without it, or stops"
+  `(case (rsx-label-state ,location ,offset ,addr)
+     (0 ,@body)
+     (1 nil)
+     (t (rsx-fail ,rsx))))
 
 (defun rsx-ea-to-io (rsx ea)
   "reverse of RSX-IO: IO offset of effective address EA, or #xFFFFFFFF when EA is not IO-mapped"

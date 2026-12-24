@@ -62,7 +62,7 @@
   "reset Vulkan presenter continuation, pass-memo, dynamic-state, and index-bind state"
   (declare (type present p))
   (setf (pr-pass-serial p) 0 (pr-pass-cached p) 0 (pr-pass-daddr p) 0 (pr-pass-dfmt p) 0
-        (pr-pass-layers p) 1 (pr-pass-hits p) 0
+        (pr-pass-layers p) 1 (pr-pass-hits p) 0 (pr-pass-wmask p) 0
         (pr-kept-valid p) 0 (pr-kept-key p) 0 (pr-kept-pipeline p) 0 (pr-kept-vs p) 0 (pr-kept-fs p) 0
         (pr-kept-pass-serial p) 0 (pr-cont-taken p) 0 (pr-dyn-valid p) 0
         (pr-dyn-draws p) 0 (pr-dyn-emitted p) 0 (pr-dyn-skipped p) 0 (pr-vb-valid p) 0
@@ -271,9 +271,9 @@
 (defun present-close ()
   "End the frame being recorded and close the device"
   (let ((p *present*))
-    (when (> (pr-no-format p) (pr-no-format-said p))
+    (when (> (texrefusal-count (pr-refusal p)) (texrefusal-said (pr-refusal p)))
       (host-write-string "present: ")
-      (host-write-udec (pr-no-format p))
+      (host-write-udec (texrefusal-count (pr-refusal p)))
       (host-write-string " times a render target was not made for want of a Vulkan format")
       (host-newline))
     (unless (= (pr-target-evicted p) 0)
@@ -792,14 +792,12 @@
             (when (>= (pr-target-next p) (max 1 last)) (setf (pr-target-next p) 0))))))
   nil)
 
-(defun present-depth-aliased-p (g n daddr)
-  "1 when depth address DADDR aliases an active colour attachment (dummy depth surface)"
-  (declare (type gfx g) (type u32 n) (type u64 daddr))
-  (when (= daddr 0)
-    (return-from present-depth-aliased-p 0))
-  (dotimes (i n 0)
-    (when (= (gfx-ref g attachment i address) daddr)
-      (return 1))))
+(defun present-slot-writes-p (g i)
+  "1 when colour slot I has write-enable and a non-zero write-mask"
+  (declare (type gfx g) (type u32 i))
+  (if (and (/= (gfx-ref g blend i write-enable) 0)
+           (/= (logand (gfx-ref g blend i write-mask) #xF) 0))
+      1 0))
 
 (defun present-pass (p g)
   "the rendering to the colour and depth targets of the state G, open -> 1, or 0 when there is
@@ -813,13 +811,17 @@
          (d-aliased (present-depth-aliased-p g n raw-daddr))
          (daddr (if (= d-aliased 1) 0 raw-daddr))
          (dfmt (if (= d-aliased 1) 0 (gfx-ref g depth-target format)))
-         (depth 0) (any 0) (same 1))
-    (declare (type u32 layers dfmt depth) (type u64 raw-daddr daddr) (type u1 d-aliased any same))
+         (wmask 0) (depth 0) (any 0) (same 1))
+    (declare (type u32 layers dfmt depth) (type u64 raw-daddr daddr) (type u8 wmask) (type u1 d-aliased any same))
     (when (or (= w 0) (= h 0))
       (return-from present-pass 0))
+    (dotimes (i n)
+      (when (= (present-slot-writes-p g i) 1)
+        (setq wmask (logior wmask (ash 1 i)))))
     (when (and (= (pr-pass-open p) 1) (= (pr-pass-cached p) 1)
                (= n (pr-pass-count p)) (= w (pr-pass-width p)) (= h (pr-pass-height p))
                (= layers (pr-pass-layers p))
+               (= wmask (pr-pass-wmask p))
                (or (= (pr-want-read p) 0) (= (pr-pass-read p) 1) (= (present-read-restarts) 0))
                (= (pr-pass-daddr p) daddr)
                (= (pr-pass-dfmt p) dfmt))
@@ -836,13 +838,36 @@
     (dotimes (i 4)
       (setf (aref want i) 0)
       (when (< i n)
-        (let ((address (gfx-ref g attachment i address)) (format (gfx-ref g color-target i format)))
+        (let ((address (gfx-ref g attachment i address)) (format (gfx-ref g color-target i format))
+              (writes (present-slot-writes-p g i)) (dup 0))
+          (declare (type u64 address) (type u32 format) (type u1 writes dup))
           (unless (or (= address 0) (= format 0))
-            (setf (aref want i) (present-target-layers p address w h format layers))
-            (unless (= (aref want i) 0) (setq any 1))))))
+            (when (= writes 0)
+              (dotimes (k n)
+                (when (and (/= k i)
+                           (= (gfx-ref g attachment k address) address)
+                           (/= (gfx-ref g color-target k format) 0)
+                           (or (= (present-slot-writes-p g k) 1) (< k i)))
+                  (setq dup 1))))
+            (when (= dup 0)
+              (setf (aref want i) (present-target-layers p address w h format layers))
+              (unless (= (aref want i) 0) (setq any 1)))))))
     (unless (or (= daddr 0) (= dfmt 0))
       (setq depth (present-target-layers p daddr w h dfmt layers))
       (unless (= depth 0) (setq any 1)))
+    (dotimes (i 4)
+      (let ((img (aref want i)) (bad 0))
+        (declare (type u32 img) (type u1 bad))
+        (when (/= img 0)
+          (when (= (host-vkp-image-view img) 0) (setq bad 1))
+          (when (and (= bad 0) (= (present-slot-writes-p g i) 0))
+            (dotimes (k 4)
+              (when (and (/= k i) (= (aref want k) img)
+                         (or (= (present-slot-writes-p g k) 1) (< k i)))
+                (setq bad 1))))
+          (when (/= bad 0) (setf (aref want i) 0)))))
+    (setq any (if (/= depth 0) 1 0))
+    (dotimes (i 4) (unless (= (aref want i) 0) (setq any 1)))
     (when (= any 0)
       (return-from present-pass 0))
     (unless (and (= (pr-pass-open p) 1) (= (pr-pass-count p) n) (= (pr-pass-depth p) depth)
@@ -902,6 +927,7 @@
             (aref (pr-pass-cfmt p) i) (if (< i n) (gfx-ref g color-target i format) 0)))
     (setf (pr-pass-daddr p) daddr
           (pr-pass-dfmt p) dfmt
+          (pr-pass-wmask p) wmask
           (pr-pass-cached p) 1)
     1))
 
@@ -967,13 +993,18 @@
     (let* ((raw-daddr (gfx-ref g depth-attachment address))
            (d-aliased (present-depth-aliased-p g n raw-daddr))
            (daddr (if (= d-aliased 1) 0 raw-daddr))
-           (dfmt (if (= d-aliased 1) 0 (gfx-ref g depth-target format))))
-      (declare (type u64 raw-daddr daddr) (type u32 dfmt) (type u1 d-aliased))
+           (dfmt (if (= d-aliased 1) 0 (gfx-ref g depth-target format)))
+           (wmask 0))
+      (declare (type u64 raw-daddr daddr) (type u32 dfmt) (type u8 wmask) (type u1 d-aliased))
+      (dotimes (i n)
+        (when (= (present-slot-writes-p g i) 1)
+          (setq wmask (logior wmask (ash 1 i)))))
       (when (= (pr-pass-open p) 1)
         (when (= (pr-pass-cached p) 0)
           (return-from present-try-defer-clear 0))
         (when (and (= n (pr-pass-count p)) (= w (pr-pass-width p)) (= h (pr-pass-height p))
                    (= layers (pr-pass-layers p))
+                   (= wmask (pr-pass-wmask p))
                    (= (pr-pass-daddr p) daddr)
                    (= (pr-pass-dfmt p) dfmt))
           (let ((same 1))
@@ -1416,17 +1447,6 @@
     (vka-reset *present-arena*))
   nil)
 
-(defun present-reset-vertex-input (pg)
-  "reset all 16 vertex attributes and bindings of pipeline state PG to disabled/default"
-  (declare (type gfx pg))
-  (dotimes (i 16)
-    (setf (gfx-ref pg vertex-attribute i enable) 0 (gfx-ref pg vertex-attribute i binding) 0
-          (gfx-ref pg vertex-attribute i format) 0 (gfx-ref pg vertex-attribute i offset) 0
-          (gfx-ref pg vertex-binding i stride) 0
-          (gfx-ref pg vertex-binding i input-rate) (gfx-code input-rate vertex)
-          (gfx-ref pg vertex-binding i divisor) 1))
-  nil)
-
 (defun present-reset-blend-default (pg &optional (write-mask #xF))
   "reset all 8 colour blend attachments of PG to disabled identity blending with WRITE-MASK"
   (declare (type gfx pg) (type u4 write-mask))
@@ -1437,44 +1457,6 @@
           (gfx-ref pg blend i src-alpha) (gfx-code blend-factor one) (gfx-ref pg blend i dst-alpha) (gfx-code blend-factor zero)
           (gfx-ref pg blend i alpha-op) (gfx-code blend-op add) (gfx-ref pg blend i write-bits) #xFFFFFFFF))
   nil)
-
-(defmacro present-emit-rewritten-draw ((p a cb topo count indexed-p k-var on-empty on-full) index-expr)
-  "Emit an indexed or direct Vulkan draw for TOPO/COUNT, staging u32 rewritten/guest indices via INDEX-EXPR (bound to K-VAR)."
-  (let ((pv (gensym "P")) (av (gensym "A")) (cbv (gensym "CB")) (tv (gensym "TOPO")) (cv (gensym "CNT"))
-        (iv (gensym "IDX")) (at (gensym "AT")) (n (gensym "N")) (h (gensym "H")))
-    `(let ((,pv ,p) (,av ,a) (,cbv ,cb) (,tv ,topo) (,cv ,count) (,iv ,indexed-p))
-       (declare (type present ,pv) (type vk-arena ,av) (type u64 ,cbv) (type u8 ,tv) (type u32 ,cv))
-       (if (or ,iv (= (gfx-rewrite-indexed ,tv) 1))
-           (let* ((,n (gfx-rewrite-count ,tv ,cv)) (,at (if (= ,n 0) 0 (present-upload-block ,pv (* 4 ,n)))))
-             (declare (type u32 ,n ,at))
-             (when (= ,n 0) ,on-empty)
-             (when (= ,at #xFFFFFFFF) ,on-full)
-             (dotimes (,h ,n)
-               (let ((,k-var (gfx-rewrite-source ,tv ,h ,cv)))
-                 (declare (type u32 ,k-var))
-                 (host-vkp-put32 (+ ,at (* 4 ,h)) (if ,iv ,index-expr ,k-var))))
-             (vk-emit-index-buffer ,av ,cbv (present-upload-buffer-of ,pv ,at) (present-upload-local ,pv ,at)
-                                   (gfx-code index-type uint32))
-             (vk-emit-draw-indexed ,av ,cbv ,n 1 0 0 0))
-           (vk-emit-draw ,av ,cbv ,cv 1 0 0)))))
-
-(defmacro present-readback-compute-buffers ((p nbuf buf-wr buf-addr buf-bytes buf-off data-base addr-var) &body on-write)
-  "If any of NBUF compute buffers was written (BUF-WR /= 0), flush and wait on P, run ON-WRITE with ADDR-VAR
-   bound to each written buffer's guest address, and copy its bytes back from UPLOAD[DATA-BASE + BUF-OFF]."
-  (let ((pv (gensym "P")) (nv (gensym "N")) (dbv (gensym "DB")) (stored (gensym "ST")) (b (gensym "B")))
-    `(let ((,pv ,p) (,nv ,nbuf) (,dbv ,data-base) (,stored 0))
-       (declare (type present ,pv) (type u32 ,nv ,dbv ,stored))
-       (dotimes (,b ,nv) (setq ,stored (logior ,stored (aref ,buf-wr ,b))))
-       (unless (= ,stored 0)
-         (present-flush ,pv)
-         (maybe-prof-wait 0 (host-vkp-wait))
-         (dotimes (,b ,nv)
-           (unless (= (aref ,buf-wr ,b) 0)
-             (let ((,addr-var (aref ,buf-addr ,b)))
-               (declare (type u64 ,addr-var))
-               ,@on-write
-               (host-vkp-upload-to-guest (wrap 32 ,addr-var) (+ ,dbv (aref ,buf-off ,b))
-                                         (aref ,buf-bytes ,b)))))))))
 
 (defun present-reserve-gcn-data (p)
   "ensure 16 MiB (the uniform/GCN descriptor binding range) fits in the active upload chunk at a 256-byte
@@ -1504,14 +1486,6 @@
      ,@(when count-var `((when (< why ,limit) (setf (aref ,count-var why) (+ (aref ,count-var why) 1)))))
      (present-skip p 0)
      nil))
-
-(defun present-valid-viewport-p (g max-dim &optional (check-scissor 0))
-  "non-nil when viewport 0 of G is non-degenerate (within (0.5, MAX-DIM)), plus non-empty scissor 0 when CHECK-SCISSOR=1"
-  (declare (type gfx g) (type single-float max-dim) (type u8 check-scissor))
-  (let ((vw (gfx-ref g viewport 0 width)) (vh (gfx-ref g viewport 0 height)))
-    (and (> (abs vw) 0.5) (> (abs vh) 0.5) (< (abs vw) max-dim) (< (abs vh) max-dim)
-         (or (= check-scissor 0)
-             (and (> (gfx-ref g scissor 0 width) 0) (> (gfx-ref g scissor 0 height) 0))))))
 
 (defun present-set-sampler (g u addr-u addr-v mag min &optional (max-lod 0.0))
   "populate sampler unit U of G with 2D address modes, filters, clamp-to-edge W, mipmap none, and MAX-LOD"
@@ -1597,17 +1571,6 @@
         (when (and (= mode 1) (= (present-writeback-sync-p mode) 0) (/= swap 1))
           (host-vkp-defer-writeback (aref (pr-target-image p) i) w h bytes address stride swap)))
     (* h stride)))
-
-(defun present-read-target-at (p address width height bytes)
-  "end pass and record a copy of the target at ADDRESS (>= WIDTH x HEIGHT, BYTES/texel) to write-back -> 1 or 0"
-  (declare (type present p) (type u64 address) (type u32 width height bytes))
-  (when (= (pr-open p) 0) (return-from present-read-target-at 0))
-  (dotimes (i (pr-target-count p) 0)
-    (when (and (= (aref (pr-target-address p) i) address)
-               (>= (aref (pr-target-width p) i) width) (>= (aref (pr-target-height p) i) height))
-      (present-frame p)
-      (present-end-pass p)
-      (return (if (= (host-vkp-read-image (aref (pr-target-image p) i) width height 0 bytes) 0) 1 0)))))
 
 (defconstant +present-writeback-limit+ +gfx-writeback-limit+)
 (defconstant +present-writeback-chunk+ +gfx-writeback-chunk+)

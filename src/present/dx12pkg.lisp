@@ -11,7 +11,8 @@
   (:export
     ;; presenter state (dx12state.lisp / dx12frame.lisp)
     #:present #:make-present #:*present* #:*present-gfx*
-    #:pr-open #:pr-frames #:pr-width #:pr-height
+    #:pr-open #:pr-frames #:pr-width #:pr-height #:pr-refusal
+    #:texrefusal-count #:texrefusal-said
     #:pr-device #:pr-root-sig
     #:pr-cmd #:pr-draws #:pr-skipped #:pr-skip-why #:pr-uploads
     #:pr-dyn-draws #:pr-dyn-emitted #:pr-dyn-skipped
@@ -32,6 +33,8 @@
     ;; frame, target, state & drawing API (for Direct3D 12 & dx12gfx)
     #:dx12gfx #:make-dx12gfx #:*dx12gfx* #:dgx-gfx #:dgx-color-img #:dgx-depth-img
     #:dgx-root-sig #:dgx-saved-root-sig #:dgx-sync-gen #:dgx-last-image
+    #:dgx-refusal #:dgx-tex-decoded
+    #:present-dx12gfx-texture-no-format #:present-dx12gfx-texture-decoded
     #:present-dx12gfx-plan-fields #:present-dx12gfx-reset #:present-dx12gfx-set-targets
     #:present-dx12gfx-open-root-sig #:present-dx12gfx-close-root-sig #:present-dx12gfx-bump-sync
     #:present-dx12gfx-make-shader #:present-dx12gfx-store-prog
@@ -121,7 +124,7 @@
     #:do-rtcache-overlapping #:rtcache-find-for-cpu #:with-rtcache-slot
     #:+progs-entries+ #:*progs* #:*progs-evicted* #:*progs-verbose*
     #:progs-reset #:progs-invalidate-code #:progs-fast-hit-p #:progs-find #:progs-check #:progs-store #:progs-gen #:progs-handle #:progs-mask
-    #:progs-extra #:progs-corner #:progs-set-corner #:progs-start #:progs-bytes #:progs-unit #:progs-set-unit
+    #:progs-extra #:progs-corner #:progs-set-corner #:progs-in-mask #:progs-set-in-mask #:progs-iface-attr-mask #:progs-prune-attrs #:progs-start #:progs-bytes #:progs-unit #:progs-set-unit
     #:progs-note-refusal #:progs-say
     #:pgc-count #:pgc-hits #:pgc-made #:pgc-failed #:pgc-written #:pgc-evicted #:pgc-why-counts
     #:+progs-disk-cap+ #:+progs-disk-payload-cap+ #:+progs-disk-hdr-bytes+ #:+progs-disk-hdr-version+
@@ -160,7 +163,7 @@
     #:host-dx12p-srv-make #:host-dx12p-srv-free #:host-dx12p-sampler-make #:host-dx12p-sampler-free
     #:host-dx12p-texture-slots #:host-dx12p-bind-cbv-table #:host-dx12p-bind-textures #:host-dx12p-shader-make #:host-dx12p-shader-free
     #:host-dx12p-upload-buffer #:host-dx12p-upload-gpu-va #:host-dx12p-upload-size
-    #:host-dx12p-in-flight
+    #:host-dx12p-in-flight #:host-dx12p-recording
     #:host-dx12p-put8 #:host-dx12p-put16 #:host-dx12p-put32 #:host-dx12p-put-wmem #:host-dx12p-zero #:host-dx12p-get
     #:host-dx12p-frame-begin #:host-dx12p-frame-prepare #:host-dx12p-frame-submit
     #:host-dx12p-frame-present #:host-dx12p-frame-end

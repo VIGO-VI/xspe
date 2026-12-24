@@ -182,18 +182,20 @@ unpins it and may take it, unless a form that has not run yet holds it from
 an earlier operand, or the last reader is decided when the instruction is
 translated (one under a static choice), or the value is a write's result,
 which the commits read: it then stays pinned to the instruction's end.
-`shared-temps` counts the registers held that way; a variant that does not
-fit them is emitted as trees, as before, if those fit (`variant-share`,
-`variant-fits-p`) and read no guest memory twice (`trees-reread-p`: as trees
-a repeated subplan is computed again, and another thread may store between
-two reads of one load), and one that fits only shared (the SPU's shufb: 23
-forms and 7 constants instead of a tree too wide for the XMM temporaries)
-is native through it. Not shared: a variant with a result in an implicit
+`shared-temps` counts the registers held that way, in each order of the
+operands and of the writes. A variant that fits them in none
+(`variant-share`, `variant-fits-p`) is emitted as trees or with the spill
+area below, whichever is fewer host operations of those that fit
+(`trees-or-spill`). As trees a repeated subplan is computed again at each
+reader, and where the readers repeat too it multiplies: the PPU's fcmpu,
+38 operations with each computed once, is 897 as trees. Trees never read
+guest memory twice (`trees-reread-p`: another thread may store between two
+reads of one load). Not shared: a variant with a result in an implicit
 register (`gen-steps` takes its operands' registers) or with a write
 left out under a static test.
 
-**The spill area.** A variant whose plans fit neither as trees nor shared
-keeps what they hold past the map's scratch registers in the guest state's
+**The spill area.** A variant whose shared plans do not fit, and are more
+code as trees, keeps what they hold past the map's scratch registers in the guest state's
 spill area (`vec.lisp`; `variant-spill`, `spill-temps`): `rec-spill`, 128
 slots of 16 bytes in the SPU's and the PPU's state, at the context register
 plus `*rec-spill-base*`, dead at the instruction's end (the lockstep
@@ -205,10 +207,11 @@ registers (what kept them out was the pool's reads); level 1 also stores
 the fewest subplans read again that let the rest fit (`spill-select`: the
 ones computed first first; not a leaf, nor a write's result, held for the
 commits) at their first reader (`rec-spill-out`) and loads each into a
-register of its own for each other (`rec-spill-in`); level 2 stores all of
+register of its own for each other (`rec-spill-in`), the store only where a
+static choice taken leads to one of them (`share-settle`; a pin and a
+copied static value too); level 2 stores all of
 them, and each form's operands but the last one computed as soon as each
-is computed, loaded back for the form (outside the static choices). What fits as trees or shared is emitted as
-before.
+is computed, loaded back for the form (outside the static choices). What fits shared never spills.
 
 **An instruction that does not fit.** isel may cover an instruction with
 plans that neither the map's scratch registers and an instruction's share
@@ -452,6 +455,13 @@ by the emitter (IA-32's table reaches `[base + d]` only as an address in the for
 copy is a leaf of every cover). The build proves each against its goal once, when it expands the
 emitter.
 
+An EVEX form is written as its VEX word where it has one (`rec-short-form` in `emitx86.lisp`): when every
+register it names is below 16, VEX's prefix says the same instruction in one or two bytes less, and a
+constant or a state slot near its base in three more. Which forms are the same instruction is no list by
+hand: `x86-short-words` (`src/isa/x86/shortwords.lisp`) pairs those with one opcode, one length and the same
+operands, and the build proves each pair once. A plan's price still counts the EVEX word's length
+(`plan-bytes` in `src/isel/tile.lisp`): it does not know the registers yet.
+
 The block's control flow comes from the table too: a jump by a 32-bit displacement, a jump to or a call
 of a register, the return, a push and a pop (`rec-glue :jump`, `:jump-reg`, `:call-reg`, `:return`,
 `:push`, `:pop`; space.lisp's write hook likewise). No tile has a jump for its result, so these goals are
@@ -519,7 +529,9 @@ register map. A drop of every block empties only the slots of the blocks put in
 since the last one (`*rec-held-at*`, `*lcode-held-at*` in a local code table), so
 it costs the blocks held and not the table's size; a guest that drops every block
 when its code is written (the Z80's and the 68000's machines) pays per block, not
-per slot. A dropped block's slot (`rec-drop`) is a tombstone in that list. Guest code is assumed not to change once run
+per slot. A dropped block's slot (`rec-drop`) is a tombstone in that list, and the next block whose probe passes
+it takes it (`rec-slot`): the slots in use follow the most blocks alive at one time, not the number of drops, so a
+block that is written and translated again and again does not make its own probe longer. Guest code is assumed not to change once run
 (there is no invalidation yet).
 
 Why a hash table: a table indexed by address bits gives one slot to every
@@ -898,7 +910,9 @@ whose exit would go on into itself). Such a machine drops single blocks
 where its code was written (`rec-drop`), so every cell that names a dropped
 block is emptied before the next run (`rec-unlink-dropped`, from the
 machine's code check; `*rec-cell-to*` keeps each cell's block, a dropped
-block's tombstone tells which), or an exit would go on into the old code.
+block's tombstone tells which), or an exit would go on into the old code. A
+block put into the table empties the cells still owed first, as it may take
+the tombstone.
 
 A link holds only what the run loop would check: a block's normal end
 must leave the state the loop asks of a block's start, and an instruction
@@ -968,7 +982,9 @@ native whichever way its test takes.
 | `rec_spuenc` | the same emitters' bytes decoded and compared with their plans' forms, a mutant the comparison rejects, the pool's bytes and displacement, the store's hook sequence |
 | `gamerun_rec_disc` (a game run, a build target) | BLES02219 booted in the compiled program and run with the scheduler, interpreted and recompiled: both stop at the first HLE function without a body after 1214665 instructions, and reach the same state after 200 M instructions past the stubs (11 threads) |
 | `rec_bench` | times the interpreter and the recompiler (prints) |
-| `rec_blkhash` | the address table (golden output): two keys with one home slot, a drop's tombstone, and `rec-reset` emptying the listed slots alone |
+| `rec_blkhash` | the address table (golden output): two keys with one home slot, a drop's tombstone and the block that takes it, and `rec-reset` emptying the listed slots alone |
+| `rec_blkreuse` | the address table under drops (golden output): one block dropped and put in again 5,000 times, many keys, links to a slot that is taken again, a full table; the slots a probe reads are counted |
+| `rec_blkreuse_threads` | the same table with one host thread that writes it while three look blocks up: the blocks behind some that move from slot to slot, then blocks published into slots that held others |
 | `rec_lcode` | the table of code in a guest's own memory on SPU local stores (golden output): jobs over each other, writes told and not told, `rec-reset` |
 | `rec_recplans` | the plans `src/isel/recplans.lisp` keeps before the recompiler: each pair's variable holds them, and the recompiler's call gives that same list, with no second search (golden output) |
 | `rec_a64_x86` | A64 recompiled against its interpreter (below, "A64") |
@@ -1157,6 +1173,16 @@ A run that returns counts its last block when it left early. A block
 dropped for a store to its code empties the cells that name it
 (`rec-unlink-dropped`).
 
+Where the machine counts the CPU's internal cycles (the `a32-cycles` switch,
+`src/isa/arm/a32/cycles.lisp`: the GBA), a native instruction's least are part
+of its block's sum, bits kept beside the block by slot, and the fetch after them
+is not in sequence. A multiply's body leaves in `arm-idle` what its multiplier
+adds, 0 to 3, and the board counts it with the next fetches; whether a block
+fits before the next event is asked with each multiply at its longest. An
+interpreted instruction's step counts its own, and one under a condition that
+has internal cycles is always interpreted. A block that ends elsewhere than at
+its next instruction counts the two fetches that fill the pipeline again.
+
 The DS's board is the same loop with its own map and clock: its ARM9 runs
 two instructions a cycle (the board's `fetch-cycles` and `fetch-take` count
 instructions there, not fetches), a block holds code from the first mirror
@@ -1228,7 +1254,7 @@ the interpreter build.
 **Speed.** FreeBSD/32 builds on the server's CPU, both measured the same
 way: 600 frames, no window, real time of the whole run (boot included).
 xspe: `kit --no-gpu --deterministic --no-audio --frames 600`; a frame is
-a VI field (`*frames*`, `src/sys/n64/vi.lisp`). [OPTN64] (master
+a VI field (`*frames*`, `src/sys/n64/interfaces.lisp`). [OPTN64] (master
 75bdb30): its debug shim (`--headless --frames 600`, no pacing) with its
 release HLE core, built in `~/.cache/optn64-b`; a frame is one image the
 core sends at each VI field (`vi_present`, `core/hle/rcp.s`); frame
@@ -1277,7 +1303,11 @@ and how xspe describes them:
 
 Status: not complete. The N64's build for x86-64 has this recompiler by
 default (`XSPE_MACHINE_REC mips`); `--interp`, or a build with
-`-DXSPE_MACHINE_INTERP=ON`, interprets.
+`-DXSPE_MACHINE_INTERP=ON`, interprets. An lle build always does, on every
+host: there the VR4300 loads, stores and fetches through its caches and its
+pc has 64 bits, while a block reads RDRAM itself and has a pc of 32 bits. Its
+`machine.cmake` leaves the recompiler out and says so
+(`XSPE_MACHINE_NO_REC_WHY`).
 
 Both hosts share the glue: `src/rec/mips.lisp`, every MIPS model's (the
 emitters made from the host's plans for the build's CPU model, blocks with
@@ -2083,5 +2113,7 @@ information does and the slot; the reader finds the class by its name's hash and
   XER.CA), compares into CR fields;
 * rotates and masks, shifts, high multiplies, divisions (isel.md);
 * writing back only the aliases an interpreted instruction reads;
-* invalidation on guest code writes (`icbi`, stores into translated pages);
+* a guest's code written over with no word to the recompiler: the PPU's `icbi` drops the blocks of its line
+  (`rec-code-line-gone`, `src/rec/block.lisp`), a store into a translated page that no `icbi` follows drops
+  nothing;
 * the vector aliases (`xmm8`–`xmm15`) for FPR/VMX plans.

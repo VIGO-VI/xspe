@@ -50,80 +50,7 @@
 ;; +GB-TRIANGLE+)
 (define-sx-params (5 :ps-x1) :ps-y1 :ps-kind)
 
-;;; ---- gs-swizzle in SX: the bit interleavings of texfmt.lisp, on ids ------------------------------
-
-(defun sxb (v lo n)
-  "(ldb (byte N LO) V) of the i32 id V"
-  (declare (type u32 v lo n))
-  (sx (logand (lsr v (sx-const lo)) (sx-const (- (ash 1 n) 1)))))
-
-(defun gs-blk32 (bx by)
-  (declare (type u32 bx by))
-  (sx (logior (sxb bx 0 1) (ash (sxb by 0 1) 1) (ash (sxb bx 1 1) 2) (ash (sxb by 1 1) 3) (ash (sxb bx 2 1) 4))))
-
-(defun gs-blk16 (bx by)
-  (declare (type u32 bx by))
-  (sx (logior (sxb by 0 1) (ash (sxb bx 0 1) 1) (ash (sxb by 1 1) 2) (ash (sxb bx 1 1) 3) (ash (sxb by 2 1) 4))))
-
-(defun gs-blk16s (bx by)
-  (declare (type u32 bx by))
-  (sx (logior (sxb by 0 1) (ash (sxb bx 0 1) 1) (ash (sxb by 2 1) 2) (ash (sxb by 1 1) 3) (ash (sxb bx 1 1) 4))))
-
-(defun gs-col32 (x y)
-  (declare (type u32 x y))
-  (sx (logior (sxb x 0 1) (ash (sxb y 0 1) 1) (ash (sxb x 1 1) 2) (ash (sxb x 2 1) 3) (ash (sxb y 1 1) 4)
-              (ash (sxb y 2 1) 5))))
-
-(defun gs-col16 (x y)
-  (declare (type u32 x y))
-  (sx (logior (sxb x 3 1) (ash (sxb x 0 1) 1) (ash (sxb y 0 1) 2) (ash (sxb x 1 1) 3) (ash (sxb x 2 1) 4)
-              (ash (sxb y 1 1) 5) (ash (sxb y 2 1) 6))))
-
-(defun gs-col8 (x y)
-  "x 0..15, y 0..15: 4 columns of 16 x 4"
-  (declare (type u32 x y))
-  (let ((c (sxb y 2 2)) (r (sxb y 0 2)))
-    (sx (logior (ash c 6) (ash (sxb x 0 1) 2) (ash (sxb x 1 1) 4)
-                (ash (logxor (sxb x 2 1) (ash r -1) (logand c 1)) 5)
-                (ash (sxb x 3 1) 1) (ash (logand r 1) 3) (ash r -1)))))
-
-(defun gs-col4 (x y)
-  "x 0..31, y 0..15: 4 columns of 32 x 4"
-  (declare (type u32 x y))
-  (let ((c (sxb y 2 2)) (r (sxb y 0 2)))
-    (sx (logior (ash c 7) (ash (sxb x 0 1) 3) (ash (sxb x 1 1) 5)
-                (ash (logxor (sxb x 2 1) (ash r -1) (logand c 1)) 6)
-                (ash (sxb x 3 1) 1) (ash (sxb x 4 1) 2) (ash (logand r 1) 4) (ash r -1)))))
-
-(defun gs-addr32 (bp bw x y z)
-  "the word of pixel (X, Y) of a 32-bit buffer (Z an id, 0 or 1: a Z format) -> an i32 id"
-  (declare (type u32 bp bw x y z))
-  (let* ((page (sx (+ (* (sxb y 5 6) bw) (sxb x 6 6))))
-         (block (sx (logand (logxor (+ bp (* 32 page) (gs-blk32 (sxb x 3 3) (sxb y 3 2))) (* z #x18)) #x3FFF))))
-    (sx (+ (* block 64) (gs-col32 (sxb x 0 3) (sxb y 0 3))))))
-
-(defun gs-addr16 (bp bw x y s z)
-  "the halfword of pixel (X, Y) of a 16-bit buffer (S: PSMCT16S's block order, Z: a Z format; ids)"
-  (declare (type u32 bp bw x y s z))
-  (let* ((page (sx (+ (* (sxb y 6 6) bw) (sxb x 6 6))))
-         (bx (sxb x 4 2)) (by (sxb y 3 3))
-         (blk (sx (if (= s 1) (gs-blk16s bx by) (gs-blk16 bx by))))
-         (block (sx (logand (logxor (+ bp (* 32 page) blk) (* z #x18)) #x3FFF))))
-    (sx (+ (* block 128) (gs-col16 (sxb x 0 4) (sxb y 0 3))))))
-
-(defun gs-addr8 (bp bw x y)
-  "the byte of pixel (X, Y) of an 8-bit buffer"
-  (declare (type u32 bp bw x y))
-  (let* ((page (sx (+ (* (sxb y 6 6) (ash bw -1)) (sxb x 7 6))))
-         (block (sx (logand (+ bp (* 32 page) (gs-blk32 (sxb x 4 3) (sxb y 4 2))) #x3FFF))))
-    (sx (+ (* block 256) (gs-col8 (sxb x 0 4) (sxb y 0 4))))))
-
-(defun gs-addr4 (bp bw x y)
-  "the nibble of pixel (X, Y) of a 4-bit buffer"
-  (declare (type u32 bp bw x y))
-  (let* ((page (sx (+ (* (sxb y 7 6) (ash bw -1)) (sxb x 7 6))))
-         (block (sx (logand (+ bp (* 32 page) (gs-blk16 (sxb x 5 2) (sxb y 4 3))) #x3FFF))))
-    (sx (+ (* block 512) (gs-col4 (sxb x 0 5) (sxb y 0 4))))))
+;;; ---- gs-swizzle: core's four layouts (texfmt.lisp), read in place by SX --------------------------------
 
 ;; A pixel of a buffer is a field of a word: KIND says which layout finds the word (0 the 32-bit one,
 ;; 1 the 16-bit one, 2 the 8-bit one, 3 the 4-bit one), SHIFT and MASK the field in it for kind 0
@@ -135,8 +62,8 @@
 (defun gs-pixel-word (kind z s bp bw x y)
   "the word index of pixel (X, Y) (an id); *GS-BIT* is set to the id of the bit its field starts at"
   (declare (type u32 kind z s bp bw x y))
-  (let* ((a32 (gs-addr32 bp bw x y z)) (a16 (gs-addr16 bp bw x y s z))
-         (a8 (gs-addr8 bp bw x y)) (a4 (gs-addr4 bp bw x y)))
+  (let* ((a32 (sx (texfmt-gs-addr32 bp bw x y z))) (a16 (sx (texfmt-gs-addr16 bp bw x y s z)))
+         (a8 (sx (texfmt-gs-addr8 bp bw x y))) (a4 (sx (texfmt-gs-addr4 bp bw x y))))
     (setq *gs-bit* (sx (if (= kind 0) 0 (if (= kind 1) (shl (logand a16 1) 4) (if (= kind 2) (shl (logand a8 3) 3)
                                                                                  (shl (logand a4 7) 2))))))
     (sx (if (= kind 0) a32 (if (= kind 1) (lsr a16 1) (if (= kind 2) (lsr a8 2) (lsr a4 3)))))))
@@ -308,7 +235,8 @@
 ;;; ---- drawing: the reference's primitives and pixel pipeline (draw.lisp), with the GPU's floats ----------
 ;;; HLE semantics (docs/gfx.md, "Exactness"; the maintainer's answer of 2026-12-05): every integer step as
 ;;; the reference's, its single and double float steps in the GPU's own floats, OpFDiv's 2.5 ULP included,
-;;; so a value the reference floors may land one apart. Coverage, texels, tests and blending are integers.
+;;; so a value the reference floors may land one apart. Coverage, texels, tests and blending are integers, and so are
+;;; a triangle's colour and depth: a float only guesses their quotient (GS-PLANE-EXACT).
 ;;; A primitive's parameters are the context's decoded registers (*GD*'s) and the primitive's set-up the CPU
 ;;; made as the reference makes it (the sprite's sorted corners and coordinates, the triangle's vertex order,
 ;;; area and top-left edges); the CLUT is the memory's CLUT row. A batch's shader reads them from its records
@@ -566,34 +494,48 @@
   "the fragment through the texture function and the pixel pipeline"
   (gs-pixel-pipeline *gf-px* *gf-py* *gf-z* (gs-shade *gf-color* *gf-iu* *gf-iv*) *gf-fog* *gf-cover*))
 
+(defun gs-sprite-texel (p x0 fdx f0 f1 size16)
+  "the texel coordinate of pixel P along a side from X0, FDX long, that runs from F0 to F1 (GS-SPRITE; F: f32 ids)"
+  (declare (type u32 p x0 fdx f0 f1 size16))
+  (let* ((k (sx (- (* p 16) x0))) (tc (sx (f+ f0 (f* (f- f1 f0) (f/ (f32 k) fdx))))) (a (sx (floor-i32 f0))))
+    (sx (if (= (pf :gd-fst) 1) (gs-plane-i32 tc a (sx (floor-i32 f1)) a (sx (i64 k)) (sx (i64 0)) (sx (i64 (floor-i32 fdx))))
+            (gs-texel-floor (sx (f* tc size16)))))))
+
 (defun gs-sprite-frag (px py inv)
   "the sprite's fragment at pixel (PX, PY), INV (a bool id) false outside its pixels: corners and coordinates
    sorted by the CPU (GS-SPRITE)"
   (declare (type u32 px py inv))
-  (let* ((fy (sx (f/ (f32 (- (* py 16) (pf :pv-y0))) (bits-f32 (pf :pv-fdy)))))
-         (fv0 (sx (bits-f32 (pf :pv-fv0)))) (tv (sx (f+ fv0 (f* (f- (bits-f32 (pf :pv-fv1)) fv0) fy))))
-         (fx (sx (f/ (f32 (- (* px 16) (pf :pv-x0))) (bits-f32 (pf :pv-fdx)))))
-         (fu0 (sx (bits-f32 (pf :pv-fu0)))) (tu (sx (f+ fu0 (f* (f- (bits-f32 (pf :pv-fu1)) fu0) fx))))
-         (fst (sx (= (pf :gd-fst) 1)))
-         (iu (sx (if fst (floor-i32 tu) (sx (gs-texel-floor (sx (f* tu (bits-f32 (pf :pv-tw16)))))))))
-         (iv (sx (if fst (floor-i32 tv) (sx (gs-texel-floor (sx (f* tv (bits-f32 (pf :pv-th16))))))))))
-    (setq *gf-px* px *gf-py* py *gf-z* (pf :pv-z1) *gf-color* (pf :pv-c1) *gf-iu* iu *gf-iv* iv *gf-fog* (pf :pv-f1)
-          *gf-cover* inv))
+  (macrolet ((side (p x0 fdx f0 f1 size16) `(gs-sprite-texel ,p (pf ,x0) ,@(loop for f in (list fdx f0 f1 size16) collect `(sx (bits-f32 (pf ,f)))))))
+    (setq *gf-px* px *gf-py* py *gf-z* (pf :pv-z1) *gf-color* (pf :pv-c1) *gf-fog* (pf :pv-f1) *gf-cover* inv
+          *gf-iu* (side px :pv-x0 :pv-fdx :pv-fu0 :pv-fu1 :pv-tw16) *gf-iv* (side py :pv-y0 :pv-fdy :pv-fv0 :pv-fv1 :pv-th16)))
   nil)
-
-(defun gs-sprite-shader ()
-  "a sprite over its pixels from :GD-OX, :GD-OY (GS-SPRITE-FRAG)"
-  (sx-begin)
-  (let* ((px (sx (+ (pf :gd-ox) (sx-gid 0)))) (py (sx (+ (pf :gd-oy) (sx-gid 1))))
-         (inv (sx (and (< (sx-gid 0) (param :w)) (< (sx-gid 1) (param :h))))))
-    (gs-sprite-frag px py inv)
-    (gs-frag-pipeline))
-  (sx-end))
 
 (defun gs-edge (ax ay bx by px py)
   "twice the signed area of (A, B, P) as an i64 (GS-EDGE)"
   (declare (type u32 ax ay bx by px py))
   (sx (- (* (i64 (- bx ax)) (i64 (- py ay))) (* (i64 (- by ay)) (i64 (- px ax))))))
+
+(defun gs-plane-exact (est v0 v1 v2 e1 e2 area)
+  "GS-PLANE (draw.lisp) as an i64, from EST, the same in this GPU's floats and at most one off: the numerator less EST
+   areas is below 0 where EST is one too high, an area or more where it is one too low (all i64 ids; modulo 2^64)"
+  (declare (type u32 est v0 v1 v2 e1 e2 area))
+  (let ((rest (sx (+ (* (- v0 est) area) (* e1 (- v1 v0)) (* e2 (- v2 v0))))))
+    (sx (if (< rest (i64 0)) (- est (i64 1)) (if (< rest area) est (+ est (i64 1)))))))
+
+(defun gs-plane-i32 (est v0 v1 v2 e1 e2 area)
+  "the same of i32 ids V0 V1 V2, EST an f32 id not yet rounded down"
+  (declare (type u32 est v0 v1 v2 e1 e2 area))
+  (sx (i32 (gs-plane-exact (sx (i64 (floor-i32 est))) (sx (i64 v0)) (sx (i64 v1)) (sx (i64 v2)) e1 e2 area))))
+
+(defun gs-plane-color (c0 c1 c2 w1 w2 e1 e2 area)
+  "GS-PLANE-COLOR: W1 W2 f32 ids, the weights E1 and E2 over AREA"
+  (declare (type u32 c0 c1 c2 w1 w2 e1 e2 area))
+  (let ((out (sx 0)))
+    (dotimes (k 4)
+      (let* ((sh (sx-const (* 8 k))) (b0 (sx (logand (lsr c0 sh) 255))) (b1 (sx (logand (lsr c1 sh) 255))) (b2 (sx (logand (lsr c2 sh) 255))))
+        (setq out (sx (logior out (shl (logand (gs-plane-i32 (sx (f+ (f+ (f32 b0) (f* w1 (f32 (- b1 b0)))) (f* w2 (f32 (- b2 b0)))))
+                                                             b0 b1 b2 e1 e2 area) 255) sh))))))
+    out))
 
 (defun gs-triangle-frag (px py inv)
   "the triangle's fragment at pixel (PX, PY), INV (a bool id) false outside its bounding box: vertices 0, 1,
@@ -608,12 +550,10 @@
          (area (sx (logior (u64 (pf :pv-area-lo)) (shl (i64 (pf :pv-area-hi)) (i64 32)))))
          (fa (sx (f32 area)))
          (w0 (sx (f/ (f32 e0) fa))) (w1 (sx (f/ (f32 e1) fa))) (w2 (sx (f/ (f32 e2) fa)))
-         ;; the depth in doubles, from vertex 0's by the other two's differences
-         (z0 (sx (f64 (u64 (pf :pv-z0)))))
-         (zf (sx (f+ z0 (f/ (f+ (f* (f64 e1) (f- (f64 (u64 (pf :pv-z1))) z0)) (f* (f64 e2) (f- (f64 (u64 (pf :pv-z2))) z0)))
-                           (f64 area)))))
-         (z (sx (i32 (max (i64 0) (min (i64 #xFFFFFFFF) (floor-i64 zf))))))
-         (color (sx (if (= (pf :gd-iip) 1) (gs-lerp-color (pf :pv-c0) (pf :pv-c1) (pf :pv-c2) w1 w2) (pf :pv-cf))))
+         (z0 (sx (u64 (pf :pv-z0)))) (z1 (sx (u64 (pf :pv-z1)))) (z2 (sx (u64 (pf :pv-z2))))
+         (zf (sx (f+ (f64 z0) (f/ (f+ (f* (f64 e1) (f- (f64 z1) (f64 z0))) (f* (f64 e2) (f- (f64 z2) (f64 z0)))) (f64 area)))))
+         (z (sx (i32 (gs-plane-exact (sx (floor-i64 zf)) z0 z1 z2 e1 e2 area))))
+         (color (sx (if (= (pf :gd-iip) 1) (gs-plane-color (pf :pv-c0) (pf :pv-c1) (pf :pv-c2) w1 w2 e1 e2 area) (pf :pv-cf))))
          (fog (sx (clamp (floor-i32 (f+ (f+ (f* w0 (f32 (pf :pv-f0))) (f* w1 (f32 (pf :pv-f1)))) (f* w2 (f32 (pf :pv-f2)))))
                          0 255)))
          (u (sx (f+ (f+ (f* w0 (f32 (pf :pv-u0))) (f* w1 (f32 (pf :pv-u1)))) (f* w2 (f32 (pf :pv-u2))))))
@@ -623,19 +563,21 @@
          (q (sx (f+ (f+ (f* w0 (bits-f32 (pf :pv-q0))) (f* w1 (bits-f32 (pf :pv-q1)))) (f* w2 (bits-f32 (pf :pv-q2))))))
          (fst (sx (= (pf :gd-fst) 1)))
          (tw16 (sx (bits-f32 (pf :pv-tw16)))) (th16 (sx (bits-f32 (pf :pv-th16))))
-         (iu (sx (if fst (floor-i32 u) (gs-texcoord s q tw16))))
-         (iv (sx (if fst (floor-i32 v) (gs-texcoord tt q th16)))))
+         (iu (sx (if fst (gs-plane-i32 u (pf :pv-u0) (pf :pv-u1) (pf :pv-u2) e1 e2 area) (gs-texcoord s q tw16))))
+         (iv (sx (if fst (gs-plane-i32 v (pf :pv-v0) (pf :pv-v1) (pf :pv-v2) e1 e2 area) (gs-texcoord tt q th16)))))
     (setq *gf-px* px *gf-py* py *gf-z* z *gf-color* color *gf-iu* iu *gf-iv* iv *gf-fog* fog *gf-cover* cover))
   nil)
 
-(defun gs-triangle-shader ()
-  "a triangle over its bounding box from :GD-OX, :GD-OY (GS-TRIANGLE-FRAG)"
+(defun gs-box-shader (triangle)
+  "a sprite over its pixels, or with TRIANGLE a triangle over its bounding box, from :GD-OX, :GD-OY"
   (sx-begin)
-  (let* ((px (sx (+ (pf :gd-ox) (sx-gid 0)))) (py (sx (+ (pf :gd-oy) (sx-gid 1))))
-         (inv (sx (and (< (sx-gid 0) (param :w)) (< (sx-gid 1) (param :h))))))
-    (gs-triangle-frag px py inv)
+  (let ((px (sx (+ (pf :gd-ox) (sx-gid 0)))) (py (sx (+ (pf :gd-oy) (sx-gid 1))))
+        (inv (sx (and (< (sx-gid 0) (param :w)) (< (sx-gid 1) (param :h))))))
+    (if triangle (gs-triangle-frag px py inv) (gs-sprite-frag px py inv))
     (gs-frag-pipeline))
   (sx-end))
+(defun gs-sprite-shader () (gs-box-shader nil))
+(defun gs-triangle-shader () (gs-box-shader t))
 
 (defun gs-line-frag (i inv)
   "the line's fragment at step I of :PV-N (or vertex 0 alone when :PV-N is 0) (GS-LINE)"

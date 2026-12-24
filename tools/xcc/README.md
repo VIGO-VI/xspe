@@ -117,6 +117,11 @@ The convention is `lower.c`'s. The ISA knows only `r254`.
 | `r254` | The return address |
 | `r255` | The stack pointer. A frame is a multiple of 16 bytes: the return address, the kept values, then each parameter and local object. |
 
+A call with nothing after it but the function's end is a `tail` at `-O1` and
+`-O2` (`src/opttail.lisp`): the kept registers, `r254` and `r255` go back
+first, and the callee returns to this function's caller. Where an address of
+the frame is about, every call of the function stays a call.
+
 A scalar parameter or local object whose address is not taken can live in
 a register, `r80` to `r251`, for as long as it is live. The analysis is in
 `lower.c`, "objects in registers":
@@ -673,7 +678,12 @@ host's recompiler in the x86 one's place.
   proved variants), which the recompiler takes where no pair file names a
   host's plans (`src/rec/guest.lisp`, `rec-host-tilings`), with its A64
   layer (`src/rec/emita64.lisp`, `gena64.lisp`) and its auto glue; no pair
-  file and no instruction written by hand.
+  file and no instruction written by hand. A load or store is `LDR` or `STR`
+  with its offset where the form holds it (12 bits scaled, 9 signed);
+  `xcc_a64_native` counts the calls of the interpreter's step in an object.
+  An instruction with no plan, a division so far, is no error: its block
+  calls that step, and in a `--standalone` program, which has no interpreter,
+  ends with status 3.
 - The object's own words (host-neutral `src/rec/aot.lisp`, deriving ABI
   registers and ELF64 relocations from `src/core/abi.lisp` and `elfout.lisp`,
   calling thin instruction hooks on `src/rec/emit<family>.lisp`): a block's end goes on to the next

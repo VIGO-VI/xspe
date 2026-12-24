@@ -1,0 +1,34 @@
+maxwell: a blend factor 0x0000 is no value the class header names: using one
+maxwell: a blend operation 0x0000 is no value the class header names: using add
+65536 numbers as a factor and as an operation; differ: 0
+300 states; differ from the functions before: 0, in whether an odd value counts: 0
+state to methods to state; the class cannot say: 0, differ: 0, words that class C797 has otherwise: 0
+targets with an operation of no class that they do not show: 822; states whose methods have a value without a name: 0
+one equation for all targets in 237 of them; words: 23 to 96, in all 13029
+a signed operation on target 1: 1 for 1 target, 0 for 2, 1 with its writes off
+maxwell: a compare function 0x0000 is no value the class header names: using always
+maxwell: a stencil operation 0x0009 is no value the class header names: using zero
+65536 numbers as a compare function and as a stencil operation; differ: 0
+300 states of the tests; differ from the functions before: 0, in how many odd values count: 0
+state to methods to state; the class cannot say: 0, differ: 0, words that class C797 has otherwise: 0
+words with more than a field's bits: 0
+a stencil test of one side in 252 of them; words: 25 to 33, in all 7884
+a reference of 256: 0, of 255: 1, a constant as the depth: 0
+300 states of the rasterizer; differ from the function before: 0
+state to methods to state; the class cannot say: 0, differ: 0, words that class C797 has otherwise: 0, with another origin or line: 0
+no face culled in 142 of them; words: 31 to 32, in all 9458
+a stippled line: 0
+65536 clip controls; differ: 0
+clamp 0, clip 0: 0818
+clamp 1, clip 0: 1018
+clamp 0, clip 1: 1800
+clamp 1, clip 1: 1000
+320 viewports and scissors to methods and back; differ: 0, with too small a clip rectangle: 0
+170 vertex formats, not found: 0, under another name of the same bits: 18
+refused for: 1 2 3 4 4 0
+20 vertex inputs to methods and back; differ: 0, refused: 0, words of Ampere's that differ in one of 16: 0
+act by themselves: NIL
+SET-BLEND-COLOR-OP made to act: ((COLOUR SET-BLEND-COLOR-OP PLANTED))
+SET-DEPTH-FUNC made to act: ((TESTS SET-DEPTH-FUNC PLANTED))
+SET-DEPTH-BIAS made to act: ((RASTER SET-DEPTH-BIAS PLANTED))
+[exit 0]

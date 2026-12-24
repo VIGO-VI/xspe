@@ -175,10 +175,12 @@
              :own ("X5" "X6" "X10" :fp :link))
       ;; R0 volatile/LR temp (RA=0 reads literal 0), R3 call arg0/result, R11/R12 emitter scratch (emitppc.lisp)
       (:ppc :name "PPC64" :word-bits 64 :cmake-host :ppc :isel-host :ppc :layer "emitppc.lisp" :membase t :bulk-mem nil :lcode-chain nil :min-scratch 6
-            :own ("R0" "R3" "R11" "R12")))
+            :own ("R0" "R3" "R11" "R12") :big-endian t
+            :vector-file (:package "ISA.PPC" :state "PPU" :file "VR" :prefix "V" :alias :pool)))
     "the recompiler's host layers' own facts, by host key: :word-bits the integer register width; :cmake-host the build/file tag; :isel-host the
      isel pair suffix; :membase whether its maps keep one; :bulk-mem whether the host layer emits inline bulk
      memory plans (REC-EMIT-BULK-MEM); :lcode-chain whether local-code tables chain across per-instance cells;
+     :big-endian whether a state slot's low part is at its end (REC-LOW-PART-OFF);
      :min-scratch the scratch registers its plans need
      at least; :own the GPRs (names, or :fp :link, the ABI's) its blocks keep for themselves, no role's;
      :vector-file the host ISA's file of vector registers (:package, :state and :file its DEFREGS, :prefix
@@ -199,6 +201,20 @@
                    (error "no recompiler host layer ~S (*rec-host-layers*: ~{~S~^ ~})" host
                           (mapcar #'car *rec-host-layers*))))
           key))
+
+  (defun rec-low-part-off (slot-bytes bytes)
+    "where the low BYTES of a state slot of SLOT-BYTES are in it: its start, on a big-endian host its end"
+    (if (host-layer (rec-host-key) :big-endian) (- slot-bytes bytes) 0)))
+
+(defmacro rec-low-part-bits (slot-bits read-bits)
+  "byte offset of the low READ-BITS inside a SLOT-BITS state slot: 0 on little-endian hosts, (slot-read)/8 on big-endian"
+  (if (host-layer (rec-host-key) :big-endian)
+      `(let ((sb ,slot-bits) (rb ,read-bits))
+         (declare (type u32 sb rb))
+         (if (> sb rb) (ash (- sb rb) -3) 0))
+      0))
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
 
   (defun host-layer-own (host)
     "the GPRs (names) HOST's layer keeps for its blocks, no role's"
@@ -247,7 +263,10 @@
                (every (funcall free (apply #'regs-reached st file :every t mkeys)))
                (wide (remove-if (lambda (n) (member n every)) all)))
           (ecase (getf v :alias)
-            (:wide (values every wide nil))
+            ;; :wide — extra aliases are the wider-encoding regs only (x86-64 AVX-512VL)
+            ;; :pool — all uniform volatile regs form one shared scratch/alias pool; vec.lisp dynamically
+            ;;         gives (N - *rec-vtemps-max*) unused scratch regs to block aliases with no fixed split
+            ((:wide :pool) (values every wide nil))
             (:top (let ((na (min *regmap-alias-most* (max 0 (- (length every) *regmap-scratch-want*)))))
                     (values (subseq every 0 (- (length every) na)) wide (subseq every (- (length every) na))))))))))
 
@@ -537,9 +556,9 @@
 
 (defmacro rec-slot-bits ()
   "the block table has 2^this slots (a constant): a fact of the host's
-   memory (the map's :slot-bits; 20 when it gives none). Each slot takes 21
-   bytes (block.lisp)"
-  (regmap-value :slot-bits 20))
+   memory (the map's :slot-bits; 20 when it gives none; 16 with REC-SMALL).
+   Each slot takes 21 bytes (block.lisp)"
+  (if (build-has :rec-small) 16 (regmap-value :slot-bits 20)))
 
 (defmacro rec-pc-bits ()
   "the width of the guest's pc and npc in its state (a constant)"

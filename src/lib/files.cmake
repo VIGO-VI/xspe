@@ -9,6 +9,7 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/sched.lisp
     ${CMAKE_CURRENT_LIST_DIR}/prof.lisp
     ${CMAKE_CURRENT_LIST_DIR}/picture.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/picrows.lisp
     ${CMAKE_CURRENT_LIST_DIR}/gstruct.lisp
     ${CMAKE_CURRENT_LIST_DIR}/hosts.lisp
     ${CMAKE_CURRENT_LIST_DIR}/swkbd.lisp
@@ -47,8 +48,10 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/lzma.lisp
     ${CMAKE_CURRENT_LIST_DIR}/flac.lisp
     ${CMAKE_CURRENT_LIST_DIR}/chd.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/cckd.lisp
     ${CMAKE_CURRENT_LIST_DIR}/keyfile.lisp
     ${CMAKE_CURRENT_LIST_DIR}/png.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/truetype.lisp
     ${CMAKE_CURRENT_LIST_DIR}/elf.lisp
     ${CMAKE_CURRENT_LIST_DIR}/rttisym.lisp
     ${CMAKE_CURRENT_LIST_DIR}/jclass.lisp
@@ -56,6 +59,8 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/swf.lisp
     ${CMAKE_CURRENT_LIST_DIR}/abc.lisp
     ${CMAKE_CURRENT_LIST_DIR}/iso.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/psf.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/ebcdic.lisp
     ${CMAKE_CURRENT_LIST_DIR}/xdvdfs.lisp
     ${CMAKE_CURRENT_LIST_DIR}/net.lisp
     ${CMAKE_CURRENT_LIST_DIR}/loopnet.lisp

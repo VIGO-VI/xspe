@@ -7,18 +7,20 @@
   (declare (type arm cpu) (ignore insn))
   (with-isa (a32) (raise :illegal)))
 
-;; each model's (package.lisp): the build's first model's under these names, another's under NAME-<model>
-(eval-when (:compile-toplevel :load-toplevel :execute)
-  (defun a32-model-name (base model)
-    "BASE's name for MODEL: BASE for the build's first model, BASE-<MODEL> for another"
-    (if (or (null (a32-models)) (null model) (string= (symbol-name model) (symbol-name (first (a32-models)))))
-        base
-        (intern (format nil "~A-~A" (symbol-name base) (symbol-name model)) :isa.a32))))
+;; each model's (package.lisp), by its name (state.lisp, A32-MODEL-NAME)
 (with-family-models (m a32)
   `(progn
-     (define-executor ,(a32-model-name 'a32-execute m) ,(a32-isa 'a32 m) :illegal arm-illegal)
-     (define-executor ,(a32-model-name 't32-execute m) ,(a32-isa 't32 m) :illegal arm-illegal)
-     (define-executor ,(a32-model-name 't16-execute m) ,(a32-isa 't16 m) :illegal arm-illegal)
+     ,@(loop for (name set) in '((a32-execute a32) (t32-execute t32) (t16-execute t16))
+             for isa = (a32-isa set m) for bits = (isa-word-bits (find-isa isa))
+             collect (if (a32-counts-p m)
+                         ;; the executor with each instruction's internal cycles after it (cycles.lisp)
+                         `(defun ,(a32-model-name name m) (cpu insn)
+                            (declare (type arm cpu) (type (unsigned-byte ,bits) insn))
+                            (with-isa (,isa)
+                              ,(decode-tree (isa-insn-list isa) 0
+                                            (lambda (i) (a32-counted i m `(,(insn-fn i) cpu insn)))
+                                            '(arm-illegal cpu insn))))
+                         `(define-executor ,(a32-model-name name m) ,isa :illegal arm-illegal)))
      (define-decoder ,(a32-model-name 'a32-decode m) ,(a32-isa 'a32 m))
      (define-decoder ,(a32-model-name 't32-decode m) ,(a32-isa 't32 m))
      (define-decoder ,(a32-model-name 't16-decode m) ,(a32-isa 't16 m))))
@@ -80,7 +82,7 @@
                 (if (= (ash insn -28) 15)
                     (,(a32-model-name 'a32-uncond-execute model) cpu insn)
                     (,(a32-model-name 'a32-execute model) cpu insn))
-                (when (= (arm-exc cpu) 0) (step-end))))
+                (when (= (arm-exc cpu) 0) (step-end) ,@(a32-count-refill-form model 4))))
           ;; no IT block on a model with no Thumb-2: those CPSR bits are no ITSTATE there
           (let* ((hw (mem 16 pc)) (it (feature-case (:thumb2 (itstate)) (t 0))) (in-block (/= (logand it 15) 0)))
             (if (thumb32-first-p hw)
@@ -93,7 +95,9 @@
             (when (= (arm-exc cpu) 0)
               (when in-block
                 (set-itstate (it-advance it)))
-              (step-end))))))
+              (step-end)
+              ;; the models with counts have no 32-bit Thumb instruction
+              ,@(a32-count-refill-form model 2))))))
 
 ;; a privileged model (mode.lisp) takes a pending FIQ or IRQ instead of the
 ;; instruction: the interrupt is the step. Halted (a wait for interrupt,
@@ -110,15 +114,20 @@
           ;; both lines 0, as before nearly every instruction: no interrupt to look for, and a halted CPU stays so
           (when (if (= (logior (arm-irq-line cpu) (arm-fiq-line cpu)) 0)
                     (= (arm-halted cpu) 0)
-                    (progn (setf (arm-halted cpu) 0) (= (arm-take-interrupt cpu) 0)))
+                    (progn (setf (arm-halted cpu) 0) (= (of-model arm-take-interrupt cpu) 0)))
             (arm-step-insn ,m)))
          (t (arm-step-insn ,m))))))
 
-;; (arm-step-of model cpu): one step of CPU on MODEL, one of the build's AArch32 models
-(defmacro arm-step-of (model cpu)
-  (unless (member (symbol-name model) (a32-models) :key #'symbol-name :test #'string=)
-    (error "ARM-STEP-OF: ~(~A~) is not one of the build's AArch32 models (~{~(~A~)~^ ~})" model (a32-models)))
-  `(,(a32-model-name 'arm-step model) ,cpu))
+;; (arm-step-of model cpu), (arm-take-exception-of model cpu), (arm-reset-of model cpu): one step of CPU, its
+;; exception's entry or its reset (mode.lisp), on MODEL, one of the build's AArch32 models
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun a32-call-of (name model cpu)
+    (unless (member (symbol-name model) (a32-models) :key #'symbol-name :test #'string=)
+      (error "~A-OF: ~(~A~) is not one of the build's AArch32 models (~{~(~A~)~^ ~})" name model (a32-models)))
+    `(,(a32-model-name name model) ,cpu)))
+(defmacro arm-step-of (model cpu) (a32-call-of 'arm-step model cpu))
+(defmacro arm-take-exception-of (model cpu) (a32-call-of 'arm-take-exception model cpu))
+(defmacro arm-reset-of (model cpu) (a32-call-of 'arm-reset model cpu))
 
 (defmacro arm-handle-exception (cpu (&key swi (vectors t)) &body fault)
   "After ARM-STEP, intercept SVC when SWI names a hook dispatcher. Other

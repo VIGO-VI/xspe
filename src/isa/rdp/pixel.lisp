@@ -20,10 +20,10 @@
 ;;;; compare) is a stand-in: no source describes the chip's generator
 ;;;; ([N64BREW] "Reality Display Processor/Pipeline" names the random
 ;;;; threshold only; snapper64 and RDP-Timing-Tests do not measure it), so
-;;;; PIXEL-NOISE is [AETHER64]'s hash of the primitive's command number and
-;;;; the pixel. A primitive that reads it meets the gap +GAP-NOISE+
-;;;; (state.lisp), said one time. The perspective divide is an exact
-;;;; division, the stand-in for the chip's divider (+GAP-DIVIDE+).
+;;;; PIXEL-NOISE is a formula of ours (NOISE-OF), of the primitive's command
+;;;; number and the pixel. A primitive that reads it meets the gap +GAP-NOISE+
+;;;; (state.lisp), said one time. The perspective divide is the chip's
+;;;; ([PARALLELRDP] perspective.h): times a reciprocal from a table (OVER-W).
 ;;;;
 ;;;; LLE: nothing here. The tail (a Set Env Color that follows a fill
 ;;;; rectangle in 1- or 2-cycle mode with no Sync Pipe between colours the
@@ -299,17 +299,26 @@
   `(let ((x ,v))
      (if (> (logand x 7) ,d) (if (> x 247) 255 (+ (logand x #xF8) 8)) x)))
 
-(defun pixel-noise (seq x y salt)
-  "STAND-IN (+GAP-NOISE+): the noise of pixel (X, Y) of primitive SEQ as [AETHER64]'s hash, not
-   the chip's generator, which no source describes"
-  (declare (type u32 seq salt) (type s32 x y))
-  (let ((h (logxor (wrap 32 (* seq #x9E3779B1)) (wrap 32 (* (wrap 32 x) #x85EBCA6B))
-                   (wrap 32 (* (wrap 32 y) #xC2B2AE35)) salt)))
-    (declare (type u32 h))
-    (setq h (logxor h (ash h -15)))
-    (setq h (wrap 32 (* h #x2C1B3C6D)))
-    (setq h (logxor h (ash h -12)))
-    (ash h -8)))
+(defmacro noise-of (seq x y)
+  "STAND-IN (+GAP-NOISE+): twelve bits of noise for the pixel (X, Y) of the primitive SEQ. A formula of our own, since no
+   source describes the chip's generator: two halves of twelve bits that are mixed into each other four times, so that
+   no two pixels of an image of 4096 by 4096 give the same two halves. No number in it reaches 2^24: a GPU that counts in
+   floats has it exactly"
+  `(let* ((a (logand (+ ,x (* 256 (logand ,seq 15))) 4095)) (b (logand (+ ,y (* 16 (logand (ash ,seq -4) 255))) 4095))
+          (c (logand (+ a (ash (* b 2917) -5)) 4095)) (d (logand (+ b (ash (* c 3461) -5) (ash (* c c) -7)) 4095))
+          (e (logand (+ c (ash (* d 3793) -5)) 4095)))
+     (logand (+ d (ash (* e 2621) -5) (ash (* e e) -7)) 4095)))
+;; what each reader of the noise takes of them
+(defmacro noise-combiner (n) `(logior (* 64 (logand ,n 7)) #x20))
+(defmacro noise-colour (n) "three bits each for R, G and B" `(logand ,n #x1FF))
+(defmacro noise-alpha (n) `(ash ,n -9))
+(defmacro noise-threshold (n) `(logand ,n 255))
+
+(defun pixel-noise (seq x y)
+  (declare (type u32 seq) (type s32 x y))
+  (let ((u (logand x 4095)) (v (logand y 4095)))
+    (declare (type u32 u v))
+    (noise-of seq u v)))
 
 ;;; ---- one pixel -------------------------------------------------------------------------------
 
@@ -335,6 +344,18 @@
       (3 0)
       (t (logand sz #x3FFFF)))))
 
+(defun over-w (c w)
+  "S or T over W, 16 bits with a sign each, as the chip divides ([PARALLELRDP] perspective.h): W shifted up to its highest
+   bit, the reciprocal of its next six bits and on a straight line to the next by the eight below them, the product
+   shifted back and held to 16 bits. Where W is not above 0 it is the most there is"
+  (declare (type s32 c w))
+  (if (<= w 0)
+      #x7FFF
+      (let* ((up (- 15 (integer-length w))) (n (logand (ash w up) #x3FFF)) (i (ash n -8)) (p (aref *reciprocal* i))
+             (by (+ p (ash (* (- (aref *reciprocal* (+ i 1)) p) (logand n 255)) -8))))
+        (declare (type s32 up n i p by))
+        (max -32768 (min 32767 (ash (* c by) (- up 13)))))))
+
 (defmacro cc-ref (cc colour ch) `(aref ,cc (+ (* 4 ,colour) ,ch)))
 
 (defun swap-texels (cc)
@@ -350,7 +371,7 @@
   "pixel (X, Y) of a 1- or 2-cycle primitive, its attributes in PX-FR, its coverage MASK"
   (declare (type rdp rdp) (type s32 x y) (type u8 mask))
   (let* ((px (rdp-px rdp)) (cc (px-cc px)) (bl (px-bl px)) (fr (px-fr px)) (seq (px-seq px))
-         (two (= (px-cycle px) +cycle-2+))
+         (two (= (px-cycle px) +cycle-2+)) (noise (if (on (px-noisy px)) (pixel-noise seq x y) 0))
          (cvg (aref *cvg-count* mask)) (cvbit (logbitp 7 mask))
          (sz (correct-attributes rdp mask cvg)))
     (declare (type u32 sz) (type u8 cvg))
@@ -361,7 +382,7 @@
     (splat cc (* 4 +cc-combined-a+) 0)
     (splat cc (* 4 +cc-tex0-a+) 0)
     (splat cc (* 4 +cc-tex1-a+) 0)
-    (splat cc (* 4 +cc-noise+) (logior (ash (logand (pixel-noise seq x y 0) 7) 6) #x20))
+    (splat cc (* 4 +cc-noise+) (noise-combiner noise))
     (splat cc (* 4 +cc-shade-a+) (cc-ref cc +cc-shade+ 3))
     (when (on (px-z-prim px))
       (setq sz (ash (logand (rdp-prim-z rdp) #x7FFF) 3)))
@@ -369,16 +390,9 @@
     ;; coordinates or not (without them S, T and W are 0: Ocarina of Time's tunic lapels take
     ;; one texel, [AETHER64])
     (progn
-      (let* ((s (aref fr 4)) (tt (aref fr 5)) (fw (aref fr 6)) (w (if (<= fw 0) 1 fw)))
-        (declare (type s32 s tt))
-        (cond ((and (on (px-persp px)) (<= fw 0))
-               ;; nothing to divide by: the divider overflows, both come out the largest there is
-               (setq s #x7FFF tt #x7FFF))
-              ((on (px-persp px))
-               ;; STAND-IN (+gap-divide+): an exact division for the chip's divider
-               (setq s (max (- (ash 1 20)) (min (ash 1 20) (truncate (* s 32768) w)))
-                     tt (max (- (ash 1 20)) (min (ash 1 20) (truncate (* tt 32768) w)))))
-              (t (setq s (sext 16 s) tt (sext 16 tt))))
+      (let* ((s (aref fr 4)) (tt (aref fr 5)) (w (aref fr 6)) (persp (on (px-persp px))))
+        (declare (type s32 s tt w))
+        (setq s (if persp (over-w s w) (sext 16 s)) tt (if persp (over-w tt w) (sext 16 tt)))
         (tex-pipeline rdp (px-tile px) s tt 0 +cc-tex0+ +cc-tex0+)
         (if two
             (tex-pipeline rdp (+ (px-tile px) 1) s tt 1 +cc-tex0+ +cc-tex1+)
@@ -387,12 +401,11 @@
         (splat cc (* 4 +cc-tex1-a+) (cc-ref cc +cc-tex1+ 3))))
     ;; dither values: one for the colour, one added to alpha
     (let* ((index (logior (ash (logand y 3) 2) (logand x 3)))
-           (rnd (pixel-noise seq x y 1))
            (rgbd (px-rgb-dither px))
            (pattern (if (or (= rgbd 0) (= rgbd 2)) (aref *magic* index) (aref *bayer* index)))
-           (cdith (case rgbd (0 pattern) (1 pattern) (2 (logand rnd #x1FF)) (t 7)))
+           (cdith (case rgbd (0 pattern) (1 pattern) (2 (noise-colour noise)) (t 7)))
            (adith (case (px-alpha-dither px)
-                    (0 pattern) (1 (logand (lognot pattern) 7)) (2 (logand (ash rnd -9) 7)) (t 0)))
+                    (0 pattern) (1 (logand (lognot pattern) 7)) (2 (noise-alpha noise)) (t 0)))
            (first-alpha 0) (keyalpha 0) (compare-alpha 0) (scaled 0))
       (declare (type s32 first-alpha keyalpha compare-alpha scaled))
       ;; the combiner: in two-cycle mode the second cycle sees the first's result as
@@ -458,7 +471,7 @@
         (unless (on (px-zpass px)) (return-from shade-pixel nil))
         (when (on (px-alpha-cmp px))
           (let ((threshold (if (on (px-dither-alpha px))
-                               (logand (pixel-noise seq x y 2) #xFF)
+                               (noise-threshold noise)
                                (ldb (byte 8 0) (rdp-blend rdp)))))
             (when (< (if two compare-alpha (aref bl 3)) threshold)
               (return-from shade-pixel nil))))

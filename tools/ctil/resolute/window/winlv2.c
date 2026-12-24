@@ -1,4 +1,4 @@
-/* winlv2.c - the window back end of a PS3 (XSPE_WINDOW_HOST=lv2_gcm, lv2_rsx; docs/window.md, docs/ps3-host.md): the
+/* winlv2.c - the window back end of a PS3 (XSPE_WINDOW_HOST=lv2_rsx; docs/window.md, docs/ps3-host.md): the
  * video output as window 0, full screen.
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
@@ -8,8 +8,8 @@
  * its show scales it into the buffer that is not on the screen, by the largest whole number that fits (a picture
  * larger than the mode is fitted in its aspect), centred on black, and flips to that buffer at the vertical blank.
  *
- * The RSX is brought up, given its buffers and asked for a flip by one of two files (winlv2.h): lv2gcm.c, with the
- * firmware's cellGcmSys, or lv2rsx.c, with LV2's syscalls. All the rest is here.
+ * The RSX is brought up, given its buffers and asked for a flip and for the scaling by lv2rsx.c (winlv2.h). All the
+ * rest is here.
  *
  * The command ISA (docs/hostisa.md): issue = the flip (no wait); poll = lv2win_flipped; wait = the show, for the flip
  * before it, its one blocking point.
@@ -65,11 +65,12 @@ static struct {
 	uint32_t resolution, width, height, pitch, refresh_mhz;
 	uint32_t *buffer[LW_BUFFERS];
 	uint32_t next, flipping, late_said;
-	uint32_t *picture;              /* main memory: PICTURE_CAP pixels */
+	uint32_t *picture;              /* main memory: PICTURE_CAP pixels, with RSX as many for each display buffer */
 	uint32_t picture_cap;
+	uint32_t rsx;                   /* 1: the RSX reads the picture and scales it (lv2win_scale), 0: the processor does */
 	uint32_t shown_width, shown_height;     /* the picture's size in each buffer's black: 0 before the first */
 	uint32_t clear;                 /* the buffers still to blacken, a bit each */
-	uint32_t *line;                 /* a row of the display, scaled */
+	uint32_t *line, line_bytes;     /* a row of the display, scaled */
 } lw;
 
 /* a line of the log: A, the number X, B, the number Y, C */
@@ -176,7 +177,7 @@ __attribute__((used)) static void lw_xmb(uint64_t status, uint64_t param, uint64
 	uint64_t ns = CTIL_N(win_now_ns)();
 	(void)param, (void)data;
 	if (status == LW_XMB_EXIT) {
-		lv2_stop = 1;
+		lv2_stop = LV2_STOP_SYSTEM;
 		CTIL_N(win_note)(0, CTIL_WIN_EV_CLOSE, 0, ns);
 	}
 	else if (status == LW_XMB_MENU_OPEN || status == LW_XMB_MENU_CLOSE)
@@ -186,9 +187,19 @@ LV2_OPD(lw_xmb_opd, lw_xmb);
 
 /* ---- the window ---- */
 
+/* before another program starts (lv2.c) */
+static void close_window(void)
+{
+	if (lw.opened)
+		lv2_step("closes the window");
+	CTIL_N(win_close)(0);
+}
+
 int CTIL_N(win_open)(uint32_t w, uint32_t width, uint32_t height, uint32_t flags)
 {
-	uint32_t local, local_bytes = 0, k, bytes;
+	/* the RSX stays with the process when the window closes: one opened again goes on with it */
+	static uint32_t local, local_bytes;
+	uint32_t k, bytes;
 	uint64_t ns;
 	(void)width, (void)height, (void)flags;
 	if (w != 0) {
@@ -197,7 +208,7 @@ int CTIL_N(win_open)(uint32_t w, uint32_t width, uint32_t height, uint32_t flags
 	}
 	if (lw.opened)
 		return 0;
-	if (lw_mode() != 0 || !(local = lv2win_open(&local_bytes)) || lw_configure() != 0 || lv2win_vsync() != 0)
+	if (lw_mode() != 0 || (!local && !(local = lv2win_open(&local_bytes))) || lw_configure() != 0 || lv2win_vsync() != 0)
 		return -1;
 	bytes = (lw.pitch * lw.height + LW_LOCAL_ALIGN - 1) & ~(uint32_t)(LW_LOCAL_ALIGN - 1);
 	if (local_bytes < bytes * LW_BUFFERS) {
@@ -210,8 +221,11 @@ int CTIL_N(win_open)(uint32_t w, uint32_t width, uint32_t height, uint32_t flags
 		if (lv2win_buffer(k, k * bytes, lw.pitch, lw.width, lw.height) != 0)
 			return -1;
 	}
-	if (!(lw.line = lw_memory(lw.pitch)))
-		return -1;
+	if (lw.pitch > lw.line_bytes) { /* the first opening, or one in a wider mode */
+		if (!(lw.line = lw_memory(lw.pitch)))
+			return -1;
+		lw.line_bytes = lw.pitch;
+	}
 	if (LV2_PRX_CALL("the XMB's end of the program", cellSysutilRegisterCallback, 0, lv2_ptr(&lw_xmb_opd), 0) != 0)
 		return -1;
 	ns = CTIL_N(win_now_ns)();
@@ -223,6 +237,7 @@ int CTIL_N(win_open)(uint32_t w, uint32_t width, uint32_t height, uint32_t flags
 	CTIL_N(win_store32)(&CTIL_N(win).flags[0], CTIL_N(win).flags[0] | CTIL_WIN_OPEN);
 	lw_say("window: the video output is ", lw.width, "x", lw.height, "");
 	lw.opened = 1;
+	lv2_closer(close_window);
 	return 0;
 }
 
@@ -263,6 +278,12 @@ uint32_t CTIL_N(win_pump)(void)
 	return s->head - head;
 }
 
+/* the picture for the next flip. The RSX may still read the one of the last flip, which is the other buffer's */
+static uint32_t *lw_picture(void)
+{
+	return lw.picture + (lw.rsx ? lw.next * lw.picture_cap : 0);
+}
+
 uint32_t *CTIL_N(win_pic_begin)(uint32_t w, uint32_t width, uint32_t height)
 {
 	uint64_t n = (uint64_t)width * height;
@@ -274,12 +295,14 @@ uint32_t *CTIL_N(win_pic_begin)(uint32_t w, uint32_t width, uint32_t height)
 		uint32_t cap = lw.picture_cap ? lw.picture_cap : 0x10000, *p;
 		while (cap < n)
 			cap *= 2;
-		if (!(p = lw_memory(cap * 4)))
+		p = (uint32_t *)(uintptr_t)lv2win_picture(cap * 4 * LW_BUFFERS);
+		lw.rsx = p != 0;
+		if (!p && !(p = lw_memory(cap * 4)))
 			return 0;
 		lw.picture = p;
 		lw.picture_cap = cap;
 	}
-	return lw.picture;
+	return lw_picture();
 }
 
 /* N pixels (an even number) at TO in the RSX's memory, two a store: volatile, so that no memcpy or memset is made
@@ -292,7 +315,7 @@ static void lw_store(uint32_t *to, const uint32_t *from, uint32_t n)
 		d[i] = (uint64_t)from[2 * i] << 32 | from[2 * i + 1];
 }
 
-/* the picture into buffer K */
+/* the picture into buffer K, by the RSX with the flip or by the processor now */
 static void lw_draw(uint32_t k, uint32_t width, uint32_t height)
 {
 	uint32_t r[4], x, y, from = ~0u, scale = lw.width / width < lw.height / height ? lw.width / width : lw.height / height;
@@ -304,14 +327,18 @@ static void lw_draw(uint32_t k, uint32_t width, uint32_t height)
 		r[1] = (lw.height - r[3]) / 2;
 	} else
 		win_fit_rect(lw.width, lw.height, width, height, r);
-	/* whole rows of the display are stored, so the rows above and below the picture alone need black */
+	/* the processor stores whole rows of the display, so only those above and below the picture need black */
 	for (x = 0; x < lw.width; x++)
 		line[x] = 0;
 	if (lw.clear & 1u << k) {
 		for (y = 0; y < lw.height; y++)
-			if (y - r[1] >= r[3])
+			if (lw.rsx || y - r[1] >= r[3])
 				lw_store(lw.buffer[k] + (uint64_t)y * lw.width, line, lw.width);
 		lw.clear &= ~(1u << k);
+	}
+	if (lw.rsx) {
+		lv2win_scale((uint32_t)(uintptr_t)lw_picture(), width, height, r);
+		return;
 	}
 	for (y = 0; y < r[3]; y++) {
 		uint32_t row = (uint32_t)((uint64_t)y * height / r[3]);

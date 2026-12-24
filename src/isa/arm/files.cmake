@@ -40,7 +40,7 @@ if(XSPE_A32_BUS)
 elseif(XSPE_A32_WIDE)
     list(APPEND XSPE_A32 ${CMAKE_CURRENT_LIST_DIR}/a32/wide.lisp)
 endif()
-list(APPEND XSPE_A32
+set(xspe_a32_body
     ${CMAKE_CURRENT_LIST_DIR}/a32/defa.lisp
     ${CMAKE_CURRENT_LIST_DIR}/a32/arch.lisp
     ${CMAKE_CURRENT_LIST_DIR}/a32/mode.lisp
@@ -71,8 +71,13 @@ list(APPEND XSPE_A32
     ${CMAKE_CURRENT_LIST_DIR}/a32/neon-mem.lisp
     ${CMAKE_CURRENT_LIST_DIR}/a32/neon-perm.lisp
     ${CMAKE_CURRENT_LIST_DIR}/a32/crypto.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/a32/cycles.lisp
     ${CMAKE_CURRENT_LIST_DIR}/a32/exec.lisp
 )
+list(APPEND XSPE_A32 ${xspe_a32_body})
+# flat-memory AArch32 description without a machine's bus (a32/bus.lisp) or wide-space overlay
+# (a32/wide.lisp), for cross-machine isel/rec/os tests independent of XSPE_A32_BUS / XSPE_A32_WIDE
+set(XSPE_A32_FLAT ${xspe_a32_head} ${xspe_a32_body})
 
 # ---- AArch64 execution state (a64/, package ISA.A64) ----
 # AArch64 A64 (docs/a64-from-sail.md, src/isa/arm/a64/README.md): the

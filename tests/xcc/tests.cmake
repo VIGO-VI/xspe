@@ -418,6 +418,9 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
                     -DLIBC=${PROJECT_SOURCE_DIR}/tools/xcc/libc -DSRC=${cc_t}/idiom_synth.c
                     -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_idiom_synth -P ${cc_t}/idiom_synth.cmake)
         endif()
+        add_test(NAME xcc_goto_loop
+            COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DCC=${CMAKE_C_COMPILER} -DSRC=${cc_t}/goto_loop.c
+                -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_goto_loop -P ${cc_t}/goto_loop.cmake)
         add_test(NAME xcc_itimer_stat_dir
             COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DSRC=${cc_t}/itimer_stat_dir.c
                 -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_itimer_stat_dir -P ${cc_t}/itimer_stat_dir.cmake)
@@ -430,6 +433,27 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
                 COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DCBCAOT=$<TARGET_FILE:cbcaot> ${cc_callargs_extra}
                     -DLIBC=${PROJECT_SOURCE_DIR}/tools/xcc/libc -DSRC=${cc_t}/callargs.c
                     -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_callargs -P ${cc_t}/callargs.cmake)
+            if(XSPE_LLVM_OBJDUMP)
+                add_test(NAME xcc_chains
+                    COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DCBCAOT=$<TARGET_FILE:cbcaot> -DCC=${CMAKE_C_COMPILER}
+                        -DOBJDUMP=${XSPE_LLVM_OBJDUMP} -DPYTHON=${Python3_EXECUTABLE} -DLIBC=${PROJECT_SOURCE_DIR}/tools/xcc/libc
+                        -DSRC=${cc_t}/chains.c -DCHECK=${cc_t}/chains.py -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_chains
+                        -P ${cc_t}/chains.cmake)
+                if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
+                    set(cc_switches_cross)
+                    if(TARGET cbcaot_a64)
+                        list(APPEND cc_switches_cross "-DCBCAOT_A64=$<TARGET_FILE:cbcaot_a64>")
+                    endif()
+                    add_test(NAME xcc_switches
+                        COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DCBCAOT=$<TARGET_FILE:cbcaot> -DCC=${CMAKE_C_COMPILER}
+                            -DOBJDUMP=${XSPE_LLVM_OBJDUMP} -DPYTHON=${Python3_EXECUTABLE}
+                            -DLIBC=${PROJECT_SOURCE_DIR}/tools/xcc/libc -DSRC=${cc_t}/switches.c -DCHECK=${cc_t}/switches.py
+                            -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_switches ${cc_switches_cross} -P ${cc_t}/switches.cmake)
+                    add_test(NAME xcc_switchgen
+                        COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DCC=${CMAKE_C_COMPILER} -DPYTHON=${Python3_EXECUTABLE}
+                            -DGEN=${cc_t}/switchgen.py -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_switchgen -P ${cc_t}/switchgen.cmake)
+                endif()
+            endif()
             set(cc_callframe_cross)
             if(TARGET cbcaot_a64)
                 list(APPEND cc_callframe_cross "-DCBCAOT_A64=$<TARGET_FILE:cbcaot_a64>")
@@ -459,6 +483,9 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
         add_test(NAME xcc_frame_values
             COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DCC=${CMAKE_C_COMPILER} -DSRC=${cc_t}/frame_values.c
                 -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_frame_values -P ${cc_t}/frame_values.cmake)
+        add_test(NAME xcc_tail
+            COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DCC=${CMAKE_C_COMPILER} -DSRC=${cc_t}/tail.c
+                -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_tail -P ${cc_t}/tail.cmake)
         add_test(NAME xcc_noreturn
             COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DLIBC=${PROJECT_SOURCE_DIR}/tools/xcc/libc
                 -DSRC=${cc_t}/noreturn.c -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_noreturn -P ${cc_t}/noreturn.cmake)
@@ -525,6 +552,14 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
                         -DSRC=${cc_t}/p1_r3_standalone.c -DPYTHON=${Python3_EXECUTABLE}
                         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_p1_r3_standalone -P ${cc_t}/p1_r3_standalone.cmake)
             endif()
+            set(cc_divwidths_a64)
+            if(TARGET cbcaot_a64 AND XSPE_XCC_A64_RUN)
+                list(APPEND cc_divwidths_a64 "-DCBCAOT_A64=$<TARGET_FILE:cbcaot_a64>" "-DRUN=${XSPE_XCC_A64_RUN}"
+                    -DLIBC=${PROJECT_SOURCE_DIR}/tools/xcc/libc)
+            endif()
+            add_test(NAME xcc_divwidths
+                COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DCC=${CMAKE_C_COMPILER} -DSRC=${cc_t}/divwidths.c
+                    -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_divwidths ${cc_divwidths_a64} -P ${cc_t}/divwidths.cmake)
             add_test(NAME xcc_qsort_malloc
                 COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DSRC=${cc_t}/qsort_malloc.c
                     -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_qsort_malloc -P ${cc_t}/qsort_malloc.cmake)
@@ -596,6 +631,11 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
                 COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DCBCAOT_A64=$<TARGET_FILE:cbcaot_a64>
                     ${cc_a64_shared_args} -DPYTHON=${Python3_EXECUTABLE} -DSRC=${PROJECT_SOURCE_DIR}
                     -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_a64_shared -P ${cc_t}/a64shared.cmake)
+            # its loads and stores are the host's, not calls of the interpreter's step
+            add_test(NAME xcc_a64_native
+                COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DCBCAOT_A64=$<TARGET_FILE:cbcaot_a64>
+                    -DPYTHON=${Python3_EXECUTABLE} -DSRC=${PROJECT_SOURCE_DIR}
+                    -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_a64_native -P ${cc_t}/a64native.cmake)
         endif()
         if(XSPE_PLATFORM STREQUAL "unix" AND NOT WIN32)
             add_test(NAME cbcaot_a64_veneer

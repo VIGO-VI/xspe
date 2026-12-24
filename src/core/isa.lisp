@@ -342,6 +342,17 @@
            (units (loop for k below n collect (ldb (byte u (* k u)) word))))
       (if (eq (isa-endian info) :little) units (reverse units))))
 
+  (defun isa-field-parts (isa name field)
+    "where FIELD of instruction NAME of ISA is in its word as 32-bit words, the most significant first: ((word lsb-in-word
+     bits lsb-in-field) ...), one for each word that it reaches into"
+    (let* ((f (or (find (string field) (insn-fields (find-insn isa name)) :key (lambda (f) (string (first f))) :test #'string=)
+                  (error "~A of ~S has no field ~A" name isa field)))
+           (n (ceiling (isa-word-bits (find-isa isa)) 32)) (pos (second f)) (end (+ pos (third f))))
+      (loop for i below n
+            for base = (* 32 (- n i 1))
+            for lo = (max pos base) for hi = (min end (+ base 32))
+            when (< lo hi) collect (list i (- lo base) (- hi lo) (- lo pos)))))
+
   (defun isa-encode-units (isa name &rest fields)
     "instruction NAME of ISA with FIELDS (ISA-ENCODE's plist) as the units it takes in memory, a list: the ISA's
      :encoder's of its normalised word, else the word's units in the ISA's order"
@@ -428,6 +439,22 @@
   "BODY with ISA (a DEFISA name, or a state type) in scope for the core
    forms that depend on it"
   `(macrolet ((%isa () '',isa)) ,@body))
+
+;; an instruction made at run time, in the 32-bit words of its encoding, the most significant first: a word's fields
+;; come from the ISA's own encoding when this is built, for every ISA alike
+(defmacro isa-word-put (words isa name field v)
+  "V into FIELD, 0 until now, of the instruction (NAME of ISA) in the u32 array WORDS"
+  (let ((x (gensym "V")))
+    `(let ((,x ,v))
+       (declare (type u32 ,x))
+       ,@(loop for (i to bits from) in (isa-field-parts isa name field)
+               collect `(setf (aref ,words ,i) (logior (aref ,words ,i) (wrap 32 (ash (ldb (byte ,bits ,from) ,x) ,to)))))
+       nil)))
+(defmacro isa-word-set (words isa name field v)
+  "V into FIELD of that instruction, whatever is there"
+  `(progn ,@(loop for (i to bits) in (isa-field-parts isa name field)
+                  collect `(setf (aref ,words ,i) (logand (aref ,words ,i) ,(logxor #xFFFFFFFF (ash (1- (ash 1 bits)) to)))))
+          (isa-word-put ,words ,isa ,name ,field ,v)))
 
 (defmacro defspecifiers (state &rest specs)
   "declare STATE's operand specifier fields (the header): (f :reg r :mode m)
@@ -518,6 +545,17 @@
        (setf (get ',name :expansion) ',form)
        ',name)))
 
+;; DEFSEMANTICS' counterpart for a function that takes no machine: the function itself is as DEFUN makes it
+(defmacro defun-in-place (name (&rest params) doc declaration &body body)
+  "the function NAME of PARAMS, and its body for a tool to read where it is called: NAME's :IN-PLACE, the macro NAME-FORM
+   of all its arguments (isel's *CANON-EXPAND-CALLS*). DEFSEMANTICS' :EXPANSION leaves the first one, the machine, out"
+  (let ((form (intern (concatenate 'string (symbol-name name) "-FORM") (symbol-package name))))
+    `(progn
+       (defmacro ,form (&rest args) (list* 'let (mapcar #'list ',params args) ',body))
+       (defun ,name ,params ,doc ,declaration ,@body)
+       (setf (get ',name :in-place) ',form)
+       ',name)))
+
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defun word-part (parts width pos who)
     "the one of PARTS ((variable width) ..., a word's pieces from its top bits down) that holds the WIDTH bits from
@@ -538,8 +576,9 @@
                (if (= w (second part)) (first part) `(ldb (byte ,w ,at) ,(first part))))))
           (t (cons (on-word-parts (car form) parts who) (on-word-parts (cdr form) parts who)))))
 
-  (defun parts-executor-body (isa parts illegal)
-    "DEFINE-EXECUTOR's decision tree of ISA on a word in PARTS, each instruction's semantics in its leaf"
+  (defun parts-decode (isa parts leaf default)
+    "DECODE-TREE of ISA on a word in PARTS: LEAF gives an instruction's form, which reads the word as ON-WORD-PARTS does;
+     DEFAULT is the form of no instruction"
     (let* ((insns (isa-insn-list isa))
            (bits (reduce #'logior (mapcar #'insn-decoded-bits insns))) (low (ctz-int bits)))
       (multiple-value-bind (part at) (word-part parts (- (integer-length bits) low) low (format nil "~S's decode" isa))
@@ -553,13 +592,17 @@
                    (put (x)                     ; the tree's INSN is PART, a leaf's the word
                      (cond ((eq x 'insn) (first part))
                            ((atom x) x)
-                           ((eq (car x) '%leaf)
-                            (let ((i (second x)))
-                              (on-word-parts (insn-semantics isa (insn-name i) (insn-fields i) (insn-body i)) parts
-                                             (format nil "~S ~S" isa (insn-name i)))))
+                           ;; the instruction as it is declared, not the copy that was moved
+                           ((eq (car x) '%leaf) (funcall leaf (nth (second x) insns)))
                            (t (cons (put (car x)) (put (cdr x)))))))
-            (put (decode-tree (mapcar #'moved insns) 0 (lambda (i) `(%leaf ,i))
-                              (and illegal `(,illegal cpu ,@(mapcar #'first parts)))))))))))
+            (let ((copies (mapcar #'moved insns)))
+              (put (decode-tree copies 0 (lambda (i) `(%leaf ,(position i copies))) default))))))))
+
+  (defun parts-executor-body (isa parts illegal)
+    "DEFINE-EXECUTOR's decision tree of ISA on a word in PARTS, each instruction's semantics in its leaf"
+    (parts-decode isa parts
+                  (lambda (i) (on-word-parts (insn-semantics isa (insn-name i) (insn-fields i) (insn-body i)) parts (format nil "~S ~S" isa (insn-name i))))
+                  (and illegal `(,illegal cpu ,@(mapcar #'first parts))))))
 
 (defmacro define-executor (name isa &key illegal parts)
   "(NAME cpu insn): decode INSN and run its semantics. ILLEGAL names a

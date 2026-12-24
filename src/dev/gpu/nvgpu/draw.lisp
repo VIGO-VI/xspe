@@ -55,7 +55,8 @@
 ;;;;
 ;;;; Encodings. A compare function, a stencil operation, a blend factor and
 ;;;; a blend operation each come in the header's two numberings, OGL_* and
-;;;; D3D_*, both taken (MX-VALUE-CASE: by the names of the header's values).
+;;;; D3D_*, both taken (MX-NAMES-FUNCTION, by the names of the header's
+;;;; values).
 ;;;; A value the header does not name is counted in *MX-ODD-VALUES* and
 ;;;; said once with both the value given and the fallback in effect
 ;;;; (always, zero, one, add, triangle-list, or BEGIN's topology).
@@ -169,19 +170,11 @@
                      `(,(mapcar (lambda (n) (mx-value-of engine method field n)) (car c)) ,@(cdr c))))
                clauses)))
 
-;; the methods that share a value table: the first one's table is named in the descriptions below
+;; the methods that share a value table: the first one's table is named in the descriptions below (those of state3d.lisp's
+;; clauses are looked at there)
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (dolist (g '((set-depth-func set-alpha-func set-stencil-func set-back-stencil-func)
-               (set-stencil-op-fail set-stencil-op-zfail set-stencil-op-zpass set-back-stencil-op-fail
-                set-back-stencil-op-zfail set-back-stencil-op-zpass)
-               (set-blend-color-source-coeff set-blend-color-dest-coeff set-blend-alpha-source-coeff
-                set-blend-alpha-dest-coeff set-blend-per-target-color-source-coeff
-                set-blend-per-target-color-dest-coeff set-blend-per-target-alpha-source-coeff
-                set-blend-per-target-alpha-dest-coeff)
-               (set-blend-color-op set-blend-alpha-op set-blend-per-target-color-op set-blend-per-target-alpha-op)
-               (set-front-polygon-mode set-back-polygon-mode)))
+  (dolist (g '((set-front-polygon-mode set-back-polygon-mode)))
     (dolist (m (rest g))
-      ;; each value of M is the one of that name in the first (the destination factors lack D3D's BOTH* two)
       (dolist (x (mx-values-of :3d m 'v))
         (unless (member x (mx-values-of :3d (first g) 'v) :test #'equal)
           (error "the value ~A of ~A is not that of ~A" x m (first g))))))
@@ -300,70 +293,12 @@
 
 ;;; ---- the encodings ----------------------------------------------------------------------------------------------
 
-(defun mx-compare (v)
-  "a compare function, either numbering, as the canonical COMPARE-OP"
-  (declare (type (unsigned-byte 32) v))
-  (mx-value-case :3d set-depth-func v v
-    ((ogl-never d3d-never) (gfx-code compare-op never))
-    ((ogl-less d3d-less) (gfx-code compare-op less))
-    ((ogl-equal d3d-equal) (gfx-code compare-op equal))
-    ((ogl-lequal d3d-lessequal) (gfx-code compare-op less-or-equal))
-    ((ogl-greater d3d-greater) (gfx-code compare-op greater))
-    ((ogl-notequal d3d-notequal) (gfx-code compare-op not-equal))
-    ((ogl-gequal d3d-greaterequal) (gfx-code compare-op greater-or-equal))
-    ((ogl-always d3d-always) (gfx-code compare-op always))
-    (otherwise (mx-odd-value 0 v 0) (gfx-code compare-op always))))
-
-(defun mx-stencil-op (v)
-  "a stencil operation, either numbering, as the canonical STENCIL-OP"
-  (declare (type (unsigned-byte 32) v))
-  (mx-value-case :3d set-stencil-op-fail v v
-    ((ogl-keep d3d-keep) (gfx-code stencil-op keep))
-    ((ogl-zero d3d-zero) (gfx-code stencil-op zero))
-    ((ogl-replace d3d-replace) (gfx-code stencil-op replace))
-    ((ogl-incrsat d3d-incrsat) (gfx-code stencil-op increment-and-clamp))
-    ((ogl-decrsat d3d-decrsat) (gfx-code stencil-op decrement-and-clamp))
-    ((ogl-invert d3d-invert) (gfx-code stencil-op invert))
-    ((ogl-incr d3d-incr) (gfx-code stencil-op increment-and-wrap))
-    ((ogl-decr d3d-decr) (gfx-code stencil-op decrement-and-wrap))
-    (otherwise (mx-odd-value 1 v 0) (gfx-code stencil-op zero))))
-
-(defun mx-blend-factor (v)
-  "a blend factor, either numbering, as the canonical BLEND-FACTOR. D3D's BOTHSRCALPHA and BOTHINVSRCALPHA (a
-   factor that also sets the other side's) are taken as ONE, as ScarletNX takes them"
-  (declare (type (unsigned-byte 32) v))
-  (mx-value-case :3d set-blend-color-source-coeff v v
-    ((ogl-zero d3d-zero) (gfx-code blend-factor zero))
-    ((ogl-one d3d-one) (gfx-code blend-factor one))
-    ((ogl-src-color d3d-srccolor) (gfx-code blend-factor src-color))
-    ((ogl-one-minus-src-color d3d-invsrccolor) (gfx-code blend-factor one-minus-src-color))
-    ((ogl-src-alpha d3d-srcalpha) (gfx-code blend-factor src-alpha))
-    ((ogl-one-minus-src-alpha d3d-invsrcalpha) (gfx-code blend-factor one-minus-src-alpha))
-    ((ogl-dst-alpha d3d-destalpha) (gfx-code blend-factor dst-alpha))
-    ((ogl-one-minus-dst-alpha d3d-invdestalpha) (gfx-code blend-factor one-minus-dst-alpha))
-    ((ogl-dst-color d3d-destcolor) (gfx-code blend-factor dst-color))
-    ((ogl-one-minus-dst-color d3d-invdestcolor) (gfx-code blend-factor one-minus-dst-color))
-    ((ogl-src-alpha-saturate d3d-srcalphasat) (gfx-code blend-factor src-alpha-saturate))
-    ((ogl-constant-color d3d-blendfactor) (gfx-code blend-factor constant-color))
-    ((ogl-one-minus-constant-color d3d-invblendfactor) (gfx-code blend-factor one-minus-constant-color))
-    ((ogl-constant-alpha) (gfx-code blend-factor constant-alpha))
-    ((ogl-one-minus-constant-alpha) (gfx-code blend-factor one-minus-constant-alpha))
-    ((ogl-src1color d3d-src1color) (gfx-code blend-factor src1-color))
-    ((ogl-invsrc1color d3d-invsrc1color) (gfx-code blend-factor one-minus-src1-color))
-    ((ogl-src1alpha d3d-src1alpha) (gfx-code blend-factor src1-alpha))
-    ((ogl-invsrc1alpha d3d-invsrc1alpha) (gfx-code blend-factor one-minus-src1-alpha))
-    (otherwise (mx-odd-value 2 v 0) (gfx-code blend-factor one))))
-
-(defun mx-blend-op (v)
-  "a blend operation, either numbering, as the canonical BLEND-OP"
-  (declare (type (unsigned-byte 32) v))
-  (mx-value-case :3d set-blend-color-op v v
-    ((ogl-func-add d3d-add) (gfx-code blend-op add))
-    ((ogl-func-subtract d3d-subtract) (gfx-code blend-op subtract))
-    ((ogl-func-reverse-subtract d3d-revsubtract) (gfx-code blend-op reverse-subtract))
-    ((ogl-min d3d-min) (gfx-code blend-op min))
-    ((ogl-max d3d-max) (gfx-code blend-op max))
-    (otherwise (mx-odd-value 3 v 0) (gfx-code blend-op add))))
+(mx-names-function compare-op "a compare function, either numbering, as the canonical COMPARE-OP")
+(mx-names-function stencil-op "a stencil operation, either numbering, as the canonical STENCIL-OP")
+(mx-names-function blend-factor "a blend factor, either numbering, as the canonical BLEND-FACTOR")
+(mx-names-function blend-op "a blend operation, either numbering, as the canonical BLEND-OP")
+(mx-names-function polygon-mode "a polygon mode as the canonical POLYGON-MODE")
+(mx-names-function cull-mode "the faces that are culled as the canonical CULL-MODE")
 
 (defun mx-topology (op)
   "a draw's topology (BEGIN's OP, a one-method draw's TOPOLOGY) as the canonical TOPOLOGY"
@@ -507,7 +442,6 @@
          (negy (mxw :3d set-viewport-coordinate-swizzle (x pos-x) (y neg-y) (z pos-z) (w pos-w))))
     (declare (type (unsigned-byte 32) on hz vt origin identity negy))
     (setf (gs viewport count) 16 (gs scissor count) 16
-          (gs raster depth-negative-one) (if from0 0 1)
           (gs coordinates origin-bottom) (mxf :3d set-window-origin mode origin)
           (gs coordinates origin-height) (mxf :3d set-surface-clip-vertical height vt))
     (dotimes (j 16)
@@ -541,71 +475,18 @@
                   (gs scissor j width) +mx-scissor-full+ (gs scissor j height) +mx-scissor-full+)))))
   nil)
 
-(defun mx-polygon-mode (v)
-  (declare (type (unsigned-byte 32) v))
-  (mx-value-case :3d set-front-polygon-mode v v
-    ((point) (gfx-code polygon-mode point))
-    ((line) (gfx-code polygon-mode line))
-    (otherwise (gfx-code polygon-mode fill))))
-
 (defun mx-derive-raster (ch gfx)
-  "the rasterizer, the depth bias, the multisampling"
+  "the rasterizer and the depth bias (state3d.lisp), the multisampling"
   (declare (type (unsigned-byte 32) ch) (type gfx gfx))
-  (let* ((cc (reg-3d ch set-viewport-clip-control)) (clip (mxf :3d set-viewport-clip-control geometry-clip cc))
-         (frustum-z (or (= clip (mxv :3d set-viewport-clip-control geometry-clip passthru))
-                        (= clip (mxv :3d set-viewport-clip-control geometry-clip frustum-xyz-clip))
-                        (= clip (mxv :3d set-viewport-clip-control geometry-clip frustum-z-clip))))
-         (clamp-min (mx-is :3d set-viewport-clip-control pixel-min-z clamp cc))
-         (clamp-max (mx-is :3d set-viewport-clip-control pixel-max-z clamp cc))
-         (front (mx-polygon-mode (reg-3d ch set-front-polygon-mode)))
-         (cw (mx-is :3d ogl-set-front-face v cw (reg-3d ch ogl-set-front-face)))
-         (flip (= (mxf :3d set-window-origin flip-y (reg-3d ch set-window-origin)) 1))
-         (face (reg-3d ch ogl-set-cull-face))
-         (aa (reg-3d ch set-anti-alias-alpha-control))
+  (mx-state-derive raster ch gfx)
+  (let* ((aa (reg-3d ch set-anti-alias-alpha-control))
          (mask (logior (logand (reg-3d ch set-sample-mask-x0-y0) #xFFFF)
                        (logand (reg-3d ch set-sample-mask-x1-y0) #xFFFF)
                        (logand (reg-3d ch set-sample-mask-x0-y1) #xFFFF)
                        (logand (reg-3d ch set-sample-mask-x1-y1) #xFFFF)))
          (tir-on (logbitp 0 (reg-3d ch set-tir))))
-    (declare (type (unsigned-byte 32) cc clip front face aa mask))
-    (setf (gs raster discard) (if (mx-is :3d set-raster-enable v true (reg-3d ch set-raster-enable)) 0 1)
-          ;; ScarletNX's: PASSTHRU, FRUSTUM_XYZ_CLIP and FRUSTUM_Z_CLIP clip the geometry's depth, the others clamp it;
-          ;; a depth past both ends of the clip range that the pixels clamp is no clip
-          (gs raster depth-clamp) (if frustum-z 0 1)
-          (gs raster depth-clip) (if (and (/= clip (mxv :3d set-viewport-clip-control geometry-clip frustum-xyz-clip))
-                                          (/= clip (mxv :3d set-viewport-clip-control geometry-clip frustum-z-clip))
-                                          clamp-min clamp-max)
-                                     0 1)
-          (gs raster cull-mode) (if (= (mxf :3d ogl-set-cull enable (reg-3d ch ogl-set-cull)) 0)
-                                    (gfx-code cull-mode none)
-                                    (mx-value-case :3d ogl-set-cull-face v face
-                                      ((front) (gfx-code cull-mode front))
-                                      ((front-and-back) (gfx-code cull-mode front-and-back))
-                                      (otherwise (gfx-code cull-mode back))))
-          ;; FLIP-Y mirrors the window's rows, and so the winding
-          (gs raster front-face) (if (if flip (not cw) cw) (gfx-code front-face clockwise)
-                                     (gfx-code front-face counter-clockwise))
-          (gs raster polygon-mode-front) front
-          (gs raster polygon-mode-back) (mx-polygon-mode (reg-3d ch set-back-polygon-mode))
-          (gs raster line-width) (mx-f32 (if (= (mxf :3d set-anti-aliased-line enable
-                                                     (reg-3d ch set-anti-aliased-line))
-                                                1)
-                                             (reg-3d ch set-line-width-float)
-                                             (reg-3d ch set-aliased-line-width-float)))
-          (gs raster provoking-vertex) (if (mx-is :3d set-provoking-vertex v last (reg-3d ch set-provoking-vertex))
-                                           (gfx-code provoking-vertex last-vertex)
-                                           (gfx-code provoking-vertex first-vertex))
-          (gs raster point-size) (mx-f32 (reg-3d ch set-point-size))
-          (gs raster rules) (gfx-code raster-rules vulkan)
-          ;; the depth bias of the front faces' polygon mode
-          (gs depth-bias enable) (cond ((= front (gfx-code polygon-mode point))
-                                        (mxf :3d set-poly-offset-point enable (reg-3d ch set-poly-offset-point)))
-                                       ((= front (gfx-code polygon-mode line))
-                                        (mxf :3d set-poly-offset-line enable (reg-3d ch set-poly-offset-line)))
-                                       (t (mxf :3d set-poly-offset-fill enable (reg-3d ch set-poly-offset-fill))))
-          (gs depth-bias constant) (mx-f32 (reg-3d ch set-depth-bias))
-          (gs depth-bias slope) (mx-f32 (reg-3d ch set-slope-scale-depth-bias))
-          (gs depth-bias clamp) (mx-f32 (reg-3d ch set-depth-bias-clamp))
+    (declare (type (unsigned-byte 32) aa mask))
+    (setf (gs raster rules) (gfx-code raster-rules vulkan)
           (gs multisample samples) (mx-samples (mxf :3d set-anti-alias samples (reg-3d ch set-anti-alias)))
           ;; Under SET_TIR / SET_MULTISAMPLE_RASTER_ENABLE (0x3ED), the sample mask covers raster samples
           ;; apart from the target's; forcing all-ones here is an approximation that overrides the guest's
@@ -616,86 +497,17 @@
   nil)
 
 (defun mx-derive-tests (ch gfx)
-  "the depth, stencil and alpha tests"
+  "the depth, stencil and alpha tests (state3d.lisp)"
   (declare (type (unsigned-byte 32) ch) (type gfx gfx))
-  (let ((two (= (mxf :3d set-two-sided-stencil-test enable (reg-3d ch set-two-sided-stencil-test)) 1)))
-    (setf (gs depth test) (mxf :3d set-depth-test enable (reg-3d ch set-depth-test))
-          (gs depth write) (mxf :3d set-depth-write enable (reg-3d ch set-depth-write))
-          (gs depth compare) (mx-compare (reg-3d ch set-depth-func))
-          (gs depth bounds-test) (mxf :3d set-depth-bounds-test enable (reg-3d ch set-depth-bounds-test))
-          (gs depth bounds-min) (mx-f32 (reg-3d ch set-depth-bounds-min))
-          (gs depth bounds-max) (mx-f32 (reg-3d ch set-depth-bounds-max))
-          (gs stencil test) (mxf :3d set-stencil-test enable (reg-3d ch set-stencil-test))
-          (gs stencil-face 0 fail-op) (mx-stencil-op (reg-3d ch set-stencil-op-fail))
-          (gs stencil-face 0 depth-fail-op) (mx-stencil-op (reg-3d ch set-stencil-op-zfail))
-          (gs stencil-face 0 pass-op) (mx-stencil-op (reg-3d ch set-stencil-op-zpass))
-          (gs stencil-face 0 compare) (mx-compare (reg-3d ch set-stencil-func))
-          (gs stencil-face 0 reference) (mxf :3d set-stencil-func-ref v (reg-3d ch set-stencil-func-ref))
-          (gs stencil-face 0 compare-mask) (mxf :3d set-stencil-func-mask v (reg-3d ch set-stencil-func-mask))
-          (gs stencil-face 0 write-mask) (mxf :3d set-stencil-mask v (reg-3d ch set-stencil-mask)))
-    (if two
-        (setf (gs stencil-face 1 fail-op) (mx-stencil-op (reg-3d ch set-back-stencil-op-fail))
-              (gs stencil-face 1 depth-fail-op) (mx-stencil-op (reg-3d ch set-back-stencil-op-zfail))
-              (gs stencil-face 1 pass-op) (mx-stencil-op (reg-3d ch set-back-stencil-op-zpass))
-              (gs stencil-face 1 compare) (mx-compare (reg-3d ch set-back-stencil-func))
-              (gs stencil-face 1 reference) (mxf :3d set-back-stencil-func-ref v (reg-3d ch set-back-stencil-func-ref))
-              (gs stencil-face 1 compare-mask)
-              (mxf :3d set-back-stencil-func-mask v (reg-3d ch set-back-stencil-func-mask))
-              (gs stencil-face 1 write-mask) (mxf :3d set-back-stencil-mask v (reg-3d ch set-back-stencil-mask)))
-        (setf (gs stencil-face 1 fail-op) (gs stencil-face 0 fail-op)
-              (gs stencil-face 1 depth-fail-op) (gs stencil-face 0 depth-fail-op)
-              (gs stencil-face 1 pass-op) (gs stencil-face 0 pass-op)
-              (gs stencil-face 1 compare) (gs stencil-face 0 compare)
-              (gs stencil-face 1 reference) (gs stencil-face 0 reference)
-              (gs stencil-face 1 compare-mask) (gs stencil-face 0 compare-mask)
-              (gs stencil-face 1 write-mask) (gs stencil-face 0 write-mask)))
-    (setf (gs alpha-test enable) (mxf :3d set-alpha-test enable (reg-3d ch set-alpha-test))
-          (gs alpha-test compare) (mx-compare (reg-3d ch set-alpha-func))
-          (gs alpha-test reference) (mx-f32 (reg-3d ch set-alpha-ref))
-          (gs alpha-test fail) (gfx-code alpha-fail keep)))
+  (mx-state-derive tests ch gfx)
+  (setf (gs alpha-test fail) (gfx-code alpha-fail keep))
   nil)
 
 (defun mx-derive-blend (ch gfx)
-  "each target's blend and write mask, the blend constant, the logic operation. The alpha equation's fields are
-   used when they are not 0, also without separate alpha, as ScarletNX has it (\"as on hardware\")"
+  "each target's blend and write mask, the blend constant, the logic operation (state3d.lisp)"
   (declare (type (unsigned-byte 32) ch) (type gfx gfx))
-  (let ((own (= (mxf :3d set-blend-state-per-target enable (reg-3d ch set-blend-state-per-target)) 1))
-        (single (= (mxf :3d set-single-ct-write-control enable (reg-3d ch set-single-ct-write-control)) 1)))
-    (dotimes (i 8)
-      (let* ((cm (reg-3d ch set-ct-write (if single 0 i)))
-             (cop (if own (reg-3d ch set-blend-per-target-color-op i) (reg-3d ch set-blend-color-op)))
-             (sc (if own (reg-3d ch set-blend-per-target-color-source-coeff i)
-                     (reg-3d ch set-blend-color-source-coeff)))
-             (dc (if own (reg-3d ch set-blend-per-target-color-dest-coeff i) (reg-3d ch set-blend-color-dest-coeff)))
-             (eqa (if own (reg-3d ch set-blend-per-target-alpha-op i) (reg-3d ch set-blend-alpha-op)))
-             (sa (if own (reg-3d ch set-blend-per-target-alpha-source-coeff i)
-                     (reg-3d ch set-blend-alpha-source-coeff)))
-             (da (if own (reg-3d ch set-blend-per-target-alpha-dest-coeff i) (reg-3d ch set-blend-alpha-dest-coeff))))
-        (declare (type (unsigned-byte 32) cm cop sc dc eqa sa da))
-        (setf (gs blend i enable) (mxf :3d set-blend enable (reg-3d ch set-blend i))
-              (gs blend i color-op) (mx-blend-op cop)
-              (gs blend i src-color) (mx-blend-factor sc)
-              (gs blend i dst-color) (mx-blend-factor dc)
-              (gs blend i alpha-op) (mx-blend-op (if (= eqa 0) cop eqa))
-              (gs blend i src-alpha) (mx-blend-factor (if (= sa 0) sc sa))
-              (gs blend i dst-alpha) (mx-blend-factor (if (= da 0) dc da))
-              (gs blend i write-mask) (logior (mxf :3d set-ct-write r-enable cm)
-                                              (ash (mxf :3d set-ct-write g-enable cm) 1)
-                                              (ash (mxf :3d set-ct-write b-enable cm) 2)
-                                              (ash (mxf :3d set-ct-write a-enable cm) 3))))))
-  ;; the logic operation: its values are OpenGL's, CLEAR #x1500 to SET #x150F, in the canonical order
-  (setf (gs blend-constant r) (mx-f32 (reg-3d ch set-blend-const-red))
-        (gs blend-constant g) (mx-f32 (reg-3d ch set-blend-const-green))
-        (gs blend-constant b) (mx-f32 (reg-3d ch set-blend-const-blue))
-        (gs blend-constant a) (mx-f32 (reg-3d ch set-blend-const-alpha))
-        (gs logic-op enable) (mxf :3d set-logic-op enable (reg-3d ch set-logic-op))
-        (gs logic-op op) (logand (reg-3d ch set-logic-op-func) 15))
+  (mx-state-derive colour ch gfx)
   nil)
-
-(eval-when (:compile-toplevel :load-toplevel :execute)
-  (unless (and (= (mx-value-of :3d 'set-logic-op-func 'v 'clear) #x1500)
-               (= (mx-value-of :3d 'set-logic-op-func 'v 'set) #x150F))
-    (error "the logic operations are not #x1500 to #x150F")))
 
 ;;; The program, a vertex stream's and the index buffer's sizes: what the GPU models set with methods of their own
 ;;; (model/<name>.lisp). The GM20B's MAXWELL_B: a program at its offset (SET_PIPELINE_PROGRAM) from the program

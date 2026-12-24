@@ -64,7 +64,9 @@ string(REPLACE "${SRC}" "<src>" shown "${INPUT}")
 message("${shown}")
 ''',
     'common.cmake': 'set(x 1)\n',
-    'check.cmake': 'file(READ ${GEN} t)\nfile(READ ${DATA}/one.txt d)\n',
+    'check.cmake': 'include(${CMAKE_CURRENT_LIST_DIR}/own/own.cmake)\nfile(READ ${GEN} t)\nfile(READ ${DATA}/one.txt d)\n',
+    'own/own.cmake': 'set(_own ${CMAKE_CURRENT_LIST_DIR})\nfile(READ ${_own}/one.txt o)\n',
+    'own/one.txt': '1\n', 'own/two.txt': '2\n',
     'data/one.txt': '1\n', 'data/two.txt': '2\n',
     'tools/fakegen/CMakeLists.txt': 'add_executable(fakegen main.c)\n',
     'tools/fakegen/main.c': 'int main(void) { return 0; }\n',
@@ -191,6 +193,11 @@ with tempfile.TemporaryDirectory() as tmp:
     case('folder given to a script', tool('--build', build, 'HEAD~1..HEAD'),
          has=["-R '^(t_gen|t_use)$'", '  t_gen: data/one.txt\n', '  t_use: data/one.txt (through fixture g)\n',
               'not reached: data/two.txt: no test of this tree reads it'])
+    # a script that keeps its own folder in a variable (tests/goldcmp.cmake): only the file it names under it
+    commit(repo, 'own', own__one_dot_txt='1 2\n', own__two_dot_txt='2 2\n')
+    case('a script keeps its own folder', tool('--build', build, 'HEAD~1..HEAD'),
+         has=["-R '^(t_gen|t_use)$'", '  t_gen: own/one.txt\n',
+              'not reached: own/two.txt: no test of this tree reads it'])
     # a generator nothing in this tree builds: said, with the regen test of the configuration that builds it
     commit(repo, 'gen tool', tools__fakegen__main_dot_c='int main(void) { return 1; }\n')
     case('generator', tool('--build', build, 'HEAD~1..HEAD'),
@@ -343,10 +350,12 @@ with tempfile.TemporaryDirectory() as tmp:
                'add_test(NAME t_ctil_macro COMMAND $<TARGET_FILE:ctil> ${CMAKE_SOURCE_DIR}/lib.lisp ${CMAKE_SOURCE_DIR}/use_macro.lisp)\n'
                'add_test(NAME t_ctil_read COMMAND $<TARGET_FILE:ctil> --read ${CMAKE_SOURCE_DIR}/lib.lisp ${CMAKE_SOURCE_DIR}/use_b.lisp)\n'
                'add_test(NAME t_other COMMAND $<TARGET_FILE:other> ${CMAKE_SOURCE_DIR}/other.txt)\n'
+               'add_executable(uring_5.15 other.c)\n'
+               'add_test(NAME t_uring COMMAND $<TARGET_FILE:uring_5.15> ${CMAKE_SOURCE_DIR}/uring.txt)\n'
            ),
            ctil_dot_c='int main(void) { return 0; }\n',
            other_dot_c='int main(void) { return 0; }\n',
-           other_dot_txt='hi\n',
+           other_dot_txt='hi\n', uring_dot_txt='hi\n',
            lib_dot_lisp=(
                '(defpackage :test (:use :cl))\n'
                '(in-package :test)\n'
@@ -441,6 +450,11 @@ with tempfile.TemporaryDirectory() as tmp:
          tool('--build', build2, '--targets', 'HEAD~1..HEAD'),
          has=["-R '^(t_other)$'", 'targets: other'],
          hasnot=['ctil'])
+
+    # a target with a dot in its name: ninja's rule has it as .2e
+    commit(repo2, 'edit uring.txt', uring_dot_txt='hi2\n')
+    case('--targets with a dot in a target', tool('--build', build2, '--targets', 'HEAD~1..HEAD'),
+         has=["-R '^(t_uring)$'", 'targets: uring_5.15\n'])
 
     # Top-level (eval-when ...) and (progn ...) unwrapping integration tests in repo2
     ew_base = (

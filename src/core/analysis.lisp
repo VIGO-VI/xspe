@@ -788,6 +788,24 @@
                                 (t (aref edge-vec edge-of))))))
                 (values costs choices))))))
 
+  (defun lane-leaf-p (expr kind leaves)
+    "is EXPR an operand of a lane's instruction as it stands: a value of LEAVES or a constant of KIND (:u32, :bool)"
+    (or (and (eq kind :u32) (or (member expr leaves) (integerp expr)))
+        (and (eq kind :bool) (or (member expr leaves) (eql expr 0) (eql expr 1)))))
+
+  (defun tuples-of (choices n)
+    "every list of N of CHOICES, the last element changing first"
+    (if (= n 0) (list nil) (loop for c in choices append (mapcar (lambda (r) (cons c r)) (tuples-of choices (- n 1))))))
+
+  (defun truth-table-form (params table)
+    "the bool function of PARAMS whose value on the bits of N (parameter I bit I) is bit N of TABLE, as IFs"
+    (if (null params)
+        (logand table 1)
+        ;; the last parameter picks the half of the table
+        (let* ((half (ash 1 (1- (length params)))) (rest (butlast params))
+               (lo (truth-table-form rest (ldb (byte half 0) table))) (hi (truth-table-form rest (ash table (- half)))))
+          (if (equal lo hi) lo `(if (= ,(car (last params)) 1) ,hi ,lo)))))
+
   (defun flatten-symbols (x)
     "Collect every symbol in tree X in left-to-right order."
     (cond ((symbolp x) (list x))
@@ -861,6 +879,8 @@
 
   (export '(cached-search-eval fnv1a-64))
 
+  ;; the name of an entry does not hold the prover: a repair of the prover or of SIMP takes a new number (:v2) in the key
+  ;; of each caller, or what the old one proved goes on counting
   (defun cached-search-eval (tag key-obj thunk)
     "Evaluate THUNK, caching its printable result under TAG and KEY-OBJ's FNV-1a digest
      in the build's search-cache when running under ctil with search-cache configured."

@@ -7,41 +7,35 @@
   "Packed (width | (height << 16)) for lib picture helpers."
   (+ *mdp-w* (ash *mdp-h* 16)))
 
-(defun rgb565-to-rgb888 (c)
-  (declare (type u16 c))
-  (let* ((r5 (ldb (byte 5 11) c))
-         (g6 (ldb (byte 6 5) c))
-         (b5 (ldb (byte 5 0) c))
-         (r (logior (ash r5 3) (ash r5 -2)))
-         (g (logior (ash g6 2) (ash g6 -4)))
-         (b (logior (ash b5 3) (ash b5 -2))))
-    (declare (type u8 r5 g6 b5 r g b))
-    (logior (ash r 16) (ash g 8) b)))
-
-(defun zeebo-screen-rgb (x y)
-  "Active MDP framebuffer pixel at (X, Y) as #x00RRGGBB."
-  (declare (type u32 x y))
+(defun mdp-format ()
+  "the display controller's format, by the numbers of the frame buffer's description"
   (if (= (logand *mdp-ctrl* 1) 0)
-      0
-      (let ((fmt (ldb (byte 2 1) *mdp-ctrl*))
-            (base *mdp-fb-addr*)
-            (stride *mdp-stride*))
-        (declare (type u8 fmt) (type u32 base stride))
-        (cond
-          ((= fmt 0)
-           ;; 16-bit RGB565
-           (rgb565-to-rgb888 (zb-read16 (wrap 32 (+ base (* y stride) (* x 2))))))
-          ((= fmt 1)
-           ;; 32-bit XRGB8888
-           (logand (zb-read32 (wrap 32 (+ base (* y stride) (* x 4)))) #xFFFFFF))
-          (t 0)))))
+      isa.scanout:+blank+
+      (case (ldb (byte 2 1) *mdp-ctrl*)
+        (0 isa.scanout:+rgb565+)
+        (1 isa.scanout:+xrgb8888+)
+        (t isa.scanout:+blank+))))
 
-(define-picture-hash zeebo-frame-hash (zeebo-size) (x y) (zeebo-screen-rgb x y))
+;; 640 x 480 is the most that the size registers take (hw.lisp); the stride's register counts bytes
+(define-fb-picture zeebo
+  :size (640 480) :now (*mdp-w* *mdp-h*) :format (mdp-format)
+  :stride (ash *mdp-stride* (if (= (mdp-format) isa.scanout:+xrgb8888+) -2 -1))
+  :word (i (zb-read32 (wrap 32 (+ *mdp-fb-addr* (* i 4))))))
+
+(declaim (type u32 *mdp-stride-said*))
+(defparameter *mdp-stride-said* 0)
+
+(define-picture-hash zeebo-frame-hash (zeebo-size) (x y) (zeebo-pixel x y))
 
 (declaim (notinline zeebo-show))
 (defun zeebo-show () nil)
 
 (defun zeebo-present-frame ()
   (setq *frame-presented* 1)
+  (when (and (/= (logand *mdp-stride* (if (= (mdp-format) isa.scanout:+xrgb8888+) 3 1)) 0) (= *mdp-stride-said* 0))
+    (setq *mdp-stride-said* 1)
+    (host-write-string "zeebo: a display stride of ") (host-write-udec *mdp-stride*)
+    (host-write-string " bytes is no whole number of pixels: its fraction is left out") (host-newline))
+  (zeebo-latch)
   (picture-frame-end *frames* 1 zeebo-show *hash-every* zeebo-frame-hash (zeebo-size))
   nil)

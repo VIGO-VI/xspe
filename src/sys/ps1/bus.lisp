@@ -124,9 +124,13 @@
 (defun dma-word-cycles (ch to-dev)
   "the cycles a word of channel CH's transfer takes: the SPU's (DEV4, 1F801014h) by its access time; [PSXSPX]
    \"DMA Transfer Rates\" gives it 4 and doubts it, and a console moves 100h words in more than 666h cycles
-   ([PS1TESTS] spu/memory-transfer, testDMAWriteTiming); every other channel one"
+   ([PS1TESTS] spu/memory-transfer, testDMAWriteTiming); the MDEC's output by the decoder's (mdec.lisp); every other
+   channel one"
   (declare (type u8 ch to-dev))
-  (if (= ch 4) (dev-word-cycles (aref *memctl* 5) (aref *memctl* 8) to-dev) 1))
+  (case ch
+    (1 *mdec-word-cycles*)
+    (4 (dev-word-cycles (aref *memctl* 5) (aref *memctl* 8) to-dev))
+    (t 1)))
 
 (defun fetch-cycles (a p)
   "the cycles to fetch and run the instruction at virtual A, physical P: uncached, RAM's 7 (1 and 6 waitstates), the
@@ -438,10 +442,9 @@
   (setq *now* 0 *insns* 0 *vblanks* 0 *frames* 0 *ps1-stop* 0 *muldiv-free* 0 *gte-free* 0 *dma-busy-until* 0
         *i-stat* 0 *i-mask* 0 *irq-due* 0 *line* 0 *in-hblank* 0 *video-gclk* 2560 *video-base-gclk* 0
         *video-base-cycle* 0 *dpcr* #x07654321 *dicr* 0)
-  (dotimes (i ev-count) (setf (aref *ev-at* i) ev-never))
+  (sched-reset)
   (dotimes (i 7) (setf (aref *dma-done-at* i) ev-never (aref *dma-chcr* i) 0))
   (rc-reset)
-  (sched-recompute)
   (video-schedule)
   (cdrom-init)
   (spu-reset)

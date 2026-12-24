@@ -140,6 +140,17 @@
       (cd-sector-event)
       (when (and (> *cd-npend* 0) (= (aref *cd-pend-type* 0) 1)) (incf reports)))
     (say-hex "CD-DA, report on: INT1 reports in 300 sectors, the count to the next (a byte)" (list reports *cd-report-n*)))
+  ;; the drive turns on while the CPU overruns a sector's cycle: 100 cycles late each time, four sectors still come at
+  ;; four periods from the first one's cycle
+  (let ((now *now*) (first (+ *now* 1000)))
+    (setq *cd-mode* 0 *cd-state* 2 *cd-lba* 150 *cd-ack-at* ev-never *cd-next-sector* first)
+    (dotimes (i 4)
+      (setq *cd-npend* 0 *now* (+ *cd-next-sector* 100))
+      (cdrom-event))
+    (say-hex "a read, four sectors each seen 100 cycles late: the fifth's cycle from the first's, four periods"
+             (list (- *cd-next-sector* first) (* 4 (cd-read-period 2))))
+    (setq *now* now *cd-next-sector* ev-never)
+    (sched-cancel ev-cdrom))
   (setq *cd-mode* 0 *cd-state* 0 *cd-npend* 0 *cd-if* 0)
   ;; ---- a read without a new Setloc ([PSXSPX] "Seek Commands"): paused, it starts again at the sector it delivered
   ;; last; with a Setloc it seeks there; reading, it goes on; after SeekL it starts at the seek's sector
@@ -477,6 +488,17 @@
   (say-hex "read out, then DPCR written: MADR, words waiting, output words, DREQ0 (status bit 28)"
            (list (mips-bus-read32 #x1F801080) *mdec-need* *mdec-out-n* (bit-at (mips-bus-read32 #x1F801824) 28)))
   (mips-bus-write32 #x1F801088 0)
+  ;; DMA1 takes the decoder's time: 512 cycles for each block of 8 x 8, whatever a pixel's size
+  (mips-bus-write32 #x1F8010F0 (logior (mips-bus-read32 #x1F8010F0) #x80))
+  (say-hex "DMA1's cycles for a block at 4 and at 8 bits, for a macroblock at 24 and at 15"
+           (loop for (command blocks words) in '((#x20000001 1 8) (#x28000001 1 16) (#x30000006 6 192) (#x38000006 6 128))
+                 collect (progn
+                           (mips-bus-write32 #x1F801820 command)
+                           (dotimes (i blocks) (mips-bus-write32 #x1F801820 #xFE000000))
+                           (mips-bus-write32 #x1F801090 #x80030000)
+                           (mips-bus-write32 #x1F801094 (logior #x10000 words))
+                           (mips-bus-write32 #x1F801098 #x01000200)
+                           (let ((c (- (aref *dma-done-at* 1) *now*))) (advance c) c))))
   ;; a decode past the out FIFO's end says what it dropped: 192 words of one macroblock, 72 of them taken
   (setq *mdec-out-n* (- 131072 72) *mdec-out-pos* 0)
   (mips-bus-write32 #x1F801820 #x30000006)
@@ -529,7 +551,7 @@
     (say-hex "42h in analog mode: 73h 5Ah switches, sticks" (transfer '(1 #x42 0 0 0 0 0 0 0))))
   (say-hex "SIO IRQ7 raised by the acknowledgements, SR.9" (list (bit-at *i-stat* 7) (bit-at (mips-bus-read16 #x1F801044) 9)))
 ;; ---- a memory card in slot 1 (blank): read frame 0 ("MC"), write frame 5, read it back
-  (card-open 0)
+  (card-insert 0)
   (flet ((xfer (bytes)
            (let ((out nil))
              (bus-store16 #x1F80104A 0)            ; deselected: a new sequence

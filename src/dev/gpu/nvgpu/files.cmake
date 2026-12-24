@@ -47,16 +47,19 @@ foreach(m ${xspe_nvgpu_models})
         ${CMAKE_CURRENT_LIST_DIR}/format.lisp
         ${CMAKE_CURRENT_LIST_DIR}/puller.lisp
         ${CMAKE_CURRENT_LIST_DIR}/regs.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/mxcls.lisp
         ${CMAKE_CURRENT_LIST_DIR}/defmx.lisp
         ${CMAKE_CURRENT_LIST_DIR}/gen/${xspe_nvgpu_methods}.lisp
         ${CMAKE_CURRENT_LIST_DIR}/gen/${xspe_nvgpu_qmd}.lisp
         ${CMAKE_CURRENT_LIST_DIR}/gen/tex.lisp
         ${CMAKE_CURRENT_LIST_DIR}/gen/sph.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/fmtname.lisp
         ${CMAKE_CURRENT_LIST_DIR}/fmtgfx.lisp
         ${CMAKE_CURRENT_LIST_DIR}/upload.lisp
         ${CMAKE_CURRENT_LIST_DIR}/m3d.lisp
         ${CMAKE_CURRENT_LIST_DIR}/macro-${xspe_nvgpu_macro}.lisp
         ${CMAKE_CURRENT_LIST_DIR}/cbuf.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/state3d.lisp
         ${CMAKE_CURRENT_LIST_DIR}/draw.lisp
         ${CMAKE_CURRENT_LIST_DIR}/report.lisp
         ${CMAKE_CURRENT_LIST_DIR}/tic.lisp

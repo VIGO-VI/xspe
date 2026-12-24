@@ -318,6 +318,9 @@
 (defun rsx-lv2-on-flip (at buffer-id)
   "record a completed flip in RsxDriverInfo and notify the LV2 RSX event queue"
   (declare (type (unsigned-byte 64) at) (type (unsigned-byte 32) buffer-id))
+  (when (and (= (rsx-flips *gcm-rsx*) 3) (< (rsx-display-waits *gcm-rsx*) 2))
+    (lib:say 0 "rsx: three flips, and the display is dark: a PS3 shows none before the second flip whose commands wait for"
+             " the display (label 30h of the device area, 56616661h, given 0 and waited for as 1)"))
   (when (< *rsx-ctx-eq-slot* obj-max)
     (let ((head (+ lv2-rsx-driver-info #x10B8 #x40)))
       (mem-write 64 head at)
@@ -377,8 +380,16 @@
    the GCM functions that wait for the RSX call it themselves."
   (if (= *gcm-control* 0)
       +rsx-idle+
-      (let ((flips (rsx-flips *gcm-rsx*)))
+      (let ((flips (rsx-flips *gcm-rsx*)) (before (rsx-status *gcm-rsx*)))
         (rsx-run *gcm-rsx* gcm-service-budget)
+        (when (and (= (rsx-status *gcm-rsx*) +rsx-error+) (/= before +rsx-error+))
+          (lib:say 0 "rsx: the command at GET cannot run, and nothing after it does: no such command, a GET that is not "
+                   "mapped, or a label whose memory was never named (method 0060h or 01A4h names it). A console may hang here")
+          (gcm-report))
+        (unless (or (= *rsx-lost-object* 0) (= *rsx-lost-object* #xFFFFFFFF))
+          (lib:say 0 "rsx: a label in memory that is not described: DMA object " (hex *rsx-lost-object* 8) ", offset "
+                   (hex *rsx-lost-offset* 8) " (said once). Nothing is written there, and no wait for one waits")
+          (setq *rsx-lost-object* #xFFFFFFFF))
         ;; a flip of the FIFO after an immediate one that still waits takes its place, as after another of the FIFO's
         (unless (= flips (rsx-flips *gcm-rsx*)) (setq *gcm-imm-flip-pending* 0))
         ;; a flip done at once; one that waits for the vblank is done there (gcm-vblank)
@@ -842,15 +853,22 @@
   (unless (= (rsx-flips *gcm-rsx*) *time-flips*)
     (time-flip-line *gcm-rsx* (sched-usec) (clock-now))))
 
+(defun gcm-set-display-buffer (id offset pitch width height)
+  "register RSX display buffer ID (0..7); the table of cellGcmGetDisplayInfo is cellGcmSetDisplayBuffer's to write"
+  (declare (type u8 id) (type u32 offset pitch width height))
+  (let ((r *gcm-rsx*))
+    (setf (aref (rsx-display-offset r) id) offset (aref (rsx-display-pitch r) id) pitch
+          (aref (rsx-display-width r) id) width (aref (rsx-display-height r) id) height)
+    (when (> (+ id 1) (rsx-display-count r)) (setf (rsx-display-count r) (+ id 1))))
+  nil)
+
 (defhle "cellGcmSys" "cellGcmSetDisplayBuffer"
     ((id u8) (offset u32) (pitch u32) (width u32) (height u32))
   (gcm-trace "cellGcmSetDisplayBuffer" id offset pitch width height)
   (if (> id 7)
       cell_gcm_error_failure
-      (let ((r *gcm-rsx*) (info (+ *gcm-display-info* (* id (guest-sizeof cell-gcm-display-info)))))
-        (setf (aref (rsx-display-offset r) id) offset (aref (rsx-display-pitch r) id) pitch
-              (aref (rsx-display-width r) id) width (aref (rsx-display-height r) id) height)
-        (when (> (+ id 1) (rsx-display-count r)) (setf (rsx-display-count r) (+ id 1)))
+      (let ((info (+ *gcm-display-info* (* id (guest-sizeof cell-gcm-display-info)))))
+        (gcm-set-display-buffer id offset pitch width height)
         (unless (= *gcm-display-info* 0)
           (guest-set cell-gcm-display-info offset info offset)
           (guest-set cell-gcm-display-info pitch info pitch)
@@ -1337,8 +1355,8 @@
 (deflv2 667 "sys_rsx_device_close" ()
   cell_ok)
 
-(deflv2 668 "sys_rsx_memory_allocate"
-    ((mem-handle u32) (mem-addr u32) (size u64) (flags u64) (a5 u64) (a6 u64) (a7 u64))
+(deflv2 "sys_rsx_memory_allocate"
+    ; mem-handle mem-addr size flags a5 a6 a7
   (cond ((or (= mem-handle 0) (= mem-addr 0)) cell_efault)
         ((or (= size 0) (/= (logand size #xFFFFF) 0) (> size #x10000000)) -17)
         (t (setq *rsx-local-alloc-size* (ldb (byte 32 0) size)
@@ -1354,8 +1372,8 @@
         (t (setq *rsx-mem-handle* 0)
            cell_ok)))
 
-(deflv2 670 "sys_rsx_context_allocate"
-    ((context-id u32) (lpar-dma-control u32) (lpar-driver-info u32) (lpar-reports u32) (mem-ctx u64) (system-mode u64))
+(deflv2 "sys_rsx_context_allocate"
+    ; context-id lpar-dma-control lpar-driver-info lpar-reports mem-ctx system-mode
   (cond ((or (= context-id 0) (= lpar-dma-control 0) (= lpar-driver-info 0) (= lpar-reports 0)) cell_efault)
         ((= *rsx-mem-handle* 0) cell_einval)
         (t
@@ -1408,18 +1426,20 @@
                    (rsx-driver-info r) lv2-rsx-driver-info
                    (rsx-element-base r) lv2-rsx-elements
                    (rsx-device-base r) rsx-lv2-dev-addr
-                   (rsx-flip-status r) cell_gcm_display_flip_status_done)
+                   (rsx-flip-status r) cell_gcm_display_flip_status_done
+                   (rsx-display-waits r) 0)
              (when (logtest system-mode #x10)
                (setq *gcm-fifo-local* 1)
-               (setf (rsx-fifo-local r) 1 (rsx-io-mapped r) 1))
-             (gcm-initial-registers))
+               (setf (rsx-fifo-local r) 1 (rsx-io-mapped r) 1)))
+           ;; the registers are bare: what a program finds after cellGcmInit is the work of libgcm's own first commands
+           ;; (GCM-INITIAL-REGISTERS); one that opens the RSX without it names the labels' memory itself
            (mem-write 32 context-id rsx-lv2-ctx-id)
            (mem-write 64 lpar-dma-control rsx-lv2-dma-control)
            (mem-write 64 lpar-driver-info lv2-rsx-driver-info)
            (mem-write 64 lpar-reports lv2-rsx-reports)
            cell_ok))))
 
-(deflv2 671 "sys_rsx_context_free" ((context-id u32))
+(deflv2 "sys_rsx_context_free"
   (cond ((or (= *rsx-ctx-id* 0) (/= context-id *rsx-ctx-id*)) cell_einval)
         (t (when (< *rsx-ctx-eq-slot* obj-max)
              (let ((s *rsx-ctx-eq-slot*))
@@ -1432,7 +1452,7 @@
            (setq *rsx-ctx-id* 0 *rsx-ctx-eq-slot* obj-max *gcm-control* 0)
            cell_ok)))
 
-(deflv2 672 "sys_rsx_context_iomap" ((context-id u32) (io u64) (ea u64) (size u64) (flags u64))
+(deflv2 "sys_rsx_context_iomap" ; context-id io ea size flags
   (let ((max-io (ash (gcm-io-pages) 20)))
     (declare (type (unsigned-byte 64) max-io))
     (cond ((or (= *rsx-ctx-id* 0) (/= context-id *rsx-ctx-id*)) cell_einval)
@@ -1451,8 +1471,8 @@
           (t (gcm-unmap (ldb (byte 32 0) io) (ldb (byte 32 0) size))
              cell_ok))))
 
-(deflv2 674 "sys_rsx_context_attribute"
-    ((context-id u32) (package-id u32) (a3 u64) (a4 u64) (a5 u64) (a6 u64))
+(deflv2 "sys_rsx_context_attribute"
+    ; context-id package-id a3 a4 a5 a6
   (when (or (= *rsx-ctx-id* 0) (/= context-id *rsx-ctx-id*))
     (return-from hle cell_einval))
   (case package-id
@@ -1498,17 +1518,12 @@
        (rsx-lv2-send-event (ash rsx-event-queue-base h))
        cell_ok))
     (#x104           ; DISPLAY_BUFFER: a3 = id, a4 = (width<<32)|height, a5 = (pitch<<32)|offset
-     (let ((id (logand a3 #xFF)) (r *gcm-rsx*))
+     (let ((id (logand a3 #xFF)))
        (if (> id 7)
            -17
-           (let ((w (ldb (byte 32 32) a4)) (h (ldb (byte 32 0) a4))
-                 (pitch (ldb (byte 32 32) a5)) (off (ldb (byte 32 0) a5)))
-             (setf (aref (rsx-display-offset r) id) off
-                   (aref (rsx-display-pitch r) id) pitch
-                   (aref (rsx-display-width r) id) w
-                   (aref (rsx-display-height r) id) h)
-             (when (> (+ id 1) (rsx-display-count r))
-               (setf (rsx-display-count r) (+ id 1)))
+           (progn
+             (gcm-set-display-buffer id (ldb (byte 32 0) a5) (ldb (byte 32 32) a5)
+                                     (ldb (byte 32 32) a4) (ldb (byte 32 0) a4))
              cell_ok))))
     (#x105 cell_ok)  ; DISPLAY_BUFFER_RESET
     (#x106 cell_ok)  ; perfmon
@@ -1527,11 +1542,12 @@
     ((#x10B #x10C #x10D #x300 #x301 #x302 #x600 #x601 #x602 #x603) cell_ok)
     (otherwise cell_einval)))
 
-(deflv2 675 "sys_rsx_device_map" ((dev-addr u32) (a2 u32) (dev-id u32))
+(deflv2 "sys_rsx_device_map" ; dev-addr a2 dev-id
   (cond ((= dev-addr 0) cell_efault)
         (t (setq *rsx-dev-mapped* 1)
            (guest-fill rsx-lv2-dev-addr #x1000 0)
            (setf (rsx-device-base *gcm-rsx*) rsx-lv2-dev-addr)
+           (mem-write 32 (+ rsx-lv2-dev-addr rsx-display-label) 1)
            (mem-write 64 dev-addr rsx-lv2-dev-addr)
            cell_ok)))
 
@@ -1539,5 +1555,9 @@
   (setq *rsx-dev-mapped* 0)
   cell_ok)
 
-(deflv2 677 "sys_rsx_attribute" ((pkg-id u32) (a2 u32) (a3 u32) (a4 u32) (a5 u32))
+(deflv2 "sys_rsx_attribute" ; pkg-id a2 a3 a4 a5
+  (case pkg-id
+    ((#x002 #x202) nil)                 ; cellGcmSetFlipMode's two for a head
+    (t (lib:say 1 "sys_rsx_attribute: package " (hex pkg-id 3) " (" (hex a2 8) " " (hex a3 8) " " (hex a4 8) " " (hex a5 8)
+            ") is answered and not done")))
   cell_ok)

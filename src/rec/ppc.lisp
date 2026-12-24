@@ -108,6 +108,9 @@
              `(or (/= ,(rec-hw "*HW-MMIO-WRITTEN*") 0)
                   (/= ,(rec-hw "*HW-CODE-DIRTY*") 0))
              t))
+        ;; the PS3's HLE and MLE: icbi on a line that blocks hold leaves its block, and they are dropped before
+        ;; the next run
+        ((eq fn (insn-fn (find-insn 'ppu 'isa.ppc::icbi))) '(/= (isa.ppc::ppu-code-gone cpu) 0))
         (t nil)))
 
 (defmacro rec-code-read (addr)
@@ -423,7 +426,7 @@
          ,@(when gone
              `((defun ,gone (a size)
                  (declare (type (unsigned-byte 64) a size) (ignorable a size))
-                 (setq *rec-stale* 1)
+                 (rec-code-gone)
                  nil)))))))
 
 ;; the GameCube's runner (above), expanded at the end of the host's glue, where its blocks' table and run are
@@ -788,6 +791,26 @@
                             (aref *rec-hw-r-ctx* k) (rec-hw-alloc-ctx)))
                     (aref *rec-hw-r-ctx* k))))))
 
+           (defun rec-hw-page-forget (s)
+             "take slot S out of the list of its block's page, before that block is dropped alone: another page's block
+              may take the slot (rec-slot), and one word chains it"
+             (declare (type u32 s))
+             (let* ((pg (wrap 32 (ash (logand (aref *rec-hw-pa* s) #xFFFFFFFF) -12)))
+                    (at (aref *rec-hw-pg-head* pg)) (next (aref *rec-hw-pg-next* s)))
+               (declare (type u32 pg at next))
+               (if (= at (+ s 1))
+                   (setf (aref *rec-hw-pg-head* pg) next)
+                   (loop
+                     (when (= at 0) (return))
+                     (let ((after (aref *rec-hw-pg-next* (- at 1))))
+                       (declare (type u32 after))
+                       (when (= after (+ s 1))
+                         (setf (aref *rec-hw-pg-next* (- at 1)) next)
+                         (return))
+                       (setq at after)))))
+             (setf (aref *rec-hw-pg-next* s) 0)
+             nil)
+
            (defun rec-hw-drain-dirty ()
              "drop and unlink all queued dirty 4 KiB code pages (caller holds world stopped + rec-lock)"
              (unless (= ,(h "*HW-CODE-DIRTY*") 0)
@@ -869,6 +892,10 @@
                       (host-rec-unlock)
                       (rec-stop-world)
                       (rec-lock)
+                      ;; the lock was let go: the slot is asked again
+                      (let ((old (rec-slot key)))
+                        (declare (type u32 old))
+                        (when (= (host-rec-tag *rec-tag* old) tag) (rec-hw-page-forget old)))
                       (rec-drop key)
                       (rec-unlink-dropped)
                       (host-rec-unlock)
@@ -1011,6 +1038,18 @@
                (host-write-udec (+ (aref ,(h "*HW-FLUSH-WAITS*") 0) (aref ,(h "*HW-FLUSH-WAITS*") 1)))
                (host-newline))
              nil))))))
+
+;; a program that writes its own code says so by icbi, a line at a time (branch.lisp, CODE-LINE-GONE)
+(defmacro define-ppc-icache ()
+  ;; a machine with its bus under the fetches watches the stores to its code itself: its icbi calls nothing
+  (unless (or (rec-gc "CPU-BLOCK") (rec-hw "HW-CPU-BLOCK"))
+    `(progn
+       (define-rec-lines-gone ,(model-prop (isa-model 'ppu) :cache-line) 4)
+       (defun isa.ppc::code-line-gone (ea)
+         (declare (type (unsigned-byte 64) ea))
+         (unless (= *rec-enabled* 0) (rec-code-line-gone ea))
+         (if (= *rec-stale* 0) 0 1)))))
+(define-ppc-icache)
 
 (define-gc-block)
 

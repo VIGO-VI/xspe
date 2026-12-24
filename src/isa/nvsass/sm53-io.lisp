@@ -128,18 +128,18 @@
 ;;; ---- S2R ([SCARLETNX] execute_S2R) ---------------------------------------------
 ;; the lane's number and its masks from the lane; the others from SV
 (defsm53 s2r (:doc "S2R: a system register")
-  (if (= sr #xff)
-      (set-reg gpr rd 0)
-      (let ((lane (sm53-lane cpu)))
-        (set-reg gpr rd
-                 (case sr
-                   (#x00 lane)
-                   (#x38 (ash 1 lane))
-                   (#x39 (- (ash 1 lane) 1))
-                   (#x3a (wrap 32 (- (ash 2 lane) 1)))
-                   (#x3b (wrap 32 (lognot (- (ash 2 lane) 1))))
-                   (#x3c (wrap 32 (lognot (- (ash 1 lane) 1))))
-                   (t (aref (sm53-sv cpu) sr)))))))
+  (cond ((= sr #xff) (set-reg gpr rd 0))
+        ((= sr #x12) (set-reg gpr rd (ain-word #x3f8)))
+        (t (let ((lane (sm53-lane cpu)))
+             (set-reg gpr rd
+                      (case sr
+                        (#x00 lane)
+                        (#x38 (ash 1 lane))
+                        (#x39 (- (ash 1 lane) 1))
+                        (#x3a (wrap 32 (- (ash 2 lane) 1)))
+                        (#x3b (wrap 32 (lognot (- (ash 2 lane) 1))))
+                        (#x3c (wrap 32 (lognot (- (ash 1 lane) 1))))
+                        (t (aref (sm53-sv cpu) sr))))))))
 
 ;;; ---- PIXLD ([SCARLETNX] execute_PIXLD) -----------------------------------------
 (defsm53 pixld (:doc "PIXLD: a pixel value")
@@ -171,24 +171,40 @@
 ;; its own ([SCARLETNX] sm53_thread.sail); the warp step gives the others'
 ;; (*SM53-SHFL-RA*, exec.lisp). SHFL.BFLY across a warp: a GTX 1050 (nvrm_sm61_hw)
 (defsm53 shfl (:doc "SHFL: warp lane shuffle")
-  (let* ((index (if (= b28 1) (bit-field rb 0 5) (reg gpr rb)))
-         (mask (if (= b29 1) f34w13 (reg gpr (bit-field f34w13 5 8))))
-         (lane (sm53-lane cpu))
-         (seg (logand (ash mask -8) #x1F))
-         (min-lane (logand lane seg))
-         (max-lane (logior min-lane (logand mask (logxor seg #x1F))))
-         (src (case f30w2
-                (0 (logior min-lane (logand index (logxor seg #x1F))))
-                (1 (wrap 32 (- lane index)))
-                (2 (wrap 32 (+ lane index)))
-                (t (logxor lane index))))
-         (valid (if (= f30w2 1)
-                    (if (>= (- lane min-lane) index) 1 0)
-                    (if (<= src max-lane) 1 0))))
-    (set-pred f48w3 valid)
-    (set-reg gpr rd (if (and (= valid 1) (= (bit-at *sm53-shfl-lanes* (logand src #x1F)) 1))
-                        (aref *sm53-shfl-ra* (logand src #x1F))
-                        (reg gpr ra)))))
+  (if (and (= b28 1) (= b29 1) (= (logand (ash f34w13 -8) #x1F) #x1C) (= (logand f34w13 3) 3)
+           (or (= f30w2 0) (and (= f30w2 3) (<= (bit-field rb 0 5) 3))))
+      (progn
+        (set-pred f48w3 1)
+        (set-reg gpr rd
+                 (if (= f30w2 0)
+                     (case (bit-field rb 0 2)
+                       (0 (shade-quad-bcast (reg gpr ra) 0))
+                       (1 (shade-quad-bcast (reg gpr ra) 1))
+                       (2 (shade-quad-bcast (reg gpr ra) 2))
+                       (t (shade-quad-bcast (reg gpr ra) 3)))
+                     (case (bit-field rb 0 5)
+                       (1 (shade-quad-swap (reg gpr ra) 0))
+                       (2 (shade-quad-swap (reg gpr ra) 1))
+                       (3 (shade-quad-swap (reg gpr ra) 2))
+                       (t (reg gpr ra))))))
+      (let* ((index (if (= b28 1) (bit-field rb 0 5) (reg gpr (logand rb 255))))
+             (mask (if (= b29 1) f34w13 (reg gpr (bit-field f34w13 5 8))))
+             (lane (sm53-lane cpu))
+             (seg (logand (ash mask -8) #x1F))
+             (min-lane (logand lane seg))
+             (max-lane (logior min-lane (logand mask (logxor seg #x1F))))
+             (src (case f30w2
+                    (0 (logior min-lane (logand index (logxor seg #x1F))))
+                    (1 (wrap 32 (- lane index)))
+                    (2 (wrap 32 (+ lane index)))
+                    (t (logxor lane index))))
+             (valid (if (= f30w2 1)
+                        (if (>= (- lane min-lane) index) 1 0)
+                        (if (<= src max-lane) 1 0))))
+        (set-pred f48w3 valid)
+        (set-reg gpr rd (if (and (= valid 1) (= (bit-at *sm53-shfl-lanes* (logand src #x1F)) 1))
+                            (aref *sm53-shfl-ra* (logand src #x1F))
+                            (reg gpr ra))))))
 
 ;; BAR: barrier across the warp or workgroup ([SCARLETNX] forms.c accepts only
 ;; BAR.SYNC 0 for the whole workgroup: mode & #x9B = #x80, barrier 0 imm or RZ,

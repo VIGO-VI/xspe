@@ -5,6 +5,9 @@
 # installed: the window, input, audio). The target is named after the C
 # prefix (XSPE_PREFIX, default kit); the binary is XSPE_KIT_NAME below.
 include(${PROJECT_SOURCE_DIR}/src/files.cmake)
+# the kit's plans taken from a set that another machine searched, each proved here (XSPE_PLAN_SET): after the files above,
+# which give the mode (cmake/switch.cmake), a part of a set's name
+include(${CMAKE_CURRENT_LIST_DIR}/planset.cmake)
 include(${PROJECT_SOURCE_DIR}/cmake/adlerhw.cmake)
 include(${PROJECT_SOURCE_DIR}/cmake/decomphw.cmake)
 include(${PROJECT_SOURCE_DIR}/cmake/aesctr.cmake)
@@ -169,6 +172,7 @@ if(XSPE_PLATFORM STREQUAL "dos" AND XSPE_WITH_EXPLORE)
 endif()
 # No driver behind the presenter's API: a layer in Lisp answers its host functions (src/hostisa/gpu/none.lisp, the last
 # of the kit's description), in the place of the API's resolute
+set(xspe_host_layers)
 set(xspe_gpu_none OFF)
 if((XSPE_GPU STREQUAL "mtl" AND NOT XSPE_WITH_METAL)
         OR (xspe_gpu_resolutes MATCHES "^vulkan" AND NOT XSPE_WITH_VULKAN))
@@ -260,7 +264,7 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
             SCRIPT "${PROJECT_SOURCE_DIR}/cmake/grvadreno.lisp"
             RELOAD ${PROJECT_SOURCE_DIR}/src/core/fmodelunsafe.lisp
             LOAD ${kit_adreno_files} ${XSPE_ISEL_CORE} ${PROJECT_SOURCE_DIR}/src/isel/ir3forms.lisp
-                 ${PROJECT_SOURCE_DIR}/src/isel/ir3.lisp ${XSPE_ISEL_GRV}
+                 ${XSPE_ISEL_GRV} ${PROJECT_SOURCE_DIR}/src/isel/ir3.lisp
                  ${PROJECT_SOURCE_DIR}/src/isel/grvrules.lisp)
         list(FIND kit_lisp ${PROJECT_SOURCE_DIR}/src/isel/grvadreno.lisp at)
         if(at LESS 0)
@@ -298,6 +302,42 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
         math(EXPR at "${at} + 1")
         list(INSERT kit_lisp ${at} ${XSPE_GRVSPV_PLANS})
     endif()
+    # the nodes of the machine's pixels, written out once a build (cmake/pixelnodes.lisp), and the pictures that the GPU
+    # makes of them, before the machine's own entry; a host with no compute rasterizer shows the processor's
+    if(XSPE_MACHINE_PIXELS)
+        set(kit_pixels ${PROJECT_SOURCE_DIR}/src/present/nopixelpicture.lisp)
+        set(kit_pixel_rules)
+        if(XSPE_GPU_HAS_RASTER)
+            set(kit_pixels ${XSPE_CORE_GRVPIXEL} ${PROJECT_SOURCE_DIR}/src/present/pixelpicture.lisp)
+            set(kit_pixel_rules ${XSPE_MACHINE_PIXELS})
+        endif()
+        foreach(p ${kit_pixel_rules})
+            string(REPLACE ":" ";" p "${p}")
+            list(GET p 0 isa)
+            list(GET p 1 rules)
+            string(TOUPPER ${isa} ISA)
+            set(kit_pixel_nodes ${XSPE_GEN_DIR}/${isa}-${rules}-nodes.lisp)
+            xspe_bulk_append_section(kit_bulk_manifest_exact kit_bulk_outs kit_bulk_deps "${kit_pixel_nodes}"
+                FORM "(dump-pixel-nodes 'core::${isa}-${rules}-nodes 'isa.${isa}::${rules})"
+                LOAD ${XSPE_${ISA}} ${XSPE_ISEL_CORE} ${XSPE_ISEL_GRV} ${XSPE_PIXEL_SEARCH})
+            list(APPEND kit_pixels ${kit_pixel_nodes})
+        endforeach()
+        list(APPEND kit_lisp ${kit_pixels})
+    endif()
+    # the machine's loops over lines of pixels, written out once a build (cmake/pixelloops.lisp), before its own entry
+    foreach(p ${XSPE_MACHINE_LOOPS})
+        string(REPLACE ":" ";" p "${p}")
+        list(GET p 0 isa)
+        list(GET p 1 name)
+        list(GET p 2 file)
+        string(TOUPPER ${isa} ISA)
+        set(kit_loops ${XSPE_GEN_DIR}/${name}.lisp)
+        xspe_bulk_append_section(kit_bulk_manifest_exact kit_bulk_outs kit_bulk_deps "${kit_loops}"
+            FORM "(dump-pixel-loops 'isa.${isa}::${name})"
+            LOAD ${XSPE_${ISA}} ${XSPE_ISEL_CORE} ${XSPE_ISEL_GRV} ${XSPE_PIXEL_SEARCH} ${XSPE_PIXEL_LOOPS}
+                 ${PROJECT_SOURCE_DIR}/cmake/pixelloops.lisp ${PROJECT_SOURCE_DIR}/${file})
+        list(APPEND kit_lisp ${kit_loops})
+    endforeach()
     # grv's plans on DXIL (src/isel/grvrules.lisp, cmake/grvdxil.lisp), when grvdxil.lisp is in the kit
     list(FIND kit_lisp ${PROJECT_SOURCE_DIR}/src/isel/grvdxil.lisp at)
     if(at GREATER_EQUAL 0)
@@ -308,6 +348,17 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
                  ${PROJECT_SOURCE_DIR}/src/isel/grvrules.lisp ${PROJECT_SOURCE_DIR}/src/isel/grvdxil.lisp)
         math(EXPR at "${at} + 1")
         list(INSERT kit_lisp ${at} ${kit_grvdxilplans})
+    endif()
+    # grv's plans on AIR (src/isel/grvrules.lisp, cmake/grvair.lisp), when grvair.lisp is in the kit
+    list(FIND kit_lisp ${PROJECT_SOURCE_DIR}/src/isel/grvair.lisp at)
+    if(at GREATER_EQUAL 0)
+        set(kit_grvairplans ${XSPE_GEN_DIR}/grvairpl.lisp)
+        xspe_bulk_append_section(kit_bulk_manifest_exact kit_bulk_outs kit_bulk_deps "${kit_grvairplans}"
+            SCRIPT "${PROJECT_SOURCE_DIR}/cmake/grvair.lisp"
+            LOAD ${XSPE_AIR} ${XSPE_ISEL_CORE} ${XSPE_ISEL_AIR} ${XSPE_ISEL_GRV}
+                 ${PROJECT_SOURCE_DIR}/src/isel/grvrules.lisp ${PROJECT_SOURCE_DIR}/src/isel/grvair.lisp)
+        math(EXPR at "${at} + 1")
+        list(INSERT kit_lisp ${at} ${kit_grvairplans})
     endif()
     # host native AES-CTR kernels (src/core/crypto/plan.lisp, cmake/aesctr.lisp), loaded right before
     # src/core/crypto/aes-modes.lisp so its DEFVARs keep the pre-generated kernel tables
@@ -428,11 +479,11 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
         endif()
         list(REMOVE_DUPLICATES kit_bulk_deps)
         add_custom_command(OUTPUT ${kit_bulk_outs}
-            COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_rsp}
+            COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_plan_rsp}
                 "-DBASE=${kit_bulk_base}" -DBULK=${kit_bulk_manifest}
                 -DWORKERS=${XSPE_CTIL_WORKERS} ${xspe_isplans_cache}
                 -P ${PROJECT_SOURCE_DIR}/cmake/isplans.cmake
-            DEPENDS ctil ${kit_bulk_base} ${kit_bulk_deps} ${xspe_ctil_rsp} ${kit_bulk_manifest}
+            DEPENDS ctil ${kit_bulk_base} ${kit_bulk_deps} ${xspe_ctil_plan_rsp} ${kit_bulk_manifest}
                 ${PROJECT_SOURCE_DIR}/cmake/isplans.cmake ${PROJECT_SOURCE_DIR}/tools/ctil/lisp/prelude.lisp
             COMMENT "isel: bulk plans for ${XSPE_MACHINE_PATH} (${XSPE_HOST})"
             JOB_POOL isel_plan
@@ -448,9 +499,27 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
     else()
         set(xspe_gpu_limits_target vk_limits)
     endif()
-    if(xspe_gpu_none)
-        list(APPEND kit_lisp ${PROJECT_SOURCE_DIR}/src/hostisa/body.lisp ${PROJECT_SOURCE_DIR}/src/hostisa/gpu/none.lisp)
+    # Host body layers (src/hostisa/body.lisp): declare shared C/Lisp state via DEFINE-HOST-VAR and fold
+    # platform/GPU constants and no-ops directly into the lowered kit.
+    list(APPEND xspe_host_layers ${PROJECT_SOURCE_DIR}/src/hostisa/body.lisp)
+    if(XSPE_PLATFORM STREQUAL "dos")
+        list(APPEND xspe_host_layers ${PROJECT_SOURCE_DIR}/src/hostisa/platform/dosbody.lisp)
+    elseif(XSPE_PLATFORM STREQUAL "lv2")
+        list(APPEND xspe_host_layers ${PROJECT_SOURCE_DIR}/src/hostisa/platform/lv2body.lisp)
+    elseif(XSPE_ON_WINDOWS)
+        list(APPEND xspe_host_layers ${PROJECT_SOURCE_DIR}/src/hostisa/platform/winbody.lisp)
+    else()
+        list(APPEND xspe_host_layers ${PROJECT_SOURCE_DIR}/src/hostisa/platform/unixbody.lisp)
     endif()
+    if(xspe_gpu_none)
+        list(APPEND xspe_host_layers ${PROJECT_SOURCE_DIR}/src/hostisa/gpu/none.lisp)
+    elseif(XSPE_GPU STREQUAL "dx12")
+        list(APPEND xspe_host_layers ${PROJECT_SOURCE_DIR}/src/hostisa/gpu/dx12body.lisp)
+    elseif(NOT XSPE_GPU MATCHES "^(voodoo|sgx|i915|sw|amdgpu|adreno|pica|dx8|mtl|d3dkmt_nv|nvrm)$")
+        list(APPEND xspe_host_layers ${PROJECT_SOURCE_DIR}/src/hostisa/gpu/vkbody.lisp)
+    endif()
+    list(APPEND kit_lisp ${xspe_host_layers})   # last of the description (docs/ctil.md)
+    list(REMOVE_DUPLICATES kit_lisp)
     set(kit_rsp ${XSPE_GEN_DIR}/kit.rsp)
     include(${PROJECT_SOURCE_DIR}/cmake/rsp.cmake)
     xspe_write_rsp(${kit_rsp} ${kit_lisp} ${XSPE_MAIN})
@@ -556,13 +625,14 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
         list(APPEND kit_thinlto_link_opts "-Wl,--thinlto-jobs=${_xspe_lto_jobs}")
         message(STATUS "Kit ThinLTO: ${kit_parts_n} parts, --thinlto-jobs=${_xspe_lto_jobs} (${XSPE_KIT_LLD}, host RAM ${_xspe_ram_mb} MiB)")
     endif()
-    add_custom_command(OUTPUT ${kit_c}
-        COMMAND $<TARGET_FILE:ctil> @${xspe_ctilw_rsp} --emit ${kit_c} ${xspe_ctil_cache_args} -R ${xspe_resolutes}
-            --prefix ${XSPE_PREFIX} @${kit_rsp}
-        DEPENDS ctil ${xspe_gpu_limits_target} ${xspe_ctilw_rsp} ${kit_rsp} ${kit_lisp} ${XSPE_MAIN} ${PROJECT_SOURCE_DIR}/tools/ctil/lisp/prelude.lisp
-        COMMENT "ctil: the ${XSPE_MACHINE_PATH} machine to C"
-        VERBATIM)
+    set(kit_host_h ${CMAKE_BINARY_DIR}/${XSPE_PREFIX}_host.h)
     if(kit_parts_n GREATER 1)
+        add_custom_command(OUTPUT ${kit_c}
+            COMMAND $<TARGET_FILE:ctil> @${xspe_ctilw_rsp} --emit ${kit_c} ${xspe_ctil_cache_args} -R ${xspe_resolutes}
+                --prefix ${XSPE_PREFIX} @${kit_rsp}
+            DEPENDS ctil ${xspe_gpu_limits_target} ${xspe_ctilw_rsp} ${kit_rsp} ${kit_lisp} ${XSPE_MAIN} ${PROJECT_SOURCE_DIR}/tools/ctil/lisp/prelude.lisp
+            COMMENT "ctil: the ${XSPE_MACHINE_PATH} machine to C"
+            VERBATIM)
         set(kit_shared_h ${CMAKE_BINARY_DIR}/${XSPE_PREFIX}_shared.h)
         set(kit_c_srcs)
         math(EXPR kit_parts_last "${kit_parts_n} - 1")
@@ -570,20 +640,26 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
             list(APPEND kit_c_srcs ${CMAKE_BINARY_DIR}/${XSPE_PREFIX}_p${_kp}.c)
         endforeach()
         list(GET kit_c_srcs 0 kit_part0)
-        add_custom_command(OUTPUT ${kit_c_srcs} ${kit_shared_h}
+        add_custom_command(OUTPUT ${kit_c_srcs} ${kit_shared_h} ${kit_host_h}
             COMMAND $<TARGET_FILE:ctil> @${xspe_ctilw_rsp} --emit ${kit_part0} --emit-parts ${kit_parts_n}
-                ${xspe_ctil_cache_args} -R ${xspe_resolutes} --prefix ${XSPE_PREFIX} @${kit_rsp}
+                --emit-host-h ${kit_host_h} ${xspe_ctil_cache_args} -R ${xspe_resolutes} --prefix ${XSPE_PREFIX} @${kit_rsp}
             DEPENDS ctil ${xspe_gpu_limits_target} ${xspe_ctilw_rsp} ${kit_rsp} ${kit_lisp} ${XSPE_MAIN} ${PROJECT_SOURCE_DIR}/tools/ctil/lisp/prelude.lisp
             COMMENT "ctil: the ${XSPE_MACHINE_PATH} machine to C (${kit_parts_n} parts)"
             VERBATIM)
     else()
+        add_custom_command(OUTPUT ${kit_c} ${kit_host_h}
+            COMMAND $<TARGET_FILE:ctil> @${xspe_ctilw_rsp} --emit ${kit_c} --emit-host-h ${kit_host_h}
+                ${xspe_ctil_cache_args} -R ${xspe_resolutes} --prefix ${XSPE_PREFIX} @${kit_rsp}
+            DEPENDS ctil ${xspe_gpu_limits_target} ${xspe_ctilw_rsp} ${kit_rsp} ${kit_lisp} ${XSPE_MAIN} ${PROJECT_SOURCE_DIR}/tools/ctil/lisp/prelude.lisp
+            COMMENT "ctil: the ${XSPE_MACHINE_PATH} machine to C"
+            VERBATIM)
         set(kit_c_srcs ${kit_c})
     endif()
     if(XSPE_PLATFORM STREQUAL "dos")
-        dos_kit_target(${kit_c})
+        dos_kit_target(${kit_c} ${kit_host_h})
         return()
     elseif(XSPE_PLATFORM STREQUAL "lv2")
-        lv2_kit_target(${kit_c})
+        lv2_kit_target(${kit_c} ${kit_host_h})
         return()
     endif()
     if(xspe_gpu_none)
@@ -649,9 +725,9 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
             list(APPEND xspe_os_rt ${xspe_rt}/android/app.c ${xspe_rt}/android/state.c)
         endif()
     endif()
-    # a cc build with tools/xcc, where tools/cbcaot builds: the kit's twin beside it, kit.c by xcc (below)
+    # a cc build with the tests and tools/xcc, where tools/cbcaot builds: the kit's twin, kit.c by xcc (below)
     set(kit_twin OFF)
-    if(XSPE_KIT_CC STREQUAL "cc" AND XSPE_BUILD_XCC AND xspe_kit_cc_aot_here AND NOT CMAKE_C_COMPILER_ID STREQUAL "XCC")
+    if(XSPE_ENABLE_TESTING AND XSPE_KIT_CC STREQUAL "cc" AND XSPE_BUILD_XCC AND xspe_kit_cc_aot_here AND NOT CMAKE_C_COMPILER_ID STREQUAL "XCC")
         set(kit_twin ON)
     endif()
     if(XSPE_KIT_CC STREQUAL "xcc" OR kit_twin)
@@ -723,10 +799,33 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
         # -g0 keeps link RAM ~2-3 GiB while preserving .symtab function symbols for perf/gdb.
         list(APPEND _kit_c_opts -flto=thin -g0)
     endif()
+    # Execution character set of kit.c (tools/ctil/resolute/common/charset.h): ascii (default) or ebcdic
+    # (IBM-1047 via -fexec-charset=IBM1047 on kit.c while resolutes translate at the kit/host boundary;
+    # guests always stay ASCII).
+    set(XSPE_KIT_CHARSET ascii CACHE STRING "execution character set of kit.c: ascii (default) or ebcdic (IBM-1047)")
+    set_property(CACHE XSPE_KIT_CHARSET PROPERTY STRINGS ascii ebcdic)
+    if(NOT XSPE_KIT_CHARSET STREQUAL "ascii" AND NOT XSPE_KIT_CHARSET STREQUAL "ebcdic")
+        message(FATAL_ERROR "XSPE_KIT_CHARSET=${XSPE_KIT_CHARSET} is not one of: ascii, ebcdic")
+    endif()
+    if(XSPE_KIT_CHARSET STREQUAL "ebcdic")
+        if(XSPE_KIT_CC STREQUAL "xcc")
+            message(FATAL_ERROR "XSPE_KIT_CHARSET=ebcdic requires XSPE_KIT_CC=cc (xcc does not implement -fexec-charset)")
+        endif()
+        include(CheckCCompilerFlag)
+        check_c_compiler_flag(-fexec-charset=IBM1047 XSPE_HAVE_EXEC_CHARSET_IBM1047)
+        if(NOT XSPE_HAVE_EXEC_CHARSET_IBM1047)
+            message(FATAL_ERROR "XSPE_KIT_CHARSET=ebcdic: ${CMAKE_C_COMPILER} does not support -fexec-charset=IBM1047")
+        endif()
+        list(APPEND _kit_c_opts -fexec-charset=IBM1047)
+        target_compile_definitions(${XSPE_PREFIX} PRIVATE CTIL_KIT_EBCDIC=1)
+        message(STATUS "Kit charset: ebcdic (IBM-1047 on kit.c; guests remain ASCII)")
+    endif()
     set_source_files_properties(${kit_c_srcs} PROPERTIES COMPILE_OPTIONS "${_kit_c_opts}")
+    target_sources(${XSPE_PREFIX} PRIVATE ${kit_host_h})
     target_compile_definitions(${XSPE_PREFIX} PRIVATE CTIL_PREFIX=${XSPE_PREFIX}
-        "CTIL_ENV_PREFIX=\"${xspe_env_prefix}_\"")
-    target_include_directories(${XSPE_PREFIX} PRIVATE ${xspe_rt_inc}/common ${xspe_rt_inc}/unix ${xspe_rt_inc}/android ${xspe_rt_inc}/win32
+        "CTIL_ENV_PREFIX=\"${xspe_env_prefix}_\""
+        "CTIL_HOST_H=\"${XSPE_PREFIX}_host.h\"")
+    target_include_directories(${XSPE_PREFIX} PRIVATE ${CMAKE_BINARY_DIR} ${xspe_rt_inc}/common ${xspe_rt_inc}/unix ${xspe_rt_inc}/android ${xspe_rt_inc}/win32
         ${xspe_rt_inc}/vulkan ${xspe_rt_inc}/dx12 ${xspe_rt_inc}/metal ${xspe_rt_inc}/voodoo ${xspe_rt_inc}/screen
         ${xspe_rt_inc}/pica ${xspe_rt_inc}/dx8 ${xspe_rt_inc}/hsa ${xspe_rt_inc}/d3dkmt ${xspe_rt_inc}/amdgpu ${xspe_rt_inc}/d3dkmt_nv ${xspe_rt_inc}/nvrm ${xspe_rt_inc}/adreno
         ${xspe_rt_inc}/window ${XSPE_GEN_DIR})
@@ -833,15 +932,12 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
     # the input host (XSPE_INPUT_HOST, cmake/switch.cmake; docs/hid.md, "Back ends"): its file alone, and
     # CTIL_INPUT_<HOST>; none has no file (the platform's hid.c has its functions). One that cannot be built here
     # is refused, never swapped
-    string(TOUPPER ${XSPE_INPUT_HOST_IS} xspe_ih_u)
-    target_compile_definitions(${XSPE_PREFIX} PRIVATE CTIL_INPUT_${xspe_ih_u})
+    include(${PROJECT_SOURCE_DIR}/cmake/inputhost.cmake)
+    xspe_input_defs(xspe_ih_defs ${XSPE_INPUT_HOST_IS})
+    target_compile_definitions(${XSPE_PREFIX} PRIVATE ${xspe_ih_defs})
     # a handheld's one player holds any of the host's pads (hid.c)
     if(XSPE_MACHINE_KIND STREQUAL "handheld")
         target_compile_definitions(${XSPE_PREFIX} PRIVATE CTIL_HID_ONE_PLAYER)
-    endif()
-    if(NOT XSPE_INPUT_HOST_IS STREQUAL "none")
-        # a back end in a file of its own: hid.c's none functions left out
-        target_compile_definitions(${XSPE_PREFIX} PRIVATE CTIL_INPUT_EXTERN)
     endif()
     if(XSPE_INPUT_HOST_IS STREQUAL "sdl3")
         if(NOT xspe_sdl3)
@@ -849,6 +945,11 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
                 "display or not): -DXSPE_INPUT_HOST=none")
         endif()
         target_sources(${XSPE_PREFIX} PRIVATE ${xspe_rt}/sdl3/hidsdl.c)
+        if(XSPE_WINDOW_HOST_IS STREQUAL "win_raw")
+            target_sources(${XSPE_PREFIX} PRIVATE ${xspe_rt}/win32/hidraw.c)
+            target_compile_definitions(${XSPE_PREFIX} PRIVATE CTIL_WINRAW_KB)
+            target_link_libraries(${XSPE_PREFIX} PRIVATE user32)
+        endif()
     elseif(XSPE_INPUT_HOST_IS STREQUAL "evdev")
         target_sources(${XSPE_PREFIX} PRIVATE ${xspe_rt}/unix/evdev.c)
     elseif(XSPE_INPUT_HOST_IS STREQUAL "ainput")
@@ -936,13 +1037,14 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
     endif()
     # The twin (docs/run.md, "The kit's compiler"): ${XSPE_PREFIX}_xcc, <binary>.xcc, the kit with kit.c's
     # object made by xcc and cbcaot, every other source, definition, include directory, option, library and
-    # dependency the kit's own; xcc_kit_twin runs both and wants the same answers
+    # dependency the kit's own; xcc_kit_twin runs both and wants the same answers. Only the tests want it, so it is no part
+    # of all
     if(kit_twin)
         get_target_property(kit_srcs ${XSPE_PREFIX} SOURCES)
         foreach(_kp IN LISTS kit_c_srcs)
             list(REMOVE_ITEM kit_srcs ${_kp})
         endforeach()
-        add_executable(${XSPE_PREFIX}_xcc ${kit_aot} ${kit_srcs})
+        add_executable(${XSPE_PREFIX}_xcc EXCLUDE_FROM_ALL ${kit_aot} ${kit_srcs})
         set_target_properties(${XSPE_PREFIX}_xcc PROPERTIES OUTPUT_NAME ${XSPE_KIT_NAME}.xcc)
         foreach(p COMPILE_DEFINITIONS COMPILE_OPTIONS INCLUDE_DIRECTORIES LINK_OPTIONS LINK_LIBRARIES
                 MANUALLY_ADDED_DEPENDENCIES)

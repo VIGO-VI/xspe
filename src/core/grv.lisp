@@ -327,6 +327,10 @@
 (defgrv-kind "lds-store" (s a v) :state :effect t :fold nil 0)                  ; V to byte A of workgroup memory
 (defgrv-kind "image-load4" (s u v) :tuple :uniform :never :fold nil :cse nil 0) ; IMM = slot | fmt<<8; out 0..3 = rgba
 (defgrv-kind "image-store4" () :state :effect t :fold nil :cse nil 0)           ; operands s u v r g b a; IMM = slot | fmt<<8
+;; subgroup / 2x2 quad lane operations (declared last: earlier kind numbers stay fixed)
+(defgrv-kind "lane-id" () :u32 :uniform :never :fold nil :hoist t 0)            ; lane index within the 32-lane warp (0..31)
+(defgrv-kind "quad-swap" (a) :u32 :uniform :never :fold nil :cse nil 0)         ; IMM = direction (0 horiz ^1, 1 vert ^2, 2 diag ^3)
+(defgrv-kind "quad-bcast" (a) :u32 :uniform :never :fold nil :cse nil 0)        ; IMM = quad lane index (0..3)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defun grv-kind-prop (name key) (getf (rest (gethash name *grv-kinds-by-name*)) key))
@@ -1150,6 +1154,17 @@
       (when (= (aref *grv-rg-owner* q) +grv-dropped+) (return 1))
       (setq q (aref *grv-rg-parent* q)))))
 
+(defun grv-output-drop (k)
+  "output K, which nobody reads, given the graph's first constant: its value is dead (GRV-DEAD), where nothing else uses it"
+  (declare (type u32 k))
+  (let ((c +grv-none+))
+    (declare (type u32 c))
+    (dotimes (x *grv-n*)
+      (cond ((= (aref *grv-kind* x) (grv-kind "const")) (when (= c +grv-none+) (setq c x)))
+            ((and (= (aref *grv-kind* x) (grv-kind "output")) (= (grv-imm-of x) k) (/= c +grv-none+))
+             (setf (aref *grv-args* (+ (aref *grv-arg0* x) 1)) c)))))
+  nil)
+
 (defun grv-dead ()
   "the live flag of each node: a root's, an effect's (and the γ or θ nodes around it), and their operands'
    and regions' results -> the live nodes"
@@ -1510,20 +1525,28 @@
         (setq found 1)))
     found))
 
+(defmacro grv-state-when ((state p) &body body)
+  "BODY, which moves the state node in the place STATE on, where the bool node P holds; the state as it was elsewhere"
+  `(let ((pre-st ,state) (rt (grv-region-open)))
+     (declare (type u32 pre-st rt))
+     ,@body
+     (grv-stage 0 ,state)
+     (grv-region-close rt 1)
+     (let ((re (grv-region-open)))
+       (declare (type u32 re))
+       (grv-stage 0 pre-st)
+       (grv-region-close re 1)
+       (setf ,state (grv-out (grv-gamma ,p rt re) 0 +grv-state+)))))
+
 (defun grvxl-guarded-store (mem guard addr val wb)
   "Emit a store of VAL to byte address ADDR on storage WB, predicated by 1-based GUARD (0 = unconditional) -> state node."
   (declare (type u32 mem guard addr val wb))
   (if (= guard 0)
       (grv "store" mem addr val :imm wb)
-      (let ((rt (grv-region-open)))
-        (declare (type u32 rt))
-        (grv-stage 0 (grv "store" mem addr val :imm wb))
-        (grv-region-close rt 1)
-        (let ((re (grv-region-open)))
-          (declare (type u32 re))
-          (grv-stage 0 mem)
-          (grv-region-close re 1)
-          (grv-out (grv-gamma (- guard 1) rt re) 0 +grv-state+)))))
+      (let ((st mem))
+        (declare (type u32 st))
+        (grv-state-when (st (- guard 1)) (setq st (grv "store" st addr val :imm wb)))
+        st)))
 
 (defun grvxl-window-store64 (mem guard lo hi off val)
   "Emit pure-32-bit core:grv store of VAL to 64-bit byte address (LO + (HI<<32) + sext32(OFF)) & ~3
@@ -1671,9 +1694,9 @@
                 grv-fold-case grv-defined grv-fold grv-defined64 grv-fold64-case grv-fold64 grv-reset grv-visible-p
                 grv-hash grv-same-p grv-make grv-const-p grv-imm-of grv-imm64-of grv-const64 grv-arg-of grv-rule
                 grv-arm grv-node grv grv-root grv-stage grv-make-n grv-region-open grv-region-close grv-result
-                +grv-dropped+ grv-region-into grv-gamma grv-theta-open grv-arg grv-theta grv-out grv-image-store
+                +grv-dropped+ grv-region-into grv-gamma grv-theta-open grv-arg grv-theta grv-out grv-state-when grv-image-store
                 grv-join grv-sample grv-barrier grv-atomic-add grv-atomic-and grv-atomic-or grv-live-mark
-                grv-live-results grv-dropped-p grv-dead grv-u grv-set-u grv-uniform-range grv-uniform grv-uniform-p
+                grv-live-results grv-dropped-p grv-output-drop grv-dead grv-u grv-set-u grv-uniform-range grv-uniform grv-uniform-p
                 grv-live-p grv-has-store-p grv-write-kind grv-write-node
                 grvxl-aligned-word64 grvxl-ubfe32 grvxl-ibfe32 grvxl-bfi grvxl-umulhi grvxl-smulhi grvxl-flush-f32
                 grvxl-storage-at grvxl-storage-word grvxl-guarded-store grvxl-window-load64 grvxl-window-store64

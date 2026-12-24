@@ -227,6 +227,11 @@
   (unless (di-mount-handle h size)
     (say 0 "wii: invalid or unsupported disc image")
     (return-from wii-disc-load-handle fmt-e-format))
+  ;; before anything past the disc's header is read (the check of a WBFS container has looked at the partition table,
+  ;; which is not encrypted)
+  (when (= (wii-key-missing) 1)
+    (di-unmount)
+    (return-from wii-disc-load-handle fmt-e-nokey))
   (setq size *di-size*)
   (let ((part-off (wii-find-data-partition)))
     (declare (type u64 part-off))
@@ -379,7 +384,9 @@
 (defun dol-boot ()
   "the CPU and low memory as the IPL/apploader leaves them, pc at the entry"
   (let ((cpu *cpu*))
-    (setf (ppu-msr cpu) #x2032                            ; FP IR DR RI
+    ;; An entry below 80000000h is a physical address: the program of a title in the console's own memory, which the
+    ;; system starts with address translation off, and which sets up everything itself ([DOLPHIN] IOS/IOS.cpp)
+    (setf (ppu-msr cpu) (if (< 0 *dol-entry* #x80000000) 0 #x2032) ; else, and with no program loaded, FP IR DR RI
           (aref (ppu-spr cpu) 1008) #x0011C464            ; HID0 (DCFI reads 0)
           (aref (ppu-spr cpu) 1009) #x80000000            ; HID1
           (aref (ppu-spr cpu) 920) #xE0000000             ; HID2: LSQE WPE PSE

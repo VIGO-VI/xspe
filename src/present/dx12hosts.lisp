@@ -235,7 +235,7 @@
   (dx12p-trace "bind-textures" mask)
   nil)
 
-(defhost host-dx12p-shader-make ((bytes (simple-array (unsigned-byte 8) (262144))) (len u32)) u64
+(defhost host-dx12p-shader-make ((bytes (simple-array (unsigned-byte 8) (1048576))) (len u32)) u64
   (declare (ignore bytes len))
   (let ((h *present-dx12-next-shader*))
     (incf *present-dx12-next-shader* #x100)
@@ -261,6 +261,7 @@
 
 (defhost host-dx12p-upload-size () u32 (* 64 1024 1024))
 (defhost host-dx12p-in-flight () u32 2)
+(defhost host-dx12p-recording () u32 1)
 
 (defhost host-dx12p-put8 ((offset u32) (value u32)) nil
   (when (< offset (length *present-dx12-upload*))

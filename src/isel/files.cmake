@@ -123,7 +123,8 @@ set(XSPE_ISEL_CORE
     ${CMAKE_CURRENT_LIST_DIR}/glue.lisp
     ${CMAKE_CURRENT_LIST_DIR}/autopair.lisp
     ${CMAKE_CURRENT_LIST_DIR}/handles.lisp)
-list(APPEND XSPE_LISP ${XSPE_ISEL_CORE})
+# grv's own core (the RVSDG and its shared flow) right after isel's, before any back end that uses it
+list(APPEND XSPE_LISP ${XSPE_ISEL_CORE} ${XSPE_ISEL_GRV})
 # a raw GPU host builds its shaders as grv graphs (no SPIR-V): grv.lisp and the back end; its plans are the
 # build's (cmake/kit.cmake runs grvrules.lisp, cmake/grvi915.lisp) and come right after the back end
 if(XSPE_GPU STREQUAL "i915" AND XSPE_I915_GEN EQUAL 90)
@@ -303,6 +304,14 @@ endforeach()
 if(XSPE_GPU STREQUAL "dx12" AND "dxil" IN_LIST XSPE_GPU_ISAS)
     list(APPEND XSPE_LISP ${XSPE_ISEL_GRV} ${CMAKE_CURRENT_LIST_DIR}/grvdxil.lisp ${XSPE_ISEL_GRVXL})
 endif()
+# on Metal (XSPE_GPU=mtl), GPU shader translators route through core:grv -> grvair.lisp (cmake/kit.cmake inserts
+# grvairpl.lisp right after grvair.lisp); air.lisp is AIR's host layer, loaded with the GPU ISAs above
+if(XSPE_GPU STREQUAL "mtl")
+    list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/grvair.lisp ${XSPE_ISEL_GRVXL})
+    if("rsx" IN_LIST XSPE_GUESTS)
+        list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/rsxgrv.lisp)
+    endif()
+endif()
 # on Vulkan (XSPE_GPU=vk) when nvgpu (SM53/SM86) is present, shader translators route through core:grv -> grvspv.lisp
 # (cmake/kit.cmake inserts grvspvpl.lisp right after grvspv.lisp)
 if(XSPE_GPU STREQUAL "vk" AND "spirv" IN_LIST XSPE_GPU_ISAS AND "dev/gpu/nvgpu" IN_LIST XSPE_MACHINE_DEV_AREAS)
@@ -319,17 +328,17 @@ if(XSPE_GPU STREQUAL "vk" AND "usse" IN_LIST XSPE_GUESTS)
     list(APPEND XSPE_LISP ${XSPE_ISEL_GRV} ${CMAKE_CURRENT_LIST_DIR}/grvop.lisp
         ${CMAKE_CURRENT_LIST_DIR}/grvspv.lisp ${XSPE_ISEL_USSEGRV})
 endif()
-# on Vulkan (XSPE_GPU=vk) when GCN or RDNA is a guest (PS4 / PS5), AMD shaders route through core:grv (amdgrv.lisp -> grvspv.lisp)
-if(XSPE_GPU STREQUAL "vk" AND ("gcn" IN_LIST XSPE_GUESTS OR "rdna" IN_LIST XSPE_GUESTS))
-    list(APPEND XSPE_LISP ${XSPE_ISEL_GRV} ${CMAKE_CURRENT_LIST_DIR}/grvop.lisp ${CMAKE_CURRENT_LIST_DIR}/grvspv.lisp)
-    if("gcn" IN_LIST XSPE_GUESTS)
-        list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/guest-gcn.lisp)
+# when GCN or RDNA is a guest (PS4 / PS5), AMD shaders route through core:grv: amdgrv.lisp -> grvspv.lisp on Vulkan,
+# grvair.lisp (above) on Metal
+foreach(guest gcn rdna)
+    if(guest IN_LIST XSPE_GUESTS AND XSPE_GPU MATCHES "^(vk|mtl)$")
+        string(TOUPPER ${guest} name)
+        if(XSPE_GPU STREQUAL "vk")
+            list(APPEND XSPE_LISP ${XSPE_ISEL_GRV} ${CMAKE_CURRENT_LIST_DIR}/grvspv.lisp)
+        endif()
+        list(APPEND XSPE_LISP ${XSPE_ISEL_${name}GRV})
     endif()
-    if("rdna" IN_LIST XSPE_GUESTS)
-        list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/guest-rdna.lisp)
-    endif()
-    list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/amdgrv.lisp)
-endif()
+endforeach()
 # PS2 GS compute-raster shaders (guest-gs.lisp) + host-neutral queue/batcher (src/sys/ps2/gsqueue.lisp):
 # shared identically across every compute-raster host (Vulkan, amdgpu, sw, adreno, i915) over sxgrv + PRESENT-RASTER-*.
 # Hosts where present loads before isel (vk, amdgpu, sw) append XSPE_GS_RASTER here;

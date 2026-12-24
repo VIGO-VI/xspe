@@ -50,7 +50,15 @@
 (defisa rsx-vps :width 128 :endian :big :state shade
   :doc "The RSX vertex program, scalar slot")
 
+;; its registers: slots and constants are state.lisp's RSX-PROGRAM-WORDS and RSX-CONSTANT-WORDS
+(defconstant +vp-temps+ 32 "R0..R31; with 48 in bits 16.. of NV4097_SET_TRANSFORM_TIMEOUT, 32 else, R0..R47 ([PSL1GHT], librsx's
+  LoadVertexProgramBlock)")
+
 (eval-when (:compile-toplevel :load-toplevel :execute)
+  (defparameter *vp-results*
+    '((rsx-vpv :temp dtmp :out (vres) :mask (vmx vmy vmz vmw)) (rsx-vps :temp stmp :out nil :mask (smx smy smz smw)))
+    "where a slot's result goes (VP-WRITE-VEC, VP-WRITE-SCA): the field of its temporary, all ones for none; the bits that
+     send it to output DST; its write mask. With neither a temporary nor an output it goes to the condition register CCS")
   (defun vp-encoding (vop sop)
     "the 128-bit encoding with the vector opcode VOP and the scalar SOP (nil: not decoded)"
     (flet ((bits5 (x) (if x (format nil "~5,'0B" x) "-----")))
@@ -374,6 +382,10 @@
     (destructuring-bind (x y z w) (vp-swizzle-of swz)
       (logior (ecase type (:none 0) (:temp 1) (:input 2) (:const 3))
               (ash index 2) (ash w 8) (ash z 10) (ash y 12) (ash x 14) (if neg (ash 1 16) 0))))
+
+  (defparameter *vp-unread-source* (vp-src-bits :input 0)
+    "what a source holds that its operation does not read: an input, in each of the 30 of the programs in
+     tests/isa/rsx/gameprogs.lisp. No program seen has type 0 there, so whether a console takes it is not known")
 
   (defun vp-assemble (&key (vec 'vnop) (sca 'snop) (dtmp 63) (stmp 63) (dst 31) vres (vmask "xyzw")
                         (smask "") (src0 (vp-src-bits :temp 0)) (src1 (vp-src-bits :temp 0))

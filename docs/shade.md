@@ -29,6 +29,7 @@ time and writes the translator that runs.
 | `src/isa/spirv/shade.lisp` | the pipeline in SPIR-V, at run time: registers, interface slots, uniform banks, samplers, control, a test harness |
 | `src/isel/rsxgrv.lisp` | RSX vertex and fragment programs lowered to `core:grv` RVSDG graphs (operations covered at build time; structured flow, stage keys and interfaces at run time) |
 | `src/isel/grvspv.lisp` | `core:grv` RVSDG graphs lowered to SPIR-V (Compute, Vertex, and Fragment stages) |
+| `src/isel/air.lisp`, `src/isel/grvair.lisp` | AIR's host layer (its operations as scalar tiles) and `core:grv` RVSDG graphs lowered to Metal's AIR (Compute, Vertex, and Fragment stages) |
 | `src/isa/nv2a/vp.lisp`, `combine.lisp` | the Xbox NV2A's vertex program (MAC and ILU slots) and register combiners |
 | `src/isel/guest-nv2a.lisp` | the NV2A's vertex program lane maps and lowering to `grv` RVSDG nodes (`grvspv` compiles to SPIR-V; no run-time translator yet) |
 | `src/isel/rsxvkpg.lisp` | modules per program and key, cached; constants uploaded per draw |
@@ -429,9 +430,14 @@ The translator is generated from SM53's description (`define-spv-translator`,
 | `isel_rsxspv_val` | 112 modules (every operation, control flow, precisions, texture kinds, state variants, reference game programs) via `rsxgrv` -> `grvspv` through `spirv-val` |
 | `lower_rsxspv` | `rsxgrv` -> `grvspv` lowered to C on reference game programs |
 | `isel_rsxspv_gpu` | 52 random and structured programs, the interpreters against the device (compute harness, `tests/isel/gpurun.c`) |
+| `isel_rsxair_val`, `isel_rsxair_gpu` | the same programs without the game's, via `rsxgrv` -> `grvair`: 106 stages each compiled to a Metal pipeline, and the 52 kernels on the Metal device (`tests/isel/airgpurun.m`) |
+| `isel_gcnair_gpu`, `isel_gcnair_val` | GCN via `amdgrv` -> `grvair`: each lowered ALU opcode on the Metal device against `tests/isa/gcn/vectors.lisp`, bit for bit where no f32 subnormal is reached (`v_ldexp_f32`, on AIR's bounded `exp2`, within 1e-5), and the stages of `ps4_cs` compiled to Metal pipelines |
+| `ps4_*`, `ps4_*_mtl` | the PS4's command buffers with GCN stages of our own, drawn and dispatched on Vulkan and on Metal: one expected file for both |
 | `present_gpu`, `present_texgpu` | frames drawn with translated programs on the device |
 | `isel_rsxgrv` | fragment programs as graphs against FP-RUN, and vertex programs against VP-RUN: each operation, ARL's edges, random dual-issue programs, loops, calls, recursion past the stack, an entry inside a loop, the limit, random flow; on grvrun's eight lanes, bit for bit |
 | `isel_rsxgrv_vp` | the same kinds of vertex program compiled by `grvx64.lisp` at the build's x86-64 level and run eight lanes a call, against VP-RUN word for word |
+| `isel_rsxfp_tiles` | the RSX as a host: every tile of both programs (`src/isel/rsxfp.lisp`) as an instruction, run by FP-RUN and VP-RUN on edge and random values |
+| `isel_grvrsx_vp` | vertex programs through `grv` and back (`rsxgrv.lisp`, `grvrsx.lisp`), both run by VP-RUN: the outputs bit for bit; the refused ones counted by the kind with no form |
 | `present_swgpu_grv`, `present_swgpu_grv_reset` | the software rasterizer's frame with both programs compiled, byte for byte the interpreters'; the reset compiles them again |
 | `lower_recurse`, `lower_condmod` | the ctil fixes the translator needed |
 | `lower_sm53spv`, `isel_sm53spv_val` | SM53's translator: stage programs with their interfaces (`SM53IO`: ALD, AST, IPA, the colour from registers, a dual vertex program, an unmapped word; TEXS, TEX with two units, TLDS and TLD4S), through `spirv-val` |

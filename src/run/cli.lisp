@@ -48,6 +48,12 @@
 ;;;;                                            element, and its element of the u32
 ;;;;                                            array RWVAR to 1 (the image written
 ;;;;                                            in place, src/dev/storage/blk)
+;;;;   (:each "--name" fn "X" "what")          each time it is given, (FN I) with I
+;;;;                                            the index of its value (the next
+;;;;                                            argument): a repeatable option, its
+;;;;                                            values the program's to keep. FN
+;;;;                                            -> 0, or -1 after saying (with
+;;;;                                            OPTION-ERROR) what is wrong
 ;;;;   (:path-opt "--name" var given "X" "what")
 ;;;;                                            GIVEN becomes 1; VAR the index of
 ;;;;                                            the next argument when there is one
@@ -112,6 +118,16 @@
         (declare (type u32 n))
         (loop while (>= (host-arg-byte i n) 0) do (setq n (+ n 1)))
         n)))
+
+(declaim (type u32 *path-arg-len*))
+(defparameter *path-arg-len* 0)
+
+(defun stage-path-arg (i)
+  "command-line argument I staged, a path -> its address, its length in *PATH-ARG-LEN* (0 when I is ARG-NONE)"
+  (declare (type u32 i))
+  (let ((p (stage-alloc 4096)))
+    (setq *path-arg-len* (if (= i arg-none) 0 (wrap 32 (max 0 (host-arg i p 4096)))))
+    p))
 
 (defun digit-value (c base)
   "the value of character code C as a digit of BASE, or 255"
@@ -364,6 +380,7 @@
                                                               "the same, the image written in place: no overlay")
                                                   "")))
                                 (:path-opt (usage-line (second o) (format nil "[~A]" (fifth o)) (sixth o)))
+                                (:each (usage-line (second o) (fourth o) (format nil "~A (repeatable)" (fifth o))))
                                 (:rest (usage-line (second o) (fourth o) (fifth o)))
                                 (:device (device-usage o))
                                 ;; "IMAGE: what it is" in a declaration: the name is the line's start already
@@ -462,6 +479,16 @@
                                                               (second o) (fourth o))))
                                 (return -1))
                               (setq ,(third o) (+ ,i 1) ,i (+ ,i 2))))
+                           (:each
+                            `((arg-is ,i ,(second o))
+                              (when (= (host-arg-byte (+ ,i 1) 0) -2)
+                                (option-error
+                                  (host-write-string ,(format nil "~A needs a value (~A), and the command line ends after it"
+                                                              (second o) (fourth o))))
+                                (return -1))
+                              (when (/= (,(third o) (+ ,i 1)) 0)
+                                (return -1))
+                              (setq ,i (+ ,i 2))))
                            (:path-opt
                             `((arg-is ,i ,(second o))
                               (setq ,(fourth o) 1)

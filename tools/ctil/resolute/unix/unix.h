@@ -54,6 +54,7 @@ int64_t CTIL_N(host_file_write)(uint32_t h, uint64_t off, uint32_t ea, uint32_t 
 int32_t CTIL_N(host_file_mkdir)(uint32_t path, uint32_t len);
 int32_t CTIL_N(host_file_open_rw)(uint32_t path, uint32_t len);
 int32_t CTIL_N(host_file_remove)(uint32_t path, uint32_t len);
+int64_t CTIL_N(host_file_time)(uint32_t path, uint32_t len);
 /* the C bitcode's system calls (src/isa/cbc/sys.lisp): its numbering, its error numbers */
 int64_t CTIL_N(host_cbc_sys)(uint32_t k, uint64_t a0, uint64_t a1, uint64_t a2, uint64_t a3, uint64_t a4,
                              uint64_t a5);
@@ -63,8 +64,13 @@ void CTIL_N(host_write_bytes)(uint32_t ea, uint32_t len);
 int32_t CTIL_N(host_arg)(uint32_t i, uint32_t ea, uint32_t max);
 int32_t CTIL_N(host_program)(uint32_t ea, uint32_t max);
 int32_t CTIL_N(host_self_dir)(uint32_t ea, uint32_t max);
+int32_t CTIL_N(host_user_dir)(uint32_t which, uint32_t ea, uint32_t max);
 uint32_t CTIL_N(host_file_exec_p)(uint32_t path, uint32_t len);
 int32_t CTIL_N(host_exec_run)(uint32_t ea, uint32_t len);
+int32_t CTIL_N(host_child_start)(uint32_t slot, uint32_t ea, uint32_t len);
+int32_t CTIL_N(host_child_read)(uint32_t slot, uint32_t ea, uint32_t max);
+int32_t CTIL_N(host_child_end)(uint32_t slot);
+void CTIL_N(host_child_stop)(uint32_t slot);
 int32_t CTIL_N(host_file_chmod_exec)(uint32_t path, uint32_t len);
 uint64_t CTIL_N(host_strtod)(uint32_t ea, uint32_t len, uint32_t single);
 /* the host's CPU (src/lib/hosts.lisp, common/cpuidrt.h, common/cputoport.h): CPUID/XGETBV on x86,
@@ -237,6 +243,7 @@ uint32_t CTIL_N(host_code_run_spans)(uint32_t entry, uint32_t src_ea, uint32_t s
                                      const uint8_t *tbl, uint64_t *state);
 uint64_t CTIL_N(host_code_link_at)(uint32_t cell);
 void CTIL_N(host_code_link)(uint32_t cell, uint32_t entry, uint64_t pc, uint32_t len);
+uint32_t CTIL_N(host_code_unlink)(uint64_t lo, uint64_t hi, uint32_t n);
 uint32_t CTIL_N(host_code_run_chain)(uint32_t entry, void *cpu, uint32_t left);
 uint32_t CTIL_N(host_code_chain_native)(void);
 uint32_t CTIL_N(host_code_chain_probed)(void);

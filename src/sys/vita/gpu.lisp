@@ -184,13 +184,13 @@
             (setq r (gpu-upload-level p g u image l f
                                       (wrap 32 (+ (gfx-ref g texture u address) (* f face)
                                                   (gxm-level-offset type (if (= levels 1) 1 0) w h bytes block l))))))))
-      (when (= r 0) (present:present-vkgfx-tex-finish-upload present:*vkgfx* image))
+      (when (= r 0) (present:present-replay-tex-finish-upload image))
       r)))
 
 (defun gpu-texture-image (p g u)
   (declare (type present:present p) (type gfx g) (type u8 u))
   (let* ((addr (wrap 32 (gfx-ref g texture u address)))
-         (key (present:present-mix (present:present-mix (present:present-vk-texture-shape-key g u)
+         (key (present:present-mix (present:present-mix (present:present-replay-texture-shape-key g u)
                                                         (logior (gfx-ref g texture u levels) (ash (gfx-ref g texture u kind) 16)))
                                    (gfx-ref g texture u clut-address)))
          (hbytes (min #x1000000 (* (max 1 (gfx-ref g texture u pitch)) (gfx-ref g texture u height) 2))))

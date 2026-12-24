@@ -3,9 +3,9 @@
 # (the lle mode): its CCPLEX blocks reached at their physical
 # addresses as fusee's SetupCpu and StartCpu reach them, no CPU.
 # The machine's files without its presenter glue (gpudraw.lisp and gpuvk-prog.lisp, which need the
-# Maxwell ISA and the presenter, since 0c32d8b6): these tests drive no GPU.
+# Maxwell ISA and the presenter, since 0c32d8b6; raster.lisp of a build on the software rasterizer): these tests drive no GPU.
 set(nx_t_machine ${XSPE_NX})
-list(FILTER nx_t_machine EXCLUDE REGEX "/gpu(comp|comp-sm53|vk|vk-sm53|dx12|draw|vk-prog|present|wb)\\.lisp$|/isa/nvsass/")
+list(FILTER nx_t_machine EXCLUDE REGEX "/(raster|swshow)\\.lisp$|/gpu(comp|comp-sm53|vk|vk-sm53|dx12|draw|vk-prog|present|wb)\\.lisp$|/isa/nvsass/")
 if(XSPE_SOC)
     xspe_eval_test(nx_soc ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64} ${XSPE_HORIZON} ${nx_t_machine}
         ${XSPE_DEV} ${XSPE_GIC} ${XSPE_I2C} ${XSPE_SPI} ${XSPE_SERIAL} ${XSPE_BT} ${XSPE_GPIO} ${XSPE_FB} ${XSPE_BLK} ${XSPE_SDCARD} ${XSPE_SDHCI} ${XSPE_TEGRA}
@@ -291,8 +291,7 @@ include(${PROJECT_SOURCE_DIR}/src/os/horizon/kernel/files.cmake)
 set(nx_nvn_kern ${XSPE_LISP})
 # 32-bit Horizon (AArch32, NPDM is64 = 0) execution, SVC ABI, Thumb interworking, and ELF32 MOD0/relocation
 # Always splice src/isa/arm/a32/wide.lisp before defa.lisp so nx_a32proc runs on every build (not only XSPE_A32_WIDE).
-set(nx_a32_wide ${XSPE_A32})
-list(REMOVE_ITEM nx_a32_wide "${PROJECT_SOURCE_DIR}/src/isa/arm/a32/bus.lisp")
+set(nx_a32_wide ${XSPE_A32_FLAT})
 if(NOT "${PROJECT_SOURCE_DIR}/src/isa/arm/a32/wide.lisp" IN_LIST nx_a32_wide)
     list(FIND nx_a32_wide "${PROJECT_SOURCE_DIR}/src/isa/arm/a32/defa.lisp" _nx_a32_defa_idx)
     if(_nx_a32_defa_idx GREATER_EQUAL 0)
@@ -376,3 +375,8 @@ xspe_eval_test(nx_nvn_pq ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${XSPE_NVMME_M
 xspe_eval_test(nx_nvn_cbmem ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${XSPE_NVMME_MME} ${XSPE_DEV_GPU_NVGPU_GM20B}
     ${nx_nvn_hz} ${nx_nvn_kern} ${nx_nvn_nn} ${CMAKE_CURRENT_LIST_DIR}/nvnhelp.lisp
     ${CMAKE_CURRENT_LIST_DIR}/nvncbmem.lisp)
+# Switch shipped-shader container scanner (src/sys/nx/shipped.lisp)
+xspe_eval_test(nx_shipped_shaders ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${XSPE_HORIZON}
+    ${PROJECT_SOURCE_DIR}/src/sys/nx/package.lisp
+    ${PROJECT_SOURCE_DIR}/src/sys/nx/shipped.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/shipped_shaders.lisp)

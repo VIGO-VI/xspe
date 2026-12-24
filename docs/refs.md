@@ -25,6 +25,8 @@
   * [AArch64 and the Switch's GPUs (src/isa/a64, src/isa/sm53, src/isa/sm86)](#aarch64-and-the-switchs-gpus-srcisaa64-srcisasm53-srcisasm86)
   * [PlayStation Vita (src/sys/vita)](#playstation-vita-srcsysvita)
   * [The PS Vita's GPU shaders (src/isa/usse, src/isel/ussegrv.lisp)](#the-ps-vitas-gpu-shaders-srcisausse-srciselussegrvlisp)
+  * [Color Computer and MC-10 (src/isa/mc6847, src/sys/coco, src/sys/mc10)](#color-computer-and-mc-10-srcisamc6847-srcsyscoco-srcsysmc10)
+  * [TMS9918A (src/isa/tms9918a, src/dev/video/tms9918)](#tms9918a-srcisatms9918a-srcdevvideotms9918)
   * [Atari 2600 (src/sys/a2600)](#atari-2600-srcsysa2600)
   * [Atari Jaguar (src/sys/jaguar)](#atari-jaguar-srcsysjaguar)
   * [AArch32 (src/isa/a32: the Switch's Cortex-A57, the PS Vita's Cortex-A9, the DS's ARM7TDMI and ARM946E-S, the 3DS's ARM11 MPCore)](#aarch32-srcisaa32-the-switchs-cortex-a57-the-ps-vitas-cortex-a9-the-dss-arm7tdmi-and-arm946e-s-the-3dss-arm11-mpcore)
@@ -55,6 +57,7 @@
   * [Control Data: the 160, the 6000 and Cyber series (src/isa/cdc12, src/isa/cdc60, src/isa/cdc48, src/isa/cdc16)](#control-data-the-160-the-6000-and-cyber-series-srcisacdc12-srcisacdc60-srcisacdc48-srcisacdc16)
   * [USB host controllers (src/dev/usb/ehci, src/dev/usb/xhci)](#usb-host-controllers-srcdevusbehci-srcdevusbxhci)
   * [PCI functions (src/dev/bus/pci)](#pci-functions-srcdevbuspci)
+  * [virtio (src/dev/bus/virtio)](#virtio-srcdevbusvirtio)
   * [Storage controllers (src/dev/storage/ata)](#storage-controllers-srcdevstorageata)
   * [File formats and algorithms](#file-formats-and-algorithms)
   * [The Q35 PC (src/sys/q35, the i386 system level, src/dev/irq/i8259 and the other PC devices)](#the-q35-pc-srcsysq35-the-i386-system-level-srcdevirqi8259-and-the-other-pc-devices)
@@ -521,7 +524,18 @@ they belong to.
   SET_PROGRAM_REGION_A/B `0x1608`/`0x160C`; `classes/host/clc06f.h`
   (SHA-256
   `cea2a527393a1f0bfbca2078ae6ce3d6bf4aa9e6477593df1f1c94432fa7c45f`,
-  PASCAL_CHANNEL_GPFIFO_A `0xC06F` and its 8-byte GPFIFO entry).
+  PASCAL_CHANNEL_GPFIFO_A `0xC06F` and its 8-byte GPFIFO entry). For the
+  host's 3D class (`src/hostisa/nvrm/cls3d.lisp`): `classes/3d/clc097.h`
+  (SHA-256
+  `c707a28a3f0485482d65d4702358eb6d4ad0067992018b12541f8a08f85ca429`,
+  PASCAL_A `0xC097`), `clc197.h` (SHA-256
+  `27fc08f102f7369f3c6c11cd0b598575594213a9fea0a6cd49777a4a30c96b0a`,
+  PASCAL_B `0xC197`), `clc597.h` (SHA-256
+  `4b47ff263696df6377c693088353a5bff366a8e11d5c8cac1825c2333d8ce39d`,
+  TURING_A `0xC597`) and `clc997.h` (SHA-256
+  `28a7aa21e99c65818b23ba0b61840bd235c0da39944aa43d1bf6bcd6ddd8c9aa`,
+  ADA_A `0xC997`): the class numbers, and that each method of the clear
+  has the offset, fields and values of `clb197.h` and `clc797.h`.
 - **[NVGPU]** NVIDIA. *nvgpu*, the Tegra GPU driver of Linux for Tegra, as
   OE4T keeps it, https://github.com/OE4T/linux-nvgpu, commit
   `7fbefcbf4b39643ab414454e6e4154865b333757` (tag `l4t/l4t-r32.7.6`,
@@ -850,8 +864,10 @@ they belong to.
   https://developer.apple.com/metal/Metal-Shading-Language-Specification.pdf)
   and Apple Metal Toolchain `27.2.47.0` (`Apple metal version 32023.922
   (metalfe-32023.922.4)`, target `air64_v29-apple-macosx27.2.0`, AIR `2.9`,
-  `MTLB` metallib container `1.2.9`, inspected with `xcrun metal-readobj`
-  and `llvm-dis` from Homebrew LLVM `23.1.6`): address spaces (`0`
+  `MTLB` metallib container `1.2.9`, inspected with `metal-readobj` and
+  `metal-objdump -ml --disassemble` (both Apple LLVM `32023.922.4`) from
+  that Metal Toolchain, and `llvm-dis` from Homebrew LLVM `23.1.6`):
+  address spaces (`0`
   thread, `1` device, `2` constant, `3` threadgroup), `air.*` intrinsics
   (math, bitops, texture `sample`/`read`/`gather`, quad/SIMD derivatives
   `air.dfdx`/`air.dfdy`, `air.wg.barrier`/`air.simdgroup.barrier`), stage
@@ -867,7 +883,12 @@ they belong to.
   preserves NaNs, infinities, signed zeros, and non-contracted
   `a * b + c`, while `f32` subnormals flush to zero even when
   `air.compile.denorms_disable` is omitted and `f16` subnormals are
-  preserved (`src/isa/air/`).
+  preserved. The forms of a kernel's storage
+  textures (`air.read_texture_2d`, `air.write_texture_2d`,
+  `air.fence_texture_2d` and their access numbers), of a threadgroup
+  array and of the group and local id parameters are those of the
+  system's run-time compiler (macOS `27.2`, `newLibraryWithSource`), read
+  with `llvm-dis` from the `MTLBinaryArchive` it writes (`src/isa/air/`).
 - **[LLVMBC]** LLVM Project. *LLVM Bitcode File Format*
   (https://llvm.org/docs/BitCodeFormat.html, cross-checked against
   Homebrew LLVM `23.1.6` `llvm-bcanalyzer` and Apple `metalfe-32023.922.4`
@@ -1042,7 +1063,11 @@ they belong to.
   `src/nouveau/compiler/nak/sm70_encode.rs` (SHA-256
   `cd45b5d3690316da9b991a5e5919c68833ab54ea04575c9f14cab41ea6784cd0`:
   `set_mem_order`, the memory-order field [80:77], scope [78:77] and
-  order [80:79] before SM80, one 4-bit code from SM80). The SET_SPA_VERSION
+  order [80:79] before SM80, one 4-bit code from SM80). Also for the 3D
+  class of Pascal to Ada (`src/hostisa/nvrm/cls3d.lisp`):
+  `src/nouveau/vulkan/nvk_cmd_clear.c` and `nvk_cmd_draw.c` (the state of a
+  clear, a linear target's 128-byte alignment) and
+  `src/nouveau/headers/nv_push.h` (the 3D class on subchannel 0). The SET_SPA_VERSION
   of Turing, `0x0705`, which NVK does not send, is *from memory
   (unverified)*; the RTX 2080 ran with it.
   - `src/common/sdk/nvidia/inc/class/clc7c0.h` (SHA-256
@@ -2227,6 +2252,14 @@ they belong to.
   compiler's, inlined; pthread_cond_* on a mutex of the family's waits as
   the condition variable's own, on any other runs the function's own
   code).
+- **[SCARLETNX-DRAWS]** ScarletNX, https://github.com/scarletnx/ScarletNX, commit
+  `e1ceb819bd2b48d11322bafc7852584c6c0a5c84` (2026-12-20), Copyright 2026 the
+  ScarletNX contributors, GPL-3.0-or-later: `docs/dev/draw-path-rewrite.md`
+  ("Measurements"), `docs/dev/gpu-draw-path.md` ("The problem", "Tried and
+  dropped") and `docs/dev/draw-templates.md` ("The problem", the runs of the
+  continuation draws, "Tried and dropped"), read 2026-12-23: the counts, the
+  times and the dropped tries of docs/draw-facts.md, said again in our words.
+  Its commits named there are in the same repository.
 - **[SCARLETNX-ANDROID]** ScarletNX, https://github.com/scarletnx/ScarletNX, commit
   `0f247545850ba123ba0e30045d08fa2c74bbc99e` (2026-12-14), GPL-3.0-or-later:
   `src/android/framework`, the Java side of its Android app driver (its `android.*`,
@@ -2743,6 +2776,37 @@ they belong to.
   close: measure on a Vita (a homebrew program that times draws and
   programs of known lengths).
 
+### Color Computer and MC-10 (src/isa/mc6847, src/sys/coco, src/sys/mc10)
+
+- **[MC6847]** Motorola. *MC6847 MOS Video Display Generator (VDG)*, 1984, as
+  scanned at
+  https://archive.org/details/Motorola_MC6847_MOS_Video_Display_Generator_1984_Motorola.
+  xspe takes the display modes from it: how many dots and scan lines an element
+  has, its colours, and what the pins A/G, GM2 to GM0 and CSS choose.
+- **[MC6883]** Motorola. *SN74LS783 / MC6883 Synchronous Address Multiplexer*,
+  advance information, as scanned at
+  https://archive.org/details/Motorola_MC6883_Synchronous_Address_Multiplexer_Advance_Sheet_19xx_Motorola.
+  "VDG Address Counter" (page 8, 4-637 of the data book) and figure 5 (page 9)
+  say where a line of the CoCo's picture begins in memory: a counter that F6 to
+  F0 load in the vertical blanking, whose row bits go on after 12, 3, 2 or 1
+  lines by the bits V2 to V0; the programming guide (4-644) when a new F6 to F0
+  counts: "during the TV vertical synchronization pulse".
+
+### TMS9918A (src/isa/tms9918a, src/dev/video/tms9918)
+
+- **[TMS9918A-DM]** Texas Instruments. *TMS9918A/TMS9928A/TMS9929A Video Display
+  Processors Data Manual*, November 1982, as scanned at
+  https://www.cs.columbia.edu/~sedwards/papers/TMS9918.pdf. Page 2-11: the
+  status register, two sprites that meet (2.3.2) and the fifth one, which is
+  told while "the frame flag is equal to a 0" (2.3.3). Page 2-16: "Whenever a
+  pixel in a Sprite Plane is transparent, the color of the next plane can be
+  seen through that plane".
+- **[TMS9918A-SY]** Sean Young. *Texas Instruments TMS9918A VDP*, version 0.4.2,
+  September 2002, https://www.smspower.org/uploads/Development/tms9918a.txt,
+  from tests on the chip. What two and three mode bits together show (3.5 to
+  3.7), which the manual does not have. Its mode 2 is the bit M3 of the manual,
+  in register 0, and its mode 3 the bit M2.
+
 ### Atari 2600 (src/sys/a2600)
 
 - **[VCSFACTS]** dbhq. *Atari 2600 fact sheets*: bus.md, cartridge.md,
@@ -2983,6 +3047,11 @@ they belong to.
   memory, which tests/sys/gba runs from a local checkout
   (`XSPE_GBA_TESTS_DIR`); each keeps the number of its first failed test in
   a register (R12, R7 for the Thumb one), 0 when every test passed.
+- **[MGBASUITE]** J. Pfau, mGBA Test Suite, https://github.com/mgba-emu/suite,
+  commit `e6942030d25ffe3ba76c72b73a86da073ec857cc` (2026-07-08), MIT: a test
+  ROM whose expected values a console gave. tests/sys/gba runs its timing
+  tests (`src/timing.c`) from a local ROM (`XSPE_GBA_SUITE`; the one used:
+  SHA-256 `8cf68cd31c5468a70aca8a1c5b63dc372fe755c40b446cf6aa6d0fc6e3a1f035`).
 
 ### PlayStation 5 (src/sys/ps5, src/isa/rdna)
 
@@ -3222,6 +3291,17 @@ they belong to.
   src/interfaces, src/core). Its recompilers, its Vulkan RDP, its
   frontend and its texture packs are not used. Each file that translates
   it names the source file.
+- **[PARALLELRDP]** Hans-Kristian Arntzen (Themaister), *parallel-rdp-standalone*,
+  https://github.com/Themaister/parallel-rdp-standalone commit
+  `388d70f5835b352d841d9d9e5a08c5de01470f41`, MIT licence ("Copyright (c)
+  2020 Themaister"). `parallel-rdp/shaders/perspective.h`: how the RDP
+  divides S and T by W, the 64 points and slopes of its table, what
+  overflows. Read for facts: the table here is computed (each point is
+  2^20 / (64 + i) rounded, but entry 6 is one lower; each slope is the next
+  point less this one), and the source's overflow rules and its later clamp
+  to 16 bits are one clamp (`over-w`, src/isa/rdp/pixel.lisp), equal on all
+  W and 1.1 million pairs of a coordinate and W. `noise.h` is a formula of
+  the author's choice, not the chip's generator, and is not used.
 - **[N64BREW]** N64brew wiki, https://n64brew.dev/wiki/ (the pages
   "Memory map", "Reality Signal Processor", "Reality Display Processor",
   "Reality Display Processor/Pipeline" (read 2026-12-04: it names the
@@ -3598,6 +3678,78 @@ they belong to.
   Instruction formats (RR, RX, RS, SI, SS, RRE, RRF, RI, RIL, RXY, RSY,
   SIY, SIL, RIE, RRS, RIS, RXE), condition codes, 24/31/64-bit addressing
   modes, IEEE 754 binary floating-point and packed BCD conversions.
+- **[S370POP]** IBM. *IBM System/370 Principles of Operation*,
+  GA22-7000-10, eleventh edition, September 1987 (the scan from
+  bitsavers, `pdf/ibm/370/princOps/GA22-7000-10_370_Principles_of_Operation_Sep87.pdf`,
+  SHA-256 `8d3e8d98c7ec3e3d15ba7421dfc254b4bfc06db25c2aacb04ad677528c903d20`,
+  kept outside git). The S/370 model and the s390 machine (`src/sys/s390`):
+  the BC- and EC-mode PSW, the assigned storage locations, the
+  interruptions, dynamic address translation, storage keys, prefixing,
+  the TOD clock, the clock comparator, the CPU timer and the interval
+  timer, the control registers, the channel I/O instructions (SIO, SIOF,
+  TIO, HIO, HDV, TCH, CLRIO, STIDC), the CAW, the CSW and format-0 CCWs,
+  the decimal and hexadecimal floating-point instructions. Cited by
+  chapter and page (for example `[S370POP] 4-6`).
+- **[HYPERION]** SDL Hercules 4.x (Hyperion), the System/370, ESA/390
+  and z/Architecture emulator, `github.com/SDL-Hercules-390/hyperion`,
+  commit `e4b3c8b8a65cbbcaa81f41601ddfae5f99903c27`, Q Public Licence 1.0.
+  Read for facts only; no code is copied. The facts the S/370 manual
+  does not give: the CKD and CCKD image formats (`ckd.h`, `cckd.h`,
+  `cckddasd.c`), the device characteristics, sense and Sense ID bytes of
+  the 2314, 3330, 3340, 3350, 3375, 3380 and 3390 (`dasdtab.c`,
+  `ckddasd.c`), the 3215 console (`con1052c.c`, `console.c`), and the
+  cross-check of the S/370 instructions. Its 3705 (`comm3705.c`,
+  `comm3705.h`, MHP's 3705 running NCP, release 0.04 with J. Winkelmann's
+  UNITSZ and ACKSPEED) gives what `src/dev/net/c3705` answers VTAM: the
+  device keywords and their defaults, the PIUs it answers and sends, the
+  Read's buffer offset X'1C', the attention pace, and the Telnet and
+  TN3270 negotiation of its client.
+- **[TK4]** OS/VS2 MVS 3.8j Tur(n)key 4- System, version 1.00 update 08
+  (Jürgen Winkelmann, from Volker Bandke's TK3), as packed in the
+  container `goldimage/tk4:v0.4.12` (layer
+  `sha256:12e0a1f76758e21301e58b5d87a82bda1020de44a2e9cf3f377fe2de089b980d`),
+  kept outside git. Its Hercules configuration (`conf/tk4-.cnf`: the
+  3033, 16 MiB, the devices and their addresses) and its IPL script
+  (`scripts/ipl.rc`: IPL from 148, the reply to IEA101A) say what the
+  machine must have to boot it.
+- **[CP037]** The Unicode Consortium. *cp037_IBMUSCanada to Unicode*,
+  `MAPPINGS/VENDORS/MICSFT/EBCDIC/CP037.TXT`, as Python 3.14.10's
+  `encodings/cp037.py` (generated from it with `gencodec.py`) gives it.
+  The EBCDIC code page 037 to Latin-1 tables of `src/lib/ebcdic.lisp`,
+  generated from that codec. IBM-1047 differs from it in six bytes, as the
+  IBM1047 converter of glibc's `iconv` gives it.
+- **[C3705POO]** IBM. *IBM 3704 and 3705 Communications Controllers
+  Principles of Operation*, GC30-3004-6, seventh edition, October 1979
+  (the scan from bitsavers,
+  `pdf/ibm/3704_3705/GC30-3004-6_3704_3705_Communications_Controller_Principles_of_Operation_197910.pdf`,
+  SHA-256 `46bfcd3c3b805982e6353600a79d29975614961b6a57606fa1be0e9e067678b7`,
+  kept outside git). Chapter 10, the Type 2 and Type 3 channel adapters
+  an NCP uses: the six channel commands and their codes (Write X'01',
+  Write Break X'09', Write IPL X'05', Read X'02', Sense X'04', No-Op
+  X'03'), command reject for the others, the one sense byte and when it
+  is reset, the initial, ending and asynchronous status (attention).
+  `src/dev/net/c3705`.
+- **[SNARS]** IBM. *Systems Network Architecture Reference Summary*,
+  GA27-3136-5, sixth edition, November 1983 (the scan from bitsavers,
+  `pdf/ibm/sna/GA27-3136-5_Systems_Network_Architecture_Reference_Summary_198311.pdf`,
+  SHA-256 `9556feb6ba46da8f2643a755f120a2f5fd3a4763692fdec6da367f2b73c988b6`,
+  kept outside git). The FID1 transmission header (chapter 2), the
+  request/response header (chapter 3), and the RUs of chapter 4: ACTPU and
+  its response with the contents ID, ACTLU, CONTACT, CONTACTED, INOP,
+  REQCONT, REQDISCONT, ANA and SIG. Cited by page (for example
+  `[SNARS] 4-171`). `src/dev/net/c3705`.
+- **[RFC854]** J. Postel, J. Reynolds. *Telnet Protocol Specification*.
+  RFC 854, May 1983 (`https://www.rfc-editor.org/rfc/rfc854.txt`, SHA-256
+  `f9cb6d4a7d7a67e5a1ac5ae3c2962b1183fb26119632a1617f3c8379820dfb10`). The
+  commands and their codes (SE 240, IP 244, SB 250, WILL 251, WONT 252,
+  DO 253, DONT 254, IAC 255), each of WILL, WONT, DO and DONT with its
+  option code, and IAC IAC as the data byte 255. `src/dev/net/c3705/tn.lisp`.
+- **[RFC1576]** J. Penner. *TN3270 Current Practices*. RFC 1576, January
+  1994 (`https://www.rfc-editor.org/rfc/rfc1576.txt`, SHA-256
+  `1b6b0662db9cd1a41263a120f82ee06b3c1ebc1a8960d8c4ec22cfe6ec5a39d3`). The
+  TN3270 negotiation: the options BINARY 0, TERMINAL-TYPE 24 and EOR 25,
+  their order, the "IBM-" terminal types, IAC EOR after each 3270 record.
+  `src/dev/net/c3705/tn.lisp`.
 
 ### DEC Alpha AXP (src/isa/alpha: the 21064 to the 21264)
 
@@ -4117,6 +4269,58 @@ The OpenHCI controller (src/dev/usb/ohci) is [OHCI], under the PS2 above.
   BSD-2-Clause: the same capabilities' bits and a table entry's Mask bit,
   against which src/dev/bus/pci's were checked. Read for facts, nothing copied.
 
+### virtio (src/dev/bus/virtio)
+
+The OASIS documents are kept outside git in `~/sh0inx/data/manuals/virtio/`.
+src/dev/bus/virtio cites their sections; its revision numbers are 9 (0.9.5)
+and 10 to 13 (1.0 to 1.3). Read for facts, nothing copied.
+
+- **[VIRTIO095]** Rusty Russell. *Virtio PCI Card Specification v0.9.5
+  DRAFT*, 2012 May 7, 62 pages, SHA-256
+  `e16cc7bd228d44407133fded970feed8142f03c99e1902019e84f293ded65498`
+  (https://ozlabs.org/~rusty/virtio-spec/virtio-0.9.5.pdf). The legacy
+  interface: the PCI IDs (2.1), the I/O BAR header (2.2.2), the ring
+  layout, the feature bits of appendix B, virtio-mmio version 1 (appendix
+  X).
+- **[VIRTIO10]** OASIS. *Virtual I/O Device (VIRTIO) Version 1.0*,
+  Committee Specification 04, 03 March 2016, SHA-256
+  `264b25a0363fe4fe47461fc4279efeb03d1c480bb132a735e20718802c7097d4`
+  (https://docs.oasis-open.org/virtio/virtio/v1.0/cs04/virtio-v1.0-cs04.html).
+  The device types and features of revision 10.
+- **[VIRTIO11]** OASIS. *Virtual I/O Device (VIRTIO) Version 1.1*,
+  Committee Specification 01, 11 April 2019, SHA-256
+  `214594f42450eb92316c5c9063d77658a103d53abe1a0b3292a5ca8905a1b935`
+  (https://docs.oasis-open.org/virtio/virtio/v1.1/cs01/virtio-v1.1-cs01.html).
+  The packed ring and the features 33 to 38, CCW revision 2.
+- **[VIRTIO12]** OASIS. *Virtual I/O Device (VIRTIO) Version 1.2*,
+  Committee Specification 01, 01 July 2022, SHA-256
+  `b58d555d1d5ddaed8589bc147ab5e064ebe4f3d0eb9573d4fcc69cfa45421c40`
+  (https://docs.oasis-open.org/virtio/virtio/v1.2/cs01/virtio-v1.2-cs01.html).
+  Shared memory regions, RING_RESET and NOTIF_CONFIG_DATA, the common
+  configuration to 3Ch.
+- **[VIRTIO13]** OASIS. *Virtual I/O Device (VIRTIO) Version 1.3*,
+  Committee Specification Draft 01, 06 October 2023, SHA-256
+  `3423e9507f2c363fc8e7bbdd013afc0436ed2954b79aa34db55cbf9afa07d45d`
+  (https://docs.oasis-open.org/virtio/virtio/v1.3/csd01/virtio-v1.3-csd01.html;
+  the same bytes as https://docs.oasis-open.org/virtio/virtio/v1.3/virtio-v1.3.html).
+  The primary source: status (2.1), features (2.2), the configuration
+  space (2.5), the split and packed rings (2.6-2.8), notifications (2.9),
+  the PCI (4.1), MMIO (4.2) and CCW (4.3) transports, the device types (5),
+  the reserved feature bits (6).
+- **[LNXVIRTIO]** Linux's uapi headers as Arch Linux's linux-api-headers
+  1:7.1-1 installs them in `/usr/include/linux/`: `virtio_ids.h` (SHA-256
+  `e9957fd3ce022c978b4d06e6e222e74d9cb4697d17cda4001608b635c9516c0f`),
+  `virtio_config.h`
+  (`f105ac7d1ef044091ed5f2bd2d6b53c9b9f8717cc5a454c76e36ec1ded723cab`),
+  `virtio_pci.h`
+  (`fbe121a1bdfedfe6bc511d293cdbff1de37db5acf62cd35048e81309de6dd512`),
+  `virtio_mmio.h`
+  (`562812983bfea61bf5e1b29d8368f6bec5c398aec2a1a79489266ff73905fd91`),
+  `virtio_ring.h`
+  (`37a41ddca1c8832ce55c097ded42984f58489381b3273753ac42d5bbad43dc2c`),
+  BSD-3-Clause. The device IDs, the register offsets, `vring_need_event`;
+  checked against [VIRTIO13], nothing copied.
+
 ### Storage controllers (src/dev/storage/ata)
 
 - **[ATA6]** T13. *Information Technology - AT Attachment with Packet
@@ -4544,6 +4748,14 @@ The OpenHCI controller (src/dev/usb/ohci) is [OHCI], under the PS2 above.
   configure time, never from git; tools/plfont (ScarletNX's `src/nx/nn/pl_font.c`
   at 6954af42, ported) gives each cmap U+E000 to U+E1FF and writes their bytes
   for the binary: pl:u's shared fonts (src/os/horizon/service/pl.lisp).
+- **[TRUETYPE]** Microsoft. *OpenType Specification 1.9.1*, "glyf - Glyf data
+  table" (https://learn.microsoft.com/en-us/typography/opentype/spec/glyf,
+  updated 2024-05-31), read 2026-12-22: a simple glyph's flags and packed
+  coordinates, a composite's parts, their flags, the order of the 2 by 2
+  matrix, and an offset that is not scaled unless its flag says so. The fields
+  of the other tables that `src/lib/truetype.lisp` reads (cmap 4 and 12, head,
+  hhea, hmtx, loca, maxp) are checked by what they give: the glyph, the width
+  and the picture of 525 characters in five fonts, against FreeType's.
 - **[3DBREW]** 3DBrew, the Nintendo 3DS wiki, https://www.3dbrew.org/, as
   [SCARLETNX]'s 3DS sources cite it (not read directly for xspe; but
   "Certificates" read 2026-12-08, raw wiki text, for tools/emummc's
@@ -7417,6 +7629,9 @@ to FFmpeg's reading of the same streams (tests/media/fmt.c), which is how a tran
   machine instructions. *ACM Transactions on Programming Languages and
   Systems* 19(3):492–524, 1997. doi:10.1145/256167.256225. Encoders and
   decoders from declarative encodings (src/core/isa.lisp, src/isa/x86/enc.lisp).
+- **[LAMPORT75]** L. Lamport. Multiple byte processing with full-word
+  instructions. *Communications of the ACM* 18(8):471–475, 1975.
+  doi:10.1145/360933.360994. LANES-AT-ONCE (src/core/vec.lisp).
 - **[KING76]** J. C. King. Symbolic execution and program testing.
   *Communications of the ACM* 19(7):385–394, 1976.
   doi:10.1145/360248.360252. src/isel/symexec.lisp.
@@ -7602,6 +7817,23 @@ to FFmpeg's reading of the same streams (tests/media/fmt.c), which is how a tran
   the sequence's published first words from seed 0 (0xE220A8397B1DCDAF,
   0x6E789E6AA1B965F4, 0x06C45D188009454F; tests/sys/ps3/lv2/libs.lisp). The
   bytes of `sys_get_random_number` (src/sys/ps3/lv2/prx4user.lisp).
+- **[MINI]** mini, "Mini Is Not IOS", the open replacement firmware of the
+  Wii's Starlet, by Team Twiizers (`github.com/fail0verflow/mini`, commit
+  `fc1234b22df95948d463203823d9ccda9833065a`, 2022-12-19), GPL-2.0-only:
+  facts only, no code ported. The byte order and the memory map (`mini.ld`,
+  `starlet.mk`, `memory.c`), the interrupts' bits (`irq.h`), the
+  registers' places (`hollywood.h`), the flash controller (`nand.c`) and the
+  form of a program for Starlet (`elfloader/stub.c`). src/sys/wii.
+- **[WIIBREW]** WiiBrew, the Wii homebrew community's wiki
+  (`wiibrew.org/wiki/Hardware`, read 2026-12-23): facts only, no text
+  taken. The table of the Hollywood's interrupts ("Hardware/Hollywood
+  IRQs": the drive interface is 18, Starlet's IPC 31). src/sys/wii.
+- **[WIIQT]** wiiqt, open tools for the Wii's flash (`github.com/martravi/
+  wiiqt`, commit `5b6386e94ba368c8107ac11e6ac2a7afee664ba1`, 2022-11-08),
+  whose tree names no licence for the whole: facts only, no code ported. The
+  flash's error correction as a parity for each address line
+  (`WiiQt/nandspare.cpp` CalcEcc), against which tests/sys/wii/hw_nand_rw.lisp
+  checks src/sys/wii/flash.lisp.
 - **[ZIMMERMANN99]** P. Zimmermann. Karatsuba square root. INRIA Research
   Report RR-3805, 1999 *(report number from memory, unverified)*. The
   square root and remainder of a number of four digits from those of its
@@ -7693,12 +7925,19 @@ code is never translated or copied. Cite the file and the commit.
   and .h, EXI/EXI_Channel.cpp and .h, EXI/EXI.cpp, EXI/EXI_DeviceIPL.cpp
   and .h, Sram.cpp and .h, SI/SI.cpp and .h, SI/SI_Device.cpp and .h,
   SI/SI_DeviceGCController.cpp and .h, InputCommon/GCPadStatus.h, DSP.cpp
-  and .h, DSPHLE/DSPHLE.cpp, DSPHLE/UCodes/INIT.cpp, AudioInterface.cpp,
+  and .h, DSPHLE/DSPHLE.cpp, DSPHLE/UCodes/INIT.cpp,
+  DSPHLE/UCodes/UCodes.cpp, AudioInterface.cpp,
   DVD/DVDInterface.cpp, Memmap.cpp, Boot/Boot.cpp, Boot/Boot_BS2Emu.cpp,
   Boot/DolReader.cpp, VideoCommon/CommandProcessor.h and
   VideoCommon/TextureDecoder_Common.cpp (the XFB's Y'CbCr to RGB): each
   register's place and fields, what a write and a read do, the timings
   derived from the registers, the IPL's state after a boot.
+  The Wii's network time (src/sys/wii/ios_net.lisp):
+  Source/Core/Core/IOS/Network/KD/NetKDTime.cpp (the calls' numbers, what each
+  takes and gives).
+  The Wii's titles (src/sys/wii/title.lisp): Source/Core/Core/IOS/ES/Formats.h
+  and Formats.cpp (the metadata, its content records and the ticket), ES.cpp
+  (the title key's first block and a content's).
 
 - **[VITA3K]** Vita3K, https://github.com/Vita3K/Vita3K, GPL-2.0-or-later,
   commit `f68b6ee` for the shader facts (src/isa/usse, above):
@@ -7776,6 +8015,19 @@ code is never translated or copied. Cite the file and the commit.
   Not read for this work: a fact cited with this key was written from
   memory and is marked *(unverified)* where it is used (src/isa/pica,
   src/sys/ctr/gpu*.lisp).
+- **[LIBN3DS]** libn3ds, derrek and profi200, https://github.com/profi200/libn3ds,
+  commit `a3975be4d544a0a60406b9570e504092b43f1ea2` (2026-07-30),
+  GPL-3.0-or-later: a library for programs that own the whole 3DS, its
+  register maps written from tests on consoles and from Arm's manuals.
+  include/arm11/drivers/performance_monitor.h (the ARM11's performance
+  monitor, which it takes from [ARM11MPTRM]), for src/isa/arm/a32/cp15.lisp.
+- **[FASTBOOT3DS]** fastboot3DS, derrek and profi200,
+  https://github.com/derrekr/fastboot3DS, commit
+  `53a7d4c8ab4d56c6d5a49cee1de6f2f88cca1b4e` (2022-05-26),
+  GPL-3.0-or-later: a boot manager that runs on the bare console.
+  source/arm11/hardware/exception.s (an interrupt handler that enters with
+  SRS to System mode's stack and leaves with RFE in System mode), for
+  src/isa/arm/a32/priv.lisp.
 - **[LIBCTRU]** libctru, devkitPro, https://github.com/devkitPro/libctru,
   Zlib license: the 3DS's GSP calls a program on the console makes
   (gspInit, GX_ProcessCommandList, GX_DisplayTransfer, gspWaitForP3D,
@@ -7966,6 +8218,18 @@ code is never translated or copied. Cite the file and the commit.
   blocks) and source/kern_k_system_resource.cpp (a process with a secure
   system resource takes its memory blocks from that resource's pages):
   src/os/horizon/kernel/vmem.lisp's VM-LIMIT.
+  Read 2026-12-22 at `3e89150` (2026-11-13), for facts only:
+  libraries/libvapours/include/vapours/tegra/tegra_pmc.hpp (the PMC's
+  scratch registers and SEC_DISABLE, 2 to 8: the offsets),
+  libraries/libexosphere/source/pmc/pmc_api.cpp (which bits lock which
+  SECURE_SCRATCH; the random words written and read back at the secure
+  monitor's start), source/se/se_aes.cpp and se_rsa.cpp (a slot's rights
+  written as ~flags), include/exosphere/se/se_common.hpp (AllLockKek) and
+  exosphere/program/source/boot/secmon_boot_setup.cpp (KEYUSE cleared on
+  the slots that it goes on using): src/dev/soc/tegra/se.lisp and
+  src/sys/nx/soc. Also tegra_mc.hpp (the memory controller's
+  carve-outs and their REG_CTRLs, SECURITY_BOM_HI):
+  src/dev/soc/tegra/mc.lisp.
 
 - **[HEKATE]** CTCaer and contributors. hekate, the Nintendo Switch
   bootloader, and its BDK, https://github.com/CTCaer/hekate, GPL-2.0-only,
@@ -7989,6 +8253,9 @@ code is never translated or copied. Cite the file and the commit.
   condition COND_REG_WR_SAFE 3; DC_CMD_CONT_SYNCPT_VSYNC 28h: index
   7:0, ENABLE 8). Used by
   src/dev/soc/tegra (host1x.lisp) and src/sys/nx/soc.
+  Read 2026-12-22 at v6.5.5: bdk/soc/pmc_t210.h (the PMC's scratch
+  registers and SEC_DISABLE: the offsets) and bdk/mem/mc_t210.h (the
+  carve-outs' registers). Used by src/sys/nx/soc and src/dev/soc/tegra.
 
 - **[GICV2]** Arm Limited. *ARM Generic Interrupt Controller Architecture
   Specification, GIC architecture version 1.0 and 2.0*, ARM IHI 0048B.b,
@@ -8134,6 +8401,17 @@ code is never translated or copied. Cite the file and the commit.
   download as Write RAM (FC4Ch) records then Launch RAM (FC4Eh), the
   return lengths btbcm checks, and the subversion table (2230Fh is the
   BCM4356A2; the Switch's 2409h is not in it). Used by src/dev/net/bt.
+
+- **[LINUXSDIO]** The Linux kernel, tag v6.12 (these files are GPL-2.0-or-later),
+  include/linux/mmc/sdio.h (SHA-256
+  c2657f975c3f38c5c1071c63c7638913cc227296794010d3745d15e1fe414cbe),
+  drivers/mmc/core/sdio.c (SHA-256
+  8d987907e9ec106d3b3eab4b99bd8f368448acd0af62244b486d25205044b5f7) and
+  sdio_ops.c (SHA-256
+  23e6cd52c802263e69e95eacc4054a9afcd751da746ef6fa53f8312f93a7aa29), read
+  2026-12-23 for facts only: the commands of an SD card with IO functions
+  (CMD5, CMD52, CMD53), their arguments and responses, and the numbers of
+  function 0's registers. Used by src/dev/storage/sdcard/sdio.lisp.
 
 - **[LINUXHCIBCM]** The Linux kernel, tag v6.12 (GPL-2.0),
   drivers/bluetooth/hci_bcm.c (SHA-256
@@ -8915,7 +9193,7 @@ code is never translated or copied. Cite the file and the commit.
   `ppu/include/rsx/gcm_sys.h`, `ppu/librsx/buffer_impl.h`, `ppu/include/sysutil/video.h` and
   `sysutil.h`, the structures of the command buffer and the video output, how a command
   buffer is handed to the RSX, the XMB's event numbers (tools/ctil/resolute/window/winlv2.c,
-  lv2gcm.c). MIT.
+  lv2rsx.c). MIT.
 - **[PS3GCMSYS]** The PS3 system software's `libgcm_sys.sprx` (`dev_flash/sys/external`,
   system software 4.93, SHA-256 `4c05433837296eea947414d26634c5a4ad25d3c27420fc88d77370dd7684c5c7`),
   decrypted with RPCS3's `--decrypt` ([RPCS3]) and its machine code read for facts
@@ -8926,11 +9204,14 @@ code is never translated or copied. Cite the file and the commit.
   `cellGcmSetQueueHandler` for bits 5 and 6); `cellGcmSetPrepareFlip` queues the buffer in a ring of 8
   flip indices (the one after the last given, full when that is the last taken),
   writes the queue method `0xE940 + 4 x head` of head 1 with the buffer and no flip,
-  and returns the index; `cellGcmSetFlip` writes the queue method, then label 1's
-  release (-1, by the channel's method `0x6C`) and the flip method `0xE920 + 4 x head`, and
+  and returns the index; `cellGcmSetFlip` writes the queue method, the display's wait
+  below, then label 1's release (-1, by the channel's method `0x6C`) and the flip method
+  `0xE920 + 4 x head`, and
   `cellGcmSetWaitFlip` is the channel's wait for label 1 to be 0; `_cellGcmSetFlipCommand`
-  writes the queue method, 0 to label 3, the wait for label 3 to be 1 (the library writes
-  that 1 nowhere), then label 1's release and head 1's flip method; `cellGcmSetFlipImmediate` takes a
+  writes the queue method, 0 to the word at `0x30` of the device area (`sys_rsx_device_map`,
+  context DMA `0x56616661`), the wait for it to be 1 (the display writes that 1; what a
+  console shows without this wait: src/isa/rsx/README.md, "When a flip is shown"),
+  then label 1's release and head 1's flip method; `cellGcmSetFlipImmediate` takes a
   flip index, looks it up from the last taken to the last given, takes the queue up to
   it and flips that buffer (`sys_rsx_context_attribute` package `0x102`, head 1, bit 31
   and the buffer), and an index not queued is `CELL_GCM_ERROR_FAILURE`;
@@ -9329,6 +9610,21 @@ code is never translated or copied. Cite the file and the commit.
   (`src/audio/emscripten`), gamepad (`src/joystick/emscripten`),
   filesystem (`src/filesystem/emscripten`) and the camera, locale,
   misc, power and sensor ports. The Metal facts are [SDL3MTL].
+- **[CRYPTONOTES-15]** Anthropic crypto-notes,
+  https://github.com/anthropics/crypto-notes, `notes/000015-processor-model`,
+  commit `a9d52cd52f439085d5bcb306a8c318cd258878e9` (2026-12-22), MIT / CC0
+  (`LICENSE`, facts only). Known faults in external ISA models and
+  emulators checked as evaluator cases (`tests/isa/x86/errata.lisp`,
+  `tests/isa/arm/a64/errata.lisp`): `sail-x86` patch 4 (`vpshufb` under an
+  AVX-512 opmask takes one mask bit per byte, `lean/sail/patch.py`),
+  `sail-x86` patch 11 (VEX memory forms `0F 51`–`5F`, `vpermilps`,
+  `vpermilpd`, `vcvtpd2dq`, `vmovddup`, `vcvtdq2pd` read only their
+  operand's width, `lean/sail/patch.py`), `sail-arm` Lean patches A
+  (`asl_Int` signedness for negative values and products) and Q (exact
+  integer truncating division for `udiv`/`sdiv` rather than floating-point
+  reals), and QEMU 10.0 SVE2 at 256 bits (`ld1 {v1.d}[1], [x1]` preserving
+  upper lanes `[255:128]` where Neoverse V1 zeroes them,
+  `results/emulators.txt`).
 
 ## Measurements
 
@@ -9399,6 +9695,12 @@ code is never translated or copied. Cite the file and the commit.
   give the whole triangle the colour of the last submitted vertex. Used by
   `rsx-reset-clip` (`src/isa/rsx/nv4097.lisp`) and checked in
   `tests/isa/rsx/viewportz.lisp`.
+- **[GLPROV]** The Khronos Group. *ARB_provoking_vertex*, version 3, last modified 2 August 2009
+  (https://registry.khronos.org/OpenGL/extensions/ARB/ARB_provoking_vertex.txt, read 2026-12-22): table 2.12, the
+  vertex of each primitive that gives a flat-shaded colour, in the first-vertex and the last-vertex convention, for
+  lines, triangles, quads and quad strips, and a polygon's first vertex in both. That the RSX's quads and polygons do as
+  OpenGL's is *(unverified)*: [HWTEST-RPCS3-19251] measured triangles only. Used by `src/core/gfx/prims.lisp`, checked
+  in `tests/present/rsxstate.lisp`.
 - **[PS3HEN]** PS3HEN, https://github.com/PS3Xploit/PS3HEN, commit
   `a8c849edf7d81617931d28151fe2ef4cb959ea0f` (2026-12-13, GPL-3.0): `payload/modulespatch.c`, read for facts only:
   when it takes its patches out of LV2 as a SELF is decrypted (`post_lv1_call_99_wrapper`: the word at 0x48 of the

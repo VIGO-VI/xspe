@@ -25,6 +25,7 @@
 #include "cputoport.h" /* host_cputopo_* runtime cluster probe */
 #include "dos.h"
 #include "blobcache.h" /* host_blobcache_* freestanding no-op stubs */
+#include "chainrec.h"
 #include "setting.h"   /* the settings the command line gave: CTIL_N(setting), over the table below */
 
 uint8_t *CTIL_N(mem);
@@ -83,7 +84,9 @@ void dos_putc(int c)
 #include "textout.h"
 void dos_puts(const char *s) { text_puts(s); }
 /* DOS has one console: an error's text goes where the rest does */
+#ifndef CTIL_HOST_BODY_HOST_CONSOLE_ERROR
 void CTIL_N(host_console_error)(uint8_t on) { (void)on; }
+#endif
 
 #define REFUSE(what)                                                                                                   \
 	do {                                                                                                           \
@@ -114,10 +117,19 @@ void dos_fatal(const char *what, const char *where)
 	dos_exit(70);
 }
 
-void CTIL_N(trap)(const char *what, const char *where)
+#if CTIL_KIT_EBCDIC != CTIL_EXEC_EBCDIC
+void CTIL_N(trap_host)(const char *what, const char *where)
 {
 	dos_puts(CTIL_NAME ": trap: ");
 	dos_fatal(what, where);
+}
+#endif
+
+void CTIL_N(trap)(const char *what, const char *where)
+{
+	char wbuf[256], lbuf[256];
+	dos_puts(CTIL_NAME ": trap: ");
+	dos_fatal(ctil_kit_str(what, wbuf, sizeof wbuf), ctil_kit_str(where, lbuf, sizeof lbuf));
 }
 
 void CTIL_N(host_mem_outside)(uint32_t ea)
@@ -137,7 +149,9 @@ void CTIL_N(host_mem_alias)(uint64_t ea)
 }
 
 void CTIL_N(host_exit_status)(int32_t status) { exit_status = status; }
+#ifndef CTIL_HOST_BODY_HOST_STOP_REQUESTED
 int32_t CTIL_N(host_stop_requested)(void) { return 0; }
+#endif
 
 /* ---- the clock ---- */
 
@@ -164,7 +178,9 @@ void CTIL_N(host_sleep_usec)(uint64_t us)
 
 /* the waits (src/core/wait.lisp): MS-DOS has nobody to give the CPU to, so
    every way is the same loop on the clock, late by nothing a sleep adds */
+#ifndef CTIL_HOST_BODY_HOST_WAIT_LATE
 uint64_t CTIL_N(host_wait_late)(void) { return 0; }
+#endif
 
 void CTIL_N(host_wait_run)(uint64_t ns, uint8_t way, uint32_t mhz)
 {
@@ -187,8 +203,12 @@ uint64_t CTIL_N(host_sched_usec)(void) { return usec_now(); }
 static uint64_t guest_clock_ns(void) { return (usec_now() - usec_start) * 1000u; }
 
 uint64_t CTIL_N(host_tsc)(void) { return guest_clock_ns(); }
+#ifndef CTIL_HOST_BODY_HOST_TSC_SCALE
 uint64_t CTIL_N(host_tsc_scale)(uint32_t hz) { (void)hz; return 0; }
+#endif
+#ifndef CTIL_HOST_BODY_HOST_TSC_OFFSET
 uint64_t CTIL_N(host_tsc_offset)(uint32_t hz) { (void)hz; return 0; }
+#endif
 
 uint64_t CTIL_N(host_timebase)(void)
 {
@@ -262,16 +282,18 @@ int32_t CTIL_N(host_arg_byte)(uint32_t i, uint32_t k)
 	if ((int64_t)i + 1 >= CTIL_N(argc))
 		return -2;
 	a = CTIL_N(argv)[i + 1];
-	return k < strlen(a) ? (unsigned char)a[k] : -1;
+	return k < strlen(a) ? (int32_t)ctil_host_to_guest_byte((uint8_t)a[k]) : -1;
 }
 
 int32_t CTIL_N(host_arg_setting)(const char *name, uint32_t i)
 {
-	size_t p = strlen(CTIL_ENV_PREFIX), n = strlen(name);
-	if ((int64_t)i + 1 >= CTIL_N(argc) || settings_n == SET_MAX || p + n >= sizeof settings[0].name)
+	char kname[sizeof settings[0].name];
+	const char *hn = ctil_kit_name(name, kname, sizeof kname);
+	size_t p = strlen(CTIL_ENV_PREFIX), n = strlen(hn);
+	if ((int64_t)i + 1 >= CTIL_N(argc) || settings_n == SET_MAX || !n || p + n >= sizeof settings[0].name)
 		return -1;
 	memcpy(settings[settings_n].name, CTIL_ENV_PREFIX, p);
-	memcpy(settings[settings_n].name + p, name, n + 1);
+	memcpy(settings[settings_n].name + p, hn, n + 1);
 	settings[settings_n].value = CTIL_N(argv)[i + 1];
 	settings_n++;
 	return 0;
@@ -291,7 +313,8 @@ static const char *setting_given(const char *name)
 
 uint8_t CTIL_N(host_setting_given)(const char *name)
 {
-	return setting_given(name) != NULL;
+	char kname[sizeof settings[0].name];
+	return setting_given(ctil_kit_name(name, kname, sizeof kname)) != NULL;
 }
 
 /* setting.h's read over this table: the resolutes' settings (--pad-script, --fs-root, --joy, ...) */
@@ -302,25 +325,30 @@ const char *CTIL_N(setting)(const char *name)
 
 /* a fresh, empty directory for a setting: not made on MS-DOS (no temporary directory of its own, and a
  * removal at exit is not written): -1, so that the run asks for --fs-root */
+#ifndef CTIL_HOST_BODY_HOST_SETTING_FRESH_DIR
 int32_t CTIL_N(host_setting_fresh_dir)(const char *name)
 {
 	(void)name;
 	return -1;
 }
+#endif
 
 /* MS-DOS runs one program: the root is always this run's */
+#ifndef CTIL_HOST_BODY_HOST_FS_ROOT_HOLD
 int32_t CTIL_N(host_fs_root_hold)(uint32_t alone)
 {
 	(void)alone;
 	return 0;
 }
+#endif
 
 int32_t CTIL_N(host_setting_byte)(const char *name, uint32_t k)
 {
-	const char *v = setting_given(name);
+	char kname[sizeof settings[0].name];
+	const char *v = setting_given(ctil_kit_name(name, kname, sizeof kname));
 	if (v == NULL)
 		return -2;
-	return k < strlen(v) ? (int32_t)(unsigned char)v[k] : -1;
+	return k < strlen(v) ? (int32_t)ctil_host_to_guest_byte((uint8_t)v[k]) : -1;
 }
 
 static char *guest_string(uint32_t ea, uint32_t len, char *buf, size_t size);
@@ -328,13 +356,14 @@ static int32_t dos_call(uint32_t ax, uint32_t bx, uint32_t cx, const char *p1, c
 
 int32_t CTIL_N(host_setting_set)(const char *name, uint32_t ea, uint32_t len)
 {
-	char var[sizeof settings[0].name];
-	size_t p = strlen(CTIL_ENV_PREFIX), n = strlen(name);
+	char kname[sizeof settings[0].name], var[sizeof settings[0].name];
+	const char *hn = ctil_kit_name(name, kname, sizeof kname);
+	size_t p = strlen(CTIL_ENV_PREFIX), n = strlen(hn);
 	unsigned i;
-	if (p + n >= sizeof var || len >= sizeof settings[0].own)
+	if (!n || p + n >= sizeof var || len >= sizeof settings[0].own)
 		return -1;
 	memcpy(var, CTIL_ENV_PREFIX, p);
-	memcpy(var + p, name, n + 1);
+	memcpy(var + p, hn, n + 1);
 	for (i = 0; i < settings_n; i++)
 		if (!strcmp(settings[i].name, var))
 			break;
@@ -399,7 +428,7 @@ static char *guest_string(uint32_t ea, uint32_t len, char *buf, size_t size)
 	if (len >= size)
 		return NULL;
 	for (i = 0; i < len; i++)
-		buf[i] = (char)*CTIL_N(mem_at)((uint32_t)(ea + i));
+		buf[i] = (char)ctil_guest_to_host_byte(*CTIL_N(mem_at)((uint32_t)(ea + i)));
 	buf[len] = 0;
 	return buf;
 }
@@ -605,20 +634,30 @@ uint32_t CTIL_N(host_file_exec_p)(uint32_t path, uint32_t len)
 }
 
 /* starting a child program is not implemented on MS-DOS yet -> -3 (src/lib/hosts.lisp) */
+#ifndef CTIL_HOST_BODY_HOST_EXEC_RUN
 int32_t CTIL_N(host_exec_run)(uint32_t ea, uint32_t len)
 {
 	(void)ea;
 	(void)len;
 	return -3;
 }
+#endif
+
+/* MS-DOS runs one program at a time (src/lib/hosts.lisp) */
+int32_t CTIL_N(host_child_start)(uint32_t slot, uint32_t ea, uint32_t len) { return (void)slot, (void)ea, (void)len, -3; }
+int32_t CTIL_N(host_child_read)(uint32_t slot, uint32_t ea, uint32_t max) { return (void)slot, (void)ea, (void)max, -1; }
+int32_t CTIL_N(host_child_end)(uint32_t slot) { return (void)slot, -1; }
+void CTIL_N(host_child_stop)(uint32_t slot) { (void)slot; }
 
 /* chmod is a no-op on MS-DOS (src/lib/hosts.lisp) */
+#ifndef CTIL_HOST_BODY_HOST_FILE_CHMOD_EXEC
 int32_t CTIL_N(host_file_chmod_exec)(uint32_t path, uint32_t len)
 {
 	(void)path;
 	(void)len;
 	return 0;
 }
+#endif
 
 int64_t CTIL_N(host_file_dirent_size)(uint32_t path, uint32_t len, uint32_t index)
 {
@@ -631,20 +670,24 @@ void CTIL_N(host_write_bytes)(uint32_t ea, uint32_t len)
 {
 	uint32_t i;
 	for (i = 0; i < len; i++)
-		dos_putc(*CTIL_N(mem_at)((uint32_t)(ea + i)));
+		dos_putc((int)ctil_guest_to_host_byte(*CTIL_N(mem_at)((uint32_t)(ea + i))));
 }
 
+#ifndef CTIL_HOST_BODY_HOST_DISC_KEY
 int32_t CTIL_N(host_disc_key)(uint32_t ea)
 {
 	(void)ea;
 	return -1;
 }
+#endif
 
+#ifndef CTIL_HOST_BODY_HOST_NPDRM_LICENSE
 int32_t CTIL_N(host_npdrm_license)(uint32_t cid, uint32_t ea)
 {
 	(void)cid, (void)ea;
 	return -1;
 }
+#endif
 
 /* ---- the guest file system below FS_ROOT (default KITFS) ----
  *
@@ -978,11 +1021,11 @@ static int lst_save(unsigned s)
 /* a byte an 8.3 name takes ('~' is the aliases') */
 static int fs_char83(unsigned c)
 {
-	return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
+	return ctil_is_alpha((int)c) || ctil_is_digit((int)c) ||
 	       (c && c < 0x80 && strchr("_-!#$%&'(){}@^`", (int)c));
 }
 
-static char fs_upper(char c) { return c >= 'a' && c <= 'z' ? (char)(c - 32) : c; }
+static char fs_upper(char c) { return ctil_to_upper(c); }
 
 /* NAME a valid 8.3 name and not a device's */
 static int fs_valid83(const char *name)
@@ -1742,25 +1785,30 @@ int32_t CTIL_N(host_fs_ftruncate)(uint32_t h, uint64_t size)
 	return r;
 }
 
+#ifndef CTIL_HOST_BODY_HOST_FS_GUEST_TIME
 void CTIL_N(host_fs_guest_time)(int64_t seconds) { (void)seconds; }
+#endif
 
 /* ---- the HLE's log and TTY, the process ---- */
 
 void CTIL_N(host_hle_log)(uint32_t what, const char *module, const char *name, uint32_t id)
 {
+	char mbuf[128], nbuf[128];
+	const char *m = ctil_kit_str(module, mbuf, sizeof mbuf);
+	const char *nm = ctil_kit_str(name, nbuf, sizeof nbuf);
 	dos_puts(what < 2 ? "hle: " : "lv2: ");
 	dos_puts(what == 0 ? "unknown NID " : what == 1 ? "TODO " : what == 2 ? "unknown syscall " : "TODO syscall ");
 	if (what < 2)
-		dos_puts(module);
+		dos_puts(m);
 	if (what == 1) {
 		dos_puts("::");
-		dos_puts(name);
+		dos_puts(nm);
 	}
 	dos_putc(' ');
 	put_num(id, what < 2 ? 16 : 10, what < 2 ? 8 : 1);
 	if (what > 2) {
 		dos_putc(' ');
-		dos_puts(name);
+		dos_puts(nm);
 	}
 	dos_putc('\n');
 }
@@ -1799,39 +1847,55 @@ uint64_t CTIL_N(hid_clock_ns)(void)
 #include "../hid/hid.c"
 
 /* ---- the control mode: none ---- */
+#ifndef CTIL_HOST_BODY_HOST_CONTROL_READ
 uint32_t CTIL_N(host_control_read)(uint64_t frame)
 {
 	(void)frame;
 	return 0;
 }
+#endif
+#ifndef CTIL_HOST_BODY_HOST_CONTROL_ARG
 uint64_t CTIL_N(host_control_arg)(void) { return 0; }
+#endif
 /* no control mode: its read is ready at once, and says quit */
+#ifndef CTIL_HOST_BODY_HOST_CONTROL_WAIT
 uint32_t CTIL_N(host_control_wait)(uint64_t frame, uint32_t usec)
 {
 	(void)frame;
 	(void)usec;
 	return 1;
 }
+#endif
+#ifndef CTIL_HOST_BODY_HOST_HAND_CLOSE
 uint8_t CTIL_N(host_hand_close)(void) { return 0; }
+#endif
 
 /* ---- save states: none ---- */
 
+#ifndef CTIL_HOST_BODY_HOST_STATE_GIVEN
 uint8_t CTIL_N(host_state_given)(void) { return 0; }
+#endif
 int32_t CTIL_N(host_state_save)(void)
 {
 	REFUSE("save states");
 	return -1;
 }
 /* 1: no state was given (none can be: host_state_given is 0), as unix.c answers then */
+#ifndef CTIL_HOST_BODY_HOST_STATE_LOAD
 int32_t CTIL_N(host_state_load)(void) { return 1; }
+#endif
 
 /* ---- audio and the media layer: none ---- */
 
+#ifndef CTIL_HOST_BODY_HOST_AUDIO_BLOCK
 void CTIL_N(host_audio_block)(uint32_t port, uint32_t ea, uint32_t channels, uint32_t level)
 {
 	(void)port, (void)ea, (void)channels, (void)level;
 }
+#endif
+#ifndef CTIL_HOST_BODY_HOST_AUDIO_PERIOD
 void CTIL_N(host_audio_period)(uint64_t counter) { (void)counter; }
+#endif
 /* the audio state's output (src/lib/audout.lisp): sbhost.c, on a Sound Blaster */
 
 int32_t CTIL_N(host_media_open)(uint32_t codec)
@@ -1906,8 +1970,16 @@ int32_t CTIL_N(host_media_image)(uint32_t h, uint32_t ea, uint32_t pitch, uint32
  * copy is enough: Intel486 Programmer's Reference Manual, self-modifying code) ---- */
 
 #define CODE_FULL 0xFFFFFFFFu
+#ifdef CTIL_HAVE_HOST_VAR_CODE_USED
+#define code_used CTIL_N(code_used)
+#else
 static uint32_t code_used;
+#endif
+#ifdef CTIL_HAVE_HOST_VAR_CODE_RESETS
+#define code_resets CTIL_N(code_resets)
+#else
 static uint32_t code_resets;
+#endif
 static uint8_t code_ready;
 
 void CTIL_N(host_code_reset)(void)
@@ -1916,7 +1988,9 @@ void CTIL_N(host_code_reset)(void)
 	code_resets++;
 }
 
+#ifndef CTIL_HOST_BODY_HOST_CODE_RESETS
 uint32_t CTIL_N(host_code_resets)(void) { return code_resets; }
+#endif
 
 uint32_t CTIL_N(host_code_commit)(const uint8_t *buf, uint32_t len)
 {
@@ -1989,6 +2063,10 @@ typedef char code_link_is_32_bytes[sizeof(struct code_link) == 32 ? 1 : -1];
 static struct code_link code_links[CODE_LINKS];
 /* the chain record, the blocks' third argument: total at 0, left at 4, the cell the run
  * returned from at 8 (0 for an early exit), the native ones at 16 */
+#ifdef CTIL_HAVE_HOST_VAR_CODE_CHAIN
+#define code_chain CTIL_N(code_chain)
+CTIL_CHAIN_LAYOUT(struct CTIL_N(code_chain_s));
+#else
 static struct {
 	uint32_t total, left;
 	uint64_t last;
@@ -1997,6 +2075,7 @@ static struct {
 	uint64_t pending_pc;
 	uint32_t pending_gen;
 } code_chain = {0, 0, 0, 0, CODE_FULL, 0, 0};
+#endif
 
 uint64_t CTIL_N(host_code_link_at)(uint32_t cell)
 {
@@ -2017,15 +2096,37 @@ void CTIL_N(host_code_link)(uint32_t cell, uint32_t entry, uint64_t pc, uint32_t
 		l->entry = (uint64_t)(uintptr_t)(DOS_CODE_BASE + entry);
 }
 
+/* of the first N cells, those that name a block at a guest address in [LO, HI) emptied -> how many (no other
+ * thread runs blocks meanwhile: rec-drop-stale) */
+uint32_t CTIL_N(host_code_unlink)(uint64_t lo, uint64_t hi, uint32_t n)
+{
+	uint32_t c, k = 0;
+	CTIL_CHECK(n <= CODE_LINKS, "link cells out of range", "CTIL_N(host_code_unlink)");
+	for (c = 0; c < n; c++)
+		if (code_links[c].entry && code_links[c].pc >= lo && code_links[c].pc < hi) {
+			CTIL_N(host_code_link)(c, CODE_FULL, 0, 0);
+			k++;
+		}
+	return k;
+}
+
+#ifndef CTIL_HOST_BODY_HOST_REC_PENDING_SET
 void CTIL_N(host_rec_pending_set)(uint32_t cell, uint64_t pc, uint32_t gen)
 {
 	code_chain.pending_cell = cell;
 	code_chain.pending_pc = pc;
 	code_chain.pending_gen = gen;
 }
+#endif
+#ifndef CTIL_HOST_BODY_HOST_REC_PENDING_CELL
 uint32_t CTIL_N(host_rec_pending_cell)(void) { return code_chain.pending_cell; }
+#endif
+#ifndef CTIL_HOST_BODY_HOST_REC_PENDING_PC
 uint64_t CTIL_N(host_rec_pending_pc)(void) { return code_chain.pending_pc; }
+#endif
+#ifndef CTIL_HOST_BODY_HOST_REC_PENDING_GEN
 uint32_t CTIL_N(host_rec_pending_gen)(void) { return code_chain.pending_gen; }
+#endif
 
 /* the block at ENTRY and the blocks its exits link to, within LEFT instructions -> those run */
 uint32_t CTIL_N(host_code_run_chain)(uint32_t entry, void *cpu, uint32_t left)
@@ -2041,14 +2142,20 @@ uint32_t CTIL_N(host_code_run_chain)(uint32_t entry, void *cpu, uint32_t left)
 }
 
 /* of the instructions the last run ran, those its blocks ran natively */
+#ifndef CTIL_HOST_BODY_HOST_CODE_CHAIN_NATIVE
 uint32_t CTIL_N(host_code_chain_native)(void) { return code_chain.native; }
+#endif
 /* the table probe (src/rec/hosts.lisp) is x86-64's: an IA-32 exit never takes it */
+#ifndef CTIL_HOST_BODY_HOST_CODE_CHAIN_PROBED
 uint32_t CTIL_N(host_code_chain_probed)(void) { return 0; }
+#endif
+#ifndef CTIL_HOST_BODY_HOST_CODE_LINK_PROBE_SET
 void CTIL_N(host_code_link_probe_set)(uint32_t cell, uint8_t v)
 {
 	(void)cell;
 	(void)v;
 }
+#endif
 
 /* the cell of the exit the last run returned from, or CODE_FULL when it left early */
 uint32_t CTIL_N(host_code_last_cell)(void)
@@ -2056,13 +2163,17 @@ uint32_t CTIL_N(host_code_last_cell)(void)
 	return code_chain.last ? (uint32_t)((struct code_link *)(uintptr_t)code_chain.last - code_links) : CODE_FULL;
 }
 
+#ifndef CTIL_HOST_BODY_HOST_CODE_USED
 uint32_t CTIL_N(host_code_used)(void) { return code_used; }
+#endif
 
 /* ---- the recompiler's lock and counters (src/rec/hosts.lisp, lcode.lisp): one thread, so the lock
  * is never held by another and the counters are the thread's own ---- */
 
 uint8_t CTIL_N(host_rec_lock)(void) { return 0; }
+#ifndef CTIL_HOST_BODY_HOST_REC_UNLOCK
 void CTIL_N(host_rec_unlock)(void) {}
+#endif
 
 struct CTIL_N(rec_counts) CTIL_N(rec_counts_mine);
 struct CTIL_N(lcode_thread) CTIL_N(lcode_mine);
@@ -2262,13 +2373,13 @@ uint32_t CTIL_N(host_wmem_copy_to_flat)(uint32_t dst, uint64_t src, uint32_t n)
 static void fmem_check(uint32_t ea, uint32_t size, const char *who)
 {
 	if ((ea | size) & 4095u || (uint64_t)ea + size - 1 > CTIL_MEM_TOP)
-		CTIL_N(trap)("an alias of guest memory is not whole pages of it", who);
+		CTIL_TRAP_HOST("an alias of guest memory is not whole pages of it", who);
 #ifdef CTIL_MEM_REGIONS
 	{
 		uint32_t r;
 		for (r = ea >> 28; r <= (uint32_t)(((uint64_t)ea + size - 1) >> 28); r++)
 			if (!(CTIL_MEM_REGIONS & (1u << r)))
-				CTIL_N(trap)("an alias of guest memory is in a region that is not mapped (XSPE_HOST_MEM)", who);
+				CTIL_TRAP_HOST("an alias of guest memory is in a region that is not mapped (XSPE_HOST_MEM)", who);
 	}
 #endif
 }
@@ -2281,11 +2392,13 @@ void CTIL_N(host_fmem_share)(uint32_t from, uint32_t size)
 }
 
 /* display memory (src/core/mem.lisp, HOST-FMEM-DISPLAY): no window here shows a display buffer in place */
+#ifndef CTIL_HOST_BODY_HOST_FMEM_DISPLAY
 void CTIL_N(host_fmem_display)(uint32_t from, uint32_t size)
 {
 	(void)from;
 	(void)size;
 }
+#endif
 
 void CTIL_N(host_fmem_alias)(uint32_t to, uint32_t from, uint32_t size)
 {
@@ -2315,8 +2428,12 @@ int32_t CTIL_N(host_mem_guard)(uint32_t ea, uint32_t size, uint8_t on)
 	return -1;
 }
 
+#ifndef CTIL_HOST_BODY_HOST_CAS_LOCK
 void CTIL_N(host_cas_lock)(void) {}
+#endif
+#ifndef CTIL_HOST_BODY_HOST_CAS_UNLOCK
 void CTIL_N(host_cas_unlock)(void) {}
+#endif
 void CTIL_N(host_line_lock)(uint64_t ea) { (void)ea; }
 void CTIL_N(host_line_unlock)(uint64_t ea) { (void)ea; }
 
@@ -2347,20 +2464,30 @@ int32_t CTIL_N(host_sched_start)(uint32_t slot)
 	REFUSE("host threads");
 	return -1;
 }
+#ifndef CTIL_HOST_BODY_HOST_SCHED_LOCK
 void CTIL_N(host_sched_lock)(void) {}
+#endif
+#ifndef CTIL_HOST_BODY_HOST_SCHED_UNLOCK
 void CTIL_N(host_sched_unlock)(void) {}
+#endif
 void CTIL_N(host_sched_wait)(uint32_t who, uint64_t usec)
 {
 	(void)who;
 	CTIL_N(host_sleep_usec)(usec);
 }
+#ifndef CTIL_HOST_BODY_HOST_SCHED_SIGNAL
 void CTIL_N(host_sched_signal)(uint32_t who) { (void)who; }
+#endif
+#ifndef CTIL_HOST_BODY_HOST_SCHED_BROADCAST
 void CTIL_N(host_sched_broadcast)(void) {}
+#endif
 uint32_t CTIL_N(host_sched_self)(void) { return 256; }
 
 /* one CPU (an i486's): no affinity, -1; the placement makes the threads fibers (src/core/cputopo.lisp) */
 int32_t CTIL_N(host_sched_affinity)(uint64_t lo, uint64_t hi) { (void)lo, (void)hi; return -1; }
+#ifndef CTIL_HOST_BODY_HOST_SCHED_HELD
 uint8_t CTIL_N(host_sched_held)(void) { return 1; }
+#endif
 
 /* no /dev/ntsync on DOS */
 uint8_t CTIL_N(host_ntsync_avail)(void) { return 0; }

@@ -65,10 +65,38 @@ if(XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB AND XSPE_PRESENT)
     add_test(NAME ps4_cs
         COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} -DCTIL_OPTS=@${xspe_ctil_optdir}/ps4_cs.rsp -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
             -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DVKINC=${XSPE_VULKAN_INCLUDE} -DVKLIB=${XSPE_VULKAN_LIB}
-            "-DINPUT=${ps4_inputs};${ps4_t}/cs.lisp"
+            "-DINPUT=${ps4_inputs};${ps4_t}/csprog.lisp;${ps4_t}/cs.lisp"
             -DEXPECTED=${ps4_t}/cs.out -DOUT=${CMAKE_CURRENT_BINARY_DIR}/cs -DVALIDATE=ON
             -DUNORM_TOL=1 "-DUNORM_LINES=^texel " -P ${PROJECT_SOURCE_DIR}/tests/present/gpu.cmake)  # the RGBA16F image's colours
     set_tests_properties(ps4_cs PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE)
+endif()
+
+# the same programs on the Metal presenter (src/present/mtlgfx.lisp), GCN -> core:grv -> AIR: the same pixels, so the
+# same expected files, with the same tolerance for float-to-UNORM conversions
+if(APPLE AND xspe_mtl_probe_ok AND XSPE_PRESENT_MTL)
+    set(ps4_mtl_inputs ${XSPE_CORE} ${XSPE_LIB} ${XSPE_GCN} ${XSPE_PM4} ${XSPE_AIR} ${XSPE_MTL} ${XSPE_PRESENT_MTL}
+        ${XSPE_ISEL_CORE} ${XSPE_ISEL_AIR} ${XSPE_CORE_FMODEL_UNSAFE} ${XSPE_ISEL_GRV}
+        ${PROJECT_SOURCE_DIR}/src/isel/grvair.lisp ${CMAKE_CURRENT_BINARY_DIR}/grvairpl_unsafe.lisp
+        ${XSPE_ISEL_GCNGRV} ${XSPE_PRESENT_MTL_REPLAY} ${ps4_t}/stub.lisp
+        ${PROJECT_SOURCE_DIR}/src/os/orbis/display.lisp ${PROJECT_SOURCE_DIR}/src/sys/ps4/display.lisp
+        ${PROJECT_SOURCE_DIR}/src/sys/ps4/gpu.lisp ${ps4_t}/asm.lisp)
+    set(ps4_flow_unorm "^loops ")
+    set(ps4_rect_unorm "^(r1|r2|r3|guest) ")
+    set(ps4_state_unorm "^(omod|block|depth|resinfo) ")
+    set(ps4_cs_unorm "^texel ")
+    set(ps4_cs_lisp ${ps4_t}/csprog.lisp)
+    foreach(t flip draw flow tex rect state cs)
+        set(tolerance)
+        if(ps4_${t}_unorm)
+            set(tolerance -DUNORM_TOL=1 "-DUNORM_LINES=${ps4_${t}_unorm}")
+        endif()
+        add_test(NAME ps4_${t}_mtl
+            COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} -DCTIL_OPTS=@${xspe_ctil_optdir}/ps4_${t}_mtl.rsp -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
+                -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute "-DINPUT=${ps4_mtl_inputs};${ps4_${t}_lisp};${ps4_t}/${t}.lisp"
+                -DEXPECTED=${ps4_t}/${t}.out -DOUT=${CMAKE_CURRENT_BINARY_DIR}/ps4_${t}_mtl ${tolerance}
+                -P ${PROJECT_SOURCE_DIR}/tests/present/mtlgpu.cmake)
+        set_tests_properties(ps4_${t}_mtl PROPERTIES RUN_SERIAL TRUE)
+    endforeach()
 endif()
 
 # the Orbis HLE's writable files lowered with the unix resolute, in a build of the PS4 with its HLE: "/data" below

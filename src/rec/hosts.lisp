@@ -44,10 +44,12 @@
 (in-package :rec)
 
 ;; address space: a page costs memory only once code is written to it, and a
-;; game's blocks (PPU + SPU jobs) pass 256 MiB
-(defconstant +code-size+ (* 512 1024 1024))
+;; game's blocks (PPU + SPU jobs) pass 256 MiB. A host that gives its memory
+;; whole (REC-SMALL: a PS3's LV2) has tables for 32768 blocks, and what its build says is left (:CODE-SIZE,
+;; cmake/lv2mem.cmake): when it is full every block is made again, and each costs that CPU 80 microseconds
+(defconstant +code-size+ (or (build-value :code-size) (* 512 1024 1024)))
 (defconstant +code-full+ #xFFFFFFFF)
-(defconstant +code-block-max+ 65536)
+(defconstant +code-block-max+ 131072)
 
 (defvar *ref-code-used* 0 "reference only: bytes of the region in use")
 (defvar *ref-code-resets* 0 "reference only: times the region was reset")
@@ -62,7 +64,7 @@
 (defhost host-code-used () u32
   *ref-code-used*)
 
-(defhost host-code-commit ((buf (simple-array (unsigned-byte 8) (65536))) (len u32)) u32
+(defhost host-code-commit ((buf (simple-array (unsigned-byte 8) (131072))) (len u32)) u32
   (declare (ignore buf))
   (let ((at *ref-code-used*))
     (if (> (+ at len) +code-size+)
@@ -128,7 +130,7 @@
 
 ;; (host-code-stub buf len): the LEN bytes of BUF copied to the stubs' memory, which no drop of blocks resets ->
 ;; their host address. A Lisp runs no machine code: the reference keeps none, and says 1
-(defhost host-code-stub ((buf (simple-array (unsigned-byte 8) (65536))) (len u32)) u64
+(defhost host-code-stub ((buf (simple-array (unsigned-byte 8) (131072))) (len u32)) u64
   (declare (ignore buf len))
   1)
 
@@ -160,6 +162,8 @@
 ;;;                                 none), the guest pc (u64 at 8), the instructions (u32 at 16)
 ;;;   (host-code-link cell entry pc len)
 ;;;                                 cell CELL names the block at ENTRY (+code-full+: none)
+;;;   (host-code-unlink lo hi n)    of the first N cells, those that name a block at a guest address in [LO, HI)
+;;;                                 emptied (no other thread runs blocks meanwhile) -> how many
 ;;;   (host-code-run-chain entry cpu left)
 ;;;                                 run the block at ENTRY and those its exits link to, within
 ;;;                                 LEFT instructions -> those run (the guest's glue declares
@@ -180,8 +184,9 @@
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defun rec-code-links ()
-    "number of link cells in the table: 2^20 on IA-32, 2^22 on 64-bit hosts (2-way cells and local instances)"
-    (if (rec-i386-p) (ash 1 20) (ash 1 22))))
+    "number of link cells in the table: 2^20 on IA-32, 2^22 on 64-bit hosts (2-way cells and local instances), 2^16
+     with REC-SMALL"
+    (cond ((build-has :rec-small) (ash 1 16)) ((rec-i386-p) (ash 1 20)) (t (ash 1 22)))))
 
 (defconstant +code-links+ (rec-code-links))
 
@@ -237,6 +242,13 @@
   (setf (aref *ref-link-entry* cell) (if (= entry +code-full+) 0 (wrap 32 (+ entry 1)))
         (aref *ref-link-pc* cell) pc (aref *ref-link-len* cell) len)
   nil)
+
+(defhost host-code-unlink ((lo u64) (hi u64) (n u32)) u32
+  (let ((k 0))
+    (dotimes (c n k)
+      (when (and (/= (aref *ref-link-entry* c) 0) (<= lo (aref *ref-link-pc* c)) (< (aref *ref-link-pc* c) hi))
+        (setf (aref *ref-link-entry* c) 0)
+        (setq k (+ k 1))))))
 
 (defhost host-code-last-cell () u32
   *ref-chain-last*)

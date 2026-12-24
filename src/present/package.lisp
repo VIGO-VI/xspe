@@ -8,14 +8,14 @@
     #:present #:*present* #:*present-arena* #:*present-gfx* #:present-open #:present-close #:present-poll
     #:present-frame #:present-frame-end #:present-end-pass #:present-pass #:present-clear #:present-pipeline #:present-use-pipeline #:present-pipeline-key
     #:present-copy-gfx #:present-align #:present-skip #:present-mix #:present-texture-hash
+    #:texrefusal-count #:texrefusal-said
     #:present-sampler-key #:present-surface-vk-format
     #:present-image-attach #:present-max-images #:present-gpu-open #:present-gpu-close #:present-target-forget
     #:present-retire-shader #:present-texture-fs #:present-read-tile-w #:present-read-tile-h
     #:present-read-rect #:present-read-rect-enqueue #:present-read-flush-wait
     #:present-read-depth-stencil-rect #:present-read-image-wait
-    #:present-writeback-sync-p #:present-writeback-slot #:present-writeback-display #:present-read-target-at
+    #:present-writeback-sync-p #:present-writeback-slot #:present-writeback-display
     #:present-clear-pass-rect #:present-reset-vertex-input #:present-reset-blend-default
-    #:present-emit-rewritten-draw #:present-readback-compute-buffers
     #:define-present-skip #:present-valid-viewport-p #:present-set-sampler
     #:present-reserve-gcn-data #:present-prepare-pipeline-gfx
     #:present-reserve-upload #:present-upload-block #:present-with-image-upload
@@ -74,7 +74,7 @@
     #:*present-texpart* #:ptp-stage-entry #:ptp-stage-key #:ptp-stage-mask
     #:present-texpart-invalidate #:present-texpart-env-ok-p #:present-texpart-miss-why #:present-texpart-commit
     ;; generic Vulkan texture upload, RT alias/crop lookup & cache sync (texup.lisp)
-    #:present-vk-convert-le #:present-vk-convert-be #:present-vk-texture-shape-key #:present-vk-depth-swizzle #:pair-upload-blocks-le
+    #:present-vk-convert-le #:present-vk-convert-be
     #:present-tex-view-type #:present-tex-aspect #:present-vk-tex-ds-stencil-p
     #:present-resolve-tex-format #:present-corner-put
     #:present-vk-tex-reserve #:present-vk-tex-pitch-stage #:present-vk-tex-decode-slices
@@ -83,7 +83,7 @@
     ;; program cache (progs.lisp)
     #:+progs-entries+ #:*progs* #:*progs-evicted* #:*progs-verbose*
     #:progs-reset #:progs-invalidate-code #:progs-fast-hit-p #:progs-find #:progs-check #:progs-store #:progs-gen #:progs-handle #:progs-mask
-    #:progs-extra #:progs-corner #:progs-set-corner #:progs-start #:progs-bytes #:progs-unit #:progs-set-unit
+    #:progs-extra #:progs-corner #:progs-set-corner #:progs-in-mask #:progs-set-in-mask #:progs-iface-attr-mask #:progs-prune-attrs #:progs-start #:progs-bytes #:progs-unit #:progs-set-unit
     #:progs-unit-bindless #:progs-set-unit-bindless #:progs-note-refusal #:progs-say
     #:pgc-why-counts
     #:+progs-disk-cap+ #:+progs-disk-payload-cap+ #:+progs-disk-hdr-bytes+ #:+progs-disk-hdr-version+
@@ -106,21 +106,19 @@
     #:progs-async-state #:progs-async-handle #:progs-async-error
     #:progs-async-take-next #:progs-async-complete #:progs-async-fail
     #:progs-async-pending-count #:progs-async-stats
-    ;; a pair's caches (paircache.lisp)
+    ;; a pair's caches (core/gfx/pairtab.lisp, paircache.lisp)
     #:pair-cache #:make-pair-cache #:pair-cache-open #:pair-cache-close #:pair-module-find #:pair-module-store
     #:pair-module-at #:define-pair-module #:pair-sampler #:pair-sampler-key #:pair-cs-pipeline
     #:pair-view #:pair-view-of #:pair-forget-views #:pair-dummy #:pair-texture-find
     #:pair-texture-check #:pair-texture-new #:pair-texture-ensure #:pair-ready-mask #:pair-bind-textures
-    #:pair-prepare-sampled-unit #:pair-prepare-storage-images #:pair-run-compute-dispatch
     #:pair-vertex-binding-set #:pair-bind-upload-vbs #:pair-upload-vertex-stream
-    #:pair-dispatch-compute #:pair-stage-compute-data #:pair-stage-draw-data #:pair-storage-image-view
     #:pc-mod-count #:pc-tex-count #:pc-tex-hash #:pc-tex-image
     #:pc-tex-uploads #:pc-tex-hits #:pc-tex-rtt #:pc-tex-full #:pc-tex-failed
     #:pc-sto-image #:pc-sto-target #:pc-sto-view #:pc-cs-buf-off
     #:pc-vb-offsets #:pc-vb-count #:pc-main-addrs #:pc-main-count
     #:stage-cache #:make-stage-cache #:sc-handle #:sc-inputs #:sc-samplers #:sc-aux
     #:stage-cache-reset #:stage-cache-find #:stage-cache-store
-    #:pc-tex-address #:pc-tex-key #:pc-tex-vkformat #:pc-tex-checked #:pc-views #:pc-samplers #:pc-layouts #:present-target
+    #:pc-tex-address #:pc-tex-key #:pc-tex-format #:pc-tex-checked #:pc-views #:pc-samplers #:pc-layouts #:present-target
     #:pair-texture-recheck #:pair-depth-texel #:pair-depth-to-bits #:pair-depth-from-bits
     #:pair-put-depth-texel #:pair-get-depth-texel
     #:pr-open #:pr-quit #:pr-device #:pr-layout #:pr-cb #:pr-upload #:pr-upload-buffer #:pr-upload-size
@@ -206,35 +204,25 @@
     #:vgx-aux1 #:vgx-aux2 #:vgx-pending #:vgx-vs-slot #:vgx-detile-pipe #:vgx-wb-refused #:vgx-wb-said
     #:vgx-depth-form #:vgx-depth-said #:vgx-tex-dispatches #:vgx-tex-yuv
     #:vgx-dirty #:vgx-stale #:vgx-known #:vgx-fmt #:vgx-cs-img
-    #:vgx-vs-cache #:vgx-fs-cache #:vgx-dummy #:vgx-no-format #:vgx-no-format-codes #:vgx-no-format-said
+    #:vgx-vs-cache #:vgx-fs-cache #:vgx-dummy #:vgx-refusal
     #:vgx-untranslated #:vgx-vp-up #:vgx-vp-off #:vgx-fp-up #:vgx-fp-off #:vgx-bound-up #:vgx-bound-vp #:vgx-bound-fp
     #:vgx-direct-vg #:vgx-direct-pso #:vgx-direct-vs #:vgx-direct-pass-open #:vgx-direct-img #:vgx-direct-w #:vgx-direct-h
     #:vgx-efb-dirty #:vgx-efb-cpu-newer #:vgx-efb-zdirty #:vgx-efb-zcpu-newer #:vgx-batch-count #:vgx-kept-used
-    #:present-vkgfx-reset #:present-vkgfx-skip #:present-vkgfx-cs-skip #:present-vkgfx-module #:present-vkgfx-env-module
+    #:present-vkgfx-reset #:present-vkgfx-skip #:present-vkgfx-env-module
     #:present-vkgfx-progs-module #:present-vkgfx-depth-form #:present-vkgfx-local-read-p
     #:present-vkgfx-uniform-data #:present-vkgfx-upload-vertices
-    #:present-vkgfx-texture-image #:present-vkgfx-prepare-textures #:present-vkgfx-prepare-env-textures
+    #:present-vkgfx-prepare-env-textures
     #:present-vkgfx-prepare-masked-textures #:present-vkgfx-decode-tex-levels #:present-vkgfx-ensure-cube-tex
     #:present-vkgfx-upload-tex-linear #:present-vkgfx-upload-tex-paletted #:present-vkgfx-upload-tex-detile
-    #:present-vkgfx-tex-finish-upload #:present-vkgfx-pass-color-view
+    #:present-vkgfx-pass-color-view
     #:present-vkgfx-note-target #:present-vkgfx-load-color-pixels #:present-vkgfx-load-depth-pixels
     #:present-vkgfx-writeback-color-pixels #:present-vkgfx-writeback-depth-pixels #:present-vkgfx-sync-targets
     #:present-vkgfx-transfer-surface #:present-vkgfx-color-format-ok-p
-    #:present-vkgfx-stage-draw-data #:present-vkgfx-draw #:present-vkgfx-draw-vb #:present-vkgfx-dispatch
-    #:present-vkgfx-topology #:present-vkgfx-upload-indices #:present-vkgfx-compile-stage-cache
+    #:present-vkgfx-draw-vb
+    #:present-vkgfx-compile-stage-cache
     #:present-vkgfx-disk-backend #:present-vkgfx-disk-limits #:present-vkgfx-spv-to-payload
     #:present-vkgfx-payload-to-spv #:present-vkgfx-disk-load-spv #:present-vkgfx-stage-cache-load
-    #:present-vkgfx-viewport-params #:present-vkgfx-put-constants #:present-vkgfx-bind-programs
-    #:present-vkgfx-put32 #:present-vkgfx-shade-debug #:present-vkgfx-convert-be #:present-vkgfx-host-block-bytes
-    #:present-vkgfx-vertex-format-ok-p #:present-vkgfx-upload-const4 #:present-vkgfx-upload-imm4
-    #:present-vkgfx-bind-vertex-attr #:present-vkgfx-commit-draw #:present-vkgfx-target-at-for
-    #:present-vkgfx-mark-target #:present-vkgfx-target-current-p #:present-vkgfx-texture-target
-    #:present-vkgfx-depth-target-at-p #:present-vkgfx-record-readback #:present-vkgfx-note-main-targets
-    #:present-vkgfx-target-containing #:present-vkgfx-bc-codec #:present-vkgfx-srgb-by-view
-    #:present-vkgfx-texture-key #:present-vkgfx-texture-faces #:present-vkgfx-texture-shadow-p
-    #:present-vkgfx-sampler-normalized #:present-vkgfx-dummy #:present-vkgfx-texture-no-format
-    #:present-vkgfx-texture-decoded #:present-vkgfx-rtt-view-format #:present-vkgfx-swizzle-word
-    #:present-vkgfx-upload-gfx-level #:present-vkgfx-upload-gfx-texture #:present-vkgfx-ensure-gfx-texture #:present-vkgfx-prepare-gfx-unit
+    #:present-vkgfx-bc-codec #:present-vkgfx-rtt-view-format
     #:present-vkgfx-vk-fields #:present-vkgfx-lower-writes #:present-vkgfx-direct-open #:present-vkgfx-direct-close
     #:present-vkgfx-direct-set-target #:present-vkgfx-direct-flush #:present-vkgfx-direct-end-frame
     #:present-vkgfx-define-compute-shader #:present-vkgfx-dispatch-spv
@@ -245,7 +233,7 @@
     #:present-vkgfx-read-depth-array #:present-vkgfx-upload-rgba8-tex #:present-vkgfx-ensure-rgba8-tex
     #:present-vkgfx-prepare-rgba8-units #:present-vkgfx-draw-simple #:present-vkgfx-copy-pass
     #:present-vkgfx-forget-target-keys
-    ;; backend-neutral presenter replay API (vkgfx.lisp; wired to the active replay backend)
+    ;; backend-neutral presenter replay API (core/gfx/replay.lisp; vkgfx.lisp for the host's own part)
     #:present-replay-pc #:present-replay-stage-cache
     #:present-replay-stage-inputs #:present-replay-stage-samplers #:present-replay-stage-aux
     #:present-replay-made #:present-replay-failed #:present-replay-untranslated
@@ -262,10 +250,14 @@
     #:present-replay-texture-faces #:present-replay-texture-shadow-p
     #:present-replay-host-block-bytes #:present-replay-convert-be #:present-replay-upload-const4
     #:present-replay-vertex-format-ok-p #:present-replay-upload-imm4 #:present-replay-bind-vertex-attr
-    #:present-replay-topology #:present-replay-upload-indices #:present-replay-commit-draw
+    #:present-replay-topology #:present-replay-upload-indices #:present-replay-commit-draw #:present-replay-prims-p
+    #:present-replay-prims-topology #:present-replay-upload-prims #:present-replay-index-count #:present-replay-iface
     #:present-replay-note-main-targets #:present-replay-target-containing #:present-replay-target-at-for
     #:present-replay-record-readback #:present-replay-mark-target #:present-replay-target-current-p
     #:present-replay-overwritten
+    #:present-replay-dummy #:present-replay-sampler-normalized #:present-replay-swizzle-word
+    #:present-replay-tex-finish-upload #:present-replay-texture-decoded #:present-replay-texture-key
+    #:present-replay-texture-no-format #:present-replay-texture-target #:present-replay-upload-gfx-level
     #:present-replay-async-enable #:present-replay-async-enqueue
     #:present-replay-async-poll #:present-replay-async-pump
     #:present-replay-async-pending #:present-replay-async-stats

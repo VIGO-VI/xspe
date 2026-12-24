@@ -1,36 +1,18 @@
-;;;; video.lisp - Midway 8080 1-bpp VRAM rotated 90 degrees CCW to 224x256 portrait RGB.
+;;;; video.lisp - Midway 8080 picture: the 7 KiB of 1-bpp VRAM as they are at VBlank, a pixel by the board's own rules.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; VRAM at 2400h-3FFFh (offset 0400h-1FFFh in +RAM+) holds 224 columns x 32 bytes
-;;;; (256 bits per column, LSB = bottom of portrait screen, MSB = top).
-;;;; Portrait pixel (x, y) for x in 0..223, y in 0..255 reads bit (7 - (y & 7))
-;;;; of VRAM[x * 32 + ((255 - y) >> 3)] -> equivalently bit ((255 - y) & 7).
+;;;; VRAM is at 2400h-3FFFh (offset 0400h-1FFFh in +RAM+). A pixel of the 224 x 256 portrait picture out of it is
+;;;; src/isa/mw8080/pixel.lisp's, with the coloured films or without (*OVERLAY*).
 
 (in-package :sys.midway8080)
 
-(defun mw-pixel-colour (x y)
-  "lit pixel RGB colour at portrait (X, Y): pure white or optional classic colour-gel overlay"
-  (declare (type u32 x y))
-  (if (= *overlay* 0)
-      #xFFFFFF
-      (cond
-        ((and (>= y 32) (< y 64)) #xFF3838)
-        ((and (>= y 184) (< y 240)) #x38FF58)
-        ((and (>= y 240) (>= x 16) (< x 134)) #x38FF58)
-        (t #xFFFFFF))))
+(define-picture-rows mw-rows
+  :isa isa.mw8080:screen :step isa.mw8080:screen-step :state (isa.mw8080:make-screen)
+  :size (224 256) :x isa.mw8080::x :y isa.mw8080::y :colour isa.mw8080::rgb
+  :program (2 k (isa.mw8080:screen-insn k *overlay*))
+  :memories ((isa.mw8080::memory 8192 i (if (< i isa.mw8080:+screen-bytes+) (mem-read 8 (+ +ram+ #x0400 i)) 0) :page 1024)))
 
-(defun mw-render-frame ()
-  "rotate 7 KiB 1-bpp VRAM (2400h-3FFFh) 90 degrees CCW into 224x256 portrait *SCREEN*"
-  (dotimes (col +screen-w+)
-    (let ((vbase (+ +ram+ #x0400 (* col 32))))
-      (declare (type u32 vbase))
-      (dotimes (byte-i 32)
-        (let ((vbyte (mem-read 8 (+ vbase byte-i)))
-              (y-base (- 255 (* byte-i 8))))
-          (declare (type u8 vbyte) (type u32 y-base))
-          (dotimes (b 8)
-            (let* ((y (- y-base b))
-                   (rgb (if (logbitp b vbyte) (mw-pixel-colour col y) #x000000)))
-              (declare (type u32 y rgb))
-              (mem-write 32 (+ +screen+ (* 4 (+ col (* y +screen-w+)))) rgb :le)))))))
+(defun mw-latch-picture ()
+  "keep the picture as it is now, at VBlank: the program goes on writing before the frame is shown"
+  (dotimes (y +screen-h+) (mw-rows-line y))
   nil)

@@ -47,7 +47,7 @@
 ;;;; that gives forms:
 ;;;;
 ;;;;   (rec-space-access-forms state slot)    the access function's DEFUN
-;;;;   (rec-space-wide-access-forms)          the wide space's
+;;;;   (rec-space-wide-access-forms bits)     the wide space's, of BITS address bits
 ;;;;   (rec-space-cold-prelude-forms)         optional shared helper before cold stubs
 ;;;;   (rec-space-cold-stub-forms pc-bits)    one cold stub's call and exit
 ;;;;   (rec-space-queue-test-forms state wanted)
@@ -83,11 +83,11 @@
 (in-package :rec)
 
 (declaim (type u8 *rec-store-reg* *rec-store-bytes* *rec-store-pending*)
-         (type (simple-array u32 (64)) *rec-scold-jmp* *rec-scold-ret* *rec-scold-idx* *rec-scold-vdirty*)
+         (type (simple-array u32 (64)) *rec-scold-jmp* *rec-scold-ret* *rec-scold-idx* *rec-scold-vdirty* *rec-scold-fp*)
          (type (simple-array u8 (64)) *rec-scold-reg* *rec-scold-bytes*)
          (type (simple-array u64 (64)) *rec-scold-next* *rec-scold-dirty*))
 (define-tls *rec-store-reg* *rec-store-bytes* *rec-store-pending*
-            *rec-scold-jmp* *rec-scold-ret* *rec-scold-idx* *rec-scold-vdirty*
+            *rec-scold-jmp* *rec-scold-ret* *rec-scold-idx* *rec-scold-vdirty* *rec-scold-fp*
             *rec-scold-reg* *rec-scold-bytes* *rec-scold-next* *rec-scold-dirty*)
 (defparameter *rec-store-reg* 0 "the register holding the address of the instruction's store into the space")
 (defparameter *rec-store-bytes* 0 "its size")
@@ -96,17 +96,22 @@
 (defparameter *rec-scold-ret* (make-array 64 :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *rec-scold-idx* (make-array 64 :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *rec-scold-vdirty* (make-array 64 :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *rec-scold-fp* (make-array 64 :element-type '(unsigned-byte 32) :initial-element +rec-fp-reset+))
 (defparameter *rec-scold-reg* (make-array 64 :element-type '(unsigned-byte 8) :initial-element 0))
 (defparameter *rec-scold-bytes* (make-array 64 :element-type '(unsigned-byte 8) :initial-element 0))
 (defparameter *rec-scold-next* (make-array 64 :element-type '(unsigned-byte 64) :initial-element 0))
 (defparameter *rec-scold-dirty* (make-array 64 :element-type '(unsigned-byte 64) :initial-element 0))
 
+(defmacro rec-fbegin-call ()
+  (when (fboundp 'rec-fbegin-insn) '(rec-fbegin-insn)))
+
 (defun rec-vec-begin ()
-  "the start of an instruction that uses vector registers or the space"
+  "the start of an instruction that uses vector registers, scalar FPRs or the space"
   (setq *rec-vfree* (logand (- (ash 1 +rec-nvscratch+) 1) (lognot *rec-valias-slots*))
         *rec-kfree* #xFE
         *rec-kpinned* 0
         *rec-store-pending* 0)
+  (rec-fbegin-call)
   nil)
 
 (defun rec-space-stored (addr nbytes)
@@ -212,8 +217,10 @@
                        (dotimes (k n)
                          (rec-patch-rel32 (aref *rec-scold-jmp* k))
                          (setq *rec-dirty* (aref *rec-scold-dirty* k)
-                               *rec-vdirty* (aref *rec-scold-vdirty* k))
+                               *rec-vdirty* (aref *rec-scold-vdirty* k)
+                               *rec-fp-cur-word* (aref *rec-scold-fp* k))
                          (rec-flush-dirty)
+                         (rec-fp-for-c)
                          ,@(rec-space-cold-stub-forms pc-bits))
                        (setq *rec-dirty* 0 *rec-vdirty* 0))))
                  '((setq *rec-scold-n* 0)))
@@ -222,9 +229,9 @@
            "the write hook's call for the instruction's store (the file's header)"
            (when (= *rec-store-pending* 1)
              (setq *rec-store-pending* 0)
-             (let ((skip 0) (saved-dirty *rec-dirty*) (saved-vdirty *rec-vdirty*))
-               (declare (type u32 skip) (type u64 saved-dirty) (type u32 saved-vdirty)
-                        (ignorable skip saved-dirty saved-vdirty))
+             (let ((skip 0) (saved-dirty *rec-dirty*) (saved-vdirty *rec-vdirty*) (saved-fp *rec-fp-cur-word*))
+               (declare (type u32 skip saved-vdirty saved-fp) (type u64 saved-dirty)
+                        (ignorable skip saved-dirty saved-vdirty saved-fp))
                ,@(when queue
                    `((when (and (= *rec-space-cold-on* 1) (< *rec-scold-n* 64))
                        ,@queue
@@ -238,15 +245,18 @@
                                (aref *rec-scold-next* k) ,next
                                (aref *rec-scold-dirty* k) saved-dirty
                                (aref *rec-scold-vdirty* k) saved-vdirty
+                               (aref *rec-scold-fp* k) saved-fp
                                *rec-scold-n* (+ k 1)))
                        (return-from rec-space-store-check nil))))
                ,@(when wanted (rec-space-skip-test-forms state wanted wanted-bits inline))
                (rec-flush-dirty)
+               (rec-fp-for-c)
                ,@(rec-space-call-forms next pc-bits)
                ;; the hook may have written any guest register
                (rec-load-hot)
+               (rec-fp-after-c-to saved-fp)
                (unless (= skip 0)
-                 (setq *rec-dirty* saved-dirty *rec-vdirty* saved-vdirty)
+                 (setq *rec-dirty* saved-dirty *rec-vdirty* saved-vdirty *rec-fp-cur-word* saved-fp)
                  (rec-patch-rel32 skip))))
            nil))))
 
@@ -257,7 +267,7 @@
       (error "define-rec-wide-space: ~S's memory is not the wide space (DEFMEM :space with no :slot): ~S"
              state m))
     `(progn
-       ,(rec-space-wide-access-forms)
+       ,(rec-space-wide-access-forms (getf m :space))
        (defun rec-space-store-check ()
          "after a native store into the wide space: its write hook, DEFMEM's, does nothing, so no call"
          (setq *rec-store-pending* 0)

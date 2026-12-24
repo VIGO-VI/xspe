@@ -23,6 +23,7 @@ set(XSPE_PRESENT_VK
     ${PROJECT_SOURCE_DIR}/src/core/grv.lisp
     ${PROJECT_SOURCE_DIR}/src/core/grvexp.lisp
     ${PROJECT_SOURCE_DIR}/src/core/grvpass.lisp
+    ${PROJECT_SOURCE_DIR}/src/core/grvssa.lisp
     ${PROJECT_SOURCE_DIR}/src/core/grvpeep.lisp
     ${PROJECT_SOURCE_DIR}/src/core/grvcover.lisp
     ${PROJECT_SOURCE_DIR}/src/isel/grvspv.lisp
@@ -37,6 +38,8 @@ set(XSPE_PRESENT_VK
     ${CMAKE_CURRENT_LIST_DIR}/envshade.lisp
     ${CMAKE_CURRENT_LIST_DIR}/envgx.lisp
     ${CMAKE_CURRENT_LIST_DIR}/spvadapt.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/vkhook.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/pairtab.lisp
     ${CMAKE_CURRENT_LIST_DIR}/paircache.lisp
     ${CMAKE_CURRENT_LIST_DIR}/picture.lisp
     ${CMAKE_CURRENT_LIST_DIR}/sxgrv.lisp
@@ -54,7 +57,10 @@ set(XSPE_PRESENT_VK
     ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/texdeck.lisp
     ${XSPE_TEXDEC_SPV_LISP}
     ${CMAKE_CURRENT_LIST_DIR}/texup.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/vkgfx.lisp)
+    ${CMAKE_CURRENT_LIST_DIR}/vkgfx.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/prims.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/replay.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/datadraw.lisp)
 set(XSPE_PRESENT_VD
     ${CMAKE_CURRENT_LIST_DIR}/vdpkg.lisp
     ${CMAKE_CURRENT_LIST_DIR}/vdhosts.lisp
@@ -155,24 +161,46 @@ set(XSPE_PRESENT_MTL
     ${CMAKE_CURRENT_LIST_DIR}/mtlplan.lisp
     ${CMAKE_CURRENT_LIST_DIR}/mtlframe.lisp
     ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/texcache.lisp)
+# the shared draw replay on Metal (XSPE_PRESENT_REPLAY), its stages through src/isel/grvair.lisp
+set(XSPE_PRESENT_MTL_REPLAY
+    ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/progs.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/input.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/mtlhook.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/pairtab.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/mtlgfx.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/prims.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/replay.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/datadraw.lisp)
 # on direct NVIDIA D3DKMT (XSPE_GPU=d3dkmt_nv): NVIDIA WDDM adapter via tools/ctil/resolute/{d3dkmt,d3dkmt_nv}
 # and src/hostisa/d3dkmt/{wddm,nv}.lisp, pictures shown on the platform's screen (vdhosts.lisp)
 set(XSPE_PRESENT_D3DKMT_NV
+    ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/gpucard.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/../hostisa/d3dkmt/card.lisp
     ${CMAKE_CURRENT_LIST_DIR}/d3dkmtpkg.lisp
     ${CMAKE_CURRENT_LIST_DIR}/vdhosts.lisp
     ${CMAKE_CURRENT_LIST_DIR}/nvcommon.lisp
     ${CMAKE_CURRENT_LIST_DIR}/d3dkmtframe.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/d3dkmtgrv.lisp)
-set(XSPE_PRESENT_D3DKMT_GRV ${CMAKE_CURRENT_LIST_DIR}/d3dkmtgrv.lisp)
+    ${CMAKE_CURRENT_LIST_DIR}/nvframe.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/nvgrv.lisp)
+set(XSPE_PRESENT_D3DKMT_GRV ${CMAKE_CURRENT_LIST_DIR}/nvgrv.lisp)
 # on direct Linux NVIDIA RM (XSPE_GPU=nvrm): /dev/nvidiactl + /dev/nvidia* via tools/ctil/resolute/nvrm
-# and src/hostisa/nvrm/, sharing nvcommon.lisp with d3dkmt_nv and showing pictures on vdhosts.lisp
+# and src/hostisa/nvrm/, sharing the presenter, nvframe.lisp, with d3dkmt_nv and showing pictures on vdhosts.lisp. The machine's draws
+# are the software rasterizer's (lib/texfmt/bc.lisp, swshade.lisp, swraster.lisp), all on the CPU (nvrmsw.lisp); the card
+# runs the compute programs (nvgrv.lisp)
 set(XSPE_PRESENT_NVRM
+    ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/gpucard.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/../hostisa/nvrm/card.lisp
     ${CMAKE_CURRENT_LIST_DIR}/nvrmpkg.lisp
     ${CMAKE_CURRENT_LIST_DIR}/vdhosts.lisp
     ${CMAKE_CURRENT_LIST_DIR}/nvcommon.lisp
     ${CMAKE_CURRENT_LIST_DIR}/nvrmframe.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/nvrmgrv.lisp)
-set(XSPE_PRESENT_NVRM_GRV ${CMAKE_CURRENT_LIST_DIR}/nvrmgrv.lisp)
+    ${CMAKE_CURRENT_LIST_DIR}/nvframe.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/../lib/texfmt/bc.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/swshade.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/swraster.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/nvrmsw.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/nvgrv.lisp)
+set(XSPE_PRESENT_NVRM_GRV ${CMAKE_CURRENT_LIST_DIR}/nvgrv.lisp)
 if(XSPE_GPU STREQUAL "voodoo")
     list(APPEND XSPE_LISP ${XSPE_PRESENT_VD})
 elseif(XSPE_GPU STREQUAL "i915")
@@ -214,23 +242,29 @@ else()
 endif()
 # What a machine's pair can take of the presenter: its files.cmake reads these, never XSPE_GPU (check-sys.py)
 #   XSPE_PRESENT_SWRASTER      the shared software rasterizer takes the machine's draws (swraster.lisp, swshade.lisp's
-#                              hooks): on the CPU, and where an AMD GPU or an Adreno draws its triangles
+#                              hooks): on the CPU (with nvrm too), and where an AMD GPU or an Adreno draws its triangles
 #   XSPE_PRESENT_GRV_FP        the GPU compiles the pair's fragment programs from its grv graphs (swshade.lisp's
 #                              PRESENT-GRV-FP-*: am3d.lisp, a8raster.lisp); the CPU's lanes are XSPE_GRVX64's (src/isel)
 #   XSPE_PRESENT_CLEARS_ONLY   the neutral interface's clears and pictures, no draw run (PRESENT-CLEAR, PRESENT-SKIP)
 #   XSPE_PRESENT_GUEST_MEMORY  the GPU writes the machine's surfaces where the guest has them (PRESENT-GUEST-*)
+#   XSPE_PRESENT_REPLAY        the files of the draw replay (PRESENT-REPLAY-*) that the pair appends before its own, as
+#                              the host's grv compiler (src/isel) loads after this area; empty where they are loaded
 set(XSPE_PRESENT_SWRASTER OFF)
 set(XSPE_PRESENT_GRV_FP OFF)
 set(XSPE_PRESENT_CLEARS_ONLY OFF)
 set(XSPE_PRESENT_GUEST_MEMORY OFF)
-if(XSPE_GPU MATCHES "^(sw|amdgpu|adreno|i915)$")
+set(XSPE_PRESENT_REPLAY)
+if(XSPE_GPU MATCHES "^(sw|amdgpu|adreno|i915|nvrm)$")
     set(XSPE_PRESENT_SWRASTER ON)
 endif()
-if(XSPE_GPU MATCHES "^(amdgpu|adreno)$" OR (XSPE_GPU STREQUAL "i915" AND XSPE_I915_GEN EQUAL 90))
+if(XSPE_GPU_DRAWS_GRV)
     set(XSPE_PRESENT_GRV_FP ON)
 endif()
-if(XSPE_GPU MATCHES "^(mtl|d3dkmt_nv|nvrm)$")
+if(XSPE_GPU STREQUAL "d3dkmt_nv")
     set(XSPE_PRESENT_CLEARS_ONLY ON)
+endif()
+if(XSPE_GPU STREQUAL "mtl")
+    set(XSPE_PRESENT_REPLAY ${XSPE_PRESENT_MTL_REPLAY})
 endif()
 if(XSPE_GPU STREQUAL "adreno")
     set(XSPE_PRESENT_GUEST_MEMORY ON)

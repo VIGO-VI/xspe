@@ -9,100 +9,30 @@
 ;;      s_and_saveexec_b64, s_cbranch_execz) also load the red of texel (v0 & 15, v0 >> 4) of the
 ;;      image (image_load, its T# in s[4:11]) and store it to dword 64 + v0. The buffer is read back
 ;;      from guest memory: the stores are copied there after the dispatch.
+;;   4. the dispatch of 1 again, its image the colour target the draw of 2 made (8_8_8_8), shown again
 ;; Registers: COMPUTE_PGM_RSRC2 and the others as [AMDCI] and shadPS4's regs_shader.h ComputeProgram;
 ;; encodings asm.lisp and [AMDCI] 13 (DS, MUBUF, MIMG). Frame: cs.ppm.
 
 (in-package :sys.ps4)
 
 (defconstant +rt+ #x10000000)
-(defconstant +img+ #x10400000)          ; 16 x 16 RGBA16F, linear
-(defconstant +buf+ #x10500000)          ; 128 dwords
 (defconstant +args+ #x10500400)         ; DISPATCH_INDIRECT's x y z
-(defconstant +cs1+ #x10300000)
-(defconstant +cs2+ #x10301000)
-(defconstant +vs+ #x10302000)
-(defconstant +ps+ #x10303000)
 (defconstant +cb+ #x10200000)
-
-(defun ds (op vdst addr d0 off)
-  "ds_* OP: VDST, ADDR, DATA0, a 16-bit OFFSET"
-  (declare (type u32 op vdst addr d0 off))
-  (put (logior (ash 54 26) (ash op 18) off))
-  (put (logior addr (ash d0 8) (ash vdst 24))))
-(defun store-dword (vdata vindex srsrc offset)
-  "buffer_store_dword VDATA, VINDEX (idxen), s[SRSRC..], OFFSET (soffset 0)"
-  (declare (type u32 vdata vindex srsrc offset))
-  (put (logior (ash 56 26) (ash 28 18) (ash 1 13) offset))
-  (put (logior vindex (ash vdata 8) (ash (floor srsrc 4) 16) (ash 128 24))))
-
-(defun cs-store ()
-  (setq *at* +cs1+)
-  (sop2 30 10 8 131) (sop2 30 11 9 131)                 ; s10 = gx << 3, s11 = gy << 3
-  (vop3 349 2 256 +zero+ 10)                            ; v_sad_u32 v2, v0, 0, s10: x
-  (vop3 349 3 257 +zero+ 11)                            ; y
-  (vop1 6 4 258) (vop2 8 4 +lit+ 4) (put #x3D800000)    ; v4 = x * 0.0625
-  (vop1 6 5 259) (vop2 8 5 +lit+ 5) (put #x3D800000)    ; v5 = y * 0.0625
-  (sop2 30 12 9 129) (sop2 0 12 12 8)                   ; s12 = 2 gy + gx
-  (vop1 6 6 12) (vop2 8 6 +lit+ 6) (put #x3E800000)     ; v6 = s12 * 0.25
-  (vop1 1 7 +one+)
-  (mimg 8 #xF 4 2 0 0)                                  ; image_store v[4:7], v[2:3], s[0:7]
-  (endpgm))
-
-(defun cs-lds ()
-  (setq *at* +cs2+)
-  (vop2 26 1 130 0)                                     ; v1 = v0 << 2
-  (vop2 11 2 131 0)                                     ; v2 = 3 v0
-  (ds 13 0 1 2 0)                                       ; ds_write_b32 v1, v2
-  (sopp 12 0) (sopp 10 0)                               ; s_waitcnt, s_barrier
-  (vop2 38 3 191 0)                                     ; v3 = 63 - v0
-  (vop2 26 3 130 3)
-  (ds 54 5 3 0 0)                                       ; ds_read_b32 v5, v3
-  (sopp 12 0)
-  (store-dword 5 0 0 0)
-  (vopc 196 160 0)                                      ; v_cmp_gt_u32 vcc, 32, v0
-  (sop1 36 12 +vcc+)                                    ; s_and_saveexec_b64 s[12:13], vcc
-  (let ((skip (label)))
-    (gcn-branch-to 8 0)                                     ; s_cbranch_execz (fixed below)
-    (vop2 27 6 143 0)                                   ; v6 = v0 & 15
-    (vop2 22 7 132 0)                                   ; v7 = v0 >> 4
-    (mimg 0 1 8 6 4 0)                                  ; image_load v8, v[6:7], s[4:11] dmask r
-    (sopp 12 0)
-    (store-dword 8 0 0 256)
-    (branch-fix skip (label)))
-  (endpgm))
-
-(defun vs-triangle-uv ()
-  (setq *at* +vs+)
-  (vop1 1 2 +lit+) (put #x40400000)
-  (vopc #xC2 129 0) (vop2 0 1 +mone+ 2)
-  (vopc #xC2 130 0) (vop2 0 3 +mone+ 2)
-  (vop1 1 4 +zero+) (vop1 1 5 +one+)
-  (vop2 3 7 +one+ 1) (vop2 8 7 +half+ 7)
-  (vop2 3 8 +one+ 3) (vop2 8 8 +half+ 8)
-  (exp4 12 1 3 4 5 1) (exp4 32 7 8 4 5 0)
-  (endpgm))
-
-(defun ps-texture ()
-  (setq *at* +ps+)
-  (interp 0 2 0 0 0) (interp 1 2 0 0 1) (interp 0 3 0 1 0) (interp 1 3 0 1 1)
-  (mimg 32 #xF 4 2 0 8) (put #xBF8C0F70)
-  (exp4 0 4 5 6 7 1)
-  (endpgm))
 
 (defun image-tsharp (reg)
   "the image's T# into 8 SH registers from REG"
   (declare (type u32 reg))
-  (sh reg (ash +img+ -8)) (sh (+ reg 1) (logior (ash 12 20) (ash 7 26)))
-  (sh (+ reg 2) (logior 15 (ash 15 14)))
-  (sh (+ reg 3) (logior 4 (ash 5 3) (ash 6 6) (ash 7 9) (ash 8 20) (ash 9 28)))
-  (sh (+ reg 4) (ash 15 13)) (sh (+ reg 5) 0) (sh (+ reg 6) 0) (sh (+ reg 7) 0))
+  (dotimes (i 8) (sh (+ reg i) (image-tsharp-word i))))
 
-(defun dispatch-store-packets ()
+(defun dispatch-store-packets (target-p)
+  "the image stored, or with TARGET-P the same texels of the colour target, 256 x 128 of 8_8_8_8"
   (setq *at* +cb+)
   (sh #x2E0C (ash +cs1+ -8)) (sh #x2E0D 0)
   (sh #x2E07 8) (sh #x2E08 8) (sh #x2E09 1)
   (sh #x2E13 (logior (ash 8 1) (ash 1 7) (ash 1 8) (ash 1 11)))     ; 8 user SGPRs, TGID_X/Y, TIDIG 1
   (image-tsharp #x2E40)
+  (when target-p
+    (sh #x2E40 (ash +rt+ -8)) (sh #x2E41 (ash 10 20)) (sh #x2E42 (logior 255 (ash 127 14))) (sh #x2E44 (ash 255 13)))
   (put (pm4-header #x15 4)) (put 2) (put 2) (put 1) (put 1)
   (floor (- *at* +cb+) 4))
 
@@ -141,34 +71,41 @@
   (host-write-hex (mem-read 32 (+ +buf+ (* 4 i)) :le) 8) (host-newline))
 
 (defun report ()
-  (count-line "dispatches" (present:vgx-dispatches present:*vkgfx*))
-  (count-line "dispatch skips" (present:vgx-dispatch-skips present:*vkgfx*))
-  (count-line "why" (present:vgx-dispatch-why present:*vkgfx*))
-  (count-line "failed op" (present:vgx-failed-op present:*vkgfx*))
-  (count-line "draws" (present:vgx-draws present:*vkgfx*))
-  (count-line "skips" (present:vgx-skips present:*vkgfx*)))
+  (count-line "dispatches" (present:rp-dispatches (present:rh-ctx)))
+  (count-line "dispatch skips" (present:rp-dispatch-skips (present:rh-ctx)))
+  (count-line "why" (present:rp-dispatch-why (present:rh-ctx)))
+  (count-line "failed op" (present:rp-failed-op (present:rh-ctx)))
+  (count-line "draws" (present:rp-draws (present:rh-ctx)))
+  (count-line "skips" (present:rp-skips (present:rh-ctx))))
 
 (define-entry main "main" ()
   (cs-store) (cs-lds) (vs-triangle-uv) (ps-texture)
   (dotimes (i 128) (mem-write 32 (+ +buf+ (* 4 i)) (logior #xDEAD0000 i) :le))
   (mem-write 32 +args+ 1 :le) (mem-write 32 (+ +args+ 4) 1 :le) (mem-write 32 (+ +args+ 8) 1 :le)
   (if (/= (present:present-open 256 128 2) 0)
-      (progn (host-write-string "SKIP: no Vulkan device") (host-newline))
+      (progn (host-write-string "SKIP: no GPU device") (host-newline))
       (progn
         (display-register 0 +rt+ #x80002200 1 256 128 256)
-        (count-line "submit" (gpu-submit +cb+ (dispatch-store-packets)))
+        (count-line "submit" (gpu-submit +cb+ (dispatch-store-packets nil)))
         (count-line "submit" (gpu-submit +cb+ (draw-packets)))
         (count-line "submit" (gpu-submit +cb+ (dispatch-lds-packets)))
         (report)
         (display-flip 0 1)
         (count-line "shown" *dsp-shown*)
         ;; pixel (px, py) samples texel (px / 16, py / 8)
-        (show "texel (0,0) at (4,2)" (present:host-vkp-pixel 4 2))
-        (show "texel (5,3) at (84,26)" (present:host-vkp-pixel 84 26))
-        (show "texel (12,2) at (196,20)" (present:host-vkp-pixel 196 20))
-        (show "texel (3,12) at (52,100)" (present:host-vkp-pixel 52 100))
-        (show "texel (15,15) at (250,126)" (present:host-vkp-pixel 250 126))
+        (show "texel (0,0) at (4,2)" (present:rh-pixel 4 2))
+        (show "texel (5,3) at (84,26)" (present:rh-pixel 84 26))
+        (show "texel (12,2) at (196,20)" (present:rh-pixel 196 20))
+        (show "texel (3,12) at (52,100)" (present:rh-pixel 52 100))
+        (show "texel (15,15) at (250,126)" (present:rh-pixel 250 126))
         (show-buf 0) (show-buf 1) (show-buf 31) (show-buf 62) (show-buf 63)
         (show-buf 64) (show-buf 69) (show-buf 95) (show-buf 96) (show-buf 127)
-        (present:host-vkp-dump "cs.ppm")
+        (present:rh-dump "cs.ppm")
+        (count-line "submit" (gpu-submit +cb+ (dispatch-store-packets t)))
+        (report)
+        (display-flip 0 1)
+        (count-line "shown" *dsp-shown*)
+        (show "texel of the target (5,3)" (present:rh-pixel 5 3))
+        (show "texel of the target (12,2)" (present:rh-pixel 12 2))
+        (show "texel (3,12) at (52,100)" (present:rh-pixel 52 100))
         (present:present-close))))

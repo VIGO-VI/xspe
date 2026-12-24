@@ -91,22 +91,29 @@
 
 (define-gfx-copy-fn present-copy-gfx :doc "every field of FROM into TO")
 
-(defmacro define-present-surface-names ()
-  "PRESENT-SURFACE-NAME and PRESENT-SURFACE-DEPTH-P of the guests' surface formats, as case tables"
-  (let ((fs (remove-if-not (lambda (f) (and (not (tf-host f)) (intersection '(:color :depth) (tf-usage f))))
-                           *texfmts*)))
+(defmacro define-present-format-names ()
+  "PRESENT-FORMAT-NAME, PRESENT-SURFACE-NAME, PRESENT-TEXTURE-NAME and PRESENT-SURFACE-DEPTH-P"
+  (let ((fs (remove-if-not (lambda (f) (not (tf-host f))) *texfmts*)))
     `(progn
-       (defun present-surface-name (code)
-         "the name of surface format CODE"
+       (defun present-format-name (code)
+         "the name of guest format CODE"
          (declare (type u32 code))
          (case code ,@(mapcar (lambda (f) `(,(tf-code f) ,(string-downcase (symbol-name (tf-name f))))) fs)
            (otherwise "?")))
+       (defun present-surface-name (code)
+         "the name of surface format CODE"
+         (declare (type u32 code))
+         (present-format-name code))
+       (defun present-texture-name (code)
+         "the name of texture format CODE"
+         (declare (type u32 code))
+         (present-format-name code))
        (defun present-surface-depth-p (code)
          "1 when surface format CODE is a depth (and stencil) format"
          (declare (type u32 code))
          (case code (,(mapcar #'tf-code (remove-if-not (lambda (f) (member :depth (tf-usage f))) fs)) 1)
            (otherwise 0))))))
-(define-present-surface-names)
+(define-present-format-names)
 
 (defun present-pipe-ht-reset (p)
   "Clear PR-PIPE-HT and MRU hint on P."
@@ -127,12 +134,13 @@
         (pr-pipe-count p) 0 (pr-pipe-next p) 0 (pr-pipeline p) 0 (pr-frames p) 0 (pr-uploads p) 0
         (pr-draws p) 0 (pr-clears p) 0 (pr-skipped p) 0 (pr-dyn-draws p) 0 (pr-dyn-emitted p) 0 (pr-dyn-skipped p) 0
         (pr-pic-image p) 0 (pr-pic-width p) 0
-        (pr-pic-height p) 0 (pr-no-format p) 0 (pr-no-format-said p) 0 (pr-aspect-w p) 0 (pr-aspect-h p) 0
+        (pr-pic-height p) 0 (pr-aspect-w p) 0 (pr-aspect-h p) 0
         (pr-place p) 0 (pr-in-flight p) 1 (pr-slot p) 0 (pr-upload-limit p) 0
         (pr-pipe-retired-count p) 0 (pr-pipe-retired-prev-count p) 0
         (pr-mod-retired-count p) 0 (pr-mod-retired-prev-count p) 0)
   (present-pipe-ht-reset p)
-  (dotimes (i 8) (setf (aref (pr-skip-why p) i) 0 (aref (pr-no-format-codes p) i) 0))
+  (texrefusal-reset (pr-refusal p))
+  (dotimes (i 8) (setf (aref (pr-skip-why p) i) 0))
   (dotimes (i 4) (setf (aref (pr-pass-color p) i) 0))
   (dotimes (i (present-targets))
     (setf (aref (pr-target-layers p) i) 1 (aref (pr-target-use p) i) 0))
@@ -174,26 +182,65 @@
   (gfx-fit-rect sw sh aw ah))
 
 (defun present-note-no-format (p width height format backend)
-  "Count missing format and log once per surface format code -> 1 if newly reported, 0 if already said"
+  "Count a render target not made for want of a host format and say each surface format once -> 1 if newly reported, 0 if already said"
   (declare (type present p) (type u32 width height format) (type string backend))
-  (setf (pr-no-format p) (+ (pr-no-format p) 1))
-  (dotimes (i (pr-no-format-said p))
-    (when (= (aref (pr-no-format-codes p) i) format)
-      (return-from present-note-no-format 0)))
-  (when (< (pr-no-format-said p) 8)
-    (setf (aref (pr-no-format-codes p) (pr-no-format-said p)) format
-          (pr-no-format-said p) (+ (pr-no-format-said p) 1))
-    (host-write-string "present: render target ")
-    (host-write-udec width) (host-write-string "x") (host-write-udec height)
-    (host-write-string " of surface format ")
-    (host-write-string (present-surface-name format))
-    (host-write-string " (#x") (host-write-hex format 5)
-    (host-write-string ") has no ")
-    (host-write-string backend)
-    (host-write-string " format under this build's limits; not made")
-    (host-newline)
-    (return-from present-note-no-format 1))
+  (let ((r (pr-refusal p)))
+    (setf (texrefusal-count r) (+ (texrefusal-count r) 1))
+    (when (= (texrefusal-record r format) 1)
+      (host-write-string "present: render target ")
+      (host-write-udec width) (host-write-string "x") (host-write-udec height)
+      (host-write-string " of surface format ")
+      (host-write-string (present-surface-name format))
+      (host-write-string " (#x") (host-write-hex format 5)
+      (host-write-string ") has no ")
+      (host-write-string backend)
+      (host-write-string " format under this build's limits; not made")
+      (host-newline)
+      (return-from present-note-no-format 1)))
   0)
+
+;;; ---- refusal sentences shared by GPU hosts ----------------------------------------------------
+;;;
+;;; A format with no host format is refused, counted and said once. The count and the eight
+;;; guest formats already said live in TEXREFUSAL (state.lisp); each host supplies the rest of
+;;; the sentence in PRESENT-FORMAT-WHY. No message here builds a host prefix.
+
+(declaim (notinline present-format-why))
+
+(defun present-format-why (code use)
+  "why the host has no format for guest format CODE for USE, after its name and code: a host
+   defines this again"
+  (declare (type u32 code) (type u8 use))
+  (declare (ignore code use))
+  (host-write-string " has no host format for this use"))
+
+(defun present-texture-no-format (r code use)
+  "count a texture of guest format CODE that has no host format for USE (0 sampled, 1 with a depth
+   compare, else as a colour target), drawn without it. Say each format once (8 of them)."
+  (declare (type texrefusal r) (type u32 code) (type u8 use))
+  (setf (texrefusal-count r) (+ (texrefusal-count r) 1))
+  (when (= (texrefusal-record r code) 1)
+    (host-write-string "present: texture format ")
+    (host-write-string (present-texture-name code))
+    (host-write-string " (#x") (host-write-hex code 5)
+    (host-write-string (case use (0 ") sampled") (1 ") sampled with a depth compare") (otherwise ") as a colour target")))
+    (present-format-why code use)
+    (host-write-string "; drawn without it, and counted in the status line")
+    (host-newline))
+  nil)
+
+(defun present-texture-decoded (r code)
+  "count a compressed texture of guest format CODE decoded on the GPU. Say each format once."
+  (declare (type texrefusal r) (type u32 code))
+  (when (= (texrefusal-record r code) 1)
+    (host-write-string "present: texture format ")
+    (host-write-string (present-texture-name code))
+    (host-write-string " (#x") (host-write-hex code 5)
+    (host-write-string ") sampled")
+    (present-format-why code 0)
+    (host-write-string "; its blocks are decoded on the GPU")
+    (host-newline))
+  nil)
 
 (defun present-target-find-slot (p address width height format)
   "Find cached render target slot matching ADDRESS, WIDTH, HEIGHT, FORMAT -> slot or -1"
@@ -212,11 +259,17 @@
   -1)
 
 (defun present-target-find (p address width height format)
-  "Find cached render target image id matching ADDRESS, WIDTH, HEIGHT, FORMAT -> image id or 0"
+  "Find cached render target image id matching ADDRESS, WIDTH, HEIGHT, FORMAT for a pass -> image id or 0. The pass is
+   the target's latest use: PRESENT-TARGET-STORE puts out the one whose use is the oldest, and what was made from a
+   target (a cube of its faces) is made again when its use is another"
   (declare (type present p) (type u64 address) (type u32 width height format))
   (let ((slot (present-target-find-slot p address width height format)))
     (declare (type s32 slot))
-    (if (< slot 0) 0 (aref (pr-target-image p) slot))))
+    (when (< slot 0) (return-from present-target-find 0))
+    (let ((stamp (wrap 32 (+ (pr-target-stamp p) 1))))
+      (declare (type u32 stamp))
+      (setf (pr-target-stamp p) stamp (aref (pr-target-use p) slot) stamp))
+    (aref (pr-target-image p) slot)))
 
 (defun present-target-at (p address)
   "1-based render target slot at guest ADDRESS, or 0 for none"
@@ -287,6 +340,26 @@
                (= (aref (pr-target-format p) i) format))
           (setf (aref (pr-target-pitch p) i) pitch (aref (pr-target-new p) i) 1)
           (setf (aref (pr-target-new p) i) 0)))))
+
+(defun present-depth-aliased-p (g n daddr)
+  "1 when depth address DADDR aliases an active colour attachment (dummy depth surface)"
+  (declare (type gfx g) (type u32 n) (type u64 daddr))
+  (when (= daddr 0)
+    (return-from present-depth-aliased-p 0))
+  (dotimes (i n 0)
+    (when (= (gfx-ref g attachment i address) daddr)
+      (return 1))))
+
+(defun present-reset-vertex-input (pg)
+  "reset all 16 vertex attributes and bindings of pipeline state PG to disabled/default"
+  (declare (type gfx pg))
+  (dotimes (i 16)
+    (setf (gfx-ref pg vertex-attribute i enable) 0 (gfx-ref pg vertex-attribute i binding) 0
+          (gfx-ref pg vertex-attribute i format) 0 (gfx-ref pg vertex-attribute i offset) 0
+          (gfx-ref pg vertex-binding i stride) 0
+          (gfx-ref pg vertex-binding i input-rate) (gfx-code input-rate vertex)
+          (gfx-ref pg vertex-binding i divisor) 1))
+  nil)
 
 (defun present-align (p)
   (declare (type present p))
@@ -452,6 +525,14 @@
            (setf (aref (pr-mod-retired ,pv) ,mc) ,mv
                  (pr-mod-retired-count ,pv) (+ ,mc 1))))
        nil)))
+
+(defun present-valid-viewport-p (g max-dim &optional (check-scissor 0))
+  "non-nil when viewport 0 of G is non-degenerate (within (0.5, MAX-DIM)), plus non-empty scissor 0 when CHECK-SCISSOR=1"
+  (declare (type gfx g) (type single-float max-dim) (type u8 check-scissor))
+  (let ((vw (gfx-ref g viewport 0 width)) (vh (gfx-ref g viewport 0 height)))
+    (and (> (abs vw) 0.5) (> (abs vh) 0.5) (< (abs vw) max-dim) (< (abs vh) max-dim)
+         (or (= check-scissor 0)
+             (and (> (gfx-ref g scissor 0 width) 0) (> (gfx-ref g scissor 0 height) 0))))))
 
 (defun present-skip (p why)
   "a draw not made; WHY counts in PR-SKIP-WHY: 0 programs, 1 no rendering or an empty

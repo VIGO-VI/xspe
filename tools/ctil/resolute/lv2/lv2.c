@@ -7,9 +7,16 @@
  *   xspe.txt      options, for the XMB passes none: each line one option, its value after the first blank
  *                 ("--scale 2"), or a file's name; a line that starts with # is a comment. The options that LV2
  *                 gives come after them
- *   xspe.log      the run's text, line by line as it is said; the run before is xspe.old.log. Its last line is
- *                 "exit status N": a log without one is of a program that LV2 ended (an exception of the CPU)
+ *   xspe.log      the run's text, line by line as it is said, each with the seconds since the start before it; the run
+ *                 before is xspe.old.log. Its last line is "exit status N", or "starts PATH" where another program
+ *                 came in its place: a log without either is of a program that LV2 ended (an exception of the CPU)
  *   fs/           the guest's files (saves), unless --fs-root names another folder
+ *
+ * A folder can have more programs than EBOOT.BIN, which is the one that the system starts: a menu, bar.self, and the
+ * programs that it starts. Each has options and a log of its own name (kit.gba: kit.gba.txt, kit.gba.log). When one that
+ * the menu started ends, the menu is started again, but where the system asked for the end. L3 and R3 held for a second
+ * end it. Such a program is a plain signed one, not a store's (NPDRM) as EBOOT.BIN is: a console of 4.92 starts the
+ * first from a running program and not the second, so nobody comes back to EBOOT.BIN (tests/lv2/spawn.c).
  *
  * Guest memory is one area of CTIL_MEM_WINDOW bytes of addresses. LV2 has no pages that come when touched, so only
  * the parts that the build names have memory behind them: CTIL_LV2_PARTS, a list of { offset, MiB }. An access
@@ -27,7 +34,9 @@
 #include "lv2parts.h" /* CTIL_LV2_PARTS, the build's (cmake/lv2plat.cmake) */
 
 uint8_t *CTIL_N(mem);
+#ifndef CTIL_HAVE_HOST_VAR_STOP_SIGNAL
 volatile int32_t lv2_stop;
+#endif
 
 #define SELF_BYTES 512u  /* the program's folder */
 #define PATH_BYTES 1024u /* a path LV2 takes, its 0 included (CELL_FS_MAX_FS_PATH_LENGTH) */
@@ -45,6 +54,19 @@ static int path_join(char *buf, const char *dir, const char *name)
 		buf[d++] = '/';
 	memcpy(buf + d, name, n + 1);
 	return 0;
+}
+
+/* the program is one that the folder's menu starts; what its own files are called */
+int32_t lv2_second;
+static char self_name[64] = "xspe";
+
+static int path_own(char *buf, const char *dir, const char *end)
+{
+	char name[sizeof self_name + 16];
+	size_t n = strlen(self_name);
+	memcpy(name, self_name, n);
+	strcpy(name + n, end);
+	return path_join(buf, dir, name);
 }
 
 /* ---- LV2's files: the calls the rest is made of. Each answers 0 or more, or LV2's error, negative ---- */
@@ -140,6 +162,23 @@ static int32_t log_fd = -1;
  * is to read */
 #define LOG_SYNCED 256u
 static uint32_t log_synced;
+static int log_mid; /* its last line has not ended: what comes next goes on with it */
+static uint64_t usec_start;
+
+/* "[   75.312] ", the seconds since the start, before a line of the log alone: a console's TTY goes nowhere, and an
+ * emulator's shows its own time */
+static int64_t log_time(int32_t fd)
+{
+	char t[] = "[     .   ] ";
+	uint32_t ms = (uint32_t)((lv2_usec() - usec_start) / 1000u), s = ms / 1000u;
+	unsigned i;
+	for (i = 9, ms %= 1000u; i > 6; i--, ms /= 10u)
+		t[i] = (char)('0' + ms % 10u);
+	/* (after 99999 s, more than a day, its first digits are left out) */
+	for (i = 5; i > 0 && (s || i == 5); i--, s /= 10u)
+		t[i] = (char)('0' + s % 10u);
+	return file_write(fd, t, sizeof t - 1);
+}
 
 void lv2_flush(void)
 {
@@ -153,10 +192,11 @@ void lv2_flush(void)
 		int32_t fd = log_fd;
 		/* (a failure is said with no log to say it in: the TTY has it) */
 		log_fd = -1;
-		if (file_write(fd, con_buf, n) < 0) {
+		if ((!log_mid && log_time(fd) < 0) || file_write(fd, con_buf, n) < 0) {
 			file_close(fd);
 			return;
 		}
+		log_mid = con_buf[n - 1] != '\n';
 		if (log_synced < LOG_SYNCED) {
 			log_synced++;
 			LV2_CALL(0, "the log", sys_fs_fsync, fd);
@@ -218,7 +258,7 @@ void CTIL_N(host_write_bytes)(uint32_t ea, uint32_t len)
 {
 	uint32_t i;
 	for (i = 0; i < len; i++)
-		lv2_putc(*CTIL_N(mem_at)((uint32_t)(ea + i)));
+		lv2_putc((int)ctil_guest_to_host_byte(*CTIL_N(mem_at)((uint32_t)(ea + i))));
 }
 
 /* the log of this run in DIR, the one before kept: somebody who starts the program again to look has not lost it
@@ -227,7 +267,7 @@ static int64_t log_open_in(const char *dir)
 {
 	char now[PATH_BYTES], old[PATH_BYTES];
 	int64_t fd;
-	if (path_join(now, dir, "xspe.log") || path_join(old, dir, "xspe.old.log"))
+	if (path_own(now, dir, ".log") || path_own(old, dir, ".old.log"))
 		return (int32_t)LV2_EINVAL;
 	/* LV2 renames onto no file that is there [RPCS3] (lv2/sys_fs.cpp, facts only) */
 	LV2_CALL(LV2_ENOENT, old, sys_fs_unlink, lv2_ptr(old));
@@ -258,7 +298,6 @@ static void log_open(void)
 /* ---- the clock: the time base ---- */
 
 uint64_t lv2_tick_hz;
-static uint64_t usec_start;
 
 uint64_t lv2_ticks(void)
 {
@@ -309,7 +348,56 @@ void CTIL_N(host_sleep_usec)(uint64_t us)
 static int32_t exit_status;
 
 void CTIL_N(host_exit_status)(int32_t status) { exit_status = status; }
+#ifndef CTIL_HOST_BODY_HOST_STOP_REQUESTED
 int32_t CTIL_N(host_stop_requested)(void) { return lv2_stop; }
+#endif
+
+/* ---- another program in the place of this one ---- */
+
+/* sysPrxForUser's: ARGV and ENVP are arrays of 32-bit addresses with a 0 at their end; the new program has PATH before
+ * ARGV's. Only an error comes back, and it does not say which. The priority and the stack (1 MiB) are what the
+ * console's homebrew gives [PSL1GHT] (samples/network/ps3load/source/main.c) */
+LV2_PRX(void, sys_game_process_exitspawn2, uint32_t path, uint32_t argv, uint32_t envp, uint32_t data, uint32_t size, int32_t priority, uint64_t flags);
+enum { START_PRIORITY = 1001, START_STACK_1M = 0x70, LEAVE_US = 5000000 };
+
+static const char menu_name[] = "bar.self";
+
+static void (*closers[4])(void);
+static uint32_t closers_n;
+
+void lv2_closer(void (*close)(void))
+{
+	uint32_t i;
+	for (i = 0; i < closers_n; i++)
+		if (closers[i] == close)
+			return;
+	if (closers_n == sizeof closers / sizeof closers[0])
+		lv2_fatal("more than 4 parts of the host are to be closed", "lv2_closer");
+	closers[closers_n++] = close;
+}
+
+static void log_sync(void)
+{
+	lv2_flush();
+	if (log_fd >= 0)
+		LV2_SC(sys_fs_fsync, log_fd);
+}
+
+void lv2_step(const char *what)
+{
+	lv2_puts(CTIL_NAME ": ");
+	lv2_puts(what);
+	lv2_putc('\n');
+	log_sync();
+}
+
+/* the menu's path in BUF -> 1 when this program's end starts it again */
+static int menu_again(char *buf)
+{
+	struct lv2_stat st = { 0 };
+	return lv2_second && lv2_stop != LV2_STOP_SYSTEM && path_join(buf, self_dir, menu_name) == 0 &&
+	       LV2_CALL(LV2_ENOENT, buf, sys_fs_stat, lv2_ptr(buf), lv2_ptr(&st)) == 0;
+}
 
 /* the log's last line, and the log closed */
 static void log_end(int32_t status)
@@ -376,11 +464,21 @@ void lv2_fatal(const char *what, const char *where)
 	die();
 }
 
-void CTIL_N(trap)(const char *what, const char *where)
+#if CTIL_KIT_EBCDIC != CTIL_EXEC_EBCDIC
+void CTIL_N(trap_host)(const char *what, const char *where)
 {
 	CTIL_N(host_fresh_line)();
 	lv2_puts(CTIL_NAME ": trap:\n");
 	lv2_fatal(what, where);
+}
+#endif
+
+void CTIL_N(trap)(const char *what, const char *where)
+{
+	char wbuf[256], lbuf[256];
+	CTIL_N(host_fresh_line)();
+	lv2_puts(CTIL_NAME ": trap:\n");
+	lv2_fatal(ctil_kit_str(what, wbuf, sizeof wbuf), ctil_kit_str(where, lbuf, sizeof lbuf));
 }
 
 void CTIL_N(host_mem_outside)(uint32_t ea)
@@ -445,6 +543,48 @@ int64_t lv2_thread_join(uint64_t id)
 	uint64_t status = 0;
 	return LV2_CALL(0, "a thread's end", sys_ppu_thread_join, id, lv2_ptr(&status));
 }
+
+/* the way out: a program that is still there LEAVE_US after it was to go ends, and the system's menu comes back */
+static volatile uint32_t leaving; /* the number of the start that goes on, 0 for none */
+static void leave_watch(void *start)
+{
+	LV2_SC(sys_timer_usleep, LEAVE_US);
+	if (leaving != (uint32_t)(uintptr_t)start)
+		return;
+	lv2_step("the next program did not come in 5 seconds: this one ends");
+	lv2_exit(70);
+}
+
+/* the program at PATH in the place of this one, with ARGV (sys_game_process_exitspawn2's); it comes back when that did
+ * not start. A kit with a port of cellAudio open went into the call and never ended (a console of 4.92), so all that
+ * the modules have open is closed first, each step with a line before it: the log's last one names what hangs */
+static void start_other(const char *path, uint32_t argv)
+{
+	static uint32_t starts;
+	uint64_t id = 0;
+	leaving = ++starts;
+	lv2_thread_start(&id, leave_watch, (void *)(uintptr_t)starts, 500, 0x4000, "leave");
+	while (closers_n)
+		closers[--closers_n]();
+	lv2_puts(CTIL_NAME ": starts ");
+	lv2_puts(path);
+	lv2_putc('\n');
+	log_sync();
+	sys_game_process_exitspawn2(lv2_ptr(path), argv, 0, 0, 0, START_PRIORITY, START_STACK_1M);
+	leaving = 0;
+	lv2_puts(CTIL_NAME ": it did not start\n");
+}
+
+/* the thread machinery's host mode: none yet (XSPE_THREADS_HOST off). The guest's threads take turns on this one, so its
+ * lock keeps nobody out; its other functions are in no kit without host threads */
+void CTIL_N(host_sched_lock)(void) {}
+void CTIL_N(host_sched_unlock)(void) {}
+void CTIL_N(host_sched_wait)(uint32_t who, uint64_t usec)
+{
+	(void)who;
+	CTIL_N(host_sleep_usec)(usec);
+}
+void CTIL_N(host_sched_signal)(uint32_t who) { (void)who; }
 
 /* a name's letters in LV2's 8 bytes, the last one 0 */
 static void name8(char out[8], const char *name)
@@ -581,6 +721,7 @@ static void mem_init(void)
 	put_num(area, 16, 8);
 	lv2_puts(page);
 	lv2_putc('\n');
+	say_free();
 	CTIL_N(mem) = (uint8_t *)(uintptr_t)area;
 	for (i = 0; i < MEM_PARTS; i++)
 		memset(CTIL_N(mem) + mem_parts[i].at, 0, (size_t)mem_parts[i].mib * MIB);
@@ -739,7 +880,7 @@ static void args_file(void)
 	char path[PATH_BYTES];
 	int64_t fd, n;
 	char *p, *next;
-	if (path_join(path, self_dir, "xspe.txt"))
+	if (path_own(path, self_dir, ".txt"))
 		return;
 	fd = file_open(path, 0);
 	if (fd < 0)
@@ -771,12 +912,23 @@ static void self_find(int argc, char **argv)
 {
 	const char *slash = NULL;
 	if (argc > 0 && argv[0]) {
+#ifdef LV2_PROGRAM
+		program = LV2_PROGRAM; /* a test's: the PS3's kit calls every program EBOOT.BIN */
+#else
 		program = argv[0];
+#endif
 		slash = strrchr(program, '/');
 	}
 	if (slash && slash != program && (size_t)(slash - program) < sizeof self_dir) {
+		size_t n = strlen(slash + 1);
 		memcpy(self_dir, program, (size_t)(slash - program));
 		self_dir[slash - program] = 0;
+		if (strcmp(slash + 1, "EBOOT.BIN") && n && n < sizeof self_name) {
+			lv2_second = strcmp(slash + 1, menu_name) != 0;
+			strcpy(self_name, slash + 1);
+			if (n > 5 && !strcmp(self_name + n - 5, ".self"))
+				self_name[n - 5] = 0;
+		}
 		return;
 	}
 	strcpy(self_dir, DIR_TMP);
@@ -787,7 +939,7 @@ int32_t CTIL_N(host_arg_byte)(uint32_t i, uint32_t k)
 {
 	if (i >= args_n)
 		return -2;
-	return k < strlen(args[i]) ? (unsigned char)args[i][k] : -1;
+	return k < strlen(args[i]) ? (int32_t)ctil_host_to_guest_byte((uint8_t)args[i][k]) : -1;
 }
 
 int32_t CTIL_N(host_arg)(uint32_t i, uint32_t ea, uint32_t max)
@@ -808,10 +960,24 @@ int32_t CTIL_N(host_arg)(uint32_t i, uint32_t ea, uint32_t max)
 
 int32_t CTIL_N(host_arg_setting)(const char *name, uint32_t i)
 {
+	char kname[SETTING_NAME_MAX];
 	if (i >= args_n)
 		return -1;
-	return CTIL_N(setting_put)(name, i ? args[i - 1] : NULL, args[i]);
+	return CTIL_N(setting_put)(ctil_kit_name(name, kname, sizeof kname), i ? args[i - 1] : NULL, args[i]);
 }
+
+/* an N64's RDP lists are not recorded here (--rdp-record): said once, when asked for */
+uint32_t CTIL_N(host_n64_rdp_recorded)(uint32_t frame)
+{
+	static uint8_t said;
+	const char *path = said ? NULL : CTIL_N(setting)("N64_RDP_RECORD");
+	(void)frame;
+	said = 1;
+	if (path && *path)
+		lv2_puts(CTIL_NAME ": --rdp-record: LV2 records none\n");
+	return 0;
+}
+void CTIL_N(host_n64_rdp_record)(uint32_t kind, uint32_t a, uint32_t b) { (void)kind, (void)a, (void)b; }
 
 /* a fresh, empty directory for a setting: LV2 has no temporary directory that is emptied, so the run asks for
  * --fs-root */
@@ -823,11 +989,13 @@ int32_t CTIL_N(host_setting_fresh_dir)(const char *name)
 }
 
 /* LV2 runs one program of the user's at a time: the root is always this run's */
+#ifndef CTIL_HOST_BODY_HOST_FS_ROOT_HOLD
 int32_t CTIL_N(host_fs_root_hold)(uint32_t alone)
 {
 	(void)alone;
 	return 0;
 }
+#endif
 
 /* the N bytes of guest memory at EA as a string in BUF of PATH_BYTES bytes -> 0, or -1 when they do not fit */
 static int guest_string(uint32_t ea, uint32_t n, char *buf)
@@ -842,6 +1010,86 @@ static int guest_string(uint32_t ea, uint32_t n, char *buf)
 /* ---- host files (src/lib/hosts.lisp): the cartridge, a disc's image. A name that does not start with / is one of
  * the program's folder ---- */
 
+#ifdef CTIL_LV2_LISP_HOST
+/* what src/os/lv2/host.lisp, which has these functions in Lisp, calls */
+
+/* the argument block (src/core/kmd.lisp): an argument that LV2 writes through points into it */
+static _Alignas(16) uint8_t arg_block[4096];
+
+static uint8_t *arg_at(uint32_t off, uint32_t bytes)
+{
+	if (off > sizeof arg_block || bytes > sizeof arg_block - off)
+		lv2_fatal("an argument block access past its end", "arg_at");
+	return arg_block + off;
+}
+
+void CTIL_N(host_dev_arg_set64)(uint32_t off, uint64_t v) { memcpy(arg_at(off, 8), &v, 8); }
+
+uint32_t CTIL_N(host_dev_arg_get32)(uint32_t off)
+{
+	uint32_t v;
+	memcpy(&v, arg_at(off, 4), 4);
+	return v;
+}
+
+uint64_t CTIL_N(host_dev_arg_get64)(uint32_t off)
+{
+	uint64_t v;
+	memcpy(&v, arg_at(off, 8), 8);
+	return v;
+}
+
+uint64_t CTIL_N(host_dev_arg_addr)(uint32_t off) { return lv2_ptr(arg_at(off, 0)); }
+
+uint64_t CTIL_N(host_dev_guest_addr)(uint32_t ea, uint32_t n)
+{
+	if (n > CTIL_N(mem_room)(ea))
+		CTIL_N(host_mem_outside)(ea);
+	return lv2_ptr(CTIL_MEM_PTR(ea));
+}
+
+int64_t CTIL_N(host_lv2_answer)(const char *call, uint32_t nr, const char *what, uint32_t expected, int64_t r)
+{
+	return lv2_answer(call, nr, what, expected, r);
+}
+
+static char file_path[PATH_BYTES];
+
+uint32_t CTIL_N(host_lv2_file_path)(uint32_t name, uint32_t len)
+{
+	char given[PATH_BYTES];
+	if (guest_string(name, len, given))
+		return 0;
+	if (given[0] == '/')
+		memcpy(file_path, given, sizeof file_path);
+	else if (path_join(file_path, self_dir, given))
+		return 0;
+	return lv2_ptr(file_path);
+}
+
+int32_t CTIL_N(host_lv2_start)(uint32_t path, uint64_t argv)
+{
+	static char to[PATH_BYTES];
+	(void)path; /* FILE_PATH's address */
+	memcpy(to, file_path, sizeof to);
+	start_other(to, (uint32_t)argv);
+	return -1;
+}
+
+int32_t CTIL_N(host_self_dir)(uint32_t ea, uint32_t max)
+{
+	size_t n = strlen(self_dir);
+	if (n > max || n > CTIL_N(mem_room)(ea))
+		return -1;
+	CTIL_N(host_mem_put)((const uint8_t *)self_dir, ea, (uint32_t)n);
+	return (int32_t)n;
+}
+
+int64_t CTIL_N(host_lv2_file_answer)(const char *call, uint32_t nr, uint32_t expected, int64_t r)
+{
+	return lv2_answer(call, nr, file_path, expected, r);
+}
+#else
 #define HOST_FILE_MAX 16u
 static int32_t host_fd[HOST_FILE_MAX]; /* LV2's descriptor + 1, 0: none */
 
@@ -905,6 +1153,7 @@ int32_t CTIL_N(host_file_close)(uint32_t h)
 	host_fd[h] = 0;
 	return 0;
 }
+#endif
 
 /* ---- the guest's files, below --fs-root or fs/ in the program's folder ----
  *
@@ -1384,31 +1633,67 @@ uint64_t CTIL_N(hid_clock_ns)(void) { return lv2_tick_hz ? lv2_usec() * 1000u : 
 /* ---- what a run on this host has none of ---- */
 
 /* the control mode (a front end's hand on the run) */
+#ifndef CTIL_HOST_BODY_HOST_CONTROL_READ
 uint32_t CTIL_N(host_control_read)(uint64_t frame) { (void)frame; return 0; }
+#endif
+#ifndef CTIL_HOST_BODY_HOST_CONTROL_ARG
 uint64_t CTIL_N(host_control_arg)(void) { return 0; }
+#endif
+#ifndef CTIL_HOST_BODY_HOST_CONTROL_WAIT
 uint32_t CTIL_N(host_control_wait)(uint64_t frame, uint32_t usec) { (void)frame; (void)usec; return 1; }
+#endif
+#ifndef CTIL_HOST_BODY_HOST_HAND_CLOSE
 uint8_t CTIL_N(host_hand_close)(void) { return 0; }
+#endif
 
 #ifdef CTIL_AUDIO_NONE
-/* a build with no audio host drops the sound that a machine gives in blocks (audlv2.c plays it) */
+static void lv2_audio_out_refuse(void)
+{
+	static int said;
+	const char *path = CTIL_N(setting)("AUDIO_OUT");
+	if (!said && path && *path) {
+		said = 1;
+		lv2_puts("audio: --audio-out is not on the LV2 host: no file is written\n");
+	}
+}
+/* a build with no audio host drops the sound that a machine gives in blocks (audlv2.c plays it)
+ * and opens no audio state ring; aout-start queries host_audio_info first and stops on 0, so
+ * refuse --audio-out once from info, open, and block alike (#4196) */
+uint32_t CTIL_N(host_audio_info)(uint32_t what) { (void)what; lv2_audio_out_refuse(); return 0; }
+uint32_t CTIL_N(host_audio_open)(uint32_t ea, uint32_t rate)
+{
+	(void)ea, (void)rate;
+	lv2_audio_out_refuse();
+	return 0;
+}
+uint64_t CTIL_N(host_audio_commit)(uint32_t ea, uint32_t frames, uint64_t end) { (void)ea, (void)frames; return end; }
+uint64_t CTIL_N(host_audio_played)(void) { return 0; }
+uint64_t CTIL_N(host_audio_wait)(uint64_t frames) { return frames; }
 void CTIL_N(host_audio_block)(uint32_t port, uint32_t ea, uint32_t channels, uint32_t level)
 {
 	(void)port, (void)ea, (void)channels, (void)level;
+	lv2_audio_out_refuse();
 }
 void CTIL_N(host_audio_period)(uint64_t counter) { (void)counter; }
 #endif
 
 /* the host network (src/lib/nethost.lisp): no sockets are opened yet, so none is left to close */
+#ifndef CTIL_HOST_BODY_HOST_NET_RESET
 void CTIL_N(host_net_reset)(void) {}
+#endif
 
+#ifndef CTIL_HOST_BODY_HOST_STATE_GIVEN
 uint8_t CTIL_N(host_state_given)(void) { return 0; }
+#endif
 int32_t CTIL_N(host_state_save)(void)
 {
 	REFUSE("save states");
 	return -1;
 }
 /* 1: no state was given, as unix.c answers then */
+#ifndef CTIL_HOST_BODY_HOST_STATE_LOAD
 int32_t CTIL_N(host_state_load)(void) { return 1; }
+#endif
 
 /* ---- the start ---- */
 
@@ -1419,12 +1704,13 @@ extern void (*__init_array_end[])(void);
 int main(int argc, char **argv, char **envp)
 {
 	void (**f)(void);
+	char menu[PATH_BYTES];
 	int i;
 	(void)envp;
 	fp_init();
 	for (f = __init_array_start; f < __init_array_end; f++)
 		(*f)();
-	lv2_tick_hz = (uint64_t)LV2_SC(sys_time_get_timebase_frequency, 0);
+	lv2_tick_hz = (uint64_t)LV2_SC(sys_time_get_timebase_frequency);
 	usec_start = lv2_usec();
 	self_find(argc, argv);
 	log_open();
@@ -1440,6 +1726,15 @@ int main(int argc, char **argv, char **envp)
 	CTIL_N(main)();
 	lv2_flush();
 	fs_close_all();
+	/* (a run that was asked to end has the status of a signal, and nothing is wrong with it) */
+	if (lv2_stop && exit_status == 128 + lv2_stop)
+		exit_status = 0;
+	if (menu_again(menu)) {
+		lv2_puts(CTIL_NAME ": the run is over, status ");
+		CTIL_N(host_write_dec)(exit_status);
+		lv2_putc('\n');
+		start_other(menu, 0); /* back here, the end is the system's menu */
+	}
 	log_end(exit_status);
 	return exit_status; /* the process's exit is liblv2's (start.c) */
 }

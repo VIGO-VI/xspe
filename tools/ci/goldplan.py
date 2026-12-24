@@ -42,6 +42,16 @@ INSNS_COVERED = re.compile(r'^(.*?): (\d+) of (\d+) instructions covered$')
 # rec differential tests: separate native and fallback counts (higher native, lower fallback = coverage gain)
 REC_NATIVE = re.compile(r'^instructions native (\d+)$')
 REC_FALLBACK = re.compile(r'^instructions fallback (\d+)$')
+# the same counts in one line with others (rec_r5900_ps2, rec_allegrex_psp), and the native delay slots: (what, its
+# number, more is better); every other number of the line has to stay
+REC_LINE = tuple((what, re.compile(rx), up) for what, rx, up in (
+    ('instructions native', r'(?<=\binstructions native )\d+(?=, interpreted )', True),
+    ('interpreted', r'(?<=, interpreted )\d+', False),
+    ('interpreter calls run', r'(?<=\binterpreter calls run )\d+', False),
+    ('native slots', r'(?<=\(native slots )\d+(?=\))', True)))
+# VU1 differential test: held register counts and synced bare calls move across host CPU models (e.g. znver4 vs znver5)
+REC_HELD = re.compile(r'^held: VI (\d+), VF and ACC (\d+); calls synced (\d+)$')
+REC_HELD_SYNC_SLACK = 8
 CLOCK_STOP = re.compile(r'isel: (.+?): the search ran past \d+ s on this machine')
 TIMEOUT = re.compile(r'timed out', re.I)
 TIMEOUT_LINE = re.compile(r'^\s+\d+\s+.*timed out.*:\s*(.+)$', re.I)
@@ -153,6 +163,19 @@ def counted(lines, rx, groups):
     return out
 
 
+def rec_lines(lines):
+    """{a line with REC_LINE's numbers taken out: (those numbers by what they count, the line)}"""
+    out = {}
+    for l in lines:
+        found = [(what, rx.search(l)) for what, rx, up in REC_LINE]
+        if any(m for what, m in found):
+            key = l
+            for what, rx, up in REC_LINE:
+                key = rx.sub('*', key)
+            out[key] = ({what: int(m.group(0)) for what, m in found if m}, l)
+    return out
+
+
 def classify(want, got):
     """-> {kind: [line, ...]} of the moved lines of WANT against GOT"""
     r = {k: [] for k in FAILS + PASSES}
@@ -235,6 +258,43 @@ def classify(want, got):
             else:
                 r['equal' if rising_refuted else 'gained'].append(line)
         read |= {l for l in gone + new if rx.search(l)}
+
+    # those counts within one line: read only where nothing else of the line moved
+    ra, rb = rec_lines(wl), rec_lines(gl)
+    for k in sorted(set(ra) & set(rb)):
+        (na, la), (nb, lb) = ra[k], rb[k]
+        if la == lb:
+            continue
+        for what, rx, up in REC_LINE:
+            if what in na and na[what] != nb[what]:
+                r['gained' if (nb[what] > na[what]) == up else 'lost'].append(
+                    '%s %d -> %d: %s' % (what, na[what], nb[what], lb))
+        read |= {la, lb}
+
+    # VU1 held registers and synced bare calls: floor on VI and VF/ACC, small slack on extra syncs when more
+    # vectors stay live across host CPU models
+    ha, hb = counted(wl, REC_HELD, (1, 2, 3)), counted(gl, REC_HELD, (1, 2, 3))
+    for k in sorted(set(ha) & set(hb)):
+        (wa, _), (wb, lb) = ha[k], hb[k]
+        if wa == wb:
+            continue
+        vi_a, vec_a, sync_a = wa
+        vi_b, vec_b, sync_b = wb
+        if vi_b < vi_a:
+            r['lost'].append('held VI %d -> %d: %s' % (vi_a, vi_b, lb))
+        elif vi_b > vi_a:
+            r['gained'].append('held VI %d -> %d: %s' % (vi_a, vi_b, lb))
+        if vec_b < vec_a:
+            r['lost'].append('held VF and ACC %d -> %d: %s' % (vec_a, vec_b, lb))
+        elif vec_b > vec_a:
+            r['gained'].append('held VF and ACC %d -> %d: %s' % (vec_a, vec_b, lb))
+        if sync_b > sync_a + REC_HELD_SYNC_SLACK:
+            r['dearer'].append('calls synced %d -> %d: %s' % (sync_a, sync_b, lb))
+        elif sync_b < sync_a:
+            r['cheaper'].append('calls synced %d -> %d: %s' % (sync_a, sync_b, lb))
+        elif sync_b > sync_a:
+            r['equal'].append('calls synced %d -> %d (within +%d): %s' % (sync_a, sync_b, REC_HELD_SYNC_SLACK, lb))
+    read |= {l for l in gone + new if REC_HELD.search(l)}
 
     # priced records, by section and name, each variant against the one in its place
     wr, gr = records(wl), records(gl)

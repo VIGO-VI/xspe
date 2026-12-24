@@ -68,6 +68,7 @@ address; the registers are the machine's (Lisp variables).
 | `0404_0000h`, `0408_0000h` | | SP registers, SP PC | no |
 | `0410_0000h`, `0420_0000h` | | DP command and span registers | no |
 | `0430_0000h` ... `0480_0000h` | | MI, VI, AI, PI, RI, SI | no |
+| `0500_0000h` | | the 64DD's registers and IPL (cartridge domains) | no; the machine's own memory is at these addresses, which no access of the guest reaches there: the RDP's hidden bits (4 MiB), then the saves, the Controller Paks and the IS-Viewer |
 | `0800_0000h` | | SRAM / FlashRAM (cartridge domain 2) | no (the save's buffer) |
 | `1000_0000h` | up to 64 MiB | cartridge ROM | yes |
 | `1FC0_0000h` | 1984 B | PIF ROM (only with `--pif`) | yes |
@@ -153,7 +154,8 @@ address; the registers are the machine's (Lisp variables).
 - `machine.cmake`: guests `mips` (models `vr4300` and `rsp`) and `rdp`,
   modes `hle lle`, the switch `mips-bus`, and `XSPE_MACHINE_REC mips`: the
   VR4300 recompiled by default, and on x86-64 the RSP's scalar unit too
-  (docs/rec.md), `--interp` for a run.
+  (docs/rec.md), `--interp` for a run; interpreted in lle, for its caches
+  and its 64-bit pc.
 - The bus (`mips-bus-*`, physical), RDRAM, the RCP's interfaces, the PIF,
   the cartridge (ROM images .z64, .n64 and .v64 to big-endian; the header;
   the CIC from the IPL3's checksum), the saves, the clock and events, the
@@ -169,10 +171,13 @@ address; the registers are the machine's (Lisp variables).
   edge what the RSP left it: MI lines, the RDRAM lines its DMA wrote, the
   graphics HLE's take of a task. The RDP runs where DPC_END is written, on
   the RSP's thread for an LLE microcode's lists. `--deterministic` keeps
-  the RSP in step on the CPU's thread (every test's way; save states need
-  it); a run on its own thread is the same each time unless the game has
-  the CPU and the RSP race on RDRAM inside a window. An RSP interrupt
-  reaches the CPU up to two windows after the RSP raised it.
+  the RSP in step on the CPU's thread (every test's way); a run on its own
+  thread is the same each time unless the game has the CPU and the RSP race
+  on RDRAM inside a window. An RSP interrupt reaches the CPU up to two
+  windows after the RSP raised it. A build without host threads (the PS3's)
+  has the RSP take turns with the CPU: the same windows on one thread, the
+  same run each time, an interrupt at most one window late. Save states need
+  the RSP on the CPU's thread, in step or in turns.
 
 ### `src/sys/n64/gfx` (the graphics microcode in HLE, an HLE area)
 

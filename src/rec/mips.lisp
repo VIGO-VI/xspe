@@ -85,6 +85,12 @@
       (error "MIPS: missing carried place ~S" place))
     `(slot-offset isa.mips::mips ,(state-slot 'isa.mips::mips (car place)))))
 
+;; Does the PS1's step charge the instruction word W for the multiplier (a multiply, a divide, MFHI, MFLO: timing3k.lisp)?
+;; No other machine does, and most have no R3000A: there the answer is NIL, with no call of the R3000A's timing in it.
+(defmacro rec-ps1-timed-p (w)
+  (when (find-package :sys.ps1)
+    `(let ((w ,w)) (or (/= (isa.mips::r3k-muldiv-cycles w 0) 0) (/= (isa.mips::r3k-reads-hilo w) 0)))))
+
 (defmacro rec-with-load-delay (&body forms)
   (when (mips-load-delay (rec-mips-isa)) `(progn ,@forms)))
 
@@ -226,6 +232,9 @@
              (or (not (and (consp x) (keywordp (car x))))
                  (eq (car x) :reg)
                  (and (eq (car x) :slot) (mips-slot-known-p (second x)))
+                 ;; narrow flag slot in VMX/SPU word 0: (ash (:slot S) 96)
+                 (and (eq (car x) 'ash) (eql (third x) 96) (consp (second x))
+                      (eq (car (second x)) :slot) (mips-slot-known-p (second (second x))))
                  ;; a register of a file of the state, or of a :join view (gprq: gen.lisp's GEN-JOIN)
                  (and (eq (car x) :rf) (cddr x) (mips-static-expr-p (third x))
                       (core::regs-file 'isa.mips::mips (second x) nil) t))))
@@ -250,14 +259,39 @@
   (defun mips-auto-branch-variants (row)
     "the variants of ROW (MIPS-AUTO-ROWS), a delay-slot branch's, as the block's condition plans: each one's
      (:branch T 1 likely) write, the condition 0 or 1, to nnpc (the hand pair's MIPS-REC-BRANCH-WRITES'
-     place), its links (the glue's) left out; nil when a variant has no such write or another one"
+     place), keeping any (:trap) check (COP1 unusable) and leaving its links (the glue's) out; nil when a
+     variant has no such write or another one"
     (let ((out (loop for v in (cdr row)
                      for b = (find :branch (third v) :key #'caar)
-                     ;; a trap condition (COP1's unusable check) is no link: such a branch is the interpreter's
-                     collect (and b (every (lambda (w) (member (caar w) '(:branch :gpr :gpr-then))) (third v))
+                     for tr = (find :trap (third v) :key #'caar)
+                     collect (and b (every (lambda (w) (member (caar w) '(:branch :trap :gpr :gpr-then))) (third v))
                                   (mips-plan-leaves-ok-p (cdr b))
-                                  (list (first v) (second v) (list (cons (list :slot 'nnpc 32) (cdr b))) (fourth v))))))
+                                  (or (null tr) (mips-plan-leaves-ok-p (cdr tr)))
+                                  (list (first v) (second v)
+                                        (append (and tr (list tr)) (list (cons (list :slot 'nnpc 32) (cdr b))))
+                                        (fourth v))))))
       (and out (every #'identity out) out)))
+
+  (defun mips-auto-branch-info (row)
+    "(:cond :auto :target V :links nil :likely L) from an auto-pair delay-slot branch row whose
+     (:branch T 1 L) write has a static target and no links (e.g. VR4300 BC1*, which carries a COP1-unusable
+     trap and so is skipped by MIPS-BRANCH-INFO); nil otherwise"
+    (let ((target nil) (likely nil) (ok (consp (cdr row))))
+      (dolist (v (cdr row))
+        (let ((b (find :branch (third v) :key #'caar)))
+          (if (and b (eql (third (car b)) 1)
+                   (notany (lambda (w) (member (caar w) '(:gpr :gpr-then))) (third v))
+                   (or (null target) (and (equal target (second (car b))) (eq likely (fourth (car b))))))
+              (setq target (second (car b)) likely (fourth (car b)))
+              (setq ok nil))))
+      (when (and ok target (consp target) (eq (car target) 'wrap) (eql (second target) 32) (consp (third target)))
+        (let* ((inner (third target))
+               (v (if (and (symbolp (car inner)) (string= (symbol-name (car inner)) "VR4300-PC-TARGET"))
+                      (third inner)
+                      target)))
+          (when (and v (mips-static-expr-p v))
+            (list :cond :auto :target (subst '(isa.mips:mips-pc cpu) 'isel::pc v)
+                  :links nil :likely likely))))))
 
   (defun mips-vaddr (insn)
     "the virtual address a load or store INSN accesses, as code of INSN (the
@@ -535,8 +569,11 @@
            (pc64 (model-has-all (isa-model isa) '(:pc64)))
            (defs nil) (kinds nil) (conds nil) (targets nil) (lregs nil) (lvals nil) (bregs nil))
       (dolist (i (isa-insn-list isa))
-        (let ((info (mips-branch-info i)) (k (insn-index i))
-              (rj (and (not pc64) (not mask) (mips-reg-jump-info i))))
+        (let* ((r (assoc (insn-name i) auto))
+               (a (and r (mips-auto-branch-variants r)))
+               (info (or (mips-branch-info i) (and a (mips-auto-branch-info r))))
+               (k (insn-index i))
+               (rj (and (not pc64) (not mask) (mips-reg-jump-info i))))
           (when (and rj (not info))
             (push `(,k 10) kinds)
             (push `(,k ,(mips-static-code (getf rj :reg) i)) bregs)
@@ -547,8 +584,7 @@
           (when info
             (let* ((always (eq (getf info :cond) t))
                    ;; the auto pair's condition first (MIPS-AUTO-BRANCH-VARIANTS), else the hand pair's
-                   (vs (or (let* ((r (assoc (insn-name i) auto)) (a (and r (mips-auto-branch-variants r))))
-                             (and a (some (fits-on isa) a) a))
+                   (vs (or (and a (some (fits-on isa) a) a)
                            (second (assoc (insn-name i) variants))))
                    (fits (and vs (some (fits-on isa) vs))))
               (when (or always fits)
@@ -626,36 +662,39 @@
           (defun ,(mips-rec-name prefix "WINDOW-NAMES") () ',(reverse names)))))))
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun mips-auto-taken (isa access r)
+    "the variants of R, an auto pair's row, when an emitter of ISA's may take them: no load, store or branch, which
+     the block's glue runs, and every place one a block commits (MIPS-AUTO-NATIVE-VARIANTS)"
+    (let ((i (find-insn isa (first r))))
+      (and (member access '(:memory :window))
+           (if (eq access :window)
+               (and (not (isel:window-load-info i)) (not (isel:window-store-info i)))
+               (and (not (isel:mips-load-info i)) (not (isel:mips-store-info i))))
+           (not (mips-branch-info i))
+           ;; on the R3000A, COP0 writes (MTC0/RFE: SR.IsC and interrupts) and (on the PS1)
+           ;; multiplier/divider timing (timing3k.lisp) stay on REC-STEP inside blocks
+           (not (and (eq isa 'isa.mips::r3000a)
+                     (or (some (lambda (v)
+                                 (some (lambda (w) (and (eq (caar w) :rf) (core::same-name-p (second (car w)) 'cop0)))
+                                       (third v)))
+                               (cdr r))
+                         (rec-ps1-timed-p (insn-match i)))))
+           (let ((raw (mips-auto-native-variants r)))
+             (and raw (variants-static-split raw))))))
+
   (defun mips-emitter-rows (isa key access)
     "(name variants traps) of each instruction of ISA with a native emitter: the auto pair's variants
-     (MIPS-AUTO-NATIVE-VARIANTS, their trap conditions a (:trap) write of their own, so no TRAPS) where the
-     build has an auto pair onto KEY, the CPU's accesses are the machine's or a window's (ACCESS :memory
-     or :window) and they cost no more, else the hand pair's (MIPS-REC-VARIANTS); a load, a store or a
-     branch the block's glue runs is never the auto pair's"
-    (mapcar (lambda (r) (subseq r 0 3))
-            (isel:mips-rec-rows key isa :fits (fits-on isa)
-                                        :take (lambda (r)
-                                                (let ((i (find-insn isa (first r))))
-                                                  (and (member access '(:memory :window))
-                                                       (if (eq access :window)
-                                                           (and (not (isel:window-load-info i)) (not (isel:window-store-info i)))
-                                                           (and (not (isel:mips-load-info i)) (not (isel:mips-store-info i))))
-                                                       (not (mips-branch-info i))
-                                                       ;; on the R3000A, COP0 writes (MTC0/RFE: SR.IsC and interrupts) and (on the PS1)
-                                                       ;; multiplier/divider timing (timing3k.lisp) stay on REC-STEP inside blocks
-                                                       (not (and (eq isa 'isa.mips::r3000a)
-                                                                 (or (some (lambda (v)
-                                                                             (some (lambda (w)
-                                                                                     (and (eq (caar w) :rf)
-                                                                                          (core::same-name-p (second (car w)) 'cop0)))
-                                                                                   (third v)))
-                                                                           (cdr r))
-                                                                     (and (find-package :sys.ps1)
-                                                                          (let ((w (insn-match i)))
-                                                                            (or (/= (isa.mips::r3k-muldiv-cycles w 0) 0)
-                                                                                (/= (isa.mips::r3k-reads-hilo w) 0)))))))
-                                                       (let ((raw (mips-auto-native-variants r)))
-                                                         (and raw (variants-static-split raw))))))))))
+     (MIPS-AUTO-TAKEN, their trap conditions a (:trap) write of their own, so no TRAPS) where the build has an
+     auto pair onto KEY, the CPU's accesses are the machine's or a window's (ACCESS :memory or :window) and
+     they cost no more, else the hand pair's (MIPS-REC-VARIANTS). A hand row with a trap condition has no native
+     code (DEFINE-MIPS-EMITTERS), and its price leaves the condition out: the auto pair's takes its place at any
+     price"
+    (let ((fits (fits-on isa)) (auto (mips-auto-rows isa key)))
+      (mapcar (lambda (r)
+                (let* ((a (and (third r) (assoc (first r) auto)))
+                       (vs (and a (let ((isel::*prove-isa* isa)) (mips-auto-taken isa access a)))))
+                  (if (some fits vs) (list (first r) vs nil) (subseq r 0 3))))
+              (isel:mips-rec-rows key isa :fits fits :take (lambda (r) (mips-auto-taken isa access r)))))))
 
 ;; The emitters of a guest of the model whose ISA is ISA (the build's CPU
 ;; when absent) from its pair KEY's plans (the host's), named from PREFIX
@@ -666,7 +705,10 @@
 ;; hooks; :window the RSP's DMEM (WINDOW-DEFS); P-COVERED-NAMES
 (defmacro define-mips-emitters (&key (isa '(rec-mips-isa)) (prefix 'rec) (key '(rec-mips-isel-host)) mask
                                      (access :memory))
-  (let ((defs nil) (cases nil) (names nil) (outside nil) (twoways nil) (isa (eval isa)) (key (eval key)))
+  (let* ((defs nil) (cases nil) (names nil) (outside nil) (twoways nil) (isa (eval isa)) (key (eval key))
+         (*rec-gen-vec-files* (if (and (> +rec-nvscratch+ 0) (eq isa 'isa.mips::rsp))
+                                  (cons 'isa.mips::rspvr *rec-gen-vec-files*)
+                                  *rec-gen-vec-files*)))
     (dolist (i (isa-insn-list isa))
       (when (mips-outside-p i) (push (insn-index i) outside)))
     (dolist (x (mips-emitter-rows isa key access))
@@ -1078,7 +1120,8 @@
       `((setq *rec-gprs* ,(or (second (assoc :gprs m)) 32)
               *rec-gpr-count* 32
               *rec-gpr-stride* 8
-              *rec-gpr-base* (slot-offset isa.mips::mips isa.mips::gpr)
+              *rec-gpr-base* (+ (slot-offset isa.mips::mips isa.mips::gpr)
+                                ,(rec-low-part-off 8 (floor (or (second (assoc :gpr-bits m)) 64) 8)))
               *rec-fpr-base* (slot-offset isa.mips::mips isa.mips::gpr)
               *rec-pc-at* ,(mips-control-off (getf c :pc))
               *rec-npc-at* ,(mips-control-off (getf c :npc))
@@ -1642,10 +1685,14 @@
                   (error "~(~A~): ~S declares no code memory (DEFINE-CODE-WATCH)" who (second st))))
            (base (getf w :base)) (end (+ base (getf w :bytes))) (shift (getf w :line-shift))
            (lines (or (find-symbol "*CODE-LINES*" pkg) (error "~(~A~): ~S has no *CODE-LINES*" who (second st))))
-           (range (find-if (lambda (x) (and (consp x) (member (car x) '(:mask :in)))) steps :from-end t)))
-      (unless (and range (if (eq (car range) :mask)
-                             (and (= base 0) (<= (1+ (second range)) end))
-                             (and (<= base (second range)) (<= (third range) end))))
+           (range (find-if (lambda (x) (and (consp x) (member (car x) '(:mask :in :range)))) steps :from-end t)))
+      (unless (and range (case (car range)
+                           (:mask (and (= base 0) (<= (1+ (second range)) end)))
+                           (:range (let* ((lim (fourth range))
+                                          (hi (cond ((integerp lim) lim)
+                                                    ((and (symbolp lim) (boundp lim)) (symbol-value lim)))))
+                                     (and (= base 0) (integerp hi) (<= hi end))))
+                           (t (and (<= base (second range)) (<= (third range) end)))))
         (error "~(~A~): the offset ~S is not in ~S's code memory [~X, ~X)" who range (second st) base end))
       `((let ((k (rec-temp)) (l (rec-temp)))
           (declare (type u8 k l))
@@ -1676,7 +1723,12 @@
                                 (error "~S: a wrapping window needs an offset plan" who))
                               `((when (> n 8)
                                   (rec-record-out (rec-emit-cmp-u32-branch k0 (- ,(third st) (ash n -3)) 2)))))
-                             ((and (eq st :bswap) (not store-p) (eq st (car (last steps)))) nil)
+                             ((and (eq st :bswap)
+                                   (or (and (not store-p) (eq st (car (last steps))))
+                                       (and store-p (let ((rest (cdr (member :bswap steps))))
+                                                      (and (= (length rest) 1) (consp (car rest))
+                                                           (eq (caar rest) :code))))))
+                              nil)
                              ((eq st :align)
                               '((when (> n 8)
                                   (rec-record-out (rec-emit-test-u32-nz k0 (- (ash n -3) 1))))))
@@ -1782,7 +1834,7 @@
        (let ((k0 (aref *rec-kept* 0)) (v (aref *rec-kept* 1)) (k1 (rec-temp)) (windows 0) (past 0))
          (declare (type u8 k0 v k1) (type u32 windows past) (ignorable k0 v windows past))
          ,@(ram-step-forms 'define-rec-ram-write steps)
-         ,@(when steps '((rec-emit-ram-write n v k1 high))))
+         ,@(when steps `((rec-emit-ram-write n v k1 high ,(if (member :bswap steps) 1 0)))))
        nil)))
 
 (defun rec-emit-load (at i insn prev)

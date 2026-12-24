@@ -1,0 +1,13 @@
+vertex: 2685 bytes, hash B181034A, why 0 (0), bounded 0, in 3, out 3, samplers 0, kills 0
+fragment: 2733 bytes, hash 409D45B9, why 0 (0), bounded 0, in 2, out 1, samplers 1, kills 1
+fragment-samples: 3565 bytes, hash 23C049B7, why 0 (0), bounded 0, in 2, out 3, samplers 7, kills 0
+compute: 2445 bytes, hash AA875139, why 0 (0), bounded 0, in 0, out 0, samplers 0, kills 0
+compute-images: 3501 bytes, hash F2DE2494, why 0 (0), bounded 0, in 0, out 0, samplers 2, kills 0
+compute-image-rw: 3453 bytes, hash 28F9DC7B, why 0 (0), bounded 0, in 0, out 0, samplers 2, kills 0
+refused-snorm-rw: 0 bytes, hash 00000000, why 2 (image-store4), bounded 0, in 0, out 0, samplers 2, kills 0
+refused-lds: 0 bytes, hash 00000000, why 3 (0), bounded 0, in 0, out 0, samplers 2, kills 0
+vertex-fetch: 2349 bytes, hash 619786EC, why 0 (0), bounded 0, in 80000000, out 1, samplers 0, kills 0
+refused-two-buffers: 0 bytes, hash 00000000, why 3 (param), bounded 0, in 80000000, out 1, samplers 0, kills 0
+refused: 0 bytes, hash 00000000, why 2 (input), bounded 0, in 0, out 0, samplers 0, kills 0
+refused-predicate: 0 bytes, hash 00000000, why 2 (output), bounded 0, in 1, out 1, samplers 0, kills 0
+[exit 0]

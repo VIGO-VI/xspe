@@ -51,10 +51,9 @@
 
 ;;; ---- state for one unpack -------------------------------------------------------------------
 
-(declaim (type (simple-array (unsigned-byte 8) (20)) *pup-hmac-inner* *pup-hmac-out*)
+(declaim (type (simple-array (unsigned-byte 8) (20)) *pup-hmac-out*)
          (type u64 *pup-uf-off* *pup-uf-len* *pup-ver-off* *pup-ver-len*)
          (type u32 *pup-tar-ea* *pup-tar-size* *pup-files-extracted* *pup-archives-found*))
-(defparameter *pup-hmac-inner* (make-array 20 :element-type '(unsigned-byte 8) :initial-element 0))
 (defparameter *pup-hmac-out* (make-array 20 :element-type '(unsigned-byte 8) :initial-element 0))
 (defparameter *pup-uf-off* 0)
 (defparameter *pup-uf-len* 0)
@@ -66,15 +65,6 @@
 (defparameter *pup-archives-found* 0)
 
 ;;; ---- path and directory helpers -------------------------------------------------------------
-
-(defun pup-has-pup-suffix (path len)
-  "T when LEN-byte host PATH ends with .pup (ASCII case-insensitive)"
-  (declare (type u32 path len))
-  (and (>= len 4)
-       (= (mem-read 8 (+ path (- len 4))) 46)
-       (= (upcase8 (mem-read 8 (+ path (- len 3)))) 80)
-       (= (upcase8 (mem-read 8 (+ path (- len 2)))) 85)
-       (= (upcase8 (mem-read 8 (+ path (- len 1)))) 80)))
 
 (defun pup-probe (path len)
   "inspect host PATH (LEN bytes): 0 when missing, a directory, or a non-PUP file;
@@ -93,7 +83,7 @@
                              (= (mem-read 32 buf) pup-magic-hi)
                              (= (mem-read 32 (+ buf 4)) pup-magic-lo))
                         1)
-                       ((pup-has-pup-suffix path len) 2)
+                       ((path-has-suffix path len ".pup") 2)
                        (t 0))))
         (setq *stage-top* top)
         res))))
@@ -150,8 +140,7 @@
   "verify HMAC-SHA1(*PUP-HMAC-KEY*, file[OFF..OFF+LEN)) against 20 bytes at EXPECTED-EA
    -> 0 on match, LDR-E-IO on short read, LDR-E-DECRYPT on hash mismatch"
   (declare (type s32 h) (type u64 off len) (type u32 expected-ea chunk-ea chunk-sz))
-  (sha1-start)
-  (dotimes (i 64) (sha1-byte (logxor (aref *pup-hmac-key* i) #x36)))
+  (hmac-sha1-start *pup-hmac-key* 64)
   (let ((done 0))
     (declare (type u64 done))
     (loop while (< done len) do
@@ -160,13 +149,9 @@
              (got (host-file-read h (+ off done) chunk-ea want)))
         (declare (type u64 rem) (type u32 want) (type s64 got))
         (when (< got want) (return-from pup-hmac-verify ldr-e-io))
-        (sha1-guest chunk-ea want)
+        (hmac-sha1-guest chunk-ea want)
         (setq done (+ done want)))))
-  (sha1-finish *pup-hmac-inner*)
-  (sha1-start)
-  (dotimes (i 64) (sha1-byte (logxor (aref *pup-hmac-key* i) #x5C)))
-  (dotimes (i 20) (sha1-byte (aref *pup-hmac-inner* i)))
-  (sha1-finish *pup-hmac-out*)
+  (hmac-sha1-finish *pup-hmac-out*)
   (dotimes (i 20 0)
     (when (/= (aref *pup-hmac-out* i) (mem-read 8 (+ expected-ea i)))
       (return ldr-e-decrypt))))
@@ -218,19 +203,11 @@
                 ssum (+ ssum (if (>= b 128) (- b 256) b)))))
       (or (= usum want) (and (>= ssum 0) (= ssum want))))))
 
-(defun tar-field-len (ea max)
-  "length of NUL-terminated string in MAX bytes at EA"
-  (declare (type u32 ea max))
-  (let ((n 0))
-    (declare (type u32 n))
-    (loop while (and (< n max) (/= (mem-read 8 (+ ea n)) 0)) do (setq n (+ n 1)))
-    n))
-
 (defun tar-read-name (hdr out max)
   "write the USTAR entry path (prefix/name or name) from 512-byte HDR into OUT (cap MAX) -> length"
   (declare (type u32 hdr out max))
-  (let ((nlen (tar-field-len hdr 100))
-        (plen (if (bytes= (+ hdr 257) "ustar") (tar-field-len (+ hdr 345) 155) 0))
+  (let ((nlen (cstr-len hdr 100))
+        (plen (if (bytes= (+ hdr 257) "ustar") (cstr-len (+ hdr 345) 155) 0))
         (pos 0))
     (declare (type u32 nlen plen pos))
     (when (> plen 0)

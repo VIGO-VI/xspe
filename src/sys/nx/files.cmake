@@ -3,6 +3,7 @@
 # (src/os/horizon). The entry (main.lisp) is XSPE_MACHINE_MAIN.
 list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/package.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/shipped.lisp
     ${XSPE_NVSASS_SM53_SURF}
     ${CMAKE_CURRENT_LIST_DIR}/gpucomp.lisp
     ${CMAKE_CURRENT_LIST_DIR}/gpucomp-sm53.lisp)
@@ -19,7 +20,7 @@ if(XSPE_GPU_HAS_VK)
 elseif(XSPE_GPU_HAS_DX12)
     list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/gpuwb.lisp ${CMAKE_CURRENT_LIST_DIR}/gpupresent.lisp)
 elseif(XSPE_PRESENT_SWRASTER)
-    list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/raster.lisp)
+    list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/swshow.lisp ${CMAKE_CURRENT_LIST_DIR}/raster.lisp)
 else()
     list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/presentgen.lisp)
 endif()

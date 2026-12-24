@@ -109,9 +109,9 @@
   (pushnew '*sat-answers* *worker-counts*)
 
   (defun sat-question (goal budget)
-    "the name of GOAL's question under BUDGET: ctil's digest of every number of it (AIG-CONE-WORD), of the
-     solver's C and of what compiled that C, and the budget; nil where the solver runs as Lisp in ctil. And
-     AIG-CONE-HASH's hash of it"
+    "the name of GOAL's question under BUDGET: ctil's digest of every number of it (AIG-CONE-WORD) and of the
+     solver's C (with serial loops: one name on every machine), and the budget; nil where the solver runs as
+     Lisp in ctil. And AIG-CONE-HASH's hash of it"
     (let* ((hash (aig-cone-hash goal))
            (n (+ 3 (* 2 (aig-cone-size))))
            (d #+ctil (%engine-digest 'aig-cone-word n) #-ctil (loop for i below n collect (aig-cone-word i))))
@@ -404,6 +404,19 @@
      truncations, so a w-bit shift-and-add array is exact for w >= the sum of
      the widths"
     (when (and *prove-mul-memo* (not (bv-const-p a)) (not (bv-const-p b)))
+      ;; a factor read without its sign is the same bits read with it and, where their top bit is set, the other
+      ;; factor that many bits up: so the signed, the unsigned and the mixed product of two halves share one
+      (dolist (ab (list (cons a b) (cons b a)))
+        (let* ((x (car ab)) (u (bv-trim (cdr ab))) (n (1- (length u))) (y (and (> n 1) (eql (svref u n) 0) (bv-sext u n))))
+          (when y
+            (let* ((p (bv-mul x y need))
+                   (c (bv-make (+ (length x) n) (lambda (i) (if (< i n) 0 (aig-and (bv-bit u (1- n)) (bv-bit x (- i n)))))))
+                   (terms (sort (mapcar (lambda (v) (bv-norm-sum-term v need))
+                                        (cons c (let ((s (and *prove-bv-sums* (gethash p *prove-bv-sums*)))) (if s (copy-list (cdr s)) (list p)))))
+                                #'bv-before))
+                   (r (reduce (lambda (v w) (bv-add v w 0 need)) terms)))
+              (when *prove-bv-sums* (setf (gethash r *prove-bv-sums*) (cons need terms)))
+              (return-from bv-mul r)))))
       (let* ((ta (bv-trim a)) (tb (bv-trim b))
              (full (+ (length ta) (length tb)))
              (n (bv-width (+ (length a) (length b)) need))
@@ -763,7 +776,6 @@
 
   (defvar *prove-fields* nil "alist: field symbol -> width (an unsigned input)")
   (defvar *prove-reg-width* 64 "the width of a guest register (:reg r)")
-  (defvar *prove-isa* nil "the ISA whose register files (:rf F n) and fields (:flag F f [i]) name; nil: none")
   (defvar *prove-slots* nil "alist: state slot name -> width ((:slot s) leaves, unsigned inputs)")
   (defvar *prove-inputs* nil "alist: leaf -> vector, made on first use")
   (defvar *prove-bytes* nil "((address-vector . byte-vector) ...): flat memory reads, for Ackermann's constraints")
@@ -1329,7 +1341,7 @@
         ((and (macro-function op)
               (not (member name '("MEM-WRITE" "LE-STORE" "WORD-STORE" "WMEM-WRITE" "SMEM-WRITE") :test #'string=))
               (not (and (fboundp 'host-space-write-bits) (host-space-write-bits name))))
-         (blast (macroexpand-1 x) env need))
+         (blast (if (eq op 'vmap) (lanes-one-by-one (second x) (third x) (cdddr x)) (macroexpand-1 x)) env need))
         (t (unprovable "an operation the prover does not know" op)))))
 
   (defun blast-bindings (op bindings env)

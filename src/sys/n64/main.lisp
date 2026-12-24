@@ -72,20 +72,25 @@
 ;; the machine's state, for save states: the processors, the devices,
 ;; RDRAM, the SP's memories, the cartridge and the saves in guest memory;
 ;; not whether this run's RSP has a thread of its own (a state needs it in
-;; step: rspthr.lisp)
-(define-state :packages (:sys.n64) :except (*rsp-thread*))
+;; step: rspthr.lisp). Version 1 has the machine's own memory at 05000000h, where the states before it, which had no
+;; version, have it at 20000000h
+(define-state :packages (:sys.n64) :variables (*state-version*) :except (*rsp-thread* *rsp-turns*))
+(defconstant n64-state-version 1)
 
 (defun apply-options ()
   "the options that set the machine's globals (again after a state is loaded)"
   (setq *fmt-verbose* (min *opt-log* 3) *hash-every* *opt-hash* *cpi* *opt-cpi*
         *present-every* *opt-every* *audio-on* (if (= *opt-quiet-audio* 1) 0 1)
         *trace-left* *opt-trace* *trace-at* *opt-trace-at* *idle-skip* (if (= *opt-no-idle-skip* 1) 0 1))
-  ;; the RSP on a host thread of its own unless --deterministic (rspthr.lisp)
-  (build-case (:threads-host (sched:sched-host-set (if (= *opt-deterministic* 1) 0 1))) (t nil)))
+  ;; the RSP on a host thread of its own unless --deterministic, in turns with the CPU where there is none (rspthr.lisp)
+  (build-case (:threads-host (sched:sched-host-set (if (= *opt-deterministic* 1) 0 1)))
+              (t (setq *rsp-turns* (if (= *opt-deterministic* 1) 0 1))))
+  ;; a state saved in step says nothing of windows: the RSP has had its time up to now
+  (setq *rsp-given* *now* *rsp-edge* (+ *now* +rsp-window+)))
 
 (defun machine-deterministic-p ()
-  "the RSP in step on the CPU's thread (rspthr.lisp): --deterministic, a build without host threads, or a host
-   that started no thread for it"
+  "the RSP on the CPU's thread, in step or in turns (rspthr.lisp): --deterministic, a build without host threads, or
+   a host that started no thread for it"
   (or (= *opt-deterministic* 1) (not (build-has :threads-host)) (= *rsp-thread* 2)))
 
 (defun virtual-usec ()
@@ -135,7 +140,12 @@
 (defun machine-before-save ()
   "a state is about to be saved: what the RDP drew on the presenter's device goes back to RDRAM"
   (when (= *opt-rdp-software* 0) (n64-rdpgrv "RG-FLUSH-ALL" *rdp*))
+  (setq *state-version* n64-state-version)
   nil)
+(defun machine-before-load () (setq *state-version* 0) nil)
+(defun machine-state-check (r)
+  (declare (type (signed-byte 32) r))
+  (state-version-check r n64-state-version))
 
 (defun picture-loaded ()
   "a state was loaded: the RDP draws where this run's options say, not where the run that saved it did"
@@ -192,10 +202,10 @@
   (say 0 "ok frame " (udec *frames*) " insns " (udec *insns*) " pc " (hex (mips-pc *cpu*) 8)
        " rsp " (udec *rsp-insns*) " mi " (hex *mi-intr* 2) "/" (hex *mi-mask* 2)))
 
-;; the recompiler's counts (src/rec/n64.lisp, REC-SUMMARY; the RSP's, n64x86.lisp's RSP-REC-SUMMARY), in a
-;; build that has them
+;; the recompiler's counts (src/rec/n64.lisp, REC-SUMMARY; the RSP's, n64x86.lisp's RSP-REC-SUMMARY; how full its code
+;; region was and how often it was emptied, block.lisp's REC-SAY-CACHE), in a build that has them
 (defmacro n64-rec-summary ()
-  `(progn ,@(loop for name in '("REC-SUMMARY" "RSP-REC-SUMMARY")
+  `(progn ,@(loop for name in '("REC-SUMMARY" "RSP-REC-SUMMARY" "REC-SAY-CACHE")
                   for f = (and (find-package :rec) (find-symbol name :rec))
                   when (and f (fboundp f)) collect `(,f))))
 
@@ -216,11 +226,16 @@
     (when (> *idle-insns* 0)
       (say 1 "run: idle loops ended " (udec *idle-skips*) " batches early, " (udec *idle-insns*)
            " instructions counted without running (--no-idle-skip: run)"))
+    (when (> *rsp-idle-insns* 0)
+      (say 1 "run: idle loops while the RSP ran in step: " (udec *rsp-idle-skips*) " batches, "
+           (udec *rsp-idle-insns*) " instructions counted without running"))
     (n64-rec-summary)
     (n64-gfx-summary)
     (n64-pair-summary)
-    (when (rsp-threaded-p)
-      (say 1 "run: the RSP on its own thread, " (udec *rsp-windows*) " windows of " (udec +rsp-window+) " PClocks"))
+    (when (rsp-windowed-p)
+      (if (rsp-threaded-p)
+          (say 1 "run: the RSP on its own thread, " (udec *rsp-windows*) " windows of " (udec +rsp-window+) " PClocks")
+          (say 1 "run: the RSP in turns with the CPU, " (udec *rsp-windows*) " of " (udec +rsp-window+) " PClocks at most")))
     (say 2 "run: mi " (hex *mi-intr* 2) "/" (hex *mi-mask* 2) " sr " (hex (aref (mips-cop0 *cpu*) 12) 8)
          " cause " (hex (aref (mips-cop0 *cpu*) 13) 8))))
 

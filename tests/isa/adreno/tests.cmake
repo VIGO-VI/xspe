@@ -117,7 +117,7 @@ foreach(m a610 a830)
     # on the guest Adreno (src/isa/adreno/ir3exec.lisp); and on a device (adreno_grvkdev_${m}: README.md)
     set(adreno_grvplans_${m} ${CMAKE_CURRENT_BINARY_DIR}/grvadrenopl_${m}.lisp)
     set(adreno_grvplans_in_${m} ${XSPE_CORE} ${XSPE_ADRENO_${M}} ${XSPE_ISEL_CORE} ${PROJECT_SOURCE_DIR}/src/isel/ir3forms.lisp
-        ${PROJECT_SOURCE_DIR}/src/isel/ir3.lisp ${XSPE_ISEL_GRV} ${PROJECT_SOURCE_DIR}/src/isel/grvrules.lisp)
+        ${XSPE_ISEL_GRV} ${PROJECT_SOURCE_DIR}/src/isel/ir3.lisp ${PROJECT_SOURCE_DIR}/src/isel/grvrules.lisp)
     # the GPU's plans under the unsafe float model, as the kit's (cmake/kit.cmake)
     list(TRANSFORM adreno_grvplans_in_${m} REPLACE "/fmodelexact\\.lisp$" "/fmodelunsafe.lisp")
     add_custom_command(OUTPUT ${adreno_grvplans_${m}}
@@ -153,6 +153,11 @@ foreach(m a610 a830)
         ${PROJECT_SOURCE_DIR}/src/isel/ir3forms.lisp ${PROJECT_SOURCE_DIR}/src/isel/grvadreno.lisp
         ${adreno_grvplans_${m}} ${PROJECT_SOURCE_DIR}/src/present/a8pkg.lisp ${adreno_t}/fsgraphs.lisp
         ${adreno_t}/grvfs.lisp)
+    # the vertex stage (grvadreno-compile-vs): graphs on the guest's lanes against grvrun.lisp, their inputs in registers
+    xspe_eval_test(adreno_grvvs_${m} ${XSPE_CORE} ${XSPE_ADRENO_${M}} ${adreno_src}/ir3exec.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${XSPE_ISEL_GRV} ${PROJECT_SOURCE_DIR}/src/isel/grvrun.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/ir3forms.lisp ${PROJECT_SOURCE_DIR}/src/isel/grvadreno.lisp
+        ${adreno_grvplans_${m}} ${PROJECT_SOURCE_DIR}/src/present/a8pkg.lisp ${adreno_t}/vsgraphs.lisp ${adreno_t}/grvvs.lisp)
     # newly unlocked grv ops (f2i/f2u/i2f/u2f/fpow/fsub/clz/unorm8/atomic-and/or), cbank folding, 4-MRT, sync
     xspe_eval_test(adreno_grvops_${m} ${XSPE_CORE} ${XSPE_ADRENO_${M}} ${adreno_src}/ir3exec.lisp
         ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${XSPE_ISEL_GRV} ${PROJECT_SOURCE_DIR}/src/isel/grvrun.lisp
@@ -176,6 +181,37 @@ foreach(m a610 a830)
         DEPENDS ctil ${adreno_grvfsdev_in_${m}}
         COMMENT "the fragment stage's device run's C for the ${m} model")
     add_custom_target(adreno_grvfsdev_${m} DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/adreno_grvfsdev_${m}.c)
+    # the vertex stage's (vsgraphs.lisp): drawn with their vertices ready made and by the chip, the pictures compared
+    set(adreno_grvvsdev_in_${m} ${XSPE_CORE} ${XSPE_ADRENO_${M}} ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${XSPE_ISEL_GRV}
+        ${PROJECT_SOURCE_DIR}/src/isel/grvrun.lisp ${PROJECT_SOURCE_DIR}/src/isel/ir3forms.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/grvadreno.lisp ${adreno_grvplans_${m}} ${PROJECT_SOURCE_DIR}/src/present/a8pkg.lisp
+        ${adreno_t}/csprog.lisp ${adreno_t}/drawprog.lisp ${adreno_t}/vsgraphs.lisp ${adreno_t}/grvvsdev.lisp)
+    add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/adreno_grvvsdev_${m}.c
+        COMMAND ctil --emit ${CMAKE_CURRENT_BINARY_DIR}/adreno_grvvsdev_${m}.c --prefix ${XSPE_PREFIX} -R unix,adreno
+            ${adreno_grvvsdev_in_${m}}
+        DEPENDS ctil ${adreno_grvvsdev_in_${m}}
+        COMMENT "the vertex stage's device run's C for the ${m} model")
+    add_custom_target(adreno_grvvsdev_${m} DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/adreno_grvvsdev_${m}.c)
+    # the slow function unit's instructions, each drawn alone, against core's functions (sfudev.lisp)
+    set(adreno_sfudev_in_${m} ${XSPE_CORE} ${XSPE_ADRENO_${M}} ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${XSPE_ISEL_GRV}
+        ${PROJECT_SOURCE_DIR}/src/isel/ir3forms.lisp ${PROJECT_SOURCE_DIR}/src/isel/grvadreno.lisp ${adreno_grvplans_${m}}
+        ${PROJECT_SOURCE_DIR}/src/present/a8pkg.lisp ${adreno_t}/csprog.lisp ${adreno_t}/drawprog.lisp ${adreno_t}/sfudev.lisp)
+    add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/adreno_sfudev_${m}.c
+        COMMAND ctil --emit ${CMAKE_CURRENT_BINARY_DIR}/adreno_sfudev_${m}.c --prefix ${XSPE_PREFIX} -R unix,adreno
+            ${adreno_sfudev_in_${m}}
+        DEPENDS ctil ${adreno_sfudev_in_${m}}
+        COMMENT "the slow function unit's device run's C for the ${m} model")
+    add_custom_target(adreno_sfudev_${m} DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/adreno_sfudev_${m}.c)
+    # the presenter's texture formats and colour targets, each drawn alone and read back (texdev.lisp)
+    set(adreno_texdev_in_${m} ${XSPE_CORE} ${XSPE_ADRENO_${M}} ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${XSPE_ISEL_GRV}
+        ${PROJECT_SOURCE_DIR}/src/isel/ir3forms.lisp ${PROJECT_SOURCE_DIR}/src/isel/grvadreno.lisp ${adreno_grvplans_${m}}
+        ${PROJECT_SOURCE_DIR}/src/present/a8pkg.lisp ${adreno_t}/csprog.lisp ${adreno_t}/drawprog.lisp ${adreno_t}/texdev.lisp)
+    add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/adreno_texdev_${m}.c
+        COMMAND ctil --emit ${CMAKE_CURRENT_BINARY_DIR}/adreno_texdev_${m}.c --prefix ${XSPE_PREFIX} -R unix,adreno
+            ${adreno_texdev_in_${m}}
+        DEPENDS ctil ${adreno_texdev_in_${m}}
+        COMMENT "the texture formats' device run's C for the ${m} model")
+    add_custom_target(adreno_texdev_${m} DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/adreno_texdev_${m}.c)
     # the whole present in an app's window (bringup/presentapk.sh builds its APK)
     add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/adreno_presentwin_${m}.c
         COMMAND ctil --emit ${CMAKE_CURRENT_BINARY_DIR}/adreno_presentwin_${m}.c --prefix ${XSPE_PREFIX} -R unix,adreno

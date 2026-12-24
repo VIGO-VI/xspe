@@ -91,40 +91,6 @@
 
   (defun cell (env var) (cdr (assoc var env)))
 
-  (defun free-symbols-p (x)
-    "does X mention a variable (a symbol that is not T, NIL or a keyword, in
-     an argument position)? A form met again in a DAG is not walked again"
-    (let ((seen nil) (n 0))
-      (labels ((walk (x)
-                 (cond ((null x) nil)
-                       ((symbolp x) (not (or (eq x t) (keywordp x))))
-                       ((atom x) nil)
-                       ((eq (car x) 'quote) nil)
-                       ((and seen (gethash x seen)) nil)
-                       (t (when (and (null seen) (> (setq n (1+ n)) 64))
-                            (setq seen (make-hash-table :test 'eq)))
-                          (when seen (setf (gethash x seen) t))
-                          (some #'walk (cdr x))))))
-        (walk x))))
-
-  (defun core-macro-p (f)
-    "is F a macro of the core vocabulary with no effect (BIT-AT, BIT-FIELD,
-     B2I ...), whose value on constants is a constant?"
-    (and (symbolp f) (macro-function f) (symbol-package f)
-         (string= (package-name (symbol-package f)) "CORE")
-         (not (member (symbol-name f) *effectful-vocabulary* :test #'string=))))
-
-  (defun plain-calls-p (x)
-    "is X built only of calls to ordinary functions (or the core
-     vocabulary's pure macros: a field's bit of a constant is one), numbers
-     and quoted data?"
-    (cond ((atom x) t)
-          ((eq (car x) 'quote) t)
-          (t (and (symbolp (car x)) (not (keywordp (car x))) (fboundp (car x))
-                  (or (not (macro-function (car x))) (core-macro-p (car x)))
-                  (not (special-operator-p (car x)))
-                  (every #'plain-calls-p (cdr x))))))
-
   (defun fold-test (test)
     ":true, :false or :unknown, with the field assumptions substituted"
     (let ((x (sublis-shared *assume* test)))
@@ -193,9 +159,9 @@
 
   (defvar *sx-count-tests* nil
     "nil, or a list cell whose car SYMEXEC pushes each static test onto whose two branches store into one
-     space a different number of times (A64's ST1-ST4 of multiple structures: a lane's store for each
-     element, their count by size): MERGE-WRITES makes such a store :UNKNOWN, and a front splits the
-     instruction on the fields the test reads, a variant for each value (front.lisp, GUEST-FRONT)")
+     space a different number of times: both store (A64's ST1-ST4: a lane's store for each element, their
+     count by size), which MERGE-WRITES makes :UNKNOWN, or one does and is left out (a VU's SQ: a lane's
+     store under its bit of DEST). A front plans each value of the fields it reads (front.lisp, GUEST-FRONT)")
 
   (defun sx-store-counts-differ-p (wa wb base)
     "do the branches whose writes are WA and WB (BASE the writes before the test) store into one space a
@@ -527,6 +493,11 @@
                           (let ((ra (lone-raise-only-p wa wb w1)) (rb (lone-raise-only-p wb wa w1)))
                             (cond ((and ra (not rb)) (setq eb nil))
                                   ((and rb (not ra)) (setq ea nil)))))
+                        ;; the branches store a different number of times, and not because the one left out only
+                        ;; raises: a front may split on the fields the test reads (*SX-COUNT-TESTS*)
+                        (when (and *sx-count-tests* (sx-store-counts-differ-p wa wb w1)
+                                   (or (eq (null ea) (null eb)) (sx-own-store-p (if ea wa wb) w1)))
+                          (pushnew tv (car *sx-count-tests*) :test #'equal))
                         (cond ((and ea (not eb))
                                (push (path-guard path `(not ,tv)) *static-guards*)
                                (return-from sx (values b wb)))
@@ -565,10 +536,6 @@
                                (return-from sx (values a (cons (cons (list :effect 'trap-cond)
                                                                      (list 'trap-cond `(not ,tv)))
                                                                wa)))))))
-                    ;; a test on fields whose branches store a different number of times: the store is
-                    ;; :UNKNOWN below (MERGE-WRITES), and a front may split on the fields the test reads
-                    (when (and static *sx-count-tests* (sx-store-counts-differ-p wa wb w1))
-                      (pushnew tv (car *sx-count-tests*) :test #'equal))
                     ;; variables: equal in both branches, or chosen by the test
                     (loop for cell in env for x in after-a
                           unless (equal (car (cdr cell)) (cdr x))
@@ -915,13 +882,6 @@
              `(dpb ,(sx-choose test (sx-simp-call (if (= p 0) `(wrap ,w ,a) `(bit-field ,a ,p ,w))) (second b))
                    ,(third b) ,a)))
           (t `(if ,test ,a ,b))))
-
-  (defparameter *effectful-vocabulary*
-    '("MEM-WRITE" "WMEM-WRITE" "SMEM-WRITE" "SET-MEM" "RAISE" "BRANCH-TO" "NULLIFY" "SET-REG-LOAD" "END-BLOCK"
-      "PUSH-TOKEN" "POP-TOKEN" "UNSOURCED" "NO-CORE-BODY")
-    "core vocabulary forms that have an effect (guest memory writes, an
-     exception, a write of the next pc, the end of a block, a control
-     stack's push and pop, what no source says: docs/norm.md)")
 
   (defparameter *guarded-effects* '("PUSH-TOKEN" "POP-TOKEN")
     "effects that a test may guard: where one branch of a test does such an

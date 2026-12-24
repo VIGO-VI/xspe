@@ -213,7 +213,16 @@
                                                                     (store-static-take h test value) p)))))
                                                 (let ((r (side t))) (if (eq (car r) :proved) (static-sides-proved r (side nil)) r)))
                                               (whole g h pre)))))
-                               (let ((test (store-static-test host fields)))
+                               (let ((test (store-static-test host fields))
+                                     ;; a product of lanes that a field chooses: one proof a value of the field, where both
+                                     ;; sides' factors are the same bits (their choice in front of a multiplier is not)
+                                     (by (and (tree-has '* guest) (let ((*field-widths* fields)) (lane-index-fields guest)))))
+                                 (when (and by (null (cdr by)))
+                                   (return-from prove-write
+                                     (loop with f = (car (first by)) and r = nil for k below (ash 1 (cdr (first by)))
+                                           do (setq r (whole (dag-subst k f g) (dag-subst k f host) (dag-subst k f assume)))
+                                           while (eq (car r) :proved)
+                                           finally (return (progn (when (and memo-key (eq (car r) :proved)) (setf (gethash memo-key *prove-write-memo*) r)) r)))))
                                  (if (and test (static-field-value-test-p test fields))
                                      (let ((r (split g host assume))) (if (eq (car r) :proved) r (whole g host assume)))
                                      (let ((r (whole g host assume)))
@@ -450,6 +459,23 @@
   (defvar *verify-space-read* nil "bound by VERIFY-PLANS for a per-state secondary space")
   (defvar *verify-space-write* nil "bound by VERIFY-PLANS for a per-state secondary space")
 
+  (defun verify-space-load (w a space)
+    "the W-bit little-endian value at address A of SPACE, a guest's declared one or :wide: a host's :space-read"
+    (cond ((eq space :wide)
+           (let ((v 0))
+             (dotimes (i (floor w 8) v)
+               (setq v (logior v (ash (wmem-read 8 (ldb (byte 64 0) (+ a i)) :le) (* 8 i)))))))
+          (*verify-space-read* (funcall *verify-space-read* w a space))
+          (t (error "no reader for secondary memory space ~S" space))))
+
+  (defun verify-space-store (w a v space)
+    "V's low W bits written there: a host's :space-write"
+    (cond ((eq space :wide)
+           (dotimes (i (floor w 8) nil)
+             (wmem-write 8 (ldb (byte 64 0) (+ a i)) (ldb (byte 8 (* 8 i)) v) :le)))
+          (*verify-space-write* (funcall *verify-space-write* w a v space))
+          (t (error "no writer for secondary memory space ~S" space))))
+
   (defparameter *verify-base* #x100000
     "where a register an access's address reads points, in VERIFY-PLANS's samples")
 
@@ -532,6 +558,15 @@
                              plans))
            (writes (if canon (let ((*assume* assume)) (symexec canon)) (guest-writes insn assume)))
            (plan-ranks (core::canon-write-ranks isa (or canon (insn-canon insn)) (mapcar #'car plans)))
+           ;; where a plan's static choice is its register's own old value it writes nothing, as in the recompiled
+           ;; code (gen.lisp, PLAN-SAME): what another write leaves there stands (LDM with its base in the list)
+           (kept-fns (mapcar (lambda (w)
+                               (let ((old (and (null exprs) (target-old-leaf (car w)))))
+                                 (labels ((kept (p) (case (car p)
+                                                      (:leaf (equal (second p) old))
+                                                      (:static (list 'if (second p) (kept (third p)) (kept (fourth p)))))))
+                                   (and old (eq (cadr w) :static) (state-function (kept (cdr w)) isa args)))))
+                             plans))
            (accesses (guest-accesses writes))
            (span-fns (mapcar (lambda (m) (cons (state-function (third m) isa args) (floor (second m) 8))) accesses))
            (address-fields (register-fields-read (mapcar #'third accesses) fields))
@@ -760,7 +795,9 @@
                                           (cond ((null prev) (push (list* k val rk) expect))
                                                 ((>= rk (cddr prev)) (setf (car (cdr prev)) val (cdr (cdr prev)) rk))))))
                                (loop for (target . nil) in plans for v in results for fn in plan-fns for rk in plan-ranks
-                                     do (cond ((member (car target) '(:store :sstore))
+                                     for kept in kept-fns
+                                     do (cond ((and kept (apply kept host-view vals)))
+                                              ((member (car target) '(:store :sstore))
                                                ;; the stores one after another, from the memory the instruction
                                                ;; found: together they leave the guest's bytes (below)
                                                (let ((*host-trapped* nil))

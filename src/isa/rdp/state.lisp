@@ -30,7 +30,7 @@
 ;;;; see the ninth, the RDP uses the two of each 16-bit word: the low
 ;;;; coverage bits of a 16-bit pixel and the low bits of a Z entry's depth
 ;;;; range ([AETHER64] rdp_raster.c "Memory access"). They live in guest
-;;;; memory at +RDP-HIDDEN-BASE+ (2000_0000h) + address / 2, one byte for
+;;;; memory at +RDP-HIDDEN-BASE+ (0500_0000h) + address / 2, one byte for
 ;;;; each 16-bit word of RDRAM (bit 1 the first byte's, bit 0 the
 ;;;; second's), where the machine (src/sys/n64, its +hidden-base+) keeps
 ;;;; them too: the guest memory of core holds eight bits a byte, and the
@@ -123,6 +123,7 @@
   (image-read 0 :type u8) (key 0 :type u8) (z-cmp 0 :type u8) (z-upd 0 :type u8) (z-prim 0 :type u8)
   (z-mode 0 :type u8) (cvg-dest 0 :type u8) (rgb-dither 0 :type u8) (alpha-dither 0 :type u8)
   (partial-reject 0 :type u8)
+  (noisy 0 :type u8)                       ; 1: something of the primitive reads the noise
   ;; the target
   (fb-addr 0 :type u32) (fb-width 0 :type u32) (fb-size 0 :type u8) (fb-format 0 :type u8)
   (z-addr 0 :type u32)
@@ -167,8 +168,9 @@
   (e-dy (make-array 8 :element-type '(signed-byte 32) :initial-element 0)
    :type (simple-array (signed-byte 32) (8)))
   ;; one scanline: the span's ends, the major edge's pixel before the scissor, the edges per
-  ;; quarter row (eighths of a pixel), the attributes at unscrx
+  ;; quarter row (eighths of a pixel), unscrx's fraction (1/256), copy mode's S and T there (4 and 5)
   (sp-lx 0 :type s32) (sp-rx 0 :type s32) (sp-unscrx 0 :type s32)
+  (sp-xfrac 0 :type u32)
   (sp-major (make-array 4 :element-type '(signed-byte 32) :initial-element 0)
    :type (simple-array (signed-byte 32) (4)))
   (sp-minor (make-array 4 :element-type '(signed-byte 32) :initial-element 0)
@@ -184,11 +186,7 @@
    :type (simple-array (signed-byte 32) (8)))
   (wdxh (make-array 8 :element-type '(signed-byte 32) :initial-element 0)
    :type (simple-array (signed-byte 32) (8)))
-  ;; a span's attributes at its first pixel and their steps; its coverage masks
-  (dv (make-array 8 :element-type '(unsigned-byte 32) :initial-element 0)
-   :type (simple-array (unsigned-byte 32) (8)))
-  (dinc (make-array 8 :element-type '(signed-byte 32) :initial-element 0)
-   :type (simple-array (signed-byte 32) (8)))
+  ;; a span's coverage masks
   (cvgbuf (make-array 1024 :element-type '(unsigned-byte 8) :initial-element 0)
    :type (simple-array (unsigned-byte 8) (1024)))
   ;; a pixel's attributes: r g b a (9.2), s t w (integer parts), z (the span value >> 10)
@@ -284,8 +282,8 @@
   (tail-cut (make-array 32 :element-type '(signed-byte 32) :initial-element 0)
    :type (simple-array (signed-byte 32) (32)))
   ;; what the description does not do: a count for each gap, and the gaps already said
-  (gaps (make-array 9 :element-type '(unsigned-byte 64) :initial-element 0)
-   :type (simple-array (unsigned-byte 64) (9)))
+  (gaps (make-array 8 :element-type '(unsigned-byte 64) :initial-element 0)
+   :type (simple-array (unsigned-byte 64) (8)))
   (said 0 :type u32)
   (px (make-rpx) :type rpx))
 
@@ -331,9 +329,7 @@
 ;;;                 does nothing (RDP-SPAN-READ, RDP-SPAN-WRITE)
 ;;;   +gap-noise+   a primitive that reads noise (the combiner's NOISE, RGB or alpha dither 2,
 ;;;                 the dithered alpha compare): no source describes the chip's generator; a
-;;;                 hash of the command number and the pixel ([AETHER64]) stands in for it
-;;;   +gap-divide+  perspective: no source describes the chip's divider (its reciprocal
-;;;                 table *(unverified)*); an exact division ([AETHER64]) stands in for it
+;;;                 formula of the command number and the pixel (pixel.lisp, NOISE-OF) stands in
 ;;;   +gap-lod+     LOD (other modes bits 48-50, texture LOD, sharpen, detail; the combiner's
 ;;;                 LOD fraction): not described ([AETHER64] has none); the tile is the
 ;;;                 primitive's, the LOD fraction 0
@@ -346,11 +342,10 @@
 (defconstant +gap-field+ 1)
 (defconstant +gap-span+ 2)
 (defconstant +gap-noise+ 3)
-(defconstant +gap-divide+ 4)
-(defconstant +gap-lod+ 5)
-(defconstant +gap-image4+ 6)
-(defconstant +gap-copy32+ 7)
-(defconstant +gap-beyond+ 8)
+(defconstant +gap-lod+ 4)
+(defconstant +gap-image4+ 5)
+(defconstant +gap-copy32+ 6)
+(defconstant +gap-beyond+ 7)
 
 (defun gap-say (gap)
   "the console line of GAP"
@@ -361,10 +356,9 @@
     (1 (host-write-string "Set Scissor's interlace field is not described: every row is drawn"))
     (2 (host-write-string "the span buffer registers are not described: reads give 0"))
     (3 (host-write-string "the chip's noise is not described: a hash of the command and the pixel stands in"))
-    (4 (host-write-string "the chip's perspective divider is not described: an exact division stands in"))
-    (5 (host-write-string "LOD is not described: the primitive's tile, LOD fraction 0"))
-    (6 (host-write-string "a colour image of 4-bit pixels is not described: drawn as 16-bit pixels"))
-    (7 (host-write-string "copy mode into a 32-bit image is not described: nothing is written"))
+    (4 (host-write-string "LOD is not described: the primitive's tile, LOD fraction 0"))
+    (5 (host-write-string "a colour image of 4-bit pixels is not described: drawn as 16-bit pixels"))
+    (6 (host-write-string "copy mode into a 32-bit image is not described: nothing is written"))
     (t (host-write-string "a read or write past RDRAM is not described: reads give 0, writes are dropped")))
   (host-newline)
   nil)
@@ -415,7 +409,7 @@
     (if (< a (rdp-rdram-size rdp)) (mem-read 8 a) (progn (rdp-gap rdp +gap-beyond+) 0))))
 
 ;; the hidden byte of 16-bit word I (= address >> 1), in guest memory at +RDP-HIDDEN-BASE+ + I
-(defconstant +rdp-hidden-base+ #x20000000)
+(defconstant +rdp-hidden-base+ #x05000000)
 (defmacro hid (i) `(mem-read 8 (+ +rdp-hidden-base+ ,i)))
 (defmacro set-hid (i v) `(mem-write 8 (+ +rdp-hidden-base+ ,i) ,v))
 
@@ -528,6 +522,10 @@
 (defvar *cvg-offx* (table-of (unsigned-byte 8) 256 (i) (first (cvg-first i))))
 (defvar *cvg-offy* (table-of (unsigned-byte 8) 256 (i) (second (cvg-first i))))
 (defvar *blend-div* (table-of (unsigned-byte 8) 32768 (i) (blend-div-entry i)))
+;; the perspective divider's reciprocals ([PARALLELRDP] perspective.h): 2^20 / (64 + I), rounded, but that entry 6 is
+;; one lower. Between two of them the chip goes in a straight line
+(declaim (type (simple-array (unsigned-byte 16) (65)) *reciprocal*))
+(defvar *reciprocal* (table-of (unsigned-byte 16) 65 (i) (if (= i 6) #x3A83 (ash (+ (floor 2097152 (+ 64 i)) 1) -1))))
 ;; a 9-bit result: 100h-17Fh saturate high, 180h-1FFh are negative and clamp to 0
 (defvar *clamp9* (table-of (unsigned-byte 8) 512 (i) (if (logbitp 8 i) (if (logbitp 7 i) 0 255) i)))
 ;; a Z entry: a 14-bit float (3-bit exponent, 11-bit mantissa) of the 18-bit depth
@@ -562,6 +560,9 @@
 (defun pair-written (a) (declare (type u32 a) (ignorable a)) nil)
 (defun pair-list-begin (r) (declare (type rdp r) (ignorable r)) nil)
 (defun pair-sync-full (r) (declare (type rdp r) (ignorable r)) nil)
+
+;; a primitive's pixels, defined again by a machine that draws them in lines (line.lisp; src/sys/n64/rdplines.lisp)
+(declaim (notinline draw-pixels draw-pixels-end))
 
 (defmacro with-pair (rdp pair-form &optional (form nil))
   "PAIR-FORM when RDP's drawing goes to a paired presenter (:voodoo or :rdp-grv, with the

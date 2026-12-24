@@ -299,16 +299,18 @@
           (t (equal a b))))
 
   (defun cond-as-if (x)
-    "X with each COND a chain of IFs"
+    "X with each COND a chain of IFs. A clause that is its test alone gives what the test gives; one of several forms is
+     no value: what the others do would be lost"
     (cond ((atom x) x)
           ((eq (car x) 'quote) x)
           ((eq (car x) 'cond)
            (let ((clauses (cdr x)))
              (if (null clauses) 0
-                 (let ((c (first clauses)))
+                 (let* ((c (first clauses)) (v (if (rest c) (second c) (first c))))
+                   (when (cddr c) (error "a COND's clause of more than one form is no value: ~S" c))
                    (if (eq (first c) t)
-                       (cond-as-if (second c))
-                       (let ((then (cond-as-if (second c))) (else (cond-as-if (cons 'cond (rest clauses)))))
+                       (cond-as-if v)
+                       (let ((then (cond-as-if v)) (else (cond-as-if (cons 'cond (rest clauses)))))
                          (if (equal then else) then `(if ,(cond-as-if (first c)) ,then ,else))))))))
           (t (cons (cond-as-if (car x)) (mapcar #'cond-as-if (cdr x))))))
 
@@ -373,6 +375,52 @@
                            (let ((a (sublis-shared alist (car tree) memo)) (d (sublis-shared alist (cdr tree) memo)))
                              (if (and (eq a (car tree)) (eq d (cdr tree))) tree (cons a d))))))))))
 
+  (defun simplify-bit-slice (expr width-fn)
+    "exact bit-slice simplification of EXPR for split wide/:join register halves: strips bits shifted at or
+     above W under (wrap W ...), distributes right shifts (ash ... -N) across bitwise ops and cancels matching
+     left shifts, and drops subterms whose unsigned width (WIDTH-FN) is at most N"
+    (labels ((combine (op args)
+               (let ((xs (if (member op '(logior logxor)) (remove 0 args) args)))
+                 (cond ((and (eq op 'logand) (member 0 args)) 0)
+                       ((null xs) 0)
+                       ((null (cdr xs)) (car xs))
+                       (t (cons op xs)))))
+             (strip-low (x w)
+               (cond ((atom x) x)
+                     ((and (eq (car x) 'ash) (= (length x) 3) (integerp (third x)) (>= (third x) w)) 0)
+                     ((and (eq (car x) 'wrap) (= (length x) 3) (integerp (second x)) (>= (second x) w))
+                      (strip-low (third x) w))
+                     ((member (car x) '(logior logxor logand))
+                      (combine (car x) (mapcar (lambda (y) (strip-low y w)) (cdr x))))
+                     ((and (eq (car x) 'lognot) (= (length x) 2))
+                      (list 'lognot (strip-low (second x) w)))
+                     (t x)))
+             (shift-right (x n)
+               (cond ((integerp x) (ash x (- n)))
+                     ((atom x) (let ((uw (funcall width-fn x))) (if (and uw (<= uw n)) 0 (list 'ash x (- n)))))
+                     ((and (eq (car x) 'ash) (= (length x) 3) (integerp (third x)) (>= (third x) 0))
+                      (let ((d (- (third x) n)))
+                        (cond ((= d 0) (second x))
+                              ((> d 0) (list 'ash (second x) d))
+                              (t (shift-right (second x) (- d))))))
+                     ((member (car x) '(logior logxor logand))
+                      (combine (car x) (mapcar (lambda (y) (shift-right y n)) (cdr x))))
+                     ((and (eq (car x) 'lognot) (= (length x) 2))
+                      (list 'lognot (shift-right (second x) n)))
+                     ((and (eq (car x) 'wrap) (= (length x) 3) (integerp (second x)))
+                      (if (<= (second x) n) 0 (list 'wrap (- (second x) n) (shift-right (third x) n))))
+                     (t (let ((uw (funcall width-fn x))) (if (and uw (<= uw n)) 0 (list 'ash x (- n))))))))
+      (cond ((and (consp expr) (eq (car expr) 'wrap) (= (length expr) 3) (integerp (second expr)) (> (second expr) 0))
+             (let* ((w (second expr)) (a (third expr))
+                    (inner (if (and (consp a) (eq (car a) 'ash) (= (length a) 3) (integerp (third a)) (< (third a) 0))
+                               (shift-right (second a) (- (third a)))
+                               a))
+                    (r (strip-low inner w)))
+               (if (eq r a) expr (list 'wrap w r))))
+            ((and (consp expr) (eq (car expr) 'ash) (= (length expr) 3) (integerp (third expr)) (< (third expr) 0))
+             (shift-right (second expr) (- (third expr))))
+            (t expr))))
+
   (defun mentions-form-p (x form)
     "does X hold FORM (EQUAL)?"
     (or (equal x form)
@@ -386,17 +434,30 @@
              (consp (second g)) (eq (car (second g)) '=) (= (length (second g)) 3)
              (member `(/= ,(second (second g)) ,(third (second g))) guards :test #'equal))))
 
+  (defun equal-lists-walk ()
+    "a function of a list, or of anything -> (number . it with its equal lists one list each): what has the same number is the
+     same tree, conses and vectors element by element, strings by their characters, the rest EQL. Each list is walked once,
+     however often it is shared: a plan is a graph, and as a tree it may be a million times its size. A list's rest is
+     walked in the same call: a call for each cons went past the evaluator's 16384 frames on a long plan"
+    (let ((atoms (make-hash-table :test 'equal)) (pairs (make-hash-table :test 'equal)) (seen (make-hash-table :test 'eq)) (n 0))
+      (labels ((leaf (y) (cons (or (gethash y atoms) (setf (gethash y atoms) (incf n))) y))
+               (walk (y)
+                 (let ((spine nil) (end nil))
+                   (loop while (and (consp y) (not (gethash y seen))) do (push y spine) (setq y (cdr y)))
+                   (setq end (cond ((consp y) (gethash y seen))
+                                   ((and (vectorp y) (not (stringp y)))
+                                    (or (gethash y seen)
+                                        (setf (gethash y seen) (cons (car (walk (list :vector (length y) (coerce y 'list)))) y))))
+                                   (t (leaf y))))
+                   (dolist (c spine end)
+                     (let* ((a (walk (car c))) (key (cons (car a) (car end))))
+                       (setq end (or (gethash key pairs) (setf (gethash key pairs) (cons (incf n) (cons (cdr a) (cdr end))))))
+                       (setf (gethash c seen) end))))))
+        #'walk)))
+
   (defun same-plans-p (a b)
-    "A and B the same tree: conses and vectors element by element, strings by their characters, the
-     rest EQL. A list's rest is compared in the same call: a call for each cons went past the evaluator's
-     16384 frames on a long plan"
-    (loop while (and (consp a) (consp b))
-          do (unless (same-plans-p (car a) (car b)) (return-from same-plans-p nil))
-             (setq a (cdr a) b (cdr b)))
-    (cond ((or (consp a) (consp b)) nil)
-          ((stringp a) (and (stringp b) (string= a b)))
-          ((vectorp a) (and (vectorp b) (= (length a) (length b)) (every #'same-plans-p a b)))
-          (t (eql a b))))
+    "A and B the same tree (EQUAL-LISTS-WALK)"
+    (let ((walk (equal-lists-walk))) (eql (car (funcall walk a)) (car (funcall walk b)))))
 
   (defun search-cache-text (plans)
     "PLANS serialized with explicit packages and read-back circularity"
@@ -420,45 +481,184 @@
          #+ctil (%worker-run-errors ,was)
          ,r)))
 
+  ;; One commit's searches have one name on every machine (ctil's %INPUT-DIGEST), so an entry may come from another
+  ;; build of ctil: another compiler's, another system's. Each entry ends with a line for each build that found it,
+  ;; "; <digest of the binary> <system> <processor>" (%CTIL-BUILD), and the seconds of its search. An entry
+  ;; with no line of this build's is another's word: one in *SEARCH-DOUBT* of those, by its name, is searched again, once
+  ;; by each build, but for a search of more than *SEARCH-DOUBT-MOST* seconds, which is believed, and that said
+  (defvar *search-doubt* 20 "of how many entries that another build of ctil found, one is searched again")
+  (defvar *search-doubt-most* 120 "the seconds that the search of an entry may have taken to be done again")
+  (defvar *keep-clock* 0 "when this process began the search whose result KEEP-PLANS gets next")
+
+  (defun search-seconds (from) (round (- (get-internal-real-time) from) internal-time-units-per-second))
+
+  (defun search-entry-seconds (text)
+    "the seconds that the search of the entry TEXT took, as the build that found it wrote; 0 when it did not"
+    (let* ((at (search (format nil "~%; ") text)) (end (and at (position #\Newline text :start (1+ at))))
+           (n (and end (string= (subseq text (- end 2) end) " s") (- end 2)))
+           (from (and n (1+ (position #\Space text :end n :from-end t)))))
+      (if (and from (< from n) (every #'digit-char-p (subseq text from n))) (parse-integer text :start from :end n) 0)))
+
+  (defun search-entry-foreign-p (text)
+    "whether this build of ctil neither found nor checked the entry TEXT"
+    (not (search (format nil "~%; ~A" #+ctil (subseq (%ctil-build) 0 16) #-ctil "") text)))
+
+  (defun search-entry-doubt-p (file text)
+    "whether FILE's entry TEXT is one to search again"
+    (let ((at (1+ (or (position #\/ file :from-end t) -1))) (took (search-entry-seconds text)))
+      (and (search-entry-foreign-p text)
+           (= (mod (parse-integer file :start at :end (+ at 8) :radix 16) *search-doubt*) 0)
+           (or (<= took *search-doubt-most*)
+               (progn #+ctil (%say (format nil "~A: another build's, believed: its search took ~D s, and one of more than ~D s is not done again"
+                                           file took *search-doubt-most*))
+                      nil)))))
+
+  (defun search-entry-keep (what file text took)
+    "TEXT, WHAT's entry, in FILE with this build's line, its search of TOOK seconds; the value it reads back as"
+    (declare (ignorable file took))
+    #+ctil (%cache-write file (format nil "~A~A; ~A ~D s~%" text (if (search (format nil "~%; ") text) "" #\Newline) (%ctil-build) took))
+    #+ctil (when (search (format nil "~%; ") text) (%say (format nil "~A: another build's plans, searched again: the same" what)))
+    (search-cache-plans text))
+
+  (defun search-entry-check (what file text new took)
+    "NEW, this build's own search, held to what FILE's entry TEXT holds: another is an error that names both"
+    (unless (same-plans-p (search-cache-plans text) new)
+      (error "~A: ~A holds other plans than this ctil (~A) finds; it was written by~A: remove it, and find what its name does not say"
+             what file #+ctil (%ctil-build) #-ctil "" (substitute #\Space #\Newline (subseq text (search (format nil "~%; ") text)))))
+    (search-entry-keep what file text took))
+
+  (defun search-entry-new (what file value took)
+    "VALUE, the result WHAT names, kept in FILE: refused when its printed form does not read back the same"
+    (let ((text (search-cache-text value)))
+      (unless (same-plans-p (search-cache-plans text) value)
+        (error "the ~A do not read back as they print: the search cache cannot keep them" what))
+      (search-entry-keep what file text took)
+      value))
+
+  (defun kept-search (what file search &key (doubt #'search-entry-doubt-p))
+    "SEARCH's result, from FILE of the search cache when it has it (nil: nothing is kept), kept there when not.
+     DOUBT, of the file and its text: whether to search all the same and hold the entry to it"
+    (let ((text (and file (%cache-read file))) (t0 (get-internal-real-time)))
+      (cond ((not file) (funcall search))
+            ((not text) (let ((new (funcall search))) (search-entry-new (format nil "~A plans" what) file new (search-seconds t0))))
+            ((funcall doubt file text) (let ((new (funcall search))) (search-entry-check what file text new (search-seconds t0))))
+            (t (search-cache-plans text)))))
+
   (defvar *plan-files* nil "while KEYED-PLANS searches: ((name . file) ...), each name's file of the search cache")
 
-  (defun plans-kept (name &optional (file (cdr (assoc name *plan-files*))))
-    "NAME's (plans . refusals) that its FILE of the search cache holds, or nil"
-    (with-run-errors (let ((s (and file (%cache-read file)))) (and s (search-cache-plans s)))))
+  (defun plans-kept (name)
+    "NAME's (plans . refusals) that its file of *PLAN-FILES* holds, or nil: another search found it meanwhile"
+    (let ((file (cdr (assoc name *plan-files*))))
+      (with-run-errors (let ((s (and file (%cache-read file)))) (and s (search-cache-plans s))))))
 
   (defun keep-plans (name entry &optional (file (cdr (assoc name *plan-files*))))
-    "ENTRY, NAME's (plans . refusals), kept in its FILE of the search cache when it has one: refused when the
-     printed form does not read back the same. A search calls it as it finds each name's, so that one that is
-     stopped has kept what it found, and another that runs at the same time finds it. In its worker an error
-     here ends the run (WITH-RUN-ERRORS): as the item's it would be a refusal, kept in place of the plans"
-    (when file
-      (with-run-errors
-        (let ((text (search-cache-text entry)))
-          (unless (same-plans-p (search-cache-plans text) entry)
-            (error "the plans of ~S do not read back as they print: the search cache cannot keep them" name))
-          (%cache-write file text))))
+    "ENTRY, NAME's (plans . refusals), kept in its FILE of the search cache when it has one. A search calls it as it
+     finds each name's, so that one that is stopped has kept what it found, and another that runs at the same time finds
+     it. In its worker an error here ends the run (WITH-RUN-ERRORS): as the item's it would be a refusal, kept in place
+     of the plans"
+    (when file (with-run-errors (search-entry-new (format nil "plans of ~S" name) file entry (search-seconds *keep-clock*))))
+    (setq *keep-clock* (get-internal-real-time))
     entry)
 
   (defun keyed-plans (names file-of search)
     "(plans . refusals) of NAMES, their entries (name ...) in NAMES's order: a name's from its file of the
-     build's search cache (FILE-OF a name, nil when the build keeps none) when it is there, the others' from
-     SEARCH (of the names not kept -> (plans . refusals)), then kept in their files (those that SEARCH has not
-     kept itself: KEEP-PLANS)"
+     build's search cache (FILE-OF a name, nil when the build keeps none) when it is there and in no doubt
+     (SEARCH-ENTRY-DOUBT-P), the others' from SEARCH (of those names -> (plans . refusals)), then kept in their files
+     (those that SEARCH has not kept itself: KEEP-PLANS)"
     (let* ((files (mapcar file-of names))
-           (kept (mapcar #'plans-kept names files))
-           (todo (loop for n in names for k in kept unless k collect n))
+           (texts (with-run-errors (loop for f in files collect (and f (%cache-read f)))))
+           (doubts (loop for f in files for text in texts collect (and text (search-entry-doubt-p f text))))
+           (todo (loop for n in names for text in texts for d in doubts when (or d (not text)) collect n))
            (new (if todo
-                    (let ((*plan-files* (loop for n in names for f in files when f collect (cons n f))))
+                    (let ((*keep-clock* (get-internal-real-time))
+                          (*plan-files* (loop for n in names for f in files for text in texts
+                                              when (and f (not text)) collect (cons n f))))
                       (funcall search todo))
                     (cons nil nil)))
-           (each (loop for n in names for f in files for k in kept
-                       collect (or k
+           (each (loop for n in names for f in files for text in texts for d in doubts
+                       collect (if (and text (not d))
+                                   (search-cache-plans text)
                                    (let* ((mine (lambda (e) (eq (first e) n)))
                                           (r (cons (remove-if-not mine (car new)) (remove-if-not mine (cdr new)))))
-                                     (if (and f (%cache-read f)) r (keep-plans n r f)))))))
+                                     (cond (d (with-run-errors (search-entry-check n f text r (search-entry-seconds text))))
+                                           ((and f (%cache-read f)) r)
+                                           (t (keep-plans n r f))))))))
       (incf *keyed-plans-kept* (- (length names) (length todo)))
       (setq *keyed-plans-searched* (append (reverse todo) *keyed-plans-searched*))
-      (cons (loop for r in each append (car r)) (loop for r in each append (cdr r))))))
+      (cons (loop for r in each append (car r)) (loop for r in each append (cdr r)))))
+
+  ;; A plan set (cmake/planset.cmake; --set plan-set=DIR, --set plan-set-out=DIR writes one): what another machine's searches
+  ;; found, a file of (plans . refusals) for each search. Who takes one proves it. What a set gives may not be the
+  ;; cheapest here, so it is kept apart from a search's own, under a name with the set's words for that instruction
+  ;; (PLAN-SET-ENTRY): the same plan in the next set is not proved again, and a plan that was searched is the search's,
+  ;; whichever build did it
+  (defun plan-set-file (dir what)
+    "the file of the search WHAT in DIR: WHAT in small letters and digits, a hyphen for what is between"
+    (let ((out nil))
+      (loop for c across (string-downcase what)
+            do (cond ((find c "abcdefghijklmnopqrstuvwxyz0123456789") (push c out))
+                     ((and out (char/= (car out) #\-)) (push #\- out))))
+      (format nil "~A/~A.lisp" dir (string-right-trim "-" (coerce (nreverse out) 'string)))))
+
+  (defun plan-set-read (what)
+    "the plan set's (plans . refusals) of the search WHAT, or nil: read as data, nothing in it is evaluated"
+    (let* ((dir (%setting "plan-set")) (text (and dir (string/= dir "") (%cache-read (plan-set-file dir what)))))
+      (and text (let ((*read-eval* nil)) (search-cache-plans text)))))
+
+  (defun plan-set-write (what plans)
+    "PLANS of the search WHAT as its file in the folder that --set plan-set-out names; nothing without one"
+    (let ((out (%setting "plan-set-out")))
+      (when (and out (string/= out "")) (%cache-write (plan-set-file out what) (search-cache-text plans)))))
+
+  (defun plan-set-search (what from)
+    "the name that the search WHAT is kept under when it is taken FROM a set, or from an instruction's entry in one; WHAT from none"
+    (if from (format nil "~A, from ~A" what (if (stringp from) from (search-cache-text from))) what))
+
+  (defun equal-lists-once (x)
+    "X with its equal lists one list each, so that it prints with the same #n= labels however it was made: which of them
+     a search shares follows from what its worker did before"
+    (cdr (funcall (equal-lists-walk) x)))
+
+  (defun plan-set-entry (set name)
+    "(plans . refusals) of the instruction NAME alone in SET, as a text that is the same for equal plans; nil when SET does not
+     name it"
+    (flet ((mine (entries) (loop for e in entries when (eq (first e) name) collect e)))
+      (let ((plans (mine (car set))) (notes (mine (cdr set))))
+        (and (or plans notes) (search-cache-text (equal-lists-once (cons plans notes)))))))
+
+  (defun plan-set-held (set names check limit)
+    "((name . (plans . refusals)) ...) of those of NAMES whose every plan in SET holds here (PLAN-SET-HOLDS): CHECK, of the
+     set's (name plan ...), gives CHECKED-PLANS' list. A check that ends in an error, or takes LIMIT seconds, holds nothing"
+    (remove nil (worker-map (lambda (e) (plan-set-holds set e (funcall check e)))
+                            (loop for n in names for e = (assoc n (car set)) when e collect e)
+                            :what "the plan set's proofs" :name #'first :limit limit
+                            :failed (lambda (e message) (declare (ignore e message)) nil))))
+
+  (defun search-cache-form-file (name tag)
+    "the search cache's file of the search NAME, after what ctil read so far less the forms of other tags than TAG; nil without a cache"
+    (let ((dir (%setting "search-cache")))
+      (and dir (string/= dir "") (format nil "~A/~A.lisp" dir (%form-digest name tag)))))
+
+  (defun plan-set-plans (what set names limit file-of check search)
+    "(plans . refusals) of NAMES for the search WHAT: with a SET those that hold (PLAN-SET-HELD: CHECK, LIMIT), none for a
+     name that SET says has none (it runs in the interpreter, which is right whoever says so), and SEARCH's (KEYED-PLANS')
+     for the others, which are counted. FILE-OF: a name's file of the search cache, of it and of SET's entry for it, nil
+     for a search's own"
+    (flet ((searched (names) (keyed-plans names (lambda (n) (funcall file-of n nil)) search)))
+      (if (null set)
+          (searched names)
+          (keyed-plans names (lambda (n) (funcall file-of n (plan-set-entry set n)))
+                       (lambda (todo)
+                         (let* ((held (plan-set-held set todo check limit))
+                                (none (loop for x in (cdr set) when (and (member (first x) todo) (not (assoc (first x) (car set)))) collect x))
+                                (left (remove-if (lambda (n) (or (assoc n held) (assoc n none))) todo))
+                                (bad (count-if (lambda (n) (assoc n (car set))) left))
+                                (new (if left (searched left) (cons nil nil))))
+                           #+ctil
+                           (%say (format nil "~A: the plan set: plans of ~D instructions proved here, ~D without a plan, ~D kept from before; left to the search: ~D whose plan does not hold here, ~D it does not name"
+                                         what (length held) (length none) (- (length names) (length todo)) bad (- (length left) bad)))
+                           (cons (append (loop for h in held append (second h)) (car new))
+                                 (append none (loop for h in held append (cddr h)) (cdr new))))))))))
 
 ;; 128-bit byte-bitgather expression matchers: pure syntax over core bit forms
 (eval-when (:compile-toplevel :load-toplevel :execute)
@@ -515,6 +715,8 @@
   (defun bitgather-match (expr)
     "if EXPR gathers the same bit (0..7) of 16 LE bytes (in identity or permuted byte order) of one
      128-bit value SRC into bits 0..15, -> (values SRC BIT BYTES); nil otherwise"
+    (when (and (consp expr) (eq (car expr) 'gather-bits) (eql (second expr) 8))
+      (return-from bitgather-match (values (third expr) 0 (loop for i below 16 collect i))))
     (when (and (consp expr) (member (car expr) '(logior wrap)))
       (let ((inner (if (and (eq (car expr) 'wrap) (integerp (second expr)) (>= (second expr) 16))
                        (third expr)
@@ -1201,6 +1403,22 @@
     (let ((u (funcall uwidth-fn x)))
       (and u (or (< w u 129)
                  (and (= u w) (consp x) (eq (car x) 'ash) (> (or (funcall uwidth-fn (second x)) 0) 64))))))
+
+  (defun low-bits-only-p (x p w &optional (low t))
+    "does the integer form X, of which its low W bits count (LOW) or its whole value, read no more of the variable P than
+     P's low W bits? Sums, products and the bitwise words keep to them, and so does a shift up; a WRAP, a SEXT or a mask
+     of at most W bits asks no more of what is in it; a comparison, a shift down or a division reads P whole"
+    (flet ((all (xs low) (every (lambda (y) (low-bits-only-p y p w low)) xs)))
+      (cond ((atom x) (or low (not (eq x p))))
+            ((eq (car x) 'quote) t)
+            ((and (member (car x) '(wrap sext)) (integerp (second x))) (all (cddr x) (or low (<= (second x) w))))
+            ((and (eq (car x) 'logand) (some (lambda (m) (and (integerp m) (<= 0 m (1- (ash 1 w))))) (cdr x))) (all (cdr x) t))
+            ((not low) (all (cdr x) nil))
+            ((member (car x) '(+ - * logand logior logxor lognot)) (all (cdr x) t))
+            ((and (eq (car x) 'ash) (if (consp (third x)) (not (eq (car (third x)) '-)) (or (symbolp (third x)) (>= (third x) 0))))
+             (and (all (list (second x)) t) (all (cddr x) nil)))
+            ((eq (car x) 'if) (and (all (list (second x)) nil) (all (cddr x) t)))
+            (t (all (cdr x) nil)))))
 
   (defun wrap-mask-redundant-p (expr w)
     "True when EXPR is a binary LOGAND with the all-ones W-bit mask (2^W - 1)."

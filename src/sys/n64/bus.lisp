@@ -16,8 +16,8 @@
 ;;;;   0500_0000h  the cartridge: domain 2 address 1 (64DD registers),
 ;;;;               0600_0000h domain 1 address 1 (64DD IPL), 0800_0000h
 ;;;;               domain 2 address 2 (SRAM, FlashRAM), 1000_0000h domain
-;;;;               1 address 2 (the ROM) (pi.lisp)
-;;;;   1FC0_0000h  the PIF's ROM and, at 1FC0_07C0h, its RAM (pif.lisp)
+;;;;               1 address 2 (the ROM) (interfaces.lisp)
+;;;;   1FC0_0000h  the PIF's ROM and, at 1FC0_07C0h, its RAM (interfaces.lisp)
 ;;;;   1FD0_0000h  the cartridge: domain 1 address 3
 ;;;;
 ;;;; Anything else reads 0; writes there are dropped. The RCP's side is word
@@ -228,11 +228,15 @@
 
 (defun rsp-cop0-write (n v)
   (declare (type u32 n v))
-  (let ((r (logand n 15)))
+  (let ((r (logand n 15)) (mi0 *mi-intr*) (ev0 *next-event*) (dma0 *sp-rdram-writes*))
+    (declare (type u32 r dma0) (type u8 mi0) (type u64 ev0))
     (if (< r 8)
         (sp-reg-write (+ #x04040000 (* 4 r)) v)
         (dp-reg-write (+ #x04100000 (* 4 (- r 8))) v))
-    ;; a write that halted the RSP ends its run after this instruction
-    (when (and (= r 4) (/= (logand *sp-status* sp-halt) 0))
+    ;; a write that halted the RSP ends its run after this instruction; while the CPU idles ahead,
+    ;; also yield out of any recompiled RSP block on MI interrupt, RDRAM DMA or event change
+    (when (or (and (= r 4) (/= (logand *sp-status* sp-halt) 0))
+              (and (= *rsp-yield-on-obs* 1)
+                   (or (/= *mi-intr* mi0) (/= *sp-rdram-writes* dma0) (/= *next-event* ev0))))
       (setf (mips-exc *rsp*) +rsp-halt+)))
   nil)

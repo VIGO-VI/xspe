@@ -245,6 +245,11 @@
         ((= vk (vk-value VK_FORMAT_R8G8B8A8_SNORM)) 5)
         (t 0)))
 
+(defun present-vk-storage-code (vk)
+  "PRESENT-VK-STORAGE-FORMAT of a VkFormat the device has as a storage image, else 0"
+  (declare (type u32 vk))
+  (if (logbitp 5 (host-vkp-format-features vk)) (present-vk-storage-format vk) 0))
+
 (defun present-vk-compute-writes (mask nunits samplers views layouts nsto sto-views)
   "set 0 descriptor writes for a compute dispatch: sampled units of MASK (0..NUNITS-1), then NSTO storage
    images at bindings 20..20+NSTO-1 -> VkWriteDescriptorSet array in *PRESENT-ARENA*, 0 when none or full"

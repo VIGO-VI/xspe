@@ -14,13 +14,10 @@
 ;;;; Phi instructions so single-pass emission produces valid LLVM 3.7 bitcode without Phi fixups.
 
 (in-package :isel)
-
 ;;; ---- build time: the :dxil-grv host table -------------------------------------------------------
-
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defparameter *grvdxil-fenv* '(:denorm :preserve :nan :preserve)
     "The float environment :dxil-grv targets (DXIL SM 6.0+ preserve model).")
-
   (defun grvdxil-tile-approx-p (tl)
     "True when tile TL's DXIL semantics are only bounded (dxil-ulp or dxil-inexact)."
     (let ((op (getf tl :op)) (rk (getf tl :rkind)) (oks (getf tl :okinds)))
@@ -31,8 +28,6 @@
                         :ops (mapcar (lambda (k) (dxil-lane-type k 1)) oks)
                         :fenv *grvdxil-fenv*)
                        '(isa.dxil::dxil-ulp isa.dxil::dxil-inexact)))))
-
-  (defun grvdxil-bits (k) (if (eq k :f32) :u32 k))
 
   (defvar *grvdxil-tiles* nil)
 
@@ -47,10 +42,10 @@
                          (not (member op '("bitcast" "fma" "fmad") :test #'equal))
                          (not (find-if (lambda (o)
                                          (and (equal (getf o :op) op)
-                                              (eq (getf o :rkind) (grvdxil-bits rk))
-                                              (equal (getf o :okinds) (mapcar #'grvdxil-bits oks))))
+                                              (eq (getf o :rkind) (grvgen-bits rk))
+                                              (equal (getf o :okinds) (mapcar #'grvgen-bits oks))))
                                        out)))
-                (push (append (list :op op :rkind (grvdxil-bits rk) :okinds (mapcar #'grvdxil-bits oks)
+                (push (append (list :op op :rkind (grvgen-bits rk) :okinds (mapcar #'grvgen-bits oks)
                                     :dxil-rkind rk :dxil-okinds oks)
                               (and (grvdxil-tile-approx-p tl) (list :approx t))
                               (loop for (k v) on tl by #'cddr
@@ -70,32 +65,6 @@
 ;;; ---- build time: plan macro codegen --------------------------------------------------------------
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (defun grvdxil-arg-kind (sub lkinds)
-    (cond ((integerp sub) (let ((k (nth sub lkinds))) (and k (grvdxil-bits k))))
-          ((and (consp sub) (eq (car sub) :const)) nil)
-          ((consp sub)
-           (let ((op (first sub)))
-             (cond ((and (stringp op)
-                         (or (and (>= (length op) 5) (or (string= op "icmp." :end1 5) (string= op "fcmp." :end1 5)))
-                             (member op '("isnan" "isinf") :test #'string=)))
-                    :bool)
-                   (t (let ((tl (grvdxil-tile-of op (length (rest sub)) nil (rest sub) lkinds)))
-                        (and tl (getf tl :rkind)))))))
-          (t nil)))
-
-  (defun grvdxil-tile-of (op n &optional want subs lkinds)
-    (or (find-if (lambda (tl)
-                   (and (equal (getf tl :op) op)
-                        (= (length (getf tl :okinds)) n)
-                        (or (null want) (eq (getf tl :rkind) (grvdxil-bits want)))
-                        (or (null subs)
-                            (loop for s in subs for ok in (getf tl :okinds)
-                                  for ak = (grvdxil-arg-kind s lkinds)
-                                  always (or (null ak) (eq ak ok))))))
-                 (grvdxil-tiles))
-        (find-if (lambda (tl) (and (equal (getf tl :op) op) (= (length (getf tl :okinds)) n))) (grvdxil-tiles))
-        (error "grvdxil: no tile ~S of ~D operands" op n)))
-
   (defun grvdxil-ty-id (k)
     (ecase k (:u32 'isa.dxil::+ty-i32+) (:f32 'isa.dxil::+ty-f32+) (:bool 'isa.dxil::+ty-i1+)))
 
@@ -138,92 +107,26 @@
          `(isa.dxil::dxil-emit-dxop4 *gd-m* isa.dxil::+dfn-quaternary-i32+ isa.dxil::+ty-fn-q4i+ ,code
                                      ,(first args) ,(second args) ,(third args) ,(fourth args))))))
 
-  (defun grvdxil-convert (form from to)
-    (cond ((eq from to) form)
-          ((and (eq from :f32) (eq to :u32)) `(gd-bitcast isa.dxil::+ty-i32+ ,form))
-          ((and (eq from :u32) (eq to :f32)) `(gd-bitcast isa.dxil::+ty-f32+ ,form))
-          (t (error "grvdxil: a ~S value where ~S is read" from to))))
-
   (defun grvdxil-const-form (want imm)
     (ecase want
       (:u32 `(isa.dxil:dxil-const-i32 *gd-m* ,(ldb (byte 32 0) imm)))
       (:f32 `(isa.dxil:dxil-const-f32 *gd-m* ,(ldb (byte 32 0) imm)))
       (:bool `(isa.dxil:dxil-const-i1 *gd-m* ,(if (= imm 0) 0 1)))))
 
-  (defun grvdxil-gen (plan want bind lkinds)
-    (cond ((integerp plan)
-           (let ((lk (nth plan lkinds)))
-             (when (and lk (if (eq lk :bool) (not (eq want :bool)) (eq want :bool)))
-               (error "grvdxil: leaf ~D is a ~S, the form reads a ~S" plan lk want))
-             (grvdxil-convert (funcall bind plan) (if (eq want :bool) :bool :u32) want)))
-          ((eq (car plan) :const) (grvdxil-const-form want (second plan)))
-          (t (let* ((tl (grvdxil-tile-of (first plan) (length (rest plan)) want (rest plan) lkinds))
-                    (rk (getf tl :dxil-rkind))
-                    (args (loop for o in (rest plan) for k in (getf tl :dxil-okinds)
-                                collect (grvdxil-gen o k bind lkinds))))
-               (grvdxil-convert (grvdxil-call (first plan) rk args) rk want)))))
+  (defparameter *grvdxil-gen*
+    (make-grvgen :name "grvdxil" :rkind :dxil-rkind :okinds :dxil-okinds :call #'grvdxil-call :const #'grvdxil-const-form
+                 :tile-of (lambda (op n want subs lkinds) (grvgen-find-tile (grvdxil-tiles) op n want subs lkinds))
+                 :bitcast (lambda (to form) `(gd-bitcast ,(grvdxil-ty-id to) ,form))
+                 :val 'gd-val :ids '*gd-id* :float '*gd-float* :approx '*gd-approx* :canon 'gd-canon-nan
+                 :fixup (lambda (name f x)
+                          (and (member name '("fmin2" "fmax2") :test #'string=)
+                               `(gd-nan-keep-a ,f (gd-val (grv-arg-of ,x 0))))))))
 
-  (defun grvdxil-plan-tiles (plan &optional want lkinds)
-    (if (and (consp plan) (not (eq (car plan) :const)))
-        (let ((tl (grvdxil-tile-of (first plan) (length (rest plan)) want (rest plan) lkinds)))
-          (cons tl (loop for sub in (rest plan) for k in (getf tl :dxil-okinds)
-                         append (grvdxil-plan-tiles sub k lkinds))))
-        nil))
-
-  (defun grvdxil-plan-float-p (plan &optional want lkinds)
-    (some (lambda (tl) (member :f32 (cons (getf tl :dxil-rkind) (getf tl :dxil-okinds))))
-          (grvdxil-plan-tiles plan want lkinds)))
-
-  (defun grvdxil-plan-approx-p (plan &optional want lkinds)
-    (some (lambda (tl) (getf tl :approx)) (grvdxil-plan-tiles plan want lkinds)))
-
-  (defun grvdxil-nan-format (name)
-    (let ((body (grv-kind-prop name :body)))
-      (and (consp body)
-           (member (car body) '(fadd fsub fmul ffma fdiv fsqrt fminnum fmaxnum fexp2 flog2 fsin fcos fround-int
-                                fpow fcvt))
-           (member (second body) '(:f32 :f16))
-           (second body))))
-
-  (defun grvdxil-kind-form (name plan)
-    (let* ((want (if (eq (grv-kind-prop name :type) :bool) :bool :u32))
-           (lkinds (grv-kind-prop name :okinds))
-           (f (grvdxil-gen plan want (lambda (n) `(gd-val (grv-arg-of x ,n))) lkinds))
-           (fmt (and (not (eq *grv-float-model* :unsafe)) (grvdxil-nan-format name)))
-           (f (cond ((member name '("fmin2" "fmax2") :test #'string=)
-                     `(gd-nan-keep-a ,f (gd-val (grv-arg-of x 0))))
-                    ((eq fmt :f32) `(gd-canon-nan ,f #x7FFFFFFF #x7F800000 #x7FC00000))
-                    ((eq fmt :f16) `(gd-canon-nan ,f #x7FFF #x7C00 #x7E00))
-                    (t f))))
-      `(progn ,@(and (grvdxil-plan-float-p plan want lkinds) '((setq *gd-float* 1)))
-              ,@(and (grvdxil-plan-approx-p plan want lkinds) '((setq *gd-approx* (+ *gd-approx* 1))))
-              (setf (aref *gd-id* x) ,f))))
-
-  (defun grvdxil-fuse-form (plan x bind)
-    (let* ((tl (grvdxil-tile-of (first plan) (length (rest plan)) nil (rest plan) nil))
-           (want (if (eq (getf tl :dxil-rkind) :bool) :bool :u32)))
-      `(setf (aref *gd-id* ,x) ,(grvdxil-gen plan want (lambda (n) `(gd-val ,(funcall bind n))) nil)))))
-
-(defconstant +grvdxil-expand-slot+ (grv-reserve-expand-slot :dxil))
-(declaim (type (simple-array (unsigned-byte 8) (256)) *grvdxil-expanded*))
-(defvar *grvdxil-expanded* (make-array 256 :element-type '(unsigned-byte 8) :initial-element 0)
-  "The kinds the DXIL back end expands (grvexp.lisp), registered as :dxil.")
+(define-grv-expand-table grvdxil :dxil)
 
 (defmacro define-grvdxil-plans (host kinds fusions &optional expand)
-  "Generate GRVDXIL-EMIT-KIND and fusion switch functions from proved DXIL plans."
   (declare (ignore host))
-  `(progn
-     (grv-populate-backend-tables *grvdxil-expanded* :dxil ,kinds ,expand)
-     (defun grvdxil-emit-kind (x)
-       "Emit DXIL instructions for node X by its proved kind plan -> 1, or 0 if unmapped."
-       (declare (type u32 x))
-       (let ((k (aref *grv-kind* x)))
-         (declare (type u32 k))
-         (cond ,@(loop for (name cost plan) in kinds
-                       when plan
-                         collect `((= k ,(grv-kind-number name)) ,(grvdxil-kind-form name plan) 1))
-               (t 0))))
-     (define-grv-fuse-switches grvdxil ,fusions grvdxil-fuse-form)))
+  `(define-grvgen-plans grvdxil :dxil *grvdxil-gen* ,kinds ,fusions ,expand))
 
 ;;; ---- runtime state & helpers (static subset) ---------------------------------------------------
 
@@ -252,7 +155,7 @@
          (type u32 *grvdxil-why* *grvdxil-why-kind* *gd-stage* *gd-float* *gd-approx*
                *gd-int64* *gd-cbv* *gd-cbv-used* *gd-slot-n* *gd-bytes*
                *gd-use-iface* *gd-in-attr-types* *gd-out-rt-types* *gd-relaxed* *gd-cbank-range*
-               *gd-flip-y* *gd-pos-slot*))
+               *gd-flip-y* *gd-origin-bottom* *gd-depth-neg-one* *gd-pos-slot* *gd-pos-z* *gd-pos-w*))
 (defvar *gd-m* (isa.dxil:make-dxil-module))
 (defvar *gd-iface* (make-shade-iface))
 (defvar *gd-id* (make-array 65536 :element-type 'u32 :initial-element +gd-unset+))
@@ -276,39 +179,46 @@
 (defvar *gd-in-sig-i32* (make-array 32 :element-type '(unsigned-byte 8) :initial-element 0))
 (defvar *gd-out-sig-i32* (make-array 32 :element-type '(unsigned-byte 8) :initial-element 0))
 (defvar *gd-slots* (make-array 16384 :element-type 'u32 :initial-element 0))
-(defparameter *grvdxil-why* 0 "0 on success, else refusal reason (1..5 matching *grvspv-why*)")
+(defparameter *grvdxil-why* 0 "0 on success, else refusal reason (1..5 matching *grvspv-why*; 4=buf overflow, 6=table overflow)")
 (defparameter *grvdxil-why-kind* 0)
 (defparameter *gd-stage* isa.dxil:+dxil-stage-cs+)
 (defparameter *gd-float* 0) (defparameter *gd-approx* 0) (defparameter *gd-int64* 0)
 (defparameter *gd-cbv* 0) (defparameter *gd-cbv-used* 0) (defparameter *gd-slot-n* 0) (defparameter *gd-bytes* 0)
 (defparameter *gd-use-iface* 0) (defparameter *gd-in-attr-types* 0) (defparameter *gd-out-rt-types* 0)
 (defparameter *gd-tex-types* 0) (defparameter *gd-relaxed* 0) (defparameter *gd-cbank-range* 65536)
-(defparameter *gd-flip-y* 0) (defparameter *gd-pos-slot* +gd-unset+)
+(defparameter *gd-flip-y* 0) (defparameter *gd-origin-bottom* 0) (defparameter *gd-depth-neg-one* 0)
+(defparameter *gd-pos-slot* +gd-unset+) (defparameter *gd-pos-z* +gd-unset+) (defparameter *gd-pos-w* +gd-unset+)
 
 (defun gd-refuse (why kind)
   (declare (type u32 why kind))
   (when (= *grvdxil-why* 0) (setq *grvdxil-why* why *grvdxil-why-kind* kind))
   nil)
 
-(defun gd-val (x)
-  (declare (type u32 x))
-  (let ((id (aref *gd-id* x)))
-    (declare (type u32 id))
-    (when (= id +gd-unset+) (gd-refuse 5 (aref *grv-kind* x)))
-    id))
-
 (defun gd-bitcast (dst-ty val)
   (declare (type u32 dst-ty val))
   (isa.dxil:dxil-emit-cast *gd-m* isa.dxil::+cast-bitcast+ dst-ty val))
 
-(defun gd-canon-nan (id mag inf qnan)
-  (declare (type u32 id mag inf qnan))
-  (let* ((a (isa.dxil:dxil-emit-binop *gd-m* (gd-inst-code "and") isa.dxil:+ty-i32+ id
-                                      (isa.dxil:dxil-const-i32 *gd-m* mag)))
-         (nan (isa.dxil:dxil-emit-cmp2 *gd-m* (gd-inst-code "icmp.ugt") isa.dxil:+ty-i1+ a
-                                       (isa.dxil:dxil-const-i32 *gd-m* inf))))
-    (declare (type u32 a nan))
-    (isa.dxil:dxil-emit-select *gd-m* isa.dxil:+ty-i32+ nan (isa.dxil:dxil-const-i32 *gd-m* qnan) id)))
+;;; the writer DEFINE-GRV-SSA-FLOW builds on (src/core/grvssa.lisp)
+(defmacro gd-ty (kind)
+  (ecase kind (:u32 'isa.dxil:+ty-i32+) (:bool 'isa.dxil:+ty-i1+) (:u64 'isa.dxil:+ty-i64+)))
+(defmacro gd-bin (op kind a b) `(isa.dxil:dxil-emit-binop *gd-m* (gd-inst-code ,op) (gd-ty ,kind) ,a ,b))
+(defmacro gd-cast (op kind a) `(isa.dxil:dxil-emit-cast *gd-m* (gd-inst-code ,op) (gd-ty ,kind) ,a))
+(defmacro gd-cmp (op a b) `(isa.dxil:dxil-emit-cmp2 *gd-m* (gd-inst-code ,op) isa.dxil:+ty-i1+ ,a ,b))
+(defmacro gd-sel (kind c a b) `(isa.dxil:dxil-emit-select *gd-m* (gd-ty ,kind) ,c ,a ,b))
+(defmacro gd-k32 (n) `(isa.dxil:dxil-const-i32 *gd-m* ,n))
+(defmacro gd-k64 (n) `(isa.dxil:dxil-const-i64 *gd-m* ,n))
+(defmacro gd-slot-new () `(isa.dxil:dxil-emit-alloca *gd-m* isa.dxil:+ty-i32+))
+(defmacro gd-slot-get (s) `(isa.dxil:dxil-emit-load *gd-m* isa.dxil:+ty-i32+ ,s))
+(defmacro gd-slot-set (s v) `(isa.dxil:dxil-emit-store *gd-m* ,s ,v))
+(defmacro gd-ins-n () `(isa.dxil::dxm-ins-n *gd-m*))
+(defmacro gd-br () `(isa.dxil:dxil-emit-br *gd-m* 0))
+(defmacro gd-br-cond (p a b) `(isa.dxil:dxil-emit-br-cond *gd-m* ,p ,a ,b))
+(defmacro gd-block () `(isa.dxil:dxil-begin-block *gd-m*))
+(defmacro gd-patch (ins k block) `(isa.dxil:dxil-patch-arg *gd-m* ,ins ,k ,block))
+(defmacro gd-uses-i64 () `(progn (setq *gd-int64* 1) (isa.dxil:dxil-set-uses-i64 *gd-m*)))
+(defmacro gd-why () '*grvdxil-why*)
+
+(define-grv-ssa-flow gd)
 
 (defun gd-nan-keep-a (res a)
   "Guard fmin2/fmax2 against D3D12 driver FMNMX peephole folding: when A is NaN, return A unchanged."
@@ -319,96 +229,6 @@
                                        (isa.dxil:dxil-const-i32 *gd-m* #x7F800000))))
     (declare (type u32 mag nan))
     (isa.dxil:dxil-emit-select *gd-m* isa.dxil:+ty-i32+ nan a res)))
-
-(defun gd-type-of (x)
-  (declare (type u32 x))
-  (let ((ty (aref *grv-type* x)))
-    (declare (type u32 ty))
-    (cond ((= ty +grv-u32+) isa.dxil:+ty-i32+)
-          ((= ty +grv-bool+) isa.dxil:+ty-i1+)
-          ((= ty +grv-u64+) isa.dxil:+ty-i64+)
-          (t 0))))
-
-(defun gd-to-i32 (val ty)
-  (declare (type u32 val ty))
-  (if (= ty isa.dxil:+ty-i1+)
-      (isa.dxil:dxil-emit-select *gd-m* isa.dxil:+ty-i32+ val
-                                 (isa.dxil:dxil-const-i32 *gd-m* 1)
-                                 (isa.dxil:dxil-const-i32 *gd-m* 0))
-      val))
-
-(defun gd-from-i32 (val ty)
-  (declare (type u32 val ty))
-  (if (= ty isa.dxil:+ty-i1+)
-      (isa.dxil:dxil-emit-cmp2 *gd-m* (gd-inst-code "icmp.ne") isa.dxil:+ty-i1+ val
-                               (isa.dxil:dxil-const-i32 *gd-m* 0))
-      val))
-
-(defun gd-own-out (g k)
-  (declare (type u32 g k))
-  (let ((o (grv-p-out g k)))
-    (declare (type u32 o))
-    (if (= (grv-p-own-out-p g o) 1) o +grv-none+)))
-
-(defun gd-alloc-slot ()
-  (when (>= *gd-slot-n* +gd-slots+)
-    (gd-refuse 4 0)
-    (return-from gd-alloc-slot +gd-unset+))
-  (let ((idx *gd-slot-n*))
-    (declare (type u32 idx))
-    (setf (aref *gd-slots* idx) (isa.dxil:dxil-emit-alloca *gd-m* isa.dxil:+ty-i32+))
-    (setq *gd-slot-n* (+ idx 1))
-    idx))
-
-(defun gd-slot-stride (ty)
-  (declare (type u32 ty))
-  (if (= ty isa.dxil:+ty-i64+) 2 1))
-
-(defun gd-alloc-slots-for (ty)
-  (declare (type u32 ty))
-  (if (= ty isa.dxil:+ty-i64+)
-      (let ((lo (gd-alloc-slot)))
-        (declare (type u32 lo))
-        (if (= lo +gd-unset+)
-            +gd-unset+
-            (if (= (gd-alloc-slot) +gd-unset+) +gd-unset+ lo)))
-      (gd-alloc-slot)))
-
-(defun gd-store-slot (si val ty)
-  (declare (type u32 si val ty))
-  (let ((m *gd-m*))
-    (if (= ty isa.dxil:+ty-i64+)
-        (let* ((lo (isa.dxil:dxil-emit-cast m (gd-inst-code "trunc") isa.dxil:+ty-i32+ val))
-               (hi64 (isa.dxil:dxil-emit-binop m (gd-inst-code "lshr") isa.dxil:+ty-i64+ val
-                                               (isa.dxil:dxil-const-i64 m 32)))
-               (hi (isa.dxil:dxil-emit-cast m (gd-inst-code "trunc") isa.dxil:+ty-i32+ hi64)))
-          (declare (type u32 lo hi64 hi))
-          (setq *gd-int64* 1)
-          (isa.dxil:dxil-set-uses-i64 m)
-          (isa.dxil:dxil-emit-store m (aref *gd-slots* si) lo)
-          (isa.dxil:dxil-emit-store m (aref *gd-slots* (+ si 1)) hi))
-        (isa.dxil:dxil-emit-store m (aref *gd-slots* si) (gd-to-i32 val ty))))
-  nil)
-
-(defun gd-load-slot (si ty)
-  (declare (type u32 si ty))
-  (let ((m *gd-m*))
-    (if (= ty isa.dxil:+ty-i64+)
-        (let* ((lo (isa.dxil:dxil-emit-load m isa.dxil:+ty-i32+ (aref *gd-slots* si)))
-               (hi (isa.dxil:dxil-emit-load m isa.dxil:+ty-i32+ (aref *gd-slots* (+ si 1))))
-               (lo64 (isa.dxil:dxil-emit-cast m (gd-inst-code "zext") isa.dxil:+ty-i64+ lo))
-               (hi64 (isa.dxil:dxil-emit-cast m (gd-inst-code "zext") isa.dxil:+ty-i64+ hi))
-               (hi-shl (isa.dxil:dxil-emit-binop m (gd-inst-code "shl") isa.dxil:+ty-i64+ hi64
-                                                 (isa.dxil:dxil-const-i64 m 32))))
-          (declare (type u32 lo hi lo64 hi64 hi-shl))
-          (setq *gd-int64* 1)
-          (isa.dxil:dxil-set-uses-i64 m)
-          (isa.dxil:dxil-emit-binop m (gd-inst-code "or") isa.dxil:+ty-i64+ lo64 hi-shl))
-        (gd-from-i32 (isa.dxil:dxil-emit-load m isa.dxil:+ty-i32+ (aref *gd-slots* si)) ty))))
-
-(defun gd-patch-br (ins-idx arg-slot bb-idx)
-  (declare (type u32 ins-idx arg-slot bb-idx))
-  (isa.dxil:dxil-patch-arg *gd-m* ins-idx arg-slot bb-idx))
 
 (defun gd-uav (b)
   (declare (type u32 b))
@@ -484,224 +304,6 @@
                                       (isa.dxil:dxil-emit-extractval m isa.dxil:+ty-f32+ (gd-val g) comp)))))))))
   nil)
 
-(defun gd-gamma (g)
-  (declare (type u32 g))
-  (let ((rt (logand (aref *grv-imm* g) #xFFFF))
-        (re (logand (ash (aref *grv-imm* g) -16) #xFFFF)))
-    (declare (type u32 rt re))
-    (unless (and (= (aref *grv-rg-owner* rt) g) (= (aref *grv-rg-owner* re) g))
-      (return-from gd-gamma nil))
-    (let* ((m *gd-m*)
-           (base (aref *gd-slot-base* g))
-           (nres (aref *grv-rg-nres* rt))
-           (p (gd-val (grv-arg-of g 0)))
-           (br-cond-ins 0)
-           (bt 0) (be 0) (lt 0) (le 0) (lm 0))
-      (declare (type u32 base nres p br-cond-ins bt be lt le lm))
-      (when (= base +gd-unset+) (gd-refuse 4 g) (return-from gd-gamma nil))
-      (setq br-cond-ins (logand (isa.dxil:dxil-emit-br-cond m p 0 0) #x7FFFFFFF))
-      ;; Then block
-      (setq lt (isa.dxil:dxil-begin-block m))
-      (gd-patch-br br-cond-ins 0 lt)
-      (gd-region rt)
-      (let ((si base))
-        (declare (type u32 si))
-        (dotimes (k nres)
-          (let* ((o (gd-own-out g k)) (oty (if (= o +grv-none+) 0 (gd-type-of o))))
-            (declare (type u32 o oty))
-            (when (and (/= o +grv-none+) (/= oty 0))
-              (gd-store-slot si (gd-val (grv-result rt k)) oty)
-              (setq si (+ si (gd-slot-stride oty)))))))
-      (setq bt (logand (isa.dxil:dxil-emit-br m 0) #x7FFFFFFF))
-      ;; Else block
-      (setq le (isa.dxil:dxil-begin-block m))
-      (gd-patch-br br-cond-ins 1 le)
-      (gd-region re)
-      (let ((si base))
-        (declare (type u32 si))
-        (dotimes (k nres)
-          (let* ((o (gd-own-out g k)) (oty (if (= o +grv-none+) 0 (gd-type-of o))))
-            (declare (type u32 o oty))
-            (when (and (/= o +grv-none+) (/= oty 0))
-              (gd-store-slot si (gd-val (grv-result re k)) oty)
-              (setq si (+ si (gd-slot-stride oty)))))))
-      (setq be (logand (isa.dxil:dxil-emit-br m 0) #x7FFFFFFF))
-      ;; Merge block
-      (setq lm (isa.dxil:dxil-begin-block m))
-      (gd-patch-br bt 0 lm)
-      (gd-patch-br be 0 lm)
-      (let ((si base))
-        (declare (type u32 si))
-        (dotimes (k nres)
-          (let* ((o (gd-own-out g k)) (oty (if (= o +grv-none+) 0 (gd-type-of o))))
-            (declare (type u32 o oty))
-            (when (and (/= o +grv-none+) (/= oty 0))
-              (setf (aref *gd-id* o) (gd-load-slot si oty))
-              (setq si (+ si (gd-slot-stride oty))))))))
-    nil))
-
-(defun gd-theta (th)
-  (declare (type u32 th))
-  (let* ((m *gd-m*)
-         (r (wrap 32 (aref *grv-imm* th)))
-         (n (aref *grv-nargs* th))
-         (args (aref *grv-rg-args* r))
-         (base (aref *gd-slot-base* th))
-         (lh 0) (br-end 0) (lm 0))
-    (declare (type u32 r n args base lh br-end lm))
-    (when (= base +gd-unset+) (gd-refuse 4 th) (return-from gd-theta nil))
-    ;; Store initial carried values before entering loop header
-    (let ((si base))
-      (declare (type u32 si))
-      (dotimes (k n)
-        (when (/= args +grv-none+)
-          (let* ((a (aref *grv-args* (+ args k)))
-                 (aty (if (and (/= a +grv-none+) (grv-live-p a)) (gd-type-of a) 0)))
-            (declare (type u32 a aty))
-            (when (/= aty 0)
-              (gd-store-slot si (gd-val (grv-arg-of th k)) aty)
-              (setq si (+ si (gd-slot-stride aty))))))))
-    (let ((b0 (logand (isa.dxil:dxil-emit-br m 0) #x7FFFFFFF)))
-      (declare (type u32 b0))
-      (setq lh (isa.dxil:dxil-begin-block m))
-      (gd-patch-br b0 0 lh))
-    ;; Load carried values at start of loop body
-    (let ((si base))
-      (declare (type u32 si))
-      (dotimes (k n)
-        (when (/= args +grv-none+)
-          (let* ((a (aref *grv-args* (+ args k)))
-                 (aty (if (and (/= a +grv-none+) (grv-live-p a)) (gd-type-of a) 0)))
-            (declare (type u32 a aty))
-            (when (/= aty 0)
-              (setf (aref *gd-id* a) (gd-load-slot si aty))
-              (setq si (+ si (gd-slot-stride aty))))))))
-    (gd-region r)
-    ;; Update carried slots for next iteration / exit
-    (let ((si base))
-      (declare (type u32 si))
-      (dotimes (k n)
-        (when (/= args +grv-none+)
-          (let* ((a (aref *grv-args* (+ args k)))
-                 (aty (if (and (/= a +grv-none+) (grv-live-p a)) (gd-type-of a) 0)))
-            (declare (type u32 a aty))
-            (when (/= aty 0)
-              (gd-store-slot si (gd-val (grv-result r k)) aty)
-              (setq si (+ si (gd-slot-stride aty))))))))
-    (setq br-end (logand (isa.dxil:dxil-emit-br-cond m (gd-val (grv-result r n)) lh 0) #x7FFFFFFF))
-    (setq lm (isa.dxil:dxil-begin-block m))
-    (gd-patch-br br-end 1 lm)
-    ;; Outputs hold final carried slot values
-    (let ((si base))
-      (declare (type u32 si))
-      (dotimes (k n)
-        (let ((a (if (/= args +grv-none+) (aref *grv-args* (+ args k)) +grv-none+))
-              (o (gd-own-out th k)))
-          (declare (type u32 a o))
-          (let ((aty (if (and (/= a +grv-none+) (grv-live-p a)) (gd-type-of a) 0)))
-            (declare (type u32 aty))
-            (when (/= aty 0)
-              (when (and (/= o +grv-none+) (/= (gd-type-of o) 0))
-                (setf (aref *gd-id* o) (gd-load-slot si (gd-type-of o))))
-              (setq si (+ si (gd-slot-stride aty))))))))
-  nil))
-
-(defun gd-u64-emit (x)
-  "Lower 64-bit integer grv node X (or u64 const) to DXIL i64 -> 1 if handled, 0 otherwise."
-  (declare (type u32 x))
-  (let* ((m *gd-m*) (k (aref *grv-kind* x)) (v +gd-unset+))
-    (declare (type u32 k v))
-    (cond ((and (= k (grv-kind "const")) (= (aref *grv-type* x) +grv-u64+))
-           (setq v (isa.dxil:dxil-const-i64 m (grv-imm64-of x))))
-          ((= k (grv-kind "sext64"))
-           (setq v (isa.dxil:dxil-emit-cast m (gd-inst-code "sext") isa.dxil:+ty-i64+ (gd-val (grv-arg-of x 0)))))
-          ((= k (grv-kind "zext64"))
-           (setq v (isa.dxil:dxil-emit-cast m (gd-inst-code "zext") isa.dxil:+ty-i64+ (gd-val (grv-arg-of x 0)))))
-          ((= k (grv-kind "trunc64"))
-           (setq v (isa.dxil:dxil-emit-cast m (gd-inst-code "trunc") isa.dxil:+ty-i32+ (gd-val (grv-arg-of x 0)))))
-          ((= k (grv-kind "hi64"))
-           (let ((s (isa.dxil:dxil-emit-binop m (gd-inst-code "lshr") isa.dxil:+ty-i64+
-                                               (gd-val (grv-arg-of x 0)) (isa.dxil:dxil-const-i64 m 32))))
-             (declare (type u32 s))
-             (setq v (isa.dxil:dxil-emit-cast m (gd-inst-code "trunc") isa.dxil:+ty-i32+ s))))
-          ((= k (grv-kind "pack64"))
-           (let* ((lo64 (isa.dxil:dxil-emit-cast m (gd-inst-code "zext") isa.dxil:+ty-i64+
-                                                 (gd-val (grv-arg-of x 0))))
-                  (hi64 (isa.dxil:dxil-emit-cast m (gd-inst-code "zext") isa.dxil:+ty-i64+
-                                                 (gd-val (grv-arg-of x 1))))
-                  (hish (isa.dxil:dxil-emit-binop m (gd-inst-code "shl") isa.dxil:+ty-i64+ hi64
-                                                  (isa.dxil:dxil-const-i64 m 32))))
-             (declare (type u32 lo64 hi64 hish))
-             (setq v (isa.dxil:dxil-emit-binop m (gd-inst-code "or") isa.dxil:+ty-i64+ lo64 hish))))
-          ((= k (grv-kind "add64"))
-           (setq v (isa.dxil:dxil-emit-binop m (gd-inst-code "add") isa.dxil:+ty-i64+
-                                             (gd-val (grv-arg-of x 0)) (gd-val (grv-arg-of x 1)))))
-          ((= k (grv-kind "sub64"))
-           (setq v (isa.dxil:dxil-emit-binop m (gd-inst-code "sub") isa.dxil:+ty-i64+
-                                             (gd-val (grv-arg-of x 0)) (gd-val (grv-arg-of x 1)))))
-          ((= k (grv-kind "mul64"))
-           (setq v (isa.dxil:dxil-emit-binop m (gd-inst-code "mul") isa.dxil:+ty-i64+
-                                             (gd-val (grv-arg-of x 0)) (gd-val (grv-arg-of x 1)))))
-          ((= k (grv-kind "and64"))
-           (setq v (isa.dxil:dxil-emit-binop m (gd-inst-code "and") isa.dxil:+ty-i64+
-                                             (gd-val (grv-arg-of x 0)) (gd-val (grv-arg-of x 1)))))
-          ((= k (grv-kind "or64"))
-           (setq v (isa.dxil:dxil-emit-binop m (gd-inst-code "or") isa.dxil:+ty-i64+
-                                             (gd-val (grv-arg-of x 0)) (gd-val (grv-arg-of x 1)))))
-          ((= k (grv-kind "xor64"))
-           (setq v (isa.dxil:dxil-emit-binop m (gd-inst-code "xor") isa.dxil:+ty-i64+
-                                             (gd-val (grv-arg-of x 0)) (gd-val (grv-arg-of x 1)))))
-          ((= k (grv-kind "not64"))
-           (setq v (isa.dxil:dxil-emit-binop m (gd-inst-code "xor") isa.dxil:+ty-i64+
-                                             (gd-val (grv-arg-of x 0))
-                                             (isa.dxil:dxil-const-i64 m #xFFFFFFFFFFFFFFFF))))
-          ((or (= k (grv-kind "shl64")) (= k (grv-kind "shr64")) (= k (grv-kind "asr64")))
-           (let ((sh (isa.dxil:dxil-emit-cast m (gd-inst-code "zext") isa.dxil:+ty-i64+
-                                              (gd-val (grv-arg-of x 1))))
-                 (op (cond ((= k (grv-kind "shl64")) (gd-inst-code "shl"))
-                           ((= k (grv-kind "shr64")) (gd-inst-code "lshr"))
-                           (t (gd-inst-code "ashr")))))
-             (declare (type u32 sh op))
-             (setq v (isa.dxil:dxil-emit-binop m op isa.dxil:+ty-i64+ (gd-val (grv-arg-of x 0)) sh))))
-          ((= k (grv-kind "udiv64"))
-           (setq v (isa.dxil:dxil-emit-binop m (gd-inst-code "udiv") isa.dxil:+ty-i64+
-                                             (gd-val (grv-arg-of x 0)) (gd-val (grv-arg-of x 1)))))
-          ((= k (grv-kind "urem64"))
-           (setq v (isa.dxil:dxil-emit-binop m (gd-inst-code "urem") isa.dxil:+ty-i64+
-                                             (gd-val (grv-arg-of x 0)) (gd-val (grv-arg-of x 1)))))
-          ((= k (grv-kind "sdiv64"))
-           (setq v (isa.dxil:dxil-emit-binop m (gd-inst-code "sdiv") isa.dxil:+ty-i64+
-                                             (gd-val (grv-arg-of x 0)) (gd-val (grv-arg-of x 1)))))
-          ((= k (grv-kind "srem64"))
-           (setq v (isa.dxil:dxil-emit-binop m (gd-inst-code "srem") isa.dxil:+ty-i64+
-                                             (gd-val (grv-arg-of x 0)) (gd-val (grv-arg-of x 1)))))
-          ((= k (grv-kind "eq64"))
-           (setq v (isa.dxil:dxil-emit-cmp2 m (gd-inst-code "icmp.eq") isa.dxil:+ty-i1+
-                                            (gd-val (grv-arg-of x 0)) (gd-val (grv-arg-of x 1)))))
-          ((= k (grv-kind "ne64"))
-           (setq v (isa.dxil:dxil-emit-cmp2 m (gd-inst-code "icmp.ne") isa.dxil:+ty-i1+
-                                            (gd-val (grv-arg-of x 0)) (gd-val (grv-arg-of x 1)))))
-          ((= k (grv-kind "ult64"))
-           (setq v (isa.dxil:dxil-emit-cmp2 m (gd-inst-code "icmp.ult") isa.dxil:+ty-i1+
-                                            (gd-val (grv-arg-of x 0)) (gd-val (grv-arg-of x 1)))))
-          ((= k (grv-kind "ule64"))
-           (setq v (isa.dxil:dxil-emit-cmp2 m (gd-inst-code "icmp.ule") isa.dxil:+ty-i1+
-                                            (gd-val (grv-arg-of x 0)) (gd-val (grv-arg-of x 1)))))
-          ((= k (grv-kind "slt64"))
-           (setq v (isa.dxil:dxil-emit-cmp2 m (gd-inst-code "icmp.slt") isa.dxil:+ty-i1+
-                                            (gd-val (grv-arg-of x 0)) (gd-val (grv-arg-of x 1)))))
-          ((= k (grv-kind "sle64"))
-           (setq v (isa.dxil:dxil-emit-cmp2 m (gd-inst-code "icmp.sle") isa.dxil:+ty-i1+
-                                            (gd-val (grv-arg-of x 0)) (gd-val (grv-arg-of x 1)))))
-          ((= k (grv-kind "select64"))
-           (setq v (isa.dxil:dxil-emit-select m isa.dxil:+ty-i64+ (gd-val (grv-arg-of x 0))
-                                              (gd-val (grv-arg-of x 1)) (gd-val (grv-arg-of x 2)))))
-          (t (return-from gd-u64-emit 0)))
-    (setq *gd-int64* 1)
-    (isa.dxil:dxil-set-uses-i64 m)
-    (setf (aref *gd-id* x) v)
-    1))
-
 (defun gd-tex-cty (tex-types slot)
   "SRV element-type tag for 0-based unit SLOT: 0=f32, 4=i32 (SINT), 5=u32 (UINT)."
   (declare (type u64 tex-types) (type u32 slot))
@@ -763,7 +365,7 @@
                     (let ((k (aref (sif-in-kind f) slot)))
                       (declare (type u8 k))
                       (unless (or (= k (gfx-code shade-slot none)) (= k (gfx-code shade-slot frag-coord))
-                                  (= k (gfx-code shade-slot front-facing))
+                                  (= k (gfx-code shade-slot front-facing)) (= k (gfx-code shade-slot y-direction))
                                   ,@(when skip-var '((= k (gfx-code shade-slot varying)))))
                         (add-tc-in slot (aref (sif-in-index f) slot) (gd-sig-interp (aref (sif-in-interp f) slot)))))))
                (emit-out-kind (k-code &body body)
@@ -787,7 +389,7 @@
             (dotimes (slot 32)
               (let ((k (aref (sif-in-kind f) slot)) (idx (aref (sif-in-index f) slot)))
                 (declare (type u8 k idx))
-                (unless (= k (gfx-code shade-slot none))
+                (unless (or (= k (gfx-code shade-slot none)) (= k (gfx-code shade-slot y-direction)))
                   (cond ((= k (gfx-code shade-slot frag-coord)) (setq fc slot))
                         ((= k (gfx-code shade-slot front-facing)) (setq ff slot))
                         ((= k (gfx-code shade-slot varying)) (when (> (the s32 idx) max-var) (setq max-var idx)))
@@ -813,7 +415,7 @@
           (dotimes (slot 32)
             (let ((k (aref (sif-in-kind f) slot)) (idx (aref (sif-in-index f) slot)))
               (declare (type u8 k idx))
-              (unless (or (= k (gfx-code shade-slot none)) (= (aref *gd-in-mask* slot) 0))
+              (unless (or (= k (gfx-code shade-slot none)) (= k (gfx-code shade-slot y-direction)) (= (aref *gd-in-mask* slot) 0))
                 (cond ((= k (gfx-code shade-slot frag-coord))
                        (setf (aref sig-in slot) (add-in isa.dxil:+dxil-sem-sv-position+ 0 1 4 #x0F #x0F)))
                       ((= k (gfx-code shade-slot vertex-id))
@@ -836,7 +438,7 @@
             (dotimes (slot 32)
               (let ((k (aref (sif-out-kind f) slot)) (idx (aref (sif-out-index f) slot)))
                 (declare (type u8 k idx))
-                (unless (= k (gfx-code shade-slot none))
+                (unless (or (= k (gfx-code shade-slot none)) (= k (gfx-code shade-slot y-direction)))
                   (cond ((= k (gfx-code shade-slot position)) (setq pos slot))
                         ((or (= k (gfx-code shade-slot clip-distance)) (= k (gfx-code shade-slot point-size))
                              (= k (gfx-code shade-slot color)))
@@ -844,7 +446,7 @@
                         ((= k (gfx-code shade-slot depth)) nil)
                         (t (when (> (the s32 idx) max-var) (setq max-var idx)))))))
             (setq *gd-pos-slot* (if (>= pos 0) pos +gd-unset+))
-            (let* ((n-vars (if (>= max-var 0) (+ max-var 1) 0)) (need (+ 1 n-vars n-extra)))
+            (let* ((n-vars (max (if (>= max-var 0) (+ max-var 1) 0) (min 16 (- 31 (min 31 n-extra))))) (need (+ 1 n-vars n-extra)))
               (declare (type u32 n-vars need))
               (cond ((and (= pos -1) (= max-var -1) (= n-extra 0)) nil)
                     ((<= need 32)
@@ -856,7 +458,7 @@
                                               (= k (gfx-code shade-slot color)) (= k (gfx-code shade-slot clip-distance))
                                               (= k (gfx-code shade-slot point-size)) (= k (gfx-code shade-slot depth))))
                                      (setf (aref sig-out found) (add-out isa.dxil:+dxil-sem-texcoord+ v 0 2 #x0F #x0F))
-                                     (add-out isa.dxil:+dxil-sem-texcoord+ v 0 2 #x0F 0))
+                                     (add-out isa.dxil:+dxil-sem-texcoord+ v 0 2 #x0F #x0F))
                      (emit-out-kind (gfx-code shade-slot clip-distance) (add-clip slot (aref (sif-out-index f) slot)))
                      (emit-out-kind (gfx-code shade-slot point-size) (add-psize slot))
                      (emit-out-kind (gfx-code shade-slot color)
@@ -1199,14 +801,14 @@
           ((= k (grv-kind "input"))
            (let* ((imm (grv-imm-of x)) (slot (ash imm -2)) (comp (logand imm 3)))
              (declare (type u32 imm slot comp))
-             (if (or (= *gd-stage* isa.dxil:+dxil-stage-cs+) (>= slot +gd-io-slots+)
-                     (= (aref *gd-in-sig* slot) +gd-unset+))
-                 (gd-refuse 2 k)
-                 (setf (aref *gd-id* x)
-                       (if (/= (aref *gd-in-sig-i32* slot) 0)
-                           (isa.dxil:dxil-emit-load-input-i32 m (aref *gd-in-sig* slot) 0 comp)
-                           (gd-bitcast isa.dxil:+ty-i32+
-                                       (isa.dxil:dxil-emit-load-input m (aref *gd-in-sig* slot) 0 comp)))))))
+             (cond ((and (< slot +gd-io-slots+) (= (aref (sif-in-kind *gd-iface*) slot) (gfx-code shade-slot y-direction)))
+                    (setf (aref *gd-id* x) (isa.dxil:dxil-const-i32 m (if (= *gd-origin-bottom* 1) #xBF800000 #x3F800000))))
+                   ((or (= *gd-stage* isa.dxil:+dxil-stage-cs+) (>= slot +gd-io-slots+) (= (aref *gd-in-sig* slot) +gd-unset+))
+                    (gd-refuse 2 k))
+                   (t (setf (aref *gd-id* x)
+                            (if (/= (aref *gd-in-sig-i32* slot) 0)
+                                (isa.dxil:dxil-emit-load-input-i32 m (aref *gd-in-sig* slot) 0 comp)
+                                (gd-bitcast isa.dxil:+ty-i32+ (isa.dxil:dxil-emit-load-input m (aref *gd-in-sig* slot) 0 comp))))))))
           ((= k (grv-kind "output"))
            (let* ((imm (grv-imm-of x)) (slot (ash imm -2)) (comp (logand imm 3)))
              (declare (type u32 imm slot comp))
@@ -1219,7 +821,12 @@
                        (declare (type u32 v))
                        (when (and (= *gd-flip-y* 1) (= *gd-stage* isa.dxil:+dxil-stage-vs+) (= comp 1) (= slot *gd-pos-slot*))
                          (setq v (isa.dxil:dxil-emit-binop m (gd-inst-code "xor") isa.dxil:+ty-i32+ v (isa.dxil:dxil-const-i32 m #x80000000))))
-                       (isa.dxil:dxil-emit-store-output m (aref *gd-out-sig* slot) 0 comp (gd-bitcast isa.dxil:+ty-f32+ v)))))))
+                       (if (and (= *gd-depth-neg-one* 1) (= *gd-stage* isa.dxil:+dxil-stage-vs+) (= slot *gd-pos-slot*) (= comp 2))
+                           (setq *gd-pos-z* v)
+                           (progn
+                             (when (and (= *gd-depth-neg-one* 1) (= *gd-stage* isa.dxil:+dxil-stage-vs+) (= slot *gd-pos-slot*) (= comp 3))
+                               (setq *gd-pos-w* v))
+                             (isa.dxil:dxil-emit-store-output m (aref *gd-out-sig* slot) 0 comp (gd-bitcast isa.dxil:+ty-f32+ v)))))))))
           ((= k (grv-kind "cbank")) (gd-cbank x))
           ((= k (grv-kind "kill"))
            (if (/= *gd-stage* isa.dxil:+dxil-stage-ps+)
@@ -1271,17 +878,6 @@
           ((= (grvdxil-emit-kind x) 0) (gd-refuse 1 k))))
   nil)
 
-(defun gd-region (r)
-  (declare (type u32 r))
-  (let ((x (aref *grv-rg-first* r)) (end (if (= r 0) *grv-n* (aref *grv-rg-end* r))))
-    (declare (type u32 x end))
-    (loop
-      (when (or (>= x end) (/= *grvdxil-why* 0)) (return))
-      (when (and (= (aref *grv-region* x) r) (grv-live-p x) (= (aref *grv-p-absorbed* x) 0))
-        (gd-node x))
-      (setq x (+ x 1))))
-  nil)
-
 (defun gd-begin-stage (stage)
   (declare (type u32 stage))
   (let ((m *gd-m*))
@@ -1291,20 +887,17 @@
       (setf (isa.dxil::dxm-num-threads-x m) (ash 1 *grv-group-log2*)
             (isa.dxil::dxm-num-threads-y m) 1
             (isa.dxil::dxm-num-threads-z m) 1))
-    (dotimes (i +gd-bindings+)
-      (setf (aref *gd-uav* i) 0 (aref *gd-uav-used* i) 0))
-    (dotimes (i +gd-cbanks+)
-      (setf (aref *gd-cbank* i) 0 (aref *gd-cbank-used* i) 0))
+    (dotimes (i +gd-bindings+) (setf (aref *gd-uav* i) 0 (aref *gd-uav-used* i) 0))
+    (dotimes (i +gd-cbanks+) (setf (aref *gd-cbank* i) 0 (aref *gd-cbank-used* i) 0))
     (dotimes (i +gd-textures+)
-      (setf (aref *gd-srv* i) 0 (aref *gd-smp* i) 0 (aref *gd-tex-shape* i) 0
-            (aref *gd-tex-dim* i) 0 (aref *gd-tex-flags* i) 0 (aref *gd-tex-has-dim* i) 0
-            (aref *gd-tex-need-smp* i) 0 (aref *gd-tex-need-cmp* i) 0))
+      (setf (aref *gd-srv* i) 0 (aref *gd-smp* i) 0 (aref *gd-tex-shape* i) 0 (aref *gd-tex-dim* i) 0
+            (aref *gd-tex-flags* i) 0 (aref *gd-tex-has-dim* i) 0 (aref *gd-tex-need-smp* i) 0 (aref *gd-tex-need-cmp* i) 0))
     (dotimes (i +gd-io-slots+)
-      (setf (aref *gd-in-mask* i) 0 (aref *gd-out-mask* i) 0
-            (aref *gd-in-sig* i) 0 (aref *gd-out-sig* i) 0
+      (setf (aref *gd-in-mask* i) 0 (aref *gd-out-mask* i) 0 (aref *gd-in-sig* i) 0 (aref *gd-out-sig* i) 0
             (aref *gd-in-sig-i32* i) 0 (aref *gd-out-sig-i32* i) 0))
     (dotimes (x *grv-n*) (setf (aref *gd-id* x) +gd-unset+ (aref *gd-slot-base* x) +gd-unset+))
     (setq *gd-float* 0 *gd-approx* 0 *gd-int64* 0 *gd-cbv* 0 *gd-cbv-used* 0 *gd-slot-n* 0
+          *gd-pos-z* +gd-unset+ *gd-pos-w* +gd-unset+
           *gd-pos-slot* (if (and (= *gd-use-iface* 0) (= stage isa.dxil:+dxil-stage-vs+)) 0 +gd-unset+))
     ;; Pre-scan used UAV/CBV/SRV/Sampler bindings, signatures, and gamma/theta slots so handles & allocas live in entry block 0
     (dotimes (x *grv-n*)
@@ -1374,29 +967,7 @@
                    (if (>= b +gd-bindings+)
                        (gd-refuse 3 b)
                        (setf (aref *gd-uav-used* b) 1))))
-                ((= k (grv-kind "gamma"))
-                 (let ((rt (logand (aref *grv-imm* x) #xFFFF))
-                       (re (logand (ash (aref *grv-imm* x) -16) #xFFFF)))
-                   (declare (type u32 rt re))
-                   (when (and (= (aref *grv-rg-owner* rt) x) (= (aref *grv-rg-owner* re) x))
-                     (setf (aref *gd-slot-base* x) *gd-slot-n*)
-                     (dotimes (i (aref *grv-rg-nres* rt))
-                       (let ((o (gd-own-out x i)))
-                         (declare (type u32 o))
-                         (when (and (/= o +grv-none+) (/= (gd-type-of o) 0))
-                           (gd-alloc-slots-for (gd-type-of o))))))))
-                ((= k (grv-kind "theta"))
-                 (let* ((r (wrap 32 (aref *grv-imm* x)))
-                        (n (aref *grv-nargs* x))
-                        (args (aref *grv-rg-args* r)))
-                   (declare (type u32 r n args))
-                   (setf (aref *gd-slot-base* x) *gd-slot-n*)
-                   (dotimes (i n)
-                     (when (/= args +grv-none+)
-                       (let ((a (aref *grv-args* (+ args i))))
-                         (declare (type u32 a))
-                         (when (and (/= a +grv-none+) (grv-live-p a) (/= (gd-type-of a) 0))
-                           (gd-alloc-slots-for (gd-type-of a))))))))))))
+                (t (gd-node-slots x))))))
     (when (and (= *grvdxil-why* 0) (/= stage isa.dxil:+dxil-stage-cs+))
       (if (= *gd-use-iface* 1)
           (gd-setup-gfx-sigs-iface stage)
@@ -1439,12 +1010,15 @@
   nil)
 
 (defun gd-finish ()
+  (when (and (= *gd-depth-neg-one* 1) (/= *gd-pos-z* +gd-unset+) (/= *gd-pos-slot* +gd-unset+))
+    (let* ((m *gd-m*) (zf (gd-bitcast isa.dxil:+ty-f32+ *gd-pos-z*))
+           (wf (if (/= *gd-pos-w* +gd-unset+) (gd-bitcast isa.dxil:+ty-f32+ *gd-pos-w*) (isa.dxil:dxil-const-f32 m #x3F800000)))
+           (sum (isa.dxil:dxil-emit-binop m (gd-inst-code "fadd") isa.dxil:+ty-f32+ zf wf)))
+      (declare (type u32 zf wf sum))
+      (isa.dxil:dxil-emit-store-output m (aref *gd-out-sig* *gd-pos-slot*) 0 2
+                                       (isa.dxil:dxil-emit-binop m (gd-inst-code "fmul") isa.dxil:+ty-f32+ sum (isa.dxil:dxil-const-f32 m #x3F000000)))))
   (isa.dxil:dxil-emit-ret-void *gd-m*)
-  (let ((n (isa.dxil:dxil-finish *gd-m*)))
-    (declare (type u32 n))
-    (if (or (= n 0) (/= (isa.dxil:dxm-overflow *gd-m*) 0))
-        0
-        n)))
+  (let ((n (isa.dxil:dxil-finish *gd-m*))) (declare (type u32 n)) (if (or (= n 0) (/= (isa.dxil:dxm-overflow *gd-m*) 0)) 0 n)))
 
 (defun grvdxil-compile-stage (stage)
   "Lower the active grv graph for DXIL STAGE (cs/vs/ps) -> DXBC/DXIL bytes in (dxm-out *gd-m*), or 0."
@@ -1461,51 +1035,28 @@
   (when (/= *grvdxil-why* 0) (return-from grvdxil-compile-stage 0))
   (let ((n (gd-finish)))
     (declare (type u32 n))
-    (when (= n 0) (gd-refuse 4 0))
+    (when (= n 0) (gd-refuse (if (= (isa.dxil:dxm-overflow *gd-m*) 2) 6 4) (isa.dxil:dxm-overflow *gd-m*)))
     (setq *gd-bytes* n)
     n))
 
-(defun grvdxil-compile ()
-  "Lower the active grv compute graph to a DXBC/DXIL container in (dxm-out *gd-m*) -> bytes, or 0."
-  (grvdxil-compile-stage isa.dxil:+dxil-stage-cs+))
+(defun grvdxil-compile () "Lower active grv compute graph to DXBC/DXIL -> bytes, or 0." (grvdxil-compile-stage isa.dxil:+dxil-stage-cs+))
+(defun grvdxil-compile-vs () "Lower active grv vertex graph to vs_6_0 DXBC/DXIL -> bytes, or 0." (grvdxil-compile-stage isa.dxil:+dxil-stage-vs+))
+(defun grvdxil-compile-ps () "Lower active grv pixel graph to ps_6_0 DXBC/DXIL -> bytes, or 0." (grvdxil-compile-stage isa.dxil:+dxil-stage-ps+))
 
-(defun grvdxil-compile-vs ()
-  "Lower the active grv vertex graph to a vs_6_0 DXBC/DXIL container in (dxm-out *gd-m*) -> bytes, or 0."
-  (grvdxil-compile-stage isa.dxil:+dxil-stage-vs+))
-
-(defun grvdxil-compile-ps ()
-  "Lower the active grv pixel graph to a ps_6_0 DXBC/DXIL container in (dxm-out *gd-m*) -> bytes, or 0."
-  (grvdxil-compile-stage isa.dxil:+dxil-stage-ps+))
-
-(defun grvdxil-copy-iface (f)
-  "Copy SHADE-IFACE F into *GD-IFACE* (for graphics stage compilation via GRVDXIL-COMPILE-IFACE)."
-  (declare (type shade-iface f))
-  (let ((dst *gd-iface*))
-    (dotimes (i 32)
-      (setf (aref (sif-in-kind dst) i) (aref (sif-in-kind f) i)
-            (aref (sif-in-index dst) i) (aref (sif-in-index f) i)
-            (aref (sif-in-interp dst) i) (aref (sif-in-interp f) i)
-            (aref (sif-out-kind dst) i) (aref (sif-out-kind f) i)
-            (aref (sif-out-index dst) i) (aref (sif-out-index f) i)))
-    (dotimes (i 20)
-      (setf (aref (sif-sampler-dim dst) i) (aref (sif-sampler-dim f) i)
-            (aref (sif-sampler-flags dst) i) (aref (sif-sampler-flags f) i))))
-  nil)
-
-(defun grvdxil-compile-iface (stage f in-attr-types out-rt-types tex-types relaxed cbank-range &optional (flip-y 0))
+(defun grvdxil-compile-iface (stage f in-attr-types out-rt-types tex-types relaxed cbank-range &optional (flip-y 0) (origin-bottom 0) (depth-neg-one 0))
   "Compile the active grv graph for DXIL STAGE using SHADE-IFACE F and type/policy knobs -> bytes, or 0."
-  (declare (type u32 stage in-attr-types out-rt-types relaxed cbank-range flip-y) (type u64 tex-types) (type shade-iface f))
-  (grvdxil-copy-iface f)
+  (declare (type u32 stage in-attr-types out-rt-types relaxed cbank-range flip-y origin-bottom depth-neg-one) (type u64 tex-types) (type shade-iface f))
+  (shade-iface-copy *gd-iface* f)
   (setq *gd-use-iface* 1 *gd-in-attr-types* in-attr-types *gd-out-rt-types* out-rt-types
-        *gd-tex-types* tex-types *gd-relaxed* relaxed *gd-cbank-range* cbank-range *gd-flip-y* flip-y)
+        *gd-tex-types* tex-types *gd-relaxed* relaxed *gd-cbank-range* cbank-range
+        *gd-flip-y* flip-y *gd-origin-bottom* origin-bottom *gd-depth-neg-one* depth-neg-one)
   (let ((n (grvdxil-compile-stage stage)))
     (declare (type u32 n))
     (setq *gd-use-iface* 0 *gd-in-attr-types* 0 *gd-out-rt-types* 0 *gd-tex-types* 0
-          *gd-relaxed* 0 *gd-cbank-range* 65536 *gd-flip-y* 0)
+          *gd-relaxed* 0 *gd-cbank-range* 65536 *gd-flip-y* 0 *gd-origin-bottom* 0 *gd-depth-neg-one* 0)
     n))
-
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (export '(grvdxil-compile-stage grvdxil-compile grvdxil-compile-vs grvdxil-compile-ps
-            grvdxil-copy-iface grvdxil-compile-iface
-            *gd-m* *gd-iface* *gd-bytes* *grvdxil-why* *grvdxil-why-kind* *gd-relaxed* *gd-flip-y*
+            grvdxil-compile-iface
+            *gd-m* *gd-iface* *gd-bytes* *grvdxil-why* *grvdxil-why-kind* *gd-relaxed* *gd-flip-y* *gd-origin-bottom* *gd-depth-neg-one*
             grv-reset grv grv-root)))

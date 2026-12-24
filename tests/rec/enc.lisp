@@ -19,6 +19,17 @@
                                            collect (x86f-name (or (x86-form-named (cdr k))
                                                                   (error "rec_enc: the move ~S is no x86 form"
                                                                          (cdr k))))))))
+;; an EVEX form is written as its VEX word where its registers allow (REC-SHORT-FORM): both sides of a comparison take
+;; the VEX form's name, that of the first form with its encoding, which is what the decoder finds
+(defvar *words* (let ((first-of (make-hash-table :test 'eql)) (words (make-hash-table :test 'eq)))
+                  (dolist (f (x86-form-list))
+                    (unless (gethash (x86f-enc f) first-of) (setf (gethash (x86f-enc f) first-of) (x86f-name f))))
+                  (dolist (p (isel:x86-short-words) words)
+                    (setf (gethash (first p) words)
+                          (gethash (x86f-enc (x86-form-named (second p))) first-of)))))
+
+(defun word-name (name) (gethash name *words* name))
+
 (defvar *fails* 0)
 
 (defun decoded (start end)
@@ -59,6 +70,9 @@
                   ((and (consp op) (eq (car op) :ofout))
                    (list (second op) (third op) 'isa.x86::seto.r/m8 'isa.x86::movzx.r32.r/m8))
                   ;; a result in an implicit register: its form (RAX and RDX moved around it)
+                  ;; in two (RDTSC's EDX:EAX): its form, then SHL and OR, which join them
+                  ((and (consp op) (eq (car op) :out) (consp (third op)))
+                   (list (second op) 'isa.x86::sal.r/m64.imm8 'isa.x86::or.r/m64.r64))
                   ((and (consp op) (eq (car op) :out)) (list (second op)))
                   ;; a host division (isel's :traps tiles: DIV, IDIV): its form, its dividend's high half set
                   ;; up and the fixed registers kept around it (*DIV-FORMS*)
@@ -81,7 +95,8 @@
                   ((eq op :when) (list 'isa.x86::test.r/m32.r32 'isa.x86::je.rel32))
                   ((consp op) (error "plan-forms: a node kind this test does not know: ~S" op))
                   (t (list op))))
-          (variant-ops (third (second (find name *tilings* :key #'first))))))
+          ;; a write's kind is its guest's to say (gen.lisp, PLAN-KIND)
+          (let ((isel::*prove-isa* 'isa.ppc::ppu)) (variant-ops (third (second (find name *tilings* :key #'first)))))))
 
 (defun static-plans-p (name)
   (some (lambda (p) (isel::mentions-p p '(:static))) (variant-plans name)))
@@ -109,13 +124,22 @@
 (defun div-p (name)
   (some (lambda (p) (isel::mentions-p p '(:div))) (variant-plans name)))
 
+;; a variant that calls the machine's code (a (:call ...) write: icbi's): the host's registers kept around the call, its
+;; arguments and the address, then the test for a block that has to end there (rec/ppc.lisp) and that end
+(defvar *call-forms* '(isa.x86::push.r64 isa.x86::pop.r64 isa.x86::mov.r64.imm64 isa.x86::call.r/m64
+                       isa.x86::test.r/m32.imm32 isa.x86::je.rel32 isa.x86::mov.r32.imm32 isa.x86::jmp.rel32))
+
+(defun call-p (name)
+  (and (find :call (third (second (find name *tilings* :key #'first))) :key #'caar) t))
+
 (defun check-plan (name forms)
   "are FORMS the plans' forms in order, with only moves between? (with a
    static choice: some of them in order, those of the branches taken; a
    seeded variant: its seed's test and jump first, its interpreter's way
    after)"
-  (let ((want (plan-forms name)) (got (mapcar #'first forms)) (static (static-plans-p name)) (seeded (seeded-p name))
-        (trap (trap-p name)) (div (div-p name)))
+  (let ((want (mapcar #'word-name (plan-forms name))) (got (mapcar (lambda (f) (word-name (first f))) forms)) (static (static-plans-p name)) (seeded (seeded-p name))
+        (trap (trap-p name)) (div (div-p name)) (call (call-p name)))
+    (when (and call (/= (count 'isa.x86::call.r/m64 got) 1)) (return-from check-plan nil))
     (when seeded
       (unless (and (eq (first got) 'isa.x86::test.r/m32.imm32)
                    (member (second got) '(isa.x86::jne.rel32 isa.x86::je.rel32)))
@@ -130,11 +154,13 @@
                                            always (imm0-identity-i64-width (car x))))))
                     (setq want (cdr (member g want))))
                    ((and static (member g want)) (setq want (cdr (member g want))))
-                   ((and seeded (null want) (member g *seed-forms*)))
+                   ;; the interpreter's way; with a static choice what is left is the branch not taken
+                   ((and seeded (or (null want) static) (member g *seed-forms*)))
                    ((and trap (member g *trap-forms*)))
                    ;; the interpreter's way of a trap follows its test, the plan's other writes after it
                    ((and trap (member g *seed-forms*)))
                    ((and div (member g *div-forms*)))
+                   ((and call (member g *call-forms*)))
                    (t (return-from check-plan nil))))
     (or static (every #'imm0-identity-i64-width want))))
 
@@ -144,8 +170,9 @@
 
 (defun sample (name &rest overrides)
   (apply #'isa-encode 'ppu name
-         ;; bo 20: branch always (bc, bclr: plans need BO's bit 2, no CTR decrement)
-         (append overrides '(:rt 3 :ra 4 :rb 5 :rs 6 :si #xFFFB :ui #x1234 :spr #x100 :bo 20 :bi 6 :bf 2))))
+         ;; bo 20: branch always (bc, bclr: plans need BO's bit 2, no CTR decrement); tbr 392: TB, 268 with its
+         ;; halves swapped (mftb reads no other but TBU)
+         (append overrides '(:rt 3 :ra 4 :rb 5 :rs 6 :si #xFFFB :ui #x1234 :spr #x100 :tbr 392 :bo 20 :bi 6 :bf 2))))
 
 (defun hot (&rest pairs)
   "guest GPR, host register, ...: the block's aliases"

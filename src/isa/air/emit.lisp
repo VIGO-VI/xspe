@@ -7,11 +7,11 @@
 
 (in-package :isa.air)
 
-(defmacro air-bc-cap () 65536)
+(defmacro air-bc-cap () 262144)
 
 (defstruct (air-bc (:conc-name ab-))
-  (buf (make-array 65536 :element-type '(unsigned-byte 8) :initial-element 0)
-   :type (simple-array (unsigned-byte 8) (65536)))
+  (buf (make-array 262144 :element-type '(unsigned-byte 8) :initial-element 0)
+   :type (simple-array (unsigned-byte 8) (262144)))
   (len 0 :type u32)
   (cur 0 :type u8)
   (bits 0 :type u8)
@@ -75,11 +75,11 @@
   nil)
 
 (defun ab-encode-svbr (x)
-  "Encode signed integer X as LLVM bitcode unsigned VBR (LSB is sign)."
+  "Encode signed integer X as LLVM bitcode unsigned VBR (LSB is sign); the least s64 is 1, as LLVM reads it."
   (declare (type s64 x))
   (if (>= x 0)
       (ash x 1)
-      (logior (ash (- x) 1) 1)))
+      (logior (wrap 64 (ash (- (wrap 64 x)) 1)) 1)))
 
 (defun ab-align32 (bc)
   "Pad bitstream to the next 32-bit word boundary with zero bits."
@@ -91,13 +91,13 @@
   nil)
 
 (defun ab-write-u16-le (buf pos val)
-  (declare (type (simple-array (unsigned-byte 8) (65536)) buf) (type u32 pos) (type u16 val))
+  (declare (type (simple-array (unsigned-byte 8) (262144)) buf) (type u32 pos) (type u16 val))
   (setf (aref buf pos) (ldb (byte 8 0) val)
         (aref buf (+ pos 1)) (ldb (byte 8 8) val))
   nil)
 
 (defun ab-write-u32-le (buf pos val)
-  (declare (type (simple-array (unsigned-byte 8) (65536)) buf) (type u32 pos) (type u32 val))
+  (declare (type (simple-array (unsigned-byte 8) (262144)) buf) (type u32 pos) (type u32 val))
   (setf (aref buf pos) (ldb (byte 8 0) val)
         (aref buf (+ pos 1)) (ldb (byte 8 8) val)
         (aref buf (+ pos 2)) (ldb (byte 8 16) val)
@@ -105,7 +105,7 @@
   nil)
 
 (defun ab-write-u64-le (buf pos val)
-  (declare (type (simple-array (unsigned-byte 8) (65536)) buf) (type u32 pos) (type u64 val))
+  (declare (type (simple-array (unsigned-byte 8) (262144)) buf) (type u32 pos) (type u64 val))
   (dotimes (i 8)
     (setf (aref buf (+ pos i)) (ldb (byte 8 (* i 8)) val)))
   nil)

@@ -14,9 +14,13 @@
     #:nvrm-arch-sm-code #:nvrm-compute-class-for-sm #:nvrm-usermode-class-for-sm
     ;; The SM table (rm.lisp): the SMs xspe drives, their classes and QMD versions
     #:*nvrm-sms* #:defnvrm-sm #:nvrm-sm-select #:nvrm-class-select #:nvrm-say-supported-sms
-    #:nvrm-channel-class-for-sm #:nvrm-qmd-major-for-class #:nvrm-smem-max-kib-for-class
+    #:nvrm-3d-class-for-sm #:nvrm-channel-class-for-sm #:nvrm-qmd-major-for-class #:nvrm-smem-max-kib-for-class
     #:nvrm-qmd3-sass-version #:nvrm-sass-version-for-sm #:nvrm-spa-version-for-class
     #:nvrm-qmd3-round-gpr-count #:nvrm-say-sm
+    ;; The 3D class (cls3d.lisp): methods and words by the names of its tables
+    #:nvrm-3d-method #:nvrm-3d-word #:nvrm-3d-color-format
+    #:nvrm-3d-emit-body #:nvrm-3d-emit-bind-body #:nvrm-3d-emit-release-body #:nvrm-3d-emit-clear-body
+    #:nvrm-arg-pb-emit-3d-bind #:nvrm-arg-pb-emit-3d-release #:nvrm-arg-pb-emit-3d-clear
     ;; GPFIFO and pushbuffer encoders
     #:+nvrm-nvc56f-non-stall-intr+
     #:nvrm-gpfifo-encode #:nvrm-pb-header
@@ -112,12 +116,13 @@
     #:nvrm-linux-rm-map-memory #:nvrm-linux-rm-unmap-memory
     #:nvrm-linux-rm-map-memory-dma #:nvrm-linux-rm-unmap-memory-dma
     #:nvrm-linux-rm-alloc-channel-group #:nvrm-linux-rm-alloc-ctxshare
-    #:nvrm-linux-rm-alloc-channel #:nvrm-linux-rm-alloc-compute
+    #:nvrm-linux-rm-alloc-channel #:nvrm-linux-rm-alloc-compute #:nvrm-linux-rm-alloc-3d
     #:nvrm-linux-rm-schedule-group #:nvrm-linux-rm-get-work-submit-token
     #:nvrm-linux-rm-alloc-usermode
     #:nvrm-linux-exec #:make-nvrm-linux-exec
     #:nvrmx-hvaspace #:nvrmx-hvirt #:nvrmx-huserd #:nvrmx-hbuf
     #:nvrmx-htsg #:nvrmx-hctxshare #:nvrmx-hchannel #:nvrmx-hcompute #:nvrmx-husermode
+    #:nvrmx-h3d #:nvrmx-class-3d #:nvrmx-step-3d #:nvrmx-err-3d
     #:nvrmx-userd-fd #:nvrmx-userd-map #:nvrmx-userd-lin
     #:nvrmx-buf-fd #:nvrmx-buf-map #:nvrmx-buf-lin #:nvrmx-buf-gpu-va #:nvrmx-buf-bytes
     #:nvrmx-um-fd #:nvrmx-um-map #:nvrmx-um-lin
@@ -126,4 +131,9 @@
     #:nvrmx-fail-step #:nvrmx-last-err #:nvrmx-free-err
     #:nvrm-linux-exec-open #:nvrm-linux-exec-submit-pb
     #:nvrm-linux-exec-wait-u32 #:nvrm-linux-exec-wait-sem
-    #:nvrm-linux-exec-close))
+    #:nvrm-linux-exec-stop #:nvrm-linux-exec-close
+    ;; Video and system memory buffers with GPU addresses, and programs put in one
+    #:nvrm-linux-mem #:make-nvrm-linux-mem
+    #:nvrmm-hmem #:nvrmm-gpu-va #:nvrmm-bytes #:nvrmm-used #:nvrmm-map
+    #:nvrmm-fail-step #:nvrmm-last-err
+    #:nvrm-linux-mem-alloc #:nvrm-linux-mem-free #:nvrm-linux-mem-take #:nvrm-linux-prog-put))

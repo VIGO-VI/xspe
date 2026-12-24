@@ -42,8 +42,10 @@
 ;;;; yet; rec-reset drops every block). A drop empties only the slots of the blocks put in since the last
 ;;;; one (*rec-held-at*, a dropped block's tombstone among them), so it costs the blocks held, not the
 ;;;; table's size: a guest that drops every block when its code is written (z80.lisp, m68k.lisp) pays per
-;;;; block. The table's size is the host's (:slot-bits), no more than twice a small guest's instruction
-;;;; starts (regmap.lisp, rec-derived-keys).
+;;;; block. A block put in takes the first tombstone on its key's way (rec-slot), so the slots that are not empty
+;;;; follow the most blocks alive at one time and not the number of drops: a block that the guest writes and runs
+;;;; over and over keeps one slot. The table's size is the host's (:slot-bits), no more than twice a small guest's
+;;;; instruction starts (regmap.lisp, rec-derived-keys).
 ;;;;
 ;;;; Several host threads may run blocks at once (hosts.lisp): a lookup reads
 ;;;; the table without a lock, and a translation takes the translation lock
@@ -131,8 +133,8 @@
        (defparameter *rec-cell* (make-array ,n32 :element-type '(unsigned-byte 32) :initial-element 0)
          "the link cell of the block in each slot (a guest whose blocks link)")
        (defparameter *rec-held-at* (make-array ,h :element-type '(unsigned-byte 32) :initial-element 0)
-         "the slot of each block put in since the last drop, in order (the first *rec-held*): a drop empties
-          these slots alone, and costs the blocks held, not the table's size")
+         "each slot that is not empty, once, in the order they were first filled since the last drop (the first
+          *rec-held*): a drop empties these slots alone, and costs the blocks held, not the table's size")
        (defparameter *rec-cell-to* (make-array ,m32 :element-type '(unsigned-byte 32) :initial-element 0)
          "the slot + 1 of the block each link cell names, as the run loop filled it (rec-link-fill), 0 for none")
        (defparameter *rec-slot-in-head* (make-array ,n32 :element-type '(unsigned-byte 32) :initial-element 0)
@@ -157,7 +159,7 @@
 (defparameter *rec-dropped-overflow* 0
   "1: more than +rec-dropped-cap+ slots dropped since last unlink; fall back to full scan")
 
-(defparameter *rec-held* 0 "blocks in the table")
+(defparameter *rec-held* 0 "slots of the table that are not empty: its blocks, and the tombstones no block took yet")
 (defparameter *rec-cells* 0 "link cells given out since the last drop")
 (declaim (type u8 *rec-cells-once*))
 (defparameter *rec-cells-once* 0
@@ -274,7 +276,10 @@
 (defun rec-drop (key)
   "forget the block of KEY, if there is one: its slot becomes a tombstone
    (tag 1, the key 0's, which no guest block has), which a probe passes
-   over, so the blocks after it in their probe sequence stay found"
+   over, so the blocks after it in their probe sequence stay found, until
+   another block takes the slot (rec-slot). Where several threads look
+   blocks up in this table, the others are stopped (rec-stop-world): one
+   that found the slot would read the fields of the block that takes it"
   (declare (type u64 key))
   (let ((slot (rec-slot key)))
     (declare (type u32 slot))
@@ -298,17 +303,21 @@
 
 (defun rec-slot (key)
   "the slot of the block of KEY (its guest address, and its mode:
-   rec-block-begin), or the empty slot it would take: probing linearly from
-   its home (rec-home) past other keys' blocks and tombstones (rec-drop) to
-   its tag or to an empty slot. The table is at most half full
+   rec-block-begin), or the slot it would take: probing linearly from its
+   home (rec-home) past other keys' blocks and tombstones (rec-drop) to its
+   tag or to an empty slot. No block: the first tombstone passed, or the
+   empty slot when there was none. The table is at most half full
    (+rec-held-max+, tombstones counted), so a probe ends"
   (declare (type u64 key))
   (let ((s (rec-home key))
-        (tag (wrap 64 (+ key 1))))
-    (declare (type u32 s))
+        (tag (wrap 64 (+ key 1)))
+        (free +rec-slots+))             ; the first tombstone passed, +rec-slots+ for none
+    (declare (type u32 s free))
     (loop
       (let ((at (host-rec-tag *rec-tag* s)))
-        (when (or (= at tag) (= at 0)) (return s)))
+        (cond ((= at tag) (return s))
+              ((= at 0) (return (if (= free +rec-slots+) s free)))
+              ((and (= at 1) (= free +rec-slots+)) (setq free s))))
       (setq s (logand (+ s 1) (- +rec-slots+ 1))))))
 
 (defun rec-cell-detach (cell)
@@ -457,20 +466,145 @@
   (rec-resume-world)
   nil)
 
-(declaim (type u8 *rec-stale*))
-(defparameter *rec-stale* 0
-  "1: guest code went (an OS's OS-CODE-GONE): every block is dropped before the next run")
+(declaim (type u8 *rec-stale* *rec-gone-all*) (type u32 *rec-gone-n* *rec-told*) (type u64 *rec-lines-gone*)
+         (type (simple-array u64 (64)) *rec-gone-at*) (type (simple-array u64 (16)) *rec-made-at*)
+         (type (simple-array u8 (16)) *rec-made-stale*))
+;; Two threads may tell of code that went at once, each under a lock of its own (the OS's, the translation lock), so
+;; both only ever write 1, *REC-GONE-ALL* before *REC-STALE*, and the drop alone writes 0, the world stopped
+(defparameter *rec-stale* 0 "1: blocks wait to be dropped before the next run: those of some lines, or every one")
+(defparameter *rec-gone-all* 0 "1: every one of them, as guest code went that no line names (REC-CODE-GONE)")
+(defconstant +rec-gone-max+ 64 "the lines that may wait for a drop; one more, and every block is dropped")
+(defparameter *rec-gone-at* (make-array 64 :element-type '(unsigned-byte 64) :initial-element 0)
+  "the lines that wait for the drop of their blocks, by their first address")
+(defparameter *rec-gone-n* 0 "how many wait")
+(defparameter *rec-lines-gone* 0 "lines of guest code whose blocks were dropped for new code")
+(defparameter *rec-told* 0 "how many times REC-CODE-LINE-GONE was told of a line, held by a block or not")
+
+;; A translation holds no lock while it reads the guest's code. It is entered here before (REC-MAKING), and a line
+;; told of meanwhile marks those it reaches; with the lock, as the block is put in, one that was marked is done again
+;; (REC-MADE). One with no place left here is done again when any line was told of. A guest that names no lines
+;; (DEFINE-REC-LINES-GONE) is never told, and enters nothing
+(defconstant +rec-made-max+ 16 "the translations under way at once that have a place")
+(defparameter *rec-made-at* (make-array 16 :element-type '(unsigned-byte 64) :initial-element 0)
+  "the address each is made of, plus one; 0: the place is free")
+(defparameter *rec-made-stale* (make-array 16 :element-type '(unsigned-byte 8) :initial-element 0)
+  "1: a line that it may have read was told of since")
+(declaim (notinline rec-making rec-made))
+(defun rec-making (pc)
+  "a translation of the block at PC begins -> what REC-MADE is given at its end"
+  (declare (type u64 pc) (ignore pc))
+  0)
+(defun rec-made (pc place)
+  "the translation of the block at PC ended, the translation lock held -> 1 when it may have read code that is old now"
+  (declare (type u64 pc place) (ignore pc place))
+  0)
+
+(defun rec-code-gone ()
+  "guest code went that no line names (an OS's OS-CODE-GONE, under whatever lock it holds): every block is dropped
+   before the next run"
+  (setq *rec-gone-all* 1)
+  (setq *rec-stale* 1)
+  nil)
+
+(defmacro rec-line-from (at ib)
+  "the lowest address a block with an instruction at AT or later can start at: a block has at most
+   +REC-MAX-INSNS+ instructions of IB bytes"
+  `(if (> ,at ,(* ib +rec-max-insns+)) (- ,at ,(* ib (- +rec-max-insns+ 1))) 0))
+
+(defmacro rec-line-blocks ((slot key at bytes ib) &body body)
+  "BODY for each block that holds an instruction of the BYTES bytes at AT, SLOT its slot and KEY its address"
+  `(let ((from (rec-line-from ,at ,ib)) (end (wrap 64 (+ ,at ,bytes))))
+     (declare (type u64 from end))
+     (loop for ,key of-type u64 from from below end by ,ib
+           do (let ((,slot (rec-slot ,key)))
+                (declare (type u32 ,slot))
+                (when (and (= (host-rec-tag *rec-tag* ,slot) (wrap 64 (+ ,key 1)))
+                           (> (wrap 64 (+ ,key (* ,ib (aref *rec-len* ,slot)))) ,at))
+                  ,@body)))))
+
+(defmacro define-rec-lines-gone (bytes ib)
+  "(REC-CODE-LINE-GONE EA) and (REC-DROP-LINES) for a guest whose program tells of its new code itself, by an
+   instruction cache line of BYTES bytes, its instructions IB bytes, its blocks found by their address alone"
+  `(progn
+     (defun rec-making (pc)
+       (declare (type u64 pc))
+       (rec-lock)
+       (let ((place (logior (ash (the u64 *rec-told*) 8) +rec-made-max+)))      ; none free: the count told so far
+         (declare (type u64 place))
+         (dotimes (i +rec-made-max+)
+           (when (= (aref *rec-made-at* i) 0)
+             (setf (aref *rec-made-at* i) (wrap 64 (+ pc 1)) (aref *rec-made-stale* i) 0)
+             (setq place i)
+             (return)))
+         (host-rec-unlock)
+         place))
+
+     (defun rec-made (pc place)
+       (declare (type u64 pc place) (ignore pc))
+       (let ((i (logand place #xFF)))
+         (declare (type u32 i))
+         (if (= i +rec-made-max+)
+             (if (= (wrap 32 (ash place -8)) *rec-told*) 0 1)
+             (progn (setf (aref *rec-made-at* i) 0)
+                    (aref *rec-made-stale* i)))))
+
+     (defun rec-code-line-gone (ea)
+       "the code of the line that holds EA may have changed: when a block holds some of it, the line waits for the
+        drop before the next run (REC-DROP-STALE); else nothing is dropped. The translation lock is held, so a block
+        whose translation read the old code is in the table by now, or is marked and not put in (REC-MADE). Called
+        from a block: the block must be left when *REC-STALE* is not 0"
+       (declare (type u64 ea))
+       (let ((at (logand ea ,(lognot (- bytes 1)))) (held 0))
+         (declare (type u64 at) (type u8 held))
+         (rec-lock)
+         (setq *rec-told* (wrap 32 (+ *rec-told* 1)))
+         (dotimes (i +rec-made-max+)
+           (let ((made (aref *rec-made-at* i)))
+             (declare (type u64 made))
+             (when (and (/= made 0) (>= (- made 1) (rec-line-from at ,ib)) (< (- made 1) (wrap 64 (+ at ,bytes))))
+               (setf (aref *rec-made-stale* i) 1))))
+         (rec-line-blocks (slot key at ,bytes ,ib) (setq held 1))
+         (when (= held 1)
+           (if (< *rec-gone-n* +rec-gone-max+)
+               (progn (setf (aref *rec-gone-at* *rec-gone-n*) at)
+                      (setq *rec-gone-n* (+ *rec-gone-n* 1))
+                      (setq *rec-stale* 1))
+               (rec-code-gone)))
+         (host-rec-unlock))
+       nil)
+
+     (defun rec-drop-lines ()
+       "the blocks of the lines that wait dropped, and every cell that names one emptied (the other host threads
+        stopped, the translation lock held): the run loops fill cells with no list of who names whom, so the cells
+        given out are looked through, once for all the lines, from the lowest to the highest. A cell that names a
+        block between them that stays is emptied too, and the next run fills it again"
+       (let ((low #xFFFFFFFFFFFFFFFF) (high 0))
+         (declare (type u64 low high))
+         (dotimes (i *rec-gone-n*)
+           (let ((at (aref *rec-gone-at* i)))
+             (declare (type u64 at))
+             (rec-line-blocks (slot key at ,bytes ,ib)
+               (rec-drop key))
+             (setq low (min low (rec-line-from at ,ib)) high (max high (wrap 64 (+ at ,bytes)))
+                   *rec-lines-gone* (+ *rec-lines-gone* 1))))
+         (host-code-unlink low high (min *rec-cells* +code-links+)))
+       (rec-unlink-dropped)
+       nil)))
+
+(declaim (notinline rec-drop-lines))
+(defun rec-drop-lines () "a guest that names no lines (DEFINE-REC-LINES-GONE) has none to drop" nil)
 
 (defun rec-drop-stale ()
   "every block dropped, as rec-room drops them (the other host threads stopped, the translation lock held), when
-   guest code went since the last drop. The table is keyed by address alone and the exits' cells link blocks by
-   address: a block of code that went, or a cell into it, would run in place of the code that comes to the same
-   addresses later (a PRX unloaded, ldr:ro's next NRO there)"
+   guest code went since the last drop, or the blocks of the lines that wait (REC-CODE-LINE-GONE). The table is
+   keyed by address alone and the exits' cells link blocks by address: a block of code that went, or a cell into
+   it, would run in place of the code that comes to the same addresses later (a PRX unloaded, ldr:ro's next NRO
+   there)"
   (rec-stop-world)
   (rec-lock)
-  (when (= *rec-stale* 1)
-    (setq *rec-stale* 0)
-    (rec-reset))
+  (unless (= *rec-stale* 0)              ; another thread that saw it too may have dropped them by now
+    (if (= *rec-gone-all* 1) (rec-reset) (rec-drop-lines))
+    (setq *rec-stale* 0 *rec-gone-all* 0 *rec-gone-n* 0))
   (host-rec-unlock)
   (rec-resume-world)
   nil)
@@ -498,21 +632,25 @@
 (defun rec-slot-filled (slot) "another block went into SLOT" (declare (type u32 slot) (ignore slot)) nil)
 
 (defun rec-commit-region (key n entry mask cell hook)
-  "rec-commit-block's work in the code region"
+  "rec-commit-block's work in the code region. The block may take a dropped one's slot (rec-slot): the cells that
+   still name the dropped one are emptied first, as rec-unlink-dropped tells it by its tombstone"
   (declare (type u64 key mask) (type u32 n entry cell) (type u8 hook))
   (if (rec-no-room-p *rec-pos* 0)
       +rec-no-room+
-      (let ((at (progn (rec-bytes-block key) (rec-code-commit +rec-by-address+))) (slot (rec-slot key)))
+      (let ((at (progn (rec-unlink-dropped) (rec-bytes-block key) (rec-code-commit +rec-by-address+)))
+            (slot (rec-slot key)))
         (declare (type u32 at slot))
         (setf (aref *rec-entry* slot) (+ at entry)
               (aref *rec-len* slot) n
               (aref *rec-hook* slot) hook
               (aref *rec-mask* slot) mask
               (aref *rec-cell* slot) cell)
-        (setf (aref *rec-held-at* *rec-held*) slot)
+        (when (= (aref *rec-tag* slot) 0) ; a tombstone's slot is in the list already
+          (setf (aref *rec-held-at* *rec-held*) slot)
+          (setq *rec-held* (+ *rec-held* 1)))
         (rec-slot-filled slot)
         (host-rec-tag-set *rec-tag* slot (wrap 64 (+ key 1)))
-        (setq *rec-held* (+ *rec-held* 1) *rec-blocks* (+ *rec-blocks* 1))
+        (setq *rec-blocks* (+ *rec-blocks* 1))
         slot)))
 
 (defmacro rec-link-ways-host ()
@@ -1172,6 +1310,7 @@
 ;;;                             and read of the slot noted (*REC-NOTED-WRITES*, *REC-NOTED-READ*) -> true when native
 ;;;   (rec-writes-sure-p)       are the writes the probe noted made whatever the state (an instruction under a
 ;;;                             condition that may fail writes nothing)?
+;;;   (rec-predicate-reads)     fields read by the condition when the writes are not certain
 ;;;   (rec-ends-interpreted-p i) would instruction I end its block, interpreted?
 ;;; (define-rec-fields-backward) in that glue makes both.
 
@@ -1203,8 +1342,11 @@
                     ;; the block ends after it: the fields after it are live, and interpreted it reads them all
                     (setq end (+ i 1) live (rec-field-mask))
                     (setf (aref *rec-dead-fields-at* i) 0))
-                   ((and native (= *rec-noted-read* 0) (rec-writes-sure-p))
-                    (setq live (logand live (lognot *rec-noted-writes*))))
+                   ((and native (= *rec-noted-read* 0))
+                    ;; A failed predicate preserves every live output.
+                    (setq live (if (rec-writes-sure-p)
+                                   (logand live (lognot *rec-noted-writes*))
+                                   (logior live (rec-predicate-reads)))))
                    (t (setq live (rec-field-mask))))))
          (setq *rec-counting* 1)
          end))))

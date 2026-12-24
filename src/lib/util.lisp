@@ -112,6 +112,29 @@
   (setq *stage-top* (logand (+ *stage-top* #x3FFF) #xFFFFC000))
   (stage-alloc n))
 
+;; A machine's own memory that is not the guest's (an RDP's hidden bits, a save's bytes) has to lie at guest addresses
+;; that no access of the guest reaches, and not where staging is in this build: in a window of 1 GiB staging starts at
+;; 20000000h.
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun own-memory-fault (base size stage stage-bytes mem)
+    "what keeps SIZE bytes at BASE from being a machine's own, in a guest memory of MEM bytes with STAGE-BYTES of
+     staging at STAGE: :past-memory, :staging, or nil"
+    (cond ((> (+ base size) mem) :past-memory)
+          ((and (< base (+ stage stage-bytes)) (> (+ base size) stage)) :staging)
+          (t nil))))
+
+(defmacro own-memory (&rest areas)
+  "AREAS, (BASE SIZE)..., are the machine's own: a build in which one of them is no place for it is refused"
+  (dolist (a areas nil)
+    (let* ((base (eval (first a))) (size (eval (second a))) (stage (eval 'stage-base)) (n (eval 'stage-size))
+           (mem (build-value :mem-size #x100000000))
+           (fault (own-memory-fault base size stage n mem)))
+      (when fault
+        (error "the machine's own ~D bytes at ~8,'0Xh (~S) ~A" size base (first a)
+               (if (eq fault :staging)
+                   (format nil "are staging's too, which has ~D bytes at ~8,'0Xh in this build" n stage)
+                   (format nil "reach past this build's ~D bytes of guest memory" mem)))))))
+
 ;;; ---- guest bytes ------------------------------------------------------------------------
 
 (defun path-name-start (path len)
@@ -125,47 +148,51 @@
       (setq k (wrap 32 (+ k 1))))
     at))
 
-(defmacro define-save-file (load store dir name name-len buf)
-  "LOAD and STORE, a machine's save file FS-ROOT/DIR/NAME.sav (NAME the image's file name: NAME-LEN bytes at the
-   guest address NAME), through the machine's own HOST-FS- calls (each machine declares them in its package). BUF
-   holds a staging buffer of 4096 bytes, its path in the first 3008. (LOAD ea n ea2 n2) reads N bytes to EA, then
-   N2 to EA2: the bytes read, or -1 when there is no file; (STORE ea n ea2 n2) writes them back: 1, or 0 when the
-   file cannot be written."
-  (flet ((fs (s) (intern s *package*)))
-    (let ((path (intern (format nil "~A-PATH" (symbol-name load)) *package*))
-          (dir-path (format nil "/~A/" dir)))
-      `(progn
-         (defun ,path ()
-           ,(format nil "\"~ANAME.sav\" in staging -> its length" dir-path)
-           (when (= ,buf 0) (setq ,buf (stage-alloc 4096)))
-           (let ((n (put-literal ,buf ,dir-path)) (k (min ,name-len 3000)))
-             (declare (type u32 n k))
-             (dotimes (j k) (mem-write 8 (+ ,buf n j) (mem-read 8 (+ ,name j))))
-             (+ n k (put-literal (+ ,buf n k) ".sav"))))
-         (defun ,load (ea n ea2 n2)
-           (declare (type u32 ea n ea2 n2))
-           ;; the path made (and BUF with it) before BUF is passed
-           (let* ((len (,path)) (h (,(fs "HOST-FS-OPEN") ,buf len 0)))
-             (declare (type u32 len) (type s32 h))
-             (if (< h 0)
-                 -1
-                 (let ((got (,(fs "HOST-FS-READ") h ea n)))
-                   (declare (type s64 got))
-                   (when (> n2 0) (setq got (+ got (,(fs "HOST-FS-READ") h ea2 n2))))
-                   (,(fs "HOST-FS-CLOSE") h)
-                   got))))
-         (defun ,store (ea n ea2 n2)
-           (declare (type u32 ea n ea2 n2))
-           (let* ((len (,path))
-                  (h (progn (,(fs "HOST-FS-MKDIR") ,buf ,(1- (length dir-path)))
-                            (,(fs "HOST-FS-OPEN") ,buf len #o1101))))    ; write, create, truncate
-             (declare (type u32 len) (type s32 h))
-             (if (< h 0)
-                 0
-                 (progn (,(fs "HOST-FS-WRITE") h ea n)
-                        (when (> n2 0) (,(fs "HOST-FS-WRITE") h ea2 n2))
-                        (,(fs "HOST-FS-CLOSE") h)
-                        1))))))))
+;;; memory cards in two slots, whose files all games of a machine share, and save states: what a card holds is the
+;;; run's. A state that brought its card back would have the game write an old table of files over what was saved since.
+(defmacro define-slot-cards (&key data bytes on has sum wait note loaded step)
+  "Two cards of BYTES bytes each in the u8 array DATA, and ON, the slots (1: a card is in it), an array of the machine's
+   that is in its save states. Defines HAS (1: this run has a card for the slot; the machine sets it with ON), SUM and
+   WAIT, and
+   (NOTE)      a state is about to be saved: what the cards hold, as a hash in SUM
+   (LOADED p)  a state was loaded -> 1 when slot P's card holds something else than the state's did: it stays as it is,
+               and the slot is empty for 60 vertical blanks, so that a write the game was in the middle of fails and
+               the card is a new one to it; the machine then ends what it had open there. 0: the same card
+   (STEP)      a vertical blank: at the last of them this run's cards are in the slots again"
+  (let ((hash (intern (format nil "~A-OF" (symbol-name sum)) *package*)))
+    `(progn
+       (declaim (type (simple-array u8 (2)) ,has) (type (simple-array u64 (2)) ,sum) (type u32 ,wait))
+       (defparameter ,has (make-array 2 :element-type 'u8 :initial-element 0))
+       (defparameter ,sum (make-array 2 :element-type 'u64 :initial-element 0))
+       (defparameter ,wait 0)
+       (define-run-variables ,data ,has)
+       (defun ,hash (p)
+         "a hash of what this run's card for slot P holds (FNV-1a), 0 with none"
+         (declare (type u32 p))
+         (if (= (aref ,has p) 0)
+             0
+             (let ((h #xCBF29CE484222325) (at (* p ,bytes)))
+               (declare (type u64 h) (type u32 at))
+               (dotimes (i ,bytes) (setq h (wrap 64 (* (logxor h (aref ,data (+ at i))) #x100000001B3))))
+               (logior h 1))))
+       (defun ,note () (dotimes (p 2) (setf (aref ,sum p) (,hash p))) nil)
+       (defun ,loaded (p)
+         (declare (type u32 p))
+         (if (= (,hash p) (aref ,sum p))
+             0
+             (progn
+               (setf (aref ,on p) 0)
+               (if (= (aref ,has p) 0)
+                   (say 0 "card: the state was made with a card in slot " (udec (+ p 1)) ", this run has none")
+                   (progn (setq ,wait 60)
+                          (say 0 "card: the card in slot " (udec (+ p 1)) " is not as it was when the state was "
+                               "made: it stays as it is now, and the game finds that it was changed")))
+               1)))
+       (defun ,step ()
+         (when (> ,wait 0)
+           (setq ,wait (- ,wait 1))
+           (when (= ,wait 0) (dotimes (p 2) (setf (aref ,on p) (aref ,has p)))))
+         nil))))
 
 (defmacro guest-addr-mask (ea)
   `(ldb (byte ,(if (mem-wide-p) +mem-wide-bits+ 32) 0) ,ea))
@@ -197,6 +224,11 @@
   (declare (type u32 ea max))
   (let ((n 0))
     (declare (type u32 n))
+    ;; bytes up to a word's start, so that no word lies across two pages: one past the string's own may have no
+    ;; memory, and a guest that watches it (src/sys/ps3/lv2/pgfault.lisp) would see an access that nobody made
+    (loop while (and (< n max) (/= (logand (wrap 32 (+ ea n)) 7) 0)) do
+      (when (= (mem-read 8 (wrap 32 (+ ea n))) 0) (return-from cstr-len n))
+      (setq n (wrap 32 (+ n 1))))
     (loop while (>= (wrap 32 (- max n)) 8) do
       (let ((w (guest-word-read 64 (wrap 32 (+ ea n)))))
         (declare (type u64 w))
@@ -313,6 +345,16 @@
        (and ,@(loop for c across s for k from 0
                     collect `(= (mem-read 8 (+ ,e ,k)) ,(char-code c)))))))
 
+;; T when the bytes at EA are those of the string literal S, ignoring ASCII case
+(defmacro bytes-ci= (ea s)
+  (let ((e (gensym "EA")))
+    `(let ((,e ,ea))
+       (and ,@(loop for c across s for k from 0
+                    for u = (char-code (char-upcase c))
+                    collect (if (and (>= u 65) (<= u 90))
+                                `(= (upcase8 (mem-read 8 (+ ,e ,k))) ,u)
+                                `(= (mem-read 8 (+ ,e ,k)) ,u)))))))
+
 ;; store the string literal S (no NUL) at EA -> its length
 (defmacro put-literal (ea s)
   (let ((e (gensym "EA")))
@@ -337,6 +379,24 @@
         (return-from bytes-equal-ci nil))
       (setq i (wrap 32 (+ i 1))))
     t))
+
+;; T when the LEN-byte path at PATH ends with the SUFFIX-LEN bytes at SUFFIX-EA (ASCII case-insensitive)
+(defun path-ends-ci (path len suffix-ea suffix-len)
+  (declare (type u32 path len suffix-ea suffix-len))
+  (and (>= len suffix-len)
+       (bytes-equal-ci (wrap 32 (+ path (- len suffix-len))) suffix-ea suffix-len)))
+
+;; T when the LEN-byte path at PATH ends with the literal SUFFIX (ASCII case-insensitive, no staging allocation)
+(defmacro path-has-suffix (path len suffix)
+  (let ((p (gensym "PATH")) (l (gensym "LEN")) (n (length suffix)))
+    `(let ((,p ,path) (,l ,len))
+       (declare (type u32 ,p ,l))
+       (and (>= ,l ,n)
+            ,@(loop for c across suffix for k from 0
+                    for u = (char-code (char-upcase c))
+                    collect (if (and (>= u 65) (<= u 90))
+                                `(= (upcase8 (mem-read 8 (wrap 32 (+ ,p (- ,l ,(- n k)))))) ,u)
+                                `(= (mem-read 8 (wrap 32 (+ ,p (- ,l ,(- n k))))) ,u)))))))
 
 ;; copy N bytes of a compile-time table (a (simple-array u8 (*))) from
 ;; offset OFF to guest memory at EA

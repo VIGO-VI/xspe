@@ -29,6 +29,7 @@
 (defconstant +hblank-cycle+ (+ (* 256 6) 48))
 (defconstant +frame-lines+ 263)
 (defconstant +screen-lines+ 192)
+(defconstant +draw-line+ 214)           ; the 3D engine starts on the next frame ([GBATEK] "RDLINES_COUNT")
 (defconstant +frame-cycles+ (* +line-cycles+ +frame-lines+))
 
 ;;; ---- the memories at their addresses -------------------------------------------------------------
@@ -58,11 +59,30 @@
 (defconstant +debug-store+ #x10400000)      ; the lines no$gba's debug port gathers, 4 KiB a CPU (io.lisp)
 (defconstant +bios9-store+ #x10402000)      ; lle: the ARM9's BIOS, 4 KiB, and the ARM7's, 16 KiB (coldboot.lisp)
 (defconstant +bios7-store+ #x10404000)
+(defconstant +bands-store+ #x10500000)      ; --check-bands: a second copy of VRAM, palettes and OAM (bands.lisp)
 (defconstant +card-base+ #x20000000)        ; the card image
 (defconstant +card-max+ #x20000000)         ; 512 MiB, the largest card *(unverified)*
 (defconstant +gbacard-base+ #x40000000)     ; the GBA slot's cartridge image (gbaslot.lisp)
 (defconstant +gbacard-max+ #x2000000)       ; 32 MiB, the slot's ROM space
-(defconstant +gbasave-store+ #x42000000)    ; its save memory, at most 128 KiB
+(defconstant +gbasave-store+ #x42000000)    ; its save memory, at most 128 KiB, then what its file has past it
+(defconstant +gbasave-max+ #x100000)        ; the longest such file, 1 MiB
+
+;; what the board keeps for itself above the DS's address space; the 512 MiB card image and the
+;; GBA slot's 32 MiB ROM + 1 MiB save need the whole 4 GiB guest memory (a 1 GiB window puts
+;; staging at 20000000h)
+(own-memory (+itcm-store+ +itcm-size+)
+            (+dtcm-store+ +dtcm-size+)
+            (+arm7-wram-store+ #x10000)
+            (+vram-store+ +vram-size+)
+            (+flash-store+ +flash-size+)
+            (+save-store+ +save-max+)
+            (+debug-store+ #x2000)
+            (+bios9-store+ #x1000)
+            (+bios7-store+ #x4000)
+            (+bands-store+ (+ +vram-size+ +pal-size+ +pal-size+))
+            (+card-base+ +card-max+)
+            (+gbacard-base+ +gbacard-max+)
+            (+gbasave-store+ +gbasave-max+))
 
 ;;; ---- an access of a width known at run time (8, 16 or 32 bits), little-endian ---------------------
 

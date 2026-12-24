@@ -20,3 +20,9 @@ bottom left (2,125) 81017DFF
 top right (253,2) 7E7E02FF
 middle (128,64) 7F4040FF
 quad (150,50) 00FF00FF
+submit 0
+submit 0
+quad (150,50) 824B32FF
+submit 0
+submit 0
+quad (150,50) 00FF00FF

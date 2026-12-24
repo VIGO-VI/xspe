@@ -83,8 +83,6 @@
                                                      :fenv *grvspv-fenv*)
                            '(isa.spirv::spv-ulp isa.spirv::spv-inexact))))))
 
-  (defun grvspv-bits (k) (if (eq k :f32) :u32 k))
-
   (defvar *grvspv-tiles* nil)
 
   (defun grvspv-tiles ()
@@ -105,16 +103,16 @@
                          (not (equal op "OpBitcast"))
                          (not (and (consp op) (eq (car op) :f64)))
                          (not (find-if (lambda (o) (and (equal (getf o :op) op)
-                                                        (eq (getf o :rkind) (grvspv-bits rk))
-                                                        (equal (getf o :okinds) (mapcar #'grvspv-bits oks))))
+                                                        (eq (getf o :rkind) (grvgen-bits rk))
+                                                        (equal (getf o :okinds) (mapcar #'grvgen-bits oks))))
                                        out)))
-                (push (append (list :op op :rkind (grvspv-bits rk) :okinds (mapcar #'grvspv-bits oks)
+                (push (append (list :op op :rkind (grvgen-bits rk) :okinds (mapcar #'grvgen-bits oks)
                                     :spv-rkind rk :spv-okinds oks)
                               (and (grvspv-tile-approx-p tl) (list :approx t))
                               (loop for (k v) on tl by #'cddr
                                     unless (member k '(:op :rkind :okinds)) append (list k v)))
                       out))))
-          (setq *grvspv-tiles* (nreverse out)))))
+          (setq *grvspv-tiles* (apply-departures-to-tiles 'isa.spirv (nreverse out))))))
 
   (defun grvspv-leaf-p (expr kind leaves)
     "a free operand of a cover: an operand of the kind (a u32 node's value; a float's bits) or a constant. A
@@ -187,73 +185,14 @@
           ((equal op '(:f32-to-half)) `(gs-pack-half ,@args))
           (t (error "grvspv: no SPIR-V writing of the form ~S" op))))
 
-  (defun grvspv-convert (form from to)
-    "FORM's id of kind FROM as kind TO: a float's bits are an OpBitcast"
-    (cond ((eq from to) form)
-          ((and (eq from :f32) (eq to :u32)) `(gs-bitcast *gs-t-u32* ,form))
-          ((and (eq from :u32) (eq to :f32)) `(gs-bitcast *gs-t-f32* ,form))
-          (t (error "grvspv: a ~S value where a ~S is read" from to))))
+  (defparameter *grvspv-gen*
+    (make-grvgen :name "grvspv" :rkind :spv-rkind :okinds :spv-okinds :call #'grvspv-call
+                 :tile-of (lambda (op n want subs lkinds) (declare (ignore want subs lkinds)) (grvspv-tile-of op n))
+                 :bitcast (lambda (to form) `(gs-bitcast ,(grvspv-type-form to) ,form))
+                 :const (lambda (want imm) `(gs-const ,(grvspv-const-code want) ,imm))
+                 :val 'gs-val :ids '*gs-id* :float '*gs-float* :approx '*gs-approx* :canon 'gs-canon-nan)))
 
-  (defun grvspv-gen (plan want bind lkinds)
-    "the form of PLAN's id as a value of kind WANT (:u32 :f32 :bool); BIND gives leaf N's id form, LKINDS the
-     leaves' kinds (nil: not checked)"
-    (cond ((integerp plan)
-           (let ((lk (nth plan lkinds)))
-             (when (and lk (if (eq lk :bool) (not (eq want :bool)) (eq want :bool)))
-               (error "grvspv: leaf ~D is a ~S, the form reads a ~S" plan lk want))
-             (grvspv-convert (funcall bind plan) (if (eq want :bool) :bool :u32) want)))
-          ((eq (car plan) :const) `(gs-const ,(grvspv-const-code want) ,(second plan)))
-          (t (let* ((tl (grvspv-tile-of (first plan) (length (rest plan))))
-                    (rk (getf tl :spv-rkind))
-                    (args (loop for o in (rest plan) for k in (getf tl :spv-okinds)
-                                collect (grvspv-gen o k bind lkinds))))
-               (grvspv-convert (grvspv-call (first plan) rk args) rk want)))))
-
-  (defun grvspv-plan-tiles (plan)
-    (if (and (consp plan) (not (eq (car plan) :const)))
-        (cons (grvspv-tile-of (first plan) (length (rest plan))) (mapcan #'grvspv-plan-tiles (rest plan)))
-        nil))
-
-  (defun grvspv-plan-float-p (plan)
-    "true when PLAN has a float form (the module then declares its float environment)"
-    (some (lambda (tl) (member :f32 (cons (getf tl :spv-rkind) (getf tl :spv-okinds)))) (grvspv-plan-tiles plan)))
-
-  (defun grvspv-plan-approx-p (plan)
-    (some (lambda (tl) (getf tl :approx)) (grvspv-plan-tiles plan)))
-
-  (defun grvspv-nan-format (name)
-    "the format whose quiet NaN kind NAME's meaning gives for every NaN result (its body's outer IEEE
-     primitive: the result's format), or nil: a kind whose result is no new float"
-    (let ((body (grv-kind-prop name :body)))
-      (and (consp body)
-           (member (car body) '(fadd fsub fmul ffma fdiv fsqrt fminnum fmaxnum fexp2 flog2 fsin fcos fround-int
-                                fpow fcvt))
-           (member (second body) '(:f32 :f16))
-           (second body))))
-
-  (defun grvspv-kind-form (name plan)
-    "the form writing kind NAME's node X by PLAN, its id set"
-    (let* ((want (if (eq (grv-kind-prop name :type) :bool) :bool :u32))
-           (f (grvspv-gen plan want (lambda (n) `(gs-val (grv-arg-of x ,n))) (grv-kind-prop name :okinds)))
-           ;; the unsafe float model keeps the device's NaN payload (as gen 9's back end, docs/todo/gpu.md)
-           (fmt (and (not (eq *grv-float-model* :unsafe)) (grvspv-nan-format name)))
-           (f (case fmt (:f32 `(gs-canon-nan ,f #x7FFFFFFF #x7F800000 #x7FC00000))
-                    (:f16 `(gs-canon-nan ,f #x7FFF #x7C00 #x7E00))
-                    (t f))))
-      `(progn ,@(and (grvspv-plan-float-p plan) '((setq *gs-float* 1)))
-              ,@(and (grvspv-plan-approx-p plan) '((setq *gs-approx* (+ *gs-approx* 1))))
-              (setf (aref *gs-id* x) ,f))))
-
-  (defun grvspv-fuse-form (plan x bind)
-    "a fusion's PLAN written at its root X (its leaves BIND's node forms), the root's id set"
-    (let* ((tl (grvspv-tile-of (first plan) (length (rest plan))))
-           (want (if (eq (getf tl :spv-rkind) :bool) :bool :u32)))
-      `(setf (aref *gs-id* ,x) ,(grvspv-gen plan want (lambda (n) `(gs-val ,(funcall bind n))) nil)))))
-
-(defconstant +grvspv-expand-slot+ (grv-reserve-expand-slot :spv))
-(declaim (type (simple-array (unsigned-byte 8) (256)) *grvspv-expanded*))
-(defvar *grvspv-expanded* (make-array 256 :element-type '(unsigned-byte 8) :initial-element 0)
-  "the kinds the SPIR-V back end expands (grvexp.lisp), registered as :spv")
+(define-grv-expand-table grvspv :spv)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (export '(grvspv-plan-cost grvspv-kind-cost))
@@ -286,24 +225,12 @@
             c)))))
 
 (defmacro define-grvspv-plans (host kinds fusions &optional expand)
-  "the back end's switches from grvrules.lisp's plans (the file cmake/grvspv.lisp writes); EXPAND the kinds of
-   no form that grvexp.lisp expands; a kind of no plan and no expansion is refused (*GRVSPV-WHY* 1)"
   (declare (ignore host))
   `(progn
      (eval-when (:compile-toplevel :load-toplevel :execute)
        (setq *grvspv-kind-plans* ',(loop for (name cost plan) in kinds when plan collect (cons name plan))
              *grvspv-kind-cost-memo* nil))
-     (grv-populate-backend-tables *grvspv-expanded* :spv ,kinds ,expand)
-     (defun grvspv-emit-kind (x)
-       "node X by its kind's plan -> 1, or 0: no plan"
-       (declare (type u32 x))
-       (let ((k (aref *grv-kind* x)))
-         (declare (type u32 k))
-         (cond ,@(loop for (name cost plan) in kinds
-                       when plan
-                         collect `((= k ,(grv-kind-number name)) ,(grvspv-kind-form name plan) 1))
-               (t 0))))
-     (define-grv-fuse-switches grvspv ,fusions grvspv-fuse-form)))
+     (define-grvgen-plans grvspv :spv *grvspv-gen* ,kinds ,fusions ,expand)))
 
 ;;; ---- the run time's state
 
@@ -345,15 +272,15 @@
                *gs-glsl* *gs-t-void* *gs-t-fn* *gs-t-u32* *gs-t-i32* *gs-t-u64* *gs-t-bool* *gs-t-f32* *gs-t-f64* *gs-t-v2f32*
                *gs-t-v3f32* *gs-t-v4f32* *gs-t-v2u32* *gs-t-v3u32* *gs-t-v4u32* *gs-t-v4i32* *gs-t-pair* *gs-p-sb-u32* *gs-p-uni-u32*
                *gs-p-uni-v4f32* *gs-p-uni-f32* *gs-p-in-v3u32* *gs-p-in-v4f32* *gs-p-in-v2f32* *gs-p-in-bool*
-               *gs-p-in-u32* *gs-p-out-v4f32* *gs-p-out-f32* *gs-p-img-u32* *gs-params* *gs-wgid* *gs-lid* *gs-gid* *gs-harness-sb* *gs-p-harness-u32*
+               *gs-p-in-u32* *gs-p-out-v4f32* *gs-p-out-f32* *gs-p-img-u32* *gs-params* *gs-wgid* *gs-lid* *gs-gid* *gs-sg-lid* *gs-harness-sb* *gs-p-harness-u32*
                *gs-clip-var* *gs-stage* *gs-use-iface* *gs-harness* *gs-nan-preserve* *gs-denorm-preserve* *gs-denorm*
-               *gs-spvxl* *gs-fma* *gs-cap-fma* *gs-relaxed* *gs-reconverge* *gs-sb-clamp* *gs-cbank-set* *gs-cbank-range*
+               *gs-spvxl* *gs-fma* *gs-cap-fma* *gs-cap-subgroup* *gs-cap-quad* *gs-relaxed* *gs-reconverge* *gs-sb-clamp* *gs-cbank-set* *gs-cbank-range*
                *gs-allow-fpow* *gs-depth-out* *gs-clip-cap* *gs-demote* *gs-cap-1d* *gs-cap-cube-arr*
                *gs-cap-query* *gs-cap-ext-img* *gs-last-deriv* *gs-sb-readonly* *gs-sb-flat* *gs-const-pool-words* *gs-priv-words*
                *gs-pool-var* *gs-priv-var* *gs-p-priv-u32* *gs-raster-mem-bits* *gs-rmem-img* *gs-rmem-var*
                *gs-rout-img* *gs-rout-var* *gs-color-in-var* *gs-color-in-img*
                *gs-img-set* *gs-img-base* *gs-lds-dwords* *gs-lds-var* *gs-p-wg-u32*
-               *gs-local-x* *gs-local-y* *gs-local-z* *gs-words-n*))
+               *gs-local-x* *gs-local-y* *gs-local-z* *gs-words-n* *gs-origin-bottom*))
 (defmacro define-gs-arrays (&rest specs)
   `(progn ,@(loop for (ty len . names) in specs
                   append (loop for n in names collect `(defvar ,n (make-array ,len :element-type ',ty :initial-element 0))))))
@@ -380,13 +307,13 @@
   *gs-t-v2f32* *gs-t-v3f32* *gs-t-v4f32* *gs-t-v2u32* *gs-t-v3u32* *gs-t-v4u32* *gs-t-v4i32* *gs-t-pair*
   *gs-p-sb-u32* *gs-p-uni-u32* *gs-p-uni-v4f32* *gs-p-uni-f32*
   *gs-p-in-v3u32* *gs-p-in-v4f32* *gs-p-in-v2f32* *gs-p-in-bool* *gs-p-in-u32* *gs-p-out-v4f32* *gs-p-out-f32* *gs-p-img-u32*
-  *gs-params* *gs-wgid* *gs-lid* *gs-gid* *gs-harness-sb* *gs-p-harness-u32* *gs-clip-var* *gs-use-iface* *gs-harness* *gs-allow-fpow*
-  *gs-denorm* *gs-spvxl* *gs-fma* *gs-cap-fma* *gs-relaxed* *gs-reconverge* *gs-sb-clamp* *gs-cbank-range*
+  *gs-params* *gs-wgid* *gs-lid* *gs-gid* *gs-sg-lid* *gs-harness-sb* *gs-p-harness-u32* *gs-clip-var* *gs-use-iface* *gs-harness* *gs-allow-fpow*
+  *gs-denorm* *gs-spvxl* *gs-fma* *gs-cap-fma* *gs-cap-subgroup* *gs-cap-quad* *gs-relaxed* *gs-reconverge* *gs-sb-clamp* *gs-cbank-range*
   *gs-depth-out* *gs-clip-cap* *gs-demote* *gs-cap-1d* *gs-cap-cube-arr* *gs-cap-query* *gs-cap-ext-img* *gs-last-deriv*
   *gs-sb-readonly* *gs-sb-flat* *gs-const-pool-words* *gs-priv-words* *gs-pool-var* *gs-priv-var* *gs-p-priv-u32*
   *gs-raster-mem-bits* *gs-rmem-img* *gs-rmem-var* *gs-rout-img* *gs-rout-var*
   *gs-color-in-var* *gs-color-in-img* *gs-img-set* *gs-lds-dwords* *gs-lds-var* *gs-p-wg-u32*
-  *gs-local-x* *gs-local-y* *gs-local-z*)
+  *gs-local-x* *gs-local-y* *gs-local-z* *gs-origin-bottom*)
 (defparameter *gs-stage* (gfx-code shade-stage compute) "current stage (shade-stage code)")
 (defparameter *gs-nan-preserve* 1 "1: emit SignedZeroInfNanPreserve for f32 when *GS-FLOAT* is 1")
 (defparameter *gs-denorm-preserve* 1 "1: emit DenormPreserve for f32 when *GS-FLOAT* is 1")
@@ -779,6 +706,7 @@
                      (or (= kind (gfx-code shade-slot vertex-id)) (= kind (gfx-code shade-slot instance-id)))))
         (return-from gs-input (gs-refuse 2 (aref *grv-kind* x))))
       (when (= kind (gfx-code shade-slot none)) (setf (aref *gs-id* x) (gs-u32 0)) (return-from gs-input nil))
+      (when (= kind (gfx-code shade-slot y-direction)) (setf (aref *gs-id* x) (gs-u32 (if (= *gs-origin-bottom* 1) #xBF800000 #x3F800000))) (return-from gs-input nil))
       (when (= kind (gfx-code shade-slot color))
         (when (/= *gs-stage* (gfx-code shade-stage fragment)) (return-from gs-input (gs-refuse 2 (aref *grv-kind* x))))
         (when (= *gs-color-in-var* 0)
@@ -1019,16 +947,17 @@
   (let* ((m *gs-m*) (imm (grv-imm-of x))
          (unit (logand imm #xFF)) (dim (logand (ash imm -8) 15))
          (lod (logand (ash imm -12) 15)) (flags (logand (ash imm -16) #xFF))
+         (shadow (if (logtest flags +shade-sample-shadow+) 1 0)) (arrayed (if (logtest flags +shade-sample-array+) 1 0))
          (what (logand (ash imm -24) 7))
          (frag (= *gs-stage* (gfx-code shade-stage fragment))))
-    (declare (type u32 imm unit dim lod flags what))
+    (declare (type u32 imm unit dim lod flags shadow arrayed what))
     (when (>= unit 32)
       (gs-refuse 3 unit)
       (return-from gs-sample nil))
     (cond
       ((= what 1) ; fetch
-       (let ((ms (if (logtest flags 8) 1 0)) (arrayed (if (logtest flags +shade-sample-array+) 1 0)))
-         (declare (type u32 ms arrayed))
+       (let ((ms (if (logtest flags 8) 1 0)))
+         (declare (type u32 ms))
          (when (= dim (gfx-code shade-dim dim-cube))
            (gs-refuse 2 (aref *grv-kind* x))
            (return-from gs-sample nil))
@@ -1048,10 +977,8 @@
        (when (or (= dim (gfx-code shade-dim dim-1d)) (= dim (gfx-code shade-dim dim-3d)))
          (gs-refuse 2 (aref *grv-kind* x))
          (return-from gs-sample nil))
-       (let* ((shadow (if (logtest flags +shade-sample-shadow+) 1 0))
-              (arrayed (if (logtest flags +shade-sample-array+) 1 0))
-              (si (gs-sampler unit dim shadow arrayed 0)))
-         (declare (type u32 shadow arrayed si))
+       (let ((si (gs-sampler unit dim shadow arrayed 0)))
+         (declare (type u32 si))
          (when (= si 0) (return-from gs-sample nil))
          (setq *gs-float* 1)
          (let ((co (gs-sample-vec dim arrayed (gs-sample-arg x 0) (gs-sample-arg x 1) (gs-sample-arg x 2) (gs-const 2 0))))
@@ -1088,9 +1015,8 @@
                  (and (= dim (gfx-code shade-dim dim-3d)) (logtest flags +shade-sample-array+)))
          (gs-refuse 2 (aref *grv-kind* x))
          (return-from gs-sample nil))
-       (let* ((arrayed (if (logtest flags +shade-sample-array+) 1 0))
-              (si (gs-sampler unit dim 0 arrayed 0)))
-         (declare (type u32 arrayed si))
+       (let ((si (gs-sampler unit dim 0 arrayed 0)))
+         (declare (type u32 si))
          (when (= si 0) (return-from gs-sample nil))
          (setq *gs-float* 1)
          (let* ((co (gs-sample-vec dim arrayed (gs-sample-arg x 0) (gs-sample-arg x 1) (gs-sample-arg x 2) (gs-const 2 0)))
@@ -1107,10 +1033,8 @@
        (when (not frag)
          (gs-refuse 2 (aref *grv-kind* x))
          (return-from gs-sample nil))
-       (let* ((shadow (if (logtest flags +shade-sample-shadow+) 1 0))
-              (arrayed (if (logtest flags +shade-sample-array+) 1 0))
-              (si (gs-sampler unit dim shadow arrayed 0)))
-         (declare (type u32 shadow arrayed si))
+       (let ((si (gs-sampler unit dim shadow arrayed 0)))
+         (declare (type u32 si))
          (when (= si 0) (return-from gs-sample nil))
          (setq *gs-cap-query* 1 *gs-float* 1)
          (let* ((co (gs-sample-vec dim 0 (gs-sample-arg x 0) (gs-sample-arg x 1) (gs-sample-arg x 2) (gs-const 2 0)))
@@ -1129,9 +1053,7 @@
          (gs-refuse 2 (aref *grv-kind* x))
          (return-from gs-sample nil))
        (setq *gs-float* 1)
-       (let* ((shadow (if (logtest flags +shade-sample-shadow+) 1 0))
-              (arrayed (if (logtest flags +shade-sample-array+) 1 0))
-              (unnorm (if (and (= *gs-spvxl* 0) (logtest flags 8)) 1 0))
+       (let* ((unnorm (if (and (= *gs-spvxl* 0) (logtest flags +shade-sample-texels+)) 1 0))
               (proj (if (and (logtest flags +shade-sample-project+) (/= dim (gfx-code shade-dim dim-cube))) 1 0))
               (si (gs-sampler unit dim shadow arrayed 0))
               (s (gs-sample-arg x 0)) (tt (gs-sample-arg x 1))
@@ -1139,7 +1061,7 @@
               (eff-lod (if (and (not frag) (or (= lod (gfx-code shade-lod implicit)) (= lod (gfx-code shade-lod bias))))
                            (gfx-code shade-lod explicit) lod))
               (lod-val (if (and (not frag) (= lod (gfx-code shade-lod implicit))) (gs-const 2 0) (gs-sample-arg x 4))))
-         (declare (type u32 shadow arrayed unnorm proj si s tt r q eff-lod lod-val))
+         (declare (type u32 unnorm proj si s tt r q eff-lod lod-val))
          (when (= si 0) (return-from gs-sample nil))
          (when (and frag (/= eff-lod (gfx-code shade-lod explicit)) (/= eff-lod (gfx-code shade-lod gradient)))
            (setf (sif-derivatives *gs-iface*) 1))
@@ -1537,6 +1459,25 @@
           ((= k (grv-kind "param")) (setf (aref *gs-id* x) (gs-param (grv-imm-of x))))
           ((= k (grv-kind "group-id")) (setf (aref *gs-id* x) (gs-builtin 0 (grv-imm-of x))))
           ((= k (grv-kind "local-id")) (setf (aref *gs-id* x) (gs-builtin 1 (grv-imm-of x))))
+          ((= k (grv-kind "lane-id"))
+           (setq *gs-cap-subgroup* 1)
+           (when (= *gs-sg-lid* 0)
+             (setq *gs-sg-lid* (isa.spirv:spv-op-in m :types isa.spirv::OpVariable (gs-p-in-u32) :new 'isa.spirv::Input))
+             (isa.spirv:spv-op m isa.spirv::OpDecorate *gs-sg-lid* 'isa.spirv::BuiltIn 'isa.spirv::SubgroupLocalInvocationId)
+             (when (and (= *gs-stage* (gfx-code shade-stage fragment)) (= *gs-harness* 0))
+               (isa.spirv:spv-op m isa.spirv::OpDecorate *gs-sg-lid* 'isa.spirv::Flat)))
+           (setf (aref *gs-id* x)
+                 (isa.spirv:spv-op m isa.spirv::OpBitwiseAnd *gs-t-u32* :new
+                                   (isa.spirv:spv-op m isa.spirv::OpLoad *gs-t-u32* :new *gs-sg-lid*) (gs-u32 31))))
+          ((or (= k (grv-kind "quad-swap")) (= k (grv-kind "quad-bcast")))
+           (setq *gs-cap-quad* 1)
+           (when (= *gs-stage* (gfx-code shade-stage fragment)) (setf (sif-derivatives *gs-iface*) 1))
+           (setf (aref *gs-id* x)
+                 (if (= k (grv-kind "quad-swap"))
+                     (isa.spirv:spv-op m isa.spirv::OpGroupNonUniformQuadSwap *gs-t-u32* :new
+                                       (gs-u32 3) (gs-val (grv-arg-of x 0)) (gs-u32 (grv-imm-of x)))
+                     (isa.spirv:spv-op m isa.spirv::OpGroupNonUniformQuadBroadcast *gs-t-u32* :new
+                                       (gs-u32 3) (gs-val (grv-arg-of x 0)) (gs-u32 (grv-imm-of x))))))
           ((= k (grv-kind "load"))
            (let ((b (grv-imm-of x)) (a (gs-val (grv-arg-of x 1))))
              (declare (type u32 b a))
@@ -1691,17 +1632,7 @@
                (gs-refuse 1 k))))
     nil))
 
-(defun gs-region (r)
-  "region R's live nodes in order (an inner node a fusion absorbed not written)"
-  (declare (type u32 r))
-  (let ((x (aref *grv-rg-first* r)) (end (if (= r 0) *grv-n* (aref *grv-rg-end* r))))
-    (declare (type u32 x end))
-    (loop
-      (when (or (>= x end) (/= *grvspv-why* 0)) (return))
-      (when (and (= (aref *grv-region* x) r) (grv-live-p x) (= (aref *grv-p-absorbed* x) 0))
-        (gs-node x))
-      (setq x (+ x 1))))
-  nil)
+(define-grv-region gs-region gs-node *grvspv-why*)
 
 ;;; ---- the module
 
@@ -1727,25 +1658,13 @@
           *gs-t-i32* 0 *gs-t-v2f32* 0 *gs-t-v3f32* 0 *gs-t-v4f32* 0 *gs-t-v2u32* 0 *gs-t-v3u32* 0 *gs-t-v4u32* 0 *gs-t-v4i32* 0
           *gs-t-pair* 0 *gs-t-u64* 0 *gs-t-f64* 0 *gs-p-sb-u32* 0 *gs-p-uni-u32* 0 *gs-p-uni-v4f32* 0 *gs-p-uni-f32* 0
           *gs-p-in-v3u32* 0 *gs-p-in-v4f32* 0 *gs-p-in-v2f32* 0 *gs-p-in-bool* 0 *gs-p-in-u32* 0
-          *gs-p-out-v4f32* 0 *gs-p-out-f32* 0 *gs-p-img-u32* 0 *gs-params* 0 *gs-wgid* 0 *gs-lid* 0 *gs-gid* 0 *gs-harness-sb* 0 *gs-p-harness-u32* 0 *gs-clip-var* 0
+          *gs-p-out-v4f32* 0 *gs-p-out-f32* 0 *gs-p-img-u32* 0 *gs-params* 0 *gs-wgid* 0 *gs-lid* 0 *gs-gid* 0 *gs-sg-lid* 0 *gs-harness-sb* 0 *gs-p-harness-u32* 0 *gs-clip-var* 0
           *gs-depth-out* 0 *gs-clip-cap* 0 *gs-demote* 0 *gs-cap-1d* 0 *gs-cap-cube-arr* 0 *gs-cap-query* 0 *gs-cap-ext-img* 0
-          *gs-cap-fma* 0 *gs-last-deriv* 0 *gs-color-in-var* 0 *gs-color-in-img* 0 *gs-lds-var* 0 *gs-p-wg-u32* 0
+          *gs-cap-fma* 0 *gs-cap-subgroup* 0 *gs-cap-quad* 0 *gs-last-deriv* 0 *gs-color-in-var* 0 *gs-color-in-img* 0 *gs-lds-var* 0 *gs-p-wg-u32* 0
           *gs-pool-var* 0 *gs-priv-var* 0 *gs-p-priv-u32* 0 *gs-rmem-img* 0 *gs-rmem-var* 0 *gs-rout-img* 0 *gs-rout-var* 0)
     (if (= *gs-use-iface* 0)
-        (let ((f *gs-iface*))
-          (shade-iface-reset f stage)
-          (cond ((= stage (gfx-code shade-stage vertex))
-                 (dotimes (s 32)
-                   (shade-iface-input f s (gfx-code shade-slot attribute) s 0)
-                   (shade-iface-output f s (if (= s 0) (gfx-code shade-slot position) (gfx-code shade-slot varying)) s)))
-                ((= stage (gfx-code shade-stage fragment))
-                 (dotimes (s 32)
-                   (shade-iface-input f s (if (= s 0) (gfx-code shade-slot frag-coord) (gfx-code shade-slot varying)) s 0))
-                 (dotimes (s 8) (shade-iface-output f s (gfx-code shade-slot color) s))
-                 (shade-iface-output f 8 (gfx-code shade-slot depth) 0)
-                 (shade-iface-output f 16 (gfx-code shade-slot depth) 0))))
-        (setf (sif-in-used *gs-iface*) 0 (sif-out-used *gs-iface*) 0 (sif-sampler-used *gs-iface*) 0
-              (sif-kills *gs-iface*) 0 (sif-derivatives *gs-iface*) 0))
+        (shade-iface-default *gs-iface* stage)
+        (shade-iface-clear-use *gs-iface*))
     ;; pre-scan live cbank usage/sizes and last derivative/implicit-sample node index
     (dotimes (x *grv-n*)
       (when (and (grv-live-p x) (= (aref *grv-p-absorbed* x) 0))
@@ -1761,7 +1680,8 @@
                            (declare (type u32 need))
                            (when (> need (aref *gs-cbank-size* b)) (setf (aref *gs-cbank-size* b) need)))
                          (when (< (aref *gs-cbank-size* b) 512) (setf (aref *gs-cbank-size* b) 512))))))
-                ((or (= k (grv-kind "ddx")) (= k (grv-kind "ddy")))
+                ((or (= k (grv-kind "ddx")) (= k (grv-kind "ddy"))
+                     (= k (grv-kind "quad-swap")) (= k (grv-kind "quad-bcast")))
                  (setq *gs-last-deriv* x))
                 ((= k (grv-kind "sample"))
                  (let* ((imm (grv-imm-of x)) (unit (logand imm #xFF)) (dim (logand (ash imm -8) 15))
@@ -1819,6 +1739,7 @@
       (unless (= *gs-wgid* 0) (isa.spirv::spv-put m :entry *gs-wgid*))
       (unless (= *gs-lid* 0) (isa.spirv::spv-put m :entry *gs-lid*))
       (unless (= *gs-gid* 0) (isa.spirv::spv-put m :entry *gs-gid*))
+      (unless (= *gs-sg-lid* 0) (isa.spirv::spv-put m :entry *gs-sg-lid*))
       (dotimes (i 32)
         (let ((v (aref *gs-in-var* i)))
           (declare (type u32 v))
@@ -1856,7 +1777,9 @@
       (cap *gs-int64* isa.spirv::Int64) (cap *gs-float64* isa.spirv::Float64)
       (cap *gs-cap-ext-img* isa.spirv::StorageImageExtendedFormats) (cap *gs-clip-cap* isa.spirv::ClipDistance)
       (cap *gs-cap-1d* isa.spirv::Sampled1D) (cap *gs-cap-cube-arr* isa.spirv::SampledCubeArray)
-      (cap *gs-cap-query* isa.spirv::ImageQuery))
+      (cap *gs-cap-query* isa.spirv::ImageQuery)
+      (cap *gs-cap-subgroup* isa.spirv::GroupNonUniform)
+      (cap *gs-cap-quad* isa.spirv::GroupNonUniformQuad))
     (when (= *gs-demote* 1)
       (isa.spirv:spv-op m isa.spirv::OpCapability 'isa.spirv::DemoteToHelperInvocation)
       (isa.spirv:spv-op m isa.spirv::OpExtension "SPV_EXT_demote_to_helper_invocation"))
@@ -1886,7 +1809,9 @@
           (isa.spirv:spv-op m isa.spirv::OpExtension "SPV_KHR_float_controls")
           (when (= *gs-denorm-preserve* 1) (isa.spirv:spv-op m isa.spirv::OpExecutionMode *gs-main* 'isa.spirv::DenormPreserve 32))
           (when (= *gs-nan-preserve* 1) (isa.spirv:spv-op m isa.spirv::OpExecutionMode *gs-main* 'isa.spirv::SignedZeroInfNanPreserve 32))))
-    (isa.spirv:spv-finish m *gs-words* (if (= *gs-spvxl* 1) #x00010000 #x00010300))))
+    (isa.spirv:spv-finish m *gs-words*
+                          (if (and (= *gs-spvxl* 1) (= *gs-cap-subgroup* 0) (= *gs-cap-quad* 0))
+                              #x00010000 #x00010300))))
 
 (defun grvspv-compile-stage-raw (stage spec-wg spec-wg-id spec-wg-default)
   "lower the active grv graph for STAGE (shade-stage code) -> words in *GS-WORDS*, or 0 (*GRVSPV-WHY*)"
@@ -1927,26 +1852,6 @@
 (defun grvspv-compile-vs () (grvspv-compile-stage-raw (gfx-code shade-stage vertex) 0 0 0))
 (defun grvspv-compile-fs () (grvspv-compile-stage-raw (gfx-code shade-stage fragment) 0 0 0))
 
-(defun gs-copy-iface (dst src)
-  "Copy shade-iface SRC into DST in place (C99 static-Lisp safe)."
-  (declare (type shade-iface dst src))
-  (setf (sif-stage dst) (sif-stage src)
-        (sif-in-used dst) (sif-in-used src) (sif-out-used dst) (sif-out-used src)
-        (sif-sampler-used dst) (sif-sampler-used src)
-        (sif-kills dst) (sif-kills src) (sif-derivatives dst) (sif-derivatives src)
-        (sif-reads-color dst) (sif-reads-color src))
-  (dotimes (i 32)
-    (setf (aref (sif-in-kind dst) i) (aref (sif-in-kind src) i)
-          (aref (sif-in-index dst) i) (aref (sif-in-index src) i)
-          (aref (sif-in-interp dst) i) (aref (sif-in-interp src) i)
-          (aref (sif-out-kind dst) i) (aref (sif-out-kind src) i)
-          (aref (sif-out-index dst) i) (aref (sif-out-index src) i)))
-  (dotimes (i 2) (setf (aref (sif-bank-size dst) i) (aref (sif-bank-size src) i)))
-  (dotimes (i 20)
-    (setf (aref (sif-sampler-dim dst) i) (aref (sif-sampler-dim src) i)
-          (aref (sif-sampler-flags dst) i) (aref (sif-sampler-flags src) i)))
-  nil)
-
 (defmacro define-grvspv-spvxl ()
   `(progn
      (defun gs-copy-module (dst src)
@@ -1963,24 +1868,26 @@
              (isa.spirv::spvm-overflow dst) (isa.spirv::spvm-overflow src))
        nil)
      (defun grvspv-compile-spvxl (stage sh out-words harness sb-set sb-base sb-readonly sb-clamp
-                                        cbank-set cbank-range nan-preserve denorm fma relaxed reconverge force-float)
+                                        cbank-set cbank-range nan-preserve denorm fma relaxed reconverge force-float &optional (origin-bottom 0))
        "Lower the active grv graph into SPV-SHADER SH (module, iface, and adapter fields) and OUT-WORDS -> word count, or 0."
        (declare (type u32 stage harness sb-set sb-base sb-readonly sb-clamp cbank-set cbank-range
-                      nan-preserve denorm fma relaxed reconverge force-float)
+                      nan-preserve denorm fma relaxed reconverge force-float origin-bottom)
                 (type isa.spirv::spv-shader sh)
                 (type (simple-array (unsigned-byte 32) (,(isa.spirv::spv-total-words))) out-words))
        (let ((n 0))
          (declare (type u32 n))
-         (gs-copy-iface *gs-iface* (isa.spirv::sps-iface sh))
+         (shade-iface-copy *gs-iface* (isa.spirv::sps-iface sh))
          (setq *gs-spvxl* 1 *gs-use-iface* 1 *gs-harness* harness
                *gs-sb-set* sb-set *gs-sb-base* sb-base *gs-sb-readonly* sb-readonly *gs-sb-clamp* sb-clamp
                *gs-sb-flat* 0 *gs-const-pool-words* 0 *gs-priv-words* 0 *gs-raster-mem-bits* 0
                *gs-cbank-set* cbank-set *gs-cbank-range* cbank-range
                *gs-nan-preserve* nan-preserve *gs-denorm* denorm *gs-denorm-preserve* (if (= denorm 1) 1 0)
                *gs-fma* fma *gs-relaxed* relaxed *gs-reconverge* reconverge
-               *gs-allow-fpow* relaxed *gs-lds-dwords* 0 *gs-local-x* 0 *gs-local-y* 0 *gs-local-z* 0)
+               *gs-allow-fpow* relaxed *gs-lds-dwords* 0 *gs-local-x* 0 *gs-local-y* 0 *gs-local-z* 0 *gs-origin-bottom* origin-bottom)
          (setq *grvspv-why* 0 *grvspv-why-kind* 0 *gs-words-n* 0)
-         (grv-expand-graph *grvspv-expanded* +grvspv-expand-slot+)
+         (if (= relaxed 0)
+             (grv-expand-graph (grv-exact-expand-fill *grvspv-expanded*) 0)
+             (grv-expand-graph *grvspv-expanded* +grvspv-expand-slot+))
          (cond
            ((/= *grv-full* 0) (gs-refuse 4 0))
            (t
@@ -1999,7 +1906,7 @@
                     (setq *gs-words-n* n))))))
          (when (> n 0)
            (gs-copy-module (isa.spirv::sps-m sh) *gs-m*)
-           (gs-copy-iface (isa.spirv::sps-iface sh) *gs-iface*)
+           (shade-iface-copy (isa.spirv::sps-iface sh) *gs-iface*)
            (dotimes (i n) (setf (aref out-words i) (aref *gs-words* i)))
            (setf (isa.spirv::sps-stage sh) (logand stage #xFF)
                  (isa.spirv::sps-main sh) *gs-main*
@@ -2027,7 +1934,7 @@
                    (aref (isa.spirv::sps-image-type sh) i) (aref *gs-smp-img* i))))
          (setq *gs-spvxl* 0 *gs-use-iface* 0
                *gs-harness* 0 *gs-sb-clamp* 0 *gs-cbank-set* 1 *gs-cbank-range* 0
-               *gs-fma* 0 *gs-relaxed* 0 *gs-reconverge* 0 *gs-denorm* 0 *gs-denorm-preserve* 1)
+               *gs-fma* 0 *gs-relaxed* 0 *gs-reconverge* 0 *gs-denorm* 0 *gs-denorm-preserve* 1 *gs-origin-bottom* 0)
          n))))
 (define-grvspv-spvxl)
 

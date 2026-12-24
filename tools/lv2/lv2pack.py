@@ -12,7 +12,7 @@ needs no key; there is none here. pkg: the package that installs the program on 
 /dev_hdd0/game/ID, with PARAM.SFO, the icon and each --file as USRDIR/NAME. Its EBOOT.BIN is a debug SELF of the kind
 packages hold (NPDRM, free). The same input gives the same bytes: no date and nothing random is in them.
 
-UNVERIFIED on a console: whether one with HEN starts a debug SELF. Our own PS3 kit does.
+PS3HEN 4.92 refuses a debug SELF; Evilnat 4.93 CFW (PEX) and our own PS3 kit start it.
 
 The layouts are those that src/sys/ps3/loader/{self,pkg,psf}.lisp read, and [PSL1GHT] tools/fself, tools/sfo_pkg and
 tools/ps3py (MIT) for the fields no reader of ours looks at (docs/refs.md).
@@ -133,7 +133,7 @@ def sfo(title, title_id):
         'PS3_SYSTEM_VER': '01.8000', 'RESOLUTION': 63, 'SOUND_FORMAT': 279, 'TITLE': title, 'TITLE_ID': title_id,
         'VERSION': '01.00',
     }
-    room = {'TITLE': 128, 'TITLE_ID': 16}
+    room = {'CATEGORY': 4, 'TITLE': 128, 'TITLE_ID': 16}
     entries = keys = data = b''
     for k in sorted(values):
         v = values[k]

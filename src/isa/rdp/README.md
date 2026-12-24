@@ -22,6 +22,9 @@ Package `ISA.RDP` (uses `CL` and `CORE`). Pair name: `rdp`.
 | `raster.lisp` | the rasteriser: the edge walker (quarter rows, the chip's bit tests), coverage, attribute setup and correction, spans; triangles, fill and texture rectangles, fill and copy mode; the fill-mode triangle queue (LLE) |
 | `cmd.lisp` | `defisa rdp`, `defrdp` (an encoding plus the words the command takes), every command |
 | `exec.lisp` | `rdp-words`, `rdp-execute`, `rdp-run`, `rdp-process`, `rdp-sync-full`, `rdp-flush`; the tail (LLE) |
+| `rules.lisp` | the pixel's rules as an ISA (`defisa rdp-pixel`): one instruction a rule, its word the command that rules it; `rdp-pixel-program`, a primitive's words |
+| `loops.lisp` | those rules as loops over a line of pixels (`src/core/pixelloops.lisp`); the kit's build writes out what it defines (`XSPE_MACHINE_LOOPS`) |
+| `line.lisp` | a primitive's pixels drawn in such lines; in the kit alone, for the machine's one RDP (`src/sys/n64/rdplines.lisp`) |
 
 ## The command form
 
@@ -86,7 +89,7 @@ the machine sends their reads and writes to `rdp-span-read` and
 
 RDRAM's bytes have nine bits; the RDP uses the ninth bits of each 16-bit
 word (a 16-bit pixel's low coverage bits, a Z entry's low depth-range
-bits). They are stored in guest memory at `+rdp-hidden-base+` (2000_0000h) +
+bits). They are stored in guest memory at `+rdp-hidden-base+` (0500_0000h) +
 `addr >> 1`, one byte for each 16-bit word of RDRAM (bit 1 the word's
 first byte, bit 0 its second), 4 MiB for 8 MiB of RDRAM; the machine
 keeps them at the same place (`SYS.N64`'s `+hidden-base+`). The guest
@@ -116,6 +119,57 @@ What commercial games use is in both modes. These parts are LLE only
 The shade of a triangle without a shade block (every shade word reads as
 the command's first) is in both modes: it costs nothing.
 
+## The pixel as instructions (`rules.lisp`)
+
+What a pixel goes through is described a second time, as instructions of
+the ISA `rdp-pixel`, from which a GPU's graph and the processor's code are
+made (docs/plan.md, "Every machine's graphics as grv graphs, both ways").
+A kit draws a primitive's pixels with it in lines of 64 (`line.lisp`): each
+instruction goes over a whole line before the next one, as a loop that a
+compiler makes vectors of. `shade-pixel` is the judge, and draws what a line
+will not do: fewer than 6 pixels, a primitive whose images lie over each other
+or whose rows go on past the image's width, a state without a rule. The form:
+
+```lisp
+(defrdpixel unread unread (set-other-modes (imread "0"))
+    "without image read the coverage there counts as full"
+  (set-regs (mcvg 7)))
+```
+
+The word is the 64-bit command that set the state, with the stage's number
+in the place of its opcode (the top byte). Its fields are the command's
+own, by the names that `cmd.lisp` gives them, and those written with bits
+choose the instruction. `set-regs` makes all values before it writes one.
+
+| Command | Stages |
+|---|---|
+| Set Other Modes | `attributes`, `divide`, `single`, `entry0` to `entry3`, `filter`, `first-texel`, `second-filter` (both filters also `-yuv`), `noise`, `between`, `clamp`, `dither`, `first-alpha`, `alpha`, `unread`, `overflow`, `depth-test`, `alpha-test`, `covered`, `first-blend`, `pass`, `round`, `coverage` |
+| Set Combine | `combine`; `combine-first`, `combine-second`; `keyed`, `keyed-second` |
+| Set Tile | `shift`, `wrap`; for each of the four texels `stored` and `texel`, or with a palette `number` |
+| Set Tile Size | `origin` |
+| Set Color Image | `index`, `target`, `put-colour` |
+| Set Z Image | `stored-depth`, `put-depth` |
+| Set Prim Depth | `prim-depth` |
+
+In 2-cycle mode a program has the texel's stages twice, the second time
+with the next tile's commands.
+
+A register says the bits it holds, a signed one in two's complement. The
+memories are register files: `tmem`, and RDRAM as `rdram` (halfwords) and
+`hidden` (their two ninth bits); the colour image and the Z image are views
+of both, since a machine may put the two at one place. A place past
+`rdp-rdram-size` reads 0 and is not written.
+
+Described: 1-cycle and 2-cycle mode; every texel format, but of YUV only
+the one of 16 bits and that without a palette; palettes; point sampling,
+the three-tap filter, the colour convert unit; the chroma key; every
+colour image; the four Z modes; antialiasing and the blender, its divider
+a memory of its own (`divider`), as the perspective's table is
+(`reciprocal`). Copy mode into images of 8 and 16 bits, and fill
+mode, are short programs of their own. A state that is not described has
+a word that is no instruction: `rdp-pixel-step` counts it
+(`rdpx-refused`) and says the first.
+
 ## Not described: the gaps
 
 What the description does not do has a name, `+gap-...+` (state.lisp).
@@ -128,8 +182,7 @@ counts stay over `rdp-reset`.
 | `+gap-opcode+` | an opcode that is no command (01h-07h, 10h-23h, 31h) | refused: nothing |
 | `+gap-field+` | Set Scissor with its interlace field on | every row of the box is drawn |
 | `+gap-span+` | a span register read or written | refused: a read gives 0 |
-| `+gap-noise+` | a primitive that reads noise: the combiner's NOISE, RGB or alpha dither 2, the dithered alpha compare (also in copy mode) | a stand-in: [AETHER64]'s hash of the command number and the pixel |
-| `+gap-divide+` | a perspective primitive with texels | a stand-in: an exact division |
+| `+gap-noise+` | a primitive that reads noise: the combiner's NOISE, RGB or alpha dither 2, the dithered alpha compare (also in copy mode) | a stand-in: a formula of ours, of the command number and the pixel, in numbers below 2^24 (`noise-of`) |
 | `+gap-lod+` | other modes bits 48-50 (texture LOD, sharpen, detail), or the combiner's LOD fraction | the primitive's tile; the LOD fraction is 0 |
 | `+gap-image4+` | a colour image of 4-bit pixels | drawn as 16-bit pixels |
 | `+gap-copy32+` | copy mode into a 32-bit colour image | nothing is written |
@@ -137,10 +190,13 @@ counts stay over `rdp-reset`.
 
 The stand-ins are there because no source here describes the hardware:
 [N64BREW] "Reality Display Processor/Pipeline" names the copy pipeline's
-random threshold and the perspective divide but not how the chip makes
-them, and the test-ROM sources (snapper64, RDP-Timing-Tests) do not
-measure them. The chip's divider uses a reciprocal table
-*(unverified)*.
+random threshold but not how the chip makes it, and the test-ROM sources
+(snapper64, RDP-Timing-Tests) do not measure it. No source is known that
+does: [PARALLELRDP]'s noise is a formula of its author's choice too.
+
+The perspective divide is the chip's as [PARALLELRDP] has it (`over-w`): a
+table of reciprocals, a straight line between two of them, one product, and
+the result held to 16 bits. It is not measured on a console here.
 
 Timing (the DP's counters, how long a list takes) is the machine's, and
 is not described here.
@@ -155,6 +211,12 @@ derived by hand from [N64BREW] and against [AETHER64]'s tests/test_rdp.c
 `rdp_hle` and `lower_rdp_hle` do the same in a build with `:hle`.
 `gaps.lisp` (`rdp_gaps`, `lower_rdp_gaps`) meets each gap with its own
 list and checks its count and its one console line.
+`pixel.lisp` (`rdp_pixel`, `lower_rdp_pixel`) holds the instructions of
+`rules.lisp` against `shade-pixel` on random states of 64 pixels
+(tests/grv/judge.lisp; 400 of them evaluated, 100000 compiled), the two
+images' halfwords with their hidden bits compared; the compiled test then
+leaves out each instruction, which some pixel must show. States that are
+not described yet must be refused.
 `vd_rdp` sends the same lists through the Voodoo2 presenter
 (src/present/vdgfx.lisp, src/sys/n64/rdppair.lisp) into the reference Voodoo. It compares the result
 with the rasteriser, case by case (src/isa/voodoo/README.md, "The Voodoo2 fixed-function presenter").

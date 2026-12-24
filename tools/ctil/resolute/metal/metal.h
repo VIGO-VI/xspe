@@ -92,6 +92,11 @@ uint32_t CTIL_N(host_mtlp_image_memoryless)(uint32_t width, uint32_t height, uin
 uint32_t CTIL_N(host_mtlp_texture)(uint32_t width, uint32_t height, uint32_t depth, uint32_t layers, uint32_t levels,
 	uint32_t format, uint32_t flags);
 uint64_t CTIL_N(host_mtlp_image_handle)(uint32_t image);
+uint32_t CTIL_N(host_mtlp_image_gen)(uint32_t image);
+uint32_t CTIL_N(host_mtlp_image_format)(uint32_t image);
+uint32_t CTIL_N(host_mtlp_image_writable)(uint32_t image);
+uint32_t CTIL_N(host_mtlp_image_copy)(uint32_t src, uint32_t dst, uint32_t level, uint32_t layer, uint32_t width,
+	uint32_t height);
 void CTIL_N(host_mtlp_image_free)(uint32_t image);
 void CTIL_N(host_mtlp_texture_copy)(uint32_t image, uint32_t level, uint32_t layer, uint32_t width, uint32_t height,
 	uint32_t depth, uint32_t row_bytes, uint32_t offset);
@@ -112,6 +117,11 @@ void CTIL_N(host_mtlp_put32)(uint32_t offset, uint32_t value);
 uint32_t CTIL_N(host_mtlp_get)(uint32_t offset, uint32_t bytes);
 void CTIL_N(host_mtlp_put_constants)(uint32_t offset, const uint32_t *words, uint32_t bytes);
 void CTIL_N(host_mtlp_put_guest)(uint32_t offset, uint32_t ea, uint32_t bytes, uint32_t swap);
+uint32_t CTIL_N(host_mtlp_put_indices)(uint32_t offset, uint32_t ea, uint32_t count, uint32_t wide, uint32_t restart,
+	uint32_t restart_index);
+int32_t CTIL_N(host_mtlp_put_quad_indices)(uint32_t offset, uint32_t quad_count, uint32_t first);
+void CTIL_N(host_mtlp_put_guest_strided)(uint32_t offset, uint32_t ea, uint32_t count, uint32_t stride, uint32_t bytes,
+	uint32_t step, uint32_t swap);
 void CTIL_N(host_mtlp_get_guest_rect)(uint32_t ea, uint32_t offset, uint32_t row_bytes, uint32_t height,
 	uint32_t dst_pitch, uint32_t swap);
 uint64_t CTIL_N(host_mtlp_library_function)(uint64_t lib, const char *name);
@@ -128,14 +138,15 @@ void CTIL_N(host_mtlp_say)(const char *s);
 void CTIL_N(host_mtlp_release)(uint64_t handle);
 uint32_t CTIL_N(host_mtlp_host_mem_import_align)(void);
 
-/* the compute rasteriser: a pipeline, an MTL4 argument table, a dispatch and a texture readback */
-uint64_t CTIL_N(host_mtlp_compute_pipeline)(uint64_t library, const char *name);
+/* compute: a pipeline, an MTL4 argument table, a dispatch and a texture readback */
+uint64_t CTIL_N(host_mtlp_compute_pipeline)(uint64_t library, const char *name, uint32_t threads);
 uint64_t CTIL_N(host_mtlp_argument_table)(uint32_t buffers, uint32_t textures, uint32_t samplers);
 void CTIL_N(host_mtlp_compute_begin)(uint64_t pipeline, uint64_t table);
 void CTIL_N(host_mtlp_compute_texture)(uint64_t table, uint32_t slot, uint64_t texture);
 void CTIL_N(host_mtlp_compute_sampler)(uint64_t table, uint32_t slot, uint64_t sampler);
 void CTIL_N(host_mtlp_compute_address)(uint64_t table, uint32_t slot, uint64_t address);
-void CTIL_N(host_mtlp_compute_dispatch)(uint32_t gx, uint32_t gy, uint32_t gz);
+void CTIL_N(host_mtlp_compute_dispatch)(uint32_t gx, uint32_t gy, uint32_t gz, uint32_t tx, uint32_t ty,
+	uint32_t tz);
 void CTIL_N(host_mtlp_compute_end)(void);
 int32_t CTIL_N(host_mtlp_read_texture)(uint32_t image, uint32_t x, uint32_t y, uint32_t w, uint32_t h,
 	uint32_t offset, uint32_t texel_bytes);

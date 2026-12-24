@@ -9,12 +9,18 @@
 /* what the console has now, at port PORT */
 static uint32_t status, system_info, capability = 0x1F, port = 0;
 static uint16_t code[64];
-static int32_t len, got_setting = -1, inits;
+static int32_t len, got_setting = -1, inits, ends;
 
 static int32_t cellPadInit(uint32_t max)
 {
 	inits++;
 	return max == 7 ? 0 : (int32_t)0x80121102;
+}
+
+static int32_t cellPadEnd(void)
+{
+	ends++;
+	return 0;
 }
 
 static int32_t cellPadGetInfo2(uint32_t info)
@@ -46,6 +52,10 @@ static int32_t cellPadSetPortSetting(uint32_t k, uint32_t setting)
 }
 
 #include "../../tools/ctil/resolute/lv2/padlv2.c"
+
+#ifdef CTIL_HAVE_HOST_VAR_STOP_SIGNAL
+int32_t CTIL_N(stop_in_lisp)(void); /* padshost.lisp */
+#endif
 
 static void say_pad(int32_t n, uint32_t digital, uint32_t rx, uint32_t ry, uint32_t lx, uint32_t ly)
 {
@@ -139,5 +149,35 @@ void CTIL_N(main)(void)
 	s = CTIL_N(host_hid_sample)(7);
 	CHECK(s == 0, s);
 	CHECK(inits == 1, inits);
+	/* L3 and R3 held for a second: in a program that no menu started, nothing; in one that a menu did, the end of the
+	 * run, and not before the second is over, nor when one of them was let go in between */
+	say_pad(8, CTIL_HID_L3 | CTIL_HID_R3, 0x80, 0x80, 0x80, 0x80);
+	(void)CTIL_N(host_hid_sample)(2);
+	CTIL_N(host_sleep_usec)(1100000);
+	(void)CTIL_N(host_hid_sample)(2);
+	CHECK(lv2_stop == 0, lv2_stop);
+	lv2_second = 1;
+	(void)CTIL_N(host_hid_sample)(2);
+	CTIL_N(host_sleep_usec)(600000);
+	say_pad(8, CTIL_HID_L3, 0x80, 0x80, 0x80, 0x80);
+	(void)CTIL_N(host_hid_sample)(2);
+	say_pad(8, CTIL_HID_L3 | CTIL_HID_R3, 0x80, 0x80, 0x80, 0x80);
+	(void)CTIL_N(host_hid_sample)(2);
+	CTIL_N(host_sleep_usec)(600000);
+	(void)CTIL_N(host_hid_sample)(2);
+	CHECK(lv2_stop == 0, lv2_stop);
+	CTIL_N(host_sleep_usec)(600000);
+	(void)CTIL_N(host_hid_sample)(2);
+	CHECK(lv2_stop == LV2_STOP_PADS, lv2_stop);
+	CHECK(CTIL_N(host_stop_requested)() == LV2_STOP_PADS, lv2_stop);
+#ifdef CTIL_HAVE_HOST_VAR_STOP_SIGNAL
+	CHECK(CTIL_N(stop_in_lisp)() == LV2_STOP_PADS, CTIL_N(stop_in_lisp)());
+#endif
+	/* closed for another program, and that one did not start: nothing is held, and the next look asks for them again */
+	close_pads();
+	CHECK(ends == 1, ends);
+	s = CTIL_N(host_hid_sample)(2);
+	CHECK(inits == 2, inits);
+	CHECK(s == 0 || s == THERE, s);
 	check_end("pads");
 }

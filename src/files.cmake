@@ -21,7 +21,7 @@ set(XSPE_HOST ${xspe_default_cpu_host} CACHE STRING "the CPU host ISA: src/isa/<
 # the CPU hosts: the ISAs with a cpuhost.cmake, their facts (cmake/hostdefault.cmake)
 xspe_cpu_hosts(xspe_cpu_hosts)
 set_property(CACHE XSPE_HOST PROPERTY STRINGS ${xspe_cpu_hosts})
-set(XSPE_GPU auto CACHE STRING "the GPU host: auto (raw GPUs first on native builds, widest API on non-native/CI, falling back to sw), vk (Vulkan + SPIR-V), mtl (Metal 4 + AIR), vk-cuda (Vulkan + SPIR-V + CUDA), cuda (CUDA standalone, emulated ROPs), vk-cuda-rop (Vulkan + CUDA only, emulated ROPs), vk-rocm (Vulkan + SPIR-V + ROCm: RDNA code objects for compute, Vulkan's ROPs), rocm (ROCm standalone, emulated ROPs), d3dkmt_nv (Windows NVIDIA WDDM D3DKMT + nvlddmkm.sys), nvrm (Linux NVIDIA RM /dev/nvidia*, raw compute + clears), voodoo (a 3dfx Voodoo), sgx (the Vita's SGX: SceGxm and USSE), pica (the 3DS's PICA200), dx12 (Direct3D 12 + DXIL), i915 (an Intel GPU through the freebsd-drm host: src/isa/i915/drm.lisp), amdgpu (an AMD GPU through Linux's amdgpu driver, no Mesa, libdrm or ROCm: src/isa/rdna/kmd.lisp), sw (the CPU: the software rasterizer, src/present/swraster.lisp), dx8 (Direct3D 8 on Windows: its fixed-function calls planned, src/hostisa/d3d8), adreno or agx")
+set(XSPE_GPU auto CACHE STRING "the GPU host: auto (raw GPUs first on native builds, widest API on non-native/CI, falling back to sw), vk (Vulkan + SPIR-V), mtl (Metal 4 + AIR), vk-cuda (Vulkan + SPIR-V + CUDA), cuda (CUDA standalone, emulated ROPs), vk-cuda-rop (Vulkan + CUDA only, emulated ROPs), vk-rocm (Vulkan + SPIR-V + ROCm: RDNA code objects for compute, Vulkan's ROPs), rocm (ROCm standalone, emulated ROPs), d3dkmt_nv (Windows NVIDIA WDDM D3DKMT + nvlddmkm.sys), nvrm (Linux NVIDIA RM /dev/nvidia*: raw compute, the pictures drawn by the CPU's software rasterizer), voodoo (a 3dfx Voodoo), sgx (the Vita's SGX: SceGxm and USSE), pica (the 3DS's PICA200), dx12 (Direct3D 12 + DXIL), i915 (an Intel GPU through the freebsd-drm host: src/isa/i915/drm.lisp), amdgpu (an AMD GPU through Linux's amdgpu driver, no Mesa, libdrm or ROCm: src/isa/rdna/kmd.lisp), sw (the CPU: the software rasterizer, src/present/swraster.lisp), dx8 (Direct3D 8 on Windows: its fixed-function calls planned, src/hostisa/d3d8), adreno or agx")
 set_property(CACHE XSPE_GPU PROPERTY STRINGS auto vk mtl vk-cuda cuda vk-cuda-rop vk-rocm rocm d3dkmt_nv nvrm voodoo sgx pica dx12 i915 amdgpu sw dx8 adreno agx)
 if(XSPE_GPU STREQUAL "auto")
     # fallback resolution when src/files.cmake is included standalone without cmake/gpuslots.cmake
@@ -137,6 +137,8 @@ include(${CMAKE_CURRENT_LIST_DIR}/isa/i915/model.cmake)
 #   XSPE_GPU_HAS_VK     Vulkan presenter + isa.vk pairs are loaded
 #   XSPE_GPU_HAS_DX12   Direct3D 12 presenter + DXIL pairs are loaded
 #   XSPE_GPU_HAS_RASTER host provides the PRESENT-RASTER-* SX compute rasterizer surface (PS1, PS2)
+#   XSPE_GPU_DRAWS_GRV  the GPU draws a machine's triangles, its fragment programs compiled from grv graphs (am3d.lisp,
+#                       a8raster.lisp, the i915's of generation 9)
 if("vk" IN_LIST XSPE_GPU_ISAS)
     set(XSPE_GPU_HAS_VK ON)
 else()
@@ -152,6 +154,11 @@ if(XSPE_GPU MATCHES "^(vk|vk-cuda|cuda|vk-cuda-rop|vk-rocm|rocm|amdgpu|sw|adreno
     set(XSPE_GPU_HAS_RASTER ON)
 else()
     set(XSPE_GPU_HAS_RASTER OFF)
+endif()
+if(XSPE_GPU MATCHES "^(amdgpu|adreno)$" OR (XSPE_GPU STREQUAL "i915" AND XSPE_I915_GEN EQUAL 90))
+    set(XSPE_GPU_DRAWS_GRV ON)
+else()
+    set(XSPE_GPU_DRAWS_GRV OFF)
 endif()
 # ROCm's prefix: a kit with the ROCm host (vk-rocm, rocm) compiles the hsa resolute against its headers
 # (cmake/kit.cmake); the ROCm host's GPU tests run with its runtime (tests/isa/rdna/tests.cmake)
@@ -169,7 +176,9 @@ set(XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/core/decflt.lisp
     ${CMAKE_CURRENT_LIST_DIR}/core/fwide.lisp
     ${CMAKE_CURRENT_LIST_DIR}/core/vec.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/core/dag.lisp)
+    ${CMAKE_CURRENT_LIST_DIR}/core/dag.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/core/flagbits.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/core/lanebits.lisp)
 include(${CMAKE_CURRENT_LIST_DIR}/core/crypto/files.cmake)
 list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/core/undef.lisp
@@ -241,11 +250,21 @@ set(XSPE_CORE_GRV
     ${CMAKE_CURRENT_LIST_DIR}/core/grv.lisp
     ${CMAKE_CURRENT_LIST_DIR}/core/grvexp.lisp
     ${CMAKE_CURRENT_LIST_DIR}/core/grvpass.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/core/grvssa.lisp
     ${CMAKE_CURRENT_LIST_DIR}/core/grvpeep.lisp
     ${CMAKE_CURRENT_LIST_DIR}/core/grvcover.lisp
     ${CMAKE_CURRENT_LIST_DIR}/core/grvalloc.lisp)
 # the work of a grv program in the cost models' kinds: build time only, loaded after XSPE_CORE_GRV by what prices one
 set(XSPE_CORE_GRVWORK ${CMAKE_CURRENT_LIST_DIR}/core/grvwork.lisp)
+# a machine's pixel as instructions -> its graph (core/grvpixel.lisp, all of it a kit has), and what makes the graph's
+# function once for a build: the pass over a rule's body, the search's cover, and the script that writes the function
+set(XSPE_CORE_GRVPIXEL ${CMAKE_CURRENT_LIST_DIR}/core/grvpixel.lisp)
+set(XSPE_PIXEL_SEARCH
+    ${CMAKE_CURRENT_LIST_DIR}/core/bodysteps.lisp ${CMAKE_CURRENT_LIST_DIR}/core/bodyplan.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/core/bodycut.lisp ${CMAKE_CURRENT_LIST_DIR}/core/pixelcuts.lisp ${XSPE_CORE_GRVPIXEL}
+    ${CMAKE_CURRENT_LIST_DIR}/isel/grvop.lisp ${PROJECT_SOURCE_DIR}/cmake/pixelnodes.lisp)
+# the same instructions as loops over a line of pixels, the processor's code: what makes them, after XSPE_PIXEL_SEARCH
+set(XSPE_PIXEL_LOOPS ${CMAKE_CURRENT_LIST_DIR}/core/pixelloops.lisp)
 
 # the machine: XSPE_GUESTS (its guest ISAs, src/isa/<isa>),
 # XSPE_MACHINE_AREAS (its system, src/sys/<machine>/...), of which
@@ -270,6 +289,19 @@ set(XSPE_MACHINE_BASE)
 set(XSPE_MACHINE_OS)
 set(XSPE_MACHINE_GPUS)
 set(XSPE_MACHINE_MEM_PARTS)
+# the machine's pictures that a graphics chip makes from its rules (src/present/pixelpicture.lisp): <isa>:<instruction
+# set> of each (the ISA is one of XSPE_GUESTS), whose nodes' function core::<isa>-<set>-nodes the kit's build writes
+# (cmake/kit.cmake)
+set(XSPE_MACHINE_PIXELS)
+# the pixels that the machine's processor draws in lines: <isa>:<name>:<file>, the file, from the source's root, with the
+# (DEFINE-PIXEL-LOOPS isa.<isa>::<name> ...) form (src/core/pixelloops.lisp), whose code the kit's build writes (cmake/kit.cmake)
+set(XSPE_MACHINE_LOOPS)
+# why a build for a host has the machine's recompiler only when it asks for it, one reason for a host (cmake/switch.cmake)
+foreach(h ${xspe_cpu_hosts})
+    unset(XSPE_MACHINE_REC_ON_REQUEST_${h})
+endforeach()
+# and why a mode of the machine has none at all
+unset(XSPE_MACHINE_NO_REC_WHY)
 # a family's models of the build (cmake/models.cmake): a machine's machine.cmake sets its list's default, and
 # every ISA's files.cmake reads it
 include(${PROJECT_SOURCE_DIR}/cmake/models.cmake)
@@ -382,9 +414,6 @@ list(REMOVE_DUPLICATES xspe_areas)
 if(XSPE_GPU STREQUAL "d3dkmt_nv")
     list(APPEND XSPE_LISP ${XSPE_HOSTISA_D3DKMT_NV})
 endif()
-if(XSPE_GPU STREQUAL "nvrm")
-    list(APPEND XSPE_LISP ${XSPE_HOSTISA_NVRM})
-endif()
 if(XSPE_GPU STREQUAL "dx8")
     list(APPEND XSPE_LISP ${XSPE_HOSTISA_D3D8} ${XSPE_HOSTISA_D3D8_HOST})
 endif()
@@ -413,7 +442,7 @@ if(XSPE_DEVICES)
     endforeach()
 endif()
 # XSPE_MACHINE_BASE: areas a machine shares with others of its family, loaded
-# before the machine's own (src/os/orbis for the PS4 and the PS5)
+# before the machine's own and before its OS layer, which may use them (src/dev/video/fbpicture: iOS)
 # (on the Voodoo the presenter comes after isel: it plans with src/isel/vd.lisp's combine match,
 # and no pair of isel uses it; on the SGX it covers its programs with src/isel/usse.lisp;
 # on the PICA200 the presenter's vertex program is covered by src/isel/pica.lisp; on Direct3D 8 it plans
@@ -436,7 +465,7 @@ foreach(os_layer ${XSPE_MACHINE_OS})
     xspe_os_dir(_xspe_os_checked ${os_layer})
     list(APPEND xspe_machine_os_areas os/${os_layer})
 endforeach()
-list(APPEND xspe_areas ${xspe_present_isel} ${xspe_machine_os_areas} ${XSPE_MACHINE_BASE} ${xspe_device_shared} sys/${XSPE_MACHINE_PATH} ${xspe_machine_areas} rec run)
+list(APPEND xspe_areas ${xspe_present_isel} ${XSPE_MACHINE_BASE} ${xspe_machine_os_areas} ${xspe_device_shared} sys/${XSPE_MACHINE_PATH} ${xspe_machine_areas} rec run)
 foreach(area ${xspe_areas})
     get_filename_component(name ${area} NAME)
     string(TOUPPER ${name} AREA)
@@ -468,6 +497,12 @@ foreach(area ${xspe_areas})
             string(TOUPPER ${parent}_${name} AREA)
         endif()
         set(XSPE_${AREA} ${added})
+    endif()
+    # the nvrm back end after the first area, lib: the tables of its 3D class (src/dev/gpu/nvgpu/hostcls.cmake) need
+    # LIB's package, and XSPE_LIB, what the area added, must have it too
+    if(area STREQUAL "lib" AND XSPE_GPU STREQUAL "nvrm")
+        list(APPEND XSPE_LISP ${XSPE_HOSTISA_NVRM})
+        list(REMOVE_DUPLICATES XSPE_LISP)
     endif()
 endforeach()
 

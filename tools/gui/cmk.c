@@ -293,7 +293,7 @@ struct Cmk {
 	CmkSay say;
 	void *user;
 	Scope *top, *cur;
-	Map cache, props, guards, srcopts;
+	Map cache, props, guards, srcopts, srcdeps;
 	Map regex; /* pattern -> index in rx */
 	Rx **rx;
 	size_t nrx;
@@ -1628,7 +1628,7 @@ int sha512_file(const char *path, char hex[129])
 	return 0;
 }
 
-/* ---- SHA-256, for file(SHA256) (FIPS 180-4, [FIPS180]) ---- */
+/* ---- SHA-256, for file(SHA256) and string(SHA256) (FIPS 180-4, [FIPS180]) ---- */
 
 static const uint32_t K256[64] = {
 	0x428a2f98u, 0x71374491u, 0xb5c0fbcfu, 0xe9b5dba5u, 0x3956c25bu, 0x59f111f1u, 0x923f82a4u, 0xab1c5ed5u,
@@ -1662,24 +1662,14 @@ static void sha256_block(uint32_t h[8], const unsigned char *p)
 	h[0] += a, h[1] += b, h[2] += c, h[3] += d, h[4] += e, h[5] += f, h[6] += g, h[7] += k;
 }
 
-int sha256_file(const char *path, char hex[65])
+static const uint32_t sha256_start[8] = {0x6a09e667u, 0xbb67ae85u, 0x3c6ef372u, 0xa54ff53au,
+					 0x510e527fu, 0x9b05688cu, 0x1f83d9abu, 0x5be0cd19u};
+
+/* the last N bytes (below 64) of a text of TOTAL, and the digest as HEX */
+static void sha256_end(uint32_t h[8], const unsigned char *last, size_t n, uint64_t total, char hex[65])
 {
-	FILE *f = fopen(path, "rb");
-	if (!f)
-		return -1;
-	uint32_t h[8] = {0x6a09e667u, 0xbb67ae85u, 0x3c6ef372u, 0xa54ff53au,
-			 0x510e527fu, 0x9b05688cu, 0x1f83d9abu, 0x5be0cd19u};
-	unsigned char blk[64];
-	uint64_t total = 0;
-	size_t n;
-	while ((n = fread(blk, 1, 64, f)) == 64) {
-		sha256_block(h, blk);
-		total += 64;
-	}
-	fclose(f);
-	total += n;
 	unsigned char tail[128] = {0};
-	memcpy(tail, blk, n);
+	memcpy(tail, last, n);
 	tail[n] = 0x80;
 	size_t len = n + 1 + 8 <= 64 ? 64 : 128;
 	uint64_t bits = total * 8;
@@ -1690,6 +1680,35 @@ int sha256_file(const char *path, char hex[65])
 		sha256_block(h, tail + 64);
 	for (int i = 0; i < 8; i++)
 		snprintf(hex + 8 * i, 9, "%08x", (unsigned)h[i]);
+}
+
+static void sha256_text(const char *s, char hex[65])
+{
+	uint32_t h[8];
+	size_t n = strlen(s), at = 0;
+	memcpy(h, sha256_start, sizeof h);
+	for (; n - at >= 64; at += 64)
+		sha256_block(h, (const unsigned char *)s + at);
+	sha256_end(h, (const unsigned char *)s + at, n - at, n, hex);
+}
+
+int sha256_file(const char *path, char hex[65])
+{
+	FILE *f = fopen(path, "rb");
+	if (!f)
+		return -1;
+	uint32_t h[8];
+	memcpy(h, sha256_start, sizeof h);
+	unsigned char blk[64];
+	uint64_t total = 0;
+	size_t n;
+	while ((n = fread(blk, 1, 64, f)) == 64) {
+		sha256_block(h, blk);
+		total += 64;
+	}
+	fclose(f);
+	total += n;
+	sha256_end(h, blk, n, total, hex);
 	return 0;
 }
 
@@ -2193,6 +2212,13 @@ static int cm_string(Cmk *m, Strs *a)
 		setvar(m, a->v[3], buf_str(&b));
 		free(b.p);
 		free(in);
+	} else if (!strcmp(op, "SHA256")) {
+		/* string(SHA256 <var> <text>) */
+		if (need(m, a, 3))
+			return ST_FATAL;
+		char hex[65];
+		sha256_text(a->v[2], hex);
+		setvar(m, a->v[1], hex);
 	} else if (!strcmp(op, "RANDOM")) {
 		long len = 5;
 		const char *alpha = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
@@ -3301,6 +3327,26 @@ static int cm_get_cmake_property(Cmk *m, Strs *a)
 	return ST_OK;
 }
 
+/* get_directory_property(<var> <property>), of the folder that is read: the options and definitions that its
+   add_compile_options and add_compile_definitions gave (cm_dir_list), as the build takes them */
+static int cm_get_directory_property(Cmk *m, Strs *a)
+{
+	if (need(m, a, 2))
+		return ST_FATAL;
+	const char *prop = a->v[a->n - 1], *var;
+	if (a->n > 2)
+		return fail(m, "get_directory_property(%s %s) is not read here: only <var> <property>", a->v[0], a->v[1]);
+	if (!strcmp(prop, "COMPILE_OPTIONS"))
+		var = "__gui_compile_options";
+	else if (!strcmp(prop, "COMPILE_DEFINITIONS"))
+		var = "__gui_compile_definitions";
+	else
+		return fail(m, "get_directory_property(%s) is not read here", prop);
+	const char *v = lookup(m, var);
+	setvar(m, a->v[0], v ? v : "");
+	return ST_OK;
+}
+
 static int cm_property(Cmk *m, Strs *a, int get)
 {
 	if (get) {
@@ -3353,8 +3399,57 @@ static int cm_property(Cmk *m, Strs *a, int get)
 			}
 		strs_free(&ts);
 	}
-	/* CACHE: the menu of a cache entry (STRINGS), kept for the Config panel; SOURCE, DIRECTORY: nothing the build
-	   needs */
+	/* SOURCE: the files that an object waits for (OBJECT_DEPENDS), a header that a rule makes among them, and its
+	   COMPILE_DEFINITIONS */
+	if (!strcmp(a->v[0], "SOURCE")) {
+		size_t i = 1;
+		int append = 0;
+		Strs fs = {0};
+		while (i < a->n && strcmp(a->v[i], "PROPERTY")) {
+			if (!strcmp(a->v[i], "APPEND"))
+				append = 1;
+			else if (!strcmp(a->v[i], "DIRECTORY") || !strcmp(a->v[i], "TARGET_DIRECTORY"))
+				i++;
+			else {
+				char *p = path_join(cur_src(m), a->v[i]);
+				strs_push(&fs, p);
+				free(p);
+			}
+			i++;
+		}
+		if (i + 1 < a->n && !strcmp(a->v[i + 1], "OBJECT_DEPENDS"))
+			for (size_t k = 0; k < fs.n; k++) {
+				Strs v = {0};
+				if (append)
+					list_split(cmk_source_depends(m, fs.v[k]), &v);
+				for (size_t j = i + 2; j < a->n; j++)
+					strs_push(&v, a->v[j]);
+				char *s = list_join(&v, ";");
+				map_put(&m->srcdeps, fs.v[k], s);
+				free(s);
+				strs_free(&v);
+			}
+		else if (i + 1 < a->n && !strcmp(a->v[i + 1], "COMPILE_DEFINITIONS"))
+			/* as options of that source; more of them come behind those that it has */
+			for (size_t k = 0; k < fs.n; k++) {
+				Strs v = {0};
+				list_split(cmk_source_opts(m, fs.v[k]), &v);
+				for (size_t j = i + 2; j < a->n; j++) {
+					Buf b = {0};
+					buf_puts(&b, "-D");
+					buf_puts(&b, a->v[j]);
+					char *d = buf_take(&b);
+					strs_push(&v, d);
+					free(d);
+				}
+				char *s = list_join(&v, ";");
+				map_put(&m->srcopts, fs.v[k], s);
+				free(s);
+				strs_free(&v);
+			}
+		strs_free(&fs);
+	}
+	/* CACHE: the menu of a cache entry (STRINGS), kept for the Config panel; DIRECTORY: nothing the build needs */
 	if (!strcmp(a->v[0], "CACHE")) {
 		size_t i = 1;
 		Strs names = {0};
@@ -3749,6 +3844,12 @@ const char *cmk_source_opts(Cmk *m, const char *path)
 	return e ? e->v : NULL;
 }
 
+const char *cmk_source_depends(Cmk *m, const char *path)
+{
+	Ent *e = map_find(&m->srcdeps, path);
+	return e ? e->v : NULL;
+}
+
 static Target *new_target(Cmk *m, const char *name, int kind)
 {
 	Target *t = xmalloc(sizeof *t);
@@ -3878,6 +3979,9 @@ static int cm_set_source_files_properties(Cmk *m, Strs *a)
 		if (!strcmp(a->v[i], "COMPILE_OPTIONS") || !strcmp(a->v[i], "COMPILE_FLAGS"))
 			for (size_t k = 0; k < fs.n; k++)
 				map_put(&m->srcopts, fs.v[k], a->v[i + 1]);
+		else if (!strcmp(a->v[i], "OBJECT_DEPENDS"))
+			for (size_t k = 0; k < fs.n; k++)
+				map_put(&m->srcdeps, fs.v[k], a->v[i + 1]);
 	strs_free(&fs);
 	return ST_OK;
 }
@@ -4197,6 +4301,7 @@ static const struct {
 	{"mark_as_advanced", cm_mark_as_advanced},
 	{"set_directory_properties", cm_nothing},
 	{"get_cmake_property", cm_get_cmake_property},
+	{"get_directory_property", cm_get_directory_property},
 	{"cmake_host_system_information", cm_host_info},
 };
 
@@ -4520,6 +4625,7 @@ void cmk_free(Cmk *m)
 	free(m->opts);
 	map_free(&m->guards);
 	map_free(&m->srcopts);
+	map_free(&m->srcdeps);
 	map_free(&m->regex);
 	for (size_t i = 0; i < m->nrx; i++) {
 		rx_free(m->rx[i]);

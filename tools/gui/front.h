@@ -186,6 +186,7 @@ typedef struct Fe {
 	int pick_add;         /* the folder that the dialog gives is added to them (else it replaces them) */
 	Game *gv;
 	int ng, gsel, saveconf;
+	int conf_bad; /* the settings could not be written the last time */
 	char msg[1024];
 
 	/* the configuration: NAME=VALUE lines: games, gpu.<machine>, opt.<machine>.<mode>.<option> */
@@ -289,6 +290,12 @@ int fe_gdir_add(Fe *a, const char *dir);
 void fe_gdir_remove(Fe *a, int i);
 void fe_gdir_move(Fe *a, int i, int d);
 const char *fe_conf_get(const Fe *a, const char *key);
+/* the mark KEY, commit.<machine>.<mode>.hdX: none, good for the file that this disk has now, or worth nothing: the disk
+   has another image, or another file is under the image's name, or the mark says no file (of an older menu) */
+enum { FE_MARK_NONE, FE_MARK_GOOD, FE_MARK_OTHER, FE_MARK_REPLACED, FE_MARK_OLD };
+int fe_commit_marked(const Fe *a, const char *key);
+/* the value of a mark for the file IMAGE as it is now into OUT -> 1, or 0: it is not there */
+int fe_commit_mark(const char *image, char *out, size_t size);
 /* the name of the options in the configuration (opt.NAME.<mode>.<option>, commit.NAME...): the user's own
    machine shown now (owner, "BASE~N"), else the machine's */
 const char *fe_owner(const Fe *a);
@@ -296,7 +303,12 @@ const char *fe_owner(const Fe *a);
    (M its base) -> N; or taken out with its choices */
 int fe_mine_save(Fe *a, int m, const char *title);
 void fe_mine_remove(Fe *a, int n);
-void fe_conf_put(Fe *a, const char *key, const char *value);
+/* KEY set to VALUE (NULL or "": taken out), and the file written -> 1, or 0: it could not be, which is said */
+int fe_conf_put(Fe *a, const char *key, const char *value);
+/* the value of FROM under the name TO, FROM taken out: one save, so that no file has both */
+void fe_conf_move(Fe *a, const char *from, const char *to);
+/* the disks of PRE, "opt.<machine>.<mode>.", with one image each: a --hdX beside a --hdX-rw is taken out, and said */
+void fe_disk_one(Fe *a, const char *pre);
 void fe_build_start(Fe *a);
 void fe_build_stop(Fe *a);
 /* a run of KIT with the game G (-1: none, the machine boots its own disks), the options of the configuration, and

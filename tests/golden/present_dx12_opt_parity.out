@@ -25,6 +25,8 @@ ok dx12 cbuf draw 2 zero upload growth
 ok dx12 cbuf draw 2 zero copies
 ok dx12 cbuf draw 2 continuation hits = 3
 ok dx12 cbuf draw 2 root binds skipped = 3
+ok dx12 cbufcache cap = 512
+ok dx12 cbuf out-of-bounds invalidated = 0
 ok dx12 cbuf surgical invalidated = 1
 ok dx12 cbuf vs bind draw 3
 ok dx12 cbuf draw 3 copied only invalidated bank (1)
@@ -57,9 +59,86 @@ ok dx12 progs find flip-y=0 handle
 ok dx12 progs find flip-y=1 handle
 ok dx12 null-pso present-pipeline returns 0
 ok dx12 null-pso skips draw-call
+ok dx12 failed-pso recorded
+ok dx12 failed-pso retry skips create
+ok dx12 failed-pso create called once
+ok dx12 failed-pso drop-shader invalidates
+ok dx12 failed-pso clear invalidates
 ok dx12 null-pso never calls SetPipelineState
 ok dx12 null-pso never calls DrawInstanced
 ok dx12 null-pso increments skipped counter
 ok dx12 null-pso does not increment draws
+ok dx12 >64 srv ring evicted 32
+ok dx12 >64 srv ring reused 31 numeric ids
+ok dx12 >64 srv ring produced 96 distinct gen keys
+ok dx12 invalidate-targets freed image under lock
+ok dx12 invalidate-targets balanced lock depth
+ok dx12 texcache-sync-gen mixes job-gen
+ok topo expand ok
+ok dx12 expand quad-list first
+ok dx12 expand quad-list -> triangle-list
+ok topo expand ok
+ok dx12 expand quad-list last
+ok topo expand ok
+ok dx12 expand quad-strip first
+ok topo expand ok
+ok dx12 expand quad-strip last
+ok topo expand ok
+ok dx12 expand triangle-fan
+ok topo expand ok
+ok dx12 expand line-loop
+ok dx12 expand line-loop -> line-list
+ok topo expand ok
+ok dx12 expand line-loop restart
+ok dx12 expand line-loop restart count = 24
+ok topo expand ok
+ok dx12 expand tri-strip restart
+ok dx12 expand tri-strip restart clears restart
+ok dx12 expand tri-strip restart count = 24
+ok topo expand ok
+ok dx12 expand degenerate quad empty
+ok dx12 expand degenerate quad count = 0
+ok dx12 draw after flush + reopen returns 1
+ok dx12 draw after flush + reopen bumps uploads
+ok dx12 target-free resync starts recording
+ok dx12 target-free keeps pr-cmd when recording=1
+ok dx12 target-free clears pr-cmd when recording=0
+ok origin-bottom=0 vh=+720 flip-p
+ok origin-bottom=0 vh=-720 flip-p
+ok origin-bottom=1 vh=+720 flip-p
+ok origin-bottom=1 vh=-720 flip-p
+ok origin-bottom=1 full norm y=0
+ok origin-bottom=1 full norm h=720
+ok origin-bottom=1 bottom norm y=520
+ok origin-bottom=1 bottom norm h=200
+ok origin-bottom=1 double-flip norm y=0
+ok origin-bottom=1 double-flip norm h=720
+ok origin-bottom=1 scissor partial
+ok origin-bottom=1 scissor sentinel
+ok origin-bottom=1 scissor oob clamp
+ok found align-4 native dx12 vertex format
+ok dx12 stage-inputs pads stride 6
+ok dx12 unaligned stride 6 padded to 8
+ok dx12 pass-targets dup F+0 succeeds
+ok dx12 pass-targets dup F+0 keeps slot 0
+ok dx12 pass-targets dup F+0 drops slot 1 fmt
+ok dx12 pass-targets dup F+0 drops slot 1 view
+ok dx12 pass-targets dup 0+F succeeds
+ok dx12 pass-targets dup 0+F returns bound img
+ok dx12 pass-targets dup 0+F drops slot 0 fmt
+ok dx12 pass-targets dup 0+F keeps slot 1 view
+ok dx12 pass-targets dup 3+C succeeds
+ok dx12 pass-targets dup 3+C keeps slot 0
+ok dx12 pass-targets dup 3+C keeps slot 0 view
+ok dx12 pass-targets dup 3+C keeps slot 1 view
+ok dx12 pipeline key separates depth-negative-one 0 vs 1
+ok depth-negative-one z=-1.0 w=1.0 -> 0.0
+ok depth-negative-one z=-0.5 w=1.0 -> 0.25
+ok depth-negative-one z=0.0 w=1.0 -> 0.5
+ok depth-negative-one z=1.0 w=1.0 -> 1.0
+ok depth-negative-one z=-2.0 w=2.0 -> 0.0
+ok depth-negative-one z=-1.0 w=2.0 -> 0.25
+ok depth-negative-one z=0.0 w=2.0 -> 0.5
+ok depth-negative-one z=2.0 w=2.0 -> 1.0
 PASS: dx12_opt_parity
 [exit 0]

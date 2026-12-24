@@ -1,0 +1,5 @@
+cs-store: 15 instructions, 2797 bytes, in 0 out 0, 0 buffers 0 images 1 stored images
+cs-lds: 19 instructions, 3085 bytes, in 0 out 0, 1 buffers 0 images 1 stored images
+vs: 14 instructions, 2749 bytes, in 80000000 out 3, 0 buffers 0 images 0 stored images
+vs-rect: 14 instructions, 4589 bytes, in 80000000 out 3, 0 buffers 0 images 0 stored images
+ps: 8 instructions, 2669 bytes, in 1 out 1, 0 buffers 1 images 0 stored images

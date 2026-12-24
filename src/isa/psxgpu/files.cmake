@@ -8,4 +8,6 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/defgpu.lisp
     ${CMAKE_CURRENT_LIST_DIR}/raster.lisp
     ${CMAKE_CURRENT_LIST_DIR}/gp0.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/gp1.lisp)
+    ${CMAKE_CURRENT_LIST_DIR}/gp1.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/pixel.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/prim.lisp)

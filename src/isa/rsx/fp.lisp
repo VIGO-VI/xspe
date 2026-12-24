@@ -44,6 +44,15 @@
 
 (in-package :isa.rsx)
 
+(defconstant +fp-registers+ 48 "R0..R47")
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defparameter *fp-results*
+    '(:temp dreg :mask (mx my mz mw) :none nodst :cc setcc :colours (0 2 3 4) :depth (1 2))
+    "where a result goes (FP-WRITE-RESULT): the field of its register R, and its write mask; bit :NONE sends it to no
+     register, bit :CC to the condition register CCM as well. What the program gives is left in registers: colour K in
+     R of the Kth of :COLOURS, the depth in one component (register component)"))
+
 (defisa rsx-fp :width 128 :endian :big :state shade :doc "The RSX fragment program")
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
@@ -592,6 +601,10 @@
     (destructuring-bind (x y z w) (vp-swizzle-of swz)
       (logior (ecase type (:temp 0) (:input 1) (:const 2)) (ash index 2) (if half (ash 1 8) 0)
               (ash x 9) (ash y 11) (ash z 13) (ash w 15) (if neg (ash 1 17) 0))))
+
+  (defparameter *fp-unread-source* (fp-src-bits :temp 0)
+    "what a source holds that its operation does not read, in each of the 15 of the programs in tests/isa/rsx/gameprogs.lisp")
+  (defconstant +fp-areg-input+ #x7FC "AREG in each of their 6 instructions that read an input; 0 in the 6 others")
 
   (defun fp-assemble (op &key (dst 0) half (mask "xyzw") (src0 (fp-src-bits :temp 0)) (src1 (fp-src-bits :temp 0))
                            (src2 (fp-src-bits :temp 0)) (attr 0) (tex 0) sat nodst (prec 0) setcc (ccm 0)

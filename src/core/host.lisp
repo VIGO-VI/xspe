@@ -82,6 +82,8 @@
   "The machine's state, for save states: package names (strings) and symbols.")
 (defvar *ctil-state-except* nil
   "Globals of the state's packages that are not the machine's state (counters for diagnostics).")
+(defvar *ctil-state-run* nil
+  "The globals DEFINE-RUN-VARIABLES named.")
 
 ;; (define-state :packages (pkg ...) :variables (sym ...) :except (sym ...)):
 ;; the globals that are the machine's state, every global of the packages and
@@ -90,7 +92,14 @@
 ;; loads them with guest memory.
 (defmacro define-state (&key packages variables except)
   `(setq *ctil-state* (append ',(mapcar #'string packages) ',variables)
-         *ctil-state-except* ',except))
+         *ctil-state-except* (append ',except *ctil-state-run*)))
+
+;; (define-run-variables sym ...): globals that are the run's and not the machine's, though their package is in the
+;; state: what the user asked of this run (define-machine-options names its own), and what follows from it, as an
+;; address the run gave out. A load leaves them as they are. Before or after define-state
+(defmacro define-run-variables (&rest variables)
+  `(setq *ctil-state-run* (append ',variables *ctil-state-run*)
+         *ctil-state-except* (append ',variables *ctil-state-except*)))
 
 ;; Calls once for each page (docs/ctil.md): (define-paged fn arg bits)
 ;; declares that FN keeps the low BITS bits of its argument number ARG (0 is
@@ -130,6 +139,18 @@
 
 (defvar *ctil-tls-globals* nil
   "Globals declared thread-local (each host thread gets its own copy in lowered C).")
+
+(defvar *ctil-host-vars* nil
+  "Globals shared between Lisp and the C resolutes: ((sym c-name tls-p volatile-p) ...).")
+
+(defmacro define-host-var (name c-name &key tls volatile)
+  "Export global NAME to C as <prefix>_C-NAME (with its struct layout if NAME is a DEFSTRUCT).
+   TLS places it in thread-local storage (CTIL_TLS); VOLATILE qualifies it volatile."
+  `(eval-when (:compile-toplevel :load-toplevel :execute)
+     (setq *ctil-host-vars*
+           (cons (list ',name ,c-name ,(and tls t) ,(and volatile t))
+                 (remove ',name *ctil-host-vars* :key #'car)))
+     ',name))
 
 (defmacro define-hot (name &key (align 64))
   "Mark NAME hot for L1i .stext placement with ALIGN-byte entry alignment (checked against L1i budget)."

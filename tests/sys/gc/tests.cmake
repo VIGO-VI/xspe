@@ -9,10 +9,16 @@ if(XSPE_MACHINE STREQUAL "gc")
     xspe_eval_test(gc_dev ${gc_lisp} ${gc_t}/dev.lisp)
     xspe_eval_test(gc_dsp_aidma ${gc_lisp} ${gc_t}/dsp_aidma.lisp)
     xspe_eval_test(gc_dsp_mb ${gc_lisp} ${gc_t}/dsp_mb.lisp)
+    xspe_eval_test(gc_dsp_ucode ${gc_lisp} ${gc_t}/dsp_ucode.lisp)
     xspe_eval_test(gc_dsp_cp_stall ${gc_lisp} ${gc_t}/dsp_cp_stall.lisp)
     xspe_eval_test(gc_dsp_lle ${gc_lisp} ${gc_t}/dsp_lle.lisp)
     xspe_eval_test(gc_dsp_accel ${gc_lisp} ${gc_t}/dsp_accel.lisp)
     xspe_eval_test(gc_aram_dma ${gc_lisp} ${gc_t}/aram_dma.lisp)
+    xspe_eval_test(gc_ownmem ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/tests/lib/win1g.lisp ${XSPE_LIB}
+        ${XSPE_PPC_MACHINE} ${XSPE_GX} ${XSPE_GCDSP} ${XSPE_GC} ${gc_t}/ownmem.lisp)
+    xspe_eval_test(gc_statever ${gc_lisp} ${XSPE_SPIRV} ${XSPE_VK} ${XSPE_PRESENT} ${XSPE_RUN}
+        ${PROJECT_SOURCE_DIR}/src/sys/gc/show.lisp ${PROJECT_SOURCE_DIR}/src/sys/gc/gpugen.lisp
+        ${PROJECT_SOURCE_DIR}/src/sys/gc/main.lisp ${gc_t}/statever.lisp)
     xspe_eval_test(gc_si_exi ${gc_lisp} ${gc_t}/si_exi.lisp)
     xspe_eval_test(gc_si_poll ${gc_lisp} ${gc_t}/si_poll.lisp)
     xspe_eval_test(gc_pi_fifo ${gc_lisp} ${gc_t}/pi_fifo.lisp)
@@ -32,8 +38,15 @@ if(XSPE_MACHINE STREQUAL "gc")
     xspe_eval_test(gc_hidpad ${gc_lisp} ${XSPE_HID_PROVE} ${gc_t}/hidpad.lisp)
     xspe_eval_test(gc_low ${gc_lisp} ${gc_t}/low.lisp ${gc_t}/run.lisp)
     xspe_lower_test(gc_low ${gc_lisp} ${gc_t}/low.lisp)
-    xspe_eval_test(gc_rvz ${gc_lisp} ${gc_t}/rvz.lisp ${gc_t}/run.lisp)
-    xspe_lower_test(gc_rvz ${gc_lisp} ${gc_t}/rvz.lisp)
+    xspe_eval_test(gc_rvz ${gc_lisp} ${gc_t}/rvz_made.lisp ${gc_t}/rvz.lisp ${gc_t}/run.lisp)
+    xspe_lower_test(gc_rvz ${gc_lisp} ${gc_t}/rvz_made.lisp ${gc_t}/rvz.lisp)
+    # a save state with a disc in: the first run is this test's own, the others are discstate.cmake's
+    xspe_lower_run(lower_gc_discstate gc_discstate NO_ECL ${gc_lisp} ${gc_t}/rvz_made.lisp ${gc_t}/discstate.lisp
+        ARGS save ${CMAKE_CURRENT_BINARY_DIR}/lower/gc_discstate.img 2 0 --load-state ${CMAKE_CURRENT_BINARY_DIR}/lower/gc_discstate.state)
+    set_tests_properties(lower_gc_discstate PROPERTIES FIXTURES_SETUP gc_discstate)
+    add_test(NAME gc_discstate COMMAND ${CMAKE_COMMAND} -DEXE=${CMAKE_CURRENT_BINARY_DIR}/lower/gc_discstate${CMAKE_EXECUTABLE_SUFFIX}
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/gc_discstate -P ${gc_t}/discstate.cmake)
+    set_tests_properties(gc_discstate PROPERTIES FIXTURES_REQUIRED gc_discstate)
 endif()
 # - gc_rec: rec.s as a DOL (mkdol.cmake: llvm-mc and llvm-objcopy), code the recompiler runs a block at a time
 #   (the file's header lists what it checks): a function in MEM1 changed by a store between its runs, a loop of

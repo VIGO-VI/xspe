@@ -66,6 +66,7 @@
   (mask (make-array 512 :element-type 'u64 :initial-element 0) :type (simple-array u64 (512)))
   (extra (make-array 512 :element-type 'u64 :initial-element 0) :type (simple-array u64 (512)))  ; the machine's
   (corner (make-array 512 :element-type 'u32 :initial-element 0) :type (simple-array u32 (512))) ; FS tex_corner_mask
+  (in-mask (make-array 512 :element-type 'u32 :initial-element #xFFFF) :type (simple-array u32 (512))) ; VS read attr mask
   ;; 20 words an entry: its texture units (the machine's words, and optional bindless descriptor tags)
   (units (make-array 10240 :element-type 'u32 :initial-element #xFFFFFFFF) :type (simple-array u32 (10240)))
   (unit-bindless (make-array 10240 :element-type 'u64 :initial-element 0) :type (simple-array u64 (10240)))
@@ -145,6 +146,7 @@
   (let ((c *progs*))
     (dotimes (i (+progs-entries+))
       (setf (aref (pgc-handle c) i) 0
+            (aref (pgc-in-mask c) i) #xFFFF
             (aref (pgc-entry-gen c) i) 0))
     (dotimes (b (+progs-ht-cap+)) (setf (aref (pgc-ht c) b) (+progs-entries+)))
     (dotimes (s 6) (setf (aref (pgc-last c) s) (+progs-entries+)))
@@ -293,7 +295,7 @@
           (aref (pgc-hash c) i) hash (aref (pgc-start c) i) start (aref (pgc-bytes c) i) bytes
           (aref (pgc-serial c) i) (texcache-range-now start bytes) (aref (pgc-entry-gen c) i) (pgc-code-gen c)
           (aref (pgc-handle c) i) handle (aref (pgc-mask c) i) mask
-          (aref (pgc-extra c) i) extra (aref (pgc-corner c) i) 0)
+          (aref (pgc-extra c) i) extra (aref (pgc-corner c) i) 0 (aref (pgc-in-mask c) i) #xFFFF)
     (when (= found (+progs-entries+))
       (progs-ht-insert c i address prefix (logxor key stage)))
     (dotimes (u 20)
@@ -316,6 +318,31 @@
 (defun progs-set-corner (i mask)
   (declare (type u32 i mask))
   (setf (aref (pgc-corner *progs*) i) mask)
+  nil)
+(defun progs-in-mask (i) (declare (type u32 i)) (aref (pgc-in-mask *progs*) i))
+(defun progs-set-in-mask (i mask)
+  (declare (type u32 i mask))
+  (setf (aref (pgc-in-mask *progs*) i) mask)
+  nil)
+(defun progs-iface-attr-mask (f)
+  "16-bit bitmask of vertex attribute locations (0..15) read by stage interface F"
+  (declare (type shade-iface f))
+  (let ((used (sif-in-used f)) (mask 0))
+    (declare (type u32 used mask))
+    (dotimes (s (shade-slots) mask)
+      (when (and (logbitp s used)
+                 (= (aref (sif-in-kind f) s) (gfx-code shade-slot attribute)))
+        (let ((loc (aref (sif-in-index f) s)))
+          (declare (type u8 loc))
+          (when (< loc 16)
+            (setq mask (logior mask (ash 1 loc)))))))))
+(defun progs-prune-attrs (g attr-mask)
+  "Disable enabled vertex attributes of G whose location (0..15) is absent from 16-bit ATTR-MASK."
+  (declare (type gfx g) (type u32 attr-mask))
+  (dotimes (i 16)
+    (when (and (/= (gfx-ref g vertex-attribute i enable) 0)
+               (not (logbitp i attr-mask)))
+      (setf (gfx-ref g vertex-attribute i enable) 0)))
   nil)
 (defun progs-start (i) (declare (type u32 i)) (aref (pgc-start *progs*) i))
 (defun progs-bytes (i) (declare (type u32 i)) (aref (pgc-bytes *progs*) i))
@@ -355,8 +382,8 @@
 ;;;;   [112..271] unit-bindless[0..19] (20 x u64)
 ;;;;   [272..272+blob-len-1] raw host shader payload bytes
 
-(defmacro +progs-disk-cap+ () 524288)
-(defmacro +progs-disk-payload-cap+ () 262144)
+(defmacro +progs-disk-cap+ () 1052672)
+(defmacro +progs-disk-payload-cap+ () 1048576)
 (defmacro +progs-disk-hdr-bytes+ () 272)
 (defmacro +progs-disk-hdr-version+ () 1)
 
@@ -365,13 +392,13 @@
   :when (:os :unix :win32))
 
 (defhost host-blobcache-kit-get ((kit u64) (key-lo u64) (key-hi u64)
-                                 (dst (simple-array (unsigned-byte 8) (524288)))
+                                 (dst (simple-array (unsigned-byte 8) (1052672)))
                                  (cap u32)) s32
   (declare (ignore kit key-lo key-hi dst cap))
   0)
 
 (defhost host-blobcache-kit-put ((kit u64) (key-lo u64) (key-hi u64)
-                                 (src (simple-array (unsigned-byte 8) (524288)))
+                                 (src (simple-array (unsigned-byte 8) (1052672)))
                                  (len u32)) s32
   (declare (ignore kit key-lo key-hi src len))
   0)
@@ -388,11 +415,11 @@
   (misses 0 :type u32)
   (saves 0 :type u32))
 
-(declaim (type (simple-array (unsigned-byte 8) (524288)) *progs-disk-buf*)
-         (type (simple-array (unsigned-byte 8) (262144)) *progs-disk-payload*)
+(declaim (type (simple-array (unsigned-byte 8) (1052672)) *progs-disk-buf*)
+         (type (simple-array (unsigned-byte 8) (1048576)) *progs-disk-payload*)
          (type progs-disk-meta *progs-disk-meta*))
-(defparameter *progs-disk-buf* (make-array 524288 :element-type '(unsigned-byte 8) :initial-element 0))
-(defparameter *progs-disk-payload* (make-array 262144 :element-type '(unsigned-byte 8) :initial-element 0))
+(defparameter *progs-disk-buf* (make-array 1052672 :element-type '(unsigned-byte 8) :initial-element 0))
+(defparameter *progs-disk-payload* (make-array 1048576 :element-type '(unsigned-byte 8) :initial-element 0))
 (defparameter *progs-disk-meta* (make-progs-disk-meta))
 
 (defun progs-disk-reset ()
@@ -458,7 +485,7 @@
     (progs-disk-mix64 h #xFEDCBA9876543210)))
 
 (defun progs-disk-put-u32 (buf off v)
-  (declare (type (simple-array (unsigned-byte 8) (524288)) buf) (type u32 off v))
+  (declare (type (simple-array (unsigned-byte 8) (1052672)) buf) (type u32 off v))
   (setf (aref buf off) (logand v #xFF)
         (aref buf (+ off 1)) (logand (ash v -8) #xFF)
         (aref buf (+ off 2)) (logand (ash v -16) #xFF)
@@ -466,29 +493,29 @@
   nil)
 
 (defun progs-disk-get-u32 (buf off)
-  (declare (type (simple-array (unsigned-byte 8) (524288)) buf) (type u32 off))
+  (declare (type (simple-array (unsigned-byte 8) (1052672)) buf) (type u32 off))
   (logior (aref buf off)
           (ash (aref buf (+ off 1)) 8)
           (ash (aref buf (+ off 2)) 16)
           (ash (aref buf (+ off 3)) 24)))
 
 (defun progs-disk-put-u64 (buf off v)
-  (declare (type (simple-array (unsigned-byte 8) (524288)) buf) (type u32 off) (type u64 v))
+  (declare (type (simple-array (unsigned-byte 8) (1052672)) buf) (type u32 off) (type u64 v))
   (progs-disk-put-u32 buf off (logand v #xFFFFFFFF))
   (progs-disk-put-u32 buf (+ off 4) (logand (ash v -32) #xFFFFFFFF))
   nil)
 
 (defun progs-disk-get-u64 (buf off)
-  (declare (type (simple-array (unsigned-byte 8) (524288)) buf) (type u32 off))
+  (declare (type (simple-array (unsigned-byte 8) (1052672)) buf) (type u32 off))
   (logior (progs-disk-get-u32 buf off)
           (ash (progs-disk-get-u32 buf (+ off 4)) 32)))
 
 (defun progs-disk-pack (buf cap mask extra corner nunits units unit-bindless payload payload-len)
   "Pack shader metadata and PAYLOAD[0..PAYLOAD-LEN-1] into BUF -> total packed bytes, or 0 on error."
-  (declare (type (simple-array (unsigned-byte 8) (524288)) buf)
+  (declare (type (simple-array (unsigned-byte 8) (1052672)) buf)
            (type (simple-array u32 (20)) units)
            (type (simple-array u64 (20)) unit-bindless)
-           (type (simple-array (unsigned-byte 8) (262144)) payload)
+           (type (simple-array (unsigned-byte 8) (1048576)) payload)
            (type u64 mask extra)
            (type u32 cap corner nunits payload-len))
   (when (or (> nunits 20)
@@ -512,8 +539,8 @@
 
 (defun progs-disk-unpack (buf total-len dst-payload dst-cap)
   "Unpack BUF[0..TOTAL-LEN-1] into *PROGS-DISK-META* and DST-PAYLOAD -> payload byte length, or 0 if invalid."
-  (declare (type (simple-array (unsigned-byte 8) (524288)) buf)
-           (type (simple-array (unsigned-byte 8) (262144)) dst-payload)
+  (declare (type (simple-array (unsigned-byte 8) (1052672)) buf)
+           (type (simple-array (unsigned-byte 8) (1048576)) dst-payload)
            (type u32 total-len dst-cap))
   (when (or (< total-len (+progs-disk-hdr-bytes+))
             (> total-len (+progs-disk-cap+)))
@@ -548,7 +575,7 @@
 (defun progs-disk-load (key-lo key-hi dst-payload dst-cap)
   "Load a cached shader blob for (KEY-LO, KEY-HI) into *PROGS-DISK-META* and DST-PAYLOAD -> payload bytes, or 0."
   (declare (type u64 key-lo key-hi)
-           (type (simple-array (unsigned-byte 8) (262144)) dst-payload)
+           (type (simple-array (unsigned-byte 8) (1048576)) dst-payload)
            (type u32 dst-cap))
   (let ((got (host-blobcache-kit-get (progs-disk-kit) key-lo key-hi *progs-disk-buf* (+progs-disk-cap+))))
     (declare (type s32 got))
@@ -567,7 +594,7 @@
   (declare (type u64 key-lo key-hi mask extra)
            (type (simple-array u32 (20)) units)
            (type (simple-array u64 (20)) unit-bindless)
-           (type (simple-array (unsigned-byte 8) (262144)) payload)
+           (type (simple-array (unsigned-byte 8) (1048576)) payload)
            (type u32 corner nunits payload-len))
   (let ((total (progs-disk-pack *progs-disk-buf* (+progs-disk-cap+)
                                 mask extra corner nunits units unit-bindless payload payload-len)))
@@ -598,7 +625,7 @@
   "Persist *PROGS* slot I metadata and PAYLOAD[0..PAYLOAD-LEN-1] under (KEY-LO, KEY-HI) -> 1 on success, else 0."
   (declare (type u64 key-lo key-hi)
            (type u32 i nunits payload-len)
-           (type (simple-array (unsigned-byte 8) (262144)) payload))
+           (type (simple-array (unsigned-byte 8) (1048576)) payload))
   (when (> nunits 20)
     (return-from progs-disk-save-entry 0))
   (let ((m *progs-disk-meta*))

@@ -134,7 +134,7 @@
     (logior key (mx-vs-swizzle-key ch))))
 
 (defun mx-vk-fs-base-key ()
-  "bitmask of active colour target numeric kinds (bits 16..23 for targets 0..3) plus alpha-test op (bits 24..26)"
+  "bitmask of active colour target numeric kinds (bits 16..23 for targets 0..3), alpha-test op (bits 24..26), and origin-bottom (bit 27)"
   (let ((gfx *mx-gfx*) (key 0))
     (declare (type (unsigned-byte 64) key))
     (dotimes (i (min 4 (gs color-target count)))
@@ -146,6 +146,8 @@
       (declare (type (unsigned-byte 8) at))
       (unless (= at 0)
         (setq key (logior key (ash at 24)))))
+    (unless (= (gs coordinates origin-bottom) 0)
+      (setq key (logior key (ash 1 27))))
     key))
 
 ;; the upload space at AT := BYTES from GPU address GVA, coalesced across contiguous pages (zeroed where unmapped)
@@ -968,7 +970,8 @@
                    (type (unsigned-byte 64) vs-tex fs-tex))
           (unless (= vs-tex 0)
             (setq vs (mx-vk-program p ch (gfx-code shade-stage vertex) (logior vs-base vs-tex)))
-            (when (= vs 0) (return-from mx-vk-draw nil)))
+            (when (= vs 0) (return-from mx-vk-draw nil))
+            (setq ev (aref *mx-vk-entry* 0)))
           (unless (and (= corner 0) (= fs-tex 0))
             (setq fs (mx-vk-program p ch (gfx-code shade-stage fragment)
                                     (logior fs-base (logand corner #xFFFF) fs-tex)))
@@ -989,6 +992,7 @@
               (present:present-texpart-invalidate)
               (setq why (mx-vk-units p ch))
               (unless (= why 0) (return-from mx-vk-draw (mx-vk-unshaded p why)))))
+          (present:progs-prune-attrs *mx-gfx* (present:progs-in-mask ev))
           (if (mx-ms-special-p ch *mx-gfx*)
               (when (= (mx-vk-cov-draw p ch vs fs) 1)
                 (setq *mx-vk-drawn* (+ *mx-vk-drawn* 1))

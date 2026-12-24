@@ -133,7 +133,7 @@ two modes can be in one folder. The CMake target is always `kit`
 
 An option that changes the model (`-DXSPE_PPC_MODEL`, `-DXSPE_A32_MODELS`)
 changes the name too. On MS-DOS the binary has the same name and no `.elf`
-([MS-DOS](#ms-dos)). A build with `-DXSPE_BUILD_XCC=ON` has the kit's twin
+([MS-DOS](#ms-dos)). A build with the tests can make the kit's twin
 beside it, `<name>.xcc` (`kit.ps3.cell.hle.xcc`, target `kit_xcc`; [The
 kit's compiler](#the-kits-compiler)).
 
@@ -170,15 +170,16 @@ XSPE_PLATFORM=unix` (`kit_cc_*` in `tests/xcc/kitcc.cmake`).
 cmake -S . -B build-xcc -G Ninja -DXSPE_BUILD_XCC=ON -DXSPE_KIT_CC=xcc && cmake --build build-xcc --target kit
 ```
 
-A build with `-DXSPE_BUILD_XCC=ON` and `cc`, where `tools/cbcaot` builds,
-also makes the kit's twin, `<name>.xcc` beside the binary (target
-`kit_xcc`): the same binary but for kit.c's object, which xcc and cbcaot
+A build with the tests (`-DXSPE_ENABLE_TESTING=ON`), `-DXSPE_BUILD_XCC=ON`
+and `cc`, where `tools/cbcaot` builds, also has the target `kit_xcc`. It
+makes the kit's twin, `<name>.xcc` beside the binary: the same binary but for kit.c's object, which xcc and cbcaot
 make. `xcc_kit_twin` runs both on the command lines `kit_options` and the
 network refusals use, and wants the same exit status and output, so a
 machine whose kit no longer builds or answers with xcc shows in its own
 tree; in a JVM build `xcc_kit_state` also saves a state on each and loads
-each one's in the other ([Save states](#save-states)). The twin costs such
-a build xcc, cbcaot and a second link.
+each one's in the other ([Save states](#save-states)). `all` does not
+build the twin, for it costs xcc, cbcaot and a second link. `run-tests.py`
+builds it for its tests.
 
 In a build with `-DXSPE_BUILD_XCC=ON`, `--target kit_cc_report` compiles
 the tree's kit.c with xcc (and cbcaot), clang -O2 and gcc -O2 and compares
@@ -442,7 +443,7 @@ machines whose disks take `:rw` (xpsh266, q35):
 | Option | Where the disk's writes go |
 | --- | --- |
 | `--hdb FILE` | `FILE.xov`, the overlay beside the image. Each write goes to it at once. The next run with the same image loads it and goes on: the changes add up over runs. |
-| `--hdb-rw FILE` | The image itself, opened read-write. Refused (no writes, said) for an Android sparse image, and while `FILE.xov` exists: its blocks would hide the new ones. |
+| `--hdb-rw FILE` | The image itself, opened read-write. Refused (no writes, said) for an Android sparse image and a compressed CKD image (`CKD_C370`), and while `FILE.xov` exists: its blocks would hide the new ones. |
 | `--commit` | Before the run starts, each disk's overlay is written into its image, then removed. |
 | `--commit NAME` | The same for one disk: `hda`..`hdz`, or the image's path as the command line gives it. NAME is the argument after `--commit`: put IMAGE before it. A NAME that names no disk is said, and nothing is committed. |
 
@@ -812,6 +813,12 @@ files hold it as 32 hex digits). The loader asks the host for it
 A key is only ever read, never printed or logged. An image that is
 decrypted already (BLES02219's) needs no key.
 
+The other machines whose images are encrypted take a file with `--keys`,
+from the user's own console: the Switch and the Switch 2 (`prod.keys`), the
+3DS (`aes_keys.txt`), the Wii (a line `wii_common_key = 32 hex digits`, or
+the key's 16 bytes alone). Each machine's page says where the file is looked
+for when the option is not given, and what is refused without it.
+
 ## Window, pad and audio
 
 The frames are shown in a window when a display is there. Which window
@@ -994,10 +1001,15 @@ line, after the number of flips at which it applies; `#` starts a comment.
 900  press cross       # buttons: cross circle square triangle l1 r1 l2 r2 l3 r3
 905  release cross     #          start select up down left right
 1500 stick L 0 -1      # a stick: L or R, x and y from -1 to 1 (y down positive)
-1550 touch front .5 .5 # a touch panel (the Vita's): front or rear, x and y from 0 to 1 (top left 0 0)
+1550 touch front .5 .5 # a touch panel: front or rear, x and y from 0 to 1 (top left 0 0)
 1555 untouch front
 1600 neutral           # nothing pressed, sticks centred, nothing touched
 ```
+
+The buttons are the host pad's: a machine with other names takes each by its place on the pad (the DS's A is
+`circle`, B `cross`, X `triangle`, Y `square`). A touch is a place in the machine's picture, however the windows
+show it: the DS's lower screen is `y` from 0.5 to 1, with `--screens row` too. The mouse is not a script: it
+touches the screen it is on.
 
 **Key commands**, in a pad script and in the control mode, type on a
 machine's keyboard (above, "Window, pad and audio"); a machine with none
@@ -1084,7 +1096,11 @@ are not all zero; about 150 MB for BLES02219 in play). Not in it: the presenter
 (host objects: surfaces and textures are made again from the RSX state and
 guest memory, so a texture rendered before the save and sampled after it
 is black until drawn again), the recompiler (it starts empty) and the
-options (they apply again after a load).
+options (they apply again after a load). Nor what the PS1's and the PS2's
+memory cards hold (`--cards`), for all games share a card's file: after a load the game
+finds the card as it is now. When that is not as it was at the save, the slot
+is empty for a second and the card is a changed one to the game; a save that
+it was in the middle of at that moment fails, and what is on the card stays.
 
 A state is for the build that wrote it and the ones whose machine is the
 same: loading checks each global by name and size, refuses a state whose
@@ -1679,10 +1695,11 @@ The input back end is a build option, `-DXSPE_INPUT_HOST` (docs/hid.md),
 defaulting to `auto`: it pairs with the resolved `XSPE_WINDOW_HOST` and picks
 the most raw and lightweight back end on native builds (for example
 `x11_raw_xi2` on FreeBSD/Linux with `x11_raw`, falling back to `x11_raw_core`
-if the probed server lacks XI 2.0; `rawinput_xinput` on Windows; `dos` on
-MS-DOS; `ainput`/`evdev` on Android) or the broadest-coverage back end on
-non-native/CI builds (`sdl3` with `sdl3`, `x11_raw` with `x11_raw`,
-`rawinput_xinput_dll` with `win_raw`), falling back cleanly to `none`.
+if the probed server lacks XI 2.0; `sdl3` on Windows with `win_raw`, falling
+back to `rawinput_xinput` when SDL3 is absent; `dos` on MS-DOS; `ainput`/`evdev`
+on Android) or the broadest-coverage back end on non-native/CI builds (`sdl3`
+with `sdl3`, `x11_raw` with `x11_raw`, `sdl3` falling back to `rawinput_xinput_dll`
+with `win_raw`), falling back cleanly to `none`.
 Configure prints what `auto` resolves to. Only the chosen back end is compiled in;
 it replaces the `KIT_INPUT` setting of earlier kits. The guest reads the
 host's state at its own poll, with no queue between (docs/hid.md,

@@ -988,7 +988,7 @@ void fe_find_games(Fe *a)
 	snprintf(a->games, sizeof a->games, "%s", a->ngdir ? a->gdirs[0] : "");
 }
 
-static void fe_conf_save(Fe *a);
+static int fe_conf_save(Fe *a);
 
 /* the folders into the configuration: games.0, games.1 ... (the older games= taken out), written once */
 static void fe_gdir_save(Fe *a)
@@ -1089,16 +1089,70 @@ const char *fe_conf_get(const Fe *a, const char *key)
 	return NULL;
 }
 
-static void fe_conf_save(Fe *a)
+/* the reason of a failure, which is one also where the C library gives none (a short write on MS-DOS) */
+#define CONF_ERR (errno ? errno : EIO)
+
+/* the settings into the file P: whole into one beside it first, which then takes its name, so that a full disk or a
+   crash leaves the old file as it was -> 0, or errno */
+static int conf_write(const Fe *a, const char *p)
 {
-	char p[PATH_MAX + 16];
+	char real[PATH_MAX], tmp[PATH_MAX + 32];
+	struct stat st;
+	int old = !stat(p, &st), e = 0;
+	errno = 0;
+	/* (a link to the file stays a link) */
+	if (old && realpath(p, real))
+		p = real;
+	if (old && access(p, W_OK))
+		return CONF_ERR;
+	snprintf(tmp, sizeof tmp, "%s", p);
+#ifdef __DJGPP__
+	/* a name of DOS has one extension: x.cfg.new would be x.cfg itself */
+	char *dot = strrchr(tmp, '.');
+	if (dot && !strpbrk(dot, "/\\"))
+		*dot = 0;
+	strcat(tmp, ".$$$");
+#else
+	strcat(tmp, ".new");
+#endif
+	FILE *f = fopen(tmp, "w");
+	if (!f)
+		return CONF_ERR;
+	for (int i = 0; i < a->nconf && !e; i++)
+		if (fprintf(f, "%s=%s\n", a->ckey[i], a->cval[i]) < 0)
+			e = CONF_ERR;
+	/* (no fsync: the menu's window would stand still until a busy disk answers, which can take minutes) */
+	if (!e && fflush(f))
+		e = CONF_ERR;
+	if (fclose(f) && !e)
+		e = CONF_ERR;
+	if (!e && old && chmod(tmp, st.st_mode & 0777))
+		e = CONF_ERR;
+	if (!e && rename(tmp, p))
+		e = CONF_ERR;
+	if (e)
+		remove(tmp);
+	return e;
+}
+
+/* -> 1, or 0: the settings have a file and it could not be written. That is said, once in the messages until a save
+   works again, and the file is as it was. (Without a file, a scripted run or no home folder, there is nothing to fail) */
+static int fe_conf_save(Fe *a)
+{
+	char p[PATH_MAX + 16], s[PATH_MAX + 200];
 	if (!a->saveconf || !fe_conf_path(a, p, sizeof p, 1))
-		return;
-	FILE *f = fopen(p, "w");
-	for (int i = 0; f && i < a->nconf; i++)
-		fprintf(f, "%s=%s\n", a->ckey[i], a->cval[i]);
-	if (f)
-		fclose(f);
+		return 1;
+	int e = conf_write(a, p);
+	if (e) {
+		snprintf(s, sizeof s, "The settings are not saved: %s. They hold until the menu closes.", strerror(e));
+		a->say(a->ui, s, FE_SAY);
+		snprintf(s, sizeof s, "== %s could not be written (%s): it is as it was, and what is chosen now holds until "
+			 "the menu closes", p, strerror(e));
+		if (!a->conf_bad)
+			fe_log_add(a, s);
+	}
+	a->conf_bad = e != 0;
+	return !e;
 }
 
 /* KEY set to VALUE (NULL or "": taken out), and the file written again */
@@ -1154,7 +1208,7 @@ void fe_mine_remove(Fe *a, int n)
 		a->owner[0] = 0;
 }
 
-void fe_conf_put(Fe *a, const char *key, const char *value)
+int fe_conf_put(Fe *a, const char *key, const char *value)
 {
 	int i = 0;
 	while (i < a->nconf && strcmp(a->ckey[i], key))
@@ -1173,7 +1227,20 @@ void fe_conf_put(Fe *a, const char *key, const char *value)
 		a->cval = xrealloc(a->cval, (size_t)(a->nconf + 1) * sizeof *a->cval);
 		a->ckey[a->nconf] = xstrdup(key), a->cval[a->nconf++] = xstrdup(value);
 	}
+	return fe_conf_save(a);
+}
+
+void fe_conf_move(Fe *a, const char *from, const char *to)
+{
+	const char *old = fe_conf_get(a, from);
+	char *v = xstrdup(old ? old : "");
+	int save = a->saveconf;
+	a->saveconf = 0;
+	fe_conf_put(a, from, NULL);
+	fe_conf_put(a, to, v);
+	a->saveconf = save;
 	fe_conf_save(a);
+	free(v);
 }
 
 static void fe_conf_load(Fe *a)
@@ -1395,20 +1462,136 @@ int fe_overlay(const char *image, long long *blocks)
 	return 1;
 }
 
+/* A disk has one image: --hdX-rw's when the settings have that key, else --hdX's. The page shows that one, a mark is for
+   that one, and a run gets that one alone, for a kit takes the later of the two on its command line. KEY,
+   opt.<machine>.<mode>.--hdX, with a --hdX-rw beside it (written by hand, or by another menu)
+   counts for nothing -> 1 */
+static int fe_disk_hidden(const Fe *a, const char *key)
+{
+	char k[PATH_MAX];
+	int n = snprintf(k, sizeof k, "%s-rw", key);
+	return !strncmp(key, "opt.", 4) && n < (int)sizeof k && fe_conf_get(a, k);
+}
+
+void fe_disk_one(Fe *a, const char *pre)
+{
+	for (int i = a->nconf - 1; i >= 0; i--) {
+		if (i >= a->nconf || strncmp(a->ckey[i], pre, strlen(pre)) || !fe_disk_hidden(a, a->ckey[i]))
+			continue;
+		char k[PATH_MAX], s[3 * PATH_MAX];
+		snprintf(k, sizeof k, "%s", a->ckey[i]);
+		const char *opt = k + strlen(pre), *img = a->cval[i];
+		snprintf(s, sizeof s, "== %s=%s is taken out of the settings: the disk has %s-rw too, whose image is the one "
+			 "that its row shows", opt, img, opt);
+		fe_log_add(a, s);
+		fe_conf_put(a, k, NULL);
+	}
+}
+
+/* A mark to commit a disk at the next run, commit.<machine>.<mode>.hdX=BYTES SECONDS IMAGE, is for the file that it names
+   and that had this size and this time of its last change: the run writes the overlay's changes into it, which cannot be
+   undone. An image is not written while it has an overlay, so another size or time is another file under the same name
+   (a copy put back, a link that points elsewhere), or one that something else changed. The disk's image in the settings
+   (opt.<machine>.<mode>.--hdX, or .--hdX-rw) may be another one by now too: chosen in this menu or in another, or written
+   there by hand */
+int fe_commit_mark(const char *image, char *out, size_t size)
+{
+	struct stat st;
+	if (stat(image, &st))
+		return 0;
+	int n = snprintf(out, size, "%lld %lld %s", (long long)st.st_size, (long long)st.st_mtime, image);
+	return n > 0 && (size_t)n < size;
+}
+
+/* the image of the disk that the mark KEY is for, as its row shows it, or NULL */
+static const char *fe_commit_image(const Fe *a, const char *key)
+{
+	const char *name = strrchr(key, '.');
+	if (strncmp(key, "commit.", 7) || !name)
+		return NULL;
+	size_t who = (size_t)(name - key - 7), n = strlen(++name);
+	for (int i = 0; i < a->nconf; i++) {
+		const char *k = a->ckey[i];
+		if (strncmp(k, "opt.", 4) || strncmp(k + 4, key + 7, who) || k[4 + who] != '.')
+			continue;
+		for (k += 5 + who; *k == '-';)
+			k++;
+		if (!strncmp(k, name, n) && (!k[n] || !strcmp(k + n, "-rw")) && !fe_disk_hidden(a, a->ckey[i]))
+			return a->cval[i];
+	}
+	return NULL;
+}
+
+int fe_commit_marked(const Fe *a, const char *key)
+{
+	const char *mark = fe_conf_get(a, key), *image = fe_commit_image(a, key), *p = mark;
+	char now[PATH_MAX + 64];
+	if (!mark)
+		return FE_MARK_NONE;
+	for (int i = 0; i < 2; i++) {
+		size_t n = strspn(p, "0123456789");
+		if (!n || p[n] != ' ')
+			return FE_MARK_OLD;
+		p += n + 1;
+	}
+	if (!image || strcmp(p, image))
+		return FE_MARK_OTHER;
+	return fe_commit_mark(image, now, sizeof now) && !strcmp(mark, now) ? FE_MARK_GOOD : FE_MARK_REPLACED;
+}
+
+/* the marks whose key begins with PRE and whose disk has another file than the marked one: taken out, and said */
+static void fe_commit_drop(Fe *a, const char *pre)
+{
+	for (int i = a->nconf - 1; i >= 0; i--) {
+		char k[200], s[PATH_MAX + 300];
+		if (i >= a->nconf || strncmp(a->ckey[i], pre, strlen(pre)))
+			continue;
+		int mark = fe_commit_marked(a, a->ckey[i]);
+		if (mark == FE_MARK_NONE || mark == FE_MARK_GOOD)
+			continue;
+		snprintf(k, sizeof k, "%s", a->ckey[i]);
+		const char *disk = strrchr(k, '.') ? strrchr(k, '.') + 1 : k, *image = a->cval[i];
+		for (int j = 0; mark != FE_MARK_OLD && j < 2; j++)
+			image = strchr(image, ' ') + 1;
+		if (mark == FE_MARK_OLD)
+			snprintf(s, sizeof s, "== %s was marked to be committed, and the mark does not say which file it was "
+				 "for: it is taken out, mark the disk again", disk);
+		else if (mark == FE_MARK_REPLACED)
+			snprintf(s, sizeof s, "== %s was marked to be committed, and %s is another file now, or it was changed: "
+				 "the mark is taken out", disk, image);
+		else
+			snprintf(s, sizeof s, "== %s was marked to be committed when it had %s, and it has another image now: "
+				 "the mark is taken out", disk, image);
+		fe_log_add(a, s);
+		fe_conf_put(a, k, NULL);
+	}
+}
+
 /* the disks to commit for MACH in MODE (commit.<machine>.<mode>.hdX, Disks in xmb): the first one's name into
    OUT, its key taken out -> 1, or 0 when none. One at a time: --commit NAME names one disk, and --commit alone
-   would commit the disks that the user keeps too */
+   would commit the disks that the user keeps too. A mark that stays in the file, which could not be written, would
+   commit the disk again at a later run: then this one commits nothing, and the mark stays */
 static int fe_commit_next(Fe *a, const char *mach, const char *mode, char *out, size_t size)
 {
 	char pre[96];
 	snprintf(pre, sizeof pre, "commit.%s.%s.", a->owner[0] ? a->owner : mach, mode);
+	fe_commit_drop(a, pre);
 	for (int i = 0; i < a->nconf; i++)
 		if (!strncmp(a->ckey[i], pre, strlen(pre))) {
 			snprintf(out, size, "%s", a->ckey[i] + strlen(pre));
-			char k[160];
+			char k[160], s[300], image[PATH_MAX];
 			snprintf(k, sizeof k, "%s", a->ckey[i]);
-			fe_conf_put(a, k, NULL);
-			return 1;
+			snprintf(image, sizeof image, "%s", a->cval[i]);
+			if (fe_conf_put(a, k, NULL))
+				return 1;
+			int save = a->saveconf;
+			a->saveconf = 0;
+			fe_conf_put(a, k, image);
+			a->saveconf = save;
+			snprintf(s, sizeof s, "== %s is not committed: its mark could not be taken out of the settings, and a "
+				 "later run would commit it again. It stays marked", out);
+			fe_log_add(a, s);
+			return 0;
 		}
 	return 0;
 }
@@ -1429,6 +1612,7 @@ void fe_game_start(Fe *a, int g, const char *kit, const char *console)
 	kit_machine(kit, km, sizeof km);
 	sscanf(km, "%31s %7s", mach, mode);
 	snprintf(pre, sizeof pre, "opt.%s.%s.", a->owner[0] ? a->owner : mach, mode);
+	fe_disk_one(a, pre);
 	char **argv = xmalloc((size_t)(2 * a->nconf + 6) * sizeof *argv);
 	char **made = xmalloc((size_t)(a->nconf + 1) * sizeof *made); /* the option names cut at '#' */
 	int na = 0, nmade = 0;
@@ -2154,6 +2338,7 @@ int fe_picked(Fe *a, int st, const char *path)
 	int r = FE_PICK_NONE;
 	if (st == 1 && a->pick_key[0]) {
 		fe_conf_put(a, a->pick_key, path);
+		fe_commit_drop(a, "commit.");
 		r = FE_PICK_SETTING;
 		if (a->need_go) {
 			a->need_go = 0;

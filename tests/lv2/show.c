@@ -21,12 +21,20 @@ enum { W = 320, H = 240, BOX = 24 };
 /* a pixel as the presenter gives one: R in the low byte */
 #define RGB(r, g, b) (0xFF000000u | (uint32_t)(b) << 16 | (uint32_t)(g) << 8 | (uint32_t)(r))
 
+/* 1: the picture is drawn into guest memory at GUEST, and goes to the screen in one call (scrguest.h) */
+static uint32_t in_guest;
+enum { GUEST = 0x1000 };
+
 static void fill(uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint32_t rgba)
 {
 	uint32_t i, j;
 	for (j = y; j < y + h && j < H; j++)
-		for (i = x; i < x + w && i < W; i++)
-			CTIL_N(host_scr_put)(j * W + i, rgba);
+		for (i = x; i < x + w && i < W; i++) {
+			if (in_guest)
+				CTIL_N(host_mem_write32)(GUEST + 4 * (j * W + i), __builtin_bswap32(rgba));
+			else
+				CTIL_N(host_scr_put)(j * W + i, rgba);
+		}
 }
 
 /* digit D at X, Y: 3 x 5 cells of 4 pixels, a cell a bit from the top left */
@@ -119,6 +127,10 @@ static void draw(uint32_t picture)
 	fill(W - 1, 0, 1, 1, RGB(0, 255, 0));
 	fill(0, H - 1, 1, 1, RGB(0, 0, 255));
 	fill(W - 1, H - 1, 1, 1, RGB(255, 255, 0));
+	if (in_guest) { /* in two parts, the second from the middle of a row */
+		CTIL_N(host_scr_put_guest)(0, GUEST, W * 100 + 7);
+		CTIL_N(host_scr_put_guest)(W * 100 + 7, GUEST + 4 * (W * 100 + 7), W * H - (W * 100 + 7));
+	}
 }
 
 void CTIL_N(main)(void)
@@ -126,6 +138,14 @@ void CTIL_N(main)(void)
 	uint32_t picture = 0;
 	int32_t r = CTIL_N(host_scr_open)(W, H, 1);
 	CHECK(r == 0, r);
+	if (r == 0 && SHOW_PICTURES > 0) { /* a picture, then the window closed and opened again */
+		CTIL_N(host_scr_begin)(W, H);
+		draw(0);
+		r = CTIL_N(host_scr_show)(W, H);
+		CTIL_N(host_scr_close)();
+		r |= CTIL_N(host_scr_open)(W, H, 1);
+		CHECK(r == 0, r);
+	}
 	while (r == 0 && (SHOW_PICTURES == 0 || picture < SHOW_PICTURES)) {
 		if (CTIL_N(host_scr_poll)()) {
 			lv2_puts("show: the XMB ends the program\n");
@@ -134,6 +154,7 @@ void CTIL_N(main)(void)
 		CTIL_N(host_scr_begin)(W, H);
 		move(picture);
 		tone();
+		in_guest = picture & 1; /* the last of SHOW_PICTURES, an even number, too */
 		draw(++picture);
 		r = CTIL_N(host_scr_show)(W, H);
 		CHECK(r == 0, picture);

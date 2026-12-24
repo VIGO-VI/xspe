@@ -36,7 +36,8 @@
 ;; Dynamic encoder commands through the reference model
 (mtl-emit-viewport *a* 7 1.0 2.0 3.0 4.0 0.25 0.75)
 (mtl-emit-scissor *a* 7 8 16 32 64)
-(mtl-emit-raster *a* 7 (gfx-code cull-mode front) (gfx-code front-face counter-clockwise))
+(mtl-emit-cull-mode *a* 7 (gfx-code cull-mode front))
+(mtl-emit-front-face *a* 7 (gfx-code front-face counter-clockwise))
 (mtl-emit-fill-mode *a* 7 (gfx-code polygon-mode line))
 (mtl-emit-depth-clip *a* 7 1)
 (mtl-emit-stencil-reference *a* 7 #x11 #x22)

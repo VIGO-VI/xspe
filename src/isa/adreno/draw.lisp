@@ -177,26 +177,41 @@
           (aref *adr-ext* (+ +adr-ex-mrt-base+ (* 6 (- i 1)) 4))
           0)))
 
+;; The draw's index buffer (*ADR-INDEX*). Off (+ADR-IX-ON+ 0): its COUNT corners are its vertices in their order. On: they are
+;; the vertices that COUNT words of 32 bits at +ADR-IX-HI+ and +ADR-IX-LO+ number, of the +ADR-IX-VERTICES+ in its buffer
+(defconstant +adr-ix-on+ 0)
+(defconstant +adr-ix-lo+ 1)
+(defconstant +adr-ix-hi+ 2)
+(defconstant +adr-ix-vertices+ 3)
+(declaim (type (simple-array (unsigned-byte 32) (4)) *adr-index*))
+(defvar *adr-index* (make-array 4 :element-type '(unsigned-byte 32) :initial-element 0))
+
+(defun adr-vertex-bytes (count stride)
+  "the bytes of the vertex buffer of a draw of COUNT corners"
+  (declare (type (unsigned-byte 32) count stride))
+  (* stride (if (= (aref *adr-index* +adr-ix-on+) 1) (aref *adr-index* +adr-ix-vertices+) count)))
+
 (defun adr-emit-prim-draw (m count)
-  "emit CP_DRAW_INDX_OFFSET for COUNT auto-indexed vertices with *adr-ext* primitive type"
+  "emit CP_DRAW_INDX_OFFSET for COUNT corners, auto-indexed or by *ADR-INDEX*, with *adr-ext* primitive type"
   (declare (type (unsigned-byte 32) m count))
-  (let ((pt (if (= (aref *adr-ext* +adr-ex-on+) 1) (aref *adr-ext* +adr-ex-prim+) 0)))
-    (declare (type (unsigned-byte 32) pt))
-    (apr-put m (adreno-pkt7 (adreno-op "CP_DRAW_INDX_OFFSET") 3))
-    (apr-put m (cond ((= pt 1)
-                      (adreno-reg-value (:packet "CP_DRAW_INDX_OFFSET" "0") :prim_type "DI_PT_LINELIST"
-                                        :source_select "DI_SRC_SEL_AUTO_INDEX" :vis_cull "USE_VISIBILITY"
-                                        :index_size 3))
-                     ((= pt 2)
-                      (adreno-reg-value (:packet "CP_DRAW_INDX_OFFSET" "0") :prim_type "DI_PT_POINTLIST"
-                                        :source_select "DI_SRC_SEL_AUTO_INDEX" :vis_cull "USE_VISIBILITY"
-                                        :index_size 3))
-                     (t
-                      (adreno-reg-value (:packet "CP_DRAW_INDX_OFFSET" "0") :prim_type "DI_PT_TRILIST"
-                                        :source_select "DI_SRC_SEL_AUTO_INDEX" :vis_cull "USE_VISIBILITY"
-                                        :index_size 3))))
+  (let ((pt (if (= (aref *adr-ext* +adr-ex-on+) 1) (aref *adr-ext* +adr-ex-prim+) 0)) (ix (aref *adr-index* +adr-ix-on+)))
+    (declare (type (unsigned-byte 32) pt ix))
+    (macrolet ((initiator (prim)
+                 `(if (= ix 1)
+                      (adreno-reg-value (:packet "CP_DRAW_INDX_OFFSET" "0") :prim_type ,prim :source_select "DI_SRC_SEL_DMA"
+                                        :vis_cull "USE_VISIBILITY" :index_size "INDEX4_SIZE_32_BIT")
+                      (adreno-reg-value (:packet "CP_DRAW_INDX_OFFSET" "0") :prim_type ,prim
+                                        :source_select "DI_SRC_SEL_AUTO_INDEX" :vis_cull "USE_VISIBILITY" :index_size 3))))
+      (apr-put m (adreno-pkt7 (adreno-op "CP_DRAW_INDX_OFFSET") (if (= ix 1) 7 3)))
+      (apr-put m (cond ((= pt 1) (initiator "DI_PT_LINELIST")) ((= pt 2) (initiator "DI_PT_POINTLIST")) (t (initiator "DI_PT_TRILIST")))))
     (apr-put m 1)
-    (apr-put m count))
+    (apr-put m count)
+    (when (= ix 1)
+      ;; the first index, the buffer's address, the indices it holds
+      (apr-put m 0)
+      (apr-put m (aref *adr-index* +adr-ix-lo+))
+      (apr-put m (aref *adr-index* +adr-ix-hi+))
+      (apr-put m count)))
   nil)
 
 (defun adr-emit-ext-mrt-blend-alpha-stencil (m height st rt fs-out)
@@ -310,6 +325,36 @@
        (adreno-reg-value ,reg :color_format "FMT6_32_32_32_32_UINT" ,@fields)
        (adreno-reg-value ,reg :color_format "FMT6_8_8_8_8_UNORM" ,@fields)))
 
+;; The chip clips x and y at its guard band, not at the viewport's edges; the scissor cuts the rest. The band is a multiple of
+;; the viewport, GRAS_CL_GUARDBAND_CLIP_ADJ, 3 bits of exponent and 6 of fraction: 254 at most. Its rasterizer's coordinates end
+;; 32768 pixels from the target's corner (Mesa's fd_calc_guardband), so a wide viewport has a smaller one
+(defconstant +adr-gb-most+ 511)
+(declaim (type (unsigned-byte 32) *adr-guard*))
+(defparameter *adr-guard* (logior +adr-gb-most+ (ash +adr-gb-most+ 16)) "what the open command buffer has in it: x's, y's in 16")
+
+(defun adr-guard-of (offset scale)
+  "the field of a viewport axis of OFFSET and SCALE (float words): the largest multiple whose coordinates the rasterizer has"
+  (declare (type (unsigned-byte 32) offset scale))
+  (let* ((o (bits-f32 offset)) (r (abs (bits-f32 scale))) (gb (if (= r 0.0) 0.0 (/ (min (+ 32768.0 o) (- 32767.0 o)) r)))
+         (w (f32-bits gb)))
+    (declare (type single-float o r gb) (type (unsigned-byte 32) w))
+    ;; 256 and more: the most; under 1 (a viewport the rasterizer does not hold): the most too, as Mesa has it
+    (if (or (not (>= gb 1.0)) (>= gb 256.0))
+        +adr-gb-most+
+        (logior (ash (- (ash w -23) 127) 6) (logand (ash w -17) 63)))))
+
+(defun adr-guard (m st)
+  "the guard band of ST's viewport, where the command buffer has another"
+  (declare (type (unsigned-byte 32) m) (type (simple-array (unsigned-byte 32) (16)) st))
+  (let ((x +adr-gb-most+) (y +adr-gb-most+))
+    (declare (type (unsigned-byte 32) x y))
+    (when (logbitp 0 (aref st +adr-st-view+))
+      (setq x (adr-guard-of (aref st +adr-st-xoff+) (aref st +adr-st-xscale+)) y (adr-guard-of (aref st +adr-st-yoff+) (aref st +adr-st-yscale+))))
+    (unless (= (logior x (ash y 16)) *adr-guard*)
+      (setq *adr-guard* (logior x (ash y 16)))
+      (apr-reg m (adreno-reg "GRAS_CL_GUARDBAND_CLIP_ADJ") (adreno-reg-value "GRAS_CL_GUARDBAND_CLIP_ADJ" :horz x :vert y))))
+  nil)
+
 (defun adr-clip-z (m st)
   "the clip volume's z that ST asks, where the command buffer has another"
   (declare (type (unsigned-byte 32) m) (type (simple-array (unsigned-byte 32) (16)) st))
@@ -319,6 +364,131 @@
     (when (logbitp 2 view)
       (setq cl (logior cl (adreno-reg-value "GRAS_CL_CNTL" :znear_clip_disable 1 :zfar_clip_disable 1 :z_clamp_enable 1))))
     (unless (= cl *adr-cl-cntl*) (setq *adr-cl-cntl* cl) (apr-reg m (adreno-reg "GRAS_CL_CNTL") cl)))
+  nil)
+
+;; The draw's vertex program (*ADR-VS*). Off (+ADR-VS-ON+ 0): the vertices come shaded, the position and NVARY varyings, and
+;; the program the caller gives is its end alone, each left where the fetch put it. On: +ADR-VS-NIN+ inputs from register
+;; +ADR-VS-FIRST+ on, +ADR-VS-REGS+ registers and +ADR-VS-STACK+ levels of branches, +ADR-VS-NCONSTS+ words of
+;; *ADR-VS-CONSTS* in its constants; its outputs the position in r0 and varying i in r(1 + i), as the other's, but varying
+;; +ADR-VS-W+ (from 1; 0 none), which is the position's w. Its triangles are not culled yet: +ADR-VS-CULL+ is
+;; GRAS_SU_CNTL's bits (1 the front faces culled, 2 the back ones, 4 a clockwise front).
+(defconstant +adr-vs-on+ 0)
+(defconstant +adr-vs-nin+ 1)
+(defconstant +adr-vs-first+ 2)
+(defconstant +adr-vs-regs+ 3)
+(defconstant +adr-vs-stack+ 4)
+(defconstant +adr-vs-nconsts+ 5)
+(defconstant +adr-vs-cull+ 6)
+(defconstant +adr-vs-w+ 7)
+(declaim (type (simple-array (unsigned-byte 32) (16)) *adr-vs*) (type (simple-array (unsigned-byte 32) (1024)) *adr-vs-consts*)
+         (type (unsigned-byte 32) *adr-su-cntl*))
+(defvar *adr-vs* (make-array 16 :element-type '(unsigned-byte 32) :initial-element 0))
+(defvar *adr-vs-consts* (make-array 1024 :element-type '(unsigned-byte 32) :initial-element 0))
+(defconstant +adr-su-base+ #x00002010 "GRAS_SU_CNTL of a draw whose triangles are culled already")
+(defparameter *adr-su-cntl* +adr-su-base+ "what the open command buffer has in GRAS_SU_CNTL")
+
+(defun adr-vs-attributes (nvary)
+  "the vec4s a vertex of the draw has in its buffer"
+  (declare (type (unsigned-byte 32) nvary))
+  (if (= (aref *adr-vs* +adr-vs-on+) 1) (aref *adr-vs* +adr-vs-nin+) (+ nvary 1)))
+
+(defun adr-vs-fetch (m nattr)
+  "the fetch of a vertex's NATTR vec4 floats, each into its register"
+  (declare (type (unsigned-byte 32) m nattr))
+  (let ((first (if (= (aref *adr-vs* +adr-vs-on+) 1) (aref *adr-vs* +adr-vs-first+) 0)))
+    (declare (type (unsigned-byte 32) first))
+    (dotimes (i nattr)
+      (apr-reg m (adreno-reg "VFD_FETCH_INSTR" i "INSTR")
+               (logior (adreno-reg-value ("VFD_FETCH_INSTR" "INSTR") :offset (* 16 i)
+                                         :format "FMT6_32_32_32_32_FLOAT" :swap "WZYX" :float 1)
+                       (ash 1 30)))                  ; UNK30, as turnip's
+      (apr-reg m (adreno-reg "VFD_FETCH_INSTR" i "STEP_RATE") 1)
+      (apr-reg m (adreno-reg "VFD_DEST_CNTL" i "INSTR")
+               (adreno-reg-value ("VFD_DEST_CNTL" "INSTR") :writemask #xf :regid (* 4 (+ first i)))))
+    (apr-reg m (adreno-reg "VFD_CNTL_0") (adreno-reg-value "VFD_CNTL_0" :fetch_cnt nattr :decode_cnt nattr))
+    (apr-chip-case
+     (8 (apr-reg m (adreno-reg "PC_VS_INPUT_CNTL") (adreno-reg-value "PC_VS_INPUT_CNTL" :instr_cnt nattr)))))
+  nil)
+
+(defun adr-vs-raster (m)
+  "the culling the draw's vertices need, where the command buffer has another"
+  (declare (type (unsigned-byte 32) m))
+  (let ((su +adr-su-base+))
+    (declare (type (unsigned-byte 32) su))
+    (when (= (aref *adr-vs* +adr-vs-on+) 1) (setq su (logior su (logand (aref *adr-vs* +adr-vs-cull+) 7))))
+    (unless (= su *adr-su-cntl*) (setq *adr-su-cntl* su) (apr-reg m (adreno-reg "GRAS_SU_CNTL") su)))
+  nil)
+
+(defun adr-vs-outputs (m nvary)
+  "the vertex stage's outputs and where the VPC has them"
+  (declare (type (unsigned-byte 32) m nvary))
+  ;; the vertex stage's outputs: the varyings rI at 4 (I - 1), the position r0 after them
+  (let ((nout (+ nvary 1)) (posloc (* 4 nvary))
+        (w (if (= (aref *adr-vs* +adr-vs-on+) 1) (aref *adr-vs* +adr-vs-w+) 0)))
+    (declare (type (unsigned-byte 32) nout posloc w))
+    (apr-reg m (adreno-reg "SP_VS_OUTPUT_CNTL") nout)
+    (dotimes (j (ash (+ nout 1) -1))
+      (let* ((a (+ (* 2 j) 1)) (b (+ (* 2 j) 2))
+             (ra (if (<= a nvary) (* 4 a) 0)) (rb (if (<= b nvary) (* 4 b) 0)))
+        (declare (type (unsigned-byte 32) a b ra rb))
+        ;; the position (r0) is the last output: after varying NVARY
+        (when (= a nout) (setq ra 0))
+        (when (= b nout) (setq rb 0))
+        ;; the clip w as a varying: r0.w, its first component the one read
+        (when (and (> w 0) (= a w)) (setq ra 3))
+        (when (and (> w 0) (= b w)) (setq rb 3))
+        (apr-reg m (adreno-reg "SP_VS_OUTPUT" j "REG")
+                 (adreno-reg-value ("SP_VS_OUTPUT" "REG") :a_regid ra :a_compmask (if (= ra 3) 1 #xf) :b_regid rb
+                                   :b_compmask (if (<= b nout) (if (= rb 3) 1 #xf) 0)))))
+    (dotimes (j (ash (+ nout 3) -2))
+      (let ((d 0))
+        (declare (type (unsigned-byte 32) d))
+        (dotimes (q 4)
+          (let ((o (+ (* 4 j) q)))
+            (declare (type (unsigned-byte 32) o))
+            (when (< o nout) (setq d (logior d (ash (* 4 o) (* 8 q)))))))
+        (apr-reg m (adreno-reg "SP_VS_VPC_DEST" j "REG") d)))
+    (apr-reg m (adreno-reg "VPC_VS_CNTL")
+             (adreno-reg-value "VPC_VS_CNTL" :stride_in_vpc (+ posloc 4) :positionloc posloc :psizeloc 255))
+    (apr-reg m (adreno-reg "PC_VS_CNTL") (adreno-reg-value "PC_VS_CNTL" :stride_in_vpc (+ posloc 4)))
+    (apr-reg m (adreno-reg "VPC_PS_CNTL")
+             (adreno-reg-value "VPC_PS_CNTL" :numnonposvar posloc :primidloc 255 :varying 1 :viewidloc 255))
+    (dotimes (j 4)
+      (apr-reg m (adreno-reg "VPC_VARYING_LM_TRANSFER_CNTL" j "DISABLE") (adr-disabled j posloc))))
+  nil)
+
+(defun adr-vs-registers (m nattr)
+  "SP_VS_CNTL_0: the registers and the branches of the draw's program, or those of NATTR vec4s that pass"
+  (declare (type (unsigned-byte 32) m nattr))
+  (let ((on (aref *adr-vs* +adr-vs-on+)))
+    (declare (type (unsigned-byte 32) on))
+    (apr-reg m (adreno-reg "SP_VS_CNTL_0")
+             (adreno-reg-value "SP_VS_CNTL_0" :mergedregs 1 :threadmode "MULTI"
+                               :fullregfootprint (if (= on 1) (aref *adr-vs* +adr-vs-regs+) nattr)
+                               :branchstack (if (= on 1) (aref *adr-vs* +adr-vs-stack+) 0))))
+  nil)
+
+(defun adr-vs-const-config (m)
+  "SP_VS_CONST_CONFIG: its constants' vec4s, the field counting 4s (0 with none)"
+  (declare (type (unsigned-byte 32) m))
+  (let ((n (if (= (aref *adr-vs* +adr-vs-on+) 1) (aref *adr-vs* +adr-vs-nconsts+) 0)))
+    (declare (type (unsigned-byte 32) n))
+    (apr-reg m (adreno-reg "SP_VS_CONST_CONFIG")
+             (adreno-reg-value "SP_VS_CONST_CONFIG" :constlen (if (= n 0) 0 (ash (+ n 15) -4)) :enabled 1)))
+  nil)
+
+(defun adr-vs-constants (m)
+  "the vertex program's constants, inline: c[0] on, a vec4 a unit"
+  (declare (type (unsigned-byte 32) m))
+  (let* ((n (if (= (aref *adr-vs* +adr-vs-on+) 1) (aref *adr-vs* +adr-vs-nconsts+) 0)) (units (ash (+ n 3) -2)))
+    (declare (type (unsigned-byte 32) n units))
+    (when (> n 0)
+      (apr-put m (adreno-pkt7 (adreno-op "CP_LOAD_STATE6_GEOM") (+ 3 (* 4 units))))
+      (apr-put m (adreno-reg-value (:packet "CP_LOAD_STATE6" "0") :dst_off 0 :state_type "ST6_CONSTANTS"
+                                   :state_src "SS6_DIRECT" :state_block "SB6_VS_SHADER" :num_unit units))
+      (apr-put m 0)
+      (apr-put m 0)
+      (dotimes (i (* 4 units)) (apr-put m (if (< i n) (aref *adr-vs-consts* i) 0)))))
   nil)
 
 (defun adreno-draw (k at scratch target pitch width height vbuf count nvary vs vs-instr fs fs-instr fs-regs
@@ -369,7 +539,7 @@
      (host-write-string " varyings is refused: 15 vec4s at most (the vertex fetch's 16 attributes, the position one)")
      (host-newline) 0)
     (t
-     (let ((m (aref (kmd-map k) 0)) (nattr (+ nvary 1)) (stride (* 16 (+ nvary 1)))
+     (let* ((m (aref (kmd-map k) 0)) (nattr (adr-vs-attributes nvary)) (stride (* 16 nattr))
            (vx (f32-bits (* 0.5 (float width)))) (vy (f32-bits (* 0.5 (float height)))))
        (declare (type (unsigned-byte 32) m nattr stride vx vy))
        (setq *apr-at* at)
@@ -959,8 +1129,9 @@
        (apr-reg m (adreno-reg "GRAS_CL_VIEWPORT" 0 "YOFFSET") vy)
        (apr-reg m (adreno-reg "GRAS_CL_VIEWPORT" 0 "YSCALE") vy)
        (apr-reg m (adreno-reg "GRAS_CL_VIEWPORT" 0 "ZSCALE") #x3f800000)  ; 1.0
-       (setq *adr-cl-cntl* +adr-cl-base+)
+       (setq *adr-cl-cntl* +adr-cl-base+ *adr-guard* (logior +adr-gb-most+ (ash +adr-gb-most+ 16)))
        (adr-clip-z m st)
+       (adr-guard m st)
        ;; the state's viewport and scissor, over the whole target's
        (when (logbitp 0 (aref st +adr-st-view+))
          (let ((tl (aref st +adr-st-sc-tl+)) (br (aref st +adr-st-sc-br+)))
@@ -1019,54 +1190,16 @@
          (apr-reg m (adreno-reg "RB_MRT" 0 "BLEND_CONTROL") (aref st +adr-st-blend+)))
        ;; the vertices: NATTR vec4 floats each, attribute I at 16 I into rI
        (adr-put64 m (adreno-reg "VFD_VERTEX_BUFFER" 0 "BASE") vbuf)
-       (apr-reg m (adreno-reg "VFD_VERTEX_BUFFER" 0 "SIZE") (* count stride))
+       (apr-reg m (adreno-reg "VFD_VERTEX_BUFFER" 0 "SIZE") (adr-vertex-bytes count stride))
        (apr-reg m (adreno-reg "VFD_VERTEX_BUFFER" 0 "STRIDE") stride)
-       (dotimes (i nattr)
-         (apr-reg m (adreno-reg "VFD_FETCH_INSTR" i "INSTR")
-                  (logior (adreno-reg-value ("VFD_FETCH_INSTR" "INSTR") :offset (* 16 i)
-                                            :format "FMT6_32_32_32_32_FLOAT" :swap "WZYX" :float 1)
-                          (ash 1 30)))                  ; UNK30, as turnip's
-         (apr-reg m (adreno-reg "VFD_FETCH_INSTR" i "STEP_RATE") 1)
-         (apr-reg m (adreno-reg "VFD_DEST_CNTL" i "INSTR")
-                  (adreno-reg-value ("VFD_DEST_CNTL" "INSTR") :writemask #xf :regid (* 4 i))))
-       (apr-reg m (adreno-reg "VFD_CNTL_0") (adreno-reg-value "VFD_CNTL_0" :fetch_cnt nattr :decode_cnt nattr))
-       (apr-chip-case
-        (8 (apr-reg m (adreno-reg "PC_VS_INPUT_CNTL") (adreno-reg-value "PC_VS_INPUT_CNTL" :instr_cnt nattr))))
-       ;; the vertex stage's outputs: the varyings rI at 4 (I - 1), the position r0 after them
-       (let ((nout (+ nvary 1)) (posloc (* 4 nvary)))
-         (declare (type (unsigned-byte 32) nout posloc))
-         (apr-reg m (adreno-reg "SP_VS_OUTPUT_CNTL") nout)
-         (dotimes (j (ash (+ nout 1) -1))
-           (let* ((a (+ (* 2 j) 1)) (b (+ (* 2 j) 2))
-                  (ra (if (<= a nvary) (* 4 a) 0)) (rb (if (<= b nvary) (* 4 b) 0)))
-             (declare (type (unsigned-byte 32) a b ra rb))
-             ;; the position (r0) is the last output: after varying NVARY
-             (when (= a nout) (setq ra 0))
-             (when (= b nout) (setq rb 0))
-             (apr-reg m (adreno-reg "SP_VS_OUTPUT" j "REG")
-                      (adreno-reg-value ("SP_VS_OUTPUT" "REG") :a_regid ra :a_compmask #xf :b_regid rb
-                                        :b_compmask (if (<= b nout) #xf 0)))))
-         (dotimes (j (ash (+ nout 3) -2))
-           (let ((w 0))
-             (declare (type (unsigned-byte 32) w))
-             (dotimes (q 4)
-               (let ((o (+ (* 4 j) q)))
-                 (declare (type (unsigned-byte 32) o))
-                 (when (< o nout) (setq w (logior w (ash (* 4 o) (* 8 q)))))))
-             (apr-reg m (adreno-reg "SP_VS_VPC_DEST" j "REG") w)))
-         (apr-reg m (adreno-reg "VPC_VS_CNTL")
-                  (adreno-reg-value "VPC_VS_CNTL" :stride_in_vpc (+ posloc 4) :positionloc posloc :psizeloc 255))
-         (apr-reg m (adreno-reg "PC_VS_CNTL") (adreno-reg-value "PC_VS_CNTL" :stride_in_vpc (+ posloc 4)))
-         (apr-reg m (adreno-reg "VPC_PS_CNTL")
-                  (adreno-reg-value "VPC_PS_CNTL" :numnonposvar posloc :primidloc 255 :varying 1 :viewidloc 255))
-         (dotimes (j 4)
-           (apr-reg m (adreno-reg "VPC_VARYING_LM_TRANSFER_CNTL" j "DISABLE") (adr-disabled j posloc))))
+       (adr-vs-fetch m nattr)
+       (setq *adr-su-cntl* +adr-su-base+)
+       (adr-vs-raster m)
+       (adr-vs-outputs m nvary)
        ;; the vertex program: no preamble, registers r0 .. rN
-       (apr-reg m (adreno-reg "SP_VS_CNTL_0")
-                (adreno-reg-value "SP_VS_CNTL_0" :mergedregs 1 :threadmode "MULTI" :fullregfootprint nattr
-                                  :branchstack 0))
+       (adr-vs-registers m nattr)
        (apr-reg m (adreno-reg "SP_VS_CONFIG") (adreno-reg-value "SP_VS_CONFIG" :enabled 1))
-       (apr-reg m (adreno-reg "SP_VS_CONST_CONFIG") (adreno-reg-value "SP_VS_CONST_CONFIG" :enabled 1))
+       (adr-vs-const-config m)
        (apr-reg m (adreno-reg "SP_VS_INSTR_SIZE") (ash (+ vs-instr 15) -4))
        (adr-put64 m (adreno-reg "SP_VS_BASE") vs)
        ;; the fragment program: the barycentrics in r0.x (SP_REG_PROG_ID_1), its colour in FS-OUT
@@ -1087,6 +1220,7 @@
        (apr-chip-case
         (6 (adr-load-program m (adreno-op "CP_LOAD_STATE6_GEOM") "SB6_VS_SHADER" vs vs-instr)
            (adr-load-program m (adreno-op "CP_LOAD_STATE6_FRAG") "SB6_FS_SHADER" fs fs-instr)))
+       (adr-vs-constants m)
        ;; the fragment program's constants, inline: c[0] on, a vec4 a unit
        (when (> fs-nconsts 0)
          (let ((units (ash (+ fs-nconsts 3) -2)))
@@ -1141,7 +1275,7 @@
            (type (simple-array (unsigned-byte 32) (1024)) fs-consts)
            (type (simple-array (unsigned-byte 32) (16)) st)
            (type (unsigned-byte 64) scratch target vbuf vs fs descriptors))
-  (let ((m (aref (kmd-map k) 0)) (nattr (+ nvary 1)) (stride (* 16 (+ nvary 1))))
+  (let* ((m (aref (kmd-map k) 0)) (nattr (adr-vs-attributes nvary)) (stride (* 16 nattr)))
     (declare (type (unsigned-byte 32) m nattr stride))
     (when (or (= (adr-program-placed "vertex" vs) 0) (= (adr-program-placed "fragment" fs) 0)) (return-from adreno-draw-delta 0))
     (setq *apr-at* at)
@@ -1216,6 +1350,7 @@
     ;; bit 4: viewport
     (when (logbitp 4 dirty)
       (adr-clip-z m st)
+      (adr-guard m st)
       (if (logbitp 0 (aref st +adr-st-view+))
           (progn
             (apr-reg m (adreno-reg "GRAS_CL_VIEWPORT" 0 "XOFFSET") (aref st +adr-st-xoff+))
@@ -1248,48 +1383,12 @@
     ;; bit 3: raster / varying layout (VFD + VPC)
     (when (logbitp 3 dirty)
       (apr-reg m (adreno-reg "VFD_VERTEX_BUFFER" 0 "STRIDE") stride)
-      (dotimes (i nattr)
-        (apr-reg m (adreno-reg "VFD_FETCH_INSTR" i "INSTR")
-                 (logior (adreno-reg-value ("VFD_FETCH_INSTR" "INSTR") :offset (* 16 i)
-                                           :format "FMT6_32_32_32_32_FLOAT" :swap "WZYX" :float 1)
-                         (ash 1 30)))
-        (apr-reg m (adreno-reg "VFD_FETCH_INSTR" i "STEP_RATE") 1)
-        (apr-reg m (adreno-reg "VFD_DEST_CNTL" i "INSTR")
-                 (adreno-reg-value ("VFD_DEST_CNTL" "INSTR") :writemask #xf :regid (* 4 i))))
-      (apr-reg m (adreno-reg "VFD_CNTL_0") (adreno-reg-value "VFD_CNTL_0" :fetch_cnt nattr :decode_cnt nattr))
-      (apr-chip-case
-       (8 (apr-reg m (adreno-reg "PC_VS_INPUT_CNTL") (adreno-reg-value "PC_VS_INPUT_CNTL" :instr_cnt nattr))))
-      (let ((nout (+ nvary 1)) (posloc (* 4 nvary)))
-        (declare (type (unsigned-byte 32) nout posloc))
-        (apr-reg m (adreno-reg "SP_VS_OUTPUT_CNTL") nout)
-        (dotimes (j (ash (+ nout 1) -1))
-          (let* ((a (+ (* 2 j) 1)) (b (+ (* 2 j) 2))
-                 (ra (if (<= a nvary) (* 4 a) 0)) (rb (if (<= b nvary) (* 4 b) 0)))
-            (declare (type (unsigned-byte 32) a b ra rb))
-            (when (= a nout) (setq ra 0))
-            (when (= b nout) (setq rb 0))
-            (apr-reg m (adreno-reg "SP_VS_OUTPUT" j "REG")
-                     (adreno-reg-value ("SP_VS_OUTPUT" "REG") :a_regid ra :a_compmask #xf :b_regid rb
-                                       :b_compmask (if (<= b nout) #xf 0)))))
-        (dotimes (j (ash (+ nout 3) -2))
-          (let ((w 0))
-            (declare (type (unsigned-byte 32) w))
-            (dotimes (q 4)
-              (let ((o (+ (* 4 j) q)))
-                (declare (type (unsigned-byte 32) o))
-                (when (< o nout) (setq w (logior w (ash (* 4 o) (* 8 q)))))))
-            (apr-reg m (adreno-reg "SP_VS_VPC_DEST" j "REG") w)))
-        (apr-reg m (adreno-reg "VPC_VS_CNTL")
-                 (adreno-reg-value "VPC_VS_CNTL" :stride_in_vpc (+ posloc 4) :positionloc posloc :psizeloc 255))
-        (apr-reg m (adreno-reg "PC_VS_CNTL") (adreno-reg-value "PC_VS_CNTL" :stride_in_vpc (+ posloc 4)))
-        (apr-reg m (adreno-reg "VPC_PS_CNTL")
-                 (adreno-reg-value "VPC_PS_CNTL" :numnonposvar posloc :primidloc 255 :varying 1 :viewidloc 255))
-        (dotimes (j 4)
-          (apr-reg m (adreno-reg "VPC_VARYING_LM_TRANSFER_CNTL" j "DISABLE") (adr-disabled j posloc)))))
+      (adr-vs-fetch m nattr)
+      (adr-vs-outputs m nvary))
     ;; bit 6: vertex shader program
     (when (logbitp 6 dirty)
-      (apr-reg m (adreno-reg "SP_VS_CNTL_0")
-               (adreno-reg-value "SP_VS_CNTL_0" :mergedregs 1 :threadmode "MULTI" :fullregfootprint nattr :branchstack 0))
+      (adr-vs-raster m)
+      (adr-vs-registers m nattr)
       (apr-reg m (adreno-reg "SP_VS_INSTR_SIZE") (ash (+ vs-instr 15) -4))
       (adr-put64 m (adreno-reg "SP_VS_BASE") vs)
       (apr-chip-case
@@ -1332,9 +1431,13 @@
                        (logior descriptors (adreno-reg-value ("HLSQ_BINDLESS_BASE" "DESCRIPTOR")
                                                              :desc_size "BINDLESS_DESCRIPTOR_64B"))))))
       (apr-reg m (adreno-reg "SP_GFX_BINDLESS_INVALIDATE") 1))
+    ;; a vertex program of the draw's own: its constants, which each draw changes
+    (when (= (aref *adr-vs* +adr-vs-on+) 1)
+      (adr-vs-const-config m)
+      (adr-vs-constants m))
     ;; Always update VFD vertex buffer slice and fire draw (with hazard-driven pre/post sync)
     (adr-put64 m (adreno-reg "VFD_VERTEX_BUFFER" 0 "BASE") vbuf)
-    (apr-reg m (adreno-reg "VFD_VERTEX_BUFFER" 0 "SIZE") (* count stride))
+    (apr-reg m (adreno-reg "VFD_VERTEX_BUFFER" 0 "SIZE") (adr-vertex-bytes count stride))
     (apr-barrier m scratch *adr-pre-sync*)
     (adr-emit-prim-draw m count)
     (apr-barrier m scratch *adr-post-sync*)

@@ -70,7 +70,29 @@
 
   (defun a32-has-in (env &rest features)
     "does the model of the ISA in scope in ENV have FEATURES? (a constant at transpile time)"
-    (model-has-all (a32-env-model env) features)))
+    (model-has-all (a32-env-model env) features))
+
+  (defun a32-model-name (base model)
+    "BASE's name for MODEL: BASE for the build's first model, BASE-<MODEL> for another"
+    (if (or (null (a32-models)) (null model) (string= (symbol-name model) (symbol-name (first (a32-models)))))
+        base
+        (intern (format nil "~A-~A" (symbol-name base) (symbol-name model)) :isa.a32)))
+
+  (defun a32-model-defun (name features args body model)
+    "the DEFUN of NAME for MODEL, its body in that model's A32; nil where MODEL lacks one of FEATURES"
+    (when (or (null features) (model-has-all model features))
+      (let ((head (loop while (or (stringp (first body)) (and (consp (first body)) (eq (car (first body)) 'declare)))
+                        collect (pop body))))
+        `(defun ,(a32-model-name name model) ,args ,@head
+           (with-isa (,(a32-isa 'a32 model)) ,@body))))))
+
+;; a function outside an instruction whose body asks for its CPU's model (a CP15 register, an exception's entry):
+;; one for each of the build's models with every FEATURE (A32-MODEL-NAME), and (of-model name arg...), in a body
+;; with an AArch32 ISA in scope, a call of that model's
+(defmacro defun-each-model (name (&rest features) args &body body)
+  `(with-family-models (m a32) (a32-model-defun ',name ',features ',args ',body m)))
+(defmacro of-model (name &rest args &environment env)
+  `(,(a32-model-name name (a32-env-model env)) ,@args))
 
 ;; the state; a model with :privileged has the banked registers, the SPSRs,
 ;; the IRQ and FIQ lines, the vector base and CP15's registers too
@@ -89,6 +111,8 @@
            (halted 0 :type (unsigned-byte 1))))  ; waiting for an interrupt (mode.lisp)
      ,@(when (a32-any-has :privileged :vfp)
          '((fpexc 0 :type (unsigned-byte 32))))  ; FPEXC: EX, EN (vfpldst.lisp)
+     ,@(when (build-has :a32-cycles)
+         '((idle 0 :type (unsigned-byte 32))))  ; cycles its multiplies took beyond their least (cycles.lisp)
      ,@(when (a32-any-has :cp15)
          '((cp15 (make-array 32 :element-type '(unsigned-byte 32) :initial-element 0)
             :type (simple-array (unsigned-byte 32) (32)))))))  ; CP15's registers (cp15.lisp)
@@ -118,7 +142,13 @@
 (defconstant +exc-breakpoint+ 4)
 (defconstant +exc-alignment+ 5)
 
-(defregs arm
+;; with the a32-cycles switch, what the multiplies took beyond their least too (cycles.lisp)
+(defmacro define-arm-regs (&rest regs)
+  `(defregs arm
+     ,@regs
+     ,@(when (build-has :a32-cycles) '((idle :width 32 :slot arm-idle)))))
+
+(define-arm-regs
   (gpr :count 16 :width 32 :role :gpr :slot arm-r)
   (cpsr :width 32 :role :flags :codes (n z c v q ge) :slot arm-cpsr
         :fields ((n 31) (z 30) (c 29) (v 28) (q 27) (it-lo 25 2) (ge 16 4) (it-hi 10 6)

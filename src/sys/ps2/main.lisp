@@ -83,11 +83,14 @@
   ;; the key the last picture was made for came with the state: a still screen would be shown nothing
   (setq sys.ps2::*pic-key* #xFFFFFFFFFFFFFFFF)
   (sys.ps2::gs-loaded)
+  (dotimes (slot 2)
+    (when (= (sys.ps2::mc-loaded slot) 1) (sys.ps2::mcfs-changed slot)))
   nil)
 
 (defun machine-before-save ()
   "a state is about to be saved: the GS's pages newer on the device come back into the machine's memory, and
-   the CLUT the device loaded into the machine's"
+   the CLUT the device loaded into the machine's; what the cards hold is noted"
+  (sys.ps2::mc-note)
   (when (= sys.ps2::*gs-mode* 1)
     (sys.ps2::gs-want-all)
     (sys.ps2::gs-pull)
@@ -151,8 +154,8 @@
                  (setq r (sys.ps2::ps2-start-irx))))
       (sys.ps2::mc-reset)
       (when (= *opt-cards* 1)
-        (sys.ps2::mc-open 0)
-        (sys.ps2::mc-open 1)))
+        (when (= r 0) (setq r (sys.ps2::mc-open 0)))
+        (when (= r 0) (setq r (sys.ps2::mc-open 1)))))
     r))
 
 (defun machine-run (until)
@@ -184,6 +187,7 @@
 
 (defun machine-summary (real-us)
   (declare (type u64 real-us))
+  (save-files-last (sys.ps2::mc-flush-late))
   (let ((g sys.ps2::*gsm*))
     ;; --frame-hashes: the pictures whose hashes the device makes after their frames, said before the summary
     (sys.ps2::ps2-frame-hash)

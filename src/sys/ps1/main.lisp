@@ -121,8 +121,8 @@
                                b))
                             (t (ps1-reset) (bios-boot))))))))
     (when (and (= r 0) (= *opt-cards* 1))
-      (card-open 0)
-      (card-open 1))
+      (setq r (card-open 0))
+      (when (= r 0) (setq r (card-open 1))))
     r))
 
 (defun machine-open ()
@@ -140,12 +140,18 @@
   (ps1-run)
   (if (= *ps1-stop* 2) +run-exit+ +run-go+))
 
+(defun machine-before-save () (sys.ps1::cards-note) nil)
+
 (defun machine-loaded ()
   "a state was loaded: the options again; the presenter's VRAM from the machine's, the mode told to it again; the
    recompiler's blocks dropped"
   (apply-options)
   (rec-reset-if-any)
   (setq sys.ps1::*video-told* 0)
+  (dotimes (p 2)
+    (when (= (sys.ps1::card-loaded p) 1)
+      (sys.ps1::card-changed p)
+      (sys.ps1.bios::bu-changed p)))
   (when (= sys.ps1::*vk-raster* 1)
     (sys.ps1::raster-upload 0 0 1024 512))
   nil)
@@ -161,6 +167,7 @@
 
 (defun machine-summary (real-us)
   (declare (type u64 real-us))
+  (save-files-last (card-flush))
   (let ((virtual (virtual-usec)))
     (say 0 "run: instructions " (udec *insns*) ", frames " (udec *frames*) ", draws " (udec (gpu-draws *gpu*))
          ", pixels " (udec (gpu-pixels *gpu*)) ", flips " (udec (gpu-flips *gpu*)))

@@ -131,12 +131,50 @@
                      (t nil))))))))
   nil)
 
+;;; ---- what a line of the 2D engines reads, as marked by its writers ----------------------------------
+;;; A bit for each 16 KiB of the VRAM store (0-40), one for the palettes, one for OAM, one for the spaces' pages. The
+;;; CPUs, their DMA and the sound capture mark (PLAIN-WRITE), and VRAMCNT-WRITE; the display capture does not: the
+;;; engine that writes there has the bytes. bands.lisp takes the marks.
+
+(declaim (type u64 *picture-changed*))
+(defconstant +changed-pal+ 41)
+(defconstant +changed-oam+ 42)
+(defconstant +changed-map+ 43)
+(defconstant +changed-all+ (- (ash 1 44) 1))
+(defparameter *picture-changed* +changed-all+)
+
+(defun picture-wrote (g)
+  "a CPU's write at the store's address G, in the palettes, in OAM or from the VRAM store up"
+  (declare (type u32 g))
+  (let ((bit (cond ((= (ash g -24) 5) +changed-pal+)
+                   ((= (ash g -24) 7) +changed-oam+)
+                   ((and (>= g +vram-store+) (< g (+ +vram-store+ +vram-size+))) (ash (- g +vram-store+) -14))
+                   (t 64))))
+    (declare (type u32 bit))
+    (when (< bit 64) (setq *picture-changed* (logior *picture-changed* (wrap 64 (ash 1 bit))))))
+  nil)
+
+(defmacro mark-picture (g)
+  "main memory and the work RAM, most of all writes, are past it with one test"
+  `(when (or (= (logand (ash ,g -24) #xFD) 5) (>= ,g +vram-store+)) (picture-wrote ,g)))
+
+(declaim (type u8 *textures-changed*))
+(defparameter *textures-changed* 0)     ; 1: a bank became or was the 3D engine's since it last drew
+
+(defmacro bank-textures-p (bank v)
+  "bank A-G by VRAMCNT V the 3D engine's: its textures (A-D) or their palettes (E-G)"
+  `(and (< ,bank 7) (logbitp 7 ,v) (= (logand ,v (if (< ,bank 2) 3 7)) 3)))
+
 (defun vramcnt-write (bank v)
-  "VRAMCNT of BANK (0-8) written: the spaces again when it changed"
+  "VRAMCNT of BANK (0-8) written: the spaces again when it changed. No CPU reaches a bank while it is the 3D
+   engine's, so its textures change only where one is taken or given back"
   (declare (type u8 bank v))
-  (let ((nv (logand v #x9F)))
-    (unless (= (aref *vramcnt* bank) nv)
+  (let ((nv (logand v #x9F)) (old (aref *vramcnt* bank)))
+    (declare (type u8 nv old))
+    (unless (= old nv)
+      (when (or (bank-textures-p bank old) (bank-textures-p bank nv)) (setq *textures-changed* 1))
       (setf (aref *vramcnt* bank) nv)
+      (setq *picture-changed* (logior *picture-changed* (ash 1 +changed-map+)))
       (vram-remap)))
   nil)
 
@@ -231,5 +269,3 @@
   "VRAMSTAT, the ARM7's 04000240h: bit 0 bank C is its, bit 1 bank D"
   (logior (if (= (logand (aref *vramcnt* 2) #x87) #x82) 1 0) (if (= (logand (aref *vramcnt* 3) #x87) #x82) 2 0)))
 
-;; FNV-1a's step over a 64-bit word [FNV]
-(defmacro fnv-mix (h w) `(setq ,h (wrap 64 (* (logxor ,h ,w) #x100000001B3))))

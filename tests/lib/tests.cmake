@@ -205,16 +205,35 @@ xspe_lower_run(lower_lib_fxup lib_fxup ${lib_fxup})
 set(lib_zstd ${XSPE_CORE} ${XSPE_LIB} ${CMAKE_CURRENT_LIST_DIR}/zstd.lisp)
 xspe_eval_test(lib_zstd ${lib_zstd} ${CMAKE_CURRENT_LIST_DIR}/run.lisp)
 xspe_lower_run(lower_lib_zstd lib_zstd ${lib_zstd})
+# Children beside the program (src/lib/hosts.lisp, host-child-start and on): what two print at once, their ends, one that
+# is stopped with what it started, and one that does not start. Lowered alone: the reference has no children. On Windows
+# the shell is the one of a Git or an MSYS2 that is there
+find_program(XSPE_TEST_SH sh PATHS "C:/Program Files/Git/usr/bin")
+if(XSPE_TEST_SH)
+    xspe_lower_run(lower_lib_child lib_child ${XSPE_CORE} ${XSPE_LIB}
+        ${PROJECT_SOURCE_DIR}/src/run/package.lisp ${PROJECT_SOURCE_DIR}/src/run/hosts.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/child.lisp NO_ECL ARGS ${XSPE_TEST_SH})
+endif()
 # The keys-file reader every machine's keys files go through (src/lib/keyfile.lisp): a key found by its name in a
 # made-up text, the names' and the values' forms it takes and refuses; evaluated and lowered (both print the same)
 set(lib_keyfile ${XSPE_CORE} ${XSPE_LIB} ${CMAKE_CURRENT_LIST_DIR}/keyfile.lisp)
 xspe_eval_test(lib_keyfile ${lib_keyfile} ${CMAKE_CURRENT_LIST_DIR}/run.lisp)
 xspe_lower_run(lower_lib_keyfile lib_keyfile ${lib_keyfile})
+# The TrueType reader (src/lib/truetype.lisp) on a font the test makes: characters to glyphs, widths, and pictures whose
+# coverage is told by hand; what it refuses, and a file cut short; evaluated and lowered (both print the same)
+set(lib_truetype ${XSPE_CORE} ${XSPE_LIB} ${CMAKE_CURRENT_LIST_DIR}/truetype.lisp)
+xspe_eval_test(lib_truetype ${lib_truetype} ${CMAKE_CURRENT_LIST_DIR}/run.lisp)
+xspe_lower_run(lower_lib_truetype lib_truetype ${lib_truetype})
 # Decompression edge-case suite (inflate, adler32, zstd flat/wide, gdeflate): overlapping distances 1..7,
 # non-overlapping 8..64, multi-block bit-buffer rewind, deep 14-bit Huffman slow path, canaries and refusals.
 set(lib_decomp_edge ${XSPE_CORE} ${XSPE_LIB} ${CMAKE_CURRENT_LIST_DIR}/decomp_edge.lisp)
 xspe_eval_test(lib_decomp_edge ${lib_decomp_edge} ${CMAKE_CURRENT_LIST_DIR}/run.lisp)
 xspe_lower_run(lower_lib_decomp_edge lib_decomp_edge ${lib_decomp_edge})
+# EBCDIC code page 037 and Latin-1 (src/lib/ebcdic.lisp): the tables against each other and characters of the code
+# page; evaluated and lowered (both print the same)
+set(lib_ebcdic ${XSPE_CORE} ${XSPE_LIB} ${CMAKE_CURRENT_LIST_DIR}/ebcdic.lisp)
+xspe_eval_test(lib_ebcdic ${lib_ebcdic} ${CMAKE_CURRENT_LIST_DIR}/run.lisp)
+xspe_lower_run(lower_lib_ebcdic lib_ebcdic ${lib_ebcdic})
 # lib's DEFLATE compression (src/lib/deflate.lisp): inputs compressed and inflated back by lib's own inflate, from
 # nothing to 64 KiB, literals, overlapping and far matches, and a room too small; evaluated and lowered
 set(lib_deflate ${XSPE_CORE} ${XSPE_LIB} ${CMAKE_CURRENT_LIST_DIR}/deflate.lisp)
@@ -227,8 +246,8 @@ set(lib_gdeflate ${XSPE_CORE} ${XSPE_LIB} ${CMAKE_CURRENT_LIST_DIR}/gdeflate.lis
 xspe_eval_test(lib_gdeflate ${lib_gdeflate} ${CMAKE_CURRENT_LIST_DIR}/run.lisp)
 xspe_lower_run(lower_lib_gdeflate lib_gdeflate ${lib_gdeflate})
 # Guest memory bulk helpers (src/lib/util.lisp): guest-zero across 0..4 MiB with unaligned offsets and canaries,
-# guest-move across 8x8 unaligned pairs and forward/backward overlaps (shifts 1..64), le16/le32, SWAR cstr-len,
-# upcase8/bytes-equal-ci, path-name-start, and stage-alloc; evaluated and lowered (both print the same).
+# guest-move across 8x8 unaligned pairs and forward/backward overlaps (shifts 1..64), le16/le32, SWAR cstr-len
+# (lowered: also before a page with no memory), upcase8/bytes-equal-ci, path-name-start, and stage-alloc; evaluated and lowered (both print the same).
 set(lib_guestmem ${XSPE_CORE} ${XSPE_LIB} ${CMAKE_CURRENT_LIST_DIR}/guestmem.lisp)
 xspe_eval_test(lib_guestmem ${lib_guestmem} ${CMAKE_CURRENT_LIST_DIR}/run.lisp)
 xspe_lower_run(lower_lib_guestmem lib_guestmem ${lib_guestmem})
@@ -308,7 +327,9 @@ if(NOT WIN32 AND XSPE_PLATFORM STREQUAL "unix")
             add_executable(lib_filerd_${fh} ${CMAKE_CURRENT_LIST_DIR}/filerd.c)
             target_compile_definitions(lib_filerd_${fh} PRIVATE CTIL_FILE_${fh_u})
             target_include_directories(lib_filerd_${fh} PRIVATE ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/unix)
-            add_test(NAME lib_filerd_${fh} COMMAND lib_filerd_${fh} ${CMAKE_CURRENT_BINARY_DIR})
+            # a folder each: they write files of the same names, and run at the same time
+            file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/filerd_${fh})
+            add_test(NAME lib_filerd_${fh} COMMAND lib_filerd_${fh} ${CMAKE_CURRENT_BINARY_DIR}/filerd_${fh})
             set_tests_properties(lib_filerd_${fh} PROPERTIES TIMEOUT 30)
         endif()
     endforeach()
@@ -345,8 +366,9 @@ include(${CMAKE_CURRENT_LIST_DIR}/acpi/tests.cmake)
 # each sample checked against its rule; a host that paces the machine (a card) waited for, nothing dropped
 xspe_eval_test(lib_audout ${XSPE_CORE} ${XSPE_LIB} ${CMAKE_CURRENT_LIST_DIR}/audout.lisp)
 # the same in a build whose host keeps the ring itself (audio-store: each frame by HOST-AUDIO-STORE into the period
-# HOST-AUDIO-BEGIN took), and in a build with no wait (audio-free, XSPE_AUDIO_PACE=free): the build model first
-foreach(b store free)
+# HOST-AUDIO-BEGIN took), in a build with no wait (audio-free, XSPE_AUDIO_PACE=free), and in a build with no device
+# host (audio-none, XSPE_AUDIO_HOST=none, which still opens --audio-out's file): the build model first
+foreach(b store free none)
     xspe_eval_test(lib_audout_${b} ${XSPE_CORE} ${CMAKE_CURRENT_LIST_DIR}/aud${b}.lisp ${XSPE_LIB}
         ${CMAKE_CURRENT_LIST_DIR}/audout.lisp)
 endforeach()
@@ -380,6 +402,17 @@ if(XSPE_SDL3_INCLUDE AND XSPE_SDL3_LIBRARY)
     add_test(NAME hid_latency_sdl3 COMMAND hid_latency_sdl3 2000)
     set_tests_properties(hid_latency_sdl3 PROPERTIES LABELS bench ENVIRONMENT "SDL_VIDEODRIVER=dummy"
         PASS_REGULAR_EXPRESSION "queued: 0 changes")
+    if(WIN32)
+        add_executable(hid_win32_sdl3_winraw ${CMAKE_CURRENT_LIST_DIR}/hidlat.c
+            ${hid_rt}/sdl3/hidsdl.c ${hid_rt}/win32/hidraw.c)
+        target_compile_definitions(hid_win32_sdl3_winraw PRIVATE CTIL_INPUT_SDL3 CTIL_WINRAW_KB CTIL_INPUT_EXTERN)
+        target_include_directories(hid_win32_sdl3_winraw PRIVATE ${hid_rt}/common ${hid_rt}/sdl3 ${hid_rt}/win32 ${XSPE_SDL3_INCLUDE})
+        target_link_libraries(hid_win32_sdl3_winraw PRIVATE ${XSPE_SDL3_LIBRARY} user32)
+        add_test(NAME hid_win32_sdl3_winraw COMMAND hid_win32_sdl3_winraw 200)
+        set_tests_properties(hid_win32_sdl3_winraw PROPERTIES
+            ENVIRONMENT "SDL_JOYSTICK_HIDAPI=0;SDL_JOYSTICK_RAWINPUT=0;SDL_JOYSTICK_WGI=0;SDL_JOYSTICK_DIRECTINPUT=0;SDL_JOYSTICK_XINPUT=0"
+            PASS_REGULAR_EXPRESSION "queued: 0 changes")
+    endif()
 endif()
 # the abstract HID state (src/lib/hid.lisp): the solver's assignment against brute force, pads solved, their
 # transforms proved by SAT (hidprove.lisp), the reference's sample through them
@@ -405,7 +438,7 @@ if(WIN32)
 
     add_executable(hid_win32_rawinput ${CMAKE_CURRENT_LIST_DIR}/hidwin32.c)
     target_include_directories(hid_win32_rawinput PRIVATE ${hid_win32_inc})
-    target_compile_definitions(hid_win32_rawinput PRIVATE TEST_RAW_ONLY)
+    target_compile_definitions(hid_win32_rawinput PRIVATE TEST_RAW_ONLY CTIL_INPUT_RAWINPUT)
     target_compile_options(hid_win32_rawinput PRIVATE -std=c99 -O2 -Wall -Wextra -Werror)
     target_link_libraries(hid_win32_rawinput PRIVATE user32)
     add_test(NAME hid_win32_rawinput COMMAND hid_win32_rawinput)
@@ -415,7 +448,8 @@ if(WIN32)
             ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/win32/hidraw.c
             ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/win32/hidxinput.c)
         target_include_directories(hid_win32_xinput PRIVATE ${hid_win32_inc})
-        target_compile_definitions(hid_win32_xinput PRIVATE TEST_LINK_XINPUT CTIL_PREFIX=t_ CTIL_INPUT_EXTERN CTIL_XINPUT)
+        target_compile_definitions(hid_win32_xinput PRIVATE TEST_LINK_XINPUT CTIL_PREFIX=t_ CTIL_INPUT_EXTERN CTIL_INPUT_RAWINPUT
+            CTIL_XINPUT)
         target_compile_options(hid_win32_xinput PRIVATE -std=c99 -O2 -Wall -Wextra -Werror)
         target_link_libraries(hid_win32_xinput PRIVATE user32 ${XSPE_XINPUT_LIB})
         add_test(NAME hid_win32_xinput COMMAND hid_win32_xinput)
@@ -423,7 +457,7 @@ if(WIN32)
 
     add_executable(hid_win32_xinput_dll ${CMAKE_CURRENT_LIST_DIR}/hidwin32.c)
     target_include_directories(hid_win32_xinput_dll PRIVATE ${hid_win32_inc})
-    target_compile_definitions(hid_win32_xinput_dll PRIVATE CTIL_XINPUT CTIL_XINPUT_DLL)
+    target_compile_definitions(hid_win32_xinput_dll PRIVATE CTIL_INPUT_RAWINPUT CTIL_XINPUT CTIL_XINPUT_DLL)
     target_compile_options(hid_win32_xinput_dll PRIVATE -std=c99 -O2 -Wall -Wextra -Werror)
     target_link_libraries(hid_win32_xinput_dll PRIVATE user32)
     add_test(NAME hid_win32_xinput_dll COMMAND hid_win32_xinput_dll)
@@ -455,7 +489,8 @@ foreach(chip opl2 opl3 spkr)
     xspe_eval_test(lib_synprove_${chip} ${XSPE_CORE} ${CMAKE_CURRENT_LIST_DIR}/aud${chip}.lisp ${XSPE_LIB}
         ${XSPE_ISEL_CORE} ${CMAKE_CURRENT_LIST_DIR}/synprove.lisp)
 endforeach()
-# run-until-frame-end (src/lib/sched.lisp): frame completion, insn/frame limits, and preserving fault/exit stop codes
+# run-until-frame-end (src/lib/sched.lisp): frame completion, insn/frame limits, and preserving fault/exit stop codes;
+# define-event-slots: what a handler that runs late finds in *NOW*, the cycle it was due or the one reached
 xspe_eval_test(lib_sched ${XSPE_CORE} ${XSPE_LIB} ${CMAKE_CURRENT_LIST_DIR}/sched.lisp)
 # arch-neutral periodic runtime profiling counters (src/lib/prof.lisp)
 xspe_eval_test(lib_prof ${XSPE_CORE} ${XSPE_LIB} ${CMAKE_CURRENT_LIST_DIR}/prof.lisp)

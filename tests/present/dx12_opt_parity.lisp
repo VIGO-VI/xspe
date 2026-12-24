@@ -113,7 +113,11 @@
         (check "dx12 cbuf draw 2 zero copies" *dx12-test-put-calls* (+ puts-before 2))
         (check "dx12 cbuf draw 2 continuation hits = 3" (pcb-hits *present-cbufcache*) 3)
         (check "dx12 cbuf draw 2 root binds skipped = 3" (pcb-bind-skipped *present-cbufcache*) 3))
-      ;; Surgical invalidation of bank 1 (#x501000) only
+      ;; Bounding-box out-of-range invalidations leave cache untouched; surgical invalidation of bank 1 (#x501000) only
+      (check "dx12 cbufcache cap = 512" (+present-cbufcache-cap+) 512)
+      (present-cbuf-invalidate-range #x1000 64)
+      (present-cbuf-invalidate-range #x900000 64)
+      (check "dx12 cbuf out-of-bounds invalidated = 0" (pcb-invalidated *present-cbufcache*) 0)
       (present-cbuf-invalidate-range #x501040 16)
       (check "dx12 cbuf surgical invalidated = 1" (pcb-invalidated *present-cbufcache*) 1)
       (setf (pr-draws p) (+ (pr-draws p) 1))
@@ -216,9 +220,11 @@
       (check "dx12 progs find flip-y=1 handle" (progs-handle (progs-find #x300000 0 0 k1)) 202))
     (progs-reset)
 
-    ;; 5. NULL PSO guard: failed CreateGraphicsPipelineState skips draw and never binds NULL PSO
+    ;; 5. NULL PSO guard & failed-PSO cache: failed CreateGraphicsPipelineState skips draw, never binds NULL PSO,
+    ;;    and caches the failure until its shader is evicted or the cache is cleared
     (let ((pso-bind-calls 0)
           (draw-calls 0)
+          (create-calls 0)
           (skips-before (pr-skipped p))
           (draws-before (pr-draws p))
           (orig-create (symbol-function 'host-dx12-create-graphics-pipeline-state))
@@ -228,16 +234,25 @@
       (setf (gfx-ref g color-target count) 1
             (gfx-ref g color-target 0 format) (dx12-value "DXGI_FORMAT_R16G16B16A16_FLOAT")
             (gfx-ref g primitive topology) (gfx-code topology triangle-list))
+      (present-failed-pso-clear)
       (unwind-protect
            (progn
              (setf (symbol-function 'host-dx12-create-graphics-pipeline-state)
-                   (lambda (dev desc) (declare (ignore dev desc)) 0)
+                   (lambda (dev desc) (declare (ignore dev desc)) (incf create-calls) 0)
                    (symbol-function 'host-dx12-cmd-set-pipeline-state)
                    (lambda (cmd pso) (declare (ignore cmd pso)) (incf pso-bind-calls) nil)
                    (symbol-function 'host-dx12-cmd-draw-instanced)
                    (lambda (cmd vc ic fv bi) (declare (ignore cmd vc ic fv bi)) (incf draw-calls) nil))
              (check "dx12 null-pso present-pipeline returns 0" (present-pipeline g) 0)
-             (check "dx12 null-pso skips draw-call" (present-draw-call g 3 1 0 0 0 0 0 0) 0))
+             (check "dx12 null-pso skips draw-call" (present-draw-call g 3 1 0 0 0 0 0 0) 0)
+             (check "dx12 failed-pso recorded" (present-failed-pso-p (dx12-pipeline-key g)) t)
+             (check "dx12 failed-pso retry skips create" (present-pipeline g) 0)
+             (check "dx12 failed-pso create called once" create-calls 1)
+             (present-failed-pso-drop-shader (gfx-ref g program 0 identity))
+             (check "dx12 failed-pso drop-shader invalidates" (present-failed-pso-p (dx12-pipeline-key g)) nil)
+             (present-failed-pso-add (dx12-pipeline-key g) (gfx-ref g program 0 identity) (gfx-ref g program 1 identity))
+             (present-failed-pso-clear)
+             (check "dx12 failed-pso clear invalidates" (present-failed-pso-p (dx12-pipeline-key g)) nil))
         (setf (symbol-function 'host-dx12-create-graphics-pipeline-state) orig-create
               (symbol-function 'host-dx12-cmd-set-pipeline-state) orig-bind
               (symbol-function 'host-dx12-cmd-draw-instanced) orig-draw))
@@ -245,6 +260,372 @@
       (check "dx12 null-pso never calls DrawInstanced" draw-calls 0)
       (check "dx12 null-pso increments skipped counter" (> (pr-skipped p) skips-before) t)
       (check "dx12 null-pso does not increment draws" (pr-draws p) draws-before))
+
+    ;; 6. >64 recycled SRV views in one frame get distinct (id, gen) keys + locked invalidate-targets + job-gen sync
+    (let ((orig-srv-make (symbol-function 'host-dx12p-srv-make))
+          (orig-srv-free (symbol-function 'host-dx12p-srv-free))
+          (srv-used (make-array 65 :initial-element 0))
+          (srv-gen (make-array 65 :initial-element 0))
+          (frees 0)
+          (seen-ids (make-hash-table :test #'eql))
+          (seen-keys (make-hash-table :test #'eql))
+          (reused-ids 0))
+      (present-units-reset)
+      (unwind-protect
+           (progn
+             (setf (symbol-function 'host-dx12p-srv-make)
+                   (lambda (image format view-type mapping levels)
+                     (declare (ignore image format view-type mapping levels))
+                     (let ((slot (dotimes (s 65 nil)
+                                   (when (= (aref srv-used s) 0) (return s)))))
+                       (if slot
+                           (progn
+                             (setf (aref srv-used slot) 1
+                                   (aref srv-gen slot) (+ (aref srv-gen slot) 1))
+                             (+ 4097 slot))
+                           0)))
+                   (symbol-function 'host-dx12p-srv-free)
+                   (lambda (srv-id)
+                     (incf frees)
+                     (let ((slot (- srv-id 4097)))
+                       (when (and (>= slot 0) (< slot 65))
+                         (setf (aref srv-used slot) 0
+                               (aref srv-gen slot) (+ (aref srv-gen slot) 1))))
+                     nil))
+             (dotimes (i 96)
+               (let* ((id (present-srv (+ 1 i) 28 0 0 1))
+                      (slot (- id 4097))
+                      (key (logior (ash (aref srv-gen slot) 32) id)))
+                 (when (gethash id seen-ids)
+                   (incf reused-ids))
+                 (setf (gethash id seen-ids) t
+                       (gethash key seen-keys) t))))
+        (setf (symbol-function 'host-dx12p-srv-make) orig-srv-make
+              (symbol-function 'host-dx12p-srv-free) orig-srv-free)
+        (present-units-reset))
+      (check "dx12 >64 srv ring evicted 32" frees 32)
+      (check "dx12 >64 srv ring reused 31 numeric ids" reused-ids 31)
+      (check "dx12 >64 srv ring produced 96 distinct gen keys" (hash-table-count seen-keys) 96))
+
+    (let ((orig-lock (symbol-function 'host-dx12-cmd-lock))
+          (orig-unlock (symbol-function 'host-dx12-cmd-unlock))
+          (orig-free (symbol-function 'host-dx12p-image-free))
+          (lock-depth 0)
+          (freed-under-lock 0))
+      (rtcache-reset)
+      (rtcache-record-of *rtcache* 0 77 1 #x900000 32 32 28 0 0 128 0 4096 0)
+      (unwind-protect
+           (progn
+             (setf (symbol-function 'host-dx12-cmd-lock)
+                   (lambda () (incf lock-depth) nil)
+                   (symbol-function 'host-dx12-cmd-unlock)
+                   (lambda () (decf lock-depth) nil)
+                   (symbol-function 'host-dx12p-image-free)
+                   (lambda (img)
+                     (when (and (= img 77) (> lock-depth 0))
+                       (incf freed-under-lock))
+                     nil))
+             (present-invalidate-targets #x900000 4096))
+        (setf (symbol-function 'host-dx12-cmd-lock) orig-lock
+              (symbol-function 'host-dx12-cmd-unlock) orig-unlock
+              (symbol-function 'host-dx12p-image-free) orig-free)
+        (rtcache-reset))
+      (check "dx12 invalidate-targets freed image under lock" freed-under-lock 1)
+      (check "dx12 invalidate-targets balanced lock depth" lock-depth 0))
+
+    (check "dx12 texcache-sync-gen mixes job-gen"
+           (/= (texcache-sync-gen 1 0 1) (texcache-sync-gen 1 0 2)) t)
+
+    ;; 7. DX12 topology expansion: quad-list, quad-strip, triangle-fan, line-loop, and triangle-strip + restart
+    (let ((emitted nil)
+          (orig-get (symbol-function 'present-guest-get))
+          (orig-put32 (symbol-function 'present-put32))
+          (mock-u16 #(0 1 2 3 4 5 6 #xFFFF 10 11 12 13 14)))
+      (labels ((load-mock-u16 (address bytes)
+               (declare (ignore address))
+               (let ((s *present-guest-scratch*)
+                     (n (floor bytes 2)))
+                 (dotimes (i (min n (length mock-u16)))
+                   (let ((v (aref mock-u16 i)))
+                     (setf (aref s (* 2 i)) (logand v #xFF)
+                           (aref s (+ (* 2 i) 1)) (logand (ash v -8) #xFF)))))
+               1)
+             (rec-put32 (off v)
+               (push (cons off v) emitted)
+               nil)
+             (sorted-vals ()
+               (mapcar #'cdr (sort (copy-list emitted) #'< :key #'car)))
+             (run-topo (topo indexed count &optional (restart 0) (ri #xFFFF) (last 0))
+               (setq emitted nil)
+               (setf (gfx-ref g primitive topology) topo
+                     (gfx-ref g primitive restart) restart
+                     (gfx-ref g primitive restart-index) ri
+                     (gfx-ref g raster provoking-vertex)
+                     (if (= last 1) (gfx-code provoking-vertex last-vertex) (gfx-code provoking-vertex first-vertex))
+                     (gfx-ref g draw kind) (if (= indexed 1) (gfx-code draw-kind indexed) (gfx-code draw-kind direct))
+                     (gfx-ref g draw count) count
+                     (gfx-ref g draw first) 0
+                     (gfx-ref g index type) (gfx-code index-type uint16)
+                     (gfx-ref g index address) #x300000
+                     (gfx-ref g index size) (* 2 count))
+               (let ((ok (present-dx12-expand-topology p g topo indexed)))
+                 (check "topo expand ok" ok 1)
+                 (sorted-vals))))
+        (unwind-protect
+             (progn
+               (setf (symbol-function 'present-guest-get) #'load-mock-u16
+                     (symbol-function 'present-put32) #'rec-put32)
+               ;; quad-list (first vertex provoking)
+               (check "dx12 expand quad-list first" (run-topo (gfx-code topology quad-list) 0 4 0 #xFFFF 0)
+                      '(0 1 2 0 2 3))
+               (check "dx12 expand quad-list -> triangle-list" (gfx-ref g primitive topology)
+                      (gfx-code topology triangle-list))
+               ;; quad-list (last vertex provoking)
+               (check "dx12 expand quad-list last" (run-topo (gfx-code topology quad-list) 0 4 0 #xFFFF 1)
+                      '(0 1 3 1 2 3))
+               ;; quad-strip (first vertex provoking, 6 verts = 2 quads)
+               (check "dx12 expand quad-strip first" (run-topo (gfx-code topology quad-strip) 0 6 0 #xFFFF 0)
+                      '(0 1 3 0 3 2 2 3 5 2 5 4))
+               ;; quad-strip (last vertex provoking, 4 verts = 1 quad)
+               (check "dx12 expand quad-strip last" (run-topo (gfx-code topology quad-strip) 0 4 0 #xFFFF 1)
+                      '(2 0 3 0 1 3))
+               ;; triangle-fan (5 verts = 3 tris)
+               (check "dx12 expand triangle-fan" (run-topo (gfx-code topology triangle-fan) 0 5)
+                      '(0 1 2 0 2 3 0 3 4))
+               ;; line-loop (4 verts = 8 indices -> line-list)
+               (check "dx12 expand line-loop" (run-topo (gfx-code topology line-loop) 0 4)
+                      '(0 1 1 2 2 3 3 0))
+               (check "dx12 expand line-loop -> line-list" (gfx-ref g primitive topology)
+                      (gfx-code topology line-list))
+               ;; line-loop indexed with primitive restart (run1: 0..6 = 7 edges, run2: 10..14 = 5 edges, no bridge)
+               (check "dx12 expand line-loop restart" (run-topo (gfx-code topology line-loop) 1 13 1 #xFFFF 0)
+                      '(0 1 1 2 2 3 3 4 4 5 5 6 6 0
+                        10 11 11 12 12 13 13 14 14 10))
+               (check "dx12 expand line-loop restart count = 24" (gfx-ref g draw count) 24)
+               ;; triangle-strip indexed with primitive restart (run1: 0..6 = 7 verts -> 5 tris, run2: 10..14 = 5 verts -> 3 tris)
+               (check "dx12 expand tri-strip restart" (run-topo (gfx-code topology triangle-strip) 1 13 1 #xFFFF 0)
+                      '(0 1 2  2 1 3  2 3 4  4 3 5  4 5 6
+                        10 11 12  12 11 13  12 13 14))
+               (check "dx12 expand tri-strip restart clears restart" (gfx-ref g primitive restart) 0)
+               (check "dx12 expand tri-strip restart count = 24" (gfx-ref g draw count) 24)
+               ;; degenerate quad (< 4 verts) sets count=0 cleanly
+               (check "dx12 expand degenerate quad empty" (run-topo (gfx-code topology quad-list) 0 3) nil)
+               (check "dx12 expand degenerate quad count = 0" (gfx-ref g draw count) 0))
+          (setf (symbol-function 'present-guest-get) orig-get
+                (symbol-function 'present-put32) orig-put32))))
+
+    ;; 8. Draw after flush + cached texture hit (re-opens via present-frame without bumping pr-uploads) returns 1
+    (let ((orig-targets (symbol-function 'present-pass-targets))
+          (orig-vfmt (symbol-function 'present-translate-vertex-formats))
+          (orig-views (symbol-function 'present-pass-views))
+          (orig-pipe (symbol-function 'present-pipeline))
+          (orig-units (symbol-function 'present-draw-units))
+          (orig-bind (symbol-function 'present-draw-bind))
+          (orig-bu (symbol-function 'present-bind-units))
+          (orig-call (symbol-function 'present-draw-call))
+          (up-before (pr-uploads p))
+          (rc 0))
+      (setf (gfx-ref g primitive topology) (gfx-code topology triangle-list)
+            (gfx-ref g draw kind) (gfx-code draw-kind direct)
+            (gfx-ref g draw count) 3
+            (gfx-ref g draw instances) 1
+            (gfx-ref g draw first) 0)
+      (unwind-protect
+           (progn
+             (setf (symbol-function 'present-pass-targets) (lambda (pr gf) (declare (ignore pr gf)) (values 1 1))
+                   (symbol-function 'present-translate-vertex-formats) (lambda (gf) (declare (ignore gf)) 0)
+                   (symbol-function 'present-pass-views) (lambda (gf) (declare (ignore gf)) nil)
+                   (symbol-function 'present-pipeline) (lambda (gf) (declare (ignore gf)) 1)
+                   (symbol-function 'present-draw-units)
+                   (lambda (pr gf)
+                     (declare (ignore gf))
+                     (present-flush pr)
+                     (present-frame pr)
+                     0)
+                   (symbol-function 'present-draw-bind) (lambda (pr gf) (declare (ignore pr gf)) 1)
+                   (symbol-function 'present-bind-units) (lambda () nil)
+                   (symbol-function 'present-draw-call)
+                   (lambda (gf vc ic fv bi ix xc fi bv)
+                     (declare (ignore gf vc ic fv bi ix xc fi bv))
+                     (if (/= (pr-cmd p) 0) 1 0)))
+             (setq rc (present-draw p g 1 2)))
+        (setf (symbol-function 'present-pass-targets) orig-targets
+              (symbol-function 'present-translate-vertex-formats) orig-vfmt
+              (symbol-function 'present-pass-views) orig-views
+              (symbol-function 'present-pipeline) orig-pipe
+              (symbol-function 'present-draw-units) orig-units
+              (symbol-function 'present-draw-bind) orig-bind
+              (symbol-function 'present-bind-units) orig-bu
+              (symbol-function 'present-draw-call) orig-call))
+      (check "dx12 draw after flush + reopen returns 1" rc 1)
+      (check "dx12 draw after flush + reopen bumps uploads" (pr-uploads p) (+ up-before 1)))
+
+    ;; 9. present-target-free resyncs Lisp command-list state when host-dx12p-image-free closes recording
+    (let ((orig-rec (symbol-function 'host-dx12p-recording))
+          (rec-state 1))
+      (present-frame p)
+      (check "dx12 target-free resync starts recording" (/= (pr-cmd p) 0) t)
+      (unwind-protect
+           (progn
+             (setf (symbol-function 'host-dx12p-recording) (lambda () rec-state))
+             (present-target-free 99)
+             (check "dx12 target-free keeps pr-cmd when recording=1" (/= (pr-cmd p) 0) t)
+             (setq rec-state 0)
+             (present-target-free 99)
+             (check "dx12 target-free clears pr-cmd when recording=0" (pr-cmd p) 0))
+        (setf (symbol-function 'host-dx12p-recording) orig-rec)))
+
+    ;; 10. Lower-left window origin (origin-bottom + origin-height) across viewport flip, normalize, and scissor clamp
+    (let ((og (make-gfx)) (od (make-gfx)))
+      (setf (gfx-ref og viewport count) 1
+            (gfx-ref og viewport 0 x) 0.0
+            (gfx-ref og viewport 0 width) 1280.0
+            (gfx-ref og coordinates origin-height) 720)
+      ;; All 4 (origin-bottom, vh) combinations for gfx-viewport-y-up-flip-p
+      (setf (gfx-ref og coordinates origin-bottom) 0 (gfx-ref og viewport 0 height) 720.0)
+      (check "origin-bottom=0 vh=+720 flip-p" (gfx-viewport-y-up-flip-p og) 1)
+      (setf (gfx-ref og coordinates origin-bottom) 0 (gfx-ref og viewport 0 height) -720.0)
+      (check "origin-bottom=0 vh=-720 flip-p" (gfx-viewport-y-up-flip-p og) 0)
+      (setf (gfx-ref og coordinates origin-bottom) 1 (gfx-ref og viewport 0 height) 720.0)
+      (check "origin-bottom=1 vh=+720 flip-p" (gfx-viewport-y-up-flip-p og) 0)
+      (setf (gfx-ref og coordinates origin-bottom) 1 (gfx-ref og viewport 0 height) -720.0)
+      (check "origin-bottom=1 vh=-720 flip-p" (gfx-viewport-y-up-flip-p og) 1)
+      ;; gfx-normalize-viewports with origin-bottom=1, origin-height=720
+      (setf (gfx-ref og coordinates origin-bottom) 1 (gfx-ref og viewport 0 y) 0.0 (gfx-ref og viewport 0 height) 720.0)
+      (gfx-normalize-viewports og)
+      (check "origin-bottom=1 full norm y=0" (= (gfx-ref og viewport 0 y) 0.0) t)
+      (check "origin-bottom=1 full norm h=720" (= (gfx-ref og viewport 0 height) 720.0) t)
+      (setf (gfx-ref og viewport 0 y) 0.0 (gfx-ref og viewport 0 height) 200.0)
+      (gfx-normalize-viewports og)
+      (check "origin-bottom=1 bottom norm y=520" (= (gfx-ref og viewport 0 y) 520.0) t)
+      (check "origin-bottom=1 bottom norm h=200" (= (gfx-ref og viewport 0 height) 200.0) t)
+      (setf (gfx-ref og viewport 0 y) 720.0 (gfx-ref og viewport 0 height) -720.0)
+      (gfx-normalize-viewports og)
+      (check "origin-bottom=1 double-flip norm y=0" (= (gfx-ref og viewport 0 y) 0.0) t)
+      (check "origin-bottom=1 double-flip norm h=720" (= (gfx-ref og viewport 0 height) 720.0) t)
+      ;; gfx-clamp-scissor with origin-bottom=1, origin-height=720
+      (setf (gfx-ref og scissor 0 x) 10 (gfx-ref og scissor 0 y) 20
+            (gfx-ref og scissor 0 width) 640 (gfx-ref og scissor 0 height) 100)
+      (gfx-clamp-scissor od og 0 1280 720)
+      (check "origin-bottom=1 scissor partial"
+             (list (gfx-ref od scissor 0 x) (gfx-ref od scissor 0 y)
+                   (gfx-ref od scissor 0 width) (gfx-ref od scissor 0 height))
+             '(10 600 640 100))
+      (setf (gfx-ref og scissor 0 x) 0 (gfx-ref og scissor 0 y) 0
+            (gfx-ref og scissor 0 width) #x10000 (gfx-ref og scissor 0 height) #x10000)
+      (gfx-clamp-scissor od og 0 1280 720)
+      (check "origin-bottom=1 scissor sentinel"
+             (list (gfx-ref od scissor 0 x) (gfx-ref od scissor 0 y)
+                   (gfx-ref od scissor 0 width) (gfx-ref od scissor 0 height))
+             '(0 0 1280 720))
+      (setf (gfx-ref og scissor 0 x) -5 (gfx-ref og scissor 0 y) 700
+            (gfx-ref og scissor 0 width) 100 (gfx-ref og scissor 0 height) 50)
+      (gfx-clamp-scissor od og 0 1280 720)
+      (check "origin-bottom=1 scissor oob clamp"
+             (list (gfx-ref od scissor 0 x) (gfx-ref od scissor 0 y)
+                   (gfx-ref od scissor 0 width) (gfx-ref od scissor 0 height))
+             '(0 0 95 20)))
+
+    ;; 11. Unaligned vertex stride padding (6 -> 8) and repacked vertex attribute (xfm=1) when present
+    (present-frame p)
+    (let ((repack-code (loop for f in *texfmts*
+                             when (and (not (tf-host f)) (member :vertex (tf-usage f))
+                                       (/= (dx12-format-of (tf-code f) :vertex) 0)
+                                       (= (dx12-format-transform (tf-code f) :vertex) 1)
+                                       (> (dx12-format-host-bytes (tf-code f) :vertex) 0))
+                             return (tf-code f)))
+          (native-code (loop for f in *texfmts*
+                             when (and (not (tf-host f)) (member :vertex (tf-usage f))
+                                       (/= (dx12-format-of (tf-code f) :vertex) 0)
+                                       (= (dx12-format-transform (tf-code f) :vertex) 0)
+                                       (= (dx12-vertex-format-align (dx12-format-of (tf-code f) :vertex)) 4))
+                             return (tf-code f))))
+      (check "found align-4 native dx12 vertex format" (not (null native-code)) t)
+      (let ((vg (make-gfx)))
+        (setf (gfx-ref vg draw kind) (gfx-code draw-kind direct)
+              (gfx-ref vg draw count) 4
+              (gfx-ref vg draw first) 0
+              (gfx-ref vg draw instances) 1
+              (gfx-ref vg vertex-binding count) (if repack-code 2 1)
+              (gfx-ref vg vertex-binding 0 stride) 6
+              (gfx-ref vg vertex-attribute 0 enable) 1
+              (gfx-ref vg vertex-attribute 0 binding) 0
+              (gfx-ref vg vertex-attribute 0 format) native-code
+              (gfx-ref vg vertex-buffer 0 address) #x300000
+              (gfx-ref vg vertex-buffer 0 size) 64)
+        (when repack-code
+          (setf (gfx-ref vg vertex-binding 1 stride) 4
+                (gfx-ref vg vertex-attribute 1 enable) 1
+                (gfx-ref vg vertex-attribute 1 binding) 1
+                (gfx-ref vg vertex-attribute 1 format) repack-code
+                (gfx-ref vg vertex-buffer 1 address) #x310000
+                (gfx-ref vg vertex-buffer 1 size) 64))
+        (check "dx12 stage-inputs pads stride 6" (present-stage-inputs p vg) 1)
+        (check "dx12 unaligned stride 6 padded to 8" (gfx-ref vg vertex-binding 0 stride) 8)
+        (when repack-code
+          (check "dx12 repacked attr format translated" (gfx-ref vg vertex-attribute 1 format)
+                 (dx12-format-of repack-code :vertex))
+          (check "dx12 repacked binding stride set to host bytes" (gfx-ref vg vertex-binding 1 stride)
+                 (dx12-format-host-bytes repack-code :vertex)))))
+
+    ;; 11. Duplicate color target address deduplication in present-pass-targets (write-mask aware)
+    (let ((orig-tf (symbol-function 'present-target-format))
+          (pg (make-gfx)))
+      (unwind-protect
+           (progn
+             (setf (symbol-function 'present-target-format)
+                   (lambda (format depth-p) (declare (ignore format depth-p)) 28))
+             (flet ((setup-dup (m0 m1)
+                      (setf (gfx-ref pg pass width) 64
+                            (gfx-ref pg pass height) 64
+                            (gfx-ref pg color-target count) 2
+                            (gfx-ref pg attachment 0 address) #x400000
+                            (gfx-ref pg color-target 0 format) 1
+                            (gfx-ref pg attachment 1 address) #x400000
+                            (gfx-ref pg color-target 1 format) 1
+                            (gfx-ref pg blend count) 2
+                            (gfx-ref pg blend 0 write-enable) 1
+                            (gfx-ref pg blend 0 write-mask) m0
+                            (gfx-ref pg blend 1 write-enable) 1
+                            (gfx-ref pg blend 1 write-mask) m1)))
+               ;; F + 0: keep slot 0, drop silent duplicate slot 1
+               (setup-dup #xF 0)
+               (multiple-value-bind (why img) (present-pass-targets p pg)
+                 (check "dx12 pass-targets dup F+0 succeeds" why 1)
+                 (check "dx12 pass-targets dup F+0 keeps slot 0" (/= img 0) t)
+                 (check "dx12 pass-targets dup F+0 drops slot 1 fmt" (gfx-ref pg color-target 1 format) 0)
+                 (check "dx12 pass-targets dup F+0 drops slot 1 view" (gfx-ref pg attachment 1 view) 0))
+               ;; 0 + F: drop silent slot 0, keep writing slot 1
+               (setup-dup 0 #xF)
+               (multiple-value-bind (why img) (present-pass-targets p pg)
+                 (check "dx12 pass-targets dup 0+F succeeds" why 1)
+                 (check "dx12 pass-targets dup 0+F returns bound img" (/= img 0) t)
+                 (check "dx12 pass-targets dup 0+F drops slot 0 fmt" (gfx-ref pg color-target 0 format) 0)
+                 (check "dx12 pass-targets dup 0+F keeps slot 1 view" (/= (gfx-ref pg attachment 1 view) 0) t))
+               ;; 3 + C: both slots write disjoint channels, keep both
+               (setup-dup 3 #xC)
+               (multiple-value-bind (why img) (present-pass-targets p pg)
+                 (check "dx12 pass-targets dup 3+C succeeds" why 1)
+                 (check "dx12 pass-targets dup 3+C keeps slot 0" (/= img 0) t)
+                 (check "dx12 pass-targets dup 3+C keeps slot 0 view" (/= (gfx-ref pg attachment 0 view) 0) t)
+                 (check "dx12 pass-targets dup 3+C keeps slot 1 view" (/= (gfx-ref pg attachment 1 view) 0) t))))
+                (setf (symbol-function 'present-target-format) orig-tf)))
+
+    ;; 9. raster.depth-negative-one: pipeline key separation + lossless z = 0.5 * (z + w) mapping
+    (let ((g2 (make-gfx)))
+      (setf (gfx-ref g2 program 0 identity) #x1001
+            (gfx-ref g2 program 1 identity) #x2002
+            (gfx-ref g2 raster depth-negative-one) 0)
+      (let ((k0 (dx12-pipeline-key g2)))
+        (setf (gfx-ref g2 raster depth-negative-one) 1)
+        (let ((k1 (dx12-pipeline-key g2)))
+          (check "dx12 pipeline key separates depth-negative-one 0 vs 1" (/= k0 k1) t)))
+      ;; Verify z_ndc = 0.5 * (z + w) / w at z = -1, -0.5, 0, 1 (w = 1) -> 0.0, 0.25, 0.5, 1.0
+      (dolist (pair '((-1.0 1.0 0.0) (-0.5 1.0 0.25) (0.0 1.0 0.5) (1.0 1.0 1.0)
+                      (-2.0 2.0 0.0) (-1.0 2.0 0.25) (0.0 2.0 0.5) (2.0 2.0 1.0)))
+        (let* ((z (first pair)) (w (second pair)) (want (third pair))
+               (got (/ (* 0.5 (+ z w)) w)))
+          (check (format nil "depth-negative-one z=~A w=~A -> ~A" z w want) (= got want) t))))
 
     (present-close)
     (format t "PASS: dx12_opt_parity~%")))

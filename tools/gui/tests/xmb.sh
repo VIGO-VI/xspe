@@ -33,7 +33,7 @@ run() {
 	name=$1
 	shift
 	echo "== $name"
-	SDL_VIDEODRIVER=offscreen "$XMB" --src "$tree" --conf "$work/$name.cfg" --dump "$work/$name.txt" \
+	SDL_VIDEODRIVER=offscreen "$XMB" --src "$tree" --conf "${conf:-$work/$name.cfg}" --dump "$work/$name.txt" \
 		--wait 0 "$@" 2>&1 | sed "s|$work|WORK|g"
 	# the sources' items say whether this program has libgit2 (Sources branch is there only with it): not the same
 	# on each computer
@@ -84,7 +84,11 @@ run look_settings $L --key pgdn --key pgdn --key enter --key right --key enter
 # the disks of a computer: an overlay with changes, one with none, an image written in place, a file that is no
 # overlay; a disk marked to commit, then the run with --commit NAME after IMAGE
 mkdir -p "$work/d"
-for i in win data raw bad; do : > "$work/d/$i.img"; done
+# (a mark to commit names the image with its size and time: 2000-01-01 00:00 UTC, 946684800 seconds)
+image() { : > "$1"; TZ=UTC touch -t 200001010000 "$1"; }
+# the settings file as a case leaves it, and what may be left beside it
+kept() { echo "file: $(sed "s|$work|WORK|g" "${conf:-$work/$1.cfg}" | sort | tr '\n' ' ')"; ls "$(dirname "${conf:-$work/$1.cfg}")" | grep "$1.*new" || :; }
+for i in win data raw bad; do image "$work/d/$i.img"; done
 xov() { printf 'XSPEXOV1'; head -c 24 /dev/zero; printf "$1"; head -c 31 /dev/zero; } # BLOCKS (one byte) at 32
 xov '\014' > "$work/d/win.img.xov"
 xov '\000' > "$work/d/data.img.xov"
@@ -104,6 +108,73 @@ disks disk_remove; run disk_remove $D --key down --key down --key down --key dow
 disks disk_hda; run disk_hda $D --key down --key down --key down --key down --key down
 disks disk_marked; run disk_marked $D --key down --key down --key down --key down --key down --key enter --key right --key enter
 disks disk_bad; run disk_bad $D --key down --key down --key down --key down --key down --key down --key down --key down
+
+# a disk marked to commit: the run gets --commit, and the next one does not. Marked, then another image chosen: no run
+# commits anything, for the mark was for the first image. The same when the settings changed outside of the menu, and for
+# a mark of before it named its file (=1, or the image alone). Each case starts twice: the second time nothing is left of the mark
+T="$D --key down --key down --key down --key down --key down --key down --key down --key down"
+one() { printf 'opt.xpsh266.lle.--hda=%s\nui.picker=builtin\n%s' "$work/d/$2.img" "$3" > "$work/$1.cfg"; }
+S7="--key down --key down --key down --key down --key down --key down --key down"
+G="--key enter --key right --key right --key right --key enter" # Start it, then the messages
+R="$G --key esc --key left --key left --key left --key enter $S7 $G"
+O="--key enter --key right --key enter --key enter --key enter --key down --key down --key down --key enter" # mark, another
+one disk_mark win ''; run disk_mark $T --key enter --key right --key enter
+one disk_mark_run win ''; run disk_mark_run $T --key enter --key right --key enter --key up $R
+one disk_mark_other win ''; run disk_mark_other $T $O --key down --key down --key down --key down --key down --key down \
+	--key down --key down
+one disk_mark_other_run win ''; run disk_mark_other_run $T $O $S7 $R
+one disk_mark_emptied win "games.0=$work/d
+"; run disk_mark_emptied $T --key enter --key right --key enter --key enter --key right --key right \
+	--key right --key enter --key enter --key down --key down --key down --key down --key down --key down --key enter $S7 $R
+one disk_mark_outside data "commit.xpsh266.lle.hda=0 946684800 $work/d/win.img
+"; run disk_mark_outside $T --key up $R
+one disk_mark_old win 'commit.xpsh266.lle.hda=1
+'; run disk_mark_old $T --key up $R
+one disk_mark_path win "commit.xpsh266.lle.hda=$work/d/win.img
+"; run disk_mark_path $T --key up $R
+
+# marked, and then another file under the image's name: one with another time, one with another size, a link that points
+# elsewhere. The row says so, no run commits anything, and it can be marked again. A file with the same size and time stays
+# marked. (The images are the tests' own, w.img with an overlay as win.img's)
+xov '\014' > "$work/d/w.img.xov"
+marked() { conf=; image "$work/d/w.img"; one "$1" w ''; run "$1" $T --save --key enter --key right --key enter > "$work/$1.out"
+	grep "about:" "$work/$1.out" | sed "s/^/marked/"; conf=$work/$1.cfg; }
+marked replaced_time; touch "$work/d/w.img"; run replaced_time_page $T
+run replaced_time_run $T --save --key up $R; kept replaced_time
+marked replaced_again; touch "$work/d/w.img"; run replaced_again_run $T --key enter --key right --key enter --key up $R
+marked replaced_size; echo > "$work/d/w.img"; TZ=UTC touch -t 200001010000 "$work/d/w.img"; run replaced_size_run $T --key up $R
+marked replaced_link; echo > "$work/d/other"; rm "$work/d/w.img"; ln -s other "$work/d/w.img"; run replaced_link_run $T --key up $R
+rm "$work/d/w.img" "$work/d/other"
+marked replaced_same; rm "$work/d/w.img"; image "$work/d/w.img"; run replaced_same_run $T --key up $R; conf=
+# a used mark that is in the settings again (a power cut after the run took it out): the commit has changed the image since
+marked replaced_used; cp "$conf" "$work/used"; run replaced_used_run $T --save --key up $G; kept replaced_used
+touch "$work/d/w.img"; cp "$work/used" "$conf"; run replaced_used_again $T --save --key up $R; kept replaced_used; conf=
+rm "$work/d/w.img" "$work/d/w.img.xov"
+
+# a disk with both keys and two images (by hand, or by another menu), in both orders: the row, the
+# mark and the run have --hda-rw's, and the other key goes, with a word in Messages
+two() { printf '%s\n' "ui.picker=builtin" "$@" > "$work/$two_n.cfg"; }
+RW="opt.xpsh266.lle.--hda-rw=$work/d/data.img"; RO="opt.xpsh266.lle.--hda=$work/d/win.img"; CO="commit.xpsh266.lle.hda=0 946684800 $work/d"
+two_n=disk_two_page; two "$RO" "$RW" "$CO/win.img"; run disk_two_page $T
+two_n=disk_two_run; two "$RO" "$RW" "$CO/win.img"; run disk_two_run $T --key up $R
+two_n=disk_two_order; two "$RW" "$RO" "$CO/win.img"; run disk_two_order $T --key up $R
+two_n=disk_two_marked; two "$RW" "$RO" "$CO/data.img"; run disk_two_marked $T --key up $R
+two_n=disk_two_overlay; two "$RO" "$RW"; run disk_two_overlay $T --key enter --key right --key enter
+two_n=disk_two_remove; two "$RO" "$RW" "$CO/data.img"; run disk_two_remove $T --key enter --key right --key right --key enter --key up $R
+
+# the settings in their file (--save): kept, "Write in place" with one key of the disk, and what a file that can't be written
+# does: it stays as it was, and a marked disk is not committed, for its mark would stay and commit it again. A file and a
+# folder that can't be written, and the menu opened again; a full disk (the file beside the settings is /dev/full, which goes
+# with the first try, so that the second start commits)
+one save_mark win ''; run save_mark $T --save --key enter --key right --key enter; kept save_mark
+one save_rw win ''; run save_rw $T --save --key enter --key right --key right --key enter; kept save_rw
+mkdir "$work/tree/ro"; one tree/ro/save_ro win "$CO/win.img
+"; conf=$work/tree/ro/save_ro.cfg; chmod 444 "$conf"; chmod 555 "$work/tree/ro"
+run save_ro $T --save --key up $R; run save_ro_again $T --save --key up $G; kept save_ro; conf=; chmod 755 "$work/tree/ro"
+one save_full win "$CO/win.img
+"; ln -s /dev/full "$work/save_full.cfg.new"; run save_full $T --save --key up $R; kept save_full
+one save_full_set win ''; ln -s /dev/full "$work/save_full_set.cfg.new"
+run save_full_set $T --save --key enter --key right --key enter; kept save_full_set
 
 # the RAM from the board's table (its banks in the row's words) and the cards: changed after ENTER, given to the run
 mem() { printf 'opt.xpsh266.lle.-m=24\n' > "$work/$1.cfg"; }

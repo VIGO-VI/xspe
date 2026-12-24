@@ -83,6 +83,7 @@
 #include "handover.h"       /* the frame handed to the thread that shows it in the window */
 #include "swapcopy.h"       /* swap_copy: guest bytes to host bytes, every n reversed */
 #include "unix.h"
+#include "guestput.h"       /* a draw's arrays from guest memory in one call */
 #include "vklimits.h"       /* this build's Vulkan limits, features, extensions (<build>/gen) */
 #include "vkexts.h"         /* the extensions this build's Vulkan headers declare (<build>/gen, cmake/vkexts.cmake) */
 #if defined(__has_include)
@@ -145,6 +146,19 @@ extern void (*CTIL_N(vk_flush_barriers_fn))(VkCommandBuffer cb);
 
 #define MAX_IMAGES 2048
 #define UPLOAD_SIZE (256u << 20)    /* the upload space */
+#ifdef CTIL_HOST_BODY_HOST_VKP_UPLOAD_SIZE
+_Static_assert(UPLOAD_SIZE == 0x10000000u, "src/hostisa/gpu/vkbody.lisp has another UPLOAD_SIZE");
+#endif
+#ifdef CTIL_HAVE_HOST_VAR_VKP_STATE
+#define VKP_STATE_SYNC() do { \
+	CTIL_N(vkp_state).up_chunk = P.up_chunk; \
+	CTIL_N(vkp_state).up_cached = P.up_cached; \
+	CTIL_N(vkp_state).hash_n = P.hash_n; \
+	CTIL_N(vkp_state).q_accum = P.q_accum; \
+} while (0)
+#else
+#define VKP_STATE_SYNC() ((void)0)
+#endif
 #define UPLOAD_CHUNKS 8               /* its allocations at most: chunks of 32 MB or more */
 #define WRITEBACK_SIZE (16u << 20)
 /* a picture copied at its frame's end to be hashed once the frame has run (host_vkp_hash_later): slot S's area of the
@@ -165,7 +179,8 @@ struct target {
 	uint32_t host_transfer;                  /* 1: created with VK_IMAGE_USAGE_HOST_TRANSFER_BIT_EXT */
 };
 
-#define RASTER_PIPES 16 /* the rasterizers' compute pipelines kept (raster.lisp makes 4, gsvk.lisp 9) */
+#define RASTER_PIPES 64 /* the rasterizers' compute pipelines kept (raster.lisp makes 4, gsvk.lisp 9; a machine's
+			   picture made from its rules one a program, 32 at most: pixelpicture.lisp) */
 #define FRAMES_IN_FLIGHT 2 /* double-buffered command buffers, fences, pools, and retire lists */
 #define QUERY_POOL_CAP 256 /* occlusion queries per frame-in-flight slot */
 #define PIPE_CACHE_MAX_BYTES (32u << 20) /* 32 MiB cap for persisted VkPipelineCache blobs */
@@ -317,6 +332,7 @@ static struct {
 	uint32_t hash_head, hash_n;
 	VkDescriptorSetLayout tex_layout;
 	int push_descriptor, custom_border, local_read, depth_clip, color_write, fma;
+	int provoking_vertex, list_restart, patch_list_restart;
 	int tex_bc, tex_astc_ldr, tex_etc2; /* compressed texture features enabled on P.dev */
 	int int64;                        /* shaderInt64 on: 64-bit integers in the rasterizers' shaders */
 	int float64;                      /* shaderFloat64 on: 64-bit floats in them (the GS's HLE depth) */
@@ -582,6 +598,7 @@ static int make_upload(void)
 	}
 	for (;;) {
 		P.up_chunk = chunk;
+		VKP_STATE_SYNC();
 		P.up_n = UPLOAD_SIZE / chunk;
 		for (k = 0; k < P.up_n; k++)
 			if (make_buffer_in(chunk, usage, local, &P.up_buf[k], &P.up_mem[k], &P.up_ptr[k]))
@@ -616,6 +633,7 @@ static int make_upload(void)
 		ut = memory_type(ureq.memoryTypeBits,
 			local ? local : (VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT));
 		P.up_cached = (ut >= 0 && (mp.memoryTypes[ut].propertyFlags & VK_MEMORY_PROPERTY_HOST_CACHED_BIT)) ? 1u : 0u;
+		VKP_STATE_SYNC();
 		bt = memory_type(ureq.memoryTypeBits, bar);
 		P.vram_visible = (bt >= 0 && !up_host_off &&
 			mp.memoryHeaps[mp.memoryTypes[bt].heapIndex].size >= 16ull * UPLOAD_SIZE) ? 1u : 0u;
@@ -1025,6 +1043,7 @@ static void hash_push(uint64_t h)
 	}
 	P.hashes[(P.hash_head + P.hash_n) % HASH_RING] = h;
 	P.hash_n++;
+	VKP_STATE_SYNC();
 }
 
 /* slot S's fence was waited for: what its frame freed, occlusion query results, and the hash of the picture it copied */
@@ -1041,6 +1060,7 @@ static void slot_done(uint32_t s)
 				uint32_t k;
 				for (k = 0; k < n; k++)
 					P.q_accum += vals[k];
+				VKP_STATE_SYNC();
 			}
 		}
 		P.q_used[s] = 0;
@@ -1357,6 +1377,7 @@ static const char *const known_extensions[] = {
 	"VK_KHR_line_rasterization", "VK_EXT_line_rasterization", "VK_KHR_swapchain", "VK_KHR_push_descriptor",
 	"VK_EXT_custom_border_color", "VK_EXT_depth_clip_control", "VK_EXT_depth_range_unrestricted",
 	"VK_KHR_dynamic_rendering_local_read", "VK_KHR_shader_fma",
+	"VK_EXT_primitive_topology_list_restart",
 };
 
 #ifdef KIT_VK_DYNAMIC
@@ -1577,6 +1598,12 @@ static int make_device(void)
 	VkPhysicalDeviceDepthClipEnableFeaturesEXT clip;
 	VkPhysicalDeviceColorWriteEnableFeaturesEXT cw;
 	VkPhysicalDeviceCustomBorderColorFeaturesEXT cb;
+#if defined(VK_EXT_provoking_vertex)
+	VkPhysicalDeviceProvokingVertexFeaturesEXT pv_f, has_pv;
+#endif
+#if defined(VK_EXT_primitive_topology_list_restart)
+	VkPhysicalDevicePrimitiveTopologyListRestartFeaturesEXT lr_f, has_lr;
+#endif
 #if XSPE_VK_HAS_KHR_DYNAMIC_RENDERING_LOCAL_READ
 	VkPhysicalDeviceDynamicRenderingLocalReadFeaturesKHR lr;
 #endif
@@ -1668,11 +1695,50 @@ static int make_device(void)
 		qf2.pNext = &has_fma;
 	}
 #endif
+#if defined(VK_EXT_provoking_vertex)
+	memset(&has_pv, 0, sizeof has_pv);
+	has_pv.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROVOKING_VERTEX_FEATURES_EXT;
+	if (has_extension(ext, next_n, "VK_EXT_provoking_vertex")) {
+		has_pv.pNext = qf2.pNext;
+		qf2.pNext = &has_pv;
+	}
+#endif
+#if defined(VK_EXT_primitive_topology_list_restart)
+	memset(&has_lr, 0, sizeof has_lr);
+	has_lr.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRIMITIVE_TOPOLOGY_LIST_RESTART_FEATURES_EXT;
+	if (has_extension(ext, next_n, VK_EXT_PRIMITIVE_TOPOLOGY_LIST_RESTART_EXTENSION_NAME)) {
+		has_lr.pNext = qf2.pNext;
+		qf2.pNext = &has_lr;
+	}
+#endif
 	vkGetPhysicalDeviceFeatures2(P.pd, &qf2);
 	has = qf2.features;
 	/* the pipeline create info of src/isa/vk/emit.lisp chains these */
 	P.depth_clip = has_clip.depthClipEnable && want_extension(ext, next_n, "VK_EXT_depth_clip_enable", names, &next);
+	P.provoking_vertex = 0;
+#if defined(VK_EXT_provoking_vertex)
+	P.provoking_vertex = has_pv.provokingVertexLast &&
+		want_extension(ext, next_n, "VK_EXT_provoking_vertex", names, &next);
+#else
 	want_extension(ext, next_n, "VK_EXT_provoking_vertex", names, &next);
+#endif
+	if (!P.provoking_vertex) {
+		static int warned_pv;
+		if (!warned_pv) {
+			warned_pv = 1;
+			fprintf(stderr, "present: VK_EXT_provoking_vertex (provokingVertexLast) is missing; "
+				"src/isa/vk/emit.lisp chains VkPipelineRasterizationProvokingVertexStateCreateInfoEXT unconditionally\n");
+		}
+	}
+	P.list_restart = 0;
+	P.patch_list_restart = 0;
+#if defined(VK_EXT_primitive_topology_list_restart)
+	if ((has_lr.primitiveTopologyListRestart || has_lr.primitiveTopologyPatchListRestart) &&
+	    want_extension(ext, next_n, VK_EXT_PRIMITIVE_TOPOLOGY_LIST_RESTART_EXTENSION_NAME, names, &next)) {
+		P.list_restart = has_lr.primitiveTopologyListRestart == VK_TRUE;
+		P.patch_list_restart = has_lr.primitiveTopologyPatchListRestart == VK_TRUE;
+	}
+#endif
 	P.color_write = has_cw.colorWriteEnable && want_extension(ext, next_n, "VK_EXT_color_write_enable", names, &next);
 	if (!want_extension(ext, next_n, "VK_KHR_line_rasterization", names, &next))
 		want_extension(ext, next_n, "VK_EXT_line_rasterization", names, &next);
@@ -1848,6 +1914,25 @@ static int make_device(void)
 		fma.shaderFmaFloat32 = VK_TRUE;
 		fma.pNext = f2.pNext;
 		f2.pNext = &fma;
+	}
+#endif
+#if defined(VK_EXT_provoking_vertex)
+	if (P.provoking_vertex) {
+		memset(&pv_f, 0, sizeof pv_f);
+		pv_f.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROVOKING_VERTEX_FEATURES_EXT;
+		pv_f.provokingVertexLast = VK_TRUE;
+		pv_f.pNext = f2.pNext;
+		f2.pNext = &pv_f;
+	}
+#endif
+#if defined(VK_EXT_primitive_topology_list_restart)
+	if (P.list_restart || P.patch_list_restart) {
+		memset(&lr_f, 0, sizeof lr_f);
+		lr_f.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRIMITIVE_TOPOLOGY_LIST_RESTART_FEATURES_EXT;
+		lr_f.primitiveTopologyListRestart = P.list_restart ? VK_TRUE : VK_FALSE;
+		lr_f.primitiveTopologyPatchListRestart = P.patch_list_restart ? VK_TRUE : VK_FALSE;
+		lr_f.pNext = f2.pNext;
+		f2.pNext = &lr_f;
 	}
 #endif
 #ifdef PRESENT_WINDOW
@@ -2342,6 +2427,7 @@ int32_t CTIL_N(host_vkp_open)(uint32_t width, uint32_t height, uint32_t mode)
 	if (P.open)
 		return 0;
 	memset(&P, 0, sizeof P);
+	VKP_STATE_SYNC();
 	memset(prog_offsets, 0, sizeof prog_offsets);
 	prog_bound_valid = 0;
 	P.width = width;
@@ -2654,6 +2740,7 @@ void CTIL_N(host_vkp_close)(void)
 #endif
 	vkDestroyInstance(P.inst, NULL);
 	memset(&P, 0, sizeof P);
+	VKP_STATE_SYNC();
 }
 
 uint64_t CTIL_N(host_vkp_device)(void)
@@ -2895,10 +2982,12 @@ uint64_t CTIL_N(host_vkp_upload_buffer)(uint32_t k)
 	return k < P.up_n ? (uint64_t)(uintptr_t)P.up_buf[k] : 0;
 }
 
+#ifndef CTIL_HOST_BODY_HOST_VKP_UPLOAD_SIZE
 uint32_t CTIL_N(host_vkp_upload_size)(void)
 {
 	return UPLOAD_SIZE;
 }
+#endif
 
 uint32_t CTIL_N(host_vkp_in_flight)(void)
 {
@@ -2906,16 +2995,20 @@ uint32_t CTIL_N(host_vkp_in_flight)(void)
 }
 
 /* the bytes of a chunk of the upload space (UPLOAD_SIZE when it is one allocation) */
+#ifndef CTIL_HOST_BODY_HOST_VKP_UPLOAD_CHUNK
 uint32_t CTIL_N(host_vkp_upload_chunk)(void)
 {
 	return P.up_chunk;
 }
+#endif
 
 /* 1 when the upload buffer's memory type has VK_MEMORY_PROPERTY_HOST_CACHED_BIT, else 0 */
+#ifndef CTIL_HOST_BODY_HOST_VKP_UPLOAD_CACHED
 uint32_t CTIL_N(host_vkp_upload_cached)(void)
 {
 	return P.up_cached;
 }
+#endif
 
 /* 1 when a DEVICE_LOCAL | HOST_VISIBLE | HOST_COHERENT heap >= 16 x UPLOAD_SIZE is available (ReBAR/UMA) */
 uint32_t CTIL_N(host_vkp_vram_visible)(void)
@@ -3133,13 +3226,15 @@ uint32_t CTIL_N(host_vkp_format_features)(uint32_t format)
 /* 1 when KEY is off on this device (a driver table line, --vk-off), else 0 */
 uint32_t CTIL_N(host_vkp_key_off)(const char *key)
 {
-	return key_off(key) ? 1u : 0u;
+	char kbuf[256];
+	return key_off(ctil_kit_name(key, kbuf, sizeof kbuf)) ? 1u : 0u;
 }
 
 /* a line on stderr: what depends on the device (the GPU tests compare stdout) */
 void CTIL_N(host_vkp_say)(const char *s)
 {
-	fprintf(stderr, "%s\n", s);
+	char sbuf[1024];
+	fprintf(stderr, "%s\n", ctil_kit_str(s, sbuf, sizeof sbuf));
 }
 
 /* which depth/stencil formats the device can attach, one line on stderr */
@@ -4194,6 +4289,8 @@ static VkResult frame_present_direct(VkCommandBuffer cb, struct target *src, uin
 }
 #endif
 
+static int32_t vkp_dump_host(const char *path);
+
 static void dump_frame(void)
 {
 	const char *dir = CTIL_N(setting)("PRESENT_DUMP");
@@ -4201,7 +4298,7 @@ static void dump_frame(void)
 	if (!dir || P.window)
 		return;
 	snprintf(path, sizeof path, "%s/frame-%05u.ppm", dir, P.frames);
-	CTIL_N(host_vkp_dump)(path);
+	vkp_dump_host(path);
 }
 
 /* headless: the frames submitted run to completion before the shown frame's pixels are read */
@@ -4389,7 +4486,7 @@ uint32_t CTIL_N(host_vkp_pixel)(uint32_t x, uint32_t y)
 	return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3];
 }
 
-int32_t CTIL_N(host_vkp_dump)(const char *path)
+static int32_t vkp_dump_host(const char *path)
 {
 	FILE *f;
 	uint8_t *row;
@@ -4407,7 +4504,17 @@ int32_t CTIL_N(host_vkp_dump)(const char *path)
 		fclose(f);
 		return -1;
 	}
+#if !CTIL_EXEC_EBCDIC
 	fprintf(f, "P6\n%u %u\n255\n", P.width, P.height);
+#else
+	{
+		char hdr[64];
+		int hn = snprintf(hdr, sizeof hdr, "P6\n%u %u\n255\n", P.width, P.height);
+		int k;
+		for (k = 0; k < hn && k < (int)sizeof hdr; k++)
+			putc((int)ctil_host_to_guest_byte((uint8_t)hdr[k]), f);
+	}
+#endif
 	for (y = 0; y < P.height; y++) {
 		const uint8_t *p = P.read_ptr + (size_t)y * P.width * 4;
 		for (x = 0; x < P.width; x++)
@@ -4417,6 +4524,12 @@ int32_t CTIL_N(host_vkp_dump)(const char *path)
 	free(row);
 	fclose(f);
 	return 0;
+}
+
+int32_t CTIL_N(host_vkp_dump)(const char *path)
+{
+	char pbuf[1024];
+	return vkp_dump_host(ctil_kit_name(path, pbuf, sizeof pbuf));
 }
 
 /* ---- textures (src/present/texture.lisp) ------------------------------------------------------ */
@@ -4803,58 +4916,14 @@ void CTIL_N(host_vkp_put_guest)(uint32_t offset, uint32_t ea, uint32_t bytes, ui
 uint32_t CTIL_N(host_vkp_put_indices)(uint32_t offset, uint32_t ea, uint32_t count, uint32_t wide, uint32_t restart,
 	uint32_t restart_index)
 {
-	uint32_t size = wide ? 4 : 2, largest = 0, k;
-	const uint8_t *s;
-	uint8_t *q;
-	if ((uint64_t)count * 4 > 0xFFFFFFFFull || (uint64_t)ea + (uint64_t)count * size > 0x100000000ull)
-		return 0xFFFFFFFFu;
-	q = up_at(offset, count * 4);
-	if (!q)
-		return 0xFFFFFFFFu;
-	s = CTIL_N(mem_span)(ea, count * size);
-	for (k = 0; k < count; k++) {
-		uint32_t i;
-		if (__builtin_expect(s != NULL, 1)) {
-			i = wide ? (uint32_t)s[0] << 24 | (uint32_t)s[1] << 16 | (uint32_t)s[2] << 8 | s[3]
-				 : (uint32_t)s[0] << 8 | s[1];
-			s += size;
-		} else {
-			uint32_t at = ea + k * size;
-			i = wide ? CTIL_N(host_mem_read32)(at) : CTIL_N(host_mem_read16)(at);
-		}
-		if (restart && i == restart_index)
-			i = 0xFFFFFFFFu;
-		else if (i != 0xFFFFFFFFu && i > largest)
-			largest = i;
-		memcpy(q + 4 * (size_t)k, &i, 4);
-	}
-	return largest;
+	return guest_put_indices(up_at, offset, ea, count, wide, restart, restart_index);
 }
 
 /* QUAD_COUNT sequential quad-list quads from vertex FIRST expanded into 6 * QUAD_COUNT u32 triangle-list
    indices (0, 1, 2, 0, 2, 3 per quad) at OFFSET in one call */
 int32_t CTIL_N(host_vkp_put_quad_indices)(uint32_t offset, uint32_t quad_count, uint32_t first)
 {
-	uint8_t *q;
-	uint32_t *out;
-	uint32_t i;
-	if ((uint64_t)quad_count * 24ull > 0xFFFFFFFFull)
-		return -1;
-	q = up_at(offset, quad_count * 24u);
-	if (!q)
-		return -1;
-	out = (uint32_t *)q;
-	for (i = 0; i < quad_count; i++) {
-		uint32_t b = first + i * 4u;
-		out[0] = b;
-		out[1] = b + 1u;
-		out[2] = b + 2u;
-		out[3] = b;
-		out[4] = b + 2u;
-		out[5] = b + 3u;
-		out += 6;
-	}
-	return 0;
+	return guest_put_quad_indices(up_at, offset, quad_count, first);
 }
 
 /* BYTES of the upload space at SRC to DST (both of this frame): a block a draw takes again whole */
@@ -4876,42 +4945,7 @@ void CTIL_N(host_vkp_put_constants)(uint32_t offset, const uint32_t *words, uint
 void CTIL_N(host_vkp_put_guest_strided)(uint32_t offset, uint32_t ea, uint32_t count, uint32_t stride, uint32_t bytes,
 	uint32_t step, uint32_t swap)
 {
-	uint64_t span = count ? (uint64_t)(count - 1) * step + bytes : 0, from = count ? (uint64_t)(count - 1) * stride + bytes : 0;
-	uint8_t *q, *src;
-	if (count == 0 || span > 0xFFFFFFFFull || (uint64_t)ea + from > 0x100000000ull)
-		return;
-	q = up_at(offset, (uint32_t)span);
-	if (!q)
-		return;
-	src = from <= 0xFFFFFFFFull ? CTIL_N(mem_span)(ea, (uint32_t)from) : NULL;
-	if (__builtin_expect(src != NULL, 1)) {
-		swap_copy_strided(q, src, count, bytes, stride, step, swap);
-		return;
-	}
-	{
-		uint8_t stack[256];
-		uint8_t *tmp = bytes <= sizeof stack ? stack : malloc(bytes);
-		uint32_t k;
-		if (!tmp)
-			return;
-		for (k = 0; k < count; k++) {
-			uint32_t src_ea = (uint32_t)(ea + (uint64_t)k * stride);
-			uint8_t *dst = q + (size_t)k * step;
-			if (swap <= 1) {
-				CTIL_N(mem_copy_from)(dst, src_ea, bytes);
-			} else {
-				const uint8_t *sp = CTIL_N(mem_span)(src_ea, bytes);
-				if (sp) {
-					swap_copy(dst, sp, bytes, swap);
-				} else {
-					CTIL_N(mem_copy_from)(tmp, src_ea, bytes);
-					swap_copy(dst, tmp, bytes, swap);
-				}
-			}
-		}
-		if (tmp != stack)
-			free(tmp);
-	}
+	guest_put_strided(up_at, offset, ea, count, stride, bytes, step, swap);
 }
 
 /* record a copy of WIDTH x HEIGHT texels at (X, Y) of level 0, layer 0 of IMAGE (ASPECT 0 = default
@@ -5256,10 +5290,12 @@ int32_t CTIL_N(host_vkp_hash_later)(uint32_t image, uint32_t width, uint32_t hei
 }
 
 /* the hashes host_vkp_hash_later made and host_vkp_hash_take has not given yet */
+#ifndef CTIL_HOST_BODY_HOST_VKP_HASHES
 uint32_t CTIL_N(host_vkp_hashes)(void)
 {
 	return P.hash_n;
 }
+#endif
 
 /* the oldest of them, taken; 0 when there is none */
 uint64_t CTIL_N(host_vkp_hash_take)(void)
@@ -5270,6 +5306,7 @@ uint64_t CTIL_N(host_vkp_hash_take)(void)
 	h = P.hashes[P.hash_head];
 	P.hash_head = (P.hash_head + 1) % HASH_RING;
 	P.hash_n--;
+	VKP_STATE_SYNC();
 	return h;
 }
 
@@ -6025,6 +6062,7 @@ uint32_t CTIL_N(host_vkp_query_room)(void)
 void CTIL_N(host_vkp_query_clear)(void)
 {
 	P.q_accum = 0;
+	VKP_STATE_SYNC();
 	P.q_gen++;
 	if (P.recording) {
 		P.q_slot_gen[P.slot] = P.q_gen;
@@ -6032,7 +6070,9 @@ void CTIL_N(host_vkp_query_clear)(void)
 	}
 }
 
+#ifndef CTIL_HOST_BODY_HOST_VKP_QUERY_READ
 uint64_t CTIL_N(host_vkp_query_read)(void)
 {
 	return P.q_accum;
 }
+#endif

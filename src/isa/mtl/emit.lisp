@@ -24,10 +24,12 @@
     (mtl-set a MTLScissorRect r :x x :y y :width width :height height)
     (host-mtl-4-render-command-encoder-set-scissor-rects-count enc r 1)))
 
-(defun mtl-emit-raster (a enc cull face)
-  (declare (type mtl-arena a) (type (unsigned-byte 64) enc)
-           (type (unsigned-byte 8) cull face) (ignorable a))
-  (host-mtl-4-render-command-encoder-set-cull-mode enc (gfx->mtl cull-mode cull))
+(defun mtl-emit-cull-mode (a enc cull)
+  (declare (type mtl-arena a) (type (unsigned-byte 64) enc) (type (unsigned-byte 8) cull) (ignorable a))
+  (host-mtl-4-render-command-encoder-set-cull-mode enc (gfx->mtl cull-mode cull)))
+
+(defun mtl-emit-front-face (a enc face)
+  (declare (type mtl-arena a) (type (unsigned-byte 64) enc) (type (unsigned-byte 8) face) (ignorable a))
   (host-mtl-4-render-command-encoder-set-front-facing-winding enc (gfx->mtl front-face face)))
 
 (defun mtl-emit-fill-mode (a enc mode)
@@ -80,7 +82,8 @@
   (host-mtl-4-argument-table-set-address-at-index table addr index))
 
 (defun mtl-emit-begin-rendering (a cb gfx clear)
-  "Begin a Metal 4 render pass from GFX, with TBDR load/store actions and storage modes"
+  "Begin a Metal 4 render pass from GFX, with TBDR load/store actions and storage modes. Depth and stencil are stored
+   as colour is: the pass ends whenever a target, a texture or a read-back needs it to, and the next one loads them"
   (declare (type mtl-arena a) (type (unsigned-byte 64) cb) (type gfx gfx)
            (type (unsigned-byte 1) clear))
   (let* ((n (gs color-target count))
@@ -108,15 +111,15 @@
       (mtl-set a MtlRenderPassDepthDesc depth
                :texture (gs depth-attachment view)
                :load-action load
-               :store-action (mtl-value MTLStoreActionDontCare)
-               :storage-mode (mtl-storage-mode-for-usage :transient)
+               :store-action (mtl-value MTLStoreActionStore)
+               :storage-mode (mtl-storage-mode-for-usage :gpu-only)
                :clear-depth (float (gs clear depth) 1.0d0)))
     (unless (= stencil 0)
       (mtl-set a MtlRenderPassStencilDesc stencil
                :texture (gs depth-attachment stencil-view)
                :load-action load
-               :store-action (mtl-value MTLStoreActionDontCare)
-               :storage-mode (mtl-storage-mode-for-usage :transient)
+               :store-action (mtl-value MTLStoreActionStore)
+               :storage-mode (mtl-storage-mode-for-usage :gpu-only)
                :clear-stencil (gs clear stencil)))
     (mtl-set a MtlRenderPassDesc desc
              :render-target-width (gs pass width)
@@ -206,7 +209,12 @@
              :fragment-function (gs program (gfx-code shade-stage fragment) identity)
              :vertex-layout-count nlay :vertex-layouts layouts
              :vertex-attr-count nattr :vertex-attrs attrs
-             :input-primitive-topology (mtl-topology-class (gs primitive topology))
+             ;; Metal needs the class to render to layers and to draw points. Given one of lines or triangles, it
+             ;; refuses a vertex stage that writes a point size, which a guest's does whatever it draws
+             :input-primitive-topology (if (or (> (gs pass layers) 1)
+                                               (= (gs primitive topology) (gfx-code topology point-list)))
+                                           (mtl-topology-class (gs primitive topology))
+                                           (mtl-value MTLPrimitiveTopologyClassUnspecified))
              :raster-sample-count (max 1 (gs multisample samples))
              :alpha-to-coverage-enabled (gs multisample alpha-to-coverage)
              :alpha-to-one-enabled (gs multisample alpha-to-one)

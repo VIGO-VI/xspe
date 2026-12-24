@@ -92,6 +92,15 @@
     (w a #x00 (logior (ash 1 8) (ash 1 12) (ash 1 16)))
     (e2d-line a 4)
     (put-hex "object at 20..27: x 20 yellow (3E3E), x 28 red (3E) " (out a 20)) (put-hex "  x 28 " (out a 28))
+    ;; the same object in 256 colours, the 2D mapping: the DS reads tile 5 from A0h, 32 bytes a tile number, colour 1
+    ;; (yellow); the GBA would take tile 4, at 80h, colour 2 (agb.lisp)
+    (pal16 #x204 #x7C00)
+    (dotimes (i 32) (setf (aref *vr* (+ (vat 1 0) 128 i)) 2) (setf (aref *vr* (+ (vat 1 0) 160 i)) 1))
+    (oam16 0 (logior 2 (ash 1 13))) (oam16 4 5)
+    (e2d-line a 2)
+    (put-hex "256 colours, odd tile, 2D: x 20 yellow (3E3E) " (out a 20))
+    (dotimes (i 64) (setf (aref *vr* (+ (vat 1 0) 128 i)) 0))
+    (oam16 0 2) (oam16 4 3)
     ;; window 0 over x 0..9, inside: objects only; outside: everything
     (w a #x40 10) (w a #x44 192) (w a #x48 #x10) (w a #x4A #x3F)
     (w a #x00 (logior (ash 1 8) (ash 1 12) (ash 1 13) (ash 1 16)))
@@ -146,7 +155,13 @@
     (dotimes (y 192) (e2d-line a y))
     (put-hex "captured line 0 x 0 red (801F) " (e2d-vram a 16 +sp-lcdc+ #x20000))
     (put-hex "captured line 63 x 200 green (83E0) " (e2d-vram a 16 +sp-lcdc+ (+ #x20000 (* 2 (+ (* 63 256) 200)))))
-    (put-hex "DISPCAPCNT bit 31 after the capture (0) " (bit-at (e2d-capcnt a) 31))
+    (put-hex "DISPCAPCNT bit 31 after the 64 lines, before line 192 (1) " (bit-at (e2d-capcnt a) 31))
+    (e2d-vblank a)
+    (put-hex "DISPCAPCNT bit 31 at line 192 (0) " (bit-at (e2d-capcnt a) 31))
+    ;; set after the frame's start, it waits for the next frame's
+    (w a #x64 (logior (ash 1 16) (ash 1 20) (ash 1 31)))
+    (e2d-vblank a)
+    (put-hex "DISPCAPCNT bit 31 set in the frame, at its line 192 (1) " (bit-at (e2d-capcnt a) 31))
     ;; display mode 2 shows bank B while a capture writes it (Golden Sun: Dark Dawn's two 3D screens): a line
     ;; shows what the bank held, the last capture's red, while the capture writes the backdrop's blue over it
     (pal16 0 #x7C00)

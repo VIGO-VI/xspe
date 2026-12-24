@@ -49,6 +49,10 @@
                 :initial-contents '(#x3C0DBFC0 #x8DA807FC #x25AD07C0 #x31080080
                                     #x5500FFFC #x3C0DBFC0 #x8DA80024 #x3C0BB000)))
 
+;; what the machine keeps for itself among the 64DD's addresses (README.md, "Memory")
+(own-memory (+hidden-base+ (ash +rdram-8mb+ -1)) (+save-base+ +flash-size+) (+flash-page+ 128) (+eeprom-mem+ #x800)
+            (+mempak-mem+ (* 4 +mempak-size+)) (+isv-mem+ #x1000))
+
 (defmacro gpr (n) `(aref (mips-gpr *cpu*) ,n))
 (defmacro cop0 (n) `(aref (mips-cop0 *cpu*) ,n))
 
@@ -56,8 +60,8 @@
   "what stays across resets, at power on: RDRAM and its hidden bits clear (the console's are not
    defined at power on; zero is the kit's choice, the same every run), the EEPROM erased, blank
    Controller Paks, a pad in port 1 with one"
-  (host-mem-zero 0 *rdram-size*)                 ; the host's zero bytes (src/core/mem.lisp)
-  (host-mem-zero +hidden-base+ (ash *rdram-size* -1))
+  (guest-zero 0 *rdram-size*)
+  (guest-zero +hidden-base+ (ash *rdram-size* -1))
   (dotimes (i 256) (mem-write 64 (+ +eeprom-mem+ (* 8 i)) #xFFFFFFFFFFFFFFFF))
   (dotimes (port 4)
     (mempak-format port)

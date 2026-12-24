@@ -134,9 +134,7 @@
 (defmacro fs-put-literal (ea pos s)
   (let ((e (gensym "EA")) (p (gensym "POS")))
     `(let ((,e ,ea) (,p ,pos))
-       ,@(loop for c across s for k from 0
-               collect `(mem-write 8 (+ ,e ,p ,k) ,(char-code c)))
-       (+ ,p ,(length s)))))
+       (+ ,p (lib:put-literal (+ ,e ,p) ,s)))))
 
 (defun fs-put-string (ea pos src max)
   "append the NUL-terminated guest string at SRC (at most MAX bytes) at EA + POS
@@ -148,7 +146,7 @@
 
 ;;; ---- unlink, rename, rmdir ----------------------------------------------------------
 
-(deflv2 814 "sys_fs_unlink" ((path u32))
+(deflv2 "sys_fs_unlink" ; path
   (when (= path 0) (return-from hle cell_efault))
   (fs-with-path (path len err) path 0
     (when (/= err cell_ok) (return-from hle (fs-refusal err path len)))
@@ -173,7 +171,7 @@
 
 ;; a name that is taken is refused: a PS3 of 4.92 answers EEXIST for a file onto a file (tests/lv2/probe.c, 2026-12-22),
 ;; and [RPCS3] for whatever is there (sys_fs.cpp, facts only)
-(deflv2 812 "sys_fs_rename" ((from u32) (to u32))
+(deflv2 "sys_fs_rename" ; from to
   (when (or (= from 0) (= to 0)) (return-from hle cell_efault))
   (fs-with-path (from flen e1) from 0
     (fs-with-path (to tlen e2) to 1
@@ -207,7 +205,7 @@
 
 ;; Permissions are not modelled on the sandboxed host tree: check the path and
 ;; existence, refuse read-only /dev_flash, and answer CELL_OK.
-(deflv2 834 "sys_fs_chmod" ((path u32) (mode s32))
+(deflv2 "sys_fs_chmod" ; path mode
   (when (= path 0) (return-from hle cell_efault))
   (fs-with-path (path len err) path 0
     (when (/= err cell_ok) (return-from hle (fs-refusal err path len)))
@@ -226,8 +224,7 @@
 (defconstant cell_fs_type_regular 2)
 (defconstant cell_fs_max_fs_file_name_length 255)
 
-(define-guest-struct cell-fs-dirent
-  (d-type u8) (d-namlen u8) (d-name u8 256))
+;; CELL-FS-DIRENT, which a kit that runs on LV2 reads too: src/os/lv2/struct.lisp
 
 ;; CellFsDirectoryEntry: CellFsStat (52 bytes) + CellFsDirent (258 bytes) + 2 bytes pad = 312 bytes
 ;; ([RPCS3] Emu/Cell/Modules/cellFs.cpp, lv2/sys_fs.h, facts only).
@@ -261,7 +258,7 @@
       (- fd fs-dir-base)
       -1))
 
-(deflv2 805 "sys_fs_opendir" ((path u32) (fd u32))
+(deflv2 "sys_fs_opendir" ; path fd
   (when (or (= path 0) (= fd 0)) (return-from hle cell_efault))
   (fs-with-path (path len err) path 0
     (when (/= err cell_ok) (return-from hle (fs-refusal err path len)))
@@ -292,7 +289,7 @@
         (mem-write 32 fd (+ fs-dir-base slot))
         cell_ok))))
 
-(deflv2 806 "sys_fs_readdir" ((fd u32) (dir u32) (nread u32))
+(deflv2 "sys_fs_readdir" ; fd dir nread
   (let ((slot (fs-dir-slot fd)))
     (cond
       ((< slot 0) cell_ebadf)
@@ -327,7 +324,7 @@
                  (mem-write 64 nread (guest-sizeof cell-fs-dirent))
                  cell_ok))))))))))
 
-(deflv2 807 "sys_fs_closedir" ((fd u32))
+(deflv2 "sys_fs_closedir" ; fd
   (let ((slot (fs-dir-slot fd)))
     (if (< slot 0)
         cell_ebadf

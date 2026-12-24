@@ -9,21 +9,18 @@
 ;; 1. Verify NAND Block Erase (cmd D0h) erases NAND data without clobbering SEEPROM.
 (starlet-set-seeprom-word 0 #x5A3C)
 (starlet-nand-poke8 1 0 #x12)
-(sys.gc::hw-write32 #x10000 #x80600000) ; Block Erase setup
-(sys.gc::hw-write32 #x10000 #x80D00000) ; Block Erase execute
+(sys.gc::hw-write32 #x10000 #x9C600000) ; start | 3 address bytes | 60h
+(sys.gc::hw-write32 #x10000 #x80D08000) ; start | D0h | wait
 (format t "erase-seeprom: ~4,'0X nand-erased ~2,'0X~%"
         (sys.gc::hw-get-seeprom-word 0)
         (aref sys.gc::*hw-nand-data* (ash 1 11)))
 
-;; 2. Seed 128-byte plaintext boot2 payload (32 LE words = 8 AES blocks = 2 SHA-1 blocks) in MEM2 staging.
+;; 2. Seed 128-byte plaintext boot2 payload (32 words = 8 AES blocks = 2 SHA-1 blocks) in MEM2 staging.
 (let ((magic #xB0072002))
   (dotimes (i 32)
     (let ((w (if (= i 0) magic (wrap 32 (+ #x20020000 i))))
           (pa (+ #x10008000 (ash i 2))))
-      (sys.gc::gc-write8 pa       (logand w #xFF))
-      (sys.gc::gc-write8 (+ pa 1) (logand (ash w -8) #xFF))
-      (sys.gc::gc-write8 (+ pa 2) (logand (ash w -16) #xFF))
-      (sys.gc::gc-write8 (+ pa 3) (logand (ash w -24) #xFF)))))
+      (sys.gc::gc-write32 pa w))))
 
 ;; Compute expected SHA-1 digest of plaintext boot2 (2 blocks = 128B) and store in OTP words 0..4.
 (sys.gc::hw-write32 #x30008 #x67452301)
@@ -52,8 +49,8 @@
 (sys.gc::hw-write32 #x10008 #x00000000)
 (sys.gc::hw-write32 #x1000C #x00000001) ; page 1
 (sys.gc::hw-write32 #x10010 #x10008100) ; encrypted staging buf
-(sys.gc::hw-write32 #x10000 #x80800000) ; Page Program setup
-(sys.gc::hw-write32 #x10000 #xC8100080) ; EXEC | IRQ | WR | CMD=10h | LEN=128
+(sys.gc::hw-write32 #x10000 #x9F804080) ; start | 5 address bytes | 80h | to the chip | 128 bytes
+(sys.gc::hw-write32 #x10000 #xC0108000) ; start | interrupt | 10h | wait
 (format t "nand-prog-irq: ~8,'0X~%"
         (sys.gc::hw-read32 #x038))
 
@@ -169,7 +166,7 @@
 (starlet-sram-write32 #x18C #x0D030000) ; SHA_BASE
 (starlet-sram-write32 #x190 #x0D400400) ; BUF_PA
 (starlet-sram-write32 #x194 #x0D400800) ; OUT_PA
-(starlet-sram-write32 #x198 #xD0300080) ; NAND_CMD
+(starlet-sram-write32 #x198 #xC0302080) ; NAND_CMD
 (starlet-sram-write32 #x19C #xD8000003) ; AES_DEC0
 (starlet-sram-write32 #x1A0 #xDC000003) ; AES_DEC1
 (starlet-sram-write32 #x1A4 #xC0000001) ; SHA_CMD

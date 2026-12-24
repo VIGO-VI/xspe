@@ -161,7 +161,7 @@ static uint32_t pad_axis(const char *v)
 	return (uint32_t)(b < 0 ? 0 : b > 255 ? 255 : b);
 }
 
-/* a place 0..1 across the window as host_pointer's 0..65535 */
+/* a place 0..1 across the machine's picture (not the window: --screens moves nothing) as host_pointer's 0..65535 */
 static uint64_t pad_place(const char *v)
 {
 	double x = atof(v);
@@ -218,11 +218,12 @@ static uint32_t key_usage(const char *name)
 {
 	size_t i;
 	if (name[0] && !name[1]) {
-		if (name[0] >= 'a' && name[0] <= 'z')
-			return 0x04 + (uint32_t)(name[0] - 'a');
-		if (name[0] >= '1' && name[0] <= '9')
-			return 0x1E + (uint32_t)(name[0] - '1');
-		if (name[0] == '0')
+		uint8_t a = ctil_host_to_guest_byte((uint8_t)name[0]);
+		if (a >= 0x61u && a <= 0x7Au)
+			return 0x04 + (uint32_t)(a - 0x61u);
+		if (a >= 0x31u && a <= 0x39u)
+			return 0x1E + (uint32_t)(a - 0x31u);
+		if (a == 0x30u)
 			return 0x27;
 	}
 	for (i = 0; i < sizeof key_names / sizeof key_names[0]; i++)
@@ -237,13 +238,14 @@ static uint32_t key_of_char(char ch)
 	static const char plain[] = "-=[]\\;'`,./", shifted[] = "_+{}|:\"~<>?", digits_shifted[] = ")!@#$%^&*(";
 	static const uint8_t usage[] = {0x2D, 0x2E, 0x2F, 0x30, 0x31, 0x33, 0x34, 0x35, 0x36, 0x37, 0x38};
 	const char *p;
-	if (ch >= 'a' && ch <= 'z')
-		return 0x04 + (uint32_t)(ch - 'a');
-	if (ch >= 'A' && ch <= 'Z')
-		return 0x104 + (uint32_t)(ch - 'A');
-	if (ch >= '1' && ch <= '9')
-		return 0x1E + (uint32_t)(ch - '1');
-	if (ch == '0')
+	uint8_t a = ctil_host_to_guest_byte((uint8_t)ch);
+	if (a >= 0x61u && a <= 0x7Au)
+		return 0x04 + (uint32_t)(a - 0x61u);
+	if (a >= 0x41u && a <= 0x5Au)
+		return 0x104 + (uint32_t)(a - 0x41u);
+	if (a >= 0x31u && a <= 0x39u)
+		return 0x1E + (uint32_t)(a - 0x31u);
+	if (a == 0x30u)
 		return 0x27;
 	if (ch == ' ')
 		return 0x2C;

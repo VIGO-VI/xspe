@@ -8,7 +8,8 @@ Enforces architectural placement before running slow ctest suites:
      declarative catalog files (abi, gfx, gpustate, gpuslot, passplan).
   2. Thin-only host-isel ceiling: src/isel/{tile,x86,x86vec,a64,a64vec,dxil}.lisp
      must never exceed their line ceilings (tree mode) or grow net lines (diff mode),
-     and src/isel/ net delta across a PR diff must be <= 0.
+     and src/isel/ net delta across a PR diff must be <= 0. The new files of DERIVED_FILES
+     may add lines, which count for no other file; each entry says what they are derived from.
   3. Arch-free defun placement (--base <ref> diff mode): flags newly added defuns in
      src/isel/*.lisp whose body names no ISA, host, tile, or selector IR symbol
      (pure bit/float/algebra/AST helpers belong in src/core/, with src/isel/ only
@@ -49,6 +50,17 @@ THIN_ONLY_CEILINGS = {
     'src/isel/a64.lisp': 1131,
     'src/isel/a64vec.lisp': 1922,
     'src/isel/dxil.lisp': 337,
+}
+
+# New files of src/isel/ that may add lines, each with one sentence that says what they are derived from (never tables
+# typed in). A file goes on this list only when the maintainer has said yes to it; the day of that yes stands in the
+# entry. Its lines, added or removed, count for no other file of src/isel/; it needs no file yet. Code moved into a listed
+# file pays for as many new lines in the file it left: no count of lines tells that from a derived file, so the reader of
+# such a PR has to look for it.
+DERIVED_FILES = {
+    'src/isel/grvrsx.lisp': "Its instructions are grvrules.lisp's proved plans, its words the encodings of src/isa/rsx "
+                            '(agreed 2026-12-22).',
+    'src/isel/rsxfp.lisp': 'Its tiles are read from the DEFINSNs of src/isa/rsx (agreed 2026-12-22).',
 }
 
 # Declarative ABI / GPU profile / slot / domain catalogs in src/core/ that legitimately name
@@ -97,13 +109,13 @@ SELECTOR_IR_RE = re.compile(
     r'guest-trap-place|sx-[a-z0-9\-]+|static-[a-z0-9\-]+|simp-[a-z0-9\-]+|perm-[a-z0-9\-]+|'
     r'port-cover-memo|synth-cache|eg-[a-z0-9\-]+|p2-[a-z0-9\-]+|search-[a-z0-9\-]+|'
     r'guest-effects-[a-z0-9\-]+|verify-[a-z0-9\-]+|memo-limit|mentions-memo|host-trapped|'
-    r'grv-[a-z0-9\-]+|stoke-[a-z0-9\-]+|hole-[a-z0-9\-]+)\*|'
+    r'grv-[a-z0-9\-]+|grx-[a-z0-9\-]+|stoke-[a-z0-9\-]+|hole-[a-z0-9\-]+)\*|'
     r'(?:host|tile|cover|unify|plan|prove|blast|aig|sat|bv|verify|guest|insn|symexec|sx|'
     r'egraph|eg|feg|stoke|hole|grv|perm|uwidth|const-range|static|simp|match|op-match|'
     r'fexact|fp-mode|target|write-order|write-kind|canon|search|worker|effort|state-access|'
     r'state-width|state-reads|state-fields|state-function|field-position|register-field|'
     r'gpr-file|join-view|operand-file|file-kind|dead-fields|contract|seed|x86|a64|i386|'
-    r'ppc|spu|rv64|mips|m68k|spv|gcn|rdna|adreno|dxil|sm53|vd|mx|vu|r3k|r5900|a32)[a-z0-9\-]*|'
+    r'ppc|spu|rv64|mips|m68k|spv|gcn|rdna|adreno|rsxfp|grx|dxil|sm53|vd|mx|vu|r3k|r5900|a32)[a-z0-9\-]*|'
     r'find-(?:insn|isa|regs|control|exceptions|predicate|call|tile|specifier)|'
     r'define-(?:isel-host|host-tiles|auto-pair|pair-plans)|'
     r'with-isel-host|definsn|vmap|vlanes|vlanes-le|mem-read|mem-write|wmem-read|wmem-write|'
@@ -193,9 +205,22 @@ def check_rec_offsets_text(rel: str, text: str) -> list[str]:
     return errors
 
 
+def check_derived_files() -> list[str]:
+    """DERIVED_FILES itself: Lisp files of src/isel/ with no ceiling, each with its sentence (the file may still be missing)."""
+    errors: list[str] = []
+    for rel, why in sorted(DERIVED_FILES.items()):
+        if not (rel.startswith('src/isel/') and rel.endswith('.lisp')):
+            errors.append(f'DERIVED_FILES: {rel} is no Lisp file of src/isel/')
+        elif rel in THIN_ONLY_CEILINGS:
+            errors.append(f'DERIVED_FILES: {rel} has a line ceiling, and may only shrink')
+        elif len((why or '').split()) < 4 or not why.rstrip().endswith('.'):
+            errors.append(f'DERIVED_FILES: {rel} has no sentence that says what its lines are derived from')
+    return errors
+
+
 def check_tree(root: Path) -> list[str]:
     """Static whole-tree checks (<0.2 s): src/core neutrality, rec offset ownership, thin-only ceilings."""
-    errors: list[str] = []
+    errors = check_derived_files()
     core_dir = root / 'src/core'
     if core_dir.is_dir():
         for path in sorted(core_dir.rglob('*.lisp'), key=lambda p: p.parts):
@@ -275,7 +300,7 @@ def check_diff(root: Path, diff_text: str, file_reader=None) -> list[str]:
             p = root / rel
             return p.read_text(encoding='utf-8', errors='replace') if p.is_file() else ''
 
-    errors: list[str] = []
+    errors = check_derived_files()
     stats, added_defuns, deleted_defuns, renames, core_touched, rec_touched = _parse_diff_stats(diff_text)
 
     for src, dst in renames:
@@ -295,12 +320,14 @@ def check_diff(root: Path, diff_text: str, file_reader=None) -> list[str]:
         if text:
             errors.extend(check_rec_offsets_text(rel, text))
 
-    isel_add = sum(v[0] for p, v in stats.items() if p.startswith('src/isel/'))
-    isel_del = sum(v[1] for p, v in stats.items() if p.startswith('src/isel/'))
+    counted = [v for p, v in stats.items() if p.startswith('src/isel/') and p not in DERIVED_FILES]
+    isel_add = sum(v[0] for v in counted)
+    isel_del = sum(v[1] for v in counted)
     isel_net = isel_add - isel_del
     if isel_net > 0:
+        apart = ''.join(f', {p} not counted' for p in sorted(stats) if p in DERIVED_FILES)
         errors.append(
-            f'src/isel/: net growth +{isel_net} (+{isel_add}/-{isel_del}); '
+            f'src/isel/: net growth +{isel_net} (+{isel_add}/-{isel_del}{apart}); '
             'keep src/isel/ net <= 0 by lifting shared logic into src/core/'
         )
 

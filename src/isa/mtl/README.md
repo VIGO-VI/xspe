@@ -58,6 +58,8 @@ baseline (`Apple7` and later, `[MTLFST]` Footnote 1).
   validate constant folding and hardware/spec limits.
 - `mtl_sem`, `mtl_cost`, `mtl_emit_sem`: validate `defmtl` semantics,
   pipeline/depth-stencil splitting, and cost selection.
+- `present_mtl_*` and `present_*_mtlgpu` (`tests/present/`): the emitters on the
+  Metal device under API and shader validation.
 - `mtl_trace` (and `mtl_trace_ecl` under `XSPE_ECL_ORACLE=ON`): lowers
   the emitter via `ctil --emit` against a generated C trace resolute.
 - `mtl_fmtdiff`: verifies texel, vertex-element, and write-back format

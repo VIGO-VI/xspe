@@ -8,8 +8,12 @@
     #:fmt-ok #:fmt-e-io #:fmt-e-format #:fmt-e-nokey #:fmt-e-decrypt #:fmt-e-inflate #:fmt-e-space
     #:fmt-e-unsupported #:fmt-e-notfound #:fmt-error-known-p #:say-fmt-error #:*fmt-verbose* #:say #:say-on
     #:stage-base #:stage-size #:*stage-top* #:stage-reset #:stage-alloc #:stage-alloc-page
-    #:path-name-start #:define-save-file #:cstr-len #:guest-zero #:guest-move #:le16 #:le32 #:bytes= #:put-literal #:upcase8
+    #:path-name-start #:path-ends-ci #:path-has-suffix #:cstr-len #:guest-zero #:guest-move #:le16
+    #:le32 #:bytes= #:put-literal #:upcase8 #:define-slot-cards #:bytes-ci=
     #:bytes-equal-ci #:put-table
+    #:own-memory
+    ;; EBCDIC code pages 037 and 1047 (ebcdic.lisp)
+    #:ebcdic-latin1 #:latin1-ebcdic #:ebcdic1047-latin1 #:latin1-ebcdic1047
     ;; guest address arenas (arena.lisp)
     #:arena #:make-arena #:arena-p #:arena-base #:arena-shift #:arena-count #:arena-used-bytes #:arena-len #:arena-used
     #:arena-max-granules #:arena-size #:arena-reset #:arena-alloc #:arena-take #:arena-free #:arena-owns #:arena-holds
@@ -21,7 +25,8 @@
     #:*cfi-max-off* #:*cfi-odd* #:*cfi-caf* #:*cfi-daf* #:*cfi-ra* #:*cfi-signal* #:*cfi-next*
     #:*lsda-cs* #:*lsda-cs-end* #:*lsda-start* #:*lsda-end* #:*lsda-pad* #:*lsda-action* #:*lsda-lp*
     ;; a machine's event slots (sched.lisp), its picture's hash and show (picture.lisp)
-    #:define-event-slots #:run-until-frame-end #:run-frames #:run-slice #:define-picture-hash #:define-picture-show #:picture-frame-end
+    #:define-event-slots #:run-until-frame-end #:run-frames #:run-slice #:rgb565-to-rgb888 #:define-picture-hash #:define-picture-show #:picture-frame-end
+    #:*picture-hash-due* #:*picture-hash-made*
     #:picture-hash-rgba8-span #:picture-blit-rgba8 #:picture-blit-rgb565-rgba8 #:picture-blit-rgba5551-rgba8
     ;; arch-neutral periodic runtime profiling counters (prof.lisp)
     #:+prof-max-sites+ #:+prof-max-skip-reasons+ #:+prof-max-wait-callers+ #:+prof-max-phases+
@@ -77,7 +82,7 @@
     #:media-lisp-open #:media-lisp-open-config #:media-lisp-close #:media-lisp-put #:media-lisp-input
     #:media-lisp-decode #:media-lisp-flush #:media-lisp-channels #:media-lisp-sample
     #:media-lisp-width #:media-lisp-height #:media-lisp-components #:media-lisp-color #:media-lisp-image
-    #:host-file-open #:host-asset-path #:host-file-size #:host-file-read #:host-file-close #:host-file-create #:host-file-write #:host-file-mkdir #:host-file-open-rw #:host-file-remove #:host-write-bytes #:host-cpuid-ok #:host-cpuid #:host-xgetbv0 #:host-auxv-ok #:host-auxv-hwcap #:host-a64-features-from-hwcap #:host-a64-features #:host-cputopo-probe #:host-cputopo-count #:host-cputopo-field #:host-code-commit-kern #:host-code-epoch-kern #:host-code-run-mem #:host-code-run-spans #:host-crypto-features-ok-p #:host-arg #:host-program #:host-self-dir #:host-file-exec-p #:host-exec-run #:host-file-chmod-exec #:host-strtod #:arg-file-load #:arg-path
+    #:host-file-open #:host-asset-path #:host-file-size #:host-file-read #:host-file-close #:host-file-create #:host-file-write #:host-file-mkdir #:host-file-open-rw #:host-file-remove #:host-file-time #:host-write-bytes #:host-cpuid-ok #:host-cpuid #:host-xgetbv0 #:host-auxv-ok #:host-auxv-hwcap #:host-a64-features-from-hwcap #:host-a64-features #:host-cputopo-probe #:host-cputopo-count #:host-cputopo-field #:host-code-commit-kern #:host-code-epoch-kern #:host-code-run-mem #:host-code-run-spans #:host-crypto-features-ok-p #:host-arg #:host-program #:host-self-dir #:host-user-dir #:user-home #:user-settings #:host-file-exec-p #:host-exec-run #:child-slots #:host-child-start #:host-child-read #:host-child-end #:host-child-stop #:host-file-chmod-exec #:host-strtod #:arg-file-load #:arg-path
     ;; pads and the audio sink (hosts.lisp)
     #:host-pad-state #:pad-map #:audio-put #:host-pad-axes #:host-pointer #:host-key-event #:host-file-dirent #:host-file-dirent-size #:host-audio-block #:host-audio-period
     #:*ref-audio-blocks* #:*ref-audio-periods* #:*ref-audio-sum*
@@ -152,18 +157,25 @@
     #:chd-crc16 #:chd-ecc-generate #:chd-probe-handle #:chd-open-handle #:chd-read-bytes #:chd-read-cd-frame
     #:chd-track-count #:chd-track-type #:chd-track-frames #:chd-track-pregap #:chd-track-chd-frame
     #:chd-track-lba-start #:chd-track-lba-index0 #:chd-track-pg-in-file
+    ;; Hercules CKD images (cckd.lisp)
+    #:+cckd-images+ #:+cckd-raw+ #:+cckd-comp+ #:+cckd-first+ #:cckd-open #:cckd-read-track #:cckd-null-track
+    #:cckd-heads #:cckd-cyls #:cckd-trksize #:cckd-devtype #:cckd-kind #:cckd-tracks
     #:keyfile-stage #:keyfile-find #:keyfile-find-name #:keyfile-hex #:*keyfile-len* #:*keyfile-size* #:*keyfile-state*
     ;; PNG (png.lisp)
     #:png-parse #:png-raw-size #:png-decode #:png-crc #:*png-width* #:*png-height* #:*png-depth*
     #:*png-ctype* #:*png-interlace* #:*png-idat-size* #:*png-chunks-head* #:*png-chunks* #:*png-text*
     #:*png-unknown*
+    ;; TrueType fonts (truetype.lisp)
+    #:ttf #:make-ttf #:ttf-named #:ttf-open #:ttf-glyph #:ttf-advance #:ttf-pixels #:ttf-draw #:ttf-upem #:ttf-ascent #:ttf-descent
+    #:ttf-gap #:*ttf-w* #:*ttf-h* #:*ttf-left* #:*ttf-top*
     ;; SHA-1, at compile time and run time (core/crypto/sha1.lisp)
     #:sha1-bytes #:string-octets #:sha1-hex
     #:*sha-hw-caps* #:sha-hw-init-caps #:sha-hw-caps-match-p
     #:*sha1-hw-kind* #:*sha1-hw-req* #:*sha1-hw-len* #:*sha1-hw-pad*
     #:sha1-init #:sha1-block #:sha1-block-sw #:sha1-blocks #:sha1-blocks-sw #:sha1-message #:sha1-message-sw
     ;; SHA-1 at run time, HMAC-SHA1, AES-CMAC (core/crypto/mac.lisp)
-    #:sha1-start #:sha1-byte #:sha1-guest #:sha1-finish #:sha1-finish-guest #:sha1-set-state #:sha1-save-state #:hmac-sha1 #:aes-cmac
+    #:sha1-start #:sha1-byte #:sha1-guest #:sha1-finish #:sha1-finish-guest #:sha1-set-state #:sha1-save-state
+    #:*hmac-pad* #:hmac-sha1-start-pad #:hmac-sha1-start #:hmac-sha1-guest #:hmac-sha1-finish #:hmac-sha1 #:aes-cmac
     ;; SHA-256, at run time (core/crypto/sha256.lisp)
     #:*sha256-hw-kind* #:*sha256-hw-req* #:*sha256-hw-len* #:*sha256-hw-pad*
     #:sha256-init #:sha256-block #:sha256-block-sw #:sha256-blocks #:sha256-blocks-sw #:sha256-message #:sha256-message-sw
@@ -193,6 +205,10 @@
     #:jclass-f-desc #:jclass-f-const #:jclass-method-size #:jclass-m-access #:jclass-m-name #:jclass-m-desc
     #:jclass-m-hascode #:jclass-m-maxstack #:jclass-m-maxlocals #:jclass-m-codelen #:jclass-m-code #:jclass-m-nxtab
     #:jclass-m-xtab #:jclass-m-smt #:jclass-m-smtlen
+    ;; ISO 9660 (iso.lisp) and PARAM.SFO / PSF (psf.lisp)
+    #:psf-magic #:psf-fmt-utf8-special #:psf-fmt-utf8 #:psf-fmt-int
+    #:psf-check #:psf-count #:psf-entry-at #:psf-key #:psf-format #:psf-value #:psf-length #:psf-int
+    #:psf-find #:psf-find-bounded #:psf-entry #:psf-entry-bounded #:psf-copy-string #:psf-say #:psf-build
     ;; the network state (net.lisp)
     #:+net-sockets+ #:+net-fail+ #:+net-mode-off+ #:+net-mode-loop+ #:+net-mode-lan+ #:+net-mode-host+ #:+net-off+ #:+net-loop+ #:+net-inet+
     #:+net-inet6+ #:+net-stream+ #:+net-dgram+ #:+net-raw+ #:+net-sol-socket+ #:+net-sol-ip+ #:+net-sol-tcp+
@@ -289,5 +305,6 @@
     #:kit-touch-step #:kit-touch-poll #:kit-touch-pad-bits #:kit-pad-state
     #:touch-draw-rgba #:touch-draw-rgba-sized #:touch-overlay-put
     ;; a save file opened, read, and written whole (savefile.lisp)
-    #:save-code-p #:save-file-open #:save-file-read
-    #:file-write-whole #:save-file-flush #:save-files-last #:*save-file-last*))
+    #:save-code-p #:save-file-open #:save-file-read #:file-write-whole #:save-file-tail #:save-file-waits
+    #:save-file-tried #:save-file-flush #:save-files-last #:*save-file-last* #:save-file-close #:save-file-mkdir
+    #:save-file-size #:define-cartridge-save #:save-file-rest #:save-file-max))

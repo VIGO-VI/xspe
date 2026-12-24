@@ -5,7 +5,7 @@
 ;; target is flipped and shown offscreen on the real device. Then a second draw whose vertex shader
 ;; fetches its positions with buffer_load_format_xyzw (a V# in its user SGPRs, the fetch shader's
 ;; load) draws a small green quad (a triangle strip) over it. Pixels printed (draw.out), the frame
-;; written to draw.ppm. Encodings: AMD's Sea Islands guide [AMDCI] chapter 13; PM4 as src/isa/pm4.
+;; written to draw.ppm. Two more frames cull the quad's back faces, its front counter-clockwise, then clockwise. Encodings: AMD's Sea Islands guide [AMDCI] chapter 13; PM4 as src/isa/pm4.
 ;; After stub.lisp, display.lisp, gpu.lisp and asm.lisp (tests/sys/ps4/tests.cmake).
 
 (in-package :sys.ps4)
@@ -62,9 +62,9 @@
   (exp4 32 7 6 7 6 0)                                   ; exp param0 (0, 1, 0, 1)
   (endpgm))
 
-(defun draw-packets (vs ps n prim)
-  "the registers of a draw of N vertices with programs VS and PS -> the command buffer's dwords"
-  (declare (type u32 vs ps n prim))
+(defun draw-packets (vs ps n prim mode)
+  "the registers of a draw of N vertices with programs VS and PS, its faces culled as MODE says -> the command buffer's dwords"
+  (declare (type u32 vs ps n prim mode))
   (setq *at* +cb+)
   (sh #x2C48 (ash vs -8)) (sh #x2C49 0)                 ; SPI_SHADER_PGM_LO/HI_VS
   (sh #x2C08 (ash ps -8)) (sh #x2C09 0)                 ; SPI_SHADER_PGM_LO/HI_PS
@@ -82,10 +82,19 @@
   (ctx #xA111 (f32-bits 64.0)) (ctx #xA112 (f32-bits 64.0))     ; YSCALE, YOFFSET
   (ctx #xA113 (f32-bits 1.0)) (ctx #xA114 0)                    ; ZSCALE, ZOFFSET
   (ctx #xA00C 0) (ctx #xA00D (logior 256 (ash 128 16))) ; PA_SC_SCREEN_SCISSOR_TL, BR
+  (ctx #xA205 mode)                                     ; PA_SU_SC_MODE_CNTL
   (ctx #xA1B3 2)                                        ; SPI_PS_INPUT_ENA: PERSP_CENTER
   (ucfg #xC242 prim)                                    ; VGT_PRIMITIVE_TYPE
   (put (pm4-header #x2D 2)) (put n) (put 2)             ; DRAW_INDEX_AUTO
   (floor (- *at* +cb+) 4))
+
+(defun culled-frame (mode)
+  "the triangle, then the quad with its faces culled as MODE says, shown"
+  (declare (type u32 mode))
+  (count-line "submit" (gpu-submit +cb+ (draw-packets +vs+ +ps+ 3 4 0)))
+  (count-line "submit" (gpu-submit +cb+ (draw-packets +vs2+ +ps+ 4 6 mode)))
+  (display-flip 0 1)
+  (show "quad (150,50)" (present:rh-pixel 150 50)))
 
 (define-entry main "main" ()
   (vs-triangle) (ps-colour +ps+) (vs-fetch)
@@ -93,13 +102,13 @@
   (setq *at* +vb+)
   (vtx 0.0 -0.5) (vtx 0.5 -0.5) (vtx 0.0 0.0) (vtx 0.5 0.0)
   (if (/= (present:present-open 256 128 2) 0)
-      (progn (host-write-string "SKIP: no Vulkan device") (host-newline))
+      (progn (host-write-string "SKIP: no GPU device") (host-newline))
       (progn
         (display-register 0 +rt+ #x80002200 1 256 128 256)
-        (count-line "submit" (gpu-submit +cb+ (draw-packets +vs+ +ps+ 3 4)))
-        (count-line "draws" (present:vgx-draws present:*vkgfx*))
-        (count-line "skips" (present:vgx-skips present:*vkgfx*))
-        (count-line "why" (present:vgx-why present:*vkgfx*))
+        (count-line "submit" (gpu-submit +cb+ (draw-packets +vs+ +ps+ 3 4 0)))
+        (count-line "draws" (present:rp-draws (present:rh-ctx)))
+        (count-line "skips" (present:rp-skips (present:rh-ctx)))
+        (count-line "why" (present:rp-why (present:rh-ctx)))
         (count-line "targets" (present:pr-target-count present:*present*))
         (count-line "pass w" (gfx-ref (lvp-gfx *lvp*) pass width))
         (count-line "pass h" (gfx-ref (lvp-gfx *lvp*) pass height))
@@ -107,17 +116,19 @@
         (count-line "n" (gfx-ref (lvp-gfx *lvp*) color-target count))
         (count-line "vs walk" (isel:gw-why sys.ps4::*vs-walk*))
         (count-line "ps walk" (isel:gw-why sys.ps4::*ps-walk*))
-        (count-line "failed op" (present:vgx-failed-op present:*vkgfx*))
-        (count-line "submit" (gpu-submit +cb+ (draw-packets +vs2+ +ps+ 4 6)))
-        (count-line "draws" (present:vgx-draws present:*vkgfx*))
-        (count-line "skips" (present:vgx-skips present:*vkgfx*))
-        (count-line "failed op" (present:vgx-failed-op present:*vkgfx*))
+        (count-line "failed op" (present:rp-failed-op (present:rh-ctx)))
+        (count-line "submit" (gpu-submit +cb+ (draw-packets +vs2+ +ps+ 4 6 0)))
+        (count-line "draws" (present:rp-draws (present:rh-ctx)))
+        (count-line "skips" (present:rp-skips (present:rh-ctx)))
+        (count-line "failed op" (present:rp-failed-op (present:rh-ctx)))
         (display-flip 0 1)
         (count-line "shown" *dsp-shown*)
-        (show "top left (2,2)" (present:host-vkp-pixel 2 2))
-        (show "bottom left (2,125)" (present:host-vkp-pixel 2 125))
-        (show "top right (253,2)" (present:host-vkp-pixel 253 2))
-        (show "middle (128,64)" (present:host-vkp-pixel 128 64))
-        (show "quad (150,50)" (present:host-vkp-pixel 150 50))
-        (present:host-vkp-dump "draw.ppm")
+        (show "top left (2,2)" (present:rh-pixel 2 2))
+        (show "bottom left (2,125)" (present:rh-pixel 2 125))
+        (show "top right (253,2)" (present:rh-pixel 253 2))
+        (show "middle (128,64)" (present:rh-pixel 128 64))
+        (show "quad (150,50)" (present:rh-pixel 150 50))
+        (present:rh-dump "draw.ppm")
+        (culled-frame 2)                                ; CULL_BACK, the front faces counter-clockwise
+        (culled-frame 6)                                ; CULL_BACK, FACE: clockwise
         (present:present-close))))

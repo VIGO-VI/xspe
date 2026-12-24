@@ -8,6 +8,7 @@
   * [PowerPC → x86-64 (`ppcx86.lisp`)](#powerpc--x86-64-ppcx86lisp)
   * [Choosing a recompiler plan](#choosing-a-recompiler-plan)
   * [The search cache](#the-search-cache)
+  * [Plan sets](#plan-sets)
   * [The generic front (`front.lisp`)](#the-generic-front-frontlisp)
   * [Lane maps on x86-64 (`x86vec.lisp`)](#lane-maps-on-x86-64-x86veclisp)
   * [MIPS → MIPS (`mips.lisp`, `pair.lisp`)](#mips--mips-mipslisp-pairlisp)
@@ -28,6 +29,7 @@ front-end, named `<guest><host>`. The pairs (the PS3's, and RV64's identity pair
 | RV64 (`src/isa/rv64`) | RV64 | the same description: the identity pair, showing one ISA in both roles ([isa.md](isa.md)) | `src/isel/rv64.lisp` (the host layer), `src/isel/pair.lisp` (generic solver) |
 | MIPS: the R5900 (`src/isa/mips`, the PS2's EE) and the R3000A (the PS1's CPU) | the R5900 | the same description, another model: R5900 -> R5900 (identity) and R3000A -> R5900 (the PS1's code on the PS2's EE) | `src/isel/mips.lisp` (the host layer, any model), `src/isel/pair.lisp` (generic solver) |
 | RSX vertex and fragment programs (`src/isa/rsx/vp.lisp`, `fp.lisp`) | SPIR-V (graphics) | `src/isa/spirv`, `src/isel/grvspv.lisp` | `src/isel/rsxgrv.lisp` -> `grv` -> `grvspv.lisp` ([shade.md](shade.md)) |
+| `grv` graphs, so any of these programs | the RSX's vertex program | `src/isa/rsx/vp.lisp`: both slots' operations, one component a word yet | `src/isel/rsxfp.lisp` (the tiles) -> `src/isel/grvrsx.lisp` |
 | PS Vita USSE programs (`src/isa/usse`) | SPIR-V (graphics) | `src/isa/spirv`, `src/isel/grvspv.lisp` | `src/isel/ussegrv.lisp` -> `grv` -> `grvspv.lisp` ([shade.md](shade.md), "The PS Vita's programs") |
 | SM53 shaders (`src/isa/nvsass`, the Switch's Maxwell) | RDNA through ROCm (compute) | `src/isa/rdna`: the opcode tables from AMD's RDNA 2 guide, the ALU semantics read from its chapter 12 (checked on the device, `rdna_sem_gpu`), the encoder (checked against llvm-mc, `rdna_encode_llvm`) | no pair code: `src/isel/grvxl.lisp` (`define-grv-translator` / `define-rdna-translator`: host-neutral `gpuxl` -> `core:grv` front end) lowered by `src/isel/grvrdna.lisp` (`isel_sm53rdna`, `isel_sm53rx_exec`, `lower_sm53rdna`, `isel_sm53rdna_gpu`) |
 
@@ -172,6 +174,12 @@ one front-end per pair:
   directed rounding is Fast2Sum's step from the nearest-even sum
   (`fdir-sum32`, docs/float.md); FFMA in a directed rounding and MUFU
   under `:exact` have no plan;
+* `air.lisp`: the AIR host layer: a tile is one AIR operation's semantics on scalar lanes
+  (`air-tile`), the integer and float sets listed in `*air-tile-specs*`;
+  `grvair.lisp` assembles them under AIR's strict float environment (`grvair-tiles`),
+  prices them by `air-op-cost` (`grvair-tile-cost`), and lowers a `core:grv` graph onto
+  them: a kind's proved plan where one exists, its expansion otherwise, a fused plan where
+  a fusion is proved, AIR's own bounded functions counted, and gamma and theta by slots;
 * `gpuxl.lisp`: what the GPU hosts' generated translators share, once: a
   variant's plans as one graph of steps and the rows of a step table, the
   static tests and the values the fields decide, the guard's plan and its
@@ -188,7 +196,8 @@ one front-end per pair:
   front end from a guest ISA's description and `:grv-gpu-int` (over
   `core:grv`'s own node kinds in `grvop.lisp`) into a pure SSA `core:grv`
   RVSDG graph, lowered by any `grv` back end (`grvrdna.lisp` for RDNA 2,
-  and next `grvdxil.lisp` / `grvspv.lisp`). Straight-line programs emit
+  `grvdxil.lisp`, `grvspv.lisp`, and `grvair.lisp` for Metal's AIR, whose host layer is
+  `air.lisp`). Straight-line programs emit
   direct SSA in region 0; arbitrary multi-block CFGs, loops, conditional
   exits, and BRX switches (from `gpuxlf.lisp`) emit a single `theta` loop
   with a balanced binary `gamma` block dispatcher carrying only the
@@ -224,6 +233,26 @@ one front-end per pair:
   and the memoised cover with the lowest cost wins; `rsxgrv.lisp` covers
   the RSX programs' lane maps into `grv`, `ussegrv.lisp` the PS Vita's
   USSE programs' with the float and integer `grv` tiles;
+* `src/core/bodysteps.lisp` gives a pixel rule's body, written in whole numbers, as
+  steps on 32 bits, before `grvop.lisp` covers it with `grv` kinds (`src/core/bodyplan.lisp`): where a
+  sum is cut, which shift keeps a sign, which comparison is signed. Each
+  step is a row of a table with the range its operands need, taken from
+  `const-range`; every row is proved by SAT (`isel_grvbody`);
+* `src/core/grvpixel.lisp` makes the graph of a pixel from the instructions that a machine's pixel is
+  written in, the bodies that its executor runs (`define-pixel-nodes`): `src/core/bodycut.lisp` cuts each
+  body at its memory reads, a value between two reads is a plan of the pass above, and a read is the
+  host's, by the memory's name. A body that a graph could get wrong stops the build with its reason
+  (`isel_grvpixel`);
+* `src/core/pixelloops.lisp` makes the processor's code from the same bodies (`define-pixel-loops`): each instruction is
+  a loop over a line of up to 64 pixels, written as steps on 32 bits, or on 16 where its values fit, that every C
+  compiler makes vectors of. A program is
+  loaded once, which works out all that is the same for its pixels, and then run line by line; one that a line would get
+  wrong is refused when it is loaded (`isel_pixelloops`, `lower_isel_pixelloops`; rules drawn from the grammar:
+  `isel_looprules`, `lower_isel_looprules`). A machine names its loops in `XSPE_MACHINE_LOOPS`, and the kit's build
+  writes their code once, as a kit has no search in it;
+* `src/core/grvwhole.lisp` gives a host without integers such a graph: each whole number held in a float
+  that is it exactly, as long as `grv-p-bounds` shows that it stays within the limit (2^24 for a float of
+  32 bits); what can lie past it is refused by name, never rounded (`isel_grvwhole`);
 * a host operation undefined for some operands, a tile body
   `(if GUARD (undefined w) DEFINED)` (the SPIR-V shifts at a shift of the
   width or more), covers a guest form that DEFINED matches when GUARD under
@@ -601,7 +630,8 @@ native variants (`isel_ppu`'s golden file prints the count and each plan):
 | slw, srw | MOV r32 (zero extension), SHLX / SHRX r64 with the count register itself (counts 32..63 give 0) |
 | addic, addc, subfic, subfc (XER.CA) | the sum, then CMP + SETB / SETBE for the carry, put in XER |
 | sync, eieio, isync | nothing; where the build's guest threads run at once no plan but the host's own barriers for the accesses each orders (`src/core/order.lisp`, `define-rec-order` in `src/rec/emit*.lisp`) |
-| dcbt, dcbtst, dcbf, dcbst, icbi, dst, dstst, dss | nothing |
+| dcbt, dcbtst, dcbf, dcbst, dst, dstst, dss | nothing |
+| icbi | the address, then a call (`ppu-icbi`, `src/isa/ppc/branch.lisp`), and the block is left when the call says that a block holds the line's old code; nothing on a machine that watches the stores to its code itself |
 | ld, lwz, lwa, lbz, std, stw, sth, stb and the byte-reversed ldbrx, lwbrx, lhbrx, stdbrx, stwbrx, sthbrx (D, X, update forms) | the loads and stores above, MOVBE or MOV by the byte order |
 | lvsl, lvsr | the address's low four bits, MOVQ, VPBROADCASTB, PADDB with the constant |
 | VMX integer: vaddubm, vadduhm, vadduwm, vsububm, vsubuhm, vsubuwm, vaddcuw, vsubcuw, the vmax and vmin of bytes, halfwords and words, the vcmpequ and vcmpgt of them, vmule and vmulo of bytes and halfwords, vmladduhm, vmsumubm, vmsummbm, vmsumuhm, vmsumshm | the SSE and AVX integer forms the search finds (PADD, PSUB, PMAX, PMIN, PCMPEQ, PCMPGT, PMUL, VPMADDWD) |
@@ -665,7 +695,7 @@ search.
 PAIR-SEARCH, the door of the SPU's and the PPU's whole searches and of the
 MIPS recompiler's (MIPS-REC-KEPT, which a kit's lowering asks for at every
 build), keeps the plans it found in the build's search cache, under the
-digest of ctil and of everything ctil read before the search
+digest of ctil's sources and of everything ctil read before the search
 ([ctil.md](ctil.md#the-input-digest)): an evaluation that read the same
 takes them from there, and a change to any input is another digest, searched
 whole. An entry is the plans printed with every symbol's package and
@@ -676,10 +706,23 @@ for CPM's sources:
 * empty (the default): `<build>/search-cache`, so each tree
   keeps its own;
 * an absolute path: a folder that trees share (an entry serves the trees
-  whose ctil is the same but for where its sources are: the same sources,
-  compiler and flags, [ctil.md](ctil.md#the-input-digest));
+  whose ctil has the same sources, on any machine:
+  [ctil.md](ctil.md#the-input-digest));
 * `OFF`: nothing kept, every search runs. Any other value stops the
   configure, named.
+
+An entry ends with a comment line for each build of ctil that found it
+(KEPT-SEARCH, `src/core/bits.lisp`): the digest of the binary, the system
+and the processor, not the machine's name. Entries travel between machines, where the
+same sources are another binary. Of the entries that another build wrote,
+one in `*SEARCH-DOUBT*` (20), by its name, is searched again, once by each
+build. The same plans, and this build signs it too; others, and the run
+ends with the file and both builds named. The line also has the seconds of
+the search: one of more than `*SEARCH-DOUBT-MOST*` (120) is not done again,
+and ctil says so. An auto pair's entry of another
+build is held to its instructions' entries, each of which is under that
+rule. Where STOKE may run and no setting pins its chains, the prices of its
+loop are in the name, for the count follows from them.
 
 An auto pair (AUTO-PAIR-PLANS) keeps each instruction's plans apart too
 (KEYED-PLANS, `src/core/bits.lisp`), under ctil's `%FORM-DIGEST`: the
@@ -736,6 +779,40 @@ its guest and host: `auto-pair-plans-for`).
 
 The plans become run-time emitters in the PPU recompiler, `src/rec`
 ([rec.md](rec.md)).
+
+### Plan sets
+
+A plan set holds the plans that another machine's searches found for one
+machine's kit: a file of `(plans . refusals)` for each search
+(`src/core/bits.lisp`, `PLAN-SET-FILE`). `XSPE_PLAN_SET` says which one
+a build takes (`cmake/planset.cmake`):
+
+* `OFF` (the default): none, each plan is searched here;
+* a folder: that set;
+* `auto` (the developer's default, `cmake/dev-cache.cmake`): the published
+  set of the machine, the mode and the processor, of the nearest commit
+  that HEAD holds. A build for its own processor takes that processor's
+  set, whose plans are those of a search here, else that of the highest
+  x86-64 level the processor has. With no such set, or no net, the build
+  searches, and the configure step says why.
+
+No plan of a set is used on its word. `AUTO-PAIR-PLANS` proves and samples
+each as it does a search's own, with this build's instructions, tiles and
+prover. It searches what does not hold here and what the set does not name,
+and says how many of each. An instruction that the set says has no plan has
+none here: it runs in the interpreter, which is right whoever says so. The solver's own answers are in no set: a false "no
+counterexample" would make each proof empty.
+
+A set's plan holds, but it may not be the cheapest: only a search finds what
+a new tile or a new price makes cheaper. So such a build keeps a proved plan
+in the search cache under a name of its own, with the set's words for that
+instruction in it: the same plan in the next set is not proved again. What
+it searches has a search's name, and every build shares it. The kit says the
+set's name (`run: machine ..., plans of the set ...`), and the tests always
+search. Two builds have the same plans when they took the same set.
+
+`XSPE_PLAN_SET_OUT` is a folder where the kit's searches write their set.
+[xspe-ci](https://github.com/DraChimeraVee/xspe-ci) makes the published ones.
 
 ### The generic front (`front.lisp`)
 
@@ -847,7 +924,14 @@ Only a value held in a register is shared (operands of kind `:i64` and
 where its first occurrence is computed on every path to the later one: not
 from inside a static choice's branch to outside it (`walk-shared`, the one
 rule the three share). The cover still chooses tile by tile on tree costs:
-it does not look for the tiling that shares most.
+it does not look for the tiling that shares most. What it leaves apart is
+joined after it where that is one operation in two forms: a 32-bit and a
+64-bit SUB cost the same, and the result took one while its flags took the
+other. Where two operations of a variant have the same operands, one form is
+written for both if the whole is cheaper so and each write that changes is
+proved the same (`writes-one-form`, `isel_oneform`). A load's or a store's
+address keeps all its 64 bits there: the model of the memory reads the low 32
+alone, the code the whole register.
 
 `isel_spux86` and `isel_a64x86` print the plans, check each on samples,
 prove each write and refute mutants. `isel_spux86`'s last lines count the

@@ -602,6 +602,7 @@ void ctil_sha_end(ctil_sha256 *s, unsigned char out[32]);
 void ctil_sha_hex(const unsigned char d[32], char hex[65]);
 unsigned char *ctil_read_whole(const char *path, size_t *n); /* a file in a buffer of its own, NULL: cannot be read */
 int ctil_self_digest(unsigned char out[32]); /* of ctil's own binary; 0: it cannot be read */
+extern const char ctil_sources_id[]; /* of ctil's sources, in hex (paths.c); empty: the build gave none */
 /* paths.c: the prelude and the symbols' file, where this build's tree has them */
 #define CTIL_LISP_PATH_MAX 4096
 extern const char ctil_lisp_paths[2][CTIL_LISP_PATH_MAX];
@@ -689,6 +690,7 @@ struct ctil_opts {
 	long profile_us;         /* --profile-us N: the samples' interval that ctil asks, microseconds (0: 1000) */
 	long emit_parts;         /* --emit-parts N: split lowered C into N parallel translation units (<=1: single file) */
 	const char *emit_out_path; /* --emit's output path (for --emit-parts sibling files) */
+	const char *emit_host_h; /* --emit-host-h FILE: companion C header for DEFINE-HOST-VAR layouts and externs */
 	int nsets;               /* --set NAME=VALUE: the settings the Lisp reads with %SETTING */
 	const char *set_name[CTIL_SETS_MAX], *set_value[CTIL_SETS_MAX];
 	size_t set_name_len[CTIL_SETS_MAX];

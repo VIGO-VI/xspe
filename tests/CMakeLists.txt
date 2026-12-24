@@ -134,8 +134,9 @@ ctil_golden(eval_fnlambda --eval ${xspe_tests}/eval/fnlambda.out ${xspe_tests}/e
 # the digest the same from the ctil of another tree (ctil_moved: tools/btil/src/paths.c). This test and the ctil
 # tests below give -DRUN_CACHE=OFF (tests/caches.cmake): they test a cache, a profile or ctil's command line, each
 # run as it runs without the run cache
-add_test(NAME eval_digest COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DRUN_CACHE=OFF -DCTIL_OPTS=@${xspe_ctil_optdir}/eval_digest.rsp -DMOVED=$<TARGET_FILE:ctil_moved>
-    -DOUT=${CMAKE_CURRENT_BINARY_DIR}/digest -P ${xspe_tests}/eval/digest.cmake)
+get_property(xspe_ctil_id_files GLOBAL PROPERTY xspe_ctil_id_files)
+add_test(NAME eval_digest COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> "-DID_FILES=${xspe_ctil_id_files}" -DRUN_CACHE=OFF -DCTIL_OPTS=@${xspe_ctil_optdir}/eval_digest.rsp -DMOVED=$<TARGET_FILE:ctil_moved>
+    $<$<TARGET_EXISTS:ctil3>:-DOTHER=$<TARGET_FILE:$<IF:$<TARGET_EXISTS:ctil3>,ctil3,ctil>>> -DOUT=${CMAKE_CURRENT_BINARY_DIR}/digest -P ${xspe_tests}/eval/digest.cmake)
 # ctil --cache (tools/btil/src/runcache.c): a run kept and taken gives the bytes of a run without a cache
 if(CMAKE_HOST_UNIX OR CMAKE_HOST_WIN32)
     add_test(NAME eval_runcache COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DRUN_CACHE=OFF -DCTIL_OPTS=@${xspe_ctil_optdir}/eval_runcache.rsp -DMOVED=$<TARGET_FILE:ctil_moved>
@@ -424,6 +425,8 @@ xspe_eval_test(core_isa ${XSPE_CORE} ${xspe_tests}/core/isa.lisp)
 xspe_eval_test(core_isaword ${XSPE_CORE} ${xspe_tests}/core/isaword.lisp)
 # an ISA of register writes: the executor that takes its word in parts (DEFINE-EXECUTOR's :parts)
 xspe_eval_test(core_isaparts ${XSPE_CORE} ${xspe_tests}/core/isaparts.lisp)
+# register files in flat memory (DEFREGS :memory), values below a bound (:below), and SET-REGISTERS
+xspe_eval_test(core_regmem ${XSPE_CORE} ${xspe_tests}/core/regmem.lisp)
 add_test(NAME core_partstop
     COMMAND $<TARGET_FILE:ctil> @${xspe_ctil_optdir}/core_partstop.rsp --eval ${xspe_ctil_cache_args} ${XSPE_CORE} ${xspe_tests}/core/partstop.lisp)
 set_tests_properties(core_partstop PROPERTIES
@@ -476,6 +479,7 @@ xspe_eval_test(core_fmalias ${XSPE_CORE} ${xspe_tests}/core/fmalias.lisp ${xspe_
 xspe_eval_test(core_aliasedge ${XSPE_CORE} ${xspe_tests}/core/aliasedge.lisp ${xspe_tests}/core/run.lisp)
 xspe_eval_test(core_fieldabs ${XSPE_CORE} ${xspe_tests}/core/fieldabs.lisp)
 xspe_eval_test(core_covercore ${XSPE_CORE} ${xspe_tests}/core/covercore.lisp)
+xspe_eval_test(core_flagbits ${XSPE_CORE} ${xspe_tests}/core/flagbits.lisp)
 # the normalized vocabulary (docs/norm.md) on a test ISA, evaluated and lowered
 xspe_eval_test(core_norm ${XSPE_CORE} ${xspe_tests}/core/nisa.lisp ${xspe_tests}/core/norm.lisp)
 # an instruction no source describes (UNSOURCED, src/core/undef.lisp) stops a run, named, with why: evaluated, and
@@ -524,6 +528,7 @@ xspe_eval_test(core_etc ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/lib/texfmt/etc.li
 # the abstract graphics state (src/core/gfx/gfx.lisp): 32 vertex attributes, array/buffer texture kinds and
 # subresources, viewport swizzle, conservative rasterization, stream-out, conditional rendering, compute dispatch
 xspe_eval_test(core_gfx ${XSPE_CORE} ${xspe_tests}/core/gfx.lisp)
+xspe_eval_test(core_gfx_gpuown ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/core/gfx/gpuown.lisp ${xspe_tests}/core/gfx_gpuown.lisp)
 # arch-neutral RVSDG core + solver-derived peephole extension hook (src/core/grv*.lisp, #2497)
 xspe_eval_test(core_grv_peephole ${XSPE_CORE} ${XSPE_CORE_GRV} ${xspe_tests}/core/grv_peephole.lisp)
 # automatic solver decision-tree peephole extraction + grvpass integration (src/core/grvpeep.lisp, #2497)
@@ -561,6 +566,8 @@ xspe_eval_test(core_texstore ${XSPE_CORE} ${xspe_tests}/core/texstore.lisp)
 xspe_eval_test(core_texfmt_pad ${XSPE_CORE} ${xspe_tests}/core/texfmt_pad.lisp)
 # the build's switches as a model (cmake/switch.cmake, docs/design.md "Build switches")
 xspe_eval_test(core_build ${XSPE_CORE} ${xspe_tests}/core/build.lisp)
+# walks over plans, each shared piece once (src/core/bits.lisp, src/core/dag.lisp): one of 2^60 ways comes to an end
+xspe_eval_test(core_planwalk ${XSPE_CORE} ${xspe_tests}/core/planwalk.lisp)
 # the wide guest memory (the switch mem-wide, src/core/mem.lisp): an address past 4 GiB its own, modulo 2^39
 xspe_eval_test(core_memwide ${XSPE_CORE} ${xspe_tests}/core/memwmode.lisp ${xspe_tests}/core/memwide.lisp)
 # the build's models of its host (cmake/buildmodel.cmake, docs/build-models.md)
@@ -985,6 +992,12 @@ add_test(NAME cmake_host_ctil COMMAND ${CMAKE_COMMAND} -DROOT=${PROJECT_SOURCE_D
 # every machine naming XSPE_MACHINE_REC finds its recompiler pairs onto each CPU host (cmake/recpairs.cmake)
 add_test(NAME cmake_rec_pairs COMMAND ${CMAKE_COMMAND} -DROOT=${PROJECT_SOURCE_DIR}
          -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/rec_pairs.cmake)
+# the N64's triangles by the GPU: on where the GPU host can, refused by name where it cannot (the switch rdp-grv)
+add_test(NAME cmake_rdp_grv COMMAND ${CMAKE_COMMAND} -DROOT=${PROJECT_SOURCE_DIR}
+         -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/rdp_grv.cmake)
+# the switches that each input host's name gives (cmake/inputhost.cmake): a rawinput host's window passes the keys on
+add_test(NAME cmake_input_hosts COMMAND ${CMAKE_COMMAND} -DROOT=${PROJECT_SOURCE_DIR}
+         -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/input_hosts.cmake)
 # each script that tests/ and tools/ run with cmake -P sets its policy version: without one, CMake 3.x runs it with
 # the OLD behaviour of each policy (tests/cmake/script_policy.cmake)
 add_test(NAME cmake_script_policy COMMAND ${CMAKE_COMMAND} -DROOT=${PROJECT_SOURCE_DIR}
@@ -1111,6 +1124,7 @@ foreach(area
         ${xspe_present_tests}
         ${xspe_ps3_tests}
         isel
+        grv
         rec
         run
         ${xspe_ps3_late_tests}
@@ -1133,9 +1147,11 @@ foreach(area
         dev/audio/ym2203
         dev/audio/ym2413
         dev/audio/ym2610
+        dev/bus/css
         dev/bus/isa
         dev/bus/pci
         dev/bus/spi
+        dev/bus/virtio
         dev/gpu/nvgpu
         dev/input/ps2
         dev/io/i8255
@@ -1143,12 +1159,15 @@ foreach(area
         dev/io/m6821
         dev/irq/gic
         dev/net/bt
+        dev/net/c3705
         dev/soc/tegra
         dev/storage/ahci
         dev/storage/ata
         dev/storage/blk
+        dev/storage/ckd
         dev/storage/nvme
         dev/storage/pflash
+        dev/storage/sdhci
         dev/timer/hpet
         dev/timer/rcnt
         dev/usb/core
@@ -1158,6 +1177,7 @@ foreach(area
         dev/video/mc6845
         dev/video/tms9918
         dev/video/vga
+        sys/s390
         sys/ps1
         sys/ps2
         sys/n64
@@ -1316,11 +1336,17 @@ add_test(NAME cmake_ctr_repro
         "-DLISP=${XSPE_CORE};${XSPE_LIB}" -P ${CMAKE_CURRENT_SOURCE_DIR}/ctrrepro.cmake)
 
 xspe_lower_test(basic ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/basic.lisp)
+xspe_lower_run(lower_mem_guard mem_guard NO_ECL ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/mem_guard.lisp)
+xspe_lower_run(lower_core_gfx_gpuown core_gfx_gpuown ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/core/gfx/gpuown.lisp ${xspe_tests}/core/gfx_gpuown.lisp)
 # a large global that is mostly zeros: its values (lower_gzero), and in the C no initialiser for it,
 # so that it is in .bss, and its nonzero leaves stored by a constructor (lower_gzero_c)
 xspe_lower_test(gzero ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/gzero.lisp)
 # simple-vector globals: the element type from the value, no declaim needed (lower_gvec)
 xspe_lower_test(gvec ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/gvec.lisp)
+# a trap runs the program's entry on_trap once before its abort; one inside it aborts at once (resolute/unix/unix.c)
+if(UNIX)
+    xspe_lower_test(ontrap ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/ontrap.lisp ${CMAKE_CURRENT_SOURCE_DIR}/lower/ontrap.c)
+endif()
 # the run's split of a dispatch among GPU slots (src/core/gpuslot.lisp), in C as in --eval (core_gpuslot)
 xspe_lower_test(gsplit ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/core/cputopo.lisp ${PROJECT_SOURCE_DIR}/src/core/contend.lisp
     ${PROJECT_SOURCE_DIR}/src/core/gpuslot.lisp ${CMAKE_CURRENT_SOURCE_DIR}/lower/gsplit.lisp)
@@ -1447,6 +1473,15 @@ add_test(NAME lower_indep_c
         "-DINPUT=${XSPE_CORE};${CMAKE_CURRENT_SOURCE_DIR}/lower/indep.lisp"
         "-DMATCH=CTIL_PAR_FOR\\(.*_parfn1, ;CTIL_PAR_FOR\\(f_core__id_split_[0-9]+_parfn1, ;CTIL_LANES$;struct .*_par1 { int8_t p_core__bias; int8_t p_core__scale;"
         -P ${xspe_tests}/cmatch.cmake)
+# arithmetic modulo 2^32 in an independent loop is of 32 bits in the C, so that a host without wider lanes has vectors of it:
+# each operation on edge values against the ordinary loop's (lower_narrow), and in the C the 32-bit shifts (lower_narrow_c)
+xspe_lower_test(narrow ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/narrow.lisp)
+add_test(NAME lower_narrow_c
+    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} -DCTIL_OPTS=@${xspe_ctil_optdir}/lower_narrow_c.rsp -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower -DNAME=narrow_c
+        "-DINPUT=${XSPE_CORE};${CMAKE_CURRENT_SOURCE_DIR}/lower/narrow.lisp"
+        "-DMATCH=\\(uint32_t\\)\\(.*\\) << \\(;\\(int32_t\\)\\(.*\\) >> \\(;\\(int32_t\\)\\(.*\\) >> 5\\)"
+        "-DNOMATCH=CTIL_PAR_FOR\\(f_core__nw_heavy"
+        -P ${xspe_tests}/cmatch.cmake)
 # independent loops recognised from their accesses (tools/btil/src/recog.inc), with no (declare (independent)): the
 # sums as the ordinary loops' (lower_recog; its golden is the program lowered without --recognise), and in the C the
 # recognised loops' plans and the hybrid guard of a count, a reduction's parts, none for the dependent loops, and
@@ -1514,6 +1549,8 @@ add_test(NAME lower_vmapfuse_c
 xspe_lower_test(dropeff ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/dropeff.lisp)
 # an IF whose branches both leave the code around it (a RETURN, a RETURN-FROM): no void result variable (lower_ifbot)
 xspe_lower_test(ifbot ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/ifbot.lisp)
+# an IF with one branch an endless LOOP left only by RETURN-FROM: the other branch's value kept (lower_loopbot)
+xspe_lower_test(loopbot ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/loopbot.lisp)
 # a comparison whose answer its own types already settle is folded, which keeps the
 # generated C free of the comparisons a compiler sees as always true or false, the constant
 # on either side; one at its range's end is emitted as an equality
@@ -1851,6 +1888,47 @@ xspe_lower_test(muls64 ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/muls64.lis
 xspe_lower_test(ashneg ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/ashneg.lisp)
 xspe_lower_test(localarr ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/localarr.lisp)
 xspe_lower_test(text ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/text.lisp)
+# EBCDIC kit execution character set (IBM-1047 on generated C, ASCII guests; tools/ctil/resolute/common/charset.h)
+# by the build's compiler, or its own C (not the host layer's) by a gcc where that one has no IBM-1047 (Clang 23 has
+# not); with neither they are left out, and the configure step says so
+include(CheckCCompilerFlag)
+check_c_compiler_flag(-fexec-charset=IBM1047 XSPE_HAVE_EXEC_CHARSET_IBM1047)
+set(xspe_ebcdic_cc)
+if(XSPE_HAVE_EXEC_CHARSET_IBM1047)
+    set(xspe_ebcdic_cc ${XSPE_CC_ARG})
+else()
+    find_program(XSPE_EBCDIC_GCC NAMES gcc DOC "a gcc for lower_text_ebcdic and lower_ebcdic (-fexec-charset=IBM1047)")
+    if(XSPE_EBCDIC_GCC)
+        file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/ebcdic_probe.c "char a['A' == (char)0xC1 ? 1 : -1];\n")
+        execute_process(COMMAND ${XSPE_EBCDIC_GCC} -fexec-charset=IBM1047 -c ${CMAKE_CURRENT_BINARY_DIR}/ebcdic_probe.c
+                -o ${CMAKE_CURRENT_BINARY_DIR}/ebcdic_probe.o
+            RESULT_VARIABLE rc OUTPUT_QUIET ERROR_QUIET)
+        if(rc EQUAL 0)
+            set(xspe_ebcdic_cc ${XSPE_CC_ARG} -DKIT_CC=${XSPE_EBCDIC_GCC})
+        endif()
+    endif()
+    if(NOT xspe_ebcdic_cc)
+        message(STATUS "lower_text_ebcdic and lower_ebcdic are left out: neither ${CMAKE_C_COMPILER} nor a gcc here has -fexec-charset=IBM1047")
+    endif()
+endif()
+if(xspe_ebcdic_cc)
+    add_test(NAME lower_text_ebcdic
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/lower_text_ebcdic.rsp
+            -DPREFIX=${XSPE_PREFIX} ${xspe_ebcdic_cc} -DCHARSET=ebcdic
+            -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower
+            "-DINPUT=${XSPE_CORE};${CMAKE_CURRENT_SOURCE_DIR}/lower/text.lisp"
+            -DNAME=text_ebcdic -DEXPECTED=${XSPE_GOLDEN_DIR}/lower_text.out
+            ${xspe_golden_args} ${xspe_lowcmp_cache} -P ${xspe_tests}/lowcmp.cmake)
+    set_tests_properties(lower_text_ebcdic PROPERTIES LABELS golden)
+    add_test(NAME lower_ebcdic
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/lower_ebcdic.rsp
+            -DPREFIX=${XSPE_PREFIX} ${xspe_ebcdic_cc} -DCHARSET=ebcdic
+            -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower
+            "-DINPUT=${XSPE_CORE};${XSPE_LIB};${PROJECT_SOURCE_DIR}/src/run/package.lisp;${PROJECT_SOURCE_DIR}/src/run/hosts.lisp;${PROJECT_SOURCE_DIR}/src/run/cli.lisp;${CMAKE_CURRENT_SOURCE_DIR}/lower/ebcdic_probe.h;${CMAKE_CURRENT_SOURCE_DIR}/lower/ebcdic_probe.c;${CMAKE_CURRENT_SOURCE_DIR}/lower/ebcdic.lisp"
+            -DNAME=ebcdic "-DARGS=--probe;hello-ascii" -DEXPECTED=${XSPE_GOLDEN_DIR}/lower_ebcdic.out
+            ${xspe_golden_args} ${xspe_lowcmp_cache} -P ${xspe_tests}/lowcmp.cmake)
+    set_tests_properties(lower_ebcdic PROPERTIES LABELS golden)
+endif()
 xspe_lower_run(lower_ashovf ashovf ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/ashovf.lisp)
 set_tests_properties(lower_ashovf PROPERTIES PASS_REGULAR_EXPRESSION "integer overflow")
 # a signed 64-bit quotient that needs 65 bits (-2^63 / -1, the JVM's ldiv) wraps, it does not trap
@@ -1876,6 +1954,12 @@ xspe_lower_test(png ${XSPE_CORE} ${XSPE_LIB} ${CMAKE_CURRENT_SOURCE_DIR}/lower/p
 xspe_lower_test(audstore ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lib/audstore.lisp ${XSPE_LIB}
     ${CMAKE_CURRENT_SOURCE_DIR}/lower/audstore.h
     ${CMAKE_CURRENT_SOURCE_DIR}/lower/audstore.lisp)
+# XSPE_AUDIO_HOST=none (:audio-none): writes --audio-out's file when asked, and stays silent without it (#3763)
+xspe_lower_run(lower_audnone audnone NO_ECL ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lib/audnone.lisp ${XSPE_LIB}
+    ${CMAKE_CURRENT_SOURCE_DIR}/lower/audnone.lisp
+    ARGS --audio-out ${CMAKE_CURRENT_BINARY_DIR}/lower/audnone.raw ${CMAKE_CURRENT_BINARY_DIR}/lower/audnone.raw)
+xspe_lower_run(lower_audnone_off audnone_off NO_ECL ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lib/audnone.lisp ${XSPE_LIB}
+    ${CMAKE_CURRENT_SOURCE_DIR}/lower/audnone.lisp)
 # the HLE's host interfaces in the unix resolute: real files below a sandbox root
 xspe_lower_test(hle ${XSPE_CORE} ${XSPE_LIB} ${XSPE_PPC} ${XSPE_SPU} ${XSPE_RSX} ${XSPE_LV2} ${CMAKE_CURRENT_SOURCE_DIR}/lower/hle.lisp
     ARGS --fs-root ${CMAKE_CURRENT_BINARY_DIR}/lower/hlefs ECL_ARGS --fs-root ${CMAKE_CURRENT_BINARY_DIR}/lower/hlefs_ecl)
@@ -2018,6 +2102,17 @@ add_test(NAME lower_audio_host
         -DNAME=audio_host -DEXPECTED=${XSPE_GOLDEN_DIR}/lower_audio_host.out ${xspe_golden_args}
         ${xspe_lowcmp_cache} -P ${xspe_tests}/lowcmp.cmake)
 set_tests_properties(lower_audio_host PROPERTIES LABELS golden TIMEOUT 300)
+# PS3 LV2 vblank ordering against RSX label polling and due sleepers on host threads (#3892, #4201)
+add_test(NAME lower_vblankrace_host
+    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/lower_vblankrace_host.rsp -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
+        -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower
+        "-DINPUT=${XSPE_CORE};${CMAKE_CURRENT_SOURCE_DIR}/sched/hostmode.lisp;${XSPE_LIB};${XSPE_PPC};${XSPE_SPU};${XSPE_RSX};${XSPE_LV2};${CMAKE_CURRENT_SOURCE_DIR}/sys/ps3/lv2/schedprg.lisp;${CMAKE_CURRENT_SOURCE_DIR}/sys/ps3/lv2/vblankrace.lisp;${CMAKE_CURRENT_SOURCE_DIR}/lower/vblankrace.lisp"
+        "-DMEMBERS=^(rsx label-64|due sleeper) trials judged "
+        "-DMEMBERS_OK=^(rsx label-64|due sleeper) trials judged [0-9A-Fa-f]+$"
+        -DMEMBERS_COUNT=2
+        -DNAME=vblankrace_host -DEXPECTED=${XSPE_GOLDEN_DIR}/lower_vblankrace_host.out ${xspe_golden_args}
+        ${xspe_lowcmp_cache} -P ${xspe_tests}/lowcmp.cmake)
+set_tests_properties(lower_vblankrace_host PROPERTIES LABELS golden TIMEOUT 300 SKIP_REGULAR_EXPRESSION "SKIP: ")
 # sched-stop-world: a fourth SPU stops the world 50 times while program F runs
 add_test(NAME lower_stop_world
     COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/lower_stop_world.rsp -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
@@ -2180,7 +2275,9 @@ if(Python3_Interpreter_FOUND)
         ${PROJECT_SOURCE_DIR}/tools/ci/test-check-x86-gen.py)
     # light multi-machine ctil syntax/macro/type/lowering check (tools/ci/check-machines.py):
     # reuses this build's ctil binary across representative machine/GPU combinations (no extra build trees,
-    # no C compilation) to catch invalid runtime types (e.g. i64) and missing packages across machines
+    # no C compilation) to catch invalid runtime types (e.g. i64) and missing packages across machines; a case a
+    # recompiler pair with a few of its plans; and first every Lisp file through ctil's reader (check-reads.py).
+    # Then each check on what it must refuse
     if(TARGET ctil AND (CMAKE_HOST_UNIX OR CMAKE_HOST_WIN32))
         set(_cm_cache_args)
         if(xspe_ctil_cache)
@@ -2193,6 +2290,14 @@ if(Python3_Interpreter_FOUND)
             --jobs ${XSPE_CTIL_WORKERS} ${_cm_cache_args})
         add_test(NAME ci_check_machines_selftest COMMAND ${Python3_EXECUTABLE}
             ${PROJECT_SOURCE_DIR}/tools/ci/test-check-machines.py $<TARGET_FILE:ctil>)
+        add_test(NAME ci_check_reads_selftest COMMAND ${Python3_EXECUTABLE}
+            ${PROJECT_SOURCE_DIR}/tools/ci/test-check-reads.py $<TARGET_FILE:ctil>)
+        add_test(NAME ci_check_recompilers_selftest COMMAND ${Python3_EXECUTABLE}
+            ${PROJECT_SOURCE_DIR}/tools/ci/test-check-recompilers.py $<TARGET_FILE:ctil>)
+        set_tests_properties(ci_check_recompilers_selftest PROPERTIES PROCESSORS 4)
+        # a kit's C from two commits, compared without the places of its forms (tools/ci/kit-c-compare.py)
+        add_test(NAME ci_kit_c_compare COMMAND ${Python3_EXECUTABLE}
+            ${PROJECT_SOURCE_DIR}/tools/ci/test-kit-c-compare.py $<TARGET_FILE:ctil>)
     endif()
     # ctil's run cache held to runs without it (tools/ci/cache-verify.py, ctil --cache-verify): a few runs of this
     # build's ctil that the cache keeps, run again with nothing taken from a cache; then the check itself on a

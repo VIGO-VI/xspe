@@ -32,10 +32,13 @@
   (export '(grv-host-kind-plans grv-host-fusions grv-dump-host-plans grv-prove-rules
             grv-prove-rule grv-prove-float-rule grv-float-kind-legal-p grv-strip-all-undef))
 
+  ;; what a kept result rests on: the kinds whole, for a rule or a plan is proved on what they mean
+  (defun grv-rules-key () (list :v2 *grv-float-model* (grv-rule-list) (grv-kind-list)))
+
   (defun grv-prove-rules ()
     "every rule of grv.lisp proved (a float model's checked) -> the count proved; cached in search-cache."
     (core:cached-search-eval
-     "grv-rules" (list :v1 *grv-float-model* (grv-rule-list))
+     "grv-rules" (grv-rules-key)
      (lambda () (count t (worker-map #'grv-prove-rule (grv-rule-list) :what "grv-prove-rules")))))
 
   (defun grv-strip-all-undef (expr)
@@ -341,7 +344,11 @@
      :trees, a tree of forms: SPIR-V's) of exact tiles, or of approximate ones (:approx: gen 9's MATH) for a
      kind of :approx-ok under the unsafe float model"
     (and (consp plan)
-         (or trees (every (lambda (x) (or (not (consp x)) (eq (car x) :const))) (rest plan)))
+         (or trees
+             (and (every (lambda (x) (or (not (consp x)) (eq (car x) :const))) (rest plan))
+                  (let ((tl (grv-plan-tile plan tiles)) (oks (grv-kind-prop name :okinds)))
+                    (and tl (every (lambda (tk a) (or (not (integerp a)) (eq tk (nth a oks)) (and (eq tk :u32) (eq (nth a oks) :bool))))
+                                   (getf tl :okinds) (rest plan))))))
          (labels ((ok (p)
                     (or (not (consp p)) (eq (car p) :const)
                         (and (let ((tl (grv-plan-tile p tiles)))
@@ -618,10 +625,10 @@
     (let* ((inner (find-if #'consp (rest p)))
            (po (assoc (first p) kind-plans :test #'string=)) (pin (assoc (first inner) kind-plans :test #'string=))
            (own (unless bool-mask (append (grv-plan-forms (third po)) (grv-plan-forms (third pin)))))
-           (cands (grv-fuse-candidates p tiles own bool-mask)))
-      ;; both kinds with a plan (a host without one for a kind, SSE2's lanes for a multiply-high, calls it
-      ;; out: no fusion of it)
-      (when (and cands (second po) (second pin))
+           ;; both kinds with a plan (a host without one for a kind, SSE2's lanes for a multiply-high, calls it
+           ;; out: no fusion of it)
+           (cands (and (second po) (second pin) (grv-fuse-candidates p tiles own bool-mask))))
+      (when cands
         (let ((vars (grv-pattern-vars p))
               (sum (+ (second po) (second pin))))
           (multiple-value-bind (body rkind oks assume) (grv-pattern-mask-info p bool-mask)
@@ -637,19 +644,16 @@
                                               (t (position x vars))))
                             (rest p))))
 
+  (defun grv-host-plans-key (name host macro floats)
+    (list :v2 name macro floats *grv-float-model* (grv-kind-list) (grv-expansion-kinds)
+          (loop for k in '(:partial :wide64 :expand :bool-mask :own :flush-meaning :spellings :trees) collect (getf host k))
+          (loop for tl in (funcall (host-entry host :tiles))
+                collect (cons (funcall (host-entry host :cost) (getf tl :op) (getf tl :rkind)) tl))))
+
   (defun grv-dump-host-plans (name host &optional (macro 'define-grv-host-plans))
     "print (MACRO NAME KINDS FUSIONS) of HOST (cached in search-cache by host tiles + grv specs)."
-    (let* ((floats (or (eq macro 'define-grv-host-plans) (getf host :floats)))
-           (rules (grv-prove-rules)) (w64 (getf host :wide64)) (cost-fn (host-entry host :cost))
-           (ckey (list :v1 name macro floats *grv-float-model* (getf host :partial) w64
-                       (getf host :expand) (getf host :bool-mask) (getf host :own) (grv-expansion-kinds)
-                       (mapcar (lambda (k) (list k (grv-kind-prop k :meaning) (grv-kind-prop k :okinds)
-                                                 (grv-kind-prop k :type) (grv-kind-prop k :contract)))
-                               (grv-plan-kinds w64))
-                       (mapcar (lambda (tl) (list (getf tl :op) (getf tl :rkind) (getf tl :okinds) (getf tl :body)
-                                                  (funcall cost-fn (getf tl :op) (getf tl :rkind))))
-                               (funcall (host-entry host :tiles)))))
-           (res (core:cached-search-eval (format nil "grv-host-~(~A~)" name) ckey
+    (let* ((floats (or (eq macro 'define-grv-host-plans) (getf host :floats))) (rules (grv-prove-rules))
+           (res (core:cached-search-eval (format nil "grv-host-~(~A~)" name) (grv-host-plans-key name host macro floats)
                   (lambda ()
                     (let* ((ks (grv-host-kind-plans host floats))
                            (fs (grv-host-fusions host (remove-if (lambda (k) (grv-kind-prop (first k) :float)) ks))))

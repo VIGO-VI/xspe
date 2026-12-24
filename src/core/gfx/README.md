@@ -22,14 +22,19 @@ Loaded in exact order by [src/present/files.cmake](../../present/files.cmake) af
 
 | File | Package | Role |
 |---|---|---|
-| [state.lisp](state.lisp) | `:present` | Shared presenter state struct definition across GPU hosts (Vulkan, Metal) |
-| [common.lisp](common.lisp) | `:present` | Backend-neutral presenter logic shared by Vulkan, Metal, and future backends |
+| [state.lisp](state.lisp) | `:present` | Shared presenter state struct definition across GPU hosts (Vulkan, Metal) and the `texrefusal` accounting record |
+| [common.lisp](common.lisp) | `:present` | Backend-neutral presenter logic shared by Vulkan, Metal, and future backends, including render-target and texture refusal accounting |
 | [texcache.lisp](texcache.lisp) | `:present` | Generic guest texture cache keyed by address/format/extent with write invalidation |
 | [progs.lisp](progs.lisp) | `:present` | Generic translated shader-program cache with write invalidation |
+| [pairtab.lisp](pairtab.lisp) | `:present` | What a GPU's pair keeps between draws, on any host: samplers, views, textures and vertex arrays by key, the shader stages' cache, the replay state (`replay`) |
+| [prims.lisp](prims.lisp) | `:core` | A draw's lines and triangles as a list (`defgfxprim`, `gfx-prims-source`), each with the vertex that gives a flat colour at the corner the host reads ([GLPROV]) |
+| [replay.lisp](replay.lisp) | `:present` | `present-replay-*`: `core:gfx` draws replayed for any guest and host. The host gives its calls as the `rh-*` macros (`src/present/vkhook.lisp`, `src/present/mtlhook.lisp`) |
+| [datadraw.lisp](datadraw.lisp) | `:present` | `present-replay-draw-data`, `-dispatch-data`: draws and dispatches of a guest whose programs name their own buffers and images (GCN, RDNA), read from one staged data block; what a dispatch stores goes back to guest memory. The host gives the `rh-*` macros, `present-replay-stage-make`, `-commit-data` and `-commit-dispatch` (`vkgfx.lisp`, `mtlgfx.lisp`) |
 | [input.lisp](input.lisp) | `:present` | Generic vertex-input and constant-buffer staging from guest memory |
 | [detilebody.lisp](detilebody.lisp) | `:present` | Sink-agnostic SX detile shader body shared by SPIR-V (`detile.lisp`) and `grv` (`detilegrv.lisp`) |
 | [texdeck.lisp](texdeck.lisp) | `:present` | The compressed texture codecs, one row each: the core function of a texel, its arguments and its result; the decoder graphs (`texdecg.lisp`), the codec numbers and names come from the rows |
 | [gputrack.lisp](gputrack.lisp) | `:gputrack` | Shared raw-GPU 4 KiB page/range tracker, static/dynamic splitter, budget predictor, and N-in-flight submission ring |
+| [gpucard.lisp](gpucard.lisp) | `:gpucard` | What a system gives a raw GPU presenter: open the card, memory, a channel, submit and wait. Names and promises; `src/hostisa/nvrm/card.lisp` (Linux) and `src/hostisa/d3dkmt/card.lisp` (Windows) define them for any number of cards, and `src/present/nvframe.lisp` stands on them |
 | [bake.lisp](bake.lisp) | `:present` | Host register baking as affine/enumerated forms of run-time values from a state planner |
 | [line.lisp](line.lisp) | `:present` | Guest line-to-two-triangles expansion for hosts without matching line rules |
 | [noraster.lisp](noraster.lisp) | `:present` | Fallback `PRESENT-RASTER-*` surface for GPU hosts without a compute rasterizer |

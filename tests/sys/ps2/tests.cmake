@@ -24,6 +24,14 @@ xspe_lower_test(ps2_vu0 ${ps2_files} ${ps2_t}/vu0.lisp)
 # the memory card's file system as MCMAN keeps it: the format, ECC, directories, files across clusters, handles,
 # removals and FILEIO's errors for them
 xspe_lower_test(ps2_mcfs ${ps2_files} ${ps2_t}/mcfs.lisp)
+# save states and the cards: a card is as its file is, whatever the state had (tests/run/cardstate.c)
+xspe_lower_test(ps2_cardstate ${PROJECT_SOURCE_DIR}/tests/run/cardstate.h ${ps2_files} ${ps2_t}/cardstate.lisp
+    ${PROJECT_SOURCE_DIR}/tests/run/cardstate.c)
+# a card's file on a full disk, and one that is no card's; the limit on a file's bytes is POSIX's (setrlimit)
+if(UNIX)
+    xspe_lower_test(ps2_cardfile ${PROJECT_SOURCE_DIR}/tests/run/cardstate.h ${ps2_files} ${ps2_t}/cardfile.lisp
+        ${PROJECT_SOURCE_DIR}/tests/run/cardstate.c)
+endif()
 # SetGsCrt's mode: PAL's vertical blank at 50 Hz, its line of 64 us; NTSC's 59.94 Hz
 xspe_lower_test(ps2_video ${ps2_files} ${ps2_t}/video.lisp)
 # FILEIO's writes: the TTY's descriptors print, a disc file takes none (#121); rom0:ROMVER's bytes
@@ -108,6 +116,7 @@ if(TARGET ${XSPE_PREFIX} AND XSPE_GPU_HAS_VK)
         add_test(NAME ps2_gpu_state COMMAND ${CMAKE_COMMAND} -DKIT=$<TARGET_FILE:${XSPE_PREFIX}>
             -DMC=${XSPE_LLVM_MC} -DOBJCOPY=${XSPE_LLVM_OBJCOPY} -DASM=${ps2_t}/gpustate.s
             -DTRIPLE=mipsel-unknown-unknown -DMCPU=mips3 "-DDREW=gs on the GPU: [1-9]"
+            "-DOTHER=--gs cpu|last picture hash;--gs check|gs check: [1-9][0-9]* pictures, 0 words"
             -DOUT=${CMAKE_CURRENT_BINARY_DIR}/ps2_gpustate -P ${PROJECT_SOURCE_DIR}/tests/run/gpustate.cmake)
         set_tests_properties(ps2_gpu_state PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE TIMEOUT 600)
     endif()

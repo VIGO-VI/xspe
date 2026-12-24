@@ -70,6 +70,16 @@
                    (gpu-scalar-array-word-p expr)))
       (t nil)))
 
+  (defun gpu-word-arms (x)
+    "X, a uint that is read whole, where it is within 32 bits: itself; a choice made at translation, arm by arm; another
+     form of fields under the test that it is, (:no-cover), which nothing covers, for its other values; else nil"
+    (cond ((or (and (consp x) (member (car x) '(:reg :rf :slot))) (gpu-scalar-array-word-p x)
+               (let ((w (gpu-scalar-width x))) (and w (<= w 32)))) x)
+          ((and (consp x) (eq (car x) 'if) (= (length x) 4) *static-p* (funcall *static-p* (second x)))
+           (let ((a (gpu-word-arms (third x))) (b (gpu-word-arms (fourth x))))
+             (and (or a b) (list 'if (second x) (or a '(:no-cover)) (or b '(:no-cover))))))
+          ((and *static-p* (funcall *static-p* x)) `(if (and (>= ,x 0) (<= ,x #xFFFFFFFF)) ,x (:no-cover)))))
+
   (defun gpu-scalar-array-word-p (expr)
     "is EXPR a word of a guest's global array of 32-bit words at an index
      known when the instruction is translated, (aref *array* index)? It is a
@@ -486,7 +496,8 @@
                      out)))
             ;; a choice on a test: OpSelect's condition is the test as a bool
             ((and (consp expr) (eq (car expr) 'if) (= (length expr) 4)
-                  (not (and (consp (second expr)) (eq (car (second expr)) '=) (eql (third (second expr)) 1)))
+                  (not (and (consp (second expr)) (eq (car (second expr)) '=) (eql (third (second expr)) 1)
+                            (let* ((x (second (second expr))) (w (and (not (and (consp x) (eq (car x) 'b2i))) (uwidth x)))) (not (and w (> w 1))))))
                   (not (and *static-p* (funcall *static-p* (second expr))))
                   (or (some #'gpu-float-form-p (cdr expr))
                       (gpu-cmp-form-p (second expr))))

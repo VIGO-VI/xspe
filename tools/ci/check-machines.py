@@ -13,10 +13,24 @@ runtime types (e.g. `(type i64 ...)`), and lowering/type-inference failures
 across machines and GPU configurations (both Vulkan `vk` and no-Vulkan `sw`)
 from any build tree. A GPU `sw+lv2` is the software rasterizer in a kit for
 another platform (XSPE_PLATFORM=lv2, the PS3's GameOS: a PowerPC host, a window
-of guest memory). vk+none is a kit with Vulkan's presenter and no Vulkan
+of guest memory), and sw+lv2+lisp the same with its host functions in Lisp over
+LV2's calls (XSPE_LV2_LISP_HOST=ON). vk+none is a kit with Vulkan's presenter and no Vulkan
 (XSPE_WITH_VULKAN=OFF): the layer src/hostisa/gpu/none.lisp answers the
 presenter's host functions, and the case also writes the C and refuses a call of
 a host function that the unix resolute's headers do not declare.
+
+A GPU with +rec (sw+rec, sw+rec-a64, sw+lv2+rec) is the machine with its recompiler
+onto the CPU host, x86-64 where none is named: src/rec and the pair's glue, which the other
+cases leave out. The pair's plans take a search of minutes, so sample-plans.lisp searches
+a few instructions and proves none: enough for each macro of the recompiler to
+expand. Such a case also walks the functions as --names does, since no
+entry reaches much of a recompiler, and it says how many of the sampled instructions
+had a plan. It does not say that a kit's own plans fit: a kit's build does. +default
+is +rec where the machine's build has a recompiler in that mode, and the interpreter
+where it has none (the N64's lle).
+
+A run of the default cases starts with check-reads.py: every Lisp file of the tree
+through ctil's reader. --unloaded lists the files that no default case loads.
 
 --names asks another question of the same file lists: which names do the loaded
 functions call that nobody defines? It lowers nothing, so it also sees what no
@@ -62,6 +76,7 @@ DEFAULT_CASES = (
     ('ps3', 'amdgpu', ()),
     ('ps3', 'adreno', ()),
     ('ps4', 'vk', ()),
+    ('ps4', 'mtl', ()),
     ('ps5', 'vk', ()),
     ('nx', 'vk', ('gpuvk-sm53.lisp', 'gpudraw.lisp', 'gpuvk-prog.lisp')),
     ('nx', 'sw', ()),
@@ -81,9 +96,37 @@ DEFAULT_CASES = (
     ('wii', 'vk', ()),
     ('android/arm64', 'sw', ()),
     ('adsp', 'vk', ()),
+    ('s390', 'sw', ()),
+    ('coco', 'vk', ()),
     ('gba', 'sw+lv2', ()),
+    ('gba', 'sw+lv2+lisp', ()),
+    ('n64', 'sw+lv2', ()),
     ('ps2', 'vk+none', ()),
+    # with the recompiler, a case a pair: a32, mips (and VU1), ppc and spu, a64, m68k and z80 on x86-64, the machines
+    # whose run loop is a file of src/rec, then the A64 and the PowerPC host
+    ('gba', 'sw+rec', ()),
+    ('ps1', 'sw+rec', ()),
+    ('ps2', 'sw+rec', ()),
+    ('n64', 'sw+rec', ()),
+    ('psp', 'sw+rec', ()),
+    ('ps3', 'sw+rec', ()),
+    ('gc', 'vk+rec', ()),
+    ('nx', 'sw+rec', ()),
+    ('md', 'sw+rec', ()),
+    ('sms', 'sw+rec', ()),
+    ('ps3', 'sw+rec-a64', ()),
+    # a mode that is not the machine's default, recompiled or interpreted as its build is
+    ('n64', 'sw+lle+default', ()),
+    ('vita', 'vk+lle+default', ()),
+    ('gba', 'sw+lv2+rec', ()),
 )
+REC_TIMES = 4  # a case with its recompiler may take so many times --timeout
+
+
+def may_recompile(gpu: str) -> bool:
+    """whether a case may load a recompiler: +rec asks for it, +default takes what the machine's build has"""
+    return '+rec' in gpu or '+default' in gpu
+
 
 # the last files of a kit whose presenter's API has no driver (cmake/kit.cmake, xspe_gpu_none)
 NO_DRIVER = ('src/hostisa/body.lisp', 'src/hostisa/gpu/none.lisp')
@@ -101,18 +144,33 @@ set(CMAKE_DISABLE_FIND_PACKAGE_PkgConfig TRUE)
 set(XSPE_GEN_DIR "${BIN}/gen")
 file(MAKE_DIRECTORY "${XSPE_GEN_DIR}")
 set(XSPE_MACHINE "${MACHINE}")
-set(no_driver)
-if(GPU MATCHES "^(.+)[+]none$")
-    set(GPU "${CMAKE_MATCH_1}")
-    set(no_driver ${NO_DRIVER})
-elseif(GPU MATCHES "^(.+)[+](.+)$")
-    set(GPU "${CMAKE_MATCH_1}")
-    set(XSPE_PLATFORM "${CMAKE_MATCH_2}")
-endif()
-set(XSPE_GPU "${GPU}")
+# GPU[+OPTION...]: none, a platform, lisp (the LV2 host's functions in Lisp), a mode (hle, mle or lle; without one the
+# machine's default), or rec[-HOST], the recompiler onto HOST (x86)
+set(host_layers)
 set(XSPE_HOST "x86")
-set(XSPE_INTERP ON)
 set(XSPE_MACHINE_INTERP ON)
+string(REPLACE "+" ";" options "${GPU}")
+list(POP_FRONT options GPU)
+foreach(option ${options})
+    if(option STREQUAL "none")
+        set(host_layers ${NO_DRIVER})
+    elseif(option STREQUAL "lisp")
+        include("${SRC}/tools/lv2/lv2prog.cmake")
+        xspe_lv2_lisp_host(host_layers "${SRC}")
+    elseif(option MATCHES "^(hle|mle|lle)$")
+        set(XSPE_MODE "${option}")
+    elseif(option MATCHES "^rec(-(.+))?$")
+        set(XSPE_MACHINE_INTERP OFF)
+        if(CMAKE_MATCH_2)
+            set(XSPE_HOST "${CMAKE_MATCH_2}")
+        endif()
+    elseif(option STREQUAL "default")
+        unset(XSPE_MACHINE_INTERP) # recompiled or interpreted, as a build of the machine in this mode is
+    else()
+        set(XSPE_PLATFORM "${option}")
+    endif()
+endforeach()
+set(XSPE_GPU "${GPU}")
 set(XSPE_WITH_EXPLORE OFF)
 set(XSPE_GPU_MODEL "generic")
 set(XSPE_CPU_MODEL "generic")
@@ -130,7 +188,7 @@ set(XSPE_WAIT_HOST "poll")
 set(XSPE_SYNC_HOST "futex")
 if(XSPE_PLATFORM STREQUAL "lv2")
     set(XSPE_HOST "ppc")
-    set(XSPE_WINDOW_HOST "lv2_gcm")
+    set(XSPE_WINDOW_HOST "lv2_rsx")
     set(XSPE_FILE_HOST "lv2_fs")
     set(XSPE_WAIT_HOST "native")
 elseif(DEFINED XSPE_PLATFORM)
@@ -172,8 +230,66 @@ elseif(MACHINE STREQUAL "ctr")
 endif()
 
 include("${SRC}/src/files.cmake")
-set(all ${XSPE_LISP} ${no_driver} ${XSPE_MAIN})
+# the platform's and the GPU's layers after those that the case names (cmake/kit.cmake)
+list(PREPEND host_layers "${SRC}/src/hostisa/body.lisp")
+if(DEFINED XSPE_PLATFORM AND XSPE_PLATFORM STREQUAL "lv2")
+    list(APPEND host_layers "${SRC}/src/hostisa/platform/lv2body.lisp")
+else()
+    list(APPEND host_layers "${SRC}/src/hostisa/platform/unixbody.lisp")
+endif()
+if(GPU STREQUAL "vk" AND NOT host_layers MATCHES "/gpu/none.lisp")
+    list(APPEND host_layers "${SRC}/src/hostisa/gpu/vkbody.lisp")
+elseif(GPU STREQUAL "dx12")
+    list(APPEND host_layers "${SRC}/src/hostisa/gpu/dx12body.lisp")
+endif()
+# the pictures that the GPU makes from the machine's own rules, right before the machine's entry (cmake/kit.cmake): the
+# nodes' function that a kit's build writes to a file is made in place here, so the search's files come along
+set(pixels)
+if(XSPE_MACHINE_PIXELS AND XSPE_GPU_HAS_RASTER)
+    set(stub "(in-package :isel)\n")
+    foreach(p ${XSPE_MACHINE_PIXELS})
+        string(REPLACE ":" ";" p "${p}")
+        list(GET p 0 isa)
+        list(GET p 1 rules)
+        string(APPEND stub "(macrolet ((nodes () (written-pixel-nodes 'core::${isa}-${rules}-nodes 'isa.${isa}::${rules}))) (nodes))\n")
+    endforeach()
+    _cm_write_if_changed("${XSPE_GEN_DIR}/pixelnodes.lisp" "${stub}")
+    set(pixels ${XSPE_ISEL_CORE} ${XSPE_ISEL_GRV} ${XSPE_PIXEL_SEARCH} "${SRC}/src/present/pixelpicture.lisp"
+        "${XSPE_GEN_DIR}/pixelnodes.lisp")
+elseif(XSPE_MACHINE_PIXELS)
+    set(pixels "${SRC}/src/present/nopixelpicture.lisp")
+endif()
+# the machine's loops over lines of pixels, before its entry too: the file with the form itself, made in place, where a kit's
+# build writes out what it defines (cmake/pixelloops.lisp)
+foreach(p ${XSPE_MACHINE_LOOPS})
+    string(REPLACE ":" ";" p "${p}")
+    list(GET p 2 file)
+    list(APPEND pixels ${XSPE_ISEL_CORE} ${XSPE_ISEL_GRV} ${XSPE_PIXEL_SEARCH} ${XSPE_PIXEL_LOOPS} "${SRC}/${file}")
+endforeach()
+set(all ${XSPE_LISP} ${host_layers} ${pixels} ${XSPE_MAIN})
 list(REMOVE_DUPLICATES all)
+
+# The recompiler's plans come from a search of minutes: a few of each pair's in their place (sample-plans.lisp), right
+# before recplans.lisp asks for them
+if(NOT XSPE_MACHINE_INTERP)
+    set(stub "(in-package :isel)\n")
+    foreach(pair ${xspe_isel_host_pairs})
+        if(XSPE_AUTO_PAIR_${pair} MATCHES ":var ([^ ]+)")
+            set(var ${CMAKE_MATCH_1})
+            set(several nil)
+            if(XSPE_AUTO_PAIR_${pair} MATCHES ":guests ")
+                set(several t)
+            endif()
+            string(APPEND stub "(sample-auto-pair \"${pair}\" '${var} ${several} 24)\n")
+        endif()
+    endforeach()
+    _cm_write_if_changed("${XSPE_GEN_DIR}/samplepairs.lisp" "${stub}")
+    list(FIND all "${SRC}/src/isel/recplans.lisp" at)
+    if(at LESS 0)
+        message(FATAL_ERROR "check-machines: ${MACHINE} with its recompiler loads no src/isel/recplans.lisp (pairs: ${XSPE_MACHINE_REC_PAIRS})")
+    endif()
+    list(INSERT all ${at} "${SRC}/tools/ci/sample-plans.lisp" "${XSPE_GEN_DIR}/samplepairs.lisp")
+endif()
 
 # Supply empty grv plan-switch stubs when a kit loads a grv backend without build-time SAT plans
 foreach(_grv_spec
@@ -183,6 +299,7 @@ foreach(_grv_spec
         "grvadreno;define-grvadreno-plans;:adreno"
         "grvi915;define-grv-host-plans;:i915"
         "grvdxil;define-grvdxil-plans;:dxil"
+        "grvair;define-grvair-plans;:air"
         "grvdxbc;define-grvdxbc-plans;:dxbc"
         "grvcuda;define-grvcuda-plans;:cuda")
     list(GET _grv_spec 0 _grv_name)
@@ -202,6 +319,56 @@ endforeach()
 string(JOIN "\n" out ${all})
 _cm_write_if_changed("${OUT}" "${out}\n")
 """
+
+
+def resolve(root: Path, cmake: str, work_dir: Path, script: Path, machine: str, gpu: str, timeout: int):
+    """the case's folder, its Lisp files in order, and '' or why they are not known"""
+    mdir = work_dir / f'{machine.replace("/", "_")}_{gpu}'
+    mdir.mkdir(parents=True, exist_ok=True)
+    files_out = mdir / 'files.txt'
+    r = subprocess.run(
+        [
+            cmake,
+            f'-DSRC={root}',
+            f'-DBIN={mdir}',
+            f'-DMACHINE={machine}',
+            f'-DGPU={gpu}',
+            f'-DOUT={files_out}',
+            f'-DNO_DRIVER={";".join(str(root / f) for f in NO_DRIVER)}',
+            '-P',
+            str(script),
+        ],
+        cwd=str(mdir),
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+    )
+    if r.returncode != 0:
+        return mdir, [], f'cmake -P resolve failed:\n{(r.stderr or r.stdout or "").strip()}'
+    return mdir, [line.strip() for line in files_out.read_text(encoding='utf-8').splitlines() if line.strip()], ''
+
+
+def unloaded(root: Path, cmake: str, work_dir: Path, script: Path, timeout: int, jobs: int) -> int:
+    """print each folder of src and tools with the Lisp files that no default case loads"""
+    loaded, by = set(), {}
+    with concurrent.futures.ThreadPoolExecutor(max_workers=jobs) as pool:
+        for (m, g, ex), (_, files, why) in zip(
+            DEFAULT_CASES, pool.map(lambda c: resolve(root, cmake, work_dir, script, c[0], c[1], timeout), DEFAULT_CASES)
+        ):
+            if why:
+                print(f'{m}:{g}: {why}', file=sys.stderr)
+                return 1
+            loaded.update(os.path.realpath(f) for f in files if os.path.basename(f) not in ex)
+    count = 0
+    for d in ('src', 'tools'):
+        for f in sorted((root / d).rglob('*.lisp')):
+            count += 1
+            if os.path.realpath(f) not in loaded:
+                by.setdefault(f.parent.relative_to(root), []).append(f.name)
+    for folder, names in by.items():
+        print(f'{folder} ({len(names)}): {" ".join(names)}')
+    print(f'check-machines: {sum(map(len, by.values()))} of {count} Lisp files in no default case (check-reads.py reads them)')
+    return 0
 
 
 def write_if_changed(path: Path, text: str) -> None:
@@ -254,26 +421,40 @@ def names_ok(root: Path):
     return out
 
 
+def names_walk(files, skipped):
+    """the Lisp that walks the functions of FILES but SKIPPED (undefined-names.lisp loaded before it)"""
+    skips = ''.join('(un-skip "%s" "%s")\n' % names_symbol(f) for f in skipped)
+    seeds = ''.join(f'(un-seed "{p}" "{n}")\n' for p, n in names_defined(files))
+    return f'(in-package :core)\n{skips}{seeds}(un-run)\n'
+
+
+def names_said(text: str):
+    """what a walk printed: the function it was in last, [(name, function)] that nobody defines, whether it ended"""
+    walked, missed, ended = None, [], False
+    for line in text.splitlines():
+        if line.startswith('@ '):
+            walked = line[2:]
+        elif line.startswith('? '):
+            missed.append(tuple(line[2:].split(' ', 1)))
+        elif line.startswith('= '):
+            ended = True
+    return walked, missed, ended
+
+
 def names_of(ctil: Path, root: Path, mdir: Path, files, left_out, timeout: int):
     """what the loaded functions of FILES call: [(name, function)] that neither they nor the files LEFT_OUT define, and
     [(function, why)] in which a macro refused its form. ValueError when the files do not load"""
-    seeds = ''.join(f'(un-seed "{p}" "{n}")\n' for p, n in names_defined(files))
     elsewhere, missed, refused = set(names_defined(left_out)), {}, []
     while True:
-        skips = ''.join('(un-skip "%s" "%s")\n' % names_symbol(f) for f, _ in refused)
         last = mdir / 'names.lisp'
-        write_if_changed(last, f'(in-package :core)\n{skips}{seeds}(un-run)\n')
+        write_if_changed(last, names_walk(files, [f for f, _ in refused]))
         rsp = mdir / 'names.rsp'
         write_if_changed(rsp, '\n'.join([*map(str, files), str(root / NAMES_LISP), str(last)]) + '\n')
-        c = subprocess.run([str(ctil), '--eval', f'@{rsp}'], capture_output=True, text=True, timeout=timeout)
-        walked = None
-        for line in c.stdout.splitlines():
-            if line.startswith('@ '):
-                walked = line[2:]
-            elif line.startswith('? '):
-                missed[tuple(line[2:].split(' ', 1))] = True
-            elif line.startswith('= '):
-                return [m for m in missed if names_symbol(m[0]) not in elsewhere], refused
+        c = subprocess.run([str(ctil), '--workers', '2', '--eval', f'@{rsp}'], capture_output=True, text=True, timeout=timeout)
+        walked, said, ended = names_said(c.stdout)
+        missed.update((m, True) for m in said)
+        if ended:
+            return [m for m in missed if names_symbol(m[0]) not in elsewhere], refused
         why = (c.stderr or c.stdout).strip()
         if walked is None:
             raise ValueError(why)
@@ -318,34 +499,10 @@ def run_case(
     names=None,
 ):
     t0 = time.monotonic()
-    tag = f'{machine.replace("/", "_")}_{gpu}'
-    mdir = work_dir / tag
-    mdir.mkdir(parents=True, exist_ok=True)
-    files_out = mdir / 'files.txt'
-
-    r = subprocess.run(
-        [
-            cmake,
-            f'-DSRC={root}',
-            f'-DBIN={mdir}',
-            f'-DMACHINE={machine}',
-            f'-DGPU={gpu}',
-            f'-DOUT={files_out}',
-            f'-DNO_DRIVER={";".join(str(root / f) for f in NO_DRIVER)}',
-            '-P',
-            str(resolve_script),
-        ],
-        cwd=str(mdir),
-        capture_output=True,
-        text=True,
-        timeout=timeout,
-    )
+    mdir, files, why = resolve(root, cmake, work_dir, resolve_script, machine, gpu, timeout)
     t1 = time.monotonic()
-    if r.returncode != 0:
-        msg = (r.stderr or r.stdout or '').strip()
-        return (machine, gpu, False, 0, t1 - t0, 0.0, f'cmake -P resolve failed:\n{msg}')
-
-    files = [line.strip() for line in files_out.read_text(encoding='utf-8').splitlines() if line.strip()]
+    if why:
+        return (machine, gpu, False, 0, t1 - t0, 0.0, why)
     left_out = [f for f in files if os.path.basename(f) in exclude]
     files = [f for f in files if f not in left_out]
 
@@ -362,11 +519,22 @@ def run_case(
         bad += [f'a macro refuses its form in {f}: {why}' for f, why in refused if ('-', f) not in ok]
         return (machine, gpu, not bad, len(files), t1 - t0, time.monotonic() - t1, '\n'.join(bad))
 
+    rec = may_recompile(gpu)
+    walk = []
+    if rec:
+        # the recompiler's functions that no entry reaches are not lowered: the walk of --names after the same load
+        ok = names_ok(root)
+        last = mdir / 'names.lisp'
+        write_if_changed(last, names_walk(files, [f for n, f in ok if n == '-']))
+        walk = [str(root / NAMES_LISP), str(last)]
     rsp = mdir / 'check.rsp'
-    write_if_changed(rsp, '\n'.join(files) + '\n')
+    write_if_changed(rsp, '\n'.join([*files, *walk]) + '\n')
 
     kit_c = mdir / 'kit.c' if gpu.endswith('+none') else None
     cmd = [str(ctil), '--emit', str(kit_c), '-R', 'unix'] if kit_c else [str(ctil), '--check']
+    if rec:
+        # the sample's searches: with one worker each would make the pair's tiles again, within its own budget
+        cmd.extend(['--workers', '2'])
     if cache and cache.upper() != 'OFF':
         cmd.extend(['--cache', cache])
         if cache_max:
@@ -375,12 +543,25 @@ def run_case(
 
     try:
         c = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
-    except subprocess.TimeoutExpired:
-        return (machine, gpu, False, len(files), t1 - t0, float(timeout), f'ctil --check timed out after {timeout}s')
+    except subprocess.TimeoutExpired as e:
+        # ctil says first when its engines are of another tree's Lisp: then they run as Lisp, many times slower
+        said = (e.stderr or b'').decode('utf-8', 'replace').strip().splitlines()[:3]
+        return (machine, gpu, False, len(files), t1 - t0, float(timeout), '\n'.join([f'ctil --check timed out after {timeout}s', *said]))
     t2 = time.monotonic()
+    walked, missed, ended = names_said(c.stdout) if rec else (None, [], True)
     if c.returncode != 0:
         msg = (c.stderr or c.stdout or '').strip()
+        if walked is not None and not ended:
+            msg = f'a macro refuses its form in {walked}: {msg}'
         return (machine, gpu, False, len(files), t1 - t0, t2 - t1, msg)
+    if rec:
+        bad = [f'{n} is called in {f}, and nobody defines it' for n, f in missed if (n, f) not in ok]
+        if not ended:
+            bad.append('the walk of the functions did not end')
+        if bad:
+            return (machine, gpu, False, len(files), t1 - t0, t2 - t1, '\n'.join(bad))
+        sample = ', '.join(' '.join(x.split()[1:]) for x in c.stdout.splitlines() if x.startswith('sample '))
+        return (machine, gpu, True, len(files), t1 - t0, t2 - t1, f'plans sampled: {sample or "none"}')
     if kit_c:
         missing = hosts_undeclared(root, kit_c)
         kit_c.unlink()
@@ -415,7 +596,11 @@ def main() -> int:
         help='say the names that loaded functions call and nobody defines, in place of ctil --check. '
         'Not seen: a part of a machine, and the rest of a function whose macro refuses its form (above)',
     )
-    ap.add_argument('--timeout', type=int, default=90, help='Per-machine timeout in seconds')
+    ap.add_argument('--timeout', type=int, default=90, help=f'Per-machine timeout in seconds ({REC_TIMES} times it with a recompiler)')
+    ap.add_argument(
+        '--which', choices=('all', 'plain', 'rec'), default='all', help='of the default cases: those without a recompiler, or those with one'
+    )
+    ap.add_argument('--unloaded', action='store_true', help='list the Lisp files of src and tools that no default case loads')
     ap.add_argument('cases', nargs='*', help='Optional machine[:gpu] filters (default: representative matrix)')
     args = ap.parse_args()
 
@@ -434,6 +619,8 @@ def main() -> int:
             return 2
 
     cases = tuple(parse_case_arg(c) for c in args.cases) if args.cases else DEFAULT_CASES
+    if not args.cases and args.which != 'all':
+        cases = tuple(c for c in cases if may_recompile(c[1]) == (args.which == 'rec'))
     jobs = max(1, min(args.jobs, len(cases)))
 
     tmp_ctx = None
@@ -448,8 +635,24 @@ def main() -> int:
         resolve_script = work_dir / 'resolve.cmake'
         write_if_changed(resolve_script, RESOLVE_CMAKE)
 
+        if args.unloaded:
+            return unloaded(root, args.cmake, work_dir, resolve_script, args.timeout, max(1, args.jobs))
+
         t_start = time.monotonic()
         failures = []
+        floor = not args.cases and names is None
+        if floor:
+            r = subprocess.run(
+                [sys.executable, str(ROOT / 'tools/ci/check-reads.py'), '--ctil', str(ctil), '--root', str(root), '--jobs', str(args.jobs)],
+                capture_output=True,
+                text=True,
+            )
+            said = (r.stdout + r.stderr).strip().splitlines()
+            print(f'{"FAIL" if r.returncode else "PASS"} {"every file":14s} {said[-1] if said else "check-reads said nothing"}', flush=True)
+            if r.returncode:
+                failures.append(('every file', '', ''))
+                for line in said[:-1]:
+                    print(f'  {line}', flush=True)
         with concurrent.futures.ThreadPoolExecutor(max_workers=jobs) as pool:
             futs = [
                 pool.submit(
@@ -464,7 +667,7 @@ def main() -> int:
                     exclude=ex,
                     cache=args.cache,
                     cache_max=args.cache_max,
-                    timeout=args.timeout,
+                    timeout=args.timeout * (REC_TIMES if may_recompile(g) else 1),
                     names=names,
                 )
                 for m, g, ex in cases
@@ -476,15 +679,17 @@ def main() -> int:
                     f'{tag} {machine:14s} gpu={gpu:3s} ({nfiles:3d} files, resolve {t_res:.2f}s, check {t_chk:.2f}s)',
                     flush=True,
                 )
+                if ok and err:
+                    print(f'  {err}', flush=True)
                 if not ok:
                     failures.append((machine, gpu, err))
                     for line in err.splitlines()[:20]:
                         print(f'  {line}', flush=True)
 
         total = time.monotonic() - t_start
-        passed = len(cases) - len(failures)
-        print(f'check-machines: {passed}/{len(cases)} passed in {total:.2f}s (jobs={jobs})', flush=True)
-        stale = sorted(set(names[0]) - names[1]) if names and not args.cases and not failures else []
+        asked = len(cases) + floor
+        print(f'check-machines: {asked - len(failures)}/{asked} passed in {total:.2f}s (jobs={jobs})', flush=True)
+        stale = sorted(set(names[0]) - names[1]) if names and not args.cases and args.which == 'all' and not failures else []
         for name, function in stale:
             print(f'{NAMES_OK}: no machine needs the line of {name} in {function}: drop it', flush=True)
         return 1 if failures or stale else 0

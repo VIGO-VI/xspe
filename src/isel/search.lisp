@@ -35,6 +35,7 @@
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (export '(search-variants cover-strategy normal-cover-strategy egraph-strategy synth-strategy one-write-result
+            host-join-xfer-cost
             eg-tile *eg-rounds* *eg-limit* *p2-egraph-fuse-enabled* p2-feg-candidates
             *write-contract* contract-guard-p contract-dropped-p contract-dead-masks strip-contract-guards
             dead-fields *search-uncovered*))
@@ -76,43 +77,43 @@
      flat e-graph (FEG-REWRITE-ALTS with SAT-proved Ruler rules), keeping
      whichever plan has strictly lower cost (never worse than baseline cover).")
 
+  (defun host-join-xfer-cost (&optional (host *isel-host*))
+    "HOST's declared transfer cost per split-register (:join) pack or unpack, 0 when unset"
+    (let ((c (and host (host-entry host :join-xfer-cost 0))))
+      (if (functionp c) (funcall c) (or c 0))))
+
   (defun search-variants (insn front strategy)
     "-> INSN's variants (cost guards writes assume): each case of FRONT
-     (insn -> ((assume effects guards) ...), GUARDS a list or a function
-     giving it, called once when a strategy or the variant needs it) whose
-     every write STRATEGY ((target expr assume guards-fn) -> cost and plan,
-     a nil cost when it has none, and the tree cover's own cost and plan when
-     the search engines replaced them) plans, or leaves out under its
-     contract (*WRITE-CONTRACT*), which joins the variant's guards. A case
-     with writes under a contract is first a variant without any of them,
-     under all their contracts (CASE-VARIANTS). A case with a write
-     STRATEGY has no plan for gives no variant (*SEARCH-UNCOVERED* names it)"
+     (insn -> ((assume effects guards [seed-guards [alt-effects]]) ...)) whose
+     every write STRATEGY plans or leaves out under *WRITE-CONTRACT*. When
+     ALT-EFFECTS is given (split writes beside a :join view), both are planned
+     and the cheaper winning variant list is kept."
     (let ((variants nil) (*static-memo* (make-hash-table :test 'eq)) (*uwidth-memo* (make-hash-table :test 'eq))
-          (*const-range-memo* (make-hash-table :test 'equal))
-          (*simp-memo* (list nil)) (*simp-lane-leaves* (list nil)) (*mentions-memo* (make-hash-table :test 'eq))
-          (*perm-memo* (make-hash-table :test 'equal))
-          (*port-cover-memo* (make-hash-table :test 'equal))
+          (*const-range-memo* (make-hash-table :test 'equal)) (*simp-memo* (list nil))
+          (*simp-lane-leaves* (list nil)) (*mentions-memo* (make-hash-table :test 'eq))
+          (*perm-memo* (make-hash-table :test 'equal)) (*port-cover-memo* (make-hash-table :test 'equal))
           (*plan-cost-scope* (list (insn-name insn))))
       (dolist (item (funcall front insn) (nreverse variants))
-        (destructuring-bind (assume effects guards &optional seed-guards) item
-          (let* ((planned nil) (ok t) (known :unset)
-                 (guards-fn (lambda ()
-                              (when (eq known :unset)
-                                (setq known (if (functionp guards) (funcall guards) guards)))
-                              known)))
-            (dolist (e effects)
-              (when ok
-                (multiple-value-bind (c plan c0 plan0) (funcall strategy (car e) (cdr e) assume guards-fn)
-                  (let ((contract (and *write-contract* (funcall *write-contract* (car e)))))
-                    (cond (c (push (list (car e) c plan (or c0 c) (if c0 plan0 plan) contract) planned))
-                          (contract (push (list (car e) nil nil nil nil contract) planned))
-                          (t (setq ok nil)
-                             (when *search-uncovered*
-                               (push (car e) (car *search-uncovered*)))))))))
-            (when ok
-              (dolist (v (case-variants (nreverse planned)))
-                (destructuring-bind (kept contracts) v
-                  (push (case-variant kept contracts assume (funcall guards-fn) seed-guards) variants)))))))))
+        (destructuring-bind (assume effects guards &optional seed-guards alt-effects) item
+          (let* ((known :unset)
+                 (guards-fn (lambda () (if (eq known :unset) (setq known (if (functionp guards) (funcall guards) guards)) known))))
+            (flet ((plan-effs (effs note-uncovered)
+                     (let ((planned nil) (ok t))
+                       (dolist (e effs)
+                         (when ok
+                           (multiple-value-bind (c plan c0 plan0) (funcall strategy (car e) (cdr e) assume guards-fn)
+                             (let ((contract (and *write-contract* (funcall *write-contract* (car e)))))
+                               (cond (c (push (list (car e) c plan (or c0 c) (if c0 plan0 plan) contract) planned))
+                                     (contract (push (list (car e) nil nil nil nil contract) planned))
+                                     (t (setq ok nil)
+                                        (when (and note-uncovered *search-uncovered*) (push (car e) (car *search-uncovered*)))))))))
+                       (when ok
+                         (loop for (kept contracts) in (case-variants (nreverse planned))
+                               collect (case-variant kept contracts assume (funcall guards-fn) seed-guards))))))
+              (let* ((vs1 (plan-effs effects (null alt-effects)))
+                     (vs2 (and alt-effects (plan-effs alt-effects (null vs1)))))
+                (dolist (v (if (and vs1 vs2 (< (first (car vs2)) (first (car vs1)))) vs2 (or vs1 vs2)))
+                  (push v variants)))))))))
 
   (defun case-variants (planned)
     "the variants of a case whose writes PLANNED ((target cost plan cost0 plan0 contract) ..., a nil cost
@@ -133,9 +134,93 @@
      cross-write sharing saving; on an additive host, WRITES-SHARED-COST
      directly, because lane and widened covers already return shared argument
      costs below WRITES-TREE-COST"
-    (if (or *plan-cost* (and *isel-host* (host-entry *isel-host* :share-saving nil)))
-        (- (reduce #'+ costs :initial-value 0) (writes-share-saving writes #'write-kind))
-        (writes-shared-cost writes #'write-kind)))
+    (+ (if (or *plan-cost* (and *isel-host* (host-entry *isel-host* :share-saving nil)))
+           (- (reduce #'+ costs :initial-value 0) (writes-share-saving writes #'write-kind))
+           (writes-shared-cost writes #'write-kind))
+       (let ((xc (host-join-xfer-cost)))
+         (if (and (> xc 0) *prove-isa*)
+             (* xc (join-xfer-count writes (mapcar #'first (join-views *prove-isa*))))
+             0))))
+
+  (defun leaf-values (expr)
+    "what tells a static leaf from another by its value and not by how it is written: the low 32 bits of EXPR's
+     value at a few values of the instruction's fields (*FIELD-WIDTHS*), each below 64, as a field may be a
+     shift's count; EXPR itself where it is not static"
+    (if (and (consp expr) *field-widths* (static-p expr))
+        (list :static (loop for k in '(#x9E3779B97F4A7C15 #x5A3C96E1D2B4870F #x0123456789ABCDEF)
+                            collect (let ((v (eval `(let ,(loop for (f . w) in *field-widths* for i from 1
+                                                                when (tree-has f expr)
+                                                                  collect (list f (ldb (byte (min w 6) (mod (* 7 i) 48)) k)))
+                                                      ,expr))))
+                                      (if (integerp v) (ldb (byte 32 0) v) v))))
+        expr))
+
+  (defun writes-one-form (cost costs writes)
+    "-> COST and WRITES, or a cheaper set of the same values. Each write took its cheapest plan alone, so two of
+     them may compute one thing in two forms (a 32-bit and a 64-bit SUB of the same registers, the result and its
+     flags): where two operations of one kind have the same operands, one is written for both if it makes the
+     whole cheaper and each write that changes is proved the same. COSTS: the writes' own"
+    (loop
+      (let ((ids (plan-id-table (mapcar #'cdr writes))) (seen (make-hash-table :test 'eql))
+            (keys (make-hash-table :test 'equal)) (groups nil) (won nil) (tiles nil))
+        (labels ((walk (p)
+                   (unless (or (null p) (member (car p) '(:leaf :call)) (gethash (gethash p ids) seen))
+                     (setf (gethash (gethash p ids) seen) t)
+                     (if (eq (car p) :static)
+                         (progn (walk (third p)) (walk (fourth p)))
+                         (let* ((key (cons (third p) (loop for c in (cddddr p) for k in (fourth p)
+                                                           collect (if (consp k) :imm k)
+                                                           collect (if (eq (car c) :leaf) (leaf-values (second c)) (gethash c ids)))))
+                                (g (gethash key keys)))
+                           (when (eq (third p) :i64)
+                             (if g (push p (cdr g)) (push (setf (gethash key keys) (list key p)) groups)))
+                           (mapc #'walk (cddddr p))))))
+                 (whole-p (w) (eq (write-kind (car w)) :i64))
+                 (with-form (p q)
+                   (mapcar (lambda (w)
+                             (if (whole-p w)
+                                 (cons (car w) (core:dag-walk (lambda (x) (if (and (consp x) (eql (gethash x ids) (gethash p ids)))
+                                                                              (values q t)
+                                                                              (values nil nil)))
+                                                              (cdr w)))
+                                 w))
+                           writes))
+                 (proved-p (new old)
+                   (let ((h (catch 'unprovable (host-plan-expr old *isel-host*))))
+                     (and (not (and (consp h) (eq (car h) :unsupported)))
+                          (port-prove-plan h :i64 64 new :fields *field-widths* :reg-width 64
+                                                         :slots (port-active-slots) :isa *prove-isa*))))
+                 (plain-p (op)
+                   (let ((tile (find op (or tiles (setq tiles (host-plan-tiles *isel-host*))) :key (lambda (x) (getf x :op)) :test #'equal))
+                         (mem (host-entry *isel-host* :memory nil)))
+                     (and tile (not (getf tile :finite)) (not (getf tile :widths))
+                          (notany (lambda (k) (tree-has (getf mem k k) (getf tile :body))) '(:read :write :space-read :space-write)))))
+                 ;; what a tile asks of an operand beside its value in the body (an address's upper bits are 0, a number
+                 ;; is finite: the host's :bind-target) is no part of the proof of the whole: under a form that reads or
+                 ;; writes memory, or asks such a thing, the operand itself stays the same, all 64 bits of it
+                 (operands-p (new old q)
+                   (or (eq new old) (eq new q)
+                       (case (car new)
+                         (:static (and (operands-p (third new) (third old) q) (operands-p (fourth new) (fourth old) q)))
+                         (:op (loop with plain = (plain-p (second new))
+                                    for n in (cddddr new) for o in (cddddr old) for k in (fourth new)
+                                    always (or (eq n o)
+                                               (and (eq k :i64) (or plain (proved-p n o)) (operands-p n o q))))))))
+                 (same-p (new old q) (or (eq new old) (and (operands-p new old q) (proved-p new old)))))
+          (dolist (w writes) (walk (cdr w)))
+          (loop named pairs for (nil . forms) in (nreverse groups)
+                do (dolist (q (reverse forms))
+                     (dolist (p (reverse forms))
+                       (unless (eq p q)
+                         (let* ((new (with-form p q))
+                                (new-costs (loop for w in new for old in writes for c in costs
+                                                 collect (if (or (eq (cdr w) (cdr old)) (null *plan-cost*)) c
+                                                             (funcall *plan-cost* (cdr w) :i64))))
+                                (c (variant-writes-cost new-costs new)))
+                           (when (and (< c cost) (every (lambda (w old) (same-p (cdr w) (cdr old) q)) new writes))
+                             (setq cost c costs new-costs writes new won t)
+                             (return-from pairs))))))))
+        (unless won (return (values cost writes))))))
 
   (defun case-variant (kept contracts assume guards seed-guards)
     "the variant (cost guards writes assume) of the writes KEPT ((target cost plan cost0 plan0 contract) ...),
@@ -145,10 +230,13 @@
            ;; a subplan several writes or forms read is computed once (tile.lisp), so the
            ;; engines' cheaper plan for one write may cost the variant a subplan the
            ;; cover's plans shared: the variant keeps whichever is cheaper whole
-           (cost (variant-writes-cost (mapcar #'second kept) writes)))
+           (costs (mapcar #'second kept))
+           (cost (variant-writes-cost costs writes)))
       (unless (equal writes0 writes)
         (let ((c0 (variant-writes-cost (mapcar #'fourth kept) writes0)))
-          (when (< c0 cost) (setq cost c0 writes writes0))))
+          (when (< c0 cost) (setq cost c0 costs (mapcar #'fourth kept) writes writes0))))
+      (when (and *isel-host* *p2-egraph-fuse-enabled* (isel-superopt-enabled-p))
+        (multiple-value-setq (cost writes) (writes-one-form cost costs writes)))
       ;; a seed's guard (front.lisp) after the field tests: the strategies never saw it
       (list cost (append guards seed-guards (mapcan (lambda (w) (plan-static-guards (cdr w))) writes) contracts)
             writes assume)))
@@ -225,8 +313,14 @@
      gating and host MCA cost comparison (Piece 1), proved with the guest's
      state SLOTS (the PPU's when nil)"
     (lambda (target e assume guards)
-      (declare (ignore assume))
-      (let* ((kind (write-kind target)))
+     (block cover-strategy-write
+      (let* ((kind (write-kind target)) (at (and (eq kind :i64) (eq (car target) :slot) (<= (third target) 32) (word-place target))))
+        ;; a narrow slot of a host that holds a scalar in a vector register: that register, 0 beside the word
+        (when at
+          (return-from cover-strategy-write
+            (multiple-value-bind (c p) (funcall (cover-strategy memo slots reg-width) (list :slot (second target) 128)
+                                                `(ash (wrap ,(third target) ,e) ,at) assume guards)
+              (values c (and c (list :op :word :i64 '(:v128) p))))))
         (if (eq kind :call)
             (if (and (consp e) (eq (car e) :call) (core:find-call (second e)))
                 (let ((cost (if *call-cost* (funcall *call-cost* (second e)) 1000)))
@@ -290,7 +384,7 @@
                                          :memo memo :fields *field-widths* :slots (or slots (port-active-slots))
                                          :isa *prove-isa* :guards-fn guards)
                      (values c p best-c best-p)))
-                  (t (values best-c best-p)))))))))
+                  (t (values best-c best-p))))))))))
 
   (defun normal-cover-strategy (leaves)
     "the tree cover as a strategy for a front whose expressions are already

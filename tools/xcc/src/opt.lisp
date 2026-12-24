@@ -11,7 +11,8 @@
 ;;;;      and single-use power-of-two strength reduction (mul -> shl, divu -> shru, remu -> and).
 ;;;;   3. Control-flow cleanup: jump-to-jump threading, fallthrough br elimination, branch-over-br
 ;;;;      inversion (bnz L1; br L2; L1: -> bz L2), and unreachable code elimination after br/jr/halt.
-;;;;   4. Exact in-place compaction + label, branch-offset, and -g debug-word remapping.
+;;;;   4. A call with nothing after it but the function's end is a tail (opttail.lisp).
+;;;;   5. Exact in-place compaction + label, branch-offset, and -g debug-word remapping.
 ;;;;
 ;;;; Strictly O(N) per function in the static subset of Lisp (zero heap allocation, fixed bounds).
 
@@ -1717,7 +1718,9 @@
 ;; whose address is taken (setjmp), where all registers are unknown; a call, sys or hcall makes all unknown; a
 ;; load is as wide as its access, whatever the memory holds (volatile too); an address constant is unknown. A
 ;; bnz or bz on a compare of its own block narrows the compared values on each edge, and the copies of them. A
-;; loop's head widens a growing bound to the next 2^k - 1, so the fixed point is reached; a function that does
+;; value plus or minus a constant, where the range shows that it does not wrap, is known as just that in its block:
+;; a compare of the two (a sum's test for a carry, i + 1 < i) is their constants'. A loop's head widens a growing
+;; bound to the next 2^k - 1, a falling one to 1 and then to 0, so the fixed point is reached; a function that does
 ;; not reach it keeps its branches.
 (defconstant +rng-top+ #xFFFFFFFF)
 (defconstant +rng-blk-cap+ 4096 "blocks of a function whose ranges are followed")
@@ -1731,6 +1734,8 @@
   (head +rng-blk-cap+ (unsigned-byte 8))
   ;; the state at a word: each register's range and value number (copies share one)
   (lo +rng-regs+) (hi +rng-regs+) (vn +rng-regs+) (nvn)
+  ;; and what it is of another: the value numbered BASE, plus OFF
+  (base +rng-regs+) (off +rng-regs+ (signed-byte 64))
   ;; the block's last compare: its result's value number (NOT: of its negation), and its operands'
   (cvn) (cnot) (cop) (cw) (avn) (bvn) (alo) (ahi) (blo) (bhi)
   ;; the range a transfer found, the operands' ranges, and an edge's saved state
@@ -1827,8 +1832,37 @@
 (defun opt-rng-new (r lo hi)
   "R takes a new value in [LO, HI]"
   (declare (type (unsigned-byte 32) r lo hi))
-  (setf (rng nvn) (+ (rng nvn) 1) (rng vn r) (rng nvn) (rng lo r) lo (rng hi r) hi)
+  (setf (rng nvn) (+ (rng nvn) 1) (rng vn r) (rng nvn) (rng lo r) lo (rng hi r) hi (rng base r) (rng nvn) (rng off r) 0)
   0)
+
+(defun opt-rng-copy (d a)
+  "D takes A's value"
+  (declare (type (unsigned-byte 32) d a))
+  (setf (rng vn d) (rng vn a) (rng lo d) (rng lo a) (rng hi d) (rng hi a) (rng base d) (rng base a) (rng off d) (rng off a))
+  0)
+
+(defun opt-rng-sum (d a c lo hi)
+  "D takes A's value plus C, which is in [LO, HI] and has not wrapped"
+  (declare (type (unsigned-byte 32) d a lo hi) (type (signed-byte 64) c))
+  (let ((base (rng base a)) (off (+ (rng off a) c)))
+    (declare (type (unsigned-byte 32) base) (type (signed-byte 64) off))
+    (opt-rng-new d lo hi)
+    (setf (rng base d) base (rng off d) off))
+  0)
+
+(defun opt-rng-apart (op w a b)
+  "a compare of A and B, one a constant away from the other: 0, 1, or 2 when it is no such, or not of the values whole"
+  (declare (type (unsigned-byte 32) op w a b))
+  (let ((ahi (rng hi a)) (bhi (rng hi b)) (d (- (rng off a) (rng off b))))
+    (declare (type (unsigned-byte 32) ahi bhi) (type (signed-byte 64) d))
+    (if (or (/= (rng base a) (rng base b)) (< op +o-eq+) (> op +o-les+)
+            (= (if (opt-rng-signed-p op) (opt-rng-nonneg ahi w) (opt-rng-fits ahi w)) 0)
+            (= (if (opt-rng-signed-p op) (opt-rng-nonneg bhi w) (opt-rng-fits bhi w)) 0))
+        2
+        (cond ((= op +o-eq+) (if (= d 0) 1 0))
+              ((= op +o-ne+) (if (= d 0) 0 1))
+              ((or (= op +o-ltu+) (= op +o-lts+)) (if (< d 0) 1 0))
+              (t (if (<= d 0) 1 0))))))
 
 (defun opt-rng-forget ()
   (dotimes (i (rng nr)) (opt-rng-new (rng regs i) 0 +rng-top+))
@@ -1873,23 +1907,17 @@
              (opt-rng-new d imm imm)
              (opt-rng-new d 0 +rng-top+))))
       ((and (= op +o-zext+) (= (opt-rng-fits (rng hi a) w) 1) (< w 3))
-       (let ((id (rng vn a)) (lo (rng lo a)) (hi (rng hi a)))
-         (declare (type (unsigned-byte 32) id lo hi))
-         (setf (rng vn d) id (rng lo d) lo (rng hi d) hi)))
+       (opt-rng-copy d a))
       ((or (and (= op +o-zext+) (= w 3)) (and (= op +o-addi+) (= b 0)))
-       (let ((id (rng vn a)) (lo (rng lo a)) (hi (rng hi a)))
-         (declare (type (unsigned-byte 32) id lo hi))
-         (setf (rng vn d) id (rng lo d) lo (rng hi d) hi)))
+       (opt-rng-copy d a))
       ((= op +o-zext+) (opt-rng-new d 0 (if (< w 2) (opt-wmask w) +rng-top+)))
       ((and (= op +o-sext+) (= (opt-rng-nonneg (rng hi a) w) 1))
-       (let ((id (rng vn a)) (lo (rng lo a)) (hi (rng hi a)))
-         (declare (type (unsigned-byte 32) id lo hi))
-         (setf (rng vn d) id (rng lo d) lo (rng hi d) hi)))
+       (opt-rng-copy d a))
       ((= op +o-addi+)
        (let ((imm (opt-s16 b)) (lo (rng lo a)) (hi (rng hi a)))
          (declare (type (signed-byte 64) imm) (type (unsigned-byte 32) lo hi))
          (if (and (< hi +rng-top+) (>= (+ lo imm) 0))
-             (progn (opt-rng-result (+ lo imm) (+ hi imm)) (opt-rng-new d (rng rlo) (rng rhi)))
+             (progn (opt-rng-result (+ lo imm) (+ hi imm)) (opt-rng-sum d a imm (rng rlo) (rng rhi)))
              (opt-rng-new d 0 +rng-top+))))
       ((= op +o-ld+) (opt-rng-new d 0 (if (< w 2) (opt-wmask w) +rng-top+)))
       ((opt-alu-dab-p op)
@@ -1900,7 +1928,13 @@
               (negated (and zero (= avn (rng cnot)))))
          (declare (type (unsigned-byte 32) alo ahi blo bhi avn bvn))
          (opt-rng-binary op w alo ahi blo bhi)
-         (opt-rng-new d (rng rlo) (rng rhi))
+         (let ((apart (opt-rng-apart op w a b)) (both (and (< ahi +rng-top+) (< bhi +rng-top+))) (m (opt-wmask w)))
+           (declare (type (unsigned-byte 32) apart) (type (unsigned-byte 64) m))
+           (cond ((< apart 2) (opt-rng-new d apart apart))
+                 ((and (= op +o-add+) both (= blo bhi) (<= (+ ahi bhi) m)) (opt-rng-sum d a blo (rng rlo) (rng rhi)))
+                 ((and (= op +o-add+) both (= alo ahi) (<= (+ ahi bhi) m)) (opt-rng-sum d b alo (rng rlo) (rng rhi)))
+                 ((and (= op +o-sub+) both (= blo bhi) (>= alo bhi) (<= ahi m)) (opt-rng-sum d a (- blo) (rng rlo) (rng rhi)))
+                 (t (opt-rng-new d (rng rlo) (rng rhi)))))
          (cond
            (same (if (= op +o-ne+) (setf (rng cvn) (rng vn d)) (setf (rng cnot) (rng vn d))))
            (negated (if (= op +o-ne+) (setf (rng cnot) (rng vn d)) (setf (rng cvn) (rng vn d))))
@@ -1974,7 +2008,7 @@
             (setf (rng ilo (+ base r)) lo (rng ihi (+ base r)) hi)
             (progn
               (when (< lo olo)
-                (setf (rng ilo (+ base r)) (if (= head 1) 0 lo) changed 1))
+                (setf (rng ilo (+ base r)) (if (= head 1) (min lo 1) lo) changed 1))
               (when (> hi ohi)
                 (setf (rng ihi (+ base r))
                       (if (= head 1) (min (opt-rng-ones hi) +rng-top+) hi)
@@ -2273,7 +2307,7 @@
             (setf (opt wflag k) (logior (opt wflag k) +of-dead+) (opt br-lab k) 0)
             (let ((op (ldb (byte 8 56) (lw w (+ fs k)))))
               (declare (type (unsigned-byte 32) op))
-              (when (or (= op +o-br+) (= op +o-jr+) (= op +o-halt+))
+              (when (or (= op +o-br+) (= op +o-jr+) (= op +o-halt+) (= op +o-tail+))
                 (setq unreach 1))))))
     (opt-pass-thread n)
     ;; 3b. Jump-to-jump threading, fallthrough br elimination, and branch-over-br inversion
@@ -5682,6 +5716,74 @@
                (when (= advanced 0) (setq k (+ k 1)))))
     n))
 
+;; A loop with its test at the top jumps back to it in every turn, and the test jumps out at the end: a while, and every
+;; loop of ctil's C, which writes them with goto. The jump back becomes the test itself, turned round: on to the
+;; body, and only at the end a jump to where the test at the top goes. The one at the top stays, for the first turn.
+;; opt-pass-loops makes this of a loop of one block; here the body may be anything.
+(defconstant +opt-test-cap+ 6 "the most words of a loop's test that are written again at its bottom")
+
+(defun opt-pass-loop-tests (n dbg0)
+  "each br back to a short test, as that test -> the new N"
+  (declare (type (unsigned-byte 32) n dbg0))
+  (when (or (= (opt-has-pinned-lab-p) 1) (/= (lw big (lw fi)) 0)) (return-from opt-pass-loop-tests n))
+  (opt-mark-targets n)
+  (let ((fs (opt fn-start)) (k 0))
+    (declare (type (unsigned-byte 32) fs k))
+    (loop while (< k n)
+          do (when (and (= (logand (opt wflag k) +of-dead+) 0) (= (ldb (byte 8 56) (lw w (+ fs k))) +o-br+) (/= (opt br-lab k) 0))
+               (let ((h (opt-thr-at (opt br-lab k) n)))
+                 (declare (type (unsigned-byte 32) h))
+                 (when (< h k)
+                   (let* ((m (opt-loop-test-at h n)) (nn (if (= m 0) n (opt-loop-test-put k h m n dbg0))))
+                     (declare (type (unsigned-byte 32) m nn))
+                     (when (/= nn n)
+                       (setq k (+ k (- nn n)) n nn))))))
+             (setq k (+ k 1))))
+  n)
+
+(defun opt-loop-test-at (h n)
+  "the live words of the test at word H, its bnz or bz with them; 0 when it is none, or too long"
+  (declare (type (unsigned-byte 32) h n))
+  (let ((fs (opt fn-start)) (m 0) (j h))
+    (declare (type (unsigned-byte 32) fs m j))
+    (loop while (and (< j n) (<= m +opt-test-cap+))
+          do (let ((op (ldb (byte 8 56) (lw w (+ fs j)))) (fl (opt wflag j)))
+               (declare (type (unsigned-byte 32) op fl))
+               (setq m (+ m 1))
+               (cond ((or (= op +o-bnz+) (= op +o-bz+))
+                      (return-from opt-loop-test-at
+                        (if (or (= (opt br-lab j) 0) (>= (opt-next-live (+ j 1) n) n)) 0 m)))
+                     ((or (/= (logand fl +of-save+) 0) (not (or (opt-pure-def-p op) (= op +o-ld+))))
+                      (return-from opt-loop-test-at 0)))
+               (setq j (opt-next-live (+ j 1) n))))
+    0))
+
+(defun opt-loop-test-put (k h m n dbg0)
+  "the br at word K as the M words of the test at H before it, the way that stays in the loop its branch's -> the new N"
+  (declare (type (unsigned-byte 32) k h m n dbg0))
+  (let ((fs (opt fn-start)) (at h) (j 0))
+    (declare (type (unsigned-byte 32) fs at j))
+    ;; the words first: room is made after K, so that what jumps to K comes to the test, and H and its words stay
+    (loop while (< j (- m 1)) do (setq at (opt-next-live (+ at 1) n) j (+ j 1)))
+    (let* ((v (lw w (+ fs at))) (op (ldb (byte 8 56) v)) (d (ldb (byte 16 32) v)) (on (opt-next-live (+ at 1) n))
+           (away (opt br-lab at)) (to (opt-thr-at away n)) (next (opt-thr-label on n)))
+      (declare (type (unsigned-byte 64) v) (type (unsigned-byte 32) op d on away to next))
+      ;; both ways inside the loop: no way out here, and which one goes on is not known
+      (when (or (= next 0) (and (> to h) (<= to k))) (return-from opt-loop-test-put n))
+      (let ((nn (opt-insert-gap (+ k 1) m n dbg0)))
+        (declare (type (unsigned-byte 32) nn))
+        (when (= nn n) (return-from opt-loop-test-put n))
+        (setq at h j 0)
+        (loop while (< j (- m 1))
+              do (setf (lw w (+ fs k j)) (lw w (+ fs at)) (opt wflag (+ k j)) (opt wflag at) (opt br-lab (+ k j)) 0
+                       (opt addr-id (+ k j)) (opt addr-id at))
+                 (setq at (opt-next-live (+ at 1) nn) j (+ j 1)))
+        (setf (lw w (+ fs k j)) (opt-pack (if (= op +o-bnz+) +o-bz+ +o-bnz+) 0 d 0 0) (opt br-lab (+ k j)) next
+              (opt wflag (+ k j)) 0 (opt addr-id (+ k j)) 0
+              (lw w (+ fs k j 1)) (opt-pack +o-br+ 0 0 0 0) (opt br-lab (+ k j 1)) away
+              (opt wflag (+ k j 1)) 0 (opt addr-id (+ k j 1)) 0)
+        nn))))
+
 (defun opt-pass-outer-licm (n dbg0)
   "Multi-block outer-loop LICM: hoist and deduplicate pure 64-bit constants (li+lih) and static
    addresses (li +of-addr+, li +of-addr+ + addi) out of outermost call-free natural loops. Returns new N."
@@ -6073,6 +6175,14 @@
         (opt-pass-forward n)
         (opt-pass-backward n)
         (opt-pass-cfg n)))
+    (let ((n4 (opt-pass-loop-tests n dbg0)))
+      (declare (type (unsigned-byte 32) n4))
+      (when (/= n4 n)
+        (setq n n4)
+        (opt-mark-targets n)
+        (opt-pass-forward n)
+        (opt-pass-backward n)
+        (opt-pass-cfg n)))
     (opt-pass-sink-const n dbg0)
     (when (= (opt-pass-2addr n 1) 1)
       (opt-mark-targets n)
@@ -6094,6 +6204,7 @@
       (opt-pass-backward n))
     (opt-pass-postinc n)
     (opt-pass-ld-sink n)
+    (setq n (opt-pass-tail n dbg0))
     (opt-pass-leaf n)
     ;; Compact live words in place
     (let ((new-n 0))
@@ -6137,7 +6248,7 @@
                      (rel (* 8 (- (lw lab bl) idx))))
                 (declare (type (unsigned-byte 32) idx op d) (type (unsigned-byte 64) v) (type (signed-byte 64) rel))
                 (setf (lw w idx)
-                      (if (or (= op +o-br+) (= op +o-call+))
+                      (if (or (= op +o-br+) (= op +o-call+) (= op +o-tail+))
                           (opt-pack-imm32 op 0 rel)
                           (opt-pack-imm32 op d rel)))))))
         (loop for j from dbg0 below (lw ndbg)

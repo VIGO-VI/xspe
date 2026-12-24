@@ -144,6 +144,11 @@
         (progn (remhash name *ref-host-files*) (setq *ref-host-dir-cache* nil) 0)
         host-file-enoent)))
 
+;; when the host file named by the LEN bytes at PATH was last changed, in seconds since 1970 -> it, or HOST-FILE-ENOENT
+;; when it is not there. The reference's files were all changed at one time
+(defhost host-file-time ((path u32) (len u32)) s64
+  (if (gethash (ref-host-string path len) *ref-host-files*) 1700000000 host-file-enoent))
+
 ;; make the host directory named by the LEN bytes at PATH (0 when made or already a directory, HOST-FILE-ENOENT
 ;; when it cannot be made or names an existing file)
 (defhost host-file-mkdir ((path u32) (len u32)) s32
@@ -326,6 +331,14 @@
 (defhost host-self-dir ((ea u32) (max u32)) s32
   (progn ea max -1))
 
+;; a folder of the user's by WHICH into the MAX guest bytes at EA, with / between its names and no NUL -> its length, or -1:
+;; this system has none. USER-HOME: their own. USER-SETTINGS: where xspe's menus keep their settings, made when it is not there:
+;; $XDG_CONFIG_HOME/xspe, else ~/.config/xspe, else on Windows %APPDATA%/xspe. The reference has none
+(defconstant user-home 0)
+(defconstant user-settings 1)
+(defhost host-user-dir ((which u32) (ea u32) (max u32)) s32
+  (progn which ea max -1))
+
 ;; 1 when the host path of LEN bytes at PATH is an existing executable regular file (POSIX: stat + S_ISREG +
 ;; 0111; Windows: an existing non-directory file), 0 otherwise
 (defhost host-file-exec-p ((path u32) (len u32)) u32
@@ -336,6 +349,22 @@
 ;; or waiting fails, -2 on Windows, -3 on MS-DOS
 (defhost host-exec-run ((ea u32) (len u32)) s32
   (progn ea len -1))
+
+;; children that run beside this program, CHILD-SLOTS at a time, each in a SLOT of its own. HOST-CHILD-START takes the
+;; command as HOST-EXEC-RUN does -> 0; -1 when it does not start, -2 when the slot has a child, -3 where a system has
+;; no children (MS-DOS, a console). What it prints, its errors too, comes in its order from HOST-CHILD-READ: at most
+;; MAX bytes at EA -> their number, 0 when there is nothing now, -1 when it will print no more. HOST-CHILD-END waits for
+;; its end and frees the slot -> its status as HOST-EXEC-RUN's, or -1 for a slot with none. HOST-CHILD-STOP asks it,
+;; and what it started, to end. The reference has none
+(defconstant child-slots 4)
+(defhost host-child-start ((slot u32) (ea u32) (len u32)) s32
+  (progn slot ea len -3))
+(defhost host-child-read ((slot u32) (ea u32) (max u32)) s32
+  (progn slot ea max -1))
+(defhost host-child-end ((slot u32)) s32
+  (progn slot -1))
+(defhost host-child-stop ((slot u32)) nil
+  (progn slot nil))
 
 ;; make the host file of LEN bytes at PATH executable (POSIX: 0777 & ~umask) -> 0, or -1 on error
 (defhost host-file-chmod-exec ((path u32) (len u32)) s32

@@ -24,32 +24,41 @@
 (defparameter *opt-hash* 0)
 (defparameter *opt-cpi* 1)
 (defparameter *opt-raster-check* 0)
+(declaim (type u32 *opt-keys* *opt-titles*))
+(defparameter *opt-keys* arg-none)
+(defparameter *opt-titles* arg-none)
 
 (define-machine-options "IMAGE: a DOL or GameCube/Wii disc image (.iso, .gcm, .rvz, .wia, .wbfs)"
   (:number "--frame-hash" *opt-hash* "N" "print a hash of the VI's picture every N frames (default 0: never)")
   (:number "--cpi" *opt-cpi* "N" "core cycles an instruction takes, 1 to 64 (default 1)" :range (1 64))
-  (:number "--raster-check" *opt-raster-check* "N" "every N-th EFB copy or CPU read of the EFB after a draw, the GPU's EFB against the reference rasterizer's (default 0: never)"))
+  (:number "--raster-check" *opt-raster-check* "N" "every N-th EFB copy or CPU read of the EFB after a draw, the GPU's EFB against the reference rasterizer's (default 0: never)")
+  (:path "--keys" *opt-keys* "FILE" "the Wii's common key, from your own console, for an encrypted disc: a line wii_common_key = 32 hex digits, or the key's 16 bytes alone (default: none, and such a disc is refused)")
+  (:path "--titles" *opt-titles* "DIR" "the Wii's titles, from your own console: a folder for each, DIR/TITLE/VERSION, with its tmd, its tik and its contents (.app)"))
 
-;; the machine's state, for save states: the Gekko, the devices, MEM1 and ARAM in guest memory
-(define-state :packages (:sys.gc) :except (*di-fh* *di-size* *di-buf* *di-hdr-buf*
-                                         *di-sec-buf* *di-sec-cache* +wii-common-key+
-                                         *wbfs-active* *wbfs-sec-shift* *wbfs-n-blocks*
-                                         *wbfs-file-size* *wbfs-wlba*
-                                         *rvz-work* *rvz-stride* *rvz-cache*))
+;; the machine's state, for save states: the Gekko, the devices, MEM1, ARAM and locked cache in guest memory; what is the
+;; run's own of them, state.lisp says. Version 1 puts ARAM at 02000000h and the locked cache at 03000000h; version 2 has the
+;; addresses of the disc's reader with the memory they are of, and where the stage ended.
+(define-state :packages (:sys.gc) :variables (*state-version*))
+(defconstant gc-state-version 2)
 
 (defun apply-options ()
   "the options that set the machine's globals (again after a state is loaded)"
-  (setq *fmt-verbose* (min *opt-log* 3) *hash-every* *opt-hash* *cpi* *opt-cpi*)
+  (setq *fmt-verbose* (min *opt-log* 3) *hash-every* *opt-hash* *cpi* *opt-cpi* *gc-deterministic* (if (= *opt-deterministic* 1) 1 0))
   (gc-gpu-set-raster-check *opt-raster-check*))
 
 (defun machine-options-check ()
   "the options that would be given for nothing -> 0, or -1 after saying which"
-  (if (and (/= *opt-raster-check* 0) (= *opt-no-gpu* 1))
-      (progn
-        (option-error
-          (host-write-string "--raster-check compares the EFB the GPU draws with the reference rasterizer's, and --no-gpu opens no GPU: nothing would be compared"))
-        -1)
-      0))
+  (cond ((and (/= *opt-raster-check* 0) (= *opt-no-gpu* 1))
+         (option-error
+           (host-write-string "--raster-check compares the EFB the GPU draws with the reference rasterizer's, and --no-gpu opens no GPU: nothing would be compared"))
+         -1)
+        ((and (/= *opt-titles* arg-none) (= +gc-wii+ 0))
+         (option-error (host-write-string "--titles is the Wii's: the GameCube has none"))
+         -1)
+        ((and (/= *opt-keys* arg-none) (= +gc-wii+ 0))
+         (option-error (host-write-string "--keys is the Wii's: no GameCube disc is encrypted"))
+         -1)
+        (t 0)))
 
 (defun virtual-usec ()
   "the machine's time in microseconds (+cpu-hz+ / 1000000 core cycles each)"
@@ -59,17 +68,27 @@
 
 (defun machine-size () (+ 640 (* 65536 480)))
 (define-machine-counters :frames *frames* :insns *insns* :clock (virtual-usec)
-                         :loaded ((apply-options) (rec-reset-if-any)))
+                         :loaded ((apply-options) (state-loaded) (rec-reset-if-any)))
 (defun machine-peek (address)
   (declare (type u32 address))
   (gc-read32 (logand address (if (= +gc-wii+ 1) #x3FFFFFFC #x01FFFFFC))))
 ;; GX's copies kept on the GPU: into memory before a state is saved, forgotten before one loads over it
-(defun machine-before-save () (gc-gpu-write-back-all))
-(defun machine-before-load () (gc-gpu-forget-all))
+(defun machine-before-save () (gc-gpu-write-back-all) (state-note) (setq *state-version* gc-state-version) nil)
+(defun machine-before-load () (gc-gpu-forget-all) (setq *state-version* 0) nil)
+(defun machine-state-check (r)
+  (declare (type (signed-byte 32) r))
+  (state-version-check r gc-state-version))
 
 (defun machine-boot ()
   (apply-options)
   (gc-reset)
+  (when (= +gc-wii+ 1)
+    (let ((path (stage-path-arg *opt-keys*)))
+      (declare (type u32 path))
+      (wii-keys-load path *path-arg-len*))
+    (let* ((titles (stage-path-arg *opt-titles*)) (titles-n *path-arg-len*))
+      (declare (type u32 titles titles-n))
+      (when (/= (wii-files-load titles titles-n) 0) (return-from machine-boot fmt-e-io))))
   (let ((r (dol-load *opt-image*)))
     (when (= r 0) (dol-boot))
     r))

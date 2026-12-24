@@ -299,6 +299,82 @@
                                                   (t +grv-none+)))))
                (t +grv-none+))))))
 
+(defmacro define-grv-region (region node &optional why)
+  "REGION: region R's live nodes in order, each written by NODE, stopped when WHY (if any) is not 0"
+  `(defun ,region (r)
+     "region R's live nodes in order (an inner node a fusion absorbed not written)"
+     (declare (type u32 r))
+     (let ((x (aref *grv-rg-first* r)) (end (if (= r 0) *grv-n* (aref *grv-rg-end* r))))
+       (declare (type u32 x end))
+       (loop
+         (when ,(if why `(or (>= x end) (/= ,why 0)) '(>= x end)) (return))
+         (when (and (= (aref *grv-region* x) r) (grv-live-p x) (= (aref *grv-p-absorbed* x) 0))
+           (,node x))
+         (setq x (+ x 1))))
+     nil))
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defparameter *grv-stage-kinds*
+    '("gamma" "theta" "out" "arg" "param" "group-id" "local-id" "barrier" "atomic-add" "atomic-and" "atomic-or"
+      "image-load" "image-store" "input" "output" "cbank" "kill" "sample" "ddx" "ddy")
+    "the kinds of a region, a dispatch or a graphics stage: a back end of plain blocks refuses them")
+
+  (defun grv-kind-makes-nan-p (name)
+    "does kind NAME's meaning make an f32 NaN of its own (its outer IEEE primitive's)?"
+    (let ((body (grv-kind-prop name :body)))
+      (and (consp body) (eq (second body) :f32)
+           (member (car body) '(fadd fsub fmul ffma fdiv fsqrt fminnum fmaxnum fexp2 flog2 fsin fcos fround-int fpow))))))
+
+(defmacro grv-stage-kind-p (k) `(or ,@(mapcar (lambda (n) `(= ,k ,(grv-kind-number n))) *grv-stage-kinds*)))
+
+(defmacro define-grv-expand-table (prefix backend)
+  "Declare +<PREFIX>-EXPAND-SLOT+ and *<PREFIX>-EXPANDED* for BACKEND."
+  (let* ((pkg (symbol-package prefix))
+         (slot-sym (intern (format nil "+~A-EXPAND-SLOT+" prefix) pkg))
+         (exp-sym (intern (format nil "*~A-EXPANDED*" prefix) pkg)))
+    `(progn
+       (defconstant ,slot-sym (grv-reserve-expand-slot ,backend))
+       (declaim (type (simple-array (unsigned-byte 8) (256)) ,exp-sym))
+       (defvar ,exp-sym (make-array 256 :element-type '(unsigned-byte 8) :initial-element 0)))))
+
+(defmacro define-grv-plans (prefix backend kinds fusions expand
+                            &key kind-fn emit-fn (fuse-fn :default)
+                                 emit-name (default 0) (return-one t)
+                                 extra-clauses (populate t)
+                                 extra-var leaf-fn leaf-key)
+  "Define <PREFIX>-EMIT-KIND (or EMIT-NAME), optionally populate *<PREFIX>-EXPANDED* and backend cost
+   tables, and optionally emit <PREFIX>-FUSE-* switches from proved KINDS, FUSIONS, and EXPAND."
+  (let* ((pkg (symbol-package prefix))
+         (exp-sym (intern (format nil "*~A-EXPANDED*" prefix) pkg))
+         (fn-sym (or emit-name (intern (format nil "~A-EMIT-KIND" prefix) pkg)))
+         (x-sym (intern "X" pkg))
+         (k-sym (gensym "K"))
+         (eff-fuse (if (eq fuse-fn :default) emit-fn fuse-fn)))
+    `(progn
+       ,@(when populate
+           `((grv-populate-backend-tables ,exp-sym ,backend ,kinds ,expand
+                                          ,@(when extra-var `(:extra-var ,extra-var))
+                                          ,@(when leaf-fn `(:leaf-fn ,leaf-fn))
+                                          ,@(when leaf-key `(:leaf-key ,leaf-key)))))
+       (defun ,fn-sym (,x-sym)
+         "node X by its proved plan -> 1 (or value), or DEFAULT when unmapped"
+         (declare (type u32 ,x-sym))
+         (let ((,k-sym (aref *grv-kind* ,x-sym)))
+           (declare (type u32 ,k-sym))
+           (cond ,@(loop for (name cost plan) in kinds
+                         when plan
+                           collect (let ((body (if kind-fn
+                                                   (funcall kind-fn name plan)
+                                                   (funcall emit-fn plan x-sym
+                                                            (lambda (n) `(grv-arg-of ,x-sym ,n))))))
+                                     (if return-one
+                                         `((= ,k-sym ,(grv-kind-number name)) ,body 1)
+                                         `((= ,k-sym ,(grv-kind-number name)) ,body))))
+                 ,@extra-clauses
+                 (t ,default))))
+       ,@(when eff-fuse
+           `((define-grv-fuse-switches ,prefix ,fusions ,eff-fuse))))))
+
 (defmacro grv-p-fuse (match-fn inner-fn)
   "match back-end fusions across live nodes in reverse topological order; absorb single-use
    same-region inner nodes while skipping nodes already absorbed into an outer fusion"
@@ -503,14 +579,13 @@
         ((>= n 64) #xFFFFFFFFFFFFFFFF)
         (t (ash #xFFFFFFFFFFFFFFFF (- n 64)))))
 
-(defun grv-p-bset (x umin umax k0 k1)
-  "tighten and store [UMIN, UMAX], known-zero/one masks (K0, K1), and implied signed [SMIN, SMAX]"
+(defun grv-p-bset-narrower (x umin umax k0 k1)
+  "GRV-P-BSET within the bounds that X has already. X may be of the snapshot: *GRV-TYPE* tells nothing of it, the graph
+   that the pass builds has another node at that number"
   (declare (type u32 x umin umax k0 k1))
   (let ((lo umin) (hi umax) (z k0) (o k1) (slo -2147483648) (shi 2147483647))
     (declare (type u32 lo hi z o) (type s32 slo shi))
     (when (> lo hi) (setq lo 0 hi #xFFFFFFFF))
-    (when (= (aref *grv-type* x) +grv-bool+)
-      (setq z (logior z #xFFFFFFFE) hi (min hi 1)))
     (let ((top (if (= hi 0) 0 (integer-length hi))))
       (declare (type u32 top))
       (when (< top 32)
@@ -551,6 +626,16 @@
           (aref *grv-p-smin* x) slo (aref *grv-p-smax* x) shi))
   nil)
 
+(defun grv-p-bset (x umin umax k0 k1)
+  "tighten and store [UMIN, UMAX], known-zero/one masks (K0, K1), and implied signed [SMIN, SMAX] of node X of the graph"
+  (declare (type u32 x umin umax k0 k1))
+  (if (= (aref *grv-type* x) +grv-bool+)
+      (if (> umin umax)
+          (grv-p-bset-narrower x 0 1 (logior k0 #xFFFFFFFE) k1)
+          (grv-p-bset-narrower x umin (min umax 1) (logior k0 #xFFFFFFFE) k1))
+      (grv-p-bset-narrower x umin umax k0 k1))
+  nil)
+
 (defun grv-p-sset (x smin smax)
   "Tighten signed [SMIN, SMAX] for 32-bit/bool node X and reflect non-wrapping intervals to unsigned bounds."
   (declare (type u32 x) (type s32 smin smax))
@@ -559,15 +644,15 @@
     (declare (type s32 lo hi))
     (when (<= lo hi)
       (cond ((>= lo 0)
-             (grv-p-bset x (max (aref *grv-p-umin* x) (the u32 lo))
-                           (min (aref *grv-p-umax* x) (the u32 hi))
-                           (aref *grv-p-k0* x) (aref *grv-p-k1* x)))
+             (grv-p-bset-narrower x (max (aref *grv-p-umin* x) (the u32 lo))
+                                    (min (aref *grv-p-umax* x) (the u32 hi))
+                                    (aref *grv-p-k0* x) (aref *grv-p-k1* x)))
             ((< hi 0)
              (let ((ulo (wrap 32 lo)) (uhi (wrap 32 hi)))
                (declare (type u32 ulo uhi))
-               (grv-p-bset x (max (aref *grv-p-umin* x) ulo)
-                             (min (aref *grv-p-umax* x) uhi)
-                             (aref *grv-p-k0* x) (aref *grv-p-k1* x)))))
+               (grv-p-bset-narrower x (max (aref *grv-p-umin* x) ulo)
+                                      (min (aref *grv-p-umax* x) uhi)
+                                      (aref *grv-p-k0* x) (aref *grv-p-k1* x)))))
       (setf (aref *grv-p-smin* x) (max (aref *grv-p-smin* x) lo)
             (aref *grv-p-smax* x) (min (aref *grv-p-smax* x) hi))))
   nil)
@@ -1398,7 +1483,7 @@
     (when (and (= lo old-lo) (= hi old-hi) (= z old-k0) (= o old-k1))
       (return-from grv-p-ref-tighten 0))
     (when (= (grv-p-ref-save x) 0) (return-from grv-p-ref-tighten 0))
-    (grv-p-bset x lo hi z o)
+    (grv-p-bset-narrower x lo hi z o)
     (grv-p-sset x old-slo old-shi)
     1))
 
@@ -4514,7 +4599,8 @@
                      (grv-stage cnt (aref *grv-p-map* op))
                      (setq cnt (+ cnt 1)))))
                (grv-p-set-map x (grv-join cnt) old-r)))
-            ((or (= k (grv-kind "image-store")) (= k (grv-kind "image-store4")) (= k (grv-kind "sample")) (= k (grv-kind "barrier"))
+            ((or (> (aref *grv-p-s-nargs* x) 3)
+                 (= k (grv-kind "image-store")) (= k (grv-kind "image-store4")) (= k (grv-kind "sample")) (= k (grv-kind "barrier"))
                  (= k (grv-kind "atomic-add")) (= k (grv-kind "atomic-and")) (= k (grv-kind "atomic-or")))
              (let ((na (aref *grv-p-s-nargs* x)))
                (declare (type u32 na))
@@ -4640,7 +4726,8 @@
                      (grv-stage cnt (aref *grv-p-map* op))
                      (setq cnt (+ cnt 1)))))
                (setf (aref *grv-p-map* x) (grv-join cnt))))
-            ((or (= k (grv-kind "image-store")) (= k (grv-kind "image-store4")) (= k (grv-kind "sample")) (= k (grv-kind "barrier"))
+            ((or (> (aref *grv-p-s-nargs* x) 3)
+                 (= k (grv-kind "image-store")) (= k (grv-kind "image-store4")) (= k (grv-kind "sample")) (= k (grv-kind "barrier"))
                  (= k (grv-kind "atomic-add")) (= k (grv-kind "atomic-and")) (= k (grv-kind "atomic-or")))
              (let ((na (aref *grv-p-s-nargs* x)))
                (declare (type u32 na))
@@ -4761,10 +4848,11 @@
                 *grv-p-umin64* *grv-p-umax64* *grv-p-k0-64* *grv-p-k1-64* *grv-p-smin* *grv-p-smax* grv-p-s32
                 grv-p-smin grv-p-smax grv-p-atomic-kind-p grv-p-out-type grv-p-out grv-p-own-out-p grv-p-theta-out
                 grv-p-alias grv-p-compress-aliases grv-p-outs grv-p-count-uses grv-p-fuse-pattern-tests
-                define-grv-fuse-switches grv-p-fuse grv-p-uses-of grv-p-liveness-reset grv-p-def-pos grv-p-use-pos
+                define-grv-fuse-switches define-grv-expand-table define-grv-plans define-grv-region
+                *grv-stage-kinds* grv-stage-kind-p grv-kind-makes-nan-p grv-p-fuse grv-p-uses-of grv-p-liveness-reset grv-p-def-pos grv-p-use-pos
                 grv-p-theta-extend grv-p-gamma-states-same-p grv-p-gamma-sel-p grv-p-theta-carry-p
                 grv-p-theta-move-kind grv-p-theta-pred-clobbered-p grv-p-theta-max-carry grv-p-ctz32 grv-p-ctz64
-                grv-p-lo-mask grv-p-lo-mask64 grv-p-bset grv-p-sset grv-p-bset64 grv-p-bcopy64 grv-p-bjoin64
+                grv-p-lo-mask grv-p-lo-mask64 grv-p-bset-narrower grv-p-bset grv-p-sset grv-p-bset64 grv-p-bcopy64 grv-p-bjoin64
                 grv-p-bcopy grv-p-bjoin grv-p-btop grv-p-asr32 grv-p-trunc-div32 grv-p-bounds-node *grv-p-ref-node*
                 *grv-p-ref-umin* *grv-p-ref-umax* *grv-p-ref-k0* *grv-p-ref-k1* *grv-p-ref-smin* *grv-p-ref-smax*
                 *grv-p-ref-umin64* *grv-p-ref-umax64* *grv-p-ref-k0-64* *grv-p-ref-k1-64* *grv-p-cand-lo*

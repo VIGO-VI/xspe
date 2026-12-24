@@ -7,7 +7,9 @@
 
 Guests: `x86` (the APU's eight Jaguar cores: x86-64, src/isa/x86 in its
 guest role), `gcn` (the GPU's shaders, src/isa/gcn) and `pm4` (the GPU's
-command processor, src/isa/pm4). The binary interprets them (`XSPE_MACHINE_INTERP`): there is
+command processor, src/isa/pm4). Its GPU runs on Vulkan and on Metal 4
+(`XSPE_GPU=vk`, `mtl`): one submission path, `src/core/gfx/datadraw.lisp`.
+The binary interprets the CPU's programs (`XSPE_MACHINE_INTERP`): there is
 no x86 -> x86 pair yet, and guest code is never run natively.
 
 | File | What |

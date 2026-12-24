@@ -47,11 +47,6 @@ static void win_pixel_size(uint32_t *width, uint32_t *height)
 #define MTLP_IN_FLIGHT 3u
 #define MTLP_MAX_IMAGES 2048u
 #define MTLP_MAX_IMPORTS 64u
-/* the compute rasteriser's threadgroup: 8 x 8 lanes, one slice */
-#define MTLP_RASTER_TG_W 8u
-#define MTLP_RASTER_TG_H 8u
-#define MTLP_RASTER_TG_D 1u
-#define MTLP_RASTER_TG_THREADS (MTLP_RASTER_TG_W * MTLP_RASTER_TG_H * MTLP_RASTER_TG_D)
 #define MTLP_UPLOAD_DEFAULT (16u * 1024u * 1024u)
 #define MTLP_UPLOAD_MIN (1u * 1024u * 1024u)
 
@@ -110,6 +105,7 @@ static struct {
 	uint32_t read_h;
 	int read_is_bgra;
 	struct mtlp_target img[MTLP_MAX_IMAGES];
+	uint32_t img_gen[MTLP_MAX_IMAGES]; /* how often each image number was given to a new texture */
 	uint32_t nimg;
 	CAMetalLayer *metal_layer;
 	uint32_t layer_w;
@@ -123,19 +119,6 @@ static struct {
 	uint32_t rect_w;
 	uint32_t rect_h;
 } P;
-
-static int is_depth_or_stencil_format(MTLPixelFormat fmt)
-{
-	switch (fmt) {
-	case MTLPixelFormatDepth16Unorm:
-	case MTLPixelFormatDepth32Float:
-	case MTLPixelFormatStencil8:
-	case MTLPixelFormatDepth32Float_Stencil8:
-		return 1;
-	default:
-		return 0;
-	}
-}
 
 static int is_bgra_format(MTLPixelFormat fmt)
 {
@@ -562,8 +545,12 @@ static uint32_t alloc_image_slot(void)
 	return P.nimg++;
 }
 
-static uint32_t make_texture_2d(uint32_t width, uint32_t height, uint32_t depth, uint32_t layers, uint32_t levels,
-	uint32_t format, MTLStorageMode storage, MTLTextureUsage usage, int memoryless)
+/* a texture's kind: 0 by its depth and layers, MTLP_CUBE (LAYERS faces, six to a cube), MTLP_VOLUME (3D, of any depth) */
+#define MTLP_CUBE 1
+#define MTLP_VOLUME 2
+
+static uint32_t make_texture(uint32_t width, uint32_t height, uint32_t depth, uint32_t layers, uint32_t levels,
+	uint32_t format, MTLStorageMode storage, MTLTextureUsage usage, int memoryless, int kind)
 {
 	if (!P.open || !P.dev || width == 0 || height == 0)
 		return 0;
@@ -579,7 +566,10 @@ static uint32_t make_texture_2d(uint32_t width, uint32_t height, uint32_t depth,
 	td.depth = depth ? depth : 1;
 	td.mipmapLevelCount = levels ? levels : 1;
 	td.arrayLength = layers ? layers : 1;
-	if (depth > 1)
+	if (kind == MTLP_CUBE) {
+		td.arrayLength = layers > 6 ? layers / 6 : 1;
+		td.textureType = layers > 6 ? MTLTextureTypeCubeArray : MTLTextureTypeCube;
+	} else if (depth > 1 || kind == MTLP_VOLUME)
 		td.textureType = MTLTextureType3D;
 	else if (layers > 1)
 		td.textureType = MTLTextureType2DArray;
@@ -600,6 +590,7 @@ static uint32_t make_texture_2d(uint32_t width, uint32_t height, uint32_t depth,
 	P.img[idx].levels = levels ? levels : 1;
 	P.img[idx].fmt = pf;
 	P.img[idx].memoryless = memoryless;
+	P.img_gen[idx]++;
 	if (!memoryless)
 		residency_add(tex);
 	return idx + 1;
@@ -608,18 +599,19 @@ static uint32_t make_texture_2d(uint32_t width, uint32_t height, uint32_t depth,
 uint32_t CTIL_N(host_mtlp_image)(uint32_t width, uint32_t height, uint32_t format)
 {
 	MTLPixelFormat pf = (MTLPixelFormat)format;
-	MTLTextureUsage usage = is_depth_or_stencil_format(pf)
-					? MTLTextureUsageRenderTarget
-					: (MTLTextureUsageRenderTarget | MTLTextureUsageShaderRead);
+	MTLTextureUsage usage = MTLTextureUsageRenderTarget | MTLTextureUsageShaderRead;
+	/* a guest reads a 32-bit target's words as another 32-bit format (PRESENT-MTL-RTT-VIEW-FORMAT); the use costs
+	   the target its lossless compression, so only these two formats have it */
+	if (pf == MTLPixelFormatBGRA8Unorm || pf == MTLPixelFormatR32Float)
+		usage |= MTLTextureUsagePixelFormatView;
 	/* MTLStorageModePrivate enables TBDR lossless compression [MTLTBDR]. */
-	return make_texture_2d(width, height, 1, 1, 1, format, MTLStorageModePrivate, usage, 0);
+	return make_texture(width, height, 1, 1, 1, format, MTLStorageModePrivate, usage, 0, 0);
 }
 
 uint32_t CTIL_N(host_mtlp_image_memoryless)(uint32_t width, uint32_t height, uint32_t format)
 {
 	/* MTLStorageModeMemoryless keeps transient depth/MSAA targets in tile memory only [MTLTBDR]. */
-	return make_texture_2d(width, height, 1, 1, 1, format, MTLStorageModeMemoryless, MTLTextureUsageRenderTarget,
-			       1);
+	return make_texture(width, height, 1, 1, 1, format, MTLStorageModeMemoryless, MTLTextureUsageRenderTarget, 1, 0);
 }
 
 uint32_t CTIL_N(host_mtlp_texture)(uint32_t width, uint32_t height, uint32_t depth, uint32_t layers, uint32_t levels,
@@ -630,7 +622,29 @@ uint32_t CTIL_N(host_mtlp_texture)(uint32_t width, uint32_t height, uint32_t dep
 		usage |= MTLTextureUsageRenderTarget;
 	if (flags & 2u)
 		usage |= MTLTextureUsageShaderWrite;
-	return make_texture_2d(width, height, depth, layers, levels, format, MTLStorageModePrivate, usage, 0);
+	if (flags & 16u)
+		usage |= MTLTextureUsagePixelFormatView;
+	return make_texture(width, height, depth, layers, levels, format, MTLStorageModePrivate, usage, 0,
+			    flags & 4u ? MTLP_CUBE : flags & 8u ? MTLP_VOLUME : 0);
+}
+
+/* how often IMAGE's number was given to a new texture: with the number, a key no freed texture's view keeps */
+uint32_t CTIL_N(host_mtlp_image_gen)(uint32_t image)
+{
+	return image == 0 || image > P.nimg ? 0 : P.img_gen[image - 1];
+}
+
+/* the MTLPixelFormat of IMAGE, 0 for none */
+uint32_t CTIL_N(host_mtlp_image_format)(uint32_t image)
+{
+	return image == 0 || image > P.nimg || !P.img[image - 1].tex ? 0 : (uint32_t)P.img[image - 1].fmt;
+}
+
+/* 1 when a dispatch may store to IMAGE (MTLTextureUsageShaderWrite) */
+uint32_t CTIL_N(host_mtlp_image_writable)(uint32_t image)
+{
+	return image == 0 || image > P.nimg || !P.img[image - 1].tex ? 0 :
+	       (P.img[image - 1].tex.usage & MTLTextureUsageShaderWrite) != 0;
 }
 
 uint64_t CTIL_N(host_mtlp_image_handle)(uint32_t image)
@@ -689,6 +703,42 @@ void CTIL_N(host_mtlp_texture_copy)(uint32_t image, uint32_t level, uint32_t lay
 	[comp endEncoding];
 	/* the fragment stage samples what this copy wrote: order it after the blit */
 	pass_barrier_cb(cb);
+}
+
+/* record a copy of WIDTH x HEIGHT texels of level 0, layer 0 of SRC into LEVEL, LAYER of DST, of one format: ordered
+   after what drew SRC and before what samples DST -> 1, or 0 when it was not recorded */
+uint32_t CTIL_N(host_mtlp_image_copy)(uint32_t src, uint32_t dst, uint32_t level, uint32_t layer, uint32_t width,
+	uint32_t height)
+{
+	struct mtlp_target *s, *d;
+	if (!P.open || src == 0 || dst == 0 || src > P.nimg || dst > P.nimg)
+		return 0;
+	s = &P.img[src - 1];
+	d = &P.img[dst - 1];
+	if (!s->tex || !d->tex || s->fmt != d->fmt || width == 0 || height == 0 || width > s->w || height > s->h ||
+	    level >= d->levels || layer >= d->layers || width > (d->w >> level ? d->w >> level : 1) ||
+	    height > (d->h >> level ? d->h >> level : 1))
+		return 0;
+	if (!P.frame_recording)
+		CTIL_N(host_mtlp_frame_begin)();
+	id<MTL4CommandBuffer> cb = P.cb[P.slot];
+	id<MTL4ComputeCommandEncoder> comp = [cb computeCommandEncoder];
+	[comp barrierAfterQueueStages:(MTLStageVertex | MTLStageFragment | MTLStageTile | MTLStageDispatch |
+				       MTLStageBlit)
+			 beforeStages:MTLStageBlit
+		    visibilityOptions:MTL4VisibilityOptionDevice];
+	[comp copyFromTexture:s->tex
+		  sourceSlice:0
+		  sourceLevel:0
+		 sourceOrigin:MTLOriginMake(0, 0, 0)
+		   sourceSize:MTLSizeMake(width, height, 1)
+		    toTexture:d->tex
+	     destinationSlice:(NSUInteger)layer
+	     destinationLevel:(NSUInteger)level
+	    destinationOrigin:MTLOriginMake(0, 0, 0)];
+	[comp endEncoding];
+	pass_barrier_cb(cb);
+	return 1;
 }
 
 uint64_t CTIL_N(host_mtlp_upload_buffer)(uint32_t k)
@@ -795,11 +845,12 @@ void CTIL_N(host_mtlp_put_constants)(uint32_t offset, const uint32_t *words, uin
 
 uint64_t CTIL_N(host_mtlp_library_function)(uint64_t lib, const char *name)
 {
+	char nbuf[256];
 	id<MTLLibrary> l = (id<MTLLibrary>)(uintptr_t)lib;
 	if (!l || !name)
 		return 0;
 	NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
-	NSString *fn_name = [NSString stringWithUTF8String:name];
+	NSString *fn_name = [NSString stringWithUTF8String:ctil_kit_name(name, nbuf, sizeof nbuf)];
 	id<MTLFunction> fn = fn_name ? [l newFunctionWithName:fn_name] : nil;
 	[pool drain];
 	return (uint64_t)(uintptr_t)fn;
@@ -835,7 +886,8 @@ void CTIL_N(host_mtlp_pass_barrier)(void)
 	pass_barrier_cb(P.cb[P.slot]);
 }
 
-int32_t CTIL_N(host_mtlp_frame_end)(uint32_t image)
+/* submit the open frame; with SHOW, IMAGE (0: black) goes to the window's next drawable, or to the read buffer */
+static int32_t frame_submit(uint32_t image, int show)
 {
 	if (!P.open)
 		return -1;
@@ -848,7 +900,7 @@ int32_t CTIL_N(host_mtlp_frame_end)(uint32_t image)
 	id<CAMetalDrawable> drawable = nil;
 
 	NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
-	if (P.window && P.metal_layer) {
+	if (show && P.window && P.metal_layer) {
 #ifdef PRESENT_WINDOW
 		uint32_t pw = P.layer_w;
 		uint32_t ph = P.layer_h;
@@ -944,6 +996,11 @@ int32_t CTIL_N(host_mtlp_frame_end)(uint32_t image)
 	return 0;
 }
 
+int32_t CTIL_N(host_mtlp_frame_end)(uint32_t image)
+{
+	return frame_submit(image, 1);
+}
+
 void CTIL_N(host_mtlp_wait)(void)
 {
 	if (!P.open || !P.shared_event || P.next_fence_val == 0)
@@ -954,7 +1011,7 @@ void CTIL_N(host_mtlp_wait)(void)
 void CTIL_N(host_mtlp_flush)(void)
 {
 	if (P.open && P.frame_recording)
-		CTIL_N(host_mtlp_frame_end)(0);
+		frame_submit(0, 0);
 	CTIL_N(host_mtlp_wait)();
 }
 
@@ -984,7 +1041,7 @@ int32_t CTIL_N(host_mtlp_read_image)(uint32_t image, uint32_t width, uint32_t he
        destinationBytesPerRow:(NSUInteger)width * texel_bytes
      destinationBytesPerImage:(NSUInteger)bytes];
 	[comp endEncoding];
-	return CTIL_N(host_mtlp_frame_end)(0);
+	return frame_submit(0, 0);
 }
 
 uint32_t CTIL_N(host_mtlp_pixel)(uint32_t x, uint32_t y)
@@ -999,12 +1056,13 @@ uint32_t CTIL_N(host_mtlp_pixel)(uint32_t x, uint32_t y)
 
 int32_t CTIL_N(host_mtlp_dump)(const char *path)
 {
+	char pbuf[1024];
 	FILE *f;
 	uint8_t *row;
 	uint32_t x, y;
 	if (!P.read_ptr || P.read_w == 0 || P.read_h == 0)
 		return -1;
-	f = fopen(path, "wb");
+	f = fopen(ctil_kit_name(path, pbuf, sizeof pbuf), "wb");
 	if (!f)
 		return -1;
 	row = (uint8_t *)malloc((size_t)P.read_w * 3u);
@@ -1036,8 +1094,9 @@ int32_t CTIL_N(host_mtlp_dump)(const char *path)
 
 void CTIL_N(host_mtlp_say)(const char *s)
 {
+	char sbuf[1024];
 	if (s)
-		fprintf(stderr, "%s\n", s);
+		fprintf(stderr, "%s\n", ctil_kit_str(s, sbuf, sizeof sbuf));
 }
 
 void CTIL_N(host_mtlp_release)(uint64_t handle)
@@ -1054,15 +1113,18 @@ uint32_t CTIL_N(host_mtlp_host_mem_import_align)(void)
 	return pg > 0 ? (uint32_t)pg : 0u;
 }
 
-/* ---- the compute rasteriser: pipeline, argument table, dispatch and readback ------------------- */
+/* ---- compute: pipeline, argument table, dispatch and readback ------------------- */
 
 static id<MTL4ComputeCommandEncoder> g_raster_comp = nil;
 
-uint64_t CTIL_N(host_mtlp_compute_pipeline)(uint64_t library, const char *name)
+/* LIBRARY's function NAME, dispatched in threadgroups of THREADS */
+uint64_t CTIL_N(host_mtlp_compute_pipeline)(uint64_t library, const char *name, uint32_t threads)
 {
+	char nbuf[256];
 	id<MTLLibrary> lib = (id<MTLLibrary>)(uintptr_t)library;
 	if (!P.open || !P.dev || !lib || !name)
 		return 0;
+	name = ctil_kit_name(name, nbuf, sizeof nbuf);
 	NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
 	NSError *err = nil;
 	/* the encoder is Metal 4's, so the pipeline must be too: a Metal 3 pipeline state passed to
@@ -1083,8 +1145,9 @@ uint64_t CTIL_N(host_mtlp_compute_pipeline)(uint64_t library, const char *name)
 			fd.library = lib;
 			fd.name = [NSString stringWithUTF8String:name];
 			pd.computeFunctionDescriptor = fd;
-			pd.maxTotalThreadsPerThreadgroup = MTLP_RASTER_TG_THREADS;
-			pd.threadGroupSizeIsMultipleOfThreadExecutionWidth = YES;
+			pd.maxTotalThreadsPerThreadgroup = threads;
+			/* the widest SIMD group has 64 threads */
+			pd.threadGroupSizeIsMultipleOfThreadExecutionWidth = threads % 64u == 0;
 			ps = [P.comp newComputePipelineStateWithDescriptor:pd compilerTaskOptions:nil error:&err];
 		}
 		if (fd) [fd release];
@@ -1155,12 +1218,13 @@ void CTIL_N(host_mtlp_compute_address)(uint64_t table, uint32_t slot, uint64_t a
 	[t setAddress:(uint64_t)address atIndex:(NSUInteger)slot];
 }
 
-void CTIL_N(host_mtlp_compute_dispatch)(uint32_t gx, uint32_t gy, uint32_t gz)
+void CTIL_N(host_mtlp_compute_dispatch)(uint32_t gx, uint32_t gy, uint32_t gz, uint32_t tx, uint32_t ty,
+	uint32_t tz)
 {
 	if (!g_raster_comp)
 		return;
 	[g_raster_comp dispatchThreadgroups:MTLSizeMake((NSUInteger)gx, (NSUInteger)gy, (NSUInteger)gz)
-	       threadsPerThreadgroup:MTLSizeMake(MTLP_RASTER_TG_W, MTLP_RASTER_TG_H, MTLP_RASTER_TG_D)];
+	       threadsPerThreadgroup:MTLSizeMake((NSUInteger)tx, (NSUInteger)ty, (NSUInteger)tz)];
 }
 
 void CTIL_N(host_mtlp_compute_end)(void)
@@ -1197,7 +1261,7 @@ int32_t CTIL_N(host_mtlp_read_texture)(uint32_t image, uint32_t x, uint32_t y, u
        destinationBytesPerRow:(NSUInteger)w * texel_bytes
      destinationBytesPerImage:(NSUInteger)w * (NSUInteger)h * texel_bytes];
 	[comp endEncoding];
-	return CTIL_N(host_mtlp_frame_end)(0);
+	return frame_submit(0, 0);
 }
 
 void CTIL_N(host_mtlp_upload_texture)(uint32_t image, uint32_t x, uint32_t y, uint32_t w, uint32_t h,

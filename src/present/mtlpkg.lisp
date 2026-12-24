@@ -52,6 +52,34 @@
     #:texcache-dirty-lo #:texcache-dirty-hi #:texcache-clear-dirty #:texcache-mark-dirty
     #:texcache-mark-dirty-range #:texcache-dirty-row-band
     #:tcx-bumped #:tcx-skipped
+    ;; the shared draw replay, where the machine's pair loads it (core/gfx/pairtab.lisp, replay.lisp; mtlgfx.lisp)
+    #:present-writeback-sync-p #:present-writeback-slot #:present-writeback-display #:present-reset-vertex-input
+    #:present-prepare-pipeline-gfx #:present-ubo-alloc #:present-color-target-at #:pair-upload-vertex-stream
+    #:pc-tex-uploads #:pc-tex-full #:pc-tex-rtt #:pc-main-addrs #:pc-main-count #:stage-cache #:sc-handle #:sc-aux
+    #:stage-cache-find #:pr-target-pitch #:pr-target-new #:present-target-drawn #:present-replay-pc
+    #:present-replay-stage-cache #:present-replay-stage-inputs #:present-replay-stage-samplers
+    #:present-replay-stage-aux #:present-replay-made #:present-replay-failed #:present-replay-untranslated
+    #:present-replay-no-format #:present-replay-tex-decoded #:present-replay-add-untranslated
+    #:present-replay-inc-failed #:present-replay-vp-up #:present-replay-vp-off #:present-replay-fp-up
+    #:present-replay-fp-off #:present-replay-set-vp-cache #:present-replay-set-fp-cache
+    #:present-replay-set-vb-count #:present-replay-tex-image #:present-replay-srgb-by-view
+    #:present-replay-depth-target-at-p #:present-replay-shade-debug #:present-replay-stage-cache-load
+    #:present-replay-compile-stage-cache #:present-replay-put-constants #:present-replay-put32
+    #:present-replay-viewport-params #:present-replay-bind-programs #:present-replay-upload-gfx-texture
+    #:present-replay-ensure-gfx-texture #:present-replay-prepare-gfx-unit #:present-replay-texture-faces
+    #:present-replay-texture-shadow-p #:present-replay-host-block-bytes #:present-replay-convert-be
+    #:present-replay-upload-const4 #:present-replay-vertex-format-ok-p #:present-replay-upload-imm4
+    #:present-replay-bind-vertex-attr #:present-replay-topology #:present-replay-upload-indices
+    #:present-replay-commit-draw #:present-replay-prims-p #:present-replay-prims-topology
+    #:present-replay-upload-prims #:present-replay-index-count #:present-replay-iface
+    #:present-replay-note-main-targets #:present-replay-target-containing #:present-replay-target-at-for
+    #:present-replay-record-readback #:present-replay-mark-target #:present-replay-target-current-p
+    #:present-replay-overwritten #:present-replay-dummy #:present-replay-sampler-normalized
+    #:present-replay-swizzle-word #:present-replay-tex-finish-upload #:present-replay-texture-decoded
+    #:present-replay-texture-key #:present-replay-texture-no-format #:present-replay-texture-target
+    #:present-replay-upload-gfx-level #:present-replay-async-enable #:present-replay-async-enqueue
+    #:present-replay-async-poll #:present-replay-async-pump #:present-replay-async-pending
+    #:present-replay-async-stats #:present-replay-async-reset
     ;; Metal device layer (mtlhosts.lisp, tools/ctil/resolute/metal/present.m)
     #:host-mtlp-open #:host-mtlp-close #:host-mtlp-device #:host-mtlp-queue #:host-mtlp-residency-set
     #:host-mtlp-binary-archive #:host-mtlp-poll #:host-mtlp-title #:host-mtlp-title-fact

@@ -1,5 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 include(${CMAKE_CURRENT_LIST_DIR}/files.cmake)
+if(XSPE_PLATFORM STREQUAL "lv2")
+    include(${CMAKE_CURRENT_LIST_DIR}/lv2.cmake)
+    return()
+endif()
 if(NOT TARGET ${XSPE_PREFIX} OR NOT XSPE_PLATFORM MATCHES "^(unix|android)$"
    OR XSPE_WINDOW_HOST_IS STREQUAL "sdl3" OR XSPE_INPUT_HOST_IS STREQUAL "sdl3")
     message(FATAL_ERROR "The Lisp frontend needs a native Unix or Android window and input host")
@@ -24,7 +28,8 @@ elseif(XSPE_GPU STREQUAL "sw")
 else()
     message(FATAL_ERROR "Select XSPE_GPU=vk, adreno or sw for the Lisp frontend")
 endif()
-list(APPEND lisp ${XSPE_GUI} ${CMAKE_CURRENT_LIST_DIR}/present.lisp)
+xspe_gui_program(program)
+list(APPEND lisp ${XSPE_GUI} ${program} ${CMAKE_CURRENT_LIST_DIR}/present.lisp)
 set(out ${CMAKE_CURRENT_BINARY_DIR}/xmb.c)
 xspe_write_rsp(${out}.rsp ${lisp})
 add_custom_command(OUTPUT ${out}
@@ -40,6 +45,12 @@ else()
 endif()
 if(XSPE_PLATFORM STREQUAL "android")
     xspe_android_kit(${app})
+endif()
+# what makes emulators from the menu, where this computer can
+if(XSPE_PLATFORM STREQUAL "unix" AND NOT CMAKE_CROSSCOMPILING)
+    include(${CMAKE_CURRENT_LIST_DIR}/builder.cmake)
+    xspe_gui_builder(xspe_xmb_builder)
+    add_dependencies(${app} xspe_xmb_builder)
 endif()
 if(XSPE_PLATFORM STREQUAL "android" AND NOT XSPE_ANDROID_ROOTED)
     add_custom_target(xspe_xmb_lisp_apk

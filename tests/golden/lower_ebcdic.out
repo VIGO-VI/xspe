@@ -1,0 +1,12 @@
+exec-ebcdic: 1 bytes C1 D1 E2 F0 05
+global-magic: 50 53 2D 58 20 45 58 45
+guest-text: Boot=A9z
+guest-ascii: 42 7A len=8 eq=1 ci=1 up=5A hex=10
+strtod: 400A000000000000
+arg0-is: 1
+arg1: hello-ascii
+setting: given=1 match=1 b0=56
+long name: given=0, the one it begins with 1
+fmt: -42 21I3V9 [000007] A	tab-ok
+OK
+a path or a name of the kit's has 48 bytes, 39 at most here: it is taken for none

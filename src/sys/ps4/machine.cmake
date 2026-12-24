@@ -24,5 +24,7 @@ set(XSPE_MACHINE_AREAS os/orbis/hle sys/ps4/hle)
 set(XSPE_MACHINE_HLE_AREAS os/orbis/hle sys/ps4/hle)
 # the binary only: the entry
 set(XSPE_MACHINE_MAIN ${CMAKE_CURRENT_LIST_DIR}/main.lisp)
+# the GPU hosts that run its GPU's draws and dispatches: Vulkan, Metal 4
+set(XSPE_MACHINE_GPUS vk mtl)
 # the calling convention its programs are compiled to (src/core/abi.lisp: the HLE's arguments, the stack's facts)
 set(XSPE_MACHINE_ABI sysv-x86-64)

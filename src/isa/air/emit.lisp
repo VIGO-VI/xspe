@@ -7,11 +7,11 @@
 
 (in-package :isa.air)
 
-(defmacro air-bc-cap () 65536)
+(defmacro air-bc-cap () 262144)
 
 (defstruct (air-bc (:conc-name ab-))
-  (buf (make-array 65536 :element-type '(unsigned-byte 8) :initial-element 0)
-   :type (simple-array (unsigned-byte 8) (65536)))
+  (buf (make-array 262144 :element-type '(unsigned-byte 8) :initial-element 0)
+   :type (simple-array (unsigned-byte 8) (262144)))
   (len 0 :type u32)
   (cur 0 :type u8)
   (bits 0 :type u8)

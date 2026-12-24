@@ -591,8 +591,8 @@ files and does not copy any of them.
    - `XSPE_ENABLE_TESTING=OFF`
 
    `cmk_platform` and `cmk_system_paths` set what CMake's `project()` sets
-   for the system: `UNIX`, `APPLE`, `LINUX`, `BSD`, `CMAKE_DL_LIBS` and
-   `CMAKE_SYSTEM_PREFIX_PATH` (on macOS the SDK's folders and Homebrew's
+   for the system: `WIN32` or `UNIX`, `APPLE`, `LINUX`, `BSD`, `CMAKE_DL_LIBS`
+   and `CMAKE_SYSTEM_PREFIX_PATH` (on macOS the SDK's folders and Homebrew's
    too). The `find_` commands look in the folders in CMake's order. They do
    not look in macOS's frameworks. They also do not read CMake's variables
    of the environment, so give `-D CMAKE_PREFIX_PATH=...` for another prefix.
@@ -656,9 +656,9 @@ that command's name and its place, and the reader must be extended.
 of `cmake/`, `src/` and `tools/`: a command that no kit of the menu comes to
 stands there with the reason. `gui_builder_trycompile` configures one small
 project with CMake and with the reader and compares the answers. Only the
-target types the kit uses are built: executables, OBJECT and STATIC
-libraries, and custom commands and targets. A SHARED library is known, and
-refused by name when something that is built waits for it.
+target types the kit uses are built: executables, OBJECT, STATIC and SHARED
+libraries (on macOS and the ELF systems), and custom commands and targets.
+Linking a target to a SHARED library directly is refused by name.
 
 ## Files
 

@@ -3923,7 +3923,7 @@ static void prefix_dirs(Strs *dirs, const Strs *prefixes, int kind, int self)
 		size_t n = strlen(p);
 		char b[PATH_MAX];
 		const char *sl = n && p[n - 1] == '/' ? "" : "/";
-#ifndef __APPLE__
+#ifdef __linux__
 		if (kind == 2 && sizeof(void *) == 8) {
 			struct utsname u;
 			uname(&u); /* CMAKE_LIBRARY_ARCHITECTURE: Debian's folders */

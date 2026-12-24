@@ -1262,7 +1262,9 @@
                      ;; (tools/cbcaot/runtime.c); otherwise round up only when an object asks for alignment > 8
                      (let ((aw (if (> (lw dataalign) 8) (ceiling (lw dataalign) 8) 1)))
                        (declare (type (unsigned-byte 32) aw))
-                       (setf (lw codewords) (if (= (lw code-page) 1) (* (ceiling (lw nw) 512) 512) (* (ceiling (lw nw) aw) aw))
+                       (setf (lw codewords) (if (= (lw code-page) 1)
+                                                 (* (ceiling (lw nw) (page-words)) (page-words))
+                                                 (* (ceiling (lw nw) aw) aw))
                              (lw ndata-fixed) (lw ndata))))
                    (setf (lw pass) (+ (lw pass) 1)))))
     (when (/= (lw ndata) (lw ndata-fixed))

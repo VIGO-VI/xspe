@@ -79,6 +79,7 @@
 (defconstant +of-dead+ 8 "instruction marked dead for compaction")
 (defconstant +of-keep+ 16 "keep-one object-reg call-save/reload: distinct from temp +of-save+")
 (defconstant +of-result+ 32 "a call's: times 1 + the width code (0 to 2) that its result is extended from; 0 not said")
+(defconstant +of-high+ 128 "an address's in an image above 2^31: the li, and the lih after it (address)")
 
 (defconstant +full-lower+ 15 "the lowering's tables (lower.lisp)")
 
@@ -287,12 +288,25 @@
   (when (/= (sext32 v) v)
     (imm32 +o-lih+ r (s64 (ash v -32)))))
 
+(defun page-words ()
+  "the words of a page of the target's host: 16 KiB on macOS (arm64's), else 4 KiB"
+  (if (tg-darwin-p (lw tg)) 2048 512))
+
+(defun base-high-p ()
+  "is the image's base above what one li gives? Its addresses then have the base's high half"
+  (> (lw base) #x7FFFFFFF))
+
 (defun address (r v)
-  "an address: always one li, so that both passes have the same length"
+  "an address: always one li, or in an image above 2^31 always li and lih, so that both passes have the same length.
+   The optimiser sees the li alone: opt-fn-end takes the lih away at its start and puts one after each li at its end"
   (declare (type (unsigned-byte 32) r) (type (unsigned-byte 64) v))
-  (if (and (= (lw pass) 2) (> v #x7FFFFFFF))
-      (lrefuse "an address above 2^31")
-      (progn (imm32 +o-li+ r (s64 v)) (opt-mark-last +of-addr+))))
+  (cond ((base-high-p)
+         (if (and (= (lw pass) 2) (/= (ash v -32) (ash (lw base) -32)))
+             (lrefuse "an address past the 4 GiB of the image's base")
+             (progn (imm32 +o-li+ r (s64 v)) (opt-mark-last (logior +of-addr+ +of-high+))
+                    (imm32 +o-lih+ r (s64 (ash (lw base) -32))) (opt-mark-last +of-high+))))
+        ((and (= (lw pass) 2) (> v #x7FFFFFFF)) (lrefuse "an address above 2^31"))
+        (t (imm32 +o-li+ r (s64 v)) (opt-mark-last +of-addr+))))
 
 (defun move (d a)
   (declare (type (unsigned-byte 32) d a))

@@ -78,6 +78,11 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
     # NO_KIT: no run on the kit of XSPE_MACHINE=cbc (the program stands in for a part of the library)
     # NATIVE_ONLY: only the native build and the ahead-of-time one (the program calls the host by name, which only
     # --native lowers)
+    # the cbcaot that writes this host's code, which cbcaot_rt is linked with and which runs here
+    set(cc_host_cbcaot cbcaot)
+    if(TARGET cbcaot_a64 AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$")
+        set(cc_host_cbcaot cbcaot_a64)
+    endif()
     macro(xcc_program name)
         set(cc_srcs)
         set(cc_lib)
@@ -170,7 +175,7 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
                 VERBATIM)
             list(APPEND cc_images ${cc_aot})
             add_test(NAME xcc_${name}_aot
-                COMMAND ${CMAKE_COMMAND} -DCBCAOT=$<TARGET_FILE:cbcaot> -DRT=$<TARGET_FILE:cbcaot_rt>
+                COMMAND ${CMAKE_COMMAND} -DCBCAOT=$<TARGET_FILE:${cc_host_cbcaot}> -DRT=$<TARGET_FILE:cbcaot_rt>
                     -DCC=${CMAKE_C_COMPILER} -DIMAGE=${cc_aot} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_${name}_aot
                     -DEXPECTED=${XSPE_GOLDEN_DIR}/xcc_${name}.out "-DEXEC_REFUSED=${cc_exec_refused_${name}}"
                     -P ${cc_t}/aot.cmake)
@@ -195,14 +200,14 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
         target_compile_definitions(xcc_aot_resolute PRIVATE CTIL_PREFIX=${XSPE_PREFIX}
             "CTIL_ENV_PREFIX=\"${xspe_env_prefix}_\"")
         add_test(NAME xcc_aotlib
-            COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DCBCAOT=$<TARGET_FILE:cbcaot>
+            COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DCBCAOT=$<TARGET_FILE:${cc_host_cbcaot}>
                 -DLIB=$<TARGET_FILE:cbcaot_lib> -DRESOLUTE=$<TARGET_FILE:xcc_aot_resolute> -DCC=${CMAKE_C_COMPILER}
                 -DSRC=${cc_t} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_aotlib -DNM=${CMAKE_NM}
                 -DEXPECTED=${XSPE_GOLDEN_DIR}/xcc_aotlib.out -P ${cc_t}/aotlib.cmake)
         set_tests_properties(xcc_aotlib PROPERTIES LABELS golden TIMEOUT 300)
         # the same with a function of seven integer arguments given to the host, whose call is refused by name
         add_test(NAME xcc_aotlib_noway
-            COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DCBCAOT=$<TARGET_FILE:cbcaot>
+            COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DCBCAOT=$<TARGET_FILE:${cc_host_cbcaot}>
                 -DLIB=$<TARGET_FILE:cbcaot_lib> -DRESOLUTE=$<TARGET_FILE:xcc_aot_resolute> -DCC=${CMAKE_C_COMPILER}
                 -DSRC=${cc_t} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_aotlib_noway -DDEFINE=AOT_NO_WAY -DSTATUS=3
                 "-DMATCH=pointer to one word 2\ncbcaot: the host called aot_sum7 at 0x[0-9a-f]+, whose signature [iw]:iiiiiii passes the seventh of its 7 integer arguments on the stack, which no way in reads\n$"
@@ -212,14 +217,14 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
         # thread-local objects a kit's C reaches, from host threads at once, and a host function that takes
         # and gives structs (resolute.c)
         add_test(NAME xcc_resolute
-            COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DCBCAOT=$<TARGET_FILE:cbcaot>
+            COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DCBCAOT=$<TARGET_FILE:${cc_host_cbcaot}>
                 -DLIB=$<TARGET_FILE:cbcaot_lib> -DRESOLUTE=$<TARGET_FILE:xcc_aot_resolute> -DCC=${CMAKE_C_COMPILER}
                 -DSRC=${cc_t} -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DGEN=${XSPE_GEN_DIR}
                 -DPREFIX=${XSPE_PREFIX} -DENV=${xspe_env_prefix}_ -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_resolute
                 -DEXPECTED=${XSPE_GOLDEN_DIR}/xcc_resolute.out -P ${cc_t}/resolute.cmake)
         set_tests_properties(xcc_resolute PROPERTIES LABELS golden TIMEOUT 300)
         add_test(NAME xcc_runtime_dispatch
-            COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DCBCAOT=$<TARGET_FILE:cbcaot>
+            COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DCBCAOT=$<TARGET_FILE:${cc_host_cbcaot}>
                 -DRT=$<TARGET_FILE:cbcaot_rt> -DLIB=$<TARGET_FILE:cbcaot_lib> -DCC=${CMAKE_C_COMPILER}
                 -DSRC=${PROJECT_SOURCE_DIR} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_runtime_dispatch
                 -P ${cc_t}/runtime_dispatch.cmake)
@@ -240,7 +245,7 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
                 VERBATIM)
             list(APPEND cc_images ${cc_only})
             add_test(NAME xcc_${name}_aot
-                COMMAND ${CMAKE_COMMAND} -DCBCAOT=$<TARGET_FILE:cbcaot> -DRT=$<TARGET_FILE:cbcaot_rt>
+                COMMAND ${CMAKE_COMMAND} -DCBCAOT=$<TARGET_FILE:${cc_host_cbcaot}> -DRT=$<TARGET_FILE:cbcaot_rt>
                     -DCC=${CMAKE_C_COMPILER} -DIMAGE=${cc_only} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_${name}_aot
                     -DEXPECTED=${XSPE_GOLDEN_DIR}/xcc_${name}.out "-DEXEC_REFUSED=${cc_exec_refused_${name}}"
                     -P ${cc_t}/aot.cmake)

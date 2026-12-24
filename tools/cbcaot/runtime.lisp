@@ -35,6 +35,7 @@
 (defhost host-aot-block ((pc u64)) u32 (declare (ignore pc)) 0)
 (defhost host-aot-run ((off u32) (cpu cbc)) u32 (declare (ignore off cpu)) 0)
 (defhost host-aot-map ((n u64)) u64 (declare (ignore n)) 0)
+(defhost host-aot-stack ((slot u32)) u64 (declare (ignore slot)) #x10000000)
 (defhost host-aot-slot () u32 0)
 (defhost host-aot-word ((pc u64)) u64 (cbc-fetch pc))
 
@@ -42,7 +43,6 @@
 (defmacro aot-ch (c) (char-code c))
 
 (defconstant +aot-threads+ 256 "the host threads that may run bitcode (runtime.c's slots)")
-(defconstant +stack-size+ (* 256 1024 1024) "a thread's stack: pages the host gives when touched")
 (defconstant +halt-room+ #x10000 "the page of a thread's halt, below its stack")
 
 (declaim (type (simple-array cbc (256)) *aot-cpus*)
@@ -83,16 +83,17 @@
   (when (/= (aref *aot-halt* slot) 0)
     (return-from aot-thread 1))
   (let* ((tls-size (host-aot-desc 5)) (tls-init (host-aot-desc 6)) (tls-init-size (host-aot-desc 7))
-         (room (+ +halt-room+ +stack-size+ (* 64 (ceiling tls-size 64))))
+         (stack (host-aot-stack slot))  ; pages the host gives when touched
+         (room (+ +halt-room+ stack (* 64 (ceiling tls-size 64))))
          (at (host-aot-map room)))
-    (declare (type u64 tls-size tls-init tls-init-size room at))
+    (declare (type u64 tls-size tls-init tls-init-size stack room at))
     (when (= at 0)
       (aot-say-begin)
       (host-write-string "cbcaot: a thread's stack and TLS block, ") (host-write-udec room)
       (host-write-string " bytes, do not map") (host-newline)
       (aot-say-end)
       (return-from aot-thread 0))
-    (let ((tls (+ at +halt-room+ +stack-size+)) (cpu (aref *aot-cpus* slot)))
+    (let ((tls (+ at +halt-room+ stack)) (cpu (aref *aot-cpus* slot)))
       (declare (type u64 tls))
       (cbc-store 64 at (ash #x3F 56))
       (dotimes (i tls-init-size)

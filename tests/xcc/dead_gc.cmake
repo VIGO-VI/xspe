@@ -25,7 +25,8 @@ if(NOT rc EQUAL 0 OR NOT o MATCHES "dead_gc ok")
 endif()
 
 # 2. Inspect lowered CBC image via stub cbcaot: dead symbols & uncalled libc functions must be pruned
-execute_process(COMMAND ${XCC} --cbcaot ${STUB} -I ${INC} ${SRC} ${OUT}/weak_strong.c -o ${OUT}/dead_gc.cbc
+execute_process(COMMAND ${XCC} --cbcaot ${STUB} --cbcaot-a64 ${STUB} -I ${INC}
+        ${SRC} ${OUT}/weak_strong.c -o ${OUT}/dead_gc.cbc
     OUTPUT_VARIABLE o ERROR_VARIABLE e RESULT_VARIABLE rc)
 if(NOT rc EQUAL 0)
     message(FATAL_ERROR "xcc stub dead_gc.c failed (${rc}):\n${o}${e}")

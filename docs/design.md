@@ -9,6 +9,7 @@
   * [An address space declared, and the map searched](#an-address-space-declared-and-the-map-searched)
   * [The PS3 on a 32-bit host](#the-ps3-on-a-32-bit-host)
   * [The PS3 on 32-bit Windows](#the-ps3-on-32-bit-windows)
+* [Where state goes](#where-state-goes)
 * [Layout](#layout)
 
 xspe is a kit for emulators ([why.md](why.md) says what it is for,
@@ -209,6 +210,7 @@ changes it runs those instructions in the interpreter.
 | `mem-alias-check` | `XSPE_MEM_ALIAS_CHECK` | a Debug build (`CMAKE_BUILD_TYPE=Debug`) | a guest address whose bits 59:28 the {4:28} host map drops calls `host-mem-alias`, which stops the program (`src/core/mem.lisp`, `host-ea`); off, no check is emitted |
 | `spu-cas` | `XSPE_SPU_CAS` | `threads-host` | the SPU's getllar, putllc and putlluc take the stripe of their 128-byte line (core's `line-locked`), as the A64's and the PowerPC's store-exclusives do under their switches; a plain store of another thread can still fall between a putllc's compare and its copy |
 | `shm-alias` | `XSPE_SHM_ALIAS` | the mode (hle on except Windows and macOS or iOS on arm64; mle, lle and those off); `ON` on Windows is refused | Horizon's MapSharedMemory makes the mapping a second view of the shared memory's pages, and UnmapSharedMemory takes it away (core's `host-wmem-alias`, `src/core/mem.lisp`); off, Map copies the bytes in and Unmap copies them back, as ScarletNX does (the maintainer's answer A2) |
+| `codemem-alias` | `XSPE_CODEMEM_ALIAS` | on in every mode where the host can show a page twice (not Windows, macOS or iOS on arm64, DOS, LV2 or Horizon) | Horizon's code memory: the owner and the slave that ControlCodeMemory maps are second views of the same pages (core's `host-wmem-alias`); off, a view is a copy, and code written through the owner does not reach the slave |
 | `gpu-thread` | `XSPE_GPU_THREAD` | the mode (hle on, mle and lle off) | the Switch's GPU channels run on a GPU thread of their own: unit 0 of the thread machinery, a host thread in the host mode (`src/os/horizon/service/nvdrv.lisp`); off, they run on the calling thread at a submission, a CPU syncpoint increment and the services tick (the maintainer's answer C1) |
 | `nv-short-wait` | `XSPE_NV_SHORT_WAIT` | the mode (hle on, mle and lle off) | nvdrv's SYNCPT_WAIT, SYNCPT_WAITEX and EVENT_WAIT with a timeout, for a value not reached, are answered Timeout at once, counted; off, the IPC request parks in the kernel (its `request-park`) until the value or the timeout comes, and is answered then (the maintainer's answer C2) |
 | `pt-sparse` | `XSPE_PT_SPARSE` | the mode (hle on, mle and lle off) | each page table of `src/core/pt.lisp` (the Switch GPU's GMMU, `src/dev/gpu/nvgpu/mmu.lisp`) takes the sparse form: an index by u32 of the small page on a fixed arena, the target and a run hint in one word, no permission checks and no faults but a recoverable format's; off, the fine form: the machine's own entry words, each level walked, each permission checked. `XSPE_PT_FORMS` (`gmmu=fine;i486=sparse`) gives one table the other form; a name no `defpt` declares stops the transpiler (the maintainer's answers to C3, Q1 to Q8) |
@@ -384,6 +386,58 @@ an exception that nothing handles; a kit ended from outside (its process
 terminated) leaves them, and the next run is refused, naming what holds
 the region, until they are released. A state is not saved or loaded in
 the regions layout on Windows yet.
+
+## Where state goes
+
+The GUI (`tools/gui`) keeps a source clone, the build trees with their
+kits, a config and a log. `tools/state` says where, once.
+
+Portable is the default and the rule: the folder that the user extracted
+holds the app, the source and the builds, and deleting it removes them
+all. The platform's data folder takes the clone only where that folder
+cannot: it is read-only, or it is an app bundle, whose seal a single
+write breaks. The config is the one exception, a file of the user's that
+outlives the folder.
+
+`make FILE_SPEC_COMPLIANT=1` in `tools/gui` makes the spec build, which
+follows the platform's folders with no exception and writes nothing
+beside the program. It is a reference and a local build, not a release:
+its state outlives the folder it was extracted to. It is a constant of
+the compilation (`XSPE_FILE_SPEC_COMPLIANT`), with a row for macOS
+(#1800); elsewhere it is refused when it is compiled, until its row is
+there (Linux and the BSDs #1799, Windows #1801).
+
+| kind | portable | spec, on macOS [APPLEFS] |
+| --- | --- | --- |
+| the source clone | `src` beside the program, else `~/Library/Application Support/dev.xspe.gui/src` (Linux, the BSDs: `$XDG_DATA_HOME/xspe/src`, else `~/.local/share/xspe/src`) | `~/Library/Application Support/dev.xspe.gui/src` |
+| the build trees and kits | `SRC/build-kit/MACHINE.MODE` | `~/Library/Caches/dev.xspe.gui/build/HASH/MACHINE.MODE` |
+| the config | `$XDG_CONFIG_HOME/xspe/xmb.cfg`, else `~/.config/xspe/xmb.cfg` | `~/Library/Application Support/dev.xspe.gui/xmb.cfg` |
+| the log | `gui/log.txt` in the build tree | `~/Library/Logs/dev.xspe.gui/log.txt` |
+| temporary files | `$TMPDIR`, else `/tmp` | `$TMPDIR` |
+
+`dev.xspe.gui` is the GUI's bundle identifier, the name that Apple asks
+for. A tree that is there already wins over a place for a new one, and
+`--src` over both ([tools/gui/README.md](../tools/gui/README.md) has the
+order). `HASH` is the FNV-1a 64 of the source tree's path in 16 hex
+digits [FNV]: a build tree belongs to one source, as the portable one
+does by its place, so two clones do not share one.
+
+- A variable that is empty or not absolute counts as unset, and one that
+  names a file is refused, as is a path that would be cut short.
+- Platform base folders are made with 0755 and the app's own folders
+  with 0700. The mode of one that is there stays.
+- Nothing is written into an app bundle, by a clone, an update or a
+  build, whatever option names it: a path with `Contents/` in it, or
+  below a folder with an `Info.plist`, once its links are resolved.
+- Nothing is lost on an update, and nothing is deleted or moved. The
+  clone of the builds before the bundle identifier
+  (`~/Library/Application Support/xspe/src`) is used where it is, and
+  named on stderr. The spec build copies the portable config once.
+
+ScarletNX's folder, where the kit reads the Switch's keys, is on the same
+data base under its own name (`scarletnx`), in both builds. An Android
+app's folders are the system's, given at run time
+([android.md](android.md), "The app's folders").
 
 ## Layout
 

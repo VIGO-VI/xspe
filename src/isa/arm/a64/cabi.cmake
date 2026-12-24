@@ -11,4 +11,5 @@ xspe_cabi_target(aarch64-darwin
     ABI aapcs64
     DEFISA state.lisp
     ELF OFF
+    CHAR_SIGNED ON # Apple's own choice, apart from AAPCS64's
     PREDEF __aarch64__ 1 __arm64__ 1 __APPLE__ 1 __MACH__ 1)

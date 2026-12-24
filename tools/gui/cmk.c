@@ -5193,6 +5193,9 @@ static char *first_line(char *const argv[])
 
 void cmk_system_paths(Cmk *m)
 {
+#ifdef _WIN32
+	(void)m;
+#else
 	struct utsname u;
 	uname(&u);
 	Strs p = {0};
@@ -5227,6 +5230,7 @@ void cmk_system_paths(Cmk *m)
 	cmk_set(m, "CMAKE_SYSTEM_LIBRARY_PATH", "/usr/lib/X11");
 	free(l);
 	strs_free(&p);
+#endif
 }
 
 /* ---- `cmake -P` and `cmake -E` ---- */

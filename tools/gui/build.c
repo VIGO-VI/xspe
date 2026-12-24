@@ -21,6 +21,7 @@
 #include "prog.h"
 
 #include <dirent.h>
+#include <ctype.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
@@ -276,6 +277,18 @@ static char *target_file(Graph *g, Target *t)
 	return f;
 }
 
+#ifdef __APPLE__
+static int prop_is_true(const char *s)
+{
+	char b[8];
+	size_t i = 0;
+	for (; s[i] && i + 1 < sizeof b; i++)
+		b[i] = (char)toupper((unsigned char)s[i]);
+	b[i] = 0;
+	return !strcmp(b, "ON") || !strcmp(b, "TRUE") || !strcmp(b, "YES") || !strcmp(b, "1");
+}
+#endif
+
 /* the link's words that make a shared library: Mach-O's install name is INSTALL_NAME_DIR's when the build has it
    (BUILD_WITH_INSTALL_NAME_DIR), else @rpath's; ELF's is the soname */
 static void shared_link(Graph *g, Target *t, Strs *a)
@@ -283,8 +296,7 @@ static void shared_link(Graph *g, Target *t, Strs *a)
 	char *name = target_name(g, t);
 #ifdef __APPLE__
 	const char *own = prop_or(g, t, "BUILD_WITH_INSTALL_NAME_DIR", "OFF");
-	const char *dir = strcmp(own, "ON") && strcmp(own, "TRUE") && strcmp(own, "1")
-			      ? "@rpath" : prop_or(g, t, "INSTALL_NAME_DIR", "@rpath");
+	const char *dir = !prop_is_true(own) ? "@rpath" : prop_or(g, t, "INSTALL_NAME_DIR", "@rpath");
 	size_t n = strlen(dir);
 	char *id = cat(dir, n && dir[n - 1] != '/' ? "/" : "", name);
 	strs_push(a, "-dynamiclib");

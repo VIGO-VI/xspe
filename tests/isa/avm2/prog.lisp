@@ -151,22 +151,27 @@
   (isa.avm2:avm2-swf-bytes
     ;; unit 0: trace "one", then define class A with method m (trace "meth")
     (isa.avm2:avm2-abc-bytes
-      :strings '("" "trace" "one" "A" "m" "meth")
+      :strings '("" "trace" "one" "A" "m" "meth" "prop")
       :namespaces '((22 1))
-      :multinames '((7 1 2) (7 1 4) (7 1 5))
+      :multinames '((7 1 2) (7 1 4) (7 1 5) (7 1 7))
       :classes (list '(:name 2 :super 0 :init 1 :itraits ((:method 3 2))))
       ;; the first script uses a class defined by the second script of the same unit
       :scripts (list '(:init 3 :straits nil)
                      '(:init 0 :straits ((:class 2 0))))
       :methods (list '(:nparams 0 :locals 2 :maxstack 2
                        :code ((findpropstrict 1) (pushstring 3) (callpropvoid 1 1)
+                              ;; a script's local 0 is the global object, even when a
+                              ;; previous script wrote null into its own local 0
+                              (getlocal_0) (pushstring 7) (initproperty 4)
+                              (findpropstrict 1) (getlocal_0) (getproperty 4) (callpropvoid 1 1)
                               (pushnull) (newclass 0) (pop) (returnvoid)))
                      '(:nparams 0 :locals 2 :maxstack 2
                        :code ((returnvoid)))
                      '(:nparams 0 :locals 2 :maxstack 2
                        :code ((findpropstrict 1) (pushstring 6) (callpropvoid 1 1) (returnvoid)))
                      '(:nparams 0 :locals 3 :maxstack 3
-                       :code ((findpropstrict 2) (constructprop 2 0) (callpropvoid 3 0)
+                       :code ((pushnull) (setlocal_0)
+                              (findpropstrict 2) (constructprop 2 0) (callpropvoid 3 0)
                               (returnvoid)))))
     ;; unit 1: new A(), call m on it, then trace "two"
     :extra-abcs (list

@@ -338,6 +338,8 @@ XSPE_SDL3_INCLUDE:PATH
 XSPE_SDL3_LIBRARY:FILEPATH
 // the folder of the plan searches' cache (empty: <build>/search-cache; OFF: none)
 XSPE_SEARCH_CACHE:STRING
+// the most that the plan searches' pack may take, in MiB (0: no limit)
+XSPE_SEARCH_CACHE_MAX:STRING
 // sh CPU models: src/isa/sh/model/<model>.lisp, a list, in load order (the first keeps the names)
 XSPE_SH_MODELS:STRING
 // SPARC model: src/isa/sparc/model/<model>.lisp

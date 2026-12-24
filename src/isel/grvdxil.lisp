@@ -1258,6 +1258,7 @@
 (defun grvdxil-compile-as () "Lower active grv task graph to as_6_5 DXBC/DXIL -> bytes, or 0." (grvdxil-compile-stage isa.dxil:+dxil-stage-as+))
 (defun grvdxil-compile-ms () "Lower active grv mesh graph to ms_6_5 DXBC/DXIL -> bytes, or 0." (grvdxil-compile-stage isa.dxil:+dxil-stage-ms+))
 
+
 (defun grvdxil-compile-iface (stage f in-attr-types out-rt-types tex-types relaxed cbank-range &optional (flip-y 0) (origin-bottom 0) (depth-neg-one 0))
   "Compile the active grv graph for DXIL STAGE using SHADE-IFACE F and type/policy knobs -> bytes, or 0."
   (declare (type u32 stage in-attr-types out-rt-types relaxed cbank-range flip-y origin-bottom depth-neg-one) (type u64 tex-types) (type shade-iface f))

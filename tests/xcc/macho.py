@@ -24,6 +24,7 @@ LC_LOAD_DYLINKER = 0xE
 LC_SEGMENT_64 = 0x19
 LC_CODE_SIGNATURE = 0x1D
 LC_BUILD_VERSION = 0x32
+LC_RPATH = 0x8000001C
 LC_DYLD_INFO_ONLY = 0x80000022
 LC_MAIN = 0x80000028
 
@@ -118,6 +119,8 @@ def parse_bind(buf):
             break
         elif op == 0x10:
             dylib = imm
+        elif op == 0x30:  # BIND_OPCODE_SET_DYLIB_SPECIAL_IMM: a negative ordinal
+            dylib = imm - 16 if imm else 0
         elif op == 0x40:
             end = buf.index(b"\x00", pos)
             sym = buf[pos:end].decode("ascii")
@@ -152,7 +155,8 @@ def verify(path, arch, objdump=None, readobj=None):
     assert cputype == exp_cpu, f"cputype {cputype:#x} != {exp_cpu:#x}"
     assert cpusubtype == exp_sub, f"cpusubtype {cpusubtype:#x} != {exp_sub:#x}"
     assert filetype == MH_EXECUTE, f"filetype {filetype} != MH_EXECUTE(2)"
-    assert ncmds == 12, f"ncmds {ncmds} != 12"
+    # 15 with the LC_RPATH of the runtime's directory, which cbcaot knows on macOS or from --runtime
+    assert ncmds in (14, 15), f"ncmds {ncmds} is not 14 or 15"
     assert sizeofcmds % 8 == 0 and 32 + sizeofcmds <= len(data), "bad sizeofcmds"
     assert flags == MH_FLAGS_EXPECTED, f"flags {flags:#x} != {MH_FLAGS_EXPECTED:#x}"
     assert reserved == 0
@@ -160,6 +164,8 @@ def verify(path, arch, objdump=None, readobj=None):
     segs = {}
     secs = {}
     cmds = {}
+    dylibs = []
+    rpaths = []
     pos = 32
     for _ in range(ncmds):
         cmd, cmdsize = struct.unpack_from("<II", data, pos)
@@ -180,6 +186,9 @@ def verify(path, arch, objdump=None, readobj=None):
                 )
                 secs[(segname, sectname)] = (saddr, ssize, soff, salign, sflags, r1, r2)
                 spos += 80
+        elif cmd in (LC_LOAD_DYLIB, LC_RPATH):
+            name = cstr(data[pos : pos + cmdsize], struct.unpack_from("<I", data, pos + 8)[0])
+            (dylibs if cmd == LC_LOAD_DYLIB else rpaths).append(name)
         else:
             cmds[cmd] = data[pos : pos + cmdsize]
         pos += cmdsize
@@ -225,9 +234,10 @@ def verify(path, arch, objdump=None, readobj=None):
     dyl_off = struct.unpack_from("<I", dylinker_cmd, 8)[0]
     assert cstr(dylinker_cmd, dyl_off) == "/usr/lib/dyld"
 
-    dylib_cmd = cmds[LC_LOAD_DYLIB]
-    dlb_off = struct.unpack_from("<I", dylib_cmd, 8)[0]
-    assert cstr(dylib_cmd, dlb_off) == "/usr/lib/libSystem.B.dylib"
+    # the runtime first (_cbc_aot_shared_main is its), beside the executable or in the runtime's directory
+    assert dylibs == ["@rpath/libcbcaot_lib.dylib", "/usr/lib/libSystem.B.dylib"], f"bad dylibs {dylibs}"
+    assert rpaths[0] == "@loader_path" and len(rpaths) == ncmds - 13, f"bad rpaths {rpaths}"
+    assert all(r.startswith("/") for r in rpaths[1:]), f"a relative rpath: {rpaths}"
 
     bv_cmd = cmds[LC_BUILD_VERSION]
     platform, minos, sdk, ntools = struct.unpack_from("<IIII", bv_cmd, 8)
@@ -278,6 +288,10 @@ def verify(path, arch, objdump=None, readobj=None):
     assert all(seg == 2 and rt == 1 for seg, _off, rt in rebases)
     bind_by_off = {off: (dylib, seg, sym, addend) for dylib, seg, off, _bt, sym, addend in binds}
     assert 0 in bind_by_off and bind_by_off[0][2] == "_cbc_aot_shared_main"
+    # the runtime's start is dylib 1's; every other name is looked up in all of them (BIND_SPECIAL_DYLIB_FLAT_LOOKUP)
+    assert bind_by_off[0][0] == 1, f"_cbc_aot_shared_main bound to dylib {bind_by_off[0][0]}"
+    assert all(d == -2 for off, (d, _s, _n, _a) in bind_by_off.items() if off != 0), "a name bound to one dylib"
+    assert all(s[3] == (0x0100 if s[0] == "_cbc_aot_shared_main" else 0xFE00) for s in syms if s[1] == 0x01)
     for p in range(n_stubs):
         exp_sym = syms[ind_syms[p]][0]
         assert 8 * (p + 1) in bind_by_off and bind_by_off[8 * (p + 1)][2] == exp_sym

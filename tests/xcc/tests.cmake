@@ -78,6 +78,11 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
     # NO_KIT: no run on the kit of XSPE_MACHINE=cbc (the program stands in for a part of the library)
     # NATIVE_ONLY: only the native build and the ahead-of-time one (the program calls the host by name, which only
     # --native lowers)
+    # the cbcaot that writes this host's code, which cbcaot_rt is linked with and which runs here
+    set(cc_host_cbcaot cbcaot)
+    if(TARGET cbcaot_a64 AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$")
+        set(cc_host_cbcaot cbcaot_a64)
+    endif()
     macro(xcc_program name)
         set(cc_srcs)
         set(cc_lib)
@@ -170,7 +175,7 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
                 VERBATIM)
             list(APPEND cc_images ${cc_aot})
             add_test(NAME xcc_${name}_aot
-                COMMAND ${CMAKE_COMMAND} -DCBCAOT=$<TARGET_FILE:cbcaot> -DRT=$<TARGET_FILE:cbcaot_rt>
+                COMMAND ${CMAKE_COMMAND} -DCBCAOT=$<TARGET_FILE:${cc_host_cbcaot}> -DRT=$<TARGET_FILE:cbcaot_rt>
                     -DCC=${CMAKE_C_COMPILER} -DIMAGE=${cc_aot} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_${name}_aot
                     -DEXPECTED=${XSPE_GOLDEN_DIR}/xcc_${name}.out "-DEXEC_REFUSED=${cc_exec_refused_${name}}"
                     -P ${cc_t}/aot.cmake)
@@ -240,7 +245,7 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
                 VERBATIM)
             list(APPEND cc_images ${cc_only})
             add_test(NAME xcc_${name}_aot
-                COMMAND ${CMAKE_COMMAND} -DCBCAOT=$<TARGET_FILE:cbcaot> -DRT=$<TARGET_FILE:cbcaot_rt>
+                COMMAND ${CMAKE_COMMAND} -DCBCAOT=$<TARGET_FILE:${cc_host_cbcaot}> -DRT=$<TARGET_FILE:cbcaot_rt>
                     -DCC=${CMAKE_C_COMPILER} -DIMAGE=${cc_only} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_${name}_aot
                     -DEXPECTED=${XSPE_GOLDEN_DIR}/xcc_${name}.out "-DEXEC_REFUSED=${cc_exec_refused_${name}}"
                     -P ${cc_t}/aot.cmake)

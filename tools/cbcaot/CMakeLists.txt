@@ -34,6 +34,11 @@ if(WIN32)
 else()
     set(cbcaot_exe_path ${cbcaot_gen}/cbcaot_exe)
 endif()
+# libcbcaot_lib.dylib, the runtime that a Mach-O executable loads (machoexe.lisp): macOS builds it
+set(cbcaot_dylib_path)
+if(APPLE)
+    set(cbcaot_dylib_path ${cbcaot_gen}/libcbcaot_lib.dylib)
+endif()
 configure_file(exepath.lisp.in ${cbcaot_gen}/exepath.lisp @ONLY)
 set(cbcaot_base ${XSPE_CORE} ${cbcaot_gen}/model.lisp ${PROJECT_SOURCE_DIR}/src/lib/package.lisp
     ${PROJECT_SOURCE_DIR}/src/lib/hosts.lisp ${PROJECT_SOURCE_DIR}/src/run/package.lisp

@@ -848,3 +848,12 @@
           (aref (pbc-offset bc) slot) at
           (pbc-last-upload bc) (pr-upload p))
     at))
+
+(defun present-depth-aliased-p (g n daddr)
+  "1 when depth address DADDR aliases an active colour attachment (dummy depth surface)"
+  (declare (type gfx g) (type u32 n) (type u64 daddr))
+  (when (= daddr 0)
+    (return-from present-depth-aliased-p 0))
+  (dotimes (i n 0)
+    (when (= (gfx-ref g attachment i address) daddr)
+      (return 1))))

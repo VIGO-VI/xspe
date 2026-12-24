@@ -847,15 +847,6 @@
             (when (>= (pr-target-next p) (max 1 last)) (setf (pr-target-next p) 0))))))
   nil)
 
-(defun present-depth-aliased-p (g n daddr)
-  "1 when depth address DADDR aliases an active colour attachment (dummy depth surface)"
-  (declare (type gfx g) (type u32 n) (type u64 daddr))
-  (when (= daddr 0)
-    (return-from present-depth-aliased-p 0))
-  (dotimes (i n 0)
-    (when (= (gfx-ref g attachment i address) daddr)
-      (return 1))))
-
 (defun present-slot-writes-p (g i)
   "1 when colour slot I has write-enable and a non-zero write-mask"
   (declare (type gfx g) (type u32 i))

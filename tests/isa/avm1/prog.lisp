@@ -73,6 +73,13 @@
           (isa.avm1::action-push (:i32 16) (:str "ff") (:i32 2) (:str "parseInt"))
           (isa.avm1::action-call-function)
           (isa.avm1::action-trace)
+          ;; escape("a b") is "a%20b", and getSWFVersion is 8
+          (isa.avm1::action-push (:str "a b") (:i32 1) (:str "escape"))
+          (isa.avm1::action-call-function)
+          (isa.avm1::action-trace)
+          (isa.avm1::action-push (:i32 0) (:str "getSWFVersion"))
+          (isa.avm1::action-call-function)
+          (isa.avm1::action-trace)
           ;; MovieClip.prototype.twice() on _root
           (isa.avm1::action-push (:str "movieclip"))
           (isa.avm1::action-get-variable)
@@ -149,7 +156,7 @@
           (isa.avm1::action-call-method)
           (isa.avm1::action-trace)
           (isa.avm1::action-end))))))
-;; A missing method is named in the stop report
+;; A missing method reads as undefined
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defparameter *avm1-miss-swf-data*
     (isa.avm1:avm1-swf-bytes
@@ -158,6 +165,7 @@
           (isa.avm1::action-get-variable)
           (isa.avm1::action-push (:str "missingThing"))
           (isa.avm1::action-call-method)
+          (isa.avm1::action-trace)
           (isa.avm1::action-end))))))
 ;; String and array methods, numeric keys and dotted variable paths
 (eval-when (:compile-toplevel :load-toplevel :execute)
@@ -483,6 +491,22 @@
                    :initial-contents ',*avm1-fn2-swf-data*))))
 (define-avm1-fn2-swf)
 
+;; A single-frame movie runs its frame action once across two slices
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defparameter *avm1-once-swf-data*
+    (isa.avm1:avm1-swf-bytes
+      (isa.avm1:avm1-assemble
+        '((isa.avm1::action-push (:str "once"))
+          (isa.avm1::action-trace)
+          (isa.avm1::action-end))))))
+(defconstant +avm1-once-swf-size+ (length *avm1-once-swf-data*))
+(defmacro define-avm1-once-swf ()
+  `(progn
+     (declaim (type (simple-array (unsigned-byte 8) (,+avm1-once-swf-size+)) *avm1-once-swf*))
+     (defparameter *avm1-once-swf*
+       (make-array ,+avm1-once-swf-size+ :element-type '(unsigned-byte 8)
+                   :initial-contents ',*avm1-once-swf-data*))))
+(define-avm1-once-swf)
 (defconstant +avm1-timer-swf-size+ (length *avm1-timer-swf-data*))
 (defmacro define-avm1-timer-swf ()
   `(progn
@@ -599,6 +623,11 @@
   (rt-report)
   (put-table +rt-swf+ *avm1-fn2-swf* 0 +avm1-fn2-swf-size+)
   (when (and (= (rt-load +avm1-fn2-swf-size+) 1) (= (rt-start) 1))
+    (rt-slice 100000))
+  (rt-report)
+  (put-table +rt-swf+ *avm1-once-swf* 0 +avm1-once-swf-size+)
+  (when (and (= (rt-load +avm1-once-swf-size+) 1) (= (rt-start) 1))
+    (rt-slice 100000)
     (rt-slice 100000))
   (rt-report))
 

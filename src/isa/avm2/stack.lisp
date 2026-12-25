@@ -5,7 +5,7 @@
 
 (defavm2 nop nil)
 (defavm2 label nil)
-(defavm2 bkpt (raise :refused :address #x01))
+(defavm2 bkpt nil)
 (defavm2 debug nil)
 (defavm2 debugline nil)
 (defavm2 debugfile nil)

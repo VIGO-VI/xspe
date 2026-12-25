@@ -81,6 +81,9 @@ avm2 snd playing 1
 swf: v8 FWS frames 1 fps 24 tags 4 AVM1
 flash: stage 100x100 frames 1
 draw size 100x100 red 2500 green 119 px FFFF0000 line FF00FF00
+swf: v8 FWS frames 1 fps 24 tags 4 AVM1
+flash: stage 64x64 frames 1
+avm1 text hash 007F88B28CB80000 red 48 black 4048
 wide edge ok
 swf: v9 FWS frames 1 fps 25 tags 7 AVM2
 flash: stage 100x100 frames 1

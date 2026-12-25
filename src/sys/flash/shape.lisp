@@ -909,6 +909,7 @@
   (movie-draw 0 0)
   (setq *mx-base* 0)
   (draw-render 0 #xFFFFFFFF)
+  (hle-movie-text-render)
   nil)
 
 (defmacro mx-fix (expr)

@@ -224,3 +224,40 @@ avm2: returned
 outer
 7
 avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 4 AVM2
+flash: stage 0x0 frames 1
+true
+false
+\d+
+false
+/\d+/
+3
+1
+333
+1
+2
+Xbc
+[a]bc
+a#b#c#
+3
+x
+z
+2
+b
+aaa
+1
+4
+aa
+5
+true
+true
+true
+/abc/gi
+true
+true
+true
+true
+false
+true
+false
+avm2: returned

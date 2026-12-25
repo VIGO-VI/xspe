@@ -58,6 +58,7 @@
   (swfver 8 :type (unsigned-byte 8))
   (heap 0 :type (unsigned-byte 32))
   (hend 0 :type (unsigned-byte 32))
+  (hbase 0 :type (unsigned-byte 32))
   (exc 0 :type (unsigned-byte 8))
   (xarg 0 :type (unsigned-byte 32))
   (halt 0 :type (unsigned-byte 8))
@@ -411,10 +412,48 @@
             (when (and (= ok 1) (>= (+ v 1) best))
               (setq best (+ v 1)))))))))
 
+(defun avm1-obj-ok (obj)
+  "1 if OBJ looks like an object record with a bounded property table, else 0"
+  (declare (type (unsigned-byte 32) obj))
+  (when (or (= obj 0) (/= (logand obj 7) 0)) (return-from avm1-obj-ok 0))
+  (with-isa (avm1)
+    (let ((cnt (mem 32 (+ obj +obj-count+)))
+          (cap (mem 32 (+ obj +obj-cap+)))
+          (ents (mem 32 (+ obj +obj-entries+))))
+      (declare (type (unsigned-byte 32) cnt cap ents))
+      (if (and (<= cnt cap)
+               (>= cap 8)
+               (<= cap 65536)
+               (= (logand cap (- cap 1)) 0)
+               (= (logand ents 7) 0)
+               (<= (+ obj +obj-header+) ents))
+          1 0))))
+
+(defun avm1-proto-cycle-p (obj proto)
+  "1 if setting OBJ's prototype to PROTO would make a cycle, else 0"
+  (declare (type (unsigned-byte 32) obj proto))
+  (let ((p proto) (n 0))
+    (declare (type (unsigned-byte 32) p n))
+    (loop
+      (when (or (= p 0) (>= n 256)) (return 0))
+      (when (= p obj) (return 1))
+      (when (= (avm1-obj-ok p) 0) (return 0))
+      (setq p (with-isa (avm1) (mem 32 (+ p +obj-proto+))) n (+ n 1)))))
+
+(defun avm1-obj-set-proto-checked (obj proto)
+  "set OBJ's prototype to PROTO when both are plausible objects and no cycle results -> 1 or 0"
+  (declare (type (unsigned-byte 32) obj proto))
+  (if (or (= obj 0) (= proto 0)
+          (/= (avm1-obj-ok obj) 1)
+          (/= (avm1-obj-ok proto) 1)
+          (/= (avm1-proto-cycle-p obj proto) 0))
+      0
+      (progn (with-isa (avm1) (set-mem 32 (+ obj +obj-proto+) proto)) 1)))
+
 (defun avm1-obj-find (obj key-str)
   "index of entry matching KEY-STR in OBJ, or #xFFFFFFFF"
   (declare (type (unsigned-byte 32) obj key-str))
-  (when (= obj 0) (return-from avm1-obj-find #xFFFFFFFF))
+  (when (= (avm1-obj-ok obj) 0) (return-from avm1-obj-find #xFFFFFFFF))
   (with-isa (avm1)
     (let ((cnt (mem 32 (+ obj +obj-count+)))
           (ents (mem 32 (+ obj +obj-entries+)))
@@ -438,7 +477,7 @@
   (let ((o obj) (dep 0))
     (declare (type (unsigned-byte 32) o dep))
     (loop
-      (when (= o 0)
+      (when (or (= o 0) (>= dep 256) (= (avm1-obj-ok o) 0))
         (setq *avm1-res-tag* +t-undef+ *avm1-res-val* 0 *avm1-res-depth* 0)
         (return 0))
       (let ((idx (avm1-obj-find o key-str)))
@@ -608,7 +647,8 @@
     (cond ((= tag +t-fn+) (setq owner (avm1-fn-props cpu (wrap 32 val))))
           ((or (= tag +t-obj+) (= tag +t-arr+)) (setq owner (wrap 32 val))))
     (if (and (/= owner 0) (/= key 0) (= (avm1-obj-get owner key) 1)
-             (= *avm1-res-tag* +t-obj+))
+             (= *avm1-res-tag* +t-obj+)
+             (= (avm1-obj-ok (wrap 32 *avm1-res-val*)) 1))
         (wrap 32 *avm1-res-val*)
         0)))
 

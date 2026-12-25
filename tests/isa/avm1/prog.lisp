@@ -529,6 +529,38 @@
           (isa.avm1::action-trace)
           (isa.avm1::action-end))))))
 
+;; a self-extending class and with(_global) must not create prototype cycles
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defparameter *avm1-proto-swf-data*
+    (isa.avm1:avm1-swf-bytes
+      (isa.avm1:avm1-assemble
+        '((isa.avm1::action-push (:str "SelfC"))
+          (isa.avm1::action-define-function "" ()
+            ((isa.avm1::action-push :undef) (isa.avm1::action-return)))
+          (isa.avm1::action-set-variable)
+          ;; SelfC extends SelfC
+          (isa.avm1::action-push (:str "SelfC"))
+          (isa.avm1::action-get-variable)
+          (isa.avm1::action-push (:str "SelfC"))
+          (isa.avm1::action-get-variable)
+          (isa.avm1::action-extends)
+          ;; new SelfC().missingMethod() reads as undefined
+          (isa.avm1::action-push (:i32 0) (:str "SelfC"))
+          (isa.avm1::action-new-object)
+          (isa.avm1::action-store-register 1)
+          (isa.avm1::action-pop)
+          (isa.avm1::action-push (:i32 0) (:reg 1) (:str "missingMethod"))
+          (isa.avm1::action-call-method)
+          (isa.avm1::action-trace)
+          ;; with (_global) { trace("with ok") }
+          (isa.avm1::action-push (:str "_global"))
+          (isa.avm1::action-get-variable)
+          (isa.avm1::action-with
+            (isa.avm1::action-push (:str "with ok"))
+            (isa.avm1::action-trace)
+            (isa.avm1::action-end))
+          (isa.avm1::action-end))))))
+
 (defconstant +avm1-newmeth-swf-size+ (length *avm1-newmeth-swf-data*))
 (defmacro define-avm1-newmeth-swf ()
   `(progn
@@ -546,6 +578,15 @@
        (make-array ,+avm1-try-swf-size+ :element-type '(unsigned-byte 8)
                    :initial-contents ',*avm1-try-swf-data*))))
 (define-avm1-try-swf)
+
+(defconstant +avm1-proto-swf-size+ (length *avm1-proto-swf-data*))
+(defmacro define-avm1-proto-swf ()
+  `(progn
+     (declaim (type (simple-array (unsigned-byte 8) (,+avm1-proto-swf-size+)) *avm1-proto-swf*))
+     (defparameter *avm1-proto-swf*
+       (make-array ,+avm1-proto-swf-size+ :element-type '(unsigned-byte 8)
+                   :initial-contents ',*avm1-proto-swf-data*))))
+(define-avm1-proto-swf)
 
 (defconstant +avm1-cp-swf-size+ (length *avm1-cp-swf-data*))
 (defmacro define-avm1-cp-swf ()
@@ -715,6 +756,10 @@
   (rt-report)
   (put-table +rt-swf+ *avm1-try-swf* 0 +avm1-try-swf-size+)
   (when (and (= (rt-load +avm1-try-swf-size+) 1) (= (rt-start) 1))
+    (rt-slice 100000))
+  (rt-report)
+  (put-table +rt-swf+ *avm1-proto-swf* 0 +avm1-proto-swf-size+)
+  (when (and (= (rt-load +avm1-proto-swf-size+) 1) (= (rt-start) 1))
     (rt-slice 100000))
   (rt-report))
 

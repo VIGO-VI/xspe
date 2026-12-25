@@ -14,4 +14,7 @@ flash: stopped: unresolved global/property [trace] (arg=00000001)
 swf: v9 FWS frames 1 fps 25 tags 4 AVM2
 flash: stage 0x0 frames 1
 flash: stopped: unresolved global/property [trace] (arg=00000001)
+swf: v9 FWS frames 1 fps 25 tags 4 AVM2
+flash: stage 0x0 frames 1
+flash: stopped: unresolved global/property [trace] (arg=00000001)
 [exit 0]

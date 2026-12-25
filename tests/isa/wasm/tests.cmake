@@ -1,10 +1,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# wasm_regen is registered by tools/isagen/sources.cmake.
+# wasm_opcodes_regen and wasm_module_regen are registered by tools/isagen/sources.cmake.
 foreach(test enc sem fetch)
     add_test(NAME wasm_${test} COMMAND $<TARGET_FILE:ctil> @${xspe_ctil_optdir}/wasm_${test}.rsp
         --eval ${xspe_ctil_cache_args} ${XSPE_CORE} ${XSPE_WASM} ${CMAKE_CURRENT_LIST_DIR}/${test}.lisp)
 endforeach()
 xspe_lower_test(wasm ${XSPE_CORE} ${XSPE_WASM} ${CMAKE_CURRENT_LIST_DIR}/prog.lisp)
+# every numeric instruction on edge operands, evaluated and lowered: the same hash for each in both golden files
+xspe_eval_test(wasm_num ${XSPE_CORE} ${XSPE_WASM} ${CMAKE_CURRENT_LIST_DIR}/rows.lisp ${CMAKE_CURRENT_LIST_DIR}/num.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/numrun.lisp)
+xspe_lower_test(wasm_num ${XSPE_CORE} ${XSPE_WASM} ${CMAKE_CURRENT_LIST_DIR}/rows.lisp ${CMAKE_CURRENT_LIST_DIR}/num.lisp)
 # the module reader (src/lib/wasmmod.lisp) on our own modules (wmods.lisp) and on broken copies, and the store
 # (src/sys/wasm/link.lisp) linking one to another by name, each failing import rolled back; src/sys/wasm runs
 # the ISA's executor (run.lisp), so its files come after the ISA's

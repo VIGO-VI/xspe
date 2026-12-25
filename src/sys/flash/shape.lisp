@@ -1053,7 +1053,7 @@
 
 (defun movie-draw-char (cid mb cx-base bs)
   "draw character CID with the matrix at MB, the CXFORM at CX-BASE and button state BS"
-  (declare (type u16 cid mb cx-base) (type u8 bs))
+  (declare (type u16 cid) (type u16 mb) (type u32 cx-base) (type u8 bs))
   (declare (ignore mb))
   (let ((s (dict-find cid)))
     (declare (type u32 s))

@@ -245,6 +245,23 @@
           (aref (isa.avm2:avm2-vals cpu) s) vl
           (isa.avm2:avm2-sp cpu) (wrap 16 (+ s 1)))))
 
+(defun rt-push-bound-method (cpu packed rtag rval ridx)
+  "push method value PACKED bound to receiver (RTAG, RVAL) at stack RIDX -> 1"
+  (declare (type isa.avm2:avm2 cpu) (type u64 packed) (type u8 rtag)
+           (type u64 rval) (type u16 ridx))
+  (let ((c (isa.avm2:avm2-alloc cpu 24)))
+    (declare (type u32 c))
+    (setf (isa.avm2:avm2-sp cpu) ridx)
+    (if (= c 0)
+        (avm2-push-rt cpu isa.avm2:+t-fn+ packed)
+        (progn
+          (mem-write 64 (+ c 0) packed)
+          (mem-write 32 (+ c 8) #xFFFFFFFF)
+          (mem-write 32 (+ c 12) (wrap 32 rtag))
+          (mem-write 64 (+ c 16) rval)
+          (avm2-push-rt cpu isa.avm2:+t-fn+ (wrap 64 c))))
+    1))
+
 (defun avm2-advance (cpu)
   (declare (type isa.avm2:avm2 cpu))
   (let ((npc (isa.avm2:avm2-npc cpu)))
@@ -382,8 +399,10 @@
                                (declare (type u32 inst))
                                (if (= inst 0)
                                    (avm2-push-rt cpu isa.avm2:+t-fn+ 1)
-                                   (avm2-push-rt cpu isa.avm2:+t-fn+
-                                                 (rt-pack-method (rt-class-unit cpu inst) m))))
+                                   (rt-push-bound-method
+                                    cpu (rt-pack-method (rt-class-unit cpu inst) m)
+                                    isa.avm2:+t-cls+ (wrap 64 rec)
+                                    (isa.avm2:avm2-sp cpu))))
                              (avm2-push-rt cpu isa.avm2:+t-cls+ (wrap 64 rec)))
                          (return-from rt-resolve-avm2 (avm2-advance cpu)))
                         ((or (= op #x5D) (= op #x5E) (= op #x5F))
@@ -445,8 +464,10 @@
                                        (declare (type u32 cinst))
                                        (if (= cinst 0)
                                            (avm2-push-rt cpu isa.avm2:+t-fn+ 1)
-                                           (avm2-push-rt cpu isa.avm2:+t-fn+
-                                                         (rt-pack-method (rt-class-unit cpu cinst) m))))
+                                           (rt-push-bound-method
+                                            cpu (rt-pack-method (rt-class-unit cpu cinst) m)
+                                            isa.avm2:+t-cls+ (wrap 64 cls)
+                                            (isa.avm2:avm2-sp cpu))))
                                      (return-from rt-resolve-avm2 (avm2-advance cpu)))
                                     ((or (= kind 0) (= kind 6))
                                      (let ((so (avm2-cls-obj cpu cls)))
@@ -674,9 +695,9 @@
                              (stop +rt-no-method+ mn-idx))
                          (let ((inst (mem-read 32 (+ (wrap 32 rval) isa.avm2:+avm2-cls-inst+))))
                            (declare (type u32 inst))
-                           (setf (isa.avm2:avm2-sp cpu) ridx)
-                           (avm2-push-rt cpu isa.avm2:+t-fn+
-                                         (rt-pack-method (rt-class-unit cpu inst) m))
+                           (rt-push-bound-method
+                            cpu (rt-pack-method (rt-class-unit cpu inst) m)
+                            isa.avm2:+t-cls+ (wrap 64 (wrap 32 rval)) ridx)
                            (avm2-advance cpu))))
                ;; an instance trait of its class
                (let ((tr (avm2-trait-get cpu rtag rval mn-idx ridx)))
@@ -1311,20 +1332,9 @@
                      (return-from avm2-trait-get 2)
                      0))
                 ((= k 1)
-                 (let ((c (isa.avm2:avm2-alloc cpu 24)))
-                   (declare (type u32 c))
-                   (if (= c 0)
-                       (progn
-                         (setf (isa.avm2:avm2-sp cpu) ridx)
-                         (avm2-push-rt cpu isa.avm2:+t-fn+
-                                       (rt-pack-method (rt-class-unit cpu inst) m)))
-                       (progn
-                         (mem-write 64 (+ c 0) (rt-pack-method (rt-class-unit cpu inst) m))
-                         (mem-write 32 (+ c 8) #xFFFFFFFF)
-                         (mem-write 32 (+ c 12) isa.avm2:+t-obj+)
-                         (mem-write 64 (+ c 16) (wrap 64 (wrap 32 rval)))
-                         (setf (isa.avm2:avm2-sp cpu) ridx)
-                         (avm2-push-rt cpu isa.avm2:+t-fn+ (wrap 64 c)))))
+                 (rt-push-bound-method
+                  cpu (rt-pack-method (rt-class-unit cpu inst) m)
+                  isa.avm2:+t-obj+ (wrap 64 (wrap 32 rval)) ridx)
                  (return-from avm2-trait-get 1))
                 ((or (= k 0) (= k 6))
                  (when (> slot 0)

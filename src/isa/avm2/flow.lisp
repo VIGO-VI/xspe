@@ -152,9 +152,6 @@
     (when (or (= x +exc-unresolved+) (= x +exc-native+)
               (= x +exc-refused+) (= x +exc-illegal+))
       (return-from avm2-deliver nil))
-    (when (/= x +exc-throw+)
-      (setf (avm2-halt cpu) +halt-uncaught+)
-      (return-from avm2-deliver 1))
     (let ((unwound 0) (done 0))
       (declare (type u32 unwound done))
       (loop while (= done 0) do
@@ -215,5 +212,9 @@
                      (avm2-npc cpu) retpc
                      unwound 1)))
             (t
-             (setf (avm2-halt cpu) +halt-uncaught+ done 1)))))
+             ;; an uncaught error aborts the current script frame; the movie keeps playing
+             (setf (avm2-exc cpu) 0
+                   (avm2-xarg cpu) 0
+                   (avm2-halt cpu) +halt-return+
+                   done 1)))))
       1)))

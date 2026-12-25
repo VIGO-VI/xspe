@@ -41,6 +41,9 @@ swf: v9 FWS frames 1 fps 25 tags 4 AVM2
 flash: stage 0x0 frames 1
 avm2: returned
 avm2 picture 64x64 hash 007FF9CC09443636 red 400 px FFFF0000 blue 100 px2 FF0000FF green 100 px3 FF00FF00 cyan 81 px4 FF00FFFF
+swf: v8 FWS frames 1 fps 24 tags 4 AVM1
+flash: stage 100x100 frames 1
+draw size 100x100 red 2500 green 119 px FFFF0000 line FF00FF00
 wide edge ok
 swf: v9 FWS frames 1 fps 25 tags 7 AVM2
 flash: stage 100x100 frames 1

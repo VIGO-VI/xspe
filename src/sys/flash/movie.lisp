@@ -69,6 +69,8 @@
 (defparameter *mv-insns* 0)
 (defparameter *mv-cur-movie* 0)
 
+(declaim (notinline draw-clear draw-reset-all))
+
 (defun dict-find (id)
   "the dictionary slot of character ID, or #XFFFFFFFF"
   (declare (type u16 id))
@@ -180,6 +182,7 @@
         (aref *mv-playing* mid) 0
         (aref *mv-fresh* mid) 0
         (aref *mv-count* mid) 0)
+  (draw-clear mid)
   nil)
 
 (defun mv-alloc (parent depth char start end total)
@@ -205,6 +208,7 @@
           (aref *mv-playing* mid) 1
           (aref *mv-fresh* mid) 0
           (aref *mv-obj* mid) 0)
+    (draw-clear mid)
     (mv-clear mid)
     (hle-movie-created *rt-avm1* mid)
     mid))
@@ -813,6 +817,7 @@
   (dotimes (i +ch-max+) (setf (aref *ch-data* i) 0))
   (dotimes (i +mv-max+)
     (setf (aref *mv-used* i) 0 (aref *mv-playing* i) 0 (aref *mv-count* i) 0))
+  (draw-reset-all)
   (setq *flash-bg* (if (= (mem-read 32 (+ +rt-swfix+ swf-ix-has-bg)) 1)
                        (mem-read 32 (+ +rt-swfix+ swf-ix-bg))
                        #xFFFFFF))

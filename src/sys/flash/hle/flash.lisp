@@ -502,11 +502,13 @@
   "swapChildren" "swapChildrenAt" "beginFill" "drawRect" "drawCircle"
   "endFill" "clear" "lineStyle" "moveTo" "lineTo" "curveTo"
   "stop" "play" "gotoAndStop" "gotoAndPlay"
+  "x" "y" "width" "height" "stageWidth" "stageHeight" "frameRate"
   "contextMenu" "visible" "alpha" "scaleX" "scaleY" "rotation" "currentFrame"
   "totalFrames" "currentFrameLabel" "parent" "name" "stage" "root" "loaderInfo"
   "graphics" "mouseX" "mouseY" "mouseEnabled" "mouseChildren" "buttonMode"
   "useHandCursor" "tabEnabled" "tabIndex" "focusRect" "blendMode" "filters"
-  "transform" "mask" "hitArea" "scrollRect" "opaqueBackground")
+  "transform" "mask" "hitArea" "scrollRect" "opaqueBackground"
+  "numChildren" "tabChildren" "tabIndex" "focusRect" "indexOf" "test")
 
 (defun hle-avm1-idx-twips (cpu idx)
   "the numeric value at stack index IDX in twips (pixels * 20)"
@@ -2783,6 +2785,9 @@
           "Sample" "StackFrame" "DeleteObjectSample" "NewObjectSample" "Mutex"
           "Condition" "FileFilter" "IEventDispatcher" "IDynamicPropertyOutput"
           "IDynamicPropertyWriter" "ShaderParameterType" "ShaderPrecision"
+          "DateTimeFormatter" "NumberFormatter" "Collator" "CurrencyFormatter"
+          "LocaleID" "DateTimeNameContext" "DateTimeNameStyle" "DateTimeStyle"
+          "NationalDigitsType" "StringTools" "EReg" "Std" "Type" "Reflect"
           "HTTPStatusEvent" "ActivityEvent" "StageVideoEvent"
           "StageVideoAvailabilityEvent" "VideoEvent" "DRMStatusEvent"
           "DRMErrorEvent" "OutputProgressEvent" "ShaderEvent" "UncaughtErrorEvent"
@@ -2889,7 +2894,9 @@
   "ShaderParameterType" "ShaderPrecision" "HTTPStatusEvent" "ActivityEvent"
   "StageVideoEvent" "StageVideoAvailabilityEvent" "VideoEvent" "DRMStatusEvent"
   "DRMErrorEvent" "OutputProgressEvent" "ShaderEvent" "UncaughtErrorEvent"
-  "AVM1Movie" )
+  "AVM1Movie" "DateTimeFormatter" "NumberFormatter" "Collator" "CurrencyFormatter"
+  "LocaleID" "DateTimeNameContext" "DateTimeNameStyle" "DateTimeStyle"
+  "NationalDigitsType" "StringTools" "EReg" "Std" "Type" "Reflect" )
 
 (defun hle-avm2-find (cpu name-ea name-len)
   (declare (type isa.avm2:avm2 cpu) (type u32 name-ea name-len))
@@ -2976,7 +2983,10 @@
     ;; toString and valueOf on values that are not plain strings
     (when (and (<= 0 nargs 1)
                (or (and (= name-len 8) (bytes= name-ea "toString"))
-                   (and (= name-len 7) (bytes= name-ea "valueOf"))))
+                   (and (= name-len 7) (bytes= name-ea "valueOf")))
+               (not (and (= rtag isa.avm2:+t-obj+) (/= *hle-bytearray-class* 0)
+                         (= (mem-read 32 (+ (wrap 32 rval) isa.avm2:+avm2-obj-cls+))
+                            *hle-bytearray-class*))))
       (let ((base (wrap 16 (- sp nargs 1))))
         (declare (type u16 base))
         (setf (isa.avm2:avm2-sp cpu) base)
@@ -3222,6 +3232,40 @@
         (setf (isa.avm2:avm2-sp cpu) base)
         (when (/= retp 0)
           (avm2-push-rt cpu isa.avm2:+t-num+ (int-to-f :f64 :rne *timer-clock*)))
+        (return-from hle-avm2-call 1)))
+    ;; DisplayObjectContainer.children as a fresh Array
+    (when (and (= nargs 0) (= name-len 8) (bytes= name-ea "children")
+               (= rtag isa.avm2:+t-obj+) (/= *hle-array-class* 0))
+      (let ((base (wrap 16 (- sp 1)))
+            (arr (isa.avm2:avm2-make-obj cpu *hle-array-class* 8))
+            (kid (hle-obj-uint (wrap 32 rval) *hle-first-str*))
+            (n 0))
+        (declare (type u16 base) (type u32 arr kid n))
+        (when (/= arr 0)
+          (loop while (and (/= kid 0) (< n 512)) do
+            (hle-avm2-arr-add cpu arr n isa.avm2:+t-obj+ (wrap 64 kid))
+            (setq kid (hle-obj-ref kid *hle-next-str*) n (+ n 1))))
+        (setf (isa.avm2:avm2-sp cpu) base)
+        (when (/= retp 0)
+          (avm2-push-rt cpu isa.avm2:+t-obj+ (wrap 64 arr)))
+        (return-from hle-avm2-call 1)))
+    ;; StyleSheet.parseCSS returns a style sheet object
+    (when (and (= nargs 1) (= name-len 8) (bytes= name-ea "parseCSS"))
+      (let* ((base (wrap 16 (- sp 2)))
+             (o (isa.avm2:avm2-make-obj cpu *hle-more-class* 8)))
+        (declare (type u16 base) (type u32 o))
+        (setf (isa.avm2:avm2-sp cpu) base)
+        (when (/= retp 0)
+          (if (= o 0)
+              (avm2-push-rt cpu isa.avm2:+t-null+ 0)
+              (avm2-push-rt cpu isa.avm2:+t-obj+ (wrap 64 o))))
+        (return-from hle-avm2-call 1)))
+    ;; a RegExp test on an empty matcher
+    (when (and (= nargs 1) (= name-len 4) (bytes= name-ea "test"))
+      (let ((base (wrap 16 (- sp 2))))
+        (declare (type u16 base))
+        (setf (isa.avm2:avm2-sp cpu) base)
+        (when (/= retp 0) (avm2-push-rt cpu isa.avm2:+t-bool+ 0))
         (return-from hle-avm2-call 1)))
     ;; JSON.stringify
     (when (and (= nargs 1) (= name-len 9) (bytes= name-ea "stringify"))
@@ -4448,6 +4492,20 @@
     (when (/= ks 0)
       (return-from hle-avm2-get (hle-avm2-get-ret cpu isa.avm2:+t-str+ (wrap 64 ks)))))
   (cond
+    ((and (= name-len 8) (bytes= name-ea "children"))
+     (let ((base (wrap 16 (- (isa.avm2:avm2-sp cpu) 1)))
+           (arr (isa.avm2:avm2-make-obj cpu *hle-array-class* 8))
+           (kid (hle-obj-uint (wrap 32 rval) *hle-first-str*))
+           (n 0))
+       (declare (type u16 base) (type u32 arr kid n))
+       (declare (ignore base))
+       (when (/= arr 0)
+         (loop while (and (/= kid 0) (< n 512)) do
+           (hle-avm2-arr-add cpu arr n isa.avm2:+t-obj+ (wrap 64 kid))
+           (setq kid (hle-obj-ref kid *hle-next-str*) n (+ n 1))))
+       (if (= arr 0)
+           (return-from hle-avm2-get (hle-avm2-get-ret cpu isa.avm2:+t-null+ 0))
+           (return-from hle-avm2-get (hle-avm2-get-ret cpu isa.avm2:+t-obj+ (wrap 64 arr))))))
     ((and (= name-len 11) (bytes= name-ea "contextMenu"))
      (let ((cm (isa.avm2:avm2-make-obj cpu *hle-more-class* 8)))
        (declare (type u32 cm))
@@ -4461,6 +4519,31 @@
        (declare (type u16 n))
        (return-from hle-avm2-get (hle-avm2-get-ret cpu isa.avm2:+t-int+ (wrap 64 n)))))
     ((and (= name-len 17) (bytes= name-ea "currentFrameLabel"))
+     (return-from hle-avm2-get (hle-avm2-get-ret cpu isa.avm2:+t-null+ 0)))
+    ((and (= name-len 11) (bytes= name-ea "numChildren"))
+     (return-from hle-avm2-get
+       (hle-avm2-get-ret cpu isa.avm2:+t-int+
+                         (wrap 64 (hle-obj-uint (wrap 32 rval) *hle-count-str*)))))
+    ((and (= name-len 11) (bytes= name-ea "tabChildren"))
+     (return-from hle-avm2-get (hle-avm2-get-ret cpu isa.avm2:+t-bool+ 1)))
+    ((and (= name-len 9) (bytes= name-ea "tabEnabled"))
+     (return-from hle-avm2-get (hle-avm2-get-ret cpu isa.avm2:+t-bool+ 1)))
+    ((and (= name-len 8) (bytes= name-ea "tabIndex"))
+     (return-from hle-avm2-get (hle-avm2-get-ret cpu isa.avm2:+t-int+ 0)))
+    ((and (= name-len 9) (bytes= name-ea "focusRect"))
+     (return-from hle-avm2-get (hle-avm2-get-ret cpu isa.avm2:+t-null+ 0)))
+    ((and (= name-len 12) (bytes= name-ea "mouseEnabled"))
+     (return-from hle-avm2-get (hle-avm2-get-ret cpu isa.avm2:+t-bool+ 1)))
+    ((and (= name-len 13) (bytes= name-ea "mouseChildren"))
+     (return-from hle-avm2-get (hle-avm2-get-ret cpu isa.avm2:+t-bool+ 1)))
+    ((and (= name-len 10) (bytes= name-ea "buttonMode"))
+     (return-from hle-avm2-get (hle-avm2-get-ret cpu isa.avm2:+t-bool+ 0)))
+    ((and (= name-len 13) (bytes= name-ea "useHandCursor"))
+     (return-from hle-avm2-get (hle-avm2-get-ret cpu isa.avm2:+t-bool+ 0)))
+    ((and (= name-len 9) (bytes= name-ea "blendMode"))
+     (let ((s (isa.avm2:avm2-make-str-lit cpu "normal")))
+       (return-from hle-avm2-get (hle-avm2-get-ret cpu isa.avm2:+t-str+ (wrap 64 s)))))
+    ((and (= name-len 4) (bytes= name-ea "mask"))
      (return-from hle-avm2-get (hle-avm2-get-ret cpu isa.avm2:+t-null+ 0)))
     ((and (= name-len 6) (bytes= name-ea "parent"))
      (return-from hle-avm2-get (hle-avm2-get-ret cpu isa.avm2:+t-null+ 0)))

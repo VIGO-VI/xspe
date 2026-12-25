@@ -486,6 +486,50 @@
   (make-array +avm2-hle2-size+ :element-type '(unsigned-byte 8)
               :initial-contents *avm2-hle2-swf-data*))
 
+;; A class static slot holds a function, String wrapper and ByteArray round trip
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defparameter *avm2-hle3-swf-data*
+    (isa.avm2:avm2-swf-bytes
+      (isa.avm2:avm2-abc-bytes
+        :strings '("trace" "C" "f" "static fn" "String" "ab" "length"
+                   "ByteArray" "writeUTFBytes" "toString" "hi")
+        :namespaces '((22 1))
+        :multinames '((7 1 1) (7 1 2) (7 1 3) (7 1 5) (7 1 7) (7 1 8)
+                      (7 1 9) (7 1 10) (7 1 11))
+        :classes (list '(:name 2 :super 0 :init 0 :cinit 1 :itraits nil
+                         :ctraits ((:slot 3 1 0 0))))
+        :straits '((:class 2 0))
+        :methods (list
+                   '(:nparams 0 :locals 3 :maxstack 8
+                     :code ((pushnull) (newclass 0) (pop)
+                            (getlex 2) (callpropvoid 3 0)
+                            (findpropstrict 1)
+                            (findpropstrict 4) (pushstring 6)
+                            (constructprop 4 1)
+                            (getproperty 5)
+                            (callpropvoid 1 1)
+                            (findpropstrict 1)
+                            (findpropstrict 6) (constructprop 6 0)
+                            (setlocal 1)
+                            (getlocal 1) (pushstring 11) (callpropvoid 7 1)
+                            (getlocal 1) (callproperty 8 0)
+                            (callpropvoid 1 1)
+                            (returnvoid)))
+                   '(:nparams 0 :locals 2 :maxstack 4
+                     :code ((getlocal_0) (pushscope)
+                            (getlocal_0) (newfunction 2) (initproperty 3)
+                            (returnvoid)))
+                   '(:nparams 0 :locals 2 :maxstack 4
+                     :code ((getlocal_0) (pushscope)
+                            (findpropstrict 1)
+                            (pushstring 4)
+                            (callpropvoid 1 1)
+                            (returnvoid))))))))
+(defconstant +avm2-hle3-size+ (length *avm2-hle3-swf-data*))
+(defparameter *avm2-hle3-swf*
+  (make-array +avm2-hle3-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm2-hle3-swf-data*))
+
 ;; a ZWS SWF of 35 bytes: 'ZWS', version 13, FileLength 17, CompressedLength 23,
 ;; LZMAProperties 5D 00 10 00 00, and a raw LZMA1 stream from real xz:
 ;;   xz --format=raw --lzma1=lc=3,lp=0,pb=2,dict=4096
@@ -558,6 +602,11 @@
   ;; Date, Array push/pop and String.split
   (put-table +rt-swf+ *avm2-hle2-swf* 0 +avm2-hle2-size+)
   (when (= (rt-load +avm2-hle2-size+) 1)
+    (when (= (rt-start) 1) (mv-goto 0 1 0) (rt-run 100000))
+    (rt-report))
+  ;; a static slot function, a String object and a ByteArray
+  (put-table +rt-swf+ *avm2-hle3-swf* 0 +avm2-hle3-size+)
+  (when (= (rt-load +avm2-hle3-size+) 1)
     (when (= (rt-start) 1) (mv-goto 0 1 0) (rt-run 100000))
     (rt-report)))
 

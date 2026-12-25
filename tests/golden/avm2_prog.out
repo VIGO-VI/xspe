@@ -85,4 +85,10 @@ flash: stage 0x0 frames 1
 9
 2
 avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 4 AVM2
+flash: stage 0x0 frames 1
+static fn
+2
+hi
+avm2: returned
 [exit 0]

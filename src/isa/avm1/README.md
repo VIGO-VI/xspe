@@ -11,13 +11,13 @@ Package `ISA.AVM1`. ActionScript 1 and 2 bytecode as a guest ISA, from [SWF19] c
 | `defavm1.lisp` | `defavm1` macro binding each opcode byte to its semantics. |
 | `stack.lisp` | Stack manipulation, `ActionPush` (all 10 value types), `ActionConstantPool`, `ActionStoreRegister`. |
 | `arith.lisp` | SWF 4 numeric and SWF 5+ typed arithmetic, bitwise operations, comparisons, strings. |
-| `flow.lisp` | Branches, `ActionDefineFunction`/`ActionDefineFunction2`, calls and returns. |
+| `flow.lisp` | Branches, `ActionTry`, `ActionDefineFunction`/`ActionDefineFunction2`, calls and returns. |
 | `object.lisp` | Variables, objects, arrays, and Flash host/timeline natives. |
 | `exec.lisp` | Variable-length ActionRecord length decoder, executor, step and run loop. |
 | `asm.lisp` | Compile-time AVM1 assembler and minimal `FWS` SWF wrapper for tests. |
 
 ## Gaps
 
-- Multi-byte string actions (`ActionMB*`), `ActionTry`, `ActionCastOp`, `ActionImplementsOp`, and `ActionExtends` raise `:refused`.
-- `ActionWith` runs its block with the object as the scope. `ActionDelete`, `ActionDelete2`, `ActionEnumerate*` and `ActionInstanceOf` run, and property lookups follow the prototype chain.
+- Multi-byte string actions (`ActionMB*`) and `ActionImplementsOp` raise `:refused`.
+- `ActionTry` runs catch and finally blocks, including a throw across a function call. `ActionWith` runs its block with the object as the scope and refuses a prototype cycle. `ActionCastOp`, `ActionExtends`, `ActionDelete`, `ActionDelete2`, `ActionEnumerate*` and `ActionInstanceOf` run, and property lookups follow the prototype chain after checking the object table.
 - Flash Player timeline, display, and host actions (`ActionTrace`, `ActionPlay`, `ActionStop`, `ActionGotoFrame*`, `ActionGetProperty`, `ActionSetProperty`, `ActionGetTime`, `ActionRandomNumber`) raise `:native` or `:unresolved` for `src/sys/flash`.

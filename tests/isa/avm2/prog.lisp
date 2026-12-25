@@ -347,6 +347,30 @@
   (make-array +avm2-statmeth-size+ :element-type '(unsigned-byte 8)
               :initial-contents *avm2-statmeth-swf-data*))
 
+;; Math.max and Math.abs on the builtin Math object
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defparameter *avm2-math-swf-data*
+    (isa.avm2:avm2-swf-bytes
+      (isa.avm2:avm2-abc-bytes
+        :strings '("trace" "Math" "max" "abs")
+        :namespaces '((22 1))
+        :multinames '((7 1 1) (7 1 2) (7 1 3) (7 1 4))
+        :methods (list
+                   '(:nparams 0 :locals 2 :maxstack 6
+                     :code ((findpropstrict 1)
+                            (getlex 2) (pushbyte 2) (pushbyte 7)
+                            (callproperty 3 2)
+                            (callpropvoid 1 1)
+                            (findpropstrict 1)
+                            (getlex 2) (pushbyte -5)
+                            (callproperty 4 1)
+                            (callpropvoid 1 1)
+                            (returnvoid))))))))
+(defconstant +avm2-math-size+ (length *avm2-math-swf-data*))
+(defparameter *avm2-math-swf*
+  (make-array +avm2-math-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm2-math-swf-data*))
+
 ;; a ZWS SWF of 35 bytes: 'ZWS', version 13, FileLength 17, CompressedLength 23,
 ;; LZMAProperties 5D 00 10 00 00, and a raw LZMA1 stream from real xz:
 ;;   xz --format=raw --lzma1=lc=3,lp=0,pb=2,dict=4096
@@ -399,6 +423,11 @@
   ;; a static method reads a static slot through its class scope
   (put-table +rt-swf+ *avm2-statmeth-swf* 0 +avm2-statmeth-size+)
   (when (= (rt-load +avm2-statmeth-size+) 1)
+    (when (= (rt-start) 1) (mv-goto 0 1 0) (rt-run 100000))
+    (rt-report))
+  ;; Math.max and Math.abs on the builtin Math object
+  (put-table +rt-swf+ *avm2-math-swf* 0 +avm2-math-size+)
+  (when (= (rt-load +avm2-math-size+) 1)
     (when (= (rt-start) 1) (mv-goto 0 1 0) (rt-run 100000))
     (rt-report)))
 

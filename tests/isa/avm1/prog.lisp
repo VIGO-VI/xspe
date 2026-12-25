@@ -63,6 +63,42 @@
           (isa.avm1::action-new-object)
           (isa.avm1::action-trace)
           (isa.avm1::action-end))))))
+;; Math methods on the host Math object
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defparameter *avm1-math-swf-data*
+    (isa.avm1:avm1-swf-bytes
+      (isa.avm1:avm1-assemble
+        '((isa.avm1::action-push (:f64 2.7d0) (:i32 1) (:str "Math"))
+          (isa.avm1::action-get-variable)
+          (isa.avm1::action-push (:str "floor"))
+          (isa.avm1::action-call-method)
+          (isa.avm1::action-trace)
+          (isa.avm1::action-push (:f64 2.1d0) (:i32 1) (:str "Math"))
+          (isa.avm1::action-get-variable)
+          (isa.avm1::action-push (:str "ceil"))
+          (isa.avm1::action-call-method)
+          (isa.avm1::action-trace)
+          (isa.avm1::action-push (:i32 -5) (:i32 1) (:str "Math"))
+          (isa.avm1::action-get-variable)
+          (isa.avm1::action-push (:str "abs"))
+          (isa.avm1::action-call-method)
+          (isa.avm1::action-trace)
+          ;; Math.max(2, 7)
+          (isa.avm1::action-push (:i32 2) (:i32 7) (:i32 2) (:str "Math"))
+          (isa.avm1::action-get-variable)
+          (isa.avm1::action-push (:str "max"))
+          (isa.avm1::action-call-method)
+          (isa.avm1::action-trace)
+          (isa.avm1::action-end))))))
+(defconstant +avm1-math-swf-size+ (length *avm1-math-swf-data*))
+(defmacro define-avm1-math-swf ()
+  `(progn
+     (declaim (type (simple-array (unsigned-byte 8) (,+avm1-math-swf-size+)) *avm1-math-swf*))
+     (defparameter *avm1-math-swf*
+       (make-array ,+avm1-math-swf-size+ :element-type '(unsigned-byte 8)
+                   :initial-contents ',*avm1-math-swf-data*))))
+(define-avm1-math-swf)
+
 (defconstant +avm1-glob-swf-size+ (length *avm1-glob-swf-data*))
 (defmacro define-avm1-glob-swf ()
   `(progn
@@ -87,6 +123,10 @@
   (rt-report)
   (put-table +rt-swf+ *avm1-glob-swf* 0 +avm1-glob-swf-size+)
   (when (and (= (rt-load +avm1-glob-swf-size+) 1) (= (rt-start) 1))
+    (rt-slice 100000))
+  (rt-report)
+  (put-table +rt-swf+ *avm1-math-swf* 0 +avm1-math-swf-size+)
+  (when (and (= (rt-load +avm1-math-swf-size+) 1) (= (rt-start) 1))
     (rt-slice 100000))
   (rt-report))
 

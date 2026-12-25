@@ -117,7 +117,9 @@
 (defconstant +avm2-cls-iinit+ 8)        ; ABC method index of iinit
 (defconstant +avm2-cls-super+ 12)       ; super class record addr
 (defconstant +avm2-cls-obj+ 16)         ; class static object record addr
-(defconstant +avm2-cls-header+ 20)
+(defconstant +avm2-cls-cinfo+ 20)       ; ABC class_info addr
+(defconstant +avm2-cls-flags+ 24)       ; bit 0: the static initialiser ran
+(defconstant +avm2-cls-header+ 28)
 
 (defisa avm2 :width 8 :endian :little :state avm2
   :doc "ActionScript 3 (AVM2 / ABC v46.16) bytecode")
@@ -255,10 +257,16 @@
                (rec (avm2-alloc cpu +avm2-cls-header+)))
           (declare (type u32 abc inst rec))
           (when (= rec 0) (return-from avm2-class-at 0))
+          (let ((cinfo (+ (mem-read 32 (+ abc abc-ix-classes))
+                          (* cidx abc-cls-size))))
+            (declare (type u32 cinfo))
+            (mem-write 32 (+ rec +avm2-cls-cinfo+) cinfo)
+            (mem-write 32 (+ rec +avm2-cls-cinit+) (mem-read 32 (+ cinfo abc-c-init))))
           (mem-write 32 (+ rec +avm2-cls-inst+) inst)
           (mem-write 32 (+ rec +avm2-cls-iinit+) (mem-read 32 (+ inst abc-i-init)))
           (mem-write 32 (+ rec +avm2-cls-super+) (mem-read 32 (+ inst abc-i-super)))
           (mem-write 32 (+ rec +avm2-cls-obj+) 0)
+          (mem-write 32 (+ rec +avm2-cls-flags+) 0)
           (when (/= key 0)
             (setf (aref *cls-cache* (* cidx 2)) key
                   (aref *cls-cache* (+ 1 (* cidx 2))) rec))

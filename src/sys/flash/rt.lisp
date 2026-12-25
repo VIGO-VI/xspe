@@ -256,27 +256,32 @@
                (progn (set-stop-name ea len) (stop +rt-no-class+ mn-idx)))))
         (t (set-stop-name ea len) (stop +rt-no-api+ op))))))
 
+(defun avm2-init-trait-slots (cpu o p nt)
+  "give the object O the Slot traits of NT traits at P, with undefined defaults -> 1, or 0"
+  (declare (type isa.avm2:avm2 cpu) (type u32 o p nt))
+  (when (= o 0) (return-from avm2-init-trait-slots 0))
+  (dotimes (k nt 1)
+    (setq p (isa.avm2:avm2-trait-next p #xFFFFFFFF))
+    (when (= p 0) (return 0))
+    (let ((kind isa.avm2:*tr-kind*))
+      (declare (type u32 kind))
+      (when (or (= kind 0) (= kind 6))
+        (let ((ea (abc-mn-str isa.avm2:*tr-name*))
+              (len *rt-mn-len*))
+          (declare (type u32 ea len))
+          (when (/= ea 0)
+            (let ((ks (isa.avm2:avm2-make-str cpu ea len)))
+              (declare (type u32 ks))
+              (when (/= ks 0)
+                (isa.avm2:avm2-obj-set cpu o ks isa.avm2:+t-undef+ 0)))))))))
+
 (defun avm2-obj-init-slots (cpu o inst)
   "give the new object O the Slot traits of the instance INST, with their defaults"
   (declare (type isa.avm2:avm2 cpu) (type u32 o inst))
   (when (or (= o 0) (= inst 0)) (return-from avm2-obj-init-slots 0))
-  (let ((p (mem-read 32 (+ inst abc-i-traits)))
-        (nt (mem-read 32 (+ inst abc-i-ntraits))))
-    (declare (type u32 p nt))
-    (dotimes (k nt 1)
-      (setq p (isa.avm2:avm2-trait-next p #xFFFFFFFF))
-      (when (= p 0) (return 0))
-      (let ((kind isa.avm2:*tr-kind*))
-        (declare (type u32 kind))
-        (when (or (= kind 0) (= kind 6))
-          (let ((ea (abc-mn-str isa.avm2:*tr-name*))
-                (len *rt-mn-len*))
-            (declare (type u32 ea len))
-            (when (/= ea 0)
-              (let ((ks (isa.avm2:avm2-make-str cpu ea len)))
-                (declare (type u32 ks))
-                (when (/= ks 0)
-                  (isa.avm2:avm2-obj-set cpu o ks isa.avm2:+t-undef+ 0))))))))))
+  (avm2-init-trait-slots cpu o
+                         (mem-read 32 (+ inst abc-i-traits))
+                         (mem-read 32 (+ inst abc-i-ntraits))))
 
 (defun avm2-make-instance (cpu rec)
   "make an instance of class REC with its slot properties -> its EA, or 0"
@@ -443,8 +448,38 @@
     (declare (type u32 o))
     (when (= o 0)
       (setq o (isa.avm2:avm2-make-obj cpu 0 8))
-      (when (/= o 0) (mem-write 32 (+ rec isa.avm2:+avm2-cls-obj+) o)))
+      (when (/= o 0)
+        (mem-write 32 (+ rec isa.avm2:+avm2-cls-obj+) o)
+        (let ((cinfo (mem-read 32 (+ rec isa.avm2:+avm2-cls-cinfo+))))
+          (declare (type u32 cinfo))
+          (when (/= cinfo 0)
+            (avm2-init-trait-slots cpu o
+                                   (mem-read 32 (+ cinfo abc-c-traits))
+                                   (mem-read 32 (+ cinfo abc-c-ntraits)))))))
     o))
+
+(defun avm2-start-cinit (cpu rec)
+  "run the static initialiser of class REC once -> 1 if a frame runs, or 0"
+  (declare (type isa.avm2:avm2 cpu) (type u32 rec))
+  (when (= rec 0) (return-from avm2-start-cinit 0))
+  (let ((flags (mem-read 32 (+ rec isa.avm2:+avm2-cls-flags+)))
+        (cinit (mem-read 32 (+ rec isa.avm2:+avm2-cls-cinit+)))
+        (inst (mem-read 32 (+ rec isa.avm2:+avm2-cls-inst+))))
+    (declare (type u32 flags cinit inst))
+    (when (or (/= (logand flags 1) 0) (= cinit 0) (= inst 0))
+      (return-from avm2-start-cinit 0))
+    (mem-write 32 (+ rec isa.avm2:+avm2-cls-flags+) (logior flags 1))
+    ;; the class value below the receiver is the newclass result
+    (avm2-push-rt cpu isa.avm2:+t-cls+ rec)
+    (if (= (rt-enter-method cpu (rt-pack-method (rt-class-unit cpu inst) cinit) 0) 1)
+        (progn
+          (setf (aref (isa.avm2:avm2-vals cpu)
+                      (wrap 16 (+ (isa.avm2:avm2-fl cpu) isa.avm2:+link-drop+)))
+                1)
+          1)
+        (progn
+          (setf (isa.avm2:avm2-sp cpu) (wrap 16 (- (isa.avm2:avm2-sp cpu) 1)))
+          0))))
 
 (defun avm2-trait-get (cpu rtag rval mn ridx)
   "run or push the Method or Getter trait MN of the receiver's class
@@ -575,7 +610,10 @@
                               (declare (type u16 tid))
                               (setf (aref (isa.avm2:avm2-tags cpu) tid) isa.avm2:+t-cls+
                                     (aref (isa.avm2:avm2-vals cpu) tid) rec))
-                            (avm2-advance cpu)))))
+                            ;; a class's static initialiser runs when it is defined
+                            (if (= (avm2-start-cinit cpu rec) 1)
+                                nil
+                                (avm2-advance cpu))))))
                    (t (stop +rt-no-api+ op)))))
           ((= x isa.avm2:+exc-refused+) (stop +rt-refused+ a))
           ((= x isa.avm2:+exc-illegal+) (stop +rt-illegal+ (isa.avm2:avm2-pc cpu)))

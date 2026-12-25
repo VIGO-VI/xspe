@@ -25,7 +25,7 @@
     #:avm2-trait-find #:avm2-trait-next #:avm2-enter-frame
     #:*tr-kind* #:*tr-method* #:*tr-slot* #:*tr-name* #:*tr-vindex* #:*tr-vkind*
     #:+avm2-ent-key+ #:+avm2-ent-tag+ #:+avm2-ent-val+ #:+avm2-ent-size+
-    #:+avm2-cls-inst+ #:+avm2-cls-cinit+ #:+avm2-cls-iinit+ #:+avm2-cls-super+ #:+avm2-cls-obj+ #:+avm2-cls-header+
+    #:+avm2-cls-inst+ #:+avm2-cls-cinit+ #:+avm2-cls-iinit+ #:+avm2-cls-super+ #:+avm2-cls-obj+ #:+avm2-cls-cinfo+ #:+avm2-cls-flags+ #:+avm2-cls-header+
     #:avm2-alloc #:avm2-make-str #:avm2-make-str-lit #:avm2-str-eq #:avm2-make-obj #:avm2-obj-get #:avm2-obj-set
     #:*avm2-res-tag* #:*avm2-res-val*
     #:avm2-to-f64 #:avm2-to-i32 #:avm2-to-u32 #:avm2-to-bool

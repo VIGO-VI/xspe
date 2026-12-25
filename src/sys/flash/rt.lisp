@@ -492,6 +492,8 @@
              (declare (type u32 k))
              (if (< k 1) 1 k))))
         ((= *rt-vm* +vm-avm2+)
+         ;; one timeline frame per slice, as AVM1 does
+         (movie-run)
          (let ((k (isa.avm2:avm2-run *rt-avm2* n)))
            (rt-handle-avm2 *rt-avm2*)
            ;; every script of every unit runs, in order

@@ -654,7 +654,7 @@
       (host-write-string "x") (host-write-udec *flash-stage-h*)
       (host-write-string " frames ") (host-write-udec frames)
       (host-newline))
-    (when (and (= *rt-vm* +vm-avm1+) (> *flash-stage-w* 0) (> *flash-stage-h* 0))
+    (when (and (> *flash-stage-w* 0) (> *flash-stage-h* 0))
       (fb-alloc *flash-stage-w* *flash-stage-h*))
     (mov-scan (+ body hdr 4) (+ body blen) 0)
     (setf (aref *mv-used* 0) 1

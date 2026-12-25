@@ -318,9 +318,7 @@
                  (isa.avm2:avm2-xarg cpu) 0
                  (isa.avm2:avm2-halt cpu) isa.avm2:+halt-run+)
            (isa.avm2:avm2-class-reset)
-           (flash-stage-size)
-           (when (and (> *flash-stage-w* 0) (> *flash-stage-h* 0))
-             (fb-alloc *flash-stage-w* *flash-stage-h*))
+           (movie-reset)
            (let ((g (isa.avm2:avm2-make-obj cpu 0 32)))
              (when (= g 0) (return-from rt-start (stop +rt-no-heap+ 0)))
              (setf (isa.avm2:avm2-globals cpu) g)

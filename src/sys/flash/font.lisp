@@ -254,10 +254,10 @@
              (html (if (/= (logand f2 #x02) 0) 1 0))
              (font-id 0) (height 0) (color #xFF000000)
              (maxlen 0) (align 0) (left 0) (right 0) (indent 0) (leading 0)
-             (var-len 0) (init-ea 0) (init-len 0))
+             (var-ea 0) (var-len 0) (init-ea 0) (init-len 0))
         (declare (type u32 f1 f2 has-text password has-color has-max has-font
                           has-layout html font-id height color maxlen align left right
-                          indent var-len init-ea init-len)
+                          indent var-ea var-len init-ea init-len)
                  (type s32 leading))
         (setq p (+ p 2))
         (when (/= (logand f2 #x80) 0)
@@ -285,11 +285,14 @@
                 p (+ p 9)))
         ;; VariableName
         (when (> p end) (return-from edit-text-draw nil))
-        (setq var-len (edit-text-cstr-len p end)
+        (setq var-ea p var-len (edit-text-cstr-len p end)
               p (+ p var-len (if (< (+ p var-len) end) 1 0)))
-        ;; InitialText
+        ;; InitialText, then an AVM1 timeline variable when one is bound
         (when (and (= has-text 1) (<= p end))
           (setq init-ea p init-len (edit-text-cstr-len p end)))
+        (when (> var-len 0)
+          (when (= (hle-edit-text-value *mv-draw-mid* var-ea var-len) 1)
+            (setq init-ea *hle-edit-text-ea* init-len *hle-edit-text-len*)))
         (when (and (> font-id 0) (> height 0) (> init-len 0))
           (let* ((adv (wrap 32 (floor (* height 3) 5)))
                  (avail (sext 32 (wrap 32 (- (- xmax xmin) left right))))

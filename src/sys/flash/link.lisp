@@ -243,7 +243,7 @@
 ;;; ---- HLE hooks (hle/flash.lisp defines them again in hle mode) ----------------
 
 (declaim (notinline hle-avm1-start hle-avm1-resolve hle-avm1-native
-                    hle-movie-created hle-movie-frame hle-movie-sync hle-movie-text-render hle-movie-named
+                    hle-movie-created hle-movie-frame hle-movie-sync hle-movie-text-render hle-edit-text-value hle-movie-named
                     hle-movie-tick hle-avm2-frame-script hle-avm2-bind-root hle-avm2-timers-tick hle-avm2-loads-tick hle-avm2-display-method-p
                     hle-avm2-enterframe
                     hle-avm2-start hle-avm2-find hle-avm2-call hle-avm2-construct hle-avm2-get hle-avm2-set
@@ -262,6 +262,13 @@
 (defun hle-movie-frame (cpu mid)
   (declare (type isa.avm1:avm1 cpu) (type u16 mid) (ignorable cpu mid))
   nil)
+
+(defparameter *hle-edit-text-ea* 0)
+(defparameter *hle-edit-text-len* 0)
+
+(defun hle-edit-text-value (mid name-ea name-len)
+  (declare (type u16 mid) (type u32 name-ea name-len) (ignorable mid name-ea name-len))
+  0)
 
 (defun hle-movie-text-render ()
   nil)

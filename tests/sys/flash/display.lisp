@@ -821,6 +821,78 @@
   (make-array +avm2-input-size+ :element-type '(unsigned-byte 8)
               :initial-contents *avm2-input-swf-bytes*))
 
+;; An AVM2 SWF that serializes a plain object containing numeric, string,
+;; boolean, null, array, nested object, ByteArray and Date properties with
+;; ByteArray.writeObject, resets the position and reads it back.  Strings are
+;; 1-based: 1 trace, 2 Object, 3 a, 4 s, 5 n, 6 b, 7 z, 8 arr, 9 inner, 10 v,
+;; 11 bb, 12 ByteArray, 13 writeObject, 14 readObject, 15 position, 16 length,
+;; 17 hello, 18 nested, 19 date, 20 getTime, 21 back, 22 readByte, 23 Date,
+;; 24 writeByte, 25 Array.
+(defparameter *avm2-amf-swf-bytes*
+  (isa.avm2:avm2-swf-bytes
+    (isa.avm2:avm2-abc-bytes
+      :strings '("trace" "Object" "a" "s" "n" "b" "z" "arr" "inner" "v"
+                 "bb" "ByteArray" "writeObject" "readObject" "position"
+                 "length" "hello" "nested" "date" "getTime" "back"
+                 "readByte" "Date" "writeByte" "Array")
+      :namespaces '((22 1))
+      :multinames (loop for i from 1 to 25 collect (list 7 1 i))
+      :doubles '(1.5 0.0)
+      :methods (list
+                 '(:nparams 0 :locals 8 :maxstack 8
+                   :code ((findpropstrict 2) (constructprop 2 0) (setlocal_1)
+                          (getlocal_1) (pushbyte 42) (setproperty 3)
+                          (getlocal_1) (pushstring 17) (setproperty 4)
+                          (getlocal_1) (pushdouble 1) (setproperty 5)
+                          (getlocal_1) (pushtrue) (setproperty 6)
+                          (getlocal_1) (pushnull) (setproperty 7)
+                          (findpropstrict 25) (pushstring 17) (pushbyte 7)
+                          (constructprop 25 2) (setlocal_2)
+                          (getlocal_1) (getlocal_2) (setproperty 8)
+                          (findpropstrict 2) (constructprop 2 0) (setlocal_3)
+                          (getlocal_3) (pushbyte 9) (setproperty 10)
+                          (getlocal_1) (getlocal_3) (setproperty 9)
+                          (findpropstrict 12) (constructprop 12 0) (setlocal 4)
+                          (getlocal 4) (pushbyte 77) (callpropvoid 24 1)
+                          (getlocal 4) (pushbyte 88) (callpropvoid 24 1)
+                          (getlocal_1) (getlocal 4) (setproperty 11)
+                          (findpropstrict 23) (pushbyte 0)
+                          (constructprop 23 1) (setlocal 5)
+                          (getlocal_1) (getlocal 5) (setproperty 19)
+                          (findpropstrict 12) (constructprop 12 0) (setlocal 6)
+                          (getlocal 6) (getlocal_1) (callpropvoid 13 1)
+                          (findpropstrict 1) (getlocal 6) (getproperty 16)
+                          (callpropvoid 1 1)
+                          (getlocal 6) (pushbyte 0) (setproperty 15)
+                          (getlocal 6) (callproperty 14 0) (setlocal 7)
+                          (findpropstrict 1) (getlocal 7) (getproperty 3)
+                          (callpropvoid 1 1)
+                          (findpropstrict 1) (getlocal 7) (getproperty 4)
+                          (callpropvoid 1 1)
+                          (findpropstrict 1) (getlocal 7) (getproperty 5)
+                          (callpropvoid 1 1)
+                          (findpropstrict 1) (getlocal 7) (getproperty 6)
+                          (callpropvoid 1 1)
+                          (findpropstrict 1) (getlocal 7) (getproperty 7)
+                          (callpropvoid 1 1)
+                          (findpropstrict 1) (getlocal 7) (getproperty 8)
+                          (getproperty 16) (callpropvoid 1 1)
+                          (findpropstrict 1) (getlocal 7) (getproperty 9)
+                          (getproperty 10) (callpropvoid 1 1)
+                          (findpropstrict 1) (getlocal 7) (getproperty 11)
+                          (getproperty 16) (callpropvoid 1 1)
+                          (findpropstrict 1) (getlocal 7) (getproperty 11)
+                          (callproperty 22 0) (callpropvoid 1 1)
+                          (findpropstrict 1) (getlocal 7) (getproperty 19)
+                          (callproperty 20 0) (callpropvoid 1 1)
+                          (findpropstrict 1) (getlocal 6) (getproperty 15)
+                          (callpropvoid 1 1)
+                          (returnvoid)))))))
+(defconstant +avm2-amf-size+ (length *avm2-amf-swf-bytes*))
+(defparameter *avm2-amf-swf*
+  (make-array +avm2-amf-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm2-amf-swf-bytes*))
+
 ;; An AVM1 SWF with a DefineFont2 named TestFont and a centred HTML
 ;; DefineEditText whose visible initial text is A in red.
 (defparameter *avm1-edit-text-swf-bytes*
@@ -1546,6 +1618,11 @@
       (mv-goto 0 1 0)
       (host-write-string " stopped ") (host-write-udec (if (rt-going-p) 1 0))
       (host-newline)))
+  ;; AVM2 ByteArray AMF3 writeObject and readObject round trip
+  (put-table +rt-swf+ *avm2-amf-swf* 0 +avm2-amf-size+)
+  (when (= (rt-load +avm2-amf-size+) 1)
+    (when (= (rt-start) 1) (mv-goto 0 1 0) (rt-run 100000))
+    (rt-report))
   ;; AVM2 stage keyboard and mouse event listeners receive input events
   (put-table +rt-swf+ *avm2-input-swf* 0 +avm2-input-size+)
   (when (= (rt-load +avm2-input-size+) 1)

@@ -257,7 +257,8 @@
                     hle-avm2-enterframe
                     hle-avm2-start hle-avm2-find hle-avm2-call hle-avm2-construct hle-avm2-get hle-avm2-set
                     hle-avm2-render
-                    hle-avm2-coerce-s))
+                    hle-avm2-coerce-s
+                    hle-amf-write-object hle-amf-read-object))
 
 (defun hle-movie-sync (cpu mid e)
   "write the MovieClip properties of MID into display entry E"
@@ -368,6 +369,15 @@
   0)
 (defun hle-avm2-coerce-s (cpu tag val)
   (declare (type isa.avm2:avm2 cpu) (type u8 tag) (type u64 val) (ignorable cpu tag val))
+  0)
+
+(defun hle-amf-write-object (cpu o tag val)
+  (declare (type isa.avm2:avm2 cpu) (type u32 o) (type u8 tag) (type u64 val)
+           (ignorable cpu o tag val))
+  0)
+
+(defun hle-amf-read-object (cpu o)
+  (declare (type isa.avm2:avm2 cpu) (type u32 o) (ignorable cpu o))
   0)
 
 (defun set-stop-name (ea len)

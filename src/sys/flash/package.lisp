@@ -14,4 +14,4 @@
     #:+rt-ok+ #:+rt-format+ #:+rt-unsupported+ #:+rt-no-code+
     #:+rt-no-global+ #:+rt-no-method+ #:+rt-no-prop+ #:+rt-no-class+
     #:+rt-no-api+ #:+rt-refused+ #:+rt-illegal+ #:+rt-pending+ #:+rt-no-heap+ #:+rt-budget+
-    #:+rt-swf+ #:+rt-swf-room+))
+    #:+rt-swf+ #:+rt-swf-room+ #:*rt-dir-ea* #:*rt-dir-len*))

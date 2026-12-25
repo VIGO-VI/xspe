@@ -53,7 +53,17 @@
   (let* ((p (stage-alloc 4096)) (n (host-arg *opt-image* p 4096)))
     (if (<= n 0)
         fmt-e-io
-        (let ((h (host-file-open p (wrap 32 n))))
+        (progn
+          ;; keep the directory prefix of the SWF path for relative loads
+          (let ((i 0) (d 0))
+            (declare (type u32 i d))
+            (loop while (< i (wrap 32 n)) do
+              (let ((c (mem-read 8 (+ p i))))
+                (declare (type u32 c))
+                (when (or (= c 47) (= c 92)) (setq d (+ i 1))))
+              (setq i (+ i 1)))
+            (setq *rt-dir-ea* p *rt-dir-len* d))
+          (let ((h (host-file-open p (wrap 32 n))))
           (if (< h 0)
               fmt-e-io
               (let ((size (host-file-size h)))
@@ -62,7 +72,7 @@
                       (t (host-file-close h)
                          (if (and (= (rt-load (wrap 32 size)) 1) (= (rt-start) 1))
                              fmt-ok
-                             (progn (rt-report) fmt-e-unsupported))))))))))
+                             (progn (rt-report) fmt-e-unsupported)))))))))))
 
 (defun machine-run (until)
   (declare (type u64 until) (ignorable until))

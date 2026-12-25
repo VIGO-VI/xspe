@@ -256,13 +256,16 @@
 
 ;;; String actions
 (defavm1 action-string-add
-  (let ((b (wrap 32 (stack-val -1)))
-        (a (wrap 32 (stack-val -2))))
-    (if (and (= (stack-tag -1) +t-str+) (= (stack-tag -2) +t-str+))
-        (let ((s (avm1-concat-str cpu a b)))
-          (move-sp -2)
-          (if (= s 0) (raise :refused :address 1) (push-tv +t-str+ s)))
-        (raise :refused :address #x21))))
+  (let ((tb (stack-tag -1)) (vb (stack-val -1))
+        (ta (stack-tag -2)) (va (stack-val -2)))
+    (let ((sa (avm1-val-to-str cpu ta va))
+          (sb (avm1-val-to-str cpu tb vb)))
+      (declare (type u32 sa sb))
+      (move-sp -2)
+      (if (or (= sa 0) (= sb 0))
+          (raise :refused :address #x21)
+          (let ((s (avm1-concat-str cpu sa sb)))
+            (if (= s 0) (raise :refused :address #x21) (push-tv +t-str+ s)))))))
 
 (defavm1 action-string-equals
   (let ((b (wrap 32 (stack-val -1)))

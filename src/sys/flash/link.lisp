@@ -139,6 +139,24 @@
 (defparameter *hle-bw-str* 0)
 (defparameter *hle-bh-str* 0)
 (defparameter *hle-bd-tr-str* 0)
+(defparameter *hle-sound-class* 0)
+(defparameter *hle-soundchannel-class* 0)
+(defparameter *hle-soundtransform-class* 0)
+(defparameter *hle-snd-slot-str* 0)
+(defparameter *hle-snd-ch-str* 0)
+(defparameter *hle-snd-bytes-str* 0)
+(defparameter *hle-snd-loaded-str* 0)
+(defparameter *hle-snd-length-str* 0)
+(defparameter *hle-snd-buffering-str* 0)
+(defparameter *hle-snd-trans-str* 0)
+(defparameter *hle-snd-sound-str* 0)
+(defparameter *hle-snd-pos-str* 0)
+(defparameter *hle-st-vol-str* 0)
+(defparameter *hle-st-pan-str* 0)
+(defparameter *hle-st-ll-str* 0)
+(defparameter *hle-st-lr-str* 0)
+(defparameter *hle-st-rl-str* 0)
+(defparameter *hle-st-rr-str* 0)
 (defparameter *hle-fs-n* 0)
 (defparameter *hle-fs-obj* (make-array 128 :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *hle-fs-frame* (make-array 128 :element-type '(unsigned-byte 32) :initial-element 0))
@@ -164,6 +182,8 @@
 (defparameter *rt-sym-len* (make-array +rt-sym-max+ :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *rt-sym-name-ea* 0)
 (defparameter *rt-sym-name-len* 0)
+(defparameter *rt-snd-cls-key* (make-array 64 :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *rt-snd-cls-slot* (make-array 64 :element-type '(unsigned-byte 32) :initial-element 0))
 
 (defmacro stop (why arg) `(progn (setq *rt-stop* ,why *rt-arg* ,arg) 0))
 
@@ -320,6 +340,7 @@
 (defun rt-load-symbols ()
   "read every SymbolClass (tag 76) record into the *RT-SYM-* arrays -> 1"
   (setq *rt-sym-n* 0 *rt-sym-name-ea* 0 *rt-sym-name-len* 0)
+  (dotimes (i 64) (setf (aref *rt-snd-cls-key* i) 0 (aref *rt-snd-cls-slot* i) 0))
   (let* ((tags (mem-read 32 (+ +rt-swfix+ swf-ix-tags)))
          (nt (mem-read 32 (+ +rt-swfix+ swf-ix-ntags))))
     (declare (type u32 tags nt))
@@ -354,6 +375,52 @@
                         (declare (type u32 skip))
                         (when (> skip left) (return))
                         (setq p (+ p skip) left (- left skip))))))))))))))
+
+(defun rt-name-eq (a b len)
+  "1 if LEN bytes at A equal those at B"
+  (declare (type u32 a b len))
+  (let ((i 0))
+    (declare (type u32 i))
+    (loop while (< i len) do
+      (when (/= (mem-read 8 (+ a i)) (mem-read 8 (+ b i))) (return-from rt-name-eq 0))
+      (setq i (+ i 1)))
+    1))
+
+(defun rt-sym-char-for-name (ea len)
+  "the SymbolClass character id whose name matches LEN bytes at EA, or 0"
+  (declare (type u32 ea len))
+  (let ((i 0) (res 0))
+    (declare (type u32 i res))
+    ;; an exact name match wins over a package-qualified suffix match
+    (loop while (and (< i *rt-sym-n*) (= res 0)) do
+      (let ((sea (aref *rt-sym-ea* i))
+            (slen (aref *rt-sym-len* i)))
+        (declare (type u32 sea slen))
+        (when (and (= slen len) (= (rt-name-eq sea ea len) 1))
+          (setq res (aref *rt-sym-chars* i))))
+      (setq i (+ i 1)))
+    (setq i 0)
+    (loop while (and (< i *rt-sym-n*) (= res 0)) do
+      (let ((sea (aref *rt-sym-ea* i))
+            (slen (aref *rt-sym-len* i)))
+        (declare (type u32 sea slen))
+        (when (or (let ((off 0) (j 0))
+                    (declare (type u32 off j))
+                    (loop while (< j slen) do
+                      (when (= (mem-read 8 (+ sea j)) 46) (setq off (+ j 1)))
+                      (setq j (+ j 1)))
+                    (and (> off 0) (= (- slen off) len)
+                         (= (rt-name-eq (+ sea off) ea len) 1)))
+                  (let ((off 0) (j 0))
+                    (declare (type u32 off j))
+                    (loop while (< j len) do
+                      (when (= (mem-read 8 (+ ea j)) 46) (setq off (+ j 1)))
+                      (setq j (+ j 1)))
+                    (and (> off 0) (= slen (- len off))
+                         (= (rt-name-eq sea (+ ea off) (- len off)) 1))))
+          (setq res (aref *rt-sym-chars* i))))
+      (setq i (+ i 1)))
+    res))
 
 (defun rt-sym-name (char)
   "find the SymbolClass name of CHAR -> 1 (setting *RT-SYM-NAME-EA/LEN*), or 0"

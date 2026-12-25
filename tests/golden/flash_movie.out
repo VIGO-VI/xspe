@@ -61,6 +61,23 @@ flash: stage 0x0 frames 1
 16711680
 avm2: returned
 avm2 bmp hash 0080071BD7CC2098 red 16 blue 84 blue px FF0000FF red px FFFF0000
+swf: v9 FWS frames 1 fps 25 tags 6 AVM2
+flash: stage 0x0 frames 1
+1000
+1
+1
+false
+ch ok
+0
+ok
+vol ok
+pan ok
+vol ok
+pan ok
+vol ok
+pan ok
+avm2: returned
+avm2 snd playing 1
 swf: v8 FWS frames 1 fps 24 tags 4 AVM1
 flash: stage 100x100 frames 1
 draw size 100x100 red 2500 green 119 px FFFF0000 line FF00FF00

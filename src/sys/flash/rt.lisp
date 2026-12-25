@@ -510,7 +510,8 @@
                ;; an Array instance answers length from its index keys
                (if (and (= rtag isa.avm2:+t-obj+)
                         (= (avm2-ea-is-length ea len) 1)
-                        (= (mem-read 32 (+ (wrap 32 rval) isa.avm2:+avm2-obj-cls+))
+                        (= (with-isa (isa.avm2:avm2)
+                             (mem 32 (+ (wrap 32 rval) isa.avm2:+avm2-obj-cls+)))
                            *hle-array-class*))
                    (progn (setf (isa.avm2:avm2-sp cpu) ridx)
                           (avm2-push-rt cpu isa.avm2:+t-int+

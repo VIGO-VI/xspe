@@ -451,6 +451,41 @@
   (make-array +avm2-hle-size+ :element-type '(unsigned-byte 8)
               :initial-contents *avm2-hle-swf-data*))
 
+;; Date, Array push/pop and String.split on builtin objects
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defparameter *avm2-hle2-swf-data*
+    (isa.avm2:avm2-swf-bytes
+      (isa.avm2:avm2-abc-bytes
+        :strings '("trace" "Date" "getTime" "Array" "push" "pop" "split" "a,b" "," "length")
+        :namespaces '((22 1))
+        :multinames '((7 1 1) (7 1 2) (7 1 3) (7 1 4) (7 1 5) (7 1 6)
+                      (7 1 7) (7 1 8) (7 1 9) (7 1 10))
+        :methods (list
+                   '(:nparams 0 :locals 3 :maxstack 8
+                     :code ((findpropstrict 1)
+                            (findpropstrict 2)
+                            (pushshort 1000)
+                            (constructprop 2 1)
+                            (callproperty 3 0)
+                            (callpropvoid 1 1)
+                            (findpropstrict 4)
+                            (constructprop 4 0)
+                            (setlocal 1)
+                            (getlocal 1) (pushbyte 9)
+                            (callproperty 5 1) (pop)
+                            (findpropstrict 1)
+                            (getlocal 1) (callproperty 6 0)
+                            (callpropvoid 1 1)
+                            (findpropstrict 1)
+                            (pushstring 8) (pushstring 9)
+                            (callproperty 7 1) (getproperty 10)
+                            (callpropvoid 1 1)
+                            (returnvoid))))))))
+(defconstant +avm2-hle2-size+ (length *avm2-hle2-swf-data*))
+(defparameter *avm2-hle2-swf*
+  (make-array +avm2-hle2-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm2-hle2-swf-data*))
+
 ;; a ZWS SWF of 35 bytes: 'ZWS', version 13, FileLength 17, CompressedLength 23,
 ;; LZMAProperties 5D 00 10 00 00, and a raw LZMA1 stream from real xz:
 ;;   xz --format=raw --lzma1=lc=3,lp=0,pb=2,dict=4096
@@ -518,6 +553,11 @@
   ;; String methods, Math.pow, getTimer, undefined and hasnext2
   (put-table +rt-swf+ *avm2-hle-swf* 0 +avm2-hle-size+)
   (when (= (rt-load +avm2-hle-size+) 1)
+    (when (= (rt-start) 1) (mv-goto 0 1 0) (rt-run 100000))
+    (rt-report))
+  ;; Date, Array push/pop and String.split
+  (put-table +rt-swf+ *avm2-hle2-swf* 0 +avm2-hle2-size+)
+  (when (= (rt-load +avm2-hle2-size+) 1)
     (when (= (rt-start) 1) (mv-goto 0 1 0) (rt-run 100000))
     (rt-report)))
 

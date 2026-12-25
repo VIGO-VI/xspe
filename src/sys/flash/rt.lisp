@@ -1647,6 +1647,14 @@
                             (if (= (avm2-start-cinit cpu rec) 1)
                                 nil
                                 (avm2-advance cpu))))))
+                   ((= op #x5A)
+                    (let ((o (isa.avm2:avm2-make-obj cpu 0 8)))
+                      (declare (type u32 o))
+                      (if (= o 0)
+                          (stop +rt-no-heap+ 0)
+                          (progn
+                            (avm2-push-rt cpu isa.avm2:+t-obj+ (wrap 64 o))
+                            (avm2-advance cpu)))))
                    (t (stop +rt-no-api+ op)))))
           ((= x isa.avm2:+exc-refused+) (stop +rt-refused+ a))
           ((= x isa.avm2:+exc-illegal+) (stop +rt-illegal+ (isa.avm2:avm2-pc cpu)))

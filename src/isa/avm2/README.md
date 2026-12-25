@@ -18,6 +18,6 @@ Package `ISA.AVM2`. ActionScript 3 (ABC v46.16) bytecode as a guest ISA, from [A
 
 ## Gaps
 
-- Runtime multiname resolution, class instantiation, closures, type checks and exception table delivery run through `src/sys/flash` and `flow.lisp`. `callmethod`, `callstatic`, `newcatch`, `dxns`, `dxnslate`, `esc_xelem`, `esc_xattr` and the Alchemy domain memory opcodes still raise `:native` or `:refused`.
+- Runtime multiname resolution, class instantiation, closures, type checks and exception table delivery run through `src/sys/flash` and `flow.lisp`. `callmethod`, `callstatic`, `dxns`, `dxnslate`, `esc_xelem`, `esc_xattr` and the Alchemy domain memory opcodes still raise `:native` or `:refused`.
 - `avm2-deliver` searches exception tables across call frames and uses a one-byte offset adjustment for the caller instruction. Catch clause type matching is not done.
 - `asm.lisp` builds test ABCs, including runtime multinames and exception tables.

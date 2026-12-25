@@ -132,7 +132,13 @@
 (defconstant +fn-nargs+ 12)
 (defconstant +fn-nregs+ 16)
 (defconstant +fn-params+ 20)
-(defconstant +fn-header+ 24)
+(defconstant +fn-obj+ 24)
+(defconstant +fn-header+ 28)
+
+;;; per call frame: the this object and whether the frame is a constructor
+(defconstant +this-max+ 256)
+(defparameter *avm1-this* (make-array +this-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *avm1-ctor* (make-array +this-max+ :element-type '(unsigned-byte 8) :initial-element 0))
 
 (defisa avm1 :width 8 :endian :little :state avm1
   :doc "ActionScript 1/2 bytecode (AVM1, SWF 3..8+)")
@@ -386,20 +392,16 @@
             (set-mem 32 (+ obj +obj-count+) last)
             1)))))
 
-(defun avm1-instance-of (cpu obj con)
-  "1 if CON's prototype object is in OBJ's prototype chain, else 0"
-  (declare (type avm1 cpu) (type (unsigned-byte 32) obj con))
-  (when (or (= obj 0) (= con 0)) (return-from avm1-instance-of 0))
-  (let ((key (avm1-lit cpu "prototype")))
-    (when (or (= key 0) (/= (avm1-obj-get con key) 1))
-      (return-from avm1-instance-of 0)))
-  (let ((want (wrap 32 *avm1-res-val*))
-        (p obj)
+(defun avm1-instance-of (cpu obj proto)
+  "1 if the prototype object PROTO is in OBJ's prototype chain, else 0"
+  (declare (type avm1 cpu) (type (unsigned-byte 32) obj proto))
+  (when (or (= obj 0) (= proto 0)) (return-from avm1-instance-of 0))
+  (let ((p obj)
         (n 0))
-    (declare (type (unsigned-byte 32) want p n))
+    (declare (type (unsigned-byte 32) p n))
     (loop
       (when (or (= p 0) (>= n 256)) (return 0))
-      (when (= p want) (return 1))
+      (when (= p proto) (return 1))
       (setq p (with-isa (avm1) (mem 32 (+ p +obj-proto+)))
             n (+ n 1)))))
 
@@ -438,6 +440,70 @@
           (set-mem 64 (+ e +ent-val+) val)
           (set-mem 32 (+ obj +obj-count+) (+ cnt 1))
           1)))))
+
+(defun avm1-fn-props (cpu fn-ea)
+  "the property object of function FN-EA, or 0"
+  (declare (type avm1 cpu) (type (unsigned-byte 32) fn-ea))
+  (if (= fn-ea 0) 0 (with-isa (avm1) (mem 32 (+ fn-ea +fn-obj+)))))
+
+(defun avm1-fn-init (cpu fn-ea)
+  "give the function FN-EA a property object holding a new prototype object -> 1 or 0"
+  (declare (type avm1 cpu) (type (unsigned-byte 32) fn-ea))
+  (let ((props (avm1-make-obj cpu 8))
+        (proto (avm1-make-obj cpu 8))
+        (key (avm1-lit cpu "prototype")))
+    (declare (type (unsigned-byte 32) props proto key))
+    (if (or (= props 0) (= proto 0) (= key 0))
+        0
+        (progn
+          (with-isa (avm1) (set-mem 32 (+ fn-ea +fn-obj+) props))
+          (avm1-obj-set cpu props key +t-obj+ (wrap 64 proto))))))
+
+(defun avm1-prototype-of (cpu tag val)
+  "the prototype object of the value (TAG, VAL) -> object address, or 0"
+  (declare (type avm1 cpu) (type (unsigned-byte 8) tag) (type (unsigned-byte 64) val))
+  (let ((key (avm1-lit cpu "prototype"))
+        (owner 0))
+    (declare (type (unsigned-byte 32) key owner))
+    (cond ((= tag +t-fn+) (setq owner (avm1-fn-props cpu (wrap 32 val))))
+          ((or (= tag +t-obj+) (= tag +t-arr+)) (setq owner (wrap 32 val))))
+    (if (and (/= owner 0) (/= key 0) (= (avm1-obj-get owner key) 1)
+             (= *avm1-res-tag* +t-obj+))
+        (wrap 32 *avm1-res-val*)
+        0)))
+
+(defun avm1-new-instance (cpu fn-ea)
+  "make an instance of function FN-EA with its prototype object -> object, or 0"
+  (declare (type avm1 cpu) (type (unsigned-byte 32) fn-ea))
+  (let ((proto (avm1-prototype-of cpu +t-fn+ (wrap 64 fn-ea)))
+        (o (avm1-make-obj cpu 8)))
+    (declare (type (unsigned-byte 32) proto o))
+    (when (and (/= o 0) (/= proto 0))
+      (with-isa (avm1) (set-mem 32 (+ o +obj-proto+) proto)))
+    o))
+
+(defun avm1-frame-this (cpu)
+  "the this object of the current call frame, or 0"
+  (declare (type avm1 cpu))
+  (let ((d (avm1-depth cpu)))
+    (declare (type (unsigned-byte 16) d))
+    (if (> d 0) (aref *avm1-this* (wrap 16 (- d 1))) 0)))
+
+(defun avm1-frame-set-this (cpu o)
+  "set the this object of the current call frame"
+  (declare (type avm1 cpu) (type (unsigned-byte 32) o))
+  (let ((d (avm1-depth cpu)))
+    (declare (type (unsigned-byte 16) d))
+    (when (> d 0) (setf (aref *avm1-this* (wrap 16 (- d 1))) o)))
+  nil)
+
+(defun avm1-frame-set-ctor (cpu flag)
+  "mark the current call frame as a constructor frame"
+  (declare (type avm1 cpu) (type (unsigned-byte 8) flag))
+  (let ((d (avm1-depth cpu)))
+    (declare (type (unsigned-byte 16) d))
+    (when (> d 0) (setf (aref *avm1-ctor* (wrap 16 (- d 1))) flag)))
+  nil)
 
 ;;; ECMA-262 / AVM1 type conversions
 

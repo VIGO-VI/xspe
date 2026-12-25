@@ -530,6 +530,45 @@
   (make-array +avm2-hle3-size+ :element-type '(unsigned-byte 8)
               :initial-contents *avm2-hle3-swf-data*))
 
+;; an inherited slot is set by the superclass constructor and read in a subclass
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defparameter *avm2-inherit-swf-data*
+    (isa.avm2:avm2-swf-bytes
+      (isa.avm2:avm2-abc-bytes
+        :strings '("trace" "A" "B" "x" "m" "set")
+        :namespaces '((22 1))
+        :multinames '((7 1 1) (7 1 2) (7 1 3) (7 1 4) (7 1 5))
+        :classes (list '(:name 2 :super 0 :init 1
+                         :itraits ((:slot 4 1 0 0)))
+                       '(:name 3 :super 2 :init 2
+                         :itraits ((:method 5 3))))
+        :straits '((:class 2 0) (:class 3 1))
+        :methods (list
+                   '(:nparams 0 :locals 2 :maxstack 6
+                     :code ((pushnull) (newclass 0) (pop)
+                            (pushnull) (newclass 1) (pop)
+                            (findpropstrict 1)
+                            (findpropstrict 3) (constructprop 3 0)
+                            (callproperty 5 0)
+                            (callpropvoid 1 1)
+                            (returnvoid)))
+                   '(:nparams 0 :locals 2 :maxstack 4
+                     :code ((getlocal_0) (pushscope)
+                            (getlocal_0) (pushstring 6) (initproperty 4)
+                            (returnvoid)))
+                   '(:nparams 0 :locals 2 :maxstack 4
+                     :code ((getlocal_0) (pushscope)
+                            (getlocal_0) (constructsuper 0)
+                            (returnvoid)))
+                   '(:nparams 0 :locals 2 :maxstack 4
+                     :code ((getlocal_0) (pushscope)
+                            (getlex 4)
+                            (returnvalue))))))))
+(defconstant +avm2-inherit-size+ (length *avm2-inherit-swf-data*))
+(defparameter *avm2-inherit-swf*
+  (make-array +avm2-inherit-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm2-inherit-swf-data*))
+
 ;; a ZWS SWF of 35 bytes: 'ZWS', version 13, FileLength 17, CompressedLength 23,
 ;; LZMAProperties 5D 00 10 00 00, and a raw LZMA1 stream from real xz:
 ;;   xz --format=raw --lzma1=lc=3,lp=0,pb=2,dict=4096
@@ -607,6 +646,11 @@
   ;; a static slot function, a String object and a ByteArray
   (put-table +rt-swf+ *avm2-hle3-swf* 0 +avm2-hle3-size+)
   (when (= (rt-load +avm2-hle3-size+) 1)
+    (when (= (rt-start) 1) (mv-goto 0 1 0) (rt-run 100000))
+    (rt-report))
+  ;; an inherited slot set by a superclass constructor
+  (put-table +rt-swf+ *avm2-inherit-swf* 0 +avm2-inherit-size+)
+  (when (= (rt-load +avm2-inherit-size+) 1)
     (when (= (rt-start) 1) (mv-goto 0 1 0) (rt-run 100000))
     (rt-report)))
 

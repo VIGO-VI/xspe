@@ -692,6 +692,66 @@
   (make-array +avm2-timeline-size+ :element-type '(unsigned-byte 8)
               :initial-contents *avm2-timeline-swf-bytes*))
 
+;; An AVM2 SWF with the document class Main and a placed DefineSprite mapped
+;; to the class Clip by SymbolClass.  The sprite holds a red 50 x 50 square.
+;; Main reads the placed clip name and its parent name and sets clip.made = 42;
+;; the Clip constructor then traces its own name and the mark Main set.
+(defparameter *avm2-clip-swf-bytes*
+  (let* ((shape (tsw-tag 2 (append (tsw-u16 1) (tsw-rect 500 1500 500 1500)
+                                   (list 1 0 255 0 0)
+                                   (list 0)
+                                   (list #x10)
+                                   (tsw-shape-records))))
+         (place-inner (tsw-tag 26 (append (list 6 1 0 1 0) (tsw-matrix-identity))))
+         (show (tsw-tag 1 nil))
+         (end (tsw-tag 0 nil))
+         (sprite (tsw-tag 39 (append (tsw-u16 2) (tsw-u16 1)
+                                     place-inner show end)))
+         (place-root (tsw-tag 26 (append (list 38 1 0 2 0)
+                                         (tsw-matrix-identity)
+                                         (loop for ch across "clip"
+                                               collect (char-code ch))
+                                         (list 0)))))
+    (isa.avm2:avm2-swf-bytes
+      (isa.avm2:avm2-abc-bytes
+        :strings '("trace" "Main" "MovieClip" "Clip" "clip" "name" "parent"
+                   "made" "clip ctor")
+        :namespaces '((22 1))
+        :multinames (loop for i from 1 to 8 collect (list 7 1 i))
+        :methods (list
+                   '(:nparams 0 :locals 2 :maxstack 2
+                     :code ((returnvoid)))
+                   '(:nparams 0 :locals 2 :maxstack 6
+                     :code ((getlocal_0) (pushscope)
+                            (getlocal_0) (constructsuper 0)
+                            (getlocal_0) (getproperty 5) (setlocal_1)
+                            (findpropstrict 1)
+                            (getlocal_1) (getproperty 6)
+                            (callpropvoid 1 1)
+                            (getlocal_1) (pushbyte 42) (setproperty 8)
+                            (findpropstrict 1)
+                            (getlocal_1) (getproperty 7) (getproperty 6)
+                            (callpropvoid 1 1)
+                            (returnvoid)))
+                   '(:nparams 0 :locals 2 :maxstack 5
+                     :code ((getlocal_0) (pushscope)
+                            (getlocal_0) (constructsuper 0)
+                            (findpropstrict 1) (pushstring 9) (callpropvoid 1 1)
+                            (findpropstrict 1) (getlocal_0) (getproperty 6)
+                            (callpropvoid 1 1)
+                            (findpropstrict 1) (getlocal_0) (getproperty 8)
+                            (callpropvoid 1 1)
+                            (returnvoid))))
+        :classes (list '(:name 2 :super 3 :init 1 :itraits nil)
+                       '(:name 4 :super 3 :init 2 :itraits nil))
+        :scripts (list '(:init 0 :straits ((:class 2 0) (:class 4 1)))))
+      :symbols '((0 "Main") (2 "Clip"))
+      :extra-tags (list shape sprite place-root))))
+(defconstant +avm2-clip-size+ (length *avm2-clip-swf-bytes*))
+(defparameter *avm2-clip-swf*
+  (make-array +avm2-clip-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm2-clip-swf-bytes*))
+
 ;; An AVM1 SWF with a DefineFont2 named TestFont and a centred HTML
 ;; DefineEditText whose visible initial text is A in red.
 (defparameter *avm1-edit-text-swf-bytes*
@@ -1294,6 +1354,18 @@
       (host-write-string " going ") (host-write-udec (if (rt-going-p) 1 0))
       (mv-goto 0 1 0)
       (host-write-string " stopped ") (host-write-udec (if (rt-going-p) 1 0))
+      (host-newline)))
+  ;; AVM2 SymbolClass placed clip binding and constructor order
+  (put-table +rt-swf+ *avm2-clip-swf* 0 +avm2-clip-size+)
+  (when (= (rt-load +avm2-clip-size+) 1)
+    (when (= (rt-start) 1) (rt-slice 100000))
+    (rt-report)
+    (when (= (fb-alloc 64 64) 1)
+      (hle-avm2-render)
+      (host-write-string "avm2 clip hash ") (host-write-hex (fb-hash) 16)
+      (host-write-string " red ") (host-write-udec (fb-count #xFFFF0000))
+      (host-write-string " px ")
+      (host-write-hex (mem-read 32 (+ *fb-ea* (* 4 (+ (* 30 64) 30)))) 8)
       (host-newline))))
 
 #-ctil (main)

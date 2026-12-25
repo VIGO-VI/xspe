@@ -53,8 +53,8 @@
 
 (defavm1 action-store-register
   (let ((r (mem 8 (payload-ea))))
-    (setf (aref (avm1-rtags cpu) r) (stack-tag -1)
-          (aref (avm1-rvals cpu) r) (stack-val -1))))
+    (setf (avm1-rtag cpu r) (stack-tag -1)
+          (avm1-rval cpu r) (stack-val -1))))
 
 (defavm1 action-constant-pool
   (let* ((p (payload-ea))
@@ -102,7 +102,7 @@
                   ((= kind 3) (push-tv +t-undef+ 0))
                   ((= kind 4)                           ; register
                    (let ((r (mem 8 p)))
-                     (push-tv (aref (avm1-rtags cpu) r) (aref (avm1-rvals cpu) r))
+                     (push-tv (avm1-rtag cpu r) (avm1-rval cpu r))
                      (setq p (+ p 1))))
                   ((= kind 5)                           ; boolean
                    (push-tv +t-bool+ (if (/= (mem 8 p) 0) 1 0))

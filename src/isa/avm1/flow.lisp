@@ -130,7 +130,15 @@
       (let* ((f-nargs (mem 32 (+ fn-ea +fn-nargs+)))
              (flags (mem 32 (+ fn-ea +fn-flags+)))
              (ptab (mem 32 (+ fn-ea +fn-params+)))
-             (fn2 (/= (logand flags #x80000000) 0)))
+             (fn2 (/= (logand flags #x80000000) 0))
+             (f-nregs (mem 32 (+ fn-ea +fn-nregs+))))
+        ;; a fresh call frame has undefined registers
+        (let ((clr (if (< f-nregs 16) 16 f-nregs)))
+          (declare (type (unsigned-byte 32) clr))
+          (when (> clr 256) (setq clr 256))
+          (dotimes (i clr)
+            (setf (avm1-rtag cpu (wrap 32 i)) +t-undef+
+                  (avm1-rval cpu (wrap 32 i)) 0)))
         ;; DefineFunction2 preload registers, starting at register 1
         (when fn2
           (let ((fl (logand flags #xFFFF))
@@ -138,18 +146,18 @@
             (declare (type (unsigned-byte 32) fl pr))
             (when (/= (logand fl #x0001) 0)
               (if (/= (logand fl #x0002) 0)
-                  (setf (aref (avm1-rtags cpu) pr) +t-undef+
-                        (aref (avm1-rvals cpu) pr) 0)
+                  (setf (avm1-rtag cpu pr) +t-undef+
+                        (avm1-rval cpu pr) 0)
                   (if (= this-obj 0)
-                      (setf (aref (avm1-rtags cpu) pr) +t-undef+
-                            (aref (avm1-rvals cpu) pr) 0)
-                      (setf (aref (avm1-rtags cpu) pr) +t-obj+
-                            (aref (avm1-rvals cpu) pr) (wrap 64 this-obj))))
+                      (setf (avm1-rtag cpu pr) +t-undef+
+                            (avm1-rval cpu pr) 0)
+                      (setf (avm1-rtag cpu pr) +t-obj+
+                            (avm1-rval cpu pr) (wrap 64 this-obj))))
               (setq pr (+ pr 1)))
             (when (/= (logand fl #x0004) 0)
               (if (/= (logand fl #x0008) 0)
-                  (setf (aref (avm1-rtags cpu) pr) +t-undef+
-                        (aref (avm1-rvals cpu) pr) 0)
+                  (setf (avm1-rtag cpu pr) +t-undef+
+                        (avm1-rval cpu pr) 0)
                   (let ((ao (avm1-make-obj cpu (if (< nargs 8) 8 nargs))))
                     (declare (type (unsigned-byte 32) ao))
                     (when (/= ao 0)
@@ -160,17 +168,17 @@
                           (when (/= ks 0)
                             (avm1-obj-set cpu ao ks (aref (avm1-tags cpu) at)
                                           (aref (avm1-vals cpu) at))))))
-                    (setf (aref (avm1-rtags cpu) pr) (if (= ao 0) +t-undef+ +t-arr+)
-                          (aref (avm1-rvals cpu) pr) (wrap 64 ao))))
+                    (setf (avm1-rtag cpu pr) (if (= ao 0) +t-undef+ +t-arr+)
+                          (avm1-rval cpu pr) (wrap 64 ao))))
               (setq pr (+ pr 1)))
             (when (/= (logand fl #x0010) 0)
               (if (or (/= (logand fl #x0020) 0) (= this-obj 0))
-                  (setf (aref (avm1-rtags cpu) pr) +t-undef+
-                        (aref (avm1-rvals cpu) pr) 0)
+                  (setf (avm1-rtag cpu pr) +t-undef+
+                        (avm1-rval cpu pr) 0)
                   (let ((sp (avm1-make-super cpu this-obj sdepth)))
                     (declare (type (unsigned-byte 32) sp))
-                    (setf (aref (avm1-rtags cpu) pr) (if (= sp 0) +t-undef+ +t-super+)
-                          (aref (avm1-rvals cpu) pr) (wrap 64 sp))))
+                    (setf (avm1-rtag cpu pr) (if (= sp 0) +t-undef+ +t-super+)
+                          (avm1-rval cpu pr) (wrap 64 sp))))
               (setq pr (+ pr 1)))
             (when (/= (logand fl #x0040) 0)
               (let ((rk (avm1-lit cpu "_root"))
@@ -178,20 +186,20 @@
                 (declare (type (unsigned-byte 32) rk g))
                 (if (/= rk 0)
                     (if (= (avm1-obj-get g rk) 1)
-                        (setf (aref (avm1-rtags cpu) pr) *avm1-res-tag*
-                              (aref (avm1-rvals cpu) pr) *avm1-res-val*)
-                        (setf (aref (avm1-rtags cpu) pr) +t-undef+
-                              (aref (avm1-rvals cpu) pr) 0))
-                    (setf (aref (avm1-rtags cpu) pr) +t-undef+
-                          (aref (avm1-rvals cpu) pr) 0)))
+                        (setf (avm1-rtag cpu pr) *avm1-res-tag*
+                              (avm1-rval cpu pr) *avm1-res-val*)
+                        (setf (avm1-rtag cpu pr) +t-undef+
+                              (avm1-rval cpu pr) 0))
+                    (setf (avm1-rtag cpu pr) +t-undef+
+                          (avm1-rval cpu pr) 0)))
+              (setq pr (+ pr 1)))
+            (when (/= (logand fl #x0080) 0)
+              (setf (avm1-rtag cpu pr) +t-undef+
+                    (avm1-rval cpu pr) 0)
               (setq pr (+ pr 1)))
             (when (/= (logand fl #x0100) 0)
-              (setf (aref (avm1-rtags cpu) pr) +t-undef+
-                    (aref (avm1-rvals cpu) pr) 0)
-              (setq pr (+ pr 1)))
-            (when (/= (logand fl #x0400) 0)
-              (setf (aref (avm1-rtags cpu) pr) +t-obj+
-                    (aref (avm1-rvals cpu) pr) (wrap 64 (avm1-globals cpu)))
+              (setf (avm1-rtag cpu pr) +t-obj+
+                    (avm1-rval cpu pr) (wrap 64 (avm1-globals cpu)))
               (setq pr (+ pr 1)))))
         (dotimes (i f-nargs)
           (let ((at (if (< i nargs) t nil))
@@ -205,7 +213,7 @@
                 (let ((reg (mem 32 (+ ptab (* 8 i) 4)))
                       (ps (mem 32 (+ ptab (* 8 i)))))
                   (if (/= reg 0)
-                      (setf (aref (avm1-rtags cpu) reg) tv (aref (avm1-rvals cpu) reg) vv)
+                      (setf (avm1-rtag cpu reg) tv (avm1-rval cpu reg) vv)
                       (avm1-obj-set cpu (avm1-globals cpu) ps tv vv)))
                 (avm1-obj-set cpu (avm1-globals cpu) (mem 32 (+ ptab (* 4 i))) tv vv)))))
       (move-sp (- nargs))

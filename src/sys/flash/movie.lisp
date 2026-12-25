@@ -357,6 +357,25 @@
       (hle-movie-named mid base)
       ei)))
 
+(defun mv-create-empty (mid depth name-ea name-len)
+  "create an empty child clip in MID at DEPTH with instance NAME-EA/NAME-LEN
+   -> display entry index, or #XFFFFFFFF"
+  (declare (type u16 mid depth) (type u32 name-ea name-len))
+  (when (or (>= mid +mv-max+) (= (aref *mv-used* mid) 0))
+    (return-from mv-create-empty #xFFFFFFFF))
+  (let ((ei (dl-new mid depth)))
+    (declare (type u32 ei))
+    (when (= ei #xFFFFFFFF) (return-from mv-create-empty #xFFFFFFFF))
+    (let* ((base (+ (dl-base mid) (* ei +dl-size+)))
+           (child (mv-alloc mid depth 0 0 0 1)))
+      (declare (type u32 base) (type u16 child))
+      (setf (aref *dl* (+ base +dl-char+)) 0
+            (aref *dl* (+ base +dl-name-ea+)) name-ea
+            (aref *dl* (+ base +dl-name-len+)) name-len
+            (aref *dl* (+ base +dl-child+)) child)
+      (hle-movie-named mid base)
+      ei)))
+
 (defun mv-place2 (mid pay len)
   "a PlaceObject2 tag at PAY, LEN bytes"
   (declare (type u16 mid) (type u32 pay len))
@@ -572,7 +591,8 @@
 (defun mv-prime (mid)
   "apply the first frame display tags of newly attached sprite MID and mark it fresh"
   (declare (type u16 mid))
-  (when (or (>= mid +mv-max+) (= (aref *mv-used* mid) 0))
+  (when (or (>= mid +mv-max+) (= (aref *mv-used* mid) 0)
+            (= (aref *mv-start* mid) 0))
     (return-from mv-prime nil))
   (let ((p (aref *mv-start* mid))
         (end (aref *mv-end* mid))
@@ -617,6 +637,8 @@
   (let ((done 0) (passes 0))
     (declare (type u32 done passes))
     (setq *fa-n* 0)
+    (when (= (aref *mv-start* mid) 0)
+      (setq done 1))
     (loop while (= done 0) do
       (let ((cur (aref *mv-cursor* mid)))
         (declare (type u32 cur))
@@ -696,6 +718,11 @@
   "move MID's playhead to frame TARGET (1-based), playing if PLAY is 1"
   (declare (type u16 mid target play))
   (when (or (>= mid +mv-max+) (= (aref *mv-used* mid) 0)) (return-from mv-goto nil))
+  (when (= (aref *mv-start* mid) 0)
+    (setf (aref *mv-cursor* mid) 0
+          (aref *mv-frame* mid) 1
+          (aref *mv-playing* mid) play)
+    (return-from mv-goto nil))
   (let ((total (aref *mv-total* mid)))
     (declare (type u16 total))
     (when (< total 1) (return-from mv-goto nil))
@@ -1129,8 +1156,10 @@
   (let ((blk (key-block which)))
     (declare (type u32 blk))
     (when (/= blk 0)
-      (setf (aref (isa.avm1:avm1-rtags *rt-avm1*) +key-reg+) isa.avm1:+t-obj+
-            (aref (isa.avm1:avm1-rvals *rt-avm1*) +key-reg+) (wrap 64 o))
+      (let ((ri (isa.avm1:avm1-reg-index *rt-avm1* +key-reg+)))
+        (declare (type u32 ri))
+        (setf (aref (isa.avm1:avm1-rtags *rt-avm1*) ri) isa.avm1:+t-obj+
+              (aref (isa.avm1:avm1-rvals *rt-avm1*) ri) (wrap 64 o)))
       (mv-action 0 blk 26))))
 
 (defun key-run-if (which o)

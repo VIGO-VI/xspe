@@ -257,6 +257,41 @@
                           (isa.avm1::action-pop)
                           (isa.avm1::action-stop)
                           (isa.avm1::action-end)))))))
+;; ActionNewMethod constructs through an object property function
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defparameter *avm1-newmeth-swf-data*
+    (isa.avm1:avm1-swf-bytes
+      (isa.avm1:avm1-assemble
+        '((isa.avm1::action-push (:str "C"))
+          (isa.avm1::action-define-function "" ()
+            ((isa.avm1::action-push (:str "this"))
+             (isa.avm1::action-get-variable)
+             (isa.avm1::action-push (:str "x") (:i32 7))
+             (isa.avm1::action-set-member)
+             (isa.avm1::action-push :undef)
+             (isa.avm1::action-return)))
+          (isa.avm1::action-push (:i32 1))
+          (isa.avm1::action-init-object)
+          (isa.avm1::action-store-register 1)
+          (isa.avm1::action-pop)
+          ;; new holder.C()
+          (isa.avm1::action-push (:reg 1) (:i32 0) (:str "C"))
+          (isa.avm1::action-new-method)
+          (isa.avm1::action-store-register 2)
+          (isa.avm1::action-pop)
+          (isa.avm1::action-push (:reg 2) (:str "x"))
+          (isa.avm1::action-get-member)
+          (isa.avm1::action-trace)
+          (isa.avm1::action-end))))))
+(defconstant +avm1-newmeth-swf-size+ (length *avm1-newmeth-swf-data*))
+(defmacro define-avm1-newmeth-swf ()
+  `(progn
+     (declaim (type (simple-array (unsigned-byte 8) (,+avm1-newmeth-swf-size+)) *avm1-newmeth-swf*))
+     (defparameter *avm1-newmeth-swf*
+       (make-array ,+avm1-newmeth-swf-size+ :element-type '(unsigned-byte 8)
+                   :initial-contents ',*avm1-newmeth-swf-data*))))
+(define-avm1-newmeth-swf)
+
 (defconstant +avm1-timer-swf-size+ (length *avm1-timer-swf-data*))
 (defmacro define-avm1-timer-swf ()
   `(progn
@@ -360,6 +395,10 @@
   (put-table +rt-swf+ *avm1-timer-swf* 0 +avm1-timer-swf-size+)
   (when (and (= (rt-load +avm1-timer-swf-size+) 1) (= (rt-start) 1))
     (rt-slice 100000)
+    (rt-slice 100000))
+  (rt-report)
+  (put-table +rt-swf+ *avm1-newmeth-swf* 0 +avm1-newmeth-swf-size+)
+  (when (and (= (rt-load +avm1-newmeth-swf-size+) 1) (= (rt-start) 1))
     (rt-slice 100000))
   (rt-report))
 

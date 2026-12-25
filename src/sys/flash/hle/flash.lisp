@@ -915,6 +915,7 @@
     (when (= math 0) (return-from hle-avm1-start (stop +rt-no-heap+ 0)))
     (isa.avm1:avm1-obj-set cpu math (make-avm1-lit cpu "PI") isa.avm1:+t-num+ #x400921FB54442D18)
     (isa.avm1:avm1-obj-set cpu g (make-avm1-lit cpu "Math") isa.avm1:+t-obj+ math)
+    (isa.avm1:avm1-obj-set cpu g (make-avm1-lit cpu "math") isa.avm1:+t-obj+ math)
     (setq *avm1-math-obj* math)
     (let ((key (isa.avm1:avm1-make-obj cpu 8)))
       (when (/= key 0)

@@ -550,6 +550,10 @@
     (dump-dl 1)
     (movie-render)
     (dump-picture))
+  ;; a display offset past 65,535 is a 32-bit CXFORM address, not a u16
+  (movie-draw-char 0 0 70000 0)
+  (host-write-string "big cx-base ok")
+  (host-newline)
   ;; a malformed DefineButton2 action record length is rejected, not wrapped
   (put-table +rt-swf+ *badbtn-swf* 0 +badbtn-swf-size+)
   (when (= (rt-load +badbtn-swf-size+) 1)

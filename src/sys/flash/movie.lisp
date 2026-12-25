@@ -47,6 +47,7 @@
 (defparameter *mv-playing* (make-array +mv-max+ :element-type '(unsigned-byte 8) :initial-element 0))
 (defparameter *mv-count* (make-array +mv-max+ :element-type '(unsigned-byte 16) :initial-element 0))
 (defparameter *mv-obj* (make-array +mv-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *mv-fresh* (make-array +mv-max+ :element-type '(unsigned-byte 8) :initial-element 0))
 
 ;; the character dictionary: character id -> slot
 (defparameter *ch-count* 0)
@@ -177,6 +178,7 @@
       (setf (aref *dl* (+ (dl-base mid) (* i +dl-size+) +dl-child+)) +mv-none+)))
   (setf (aref *mv-used* mid) 0
         (aref *mv-playing* mid) 0
+        (aref *mv-fresh* mid) 0
         (aref *mv-count* mid) 0)
   nil)
 
@@ -201,6 +203,7 @@
           (aref *mv-frame* mid) 0
           (aref *mv-total* mid) total
           (aref *mv-playing* mid) 1
+          (aref *mv-fresh* mid) 0
           (aref *mv-obj* mid) 0)
     (mv-clear mid)
     (hle-movie-created *rt-avm1* mid)
@@ -347,6 +350,10 @@
             (aref *dl* (+ base +dl-name-ea+)) name-ea
             (aref *dl* (+ base +dl-name-len+)) name-len)
       (mv-set-child mid (wrap 16 ei) cid)
+      (let ((child (aref *dl* (+ base +dl-child+))))
+        (declare (type u32 child))
+        (when (and (/= child +mv-none+) (< child +mv-max+))
+          (mv-prime (wrap 16 child))))
       (hle-movie-named mid base)
       ei)))
 
@@ -371,7 +378,8 @@
       (when (/= (logand flags 4) 0)
         (setq q (mat-parse q (+ base +dl-mat+))))
       (when (/= (logand flags 8) 0)
-        (setq q (cx-parse q (+ base +dl-cx+) 0)))
+        ;; PlaceObject2 carries CXFORMWITHALPHA [SWF19]
+        (setq q (cx-parse q (+ base +dl-cx+) 1)))
       (when (/= (logand flags #x10) 0)
         (setf (aref *dl* (+ base +dl-ratio+)) (le16 q))
         (setq q (+ q 2)))
@@ -538,6 +546,8 @@
           (isa.avm1:avm1-npc cpu) pay
           (isa.avm1:avm1-cb cpu) pay
           (isa.avm1:avm1-cend cpu) (+ pay len)
+          (isa.avm1:avm1-cp cpu) 0
+          (isa.avm1:avm1-cplen cpu) 0
           (isa.avm1:avm1-exc cpu) 0
           (isa.avm1:avm1-xarg cpu) 0
           (isa.avm1:avm1-halt cpu) isa.avm1:+halt-run+)
@@ -557,6 +567,45 @@
           (when (= n 0) (return))))
       (setq *mv-insns* (+ *mv-insns* k)))
     (setq *mv-cur-movie* old))
+  nil)
+
+(defun mv-prime (mid)
+  "apply the first frame display tags of newly attached sprite MID and mark it fresh"
+  (declare (type u16 mid))
+  (when (or (>= mid +mv-max+) (= (aref *mv-used* mid) 0))
+    (return-from mv-prime nil))
+  (let ((p (aref *mv-start* mid))
+        (end (aref *mv-end* mid))
+        (done 0))
+    (declare (type u32 p end done))
+    (loop while (and (= done 0) (< p end)) do
+      (let* ((cl (le16 p))
+             (tt (ash cl -6))
+             (tl (logand cl #x3F))
+             (hdr 2))
+        (declare (type u32 cl tt tl hdr))
+        (when (= tl #x3F)
+          (setq tl (le32 (+ p 2)) hdr 6))
+        (let ((pay (+ p hdr)))
+          (declare (type u32 pay))
+          (setq p (+ pay tl))
+          (cond
+            ((= tt swf-tag-end) (setq done 1))
+            ((= tt swf-tag-show-frame)
+             (setf (aref *mv-frame* mid) 1
+                   (aref *mv-cursor* mid) p
+                   (aref *mv-fresh* mid) 1)
+             (setq done 1))
+            ((= tt swf-tag-place-object2) (mv-place2 mid pay tl))
+            ((= tt swf-tag-place-object3) (mv-place3 mid pay tl))
+            ((= tt swf-tag-place-object) (mv-place1 mid pay tl))
+            ((= tt swf-tag-remove-object) (mv-remove1 mid pay tl))
+            ((= tt swf-tag-remove-object2) (mv-remove2 mid pay tl))
+            ((= tt swf-tag-define-sprite)
+             (when (>= tl 4) (dict-add (le16 pay) tt pay tl)))
+            ((/= (mv-define-tag-p tt) 0)
+             (when (>= tl 2) (dict-add (le16 pay) tt pay tl)))
+            (t nil))))))
   nil)
 
 (defun movie-step (mid level)
@@ -637,7 +686,9 @@
           (let ((child (aref *dl* (+ (dl-base mid) (* i +dl-size+) +dl-child+))))
             (declare (type u32 child))
             (when (and (/= child +mv-none+) (< child +mv-max+))
-              (movie-step (wrap 16 child) (+ level 1))))
+              (if (= (aref *mv-fresh* (wrap 16 child)) 1)
+                  (setf (aref *mv-fresh* (wrap 16 child)) 0)
+                  (movie-step (wrap 16 child) (+ level 1)))))
           (setq i (+ i 1))))
   1)
 

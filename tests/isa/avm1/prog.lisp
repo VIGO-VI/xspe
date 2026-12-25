@@ -12,6 +12,13 @@
           (isa.avm1::action-push (:i32 6) (:i32 7))
           (isa.avm1::action-add2)
           (isa.avm1::action-trace)
+          ;; Add2 joins a string with a number, and ToString converts one
+          (isa.avm1::action-push (:str "n") (:i32 5))
+          (isa.avm1::action-add2)
+          (isa.avm1::action-trace)
+          (isa.avm1::action-push (:i32 42))
+          (isa.avm1::action-to-string)
+          (isa.avm1::action-trace)
           (isa.avm1::action-push (:i32 99) (:i32 1) (:str "trace"))
           (isa.avm1::action-call-function)
           (isa.avm1::action-pop)
@@ -140,6 +147,20 @@
           (isa.avm1::action-push (:reg 1) (:i32 3))
           (isa.avm1::action-get-member)
           (isa.avm1::action-trace)
+          ;; two arguments are read from the top of the stack
+          (isa.avm1::action-push (:i32 3) (:i32 1) (:i32 2)
+                                 (:str "abcdef") (:str "substring"))
+          (isa.avm1::action-call-method)
+          (isa.avm1::action-trace)
+          ;; split and join
+          (isa.avm1::action-push (:str ",") (:i32 1)
+                                 (:str "a,b,c") (:str "split"))
+          (isa.avm1::action-call-method)
+          (isa.avm1::action-store-register 2)
+          (isa.avm1::action-pop)
+          (isa.avm1::action-push (:str "-") (:i32 1) (:reg 2) (:str "join"))
+          (isa.avm1::action-call-method)
+          (isa.avm1::action-trace)
           ;; a dotted variable path resolves through _root
           (isa.avm1::action-push (:str "_root._url"))
           (isa.avm1::action-get-variable)
@@ -171,7 +192,14 @@
           (append (an-u16 (logior (ash code 6) n)) pay)
           (append (an-u16 (logior (ash code 6) #x3F)) (an-u32 n) pay))))
   (defparameter *avm1-named-swf-data*
-    (let* ((sprite (an-tag 39 (append (an-u16 2) (an-u16 1) (an-tag 1 nil) (an-tag 0 nil))))
+    (let* ((subsprite (an-tag 39 (append (an-u16 3) (an-u16 1)
+                                         (an-tag 1 nil) (an-tag 0 nil))))
+           ;; char 2 places char 3 named "sub" with a colour transform
+           (subplace (an-tag 26 (append (list #x2e) (an-u16 1) (an-u16 3)
+                                        (list 0 0)
+                                        (list 115 117 98 0))))
+           (sprite (an-tag 39 (append (an-u16 2) (an-u16 1) subplace
+                                      (an-tag 1 nil) (an-tag 0 nil))))
            (place (an-tag 26 (append (list #x22) (an-u16 1) (an-u16 2)
                                      (list 107 105 100 0))))
            (acts (an-tag 12 (isa.avm1:avm1-assemble
@@ -181,8 +209,8 @@
                                 (isa.avm1::action-get-member)
                                 (isa.avm1::action-trace)
                                 ;; attachMovie("link", "newkid", 5)
-                                (isa.avm1::action-push (:str "link") (:str "newkid")
-                                                       (:i32 5) (:i32 3)
+                                (isa.avm1::action-push (:i32 5) (:str "newkid")
+                                                       (:str "link") (:i32 3)
                                                        (:str "this"))
                                 (isa.avm1::action-get-variable)
                                 (isa.avm1::action-push (:str "attachMovie"))
@@ -192,10 +220,18 @@
                                 (isa.avm1::action-get-variable)
                                 (isa.avm1::action-push (:str "_x"))
                                 (isa.avm1::action-get-member)
+                                (isa.avm1::action-trace)
+                                ;; the attached clip's first frame is primed
+                                (isa.avm1::action-push (:str "newkid"))
+                                (isa.avm1::action-get-variable)
+                                (isa.avm1::action-push (:str "sub"))
+                                (isa.avm1::action-get-member)
+                                (isa.avm1::action-push (:str "_x"))
+                                (isa.avm1::action-get-member)
                                 (isa.avm1::action-trace)))))
            (export (an-tag 56 (append (an-u16 1) (an-u16 2)
                                       (list 108 105 110 107 0))))
-           (body (append (list 0) (list 0 25) (an-u16 1) sprite export acts place
+           (body (append (list 0) (list 0 25) (an-u16 1) subsprite sprite export acts place
                          (an-tag 1 nil) (an-tag 0 nil)))
            (flen (+ 8 (length body))))
       (append (list 70 87 83 8) (an-u32 flen) body))))
@@ -329,6 +365,25 @@
           (isa.avm1::action-get-member)
           (isa.avm1::action-trace)
           (isa.avm1::action-end))))))
+;; a function keeps the constant pool of the action block that defined it
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defparameter *avm1-cp-swf-data*
+    (isa.avm1:avm1-swf-bytes
+      (isa.avm1:avm1-assemble
+        '((isa.avm1::action-constant-pool "zero" "first")
+          (isa.avm1::action-define-function "cpfn" ()
+            ((isa.avm1::action-push (:c8 1))
+             (isa.avm1::action-return)))
+          (isa.avm1::action-end)))
+      :frame-actions
+      (list
+        (isa.avm1:avm1-assemble
+          '((isa.avm1::action-push (:c8 0))
+            (isa.avm1::action-trace)
+            (isa.avm1::action-push (:i32 0) (:str "cpfn"))
+            (isa.avm1::action-call-function)
+            (isa.avm1::action-trace)
+            (isa.avm1::action-end)))))))
 (defconstant +avm1-newmeth-swf-size+ (length *avm1-newmeth-swf-data*))
 (defmacro define-avm1-newmeth-swf ()
   `(progn
@@ -337,6 +392,15 @@
        (make-array ,+avm1-newmeth-swf-size+ :element-type '(unsigned-byte 8)
                    :initial-contents ',*avm1-newmeth-swf-data*))))
 (define-avm1-newmeth-swf)
+
+(defconstant +avm1-cp-swf-size+ (length *avm1-cp-swf-data*))
+(defmacro define-avm1-cp-swf ()
+  `(progn
+     (declaim (type (simple-array (unsigned-byte 8) (,+avm1-cp-swf-size+)) *avm1-cp-swf*))
+     (defparameter *avm1-cp-swf*
+       (make-array ,+avm1-cp-swf-size+ :element-type '(unsigned-byte 8)
+                   :initial-contents ',*avm1-cp-swf-data*))))
+(define-avm1-cp-swf)
 
 (defconstant +avm1-timer-swf-size+ (length *avm1-timer-swf-data*))
 (defmacro define-avm1-timer-swf ()
@@ -445,6 +509,11 @@
   (rt-report)
   (put-table +rt-swf+ *avm1-newmeth-swf* 0 +avm1-newmeth-swf-size+)
   (when (and (= (rt-load +avm1-newmeth-swf-size+) 1) (= (rt-start) 1))
+    (rt-slice 100000))
+  (rt-report)
+  (put-table +rt-swf+ *avm1-cp-swf* 0 +avm1-cp-swf-size+)
+  (when (and (= (rt-load +avm1-cp-swf-size+) 1) (= (rt-start) 1))
+    (rt-slice 100000)
     (rt-slice 100000))
   (rt-report))
 

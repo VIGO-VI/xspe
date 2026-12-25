@@ -20,13 +20,20 @@
             (branch-to resume)))
         (let ((d (avm1-depth cpu)))
           (if (> d 0)
-              ;; returning past end of a function body returns undefined
-              (let ((nd (- d 1)))
+              ;; returning past end of a function body returns undefined,
+              ;; or this object for a constructor frame
+              (let* ((nd (- d 1))
+                     (ctor (aref *avm1-ctor* nd))
+                     (thiso (aref *avm1-this* nd)))
+                (declare (type (unsigned-byte 16) nd) (type (unsigned-byte 8) ctor)
+                         (type (unsigned-byte 32) thiso))
                 (setf (avm1-depth cpu) nd
                       (avm1-cend cpu) (aref (avm1-fcend cpu) nd)
                       (avm1-cp cpu) (aref (avm1-fcp cpu) nd)
                       (avm1-cplen cpu) (aref (avm1-fcplen cpu) nd))
-                (push-tv +t-undef+ 0)
+                (if (and (= ctor 1) (/= thiso 0))
+                    (push-tv +t-obj+ (wrap 64 thiso))
+                    (push-tv +t-undef+ 0))
                 (branch-to (aref (avm1-fpc cpu) nd)))
               (setf (avm1-halt cpu) +halt-end+))))))
 

@@ -8364,6 +8364,8 @@
     (when (= content 0)
       (setq content (hle-avm2-loader-jpeg cpu buf len)))
     (when (= content 0)
+      (setq content (hle-avm2-loader-swf cpu buf len)))
+    (when (= content 0)
       (setq content (hle-ba-from-bytes cpu buf len)))
     (when (/= *hle-bloaded-str* 0)
       (hle-obj-set-int cpu o *hle-bloaded-str* len)
@@ -8381,9 +8383,12 @@
             (isa.avm2:avm2-obj-set cpu li *hle-content-str* isa.avm2:+t-null+ 0))))
     (when (and (/= li 0) (/= *hle-url-str* 0) (/= url 0))
       (isa.avm2:avm2-obj-set cpu li *hle-url-str* isa.avm2:+t-str+ (wrap 64 url)))
-    (when (and (/= content 0) (/= *hle-bitmap-class* 0)
-               (= (hle-avm2-obj-cls content) *hle-bitmap-class*))
-      ;; an image content is a child of the Loader display object
+    (when (and (/= content 0)
+               (or (and (/= *hle-bitmap-class* 0)
+                        (= (hle-avm2-obj-cls content) *hle-bitmap-class*))
+                   (and (/= *hle-display-class* 0)
+                        (= (hle-avm2-obj-cls content) *hle-display-class*))))
+      ;; an image or nested SWF content is a child of the Loader display object
       (isa.avm2:avm2-obj-set cpu content *hle-next-str* isa.avm2:+t-undef+ 0)
       (when (/= *hle-parent-str* 0)
         (isa.avm2:avm2-obj-set cpu content *hle-parent-str*

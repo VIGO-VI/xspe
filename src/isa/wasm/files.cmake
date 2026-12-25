@@ -14,7 +14,7 @@ function(xspe_wasm_files var model)
     set(d ${CMAKE_CURRENT_FUNCTION_LIST_DIR})
     set(${var} ${d}/package.lisp ${d}/model/${model}.lisp ${d}/state.lisp ${d}/binary.lisp ${d}/gen/module.lisp
         ${d}/gen/opcodes.lisp ${d}/number.lisp ${d}/simd.lisp ${d}/memory.lisp ${d}/object.lisp ${d}/flow.lisp
-        ${d}/exec.lisp PARENT_SCOPE)
+        ${d}/exec.lisp ${d}/valid.lisp ${d}/emit.lisp PARENT_SCOPE)
 endfunction()
 xspe_wasm_files(xspe_wasm_l ${XSPE_WASM_MODEL})
 list(APPEND XSPE_LISP ${xspe_wasm_l})

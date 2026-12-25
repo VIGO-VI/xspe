@@ -13,7 +13,7 @@
 (defconstant +rt-abcix+ #x06800000)
 (defconstant +rt-abcix-room+ #x01000000)    ; 16 MiB ABC index
 (defconstant +rt-heap+ #x08000000)
-(defconstant +rt-heap-end+ #x10000000)      ; 128 MiB guest VM heap
+(defconstant +rt-heap-end+ #x20000000)      ; 384 MiB guest VM heap
 
 ;;; active VM kind
 (defconstant +vm-none+ 0)

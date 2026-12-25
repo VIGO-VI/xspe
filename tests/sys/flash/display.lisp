@@ -540,6 +540,47 @@
 (defparameter *avm2-text-swf*
   (make-array +avm2-text-size+ :element-type '(unsigned-byte 8) :initial-contents *avm2-text-swf-bytes*))
 
+;; An AVM2 SWF with a DefineFont2 named TestFont and a TextField using it.
+;; Strings are 1-based: 1 stage, 2 TextField, 3 text, 4 "A", 5 x, 6 y,
+;; 7 textColor, 8 addChild, 9 defaultTextFormat, 10 TextFormat, 11 font,
+;; 12 TestFont, 13 size.
+(defparameter *avm2-font-swf-bytes*
+  (let* ((glyph (append (list #x10) (tsw-font-records)))
+         (nlen 8)
+         (q (+ 5 nlen))
+         (goff (+ q 2 2 4))
+         (ctoff (+ goff (length glyph)))
+         (font (tsw-tag 48 (append (tsw-u16 8) (list 0 0 nlen)
+                                   (loop for ch across "TestFont" collect (char-code ch))
+                                   (tsw-u16 1) (tsw-u16 goff) (tsw-u32 ctoff)
+                                   glyph (list 1 65)))))
+    (isa.avm2:avm2-swf-bytes
+      (isa.avm2:avm2-abc-bytes
+        :strings '("stage" "TextField" "text" "A" "x" "y" "textColor"
+                   "addChild" "defaultTextFormat" "TextFormat" "font"
+                   "TestFont" "size")
+        :namespaces '((22 1))
+        :multinames '((7 1 1) (7 1 2) (7 1 3) (7 1 4) (7 1 5) (7 1 6) (7 1 7)
+                      (7 1 8) (7 1 9) (7 1 10) (7 1 11) (7 1 12) (7 1 13))
+        :methods (list
+                   '(:nparams 0 :locals 4 :maxstack 8
+                     :code ((getlex 1) (setlocal_1)
+                            (findpropstrict 2) (constructprop 2 0) (setlocal_2)
+                            (getlocal_2) (pushstring 4) (setproperty 3)
+                            (getlocal_2) (pushbyte 10) (setproperty 5)
+                            (getlocal_2) (pushbyte 12) (setproperty 6)
+                            (getlocal_2) (pushshort 16711680) (setproperty 7)
+                            (findpropstrict 10) (constructprop 10 0) (setlocal_3)
+                            (getlocal_3) (pushstring 12) (setproperty 11)
+                            (getlocal_3) (pushbyte 12) (setproperty 13)
+                            (getlocal_2) (getlocal_3) (setproperty 9)
+                            (getlocal_1) (getlocal_2) (callpropvoid 8 1)
+                            (returnvoid)))))
+      :extra-tags (list font))))
+(defconstant +avm2-font-size+ (length *avm2-font-swf-bytes*))
+(defparameter *avm2-font-swf*
+  (make-array +avm2-font-size+ :element-type '(unsigned-byte 8) :initial-contents *avm2-font-swf-bytes*))
+
 ;; An AVM2 SWF with a black 100 x 100 stage: frame 1 places a DefineShape (a
 ;; red 50 x 50 square at 25,25) and runs a minimal script that returns.
 (defparameter *avm2-timeline-swf-bytes*
@@ -779,6 +820,16 @@
     (when (= (fb-alloc 64 64) 1)
       (hle-avm2-render)
       (host-write-string "avm2 text hash ") (host-write-hex (fb-hash) 16)
+      (host-write-string " red ") (host-write-udec (fb-count #xFFFF0000))
+      (host-newline)))
+  ;; AVM2 TextField with an embedded DefineFont2 glyph
+  (put-table +rt-swf+ *avm2-font-swf* 0 +avm2-font-size+)
+  (when (= (rt-load +avm2-font-size+) 1)
+    (when (= (rt-start) 1) (mv-goto 0 1 0) (rt-run 100000))
+    (rt-report)
+    (when (= (fb-alloc 64 64) 1)
+      (hle-avm2-render)
+      (host-write-string "avm2 font hash ") (host-write-hex (fb-hash) 16)
       (host-write-string " red ") (host-write-udec (fb-count #xFFFF0000))
       (host-newline)))
   ;; AVM1 MovieClip drawing: a red square and a green stroked line

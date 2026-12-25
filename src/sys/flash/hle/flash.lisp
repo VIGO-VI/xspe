@@ -6281,6 +6281,9 @@
 (defun hle-draw-text-embedded (s font-id size color x y)
   "draw string S with embedded font FONT-ID at pixel X, Y in COLOR"
   (declare (type u32 s font-id size color) (type s32 x y))
+  (setf (aref *tx-mat* 0) #x10000 (aref *tx-mat* 1) 0
+        (aref *tx-mat* 2) 0 (aref *tx-mat* 3) #x10000
+        (aref *tx-mat* 4) 0 (aref *tx-mat* 5) 0)
   (let ((len (hle-avm2-str-length s)) (i 0)
         (penx (* x 20)) (peny (* y 20))
         (height (* size 20)) (advance (* size 12)) (lineh (* size 24)))

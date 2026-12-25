@@ -2577,6 +2577,8 @@
 (defun hle-movie-sync (cpu mid e)
   "write the MovieClip properties of MID into display entry E"
   (declare (type isa.avm1:avm1 cpu) (type u16 mid) (type u32 e))
+  (when (/= *rt-vm* +vm-avm1+)
+    (return-from hle-movie-sync nil))
   (let ((child (aref *dl* (+ e +dl-child+))))
     (declare (type u32 child))
     (when (and (/= child +mv-none+) (< child +mv-max+))
@@ -2917,7 +2919,7 @@
 
 (defun hle-avm2-start (cpu)
   (declare (type isa.avm2:avm2 cpu))
-  (setq *hle-timer-n* 0 *hle-cb-n* 0 *hle-pend-n* 0)
+  (setq *hle-timer-n* 0 *hle-cb-n* 0 *hle-pend-n* 0 *hle-clip-n* 0)
   (dotimes (i 128)
     (setf (aref *hle-cb-active* i) 0))
   (let ((g (isa.avm2:avm2-globals cpu))
@@ -8729,6 +8731,131 @@
             (setq kid (hle-obj-ref kid *hle-next-str*) k (+ k 1)))))
   1))
 
+(defconstant +hle-clip-max+ 64)
+(defparameter *hle-clip-rec* (make-array +hle-clip-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *hle-clip-obj* (make-array +hle-clip-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *hle-clip-n* 0)
+
+(defun hle-avm2-clip-queue (rec obj)
+  "queue the constructor of class REC on instance OBJ -> 1 or 0"
+  (declare (type u32 rec obj))
+  (when (and (< *hle-clip-n* +hle-clip-max+) (/= rec 0) (/= obj 0)
+             (/= (mem-read 32 (+ rec isa.avm2:+avm2-cls-inst+)) 0)
+             (/= (mem-read 32 (+ rec isa.avm2:+avm2-cls-iinit+)) 0))
+    (let ((k *hle-clip-n*))
+      (declare (type u32 k))
+      (setf (aref *hle-clip-rec* k) rec
+            (aref *hle-clip-obj* k) obj
+            *hle-clip-n* (+ k 1))
+      1)))
+
+(defun hle-avm2-clip-link (cpu parentobj child)
+  "append CHILD to the display child chain of PARENTOBJ and set its parent"
+  (declare (type isa.avm2:avm2 cpu) (type u32 parentobj child))
+  (isa.avm2:avm2-obj-set cpu child *hle-next-str* isa.avm2:+t-undef+ 0)
+  (when (/= *hle-parent-str* 0)
+    (isa.avm2:avm2-obj-set cpu child *hle-parent-str*
+                           isa.avm2:+t-obj+ (wrap 64 parentobj)))
+  (let ((last (if (= (hle-obj-find parentobj *hle-last-str*) 1)
+                  (wrap 32 *rt-find-val*) 0)))
+    (declare (type u32 last))
+    (if (/= last 0)
+        (isa.avm2:avm2-obj-set cpu last *hle-next-str*
+                               isa.avm2:+t-obj+ (wrap 64 child))
+        (isa.avm2:avm2-obj-set cpu parentobj *hle-first-str*
+                               isa.avm2:+t-obj+ (wrap 64 child)))
+    (isa.avm2:avm2-obj-set cpu parentobj *hle-last-str*
+                           isa.avm2:+t-obj+ (wrap 64 child))
+    (isa.avm2:avm2-obj-set cpu parentobj *hle-count-str* isa.avm2:+t-int+
+                           (wrap 64 (+ 1 (hle-obj-uint parentobj *hle-count-str*))))))
+
+(defun hle-avm2-bind-clip (cpu child cid nea nlen parentobj)
+  "bind one placed child movie slot CHILD to an AVM2 object -> object, or 0"
+  (declare (type isa.avm2:avm2 cpu) (type u16 child cid) (type u32 nea nlen parentobj))
+  (let ((co (aref *mv-obj* child)))
+    (declare (type u32 co))
+    (when (= co 0)
+      (let* ((rec (if (= cid 0) 0 (rt-sym-class-rec cpu (wrap 16 cid))))
+             (o 0))
+        (declare (type u32 rec o))
+        (when (= rec 0) (setq rec *hle-display-class*))
+        (when (/= rec 0)
+          (setq o (avm2-make-instance cpu rec))
+          (when (/= o 0)
+            (setf (aref *mv-obj* child) o)
+            (hle-avm2-clip-link cpu parentobj o)
+            (when (> nlen 0)
+              (let ((ns (isa.avm2:avm2-make-str cpu nea nlen))
+                    (kn (isa.avm2:avm2-make-str-lit cpu "name")))
+                (declare (type u32 ns kn))
+                (when (/= ns 0)
+                  (when (/= kn 0)
+                    (isa.avm2:avm2-obj-set cpu o kn isa.avm2:+t-str+ (wrap 64 ns)))
+                  (isa.avm2:avm2-obj-set cpu parentobj ns isa.avm2:+t-obj+ (wrap 64 o)))))
+            ;; a display object reaches the stage, the document root and its
+            ;; LoaderInfo through its own properties
+            (let ((rootobj (aref *mv-obj* 0))
+                  (kroot (isa.avm2:avm2-make-str-lit cpu "root"))
+                  (kstage (isa.avm2:avm2-make-str-lit cpu "stage"))
+                  (kloader (isa.avm2:avm2-make-str-lit cpu "loaderInfo"))
+                  (li (hle-avm2-loaderinfo cpu)))
+              (declare (type u32 rootobj kroot kstage kloader li))
+              (when (and (/= kroot 0) (/= rootobj 0))
+                (isa.avm2:avm2-obj-set cpu o kroot isa.avm2:+t-obj+ (wrap 64 rootobj)))
+              (when (and (/= kstage 0) (/= *hle-stage* 0))
+                (isa.avm2:avm2-obj-set cpu o kstage isa.avm2:+t-obj+ (wrap 64 *hle-stage*)))
+              (when (and (/= kloader 0) (/= li 0))
+                (isa.avm2:avm2-obj-set cpu o kloader isa.avm2:+t-obj+ (wrap 64 li))))
+            (hle-avm2-clip-queue rec o)
+            (setq co o)))))
+    co))
+
+(defun hle-avm2-bind-tree (cpu mid parentobj level)
+  "create AVM2 objects for the placed clips in movie MID below PARENTOBJ"
+  (declare (type isa.avm2:avm2 cpu) (type u16 mid) (type u32 parentobj level))
+  (when (or (= parentobj 0) (>= mid +mv-max+) (> level 16)
+            (= (aref *mv-used* mid) 0))
+    (return-from hle-avm2-bind-tree nil))
+  (let ((n (aref *mv-count* mid))
+        (base (dl-base mid))
+        (i 0))
+    (declare (type u16 n) (type u32 base i))
+    (loop while (and (< i n) (< i +mv-dl-max+)) do
+      (let* ((e (+ base (* i +dl-size+)))
+             (child (aref *dl* (+ e +dl-child+)))
+             (cid (aref *dl* (+ e +dl-char+))))
+        (declare (type u32 e child cid))
+        (when (and (/= child +mv-none+) (< child +mv-max+))
+          (let ((co (hle-avm2-bind-clip cpu (wrap 16 child) (wrap 16 cid)
+                                       (aref *dl* (+ e +dl-name-ea+))
+                                       (aref *dl* (+ e +dl-name-len+))
+                                       parentobj)))
+            (declare (type u32 co))
+            (when (/= co 0)
+              (hle-avm2-bind-tree cpu (wrap 16 child) co (+ level 1))))))
+      (setq i (+ i 1))))
+  nil)
+
+(defun hle-avm2-clips-tick (cpu)
+  "bind placed timeline clips and start one queued clip constructor -> 1 or 0"
+  (declare (type isa.avm2:avm2 cpu))
+  (when (and (= *rt-vm* +vm-avm2+) (/= (aref *mv-obj* 0) 0))
+    (hle-avm2-bind-tree cpu 0 (aref *mv-obj* 0) 0)
+    (when (> *hle-clip-n* 0)
+      (let ((rec (aref *hle-clip-rec* 0))
+            (obj (aref *hle-clip-obj* 0))
+            (n *hle-clip-n*)
+            (i 1))
+        (declare (type u32 rec obj n i))
+        (loop while (< i n) do
+          (setf (aref *hle-clip-rec* (- i 1)) (aref *hle-clip-rec* i)
+                (aref *hle-clip-obj* (- i 1)) (aref *hle-clip-obj* i))
+          (setq i (+ i 1)))
+        (setq *hle-clip-n* (- n 1))
+        (when (= (avm2-start-iinit cpu rec obj) 1)
+          (return-from hle-avm2-clips-tick 1)))))
+  0)
+
 (defun hle-avm2-bind-root (cpu o)
   "bind the AVM2 document object O to the stage and its root properties -> 1, or 0"
   (declare (type isa.avm2:avm2 cpu) (type u32 o))
@@ -8767,6 +8894,7 @@
     (isa.avm2:avm2-obj-set cpu st *hle-last-str* isa.avm2:+t-obj+ (wrap 64 o))
     (isa.avm2:avm2-obj-set cpu st *hle-count-str* isa.avm2:+t-int+
                            (wrap 64 (+ 1 (hle-obj-uint st *hle-count-str*)))))
+  (hle-avm2-bind-tree cpu 0 o 0)
   1)
 
 (defun hle-avm2-frame-script (cpu frame)

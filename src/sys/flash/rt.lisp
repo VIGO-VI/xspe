@@ -1757,17 +1757,19 @@
   (if (= (rt-avm2-next-script cpu) 1)
       1
       (if (= *rt-doc-done* 1)
-          (let ((fr (aref *mv-frame* 0)))
-            (declare (type u16 fr))
-            (cond
-              ((and (> fr 0) (/= (wrap 32 fr) *hle-avm2-fs-last*)
-                    (= (hle-avm2-frame-script cpu fr) 1))
-               (setq *hle-avm2-fs-last* (wrap 32 fr))
-               1)
-              ((= (hle-avm2-enterframe cpu) 1) 1)
-              ((= (hle-avm2-timers-tick cpu) 1) 1)
-              ((= (hle-avm2-loads-tick cpu) 1) 1)
-              (t 0)))
+          (if (= (hle-avm2-clips-tick cpu) 1)
+              1
+              (let ((fr (aref *mv-frame* 0)))
+                (declare (type u16 fr))
+                (cond
+                  ((and (> fr 0) (/= (wrap 32 fr) *hle-avm2-fs-last*)
+                        (= (hle-avm2-frame-script cpu fr) 1))
+                   (setq *hle-avm2-fs-last* (wrap 32 fr))
+                   1)
+                  ((= (hle-avm2-enterframe cpu) 1) 1)
+                  ((= (hle-avm2-timers-tick cpu) 1) 1)
+                  ((= (hle-avm2-loads-tick cpu) 1) 1)
+                  (t 0))))
           0)))
 
 (defun rt-slice (n)

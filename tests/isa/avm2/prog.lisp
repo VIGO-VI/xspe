@@ -569,6 +569,55 @@
   (make-array +avm2-inherit-size+ :element-type '(unsigned-byte 8)
               :initial-contents *avm2-inherit-swf-data*))
 
+;; AVM2 global functions, class casts, ExternalInterface and enumerateFonts
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defparameter *avm2-hle4-swf-data*
+    (isa.avm2:avm2-swf-bytes
+      (isa.avm2:avm2-abc-bytes
+        :strings '("trace" "parseInt" "42" "escape" "a b"
+                   "getDefinitionByName" "Math" "max" "ExternalInterface"
+                   "call" "x" "getQualifiedClassName" "Array" "length"
+                   "Font" "enumerateFonts")
+        :namespaces '((22 1))
+        :multinames '((7 1 1) (7 1 2) (7 1 3) (7 1 4) (7 1 5) (7 1 6)
+                      (7 1 7) (7 1 8) (7 1 9) (7 1 10) (7 1 11) (7 1 12)
+                      (7 1 13) (7 1 14) (7 1 15) (7 1 16))
+        :methods (list
+                   '(:nparams 0 :locals 2 :maxstack 8
+                     :code ((findpropstrict 1)
+                            (findpropstrict 2) (pushstring 3)
+                            (callproperty 2 1)
+                            (callpropvoid 1 1)
+                            (findpropstrict 1)
+                            (findpropstrict 4) (pushstring 5)
+                            (callproperty 4 1)
+                            (callpropvoid 1 1)
+                            (findpropstrict 1)
+                            (findpropstrict 6) (pushstring 7)
+                            (callproperty 6 1)
+                            (pushbyte 2) (pushbyte 7)
+                            (callproperty 8 2)
+                            (callpropvoid 1 1)
+                            (findpropstrict 1)
+                            (findpropstrict 9) (pushstring 11)
+                            (callproperty 10 1)
+                            (callpropvoid 1 1)
+                            (findpropstrict 1)
+                            (findpropstrict 12)
+                            (findpropstrict 13) (constructprop 13 0)
+                            (callproperty 12 1)
+                            (callpropvoid 1 1)
+                            (findpropstrict 1)
+                            (findpropstrict 15)
+                            (callproperty 16 0)
+                            (getproperty 14)
+                            (callpropvoid 1 1)
+                            (returnvoid))))))))
+(defconstant +avm2-hle4-size+ (length *avm2-hle4-swf-data*))
+(defparameter *avm2-hle4-swf*
+  (make-array +avm2-hle4-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm2-hle4-swf-data*))
+
 ;; a ZWS SWF of 35 bytes: 'ZWS', version 13, FileLength 17, CompressedLength 23,
 ;; LZMAProperties 5D 00 10 00 00, and a raw LZMA1 stream from real xz:
 ;;   xz --format=raw --lzma1=lc=3,lp=0,pb=2,dict=4096
@@ -646,6 +695,11 @@
   ;; a static slot function, a String object and a ByteArray
   (put-table +rt-swf+ *avm2-hle3-swf* 0 +avm2-hle3-size+)
   (when (= (rt-load +avm2-hle3-size+) 1)
+    (when (= (rt-start) 1) (mv-goto 0 1 0) (rt-run 100000))
+    (rt-report))
+  ;; AVM2 global functions, class casts and enumerateFonts
+  (put-table +rt-swf+ *avm2-hle4-swf* 0 +avm2-hle4-size+)
+  (when (= (rt-load +avm2-hle4-size+) 1)
     (when (= (rt-start) 1) (mv-goto 0 1 0) (rt-run 100000))
     (rt-report))
   ;; an inherited slot set by a superclass constructor

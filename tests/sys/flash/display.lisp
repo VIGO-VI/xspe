@@ -664,6 +664,43 @@
   (make-array +avm2-timeline-size+ :element-type '(unsigned-byte 8)
               :initial-contents *avm2-timeline-swf-bytes*))
 
+;; An AVM1 SWF with a DefineFont2 named TestFont and a centred HTML
+;; DefineEditText whose visible initial text is A in red.
+(defparameter *avm1-edit-text-swf-bytes*
+  (let* ((glyph (append (list #x10) (tsw-font-records)))
+         (nlen 8)
+         (q (+ 5 nlen))
+         (goff (+ q 2 2 4))
+         (ctoff (+ goff (length glyph)))
+         (font (tsw-tag 48 (append (tsw-u16 8) (list 0 0 nlen)
+                                   (loop for ch across "TestFont" collect (char-code ch))
+                                   (tsw-u16 1) (tsw-u16 goff) (tsw-u32 ctoff)
+                                   glyph (list 1 65))))
+         (edit (tsw-tag 37
+                        (append (tsw-u16 9)
+                                (tsw-rect 200 1200 200 800)
+                                (list #x85 #x22)
+                                (tsw-u16 8) (tsw-u16 400)
+                                (list 255 0 0 255)
+                                (list 2 0 0 0 0 0 0 40 0)
+                                (loop for ch across "label" collect (char-code ch))
+                                (list 0)
+                                (loop for ch across "<p align=\"center\"><font color=\"#ff0000\">A</font></p>"
+                                      collect (char-code ch))
+                                (list 0))))
+         (place (tsw-tag 26 (append (list 6 1 0 9 0) (tsw-matrix-identity))))
+         (bg (tsw-tag 9 (list 0 0 0)))
+         (show (tsw-tag 1 nil))
+         (end (tsw-tag 0 nil))
+         (body (append (tsw-rect 0 1280 0 1280) (list 0 24) (tsw-u16 1)
+                       font edit bg place show end))
+         (flen (+ 8 (length body))))
+    (append (list 70 87 83 8) (tsw-u32 flen) body)))
+(defconstant +avm1-edit-text-size+ (length *avm1-edit-text-swf-bytes*))
+(defparameter *avm1-edit-text-swf*
+  (make-array +avm1-edit-text-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm1-edit-text-swf-bytes*))
+
 ;; An AVM1 SWF whose frame action draws a red square and a green line with the
 ;; MovieClip drawing API.
 (defparameter *draw-swf-bytes*
@@ -1068,6 +1105,17 @@
       (host-write-string " line ")
       (host-write-hex (mem-read 32 (+ *fb-ea* (* 4 (+ (* 90 *fb-w*) 50)))) 8)
       (host-newline)))
+  ;; AVM1 DefineEditText with an embedded font glyph
+  (put-table +rt-swf+ *avm1-edit-text-swf* 0 +avm1-edit-text-size+)
+  (when (= (rt-load +avm1-edit-text-size+) 1)
+    (when (= (rt-start) 1)
+      (movie-run)
+      (movie-render)
+      (host-write-string "avm1 edit text hash ") (host-write-hex (fb-hash) 16)
+      (host-write-string " red ") (host-write-udec (fb-count #xFFFF0000))
+      (host-write-string " black ") (host-write-udec (fb-count #xFF000000))
+      (host-newline))
+    (rt-report))
   ;; AVM1 dynamic TextField fallback text
   (put-table +rt-swf+ *avm1-text-swf* 0 +avm1-text-size+)
   (when (= (rt-load +avm1-text-size+) 1)

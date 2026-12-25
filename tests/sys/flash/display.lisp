@@ -449,6 +449,65 @@
 (defparameter *avm2-draw-swf*
   (make-array +avm2-draw-size+ :element-type '(unsigned-byte 8) :initial-contents *avm2-draw-swf-bytes*))
 
+;; An AVM2 SWF that strokes lines, fills a triangle path and a gradient rectangle.
+;; Strings are 1-based: 1 stage, 2 Sprite, 3 graphics, 4 beginFill, 5 lineStyle,
+;; 6 drawRect, 7 moveTo, 8 lineTo, 9 endFill, 10 addChild, 11 beginGradientFill,
+;; 12 Array, 13 curveTo, 14 linear.
+(defparameter *avm2-path-swf-bytes*
+  (isa.avm2:avm2-swf-bytes
+    (isa.avm2:avm2-abc-bytes
+      :strings '("stage" "Sprite" "graphics" "beginFill" "lineStyle" "drawRect"
+                 "moveTo" "lineTo" "endFill" "addChild" "beginGradientFill"
+                 "Array" "curveTo" "linear")
+      :namespaces '((22 1))
+      :multinames '((7 1 1) (7 1 2) (7 1 3) (7 1 4) (7 1 5) (7 1 6) (7 1 7)
+                    (7 1 8) (7 1 9) (7 1 10) (7 1 11) (7 1 12) (7 1 13) (7 1 14))
+      :methods (list
+                 '(:nparams 0 :locals 4 :maxstack 12
+                   :code ((getlex 1) (setlocal 1)
+                          (findpropstrict 2) (constructprop 2 0) (setlocal 2)
+                          (getlocal 2) (getproperty 3) (setlocal 3)
+                          ;; red rectangle with a green outline
+                          (getlocal 3) (pushshort 16711680) (callpropvoid 4 1)
+                          (getlocal 3) (pushbyte 1) (pushshort 65280)
+                          (callpropvoid 5 2)
+                          (getlocal 3) (pushbyte 10) (pushbyte 10)
+                          (pushbyte 20) (pushbyte 20) (callpropvoid 6 4)
+                          ;; blue triangle path with the green outline
+                          (getlocal 3) (pushshort 255) (callpropvoid 4 1)
+                          (getlocal 3) (pushbyte 40) (pushbyte 10)
+                          (callpropvoid 7 2)
+                          (getlocal 3) (pushbyte 60) (pushbyte 10)
+                          (callpropvoid 8 2)
+                          (getlocal 3) (pushbyte 50) (pushbyte 30)
+                          (callpropvoid 8 2)
+                          (getlocal 3) (callpropvoid 9 0)
+                          ;; yellow quadratic curve
+                          (getlocal 3) (pushbyte 1) (pushshort 16776960)
+                          (callpropvoid 5 2)
+                          (getlocal 3) (pushbyte 10) (pushbyte 50)
+                          (callpropvoid 7 2)
+                          (getlocal 3) (pushbyte 20) (pushbyte 40)
+                          (pushbyte 30) (pushbyte 50) (callpropvoid 13 4)
+                          ;; gradient rectangle, no outline
+                          (getlocal 3) (pushbyte 0) (callpropvoid 5 1)
+                          (getlocal 3) (pushstring 14)
+                          (findpropstrict 12) (pushshort 16711680) (pushshort 255)
+                          (constructprop 12 2)
+                          (findpropstrict 12) (pushbyte 1) (pushbyte 1)
+                          (constructprop 12 2)
+                          (findpropstrict 12) (pushbyte 0) (pushbyte 255)
+                          (constructprop 12 2)
+                          (pushnull)
+                          (callpropvoid 11 5)
+                          (getlocal 3) (pushbyte 35) (pushbyte 40)
+                          (pushbyte 20) (pushbyte 20) (callpropvoid 6 4)
+                          (getlocal 1) (getlocal 2) (callpropvoid 10 1)
+                          (returnvoid)))))))
+(defconstant +avm2-path-size+ (length *avm2-path-swf-bytes*))
+(defparameter *avm2-path-swf*
+  (make-array +avm2-path-size+ :element-type '(unsigned-byte 8) :initial-contents *avm2-path-swf-bytes*))
+
 ;; An AVM2 SWF with a black 100 x 100 stage: frame 1 places a DefineShape (a
 ;; red 50 x 50 square at 25,25) and runs a minimal script that returns.
 (defparameter *avm2-timeline-swf-bytes*
@@ -655,6 +714,30 @@
       (host-write-string " px3 ") (host-write-hex (mem-read 32 (+ *fb-ea* (* 4 (+ (* 55 64) 55)))) 8)
       (host-write-string " cyan ") (host-write-udec (fb-count #xFF00FFFF))
       (host-write-string " px4 ") (host-write-hex (mem-read 32 (+ *fb-ea* (* 4 (+ (* 55 64) 30)))) 8)
+      (host-newline)))
+  ;; AVM2 path drawing: lines, a filled triangle, a curve and a gradient fill
+  (put-table +rt-swf+ *avm2-path-swf* 0 +avm2-path-size+)
+  (when (= (rt-load +avm2-path-size+) 1)
+    (when (= (rt-start) 1) (mv-goto 0 1 0) (rt-run 100000))
+    (rt-report)
+    (when (= (fb-alloc 64 64) 1)
+      (hle-avm2-render)
+      (host-write-string "avm2 path hash ") (host-write-hex (fb-hash) 16)
+      (host-write-string " red ") (host-write-udec (fb-count #xFFFF0000))
+      (host-write-string " green ") (host-write-udec (fb-count #xFF00FF00))
+      (host-write-string " blue ") (host-write-udec (fb-count #xFF0000FF))
+      (host-write-string " yellow ") (host-write-udec (fb-count #xFFFFFF00))
+      (host-write-string " purple ") (host-write-udec (fb-count #xFF7F007F))
+      (host-write-string " center ")
+      (host-write-hex (mem-read 32 (+ *fb-ea* (* 4 (+ (* 20 64) 20)))) 8)
+      (host-write-string " edge ")
+      (host-write-hex (mem-read 32 (+ *fb-ea* (* 4 (+ (* 20 64) 10)))) 8)
+      (host-write-string " tri ")
+      (host-write-hex (mem-read 32 (+ *fb-ea* (* 4 (+ (* 15 64) 50)))) 8)
+      (host-write-string " curve ")
+      (host-write-hex (mem-read 32 (+ *fb-ea* (* 4 (+ (* 45 64) 20)))) 8)
+      (host-write-string " grad ")
+      (host-write-hex (mem-read 32 (+ *fb-ea* (* 4 (+ (* 50 64) 45)))) 8)
       (host-newline)))
   ;; AVM1 MovieClip drawing: a red square and a green stroked line
   (put-table +rt-swf+ *draw-swf* 0 +draw-swf-size+)

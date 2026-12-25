@@ -112,3 +112,16 @@ root1
 ok
 ok
 avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 4 AVM2
+flash: stage 0x0 frames 1
+dynval
+rtval
+avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 4 AVM2
+flash: stage 0x0 frames 1
+caught
+after
+fromfn
+after
+afterfall
+avm2: returned

@@ -156,9 +156,9 @@
       (declare (type u32 unwound done))
       (loop while (= done 0) do
         (let* ((b (avm2-mth cpu))
-               (nex (if (= b 0) 0 (with-isa (avm2) (mem 32 (+ b abc-b-nexcs)))))
-               (excs (if (= b 0) 0 (with-isa (avm2) (mem 32 (+ b abc-b-excs)))))
-               (code (if (= b 0) 0 (with-isa (avm2) (mem 32 (+ b abc-b-code)))))
+               (nex (if (= b 0) 0 (mem-read 32 (+ b abc-b-nexcs))))
+               (excs (if (= b 0) 0 (mem-read 32 (+ b abc-b-excs))))
+               (code (if (= b 0) 0 (mem-read 32 (+ b abc-b-code))))
                (off (if (= unwound 0)
                         (wrap 32 (- (avm2-pc cpu) code))
                         (wrap 32 (- (avm2-pc cpu) code 1))))

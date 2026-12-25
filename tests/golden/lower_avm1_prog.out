@@ -32,8 +32,9 @@ HELLO
 40
 
 7
-swf: v8 FWS frames 1 fps 25 tags 5 AVM1
+swf: v8 FWS frames 1 fps 25 tags 6 AVM1
 flash: stage 0x0 frames 1
+0
 0
 swf: v8 FWS frames 1 fps 25 tags 3 AVM1
 flash: stage 0x0 frames 1

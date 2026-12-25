@@ -332,6 +332,24 @@
             (setf (aref *dl* (+ base 4 i)) v)))))
     (+ ea (ash (+ bp 7) -3))))
 
+(defun mv-attach (mid cid depth name-ea name-len)
+  "attach character CID from the dictionary at DEPTH in MID with instance name
+   NAME-EA/NAME-LEN -> display entry index, or #XFFFFFFFF"
+  (declare (type u16 mid cid depth) (type u32 name-ea name-len))
+  (when (or (>= mid +mv-max+) (= (aref *mv-used* mid) 0) (= (dict-find cid) #xFFFFFFFF))
+    (return-from mv-attach #xFFFFFFFF))
+  (let ((ei (dl-new mid depth)))
+    (declare (type u32 ei))
+    (when (= ei #xFFFFFFFF) (return-from mv-attach #xFFFFFFFF))
+    (let ((base (+ (dl-base mid) (* ei +dl-size+))))
+      (declare (type u32 base))
+      (setf (aref *dl* (+ base +dl-char+)) cid
+            (aref *dl* (+ base +dl-name-ea+)) name-ea
+            (aref *dl* (+ base +dl-name-len+)) name-len)
+      (mv-set-child mid (wrap 16 ei) cid)
+      (hle-movie-named mid base)
+      ei)))
+
 (defun mv-place2 (mid pay len)
   "a PlaceObject2 tag at PAY, LEN bytes"
   (declare (type u16 mid) (type u32 pay len))

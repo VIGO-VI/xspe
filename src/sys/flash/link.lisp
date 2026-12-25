@@ -81,6 +81,9 @@
 (defparameter *hle-fs-fn* (make-array 128 :element-type '(unsigned-byte 64) :initial-element 0))
 (defparameter *hle-avm2-fs-last* 0)
 (defparameter *hle-loaderinfo* 0)
+(defparameter *hle-date-class* 0)
+(defparameter *hle-time-str* 0)
+(defparameter *hle-ef-frame* 0)
 (defparameter *timer-clock* 0)
 (defparameter *rt-script-cur* 0)
 (defparameter *rt-doc-done* 0)
@@ -101,6 +104,7 @@
 (declaim (notinline hle-avm1-start hle-avm1-resolve hle-avm1-native
                     hle-movie-created hle-movie-frame hle-movie-sync hle-movie-named
                     hle-movie-tick hle-avm2-frame-script hle-avm2-display-method-p
+                    hle-avm2-enterframe
                     hle-avm2-start hle-avm2-find hle-avm2-call hle-avm2-construct hle-avm2-get hle-avm2-set
                     hle-avm2-render
                     hle-avm2-coerce-s))
@@ -128,6 +132,10 @@
 
 (defun hle-avm2-display-method-p (ea len)
   (declare (type u32 ea len) (ignorable ea len))
+  0)
+
+(defun hle-avm2-enterframe (cpu)
+  (declare (type isa.avm2:avm2 cpu) (ignorable cpu))
   0)
 
 (defun hle-movie-named (mid e)
@@ -474,7 +482,8 @@
            (hle-avm1-start cpu)))
         ((= *rt-vm* +vm-avm2+)
          (let ((cpu *rt-avm2*))
-           (setq *timer-clock* 0 *hle-loaderinfo* 0 *hle-avm2-fs-last* 0 *hle-fs-n* 0)
+           (setq *timer-clock* 0 *hle-loaderinfo* 0 *hle-avm2-fs-last* 0 *hle-fs-n* 0
+                 *hle-ef-frame* 0)
            (setf (isa.avm2:avm2-heap cpu) +rt-heap+
                  (isa.avm2:avm2-hend cpu) +rt-heap-end+
                  (isa.avm2:avm2-abc cpu) 0

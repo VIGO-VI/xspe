@@ -246,4 +246,10 @@
           (push-tv +t-bool+ 0)))))
 (defavm2 dxns (raise :refused :address #x06))
 (defavm2 dxnslate (raise :refused :address #x07))
-(defavm2 applytype (raise :refused :address #x53))
+(defavm2 applytype
+  ;; parameterised type application: keep the base class below the type arguments
+  (let* ((n (op-u30))
+         (sp (avm2-sp cpu))
+         (base (wrap 16 (- sp n 1))))
+    (declare (type (unsigned-byte 32) n base))
+    (setf (avm2-sp cpu) (wrap 16 (+ base 1)))))

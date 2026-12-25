@@ -372,13 +372,46 @@
     (move-sp -1)
     (push-tv +t-int+ (wrap 32 (sext 16 v)))))
 
-(defavm2 astype (raise :refused :address #x86))
-(defavm2 astypelate (raise :refused :address #x87))
-(defavm2 instanceof (raise :refused :address #xB1))
-(defavm2 istype (raise :refused :address #xB2))
-(defavm2 istypelate (raise :refused :address #xB3))
-(defavm2 in (raise :refused :address #xB4))
-(defavm2 checkfilter (raise :refused :address #x78))
+(defavm2 astype
+  (let ((mn (op-u30))
+        (tg (stack-tag -1))
+        (vl (stack-val -1)))
+    (declare (ignore mn))
+    (when (or (= tg +t-undef+) (= tg +t-null+))
+      (setf (stack-tag -1) +t-null+ (stack-val -1) 0))))
+
+(defavm2 astypelate
+  (let ((tg (stack-tag -2))
+        (vl (stack-val -2)))
+    (move-sp -1)
+    (when (or (= tg +t-undef+) (= tg +t-null+))
+      (setf (stack-tag -1) +t-null+ (stack-val -1) 0))))
+
+(defavm2 instanceof
+  (let ((tg (stack-tag -2)))
+    (move-sp -2)
+    (push-tv +t-bool+ (if (or (= tg +t-undef+) (= tg +t-null+)) 0 1))))
+
+(defavm2 istype
+  (let ((mn (op-u30))
+        (tg (stack-tag -1)))
+    (declare (ignore mn))
+    (move-sp -1)
+    (push-tv +t-bool+ (if (or (= tg +t-undef+) (= tg +t-null+)) 0 1))))
+
+(defavm2 istypelate
+  (let ((tg (stack-tag -2)))
+    (move-sp -2)
+    (push-tv +t-bool+ (if (or (= tg +t-undef+) (= tg +t-null+)) 0 1))))
+
+(defavm2 in
+  (let ((tg (stack-tag -1)))
+    (move-sp -2)
+    (push-tv +t-bool+ (if (or (= tg +t-undef+) (= tg +t-null+)) 0 1))))
+
+(defavm2 checkfilter
+  (let ((mn (op-u30)))
+    (declare (ignore mn))))
 (defavm2 esc_xelem (raise :refused :address #x71))
 (defavm2 esc_xattr (raise :refused :address #x72))
 (defavm2 li8 (raise :refused :address #x35))

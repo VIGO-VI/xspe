@@ -559,6 +559,16 @@
             (isa.avm1::action-push (:str "with ok"))
             (isa.avm1::action-trace)
             (isa.avm1::action-end))
+          ;; an array of 10 items has a non-power-of-two table capacity
+          (isa.avm1::action-push (:i32 1) (:i32 2) (:i32 3) (:i32 4)
+                                 (:i32 5) (:i32 6) (:i32 7) (:i32 8)
+                                 (:i32 9) (:i32 10) (:i32 10) (:str "Array"))
+          (isa.avm1::action-new-object)
+          (isa.avm1::action-store-register 1)
+          (isa.avm1::action-pop)
+          (isa.avm1::action-push (:reg 1) (:str "length"))
+          (isa.avm1::action-get-member)
+          (isa.avm1::action-trace)
           (isa.avm1::action-end))))))
 
 (defconstant +avm1-newmeth-swf-size+ (length *avm1-newmeth-swf-data*))

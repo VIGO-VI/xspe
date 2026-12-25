@@ -424,7 +424,6 @@
       (if (and (<= cnt cap)
                (>= cap 8)
                (<= cap 65536)
-               (= (logand cap (- cap 1)) 0)
                (= (logand ents 7) 0)
                (<= (+ obj +obj-header+) ents))
           1 0))))

@@ -618,6 +618,56 @@
   (make-array +avm2-hle4-size+ :element-type '(unsigned-byte 8)
               :initial-contents *avm2-hle4-swf-data*))
 
+;; the AVM2 document is bound to the stage: name, parent and stage agree
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defparameter *avm2-root-swf-data*
+    (isa.avm2:avm2-swf-bytes
+      (isa.avm2:avm2-abc-bytes
+        :strings '("trace" "Doc" "MovieClip" "name" "root1" "currentFrame"
+                   "totalFrames" "parent" "stage" "root" "ok" "bad")
+        :namespaces '((22 1))
+        :multinames '((7 1 1) (7 1 2) (7 1 3) (7 1 4) (7 1 5) (7 1 6)
+                      (7 1 7) (7 1 8) (7 1 9) (7 1 10) (7 1 11) (7 1 12))
+        :classes (list '(:name 2 :super 3 :init 1 :itraits nil))
+        :scripts (list '(:init 0 :straits ((:class 2 0))))
+        :methods (list
+                   '(:nparams 0 :locals 2 :maxstack 4
+                     :code ((pushnull) (newclass 0) (pop) (returnvoid)))
+                   '(:nparams 0 :locals 2 :maxstack 4
+                     :code ((getlocal_0) (pushscope)
+                            (findpropstrict 1) (getlocal_0) (getproperty 4)
+                            (callpropvoid 1 1)
+                            (findpropstrict 1) (getlocal_0) (getproperty 6)
+                            (callpropvoid 1 1)
+                            (findpropstrict 1) (getlocal_0) (getproperty 7)
+                            (callpropvoid 1 1)
+                            (getlocal_0) (getproperty 8)
+                            (getlocal_0) (getproperty 9)
+                            (ifstricteq ok1)
+                            (findpropstrict 1) (pushstring 12)
+                            (callpropvoid 1 1)
+                            (jump end1)
+                            ok1
+                            (findpropstrict 1) (pushstring 11)
+                            (callpropvoid 1 1)
+                            end1
+                            (getlocal_0) (getproperty 10)
+                            (getlocal_0)
+                            (ifstricteq ok2)
+                            (findpropstrict 1) (pushstring 12)
+                            (callpropvoid 1 1)
+                            (jump end2)
+                            ok2
+                            (findpropstrict 1) (pushstring 11)
+                            (callpropvoid 1 1)
+                            end2
+                            (returnvoid)))))
+        :symbols '((0 "Doc")))))
+(defconstant +avm2-root-size+ (length *avm2-root-swf-data*))
+(defparameter *avm2-root-swf*
+  (make-array +avm2-root-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm2-root-swf-data*))
+
 ;; a ZWS SWF of 35 bytes: 'ZWS', version 13, FileLength 17, CompressedLength 23,
 ;; LZMAProperties 5D 00 10 00 00, and a raw LZMA1 stream from real xz:
 ;;   xz --format=raw --lzma1=lc=3,lp=0,pb=2,dict=4096
@@ -705,6 +755,11 @@
   ;; an inherited slot set by a superclass constructor
   (put-table +rt-swf+ *avm2-inherit-swf* 0 +avm2-inherit-size+)
   (when (= (rt-load +avm2-inherit-size+) 1)
+    (when (= (rt-start) 1) (mv-goto 0 1 0) (rt-run 100000))
+    (rt-report))
+  ;; the document object is attached to the stage
+  (put-table +rt-swf+ *avm2-root-swf* 0 +avm2-root-size+)
+  (when (= (rt-load +avm2-root-size+) 1)
     (when (= (rt-start) 1) (mv-goto 0 1 0) (rt-run 100000))
     (rt-report)))
 

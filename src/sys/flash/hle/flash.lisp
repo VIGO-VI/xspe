@@ -130,6 +130,18 @@
       (isa.avm2:avm2-obj-set cpu arr ks tag val)))
   nil)
 
+(defun hle-avm2-arr-del (cpu o i)
+  "delete element I of the array object O"
+  (declare (type isa.avm2:avm2 cpu) (type u32 o i))
+  (let ((ks (avm2-key-str cpu isa.avm2:+t-int+ (wrap 64 i))))
+    (declare (type u32 ks))
+    (when (/= ks 0)
+      (let ((kl (with-isa (isa.avm2:avm2)
+                  (mem 32 (+ ks isa.avm2:+avm2-str-len+)))))
+        (declare (type u32 kl))
+        (avm2-obj-del-raw o (+ ks isa.avm2:+avm2-str-data+) kl))))
+  nil)
+
 (defun hle-avm2-str-split (cpu s sep)
   "split S on SEP into a new array object, or 0"
   (declare (type isa.avm2:avm2 cpu) (type u32 s sep))
@@ -481,7 +493,7 @@
   "load" "loadBytes" "loadSound" "sendAndLoad" "send" "navigateToURL"
   "sendToURL" "start" "stop" "reset" "connect" "flush" "hideBuiltInItems"
   "initialize" "setTextFormat" "setTextColor" "setSelection" "setFocus"
-  "appendText" "insertText")
+  "appendText" "insertText" "loadPolicyFile")
 
 (define-byte-name-set-p hle-avm2-display-method-p
   "addFrameScript" "addEventListener" "removeEventListener" "dispatchEvent"
@@ -3642,6 +3654,51 @@
              (setf (isa.avm2:avm2-sp cpu) base)
              (when (/= retp 0) (avm2-push-rt cpu rt rv))
              (return-from hle-avm2-call 1)))
+          ((and (>= nargs 2) (= name-len 6) (bytes= name-ea "splice"))
+           (let ((vn (avm2-arr-len o))
+                 (start 0)
+                 (del 0)
+                 (removed 0)
+                 (ret 0))
+             (declare (type u32 vn del removed ret) (type s32 start))
+             (setq start (sext 32 (wrap 32 (isa.avm2:avm2-to-i32
+                                            (aref (isa.avm2:avm2-tags cpu) (wrap 16 (+ base 1)))
+                                            (aref (isa.avm2:avm2-vals cpu) (wrap 16 (+ base 1)))))))
+             (setq del (wrap 32 (isa.avm2:avm2-to-u32
+                                 (aref (isa.avm2:avm2-tags cpu) (wrap 16 (+ base 2)))
+                                 (aref (isa.avm2:avm2-vals cpu) (wrap 16 (+ base 2))))))
+             (when (< start 0) (setq start (+ start (wrap 32 vn))))
+             (when (< start 0) (setq start 0))
+             (when (> start vn) (setq start vn))
+             (when (> del (- vn start)) (setq del (- vn start)))
+             (setq ret (isa.avm2:avm2-make-obj cpu *hle-array-class* 8))
+             (loop while (< removed del) do
+               (let ((si (wrap 32 (+ start removed))))
+                 (declare (type u32 si))
+                 (let ((ks (avm2-key-str cpu isa.avm2:+t-int+ (wrap 64 si))))
+                   (declare (type u32 ks))
+                   (when (and (/= ks 0) (= (hle-obj-find o ks) 1))
+                     (when (/= ret 0)
+                       (hle-avm2-arr-add cpu ret removed *rt-find-tag* *rt-find-val*))))
+                 ;; shift the entries above SI down one
+                 (let ((j si))
+                   (declare (type u32 j))
+                   (loop while (< (+ j 1) vn) do
+                     (let ((kj (avm2-key-str cpu isa.avm2:+t-int+ (wrap 64 j)))
+                           (kn (avm2-key-str cpu isa.avm2:+t-int+ (wrap 64 (+ j 1)))))
+                       (declare (type u32 kj kn))
+                       (when (and (/= kn 0) (= (hle-obj-find o kn) 1))
+                         (let ((kt *rt-find-tag*) (kv *rt-find-val*))
+                           (declare (type u8 kt) (type u64 kv))
+                           (when (/= kj 0)
+                             (isa.avm2:avm2-obj-set cpu o kj kt kv)))))
+                     (setq j (+ j 1)))
+                   (hle-avm2-arr-del cpu o (- vn 1))))
+               (setq vn (- vn 1) removed (+ removed 1)))
+             (setf (isa.avm2:avm2-sp cpu) base)
+             (when (/= retp 0)
+               (avm2-push-rt cpu isa.avm2:+t-obj+ (wrap 64 ret)))
+             (return-from hle-avm2-call 1)))
           ((and (<= 1 nargs 2) (= name-len 5) (bytes= name-ea "slice"))
            (setf (isa.avm2:avm2-sp cpu) base)
            (when (/= retp 0) (avm2-push-rt cpu rtag (wrap 64 o)))
@@ -3964,6 +4021,31 @@
            (when (/= retp 0) (avm2-push-rt cpu isa.avm2:+t-undef+ 0))
            (return-from hle-avm2-call 1))
           ((and (= nargs 4) (= name-len 8) (bytes= name-ea "drawRect"))
+           (let ((ro (isa.avm2:avm2-make-obj cpu *hle-display-class* 8)))
+             (declare (type u32 ro))
+             (when (/= ro 0)
+               (when (= (hle-obj-find (wrap 32 rval) *hle-fill-str*) 1)
+                 (isa.avm2:avm2-obj-set cpu ro *hle-fill-str* *rt-find-tag* *rt-find-val*))
+               (isa.avm2:avm2-obj-set cpu ro *hle-kind-str* isa.avm2:+t-int+ 0)
+               (isa.avm2:avm2-obj-set cpu ro *hle-rx-str*
+                                      (aref (isa.avm2:avm2-tags cpu) (wrap 16 (+ base 1)))
+                                      (aref (isa.avm2:avm2-vals cpu) (wrap 16 (+ base 1))))
+               (isa.avm2:avm2-obj-set cpu ro *hle-ry-str*
+                                      (aref (isa.avm2:avm2-tags cpu) (wrap 16 (+ base 2)))
+                                      (aref (isa.avm2:avm2-vals cpu) (wrap 16 (+ base 2))))
+               (isa.avm2:avm2-obj-set cpu ro *hle-rw-str*
+                                      (aref (isa.avm2:avm2-tags cpu) (wrap 16 (+ base 3)))
+                                      (aref (isa.avm2:avm2-vals cpu) (wrap 16 (+ base 3))))
+               (isa.avm2:avm2-obj-set cpu ro *hle-rh-str*
+                                      (aref (isa.avm2:avm2-tags cpu) (wrap 16 (+ base 4)))
+                                      (aref (isa.avm2:avm2-vals cpu) (wrap 16 (+ base 4))))
+               (hle-gfx-append cpu (wrap 32 rval) ro)))
+           (setf (isa.avm2:avm2-sp cpu) base)
+           (when (/= retp 0) (avm2-push-rt cpu isa.avm2:+t-undef+ 0))
+           (return-from hle-avm2-call 1))
+          ((and (<= 5 nargs 9)
+                (or (and (= name-len 13) (bytes= name-ea "drawRoundRect"))
+                    (and (= name-len 20) (bytes= name-ea "drawRoundRectComplex"))))
            (let ((ro (isa.avm2:avm2-make-obj cpu *hle-display-class* 8)))
              (declare (type u32 ro))
              (when (/= ro 0)

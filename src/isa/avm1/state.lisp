@@ -34,10 +34,10 @@
    :type (simple-array (unsigned-byte 8) (65536)))
   (vals (make-array 65536 :element-type '(unsigned-byte 64) :initial-element 0)
    :type (simple-array (unsigned-byte 64) (65536)))
-  (rtags (make-array 256 :element-type '(unsigned-byte 8) :initial-element 0)
-   :type (simple-array (unsigned-byte 8) (256)))
-  (rvals (make-array 256 :element-type '(unsigned-byte 64) :initial-element 0)
-   :type (simple-array (unsigned-byte 64) (256)))
+  (rtags (make-array 65536 :element-type '(unsigned-byte 8) :initial-element 0)
+   :type (simple-array (unsigned-byte 8) (65536)))
+  (rvals (make-array 65536 :element-type '(unsigned-byte 64) :initial-element 0)
+   :type (simple-array (unsigned-byte 64) (65536)))
   (fpc (make-array 256 :element-type '(unsigned-byte 32) :initial-element 0)
    :type (simple-array (unsigned-byte 32) (256)))
   (fcend (make-array 256 :element-type '(unsigned-byte 32) :initial-element 0)
@@ -154,8 +154,8 @@
 (defregs avm1
   (val :count 65536 :width 64 :role :gpr :slot avm1-vals :doc "operand stack values")
   (tag :count 65536 :width 8 :slot avm1-tags :doc "operand stack tags")
-  (rval :count 256 :width 64 :slot avm1-rvals :doc "register values")
-  (rtag :count 256 :width 8 :slot avm1-rtags :doc "register tags")
+  (rval :count 65536 :width 64 :slot avm1-rvals :doc "register values by call depth")
+  (rtag :count 65536 :width 8 :slot avm1-rtags :doc "register tags by call depth")
   (sp :width 16 :slot avm1-sp)
   (depth :width 16 :slot avm1-depth)
   (cb :width 32 :slot avm1-cb)
@@ -167,6 +167,17 @@
   (hend :width 32 :slot avm1-hend))
 
 (defcontrol avm1 :pc (avm1-pc cpu) :npc (avm1-npc cpu) :addr-width 32 :insn-bytes :variable :rel-base :npc)
+
+(defun avm1-reg-index (cpu r)
+  "the flat register slot of register R in the current call frame of CPU"
+  (declare (type avm1 cpu) (type u32 r))
+  (wrap 32 (+ (* (avm1-depth cpu) 256) (logand r 255))))
+
+(defmacro avm1-rtag (cpu r)
+  `(aref (avm1-rtags ,cpu) (avm1-reg-index ,cpu ,r)))
+
+(defmacro avm1-rval (cpu r)
+  `(aref (avm1-rvals ,cpu) (avm1-reg-index ,cpu ,r)))
 
 (defmem avm1 :order :le :addr-width 32)
 
@@ -516,6 +527,13 @@
           (set-mem 64 (+ e +ent-val+) val)
           (set-mem 32 (+ obj +obj-count+) (+ cnt 1))
           1)))))
+
+(defun avm1-obj-set-proto (obj proto)
+  "set the prototype record of OBJ to PROTO"
+  (declare (type (unsigned-byte 32) obj proto))
+  (when (/= obj 0)
+    (with-isa (avm1) (set-mem 32 (+ obj +obj-proto+) proto)))
+  nil)
 
 (defun avm1-fn-props (cpu fn-ea)
   "the property object of function FN-EA, or 0"

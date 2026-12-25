@@ -724,6 +724,53 @@
           ((and (= nargs 1) (mov-name-is name "loadMovie")))
           ((and (= nargs 0) (mov-name-is name "unloadMovie")))
           ((and (= nargs 1) (mov-name-is name "attachSound")))
+          ((and (>= nargs 3) (mov-name-is name "attachMovie"))
+           (let* ((i0 base)
+                  (i1 (wrap 16 (+ base 1)))
+                  (i2 (wrap 16 (+ base 2))))
+             (declare (type u16 i0 i1 i2))
+             (if (and (= (aref (isa.avm1:avm1-tags cpu) i0) isa.avm1:+t-str+)
+                      (= (aref (isa.avm1:avm1-tags cpu) i1) isa.avm1:+t-str+))
+                 (let* ((lname (wrap 32 (aref (isa.avm1:avm1-vals cpu) i0)))
+                        (nname (wrap 32 (aref (isa.avm1:avm1-vals cpu) i1)))
+                        (depth (wrap 16 (isa.avm1:avm1-to-u32
+                                         (aref (isa.avm1:avm1-tags cpu) i2)
+                                         (aref (isa.avm1:avm1-vals cpu) i2))))
+                        (cid (hle-sym-char cpu lname))
+                        (nlen (with-isa (isa.avm1:avm1)
+                                (mem 32 (+ nname isa.avm1:+str-len+)))))
+                   (declare (type u32 lname nname cid nlen) (type u16 depth))
+                   (if (= cid 0)
+                       (progn (setf (isa.avm1:avm1-sp cpu) base)
+                              (setf (aref (isa.avm1:avm1-tags cpu) base) isa.avm1:+t-undef+
+                                    (aref (isa.avm1:avm1-vals cpu) base) 0)
+                              (setf (isa.avm1:avm1-sp cpu) (wrap 16 (+ base 1)))
+                              1)
+                       (let ((ei (mv-attach mid (wrap 16 cid) depth
+                                            (+ nname isa.avm1:+str-data+) nlen)))
+                         (declare (type u32 ei))
+                         (if (= ei #xFFFFFFFF)
+                             (progn (setf (isa.avm1:avm1-sp cpu) base)
+                                    (setf (aref (isa.avm1:avm1-tags cpu) base) isa.avm1:+t-undef+
+                                          (aref (isa.avm1:avm1-vals cpu) base) 0)
+                                    (setf (isa.avm1:avm1-sp cpu) (wrap 16 (+ base 1)))
+                                    1)
+                             (let* ((ebase (+ (dl-base mid) (* ei +dl-size+)))
+                                    (child (aref *dl* (+ ebase +dl-child+)))
+                                    (co (if (and (/= child +mv-none+) (< child +mv-max+))
+                                            (aref *mv-obj* child) 0)))
+                               (declare (type u32 ebase child co))
+                               (if (= co 0)
+                                   (return-from hle-avm1-call-method
+                                     (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0))
+                                   (return-from hle-avm1-call-method
+                                     (hle-avm1-ret cpu base isa.avm1:+t-obj+ (wrap 64 co)))))))))
+                 (progn
+                   (setf (isa.avm1:avm1-sp cpu) base)
+                   (setf (aref (isa.avm1:avm1-tags cpu) base) isa.avm1:+t-undef+
+                         (aref (isa.avm1:avm1-vals cpu) base) 0)
+                   (setf (isa.avm1:avm1-sp cpu) (wrap 16 (+ base 1)))
+                   1))))
           ((and (= nargs 1) (mov-name-is name "gotoAndStop"))
            (mv-goto mid (wrap 16 (isa.avm1:avm1-to-u32
                                  (aref (isa.avm1:avm1-tags cpu) arg0)
@@ -1284,6 +1331,27 @@
                   (when (/= ph 0)
                     (isa.avm1:avm1-obj-set cpu pobj ks isa.avm1:+t-obj+ (wrap 64 ph))))))))))
   nil)
+
+(defun hle-sym-char (cpu srec)
+  "the character id exported or mapped under the AVM1 string SREC, or 0"
+  (declare (type isa.avm1:avm1 cpu) (type u32 srec))
+  (when (= srec 0) (return-from hle-sym-char 0))
+  (let* ((slen (with-isa (isa.avm1:avm1) (mem 32 (+ srec isa.avm1:+str-len+))))
+         (sdata (+ srec isa.avm1:+str-data+))
+         (res 0))
+    (declare (type u32 slen sdata res))
+    (dotimes (i *rt-sym-n* res)
+      (when (and (= res 0)
+                 (= (aref *rt-sym-len* i) slen)
+                 (> slen 0))
+        (let ((ea (aref *rt-sym-ea* i))
+              (j 0) (ok 1))
+          (declare (type u32 ea j ok))
+          (loop while (and (= ok 1) (< j slen)) do
+            (if (= (mem-read 8 (+ ea j)) (mem-read 8 (+ sdata j)))
+                (setq j (+ j 1))
+                (setq ok 0)))
+          (when (= ok 1) (setq res (wrap 32 (aref *rt-sym-chars* i)))))))))
 
 (defun mov-prop-get (cpu mid idx)
   "GetProperty: push property IDX of MID"

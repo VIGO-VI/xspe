@@ -177,7 +177,7 @@
     (dotimes (i nt 1)
       (let ((tt (mem-read 32 (+ tags (* i swf-tag-size) swf-t-type))))
         (declare (type u32 tt))
-        (when (= tt swf-tag-symbol-class)
+        (when (or (= tt swf-tag-symbol-class) (= tt 56))
           (let ((pay (mem-read 32 (+ tags (* i swf-tag-size) swf-t-ea)))
                 (tlen (mem-read 32 (+ tags (* i swf-tag-size) swf-t-len))))
             (declare (type u32 pay tlen))

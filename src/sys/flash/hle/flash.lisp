@@ -469,6 +469,7 @@
 
 (define-byte-name-set-p mov-global-builtin-p
   "trace" "stopAllSounds" "toggleQuality" "getTimer" "parseInt"
+  "updateAfterEvent"
   "parseFloat" "stop" "play" "unescape" "escape" "addProperty"
   "ASSetPropFlags" "setInterval"
   "clearInterval" "getBytesLoaded" "getBytesTotal" "getSWFVersion"
@@ -523,9 +524,11 @@
   (let ((f (isa.avm1:avm1-to-f64 (aref (isa.avm1:avm1-tags cpu) idx)
                                  (aref (isa.avm1:avm1-vals cpu) idx))))
     (declare (type u64 f))
-    (wrap 32 (fcvt-to-int :f64 :rtz
-                          (fmul :f64 :rne f (fconst :f64 20.0))
-                          -2147483648 2147483647))))
+    (let ((v (fmul :f64 :rne f (fconst :f64 20.0))))
+      (declare (type u64 v))
+      (if (or (fnan-p :f64 v) (finf-p :f64 v))
+          0
+          (sext 32 (wrap 32 (fcvt-to-int :f64 :rtz v -2147483648 2147483647)))))))
 
 (defun hle-avm1-arr-color (cpu o i)
   "the 0xRRGGBB number at index I of node O, or -1"
@@ -2196,6 +2199,35 @@
         (declare (type u16 sp base mid) (type u32 nargs))
         (return-from hle-avm1-resolve
           (cond
+          ((and (= len 5) (bytes= ea "Array"))
+           (let ((o (isa.avm1:avm1-make-obj cpu (if (< nargs 8) 8 nargs))))
+             (declare (type u32 o))
+             (when (/= o 0)
+               (dotimes (i nargs)
+                 (let ((buf (isa.avm1:avm1-alloc cpu 16))
+                       (idx (wrap 16 (- (+ (wrap 32 base) nargs) 1 i))))
+                   (declare (type u32 buf) (type u16 idx))
+                   (when (/= buf 0)
+                     (let ((x i) (len 0))
+                       (declare (type u32 x len))
+                       (if (= x 0)
+                           (progn (mem-write 8 (+ buf isa.avm1:+str-data+) 48) (setq len 1))
+                           (let ((tmp x) (digits 0))
+                             (declare (type u32 tmp digits))
+                             (loop (when (= tmp 0) (return))
+                                   (setq tmp (floor tmp 10) digits (+ digits 1)))
+                             (setq len digits tmp x)
+                             (loop (when (= digits 0) (return))
+                                   (setq digits (- digits 1))
+                                   (mem-write 8 (+ buf isa.avm1:+str-data+ digits) (+ 48 (mod tmp 10)))
+                                   (setq tmp (floor tmp 10)))))
+                       (mem-write 32 (+ buf isa.avm1:+str-len+) len :le)
+                       (isa.avm1:avm1-obj-set cpu o buf
+                                             (aref (isa.avm1:avm1-tags cpu) idx)
+                                             (aref (isa.avm1:avm1-vals cpu) idx)))))))
+             (if (/= o 0)
+                 (hle-avm1-ret cpu base isa.avm1:+t-arr+ (wrap 64 o))
+                 (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0))))
           ((and (= len 5) (bytes= ea "trace"))
            (dotimes (i nargs)
              (when (> i 0) (host-write-string " "))
@@ -2255,6 +2287,42 @@
           ((and (= len 13) (bytes= ea "getSWFVersion"))
            (hle-avm1-ret cpu base isa.avm1:+t-int+
                          (wrap 64 (isa.avm1:avm1-swfver cpu))))
+          ((and (= len 11) (bytes= ea "attachMovie") (>= nargs 3))
+           (let* ((i0 (wrap 16 (- (+ (wrap 32 base) nargs) 1)))
+                  (i1 (wrap 16 (- (+ (wrap 32 base) nargs) 2)))
+                  (i2 (wrap 16 (- (+ (wrap 32 base) nargs) 3))))
+             (declare (type u16 i0 i1 i2))
+             (if (and (= (aref (isa.avm1:avm1-tags cpu) i0) isa.avm1:+t-str+)
+                      (or (= (aref (isa.avm1:avm1-tags cpu) i1) isa.avm1:+t-str+)
+                          (= (aref (isa.avm1:avm1-tags cpu) i1) isa.avm1:+t-num+)
+                          (= (aref (isa.avm1:avm1-tags cpu) i1) isa.avm1:+t-int+)))
+                 (let* ((lname (wrap 32 (aref (isa.avm1:avm1-vals cpu) i0)))
+                        (nname (isa.avm1:avm1-val-to-str
+                                cpu
+                                (aref (isa.avm1:avm1-tags cpu) i1)
+                                (aref (isa.avm1:avm1-vals cpu) i1)))
+                        (depth (wrap 16 (isa.avm1:avm1-to-u32
+                                         (aref (isa.avm1:avm1-tags cpu) i2)
+                                         (aref (isa.avm1:avm1-vals cpu) i2))))
+                        (cid (hle-sym-char cpu lname))
+                        (nlen (with-isa (isa.avm1:avm1)
+                                (mem 32 (+ nname isa.avm1:+str-len+)))))
+                   (declare (type u32 lname nname cid nlen) (type u16 depth))
+                   (let ((ei (if (= cid 0) #xFFFFFFFF
+                                 (mv-attach mid (wrap 16 cid) depth
+                                            (+ nname isa.avm1:+str-data+) nlen))))
+                     (declare (type u32 ei))
+                     (if (= ei #xFFFFFFFF)
+                         (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0)
+                         (let* ((ebase (+ (dl-base mid) (* ei +dl-size+)))
+                                (child (aref *dl* (+ ebase +dl-child+)))
+                                (co (if (and (/= child +mv-none+) (< child +mv-max+))
+                                        (aref *mv-obj* child) 0)))
+                           (declare (type u32 ebase child co))
+                           (if (= co 0)
+                               (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0)
+                               (hle-avm1-ret cpu base isa.avm1:+t-obj+ (wrap 64 co))))))))
+                 (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0)))
           ((and (= len 11) (bytes= ea "setInterval"))
            (let ((id (hle-avm1-set-interval cpu sp nargs)))
              (hle-avm1-ret cpu base isa.avm1:+t-int+ (wrap 64 id))))
@@ -2265,6 +2333,8 @@
               (isa.avm1:avm1-to-u32 (aref (isa.avm1:avm1-tags cpu) idx)
                                     (aref (isa.avm1:avm1-vals cpu) idx)))
              (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0)))
+          ((and (= len 16) (bytes= ea "updateAfterEvent"))
+           (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0))
           ((and (= len 8) (bytes= ea "unescape"))
            (if (= nargs 0)
                (let ((out (isa.avm1:avm1-alloc cpu 8)))

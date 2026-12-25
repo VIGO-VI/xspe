@@ -198,7 +198,17 @@
 
 (defavm1 action-new-object (raise :native :address #x40))
 (defavm1 action-new-method (raise :native :address #x53))
-(defavm1 action-cast-op (raise :refused :address #x2B))
+(defavm1 action-cast-op
+  (let ((ct (stack-tag -1)) (cv (stack-val -1))
+        (ot (stack-tag -2)) (ov (stack-val -2)))
+    (move-sp -2)
+    (let ((proto (if (or (= ot +t-obj+) (= ot +t-arr+))
+                     (avm1-prototype-of cpu ct cv)
+                     0)))
+      (declare (type u32 proto))
+      (if (or (= proto 0) (= (avm1-instance-of cpu (wrap 32 ov) proto) 1))
+          (push-tv ot ov)
+          (push-tv +t-undef+ 0)))))
 (defavm1 action-implements-op (raise :refused :address #x2C))
 (defavm1 action-extends
   (let ((stag (stack-tag -1)) (sval (wrap 32 (stack-val -1)))

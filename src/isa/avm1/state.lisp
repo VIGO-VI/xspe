@@ -333,7 +333,7 @@
   (declare (type avm1 cpu) (type u8 tag) (type u64 val))
   (cond ((= tag +t-str+) (wrap 32 val))
         ((= tag +t-int+) (avm1-i32-str cpu (sext 32 (wrap 32 val))))
-        ((= tag +t-num+) (avm1-i32-str cpu (avm1-to-i32 tag val)))
+        ((= tag +t-num+) (avm1-i32-str cpu (sext 32 (avm1-to-i32 tag val))))
         ((= tag +t-bool+) (if (/= val 0) (avm1-lit cpu "true") (avm1-lit cpu "false")))
         ((= tag +t-null+) (avm1-lit cpu "null"))
         ((= tag +t-undef+) (avm1-lit cpu "undefined"))

@@ -107,9 +107,7 @@
 (defavm2 callstatic (raise :native :address (insn-pc)))
 (defavm2 newclass (raise :native :address (insn-pc)))
 (defavm2 newfunction (raise :native :address (insn-pc)))
-(defavm2 newactivation
-  (let ((act (avm2-make-obj cpu 0 8)))
-    (if (= act 0) (raise :refused :address 1) (push-tv +t-obj+ act))))
+(defavm2 newactivation (raise :native :address (insn-pc)))
 (defavm2 newcatch (raise :refused :address #x5A))
 
 (defavm2 getslot

@@ -105,8 +105,8 @@
 (defconstant abc-sc-ntraits 4)
 (defconstant abc-sc-traits 8)
 
-;;; method_body_info record (36 bytes)
-(defconstant abc-body-size 36)
+;;; method_body_info record (44 bytes)
+(defconstant abc-body-size 44)
 (defconstant abc-b-method 0)
 (defconstant abc-b-maxstack 4)
 (defconstant abc-b-locals 8)
@@ -116,6 +116,8 @@
 (defconstant abc-b-code 24)
 (defconstant abc-b-nexcs 28)
 (defconstant abc-b-excs 32)
+(defconstant abc-b-traits 36)          ; activation traits for captured locals
+(defconstant abc-b-ntraits 40)
 
 (declaim (type u32 *abc-end* *abc-pos* *abc-err*))
 (defparameter *abc-end* 0)
@@ -421,8 +423,11 @@
                 (mem-write 32 (+ b abc-b-nexcs) nex)
                 (mem-write 32 (+ b abc-b-excs) p)
                 (dotimes (j (* 5 nex)) (ru30)))
-              (let* ((nt (ru30)) (np (abc-skip-traits p end nt)))
+              (let* ((nt (ru30))
+                     (np (abc-skip-traits p end nt)))
                 (when (= np 0) (return-from parse fmt-e-format))
+                (mem-write 32 (+ b abc-b-ntraits) nt)
+                (mem-write 32 (+ b abc-b-traits) p)
                 (setq p np)))))
         (setq *abc-end* top)
         fmt-ok))))

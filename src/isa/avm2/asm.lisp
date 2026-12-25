@@ -165,6 +165,7 @@
         (setq out (nconc out (avm2-u30-bytes nm)))
         (loop for m in methods for i from 0
               for code = (avm2-assemble (getf m :code))
+              for bt = (getf m :traits)
               do (setq out (nconc out
                                   (avm2-u30-bytes i)
                                   (avm2-u30-bytes (getf m :maxstack 8))
@@ -174,7 +175,8 @@
                                   (avm2-u30-bytes (length code))
                                   code
                                   (avm2-u30-bytes 0)
-                                  (avm2-u30-bytes 0)))))
+                                  (avm2-u30-bytes (length bt))
+                                  (loop for tr in bt append (avm2-trait-bytes tr))))))
       out))
 
   (defun avm2-do-abc-tag (abc-bytes)

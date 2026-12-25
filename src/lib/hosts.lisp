@@ -389,8 +389,17 @@
 ;; $XDG_CONFIG_HOME/xspe, else ~/.config/xspe, else on Windows %APPDATA%/xspe. The reference has none
 (defconstant user-home 0)
 (defconstant user-settings 1)
+;; armed by tests that check persisted SharedObject slots
+(defvar *ref-host-user-settings* nil
+  "Reference only: the folder HOST-USER-DIR reports for USER-SETTINGS as a string, or NIL for none")
 (defhost host-user-dir ((which u32) (ea u32) (max u32)) s32
-  (progn which ea max -1))
+  (let ((path (and (= which user-settings) *ref-host-user-settings*)))
+    (if (or (null path) (> (length path) max))
+        -1
+        (progn
+          (dotimes (i (length path))
+            (mem-write 8 (+ ea i) (logand (char-code (char path i)) 255)))
+          (length path)))))
 
 ;; 1 when the host path of LEN bytes at PATH is an existing executable regular file (POSIX: stat + S_ISREG +
 ;; 0111; Windows: an existing non-directory file), 0 otherwise

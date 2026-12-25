@@ -18,9 +18,10 @@
   "return str-ea for ABC multiname MN-IDX (setting *RT-MN-LEN*), or 0"
   (declare (type u32 mn-idx))
   (setq *rt-mn-len* 0)
-  (let ((nmn (mem-read 32 (+ (rt-abc-ix) abc-ix-nmn))))
+  (let* ((ix (rt-abc-ix))
+         (nmn (mem-read 32 (+ ix abc-ix-nmn))))
     (when (or (= mn-idx 0) (>= mn-idx nmn)) (return-from abc-mn-str 0))
-    (let* ((e (+ (mem-read 32 (+ (rt-abc-ix) abc-ix-mns)) (* mn-idx abc-mn-size)))
+    (let* ((e (+ (mem-read 32 (+ ix abc-ix-mns)) (* mn-idx abc-mn-size)))
            (kind (mem-read 32 (+ e abc-mn-kind)))
            (d1 (mem-read 32 (+ e abc-mn-d1)))
            (d2 (mem-read 32 (+ e abc-mn-d2)))
@@ -29,10 +30,10 @@
                             (= kind abc-mn-rtqname) (= kind abc-mn-rtqnamea))
                         d1)
                        (t 0)))
-           (nstr (mem-read 32 (+ +rt-abcix+ abc-ix-nstr))))
+           (nstr (mem-read 32 (+ ix abc-ix-nstr))))
       (declare (type u32 e kind d1 d2 sidx nstr))
       (if (and (> sidx 0) (< sidx nstr))
-          (let ((se (+ (mem-read 32 (+ +rt-abcix+ abc-ix-strs)) (* sidx abc-str-size))))
+          (let ((se (+ (mem-read 32 (+ ix abc-ix-strs)) (* sidx abc-str-size))))
             (setq *rt-mn-len* (mem-read 32 (+ se abc-s-len)))
             (mem-read 32 (+ se abc-s-ea)))
           0))))
@@ -277,6 +278,19 @@
                 (when (/= ks 0)
                   (isa.avm2:avm2-obj-set cpu o ks isa.avm2:+t-undef+ 0))))))))))
 
+(defun avm2-make-instance (cpu rec)
+  "make an instance of class REC with its slot properties -> its EA, or 0"
+  (declare (type isa.avm2:avm2 cpu) (type u32 rec))
+  (when (= rec 0) (return-from avm2-make-instance 0))
+  (let ((inst (mem-read 32 (+ rec isa.avm2:+avm2-cls-inst+))))
+    (declare (type u32 inst))
+    (let ((o (isa.avm2:avm2-make-obj cpu rec 8)))
+      (declare (type u32 o))
+      (when (= o 0) (return-from avm2-make-instance 0))
+      (mem-write 32 (+ o isa.avm2:+avm2-obj-cls+) rec)
+      (avm2-obj-init-slots cpu o inst)
+      o)))
+
 (defun avm2-class-by-name (cpu ea len)
   "resolve the class named by LEN bytes at EA through the scope, then the globals
    -> class record, or 0"
@@ -363,6 +377,46 @@
                         (wrap 64 caller))
                  1)
           (progn (setf (isa.avm2:avm2-abc cpu) caller) 0)))))
+
+(defun avm2-start-iinit (cpu rec o)
+  "set up a depth-0 frame for the constructor of REC on O -> 1, or 0"
+  (declare (type isa.avm2:avm2 cpu) (type u32 rec o))
+  (let ((inst (mem-read 32 (+ rec isa.avm2:+avm2-cls-inst+)))
+        (midx (mem-read 32 (+ rec isa.avm2:+avm2-cls-iinit+))))
+    (declare (type u32 inst midx))
+    (when (or (= inst 0) (= midx 0) (= o 0))
+      (return-from avm2-start-iinit 0))
+    (let* ((aix (rt-class-unit cpu inst))
+           (mt (mem-read 32 (+ aix abc-ix-methods)))
+           (bidx (mem-read 32 (+ mt (* midx abc-m-size) abc-m-body))))
+      (declare (type u32 aix mt bidx))
+      (when (= bidx #xFFFFFFFF) (return-from avm2-start-iinit 0))
+      (let* ((b (+ (mem-read 32 (+ aix abc-ix-bodies)) (* bidx abc-body-size)))
+             (cea (mem-read 32 (+ b abc-b-code)))
+             (clen (mem-read 32 (+ b abc-b-codelen)))
+             (locs (mem-read 32 (+ b abc-b-locals)))
+             (fl (if (< locs 16) 16 locs)))
+        (declare (type u32 b cea clen locs fl))
+        (dotimes (li fl)
+          (setf (aref (isa.avm2:avm2-tags cpu) (wrap 16 li)) isa.avm2:+t-undef+
+                (aref (isa.avm2:avm2-vals cpu) (wrap 16 li)) 0))
+        (setf (aref (isa.avm2:avm2-tags cpu) 0) isa.avm2:+t-obj+
+              (aref (isa.avm2:avm2-vals cpu) 0) o)
+        (setf (isa.avm2:avm2-lp cpu) 0
+              (isa.avm2:avm2-fl cpu) fl
+              (isa.avm2:avm2-sp cpu) (+ fl isa.avm2:+link-slots+)
+              (isa.avm2:avm2-sc cpu) 0
+              (isa.avm2:avm2-depth cpu) 0
+              (isa.avm2:avm2-pc cpu) cea
+              (isa.avm2:avm2-npc cpu) cea
+              (isa.avm2:avm2-cb cpu) cea
+              (isa.avm2:avm2-cend cpu) (+ cea clen)
+              (isa.avm2:avm2-abc cpu) aix
+              (isa.avm2:avm2-mth cpu) b
+              (isa.avm2:avm2-exc cpu) 0
+              (isa.avm2:avm2-xarg cpu) 0
+              (isa.avm2:avm2-halt cpu) isa.avm2:+halt-run+)
+        1))))
 
 (defun avm2-trait-call (cpu rtag rval mn nargs)
   "enter the Method or Getter trait MN of the receiver -> 1, or 0"
@@ -456,6 +510,51 @@
                       (if (= (hle-avm2-coerce-s cpu tg vl) 1)
                           (avm2-advance cpu)
                           (stop +rt-no-api+ op))))
+                   ((= op #x49)
+                    ;; constructsuper: call the superclass constructor on the receiver
+                    (let* ((nargs (abc-u30-at (+ pc 1) (+ pc 6)))
+                           (sp (isa.avm2:avm2-sp cpu))
+                           (ridx (wrap 16 (- sp nargs 1)))
+                           (rtag (aref (isa.avm2:avm2-tags cpu) ridx))
+                           (rval (wrap 32 (aref (isa.avm2:avm2-vals cpu) ridx))))
+                      (declare (type u32 nargs rval) (type u16 sp ridx) (type u8 rtag))
+                      (if (/= rtag isa.avm2:+t-obj+)
+                          (stop +rt-no-class+ 0)
+                          (let* ((cls (mem-read 32 (+ rval isa.avm2:+avm2-obj-cls+)))
+                                 (smn (if (= cls 0) 0
+                                          (mem-read 32 (+ cls isa.avm2:+avm2-cls-super+)))))
+                            (declare (type u32 cls smn))
+                            (if (= smn 0)
+                                (progn (setf (isa.avm2:avm2-sp cpu) ridx)
+                                       (avm2-advance cpu))
+                                (let* ((ea (abc-mn-str smn))
+                                       (slen *rt-mn-len*))
+                                  (declare (type u32 ea slen))
+                                  (let ((srec (if (= ea 0) 0
+                                                  (avm2-class-by-name cpu ea slen))))
+                                    (declare (type u32 srec))
+                                    (if (= srec 0)
+                                        (progn (when (/= ea 0) (set-stop-name ea slen))
+                                               (stop +rt-no-class+ smn))
+                                        (let ((inst (mem-read 32 (+ srec isa.avm2:+avm2-cls-inst+)))
+                                              (iinit (mem-read 32 (+ srec isa.avm2:+avm2-cls-iinit+))))
+                                          (declare (type u32 inst iinit))
+                                          (if (and (/= inst 0) (/= iinit 0))
+                                              ;; a superclass constructor has no result
+                                              (if (= (rt-enter-method
+                                                      cpu
+                                                      (rt-pack-method (rt-class-unit cpu inst) iinit)
+                                                      nargs)
+                                                     1)
+                                                  (progn
+                                                    (setf (aref (isa.avm2:avm2-vals cpu)
+                                                                (wrap 16 (+ (isa.avm2:avm2-fl cpu)
+                                                                            isa.avm2:+link-drop+)))
+                                                          1)
+                                                    nil)
+                                                  (stop +rt-no-method+ iinit))
+                                              (progn (setf (isa.avm2:avm2-sp cpu) ridx)
+                                                     (avm2-advance cpu))))))))))))
                    ((= op #x58)
                     ;; newclass: make the class record and put it in the globals
                     (let* ((cidx (abc-u30-at (+ pc 1) (+ pc 6)))
@@ -482,6 +581,26 @@
           ((= x isa.avm2:+exc-illegal+) (stop +rt-illegal+ (isa.avm2:avm2-pc cpu)))
           (t (stop +rt-pending+ x)))))
 
+(defun avm2-bind-document (cpu)
+  "construct the document class that SymbolClass maps to character 0 -> 1, or 0"
+  (declare (type isa.avm2:avm2 cpu))
+  (let ((rec (rt-sym-class-rec cpu 0)))
+    (declare (type u32 rec))
+    (cond ((= rec 0)
+           ;; no symbol for character 0 is a plain timeline; a missing class stops
+           (if (= *rt-sym-name-ea* 0)
+               0
+               (progn (set-stop-name *rt-sym-name-ea* *rt-sym-name-len*)
+                      (stop +rt-no-class+ 0))))
+          (t
+           (let ((o (avm2-make-instance cpu rec)))
+             (declare (type u32 o))
+             (if (= o 0)
+                 (stop +rt-no-heap+ 0)
+                 (progn
+                   (setf (aref *mv-obj* 0) o)
+                   (avm2-start-iinit cpu rec o))))))))
+
 (defun rt-slice (n)
   (declare (type u32 n))
   (cond ((= *rt-vm* +vm-avm1+)
@@ -498,19 +617,29 @@
            (rt-handle-avm2 *rt-avm2*)
            ;; every script of every unit runs, in order
            (when (= (isa.avm2:avm2-halt *rt-avm2*) isa.avm2:+halt-return+)
-             (let ((aix (aref *rt-abcs* *rt-abc-cur*)))
-               (declare (type u32 aix))
-               (let ((ns (mem-read 32 (+ aix abc-ix-nscript)))
-                     (next (+ *rt-script-cur* 1)))
-                 (declare (type u32 ns next))
-                 (cond ((< next ns)
-                        (if (= (avm2-start-script *rt-avm2* *rt-abc-cur* next) 1)
-                            (setf (isa.avm2:avm2-halt *rt-avm2*) isa.avm2:+halt-run+)
-                            (stop +rt-no-code+ 0)))
-                       ((< *rt-abc-cur* (- *rt-abc-count* 1))
-                        (if (= (avm2-start-script *rt-avm2* (+ *rt-abc-cur* 1) 0) 1)
-                            (setf (isa.avm2:avm2-halt *rt-avm2*) isa.avm2:+halt-run+)
-                            (stop +rt-no-code+ 0)))))))
+             (let ((started 0))
+               (declare (type u32 started))
+               (let ((aix (aref *rt-abcs* *rt-abc-cur*)))
+                 (declare (type u32 aix))
+                 (let ((ns (mem-read 32 (+ aix abc-ix-nscript)))
+                       (next (+ *rt-script-cur* 1)))
+                   (declare (type u32 ns next))
+                   (cond ((< next ns)
+                          (if (= (avm2-start-script *rt-avm2* *rt-abc-cur* next) 1)
+                              (progn (setf (isa.avm2:avm2-halt *rt-avm2*) isa.avm2:+halt-run+)
+                                     (setq started 1))
+                              (stop +rt-no-code+ 0)))
+                         ((< *rt-abc-cur* (- *rt-abc-count* 1))
+                          (if (= (avm2-start-script *rt-avm2* (+ *rt-abc-cur* 1) 0) 1)
+                              (progn (setf (isa.avm2:avm2-halt *rt-avm2*) isa.avm2:+halt-run+)
+                                     (setq started 1))
+                              (stop +rt-no-code+ 0))))))
+               (when (and (= started 0) (= *rt-stop* +rt-ok+)
+                          (= *rt-doc-done* 0)
+                          (= (isa.avm2:avm2-halt *rt-avm2*) isa.avm2:+halt-return+))
+                 (setq *rt-doc-done* 1)
+                 (if (= (avm2-bind-document *rt-avm2*) 1)
+                     (setf (isa.avm2:avm2-halt *rt-avm2*) isa.avm2:+halt-run+)))))
            (if (and (= k 0) (/= played 0)) 1 k))))
         (t 0)))
 
@@ -518,9 +647,12 @@
   (and (= *rt-stop* +rt-ok+)
        (cond ((= *rt-vm* +vm-avm1+) (/= (movies-playing) 0))
              ((= *rt-vm* +vm-avm2+)
-              (or (= (isa.avm2:avm2-halt *rt-avm2*) isa.avm2:+halt-run+)
-                  (and (= (isa.avm2:avm2-halt *rt-avm2*) isa.avm2:+halt-return+)
-                       (/= (movies-playing) 0))))
+              (let ((h (isa.avm2:avm2-halt *rt-avm2*)))
+                (declare (type u8 h))
+                (or (= h isa.avm2:+halt-run+)
+                    (and (= h isa.avm2:+halt-return+)
+                         (or (= *rt-doc-done* 0)
+                             (/= (movies-playing) 0))))))
              (t nil))))
 
 (defun rt-run (budget)

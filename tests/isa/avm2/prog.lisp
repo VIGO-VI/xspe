@@ -187,6 +187,39 @@
 (defparameter *avm2-two-swf*
   (make-array +avm2-two-size+ :element-type '(unsigned-byte 8) :initial-contents *avm2-two-swf-data*))
 
+;; A SymbolClass document class with a guest superclass: Derived extends Base
+;; extends MovieClip. The class name in the SWF is package-qualified, and the
+;; derived constructor calls constructsuper before setting its slot.
+(defparameter *avm2-sym-swf-data*
+  (isa.avm2:avm2-swf-bytes
+    (isa.avm2:avm2-abc-bytes
+      :strings '("" "trace" "Base" "Derived" "s" "base ctor" "derived ctor" "script ran" "slot ok" "MovieClip")
+      :namespaces '((22 1))
+      :multinames '((7 1 2) (7 1 3) (7 1 4) (7 1 5) (7 1 10))
+      :classes (list '(:name 2 :super 5 :init 1 :itraits nil)
+                     '(:name 3 :super 2 :init 2 :itraits ((:slot 4 1 0 0))))
+      :scripts (list '(:init 0 :straits ((:class 2 0) (:class 3 1))))
+      :methods (list
+                 '(:nparams 0 :locals 2 :maxstack 2
+                   :code ((findpropstrict 1) (pushstring 8) (callpropvoid 1 1)
+                          (pushnull) (newclass 1) (pop)
+                          (returnvoid)))
+                 '(:nparams 0 :locals 2 :maxstack 4
+                   :code ((getlocal_0) (pushscope)
+                          (findpropstrict 1) (pushstring 6) (callpropvoid 1 1)
+                          (returnvoid)))
+                 '(:nparams 0 :locals 2 :maxstack 4
+                   :code ((getlocal_0) (pushscope)
+                          (getlocal_0) (constructsuper 0)
+                          (findpropstrict 1) (pushstring 7) (callpropvoid 1 1)
+                          (getlocal_0) (pushstring 9) (initproperty 4)
+                          (findpropstrict 1) (getlocal_0) (getproperty 4) (callpropvoid 1 1)
+                          (returnvoid)))))
+    :symbols '((0 "pkg.Derived"))))
+(defconstant +avm2-sym-size+ (length *avm2-sym-swf-data*))
+(defparameter *avm2-sym-swf*
+  (make-array +avm2-sym-size+ :element-type '(unsigned-byte 8) :initial-contents *avm2-sym-swf-data*))
+
 ;; a ZWS SWF of 35 bytes: 'ZWS', version 13, FileLength 17, CompressedLength 23,
 ;; LZMAProperties 5D 00 10 00 00, and a raw LZMA1 stream from real xz:
 ;;   xz --format=raw --lzma1=lc=3,lp=0,pb=2,dict=4096
@@ -209,6 +242,11 @@
   ;; two ABC units run in order
   (put-table +rt-swf+ *avm2-two-swf* 0 +avm2-two-size+)
   (when (= (rt-load +avm2-two-size+) 1)
+    (when (= (rt-start) 1) (mv-goto 0 1 0) (rt-run 100000))
+    (rt-report))
+  ;; a SymbolClass document class runs its constructor after the scripts
+  (put-table +rt-swf+ *avm2-sym-swf* 0 +avm2-sym-size+)
+  (when (= (rt-load +avm2-sym-size+) 1)
     (when (= (rt-start) 1) (mv-goto 0 1 0) (rt-run 100000))
     (rt-report)))
 

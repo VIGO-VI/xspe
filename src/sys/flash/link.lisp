@@ -54,6 +54,16 @@
 (defparameter *rt-abc-slice* 0)
 (defparameter *rt-abc-cur* 0)
 (defparameter *rt-script-cur* 0)
+(defparameter *rt-doc-done* 0)
+
+;; SymbolClass records: character id -> class name bytes in the SWF body
+(defconstant +rt-sym-max+ 256)
+(defparameter *rt-sym-n* 0)
+(defparameter *rt-sym-chars* (make-array +rt-sym-max+ :element-type '(unsigned-byte 16) :initial-element 0))
+(defparameter *rt-sym-ea* (make-array +rt-sym-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *rt-sym-len* (make-array +rt-sym-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *rt-sym-name-ea* 0)
+(defparameter *rt-sym-name-len* 0)
 
 (defmacro stop (why arg) `(progn (setq *rt-stop* ,why *rt-arg* ,arg) 0))
 
@@ -154,6 +164,55 @@
     (if (= unit 0) fmt-e-format fmt-ok)))
 
 
+(defun rt-load-symbols ()
+  "read every SymbolClass (tag 76) record into the *RT-SYM-* arrays -> 1"
+  (setq *rt-sym-n* 0 *rt-sym-name-ea* 0 *rt-sym-name-len* 0)
+  (let* ((tags (mem-read 32 (+ +rt-swfix+ swf-ix-tags)))
+         (nt (mem-read 32 (+ +rt-swfix+ swf-ix-ntags))))
+    (declare (type u32 tags nt))
+    (dotimes (i nt 1)
+      (let ((tt (mem-read 32 (+ tags (* i swf-tag-size) swf-t-type))))
+        (declare (type u32 tt))
+        (when (= tt swf-tag-symbol-class)
+          (let ((pay (mem-read 32 (+ tags (* i swf-tag-size) swf-t-ea)))
+                (tlen (mem-read 32 (+ tags (* i swf-tag-size) swf-t-len))))
+            (declare (type u32 pay tlen))
+            (when (>= tlen 2)
+              (let ((cnt (le16 pay))
+                    (p (+ pay 2))
+                    (left (- tlen 2)))
+                (declare (type u32 cnt p left))
+                (dotimes (k cnt)
+                  (when (< left 2) (return))
+                  (let ((cid (le16 p)))
+                    (declare (type u16 cid))
+                    (setq p (+ p 2) left (- left 2))
+                    (let ((nlen (cstr-len p left)))
+                      (declare (type u32 nlen))
+                      (when (and (< left nlen) (> left 0))
+                        ;; no terminator in the payload
+                        (return-from rt-load-symbols 1))
+                      (when (< *rt-sym-n* +rt-sym-max+)
+                        (setf (aref *rt-sym-chars* *rt-sym-n*) cid
+                              (aref *rt-sym-ea* *rt-sym-n*) p
+                              (aref *rt-sym-len* *rt-sym-n*) nlen)
+                        (setq *rt-sym-n* (+ *rt-sym-n* 1)))
+                      (let ((skip (+ nlen 1)))
+                        (declare (type u32 skip))
+                        (when (> skip left) (return))
+                        (setq p (+ p skip) left (- left skip))))))))))))))
+
+(defun rt-sym-name (char)
+  "find the SymbolClass name of CHAR -> 1 (setting *RT-SYM-NAME-EA/LEN*), or 0"
+  (declare (type u16 char))
+  (setq *rt-sym-name-ea* 0 *rt-sym-name-len* 0)
+  (let ((r 0))
+    (dotimes (i *rt-sym-n* r)
+      (when (and (= r 0) (= (aref *rt-sym-chars* i) char))
+        (setq *rt-sym-name-ea* (aref *rt-sym-ea* i)
+              *rt-sym-name-len* (aref *rt-sym-len* i)
+              r 1)))))
+
 (defun rt-load (size)
   "parse SWF of SIZE bytes at +RT-SWF+ and select AVM1 or AVM2 -> 1 or 0"
   (declare (type u32 size))
@@ -162,6 +221,7 @@
   (let ((rc (swf-parse +rt-swf+ size +rt-body+ +rt-body-room+ +rt-swfix+ +rt-swfix-room+)))
     (declare (type s32 rc))
     (when (/= rc fmt-ok) (return-from rt-load (stop +rt-format+ (wrap 32 rc)))))
+  (rt-load-symbols)
   (let ((ver (mem-read 32 (+ +rt-swfix+ swf-ix-ver)))
         (comp (mem-read 32 (+ +rt-swfix+ swf-ix-comp)))
         (frames (mem-read 32 (+ +rt-swfix+ swf-ix-frames)))
@@ -240,6 +300,26 @@
             (dotimes (k ns) (avm2-register-classes cpu u k)))
           (setq u (+ u 1)))))
 
+(defun rt-sym-class-rec (cpu char)
+  "resolve the class named by the SymbolClass record of CHAR -> class record, or 0"
+  (declare (type isa.avm2:avm2 cpu) (type u16 char))
+  (when (= (rt-sym-name char) 0) (return-from rt-sym-class-rec 0))
+  (let ((ea *rt-sym-name-ea*)
+        (len *rt-sym-name-len*))
+    (declare (type u32 ea len))
+    (let ((rec (avm2-class-by-name cpu ea len)))
+      (declare (type u32 rec))
+      (when (= rec 0)
+        ;; a package-qualified SWF name resolves by its part after the last dot
+        (let ((off 0) (i 0))
+          (declare (type u32 off i))
+          (loop while (< i len) do
+            (when (= (mem-read 8 (+ ea i)) 46) (setq off (+ i 1)))
+            (setq i (+ i 1)))
+          (when (and (> off 0) (< off len))
+            (setq rec (avm2-class-by-name cpu (+ ea off) (- len off))))))
+      rec)))
+
 (defun avm2-start-script (cpu unit script)
   "set up the frame of script SCRIPT of ABC unit UNIT -> 1, or 0"
   (declare (type isa.avm2:avm2 cpu) (type u32 unit script))
@@ -317,6 +397,7 @@
                  (isa.avm2:avm2-exc cpu) 0
                  (isa.avm2:avm2-xarg cpu) 0
                  (isa.avm2:avm2-halt cpu) isa.avm2:+halt-run+)
+           (setq *rt-doc-done* 0)
            (isa.avm2:avm2-class-reset)
            (movie-reset)
            (let ((g (isa.avm2:avm2-make-obj cpu 0 32)))

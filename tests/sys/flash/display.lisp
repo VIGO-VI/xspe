@@ -711,6 +711,35 @@
         :scripts (list '(:init 0 :straits ((:class 16 0)))))
       :symbols '((0 "Main")))))
 
+;; An AVM2 SWF that loads SWF bytes into a Loader on the stage and traces
+;; the content dimensions.  Strings are 1-based: 1 stage, 2 ByteArray,
+;; 3 Loader, 4 loadBytes, 5 addChild, 6 writeByte, 7 trace, 8 content,
+;; 9 width, 10 height.
+(defun tsw-loader-script-swf (image)
+  (declare (type list image))
+  (let ((code (append
+                (list '(getlex 1) '(setlocal_1)
+                      '(findpropstrict 2) '(constructprop 2 0) '(setlocal_2))
+                (loop for b in image
+                      append (list '(getlocal_2)
+                                   (list 'pushshort b)
+                                   '(callpropvoid 6 1)))
+                (list '(findpropstrict 3) '(constructprop 3 0) '(setlocal_3)
+                      '(getlocal_3) '(getlocal_2) '(callpropvoid 4 1)
+                      '(getlocal_1) '(getlocal_3) '(callpropvoid 5 1)
+                      '(findpropstrict 7) '(getlocal_3) '(getproperty 8)
+                      '(getproperty 9) '(callpropvoid 7 1)
+                      '(findpropstrict 7) '(getlocal_3) '(getproperty 8)
+                      '(getproperty 10) '(callpropvoid 7 1)
+                      '(returnvoid)))))
+    (isa.avm2:avm2-swf-bytes
+      (isa.avm2:avm2-abc-bytes
+        :strings '("stage" "ByteArray" "Loader" "loadBytes" "addChild"
+                   "writeByte" "trace" "content" "width" "height")
+        :namespaces '((22 1))
+        :multinames (loop for i from 1 to 10 collect (list 7 1 i))
+        :methods (list (list :nparams 0 :locals 4 :maxstack 8 :code code))))))
+
 ;; An AVM2 SWF that loads a 10 x 10 red PNG into a Loader with loadBytes.
 (defparameter *avm2-loader-image-swf-bytes*
   (tsw-loader-image-swf
@@ -763,6 +792,80 @@
 (defparameter *avm2-loader-swf*
   (make-array +avm2-loader-swf-size+ :element-type '(unsigned-byte 8)
               :initial-contents *avm2-loader-swf-bytes*))
+
+;; A two-frame nested SWF whose AVM2 document class Nested extends
+;; MovieClip.  Its constructor traces, registers frame scripts for frames
+;; 1 and 2 and an enterFrame listener.  Frame 2 traces and calls stop().
+(defparameter *scripted-loader-swf-inner-bytes*
+  (let* ((shape1 (tsw-tag 2 (append (tsw-u16 1) (tsw-rect 500 1500 500 1500)
+                                    (list 1 0 255 0 0) (list 0)
+                                    (list #x10) (tsw-shape-records))))
+         (shape2 (tsw-tag 2 (append (tsw-u16 2) (tsw-rect 500 1500 500 1500)
+                                    (list 1 0 0 0 255) (list 0)
+                                    (list #x10) (tsw-shape-records))))
+         (place1 (tsw-tag 26 (append (list 6 1 0 1 0) (tsw-matrix-identity))))
+         (place2 (tsw-tag 26 (append (list 6 1 0 2 0) (tsw-matrix-identity))))
+         (remove (tsw-tag 28 (tsw-u16 1)))
+         (abc (isa.avm2:avm2-abc-bytes
+                :strings '("trace" "Nested" "MovieClip" "onF1" "onF2"
+                           "onEnter" "addFrameScript" "addEventListener"
+                           "enterFrame" "nested ctor" "nested f1"
+                           "nested f2" "nested ef" "stop")
+                :namespaces '((22 1))
+                :multinames (loop for i from 1 to 14 collect (list 7 1 i))
+                :methods (list
+                           '(:nparams 0 :locals 2 :maxstack 2
+                             :code ((returnvoid)))
+                           '(:nparams 0 :locals 2 :maxstack 8
+                             :code ((getlocal_0) (pushscope)
+                                    (getlocal_0) (constructsuper 0)
+                                    (findpropstrict 1) (pushstring 10)
+                                    (callpropvoid 1 1)
+                                    (getlocal_0) (pushbyte 0) (getlocal_0)
+                                    (getproperty 4) (callpropvoid 7 2)
+                                    (getlocal_0) (pushbyte 1) (getlocal_0)
+                                    (getproperty 5) (callpropvoid 7 2)
+                                    (getlocal_0) (pushstring 9) (getlocal_0)
+                                    (getproperty 6) (callpropvoid 8 2)
+                                    (returnvoid)))
+                           '(:nparams 0 :locals 2 :maxstack 4
+                             :code ((getlocal_0) (pushscope)
+                                    (findpropstrict 1) (pushstring 11)
+                                    (callpropvoid 1 1) (returnvoid)))
+                           '(:nparams 0 :locals 2 :maxstack 4
+                             :code ((getlocal_0) (pushscope)
+                                    (findpropstrict 1) (pushstring 12)
+                                    (callpropvoid 1 1)
+                                    (getlocal_0) (callpropvoid 14 0)
+                                    (returnvoid)))
+                           '(:nparams 1 :locals 2 :maxstack 4
+                             :code ((getlocal_0) (pushscope)
+                                    (findpropstrict 1) (pushstring 13)
+                                    (callpropvoid 1 1) (returnvoid))))
+                :classes (list '(:name 2 :super 3 :init 1
+                                 :itraits ((:method 4 2) (:method 5 3)
+                                           (:method 6 4))))
+                :scripts (list '(:init 0 :straits ((:class 2 0))))))
+         (abc-tag (tsw-tag 82 (append (tsw-u32 1) (list 0) abc)))
+         (sym-tag (tsw-tag 76 (append (tsw-u16 1) (tsw-u16 0)
+                                      (loop for ch across "Nested"
+                                            collect (char-code ch)) (list 0))))
+         (fa (tsw-tag 69 (tsw-u32 #x00000008)))
+         (bg (tsw-tag 9 (list 0 0 0)))
+         (show (tsw-tag 1 nil))
+         (end (tsw-tag 0 nil))
+         (tags (append fa bg shape1 shape2 abc-tag sym-tag place1 show
+                       remove place2 show end))
+         (body (append (tsw-rect 0 1280 0 1280) (list 0 25)
+                       (tsw-u16 2) tags))
+         (flen (+ 8 (length body))))
+    (append (list 70 87 83 9) (tsw-u32 flen) body)))
+(defparameter *avm2-loader-script-swf-bytes*
+  (tsw-loader-script-swf *scripted-loader-swf-inner-bytes*))
+(defconstant +avm2-loader-script-size+ (length *avm2-loader-script-swf-bytes*))
+(defparameter *avm2-loader-script-swf*
+  (make-array +avm2-loader-script-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm2-loader-script-swf-bytes*))
 
 ;; An AVM2 SWF with a black 100 x 100 stage: frame 1 places a DefineShape (a
 ;; red 50 x 50 square at 25,25) and runs a minimal script that returns.
@@ -1721,6 +1824,47 @@
       (host-write-string " red ") (host-write-udec (fb-count #xFFFF0000))
       (host-write-string " blue ") (host-write-udec (fb-count #xFF0000FF))
       (host-write-string " black ") (host-write-udec (fb-count #xFF000000))
+      (host-newline)))
+  ;; Nested SWF AVM2 constructor, frame scripts, enterFrame and stop
+  (put-table +rt-swf+ *avm2-loader-script-swf* 0 +avm2-loader-script-size+)
+  (when (= (rt-load +avm2-loader-script-size+) 1)
+    (when (= (rt-start) 1)
+      (mv-goto 0 1 0)
+      (rt-slice 100000))
+    (rt-report)
+    (when (= (fb-alloc 64 64) 1)
+      (hle-avm2-render)
+      (host-write-string "avm2 loaded script f1 hash ")
+      (host-write-hex (fb-hash) 16)
+      (host-write-string " red ") (host-write-udec (fb-count #xFFFF0000))
+      (host-write-string " blue ") (host-write-udec (fb-count #xFF0000FF))
+      (host-newline))
+    (rt-slice 100000)
+    (rt-report)
+    (when (= (fb-alloc 64 64) 1)
+      (hle-avm2-render)
+      (host-write-string "avm2 loaded script f1b hash ")
+      (host-write-hex (fb-hash) 16)
+      (host-write-string " red ") (host-write-udec (fb-count #xFFFF0000))
+      (host-write-string " blue ") (host-write-udec (fb-count #xFF0000FF))
+      (host-newline))
+    (rt-slice 100000)
+    (rt-report)
+    (when (= (fb-alloc 64 64) 1)
+      (hle-avm2-render)
+      (host-write-string "avm2 loaded script f2 hash ")
+      (host-write-hex (fb-hash) 16)
+      (host-write-string " red ") (host-write-udec (fb-count #xFFFF0000))
+      (host-write-string " blue ") (host-write-udec (fb-count #xFF0000FF))
+      (host-newline))
+    (rt-slice 100000)
+    (rt-report)
+    (when (= (fb-alloc 64 64) 1)
+      (hle-avm2-render)
+      (host-write-string "avm2 loaded script stopped hash ")
+      (host-write-hex (fb-hash) 16)
+      (host-write-string " red ") (host-write-udec (fb-count #xFFFF0000))
+      (host-write-string " blue ") (host-write-udec (fb-count #xFF0000FF))
       (host-newline)))
   ;; AVM2 Loader loadBytes displays a PNG Bitmap
   (put-table +rt-swf+ *avm2-loader-image-swf* 0 +avm2-loader-image-size+)

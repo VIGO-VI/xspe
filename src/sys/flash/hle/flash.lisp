@@ -8388,7 +8388,10 @@
                (or (and (/= *hle-bitmap-class* 0)
                         (= (hle-avm2-obj-cls content) *hle-bitmap-class*))
                    (and (/= *hle-display-class* 0)
-                        (= (hle-avm2-obj-cls content) *hle-display-class*))))
+                        (= (hle-avm2-obj-cls content) *hle-display-class*))
+                   (= (hle-obj-get-int content
+                                       (isa.avm2:avm2-make-str-lit cpu "__swfch"))
+                      1)))
       ;; an image or nested SWF content is a child of the Loader display object
       (isa.avm2:avm2-obj-set cpu content *hle-next-str* isa.avm2:+t-undef+ 0)
       (when (/= *hle-parent-str* 0)

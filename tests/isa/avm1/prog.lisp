@@ -229,6 +229,10 @@
           (isa.avm1::action-get-variable)
           (isa.avm1::action-instance-of)
           (isa.avm1::action-trace)
+          ;; ASSetPropFlags is accepted as a global function
+          (isa.avm1::action-push (:i32 0) (:str "ASSetPropFlags"))
+          (isa.avm1::action-call-function)
+          (isa.avm1::action-pop)
           (isa.avm1::action-end))))))
 (defconstant +avm1-class-swf-size+ (length *avm1-class-swf-data*))
 (defmacro define-avm1-class-swf ()

@@ -262,6 +262,40 @@
      (and (= (with-isa (isa.avm1:avm1) (mem 32 (+ nm isa.avm1:+str-len+))) ,(length s))
           (bytes= (+ nm isa.avm1:+str-data+) ,s))))
 
+;;; Declarative builtin name sets: each row is one literal name.
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defmacro define-byte-name-set-p (fn &rest names)
+    `(defun ,fn (ea len)
+       (declare (type u32 ea len))
+       (if (or ,@(loop for s in names
+                       collect `(and (= len ,(length s)) (bytes= ea ,s))))
+           1 0)))
+  (defmacro define-str-name-set-p (fn &rest names)
+    `(defun ,fn (name)
+       (declare (type u32 name))
+       (if (or ,@(loop for s in names collect `(mov-name-is name ,s)))
+           1 0))))
+
+(define-byte-name-set-p mov-global-builtin-p
+  "trace" "stopAllSounds" "toggleQuality" "getTimer" "parseInt" "stop"
+  "play" "unescape" "ASSetPropFlags" "setInterval" "clearInterval"
+  "getBytesLoaded" "getBytesTotal" "nextFrame" "prevFrame" "gotoAndPlay"
+  "gotoAndStop")
+
+(define-str-name-set-p avm1-host-void-method-p
+  "registerClass" "allowDomain" "showSettings" "addListener"
+  "removeListener" "sendAndLoad" "loadMovie" "unloadMovie" "flush"
+  "clear" "attachSound" "start" "stop" "setVolume" "getVolume" "setPan"
+  "loadSound" "load" "send" "hideBuiltInItems")
+
+(define-str-name-set-p avm1-host-zero-method-p
+  "getBytesTotal" "getBytesLoaded" "getNextHighestDepth")
+
+(define-str-name-set-p avm1-movie-void-method-p
+  "hideBuiltInItems" "startDrag" "stopDrag" "setMask" "attachBitmap"
+  "beginFill" "beginGradientFill" "beginBitmapFill" "lineStyle" "moveTo"
+  "lineTo" "curveTo" "endFill" "clear")
+
 (defparameter *avm1-math-obj* 0)
 (defparameter *avm1-shared-obj* 0)
 (defparameter *avm1-movieclip-proto* 0)
@@ -993,31 +1027,10 @@
                                            isa.avm1:+t-obj+ data)
                     (return-from hle-avm1-call-method
                       (hle-avm1-ret cpu base isa.avm1:+t-obj+ (wrap 64 o)))))))
-          (when (or (mov-name-is name "registerClass")
-                    (mov-name-is name "allowDomain")
-                    (mov-name-is name "showSettings")
-                    (mov-name-is name "addListener")
-                    (mov-name-is name "removeListener")
-                    (mov-name-is name "sendAndLoad")
-                    (mov-name-is name "loadMovie")
-                    (mov-name-is name "unloadMovie")
-                    (mov-name-is name "flush")
-                    (mov-name-is name "clear")
-                    (mov-name-is name "attachSound")
-                    (mov-name-is name "start")
-                    (mov-name-is name "stop")
-                    (mov-name-is name "setVolume")
-                    (mov-name-is name "getVolume")
-                    (mov-name-is name "setPan")
-                    (mov-name-is name "loadSound")
-                    (mov-name-is name "load")
-                    (mov-name-is name "send")
-                    (mov-name-is name "hideBuiltInItems"))
+          (when (= (avm1-host-void-method-p name) 1)
             (return-from hle-avm1-call-method
               (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0)))
-          (when (or (mov-name-is name "getBytesTotal")
-                    (mov-name-is name "getBytesLoaded")
-                    (mov-name-is name "getNextHighestDepth"))
+          (when (= (avm1-host-zero-method-p name) 1)
             (return-from hle-avm1-call-method
               (hle-avm1-ret cpu base isa.avm1:+t-int+ 0))))
         (return-from hle-avm1-call-method 0))
@@ -1168,21 +1181,9 @@
                    (mov-prop-set-int cpu o "height" hv)
                    (return-from hle-avm1-call-method
                      (hle-avm1-ret cpu base isa.avm1:+t-obj+ (wrap 64 o)))))))
-          ((or (mov-name-is name "hideBuiltInItems")
-               (mov-name-is name "startDrag")
-               (mov-name-is name "stopDrag")
-               (mov-name-is name "setMask")
-               (mov-name-is name "attachBitmap")
-               (mov-name-is name "removeMovieClip")
-               (mov-name-is name "beginFill")
-               (mov-name-is name "beginGradientFill")
-               (mov-name-is name "beginBitmapFill")
-               (mov-name-is name "lineStyle")
-               (mov-name-is name "moveTo")
-               (mov-name-is name "lineTo")
-               (mov-name-is name "curveTo")
-               (mov-name-is name "endFill")
-               (mov-name-is name "clear")))
+          ((and (= nargs 0) (mov-name-is name "removeMovieClip"))
+           (mv-remove-clip mid))
+          ((= (avm1-movie-void-method-p name) 1) nil)
           (t
            ;; a timeline function defined on the clip is held in the globals
            (let ((g (isa.avm1:avm1-globals cpu)))
@@ -1414,27 +1415,6 @@
         ((<= c 70) (+ 10 (- c 65)))
         (t (+ 10 (- c 97)))))
 
-(defun mov-global-builtin-p (ea len)
-  "1 if the LEN bytes at EA name a function that the Flash Player gives globally"
-  (declare (type u32 ea len))
-  (cond ((and (= len 5) (bytes= ea "trace")) 1)
-        ((and (= len 13) (bytes= ea "stopAllSounds")) 1)
-        ((and (= len 13) (bytes= ea "toggleQuality")) 1)
-        ((and (= len 8) (bytes= ea "getTimer")) 1)
-        ((and (= len 8) (bytes= ea "parseInt")) 1)
-        ((and (= len 4) (bytes= ea "stop")) 1)
-        ((and (= len 4) (bytes= ea "play")) 1)
-        ((and (= len 8) (bytes= ea "unescape")) 1)
-        ((and (= len 14) (bytes= ea "ASSetPropFlags")) 1)
-        ((and (= len 11) (bytes= ea "setInterval")) 1)
-        ((and (= len 13) (bytes= ea "clearInterval")) 1)
-        ((and (= len 14) (bytes= ea "getBytesLoaded")) 1)
-        ((and (= len 13) (bytes= ea "getBytesTotal")) 1)
-        ((and (= len 9) (bytes= ea "nextFrame")) 1)
-        ((and (= len 9) (bytes= ea "prevFrame")) 1)
-        ((and (= len 11) (bytes= ea "gotoAndPlay")) 1)
-        ((and (= len 11) (bytes= ea "gotoAndStop")) 1)
-        (t 0)))
 
 (defun hle-avm1-parse-int (cpu sp nargs base)
   "run the global parseInt call at SP with NARGS arguments -> result at BASE"
@@ -2137,76 +2117,23 @@
     (setq *hle-display-class* disp)
     1))
 
+(define-byte-name-set-p avm2-known-class-p
+  "trace" "Math" "Object" "Sprite" "MovieClip" "DisplayObject"
+  "InteractiveObject" "DisplayObjectContainer" "EventDispatcher" "Event" "Bitmap" "BitmapData"
+  "Shape" "Stage" "Loader" "LoaderInfo" "ByteArray" "Font"
+  "Proxy" "SimpleButton" "TextField" "TextFormat" "TextFieldAutoSize" "GradientType"
+  "StageScaleMode" "StageAlign" "StageQuality" "Mouse" "MouseEvent" "KeyboardEvent"
+  "Timer" "TimerEvent" "URLRequest" "URLVariables" "XML" "XMLList"
+  "Array" "Date" "String" "Number" "Boolean" "int"
+  "uint" "Function" "RegExp" "Sound" "SoundChannel" "SoundTransform"
+  "SoundMixer" "NetStream" "NetConnection" "SharedObject" "Error" "TypeError"
+  "RangeError" "ReferenceError" "ArgumentError" "SecurityError" "IOError" "Dictionary"
+  "Point" "Rectangle" "Matrix" "ColorTransform" "Transform" )
+
 (defun hle-avm2-find (cpu name-ea name-len)
   (declare (type isa.avm2:avm2 cpu) (type u32 name-ea name-len))
   (declare (ignore cpu))
-  (if (or (and (= name-len 5) (bytes= name-ea "trace"))
-          (and (= name-len 4) (bytes= name-ea "Math"))
-          (and (= name-len 6) (bytes= name-ea "Object"))
-          (and (= name-len 6) (bytes= name-ea "Sprite"))
-          (and (= name-len 9) (bytes= name-ea "MovieClip"))
-          (and (= name-len 13) (bytes= name-ea "DisplayObject"))
-          (and (= name-len 17) (bytes= name-ea "InteractiveObject"))
-          (and (= name-len 22) (bytes= name-ea "DisplayObjectContainer"))
-          (and (= name-len 15) (bytes= name-ea "EventDispatcher"))
-          (and (= name-len 5) (bytes= name-ea "Event"))
-          (and (= name-len 6) (bytes= name-ea "Bitmap"))
-          (and (= name-len 10) (bytes= name-ea "BitmapData"))
-          (and (= name-len 5) (bytes= name-ea "Shape"))
-          (and (= name-len 5) (bytes= name-ea "Stage"))
-          (and (= name-len 6) (bytes= name-ea "Loader"))
-          (and (= name-len 10) (bytes= name-ea "LoaderInfo"))
-          (and (= name-len 9) (bytes= name-ea "ByteArray"))
-          (and (= name-len 4) (bytes= name-ea "Font"))
-          (and (= name-len 5) (bytes= name-ea "Proxy"))
-          (and (= name-len 12) (bytes= name-ea "SimpleButton"))
-          (and (= name-len 9) (bytes= name-ea "TextField"))
-          (and (= name-len 10) (bytes= name-ea "TextFormat"))
-          (and (= name-len 17) (bytes= name-ea "TextFieldAutoSize"))
-          (and (= name-len 12) (bytes= name-ea "GradientType"))
-          (and (= name-len 14) (bytes= name-ea "StageScaleMode"))
-          (and (= name-len 10) (bytes= name-ea "StageAlign"))
-          (and (= name-len 12) (bytes= name-ea "StageQuality"))
-          (and (= name-len 5) (bytes= name-ea "Mouse"))
-          (and (= name-len 10) (bytes= name-ea "MouseEvent"))
-          (and (= name-len 13) (bytes= name-ea "KeyboardEvent"))
-          (and (= name-len 5) (bytes= name-ea "Timer"))
-          (and (= name-len 10) (bytes= name-ea "TimerEvent"))
-          (and (= name-len 10) (bytes= name-ea "URLRequest"))
-          (and (= name-len 12) (bytes= name-ea "URLVariables"))
-          (and (= name-len 3) (bytes= name-ea "XML"))
-          (and (= name-len 7) (bytes= name-ea "XMLList"))
-          (and (= name-len 5) (bytes= name-ea "Array"))
-          (and (= name-len 4) (bytes= name-ea "Date"))
-          (and (= name-len 6) (bytes= name-ea "String"))
-          (and (= name-len 6) (bytes= name-ea "Number"))
-          (and (= name-len 7) (bytes= name-ea "Boolean"))
-          (and (= name-len 3) (bytes= name-ea "int"))
-          (and (= name-len 4) (bytes= name-ea "uint"))
-          (and (= name-len 8) (bytes= name-ea "Function"))
-          (and (= name-len 6) (bytes= name-ea "RegExp"))
-          (and (= name-len 5) (bytes= name-ea "Sound"))
-          (and (= name-len 12) (bytes= name-ea "SoundChannel"))
-          (and (= name-len 14) (bytes= name-ea "SoundTransform"))
-          (and (= name-len 10) (bytes= name-ea "SoundMixer"))
-          (and (= name-len 9) (bytes= name-ea "NetStream"))
-          (and (= name-len 13) (bytes= name-ea "NetConnection"))
-          (and (= name-len 12) (bytes= name-ea "SharedObject"))
-          (and (= name-len 5) (bytes= name-ea "Error"))
-          (and (= name-len 9) (bytes= name-ea "TypeError"))
-          (and (= name-len 10) (bytes= name-ea "RangeError"))
-          (and (= name-len 14) (bytes= name-ea "ReferenceError"))
-          (and (= name-len 13) (bytes= name-ea "ArgumentError"))
-          (and (= name-len 13) (bytes= name-ea "SecurityError"))
-          (and (= name-len 7) (bytes= name-ea "IOError"))
-          (and (= name-len 10) (bytes= name-ea "Dictionary"))
-          (and (= name-len 5) (bytes= name-ea "Point"))
-          (and (= name-len 9) (bytes= name-ea "Rectangle"))
-          (and (= name-len 6) (bytes= name-ea "Matrix"))
-          (and (= name-len 14) (bytes= name-ea "ColorTransform"))
-          (and (= name-len 9) (bytes= name-ea "Transform")))
-      1
-      0))
+  (avm2-known-class-p name-ea name-len))
 
 (defun hle-avm2-call (cpu rtag rval name-ea name-len nargs retp)
   (declare (type isa.avm2:avm2 cpu) (type u8 rtag) (type u64 rval)

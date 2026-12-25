@@ -34,7 +34,8 @@ def make_valid_body(
     summary='Add enforceable PR sign-off template and CI contract checker for xspe.',
     sector_compliance=(
         'Checked `AGENTS.md`, `docs/design.md`, `docs/direction.md`, and `src/hostisa/README.md`. '
-        'The change obeys every boundary and exclusion rule with no new duplicates.'
+        'The change obeys every boundary and exclusion rule with no new duplicates and no hand-written code '
+        'where a declarative form or solver applies (`check-by-hand.py` passes).'
     ),
     verification=(
         '- `cmake --build build --target ctil kit` — exit 0\n'
@@ -193,8 +194,11 @@ def test_cli():
 def main():
     ordered_items = check_pr_contract.parse_template_items(TEMPLATE_TEXT)
     items = dict(ordered_items)
-    if [item_id for item_id, _ in ordered_items] != ['sectors', 'build', 'tests', 'goldens', 'track']:
-        print(f'FAIL template items: expected [sectors, build, tests, goldens, track], got {[i for i, _ in ordered_items]}')
+    if [item_id for item_id, _ in ordered_items] != ['sectors', 'declarative', 'build', 'tests', 'goldens', 'track']:
+        print(
+            'FAIL template items: expected [sectors, declarative, build, tests, goldens, track], '
+            f'got {[i for i, _ in ordered_items]}'
+        )
         return 1
 
     cases = [
@@ -204,7 +208,7 @@ def main():
             make_valid_body(
                 sector_compliance=(
                     'Checked `CLAUDE.md`, `docs/design.md`, `docs/direction.md`, and `src/hostisa/README.md`. '
-                    'The change obeys every boundary and exclusion rule.'
+                    'The change obeys every boundary and exclusion rule with declarative derivation only.'
                 )
             ),
         ),
@@ -213,9 +217,28 @@ def main():
             make_valid_body(
                 sector_compliance=(
                     'Checked `AGENTS.md`, `docs/design.md`, and `docs/direction.md`. '
-                    'Touched directories have no README.md; the change follows every rule.'
+                    'Touched directories have no README.md; the change follows every rule and is docs-only.'
                 )
             ),
+        ),
+        expect_fail(
+            'sector compliance missing declarative statement',
+            make_valid_body(
+                sector_compliance=(
+                    'Checked `AGENTS.md`, `docs/design.md`, `docs/direction.md`, and `src/hostisa/README.md`. '
+                    'The change obeys every boundary and exclusion rule.'
+                )
+            ),
+            'declarative/no-handwritten',
+        ),
+        expect_fail(
+            'unconditional declarative item rejects N/A',
+            make_valid_body(
+                overrides={
+                    'declarative': f'- [x] **[declarative]** {items["declarative"]} — N/A: docs-only change.'
+                }
+            ),
+            'N/A',
         ),
         expect_fail(
             'sector compliance empty',

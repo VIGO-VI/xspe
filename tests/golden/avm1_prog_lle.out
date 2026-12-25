@@ -4,4 +4,7 @@ flash: stopped: unimplemented Flash API/native (arg=00000001)
 swf: v8 FWS frames 1 fps 25 tags 3 AVM1
 flash: stage 0x0 frames 1
 flash: stopped: unresolved global/property [this] (arg=08000210)
+swf: v8 FWS frames 1 fps 25 tags 3 AVM1
+flash: stage 0x0 frames 1
+flash: stopped: unresolved global/property [Math] (arg=08000210)
 [exit 0]

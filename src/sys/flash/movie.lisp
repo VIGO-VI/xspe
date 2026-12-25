@@ -800,6 +800,63 @@
             (aref *mv-playing* mid) play)))
   nil)
 
+(defun mv-show-frame (mid target play)
+  "seek MID to 1-based TARGET, apply its frame tags and leave it stopped or playing"
+  (declare (type u16 mid target) (type u8 play))
+  (when (or (>= mid +mv-max+) (= (aref *mv-used* mid) 0)
+            (< (aref *mv-total* mid) 1))
+    (return-from mv-show-frame nil))
+  (setf (aref *mv-playing* mid) 1)
+  (mv-goto mid target 1)
+  (movie-step mid 0)
+  (setf (aref *mv-playing* mid) play)
+  nil)
+
+(defparameter *mv-label-ea* 0)
+(defparameter *mv-label-len* 0)
+
+(defun mv-movie-label (mid want exact)
+  "find the frame label of 1-based frame WANT, or the latest one up to WANT
+   when EXACT is 0; sets *MV-LABEL-EA* and *MV-LABEL-LEN* -> 1 or 0"
+  (declare (type u16 mid want) (type u8 exact))
+  (setq *mv-label-ea* 0 *mv-label-len* 0)
+  (when (or (>= mid +mv-max+) (= (aref *mv-used* mid) 0)
+            (= (aref *mv-start* mid) 0))
+    (return-from mv-movie-label 0))
+  (let ((p (aref *mv-start* mid))
+        (end (aref *mv-end* mid))
+        (frame 1)
+        (found 0)
+        (done 0))
+    (declare (type u32 p end frame) (type u8 found done))
+    (loop while (and (= done 0) (< p end)) do
+      (let* ((cl (le16 p))
+             (tt (ash cl -6))
+             (tl (logand cl #x3F))
+             (hdr 2))
+        (declare (type u32 cl tt tl hdr))
+        (when (= tl #x3F)
+          (setq tl (le32 (+ p 2)) hdr 6))
+        (let ((pay (+ p hdr)))
+          (declare (type u32 pay))
+          (cond
+            ((= tt swf-tag-end) (setq done 1))
+            ((= tt swf-tag-show-frame)
+             (setq frame (+ frame 1))
+             (when (> frame want) (setq done 1)))
+            ((= tt swf-tag-frame-label)
+             (let ((n 0))
+               (declare (type u32 n))
+               (loop while (and (< n tl) (/= (mem-read 8 (+ pay n)) 0)) do
+                 (setq n (+ n 1)))
+               (when (and (> n 0)
+                          (if (= exact 1) (= frame want) (<= frame want)))
+                 (setq *mv-label-ea* pay *mv-label-len* n found 1)))
+             nil)
+            (t nil))
+          (setq p (+ pay tl)))))
+    found))
+
 (defun flash-stage-size ()
   "the stage size of the loaded SWF into *FLASH-STAGE-W* and *FLASH-STAGE-H*"
   (setq *flash-stage-w* (wrap 32 (floor (- (sext 32 (mem-read 32 (+ +rt-swfix+ swf-ix-xmax)))

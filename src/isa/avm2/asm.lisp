@@ -208,7 +208,7 @@
           (append (avm2-u16le (logior (ash 82 6) n)) pay)
           (append (avm2-u16le (logior (ash 82 6) #x3F)) (avm2-u32le n) pay))))
 
-  (defun avm2-swf-bytes (abc-bytes &key (ver 9) (fps 25) extra-abcs symbols extra-tags)
+  (defun avm2-swf-bytes (abc-bytes &key (ver 9) (fps 25) (frames 1) extra-abcs symbols extra-tags)
     "wrap ABC-BYTES in a minimal uncompressed FWS SWF with FileAttributes (AS3) and DoABCDefine;
      EXTRA-ABCS is a list of further ABC byte lists, each in its own DoABCDefine tag;
      SYMBOLS is a list of (CHARACTER-ID CLASS-NAME) pairs for a SymbolClass tag;
@@ -232,7 +232,7 @@
                               (avm2-u32le n) pay)))
                 nil))
            (rect (list #x00))
-           (hdr2 (append rect (list 0 (ldb (byte 8 0) fps)) (avm2-u16le 1)))
+           (hdr2 (append rect (list 0 (ldb (byte 8 0) fps)) (avm2-u16le frames)))
            (show-frame (avm2-u16le (logior (ash 1 6) 0)))
            (end-tag (avm2-u16le 0))
            (payload (append hdr2 fa-tag abc-tag more-tags sym-tag extra-tag-bytes show-frame end-tag))

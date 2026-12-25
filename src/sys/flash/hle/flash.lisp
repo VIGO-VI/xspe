@@ -255,6 +255,7 @@
 (defparameter *avm1-key-xscale* 0)
 (defparameter *avm1-key-yscale* 0)
 (defparameter *avm1-key-fontsize* 0)
+(defparameter *avm1-key-variable* 0)
 (defparameter *hle-tf-path* (make-array +mv-max+ :element-type '(unsigned-byte 16) :initial-element 0))
 (defparameter *hle-tf-wx* 0)
 (defparameter *hle-tf-wy* 0)
@@ -1801,7 +1802,8 @@
           *avm1-key-y* (make-avm1-lit cpu "_y")
           *avm1-key-xscale* (make-avm1-lit cpu "_xscale")
           *avm1-key-yscale* (make-avm1-lit cpu "_yscale")
-          *avm1-key-fontsize* (make-avm1-lit cpu "fontSize"))
+          *avm1-key-fontsize* (make-avm1-lit cpu "fontSize")
+          *avm1-key-variable* (make-avm1-lit cpu "variable"))
     (let ((key (isa.avm1:avm1-make-obj cpu 8)))
       (when (/= key 0)
         (isa.avm1:avm1-obj-set cpu g (make-avm1-lit cpu "Key") isa.avm1:+t-obj+ key)
@@ -8190,6 +8192,117 @@
     (declare (type s32 c))
     (if (< c 0) #xFF000000 (logior #xFF000000 (logand c #xFFFFFF)))))
 
+(defun hle-avm1-var-get (o ks)
+  "look up string key KS in AVM1 object O -> 1 with the result globals, or 0"
+  (declare (type u32 o ks))
+  (if (and (/= o 0) (= (isa.avm1:avm1-obj-get o ks) 1)) 1 0))
+
+(defun hle-avm1-var-clip-lookup (mid ks)
+  "look up KS on MID's clip object or its parents -> 1 with the result globals, or 0"
+  (declare (type u16 mid) (type u32 ks))
+  (let ((m mid) (lvl 0) (hit 0))
+    (declare (type u16 m) (type u32 lvl) (type u8 hit))
+    (loop while (and (= hit 0) (< lvl 8) (< m +mv-max+) (/= m +mv-none+)) do
+      (let ((o (if (= (aref *mv-used* m) 1) (aref *mv-obj* m) 0)))
+        (declare (type u32 o))
+        (when (= (hle-avm1-var-get o ks) 1) (setq hit 1)))
+      (setq m (if (= m 0) +mv-none+ (aref *mv-parent* m))
+            lvl (+ lvl 1)))
+    hit))
+
+(defun hle-avm1-var-special-object (cpu ks slen ea)
+  "the root, level0 or globals object for a special path segment, or 0"
+  (declare (type isa.avm1:avm1 cpu) (type u32 ks slen ea))
+  (cond ((and (= slen 5) (bytes= ea "_root")) (aref *mv-obj* 0))
+        ((and (= slen 7) (bytes= ea "_level0")) (aref *mv-obj* 0))
+        ((and (= slen 7) (bytes= ea "_global")) (isa.avm1:avm1-globals cpu))
+        (t 0)))
+
+(defun hle-avm1-var-lookup (cpu mid name-ea name-len)
+  "resolve an AVM1 variable path -> its string record, or 0"
+  (declare (type isa.avm1:avm1 cpu) (type u16 mid) (type u32 name-ea name-len))
+  (when (= name-len 0) (return-from hle-avm1-var-lookup 0))
+  (let ((pos 0) (q 0) (slen 0) (ks 0) (obj 0)
+        (have-obj 0) (done 0) (found 0)
+        (res-tag isa.avm1:+t-undef+) (res-val 0))
+    (declare (type u32 pos q slen ks obj)
+             (type u8 have-obj done found res-tag) (type u64 res-val))
+    (loop while (and (= done 0) (< pos name-len)) do
+      (setq q pos)
+      (loop while (and (< q name-len) (/= (mem-read 8 (+ name-ea q)) 46)) do
+        (setq q (+ q 1)))
+      (setq slen (wrap 32 (- q pos)))
+      (cond
+        ((= slen 0) (setq done 1))
+        (t
+         (setq ks (isa.avm1:avm1-make-str cpu (+ name-ea pos) slen))
+         (cond
+           ((= ks 0) (setq done 1))
+           (t
+            (let ((last (if (= q name-len) 1 0)))
+              (declare (type u8 last))
+              (cond
+                ((= have-obj 0)
+                 (let ((o (hle-avm1-var-special-object
+                           cpu ks slen (+ name-ea pos))))
+                   (declare (type u32 o))
+                   (if (/= o 0)
+                       (if (= last 1)
+                           (setq res-tag isa.avm1:+t-obj+
+                                 res-val (wrap 64 o) found 1 done 1)
+                           (setq obj o have-obj 1))
+                       (let ((hit 0))
+                         (declare (type u8 hit))
+                         (let ((g (isa.avm1:avm1-globals cpu)))
+                           (declare (type u32 g))
+                           (when (= (hle-avm1-var-get g ks) 1)
+                             (setq hit 1
+                                   res-tag isa.avm1:*avm1-res-tag*
+                                   res-val isa.avm1:*avm1-res-val*)))
+                         (when (and (= hit 0)
+                                    (= (hle-avm1-var-clip-lookup mid ks) 1))
+                           (setq hit 1
+                                 res-tag isa.avm1:*avm1-res-tag*
+                                 res-val isa.avm1:*avm1-res-val*))
+                         (cond
+                           ((= hit 0) (setq done 1))
+                           ((= last 1) (setq found 1 done 1))
+                           ((or (= res-tag isa.avm1:+t-obj+)
+                                (= res-tag isa.avm1:+t-arr+))
+                            (setq obj (wrap 32 res-val) have-obj 1))
+                           (t (setq done 1)))))))
+                (t
+                 (if (= (hle-avm1-var-get obj ks) 1)
+                     (progn
+                       (setq res-tag isa.avm1:*avm1-res-tag*
+                             res-val isa.avm1:*avm1-res-val*)
+                       (cond
+                         ((= last 1) (setq found 1 done 1))
+                         ((or (= res-tag isa.avm1:+t-obj+)
+                              (= res-tag isa.avm1:+t-arr+))
+                          (setq obj (wrap 32 res-val)))
+                         (t (setq done 1))))
+                     (setq done 1)))))))))
+      (setq pos (+ q 1)))
+    (if (= found 1)
+        (let ((sr (isa.avm1:avm1-val-to-str cpu res-tag res-val)))
+          (declare (type u32 sr))
+          (if (= sr 0) 0 (wrap 32 sr)))
+        0)))
+
+(defun hle-edit-text-value (mid name-ea name-len)
+  "resolve the variable of a DefineEditText tag in MID -> 1 with text bytes, or 0"
+  (declare (type u16 mid) (type u32 name-ea name-len))
+  (when (= *rt-vm* +vm-avm1+)
+    (let ((sr (hle-avm1-var-lookup *rt-avm1* mid name-ea name-len)))
+      (declare (type u32 sr))
+      (when (/= sr 0)
+        (setq *hle-edit-text-ea* (+ sr isa.avm1:+str-data+)
+              *hle-edit-text-len* (with-isa (isa.avm1:avm1)
+                                    (mem 32 (+ sr isa.avm1:+str-len+))))
+        (return-from hle-edit-text-value 1))))
+  0)
+
 (defun hle-movie-text-render ()
   "draw the AVM1 dynamic text fields over the current movie picture -> 1"
   (when (and (= *rt-vm* +vm-avm1+) (/= *fb-ok* 0))
@@ -8199,8 +8312,23 @@
         (when (and (= (aref *mv-used* i) 1)
                    (= (aref *avm1-tf-flag* i) 1))
           (let* ((o (aref *mv-obj* i))
-                 (sr (if (/= o 0) (hle-avm1-prop-str o *avm1-key-text*) 0)))
-            (declare (type u32 o sr))
+                 (par (aref *mv-parent* i))
+                 (vmid (if (= par +mv-none+) (wrap 16 i) par))
+                 (sr 0))
+            (declare (type u32 o sr) (type u16 par vmid))
+            (when (/= o 0)
+              (let ((vs (hle-avm1-prop-str o *avm1-key-variable*)))
+                (declare (type u32 vs))
+                (when (/= vs 0)
+                  (let ((vlen (with-isa (isa.avm1:avm1)
+                                (mem 32 (+ vs isa.avm1:+str-len+)))))
+                    (declare (type u32 vlen))
+                    (when (> vlen 0)
+                      (setq sr (hle-avm1-var-lookup
+                                *rt-avm1* vmid
+                                (+ vs isa.avm1:+str-data+) vlen)))))))
+            (when (= sr 0)
+              (setq sr (if (/= o 0) (hle-avm1-prop-str o *avm1-key-text*) 0)))
             (when (/= sr 0)
               (hle-avm1-tf-world (wrap 16 i))
               (when (= *hle-tf-vis* 1)

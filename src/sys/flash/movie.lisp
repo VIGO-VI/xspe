@@ -68,6 +68,7 @@
 (defparameter *mv-overflow* 0)
 (defparameter *mv-insns* 0)
 (defparameter *mv-cur-movie* 0)
+(defparameter *mv-draw-mid* 0)
 
 (declaim (notinline draw-clear draw-reset-all))
 

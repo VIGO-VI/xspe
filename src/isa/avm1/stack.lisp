@@ -30,7 +30,8 @@
                 (setf (avm1-depth cpu) nd
                       (avm1-cend cpu) (aref (avm1-fcend cpu) nd)
                       (avm1-cp cpu) (aref (avm1-fcp cpu) nd)
-                      (avm1-cplen cpu) (aref (avm1-fcplen cpu) nd))
+                      (avm1-cplen cpu) (aref (avm1-fcplen cpu) nd)
+                      (avm1-tdepth cpu) (aref (avm1-ftdepth cpu) nd))
                 (if (and (= ctor 1) (/= thiso 0))
                     (push-tv +t-obj+ (wrap 64 thiso))
                     (push-tv +t-undef+ 0))

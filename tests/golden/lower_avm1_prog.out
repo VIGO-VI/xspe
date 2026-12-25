@@ -74,3 +74,19 @@ flash: stage 0x0 frames 1
 once
 enter
 enter
+swf: v8 FWS frames 1 fps 25 tags 3 AVM1
+flash: stage 0x0 frames 1
+bad
+after
+named
+after2
+tryok
+after3
+fromfn
+after4
+tryf
+fin
+afterf
+fin2
+boom
+after6

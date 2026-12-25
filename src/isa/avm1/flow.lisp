@@ -124,6 +124,7 @@
             (aref (avm1-fcend cpu) d) (avm1-cend cpu)
             (aref (avm1-fcp cpu) d) (avm1-cp cpu)
             (aref (avm1-fcplen cpu) d) (avm1-cplen cpu)
+            (aref (avm1-ftdepth cpu) d) (avm1-tdepth cpu)
             (aref *avm1-ctor* d) 0
             (aref *avm1-this* d) this-obj
             (avm1-depth cpu) (+ d 1))
@@ -250,7 +251,8 @@
           (setf (avm1-depth cpu) nd
                 (avm1-cend cpu) (aref (avm1-fcend cpu) nd)
                 (avm1-cp cpu) (aref (avm1-fcp cpu) nd)
-                (avm1-cplen cpu) (aref (avm1-fcplen cpu) nd))
+                (avm1-cplen cpu) (aref (avm1-fcplen cpu) nd)
+                (avm1-tdepth cpu) (aref (avm1-ftdepth cpu) nd))
           (let ((ctor (aref *avm1-ctor* nd))
                 (thiso (aref *avm1-this* nd)))
             (declare (type (unsigned-byte 8) ctor) (type (unsigned-byte 32) thiso))
@@ -285,6 +287,194 @@
                   (setf (avm1-globals cpu) o))
                 (setf (avm1-cend cpu) (+ (payload-ea) (payload-len)))
                 (branch-to (payload-ea))))))))
-(defavm1 action-try (raise :refused :address #x8F))
-(defavm1 action-throw (raise :throw :address 0))
+(defun avm1-try-pop (cpu i)
+  "pop try frame I, restoring the outer block bounds -> nil"
+  (declare (type avm1 cpu) (type (unsigned-byte 16) i))
+  (setf (avm1-cend cpu) (aref (avm1-tcend cpu) i)
+        (avm1-cp cpu) (aref (avm1-tcp cpu) i)
+        (avm1-cplen cpu) (aref (avm1-tcplen cpu) i)
+        (avm1-tdepth cpu) i)
+  nil)
+
+(defun avm1-try-enter-finally (cpu i pending)
+  "enter the finally block of try frame I, with PENDING 1 if a throw is pending"
+  (declare (type avm1 cpu) (type (unsigned-byte 16) i) (type (unsigned-byte 8) pending))
+  (setf (aref (avm1-tphase cpu) i) 2
+        (aref (avm1-tpending cpu) i) pending
+        (avm1-cend cpu) (aref (avm1-tfinallyend cpu) i))
+  (let ((tg (aref (avm1-tfinally cpu) i)))
+    (declare (type (unsigned-byte 32) tg))
+    (setf (avm1-pc cpu) tg
+          (avm1-npc cpu) tg))
+  1)
+
+(defun avm1-deliver-throw (cpu tag val)
+  "deliver thrown (TAG, VAL) to the nearest try frame -> 1 if handled, or 0"
+  (declare (type avm1 cpu) (type (unsigned-byte 8) tag) (type (unsigned-byte 64) val))
+  (let ((i (- (avm1-tdepth cpu) 1))
+        (handled 0))
+    (declare (type (signed-byte 32) i) (type (unsigned-byte 8) handled))
+    (loop while (and (>= i 0) (= handled 0)) do
+      (let* ((ii (wrap 16 i))
+             (cd (aref (avm1-tcalldepth cpu) ii))
+             (phase (aref (avm1-tphase cpu) ii))
+             (catchp (aref (avm1-tcatchp cpu) ii))
+             (finallyp (aref (avm1-tfinallyp cpu) ii)))
+        (declare (type (unsigned-byte 16) ii cd) (type (unsigned-byte 8) phase catchp finallyp))
+        (loop while (> (avm1-depth cpu) cd) do
+          (setf (avm1-depth cpu) (- (avm1-depth cpu) 1)))
+        (let ((wd (avm1-wdepth cpu)))
+          (declare (type (unsigned-byte 16) wd))
+          (loop while (> wd (aref (avm1-twdepth cpu) ii)) do
+            (setq wd (- wd 1))
+            (let ((o (aref (avm1-wobj cpu) wd)))
+              (declare (type (unsigned-byte 32) o))
+              (when (/= o 0)
+                (with-isa (avm1) (set-mem 32 (+ o +obj-proto+) (aref (avm1-wproto cpu) wd)))
+                (setf (avm1-globals cpu) (aref (avm1-wglobals cpu) wd))))
+            (setf (avm1-wdepth cpu) wd)))
+        (setf (avm1-sp cpu) (aref (avm1-tsp cpu) ii)
+              (avm1-cp cpu) (aref (avm1-tcp cpu) ii)
+              (avm1-cplen cpu) (aref (avm1-tcplen cpu) ii)
+              (avm1-depth cpu) cd)
+        (cond
+          ((and (= phase 0) (= catchp 1))
+           (if (= (aref (avm1-tisreg cpu) ii) 1)
+               (let ((r (aref (avm1-treg cpu) ii)))
+                 (declare (type (unsigned-byte 8) r))
+                 (setf (avm1-rtag cpu r) tag
+                       (avm1-rval cpu r) val))
+               (let ((nm (aref (avm1-tname cpu) ii)))
+                 (declare (type (unsigned-byte 32) nm))
+                 (when (/= nm 0)
+                   (avm1-obj-set cpu (avm1-globals cpu) nm tag val))))
+           (setf (aref (avm1-tphase cpu) ii) 1
+                 (avm1-cend cpu) (aref (avm1-tcatchend cpu) ii))
+           (let ((tg (aref (avm1-tcatch cpu) ii)))
+             (declare (type (unsigned-byte 32) tg))
+             (setf (avm1-pc cpu) tg
+                   (avm1-npc cpu) tg))
+           (setq handled 1))
+          ((and (= finallyp 1) (/= phase 2))
+           (setf (aref (avm1-tptag cpu) ii) tag
+                 (aref (avm1-tpval cpu) ii) val)
+           (avm1-try-enter-finally cpu ii 1)
+           (setq handled 1))
+          (t
+           (avm1-try-pop cpu ii)
+           (setq i (- i 1))))))
+    handled))
+
+(defun avm1-try-complete (cpu)
+  "finish the active try/catch/finally block when pc reached cend -> 1 if handled, or 0"
+  (declare (type avm1 cpu))
+  (when (= (avm1-tdepth cpu) 0) (return-from avm1-try-complete 0))
+  (let* ((ii (wrap 16 (- (avm1-tdepth cpu) 1)))
+         (phase (aref (avm1-tphase cpu) ii))
+         (bend (cond ((= phase 0) (aref (avm1-tcatch cpu) ii))
+                     ((= phase 1) (aref (avm1-tcatchend cpu) ii))
+                     (t (aref (avm1-tfinallyend cpu) ii)))))
+    (declare (type (unsigned-byte 16) ii) (type (unsigned-byte 8) phase)
+             (type (unsigned-byte 32) bend))
+    (unless (= (avm1-cend cpu) bend) (return-from avm1-try-complete 0))
+    (cond
+      ((or (= phase 0) (= phase 1))
+       (if (= (aref (avm1-tfinallyp cpu) ii) 1)
+           (progn (avm1-try-enter-finally cpu ii 0) 1)
+           (progn
+             (let ((tg (aref (avm1-tresume cpu) ii)))
+               (declare (type (unsigned-byte 32) tg))
+               (avm1-try-pop cpu ii)
+               (setf (avm1-pc cpu) tg
+                     (avm1-npc cpu) tg))
+             1)))
+      (t
+       (let ((pend (aref (avm1-tpending cpu) ii))
+             (ptag (aref (avm1-tptag cpu) ii))
+             (pval (aref (avm1-tpval cpu) ii)))
+         (declare (type (unsigned-byte 8) pend ptag) (type (unsigned-byte 64) pval))
+         (avm1-try-pop cpu ii)
+         (if (= pend 1)
+             (if (= (avm1-deliver-throw cpu ptag pval) 1)
+                 1
+                 (progn
+                   (setf (avm1-xtag cpu) ptag
+                         (avm1-xval cpu) pval)
+                   (with-isa (avm1) (raise :throw :address 0))
+                   1))
+             (let ((tg (aref (avm1-tresume cpu) ii)))
+               (declare (type (unsigned-byte 32) tg))
+               (setf (avm1-pc cpu) tg
+                     (avm1-npc cpu) tg)
+               1)))))))
+
+(defavm1 action-try
+  (let* ((p (payload-ea))
+         (plen (payload-len))
+         (hdr-end (+ p plen))
+         (flags (mem 8 p))
+         (try-size (mem 16 (+ p 1)))
+         (catch-size (mem 16 (+ p 3)))
+         (finally-size (mem 16 (+ p 5)))
+         (try-start hdr-end)
+         (try-end (+ try-start try-size))
+         (d (avm1-tdepth cpu))
+         (catchp (if (/= (logand flags 1) 0) 1 0))
+         (catch-end (+ try-end (if (= catchp 1) catch-size 0)))
+         (finally-end (+ catch-end finally-size))
+         (finallyp (if (or (/= (logand flags 2) 0) (> finally-size 0)) 1 0)))
+    (declare (type (unsigned-byte 32) p plen hdr-end flags try-size catch-size finally-size
+                   try-start try-end d catch-end finally-end)
+             (type (unsigned-byte 8) catchp finallyp))
+    (when (or (>= d 255) (> plen 64) (> finally-end (avm1-cend cpu)))
+      (raise :refused :address #x8F)
+      (return-from avm1/action-try nil))
+    (let ((tisreg 0) (treg 0) (tname 0))
+      (declare (type (unsigned-byte 8) tisreg treg) (type (unsigned-byte 32) tname))
+      (when (= catchp 1)
+        (if (/= (logand flags 4) 0)
+            (progn (setq tisreg 1 treg (mem 8 (+ p 7))))
+            (let ((q (+ p 7)) (e (+ p plen)) (n 0))
+              (declare (type (unsigned-byte 32) q e n))
+              (loop (when (or (>= (+ q n) e) (= (mem 8 (+ q n)) 0)) (return))
+                    (setq n (+ n 1)))
+              (when (>= (+ q n) e)
+                (raise :refused :address #x8F)
+                (return-from avm1/action-try nil))
+              (setq tname (avm1-make-str cpu q n))
+              (when (= tname 0)
+                (raise :refused :address #x8F)
+                (return-from avm1/action-try nil)))))
+      (setf (aref (avm1-tcend cpu) d) (avm1-cend cpu)
+            (aref (avm1-tcp cpu) d) (avm1-cp cpu)
+            (aref (avm1-tcplen cpu) d) (avm1-cplen cpu)
+            (aref (avm1-tcalldepth cpu) d) (avm1-depth cpu)
+            (aref (avm1-tsp cpu) d) (avm1-sp cpu)
+            (aref (avm1-twdepth cpu) d) (avm1-wdepth cpu)
+            (aref (avm1-tphase cpu) d) 0
+            (aref (avm1-tcatchp cpu) d) catchp
+            (aref (avm1-tfinallyp cpu) d) finallyp
+            (aref (avm1-tcatch cpu) d) try-end
+            (aref (avm1-tcatchend cpu) d) catch-end
+            (aref (avm1-tfinally cpu) d) catch-end
+            (aref (avm1-tfinallyend cpu) d) finally-end
+            (aref (avm1-tresume cpu) d) finally-end
+            (aref (avm1-tisreg cpu) d) tisreg
+            (aref (avm1-treg cpu) d) treg
+            (aref (avm1-tname cpu) d) tname
+            (aref (avm1-tpending cpu) d) 0
+            (avm1-tdepth cpu) (+ d 1)
+            (avm1-cend cpu) try-end)
+      (setf (avm1-pc cpu) try-start
+            (avm1-npc cpu) try-start))))
+
+(defavm1 action-throw
+  (let ((tag (stack-tag -1))
+        (val (stack-val -1)))
+    (move-sp -1)
+    (setf (avm1-xtag cpu) tag
+          (avm1-xval cpu) val)
+    (if (or (= (avm1-tdepth cpu) 0)
+            (/= (avm1-deliver-throw cpu tag val) 1))
+        (raise :throw :address 0))))
 (defavm1 action-call (raise :native :address #x9E))

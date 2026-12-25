@@ -115,6 +115,21 @@ swf: v9 FWS frames 1 fps 25 tags 7 AVM2
 flash: stage 100x100 frames 1
 avm2: returned
 avm2 timeline 100x100 hash 02F8C70638FE0000 red 2500 black 7500 at 0,0 FF000000 at 25,25 FFFF0000 at 75,75 FF000000 going 1 stopped 0
+swf: v9 FWS frames 1 fps 25 tags 4 AVM2
+flash: stage 0x0 frames 1
+86
+42
+hello
+1
+true
+null
+2
+9
+2
+77
+0
+86
+avm2: returned
 swf: v9 FWS frames 1 fps 25 tags 5 AVM2
 flash: stage 0x0 frames 1
 avm2: returned

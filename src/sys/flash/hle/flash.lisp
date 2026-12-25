@@ -2946,7 +2946,7 @@
 
 (defun hle-avm2-start (cpu)
   (declare (type isa.avm2:avm2 cpu))
-  (setq *hle-timer-n* 0 *hle-cb-n* 0 *hle-pend-n* 0 *hle-clip-n* 0)
+  (setq *hle-timer-n* 0 *hle-cb-n* 0 *hle-pend-n* 0 *hle-clip-n* 0 *hle-in-n* 0)
   (dotimes (i 128)
     (setf (aref *hle-cb-active* i) 0))
   (let ((g (isa.avm2:avm2-globals cpu))
@@ -7865,6 +7865,150 @@
               1
               (progn (setf (isa.avm2:avm2-sp cpu) base) 0))))))
   0)
+
+(defun hle-avm2-input-push (obj typ kind a b c)
+  "queue an input event of TYP on display object OBJ -> 1, or 0"
+  (declare (type u32 obj typ kind a b c))
+  (when (and (/= obj 0) (/= typ 0) (< *hle-in-n* +hle-in-max+))
+    (let ((k *hle-in-n*))
+      (declare (type u32 k))
+      (setf (aref *hle-in-obj* k) obj
+            (aref *hle-in-typ* k) typ
+            (aref *hle-in-kind* k) (wrap 8 kind)
+            (aref *hle-in-a* k) a
+            (aref *hle-in-b* k) b
+            (aref *hle-in-c* k) c)
+      (setq *hle-in-n* (+ k 1))
+      1)))
+
+(defun hle-avm2-event-fire-input (cpu o typ base kind a b c)
+  "enter O's listener for input event TYP with event properties at BASE -> 1 if a frame runs"
+  (declare (type isa.avm2:avm2 cpu) (type u32 o typ kind a b c) (type u16 base))
+  (when (or (= o 0) (= typ 0)) (return-from hle-avm2-event-fire-input 0))
+  (when (= (hle-obj-find o typ) 1)
+    (let ((ft *rt-find-tag*) (fv *rt-find-val*))
+      (declare (type u8 ft) (type u64 fv))
+      (when (= ft isa.avm2:+t-fn+)
+        (let ((ev 0))
+          (declare (type u32 ev))
+          (when (/= *hle-eventobj-class* 0)
+            (setq ev (isa.avm2:avm2-make-obj cpu *hle-eventobj-class* 8))
+            (when (/= ev 0)
+              (let ((kt (isa.avm2:avm2-make-str-lit cpu "type"))
+                    (kta (isa.avm2:avm2-make-str-lit cpu "target"))
+                    (kc (isa.avm2:avm2-make-str-lit cpu "currentTarget"))
+                    (kk (isa.avm2:avm2-make-str-lit cpu "keyCode"))
+                    (kch (isa.avm2:avm2-make-str-lit cpu "charCode"))
+                    (ksx (isa.avm2:avm2-make-str-lit cpu "stageX"))
+                    (ksy (isa.avm2:avm2-make-str-lit cpu "stageY"))
+                    (klx (isa.avm2:avm2-make-str-lit cpu "localX"))
+                    (kly (isa.avm2:avm2-make-str-lit cpu "localY"))
+                    (kbtn (isa.avm2:avm2-make-str-lit cpu "button")))
+                (declare (type u32 kt kta kc kk kch ksx ksy klx kly kbtn))
+                (when (/= kt 0)
+                  (isa.avm2:avm2-obj-set cpu ev kt isa.avm2:+t-str+ (wrap 64 typ)))
+                (when (/= kta 0)
+                  (isa.avm2:avm2-obj-set cpu ev kta isa.avm2:+t-obj+ (wrap 64 o)))
+                (when (/= kc 0)
+                  (isa.avm2:avm2-obj-set cpu ev kc isa.avm2:+t-obj+ (wrap 64 o)))
+                (if (= kind 0)
+                    (progn
+                      (when (/= kk 0)
+                        (isa.avm2:avm2-obj-set cpu ev kk isa.avm2:+t-int+
+                                               (wrap 64 (wrap 32 a))))
+                      (when (/= kch 0)
+                        (isa.avm2:avm2-obj-set cpu ev kch isa.avm2:+t-int+
+                                               (wrap 64 (wrap 32 b)))))
+                    (progn
+                      (when (/= ksx 0)
+                        (isa.avm2:avm2-obj-set cpu ev ksx isa.avm2:+t-int+
+                                               (wrap 64 (wrap 32 a))))
+                      (when (/= ksy 0)
+                        (isa.avm2:avm2-obj-set cpu ev ksy isa.avm2:+t-int+
+                                               (wrap 64 (wrap 32 b))))
+                      (when (/= klx 0)
+                        (isa.avm2:avm2-obj-set cpu ev klx isa.avm2:+t-int+
+                                               (wrap 64 (wrap 32 a))))
+                      (when (/= kly 0)
+                        (isa.avm2:avm2-obj-set cpu ev kly isa.avm2:+t-int+
+                                               (wrap 64 (wrap 32 b))))
+                      (when (/= kbtn 0)
+                        (isa.avm2:avm2-obj-set cpu ev kbtn isa.avm2:+t-int+
+                                               (wrap 64 (wrap 32 c)))))))))
+          (setf (aref (isa.avm2:avm2-tags cpu) base) isa.avm2:+t-obj+
+                (aref (isa.avm2:avm2-vals cpu) base) (wrap 64 o))
+          (when (/= ev 0)
+            (setf (aref (isa.avm2:avm2-tags cpu) (wrap 16 (+ base 1))) isa.avm2:+t-obj+
+                  (aref (isa.avm2:avm2-vals cpu) (wrap 16 (+ base 1))) (wrap 64 ev)))
+          (setf (isa.avm2:avm2-sp cpu) (wrap 16 (+ base (if (/= ev 0) 2 1))))
+          (if (= (avm2-fnval-enter cpu fv (if (/= ev 0) 1 0)) 1)
+              1
+              (progn (setf (isa.avm2:avm2-sp cpu) base) 0))))))
+  0)
+
+(defun hle-avm2-inputs-tick (cpu)
+  "fire one queued keyboard or mouse event -> 1 if a listener frame runs, or 0"
+  (declare (type isa.avm2:avm2 cpu))
+  (loop while (> *hle-in-n* 0) do
+    (let ((obj (aref *hle-in-obj* 0))
+          (typ (aref *hle-in-typ* 0))
+          (kind (aref *hle-in-kind* 0))
+          (a (aref *hle-in-a* 0))
+          (b (aref *hle-in-b* 0))
+          (c (aref *hle-in-c* 0))
+          (n *hle-in-n*)
+          (i 1))
+      (declare (type u32 obj typ kind a b c n i))
+      (loop while (< i n) do
+        (setf (aref *hle-in-obj* (- i 1)) (aref *hle-in-obj* i)
+              (aref *hle-in-typ* (- i 1)) (aref *hle-in-typ* i)
+              (aref *hle-in-kind* (- i 1)) (aref *hle-in-kind* i)
+              (aref *hle-in-a* (- i 1)) (aref *hle-in-a* i)
+              (aref *hle-in-b* (- i 1)) (aref *hle-in-b* i)
+              (aref *hle-in-c* (- i 1)) (aref *hle-in-c* i))
+        (setq i (+ i 1)))
+      (setq *hle-in-n* (- n 1))
+      (let ((sp (isa.avm2:avm2-sp cpu)))
+        (declare (type u16 sp))
+        (when (= (hle-avm2-event-fire-input cpu obj typ sp kind a b c) 1)
+          (return-from hle-avm2-inputs-tick 1)))))
+  0)
+
+(defun hle-avm2-input-key (down code)
+  "queue a KeyboardEvent on the stage and document for key CODE -> 1, or 0"
+  (declare (type u32 down code))
+  (when (or (/= *rt-vm* +vm-avm2+) (= *hle-eventobj-class* 0))
+    (return-from hle-avm2-input-key 0))
+  (let ((cpu *rt-avm2*)
+        (typ 0)
+        (doc (aref *mv-obj* 0)))
+    (declare (type isa.avm2:avm2 cpu) (type u32 typ doc))
+    (setq typ (if (/= down 0)
+                  (isa.avm2:avm2-make-str-lit cpu "keyDown")
+                  (isa.avm2:avm2-make-str-lit cpu "keyUp")))
+    (when (/= typ 0)
+      (hle-avm2-input-push *hle-stage* typ 0 code 0 0)
+      (when (and (/= doc 0) (/= doc *hle-stage*))
+        (hle-avm2-input-push doc typ 0 code 0 0)))
+    1))
+
+(defun hle-avm2-input-pointer (kind x y)
+  "queue a MouseEvent for pointer KIND (0 move, 1 down, 2 up) at (X, Y) -> 1, or 0"
+  (declare (type u32 kind x y))
+  (when (or (/= *rt-vm* +vm-avm2+) (= *hle-eventobj-class* 0))
+    (return-from hle-avm2-input-pointer 0))
+  (let ((cpu *rt-avm2*)
+        (typ 0)
+        (doc (aref *mv-obj* 0)))
+    (declare (type isa.avm2:avm2 cpu) (type u32 typ doc))
+    (setq typ (cond ((= kind 0) (isa.avm2:avm2-make-str-lit cpu "mouseMove"))
+                    ((= kind 1) (isa.avm2:avm2-make-str-lit cpu "mouseDown"))
+                    (t (isa.avm2:avm2-make-str-lit cpu "mouseUp"))))
+    (when (/= typ 0)
+      (hle-avm2-input-push *hle-stage* typ 1 x y 0)
+      (when (and (/= doc 0) (/= doc *hle-stage*))
+        (hle-avm2-input-push doc typ 1 x y 0)))
+    1))
 
 (defun hle-avm2-queue-event (cpu o1 o2 typ)
   "queue a load event for dispatcher O1 (then O2) of type TYP -> 1, or 0"

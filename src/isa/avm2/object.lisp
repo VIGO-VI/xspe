@@ -18,9 +18,23 @@
     (setf (avm2-sc cpu) (wrap 12 (- (avm2-sc cpu) 1)))))
 
 (defavm2 getglobalscope
-  (if (> (avm2-sc cpu) 0)
-      (push-tv (scope-tag 0) (scope-val 0))
-      (push-tv +t-obj+ (avm2-globals cpu))))
+  (let* ((lp (avm2-lp cpu))
+         (lt (aref (avm2-tags cpu) lp))
+         (lv (wrap 32 (aref (avm2-vals cpu) lp)))
+         (sc 0))
+    (declare (type u16 lp) (type u8 lt) (type u32 lv sc))
+    (cond ((= lt +t-cls+)
+           (setq sc (mem-read 32 (+ lv +avm2-cls-scope+))))
+          ((= lt +t-obj+)
+           (let ((cls (mem 32 (+ lv +avm2-obj-cls+))))
+             (declare (type u32 cls))
+             (when (/= cls 0)
+               (setq sc (mem-read 32 (+ cls +avm2-cls-scope+)))))))
+    (if (/= sc 0)
+        (push-tv +t-obj+ sc)
+        (if (> (avm2-sc cpu) 0)
+            (push-tv (scope-tag 0) (scope-val 0))
+            (push-tv +t-obj+ (avm2-globals cpu))))))
 
 (defavm2 getscopeobject
   (let ((idx (op-u8)))

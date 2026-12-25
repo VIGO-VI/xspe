@@ -508,6 +508,38 @@
 (defparameter *avm2-path-swf*
   (make-array +avm2-path-size+ :element-type '(unsigned-byte 8) :initial-contents *avm2-path-swf-bytes*))
 
+;; An AVM2 SWF with a TextField at (10, 12) that appends "!" to "HELLO".
+;; Strings are 1-based: 1 stage, 3 TextField, 4 text, 5 HELLO, 6 x, 7 y,
+;; 8 textColor, 9 addChild, 10 appendText, 11 "!", 12 defaultTextFormat,
+;; 13 TextFormat, 14 size.
+(defparameter *avm2-text-swf-bytes*
+  (isa.avm2:avm2-swf-bytes
+    (isa.avm2:avm2-abc-bytes
+      :strings '("stage" "Sprite" "TextField" "text" "HELLO" "x" "y"
+                 "textColor" "addChild" "appendText" "!" "defaultTextFormat"
+                 "TextFormat" "size" "color" "setTextFormat")
+      :namespaces '((22 1))
+      :multinames '((7 1 1) (7 1 2) (7 1 3) (7 1 4) (7 1 5) (7 1 6) (7 1 7)
+                    (7 1 8) (7 1 9) (7 1 10) (7 1 11) (7 1 12) (7 1 13)
+                    (7 1 14) (7 1 15) (7 1 16))
+      :methods (list
+                 '(:nparams 0 :locals 4 :maxstack 8
+                   :code ((getlex 1) (setlocal_1)
+                          (findpropstrict 3) (constructprop 3 0) (setlocal_2)
+                          (getlocal_2) (pushstring 5) (setproperty 4)
+                          (getlocal_2) (pushbyte 10) (setproperty 6)
+                          (getlocal_2) (pushbyte 12) (setproperty 7)
+                          (getlocal_2) (pushshort 16711680) (setproperty 8)
+                          (findpropstrict 13) (constructprop 13 0) (setlocal_3)
+                          (getlocal_3) (pushbyte 12) (setproperty 14)
+                          (getlocal_2) (getlocal_3) (setproperty 12)
+                          (getlocal_2) (pushstring 11) (callpropvoid 10 1)
+                          (getlocal_1) (getlocal_2) (callpropvoid 9 1)
+                          (returnvoid)))))))
+(defconstant +avm2-text-size+ (length *avm2-text-swf-bytes*))
+(defparameter *avm2-text-swf*
+  (make-array +avm2-text-size+ :element-type '(unsigned-byte 8) :initial-contents *avm2-text-swf-bytes*))
+
 ;; An AVM2 SWF with a black 100 x 100 stage: frame 1 places a DefineShape (a
 ;; red 50 x 50 square at 25,25) and runs a minimal script that returns.
 (defparameter *avm2-timeline-swf-bytes*
@@ -738,6 +770,16 @@
       (host-write-hex (mem-read 32 (+ *fb-ea* (* 4 (+ (* 45 64) 20)))) 8)
       (host-write-string " grad ")
       (host-write-hex (mem-read 32 (+ *fb-ea* (* 4 (+ (* 50 64) 45)))) 8)
+      (host-newline)))
+  ;; AVM2 TextField fallback font rendering
+  (put-table +rt-swf+ *avm2-text-swf* 0 +avm2-text-size+)
+  (when (= (rt-load +avm2-text-size+) 1)
+    (when (= (rt-start) 1) (mv-goto 0 1 0) (rt-run 100000))
+    (rt-report)
+    (when (= (fb-alloc 64 64) 1)
+      (hle-avm2-render)
+      (host-write-string "avm2 text hash ") (host-write-hex (fb-hash) 16)
+      (host-write-string " red ") (host-write-udec (fb-count #xFFFF0000))
       (host-newline)))
   ;; AVM1 MovieClip drawing: a red square and a green stroked line
   (put-table +rt-swf+ *draw-swf* 0 +draw-swf-size+)

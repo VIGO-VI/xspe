@@ -764,6 +764,63 @@
   (make-array +avm2-clip-size+ :element-type '(unsigned-byte 8)
               :initial-contents *avm2-clip-swf-bytes*))
 
+;; An AVM2 SWF whose document class Main registers a keyDown listener and a
+;; mouseDown listener on the stage and traces the event fields.  Strings are
+;; 1-based: 1 trace, 2 Main, 3 MovieClip, 4 stage, 5 onKey, 6 onMouse,
+;; 7 keyDown, 8 mouseDown, 9 addEventListener, 10 type, 11 keyCode,
+;; 12 stageX, 13 stageY.
+(defparameter *avm2-input-swf-bytes*
+  (isa.avm2:avm2-swf-bytes
+    (isa.avm2:avm2-abc-bytes
+      :strings '("trace" "Main" "MovieClip" "stage" "onKey" "onMouse"
+                 "keyDown" "mouseDown" "addEventListener" "type" "keyCode"
+                 "stageX" "stageY")
+      :namespaces '((22 1))
+      :multinames (loop for i from 1 to 13 collect (list 7 1 i))
+      :methods (list
+                 '(:nparams 0 :locals 2 :maxstack 2
+                   :code ((returnvoid)))
+                 '(:nparams 0 :locals 2 :maxstack 6
+                   :code ((getlocal_0) (pushscope)
+                          (getlocal_0) (constructsuper 0)
+                          (getlocal_0) (getproperty 4) (setlocal_1)
+                          (getlocal_1) (pushstring 7)
+                          (getlocal_0) (getproperty 5)
+                          (callpropvoid 9 2)
+                          (getlocal_1) (pushstring 8)
+                          (getlocal_0) (getproperty 6)
+                          (callpropvoid 9 2)
+                          (returnvoid)))
+                 '(:nparams 1 :locals 2 :maxstack 4
+                   :code ((getlocal_0) (pushscope)
+                          (findpropstrict 1)
+                          (getlocal_1) (getproperty 10)
+                          (callpropvoid 1 1)
+                          (findpropstrict 1)
+                          (getlocal_1) (getproperty 11)
+                          (callpropvoid 1 1)
+                          (returnvoid)))
+                 '(:nparams 1 :locals 2 :maxstack 4
+                   :code ((getlocal_0) (pushscope)
+                          (findpropstrict 1)
+                          (getlocal_1) (getproperty 10)
+                          (callpropvoid 1 1)
+                          (findpropstrict 1)
+                          (getlocal_1) (getproperty 12)
+                          (callpropvoid 1 1)
+                          (findpropstrict 1)
+                          (getlocal_1) (getproperty 13)
+                          (callpropvoid 1 1)
+                          (returnvoid))))
+      :classes (list '(:name 2 :super 3 :init 1
+                       :itraits ((:method 5 2) (:method 6 3))))
+      :scripts (list '(:init 0 :straits ((:class 2 0)))))
+    :symbols '((0 "Main"))))
+(defconstant +avm2-input-size+ (length *avm2-input-swf-bytes*))
+(defparameter *avm2-input-swf*
+  (make-array +avm2-input-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm2-input-swf-bytes*))
+
 ;; An AVM1 SWF with a DefineFont2 named TestFont and a centred HTML
 ;; DefineEditText whose visible initial text is A in red.
 (defparameter *avm1-edit-text-swf-bytes*
@@ -1400,6 +1457,24 @@
       (mv-goto 0 1 0)
       (host-write-string " stopped ") (host-write-udec (if (rt-going-p) 1 0))
       (host-newline)))
+  ;; AVM2 stage keyboard and mouse event listeners receive input events
+  (put-table +rt-swf+ *avm2-input-swf* 0 +avm2-input-size+)
+  (when (= (rt-load +avm2-input-size+) 1)
+    (when (= (rt-start) 1)
+      (mv-goto 0 1 0)
+      (rt-slice 100000)
+      (rt-report)
+      (flash-key-down 65)
+      (rt-slice 100000)
+      (flash-key-up 65)
+      (rt-slice 100000)
+      (flash-pointer-move 12 34)
+      (rt-slice 100000)
+      (flash-pointer-down)
+      (rt-slice 100000)
+      (flash-pointer-up)
+      (rt-slice 100000)
+      (rt-report)))
   ;; AVM2 SymbolClass placed clip binding and constructor order
   (put-table +rt-swf+ *avm2-clip-swf* 0 +avm2-clip-size+)
   (when (= (rt-load +avm2-clip-size+) 1)

@@ -187,6 +187,14 @@
 (defparameter *hle-pend-obj* (make-array +hle-pend-max+ :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *hle-pend-obj2* (make-array +hle-pend-max+ :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *hle-pend-typ* (make-array +hle-pend-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defconstant +hle-in-max+ 16)
+(defparameter *hle-in-n* 0)
+(defparameter *hle-in-obj* (make-array +hle-in-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *hle-in-typ* (make-array +hle-in-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *hle-in-kind* (make-array +hle-in-max+ :element-type '(unsigned-byte 8) :initial-element 0))
+(defparameter *hle-in-a* (make-array +hle-in-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *hle-in-b* (make-array +hle-in-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *hle-in-c* (make-array +hle-in-max+ :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *hle-xml-class* 0)
 (defparameter *hle-xmllist-class* 0)
 (defparameter *hle-xml-s-str* 0)
@@ -244,7 +252,8 @@
 
 (declaim (notinline hle-avm1-start hle-avm1-resolve hle-avm1-native
                     hle-movie-created hle-movie-frame hle-movie-sync hle-movie-text-render hle-edit-text-value hle-movie-named
-                    hle-movie-tick hle-avm2-frame-script hle-avm2-bind-root hle-avm2-clips-tick hle-avm2-timers-tick hle-avm2-loads-tick hle-avm2-display-method-p
+                    hle-movie-tick hle-avm2-frame-script hle-avm2-bind-root hle-avm2-clips-tick hle-avm2-timers-tick hle-avm2-loads-tick hle-avm2-inputs-tick hle-avm2-display-method-p
+                    hle-avm2-input-key hle-avm2-input-pointer
                     hle-avm2-enterframe
                     hle-avm2-start hle-avm2-find hle-avm2-call hle-avm2-construct hle-avm2-get hle-avm2-set
                     hle-avm2-render
@@ -295,6 +304,18 @@
 
 (defun hle-avm2-loads-tick (cpu)
   (declare (type isa.avm2:avm2 cpu) (ignorable cpu))
+  0)
+
+(defun hle-avm2-inputs-tick (cpu)
+  (declare (type isa.avm2:avm2 cpu) (ignorable cpu))
+  0)
+
+(defun hle-avm2-input-key (down code)
+  (declare (type u32 down code) (ignorable down code))
+  0)
+
+(defun hle-avm2-input-pointer (kind x y)
+  (declare (type u32 kind x y) (ignorable kind x y))
   0)
 
 (defun hle-avm2-display-method-p (ea len)

@@ -1289,6 +1289,7 @@
   (declare (type u32 code))
   (when (< code 256) (setf (aref *key-down* code) 1))
   (key-dispatch 0)
+  (hle-avm2-input-key 1 code)
   nil)
 
 (defun flash-key-up (code)
@@ -1296,21 +1297,28 @@
   (declare (type u32 code))
   (when (< code 256) (setf (aref *key-down* code) 0))
   (key-dispatch 1)
+  (hle-avm2-input-key 0 code)
   nil)
 
 (defun flash-pointer-move (x y)
   "the presenter's pointer moved to (X, Y) pixels"
   (declare (type u32 x y))
   (setq *ptr-x* x *ptr-y* y)
-  (button-input))
+  (button-input)
+  (hle-avm2-input-pointer 0 x y)
+  nil)
 
 (defun flash-pointer-down ()
   (setq *ptr-down* 1)
-  (button-input))
+  (button-input)
+  (hle-avm2-input-pointer 1 *ptr-x* *ptr-y*)
+  nil)
 
 (defun flash-pointer-up ()
   (setq *ptr-down* 0)
-  (button-input))
+  (button-input)
+  (hle-avm2-input-pointer 2 *ptr-x* *ptr-y*)
+  nil)
 
 (defun movies-playing ()
   "1 if any movie is still playing, else 0"

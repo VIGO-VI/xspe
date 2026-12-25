@@ -532,7 +532,7 @@
   ;; AVM2: a Sprite drawn with the Graphics API, added to the stage
   (put-table +rt-swf+ *avm2-draw-swf* 0 +avm2-draw-size+)
   (when (= (rt-load +avm2-draw-size+) 1)
-    (when (= (rt-start) 1) (rt-run 100000))
+    (when (= (rt-start) 1) (mv-goto 0 1 0) (rt-run 100000))
     (rt-report)
     (when (= (fb-alloc 64 64) 1)
       (hle-avm2-render)
@@ -551,7 +551,7 @@
   ;; AVM2: a shape placed on the timeline draws in the stage picture
   (put-table +rt-swf+ *avm2-timeline-swf* 0 +avm2-timeline-size+)
   (when (= (rt-load +avm2-timeline-size+) 1)
-    (when (= (rt-start) 1) (rt-run 100000))
+    (when (= (rt-start) 1) (rt-slice 100000))
     (rt-report)
     (when (= *fb-ok* 1)
       (hle-avm2-render)
@@ -566,6 +566,9 @@
       (host-write-hex (mem-read 32 (+ *fb-ea* (* 4 (+ (* 25 *fb-w*) 25)))) 8)
       (host-write-string " at 75,75 ")
       (host-write-hex (mem-read 32 (+ *fb-ea* (* 4 (+ (* 75 *fb-w*) 75)))) 8)
+      (host-write-string " going ") (host-write-udec (if (rt-going-p) 1 0))
+      (mv-goto 0 1 0)
+      (host-write-string " stopped ") (host-write-udec (if (rt-going-p) 1 0))
       (host-newline))))
 
 #-ctil (main)

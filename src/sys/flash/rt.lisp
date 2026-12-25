@@ -493,8 +493,8 @@
              (if (< k 1) 1 k))))
         ((= *rt-vm* +vm-avm2+)
          ;; one timeline frame per slice, as AVM1 does
-         (movie-run)
-         (let ((k (isa.avm2:avm2-run *rt-avm2* n)))
+         (let ((played (movie-run)))
+           (let ((k (isa.avm2:avm2-run *rt-avm2* n)))
            (rt-handle-avm2 *rt-avm2*)
            ;; every script of every unit runs, in order
            (when (= (isa.avm2:avm2-halt *rt-avm2*) isa.avm2:+halt-return+)
@@ -511,13 +511,16 @@
                         (if (= (avm2-start-script *rt-avm2* (+ *rt-abc-cur* 1) 0) 1)
                             (setf (isa.avm2:avm2-halt *rt-avm2*) isa.avm2:+halt-run+)
                             (stop +rt-no-code+ 0)))))))
-           k))
+           (if (and (= k 0) (/= played 0)) 1 k))))
         (t 0)))
 
 (defun rt-going-p ()
   (and (= *rt-stop* +rt-ok+)
        (cond ((= *rt-vm* +vm-avm1+) (/= (movies-playing) 0))
-             ((= *rt-vm* +vm-avm2+) (= (isa.avm2:avm2-halt *rt-avm2*) isa.avm2:+halt-run+))
+             ((= *rt-vm* +vm-avm2+)
+              (or (= (isa.avm2:avm2-halt *rt-avm2*) isa.avm2:+halt-run+)
+                  (and (= (isa.avm2:avm2-halt *rt-avm2*) isa.avm2:+halt-return+)
+                       (/= (movies-playing) 0))))
              (t nil))))
 
 (defun rt-run (budget)

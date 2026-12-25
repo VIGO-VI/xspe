@@ -91,3 +91,7 @@ static fn
 2
 hi
 avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 4 AVM2
+flash: stage 0x0 frames 1
+set
+avm2: returned

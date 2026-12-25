@@ -7,7 +7,9 @@
 ;;;; own, so every immediate of its code resolves as base + index. The imports come first in each space, then the
 ;;;; module's own definitions ([WASM3] 2.5.1).
 ;;;;
-;;;; A module is read with the module reader (src/lib/wasmmod.lisp), in guest memory, its index beside it.
+;;;; A module is validated first ([WASM3] 4.5.4 instantiates valid modules only): WASM-VALIDATE keeps its tables in
+;;;; the index's room, which is free until the module reader (src/lib/wasmmod.lisp) writes the index there. A module
+;;;; it refuses fails the instantiation (*WL-WHY* +WL-INVALID+, its reason in *WL-ARG*, the offset in *WV-PLACE*).
 ;;;; WASM-INSTANTIATE resolves each import by its module name, registered beforehand (WASM-REGISTER: a name, and
 ;;;; the instance it stands for), and its field name, among that instance's exports, then matches its kind and
 ;;;; its type ([WASM3] 4.5.4: a function's type the same; a table's reference type the same and its limits
@@ -36,8 +38,6 @@
 ;;;; Each segment is kept in the store too, an instance's in its order (*WL-I-EX*, *WL-I-DX*): a passive one with
 ;;;; its references (evaluated at instantiation) or its bytes (in the module), for table.init and memory.init
 ;;;; (run.lisp); an active or declarative one dropped (count 0), as instantiation leaves it.
-;;;;
-;;;; Not done here yet (#2032): a validator before instantiation.
 
 (in-package :sys.wasm)
 
@@ -64,6 +64,7 @@
 (defconstant +wl-mem-room+ 8)     ; a memory's minimum past its room (*WL-MEM-CAP*): the module's memory
 (defconstant +wl-elem-bounds+ 9)  ; an active element segment past its table's size: the segment (nothing taken back)
 (defconstant +wl-data-bounds+ 10) ; an active data segment past its memory's size: the segment (nothing taken back)
+(defconstant +wl-invalid+ 11)     ; the validator refuses the module: its reason (+WV-MALFORMED+ to +WV-SPACE+)
 (defconstant +wl-elems+ 65536)    ; the tables' elements, every table's
 (defconstant +wl-segs+ 4096)      ; the element segments and the data segments, each, every instance's
 (defconstant +wl-seg-refs+ 65536) ; the passive element segments' references
@@ -404,6 +405,8 @@
     (setq *wl-why* +wl-ok+ *wl-arg* 0)
     (setq inst
           (block instantiate
+            (let ((v (wasm-validate m size ix room)))
+              (unless (= v +wv-valid+) (wl-fail +wl-invalid+ v)))
             (let ((r (wasm-mod-parse m size ix room)))
               (unless (= r fmt-ok) (wl-fail +wl-format+ (wrap 32 r))))
             (when (>= *wl-ninst* +wl-instances+) (wl-fail +wl-full+ 1))

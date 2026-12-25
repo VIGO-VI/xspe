@@ -44,8 +44,8 @@ The module reader is `src/lib/wasmmod.lisp`. The store of instances and the runn
 ## Validation
 
 `WASM-VALIDATE` checks a module in guest memory against the generated typing with the algorithm of [WASM3] A.3 and
-says why it refuses one: malformed, invalid, not supported, or no room for its tables. Its caller runs it before
-the module is instantiated; the machine does not yet (`src/sys/wasm/README.md`). A type of the GC, exception
+says why it refuses one: malformed, invalid, not supported, or no room for its tables. The store runs it
+before it instantiates a module (`src/sys/wasm/README.md`). A type of the GC, exception
 handling or typed function reference proposals is not supported yet: `+WV-UNSUPPORTED+`, never accepted unchecked.
 
 Labels: the validator keeps the operand types and the open blocks in tables of its own, and the runner a stack of

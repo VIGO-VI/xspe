@@ -51,6 +51,8 @@
 (declaim (type s32 *pt-x* *pt-y*))
 
 ;;; clip depth: a place with a clip depth masks the deeper entries up to it
+(declaim (notinline draw-render))
+
 (defconstant +clip-max+ 8)
 (defparameter *clip-n* 0)
 (defparameter *clip-end* (make-array +clip-max+ :element-type '(unsigned-byte 16) :initial-element 0))
@@ -905,6 +907,8 @@
         (aref *mx-stack* 2) 0 (aref *mx-stack* 3) #x10000
         (aref *mx-stack* 4) 0 (aref *mx-stack* 5) 0)
   (movie-draw 0 0)
+  (setq *mx-base* 0)
+  (draw-render 0 #xFFFFFFFF)
   nil)
 
 (defmacro mx-fix (expr)
@@ -1001,7 +1005,10 @@
             (declare (type u32 mb))
             (setq *mx-base* mb)
             (if (and (/= child +mv-none+) (< child +mv-max+))
-                (movie-draw (wrap 16 child) (wrap 16 (+ level 1)))
+                (progn
+                  (movie-draw (wrap 16 child) (wrap 16 (+ level 1)))
+                  (setq *mx-base* mb)
+                  (draw-render child (wrap 32 (+ e +dl-cx+))))
                 (movie-draw-char cid mb (+ e +dl-cx+) (aref *dl* (+ e +dl-bstate+))))
             ;; a character with a clip depth masks the entries after it
             (when (and (> clip depth) (< *clip-n* +clip-max+))

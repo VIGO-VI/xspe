@@ -1224,6 +1224,148 @@
   (make-array +avm2-scope-size+ :element-type '(unsigned-byte 8)
               :initial-contents *avm2-scope-swf-data*))
 
+;; RegExp construction, flags, test/exec, String match/search/replace/split
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defparameter *avm2-re-swf-data*
+    (isa.avm2:avm2-swf-bytes
+      (isa.avm2:avm2-abc-bytes
+        :strings '("trace" "RegExp" "\\d+" "a1b22c333" "length" "abc"
+                   "regex ok" "regex bad" "source" "global" "ignoreCase"
+                   "ABC" "xxabc" "a
+b" "b" "a+" "baaacaa" "exec" "index"
+                   "lastIndex" "input" "a" "X" "[$&]" "a,b,c" ","
+                   "x, y,z" "\\s*,\\s*" "match" "search" "replace" "split"
+                   "test" "toString" "gi" "/abc/gi" "g" "#" "i" "m" "x"
+                   "z" "^b" "xxabcdabee" "(ab|cd)+e{2,3}$"
+                   "\\[.*:[0-9]+\\]" "xx[foo:123]" "xx[foo:bar]"
+                   "[a-c]+$" "xxabc" "xxabz")
+        :namespaces '((22 1))
+        :multinames '((7 1 1) (7 1 2) (7 1 9) (7 1 10) (7 1 11) (7 1 33)
+                      (7 1 5) (7 1 29) (7 1 30) (7 1 31) (7 1 32) (7 1 18)
+                      (7 1 19) (7 1 20) (7 1 21) (7 1 34) (27 0))
+        :methods (list
+                   '(:nparams 0 :locals 9 :maxstack 16
+                     :code ((findpropstrict 2) (pushstring 3)
+                            (constructprop 2 1) (setlocal_1)
+                            (findpropstrict 1) (getlocal_1) (pushstring 4)
+                            (callproperty 6 1) (callpropvoid 1 1)
+                            (findpropstrict 1) (getlocal_1) (pushstring 6)
+                            (callproperty 6 1) (callpropvoid 1 1)
+                            (findpropstrict 1) (getlocal_1) (getproperty 3)
+                            (callpropvoid 1 1)
+                            (findpropstrict 1) (getlocal_1) (getproperty 4)
+                            (callpropvoid 1 1)
+                            (findpropstrict 1) (getlocal_1) (callproperty 16 0)
+                            (callpropvoid 1 1)
+                            ;; global digits match
+                            (findpropstrict 2) (pushstring 3) (pushstring 37)
+                            (constructprop 2 2) (setlocal_2)
+                            (findpropstrict 1) (pushstring 4) (getlocal_2)
+                            (callproperty 8 1) (setlocal_3)
+                            (findpropstrict 1) (getlocal_3) (getproperty 7)
+                            (callpropvoid 1 1)
+                            (findpropstrict 1) (getlocal_3) (pushbyte 0)
+                            (getproperty 17) (callpropvoid 1 1)
+                            (findpropstrict 1) (getlocal_3) (pushbyte 2)
+                            (getproperty 17) (callpropvoid 1 1)
+                            ;; search regex and string
+                            (findpropstrict 1) (pushstring 4) (getlocal_2)
+                            (callproperty 9 1) (callpropvoid 1 1)
+                            (findpropstrict 1) (pushstring 4) (pushstring 15)
+                            (callproperty 9 1) (callpropvoid 1 1)
+                            ;; replace single and global
+                            (findpropstrict 2) (pushstring 22)
+                            (constructprop 2 1) (setlocal 4)
+                            (findpropstrict 1) (pushstring 6) (getlocal 4)
+                            (pushstring 23) (callproperty 10 2)
+                            (callpropvoid 1 1)
+                            (findpropstrict 1) (pushstring 6) (getlocal 4)
+                            (pushstring 24) (callproperty 10 2)
+                            (callpropvoid 1 1)
+                            (findpropstrict 1) (pushstring 4) (getlocal_2)
+                            (pushstring 38) (callproperty 10 2)
+                            (callpropvoid 1 1)
+                            ;; regex split and limit
+                            (findpropstrict 2) (pushstring 28)
+                            (constructprop 2 1) (setlocal 5)
+                            (findpropstrict 1) (pushstring 27) (getlocal 5)
+                            (callproperty 11 1) (setlocal 6)
+                            (findpropstrict 1) (getlocal 6) (getproperty 7)
+                            (callpropvoid 1 1)
+                            (findpropstrict 1) (getlocal 6) (pushbyte 0)
+                            (getproperty 17) (callpropvoid 1 1)
+                            (findpropstrict 1) (getlocal 6) (pushbyte 2)
+                            (getproperty 17) (callpropvoid 1 1)
+                            (findpropstrict 2) (pushstring 26)
+                            (constructprop 2 1) (setlocal 5)
+                            (findpropstrict 1) (pushstring 25) (getlocal 5)
+                            (pushbyte 2) (callproperty 11 2) (setlocal 6)
+                            (findpropstrict 1) (getlocal 6) (getproperty 7)
+                            (callpropvoid 1 1)
+                            (findpropstrict 1) (getlocal 6) (pushbyte 1)
+                            (getproperty 17) (callpropvoid 1 1)
+                            ;; exec global a+
+                            (findpropstrict 2) (pushstring 16) (pushstring 37)
+                            (constructprop 2 2) (setlocal 7)
+                            (getlocal 7) (pushstring 17) (callproperty 12 1)
+                            (setlocal 8)
+                            (findpropstrict 1) (getlocal 8) (pushbyte 0)
+                            (getproperty 17) (callpropvoid 1 1)
+                            (findpropstrict 1) (getlocal 8) (getproperty 13)
+                            (callpropvoid 1 1)
+                            (findpropstrict 1) (getlocal 7) (getproperty 14)
+                            (callpropvoid 1 1)
+                            (getlocal 7) (pushstring 17) (callproperty 12 1)
+                            (setlocal 8)
+                            (findpropstrict 1) (getlocal 8) (pushbyte 0)
+                            (getproperty 17) (callpropvoid 1 1)
+                            (findpropstrict 1) (getlocal 8) (getproperty 13)
+                            (callpropvoid 1 1)
+                            ;; ignoreCase
+                            (findpropstrict 2) (pushstring 12) (pushstring 39)
+                            (constructprop 2 2) (setlocal_1)
+                            (findpropstrict 1) (getlocal_1) (pushstring 13)
+                            (callproperty 6 1) (callpropvoid 1 1)
+                            (findpropstrict 1) (getlocal_1) (getproperty 5)
+                            (callpropvoid 1 1)
+                            ;; multiline anchor
+                            (findpropstrict 2) (pushstring 43) (pushstring 40)
+                            (constructprop 2 2) (setlocal_1)
+                            (findpropstrict 1) (getlocal_1) (pushstring 14)
+                            (callproperty 6 1) (callpropvoid 1 1)
+                            ;; flags and toString
+                            (findpropstrict 2) (pushstring 6) (pushstring 35)
+                            (constructprop 2 2) (setlocal_1)
+                            (findpropstrict 1) (getlocal_1) (callproperty 16 0)
+                            (callpropvoid 1 1)
+                            (findpropstrict 1) (getlocal_1) (getproperty 4)
+                            (callpropvoid 1 1)
+                            (findpropstrict 1) (getlocal_1) (getproperty 5)
+                            (callpropvoid 1 1)
+                            ;; counted repetition and groups
+                            (findpropstrict 2) (pushstring 45)
+                            (constructprop 2 1) (setlocal_1)
+                            (findpropstrict 1) (getlocal_1) (pushstring 44)
+                            (callproperty 6 1) (callpropvoid 1 1)
+                            ;; bracket class, dot, escaped brackets and ranges
+                            (findpropstrict 2) (pushstring 46)
+                            (constructprop 2 1) (setlocal_1)
+                            (findpropstrict 1) (getlocal_1) (pushstring 47)
+                            (callproperty 6 1) (callpropvoid 1 1)
+                            (findpropstrict 1) (getlocal_1) (pushstring 48)
+                            (callproperty 6 1) (callpropvoid 1 1)
+                            (findpropstrict 2) (pushstring 49)
+                            (constructprop 2 1) (setlocal_1)
+                            (findpropstrict 1) (getlocal_1) (pushstring 50)
+                            (callproperty 6 1) (callpropvoid 1 1)
+                            (findpropstrict 1) (getlocal_1) (pushstring 51)
+                            (callproperty 6 1) (callpropvoid 1 1)
+                            (returnvoid))))))))
+(defconstant +avm2-re-size+ (length *avm2-re-swf-data*))
+(defparameter *avm2-re-swf*
+  (make-array +avm2-re-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm2-re-swf-data*))
+
 (define-entry main "main" ()
   (put-table +rt-swf+ *avm2-swf* 0 +avm2-swf-size+)
   (when (and (= (rt-load +avm2-swf-size+) 1) (= (rt-start) 1))
@@ -1366,6 +1508,11 @@
     (rt-report)
     (setq *timer-clock* (wrap 32 (+ *timer-clock* 20)))
     (rt-slice 100000)
+    (rt-report))
+  ;; RegExp and String regexp methods
+  (put-table +rt-swf+ *avm2-re-swf* 0 +avm2-re-size+)
+  (when (= (rt-load +avm2-re-size+) 1)
+    (when (= (rt-start) 1) (mv-goto 0 1 0) (rt-run 100000))
     (rt-report)))
 
 #-ctil (main)

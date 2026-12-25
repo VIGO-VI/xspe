@@ -43,7 +43,7 @@
                                 (findpropstrict 1)
                                 (findpropstrict 5)
                                 (constructprop 5 0)
-                                (callproperty 4 0)
+                                (callproperty 6 0)
                                 (callpropvoid 1 1)
                                 ;; class C { function m() {} }; new C().m() traced
                                 ;; the class name resolves before newclass runs

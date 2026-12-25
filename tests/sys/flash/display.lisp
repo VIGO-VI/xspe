@@ -237,6 +237,16 @@
                    (tsw-tag 11 (append (tsw-u16 6) (list 0) (list 0)
                                       (list 8 12) record gbytes (list 0)))))
            (place4 (tsw-tag 26 (append (list 6 4 0 6 0) (tsw-matrix-translate 500 500))))
+           ;; a text with a negative matrix translate, placed off the stage,
+           ;; so the parser reads signed values and no pixels change
+           (txt2 (let* ((gbytes (tsw-bytes (tsw-bits (tsw-bits '() 8 0) 12 1024)))
+                        (record (append (list #x0C) (tsw-u16 5) (list 0 0 255)
+                                        (tsw-u16 1024) (list 1))))
+                    (tsw-tag 11 (append (tsw-u16 12) (list 0)
+                                       (tsw-matrix-translate -1000 -1000)
+                                       (list 8 12) record gbytes (list 0)))))
+           (place11 (tsw-tag 26 (append (list 6 12 0 12 0)
+                                        (tsw-matrix-full 65536 65536 20000 20000 18 17))))
            (sprite (tsw-tag 39 (append (tsw-u16 2) (tsw-u16 1)
                                       (tsw-tag 26 (list 2 1 0 1 0))
                                       (tsw-tag 1 nil)
@@ -301,6 +311,7 @@
            (tags (append snd startsnd snda act
                          shape place1 sprite place2 bmp place3 font txt place4 bmshape place5
                          gshape place6 mshape ssprite place7 cshape place8 btn place9 place10
+                         txt2 place11
                          show snd24 snde snd2 startsnd2
                          remove1 remove2 remove3 remove4 remove5 remove6 remove7 remove8
                          remove9 remove10 show (tsw-tag 0 nil)))

@@ -13,7 +13,7 @@
 (defparameter *fg-len* 0)
 (defparameter *fg-buf* 0)
 (defconstant +fg-buf-size+ 65536)
-(defparameter *tx-mat* (make-array 6 :element-type '(signed-byte 32) :initial-element 0))
+(defparameter *tx-mat* (make-array 6 :element-type '(unsigned-byte 32) :initial-element 0))
 
 (defun fg-buf ()
   "the scratch shape buffer, allocated once"

@@ -1,14 +1,14 @@
 adpcm code 2 sample 1000 index 10
 adpcm seq 1006 1037 969 959 968 1025
-swf: v9 FWS frames 2 fps 24 tags 42 AVM1
+swf: v9 FWS frames 2 fps 24 tags 44 AVM1
 flash: stage 100x100 frames 2
-stage 100x100 chars 15
+stage 100x100 chars 16
 true
 key down
 key down
 sound 1000 1000 -1000 -1000 2000 2000 -2000 -2000 1000 1000 -1000 -1000 2000 2000 -2000 -2000
 sound3 1006 1006 1037 1037 969 969 959 959
-movie 0 frame 1 entries 10
+movie 0 frame 1 entries 11
   depth 1 char 1 child 65535 mat 65536 65536 0 0
   depth 2 char 2 child 1 mat 65536 65536 0 0
   depth 3 char 3 child 65535 mat 65536 65536 100 100
@@ -19,6 +19,7 @@ movie 0 frame 1 entries 10
   depth 8 char 10 child 65535 mat 65536 65536 0 0
   depth 9 char 11 child 65535 mat 65536 65536 0 0
   depth 10 char 11 child 65535 mat 65536 65536 2000 0
+  depth 12 char 12 child 65535 mat 65536 65536 20000 20000
 movie 1 frame 1 entries 1
   depth 1 char 1 child 65535 mat 65536 65536 0 0
 picture 100x100 hash 02FACF5E2594A790 at 25,25 FF0000FF at 0,0 FFFF0000 red 1826 blue 678 at 30,30 FF0000FF bfill FFFF0000FF00FF00FF0000FFFFFFFFFF mask FF00FF00FFFFFFFF gfill FFFF0000FFCC0032FF660098FFCC0032 bmp FFFF0000FF00FF00FF0000FFFFFFFFFF
@@ -28,10 +29,16 @@ release
 sound4 1000 500 -800 -600 1199 1399 -800 -1600
 sound2 -1413 -1413 -1274 -1274 -1132 -1132 -986 -986
 audio 1000 1000 -1000 -1000 2000 2000 -2000 -2000
-movie 0 frame 2 entries 0
+movie 0 frame 2 entries 1
+  depth 12 char 12 child 65535 mat 65536 65536 20000 20000
 movie 1 frame 1 entries 0
 picture 100x100 hash 02FB0407FD04FBF8 at 25,25 FFFFFFFF at 0,0 FFFFFFFF red 0 blue 0 at 30,30 FFFFFFFF bfill FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF mask FFFFFFFFFFFFFFFF gfill FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF bmp FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF
 swf: v9 FWS frames 1 fps 25 tags 4 AVM2
+flash: stage 0x0 frames 1
 avm2: returned
 avm2 picture 64x64 hash 007FF9CC09443636 red 400 px FFFF0000 blue 100 px2 FF0000FF green 100 px3 FF00FF00 cyan 81 px4 FF00FFFF
+swf: v9 FWS frames 1 fps 25 tags 7 AVM2
+flash: stage 100x100 frames 1
+avm2: returned
+avm2 timeline 100x100 hash 02F8C70638FE0000 red 2500 black 7500 at 0,0 FF000000 at 25,25 FFFF0000 at 75,75 FF000000
 [exit 0]

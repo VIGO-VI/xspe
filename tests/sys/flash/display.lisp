@@ -638,6 +638,34 @@
 (defparameter *avm2-bmp-swf*
   (make-array +avm2-bmp-size+ :element-type '(unsigned-byte 8) :initial-contents *avm2-bmp-swf-bytes*))
 
+;; An AVM2 SWF that loads a 10 x 10 red PNG into a Loader with loadBytes.
+(defparameter *avm2-loader-image-swf-bytes*
+  (let* ((png '(137 80 78 71 13 10 26 10 0 0 0 13 73 72 68 82 0 0 0 10 0 0 0 10
+                8 6 0 0 0 141 50 207 189 0 0 0 20 73 68 65 84 120 156 99 248 207
+                192 240 159 24 204 48 170 144 190 10 1 146 195 199 57 171 58 252
+                177 0 0 0 0 73 69 78 68 174 66 96 130))
+         (code (append
+                 (list '(getlex 1) '(setlocal_1)
+                       '(findpropstrict 2) '(constructprop 2 0) '(setlocal_2))
+                 (loop for b in png
+                       append (list '(getlocal_2)
+                                    (list 'pushshort b)
+                                    (list 'callpropvoid 6 1)))
+                 (list '(findpropstrict 3) '(constructprop 3 0) '(setlocal_3)
+                       '(getlocal_3) '(getlocal_2) '(callpropvoid 4 1)
+                       '(getlocal_1) '(getlocal_3) '(callpropvoid 5 1)
+                       '(returnvoid)))))
+    (isa.avm2:avm2-swf-bytes
+      (isa.avm2:avm2-abc-bytes
+        :strings '("stage" "ByteArray" "Loader" "loadBytes" "addChild" "writeByte")
+        :namespaces '((22 1))
+        :multinames '((7 1 1) (7 1 2) (7 1 3) (7 1 4) (7 1 5) (7 1 6))
+        :methods (list (list :nparams 0 :locals 4 :maxstack 8 :code code))))))
+(defconstant +avm2-loader-image-size+ (length *avm2-loader-image-swf-bytes*))
+(defparameter *avm2-loader-image-swf*
+  (make-array +avm2-loader-image-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm2-loader-image-swf-bytes*))
+
 ;; An AVM2 SWF with a black 100 x 100 stage: frame 1 places a DefineShape (a
 ;; red 50 x 50 square at 25,25) and runs a minimal script that returns.
 (defparameter *avm2-timeline-swf-bytes*
@@ -1105,6 +1133,17 @@
       (host-write-hex (mem-read 32 (+ *fb-ea* (* 4 (+ (* 7 64) 6)))) 8)
       (host-write-string " red px ")
       (host-write-hex (mem-read 32 (+ *fb-ea* (* 4 (+ (* 9 64) 8)))) 8)
+      (host-newline)))
+  ;; AVM2 Loader loadBytes displays a PNG Bitmap
+  (put-table +rt-swf+ *avm2-loader-image-swf* 0 +avm2-loader-image-size+)
+  (when (= (rt-load +avm2-loader-image-size+) 1)
+    (when (= (rt-start) 1) (mv-goto 0 1 0) (rt-run 100000))
+    (rt-report)
+    (when (= (fb-alloc 64 64) 1)
+      (hle-avm2-render)
+      (host-write-string "avm2 loader image hash ") (host-write-hex (fb-hash) 16)
+      (host-write-string " red ") (host-write-udec (fb-count #xFFFF0000))
+      (host-write-string " white ") (host-write-udec (fb-count #xFFFFFFFF))
       (host-newline)))
   ;; AVM2 Sound, SoundChannel and SoundTransform
   (put-table +rt-swf+ *avm2-snd-swf* 0 +avm2-snd-size+)

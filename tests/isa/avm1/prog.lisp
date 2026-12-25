@@ -90,6 +90,25 @@
           (isa.avm1::action-call-method)
           (isa.avm1::action-trace)
           (isa.avm1::action-end))))))
+;; A missing method is named in the stop report
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defparameter *avm1-miss-swf-data*
+    (isa.avm1:avm1-swf-bytes
+      (isa.avm1:avm1-assemble
+        '((isa.avm1::action-push (:i32 0) (:str "Object"))
+          (isa.avm1::action-get-variable)
+          (isa.avm1::action-push (:str "missingThing"))
+          (isa.avm1::action-call-method)
+          (isa.avm1::action-end))))))
+(defconstant +avm1-miss-swf-size+ (length *avm1-miss-swf-data*))
+(defmacro define-avm1-miss-swf ()
+  `(progn
+     (declaim (type (simple-array (unsigned-byte 8) (,+avm1-miss-swf-size+)) *avm1-miss-swf*))
+     (defparameter *avm1-miss-swf*
+       (make-array ,+avm1-miss-swf-size+ :element-type '(unsigned-byte 8)
+                   :initial-contents ',*avm1-miss-swf-data*))))
+(define-avm1-miss-swf)
+
 (defconstant +avm1-math-swf-size+ (length *avm1-math-swf-data*))
 (defmacro define-avm1-math-swf ()
   `(progn
@@ -128,6 +147,10 @@
   (put-table +rt-swf+ *avm1-math-swf* 0 +avm1-math-swf-size+)
   (when (and (= (rt-load +avm1-math-swf-size+) 1) (= (rt-start) 1))
     (rt-slice 100000))
-  (rt-report))
+  (rt-report)
+  (put-table +rt-swf+ *avm1-miss-swf* 0 +avm1-miss-swf-size+)
+  (when (= (rt-load +avm1-miss-swf-size+) 1)
+    (when (= (rt-start) 1) (rt-slice 100000))
+    (rt-report)))
 
 #-ctil (main)

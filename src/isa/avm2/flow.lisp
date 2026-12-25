@@ -146,49 +146,74 @@
   (raise :throw :address 0))
 
 (defun avm2-deliver (cpu)
-  "deliver exception on CPU by searching current method exception_info, else leave pending/uncaught"
+  "deliver exception on CPU by searching exception tables, unwinding frames if needed"
   (declare (type avm2 cpu))
   (let ((x (avm2-exc cpu)))
     (when (or (= x +exc-unresolved+) (= x +exc-native+)
               (= x +exc-refused+) (= x +exc-illegal+))
       (return-from avm2-deliver nil))
-    (let* ((b (avm2-mth cpu))
-           (nex (if (= b 0) 0 (with-isa (avm2) (mem 32 (+ b abc-b-nexcs)))))
-           (excs (if (= b 0) 0 (with-isa (avm2) (mem 32 (+ b abc-b-excs)))))
-           (code (if (= b 0) 0 (with-isa (avm2) (mem 32 (+ b abc-b-code)))))
-           (off (wrap 32 (- (avm2-pc cpu) code)))
-           (p excs)
-           (k 0)
-           (found 0)
-           (target 0))
-      (declare (type (unsigned-byte 32) b nex excs code off p k found target))
-      (loop while (and (< k nex) (= found 0)) do
-        (let ((q p))
-          (declare (type (unsigned-byte 32) q))
-          (let ((fr (wrap 32 (abc-u30-at q #xFFFFFFFF))))
-            (setq q (wrap 32 *abc-pos*))
-            (let ((to (wrap 32 (abc-u30-at q #xFFFFFFFF))))
-              (setq q (wrap 32 *abc-pos*))
-              (let ((tg (wrap 32 (abc-u30-at q #xFFFFFFFF))))
+    (when (/= x +exc-throw+)
+      (setf (avm2-halt cpu) +halt-uncaught+)
+      (return-from avm2-deliver 1))
+    (let ((unwound 0) (done 0))
+      (declare (type u32 unwound done))
+      (loop while (= done 0) do
+        (let* ((b (avm2-mth cpu))
+               (nex (if (= b 0) 0 (with-isa (avm2) (mem 32 (+ b abc-b-nexcs)))))
+               (excs (if (= b 0) 0 (with-isa (avm2) (mem 32 (+ b abc-b-excs)))))
+               (code (if (= b 0) 0 (with-isa (avm2) (mem 32 (+ b abc-b-code)))))
+               (off (if (= unwound 0)
+                        (wrap 32 (- (avm2-pc cpu) code))
+                        (wrap 32 (- (avm2-pc cpu) code 1))))
+               (p excs) (k 0) (found 0) (target 0))
+          (declare (type u32 b nex excs code off p k found target))
+          (loop while (and (< k nex) (= found 0)) do
+            (let ((q p))
+              (declare (type u32 q))
+              (let ((fr (wrap 32 (abc-u30-at q #xFFFFFFFF))))
                 (setq q (wrap 32 *abc-pos*))
-                ;; skip the type and name multiname indices
-                (abc-u30-at q #xFFFFFFFF)
-                (setq q (wrap 32 *abc-pos*))
-                (abc-u30-at q #xFFFFFFFF)
-                (setq p (wrap 32 *abc-pos*))
-                (when (and (= x +exc-throw+) (<= fr off) (< off to))
-                  (setq found 1 target (wrap 32 (+ code tg))))))))
-        (setq k (+ k 1)))
-      (if (= found 0)
-          (setf (avm2-halt cpu) +halt-uncaught+)
-          (let ((sp (wrap 16 (+ (avm2-fl cpu) +link-slots+))))
-            (declare (type (unsigned-byte 16) sp))
-            (setf (aref (avm2-tags cpu) sp) (wrap 8 (avm2-xtag cpu))
-                  (aref (avm2-vals cpu) sp) (avm2-xval cpu)
-                  (avm2-sp cpu) (wrap 16 (+ sp 1))
-                  (avm2-pc cpu) target
-                  (avm2-npc cpu) target
-                  (avm2-exc cpu) 0
-                  (avm2-xarg cpu) 0
-                  (avm2-halt cpu) +halt-run+)))
+                (let ((to (wrap 32 (abc-u30-at q #xFFFFFFFF))))
+                  (setq q (wrap 32 *abc-pos*))
+                  (let ((tg (wrap 32 (abc-u30-at q #xFFFFFFFF))))
+                    (setq q (wrap 32 *abc-pos*))
+                    (abc-u30-at q #xFFFFFFFF)
+                    (setq q (wrap 32 *abc-pos*))
+                    (abc-u30-at q #xFFFFFFFF)
+                    (setq p (wrap 32 *abc-pos*))
+                    (when (and (<= fr off) (< off to))
+                      (setq found 1 target (wrap 32 (+ code tg))))))))
+            (setq k (+ k 1)))
+          (cond
+            ((/= found 0)
+             (let ((sp (wrap 16 (+ (avm2-fl cpu) +link-slots+))))
+               (declare (type (unsigned-byte 16) sp))
+               (setf (aref (avm2-tags cpu) sp) (wrap 8 (avm2-xtag cpu))
+                     (aref (avm2-vals cpu) sp) (avm2-xval cpu)
+                     (avm2-sp cpu) (wrap 16 (+ sp 1))
+                     (avm2-pc cpu) target
+                     (avm2-npc cpu) target
+                     (avm2-exc cpu) 0
+                     (avm2-xarg cpu) 0
+                     (avm2-halt cpu) +halt-run+
+                     done 1)))
+            ((> (avm2-depth cpu) 0)
+             (let* ((fl (avm2-fl cpu))
+                    (vals (avm2-vals cpu))
+                    (sp (wrap 16 (aref vals (wrap 16 (+ fl +link-sp+)))))
+                    (retpc (wrap 32 (aref vals (wrap 16 (+ fl +link-pc+))))))
+               (declare (type u16 fl sp) (type u32 retpc))
+               (setf (avm2-depth cpu) (wrap 16 (- (avm2-depth cpu) 1))
+                     (avm2-lp cpu) (wrap 16 (aref vals (wrap 16 (+ fl +link-lp+))))
+                     (avm2-sp cpu) sp
+                     (avm2-sc cpu) (wrap 16 (aref vals (wrap 16 (+ fl +link-sc+))))
+                     (avm2-cb cpu) (wrap 32 (aref vals (wrap 16 (+ fl +link-cb+))))
+                     (avm2-cend cpu) (wrap 32 (aref vals (wrap 16 (+ fl +link-cend+))))
+                     (avm2-mth cpu) (wrap 32 (aref vals (wrap 16 (+ fl +link-mth+))))
+                     (avm2-fl cpu) (wrap 16 (aref vals (wrap 16 (+ fl +link-fl+))))
+                     (avm2-abc cpu) (wrap 32 (aref vals (wrap 16 (+ fl +link-abc+))))
+                     (avm2-pc cpu) retpc
+                     (avm2-npc cpu) retpc
+                     unwound 1)))
+            (t
+             (setf (avm2-halt cpu) +halt-uncaught+ done 1)))))
       1)))

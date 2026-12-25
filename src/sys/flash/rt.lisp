@@ -123,6 +123,12 @@
            (= (mem-read 8 (+ ea 5)) 104))
       1 0))
 
+(defun avm2-obj-cls (o)
+  "the class record of AVM2 object O"
+  (declare (type u32 o))
+  (when (= o 0) (return-from avm2-obj-cls 0))
+  (with-isa (isa.avm2:avm2) (mem 32 (+ o isa.avm2:+avm2-obj-cls+))))
+
 (defun avm2-arr-len (obj)
   "the length of an AVM2 array object: the largest decimal key plus one"
   (declare (type u32 obj))
@@ -203,7 +209,7 @@
               (mem-write 64 (+ dst isa.avm2:+avm2-ent-val+)
                          (mem-read 64 (+ src isa.avm2:+avm2-ent-val+))))
             (setq j (+ j 1)))
-          (mem-write 32 (+ obj isa.avm2:+avm2-obj-count+) (- cnt 1))
+          (set-mem 32 (+ obj isa.avm2:+avm2-obj-count+) (- cnt 1))
           (return-from avm2-obj-del-raw 1)))
       0)))
 
@@ -339,7 +345,7 @@
                             (avm2-push-rt cpu isa.avm2:+t-obj+ o))
                         (return-from rt-resolve-avm2 (avm2-advance cpu)))
                        (t
-                        (let* ((cls (mem-read 32 (+ o isa.avm2:+avm2-obj-cls+)))
+                        (let* ((cls (avm2-obj-cls o))
                                (inst (if (/= cls 0)
                                          (mem-read 32 (+ cls isa.avm2:+avm2-cls-inst+))
                                          0)))
@@ -426,7 +432,7 @@
              (let ((o (wrap 32 (aref (isa.avm2:avm2-vals cpu) l0))))
                (declare (type u32 o))
                (when (/= o 0)
-                 (let ((cls (mem-read 32 (+ o isa.avm2:+avm2-obj-cls+))))
+                 (let ((cls (avm2-obj-cls o)))
                    (declare (type u32 cls))
                    (when (and (/= cls 0) (= (avm2-class-is-display cpu cls) 1))
                      (avm2-push-rt cpu isa.avm2:+t-obj+ o)
@@ -678,8 +684,7 @@
                            (inst (mem-read 32 (+ rec isa.avm2:+avm2-cls-inst+))))
                        (declare (type u32 iinit inst))
                        ;; the class of the instance, and its slot properties
-                       (mem-write 32 (+ o isa.avm2:+avm2-obj-cls+) rec)
-                       (avm2-obj-init-class-slots cpu o rec)
+                                              (avm2-obj-init-class-slots cpu o rec)
                        ;; the instance is the receiver of the init method
                        (setf (aref (isa.avm2:avm2-tags cpu) ridx) isa.avm2:+t-obj+
                              (aref (isa.avm2:avm2-vals cpu) ridx) o)
@@ -768,8 +773,7 @@
     (let ((o (isa.avm2:avm2-make-obj cpu rec 8)))
       (declare (type u32 o))
       (when (= o 0) (return-from avm2-make-instance 0))
-      (mem-write 32 (+ o isa.avm2:+avm2-obj-cls+) rec)
-      (avm2-obj-init-class-slots cpu o rec)
+            (avm2-obj-init-class-slots cpu o rec)
       o)))
 
 (defun avm2-class-by-name (cpu ea len)
@@ -996,7 +1000,7 @@
   (declare (type isa.avm2:avm2 cpu) (type u8 rtag) (type u64 rval) (type u32 mn nargs))
   (when (or (/= rtag isa.avm2:+t-obj+) (= rval 0))
     (return-from avm2-trait-call 0))
-  (let ((cls (mem-read 32 (+ (wrap 32 rval) isa.avm2:+avm2-obj-cls+))))
+  (let ((cls (avm2-obj-cls (wrap 32 rval))))
     (declare (type u32 cls))
     (when (= cls 0) (return-from avm2-trait-call 0))
     (let ((inst (mem-read 32 (+ cls isa.avm2:+avm2-cls-inst+))))
@@ -1114,7 +1118,7 @@
   (declare (type isa.avm2:avm2 cpu) (type u8 rtag) (type u64 rval) (type u32 mn) (type u16 ridx))
   (when (or (/= rtag isa.avm2:+t-obj+) (= rval 0))
     (return-from avm2-trait-get 0))
-  (let ((cls (mem-read 32 (+ (wrap 32 rval) isa.avm2:+avm2-obj-cls+))))
+  (let ((cls (avm2-obj-cls (wrap 32 rval))))
     (declare (type u32 cls))
     (when (= cls 0) (return-from avm2-trait-get 0))
     (let ((inst (mem-read 32 (+ cls isa.avm2:+avm2-cls-inst+))))
@@ -1138,7 +1142,7 @@
   (declare (type isa.avm2:avm2 cpu) (type u8 rtag) (type u64 rval) (type u32 mn nargs))
   (when (or (/= rtag isa.avm2:+t-obj+) (= rval 0))
     (return-from avm2-trait-set 0))
-  (let ((cls (mem-read 32 (+ (wrap 32 rval) isa.avm2:+avm2-obj-cls+))))
+  (let ((cls (avm2-obj-cls (wrap 32 rval))))
     (declare (type u32 cls))
     (when (= cls 0) (return-from avm2-trait-set 0))
     (let ((inst (mem-read 32 (+ cls isa.avm2:+avm2-cls-inst+))))
@@ -1231,8 +1235,7 @@
                                 (let ((iinit (mem-read 32 (+ rec isa.avm2:+avm2-cls-iinit+)))
                                       (inst (mem-read 32 (+ rec isa.avm2:+avm2-cls-inst+))))
                                   (declare (type u32 iinit inst))
-                                  (mem-write 32 (+ o isa.avm2:+avm2-obj-cls+) rec)
-                                  (avm2-obj-init-class-slots cpu o rec)
+                                                                    (avm2-obj-init-class-slots cpu o rec)
                                   (setf (aref (isa.avm2:avm2-tags cpu) ridx) isa.avm2:+t-obj+
                                         (aref (isa.avm2:avm2-vals cpu) ridx) o)
                                   (if (and (= (hle-avm2-construct cpu rec o ridx nargs) 0)
@@ -1259,7 +1262,7 @@
                       (declare (type u32 mn ea len nargs rval) (type u16 sp ridx) (type u8 rtag))
                       (if (/= rtag isa.avm2:+t-obj+)
                           (stop +rt-no-method+ mn)
-                          (let* ((cls (mem-read 32 (+ rval isa.avm2:+avm2-obj-cls+)))
+                          (let* ((cls (avm2-obj-cls rval))
                                  (inst (if (/= cls 0)
                                            (mem-read 32 (+ cls isa.avm2:+avm2-cls-inst+))
                                            0))
@@ -1325,7 +1328,7 @@
                       (declare (type u32 nargs rval) (type u16 sp ridx) (type u8 rtag))
                       (if (/= rtag isa.avm2:+t-obj+)
                           (stop +rt-no-class+ 0)
-                          (let* ((cls (mem-read 32 (+ rval isa.avm2:+avm2-obj-cls+)))
+                          (let* ((cls (avm2-obj-cls rval))
                                  (smn (if (= cls 0) 0
                                           (mem-read 32 (+ cls isa.avm2:+avm2-cls-super+)))))
                             (declare (type u32 cls smn))

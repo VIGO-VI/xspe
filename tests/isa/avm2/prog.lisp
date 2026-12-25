@@ -249,6 +249,27 @@
   (make-array +avm2-static-size+ :element-type '(unsigned-byte 8)
               :initial-contents *avm2-static-swf-data*))
 
+;; A method body with an activation trait: newactivation makes the slot, a
+;; scope lookup reads it back.
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defparameter *avm2-act-swf-data*
+    (isa.avm2:avm2-swf-bytes
+      (isa.avm2:avm2-abc-bytes
+        :strings '("trace" "x" "activation ok")
+        :namespaces '((22 1))
+        :multinames '((7 1 1) (7 1 2))
+        :methods (list
+                   '(:nparams 0 :locals 2 :maxstack 6
+                     :traits ((:slot 2 1 0 0))
+                     :code ((newactivation) (pushscope)
+                            (findpropstrict 2) (pushstring 3) (setproperty 2)
+                            (findpropstrict 1) (getlex 2) (callpropvoid 1 1)
+                            (returnvoid))))))))
+(defconstant +avm2-act-size+ (length *avm2-act-swf-data*))
+(defparameter *avm2-act-swf*
+  (make-array +avm2-act-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm2-act-swf-data*))
+
 ;; a ZWS SWF of 35 bytes: 'ZWS', version 13, FileLength 17, CompressedLength 23,
 ;; LZMAProperties 5D 00 10 00 00, and a raw LZMA1 stream from real xz:
 ;;   xz --format=raw --lzma1=lc=3,lp=0,pb=2,dict=4096
@@ -281,6 +302,11 @@
   ;; a class static initialiser runs once when the class is defined
   (put-table +rt-swf+ *avm2-static-swf* 0 +avm2-static-size+)
   (when (= (rt-load +avm2-static-size+) 1)
+    (when (= (rt-start) 1) (mv-goto 0 1 0) (rt-run 100000))
+    (rt-report))
+  ;; an activation object carries the method body's slot traits
+  (put-table +rt-swf+ *avm2-act-swf* 0 +avm2-act-size+)
+  (when (= (rt-load +avm2-act-size+) 1)
     (when (= (rt-start) 1) (mv-goto 0 1 0) (rt-run 100000))
     (rt-report)))
 

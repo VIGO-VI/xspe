@@ -590,6 +590,19 @@
                                                   (stop +rt-no-method+ iinit))
                                               (progn (setf (isa.avm2:avm2-sp cpu) ridx)
                                                      (avm2-advance cpu))))))))))))
+                   ((= op #x57)
+                    ;; newactivation: an object with the method's activation slot traits
+                    (let ((act (isa.avm2:avm2-make-obj cpu 0 8))
+                          (body (isa.avm2:avm2-mth cpu)))
+                      (declare (type u32 act body))
+                      (if (= act 0)
+                          (stop +rt-no-heap+ 0)
+                          (progn
+                            (avm2-init-trait-slots cpu act
+                                                   (mem-read 32 (+ body 36))
+                                                   (mem-read 32 (+ body 40)))
+                            (avm2-push-rt cpu isa.avm2:+t-obj+ act)
+                            (avm2-advance cpu)))))
                    ((= op #x58)
                     ;; newclass: make the class record and put it in the globals
                     (let* ((cidx (abc-u30-at (+ pc 1) (+ pc 6)))

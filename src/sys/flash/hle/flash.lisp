@@ -314,9 +314,10 @@
         (sexc (isa.avm1:avm1-exc cpu))
         (sxarg (isa.avm1:avm1-xarg cpu))
         (shalt (isa.avm1:avm1-halt cpu))
+        (stry (isa.avm1:avm1-tdepth cpu))
         (oldmv *mv-cur-movie*))
     (declare (type u32 spc snpc scb scend scp scplen oldmv)
-             (type u16 ssp sdepth) (type u8 sexc shalt))
+             (type u16 ssp sdepth stry) (type u8 sexc shalt))
     (setq *mv-cur-movie* mid)
     (setf (isa.avm1:avm1-pc cpu) 0
           (isa.avm1:avm1-npc cpu) 0
@@ -328,6 +329,7 @@
           (isa.avm1:avm1-depth cpu) 0
           (isa.avm1:avm1-exc cpu) 0
           (isa.avm1:avm1-xarg cpu) 0
+          (isa.avm1:avm1-tdepth cpu) 0
           (isa.avm1:avm1-halt cpu) isa.avm1:+halt-run+)
     (isa.avm1:avm1-enter-fn cpu fn 0 this-obj 1)
     (setf (isa.avm1:avm1-pc cpu) (isa.avm1:avm1-npc cpu))
@@ -353,6 +355,7 @@
           (isa.avm1:avm1-depth cpu) sdepth
           (isa.avm1:avm1-exc cpu) sexc
           (isa.avm1:avm1-xarg cpu) sxarg
+          (isa.avm1:avm1-tdepth cpu) stry
           (isa.avm1:avm1-halt cpu) shalt)
     nil))
 

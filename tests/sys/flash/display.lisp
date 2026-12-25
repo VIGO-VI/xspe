@@ -319,6 +319,27 @@
            (flen (+ 8 (length body))))
       (append (list 70 87 83 9) (tsw-u32 flen) body))))
 
+;; a DefineButton2 whose action record claims a length below its own header:
+;; the malformed length must not wrap and trap when the button is parsed
+(defparameter *badbtn-swf-bytes*
+  (let* ((btn (tsw-tag 34 (append (tsw-u16 15) (list 0) (tsw-u16 5)
+                                  (list 0)          ; end of button records
+                                  (tsw-u16 2) (tsw-u16 1)))) ; bad action length
+         (place (tsw-tag 26 (append (list 6 1 0 15 0)
+                                    (tsw-matrix-translate 20000 0))))
+         (tags (append btn place (tsw-tag 1 nil) (tsw-tag 0 nil)))
+         (body (append (tsw-rect 0 2000 0 2000) (tsw-u16 (ash 24 8)) (tsw-u16 1) tags))
+         (flen (+ 8 (length body))))
+    (append (list 70 87 83 9) (tsw-u32 flen) body)))
+(defconstant +badbtn-swf-size+ (length *badbtn-swf-bytes*))
+(defmacro def-badbtn-arr ()
+  `(progn
+     (declaim (type (simple-array (unsigned-byte 8) (,+badbtn-swf-size+)) *badbtn-swf*))
+     (defparameter *badbtn-swf*
+       (make-array ,+badbtn-swf-size+ :element-type '(unsigned-byte 8)
+                   :initial-contents ',*badbtn-swf-bytes*))))
+(def-badbtn-arr)
+
 (defconstant +display-swf-size+ (length *display-swf-bytes*))
 (defmacro def-display-arr ()
   `(progn
@@ -529,6 +550,13 @@
     (dump-dl 1)
     (movie-render)
     (dump-picture))
+  ;; a malformed DefineButton2 action record length is rejected, not wrapped
+  (put-table +rt-swf+ *badbtn-swf* 0 +badbtn-swf-size+)
+  (when (= (rt-load +badbtn-swf-size+) 1)
+    (when (= (rt-start) 1) (movie-run) (movie-render))
+    (when (= *fb-ok* 1) (hle-avm2-render))
+    (host-write-string "malformed button ok")
+    (host-newline))
   ;; AVM2: a Sprite drawn with the Graphics API, added to the stage
   (put-table +rt-swf+ *avm2-draw-swf* 0 +avm2-draw-size+)
   (when (= (rt-load +avm2-draw-size+) 1)

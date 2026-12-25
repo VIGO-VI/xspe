@@ -12,6 +12,10 @@ flash: stage 0x0 frames 1
 noScale
 A 
 [object]
+255
+14
+1193046
+0
 swf: v8 FWS frames 1 fps 25 tags 3 AVM1
 flash: stage 0x0 frames 1
 2

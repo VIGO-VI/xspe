@@ -12,8 +12,8 @@
 (in-package :sys.flash)
 
 ;; capacities
-(defconstant +mv-max+ 64)
-(defconstant +mv-dl-max+ 64)
+(defconstant +mv-max+ 512)
+(defconstant +mv-dl-max+ 256)
 (defconstant +ch-max+ 4096)
 (defconstant +mv-none+ #xFFFF)
 
@@ -366,13 +366,18 @@
   (let ((ei (dl-new mid depth)))
     (declare (type u32 ei))
     (when (= ei #xFFFFFFFF) (return-from mv-create-empty #xFFFFFFFF))
-    (let* ((base (+ (dl-base mid) (* ei +dl-size+)))
-           (child (mv-alloc mid depth 0 0 0 1)))
-      (declare (type u32 base) (type u16 child))
-      (setf (aref *dl* (+ base +dl-char+)) 0
-            (aref *dl* (+ base +dl-name-ea+)) name-ea
-            (aref *dl* (+ base +dl-name-len+)) name-len
-            (aref *dl* (+ base +dl-child+)) child)
+    (let ((base (+ (dl-base mid) (* ei +dl-size+))))
+      (declare (type u32 base))
+      (let ((old (aref *dl* (+ base +dl-child+))))
+        (declare (type u32 old))
+        (when (and (/= old +mv-none+) (< old +mv-max+))
+          (mv-free (wrap 16 old))))
+      (let ((child (mv-alloc mid depth 0 0 0 1)))
+        (declare (type u16 child))
+        (setf (aref *dl* (+ base +dl-char+)) 0
+              (aref *dl* (+ base +dl-name-ea+)) name-ea
+              (aref *dl* (+ base +dl-name-len+)) name-len
+              (aref *dl* (+ base +dl-child+)) child))
       (hle-movie-named mid base)
       ei)))
 
@@ -514,6 +519,27 @@
       (setf (aref *mv-count* mid) (- n 1)))
     nil))
 
+(defun mv-remove-clip (mid)
+  "remove clip MID from its parent's display list"
+  (declare (type u16 mid))
+  (when (or (>= mid +mv-max+) (= mid 0) (= (aref *mv-used* mid) 0))
+    (return-from mv-remove-clip nil))
+  (let ((par (aref *mv-parent* mid)))
+    (declare (type u16 par))
+    (when (and (/= par +mv-none+) (< par +mv-max+) (= (aref *mv-used* par) 1))
+      (let* ((base (dl-base par))
+             (n (aref *mv-count* par))
+             (i 0)
+             (depth #xFFFF))
+        (declare (type u32 base i depth) (type u16 n))
+        (loop while (and (< i n) (= depth #xFFFF)) do
+          (if (= (aref *dl* (+ base (* i +dl-size+) +dl-child+)) mid)
+              (setq depth (aref *dl* (+ base (* i +dl-size+) +dl-depth+)))
+              (setq i (+ i 1))))
+        (when (/= depth #xFFFF)
+          (mv-remove-depth par (wrap 16 depth))))))
+  nil)
+
 (defun mv-remove1 (mid pay len)
   (declare (type u16 mid) (type u32 pay len))
   (when (>= len 4) (mv-remove-depth mid (le16 (+ pay 2))))
@@ -643,18 +669,24 @@
       (let ((cur (aref *mv-cursor* mid)))
         (declare (type u32 cur))
         (when (>= cur (aref *mv-end* mid))
-          (setq passes (+ passes 1))
-          ;; a stream with no ShowFrame must not loop forever
-          (when (> passes 2)
-            (setf (aref *mv-playing* mid) 0)
-            (setq done 1))
-          (setf (aref *mv-cursor* mid) (aref *mv-start* mid)
-                (aref *mv-frame* mid) 0)
-          (setq cur (aref *mv-start* mid)))
-        (let* ((cl (le16 cur))
-               (tt (ash cl -6))
-               (tl (logand cl #x3F))
-               (hdr 2))
+          (if (<= (aref *mv-total* mid) 1)
+              ;; a single-frame movie holds its frame; its frame action
+              ;; runs once until a script moves the playhead again
+              (setq done 1)
+              (progn
+                (setq passes (+ passes 1))
+                ;; a stream with no ShowFrame must not loop forever
+                (when (> passes 2)
+                  (setf (aref *mv-playing* mid) 0)
+                  (setq done 1))
+                (setf (aref *mv-cursor* mid) (aref *mv-start* mid)
+                      (aref *mv-frame* mid) 0)
+                (setq cur (aref *mv-start* mid)))))
+        (when (= done 0)
+          (let* ((cl (le16 cur))
+                 (tt (ash cl -6))
+                 (tl (logand cl #x3F))
+                 (hdr 2))
           (declare (type u32 cl tt tl hdr))
           (when (= tl #x3F)
             (setq tl (le32 (+ cur 2)) hdr 6))
@@ -664,12 +696,17 @@
             (cond
               ((= tt swf-tag-end)
                (mv-flush-actions mid)
-               (setq passes (+ passes 1))
-               (when (> passes 2)
-                 (setf (aref *mv-playing* mid) 0)
-                 (setq done 1))
-               (setf (aref *mv-cursor* mid) (aref *mv-start* mid)
-                     (aref *mv-frame* mid) 0))
+               (if (<= (aref *mv-total* mid) 1)
+                   (progn
+                     (setf (aref *mv-cursor* mid) (aref *mv-end* mid))
+                     (setq done 1))
+                   (progn
+                     (setq passes (+ passes 1))
+                     (when (> passes 2)
+                       (setf (aref *mv-playing* mid) 0)
+                       (setq done 1))
+                     (setf (aref *mv-cursor* mid) (aref *mv-start* mid)
+                           (aref *mv-frame* mid) 0))))
               ((= tt swf-tag-show-frame)
                (setf (aref *mv-frame* mid) (wrap 16 (+ 1 (aref *mv-frame* mid))))
                ;; a real device takes one frame of audio per movie frame
@@ -699,7 +736,7 @@
                (when (>= tl 4) (dict-add (le16 pay) tt pay tl)))
               ((/= (mv-define-tag-p tt) 0)
                (when (>= tl 2) (dict-add (le16 pay) tt pay tl)))
-              (t nil)))))))
+              (t nil))))))))
   ;; each child runs one frame of its own
   (let ((n (aref *mv-count* mid))
         (i 0))

@@ -496,7 +496,16 @@
   (defparameter *avm1-once-swf-data*
     (isa.avm1:avm1-swf-bytes
       (isa.avm1:avm1-assemble
-        '((isa.avm1::action-push (:str "once"))
+        '((isa.avm1::action-push (:str "_root"))
+          (isa.avm1::action-get-variable)
+          (isa.avm1::action-push (:str "onEnterFrame"))
+          (isa.avm1::action-define-function "" ()
+            ((isa.avm1::action-push (:str "enter"))
+             (isa.avm1::action-trace)
+             (isa.avm1::action-push :undef)
+             (isa.avm1::action-return)))
+          (isa.avm1::action-set-member)
+          (isa.avm1::action-push (:str "once"))
           (isa.avm1::action-trace)
           (isa.avm1::action-end))))))
 (defconstant +avm1-once-swf-size+ (length *avm1-once-swf-data*))

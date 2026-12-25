@@ -135,9 +135,9 @@
 (defparameter *timer-due* (make-array +timer-max+ :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *timer-clock* 0)
 
-(defun hle-timer-call (cpu fn)
-  "run the interval function FN in a fresh call frame and restore the timeline state"
-  (declare (type isa.avm1:avm1 cpu) (type u32 fn))
+(defun hle-avm1-call-fn (cpu fn this-obj mid)
+  "run function FN as THIS-OBJ in movie MID and restore the current activation"
+  (declare (type isa.avm1:avm1 cpu) (type u32 fn) (type u32 this-obj) (type u16 mid))
   (let ((spc (isa.avm1:avm1-pc cpu))
         (snpc (isa.avm1:avm1-npc cpu))
         (scb (isa.avm1:avm1-cb cpu))
@@ -152,17 +152,19 @@
         (oldmv *mv-cur-movie*))
     (declare (type u32 spc snpc scb scend scp scplen oldmv)
              (type u16 ssp sdepth) (type u8 sexc shalt))
-    (setq *mv-cur-movie* 0)
+    (setq *mv-cur-movie* mid)
     (setf (isa.avm1:avm1-pc cpu) 0
           (isa.avm1:avm1-npc cpu) 0
           (isa.avm1:avm1-cb cpu) 0
           (isa.avm1:avm1-cend cpu) 0
+          (isa.avm1:avm1-cp cpu) 0
+          (isa.avm1:avm1-cplen cpu) 0
           (isa.avm1:avm1-sp cpu) 0
           (isa.avm1:avm1-depth cpu) 0
           (isa.avm1:avm1-exc cpu) 0
           (isa.avm1:avm1-xarg cpu) 0
           (isa.avm1:avm1-halt cpu) isa.avm1:+halt-run+)
-    (isa.avm1:avm1-enter-fn cpu fn 0 0 1)
+    (isa.avm1:avm1-enter-fn cpu fn 0 this-obj 1)
     (setf (isa.avm1:avm1-pc cpu) (isa.avm1:avm1-npc cpu))
     (let ((guard 0))
       (declare (type u32 guard))
@@ -188,6 +190,11 @@
           (isa.avm1:avm1-xarg cpu) sxarg
           (isa.avm1:avm1-halt cpu) shalt)
     nil))
+
+(defun hle-timer-call (cpu fn)
+  "run the interval function FN in a fresh call frame and restore the timeline state"
+  (declare (type isa.avm1:avm1 cpu) (type u32 fn))
+  (hle-avm1-call-fn cpu fn 0 0))
 
 (defun hle-timers-tick (cpu mid)
   "advance the frame clock and run due intervals for the root movie"
@@ -254,7 +261,26 @@
       (mov-prop-set-int cpu o "_currentframe" (aref *mv-frame* mid))
       ;; the whole SWF is in memory: every frame is loaded
       (mov-prop-set-int cpu o "_framesloaded" (aref *mv-total* mid))))
-  (hle-timers-tick cpu mid))
+  nil)
+
+(defun hle-movie-tick (cpu)
+  "per-frame clip events and timers for the AVM1 movie"
+  (declare (type isa.avm1:avm1 cpu))
+  (when (and (= *rt-vm* +vm-avm1+) (= *rt-stop* +rt-ok+)
+             (/= *hle-onenter-str* 0))
+    (let ((i 0))
+      (declare (type u32 i))
+      (loop while (and (< i +mv-max+) (= *rt-stop* +rt-ok+)) do
+        (when (and (= (aref *mv-used* i) 1) (/= (aref *mv-obj* i) 0))
+          (let ((o (aref *mv-obj* i)))
+            (declare (type u32 o))
+            (when (and (= (isa.avm1:avm1-obj-get o *hle-onenter-str*) 1)
+                       (= isa.avm1:*avm1-res-tag* isa.avm1:+t-fn+))
+              (hle-avm1-call-fn cpu (wrap 32 isa.avm1:*avm1-res-val*) o
+                                (wrap 16 i)))))
+        (setq i (+ i 1)))))
+  (hle-timers-tick cpu 0)
+  nil)
 
 (defmacro mov-name-is (name s)
   "true if the string record NAME holds the literal S"
@@ -301,6 +327,7 @@
 (defparameter *avm1-shared-obj* 0)
 (defparameter *avm1-movieclip-proto* 0)
 (defparameter *avm1-object-proto* 0)
+(defparameter *hle-onenter-str* 0)
 (defparameter *math-rand* 305419896)
 
 (defun math-rand-f64 ()
@@ -1163,12 +1190,14 @@
                    (setf (isa.avm1:avm1-sp cpu) (wrap 16 (+ base 1)))
                    1))))
           ((and (= nargs 1) (mov-name-is name "gotoAndStop"))
-           (mv-goto mid (wrap 16 (isa.avm1:avm1-to-u32
+           (mv-goto mid (wrap 16 (hle-goto-frame-value
+                                 cpu mid
                                  (aref (isa.avm1:avm1-tags cpu) arg0)
                                  (aref (isa.avm1:avm1-vals cpu) arg0)))
                     0))
           ((and (= nargs 1) (mov-name-is name "gotoAndPlay"))
-           (mv-goto mid (wrap 16 (isa.avm1:avm1-to-u32
+           (mv-goto mid (wrap 16 (hle-goto-frame-value
+                                 cpu mid
                                  (aref (isa.avm1:avm1-tags cpu) arg0)
                                  (aref (isa.avm1:avm1-vals cpu) arg0)))
                     1))
@@ -1360,6 +1389,7 @@
   (let ((g (isa.avm1:avm1-globals cpu))
         (math (isa.avm1:avm1-make-obj cpu 16)))
     (when (= math 0) (return-from hle-avm1-start (stop +rt-no-heap+ 0)))
+    (setq *hle-onenter-str* (make-avm1-lit cpu "onEnterFrame"))
     (isa.avm1:avm1-obj-set cpu math (make-avm1-lit cpu "PI") isa.avm1:+t-num+ #x400921FB54442D18)
     (isa.avm1:avm1-obj-set cpu g (make-avm1-lit cpu "Math") isa.avm1:+t-obj+ math)
     (isa.avm1:avm1-obj-set cpu g (make-avm1-lit cpu "math") isa.avm1:+t-obj+ math)
@@ -1550,6 +1580,17 @@
             (t
              (setq p (+ pay tl)))))))
     res))
+
+(defun hle-goto-frame-value (cpu mid tag val)
+  "the frame number named by the tagged value (TAG, VAL) in movie MID, or 0"
+  (declare (type isa.avm1:avm1 cpu) (type u16 mid) (type u8 tag) (type u64 val))
+  (if (= tag isa.avm1:+t-str+)
+      (let ((sr (wrap 32 val)))
+        (declare (type u32 sr))
+        (hle-avm1-frame-label mid (+ sr isa.avm1:+str-data+)
+                              (with-isa (isa.avm1:avm1)
+                                (mem 32 (+ sr isa.avm1:+str-len+)))))
+      (isa.avm1:avm1-to-u32 tag val)))
 
 (defun hle-avm1-call-frame (cpu mid frame)
   "run the frame actions of FRAME in movie MID inside the current activation"
@@ -1869,14 +1910,16 @@
            (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0))
           ((and (= len 11) (bytes= ea "gotoAndPlay") (>= nargs 1))
            (let ((idx (wrap 16 (+ base (- nargs 1)))))
-             (mv-goto mid (wrap 16 (isa.avm1:avm1-to-u32
+             (mv-goto mid (wrap 16 (hle-goto-frame-value
+                                   cpu mid
                                    (aref (isa.avm1:avm1-tags cpu) idx)
                                    (aref (isa.avm1:avm1-vals cpu) idx)))
                       1))
            (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0))
           ((and (= len 11) (bytes= ea "gotoAndStop") (>= nargs 1))
            (let ((idx (wrap 16 (+ base (- nargs 1)))))
-             (mv-goto mid (wrap 16 (isa.avm1:avm1-to-u32
+             (mv-goto mid (wrap 16 (hle-goto-frame-value
+                                   cpu mid
                                    (aref (isa.avm1:avm1-tags cpu) idx)
                                    (aref (isa.avm1:avm1-vals cpu) idx)))
                       0))
@@ -2254,6 +2297,20 @@
                  ((= op #x09) (sound-stop-all) 1)         ; stop all sounds
                  ((= op #x81) (mv-goto mid (wrap 16 (+ 1 (le16 (+ pc 3)))) 0) 1)
                  ((= op #x8A) 1)         ; wait for frame: every frame is loaded
+                 ((= op #x8B) 1)         ; SetTarget changes later name lookup
+                 ((= op #x8C)
+                  (let* ((p (+ pc 3))
+                         (ln (le16 (+ pc 1)))
+                         (n 0))
+                    (declare (type u32 p ln n))
+                    (loop while (and (< n ln)
+                                     (/= (mem-read 8 (+ p n)) 0)) do
+                      (setq n (+ n 1)))
+                    (let ((f (hle-avm1-frame-label mid p n)))
+                      (declare (type u32 f))
+                      (when (> f 0)
+                        (mv-goto mid (wrap 16 f) 1)))
+                    1))
                  ((= op #x8D) 1)
                  ((= op #x9F) (mv-goto-frame2 cpu mid pc))
                  (t 0))))
@@ -2282,11 +2339,13 @@
                 (vv (aref (isa.avm1:avm1-vals cpu) sp)))
             (declare (type u8 tg) (type u64 vv))
             (setf (isa.avm1:avm1-sp cpu) sp)
-            (if (= tg isa.avm1:+t-str+)
-                0                       ; frame labels are not read yet
-                (progn (mv-goto mid (wrap 16 (isa.avm1:avm1-to-u32 tg vv))
-                                (if (/= (logand flags 2) 0) 1 0))
-                       1)))))))
+            (let ((f (hle-goto-frame-value cpu mid tg vv)))
+              (declare (type u32 f))
+              (if (and (= tg isa.avm1:+t-str+) (= f 0))
+                  0
+                  (progn (mv-goto mid (wrap 16 f)
+                                  (if (/= (logand flags 2) 0) 1 0))
+                         1))))))))
 
 ;;; AVM2 HLE
 

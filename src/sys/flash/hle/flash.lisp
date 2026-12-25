@@ -568,6 +568,12 @@
            (mv-step-one mid -1))
           ((and (= nargs 0) (mov-name-is name "stopAllSounds")))
           ((and (= nargs 0) (mov-name-is name "toggleQuality")))
+          ((and (= nargs 0) (mov-name-is name "getBytesTotal"))
+           (return-from hle-avm1-call-method
+             (hle-avm1-ret cpu base isa.avm1:+t-int+ 0)))
+          ((and (= nargs 1) (mov-name-is name "loadMovie")))
+          ((and (= nargs 0) (mov-name-is name "unloadMovie")))
+          ((and (= nargs 1) (mov-name-is name "attachSound")))
           ((and (= nargs 1) (mov-name-is name "gotoAndStop"))
            (mv-goto mid (wrap 16 (isa.avm1:avm1-to-u32
                                  (aref (isa.avm1:avm1-tags cpu) arg0)
@@ -765,6 +771,18 @@
                               (setq vt isa.avm1:+t-undef+ vv 0)))
                         (setq p (+ q 1))))
                     (return-from hle-avm1-resolve (hle-avm1-ret cpu sp vt vv)))))))
+        ;; a property of the current clip object or of a parent clip
+        (let ((cm (wrap 16 *mv-cur-movie*)) (lvl 0))
+          (declare (type u16 cm) (type u32 lvl))
+          (loop while (and (< lvl 8) (/= cm +mv-none+))
+                do
+                (let ((co (aref *mv-obj* cm)))
+                  (declare (type u32 co))
+                  (when (and (/= co 0) (= (isa.avm1:avm1-obj-get co name-ea) 1))
+                    (return-from hle-avm1-resolve
+                      (hle-avm1-ret cpu sp isa.avm1:*avm1-res-tag*
+                                    isa.avm1:*avm1-res-val*)))
+                  (setq cm (aref *mv-parent* cm) lvl (+ lvl 1)))))
         ;; an undeclared variable reads as undefined, as AVM1 does
         (return-from hle-avm1-resolve (hle-avm1-ret cpu sp isa.avm1:+t-undef+ 0))))
     (when (= op #x3D)
@@ -947,6 +965,31 @@
                     (aref *dl* (+ e +dl-cx+ 3)) (wrap 32 (floor (* al 256) 100))
                     (aref *dl* (+ e +dl-visible+)) (if (/= vis 0) 1 0)))))))))
 
+(defun hle-movie-named (mid e)
+  "store a named display entry as a property of its movie's clip object"
+  (declare (type u16 mid) (type u32 e))
+  (when (and (= *rt-vm* +vm-avm1+) (< mid +mv-max+)
+             (= (aref *mv-used* mid) 1))
+    (let ((cpu *rt-avm1*)
+          (pobj (aref *mv-obj* mid))
+          (child (aref *dl* (+ e +dl-child+)))
+          (ne (aref *dl* (+ e +dl-name-ea+)))
+          (nl (aref *dl* (+ e +dl-name-len+))))
+      (declare (type isa.avm1:avm1 cpu) (type u32 pobj child ne nl))
+      (when (and (/= pobj 0) (> nl 0))
+        (let* ((ks (isa.avm1:avm1-make-str cpu ne nl))
+               (co (if (and (/= child +mv-none+) (< child +mv-max+))
+                       (aref *mv-obj* child) 0)))
+          (declare (type u32 ks co))
+          (if (and (/= ks 0) (/= co 0))
+              (isa.avm1:avm1-obj-set cpu pobj ks isa.avm1:+t-obj+ (wrap 64 co))
+              (when (/= ks 0)
+                (let ((ph (isa.avm1:avm1-make-obj cpu 8)))
+                  (declare (type u32 ph))
+                  (when (/= ph 0)
+                    (isa.avm1:avm1-obj-set cpu pobj ks isa.avm1:+t-obj+ (wrap 64 ph))))))))))
+  nil)
+
 (defun mov-prop-get (cpu mid idx)
   "GetProperty: push property IDX of MID"
   (declare (type isa.avm1:avm1 cpu) (type u16 mid) (type u32 idx))
@@ -1073,8 +1116,9 @@
 
 (defun mv-step-one (mid delta)
   "nextFrame (DELTA 1) or prevFrame (DELTA -1): one frame and stop"
-  (declare (type u16 mid delta))
-  (let ((cur (wrap 16 (+ 1 (aref *mv-frame* mid)))))
+  (declare (type u16 mid) (type s32 delta))
+  (let ((cur (wrap 32 (+ 1 (aref *mv-frame* mid)))))
+    (declare (type u32 cur))
     (mv-goto mid (wrap 16 (+ cur delta)) 0))
   nil)
 

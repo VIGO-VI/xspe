@@ -367,7 +367,9 @@
           (setq q (+ q n 1))))
       (when (/= (logand flags #x40) 0)
         (setf (aref *dl* (+ base +dl-clip+)) (le16 q))
-        (setq q (+ q 2))))
+        (setq q (+ q 2)))
+      (when (> (aref *dl* (+ base +dl-name-len+)) 0)
+        (hle-movie-named mid base)))
     nil))
 
 (defun mv-place3 (mid pay len)
@@ -416,7 +418,9 @@
         (setq q (+ q 2)))
       (when (/= (logand flags #x2000) 0)
         (setf (aref *dl* (+ base +dl-visible+)) (mem-read 8 q))
-        (setq q (+ q 1))))
+        (setq q (+ q 1)))
+      (when (> (aref *dl* (+ base +dl-name-len+)) 0)
+        (hle-movie-named mid base)))
     nil))
 
 (defun mv-place1 (mid pay len)

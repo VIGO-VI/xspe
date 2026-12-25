@@ -843,6 +843,36 @@
   (make-array +avm2-timer-size+ :element-type '(unsigned-byte 8)
               :initial-contents *avm2-timer-swf-data*))
 
+;; setTimeout and setInterval run callbacks on the frame clock
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defparameter *avm2-sched-swf-data*
+    (isa.avm2:avm2-swf-bytes
+      (isa.avm2:avm2-abc-bytes
+        :strings '("trace" "setTimeout" "setInterval" "timeout" "interval")
+        :namespaces '((22 1))
+        :multinames '((7 1 1) (7 1 2) (7 1 3) (7 1 4) (7 1 5))
+        :methods (list
+                   '(:nparams 0 :locals 2 :maxstack 8
+                     :code ((findpropstrict 2) (newfunction 1) (pushbyte 10)
+                            (callpropvoid 2 2)
+                            (findpropstrict 3) (newfunction 2) (pushbyte 10)
+                            (callpropvoid 3 2)
+                            (returnvoid)))
+                   '(:nparams 0 :locals 2 :maxstack 4
+                     :code ((getlocal_0) (pushscope)
+                            (findpropstrict 1) (pushstring 4)
+                            (callpropvoid 1 1)
+                            (returnvoid)))
+                   '(:nparams 0 :locals 2 :maxstack 4
+                     :code ((getlocal_0) (pushscope)
+                            (findpropstrict 1) (pushstring 5)
+                            (callpropvoid 1 1)
+                            (returnvoid))))))))
+(defconstant +avm2-sched-size+ (length *avm2-sched-swf-data*))
+(defparameter *avm2-sched-swf*
+  (make-array +avm2-sched-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm2-sched-swf-data*))
+
 ;; a ZWS SWF of 35 bytes: 'ZWS', version 13, FileLength 17, CompressedLength 23,
 ;; LZMAProperties 5D 00 10 00 00, and a raw LZMA1 stream from real xz:
 ;;   xz --format=raw --lzma1=lc=3,lp=0,pb=2,dict=4096
@@ -955,6 +985,14 @@
   ;; Timer dispatches TIMER then TIMER_COMPLETE
   (put-table +rt-swf+ *avm2-timer-swf* 0 +avm2-timer-size+)
   (when (= (rt-load +avm2-timer-size+) 1)
+    (when (= (rt-start) 1) (mv-goto 0 1 0) (rt-run 100000))
+    (rt-report)
+    (setq *timer-clock* (wrap 32 (+ *timer-clock* 20)))
+    (rt-slice 100000)
+    (rt-report))
+  ;; setTimeout and setInterval callbacks
+  (put-table +rt-swf+ *avm2-sched-swf* 0 +avm2-sched-size+)
+  (when (= (rt-load +avm2-sched-size+) 1)
     (when (= (rt-start) 1) (mv-goto 0 1 0) (rt-run 100000))
     (rt-report)
     (setq *timer-clock* (wrap 32 (+ *timer-clock* 20)))

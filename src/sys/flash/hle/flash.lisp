@@ -126,6 +126,123 @@
         (isa.avm1:avm1-obj-set cpu g (make-avm1-lit cpu "_global") isa.avm1:+t-obj+ g)))
     nil))
 
+(defconstant +timer-max+ 32)
+(defparameter *timer-used* (make-array +timer-max+ :element-type '(unsigned-byte 8) :initial-element 0))
+(defparameter *timer-fn* (make-array +timer-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *timer-int* (make-array +timer-max+ :element-type '(unsigned-byte 32) :initial-element 1))
+(defparameter *timer-due* (make-array +timer-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *timer-clock* 0)
+
+(defun hle-timer-call (cpu fn)
+  "run the interval function FN in a fresh call frame and restore the timeline state"
+  (declare (type isa.avm1:avm1 cpu) (type u32 fn))
+  (let ((spc (isa.avm1:avm1-pc cpu))
+        (snpc (isa.avm1:avm1-npc cpu))
+        (scb (isa.avm1:avm1-cb cpu))
+        (scend (isa.avm1:avm1-cend cpu))
+        (scp (isa.avm1:avm1-cp cpu))
+        (scplen (isa.avm1:avm1-cplen cpu))
+        (ssp (isa.avm1:avm1-sp cpu))
+        (sdepth (isa.avm1:avm1-depth cpu))
+        (sexc (isa.avm1:avm1-exc cpu))
+        (sxarg (isa.avm1:avm1-xarg cpu))
+        (shalt (isa.avm1:avm1-halt cpu))
+        (oldmv *mv-cur-movie*))
+    (declare (type u32 spc snpc scb scend scp scplen oldmv)
+             (type u16 ssp sdepth) (type u8 sexc shalt))
+    (setq *mv-cur-movie* 0)
+    (setf (isa.avm1:avm1-pc cpu) 0
+          (isa.avm1:avm1-npc cpu) 0
+          (isa.avm1:avm1-cb cpu) 0
+          (isa.avm1:avm1-cend cpu) 0
+          (isa.avm1:avm1-sp cpu) 0
+          (isa.avm1:avm1-depth cpu) 0
+          (isa.avm1:avm1-exc cpu) 0
+          (isa.avm1:avm1-xarg cpu) 0
+          (isa.avm1:avm1-halt cpu) isa.avm1:+halt-run+)
+    (isa.avm1:avm1-enter-fn cpu fn 0)
+    (setf (isa.avm1:avm1-pc cpu) (isa.avm1:avm1-npc cpu))
+    (let ((guard 0))
+      (declare (type u32 guard))
+      (loop
+        (when (/= (isa.avm1:avm1-exc cpu) 0)
+          (unless (= (rt-handle-avm1 cpu) 1) (return)))
+        (when (/= (isa.avm1:avm1-halt cpu) isa.avm1:+halt-run+) (return))
+        (when (or (>= guard 1000000) (/= *rt-stop* +rt-ok+)) (return))
+        (let ((n (isa.avm1:avm1-run cpu 100000)))
+          (declare (type u32 n))
+          (when (= n 0) (return))
+          (setq guard (+ guard n)))))
+    (setq *mv-cur-movie* oldmv)
+    (setf (isa.avm1:avm1-pc cpu) spc
+          (isa.avm1:avm1-npc cpu) snpc
+          (isa.avm1:avm1-cb cpu) scb
+          (isa.avm1:avm1-cend cpu) scend
+          (isa.avm1:avm1-cp cpu) scp
+          (isa.avm1:avm1-cplen cpu) scplen
+          (isa.avm1:avm1-sp cpu) ssp
+          (isa.avm1:avm1-depth cpu) sdepth
+          (isa.avm1:avm1-exc cpu) sexc
+          (isa.avm1:avm1-xarg cpu) sxarg
+          (isa.avm1:avm1-halt cpu) shalt)
+    nil))
+
+(defun hle-timers-tick (cpu mid)
+  "advance the frame clock and run due intervals for the root movie"
+  (declare (type isa.avm1:avm1 cpu) (type u16 mid))
+  (when (and (= mid 0) (= *rt-vm* +vm-avm1+))
+    (let ((fps (ash (mem-read 32 (+ +rt-swfix+ swf-ix-fps)) -8)))
+      (declare (type u32 fps))
+      (let ((step (if (> fps 0) (wrap 32 (floor 1000 fps)) 40)))
+        (declare (type u32 step))
+        (setq *timer-clock* (wrap 32 (+ *timer-clock* step)))
+        (let ((i 0))
+          (declare (type u32 i))
+          (loop while (and (< i +timer-max+) (= *rt-stop* +rt-ok+)) do
+            (when (and (= (aref *timer-used* i) 1)
+                       (<= (aref *timer-due* i) *timer-clock*))
+              (let ((fn (aref *timer-fn* i))
+                    (intv (aref *timer-int* i)))
+                (declare (type u32 fn intv))
+                (setf (aref *timer-due* i) (wrap 32 (+ *timer-clock* intv)))
+                (when (/= fn 0) (hle-timer-call cpu fn))))
+            (setq i (+ i 1)))))))
+  nil)
+
+(defun hle-avm1-set-interval (cpu sp nargs)
+  "register a setInterval(function, delay) timer -> id, or 0"
+  (declare (type isa.avm1:avm1 cpu) (type u16 sp) (type u32 nargs))
+  (when (< nargs 2) (return-from hle-avm1-set-interval 0))
+  (let ((i0 (wrap 16 (- sp 3)))
+        (i1 (wrap 16 (- sp 4))))
+    (declare (type u16 i0 i1))
+    (unless (= (aref (isa.avm1:avm1-tags cpu) i0) isa.avm1:+t-fn+)
+      (return-from hle-avm1-set-interval 0))
+    (let ((ms (isa.avm1:avm1-to-u32 (aref (isa.avm1:avm1-tags cpu) i1)
+                                   (aref (isa.avm1:avm1-vals cpu) i1)))
+          (fn (wrap 32 (aref (isa.avm1:avm1-vals cpu) i0)))
+          (slot -1))
+      (declare (type u32 ms fn) (type s32 slot))
+      (dotimes (i +timer-max+)
+        (when (and (= slot -1) (= (aref *timer-used* i) 0))
+          (setq slot (wrap 32 i))))
+      (if (< slot 0)
+          0
+          (progn
+            (setf (aref *timer-used* slot) 1
+                  (aref *timer-fn* slot) fn
+                  (aref *timer-int* slot) (if (< ms 1) 1 ms)
+                  (aref *timer-due* slot) (wrap 32 (+ *timer-clock* (if (< ms 1) 1 ms))))
+            (wrap 32 (+ slot 1)))))))
+
+(defun hle-avm1-clear-interval (id)
+  "drop the timer numbered ID"
+  (declare (type u32 id))
+  (when (and (>= id 1) (<= id +timer-max+))
+    (setf (aref *timer-used* (- id 1)) 0
+          (aref *timer-fn* (- id 1)) 0))
+  nil)
+
 (defun hle-movie-frame (cpu mid)
   "the frame-dependent properties of MID's MovieClip object"
   (declare (type isa.avm1:avm1 cpu) (type u16 mid))
@@ -134,7 +251,8 @@
     (when (/= o 0)
       (mov-prop-set-int cpu o "_currentframe" (aref *mv-frame* mid))
       ;; the whole SWF is in memory: every frame is loaded
-      (mov-prop-set-int cpu o "_framesloaded" (aref *mv-total* mid)))))
+      (mov-prop-set-int cpu o "_framesloaded" (aref *mv-total* mid))))
+  (hle-timers-tick cpu mid))
 
 (defmacro mov-name-is (name s)
   "true if the string record NAME holds the literal S"
@@ -553,10 +671,19 @@
                     (mov-name-is name "loadMovie")
                     (mov-name-is name "unloadMovie")
                     (mov-name-is name "flush")
-                    (mov-name-is name "clear"))
+                    (mov-name-is name "clear")
+                    (mov-name-is name "attachSound")
+                    (mov-name-is name "start")
+                    (mov-name-is name "stop")
+                    (mov-name-is name "setVolume")
+                    (mov-name-is name "getVolume")
+                    (mov-name-is name "setPan")
+                    (mov-name-is name "loadSound"))
             (return-from hle-avm1-call-method
               (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0)))
-          (when (mov-name-is name "getBytesTotal")
+          (when (or (mov-name-is name "getBytesTotal")
+                    (mov-name-is name "getBytesLoaded")
+                    (mov-name-is name "getNextHighestDepth"))
             (return-from hle-avm1-call-method
               (hle-avm1-ret cpu base isa.avm1:+t-int+ 0))))
         (return-from hle-avm1-call-method 0))
@@ -579,6 +706,19 @@
           ((and (= nargs 0) (mov-name-is name "getBytesTotal"))
            (return-from hle-avm1-call-method
              (hle-avm1-ret cpu base isa.avm1:+t-int+ 0)))
+          ((and (= nargs 0) (mov-name-is name "getBytesLoaded"))
+           (return-from hle-avm1-call-method
+             (hle-avm1-ret cpu base isa.avm1:+t-int+ 0)))
+          ((and (= nargs 0) (mov-name-is name "getNextHighestDepth"))
+           (let ((n (aref *mv-count* mid))
+                 (res 0))
+             (declare (type u16 n) (type u32 res))
+             (when (> n 0)
+               (setq res (+ 1 (aref *dl* (+ (dl-base mid)
+                                           (* (- n 1) +dl-size+)
+                                           +dl-depth+)))))
+             (return-from hle-avm1-call-method
+               (hle-avm1-ret cpu base isa.avm1:+t-int+ (wrap 64 res)))))
           ((and (= nargs 1) (mov-name-is name "loadMovie")))
           ((and (= nargs 0) (mov-name-is name "unloadMovie")))
           ((and (= nargs 1) (mov-name-is name "attachSound")))
@@ -754,6 +894,8 @@
         ((and (= len 4) (bytes= ea "play")) 1)
         ((and (= len 8) (bytes= ea "unescape")) 1)
         ((and (= len 14) (bytes= ea "ASSetPropFlags")) 1)
+        ((and (= len 11) (bytes= ea "setInterval")) 1)
+        ((and (= len 13) (bytes= ea "clearInterval")) 1)
         ((and (= len 9) (bytes= ea "nextFrame")) 1)
         ((and (= len 9) (bytes= ea "prevFrame")) 1)
         ((and (= len 11) (bytes= ea "gotoAndPlay")) 1)
@@ -886,6 +1028,16 @@
            (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0))
           ((and (= len 14) (bytes= ea "ASSetPropFlags"))
            (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0))
+          ((and (= len 11) (bytes= ea "setInterval"))
+           (let ((id (hle-avm1-set-interval cpu sp nargs)))
+             (hle-avm1-ret cpu base isa.avm1:+t-int+ (wrap 64 id))))
+          ((and (= len 13) (bytes= ea "clearInterval") (>= nargs 1))
+           (let ((idx (wrap 16 (- sp 3))))
+             (declare (type u16 idx))
+             (hle-avm1-clear-interval
+              (isa.avm1:avm1-to-u32 (aref (isa.avm1:avm1-tags cpu) idx)
+                                    (aref (isa.avm1:avm1-vals cpu) idx)))
+             (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0)))
           ((and (= len 8) (bytes= ea "unescape"))
            (if (= nargs 0)
                (let ((out (isa.avm1:avm1-alloc cpu 8)))

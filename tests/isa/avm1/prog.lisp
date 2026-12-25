@@ -174,7 +174,7 @@
                                 (isa.avm1::action-push (:str "_x"))
                                 (isa.avm1::action-get-member)
                                 (isa.avm1::action-trace)))))
-           (body (append (list 0) (list 0 25) (an-u16 1) sprite place acts
+           (body (append (list 0) (list 0 25) (an-u16 1) sprite acts place
                          (an-tag 1 nil) (an-tag 0 nil)))
            (flen (+ 8 (length body))))
       (append (list 70 87 83 8) (an-u32 flen) body))))

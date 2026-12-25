@@ -51,7 +51,7 @@
                             ((= op #x87) ; ActionStoreRegister
                              (list op 1 0 (ldb (byte 8 0) (second f))))
                             ((= op #x81) ; ActionGotoFrame
-                             (append (list op) (avm1-u16le (second f))))
+                             (append (list op) (avm1-u16le 2) (avm1-u16le (second f))))
                             ((or (= op #x99) (= op #x9D)) ; Jump / If (placeholder)
                              (list :branch op (second f) pc))
                             ((= op #x94) ; ActionWith body...

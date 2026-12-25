@@ -479,6 +479,35 @@
   (when (>= len 2) (mv-remove-depth mid (le16 pay)))
   nil)
 
+(defconstant +fa-max+ 64)
+(defparameter *fa-n* 0)
+(defparameter *fa-pay* (make-array +fa-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *fa-len* (make-array +fa-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+
+(defun mv-frame-action (pay len)
+  "queue a frame action to run when the frame shows"
+  (declare (type u32 pay len))
+  (when (and (< *fa-n* +fa-max+) (> len 0))
+    (setf (aref *fa-pay* *fa-n*) pay
+          (aref *fa-len* *fa-n*) len)
+    (setq *fa-n* (+ *fa-n* 1)))
+  nil)
+
+(defun mv-flush-actions (mid)
+  "run the queued frame actions of MID in order"
+  (declare (type u16 mid))
+  (let ((n *fa-n*) (i 0))
+    (declare (type u32 n i))
+    (setq *fa-n* 0)
+    (loop while (< i n) do
+      (let ((pay (aref *fa-pay* i))
+            (len (aref *fa-len* i)))
+        (declare (type u32 pay len))
+        (when (= *rt-stop* +rt-ok+)
+          (mv-action mid pay len)))
+      (setq i (+ i 1))))
+  nil)
+
 (defun mv-action (mid pay len)
   "run the AVM1 action block [PAY, PAY+LEN) in MID"
   (declare (type u16 mid) (type u32 pay len))
@@ -520,6 +549,7 @@
     (return-from movie-step 0))
   (let ((done 0) (passes 0))
     (declare (type u32 done passes))
+    (setq *fa-n* 0)
     (loop while (= done 0) do
       (let ((cur (aref *mv-cursor* mid)))
         (declare (type u32 cur))
@@ -544,6 +574,7 @@
             (setf (aref *mv-cursor* mid) (+ pay tl))
             (cond
               ((= tt swf-tag-end)
+               (mv-flush-actions mid)
                (setq passes (+ passes 1))
                (when (> passes 2)
                  (setf (aref *mv-playing* mid) 0)
@@ -558,13 +589,20 @@
                    (declare (type u32 fps))
                    (when (> fps 0) (sound-submit (wrap 32 (floor +snd-out-rate+ fps))))))
                (hle-movie-frame *rt-avm1* mid)
-               (setq done 1))
+               (let ((after (aref *mv-cursor* mid)))
+                 (declare (type u32 after))
+                 (mv-flush-actions mid)
+                 ;; a gotoAndPlay in a frame action seeks and keeps running
+                 (unless (and (= *rt-stop* +rt-ok+)
+                              (= (aref *mv-playing* mid) 1)
+                              (/= (aref *mv-cursor* mid) after))
+                   (setq done 1))))
               ((= tt swf-tag-place-object2) (mv-place2 mid pay tl))
               ((= tt swf-tag-place-object3) (mv-place3 mid pay tl))
               ((= tt swf-tag-place-object) (mv-place1 mid pay tl))
               ((= tt swf-tag-remove-object) (mv-remove1 mid pay tl))
               ((= tt swf-tag-remove-object2) (mv-remove2 mid pay tl))
-              ((= tt swf-tag-do-action) (mv-action mid pay tl))
+              ((= tt swf-tag-do-action) (mv-frame-action pay tl))
               ((= tt swf-tag-start-sound) (sound-start-tag pay tl))
               ((= tt swf-tag-do-init-action)
                (when (> tl 2) (mv-action mid (+ pay 2) (- tl 2))))

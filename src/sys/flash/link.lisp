@@ -96,6 +96,17 @@
 (defparameter *hle-nextp-str* 0)
 (defparameter *hle-x2-str* 0)
 (defparameter *hle-y2-str* 0)
+(defparameter *hle-timer-class* 0)
+(defparameter *hle-timer-n* 0)
+(defparameter *hle-timers* (make-array 128 :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *hle-delay-str* 0)
+(defparameter *hle-repeat-str* 0)
+(defparameter *hle-curcount-str* 0)
+(defparameter *hle-running-str* 0)
+(defparameter *hle-due-str* 0)
+(defparameter *hle-tdone-str* 0)
+(defparameter *hle-timer-ev-str* 0)
+(defparameter *hle-timerdone-ev-str* 0)
 (defparameter *hle-fs-n* 0)
 (defparameter *hle-fs-obj* (make-array 128 :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *hle-fs-frame* (make-array 128 :element-type '(unsigned-byte 32) :initial-element 0))
@@ -128,7 +139,7 @@
 
 (declaim (notinline hle-avm1-start hle-avm1-resolve hle-avm1-native
                     hle-movie-created hle-movie-frame hle-movie-sync hle-movie-named
-                    hle-movie-tick hle-avm2-frame-script hle-avm2-bind-root hle-avm2-display-method-p
+                    hle-movie-tick hle-avm2-frame-script hle-avm2-bind-root hle-avm2-timers-tick hle-avm2-display-method-p
                     hle-avm2-enterframe
                     hle-avm2-start hle-avm2-find hle-avm2-call hle-avm2-construct hle-avm2-get hle-avm2-set
                     hle-avm2-render
@@ -157,6 +168,10 @@
 
 (defun hle-avm2-bind-root (cpu o)
   (declare (type isa.avm2:avm2 cpu) (type u32 o) (ignorable cpu o))
+  0)
+
+(defun hle-avm2-timers-tick (cpu)
+  (declare (type isa.avm2:avm2 cpu) (ignorable cpu))
   0)
 
 (defun hle-avm2-display-method-p (ea len)

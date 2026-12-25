@@ -930,11 +930,12 @@
     (isa.avm2:avm2-swf-bytes
       (isa.avm2:avm2-abc-bytes
         :strings '("trace" "Point" "x" "y" "Rectangle" "width" "height"
-                   "Matrix" "a" "b" "c" "d" "tx" "ty")
+                   "Matrix" "a" "b" "c" "d" "tx" "ty" "translate" "scale"
+                   "transformPoint" "identity")
         :namespaces '((22 1))
         :multinames '((7 1 1) (7 1 2) (7 1 3) (7 1 4) (7 1 5) (7 1 6)
                       (7 1 7) (7 1 8) (7 1 9) (7 1 10) (7 1 11) (7 1 12)
-                      (7 1 13) (7 1 14))
+                      (7 1 13) (7 1 14) (7 1 15) (7 1 16) (7 1 17) (7 1 18))
         :methods (list
                    '(:nparams 0 :locals 4 :maxstack 10
                      :code ((findpropstrict 2) (pushbyte 3) (pushbyte 4)
@@ -960,6 +961,23 @@
                             (findpropstrict 1) (getlocal_3) (getproperty 13)
                             (callpropvoid 1 1)
                             (findpropstrict 1) (getlocal_3) (getproperty 14)
+                            (callpropvoid 1 1)
+                            (getlocal_3) (pushbyte 5) (pushbyte 7)
+                            (callpropvoid 15 2)
+                            (getlocal_3) (pushbyte 2) (pushbyte 3)
+                            (callpropvoid 16 2)
+                            (findpropstrict 2) (pushbyte 1) (pushbyte 2)
+                            (constructprop 2 2) (setlocal_1)
+                            (getlocal_3) (getlocal_1) (callproperty 17 1)
+                            (setlocal_1)
+                            (findpropstrict 1) (getlocal_1) (getproperty 3)
+                            (callpropvoid 1 1)
+                            (findpropstrict 1) (getlocal_1) (getproperty 4)
+                            (callpropvoid 1 1)
+                            (getlocal_3) (callpropvoid 18 0)
+                            (findpropstrict 1) (getlocal_3) (getproperty 9)
+                            (callpropvoid 1 1)
+                            (findpropstrict 1) (getlocal_3) (getproperty 13)
                             (callpropvoid 1 1)
                             (returnvoid))))))))
 (defconstant +avm2-geom-size+ (length *avm2-geom-swf-data*))

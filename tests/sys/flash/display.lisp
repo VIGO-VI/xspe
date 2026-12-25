@@ -893,6 +893,103 @@
   (make-array +avm2-amf-size+ :element-type '(unsigned-byte 8)
               :initial-contents *avm2-amf-swf-bytes*))
 
+;; An AVM2 SWF that opens the SharedObject slot "xspe_so_test", clears
+;; stale state, fills data properties counter=7, label="persist", flag=true
+;; and arr=["item",42], flushes it and traces both the flush status and the
+;; encoded size.  Strings are 1-based: 1 trace, 2 SharedObject, 3 getLocal,
+;; 4 clear, 5 data, 6 counter, 7 label, 8 flag, 9 arr, 10 Array, 11 flush,
+;; 12 getSize, 13 xspe_so_test, 14 item, 15 persist.
+(defparameter *avm2-so-write-swf-bytes*
+  (isa.avm2:avm2-swf-bytes
+    (isa.avm2:avm2-abc-bytes
+      :strings '("trace" "SharedObject" "getLocal" "clear" "data"
+                 "counter" "label" "flag" "arr" "Array" "flush"
+                 "getSize" "xspe_so_test" "item" "persist")
+      :namespaces '((22 1))
+      :multinames (loop for i from 1 to 12 collect (list 7 1 i))
+      :methods (list
+                 '(:nparams 0 :locals 5 :maxstack 8
+                   :code ((findpropstrict 1)
+                          (getlex 2)
+                          (pushstring 13)
+                          (callproperty 3 1)
+                          (setlocal_1)
+                          (getlocal_1) (callpropvoid 4 0)
+                          (getlocal_1) (getproperty 5) (pushbyte 7) (setproperty 6)
+                          (getlocal_1) (getproperty 5) (pushstring 15) (setproperty 7)
+                          (getlocal_1) (getproperty 5) (pushtrue) (setproperty 8)
+                          (findpropstrict 10) (pushstring 14) (pushbyte 42)
+                          (constructprop 10 2) (setlocal_2)
+                          (getlocal_1) (getproperty 5) (getlocal_2) (setproperty 9)
+                          (getlocal_1) (callproperty 11 0) (setlocal_3)
+                          (findpropstrict 1) (getlocal_3) (callpropvoid 1 1)
+                          (getlocal_1) (callproperty 12 0) (setlocal 4)
+                          (findpropstrict 1) (getlocal 4) (callpropvoid 1 1)
+                          (returnvoid)))))))
+(defconstant +avm2-so-write-size+ (length *avm2-so-write-swf-bytes*))
+(defparameter *avm2-so-write-swf*
+  (make-array +avm2-so-write-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm2-so-write-swf-bytes*))
+
+;; A second AVM2 movie that reopens the same slot in a fresh VM, traces the
+;; persisted counter, label, flag and arr.length, then clears the slot.
+;; Strings: 1 trace, 2 SharedObject, 3 getLocal, 4 data, 5 counter, 6 label,
+;; 7 flag, 8 arr, 9 length, 10 clear, 11 xspe_so_test.
+(defparameter *avm2-so-read-swf-bytes*
+  (isa.avm2:avm2-swf-bytes
+    (isa.avm2:avm2-abc-bytes
+      :strings '("trace" "SharedObject" "getLocal" "data" "counter"
+                 "label" "flag" "arr" "length" "clear" "xspe_so_test")
+      :namespaces '((22 1))
+      :multinames (loop for i from 1 to 10 collect (list 7 1 i))
+      :methods (list
+                 '(:nparams 0 :locals 2 :maxstack 8
+                   :code ((findpropstrict 1)
+                          (getlex 2)
+                          (pushstring 11)
+                          (callproperty 3 1)
+                          (setlocal_1)
+                          (findpropstrict 1) (getlocal_1) (getproperty 4)
+                          (getproperty 5) (callpropvoid 1 1)
+                          (findpropstrict 1) (getlocal_1) (getproperty 4)
+                          (getproperty 6) (callpropvoid 1 1)
+                          (findpropstrict 1) (getlocal_1) (getproperty 4)
+                          (getproperty 7) (callpropvoid 1 1)
+                          (findpropstrict 1) (getlocal_1) (getproperty 4)
+                          (getproperty 8) (getproperty 9) (callpropvoid 1 1)
+                          (getlocal_1) (callpropvoid 10 0)
+                          (returnvoid)))))))
+(defconstant +avm2-so-read-size+ (length *avm2-so-read-swf-bytes*))
+(defparameter *avm2-so-read-swf*
+  (make-array +avm2-so-read-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm2-so-read-swf-bytes*))
+
+;; A third AVM2 movie that reopens the same slot after clear and traces
+;; data.counter to confirm the persisted slot was removed.  Strings are
+;; 1-based: 1 trace, 2 SharedObject, 3 getLocal, 4 data, 5 counter,
+;; 6 xspe_so_test.
+(defparameter *avm2-so-gone-swf-bytes*
+  (isa.avm2:avm2-swf-bytes
+    (isa.avm2:avm2-abc-bytes
+      :strings '("trace" "SharedObject" "getLocal" "data" "counter"
+                 "xspe_so_test")
+      :namespaces '((22 1))
+      :multinames (loop for i from 1 to 5 collect (list 7 1 i))
+      :methods (list
+                 '(:nparams 0 :locals 2 :maxstack 6
+                   :code ((findpropstrict 1)
+                          (getlex 2)
+                          (pushstring 6)
+                          (callproperty 3 1)
+                          (setlocal_1)
+                          (findpropstrict 1) (getlocal_1) (getproperty 4)
+                          (getproperty 5) (callpropvoid 1 1)
+                          (returnvoid)))))))
+(defconstant +avm2-so-gone-size+ (length *avm2-so-gone-swf-bytes*))
+(defparameter *avm2-so-gone-swf*
+  (make-array +avm2-so-gone-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm2-so-gone-swf-bytes*))
+
 ;; An AVM1 SWF with a DefineFont2 named TestFont and a centred HTML
 ;; DefineEditText whose visible initial text is A in red.
 (defparameter *avm1-edit-text-swf-bytes*
@@ -1623,6 +1720,21 @@
   (when (= (rt-load +avm2-amf-size+) 1)
     (when (= (rt-start) 1) (mv-goto 0 1 0) (rt-run 100000))
     (rt-report))
+  ;; AVM2 SharedObject persistence across movie loads
+  (setq lib::*ref-host-user-settings* "xspe-flash-test/user-settings")
+  (put-table +rt-swf+ *avm2-so-write-swf* 0 +avm2-so-write-size+)
+  (when (= (rt-load +avm2-so-write-size+) 1)
+    (when (= (rt-start) 1) (mv-goto 0 1 0) (rt-run 100000))
+    (rt-report))
+  (put-table +rt-swf+ *avm2-so-read-swf* 0 +avm2-so-read-size+)
+  (when (= (rt-load +avm2-so-read-size+) 1)
+    (when (= (rt-start) 1) (mv-goto 0 1 0) (rt-run 100000))
+    (rt-report))
+  (put-table +rt-swf+ *avm2-so-gone-swf* 0 +avm2-so-gone-size+)
+  (when (= (rt-load +avm2-so-gone-size+) 1)
+    (when (= (rt-start) 1) (mv-goto 0 1 0) (rt-run 100000))
+    (rt-report))
+  (setq lib::*ref-host-user-settings* nil)
   ;; AVM2 stage keyboard and mouse event listeners receive input events
   (put-table +rt-swf+ *avm2-input-swf* 0 +avm2-input-size+)
   (when (= (rt-load +avm2-input-size+) 1)

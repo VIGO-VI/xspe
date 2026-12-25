@@ -71,6 +71,7 @@
 
 (declaim (notinline hle-avm1-start hle-avm1-resolve hle-avm1-native
                     hle-movie-created hle-movie-frame hle-movie-sync hle-movie-named
+                    hle-movie-tick
                     hle-avm2-start hle-avm2-find hle-avm2-call hle-avm2-construct hle-avm2-get hle-avm2-set
                     hle-avm2-render
                     hle-avm2-coerce-s))
@@ -86,6 +87,10 @@
 
 (defun hle-movie-frame (cpu mid)
   (declare (type isa.avm1:avm1 cpu) (type u16 mid) (ignorable cpu mid))
+  nil)
+
+(defun hle-movie-tick (cpu)
+  (declare (type isa.avm1:avm1 cpu) (ignorable cpu))
   nil)
 
 (defun hle-movie-named (mid e)

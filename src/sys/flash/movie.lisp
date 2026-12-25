@@ -848,7 +848,10 @@
 
 (defun movie-run ()
   "one frame of the root movie -> 1, or 0 when it does not run"
-  (movie-step 0 0))
+  (let ((r (movie-step 0 0)))
+    (when (= *rt-vm* +vm-avm1+)
+      (hle-movie-tick *rt-avm1*))
+    r))
 
 ;;; ---- buttons -----------------------------------------------------------
 ;;; A button character [SWF19] holds button records (state flags, a character,

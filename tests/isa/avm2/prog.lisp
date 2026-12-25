@@ -371,6 +371,37 @@
   (make-array +avm2-math-size+ :element-type '(unsigned-byte 8)
               :initial-contents *avm2-math-swf-data*))
 
+;; Array construction, length and dynamic property access
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defparameter *avm2-arr-swf-data*
+    (isa.avm2:avm2-swf-bytes
+      (isa.avm2:avm2-abc-bytes
+        :strings '("trace" "Array" "length" "1" "2")
+        :namespaces '((22 1))
+        :multinames '((7 1 1) (7 1 2) (7 1 3) (27 0))
+        :methods (list
+                   '(:nparams 0 :locals 3 :maxstack 8
+                     :code ((findpropstrict 1)
+                            (findpropstrict 2) (pushbyte 10) (pushbyte 20) (pushbyte 30)
+                            (constructprop 2 3)
+                            (getproperty 3)
+                            (callpropvoid 1 1)
+                            (findpropstrict 2) (pushbyte 10) (pushbyte 20) (pushbyte 30)
+                            (constructprop 2 3)
+                            (setlocal 1)
+                            (findpropstrict 1)
+                            (getlocal 1) (pushstring 4) (getproperty 4)
+                            (callpropvoid 1 1)
+                            (getlocal 1) (pushstring 5) (pushbyte 99) (setproperty 4)
+                            (findpropstrict 1)
+                            (getlocal 1) (pushstring 5) (getproperty 4)
+                            (callpropvoid 1 1)
+                            (returnvoid))))))))
+(defconstant +avm2-arr-size+ (length *avm2-arr-swf-data*))
+(defparameter *avm2-arr-swf*
+  (make-array +avm2-arr-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm2-arr-swf-data*))
+
 ;; a ZWS SWF of 35 bytes: 'ZWS', version 13, FileLength 17, CompressedLength 23,
 ;; LZMAProperties 5D 00 10 00 00, and a raw LZMA1 stream from real xz:
 ;;   xz --format=raw --lzma1=lc=3,lp=0,pb=2,dict=4096
@@ -428,6 +459,11 @@
   ;; Math.max and Math.abs on the builtin Math object
   (put-table +rt-swf+ *avm2-math-swf* 0 +avm2-math-size+)
   (when (= (rt-load +avm2-math-size+) 1)
+    (when (= (rt-start) 1) (mv-goto 0 1 0) (rt-run 100000))
+    (rt-report))
+  ;; Array construction, length and dynamic property access
+  (put-table +rt-swf+ *avm2-arr-swf* 0 +avm2-arr-size+)
+  (when (= (rt-load +avm2-arr-size+) 1)
     (when (= (rt-start) 1) (mv-goto 0 1 0) (rt-run 100000))
     (rt-report)))
 

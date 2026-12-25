@@ -1366,6 +1366,101 @@ b" "b" "a+" "baaacaa" "exec" "index"
   (make-array +avm2-re-size+ :element-type '(unsigned-byte 8)
               :initial-contents *avm2-re-swf-data*))
 
+;; AVM2 timeline control, frame labels and frame scripts
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (let ((show (list 64 0)))
+    (labels ((tag (code bytes)
+               (let ((h (logior (ash code 6) (length bytes))))
+                 (append (list (logand h 255) (logand (ash h -8) 255)) bytes)))
+             (label (text)
+               (tag 43 (append (loop for ch across text collect (char-code ch))
+                               (list 0)))))
+      (defparameter *avm2-timeline-swf-data*
+      (isa.avm2:avm2-swf-bytes
+        (isa.avm2:avm2-abc-bytes
+          :strings '("trace" "Doc" "MovieClip" "addFrameScript" "stop"
+                     "nextFrame" "prevFrame" "gotoAndStop" "gotoAndPlay"
+                     "currentFrame" "totalFrames" "currentFrameLabel"
+                     "one" "two" "three" "f1" "f2" "f3")
+          :namespaces '((22 1))
+          :multinames (loop for i from 1 to 18 collect (list 7 1 i))
+          :classes (list '(:name 2 :super 3 :init 1 :itraits nil))
+          :scripts (list '(:init 0 :straits ((:class 2 0))))
+          :methods (list
+                     '(:nparams 0 :locals 2 :maxstack 4
+                       :code ((pushnull) (newclass 0) (pop) (returnvoid)))
+                     '(:nparams 0 :locals 2 :maxstack 8
+                       :code ((getlocal_0) (pushscope)
+                              ;; trace(currentFrame)
+                              (findpropstrict 1) (getlocal_0) (getproperty 10)
+                              (callpropvoid 1 1)
+                              ;; trace(totalFrames)
+                              (findpropstrict 1) (getlocal_0) (getproperty 11)
+                              (callpropvoid 1 1)
+                              ;; trace(currentFrameLabel)
+                              (findpropstrict 1) (getlocal_0) (getproperty 12)
+                              (callpropvoid 1 1)
+                              (getlocal_0) (callpropvoid 5 0)
+                              ;; nextFrame -> 2 / two
+                              (getlocal_0) (callpropvoid 6 0)
+                              (findpropstrict 1) (getlocal_0) (getproperty 10)
+                              (callpropvoid 1 1)
+                              (findpropstrict 1) (getlocal_0) (getproperty 12)
+                              (callpropvoid 1 1)
+                              ;; prevFrame -> 1 / one
+                              (getlocal_0) (callpropvoid 7 0)
+                              (findpropstrict 1) (getlocal_0) (getproperty 10)
+                              (callpropvoid 1 1)
+                              (findpropstrict 1) (getlocal_0) (getproperty 12)
+                              (callpropvoid 1 1)
+                              ;; gotoAndStop(3) -> 3 / three
+                              (getlocal_0) (pushbyte 3) (callpropvoid 8 1)
+                              (findpropstrict 1) (getlocal_0) (getproperty 10)
+                              (callpropvoid 1 1)
+                              (findpropstrict 1) (getlocal_0) (getproperty 12)
+                              (callpropvoid 1 1)
+                              ;; gotoAndStop("two") -> 2 / two
+                              (getlocal_0) (pushstring 14) (callpropvoid 8 1)
+                              (findpropstrict 1) (getlocal_0) (getproperty 10)
+                              (callpropvoid 1 1)
+                              (findpropstrict 1) (getlocal_0) (getproperty 12)
+                              (callpropvoid 1 1)
+                              ;; frame scripts for frames 1, 2 and 3
+                              (getlocal_0) (pushbyte 0) (newfunction 2)
+                              (callpropvoid 4 2)
+                              (getlocal_0) (pushbyte 1) (newfunction 3)
+                              (callpropvoid 4 2)
+                              (getlocal_0) (pushbyte 2) (newfunction 4)
+                              (callpropvoid 4 2)
+                              (returnvoid)))
+                     '(:nparams 0 :locals 2 :maxstack 6
+                       :code ((getlocal_0) (pushscope)
+                              (findpropstrict 1) (pushstring 16)
+                              (callpropvoid 1 1)
+                              (getlocal_0) (callpropvoid 5 0)
+                              (returnvoid)))
+                     '(:nparams 0 :locals 2 :maxstack 6
+                       :code ((getlocal_0) (pushscope)
+                              (findpropstrict 1) (pushstring 17)
+                              (callpropvoid 1 1)
+                              (getlocal_0) (pushbyte 3) (callpropvoid 9 1)
+                              (returnvoid)))
+                     '(:nparams 0 :locals 2 :maxstack 6
+                       :code ((getlocal_0) (pushscope)
+                              (findpropstrict 1) (pushstring 18)
+                              (callpropvoid 1 1)
+                              (getlocal_0) (pushstring 13) (callpropvoid 9 1)
+                              (returnvoid)))))
+          :frames 3
+          :symbols '((0 "Doc"))
+          :extra-tags (list (append (label "one") show
+                                    (label "two") show
+                                    (label "three"))))))))
+(defconstant +avm2-timeline-size+ (length *avm2-timeline-swf-data*))
+(defparameter *avm2-timeline-swf*
+  (make-array +avm2-timeline-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm2-timeline-swf-data*))
+
 (define-entry main "main" ()
   (put-table +rt-swf+ *avm2-swf* 0 +avm2-swf-size+)
   (when (and (= (rt-load +avm2-swf-size+) 1) (= (rt-start) 1))
@@ -1513,6 +1608,11 @@ b" "b" "a+" "baaacaa" "exec" "index"
   (put-table +rt-swf+ *avm2-re-swf* 0 +avm2-re-size+)
   (when (= (rt-load +avm2-re-size+) 1)
     (when (= (rt-start) 1) (mv-goto 0 1 0) (rt-run 100000))
+    (rt-report))
+  ;; AVM2 timeline control, frame labels and frame scripts
+  (put-table +rt-swf+ *avm2-timeline-swf* 0 +avm2-timeline-size+)
+  (when (= (rt-load +avm2-timeline-size+) 1)
+    (when (= (rt-start) 1) (rt-run 100000))
     (rt-report)))
 
 #-ctil (main)

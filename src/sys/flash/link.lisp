@@ -259,7 +259,8 @@
                     hle-avm2-render
                     hle-avm2-coerce-s
                     hle-amf-write-object hle-amf-read-object
-                    hle-so-init hle-so-call))
+                    hle-so-init hle-so-call
+                    hle-avm2-loader-swf))
 
 (defun hle-movie-sync (cpu mid e)
   "write the MovieClip properties of MID into display entry E"
@@ -390,6 +391,11 @@
   (declare (type isa.avm2:avm2 cpu) (type u8 rtag) (type u64 rval)
            (type u32 name-ea name-len nargs retp)
            (ignorable cpu rtag rval name-ea name-len nargs retp))
+  0)
+
+(defun hle-avm2-loader-swf (cpu buf len)
+  (declare (type isa.avm2:avm2 cpu) (type u32 buf len)
+           (ignorable cpu buf len))
   0)
 
 (defun set-stop-name (ea len)

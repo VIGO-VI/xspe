@@ -277,10 +277,11 @@
            1 0))))
 
 (define-byte-name-set-p mov-global-builtin-p
-  "trace" "stopAllSounds" "toggleQuality" "getTimer" "parseInt" "stop"
-  "play" "unescape" "ASSetPropFlags" "setInterval" "clearInterval"
-  "getBytesLoaded" "getBytesTotal" "nextFrame" "prevFrame" "gotoAndPlay"
-  "gotoAndStop")
+  "trace" "stopAllSounds" "toggleQuality" "getTimer" "parseInt"
+  "parseFloat" "stop" "play" "unescape" "escape" "addProperty"
+  "ASSetPropFlags" "setInterval"
+  "clearInterval" "getBytesLoaded" "getBytesTotal" "getSWFVersion"
+  "nextFrame" "prevFrame" "gotoAndPlay" "gotoAndStop")
 
 (define-str-name-set-p avm1-host-void-method-p
   "registerClass" "allowDomain" "showSettings" "addListener"
@@ -843,7 +844,8 @@
                            (aref (isa.avm1:avm1-vals cpu) base) 0)
                      (setf (isa.avm1:avm1-sp cpu) (wrap 16 (+ base 1)))
                      (return-from hle-avm1-call-method 1)))))
-            (t (return-from hle-avm1-call-method 0))))))
+            (t (return-from hle-avm1-call-method
+                 (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0)))))))
     ;; a method looked up on a super view
     (when (and (= mt isa.avm1:+t-str+) (= ot isa.avm1:+t-super+))
       (let* ((this (isa.avm1:avm1-super-this (wrap 32 ov)))
@@ -873,7 +875,11 @@
               (return-from hle-avm1-call-method 1)))))
     (when (or (/= mt isa.avm1:+t-str+)
               (and (/= ot isa.avm1:+t-obj+) (/= ot isa.avm1:+t-fn+)))
-      (return-from hle-avm1-call-method 0))
+      (let* ((nargs (isa.avm1:avm1-to-u32 nt nv))
+             (base (wrap 16 (- sp 3 nargs))))
+        (declare (type u32 nargs) (type u16 base))
+        (return-from hle-avm1-call-method
+          (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0))))
     ;; a method that is a function stored on the object or its prototype chain
     (let ((recv (if (= ot isa.avm1:+t-fn+)
                     (isa.avm1:avm1-fn-props cpu (wrap 32 ov))
@@ -927,7 +933,7 @@
                      (setq j (+ j 1)))
                (setq *key-n* k))
              (hle-avm1-ret cpu at isa.avm1:+t-undef+ 0)))
-          (t 0)))))
+          (t (hle-avm1-ret cpu (wrap 16 (- sp 3 nargs)) isa.avm1:+t-undef+ 0))))))
     ;; Math methods on the host Math object
     (when (and (/= *avm1-math-obj* 0) (= (wrap 32 ov) *avm1-math-obj*))
       (let* ((nargs (isa.avm1:avm1-to-u32 nt nv))
@@ -966,7 +972,8 @@
                                               (aref (isa.avm1:avm1-vals cpu) a1))))
                  (declare (type u64 y))
                  (return-from hle-avm1-call-method (hle-avm1-ret cpu base isa.avm1:+t-num+ (fmin :f64 x y))))))))
-        (return-from hle-avm1-call-method 0)))
+        (return-from hle-avm1-call-method
+          (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0))))
     (let ((mid (mov-of-obj (wrap 32 ov))))
       (declare (type u16 mid))
       (when (= mid #xFFFF)
@@ -1027,13 +1034,17 @@
                                            isa.avm1:+t-obj+ data)
                     (return-from hle-avm1-call-method
                       (hle-avm1-ret cpu base isa.avm1:+t-obj+ (wrap 64 o)))))))
+          (when (mov-name-is name "addProperty")
+            (return-from hle-avm1-call-method
+              (hle-avm1-ret cpu base isa.avm1:+t-bool+ 1)))
           (when (= (avm1-host-void-method-p name) 1)
             (return-from hle-avm1-call-method
               (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0)))
           (when (= (avm1-host-zero-method-p name) 1)
             (return-from hle-avm1-call-method
-              (hle-avm1-ret cpu base isa.avm1:+t-int+ 0))))
-        (return-from hle-avm1-call-method 0))
+              (hle-avm1-ret cpu base isa.avm1:+t-int+ 0)))
+          (return-from hle-avm1-call-method
+            (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0))))
       (let* ((nargs (isa.avm1:avm1-to-u32 nt nv))
              (name (wrap 32 mv))
              (base (wrap 16 (- sp 3 nargs)))
@@ -1183,6 +1194,9 @@
                      (hle-avm1-ret cpu base isa.avm1:+t-obj+ (wrap 64 o)))))))
           ((and (= nargs 0) (mov-name-is name "removeMovieClip"))
            (mv-remove-clip mid))
+          ((mov-name-is name "addProperty")
+           (return-from hle-avm1-call-method
+             (hle-avm1-ret cpu base isa.avm1:+t-bool+ 1)))
           ((= (avm1-movie-void-method-p name) 1) nil)
           (t
            ;; a timeline function defined on the clip is held in the globals
@@ -1197,7 +1211,8 @@
                    (isa.avm1:avm1-frame-set-this cpu (aref *mv-obj* mid))
                    (isa.avm1:avm1-frame-set-ctor cpu 0)
                    (return-from hle-avm1-call-method 1))
-                 (return-from hle-avm1-call-method 0)))))
+                 (return-from hle-avm1-call-method
+                   (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0))))))
         (setf (isa.avm1:avm1-sp cpu) base)
         (setf (aref (isa.avm1:avm1-tags cpu) base) isa.avm1:+t-undef+
               (aref (isa.avm1:avm1-vals cpu) base) 0
@@ -1491,6 +1506,249 @@
           (hle-avm1-ret cpu base isa.avm1:+t-num+
                         (int-to-f :f64 :rne (sext 32 sv2)))))))
 
+(defun hle-avm1-frame-label (mid name-ea name-len)
+  "the 1-based frame number of label NAME-EA/NAME-LEN in movie MID, or 0"
+  (declare (type u16 mid) (type u32 name-ea name-len))
+  (when (or (>= mid +mv-max+) (= (aref *mv-used* mid) 0)
+            (= (aref *mv-start* mid) 0))
+    (return-from hle-avm1-frame-label 0))
+  (let ((p (aref *mv-start* mid))
+        (end (aref *mv-end* mid))
+        (frame 1)
+        (res 0))
+    (declare (type u32 p end frame res))
+    (loop while (and (< p end) (= res 0)) do
+      (let* ((cl (le16 p))
+             (tt (ash cl -6))
+             (tl (logand cl #x3F))
+             (hdr 2))
+        (declare (type u32 cl tt tl hdr))
+        (when (= tl #x3F)
+          (setq tl (le32 (+ p 2)) hdr 6))
+        (let ((pay (+ p hdr)))
+          (declare (type u32 pay))
+          (cond
+            ((= tt swf-tag-end)
+             (setq p end))
+            ((= tt swf-tag-show-frame)
+             (setq frame (+ frame 1) p (+ pay tl)))
+            ((= tt swf-tag-frame-label)
+             (let ((n 0))
+               (declare (type u32 n))
+               (loop while (and (< n tl) (/= (mem-read 8 (+ pay n)) 0)) do
+                 (setq n (+ n 1)))
+               (when (= n name-len)
+                 (let ((j 0) (ok 1))
+                   (declare (type u32 j ok))
+                   (loop while (and (= ok 1) (< j n)) do
+                     (if (= (mem-read 8 (+ pay j))
+                            (mem-read 8 (+ name-ea j)))
+                         (setq j (+ j 1))
+                         (setq ok 0)))
+                   (when (= ok 1) (setq res frame)))))
+             (setq p (+ pay tl)))
+            (t
+             (setq p (+ pay tl)))))))
+    res))
+
+(defun hle-avm1-call-frame (cpu mid frame)
+  "run the frame actions of FRAME in movie MID inside the current activation"
+  (declare (type isa.avm1:avm1 cpu) (type u16 mid) (type u32 frame))
+  (when (or (>= mid +mv-max+) (= (aref *mv-used* mid) 0)
+            (= (aref *mv-start* mid) 0) (< frame 1))
+    (return-from hle-avm1-call-frame nil))
+  (let ((spc (isa.avm1:avm1-pc cpu))
+        (snpc (isa.avm1:avm1-npc cpu))
+        (scb (isa.avm1:avm1-cb cpu))
+        (scend (isa.avm1:avm1-cend cpu))
+        (scp (isa.avm1:avm1-cp cpu))
+        (scplen (isa.avm1:avm1-cplen cpu))
+        (ssp (isa.avm1:avm1-sp cpu))
+        (sdepth (isa.avm1:avm1-depth cpu))
+        (sexc (isa.avm1:avm1-exc cpu))
+        (sxarg (isa.avm1:avm1-xarg cpu))
+        (shalt (isa.avm1:avm1-halt cpu))
+        (oldmv *mv-cur-movie*))
+    (declare (type u32 spc snpc scb scend scp scplen oldmv)
+             (type u16 ssp sdepth) (type u8 sexc shalt))
+    (setf (isa.avm1:avm1-pc cpu) 0
+          (isa.avm1:avm1-npc cpu) 0
+          (isa.avm1:avm1-cb cpu) 0
+          (isa.avm1:avm1-cend cpu) 0
+          (isa.avm1:avm1-cp cpu) 0
+          (isa.avm1:avm1-cplen cpu) 0
+          (isa.avm1:avm1-sp cpu) 0
+          (isa.avm1:avm1-depth cpu) 0
+          (isa.avm1:avm1-exc cpu) 0
+          (isa.avm1:avm1-xarg cpu) 0
+          (isa.avm1:avm1-halt cpu) isa.avm1:+halt-run+)
+    (setq *mv-cur-movie* mid)
+    (let ((p (aref *mv-start* mid))
+          (end (aref *mv-end* mid))
+          (cur 1))
+      (declare (type u32 p end cur))
+      (loop while (and (< p end) (= *rt-stop* +rt-ok+)) do
+        (let* ((cl (le16 p))
+               (tt (ash cl -6))
+               (tl (logand cl #x3F))
+               (hdr 2))
+          (declare (type u32 cl tt tl hdr))
+          (when (= tl #x3F)
+            (setq tl (le32 (+ p 2)) hdr 6))
+          (let ((pay (+ p hdr)))
+            (declare (type u32 pay))
+            (cond
+              ((= tt swf-tag-end) (setq p end))
+              ((= tt swf-tag-show-frame)
+               (setq cur (+ cur 1) p (+ pay tl)))
+              ((and (= tt swf-tag-do-action) (= cur frame))
+               (mv-action mid pay tl)
+               (setq p (+ pay tl)))
+              (t (setq p (+ pay tl))))))))
+    (setq *mv-cur-movie* oldmv)
+    (setf (isa.avm1:avm1-pc cpu) spc
+          (isa.avm1:avm1-npc cpu) snpc
+          (isa.avm1:avm1-cb cpu) scb
+          (isa.avm1:avm1-cend cpu) scend
+          (isa.avm1:avm1-cp cpu) scp
+          (isa.avm1:avm1-cplen cpu) scplen
+          (isa.avm1:avm1-sp cpu) ssp
+          (isa.avm1:avm1-depth cpu) sdepth
+          (isa.avm1:avm1-exc cpu) sexc
+          (isa.avm1:avm1-xarg cpu) sxarg
+          (isa.avm1:avm1-halt cpu) shalt))
+  nil)
+
+(defun hle-avm1-parse-float (cpu sp base nargs)
+  "run the global parseFloat call at SP with NARGS arguments -> result at BASE"
+  (declare (type isa.avm1:avm1 cpu) (type u16 sp base) (type u32 nargs))
+  (let* ((ai (wrap 16 (- sp 3)))
+         (at (aref (isa.avm1:avm1-tags cpu) ai))
+         (av (aref (isa.avm1:avm1-vals cpu) ai))
+         (sv (if (= at isa.avm1:+t-str+)
+                 (wrap 32 av)
+                 (isa.avm1:avm1-val-to-str cpu at av)))
+         (slen 0) (i 0) (got 0) (neg 0)
+         (val (fconst :f64 0.0))
+         (expv 0) (expneg 0))
+    (declare (type u16 ai) (type u8 at) (type u64 av)
+             (type u32 sv slen i got neg expv expneg) (type u64 val))
+    (when (= sv 0)
+      (return-from hle-avm1-parse-float
+        (hle-avm1-ret cpu base isa.avm1:+t-num+ #x7FF8000000000000)))
+    (setq slen (with-isa (isa.avm1:avm1)
+                 (mem 32 (+ sv isa.avm1:+str-len+))))
+    (loop while (and (< i slen)
+                     (let ((c (mem-read 8 (+ sv isa.avm1:+str-data+ i))))
+                       (declare (type u32 c))
+                       (or (= c 32) (= c 9) (= c 10) (= c 13) (= c 12))))
+          do (setq i (+ i 1)))
+    (when (< i slen)
+      (let ((c (mem-read 8 (+ sv isa.avm1:+str-data+ i))))
+        (declare (type u32 c))
+        (cond ((= c 45) (setq neg 1 i (+ i 1)))
+              ((= c 43) (setq i (+ i 1))))))
+    (loop while (< i slen) do
+      (let ((c (mem-read 8 (+ sv isa.avm1:+str-data+ i))))
+        (declare (type u32 c))
+        (if (and (>= c 48) (<= c 57))
+            (progn
+              (setq val (fadd :f64 :rne
+                              (fmul :f64 :rne val (fconst :f64 10.0))
+                              (int-to-f :f64 :rne (- c 48)))
+                    got 1 i (+ i 1)))
+            (setq i slen))))
+    (when (and (< i slen)
+               (= (mem-read 8 (+ sv isa.avm1:+str-data+ i)) 46))
+      (setq i (+ i 1))
+      (let ((scale (fconst :f64 0.1)))
+        (declare (type u64 scale))
+        (loop while (< i slen) do
+          (let ((c (mem-read 8 (+ sv isa.avm1:+str-data+ i))))
+            (declare (type u32 c))
+            (if (and (>= c 48) (<= c 57))
+                (progn
+                  (setq val (fadd :f64 :rne
+                                  val
+                                  (fmul :f64 :rne
+                                        (int-to-f :f64 :rne (- c 48)) scale))
+                        scale (fmul :f64 :rne scale (fconst :f64 0.1))
+                        got 1 i (+ i 1)))
+                (setq i slen))))))
+    (when (and (< i slen)
+               (let ((c (mem-read 8 (+ sv isa.avm1:+str-data+ i))))
+                 (declare (type u32 c))
+                 (or (= c 101) (= c 69))))
+      (let ((j (+ i 1)) (has 0))
+        (declare (type u32 j has))
+        (when (< j slen)
+          (let ((c (mem-read 8 (+ sv isa.avm1:+str-data+ j))))
+            (declare (type u32 c))
+            (cond ((= c 45) (setq expneg 1 j (+ j 1)))
+                  ((= c 43) (setq j (+ j 1))))))
+        (loop while (< j slen) do
+          (let ((c (mem-read 8 (+ sv isa.avm1:+str-data+ j))))
+            (declare (type u32 c))
+            (if (and (>= c 48) (<= c 57))
+                (progn
+                  (setq expv (+ (* expv 10) (- c 48)) has 1 j (+ j 1))
+                  (when (> expv 1000) (setq expv 1000)))
+                (setq j slen))))
+        (when (= has 1)
+          (let ((k 0))
+            (declare (type u32 k))
+            (loop while (< k expv) do
+              (if (= expneg 1)
+                  (setq val (fdiv :f64 :rne val (fconst :f64 10.0)))
+                  (setq val (fmul :f64 :rne val (fconst :f64 10.0))))
+              (setq k (+ k 1)))))))
+    (if (= got 0)
+        (hle-avm1-ret cpu base isa.avm1:+t-num+ #x7FF8000000000000)
+        (progn
+          (when (= neg 1)
+            (setq val (fsub :f64 :rne (fconst :f64 0.0) val)))
+          (hle-avm1-ret cpu base isa.avm1:+t-num+ val)))))
+
+(defun hle-avm1-escape (cpu sp base nargs)
+  "run the global escape call at SP with NARGS arguments -> result at BASE"
+  (declare (type isa.avm1:avm1 cpu) (type u16 sp base) (type u32 nargs))
+  (let* ((ai (wrap 16 (- sp 3)))
+         (at (aref (isa.avm1:avm1-tags cpu) ai))
+         (av (aref (isa.avm1:avm1-vals cpu) ai))
+         (sv (if (= at isa.avm1:+t-str+)
+                 (wrap 32 av)
+                 (isa.avm1:avm1-val-to-str cpu at av)))
+         (slen (if (= sv 0) 0
+                   (with-isa (isa.avm1:avm1)
+                     (mem 32 (+ sv isa.avm1:+str-len+)))))
+         (out (if (= sv 0) 0 (avm1-new-str cpu (wrap 32 (* slen 3)))))
+         (i 0) (o 0))
+    (declare (type u16 ai) (type u8 at) (type u64 av) (type u32 sv slen out i o))
+    (when (= out 0)
+      (return-from hle-avm1-escape
+        (hle-avm1-ret cpu base isa.avm1:+t-str+ 0)))
+    (loop while (< i slen) do
+      (let ((c (mem-read 8 (+ sv isa.avm1:+str-data+ i))))
+        (declare (type u32 c))
+        (if (or (and (>= c 65) (<= c 90)) (and (>= c 97) (<= c 122))
+                (and (>= c 48) (<= c 57))
+                (= c 64) (= c 42) (= c 95) (= c 43) (= c 45) (= c 46) (= c 47))
+            (progn
+              (mem-write 8 (+ out isa.avm1:+str-data+ o) c)
+              (setq o (+ o 1)))
+            (let ((hi (ash c -4)) (lo (logand c #xF)))
+              (declare (type u32 hi lo))
+              (mem-write 8 (+ out isa.avm1:+str-data+ o) 37)
+              (mem-write 8 (+ out isa.avm1:+str-data+ (+ o 1))
+                        (if (>= hi 10) (+ 55 hi) (+ 48 hi)))
+              (mem-write 8 (+ out isa.avm1:+str-data+ (+ o 2))
+                        (if (>= lo 10) (+ 55 lo) (+ 48 lo)))
+              (setq o (+ o 3)))))
+        (setq i (+ i 1)))
+    (mem-write 32 (+ out isa.avm1:+str-len+) o :le)
+    (mem-write 8 (+ out isa.avm1:+str-data+ o) 0)
+    (hle-avm1-ret cpu base isa.avm1:+t-str+ (wrap 64 out))))
+
 (defun hle-avm1-resolve (cpu name-ea)
   (declare (type isa.avm1:avm1 cpu) (type u32 name-ea))
   (let* ((pc (isa.avm1:avm1-pc cpu))
@@ -1588,9 +1846,15 @@
           ((and (= len 13) (bytes= ea "toggleQuality"))
            (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0))
           ((and (= len 8) (bytes= ea "getTimer"))
-           (hle-avm1-ret cpu base isa.avm1:+t-num+ 0))
+           (hle-avm1-ret cpu base isa.avm1:+t-int+ (wrap 64 *timer-clock*)))
           ((and (= len 8) (bytes= ea "parseInt") (>= nargs 1))
            (hle-avm1-parse-int cpu sp nargs base))
+          ((and (= len 10) (bytes= ea "parseFloat") (>= nargs 1))
+           (hle-avm1-parse-float cpu sp nargs base))
+          ((and (= len 6) (bytes= ea "escape") (>= nargs 1))
+           (hle-avm1-escape cpu sp base nargs))
+          ((and (= len 11) (bytes= ea "addProperty"))
+           (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0))
           ((and (= len 4) (bytes= ea "stop"))
            (setf (aref *mv-playing* mid) 0)
            (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0))
@@ -1623,6 +1887,9 @@
            (hle-avm1-ret cpu base isa.avm1:+t-int+ 0))
           ((and (= len 13) (bytes= ea "getBytesTotal"))
            (hle-avm1-ret cpu base isa.avm1:+t-int+ 0))
+          ((and (= len 13) (bytes= ea "getSWFVersion"))
+           (hle-avm1-ret cpu base isa.avm1:+t-int+
+                         (wrap 64 (isa.avm1:avm1-swfver cpu))))
           ((and (= len 11) (bytes= ea "setInterval"))
            (let ((id (hle-avm1-set-interval cpu sp nargs)))
              (hle-avm1-ret cpu base isa.avm1:+t-int+ (wrap 64 id))))
@@ -1887,7 +2154,30 @@
 
 (defun hle-avm1-native (cpu kind)
   (declare (type isa.avm1:avm1 cpu) (type u32 kind))
-  (cond ((= kind isa.avm1:+nat-trace+)
+  (cond ((= kind #x9E)
+         (let* ((sp (isa.avm1:avm1-sp cpu))
+                (at (wrap 16 (- sp 1)))
+                (tag (aref (isa.avm1:avm1-tags cpu) at))
+                (val (aref (isa.avm1:avm1-vals cpu) at))
+                (mid (wrap 16 *mv-cur-movie*))
+                (frame 0))
+           (declare (type u16 sp at mid) (type u8 tag) (type u64 val) (type u32 frame))
+           (setf (isa.avm1:avm1-sp cpu) at)
+           (setq frame
+                 (cond ((= tag isa.avm1:+t-str+)
+                        (let ((sr (wrap 32 val)))
+                          (declare (type u32 sr))
+                          (hle-avm1-frame-label
+                           mid (+ sr isa.avm1:+str-data+)
+                           (with-isa (isa.avm1:avm1)
+                             (mem 32 (+ sr isa.avm1:+str-len+))))))
+                       ((or (= tag isa.avm1:+t-int+) (= tag isa.avm1:+t-num+))
+                        (isa.avm1:avm1-to-u32 tag val))
+                       (t 0)))
+           (when (> frame 0)
+             (hle-avm1-call-frame cpu mid frame))
+           1))
+        ((= kind isa.avm1:+nat-trace+)
          (let ((sp (wrap 16 (- (isa.avm1:avm1-sp cpu) 1))))
            (avm1-print-val (aref (isa.avm1:avm1-tags cpu) sp)
                            (aref (isa.avm1:avm1-vals cpu) sp))
@@ -1895,6 +2185,25 @@
            (setf (isa.avm1:avm1-sp cpu) sp)
            1))
         ((= kind isa.avm1:+nat-url+) 1)
+        ((= kind isa.avm1:+nat-time+)
+         (hle-push cpu isa.avm1:+t-int+ (wrap 64 *timer-clock*))
+         1)
+        ((= kind #x30)
+         (let* ((sp (isa.avm1:avm1-sp cpu))
+                (at (wrap 16 (- sp 1)))
+                (mx (sext 32 (isa.avm1:avm1-to-i32
+                               (aref (isa.avm1:avm1-tags cpu) at)
+                               (aref (isa.avm1:avm1-vals cpu) at))))
+                (r 0))
+           (declare (type u16 sp at) (type s32 mx r))
+           (when (> mx 0)
+             (let ((x (fmul :f64 :rne (math-rand-f64)
+                            (int-to-f :f64 :rne mx))))
+               (declare (type u64 x))
+               (setq r (sext 32 (wrap 32 (fcvt-to-int :f64 :rtz x 0 2147483647))))))
+           (setf (aref (isa.avm1:avm1-tags cpu) at) isa.avm1:+t-int+
+                 (aref (isa.avm1:avm1-vals cpu) at) (wrap 64 r))
+           1))
         ((= kind #x40) (hle-avm1-new-object cpu))
         ((= kind #x53) (hle-avm1-new-method cpu))
         ((= kind #x52)

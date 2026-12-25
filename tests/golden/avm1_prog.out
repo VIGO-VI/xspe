@@ -19,4 +19,15 @@ flash: stage 0x0 frames 1
 swf: v8 FWS frames 1 fps 25 tags 3 AVM1
 flash: stage 0x0 frames 1
 flash: stopped: unimplemented Flash API/native [missingThing] (arg=00000052)
+swf: v8 FWS frames 1 fps 25 tags 3 AVM1
+flash: stage 0x0 frames 1
+6
+3
+HELLO
+20
+3
+1
+4
+40
+
 [exit 0]

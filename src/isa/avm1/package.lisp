@@ -22,6 +22,7 @@
     #:+ent-key+ #:+ent-tag+ #:+ent-val+ #:+ent-size+
     #:+fn-code+ #:+fn-len+ #:+fn-flags+ #:+fn-nargs+ #:+fn-nregs+ #:+fn-params+ #:+fn-header+
     #:avm1-alloc #:avm1-make-str #:avm1-enter-fn #:avm1-make-obj #:avm1-obj-get #:avm1-obj-set #:avm1-str-eq
+    #:avm1-obj-count #:avm1-obj-del #:avm1-arr-length #:avm1-key-string
     #:*avm1-res-tag* #:*avm1-res-val*
     #:avm1-to-f64 #:avm1-to-i32 #:avm1-to-u32 #:avm1-to-bool
     ;; step and run loop (exec.lisp)

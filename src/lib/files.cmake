@@ -13,6 +13,7 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/prof.lisp
     ${CMAKE_CURRENT_LIST_DIR}/picture.lisp
     ${CMAKE_CURRENT_LIST_DIR}/picrows.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/layerrows.lisp
     ${CMAKE_CURRENT_LIST_DIR}/gstruct.lisp
     ${CMAKE_CURRENT_LIST_DIR}/hosts.lisp
     ${CMAKE_CURRENT_LIST_DIR}/swkbd.lisp
@@ -22,6 +23,7 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/hidpath.lisp
     ${CMAKE_CURRENT_LIST_DIR}/audout.lisp
     ${CMAKE_CURRENT_LIST_DIR}/sound.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/../core/audio/audwt.lisp
     ${CMAKE_CURRENT_LIST_DIR}/synchip.lisp
     ${CMAKE_CURRENT_LIST_DIR}/synth.lisp
     ${CMAKE_CURRENT_LIST_DIR}/media.lisp
@@ -38,13 +40,15 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/media/vp9.lisp
     ${CMAKE_CURRENT_LIST_DIR}/media/backend.lisp
     ${CMAKE_CURRENT_LIST_DIR}/../core/crypto/sha1.lisp
+    ${XSPE_STEPS}
+    ${CMAKE_CURRENT_LIST_DIR}/../core/crypto/sha1blocks.lisp
     ${CMAKE_CURRENT_LIST_DIR}/../core/crypto/aes-modes.lisp
     ${CMAKE_CURRENT_LIST_DIR}/../core/crypto/crc-modes.lisp
     ${CMAKE_CURRENT_LIST_DIR}/../core/crypto/aes-gcm.lisp
     ${CMAKE_CURRENT_LIST_DIR}/../core/crypto/mac.lisp
     ${CMAKE_CURRENT_LIST_DIR}/../core/crypto/sha256.lisp
     ${CMAKE_CURRENT_LIST_DIR}/adlerhw.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/decomphw.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/match.lisp
     ${CMAKE_CURRENT_LIST_DIR}/inflate.lisp
     ${CMAKE_CURRENT_LIST_DIR}/gdeflate.lisp
     ${CMAKE_CURRENT_LIST_DIR}/deflate.lisp

@@ -61,7 +61,7 @@
 ;;;;   (:add PLACE STEP BITS [WAVE])     a phase: STEP is added, in BITS bits; its lowest WAVE bits are one wave (BITS)
 ;;;;   (:ramp PLACE FIRST LAST :up UP :stopped FLAG (COND END) ...)     one step from FIRST to LAST while the bit UP is 1,
 ;;;;                             else from LAST to FIRST. A clock that finds it at the end takes the END of the first COND
-;;;;                             that holds: :again (from its start), :turn (UP turns over), :stay, :start or a value:
+;;;;                             that holds: :again (from its start), :turn (UP, a PLACE then, turns over), :stay, :start or a value:
 ;;;;                             there, and FLAG becomes 1
 ;;;;   (:choose PLACE (COND KIND [FORM]) ...)    a flip-flop that registers feed from several waves: the first COND that
 ;;;;                             holds says which, :square (it turns over), or :noise, :bits, :fm or :sample with the FORM
@@ -84,9 +84,21 @@
 ;;;;   (:pulse WIRE [N])         bit N (0) of WIRE is 1 for the rest of this step: voices after this one read it
 ;;;;   (:send BUS FORM [:clip BITS])     FORM is added to BUS, a name whose sum starts at 0 at each step: voices after this
 ;;;;                             one read it, a filter, an effect or the chip's volume; each sum held within BITS signed
-;;;;                             bits. A PLACE for BUS is a register of the chip that somebody else clears
+;;;;                             bits, a constant. A PLACE for BUS is a register of the chip that somebody else clears.
+;;;;                             A :level reads a bus only in a chip with :latch or in VOICES-SOUND, where alone levels
+;;;;                             are taken with the wires; a SUM of VOICES-SOUND with a bus's name is that bus.
+;;;;                             Refused: a bus read before all its senders, one that nothing reads and is no SUM, one
+;;;;                             with a name that its sender binds, one that is a global variable
 ;;;;   (:keep PLACE)             PLACE is the voice's level now (its left one), for a mixer that comes later
 ;;;;   (:do FORM)                what the rest of the chip is told, as an interrupt
+;;;; A network, as a reverb's, is a voice too. Its AT and D are places of a delay line (DEFDELAY below), (NAME OFFSET):
+;;;; (NAME (- OFFSET N)) is the place N before it, in bytes and so even, as OFFSET is. The lines after :gain write (g X K) as
+;;;; well:
+;;;;   (:gain MUL)               (g X K) is (MUL X K), a sample X by a gain K, for these words; one a voice, before them
+;;;;   (:taps V (K AT) ...)      V, s32, is the sum of the samples at each AT by its K; V is read by the lines after it
+;;;;   (:reflect AT :from D :in X :wall W :iir K :back N)       [PSXSPX]'s reflection: the sample at AT takes X and the
+;;;;                             sample at D by W, against the one N before AT, by K, and that one
+;;;;   (:allpass V K :at AT :delay D)    an all-pass through the line at AT, D long, on V: V takes what comes out
 ;;;; The level, one line; RIGHT is the right side's, for a chip with two of :out. Lines after it come when the level has been
 ;;;; taken, with gates of their own:
 ;;;;   (:square ON AMP [RIGHT])  AMP while ON holds, else its negative
@@ -95,7 +107,8 @@
 ;;;;   (:level FORM [RIGHT])     a DAC: signed
 ;;;; With VOICES-SOUND there may be more sides than two, as the dry and the wet ones of a chip with a reverb.
 ;;;;
-;;;; Of equal voices (VOICE N) is one, in DEFVOICES and VOICES-SOUND.
+;;;; Of equal voices (VOICE N) is one, and (VOICE FROM BELOW) those from FROM below BELOW, forms: in DEFVOICES and
+;;;; VOICES-SOUND, for a chip whose order of work is part of its sound.
 ;;;;
 ;;;; The lines are data. (VOICE-FACTS NAME) reads off them what a synthesizer, an OPL's voice among them, needs to play the
 ;;;; same note, as forms over the chip's registers: a list of
@@ -104,7 +117,7 @@
 ;;;;                             the square's, if it has one, and the other kinds are looked at twice as often
 ;;;;   :call CALL                of :fm and :sample; an :fm has its pitch, levels and envelopes there, not here
 ;;;;   :envelope ((N LAW COND M) ...)    its envelope's phases
-;;;;   :sends ((BUS FORM) ...)   where else it goes than into the level's sum
+;;;;   :sends ((BUS FORM GATES) ...)  where else it goes than into the level's sum, each under its GATES (COND ...)
 ;;;;   :clock ((COND DEN) ...)   the voice's clock is the chip's step / DEN; (WIRE N) for DEN: a pulse of the voice's own kind
 ;;;;   :amp (LEFT [RIGHT])       the amplitude
 ;;;;   :gates (COND ...)         it sounds, or moves, while they hold
@@ -112,14 +125,24 @@
 ;;;;   :with (VOICE ...)         other voices that its level reads
 ;;;;   :hidden (WORD ...)        what of these cannot be read, :kinds :num or :amp, because a function's body or a DAC hides
 ;;;;                             it: such a voice can only be played as samples
+;;;;   :net (LINE ...)           of a voice with :gain: its lines in order but :let and :do, :branch's among them, over
+;;;;                             its registers: what another host's effect unit is chosen by
 ;;;; (VOICE-FACT NAME WORD [N]) is the form itself, or the Nth of a list, where a program wants the value.
+;;;;
+;;;; (DEFDELAY NAME :type s16 :at POSITION :step FORM :length L :in (ARRAY BASE) [:when GATE]) is a delay line in memory
+;;;; that the chip has already, as a reverb's work area in its sound RAM: s16, little-endian, in the byte array ARRAY, a
+;;;; ring of L bytes from BASE, both forms read at each access. (NAME AT) is the sample AT bytes from the variable
+;;;; POSITION, to read, and to write with SETF: a write is saturated to s16, and dropped unless GATE holds. (NAME-STEP)
+;;;; moves POSITION to FORM, once a step of the network. AT, L and POSITION's distance from BASE are even and L is 2 or more,
+;;;; so that both bytes of a sample are inside: an AT or L that is a constant is refused else, one out of the chip's registers
+;;;; is so by how the chip counts them (in units of 8 bytes, say).
 ;;;;
 ;;;; Loaded with src/lib and by each chip (soundchip.cmake); no plan search reads it.
 
 (in-package :core)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (export '(defsoundchip defvoice defvoices voices-sound voices-level voice-facts voice-fact voice-now voice-sound sound-chip sound-words sound-number sound-count))
+  (export '(defdelay defsoundchip defvoice defvoices voices-sound voices-level voice-facts voice-fact voice-now voice-sound sound-chip sound-words sound-number sound-count))
 
   (defparameter *sound-chips* nil "(NAME . plist) of each DEFSOUNDCHIP")
   (defparameter *sound-voices* nil "(NAME (INDEX COUNT) or NIL, line ...) of each DEFVOICE")
@@ -151,7 +174,7 @@
   (defun voice-ramp (who place first last words)
     "the forms of a :ramp of PLACE"
     (let ((up (getf words :up)) (flag (getf words :stopped))
-          (ends (loop for x on words when (consp (first x)) return x)))
+          (ends (loop with x = words while (keywordp (first x)) do (setf x (cddr x)) finally (return x))))
       (unless (and up ends (eq (first (first (last ends))) t))
         (error "DEFVOICE ~S: a :ramp needs :up and its ends, the last of them (T END)" who))
       (labels ((at (value) `((setf ,place ,value ,flag 1)))
@@ -187,9 +210,33 @@
     '((:while 1 2) (:from 1) (:held 3 3) (:toggle 1 2) (:shift 4 4) (:add 3 4) (:ramp 4) (:choose 2) (:and 2) (:fm 2 2) (:call 2 2)
       (:sample 2 2) (:envelope 2) (:lasts 2 2) (:set 2 2) (:let 1) (:branch 1) (:pulse 1 2) (:send 2 2) (:keep 1 1) (:do 1 1)
       (:down 3 3) (:through 3 3) (:up 3 3) (:match 4 4) (:less 4 4) (:by 4 5) (:at 4 4)
-      (:square 2) (:on-off 2) (:wave 2) (:level 1))
+      (:square 2) (:on-off 2) (:wave 2) (:level 1) (:gain 1 1) (:taps 2) (:reflect 9) (:allpass 6 6))
     "(WORD FEWEST [MOST]): how much stands after each word of a line, or after :every by the way it counts, but for the last :while
 of :by and :at, the :shift of :wave and the :clip of :send")
+
+  (defun voice-named (who line given needed more)
+    "GIVEN, the keys of LINE, has each of NEEDED and no other than those of MORE"
+    (sound-words (format nil "DEFVOICE ~S: ~S" who (first line)) (append needed more) given)
+    (dolist (key needed)
+      (unless (getf given key) (error "DEFVOICE ~S: ~S wants ~S" who line key))))
+
+  (defun voice-g (who)
+    "the G that the lines of the voice WHO write"
+    (intern "G" (symbol-package (if (consp who) (first who) who))))
+
+  (defun voice-before (at n)
+    "the place N before the place AT, (NAME OFFSET)"
+    (append (butlast at) (list `(- ,(car (last at)) ,n))))
+
+  (defun voice-places (who line places &rest offsets)
+    "PLACES of LINE are (NAME OFFSET) of a delay line; what is constant of their offsets and of OFFSETS is even: at an odd
+one a sample would be half of two, and at the line's end half outside it"
+    (dolist (place places)
+      (unless (and (consp place) (= (length place) 2) (symbolp (first place)))
+        (error "DEFVOICE ~S: ~S has ~S for a place of a delay line, (NAME OFFSET)" who line place)))
+    (dolist (off (append (mapcar #'second places) offsets))
+      (when (and (constantp off) (not (and (integerp (eval off)) (evenp (eval off)))))
+        (error "DEFVOICE ~S: ~S has the offset ~S; an s16 stands at an even byte" who line off))))
 
   (defun voice-check (who lines)
     "each of LINES has what its word needs and no more: what is left over would be dropped without a word"
@@ -199,11 +246,20 @@ of :by and :at, the :shift of :wave and the :clip of :send")
              (n (- (length args) (length tail))))
         (unless (and (or (null size) (and (>= n (first size)) (<= n (or (second size) n))))
                      (or (null tail) (and (= (length tail) 2) (eq (first tail) (case way (:wave :shift) (:send :clip) (t :while)))))
-                     (or (not (eq way :send)) (null tail) (and (integerp (second tail)) (<= 2 (second tail) 32)))
+                     (or (not (eq way :send)) (null tail)
+                         (and (constantp (second tail)) (integerp (eval (second tail))) (<= 2 (eval (second tail)) 32)))
                      (or (not (member way *voice-levels*)) (notany #'keywordp (subseq args 0 n)))
                      (or (not (eq way :toggle)) (member (second args) '(nil :rising :falling)))
                      (or (not (eq way :let)) (every (lambda (v) (and (consp v) (= (length v) 3))) args)))
           (error "DEFVOICE ~S: ~S has too much, too little or a word that is not one of its own" who l))
+        (case way
+          (:reflect (voice-named who l (rest args) '(:from :in :wall :iir :back) nil)
+           (voice-places who l (list (first args) (getf (rest args) :from)) (getf (rest args) :back)))
+          (:allpass (voice-named who l (cddr args) '(:at :delay) nil)
+           (voice-places who l (list (getf (cddr args) :at)) (getf (cddr args) :delay)))
+          (:taps (unless (every (lambda (tap) (and (consp tap) (= (length tap) 2))) (rest args))
+                   (error "DEFVOICE ~S: :taps wants (GAIN AT) each, not ~S" who l))
+           (voice-places who l (mapcar #'second (rest args)))))
         (when (eq way :branch) (voice-check who args)))))
 
   (defun voice-clock (who lines)
@@ -296,9 +352,25 @@ of :by and :at, the :shift of :wave and the :clip of :send")
             (:branch `(,@(voice-clock who args) ,@then))
             (:pulse `((setq ,a (logior ,a ,(if b `(ash 1 ,b) 1))) ,@then))
             (:send (let ((sum `(+ ,a (the s32 ,b))) (clip (fourth args)))
-                     `((setf ,a ,(if clip `(sats ,clip ,sum) sum)) ,@then)))
+                     `((setf ,a ,(if clip `(sats ,(eval clip) ,sum) sum)) ,@then)))
             (:keep `((setf ,a ,(or (voice-level who) (error "DEFVOICE ~S: :keep without a level" who))) ,@then))
             (:do `(,a ,@then))
+            (:gain `((macrolet ((,(voice-g who) (x k) (list ',a x k))) ,@then)))
+            (:taps (let ((g (voice-g who)))
+                     `((let ((,a (+ ,@(mapcar (lambda (tap) `(,g ,(second tap) ,(first tap))) (rest args)))))
+                         (declare (type s32 ,a))
+                         ,@then))))
+            (:reflect
+             (destructuring-bind (at &key from in wall iir back) args
+               (let ((g (voice-g who)) (old (voice-before at back)))
+                 `((setf ,at (+ (,g (- (+ ,in (,g ,from ,wall)) ,old) ,iir) ,old)) ,@then))))
+            (:allpass
+             (destructuring-bind (v k &key at delay) args
+               (let ((g (voice-g who)) (old (voice-before at delay)))
+                 `((setq ,v (- ,v (,g ,old ,k)))
+                   (setf ,at ,v)
+                   (setq ,v (+ (,g ,v ,k) ,old))
+                   ,@then))))
             (:let `((let ,(mapcar (lambda (v) (list (first v) (third v))) args)
                       (declare ,@(mapcar (lambda (v) `(type ,(second v) ,(first v))) args))
                       ,@then)))
@@ -309,10 +381,15 @@ of :by and :at, the :shift of :wave and the :clip of :send")
     (rest (or (assoc (if (consp name) (first name) name) *sound-voices*) (error "no voice ~S (DEFVOICE)" name))))
 
   (defun voice-each (name forms)
-    "FORMS for each of the voices NAME, or for the one that (NAME N) says"
+    "FORMS for each of the voices NAME, or for the one that (NAME N) says, or those of (NAME FROM BELOW)"
     (let ((index (first (voice-of name))))
-      (cond ((consp name)
-             (unless (and index (= (length name) 2)) (error "DEFVOICE ~S: (VOICE N) is for one of equal voices" name))
+      (cond ((and (consp name) index (= (length name) 3))
+             (let ((i (gensym "I")))
+               `((loop for ,i from ,(second name) below ,(third name)
+                       do (let ((,(first index) ,i)) (declare (type u32 ,(first index))) ,@forms)))))
+            ((consp name)
+             (unless (and index (= (length name) 2))
+               (error "DEFVOICE ~S: (VOICE N) and (VOICE FROM BELOW) are for equal voices" name))
              `((let ((,(first index) ,(second name))) (declare (type u32 ,(first index))) ,@forms)))
             (index `((dotimes ,index ,@forms)))
             (t forms))))
@@ -366,6 +443,10 @@ of :by and :at, the :shift of :wave and the :clip of :send")
     (loop for l in lines
           append (case (first l) (:pulse (list (second l))) (:branch (voice-wires (rest l))) (t nil))))
 
+  (defun voice-flat (lines)
+    "LINES, a :branch's in its place"
+    (loop for l in lines append (if (eq (first l) :branch) (voice-flat (rest l)) (list l))))
+
   (defun voice-sends (lines)
     "what LINES send: ((BUS FORM) ...)"
     (loop for l in lines
@@ -392,8 +473,48 @@ of :by and :at, the :shift of :wave and the :clip of :send")
                              `((let ,(mapcar (lambda (o) (list o 0)) outs) (declare (type s32 ,@outs)) ,@forms))
                              forms)))))
 
-  (defun voice-wired (voices forms)
+  (defun voice-buses-check (voices sums)
+    "refuses a bus of VOICES that would sound as silence or as something else.  SUMS: the variables that the levels of
+VOICES go into"
+    (let ((wires (remove-duplicates (loop for v in voices append (voice-wires (voice-lines v))))))
+      (flet ((sends-to (v bus) (assoc bus (voice-sends (voice-lines v)))))
+        (dolist (bus (remove-duplicates (loop for v in voices
+                                              append (remove-if-not #'symbolp (mapcar #'first (voice-sends (voice-lines v)))))))
+          (let ((sender (find-if (lambda (v) (sends-to v bus)) voices)) (reader nil))
+            (when (boundp bus)
+              (error "DEFVOICE ~S: the bus ~S is a global variable; a bus is a name of no variable, its sum 0 at each step"
+                     sender bus))
+            (dolist (v voices)
+              (when (and (sends-to v bus)
+                         (or (member bus (voice-wires (voice-lines v)))
+                             (eq bus (first (first (voice-of v))))
+                             (some (lambda (l) (case (first l)
+                                                 (:let (assoc bus (rest l)))
+                                                 ((:taps :fm :call) (eq bus (second l)))
+                                                 (t nil)))
+                                   (voice-flat (voice-lines v)))))
+                (error "DEFVOICE ~S: sends to the bus ~S, a name that it binds itself (a :let, a :taps, :fm, :call, its index, a :pulse)" v bus)))
+            (when (member bus wires)
+              (error "DEFVOICE ~S: sends to the bus ~S, a name that another voice pulses" sender bus))
+            (dolist (v voices)
+              (let ((level (find-if (lambda (l) (member (first l) *voice-levels*)) (rest (voice-of v))))
+                    (reads nil) (sends nil))
+                (dolist (l (append (voice-flat (voice-early v)) (when level (list level)) (voice-flat (voice-late v))))
+                  (when (voice-has (if (eq (first l) :send) (cddr l) (rest l)) bus)
+                    (setq reads t reader (or reader v)))
+                  (when (or (and (eq (first l) :send) (eq (second l) bus)) (and (eq l level) (member bus sums)))
+                    (setq sends t)
+                    (when reader
+                      (error "DEFVOICE ~S: reads the bus ~S before ~S has sent to it, so before its sum is whole"
+                             reader bus v))))
+                (when (and reads sends (first (voice-of v)))
+                  (error "DEFVOICE ~S: its equal voices read the bus ~S before all of them have sent to it" v bus))))
+            (unless (or reader (member bus sums))
+              (error "DEFVOICE ~S: nothing reads the bus ~S after it, and it is no SUM of VOICES-SOUND" sender bus)))))))
+
+  (defun voice-wired (voices forms &optional sums)
     "FORMS inside the wires that VOICES pulse and the buses that they send to"
+    (voice-buses-check voices sums)
     (let ((wires (remove-duplicates (loop for v in voices append (voice-wires (voice-lines v)))))
           (buses (remove-duplicates (loop for v in voices
                                           append (remove-if-not #'symbolp (mapcar #'first (voice-sends (voice-lines v))))))))
@@ -531,9 +652,14 @@ of :by and :at, the :shift of :wave and the :clip of :send")
            (shape (voice-put lets (second level)))
            (halved (second (member :shift level)))
            (amp (mapcar (lambda (a) (if halved `(ash ,a ,halved) a)) (if (eq word :level) nil (voice-put lets (voice-amps level)))))
-           (from (find-if (lambda (m) (and (member (second m) '(:toggle :shift :add :ramp :choose :and :set :fm :sample :call))
-                                           (or (null level) (voice-has shape (first m)))))
-                          (reverse moves)))
+           (sends (loop for m in moves when (eq (second m) :send) collect m))
+           (from (or (find-if (lambda (m)
+                                (and (member (second m) '(:toggle :shift :add :ramp :choose :and :set :fm :sample :call))
+                                     (cond (level (voice-has shape (first m)))
+                                           (sends (some (lambda (s) (voice-has (second (third s)) (first m))) sends))
+                                           (t t))))
+                              (reverse moves))
+                     (when (and (null level) sends) (first sends))))
            (from-kind (second from))
            (args (third from))
            (call (find-if (lambda (m) (and from (equal (first m) (first from)) (member (second m) '(:fm :sample :call)))) moves))
@@ -572,13 +698,20 @@ of :by and :at, the :shift of :wave and the :clip of :send")
                                 return (mapcar (lambda (c) (list (first c) (voice-put lets (second c)) (getf (cddr c) :until)
                                                                  (getf (cddr c) :next)))
                                                (cddr l)))
-              :sends (loop for m in moves when (eq (second m) :send) collect (list (first m) (second (third m))))
+              :net (let ((all (voice-flat (voice-lines name))))
+                     (when (assoc :gain all)
+                       (loop for l in all unless (member (first l) '(:let :do)) collect (voice-put lets l))))
+              :sends (loop for m in sends collect (list (first m) (second (third m)) (fifth m)))
               :clock (mapcar (lambda (c) (list (first c) (den (second c)))) (sixth from))
               :amp amp
               :gates (remove-if #'moving-p gates)
               :moving (remove-if-not #'moving-p gates)
               :with (remove-duplicates
-                     (loop for o in others when (or (voice-has shape (second o)) (voice-has amp (second o))) collect (first o)))
+                     (loop for o in others
+                           when (or (voice-has shape (second o))
+                                    (voice-has amp (second o))
+                                    (some (lambda (s) (voice-has (second (third s)) (second o))) sends))
+                           collect (first o)))
               :hidden (append (when (null kinds) '(:kinds))
                               (when (or (null from) (some (lambda (g) (some (lambda (w) (voice-has g w)) wires)) gates)) '(:num))
                               (when (and level (null amp)) '(:amp))))))))
@@ -589,9 +722,46 @@ of :by and :at, the :shift of :wave and the :clip of :send")
   (when (> (count-if (lambda (l) (member (first l) *voice-levels*)) lines) 1)
     (error "DEFVOICE ~S: more than one level" name))
   (voice-check name lines)
+  (let ((words (mapcar #'first (voice-flat lines))))
+    (when (> (count :gain words) 1)
+      (error "DEFVOICE ~S: more than one :gain" name))
+    (when (and (member :gain words) (not (assoc :gain lines)))
+      (error "DEFVOICE ~S: :gain inside a :branch; the lines after it would not have it" name))
+    (unless (subsetp (subseq words 0 (or (position :gain words) (length words))) (set-difference words '(:taps :reflect :allpass)))
+      (error "DEFVOICE ~S: :gain stands before :taps, :reflect and :allpass" name)))
   `(eval-when (:compile-toplevel :load-toplevel :execute)
      (setq *sound-voices* (cons '(,name ,index ,@lines) (remove ',name *sound-voices* :key #'car)))
      ',name))
+
+;;; ---- delay lines ---------------------------------------------------------------------------------------
+
+(defmacro defdelay (name &key type at step length in ((:when gate) t))
+  (unless (eq (and (symbolp type) (symbol-name type) (intern (symbol-name type) :keyword)) :s16)
+    (error "DEFDELAY ~S: :type ~S, and only s16 is read and written" name type))
+  (unless (and at (symbolp at) step length (consp in) (= (length in) 2))
+    (error "DEFDELAY ~S: :at VARIABLE, :step FORM, :length L and :in (ARRAY BASE) are needed" name))
+  (when (and (constantp length) (not (and (integerp (eval length)) (evenp (eval length)) (>= (eval length) 2))))
+    (error "DEFDELAY ~S: :length ~S; a line of s16 has an even number of bytes, 2 or more" name length))
+  (destructuring-bind (array base) in
+    (let ((off (gensym "OFF")) (v (gensym "V")) (a (gensym "A")) (x (gensym "X"))
+          (put (intern (format nil "~A-SET" name) (symbol-package name)))
+          (move (intern (format nil "~A-STEP" name) (symbol-package name))))
+      (let ((place `(let ((,a ,base)) (+ ,a (mod (+ (- ,at ,a) ,off) ,length)))))
+        `(progn
+           (defun ,name (,off)
+             (declare (type s32 ,off))
+             (let ((,a ,place))
+               (sext 16 (logior (aref ,array ,a) (ash (aref ,array (+ ,a 1)) 8)))))
+           (defun ,put (,off ,v)
+             (declare (type s32 ,off ,v))
+             (when ,gate
+               (let ((,a ,place) (,x (sats 16 ,v)))
+                 (setf (aref ,array ,a) (logand ,x #xFF) (aref ,array (+ ,a 1)) (logand (ash ,x -8) #xFF))))
+             ,v)
+           (defsetf ,name ,put)
+           (defun ,move ()
+             (setf ,at ,step)
+             nil))))))
 
 ;;; ---- the chip ------------------------------------------------------------------------------------------
 
@@ -603,7 +773,7 @@ of :by and :at, the :shift of :wave and the :clip of :send")
   (voices-step name voices args))
 
 (defmacro voices-sound (voices &rest sums)
-  `(progn ,@(voice-wired voices (loop for v in voices append (apply #'voice-sound v sums))) nil))
+  `(progn ,@(voice-wired voices (loop for v in voices append (apply #'voice-sound v sums)) sums) nil))
 
 (defmacro voice-now (name &optional (side 0))
   (voice-level name side))
@@ -634,6 +804,19 @@ of :by and :at, the :shift of :wave and the :clip of :send")
              (error "DEFSOUNDCHIP ~S: the voices make the functions of :step and :out, without arguments" name))
            (unless (or (null latch) (and (listp latches) (= (length latches) (length out))))
              (error "DEFSOUNDCHIP ~S: :latch ~S is not one place for each of :out" name latch))
+           (unless latch
+             (let* ((flat (loop for v in voices append (if (consp v) (cddr v) (list v))))
+                    (buses (remove-duplicates (loop for v in flat
+                                                    append (remove-if-not #'symbolp (mapcar #'first (voice-sends (voice-lines v))))))))
+               (dolist (v flat)
+                 (let ((level (find-if (lambda (l) (member (first l) *voice-levels*)) (rest (voice-of v)))))
+                   (when level
+                     (dolist (bus buses)
+                       (when (and (voice-has (rest level) bus)
+                                  (not (some (lambda (l) (and (eq (first l) :let) (assoc bus (rest l))))
+                                             (voice-flat (voice-early v)))))
+                         (error "DEFSOUNDCHIP ~S: ~S reads the bus ~S in its level; a level reads a bus only with :latch or VOICES-SOUND"
+                                name v bus))))))))
            `(,(if latch (voices-latch (first step) voices latches gate shift clip) (voices-step (first step) voices nil))
              ,@(loop for o in out for side from 0
                      collect `(defun ,(first o) () ,(if latch (nth side latches) (voices-sum voices side gate)))))))

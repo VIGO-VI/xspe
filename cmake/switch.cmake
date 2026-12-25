@@ -303,10 +303,10 @@ elseif(XSPE_PLATFORM STREQUAL "horizon")
         message(FATAL_ERROR "XSPE_PLATFORM=horizon needs XSPE_GPU=sw, not ${XSPE_GPU}: the Maxwell is no GPU host "
             "yet (docs/nx-host.md)")
     endif()
-    if(DEFINED CACHE{XSPE_THREADS_HOST} AND "$CACHE{XSPE_THREADS_HOST}")
-        message(FATAL_ERROR "XSPE_PLATFORM=horizon has no host threads yet: -DXSPE_THREADS_HOST=OFF or leave it out")
+    # host threads are asked for (-DXSPE_THREADS_HOST=ON): one of them runs recompiled code (docs/nx-host.md)
+    if(NOT DEFINED CACHE{XSPE_THREADS_HOST} OR NOT "$CACHE{XSPE_THREADS_HOST}")
+        set(XSPE_THREADS_HOST OFF)
     endif()
-    set(XSPE_THREADS_HOST OFF)
 elseif(NOT XSPE_PLATFORM STREQUAL "unix")
     message(FATAL_ERROR "XSPE_PLATFORM=${XSPE_PLATFORM}: unix, dos, android, win32, lv2 or horizon")
 endif()
@@ -449,7 +449,13 @@ set(xspe_win_native ${xspe_host_native})
 if(DEFINED XSPE_WINDOW_MODEL AND NOT XSPE_WINDOW_MODEL STREQUAL "native")
     set(xspe_win_native OFF)
 endif()
-# SDL 3 probe shared by audio, window and input hosts
+# SDL 3 probe shared by audio, window and input hosts (OFF by default on Windows and Linux: native hosts first)
+if(WIN32 OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    set(_xspe_with_sdl3_default OFF)
+else()
+    set(_xspe_with_sdl3_default ON)
+endif()
+option(XSPE_WITH_SDL3 "the binary opens a window, reads input and plays audio with SDL 3" ${_xspe_with_sdl3_default})
 include(${CMAKE_CURRENT_LIST_DIR}/sdl3.cmake)
 if(DEFINED CACHE{XSPE_NET_HOST} AND "$CACHE{XSPE_NET_HOST}" MATCHES "^(ON|OFF|TRUE|FALSE|YES|NO|1|0)$")
     if($CACHE{XSPE_NET_HOST})
@@ -617,13 +623,33 @@ xspe_host_option(XSPE_FILE_HOST auto
 # for each of them, and tests/audio builds a host's tests only when it is ON
 find_package(PkgConfig QUIET)
 if(PKG_CONFIG_FOUND AND XSPE_PLATFORM STREQUAL "unix")
-    foreach(m "ALSA;alsa" "PULSE;libpulse" "PIPEWIRE;libpipewire-0.3")
+    foreach(m "SNDIO;sndio" "ALSA;alsa" "PULSE;libpulse" "PIPEWIRE;libpipewire-0.3")
         list(GET m 0 v)
         list(GET m 1 mod)
         if(NOT TARGET PkgConfig::XSPE_PC_${v})
             pkg_check_modules(XSPE_PC_${v} QUIET IMPORTED_TARGET GLOBAL ${mod})
         endif()
     endforeach()
+endif()
+# OpenBSD ships sndio in base, including on installations without pkg-config.
+if(XSPE_PLATFORM STREQUAL "unix" AND CMAKE_SYSTEM_NAME MATCHES "^(Linux|FreeBSD|OpenBSD|NetBSD)$")
+    set(xspe_sndio_lib sndio)
+    if(TARGET PkgConfig::XSPE_PC_SNDIO)
+        set(xspe_sndio_lib PkgConfig::XSPE_PC_SNDIO)
+    endif()
+    xspe_lib_usable(XSPE_HAVE_SNDIO sndio.h sio_open LIBS ${xspe_sndio_lib})
+    if(XSPE_HAVE_SNDIO)
+        xspe_lib_usable(XSPE_HAVE_SIO_ONXRUN sndio.h sio_onxrun LIBS ${xspe_sndio_lib})
+    endif()
+endif()
+set(XSPE_HOST_AVAIL_XSPE_AUDIO_HOST_sndio OFF)
+if(XSPE_HAVE_SNDIO)
+    set(XSPE_HOST_AVAIL_XSPE_AUDIO_HOST_sndio ON)
+else()
+    set(XSPE_HOST_WHY_XSPE_AUDIO_HOST_sndio "<sndio.h> and libsndio")
+endif()
+if(CMAKE_SYSTEM_NAME STREQUAL "NetBSD")
+    set(XSPE_HOST_AVAIL_XSPE_AUDIO_HOST_audio4 ON)
 endif()
 foreach(m "ALSA;alsa;alsa/asoundlib.h;snd_pcm_open" "PULSE;pulse;pulse/pulseaudio.h;pa_context_new"
           "PIPEWIRE;pipewire;pipewire/pipewire.h;pw_init")
@@ -676,7 +702,7 @@ if(NOT xspe_have_sdl3)
     set(XSPE_HOST_WHY_XSPE_AUDIO_HOST_sdl3 "SDL 3 (XSPE_WITH_SDL3, SDL3/SDL.h)")
 endif()
 if(CMAKE_C_COMPILER_ID STREQUAL "XCC" OR XSPE_KIT_CC STREQUAL "xcc")
-    foreach(xspe_ah sdl3 alsa pulse pipewire)
+    foreach(xspe_ah sdl3 sndio audio4 alsa pulse pipewire)
         set(XSPE_HOST_AVAIL_XSPE_AUDIO_HOST_${xspe_ah} OFF)
         set(XSPE_HOST_WHY_XSPE_AUDIO_HOST_${xspe_ah} "a system audio library (not available with xcc; use tinyalsa, oss, or none)")
     endforeach()
@@ -693,8 +719,8 @@ elseif(XSPE_PLATFORM STREQUAL "lv2")
     set(xspe_pcm_plats =lv2_audio,none)
     set(xspe_audio_auto =lv2_audio,none)
 elseif(XSPE_PLATFORM STREQUAL "horizon")
-    set(xspe_pcm_plats =none)
-    set(xspe_audio_auto =none)
+    set(xspe_pcm_plats =horizon_audout,none)
+    set(xspe_audio_auto =horizon_audout,none)
 elseif(CMAKE_SYSTEM_NAME MATCHES "^(FreeBSD|DragonFly)$")
     set(xspe_pcm_plats =oss,pipewire,pulse,alsa,sdl3,none)
     if(xspe_host_native)
@@ -703,33 +729,21 @@ elseif(CMAKE_SYSTEM_NAME MATCHES "^(FreeBSD|DragonFly)$")
         set(xspe_audio_auto =oss,sdl3,pipewire,pulse,alsa,none)
     endif()
 elseif(CMAKE_SYSTEM_NAME STREQUAL "NetBSD")
-    set(xspe_pcm_plats =oss,pulse,sdl3,none)
-    if(xspe_host_native)
-        set(xspe_audio_auto =oss,pulse,sdl3,none)
-    else()
-        set(xspe_audio_auto =sdl3,oss,pulse,none)
-    endif()
+    set(xspe_pcm_plats =audio4,oss,pulse,sdl3,none)
+    set(xspe_audio_auto ${xspe_pcm_plats})
 elseif(CMAKE_SYSTEM_NAME STREQUAL "OpenBSD")
-    set(xspe_pcm_plats =pulse,sdl3,none)
-    if(xspe_host_native)
-        set(xspe_audio_auto =pulse,sdl3,none)
-    else()
-        set(xspe_audio_auto =sdl3,pulse,none)
-    endif()
+    set(xspe_pcm_plats =sndio,pulse,sdl3,none)
+    set(xspe_audio_auto ${xspe_pcm_plats})
 elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-    set(xspe_pcm_plats =pipewire,pulse,alsa,tinyalsa,oss,sdl3,none)
-    if(xspe_host_native)
-        set(xspe_audio_auto =pipewire,alsa,tinyalsa,pulse,oss,sdl3,none)
-    else()
-        # CI / non-native Linux: SDL 3 covers PipeWire, PulseAudio, ALSA and OSS dynamically at run time
-        set(xspe_audio_auto =sdl3,pipewire,pulse,alsa,tinyalsa,none)
-    endif()
+    set(xspe_pcm_plats =pipewire,alsa,tinyalsa,pulse,oss,sdl3,none)
+    # Native-first on all Linux builds (native and non-native/CI): zero SDL 3 required
+    set(xspe_audio_auto =pipewire,alsa,tinyalsa,pulse,oss,sdl3,none)
 elseif(XSPE_PLATFORM STREQUAL "win32")
     set(xspe_pcm_plats =none)
     set(xspe_audio_auto =none)
 elseif(WIN32)
-    set(xspe_pcm_plats =sdl3,asio,none)
-    set(xspe_audio_auto =sdl3,asio,none)
+    set(xspe_pcm_plats =wasapi,sdl3,asio,none)
+    set(xspe_audio_auto =wasapi,sdl3,asio,none)
 else()
     set(xspe_pcm_plats =sdl3,none)
     set(xspe_audio_auto =sdl3,none)
@@ -744,17 +758,25 @@ xspe_host_option(XSPE_AUDIO_HOST auto "the audio host (the default: auto)" COLUM
     "opl3|dos|ring|an OPL3 at 388h, the same"
     "speaker|dos|ring|the PC speaker, the same"
     "sdl3|unix|ring|SDL 3's audio stream: SDL's queue and resampler, behind the OS mixer, not pacing the machine"
+    "audio4|unix:NetBSD|store|NetBSD audio(4), a track on /dev/audio"
+    "sndio|unix:OpenBSD,unix:FreeBSD,unix:NetBSD,unix:Linux|store|sndio playback through sndiod or a raw device"
     "oss|unix:FreeBSD,unix:DragonFly,unix:Linux,unix:NetBSD|ring|an OSS device (sound(4)): its buffer mapped as the ring (tools/ctil/resolute/unix/oss.c)"
     "alsa|unix:Linux,unix:FreeBSD,unix:DragonFly|store|an ALSA PCM (alsa-lib, on FreeBSD through alsa-plugins' OSS bridge): mmap'd, each period stored into snd_pcm_mmap_begin's area (alsa.c)"
     "pulse|unix:Linux,unix:FreeBSD,unix:DragonFly,unix:NetBSD,unix:OpenBSD|store|a PulseAudio stream (libpulse's asynchronous API): each period stored into pa_stream_begin_write's memory (pulse.c)"
     "pipewire|unix:Linux,unix:FreeBSD,unix:DragonFly|store|a PipeWire stream (pw_stream): each period stored into a dequeued pw_buffer (pipewire.c)"
+    "wasapi|unix:Windows|ring|Windows WASAPI shared-mode audio (IMMDevice/IAudioClient/IAudioRenderClient): plays both the audio state's ring and f32 blocks (tools/ctil/resolute/win32/wasapi.c)"
+    "wasapi_low|unix:Windows|store|Windows WASAPI low-latency shared mode (IAudioClient3::InitializeSharedAudioStream + EVENTCALLBACK + MMCSS Pro Audio): direct GetBuffer store (tools/ctil/resolute/win32/wasapi_low.c)"
+    "wasapi_excl|unix:Windows|store|Windows WASAPI exclusive event-driven mode (AUDCLNT_SHAREMODE_EXCLUSIVE + EVENTCALLBACK + MMCSS Pro Audio): bypasses the Windows Audio Engine mixer (tools/ctil/resolute/win32/wasapi_excl.c)"
+    "ks_raw|unix:Windows|store|Windows WDM Kernel Streaming raw audio filter pin (IOCTL_KS_PROPERTY / IOCTL_KS_WRITE_STREAM / KsCreatePin): direct kernel streaming ring (tools/ctil/resolute/win32/ks_raw.c)"
+    "waveout|unix:Windows,win32|store|Windows Multimedia waveOut ring/double buffers (winmm): minimal legacy floor for XSPE_PLATFORM=win32 and desktop Windows (tools/ctil/resolute/win32/waveout.c)"
     "asio|unix:Windows|store|an ASIO driver: its double buffers the ring, the mixer storing into them in the driver's format (tools/ctil/resolute/win32/asio.c)"
     "aaudio|android>=26+app|ring|an AAudio stream, low latency and exclusive (MMAP NOIRQ where the HAL has it, API 27): its data callback reads the ring's period into AAudio's buffer (tools/ctil/resolute/android/aaudio.c)"
     "opensles|android+app|ring|an OpenSL ES buffer queue (Android 5.0 to 7.1 in an app, where AAudio is not): each period enqueued from the ring in place (android/opensles.c)"
     "tinyalsa|android+root,unix:Linux|ring|an ALSA PCM through the kernel's ioctls alone, no alsa-lib (tinyalsa's way): the hw device's buffer mapped as the ring, its position read from the mapped status page (unix/tinyalsa.c)"
     "lv2_audio|lv2|store|a stereo port of the PS3's cellAudio, 48 kHz: each period a block of the port, stored into as floats (tools/ctil/resolute/lv2/audlv2.c)"
+    "horizon_audout|horizon|store|an audio output of the Switch's audout, stereo s16 at 48 kHz: each period a buffer of the program's, stored into (tools/ctil/resolute/horizon/audhz.c)"
     "none|unix,dos,android,win32,lv2,horizon|ring|no audio device: KIT_AUDIO_OUT's file alone")
-foreach(xspe_ah opl2 opl3 speaker sdl3 oss alsa pulse pipewire asio aaudio opensles tinyalsa none)
+foreach(xspe_ah opl2 opl3 speaker sdl3 audio4 sndio oss alsa pulse pipewire wasapi wasapi_low wasapi_excl ks_raw waveout asio aaudio opensles tinyalsa none)
     string(TOUPPER ${xspe_ah} xspe_ah_u)
     if(DEFINED CACHE{XSPE_AUDIO_${xspe_ah_u}})
         message(FATAL_ERROR "XSPE_AUDIO_${xspe_ah_u} follows XSPE_AUDIO_HOST: give -DXSPE_AUDIO_HOST=${xspe_ah}")
@@ -776,10 +798,17 @@ xspe_switch(audio-opl2 VAR XSPE_AUDIO_OPL2 DOC "the audio host is an OPL2 at 388
 xspe_switch(audio-opl3 VAR XSPE_AUDIO_OPL3 DOC "the audio host is an OPL3 at 388h (XSPE_AUDIO_HOST=opl3)")
 xspe_switch(audio-speaker VAR XSPE_AUDIO_SPEAKER DOC "the audio host is the PC speaker (XSPE_AUDIO_HOST=speaker)")
 xspe_switch(audio-sdl3 VAR XSPE_AUDIO_SDL3 DOC "the audio host is SDL 3's stream (XSPE_AUDIO_HOST=sdl3)")
+xspe_switch(audio-audio4 VAR XSPE_AUDIO_AUDIO4 DOC "NetBSD audio(4) playback (XSPE_AUDIO_HOST=audio4)")
+xspe_switch(audio-sndio VAR XSPE_AUDIO_SNDIO DOC "sndio playback (XSPE_AUDIO_HOST=sndio)")
 xspe_switch(audio-oss VAR XSPE_AUDIO_OSS DOC "the audio host is an OSS device, its buffer the ring (XSPE_AUDIO_HOST=oss)")
 xspe_switch(audio-alsa VAR XSPE_AUDIO_ALSA DOC "the audio host is an ALSA PCM (XSPE_AUDIO_HOST=alsa)")
 xspe_switch(audio-pulse VAR XSPE_AUDIO_PULSE DOC "the audio host is a PulseAudio stream (XSPE_AUDIO_HOST=pulse)")
 xspe_switch(audio-pipewire VAR XSPE_AUDIO_PIPEWIRE DOC "the audio host is a PipeWire stream (XSPE_AUDIO_HOST=pipewire)")
+xspe_switch(audio-wasapi VAR XSPE_AUDIO_WASAPI DOC "the audio host is Windows WASAPI shared mode (XSPE_AUDIO_HOST=wasapi, Windows)")
+xspe_switch(audio-wasapi-low VAR XSPE_AUDIO_WASAPI_LOW DOC "the audio host is Windows WASAPI low-latency shared mode via IAudioClient3 (XSPE_AUDIO_HOST=wasapi_low, Windows)")
+xspe_switch(audio-wasapi-excl VAR XSPE_AUDIO_WASAPI_EXCL DOC "the audio host is Windows WASAPI exclusive mode (XSPE_AUDIO_HOST=wasapi_excl, Windows)")
+xspe_switch(audio-ks-raw VAR XSPE_AUDIO_KS_RAW DOC "the audio host is Windows WDM Kernel Streaming raw pin I/O (XSPE_AUDIO_HOST=ks_raw, Windows)")
+xspe_switch(audio-waveout VAR XSPE_AUDIO_WAVEOUT DOC "the audio host is Windows Multimedia waveOut (XSPE_AUDIO_HOST=waveout, Windows and win32 floor)")
 xspe_switch(audio-asio VAR XSPE_AUDIO_ASIO DOC "the audio host is an ASIO driver, its buffers the ring (XSPE_AUDIO_HOST=asio, Windows)")
 xspe_switch(audio-aaudio VAR XSPE_AUDIO_AAUDIO DOC "the audio host is an AAudio stream (XSPE_AUDIO_HOST=aaudio, Android 8.0 apps)")
 xspe_switch(audio-opensles VAR XSPE_AUDIO_OPENSLES DOC "the audio host is an OpenSL ES buffer queue (XSPE_AUDIO_HOST=opensles, Android 5.0 to 7.1 apps)")
@@ -948,6 +977,18 @@ xspe_switch(shm-alias VAR XSPE_SHM_ALIAS HLE ${xspe_shm_alias_hle} MLE OFF LLE O
 if(XSPE_ON_WINDOWS AND XSPE_SHM_ALIAS)
     message(FATAL_ERROR "XSPE_SHM_ALIAS=ON (${XSPE_SWITCH_FROM_shm-alias}): the win32 resolute does not "
         "implement 4 KiB wide memory aliasing (VirtualAlloc 64 KiB granularity); -DXSPE_SHM_ALIAS=OFF")
+endif()
+# code memory's owner and slave are the source's pages under two more addresses (src/os/horizon/kernel/codemem.lisp):
+# the machine's meaning, in every mode, wherever the host can show a page twice (the unix resolute on 4 KiB pages)
+if(xspe_shm_alias_hle AND NOT XSPE_PLATFORM MATCHES "^(dos|lv2|horizon)$")
+    set(xspe_codemem_alias ON)
+else()
+    set(xspe_codemem_alias OFF)
+endif()
+xspe_switch(codemem-alias VAR XSPE_CODEMEM_ALIAS DEFAULT ${xspe_codemem_alias}
+    DOC "code memory's owner and slave are second views of the same pages (svcControlCodeMemory); off, copies")
+if(XSPE_CODEMEM_ALIAS AND NOT xspe_codemem_alias)
+    message(FATAL_ERROR "XSPE_CODEMEM_ALIAS=ON: this host cannot show a page twice; -DXSPE_CODEMEM_ALIAS=OFF")
 endif()
 xspe_switch(gpu-thread VAR XSPE_GPU_THREAD HLE ON MLE OFF LLE OFF
     DOC "the Switch's GPU channels run on a GPU thread of their own (src/os/horizon/service/nvdrv.lisp); off, at a submission, a CPU syncpoint increment and the services tick")
@@ -1131,7 +1172,7 @@ set(XSPE_HOST_AVAIL_XSPE_WINDOW_HOST_sdl3 ${xspe_have_sdl3})
 set(XSPE_HOST_AVAIL_XSPE_WINDOW_HOST_x11_xcb ${xspe_have_xcb})
 set(XSPE_HOST_AVAIL_XSPE_WINDOW_HOST_x11_xlib ${xspe_have_xlib})
 if(CMAKE_C_COMPILER_ID STREQUAL "XCC" OR XSPE_KIT_CC STREQUAL "xcc")
-    foreach(xspe_wh sdl3 x11_xcb x11_xlib)
+    foreach(xspe_wh cocoa sdl3 x11_xcb x11_xlib)
         set(XSPE_HOST_AVAIL_XSPE_WINDOW_HOST_${xspe_wh} OFF)
         set(XSPE_HOST_WHY_XSPE_WINDOW_HOST_${xspe_wh} "a system window library (not available with xcc; use x11_raw, x11_raw_iouring or none)")
     endforeach()
@@ -1163,33 +1204,39 @@ elseif(NOT xspe_net_uring_kernel)
     set(XSPE_HOST_AVAIL_XSPE_WINDOW_HOST_wayland_raw_iouring OFF)
     set(XSPE_HOST_WHY_XSPE_WINDOW_HOST_wayland_raw_iouring "a kernel that allows io_uring (kernel.io_uring_disabled is ${xspe_uring_off})")
 endif()
-# wayland_lease: the same socket, and the kernel's DRM ioctls for the leased connector (Linux's)
+# wayland_lease and linux_kms: Linux's DRM/KMS ioctls (<drm/drm.h>, <drm/drm_mode.h>, no libdrm)
 if(xspe_have_xraw AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
     set(XSPE_HOST_AVAIL_XSPE_WINDOW_HOST_wayland_lease ON)
+    set(XSPE_HOST_AVAIL_XSPE_WINDOW_HOST_linux_kms ON)
 else()
     set(XSPE_HOST_AVAIL_XSPE_WINDOW_HOST_wayland_lease OFF)
+    set(XSPE_HOST_AVAIL_XSPE_WINDOW_HOST_linux_kms OFF)
 endif()
 if(CMAKE_C_COMPILER_ID STREQUAL "XCC")
-    foreach(xspe_wh wayland_raw wayland_raw_iouring wayland_lease)
+    foreach(xspe_wh wayland_raw wayland_raw_iouring wayland_lease linux_kms)
         set(XSPE_HOST_AVAIL_XSPE_WINDOW_HOST_${xspe_wh} OFF)
         set(XSPE_HOST_WHY_XSPE_WINDOW_HOST_${xspe_wh} "<drm/drm.h>, which xcc does not have (use x11_raw, x11_raw_iouring or none)")
     endforeach()
 endif()
-# auto (the default): raw/lightweight first on native builds, widest coverage (SDL 3) on CI/non-native builds,
-# respecting the GPU host's window compatibility (Metal requires sdl3; wayland_raw requires a raw/sw GPU; dx12 requires win_raw).
+# auto (the default): raw/lightweight first on native builds, widest coverage (SDL 3) on CI/non-native Unix builds,
+# win_raw first on all Windows builds, respecting the GPU host's window compatibility (Metal requires cocoa or sdl3;
+# wayland_raw/x11_raw support raw/sw and zero-copy Vulkan dma-bufs without WSI; dx12 requires win_raw).
 set(xspe_gpu_wayland_ok OFF)
-if(XSPE_GPU MATCHES "^(voodoo|sgx|pica|i915|amdgpu|nvrm|sw)$")
+if(XSPE_GPU MATCHES "^(voodoo|sgx|pica|i915|amdgpu|nvrm|sw|vk|vk-cuda|vk-cuda-rop|vk-rocm|cuda|rocm)$")
     set(xspe_gpu_wayland_ok ON)
 endif()
-# On Linux, probe whether Wayland is installed (libwayland-client, never linked since wayland_raw speaks the wire
-# protocol directly) or active in the session so XSPE_WINDOW_HOST=auto prioritizes wayland_raw over X11 on Linux only.
+# On Linux, prefer wayland_raw when WAYLAND_DISPLAY is active, or (when no session env is set) when
+# libwayland-client is installed (never linked since wayland_raw speaks the wire protocol directly).
+# In a pure X11 session (DISPLAY set, WAYLAND_DISPLAY empty), prefer x11_raw even if libwayland-client exists.
 set(xspe_linux_prefer_wayland OFF)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND xspe_gpu_wayland_ok)
     if(NOT DEFINED XSPE_WAYLAND_CLIENT_LIB)
         find_library(XSPE_WAYLAND_CLIENT_LIB NAMES wayland-client)
         mark_as_advanced(XSPE_WAYLAND_CLIENT_LIB)
     endif()
-    if(XSPE_WAYLAND_CLIENT_LIB OR NOT "$ENV{WAYLAND_DISPLAY}" STREQUAL "")
+    if(NOT "$ENV{WAYLAND_DISPLAY}" STREQUAL "")
+        set(xspe_linux_prefer_wayland ON)
+    elseif("$ENV{DISPLAY}" STREQUAL "" AND XSPE_WAYLAND_CLIENT_LIB)
         set(xspe_linux_prefer_wayland ON)
     endif()
 endif()
@@ -1197,6 +1244,9 @@ if(XSPE_PLATFORM STREQUAL "dos")
     set(xspe_window_auto =none)
 elseif(XSPE_PLATFORM STREQUAL "android")
     set(xspe_window_auto =android_sc,android_ndk,android_kms,android_fbdev,none)
+elseif(APPLE AND CMAKE_SYSTEM_NAME STREQUAL "Darwin")
+    # Preserve the SDL window/input pair when installed. AppKit needs no SDL libraries.
+    set(xspe_window_auto =sdl3,cocoa,none)
 elseif(XSPE_GPU STREQUAL "mtl" OR APPLE)
     set(xspe_window_auto =sdl3,none)
 elseif(XSPE_PLATFORM STREQUAL "win32")
@@ -1206,23 +1256,18 @@ elseif(XSPE_PLATFORM STREQUAL "lv2")
 elseif(XSPE_PLATFORM STREQUAL "horizon")
     set(xspe_window_auto =none)
 elseif(WIN32)
-    if(XSPE_GPU STREQUAL "dx12")
-        set(xspe_window_auto =win_raw,sdl3,none)
-    else()
-        set(xspe_window_auto =sdl3,win_raw,none)
-    endif()
-elseif(xspe_win_native)
-    # Native Unix (Linux, FreeBSD, ...): raw wire protocol first (zero Xlib/XCB/SDL3 overhead);
-    # on Linux with a compatible raw/sw GPU and Wayland present (or any pure Wayland session), wayland_raw first.
+    set(xspe_window_auto =win_raw,sdl3,none)
+elseif(xspe_win_native OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    # Native Unix (Linux, FreeBSD, ...) and all Linux builds (native and CI/dynamic): raw wire protocol first (zero
+    # Xlib/XCB/SDL3/libwayland overhead, for both raw/sw GPUs and Vulkan via zero-copy dma-bufs); on Linux with
+    # Wayland present, wayland_raw ahead of x11_raw.
     if(xspe_linux_prefer_wayland
             OR (xspe_gpu_wayland_ok AND NOT "$ENV{WAYLAND_DISPLAY}" STREQUAL "" AND "$ENV{DISPLAY}" STREQUAL ""))
         set(xspe_window_auto =wayland_raw,x11_raw,x11_xcb,x11_xlib,sdl3,none)
     elseif(xspe_gpu_wayland_ok)
         set(xspe_window_auto =x11_raw,x11_xcb,x11_xlib,wayland_raw,sdl3,none)
     else()
-        # Vulkan presenter (present.c) currently creates a WSI swapchain (win_vk_surface): prefer WSI-capable X11 hosts
-        # (x11_xcb, x11_xlib, sdl3) ahead of x11_raw (which has no WSI surface yet).
-        set(xspe_window_auto =x11_xcb,x11_xlib,sdl3,x11_raw,none)
+        set(xspe_window_auto =x11_xcb,x11_xlib,x11_raw,sdl3,none)
     endif()
 else()
     # CI / non-native Unix: SDL 3 covers X11, Wayland, KMSDRM and WSI dynamically at run time; fall back cleanly if absent
@@ -1238,14 +1283,16 @@ xspe_host_option(XSPE_WINDOW_HOST auto
     "the window host (the default: auto, raw/lightweight first on native builds, widest coverage on CI/non-native)"
     ROWS
     "auto|${xspe_window_auto}|the platform's best window host that builds for this GPU host"
+    "cocoa|unix:Darwin|AppKit window with CAMetalLayer or IOSurface (window/wincocoa.m)"
     "sdl3|unix|SDL 3's window: its Vulkan surface, a streaming texture for a picture in memory (window/winsdl.c)"
     "x11_xcb|unix|an X11 window through XCB: VK_KHR_xcb_surface, MIT-SHM for a picture in memory (window/winx11.c)"
     "x11_xlib|unix|an X11 window on Xlib's connection, XCB's paths through XGetXCBConnection: VK_KHR_xlib_surface, MIT-SHM and Present as x11_xcb (window/winxlib.c)"
     "x11_raw|unix|an X11 window, the wire protocol spoken by us (no Xlib, no XCB): our own request ring and receive buffer, MIT-SHM + Present, DRI3 for a GPU host's dma-bufs (no WSI) (window/winxraw.c)"
     "x11_raw_iouring|unix:Linux|an X11 window, the wire protocol spoken by us on io_uring by raw Linux system calls (no liburing, no Xlib, no XCB): our own request ring and receive buffer, MIT-SHM + Present, DRI3 for a GPU host's dma-bufs (no WSI) (window/winxraw.c, unix/uring.h)"
-    "wayland_raw|unix|a Wayland xdg_toplevel, the wire protocol spoken by us (no libwayland): wl_shm buffers for a picture in memory, wp_viewporter to scale, wp_presentation's stamps, no dma-buf yet, no WSI (window/winwlraw.c)"
-    "wayland_raw_iouring|unix:Linux|a Wayland xdg_toplevel, the wire protocol spoken by us on io_uring by raw Linux system calls (no liburing, no libwayland): wl_shm/dmabuf pictures, wp_viewporter, wp_presentation, syncobj eventfd on the ring, no WSI (window/winwlraw.c, unix/uring.h)"
+    "wayland_raw|unix|a Wayland xdg_toplevel, the wire protocol spoken by us (no libwayland): zwp_linux_dmabuf_v1 + wp_linux_drm_syncobj_v1 for zero-copy Vulkan/GPU dma-bufs (no WSI), udmabuf/wl_shm pictures, wp_viewporter, wp_presentation (window/winwlraw.c)"
+    "wayland_raw_iouring|unix:Linux|a Wayland xdg_toplevel, the wire protocol spoken by us on io_uring by raw Linux system calls (no liburing, no libwayland): zwp_linux_dmabuf_v1 + wp_linux_drm_syncobj_v1 for zero-copy Vulkan/GPU dma-bufs (no WSI), syncobj eventfd on the ring, udmabuf/wl_shm pictures, wp_viewporter, wp_presentation (window/winwlraw.c, unix/uring.h)"
     "wayland_lease|unix|a connector that the Wayland compositor leases to us (wp_drm_lease_device_v1: one it does not show its desktop on), full screen through atomic KMS on the lease's fd, as android_kms: dumb buffers as pictures and scanout buffers, the flip event read in the pump, never a card opened, nothing of the session's outputs touched (window/winlease.c)"
+    "linux_kms|unix:Linux|a Linux display driven directly through atomic KMS on /dev/dri/card0 (--drm-dev), no compositor and no libdrm: dumb buffers as pictures and scanout buffers, PRIME dma-bufs (ADDFB2 + IN_FENCE_FD) for zero-copy Vulkan without WSI, non-blocking commits, the flip event read in the pump (window/winkms.c, window/kmsat.c)"
     "win_raw|unix:Windows|a Win32 window on a pump thread of its own: VK_KHR_win32_surface, a DIB section for a picture in memory (window/winwin.c)"
     "win_gdi|unix:Windows,win32|a Win32 window drawn by the GDI alone, Windows 95's calls: a DIB section for a picture in memory, StretchBlt, no Vulkan, no compositor's wait (window/winwin.c, CTIL_WINDOW_GDI)"
     "android_sc|android>=29+app|the app's window with a child ASurfaceControl: AHardwareBuffers as scanout buffers (a raw GPU's dma-bufs), each show a transaction paced by AChoreographer (window/winand.c)"
@@ -1260,20 +1307,19 @@ xspe_host_option(XSPE_WINDOW_HOST auto
     "win|=win_raw,win_gdi|a Win32 window: with Vulkan, else the GDI's alone (Windows 98)"
     "android|=android_sc,android_ndk,android_kms,android_fbdev|Android's display: in an app its window (SurfaceControl from API 29), rooted the display itself (KMS, else the framebuffer)")
 if(XSPE_WINDOW_HOST_IS MATCHES "^(x11_|win_)" AND XSPE_GPU STREQUAL "mtl")
-    message(FATAL_ERROR "XSPE_WINDOW_HOST=${XSPE_WINDOW_HOST} with XSPE_GPU=mtl: Metal's layer comes from SDL 3's window "
-        "(-DXSPE_WINDOW_HOST=sdl)")
+    message(FATAL_ERROR "XSPE_WINDOW_HOST=${XSPE_WINDOW_HOST} with XSPE_GPU=mtl: Metal needs a CAMetalLayer "
+        "(-DXSPE_WINDOW_HOST=cocoa or sdl3)")
 endif()
-# wayland_raw shows a picture in memory alone: no WSI (VK_KHR_wayland_surface wants libwayland-client's objects),
-# no linux-dmabuf yet (docs/window.md, "wayland_raw"). The raw GPU hosts and sw store their picture in its buffer
 # wayland_lease is a display of our own, as android_kms: a picture, or a raw GPU host's scanout buffers; no WSI
 if(XSPE_WINDOW_HOST_IS STREQUAL "wayland_lease" AND NOT XSPE_GPU MATCHES "^(voodoo|sgx|pica|i915|amdgpu|nvrm|sw)$")
     message(FATAL_ERROR "XSPE_WINDOW_HOST=wayland_lease with XSPE_GPU=${XSPE_GPU}: a leased connector has no Vulkan "
         "surface (it is driven by atomic KMS): a raw GPU host (-DXSPE_GPU=amdgpu, i915, nvrm, sw), or another window host")
 endif()
-if(XSPE_WINDOW_HOST_IS MATCHES "^wayland_raw(_iouring)?$" AND NOT XSPE_GPU MATCHES "^(voodoo|sgx|pica|i915|amdgpu|nvrm|sw)$")
-    message(FATAL_ERROR "XSPE_WINDOW_HOST=${XSPE_WINDOW_HOST_IS} with XSPE_GPU=${XSPE_GPU}: ${XSPE_WINDOW_HOST_IS} has no Vulkan surface "
-        "(no libwayland-client) and shows no dma-buf yet, only a picture in memory: a raw GPU host "
-        "(-DXSPE_GPU=amdgpu, i915, nvrm, sw), or another window host")
+# wayland_raw, wayland_raw_iouring and linux_kms present raw/sw pictures or zero-copy Vulkan dma-bufs (no WSI)
+if(XSPE_WINDOW_HOST_IS MATCHES "^(wayland_raw|wayland_raw_iouring|linux_kms)$" AND NOT XSPE_GPU MATCHES "^(voodoo|sgx|pica|i915|amdgpu|nvrm|sw|vk|vk-cuda|vk-cuda-rop|vk-rocm|cuda|rocm)$")
+    message(FATAL_ERROR "XSPE_WINDOW_HOST=${XSPE_WINDOW_HOST_IS} with XSPE_GPU=${XSPE_GPU}: ${XSPE_WINDOW_HOST_IS} presents "
+        "raw/sw pictures or zero-copy Vulkan dma-bufs (no WSI): a compatible GPU host (-DXSPE_GPU=vk, amdgpu, i915, nvrm, sw), "
+        "or another window host")
 endif()
 foreach(xspe_wh ${XSPE_WINDOW_HOST_NAMES})
     string(TOUPPER ${xspe_wh} xspe_wh_u)
@@ -1306,6 +1352,7 @@ if(XSPE_WINDOW_MUX AND XSPE_MACHINE_SCREENS GREATER 1 AND NOT XSPE_WINDOW_HOST_I
 else()
     set(XSPE_WINDOW_COUNT 1)
 endif()
+xspe_switch(window-cocoa VAR XSPE_WINDOW_COCOA DOC "the window host is AppKit (XSPE_WINDOW_HOST=cocoa)")
 xspe_switch(window-sdl3 VAR XSPE_WINDOW_SDL3 DOC "the window host is SDL 3 (XSPE_WINDOW_HOST=sdl3, or sdl)")
 xspe_switch(window-x11-xcb VAR XSPE_WINDOW_X11_XCB DOC "the window host is X11 through XCB (XSPE_WINDOW_HOST=x11_xcb, or x11 where x11_raw cannot build)")
 xspe_switch(window-x11-xlib VAR XSPE_WINDOW_X11_XLIB DOC "the window host is X11 through Xlib (XSPE_WINDOW_HOST=x11_xlib, or x11 without XCB)")
@@ -1314,6 +1361,7 @@ xspe_switch(window-x11-raw-iouring VAR XSPE_WINDOW_X11_RAW_IOURING DOC "the wind
 xspe_switch(window-wayland-raw VAR XSPE_WINDOW_WAYLAND_RAW DOC "the window host is Wayland's wire protocol, spoken by us (XSPE_WINDOW_HOST=wayland_raw, or wayland)")
 xspe_switch(window-wayland-raw-iouring VAR XSPE_WINDOW_WAYLAND_RAW_IOURING DOC "the window host is Wayland's wire protocol on io_uring by raw Linux system calls (XSPE_WINDOW_HOST=wayland_raw_iouring)")
 xspe_switch(window-wayland-lease VAR XSPE_WINDOW_WAYLAND_LEASE DOC "the window host is a connector leased from the Wayland compositor, through atomic KMS (XSPE_WINDOW_HOST=wayland_lease)")
+xspe_switch(window-linux-kms VAR XSPE_WINDOW_LINUX_KMS DOC "the window host is a Linux display driven directly through atomic KMS on /dev/dri/card* (XSPE_WINDOW_HOST=linux_kms)")
 xspe_switch(window-win-raw VAR XSPE_WINDOW_WIN_RAW DOC "the window host is raw Win32 (XSPE_WINDOW_HOST=win_raw, or win)")
 xspe_switch(window-win-gdi VAR XSPE_WINDOW_WIN_GDI DOC "the window host is Win32 drawn by the GDI alone (XSPE_WINDOW_HOST=win_gdi, or win on Windows 98)")
 xspe_switch(window-android-sc VAR XSPE_WINDOW_ANDROID_SC DOC "the window host is the app's window with an ASurfaceControl (XSPE_WINDOW_HOST=android_sc, or android in an app from API 29)")
@@ -1364,14 +1412,18 @@ if(NOT xspe_have_sdl3 OR CMAKE_C_COMPILER_ID STREQUAL "XCC" OR XSPE_KIT_CC STREQ
 endif()
 set(xspe_x11raw_win OFF)
 set(xspe_x11xcb_win OFF)
+set(xspe_wlraw_win OFF)
 if(XSPE_WINDOW_HOST_IS STREQUAL "x11_raw" OR XSPE_WINDOW_HOST_IS STREQUAL "x11_raw_iouring")
     set(xspe_x11raw_win ON)
 elseif(XSPE_WINDOW_HOST_IS STREQUAL "x11_xcb" OR XSPE_WINDOW_HOST_IS STREQUAL "x11_xlib")
     set(xspe_x11xcb_win ON)
+elseif(XSPE_WINDOW_HOST_IS MATCHES "^wayland_(raw|raw_iouring|lease)$")
+    set(xspe_wlraw_win ON)
 endif()
 foreach(xspe_ih x11_raw x11_raw_xi2 x11_raw_core)
     set(XSPE_HOST_AVAIL_XSPE_INPUT_HOST_${xspe_ih} ${xspe_x11raw_win})
 endforeach()
+set(XSPE_HOST_AVAIL_XSPE_INPUT_HOST_wayland_raw ${xspe_wlraw_win})
 if(xspe_x11raw_win AND XSPE_X11_FACTS_BAKED AND NOT XSPE_X11_HAS_XI2)
     set(XSPE_HOST_AVAIL_XSPE_INPUT_HOST_x11_raw_xi2 OFF)
     set(XSPE_HOST_WHY_XSPE_INPUT_HOST_x11_raw_xi2 "XI 2.0 on the probed X server (${XSPE_X11_PROBED})")
@@ -1382,17 +1434,50 @@ if(xspe_x11xcb_win AND TARGET PkgConfig::XSPE_PC_XCB_XINPUT)
 else()
     set(XSPE_HOST_AVAIL_XSPE_INPUT_HOST_x11_xinput OFF)
 endif()
-if(XSPE_PLATFORM STREQUAL "unix" AND CMAKE_C_COMPILER_LOADED)
+set(xspe_evdev_ok ON)
+set(xspe_hidraw_ok ON)
+if(CMAKE_C_COMPILER_ID STREQUAL "XCC")
+    set(xspe_hidraw_ok OFF)
+    set(XSPE_HOST_AVAIL_XSPE_INPUT_HOST_hidraw OFF)
+    set(XSPE_HOST_WHY_XSPE_INPUT_HOST_hidraw "Linux hidraw / epoll headers in xcc's libc (use evdev, x11_raw_evdev, or x11_raw)")
+elseif(XSPE_PLATFORM STREQUAL "unix" AND CMAKE_C_COMPILER_LOADED)
     include(CheckIncludeFile)
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         check_include_file(linux/input.h XSPE_HAVE_EVDEV)
+        check_include_file(linux/hidraw.h XSPE_HAVE_HIDRAW)
     elseif(CMAKE_SYSTEM_NAME STREQUAL "FreeBSD")
         check_include_file(dev/evdev/input.h XSPE_HAVE_EVDEV)
     endif()
     if(CMAKE_SYSTEM_NAME MATCHES "^(Linux|FreeBSD)$" AND NOT XSPE_HAVE_EVDEV)
+        set(xspe_evdev_ok OFF)
         set(XSPE_HOST_AVAIL_XSPE_INPUT_HOST_evdev OFF)
         set(XSPE_HOST_WHY_XSPE_INPUT_HOST_evdev "evdev headers (<linux/input.h> or <dev/evdev/input.h>)")
     endif()
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT XSPE_HAVE_HIDRAW)
+        set(xspe_hidraw_ok OFF)
+        set(XSPE_HOST_AVAIL_XSPE_INPUT_HOST_hidraw OFF)
+        set(XSPE_HOST_WHY_XSPE_INPUT_HOST_hidraw "hidraw headers (<linux/hidraw.h>)")
+    endif()
+endif()
+if(xspe_x11raw_win AND xspe_evdev_ok)
+    set(XSPE_HOST_AVAIL_XSPE_INPUT_HOST_x11_raw_evdev ON)
+else()
+    set(XSPE_HOST_AVAIL_XSPE_INPUT_HOST_x11_raw_evdev OFF)
+endif()
+if(xspe_x11raw_win AND xspe_hidraw_ok)
+    set(XSPE_HOST_AVAIL_XSPE_INPUT_HOST_x11_raw_hidraw ON)
+else()
+    set(XSPE_HOST_AVAIL_XSPE_INPUT_HOST_x11_raw_hidraw OFF)
+endif()
+if(xspe_wlraw_win AND xspe_evdev_ok)
+    set(XSPE_HOST_AVAIL_XSPE_INPUT_HOST_wayland_raw_evdev ON)
+else()
+    set(XSPE_HOST_AVAIL_XSPE_INPUT_HOST_wayland_raw_evdev OFF)
+endif()
+if(xspe_wlraw_win AND xspe_hidraw_ok)
+    set(XSPE_HOST_AVAIL_XSPE_INPUT_HOST_wayland_raw_hidraw ON)
+else()
+    set(XSPE_HOST_AVAIL_XSPE_INPUT_HOST_wayland_raw_hidraw OFF)
 endif()
 if(WIN32)
     find_library(XSPE_XINPUT_LIB NAMES xinput1_4 xinput9_1_0 xinput)
@@ -1400,10 +1485,16 @@ endif()
 if(NOT WIN32 OR NOT XSPE_XINPUT_LIB)
     set(XSPE_HOST_AVAIL_XSPE_INPUT_HOST_rawinput_xinput OFF)
 endif()
-# auto (the default): pairs with the resolved window host; raw/lightweight first on native builds
-# (e.g. x11_raw_xi2 on FreeBSD/Linux with x11_raw), broadest coverage on CI/non-native builds.
+# auto (the default): pairs with the resolved window host; native hosts first on Linux (ahead of sdl3),
+# raw/lightweight first on native builds, broadest coverage on CI/non-native builds.
 if(xspe_x11raw_win)
-    if(xspe_win_native)
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        if(xspe_win_native)
+            set(xspe_input_auto =x11_raw_hidraw,x11_raw_evdev,x11_raw_xi2,x11_raw_core,x11_raw,none)
+        else()
+            set(xspe_input_auto =x11_raw_hidraw,x11_raw_evdev,x11_raw,x11_raw_xi2,x11_raw_core,none)
+        endif()
+    elseif(xspe_win_native)
         set(xspe_input_auto =x11_raw_xi2,x11_raw_core,x11_raw,none)
     else()
         set(xspe_input_auto =x11_raw,x11_raw_xi2,x11_raw_core,none)
@@ -1412,14 +1503,16 @@ elseif(xspe_x11xcb_win)
     set(xspe_input_auto =x11_xinput,x11_core,none)
 elseif(XSPE_WINDOW_HOST_IS STREQUAL "win_raw")
     if(xspe_host_native)
-        set(xspe_input_auto =sdl3,rawinput_xinput,rawinput_xinput_dll,rawinput,none)
+        set(xspe_input_auto =rawinput_hid_xinput,rawinput_hid,rawinput_xinput,rawinput_xinput_dll,rawinput,sdl3,none)
     else()
-        set(xspe_input_auto =sdl3,rawinput_xinput_dll,rawinput_xinput,rawinput,none)
+        set(xspe_input_auto =rawinput_hid_xinput,rawinput_hid,rawinput_xinput_dll,rawinput_xinput,rawinput,sdl3,none)
     endif()
 elseif(XSPE_WINDOW_HOST_IS STREQUAL "win_gdi")
     set(xspe_input_auto =winmm,none)
 elseif(XSPE_WINDOW_HOST_IS MATCHES "^wayland_(raw|raw_iouring|lease)$")
-    set(xspe_input_auto =evdev,none)
+    set(xspe_input_auto =wayland_raw_hidraw,wayland_raw_evdev,wayland_raw,hidraw,evdev,none)
+elseif(XSPE_WINDOW_HOST_IS STREQUAL "linux_kms")
+    set(xspe_input_auto =evdev,hidraw,none)
 elseif(XSPE_WINDOW_HOST_IS STREQUAL "sdl3")
     set(xspe_input_auto =sdl3,none)
 elseif(XSPE_PLATFORM STREQUAL "dos")
@@ -1428,6 +1521,8 @@ elseif(XSPE_PLATFORM STREQUAL "android")
     set(xspe_input_auto =ainput,evdev,none)
 elseif(XSPE_PLATFORM STREQUAL "lv2")
     set(xspe_input_auto =lv2_pad,none)
+elseif(XSPE_PLATFORM STREQUAL "horizon")
+    set(xspe_input_auto =horizon_pad,none)
 else()
     set(xspe_input_auto =none)
 endif()
@@ -1438,6 +1533,8 @@ xspe_host_option(XSPE_INPUT_HOST auto
     "sdl3|unix|SDL 3's gamepads, the window's keyboard (SDL's own key array, in place) and mouse (tools/ctil/resolute/sdl3/hidsdl.c)"
     "sdl|=sdl3|SDL: the newest SDL there is"
     "rawinput|unix:Windows|Win32's raw input (WM_INPUT): the keyboard, the keyboard as pad 0, and the mouse as the touch panels, with the win_raw window host (tools/ctil/resolute/win32/hidraw.c)"
+    "rawinput_hid|unix:Windows|Win32's raw input plus native USB/Bluetooth HID gamepads (RIM_TYPEHID + hidparse HidP_*) on the win_raw pump thread, no SDL (tools/ctil/resolute/win32/hidraw.c)"
+    "rawinput_hid_xinput|unix:Windows|Win32's raw input HID gamepads composed with XInput (slots 0..3 with Guide button, non-XInput HID pads in remaining slots), no SDL (tools/ctil/resolute/win32/hidraw.c, hidxinput.c)"
     "rawinput_xinput|unix:Windows|Win32's raw input plus direct-linked XInput gamepads in slots 0..3 (tools/ctil/resolute/win32/hidraw.c, hidxinput.c)"
     "rawinput_xinput_dll|unix:Windows|Win32's raw input plus dynamically loaded XInput gamepads (xinput1_4/xinput1_3/xinput9_1_0) with Guide button support (tools/ctil/resolute/win32/hidraw.c, hidxinput.c)"
     "winmm|unix:Windows,win32|the Win32 window's keystroke and mouse button messages and winmm's joysticks (joyGetPosEx): Windows 95's calls, with the win_gdi or win_raw window host (tools/ctil/resolute/win32/hidmsg.c)"
@@ -1445,13 +1542,20 @@ xspe_host_option(XSPE_INPUT_HOST auto
     "x11_raw|unix|the x11_raw window's connection: XI2's raw events where the server has XI 2.0, else the core events, both compiled in (tools/ctil/resolute/hid/hidxraw.c)"
     "x11_raw_xi2|unix|the x11_raw window's connection, XI2's raw events alone: RawKeyPress/Release, RawButtonPress/Release, RawMotion (hid/hidxraw.c)"
     "x11_raw_core|unix|the x11_raw window's connection, the core events alone: KeyPress/Release, ButtonPress/Release, MotionNotify (hid/hidxraw.c)"
+    "x11_raw_evdev|unix:Linux,unix:FreeBSD|the x11_raw window's connection for focused keyboard and pointer composed at build time with kernel evdev gamepads (hid/hidxraw.c, unix/evdev.c)"
+    "x11_raw_hidraw|unix:Linux|the x11_raw window's connection for focused keyboard and pointer composed at build time with raw Linux hidraw (/dev/hidraw*) gamepads (hid/hidxraw.c, unix/hidraw.c)"
     "x11_xinput|unix|the x11_xcb or x11_xlib window's XCB connection, XI2's raw events through xcb-xinput (hid/hidxcb.c)"
     "x11_core|unix|the x11_xcb or x11_xlib window's XCB connection, the core events (hid/hidxcb.c)"
+    "wayland_raw|unix|the wayland_raw window's wire socket: raw wl_seat, wl_keyboard (evdev keycodes via committed table) and wl_pointer, zero libwayland-client/libxkbcommon/libinput (hid/hidwlraw.c)"
+    "wayland_raw_evdev|unix:Linux,unix:FreeBSD|the wayland_raw window's wl_seat for focused keyboard and pointer composed at build time with kernel evdev gamepads (hid/hidwlraw.c, unix/evdev.c)"
+    "wayland_raw_hidraw|unix:Linux|the wayland_raw window's wl_seat for focused keyboard and pointer composed at build time with raw Linux hidraw (/dev/hidraw*) gamepads (hid/hidwlraw.c, unix/hidraw.c)"
     "ainput|android+app|the app's AInputQueue, read without a wait on the pump, unbatched (View.requestUnbufferedDispatch) from API 30 (tools/ctil/resolute/android/ainput.c)"
     "evdev|android+root,unix:Linux,unix:FreeBSD|the kernel's input devices, /dev/input/event*, read raw without a wait (tools/ctil/resolute/unix/evdev.c)"
+    "hidraw|unix:Linux|raw Linux USB/Bluetooth HID devices, /dev/hidraw*, parsed from HIDIOCGRDESC report descriptors and watched by io_uring or epoll (tools/ctil/resolute/unix/hidraw.c)"
     "android|=ainput,evdev|Android's input: the app's queue, or evdev when rooted"
     "x11|=x11_raw,x11_xinput,x11_core|the X11 window's own connection: x11_raw with the raw window, else XI2 through XCB, else XCB's core events"
     "lv2_pad|lv2|the PS3's pads through the firmware's cellPad (tools/ctil/resolute/lv2/padlv2.c)"
+    "horizon_pad|horizon|the Switch's pads from hid's shared memory (tools/ctil/resolute/horizon/padhz.c)"
     "none|unix,dos,android,win32,lv2,horizon|no device: slot 0 a pad with nothing pressed, the pad script still driving the state")
 foreach(xspe_ih ${XSPE_INPUT_HOST_NAMES})
     string(TOUPPER ${xspe_ih} xspe_ih_u)
@@ -1474,18 +1578,29 @@ if(XSPE_INPUT_HOST_IS STREQUAL "winmm" AND NOT XSPE_WINDOW_HOST_IS MATCHES "^win
     message(FATAL_ERROR "XSPE_INPUT_HOST=winmm takes its messages from the win_gdi or win_raw window host, not "
         "${XSPE_WINDOW_HOST_IS}: -DXSPE_WINDOW_HOST=win, or another input host")
 endif()
-if(XSPE_WINDOW_HOST_IS MATCHES "^wayland_(raw|raw_iouring|lease)$" AND NOT XSPE_INPUT_HOST_IS MATCHES "^(none|evdev)$")
-    message(FATAL_ERROR "XSPE_INPUT_HOST=${XSPE_INPUT_HOST} with XSPE_WINDOW_HOST=${XSPE_WINDOW_HOST_IS}: it binds no "
-        "wl_seat, and ${XSPE_INPUT_HOST_IS} reads another window's events: -DXSPE_INPUT_HOST=none or evdev")
+if(XSPE_WINDOW_HOST_IS MATCHES "^wayland_(raw|raw_iouring|lease)$" AND NOT XSPE_INPUT_HOST_IS MATCHES "^(none|evdev|hidraw|wayland_raw(|_evdev|_hidraw))$")
+    message(FATAL_ERROR "XSPE_INPUT_HOST=${XSPE_INPUT_HOST} with XSPE_WINDOW_HOST=${XSPE_WINDOW_HOST_IS}: "
+        "${XSPE_INPUT_HOST_IS} reads another window's events: -DXSPE_INPUT_HOST=wayland_raw, wayland_raw_hidraw, wayland_raw_evdev, hidraw, evdev or none")
+endif()
+if(XSPE_INPUT_HOST_IS MATCHES "^wayland_raw" AND NOT XSPE_WINDOW_HOST_IS MATCHES "^wayland_(raw|raw_iouring|lease)$")
+    message(FATAL_ERROR "XSPE_INPUT_HOST=${XSPE_INPUT_HOST} reads the wayland_raw window's wl_seat, and the window host is "
+        "${XSPE_WINDOW_HOST_IS}: -DXSPE_WINDOW_HOST=wayland_raw (or wayland_raw_iouring / wayland_lease), or another input host")
+endif()
+if(XSPE_WINDOW_HOST_IS STREQUAL "linux_kms" AND NOT XSPE_INPUT_HOST_IS MATCHES "^(none|evdev|hidraw)$")
+    message(FATAL_ERROR "XSPE_INPUT_HOST=${XSPE_INPUT_HOST} with XSPE_WINDOW_HOST=linux_kms: atomic KMS has no window "
+        "input events, and ${XSPE_INPUT_HOST_IS} reads another window's events: -DXSPE_INPUT_HOST=evdev, hidraw or none")
 endif()
 xspe_switch(input-sdl3 VAR XSPE_INPUT_SDL3 DOC "the input host is SDL 3 (XSPE_INPUT_HOST=sdl3)")
 xspe_switch(input-dos VAR XSPE_INPUT_DOS DOC "the input host is the PC's keyboard and gameport (XSPE_INPUT_HOST=dos)")
 xspe_switch(input-rawinput VAR XSPE_INPUT_RAWINPUT DOC "the input host is Win32's raw input (XSPE_INPUT_HOST=rawinput)")
+xspe_switch(input-rawinput-hid VAR XSPE_INPUT_RAWINPUT_HID DOC "the input host is Win32's raw input with native HID gamepads (XSPE_INPUT_HOST=rawinput_hid)")
+xspe_switch(input-rawinput-hid-xinput VAR XSPE_INPUT_RAWINPUT_HID_XINPUT DOC "the input host is Win32's raw input HID gamepads composed with XInput (XSPE_INPUT_HOST=rawinput_hid_xinput)")
 xspe_switch(input-rawinput-xinput VAR XSPE_INPUT_RAWINPUT_XINPUT DOC "the input host is Win32's raw input with direct-linked XInput (XSPE_INPUT_HOST=rawinput_xinput)")
 xspe_switch(input-rawinput-xinput-dll VAR XSPE_INPUT_RAWINPUT_XINPUT_DLL DOC "the input host is Win32's raw input with dynamically loaded XInput (XSPE_INPUT_HOST=rawinput_xinput_dll)")
 xspe_switch(input-winmm VAR XSPE_INPUT_WINMM DOC "the input host is the Win32 window's messages and winmm's joysticks (XSPE_INPUT_HOST=winmm)")
 xspe_switch(input-ainput VAR XSPE_INPUT_AINPUT DOC "the input host is the Android app's AInputQueue (XSPE_INPUT_HOST=ainput, or android in an app)")
 xspe_switch(input-evdev VAR XSPE_INPUT_EVDEV DOC "the input host is evdev, /dev/input/event* (XSPE_INPUT_HOST=evdev, or android rooted)")
+xspe_switch(input-hidraw VAR XSPE_INPUT_HIDRAW DOC "the input host is raw Linux hidraw, /dev/hidraw* (XSPE_INPUT_HOST=hidraw)")
 # one connection, one pump: the raw input reads the raw window's socket, XCB's input the XCB connection
 if(XSPE_INPUT_HOST_IS MATCHES "^x11_raw" AND NOT XSPE_WINDOW_HOST_IS MATCHES "^x11_raw(_iouring)?$")
     message(FATAL_ERROR "XSPE_INPUT_HOST=${XSPE_INPUT_HOST} reads the x11_raw window's connection, and the window host is "
@@ -1503,8 +1618,13 @@ endif()
 xspe_switch(input-x11-raw VAR XSPE_INPUT_X11_RAW DOC "the input host is the x11_raw window's connection, XI2 or the core events (XSPE_INPUT_HOST=x11_raw)")
 xspe_switch(input-x11-raw-xi2 VAR XSPE_INPUT_X11_RAW_XI2 DOC "the input host is the x11_raw window's XI2 raw events (XSPE_INPUT_HOST=x11_raw_xi2)")
 xspe_switch(input-x11-raw-core VAR XSPE_INPUT_X11_RAW_CORE DOC "the input host is the x11_raw window's core events (XSPE_INPUT_HOST=x11_raw_core)")
+xspe_switch(input-x11-raw-evdev VAR XSPE_INPUT_X11_RAW_EVDEV DOC "the input host is the x11_raw window's connection composed with kernel evdev gamepads (XSPE_INPUT_HOST=x11_raw_evdev)")
+xspe_switch(input-x11-raw-hidraw VAR XSPE_INPUT_X11_RAW_HIDRAW DOC "the input host is the x11_raw window's connection composed with raw Linux hidraw gamepads (XSPE_INPUT_HOST=x11_raw_hidraw)")
 xspe_switch(input-x11-xinput VAR XSPE_INPUT_X11_XINPUT DOC "the input host is XI2 through xcb-xinput (XSPE_INPUT_HOST=x11_xinput)")
 xspe_switch(input-x11-core VAR XSPE_INPUT_X11_CORE DOC "the input host is XCB's core events (XSPE_INPUT_HOST=x11_core)")
+xspe_switch(input-wayland-raw VAR XSPE_INPUT_WAYLAND_RAW DOC "the input host is the wayland_raw window's wl_seat (XSPE_INPUT_HOST=wayland_raw)")
+xspe_switch(input-wayland-raw-evdev VAR XSPE_INPUT_WAYLAND_RAW_EVDEV DOC "the input host is the wayland_raw window's wl_seat composed with kernel evdev gamepads (XSPE_INPUT_HOST=wayland_raw_evdev)")
+xspe_switch(input-wayland-raw-hidraw VAR XSPE_INPUT_WAYLAND_RAW_HIDRAW DOC "the input host is the wayland_raw window's wl_seat composed with raw Linux hidraw gamepads (XSPE_INPUT_HOST=wayland_raw_hidraw)")
 xspe_switch(input-none VAR XSPE_INPUT_NONE DOC "the build has no input device (XSPE_INPUT_HOST=none): the pad script alone")
 if(XSPE_WINDOW_COUNT GREATER 1)
     set(XSPE_WINDOW_MUXED ON)
@@ -2159,6 +2279,17 @@ elseif(XSPE_PLATFORM STREQUAL "horizon")
 else()
     set(xspe_os_lisp unix)
 endif()
+set(xspe_picture_pixels_lisp)
+if(XSPE_PLATFORM STREQUAL "lv2")
+    set(xspe_picture_pixels 307200)
+    if(XSPE_MACHINE_PICTURE_PIXELS)
+        if(NOT XSPE_MACHINE_PICTURE_PIXELS MATCHES "^[1-9][0-9]*$")
+            message(FATAL_ERROR "XSPE_MACHINE_PICTURE_PIXELS=${XSPE_MACHINE_PICTURE_PIXELS}: a count of pixels")
+        endif()
+        set(xspe_picture_pixels ${XSPE_MACHINE_PICTURE_PIXELS})
+    endif()
+    set(xspe_picture_pixels_lisp " :picture-pixels ${xspe_picture_pixels}")
+endif()
 string(CONCAT xspe_build_text
     ";;;; build.lisp - this build's switches (generated by cmake/switch.cmake, do not edit).\n"
     ";;;; SPDX-License-Identifier: GPL-3.0-or-later\n"
@@ -2172,7 +2303,7 @@ string(CONCAT xspe_build_text
     "  :net-sockets ${XSPE_MACHINE_NET_SOCKETS} :rt-targets ${XSPE_MACHINE_RT_TARGETS} :display-fourcc ${xspe_display_fourcc}\n"
     "  :present-views ${XSPE_MACHINE_PRESENT_VIEWS} :present-samplers ${XSPE_MACHINE_PRESENT_SAMPLERS}\n"
     "  :abi ${xspe_abi_lisp} :stack-ram ${xspe_stack_ram_lisp}\n"
-    "  :platform :${xspe_platform_lisp} :os :${xspe_os_lisp} :input-host :${XSPE_INPUT_HOST_IS} :hid-paths (${xspe_hid_paths_lisp})\n"
+    "  :platform :${xspe_platform_lisp}${xspe_picture_pixels_lisp} :os :${xspe_os_lisp} :input-host :${XSPE_INPUT_HOST_IS} :hid-paths (${xspe_hid_paths_lisp})\n"
     "  :pt-forms (${xspe_pt_forms_lisp})${xspe_cntfrq_lisp}${xspe_pac_lisp}${xspe_space_lisp}\n"
     "  :features (${xspe_on}))\n")
 # rewritten only when it changes, so that a reconfigure does not retranspile
@@ -2213,6 +2344,12 @@ if(NOT xspe_switches_reported)
     endif()
     message(STATUS "isel superopt engines: ${XSPE_ISEL_SUPEROPT} (XSPE_ISEL_SUPEROPT, from ${XSPE_SWITCH_FROM_isel-superopt})")
     if(WIN32 AND XSPE_AUDIO_HOST STREQUAL "auto" AND XSPE_AUDIO_HOST_IS MATCHES "^(asio|none)$")
-        message(STATUS "Audio (Windows): XSPE_AUDIO_HOST=auto resolved to ${XSPE_AUDIO_HOST_IS} because SDL 3 was not found; the kit has no sound without an ASIO driver (install SDL 3 or keep the archive's sdl3 folder beside xspe.exe)")
+        if(DEFINED XSPE_WITH_SDL3 AND NOT XSPE_WITH_SDL3)
+            message(STATUS "Audio (Windows): XSPE_AUDIO_HOST=auto resolved to ${XSPE_AUDIO_HOST_IS} because SDL 3 is disabled (XSPE_WITH_SDL3=OFF); the kit has no sound without an ASIO driver")
+        elseif(CMAKE_C_COMPILER_ID STREQUAL "XCC" OR XSPE_KIT_CC STREQUAL "xcc")
+            message(STATUS "Audio (Windows): XSPE_AUDIO_HOST=auto resolved to ${XSPE_AUDIO_HOST_IS} because SDL 3 is not available with xcc; the kit has no sound without an ASIO driver")
+        else()
+            message(STATUS "Audio (Windows): XSPE_AUDIO_HOST=auto resolved to ${XSPE_AUDIO_HOST_IS} because SDL 3 was not found; the kit has no sound without an ASIO driver (install SDL 3 or keep the archive's sdl3 folder beside xspe.exe)")
+        endif()
     endif()
 endif()

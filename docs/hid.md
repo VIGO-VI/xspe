@@ -14,6 +14,8 @@
 * [Back ends](#back-ends)
   * [Writing a back end](#writing-a-back-end)
   * [The X11 back ends](#the-x11-back-ends)
+  * [The wayland_raw back end](#the-wayland_raw-back-end)
+  * [The hidraw back end](#the-hidraw-back-end)
   * [The dos back end](#the-dos-back-end)
   * [The rawinput back end](#the-rawinput-back-end)
   * [The winmm back end](#the-winmm-back-end)
@@ -224,8 +226,8 @@ reads expand into straight-line code:
   (src/isel/prove.lisp, tests/lib/hidprove.lisp `hid-check-pad`).
 
 The machines ported: the PS1's SIO and HLE BIOS pad (`ps1-pad`, src/sys/ps1/sio.lisp and
-src/sys/ps1/bios/kernel.lisp: identity, active low), the PS2's DualShock 2 (`ps2-pad`,
-src/sys/ps2/iop.lisp and ds2.lisp), the PS3's cellPad (`ps3-pad`, src/sys/ps3/lv2/pad.lisp), the
+src/os/ps1/bios/kernel.lisp: identity, active low), the PS2's DualShock 2 (`ps2-pad`,
+src/os/ps2/iop/iop.lisp and ds2.lisp), the PS3's cellPad (`ps3-pad`, src/sys/ps3/lv2/pad.lisp), the
 Orbis pad (`orbis-pad`, src/os/orbis/hle/pad.lisp), the Vita's SceCtrl (`vita-pad`,
 src/sys/vita/hle/sys.lisp), the GameCube's SI controller (`gc-pad`, src/sys/gc/si.lisp), the
 Switch's hid service (`nx-pad`, src/os/horizon/service/hid.lisp), the NES's controller (`nes-pad`,
@@ -290,25 +292,31 @@ its code is compiled in:
 | `x11_raw` | unix | the x11_raw window's own connection (one socket, one pump): XI2's raw events where the server has XI 2.0, else the core events; both compiled in (hid/hidxraw.c) |
 | `x11_raw_xi2` | unix | the same, XI2's raw events only: RawKeyPress/Release, RawButtonPress/Release, RawMotion |
 | `x11_raw_core` | unix | the same, the core events only: KeyPress/Release, ButtonPress/Release, MotionNotify |
+| `x11_raw_evdev` | Linux, FreeBSD | `x11_raw` focused keyboard and pointer composed at build time with kernel `/dev/input/event*` gamepads (`hid/hidxraw.c`, `unix/evdev.c`) |
+| `x11_raw_hidraw` | Linux | `x11_raw` focused keyboard and pointer composed at build time with raw Linux `/dev/hidraw*` gamepads (`hid/hidxraw.c`, `unix/hidraw.c`) |
 | `x11_xinput` | unix | the x11_xcb (or x11_xlib) window's XCB connection, XI2's raw events through xcb-xinput (hid/hidxcb.c) |
 | `x11_core` | unix | the x11_xcb (or x11_xlib) window's XCB connection, the core events |
+| `wayland_raw` | unix | the `wayland_raw` / `wayland_raw_iouring` / `wayland_lease` wire socket's `wl_seat`, `wl_keyboard` (evdev keycodes via `hidevdev.h`) and `wl_pointer` with zero `libwayland-client`, `libxkbcommon`, or `libinput` (`hid/hidwlraw.c`, below) |
+| `wayland_raw_evdev` | Linux, FreeBSD | `wayland_raw` focused `wl_seat` keyboard and pointer composed at build time with kernel `/dev/input/event*` gamepads (`hid/hidwlraw.c`, `unix/evdev.c`) |
+| `wayland_raw_hidraw` | Linux | `wayland_raw` focused `wl_seat` keyboard and pointer composed at build time with raw Linux `/dev/hidraw*` gamepads (`hid/hidwlraw.c`, `unix/hidraw.c`) |
 | `ainput` | Android app (API 21+) | the activity's AInputQueue drained in the pump; unbuffered dispatch from API 30 (`android/ainput.c`, [docs/android.md](android.md#input)) |
 | `evdev` | rooted Android, Linux, FreeBSD | `/dev/input/event*` (or `--input-dev`), non-blocking reads, CLOCK_MONOTONIC stamps, `--input-grab 1` to grab (`unix/evdev.c`) |
+| `hidraw` | Linux | raw USB/Bluetooth HID devices `/dev/hidraw*` (or `--input-dev`), `HIDIOCGRDESC` report-descriptor parse in C, watched by `io_uring` or `epoll`, zero `libinput` or SDL 3 (`unix/hidraw.c`, below) |
 | `rawinput` | Windows | Win32's raw input with the win_raw window host: the keyboard (set 1 to usages), the keyboard as pad 0, and the mouse as the touch panels (`win32/hidraw.c`, below) |
+| `rawinput_hid` | Windows | the same plus native USB/Bluetooth HID gamepads (DualSense, Switch Pro, DirectInput HID pads) parsed from `RIM_TYPEHID` via `hidparse` (`HidP_*`) on the `win_raw` pump thread, no SDL (`win32/hidraw.c`, below) |
+| `rawinput_hid_xinput` | Windows | `rawinput_hid` composed with XInput (`win32/hidxinput.c`, `CTIL_XINPUT_DLL`) so Xbox XInput pads (with Guide button) and non-XInput USB/BT HID pads both work in one build without SDL (`win32/hidraw.c`, `win32/hidxinput.c`, below) |
 | `rawinput_xinput` | Windows | the same plus direct-linked XInput gamepads in slots 0..3 (`win32/hidraw.c`, `win32/hidxinput.c`, below) |
 | `rawinput_xinput_dll` | Windows | the same plus dynamically loaded XInput gamepads (`xinput1_4.dll` → `xinput1_3.dll` → `xinput9_1_0.dll`) with Guide button support (`CTIL_XINPUT_DLL`, below) |
 | `winmm` | Windows, Windows 98 (`win32`) | the win_gdi or win_raw window's keystroke and mouse button messages, and winmm's joysticks in slots 0 and 1: Windows 95's calls (`win32/hidmsg.c`, below) |
 | `lv2_pad` | lv2 (a PS3's GameOS) | the console's pads through the firmware's `cellPad`, player K in slot K, the sticks, L2 and R2 as triggers where the pad has the press mode; the XMB's menu takes them and lets their buttons go (`lv2/padlv2.c`) |
+| `horizon_pad` | horizon (the Switch) | the console's pads from hid's shared memory, player K in slot K, the handheld controls in slot 0, the buttons by their places (`horizon/padhz.c`; not run on a console) |
 | `none` | unix, dos, android, win32 | nothing connected but slot 0, nothing pressed: tests and headless runs; the pad script still drives slot 0 |
 | `sdl` | | an alias: `sdl3` |
 | `android` | | an alias: `ainput` in an app, `evdev` rooted |
 | `x11` | | an alias: `x11_raw`, then `x11_xinput`, then `x11_core` (the first that pairs with the window) |
-| `auto` | | the default: pairs with `XSPE_WINDOW_HOST` — raw/lightweight first on native builds (`x11_raw_xi2` -> `x11_raw_core` -> `x11_raw` with `x11_raw`, `sdl3` -> `rawinput_xinput` -> `rawinput_xinput_dll` -> `rawinput` with `win_raw`, `winmm` with `win_gdi`, `evdev` with Wayland, `dos` on DOS, `ainput`/`evdev` on Android, `sdl3` with `sdl3`), broadest coverage on non-native/CI builds (`x11_raw` with `x11_raw`, `sdl3` -> `rawinput_xinput_dll` with `win_raw`, `sdl3` with `sdl3`), falling back to `none` |
+| `auto` | | the default: pairs with `XSPE_WINDOW_HOST` — native hosts first on Linux (`wayland_raw_hidraw` -> `wayland_raw_evdev` -> `wayland_raw` with `wayland_raw*`, `x11_raw_hidraw` -> `x11_raw_evdev` -> `x11_raw_xi2` -> `x11_raw_core` -> `x11_raw` with `x11_raw*`), raw/lightweight first on native FreeBSD (`x11_raw_xi2` -> `x11_raw_core` -> `x11_raw` with `x11_raw`), native Win32 first on Windows (`rawinput_hid_xinput` -> `rawinput_hid` -> `rawinput_xinput` -> `rawinput_xinput_dll` -> `rawinput` -> `sdl3` with `win_raw`), `winmm` with `win_gdi`, `dos` on DOS, `ainput`/`evdev` on Android, `sdl3` with `sdl3`, falling back to `none` |
 
-Default: `auto` on every platform. An X11 input back end reads its window's connection, and the `rawinput*` back ends read `win_raw`'s window messages, so configure refuses a mismatched pair: the
-`x11_raw*` input needs the `x11_raw` or `x11_raw_iouring` window, and `x11_xinput` / `x11_core` need `x11_xcb` or `x11_xlib` (XCB's
-connection, through XGetXCBConnection for Xlib). Configure prints what a
-name resolves to. A row is added to `cmake/switch.cmake`'s
+Default: `auto` on every platform. X11, `wayland_raw*`, and `rawinput*` input back ends read their matching window host's connection or messages, so configure refuses a mismatched pair: `x11_raw*` input needs `x11_raw` or `x11_raw_iouring`, `x11_xinput` / `x11_core` need `x11_xcb` or `x11_xlib` (XCB's connection, through XGetXCBConnection for Xlib), `wayland_raw*` input needs `wayland_raw`, `wayland_raw_iouring`, or `wayland_lease`, and `rawinput*` needs `win_raw`. Configure prints what a name resolves to. A row is added to `cmake/switch.cmake`'s
 `xspe_host_option(XSPE_INPUT_HOST ...)` table, as `name|platforms|doc` or,
 for an alias, `name|=candidate,candidate|doc`; a back end that cannot be
 built sets `XSPE_HOST_AVAIL_XSPE_INPUT_HOST_<name>` OFF. cmake/kit.cmake
@@ -373,6 +381,43 @@ Most of each figure is the server's: XTEST's request, the event's delivery and i
 - **XI2 raw against core**: the raw events cost the server more than the core ones (5.1 against 6.9 us
   median on x11_raw), but they carry no autorepeat and come whichever window has the pointer.
 - **The single maxima**: Xvfb's first keymap work, once.
+
+### The wayland_raw back end
+
+tools/ctil/resolute/hid/hidwlraw.c (`XSPE_INPUT_HOST=wayland_raw`, `wayland_raw_evdev`, or `wayland_raw_hidraw`;
+compiled with `CTIL_WLRAW_INPUT` alongside `window/winwlraw.c`). It speaks `wl_seat`, `wl_keyboard`, and
+`wl_pointer` directly over `wayland_raw`'s wire socket [WAYLAND] with zero `libwayland-client`, zero
+`libxkbcommon`, and zero `libinput`.
+- **Keys**: `wl_keyboard.key` carries Linux evdev keycodes directly (unlike X11's +8 offset). `hid/hidevdev.h`
+  (shared with `hid/hidx11.c`, [EVDEV-CODES] [HID-UT] [KEYCODEMAPDB]) maps each code to its USB HID page 07h
+  usage, updates `hidb_keys()` in place, drops `WL_KEYBOARD_KEY_STATE_REPEATED` repeats, and queues key events
+  with the current modifier byte. `wl_keyboard.keymap` consumes and closes the compositor's SCM_RIGHTS fd so the
+  wire fd queue stays aligned. `wl_keyboard.leave` releases every held key.
+- **Pointer**: `wl_pointer.enter` and `wl_pointer.motion` track surface coordinates (24.8 fixed point);
+  `wl_pointer.button` maps `BTN_LEFT` (`0x110`) to touch panel 0 and `BTN_RIGHT` (`0x111`) to panel 1 through
+  `win_point`. Cursor hiding sends `wl_pointer.set_cursor(serial, 0, 0, 0)`.
+- **Composed gamepads**: `wayland_raw_evdev` (`CTIL_EVDEV_PADS_ONLY`) and `wayland_raw_hidraw`
+  (`CTIL_HIDRAW_PADS_ONLY`) compose focused `wl_seat` keyboard/pointer with kernel `/dev/input/event*` or raw
+  `/dev/hidraw*` gamepads at build time (`x11_raw_evdev` and `x11_raw_hidraw` do the same for `x11_raw`), merging
+  `ctil_hid_keypad` over slot 0. Checked by `window_wayland_raw_seat` and `window_wayland_raw_iouring_seat`
+  (`tests/window/wayland.c`).
+
+### The hidraw back end
+
+tools/ctil/resolute/unix/hidraw.c (`XSPE_INPUT_HOST=hidraw`, and pad-only under `CTIL_HIDRAW_PADS_ONLY` for
+`x11_raw_hidraw` and `wayland_raw_hidraw`): reads raw USB and Bluetooth HID devices directly from `/dev/hidraw*`
+(or `--input-dev` comma-separated paths) via Linux `<linux/hidraw.h>` [LINUX-HIDRAW] with zero `libinput`, zero
+`libudev`, and zero SDL 3.
+- **Report-descriptor parse**: queries `HIDIOCGRDESCSIZE`, `HIDIOCGRDESC`, and `HIDIOCGRAWINFO`, then parses the
+  USB HID 1.11 item stream [HID-111] directly in C (Global Push/Pop, signed Logical Min/Max, per-Report-ID bit
+  offsets, Gamepad/Joystick/Multi-axis and Keyboard collections). Supports Sony DualSense/DS4 (`VID 0x054C`),
+  Switch Pro, and generic DirectInput HID pads (sticks, triggers, 4-way/8-way hats, buttons, Consumer Home/Back)
+  plus USB HID boot and variable-bitmap keyboards (with `ErrorRollOver` handling).
+- **Watch**: when built with `XSPE_WAIT_HOST=io_uring` (`CTIL_WAIT_IO_URING`), arms one-shot `IORING_OP_POLL_ADD`
+  requests on a private `io_uring` (`unix/uring.h`) so idle pumps perform zero syscalls; otherwise watches all
+  opened descriptors in one non-blocking `epoll_wait(..., 0)` call. `hidraw_fd()` exposes the single watch fd.
+- **Tests**: `hid_linux_hidraw_epoll`, `hid_linux_hidraw_pads`, and `hid_linux_hidraw_iouring`
+  (`tests/lib/hidlinux.c`).
 
 ### The dos back end
 
@@ -441,28 +486,40 @@ up), slot 1 (no stick) and slot 0 connected.
 
 ### The rawinput back end
 
-tools/ctil/resolute/win32/hidraw.c (`XSPE_INPUT_HOST=rawinput`, `rawinput_xinput`, or `rawinput_xinput_dll`;
-`auto` with `win_raw` resolves to `sdl3` when SDL3 is available — pairing `hidraw.c` keyboard/mouse with SDL3
-gamepads — and falls back to `rawinput_xinput` when an XInput library is found, else `rawinput`). It needs the `win_raw`
+tools/ctil/resolute/win32/hidraw.c (`XSPE_INPUT_HOST=rawinput`, `rawinput_hid`, `rawinput_hid_xinput`,
+`rawinput_xinput`, or `rawinput_xinput_dll`; `auto` with `win_raw` resolves to `rawinput_hid_xinput` first so
+Windows builds use native Win32 input ahead of `sdl3`). It needs the `win_raw`
 window host (configure refuses another): `WM_INPUT` comes to winwin.c's window procedure, on its pump thread
 [W32-RAW].
 - **The devices**: the keyboard (usage page 01h, usage 06h) and the mouse (02h), registered for window 0 with
   neither RIDEV_INPUTSINK nor RIDEV_NOLEGACY. The input is the run's only while one of its windows has the focus,
-  as SDL's is. The legacy messages stay, so the window menu, Alt+F4 and the cursor's place still work.
+  as SDL's is. The legacy messages stay, so the window menu, Alt+F4 and the cursor's place still work. When
+  `CTIL_RAWINPUT_HID` is defined (`rawinput_hid` or `rawinput_hid_xinput`), HID gamepads (01h: 05h) and joysticks
+  (01h: 04h) are also registered with `RIDEV_INPUTSINK` so raw USB/Bluetooth HID reports arrive via `RIM_TYPEHID`
+  on the same pump thread.
 - **The keyboard**: MakeCode is the set-1 code, with RI_KEY_E0, RI_KEY_E1 and RI_KEY_BREAK. The dos back end's
   hidset1.h gives the usage. The pump thread writes the key array in place and queues the events (one writer, one
-  reader, release and acquire order); `hidb_pump` has nothing to do in `rawinput` alone.
+  reader, release and acquire order); `hidb_pump` has nothing to do in `rawinput` and `rawinput_hid` alone.
 - **The mouse**: the left button is panel 0, the right button panel 1. The place is the cursor's, through
   window.c's `win_point` (the screen under the cursor, in any window).
-- **The gamepads** (`rawinput_xinput` and `rawinput_xinput_dll`, `win32/hidxinput.c`, `CTIL_XINPUT`): slots `0..3`
-  polled in `hidb_pump` through XInput. `rawinput_xinput` links the XInput library directly (`<xinput.h>`,
-  `XInputGetState`); `rawinput_xinput_dll` defines `CTIL_XINPUT_DLL` and loads `xinput1_4.dll` → `xinput1_3.dll` →
-  `xinput9_1_0.dll` via `LoadLibraryA`, trying ordinal 100 (`XInputGetStateEx`) first for the Guide button before
-  falling back to `XInputGetState`. Stick Y axes invert from XInput's Y-up to Y-down (clamping `-32768`), triggers
-  scale `0..255` to `0..32767` (with `> 16384` setting `L2`/`R2`), `dwPacketNumber` changes update `hidb_stamp(slot)`,
-  and slot 0 merges `ctil_hid_keypad` over any controller (in `rawinput` alone, slot 0 uses `ctil_hid_keypad`
-  alone and slots `1..3` stay disconnected). Checked on Windows by `hid_win32_rawinput`, `hid_win32_xinput`, and
-  `hid_win32_xinput_dll` (`tests/lib/hidwin32.c`).
+- **Native HID gamepads** (`rawinput_hid` and `rawinput_hid_xinput`, `CTIL_RAWINPUT_HID`, `-lhid`): `RIM_TYPEHID`
+  packets are parsed directly on the `win_raw` pump thread with `hidparse` (`HidP_GetCaps`, `HidP_GetButtonCaps`,
+  `HidP_GetValueCaps`, `HidP_GetUsages`, `HidP_GetUsageValue` [W32-HIDP]) and published to the run thread through
+  a lock-free per-slot seqlock. Supports DualSense/DS4 (VID `0x054C`), Switch Pro, and generic DirectInput
+  USB/Bluetooth HID gamepads (stick normalization with sign extension, trigger scaling `0..32767` with `> 16384`
+  digital threshold, 4-way and 8-way hat switches, and button usage mapping) with zero SDL 3 or wrapper DLL.
+- **The gamepads** (`rawinput_xinput`, `rawinput_xinput_dll`, and `rawinput_hid_xinput`, `win32/hidxinput.c`,
+  `CTIL_XINPUT`): slots `0..3` polled in `hidb_pump` through XInput. `rawinput_xinput` links the XInput library
+  directly (`<xinput.h>`, `XInputGetState`); `rawinput_xinput_dll` and `rawinput_hid_xinput` define
+  `CTIL_XINPUT_DLL` and load `xinput1_4.dll` → `xinput1_3.dll` → `xinput9_1_0.dll` via `LoadLibraryA`, trying
+  ordinal 100 (`XInputGetStateEx`) first for the Guide button before falling back to `XInputGetState`. In
+  `rawinput_hid_xinput`, Raw Input HID devices whose `RIDI_DEVICENAME` contains `IG_` are skipped on the HID path
+  so XInput controllers are not double-counted, and non-XInput HID pads fill the remaining slots. Stick Y axes
+  invert from XInput's Y-up to Y-down (clamping `-32768`), triggers scale `0..255` to `0..32767` (with `> 16384`
+  setting `L2`/`R2`), `dwPacketNumber` changes update `hidb_stamp(slot)`, and slot 0 merges `ctil_hid_keypad`
+  over any controller (in `rawinput` alone, slot 0 uses `ctil_hid_keypad` alone and slots `1..3` stay
+  disconnected). Checked on Windows by `hid_win32_rawinput`, `hid_win32_rawinput_hid`,
+  `hid_win32_rawinput_hid_xinput`, `hid_win32_xinput`, and `hid_win32_xinput_dll` (`tests/lib/hidwin32.c`).
 
 ### The winmm back end
 

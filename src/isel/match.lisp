@@ -675,7 +675,7 @@
           ((eq (car x) 'core:host-tsc) 64)
           ;; a texture's component or quad exchange (src/core/shade.lisp): one 32-bit word
           ((member (car x) '(shade-tex-sample shade-tex-sample4 shade-tex-fetch shade-tex-gather shade-tex-query
-                             shade-tex-grad shade-tex-lod shade-surf-load shade-quad-swap shade-quad-bcast)) 32)
+                             shade-tex-grad shade-tex-lod shade-surf-load shade-quad-swap shade-quad-bcast shade-warp-shfl)) 32)
           ;; a float primitive's result is a pattern of its format
           ((and (member (car x) '(fconst fadd fsub fmul fdiv ffma fsqrt fround-int int-to-f fcvt fquiet
                                   fneg fabs fdefault-nan fapprox fmin fmax fexp2 flog2 fsin fcos))
@@ -858,12 +858,6 @@
               (when (other-read-p body) (return-from roll-lanes nil)))
             (list* 'vmap w (list 'lambda vars body) ops))))))
 
-;; ---- forms as DAGs -----------------------------------------------------------------
-  ;; A form the cover reads is a DAG: a LET's value put in at each of its variable's reads is one form,
-  ;; read there each time. CL's SUBST and SUBLIS (ctil's prelude) copy the tree: each read becomes a
-  ;; copy of its own, and a copy of copies at each nesting, so a lane body of nested LETs (the EE's
-  ;; adder, eefloat.lisp) grew from 556 conses to 280 thousand. DAG-SUBST and DAG-SUBLIS keep each
-  ;; part that changes nothing as it is, and walk each shared part once.
 
   ;; SIMP depends on its form and (*UWIDTH-LEAF* *FIELD-WIDTHS* *SIZED-FORMS* *RANGE-LEAF*; none under
   ;; *RANGE-FACTS*). *SIMP-MEMO* keeps LRU EQ tables per context, bounded globally across all contexts.

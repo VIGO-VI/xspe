@@ -91,9 +91,19 @@
 
   (defun cell (env var) (cdr (assoc var env)))
 
+  (defun subst-assume (tree)
+    "TREE with the assumed subtrees replaced, a key matched by EQUAL"
+    (let ((hit (assoc tree *assume* :test #'equal)))
+      (cond (hit (cdr hit))
+            ((consp tree)
+             (if (eq (car tree) 'quote)
+                 tree
+                 (cons (subst-assume (car tree)) (subst-assume (cdr tree)))))
+            (t tree))))
+
   (defun fold-test (test)
     ":true, :false or :unknown, with the field assumptions substituted"
-    (let ((x (sublis-shared *assume* test)))
+    (let ((x (subst-assume test)))
       (if (or (free-symbols-p x) (not (consp x)) (not (plain-calls-p x)))
           (let ((s (if (and (consp x) (fboundp 'simp)) (simp x) x)))
             (cond ((null s) :false) ((eq s t) :true) ((integerp s) :true) (t :unknown)))

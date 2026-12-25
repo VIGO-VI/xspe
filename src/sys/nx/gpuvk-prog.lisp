@@ -51,6 +51,26 @@
           ((= stage (gfx-code shade-stage fragment)) (if (/= (logand stages #x10) 0) 1 0))
           (t 0))))
 
+(defun mx-vk-shfl-ok-p (stage)
+  "1 when the device supports subgroup shuffle in STAGE with subgroupSize >= 32 (VkPhysicalDeviceVulkan11Properties)"
+  (declare (type (unsigned-byte 8) stage))
+  (let ((ops (isa.vk:vk-limit-rt isa.vk::subgroup-supported-operations))
+        (stages (isa.vk:vk-limit-rt isa.vk::subgroup-supported-stages))
+        (sg-sz (isa.vk:vk-limit-rt isa.vk::subgroup-size)))
+    (declare (type (unsigned-byte 64) ops stages sg-sz))
+    (cond ((or (= (logand ops #x10) 0) (< sg-sz 32)) 0)                      ; VK_SUBGROUP_FEATURE_SHUFFLE_BIT
+          ((= stage (gfx-code shade-stage vertex))   (if (/= (logand stages #x01) 0) 1 0)) ; VK_SHADER_STAGE_VERTEX_BIT
+          ((= stage (gfx-code shade-stage fragment)) (if (/= (logand stages #x10) 0) 1 0)) ; VK_SHADER_STAGE_FRAGMENT_BIT
+          ((= stage (gfx-code shade-stage compute))  (if (/= (logand stages #x20) 0) 1 0)) ; VK_SHADER_STAGE_COMPUTE_BIT
+          (t 0))))
+
+(defun mx-vk-stage-unit-range (stage)
+  "the texture units (values base count) of Maxwell shader STAGE on the Vulkan presenter. A fragment program has all 20
+   bindings of set 0. Its units 16..19 are the vertex stage's bindings, so a draw that needs one of them twice is
+   refused (gpudraw.lisp)"
+  (declare (type (unsigned-byte 8) stage))
+  (if (= stage (gfx-code shade-stage vertex)) (values 16 4) (values 0 20)))
+
 (defmacro mx-define-vk-translate ()
   "Define MX-VK-TRANSLATE parameterized over the active SPVXL translator (SM86VK when loaded, else SM53 MXSPV)."
   (let* ((pkg (find-package :sm86vk))
@@ -73,8 +93,8 @@
          (declare (type present:present p) (type (unsigned-byte 8) stage) (type (unsigned-byte 64) a b key))
          (let* ((x ,xl) (half ,(if sm86 '(if (= a 0) 4096 2048) '(if (= a 0) 8192 4096))) (h 0))
            (declare (type (unsigned-byte 32) half) (type (unsigned-byte 64) h))
-           ;; set 0's units: the fragment stage's 0 .. 15, the vertex stage's 16 .. 19 (docs/shade.md)
-           (multiple-value-bind (ubase ucount) (isel:mxgfx-stage-unit-range stage)
+           ;; set 0's units: the fragment stage's 0 .. 19, the vertex stage's 16 .. 19 (docs/shade.md)
+           (multiple-value-bind (ubase ucount) (mx-vk-stage-unit-range stage)
              (declare (type (unsigned-byte 8) ubase ucount))
              (setf (,(slot "ARRAY-BASE") x) (* 18 (isel:mxgfx-stage-cbuf-group stage))
                    (,(slot "UNIT-BASE") x) ubase
@@ -106,8 +126,11 @@
                        `((setf (,(slot "PARTS") x)
                                (mx-load-shader-parts a b half (,(slot "CODE") x)
                                                      (,(slot "PART-ENTRY") x) (,(slot "PART-END") x)))))
-                 (let ((n (,(slot "TRANSLATE-PARTS") x 0)))
-                   (declare (type (unsigned-byte 32) n))
+                 (let ((prev-shfl isel:*gs-allow-shfl*) (n 0))
+                   (declare (type (unsigned-byte 32) prev-shfl n))
+                   (setq isel:*gs-allow-shfl* (mx-vk-shfl-ok-p stage)
+                         n (,(slot "TRANSLATE-PARTS") x 0)
+                         isel:*gs-allow-shfl* prev-shfl)
                    (when (and (/= n 0)
                               (if (= stage (gfx-code shade-stage vertex))
                                   (or (/= (logand key #x000000FFFFFFFFFF) 0)
@@ -117,8 +140,8 @@
                                                                   (,(slot "UNIT-BASE") x) (,(slot "UNIT-COUNT") x)
                                                                   (,(slot "WORDS") x) n))
                      (when (= n 0) (setf (,(slot "WHY") x) 254)))
-                   ;; SPIR-V 1.3: the program swaps values within its quad
-                   (when (and (/= n 0) (= (aref (,(slot "WORDS") x) 1) #x00010300) (= (mx-vk-quad-ok-p stage) 0))
+                   ;; Subgroup quad operations require VK_SUBGROUP_FEATURE_QUAD_BIT in STAGE
+                   (when (and (/= n 0) (/= isel::*gs-cap-quad* 0) (= (mx-vk-quad-ok-p stage) 0))
                      (setf n 0 (,(slot "WHY") x) 253))
                    ;; SampledCubeArray requires VkPhysicalDeviceFeatures.imageCubeArray
                    (when (and (/= n 0) (/= isel:*gs-cap-cube-arr* 0) (= (present:host-vkp-image-cube-array) 0))
@@ -211,7 +234,7 @@
              (setf (,(slot "STAGE") x) stage
                    (,(slot "ARRAY-BASE") x) 0
                    (,(slot "UNIT-BASE") x) 0
-                   (,(slot "UNIT-COUNT") x) 28
+                   (,(slot "UNIT-COUNT") x) (present:+progs-units+)
                    (,(slot "CORNER-SLOTS") x) 0
                    (,(slot "FIXED-POINT-SIZE") x) 0
                    (,(slot "ALPHA-TEST") x) 0
@@ -227,9 +250,12 @@
                    (setf (,(slot "PARTS") x) 1
                          (aref (,(slot "PART-ENTRY") x) 0) 0
                          (aref (,(slot "PART-END") x) 0) loaded)
-                   (let ((n (,(slot "TRANSLATE-PARTS") x 0)))
-                     (declare (type (unsigned-byte 32) n))
-                     (when (and (/= n 0) (= (,(slot "WIN-WRITTEN") x) 0))
+                   (let ((prev-shfl isel:*gs-allow-shfl*) (n 0))
+                     (declare (type (unsigned-byte 32) prev-shfl n))
+                     (setq isel:*gs-allow-shfl* (mx-vk-shfl-ok-p stage)
+                           n (,(slot "TRANSLATE-PARTS") x 0)
+                           isel:*gs-allow-shfl* prev-shfl)
+                     (unless (= n 0)
                        (setq h (present:present-vk-module (present:pr-device p) (,(slot "WORDS") x) n))
                        (when (= h 0) (setf (,(slot "WHY") x) 254))))))
              (let* ((pl (aref (,(slot "PART-LAST") x) 0))
@@ -238,12 +264,13 @@
                     (idx (present:progs-store code 0 stage key (mx-program-hash code wb 0 0) code (* 4 wb) h
                                               (logior (,(slot "BANK-MASK") x)
                                                       (if (= (,(slot "WIN-USED") x) 1) (ash 1 63) 0)
-                                                      (if (/= (,(slot "TEX-USED") x) 0) (ash 1 62) 0))
+                                                      (if (/= (,(slot "TEX-USED") x) 0) (ash 1 62) 0)
+                                                      (if (= (,(slot "WIN-WRITTEN") x) 1) (ash 1 61) 0))
                                               wb)))
                (declare (type (unsigned-byte 32) pl wb idx))
                (unless (= h 0)
                  (let ((f (isa.spirv::sps-iface (,(slot "SH") x))))
-                   (dotimes (k 28)
+                   (dotimes (k (present:+progs-units+))
                      (let ((w (aref (,(slot "TEX-WORD") x) k))
                            (bt (aref (,(slot "TEX-BINDLESS") x) k)))
                        (declare (type (unsigned-byte 32) w) (type (unsigned-byte 64) bt))
@@ -282,26 +309,45 @@
                  (declare (type (unsigned-byte 64) h mask))
                  (when (= h 0) (return-from mx-vk-comp-dispatch 0))
                  (let ((has-ssbo (if (logbitp 63 mask) 1 0))
+                       (win-written (if (logbitp 61 mask) 1 0))
                        (cb-mask (logand (logior *mx-launch-cb-on* (logand mask #xFF)) #xFF))
                        (tex-mask 0)
                        (tex-ok 1))
-                   (declare (type (unsigned-byte 32) has-ssbo cb-mask tex-mask tex-ok))
+                   (declare (type (unsigned-byte 32) has-ssbo win-written cb-mask tex-mask tex-ok))
                    (when (logbitp 62 mask)
-                     (mx-comp-install-cbufs)
-                     (dotimes (u 28)
+                     (mx-comp-install-cbufs ch)
+                     (dotimes (u (present:+progs-units+))
                        (let ((w (present::progs-unit idx u)))
                          (declare (type (unsigned-byte 32) w))
-                         (unless (= w 0)
+                         (unless (= w #xFFFFFFFF)
                            (if (= (mx-vk-unit p ch stage idx u w) 0)
                                (setq tex-mask (logior tex-mask (ash 1 u)))
                                (progn (setq tex-ok 0) (return))))))
-                     (mx-comp-restore-cbufs)
+                     (mx-comp-restore-cbufs ch)
                      (when (= tex-ok 0) (return-from mx-vk-comp-dispatch 0)))
                    (when (/= has-ssbo 0)
                      (present:present-win-reset)
-                     (mx-comp-collect-ssbos present:present-win-add))
-                   (present:present-compute-dispatch p h gx gy gz cb-mask *mx-launch-cb-addr* *mx-launch-cb-size*
-                                                     +gmmu-va-limit+ has-ssbo tex-mask))))))))))
+                     (mx-comp-collect-ssbos present:present-win-add)
+                     (dotimes (k present::*present-win-count*)
+                       (mx-before-read (aref present::*present-win-addr* k)
+                                       (aref present::*present-win-size* k))))
+                   (let ((ok (present:present-compute-dispatch p h gx gy gz cb-mask *mx-launch-cb-addr* *mx-launch-cb-size*
+                                                               +gmmu-va-limit+ has-ssbo tex-mask win-written)))
+                     (declare (type (unsigned-byte 32) ok))
+                     (when (and (= ok 1) (/= has-ssbo 0) (/= win-written 0) (> (present:gfx-win-wb-count) 0))
+                       (multiple-value-bind (lo hi) (present:gfx-win-wb-span)
+                         (declare (type (unsigned-byte 32) lo hi) (ignore hi))
+                         (dotimes (i (present:gfx-win-wb-count))
+                           (let ((gva (present:gfx-win-wb-addr i))
+                                 (sz (present:gfx-win-wb-size i))
+                                 (rel (- (present:gfx-win-wb-off i) lo)))
+                             (declare (type (unsigned-byte 64) gva) (type (unsigned-byte 32) sz rel))
+                             (present:gfx-paged-wb-wmem gva rel sz gmmu-translate mx-unmapped 39 present:host-vkp-get)
+                             (present:present-stage-invalidate-range gva sz)
+                             (present:present-cbuf-invalidate-range gva sz)
+                             (mx-wrote gva sz))))
+                       (present:gfx-win-wb-reset))
+                     ok))))))))))
 
 (mx-define-vk-comp-translate)
 

@@ -229,6 +229,7 @@
   "flush pending upload invalidation and any dirty non-GPU-resident render target back to guest memory: before a signal"
   (mx-i2m-flush-all)
   (present:texcache-signal)
+  (present:present-rt-tmemo-invalidate)
   (let ((p present:*present*))
     (when (and (= (present:pr-open p) 1) (/= (present:rtcache-dirty-p) 0))
       (mx-vk-sync-targets p 0 0 0)))
@@ -238,6 +239,7 @@
   "flush pending upload invalidation and all dirty render targets (including GPU-resident pools) back to guest memory"
   (mx-i2m-flush-all)
   (present:texcache-signal)
+  (present:present-rt-tmemo-invalidate)
   (let ((p present:*present*))
     (when (and (= (present:pr-open p) 1) (/= (present:rtcache-dirty-p) 0))
       (mx-vk-sync-targets p 0 0 1)))
@@ -247,11 +249,30 @@
   "1 when the presenter is open and supports ZPASS_PIXEL_CNT occlusion queries"
   (if (= (present:pr-open present:*present*) 1) 1 0))
 
+;; No draw is counted before the guest's first clear or report of the count: SET_ZPASS_PIXEL_COUNT is often on for good in
+;; a guest that never reads it, which then pays for no query. A first report with no clear before it leaves the draws until
+;; then out, and is said and counted as one that the kit does not count: a query for each of them is what this saves
+(declaim (type (unsigned-byte 8) *mx-zpass-used*) (type (unsigned-byte 64) *mx-zpass-missed*))
+(defparameter *mx-zpass-used* 0)
+(defparameter *mx-zpass-missed* 0)      ; draws whose samples the guest enabled the count of before that
+
+(defun mx-vk-zpass (ch)
+  "a draw's place in the sample count of channel CH: 0 the guest does not count it, 1 it has a query, 2 it is missed"
+  (declare (type (unsigned-byte 32) ch))
+  (cond ((/= (mxf :3d set-zpass-pixel-count enable (reg-3d ch set-zpass-pixel-count)) 1) 0)
+        ((= *mx-zpass-used* 1) 1)
+        (t 2)))
+
 (defun mx-query-zpass ()
   "flush pending draws, wait for GPU completion, and return the accumulated ZPASS_PIXEL_CNT sample count"
   (let ((p present:*present*))
     (when (= (present:pr-open p) 0)
       (return-from mx-query-zpass 0))
+    (when (and (= *mx-zpass-used* 0) (/= *mx-zpass-missed* 0))
+      (setq *mx-reports-uncounted* (+ *mx-reports-uncounted* 1))
+      (say 0 "maxwell: the first report of the sample count, with no clear before it, leaves out " (udec *mx-zpass-missed*)
+           " draws: they are counted from the first clear or report on"))
+    (setq *mx-zpass-used* 1)
     (present:present-flush p)
     (present:present-gpu-wait)
     (present:present-query-count)))
@@ -259,6 +280,7 @@
 (defun mx-query-zpass-clear ()
   "reset the accumulated ZPASS_PIXEL_CNT sample count"
   (when (= (present:pr-open present:*present*) 1)
+    (setq *mx-zpass-used* 1)
     (present:present-query-clear))
   nil)
 
@@ -377,6 +399,7 @@
                      layer-stride total-bytes))
       (when (and (/= (gs texture u srgb) 0) (= dec-kind 0) (/= vkf 0) (not (present:present-format-srgb-p vkf)))
         (mx-srgb-as-it-is (present::present-texture-name code)))
+      (when (/= (gs texture u base-level) 0) (mx-view-from-level-0))
       (cond ((or (= host-vkf 0)
                  (and (= vkf 0) (= dec-kind 0))
                  (and (/= vkf 0) (/= tx-mode 0) (or (= bpp 0) (= host-bpp 0)))
@@ -394,6 +417,7 @@
                                            host-vkf bpp corner d24s8-alias layer-stride)
           (declare (type (unsigned-byte 8) rt-hit) (type (unsigned-byte 32) rt-img))
           (when (= rt-hit 1)
+            (setq *mx-tex-apart* 0)
             (return-from mx-vk-texture-at rt-img)))
         (mx-before-read taddr total-bytes)
         (setq *mx-tex-apart* (if (= (mx-rt-bloom-hit-p taddr total-bytes) 0) 1 0))
@@ -628,10 +652,14 @@
     (mx-vk-writeback-pixel fmt src dst bpp hbpp xfm))
   nil)
 
-(defun mx-vk-note-target-writes (p)
-  "bump write generation and record layout/span of every active attachment image in present:*rtcache*"
-  (declare (type present:present p))
-  (present:present-note-target-writes p *mx-gfx* mx-vk-valid-va-p isel:mxgfx-texfmt-bytes isel:mxgfx-target-span)
+(defun mx-vk-note-target-writes (p clear)
+  "bump write generation and record layout/span of every active attachment image in present:*rtcache*: after a clear (CLEAR 1),
+   which writes the depth target whatever the depth test's state says, or a draw (0)"
+  (declare (type present:present p) (type (unsigned-byte 1) clear))
+  (multiple-value-bind (active written) (gfx-depth-state-info *mx-gfx*)
+    (declare (ignore active))
+    (when (= clear 1) (setq written (/= (logand (gfx-ref *mx-gfx* clear aspects) 6) 0)))
+    (present:present-note-target-writes p *mx-gfx* mx-vk-valid-va-p isel:mxgfx-texfmt-bytes isel:mxgfx-target-span written))
   (let* ((gfx *mx-gfx*)
          (pw (gfx-ref gfx pass width))
          (ph (gfx-ref gfx pass height)))
@@ -675,11 +703,12 @@
   (isel:mxgfx-unit-handle *mx-gfx* ch stage (present::progs-unit-bindless entry u) word))
 
 (defun mx-vk-prepare-draw (p ch e0 capable)
-  "before mx-vk-data: determine eligible FS corner slots -> mask, and refresh any needed target crop copies"
+  "before mx-vk-data: determine eligible FS corner slots -> mask, and refresh any needed target crop copies.
+   Units 0 to 15 have a corner slot in the program's key and the data block; a corner on 16 to 19 is always a copy"
   (declare (type present:present p) (type (unsigned-byte 32) ch e0 capable))
   (let ((mask 0) (gfx *mx-gfx*))
     (declare (type (unsigned-byte 32) mask))
-    (dotimes (u 16)
+    (dotimes (u 20)
       (let ((word (present::progs-unit e0 u)))
         (declare (type (unsigned-byte 32) word))
         (when (and (/= word #xFFFFFFFF)
@@ -704,7 +733,7 @@
                      (fb (mx-vk-target-attached-p p rt-image)))
                 (declare (type (unsigned-byte 32) rt-image rw rh w h code comps vkf tvkf alias-vkf))
                 (when tok
-                  (if (and (logbitp u capable) sub (not fb) (= (mx-vk-corner-refusal p u target) (+mx-corner-ok+)))
+                  (if (and (< u 16) (logbitp u capable) sub (not fb) (= (mx-vk-corner-refusal p u target) (+mx-corner-ok+)))
                       (setq mask (logior mask (ash 1 u)))
                       (when (or sub fb)
                         (mx-vk-target-crop p rt-image w h alias-vkf comps))))))))))
@@ -796,7 +825,8 @@
          (arrayed (logtest flags +shade-sample-array+))
          (corner (if (and (= stage (gfx-code shade-stage fragment)) (< u 16) (logbitp u *mx-vk-fs-corner*)) 1 0))
          (handle (mx-unit-handle ch stage entry u word))
-         (mtag (logior flags (ash dim 8) (ash ch 16) (ash corner 24)))
+         (mtag (logior flags (ash dim 8) (ash ch 16) (ash corner 24)
+                       (if (= stage (gfx-code shade-stage compute)) (ash 1 25) 0)))
          (mframe (present:texcache-look-epoch (wrap 32 (present:pr-frames p)) *mx-jobs*)))
     (declare (type (unsigned-byte 32) flags dim corner handle mtag mframe))
     (multiple-value-bind (mhit mview msmp) (present:present-tmemo-lookup handle mtag mframe)
@@ -804,6 +834,12 @@
       (when (= mhit 1)
         (present:present-tex-set-unit u mview msmp)
         (return-from mx-vk-unit 0)))
+    (when (= corner 0)
+      (multiple-value-bind (rhit rview rsmp) (present:present-rt-tmemo-lookup handle mtag mframe)
+        (declare (type (unsigned-byte 8) rhit) (type (unsigned-byte 64) rview rsmp))
+        (when (= rhit 1)
+          (present:present-tex-set-unit u rview rsmp)
+          (return-from mx-vk-unit 0))))
     (let ((image (mx-vk-texture-at p ch u handle corner)))
       (declare (type (unsigned-byte 32) image))
       (when (= image 0) (return-from mx-vk-unit 7))
@@ -843,13 +879,21 @@
                                 (setf (aref *mx-vk-corner-why* why) (+ (aref *mx-vk-corner-why* why) 1)))))))))
                    (if (mx-vk-unit-bind p u image (if arrayed 1 0))
                        (progn
-                         ;; memory that a target is drawn into has to be looked at each time
-                         (when (and (= target 0) (= *mx-tex-apart* 1)
+                         (let ((vkc present::*present-vkcache*))
+                           (if (and (= target 0) (= *mx-tex-apart* 1)
                                     (not (present:present-has-target-image-p p image)))
-                           (let ((vkc present::*present-vkcache*))
-                             (present:present-tmemo-store handle mtag mframe
-                               (aref (present::vkc-views vkc) u)
-                               (aref (present::vkc-samplers vkc) u))))
+                               (present:present-tmemo-store handle mtag mframe
+                                 (aref (present::vkc-views vkc) u)
+                                 (aref (present::vkc-samplers vkc) u))
+                               (let ((chk-img (if (/= target 0)
+                                                  (aref (present:pr-target-image p) (- target 1))
+                                                  image)))
+                                 (declare (type (unsigned-byte 32) chk-img))
+                                 (when (and (= corner 0)
+                                            (not (mx-vk-target-attached-p p chk-img)))
+                                   (present:present-rt-tmemo-store handle mtag mframe
+                                     (aref (present::vkc-views vkc) u)
+                                     (aref (present::vkc-samplers vkc) u))))))
                          0)
                        7)))))))))
 
@@ -876,6 +920,23 @@
 (defun mx-vk-units (p ch)
   "the units the draw's two modules sample (*MX-VK-ENTRY*'s), made and bound at set 0 -> 0, or the draw's reason"
   (declare (type present:present p) (type (unsigned-byte 32) ch))
+  (let* ((gfx *mx-gfx*)
+         (raw-cn (gfx-ref gfx color-target count))
+         (cn (min 4 raw-cn))
+         (daddr (if (gfx-depth-state-info gfx) (gfx-ref gfx depth-attachment address) 0))
+         (same (if (and (= (present::pr-pass-open p) 1)
+                        (<= raw-cn 4)
+                        (= (present::pr-pass-count p) cn)
+                        (= (present::pr-pass-daddr p) daddr))
+                   1 0)))
+    (declare (type (unsigned-byte 32) raw-cn cn) (type (unsigned-byte 64) daddr) (type (unsigned-byte 8) same))
+    (when (= same 1)
+      (dotimes (i cn)
+        (when (/= (aref (present::pr-pass-caddr p) i) (gfx-ref gfx attachment i address))
+          (setq same 0)
+          (return))))
+    (when (= same 0)
+      (present:present-rt-tmemo-invalidate)))
   (let* ((e0 (aref *mx-vk-entry* 0)) (e1 (aref *mx-vk-entry* 1))
          (k0 (mx-vk-stage-unit-key p ch (gfx-code shade-stage vertex) e0))
          (k1 (mx-vk-stage-unit-key p ch (gfx-code shade-stage fragment) e1))
@@ -979,9 +1040,23 @@
   (let* ((gfx *mx-gfx*) (zt-ms (mx-depth-samples ch gfx)))
     (declare (type (unsigned-byte 32) zt-ms))
     (present:present-clear p gfx)
-    (mx-vk-note-target-writes p)
+    (mx-vk-note-target-writes p 1)
     (present:present-cov-clear-ms-depth p gfx zt-ms))
   nil)
+
+(defun mx-vk-high-units-ok-p (p ch ev ef)
+  "1 unless the fragment program of entry EF samples a unit 16..19 that the draw cannot give it: the vertex program
+   of entry EV samples the same binding, or the texture is an integer one (the unit kinds of the program key stop
+   at 16, so the module reads floats)"
+  (declare (type present:present p) (type (unsigned-byte 32) ch ev ef))
+  (dotimes (k 4 1)
+    (let* ((u (+ 16 k))
+           (word (present::progs-unit ef u)))
+      (declare (type (unsigned-byte 32) u word))
+      (when (and (/= word #xFFFFFFFF)
+                 (or (/= (present::progs-unit ev u) #xFFFFFFFF)
+                     (/= (mx-vk-unit-numeric-kind p ch (gfx-code shade-stage fragment) ef u word) 0)))
+        (return-from mx-vk-high-units-ok-p 0)))))
 
 (defun mx-vk-draw (p ch)
   "the draw of *MX-GFX*: its two programs, its data block, then the presenter's draw (src/present/pdraw.lisp)"
@@ -995,8 +1070,8 @@
   (gfx-sync-draw-inputs *mx-gfx* +gmmu-va-limit+ (/= (present:rtcache-dirty-p) 0) mx-before-read)
   (present:present-frame p)
   (mx-stage-look)
-  (let ((zpass (mxf :3d set-zpass-pixel-count enable (reg-3d ch set-zpass-pixel-count))))
-    (declare (type (unsigned-byte 32) zpass))
+  (let ((zpass (mx-vk-zpass ch)))
+    (declare (type (unsigned-byte 8) zpass))
     (when (and (= zpass 1) (= (present:present-query-room) 0))
       (present:present-flush p)
       (present:present-gpu-wait)
@@ -1029,6 +1104,10 @@
                 *mx-vk-fixed-data* (if (or (/= (ldb (byte 2 40) vs-base) 0)
                                            (/= (ldb (byte 3 24) fs-base) 0))
                                        1 0))
+          (when (= (mx-vk-high-units-ok-p p ch ev (aref *mx-vk-entry* 1)) 0)
+            (when (mx-say-once 60)
+              (say 0 "maxwell: a draw is not drawn: its fragment program needs a texture unit of 16 to 19 that it cannot have"))
+            (return-from mx-vk-draw (mx-vk-unshaded p 7)))
           ;; the data block first: its window takes 16 MiB of a chunk, the textures' uploads less
           (when (= (mx-vk-data p) 0) (return-from mx-vk-draw (mx-vk-unshaded p 5)))
           (let ((up-gen (present:pr-uploads p))
@@ -1045,15 +1124,16 @@
           (if (mx-ms-special-p ch *mx-gfx*)
               (when (= (mx-vk-cov-draw p ch vs fs) 1)
                 (setq *mx-vk-drawn* (+ *mx-vk-drawn* 1))
-                (mx-vk-note-target-writes p))
+                (mx-vk-note-target-writes p 0))
               (progn
                 (setf (present:pr-zpass-count p) (if (= zpass 1) 1 0))
                 (let ((ok (present::present-draw p *mx-gfx* vs fs)))
                   (declare (type (unsigned-byte 8) ok))
                   (setf (present:pr-zpass-count p) 0)
                   (when (= ok 1)
+                    (when (= zpass 2) (setq *mx-zpass-missed* (+ *mx-zpass-missed* 1)))
                     (setq *mx-vk-drawn* (+ *mx-vk-drawn* 1))
-                    (mx-vk-note-target-writes p)))))))))
+                    (mx-vk-note-target-writes p 0)))))))))
   nil)
 
 (defun present::present-gpu-open (p)
@@ -1061,11 +1141,13 @@
   (declare (type present:present p) (ignorable p))
   (present::progs-reset)
   (present:present-query-clear)
+  (setq *mx-zpass-used* 0 *mx-zpass-missed* 0)
   (setq present:*progs-verbose* (if (>= lib:*fmt-verbose* 2) 1 0)
         *mx-vk-corner-in-place* 0 *mx-vk-corner-copy* 0 *mx-vk-fs-corner* 0 *mx-vk-fixed-data* 0 *mx-vk-data-at* 0)
   (dotimes (i 8) (setf (aref *mx-vk-corner-why* i) 0))
   (present:present-reset-caches)
   (mx-gpuown-release-all)
+  (mx-gpuown-init-page-size)
   (mx-bloom-reset)
   (present:present-cov-open)
   nil)
@@ -1117,11 +1199,12 @@
                     p gfx x0 y0 w h sx0 sy0 du dv
                     (max 1 (gs texture 0 width)) (max 1 (gs texture 0 height))
                     (if (= (gs texture 0 unnormalized) 1) 1 0) (if lower-left 1 0)
-                    (if (= (mxf :3d set-zpass-pixel-count enable (reg-3d ch set-zpass-pixel-count)) 1) 1 0))
+                    (if (= (mx-vk-zpass ch) 1) 1 0))
                    1)
+            (when (= (mx-vk-zpass ch) 2) (setq *mx-zpass-missed* (+ *mx-zpass-missed* 1)))
             (present:present-texpart-invalidate)
             (setq *mx-vk-drawn* (+ *mx-vk-drawn* 1))
-            (mx-vk-note-target-writes p))))))
+            (mx-vk-note-target-writes p 0))))))
   nil)
 
 (defun mx-event (ch kind)

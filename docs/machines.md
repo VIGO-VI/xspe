@@ -18,8 +18,8 @@ checks that it does). Replace both when the machine's first area is written.
 
 | Machine | `XSPE_MACHINE` | Where |
 |---|---|---|
-| PlayStation | `ps1` | `src/sys/ps1` |
-| PlayStation 2 | `ps2` | `src/sys/ps2` |
+| PlayStation | `ps1` | `src/sys/ps1`, `src/os/ps1` |
+| PlayStation 2 | `ps2` | `src/sys/ps2`, `src/os/ps2` |
 | PlayStation 3 | `ps3` | `src/sys/ps3` |
 | PlayStation 4 | `ps4` | `src/sys/ps4`, `src/os/orbis` |
 | PlayStation 5 (CPU-drawn programs; no GPU) | `ps5` | `src/sys/ps5`, `src/os/orbis` |
@@ -33,14 +33,14 @@ checks that it does). Replace both when the machine's first area is written.
 | Nintendo 64 | `n64` | `src/sys/n64` |
 | Nintendo GameCube (a DOL as the IPL leaves one; `gx` described with a reference rasterizer) | `gc` | `src/sys/gc` |
 | Nintendo Wii (Broadway with 8 BATs, 64 MiB MEM2, Hollywood MMIO and minimal synchronous IOS HLE on `src/sys/gc`) | `wii` | `src/sys/wii`, `src/sys/gc` |
-| Nintendo Wii U (tri-core Espresso, MEM1/MEM2/MEM0, Latte/Hollywood MMIO, Cafe OS HLE and RPX/RPL + ELF32 loader) | `wiiu` | `src/sys/wiiu` |
+| Nintendo Wii U (tri-core Espresso, MEM1/MEM2/MEM0, Latte/Hollywood MMIO, Cafe OS HLE and RPX/RPL + ELF32 loader) | `wiiu` | `src/sys/wiiu`, `src/os/cafe` |
 | Nintendo DS | `nds` | `src/sys/nds` |
 | Nintendo Game Boy Advance | `gba` | `src/sys/gba` |
 | Nintendo Game Boy | `gb` | `src/sys/gb` |
 | Nintendo Game Boy Color (on the Game Boy's machine) | `gbc` | `src/sys/gbc` |
 | Nintendo Entertainment System (NTSC) | `nes` | `src/sys/nes` |
 | Nintendo 3DS | `ctr` | `src/sys/ctr` |
-| Nokia N-Gage (ARMv4T, 176x208 LCD, keypad/audio MMIO, Symbian OS 6.1 SWI HLE and E32/ELF32 loader) | `ngage` | `src/sys/ngage` |
+| Nokia N-Gage (ARMv4T, 176x208 LCD, keypad/audio MMIO, Symbian OS 6.1 SWI HLE and E32/ELF32 loader) | `ngage` | `src/sys/ngage`, `src/os/symbian` |
 | Apple iOS (AArch64 EL0 HLE on `src/os/darwin`: 24 MHz counter, 39-bit wide space, Darwin TLS `TPIDRRO_EL0`/`x18`, Mach-O 64-bit & `LC_DYLD_CHAINED_FIXUPS` loader, Darwin/XNU `svc #0x80` BSD/Mach traps and `libSystem` stubs) | `ios` | `src/sys/ios`, `src/os/darwin` |
 | Android arm64 (AArch64 EL0 on `src/os/android`: 39-bit guest address space, bionic `TPIDR_EL0` TLS, ELF64/`ET_DYN` dynamic loader, Linux AArch64 SVC and bionic HLE hooks) | `android/arm64` (`arm64`) | `src/sys/android/arm64`, `src/os/android` |
 | Atari 2600 | `a2600` | `src/sys/a2600` |
@@ -53,7 +53,7 @@ checks that it does). Replace both when the machine's first area is written.
 | Sega Saturn (dual SH-2, SH7604 DIVU/FRT, SCU DMA/IRQs, SMPC, VDP1/VDP2 compositor, binary/ELF32 loader) | `saturn` | `src/sys/saturn` |
 | Sega Dreamcast (SH-4 + AICA ARM7DI/PCM/ADPCM + Holly IRQs/DMAs + PowerVR2 TA/3D rasterizer + Maple controller + GD-ROM SPI/DMA) | `dreamcast` | `src/sys/dreamcast` |
 | Panasonic 3DO Interactive Multiplayer (ARM60 `arm7di`, 2 MiB DRAM, 1 MiB VRAM, MADAM/SPORT, CLIO timers/IRQs, VDL RGB555 scan-out, AIF/Opera loader, a first part of Portfolio) | `threedo` | `src/sys/threedo` |
-| Zeebo (ARM11 `arm11`, 32 MiB SDRAM, 2 MiB MDP VRAM, Adreno 130/MSM MMIO, BREW vtable/SWI HLE, `.MOD`/ELF32 loader) | `zeebo` | `src/sys/zeebo` |
+| Zeebo (ARM11 `arm11`, 32 MiB SDRAM, 2 MiB MDP VRAM, Adreno 130/MSM MMIO, BREW vtable/SWI HLE, `.MOD`/ELF32 loader) | `zeebo` | `src/sys/zeebo`, `src/os/brew` |
 | SNK Neo Geo (MVS / AES: 68000 + Z80, LSPC2 fix and sprite layers, YM2610 sound, `.neo` / P-ROM loader) | `neogeo` | `src/sys/neogeo` |
 | MSX1 (Z80, TMS9918A VDP, AY-3-8910 PSG + joystick, i8255A PPI slot banking, 64 KiB RAM, `AB`-header cartridge loader) | `msx1` | `src/sys/msx1` |
 | ColecoVision (Z80, TMS9918A VDP with VBlank NMI, SN76489 PSG, 1 KiB mirrored RAM, dual-mode controllers, cartridge loader) | `coleco` | `src/sys/coleco` |
@@ -84,8 +84,8 @@ checks that it does). Replace both when the machine's first area is written.
 | NEC PC-FX (V810 with separate memory/I/O bus, 2 MiB RAM, dual HuC6270 VDCs, HuC6261 YUV compositor, HuC6272 KING KRAM, priority ICU/Timer, BIOS/ELF32/flat loader) | `pcfx` | `src/sys/pcfx` |
 | Nintendo Virtual Boy (V810 VUE at 20 MHz, 64 KiB WRAM, 64 KiB SRAM, VIP stereo 384x224 dual-eye Worlds/BGs/Affine/OBJ, VSU 6-ch wavetable+noise audio, Timer, dual-D-pad controller, `.vb` ROM loader) | `vb` | `src/sys/vb` |
 | Microsoft Xbox (the machine, the XBE loader and the kernel's exports, mle; the guest stops at IA-32 forms not described yet; NV2A not connected) | `xbox` | `src/sys/xbox` |
-| Microsoft Xbox 360 (tri-core IBM Xenon `xenon`, 512 MiB unified big-endian memory, XEX2/ELF64 loader, `xboxkrnl.exe`/`xam.xex` ordinal HLE, `VdSwap` display scan-out) | `x360` | `src/sys/x360` |
-| Fujitsu FM Towns Marty (IA-32 system mode, 4 MiB RAM, two-layer GRB555/paletted VRAM, 16x16 sprites, RF5C68 sound, I/O ports, Towns OS/Phar Lap `.EXP`/ELF32 HLE) | `towns` | `src/sys/towns` |
+| Microsoft Xbox 360 (tri-core IBM Xenon `xenon`, 512 MiB unified big-endian memory, XEX2/ELF64 loader, `xboxkrnl.exe`/`xam.xex` ordinal HLE, `VdSwap` display scan-out) | `x360` | `src/sys/x360`, `src/os/x360krnl` |
+| Fujitsu FM Towns Marty (IA-32 system mode, 4 MiB RAM, two-layer GRB555/paletted VRAM, 16x16 sprites, RF5C68 sound, I/O ports, Towns OS/Phar Lap `.EXP`/ELF32 HLE) | `towns` | `src/sys/towns`, `src/os/townsos` |
 | Java (JVM) | `jvm` | `src/sys/jvm` |
 | Adobe Flash Player (AVM1 and AVM2) | `flash` | `src/sys/flash` |
 | SUBLEQ (number files, [SQRUN]'s form; the console's output, a file as input) | `subleq` | `src/sys/subleq` |

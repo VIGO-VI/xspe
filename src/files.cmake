@@ -189,6 +189,7 @@ set(XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/core/vec.lisp
     ${CMAKE_CURRENT_LIST_DIR}/core/dag.lisp
     ${CMAKE_CURRENT_LIST_DIR}/core/flagbits.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/core/flagform.lisp
     ${CMAKE_CURRENT_LIST_DIR}/core/lanebits.lisp)
 include(${CMAKE_CURRENT_LIST_DIR}/core/crypto/files.cmake)
 list(APPEND XSPE_LISP
@@ -240,15 +241,20 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/core/ucasopt.lisp
     ${CMAKE_CURRENT_LIST_DIR}/core/passplan.lisp
     ${CMAKE_CURRENT_LIST_DIR}/core/concplan.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/core/decompplan.lisp
     ${CMAKE_CURRENT_LIST_DIR}/core/streamplan.lisp
     ${CMAKE_CURRENT_LIST_DIR}/core/gfx/gpustate.lisp
     ${CMAKE_CURRENT_LIST_DIR}/core/gfx/streamexec.lisp
     ${CMAKE_CURRENT_LIST_DIR}/core/bus.lisp
     ${CMAKE_CURRENT_LIST_DIR}/core/wait.lisp
     ${CMAKE_CURRENT_LIST_DIR}/core/pt.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/core/layers.lisp
     ${CMAKE_CURRENT_LIST_DIR}/core/kmd.lisp)
 set(XSPE_CORE ${XSPE_LISP})
+# kernels of one text for every host (core/step.lisp), and the steps they are written in; the kernels are XSPE_LIB's. What
+# the build found of its host (cmake/hosthw.cmake, XSPE_STEP_PLANS) comes behind them. No plan search reads them
+set(XSPE_STEPS ${CMAKE_CURRENT_LIST_DIR}/core/step.lisp ${CMAKE_CURRENT_LIST_DIR}/core/span.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/core/bytestep.lisp ${CMAKE_CURRENT_LIST_DIR}/core/crypto/shastep.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/core/crypto/crcstep.lisp)
 # the registers of devices, each declared once (core/devreg.lisp): the machines and devices that use it name it, and no
 # plan search reads it
 set(XSPE_CORE_DEVREG ${CMAKE_CURRENT_LIST_DIR}/core/devreg.lisp)
@@ -262,6 +268,8 @@ set(XSPE_CORE_UNIT ${CMAKE_CURRENT_LIST_DIR}/core/unit.lisp)
 set(XSPE_CORE_BUSMAP ${CMAKE_CURRENT_LIST_DIR}/core/busmap.lisp)
 # such a unit in windows of time, on a host thread or in turns, over the thread machinery (core/sched/files.cmake)
 set(XSPE_CORE_UNIT_WINDOWS ${CMAKE_CURRENT_LIST_DIR}/core/sched/unit.lisp)
+# a unit's commands, each declared once (core/commands.lisp): a file that declares some names it, and no plan search reads it
+set(XSPE_CORE_COMMANDS ${CMAKE_CURRENT_LIST_DIR}/core/commands.lisp)
 # a program that only waits: its turns counted, for a machine that knows who else writes what a turn reads (core/waitturn.lisp)
 set(XSPE_CORE_WAITTURN ${CMAKE_CURRENT_LIST_DIR}/core/waitturn.lisp)
 # declarative command-effect solver: ordering, cache invalidation, initial context state and verification (core/cmdplan.lisp)
@@ -534,7 +542,7 @@ foreach(area ${xspe_areas})
     elseif(EXISTS ${CMAKE_CURRENT_LIST_DIR}/${area}/files.cmake)
         set(before ${XSPE_LISP})
         include(${CMAKE_CURRENT_LIST_DIR}/${area}/files.cmake)
-        xspe_area_added(added before XSPE_LISP ${XSPE_CORE_DEVREG} ${XSPE_CORE_BUSMAP})
+        xspe_area_added(added before XSPE_LISP ${XSPE_CORE_DEVREG} ${XSPE_CORE_BUSMAP} ${XSPE_CORE_COMMANDS})
         list(REMOVE_DUPLICATES XSPE_LISP)
         # an area with an ISA's name (dev/audio/spu, the sound chips' voices, beside isa/spu, the Cell's SPU)
         # takes its folder's name in front, XSPE_DEV_AUDIO_SPU: XSPE_SPU stays the ISA's files

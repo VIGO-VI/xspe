@@ -322,6 +322,19 @@
 (aica-dsp-step)
 (check "aica dsp active" (if (> *aica-dsp-active* 0) 1 0) 1)
 (check "aica dsp efreg0 half" (aref *aica-dsp-efreg* 0) 2048)
+;; 24- and 13-bit values with the top bit set are negative
+(check "aica dsp s24 of bit 23" (aica-dsp-s24 #x800000) -8388608)
+(check "aica dsp s24 below bit 23" (aica-dsp-s24 #x7FFFFF) 8388607)
+(check "aica dsp unpack negative" (aica-dsp-unpack16 #x8000) -1048576)
+(dotimes (i 512) (setf (aref *aica-dsp-mpro* i) 0))
+(setf (aref *aica-dsp-mems* 0) -8388608 (aref *aica-dsp-efreg* 0) 0
+      (aref *aica-dsp-mpro* 2) #x0008   ; step 0: YREG = MEMS[0]
+      (aref *aica-dsp-mpro* 5) #xC000   ; step 1: X = MEMS[0], Y = YREG's top 13 bits, -4096
+      (aref *aica-dsp-mpro* 6) #x1002)  ; EFREG[0] = the product, B zero
+(aica-dsp-step)
+(check "aica dsp negative y" (aref *aica-dsp-efreg* 0) 32767)
+(dotimes (i 512) (setf (aref *aica-dsp-mpro* i) 0))
+(setf (aref *aica-dsp-mems* 0) 0 (aref *aica-dsp-efreg* 0) 2048)
 
 ;; 17. PowerVR2 YUV420 -> YUV422 hardware macroblock converter (0x10800000 -> VRAM)
 (dc-write32 #xA05F6900 #xFFFFFFFF)      ; clear SB_ISTNRM
@@ -403,5 +416,13 @@
 (dreamcast-step *cpu* 1)
 (check "lle bios executes r0=42" (aref (sh-r *cpu*) 0) 42)
 (setq *bios-size* 0)
+
+;; 21. Side-effect-free dc-peek16 / dc-peek32 on registers with read side effects (GD-ROM status, AICA loop)
+(holly-raise-ext +ist-ext-gdrom+)
+(check "gdrom status peek16 returns 0" (dc-peek16 #xA05F709C) 0)
+(check "gdrom status peek16 keeps irq" (logand *sb-istext* +ist-ext-gdrom+) +ist-ext-gdrom+)
+(check "gdrom status peek32 returns 0" (dc-peek32 #xA05F709C) 0)
+(check "gdrom status peek32 keeps irq" (logand *sb-istext* +ist-ext-gdrom+) +ist-ext-gdrom+)
+(holly-clear-ext +ist-ext-gdrom+)
 
 (format t "dreamcast_dev: ~D failures~%" *fails*)

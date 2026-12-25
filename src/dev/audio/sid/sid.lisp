@@ -186,9 +186,15 @@
   (:branch (:while (= v 2))
            (:set *sid-osc3* (logand (ash (aref *sid-wave* v) -4) #xFF))
            (:set *sid-env3* (aref *sid-env* v)))
-  (:while (not (and (= v 2) (logbitp 7 mode))))         ; 3OFF
   (:branch (:while (logbitp v route)) (:send filtered out))
-  (:branch (:while (not (logbitp v route))) (:send direct out)))
+  (:branch (:while (not (logbitp v route)))
+           (:while (not (and (= v 2) (logbitp 7 mode))))        ; 3OFF: direct path alone (reg 24 bit 7)
+           (:send direct out)))
+
+;; MOS 6581 mixer DC bias: -0xfff * 0xff / 18 >> 8 = -227 (reSID 0.16 filter.cc's
+;; -0xfff * 0xff / 18 >> 7 scaled to our >> 8 voice output), so writes to D418h master
+;; volume produce audible samples even with all three voices silent.
+(defconstant +sid-mixer-dc+ -227)
 
 (defvoice sid-filter ()                 ; two integrators: their input is the high pass, between them stands the band pass
   (:let (mode u8 (aref *sid-regs* #x18))
@@ -201,7 +207,7 @@
   (:branch (:while (logbitp 4 mode)) (:send direct *sid-vlp*))
   (:branch (:while (logbitp 5 mode)) (:send direct *sid-vbp*))
   (:branch (:while (logbitp 6 mode)) (:send direct *sid-vhp*))
-  (:set *sid-out* (sats 16 (ash (* direct (the s32 (logand mode #x0F))) -4)))
+  (:set *sid-out* (sats 16 (ash (* (+ direct +sid-mixer-dc+) (the s32 (logand mode #x0F))) -4)))
   (:level *sid-out*))
 
 (defsoundchip sid :divider 1 :reset (sid-reset) :step (sid-step) :out ((sid-sample))

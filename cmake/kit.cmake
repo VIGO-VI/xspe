@@ -9,11 +9,9 @@ include(${PROJECT_SOURCE_DIR}/src/files.cmake)
 # which give the mode (cmake/switch.cmake), a part of a set's name
 include(${CMAKE_CURRENT_LIST_DIR}/planset.cmake)
 include(${PROJECT_SOURCE_DIR}/cmake/adlerhw.cmake)
-include(${PROJECT_SOURCE_DIR}/cmake/decomphw.cmake)
 include(${PROJECT_SOURCE_DIR}/cmake/aesctr.cmake)
 include(${PROJECT_SOURCE_DIR}/cmake/aesgcm.cmake)
-include(${PROJECT_SOURCE_DIR}/cmake/crchw.cmake)
-include(${PROJECT_SOURCE_DIR}/cmake/shahw.cmake)
+include(${PROJECT_SOURCE_DIR}/cmake/steps.cmake)
 include(${PROJECT_SOURCE_DIR}/cmake/texdec.cmake)
 string(TOUPPER ${XSPE_PREFIX} xspe_env_prefix)
 # The binary's name (docs/run.md, "The binary's name"): <prefix>.<console>.<model>.<mode> in lower case,
@@ -54,10 +52,15 @@ if(NOT XSPE_PLATFORM STREQUAL "android")
 endif()
 # the extensions those headers declare: <build>/gen/vkexts.h (cmake/vkexts.cmake)
 include(${PROJECT_SOURCE_DIR}/cmake/vkexts.cmake)
+if(WIN32 OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    set(_xspe_with_sdl3_default OFF)
+else()
+    set(_xspe_with_sdl3_default ON)
+endif()
+option(XSPE_WITH_SDL3 "the binary opens a window, reads input and plays audio with SDL 3" ${_xspe_with_sdl3_default})
 include(${PROJECT_SOURCE_DIR}/cmake/sdl3.cmake)
 find_program(XSPE_RSVG_CONVERT rsvg-convert)
 include(${PROJECT_SOURCE_DIR}/cmake/window.cmake)
-option(XSPE_WITH_SDL3 "the binary opens a window, reads input and plays audio with SDL 3" ON)
 # the OSS header (the oss audio host, XSPE_AUDIO_HOST in cmake/switch.cmake, and its tests)
 if(NOT WIN32)
     include(CheckIncludeFile)
@@ -199,6 +202,9 @@ else()
     set(xspe_resolutes unix,${xspe_gpu_resolutes})
 endif()
 string(REGEX REPLACE ",$" "" xspe_resolutes "${xspe_resolutes}")
+if(XSPE_STEP_PLANS)
+    string(APPEND xspe_resolutes ",step")
+endif()
 
 if(XSPE_HOST_MISSING)
     # src/files.cmake warned what the host lacks
@@ -340,7 +346,7 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
         set(kit_pixel_rules)
         if(XSPE_GPU_HAS_RASTER)
             set(kit_pixels ${XSPE_CORE_GRVPIXEL} ${PROJECT_SOURCE_DIR}/src/present/pixelpicture.lisp
-                ${PROJECT_SOURCE_DIR}/src/present/pixeldraws.lisp)
+                ${PROJECT_SOURCE_DIR}/src/present/pixeldraws.lisp ${PROJECT_SOURCE_DIR}/src/present/pixelbatch.lisp)
             set(kit_pixel_rules ${XSPE_MACHINE_PIXELS})
         endif()
         foreach(p ${kit_pixel_rules})
@@ -397,38 +403,8 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
             list(INSERT kit_lisp ${_aes_at} ${XSPE_AESCTR_PLANS})
         endif()
     endif()
-    # host native SHA-256 / SHA-1 kernels (src/core/crypto/shaplan.lisp, cmake/shahw.lisp), loaded right before
-    # src/core/crypto/sha1.lisp so sha1.lisp and sha256.lisp DEFVARs keep the pre-generated kernel tables
-    if(XSPE_SHAHW_PLANS)
-        set(_sha_at -1)
-        set(_sha_idx 0)
-        foreach(_f IN LISTS kit_lisp)
-            if(_f MATCHES "/core/crypto/sha1\\.lisp$")
-                set(_sha_at ${_sha_idx})
-                break()
-            endif()
-            math(EXPR _sha_idx "${_sha_idx} + 1")
-        endforeach()
-        if(_sha_at GREATER_EQUAL 0)
-            list(INSERT kit_lisp ${_sha_at} ${XSPE_SHAHW_PLANS})
-        endif()
-    endif()
-    # host native CRC-32 / CRC-32C / GHASH kernels (src/core/crypto/crcplan.lisp, cmake/crchw.lisp),
-    # loaded right before src/core/crypto/crc-modes.lisp so its DEFVARs keep the pre-generated kernels
-    if(XSPE_CRCHW_PLANS)
-        set(_crc_at -1)
-        set(_crc_idx 0)
-        foreach(_f IN LISTS kit_lisp)
-            if(_f MATCHES "/core/crypto/crc-modes\\.lisp$")
-                set(_crc_at ${_crc_idx})
-                break()
-            endif()
-            math(EXPR _crc_idx "${_crc_idx} + 1")
-        endforeach()
-        if(_crc_at GREATER_EQUAL 0)
-            list(INSERT kit_lisp ${_crc_at} ${XSPE_CRCHW_PLANS})
-        endif()
-    endif()
+    # the kernels' steps as this host runs them (src/core/step.lisp, cmake/steps.lisp)
+    xspe_insert_step_plans(kit_lisp)
     # host native SIMD Adler-32 kernel (src/core/crypto/adlerplan.lisp, cmake/adlerhw.lisp),
     # loaded right before src/lib/adlerhw.lisp so its DEFVARs keep the pre-generated kernel
     if(XSPE_ADLERHW_PLANS)
@@ -443,22 +419,6 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
         endforeach()
         if(_adler_at GREATER_EQUAL 0)
             list(INSERT kit_lisp ${_adler_at} ${XSPE_ADLERHW_PLANS})
-        endif()
-    endif()
-    # host native SIMD decompression kernels (src/core/decompplan.lisp, cmake/decomphw.lisp),
-    # loaded right before src/lib/decomphw.lisp so its DEFVARs keep the pre-generated kernels
-    if(XSPE_DECOMPHW_PLANS)
-        set(_decomp_at -1)
-        set(_decomp_idx 0)
-        foreach(_f IN LISTS kit_lisp)
-            if(_f MATCHES "/lib/decomphw\\.lisp$")
-                set(_decomp_at ${_decomp_idx})
-                break()
-            endif()
-            math(EXPR _decomp_idx "${_decomp_idx} + 1")
-        endforeach()
-        if(_decomp_at GREATER_EQUAL 0)
-            list(INSERT kit_lisp ${_decomp_at} ${XSPE_DECOMPHW_PLANS})
         endif()
     endif()
     # host native stitched AES-GCM kernels (src/core/crypto/gcmplan.lisp, cmake/aesgcm.lisp),
@@ -753,7 +713,7 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
     else()
         set(xspe_os_rt ${xspe_rt}/unix/unix.c ${xspe_rt}/unix/media.c)
         # the audio host's one file (XSPE_AUDIO_HOST, cmake/switch.cmake): oss.c, alsa.c, pulse.c or pipewire.c
-        if(XSPE_AUDIO_HOST_IS MATCHES "^(oss|alsa|pulse|pipewire|tinyalsa)$")
+        if(XSPE_AUDIO_HOST_IS MATCHES "^(audio4|sndio|oss|alsa|pulse|pipewire|tinyalsa)$")
             list(APPEND xspe_os_rt ${xspe_rt}/unix/${XSPE_AUDIO_HOST_IS}.c)
         elseif(XSPE_AUDIO_HOST_IS MATCHES "^(aaudio|opensles)$")
             list(APPEND xspe_os_rt ${xspe_rt}/android/${XSPE_AUDIO_HOST_IS}.c)
@@ -873,7 +833,7 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
     target_include_directories(${XSPE_PREFIX} PRIVATE ${CMAKE_BINARY_DIR} ${xspe_rt_inc}/common ${xspe_rt_inc}/unix ${xspe_rt_inc}/android ${xspe_rt_inc}/win32
         ${xspe_rt_inc}/vulkan ${xspe_rt_inc}/dx12 ${xspe_rt_inc}/metal ${xspe_rt_inc}/voodoo ${xspe_rt_inc}/screen
         ${xspe_rt_inc}/pica ${xspe_rt_inc}/rsx ${xspe_rt_inc}/dx8 ${xspe_rt_inc}/hsa ${xspe_rt_inc}/d3dkmt ${xspe_rt_inc}/amdgpu ${xspe_rt_inc}/d3dkmt_nv ${xspe_rt_inc}/nvrm ${xspe_rt_inc}/adreno
-        ${xspe_rt_inc}/window ${XSPE_GEN_DIR})
+        ${xspe_rt_inc}/window ${xspe_rt_inc}/step ${XSPE_GEN_DIR})
     if(xspe_rocm_rt)
         target_include_directories(${XSPE_PREFIX} PRIVATE ${XSPE_ROCM_DIR}/include)
         target_link_libraries(${XSPE_PREFIX} PRIVATE ${CMAKE_DL_LIBS})
@@ -960,10 +920,8 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
     endif()
     set(xspe_want_sdl3 ${XSPE_WITH_SDL3})
     if(NOT XSPE_WINDOW_HOST_IS STREQUAL "sdl3" AND NOT XSPE_INPUT_HOST_IS STREQUAL "sdl3" AND NOT XSPE_AUDIO_HOST_IS STREQUAL "sdl3")
-        if(NOT XSPE_SDL3_INCLUDE OR NOT XSPE_SDL3_LIBRARY)
-            # native/raw window, input and audio hosts need no SDL 3: avoid a misleading "no window, input or audio" warning
-            set(xspe_want_sdl3 OFF)
-        endif()
+        # native/raw window, input and audio hosts need no SDL 3: never compile sdl3.c or link libSDL3
+        set(xspe_want_sdl3 OFF)
     endif()
     xspe_window_check(xspe_sdl3 xspe_icon xspe_window_warnings "${xspe_want_sdl3}" "${XSPE_SDL3_INCLUDE}"
         "${XSPE_SDL3_LIBRARY}" "${XSPE_RSVG_CONVERT}")
@@ -1000,11 +958,13 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
         endif()
     elseif(XSPE_INPUT_HOST_IS STREQUAL "evdev")
         target_sources(${XSPE_PREFIX} PRIVATE ${xspe_rt}/unix/evdev.c)
+    elseif(XSPE_INPUT_HOST_IS STREQUAL "hidraw")
+        target_sources(${XSPE_PREFIX} PRIVATE ${xspe_rt}/unix/hidraw.c)
     elseif(XSPE_INPUT_HOST_IS STREQUAL "ainput")
         target_sources(${XSPE_PREFIX} PRIVATE ${xspe_rt}/android/ainput.c)
     elseif(XSPE_INPUT_HOST_IS MATCHES "^x11_raw")
         # the x11_raw window's connection (cmake/switch.cmake refuses another window host): the core events, XI2's
-        # raw events, or both
+        # raw events, or both; composed rows add kernel evdev or hidraw gamepads at build time
         target_sources(${XSPE_PREFIX} PRIVATE ${xspe_rt}/hid/hidxraw.c)
         target_compile_definitions(${XSPE_PREFIX} PRIVATE CTIL_XRAW_INPUT)
         if(NOT XSPE_INPUT_HOST_IS STREQUAL "x11_raw_core")
@@ -1012,6 +972,12 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
         endif()
         if(XSPE_INPUT_HOST_IS STREQUAL "x11_raw_xi2")
             target_compile_definitions(${XSPE_PREFIX} PRIVATE CTIL_XRAW_XI2_ONLY)
+        elseif(XSPE_INPUT_HOST_IS STREQUAL "x11_raw_evdev")
+            target_sources(${XSPE_PREFIX} PRIVATE ${xspe_rt}/unix/evdev.c)
+            target_compile_definitions(${XSPE_PREFIX} PRIVATE CTIL_EVDEV_PADS_ONLY)
+        elseif(XSPE_INPUT_HOST_IS STREQUAL "x11_raw_hidraw")
+            target_sources(${XSPE_PREFIX} PRIVATE ${xspe_rt}/unix/hidraw.c)
+            target_compile_definitions(${XSPE_PREFIX} PRIVATE CTIL_HIDRAW_PADS_ONLY)
         endif()
     elseif(XSPE_INPUT_HOST_IS STREQUAL "x11_xinput" OR XSPE_INPUT_HOST_IS STREQUAL "x11_core")
         # the x11_xcb (or x11_xlib) window's XCB connection
@@ -1019,6 +985,18 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
         target_compile_definitions(${XSPE_PREFIX} PRIVATE CTIL_XCB_INPUT)
         if(XSPE_INPUT_HOST_IS STREQUAL "x11_xinput")
             target_compile_definitions(${XSPE_PREFIX} PRIVATE CTIL_XCB_XI2)
+        endif()
+    elseif(XSPE_INPUT_HOST_IS MATCHES "^wayland_raw")
+        # the wayland_raw window's wl_seat (cmake/switch.cmake refuses another window host); composed rows add
+        # kernel evdev or hidraw gamepads at build time
+        target_sources(${XSPE_PREFIX} PRIVATE ${xspe_rt}/hid/hidwlraw.c)
+        target_compile_definitions(${XSPE_PREFIX} PRIVATE CTIL_WLRAW_INPUT)
+        if(XSPE_INPUT_HOST_IS STREQUAL "wayland_raw_evdev")
+            target_sources(${XSPE_PREFIX} PRIVATE ${xspe_rt}/unix/evdev.c)
+            target_compile_definitions(${XSPE_PREFIX} PRIVATE CTIL_EVDEV_PADS_ONLY)
+        elseif(XSPE_INPUT_HOST_IS STREQUAL "wayland_raw_hidraw")
+            target_sources(${XSPE_PREFIX} PRIVATE ${xspe_rt}/unix/hidraw.c)
+            target_compile_definitions(${XSPE_PREFIX} PRIVATE CTIL_HIDRAW_PADS_ONLY)
         endif()
     endif()
     if(XSPE_INPUT_HOST_IS STREQUAL "winmm")
@@ -1028,7 +1006,14 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
     if(XSPE_INPUT_HOST_IS MATCHES "^rawinput")
         target_sources(${XSPE_PREFIX} PRIVATE ${xspe_rt}/win32/hidraw.c)
         target_link_libraries(${XSPE_PREFIX} PRIVATE user32)
-        if(XSPE_INPUT_HOST_IS STREQUAL "rawinput_xinput")
+        if(XSPE_INPUT_HOST_IS STREQUAL "rawinput_hid")
+            target_compile_definitions(${XSPE_PREFIX} PRIVATE CTIL_RAWINPUT_HID)
+            target_link_libraries(${XSPE_PREFIX} PRIVATE hid)
+        elseif(XSPE_INPUT_HOST_IS STREQUAL "rawinput_hid_xinput")
+            target_sources(${XSPE_PREFIX} PRIVATE ${xspe_rt}/win32/hidxinput.c)
+            target_compile_definitions(${XSPE_PREFIX} PRIVATE CTIL_RAWINPUT_HID CTIL_XINPUT CTIL_XINPUT_DLL)
+            target_link_libraries(${XSPE_PREFIX} PRIVATE hid)
+        elseif(XSPE_INPUT_HOST_IS STREQUAL "rawinput_xinput")
             target_sources(${XSPE_PREFIX} PRIVATE ${xspe_rt}/win32/hidxinput.c)
             target_compile_definitions(${XSPE_PREFIX} PRIVATE CTIL_XINPUT)
             target_link_libraries(${XSPE_PREFIX} PRIVATE ${XSPE_XINPUT_LIB})
@@ -1038,8 +1023,8 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
         endif()
     endif()
     # the window host (XSPE_WINDOW_HOST, cmake/switch.cmake; docs/window.md): window.c, and the back end's one file
-    # with its CTIL_WINDOW_<HOST> and its family's (CTIL_WINDOW_SDL, _X11, _WIN), its libraries linked; a host that
-    # cannot be built here is refused, never swapped
+    # with its CTIL_WINDOW_<HOST> and its family's (CTIL_WINDOW_SDL, _X11, _WAYLAND, _KMS, _WIN), its libraries
+    # linked; a host that cannot be built here is refused, never swapped
     xspe_window_target(${XSPE_PREFIX} ${xspe_rt} ${xspe_rt_inc} "${xspe_sdl3}")
     # the audio host (XSPE_AUDIO_HOST, cmake/switch.cmake; docs/audio.md, "Hosts"): CTIL_AUDIO_HOST and its own
     # CTIL_AUDIO_<HOST>, its library linked; a host that cannot be built here is refused, never swapped
@@ -1052,6 +1037,11 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
     if(XSPE_AUDIO_HOST_IS STREQUAL "sdl3" AND NOT xspe_sdl3 AND NOT WIN32)
         message(FATAL_ERROR "XSPE_AUDIO_HOST=sdl3: this build has no SDL 3 (XSPE_WITH_SDL3, SDL3/SDL.h): another host "
             "(oss, alsa, pulse, pipewire) or none")
+    elseif(XSPE_AUDIO_HOST_IS STREQUAL "sndio")
+        target_link_libraries(${XSPE_PREFIX} PRIVATE ${xspe_sndio_lib})
+        if(XSPE_HAVE_SIO_ONXRUN)
+            target_compile_definitions(${XSPE_PREFIX} PRIVATE CTIL_HAVE_SIO_ONXRUN)
+        endif()
     elseif(XSPE_AUDIO_HOST_IS STREQUAL "oss")
         if(NOT XSPE_HAVE_OSS)
             message(FATAL_ERROR "XSPE_AUDIO_HOST=oss: <sys/soundcard.h> is not here")
@@ -1068,6 +1058,21 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
         target_link_libraries(${XSPE_PREFIX} PRIVATE aaudio)
     elseif(XSPE_AUDIO_HOST_IS STREQUAL "opensles")
         target_link_libraries(${XSPE_PREFIX} PRIVATE OpenSLES)
+    elseif(XSPE_AUDIO_HOST_IS STREQUAL "wasapi")
+        target_sources(${XSPE_PREFIX} PRIVATE ${xspe_rt}/win32/wasapi.c)
+        target_link_libraries(${XSPE_PREFIX} PRIVATE ole32)
+    elseif(XSPE_AUDIO_HOST_IS STREQUAL "wasapi_low")
+        target_sources(${XSPE_PREFIX} PRIVATE ${xspe_rt}/win32/wasapi_low.c)
+        target_link_libraries(${XSPE_PREFIX} PRIVATE ole32 avrt)
+    elseif(XSPE_AUDIO_HOST_IS STREQUAL "wasapi_excl")
+        target_sources(${XSPE_PREFIX} PRIVATE ${xspe_rt}/win32/wasapi_excl.c)
+        target_link_libraries(${XSPE_PREFIX} PRIVATE ole32 avrt)
+    elseif(XSPE_AUDIO_HOST_IS STREQUAL "ks_raw")
+        target_sources(${XSPE_PREFIX} PRIVATE ${xspe_rt}/win32/ks_raw.c)
+        target_link_libraries(${XSPE_PREFIX} PRIVATE ksuser setupapi)
+    elseif(XSPE_AUDIO_HOST_IS STREQUAL "waveout")
+        target_sources(${XSPE_PREFIX} PRIVATE ${xspe_rt}/win32/waveout.c)
+        target_link_libraries(${XSPE_PREFIX} PRIVATE winmm)
     elseif(XSPE_AUDIO_HOST_IS STREQUAL "asio")
         # win32.c's ring functions the driver's, win32.h's HOST-AUDIO-STORE the mixer's write into its buffers;
         # COM (CoCreateInstance, CLSIDFromString), the registry, GetDesktopWindow

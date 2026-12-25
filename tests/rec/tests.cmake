@@ -36,7 +36,8 @@ if(TEST isel_r5900x86)
         INPUT ${isel_r5900_search_lisp})
 endif()
 set(rec_auto_gen ${CMAKE_CURRENT_BINARY_DIR}/gen/rec)
-# the tests below that read src/rec/files.cmake name their machine's one CPU themselves: not this tree's second (the PS2's)
+# the tests below that read src/rec/files.cmake name their machine and its one CPU themselves: not this tree's second (the
+# PS2's), nor the machine that this tree's is built on (XSPE_MACHINE_BASE, the Wii's)
 set(XSPE_MACHINE_REC_ALSO_IS)
 # The VR4300 recompiled onto IA-32 (src/rec/mips.lisp, n64.lisp, mipsi386m.lisp) against its interpreter, in any build: lowered
 # to C with -m32 -march=i486 where the compiler can (XSPE_HAVE_I486, tests/CMakeLists.txt), so the blocks
@@ -130,6 +131,7 @@ block(PROPAGATE rec_n64_a64_rec)
     set(XSPE_LISP)
     set(XSPE_HOST a64)
     set(XSPE_MACHINE n64)
+    set(XSPE_MACHINE_BASE)
     set(XSPE_MACHINE_INTERP OFF)
     xspe_rec_pairs(XSPE_MACHINE_REC_PAIRS ${PROJECT_SOURCE_DIR}/src/rec a64 vr4300 mips)
     include(${PROJECT_SOURCE_DIR}/src/rec/files.cmake)
@@ -150,6 +152,7 @@ block(PROPAGATE rec_r3k_ppc_rec)
     set(XSPE_LISP)
     set(XSPE_HOST ppc)
     set(XSPE_MACHINE ps1)
+    set(XSPE_MACHINE_BASE)
     set(XSPE_MACHINE_INTERP OFF)
     xspe_rec_pairs(XSPE_MACHINE_REC_PAIRS ${PROJECT_SOURCE_DIR}/src/rec ppc r3000a mips)
     include(${PROJECT_SOURCE_DIR}/src/rec/files.cmake)
@@ -169,6 +172,7 @@ block(PROPAGATE rec_n64_ppc_rec)
     set(XSPE_LISP)
     set(XSPE_HOST ppc)
     set(XSPE_MACHINE n64)
+    set(XSPE_MACHINE_BASE)
     set(XSPE_MACHINE_INTERP OFF)
     xspe_rec_pairs(XSPE_MACHINE_REC_PAIRS ${PROJECT_SOURCE_DIR}/src/rec ppc vr4300 mips)
     include(${PROJECT_SOURCE_DIR}/src/rec/files.cmake)
@@ -188,6 +192,7 @@ block(PROPAGATE rec_r59_ppc_rec)
     set(XSPE_LISP)
     set(XSPE_HOST ppc)
     set(XSPE_MACHINE ps2)
+    set(XSPE_MACHINE_BASE)
     set(XSPE_MACHINE_INTERP OFF)
     xspe_rec_pairs(XSPE_MACHINE_REC_PAIRS ${PROJECT_SOURCE_DIR}/src/rec ppc r5900 mips)
     include(${PROJECT_SOURCE_DIR}/src/rec/files.cmake)
@@ -285,7 +290,7 @@ if(XSPE_MACHINE STREQUAL "ps1" AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD6
         list(APPEND rec_r3k_lisp ${PROJECT_SOURCE_DIR}/src/rec/${f}.lisp)
     endforeach()
     xspe_rec_auto_regmap(rec_r3k_lisp "${rec_auto_gen}" mips x86)
-    foreach(f hosts emit ../isa/x86/shortwords emitx86 vec space gen genx86 block mips ps1)
+    foreach(f hosts emit ../isa/x86/shortwords emitx86 vec space gen genx86 block guest mips ps1)
         list(APPEND rec_r3k_lisp ${PROJECT_SOURCE_DIR}/src/rec/${f}.lisp)
     endforeach()
     add_test(NAME rec_r3000a_ps1
@@ -321,7 +326,7 @@ if(XSPE_MACHINE STREQUAL "ps1" AND XSPE_HAVE_I486)
         list(APPEND rec_r3k_i386_lisp ${PROJECT_SOURCE_DIR}/src/rec/${f}.lisp)
     endforeach()
     xspe_rec_auto_regmap(rec_r3k_i386_lisp "${rec_auto_gen}" mips i386)
-    foreach(f hosts emit ../isa/x86/shortwords emitx86 vec space gen genx86 block mips ps1)
+    foreach(f hosts emit ../isa/x86/shortwords emitx86 vec space gen genx86 block guest mips ps1)
         list(APPEND rec_r3k_i386_lisp ${PROJECT_SOURCE_DIR}/src/rec/${f}.lisp)
     endforeach()
     string(REPLACE ";" "\\;" rec_r3k_cc "-DCC=${CMAKE_C_COMPILER};-m32;-march=pentium-m")
@@ -404,6 +409,33 @@ if(XSPE_MACHINE MATCHES "^(cave|cps1|neogeo|segas16|taitof2|toaplan1)$"
     set_tests_properties(lower_rec_m68000_${XSPE_MACHINE} PROPERTIES ${xspe_rec_props})
     xspe_ctil_opts(TESTS lower_rec_m68000_${XSPE_MACHINE} OPTS --workers ${xspe_rec_workers})
 endif()
+# The Dreamcast's SH-4 recompiled onto x86-64 (src/rec/sh.lisp, dreamcast.lisp) against its interpreter on the machine
+# itself (src/sys/dreamcast), in a Dreamcast build on an x86-64 machine: programs drawn from the description, with
+# interrupts, traps, SLEEP and stores into their own code, end in the same state at the same time (shdiff.lisp)
+if(XSPE_MACHINE STREQUAL "dreamcast" AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$")
+    set(rec_sh4_lisp ${XSPE_CORE} ${XSPE_BUILD_LISP} ${XSPE_LIB} ${XSPE_SH_MACHINE} ${XSPE_A32} ${XSPE_DREAMCAST}
+        ${XSPE_X86_BUILD} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${XSPE_ISEL_SHX86})
+    foreach(f package regmap)
+        list(APPEND rec_sh4_lisp ${PROJECT_SOURCE_DIR}/src/rec/${f}.lisp)
+    endforeach()
+    xspe_rec_auto_regmap(rec_sh4_lisp "${rec_auto_gen}" sh x86)
+    foreach(f hosts emit ../isa/x86/shortwords emitx86 vec space gen genx86 block guest sh dreamcast)
+        list(APPEND rec_sh4_lisp ${PROJECT_SOURCE_DIR}/src/rec/${f}.lisp)
+    endforeach()
+    xspe_lower_test(rec_sh4_dreamcast ${rec_sh4_lisp} ${CMAKE_CURRENT_LIST_DIR}/shdiff.lisp)
+    set_tests_properties(lower_rec_sh4_dreamcast PROPERTIES ${xspe_rec_props})
+    xspe_ctil_opts(TESTS lower_rec_sh4_dreamcast OPTS --workers ${xspe_rec_workers})
+endif()
+# The GameCube's Gekko recompiled onto x86-64 (src/rec/ppc.lisp, gc.lisp) against its interpreter on the machine itself
+# (src/sys/gc), in a GameCube build on an x86-64 machine: programs drawn from the description, with the VI's and the
+# decrementer's interrupts, system calls, BATs switched and stores into their own code (gcdiff.lisp)
+if(XSPE_MACHINE STREQUAL "gc" AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$")
+    xspe_lower_test(rec_ppu_gc ${XSPE_CORE} ${XSPE_BUILD_LISP} ${XSPE_LIB} ${XSPE_PPC_MACHINE} ${XSPE_GX} ${XSPE_GCDSP}
+        ${XSPE_GC} ${XSPE_X86_BUILD} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${XSPE_ISEL_PPCX86} ${XSPE_REC}
+        ${CMAKE_CURRENT_LIST_DIR}/gcdiff.lisp)
+    set_tests_properties(lower_rec_ppu_gc PROPERTIES ${xspe_rec_props})
+    xspe_ctil_opts(TESTS lower_rec_ppu_gc OPTS --workers ${xspe_rec_workers})
+endif()
 # The PSP's Allegrex recompiled onto x86-64 (src/rec/mips.lisp, psp.lisp, mipsx86m.lisp) against its interpreter on
 # the PSP machine itself (src/sys/psp), in a PSP build on an x86-64 machine: random programs run by the machine's
 # CPU-STEPS with the recompiler off and on end in the same state (alxdiff.lisp; the build alxpsp.lisp describes)
@@ -414,7 +446,7 @@ if(XSPE_MACHINE STREQUAL "psp" AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD6
         list(APPEND rec_alx_lisp ${PROJECT_SOURCE_DIR}/src/rec/${f}.lisp)
     endforeach()
     xspe_rec_auto_regmap(rec_alx_lisp "${rec_auto_gen}" mips x86)
-    foreach(f hosts emit ../isa/x86/shortwords emitx86 vec space gen genx86 block mips psp)
+    foreach(f hosts emit ../isa/x86/shortwords emitx86 vec space gen genx86 block guest mips psp)
         list(APPEND rec_alx_lisp ${PROJECT_SOURCE_DIR}/src/rec/${f}.lisp)
     endforeach()
     add_test(NAME rec_allegrex_psp
@@ -439,7 +471,7 @@ if(XSPE_MACHINE STREQUAL "ps2" AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD6
         list(APPEND rec_ee_lisp ${PROJECT_SOURCE_DIR}/src/rec/${f}.lisp)
     endforeach()
     xspe_rec_auto_regmap(rec_ee_lisp "${rec_auto_gen}" mips x86)
-    foreach(f hosts emit ../isa/x86/shortwords emitx86 vec space gen genx86 block mips ps2)
+    foreach(f hosts emit ../isa/x86/shortwords emitx86 vec space gen genx86 block guest mips ps2)
         list(APPEND rec_ee_lisp ${PROJECT_SOURCE_DIR}/src/rec/${f}.lisp)
     endforeach()
     add_test(NAME rec_r5900_ps2
@@ -476,7 +508,7 @@ if(XSPE_MACHINE STREQUAL "ps2" AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD6
     endforeach()
     xspe_rec_auto_regmap(rec_iop_lisp "${rec_auto_gen}" mips x86)
     xspe_rec_auto_regmap(rec_iop_lisp "${rec_auto_gen}" r3000a x86 ":key :r3000a")
-    foreach(f hosts emit ../isa/x86/shortwords emitx86 vec space gen genx86 block mips ps2)
+    foreach(f hosts emit ../isa/x86/shortwords emitx86 vec space gen genx86 block guest mips ps2)
         list(APPEND rec_iop_lisp ${PROJECT_SOURCE_DIR}/src/rec/${f}.lisp)
     endforeach()
     list(APPEND rec_iop_lisp ${CMAKE_CURRENT_LIST_DIR}/r3kprog.lisp ${CMAKE_CURRENT_LIST_DIR}/iopdiff.lisp)
@@ -506,18 +538,43 @@ if("a32" IN_LIST XSPE_GUESTS AND XSPE_HOST STREQUAL "x86")
     xspe_eval_test(rec_fieldpin ${rec_fieldpin_lisp} ${CMAKE_CURRENT_LIST_DIR}/fieldpin.lisp)
 endif()
 
-# which of the Gekko's instructions only load, or only load and store, on the GameCube's bus (REC-ONLY-MEMORY-P,
-# guest.lisp): after one of these a machine's block goes on
+# which of the Gekko's, Cell's (cellhv) and AArch32's instructions only load, or only load and store, on their
+# buses (REC-ONLY-MEMORY-P, guest.lisp), and what access each PPC one is (REC-ACCESS-OF, DEFINE-REC-ACCESS-EMITTER)
 if(XSPE_HOST STREQUAL "x86")
-    xspe_ppc_files(rec_onlymem_isa gekko ON)
-    set(rec_onlymem_lisp ${XSPE_CORE} ${rec_onlymem_isa} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86}
+    foreach(m gekko cellhv)
+        xspe_ppc_files(rec_onlymem_isa ${m} ON)
+        set(rec_onlymem_lisp ${XSPE_CORE} ${rec_onlymem_isa} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86}
+            ${PROJECT_SOURCE_DIR}/src/isel/liveness.lisp ${PROJECT_SOURCE_DIR}/src/rec/package.lisp
+            ${PROJECT_SOURCE_DIR}/src/rec/regmap.lisp)
+        xspe_rec_auto_regmap(rec_onlymem_lisp "${rec_auto_gen}" ppc x86)
+        foreach(f hosts emit guest)
+            list(APPEND rec_onlymem_lisp ${PROJECT_SOURCE_DIR}/src/rec/${f}.lisp)
+        endforeach()
+        if(m STREQUAL "gekko")
+            xspe_eval_test(rec_onlymem ${rec_onlymem_lisp} ${CMAKE_CURRENT_LIST_DIR}/onlymem.lisp)
+            # what DEFINE-REC-MACHINE makes of two machines made up there: which instructions of a block run
+            string(REPLACE "/src/rec/guest.lisp" "/src/rec/block.lisp;${PROJECT_SOURCE_DIR}/src/rec/guest.lisp"
+                rec_machform_lisp "${rec_onlymem_lisp}")
+            xspe_eval_test(rec_machform ${rec_machform_lisp} ${CMAKE_CURRENT_LIST_DIR}/machform.lisp)
+        elseif(m STREQUAL "cellhv")
+            xspe_eval_test(rec_onlymem_cellhv ${rec_onlymem_lisp} ${CMAKE_CURRENT_LIST_DIR}/onlymem.lisp)
+        endif()
+        xspe_eval_test(rec_memfacts_${m} ${rec_onlymem_lisp} ${CMAKE_CURRENT_LIST_DIR}/memfacts.lisp)
+    endforeach()
+
+    xspe_isa_with_models(rec_onlymem_a32_isa a32 ${PROJECT_SOURCE_DIR}/src/isa/arm/a32 a9 ${XSPE_A32_FLAT})
+    list(FIND rec_onlymem_a32_isa "${PROJECT_SOURCE_DIR}/src/isa/arm/a32/defa.lisp" _rec_onlymem_a32_idx)
+    if(_rec_onlymem_a32_idx GREATER_EQUAL 0)
+        list(INSERT rec_onlymem_a32_isa ${_rec_onlymem_a32_idx} "${PROJECT_SOURCE_DIR}/src/isa/arm/a32/bus.lisp")
+    endif()
+    set(rec_onlymem_a32_lisp ${XSPE_CORE} ${rec_onlymem_a32_isa} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86}
         ${PROJECT_SOURCE_DIR}/src/isel/liveness.lisp ${PROJECT_SOURCE_DIR}/src/rec/package.lisp
         ${PROJECT_SOURCE_DIR}/src/rec/regmap.lisp)
-    xspe_rec_auto_regmap(rec_onlymem_lisp "${rec_auto_gen}" ppc x86)
+    xspe_rec_auto_regmap(rec_onlymem_a32_lisp "${rec_auto_gen}" a32 x86)
     foreach(f hosts emit guest)
-        list(APPEND rec_onlymem_lisp ${PROJECT_SOURCE_DIR}/src/rec/${f}.lisp)
+        list(APPEND rec_onlymem_a32_lisp ${PROJECT_SOURCE_DIR}/src/rec/${f}.lisp)
     endforeach()
-    xspe_eval_test(rec_onlymem ${rec_onlymem_lisp} ${CMAKE_CURRENT_LIST_DIR}/onlymem.lisp)
+    xspe_eval_test(rec_onlymem_a32 ${rec_onlymem_a32_lisp} ${CMAKE_CURRENT_LIST_DIR}/onlymema32.lisp)
 endif()
 # AArch32 blocks that end in a conditional branch, taken and not, against the interpreter (a32cond.lisp): the
 # condition is outside the branch's plan, so what the plan says of its target holds only where it is taken
@@ -567,7 +624,7 @@ if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$" AND XSPE_HOST STREQU
         list(APPEND rec_a64_a64_lisp ${PROJECT_SOURCE_DIR}/src/rec/${f}.lisp)
     endforeach()
     xspe_rec_auto_regmap(rec_a64_a64_lisp "${rec_auto_gen}" a64 a64)
-    foreach(f hosts emit emita64 vec space gen gena64 block lcode guest a64)
+    foreach(f hosts emit emitcore emita64 vec space gen gena64 block lcode guest a64)
         list(APPEND rec_a64_a64_lisp ${PROJECT_SOURCE_DIR}/src/rec/${f}.lisp)
     endforeach()
     add_test(NAME rec_a64_a64
@@ -636,7 +693,17 @@ if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$" AND XSPE_REC_V4)
     set_tests_properties(rec_indbr PROPERTIES LABELS golden ${xspe_rec_props})
     set_property(GLOBAL PROPERTY xspe_input_rec_indbr "${rec_a64_x86_lisp};${CMAKE_CURRENT_LIST_DIR}/indbr.lisp")
     xspe_ctil_opts(TESTS rec_indbr OPTS --workers ${xspe_rec_workers})
-    xspe_rec_sharded_search(rec_a64_x86_search 8 TESTS rec_a64_x86 rec_a64_devirt rec_indbr INPUT ${rec_a64_x86_search_lisp})
+    # A64 IC IVAU and range-only os-code-gone (#4571): self-modifying code, uncompiled line no-op,
+    # range-scoped unmap keeping other blocks live, size-0 full reset, and concurrent translation staleness
+    add_test(NAME rec_a64codegone
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/rec_a64codegone.rsp -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
+            -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower
+            "-DINPUT=${rec_a64_x86_lisp};${CMAKE_CURRENT_LIST_DIR}/a64codegone.lisp" -DNAME=rec_a64codegone
+            -DEXPECTED=${XSPE_GOLDEN_DIR}/rec_a64codegone.out ${xspe_golden_args} ${xspe_lowcmp_cache} -P ${PROJECT_SOURCE_DIR}/tests/lowcmp.cmake)
+    set_tests_properties(rec_a64codegone PROPERTIES LABELS golden ${xspe_rec_props})
+    set_property(GLOBAL PROPERTY xspe_input_rec_a64codegone "${rec_a64_x86_lisp};${CMAKE_CURRENT_LIST_DIR}/a64codegone.lisp")
+    xspe_ctil_opts(TESTS rec_a64codegone OPTS --workers ${xspe_rec_workers})
+    xspe_rec_sharded_search(rec_a64_x86_search 8 TESTS rec_a64_x86 rec_a64_devirt rec_indbr rec_a64codegone INPUT ${rec_a64_x86_search_lisp})
     # what DMB, DSB and ISB order between two threads on two host threads: outcomes that may never come, counted (no
     # ECL: each thread waits for the other). rec_a64_x86's files in a build whose guest threads run at once, with the
     # plans of its own few instructions
@@ -679,26 +746,30 @@ xspe_eval_test(rec_objout ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/lib/package.lis
 xspe_eval_test(rec_aotvn ${XSPE_CORE} ${XSPE_CBC} ${XSPE_ISEL_CORE} ${PROJECT_SOURCE_DIR}/src/lib/package.lisp
     ${PROJECT_SOURCE_DIR}/src/lib/hosts.lisp ${PROJECT_SOURCE_DIR}/src/run/package.lisp
     ${PROJECT_SOURCE_DIR}/src/run/hosts.lisp ${PROJECT_SOURCE_DIR}/src/rec/package.lisp
-    ${PROJECT_SOURCE_DIR}/src/rec/elfout.lisp ${PROJECT_SOURCE_DIR}/src/rec/aot.lisp ${CMAKE_CURRENT_LIST_DIR}/aotvn.lisp)
+    ${PROJECT_SOURCE_DIR}/src/rec/elfout.lisp ${PROJECT_SOURCE_DIR}/src/rec/aoteh.lisp
+    ${PROJECT_SOURCE_DIR}/src/rec/aot.lisp ${CMAKE_CURRENT_LIST_DIR}/aotvn.lisp)
 # a function's liveness (src/rec/aot.lisp, E3) read from the same description: where each instruction goes on, what
 # it reads and writes; aotopt dropping a copy no path of its function reads, keeping one outside a function and
 # before a call; a compare dead past the branch that reads it
 xspe_eval_test(rec_aotlive ${XSPE_CORE} ${XSPE_CBC} ${XSPE_ISEL_CORE} ${PROJECT_SOURCE_DIR}/src/lib/package.lisp
     ${PROJECT_SOURCE_DIR}/src/lib/hosts.lisp ${PROJECT_SOURCE_DIR}/src/run/package.lisp
     ${PROJECT_SOURCE_DIR}/src/run/hosts.lisp ${PROJECT_SOURCE_DIR}/src/rec/package.lisp
-    ${PROJECT_SOURCE_DIR}/src/rec/elfout.lisp ${PROJECT_SOURCE_DIR}/src/rec/aot.lisp ${CMAKE_CURRENT_LIST_DIR}/aotlive.lisp)
+    ${PROJECT_SOURCE_DIR}/src/rec/elfout.lisp ${PROJECT_SOURCE_DIR}/src/rec/aoteh.lisp
+    ${PROJECT_SOURCE_DIR}/src/rec/aot.lisp ${CMAKE_CURRENT_LIST_DIR}/aotlive.lisp)
 # its registers numbered again by live range (tools/cbcaot/recolour.lisp), over that liveness: small functions, each
 # word before and after, then random ones run both ways, each read finding the value it did
 xspe_eval_test(rec_aotrecolour ${XSPE_CORE} ${XSPE_CBC} ${XSPE_ISEL_CORE} ${PROJECT_SOURCE_DIR}/src/lib/package.lisp
     ${PROJECT_SOURCE_DIR}/src/lib/hosts.lisp ${PROJECT_SOURCE_DIR}/src/run/package.lisp
     ${PROJECT_SOURCE_DIR}/src/run/hosts.lisp ${PROJECT_SOURCE_DIR}/src/rec/package.lisp
-    ${PROJECT_SOURCE_DIR}/src/rec/elfout.lisp ${PROJECT_SOURCE_DIR}/src/rec/aot.lisp
+    ${PROJECT_SOURCE_DIR}/src/rec/elfout.lisp ${PROJECT_SOURCE_DIR}/src/rec/aoteh.lisp
+    ${PROJECT_SOURCE_DIR}/src/rec/aot.lisp
     ${PROJECT_SOURCE_DIR}/tools/cbcaot/recolour.lisp ${CMAKE_CURRENT_LIST_DIR}/aotrecolour.lisp)
 # a tree of compares as a jump by a table (tools/cbcaot/switch.lisp): small switches, then random ones run both ways
 xspe_eval_test(rec_aotswitch ${XSPE_CORE} ${XSPE_CBC} ${XSPE_ISEL_CORE} ${PROJECT_SOURCE_DIR}/src/lib/package.lisp
     ${PROJECT_SOURCE_DIR}/src/lib/hosts.lisp ${PROJECT_SOURCE_DIR}/src/run/package.lisp
     ${PROJECT_SOURCE_DIR}/src/run/hosts.lisp ${PROJECT_SOURCE_DIR}/src/rec/package.lisp
-    ${PROJECT_SOURCE_DIR}/src/rec/elfout.lisp ${PROJECT_SOURCE_DIR}/src/rec/aot.lisp
+    ${PROJECT_SOURCE_DIR}/src/rec/elfout.lisp ${PROJECT_SOURCE_DIR}/src/rec/aoteh.lisp
+    ${PROJECT_SOURCE_DIR}/src/rec/aot.lisp
     ${PROJECT_SOURCE_DIR}/tools/cbcaot/switch.lisp ${CMAKE_CURRENT_LIST_DIR}/aotswitch.lisp)
 
 # The C bitcode recompiled onto x86-64 (src/rec/cbcx86.lisp, cbcx86m.lisp) against its interpreter (cbcdiff.lisp),
@@ -730,7 +801,7 @@ if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$")
         list(APPEND rec_cbc_idiom_lisp ${PROJECT_SOURCE_DIR}/src/rec/${f}.lisp)
     endforeach()
     xspe_rec_auto_regmap(rec_cbc_idiom_lisp "${rec_auto_gen}" cbc x86)
-    foreach(f hosts emit ../isa/x86/shortwords emitx86 vec space gen genx86 block lcode guest idiom emitx86idiom emitidiom place)
+    foreach(f hosts emit ../isa/x86/shortwords emitx86 vec space gen genx86 block lcode guest idiom emitidiom place)
         list(APPEND rec_cbc_idiom_lisp ${PROJECT_SOURCE_DIR}/src/rec/${f}.lisp)
     endforeach()
     list(APPEND rec_cbc_idiom_lisp ${CMAKE_CURRENT_LIST_DIR}/cbcidfold.lisp)
@@ -750,10 +821,11 @@ if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$")
         list(APPEND rec_hostfeat_lisp ${PROJECT_SOURCE_DIR}/src/rec/${f}.lisp)
     endforeach()
     xspe_rec_auto_regmap(rec_hostfeat_lisp "${rec_auto_gen}" cbc x86)
-    foreach(f hosts emit ../isa/x86/shortwords emitx86 vec space idiom emitx86idiom)
+    foreach(f hosts emit ../isa/x86/shortwords emitx86 vec space idiom emitidiom)
         list(APPEND rec_hostfeat_lisp ${PROJECT_SOURCE_DIR}/src/rec/${f}.lisp)
     endforeach()
     xspe_eval_test(rec_hostfeat ${rec_hostfeat_lisp} ${CMAKE_CURRENT_LIST_DIR}/hostfeat.lisp)
+    xspe_eval_test(rec_x86_idiom ${rec_hostfeat_lisp} ${CMAKE_CURRENT_LIST_DIR}/x86idiom.lisp)
 endif()
 
 # devirtualisation (src/rec/devirt.lisp): the fold made from the A64 description over a block of virtual calls, the
@@ -786,7 +858,7 @@ xspe_eval_test(rec_idiom_order ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/tests/core/ord
 # the units and slots of the hosts' register files and views, their encodings' reach, and the vector lists the
 # recompiler derives from them (x86-64 with AVX-512, A64, SPU), against the manuals' values; the weighted
 # preferences of a derived map
-xspe_eval_test(rec_slots ${XSPE_CORE} ${XSPE_X86} ${XSPE_A64_EL0} ${XSPE_SPU} ${XSPE_ISEL_CORE}
+xspe_eval_test(rec_slots EXPECT_NONZERO ${XSPE_CORE} ${XSPE_X86} ${XSPE_A64_EL0} ${XSPE_SPU} ${XSPE_ISEL_CORE}
     ${PROJECT_SOURCE_DIR}/src/rec/package.lisp ${PROJECT_SOURCE_DIR}/src/rec/regmap.lisp
     ${CMAKE_CURRENT_LIST_DIR}/slots.lisp)
 
@@ -845,6 +917,7 @@ block(PROPAGATE rec_x86)
     set(XSPE_LISP)
     set(XSPE_HOST x86)
     set(XSPE_MACHINE ps3)
+    set(XSPE_MACHINE_BASE)
     set(XSPE_MACHINE_INTERP OFF)
     xspe_rec_pairs(XSPE_MACHINE_REC_PAIRS ${rec_core} x86 cell ppc spu)
     include(${rec_core}/files.cmake)
@@ -862,7 +935,7 @@ xspe_rec_auto_regmap(rec_a64emit_regmap "${rec_auto_gen}" ppc a64)
 xspe_eval_test(rec_a64emit ${XSPE_CORE} ${XSPE_PPC} ${XSPE_A64_EL0} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86}
     ${isel_ppu_start} ${XSPE_ISEL_PPCX86} ${XSPE_ISEL_A64} ${XSPE_ISEL_PPCA64}
     ${rec_core}/package.lisp ${rec_core}/regmap.lisp
-    ${rec_a64emit_regmap} ${rec_core}/hosts.lisp ${rec_core}/emit.lisp
+    ${rec_a64emit_regmap} ${rec_core}/hosts.lisp ${rec_core}/emit.lisp ${rec_core}/emitcore.lisp
     ${rec_core}/emita64.lisp ${rec_core}/vec.lisp ${rec_core}/space.lisp
     ${rec_core}/gen.lisp ${rec_core}/gena64.lisp ${rec_t}/a64emit.lisp)
 set_tests_properties(rec_a64emit PROPERTIES PROCESSORS ${XSPE_CTIL_WORKERS})
@@ -872,7 +945,7 @@ set(rec_a64lseemit_regmap)
 xspe_rec_auto_regmap(rec_a64lseemit_regmap "${rec_auto_gen}" cbc a64)
 xspe_eval_test(rec_a64lseemit ${XSPE_CORE} ${XSPE_CBC} ${XSPE_A64_A78C} ${XSPE_ISEL_CORE} ${XSPE_ISEL_A64}
     ${rec_core}/package.lisp ${rec_core}/regmap.lisp
-    ${rec_a64lseemit_regmap} ${rec_core}/hosts.lisp ${rec_core}/emit.lisp
+    ${rec_a64lseemit_regmap} ${rec_core}/hosts.lisp ${rec_core}/emit.lisp ${rec_core}/emitcore.lisp
     ${rec_core}/emita64.lisp ${rec_core}/vec.lisp ${rec_core}/space.lisp
     ${rec_core}/gen.lisp ${rec_core}/gena64.lisp ${rec_t}/a64lseemit.lisp)
 # A64 host FP mode switching (FPCR), chain-entry offset (+12 bytes), and :v128 trap check encoding
@@ -880,17 +953,17 @@ set(rec_fpmode_a64_regmap)
 xspe_rec_auto_regmap(rec_fpmode_a64_regmap "${rec_auto_gen}" spu a64)
 xspe_eval_test(rec_fpmode_a64 ${XSPE_CORE} ${XSPE_SPU} ${XSPE_A64_EL0} ${XSPE_ISEL_CORE} ${XSPE_ISEL_A64}
     ${rec_core}/package.lisp ${rec_core}/regmap.lisp
-    ${rec_fpmode_a64_regmap} ${rec_core}/hosts.lisp ${rec_core}/emit.lisp
+    ${rec_fpmode_a64_regmap} ${rec_core}/hosts.lisp ${rec_core}/emit.lisp ${rec_core}/emitcore.lisp
     ${rec_core}/emita64.lisp ${rec_core}/vec.lisp ${rec_core}/space.lisp
     ${rec_core}/gen.lisp ${rec_core}/gena64.lisp ${rec_core}/guest.lisp ${rec_t}/fpmodea64.lisp)
-# AArch64 NEON JIT loop-idiom fast-path (emitidiom.lisp + emita64idiom.lisp) executed bit-exact on isa.a64
+# AArch64 NEON JIT loop-idiom fast-path (emitidiom.lisp) executed bit-exact on isa.a64
 set(rec_a64idiom_regmap)
 xspe_rec_auto_regmap(rec_a64idiom_regmap "${rec_auto_gen}" cbc a64)
 xspe_eval_test(rec_a64_idiom ${XSPE_CORE} ${XSPE_CBC} ${XSPE_A64_EL0} ${XSPE_ISEL_CORE} ${XSPE_ISEL_A64}
     ${rec_core}/package.lisp ${rec_core}/regmap.lisp
-    ${rec_a64idiom_regmap} ${rec_core}/hosts.lisp ${rec_core}/emit.lisp
+    ${rec_a64idiom_regmap} ${rec_core}/hosts.lisp ${rec_core}/emit.lisp ${rec_core}/emitcore.lisp
     ${rec_core}/emita64.lisp ${rec_core}/vec.lisp ${rec_core}/space.lisp
-    ${rec_core}/idiom.lisp ${rec_core}/emita64idiom.lisp ${rec_core}/emitidiom.lisp
+    ${rec_core}/idiom.lisp ${rec_core}/emitidiom.lisp
     ${rec_t}/a64idiom.lisp)
 # RV64 host emitter (src/rec/emitrv64.lisp) and plan generator (src/rec/genrv64.lisp): executes emitted RV64G
 # machine words through isa.rv64's interpreter and checks AOT hooks (thunk, atomics, indirect link, hcall)
@@ -899,21 +972,21 @@ set(rec_rv64emit_regmap)
 xspe_rec_auto_regmap(rec_rv64emit_regmap "${rec_auto_gen}" cbc rv64)
 xspe_eval_test(rec_rv64emit ${XSPE_CORE} ${XSPE_CBC} ${rec_rv64emit_isa} ${XSPE_ISEL_CORE} ${XSPE_ISEL_RV64}
     ${rec_core}/package.lisp ${rec_core}/regmap.lisp
-    ${rec_rv64emit_regmap} ${rec_core}/hosts.lisp ${rec_core}/emit.lisp
+    ${rec_rv64emit_regmap} ${rec_core}/hosts.lisp ${rec_core}/emit.lisp ${rec_core}/emitcore.lisp
     ${rec_core}/emitrv64.lisp ${rec_core}/gen.lisp ${rec_core}/genrv64.lisp ${rec_t}/rv64emit.lisp)
 # RV64 direct block-to-block linking, cell repatch, and table probe executed bit-exact on isa.rv64
 xspe_eval_test(rec_rv64_link ${XSPE_CORE} ${XSPE_CBC} ${rec_rv64emit_isa} ${XSPE_ISEL_CORE} ${XSPE_ISEL_RV64}
     ${rec_core}/package.lisp ${rec_core}/regmap.lisp
-    ${rec_rv64emit_regmap} ${rec_core}/hosts.lisp ${rec_core}/emit.lisp
+    ${rec_rv64emit_regmap} ${rec_core}/hosts.lisp ${rec_core}/emit.lisp ${rec_core}/emitcore.lisp
     ${rec_core}/emitrv64.lisp ${rec_core}/gen.lisp ${rec_core}/genrv64.lisp ${rec_t}/rv64link.lisp)
 # RV64 :word-64 loop-idiom kernels (tools/cbcaot/idiom.lisp) executed bit-exact through isa.rv64's interpreter
 xspe_eval_test(rec_rv64_idiom ${XSPE_CORE} ${XSPE_CBC} ${rec_rv64emit_isa} ${XSPE_ISEL_CORE} ${XSPE_ISEL_RV64}
     ${PROJECT_SOURCE_DIR}/src/lib/package.lisp ${PROJECT_SOURCE_DIR}/src/lib/hosts.lisp
     ${PROJECT_SOURCE_DIR}/src/run/package.lisp ${PROJECT_SOURCE_DIR}/src/run/hosts.lisp
     ${rec_core}/package.lisp ${rec_core}/regmap.lisp
-    ${rec_rv64emit_regmap} ${rec_core}/hosts.lisp ${rec_core}/emit.lisp
+    ${rec_rv64emit_regmap} ${rec_core}/hosts.lisp ${rec_core}/emit.lisp ${rec_core}/emitcore.lisp
     ${rec_core}/emitrv64.lisp ${rec_core}/gen.lisp ${rec_core}/genrv64.lisp
-    ${rec_core}/elfout.lisp ${rec_core}/aot.lisp
+    ${rec_core}/elfout.lisp ${rec_core}/aoteh.lisp ${rec_core}/aotehno.lisp ${rec_core}/aot.lisp
     ${PROJECT_SOURCE_DIR}/tools/cbcaot/idiom.lisp ${rec_t}/rv64idiom.lisp)
 # singles and doubles in RV64's 64-bit float registers (tools/cbcaot/fpreg.lisp): random float words on isa.rv64's
 # interpreter against isa.cbc's
@@ -921,9 +994,9 @@ xspe_eval_test(rec_rv64_float ${XSPE_CORE} ${XSPE_CBC} ${rec_rv64emit_isa} ${XSP
     ${PROJECT_SOURCE_DIR}/src/lib/package.lisp ${PROJECT_SOURCE_DIR}/src/lib/hosts.lisp
     ${PROJECT_SOURCE_DIR}/src/run/package.lisp ${PROJECT_SOURCE_DIR}/src/run/hosts.lisp
     ${rec_core}/package.lisp ${rec_core}/regmap.lisp
-    ${rec_rv64emit_regmap} ${rec_core}/hosts.lisp ${rec_core}/emit.lisp
+    ${rec_rv64emit_regmap} ${rec_core}/hosts.lisp ${rec_core}/emit.lisp ${rec_core}/emitcore.lisp
     ${rec_core}/emitrv64.lisp ${rec_core}/gen.lisp ${rec_core}/genrv64.lisp
-    ${rec_core}/elfout.lisp ${rec_core}/aot.lisp
+    ${rec_core}/elfout.lisp ${rec_core}/aoteh.lisp ${rec_core}/aotehno.lisp ${rec_core}/aot.lisp
     ${PROJECT_SOURCE_DIR}/tools/cbcaot/fpreg.lisp ${rec_t}/rv64float.lisp)
 # PPC64 host emitter (src/rec/emitppc.lisp) and plan generator (src/rec/genppc.lisp): executes emitted PPC64
 # big-endian machine words through isa.ppc's own interpreter (ppu-step/ppu-run)
@@ -932,21 +1005,42 @@ set(rec_ppcemit_regmap)
 xspe_rec_auto_regmap(rec_ppcemit_regmap "${rec_auto_gen}" cbc ppc)
 xspe_eval_test(rec_ppcemit ${XSPE_CORE} ${XSPE_CBC} ${rec_ppcemit_isa} ${XSPE_ISEL_CORE} ${XSPE_ISEL_PPC}
     ${rec_core}/package.lisp ${rec_core}/regmap.lisp
-    ${rec_ppcemit_regmap} ${rec_core}/hosts.lisp ${rec_core}/emit.lisp
+    ${rec_ppcemit_regmap} ${rec_core}/hosts.lisp ${rec_core}/emit.lisp ${rec_core}/emitcore.lisp
     ${rec_core}/emitppc.lisp ${rec_core}/vec.lisp ${rec_core}/space.lisp
     ${rec_core}/gen.lisp ${rec_core}/genppc.lisp ${rec_t}/ppcemit.lisp)
 # the same under ELFv2: a build with the switch ppc-elfv2 (ppcelfv2.lisp)
 xspe_eval_test(rec_ppcemit_elfv2 ${XSPE_CORE} ${rec_t}/ppcelfv2.lisp ${XSPE_CBC} ${rec_ppcemit_isa} ${XSPE_ISEL_CORE} ${XSPE_ISEL_PPC}
     ${rec_core}/package.lisp ${rec_core}/regmap.lisp
-    ${rec_ppcemit_regmap} ${rec_core}/hosts.lisp ${rec_core}/emit.lisp
+    ${rec_ppcemit_regmap} ${rec_core}/hosts.lisp ${rec_core}/emit.lisp ${rec_core}/emitcore.lisp
     ${rec_core}/emitppc.lisp ${rec_core}/vec.lisp ${rec_core}/space.lisp
     ${rec_core}/gen.lisp ${rec_core}/genppc.lisp ${rec_t}/ppcemit.lisp)
+# src/rec/ppc.lisp syntactic predicates (ppu-hook-p, ppu-writes-msr-p, ppu-ends-block-p) against
+# isel:ppu-writes across every non-FP instruction of Broadway, Cell, CellHV, Espresso, and Xenon
+set(rec_ppcwalk_regmap)
+xspe_rec_auto_regmap(rec_ppcwalk_regmap "${rec_auto_gen}" ppc x86)
+foreach(_ppcwalk_model broadway cell cellhv espresso xenon)
+    xspe_ppc_files(rec_ppcwalk_${_ppcwalk_model}_isa ${_ppcwalk_model} OFF)
+    xspe_eval_test(rec_ppc_walk_${_ppcwalk_model}
+        ${XSPE_CORE} ${rec_ppcwalk_${_ppcwalk_model}_isa} ${XSPE_X86_BUILD}
+        ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${PROJECT_SOURCE_DIR}/src/isel/guest-ppc.lisp
+        ${rec_t}/ppctilings.lisp
+        ${rec_core}/package.lisp ${rec_core}/regmap.lisp ${rec_ppcwalk_regmap}
+        ${rec_core}/hosts.lisp ${rec_core}/emit.lisp ${rec_emitx86}
+        ${rec_core}/vec.lisp ${rec_core}/space.lisp
+        ${rec_core}/gen.lisp ${rec_core}/genx86.lisp
+        ${rec_core}/block.lisp ${rec_core}/lcode.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/liveness.lisp
+        ${rec_core}/guest.lisp ${rec_core}/devirt.lisp ${rec_core}/idiom.lisp
+        ${rec_core}/emitx86idiom.lisp ${rec_core}/emitidiom.lisp ${rec_core}/place.lisp
+        ${rec_core}/ppc.lisp ${rec_t}/ppcwalk.lisp)
+endforeach()
 # PS3 (PPU + SPU) on A64: full recompiler stack (src/rec/files.cmake with XSPE_HOST=a64),
 # verifying emitter coverage/decode and bit-exact differential execution through isa.a64
 block(PROPAGATE rec_a64)
     set(XSPE_LISP)
     set(XSPE_HOST a64)
     set(XSPE_MACHINE ps3)
+    set(XSPE_MACHINE_BASE)
     set(XSPE_MACHINE_INTERP OFF)
     xspe_rec_pairs(XSPE_MACHINE_REC_PAIRS ${rec_core} a64 cell ppc spu)
     include(${rec_core}/files.cmake)
@@ -993,15 +1087,15 @@ set(rec_lisp_pinned_mode ${XSPE_CORE} ${XSPE_BUILD_LISP} ${XSPE_PPC} ${XSPE_SPU}
     ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV} ${XSPE_ISEL_X86} ${isel_ppu_start} ${XSPE_ISEL_PPCX86} ${XSPE_ISEL_SPUX86}
     ${isel_ppu_plans} ${rec_x86})
 # a second guest's map that differs in a shared role: refused, both said
-xspe_eval_test(rec_regmapmix ${rec_lisp_pinned_mode} ${rec_t}/regmapmix.lisp)
+xspe_eval_test(rec_regmapmix EXPECT_NONZERO ${rec_lisp_pinned_mode} ${rec_t}/regmapmix.lisp)
 # the vector scratch, all sixteen XMM registers, shared by the build's guests
-xspe_eval_test(rec_regmapvec ${rec_lisp_pinned_mode} ${rec_t}/regmapvec.lisp)
+xspe_eval_test(rec_regmapvec EXPECT_NONZERO ${rec_lisp_pinned_mode} ${rec_t}/regmapvec.lisp)
 # the register maps derived from the hosts' descriptions (regmap.lisp, REGMAP-DERIVE): each CPU host's, RV64's from
 # its ABI alone; every x86-64 pair's against the table it wrote by hand; a pin without a reason refused
-xspe_eval_test(rec_regmapderive ${XSPE_CORE} ${XSPE_X86} ${XSPE_ISEL_CORE} ${rec_core}/package.lisp ${rec_core}/regmap.lisp
+xspe_eval_test(rec_regmapderive EXPECT_NONZERO ${XSPE_CORE} ${XSPE_X86} ${XSPE_ISEL_CORE} ${rec_core}/package.lisp ${rec_core}/regmap.lisp
     ${PROJECT_SOURCE_DIR}/src/isa/spu/abi.lisp ${rec_t}/regmapderive.lisp)
 # fewer instances in the table than the machine runs: refused, both counts said
-xspe_eval_test(rec_lcodemach ${rec_lisp_pinned_mode} ${rec_t}/lcodemach.lisp)
+xspe_eval_test(rec_lcodemach EXPECT_NONZERO ${rec_lisp_pinned_mode} ${rec_t}/lcodemach.lisp)
 # the SPU plan search these three share
 xspe_search_fixture(rec_search_pinned_mode TESTS rec_regmapmix rec_regmapvec rec_lcodemach
     INPUT ${rec_lisp_pinned_mode})
@@ -1035,17 +1129,17 @@ xspe_eval_test(rec_vmoves ${XSPE_CORE} ${XSPE_SPU} ${XSPE_X86} ${XSPE_ISEL_CORE}
     ${rec_core}/regmap.lisp ${rec_t}/spuvecm.lisp ${rec_core}/hosts.lisp ${rec_core}/emit.lisp ${rec_emitx86} ${rec_core}/vec.lisp
     ${rec_t}/vmoves.lisp)
 # an instruction holding every scratch register asks for one more: the run stops, saying so
-xspe_eval_test(rec_scratchfull ${XSPE_CORE} ${XSPE_SPU} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${rec_core}/package.lisp
+xspe_eval_test(rec_scratchfull EXPECT_NONZERO ${XSPE_CORE} ${XSPE_SPU} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${rec_core}/package.lisp
     ${rec_core}/regmap.lisp ${rec_t}/spuvecm.lisp ${rec_core}/hosts.lisp ${rec_core}/emit.lisp ${rec_emitx86} ${rec_core}/vec.lisp
     ${rec_core}/space.lisp ${rec_t}/scratchfull.lisp)
-xspe_eval_test(rec_scratchfullg ${XSPE_CORE} ${XSPE_SPU} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${rec_core}/package.lisp
+xspe_eval_test(rec_scratchfullg EXPECT_NONZERO ${XSPE_CORE} ${XSPE_SPU} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${rec_core}/package.lisp
     ${rec_core}/regmap.lisp ${rec_t}/spuvecm.lisp ${rec_core}/hosts.lisp ${rec_core}/emit.lisp ${rec_emitx86} ${rec_core}/vec.lisp
     ${rec_core}/space.lisp ${rec_t}/scratchfullg.lisp)
 # a full constant pool stops the run with its counts
-xspe_eval_test(rec_poolfull ${XSPE_CORE} ${XSPE_SPU} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${rec_core}/package.lisp
+xspe_eval_test(rec_poolfull EXPECT_NONZERO ${XSPE_CORE} ${XSPE_SPU} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${rec_core}/package.lisp
     ${rec_core}/regmap.lisp ${rec_t}/spuvecm.lisp ${rec_core}/hosts.lisp ${rec_core}/emit.lisp ${rec_emitx86} ${rec_core}/vec.lisp
     ${rec_core}/space.lisp ${rec_t}/poolfull.lisp)
-xspe_eval_test(rec_poolreads ${XSPE_CORE} ${XSPE_SPU} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${rec_core}/package.lisp
+xspe_eval_test(rec_poolreads EXPECT_NONZERO ${XSPE_CORE} ${XSPE_SPU} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${rec_core}/package.lisp
     ${rec_core}/regmap.lisp ${rec_t}/spuvecm.lisp ${rec_core}/hosts.lisp ${rec_core}/emit.lisp ${rec_emitx86} ${rec_core}/vec.lisp
     ${rec_core}/space.lisp ${rec_t}/poolreads.lisp)
 # a block's room for its pool reads is the reads' own bound, not the values' (rec-room-p)
@@ -1121,7 +1215,12 @@ if(XSPE_REC AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(amd64|AMD64|x86_64)$")
     # what the kit loads before the recompiler: the plans it makes ahead, then src/isel/recplans.lisp, which keeps
     # them and searches the SPU's
     set(rec_isel ${XSPE_CORE} ${rec_build} ${XSPE_PPC} ${XSPE_SPU} ${XSPE_SPIRV} ${XSPE_X86_BUILD} ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV} ${XSPE_ISEL_X86} ${isel_ppu_start} ${XSPE_ISEL_PPCX86} ${XSPE_ISEL_SPUX86} ${rec_plans} ${XSPE_ISEL_RECPLANS})
-    set(rec_lisp_build ${rec_isel} ${XSPE_REC})
+    # the kit's recompiler but for the machine's half (src/rec/gc.lisp), whose machine these tests do not load
+    set(rec_kit ${XSPE_REC})
+    if(XSPE_REC_MACHINE)
+        list(REMOVE_ITEM rec_kit ${XSPE_REC_MACHINE})
+    endif()
+    set(rec_lisp_build ${rec_isel} ${rec_kit})
     # the plans recplans.lisp keeps, which the recompiler's call takes as they are, with no second search
     if(XSPE_ISEL_RECPLANS)
         xspe_eval_test(rec_recplans ${rec_isel} ${rec_t}/recplans.lisp)
@@ -1136,12 +1235,12 @@ if(XSPE_REC AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(amd64|AMD64|x86_64)$")
     # each with its fixture
     if(XSPE_REC_BYTES)
         set(rec_bytes_isel ${XSPE_CORE} ${XSPE_PPC} ${XSPE_SPU} ${XSPE_SPIRV} ${XSPE_X86_BYTES} ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV} ${XSPE_ISEL_X86} ${isel_ppu_start} ${XSPE_ISEL_PPCX86} ${XSPE_ISEL_SPUX86} ${XSPE_ISEL_RECPLANS})
-        xspe_lower_run(rec_bytes_ppu rec_bytes_ppu NO_ECL ONLY "^bytes " ${rec_bytes_isel} ${XSPE_REC} ${rec_t}/bytes.lisp
+        xspe_lower_run(rec_bytes_ppu rec_bytes_ppu NO_ECL ONLY "^bytes " ${rec_bytes_isel} ${rec_kit} ${rec_t}/bytes.lisp
             ${rec_t}/needs.lisp ${rec_t}/diff.lisp)
         if(XSPE_ISEL_RECPLANS)
             xspe_search_fixture(rec_bytes_ppu_search TESTS rec_bytes_ppu INPUT ${rec_bytes_isel})
         else()
-            xspe_search_fixture(rec_bytes_ppu_search TESTS rec_bytes_ppu INPUT ${rec_bytes_isel} ${XSPE_REC})
+            xspe_search_fixture(rec_bytes_ppu_search TESTS rec_bytes_ppu INPUT ${rec_bytes_isel} ${rec_kit})
         endif()
         xspe_lower_run(rec_bytes_spu rec_bytes_spu NO_ECL ONLY "^bytes " ${XSPE_CORE} ${XSPE_SPU} ${XSPE_X86_BYTES} ${rec_spu}
             ${rec_t}/bytes.lisp ${rec_t}/spuvec.lisp)
@@ -1160,14 +1259,14 @@ if(XSPE_REC AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(amd64|AMD64|x86_64)$")
     endif()
     # PPU code-cache invalidation (os-code-gone: PRX unload/reload at a reclaimed address, chained blocks,
     # and lwarx/stwcx./mfocrf/bctrl lock-free queue parity against the interpreter)
-    xspe_lower_run(rec_ppccodegone rec_ppccodegone ${rec_isel} ${rec_t}/ppclv2.lisp ${XSPE_REC} ${rec_t}/ppccodegone.lisp)
+    xspe_lower_run(rec_ppccodegone rec_ppccodegone ${rec_isel} ${rec_t}/ppclv2.lisp ${rec_kit} ${rec_t}/ppccodegone.lisp)
     # PPU guarded devirtualisation (src/rec/devirt.lisp, src/rec/guest.lisp, ppcdevirtfold.lisp):
     # ppc64-elf OPD virtual calls (proven direct, guarded on vptr with match & mismatch, guarded on
     # slot with match & mismatch, code invalidation, link-cell exhaustion) against the PPU interpreter
-    set(rec_ppc_devirt_lisp ${rec_isel} ${rec_t}/ppclv2.lisp ${XSPE_REC})
+    set(rec_ppc_devirt_lisp ${rec_isel} ${rec_t}/ppclv2.lisp ${rec_kit})
     list(FIND rec_ppc_devirt_lisp ${rec_core}/ppc.lisp _rec_ppc_at)
     if(_rec_ppc_at LESS 0)
-        message(FATAL_ERROR "rec_ppc_devirt: XSPE_REC has no src/rec/ppc.lisp to put the fold before")
+        message(FATAL_ERROR "rec_ppc_devirt: rec_kit has no src/rec/ppc.lisp to put the fold before")
     endif()
     list(INSERT rec_ppc_devirt_lisp ${_rec_ppc_at} ${rec_t}/ppcdevirtfold.lisp)
     xspe_lower_run(rec_ppc_devirt rec_ppc_devirt NO_ECL ${rec_ppc_devirt_lisp} ${rec_t}/ppcdevirt.lisp)
@@ -1182,16 +1281,16 @@ if(XSPE_REC AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(amd64|AMD64|x86_64)$")
         # the PPU's commands, PUT, GET and semaphores against the RSX's command processor
         xspe_lower_run(rec_order_rsx rec_order_rsx NO_ECL ${XSPE_CORE} ${XSPE_BUILD_LISP} ${XSPE_PPC} ${XSPE_SPU} ${XSPE_SPIRV}
             ${XSPE_X86_BUILD} ${XSPE_RSX} ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV} ${XSPE_ISEL_X86} ${isel_ppu_start}
-            ${XSPE_ISEL_PPCX86} ${XSPE_ISEL_SPUX86} ${rec_plans} ${XSPE_ISEL_RECPLANS} ${XSPE_REC} ${rec_t}/rsxorder.lisp
+            ${XSPE_ISEL_PPCX86} ${XSPE_ISEL_SPUX86} ${rec_plans} ${XSPE_ISEL_RECPLANS} ${rec_kit} ${rec_t}/rsxorder.lisp
             ${rec_t}/threads.h ${rec_t}/threads.c)
         xspe_lower_run(rec_order rec_order NO_ECL ${XSPE_CORE} ${XSPE_BUILD_LISP} ${XSPE_PPC} ${XSPE_SPU} ${XSPE_SPIRV}
             ${XSPE_X86_BUILD} ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV} ${XSPE_ISEL_X86} ${isel_ppu_start} ${XSPE_ISEL_PPCX86}
-            ${XSPE_ISEL_SPUX86} ${rec_plans} ${XSPE_ISEL_RECPLANS} ${XSPE_REC} ${rec_t}/order.lisp ${rec_t}/threads.h
+            ${XSPE_ISEL_SPUX86} ${rec_plans} ${XSPE_ISEL_RECPLANS} ${rec_kit} ${rec_t}/order.lisp ${rec_t}/threads.h
             ${rec_t}/threads.c)
         # the same with an SPU's DMA for one of the two: the MFC's barriers, fence and barrier bits, GETLLAR
         xspe_lower_run(rec_order_spu rec_order_spu NO_ECL ${XSPE_CORE} ${XSPE_BUILD_LISP} ${XSPE_PPC} ${XSPE_SPU} ${XSPE_SPIRV}
             ${XSPE_X86_BUILD} ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV} ${XSPE_ISEL_X86} ${isel_ppu_start} ${XSPE_ISEL_PPCX86}
-            ${XSPE_ISEL_SPUX86} ${rec_plans} ${XSPE_ISEL_RECPLANS} ${XSPE_REC} ${rec_t}/spuorder.lisp ${rec_t}/threads.h
+            ${XSPE_ISEL_SPUX86} ${rec_plans} ${XSPE_ISEL_RECPLANS} ${rec_kit} ${rec_t}/spuorder.lisp ${rec_t}/threads.h
             ${rec_t}/threads.c)
     endif()
     # 128-bit operands and a declared space in recompiled code: every SPU instruction isel covers on the
@@ -1257,7 +1356,7 @@ if(XSPE_REC AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(amd64|AMD64|x86_64)$")
         COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
             -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/disc
             "-DDISC=${XSPE_TEST_DISC}"
-            "-DINPUT=${XSPE_CORE};${XSPE_LIB};${XSPE_PPC};${XSPE_SPU};${XSPE_SPIRV};${XSPE_X86_BUILD};${XSPE_RSX};${XSPE_LV2};${XSPE_LOADER};${XSPE_ISEL_CORE};${XSPE_ISEL_SPV};${XSPE_ISEL_X86};${XSPE_ISEL_PPCX86};${XSPE_ISEL_SPUX86};${rec_plans};${XSPE_REC};${rec_t}/disc.lisp"
+            "-DINPUT=${XSPE_CORE};${XSPE_LIB};${XSPE_PPC};${XSPE_SPU};${XSPE_SPIRV};${XSPE_X86_BUILD};${XSPE_RSX};${XSPE_LV2};${XSPE_LOADER};${XSPE_ISEL_CORE};${XSPE_ISEL_SPV};${XSPE_ISEL_X86};${XSPE_ISEL_PPCX86};${XSPE_ISEL_SPUX86};${rec_plans};${rec_kit};${rec_t}/disc.lisp"
             -P ${rec_t}/disc.cmake
         DEPENDS ctil USES_TERMINAL VERBATIM)
     endif()

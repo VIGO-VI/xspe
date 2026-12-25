@@ -27,6 +27,88 @@
        (case code (,codes 1) (otherwise 0)))))
 (define-mtl-host-surface-check)
 
+(defmacro define-mtl-surface-kind ()
+  (flet ((codes (kind)
+           (loop for f in isa.mtl::*mtl-formats*
+                 for code = (and (eq (getf (cdr f) :kind) kind) (isa.mtl::mtl-find-value (car f) nil))
+                 when code collect code)))
+    `(defun present-mtl-surface-kind (code)
+       "the class of the values of MTLPixelFormat CODE: 1 unsigned integers, 2 signed, 0 else"
+       (declare (type u32 code))
+       (case code (,(codes :uint) 1) (,(codes :sint) 2) (otherwise 0)))))
+(define-mtl-surface-kind)
+
+(defmacro define-mtl-integer-channel-bits ()
+  (flet ((widths (name)
+           ;; "RGB10A2Uint": R, G and B of 10 bits, A of 2
+           (let ((packed 0) (i (length "MTLPixelFormat")))
+             (loop while (find (char name i) "RGBA")
+                   do (let ((end i) (bits 0))
+                        (loop while (find (char name end) "RGBA") do (incf end))
+                        (let ((digits end))
+                          (loop while (digit-char-p (char name digits))
+                                do (setq bits (+ (* 10 bits) (digit-char-p (char name digits)))) (incf digits))
+                          (loop for k from i below end
+                                do (setq packed (logior packed (ash bits (* 8 (position (char name k) "RGBA"))))))
+                          (setq i digits))))
+             packed)))
+    `(defun present-mtl-integer-channel-bits (code channel)
+       "the bits of CHANNEL (0 R, 1 G, 2 B, 3 A) of the integer MTLPixelFormat CODE, 0 for a channel or format that is not"
+       (declare (type u32 code) (type (integer 0 3) channel))
+       (ldb (byte 8 (* 8 channel))
+            (the u32 (case code
+                       ,@(loop for f in isa.mtl::*mtl-formats*
+                               for value = (and (member (getf (cdr f) :kind) '(:uint :sint))
+                                                (isa.mtl::mtl-find-value (car f) nil))
+                               when value collect (list value (widths (car f))))
+                       (otherwise 0)))))))
+(define-mtl-integer-channel-bits)
+
+(defun present-clear-register (g channel)
+  "CHANNEL of G's clear colour, as the guest's register holds it"
+  (declare (type gfx g) (type (integer 0 3) channel))
+  (case channel (0 (gfx-ref g clear r)) (1 (gfx-ref g clear g)) (2 (gfx-ref g clear b)) (t (gfx-ref g clear a))))
+
+(defun present-integer-pass-p (g)
+  "1 when a colour target of G holds integers"
+  (declare (type gfx g))
+  (dotimes (i (min 4 (gfx-ref g color-target count)))
+    (unless (= (present-mtl-surface-kind (present-surface-mtl-format (gfx-ref g color-target i format))) 0)
+      (return-from present-integer-pass-p 1)))
+  0)
+
+(defun present-clear-integer (value kind bits)
+  "the integer that the clear register VALUE gives a channel of BITS of a target of integer KIND: the register's bits,
+   or the end of the channel's range they are past (the shader's cast from a float has no value there)"
+  (declare (type single-float value) (type u32 kind) (type (integer 0 32) bits))
+  (let ((raw (f32-bits value)))
+    (declare (type u32 raw))
+    (cond ((= bits 0) 0)
+          ((= kind 1) (min raw (ash #xFFFFFFFF (- bits 32))))
+          (t (let ((top (ash #x7FFFFFFF (- bits 32))))
+               (max (- -1 top) (min top (sext 32 raw))))))))
+
+(defun present-clear-number (g code kind channel)
+  "CHANNEL of G's clear colour as the float that the clear quad's vertices carry to a target of MTLPixelFormat CODE and KIND"
+  (declare (type gfx g) (type u32 code kind) (type (integer 0 3) channel))
+  (let ((value (present-clear-register g channel)))
+    (declare (type single-float value))
+    (if (= kind 0)
+        value
+        (float (present-clear-integer value kind (present-mtl-integer-channel-bits code channel)) 1.0))))
+
+(defun present-clear-inexact-p (g code kind mask)
+  "true when a channel that MASK writes is past 2^24 in its integer target: a float, as which it crosses, may not hold it"
+  (declare (type gfx g) (type u32 code kind) (type u4 mask))
+  (unless (= kind 0)
+    (dotimes (i 4)
+      (when (and (logbitp i mask)
+                 (> (abs (present-clear-integer (present-clear-register g i) kind
+                                                (present-mtl-integer-channel-bits code i)))
+                    #x1000000))
+        (return-from present-clear-inexact-p t))))
+  nil)
+
 (defun present-surface-mtl-format (code)
   "the MTLPixelFormat of surface format CODE (guest format or direct MTLPixelFormat), 0 for none"
   (declare (type u32 code))
@@ -49,7 +131,7 @@
         (pr-vs-len p) 0 (pr-fs-len p) 0 (pr-ds-count p) 0 (pr-ds-next p) 0
         (pr-depth-stencil p) 0 (pr-depth-clip p) 0 (pr-pipe-retired-2-count p) 0
         (pr-retired-released p) 0 (pr-img-retired-count p) 0 (pr-images-released p) 0)
-  (dotimes (i 5)
+  (dotimes (i (present-clear-fs-slots))
     (setf (aref (pr-cfs-lib p) i) 0 (aref (pr-cfs-fn p) i) 0))
   (setf (pr-tex-mask p) 0)
   (dotimes (i 20)
@@ -232,7 +314,7 @@
       (unless (= (pr-fs-fn p) 0) (host-mtlp-release (pr-fs-fn p)))
       (unless (= (pr-vs-lib p) 0) (host-mtlp-release (pr-vs-lib p)))
       (unless (= (pr-fs-lib p) 0) (host-mtlp-release (pr-fs-lib p)))
-      (dotimes (i 5)
+      (dotimes (i (present-clear-fs-slots))
         (unless (= (aref (pr-cfs-fn p) i) 0)
           (host-mtlp-release (aref (pr-cfs-fn p) i))
           (setf (aref (pr-cfs-fn p) i) 0))
@@ -302,7 +384,7 @@
   (present-upload-room p (min (* 32 1024 1024) (floor (pr-upload-chunk p) 4)))
   nil)
 
-(defun present-video-mode (width height aspect-w aspect-h)
+(defun present-mode-apply (width height aspect-w aspect-h)
   (declare (type u32 width height aspect-w aspect-h))
   (let ((p *present*))
     (setf (pr-aspect-w p) aspect-w (pr-aspect-h p) aspect-h)
@@ -439,12 +521,13 @@
       image)))
 
 (defun present-pass-with (p g clear)
-  "Ensure a Metal 4 render pass is open for G's targets (CLEAR=1 uses MTLLoadActionClear) -> 1 or 0"
-  (declare (type present p) (type gfx g) (type u1 clear))
+  "Ensure a Metal 4 render pass is open for G's targets -> 1 or 0; CLEAR is MTL-EMIT-BEGIN-RENDERING's: 1 clears every
+   attachment as the pass opens, 2 the depth attachment alone"
+  (declare (type present p) (type gfx g) (type (unsigned-byte 2) clear))
   (let* ((pg *present-gfx*) (want (pr-want-color p))
          (n (min 4 (gfx-ref g color-target count)))
          (w (gfx-ref g pass width)) (h (gfx-ref g pass height))
-         (depth 0) (any 0) (same (if (= clear 1) 0 1)))
+         (depth 0) (any 0) (same (if (= clear 0) 1 0)))
     (declare (type u32 depth) (type u1 any same))
     (when (or (= w 0) (= h 0))
       (return-from present-pass-with 0))
@@ -714,6 +797,26 @@
         (texcache-clear-dirty i)
         (values y0 band-h)))))
 
+(defun present-clear-typed-fs (p att kind)
+  "The one-output clear MTLFunction of colour attachment ATT and value KIND, built on first use; 0 for none"
+  (declare (type present p) (type u32 att kind))
+  (let* ((k (+ 5 (* 3 att) kind))
+         (fn (aref (pr-cfs-fn p) k)))
+    (declare (type u32 k) (type u64 fn))
+    (unless (= fn 0)
+      (return-from present-clear-typed-fs fn))
+    (let ((lib (present-mtl-build-clear-fs *present-arena* (pr-device p) att kind)))
+      (mtla-reset *present-arena*)
+      (when (= lib 0)
+        (return-from present-clear-typed-fs 0))
+      (let ((f (host-mtlp-library-function lib "fs_main")))
+        (when (= f 0)
+          (host-mtlp-release lib)
+          (return-from present-clear-typed-fs 0))
+        (setf (aref (pr-cfs-lib p) k) lib
+              (aref (pr-cfs-fn p) k) f)
+        f))))
+
 (defun present-clear-draw (p g att mask fs x y w h)
   "Draw a masked clear quad on colour attachment ATT using FS and write mask MASK"
   (declare (type present p) (type gfx g) (type u8 att) (type u4 mask) (type u64 fs) (type u32 x y w h))
@@ -721,7 +824,10 @@
          (pw (float (pr-pass-width p) 1.0)) (ph (float (pr-pass-height p) 1.0))
          (x0 (- (/ (* 2.0 (float x 1.0)) pw) 1.0)) (x1 (- (/ (* 2.0 (float (+ x w) 1.0)) pw) 1.0))
          (y0 (- 1.0 (/ (* 2.0 (float y 1.0)) ph))) (y1 (- 1.0 (/ (* 2.0 (float (+ y h) 1.0)) ph)))
-         (r (gfx-ref g clear r)) (gr (gfx-ref g clear g)) (b (gfx-ref g clear b)) (al (gfx-ref g clear a))
+         (code (present-surface-mtl-format (gfx-ref g color-target att format)))
+         (kind (present-mtl-surface-kind code))
+         (r (present-clear-number g code kind 0)) (gr (present-clear-number g code kind 1))
+         (b (present-clear-number g code kind 2)) (al (present-clear-number g code kind 3))
          (vfmt (mtl-value MTLVertexFormatFloat4)))
     (present-copy-gfx cg g)
     (dotimes (i 8)
@@ -758,7 +864,8 @@
     (let ((pipeline (present-pipeline p cg))
           (ds (present-depth-stencil p cg))
           (at (present-align p)))
-      (when (or (= pipeline 0) (= ds 0) (> (+ at (* 6 32)) (pr-upload-size p)))
+      ;; shortcut: the value crosses as a float; a 32-bit channel past 2^24 is skipped until a game needs it
+      (when (or (= pipeline 0) (= ds 0) (> (+ at (* 6 32)) (pr-upload-size p)) (present-clear-inexact-p g code kind mask))
         (setf (pr-skipped p) (+ (pr-skipped p) 1))
         (return-from present-clear-draw nil))
       (present-clear-vertex at x0 y0 r gr b al) (present-clear-vertex (+ at 32) x1 y0 r gr b al)
@@ -793,7 +900,10 @@
     (setf (pr-skipped p) (+ (pr-skipped p) 1))
     (return-from present-clear-masked nil))
   (let* ((n (max 1 (min 4 (gfx-ref *present-gfx* color-target count))))
-         (fs (present-clear-fs p n)))
+         (fs (if (= (present-integer-pass-p g) 0)
+                 (present-clear-fs p n)
+                 (present-clear-typed-fs p att (present-mtl-surface-kind
+                                                (present-surface-mtl-format (gfx-ref g color-target att format)))))))
     (when (= fs 0)
       (setf (pr-skipped p) (+ (pr-skipped p) 1))
       (return-from present-clear-masked nil))
@@ -801,7 +911,8 @@
   nil)
 
 (defun present-clear (p g)
-  "Clear event of abstract state G using MTLLoadActionClear when opening a full pass, else a clear quad"
+  "Clear event of abstract state G using MTLLoadActionClear when opening a full pass, else a clear quad. A load action's
+   colour is one float colour for all targets: integer ones are drawn, in a pass whose depth the load action clears"
   (declare (type present p) (type gfx g))
   (present-frame p)
   (let ((aspects (gfx-ref g clear aspects))
@@ -817,11 +928,13 @@
                (= (gfx-ref g clear write-mask) #xF)
                (= (gfx-ref g clear stencil-mask) #xFF)
                (or (= (gfx-ref g depth-attachment address) 0) (logbitp 1 aspects)))
-      (when (= (present-pass-with p g 1) 0)
-        (setf (pr-skipped p) (+ (pr-skipped p) 1))
-        (return-from present-clear nil))
-      (setf (pr-clears p) (+ (pr-clears p) 1))
-      (return-from present-clear nil))
+      (let ((integers (present-integer-pass-p g)))
+        (when (= (present-pass-with p g (if (= integers 0) 1 2)) 0)
+          (setf (pr-skipped p) (+ (pr-skipped p) 1))
+          (return-from present-clear nil))
+        (when (= integers 0)
+          (setf (pr-clears p) (+ (pr-clears p) 1))
+          (return-from present-clear nil))))
     (when (= (present-pass p g) 0)
       (setf (pr-skipped p) (+ (pr-skipped p) 1))
       (return-from present-clear nil))
@@ -989,9 +1102,9 @@
     (present-dispatch-address p pipeline table addr tex0 tex1 buffer-slot gx gy gz))
   nil)
 
-(defun present-compute-dispatch (p pipeline table data-at gx gy gz tx ty tz)
+(defun present-compute-dispatch (p pipeline table data-at gx gy gz tx ty tz &optional (win-written 0))
   "Dispatch Metal 4 compute PIPELINE over (GX, GY, GZ) threadgroups of size (TX, TY, TZ) with DATA-AT at slot 0 -> 1/0."
-  (declare (type present p) (type u64 pipeline table) (type u32 data-at gx gy gz tx ty tz))
+  (declare (type present p) (type u64 pipeline table) (type u32 data-at gx gy gz tx ty tz win-written))
   (when (or (= (pr-open p) 0) (= pipeline 0) (= gx 0) (= gy 0) (= gz 0) (= tx 0) (= ty 0) (= tz 0))
     (return-from present-compute-dispatch 0))
   (present-frame p)
@@ -1004,6 +1117,7 @@
     (maybe-prof-dispatch)
     (host-mtlp-compute-end)
     (host-mtlp-pass-barrier)
+    (gfx-win-wb-note-dispatch (if (/= win-written 0) 1 0))
     1))
 
 ;;; ---- CPU-drawn pictures --------------------------------------------------------------------------

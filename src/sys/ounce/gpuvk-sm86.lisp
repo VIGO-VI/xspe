@@ -13,7 +13,11 @@
   `(define-sm86-translator sm86spv
      :hosts ,(if (not (eq (build-value :mode :hle) :hle))
                  '(:spv-float-flush :spv-float)
-                 '(:spv-float-flush-any :spv-float-any))))
+                 '(:spv-float-flush-any :spv-float-any))
+     ;; only the float controls that the build's device has, as the SM53 translator does
+     :device-modes ,(append (and (isa.vk:vk-limit isa.vk::shader-signed-zero-inf-nan-preserve-float32) '(:nan-preserve))
+                            (and (isa.vk:vk-limit isa.vk::shader-denorm-preserve-float32) '(:denorm-preserve))
+                            (and (isa.vk:vk-limit isa.vk::shader-denorm-flush-to-zero-float32) '(:denorm-flush)))))
 (sm86-define-spv)
 
 (defpackage :sm86vk
@@ -25,7 +29,7 @@
 
 (declaim (type isel:sm86spv-xl *sm86vk-xl*)
          (type (simple-array (unsigned-byte 32) (32)) *sm86vk-sph-a* *sm86vk-sph-b*))
-(defvar *sm86vk-xl* (isel:make-sm86spv-xl))
+(defvar *sm86vk-xl* (isel:make-sm86spv-xl :ms-images 0)) ; src/present makes every texture's image with one sample
 (defvar *sm86vk-sph-a* (make-array 32 :element-type '(unsigned-byte 32) :initial-element 0))
 (defvar *sm86vk-sph-b* (make-array 32 :element-type '(unsigned-byte 32) :initial-element 0))
 

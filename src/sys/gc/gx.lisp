@@ -82,21 +82,37 @@
 (defun wgp-mask ()
   (if (= +gc-wii+ 1) #x1FFFFFE0 #x03FFFFE0))
 
-(defun wgp-advance ()
-  "advance *PI-FIFO-WPTR* by 32 bytes, wrapping PI_FIFO_END -> PI_FIFO_BASE with bit 29 wrap flag"
+(defun wgp-wrap-bit ()
+  "PI_FIFO_WPTR wrap flag: bit 26 on GameCube (Flipper), bit 29 on Wii (Hollywood) ([LIBOGC] gx.c)"
+  (if (= +gc-wii+ 1) #x20000000 #x04000000))
+
+(defun wgp-configured-p ()
+  "true once PI_FIFO_BASE, PI_FIFO_END, or PI_FIFO_WPTR has been set"
+  (or (/= *pi-fifo-base* 0)
+      (/= *pi-fifo-end* 0)
+      (/= (logand *pi-fifo-wptr* (wgp-mask)) 0)))
+
+(defun wgp-advance (sync-read)
+  "advance *PI-FIFO-WPTR* by 32 bytes, wrapping PI_FIFO_END -> PI_FIFO_BASE with the hardware wrap flag;
+   in linked mode, SYNC-READ 1 keeps CP_FIFO_RPTR caught up (direct fast path), 0 increments CP_FIFO_RW_DIST"
+  (declare (type u8 sync-read))
   (let* ((mask (wgp-mask))
+         (wbit (wgp-wrap-bit))
          (addr (logand *pi-fifo-wptr* mask))
-         (next (+ addr 32)))
-    (declare (type u32 mask addr next))
-    (if (> next *pi-fifo-end*)
-        (setq *pi-fifo-wptr* (logior *pi-fifo-base* #x20000000))
-        (setq *pi-fifo-wptr* (logior next (logand *pi-fifo-wptr* #x20000000))))
+         (ring-p (and (>= *pi-fifo-end* *pi-fifo-base*)
+                      (or (/= *pi-fifo-end* 0) (/= *pi-fifo-base* 0))))
+         (next (logand (+ addr 32) mask)))
+    (declare (type u32 mask wbit addr next))
+    (if (and ring-p (= addr *pi-fifo-end*))
+        (setq *pi-fifo-wptr* (logior *pi-fifo-base* wbit))
+        (setq *pi-fifo-wptr* (logior next (logand *pi-fifo-wptr* wbit))))
     (when (logbitp 4 (aref *cp-regs* 1))
       (let ((wp (logand *pi-fifo-wptr* mask)))
         (declare (type u32 wp))
         (cp-set-reg32 26 wp)
-        (cp-set-reg32 28 wp)
-        (cp-set-reg32 24 0))))
+        (if (/= sync-read 0)
+            (progn (cp-set-reg32 28 wp) (cp-set-reg32 24 0))
+            (cp-set-reg32 24 (wrap 32 (+ (cp-reg32 24) 32)))))))
   nil)
 
 (defun cp-fifo-drain ()
@@ -106,15 +122,16 @@
   (let ((cr (aref *cp-regs* 1)))
     (declare (type u16 cr))
     (when (logbitp 0 cr)
-      (let* ((amask (logior (wgp-mask) #x1F))
-             (base (logand (cp-reg32 16) amask))
-             (end (logand (cp-reg32 18) amask))
+      (let* ((mask (wgp-mask))
+             (amask (logior mask #x1F))
+             (base (logand (cp-reg32 16) mask))
+             (end (logand (cp-reg32 18) mask))
              (dist (cp-reg32 24))
              (wptr (logand (cp-reg32 26) amask))
              (rptr (logand (cp-reg32 28) amask))
-             (bp (logand (cp-reg32 30) amask))
+             (bp (logand (cp-reg32 30) mask))
              (bp-en (logbitp 1 cr)))
-        (declare (type u32 amask base end dist wptr rptr bp))
+        (declare (type u32 mask amask base end dist wptr rptr bp))
         (when (>= end base)
           (let* ((limit (+ end 32))
                  (ring (- limit base)))
@@ -182,24 +199,31 @@
   (cp-fifo-drain))
 
 (defun cp-drain-unlinked ()
-  (let* ((amask (logior (wgp-mask) #x1F))
+  (let* ((mask (wgp-mask))
+         (amask (logior mask #x1F))
+         (base (logand (cp-reg32 16) mask))
+         (end (logand (cp-reg32 18) mask))
          (wptr (logand (cp-reg32 26) amask))
          (rptr (logand (cp-reg32 28) amask)))
-    (declare (type u32 amask wptr rptr))
+    (declare (type u32 mask amask base end wptr rptr))
     (when (and (not (logbitp 4 (aref *cp-regs* 1)))
-               (>= wptr rptr))
+               (or (>= wptr rptr)
+                   (= (ash base -16) (ash end -16))))
       (cp-fifo-drain))))
 
 ;; (no offset wraps: an offset with no register is counted). Below 80h a halfword that has no register here is kept
 ;; as written.
-(defdevice cp :size #x100000000 :aligned t :width 16
+(defdevice cp :size #x100000000 :aligned t :width 16 :order :be :lanes t
   :rest (if (< off #x80) (aref *cp-regs* (ash off -1)) (progn (io-unknown +dev-cp+ off 16 0 0) 0))
-  :rest-write ((if (< off #x80) (setf (aref *cp-regs* (ash off -1)) v) (io-unknown +dev-cp+ off 16 1 v))))
+  :rest-write ((if (< off #x80)
+                   (setf (aref *cp-regs* (ash off -1))
+                         (logior (logand (aref *cp-regs* (ash off -1)) (lognot mask)) (logand v mask)))
+                   (io-unknown +dev-cp+ off 16 1 v))))
 (defdevreg cp sr #x00 :place (aref *cp-regs* 0) :access :ro :read (logior (aref *cp-regs* 0) #xC))
 (defdevreg cp cr #x02 :place (aref *cp-regs* 1) :access :ro :write ((cp-write-cr v)))
 ;; CP_CLEAR: bit 0 clears FIFO overflow, bit 1 clears FIFO underflow in CP_SR
 (defdevreg cp clear #x04 :place (aref *cp-regs* 2) :access :ro
-  :write ((setf (aref *cp-regs* 0) (logandc2 (aref *cp-regs* 0) (logand v 3)))
+  :write ((setf (aref *cp-regs* 0) (logandc2 (aref *cp-regs* 0) (logand written 3)))
           (cp-lines)))
 ;; the FIFO's pointers, low and high halves: base 20h, end 24h, watermarks 28h and 2Ch, distance 30h, write 34h, read
 ;; 38h, breakpoint 3Ch. A write of the high half of the distance, write pointer or breakpoint drains; a write
@@ -208,38 +232,44 @@
 (defdevreg cp distance-hi #x32 :place (aref *cp-regs* 25) :write ((cp-fifo-drain)))
 (defdevreg cp wptr-lo     #x34 :place (aref *cp-regs* 26) :write ((cp-drain-unlinked)))
 (defdevreg cp wptr-hi     #x36 :place (aref *cp-regs* 27) :write ((cp-fifo-drain)))
+(defdevreg cp rptr-lo     #x38 :place (aref *cp-regs* 28))
+(defdevreg cp rptr-hi     #x3A :place (aref *cp-regs* 29) :write ((cp-fifo-drain)))
 (defdevreg cp bp-lo       #x3C :place (aref *cp-regs* 30) :write ((cp-drain-unlinked)))
 (defdevreg cp bp-hi       #x3E :place (aref *cp-regs* 31) :write ((cp-fifo-drain)))
-(define-device-access cp :read cp-read16 :write cp-write16)
+(define-device-access cp :read cp-read16 :write cp-write-masked :parts (cp-part-read cp-part-write))
+(defun cp-write16 (off v) (declare (type u32 off) (type u16 v)) (cp-write-masked off v #xFFFF))
 
-(defdevice pe :size #x100000000 :aligned t :width 16
+(defdevice pe :size #x100000000 :aligned t :width 16 :order :be :lanes t
   :rest (if (< off #x80) (aref *pe-regs* (ash off -1)) (progn (io-unknown +dev-pe+ off 16 0 0) 0))
-  :rest-write ((if (< off #x80) (setf (aref *pe-regs* (ash off -1)) v) (io-unknown +dev-pe+ off 16 1 v))))
+  :rest-write ((if (< off #x80)
+                   (setf (aref *pe-regs* (ash off -1))
+                         (logior (logand (aref *pe-regs* (ash off -1)) (lognot mask)) (logand v mask)))
+                   (io-unknown +dev-pe+ off 16 1 v))))
 ;; the enables as written; a status written 1 is cleared
 (defdevreg pe interrupt #x0A :place (aref *pe-regs* 5)
   :fields ((token-enable 0) (finish-enable 1) (token 2 1 :w1c) (finish 3 1 :w1c))
   :write ((pe-lines)))
-(define-device-access pe :read pe-read16 :write pe-write16)
+(define-device-access pe :read pe-read16 :write pe-write-masked :parts (pe-part-read pe-part-write))
+(defun pe-write16 (off v) (declare (type u32 off) (type u16 v)) (pe-write-masked off v #xFFFF))
 
 (defun gx-fifo-write (bytes v)
   "BYTES (1, 2, 4 or 8) bytes V written to the write-gather pipe"
   (declare (type (unsigned-byte 4) bytes) (type u64 v))
-  (let* ((addr (logand *pi-fifo-wptr* (wgp-mask)))
-         (linked (or (logbitp 4 (aref *cp-regs* 1))
-                     (<= *pi-fifo-end* *pi-fifo-base*)
-                     (< addr *pi-fifo-base*)
-                     (> addr *pi-fifo-end*))))
-    (declare (type u32 addr))
-    (if linked
+  (let* ((cr (aref *cp-regs* 1))
+         (configured (wgp-configured-p))
+         (direct (or (not configured)
+                     (and (logbitp 4 cr) (logbitp 0 cr) (not (logbitp 1 cr))))))
+    (declare (type u16 cr))
+    (if direct
         (progn
           (isa.gx:gx-fifo-push *gx* bytes v)
           (gx-signals)
-          (when (> *pi-fifo-end* *pi-fifo-base*)
+          (when configured
             (dotimes (i bytes)
               (setq *wgp-count* (+ *wgp-count* 1))
               (when (= *wgp-count* 32)
                 (setq *wgp-count* 0)
-                (wgp-advance)))))
+                (wgp-advance 1)))))
         (dotimes (i bytes)
           (setf (aref *wgp-buf* *wgp-count*) (ldb (byte 8 (* 8 (- bytes 1 i))) v)
                 *wgp-count* (+ *wgp-count* 1))
@@ -249,7 +279,9 @@
               (dotimes (j 32)
                 (gc-write8 (+ wa j) (aref *wgp-buf* j))))
             (setq *wgp-count* 0)
-            (wgp-advance)))))
+            (wgp-advance 0)
+            (when (and (logbitp 4 cr) (logbitp 0 cr))
+              (cp-fifo-drain))))))
   nil)
 
 (defmacro efb-p (pa) `(= (logand ,pa #xFC000000) #x08000000))

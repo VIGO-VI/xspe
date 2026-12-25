@@ -5,6 +5,21 @@ set(window_rt ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/window)
 # its transitions: one script evaluated on the reference bodies and lowered onto window.c's none back end, one golden
 xspe_eval_test(window_state ${XSPE_CORE} ${XSPE_LIB} ${window_t}/state.lisp ${window_t}/run.lisp)
 xspe_lower_test(window_state ${XSPE_CORE} ${XSPE_LIB} ${window_t}/state.lisp)
+# mode-following window sizing (enlarge small modes in aspect, preserve user drag on same shape, respect overrides)
+xspe_eval_test(window_mode ${XSPE_CORE} ${XSPE_LIB} ${window_t}/winmode.lisp ${window_t}/run.lisp)
+xspe_lower_test(window_mode ${XSPE_CORE} ${XSPE_LIB} ${window_t}/winmode.lisp)
+# The Cocoa ABI without a display. On macOS also compile and link the AppKit implementation.
+if(CMAKE_C_COMPILER_ID MATCHES "Clang" AND NOT CMAKE_CROSSCOMPILING AND UNIX)
+    add_executable(window_cocoa ${window_t}/cocoa.c ${window_rt}/window.c)
+    target_include_directories(window_cocoa PRIVATE ${window_rt} ${window_rt}/../common)
+    target_compile_definitions(window_cocoa PRIVATE CTIL_WINDOW_COCOA CTIL_WIN_N=2 CTIL_WINDOW_NO_VULKAN)
+    target_compile_options(window_cocoa PRIVATE -Wall -Wextra -Werror)
+    if(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
+        include(${PROJECT_SOURCE_DIR}/cmake/window.cmake)
+        xspe_window_cocoa(window_cocoa ${window_rt})
+    endif()
+    add_test(NAME window_cocoa COMMAND window_cocoa)
+endif()
 # the picture in its aspect (winfit.h: android's window back end's buffer and its composer's geometry), on the host
 add_executable(window_winfit ${window_t}/winfit.c)
 target_include_directories(window_winfit PRIVATE ${window_rt})
@@ -84,8 +99,8 @@ if(XSPE_HOST_AVAIL_XSPE_WINDOW_HOST_wayland_raw)
         COMMAND ${CMAKE_COMMAND} ${XSPE_CC_ARG} -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DT=${window_t}
             -DOUT=${CMAKE_CURRENT_BINARY_DIR}/window -DWINS=2 -P ${window_t}/wayland.cmake)
     # the ways as a build fixes them (the solver's constants): the floor's, and dma-buf pictures baked; and
-    # tools/wlprobe's facts of the test's server
-    foreach(ways floor baked probe)
+    # tools/wlprobe's facts of the test's server; and self-hosted wl_seat / wl_keyboard / wl_pointer input
+    foreach(ways floor baked probe seat)
         add_test(NAME window_wayland_raw_${ways}
             COMMAND ${CMAKE_COMMAND} ${XSPE_CC_ARG} -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DT=${window_t}
                 -DOUT=${CMAKE_CURRENT_BINARY_DIR}/window -DWAYS=${ways} -P ${window_t}/wayland.cmake)
@@ -98,7 +113,7 @@ if(XSPE_HOST_AVAIL_XSPE_WINDOW_HOST_wayland_raw)
         add_test(NAME window_wayland_raw_iouring_mux
             COMMAND ${CMAKE_COMMAND} ${XSPE_CC_ARG} -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DT=${window_t}
                 -DOUT=${CMAKE_CURRENT_BINARY_DIR}/window -DHOST=wayland_raw_iouring -DWINS=2 -P ${window_t}/wayland.cmake)
-        foreach(ways floor baked)
+        foreach(ways floor baked seat)
             add_test(NAME window_wayland_raw_iouring_${ways}
                 COMMAND ${CMAKE_COMMAND} ${XSPE_CC_ARG} -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DT=${window_t}
                     -DOUT=${CMAKE_CURRENT_BINARY_DIR}/window -DHOST=wayland_raw_iouring -DWAYS=${ways}
@@ -191,6 +206,24 @@ foreach(h x11_raw x11_raw_iouring)
                 -DOUT=${CMAKE_CURRENT_BINARY_DIR}/window -DHOST=${h} -DVKINC=${XSPE_VULKAN_INCLUDE}
                 -DVKLIB=${XSPE_VULKAN_LIB} -DLVP=${XSPE_LVP_ICD} -P ${window_t}/dmabuf.cmake)
         set_tests_properties(window_${h}_dmabuf PROPERTIES SKIP_REGULAR_EXPRESSION "skipped" RUN_SERIAL TRUE)
+    endif()
+endforeach()
+# linux_kms (winkms.c + kmsat.c): self-hosted atomic KMS + PRIME dma-buf test without a compositor or real card
+if(XSPE_HOST_AVAIL_XSPE_WINDOW_HOST_linux_kms)
+    add_test(NAME window_linux_kms
+        COMMAND ${CMAKE_COMMAND} ${XSPE_CC_ARG} -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DT=${window_t}
+            -DOUT=${CMAKE_CURRENT_BINARY_DIR}/window -DVKINC=${XSPE_VULKAN_INCLUDE} -P ${window_t}/linuxkms.cmake)
+endif()
+# Vulkan without WSI (present.c + vkdmabuf.c) on wayland_raw, wayland_raw_iouring and linux_kms: zero
+# libwayland-client and zero SDL 3 dependencies, self-hosted Wayland socketpair server on lavapipe
+foreach(h wayland_raw wayland_raw_iouring linux_kms)
+    if(XSPE_HOST_AVAIL_XSPE_WINDOW_HOST_${h} AND XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB)
+        add_test(NAME window_${h}_vkdmabuf
+            COMMAND ${CMAKE_COMMAND} ${XSPE_CC_ARG} -DPREFIX=${XSPE_PREFIX} -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute
+                -DGEN=${XSPE_GEN_DIR} -DT=${window_t} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/window -DHOST=${h}
+                -DVKINC=${XSPE_VULKAN_INCLUDE} -DVKLIB=${XSPE_VULKAN_LIB} -DLVP=${XSPE_LVP_ICD}
+                -P ${window_t}/vkpresent.cmake)
+        set_tests_properties(window_${h}_vkdmabuf PROPERTIES SKIP_REGULAR_EXPRESSION "skipped:")
     endif()
 endforeach()
 # x11_raw_iouring refusal under seccomp EPERM (runs on Linux whenever <linux/io_uring.h> is present, even when

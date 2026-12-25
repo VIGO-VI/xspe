@@ -65,6 +65,7 @@ void CTIL_N(host_write_bytes)(uint32_t ea, uint32_t len);
 int32_t CTIL_N(host_arg)(uint32_t i, uint32_t ea, uint32_t max);
 int32_t CTIL_N(host_program)(uint32_t ea, uint32_t max);
 int32_t CTIL_N(host_self_dir)(uint32_t ea, uint32_t max);
+uint64_t CTIL_N(host_stack_reserve)(uint64_t want);
 int32_t CTIL_N(host_user_dir)(uint32_t which, uint32_t ea, uint32_t max);
 uint32_t CTIL_N(host_file_exec_p)(uint32_t path, uint32_t len);
 int32_t CTIL_N(host_exec_run)(uint32_t ea, uint32_t len);
@@ -112,6 +113,7 @@ uint64_t CTIL_N(host_time_usec)(uint32_t clock);
 void CTIL_N(host_process_exit)(int32_t status);
 int32_t CTIL_N(host_file_dirent)(uint32_t path, uint32_t len, uint32_t index, uint32_t name, uint32_t max);
 int64_t CTIL_N(host_file_dirent_size)(uint32_t path, uint32_t len, uint32_t index);
+uint32_t CTIL_N(host_file_drives)(void);
 uint32_t CTIL_N(host_control_wait)(uint64_t frame, uint32_t usec);
 uint32_t CTIL_N(host_control_read)(uint64_t frame);
 uint64_t CTIL_N(host_control_arg)(void);
@@ -147,10 +149,11 @@ uint32_t CTIL_N(host_synth_open)(uint32_t model);
 void CTIL_N(host_synth_write)(uint32_t reg, uint32_t val, uint64_t frame);
 uint32_t CTIL_N(host_synth_pending)(void);
 /* HOST-AUDIO-BEGIN and HOST-AUDIO-STORE (src/lib/audout.lisp): a build whose host keeps the ring (the switch
- * audio-store): the unix resolute's ALSA, PulseAudio and PipeWire hosts (pcmput.h: the frame into the period's
+ * audio-store): the unix resolute's PCM store hosts (pcmput.h: the frame into the period's
  * buffer the host began, inline), the win32 resolute's ASIO host (win32.h, which defines CTIL_AUDIO_STORE and its
  * own). A build whose ring is in guest memory calls neither: the stubs below are never called */
-#if defined(CTIL_AUDIO_ALSA) || defined(CTIL_AUDIO_PULSE) || defined(CTIL_AUDIO_PIPEWIRE)
+#if defined(CTIL_AUDIO_AUDIO4) || defined(CTIL_AUDIO_SNDIO) || \
+    defined(CTIL_AUDIO_ALSA) || defined(CTIL_AUDIO_PULSE) || defined(CTIL_AUDIO_PIPEWIRE)
 #define CTIL_AUDIO_STORE 1
 #include "pcmput.h"
 extern struct pcm_put CTIL_N(pcm_put);
@@ -753,6 +756,8 @@ void CTIL_N(host_fmem_unalias)(uint32_t to, uint32_t size);
  * -> 0, or -1 with nothing changed */
 int32_t CTIL_N(host_mem_guard)(uint32_t ea, uint32_t size, uint8_t on);
 int32_t CTIL_N(host_wmem_guard)(uint64_t ea, uint64_t size, uint8_t on);
+/* host OS virtual-memory page size in bytes (power of two, >= 4096) */
+uint64_t CTIL_N(host_page_size)(void);
 
 CTIL_INLINE uint8_t CTIL_N(host_mem_read8)(uint32_t ea) { return *CTIL_N(mem_at)(ea); }
 CTIL_INLINE void CTIL_N(host_mem_write8)(uint32_t ea, uint8_t v) { *CTIL_N(mem_at)(ea) = v; }
@@ -1023,7 +1028,7 @@ void CTIL_N(host_wmem_reserve)(uint8_t bits);
  * the pages at from until host_wmem_unalias, which gives to pages of its own again, zeroed. Each argument is on
  * a 4 KiB page. On 4 KiB hosts the pages at from become one memory with no file behind it, mapped at both places
  * (at most CTIL_WMEM_ALIASES ranges); on larger host pages a 4 KiB software page table tracks aliased pages directly */
-#define CTIL_WMEM_ALIASES 16
+#define CTIL_WMEM_ALIASES 32
 void CTIL_N(host_wmem_alias)(uint64_t to, uint64_t from, uint64_t size);
 void CTIL_N(host_wmem_unalias)(uint64_t to, uint64_t size);
 /* the size bytes at to become zero (src/core/mem.lisp, HOST-WMEM-ZERO): the whole host pages are pages of their
@@ -1182,6 +1187,59 @@ static inline void CTIL_N(host_wmem_write128)(uint64_t ea, CTIL_N(u128) v)
 	CTIL_N(host_wmem_write64)(ea, v.lo);
 	CTIL_N(host_wmem_write64)(ea + 8, v.hi);
 }
+
+/* guest memory by the host's addresses, for a kernel (src/core/span.lisp): the N bytes at EA where they are one piece, or
+ * 0; then plain accesses, the byte at P the lowest. 0 is no address here, though flat memory's byte 0 may have it */
+CTIL_INLINE uint64_t CTIL_N(host_mem_span)(uint32_t ea, uint32_t n)
+{
+	const uint8_t *p;
+	if (n == 0 || n > CTIL_N(mem_room)(ea))
+		return 0;
+	p = CTIL_N(mem_span)(ea, n);
+	return CTIL_MEM_SPAN_OK(p) ? (uint64_t)(uintptr_t)p : 0;
+}
+CTIL_INLINE uint64_t CTIL_N(host_wmem_span)(uint64_t ea, uint32_t n)
+{
+	const uint8_t *p;
+	if (n == 0)
+		return 0;
+	p = CTIL_N(wmem_span)(ea, n);
+	return CTIL_WMEM_SPAN_OK(p) ? (uint64_t)(uintptr_t)p : 0;
+}
+CTIL_INLINE uint8_t CTIL_N(host_span_read8)(uint64_t p) { return ctil_peek8(p); }
+CTIL_INLINE uint16_t CTIL_N(host_span_read16)(uint64_t p) { return CTIL_WMEM_LE16(ctil_peek16(p)); }
+CTIL_INLINE uint32_t CTIL_N(host_span_read32)(uint64_t p) { return CTIL_WMEM_LE32(ctil_peek32(p)); }
+CTIL_INLINE uint64_t CTIL_N(host_span_read64)(uint64_t p) { return CTIL_WMEM_LE64(ctil_peek64(p)); }
+CTIL_INLINE void CTIL_N(host_span_write8)(uint64_t p, uint8_t v) { ctil_poke8(p, v); }
+CTIL_INLINE void CTIL_N(host_span_write16)(uint64_t p, uint16_t v) { ctil_poke16(p, CTIL_WMEM_LE16(v)); }
+CTIL_INLINE void CTIL_N(host_span_write32)(uint64_t p, uint32_t v) { ctil_poke32(p, CTIL_WMEM_LE32(v)); }
+CTIL_INLINE void CTIL_N(host_span_write64)(uint64_t p, uint64_t v) { ctil_poke64(p, CTIL_WMEM_LE64(v)); }
+/* 16 bytes are a vector to the compiler, where it has them: as two words they come and go in two halves, and a load of 16
+ * bytes waits for both stores of the 16 before it */
+#if defined(__GNUC__) && !defined(__xspe_cc__) && (defined(__x86_64__) || defined(__aarch64__)) && !defined(__AARCH64EB__)
+typedef uint64_t CTIL_N(spanv) __attribute__((vector_size(16)));
+CTIL_INLINE CTIL_N(u128) CTIL_N(host_span_read128)(uint64_t p)
+{
+	CTIL_N(spanv) v;
+	memcpy(&v, (const void *)(uintptr_t)p, 16);
+	return CTIL_N(mk128)(v[1], v[0]);
+}
+CTIL_INLINE void CTIL_N(host_span_write128)(uint64_t p, CTIL_N(u128) v)
+{
+	const CTIL_N(spanv) w = { v.lo, v.hi };
+	memcpy((void *)(uintptr_t)p, &w, 16);
+}
+#else
+CTIL_INLINE CTIL_N(u128) CTIL_N(host_span_read128)(uint64_t p)
+{
+	return CTIL_N(mk128)(CTIL_N(host_span_read64)(p + 8), CTIL_N(host_span_read64)(p));
+}
+CTIL_INLINE void CTIL_N(host_span_write128)(uint64_t p, CTIL_N(u128) v)
+{
+	CTIL_N(host_span_write64)(p, v.lo);
+	CTIL_N(host_span_write64)(p + 8, v.hi);
+}
+#endif
 
 /* Horizon's shared fonts (src/os/horizon/service/pl.lisp): the stand-in of each type that a build with
  * CTIL_PL_FONTS compiles in, from the file tools/plfont writes (cmake/plfont.cmake), and no font in another build

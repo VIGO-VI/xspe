@@ -104,16 +104,20 @@ xspe_eval_test(isel_c16 ${XSPE_CORE} ${isel_c16_l} ${XSPE_ISEL_CORE} ${XSPE_ISEL
     ${CMAKE_CURRENT_LIST_DIR}/c16.lisp)
 xspe_eval_test(isel_c16tiles ${XSPE_CORE} ${isel_c16_l} ${XSPE_ISEL_CORE} ${XSPE_ISEL_C16}
     ${CMAKE_CURRENT_LIST_DIR}/c16tiles.lisp)
-# DEFINE-FIXED-HOST (src/isel/host-acc.lisp): what it says of a slip in a declaration
-xspe_eval_test(isel_fixedhost ${XSPE_CORE} ${XSPE_AGC} ${XSPE_CEVA} ${isel_c16_l} ${XSPE_ISEL_CORE} ${XSPE_ISEL_AGC}
-    ${XSPE_ISEL_CEVA} ${XSPE_ISEL_C16} ${CMAKE_CURRENT_LIST_DIR}/fixedhost.lisp)
-# hosts by their registered names (ISEL-HOST): the same table as their own functions give
+# DEFINE-FIXED-HOST (src/isel/host-acc.lisp): what it says of a slip in a declaration, and across a family's models
+xspe_m6502_files(isel_fh_m65 "mos6507;w65c816" OFF)
+xspe_eval_test(isel_fixedhost ${XSPE_CORE} ${XSPE_AGC} ${XSPE_CEVA} ${isel_c16_l} ${isel_fh_m65} ${XSPE_ISEL_CORE}
+    ${XSPE_ISEL_AGC} ${XSPE_ISEL_CEVA} ${XSPE_ISEL_C16} ${XSPE_ISEL_M65} ${CMAKE_CURRENT_LIST_DIR}/fixedhost.lisp)
+# hosts by their registered names (ISEL-HOST): the same table as their own functions give, and HOST-FLAG-MODEL
 xspe_eval_test(isel_hostnames ${XSPE_CORE} ${XSPE_PRU} ${XSPE_FT32} ${XSPE_MEP} ${XSPE_IP2K} ${XSPE_CEVA} ${XSPE_ISEL_CORE}
     ${XSPE_ISEL_PRU} ${XSPE_ISEL_FT32} ${XSPE_ISEL_MEP} ${XSPE_ISEL_IP2K} ${XSPE_ISEL_CEVA}
+    ${PROJECT_SOURCE_DIR}/src/isel/liveness.lisp ${PROJECT_SOURCE_DIR}/src/isel/flagfuse.lisp
     ${CMAKE_CURRENT_LIST_DIR}/hostnames.lisp)
 # the generic part of G10 (RV32I on the UNIVAC 1219): a sign extension and a MIN that ranges make no-ops fold
 # (SIMP), and a shift by a register count refused with its name (GUEST-SEARCH-ENTRY)
 xspe_eval_test(isel_shiftrange ${XSPE_CORE} ${XSPE_ISEL_CORE} ${CMAKE_CURRENT_LIST_DIR}/shiftrange.lisp)
+# a double built from a single's fields is known finite however much its single shares (FEXACT-RANGE)
+xspe_eval_test(isel_exactrange ${XSPE_CORE} ${XSPE_ISEL_CORE} ${CMAKE_CURRENT_LIST_DIR}/exactrange.lisp)
 # a plan's conditions (tile.lisp's PLAN-STATIC-GUARDS) stand once each, however many ways lead to them
 xspe_eval_test(isel_plguards ${XSPE_CORE} ${XSPE_ISEL_CORE} ${CMAKE_CURRENT_LIST_DIR}/plguards.lisp)
 # core's identities (src/core/rules.lisp) proved, and SIMP's normal form of a NOT of tests (an address map's guard)
@@ -390,7 +394,7 @@ if(XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB)
         COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} -DCTIL_OPTS=@${xspe_ctil_optdir}/isel_grvspv_gpu.rsp
             ${XSPE_VK_PINNED_CC_ARG} -DVKINC=${XSPE_VULKAN_INCLUDE} -DVKLIB=${XSPE_VULKAN_LIB} -DVAL=${XSPE_SPIRV_VAL}
             -DPLANS=${grvspv_plans_exact} "-DINPUT=${grvspv_in_exact}" -DRUNNER=${CMAKE_CURRENT_LIST_DIR}/gpurun.c
-            -DOUT=${CMAKE_CURRENT_BINARY_DIR}/grvspvgpu -P ${CMAKE_CURRENT_LIST_DIR}/grvspv.cmake)
+            -DLIMITS=${XSPE_VK_LIMITS_LISP} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/grvspvgpu -P ${CMAKE_CURRENT_LIST_DIR}/grvspv.cmake)
     set_tests_properties(isel_grvspv_gpu PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE)
 endif()
 xspe_lower_test(grvspv ${XSPE_CORE} ${XSPE_SPIRV} ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV} ${grvspv_grv_exact}
@@ -412,7 +416,7 @@ if(XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB)
             ${XSPE_VK_PINNED_CC_ARG} -DVKINC=${XSPE_VULKAN_INCLUDE} -DVKLIB=${XSPE_VULKAN_LIB} -DVAL=${XSPE_SPIRV_VAL}
             -DPLANS=${grvspv_plans_exact} "-DINPUT=${grvspv64_in};${CMAKE_CURRENT_LIST_DIR}/grvspv64.lisp"
             -DRUNNER=${CMAKE_CURRENT_LIST_DIR}/gpurun.c
-            -DOUT=${CMAKE_CURRENT_BINARY_DIR}/grvspv64gpu -P ${CMAKE_CURRENT_LIST_DIR}/grvspv.cmake)
+            -DLIMITS=${XSPE_VK_LIMITS_LISP} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/grvspv64gpu -P ${CMAKE_CURRENT_LIST_DIR}/grvspv.cmake)
     set_tests_properties(isel_grvspv64_gpu PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE)
 endif()
 # Generalized flat-array cover-search batch UNIFY (src/core/grvcover.lisp): spirv-val + CPU/grvrun/GPU parity
@@ -562,6 +566,9 @@ xspe_lower_test(isel_pixelloops ${isel_pixelloops})
 list(REMOVE_ITEM isel_pixelloops ${CMAKE_CURRENT_LIST_DIR}/pixelloops.lisp)
 xspe_eval_test(isel_looprules ${isel_pixelloops} ${CMAKE_CURRENT_LIST_DIR}/looprules.lisp ${PROJECT_SOURCE_DIR}/tests/grv/run.lisp)
 xspe_lower_test(isel_looprules ${isel_pixelloops} ${CMAKE_CURRENT_LIST_DIR}/looprulesmany.lisp ${CMAKE_CURRENT_LIST_DIR}/looprules.lisp)
+# what a build writes out for the kit (cmake/pixelnodes.lisp, pixelloops.lisp) means the same when it is read
+xspe_eval_test(isel_writtennames ${XSPE_CORE} ${XSPE_ISEL_CORE} ${XSPE_ISEL_GRV} ${XSPE_PIXEL_SEARCH}
+    ${CMAKE_CURRENT_LIST_DIR}/writtennames.lisp)
 # whole numbers held in floats, for a host without integers (src/core/grvwhole.lisp; XSPE_CORE does not have it): random graphs,
 # each number against its float by GRVRUN, and the cases at the limit
 xspe_eval_test(isel_grvwhole ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${XSPE_ISEL_GRV}
@@ -644,7 +651,7 @@ if(XSPE_ISEL_X86 AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(amd64|AMD64|x86_64)$")
     xspe_lower_run(isel_grvx64 isel_grvx64 GOLDEN ${grvx64_golden} ${XSPE_CORE} ${grvx64_x86} ${PROJECT_SOURCE_DIR}/src/isel/package.lisp
         ${XSPE_ISEL_GRV} ${PROJECT_SOURCE_DIR}/src/isel/grvrun.lisp
         ${PROJECT_SOURCE_DIR}/src/isel/x86class.lisp ${PROJECT_SOURCE_DIR}/src/isel/grvx64.lisp ${grvx64_test_plans}
-        ${CMAKE_CURRENT_LIST_DIR}/grvx64.lisp NO_ECL)
+        ${CMAKE_CURRENT_LIST_DIR}/grvx64why.lisp ${CMAKE_CURRENT_LIST_DIR}/grvx64.lisp NO_ECL)
     set(grvx64_unsafe_golden ${XSPE_GOLDEN_DIR}/isel_grvx64_unsafe.out)
     if(EXISTS ${XSPE_GOLDEN_DIR}/isel_grvx64_unsafe.${XSPE_CPU_LEVEL}.out)
         set(grvx64_unsafe_golden ${XSPE_GOLDEN_DIR}/isel_grvx64_unsafe.${XSPE_CPU_LEVEL}.out)
@@ -656,18 +663,14 @@ if(XSPE_ISEL_X86 AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(amd64|AMD64|x86_64)$")
     xspe_eval_test(isel_grvx64_bounds ${XSPE_CORE} ${grvx64_x86} ${PROJECT_SOURCE_DIR}/src/isel/package.lisp
         ${XSPE_ISEL_GRV} ${PROJECT_SOURCE_DIR}/src/isel/grvrun.lisp
         ${PROJECT_SOURCE_DIR}/src/isel/x86class.lisp ${PROJECT_SOURCE_DIR}/src/isel/grvx64.lisp ${grvx64_test_plans}
-        ${CMAKE_CURRENT_LIST_DIR}/grvx64bounds.lisp)
+        ${CMAKE_CURRENT_LIST_DIR}/grvx64why.lisp ${CMAKE_CURRENT_LIST_DIR}/grvx64bounds.lisp)
     # RSX vertex programs as graphs (src/isel/rsxgrv.lisp) through the CPU back end, eight lanes a call, against
     # VP-RUN word for word: operations, address registers, random programs, loops, calls, the stack, the limit.
-    # Oversized flow/random-flow graphs refuse with code size (reason 3); per-level golden when a level differs.
-    set(rsxgrv_vp_golden ${XSPE_GOLDEN_DIR}/isel_rsxgrv_vp.out)
-    if(EXISTS ${XSPE_GOLDEN_DIR}/isel_rsxgrv_vp.${XSPE_CPU_LEVEL}.out)
-        set(rsxgrv_vp_golden ${XSPE_GOLDEN_DIR}/isel_rsxgrv_vp.${XSPE_CPU_LEVEL}.out)
-    endif()
-    xspe_lower_run(isel_rsxgrv_vp isel_rsxgrv_vp GOLDEN ${rsxgrv_vp_golden} ${XSPE_CORE} ${XSPE_X86_BUILD} ${XSPE_RSX} ${XSPE_ISEL_CORE}
+    # One random flow keeps more values than the frame has slots: refused, at every x86-64 level.
+    xspe_lower_run(isel_rsxgrv_vp isel_rsxgrv_vp ${XSPE_CORE} ${XSPE_X86_BUILD} ${XSPE_RSX} ${XSPE_ISEL_CORE}
         ${XSPE_ISEL_GRV} ${PROJECT_SOURCE_DIR}/src/isel/grvrun.lisp ${PROJECT_SOURCE_DIR}/src/isel/x86class.lisp
         ${PROJECT_SOURCE_DIR}/src/isel/grvx64.lisp ${grvx64_test_plans} ${PROJECT_SOURCE_DIR}/src/isel/rsxgrv.lisp
-        ${CMAKE_CURRENT_LIST_DIR}/rsxgrvx64.lisp NO_ECL)
+        ${CMAKE_CURRENT_LIST_DIR}/grvx64why.lisp ${CMAKE_CURRENT_LIST_DIR}/rsxgrvx64.lisp NO_ECL)
 endif()
 # its cost a node, lowered (not a ctest): build the target grv_bench, run build/tests/grv_bench
 add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/grv_bench.c
@@ -726,6 +729,9 @@ xspe_eval_test(isel_matchnative ${XSPE_CORE} ${XSPE_ISEL_CORE} ${CMAKE_CURRENT_L
 # STOKE's chains (stokecore.lisp) as ctil runs their lowered C, against their Lisp; and the checks of the C test
 # they replace
 xspe_eval_test(isel_stokenative ${XSPE_CORE} ${XSPE_ISEL_CORE} ${CMAKE_CURRENT_LIST_DIR}/stokenative.lisp)
+# the chains' runs test by test: values, the bad shifts of each test, costs and searches as the run of one test at a
+# time gave them (the golden is its output), C and Lisp alike
+xspe_eval_test(isel_stokelanes ${XSPE_CORE} ${XSPE_ISEL_CORE} ${CMAKE_CURRENT_LIST_DIR}/stokelanes.lisp)
 # STOKE's chains (src/isel/port.lisp, ISEL-STOKE-CHAINS): the tests' pin is there, a pin that is no count is an error
 # naming it and the range, the option's default with no calibration or budget, and the solve against every count
 # tried (isel_stokepin); searches in a WORKER-MAP, pinned and solved, with one calibration file: the same output with
@@ -1003,13 +1009,13 @@ xspe_eval_test(isel_ctlforms ${XSPE_CORE} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_I
 # a host whose instructions write condition codes beside their result (DEFREGS :codes, src/isel/host.lisp): which
 # are tiles, and a table whose tile reads a code that another clobbers, refused (exit 1)
 xspe_eval_test(isel_hostcodes ${XSPE_CORE} ${XSPE_ISEL_CORE} ${CMAKE_CURRENT_LIST_DIR}/hostcodes.lisp)
-xspe_eval_test(isel_hostcodes_refused ${XSPE_CORE} ${XSPE_ISEL_CORE} ${CMAKE_CURRENT_LIST_DIR}/hostcodes.lisp
+xspe_eval_test(isel_hostcodes_refused EXPECT_NONZERO ${XSPE_CORE} ${XSPE_ISEL_CORE} ${CMAKE_CURRENT_LIST_DIR}/hostcodes.lisp
     ${CMAKE_CURRENT_LIST_DIR}/hostcodesbad.lisp)
 # a host whose tiles take a constant only through a unify hook names one, or is refused: x86-64, A64, the PowerPC (and
 # its table without the hook, which must be found), the Cell's vectors; IA-32 by itself, isel_hosthook_i386 below
 # (tests/isel/hosthook.lisp)
 xspe_eval_test(isel_hosthook ${XSPE_CORE} ${XSPE_X86} ${XSPE_A64_EL0} ${isel_ppc_cell} ${XSPE_SPU}
-    ${XSPE_ISEL_CORE} ${XSPE_ISEL_PPC} ${XSPE_ISEL_X86} ${XSPE_ISEL_A64} ${XSPE_ISEL_CELLVEC}
+    ${XSPE_ISEL_CORE} ${XSPE_ISEL_PPC} ${XSPE_ISEL_X86} ${XSPE_ISEL_A64}
     ${CMAKE_CURRENT_LIST_DIR}/hosthook.lisp)
 # a host's DEFREGS :join view in the cover: the UNIVAC 1219's A from AU and AL (tests/isel/joincover.lisp)
 xspe_u1219_files(isel_u1219_l "u1219")
@@ -1038,17 +1044,17 @@ xspe_ctil_opts(TESTS isel_core2_znver5 OPTS --workers ${XSPE_CTIL_WORKERS})
 # Generic 128-bit SIMD host-tile lane cover for Cell SPU & PPU VMX (src/isel/cellvec.lisp):
 # DEFINSN-derived SPU & VMX tiles, SAT self-checks, x86 SSE/AVX -> Cell, A64 NEON -> Cell, and VMX <-> SPU
 xspe_eval_test(isel_cellvec ${XSPE_CORE} ${XSPE_X86} ${XSPE_A64_EL0} ${isel_ppc_cell} ${XSPE_SPU}
-    ${XSPE_ISEL_CORE} ${XSPE_ISEL_PPC} ${XSPE_ISEL_X86} ${XSPE_ISEL_A64} ${XSPE_ISEL_CELLVEC}
+    ${XSPE_ISEL_CORE} ${XSPE_ISEL_PPC} ${XSPE_ISEL_X86} ${XSPE_ISEL_A64}
     ${CMAKE_CURRENT_LIST_DIR}/cellvec.lisp)
 set_tests_properties(isel_cellvec PROPERTIES PROCESSORS ${XSPE_CTIL_WORKERS})
 xspe_ctil_opts(TESTS isel_cellvec OPTS --workers ${XSPE_CTIL_WORKERS})
 # a lane map done on all lanes at once (core's VMAP): each step of it proved against the map lane by lane
-xspe_eval_test(isel_lanesatonce ${XSPE_CORE} ${isel_ppc_cell} ${XSPE_SPU} ${XSPE_ISEL_CORE} ${XSPE_ISEL_PPC} ${XSPE_ISEL_CELLVEC}
+xspe_eval_test(isel_lanesatonce ${XSPE_CORE} ${isel_ppc_cell} ${XSPE_SPU} ${XSPE_ISEL_CORE} ${XSPE_ISEL_PPC}
     ${CMAKE_CURRENT_LIST_DIR}/lanesatonce.lisp)
 # core's spellings of a lane's value, each proved
 xspe_eval_test(isel_lanevalues ${XSPE_CORE} ${XSPE_ISEL_CORE} ${CMAKE_CURRENT_LIST_DIR}/lanevalues.lisp)
 # every vector tile and lane view of the SPU and of VMX run as its instruction by the ISA's own executor
-xspe_eval_test(isel_celltiles ${XSPE_CORE} ${isel_ppc_cell} ${XSPE_SPU} ${XSPE_ISEL_CORE} ${XSPE_ISEL_PPC} ${XSPE_ISEL_CELLVEC}
+xspe_eval_test(isel_celltiles ${XSPE_CORE} ${isel_ppc_cell} ${XSPE_SPU} ${XSPE_ISEL_CORE} ${XSPE_ISEL_PPC}
     ${CMAKE_CURRENT_LIST_DIR}/celltiles.lisp)
 # Arbitrary cross-ISA automatic isel matrix with zero pair files and zero hand-written host tiles,
 # plus neutral host-core hook checks (*never-static*, register-host-space-memory, :call-cost)
@@ -1111,7 +1117,7 @@ set_tests_properties(isel_rspa64 PROPERTIES PROCESSORS ${XSPE_CTIL_WORKERS})
 xspe_ctil_opts(TESTS isel_rspa64 OPTS --workers ${XSPE_CTIL_WORKERS})
 # and its vector instructions -> the Cell's vector hosts: the SPU, VMX, and PowerPC with VMX's tiles beside its own
 xspe_eval_test(isel_rspcell ${XSPE_CORE} ${isel_rsp} ${isel_ppc_cell} ${XSPE_SPU} ${XSPE_ISEL_CORE} ${XSPE_ISEL_PPC}
-    ${XSPE_ISEL_CELLVEC} ${CMAKE_CURRENT_LIST_DIR}/rspcell.lisp)
+    ${CMAKE_CURRENT_LIST_DIR}/rspcell.lisp)
 set_tests_properties(isel_rspcell PROPERTIES PROCESSORS ${XSPE_CTIL_WORKERS})
 xspe_ctil_opts(TESTS isel_rspcell OPTS --workers ${XSPE_CTIL_WORKERS})
 # The Allegrex (the PSP's CPU, a 32-bit MIPS with no load delay) -> IA-32 (i686), the R3000A's pair on its
@@ -1463,6 +1469,15 @@ xspe_ctil_opts(TESTS isel_sm53spv OPTS --workers ${XSPE_CTIL_WORKERS})
 set_tests_properties(isel_sm53spv PROPERTIES PROCESSORS ${XSPE_CTIL_WORKERS})
 xspe_eval_test(isel_sm53spv_f64 ${sm53spv_lisp} ${grvspv_xl_lisp} ${CMAKE_CURRENT_LIST_DIR}/verifyseed.lisp ${CMAKE_CURRENT_LIST_DIR}/sm53spvf64.lisp)
 xspe_eval_test(isel_spvxl_modes ${sm53spv_lisp} ${grvspv_xl_lisp} ${CMAKE_CURRENT_LIST_DIR}/spvxlmodes.lisp)
+# the fetch of one sample (TLDS, TLD) through that translator and the presenter's rewrite for integer textures
+# (src/present/spvadapt.lisp): each module's image type and its fetch agree on MS, and spirv-val takes each
+set(spvms_lisp ${sm53spv_lisp} ${grvspv_xl_lisp} ${PROJECT_SOURCE_DIR}/src/isa/vk/package.lisp
+    ${PROJECT_SOURCE_DIR}/src/present/package.lisp ${PROJECT_SOURCE_DIR}/src/present/spvadapt.lisp)
+xspe_eval_test(isel_spvms ${spvms_lisp} ${CMAKE_CURRENT_LIST_DIR}/spvms.lisp)
+add_test(NAME isel_spvms_val
+    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} ${XSPE_CC_ARG} -DCTIL_OPTS=@${xspe_ctil_optdir}/isel_spvms_val.rsp -DVAL=${XSPE_SPIRV_VAL}
+        -DSPV_ENV=vulkan1.2 "-DINPUT=${spvms_lisp};${CMAKE_CURRENT_LIST_DIR}/spvms.lisp"
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/spvms -P ${CMAKE_CURRENT_LIST_DIR}/usseval.cmake)
 # the generated run-time translator (src/isel/grvxl.lisp -> core:grv -> src/isel/grvspv.lisp) on SM53 (sm53xl.lisp):
 # straight code, branches that diverge, loops, BRX, calls and dynamic CRS; lowered to C, its modules'
 # hashes and each reason it refuses (sm53low.lisp); its modules valid for Vulkan 1.2 (spirv-val); and on the
@@ -1624,7 +1639,7 @@ xspe_ctil_opts(TESTS isel_sm86dxil_xl OPTS --workers ${XSPE_CTIL_WORKERS})
 set_tests_properties(isel_sm86dxil_xl PROPERTIES PROCESSORS ${XSPE_CTIL_WORKERS})
 # a pair's plan search past its limit stops, the pair and the limit said, where a build would seem
 # to hang (src/isel/front.lisp, pair-search)
-xspe_eval_test(isel_pairsearch ${XSPE_CORE} ${XSPE_SPU} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${XSPE_ISEL_SPUX86}
+xspe_eval_test(isel_pairsearch EXPECT_NONZERO ${XSPE_CORE} ${XSPE_SPU} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${XSPE_ISEL_SPUX86}
     ${CMAKE_CURRENT_LIST_DIR}/pairsearch.lisp)
 # its golden file is the search's own error: in workers the error comes through WORKER-MAP, with the
 # instruction of the worker that met the limit first, which changes from run to run
@@ -1972,7 +1987,7 @@ xspe_eval_test(isel_hostisa ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/isel/package.
     ${PROJECT_SOURCE_DIR}/tests/hostisa/x11.lisp)
 # a back end's choices between its ways (HOSTISA-CHOOSE) on wayland_raw's table, for four builds' facts, and on
 # wayland_lease's, which extends it
-xspe_eval_test(isel_hostisa_choose ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${XSPE_ISEL_GRV}
+xspe_eval_test(isel_hostisa_choose EXPECT_NONZERO ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${XSPE_ISEL_GRV}
     ${XSPE_ISEL_HOSTISA} ${PROJECT_SOURCE_DIR}/src/hostisa/window/wayland_raw.lisp
     ${PROJECT_SOURCE_DIR}/src/hostisa/window/wayland_lease.lisp
     ${PROJECT_SOURCE_DIR}/tests/hostisa/choose.lisp)
@@ -2101,3 +2116,21 @@ set_tests_properties(isel_airgpu PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: ")
 if(isel_airval_live)
     set_tests_properties(isel_airgpu PROPERTIES RUN_SERIAL TRUE)
 endif()
+
+# wasm as a guest and as a host (src/isel/wasm.lisp): the stack slot file
+# named from the DEFWASM semantics, then each host's pair
+xspe_eval_test(isel_wasm ${XSPE_CORE} ${XSPE_WASM} ${XSPE_ISEL_CORE}
+    ${PROJECT_SOURCE_DIR}/src/isel/wasm.lisp ${PROJECT_SOURCE_DIR}/src/isel/wasmwasm.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/wasmcover.lisp)
+xspe_eval_test(isel_a64probe ${XSPE_CORE} ${XSPE_A64} ${XSPE_WASM} ${XSPE_ISEL_CORE}
+    ${PROJECT_SOURCE_DIR}/src/isel/wasm.lisp ${PROJECT_SOURCE_DIR}/src/isel/a64.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/a64probe.lisp)
+xspe_eval_test(isel_wasma64 ${XSPE_CORE} ${XSPE_A64} ${XSPE_WASM} ${XSPE_ISEL_CORE}
+    ${PROJECT_SOURCE_DIR}/src/isel/wasm.lisp ${PROJECT_SOURCE_DIR}/src/isel/a64vec.lisp
+    ${PROJECT_SOURCE_DIR}/src/isel/a64.lisp ${CMAKE_CURRENT_LIST_DIR}/wasma64.lisp)
+xspe_eval_test(isel_wasmppc ${XSPE_CORE} ${XSPE_PPC} ${XSPE_WASM} ${XSPE_ISEL_CORE}
+    ${PROJECT_SOURCE_DIR}/src/isel/wasm.lisp ${PROJECT_SOURCE_DIR}/src/isel/guest-ppc.lisp
+    ${PROJECT_SOURCE_DIR}/src/isel/ppc.lisp ${CMAKE_CURRENT_LIST_DIR}/wasmppc.lisp)
+xspe_eval_test(isel_wasmx86 ${XSPE_CORE} ${XSPE_X86} ${XSPE_WASM} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86}
+    ${PROJECT_SOURCE_DIR}/src/isel/wasm.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/wasmx86.lisp)

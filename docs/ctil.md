@@ -666,6 +666,12 @@ package `CORE` (or `CL-USER`).
   the C would have two storages, so that a write to one would not be seen in the other. A macro that names the
   place is the way to write it: `(defmacro the-inner () '(outer-i *o*))` (`tests/reject/gshare*.lisp`,
   `tests/lower/gplace.lisp`).
+* A function's return type is found by lowering it. The functions of a cycle of
+  calls (a strongly connected component of the call graph: Tarjan, SIAM J.
+  Comput. 1(2), 1972, *(unverified: from memory)*) are
+  lowered again, all of them, until no return in the cycle changes
+  (`lower_spec`, `lower.c`; `tests/lower/mutrec.lisp`). A return not found yet
+  has no type: ctil makes none up for it.
 * The types of `let` variables and `block` results grow to a fixpoint. A
   variable that keeps growing is widened to 64 (or 128) bits and frozen.
   Expansions are memoised per form, so each pass sees the same forms.
@@ -1165,6 +1171,7 @@ The resolutes, each described in the comment at the top of its header:
 | `sdl3` | SDL 3's audio out, its event queue drained for the input back end (hidsdl.c), the icon |
 | `window` | the abstract window state (docs/window.md) and its back end, XSPE_WINDOW_HOST's: included by the platform resolutes, not given to `-R` |
 | `screen` | a picture in memory shown on the platform: the output of a build whose GPU host has no window of its own |
+| `step` | the build host's instructions for the kernels' steps (`src/core/step.lisp`), each a function that the build writes into `<build>/gen/stepgen.h`, and the CPU's own word on which of them it has |
 | `voodoo` | a 3dfx Voodoo's functions (`src/isa/voodoo/host.lisp`) on a unix build; the dos resolute has its own |
 | `adreno` | the system calls an Adreno's kernel driver takes (`src/isa/adreno/kmd.lisp`) |
 | `hsa` | an AMD GPU through ROCm's HSA runtime (`src/isa/rdna/host.lisp`) |

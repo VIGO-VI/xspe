@@ -16,47 +16,8 @@
 
 (in-package :xcc)
 
-;;; ---- the instructions -----------------------------------------------------------------------------------
-
-(eval-when (:compile-toplevel :load-toplevel :execute)
-  (defparameter *cbc-insns*
-    ;; lower.c's insn[]: the opcode, its name, its shape, 1 when its width is written after the name
-    '((#x01 "add" :dab 1) (#x02 "sub" :dab 1) (#x03 "mul" :dab 1) (#x04 "divu" :dab 1) (#x05 "divs" :dab 1)
-      (#x06 "remu" :dab 1) (#x07 "rems" :dab 1) (#x08 "and" :dab 1) (#x09 "or" :dab 1) (#x0A "xor" :dab 1)
-      (#x0B "shl" :dab 1) (#x0C "shru" :dab 1) (#x0D "shrs" :dab 1)
-      (#x10 "eq" :dab 1) (#x11 "ne" :dab 1) (#x12 "ltu" :dab 1) (#x13 "lts" :dab 1) (#x14 "leu" :dab 1)
-      (#x15 "les" :dab 1)
-      (#x18 "zext" :da 1) (#x19 "sext" :da 1) (#x1A "li" :di 0) (#x1B "lih" :di 0) (#x1C "addi" :dai 0)
-      (#x20 "ld" :dai 1) (#x21 "st" :iab 1) (#x22 "lda" :da 1) (#x23 "stl" :ab 1) (#x24 "cas" :dab 1)
-      (#x25 "amoadd" :dab 1) (#x26 "amoand" :dab 1) (#x27 "amoor" :dab 1) (#x28 "amoxor" :dab 1)
-      (#x29 "amoxchg" :dab 1) (#x2A "fence" :none 0)
-      (#x30 "br" :i 0) (#x31 "bnz" :ai 0) (#x32 "bz" :ai 0) (#x33 "call" :i 0) (#x34 "callr" :a 0)
-      (#x35 "jr" :a 0) (#x36 "sys" :k 0) (#x37 "hcall" :k 0) (#x38 "tail" :i 0)
-      (#x40 "fadd" :dab 1) (#x41 "fsub" :dab 1) (#x42 "fmul" :dab 1) (#x43 "fdiv" :dab 1) (#x44 "fsqrt" :da 1)
-      (#x48 "feq" :dab 1) (#x49 "fne" :dab 1) (#x4A "flt" :dab 1) (#x4B "fle" :dab 1) (#x4C "fcvt" :da 1)
-      (#x4D "itof" :da 1) (#x4E "utof" :da 1) (#x4F "ftoi" :da 1) (#x50 "ftou" :da 1))))
-
-(macrolet ((ops ()
-             `(progn ,@(loop for (op name) in *cbc-insns*
-                             collect `(defconstant ,(intern (format nil "+O-~A+" (string-upcase name))) ,op)))))
-  (ops))
-(defconstant +o-halt+ #x3F)
-
-(defconstant +r-lr+ 254 "the return address")
-(defconstant +r-sp+ 255 "the stack pointer")
-(defconstant +r-res+ 8 "where a struct or union result goes")
-(defconstant +r-va+ 9 "the area of the variable arguments")
-(defconstant +r-t+ 16 "the first expression register")
-(defconstant +maxd+ 60 "the deepest expression value")
-(defconstant +r-obj+ 80 "the first register of an object")
-(defconstant +r-obj-end+ 252 "one past the last")
-(defconstant +nobj+ (- +r-obj-end+ +r-obj+))
-(defconstant +r-tp+ 252 "the thread pointer: the host sets it per thread")
-(defconstant +r-scr+ 253 "a big frame's offsets, past 16 bits")
-(defconstant +maxarg+ 8)
-(defconstant +host-maxarg+ 12 "hcall uses r0..r11 for scalars, with no aggregate result or va area")
 (defun host-arg-limit ()
-  (if (= (lw tg) +tg-x86-64+) +host-maxarg+ +maxarg+))
+  (if (or (= (lw tg) +tg-x86-64+) (= (lw tg) +tg-x86-64-win64+)) +host-maxarg+ +maxarg+))
 (defconstant +nooff+ #xFFFFFFFF)
 (defconstant +bss-align+ 64 "the alignment of the zeroed data after the image, the largest an object there takes")
 (defconstant +inl-small+ 80 "the nodes of a static inline body lowered in place")
@@ -91,15 +52,17 @@
 (defconstant +funcs-cap+ (cap "funcs" 65536) "the functions of a program")
 (defconstant +hosts-cap+ (cap "hosts" 16384) "the host table's entries")
 (defconstant +ctors-cap+ (cap "ctors" 16384) "the constructors")
+(defconstant +regions-cap+ 64 "unwind regions within one another")
+(defconstant +sites-cap+ (cap "sites" 1048576) "the calls of an image that unwinds")
+(defconstant +stubs-cap+ (cap "stubs" 65536) "the landings of a function's calls")
+(defconstant +stubw-cap+ (cap "stubw" 1048576) "their words")
 (defconstant +undef-cap+ (cap "undef" 65536) "the names no unit defines (-k)")
 (defconstant +gotos-cap+ (cap "gotos" 262144) "the labels of a function and its bodies in place")
 (defconstant +calls-cap+ (cap "calls" 1048576) "the calls of a function")
 (defconstant +lerr-cap+ (cap "lerr" 16777216) "bytes of the lowering's refusals and notes")
-(defconstant +ri-cap+ (cap "ranges" 4194304) "the live ranges of a function's object registers, with room to grow")
 (defconstant +defh-cap+ (pow2-above +syms-cap+) "the definitions' hash")
 (defconstant +loops-cap+ 64 "loops and switches within one another")
-(defconstant +fregs-cap+ (+ +funcs-cap+ 2))
-(defconstant +kfirst-cap+ (* (+ +funcs-cap+ 1) (+ +nobj+ 1)))
+(defconstant +cleanups-cap+ 256 "objects with a cleanup whose scopes are open at once")
 (defconstant +ls-cap+ (cap "inits" 1048576) "init_list's frames: 3 * 64 entries for each list in a list")
 (defconstant +sigs-cap+ (* 16 +hosts-cap+) "bytes of the host table's signatures")
 (defconstant +dbg-cap+ (cap "dbg" 1048576) "source line entries for -g DWARF emission (C4)")
@@ -114,12 +77,12 @@
   (base nil (unsigned-byte 64))
   (nw) (codewords) (w +words-cap+ (unsigned-byte 64))
   (nlab) (lab +labels-cap+)
-  ;; a symbol's place, its function's label, its register, whether a declaration initialises it, whether it
-  ;; is in the zeroed data, whether the program reaches it; its live range and weight; its definition
-  (symoff +syms-cap+) (fnlab +syms-cap+) (symreg +syms-cap+ (unsigned-byte 8))
+  ;; a symbol's place, its function's label, whether a declaration initialises it, whether it
+  ;; is in the zeroed data, whether the program reaches it; its definition
+  (symoff +syms-cap+) (fnlab +syms-cap+)
   (hasinit +syms-cap+ (unsigned-byte 8)) (inbss +syms-cap+ (unsigned-byte 8)) (live +syms-cap+ (unsigned-byte 8))
   (callcnt +syms-cap+ (unsigned-byte 16))
-  (sdecl +syms-cap+) (shi +syms-cap+) (sweight +syms-cap+ (unsigned-byte 64)) (def +syms-cap+) (cinit +syms-cap+)
+  (def +syms-cap+) (cinit +syms-cap+)
   ;; a case/default node's label or a string node's place in the data (mutually exclusive by kind), and a node's position in its function
   (nodeaux +nodes-cap+) (npos +nodes-cap+)
   ;; scratch for constant-table-to-bit-hack lowering in lexpr.lisp (up to 64 integer entries)
@@ -134,15 +97,26 @@
   (ndata) (ndata-fixed) (dataalign) (nbss) (data +data-cap+ (unsigned-byte 8))
   (ntinit) (ntls) (tlsalign) (in-tls) (tls +tls-cap+ (unsigned-byte 8))
   (host-const) (tls-const)
-  (nctor) (ctoroff) (ctor-unit +ctors-cap+) (ctor-sym +ctors-cap+)
+  (nctor) (ctoroff) (ctor-prio +ctors-cap+) (ctor-fn +ctors-cap+)
+  ;; unwinding (irunwind.lisp): whether the image does, its slot in the thread block, the trampoline, the
+  ;; termination and the table; the function's exit, its regions' pads and its calls' landings
+  ;; EH-NATIVE: the front end asks for the host ABI's own unwinding, and UNWINDS is then 2
+  (eh-native nil (unsigned-byte 8)) (unwinds nil (unsigned-byte 8)) (eh-off) (tramp-lab) (term-lab) (site-off)
+  (exit-lab) (outermost nil (unsigned-byte 8)) (nregion) (region +regions-cap+)
+  (nsite) (site-ra +sites-cap+) (site-land +sites-cap+) (site-exit +sites-cap+)
+  (nstub) (stub-lab +stubs-cap+) (stub-pad +stubs-cap+) (stub-at +stubs-cap+) (stub-len +stubs-cap+)
+  (nstubw) (stubw +stubw-cap+ (unsigned-byte 64))
   ;; the function being lowered (FI its index), each function's frame, saved values and big flag
   (nfn) (fi) (floc) (fhigh) (fsave) (fty) (retlab) (fres) (fva) (fname) (big-new)
   (locs +funcs-cap+) (saves +funcs-cap+) (big +funcs-cap+ (unsigned-byte 8))
-  ;; objects in registers: the symbols with one, each function's first, by register (keep)
-  (nregsym) (regsym +syms-cap+) (fregs +fregs-cap+) (nkept) (kept +syms-cap+) (kfirst +kfirst-cap+)
   ;; the function's labels; from gfirst on, those of the innermost body in place
   (ngoto) (gfirst) (gname +gotos-cap+) (glab +gotos-cap+)
   (nbrk) (ncnt) (brk +loops-cap+) (cnt +loops-cap+)
+  ;; the objects with a cleanup in scope, outermost first; how many there were at each loop's entry and
+  ;; switch's; each label's: how many, and its innermost (which names them all)
+  (ncu) (cu +cleanups-cap+) (cu-pad +cleanups-cap+) (brk-cu +loops-cap+) (cnt-cu +loops-cap+) (sw-cu)
+  (glab-cu +gotos-cap+) (glab-top +gotos-cap+)
+  (hascu nil (unsigned-byte 8))
   ;; inlining: the depth statements work at, the bodies in place, the symbols they bound again
   (db) (ninl) (inl-sym +inl-nest+) (inl-fty +inl-nest+) (inl-lab +inl-nest+) (inl-res +inl-nest+)
   ;; Known frame copies of aggregate arguments, indexed by expression depth.
@@ -344,131 +318,6 @@
           (word +o-st+ w off base r)
           (word op w r base off))))
   0)
-
-;;; ---- types ----------------------------------------------------------------------------------------------
-
-(defun isptr (t1)
-  (declare (type (unsigned-byte 32) t1))
-  (let ((k (ct kind (ct-unqual t1))))
-    (declare (type (unsigned-byte 32) k))
-    (or (= k +ct-ptr+) (= k +ct-array+) (= k +ct-func+))))
-
-(defun ptrint ()
-  "the unsigned integer type of a pointer's size"
-  (let ((tg (lw tg)))
-    (declare (type (unsigned-byte 32) tg))
-    (cond ((= (tg-size-ptr tg) (tg-size-int tg)) (ct-basic +ct-uint+))
-          ((= (tg-size-ptr tg) (tg-size-long tg)) (ct-basic +ct-ulong+))
-          (t (ct-basic +ct-ullong+)))))
-
-(defun ptrw ()
-  "the width code of a pointer"
-  (wcode (tg-size-ptr (lw tg))))
-
-(defun wcode (bytes)
-  (declare (type (unsigned-byte 32) bytes))
-  (case bytes (1 0) (2 1) (4 2) (8 3) (t -1)))
-
-(defvar *sgn* 0 "whether the type tw looked at is signed")
-(declaim (type (unsigned-byte 8) *sgn*))
-
-(defun tw (t0)
-  "the width code of a value of type T0, *SGN* whether it is signed; -1: a type with no value in a register"
-  (declare (type (unsigned-byte 32) t0))
-  (let ((t1 (ct-unqual t0)))
-    (declare (type (unsigned-byte 32) t1))
-    (setq *sgn* 0)
-    (cond ((isptr t1) (ptrw))
-          ((= (ct kind t1) +ct-float+) 2)       ; the bits
-          ((= (ct kind t1) +ct-double+) 3)
-          ((not (ct-is-int t1)) -1)
-          (t (let ((s (ct-scalar t1)))
-               (declare (type (unsigned-byte 32) s))
-               (cond ((= s 0) -1)
-                     (t (setq *sgn* (if (= (ash s -8) +k-sint+) 1 0))
-                        (cond ((= (ash s -8) +k-bool+) 0)
-                              ((/= (mod (logand s #xFF) 8) 0) -1)
-                              (t (wcode (floor (logand s #xFF) 8)))))))))))
-
-(defmacro need (t0 what)
-  "lower.c's need: T0's width code (*SGN* its sign), or refused as WHAT of its type (-1)"
-  (let ((v (gensym "T")) (w (gensym "W")))
-    `(let* ((,v ,t0) (,w (tw ,v)))
-       (declare (type (unsigned-byte 32) ,v) (type (signed-byte 32) ,w))
-       (when (< ,w 0) (lrefuse ,what " of type " (:ct ,v)))
-       ,w)))
-
-(defun isbool (t1)
-  (declare (type (unsigned-byte 32) t1))
-  (= (ct kind (ct-unqual t1)) +ct-bool+))
-
-(defun isflt (t1)
-  "float or double: binary32 or binary64, its bits in a register"
-  (declare (type (unsigned-byte 32) t1))
-  (let ((k (ct kind (ct-unqual t1))))
-    (declare (type (unsigned-byte 32) k))
-    (or (= k +ct-float+) (= k +ct-double+))))
-
-(defun fbits (t1 v)
-  "the bits of V as a value of the floating type T1"
-  (declare (type (unsigned-byte 32) t1) (type double-float v))
-  (if (= (ct kind (ct-unqual t1)) +ct-float+)
-      (f32-bits v)
-      (f64-bits v)))
-
-(defun isagg (t1)
-  "a struct or a union: its value is the address of its bytes"
-  (declare (type (unsigned-byte 32) t1))
-  (let ((k (ct kind (ct-unqual t1))))
-    (declare (type (unsigned-byte 32) k))
-    (or (= k +ct-struct+) (= k +ct-union+))))
-
-(defmacro objsize (t0 what)
-  "lower.c's objsize: the bytes of an object of type T0 (1 for void and a function), or refused as WHAT"
-  (let ((v (gensym "T")))
-    `(let ((,v (ct-unqual ,t0)))
-       (declare (type (unsigned-byte 32) ,v))
-       (cond ((or (= (ct kind ,v) +ct-void+) (= (ct kind ,v) +ct-func+)) 1) ; GNU C's arithmetic on void *
-             ((or (= (ct size ,v) 0) (and (= (ct kind ,v) +ct-array+) (< (ct count ,v) 0)))
-              (lrefuse ,what " of a type with no size")
-              (ct size ,v))
-             (t (ct size ,v))))))
-
-(defun conv (r from to s)
-  "the value in R, of type FROM, as a value of type TO; S is free"
-  (declare (type (unsigned-byte 32) r from to s))
-  (block conv
-    (when (or (= (ct kind (ct-unqual to)) +ct-void+) (= (ct kind (ct-unqual from)) +ct-void+))
-      (return-from conv 0))
-    (when (and (isagg from) (isagg to) (= (ct-unqual from) (ct-unqual to)))
-      (return-from conv 0))                     ; the same bytes
-    (let* ((fw (need from "a conversion from a value")) (fs *sgn*)
-           (tw1 (need to "a conversion to a value")) (ts *sgn*))
-      (declare (type (signed-byte 32) fw tw1) (type (unsigned-byte 8) fs ts))
-      (unless (lw-ok) (return-from conv 0))
-      (cond ((and (isflt from) (isflt to))
-             (when (/= tw1 fw) (word +o-fcvt+ tw1 r r 0)))
-            ((isflt to)
-             ;; an integer's value at 64 bits, then rounded
-             (when (and (= fs 1) (< fw 3)) (word +o-sext+ fw r r 0))
-             (word (if (= fs 1) +o-itof+ +o-utof+) tw1 r r 0))
-            ((isflt from)
-             (cond ((isbool to)
-                    (imm32 +o-li+ s 0)
-                    (word +o-fne+ fw r r s))
-                   (t
-                    ;; toward zero at 64 bits, then the type's low bits
-                    (word (if (= ts 1) +o-ftoi+ +o-ftou+) fw r r 0)
-                    (when (< tw1 3) (word +o-zext+ tw1 r r 0)))))
-            ((isbool to)
-             (unless (isbool from)
-               (imm32 +o-li+ s 0)
-               (word +o-ne+ fw r r s)))
-            ((< tw1 fw) (word +o-zext+ tw1 r r 0))
-            ((and (> tw1 fw) (= fs 1))
-             (word +o-sext+ fw r r 0)
-             (when (< tw1 3) (word +o-zext+ tw1 r r 0)))))
-    0))
 
 ;;; ---- -g debug line tracking (C4) ------------------------------------------------------------------------
 

@@ -143,7 +143,7 @@
 
 (defun out-sig (a)
   (declare (type (unsigned-byte 32) a))
-  (unless (= a +nooff+) (dotimes (k (sig-len a)) (out-byte (lw sigs (+ a k)))))
+  (unless (= a +nooff+) (dotimes (k (ir-sig-len a)) (out-byte (lw sigs (+ a k)))))
   0)
 
 (defun out-le (v n)
@@ -169,13 +169,14 @@
   (let* ((start 0)
          (has-dbg (if (and (= (mn debug-info) 1) (> (lw ndbg) 0)) 1 0))
          (native (logior (if (or (= (mn native-memory) 1) (= (mn link-mode) 1)) 3 0)
-                         (if (= has-dbg 1) 4 0))))
+                         (if (= has-dbg 1) 4 0)
+                         (if (= (lw unwinds) 2) 8 0))))
     (declare (type (unsigned-byte 64) start) (type (unsigned-byte 32) has-dbg native))
     (dotimes (i (lw nisy))
       (when (and (= (lw isy-func i) 1) (/= (lw isy-name i) +nooff+) (name-is (lw isy-name i) "__xcc_start"))
         (setq start (lw isy-addr i))))
     (when (and (= start 0) (= (mn link-mode) 1))
-      (say "xcc: the link needs the start __xcc_start (tools/xcc/libc/start.c), which -nostdlib leaves out: "
+      (say "xcc: the link needs the start __xcc_start (tools/xcc/libc/start.c), which -nostdlib and -nostartfiles leave out: "
            "give it among the files")
       (return-from write-exe 0))
     (when (and (= start 0) (= (mn native-memory) 0))
@@ -200,7 +201,7 @@
     (dotimes (i (lw img-nword)) (out-le (img-word i) 8) (lo-line))
     (dotimes (i (lw nisy))
       (let* ((nm (lw isy-name i)) (nlen (if (= nm +nooff+) 11 (name-len nm)))
-             (sg (lw isy-sig i)) (slen (if (= sg +nooff+) 0 (sig-len sg))))
+             (sg (lw isy-sig i)) (slen (if (= sg +nooff+) 0 (ir-sig-len sg))))
         (declare (type (unsigned-byte 32) nm nlen sg slen))
         (out-le (lw isy-addr i) 8)
         (out-le (logior (lw isy-func i) (* 2 (lw isy-local i))) 8)
@@ -210,6 +211,15 @@
         (dotimes (k (- (* 8 (ceiling nlen 8)) nlen)) (out-byte 0))
         (out-sig sg)
         (dotimes (k (- (* 8 (ceiling slen 8)) slen)) (out-byte 0))
+        (lo-line)))
+    (when (= (lw unwinds) 2)
+      ;; CBCUNWD1, the calls inside regions, for an ahead-of-time translator's unwind tables (irunwind.lisp):
+      ;; magic, n, then each call's return address and landing pad as word indices
+      (out-le #x3144574E55434243 8)
+      (out-le (lw nsite) 8)
+      (dotimes (i (lw nsite))
+        (out-le (lw lab (lw site-ra i)) 8)
+        (out-le (lw lab (lw site-land i)) 8)
         (lo-line)))
     (when (= has-dbg 1)
       ;; CBCLINE1 debug line trailer (C4): magic, nfiles, nentries, file table, (word, file_id, line) triples
@@ -351,7 +361,8 @@
             (out-lit "zeroed ") (out-udec (lw img-bss)) (out-lit " bytes after the words, from ")
             (out-hex (+ (lw base) (* 8 (lw img-nword))) 8 0) (out-byte 10))
           (dotimes (i (lw nhost))
-            (out-lit "host ") (out-udec i) (out-byte 32) (out-name (lw hostname i)) (out-byte 32)
+            (out-lit "host ") (out-udec i) (out-byte 32)
+            (if (= (lw hostname i) +nooff+) (out-lit "(sig)") (out-name (lw hostname i))) (out-byte 32)
             (out-sig (lw hostsig i)) (out-lit ", entry at ") (out-hex (+ (lw img-hosts) (* 24 i)) 8 0)
             (out-byte 10) (lo-line))))
     (when (/= (tx full) 0) (return-from code (say-full)))

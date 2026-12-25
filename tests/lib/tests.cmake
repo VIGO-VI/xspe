@@ -95,23 +95,8 @@ endif()
 # runs the emitted host DEFINSN stitched kernels and verifies bit-exactness against NIST SP 800-38D vectors
 # and software AES-GCM across 0..540B, unaligned offsets, 2 MiB + odd tail, AAD, non-96b IV, and tamper checks.
 include(${PROJECT_SOURCE_DIR}/cmake/aesgcm.cmake)
-include(${PROJECT_SOURCE_DIR}/cmake/crchw.cmake)
 if(XSPE_AESGCM_PLANS)
     set(lib_aesgcm_files ${XSPE_CORE} ${XSPE_LIB})
-    if(XSPE_CRCHW_PLANS)
-        set(_crc_at -1)
-        set(_crc_idx 0)
-        foreach(_f IN LISTS lib_aesgcm_files)
-            if(_f MATCHES "/core/crypto/crc-modes\\.lisp$")
-                set(_crc_at ${_crc_idx})
-                break()
-            endif()
-            math(EXPR _crc_idx "${_crc_idx} + 1")
-        endforeach()
-        if(_crc_at GREATER_EQUAL 0)
-            list(INSERT lib_aesgcm_files ${_crc_at} ${XSPE_CRCHW_PLANS})
-        endif()
-    endif()
     set(_gcm_at -1)
     set(_gcm_idx 0)
     foreach(_f IN LISTS lib_aesgcm_files)
@@ -126,80 +111,21 @@ if(XSPE_AESGCM_PLANS)
     endif()
     xspe_lower_run(lower_lib_aesgcm lib_aesgcm NO_ECL ${lib_aesgcm_files} ${CMAKE_CURRENT_LIST_DIR}/aesgcm_run.lisp)
 endif()
-# Lowered native hardware CRC-32 / CRC-32C / GHASH execution (core:crc-plan / core:ghash-plan ->
-# <build>/gen/crchwpl.lisp): runs the emitted host DEFINSN kernels and verifies bit-exactness against
-# software slicing-by-8 and 4-bit Shoup across known vectors, 0..255B, unaligned offsets, 2 MiB, and chaining.
-include(${PROJECT_SOURCE_DIR}/cmake/crchw.cmake)
-if(XSPE_CRCHW_PLANS)
-    set(lib_crchw_files ${XSPE_CORE} ${XSPE_LIB})
-    set(_crc_at -1)
-    set(_crc_idx 0)
-    foreach(_f IN LISTS lib_crchw_files)
-        if(_f MATCHES "/core/crypto/crc-modes\\.lisp$")
-            set(_crc_at ${_crc_idx})
-            break()
-        endif()
-        math(EXPR _crc_idx "${_crc_idx} + 1")
-    endforeach()
-    if(_crc_at GREATER_EQUAL 0)
-        list(INSERT lib_crchw_files ${_crc_at} ${XSPE_CRCHW_PLANS})
+# The decompressors lowered to C, on streams built here: DEFLATE's matches and literal runs, its 15-bit codes and its
+# refusals, a 1 MiB zlib round trip, XXH64 by lengths, a Zstandard frame of four Huffman streams and sequences
+xspe_lower_run(lower_lib_decomp_run lib_decomp_run NO_ECL ${XSPE_CORE} ${XSPE_LIB} ${CMAKE_CURRENT_LIST_DIR}/decomp_run.lisp)
+# The kernels that are written in steps (src/core/step.lisp: SHA-256, SHA-1) as a kit has them, on this machine's CPU with the
+# instructions that the build found for it: published vectors, each length to 300, each kernel against its text, 2 MiB in pieces
+include(${PROJECT_SOURCE_DIR}/cmake/steps.cmake)
+set(lib_steps_files ${XSPE_CORE} ${XSPE_BUILD_MODEL_LISP} ${XSPE_LIB})
+xspe_insert_step_plans(lib_steps_files)
+if(XSPE_STEP_PLANS)
+    set(lib_steps_resolutes RESOLUTES unix,step)
+    if(WIN32)
+        set(lib_steps_resolutes RESOLUTES win32,step)
     endif()
-    xspe_lower_run(lower_lib_crchw lib_crchw NO_ECL ${lib_crchw_files} ${CMAKE_CURRENT_LIST_DIR}/crchw_run.lisp)
 endif()
-# Lowered native SIMD LZ4 & Inflate decompression execution (core:decomp-plan -> <build>/gen/decomphwpl.lisp):
-# runs the emitted host DEFINSN kernels via host-code-run-spans and verifies bit-exactness, strict zero-overrun
-# canary safety, offsets 1..64, long literals/matches, corrupt refusals, and 1 MiB zlib round-trip.
-include(${PROJECT_SOURCE_DIR}/cmake/decomphw.cmake)
-if(XSPE_DECOMPHW_PLANS)
-    set(lib_decomphw_files ${XSPE_CORE} ${XSPE_LIB})
-    if(XSPE_ADLERHW_PLANS)
-        set(_dhw_adler_at -1)
-        set(_dhw_idx 0)
-        foreach(_f IN LISTS lib_decomphw_files)
-            if(_f MATCHES "/lib/adlerhw\\.lisp$")
-                set(_dhw_adler_at ${_dhw_idx})
-                break()
-            endif()
-            math(EXPR _dhw_idx "${_dhw_idx} + 1")
-        endforeach()
-        if(_dhw_adler_at GREATER_EQUAL 0)
-            list(INSERT lib_decomphw_files ${_dhw_adler_at} ${XSPE_ADLERHW_PLANS})
-        endif()
-    endif()
-    set(_dhw_at -1)
-    set(_dhw_idx 0)
-    foreach(_f IN LISTS lib_decomphw_files)
-        if(_f MATCHES "/lib/decomphw\\.lisp$")
-            set(_dhw_at ${_dhw_idx})
-            break()
-        endif()
-        math(EXPR _dhw_idx "${_dhw_idx} + 1")
-    endforeach()
-    if(_dhw_at GREATER_EQUAL 0)
-        list(INSERT lib_decomphw_files ${_dhw_at} ${XSPE_DECOMPHW_PLANS})
-    endif()
-    xspe_lower_run(lower_lib_decomphw lib_decomphw NO_ECL ${lib_decomphw_files} ${CMAKE_CURRENT_LIST_DIR}/decomphw_run.lisp)
-endif()
-# Lowered native hardware SHA-256 and SHA-1 execution (core:sha256-block-plan / sha1-block-plan ->
-# <build>/gen/shahwpl.lisp): runs the emitted host DEFINSN kernels on the host CPU and verifies bit-exactness
-# against NIST FIPS 180-4 vectors and software fallbacks across boundary lengths, unaligned offsets, and 2 MiB streaming.
-include(${PROJECT_SOURCE_DIR}/cmake/shahw.cmake)
-if(XSPE_SHAHW_PLANS)
-    set(lib_shahw_files ${XSPE_CORE} ${XSPE_BUILD_MODEL_LISP} ${XSPE_LIB})
-    set(_sha_at -1)
-    set(_sha_idx 0)
-    foreach(_f IN LISTS lib_shahw_files)
-        if(_f MATCHES "/core/crypto/sha1\\.lisp$")
-            set(_sha_at ${_sha_idx})
-            break()
-        endif()
-        math(EXPR _sha_idx "${_sha_idx} + 1")
-    endforeach()
-    if(_sha_at GREATER_EQUAL 0)
-        list(INSERT lib_shahw_files ${_sha_at} ${XSPE_SHAHW_PLANS})
-    endif()
-    xspe_lower_run(lower_lib_shahw lib_shahw NO_ECL ${lib_shahw_files} ${CMAKE_CURRENT_LIST_DIR}/shahw_run.lisp)
-endif()
+xspe_lower_run(lower_lib_steps lib_steps NO_ECL ${lib_steps_files} ${CMAKE_CURRENT_LIST_DIR}/steps_run.lisp ${lib_steps_resolutes})
 # The FidelityFX upscaler's CPU passes (src/lib/fxup.lisp, the Xbox HLE's generic dispatch) on hand-built images: a
 # 1x1 and a flat 2x2 upscale with a jitter, RCAS of a flat image and at sharpness 0, FNV-1a; evaluated and lowered
 # (both print the same)
@@ -209,9 +135,12 @@ xspe_lower_run(lower_lib_fxup lib_fxup ${lib_fxup})
 # The Zstandard decoder (src/lib/zstd.lisp) on frames of zstd 1.5.7 and frames written by hand (each frame's size
 # and SHA-256 held to its content's), XXH64 against xxh64sum's answers, and its refusals; evaluated and lowered
 # (both print the same)
-set(lib_zstd ${XSPE_CORE} ${XSPE_LIB} ${CMAKE_CURRENT_LIST_DIR}/zstd.lisp)
+set(lib_zstd_frames ${XSPE_CORE} ${XSPE_LIB} ${CMAKE_CURRENT_LIST_DIR}/zstdframes.lisp)
+set(lib_zstd ${lib_zstd_frames} ${CMAKE_CURRENT_LIST_DIR}/zstd.lisp)
 xspe_eval_test(lib_zstd ${lib_zstd} ${CMAKE_CURRENT_LIST_DIR}/run.lisp)
 xspe_lower_run(lower_lib_zstd lib_zstd ${lib_zstd})
+# The same decoder on 106240 damaged frames: each is unpacked or refused, and none traps. Lowered alone, for speed
+xspe_lower_run(lower_lib_zstdfuzz lib_zstdfuzz ${lib_zstd_frames} ${CMAKE_CURRENT_LIST_DIR}/zstdfuzz.lisp)
 # Children beside the program (src/lib/hosts.lisp, host-child-start and on): what two print at once, their ends, one that
 # is stopped with what it started, and one that does not start. Lowered alone: the reference has no children. On Windows
 # the shell is the one of a Git or an MSYS2 that is there
@@ -468,7 +397,7 @@ target_include_directories(lib_hiddos_c PRIVATE ${PROJECT_SOURCE_DIR}/tools/ctil
     ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/hid ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/dos)
 add_test(NAME lib_hiddos_c COMMAND lib_hiddos_c)
 # the Windows rawinput back ends (tools/ctil/resolute/win32/hidraw.c, hidxinput.c):
-# rawinput alone, direct-linked rawinput_xinput, and dynamic-DLL rawinput_xinput_dll
+# rawinput alone, rawinput_hid, rawinput_hid_xinput, direct-linked rawinput_xinput, and dynamic-DLL rawinput_xinput_dll
 if(WIN32)
     set(hid_win32_inc ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/common
         ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/hid ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/win32)
@@ -479,6 +408,21 @@ if(WIN32)
     target_compile_options(hid_win32_rawinput PRIVATE -std=c99 -O2 -Wall -Wextra -Werror)
     target_link_libraries(hid_win32_rawinput PRIVATE user32)
     add_test(NAME hid_win32_rawinput COMMAND hid_win32_rawinput)
+
+    add_executable(hid_win32_rawinput_hid ${CMAKE_CURRENT_LIST_DIR}/hidwin32.c)
+    target_include_directories(hid_win32_rawinput_hid PRIVATE ${hid_win32_inc})
+    target_compile_definitions(hid_win32_rawinput_hid PRIVATE TEST_RAWINPUT_HID CTIL_INPUT_RAWINPUT CTIL_RAWINPUT_HID)
+    target_compile_options(hid_win32_rawinput_hid PRIVATE -std=c99 -O2 -Wall -Wextra -Werror)
+    target_link_libraries(hid_win32_rawinput_hid PRIVATE user32 hid)
+    add_test(NAME hid_win32_rawinput_hid COMMAND hid_win32_rawinput_hid)
+
+    add_executable(hid_win32_rawinput_hid_xinput ${CMAKE_CURRENT_LIST_DIR}/hidwin32.c)
+    target_include_directories(hid_win32_rawinput_hid_xinput PRIVATE ${hid_win32_inc})
+    target_compile_definitions(hid_win32_rawinput_hid_xinput PRIVATE TEST_RAWINPUT_HID_XINPUT CTIL_INPUT_RAWINPUT
+        CTIL_RAWINPUT_HID CTIL_XINPUT CTIL_XINPUT_DLL)
+    target_compile_options(hid_win32_rawinput_hid_xinput PRIVATE -std=c99 -O2 -Wall -Wextra -Werror)
+    target_link_libraries(hid_win32_rawinput_hid_xinput PRIVATE user32 hid)
+    add_test(NAME hid_win32_rawinput_hid_xinput COMMAND hid_win32_rawinput_hid_xinput)
 
     if(XSPE_XINPUT_LIB)
         add_executable(hid_win32_xinput ${CMAKE_CURRENT_LIST_DIR}/hidwin32.c
@@ -499,12 +443,37 @@ if(WIN32)
     target_link_libraries(hid_win32_xinput_dll PRIVATE user32)
     add_test(NAME hid_win32_xinput_dll COMMAND hid_win32_xinput_dll)
 endif()
+# the Linux hidraw back end (tools/ctil/resolute/unix/hidraw.c): HIDIOCGRDESC report-descriptor parsing,
+# DualSense / Switch Pro / boot keyboard reports, epoll and io_uring watches, and pads-only composition
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND XSPE_HAVE_HIDRAW)
+    set(hid_linux_inc ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/common
+        ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/hid ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/unix)
+
+    add_executable(hid_linux_hidraw_epoll ${CMAKE_CURRENT_LIST_DIR}/hidlinux.c)
+    target_include_directories(hid_linux_hidraw_epoll PRIVATE ${hid_linux_inc})
+    target_compile_options(hid_linux_hidraw_epoll PRIVATE -std=c99 -O2 -Wall -Wextra -Werror)
+    add_test(NAME hid_linux_hidraw_epoll COMMAND hid_linux_hidraw_epoll)
+
+    add_executable(hid_linux_hidraw_pads ${CMAKE_CURRENT_LIST_DIR}/hidlinux.c)
+    target_include_directories(hid_linux_hidraw_pads PRIVATE ${hid_linux_inc})
+    target_compile_definitions(hid_linux_hidraw_pads PRIVATE CTIL_HIDRAW_PADS_ONLY)
+    target_compile_options(hid_linux_hidraw_pads PRIVATE -std=c99 -O2 -Wall -Wextra -Werror)
+    add_test(NAME hid_linux_hidraw_pads COMMAND hid_linux_hidraw_pads)
+
+    if(NOT DEFINED XSPE_HOST_AVAIL_XSPE_WAIT_HOST_io_uring OR XSPE_HOST_AVAIL_XSPE_WAIT_HOST_io_uring)
+        add_executable(hid_linux_hidraw_iouring ${CMAKE_CURRENT_LIST_DIR}/hidlinux.c)
+        target_include_directories(hid_linux_hidraw_iouring PRIVATE ${hid_linux_inc})
+        target_compile_definitions(hid_linux_hidraw_iouring PRIVATE CTIL_WAIT_IO_URING)
+        target_compile_options(hid_linux_hidraw_iouring PRIVATE -std=c99 -O2 -Wall -Wextra -Werror)
+        add_test(NAME hid_linux_hidraw_iouring COMMAND hid_linux_hidraw_iouring)
+    endif()
+endif()
 # the dos back end's set-1 table (tools/ctil/resolute/dos/hidset1.h, committed) made again from src/dev/input/ps2's
 # (tools/isagen/set1.lisp) and required to be the same
 list(JOIN XSPE_CORE "|" hid_core)
 list(JOIN XSPE_LIB "|" hid_lib)
 add_test(NAME lib_hidset1 COMMAND ${CMAKE_COMMAND}
-    "-DCMD=${CMAKE_COMMAND};-DCTIL=$<TARGET_FILE:ctil>;-DCTIL_OPTS=@${xspe_ctil_optdir}/lib_hidset1.rsp;-DINPUT=${hid_core}|${hid_lib}|${PROJECT_SOURCE_DIR}/src/dev/dev/package.lisp|${PROJECT_SOURCE_DIR}/src/dev/dev/dev.lisp|${XSPE_CORE_DEVREG}|${PROJECT_SOURCE_DIR}/src/dev/input/ps2/package.lisp|${PROJECT_SOURCE_DIR}/src/dev/input/ps2/ps2.lisp|${PROJECT_SOURCE_DIR}/tools/isagen/set1.lisp;-DOUT=@OUT@;-P;${PROJECT_SOURCE_DIR}/tools/isagen/buildgen.cmake"
+    "-DCMD=${CMAKE_COMMAND};-DCTIL=$<TARGET_FILE:ctil>;-DCTIL_OPTS=@${xspe_ctil_optdir}/lib_hidset1.rsp;-DINPUT=${hid_core}|${hid_lib}|${PROJECT_SOURCE_DIR}/src/dev/dev/package.lisp|${PROJECT_SOURCE_DIR}/src/dev/dev/dev.lisp|${XSPE_CORE_DEVREG}|${XSPE_CORE_COMMANDS}|${PROJECT_SOURCE_DIR}/src/dev/input/ps2/package.lisp|${PROJECT_SOURCE_DIR}/src/dev/input/ps2/ps2.lisp|${PROJECT_SOURCE_DIR}/tools/isagen/set1.lisp;-DOUT=@OUT@;-P;${PROJECT_SOURCE_DIR}/tools/isagen/buildgen.cmake"
     -DOUT=${CMAKE_CURRENT_BINARY_DIR}/hidset1/hidset1.h -DREF=${PROJECT_SOURCE_DIR}/tools/ctil/resolute/dos/hidset1.h
     -P ${xspe_tests}/regenfile.cmake)
 # the keyboard-as-pad table the back ends read (tools/ctil/resolute/hid/hidkeypad.h, committed) solved again
@@ -546,3 +515,15 @@ xspe_lower_run(lower_lib_chdcodec lib_chdcodec ${lib_chdcodec})
 xspe_eval_test(lib_chd ${XSPE_CORE} ${XSPE_LIB} ${CMAKE_CURRENT_LIST_DIR}/chd.lisp)
 # the Vorbis decoder and the Ogg demultiplexer (src/lib/vorbis, src/lib/ogg.lisp)
 include(${CMAKE_CURRENT_LIST_DIR}/vorbis/tests.cmake)
+# <string.h> as src/lib/libc declares it, on 6-bit characters and 18-bit addresses (libc6bnd.lisp): the declarations
+# name no character's width; evaluated and lowered
+set(lib_libc6 ${XSPE_CORE} ${XSPE_LIB} ${PROJECT_SOURCE_DIR}/src/lib/libc/package.lisp
+    ${PROJECT_SOURCE_DIR}/src/lib/libc/form.lisp ${CMAKE_CURRENT_LIST_DIR}/libc6bnd.lisp
+    ${PROJECT_SOURCE_DIR}/src/lib/libc/string.lisp ${PROJECT_SOURCE_DIR}/src/lib/libc/posix.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/libc6.lisp)
+xspe_eval_test(lib_libc6 ${lib_libc6})
+xspe_lower_run(lower_lib_libc6 lib_libc6 ${lib_libc6})
+# the declarations of the C++ library (src/lib/libcxx) under its checker, and planted faults it must refuse. Data
+# read when a compiler is built: no run-time code, so no lowered run
+include(${PROJECT_SOURCE_DIR}/src/lib/libcxx/files.cmake)
+xspe_eval_test(lib_libcxx ${XSPE_CORE} ${XSPE_LIBCXX} ${CMAKE_CURRENT_LIST_DIR}/libcxx.lisp)

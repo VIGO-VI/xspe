@@ -67,17 +67,28 @@ if(XSPE_ECL_ORACLE)
     endif()
 endif()
 
-# ctil_golden(name mode expected input...): ctil MODE over the inputs, its
+# ctil_golden(name mode expected [EXPECT_NONZERO] input...): ctil MODE over the inputs, its
 # output and exit status against EXPECTED (ctil's own reader, evaluator and
-# rejection tests, whose golden files sit beside their inputs).
+# rejection tests, whose golden files sit beside their inputs). EXPECT_NONZERO
+# marks a test whose golden is meant to end with a nonzero [exit N] (checked by
+# tools/ci/check-tests.py and goldcmp.cmake).
 function(ctil_golden name mode expected)
+    set(in ${ARGN})
+    set(nz_arg)
+    if(in)
+        list(GET in 0 _first)
+        if(_first STREQUAL "EXPECT_NONZERO")
+            list(REMOVE_AT in 0)
+            set(nz_arg -DEXPECT_NONZERO=ON)
+        endif()
+    endif()
     add_test(NAME ${name}
-        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} -DCTIL_OPTS=@${xspe_ctil_optdir}/${name}.rsp "-DMODE=${mode}" "-DINPUT=${ARGN}"
-            -DEXPECTED=${expected} -DGOT=${name}.out ${xspe_golden_args} -P ${xspe_tests}/golden.cmake)
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} -DCTIL_OPTS=@${xspe_ctil_optdir}/${name}.rsp "-DMODE=${mode}" "-DINPUT=${in}"
+            -DEXPECTED=${expected} -DGOT=${name}.out ${nz_arg} ${xspe_golden_args} -P ${xspe_tests}/golden.cmake)
     set_tests_properties(${name} PROPERTIES LABELS golden)
     # the files it evaluates, in order: what a search fixture it requires must read first (xspe_search_fixture);
     # kept at configure time only, not written into the test's properties
-    set_property(GLOBAL PROPERTY xspe_input_${name} "${ARGN}")
+    set_property(GLOBAL PROPERTY xspe_input_${name} "${in}")
 endfunction()
 set(xspe_tests ${CMAKE_CURRENT_SOURCE_DIR})
 # the SPU's description under the model with SPU ISA 1.2's optional double-precision instructions (pxc8i), whatever
@@ -92,9 +103,9 @@ endforeach()
 file(GLOB reader_rejects RELATIVE ${xspe_tests}/reader ${xspe_tests}/reader/err_*.lisp)
 foreach(f ${reader_rejects})
     get_filename_component(t ${f} NAME_WE)
-    ctil_golden(reader_${t} --read ${xspe_tests}/reader/${t}.out ${xspe_tests}/reader/${f})
+    ctil_golden(reader_${t} --read ${xspe_tests}/reader/${t}.out EXPECT_NONZERO ${xspe_tests}/reader/${f})
 endforeach()
-foreach(t basic package menv shadow native estack coerce exits closures circle bounds ival strgc readeval fmtflt seqpos seqlist setops hashdag hashspread keylong)
+foreach(t basic package menv shadow native estack coerce exits closures circle bounds bignumreuse ival strgc readeval fmtflt seqpos seqlist strnul setops hashdag hashspread keylong)
     ctil_golden(eval_${t} --eval ${xspe_tests}/eval/${t}.out ${xspe_tests}/eval/${t}.lisp)
     if(XSPE_ECL_ORACLE)
         add_test(NAME eval_${t}_ecl
@@ -173,21 +184,21 @@ add_test(NAME lower_emit_parts_inline COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_F
 file(GLOB eval_rejects RELATIVE ${xspe_tests}/eval ${xspe_tests}/eval/err_*.lisp)
 foreach(f ${eval_rejects})
     get_filename_component(t ${f} NAME_WE)
-    ctil_golden(eval_${t} --eval ${xspe_tests}/eval/${t}.out ${xspe_tests}/eval/${f})
+    ctil_golden(eval_${t} --eval ${xspe_tests}/eval/${t}.out EXPECT_NONZERO ${xspe_tests}/eval/${f})
 endforeach()
 # a macro defined again in another file, here another package's inherited through :use (#382)
-ctil_golden(eval_err_macro_again --eval ${xspe_tests}/eval/macro_again.out
+ctil_golden(eval_err_macro_again --eval ${xspe_tests}/eval/macro_again.out EXPECT_NONZERO
     ${xspe_tests}/eval/macro_again_a.lisp ${xspe_tests}/eval/macro_again_b.lisp)
 # a function or a variable defined again in another file (#798): refused, both files named; a hook defined again
 # under its notinline mark taken
-ctil_golden(eval_err_defun_again --eval ${xspe_tests}/eval/defun_again.out
+ctil_golden(eval_err_defun_again --eval ${xspe_tests}/eval/defun_again.out EXPECT_NONZERO
     ${xspe_tests}/eval/defun_again_a.lisp ${xspe_tests}/eval/defun_again_b.lisp)
-ctil_golden(eval_err_defvar_again --eval ${xspe_tests}/eval/defvar_again.out
+ctil_golden(eval_err_defvar_again --eval ${xspe_tests}/eval/defvar_again.out EXPECT_NONZERO
     ${xspe_tests}/eval/defvar_again_a.lisp ${xspe_tests}/eval/defvar_again_b.lisp)
 # a DEFUN over another file's macro, or a DEFMACRO over its function (#867): refused, both places named
-ctil_golden(eval_err_defun_over_macro --eval ${xspe_tests}/eval/defun_over_macro.out
+ctil_golden(eval_err_defun_over_macro --eval ${xspe_tests}/eval/defun_over_macro.out EXPECT_NONZERO
     ${xspe_tests}/eval/defun_over_macro_a.lisp ${xspe_tests}/eval/defun_over_macro_b.lisp)
-ctil_golden(eval_err_defmacro_over_defun --eval ${xspe_tests}/eval/defmacro_over_defun.out
+ctil_golden(eval_err_defmacro_over_defun --eval ${xspe_tests}/eval/defmacro_over_defun.out EXPECT_NONZERO
     ${xspe_tests}/eval/defmacro_over_defun_a.lisp ${xspe_tests}/eval/defmacro_over_defun_b.lisp)
 
 # Machine-description files: ctil --eval against tests/golden/<name>.out,
@@ -327,12 +338,14 @@ endif()
 # The x86-64 tiles of that pinned selection, made once per build as the kit's are (cmake/kit.cmake)
 # and loaded by the tests that search with them, instead of each test sampling every flag pair again
 set(isel_x86_tiles ${CMAKE_CURRENT_BINARY_DIR}/x86tiles.lisp)
+set(isel_x86_tiles_rsp ${CMAKE_CURRENT_BINARY_DIR}/x86tiles.rsp)
 set(isel_x86_tiles_in ${XSPE_CORE} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86})
+xspe_write_rsp(${isel_x86_tiles_rsp} ${isel_x86_tiles_in})
 add_custom_command(OUTPUT ${isel_x86_tiles}
-    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> "-DINPUT=${isel_x86_tiles_in}"
+    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DINPUT_RSP=${isel_x86_tiles_rsp}
         "-DFORM=(dump-host-tiles \"x86\")" -DOUT=${isel_x86_tiles}
         ${xspe_isplans_cache} -P ${PROJECT_SOURCE_DIR}/cmake/isplans.cmake
-    DEPENDS ctil ${isel_x86_tiles_in} ${PROJECT_SOURCE_DIR}/cmake/isplans.cmake
+    DEPENDS ctil ${isel_x86_tiles_in} ${isel_x86_tiles_rsp} ${PROJECT_SOURCE_DIR}/cmake/isplans.cmake
         ${PROJECT_SOURCE_DIR}/tools/ctil/lisp/prelude.lisp
     COMMENT "isel: the x86-64 tiles of the tests' pinned selection"
     VERBATIM)
@@ -343,13 +356,15 @@ add_custom_target(isel_x86_tiles ALL DEPENDS ${isel_x86_tiles})
 # PS3 kit's are
 set(isel_ppu_start ${PROJECT_SOURCE_DIR}/src/sys/ps3/start.lisp)
 set(isel_ppu_plans ${CMAKE_CURRENT_BINARY_DIR}/ppcx86pl.lisp)
+set(isel_ppu_plans_rsp ${CMAKE_CURRENT_BINARY_DIR}/ppcx86pl.rsp)
 set(isel_ppu_plans_in ${XSPE_CORE} ${isel_ppu_start} ${XSPE_PPC} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${isel_x86_tiles}
     ${XSPE_ISEL_PPCX86})
+xspe_write_rsp(${isel_ppu_plans_rsp} ${isel_ppu_plans_in})
 add_custom_command(OUTPUT ${isel_ppu_plans}
-    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> "-DINPUT=${isel_ppu_plans_in}"
+    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DINPUT_RSP=${isel_ppu_plans_rsp}
         "-DFORM=(dump-pair-plans \"ppcx86\")" -DOUT=${isel_ppu_plans}
         -DWORKERS=${XSPE_CTIL_WORKERS} ${xspe_isplans_cache} -P ${PROJECT_SOURCE_DIR}/cmake/isplans.cmake
-    DEPENDS ctil ${isel_ppu_plans_in} ${PROJECT_SOURCE_DIR}/cmake/isplans.cmake
+    DEPENDS ctil ${isel_ppu_plans_in} ${isel_ppu_plans_rsp} ${PROJECT_SOURCE_DIR}/cmake/isplans.cmake
         ${PROJECT_SOURCE_DIR}/tools/ctil/lisp/prelude.lisp
     COMMENT "isel: the PPU -> x86-64 plans of the tests' pinned selection"
     VERBATIM)
@@ -364,13 +379,40 @@ set_tests_properties(isel_ppu_plans_build PROPERTIES
     FIXTURES_SETUP isel_ppu_plans_fix
     RESOURCE_LOCK xspe_build
     PROCESSORS ${XSPE_CTIL_WORKERS})
+# Deduplicate Lisp input files while preserving intentional float-model mode switches
+# (fmodelexact.lisp and fmodelunsafe.lisp): list(REMOVE_DUPLICATES) keeps only the
+# first occurrence, which dropped a later fmodelunsafe.lisp after XSPE_ISEL_CORE's
+# fmodelexact.lisp (present_rsx_grv in present_trace, present_reuse, etc.).
+function(xspe_dedup_inputs var)
+    set(out)
+    set(seen)
+    foreach(f IN LISTS ${var})
+        if(f STREQUAL "${XSPE_CORE_FMODEL_EXACT}" OR f STREQUAL "${XSPE_CORE_FMODEL_UNSAFE}")
+            list(APPEND out "${f}")
+        elseif(NOT f IN_LIST seen)
+            list(APPEND seen "${f}")
+            list(APPEND out "${f}")
+        endif()
+    endforeach()
+    set(${var} "${out}" PARENT_SCOPE)
+endfunction()
+
 function(xspe_eval_test name)
-    list(REMOVE_DUPLICATES ARGN) # two areas may each name the file of a form that both use (xspe_area_added)
-    ctil_golden(${name} --eval ${XSPE_GOLDEN_DIR}/${name}.out ${ARGN})
+    set(in ${ARGN})
+    set(nz)
+    if(in)
+        list(GET in 0 _first)
+        if(_first STREQUAL "EXPECT_NONZERO")
+            list(REMOVE_AT in 0)
+            set(nz EXPECT_NONZERO)
+        endif()
+    endif()
+    xspe_dedup_inputs(in) # two areas may each name the file of a form that both use (xspe_area_added)
+    ctil_golden(${name} --eval ${XSPE_GOLDEN_DIR}/${name}.out ${nz} ${in})
     if(XSPE_ECL_ORACLE)
         add_test(NAME ${name}_ecl
             COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} -DCTIL_OPTS=@${xspe_ctil_optdir}/${name}_ecl.rsp -DECL=${XSPE_ECL}
-                "-DINPUT=${ARGN}" -P ${xspe_tests}/eclcmp.cmake)
+                "-DINPUT=${in}" -P ${xspe_tests}/eclcmp.cmake)
         set_tests_properties(${name}_ecl PROPERTIES LABELS oracle)
     endif()
 endfunction()
@@ -559,12 +601,16 @@ xspe_eval_test(core_etc ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/lib/texfmt/etc.li
 # subresources, viewport swizzle, conservative rasterization, stream-out, conditional rendering, compute dispatch
 xspe_eval_test(core_gfx ${XSPE_CORE} ${XSPE_BUILD_LISP} ${XSPE_RTCACHE} ${xspe_tests}/core/gfx.lisp)
 xspe_eval_test(core_gfx_gpuown ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/core/gfx/gpuown.lisp ${xspe_tests}/core/gfx_gpuown.lisp)
+xspe_eval_test(core_perf_gpuown_guard ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/core/gfx/gpuown.lisp ${xspe_tests}/core/perf_gpuown_guard.lisp)
+set_tests_properties(core_perf_gpuown_guard PROPERTIES LABELS perf)
 # arch-neutral RVSDG core + solver-derived peephole extension hook (src/core/grv*.lisp, #2497)
 xspe_eval_test(core_grv_peephole ${XSPE_CORE} ${XSPE_CORE_GRV} ${xspe_tests}/core/grv_peephole.lisp)
 # automatic solver decision-tree peephole extraction + grvpass integration (src/core/grvpeep.lisp, #2497)
 xspe_eval_test(core_grv_peephole_derive ${XSPE_CORE} ${XSPE_CORE_GRV} ${xspe_tests}/core/grv_peephole_derive.lisp)
 # host-neutral cost-searched four-component register and vector packer (src/core/grvpack.lisp, #3422)
 xspe_eval_test(core_grvpack ${XSPE_CORE} ${XSPE_CORE_GRV} ${xspe_tests}/core/grvpack.lisp)
+# host-neutral DEFINE-GRV-RA-FEW refusal and boundary guards (src/core/grvalloc.lisp)
+xspe_eval_test(core_grvfew ${XSPE_CORE} ${XSPE_CORE_GRV} ${xspe_tests}/core/grvfew.lisp)
 # the audio state's rules (src/core/audio/audio.lisp): resampling, the tables, envelopes, effects, events
 xspe_eval_test(core_audio ${XSPE_CORE} ${xspe_tests}/core/audio.lisp)
 # the ADPCM kinds (src/core/audio/adpcm.lisp): the derived steps, each clause, long runs; and what they refuse
@@ -583,12 +629,13 @@ xspe_eval_test(core_audrs ${XSPE_CORE} ${xspe_tests}/core/audrs.lisp ${xspe_test
 add_test(NAME lower_audfm
     COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/lower_audfm.rsp -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
         -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower
-        "-DINPUT=${XSPE_CORE};${xspe_tests}/core/audfm.lisp"
+        "-DINPUT=${XSPE_CORE};${PROJECT_SOURCE_DIR}/src/core/soundchip.lisp;${PROJECT_SOURCE_DIR}/src/core/audio/audfm.lisp;${xspe_tests}/core/audfm.lisp"
         -DNAME=audfm -DEXPECTED=${XSPE_GOLDEN_DIR}/lower_audfm.out ${xspe_golden_args}
         ${xspe_lowcmp_cache} -P ${xspe_tests}/lowcmp.cmake)
 set_tests_properties(lower_audfm PROPERTIES LABELS golden)
 # the wavetable voices (src/core/audio/audwt.lisp): gains, pitch, loops, ramps, notes, each by its rule
-xspe_eval_test(core_audwt ${XSPE_CORE} ${xspe_tests}/core/audwt.lisp)
+xspe_eval_test(core_audwt ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/core/soundchip.lisp
+    ${PROJECT_SOURCE_DIR}/src/core/audio/audwt.lisp ${xspe_tests}/core/audwt.lisp)
 if(XSPE_REGEN AND XSPE_SCARLETNX_DIR)
     add_test(NAME core_bcn_scarletnx
         COMMAND ${CMAKE_COMMAND} ${XSPE_CC_ARG} -DSRC=${xspe_tests}/core/bcref.c
@@ -620,6 +667,12 @@ add_test(NAME core_devregslips COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:cti
 xspe_eval_test(core_devnarrow ${XSPE_CORE} ${XSPE_CORE_DEVREG} ${xspe_tests}/core/devnarrow.lisp ${xspe_tests}/core/run.lisp)
 # registers that go by the access: ports of several sizes, rows of rows, a register in two halves
 xspe_eval_test(core_devwords ${XSPE_CORE} ${XSPE_CORE_DEVREG} ${xspe_tests}/core/devwords.lisp ${xspe_tests}/core/run.lisp)
+# a unit's commands, each declared once (src/core/commands.lisp): a stream of words, an exchange of bytes, a packet; each slip
+xspe_eval_test(core_commands ${XSPE_CORE} ${XSPE_CORE_COMMANDS} ${xspe_tests}/core/commands.lisp ${xspe_tests}/core/run.lisp)
+add_test(NAME core_commandslips COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches}
+    "-DFILES=${core_devreg_files}|${XSPE_CORE_COMMANDS}|${xspe_tests}/core/commands.lisp" -DSLIPS=${xspe_tests}/core/commandslips.lisp
+    -DGOLDEN=${xspe_tests}/golden/core_commandslips.out -DOUT=${CMAKE_CURRENT_BINARY_DIR}/commandslips
+    -P ${xspe_tests}/core/devregslips.cmake)
 # what lies where in an address space and the searched map to a host's (src/core/addrspace.lisp): the PS3's on each host,
 # refusals, slips and wrong plans; and each map found put to the SAT solver
 set(core_addrspace_files ${XSPE_CORE} ${XSPE_CORE_ADDRSPACE} ${PROJECT_SOURCE_DIR}/src/sys/ps3/space.lisp)
@@ -655,16 +708,16 @@ xspe_eval_test(core_hostmodel ${XSPE_CORE} ${xspe_tests}/core/hmodel.lisp)
 # WORKER-MAP (src/core/worker.lisp) in 3 worker processes (tools/btil/src/worker.c): the results in
 # item order with their sharing, the output, and a worker that fails
 ctil_golden(core_worker --eval ${XSPE_GOLDEN_DIR}/core_worker.out ${XSPE_CORE} ${xspe_tests}/core/worker.lisp)
-ctil_golden(core_workerr --eval ${XSPE_GOLDEN_DIR}/core_workerr.out ${XSPE_CORE} ${xspe_tests}/core/workerr.lisp)
+ctil_golden(core_workerr --eval ${XSPE_GOLDEN_DIR}/core_workerr.out EXPECT_NONZERO ${XSPE_CORE} ${xspe_tests}/core/workerr.lisp)
 # a function that leaves the map in a worker (a RETURN-FROM to a block outside it): an error with the item
-ctil_golden(core_workesc --eval ${XSPE_GOLDEN_DIR}/core_workesc.out ${XSPE_CORE} ${xspe_tests}/core/workesc.lisp)
+ctil_golden(core_workesc --eval ${XSPE_GOLDEN_DIR}/core_workesc.out EXPECT_NONZERO ${XSPE_CORE} ${xspe_tests}/core/workesc.lisp)
 ctil_golden(core_workone --eval ${XSPE_GOLDEN_DIR}/core_workone.out ${XSPE_CORE} ${xspe_tests}/core/workone.lisp)
 xspe_ctil_opts(TESTS core_workone OPTS --workers 2)
 # an error that is not the item's (WITH-RUN-ERRORS): it ends the run, with :failed too
-ctil_golden(core_workrun --eval ${XSPE_GOLDEN_DIR}/core_workrun.out ${XSPE_CORE} ${xspe_tests}/core/workrun.lisp)
+ctil_golden(core_workrun --eval ${XSPE_GOLDEN_DIR}/core_workrun.out EXPECT_NONZERO ${XSPE_CORE} ${xspe_tests}/core/workrun.lisp)
 xspe_ctil_opts(TESTS core_workrun OPTS --workers 1)
 # a result that does not read back (a struct in it): an error with the item, not a read error in ctil
-ctil_golden(core_workunr --eval ${XSPE_GOLDEN_DIR}/core_workunr.out ${XSPE_CORE} ${xspe_tests}/core/workunr.lisp)
+ctil_golden(core_workunr --eval ${XSPE_GOLDEN_DIR}/core_workunr.out EXPECT_NONZERO ${XSPE_CORE} ${xspe_tests}/core/workunr.lisp)
 xspe_ctil_opts(TESTS core_worker core_workerr core_workesc core_workunr OPTS --workers 3)
 # :failed and :limit: an item that fails, or runs past its limit, has a result of its own and the map goes on
 # (an item has no limit on Win32: tools/btil/src/worker.c)
@@ -820,6 +873,15 @@ add_test(NAME cost_manifest
         -DSRC=${PROJECT_SOURCE_DIR} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/cost_manifest
         "-DINPUT=${xspe_cost_manifest_in}" -P ${xspe_tests}/core/costmanifest.cmake)
 set_property(GLOBAL PROPERTY xspe_input_cost_manifest "${xspe_cost_manifest_in}")
+# live host-silicon cost calibrator -> declarative Lisp export -> passplan/bufplan/cost.lisp end-to-end
+set(xspe_placecal_export_in ${XSPE_CORE}
+    ${PROJECT_SOURCE_DIR}/src/core/gfx/bufplan.lisp)
+list(REMOVE_DUPLICATES xspe_placecal_export_in)
+add_test(NAME core_placecal_export
+    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} -DCTIL_OPTS=@${xspe_ctil_optdir}/core_placecal_export.rsp
+        ${XSPE_CC_ARG} -DSRC=${PROJECT_SOURCE_DIR} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/placecal_export
+        "-DINPUT=${xspe_placecal_export_in}" -P ${xspe_tests}/core/placecal_export.cmake)
+set_property(GLOBAL PROPERTY xspe_input_core_placecal_export "${xspe_placecal_export_in}")
 # the compilers the configure refuses, and the text it says (cmake/compilercheck.cmake)
 add_test(NAME cmake_compiler_check COMMAND ${CMAKE_COMMAND} -DSRC=${PROJECT_SOURCE_DIR}
     -P ${xspe_tests}/core/compilercheck.cmake)
@@ -855,7 +917,7 @@ add_test(NAME cmake_models_map COMMAND ${CMAKE_COMMAND} -DSRC=${PROJECT_SOURCE_D
 # two models of one family (src/core/model.lisp): their own ISAs, MODEL-ISA-OF, WITH-FAMILY-MODELS expanded once each
 xspe_eval_test(core_models ${XSPE_CORE} ${xspe_tests}/core/models.lisp)
 # what an hle build may weaken, by name; its last line asks for a name nobody declared
-xspe_eval_test(core_weaken ${XSPE_CORE} ${xspe_tests}/core/weaken.lisp)
+xspe_eval_test(core_weaken EXPECT_NONZERO ${XSPE_CORE} ${xspe_tests}/core/weaken.lisp)
 # thread-pool cost lookup keyed by (model, threads) with nearest-thread fallback (src/core/cost/pool.lisp)
 xspe_eval_test(core_pool_costs ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/core/cost/pool.lisp
     ${xspe_tests}/core/pool_costs.lisp)
@@ -989,9 +1051,10 @@ set(XSPE_BE_RUN "" CACHE STRING "what runs XSPE_BE_CC's programs here (qemu-ppc6
 # GOLDEN file: the expected output, where it is not the golden directory's <test>.out
 # KEEP regex: compare only the golden file's records that match it (goldcmp.cmake), for a build that runs part
 # ONLY regex: compare only the program's lines that match it (lowcmp.cmake), for a test of lines of its own
+# RESOLUTES list: ctil's -R (unix,step), where the program needs more than the unix resolute
 function(xspe_lower_run test name)
-    cmake_parse_arguments(PARSE_ARGV 2 run "NO_ECL;APART" "GOLDEN;KEEP;ONLY;PARTS;DROP;STDERR_DROP" "ARGS;ECL_ARGS;RUN")
-    list(REMOVE_DUPLICATES run_UNPARSED_ARGUMENTS) # as in xspe_eval_test
+    cmake_parse_arguments(PARSE_ARGV 2 run "NO_ECL;APART" "GOLDEN;KEEP;ONLY;PARTS;DROP;STDERR_DROP;RESOLUTES" "ARGS;ECL_ARGS;RUN")
+    xspe_dedup_inputs(run_UNPARSED_ARGUMENTS) # as in xspe_eval_test
     if(NOT run_GOLDEN)
         set(run_GOLDEN ${XSPE_GOLDEN_DIR}/${test}.out)
     endif()
@@ -1004,6 +1067,9 @@ function(xspe_lower_run test name)
     endif()
     if(run_DROP)
         list(APPEND keep "-DDROP=${run_DROP}")
+    endif()
+    if(run_RESOLUTES)
+        list(APPEND keep "-DRESOLUTES=${run_RESOLUTES}")
     endif()
     if(run_STDERR_DROP)
         list(APPEND keep "-DSTDERR_DROP=${run_STDERR_DROP}")
@@ -1054,6 +1120,17 @@ endfunction()
 function(xspe_lower_test name)
     xspe_lower_run(lower_${name} ${name} ${ARGN})
 endfunction()
+# xspe_picture_tests(name files...): the picture that FILES, a machine, make of random states, which picture.lisp beside
+# the caller gives (tests/grv/picstates.lisp). NAME_picture: the hashes of a few, whose golden the text before a change
+# made (tools/ci/picture-sweep.py compares many). NAME_graph: a graphics chip's graph against them (graph.lisp)
+function(xspe_picture_tests name)
+    set(grv ${xspe_tests}/grv)
+    set(states ${grv}/picstates.lisp ${CMAKE_CURRENT_LIST_DIR}/picture.lisp)
+    set(judge ${ARGN} ${XSPE_ISEL_CORE} ${XSPE_ISEL_GRV} ${PROJECT_SOURCE_DIR}/src/isel/grvrun.lisp ${grv}/judge.lisp ${XSPE_PIXEL_SEARCH} ${states})
+    xspe_eval_test(${name}_picture ${ARGN} ${states} ${grv}/sums.lisp)
+    xspe_eval_test(${name}_graph ${judge} ${grv}/rowsfew.lisp ${grv}/rowsjudge.lisp ${CMAKE_CURRENT_LIST_DIR}/graph.lisp ${grv}/run.lisp)
+    xspe_lower_test(${name}_graph ${judge} ${grv}/rowsall.lisp ${grv}/rowsjudge.lisp ${CMAKE_CURRENT_LIST_DIR}/graph.lisp)
+endfunction()
 # A plan search that tests share (PAIR-SEARCH: the same files read up to it, so the same entry of the build's
 # search cache): xspe_search_fixture(fixture TESTS tests... [WORKERS n] [OPTS opts...] INPUT files...) searches
 # once a run, in WORKERS (default XSPE_CTIL_WORKERS) workers, as the fixture's setup, which evaluates INPUT (the
@@ -1068,7 +1145,7 @@ function(xspe_search_fixture fixture)
     if(NOT DEFINED fx_WORKERS OR fx_WORKERS STREQUAL "")
         set(fx_WORKERS ${XSPE_CTIL_WORKERS})
     endif()
-    list(REMOVE_DUPLICATES fx_INPUT) # as in xspe_eval_test: a test that names its files itself does the same to its list
+    xspe_dedup_inputs(fx_INPUT) # as in xspe_eval_test: a test that names its files itself does the same to its list
     list(LENGTH fx_INPUT n)
     foreach(t ${fx_TESTS})
         get_property(in GLOBAL PROPERTY xspe_input_${t})
@@ -1127,7 +1204,7 @@ file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/reject)
 foreach(f ${lower_rejects})
     get_filename_component(t ${f} NAME_WE)
     ctil_golden(reject_${t} "--emit ${CMAKE_CURRENT_BINARY_DIR}/reject/${t}.c"
-        ${xspe_tests}/reject/${t}.out ${XSPE_CORE} ${xspe_tests}/reject/${f})
+        ${xspe_tests}/reject/${t}.out EXPECT_NONZERO ${XSPE_CORE} ${xspe_tests}/reject/${f})
 endforeach()
 
 # Each description area adds its own tests in tests/<area>/tests.cmake, using
@@ -1158,6 +1235,21 @@ add_test(NAME cmake_script_policy COMMAND ${CMAKE_COMMAND} -DROOT=${PROJECT_SOUR
 # CTest splits PASS/FAIL/SKIP_REGULAR_EXPRESSION at bare ';' outside [...] (#4252)
 add_test(NAME cmake_regex_semicolon COMMAND ${CMAKE_COMMAND} -DROOT=${PROJECT_SOURCE_DIR}
          -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/regex_semicolon.cmake)
+# the PS2's GS on a graphics chip, for the tests of each of its hosts: what makes a shader of a pixel's rules, the nodes of the GS's
+# (written once, tests/present/gsnodes.lisp), its shaders and its queue
+set(xspe_gs_nodes ${CMAKE_CURRENT_BINARY_DIR}/gsnodes.lisp)
+set(xspe_gs_nodes_in ${XSPE_CORE} ${XSPE_GS} ${XSPE_ISEL_CORE} ${XSPE_ISEL_GRV} ${XSPE_PIXEL_SEARCH})
+add_custom_command(OUTPUT ${xspe_gs_nodes}
+    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> "-DINPUT=${xspe_gs_nodes_in}"
+        -DSCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/present/gsnodes.lisp -DOUT=${xspe_gs_nodes}
+        -DWORKERS=${XSPE_CTIL_WORKERS} ${xspe_isplans_cache} -P ${PROJECT_SOURCE_DIR}/cmake/isplans.cmake
+    DEPENDS ctil ${xspe_gs_nodes_in} ${CMAKE_CURRENT_SOURCE_DIR}/present/gsnodes.lisp ${PROJECT_SOURCE_DIR}/cmake/isplans.cmake
+    COMMENT "tests: the nodes of the GS's pixels"
+    VERBATIM)
+add_custom_target(xspe_gs_nodes ALL DEPENDS ${xspe_gs_nodes})
+set(xspe_gs_shaders ${XSPE_CORE_GRVPIXEL} ${PROJECT_SOURCE_DIR}/src/present/pixelpicture.lisp
+    ${PROJECT_SOURCE_DIR}/src/present/pixelbatch.lisp ${xspe_gs_nodes} ${PROJECT_SOURCE_DIR}/src/isel/guest-gs.lisp)
+set(xspe_gs_card ${xspe_gs_shaders} ${PROJECT_SOURCE_DIR}/src/sys/ps2/gsqueue.lisp)
 set(xspe_test_areas)
 foreach(isa ${XSPE_ISAS})
     list(APPEND xspe_test_areas isa/${isa})
@@ -1222,38 +1314,14 @@ xspe_eval_test(core_aesgcm ${XSPE_CORE} ${XSPE_LIB} ${XSPE_X86} ${XSPE_A64_A78C}
     ${PROJECT_SOURCE_DIR}/src/isa/x86/cost/znver4.lisp
     ${PROJECT_SOURCE_DIR}/src/isa/x86/aesgcm.lisp ${PROJECT_SOURCE_DIR}/src/isa/arm/a64/aesgcm.lisp
     ${xspe_tests}/core/aesgcm.lisp)
-# native CRC-32 / CRC-32C / GHASH kernels emitted from core:crc-plan / core:ghash-plan
-# (src/isa/{x86,a64}/crchw.lisp): x86-64 bytes decoded end-to-end by x86-decode (:znver4 256b,
-# :skl 128b, SSE4.2 CRC32C, :core2 fallback) and A64 kernels executed on xspe's A64 interpreter
-xspe_eval_test(core_crchw ${XSPE_CORE} ${XSPE_LIB} ${XSPE_X86} ${XSPE_A64_A78C}
-    ${PROJECT_SOURCE_DIR}/src/isa/arm/a64/model/a57.lisp ${PROJECT_SOURCE_DIR}/src/isa/arm/a64/model/g4.lisp
-    ${PROJECT_SOURCE_DIR}/src/isa/x86/cost/core2.lisp ${PROJECT_SOURCE_DIR}/src/isa/x86/cost/skl.lisp
-    ${PROJECT_SOURCE_DIR}/src/isa/x86/cost/znver4.lisp
-    ${PROJECT_SOURCE_DIR}/src/isa/x86/crchw.lisp ${PROJECT_SOURCE_DIR}/src/isa/arm/a64/crchw.lisp
-    ${xspe_tests}/core/crchw.lisp)
-# native SIMD LZ4 & Inflate decompression kernels emitted from core:decomp-plan (src/core/decompplan.lisp +
-# src/isa/{x86,a64}/decomphw.lisp): x86-64 bytes decoded end-to-end by x86-decode (:znver4, :skl, :core2, :legacy)
-# and A64 kernels (:a78c TBL AdvSIMD) executed live on xspe's A64 interpreter with canary and corrupt checks
-xspe_eval_test(core_decomphw ${XSPE_CORE} ${XSPE_LIB} ${XSPE_X86} ${XSPE_A64_A78C}
-    ${PROJECT_SOURCE_DIR}/src/isa/arm/a64/model/a57.lisp ${PROJECT_SOURCE_DIR}/src/isa/arm/a64/model/g4.lisp
-    ${PROJECT_SOURCE_DIR}/src/isa/x86/cost/core2.lisp ${PROJECT_SOURCE_DIR}/src/isa/x86/cost/skl.lisp
-    ${PROJECT_SOURCE_DIR}/src/isa/x86/cost/znver4.lisp
-    ${PROJECT_SOURCE_DIR}/src/isa/x86/decomphw.lisp ${PROJECT_SOURCE_DIR}/src/isa/x86/zstdhw.lisp
-    ${PROJECT_SOURCE_DIR}/src/isa/arm/a64/decomphw.lisp ${PROJECT_SOURCE_DIR}/src/isa/arm/a64/zstdhw.lisp
-    ${xspe_tests}/core/decomphw.lisp)
-# native SHA-256 and SHA-1 kernels emitted from core:sha256-block-plan / sha1-block-plan
-# (src/core/crypto/shaplan.lisp + src/isa/{x86,a64}/shahw.lisp): x86-64 bytes decoded end-to-end by
-# x86-decode (:znver4, :skl/:core2 fallback), and A64 kernels executed on xspe's own A64 interpreter
-# bit-exact against NIST FIPS 180-4 and :lib across empty, multi-block, and boundary lengths
-xspe_eval_test(core_shahw ${XSPE_CORE} ${XSPE_LIB} ${XSPE_X86} ${XSPE_A64_A78C}
-    ${PROJECT_SOURCE_DIR}/src/isa/arm/a64/model/a57.lisp ${PROJECT_SOURCE_DIR}/src/isa/arm/a64/model/g4.lisp
-    ${PROJECT_SOURCE_DIR}/src/isa/x86/cost/core2.lisp ${PROJECT_SOURCE_DIR}/src/isa/x86/cost/skl.lisp
-    ${PROJECT_SOURCE_DIR}/src/isa/x86/cost/znver4.lisp
-    ${PROJECT_SOURCE_DIR}/src/isa/x86/shahw.lisp ${PROJECT_SOURCE_DIR}/src/isa/arm/a64/shahw.lisp
-    ${xspe_tests}/core/shahw.lisp)
 # the A64 host's kernel files loaded together, as one ctil run makes them all for an A64 host (cmake/hosthw.cmake):
 # a name defined in two of them stops that build, and the tests above load each alone
-set(core_a64hwset_kernels aesctr crchw aesgcm adlerhw decomphw zstdhw shahw)
+# which instructions of x86 and A64 the steps of the kernels are (src/core/stepplan.lisp, by what both do), each plan against
+# the step's text with planted faults, and SHA-256 and SHA-1 with both ISAs' plans against their text
+xspe_eval_test(core_steps ${XSPE_CORE} ${XSPE_LIB} ${XSPE_X86} ${XSPE_A64_A78C} ${PROJECT_SOURCE_DIR}/src/core/stepplan.lisp
+    ${PROJECT_SOURCE_DIR}/src/isa/x86/stephost.lisp ${PROJECT_SOURCE_DIR}/src/isa/arm/a64/stephost.lisp
+    ${xspe_tests}/core/steps.lisp)
+set(core_a64hwset_kernels aesctr aesgcm adlerhw)
 list(TRANSFORM core_a64hwset_kernels REPLACE "(.+)" "${PROJECT_SOURCE_DIR}/src/isa/arm/a64/\\1.lisp")
 xspe_eval_test(core_a64hwset ${XSPE_CORE} ${XSPE_A64_A78C} ${core_a64hwset_kernels} ${xspe_tests}/core/a64hwset.lisp)
 # signature patterns written in the A64 description's terms (src/core/sigmatch.lisp, SIGMATCH-INSNS) over
@@ -1273,7 +1341,7 @@ xspe_rv64_files(core_reloc_rv64 rv64g)
 xspe_eval_test(core_reloc ${XSPE_CORE} ${XSPE_X86} ${XSPE_PPC} ${XSPE_A64_EL0} ${core_reloc_rv64} ${xspe_tests}/core/reloc.lisp)
 # parallel-move solver and DEFABI thunk frame planner (src/core/pmove.lisp)
 xspe_eval_test(core_pmove ${XSPE_CORE} ${xspe_tests}/core/pmove.lisp)
-xspe_eval_test(core_pmove_bad ${XSPE_CORE} ${xspe_tests}/core/pmove_bad.lisp)
+xspe_eval_test(core_pmove_bad EXPECT_NONZERO ${XSPE_CORE} ${xspe_tests}/core/pmove_bad.lisp)
 # branch odds, model :branch facts, DEFINSN :branch-hint and branch form cost (src/core/branch.lisp)
 xspe_eval_test(core_branch ${XSPE_CORE} ${XSPE_PPC} ${XSPE_SPU} ${XSPE_A64_EL0}
     ${PROJECT_SOURCE_DIR}/src/isa/ppc/cost.lisp
@@ -1414,6 +1482,14 @@ foreach(area
         sys/ps4
         sys/ps5
         os/orbis
+        os/hurd
+        os/unix
+        os/dragonfly
+        os/dos
+        os/sysv
+        os/aix
+        os/hpux
+        os/solaris
         sys/ps3
         os/horizon
         sys/ounce
@@ -1702,6 +1778,8 @@ xspe_ctil_opts(TESTS lower_recog_gate_c OPTS --recognise --indep-debug)
 # a DEFINE-PAGED function (src/core/host.lisp): its values as ECL's (lower_paged), and in the C the scope that
 # the loop that stores nothing opens, not the loop that changes the table (lower_paged_c)
 xspe_lower_test(paged ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/paged.lisp)
+# the table of one that calls itself holds the whole value (lower_pagedrec)
+xspe_lower_test(pagedrec ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/pagedrec.lisp)
 add_test(NAME lower_paged_c
     COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} -DCTIL_OPTS=@${xspe_ctil_optdir}/lower_paged_c.rsp -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower -DNAME=paged_c
         "-DINPUT=${XSPE_CORE};${CMAKE_CURRENT_SOURCE_DIR}/lower/paged.lisp"
@@ -1738,6 +1816,8 @@ add_test(NAME lower_vmapfuse_c
 xspe_lower_test(dropeff ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/dropeff.lisp)
 # an IF whose branches both leave the code around it (a RETURN, a RETURN-FROM): no void result variable (lower_ifbot)
 xspe_lower_test(ifbot ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/ifbot.lisp)
+# functions that call one another keep their values: a cycle's returns are solved together (lower_mutrec)
+xspe_lower_test(mutrec ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/mutrec.lisp)
 # an IF with one branch an endless LOOP left only by RETURN-FROM: the other branch's value kept (lower_loopbot)
 xspe_lower_test(loopbot ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/loopbot.lisp)
 # a comparison whose answer its own types already settle is folded, which keeps the
@@ -1825,6 +1905,10 @@ if(WIN32)
         COMMAND ${CMAKE_COMMAND} -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
             -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower
             -DTESTS=${xspe_tests} -P ${xspe_tests}/core/win32ph.cmake)
+    add_test(NAME win32_guard
+        COMMAND ${CMAKE_COMMAND} -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
+            -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower
+            -DTESTS=${xspe_tests} -P ${xspe_tests}/core/win32guard.cmake)
 endif()
 xspe_lower_test(pt ${XSPE_CORE} ${xspe_tests}/core/pt.lisp)
 xspe_lower_test(pt486 ${XSPE_CORE} ${xspe_tests}/core/pt486.lisp)
@@ -1837,6 +1921,7 @@ xspe_lower_test(buswide ${XSPE_CORE} ${XSPE_CORE_BUSMAP} ${xspe_tests}/core/busw
 xspe_lower_test(buslanes ${XSPE_CORE} ${XSPE_CORE_BUSMAP} ${xspe_tests}/core/buslanes.lisp)
 xspe_lower_test(devnarrow ${XSPE_CORE} ${XSPE_CORE_DEVREG} ${xspe_tests}/core/devnarrow.lisp)
 xspe_lower_test(devwords ${XSPE_CORE} ${XSPE_CORE_DEVREG} ${xspe_tests}/core/devwords.lisp)
+xspe_lower_test(commands ${XSPE_CORE} ${XSPE_CORE_COMMANDS} ${xspe_tests}/core/commands.lisp)
 xspe_lower_test(sextw ${XSPE_CORE} ${xspe_tests}/core/sextw.lisp)
 xspe_lower_test(audrs ${XSPE_CORE} ${xspe_tests}/core/audrs.lisp)
 xspe_lower_test(codec_block ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/lib/texfmt/bc.lisp ${PROJECT_SOURCE_DIR}/src/lib/texfmt/astc.lisp ${xspe_tests}/core/codec_block.lisp)
@@ -1956,6 +2041,8 @@ include(${xspe_tests}/dos/tests.cmake)
 # Android (tests/android/tests.cmake): the level bands and host rows in script mode; the back ends built by the NDKs
 # of XSPE_TEST_ANDROID_NDKS
 include(${xspe_tests}/android/tests.cmake)
+# where the GUI keeps its state (tests/state/tests.cmake, tools/state)
+include(${xspe_tests}/state/tests.cmake)
 # Windows 98 (tests/win32/tests.cmake): the win32 resolute's Windows 98 forms, built by mingw-w64's gcc where it is
 include(${xspe_tests}/win32/tests.cmake)
 
@@ -2091,6 +2178,14 @@ xspe_lower_test(statefs ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/statefs.h
 if(NOT WIN32)
     xspe_lower_test(statethreads ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/statethreads.h
         ${CMAKE_CURRENT_SOURCE_DIR}/lower/statethreads.lisp ${CMAKE_CURRENT_SOURCE_DIR}/lower/statethreads.c)
+endif()
+# the main thread pumps the window's events after its wait and with the machine lock let go, as on macOS
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    block()
+        string(APPEND XSPE_CC_ARG "\\;-DCTIL_MAIN_PUMP=1")
+        xspe_lower_test(mainpump ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/mainpump.h
+            ${CMAKE_CURRENT_SOURCE_DIR}/lower/mainpump.lisp ${CMAKE_CURRENT_SOURCE_DIR}/lower/mainpump.c)
+    endblock()
 endif()
 # a save state holds the guest's pages that are in swap; without the process's page map a save is refused by name
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
@@ -2425,8 +2520,8 @@ endforeach()
 get_property(xspe_all_tests DIRECTORY PROPERTY TESTS)
 set(xspe_made_texdec_grvspv_plans ${XSPE_GRVSPV_PLANS})
 set(xspe_made_texdec_spv ${XSPE_TEXDEC_SPV_LISP})
-set(xspe_made_hosthw_plans ${XSPE_AESCTR_PLANS} ${XSPE_AESCTR_PLANS_DYN} ${XSPE_SHAHW_PLANS} ${XSPE_CRCHW_PLANS}
-    ${XSPE_ADLERHW_PLANS} ${XSPE_DECOMPHW_PLANS} ${XSPE_AESGCM_PLANS})
+set(xspe_made_hosthw_plans ${XSPE_AESCTR_PLANS} ${XSPE_AESCTR_PLANS_DYN} ${XSPE_STEP_PLANS}
+    ${XSPE_ADLERHW_PLANS} ${XSPE_AESGCM_PLANS})
 set(xspe_made_kit_plans ${kit_bulk_outs})
 set(xspe_made_vdgfx_keys ${vdgfx_keys})
 foreach(made texdec_grvspv_plans texdec_spv hosthw_plans kit_plans vdgfx_keys)
@@ -2489,6 +2584,8 @@ if(Python3_Interpreter_FOUND)
     add_test(NAME ci_suite_set COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/ci/test-suite-set.py)
     # what a release of tools/dist/publish.py keeps, takes out and refuses
     add_test(NAME ci_dist_publish COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/ci/test-dist-publish.py)
+    # what the comparison of pictures (tools/ci/picture-sweep.py) plants, and leaves out, on fixed texts
+    add_test(NAME ci_picture_sweep COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/ci/test-picture-sweep.py)
     # the tests a commit range reaches in a configured tree (tools/ci/affected-tests.py), on a throwaway project
     # configured with this build's CMake, and its Ninja where the build has one
     if(CMAKE_GENERATOR MATCHES "Ninja")
@@ -2545,6 +2642,13 @@ if(Python3_Interpreter_FOUND)
     # BY HAND lines and the places without one against a number for each issue, and the check on small trees
     add_test(NAME by_hand_check COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/ci/check-by-hand.py ${PROJECT_SOURCE_DIR})
     add_test(NAME ci_check_by_hand COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/ci/test-check-by-hand.py)
+    # no tracked path breaks Windows or case-insensitive checkouts (tools/ci/check-paths.py): reserved device names,
+    # forbidden characters, trailing dots/spaces, and case-insensitive file/directory collisions
+    add_test(NAME paths_check COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/ci/check-paths.py ${PROJECT_SOURCE_DIR})
+    add_test(NAME ci_check_paths COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/ci/test-check-paths.py)
+    # every test file under tests/ is run by a cmake list, and every golden ending in nonzero [exit N] asks for it (tools/ci/check-tests.py)
+    add_test(NAME tests_check COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/ci/check-tests.py ${PROJECT_SOURCE_DIR})
+    add_test(NAME ci_check_tests COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/ci/test-check-tests.py)
     # the one-sided plan golden files (tools/ci/goldplan.py, tests/goldcmp.cmake): fake golden pairs, cheaper and
     # gained passing, dearer and lost failing, through goldplan.py and through goldcmp.cmake in cmake -P
     add_test(NAME ci_goldplan COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/ci/test-goldplan.py
@@ -2589,6 +2693,8 @@ if(Python3_Interpreter_FOUND)
         endforeach()
         add_test(NAME ci_check_machines_selftest COMMAND ${Python3_EXECUTABLE}
             ${PROJECT_SOURCE_DIR}/tools/ci/test-check-machines.py $<TARGET_FILE:ctil>)
+        add_test(NAME ci_check_machines_draw_reach COMMAND ${Python3_EXECUTABLE}
+            ${PROJECT_SOURCE_DIR}/tests/tools/test_check_machines_draw_reach.py $<TARGET_FILE:ctil>)
         # the hash by which these sweeps compare keeps every difference, and the evaluator that they keep loaded
         add_test(NAME ci_sweep_hash COMMAND ${Python3_EXECUTABLE}
             ${PROJECT_SOURCE_DIR}/tools/ci/test-sweep-hash.py $<TARGET_FILE:ctil>)
@@ -2597,6 +2703,9 @@ if(Python3_Interpreter_FOUND)
         # the sweep that compares a machine's decode with the one it replaces, on a toy machine with planted faults
         add_test(NAME ci_access_sweep COMMAND ${Python3_EXECUTABLE}
             ${PROJECT_SOURCE_DIR}/tools/ci/test-access-sweep.py $<TARGET_FILE:ctil>)
+        # the same for a unit's commands
+        add_test(NAME ci_command_sweep COMMAND ${Python3_EXECUTABLE}
+            ${PROJECT_SOURCE_DIR}/tools/ci/test-command-sweep.py $<TARGET_FILE:ctil>)
         # the sweep that compares instructions' old functions with their new bodies, on a toy ISA with planted faults
         add_test(NAME ci_body_sweep COMMAND ${Python3_EXECUTABLE}
             ${PROJECT_SOURCE_DIR}/tools/ci/test-body-sweep.py $<TARGET_FILE:ctil>)
@@ -2642,6 +2751,9 @@ if(Python3_Interpreter_FOUND)
         ${PROJECT_SOURCE_DIR}/tools/ci/test-check-hostisa-boundary.py)
     # one-command host cost measurement driver (tools/measure-host.py: --dry-run, flag/parser/summary unit tests)
     add_test(NAME measure_host_dryrun COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/test-measure-host.py)
+    # live host-silicon cost calibrator unit tests (tools/placecal/: --mock JSON/Lisp, SPIR-V builder, --cpu-only)
+    add_test(NAME placecal_unit COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/placecal/test_placecal.py
+        --cc ${CMAKE_C_COMPILER})
     # M x N guest/host ISA pairing validation sweep driver (tools/isa-sweep.py: discovery, filtering, parser, resume)
     add_test(NAME isa_sweep_unit COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/test-isa-sweep.py)
     # cross-console/cross-GPU profiling CLI tools (tools/prof/: analyze_stats, profile_run, debug_inspect)

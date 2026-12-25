@@ -14,6 +14,7 @@
 # unless its files.cmake sets XSPE_ISEL_FAMILY_<isa>: IA-32's is x86; it may
 # name several, the last one loaded first: CDC 160's are cdc and acc, the
 # hosts with fixed registers).
+# A host whose vector lanes are in another layer's file names it: XSPE_ISEL_VEC_<isa> (PowerPC's VMX: cellvec).
 #
 # A guest of a family (XSPE_ISEL_GUEST_FAMILY_<isa>: GCN's and RDNA's is
 # amd) has its pairs between what its family's pairs onto that host share:
@@ -83,6 +84,7 @@ set(XSPE_ISEL_CORE
     ${CMAKE_CURRENT_LIST_DIR}/placesat.lisp
     ${PROJECT_SOURCE_DIR}/src/core/laneplan.lisp
     ${CMAKE_CURRENT_LIST_DIR}/tile.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/ranged.lisp
     ${CMAKE_CURRENT_LIST_DIR}/subadd.lisp
     ${CMAKE_CURRENT_LIST_DIR}/flagarith.lisp
     ${CMAKE_CURRENT_LIST_DIR}/fclass.lisp
@@ -197,8 +199,7 @@ set(xspe_isel_hosts ${xspe_isel_isas} ${xspe_cpu_hosts})
 list(REMOVE_DUPLICATES xspe_isel_hosts)
 file(GLOB xspe_isel_all_lisp RELATIVE ${CMAKE_CURRENT_LIST_DIR} ${CMAKE_CURRENT_LIST_DIR}/*.lisp)
 list(SORT xspe_isel_all_lisp)
-get_cmake_property(xspe_isel_pair_vars VARIABLES)
-list(FILTER xspe_isel_pair_vars INCLUDE REGEX "^XSPE_(AUTO_PAIR|REC_PAIR_MODELS)_")
+xspe_rec_auto_guests(xspe_isel_auto_guests "${PROJECT_SOURCE_DIR}" ${XSPE_MACHINE_REC})
 foreach(guest ${xspe_isel_isas})
     set(xspe_isel_g_${guest} ${guest})
     if(DEFINED XSPE_PAIR_NAME_${guest})
@@ -233,6 +234,9 @@ foreach(host ${xspe_isel_hosts})
                 list(APPEND XSPE_ISEL_${name} ${CMAKE_CURRENT_LIST_DIR}/${h}${xspe_suf}.lisp)
             endif()
         endforeach()
+        if(DEFINED XSPE_ISEL_VEC_${host})
+            list(APPEND XSPE_ISEL_${name} ${CMAKE_CURRENT_LIST_DIR}/${XSPE_ISEL_VEC_${host}}.lisp)
+        endif()
         if("${h}xl.lisp" IN_LIST xspe_isel_all_lisp)
             list(APPEND XSPE_ISEL_${name} ${CMAKE_CURRENT_LIST_DIR}/struct.lisp)
             foreach(family ${families})
@@ -249,11 +253,10 @@ foreach(host ${xspe_isel_hosts})
             endif()
         endif()
     endif()
+    xspe_rec_auto_host_ok(_h_auto "${PROJECT_SOURCE_DIR}" "${host}" "${h}" ${xspe_cpu_hosts})
     set(xspe_isel_h_files ${xspe_isel_all_lisp})
     list(FILTER xspe_isel_h_files INCLUDE REGEX "${h}.*\\.lisp$")
-    set(xspe_isel_h_vars ${xspe_isel_pair_vars})
-    list(FILTER xspe_isel_h_vars INCLUDE REGEX "${h}$")
-    if(NOT xspe_isel_h_files AND NOT xspe_isel_h_vars)
+    if(NOT xspe_isel_h_files AND NOT _h_auto)
         continue()
     endif()
     foreach(guest ${xspe_isel_isas})
@@ -262,7 +265,8 @@ foreach(host ${xspe_isel_hosts})
         if(pair)
             list(FILTER pair INCLUDE REGEX "^${g}${h}.*\\.lisp$")
         endif()
-        if(pair OR DEFINED XSPE_AUTO_PAIR_${g}${h} OR DEFINED XSPE_REC_PAIR_MODELS_${g}${h})
+        xspe_rec_auto_pair_ok(_is_auto "${_h_auto}" "${h}" "${g}" "${guest}" ${xspe_isel_auto_guests})
+        if(pair OR _is_auto)
             string(TOUPPER ${g}${h} name)
             set(XSPE_ISEL_${name})
             if("guest-${g}.lisp" IN_LIST xspe_isel_all_lisp)
@@ -274,8 +278,8 @@ foreach(host ${xspe_isel_hosts})
             if(pair)
                 list(TRANSFORM pair PREPEND "${CMAKE_CURRENT_LIST_DIR}/")
                 list(APPEND XSPE_ISEL_${name} ${pair})
-            elseif(DEFINED XSPE_AUTO_PAIR_${g}${h})
-                xspe_auto_pair(XSPE_ISEL_${name} "${xspe_isel_gen_dir}" "${g}${h}")
+            else()
+                xspe_auto_pair(XSPE_ISEL_${name} "${xspe_isel_gen_dir}" "${g}" "${h}" "${guest}")
             endif()
             if(DEFINED XSPE_ISEL_GUEST_FAMILY_${guest})
                 set(gf ${XSPE_ISEL_GUEST_FAMILY_${guest}})
@@ -337,17 +341,6 @@ if(XSPE_GPU STREQUAL "vk" AND ("gcn" IN_LIST XSPE_GUESTS OR "rdna" IN_LIST XSPE_
         list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/guest-rdna.lisp)
     endif()
     list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/amdgrv.lisp)
-endif()
-# PS2 GS compute-raster shaders (guest-gs.lisp) + host-neutral queue/batcher (src/sys/ps2/gsqueue.lisp):
-# shared identically across every compute-raster host (Vulkan, amdgpu, sw, adreno, i915) over sxgrv + PRESENT-RASTER-*.
-# Hosts where present loads before isel (vk, amdgpu, sw) append XSPE_GS_RASTER here;
-# adreno and i915 load isel before present, so src/present/files.cmake appends XSPE_GS_RASTER after present.
-set(XSPE_GS_RASTER
-    ${CMAKE_CURRENT_LIST_DIR}/guest-gs.lisp
-    ${PROJECT_SOURCE_DIR}/src/sys/ps2/gsqueue.lisp)
-if(XSPE_GPU_HAS_RASTER AND NOT XSPE_GPU STREQUAL "adreno" AND NOT XSPE_GPU STREQUAL "i915"
-   AND "gs" IN_LIST XSPE_GUESTS)
-    list(APPEND XSPE_LISP ${XSPE_GS_RASTER})
 endif()
 # a pair that needs another guest of the build too: XSPE_ISEL_NEEDS_<PAIR>, those guests
 # vux86: VU's arithmetic is the EE's (src/isa/vu/files.cmake), ISA.MIPS's files before VU's

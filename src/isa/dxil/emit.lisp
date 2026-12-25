@@ -210,10 +210,12 @@
 (defconstant +dfn-wave-lane-idx+   37)
 (defconstant +dfn-quad-read-lane+  38)
 (defconstant +dfn-quad-op+         39)
-(defconstant +dfn-count+           40)
+(defconstant +dfn-wave-readlane+   40)
+(defconstant +dfn-count+           41)
 
 ;; SM 6.0 wave/quad dx.op.* opcodes (kept here because src/isa/dxil/gen/ops.lisp is gated by Rule 4)
 (defconstant +dxop-wave-get-lane-index+ 111)
+(defconstant +dxop-wave-readlane+       117)
 (defconstant +dxop-quad-read-lane-at+   122)
 (defconstant +dxop-quad-op+             123)
 
@@ -1257,6 +1259,12 @@
   (setf (dxm-has-ext m) 1 (dxm-uses-wave m) 1)
   (dxil-emit-dxop2 m +dfn-quad-op+ +ty-fn-qop-i32+ +dxop-quad-op+ val (dxil-const-i8 m op)))
 
+(defun dxil-emit-wave-readlane (m val lane)
+  "Emit SM 6.0 dx.op.waveReadLaneAt.i32 (opcode 117)."
+  (declare (type dxil-module m) (type (unsigned-byte 32) val lane))
+  (setf (dxm-has-ext m) 1 (dxm-uses-wave m) 1)
+  (dxil-emit-dxop2 m +dfn-wave-readlane+ +ty-fn-b2i+ +dxop-wave-readlane+ val lane))
+
 ;;; ---- Bitcode serialization helpers (static subset) ----
 
 (defun dxil-emit-types (m)
@@ -1549,6 +1557,7 @@
     (37 +ty-fn-u0i+)
     (38 +ty-fn-b2i+)
     (39 +ty-fn-qop-i32+)
+    (40 +ty-fn-b2i+)
     (t +ty-fn-u1i+)))
 
 (defun dxil-fn-attr-of (slot)
@@ -1566,7 +1575,7 @@
          (= slot +dfn-atomic-cas+) (= slot +dfn-barrier+)
          (= slot +dfn-storeoutput+) (= slot +dfn-storeoutput-i32+)
          (= slot +dfn-discard+)
-         (= slot +dfn-quad-read-lane+) (= slot +dfn-quad-op+)) 3)
+         (= slot +dfn-quad-read-lane+) (= slot +dfn-quad-op+) (= slot +dfn-wave-readlane+)) 3)
     (t 1)))
 
 (defun dxil-emit-fn-name (m slot vid)
@@ -1611,7 +1620,8 @@
     (36 (dxil-rec-str-pfx m +vst-entry+ vid "dx.op.textureGather.i32"))
     (37 (dxil-rec-str-pfx m +vst-entry+ vid "dx.op.waveGetLaneIndex"))
     (38 (dxil-rec-str-pfx m +vst-entry+ vid "dx.op.quadReadLaneAt.i32"))
-    (39 (dxil-rec-str-pfx m +vst-entry+ vid "dx.op.quadOp.i32")))
+    (39 (dxil-rec-str-pfx m +vst-entry+ vid "dx.op.quadOp.i32"))
+    (40 (dxil-rec-str-pfx m +vst-entry+ vid "dx.op.waveReadLaneAt.i32")))
   0)
 
 (defun dxil-resolve-vref (m vref cst-base)
@@ -2662,7 +2672,7 @@
          (sidx-pos (dxm-tmp-sidx-pos m))
          (psv-in-vecs 0)
          (psv-out-vecs 0)
-         (has-depth 0)
+         (psv-flag 0)
          (sig-bytes (if (> n-sig 0) (+ 4 (* 16 n-sig)) 0))
          (out-words 0)
          (n-viewid-words 0)
@@ -2675,7 +2685,7 @@
          (off-dxil 0)
          (total 0))
     (declare (type (unsigned-byte 32) dxil-words dxil-sz res-bytes n-sig isg-sz osg-sz str-raw
-                   strtab-sz sidx-n psv-in-vecs psv-out-vecs has-depth sig-bytes out-words n-viewid-words
+                   strtab-sz sidx-n psv-in-vecs psv-out-vecs psv-flag sig-bytes out-words n-viewid-words
                    psv-sz hdr-sz off-sfi0 off-isg1 off-osg1 off-psv0 off-dxil total))
     (dotimes (i n-in)
       (let ((reg (aref (dxm-sig-in-reg m) i)))
@@ -2689,7 +2699,7 @@
     (dotimes (i n-out)
       (let ((sv (aref (dxm-sig-out-sysval m) i))
             (reg (aref (dxm-sig-out-reg m) i)))
-        (when (= sv 65) (setq has-depth 1))
+        (when (= sv (if (= (dxm-stage m) +dxil-stage-vs+) 1 65)) (setq psv-flag 1))
         (when (/= reg #xFFFFFFFF)
           (setq psv-out-vecs (max psv-out-vecs (wrap 32 (+ reg 1)))))
         (if (= sv 0)
@@ -2748,7 +2758,7 @@
     (dxil-out-fourcc m 80 83 86 48)
     (dxil-out-u32 m psv-sz)
     (dxil-out-u32 m 48)
-    (dxil-out-u32 m (if (or (= (dxm-stage m) +dxil-stage-vs+) (= has-depth 1)) 1 0))
+    (dxil-out-u32 m psv-flag)
     (dotimes (i 4) (dxil-out-u32 m 0))
     (dxil-out-u32 m #xFFFFFFFF)
     (dxil-out-u32 m (if (= (dxm-stage m) +dxil-stage-vs+) 1 0))

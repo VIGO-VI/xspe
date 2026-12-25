@@ -22,8 +22,8 @@
 ;;;;   DEFAUDBANK makes a chip's bank of them, the core fields first.
 ;;;; - Buses: sums of voices with a level and a clamp rule (AUD-CLAMP), and
 ;;;;   effects as described operations (AUD-FX): a one-pole and a biquad
-;;;;   filter, a delay and an echo, reverb as a network of the stages below
-;;;;   (the PS SPU's network, dev/audio/spu; I3DL2's parameters, not rendered yet).
+;;;;   filter, a delay and an echo, reverb as a chip's network (the PS1's SPU: a voice
+;;;;   of DEFVOICE, sys/ps1; I3DL2's parameters, not rendered yet).
 ;;;; - Streams: frames at a rate, the simplest producer: lib's AUDIO-PUT is
 ;;;;   one, a 48 kHz stereo f32 stream.
 ;;;; - The output: its rate, channels, period and ring are the host's choice
@@ -122,18 +122,6 @@
   "the voice clock's sample at the machine's time CYCLES of a clock of HZ, for a state at RATE"
   (declare (type u64 cycles) (type u32 hz rate))
   (floor (* cycles rate) hz))
-
-;;; ---- formats: the ADPCM kinds core decodes --------------------------------------------------------
-
-;; [PSXSPX] "SPU ADPCM Samples": the four filters' coefficients, /64 (XA-ADPCM's are the same four, "CDROM XA
-;; Audio ADPCM Compression"; 5 to 7 of a SPU block are filter 4's)
-(defun aud-adpcm-pos (f) (declare (type u32 f)) (case f (0 0) (1 60) (2 115) (3 98) (t 122)))
-(defun aud-adpcm-neg (f) (declare (type u32 f)) (case f (0 0) (1 0) (2 -52) (3 -55) (t -60)))
-
-(defmacro aud-adpcm-predict (s p1 p2 filter)
-  "a SPU-ADPCM or XA-ADPCM sample: the shifted nibble S plus the FILTER's prediction from the two samples before
-   (P1 the last), rounded (+32, then floored /64), saturated"
-  `(aud-sat16 (+ ,s (ash (+ (* ,p1 (aud-adpcm-pos ,filter)) (* ,p2 (aud-adpcm-neg ,filter)) 32) -6))))
 
 ;;; ---- interpolation tables -------------------------------------------------------------------------
 
@@ -297,19 +285,6 @@
     (declare (type s32 dl))
     (aud-delay-step d (+ x (aud-q15 dl feedback)))
     (aud-sat16 (+ x (aud-q15 dl mix)))))
-
-;; Reverb is a network of these stages over a work memory the chip owns (its reads and writes are the chip's,
-;; masked as its hardware masks them). The PS SPU's network ([PSXSPX] "SPU Reverb Formula") is written with them
-;; in dev/audio/spu (SPU-REVERB-NET).
-(defmacro aud-rv-refl (in wall prev vwall viir)
-  "a reflection: the input IN plus the WALL sample times VWALL, less the PREVious one, times VIIR, plus PREV"
-  `(+ (aud-q15 (- (+ ,in (aud-q15 ,wall ,vwall)) ,prev) ,viir) ,prev))
-(defmacro aud-rv-apf-in (x vapf delayed)
-  "an all-pass stage's write: X less its DELAYED sample times VAPF"
-  `(- ,x (aud-q15 ,vapf ,delayed)))
-(defmacro aud-rv-apf-out (w vapf delayed)
-  "an all-pass stage's output: its write W times VAPF plus the DELAYED sample"
-  `(+ (aud-q15 ,w ,vapf) ,delayed))
 
 ;; I3DL2 [I3DL2]: the listener's reverb as the Xbox's DirectSound and OpenAL's EFX give it. The parameters are
 ;; described (millibels, seconds, percent, Hz); no network renders them yet: a machine that asks for one is

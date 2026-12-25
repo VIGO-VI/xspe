@@ -5,14 +5,10 @@
 # stops the build.
 set(lv2_imp ${PROJECT_SOURCE_DIR}/tools/isagen/core/package.lisp ${PROJECT_SOURCE_DIR}/tools/isagen/core/text.lisp
     ${PROJECT_SOURCE_DIR}/tools/lv2/lv2imp.lisp ${PROJECT_SOURCE_DIR}/src/sys/ps3/gen/funcs.lisp)
-foreach(t imports unknown)
-    set(name lv2_imports)
-    if(t STREQUAL "unknown")
-        set(name lv2_imports_unknown)
-    endif()
-    ctil_golden(${name} --eval ${CMAKE_CURRENT_LIST_DIR}/${t}.out ${lv2_imp})
-    xspe_ctil_opts(TESTS ${name} OPTS --set callers=${CMAKE_CURRENT_LIST_DIR}/${t}.c)
-endforeach()
+ctil_golden(lv2_imports --eval ${CMAKE_CURRENT_LIST_DIR}/imports.out ${lv2_imp})
+xspe_ctil_opts(TESTS lv2_imports OPTS --set callers=${CMAKE_CURRENT_LIST_DIR}/imports.c)
+ctil_golden(lv2_imports_unknown --eval ${CMAKE_CURRENT_LIST_DIR}/unknown.out EXPECT_NONZERO ${lv2_imp})
+xspe_ctil_opts(TESTS lv2_imports_unknown OPTS --set callers=${CMAKE_CURRENT_LIST_DIR}/unknown.c)
 
 # the tests' ctil: what they make with it is small and made in a moment, so no run of it is kept (tests/caches.cmake)
 set(lv2_ctil -DCTIL=$<TARGET_FILE:ctil> -DRUN_CACHE=OFF)
@@ -123,6 +119,7 @@ if(XSPE_MACHINE STREQUAL "ps3" AND NOT XSPE_MODE STREQUAL "lle" AND TARGET ${XSP
             elseif(t STREQUAL "rsxio")
                 set(defs -I${PROJECT_SOURCE_DIR}/tools/ctil/resolute/window)
                 set(more -DMORE=window/lv2rsx.c)
+                set(want "rsx: timeout PUT=[0-9A-F]+ GET=[0-9A-F]+ REF=[0-9A-F]+ label=00000000 want=00000003 count=6\nrsx: fifo [0-9A-F]+\\.\\.[0-9A-F]+:( [0-9A-F]+)+\nrsxio: PASS")
             elseif(t STREQUAL "pads")
                 set(defs -UCTIL_INPUT_NONE)
             elseif(t MATCHES "^(port|sound|blocks|ahead)$")
@@ -196,7 +193,9 @@ if(XSPE_MACHINE STREQUAL "ps3" AND NOT XSPE_MODE STREQUAL "lle" AND TARGET ${XSP
             set(lv2_screen_more ${XSPE_MC6847} ${XSPE_PIXEL_SEARCH} ${PROJECT_SOURCE_DIR}/src/core/grvwhole.lisp)
             set(lv2_screen_lisp ${XSPE_CORE} ${XSPE_MC6847} ${CMAKE_CURRENT_LIST_DIR}/screenhost.lisp)
             # lv2_path: vertex arrays, indices, constants, blending and depth, and whose colour a flat primitive has
-            foreach(t draw whole texture path screen)
+            # lv2_rsxhost: 3-step probe of lv2rsx_host_submit + hostdraw.lisp (init, clear+copy, one triangle+copy; #4676)
+            set(lv2_rsxhost_more ${XSPE_RSX_HOST})
+            foreach(t draw whole texture path screen rsxhost)
                 add_test(NAME lv2_${t}
                     COMMAND ${CMAKE_COMMAND} ${lv2_ctil} -DCTIL_OPTS=@${xspe_ctil_optdir}/lv2_${t}.rsp
                         -DCC=${CMAKE_C_COMPILER} -DLLD=${XSPE_LLD} -DSRC=${PROJECT_SOURCE_DIR}

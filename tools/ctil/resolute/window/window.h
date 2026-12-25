@@ -32,6 +32,7 @@ enum {
 	CTIL_WIN_GET_FLAGS = 0, CTIL_WIN_GET_SIZE = 1, CTIL_WIN_GET_PIXELS = 2, CTIL_WIN_GET_SCALE = 3,
 	CTIL_WIN_GET_DPI = 4, CTIL_WIN_GET_REFRESH = 5, CTIL_WIN_GET_MODE = 6, CTIL_WIN_GET_PRESENT = 7,
 	CTIL_WIN_GET_RESIZES = 8, CTIL_WIN_GET_HEAD = 9, CTIL_WIN_GET_HOST = 10, CTIL_WIN_GET_WINDOWS = 11,
+	CTIL_WIN_GET_DISPLAY = 12, CTIL_WIN_GET_SCREENS = 13,
 
 	/* the flags */
 	CTIL_WIN_OPEN = 1, CTIL_WIN_FOCUS = 2, CTIL_WIN_MINIMISED = 4, CTIL_WIN_CLOSE = 8, CTIL_WIN_OFFSCREEN = 16,
@@ -64,7 +65,8 @@ enum {
 
 	/* the back ends, host-win-get 10 */
 	CTIL_WIN_HOST_NONE = 0, CTIL_WIN_HOST_SDL = 1, CTIL_WIN_HOST_X11 = 2, CTIL_WIN_HOST_WIN = 3,
-	CTIL_WIN_HOST_ANDROID = 4, CTIL_WIN_HOST_WAYLAND = 5, CTIL_WIN_HOST_LV2 = 6
+	CTIL_WIN_HOST_ANDROID = 4, CTIL_WIN_HOST_WAYLAND = 5, CTIL_WIN_HOST_LV2 = 6, CTIL_WIN_HOST_COCOA = 7,
+	CTIL_WIN_HOST_KMS = 8
 };
 
 /* the X11 family (CTIL_WINDOW_X11): x11_xcb (winx11.c, CTIL_WINDOW_X11_XCB), x11_xlib (winxlib.c, which is winx11.c on
@@ -72,6 +74,8 @@ enum {
    x11_raw_iouring (winxraw.c + unix/uring.h, the same wire protocol on io_uring, CTIL_WINDOW_X11_RAW_IOURING) */
 #if defined(CTIL_WINDOW_SDL)
 #define CTIL_WIN_HOST CTIL_WIN_HOST_SDL
+#elif defined(CTIL_WINDOW_COCOA)
+#define CTIL_WIN_HOST CTIL_WIN_HOST_COCOA
 #elif defined(CTIL_WINDOW_X11)
 #define CTIL_WIN_HOST CTIL_WIN_HOST_X11
 #elif defined(CTIL_WINDOW_WIN)
@@ -82,12 +86,14 @@ enum {
 #define CTIL_WIN_HOST CTIL_WIN_HOST_WAYLAND
 #elif defined(CTIL_WINDOW_LV2)
 #define CTIL_WIN_HOST CTIL_WIN_HOST_LV2
+#elif defined(CTIL_WINDOW_KMS)
+#define CTIL_WIN_HOST CTIL_WIN_HOST_KMS
 #else
 #define CTIL_WIN_HOST CTIL_WIN_HOST_NONE
 #endif
 /* 1 in a build with a window system, for the preprocessor (CTIL_WIN_HOST names an enumerator, which #if reads as 0) */
 #if defined(CTIL_WINDOW_SDL) || defined(CTIL_WINDOW_X11) || defined(CTIL_WINDOW_WIN) || defined(CTIL_WINDOW_ANDROID) || \
-    defined(CTIL_WINDOW_WAYLAND) || defined(CTIL_WINDOW_LV2)
+    defined(CTIL_WINDOW_WAYLAND) || defined(CTIL_WINDOW_LV2) || defined(CTIL_WINDOW_COCOA) || defined(CTIL_WINDOW_KMS)
 #define CTIL_WIN_SYSTEM 1
 #else
 #define CTIL_WIN_SYSTEM 0
@@ -95,10 +101,11 @@ enum {
 
 /* A picture in memory (the screen resolute's, a GPU host with no window of its own: XSPE_GPU=sw ...) is stored in
  * the back end's own memory in the back end's pixel order, fixed at build time: B G R X bytes (X11's 24-bit
- * TrueColor, a Win32 DIB and Wayland's wl_shm XRGB8888 on a little-endian host) or R G B A (SDL's RGBA32 texture, the none back end's, read
- * back for a shot). CTIL_WIN_PIC_BGRX says which; CTIL_WIN_PIC(c) turns the description's R-low pixel into it,
- * one shuffle at the store, no pass of its own. */
-#if defined(CTIL_WINDOW_X11) || defined(CTIL_WINDOW_WIN) || defined(CTIL_WINDOW_WAYLAND) || defined(CTIL_WINDOW_LV2)
+ * TrueColor, a Win32 DIB, Wayland's wl_shm XRGB8888, Cocoa IOSurface and Linux KMS XR24 on a little-endian host) or
+ * R G B A (SDL's RGBA32 texture, Android's, the none back end's, read back for a shot). CTIL_WIN_PIC_BGRX says which;
+ * CTIL_WIN_PIC(c) turns the description's R-low pixel into it, one shuffle at the store, no pass of its own. */
+#if defined(CTIL_WINDOW_X11) || defined(CTIL_WINDOW_WIN) || defined(CTIL_WINDOW_WAYLAND) || defined(CTIL_WINDOW_LV2) || \
+    defined(CTIL_WINDOW_COCOA) || defined(CTIL_WINDOW_KMS)
 #define CTIL_WIN_PIC_BGRX 1
 #define CTIL_WIN_PIC(c) (((c) & 0xFF00FF00u) | ((c) & 0xFFu) << 16 | ((c) >> 16 & 0xFFu))
 #else
@@ -199,6 +206,8 @@ static inline uint32_t CTIL_N(host_win_get)(uint32_t w, uint32_t what)
 	case CTIL_WIN_GET_HEAD: return CTIL_N(win_load32)(&s->head);
 	case CTIL_WIN_GET_HOST: return CTIL_WIN_HOST;
 	case CTIL_WIN_GET_WINDOWS: return CTIL_WIN_N;
+	case CTIL_WIN_GET_DISPLAY: return s->display;
+	case CTIL_WIN_GET_SCREENS: return CTIL_SCREENS;
 	default: return 0;
 	}
 }
@@ -282,10 +291,33 @@ void CTIL_N(win_reset)(uint32_t w);
 uint32_t CTIL_N(win_note_injected)(void);
 /* (win_now_ns, above: the back end's monotonic clock, its stamps' and the input back end's, hidb_now) */
 
-/* the usable area of the display a window opens on, w | h << 16 (0 unknown), noted in the state's DISPLAY too; it may
- * connect to the window system, and is asked before the first window opens (its layout: win_layout_pick). The Android
- * back ends and wayland_raw (its output's current mode) keep it in the state alone */
-#if defined(CTIL_WINDOW_ANDROID) || defined(CTIL_WINDOW_WAYLAND)
+/* the logical size of PIXELS at the scale Q16: rounded to the nearest */
+static inline uint32_t CTIL_N(win_logical_of)(uint32_t pixels, uint32_t q16)
+{
+	uint64_t w = pixels & 0xFFFF, h = pixels >> 16;
+	if (q16 == 0 || q16 == 65536)
+		return pixels;
+	w = (w * 65536 + q16 / 2) / q16;
+	h = (h * 65536 + q16 / 2) / q16;
+	return (uint32_t)(w & 0xFFFF) | (uint32_t)(h & 0xFFFF) << 16;
+}
+
+/* the physical pixels of a logical size LOGICAL at the scale Q16: rounded to the nearest */
+static inline uint32_t CTIL_N(win_pixels_of)(uint32_t logical, uint32_t q16)
+{
+	uint64_t w = logical & 0xFFFF, h = logical >> 16;
+	if (q16 == 0 || q16 == 65536)
+		return logical;
+	w = (w * q16 + 32768) >> 16;
+	h = (h * q16 + 32768) >> 16;
+	return (uint32_t)(w & 0xFFFF) | (uint32_t)(h & 0xFFFF) << 16;
+}
+
+/* the usable area of the display a window opens on, logical w | h << 16 (0 unknown), noted in the state's DISPLAY
+ * too; it may connect to the window system, and is asked before the first window opens (its layout: win_layout_pick).
+ * The Android back ends, wayland_raw (its output's current mode) and linux_kms (the connector's mode) keep it in the
+ * state alone */
+#if defined(CTIL_WINDOW_ANDROID) || defined(CTIL_WINDOW_WAYLAND) || defined(CTIL_WINDOW_KMS)
 static inline uint32_t CTIL_N(win_display_now)(void) { return CTIL_N(win).display; }
 #else
 uint32_t CTIL_N(win_display)(void);
@@ -342,7 +374,8 @@ int CTIL_N(win_pic_show)(uint32_t w, uint32_t width, uint32_t height);
 enum { CTIL_WIN_NATIVE_XCB = 1, CTIL_WIN_NATIVE_XCB_WINDOW = 2, CTIL_WIN_NATIVE_XCB_ROOT = 3,
        CTIL_WIN_NATIVE_HWND = 4, CTIL_WIN_NATIVE_HINSTANCE = 5, CTIL_WIN_NATIVE_SDL = 6,
        CTIL_WIN_NATIVE_ANATIVEWINDOW = 7, CTIL_WIN_NATIVE_ASURFACECONTROL = 8, CTIL_WIN_NATIVE_AINPUTQUEUE = 9,
-       CTIL_WIN_NATIVE_FD = 10, CTIL_WIN_NATIVE_XLIB_DISPLAY = 11 };
+       CTIL_WIN_NATIVE_FD = 10, CTIL_WIN_NATIVE_XLIB_DISPLAY = 11,
+       CTIL_WIN_NATIVE_NSWINDOW = 12, CTIL_WIN_NATIVE_NSVIEW = 13, CTIL_WIN_NATIVE_CAMETALLAYER = 14 };
 void *CTIL_N(win_native)(uint32_t w, uint32_t what);
 
 #ifdef VK_VERSION_1_0
@@ -353,16 +386,43 @@ int CTIL_N(win_vk_surface)(uint32_t w, VkInstance instance, VkSurfaceKHR *surfac
 #endif
 
 /* The other GPU hosts' hooks, declared for each back end, refused where not done (docs/window.md, "GPU hosts"):
- * a DXGI swapchain's window (dx12, XSPE_WINDOW_HOST=win), Metal's CAMetalLayer (sdl), a raw GPU's dma-buf scanned
+ * a DXGI swapchain's window (dx12, XSPE_WINDOW_HOST=win), Metal's CAMetalLayer (cocoa, sdl), a raw GPU's dma-buf scanned
  * out by the window system (i915) -> 0 with *OUT set, or -1 said */
 int CTIL_N(win_dxgi_hwnd)(uint32_t w, void **out);
 #ifdef CTIL_WINDOW_WIN
 /* a DXGI swapchain on window W (win_raw): attaches/detaches IDXGISwapChain *SWAPCHAIN (takes a COM reference via
- * AddRef and Releases it on replacement, NULL detach, or win_close), records a Present with its PRESENT_COUNT
- * tagged via frame_next(), and updates frame_crtc / frame_vblank from DXGI GetFrameStatistics -> 0, or -1 refused
- * by name on stderr */
+ * AddRef and Releases it on replacement, NULL detach, or win_close; inspects DXGI_SWAP_CHAIN_DESC1 for
+ * ALLOW_TEARING and FRAME_LATENCY_WAITABLE_OBJECT, configuring SetMaximumFrameLatency(1) and caching the
+ * waitable handle), records a Present with its PRESENT_COUNT tagged via frame_next(), and updates frame_crtc /
+ * frame_vblank from DXGI GetFrameStatistics -> 0, or -1 refused by name on stderr */
 int CTIL_N(win_dxgi_swapchain)(uint32_t w, void *swapchain);
 int CTIL_N(win_dxgi_presented)(uint32_t w, uint32_t present_count);
+/* DXGI Flip Model + Independent Flip helpers (win_raw; refused in win_gdi):
+ * - win_dxgi_tearing_supported: 1 if IDXGIFactory5::CheckFeatureSupport(DXGI_FEATURE_PRESENT_ALLOW_TEARING) is true
+ * - win_dxgi_create_swapchain: creates a DXGI_SWAP_EFFECT_FLIP_DISCARD swapchain for window W's HWND on
+ *   DEVICE_OR_QUEUE (using FACTORY_OR_NULL or creating one via CreateDXGIFactory1) with optional
+ *   DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT (SetMaximumFrameLatency(1) + GetFrameLatencyWaitableObject)
+ *   and DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING, disables Alt+Enter (DXGI_MWA_NO_ALT_ENTER), and attaches via
+ *   win_dxgi_swapchain -> 0, or -1 refused by name on stderr (win_raw owns *OUT_WAITABLE and closes it on
+ *   detach or win_close; callers must not CloseHandle(*OUT_WAITABLE))
+ * - win_dxgi_waitable: cached GetFrameLatencyWaitableObject HANDLE for window W's attached swapchain, or NULL
+ * - win_dxgi_present_flags: DXGI_PRESENT_ALLOW_TEARING when VSYNC_OFF && swapchain has ALLOW_TEARING && !fullscreen */
+int CTIL_N(win_dxgi_tearing_supported)(void);
+int CTIL_N(win_dxgi_create_swapchain)(uint32_t w, void *factory_or_null, void *device_or_queue,
+				      uint32_t width, uint32_t height, uint32_t format, uint32_t buffer_count,
+				      int want_waitable, int want_tearing,
+				      void **out_swapchain, uint32_t *out_flags, void **out_waitable);
+void *CTIL_N(win_dxgi_waitable)(uint32_t w);
+uint32_t CTIL_N(win_dxgi_present_flags)(uint32_t w, int vsync_off);
+/* Direct kernel vsync and raster scanline via gdi32.dll D3DKMT (win_raw; refused by name in win_gdi):
+ * - win_d3dkmt_wait_vblank: blocks on D3DKMTWaitForVerticalBlankEvent for window W's output, stamps win_vsync,
+ *   and writes monotonic QPC ns to *OUT_NS (if non-NULL) -> 0, or -1 refused by name on stderr
+ * - win_d3dkmt_scanline: queries D3DKMTGetScanLine for window W's output -> 0 with *IN_VBLANK and *SCANLINE, or -1 */
+int CTIL_N(win_d3dkmt_wait_vblank)(uint32_t w, uint64_t *out_ns);
+int CTIL_N(win_d3dkmt_scanline)(uint32_t w, int *in_vblank, uint32_t *scanline);
+#endif
+#ifdef CTIL_WINDOW_COCOA
+void *CTIL_N(win_cocoa_drawable)(uint32_t w);
 #endif
 int CTIL_N(win_metal_layer)(uint32_t w, void **out);
 int CTIL_N(win_dmabuf_present)(uint32_t w, int fd, uint32_t width, uint32_t height, uint32_t stride, uint32_t fourcc);
@@ -385,14 +445,16 @@ int CTIL_N(win_scanout_get)(uint32_t w, uint32_t i, uint32_t width, uint32_t hei
 int CTIL_N(win_scanout_show)(uint32_t w, uint32_t i, int acquire_fence_fd);
 int CTIL_N(win_scanout_release)(uint32_t w, uint32_t i);
 
-/* A GPU host's own dma-bufs shown with no WSI (x11_raw: DRI3 PixmapFromBuffers + Present; docs/window.md, "Vulkan on
- * x11_raw"): buffer I (0 .. 2) of window W imported from FD (the caller's: not closed by the back end, which sends
- * a dup) of WIDTH x HEIGHT, plane 0 at OFFSET with STRIDE, FOURCC (DRM's) and the DRM format MODIFIER -> 0, or -1
- * said; again when the buffer changes. Then shown: ACQUIRE_FENCE_FD (a sync file, the back end's to close; -1 for
- * none) waited for (a wait :on :fence where the server takes no syncobj), the buffer presented at the next vblank
- * -> 0, or -1. The buffer is the window system's until its IdleNotify: win_dmabuf_show of a buffer still held
- * waits for it (:on the server), and win_dmabuf_idle says without waiting -> 1 free, 0 held. Refused by every
- * back end but x11_raw. */
+/* A GPU host's own dma-bufs shown with no WSI (x11_raw and x11_raw_iouring: DRI3 PixmapFromBuffers + Present;
+ * wayland_raw and wayland_raw_iouring: zwp_linux_dmabuf_v1 + wp_linux_drm_syncobj_v1; linux_kms and atomic KMS:
+ * PRIME_FD_TO_HANDLE + ADDFB2 + DRM_IOCTL_MODE_ATOMIC with IN_FENCE_FD; docs/window.md, "Vulkan without WSI"):
+ * buffer I (0 .. 2, or 0 .. 7 on Wayland and KMS) of window W imported from FD (the caller's: not closed by the
+ * back end, which takes a dup or kernel handle) of WIDTH x HEIGHT, plane 0 at OFFSET with STRIDE, FOURCC (DRM's)
+ * and the DRM format MODIFIER -> 0, or -1 said; again when the buffer changes. Then shown: ACQUIRE_FENCE_FD (a sync
+ * file, the back end's to close; -1 for none) latched into the compositor/display (syncobj acquire point, dma-buf
+ * sync import or atomic IN_FENCE_FD; waited for only on X11 without syncobj), the buffer presented at the next
+ * vblank -> 0, or -1. The buffer stays held until release (IdleNotify, syncobj release point / wl_buffer.release,
+ * or flip complete): win_dmabuf_idle says without waiting -> 1 free, 0 held. Refused by WSI-only back ends. */
 int CTIL_N(win_dmabuf_import)(uint32_t w, uint32_t i, int fd, uint32_t width, uint32_t height, uint32_t stride,
 			      uint32_t offset, uint32_t fourcc, uint64_t modifier);
 int CTIL_N(win_dmabuf_show)(uint32_t w, uint32_t i, int acquire_fence_fd);

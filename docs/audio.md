@@ -56,7 +56,7 @@ name)` at transpile time).
 
 | Kind | Names | What |
 |---|---|---|
-| `aud-format` | `s16le s16be s8 u8 s32le f32le f32be spu-adpcm xa-adpcm level` | a voice's or a stream's samples. Core decodes the ADPCM kinds (`aud-adpcm-predict`: the four filters of [PSXSPX] "SPU ADPCM Samples", XA's the same). `level`: a value held between events, which the output samples (the Game Boy's channels) |
+| `aud-format` | `s16le s16be s8 u8 s32le f32le f32be spu-adpcm xa-adpcm level` | a voice's or a stream's samples. Core decodes the ADPCM kinds (`src/core/audio/adpcm.lisp`: a kind is a row of `defadpcm`, and `spu` is this one's and XA's). `level`: a value held between events, which the output samples (the Game Boy's channels) |
 | `aud-interp` | `hold nearest linear gauss-spu sinc` | the resampling rules ([Resampling](#resampling)) |
 | `aud-env` | `none linear exponential spu-adsr psg-step` | an envelope segment's law: `aud-env-linear`, `aud-env-exp`; `spu-adsr` is dev/audio/spu's `env-step` ([PSXSPX] "Envelope Operation"), `psg-step` dev/audio/psg's |
 | `aud-pan` | `q15-pair equal-power` | a volume's law: a Q15 gain a side (`aud-q15`), or a pan position through a cosine table baked at transpile time (`aud-pan-gain`) |
@@ -76,16 +76,17 @@ attack, decay, sustain, release, `out`), then the chip's own. The PS SPU's
 bank (`src/dev/audio/spu`) is one, of format `spu-adpcm`, interpolation
 `gauss-spu`, envelope `spu-adsr`.
 
-Reverb is a network of stages over a work memory the chip owns (its reads
-and writes masked as its hardware masks them): `aud-rv-refl` (a
-reflection), `aud-rv-apf-in` and `aud-rv-apf-out` (an all-pass stage, its
-output reading its delayed sample again after its write). The PS SPU's
-network ([PSXSPX] "SPU Reverb Formula") is dev/audio/spu's `spu-reverb-net`: the
-chip names its registers by [PSXSPX]'s names and gives its work area's
-accessors, so the PS2's SPU2 can make the same network. I3DL2's listener
-reverb ([I3DL2], the Xbox's DirectSound, OpenAL's EFX) has its parameters
-described (`aud-i3dl2`) and no network yet: a machine that asks for one is
-refused with the name `aud-i3dl2-refused`, not given a wrong reverb.
+Reverb is a network of stages over a work memory the chip owns. A chip
+says it as a voice (`src/core/soundchip.lisp`): `defdelay` is the work
+memory as a delay line, `:taps` its sums, `:reflect` a reflection and
+`:allpass` an all-pass stage, whose output reads its delayed sample again
+after its write. The PS1's network ([PSXSPX] "SPU Reverb Formula") is
+`spu1-reverb-net` in `src/sys/ps1/spu.lisp`, over the chip's registers by
+[PSXSPX]'s names. The PS2's effects are not rendered yet: its wet mix is
+captured and goes no further. I3DL2's listener reverb ([I3DL2], the Xbox's
+DirectSound, OpenAL's EFX) has its parameters described (`aud-i3dl2`) and no
+network yet: a machine that asks for one is refused with the name
+`aud-i3dl2-refused`, not given a wrong reverb.
 
 ## Time and events
 
@@ -243,15 +244,23 @@ table says the platforms each value builds on.
 
 | `XSPE_AUDIO_HOST` | Platforms | The host |
 |---|---|---|
-| `auto` (the default) | all | raw/lightweight first on native builds (FreeBSD/DragonFly `oss`, NetBSD `oss`, Linux `pipewire`/`alsa`/`tinyalsa`/`pulse`/`oss`/`sdl3`, Windows `sdl3`/`asio`, macOS `sdl3`, DOS `pcm`, Android `aaudio`/`opensles`/`tinyalsa`), widest coverage on non-native/CI builds (`oss` on FreeBSD/DragonFly, `sdl3` first on Linux/Windows/macOS/NetBSD/OpenBSD), always falling back cleanly to `none` |
+| `auto` (the default) | all | raw/lightweight first on native builds (FreeBSD/DragonFly `oss`, NetBSD `audio4`, OpenBSD `sndio`, Linux `pipewire`/`alsa`/`tinyalsa`/`pulse`/`oss`/`sdl3`, Windows `sdl3`/`wasapi`/`asio`, macOS `sdl3`, DOS `pcm`, Android `aaudio`/`opensles`/`tinyalsa`), widest coverage on non-native/CI builds (`oss` on FreeBSD/DragonFly, `sdl3` first on Linux/Windows/macOS), always falling back cleanly to `none` |
 | `pcm` | all | alias for the platform's PCM hosts (on DOS, runtime-detected Sound Blaster or GUS) |
 | `sdl3` | unix | SDL 3's stream (`sdl3.c`): its queue, its resampler, behind the OS mixer; does not pace |
+| `audio4` | NetBSD | native audio(4) playback on `/dev/audio` |
+| `sndio` | OpenBSD, FreeBSD, NetBSD, Linux | libsndio playback through the server or a raw device |
 | `oss` | FreeBSD, DragonFly, Linux, NetBSD | an OSS device (`oss.c`), its buffer the ring |
 | `alsa` | Linux, FreeBSD, DragonFly | an ALSA PCM (`alsa.c`), mmap'd; its buffer the ring, kept by the host |
 | `pulse` | Linux, the BSDs | a PulseAudio stream (`pulse.c`), the asynchronous API; the stream's buffer the ring, kept by the host |
 | `pipewire` | Linux, FreeBSD, DragonFly | a PipeWire stream (`pipewire.c`); its queued buffers the ring, kept by the host |
+| `wasapi` | Windows | Windows WASAPI shared-mode audio (the win32 resolute's `wasapi.c`), plays both the audio state's ring and `f32` blocks with no SDL 3 dependency |
+| `wasapi_low` | Windows | Windows WASAPI low-latency shared mode (`wasapi_low.c`): `IAudioClient3::InitializeSharedAudioStream` at the lowest engine period + `EVENTCALLBACK` + MMCSS `"Pro Audio"`, direct zero-copy store into `GetBuffer`, kept by the host ([MS-WASAPI-LOWLAT], [MS-MMCSS]) |
+| `wasapi_excl` | Windows | Windows WASAPI exclusive event-driven mode (`wasapi_excl.c`): `AUDCLNT_SHAREMODE_EXCLUSIVE` + `EVENTCALLBACK` + MMCSS `"Pro Audio"`, bypassing the Windows Audio Engine mixer/resampler, direct zero-copy store into hardware DMA half-buffers, kept by the host ([MS-WASAPI-EXCL], [MS-MMCSS]) |
+| `ks_raw` | Windows | Windows WDM Kernel Streaming raw audio filter pin (`ks_raw.c`): `SetupDi` `KSCATEGORY_RENDER` + `IOCTL_KS_PROPERTY` + `KsCreatePin` + overlapped `IOCTL_KS_WRITE_STREAM` ring, kept by the host ([MS-WDM-KS]) |
+| `waveout` | Windows, `win32` | Windows Multimedia `waveOut` ring/double buffers (`waveout.c`, `winmm` alone, `CALLBACK_EVENT`): minimal legacy floor for `XSPE_PLATFORM=win32` and desktop Windows, kept by the host ([MS-WAVEOUT]) |
 | `asio` | Windows | an ASIO driver (the win32 resolute's `asio.c`), its double buffers the ring, kept by the host ([ASIO](#asio)) |
 | `lv2_audio` | the PS3's GameOS | a stereo port of the firmware's `cellAudio` (the lv2 resolute's `audlv2.c`): 16 blocks of floats in the program's memory, which hold the ring of 8, kept by the host |
+| `horizon_audout` | horizon (the Switch): an audout output, each period a buffer stored into, four of 1024 frames; not run on a console |
 | `sb`, `gus` | DOS | that card alone ([Synth hosts](#synth-hosts)) |
 | `opl2`, `opl3`, `speaker` | DOS | a sound chip playing the audio state as partials on its voices ([Synth hosts](#synth-hosts)) |
 | `aaudio` | Android 8.0 (API 26) and later, an app | an AAudio stream (`android/aaudio.c`), exclusive and low latency, MMAP NOIRQ where the HAL has it; its data callback reads the ring ([docs/android.md](android.md#audio)) |
@@ -274,11 +283,27 @@ machine's library. The `audio_<host>_*` tests are built only for a host
 that is available so. At run time `--audio none` turns the sound off,
 `--audio-out` writes a file instead of playing, and `--audio` naming the
 build's host plays and writes the file both (a check); `--audio-dev`
-names the host's device. The switches `audio-sdl3`, `audio-oss`,
-`audio-alsa`, `audio-pulse`, `audio-pipewire`, `audio-asio` and `audio-none` tell the
+names the host's device. The switches `audio-sdl3`, `audio-audio4`, `audio-sndio`, `audio-oss`,
+`audio-alsa`, `audio-pulse`, `audio-pipewire`, `audio-wasapi`,
+`audio-wasapi-low`, `audio-wasapi-excl`, `audio-ks-raw`, `audio-waveout`,
+`audio-asio` and `audio-none` tell the
 builds apart in `gen/build.lisp`; `audio-store` is on for the hosts that
-keep the ring (alsa, pulse, pipewire, asio, lv2_audio), and `audio-free` in a build
+keep the ring (audio4, sndio, alsa, pulse, pipewire, wasapi_low, wasapi_excl, ks_raw,
+waveout, asio, lv2_audio), and `audio-free` in a build
 with no wait ([Pacing](#pacing)).
+
+The four direct-buffer Windows hosts (`wasapi_low`, `wasapi_excl`,
+`ks_raw`, `waveout`) share the compile-time selector
+`tools/ctil/resolute/win32/winaud.h` (zero runtime dispatch, no SDL 3) and
+inline zero-copy sample store `tools/ctil/resolute/win32/winaudput.h`, with
+command ISA tables in `src/hostisa/audio/`. Measured on live Windows 11
+(AMD Ryzen 7 9800X3D, 48 kHz, `tests/audio/winaud.c`): `wasapi_excl` runs
+at a 144-frame (3.0 ms) exclusive hardware DMA period with 3.12 ms average
+delay (`begin` 5.9 us, `commit` 1.9 us); `wasapi_low` runs at 480 frames
+with 19.67 ms average delay (`begin` 0.6 us, `commit` 0.9 us, `poll` 0.2
+us); `waveout` runs at 4x256 frames with 13.10 ms average delay (`commit`
+62.2 us); `ks_raw` streams directly to `KSCATEGORY_RENDER` pin 0 at 4x256
+frames (`commit` 4.3 us, `poll` 3.5 us, average delay 34.02 ms).
 
 Every device host (OSS, ALSA, PulseAudio, PipeWire) paces the machine
 (`host-audio-info` 6 is 1, in a build with `XSPE_AUDIO_PACE=device`) and
@@ -316,6 +341,19 @@ same answers to the same calls, so the resolute's audio code is one.
   streams, and an OS stream does both with no device memory to manage, on
   every platform SDL runs on. A GPU mix would add a round trip for a
   stage that is a few operations a frame.
+* **BSD streams** use the same defaults for native and cross builds.
+  OpenBSD tries `sndio` first. The default follows `SIO_DEVANY`. Select
+  `--audio-dev snd/0` for the server or `--audio-dev rsnd/0` for direct
+  access when permitted. Movement callbacks report frames played.
+  Older libraries without `sio_onxrun` can only estimate underruns
+  from an empty queue. NetBSD tries `audio4` first. It opens
+  `/dev/audio` or the path given by `--audio-dev`, negotiates a stereo
+  track with `AUDIO_SETINFO` and reads transferred bytes and drops with
+  `AUDIO_GETOOFFS` and `AUDIO_PERROR`. Both hosts keep one staging
+  period across short writes. The mixer stores into it directly.
+  Delay includes its unwritten tail and bytes still on the device.
+  `wait_fds` exposes playback descriptors for a multiplexed wait.
+  Neither host requires SDL or an OSS compatibility library.
 * **OSS** (`XSPE_AUDIO_HOST=oss`, the unix resolute's `oss.c`, where
   `<sys/soundcard.h>` is: FreeBSD's sound(4) [FBSD-SOUND]): the ring IS the
   device's buffer. At the first `host-audio-info` the resolute opens
@@ -997,7 +1035,7 @@ On the audio state:
 
 * **The PS1** (`src/sys/ps1/spu.lisp`, `src/dev/audio/spu`): the voices as a
   `defaudbank` with core's ADPCM, Gaussian table and dev/audio/spu's ADSR law;
-  the reverb as `spu-reverb-net`; the mix at 44.1 kHz to the ring by the
+  the reverb as `spu1-reverb-net`; the mix at 44.1 kHz to the ring by the
   host's rule. Bit for bit: Vib-Ribbon's 3000 frames give the same samples
   as before, the old step from s16 to the file (f32 x 32767, truncated)
   aside, which lost a value in two (`gamerun_ps1_audio_*`, `ps1_reverb`).
@@ -1023,7 +1061,7 @@ Not yet, and what each needs:
 | NES (`sys/nes/apu.lisp`) | `audio-put` | its channels as a held level over the CPU clock (as the Game Boy), its non-linear mixer as a rule |
 | Mega Drive (`sys/md/ym.lisp`) | `audio-put` | the YM2612's operators as voices (an FM law in core), the PSG as a held level |
 | Atari 2600 (`sys/a2600/audio.lisp`) | f32 blocks | the TIA's two channels as a held level |
-| PS2 (`sys/ps2/spu2io.lisp`, `dev/audio/spu2`) | f32 blocks | the two cores' banks are dev/audio/spu's already: the mix and its reverb as the PS1's (`spu-reverb-net` on the SPU2's registers) |
+| PS2 (`sys/ps2/spu2io.lisp`, `dev/audio/spu2`) | f32 blocks | the two cores' banks are dev/audio/spu's already: the mix as the PS1's, and its reverb as the PS1's network (`spu1-reverb-net` in `sys/ps1/spu.lisp`) on the SPU2's registers |
 | DS (`sys/nds/spu.lisp`) | f32 blocks | 16 voices (PCM8, PCM16, IMA-ADPCM: a core format to add, PSG) with their capture units: read back, so the reference |
 | 3DS (`sys/ctr/audio`) | f32 blocks | the DSP's voices (its firmware's mixer) as voices, its effects as the state's |
 | PS3 (`sys/ps3/lv2/audio.lisp`) | ports as f32 blocks, mixed by the platform | each port an f32 stream: open-loop, so the OS mixer can take it whole |

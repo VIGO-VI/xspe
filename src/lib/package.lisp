@@ -84,7 +84,7 @@
     #:media-lisp-width #:media-lisp-height #:media-lisp-components #:media-lisp-color #:media-lisp-image
     #:host-file-open #:host-asset-path #:host-file-size #:host-file-read #:host-file-close #:host-file-create #:host-file-write #:host-file-mkdir #:host-file-open-rw #:host-file-remove #:host-file-time #:host-file-replace #:host-write-bytes #:host-cpuid-ok #:host-cpuid #:host-xgetbv0 #:host-auxv-ok #:host-auxv-hwcap #:host-a64-features-from-hwcap #:host-a64-features #:host-cputopo-probe #:host-cputopo-count #:host-cputopo-field #:host-code-commit-kern #:host-code-epoch-kern #:host-code-run-mem #:host-code-run-spans #:host-crypto-features-ok-p #:host-arg #:host-program #:host-self-dir #:host-user-dir #:user-home #:user-settings #:host-file-exec-p #:host-exec-run #:child-slots #:host-child-start #:host-child-read #:host-child-end #:host-child-stop #:host-file-chmod-exec #:host-strtod #:arg-file-load #:arg-path
     ;; pads and the audio sink (hosts.lisp)
-    #:host-pad-state #:pad-map #:audio-put #:host-pad-axes #:host-pointer #:host-key-event #:host-file-dirent #:host-file-dirent-size #:host-audio-block #:host-audio-period
+    #:host-pad-state #:pad-map #:audio-put #:host-pad-axes #:host-pointer #:host-key-event #:host-file-dirent #:host-file-dirent-size #:host-file-drives #:host-audio-block #:host-audio-period
     #:*ref-audio-blocks* #:*ref-audio-periods* #:*ref-audio-sum*
     ;; the abstract HID state (hid.lisp)
     #:hid-slots #:hid-axes #:hid-lx #:hid-ly #:hid-rx #:hid-ry #:hid-lt #:hid-rt
@@ -115,30 +115,15 @@
     #:*aes-ctr-hw-tier-req* #:*aes-ctr-hw-tier-bpv* #:*aes-ctr-hw-checked* #:*aes-ctr-hw-ok*
     #:aes-ctr-hw-select #:aes-xts #:aes-xts-bits #:aes-xts-sw
     ;; CRC-32, CRC-32C, and GHASH (core/crypto/crc-modes.lisp)
-    #:crc32-update #:crc32-update-sw #:crc32-sw
-    #:crc32c #:crc32c-update #:crc32c-update-sw #:crc32c-sw #:crc32c-kernel
-    #:ghash-set-key #:ghash-reset #:ghash-update #:ghash-update-sw #:ghash-finish #:ghash #:ghash-sw
-    #:crc-hw-probe-caps #:crc-hw-dynamic-ok-p
-    #:*crc-hw-static* #:*crc-hw-kind* #:*crc-hw-caps-probed* #:*crc-hw-caps*
-    #:*crc32-hw-req* #:*crc32-hw-width* #:*crc32-hw-pad* #:*crc32-hw-len*
-    #:*crc32c-hw-req* #:*crc32c-hw-width* #:*crc32c-hw-pad* #:*crc32c-hw-len*
-    #:*ghash-hw-req* #:*ghash-hw-width* #:*ghash-hw-pad* #:*ghash-hw-len*
-    #:*crc32-fold-rk* #:*crc32c-fold-rk* #:*ghash-hw-rk* #:*ghash-state*
+    #:crc32-update #:crc32-bytes #:crc32c #:crc32c-update #:crc32c-bytes #:crc32c-kernel
+    #:ghash-set-key #:ghash-reset #:ghash-update #:ghash-update-sw #:ghash-blocks #:ghash-finish #:ghash #:ghash-sw
+    #:*ghash-hw-rk* #:*ghash-state*
     ;; SIMD Adler-32 (adlerhw.lisp)
     #:adler32-update #:adler32-update-sw #:adler-hw-probe-caps #:adler-hw-dynamic-ok-p
     #:*adler-hw-static* #:*adler-hw-kind* #:*adler-hw-caps-probed* #:*adler-hw-caps*
     #:*adler32-hw-req* #:*adler32-hw-width* #:*adler32-hw-pad* #:*adler32-hw-len* #:*adler32-hw-rk*
-    ;; SIMD Decompression (decomphw.lisp)
-    #:decomp-hw-probe-caps #:decomp-hw-dynamic-ok-p #:decomp-lz4-hw-run #:decomp-inf-hw-commit
-    #:decomp-xxh64-hw-run #:decomp-zst-huf4x-hw-commit #:decomp-zst-seq-hw-commit
-    #:*decomp-hw-static* #:*decomp-hw-kind* #:*decomp-hw-caps-probed* #:*decomp-hw-caps*
-    #:*decomp-lz4-hw-req* #:*decomp-lz4-hw-pad* #:*decomp-lz4-hw-len*
-    #:*decomp-inf-hw-req* #:*decomp-inf-hw-pad* #:*decomp-inf-hw-len*
-    #:*decomp-xxh64-hw-req* #:*decomp-xxh64-hw-pad* #:*decomp-xxh64-hw-len*
-    #:*decomp-zst-huf4x-hw-req* #:*decomp-zst-huf4x-hw-pad* #:*decomp-zst-huf4x-hw-len*
-    #:*decomp-zst-seq-hw-req* #:*decomp-zst-seq-hw-pad* #:*decomp-zst-seq-hw-len*
-    #:*decomp-lz4-tbl* #:*decomp-inf-tbl* #:*decomp-xxh64-tbl* #:*decomp-zst-hf-tbl* #:*decomp-zst-seq-tbl*
-    #:*decomp-hw-state*
+    ;; a decompressor's match (match.lisp)
+    #:*match-pattern* #:*match-whole* #:copy-strides #:copy-match-wide
     ;; Stitched AES-GCM (core/crypto/aes-gcm.lisp)
     #:aes-gcm-encrypt #:aes-gcm-decrypt #:aes-gcm-encrypt-sw #:aes-gcm-decrypt-sw
     #:gcm-hw-probe-caps #:gcm-hw-dynamic-ok-p
@@ -170,17 +155,14 @@
     ;; TrueType fonts (truetype.lisp)
     #:ttf #:make-ttf #:ttf-named #:ttf-open #:ttf-glyph #:ttf-advance #:ttf-pixels #:ttf-draw #:ttf-upem #:ttf-ascent #:ttf-descent
     #:ttf-gap #:*ttf-w* #:*ttf-h* #:*ttf-left* #:*ttf-top*
-    ;; SHA-1, at compile time and run time (core/crypto/sha1.lisp)
+    ;; SHA-1, at compile time (core/crypto/sha1.lisp) and run time (sha1blocks.lisp)
     #:sha1-bytes #:string-octets #:sha1-hex
-    #:*sha-hw-caps* #:sha-hw-init-caps #:sha-hw-caps-match-p
-    #:*sha1-hw-kind* #:*sha1-hw-req* #:*sha1-hw-len* #:*sha1-hw-pad*
-    #:sha1-init #:sha1-block #:sha1-block-sw #:sha1-blocks #:sha1-blocks-sw #:sha1-message #:sha1-message-sw
+    #:sha1-init #:sha1-block #:sha1-blocks #:sha1-message
     ;; SHA-1 at run time, HMAC-SHA1, AES-CMAC (core/crypto/mac.lisp)
     #:sha1-start #:sha1-byte #:sha1-guest #:sha1-finish #:sha1-finish-guest #:sha1-set-state #:sha1-save-state
     #:*hmac-pad* #:hmac-sha1-start-pad #:hmac-sha1-start #:hmac-sha1-guest #:hmac-sha1-finish #:hmac-sha1 #:aes-cmac
     ;; SHA-256, at run time (core/crypto/sha256.lisp)
-    #:*sha256-hw-kind* #:*sha256-hw-req* #:*sha256-hw-len* #:*sha256-hw-pad*
-    #:sha256-init #:sha256-block #:sha256-block-sw #:sha256-blocks #:sha256-blocks-sw #:sha256-message #:sha256-message-sw
+    #:sha256-init #:sha256-block #:sha256-blocks #:sha256-message
     ;; ELF64 (elf.lisp)
     #:elf-magic #:pt-load #:pt-tls #:et-exec #:em-ppc64 #:elf64-shdr-size #:elf64-ehdr #:elf64-phdr
     #:*elf-low* #:*elf-high* #:elf-check #:elf-phdr #:elf-load-segments
@@ -286,15 +268,16 @@
     #:win-mailbox #:win-immediate #:win-ev-resize #:win-ev-close #:win-ev-focus #:win-ev-minimise #:win-ev-mode
     #:win-ev-scale #:win-ev-refresh #:win-want-mode #:win-want-present #:win-want-cursor #:win-want-fit
     #:win-stamp-close #:win-stamp-resize #:win-stamp-focus #:win-host-none #:win-host-sdl #:win-host-x11
-    #:win-host-win #:win-host-android #:win-host-wayland #:win-host-lv2
+    #:win-host-win #:win-host-android #:win-host-wayland #:win-host-lv2 #:win-host-cocoa #:win-host-kms
     #:host-win-open #:host-win-close #:win-open-fullscreen #:win-open-scanout
     #:host-win-scanout-get #:host-win-scanout-info #:host-win-scanout-show #:host-win-scanout-release
     #:win-scanout-stride #:win-scanout-offset
     #:win-scanout-modifier #:win-scanout-size #:win-mod-linear #:win-mod-qcom-compressed
     #:host-win-pump #:host-win-now #:host-win-inject #:host-win-get #:host-win-stamp #:host-win-ring-kind #:host-win-ring-arg
     #:host-win-ring-ns #:host-win-want #:host-win-title
-    #:*ref-wins* #:*ref-win-clock* #:*ref-win-titles* #:ref-win-reset #:win-get-windows
+    #:*ref-wins* #:*ref-win-clock* #:*ref-win-titles* #:ref-win-reset #:win-get-windows #:win-display #:win-screens
     #:*win-seen* #:*win-lost* #:*win-close-ns* #:*win-resize-ns* #:window-events
+    #:window-mode-size #:window-follow-init #:window-follow-step #:window-video-mode
     ;; the text an on-screen keyboard answers in the player's place (swkbd.lisp)
     #:*ref-swkbd-text* #:host-swkbd-text #:utf16-put #:utf8-units #:utf16-cut
     ;; shared raw-presented mobile touch controller overlay (touch.lisp)

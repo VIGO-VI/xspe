@@ -30,12 +30,16 @@ lines.
 | File | What it does |
 | --- | --- |
 | `src/ppdata.lisp`, `src/pp.lisp`, `src/ppexpr.lisp`, `src/ppdir.lisp` | The preprocessor and the lexer: macros, conditions, `#include` of the user's files, and built-in texts for the standard headers |
-| `src/ctype.lisp`, `src/ast.lisp`, `src/parse.lisp`, `src/pdecl.lisp`, `src/pwarn.lisp` | The parser, type checker, and warnings: the tree, each expression with its C type, constants folded where C wants a constant |
-| `src/lower.lisp`, `src/lobj.lisp`, `src/lreg.lisp`, `src/lexpr.lisp`, `src/linl.lisp`, `src/lstmt.lisp`, `src/lout.lisp` | The tree to the bitcode of `src/isa/cbc`: words, data, listings, and `--exe` images |
+| `src/ctype.lisp`, `src/ast.lisp`, `src/parse.lisp`, `src/pdecl.lisp`, `src/clex.lisp`, `src/cgram.lisp`, `src/pwarn.lisp` | The parser, type checker, and warnings: the C grammar in EBNF with its actions (`cgram.lisp`), the grammar's token kinds (`clex.lisp`), the tree, each expression with its C type, constants folded where C wants a constant |
+| `src/ir.lisp`, `src/irconv.lisp`, `src/irmem.lisp`, `src/irflow.lisp`, `src/irint.lisp`, `src/iratom.lisp`, `src/ircall.lisp`, `src/irreg.lisp`, `src/irdata.lisp`, `src/irunwind.lisp` | The shared IR of the front ends: each operation declared once, with its typing and its lowering ([ir.md](ir.md)) |
+| `src/lctype.lisp`, `src/lobj.lisp`, `src/lreg.lisp`, `src/lexpr.lisp`, `src/lbitf.lisp`, `src/linl.lisp`, `src/lstmt.lisp` | The C front end: the tree to the IR's operations, and the C data |
+| `src/lower.lisp`, `src/lout.lisp` | The words of `src/isa/cbc`, their listings and `--exe` images |
 | `src/text.lisp`, `src/str.lisp`, `src/target.lisp`, `src/cpu.lisp`, `src/ar.lisp` | Static stores, interned names, derived targets, CPU cost models and feature flags, and `ar(5)` archives |
 | `src/main.lisp` | The command line and link driver (`-E`, `-c`, `--tree`, `--bitcode`, `--lisp`, `--image`, `--exe`, and `-o` via `cbcaot --exec`) |
 | `ebnf/` | The EBNF parser generator of the front ends, in Lisp ([ebnf/README.md](ebnf/README.md)): the C parser in Lisp, and later Rust and C++, are built on it |
-| `libc/` | xcc's C library (`start.c`, `stdio.c`, `scanf.c`, `sys.c`, `malloc.c`, `string.c`, `ctype.c`, `stdlib.c`, `strtod.c`, `math.c`, `proc.c`, `pthread.c`) |
+| `rust/` | The Rust front end: lexer, grammar and tree, parsing only ([rust/README.md](rust/README.md)) |
+| `cxx/` | The C++23 and GNU front end: lexer, grammar and tree, parsing only ([cxx/README.md](cxx/README.md)) |
+| `libc/` | xcc's C library (`start.c`, `stdio.c`, `scanf.c`, `sys.c`, `malloc.c`, `ctype.c`, `stdlib.c`, `strtod.c`, `math.c`, `proc.c`, `pthread.c`); `<string.h>` is built into xcc from `src/lib/libc` |
 
 The preprocessor and the parser come from ucas's cfront ([UCAS-CFRONT] in
 `docs/refs.md`), without the parts that rewrite C into C.
@@ -215,8 +219,24 @@ constructor. xcc defines `__xcc_ctors`, an array of their addresses in the
 order a program's start calls them (a lower N first, those without one
 last, then in the order of the files and of their definitions), ended by a
 null pointer. An attribute that changes nothing a correct program computes
-(`always_inline`, `unused`, `noreturn`, `format` ...; `attr_kept` in
-`parse.c`) is accepted; any other is refused with its name.
+(`always_inline`, `unused`, `noreturn`, `noipa` ...; `*attr-kept*` in
+`parse.lisp`) is accepted; any other is refused with its name.
+
+An object of a block with `__attribute__((cleanup(f)))` has `f(&object)`
+run at each way out of its scope: the block's end, `return` (the value is
+worked out first), `break`, `continue` and `goto`; a `for`'s first clause
+is a scope around the loop. The last declared goes first. A function with
+such an object keeps no object in a register and is not lowered in place.
+xcc refuses a `goto`, `case` or `default` into such a scope, and the
+attribute on anything that is no automatic object of a block (a parameter,
+a member, an object with `static` or `extern`). `longjmp` runs no cleanup.
+
+GCC's built-in forms of library functions are the rows of
+`*builtin-library*` (`ppdata.lisp`): each is declared with its type under the
+library's name, so a call links as the library's own.
+`__builtin_constant_p`, `__builtin_types_compatible_p` and
+`__builtin_choose_expr` are in the grammar (`cgram.lisp`).
+`__builtin_object_size` always says that the size is unknown.
 
 A call of a function the same file defines is lowered in place when the
 function has `always_inline`, is `static inline` with a body of at most 40
@@ -253,9 +273,24 @@ and the elements after it the next ones, leaving the aggregate once all of
 it is given (braces left out, [C23] 6.7.11).
 
 `lower.c` refuses, with a message that names the function and the reason:
-`long double`, bit-fields, a string literal with a prefix (`L""`), a
+`long double`, a string literal with a prefix (`L""`), a
 function or object that no file defines, an offset past 16 bits from a register other than the stack
 pointer, and a big-endian target.
+
+A bit-field (`src/lbitf.lisp`) is read and written through the bytes that
+hold it, 8 at most, with the shared IR's loads, stores, shifts and masks. Its
+value promotes as GCC's does. A field wider than `int` keeps its declared
+type, so arithmetic that GCC would cut to the field's width (above 32 and
+below 64 bits, unsigned) is refused.
+
+## GNU C
+
+The front end takes statement expressions, `a ?: b`, `case a ... b:` (4096
+values at most), label addresses and `goto *`, the designator `name:` and
+named variadic macros (`args...`). A function with a computed goto is lowered
+as written: its objects stay in the frame, the optimisers pass it by and no
+call of it is inlined. A variable length array has no `sizeof` and is no
+struct's member; both are refused.
 
 ## Calls of the host
 
@@ -271,7 +306,10 @@ bytes says its width and sign, as SysV leaves the bits above it unset and
 the caller extends it: `b` and `B` a signed and unsigned byte, `h` and `H`
 two bytes, `w` and `W` four (`int host_put(const char *, int)` is `w:ii`). An ahead-of-time object calls the function by the SysV
 convention from it. A function called with two signatures is refused by name,
-with both. Host calls accept up to 12 scalar arguments on x86-64 SysV
+with both; one with variable arguments has an entry a signature, all of them
+the one host symbol. A call of a host function that takes a `va_list`
+(`vprintf`, `vsnprintf` and the others) is refused by name: xcc's `va_list`
+is not the host's. Host calls accept up to 12 scalar arguments on x86-64 SysV
 and 8 on other targets. The x86-64 SysV caller uses CBC registers r0
 through r11 and places excess integer or floating arguments on the native
 stack. A call with variable arguments has its own arguments' classes, when
@@ -350,6 +388,11 @@ process ends with status 3. `xcc_aotlib` and `xcc_aotlib_noway` test both.
 Each function's blocks have a local symbol, `NAME.cbc` at its entry's block,
 so that perf and gdb name the C function a sample or a frame is in.
 
+`xcc --native -fexceptions --exe` for x86-64 System V gives an image that a host exception or a forced unwind
+(`pthread_exit`, cancellation) goes through, and that runs its cleanups on the way. Its object has `.eh_frame`
+and `.gcc_except_table`, links with the host's C++ and needs a runtime built with `-fexceptions` (`cbcaot_lib`
+is). `ir.md`, "Native images", says what it refuses and what it does not do. `xcc_eh` tests it.
+
 ## A kit built by xcc
 
 `-DXSPE_KIT_CC=xcc` (with `-DXSPE_BUILD_XCC=ON`, docs/run.md "The kit's
@@ -388,6 +431,17 @@ same words whichever compiler built it). `xcc_selfexe` builds xcc with
 (`tests/xcc/process.c`) that runs, and makes the build's xcc's image of it.
 `-DXSPE_TOOLS_CC=xcc` builds a
 tree's own xcc and ctil this way ([docs/run.md](../../docs/run.md#the-tools-compiler)).
+
+## Limits of nesting
+
+xcc takes 70000 levels of nesting: parentheses, casts and unary operators,
+blocks and statements (each `else if` and `case` label is one), the right side
+of `=` and `?:`, braces of initialisers, declarators, structs in structs and
+`__typeof__` in `__typeof__`. It takes 200000 operators in one expression,
+pointers and suffixes of a declarator included. Past a limit xcc refuses the
+source. xcc asks the host for 96 MiB of stack (`host_stack_reserve`; the link
+reserves it on Windows and macOS); with less, the limits are smaller, 7645
+levels in 8 MiB.
 
 ## The cc command line
 
@@ -464,7 +518,8 @@ or other output):
 
 1. Each file, C or an object of `xcc -c`, and the files of xcc's C library
    (`tools/xcc/libc`: `start.c`, `stdio.c`, `scanf.c`, `sys.c`, `malloc.c`,
-   `string.c`, `ctype.c`, `stdlib.c`, `strtod.c`, `math.c`; none with
+   `ctype.c`, `stdlib.c`, `strtod.c`, `math.c`, and the functions of
+   `<string.h>` built into xcc ([src/lib/libc](../../src/lib/libc/README.md)); none with
    `-nostdlib`) are lowered as one program. The library's directory is
    `--libc-dir DIR`'s, else `XCC_LIBC_DIR`, which `tools/xcc/CMakeLists.txt`
    defines.
@@ -490,6 +545,23 @@ or other output):
    are skipped. The input queue holds up to 128 files including script members.
 
    Dynamic links use `start.c` and system libc unless given `-nostdlib`.
+
+   The options that leave parts out ([GCC-FREE]):
+
+   | Option | What the link leaves out |
+   | --- | --- |
+   | `-nostartfiles` | `start.c` |
+   | `-nodefaultlibs` | the other files of the library and the built-in functions |
+   | `-nostdlib` | both |
+
+   `-ffreestanding` sets `__STDC_HOSTED__` to 0 (`-fhosted`: 1) and leaves
+   nothing out of the link, as GCC does. `-nostdinc` leaves the built-in
+   headers out: only `-I` and `-isystem` directories are read.
+
+   The integer limits of `<limits.h>` and `<stdint.h>` come from the target's
+   ABI: the bits of a char (`:char-bits` of its `:c-model`, 8 when absent) and
+   the sizes of its types. The `LDBL_` limits of `<float.h>` follow the format
+   of its `long double`.
    Live host calls use the same fixed scalar signatures as `--native`.
    xcc checks names against the input libraries' dynamic symbol sections
    and passes each SONAME (or the path if absent) to cbcaot with
@@ -596,10 +668,12 @@ first, then R3 and B3 to B6, with ctil as the first full program.
 
 - The runtime is `cbcaot_exe` (`tools/cbcaot/CMakeLists.txt`): the
   runtime of `libcbcaot_rt.a` (`runtime.lisp`, `runtime-main.lisp`,
-  `runtime.c` and the unix resolute), linked once and static when cbcaot
-  is built, at 0x70000000 (above the images, which start at 64 KiB, and
-  below 2 GiB, where the small code model of its C must be). It has no
-  program: `runtime.c` with `CBCAOT_EXEC` reads the program's sections
+  `linux_rt.c` on Linux or `runtime.c` + the unix resolute elsewhere). On
+  Linux it is linked once as a freestanding static-PIE executable at vaddr
+  0 (`linux_rt.ld`) with `-nostdlib`, so `elfexe.lisp` slides it cleanly
+  above the image whatever the image's size (at least 0x70000000), applies
+  its `R_*_RELATIVE` relocations, and strips `PT_DYNAMIC` to emit a static
+  `ET_EXEC`. It has no program: `CBCAOT_EXEC` reads the program's sections
   through `cbc_aot_link`, a table in its `.data` whose first word is a
   magic.
 - cbcaot copies the runtime's file, adds the object's `.text` as a segment
@@ -933,6 +1007,14 @@ All planned Track 3 roadmap items (`C3`–`R3`, `P1`, `X1`, `N2b`/`N2c`, `N3b`, 
 - `-std=c99`, `c11`, `c17`, `c18`, `c23` and their `gnu` forms set
   `__STDC_VERSION__`; xcc still reads C23 (a newer keyword is a name where
   the program declares it). `-U` and `-D` act in their order.
+- `-std=gnu89` and `gnu90` are GNU C90 ([GCC16-MANUAL]): no
+  `__STDC_VERSION__`; implicit `int`; a call declares its function, with the
+  built-in type for a library function; `restrict` and C23's words are names;
+  a decimal constant that `long` does not hold is `unsigned long`; and
+  gnu89's `inline`, which `-fgnu89-inline` gives the other versions. The
+  C library that the link adds stays C99's. xcc also takes what C99 added
+  where GCC refuses it in gnu89 (`for (int ...)`). `-std=c89` and `c90` are
+  refused. An object of `xcc -c` names its dialect in its head.
 - `-MD`, `-MMD`, `-M`, and `-MM` write each file the unit read from the disk,
   its includes and `#embed`s, with gcc's names for the file and the target
   ([GCC16]); `-M`/`-MM` emit only the dependency rule (to `-MF`, `-o`, or
@@ -961,8 +1043,10 @@ All planned Track 3 roadmap items (`C3`–`R3`, `P1`, `X1`, `N2b`/`N2c`, `N3b`, 
   `-fno-early-inlining`, `-fno-tree-dse`,
   `-fno-tree-loop-distribute-patterns`, `-fno-tracer`, `-fno-ipa-ra`,
   `-funroll-loops`, `-funroll-all-loops` and `-fno-trapping-math` (xcc's
-  inliner and `noinline` change no result); `-fpermissive` (what GCC then
-  lets pass, xcc still refuses by name).
+  inliner and `noinline` change no result).
+- `-fpermissive` gives implicit `int` and implicit function declarations,
+  as GCC's does ([GCC16-MANUAL]). What else GCC then lets pass, xcc still
+  refuses by name.
 - Taken, with their meaning: `-march=`, `-mcpu=`, `-mtune=`, `-m32`,
   `-m64`, `-Q --help=target` and `-###` ("The CPU of the link"; on x86,
   `-march=native` and `--host-cpu` fall back to Linux `/proc/cpuinfo` when
@@ -1076,8 +1160,8 @@ modes. `libc/` stays C.
 | Preprocessor | `src/ppdata.lisp`, `src/pp.lisp`, `src/ppexpr.lisp`, `src/ppdir.lisp` | `xcc_options`, `xcc_ccline`, `xcc_march` |
 | Command line, `@FILE`, `-E`, `-MD`, objects of `xcc -c` as input | `src/main.lisp` | `xcc_ccline`, `xcc_cmake` |
 | Archives of the link, `-l` | `src/ar.lisp`, `src/main.lisp` | `xcc_cclink` |
-| Types, tree, symbols, parser, warnings, `-c`, `--tree` | `src/ctype.lisp`, `src/ast.lisp`, `src/parse.lisp`, `src/pdecl.lisp`, `src/pwarn.lisp`, `src/main.lisp` | `xcc_tree`, `xcc_refuse`, `xcc_warn`, `xcc_ccline` |
-| Lowering, `--bitcode`, `--lisp`, `--image`, `--exe`, `-k`, `--frame`, `--native` | `src/lower.lisp`, `src/lobj.lisp`, `src/lreg.lisp`, `src/lexpr.lisp`, `src/linl.lisp`, `src/lstmt.lisp`, `src/lout.lisp` | `xcc_bitcode`, `xcc_run_*`, `xcc_*_aot`, `xcc_aotlib`, `xcc_resolute` |
+| Types, tree, symbols, parser, warnings, `-c`, `--tree` | `src/ctype.lisp`, `src/ast.lisp`, `src/parse.lisp`, `src/pdecl.lisp`, `src/clex.lisp`, `src/cgram.lisp`, `src/pwarn.lisp`, `src/main.lisp` | `xcc_tree`, `xcc_refuse`, `xcc_warn`, `xcc_ccline` |
+| Lowering, `--bitcode`, `--lisp`, `--image`, `--exe`, `-k`, `--frame`, `--native` | `src/ir*.lisp`, `src/lower.lisp`, `src/lctype.lisp`, `src/lobj.lisp`, `src/lreg.lisp`, `src/lexpr.lisp`, `src/lbitf.lisp`, `src/linl.lisp`, `src/lstmt.lisp`, `src/lout.lisp` | `xcc_bitcode`, `xcc_run_*`, `xcc_*_aot`, `xcc_aotlib`, `xcc_resolute` |
 | Link (`-o`, `-nostdlib`, `--cbcaot`, `--cbcaot-a64`, `--libc-dir`, archive member selection, `cbcaot --exec`) | `src/main.lisp`, `src/ar.lisp` | `xcc_cclink`, `xcc_march`, `xcc_exec`, `xcc_nocc` |
 
 The store is a structure of arrays of fixed size: no allocation as it runs. pp.c's token buffers are ranges of one
@@ -1088,8 +1172,11 @@ The host's CPU comes from the host functions `host-cpuid` and `host-xgetbv0` (`s
 `tools/ctil/resolute/common/cpuidrt.h`), which give 0 on a host that is not x86. The host's system and CPU are build
 constants (`--set xcc-host-linux=1`, `--set xcc-host-aarch64=1`), as `XCC_HOST_LINUX` and `__aarch64__` are to the C.
 
-The parser is parse.c step for step, a recursive descent: parse.c stops at its first error by `longjmp`, and
-`parse.lisp` keeps the first message and reads every token after it as the end, so that each loop stops. The
+The C23 and GNU grammar is one `defgrammar` of `ebnf/` in `cgram.lisp`, with named predicates (a typedef name,
+the start of a type) and actions that call the meaning of each construct in `parse.lisp` and `pdecl.lisp`.
+`clex.lisp` gives each token its kind. The parser stops at its first error: it keeps the first message and reads
+every token after it as the end, so that each loop stops. A rule that nests takes stack, so a source with some
+ten thousand nested parentheses ends the program (C11 asks for 63 levels). The
 types are made once in a run, by its target; the nodes, the lists and the symbols of every unit are one pool
 each, and a unit keeps its tokens' state (`ast.lisp`), as the link wants every unit at once. `strtod` and `strtof`
 of a floating constant are the host's (`host-strtod`), and `--tree` prints a double as glibc's `%a` does.
@@ -1101,10 +1188,11 @@ after a call that can refuse (with `-k`, `guarded` takes the item's words away a
 parts of `xcc-out` bytes, as a program's listing is larger than one buffer.
 
 The link uses four host interfaces in `src/lib/hosts.lisp` (`host-self-dir`, `host-file-exec-p`, `host-exec-run`,
-`host-file-chmod-exec`) and build-time settings (`--set xcc-libc-dir=...`, `--set xcc-cbcaot=...`,
-`--set xcc-cbcaot-a64=...`), with automatic dist discovery beside the running binary when those settings are omitted.
+`host-file-chmod-exec`) and build-tree default paths provided separately in `tools/xcc/xcc_paths.c` (`host-xcc-path-byte`:
+`XCC_LIBC_DIR`, `XCC_CBCAOT`, `XCC_CBCAOT_A64`), with automatic dist discovery beside the running binary when those paths
+are empty.
 
-Not done yet: moving the parser onto the `ebnf/` grammar generator. All runtime modes of `xcc` (`-E`, `-c`,
+All runtime modes of `xcc` (`-E`, `-c`,
 `--tree`, `--bitcode`, `--lisp`, `--image`, `--exe`, and the link) run in Lisp (`tools/xcc/src/`).
 
 ## Not done

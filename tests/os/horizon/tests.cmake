@@ -20,7 +20,15 @@ set(XSPE_LISP ${XSPE_LISP_SAVED})
 # LZ4 edge-case suite (src/os/horizon/loader/lz4.lisp): wide and flat decoders across literals 0..600,
 # overlapping distances 1..7 and non-overlapping 8..128, multi-byte extensions, canaries and corrupt refusals.
 xspe_eval_test(horizon_lz4_edge ${hz_files} ${hz_area} ${hz_t}/lz4_edge.lisp ${hz_t}/wmaliasr.lisp)
-xspe_lower_run(lower_horizon_lz4_edge horizon_lz4_edge ${hz_files} ${hz_area} ${hz_t}/lz4_edge.lisp)
+# lowered as a kit has it, with the instructions that the build found for the decoders' steps (src/core/step.lisp)
+include(${PROJECT_SOURCE_DIR}/cmake/steps.cmake)
+set(hz_lz4_files ${hz_files} ${hz_area})
+xspe_insert_step_plans(hz_lz4_files)
+set(hz_lz4_resolutes)
+if(XSPE_STEP_PLANS)
+    set(hz_lz4_resolutes RESOLUTES unix,step)
+endif()
+xspe_lower_run(lower_horizon_lz4_edge horizon_lz4_edge ${hz_lz4_files} ${hz_t}/lz4_edge.lisp ${hz_lz4_resolutes})
 # Missing host image paths vs an existing directory without ExeFS modules (#969):
 # missing paths report fmt-e-io (-1), an existing empty folder reports fmt-e-notfound (-8).
 xspe_eval_test(horizon_missing ${hz_files} ${hz_area} ${hz_t}/missing.lisp ${hz_t}/missingr.lisp)
@@ -58,11 +66,12 @@ endif()
 # GNU cc registers neither this test nor those of a Switch kit that runs the NRO (docs/nx-host.md, "Tests").
 # (-DRUN_CACHE=OFF: ctil only writes hzsys.h, a second's work, as in a kit's build)
 find_program(XSPE_LLVM_OBJCOPY_T NAMES llvm-objcopy llvm-objcopy-23)
+find_program(XSPE_LLVM_OBJDUMP_T NAMES llvm-objdump llvm-objdump-23)
 if(XSPE_LD_LLD AND XSPE_LLVM_OBJCOPY_T AND CMAKE_C_COMPILER_ID STREQUAL "Clang")
     set(hz_host ${CMAKE_CURRENT_BINARY_DIR}/hzhost)
     add_test(NAME horizon_host_nro
         COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DRUN_CACHE=OFF -DCC=${CMAKE_C_COMPILER} -DLD=${XSPE_LD_LLD}
-            -DOBJCOPY=${XSPE_LLVM_OBJCOPY_T} -DTOP=${PROJECT_SOURCE_DIR} -DOUT=${hz_host}
+            -DOBJCOPY=${XSPE_LLVM_OBJCOPY_T} -DOBJDUMP=${XSPE_LLVM_OBJDUMP_T} -DTOP=${PROJECT_SOURCE_DIR} -DOUT=${hz_host}
             -P ${hz_t}/hzhost/build.cmake)
     set_tests_properties(horizon_host_nro PROPERTIES FIXTURES_SETUP horizon_host TIMEOUT 300)
     if(TARGET ${XSPE_PREFIX} AND XSPE_MACHINE STREQUAL "nx" AND XSPE_SERVICES AND NOT XSPE_BOOT_DIRECT)
@@ -77,11 +86,34 @@ if(XSPE_LD_LLD AND XSPE_LLVM_OBJCOPY_T AND CMAKE_C_COMPILER_ID STREQUAL "Clang")
             if(d STREQUAL "trap")
                 set(hz_says "trap:.*stopped as asked at fstest.c.*exit status 70.*nx: the process exited")
             elseif(d STREQUAL "exception")
-                set(hz_says "the processor stopped the program: exception 0101 at .*exit status 70.*nx: unhandled exception at pc ")
+                set(hz_says "the processor stopped the program: exception 0100 at .*exit status 70.*nx: unhandled exception at pc ")
             endif()
             set_tests_properties(${t} PROPERTIES FIXTURES_REQUIRED horizon_host TIMEOUT 300
                 PASS_REGULAR_EXPRESSION "${hz_says}" FAIL_REGULAR_EXPRESSION "returned to its loader with [0-9]+ handles")
         endforeach()
+        # the display: the program's three frames as the kit shows them, byte for byte (hzhost/frames.cmake). The
+        # software presenter opens without a window or a device
+        if(XSPE_GPU STREQUAL "sw")
+            add_test(NAME kit_nx_horizon_host_frames COMMAND ${CMAKE_COMMAND} -DKIT=$<TARGET_FILE:${XSPE_PREFIX}>
+                -DROOT=${hz_host}/frames -P ${hz_t}/hzhost/frames.cmake)
+            set_tests_properties(kit_nx_horizon_host_frames PROPERTIES FIXTURES_REQUIRED horizon_host TIMEOUT 300)
+        endif()
+        # the pads: the program reads what the kit's script holds (hzhost/pads.txt), through hid's shared memory
+        add_test(NAME kit_nx_horizon_host_pads COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu
+            --pad-script ${hz_t}/hzhost/pads.txt --fs-root ${hz_host}/pads ${hz_host}/pads/nx/sdmc/switch/fstest.nro)
+        set_tests_properties(kit_nx_horizon_host_pads PROPERTIES FIXTURES_REQUIRED horizon_host TIMEOUT 300
+            PASS_REGULAR_EXPRESSION "fstest: the pads answered.*exit status 7\n"
+            FAIL_REGULAR_EXPRESSION "a check failed;returned to its loader with [0-9]+ handles")
+        # the sound: what the program appends to its audio output is in the sound that the kit writes, whole and in
+        # order (hzhost/sound.cmake)
+        add_test(NAME kit_nx_horizon_host_sound COMMAND ${CMAKE_COMMAND} -DKIT=$<TARGET_FILE:${XSPE_PREFIX}>
+            -DROOT=${hz_host}/sound -P ${hz_t}/hzhost/sound.cmake)
+        set_tests_properties(kit_nx_horizon_host_sound PROPERTIES FIXTURES_REQUIRED horizon_host TIMEOUT 300)
+        # recompiled code is one thread's: a second one that runs a block ends the run by name
+        add_test(NAME kit_nx_horizon_host_owner COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu
+            --fs-root ${hz_host}/owner ${hz_host}/owner/nx/sdmc/switch/fstest.nro)
+        set_tests_properties(kit_nx_horizon_host_owner PROPERTIES FIXTURES_REQUIRED horizon_host TIMEOUT 300
+            PASS_REGULAR_EXPRESSION "a second host thread runs recompiled code.*exit status 70")
     endif()
 endif()
 # In a build of the Switch (XSPE_MACHINE=nx): the emulator binary loads the
@@ -162,6 +194,15 @@ if(XSPE_LLVM_MC AND XSPE_LD_LLD AND TARGET ${XSPE_PREFIX} AND XSPE_MACHINE STREQ
             --fs-root ${hz_out}/kitfs ${hz_out}/svcregs.nro)
         set_tests_properties(kit_nx_svc_regs PROPERTIES FIXTURES_REQUIRED horizon_fix
             PASS_REGULAR_EXPRESSION "svcregs: each call left the registers as the console does.*nx: the process exited")
+        # dual-view CodeMemory + IC IVAU (#4571): write, IC IVAU, run three times at one address, recompiled and interpreted
+        add_test(NAME kit_nx_code_ivau COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu
+            --fs-root ${hz_out}/kitfs ${hz_out}/codeivau.nro)
+        set_tests_properties(kit_nx_code_ivau PROPERTIES FIXTURES_REQUIRED horizon_fix
+            PASS_REGULAR_EXPRESSION "codeivau: 41 15 99 ok.*nx: the process exited")
+        add_test(NAME kit_nx_code_ivau_interp COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu --interp
+            --fs-root ${hz_out}/kitfs ${hz_out}/codeivau.nro)
+        set_tests_properties(kit_nx_code_ivau_interp PROPERTIES FIXTURES_REQUIRED horizon_fix
+            PASS_REGULAR_EXPRESSION "codeivau: 41 15 99 ok.*nx: the process exited")
         # hooks judged by the program's own code: nnverify.s's, two of them wrong on purpose, in the kit
         if(XSPE_HLE)
             add_test(NAME kit_nx_hook_verify COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu --hook-verify
@@ -334,6 +375,9 @@ if(XSPE_LLVM_MC AND XSPE_LD_LLD)
     # per-thread hook resume state past thread slot 63 (nnhookthr.lisp, src/os/horizon/nn/hook.lisp)
     xspe_eval_test(horizon_nn_hook_threads ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_svc} ${hz_kernel} ${hz_nn}
         ${hz_t}/nnhookthr.lisp)
+    # nn::os::LightEventType SDK version matching across < 6.5.0, 6.5.0..12.3.1, gap, and >= 13.3.0 (nnlightver.lisp)
+    xspe_eval_test(horizon_nn_light_ver ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_svc} ${hz_kernel} ${hz_nn}
+        ${hz_t}/nnlightver.lisp)
     # the nn hooks' memory functions (src/os/horizon/nn/libc.lisp): nnlibc.s's memcpy and memmove, with
     # ranges that overlap both ways, and memset
     xspe_eval_test(horizon_nnlibc_run ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_svc} ${hz_kernel} ${hz_nn}
@@ -453,6 +497,9 @@ endif()
 # and the resource limit's values
 xspe_eval_test(horizon_vmem ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_svc} ${hz_kernel_ipc}
     ${hz_t}/vmem.lisp)
+# code memory's two views as one memory (the codemem-alias switch)
+xspe_eval_test(horizon_codemem_alias ${XSPE_CORE} ${hz_t}/aliasbld.lisp ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_svc}
+    ${hz_kernel_ipc} ${hz_t}/codealias.lisp)
 # fsp-srv and its storage (src/os/horizon/service/fsp.lisp, src/os/horizon/fs): a
 # synthetic RomFS and save folder, through IStorage, IFileSystem, IFile and IDirectory
 xspe_eval_test(horizon_fs ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_svc} ${hz_kernel_ipc}
@@ -467,6 +514,10 @@ xspe_eval_test(horizon_layeredfs ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_a
 # empty archive for another id; lowered only (the MiiModel takes minutes evaluated)
 xspe_lower_run(lower_horizon_sysdata horizon_sysdata ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_svc}
     ${hz_kernel_ipc} ${hz_t}/sysdata.lisp NO_ECL)
+# user-supplied firmware archives (src/os/horizon/loader/firmware.lisp): registered .nca, system/archives/<id>.romfs,
+# fonts/*.{bfttf,ttf}, SystemVersion, library applets, and fallback behavior via fsp-srv, pl:u, and set:sys
+xspe_eval_test(horizon_firmware ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_svc} ${hz_kernel_ipc}
+    ${hz_t}/ipcmsg.lisp ${hz_t}/svcmsg.lisp ${hz_t}/firmware.lisp)
 # a RomFS of more than 4096 files, its tables sized when the folder is read
 xspe_eval_test(horizon_fs_big ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_svc} ${hz_kernel_ipc}
     ${hz_t}/fsbig.lisp)

@@ -13,8 +13,8 @@
   (defparameter *ca-kinds*
     '("num" "fnum" "charlit" "str" "id" "call" "index" "member" "arrow" "postinc" "postdec" "preinc" "predec"
       "addr" "deref" "plus" "neg" "bnot" "lnot" "sizeof-e" "sizeof-t" "cast" "bin" "land" "lor" "cond" "assign"
-      "comma" "compound" "init" "block" "expr" "if" "while" "do" "for" "return" "break" "continue" "goto"
-      "label" "switch" "case" "default" "decl" "empty" "func" "gdecl" "typedef" "desig" "asm")))
+      "comma" "compound" "stmtexpr" "labaddr" "init" "block" "expr" "if" "while" "do" "for" "return" "break"
+      "continue" "goto" "label" "switch" "case" "default" "decl" "empty" "func" "gdecl" "typedef" "desig" "asm")))
 
 (macrolet ((kinds ()
              `(progn ,@(loop for name in *ca-kinds* for i from 0
@@ -33,6 +33,8 @@
 (defconstant +cs-inl-gnu+ 8)
 (defconstant +cs-attr-unused+ 1) (defconstant +cs-attr-noreturn+ 2) (defconstant +cs-attr-weak+ 4)
 (defconstant +cs-attr-used+ 8)
+(defconstant +cs-attr-cgoto+ 16)   ; a function with a label's address or a computed goto
+(defconstant +cs-attr-sysv+ 32)
 
 ;; cc.h's warning bits, and cc_warn (parse.c's: CW_DEFAULT on)
 (defconstant +cw-unused-var+ 1)
@@ -53,10 +55,14 @@
 (defconstant +units-cap+ (cap "units" 4096) "the units of a run")
 (defconstant +warn-cap+ (cap "warn" (* 1024 1024)) "bytes of the units' warnings")
 
+(defconstant +cst-cap+ 524288 "direct-mapped cache for const-int (power of 2)")
+
 (defstore ca *ca*
   (n) (kind +nodes-cap+ (unsigned-byte 8)) (ty +nodes-cap+) (a +nodes-cap+) (b +nodes-cap+) (c +nodes-cap+)
   (d +nodes-cap+) (t0 +nodes-cap+) (t1 +nodes-cap+) (iv +nodes-cap+ (signed-byte 64))
-  (nlst) (lst +lst-cap+))
+  (nlst) (lst +lst-cap+)
+  ;; const-int's cached answers: ckey holds (n << 2) | (1 + is_const), cval holds the value when is_const = 1
+  (ckey +cst-cap+) (cval +cst-cap+ (signed-byte 64)))
 (defaccess ca *ca*)
 
 (defun ca-fv (n)
@@ -76,6 +82,8 @@
   (assigned +syms-cap+ (unsigned-byte 8)) (used +syms-cap+ (unsigned-byte 8)) (attr +syms-cap+ (unsigned-byte 8))
   (val +syms-cap+ (signed-byte 64)) (decl +syms-cap+) (ntok +syms-cap+) (tls +syms-cap+ (unsigned-byte 8))
   (ctor +syms-cap+) (inl +syms-cap+ (unsigned-byte 8)) (align +syms-cap+)
+  ;; an object's cleanup call (a CA_CALL node), 0 none; a function's: 1 when one of its objects has one
+  (cleanup +syms-cap+)
   ;; the warnings' marks: read, set (parse.c's struct warn_ctx)
   (wread +syms-cap+ (unsigned-byte 8)) (wset +syms-cap+ (unsigned-byte 8)))
 (defaccess sy *sy*)
@@ -103,8 +111,9 @@
   (declare (type (unsigned-byte 32) kind))
   (if (>= (ca n) +nodes-cap+)
       (progn (xcc-full +full-ast+) 0)
-      (let ((i (ca n)))
-        (declare (type (unsigned-byte 32) i))
+      (let ((i (ca n)) (h (logand (ca n) (- +cst-cap+ 1))))
+        (declare (type (unsigned-byte 32) i h))
+        (when (= (ash (ca ckey h) -2) i) (setf (ca ckey h) 0))
         (setf (ca n) (+ i 1) (ca kind i) kind (ca ty i) (ct-basic +ct-void+) (ca a i) 0 (ca b i) 0 (ca c i) 0
               (ca d i) 0 (ca t0 i) 0 (ca t1 i) 0 (ca iv i) 0)
         i)))
@@ -118,7 +127,7 @@
         (declare (type (unsigned-byte 32) i))
         (setf (sy n) (+ i 1) (sy name i) name (sy cname i) name (sy ty i) ty (sy scope i) depth (sy kind i) kind (sy stclass i) 0
               (sy addr-taken i) 0 (sy assigned i) 0 (sy used i) 0 (sy attr i) 0 (sy tls i) 0 (sy ctor i) 0
-              (sy inl i) 0 (sy align i) 0 (sy val i) 0 (sy decl i) 0 (sy ntok i) 0)
+              (sy inl i) 0 (sy cleanup i) 0 (sy align i) 0 (sy val i) 0 (sy decl i) 0 (sy ntok i) 0)
         i)))
 
 (defun unit-use (k)

@@ -1343,6 +1343,12 @@
               (not (member name '("MEM-WRITE" "LE-STORE" "WORD-STORE" "WMEM-WRITE" "SMEM-WRITE") :test #'string=))
               (not (and (fboundp 'host-space-write-bits) (host-space-write-bits name))))
          (blast (if (eq op 'vmap) (lanes-one-by-one (second x) (third x) (cdddr x)) (macroexpand-1 x)) env need))
+        ;; the guest's exception place, a symbolic code: a plan is held to the
+        ;; guest's write only where it raises nothing (PROVE-INSN-PAIR's assume)
+        ((and *prove-isa*
+              (let ((exc (find-exceptions *prove-isa* nil)))
+                (and exc (eq op (car (core::exct-place exc))))))
+         (leaf-input (list :exc op) 8))
         (t (unprovable "an operation the prover does not know" op)))))
 
   (defun blast-bindings (op bindings env)
@@ -1421,7 +1427,7 @@
       (cond
       ((eq x t) 1)
       ((null x) 0)
-      ((integerp x) 1)
+      ((integerp x) (if (zerop x) 0 1))
       ((symbolp x)
        (unprovable "a variable as a test" x))
       ((atom x) (unprovable "a test" x))

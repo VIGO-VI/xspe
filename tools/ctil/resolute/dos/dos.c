@@ -667,6 +667,11 @@ int64_t CTIL_N(host_file_dirent_size)(uint32_t path, uint32_t len, uint32_t inde
 	return -1;
 }
 
+uint32_t CTIL_N(host_file_drives)(void)
+{
+	return 0u;
+}
+
 void CTIL_N(host_write_bytes)(uint32_t ea, uint32_t len)
 {
 	uint32_t i;
@@ -2447,6 +2452,11 @@ int32_t CTIL_N(host_wmem_guard)(uint64_t ea, uint64_t size, uint8_t on)
 {
 	(void)ea, (void)size, (void)on;
 	return -1;
+}
+
+uint64_t CTIL_N(host_page_size)(void)
+{
+	return 4096u;
 }
 
 #ifndef CTIL_HOST_BODY_HOST_CAS_LOCK

@@ -43,6 +43,7 @@ areas, before `src/isel` (whose pairs use it).
 | `covshade.lisp` | cached SPIR-V coverage-mask/resolve fragment shaders and multi-pass multisample/TIR/alpha-to-coverage/modulation draw driver (`present-cov-draw`, `present-cov-clear-ms-depth`) |
 | `vkcache.lisp` | generic Vulkan `VkImageView`, `VkSampler`, and render-target crop ring caches, constant-bank staging, paged guest-memory helpers, unit descriptor binding, and two-stage texture-unit continuation cache (`present-vkcache-*`, `present-texpart-*`, `present-stage-cbufs`) |
 | `texup.lisp` | generic Vulkan texture upload, detile/decode/repack staging, render-target alias/crop lookup, view/format/corner helpers, and mip/slice/band cache-sync orchestration (`present-vk-tex-*`, `present-upload-region-body`, `present-tex-cache-sync`) |
+| `vkhook.lisp` | what the shared replay layer (`src/core/gfx/pairtab.lisp`, `replay.lisp`: `present-replay-*`) asks of its host, as Vulkan's calls: the `rh-*` macros |
 | `vkgfx.lisp` | guest-agnostic `core:gfx` + `core:grv` Vulkan draw and compute replay layer (`vkgfx`, `*vkgfx*`, `present-vkgfx-module`, `-texture-image`, `-prepare-textures`, `-stage-draw-data`, `-draw`, `-dispatch`) |
 | `spvadapt.lisp` | SPIR-V shader interface type adapter (`present-spv-adapt-interface`) rewriting float-typed translated modules for UINT/SINT vertex attributes, colour targets, textures, and vertex position swizzles |
 | `raster.lisp` | Vulkan compute rasterizer primitives (`present-raster-memory`, `-module-pipeline`, `-block`, `-block-data`, `-dispatch`, `-upload*`, `-read`, `-output`, `-hash-*`) over `host-vkp-raster-*` |
@@ -52,8 +53,9 @@ areas, before `src/isel` (whose pairs use it).
 | `swgrvraster.lisp` | CPU compute rasterizer backend (`XSPE_GPU=sw`, `adreno`): flat Data-Oriented snapshots of `grv` graphs executed on 8-lane `grvrun-wave` compute waves (`*GRV-GROUP-LOG2* = 3`), `gputrack` N-in-flight ring (disjoint per-slot upload/output slices), 4 KiB dirty-chunk upload hash-skip and coalescing, and pipelined deferred FNV-1a RGB hashes |
 | `i9raster.lisp` | Intel gen 9 compute rasterizer backend (`XSPE_GPU=i915`, `cfl`): `gputrack` N-in-flight submission ring (disjoint per-slot batch BOs, CURBE/upload/output slices), 4 KiB dirty-chunk upload hash-skip and coalescing, SIMD16 `grvi915` pipelines (`*GRV-GROUP-LOG2* = 4`), batched 2D `GPGPU_WALKER` dispatches with per-submit cap (`*i9r-max-submit-dispatches*`), stateless A32 bindings, and pipelined deferred FNV-1a RGB hashes |
 | `nvframe.lisp`, `nvcommon.lisp`, `nvgrv.lisp`, `nvrmframe.lisp`, `nvrmpkg.lisp`, `nvsw.lisp`, `d3dkmtframe.lisp`, `d3dkmtpkg.lisp` | the raw NVIDIA presenter, one for Linux (`XSPE_GPU=nvrm`) and Windows (`XSPE_GPU=d3dkmt_nv`): `nvframe.lisp`, with its clear, mask, swizzle and edge helpers (`nvcommon.lisp`) and the compiled shaders (`nvgrv.lisp`). It reaches the card through `src/core/gfx/gpucard.lisp` alone; `nvrmframe.lisp` and `d3dkmtframe.lisp` hold a system's constants, that is where things lie in its memory. Pictures show on `vdhosts.lisp`. A machine's clears, draws and flips are the software rasterizer's (`swshade.lisp`, `swraster.lisp`), all on the CPU, with the card or without it, and the card runs the compute programs (`nvsw.lisp`). A card whose 3D class does not come up is named once, and the compute class goes on alone (the presenter draws nothing with the 3D class yet) |
-| `pixelpicture.lisp` | `define-pixel-picture`: the picture of a machine that keeps what each line saw (`src/lib/picrows.lisp`), made from the machine's own rules (`core/grvpixel.lisp`) on every host that has `present-raster-*`: one draw for each run of lines with the same program (the CoCo, the MC-10, Midway's 8080 boards). Not for the PS2, the N64 or the DS's 3D engine, which draw many primitives into a picture that they read again |
+| `pixelpicture.lisp` | `define-pixel-picture`: the picture of a machine that keeps what each line saw (`src/lib/picrows.lisp`), made from the machine's own rules (`core/grvpixel.lisp`) on every host that has `present-raster-*`: one draw for each run of lines with the same program (the CoCo, the MC-10, Midway's 8080 boards). Not for a machine that draws primitives into a picture that it reads again: the two below |
 | `pixeldraws.lisp` | `define-pixel-draws`: the primitives of a machine that draws into a memory which stays on the card and which it also reads (the PS1), from the machine's own rules: its pixel's program over the box that a primitive covers. A primitive that could read what it draws is left to the processor (`core/pixelreach.lisp`) |
+| `pixelbatch.lisp` | `define-pixel-batch`: the same for a machine that draws thousands of small primitives a frame, whose registers switch many stages (the PS2): one shader has every group of the machine's instructions behind a bit of the primitive's program, and draws a batch of them in the machine's order; its second shader draws one whose pixels see one another, tile by tile |
 | `nopixelpicture.lisp` | both for the hosts of `noraster.lisp`: the processor makes the picture and draws |
 | `noraster.lisp` | fallback `present-raster-*` surface (`present-raster-open` -> `-1`) for hosts without a compute rasterizer (`mtl`, `d3dkmt_nv`, `nvrm`, `dx12`, non-`cfl` `i915`) |
 
@@ -67,7 +69,7 @@ areas, before `src/isel` (whose pairs use it).
 
 | The GS's compute rasterizer (`src/isel/guest-gs.lisp` + `src/sys/ps2/gsqueue.lisp`) | Role |
 |---|---|
-| `guest-gs.lisp` + `gsqueue.lisp` | the package `GSVK`: host-neutral PS2 GS 4 MiB local memory over `present-raster-*` (32 bits wide), gs-swizzle layouts as `sx` forms, transfer/batch/CLUT queues and display-circuit picture (`gsvk-open`, `gsvk-xfer-*`, `gsvk-upload-pages`, `gsvk-draw`, `gsvk-picture`, `gsvk-read`) |
+| `guest-gs.lisp` + `gsqueue.lisp` | the package `GSVK`: host-neutral PS2 GS 4 MiB local memory over `present-raster-*` (32 bits wide), gs-swizzle layouts as `sx` forms, what draws by the GS's own rules (`gs-batch`, `pixelbatch.lisp`), transfer/batch/CLUT queues and display-circuit picture (`gsvk-open`, `gsvk-xfer-*`, `gsvk-upload-pages`, `gsvk-draw`, `gsvk-picture`, `gsvk-read`) |
 
 | Guest-agnostic DX12 replay (`src/present/dx12gfx.lisp`) | Role |
 |---|---|
@@ -133,7 +135,7 @@ device (default: the first discrete GPU).
   in `DEPTH_(STENCIL_)ATTACHMENT_OPTIMAL`. The guest memory behind a
   surface is not read or written yet: a frame the CPU draws shows black.
 * **A target or its memory.** A console's targets are its memory, so a texture at a target's address reads what
-  was written there last. The replay layer (`vkgfx.lisp`, `present-vkgfx-texture-target`) must know which of the
+  was written there last. The replay layer (`src/core/gfx/replay.lisp`, `present-replay-texture-target`) must know which of the
   two is newer: at most 33 lines of 64 bytes of the memory under a target are hashed when the GPU clears or draws
   it (`present-replay-mark-target`) and again when a texture, a flip or a write-back would read it. When the hashes
   differ, something else wrote the memory since: it is counted (`overwritten targets` of the PS3's status line) and
@@ -145,7 +147,7 @@ device (default: the first discrete GPU).
   between two draws to the same surfaces in one run of the FIFO; and, as the hash is taken when a clear or a draw is
   carried out and not when the program queued it, a write the program makes before that without waiting for the GPU.
   Tests: `present_rttreuse`, `present_rttreusegpu`.
-* **A texture the CPU goes on writing.** The pair cache (`paircache.lisp`: PS3, PS4, PS5, Vita) keeps a texture's image
+* **A texture the CPU goes on writing.** The pair cache (`src/core/gfx/pairtab.lisp`: PS3, PS4, PS5, Vita) keeps a texture's image
   with a hash of its guest bytes, all of them (`present-texture-hash`), taken again at the texture's first use in each
   frame; when it differs, the texture is uploaded again. A frame so reads the textures it uses once, however many
   draws use them. A texture that is written and used again inside one frame is seen in the next one: the RSX's
@@ -347,7 +349,8 @@ channels as stored, no `(A - B) * C >> 7` on them) cannot reproduce the
 PS1's. The GPU's own rules do: its primitive's set-up and each row's
 covered pixels are worked out on the processor by their instructions, and
 the pixel's instructions run on the card over the box of those pixels
-(`pixeldraws.lisp`).
+(`pixeldraws.lisp`). The GS's primitives too: their set-up on the processor,
+the instructions of a row and of a pixel on the card (`pixelbatch.lisp`).
 
 A primitive that could read texels which it draws itself is drawn by the
 processor, row after row, and its rows are sent: a card runs the pixels at
@@ -439,7 +442,7 @@ no Vulkan; its pictures go to the screen resolute (a window, or offscreen for `-
   `present-sw-layout-p`, `present-sw-levels-p` and `present-sw-texture-back`.
 - **Named gaps**, each said once and counted in the closing summary: the implicit level of detail
   (a quad's derivatives: the interpreters run one fragment at a time; the compiled programs will
-  run quads in lanes), cube and 3D textures, BC4 to BC7 and other codecs, other layouts, instances
+  run quads in lanes), texture arrays, cube and 3D textures but the Switch's, BC4 to BC7 and other codecs, other layouts, instances
   after the first, depth bias, the RSX's signed blend operations, MSAA; not in the abstract state,
   so drawn without: smooth points, lines and polygons, polygon stipple, point sprites.
 
@@ -459,7 +462,7 @@ used in place, buffers shared with the screen, card memory that the processor wr
 - The 3D wave32 compute rasterizer (`am3d.lisp`): mirrors `a8raster.lisp`'s architecture over
   `swraster.lisp`, executing colour/depth clears directly in VRAM and splicing each fragment program
   (the pair's grv graph, through `swshade.lisp`'s `present-grv-fp-*` hooks: the PS3's are
-  `src/sys/ps3/rastergrv.lisp`) into a fused RDNA 2 / RDNA 4 wave32 compute
+  `src/sys/ps3/rastergrv.lisp`) into a fused GFX9 (wave64) or RDNA 2 / RDNA 4 (wave32) compute
   triangle rasterizer compiled by `grvrdna.lisp` (exact 1/256 subpixel top-left edge tests,
   perspective/flat/noperspective interpolation, 2D nearest/bilinear textures, kill, alpha test, depth
   test/write, blending, write mask, and 64x64 coarse tile binning for large meshes), with seamless

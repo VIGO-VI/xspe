@@ -42,6 +42,12 @@
 #define UINT64_MAX __UINT64_MAX__
 #define SIZE_MAX __SIZE_MAX__
 #define INTPTR_MAX __INTPTR_MAX__
+#define INTPTR_MIN (-INTPTR_MAX-1)
+#define PTRDIFF_MAX __INTPTR_MAX__
+#define PTRDIFF_MIN (-PTRDIFF_MAX-1)
+#define INTMAX_MAX __INT64_MAX__
+#define INTMAX_MIN (-INTMAX_MAX-1)
+#define UINTMAX_MAX __UINT64_MAX__
 #define UINTPTR_MAX __UINTPTR_MAX__
 #define INT8_C(x) x
 #define INT16_C(x) x
@@ -103,10 +109,24 @@
 #define __bool_true_false_are_defined 1
 ")
         ("limits.h"
-         "#define CHAR_BIT 8
-#define SCHAR_MIN (-128)
-#define SCHAR_MAX 127
-#define UCHAR_MAX 255
+         "#define CHAR_BIT __CHAR_BIT__
+#define SCHAR_MIN (-SCHAR_MAX-1)
+#define SCHAR_MAX __SCHAR_MAX__
+#define UCHAR_MAX __UCHAR_MAX__
+#define BOOL_MAX 1
+#define BOOL_WIDTH 1
+#define MB_LEN_MAX 1
+#define CHAR_WIDTH __CHAR_BIT__
+#define SCHAR_WIDTH __CHAR_BIT__
+#define UCHAR_WIDTH __CHAR_BIT__
+#define SHRT_WIDTH (__SIZEOF_SHORT__*__CHAR_BIT__)
+#define USHRT_WIDTH SHRT_WIDTH
+#define INT_WIDTH (__SIZEOF_INT__*__CHAR_BIT__)
+#define UINT_WIDTH INT_WIDTH
+#define LONG_WIDTH (__SIZEOF_LONG__*__CHAR_BIT__)
+#define ULONG_WIDTH LONG_WIDTH
+#define LLONG_WIDTH (__SIZEOF_LONG_LONG__*__CHAR_BIT__)
+#define ULLONG_WIDTH LLONG_WIDTH
 #define CHAR_MIN __CHAR_MIN__
 #define CHAR_MAX __CHAR_MAX__
 #define SHRT_MIN (-SHRT_MAX-1)
@@ -125,11 +145,11 @@
 ")
         ("string.h"
          "#include <stddef.h>
-void *memcpy(void *restrict d, const void *restrict s, size_t n); void *memmove(void *d, const void *s, size_t n); void *memset(void *d, int c, size_t n); int memcmp(const void *a, const void *b, size_t n); size_t strlen(const char *s); int strcmp(const char *a, const char *b); char *strcpy(char *restrict d, const char *restrict s); void *memchr(const void *s, int c, size_t n); char *strchr(const char *s, int c); int strncmp(const char *a, const char *b, size_t n); char *strncpy(char *restrict d, const char *restrict s, size_t n); char *strcat(char *restrict d, const char *restrict s); char *strrchr(const char *s, int c); char *strncat(char *restrict d, const char *restrict s, size_t n); char *strstr(const char *h, const char *n); size_t strspn(const char *s, const char *a); size_t strcspn(const char *s, const char *r); char *strpbrk(const char *s, const char *a); char *strtok(char *restrict s, const char *restrict d); char *strtok_r(char *restrict s, const char *restrict d, char **restrict save); char *strerror(int e); int strcoll(const char *a, const char *b); char *strdup(const char *s); char *strndup(const char *s, size_t n); size_t strnlen(const char *s, size_t n); void *memmem(const void *h, size_t hn, const void *n, size_t nn); char *strcasestr(const char *h, const char *n);
+void *memcpy(void *__restrict d, const void *__restrict s, size_t n); void *memmove(void *d, const void *s, size_t n); void *memset(void *d, int c, size_t n); int memcmp(const void *a, const void *b, size_t n); size_t strlen(const char *s); int strcmp(const char *a, const char *b); char *strcpy(char *__restrict d, const char *__restrict s); void *memchr(const void *s, int c, size_t n); char *strchr(const char *s, int c); int strncmp(const char *a, const char *b, size_t n); char *strncpy(char *__restrict d, const char *__restrict s, size_t n); char *strcat(char *__restrict d, const char *__restrict s); char *strrchr(const char *s, int c); char *strncat(char *__restrict d, const char *__restrict s, size_t n); char *strstr(const char *h, const char *n); size_t strspn(const char *s, const char *a); size_t strcspn(const char *s, const char *r); char *strpbrk(const char *s, const char *a); char *strtok(char *__restrict s, const char *__restrict d); char *strtok_r(char *__restrict s, const char *__restrict d, char **__restrict save); char *strerror(int e); int strcoll(const char *a, const char *b); char *strdup(const char *s); char *strndup(const char *s, size_t n); size_t strnlen(const char *s, size_t n); void *memmem(const void *h, size_t hn, const void *n, size_t nn); char *strcasestr(const char *h, const char *n); void *memccpy(void *__restrict d, const void *__restrict s, int c, size_t n); void *memset_explicit(void *s, int c, size_t n); size_t strxfrm(char *__restrict d, const char *__restrict s, size_t n);
 ")
         ("stdlib.h"
          "#include <stddef.h>
-void *malloc(size_t n); void *calloc(size_t n, size_t m); void *realloc(void *p, size_t n); void free(void *p); void *alloca(size_t n); void abort(void); void exit(int s); void _Exit(int s); int atexit(void (*f)(void)); int abs(int x); long labs(long x); long long llabs(long long x); int rand(void); void srand(unsigned s); int atoi(const char *s); long atol(const char *s); long long atoll(const char *s); double atof(const char *s); long strtol(const char *restrict s, char **restrict e, int b); unsigned long strtoul(const char *restrict s, char **restrict e, int b); long long strtoll(const char *restrict s, char **restrict e, int b); unsigned long long strtoull(const char *restrict s, char **restrict e, int b); double strtod(const char *restrict s, char **restrict e); float strtof(const char *restrict s, char **restrict e); long double strtold(const char *restrict s, char **restrict e); void qsort(void *b, size_t n, size_t sz, int (*cmp)(const void *, const void *)); void *bsearch(const void *k, const void *b, size_t n, size_t sz, int (*cmp)(const void *, const void *)); char *getenv(const char *name); int setenv(const char *name, const char *v, int over); int unsetenv(const char *name); int system(const char *cmd); char *realpath(const char *restrict p, char *restrict r); char *mkdtemp(char *t); int mkstemp(char *t); int mkstemps(char *t, int suffixlen);
+void *malloc(size_t n); void *calloc(size_t n, size_t m); void *realloc(void *p, size_t n); void free(void *p); void *alloca(size_t n); void abort(void); void exit(int s); void _Exit(int s); int atexit(void (*f)(void)); int abs(int x); long labs(long x); long long llabs(long long x); int rand(void); void srand(unsigned s); int atoi(const char *s); long atol(const char *s); long long atoll(const char *s); double atof(const char *s); long strtol(const char *__restrict s, char **__restrict e, int b); unsigned long strtoul(const char *__restrict s, char **__restrict e, int b); long long strtoll(const char *__restrict s, char **__restrict e, int b); unsigned long long strtoull(const char *__restrict s, char **__restrict e, int b); double strtod(const char *__restrict s, char **__restrict e); float strtof(const char *__restrict s, char **__restrict e); long double strtold(const char *__restrict s, char **__restrict e); void qsort(void *b, size_t n, size_t sz, int (*cmp)(const void *, const void *)); void *bsearch(const void *k, const void *b, size_t n, size_t sz, int (*cmp)(const void *, const void *)); char *getenv(const char *name); int setenv(const char *name, const char *v, int over); int unsetenv(const char *name); int system(const char *cmd); char *realpath(const char *__restrict p, char *__restrict r); char *mkdtemp(char *t); int mkstemp(char *t); int mkstemps(char *t, int suffixlen);
 #define EXIT_SUCCESS 0
 #define EXIT_FAILURE 1
 #define RAND_MAX 2147483647
@@ -217,7 +237,7 @@ extern int errno;
          "#include <stddef.h>
 #include <stdarg.h>
 #include <sys/types.h>
-typedef struct __FILE FILE; typedef long fpos_t; extern FILE *stdin, *stdout, *stderr; int printf(const char *restrict f, ...); int fprintf(FILE *restrict o, const char *restrict f, ...); int puts(const char *s); int putchar(int c); int fputs(const char *restrict s, FILE *restrict o); int fputc(int c, FILE *o); int putc(int c, FILE *o); size_t fwrite(const void *restrict p, size_t s, size_t n, FILE *restrict o); int sprintf(char *restrict d, const char *restrict f, ...); int snprintf(char *restrict d, size_t n, const char *restrict f, ...); int vprintf(const char *restrict f, va_list a); int vfprintf(FILE *restrict o, const char *restrict f, va_list a); int vsprintf(char *restrict d, const char *restrict f, va_list a); int vsnprintf(char *restrict d, size_t n, const char *restrict f, va_list a); int scanf(const char *restrict f, ...); int fscanf(FILE *restrict i, const char *restrict f, ...); int sscanf(const char *restrict s, const char *restrict f, ...); FILE *fopen(const char *restrict p, const char *restrict m); FILE *freopen(const char *restrict p, const char *restrict m, FILE *restrict f); FILE *fdopen(int fd, const char *m); int fclose(FILE *f); int fflush(FILE *f); size_t fread(void *restrict p, size_t s, size_t n, FILE *restrict f); int fgetc(FILE *f); int getc(FILE *f); int getchar(void); int ungetc(int c, FILE *f); char *fgets(char *restrict s, int n, FILE *restrict f); int fseek(FILE *f, long o, int w); long ftell(FILE *f); int fseeko(FILE *f, off_t o, int w); off_t ftello(FILE *f); void rewind(FILE *f); int feof(FILE *f); int ferror(FILE *f); void clearerr(FILE *f); int fileno(FILE *f); void perror(const char *s); int setvbuf(FILE *restrict f, char *restrict b, int m, size_t n); FILE *tmpfile(void); int remove(const char *p); int rename(const char *a, const char *b); FILE *popen(const char *c, const char *m); int pclose(FILE *f); FILE *open_memstream(char **p, size_t *n); FILE *fmemopen(void *restrict b, size_t n, const char *restrict m);
+typedef struct __FILE FILE; typedef long fpos_t; extern FILE *stdin, *stdout, *stderr; int printf(const char *__restrict f, ...); int fprintf(FILE *__restrict o, const char *__restrict f, ...); int puts(const char *s); int putchar(int c); int fputs(const char *__restrict s, FILE *__restrict o); int fputc(int c, FILE *o); int putc(int c, FILE *o); size_t fwrite(const void *__restrict p, size_t s, size_t n, FILE *__restrict o); int sprintf(char *__restrict d, const char *__restrict f, ...); int snprintf(char *__restrict d, size_t n, const char *__restrict f, ...); int vprintf(const char *__restrict f, va_list a); int vfprintf(FILE *__restrict o, const char *__restrict f, va_list a); int vsprintf(char *__restrict d, const char *__restrict f, va_list a); int vsnprintf(char *__restrict d, size_t n, const char *__restrict f, va_list a); int scanf(const char *__restrict f, ...); int fscanf(FILE *__restrict i, const char *__restrict f, ...); int sscanf(const char *__restrict s, const char *__restrict f, ...); FILE *fopen(const char *__restrict p, const char *__restrict m); FILE *freopen(const char *__restrict p, const char *__restrict m, FILE *__restrict f); FILE *fdopen(int fd, const char *m); int fclose(FILE *f); int fflush(FILE *f); size_t fread(void *__restrict p, size_t s, size_t n, FILE *__restrict f); int fgetc(FILE *f); int getc(FILE *f); int getchar(void); int ungetc(int c, FILE *f); char *fgets(char *__restrict s, int n, FILE *__restrict f); int fseek(FILE *f, long o, int w); long ftell(FILE *f); int fseeko(FILE *f, off_t o, int w); off_t ftello(FILE *f); void rewind(FILE *f); int feof(FILE *f); int ferror(FILE *f); void clearerr(FILE *f); int fileno(FILE *f); void perror(const char *s); int setvbuf(FILE *__restrict f, char *__restrict b, int m, size_t n); FILE *tmpfile(void); int remove(const char *p); int rename(const char *a, const char *b); FILE *popen(const char *c, const char *m); int pclose(FILE *f); FILE *open_memstream(char **p, size_t *n); FILE *fmemopen(void *__restrict b, size_t n, const char *__restrict m);
 #define EOF (-1)
 #define BUFSIZ 8192
 #define SEEK_SET 0
@@ -310,12 +330,12 @@ static inline void _mm_free(void *__p) { free(__p); }
 #define DBL_MIN 2.2250738585072014e-308
 #define FLT_MANT_DIG 24
 #define DBL_MANT_DIG 53
-#define LDBL_MANT_DIG 64
+#define LDBL_MANT_DIG __LDBL_MANT_DIG__
 #define FLT_DIG 6
 #define DBL_DIG 15
-#define LDBL_MAX 1.18973149535723176502e+4932L
-#define LDBL_MIN 3.36210314311209350626e-4932L
-#define LDBL_EPSILON 1.08420217248550443401e-19L
+#define LDBL_MAX __LDBL_MAX__
+#define LDBL_MIN __LDBL_MIN__
+#define LDBL_EPSILON __LDBL_EPSILON__
 #define FLT_RADIX 2
 #define FLT_EVAL_METHOD 0
 ")
@@ -408,6 +428,7 @@ static inline void _mm_free(void *__p) { free(__p); }
 #define XCC_SYS_WAIT_LINE 81
 #define XCC_SYS_RDTSC 82
 #define XCC_SYS_SETITIMER 83
+#define XCC_SYS_RLIMIT 84
 ")
         ("stdarg.h"
          "typedef __builtin_va_list va_list;
@@ -426,7 +447,7 @@ typedef long ssize_t; typedef long off_t; typedef int pid_t; typedef unsigned mo
 ")
         ("unistd.h"
          "#include <sys/types.h>
-ssize_t read(int fd, void *b, size_t n); ssize_t write(int fd, const void *b, size_t n); ssize_t pread(int fd, void *b, size_t n, off_t o); ssize_t pwrite(int fd, const void *b, size_t n, off_t o); int close(int fd); off_t lseek(int fd, off_t o, int w); int ftruncate(int fd, off_t l); int truncate(const char *p, off_t l); int fsync(int fd); int fdatasync(int fd); int pipe(int fd[2]); int dup(int fd); int dup2(int a, int b); pid_t fork(void); int execv(const char *p, char *const a[]); int execvp(const char *f, char *const a[]); _Noreturn void _exit(int s); pid_t getpid(void); int gethostname(char *b, size_t n); pid_t getppid(void); uid_t getuid(void); int pause(void); int setpgid(pid_t p, pid_t g); uid_t geteuid(void); gid_t getgid(void); gid_t getegid(void); int isatty(int fd); int access(const char *p, int m); int unlink(const char *p); int rmdir(const char *p); int chdir(const char *p); char *getcwd(char *b, size_t n); ssize_t readlink(const char *restrict p, char *restrict b, size_t n); unsigned sleep(unsigned s); int usleep(unsigned u); long sysconf(int n); long pathconf(const char *p, int n); long fpathconf(int fd, int n); long syscall(long n, ...); unsigned alarm(unsigned s);
+ssize_t read(int fd, void *b, size_t n); ssize_t write(int fd, const void *b, size_t n); ssize_t pread(int fd, void *b, size_t n, off_t o); ssize_t pwrite(int fd, const void *b, size_t n, off_t o); int close(int fd); off_t lseek(int fd, off_t o, int w); int ftruncate(int fd, off_t l); int truncate(const char *p, off_t l); int fsync(int fd); int fdatasync(int fd); int pipe(int fd[2]); int dup(int fd); int dup2(int a, int b); pid_t fork(void); int execv(const char *p, char *const a[]); int execvp(const char *f, char *const a[]); _Noreturn void _exit(int s); pid_t getpid(void); int gethostname(char *b, size_t n); pid_t getppid(void); uid_t getuid(void); int pause(void); int setpgid(pid_t p, pid_t g); uid_t geteuid(void); gid_t getgid(void); gid_t getegid(void); int isatty(int fd); int access(const char *p, int m); int unlink(const char *p); int rmdir(const char *p); int chdir(const char *p); char *getcwd(char *b, size_t n); ssize_t readlink(const char *__restrict p, char *__restrict b, size_t n); unsigned sleep(unsigned s); int usleep(unsigned u); long sysconf(int n); long pathconf(const char *p, int n); long fpathconf(int fd, int n); long syscall(long n, ...); unsigned alarm(unsigned s);
 #define _SC_PAGESIZE 30
 #define _SC_PAGE_SIZE 30
 #define _SC_NPROCESSORS_ONLN 84
@@ -447,7 +468,7 @@ ssize_t read(int fd, void *b, size_t n); ssize_t write(int fd, const void *b, si
 ")
         ("time.h"
          "#include <sys/types.h>
-struct timespec { time_t tv_sec; long tv_nsec; }; struct tm { int tm_sec, tm_min, tm_hour, tm_mday, tm_mon, tm_year, tm_wday, tm_yday, tm_isdst; long tm_gmtoff; const char *tm_zone; }; clock_t clock(void); time_t time(time_t *t); int clock_gettime(clockid_t c, struct timespec *t); double difftime(time_t a, time_t b); int nanosleep(const struct timespec *r, struct timespec *rem); struct tm *localtime(const time_t *t); struct tm *gmtime(const time_t *t); size_t strftime(char *restrict s, size_t n, const char *restrict f, const struct tm *restrict t);
+struct timespec { time_t tv_sec; long tv_nsec; }; struct tm { int tm_sec, tm_min, tm_hour, tm_mday, tm_mon, tm_year, tm_wday, tm_yday, tm_isdst; long tm_gmtoff; const char *tm_zone; }; clock_t clock(void); time_t time(time_t *t); int clock_gettime(clockid_t c, struct timespec *t); double difftime(time_t a, time_t b); int nanosleep(const struct timespec *r, struct timespec *rem); struct tm *localtime(const time_t *t); struct tm *gmtime(const time_t *t); size_t strftime(char *__restrict s, size_t n, const char *__restrict f, const struct tm *__restrict t);
 #define CLOCKS_PER_SEC 1000000L
 #define CLOCK_REALTIME 0
 #define CLOCK_MONOTONIC 1
@@ -491,7 +512,7 @@ typedef struct { int si_signo, si_errno, si_code; union { int __pad[128 / sizeof
 #define si_uid __f.__who.__uid
 #define si_status __f.__who.__u.__status
 #define si_value __f.__who.__u.__value
-typedef struct { unsigned long __val[16]; } sigset_t; struct sigaction { union { sighandler_t sa_handler; void (*sa_sigaction)(int, siginfo_t *, void *); } __sa_handler; sigset_t sa_mask; int sa_flags; void (*sa_restorer)(void); }; int sigaction(int s, const struct sigaction *restrict a, struct sigaction *restrict o); int sigemptyset(sigset_t *m); int sigfillset(sigset_t *m); int sigaddset(sigset_t *m, int s); int sigdelset(sigset_t *m, int s); int sigismember(const sigset_t *m, int s);
+typedef struct { unsigned long __val[16]; } sigset_t; struct sigaction { union { sighandler_t sa_handler; void (*sa_sigaction)(int, siginfo_t *, void *); } __sa_handler; sigset_t sa_mask; int sa_flags; void (*sa_restorer)(void); }; int sigaction(int s, const struct sigaction *__restrict a, struct sigaction *__restrict o); int sigemptyset(sigset_t *m); int sigfillset(sigset_t *m); int sigaddset(sigset_t *m, int s); int sigdelset(sigset_t *m, int s); int sigismember(const sigset_t *m, int s);
 #define SA_SIGINFO 4
 #define SA_ONSTACK 0x08000000
 #define SA_RESTART 0x10000000
@@ -502,14 +523,14 @@ typedef struct { unsigned long __val[16]; } sigset_t; struct sigaction { union {
 ")
         ("sys/time.h"
          "#include <sys/types.h>
-struct timeval { time_t tv_sec; suseconds_t tv_usec; }; struct itimerval { struct timeval it_interval, it_value; }; int getitimer(int w, struct itimerval *v); int setitimer(int w, const struct itimerval *restrict v, struct itimerval *restrict o);
+struct timeval { time_t tv_sec; suseconds_t tv_usec; }; struct itimerval { struct timeval it_interval, it_value; }; int getitimer(int w, struct itimerval *v); int setitimer(int w, const struct itimerval *__restrict v, struct itimerval *__restrict o);
 #define ITIMER_REAL 0
 #define ITIMER_VIRTUAL 1
 #define ITIMER_PROF 2
 ")
         ("pthread.h"
          "#include <time.h>
-typedef unsigned long pthread_t; typedef union { char __size[56]; long __align; } pthread_attr_t; typedef union { char __size[40]; long __align; } pthread_mutex_t; typedef union { char __size[48]; long long __align; } pthread_cond_t; typedef union { char __size[4]; int __align; } pthread_mutexattr_t; typedef union { char __size[4]; int __align; } pthread_condattr_t; typedef int pthread_once_t; typedef unsigned pthread_key_t; int pthread_create(pthread_t *restrict t, const pthread_attr_t *restrict a, void *(*f)(void *), void *restrict arg); int pthread_join(pthread_t t, void **r); int pthread_detach(pthread_t t); pthread_t pthread_self(void); int pthread_equal(pthread_t a, pthread_t b); int pthread_attr_init(pthread_attr_t *a); int pthread_attr_destroy(pthread_attr_t *a); int pthread_attr_setdetachstate(pthread_attr_t *a, int s); int pthread_attr_setstacksize(pthread_attr_t *a, size_t n); int pthread_mutex_init(pthread_mutex_t *restrict m, const pthread_mutexattr_t *restrict a); int pthread_mutex_destroy(pthread_mutex_t *m); int pthread_mutex_lock(pthread_mutex_t *m); int pthread_mutex_trylock(pthread_mutex_t *m); int pthread_mutex_unlock(pthread_mutex_t *m); int pthread_mutexattr_init(pthread_mutexattr_t *a); int pthread_mutexattr_destroy(pthread_mutexattr_t *a); int pthread_mutexattr_settype(pthread_mutexattr_t *a, int t); int pthread_cond_init(pthread_cond_t *restrict c, const pthread_condattr_t *restrict a); int pthread_cond_destroy(pthread_cond_t *c); int pthread_cond_wait(pthread_cond_t *restrict c, pthread_mutex_t *restrict m); int pthread_cond_timedwait(pthread_cond_t *restrict c, pthread_mutex_t *restrict m, const struct timespec *restrict t); int pthread_cond_signal(pthread_cond_t *c); int pthread_cond_broadcast(pthread_cond_t *c); int pthread_condattr_init(pthread_condattr_t *a); int pthread_condattr_destroy(pthread_condattr_t *a); int pthread_condattr_setclock(pthread_condattr_t *a, clockid_t c); int pthread_condattr_getclock(const pthread_condattr_t *restrict a, clockid_t *restrict c); int pthread_once(pthread_once_t *o, void (*f)(void)); int pthread_atfork(void (*prepare)(void), void (*parent)(void), void (*child)(void)); int pthread_key_create(pthread_key_t *k, void (*dtor)(void *)); int pthread_key_delete(pthread_key_t k); void *pthread_getspecific(pthread_key_t k); int pthread_setspecific(pthread_key_t k, const void *v);
+typedef unsigned long pthread_t; typedef union { char __size[56]; long __align; } pthread_attr_t; typedef union { char __size[40]; long __align; } pthread_mutex_t; typedef union { char __size[48]; long long __align; } pthread_cond_t; typedef union { char __size[4]; int __align; } pthread_mutexattr_t; typedef union { char __size[4]; int __align; } pthread_condattr_t; typedef int pthread_once_t; typedef unsigned pthread_key_t; int pthread_create(pthread_t *__restrict t, const pthread_attr_t *__restrict a, void *(*f)(void *), void *__restrict arg); int pthread_join(pthread_t t, void **r); int pthread_detach(pthread_t t); pthread_t pthread_self(void); int pthread_equal(pthread_t a, pthread_t b); int pthread_attr_init(pthread_attr_t *a); int pthread_attr_destroy(pthread_attr_t *a); int pthread_attr_setdetachstate(pthread_attr_t *a, int s); int pthread_attr_setstacksize(pthread_attr_t *a, size_t n); int pthread_mutex_init(pthread_mutex_t *__restrict m, const pthread_mutexattr_t *__restrict a); int pthread_mutex_destroy(pthread_mutex_t *m); int pthread_mutex_lock(pthread_mutex_t *m); int pthread_mutex_trylock(pthread_mutex_t *m); int pthread_mutex_unlock(pthread_mutex_t *m); int pthread_mutexattr_init(pthread_mutexattr_t *a); int pthread_mutexattr_destroy(pthread_mutexattr_t *a); int pthread_mutexattr_settype(pthread_mutexattr_t *a, int t); int pthread_cond_init(pthread_cond_t *__restrict c, const pthread_condattr_t *__restrict a); int pthread_cond_destroy(pthread_cond_t *c); int pthread_cond_wait(pthread_cond_t *__restrict c, pthread_mutex_t *__restrict m); int pthread_cond_timedwait(pthread_cond_t *__restrict c, pthread_mutex_t *__restrict m, const struct timespec *__restrict t); int pthread_cond_signal(pthread_cond_t *c); int pthread_cond_broadcast(pthread_cond_t *c); int pthread_condattr_init(pthread_condattr_t *a); int pthread_condattr_destroy(pthread_condattr_t *a); int pthread_condattr_setclock(pthread_condattr_t *a, clockid_t c); int pthread_condattr_getclock(const pthread_condattr_t *__restrict a, clockid_t *__restrict c); int pthread_once(pthread_once_t *o, void (*f)(void)); int pthread_atfork(void (*prepare)(void), void (*parent)(void), void (*child)(void)); int pthread_key_create(pthread_key_t *k, void (*dtor)(void *)); int pthread_key_delete(pthread_key_t k); void *pthread_getspecific(pthread_key_t k); int pthread_setspecific(pthread_key_t k, const void *v);
 #define PTHREAD_MUTEX_INITIALIZER {{0}}
 #define PTHREAD_COND_INITIALIZER {{0}}
 #define PTHREAD_ONCE_INIT 0
@@ -552,7 +573,7 @@ int open(const char *p, int f, ...); int openat(int dfd, const char *p, int f, .
 ")
         ("sys/stat.h"
          "#include <time.h>
-struct stat { dev_t st_dev; ino_t st_ino; nlink_t st_nlink; mode_t st_mode; uid_t st_uid; gid_t st_gid; int __pad0; dev_t st_rdev; off_t st_size; blksize_t st_blksize; blkcnt_t st_blocks; struct timespec st_atim, st_mtim, st_ctim; long __unused[3]; }; int stat(const char *restrict p, struct stat *restrict b); int lstat(const char *restrict p, struct stat *restrict b); int fstat(int fd, struct stat *b); int fstatat(int dfd, const char *restrict p, struct stat *restrict b, int f); int mkdir(const char *p, mode_t m); mode_t umask(mode_t m); int chmod(const char *p, mode_t m); int fchmod(int fd, mode_t m); int futimens(int fd, const struct timespec t[2]); int utimensat(int dfd, const char *p, const struct timespec t[2], int f);
+struct stat { dev_t st_dev; ino_t st_ino; nlink_t st_nlink; mode_t st_mode; uid_t st_uid; gid_t st_gid; int __pad0; dev_t st_rdev; off_t st_size; blksize_t st_blksize; blkcnt_t st_blocks; struct timespec st_atim, st_mtim, st_ctim; long __unused[3]; }; int stat(const char *__restrict p, struct stat *__restrict b); int lstat(const char *__restrict p, struct stat *__restrict b); int fstat(int fd, struct stat *b); int fstatat(int dfd, const char *__restrict p, struct stat *__restrict b, int f); int mkdir(const char *p, mode_t m); mode_t umask(mode_t m); int chmod(const char *p, mode_t m); int fchmod(int fd, mode_t m); int futimens(int fd, const struct timespec t[2]); int utimensat(int dfd, const char *p, const struct timespec t[2], int f);
 #define st_atime st_atim.tv_sec
 #define st_mtime st_mtim.tv_sec
 #define st_ctime st_ctim.tv_sec
@@ -690,7 +711,7 @@ typedef unsigned long rlim_t; struct rlimit { rlim_t rlim_cur, rlim_max; }; int 
 #define POLLNVAL 32
 ")
         ("dlfcn.h"
-         "void *dlopen(const char *f, int m); void *dlsym(void *restrict h, const char *restrict s); int dlclose(void *h); char *dlerror(void);
+         "void *dlopen(const char *f, int m); void *dlsym(void *__restrict h, const char *__restrict s); int dlclose(void *h); char *dlerror(void);
 #define RTLD_LAZY 1
 #define RTLD_NOW 2
 #define RTLD_GLOBAL 0x100
@@ -770,7 +791,7 @@ int flock(int fd, int op);
         ("sys/select.h"
          "#include <sys/time.h>
 #include <signal.h>
-typedef struct { unsigned long fds_bits[16]; } fd_set; int select(int nfds, fd_set *restrict r, fd_set *restrict w, fd_set *restrict e, struct timeval *restrict tv); int pselect(int nfds, fd_set *restrict r, fd_set *restrict w, fd_set *restrict e, const struct timespec *restrict ts, const sigset_t *restrict sm);
+typedef struct { unsigned long fds_bits[16]; } fd_set; int select(int nfds, fd_set *__restrict r, fd_set *__restrict w, fd_set *__restrict e, struct timeval *__restrict tv); int pselect(int nfds, fd_set *__restrict r, fd_set *__restrict w, fd_set *__restrict e, const struct timespec *__restrict ts, const sigset_t *__restrict sm);
 #define FD_SETSIZE 1024
 #define FD_ZERO(s) do { unsigned __i; for (__i = 0; __i < 16; __i++) (s)->fds_bits[__i] = 0; } while (0)
 #define FD_SET(d, s) ((s)->fds_bits[(unsigned)(d) / (8 * sizeof(unsigned long))] |= 1UL << ((unsigned)(d) % (8 * sizeof(unsigned long))))
@@ -808,7 +829,7 @@ typedef struct { unsigned long fds_bits[16]; } fd_set; int select(int nfds, fd_s
         ("sys/socket.h"
          "#include <sys/types.h>
 #include <stdint.h>
-typedef unsigned int socklen_t; typedef unsigned short sa_family_t; struct sockaddr { sa_family_t sa_family; char sa_data[14]; }; struct sockaddr_storage { sa_family_t ss_family; char __ss_padding[118]; unsigned long __ss_align; }; struct iovec { void *iov_base; size_t iov_len; }; struct msghdr { void *msg_name; socklen_t msg_namelen; struct iovec *msg_iov; size_t msg_iovlen; void *msg_control; size_t msg_controllen; int msg_flags; }; struct linger { int l_onoff; int l_linger; }; int socket(int d, int t, int p); int bind(int fd, const struct sockaddr *a, socklen_t n); int listen(int fd, int b); int accept(int fd, struct sockaddr *restrict a, socklen_t *restrict n); int connect(int fd, const struct sockaddr *a, socklen_t n); ssize_t send(int fd, const void *b, size_t n, int f); ssize_t recv(int fd, void *b, size_t n, int f); ssize_t sendto(int fd, const void *b, size_t n, int f, const struct sockaddr *a, socklen_t al); ssize_t recvfrom(int fd, void *restrict b, size_t n, int f, struct sockaddr *restrict a, socklen_t *restrict al); ssize_t sendmsg(int fd, const struct msghdr *m, int f); ssize_t recvmsg(int fd, struct msghdr *m, int f); int shutdown(int fd, int how); int setsockopt(int fd, int lvl, int opt, const void *v, socklen_t n); int getsockopt(int fd, int lvl, int opt, void *restrict v, socklen_t *restrict n); int getsockname(int fd, struct sockaddr *restrict a, socklen_t *restrict n); int getpeername(int fd, struct sockaddr *restrict a, socklen_t *restrict n); int socketpair(int d, int t, int p, int sv[2]);
+typedef unsigned int socklen_t; typedef unsigned short sa_family_t; struct sockaddr { sa_family_t sa_family; char sa_data[14]; }; struct sockaddr_storage { sa_family_t ss_family; char __ss_padding[118]; unsigned long __ss_align; }; struct iovec { void *iov_base; size_t iov_len; }; struct msghdr { void *msg_name; socklen_t msg_namelen; struct iovec *msg_iov; size_t msg_iovlen; void *msg_control; size_t msg_controllen; int msg_flags; }; struct linger { int l_onoff; int l_linger; }; int socket(int d, int t, int p); int bind(int fd, const struct sockaddr *a, socklen_t n); int listen(int fd, int b); int accept(int fd, struct sockaddr *__restrict a, socklen_t *__restrict n); int connect(int fd, const struct sockaddr *a, socklen_t n); ssize_t send(int fd, const void *b, size_t n, int f); ssize_t recv(int fd, void *b, size_t n, int f); ssize_t sendto(int fd, const void *b, size_t n, int f, const struct sockaddr *a, socklen_t al); ssize_t recvfrom(int fd, void *__restrict b, size_t n, int f, struct sockaddr *__restrict a, socklen_t *__restrict al); ssize_t sendmsg(int fd, const struct msghdr *m, int f); ssize_t recvmsg(int fd, struct msghdr *m, int f); int shutdown(int fd, int how); int setsockopt(int fd, int lvl, int opt, const void *v, socklen_t n); int getsockopt(int fd, int lvl, int opt, void *__restrict v, socklen_t *__restrict n); int getsockname(int fd, struct sockaddr *__restrict a, socklen_t *__restrict n); int getpeername(int fd, struct sockaddr *__restrict a, socklen_t *__restrict n); int socketpair(int d, int t, int p, int sv[2]);
 #define AF_UNSPEC 0
 #define AF_UNIX 1
 #define AF_LOCAL 1
@@ -892,11 +913,11 @@ typedef uint16_t in_port_t; typedef uint32_t in_addr_t; struct in_addr { in_addr
 ")
         ("arpa/inet.h"
          "#include <netinet/in.h>
-in_addr_t inet_addr(const char *cp); char *inet_ntoa(struct in_addr in); int inet_pton(int af, const char *restrict src, void *restrict dst); const char *inet_ntop(int af, const void *restrict src, char *restrict dst, socklen_t size);
+in_addr_t inet_addr(const char *cp); char *inet_ntoa(struct in_addr in); int inet_pton(int af, const char *__restrict src, void *__restrict dst); const char *inet_ntop(int af, const void *__restrict src, char *__restrict dst, socklen_t size);
 ")
         ("netdb.h"
          "#include <netinet/in.h>
-struct addrinfo { int ai_flags; int ai_family; int ai_socktype; int ai_protocol; socklen_t ai_addrlen; struct sockaddr *ai_addr; char *ai_canonname; struct addrinfo *ai_next; }; int getaddrinfo(const char *restrict node, const char *restrict service, const struct addrinfo *restrict hints, struct addrinfo **restrict res); void freeaddrinfo(struct addrinfo *res); const char *gai_strerror(int errcode); int getnameinfo(const struct sockaddr *restrict addr, socklen_t addrlen, char *restrict host, socklen_t hostlen, char *restrict serv, socklen_t servlen, int flags);
+struct addrinfo { int ai_flags; int ai_family; int ai_socktype; int ai_protocol; socklen_t ai_addrlen; struct sockaddr *ai_addr; char *ai_canonname; struct addrinfo *ai_next; }; int getaddrinfo(const char *__restrict node, const char *__restrict service, const struct addrinfo *__restrict hints, struct addrinfo **__restrict res); void freeaddrinfo(struct addrinfo *res); const char *gai_strerror(int errcode); int getnameinfo(const struct sockaddr *__restrict addr, socklen_t addrlen, char *__restrict host, socklen_t hostlen, char *__restrict serv, socklen_t servlen, int flags);
 #define EAI_BADFLAGS (-1)
 #define EAI_NONAME (-2)
 #define EAI_AGAIN (-3)
@@ -972,7 +993,55 @@ struct udmabuf_create { uint32_t memfd; uint32_t flags; uint64_t offset; uint64_
 void *alloca(size_t n);
 ")))
   
+    ;; GCC's built-in forms of library functions [GCC16]: each is the function declared with its type, under the
+    ;; library's own name, so a call links to the program's definition or to the C library's. A row is the name,
+    ;; the result and the parameters. __SIZE_TYPE__ is defined after this text, so size_t has a name of its own.
+    (defparameter *builtin-library*
+      '(("abort" "_Noreturn void" "void") ("exit" "_Noreturn void" "int") ("_Exit" "_Noreturn void" "int")
+        ("malloc" "void *" "__xcc_size_t") ("calloc" "void *" "__xcc_size_t, __xcc_size_t")
+        ("realloc" "void *" "void *, __xcc_size_t") ("free" "void" "void *")
+        ("memcpy" "void *" "void *, const void *, __xcc_size_t")
+        ("memmove" "void *" "void *, const void *, __xcc_size_t")
+        ("mempcpy" "void *" "void *, const void *, __xcc_size_t")
+        ("memset" "void *" "void *, int, __xcc_size_t")
+        ("memcmp" "int" "const void *, const void *, __xcc_size_t")
+        ("memchr" "void *" "const void *, int, __xcc_size_t")
+        ("bzero" "void" "void *, __xcc_size_t") ("bcopy" "void" "const void *, void *, __xcc_size_t")
+        ("bcmp" "int" "const void *, const void *, __xcc_size_t")
+        ("strlen" "__xcc_size_t" "const char *") ("strcpy" "char *" "char *, const char *")
+        ("stpcpy" "char *" "char *, const char *") ("strcat" "char *" "char *, const char *")
+        ("strncpy" "char *" "char *, const char *, __xcc_size_t")
+        ("stpncpy" "char *" "char *, const char *, __xcc_size_t")
+        ("strncat" "char *" "char *, const char *, __xcc_size_t")
+        ("strcmp" "int" "const char *, const char *")
+        ("strncmp" "int" "const char *, const char *, __xcc_size_t")
+        ("strncasecmp" "int" "const char *, const char *, __xcc_size_t")
+        ("strchr" "char *" "const char *, int") ("strrchr" "char *" "const char *, int")
+        ("index" "char *" "const char *, int") ("rindex" "char *" "const char *, int")
+        ("strstr" "char *" "const char *, const char *") ("strpbrk" "char *" "const char *, const char *")
+        ("strspn" "__xcc_size_t" "const char *, const char *")
+        ("strcspn" "__xcc_size_t" "const char *, const char *")
+        ("strdup" "char *" "const char *") ("strndup" "char *" "const char *, __xcc_size_t")
+        ("printf" "int" "const char *, ...") ("fprintf" "int" "void *, const char *, ...")
+        ("sprintf" "int" "char *, const char *, ...")
+        ("snprintf" "int" "char *, __xcc_size_t, const char *, ...")
+        ("vprintf" "int" "const char *, __builtin_va_list")
+        ("vfprintf" "int" "void *, const char *, __builtin_va_list")
+        ("vsprintf" "int" "char *, const char *, __builtin_va_list")
+        ("vsnprintf" "int" "char *, __xcc_size_t, const char *, __builtin_va_list")
+        ("puts" "int" "const char *") ("putchar" "int" "int") ("fputs" "int" "const char *, void *")
+        ("fputc" "int" "int, void *") ("fwrite" "__xcc_size_t" "const void *, __xcc_size_t, __xcc_size_t, void *")
+        ("sqrt" "double" "double") ("sqrtf" "float" "float") ("floor" "double" "double")
+        ("floorf" "float" "float") ("ceil" "double" "double") ("ceilf" "float" "float")
+        ("trunc" "double" "double") ("round" "double" "double") ("rint" "double" "double")
+        ("fmod" "double" "double, double") ("fmax" "double" "double, double")
+        ("fmin" "double" "double, double") ("pow" "double" "double, double") ("exp" "double" "double")
+        ("log" "double" "double") ("sin" "double" "double") ("cos" "double" "double")
+        ("ldexp" "double" "double, int") ("frexp" "double" "double, int *") ("modf" "double" "double, double *")
+        ("modff" "float" "float, float *") ("imaxabs" "long" "long")))
+
     (defparameter *builtins-text*
+     (concatenate 'string
       "int __builtin_popcount(unsigned x); int __builtin_popcountl(unsigned long x); int __builtin_popcountll(unsigned long long x); int __builtin_clz(unsigned x); int __builtin_clzl(unsigned long x); int __builtin_clzll(unsigned long long x); int __builtin_ctz(unsigned x); int __builtin_ctzl(unsigned long x); int __builtin_ctzll(unsigned long long x); int __builtin_parity(unsigned x); int __builtin_parityl(unsigned long x); int __builtin_parityll(unsigned long long x); int __builtin_ffs(int x); int __builtin_ffsl(long x); int __builtin_ffsll(long long x); unsigned short __builtin_bswap16(unsigned short x); unsigned __builtin_bswap32(unsigned x); unsigned long long __builtin_bswap64(unsigned long long x); int __builtin_abs(int x); long __builtin_labs(long x); long long __builtin_llabs(long long x); float __builtin_fabsf(float x); double __builtin_fabs(double x); long double __builtin_fabsl(long double x); float __builtin_copysignf(float x, float y); double __builtin_copysign(double x, double y); float __builtin_inff(void); float __builtin_huge_valf(void); double __builtin_huge_val(void); long double __builtin_huge_vall(void); float __builtin_nanf(const char *s); _Bool __builtin_add_overflow(); _Bool __builtin_sub_overflow(); _Bool __builtin_mul_overflow(); void __builtin_prefetch(const void *p, ...); void __builtin___clear_cache(void *begin, void *end); _Noreturn void __builtin_unreachable(void); _Noreturn void __builtin_trap(void); int __builtin_cbc_cas128(void *addr, void *expected, unsigned long long new_lo, unsigned long long new_hi); void __builtin_cbc_wait(const volatile void *addr, unsigned int ticks); void __builtin_ia32_pause(void); void __builtin_ia32_sfence(void); void __builtin_ia32_lfence(void); void __builtin_ia32_mfence(void); int __builtin_isgreater(); int __builtin_isgreaterequal(); int __builtin_isless(); int __builtin_islessequal(); int __builtin_islessgreater(); int __builtin_isunordered(); typedef __int128 __int128_t; typedef unsigned __int128 __uint128_t; typedef char *__builtin_va_list; char *__xcc_va_area(void);
 void __atomic_thread_fence(); void __atomic_signal_fence(); _Bool __atomic_always_lock_free(); _Bool __atomic_is_lock_free(); _Bool __atomic_test_and_set(); void __atomic_clear(); int __atomic_load_n(); void __atomic_load(); void __atomic_store_n(); void __atomic_store(); int __atomic_exchange_n(); void __atomic_exchange(); _Bool __atomic_compare_exchange_n(); _Bool __atomic_compare_exchange(); int __atomic_fetch_add(); int __atomic_fetch_sub(); int __atomic_fetch_and(); int __atomic_fetch_or(); int __atomic_fetch_xor(); int __atomic_fetch_nand(); int __atomic_add_fetch(); int __atomic_sub_fetch(); int __atomic_and_fetch(); int __atomic_or_fetch(); int __atomic_xor_fetch(); int __atomic_nand_fetch();
 int __sync_fetch_and_add(); int __sync_fetch_and_sub(); int __sync_fetch_and_and(); int __sync_fetch_and_or(); int __sync_fetch_and_xor(); int __sync_fetch_and_nand(); int __sync_add_and_fetch(); int __sync_sub_and_fetch(); int __sync_and_and_fetch(); int __sync_or_and_fetch(); int __sync_xor_and_fetch(); int __sync_nand_and_fetch(); int __sync_val_compare_and_swap(); _Bool __sync_bool_compare_and_swap(); int __sync_lock_test_and_set(); void __sync_lock_release(); void __sync_synchronize(void);
@@ -989,7 +1058,24 @@ int __sync_fetch_and_add(); int __sync_fetch_and_sub(); int __sync_fetch_and_and
 #define __builtin_va_end(a) ((void)(a))
 #define __builtin_va_copy(d, s) ((void)((d) = (s)))
 #define __builtin_offsetof(t, m) ((__SIZE_TYPE__)&((t*)0)->m)
-"))
+"
+      ;; the other __builtin_ forms that the language itself can say [GCC16]: the object size is unknown, which
+      ;; is (size_t)-1 for the types 0 and 1 and 0 for 2 and 3, and its argument is not evaluated
+      "#define __builtin_object_size(p, t) ((void)sizeof((p) != 0), ((t) & 2 ? (__SIZE_TYPE__)0 : (__SIZE_TYPE__)-1))
+#define __builtin_expect_with_probability(e, c, p) (e)
+#define __builtin_assume_aligned(p, ...) ((void *)(p))
+#define __builtin_inf() __builtin_huge_val()
+#define __builtin_infl() __builtin_huge_vall()
+typedef __typeof__(sizeof 0) __xcc_size_t;
+int __builtin_isnan(double x) __asm__(\"__cf_isnan\");
+int __builtin_isinf(double x) __asm__(\"__cf_isinf\");
+int __builtin_isfinite(double x) __asm__(\"__cf_isfinite\");
+int __builtin_signbit(double x) __asm__(\"__cf_signbit\");
+"
+      (format nil "~{~A~}"
+              (mapcar (lambda (r)
+                        (format nil "~A __builtin_~A(~A) __asm__(~S);~%" (second r) (first r) (third r) (first r)))
+                      *builtin-library*)))))
 
 (defconstant +npreludes+ #.(length *preludes*))
 

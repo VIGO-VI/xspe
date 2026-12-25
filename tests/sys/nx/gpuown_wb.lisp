@@ -296,6 +296,67 @@
         (format t "sync-batched f0=(~D own1=~D own3=~D mask=#x~X) f1=(~D enq=~D sibmask=#x~X owners=~D)~%"
                 n0 own1-after-f0 own3-after-f0 mask0
                 n1 *test-batch-enq* *test-single-mask*
-                (core:go-owners-active core:*gpuown*))))))
+                (core:go-owners-active core:*gpuown*)))))
+
+  ;; 14. Multi-page owner sharing only its tail page: release sets go-lower-trap=1 so unshared head page unguards
+  (gmmu-reset)
+  (gmmu-map #x10000000 #x100010000 #x10000 0)
+  (core:gpuown-reset core:*gpuown*)
+  (core:gpuown-begin core:*gpuown* #x100010000 #x1800 26 0 40)
+  (setf (aref *mx-gpuown-gva* 26) #x10000000 (aref *mx-gpuown-span* 26) #x1800 (aref *mx-gpuown-pa* 26) #x100010000)
+  (core:gpuown-begin core:*gpuown* #x100011800 #x800 27 0 41)
+  (setf (aref *mx-gpuown-gva* 27) #x10001800 (aref *mx-gpuown-span* 27) #x800 (aref *mx-gpuown-pa* 27) #x100011800)
+  (mx-gpuown-release-slot 26)
+  (format t "multipage-tail lower=~D head-trap=~D tail-trap=~D own27=~D~%"
+          (core:go-lower-trap core:*gpuown*)
+          (core:gpuown-trapped-p core:*gpuown* #x100010000 #x1000)
+          (core:gpuown-trapped-p core:*gpuown* #x100011000 #x1000)
+          (mx-gpuown-owned-p 27 #x10001800))
+  (mx-gpuown-release-slot 27)
+
+  ;; 15. Runtime host page size init + 16 KiB & 64 KiB host page alignment (shared release, transitive land, prepare-wb)
+  (let ((ps (mx-gpuown-init-page-size)))
+    (declare (type (unsigned-byte 64) ps))
+    (let ((init-ok (if (and (>= ps 4096) (= (logand ps (- ps 1)) 0)
+                            (= (core:go-page-size core:*gpuown*) (core:host-page-size)))
+                       1 0)))
+      ;; 16 KiB host page: shared-page release keeps trap until second owner releases
+      (gmmu-reset)
+      (gmmu-map #x10000000 #x100010000 #x40000 0)
+      (core:gpuown-configure core:*gpuown* 16 1200 120 #x4000)
+      (core:gpuown-reset core:*gpuown*)
+      (core:gpuown-begin core:*gpuown* #x100010000 #x1000 28 0 50)
+      (setf (aref *mx-gpuown-gva* 28) #x10000000 (aref *mx-gpuown-span* 28) #x1000 (aref *mx-gpuown-pa* 28) #x100010000)
+      (core:gpuown-begin core:*gpuown* #x100012000 #x1000 29 0 51)
+      (setf (aref *mx-gpuown-gva* 29) #x10002000 (aref *mx-gpuown-span* 29) #x1000 (aref *mx-gpuown-pa* 29) #x100012000)
+      (mx-gpuown-release-slot 28)
+      (let ((k16-mid-trap (core:gpuown-trapped-p core:*gpuown* #x100010000 #x4000)))
+        (mx-gpuown-release-slot 29)
+        (let ((k16-end-trap (core:gpuown-trapped-p core:*gpuown* #x100010000 #x4000))
+              (wb16 *test-wb-calls*))
+          ;; 16 KiB transitive boundary: [#x100010000, #x100014800) + [#x100014800, #x100016000), fault at #x100010100
+          (core:gpuown-reset core:*gpuown*)
+          (core:gpuown-begin core:*gpuown* #x100010000 #x4800 30 0 52)
+          (setf (aref *mx-gpuown-gva* 30) #x10000000 (aref *mx-gpuown-span* 30) #x4800 (aref *mx-gpuown-pa* 30) #x100010000)
+          (core:gpuown-begin core:*gpuown* #x100014800 #x1800 31 0 53)
+          (setf (aref *mx-gpuown-gva* 31) #x10004800 (aref *mx-gpuown-span* 31) #x1800 (aref *mx-gpuown-pa* 31) #x100014800)
+          (let ((land16 (mx-gpuown-land #x100010100 0))
+                (wb16-d (- *test-wb-calls* wb16))
+                (trap16 (core:gpuown-trapped-p core:*gpuown* #x100010000 #x8000))
+                (wb64 *test-wb-calls*))
+            ;; 64 KiB host page: prepare-writeback on slot 32 lands sibling 33 sharing same 64 KiB page
+            (core:gpuown-configure core:*gpuown* 16 1200 120 #x10000)
+            (core:gpuown-reset core:*gpuown*)
+            (core:gpuown-begin core:*gpuown* #x100010000 #x1000 32 0 54)
+            (setf (aref *mx-gpuown-gva* 32) #x10000000 (aref *mx-gpuown-span* 32) #x1000 (aref *mx-gpuown-pa* 32) #x100010000)
+            (core:gpuown-begin core:*gpuown* #x100018000 #x1000 33 0 55)
+            (setf (aref *mx-gpuown-gva* 33) #x10008000 (aref *mx-gpuown-span* 33) #x1000 (aref *mx-gpuown-pa* 33) #x100018000)
+            (mx-gpuown-prepare-writeback 32)
+            (format t "host-ps init=~D k16=(~D ~D land=~D wb=~D trap=~D) k64=(wb=~D owners=~D trap=~D)~%"
+                    init-ok k16-mid-trap k16-end-trap land16 wb16-d trap16
+                    (- *test-wb-calls* wb64)
+                    (core:go-owners-active core:*gpuown*)
+                    (core:gpuown-trapped-p core:*gpuown* #x100010000 #x10000))
+            (mx-gpuown-init-page-size)))))))
 
 (test-gpuown-wb)

@@ -22,7 +22,8 @@
     #:present-stage-invalidate #:present-stage-invalidate-range
     #:present-vrepack-lookup #:present-vrepack-store
     #:present-tmemo-invalidate #:present-tmemo-lookup #:present-tmemo-store
-    #:present-tkind-lookup #:present-tkind-store
+    #:present-rt-tmemo-invalidate #:present-rt-tmemo-lookup #:present-rt-tmemo-store
+    #:present-tkind-lookup #:present-tkind-store #:present-pass-targets-invalidate
     #:*present-cbufcache* #:pcb-active #:pcb-hits #:pcb-misses #:pcb-dedups #:pcb-bind-skipped #:pcb-invalidated
     #:present-cbuf-invalidate #:present-cbuf-invalidate-range
     #:present-emit-dynamic-state #:present-invalidate-dyn-state
@@ -54,7 +55,9 @@
     #:present-dx12gfx-tex-dxf #:present-dx12gfx-tex-format-info #:present-dx12gfx-swizzle-mapping
     #:present-dx12gfx-bind-sampled-unit #:present-dx12gfx-wb-read #:present-dx12gfx-wb-get
     #:present-read-rect-enqueue #:present-read-flush-wait
-    #:present-dx12gfx-show #:present-dx12gfx-repack-texel #:present-dx12gfx-rt-snapshot #:present-dx12gfx-tex-cache-upload
+    #:present-dx12gfx-show #:present-dx12gfx-repack-texel #:present-dx12gfx-rt-snapshot
+    #:present-dx12gfx-snap-invalidate-rt
+    #:present-dx12gfx-rt-lookup #:present-dx12gfx-fmt-alias-p #:present-dx12gfx-tex-cache-upload
     #:present-dx12gfx-bind-units #:present-dx12gfx-sync-targets
     #:present-dx12gfx-evict-target #:present-dx12gfx-clear-gfx
     #:present-dx12gfx-bind-constants #:present-dx12gfx-finish-draw
@@ -96,7 +99,12 @@
     #:present-texture-upload #:present-reserve-tex-upload #:present-tex-slice-fits-p
     #:present-invalidate-targets #:present-dx12-tex-swizzle
     #:present-dx12-build-gfx-root-sig #:present-dx12-gpu-teardown #:present-dx12-dispatch-uav
-    #:present-compute-dispatch
+    #:present-compute-dispatch #:present-dx12-flush-win-wb
+    #:+gfx-win-cap+ #:gfx-win-reset #:gfx-win-add #:gfx-win-count #:gfx-win-addr #:gfx-win-size
+    #:gfx-win-wb-reset #:gfx-win-wb-find #:gfx-win-wb-next-word #:gfx-win-wb-set-next-word
+    #:gfx-win-wb-record #:gfx-win-wb-count #:gfx-win-wb-addr #:gfx-win-wb-size #:gfx-win-wb-off
+    #:gfx-win-wb-span #:gfx-win-wb-overlaps-p #:gfx-win-wb-stats-reset #:gfx-win-wb-note-dispatch #:gfx-win-wb-stats
+    #:gfx-paged-wb-wmem
     #:present-align #:present-skip #:present-mix #:present-copy-gfx #:present-register-shader #:present-retire-shader
     #:present-destroy-retired #:present-drain-retired #:present-upload-slice #:present-reserve-upload #:present-bind-cbv
     #:present-upload #:present-put8 #:present-put16 #:present-put32
@@ -128,7 +136,7 @@
     #:rtcache-host-fmt #:rtcache-write-gen #:rtcache-dirty-p #:rtcache-occupied-p #:rtcache-mark-dirty #:rtcache-finish-writeback #:rtcache-overlaps-p
     #:rtcache-find-match #:rtcache-pick-slot #:rtcache-record #:rtcache-attached-p
     #:do-rtcache-overlapping #:rtcache-find-for-cpu #:with-rtcache-slot
-    #:+progs-entries+ #:*progs* #:*progs-evicted* #:*progs-verbose*
+    #:+progs-entries+ #:+progs-units+ #:*progs* #:*progs-evicted* #:*progs-verbose*
     #:progs-reset #:progs-invalidate-code #:progs-fast-hit-p #:progs-find #:progs-check #:progs-store #:progs-gen #:progs-handle #:progs-mask
     #:progs-extra #:progs-corner #:progs-set-corner #:progs-in-mask #:progs-set-in-mask #:progs-iface-attr-mask #:progs-prune-attrs #:progs-start #:progs-bytes #:progs-unit #:progs-set-unit
     #:progs-note-refusal #:progs-say
@@ -164,7 +172,8 @@
     #:host-dx12p-image-format #:host-dx12p-image-size
     #:host-dx12p-image-view
     #:host-dx12p-texture #:host-dx12p-image-handle #:host-dx12p-image-free #:host-dx12p-image-use
-    #:host-dx12p-texture-copy #:host-dx12p-texture-copy-box #:host-dx12p-copy-image-rect #:host-dx12p-tex-stage-used
+    #:host-dx12p-texture-copy #:host-dx12p-texture-copy-box #:host-dx12p-copy-image-rect
+    #:host-dx12p-copy-image-slice #:host-dx12p-tex-stage-used
     #:host-dx12p-tex-cpu-begin #:host-dx12p-tex-cpu-end
     #:host-dx12p-srv-make #:host-dx12p-srv-free #:host-dx12p-sampler-make #:host-dx12p-sampler-free
     #:host-dx12p-texture-slots #:host-dx12p-bind-cbv-table #:host-dx12p-bind-textures #:host-dx12p-shader-make #:host-dx12p-shader-free

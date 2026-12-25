@@ -187,7 +187,7 @@ choice of the solver's.
 |---|---|
 | Vulkan (`vulkan/present.c`) | `acquire` (an issue with timeout 0 + a fence; or `:sync` with a timeout: blocks for a free image, FIFO), `submit` (an issue: CPU per command buffer, `defvkcost`'s `vkQueueSubmit`), `queue-present` (an issue on the queue; in FIFO a full queue makes it block on some drivers: `:on :queue`), `wait-fence` / `poll-fence` (`vkGetFenceStatus`), `wait-presented` (VK_KHR_present_wait, the vblank's stamp; or VK_GOOGLE_display_timing's past timings) |
 | X11, XCB (window `winx11.c`) | every request is an issue (a cookie); `flush` (an issue: one `writev`); a reply's `wait` (`xcb_wait_for_reply`) or `poll` (`xcb_poll_for_reply`); MIT-SHM `put-image` / `copy-area` of a SHM pixmap (an issue, the segment held until the server's reply or completion event); Present's `present-pixmap` (an issue with a target MSC; `CompleteNotify` the vblank's UST/MSC, `IdleNotify` the pixmap back) |
-| DRM / KMS (i915 raw, android_kms) | `atomic-commit` with NONBLOCK + PAGE_FLIP_EVENT (an issue; the event on the DRM fd, its stamp the vblank's), `execbuffer2` (an issue giving a syncobj or a sync file), `syncobj-wait` (a wait, `:fd` through a sync file) |
+| DRM / KMS (i915 raw, linux_kms, android_kms) | `atomic-commit` with NONBLOCK + PAGE_FLIP_EVENT (an issue; the event on the DRM fd, its stamp the vblank's; `IN_FENCE_FD` latches a GPU acquire sync file), `prime-import` (`PRIME_FD_TO_HANDLE` + `ADDFB2`), `execbuffer2` (an issue giving a syncobj or a sync file), `syncobj-wait` (a wait, `:fd` through a sync file) |
 | KGSL (Adreno raw) | `gpu-command` (an issue giving a timestamp), `wait-timestamp` (a wait, `:on :fence`), the timestamp's sync file (`:fd`) |
 | Mali kbase | `job-submit` (an issue), the event read on the fd (`:fd`) |
 | Android (branch android) | `ASurfaceTransaction` set-buffer with an acquire fence + `setDesiredPresentTime` + `apply` (issues; the release fence an event), `AChoreographer` frame callback (the vblank's source and stamp) |
@@ -433,7 +433,7 @@ that src/isa describes adds only its waits there (below, "The boundary"). It dec
 | window sdl3 | strict primitives only; the refresh from `SDL_GetCurrentDisplayMode` |
 | window win | DXGI's present (`:sync` with a waitable object: `:fd`-like through `WaitForMultipleObjects`), frame statistics as the stamp |
 | Vulkan present (`vulkan/present.c`) | acquire with timeout 0 + a fence (split), present with VK_KHR_present_id/present_wait where the device has them (the stamp), FIFO vs MAILBOX as a resource property (MAILBOX: the queue never blocks, a frame may replace another) |
-| i915 raw, android_kms | atomic commit NONBLOCK + PAGE_FLIP_EVENT, the DRM fd; execbuffer2's sync file |
+| i915 raw, linux_kms, android_kms | atomic commit NONBLOCK + PAGE_FLIP_EVENT (`IN_FENCE_FD` for Vulkan/GPU dma-bufs), the DRM fd (`win_native CTIL_WIN_NATIVE_FD`); execbuffer2's sync file |
 | Adreno raw, Mali raw | the submit's timestamp or event, its sync file or fd |
 | Android (branch android) | ASurfaceTransaction's set-buffer + desired present time + apply, the release fences, Choreographer as the vsync source |
 | audio (unix: oss, alsa, pulse, pipewire; aaudio, asio, SDL 3) | each host's poll (`taken`, `avail`), its wait's fd, its period as an event source; ASIO and AAudio's callback as a forced thread |
@@ -621,17 +621,18 @@ table a host in `src/hostisa/<option>/<host>.lisp`.
 | Adreno submission (KGSL, msm) | `src/isa/adreno/wait.lisp` |
 | Mali submission (panfrost, kbase) | `src/isa/mali/wait.lisp` |
 | DX12, CUDA, DXIL, SPIR-V, Voodoo | their src/isa dirs (no present waits annotated yet) |
-| DRM/KMS (atomic commit, page-flip event) | `src/hostisa/gpu/i915.lisp` |
+| DRM/KMS (atomic commit, page-flip event, PRIME dma-bufs) | `src/hostisa/gpu/i915.lisp`, `src/hostisa/window/linux_kms.lisp` |
 | D3DKMT (Windows WDDM thunks, NVIDIA WDDM escapes/RM) | `src/hostisa/d3dkmt/` and `src/hostisa/gpu/d3dkmt_nv.lisp` |
 | NVRM (Linux `/dev/nvidia*` ioctls, QMD v2.01/v2.03/v3.00, shared SASS kernels) | `src/hostisa/nvrm/` and `src/hostisa/gpu/nvrm.lisp` |
 | X11 (XCB, Present, MIT-SHM) | `src/hostisa/window/x11_xcb.lisp` |
 | SDL 3's window, offscreen, Android's surface control | `src/hostisa/window/{sdl3,none,android}.lisp` |
+| Windows' native window (win_raw: DXGI Flip Model, D3DKMT vblank/scanline, DIB StretchBlt) | `src/hostisa/window/win_raw.lisp` (measured live on RTX 4090) |
 | Windows 98's window (win_gdi: StretchBlt, PeekMessage) | `src/hostisa/window/win_gdi.lisp` (measured by `tests/hostisa/gdical.c`) |
 | Direct3D 8 (Windows 98's DirectX 8.1: LockRect, Present, DrawPrimitiveUP) | `src/hostisa/gpu/dx8.lisp` (measured by `tests/hostisa/d3d8cal.c`); its fixed-function calls in `src/hostisa/d3d8/` (`defcallapi`: the shared planner, `src/core/callplan.lisp`, inverts them for an abstract state; facts asked of the device by `tests/hostisa/d3d8clip.c`) |
 | the platforms' threads and waits (pthreads, fibers) | `src/hostisa/platform/{unix,dos,win32}.lisp` (DOS: VBE and the retrace; win32: Windows 98, measured by `tests/hostisa/w32cal.c`) |
 | kevent, epoll, io_uring, poll, select, event ports, /dev/poll, pollset | `src/hostisa/wait/<host>.lisp` |
 | input back ends | `src/hostisa/input/<host>.lisp` |
-| ALSA, OSS, PulseAudio, PipeWire, ASIO, FFmpeg, Win32 windowing (win_raw) | host-only, no table yet |
+| ALSA, OSS, PulseAudio, PipeWire, ASIO, FFmpeg | host-only, no table yet |
 
 **One vocabulary.** A call's waits are the same fields wherever it is
 described: `src/core/cost.lisp`'s `defapicall` (`*api-call-fields*`:
@@ -950,6 +951,8 @@ The present's calls on lavapipe (--frame-stats 2): acquire with timeout
 | Metal | declared (`src/isa/mtl/wait.lisp`, `gpu/mtl.lisp`); compiled nowhere here |
 | DOS VBE / retrace | declared (`platform/dos.lisp`); dos.c has no frame wait yet |
 | Android (android_sc) | the show measured as one call (`window/android_sc.lisp`) |
+| wayland_raw, wayland_raw_iouring, wayland_lease | declared (`window/wayland_raw.lisp`, `window/wayland_raw_iouring.lisp`, `window/wayland_lease.lisp`): `zwp_linux_dmabuf_v1` + `wp_linux_drm_syncobj_v1` zero-copy Vulkan/GPU dma-buf presentation (no WSI) and solver `:choices` |
+| linux_kms | declared (`window/linux_kms.lisp`): direct atomic KMS on `/dev/dri/card*` (`winkms.c`, `kmsat.c`), PRIME dma-buf import (`ADDFB2` + `IN_FENCE_FD`) and page-flip events |
 | sdl3 window, none | declared (`window/{sdl3,none}.lisp`) |
 | input none, sdl3 | declared (`input/*.lisp`), costs estimates |
 | Direct3D 8 (dx8) | measured on the D600 (`gpu/dx8.lisp`, `tests/hostisa/d3d8cal.c`); XSPE_GPU=dx8 (win32 only): `src/hostisa/d3d8/` describes the calls and the shared planner finds them (`d3d8_plan`), `src/isel/d3d8.lisp` matches the measured blend (`d3d8_blend`), `src/hostisa/d3d8/cost.lisp` declares `d3d8-baseline` (`d3d8_cost`), `tests/hostisa/d3d8tex.c` asks the device's texel path, and `tools/ctil/resolute/dx8` makes the calls (the DX8 VRAM presenter was retired; its show of a CPU picture cost more than win_gdi's StretchBlt, 1.38 ms against 0.57 ms at 2x, so pictures go to the screen resolute) |
@@ -980,9 +983,17 @@ forces:
 | none | hidb-pump | pad :sample | | 40 ns (estimate) |
 | sdl3 | sdl-pump-events, pad-read | keyboard :events :usage, pointer, pad :sample | SDL's event thread where SDL has one (Android, web): `:thread (:forced nil)` on unix | 6.5 us (SDL_PumpEvents 6 us, the coordinator's figure) |
 | evdev | read-device a device (non-blocking; `:blocking-read` for a helper) | keyboard :events :linux-key, pointer, pad | | 2 us (estimate) |
+| hidraw | read-report via `io_uring` (`IORING_OP_POLL_ADD`) or `epoll_wait(..., 0)` + HID 1.11 decode | keyboard :events :usage, pad :stream :hid-report | | 20 ns p50 / 30 ns p99 idle (`io_uring`), 280 ns p50 / 510 ns p99 idle (`epoll`), 1.09 us p50 / 1.56 us p99 active report (measured on Linux 7.4) |
 | x11_raw, x11_xinput, x11_core | the parse alone: the read is the window's (`:shares-read (:window win-pump)`) | keyboard :events :x-keycode, pointer | | 0.3 us (estimate) |
+| x11_raw_evdev | window parse + evdev pad read | keyboard :events :x-keycode, pointer, pad :events :linux-key-abs | | 1.2 us (estimate) |
+| x11_raw_hidraw | window parse + hidraw pad watch poll | keyboard :events :x-keycode, pointer, pad :stream :hid-report | | 580 ns (`epoll`) / 320 ns (`io_uring`) idle (hidraw measured on Linux 7.4) |
+| wayland_raw | `wl_seat` / `wl_keyboard` / `wl_pointer` parse on `wayland_raw`'s wire socket (`:shares-read (:window win-pump)`) | keyboard :events :linux-key, pointer | | 0.3 us (estimate) |
+| wayland_raw_evdev | `wl_seat` parse + evdev pad read | keyboard :events :linux-key, pointer, pad :events :linux-key-abs | | 1.2 us (estimate) |
+| wayland_raw_hidraw | `wl_seat` parse + hidraw pad watch poll | keyboard :events :linux-key, pointer, pad :stream :hid-report | | 580 ns (`epoll`) / 320 ns (`io_uring`) idle (hidraw measured on Linux 7.4) |
 | ainput | drain-queue (hasEvents, getEvent, preDispatch, finish) | keyboard :android-keycode, touch, pad :android-axis | | 4 us (estimate) |
-| rawinput (declared) | get-raw-input-buffer on the window's pump thread | keyboard :pc-set1, pointer, pad :stream :hid-report | `:thread (:forced :helper)` | 3 us (estimate) |
+| rawinput | get-raw-input-buffer on the window's pump thread | keyboard :pc-set1, pointer, pad :stream :hid-report | `:thread (:forced :helper)` | 3 us (estimate) |
+| rawinput_hid | get-raw-input-data + hidp-parse on win_raw pump thread; hidb-pump seqlock snapshot | keyboard :pc-set1, pointer, pad :stream :hid-report | `:thread (:forced :helper)` | 50 ns p50 / 100 ns p99 (measured on Windows) |
+| rawinput_hid_xinput | rawinput_hid + xinput-get-state in hidb-pump (unplugged slots throttled to 250 ms) | keyboard :pc-set1, pointer, pad :stream :hid-report, pad :sample :abstract | `:thread (:forced :helper)` | 13.25 us p50 / 40.9 us p99 per active XInput slot (measured on Windows) |
 | dos | kbd-ring-read, joy-buttons, joy-axes (the RC timing loop) | keyboard :stream :pc-set1, keyboard :events :usage, pad :sample | IRQ 1 fills the ring: `:producer (:irq 1 ...)` | 0.6 ms, the axes' loop (estimate) |
 
 `:delivers` (the shape proposed to hidsolve, which moves its

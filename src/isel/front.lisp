@@ -1568,15 +1568,15 @@
                   variants))
           ((or variants (not why)) (cons name variants))
           (t
-           (list name :refused (cond ((and items (some (lambda (it) (some (lambda (e) (register-count-shift (cdr e)))
-                                                                         (second it)))
-                                                       items))
-                                      ;; a host without a shift by a register count needs a static choice of
-                                      ;; the count, or a loop: neither exists yet (Maty's G10, the 1219)
-                                      "no covering: a shift by a register count, which the host's tiles do not cover")
-                                     (items "no covering: the host's tiles cover none of its cases")
-                                     (t (format nil "no case: ~A"
-                                                (or *guest-effects-why* "the front takes none of its effects"))))))))
+           (let ((lost (car (last uncovered))))
+             (list name :refused
+                   (cond ((some (lambda (it) (some (lambda (e) (and (or (null lost) (equal (car e) lost)) (register-count-shift (cdr e))))
+                                                   (second it)))
+                                items)
+                          ;; (told as a fact and not as the reason: what the covering lacks is not known here)
+                          (format nil "no covering: a write~@[ to ~S~], whose value has a shift by a register count" lost))
+                         (items "no covering: the host's tiles cover none of its cases")
+                         (t (format nil "no case: ~A" (or *guest-effects-why* "the front takes none of its effects")))))))))
 
   (defun guard-divisors (x)
     "X with the divisor of each division by state (DIVISION-BY-STATE-P) under dynamic choices whose
@@ -1854,21 +1854,19 @@
                                   (values e st)))
                               #'guest-effects))
            (plain-guards (strip-contract-guards (remove-if #'seed-guard-p guards))))
-      (flet ((kept (e)
-               (if (or (eq e :fail) (null write-contract))
-                   e
-                   (remove-if (lambda (w) (contract-dropped-p (car w) guards write-contract)) e))))
-        (multiple-value-bind (e static)
-            (funcall guest-effects isa insn loose :host host :memory-model #'identity :slots slots :files files
-                     :extra-readers extra-readers :fpr-compat fpr-compat :carried carried)
-          (let ((e (kept e)))
-            (if (and (not (eq e :fail)) (equal (mapcar #'car e) targets)
-                     (every (lambda (g) (guest-proof-guard-implied-p g plain-guards)) static))
-                (values e nil)
-                (values (kept (funcall guest-effects isa insn assume :host host :memory-model #'identity
-                                       :slots slots :files files :extra-readers extra-readers
-                                       :fpr-compat fpr-compat :carried carried))
-                        `(and ,@(mapcar (lambda (a) `(= ,(car a) ,(cdr a))) assume)))))))))
+      (flet ((try (a)
+               (multiple-value-bind (e static)
+                   (funcall guest-effects isa insn a :host host :memory-model #'identity :slots slots :files files
+                            :extra-readers extra-readers :fpr-compat fpr-compat :carried carried)
+                 (let ((e (if (or (eq e :fail) (null write-contract)) e
+                              (remove-if (lambda (w) (contract-dropped-p (car w) guards write-contract)) e))))
+                   (if (and (not (eq e :fail))
+                            (every (lambda (g) (guest-proof-guard-implied-p g plain-guards)) static))
+                       e :fail)))))
+        (let ((e (try loose)))
+          (if (and (not (eq e :fail)) (equal (mapcar #'car e) targets))
+              (values e nil)
+              (values (try assume) `(and ,@(mapcar (lambda (a) `(= ,(car a) ,(cdr a))) assume))))))))
 
   (defun prove-guest-variant (isa host name variant &key slots files extra-readers fpr-compat addr-slots
                                                         (write-contract (guest-write-contract isa)))

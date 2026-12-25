@@ -36,7 +36,7 @@
   (n) (tg)
   (kind +types-cap+ (unsigned-byte 8)) (qual +types-cap+ (unsigned-byte 8)) (base +types-cap+)
   (count +types-cap+ (signed-byte 64)) (size +types-cap+) (align +types-cap+) (fst +types-cap+) (nf +types-cap+)
-  (tag +types-cap+) (variadic +types-cap+ (unsigned-byte 8)) (complete +types-cap+ (unsigned-byte 8))
+  (tag +types-cap+) (variadic +types-cap+ (unsigned-byte 8)) (abi +types-cap+ (unsigned-byte 8)) (complete +types-cap+ (unsigned-byte 8))
   (uq +types-cap+)
   (nfl) (fname +fields-cap+) (fty +fields-cap+) (foff +fields-cap+)
   (fbits +fields-cap+ (unsigned-byte 8)) (fbit +fields-cap+ (unsigned-byte 8))
@@ -54,7 +54,7 @@
       (let ((i (ct n)))
         (declare (type (unsigned-byte 32) i))
         (setf (ct n) (+ i 1)
-              (ct kind i) kind (ct qual i) 0 (ct variadic i) 0 (ct complete i) 1 (ct base i) 0 (ct count i) 0
+              (ct kind i) kind (ct qual i) 0 (ct variadic i) 0 (ct abi i) 0 (ct complete i) 1 (ct base i) 0 (ct count i) 0
               (ct size i) 0 (ct align i) 1 (ct fst i) 0 (ct nf i) 0 (ct tag i) 0 (ct uq i) i)
         i)))
 
@@ -142,7 +142,7 @@
                 (declare (type (unsigned-byte 32) i))
                 (setf (ct qual i) qq (ct base i) (ct base u) (ct count i) (ct count u) (ct size i) (ct size u)
                       (ct align i) (ct align u) (ct fst i) (ct fst u) (ct nf i) (ct nf u) (ct tag i) (ct tag u)
-                      (ct complete i) (ct complete u) (ct variadic i) (ct variadic u) (ct uq i) u)
+                      (ct complete i) (ct complete u) (ct variadic i) (ct variadic u) (ct abi i) (ct abi u) (ct uq i) u)
                 (dt-add +dt-qual+ i)
                 i))))))
 
@@ -158,6 +158,14 @@
           (dt-add +dt-ptr+ i)
           i))))
 
+(defun ct-vla-p (ty)
+  "whether TY is an array of a bound that is no constant (count -2), or an array of such arrays"
+  (declare (type (unsigned-byte 32) ty))
+  (loop while (= (ct kind ty) +ct-array+)
+        do (when (= (ct count ty) -2) (return-from ct-vla-p t))
+           (setq ty (ct base ty)))
+  nil)
+
 (defun ct-array (base n)
   (declare (type (unsigned-byte 32) base) (type (signed-byte 64) n))
   (let ((f (dt-find +dt-array+ base (ldb (byte 64 0) n))))
@@ -169,7 +177,7 @@
           (setf (ct base i) base (ct count i) n)
           (dt-add +dt-array+ i)
           (setf (ct size i) (if (>= n 0) (ldb (byte 32 0) (* n (ct size base))) 0)
-                (ct align i) (ct align base) (ct complete i) (if (>= n 0) 1 0))
+                (ct align i) (ct align base) (ct complete i) (if (and (>= n 0) (not (ct-vla-p base))) 1 0))
           i))))
 
 (defun ct-bitint (n uns)
@@ -326,7 +334,7 @@
   (declare (type (unsigned-byte 32) ty) (type (signed-byte 64) v))
   (let ((w (logand ty 255)) (k (ash ty -8)))
     (declare (type (unsigned-byte 32) w k))
-    (cond ((= k +k-bool+) (logand v 1))
+    (cond ((= k +k-bool+) (if (/= v 0) 1 0))
           ((and (= k +k-uint+) (< w 64)) (ldb (byte w 0) v))
           ((and (= k +k-sint+) (< w 64))
            (let ((x (ldb (byte w 0) v)))
@@ -390,7 +398,8 @@
                  (declare (type (unsigned-byte 32) n))
                  (room n)
                  (loop for j from (ct cs-p) below (ct cs-e) do (cs-app (ct cs j)))))
-             (cond ((= (ct variadic t1) 1) (if (> (ct nf t1) 0) (cs-app-lit ", ...") (cs-app-lit "...")))
+             (cond ((or (= (ct variadic t1) 1) (and (= (ct variadic t1) 2) (= (ct nf t1) 0)))
+                    (if (> (ct nf t1) 0) (cs-app-lit ", ...") (cs-app-lit "...")))
                    ((= (ct nf t1) 0) (cs-app-lit "void")))
              (cs-app 41)
              (setq t1 (ct base t1)))

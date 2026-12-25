@@ -467,15 +467,17 @@
   nil)
 
 (declaim (type u8 *rec-stale* *rec-gone-all*) (type u32 *rec-gone-n* *rec-told*) (type u64 *rec-lines-gone*)
-         (type (simple-array u64 (64)) *rec-gone-at*) (type (simple-array u64 (16)) *rec-made-at*)
+         (type (simple-array u64 (64)) *rec-gone-at* *rec-gone-len*) (type (simple-array u64 (16)) *rec-made-at*)
          (type (simple-array u8 (16)) *rec-made-stale*))
 ;; Two threads may tell of code that went at once, each under a lock of its own (the OS's, the translation lock), so
 ;; both only ever write 1, *REC-GONE-ALL* before *REC-STALE*, and the drop alone writes 0, the world stopped
 (defparameter *rec-stale* 0 "1: blocks wait to be dropped before the next run: those of some lines, or every one")
 (defparameter *rec-gone-all* 0 "1: every one of them, as guest code went that no line names (REC-CODE-GONE)")
-(defconstant +rec-gone-max+ 64 "the lines that may wait for a drop; one more, and every block is dropped")
+(defconstant +rec-gone-max+ 64 "the lines or ranges that may wait for a drop; one more, and every block is dropped")
 (defparameter *rec-gone-at* (make-array 64 :element-type '(unsigned-byte 64) :initial-element 0)
-  "the lines that wait for the drop of their blocks, by their first address")
+  "the lines or ranges that wait for the drop of their blocks, by their first address")
+(defparameter *rec-gone-len* (make-array 64 :element-type '(unsigned-byte 64) :initial-element 0)
+  "the byte length of each waiting line or range in *REC-GONE-AT*")
 (defparameter *rec-gone-n* 0 "how many wait")
 (defparameter *rec-lines-gone* 0 "lines of guest code whose blocks were dropped for new code")
 (defparameter *rec-told* 0 "how many times REC-CODE-LINE-GONE was told of a line, held by a block or not")
@@ -566,7 +568,51 @@
          (rec-line-blocks (slot key at ,bytes ,ib) (setq held 1))
          (when (= held 1)
            (if (< *rec-gone-n* +rec-gone-max+)
-               (progn (setf (aref *rec-gone-at* *rec-gone-n*) at)
+               (progn (setf (aref *rec-gone-at* *rec-gone-n*) at
+                            (aref *rec-gone-len* *rec-gone-n*) ,bytes)
+                      (setq *rec-gone-n* (+ *rec-gone-n* 1))
+                      (setq *rec-stale* 1))
+               (rec-code-gone)))
+         (host-rec-unlock))
+       nil)
+
+     (defun rec-code-range-gone (a size)
+       "guest code in [A, A + SIZE) went (an OS's OS-CODE-GONE, under whatever lock it holds): when a block holds
+        some of it, the range waits for the drop before the next run (REC-DROP-STALE); SIZE 0 drops every block.
+        Blocks outside the range stay compiled and linked"
+       (declare (type u64 a size))
+       (when (= size 0)
+         (rec-code-gone)
+         (return-from rec-code-range-gone nil))
+       (let* ((end (if (> size (- #xFFFFFFFFFFFFFFFF a)) #xFFFFFFFFFFFFFFFF (+ a size)))
+              (len (- end a))
+              (held 0))
+         (declare (type u64 end len) (type u8 held))
+         (rec-lock)
+         (setq *rec-told* (wrap 32 (+ *rec-told* 1)))
+         (dotimes (i +rec-made-max+)
+           (let ((made (aref *rec-made-at* i)))
+             (declare (type u64 made))
+             (when (and (/= made 0) (>= (- made 1) (rec-line-from a ,ib)) (< (- made 1) end))
+               (setf (aref *rec-made-stale* i) 1))))
+         (cond ((= *rec-held* 0))
+               ((<= len ,(* 4 bytes))
+                (rec-line-blocks (slot key a len ,ib) (setq held 1)))
+               (t
+                (dotimes (j *rec-held*)
+                  (let* ((s (aref *rec-held-at* j))
+                         (tag (host-rec-tag *rec-tag* s)))
+                    (declare (type u32 s) (type u64 tag))
+                    (when (> tag 1)
+                      (let ((key (- tag 1)))
+                        (declare (type u64 key))
+                        (when (and (< key end) (> (wrap 64 (+ key (* ,ib (aref *rec-len* s)))) a))
+                          (setq held 1)
+                          (return))))))))
+         (when (= held 1)
+           (if (< *rec-gone-n* +rec-gone-max+)
+               (progn (setf (aref *rec-gone-at* *rec-gone-n*) a
+                            (aref *rec-gone-len* *rec-gone-n*) len)
                       (setq *rec-gone-n* (+ *rec-gone-n* 1))
                       (setq *rec-stale* 1))
                (rec-code-gone)))
@@ -574,20 +620,34 @@
        nil)
 
      (defun rec-drop-lines ()
-       "the blocks of the lines that wait dropped, and every cell that names one emptied (the other host threads
-        stopped, the translation lock held): the run loops fill cells with no list of who names whom, so the cells
-        given out are looked through, once for all the lines, from the lowest to the highest. A cell that names a
-        block between them that stays is emptied too, and the next run fills it again"
+       "the blocks of the lines and ranges that wait dropped, and every cell that names one emptied (the other host
+        threads stopped, the translation lock held): the run loops fill cells with no list of who names whom, so the
+        cells given out are looked through, once for all the entries, from the lowest to the highest. A cell that
+        names a block between them that stays is emptied too, and the next run fills it again"
        (let ((low #xFFFFFFFFFFFFFFFF) (high 0))
          (declare (type u64 low high))
          (dotimes (i *rec-gone-n*)
-           (let ((at (aref *rec-gone-at* i)))
-             (declare (type u64 at))
-             (rec-line-blocks (slot key at ,bytes ,ib)
-               (rec-drop key))
-             (setq low (min low (rec-line-from at ,ib)) high (max high (wrap 64 (+ at ,bytes)))
-                   *rec-lines-gone* (+ *rec-lines-gone* 1))))
-         (host-code-unlink low high (min *rec-cells* +code-links+)))
+           (let* ((at (aref *rec-gone-at* i))
+                  (len (aref *rec-gone-len* i))
+                  (end (if (> len (- #xFFFFFFFFFFFFFFFF at)) #xFFFFFFFFFFFFFFFF (+ at len))))
+             (declare (type u64 at len end))
+             (if (<= len ,bytes)
+                 (progn
+                   (rec-line-blocks (slot key at len ,ib)
+                     (rec-drop key))
+                   (setq *rec-lines-gone* (+ *rec-lines-gone* 1)))
+                 (dotimes (j *rec-held*)
+                   (let* ((s (aref *rec-held-at* j))
+                          (tag (aref *rec-tag* s)))
+                     (declare (type u32 s) (type u64 tag))
+                     (when (> tag 1)
+                       (let ((key (- tag 1)))
+                         (declare (type u64 key))
+                         (when (and (< key end) (> (wrap 64 (+ key (* ,ib (aref *rec-len* s)))) at))
+                           (rec-drop key)))))))
+             (setq low (min low (rec-line-from at ,ib)) high (max high end))))
+         (when (< low high)
+           (host-code-unlink low high (min *rec-cells* +code-links+))))
        (rec-unlink-dropped)
        nil)))
 
@@ -1099,6 +1159,23 @@
             (progn (setq *ref-chain-probed* (+ *ref-chain-probed* 1)) slot)
             +code-full+))))
 
+(defmacro define-rec-reference-run (state pc key step)
+  "(rec-reference-run entry cpu), the reference of host-code-run, for a Lisp that runs no machine code: what the code of
+   the block at CPU's PC does, by the interpreter -> the instructions run. KEY is the block's key (a form of CPU and PC);
+   STEP runs the instruction at CPU's pc as the block's interpreter entry does, with N the block's instructions before it
+   (a form of CPU and N) -> true when the block must be left"
+  `(defun rec-reference-run (entry cpu)
+     (declare (type u32 entry) (type ,state cpu))
+     (let* ((pc ,pc) (slot (rec-slot ,key)) (len (aref *rec-len* slot)) (n 0))
+       (declare (ignorable pc))
+       (unless (= (aref *rec-entry* slot) entry)
+         (error "no block at ~X has entry ~D" ,pc entry))
+       (loop
+         (when (>= n len) (return n))
+         (let ((leave ,step))
+           (setq n (+ n 1))
+           (when leave (return n)))))))
+
 (defmacro define-rec-reference-links (state pc step &optional unrun (cost 'k) (name 'rec-reference-links) (key pc))
   "(rec-reference-links entry cpu left), the reference of host-code-run-chain for a guest through the hooks
    whose state is STATE, for a Lisp that runs no machine code: the blocks run by the interpreter, one after the
@@ -1134,6 +1211,8 @@
                       (return (+ *ref-chain-total* k)))
                (setq *ref-chain-native* (+ *ref-chain-native* (logcount (if (>= k 64) mask (logand mask (- (ash 1 k) 1)))))
                      *ref-chain-total* (+ *ref-chain-total* k) *ref-chain-left* (- *ref-chain-left* ,cost)))
+           ;; a block that ends with one of the guest's :no-chain has no cell: its exit returns
+           (when (= (aref *rec-cell* slot) +code-full+) (return *ref-chain-total*))
            (let* ((base (aref *rec-cell* slot)) (p ,pc)
                   (cell ,(if (rec-i386-p)
                              'base
@@ -1191,8 +1270,15 @@
 ;;; threads stopped, REC-STOP-WORLD, the translation lock held, as REC-ROOM drops them). A second CPU's code memory
 ;;; has its own, P-CODE-CHECK and *P-DROPPED* by PREFIX: AT is where that CPU has the memory's first byte, its views
 ;;; over it, and KEY the bits of its blocks' keys above the address (mips.lisp, "A second CPU of the machine").
+;;;
+;;; KEYS: ((BITS STEP) ...), the kinds of block a CPU has at one address: the bits of each kind's key, and how far apart
+;;; its blocks can start (by default one kind, KEY's, at every instruction's size). UNFINDABLE: a variable that is
+;;; nonzero once a block's key holds what no address gives: a written line then drops every block, and it is zeroed.
+;;; DROPPED and RESETS: the counts of lines and of whole drops (by default *P-DROPPED* and *REC-RESETS*). KEEP-MARKS: the
+;;; lines stay marked when every block is dropped. AFTER: a form run once the blocks are dropped. A watch with :STORED
+;;; has *CODE-STORED* cleared first; one with :LINES gives a line's address by the machine's CODE-LINE-ADDRESS.
 
-(defmacro define-rec-code-check (machine state &key (prefix 'rec) at (key 0))
+(defmacro define-rec-code-check (machine state &key (prefix 'rec) at (key 0) keys unfindable dropped resets keep-marks after)
   "P-CODE-CHECK from MACHINE's code memory (above)"
   (let* ((pkg (or (find-package machine) (error "define-rec-code-check: no package ~S" machine)))
          (w (or (cdr (assoc (package-name pkg) *code-watches* :test #'string=))
@@ -1203,40 +1289,51 @@
          (ib (if (eq (getf c :insn-bytes) :variable) (getf c :insn-align) (getf c :insn-bytes)))
          (shift (getf w :line-shift))
          (base (or at (getf w :base)))
-         (lines (ash (getf w :bytes) (- shift)))
-         (dropped (intern (format nil "*~A-DROPPED*" (symbol-name prefix)) :rec))
-         (span (* ib +rec-max-insns+))
+         (lines (getf w :lines))
+         (by-line (getf w :by-line))
+         (own (null dropped))
+         (dropped (or dropped (intern (format nil "*~A-DROPPED*" (symbol-name prefix)) :rec)))
+         (resets (or resets '*rec-resets*))
          (sym (lambda (n) (or (find-symbol n pkg) (error "define-rec-code-check: ~S has no ~A" machine n))))
          (lines* (funcall sym "*CODE-LINES*")) (dirty (funcall sym "*CODE-DIRTY*"))
          (ndirty (funcall sym "*CODE-NDIRTY*")) (over (funcall sym "*CODE-OVERFLOW*")))
-    (unless (integerp ib)
+    (unless (or keys (integerp ib))
       (error "define-rec-code-check: ~S's instructions have no size or unit (DEFCONTROL :insn-bytes ~S, :insn-align ~S)"
              state (getf c :insn-bytes) (getf c :insn-align)))
-    `(progn
-       (declaim (type u64 ,dropped))
-       (defparameter ,dropped 0 "code lines whose blocks were dropped (P-CODE-CHECK)")
-       (defun ,(intern (format nil "~A-CODE-CHECK" (symbol-name prefix)) :rec) ()
-         "drop the blocks whose code may have changed (the machine's written code lines, above)"
-         (when (/= ,over 0)
-           (rec-stop-world)
-           (rec-lock)
-           (rec-reset)
-           (host-rec-unlock)
-           (rec-resume-world)
-           (dotimes (i ,lines) (setf (aref ,lines* i) 0))
-           (setq ,over 0 ,ndirty 0 *rec-resets* (+ *rec-resets* 1)))
-         (dotimes (k ,ndirty)
-           (let* ((p (+ ,base (ash (aref ,dirty k) ,shift)))
-                  (from (if (> p ,span) (- p ,span) 0)))
-             (declare (type u32 p from))
-             (loop for a of-type u32 from from below (+ p ,(ash 1 shift)) by ,ib
-                   do ,@(loop for v in (getf w :views)
-                              for bits = (logior v key)
-                              collect (if (= bits 0) '(rec-drop a) `(rec-drop (logior ,bits a)))))
-             (setq ,dropped (+ ,dropped 1))))
-         (setq ,ndirty 0)
-         (rec-unlink-dropped)
-         nil))))
+    (let* ((kinds (or keys (list (list key ib))))
+           (span (* (reduce #'max (mapcar #'second kinds)) +rec-max-insns+)))
+      `(progn
+         ,@(when own
+             `((declaim (type u64 ,dropped))
+               (defparameter ,dropped 0 "code lines whose blocks were dropped (P-CODE-CHECK)")))
+         (defun ,(intern (format nil "~A-CODE-CHECK" (symbol-name prefix)) :rec) ()
+           "drop the blocks whose code may have changed (the machine's written code lines, above)"
+           ,@(when (getf w :stored) `((setq ,(funcall sym "*CODE-STORED*") 0)))
+           (when ,(if unfindable `(or (/= ,over 0) (and (/= ,ndirty 0) (/= ,unfindable 0))) `(/= ,over 0))
+             (rec-stop-world)
+             (rec-lock)
+             (rec-reset)
+             (host-rec-unlock)
+             (rec-resume-world)
+             ,@(unless keep-marks `((dotimes (i ,lines) (setf (aref ,lines* i) 0))))
+             ,@(when unfindable `((setq ,unfindable 0)))
+             (setq ,over 0 ,ndirty 0 ,resets (+ ,resets 1)))
+           (dotimes (k ,ndirty)
+             (let* ((p ,(if by-line
+                            `(,(funcall sym "CODE-LINE-ADDRESS") (aref ,dirty k))
+                            `(+ ,base (ash (aref ,dirty k) ,shift))))
+                    (from (if (> p ,span) (- p ,span) 0)))
+               (declare (type u32 p from))
+               ,@(loop for (kind-bits step) in kinds
+                       collect `(loop for a of-type u32 from from below (+ p ,(ash 1 shift)) by ,step
+                                      do ,@(loop for v in (getf w :views)
+                                                 for bits = (logior v kind-bits)
+                                                 collect (if (= bits 0) '(rec-drop a) `(rec-drop (logior ,bits a))))))
+               (setq ,dropped (+ ,dropped 1))))
+           (setq ,ndirty 0)
+           (rec-unlink-dropped)
+           ,@(when after (list after))
+           nil)))))
 
 ;;; ---- the run loop of a slice of instructions -------------------------------------------------------------------
 ;;; (define-rec-slice-steps NAME STATE :run RUN :step STEP [:retired PLACE]): NAME, (NAME cpu max), the machine's

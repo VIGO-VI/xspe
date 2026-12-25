@@ -441,11 +441,9 @@
         (pr-mod-retired-count p) (+ (pr-mod-retired-count p) 1))
   nil)
 
-(defun present-video-mode (width height aspect-w aspect-h)
-  "the console's output mode, as the machine sets it (the game's choice, or the console's own): a window
-   whose size follows the mode takes WIDTH x HEIGHT (or the largest of that shape its display takes, the
-   device layer's), and every frame is shown at ASPECT-W:ASPECT-H, centred, black around it; 0 0: the picture
-   fills the shown image"
+(defun present-mode-apply (width height aspect-w aspect-h)
+  "record display aspect for PRESENT-PLACE and trace the mode to the Vulkan device layer; window
+   sizing is handled once above all presenters in winmode.lisp / src/lib/window.lisp"
   (declare (type u32 width height aspect-w aspect-h))
   (let ((p *present*))
     (setf (pr-aspect-w p) aspect-w (pr-aspect-h p) aspect-h)
@@ -613,7 +611,8 @@
             (setf (pr-pp-barriers-surgical p) (+ (pr-pp-barriers-surgical p) 1)))
           (setf (pr-pp-barriers-elided p) (+ (pr-pp-barriers-elided p) 1)))
       (setf (pr-pass-open p) 0 (pr-pass-cached p) 0 (pr-kept-valid p) 0
-            (pr-pass-serial p) (+ (pr-pass-serial p) 1))))
+            (pr-pass-serial p) (+ (pr-pass-serial p) 1))
+      (present-rt-tmemo-invalidate)))
   nil)
 
 (defun present-end-pass (p)
@@ -866,6 +865,24 @@
            (/= (logand (gfx-ref g blend i write-mask) #xF) 0))
       1 0))
 
+(declaim (type u1 *present-targets-cut-said*))
+(defvar *present-targets-cut-said* 0)
+
+(defun present-note-targets-cut (g)
+  "say once that the state G writes a colour target past the fourth: a rendering here has 4 at most, so it stays undrawn"
+  (declare (type gfx g))
+  (when (= *present-targets-cut-said* 0)
+    (loop for i of-type u32 from 4 below (min 8 (gfx-ref g color-target count)) do
+      (when (and (/= (gfx-ref g attachment i address) 0) (/= (gfx-ref g color-target i format) 0)
+                 (= (present-slot-writes-p g i) 1))
+        (setq *present-targets-cut-said* 1)
+        (host-write-string "present: a draw has ") (host-write-udec (gfx-ref g color-target count))
+        (host-write-string " colour targets, and this host draws the first 4: target ") (host-write-udec i)
+        (host-write-string " and those after it stay undrawn")
+        (host-newline)
+        (return))))
+  nil)
+
 (defun present-pass (p g)
   "the rendering to the colour and depth targets of the state G, open -> 1, or 0 when there is
    nothing to render to"
@@ -933,6 +950,7 @@
                          (or (= (present-slot-writes-p g k) 1) (< k i)))
                 (setq bad 1))))
           (when (/= bad 0) (setf (aref want i) 0)))))
+    (when (> (gfx-ref g color-target count) 4) (present-note-targets-cut g))
     (setq any (if (/= depth 0) 1 0))
     (dotimes (i 4) (unless (= (aref want i) 0) (setq any 1)))
     (when (= any 0)
@@ -987,7 +1005,8 @@
         (vka-reset *present-arena*)
         (setf (pr-pass-open p) 1 (pr-pass-count p) n (pr-pass-depth p) depth
               (pr-pass-width p) w (pr-pass-height p) h (pr-pass-layers p) layers
-              (pr-pass-serial p) (+ (pr-pass-serial p) 1))))
+              (pr-pass-serial p) (+ (pr-pass-serial p) 1))
+        (present-rt-tmemo-invalidate)))
     (setf (gfx-ref pg color-target count) n)
     (dotimes (i 4)
       (setf (aref (pr-pass-caddr p) i) (if (< i n) (gfx-ref g attachment i address) 0)
@@ -1022,7 +1041,8 @@
     (let ((gfx pg))
       (vk-emit-begin-rendering *present-arena* (pr-cb p) gfx 0))
     (vka-reset *present-arena*)
-    (setf (pr-pass-open p) 1 (pr-pass-cached p) 0 (pr-pass-serial p) (+ (pr-pass-serial p) 1)))
+    (setf (pr-pass-open p) 1 (pr-pass-cached p) 0 (pr-pass-serial p) (+ (pr-pass-serial p) 1))
+    (present-rt-tmemo-invalidate))
   nil)
 
 (defun present-try-defer-clear (p g)
@@ -1805,11 +1825,15 @@
            t)))))
 
 (defun present-refresh-crop (p rt-image crop w h tb)
-  "Read back render target RT-IMAGE (W x H, TB bytes/pixel) and upload it into cropped image CROP."
+  "Copy render target RT-IMAGE (W x H) into cropped image CROP on GPU via host-vkp-copy-image-slice, falling back to readback+upload."
   (declare (type present p) (type u32 rt-image crop w h tb))
+  (present-end-pass p)
+  (present-frame p)
+  (when (/= (host-vkp-copy-image-slice crop 0 rt-image w h) 0)
+    (host-vkp-image-use crop 1)
+    (return-from present-refresh-crop crop))
   (let* ((w64 w) (h64 h) (tb64 tb) (bytes (* w64 h64 tb64)))
     (declare (type u64 w64 h64 tb64 bytes))
-    (present-end-pass p)
     (when (= (host-vkp-read-image rt-image w h 0 tb) 0)
       (present-flush p)
       (maybe-prof-wait 0 (host-vkp-wait))
@@ -1865,8 +1889,9 @@
                    (present-rtcache-evicted ,j)
                    (rtcache-clear-slot ,rc ,j))))))))))
 
-(defmacro present-note-target-writes (p gfx valid-va-fn bpp-fn span-fn)
-  "Bump write generation and record layout/span of active attachment images of GFX in *RTCACHE*."
+(defmacro present-note-target-writes (p gfx valid-va-fn bpp-fn span-fn depth-written)
+  "Record layout/span of active attachment images of GFX in *RTCACHE* and bump the write generation of the colour ones, and
+   of the depth one where DEPTH-WRITTEN is true (GFX-DEPTH-STATE-INFO's for a draw, the aspects' for a clear)."
   (let ((pv (gensym "P")) (gv (gensym "GFX")) (rc (gensym "RC")) (n (gensym "N"))
         (pw (gensym "PW")) (ph (gensym "PH")) (deferred (gensym "DEF"))
         (colors (gensym "COLS")) (pass-d (gensym "PASSD"))
@@ -1920,7 +1945,10 @@
                             (when (/= (aref (rtc-image ,rc) ,pick) 0)
                               (present-rtcache-evicted ,pick))
                             (rtcache-record ,pick ,img 1 ,addr ,pw ,ph ,vkf ,fmt ,layout ,pitch ,tile ,span ,depth-p))))
-                    (rtcache-mark-dirty ,img)))))
+                    ;; a depth target that the draw only tests stays clean: a texture read of it then
+                    ;; writes it back one time, not at each draw
+                    (when (or (= ,depth-p 0) ,depth-written)
+                      (rtcache-mark-dirty ,img))))))
          (dotimes (,i ,n)
            (,rec (aref ,colors ,i) (gfx-ref ,gv attachment ,i address) (gfx-ref ,gv color-target ,i format)
                  (gfx-ref ,gv attachment ,i layout) (gfx-ref ,gv attachment ,i pitch)

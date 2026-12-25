@@ -10,7 +10,7 @@ add_test(NAME hostisa_body_c
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower -DNAME=hostisa_body_c "-DINPUT=${hostisa_body}"
         "-DMATCH=no GPU" "-DNOMATCH=dead;kit_host_vk;kit_host_mtl;kit_host_body" -P ${xspe_tests}/cmatch.cmake)
 foreach(t nohost twice count norule result)
-    ctil_golden(hostisa_body_${t} --eval ${CMAKE_CURRENT_LIST_DIR}/bodyerr/${t}.out
+    ctil_golden(hostisa_body_${t} --eval ${CMAKE_CURRENT_LIST_DIR}/bodyerr/${t}.out EXPECT_NONZERO
         ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/hostisa/body.lisp ${CMAKE_CURRENT_LIST_DIR}/bodyerr/${t}.lisp)
 endforeach()
 # DEFINE-HOST-VAR shared C/Lisp state, struct layout header (--emit-host-h), TLS, volatile and DEFHOST-IF
@@ -42,7 +42,7 @@ add_test(NAME hostisa_oscall_c
         "-DNOMATCH=kit_host_os_test_memcmp"
         -P ${xspe_tests}/cmatch.cmake)
 ctil_golden(hostisa_oscall_conflict "--emit ${CMAKE_CURRENT_BINARY_DIR}/lower/oscall_conflict.c"
-    ${CMAKE_CURRENT_LIST_DIR}/bodyerr/oscall_conflict.out
+    ${CMAKE_CURRENT_LIST_DIR}/bodyerr/oscall_conflict.out EXPECT_NONZERO
     ${XSPE_CORE} ${CMAKE_CURRENT_LIST_DIR}/bodyerr/oscall_conflict.lisp)
 # The kit's frame wait (tools/ctil/resolute/unix/framewait.h, docs/hostisa.md "Wait hosts") in each wait host this
 # host builds (XSPE_WAIT_HOST's rows, each available or not as configure found it), with a table of its own
@@ -130,9 +130,16 @@ elseif(WIN32)
     add_test(NAME hostisa_nt_raw COMMAND hostisa_nt_raw)
     set_tests_properties(hostisa_nt_raw PROPERTIES TIMEOUT 30)
 
-    add_executable(hostisa_win32_unicode ${CMAKE_CURRENT_LIST_DIR}/win32_unicode.c)
-    target_compile_options(hostisa_win32_unicode PRIVATE -std=c99 -O2 -Wall -Wextra -Werror)
-    target_include_directories(hostisa_win32_unicode PRIVATE ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/win32)
+    add_executable(hostisa_win32_unicode ${CMAKE_CURRENT_LIST_DIR}/win32_unicode.c
+        ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/win32/win32.c)
+    target_compile_definitions(hostisa_win32_unicode PRIVATE CTIL_NO_MAIN CTIL_PREFIX=wuni CTIL_AUDIO_NONE CTIL_WINDOW_NO_VULKAN)
+    set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/win32_unicode.c PROPERTIES COMPILE_OPTIONS "-std=c99;-O2;-Wall;-Wextra;-Werror")
+    set_source_files_properties(${PROJECT_SOURCE_DIR}/tools/ctil/resolute/win32/win32.c PROPERTIES COMPILE_OPTIONS "-std=gnu99;-O2")
+    target_include_directories(hostisa_win32_unicode PRIVATE
+        ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/common
+        ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/unix
+        ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/win32)
+    target_link_libraries(hostisa_win32_unicode PRIVATE user32 gdi32 winmm)
     add_test(NAME hostisa_win32_unicode COMMAND hostisa_win32_unicode)
     set_tests_properties(hostisa_win32_unicode PROPERTIES TIMEOUT 30)
 

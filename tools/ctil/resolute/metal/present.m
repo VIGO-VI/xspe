@@ -6,7 +6,7 @@
  * MTL4CommandQueue, per-slot MTL4CommandAllocator + MTL4CommandBuffer,
  * MTLSharedEvent + dispatch_semaphore_t triple buffering, MTLResidencySet,
  * MTLStorageModeShared upload rings, MTLStorageModePrivate render targets,
- * MTLStorageModeMemoryless transient depth/MSAA, SDL3 CAMetalLayer windowing
+ * MTLStorageModeMemoryless transient depth/MSAA, Cocoa or SDL3 CAMetalLayer windowing
  * [SDL3MTL], and MTLCaptureManager .gputrace capture [MTLSDK] [MTLTBDR]
  * [MTLVAL] [MTLPROF] [APPLEM5].
  */
@@ -18,9 +18,8 @@
 #import "metal_priv.h"
 #include "../common/setting.h" /* --mtl-capture: the platform's store */
 
-/* the window: the window state's (tools/ctil/resolute/window), its sdl3 back end's layer (XSPE_WINDOW_HOST=sdl;
-   cmake/switch.cmake refuses Metal with another) */
-#if defined(CTIL_WINDOW_SDL)
+/* The selected window host owns the CAMetalLayer. */
+#if defined(CTIL_WINDOW_COCOA) || defined(CTIL_WINDOW_SDL)
 #define PRESENT_WINDOW 1
 #include "../window/window.h"
 
@@ -80,7 +79,6 @@ static struct {
 	uint32_t width;
 	uint32_t height;
 	int fullscreen;
-	int follow;
 	int window;
 	id<MTLDevice> dev;
 	id<MTL4Compiler> comp;   /* the Metal 4 compiler, made with the first compute pipeline */
@@ -254,7 +252,6 @@ int32_t CTIL_N(host_mtlp_open)(uint32_t width, uint32_t height, uint32_t mode)
 	P.width = width;
 	P.height = height;
 	P.fullscreen = (mode & 4u) != 0;
-	P.follow = (mode & 8u) == 0;
 
 	P.dev = CTIL_N(mtl_select_device)();
 	if (!P.dev)
@@ -274,13 +271,14 @@ int32_t CTIL_N(host_mtlp_open)(uint32_t width, uint32_t height, uint32_t mode)
 			}
 		} else {
 			P.window = 1;
-			P.metal_layer = (CAMetalLayer *)layer;
+			P.metal_layer = [(CAMetalLayer *)layer retain];
 			if (P.metal_layer) {
 				uint32_t pw = width;
 				uint32_t ph = height;
 				P.metal_layer.device = P.dev;
 				P.metal_layer.pixelFormat = MTLPixelFormatBGRA8Unorm;
-				P.metal_layer.framebufferOnly = YES;
+				/* The final copy uses a blit destination, which requires texture access. */
+				P.metal_layer.framebufferOnly = NO;
 				win_pixel_size(&pw, &ph);
 				P.metal_layer.drawableSize = CGSizeMake((CGFloat)pw, (CGFloat)ph);
 				P.layer_w = pw;
@@ -421,6 +419,7 @@ void CTIL_N(host_mtlp_close)(void)
 			if (@available(macOS 26.0, iOS 26.0, *))
 				[P.queue removeResidencySet:P.metal_layer.residencySet];
 		}
+		[P.metal_layer release];
 		P.metal_layer = nil;
 	}
 	for (i = 0; i < MTLP_IN_FLIGHT; i++) {
@@ -522,12 +521,8 @@ void CTIL_N(host_mtlp_title_fact)(uint32_t which)
 
 void CTIL_N(host_mtlp_video_mode)(uint32_t width, uint32_t height)
 {
-	if (width == 0 || height == 0)
-		return;
-#ifdef PRESENT_WINDOW
-	if (P.window && !P.fullscreen && P.follow)
-		CTIL_N(host_win_want)(0, CTIL_WIN_WANT_FIT, (width & 0xFFFF) | (height & 0xFFFF) << 16);
-#endif
+	(void)width;
+	(void)height;
 }
 
 uint32_t CTIL_N(host_mtlp_surface_size)(void)
@@ -849,7 +844,7 @@ int32_t CTIL_N(host_mtlp_frame_end)(uint32_t image)
 	id<CAMetalDrawable> drawable = nil;
 
 	NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
-	if (P.window && P.metal_layer) {
+	if (src && src->tex && P.window && P.metal_layer) {
 #ifdef PRESENT_WINDOW
 		uint32_t pw = P.layer_w;
 		uint32_t ph = P.layer_h;
@@ -860,8 +855,12 @@ int32_t CTIL_N(host_mtlp_frame_end)(uint32_t image)
 			P.layer_h = ph;
 		}
 #endif
+#ifdef CTIL_WINDOW_COCOA
+		drawable = (id<CAMetalDrawable>)CTIL_N(win_cocoa_drawable)(0);
+#else
 		drawable = [P.metal_layer nextDrawable];
-		if (drawable && src && src->tex) {
+#endif
+		if (drawable) {
 			id<MTLTexture> dst = drawable.texture;
 			NSUInteger cw = src->w < dst.width ? src->w : dst.width;
 			NSUInteger ch = src->h < dst.height ? src->h : dst.height;

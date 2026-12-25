@@ -16,6 +16,9 @@
  * scale to the window (a draw). On Windows SDL's own window procedure runs DefWindowProc's modal move and size
  * loop, during which the pump does not return (the win_raw back end's pump thread avoids that).
  */
+#ifdef __APPLE__
+#include <pthread.h>
+#endif
 #include <stdint.h>
 #include <stdio.h>
 #ifndef _WIN32
@@ -230,6 +233,11 @@ int CTIL_N(win_open)(uint32_t w, uint32_t width, uint32_t height, uint32_t flags
 		SDL_SetRenderVSync(renderer[i], 1);
 	}
 	CTIL_N(win_reset)(i);
+	{
+		SDL_Rect r;
+		if (SDL_GetDisplayUsableBounds(SDL_GetDisplayForWindow(window[i]), &r) && r.w > 0 && r.h > 0)
+			CTIL_N(win).display = (uint32_t)(r.w & 0xFFFF) | (uint32_t)(r.h & 0xFFFF) << 16;
+	}
 	ns = SDL_GetTicksNS();
 	CTIL_N(win_note)(i, CTIL_WIN_EV_SCALE, scale_now(i), ns);
 	CTIL_N(win_note)(i, CTIL_WIN_EV_RESIZE, pixels_now(i), ns);
@@ -322,6 +330,10 @@ static void apply_wants(uint32_t i)
 
 uint32_t CTIL_N(win_pump)(void)
 {
+#ifdef __APPLE__
+	if (!pthread_main_np()) /* AppKit takes events on the main thread alone */
+		return 0;
+#endif
 	struct ctil_window_state *s = &CTIL_N(win);
 	uint32_t head = s->head, i;
 	CTIL_N(win_note_injected)();
@@ -344,6 +356,13 @@ uint32_t CTIL_N(win_pump)(void)
 		}
 	return s->head - head;
 }
+
+#ifdef __APPLE__
+void CTIL_N(host_main_pump)(void)
+{
+	CTIL_N(win_pump)();
+}
+#endif
 
 uint32_t *CTIL_N(win_pic_begin)(uint32_t w, uint32_t width, uint32_t height)
 {

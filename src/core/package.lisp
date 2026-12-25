@@ -4,13 +4,15 @@
 (defpackage :core
   (:use :cl)
   (:export
+    ;; flags and predicates of two operands (flagform.lisp)
+    #:flag-formulas #:predicate-spellings #:normalize-bool-expr #:flag-fusion-candidates
     ;; the abstract audio state (audio/audio.lisp), shared by the machines' sound and the audio hosts
     #:defaudenum #:aud-code #:*aud-enums* #:aud-enum-code #:aud-sat16 #:aud-q15 #:aud-f32-s16 #:aud-s16-s8 #:aud-s16-u8 #:aud-clock-sample
-    #:defadpcm #:adpcm-decode #:aud-adpcm-pos #:aud-adpcm-neg #:aud-adpcm-predict #:*aud-gauss-spu* #:aud-gauss4 #:*aud-sinc* #:*aud-pan*
+    #:defadpcm #:adpcm-decode #:adpcm-last #:with-adpcm #:adpcm-next #:*aud-gauss-spu* #:aud-gauss4 #:*aud-sinc* #:*aud-pan*
     #:aud-env-linear #:aud-env-exp #:aud-pan-gain #:aud-one-pole
     #:aud-biquad #:make-aud-biquad #:aud-biquad-step #:aud-bq-b0 #:aud-bq-b1 #:aud-bq-b2 #:aud-bq-a1 #:aud-bq-a2
     #:aud-delay #:make-aud-delay #:aud-dl-len #:aud-delay-step #:aud-echo-step
-    #:aud-rv-refl #:aud-rv-apf-in #:aud-rv-apf-out #:aud-i3dl2 #:make-aud-i3dl2 #:aud-i3dl2-refused #:defaudbank
+    #:aud-i3dl2 #:make-aud-i3dl2 #:aud-i3dl2-refused #:defaudbank
     #:aud-evq #:make-aud-evq #:aud-evq-n #:aud-evq-refused #:aud-ev-post #:aud-ev-due
     #:aud-rs #:make-aud-rs #:aud-rs-set #:aud-rs-in #:aud-rs-out #:aud-rs-interp #:aud-rs-hold-ticks #:aud-rs-feed
     #:aud-rs-tap
@@ -163,7 +165,7 @@
     #:isa-endian #:isa-fields-of #:isa-listing #:isa-info #:isa-info-p #:isa-insn-list #:isa-insns #:isa-name
     #:isa-state #:isa-width #:isa-word #:isa-word-bits #:isa-word-put #:isa-word-set #:isa-word-units #:isa-field-parts #:lane #:lowest-run #:make-insn-info #:make-isa-info #:mem-read
     #:mem-write #:define-code-watch #:*code-watches* #:ones #:parse-encoding #:popcnt #:register-insn #:rotl
-    #:rotr #:saturate #:set-lane #:sext #:vlanes #:vmap #:vsplat #:wrap
+    #:rotr #:saturate #:set-lane #:sext #:vlanes #:vmap #:vsplat #:wrap #:width-mask64 #:exp-neg-q16
     #:*host-tsc-value* #:host-tsc #:host-tsc-scale #:host-tsc-offset
     ;; texel formats, layouts and their derived matches (texfmt.lisp)
     #:deftexfmt #:texfmt-code #:texfmt #:texfmt-p #:make-texfmt #:tf-name #:tf-code #:tf-words #:tf-codec
@@ -190,7 +192,7 @@
     #:shade-slots #:shade-samplers #:+shade-sample-project+ #:+shade-sample-shadow+ #:+shade-sample-array+ #:+shade-sample-texels+
     #:shade #:make-shade #:shade-reset #:shade-sample #:shade-tex-sample #:shade-tex-sample4 #:shade-tex-fetch #:shade-tex-gather
     #:shade-tex-query #:shade-tex-grad #:shade-tex-lod #:shade-surf-load #:shade-derivative #:shade-temps #:shade-consts
-    #:*shade-lane* #:*shade-warp-lanes* #:*shade-warp-vals* #:shade-quad-swap #:shade-quad-bcast
+    #:*shade-lane* #:*shade-warp-lanes* #:*shade-warp-vals* #:shade-quad-swap #:shade-quad-bcast #:shade-warp-shfl
     #:shade-stack #:shade-pack-unorm8 #:shade-pack-snorm8 #:shade-pack-unorm16 #:shade-pack-half
     #:shade-unpack-unorm8 #:shade-unpack-snorm8 #:shade-unpack-unorm16 #:shade-unpack-half
     #:shade-srgb-encode #:shade-srgb-decode

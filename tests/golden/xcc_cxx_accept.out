@@ -1,0 +1,84 @@
+== calls
+ok
+[exit 0]
+== declarations
+ok
+[exit 0]
+== classes
+ok
+[exit 0]
+== accept_1
+ok
+[exit 0]
+== accept_2
+ok
+[exit 0]
+== accept_3
+ok
+[exit 0]
+== accept_4
+ok
+[exit 0]
+== accept_7
+ok
+[exit 0]
+== accept_9
+ok
+[exit 0]
+== accept_11
+ok
+[exit 0]
+== accept_12
+ok
+[exit 0]
+== accept_13
+ok
+[exit 0]
+== accept_14
+ok
+[exit 0]
+== accept_15
+ok
+[exit 0]
+== template_adl
+ok
+[exit 0]
+== template_array
+ok
+[exit 0]
+== template_explicit
+ok
+[exit 0]
+== template_fwd
+ok
+[exit 0]
+== template_ifc
+ok
+[exit 0]
+== template_inmember
+ok
+[exit 0]
+== template_max
+ok
+[exit 0]
+== template_member
+ok
+[exit 0]
+== template_nested
+ok
+[exit 0]
+== template_prefer
+ok
+[exit 0]
+== template_ptr
+ok
+[exit 0]
+== template_qual
+ok
+[exit 0]
+== template_recursive
+ok
+[exit 0]
+== template_refs
+ok
+[exit 0]

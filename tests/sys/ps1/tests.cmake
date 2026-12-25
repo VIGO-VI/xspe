@@ -26,7 +26,7 @@ if(XSPE_MACHINE STREQUAL "ps1")
 
     # the SPU's voices through its ports: every sample of the two captured voices, hashed
     xspe_eval_test(ps1_spuvoice ${ps1_lisp} ${ps1_t}/spuvoice.lisp)
-    # the reverb as dev/audio/spu's network on the audio state's stages, against the formula as spu.lisp spelled it before
+    # the declared reverb (SPU1-REVERB-NET over RV-WORK), against the formula as spu.lisp spelled it before
     xspe_eval_test(ps1_reverb ${ps1_lisp} ${ps1_t}/reverb.lisp)
     # the CPU's instruction fetches through the memory map: the scratchpad, a port, nothing
     xspe_eval_test(ps1_fetch ${ps1_lisp} ${ps1_t}/fetch.lisp)
@@ -48,11 +48,13 @@ if(XSPE_MACHINE STREQUAL "ps1")
     find_program(XSPE_PYTHON3 python3)
     add_test(NAME ps1_hookdecl
         COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} -DCTIL_OPTS=@${xspe_ctil_optdir}/ps1_hookdecl.rsp -DPYTHON=${XSPE_PYTHON3}
-            -DIPCLIST=${PROJECT_SOURCE_DIR}/tools/ipclist/ipclist.py -DDIR=${PROJECT_SOURCE_DIR}/src/sys/ps1/bios
+            -DIPCLIST=${PROJECT_SOURCE_DIR}/tools/ipclist/ipclist.py -DDIR=${PROJECT_SOURCE_DIR}/src/os/ps1
             "-DINPUT=${ps1_lisp};${XSPE_BIOS};${PROJECT_SOURCE_DIR}/tests/os/orbis/hookdecl.lisp;${ps1_t}/hookdecl.lisp"
             -DOUT=${CMAKE_CURRENT_BINARY_DIR} -P ${PROJECT_SOURCE_DIR}/tests/os/orbis/hookdecl.cmake)
     set_tests_properties(ps1_hookdecl PROPERTIES PASS_REGULAR_EXPRESSION "PASS")
 
+    # the MDEC: declarative DEFCOMMANDS/DEFUN-IN-PLACE expansion, quant/scale loads, macroblock decode & status
+    xspe_eval_test(ps1_mdec ${ps1_lisp} ${ps1_t}/mdec.lisp)
     # the MDEC against xps1emu's mdec.c (random colour macroblocks; mdecdiff.c)
     if(EXISTS ${XSPE_XPS1EMU_DIR}/mdec.c)
         set(cases ${CMAKE_CURRENT_BINARY_DIR}/ps1/mdeccases.lisp)
@@ -70,6 +72,14 @@ if(XSPE_MACHINE STREQUAL "ps1")
     xspe_eval_test(ps1_dmawait ${ps1_lisp} ${ps1_t}/dmawait.lisp)
     # PS1 disc reader over a multi-track MAME CHD v5 (cdzl + cdfl, ISO 9660 and CD-DA byte swap)
     xspe_eval_test(ps1_chd ${ps1_lisp} ${ps1_t}/chd.lisp)
+    # PS1 2D VRAM ownership transitions through core:gpuown and show.lisp
+    set(ps1_vramown_lisp ${ps1_lisp}
+        ${PROJECT_SOURCE_DIR}/src/core/gfx/gpuown.lisp
+        ${ps1_t}/vramown_mock.lisp
+        ${PROJECT_SOURCE_DIR}/src/sys/ps1/show.lisp
+        ${ps1_t}/vramown.lisp)
+    xspe_eval_test(ps1_vramown ${ps1_vramown_lisp})
+    xspe_lower_run(lower_ps1_vramown ps1_vramown ${ps1_vramown_lisp})
 
     include(${PROJECT_SOURCE_DIR}/tests/input.cmake)
     xspe_test_input(XSPE_TEST_PS1_CUE FILEPATH "a PS1 disc's CUE sheet for the game runs gamerun_ps1_disc, gamerun_ps1_game, gamerun_ps1_game_raster and gamerun_ps1_audio_* (their hashes: Vib-Ribbon (Europe)'s frames and sound)" gamerun_ps1_disc gamerun_ps1_game gamerun_ps1_game_raster gamerun_ps1_audio_48k gamerun_ps1_audio_44k gamerun_ps1_audio_sinc)

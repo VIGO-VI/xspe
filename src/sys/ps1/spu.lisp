@@ -38,7 +38,10 @@
 ;;;; Disable"), which with a work area not cleared gives noise this keeps
 ;;;; out (approximate).
 ;;;;
-;;;; Not modelled yet: sweep phase inversion; vIIR's -8000h quirk.
+;;;; Not modelled yet: sweep phase inversion; vIIR's -8000h quirk. The reverb
+;;;; saturates where it writes the work area and at its output, as [PSXSPX]
+;;;; says; [BEETLEPSX] saturates to 16 bits between its steps too (the
+;;;; reflections' inputs, the all-pass filters' sums), which is not done here.
 ;;;;
 ;;;; The SPU runs a sample every 768 CPU cycles (44.1 kHz, the audio
 ;;;; state's clock), in batches at its event; the stereo mix goes to the
@@ -47,8 +50,8 @@
 ;;;; steps of 44100 passes, as before the audio state), unless audio is off
 ;;;; (*AUDIO-ON* 0). The mix's s16 go to the ring as they are (before, the
 ;;;; platform's f32 x 32767 truncated each one, a value in two lost).
-;;;; The reverb is dev/audio/spu's network (SPU-REVERB-NET) on this chip's
-;;;; registers and work area.
+;;;; The reverb is a declared voice (SPU1-REVERB-NET) over a declared delay
+;;;; line, its work area (RV-WORK).
 
 (in-package :sys.ps1)
 
@@ -198,45 +201,46 @@
       (spu-irq-check a)))
   nil)
 
-(defun rv-addr (off)
-  "the work area's byte address OFF bytes from the current one, wrapped within ESA..7FFFEh"
-  (declare (type s32 off))
-  (let* ((base (logand (* 8 (devreg spu esa)) #x7FFFE)) (size (- #x80000 base)))
-    (if (= size 0)
-        base
-        (+ base (mod (+ (- *rv-cur* base) off) size)))))
+;; the reverb's work area in the SPU RAM, ESA up to 7FFFEh: its offsets are bytes from the current address, and it is
+;; written only with ATTR.7. ESA and the offsets count 8 bytes, so all are even and the area has 2 bytes at least.
+;; "BufferAddress = MAX(ESA, (BufferAddress+2) AND 7FFFEh)"
+(defmacro rv-base () '(logand (* 8 (devreg spu esa)) #x7FFFE))
+(defdelay rv-work :type s16 :at *rv-cur* :step (max (rv-base) (logand (+ *rv-cur* 2) #x7FFFE))
+  :in (*spu-ram* (rv-base)) :length (- #x80000 (rv-base)) :when (logbitp 7 (devreg spu attr)))
 
-(defun rv-read (off)
-  (declare (type s32 off))
-  (let ((a (rv-addr off)))
-    (sext 16 (logior (aref *spu-ram* a) (ash (aref *spu-ram* (+ a 1)) 8)))))
-
-(defun rv-write (off v)
-  (declare (type s32 off v))
-  (when (logbitp 7 (devreg spu attr))
-    (let ((a (rv-addr off)) (x (clamp16 v)))
-      (setf (aref *spu-ram* a) (logand x #xFF) (aref *spu-ram* (+ a 1)) (logand (ash x -8) #xFF))))
-  nil)
-
-;; the reverb's registers by [PSXSPX]'s names, for dev/audio/spu's network: the volumes signed, the offsets x 8 in bytes
-(defmacro rv-param (name)
+;; the reverb's registers by [PSXSPX]'s names: the volumes signed, the offsets x 8 in bytes
+(defmacro rv (name)
   (let* ((names '(dapf1 dapf2 viir vcomb1 vcomb2 vcomb3 vcomb4 vwall vapf1 vapf2 mlsame mrsame mlcomb1 mrcomb1
                   mlcomb2 mrcomb2 dlsame drsame mldiff mrdiff mlcomb3 mrcomb3 mlcomb4 mrcomb4 dldiff drdiff mlapf1
                   mrapf1 mlapf2 mrapf2 vlin vrin))
          (k (position name names)))
     (cond ((eq name 'vlout) '(sext 16 (devreg spu evoll)))
           ((eq name 'vrout) '(sext 16 (devreg spu evolr)))
-          ((null k) (error "rv-param: ~S is no reverb register" name))
+          ((null k) (error "rv: ~S is no reverb register" name))
           ((char= (char (symbol-name name) 0) #\V) `(sext 16 (devreg spu reverb ,k)))
           (t `(* 8 (devreg spu reverb ,k))))))
 
-(defun spu-reverb (lin rin)
-  "a 22050 Hz step of the reverb with input LIN RIN: *RV-OUTL* *RV-OUTR*"
-  (declare (type s32 lin rin))
-  (spu-reverb-net (lin rin) rv-param rv-read rv-write *rv-outl* *rv-outr*)
-  ;; "BufferAddress = MAX(ESA, (BufferAddress+2) AND 7FFFEh)"
-  (setq *rv-cur* (max (logand (* 8 (devreg spu esa)) #x7FFFE) (logand (+ *rv-cur* 2) #x7FFFE)))
-  nil)
+;; [PSXSPX]'s "SPU Reverb Formula", a step at 22050 Hz with the input LIN RIN: the same side's and the other side's
+;; reflections, the four combs and the two all-passes of each side
+(defvoice spu1-reverb-net ()
+  (:gain aud-q15)
+  (:let (inl s32 (g lin (rv vlin))) (inr s32 (g rin (rv vrin))))
+  (:reflect (rv-work (rv mlsame)) :from (rv-work (rv dlsame)) :in inl :wall (rv vwall) :iir (rv viir) :back 2)
+  (:reflect (rv-work (rv mrsame)) :from (rv-work (rv drsame)) :in inr :wall (rv vwall) :iir (rv viir) :back 2)
+  (:reflect (rv-work (rv mldiff)) :from (rv-work (rv drdiff)) :in inl :wall (rv vwall) :iir (rv viir) :back 2)
+  (:reflect (rv-work (rv mrdiff)) :from (rv-work (rv dldiff)) :in inr :wall (rv vwall) :iir (rv viir) :back 2)
+  (:taps combl ((rv vcomb1) (rv-work (rv mlcomb1))) ((rv vcomb2) (rv-work (rv mlcomb2)))
+               ((rv vcomb3) (rv-work (rv mlcomb3))) ((rv vcomb4) (rv-work (rv mlcomb4))))
+  (:taps combr ((rv vcomb1) (rv-work (rv mrcomb1))) ((rv vcomb2) (rv-work (rv mrcomb2)))
+               ((rv vcomb3) (rv-work (rv mrcomb3))) ((rv vcomb4) (rv-work (rv mrcomb4))))
+  (:allpass combl (rv vapf1) :at (rv-work (rv mlapf1)) :delay (rv dapf1))
+  (:allpass combr (rv vapf1) :at (rv-work (rv mrapf1)) :delay (rv dapf1))
+  (:allpass combl (rv vapf2) :at (rv-work (rv mlapf2)) :delay (rv dapf2))
+  (:allpass combr (rv vapf2) :at (rv-work (rv mrapf2)) :delay (rv dapf2))
+  (:set *rv-outl* (g (clamp16 combl) (rv vlout)))
+  (:set *rv-outr* (g (clamp16 combr) (rv vrout)))
+  (:do (rv-work-step)))
+(defvoices spu-reverb (spu1-reverb-net) :args ((lin s32) (rin s32)))
 
 ;; the output: the mix at 44.1 kHz, the state's clock, to the ring's rate by the rule the host asks for (HOLD, as
 ;; before the audio state, unless --audio-resample says another)
@@ -438,22 +442,18 @@
     (dotimes (g 18)
       (let ((grp (+ ea 24 (* g 128))))
         (dotimes (u (if bits8 4 8))
-          (let* ((hdr (mem-read 8 (+ grp 4 u))) (sh (logand hdr 15)) (shift (if (> sh 12) 9 sh))
-                 (filter (logand (ash hdr -4) 3))
-                 (ch (if stereo (logand u 1) 0))
+          (let* ((hdr (mem-read 8 (+ grp 4 u))) (ch (if stereo (logand u 1) 0))
                  (p1 (aref *xa-prev* (* 2 ch))) (p2 (aref *xa-prev* (+ 1 (* 2 ch)))))
             (declare (type s32 p1 p2))
-            (dotimes (i 28)
-              (let* ((d (if bits8
-                            (sext 8 (mem-read 8 (+ grp 16 u (* 4 i))))
-                            (sext 4 (logand (ash (mem-read 8 (+ grp 16 (ash u -1) (* 4 i))) (if (logbitp 0 u) -4 0)) 15))))
-                     (s (ash (* d (if bits8 256 4096)) (- shift)))
-                     (x (aud-adpcm-predict s p1 p2 filter)))
-                (declare (type s32 d s x))
-                (setq p2 p1 p1 x)
-                (if (and stereo (= ch 1))
-                    (progn (setf (aref *xa-r* nr) x) (setq nr (+ nr 1)))
-                    (progn (setf (aref *xa-l* nl) x) (setq nl (+ nl 1))))))
+            (with-adpcm (xa hdr (logand (ash hdr -4) 3)) (p1 p2)
+              (dotimes (i 28)
+                (let ((x (if bits8
+                             (adpcm-next (mem-read 8 (+ grp 16 u (* 4 i))) 8)
+                             (adpcm-next (ash (mem-read 8 (+ grp 16 (ash u -1) (* 4 i))) (if (logbitp 0 u) -4 0))))))
+                  (declare (type s32 x))
+                  (if (and stereo (= ch 1))
+                      (progn (setf (aref *xa-r* nr) x) (setq nr (+ nr 1)))
+                      (progn (setf (aref *xa-l* nl) x) (setq nl (+ nl 1)))))))
             (setf (aref *xa-prev* (* 2 ch)) p1 (aref *xa-prev* (+ 1 (* 2 ch))) p2)))))
     (dotimes (i nl)
       (let ((l (aref *xa-l* i)) (r (if stereo (aref *xa-r* (min i (max 1 nr))) (aref *xa-l* i))))

@@ -64,7 +64,7 @@ if((xspe_hc_isa STREQUAL "a64" AND xspe_hc_build_proc MATCHES "^(arm64|ARM64|aar
    OR (xspe_hc_isa STREQUAL "i386" AND xspe_hc_build_proc MATCHES "^(i[3-6]86|x86|x86_64|amd64|AMD64)$"))
     set(xspe_hc_can_run ON)
 endif()
-if(XSPE_PLATFORM STREQUAL "android" OR CMAKE_SYSTEM_NAME STREQUAL "iOS")
+if(XSPE_PLATFORM STREQUAL "android" OR (CMAKE_SYSTEM_NAME STREQUAL "iOS" AND xspe_hc_isa STREQUAL "a64"))
     set(xspe_hc_can_run OFF)
 endif()
 
@@ -125,6 +125,11 @@ elseif(xspe_hc_isa STREQUAL "x86" AND XSPE_PLATFORM STREQUAL "android" AND XSPE_
     set(xspe_hc_source "baseline (Android x86 ABI: pass XSPE_X86_FEATURES for the device's)")
     set(xspe_hc_features sse sse2 sse3 ssse3 sse4-1 sse4-2 popcnt)
 elseif(xspe_hc_isa STREQUAL "x86")
+    if(XSPE_X86_FEATURES STREQUAL "native")
+        message(FATAL_ERROR "hostcpu: XSPE_X86_FEATURES=native cannot probe an x86 target on this host "
+            "(CMAKE_SYSTEM_PROCESSOR='${xspe_hc_build_proc}', target='${xspe_hc_proc}'); "
+            "pass -DXSPE_CPU_MODEL=x86-64-v1..v4 or -DXSPE_X86_FEATURES=<features>")
+    endif()
     set(xspe_hc_source "${XSPE_X86_FEATURES}")
     set(xspe_hc_features ${XSPE_X86_FEATURES})
 elseif(xspe_hc_isa STREQUAL "a64")
@@ -155,9 +160,9 @@ if(NOT xspe_hc_probe_out STREQUAL "")
         elseif(l MATCHES "^model ([0-9]+)$")
             set(xspe_hc_model ${CMAKE_MATCH_1})
         elseif(l MATCHES "^hwcap 0x([0-9a-fA-F]+)$")
-            set(xspe_hc_hwcap "0x${CMAKE_MATCH_1}")
+            set(xspe_hc_hwcap "#x${CMAKE_MATCH_1}") # as Lisp reads it
         elseif(l MATCHES "^hwcap2 0x([0-9a-fA-F]+)$")
-            set(xspe_hc_hwcap2 "0x${CMAKE_MATCH_1}")
+            set(xspe_hc_hwcap2 "#x${CMAKE_MATCH_1}")
         elseif(l MATCHES "^sve-vl ([0-9]+)$")
             set(xspe_hc_sve_vl ${CMAKE_MATCH_1})
         elseif(l MATCHES "^tagged-addr (.*)$")

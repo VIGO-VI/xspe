@@ -1305,7 +1305,7 @@
               ;; divisor's zerop, is gone rather than a select the host may have no tile for)
               (unless stat-leaf
                 (dolist (r (rewrites-of expr))
-                  (multiple-value-bind (c plan) (cover (simp (explicit-conditions (simp r))) kind leaves memo)
+                  (multiple-value-bind (c plan) (cover-rewritten expr r kind leaves memo)
                     (when (and c (cover-better-p c plan best best-plan kind nil t))
                       (setq best c best-plan plan rewritten t)))))
               (unless (eql best 0)
@@ -2323,7 +2323,7 @@
                           (fp-lane-mode-nan-alternatives expr w)
                           (fp-lane-mode-fma-alternatives expr w)
                           (fp-lane-fma-rule-alternatives expr w)
-                          (lane-saturating-cvt-alternatives expr w) host
+                          (lane-saturating-cvt-alternatives expr w) (ieee-cvt-alternatives expr) host
                           (field-sum-alternatives expr) (field-move-alternatives expr)
                           (choice-common-alternatives expr) (choice-alternatives expr))))
         ;; a reader of single precision off the quotient to nearest even

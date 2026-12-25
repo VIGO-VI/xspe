@@ -453,9 +453,9 @@
                      (logior (ash (dev.gpu.nvgpu::mxt :tic-pitch h dev.gpu.nvgpu::address-bits47to32) 32)
                              (ash (dev.gpu.nvgpu::mxt :tic-pitch h dev.gpu.nvgpu::address-bits31to5) 5)))))
       (declare (type (unsigned-byte 32) w ttype ht dp lvls base-lvl pitch) (type (unsigned-byte 64) addr))
-      (when (or (= (mxgfx-valid-va-p addr) 0) (= w 0) (= ht 0) (= dp 0) (= layers 0)
-                (and (= bl 0) (= pitch 0)))
+      (when (or (= (mxgfx-valid-va-p addr) 0) (= layers 0) (> layers #xFFFF) (and (= bl 0) (= pitch 0)))
         (return-from mxgfx-tic-populate (dev.gpu.nvgpu::mx-tex-refuse gfx u 1)))
+      (when (= bl 1) (dev.gpu.nvgpu:mx-view-unread h lvls))
       (setf (gfx-ref gfx texture u enable) 1
             (gfx-ref gfx texture u kind) kind
             (gfx-ref gfx texture u format) fmt
@@ -542,6 +542,8 @@
                      (gfx-ref gfx texture u samples) ms)
                (when (and (= nz 1) (= buf 1) (= ttype (dev.gpu.nvgpu::mxtv :tic-bl dev.gpu.nvgpu::texture-type dev.gpu.nvgpu::one-d-buffer)))
                  (setf (gfx-ref gfx texture u kind) (gfx-code texture-kind buffer))))))))
+    (when (and (= ok 1) (> ms 1) (dev.gpu.nvgpu:mx-say-once 30))
+      (lib:say 0 "maxwell: a texture of " (udec ms) " samples is kept with 1, so a fetch reads the same texel for each of them"))
     (if (= ok 1)
         (let ((pre-kind (gfx-ref gfx texture u kind)))
           (declare (type (unsigned-byte 8) pre-kind))

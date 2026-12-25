@@ -11,6 +11,7 @@
 # (<machine><host>m.lisp, its map, with the others; <machine><host>.lisp,
 # its glue, last: the N64's RSP on x86-64).
 # (none in a build whose guests run in their interpreters only, XSPE_MACHINE_INTERP)
+set(XSPE_REC_MACHINE)
 set(xspe_rec_pairs)
 if(NOT XSPE_MACHINE_INTERP)
     set(xspe_rec_pairs ${XSPE_MACHINE_REC_PAIRS})
@@ -59,7 +60,8 @@ if(xspe_rec_pairs)
     endif()
     list(APPEND XSPE_LISP
         ${CMAKE_CURRENT_LIST_DIR}/hosts.lisp
-        ${CMAKE_CURRENT_LIST_DIR}/emit.lisp)
+        ${CMAKE_CURRENT_LIST_DIR}/emit.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/emitcore.lisp)
     if(xspe_rec_family STREQUAL "x86")
         # the forms' shorter words, proved (REC-SHORT-FORM, emitx86.lisp)
         list(APPEND XSPE_LISP ${PROJECT_SOURCE_DIR}/src/isa/x86/shortwords.lisp)
@@ -100,9 +102,15 @@ if(xspe_rec_pairs)
             xspe_rec_auto_guest(XSPE_LISP "${CMAKE_CURRENT_BINARY_DIR}/gen/rec" "${guest}" "${XSPE_HOST}")
         endif()
     endforeach()
-    if(EXISTS ${CMAKE_CURRENT_LIST_DIR}/${XSPE_MACHINE}.lisp)
-        list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/${XSPE_MACHINE}.lisp)
-    endif()
+    # the machine's half (DEFINE-REC-MACHINE), after that of the machine it is built on (the Wii has the GameCube's):
+    # XSPE_REC_MACHINE, which a test that loads the recompiler without the machine leaves out
+    foreach(p ${XSPE_MACHINE_BASE} sys/${XSPE_MACHINE})
+        string(REGEX REPLACE "^sys/" "" p "${p}")
+        if(EXISTS ${CMAKE_CURRENT_LIST_DIR}/${p}.lisp)
+            list(APPEND XSPE_REC_MACHINE ${CMAKE_CURRENT_LIST_DIR}/${p}.lisp)
+        endif()
+    endforeach()
+    list(APPEND XSPE_LISP ${XSPE_REC_MACHINE})
     # and its glue, last (either <machine><host>.lisp or <guest>.lisp from XSPE_REC_MACHINE_REGMAP_<machine><host>)
     if(EXISTS ${CMAKE_CURRENT_LIST_DIR}/${XSPE_MACHINE}${XSPE_HOST}.lisp)
         list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/${XSPE_MACHINE}${XSPE_HOST}.lisp)

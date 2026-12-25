@@ -187,6 +187,10 @@
   (dx12p-trace "copy-image-rect" dst-image src-image sx sy width height)
   nil)
 
+(defhost host-dx12p-copy-image-slice ((dst-image u32) (dst-layer u32) (src-image u32) (width u32) (height u32)) nil
+  (dx12p-trace "copy-image-slice" dst-image dst-layer src-image width height)
+  nil)
+
 (defhost host-dx12p-tex-stage-used () u32 0)
 
 (defhost host-dx12p-tex-cpu-begin ((offset u32) (bytes u32)) nil
@@ -357,6 +361,18 @@
   (declare (ignore srv-ids smp-ids))
   (dx12p-trace "cs-bind-textures" mask)
   nil)
+
+(defhost host-dx12p-bind-uav-u1 ((dst-off u32) (upload-off u32) (bytes u32)) nil
+  (dx12p-trace "bind-uav-u1" dst-off upload-off bytes)
+  nil)
+
+(defhost host-dx12p-cs-barrier () nil
+  (dx12p-trace "cs-barrier")
+  nil)
+
+(defhost host-dx12p-read-ssbo ((src-off u32) (bytes u32)) s32
+  (dx12p-trace "read-ssbo" src-off bytes)
+  0)
 
 (defhost host-dx12p-dump ((path string)) s32
   (dx12p-trace "dump" path)

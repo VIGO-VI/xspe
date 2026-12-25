@@ -217,6 +217,20 @@
           (t (let ((data (gethash (concatenate 'string dir "/" (car e)) *ref-host-files*)))
                (if data (length data) host-file-enoent))))))
 
+;; 26-bit mask of logical drive letters A..Z (bit 0 = A:, ..., bit 25 = Z:), without probing any disk
+;; (win32: GetLogicalDrives(); 0 on systems without drive letters). Reference: drives whose X:/ prefix
+;; appears in *REF-HOST-FILES*.
+(defhost host-file-drives () u32
+  (let ((mask 0))
+    (maphash (lambda (k v)
+               (declare (ignore v))
+               (when (and (>= (length k) 3) (char= #\: (char k 1)) (char= #\/ (char k 2)))
+                 (let ((c (char-code (char-upcase (char k 0)))))
+                   (when (and (>= c 65) (<= c 90))
+                     (setq mask (logior mask (ash 1 (- c 65))))))))
+             *ref-host-files*)
+    mask))
+
 ;;; ---- the host's CPU ------------------------------------------------------------------
 
 ;; 1 where the resolute reads the host's CPUID (an x86 host, its C compiler with <cpuid.h>), 0 elsewhere
@@ -242,11 +256,11 @@
 (defhost host-auxv-hwcap ((which u32)) u64
   (progn which 0))
 
-;; normalized 17-bit A64 feature bitmask decoded from AT_HWCAP (H1) and AT_HWCAP2 (H2)
+;; normalized 23-bit A64 feature bitmask decoded from AT_HWCAP (H1) and AT_HWCAP2 (H2)
 (defhost host-a64-features-from-hwcap ((h1 u64) (h2 u64)) u64
   (progn h1 h2 0))
 
-;; normalized 17-bit A64 feature bitmask of the running CPU (0 outside Linux/Android AArch64)
+;; normalized 23-bit A64 feature bitmask of the running CPU (0 where the system says nothing of it)
 (defhost host-a64-features () u64
   0)
 

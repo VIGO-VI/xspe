@@ -46,7 +46,20 @@ if(cbcaot_exec_at EQUAL -1)
     message(FATAL_ERROR "tools/cbcaot: src/isa/cbc/exec.lisp is not among the bitcode's files (XSPE_CBC)")
 endif()
 list(INSERT cbcaot_tool_base ${cbcaot_exec_at} ${CMAKE_CURRENT_SOURCE_DIR}/window.lisp)
-set(cbcaot_lisp ${cbcaot_tool_base} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${XSPE_ISEL_CBCX86})
+# x86-64 as a host ISA alone: a machine's guest bus or system level (q35, xbox, towns, win32) must not leak
+# into the AOT translator, and a non-x86 host build still needs the x86-64 host files
+function(xspe_cbcaot_x86_files out)
+    set(XSPE_X86_BUS OFF)
+    set(XSPE_X86_SYSTEM OFF)
+    set(XSPE_I386_BUS OFF)
+    set(XSPE_I386_SYSTEM OFF)
+    set(XSPE_GUESTS)
+    set(XSPE_LISP)
+    include(${PROJECT_SOURCE_DIR}/src/isa/x86/files.cmake)
+    set(${out} ${XSPE_LISP} PARENT_SCOPE)
+endfunction()
+xspe_cbcaot_x86_files(cbcaot_x86_isa)
+set(cbcaot_lisp ${cbcaot_tool_base} ${cbcaot_x86_isa} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${XSPE_ISEL_CBCX86})
 foreach(f package regmap)
     list(APPEND cbcaot_lisp ${PROJECT_SOURCE_DIR}/src/rec/${f}.lisp)
 endforeach()
@@ -58,11 +71,12 @@ xspe_rec_auto_guest(cbcaot_lisp "${cbcaot_gen}" cbc x86)
 foreach(f elfout elfexe coffout peexe machout)
     list(APPEND cbcaot_lisp ${PROJECT_SOURCE_DIR}/src/rec/${f}.lisp)
 endforeach()
-list(APPEND cbcaot_lisp ${XSPE_CORE_ADDRSPACE} ${PROJECT_SOURCE_DIR}/src/lib/util.lisp ${PROJECT_SOURCE_DIR}/src/core/crypto/sha1.lisp
+list(APPEND cbcaot_lisp ${XSPE_CORE_ADDRSPACE} ${PROJECT_SOURCE_DIR}/src/lib/util.lisp ${XSPE_STEPS}
     ${PROJECT_SOURCE_DIR}/src/core/crypto/sha256.lisp
     ${CMAKE_CURRENT_SOURCE_DIR}/dosexe.lisp ${CMAKE_CURRENT_SOURCE_DIR}/dwarf.lisp
     ${CMAKE_CURRENT_SOURCE_DIR}/elfso.lisp ${CMAKE_CURRENT_SOURCE_DIR}/machoexe.lisp
     ${CMAKE_CURRENT_SOURCE_DIR}/win64-x86.lisp
+    ${PROJECT_SOURCE_DIR}/src/rec/aoteh.lisp ${PROJECT_SOURCE_DIR}/src/rec/aotehx.lisp
     ${PROJECT_SOURCE_DIR}/src/rec/aot.lisp ${CMAKE_CURRENT_SOURCE_DIR}/recolour.lisp
     ${CMAKE_CURRENT_SOURCE_DIR}/switch.lisp
     ${CMAKE_CURRENT_SOURCE_DIR}/syslin.lisp
@@ -82,17 +96,18 @@ foreach(f package regmap)
     list(APPEND cbcaot_a64_lisp ${PROJECT_SOURCE_DIR}/src/rec/${f}.lisp)
 endforeach()
 xspe_rec_auto_regmap(cbcaot_a64_lisp "${cbcaot_gen}" cbc a64)
-foreach(f hosts emit emita64 vec space gen gena64 block lcode guest)
+foreach(f hosts emit emitcore emita64 vec space gen gena64 block lcode guest)
     list(APPEND cbcaot_a64_lisp ${PROJECT_SOURCE_DIR}/src/rec/${f}.lisp)
 endforeach()
 xspe_rec_auto_guest(cbcaot_a64_lisp "${cbcaot_gen}" cbc a64)
 foreach(f elfout elfexe coffout peexe machout)
     list(APPEND cbcaot_a64_lisp ${PROJECT_SOURCE_DIR}/src/rec/${f}.lisp)
 endforeach()
-list(APPEND cbcaot_a64_lisp ${XSPE_CORE_ADDRSPACE} ${PROJECT_SOURCE_DIR}/src/lib/util.lisp ${PROJECT_SOURCE_DIR}/src/core/crypto/sha1.lisp
+list(APPEND cbcaot_a64_lisp ${XSPE_CORE_ADDRSPACE} ${PROJECT_SOURCE_DIR}/src/lib/util.lisp ${XSPE_STEPS}
     ${PROJECT_SOURCE_DIR}/src/core/crypto/sha256.lisp
     ${CMAKE_CURRENT_SOURCE_DIR}/dosexe.lisp ${CMAKE_CURRENT_SOURCE_DIR}/dwarf.lisp
     ${CMAKE_CURRENT_SOURCE_DIR}/elfso.lisp ${CMAKE_CURRENT_SOURCE_DIR}/machoexe.lisp
+    ${PROJECT_SOURCE_DIR}/src/rec/aoteh.lisp ${PROJECT_SOURCE_DIR}/src/rec/aotehno.lisp
     ${PROJECT_SOURCE_DIR}/src/rec/aot.lisp ${CMAKE_CURRENT_SOURCE_DIR}/recolour.lisp
     ${CMAKE_CURRENT_SOURCE_DIR}/switch.lisp
     ${CMAKE_CURRENT_SOURCE_DIR}/syslin.lisp
@@ -113,17 +128,18 @@ foreach(f package regmap)
     list(APPEND cbcaot_rv64_lisp ${PROJECT_SOURCE_DIR}/src/rec/${f}.lisp)
 endforeach()
 xspe_rec_auto_regmap(cbcaot_rv64_lisp "${cbcaot_gen}" cbc rv64)
-foreach(f hosts emit emitrv64 gen genrv64 block lcode guest)
+foreach(f hosts emit emitcore emitrv64 gen genrv64 block lcode guest)
     list(APPEND cbcaot_rv64_lisp ${PROJECT_SOURCE_DIR}/src/rec/${f}.lisp)
 endforeach()
 xspe_rec_auto_guest(cbcaot_rv64_lisp "${cbcaot_gen}" cbc rv64)
 foreach(f elfout elfexe coffout peexe machout)
     list(APPEND cbcaot_rv64_lisp ${PROJECT_SOURCE_DIR}/src/rec/${f}.lisp)
 endforeach()
-list(APPEND cbcaot_rv64_lisp ${XSPE_CORE_ADDRSPACE} ${PROJECT_SOURCE_DIR}/src/lib/util.lisp ${PROJECT_SOURCE_DIR}/src/core/crypto/sha1.lisp
+list(APPEND cbcaot_rv64_lisp ${XSPE_CORE_ADDRSPACE} ${PROJECT_SOURCE_DIR}/src/lib/util.lisp ${XSPE_STEPS}
     ${PROJECT_SOURCE_DIR}/src/core/crypto/sha256.lisp
     ${CMAKE_CURRENT_SOURCE_DIR}/dosexe.lisp ${CMAKE_CURRENT_SOURCE_DIR}/dwarf.lisp
     ${CMAKE_CURRENT_SOURCE_DIR}/elfso.lisp ${CMAKE_CURRENT_SOURCE_DIR}/machoexe.lisp
+    ${PROJECT_SOURCE_DIR}/src/rec/aoteh.lisp ${PROJECT_SOURCE_DIR}/src/rec/aotehno.lisp
     ${PROJECT_SOURCE_DIR}/src/rec/aot.lisp ${CMAKE_CURRENT_SOURCE_DIR}/recolour.lisp
     ${CMAKE_CURRENT_SOURCE_DIR}/switch.lisp
     ${CMAKE_CURRENT_SOURCE_DIR}/syslin.lisp
@@ -170,12 +186,12 @@ add_executable(cbcaot_a64 ${cbcaot_gen}/cbcaot_a64.c ${cbcaot_res_srcs})
 add_executable(cbcaot_rv64 ${cbcaot_gen}/cbcaot_rv64.c ${cbcaot_res_srcs})
 add_library(cbcaot_rt STATIC ${cbcaot_gen}/cbcaot_rt.c runtime.c ${cbcaot_res_srcs})
 add_library(cbcaot_lib STATIC ${cbcaot_gen}/cbcaot_lib.c runtime.c ${cbcaot_res_srcs})
-# The runtime of an executable that cbcaot writes (L1, X1, N4, N5): linked once static at 0x70000000 (1.75 GiB:
-# above the images at 64 KiB, below 2 GiB for the small code model) with the CBCLINK1 link table that cbcaot --exec
-# fills. On Linux (x86-64, AArch64, RV64), linux_rt.c + linux_rt.ld build freestanding with -nostdlib so no
-# static system C library (libc.a) or GNU ld -Ttext-segment flag is required; Windows exports runtime symbols via
-# cbcaot_exe.def in the PE Export Directory (N4); macOS builds a dynamic Mach-O executable with -Wl,-export_dynamic
-# alongside libcbcaot_lib.dylib (N5); other Unix hosts fall back to runtime.c + unix.c.
+# The runtime of an executable that cbcaot writes (L1, X1, N4, N5): with the CBCLINK1 link table that cbcaot --exec
+# fills. On Linux (x86-64, AArch64, RV64), linux_rt.c + linux_rt.ld build a freestanding static-PIE runtime at vaddr 0
+# with -nostdlib so no static system C library (libc.a) is required and elfexe.lisp slides the runtime above the image
+# whatever its size (at least 0x70000000); Windows exports runtime symbols via cbcaot_exe.def in the PE Export
+# Directory (N4); macOS builds a dynamic Mach-O executable with -Wl,-export_dynamic alongside libcbcaot_lib.dylib
+# (N5); other Unix hosts fall back to runtime.c + unix.c at 0x70000000.
 set(cbcaot_prefix_cbcaot_exe aot)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     add_executable(cbcaot_exe ${cbcaot_gen}/cbcaot_rt.c linux_rt.c)
@@ -184,7 +200,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_compile_definitions(cbcaot_exe PRIVATE CTIL_PREFIX=aot "CTIL_ENV_PREFIX=\"AOT_\""
         CTIL_WMEM_NATIVE=1 CTIL_NO_STOP_GRACE CBCAOT_EXEC)
     target_include_directories(cbcaot_exe PRIVATE ${xspe_rt}/common ${xspe_rt}/unix ${XSPE_GEN_DIR} ${CMAKE_CURRENT_SOURCE_DIR})
-    target_compile_options(cbcaot_exe PRIVATE ${XSPE_HOST_C_FLAGS} -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0
+    target_compile_options(cbcaot_exe PRIVATE ${XSPE_HOST_C_FLAGS} -fPIE -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0
         -fno-stack-protector -fno-asynchronous-unwind-tables -fno-unwind-tables)
     if(cbcaot_host_a64)
         check_c_compiler_flag(-mno-outline-atomics XSPE_CC_NO_OUTLINE_ATOMICS)
@@ -193,16 +209,16 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         endif()
     endif()
     set_source_files_properties(linux_rt.c PROPERTIES COMPILE_OPTIONS "-fno-builtin")
-    target_link_options(cbcaot_exe PRIVATE -nostdlib -static -no-pie
-        "-Wl,-T,${CMAKE_CURRENT_SOURCE_DIR}/linux_rt.ld" -Wl,--build-id=none)
+    target_link_options(cbcaot_exe PRIVATE -nostdlib -pie -Wl,--no-dynamic-linker -Wl,-Bsymbolic
+        -Wl,-z,max-page-size=0x4000 "-Wl,-T,${CMAKE_CURRENT_SOURCE_DIR}/linux_rt.ld" -Wl,--build-id=none)
 else()
     add_executable(cbcaot_exe ${cbcaot_gen}/cbcaot_rt.c runtime.c ${cbcaot_res_srcs} ${cbcaot_exe_def})
     set_target_properties(cbcaot_exe PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${cbcaot_gen})
     if(WIN32)
         if(MSVC)
-            target_link_options(cbcaot_exe PRIVATE /BASE:0x70000000)
+            target_link_options(cbcaot_exe PRIVATE /BASE:0x70000000 /DYNAMICBASE /STACK:8388608)
         else()
-            target_link_options(cbcaot_exe PRIVATE -Wl,--image-base,0x70000000 -Wl,--export-all-symbols -Wl,-s)
+            target_link_options(cbcaot_exe PRIVATE -Wl,--image-base,0x70000000 -Wl,--dynamicbase -Wl,--stack,8388608 -Wl,--export-all-symbols -Wl,-s)
         endif()
     elseif(APPLE)
         # macOS has no static libSystem and Apple ld64 does not take -Ttext-segment: build cbcaot_exe as a dynamic
@@ -241,6 +257,12 @@ if(NOT cbcaot_host_a64 AND NOT cbcaot_host_rv64 AND NOT MSVC)
 endif()
 target_include_directories(cbcaot_rt PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_include_directories(cbcaot_lib PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+# a host unwinder goes through a call into an image that unwinds (xcc -fexceptions): the runtime's C frames run
+# their cleanups then (runtime.c, cbc_aot_call)
+if(NOT MSVC)
+    target_compile_options(cbcaot_rt PRIVATE -fexceptions)
+    target_compile_options(cbcaot_lib PRIVATE -fexceptions)
+endif()
 # the generated C: what it does not use is normal; the runtime's host functions declared for it
 set_source_files_properties(${cbcaot_gen}/cbcaot.c ${cbcaot_gen}/cbcaot_a64.c ${cbcaot_gen}/cbcaot_rv64.c PROPERTIES COMPILE_OPTIONS
     "-Wno-unused-variable;-Wno-unused-label;-Wno-unused-parameter;-Wno-unused-function;-Wno-unused-but-set-variable")
@@ -350,10 +372,10 @@ if(XSPE_XCC_A64_CC)
     else()
         set(xa_xcc_libs -lm -lpthread)
     endif()
-    # X1: cbcaot_exe_a64 links freestanding with linux_rt.c + linux_rt.ld (-nostdlib, no static libc.a needed)
+    # X1: cbcaot_exe_a64 links freestanding static-PIE with linux_rt.c + linux_rt.ld (-nostdlib, no static libc.a needed)
     set(cbcaot_a64_flags -DCBCAOT_EXEC -DCTIL_PREFIX=aot "-DCTIL_ENV_PREFIX=\"AOT_\"" -DCTIL_WMEM_NATIVE=1
         -DCTIL_NO_STOP_GRACE -I${xspe_rt}/common -I${xspe_rt}/unix -I${XSPE_GEN_DIR} -I${CMAKE_CURRENT_SOURCE_DIR}
-        -O2 -std=c99 -ffp-contract=off -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0
+        -O2 -std=c99 -ffp-contract=off -fPIE -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0
         -fno-stack-protector -fno-asynchronous-unwind-tables -fno-unwind-tables)
     execute_process(COMMAND ${cbcaot_a64_cc} -mno-outline-atomics -x c -c /dev/null -o /dev/null
         RESULT_VARIABLE cbcaot_a64_no_oa_rc OUTPUT_QUIET ERROR_QUIET)
@@ -366,7 +388,8 @@ if(XSPE_XCC_A64_CC)
             -c ${cbcaot_gen}/cbcaot_rt.c -o ${cbcaot_gen}/cbcaot_rt_a64.o
         COMMAND ${cbcaot_a64_cc} ${cbcaot_a64_flags} -fno-builtin
             -c ${CMAKE_CURRENT_SOURCE_DIR}/linux_rt.c -o ${cbcaot_gen}/linux_rt_a64.o
-        COMMAND ${cbcaot_a64_cc} -nostdlib -static -no-pie "-Wl,-T,${CMAKE_CURRENT_SOURCE_DIR}/linux_rt.ld"
+        COMMAND ${cbcaot_a64_cc} -nostdlib -pie -Wl,--no-dynamic-linker -Wl,-Bsymbolic
+            -Wl,-z,max-page-size=0x4000 "-Wl,-T,${CMAKE_CURRENT_SOURCE_DIR}/linux_rt.ld"
             -Wl,--build-id=none -o ${cbcaot_gen}/cbcaot_exe_a64
             ${cbcaot_gen}/cbcaot_rt_a64.o ${cbcaot_gen}/linux_rt_a64.o
         DEPENDS ${cbcaot_gen}/cbcaot_rt.c ${CMAKE_CURRENT_SOURCE_DIR}/linux_rt.c
@@ -405,15 +428,16 @@ if(XSPE_XCC_A64_CC)
     string(TOUPPER ${XSPE_PREFIX} xa_env)
     add_custom_command(OUTPUT ${cbcaot_gen}/xcc_a64.c
         COMMAND $<TARGET_FILE:${cbcaot_ctil}> --set xcc-host-target-name=aarch64-aapcs --set xcc-host-linux=1
-            --set xcc-text=134217728 --emit ${cbcaot_gen}/xcc_a64.c --prefix xcc ${XCC_LISP_SRCS}
+            --set xcc-text=134217728 --emit ${cbcaot_gen}/xcc_a64.c ${xspe_ctil_cache_args} --prefix xcc ${XCC_LISP_SRCS}
         DEPENDS ${cbcaot_ctil} ${XCC_LISP_SRCS}
         COMMENT "ctil: xcc for AArch64 hosts to C"
         VERBATIM)
     add_custom_command(OUTPUT ${xa}/xcc ${xa}/cbcaot_a64 ${xa}/cbcaot_exe_a64 ${xa}/libcbcaot_lib_a64.so
         COMMAND ${CMAKE_COMMAND} -E make_directory ${xa}/libc
         COMMAND ${cbcaot_a64_cc} -DCTIL_PREFIX=xcc "-DCTIL_ENV_PREFIX=\"XCC_\"" -I${xspe_rt}/common
-            -I${xspe_rt}/unix -O2 -std=c99 -ffp-contract=off -w -static -o ${xa}/xcc
-            ${cbcaot_gen}/xcc_a64.c ${xspe_rt}/unix/unix.c ${xspe_rt}/unix/media.c ${xspe_rt}/unix/oss.c ${xa_xcc_libs}
+            -I${xspe_rt}/unix -include ${xa_xcc}/xcc_paths.h -O2 -std=c99 -ffp-contract=off -w -static -o ${xa}/xcc
+            ${cbcaot_gen}/xcc_a64.c ${xa_xcc}/xcc_paths.c ${xspe_rt}/unix/unix.c ${xspe_rt}/unix/media.c
+            ${xspe_rt}/unix/oss.c ${xa_xcc_libs}
         COMMAND ${cbcaot_a64_cc} -DCTIL_PREFIX=${XSPE_PREFIX} "-DCTIL_ENV_PREFIX=\"${xa_env}_\"" -I${xspe_rt}/common
             -I${xspe_rt}/unix -I${XSPE_GEN_DIR} -O2 -std=c99 -ffp-contract=off -Wno-unused-variable -Wno-unused-label
             -Wno-unused-parameter -Wno-unused-function -Wno-unused-but-set-variable -static -o ${xa}/cbcaot_a64
@@ -421,7 +445,8 @@ if(XSPE_XCC_A64_CC)
         COMMAND ${CMAKE_COMMAND} -E copy ${cbcaot_gen}/cbcaot_exe_a64 ${xa}/cbcaot_exe_a64
         COMMAND ${CMAKE_COMMAND} -E copy ${cbcaot_gen}/libcbcaot_lib_a64.so ${xa}/libcbcaot_lib_a64.so
         COMMAND ${CMAKE_COMMAND} -E copy ${xa_libc} ${xa_xcc}/libc/README.md ${xa}/libc/
-        DEPENDS ${cbcaot_gen}/xcc_a64.c ${xa_libc} ${cbcaot_gen}/cbcaot_a64.c ${cbcaot_gen}/cbcaot_exe_a64
+        DEPENDS ${cbcaot_gen}/xcc_a64.c ${xa_xcc}/xcc_paths.h ${xa_xcc}/xcc_paths.c ${xa_libc}
+            ${cbcaot_gen}/cbcaot_a64.c ${cbcaot_gen}/cbcaot_exe_a64
             ${cbcaot_gen}/libcbcaot_lib_a64.so
         COMMENT "cbcaot: xcc-a64/, xcc for AArch64 hosts, by ${XSPE_XCC_A64_CC}"
         VERBATIM)
@@ -450,7 +475,7 @@ function(xspe_cbcaot_win_dist slug cc_str tgt_name cbcaot_src cbcaot_bin exe_bin
         COMMAND ${wcc} ${wflags} -Wno-unused-variable -Wno-unused-label -Wno-unused-parameter
             -Wno-unused-function -Wno-unused-but-set-variable -include ${CMAKE_CURRENT_SOURCE_DIR}/runtime.h
             -c ${cbcaot_gen}/cbcaot_rt.c -o ${cbcaot_gen}/cbcaot_rt_${slug}.o
-        COMMAND ${wcc} ${wflags} -Wl,--image-base,0x70000000 -Wl,-s -o ${cbcaot_gen}/${exe_bin}
+        COMMAND ${wcc} ${wflags} -Wl,--image-base,0x70000000 -Wl,--dynamicbase -Wl,--stack,8388608 -Wl,-s -o ${cbcaot_gen}/${exe_bin}
             ${cbcaot_gen}/cbcaot_rt_${slug}.o ${wrt_srcs} ${CMAKE_CURRENT_SOURCE_DIR}/cbcaot_exe.def -lws2_32 -lwinmm
         DEPENDS ${cbcaot_gen}/cbcaot_rt.c ${wrt_srcs} ${CMAKE_CURRENT_SOURCE_DIR}/runtime.h
             ${CMAKE_CURRENT_SOURCE_DIR}/ways.h
@@ -460,15 +485,16 @@ function(xspe_cbcaot_win_dist slug cc_str tgt_name cbcaot_src cbcaot_bin exe_bin
     add_custom_target(cbcaot_${slug}_runtime DEPENDS ${cbcaot_gen}/${exe_bin})
     add_custom_command(OUTPUT ${cbcaot_gen}/xcc_${slug}.c
         COMMAND $<TARGET_FILE:${cbcaot_ctil}> --set xcc-host-target-name=${tgt_name} --set xcc-host-win32=1
-            --set xcc-text=134217728 --emit ${cbcaot_gen}/xcc_${slug}.c --prefix xcc ${XCC_LISP_SRCS}
+            --set xcc-text=134217728 --emit ${cbcaot_gen}/xcc_${slug}.c ${xspe_ctil_cache_args} --prefix xcc ${XCC_LISP_SRCS}
         DEPENDS ${cbcaot_ctil} ${XCC_LISP_SRCS}
         COMMENT "ctil: xcc for Windows (${slug}) to C"
         VERBATIM)
     add_custom_command(OUTPUT ${wdir}/xcc.exe ${wdir}/${cbcaot_bin} ${wdir}/${exe_bin}
         COMMAND ${CMAKE_COMMAND} -E make_directory ${wdir}/libc
         COMMAND ${wcc} -DCTIL_PREFIX=xcc "-DCTIL_ENV_PREFIX=\"XCC_\"" -I${xspe_rt}/common -I${xspe_rt}/win32
-            -I${xspe_rt}/unix -O2 -std=c99 -ffp-contract=off -w -o ${wdir}/xcc.exe
-            ${cbcaot_gen}/xcc_${slug}.c ${xspe_rt}/win32/win32.c ${xspe_rt}/unix/media.c -lws2_32 -lwinmm
+            -I${xspe_rt}/unix -include ${wxcc}/xcc_paths.h -O2 -std=c99 -ffp-contract=off -w -o ${wdir}/xcc.exe
+            ${cbcaot_gen}/xcc_${slug}.c ${wxcc}/xcc_paths.c ${xspe_rt}/win32/win32.c ${xspe_rt}/unix/media.c
+            -lws2_32 -lwinmm
         COMMAND ${wcc} -DCTIL_PREFIX=${XSPE_PREFIX} "-DCTIL_ENV_PREFIX=\"${wenv}_\"" -I${xspe_rt}/common
             -I${xspe_rt}/win32 -I${xspe_rt}/unix -I${XSPE_GEN_DIR} -O2 -std=c99 -ffp-contract=off
             -Wno-unused-variable -Wno-unused-label -Wno-unused-parameter -Wno-unused-function
@@ -476,7 +502,8 @@ function(xspe_cbcaot_win_dist slug cc_str tgt_name cbcaot_src cbcaot_bin exe_bin
             ${cbcaot_gen}/${cbcaot_src} ${xspe_rt}/win32/win32.c ${xspe_rt}/unix/media.c -lws2_32 -lwinmm
         COMMAND ${CMAKE_COMMAND} -E copy ${cbcaot_gen}/${exe_bin} ${wdir}/${exe_bin}
         COMMAND ${CMAKE_COMMAND} -E copy ${wlibc} ${wxcc}/libc/README.md ${wdir}/libc/
-        DEPENDS ${cbcaot_gen}/xcc_${slug}.c ${wlibc} ${cbcaot_gen}/${cbcaot_src} ${cbcaot_gen}/${exe_bin}
+        DEPENDS ${cbcaot_gen}/xcc_${slug}.c ${wxcc}/xcc_paths.h ${wxcc}/xcc_paths.c ${wlibc}
+            ${cbcaot_gen}/${cbcaot_src} ${cbcaot_gen}/${exe_bin}
         COMMENT "cbcaot: xcc-${slug}/, xcc for Windows (${slug}), by ${cc_str}"
         VERBATIM)
     add_custom_target(xcc_${slug}_dist DEPENDS ${wdir}/xcc.exe ${wdir}/${cbcaot_bin} ${wdir}/${exe_bin})

@@ -271,6 +271,34 @@
         (check "valid draw succeeds" (present-draw p g (pr-vs p) (pr-fs p)) 1)
         (check "bound vertex buffer exact size" (gfx-ref mg vertex-buffer 0 size) 48)
 
+        ;; 8g2. A guest with 8 targets, or with more blend states than targets: the pipeline has as many of both as the
+        ;; open rendering, no slot past them holds a format that is read, and the key made without a copy is the key of the
+        ;; state that the pipeline is made from
+        (let ((pg (make-gfx)))
+          (dolist (c '((8 8 4) (2 8 2) (3 1 3) (1 1 1)))
+            (destructuring-bind (targets blends open) c
+              (setup-valid-draw)
+              (setf (gfx-ref g color-target count) targets
+                    (gfx-ref g blend count) blends)
+              (dotimes (i 8)
+                (setf (gfx-ref g attachment i address) (+ #x1000 (* #x10000 i))
+                      (gfx-ref g color-target i format) #x1F200
+                      (gfx-ref g blend i write-enable) 1
+                      (gfx-ref g blend i write-mask) #xF))
+              (let ((name (format nil "~D targets, ~D blend states: " targets blends)))
+                (check (concatenate 'string name "opens") (present-pass p g) 1)
+                (check (concatenate 'string name "the pass") (pr-pass-count p) open)
+                (check (concatenate 'string name "the state") (present-draw-state p pg g 5 6) 0)
+                (check (concatenate 'string name "the pipeline's counts")
+                       (list (gfx-ref pg color-target count) (gfx-ref pg blend count)) (list open open))
+                (check (concatenate 'string name "the key")
+                       (= (present-draw-key p g 5 6) (present-pipeline-key pg)) t)))))
+        (dotimes (i 8)
+          (setf (gfx-ref g attachment i address) 0
+                (gfx-ref g color-target i format) 0
+                (gfx-ref g blend i write-enable) 0
+                (gfx-ref g blend i write-mask) 0))
+
         ;; 8h. Duplicate color target write-mask awareness & pass-cache invalidation
         (setup-valid-draw)
         (setf (gfx-ref g color-target count) 2
@@ -525,7 +553,170 @@
                  (check "present-draw skips unshiftable spread" (present-draw p g (pr-vs p) (pr-fs p)) 0)
                  (check "present-draw unshiftable reason 3" *present-draw-why* 3)
                  (setf (gfx-ref g vertex-attribute 1 enable) 0))
-            (setf (symbol-function 'present-guest-put) orig-put))))
+            (setf (symbol-function 'present-guest-put) orig-put)))
+
+        ;; 12f. Issue #4221 item 4: bounded vertex-buffer staging past 1 MiB & unused-binding skipping
+        (let ((orig-put (symbol-function 'present-guest-put))
+              (orig-get (symbol-function 'present-guest-get))
+              (get-calls 0)
+              (put-bytes 0)
+              (put-calls 0)
+              (idx-u16 (make-array 6 :element-type '(unsigned-byte 16)
+                                     :initial-contents '(2 7 3 #xFFFF 5 4))))
+          (unwind-protect
+               (progn
+                 (setf (symbol-function 'present-guest-put)
+                       (lambda (at addr bytes)
+                         (declare (type u32 at bytes) (type u64 addr) (ignorable at))
+                         (setq put-calls (+ put-calls 1)
+                               put-bytes (+ put-bytes bytes))
+                         (if (and (/= addr 0) (<= bytes +present-vb-most+)) 1 0))
+                       (symbol-function 'present-guest-get)
+                       (lambda (addr bytes)
+                         (declare (type u64 addr) (type u32 bytes))
+                         (setq get-calls (+ get-calls 1))
+                         (cond ((= addr #x5000)
+                                (dotimes (k (min 6 (floor bytes 2)))
+                                  (let ((v (aref idx-u16 k)))
+                                    (setf (aref *present-idx-scratch* (* 2 k)) (logand v #xFF)
+                                          (aref *present-idx-scratch* (+ (* 2 k) 1)) (ash v -8))))
+                                1)
+                               (t 0))))
+                 (present-bufcache-reset-ring)
+                 (present-ibmax-invalidate)
+                 (setq *present-input-cut* 0 *present-input-cut-said* 1)
+
+                 ;; Direct draw max-vertex and bounded span on >1 MiB VB
+                 (setup-valid-draw)
+                 (setf (gfx-ref g draw kind) (gfx-code draw-kind direct)
+                       (gfx-ref g draw first) 2
+                       (gfx-ref g draw count) 6
+                       (gfx-ref g vertex-binding 0 stride) 32
+                       (gfx-ref g vertex-buffer 0 size) #x400000)
+                 (check "max-vertex direct first+count" (present-draw-max-vertex p g) 8)
+                 (check "vb-span >1MiB direct stages exact need" (present-stage-vb-span g 0 8) 256)
+                 (check "vb-span >1MiB direct does not cut" *present-input-cut* 0)
+
+                 ;; Indexed draw max-vertex with restart sentinel skipped + ibmax caching when restart=0
+                 (setf (gfx-ref g draw kind) (gfx-code draw-kind indexed)
+                       (gfx-ref g index address) #x5000
+                       (gfx-ref g index size) 12
+                       (gfx-ref g index type) (gfx-code index-type uint16)
+                       (gfx-ref g draw first) 0
+                       (gfx-ref g draw count) 6
+                       (gfx-ref g draw vertex-offset) 4
+                       (gfx-ref g primitive restart) 1
+                       (gfx-ref g primitive restart-index) #xFFFF)
+                 (check "max-vertex indexed skips restart sentinel" (present-draw-max-vertex p g) 12)
+                 ;; Without restart, #xFFFF is included and cached in present-ibmax
+                 (setf (gfx-ref g primitive restart) 0
+                       (gfx-ref g draw count) 3
+                       (gfx-ref g draw vertex-offset) 0)
+                 (setq get-calls 0)
+                 (check "max-vertex indexed u16 max+1" (present-draw-max-vertex p g) 8)
+                 (check "max-vertex indexed read once" get-calls 1)
+                 (check "max-vertex indexed ibmax cache hit" (present-draw-max-vertex p g) 8)
+                 (check "max-vertex indexed ibmax zero extra reads" get-calls 1)
+
+                 ;; Fallback to 0 when guest indices cannot be read -> falls back to 1 MiB cap + cut
+                 (setf (gfx-ref g index address) #x9999)
+                 (check "max-vertex unreadable IB returns 0" (present-draw-max-vertex p g) 0)
+                 (check "vb-span unknown max-v clamps to 1 MiB" (present-stage-vb-span g 0 0) +present-vb-most+)
+                 (check "vb-span unknown max-v counts cut" *present-input-cut* 1)
+
+                 ;; Genuine need > 1 MiB clamps to 1 MiB and counts cut
+                 (setf (gfx-ref g vertex-binding 0 stride) 256)
+                 (check "vb-span genuine >1 MiB clamps" (present-stage-vb-span g 0 8192) +present-vb-most+)
+                 (check "vb-span genuine >1 MiB counts cut" *present-input-cut* 2)
+
+                 ;; End-to-end present-draw: 4 MiB VB0 (indexed, 8 verts x 32B = 256B) + unused 4 MiB VB1 skipped
+                 (setup-valid-draw)
+                 (present-bufcache-reset-ring)
+                 (present-ibmax-invalidate)
+                 (setf (pr-upload p) 0)
+                 (setq *present-input-cut* 0 put-calls 0 put-bytes 0)
+                 (setf (gfx-ref g draw kind) (gfx-code draw-kind indexed)
+                       (gfx-ref g index address) #x5000
+                       (gfx-ref g index size) 12
+                       (gfx-ref g index type) (gfx-code index-type uint16)
+                       (gfx-ref g draw first) 0
+                       (gfx-ref g draw count) 3
+                       (gfx-ref g draw vertex-offset) 0
+                       (gfx-ref g vertex-binding count) 2
+                       (gfx-ref g vertex-binding 0 stride) 32
+                       (gfx-ref g vertex-buffer 0 address) #x20000
+                       (gfx-ref g vertex-buffer 0 size) #x400000
+                       (gfx-ref g vertex-binding 1 stride) 32
+                       (gfx-ref g vertex-buffer 1 address) #x30000
+                       (gfx-ref g vertex-buffer 1 size) #x400000)
+                 (check "present-draw >1MiB bounded succeeds" (present-draw p g (pr-vs p) (pr-fs p)) 1)
+                 ;; Only 6B IB + 256B VB0 = 262B copied (NOT 2 x 1 MiB); unused VB1 skipped completely
+                 (check "present-draw >1MiB copies only IB + 256B VB0" put-bytes 262)
+                 (check "present-draw >1MiB staged vb0 exact size" (aref (pr-vb-staged p) 0) 256)
+                 (check "present-draw >1MiB unused vb1 skipped" (aref (pr-vb-staged p) 1) 0)
+                 (check "present-draw >1MiB bound vb0 exact size" (gfx-ref mg vertex-buffer 0 size) 256)
+                 (check "present-draw >1MiB zero spurious cuts" *present-input-cut* 0)
+
+                 ;; End-to-end present-draw: >1 MiB VB with large attribute offset (4096 > 2047)
+                 (setup-valid-draw)
+                 (present-bufcache-reset-ring)
+                 (setf (pr-upload p) 0)
+                 (setq put-bytes 0)
+                 (setf (gfx-ref g draw kind) (gfx-code draw-kind direct)
+                       (gfx-ref g draw first) 0
+                       (gfx-ref g draw count) 3
+                       (gfx-ref g vertex-binding 0 stride) 32
+                       (gfx-ref g vertex-buffer 0 address) #x40000
+                       (gfx-ref g vertex-buffer 0 size) #x400000
+                       (gfx-ref g vertex-attribute 0 offset) 4096)
+                 (check "present-draw >1MiB large attr offset succeeds" (present-draw p g (pr-vs p) (pr-fs p)) 1)
+                 ;; attr-need = 2*32 + 4096 + 16 = 4176 bytes staged; shifted by 4096 -> 80 bytes bound
+                 (check "present-draw >1MiB large attr offset staged 4176B" put-bytes 4176)
+                 (check "present-draw >1MiB large attr offset bound 80B" (gfx-ref mg vertex-buffer 0 size) 80))
+            (setf (symbol-function 'present-guest-put) orig-put
+                  (symbol-function 'present-guest-get) orig-get))))
+
+      ;; 13. Wave 6 primitives: 4096-bit page-hash bitmap, per-pass RT tmemo, and cached u8 index widening
+      (let ((bm (make-array 64 :element-type '(unsigned-byte 64) :initial-element 0)))
+        (check "pbm empty misses" (present-pbm-hit-p bm 0 #x10000 4096) 0)
+        (check "pbm add 2 pages no overflow" (present-pbm-add bm #x10000 8192) 0)
+        (check "pbm hits page 0" (present-pbm-hit-p bm 0 #x10000 16) 1)
+        (check "pbm hits page 1" (present-pbm-hit-p bm 0 #x11FF0 16) 1)
+        (check "pbm misses adjacent page 2" (present-pbm-hit-p bm 0 #x12000 16) 0)
+        (check "pbm >64 pages signals overflow" (present-pbm-add bm #x20000 (* 65 4096)) 1)
+        (check "pbm all-flag forces hit" (present-pbm-hit-p bm 1 #x99000 16) 1)
+        (present-pbm-clear bm)
+        (check "pbm cleared misses" (present-pbm-hit-p bm 0 #x10000 16) 0))
+
+      (present-rt-tmemo-invalidate)
+      (present-rt-tmemo-store #x1234 #xABCD 7 #x1111222233334444 #x5555666677778888)
+      (multiple-value-bind (h v s) (present-rt-tmemo-lookup #x1234 #xABCD 7)
+        (check "rt-tmemo hit view" (and (= h 1) (= v #x1111222233334444)) t)
+        (check "rt-tmemo hit smp" s #x5555666677778888))
+      (multiple-value-bind (h v s) (present-rt-tmemo-lookup #x1234 #xDEAD 7)
+        (check "rt-tmemo tag mismatch" (and (= h 0) (= v 0) (= s 0)) t))
+      (multiple-value-bind (h v s) (present-rt-tmemo-lookup #x1234 #xABCD 8)
+        (check "rt-tmemo frame mismatch" (and (= h 0) (= v 0) (= s 0)) t))
+      (present-rt-tmemo-invalidate)
+      (multiple-value-bind (h v s) (present-rt-tmemo-lookup #x1234 #xABCD 7)
+        (check "rt-tmemo invalidated" (and (= h 0) (= v 0) (= s 0)) t))
+
+      (present-bufcache-reset-ring)
+      (setf (pr-upload p) 0
+            (gfx-ref g primitive topology) (gfx-code topology triangle-list)
+            (gfx-ref g primitive restart) 0
+            (gfx-ref g index address) #x2000
+            (gfx-ref g index size) 6
+            (gfx-ref g index type) (gfx-code index-type uint8)
+            (gfx-ref g draw count) 6
+            (gfx-ref g draw first) 0)
+      (let* ((at1 (present-draw-indices p g 1))
+             (up1 (pr-upload p))
+             (at2 (present-draw-indices p g 1))
+             (up2 (pr-upload p)))
+        (check "u8 widen first alloc ok" (not (= at1 #xFFFFFFFF)) t)
+        (check "u8 widen second hits vrepack" at2 at1)
+        (check "u8 widen second zero upload growth" up2 up1))
       (present-frame-end p 0)
       (present-close)
       (setq isa.vk:*vk-reference-model* nil)))

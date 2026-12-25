@@ -13,8 +13,9 @@ endfunction()
 
 function(xspe_hzgen_decls out top)
     set(h ${top}/src/os/horizon)
-    set(${out} ${h}/service/sm.lisp ${h}/service/fsp.lisp ${h}/fs/files.lisp ${h}/fs/path.lisp ${h}/kernel/boot.lisp ${h}/kernel/info.lisp
-        ${h}/kernel/vmem.lisp ${h}/kernel/thread.lisp
+    set(${out} ${h}/service/sm.lisp ${h}/service/fsp.lisp ${h}/service/vi.lisp ${h}/service/nvdrv.lisp ${h}/service/nvmem.lisp ${h}/service/hid.lisp ${h}/service/hidlay.lisp ${h}/service/audio.lisp ${top}/src/lib/hid.lisp ${h}/fs/files.lisp ${h}/fs/path.lisp ${h}/kernel/boot.lisp ${h}/kernel/info.lisp
+        ${h}/kernel/vmem.lisp
+        ${h}/kernel/codemem.lisp ${h}/kernel/sync.lisp ${h}/kernel/thread.lisp ${top}/src/core/sched/table.lisp
         PARENT_SCOPE)
 endfunction()
 
@@ -44,4 +45,11 @@ function(xspe_horizon_flags cflags ldflags top lld)
     set(${ldflags} --target=aarch64-unknown-linux-gnu -nostdlib --ld-path=${lld} -pie
         "-Wl,--no-dynamic-linker,-Bsymbolic,--build-id=none,-z,max-page-size=0x1000,-T,${top}/tools/ctil/resolute/horizon/nro.ld"
         PARENT_SCOPE)
+endfunction()
+
+# the folders that the headers of such a program are in, a kit's and the test's (tests/os/horizon/hzhost)
+function(xspe_horizon_includes out top)
+    set(dirs horizon console common unix screen step)
+    list(TRANSFORM dirs PREPEND ${top}/tools/ctil/resolute/)
+    set(${out} ${dirs} PARENT_SCOPE)
 endfunction()

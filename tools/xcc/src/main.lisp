@@ -38,9 +38,9 @@
 
 (defstore mn *mn*
   (tg) (to) (want-tree) (want-code) (dry-run) (want-q) (want-help-target) (base nil (unsigned-byte 64))
-  (frame-only) (keep-going) (image-file) (exe-file) (native-memory) (link-mode) (link-out)
+  (frame-only) (keep-going) (image-file) (exe-file) (native-memory) (exceptions) (link-mode) (link-out)
   (cbcaot) (cbcaot-a64) (libc-given) (nuser) (self-dir) (host-os) (os-given)
-  (want-c) (want-e) (want-m) (want-mp) (want-deps) (dep-file) (to-given) (std-value) (no-libc)
+  (want-c) (want-e) (want-m) (want-mp) (want-deps) (dep-file) (to-given) (std-value) (no-libc) (no-start) (ginl) (permissive)
   (march-given) (mtune-given) (mcpu-given) (has-cpu) (debug-info) (no-opt) (tune-model) (standalone) (static-link))
 (defaccess mn *mn*)
 
@@ -133,10 +133,24 @@
   (write-msg)
   2)
 
-(defmacro st-setting (name)
-  "build setting xcc-NAME as a string handle, or 0 when unset or empty"
-  (let ((s (build-setting (format nil "xcc-~A" name))))
-    (if (and s (> (length s) 0)) `(st-lit ,s) 0)))
+;; build-tree default paths provided by tools/xcc/xcc_paths.c (0: libc-dir, 1: cbcaot, 2: cbcaot-a64)
+;; so xcc.c holds no worktree/build paths and is shared across worktrees and with xcc_nodirs.
+(defhost host-xcc-path-byte ((which u32) (k u32)) s32
+  (let ((s (build-setting (case which (0 "xcc-libc-dir") (1 "xcc-cbcaot") (2 "xcc-cbcaot-a64") (t "")))))
+    (if (and s (< k (length s))) (char-code (char s k)) -1)))
+
+(defun st-build-path (which)
+  "build-tree default path WHICH (0: libc-dir, 1: cbcaot, 2: cbcaot-a64) as a string handle, or 0 when empty"
+  (declare (type (unsigned-byte 32) which))
+  (let ((c (host-xcc-path-byte which 0)))
+    (declare (type (signed-byte 32) c))
+    (when (< c 0) (return-from st-build-path 0))
+    (let ((b (st-begin)) (k 0))
+      (declare (type (unsigned-byte 32) b k))
+      (loop while (>= c 0) do
+        (st-byte (wrap 32 c))
+        (setq k (+ k 1) c (host-xcc-path-byte which k)))
+      (st-end b))))
 
 (defun say-full ()
   (msg-lit "xcc: a capacity is full (")
@@ -324,7 +338,10 @@
     '(("c99" "199901L") ("gnu99" "199901L") ("c9x" "199901L") ("gnu9x" "199901L")
       ("c11" "201112L") ("gnu11" "201112L") ("c1x" "201112L") ("gnu1x" "201112L")
       ("c17" "201710L") ("gnu17" "201710L") ("c18" "201710L") ("gnu18" "201710L")
-      ("c23" "202311L") ("gnu23" "202311L") ("c2x" "202311L") ("gnu2x" "202311L")))
+      ("c23" "202311L") ("gnu23" "202311L") ("c2x" "202311L") ("gnu2x" "202311L")
+      ;; GNU C90, which has no __STDC_VERSION__
+      ("gnu89" "") ("gnu90" "")))
+  (defconstant +std-gnu89+ (+ 1 (position "gnu89" *stds* :key #'first :test #'string=)))
   ;; main.c's cc_warn_names
   (defparameter *warn-names*
     '(("all" 109) ("extra" 2) ("unused" 15) ("unused-variable" 1) ("unused-parameter" 2) ("unused-function" 4)
@@ -336,9 +353,7 @@
       "-fwrapv" "-fno-strict-overflow"
       ;; GCC's own optimiser passes, on or off: no correct program computes another result for them
       "-fno-inline" "-fno-inline-functions" "-fno-early-inlining" "-fno-tree-dse" "-fno-tree-loop-distribute-patterns"
-      "-fno-tracer" "-fno-ipa-ra" "-funroll-loops" "-funroll-all-loops" "-fno-trapping-math"
-      ;; what GCC lets a program break with a warning, xcc still refuses by name: an accepted one is the same
-      "-fpermissive"))
+      "-fno-tracer" "-fno-ipa-ra" "-funroll-loops" "-funroll-all-loops" "-fno-trapping-math"))
   ;; main.c's cc_refused: flag, prefix, why
   (defparameter *refused*
     '(("-S" 0 "assembly text: xcc makes C bitcode, and writes no assembly")
@@ -360,7 +375,7 @@
       ("-idirafter" 1 "a directory of headers: not there yet (-I is there)")
       ("--sysroot" 1 "a system root: xcc has its own headers, and no linker yet")
       ("-B" 1 "a directory of the compiler's parts: not there yet")
-      ("-std=" 1 "this version of C: xcc takes -std=c99, c11, c17, c18 and c23, and their gnu forms")
+      ("-std=" 1 "this version of C: xcc takes -std=c99, c11, c17, c18 and c23, their gnu forms, gnu89 and gnu90")
       ("-O" 1 "this level of optimisation: xcc takes -O, -O0, -O1, -O2, -O3 and -Os")))
   ;; main.c's cc_refused_ext
   (defparameter *refused-ext*
@@ -498,7 +513,7 @@
 
 (defstore oh *oh*
   ;; main.c's struct objhead: the target, march and mtune (strings, 0 for none), native, debug
-  (tg) (march) (mtune) (native) (debug))
+  (tg) (march) (mtune) (native) (debug) (gnu89) (ginl) (perm))
 (defaccess oh *oh*)
 
 (defun obj-byte (start off)
@@ -523,6 +538,9 @@
              (is (text) `(and (= n ,(length text)) ,@(loop for c across text for k from 0 collect `(= (at ,k) ,(char-code c)))))
              (starts (text) `(and ,@(loop for c across text for k from 0 collect `(= (at ,k) ,(char-code c))))))
     (cond ((is "native") (setf (oh native) 1) 1)
+          ((is "gnu89") (setf (oh gnu89) 1) 1)
+          ((is "gnu89-inline") (setf (oh ginl) 1) 1)
+          ((is "permissive") (setf (oh perm) 1) 1)
           ((and (= n 1) (= (at 0) 103)) (setf (oh debug) 1) 1)
           ((and (> n 6) (< (- n 6) 64) (starts "march=")) (setf (oh march) (obj-st start s 6 n)) 1)
           ((and (> n 6) (< (- n 6) 64) (starts "mtune=")) (setf (oh mtune) (obj-st start s 6 n)) 1)
@@ -532,7 +550,7 @@
   "the text at START (or streamed when +stream-start+) is an object of xcc -c: 1, its head in *oh*;
    0 for C; #xFFFFFFFF for the head of an object that xcc cannot read (main.c's cc_object)"
   (declare (type (unsigned-byte 32) start))
-  (setf (oh tg) 0 (oh march) 0 (oh mtune) 0 (oh native) 0 (oh debug) 0)
+  (setf (oh tg) 0 (oh march) 0 (oh mtune) 0 (oh native) 0 (oh debug) 0 (oh gnu89) 0 (oh ginl) 0 (oh perm) 0)
   (macrolet ((starts (text) `(and ,@(loop for c across text for k from 0 collect `(= (obj-byte start ,k) ,(char-code c))))))
     (cond ((not (starts "#pragma xcc object ")) 0)
           ((not (starts "#pragma xcc object 1 ")) #xFFFFFFFF)
@@ -605,6 +623,10 @@
             (t (out-lit "x86-64"))))
     (when (/= (mn mtune-given) 0) (out-lit " mtune=") (out-st (mn mtune-given)))
     (if (= (mn debug-info) 1) (out-lit " g") nil)
+    ;; the dialect the parser reads the object's text in
+    (cond ((>= (mn std-value) +std-gnu89+) (out-lit " gnu89"))
+          ((= (mn ginl) 1) (out-lit " gnu89-inline")))
+    (if (= (mn permissive) 1) (out-lit " permissive") nil)
     (out-byte 10)
     (loop while (and (= ok 1) (< i ntok) (/= (tk kind (+ tb0 i)) +ck-eof+))
           do (let* ((ti (+ tb0 i)) (f (tk file ti)) (len (tk len ti))
@@ -811,7 +833,7 @@
         ((= k +ca-for+) 15)
         ((or (= k +ca-num+) (= k +ca-fnum+) (= k +ca-charlit+) (= k +ca-str+) (= k +ca-id+) (= k +ca-sizeof-t+)
              (= k +ca-break+) (= k +ca-continue+) (= k +ca-goto+) (= k +ca-empty+) (= k +ca-typedef+) (= k +ca-asm+) (= k +ca-init+)
-             (= k +ca-block+))
+             (= k +ca-block+) (= k +ca-labaddr+))
          0)
         (t 1)))
 
@@ -965,11 +987,17 @@
     (declare (type (unsigned-byte 32) b))
     (bytes-lit st-byte "lib")
     (dotimes (i (st-length name)) (st-byte (st-at name i)))
-    (let* ((stem (st-end b)) (so (st-concat-lit stem ".so")) (ar (st-concat-lit stem ".a")))
-      (declare (type (unsigned-byte 32) stem so ar))
+    (let* ((stem (st-end b)) (so (st-concat-lit stem ".so")) (ar (st-concat-lit stem ".a"))
+           (dlla (st-concat-lit stem ".dll.a")) (wlib (st-concat-lit name ".lib"))
+           (win (if (tg-win-p (mn tg)) 1 0)))
+      (declare (type (unsigned-byte 32) stem so ar dlla wlib win))
       (dotimes (i (ag nlibdir))
         (let ((dir (ag libdir i)))
           (declare (type (unsigned-byte 32) dir))
+          (when (= win 1)
+            (let ((p (shared-join dir dlla)))
+              (declare (type (unsigned-byte 32) p))
+              (when (= (ar-exists-p p) 1) (return-from find-lib p))))
           (when (= dynamic 1)
             (let ((p (shared-join dir so)))
               (declare (type (unsigned-byte 32) p))
@@ -977,8 +1005,12 @@
           (when (= archives 1)
             (let ((p (shared-join dir ar)))
               (declare (type (unsigned-byte 32) p))
-              (when (= (ar-exists-p p) 1) (return-from find-lib p))))))
-      (when (= dynamic 0) (return-from find-lib 0))
+              (when (= (ar-exists-p p) 1) (return-from find-lib p)))
+            (when (= win 1)
+              (let ((p (shared-join dir wlib)))
+                (declare (type (unsigned-byte 32) p))
+                (when (= (ar-exists-p p) 1) (return-from find-lib p)))))))
+      (when (or (= dynamic 0) (= win 1)) (return-from find-lib 0))
       (let ((p (shared-find so)))
         (declare (type (unsigned-byte 32) p))
         (if (and (= p 0) (st-is name "dl")) (shared-find (st-lit "libdl.so.2")) p)))))
@@ -1097,12 +1129,155 @@
     (setf (ag needed (ag nneeded)) soname (ag nneeded) (+ (ag nneeded) 1))
     1))
 
+(defun shared-pe-dec (at n)
+  "parse ASCII decimal integer from up to N bytes at text pool AT"
+  (declare (type (unsigned-byte 32) at n))
+  (let ((v 0) (started 0))
+    (declare (type (unsigned-byte 64) v) (type (unsigned-byte 8) started))
+    (dotimes (i n)
+      (let ((c (tx text (+ at i))))
+        (declare (type (unsigned-byte 8) c))
+        (cond ((and (>= c 48) (<= c 57))
+               (setq v (+ (* v 10) (- c 48)) started 1))
+              ((= started 1) (return)))))
+    v))
+
+(defun pe-import-lib-p (path)
+  "1 when PATH is a Windows COFF import library (.a/.lib without #pragma xcc object) or PE .dll"
+  (declare (type (unsigned-byte 32) path))
+  (let ((s (tx nscr)) (at 0) (res 0))
+    (declare (type (unsigned-byte 32) s at) (type (unsigned-byte 8) res))
+    (scr-st path)
+    (setq at (text-read s (- (tx nscr) s) 1))
+    (setf (tx nscr) s)
+    (when (/= at #xFFFFFFFF)
+      (let ((sz (tx nread)))
+        (declare (type (unsigned-byte 32) sz))
+        (cond
+          ((and (>= sz 2) (= (shared-le at 2) #x5A4D)) (setq res 1))
+          ((and (>= sz 8) (= (tx text at) 33) (= (tx text (+ at 1)) 60)
+                (= (tx text (+ at 2)) 97) (= (tx text (+ at 3)) 114)
+                (= (tx text (+ at 4)) 99) (= (tx text (+ at 5)) 104)
+                (= (tx text (+ at 6)) 62) (= (tx text (+ at 7)) 10))
+           (let ((pos 8))
+             (declare (type (unsigned-byte 32) pos))
+             (loop while (<= (+ pos 60) sz) do
+               (let* ((hdr (+ at pos))
+                      (msz (shared-pe-dec (+ hdr 48) 10))
+                      (body (+ hdr 60)))
+                 (declare (type (unsigned-byte 32) hdr body) (type (unsigned-byte 64) msz))
+                 (when (> (+ pos 60 msz) sz) (return))
+                 (unless (and (= (tx text hdr) 47)
+                              (or (= (tx text (+ hdr 1)) 32) (= (tx text (+ hdr 1)) 47)))
+                   (when (and (>= msz 20)
+                              (or (and (= (shared-le body 2) 0) (= (shared-le (+ body 2) 2) #xFFFF))
+                                  (= (shared-le body 2) #x8664)
+                                  (= (shared-le body 2) #xAA64)))
+                     (setq res 1))
+                   (return))
+                 (setq pos (+ pos 60 (logand msz #xFFFFFFFF) (logand msz 1)))))))))
+      (setf (tx ntext) at))
+    res))
+
+(defun shared-pe-lib (path at size optional)
+  "Scan a Windows COFF import library (.a/.lib short or GNU dlltool long) or PE .dll for live host imports."
+  (declare (type (unsigned-byte 32) path at size optional))
+  (setf (ag matched) 0)
+  (let ((want-mach (if (= (mn tg) +tg-x86-64-win64+) #x8664 #xAA64)) (ok 0))
+    (declare (type (unsigned-byte 32) want-mach) (type (unsigned-byte 8) ok))
+    (cond
+      ;; ar archive: COFF Short Import (00 00 FF FF) or GNU dlltool Long COFF (.idata$6)
+      ((and (>= size 8) (= (tx text at) 33) (= (tx text (+ at 1)) 60)
+            (= (tx text (+ at 2)) 97) (= (tx text (+ at 3)) 114)
+            (= (tx text (+ at 4)) 99) (= (tx text (+ at 5)) 104)
+            (= (tx text (+ at 6)) 62) (= (tx text (+ at 7)) 10))
+       (setq ok 1)
+       (let ((pos 8))
+         (declare (type (unsigned-byte 32) pos))
+         (loop while (<= (+ pos 60) size) do
+           (let* ((hdr (+ at pos))
+                  (msz (shared-pe-dec (+ hdr 48) 10))
+                  (body (+ hdr 60)))
+             (declare (type (unsigned-byte 32) hdr body) (type (unsigned-byte 64) msz))
+             (when (> (+ pos 60 msz) size) (return))
+             (when (and (>= msz 20)
+                        (not (and (= (tx text hdr) 47)
+                                  (or (= (tx text (+ hdr 1)) 32) (= (tx text (+ hdr 1)) 47)))))
+               (cond
+                 ((and (= (shared-le body 2) 0) (= (shared-le (+ body 2) 2) #xFFFF))
+                  (let ((mach (shared-le (+ body 6) 2))
+                        (szd (shared-le (+ body 12) 4)))
+                    (declare (type (unsigned-byte 64) mach szd))
+                    (when (and (or (= mach want-mach) (= mach 0)) (> szd 2) (<= (+ 20 szd) msz))
+                      (shared-export (+ body 20) (+ body 20 (logand szd #xFFFFFFFF))))))
+                 ((= (shared-le body 2) want-mach)
+                  (let ((nsec (shared-le (+ body 2) 2))
+                        (optsz (shared-le (+ body 16) 2)))
+                    (declare (type (unsigned-byte 64) nsec optsz))
+                    (when (<= (+ 20 optsz (* 40 nsec)) msz)
+                      (dotimes (s (logand nsec #xFFFF))
+                        (let ((sh (+ body 20 (logand optsz #xFFFF) (* 40 s))))
+                          (declare (type (unsigned-byte 32) sh))
+                          (when (and (= (tx text sh) 46) (= (tx text (+ sh 1)) 105)
+                                     (= (tx text (+ sh 2)) 100) (= (tx text (+ sh 3)) 97)
+                                     (= (tx text (+ sh 4)) 116) (= (tx text (+ sh 5)) 97)
+                                     (= (tx text (+ sh 6)) 36) (= (tx text (+ sh 7)) 54))
+                            (let ((rsz (shared-le (+ sh 16) 4))
+                                  (roff (shared-le (+ sh 20) 4)))
+                              (declare (type (unsigned-byte 64) rsz roff))
+                              (when (and (> rsz 3) (/= roff 0) (<= (+ roff rsz) msz))
+                                (shared-export (+ body (logand roff #xFFFFFFFF) 2)
+                                               (+ body (logand roff #xFFFFFFFF) (logand rsz #xFFFFFFFF)))))))))))))
+             (setq pos (+ pos 60 (logand msz #xFFFFFFFF) (logand msz 1)))))))
+      ;; PE32+ DLL: scan Export Directory names
+      ((and (>= size #x80) (= (shared-le at 2) #x5A4D))
+       (let ((pe (shared-le (+ at #x3C) 4)))
+         (declare (type (unsigned-byte 64) pe))
+         (when (and (<= (+ pe 144) size) (= (shared-le (+ at (logand pe #xFFFFFFFF)) 4) #x00004550))
+           (let* ((coff (+ at (logand pe #xFFFFFFFF) 4))
+                  (mach (shared-le coff 2))
+                  (nsec (shared-le (+ coff 2) 2))
+                  (optsz (shared-le (+ coff 16) 2))
+                  (opt (+ coff 20))
+                  (sh0 (+ opt (logand optsz #xFFFF)))
+                  (ndirs (shared-le (+ opt 108) 4))
+                  (erva (if (and (>= ndirs 1) (>= optsz 120)) (shared-le (+ opt 112) 4) 0)))
+             (declare (type (unsigned-byte 32) coff opt sh0) (type (unsigned-byte 64) mach nsec optsz ndirs erva))
+             (when (and (= mach want-mach) (> nsec 0) (<= (+ (- sh0 at) (* 40 nsec)) size) (/= erva 0))
+               (setq ok 1)
+               ;; Find section containing export directory and name table
+               (dotimes (s (logand nsec #xFFFF))
+                 (let* ((sh (+ sh0 (* 40 s)))
+                        (va (shared-le (+ sh 12) 4)) (rsz (shared-le (+ sh 16) 4)) (roff (shared-le (+ sh 20) 4)))
+                   (declare (type (unsigned-byte 32) sh) (type (unsigned-byte 64) va rsz roff))
+                   (when (and (/= roff 0) (>= erva va) (< erva (+ va rsz)))
+                     (let* ((ef (+ roff (- erva va)))
+                            (nnames (if (<= (+ ef 40) size) (shared-le (+ at (logand ef #xFFFFFFFF) 24) 4) 0))
+                            (nrva (if (<= (+ ef 40) size) (shared-le (+ at (logand ef #xFFFFFFFF) 32) 4) 0)))
+                       (declare (type (unsigned-byte 64) ef nnames nrva))
+                       (when (and (> nnames 0) (>= nrva va) (< nrva (+ va rsz)))
+                         (let ((nf (+ roff (- nrva va))))
+                           (declare (type (unsigned-byte 64) nf))
+                           (when (<= (+ nf (* 4 nnames)) size)
+                             (dotimes (j (logand nnames #xFFFFFFFF))
+                               (let ((srva (shared-le (+ at (logand nf #xFFFFFFFF) (* 4 j)) 4)))
+                                 (declare (type (unsigned-byte 64) srva))
+                                 (when (and (>= srva va) (< srva (+ va rsz)))
+                                   (shared-export (+ at (logand (+ roff (- srva va)) #xFFFFFFFF)) (+ at size))))))))))))))))))
+    (when (= ok 0) (return-from shared-pe-lib 0))
+    (when (and (= optional 1) (= (ag matched) 0)) (return-from shared-pe-lib 1))
+    (when (> (ag matched) 0)
+      (dotimes (i (ag nneeded)) (when (st-eq (ag needed i) path) (return-from shared-pe-lib 1)))
+      (setf (ag needed (ag nneeded)) path (ag nneeded) (+ (ag nneeded) 1)))
+    1))
+
 (defun shared-check ()
   "After lowering, check only live imports. Reclaim each file's temporary bytes before the next input."
   (when (= (ag nso) 0) (return-from shared-check 1))
   ;; Archive selection has finished. Reuse its name marks (2 referenced, 3 resolved).
   (dotimes (i (tx nnames)) (setf (lk mark i) 0))
-  (dotimes (k (lw nhost)) (setf (lk mark (lw hostname k)) 2))
+  (dotimes (k (lw nhost))
+    (when (/= (lw hostname k) +nooff+) (setf (lk mark (lw hostname k)) 2)))
   (let ((i 0))
     (declare (type (unsigned-byte 32) i))
     (loop while (< i (ag nso)) do
@@ -1112,14 +1287,16 @@
         (setq at (text-read s (- (tx nscr) s) 1))
         (setf (tx nscr) s)
         (when (or (= at #xFFFFFFFF)
-                  (= (if (and (>= (tx nread) 4) (= (shared-le at 4) #x464C457F))
-                         (shared-elf path at (tx nread) (ag optional i)) (shared-script path at (+ at (tx nread)))) 0))
+                  (= (cond ((tg-win-p (mn tg)) (shared-pe-lib path at (tx nread) (ag optional i)))
+                           ((and (>= (tx nread) 4) (= (shared-le at 4) #x464C457F))
+                            (shared-elf path at (tx nread) (ag optional i)))
+                           (t (shared-script path at (+ at (tx nread))))) 0))
           (say "xcc: cannot link shared input " (:st path)) (return-from shared-check 0))
         (when (/= (tx full) 0) (say-full) (return-from shared-check 0))
         (setf (tx ntext) at)
         (setq i (+ i 1)))))
   (dotimes (k (lw nhost))
-    (when (= (lk mark (lw hostname k)) 2)
+    (when (and (/= (lw hostname k) +nooff+) (= (lk mark (lw hostname k)) 2))
       (msg-lit "xcc: no shared definition of ") (msg-name (lw hostname k)) (say "")
       (return-from shared-check 0)))
   1)
@@ -1221,6 +1398,10 @@
     (setf (tx nscr) s)
     r))
 
+;; the bytes of stack the caller has, after asking the host for WANT of it
+(defhost host-stack-reserve ((want u64)) u64
+  want)
+
 (defun self-dir-read ()
   "the directory of this xcc (main.c's cc_self_find) -> a string handle, or 0"
   (let ((n (lib::host-self-dir +io+ +arg-max+)))
@@ -1245,7 +1426,7 @@
   "the directory of xcc's C library (main.c's cc_libc_dir) -> a string handle, or 0"
   (when (> (st-length (mn libc-given)) 0)
     (return-from cc-libc-dir (mn libc-given)))
-  (let ((d (st-setting "libc-dir")))
+  (let ((d (st-build-path 0)))
     (declare (type (unsigned-byte 32) d))
     (when (and (/= d 0) (st-exists-p (st-join-slash d "start.c")))
       (return-from cc-libc-dir d)))
@@ -1273,7 +1454,7 @@
          (rt 0))
     (declare (type (unsigned-byte 32) cb darwin pe-out rt))
     (when (= (st-length cb) 0)
-      (let ((d (if (= a64 1) (st-setting "cbcaot-a64") (st-setting "cbcaot"))))
+      (let ((d (st-build-path (if (= a64 1) 2 1))))
         (declare (type (unsigned-byte 32) d))
         (when (and (/= d 0) (st-exec-ok-p d)) (setq cb d))))
     (when (= (st-length cb) 0)
@@ -1339,7 +1520,7 @@
         (setq pos (exec-arg-push pos (ag needed i))))
       (when (= (mn standalone) 1)
         (setq pos (exec-arg-push pos (st-lit "--standalone"))))
-      (when (and (/= rt 0) (= (mn standalone) 0) (= (ag nso) 0))
+      (when (and (/= rt 0) (= (mn standalone) 0) (or (= pe-out 1) (= (ag nso) 0)))
         (setq pos (exec-arg-push pos (st-lit "--runtime")))
         (setq pos (exec-arg-push pos rt)))
       (setq pos (exec-arg-push pos (st-lit "--exec")))
@@ -1583,6 +1764,8 @@
                       (setf (mn exe-file) (next))
                       (when (= (mn want-code) 0) (setf (mn want-code) 1)))
                      ((st-is h "--native") (setf (mn native-memory) 1))
+                     ((st-is h "-fexceptions") (setf (mn exceptions) 1))
+                     ((st-is h "-fno-exceptions") (setf (mn exceptions) 0))
                      ((st-is h "-static") (setf (mn static-link) 1))
                      ((st-is h "--standalone") (setf (mn standalone) 1))
                      ((and (st-is h "--cbcaot") more) (setf (mn cbcaot) (next)))
@@ -1646,7 +1829,16 @@
                         (declare (type (unsigned-byte 32) v))
                         (dotimes (k (st-length v)) (dt-quote-byte (st-at v k)))))
                      ((and (st-starts h "-std=") (/= (std-version h 5) 0)) (setf (mn std-value) (std-version h 5)))
-                     ((st-is h "-nostdlib") (setf (mn no-libc) 1))
+                     ((st-is h "-nostdlib") (setf (mn no-libc) 1 (mn no-start) 1))
+                     ((st-is h "-nodefaultlibs") (setf (mn no-libc) 1))
+                     ((st-is h "-nostartfiles") (setf (mn no-start) 1))
+                     ((st-is h "-nostdinc") (setf (pp nostdinc) 1))
+                     ((st-is h "-ffreestanding") (setf (pp freestanding) 1))
+                     ((st-is h "-fhosted") (setf (pp freestanding) 0))
+                     ((st-is h "-fgnu89-inline") (setf (mn ginl) 1))
+                     ;; GCC 14 made these errors; this gives back implicit int and implicit declarations. What else GCC
+                     ;; then lets pass, xcc still refuses by name
+                     ((st-is h "-fpermissive") (setf (mn permissive) 1))
                      ((st-is h "-O0") (setf (mn no-opt) 1))
                      ((or (st-is h "-O") (st-is h "-O1") (st-is h "-O2") (st-is h "-O3") (st-is h "-Os"))
                       (setf (mn no-opt) 0))
@@ -1695,7 +1887,7 @@
                      ((and (st-starts h "-L") (> (st-length h) 2)) (list-add 3 (rest 2)))
                      ((and (st-is h "-l") more) (list-add 4 (next)))
                      ((and (st-starts h "-l") (> (st-length h) 2)) (list-add 4 (rest 2)))
-                     ((and (/= (st-at h 0) 45) (shared-path-p h))
+                     ((and (/= (st-at h 0) 45) (or (shared-path-p h) (ext-is h ".dll") (ext-is h ".lib")))
                       (unless (= (shared-queue h) 1) (return-from opts 2)))
                      ((and (/= (st-at h 0) 45) (ext-is h ".a")) (list-add 5 h))
                      ((/= (st-at h 0) 45)
@@ -1819,16 +2011,20 @@
                                  (or (not (libc-part-p l)) (st-is l "c") (st-is l "m"))) 1 0))
                (p (find-lib l dynamic (if (libc-part-p l) 0 1))))
           (declare (type (unsigned-byte 32) l dynamic p))
-          (cond ((and (/= p 0) (ext-is p ".a")) (list-add 5 p))
+          (cond ((and (/= p 0) (tg-win-p (mn tg)) (= (pe-import-lib-p p) 1))
+                 (when (= (shared-queue p) 0) (return-from run 2)))
+                ((and (/= p 0) (ext-is p ".a")) (list-add 5 p))
                 ((/= p 0) (when (= (shared-queue p) 0) (return-from run 2)))
                 ((not (libc-part-p l))
                  (say "xcc: -l" (:st l) ": cannot find lib" (:st l) ".so or lib" (:st l) ".a")
                  (return-from run 2)))))
       (dotimes (k (ag narchive))
-        (when (= (ar-read (ag archive k)) 0)
-          (when (/= (tx full) 0) (return-from run (say-full)))
-          (say "")
-          (return-from run 1)))
+        (if (and (tg-win-p (mn tg)) (= (pe-import-lib-p (ag archive k)) 1))
+            (when (= (shared-queue (ag archive k)) 0) (return-from run 2))
+            (when (= (ar-read (ag archive k)) 0)
+              (when (/= (tx full) 0) (return-from run (say-full)))
+              (say "")
+              (return-from run 1))))
       (when (/= (tx full) 0) (return-from run (say-full))))
     #xFFFFFFFF))
 
@@ -1932,20 +2128,25 @@
                (say "xcc: the link of a program for " (:tg (mn tg))
                     ": cbcaot writes executables for x86-64 and AArch64 only (N2) " :doc)
                (return-from run 2))
-             (when (and (= (mn no-libc) 0) (= dir 0))
+             (when (and (or (= (mn no-libc) 0) (= (mn no-start) 0)) (= dir 0))
                (say "xcc: the link adds xcc's C library, and this xcc does not know its directory: "
                     "set XCC_LIBC_DIR, or give -nostdlib and the library's files " :doc)
                (return-from run 2))
-             (when (and (> (ag nso) 0) (or (/= (mn host-os) 1)
-                                            (and (/= (mn tg) +tg-x86-64+) (/= (mn tg) +tg-aarch64+))))
-               (say "xcc: shared inputs require a Linux ELF64 target") (return-from run 2))
-             (when (and (> (ag nso) 0) (= (mn no-libc) 0))
-               (list-add 0 (st-join-slash dir "start.c"))
+             (when (and (> (ag nso) 0)
+                        (not (tg-win-p (mn tg)))
+                        (or (/= (mn host-os) 1)
+                            (and (/= (mn tg) +tg-x86-64+) (/= (mn tg) +tg-aarch64+))))
+               (say "xcc: shared inputs require a Linux ELF64 or Windows target") (return-from run 2))
+             (when (and (> (ag nso) 0) (not (tg-win-p (mn tg))) (= (mn no-libc) 0))
+               (when (= (mn no-start) 0) (list-add 0 (st-join-slash dir "start.c")))
                (when (= (shared-queue (shared-find (st-lit "libc.so.6"))) 0) (return-from run 2)))
-             (when (and (= (ag nso) 0) (= (mn no-libc) 0))
+             ;; the start file (-nostartfiles leaves it out) and the library's files (-nodefaultlibs); -nostdlib both
+             (when (and (or (= (ag nso) 0) (tg-win-p (mn tg))) (= (mn no-start) 0))
+               (list-add 0 (st-join-slash dir "start.c")))
+             (when (and (or (= (ag nso) 0) (tg-win-p (mn tg))) (= (mn no-libc) 0))
                (macrolet ((add-libc ()
                             `(progn
-                               ,@(loop for f in '("start.c" "stdio.c" "scanf.c" "sys.c" "malloc.c" "string.c"
+                               ,@(loop for f in '("stdio.c" "scanf.c" "sys.c" "malloc.c"
                                                   "ctype.c" "stdlib.c" "strtod.c" "math.c" "proc.c" "pthread.c")
                                        collect `(list-add 0 (st-join-slash dir ,f))))))
                  (add-libc)))
@@ -1953,8 +2154,9 @@
                     (img (st-concat-lit lo ".img")))
                (declare (type (unsigned-byte 32) lo img))
                (setf (mn link-out) lo (mn exe-file) img (mn want-code) 1 (mn to) 0))))
-          ((= (mn no-libc) 1)
-           (say "xcc: -nostdlib goes with the link")
+          ((and (or (= (mn no-libc) 1) (= (mn no-start) 1))
+                (= (mn want-code) 0) (= (mn exe-file) 0))
+           (say "xcc: -nostdlib, -nodefaultlibs and -nostartfiles go with the link, --exe or --bitcode")
            (return-from run (usage))))
     (when (or (and (= (ag npath) 0) (= (mn link-mode) 0))
               (and (= (mn want-tree) 0) (= (mn want-code) 0) (= (mn want-c) 0) (= (mn want-e) 0) (= (mn want-m) 0))
@@ -1973,6 +2175,16 @@
             ((/= (mn image-file) 0) (msg-lit "--image")) (t (msg-lit "-o")))
       (say "")
       (return-from run (usage)))
+    ;; -fexceptions: the host's unwinder goes through the frames (irunwind.lisp, "native"), which only cbcaot's
+    ;; ELF object for x86-64 says to it
+    (when (= (mn exceptions) 1)
+      (unless (and (= (mn tg) +tg-x86-64+) (= (mn link-mode) 0) (= (mn want-c) 0)
+                   (or (= (mn want-e) 1) (= (mn want-m) 1)
+                       (and (= (mn native-memory) 1) (= (mn image-file) 0) (= (mn want-tree) 0))))
+        (say "xcc: -fexceptions goes with --native and --exe or --bitcode for x86_64-sysv, whose object cbcaot "
+             "gives unwind tables; not with -c, the link or another target")
+        (return-from run (usage)))
+      (define (st-lit "__EXCEPTIONS") 0))
     ;; <errno.h> names the host's errno there (tools/xcc/README.md, "Calls of the host")
     (when (= (mn native-memory) 1) (define (st-lit "__xspe_cc_native__") 0))
     ;; the compiler's own macros first (-std=, the CPU's): a -D or -U after them changes them;
@@ -1980,9 +2192,11 @@
     (setf (bf nall) 0)
     (when (/= (mn std-value) 0)
       (bytes-lit all-byte "#undef __STDC_VERSION__
-#define __STDC_VERSION__ ")
-      (all-std (mn std-value))
-      (all-byte 10))
+")
+      (when (< (mn std-value) +std-gnu89+)
+        (bytes-lit all-byte "#define __STDC_VERSION__ ")
+        (all-std (mn std-value))
+        (all-byte 10)))
     (dotimes (k (cpu ndefs)) (all-byte (cpu defs k)))
     (dotimes (k (bf ndefs)) (all-byte (bf defs k)))
     ;; -iquote first ("..." only), then -I, then -isystem, as GCC searches them ([GCC16])
@@ -1992,6 +2206,15 @@
     (dotimes (k (ag nsysdir)) (incdir-add (ag sysdir k) 1))
     (when (/= (tx full) 0) (return-from run (say-full)))
     #xFFFFFFFF))
+
+(defun provide-libc ()
+  "xcc's own library's functions that the program uses, made from their declarations (libc.lisp): not with
+   -nodefaultlibs or -nostdlib, nor in a link with the system's shared libraries, whose C library is the
+   program's. With --native they are the program's own when it has the library's start, and else calls of the
+   host, whose C library the image is called into. -ffreestanding links the library as a hosted program's
+   (GCC's way)"
+  (when (and (= (mn no-libc) 0) (or (tg-win-p (mn tg)) (= (ag nso) 0)))
+    (lc-add-unit (mn native-memory))))
 
 (defun main-units ()
   "main.c's main: each unit -> the exit status"
@@ -2070,7 +2293,11 @@
               ;; no warnings of the files the link adds: the library's and the archives'
               (when (and (= (mn link-mode) 1) (>= i (mn nuser)))
                 (setf (cw inhibit) 1))
+              (setf (pp force-builtin)
+                    (if (and (= (mn link-mode) 1) (= (mn no-libc) 0)
+                             (>= i (mn nuser)) (< i (+ (mn nuser) 12))) 1 0))
               (setq ntok (cf-preprocess ns nl start tlen (mn tg)))
+              (setf (pp force-builtin) 0)
               (stream-close)
               (when (/= (tx full) 0) (setf (cw inhibit) saved-inh) (return-from run (say-full)))
               (when (= ntok 0)
@@ -2080,6 +2307,12 @@
                 (return-from run 1))
               ;; -E and -M/-MM: no parse; -c: the parse finds errors before the object is written
               (when (and (= (mn want-e) 0) (= (mn want-m) 0))
+                ;; the dialect is of the user's files: the library the link adds is C99's
+                (let ((own (if (and (= (mn link-mode) 1) (>= i (mn nuser))) 0 1)))
+                  (declare (type (unsigned-byte 32) own))
+                  (setq *gnu89* (if (= obj 0) (if (and (= own 1) (>= (mn std-value) +std-gnu89+)) 1 0) (oh gnu89))
+                        *gnu89-inline* (if (= (if (= obj 0) (if (= own 1) (mn ginl) 0) (oh ginl)) 1) 1 *gnu89*)
+                        *implicit* (if (= (if (= obj 0) (if (= own 1) (mn permissive) 0) (oh perm)) 1) 1 *gnu89*)))
                 (let ((ok (cf-parse ntok (mn tg))) (k (un cur)))
                   (declare (type (unsigned-byte 32) ok k))
                   (setf (cw inhibit) saved-inh)
@@ -2106,6 +2339,8 @@
       (when (or (= (mn want-c) 1) (= (mn want-e) 1) (= (mn want-m) 1)) (return-from run 0))
       (when (= (mn link-mode) 1)
         (when (> nmember 0) (link-select-members npath nmember))
+        (provide-libc)
+        (setf (lw eh-native) 0)
         (setf (lw tg) (mn tg) (lw base) (if (and (or (= (mn tg) +tg-x86-64-win64+) (= (mn host-os) 3)) (= (mn base) #x10000)) #x10000000 (mn base)))
         (return-from run
           (if (and (= (code) 0) (= (shared-check) 1)
@@ -2113,6 +2348,9 @@
               0
               1)))
       (when (/= (mn want-code) 0)
+        (provide-libc)
+        (when (/= (tx full) 0) (return-from run (say-full)))
+        (setf (lw eh-native) (mn exceptions))
         (setf (lw tg) (mn tg) (lw base) (if (and (= (mn native-memory) 1) (or (= (mn tg) +tg-x86-64-win64+) (= (mn host-os) 3)) (= (mn base) #x10000)) #x10000000 (mn base)))
         (return-from run (code))))
     ;; not what the built-in headers declare: the first unit's
@@ -2136,9 +2374,12 @@
         (mn host-os) (cond ((= +host-linux+ 1) 1) ((= +host-apple+ 1) 2) ((= +host-win32+ 1) 3) (t 0))
         (mn os-given) 0
         (mn want-m) 0 (mn want-mp) 0 (mn no-opt) 0)
+  (setf (mn exceptions) 0)
   (setf (ag nso) 0 (ag nneeded) 0 (mn static-link) 0
         (ag npath) 0 (ag nincdir) 0 (ag nsysdir) 0 (ag nqdir) 0 (ag nlibdir) 0 (ag nlib) 0 (ag narchive) 0
         (pp nincdirs) 0 (pp mmd) 0 (bf nimac) 0)
+  ;; 96 MiB: +nest-most+ levels, and below the gap Linux leaves under the stack
+  (stack-limits (host-stack-reserve #x6000000))
   (let ((r (main-args)))
     (declare (type (unsigned-byte 32) r))
     (when (= r #xFFFFFFFF) (setq r (main-cpu)))

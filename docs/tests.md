@@ -296,10 +296,12 @@ cmake -B build "-DXSPE_BE_CC=clang;--target=powerpc64-linux-musl;--sysroot=<root
   loads libraries and checks their entry-point types, and `isel_airgpu` runs the compute
   cases, all on the Metal device under `MTL_DEBUG_LAYER=1`. Elsewhere the offline checks
   still run.
-* **Input** (`hid_win32_rawinput`, `hid_win32_xinput`, `hid_win32_xinput_dll` on Windows): tests Win32 rawinput
-  alone, direct-linked `rawinput_xinput`, and dynamically loaded `rawinput_xinput_dll` XInput polling,
-  button/stick/trigger mapping, slot 0 keyboard-as-pad merging, and per-slot `dwPacketNumber` timestamp
-  updates (`tests/lib/hidwin32.c`, [docs/hid.md](hid.md)).
+* **Input** (`hid_win32_rawinput`, `hid_win32_rawinput_hid`, `hid_win32_rawinput_hid_xinput`, `hid_win32_xinput`,
+  `hid_win32_xinput_dll` on Windows): tests Win32 rawinput alone, native `rawinput_hid` HID report parsing and
+  button/axis/hat/trigger mapping (DualSense, Switch Pro, DirectInput HID pads), composed
+  `rawinput_hid_xinput` slot coexistence and `IG_` deduplication, direct-linked `rawinput_xinput`, and dynamically
+  loaded `rawinput_xinput_dll` XInput polling, slot 0 keyboard-as-pad merging, and per-slot timestamp updates
+  (`tests/lib/hidwin32.c`, [docs/hid.md](hid.md)).
 * **Recompiler IA-32 space** (`rec_spui386_space`): lowers `src/rec/spu.lisp` and `src/rec/space.lisp`
   via `ctil --emit` and checks the decoded IA-32 cdecl store-check sequence (`rec-space-store-check`) and
   declared-space operand encoding (`rec-x86-space`).
@@ -486,7 +488,7 @@ own glob check, run apart, decide), is refused, with both values. A test reaches
 A CMake file the configure step reads (`CMakeLists.txt`, a `.cmake` file) whose comments or layout alone changed
 reaches nothing. Any other change to a file the configure step reads (those, `cpmfile.json`, a file it copies)
 reaches the tests that are new, or whose command line, build inputs or configure-written files differ from a tree
-configured from the merge base, as `suite-set.py` compares them. The script makes that tree itself in `DIR/affected-base` (a detached worktree and a configure-only build
+configured from the merge base, as `suite-set.py` compares them. The script makes that tree itself in `DIR/affected-base` (a detached checkout sharing the repository's object store, with no worktree registered, and a configure-only build
 with DIR's cache keys; a key declared in a changed file takes the base's own default, said with both values),
 says where and how long it took, and keeps it for the next run; `--base-build` names one instead. When DIR's
 `XSPE_MACHINE` has no `src/sys/<machine>/machine.cmake` at the merge base (a range that adds the machine), the

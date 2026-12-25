@@ -9,6 +9,7 @@ machine by reusing xspe's existing standalone measurement tools:
   2. vkcost    tools/vkcost (N shuffled seeds)  -> aggregate.py + fit.py -> reference/
   3. platform  tests/hostisa/platprobe.c        -> src/hostisa/platform/<os>-<slug>.lisp
   4. isameas   tools/isameas (target isameas)   -> src/isa/<isa>/cost/<model>.lisp
+  5. placecal  tools/placecal/placecal.c        -> SPU CPU-vs-GPU placement (K, D, window)
 
 Writes a single SUMMARY.md in --out with every ready-to-paste S-expression row,
 suggested tools/vkcost/results/... destination, and the exact next-step cost_gen
@@ -25,6 +26,7 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import json
 import os
 import platform
 import re
@@ -38,7 +40,7 @@ from typing import Any
 
 sys.dont_write_bytecode = True
 
-ALL_STEPS = ("pool", "vkcost", "platform", "isameas")
+ALL_STEPS = ("pool", "vkcost", "platform", "isameas", "placecal")
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -668,6 +670,166 @@ def run_step_isameas(repo_root: Path, out_dir: Path, host: dict[str, Any], args:
     return {"status": "measured", "commands": [fmt_cmd(cfg_cmd), fmt_cmd(bld_cmd)], "output_file": out_file}
 
 
+def parse_placecal_output(text: str) -> dict[str, Any]:
+    """Parse --format json (xspe-silicon-cal-v1) or --format text stdout of tools/placecal/placecal.c."""
+    stripped = text.lstrip()
+    if stripped.startswith("{"):
+        try:
+            data = json.loads(stripped)
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"placecal JSON parse error: {exc}") from exc
+        if not isinstance(data, dict) or not isinstance(data.get("cpu"), dict) or not isinstance(data.get("gpu"), dict):
+            raise ValueError("placecal JSON missing required 'cpu' or 'gpu' sections")
+        cpu = data["cpu"]
+        gpu = data["gpu"]
+        out: dict[str, Any] = {
+            "schema": data.get("schema"),
+            "host_slug": data.get("host_slug"),
+            "gpu_present": bool(gpu.get("present")),
+        }
+        if isinstance(cpu.get("isa"), str):
+            out["cpu_isa"] = cpu["isa"]
+        if isinstance(cpu.get("boost_ghz"), (int, float)):
+            out["fcpu_ghz"] = float(cpu["boost_ghz"])
+        if isinstance(cpu.get("dram_gb_s"), (int, float)):
+            out["cpu_dram_gb_s"] = float(cpu["dram_gb_s"])
+        if not out["gpu_present"]:
+            return out
+        if isinstance(gpu.get("name"), str):
+            out["device"] = gpu["name"]
+        if isinstance(gpu.get("vendor_id"), str):
+            out["vendor"] = gpu["vendor_id"].lower()
+        if isinstance(gpu.get("device_id"), str):
+            out["device_id"] = gpu["device_id"].lower()
+        if isinstance(gpu.get("topology"), str):
+            out["topology"] = gpu["topology"]
+        if isinstance(gpu.get("dispatch_us"), (int, float)):
+            out["dispatch_us"] = float(gpu["dispatch_us"])
+        if isinstance(gpu.get("warp_fadds_per_s"), (int, float)):
+            out["fgpu_warp_fadds_s"] = float(gpu["warp_fadds_per_s"])
+        for row in gpu.get("transfer_sweep") or []:
+            if isinstance(row, dict) and row.get("kib") == 256 and isinstance(row.get("rt_us"), (int, float)):
+                out["window_us"] = float(row["rt_us"])
+                break
+        lp = gpu.get("legacy_place")
+        if not isinstance(lp, dict):
+            raise ValueError("placecal JSON missing gpu.legacy_place")
+        for key in ("k_ppm", "dispatch_units", "window_units"):
+            val = lp.get(key)
+            if not isinstance(val, int) or isinstance(val, bool):
+                raise ValueError(f"placecal JSON missing gpu.legacy_place.{key}")
+            out[key] = val
+        return out
+
+    # Plain-text fallback (--format text from tools/placecal/placecal.c)
+    out = {}
+    m = re.search(r"^CPU:\s+isa=(\S+)\s+boost=([0-9.]+)\s+GHz", text, re.M)
+    if m:
+        out["cpu_isa"] = m.group(1)
+        out["fcpu_ghz"] = float(m.group(2))
+    if re.search(r"^GPU:\s+none\b", text, re.M):
+        out["gpu_present"] = False
+        return out
+    m = re.search(r"^GPU:\s+(.+?)\s+\((0x[0-9a-fA-F]+):(0x[0-9a-fA-F]+),\s*(uma|discrete)", text, re.M)
+    if m:
+        out["gpu_present"] = True
+        out["device"] = m.group(1).strip()
+        out["vendor"] = m.group(2).lower()
+        out["device_id"] = m.group(3).lower()
+        out["topology"] = m.group(4)
+    m = re.search(r"dispatch D:\s+median\s+([0-9.]+)\s+us", text)
+    if m:
+        out["dispatch_us"] = float(m.group(1))
+    m = re.search(r"compute F:.*?\(([0-9.eE+-]+)\s+warp-fadds/s", text)
+    if m:
+        out["fgpu_warp_fadds_s"] = float(m.group(1))
+    m = re.search(r"\+place-k-ppm\+\s+(\d+)", text)
+    if m:
+        out["k_ppm"] = int(m.group(1))
+    m = re.search(r"\+place-dispatch-units\+\s+(\d+)", text)
+    if m:
+        out["dispatch_units"] = int(m.group(1))
+    m = re.search(r"\+place-window-units\+\s+(\d+)", text)
+    if m:
+        out["window_units"] = int(m.group(1))
+    required = ("k_ppm", "dispatch_units", "window_units")
+    missing = [k for k in required if k not in out]
+    if missing:
+        raise ValueError(f"placecal output missing fields: {', '.join(missing)}")
+    out.setdefault("gpu_present", True)
+    return out
+
+
+def format_placecal_sexp(parsed: dict[str, Any], host: dict[str, Any]) -> str:
+    """Format a ready-to-use PLACE-RECALIBRATE call (or CPU-only note) from tools/placecal."""
+    fcpu = parsed.get("fcpu_ghz")
+    if not parsed.get("gpu_present", True):
+        fcpu_s = f", f_cpu {fcpu:.3f} GHz" if fcpu is not None else ""
+        return (
+            f";; CPU-only calibration ({host['cpu_brand']}, {host['os_label']}, tools/placecal {host['date']}{fcpu_s})\n"
+            ";; No Vulkan GPU detected; GPU placement constants unchanged."
+        )
+    dev = parsed.get("device") or (host["gpus"][0].get("deviceName", "unknown GPU") if host.get("gpus") else "unknown GPU")
+    disp_us = parsed.get("dispatch_us")
+    win_us = parsed.get("window_us")
+    topo = parsed.get("topology")
+    detail = []
+    if topo:
+        detail.append(topo)
+    if fcpu is not None:
+        detail.append(f"f_cpu {fcpu:.3f} GHz")
+    if disp_us is not None:
+        detail.append(f"D {disp_us:.1f} us")
+    if win_us is not None:
+        detail.append(f"window {win_us:.1f} us")
+    note = f"; {', '.join(detail)}" if detail else ""
+    return (
+        f";; {dev} + {host['cpu_brand']}, {host['os_label']}, tools/placecal {host['date']}{note}\n"
+        f"(place-recalibrate {parsed['k_ppm']} {parsed['dispatch_units']} {parsed['window_units']})"
+    )
+
+
+def run_step_placecal(repo_root: Path, out_dir: Path, host: dict[str, Any], args: argparse.Namespace) -> dict[str, Any]:
+    cc = host["cc"]
+    if not cc:
+        return {"status": "failed", "reason": "no C compiler found (pass --cc)", "commands": []}
+    src = repo_root / "tools" / "placecal" / "placecal.c"
+    pc_out = out_dir / "placecal"
+    exe_suffix = ".exe" if host["os_kind"] == "windows" else ""
+    bin_path = out_dir / "bin" / f"placecal{exe_suffix}"
+    lisp_out = pc_out / "placecal.lisp"
+    if is_msvc_cl(cc):
+        compile_cmd = [cc, "/O2", "/W4", str(src), f"/Fe:{bin_path}"]
+    elif host["os_kind"] == "windows":
+        compile_cmd = [cc, "-std=c99", "-O2", str(src), "-o", str(bin_path), "-lm"]
+    elif host["os_kind"] == "linux":
+        compile_cmd = [cc, "-std=c99", "-O2", str(src), "-o", str(bin_path), "-ldl", "-lm"]
+    else:
+        compile_cmd = [cc, "-std=c99", "-O2", str(src), "-o", str(bin_path), "-lm"]
+    run_cmd_line = [str(bin_path), "--format", "json", "--out-lisp", str(lisp_out)]
+    cmds = [compile_cmd, run_cmd_line]
+
+    if args.dry_run:
+        return {"status": "dry-run", "commands": [fmt_cmd(c) for c in cmds]}
+
+    bin_path.parent.mkdir(parents=True, exist_ok=True)
+    pc_out.mkdir(parents=True, exist_ok=True)
+    run_cmd(compile_cmd, cwd=repo_root)
+    p = run_cmd(run_cmd_line, cwd=repo_root, capture=True)
+    raw_path = pc_out / "placecal.json"
+    raw_path.write_text(p.stdout, encoding="utf-8")
+    parsed = parse_placecal_output(p.stdout)
+    sexp = format_placecal_sexp(parsed, host)
+    return {
+        "status": "measured",
+        "commands": [fmt_cmd(c) for c in cmds],
+        "parsed": parsed,
+        "sexp": sexp,
+        "raw_path": str(raw_path),
+        "lisp_out": str(lisp_out),
+    }
+
+
 # ---- Summary writer ----
 
 def render_summary_md(host: dict[str, Any], results: dict[str, dict[str, Any]], out_dir: Path) -> str:
@@ -786,6 +948,26 @@ def render_summary_md(host: dict[str, Any], results: dict[str, dict[str, Any]], 
             lines.append("```")
             lines.append("")
 
+    # placecal section
+    pcr = results.get("placecal")
+    if pcr and pcr.get("status") != "skipped":
+        lines.append("## 5. SPU CPU-vs-GPU Placement Calibration (`tools/placecal`)")
+        lines.append("")
+        if pcr["status"] == "measured":
+            lines.append("Runtime recalibration call for `src/rec/place.lisp`:")
+            lines.append("")
+            lines.append("```lisp")
+            lines.append(pcr["sexp"])
+            lines.append("```")
+        elif pcr.get("commands"):
+            lines.append("Commands:")
+            lines.append("```sh")
+            lines.extend(pcr["commands"])
+            lines.append("```")
+        elif pcr.get("reason"):
+            lines.append(f"Skipped: {pcr['reason']}")
+        lines.append("")
+
     lines.append("## Next Steps (Regenerate & Verify)")
     lines.append("")
     lines.append("After copying any new `tools/vkcost/results/.../reference` folder or updating `tools/costgen/costgen.c`, regenerate and verify the committed cost tables:")
@@ -833,9 +1015,9 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p.add_argument("--seeds", type=int, default=5,
                    help="Number of shuffled vkcost runs (--seed 1..N, default: 5)")
     p.add_argument("--only", default=None,
-                   help="Comma-separated subset of steps to run: pool,vkcost,platform,isameas")
+                   help="Comma-separated subset of steps to run: pool,vkcost,platform,isameas,placecal")
     p.add_argument("--skip", default=None,
-                   help="Comma-separated subset of steps to skip: pool,vkcost,platform,isameas")
+                   help="Comma-separated subset of steps to skip: pool,vkcost,platform,isameas,placecal")
     p.add_argument("--device", default=None,
                    help="PCI bus address DDDD:BB:DD.F passed to vkcost --device")
     p.add_argument("--dry-run", action="store_true",
@@ -885,6 +1067,7 @@ def main(argv: list[str] | None = None) -> int:
         "vkcost": run_step_vkcost,
         "platform": run_step_platform,
         "isameas": run_step_isameas,
+        "placecal": run_step_placecal,
     }
     results: dict[str, dict[str, Any]] = {}
     rc = 0

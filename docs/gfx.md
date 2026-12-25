@@ -107,8 +107,8 @@ with their `w` for perspective-correct interpolation, topology `polygon`,
 texture 0 in one of its seven formats, the texture functions `toon` and
 `toon-highlight`, the alpha test, blend 0, depth less or equal, fog with
 source `depth-table`, rules `nds-spans`. Its polygon IDs (translucency,
-edges, shadows) and tables stay its own; its reference rasterizer reads
-both.
+edges, shadows) and tables stay its own; its rules (prim.lisp, pixel.lisp,
+pass.lisp) read both.
 
 The GameCube's GX (src/isa/gx, derive.lisp) writes its TEV as `tev-stage`
 (up to 16 stages in GX's own codes: d + ((1 - c) a + c b) + bias times the
@@ -353,16 +353,17 @@ except for a primitive that samples texels it draws itself
 ([src/present/README.md](../src/present/README.md)). The GS's local memory
 is kept on the GPU (src/sys/ps2/gsqueue.lisp, the PS2's `--gs`): its transfers are
 unpacked there, its CLUT loads made there and its picture made there, each
-word as the reference writes it, and its primitives drawn there by compute shaders that repeat
-the reference's steps. The picture's hash (`--frame-hashes`) is the device layer's FNV-1a of a
+word as the reference writes it, and its primitives drawn there by the instructions that the
+reference draws by (src/isa/gs/prim.lisp, pixel.lisp): the set-up on the processor, a row's and a
+pixel's on the card. The picture's hash (`--frame-hashes`) is the device layer's FNV-1a of a
 copy the frame makes at its end, taken when the device has run that frame (two frames are in
 flight, so its line comes a picture or two later, in order), with no wait of its own; `--gs
 check` and the summary's last picture hash read theirs back at once. A triangle's colour and
 depth, and a triangle's and a sprite's U and V, are whole numbers on both sides, the exact
 quotients of its planes rounded down (the
-maintainer's choice of 2026-12-22): the reference divides (`gs-plane`, src/isa/gs/draw.lisp), and
-the shader guesses the quotient in floats and puts it right by the remainder, so every device
-gives the same ones. Floats had missed the colour by one step in about one value of 100000, and
+maintainer's choice of 2026-12-22): the set-up divides once a primitive (`gs-set-plane`), and a row
+and a pixel have the exact quotient by adding and multiplying in 32 bits (`gs-quotient`), so every
+device gives the same ones. Floats had missed the colour by one step in about one value of 100000, and
 doubles the depth in one of 20 million; a sprite drawn texel for pixel by U and V had 3.8 % of
 its pixels on the texel beside their own, in repeated columns. The other float steps (S, T and Q,
 fog, lines) are, in an HLE build, the GPU's own floats, OpFDiv's 2.5 ULP included

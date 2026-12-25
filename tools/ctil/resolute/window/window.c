@@ -308,12 +308,7 @@ static void set_flag(uint32_t i, uint32_t flag, int on)
 /* the logical size of PIXELS at the scale Q16: rounded to the nearest */
 static uint32_t logical_of(uint32_t pixels, uint32_t q16)
 {
-	uint64_t w = pixels & 0xFFFF, h = pixels >> 16;
-	if (q16 == 0 || q16 == 65536)
-		return pixels;
-	w = (w * 65536 + q16 / 2) / q16;
-	h = (h * 65536 + q16 / 2) / q16;
-	return (uint32_t)(w & 0xFFFF) | (uint32_t)(h & 0xFFFF) << 16;
+	return CTIL_N(win_logical_of)(pixels, q16);
 }
 
 int CTIL_N(win_note)(uint32_t w, uint32_t kind, uint32_t arg, uint64_t ns)
@@ -513,9 +508,7 @@ static void apply_wants(uint32_t i, uint64_t ns)
 	}
 	if (fit && s->mode[i] == CTIL_WIN_WINDOWED) {
 		/* a logical size: its pixels at the scale */
-		uint64_t w = ((uint64_t)(fit & 0xFFFF) * s->scale_q16[i] + 32768) >> 16;
-		uint64_t h = ((uint64_t)(fit >> 16) * s->scale_q16[i] + 32768) >> 16;
-		CTIL_N(win_note)(i, CTIL_WIN_EV_RESIZE, (uint32_t)(w & 0xFFFF) | (uint32_t)(h & 0xFFFF) << 16, ns);
+		CTIL_N(win_note)(i, CTIL_WIN_EV_RESIZE, CTIL_N(win_pixels_of)(fit, s->scale_q16[i]), ns);
 		s->want[CTIL_WIN_WANT_FIT][i] = 0;
 	}
 	set_flag(i, CTIL_WIN_CURSOR_HIDDEN, s->want[CTIL_WIN_WANT_CURSOR][i] & 1);
@@ -576,19 +569,28 @@ void *CTIL_N(win_native)(uint32_t w, uint32_t what)
 	return 0;
 }
 
+#endif
+
+#if !CTIL_WIN_SYSTEM || defined(CTIL_WINDOW_COCOA)
 int CTIL_N(win_dxgi_hwnd)(uint32_t w, void **out)
 {
 	(void)w;
 	(void)out;
+#ifdef CTIL_WINDOW_COCOA
+	fprintf(stderr, "window: cocoa does not support win_dxgi_hwnd\n");
+#endif
 	return -1;
 }
 
+#ifndef CTIL_WINDOW_COCOA
 int CTIL_N(win_metal_layer)(uint32_t w, void **out)
 {
 	(void)w;
 	(void)out;
 	return -1;
 }
+
+#endif
 
 int CTIL_N(win_dmabuf_present)(uint32_t w, int fd, uint32_t width, uint32_t height, uint32_t stride, uint32_t fourcc)
 {
@@ -598,6 +600,9 @@ int CTIL_N(win_dmabuf_present)(uint32_t w, int fd, uint32_t width, uint32_t heig
 	(void)height;
 	(void)stride;
 	(void)fourcc;
+#ifdef CTIL_WINDOW_COCOA
+	fprintf(stderr, "window: cocoa does not support win_dmabuf_present\n");
+#endif
 	return -1;
 }
 
@@ -612,6 +617,9 @@ int CTIL_N(win_scanout_get)(uint32_t w, uint32_t i, uint32_t width, uint32_t hei
 	(void)fd;
 	(void)stride;
 	(void)offset, (void)modifier, (void)size;
+#ifdef CTIL_WINDOW_COCOA
+	fprintf(stderr, "window: cocoa does not support win_scanout_get\n");
+#endif
 	return -1;
 }
 
@@ -620,6 +628,9 @@ int CTIL_N(win_scanout_show)(uint32_t w, uint32_t i, int acquire_fence_fd)
 	(void)w;
 	(void)i;
 	(void)acquire_fence_fd;
+#ifdef CTIL_WINDOW_COCOA
+	fprintf(stderr, "window: cocoa does not support win_scanout_show\n");
+#endif
 	return -1;
 }
 
@@ -642,6 +653,9 @@ int CTIL_N(win_dmabuf_import)(uint32_t w, uint32_t i, int fd, uint32_t width, ui
 	(void)offset;
 	(void)fourcc;
 	(void)modifier;
+#ifdef CTIL_WINDOW_COCOA
+	fprintf(stderr, "window: cocoa does not support win_dmabuf_import\n");
+#endif
 	return -1;
 }
 
@@ -654,6 +668,9 @@ int CTIL_N(win_dmabuf_show)(uint32_t w, uint32_t i, int acquire_fence_fd)
 		close(acquire_fence_fd);  /* the back end's to close, refused or not (window.h) */
 #else
 	(void)acquire_fence_fd;  /* no sync files there (win32, dos, lv2) */
+#endif
+#ifdef CTIL_WINDOW_COCOA
+	fprintf(stderr, "window: cocoa does not support win_dmabuf_show\n");
 #endif
 	return -1;
 }

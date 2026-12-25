@@ -200,6 +200,23 @@
     (host-write-string ", which has no sRGB form on this host: it and others like it are shown as they are") (host-newline))
   nil)
 
+(defun mx-view-unread (tic levels)
+  "say once each what the header TIC of a texture of LEVELS levels asks for that nothing here does: a last level of its own,
+   and a clamp or a bias of the level of detail beside the sampler's"
+  (declare (type (simple-array (unsigned-byte 32) (8)) tic) (type (unsigned-byte 32) levels))
+  (when (> levels 1)
+    (when (and (< (mxt :tic-bl tic res-view-max-mip-level) (- levels 1)) (mx-say-once 29))
+      (say 0 "maxwell: a texture view that ends before the texture's last level: the levels behind it are sampled too"))
+    (when (and (/= (logior (mxt :tic-bl tic min-lod-clamp) (mxt :tic-bl tic mip-lod-bias)) 0) (mx-say-once 54))
+      (say 0 "maxwell: a texture header with a clamp or a bias of the level of detail: only the sampler's are taken")))
+  nil)
+
+(defun mx-view-from-level-0 ()
+  "say once that a view which starts at a level above 0 is sampled from level 0 on this host"
+  (when (mx-say-once 0)
+    (say 0 "maxwell: a texture view that starts above level 0: this host samples it from level 0, too large and too sharp"))
+  nil)
+
 (defun mx-tic-texture (gfx u tic)
   "unit U of GFX from the texture header TIC -> 1, or 0 (refused: the unit off)"
   (declare (type gfx gfx) (type (unsigned-byte 32) u) (type (simple-array (unsigned-byte 32) (8)) tic))
@@ -285,6 +302,7 @@
          (declare (type (unsigned-byte 32) width height raw-d depth layers levels base-lvl))
          (when (or (> width #xFFFF) (> layers #xFFFF))
            (return-from mx-tic-texture (mx-tex-refuse gfx u 1)))
+         (when bl (mx-view-unread tic levels)) ; (a texture of rows has one level)
          (setf (gs texture u enable) 1
                (gs texture u kind) (mx-tic-kind type)
                (gs texture u format) code
@@ -383,20 +401,38 @@
     (declare (type (unsigned-byte 64) i64))
     (and (/= (mx-valid-va-p pool) 0) (<= (+ pool (* i64 32) 32) +gmmu-va-limit+))))
 
+(declaim (type (unsigned-byte 8) *mx-comp-pool-active*)
+         (type (unsigned-byte 64) *mx-launch-tex-pool* *mx-launch-smp-pool*)
+         (type (unsigned-byte 32) *mx-launch-tex-max* *mx-launch-smp-max* *mx-launch-smp-mode*))
+(defparameter *mx-comp-pool-active* 0)
+;; Defined here (loaded before compute.lisp) so mx-pool-fetch can read compute launch pool state.
+(defparameter *mx-launch-tex-pool* 0)   ; the texture headers' GPU address
+(defparameter *mx-launch-smp-pool* 0)   ; the samplers'
+(defparameter *mx-launch-tex-max* 0)    ; the largest index of each
+(defparameter *mx-launch-smp-max* 0)
+(defparameter *mx-launch-smp-mode* 0)   ; SAMPLER_INDEX: 0 a handle's own sampler, 1 the texture's
+
 (defun mx-pool-fetch (ch handle tic-out tsc-out)
   "Read TIC and TSC descriptors for HANDLE from channel CH's pools into TIC-OUT and TSC-OUT.
    An index past its pool's MAXIMUM_INDEX or outside Maxwell's 40-bit GMMU VA space yields an
    all-zero descriptor (null texture or default sampler) instead of reading out-of-bounds memory."
   (declare (type (unsigned-byte 32) ch handle)
            (type (simple-array (unsigned-byte 32) (8)) tic-out tsc-out))
-  (let* ((tic (logand handle #xFFFFF))
-         (tsc (if (mx-is :3d set-sampler-binding v via-header-binding (reg-3d ch set-sampler-binding))
+  (let* ((comp-p (and (= *mx-comp-pool-active* 1) (/= *mx-launch-tex-pool* 0)))
+         (tic (logand handle #xFFFFF))
+         (tsc (if (if comp-p
+                      (= *mx-launch-smp-mode* 1)
+                      (mx-is :3d set-sampler-binding v via-header-binding (reg-3d ch set-sampler-binding)))
                   tic
                   (ash handle -20)))
-         (tic-pool (mx-addr (reg-3d ch set-tex-header-pool-a) (reg-3d ch set-tex-header-pool-b)))
-         (tsc-pool (mx-addr (reg-3d ch set-tex-sampler-pool-a) (reg-3d ch set-tex-sampler-pool-b)))
-         (tic-max (mxf :3d set-tex-header-pool-c maximum-index (reg-3d ch set-tex-header-pool-c)))
-         (tsc-max (mxf :3d set-tex-sampler-pool-c maximum-index (reg-3d ch set-tex-sampler-pool-c))))
+         (tic-pool (if comp-p *mx-launch-tex-pool*
+                       (mx-addr (reg-3d ch set-tex-header-pool-a) (reg-3d ch set-tex-header-pool-b))))
+         (tsc-pool (if comp-p *mx-launch-smp-pool*
+                       (mx-addr (reg-3d ch set-tex-sampler-pool-a) (reg-3d ch set-tex-sampler-pool-b))))
+         (tic-max (if comp-p *mx-launch-tex-max*
+                      (mxf :3d set-tex-header-pool-c maximum-index (reg-3d ch set-tex-header-pool-c))))
+         (tsc-max (if comp-p *mx-launch-smp-max*
+                      (mxf :3d set-tex-sampler-pool-c maximum-index (reg-3d ch set-tex-sampler-pool-c)))))
     (declare (type (unsigned-byte 32) tic tsc tic-max tsc-max)
              (type (unsigned-byte 64) tic-pool tsc-pool))
     (if (and (<= tic tic-max) (mx-pool-ok-p tic-pool tic))

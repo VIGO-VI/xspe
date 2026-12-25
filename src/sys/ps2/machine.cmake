@@ -12,8 +12,8 @@ set(XSPE_MACHINE_MAKER "Sony")
 set(XSPE_MACHINE_KIND home)
 set(XSPE_GUESTS mips gs vu)
 # high-level emulated only: the EE kernel and the IOP's modules are HLE, in
-# src/sys/ps2 itself for now (not yet an area of their own, so not in
-# XSPE_MACHINE_HLE_AREAS)
+# src/os/ps2, whose bodies the machine lists in its own load order
+# (files.cmake), so they are no area in XSPE_MACHINE_HLE_AREAS
 set(XSPE_MACHINE_MODES hle)
 # the main CPU's model, which a window's title names after the machine (cmake/switch.cmake): the EE's R5900
 set(XSPE_MACHINE_CPU r5900)
@@ -36,8 +36,13 @@ set(XSPE_MACHINE_BASE dev/timer/rcnt dev/audio/spu dev/audio/spu2 dev/dev dev/us
 # the binary only: the picture shown through the presenter, the entry
 set(XSPE_MACHINE_GPUS vk mtl)
 if(XSPE_GPU_HAS_RASTER)
-    set(xspe_ps2_show ${CMAKE_CURRENT_LIST_DIR}/show.lisp)
+    # the GS on the graphics chip: its programs of the nodes that the kit's build writes, then the queue
+    set(XSPE_MACHINE_PIXELS gs:gs-row gs:gs-pixel)
+    set(xspe_ps2_show ${CMAKE_CURRENT_LIST_DIR}/../../isel/guest-gs.lisp ${CMAKE_CURRENT_LIST_DIR}/gsqueue.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/show.lisp)
 else()
     set(xspe_ps2_show ${CMAKE_CURRENT_LIST_DIR}/showgen.lisp)
 endif()
-set(XSPE_MACHINE_MAIN ${CMAKE_CURRENT_LIST_DIR}/video.lisp ${xspe_ps2_show} ${CMAKE_CURRENT_LIST_DIR}/main.lisp)
+# the GS's pixels in lines, by the loops that the kit's build writes
+set(XSPE_MACHINE_LOOPS gs:gs-loops:src/isa/gs/loops.lisp)
+set(XSPE_MACHINE_MAIN ${CMAKE_CURRENT_LIST_DIR}/../../isa/gs/line.lisp ${CMAKE_CURRENT_LIST_DIR}/video.lisp ${xspe_ps2_show} ${CMAKE_CURRENT_LIST_DIR}/main.lisp)

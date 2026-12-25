@@ -304,3 +304,7 @@
                  (list (car (prove-guest-variant 'isa.ppc::ppu (isel-host :x86) bad v)))))))
   (swap 'isa.ppc::add 'isa.ppc::subf)
   (swap 'isa.ppc::rlwinm 'isa.ppc::rlwimi))
+
+;; 5. an assumption is not vacuous: (b2i z) is 1 only where Z is not zero
+(show "x = y under (not (b2i (= z 0))) (false)"
+      (prove-same 'x 'y :fields '((x . 8) (y . 8) (z . 8)) :assume '(not (b2i (= z 0)))))

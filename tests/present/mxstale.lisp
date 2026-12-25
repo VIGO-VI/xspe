@@ -4,7 +4,7 @@
 ;;;; Each case is a way in which an old picture, or none, could come out of a cache: a texture that the processor writes without
 ;;;; a word, a pool of texture headers that changes, a render target that comes to lie on a texture, memory that is mapped anew,
 ;;;; an index buffer that is filled again in the next frame, a render target in the memory between two stores of a compute
-;;;; program, and an array of which not every slice is a target. On the reference device: "vkp read-image" is a target written back.
+;;;; program, an array of which not every slice is a target, and a depth target that a draw writes, or only tests. On the reference device: "vkp read-image" is a target written back.
 
 (in-package :dev.gpu.nvgpu)
 
@@ -113,6 +113,30 @@
       (check "both of them targets" (hit 2 1) 1)
       (check "with four levels, of which a target has one" (hit 2 4) 0))))
 
+(defun depth-target ()
+  "a Z24S8 target at #x240000 beside a colour target: written back once, it is the card's alone again after what writes it, and
+   only then. A draw is here what MX-VK-DRAW does with the targets: the state, the pass, the note of what was written"
+  (target #x220000 16 16)
+  (loop for (m v) in '((#x3F8 0) (#x3F9 #x240000) (#x3FA #x14) (#x3FB 0) (#x54E 1)) do (mxm m v))
+  (mxm (mxi set-depth-test) 1)
+  (let ((p present:*present*))
+    (labels ((state (write stencil) (mxm (mxi set-depth-write) write) (mxm (mxi set-stencil-test) stencil))
+             (draw () (mx-3d-derive 0 (gfx-ref *mx-gfx* primitive topology)) (present::present-pass p *mx-gfx*) (mx-vk-note-target-writes p 0))
+             (dirty () (aref (present:rtc-dirty present:*rtcache*) (present:rtcache-slot-of (present:rtcache-at #x240000)))))
+      (macrolet ((after (what want &body body) `(progn (mx-flush-targets) ,@body (check ,what (dirty) ,want))))
+        (state 1 0)
+        (draw)
+        (after "a depth target, written back" 0)
+        (after "a draw that only tests it" 0 (state 0 0) (draw))
+        (after "a draw that writes depth" 1 (state 1 0) (draw))
+        (after "and one that only tests it, before it is written back" 1 (state 1 0) (draw) (state 0 0) (draw))
+        (after "a draw with a stencil test" 1 (state 0 1) (draw))
+        ;; CLEAR_SURFACE takes its aspects from its own word: depth write and the stencil test have no say in it
+        (state 0 0)
+        (after "a clear of its depth, depth write off" 1 (mxm (mxi clear-surface) 1))
+        (after "a clear of its stencil, stencil test off" 1 (mxm (mxi clear-surface) 2))
+        (after "a clear of the colour beside it" 0 (mxm (mxi clear-surface) #x3C))))))
+
 (host-wmem-reserve 39)
 (maxwell-reset)
 (mx-3d-reset 0)
@@ -125,5 +149,6 @@
 (stale-indices)
 (compute-stores)
 (slices)
+(depth-target)
 (format t "~D failed~%" *failed*)
 (unless (= *failed* 0) (error "something old stays"))

@@ -9,6 +9,7 @@
   * [An address space declared, and the map searched](#an-address-space-declared-and-the-map-searched)
   * [The PS3 on a 32-bit host](#the-ps3-on-a-32-bit-host)
   * [The PS3 on 32-bit Windows](#the-ps3-on-32-bit-windows)
+* [Where state goes](#where-state-goes)
 * [Layout](#layout)
 
 xspe is a kit for emulators ([why.md](why.md) says what it is for,
@@ -155,7 +156,7 @@ run-time dispatch on it.
   in `XSPE_MACHINE_CPU` (the PS3's `cell`, the PS2's `r5900`): the build
   model's `:cpu`, which a window's title says between the machine and the
   mode (`ps3-cell-hle`; docs/run.md). The areas in `XSPE_MACHINE_HLE_AREAS`
-  (the PS1's `sys/ps1/bios`, the PS3's `sys/ps3/lv2`) are in the build only
+  (the PS1's `os/ps1/bios`, the PS3's `sys/ps3/lv2`) are in the build only
   with the `hle` switch on; those in `XSPE_MACHINE_DEVICE_AREAS` only with the
   `devices` switch on (the shared `dev/*` areas right after the machine's
   base, its own with its areas).
@@ -209,6 +210,7 @@ changes it runs those instructions in the interpreter.
 | `mem-alias-check` | `XSPE_MEM_ALIAS_CHECK` | a Debug build (`CMAKE_BUILD_TYPE=Debug`) | a guest address whose bits 59:28 the {4:28} host map drops calls `host-mem-alias`, which stops the program (`src/core/mem.lisp`, `host-ea`); off, no check is emitted |
 | `spu-cas` | `XSPE_SPU_CAS` | `threads-host` | the SPU's getllar, putllc and putlluc take the stripe of their 128-byte line (core's `line-locked`), as the A64's and the PowerPC's store-exclusives do under their switches; a plain store of another thread can still fall between a putllc's compare and its copy |
 | `shm-alias` | `XSPE_SHM_ALIAS` | the mode (hle on except Windows and macOS or iOS on arm64; mle, lle and those off); `ON` on Windows is refused | Horizon's MapSharedMemory makes the mapping a second view of the shared memory's pages, and UnmapSharedMemory takes it away (core's `host-wmem-alias`, `src/core/mem.lisp`); off, Map copies the bytes in and Unmap copies them back, as ScarletNX does (the maintainer's answer A2) |
+| `codemem-alias` | `XSPE_CODEMEM_ALIAS` | on in every mode where the host can show a page twice (not Windows, macOS or iOS on arm64, DOS, LV2 or Horizon) | Horizon's code memory: the owner and the slave that ControlCodeMemory maps are second views of the same pages (core's `host-wmem-alias`); off, a view is a copy, and code written through the owner does not reach the slave |
 | `gpu-thread` | `XSPE_GPU_THREAD` | the mode (hle on, mle and lle off) | the Switch's GPU channels run on a GPU thread of their own: unit 0 of the thread machinery, a host thread in the host mode (`src/os/horizon/service/nvdrv.lisp`); off, they run on the calling thread at a submission, a CPU syncpoint increment and the services tick (the maintainer's answer C1) |
 | `nv-short-wait` | `XSPE_NV_SHORT_WAIT` | the mode (hle on, mle and lle off) | nvdrv's SYNCPT_WAIT, SYNCPT_WAITEX and EVENT_WAIT with a timeout, for a value not reached, are answered Timeout at once, counted; off, the IPC request parks in the kernel (its `request-park`) until the value or the timeout comes, and is answered then (the maintainer's answer C2) |
 | `pt-sparse` | `XSPE_PT_SPARSE` | the mode (hle on, mle and lle off) | each page table of `src/core/pt.lisp` (the Switch GPU's GMMU, `src/dev/gpu/nvgpu/mmu.lisp`) takes the sparse form: an index by u32 of the small page on a fixed arena, the target and a run hint in one word, no permission checks and no faults but a recoverable format's; off, the fine form: the machine's own entry words, each level walked, each permission checked. `XSPE_PT_FORMS` (`gmmu=fine;i486=sparse`) gives one table the other form; a name no `defpt` declares stops the transpiler (the maintainer's answers to C3, Q1 to Q8) |
@@ -385,10 +387,64 @@ terminated) leaves them, and the next run is refused, naming what holds
 the region, until they are released. A state is not saved or loaded in
 the regions layout on Windows yet.
 
+## Where state goes
+
+The GUI (`tools/gui`) keeps a source clone, the build trees with their
+kits, a config and a log. `tools/state` says where, once.
+
+Portable is the default and the rule: the folder that the user extracted
+holds the app, the source and the builds, and deleting it removes them
+all. The platform's data folder takes the clone only where that folder
+cannot: it is read-only, or it is an app bundle, whose seal a single
+write breaks. The config is the one exception, a file of the user's that
+outlives the folder.
+
+`make FILE_SPEC_COMPLIANT=1` in `tools/gui` makes the spec build, which
+follows the platform's folders with no exception and writes nothing
+beside the program. It is a reference and a local build, not a release:
+its state outlives the folder it was extracted to. It is a constant of
+the compilation (`XSPE_FILE_SPEC_COMPLIANT`), with a row for macOS
+(#1800); elsewhere it is refused when it is compiled, until its row is
+there (Linux and the BSDs #1799, Windows #1801).
+
+| kind | portable | spec, on macOS [APPLEFS] |
+| --- | --- | --- |
+| the source clone | `src` beside the program, else `~/Library/Application Support/dev.xspe.gui/src` (Linux, the BSDs: `$XDG_DATA_HOME/xspe/src`, else `~/.local/share/xspe/src`) | `~/Library/Application Support/dev.xspe.gui/src` |
+| the build trees and kits | `SRC/build-kit/MACHINE.MODE` | `~/Library/Caches/dev.xspe.gui/build/HASH/MACHINE.MODE` |
+| the config | `$XDG_CONFIG_HOME/xspe/xmb.cfg`, else `~/.config/xspe/xmb.cfg` | `~/Library/Application Support/dev.xspe.gui/xmb.cfg` |
+| the log | `gui/log.txt` in the build tree | `~/Library/Logs/dev.xspe.gui/log.txt` |
+| temporary files | `$TMPDIR`, else `/tmp` | `$TMPDIR` |
+
+`dev.xspe.gui` is the GUI's bundle identifier, the name that Apple asks
+for. A tree that is there already wins over a place for a new one, and
+`--src` over both ([tools/gui/README.md](../tools/gui/README.md) has the
+order). `HASH` is the FNV-1a 64 of the source tree's path in 16 hex
+digits [FNV]: a build tree belongs to one source, as the portable one
+does by its place, so two clones do not share one.
+
+- A variable that is empty or not absolute counts as unset, and one that
+  names a file is refused, as is a path that would be cut short.
+- Platform base folders are made with 0755 and the app's own folders
+  with 0700. The mode of one that is there stays.
+- Nothing is written into an app bundle, by a clone, an update or a
+  build, whatever option names it: a path with `Contents/` in it, or
+  below a folder with an `Info.plist`, once its links are resolved.
+- Nothing is lost on an update, and nothing is deleted or moved. The
+  clone of the builds before the bundle identifier
+  (`~/Library/Application Support/xspe/src`) is used where it is, and
+  named on stderr. The spec build copies the portable config once.
+
+ScarletNX's folder, where the kit reads the Switch's keys, is on the same
+data base under its own name (`scarletnx`), in both builds. An Android
+app's folders are the system's, given at run time
+([android.md](android.md), "The app's folders").
+
 ## Layout
 
 ```
 src/core          the shared vocabulary: types, bits, floats, vectors, memory, ISAs, gfx, audio, crypto, costs, host
+                  layers.lisp: DEFLAYERS, a picture of layers and sprites; (:chip NAME COUNT WIDTH :dot) is a table
+                  that a dot reads at its own place and the program may write mid-line (a palette)
 src/lib           file formats any machine may use: ELF, ISO 9660, inflate, guest structs (cryptographic modes in src/core/crypto); the audio
                   state's output (audout.lisp)
 src/isa/ppc       PowerPC (64-bit + VMX) and its CPU models (model/cell.lisp)
@@ -403,6 +459,7 @@ src/isa/rv64      RISC-V RV32/RV64/RV128: full RV32G (118/118), RV64G (156/156),
                   riscv-opcodes and QEMU insn32.decode; worked example of isa.md)
 src/isa/rop       the recompiler's own operations as instructions: compare two registers and branch
 src/isa/cbc       the C bitcode: what tools/xcc lowers C to (a guest so far)
+src/isa/mdvdp     the picture of the Mega Drive's VDP in mode 5: two planes, a window and linked sprites, shadow and highlight (DEFLAYERS)
 src/isa/mips      MIPS: the PS1's R3000A, PS2's R5900, N64's VR4300/RSP, PSP's Allegrex, and Cavium Octeon as models of one description (gen/ from binutils)
 src/isa/m68k      the Motorola 680x0: the 68000 to the 68060, the CPU32 and the SCC68070 as models of one
                   description (gen/ from binutils, tools/isagen/m68k.lisp); used by src/sys/md
@@ -449,6 +506,8 @@ src/isa/subleq    SUBLEQ, the one-instruction computer: 8- to 64-bit cells, the 
 src/isa/uxn       Uxn, the 8-bit stack machine of Varvara: the 256 opcodes from 31 stack effects and their
                   modes, a Uxntal assembler; a guest (its machine: src/sys/varvara), and a host for C
                   (src/isel/aot.lisp + src/isel/uxn.lisp)
+src/isa/uxnscreen what Varvara's Screen draws by a control byte: rectangles and sprites as instructions
+src/isa/vecbeam   a vector screen's beam: the integrators' step, a segment's walk and its dots as instructions
 src/isa/bf        brainfuck: the cell width, the tape length and the end of input as models of one
                   description (Müller's compiler and interpreter, and three others); a guest, the CPU only
 src/isa/malbolge  Malbolge: the 10-trit machine of 1998 and Malbolge Unshackled (3-adic values to a bound of
@@ -477,14 +536,22 @@ src/isa/f8        the Fairchild F8: the 3850 CPU with the 3851 PSU or a 3852/385
 src/isa/avm1      ActionScript 1/2 (AVM1): SWF 3..8+ ActionRecord bytecode, tagged stack, registers, heap objects
 src/isa/avm2      ActionScript 3 (AVM2): ABC v46.16 bytecode, tagged frame/scope stacks, multiname boundary
 src/isa/psxgpu    the PS1's GPU: GP0/GP1 commands on the abstract graphics state and VRAM, the rules of what it draws
+src/isa/gbppu     the picture of the Game Boy's PPU, the Color's too: a map, its window and 10 objects a line (DEFLAYERS)
 src/isa/mc6847    Motorola's MC6847: a pixel of its picture as instructions, the CoCo's and the MC-10's; no letters yet
 src/isa/tms9918a  Texas Instruments' TMS9918A: a pixel of its picture as instructions, for MSX1, ColecoVision, SG-1000, TI-99
+src/isa/segavdp   the pictures of the 315-5124 and its kin as layers and sprites (DEFLAYERS); so far mode 4 of the 315-5124
+src/isa/ppu2c02   the NES PPU's picture: its dots as instructions on a schedule, shown as layers over a beam
+src/isa/tia       the TIA's picture as layers over a beam: its registers are written while a line is drawn
 src/isa/mw8080    the picture of Midway's 8080 boards: a pixel of their 7 KiB of bits as instructions
+src/isa/apple2video  the Apple II's video: a pixel of its picture as instructions
+src/isa/bbcvula     the BBC Micro's Video ULA: a pixel of its picture as instructions
+src/isa/cpcga       the CPC's Gate Array: a pixel of its picture as instructions
+src/isa/zxula     the ZX Spectrum's ULA: a pixel of its picture as instructions
 src/isa/scanout   a frame buffer in memory: a pixel as a display controller reads it, as instructions; N-Gage, Zeebo, iOS
-src/isa/gs        the PS2's GS: its registers as an ISA, local memory layouts, GIF packets, a reference rasterizer
+src/isa/gs        the PS2's GS: its registers as an ISA, local memory layouts, GIF packets, its drawing as instructions
 src/isa/rdp       the N64's RDP: its commands as an ISA, TMEM, the rasteriser and pixel pipeline drawing into RDRAM
-src/isa/ndsgx     the DS's 3D engine: geometry commands as an ISA, polygon RAM, polygons on the abstract graphics
-                  state and its reference rasterizer, the seven texture formats
+src/isa/ndsgx     the DS's 3D engine: geometry commands as an ISA, polygon RAM, polygons, a row's and a
+                  pixel's rules as instructions, the seven texture formats
 src/isa/nds2d     the DS's 2D engines A and B: backgrounds, objects, windows, effects, display modes, master
                   brightness, a line at a time
 src/isa/gcn       AMD GCN (gfx7, the PS4's GPU): formats and opcodes (gen/ from AMD's guide, tools/gcngen)
@@ -655,9 +722,10 @@ src/sys/ps3/lv2   its HLE firmware: LV2 syscalls, the scheduler's policy, the sc
 src/sys/ps3/loader  its loader: SELF/NPDRM, keys, PARAM.SFO, the disc, boot
 src/sys/ps1       the PlayStation: memory map, clock and interrupts, timers, DMA, CD-ROM, SIO
                   (pads, memory cards), SPU, MDEC, its picture through Vulkan; main.lisp
-src/sys/ps1/bios  its BIOS, high-level emulated: the A/B/C tables, kernel, events, threads, boot
-src/sys/ps2       the PlayStation 2: the EE's bus and devices (DMAC, INTC, timers, GIF, VIF), the EE
-                  kernel and the IOP's modules as HLE, the loader, main.lisp (docs/run.md, "The PS2")
+src/os/ps1        its BIOS: the calls (svc.lisp); bios/, high-level emulated: the A/B/C tables, kernel, events, threads, boot
+src/sys/ps2       the PlayStation 2: the EE's bus and devices (DMAC, INTC, timers, GIF, VIF), the
+                  disc, main.lisp (docs/run.md, "The PS2")
+src/os/ps2        its kernels: the EE's syscalls, the IOP's libraries and RPC servers, their HLE and the boot
 src/os/horizon   Horizon, the Switch's OS: its loader; kernel/, its kernel's threads and sync (HLE)
 src/os/orbis     the Orbis OS family (PS4, PS5): SELF/ELF and PRX loading, NIDs, the kernel HLE they share
 src/os/xbox      the Xbox family (Xbox One, Series X|S): the memory map, the start of a title, the console DLLs' HLE

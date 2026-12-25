@@ -6,6 +6,9 @@
 # 55 dB, the others to what their own error allows; audio_xverify_identity: SDL at equal rates gives the frames
 # unchanged, as every rule does.
 set(audio_t ${CMAKE_CURRENT_LIST_DIR})
+add_executable(audio_bsd ${audio_t}/bsd.c)
+target_include_directories(audio_bsd PRIVATE ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/unix)
+add_test(NAME audio_bsd COMMAND audio_bsd)
 # Shared WSOLA time-stretcher (tools/ctil/resolute/common/audstretch.h): 1.0x bit-identical passthrough, 0.5x and
 # 0.2x smooth pitch-preserving stretch into an offscreen WAV sink, transitions, long-stall fade, and SPSC threads.
 add_executable(audio_stretch ${audio_t}/stretch.c)
@@ -64,6 +67,8 @@ endif()
 # the clock, the latency measured, an underrun made on purpose counted. No server, no device: skipped (77).
 set(XSPE_TEST_ALSA_DEV "" CACHE STRING "an ALSA PCM the audio tests may play SILENCE through, for a second (e.g. oss:/dev/dsp2 on FreeBSD, hw:1 on Linux); empty: those tests skip")
 foreach(h "alsa;ALSA;nosuchpcm;snd_pcm_open" "pulse;PULSE;xspe-no-such-sink;(the stream|pa_context_connect)"
+          "audio4;AUDIO4;/dev/null;audio"
+          "sndio;SNDIO;invalid/0;sio_open"
           "pipewire;PIPEWIRE;;")
     list(GET h 0 name)
     list(GET h 1 v)
@@ -77,7 +82,14 @@ foreach(h "alsa;ALSA;nosuchpcm;snd_pcm_open" "pulse;PULSE;xspe-no-such-sink;(the
     add_executable(audio_${name} ${audio_t}/pcm.c ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/unix/${name}.c)
     target_include_directories(audio_${name} PRIVATE ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/unix)
     target_compile_definitions(audio_${name} PRIVATE CTIL_AUDIO_${v})
-    target_link_libraries(audio_${name} PRIVATE PkgConfig::XSPE_PC_${v})
+    if(name STREQUAL "sndio")
+        target_link_libraries(audio_${name} PRIVATE ${xspe_sndio_lib})
+        if(XSPE_HAVE_SIO_ONXRUN)
+            target_compile_definitions(audio_${name} PRIVATE CTIL_HAVE_SIO_ONXRUN)
+        endif()
+    elseif(NOT name STREQUAL "audio4")
+        target_link_libraries(audio_${name} PRIVATE PkgConfig::XSPE_PC_${v})
+    endif()
     if(bad)
         # PipeWire has none: a target that is not there leaves the stream to the session manager's default
         add_test(NAME audio_${name}_refuse COMMAND audio_${name} refuse ${bad})
@@ -180,4 +192,28 @@ if(XSPE_WINEGCC AND NOT WIN32)
             set_tests_properties(audio_asio_play_${t} PROPERTIES FIXTURES_REQUIRED audio_asio)
         endforeach()
     endif()
+endif()
+# Windows direct-buffer audio hosts (wasapi_low, wasapi_excl, ks_raw, waveout; tools/ctil/resolute/win32/),
+# compiled standalone with no kit and no SDL 3: unit tests (format store + bad-device refusal) always run;
+# probe and short silence play tests skip cleanly (77) on headless hosts or busy exclusive endpoints.
+if(WIN32)
+    set(winaud_rt ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/win32)
+    foreach(wh "wasapi_low;WASAPI_LOW;ole32;avrt" "wasapi_excl;WASAPI_EXCL;ole32;avrt"
+               "ks_raw;KS_RAW;ksuser;setupapi" "waveout;WAVEOUT;winmm;")
+        list(GET wh 0 wname)
+        list(GET wh 1 wdef)
+        list(GET wh 2 wlib1)
+        list(GET wh 3 wlib2)
+        add_executable(audio_${wname} ${audio_t}/winaud.c ${winaud_rt}/${wname}.c)
+        target_include_directories(audio_${wname} PRIVATE ${winaud_rt})
+        target_compile_definitions(audio_${wname} PRIVATE CTIL_AUDIO_${wdef})
+        target_link_libraries(audio_${wname} PRIVATE ${wlib1})
+        if(wlib2)
+            target_link_libraries(audio_${wname} PRIVATE ${wlib2})
+        endif()
+        add_test(NAME audio_${wname}_unit COMMAND audio_${wname} unit)
+        set_tests_properties(audio_${wname}_unit PROPERTIES PASS_REGULAR_EXPRESSION "${wname} unit: OK")
+        add_test(NAME audio_${wname}_probe COMMAND audio_${wname} probe)
+        set_tests_properties(audio_${wname}_probe PROPERTIES SKIP_RETURN_CODE 77 PASS_REGULAR_EXPRESSION "granted")
+    endforeach()
 endif()

@@ -18,7 +18,7 @@
  * executable and no longer writable. The address stays the bitcode's own, so the host and the bitcode compare, store and call the same
  * value; an instruction is read from the object's copy of the words, never from there. */
 #ifndef _WIN32
-#define _GNU_SOURCE /* memfd_create */
+#define _GNU_SOURCE /* memfd_create, pthread_getattr_np */
 #endif
 #include <errno.h>
 #include <inttypes.h>
@@ -108,6 +108,35 @@ extern const uint64_t cbc_aot_fns[];
 /* runtime.lisp's entry for a thunk */
 uint64_t CTIL_N(aot_call)(uint32_t slot, uint64_t pc, uint64_t sig, uint64_t regs, uint64_t fault);
 uint32_t CTIL_N(aot_tls_reset)(uint32_t slot);
+
+/* An object of an image that unwinds (xcc -fexceptions, src/rec/aoteh.lisp) defines cbc_aot_unwinds, and needs
+ * cbc_aot_eh_runtime: this file built with -fexceptions, so that a call into the image that the host's unwinder
+ * leaves puts the thread's state back, and with the unwind tables that the unwinder reads. Another build of the
+ * runtime leaves the name undefined, and the link says it */
+#if defined(__ELF__) && defined(__x86_64__) && (defined(__linux__) || defined(__FreeBSD__)) && \
+	defined(__EXCEPTIONS) && !defined(__xspe_cc__)
+#define CBC_AOT_EH 1
+#include <unwind.h>
+#ifdef __FreeBSD__
+#include <pthread_np.h>
+#endif
+const char cbc_aot_eh_runtime = 1;
+extern const char cbc_aot_unwinds[] __attribute__((weak));
+void CTIL_N(aot_eh_save)(uint32_t slot, uint64_t at);
+void CTIL_N(aot_eh_restore)(uint32_t slot, uint64_t at);
+void CTIL_N(aot_eh_limit)(uint32_t slot, uint64_t limit);
+
+struct eh_guard {
+	uint32_t slot, armed;
+	uint64_t state[17];
+};
+
+static void eh_leave(struct eh_guard *g)
+{
+	if (g->armed)
+		CTIL_N(aot_eh_restore)(g->slot, (uint64_t)(uintptr_t)g->state);
+}
+#endif
 
 #define CBC_AOT_THREADS 256u /* runtime.lisp's +aot-threads+ */
 #define CBC_AOT_SIGNAL_SLOT (CBC_AOT_THREADS - 1) /* the state of a signal's handler (signal_run) */
@@ -361,10 +390,15 @@ __asm__(".text\n"
 	".hidden cbc_aot_enter\n"
 	".type cbc_aot_enter, @function\n"
 	"cbc_aot_enter:\n"
+	"	.cfi_startproc\n"
+	/* the stub's call pushed its place, popped at once: the host caller's return is below it */
+	"	.cfi_def_cfa_offset 16\n"
 	"	pop %r11\n"
+	"	.cfi_def_cfa_offset 8\n"
 	"	movslq -4(%r11), %rax\n"
 	"	mov 8(%r11,%rax), %rax\n"
 	"	sub $120, %rsp\n"
+	"	.cfi_def_cfa_offset 128\n"
 	"	mov %rdi, 0(%rsp)\n"
 	"	mov %rsi, 8(%rsp)\n"
 	"	mov %rdx, 16(%rsp)\n"
@@ -384,7 +418,9 @@ __asm__(".text\n"
 	"	call cbc_aot_call@PLT\n"
 	"	movq %rax, %xmm0\n"
 	"	add $120, %rsp\n"
+	"	.cfi_def_cfa_offset 8\n"
 	"	ret\n"
+	"	.cfi_endproc\n"
 	".size cbc_aot_enter, .-cbc_aot_enter\n");
 #elif defined(__aarch64__)
 /* AArch64: the `adrp x17, stub; br x17` that load wrote over the function's first word (ways.h) went to its stub
@@ -557,10 +593,34 @@ static int ways_in(uint64_t base, uint64_t after, int noreplace)
 #endif
 }
 
+static int bytes_nonzero(const uint8_t *p, size_t n)
+{
+	const uint8_t *end = p + n;
+
+	while (p < end && ((uintptr_t)p & 7) != 0) {
+		if (*p++ != 0)
+			return 1;
+	}
+	while (p + 8 <= end) {
+		uint64_t w;
+
+		memcpy(&w, p, 8);
+		if (w != 0)
+			return 1;
+		p += 8;
+	}
+	while (p < end) {
+		if (*p++ != 0)
+			return 1;
+	}
+	return 0;
+}
+
 #ifdef _WIN32
 static void load(void)
 {
-	uint64_t base, words, bss, gran = 65536, size;
+	uint64_t base, words, code, img, bss, gran = 65536, page = 4096, size, pos, run_start = 0;
+	int in_run = 0;
 	void *want, *m;
 
 #if defined(CBCAOT_EXEC) || defined(CBCAOT_SHARED)
@@ -570,9 +630,12 @@ static void load(void)
 		return;
 	}
 #endif
-	base = cbc_aot_desc[0], words = cbc_aot_desc[2], bss = cbc_aot_desc[4];
+	base = cbc_aot_desc[0], words = cbc_aot_desc[2], code = 8 * cbc_aot_desc[3], bss = cbc_aot_desc[4];
+	img = 8 * words;
+	if (code > img)
+		code = img;
 	/* round to Win32 64 KiB allocation granularity so ways_in at base + size is also 64 KiB aligned */
-	size = (8 * words + bss + gran - 1) & ~(gran - 1);
+	size = (img + bss + gran - 1) & ~(gran - 1);
 	want = (void *)(uintptr_t)base;
 	m = VirtualAlloc(want, (SIZE_T)size, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
 	if (m != want) {
@@ -582,7 +645,26 @@ static void load(void)
 			VirtualFree(m, 0, MEM_RELEASE);
 		return;
 	}
-	memcpy(m, cbc_aot_image, (size_t)(8 * words));
+	/* Code words [0, code) are never read from base (host_aot_word reads cbc_aot_image directly, and ways_in
+	 * overwrites host-callable entries); VirtualAlloc pages are already zero, so copy only non-zero data pages. */
+	pos = code;
+	while (pos < img) {
+		uint64_t next = (pos + page) & ~(page - 1);
+		uint64_t end = next < img ? next : img;
+
+		if (bytes_nonzero(cbc_aot_image + pos, (size_t)(end - pos))) {
+			if (!in_run) {
+				run_start = pos;
+				in_run = 1;
+			}
+		} else if (in_run) {
+			memcpy((uint8_t *)m + run_start, cbc_aot_image + run_start, (size_t)(pos - run_start));
+			in_run = 0;
+		}
+		pos = end;
+	}
+	if (in_run)
+		memcpy((uint8_t *)m + run_start, cbc_aot_image + run_start, (size_t)(pos - run_start));
 	if (ways_in(base, base + size, 0) != 0)
 		return;
 	load_status = 0;
@@ -618,13 +700,75 @@ static int image_memfd(void)
 #endif
 }
 
+/* Align the memfd offset with base mod 2 MiB so huge pages (MADV_HUGEPAGE) can back 2 MiB-aligned ranges. */
+static off_t image_fd_off(uint64_t base)
+{
+#ifdef MADV_HUGEPAGE
+	return (off_t)(base & 0x1fffffu);
+#else
+	(void)base;
+	return 0;
+#endif
+}
+
+static int pwrite_all(int fd, const uint8_t *src, size_t len, off_t off)
+{
+	while (len > 0) {
+		ssize_t n = pwrite(fd, src, len, off);
+
+		if (n < 0 && errno == EINTR)
+			continue;
+		if (n <= 0)
+			return -1;
+		src += n;
+		len -= (size_t)n;
+		off += n;
+	}
+	return 0;
+}
+
+/* Populate only non-zero pages of initialized data [code, img) into the fresh zero-filled memfd via pwrite.
+ * Code pages [0, code) are never read from the base mapping (host_aot_word reads cbc_aot_image directly, and
+ * ways_in overwrites host-callable entries); pwrite avoids user page faults when shmem huge pages are off,
+ * and leaving all-zero pages as holes saves RSS and lets fork_prepare's SEEK_DATA skip them too. */
+static int load_data_pages(int fd, off_t fd_off, uint64_t code, uint64_t img, uint64_t page)
+{
+	uint64_t pos = code, run_start = 0;
+	int in_run = 0;
+
+	while (pos < img) {
+		uint64_t next = (pos + page) & ~(page - 1);
+		uint64_t end = next < img ? next : img;
+
+		if (bytes_nonzero(cbc_aot_image + pos, (size_t)(end - pos))) {
+			if (!in_run) {
+				run_start = pos;
+				in_run = 1;
+			}
+		} else if (in_run) {
+			if (pwrite_all(fd, cbc_aot_image + run_start, (size_t)(pos - run_start),
+				       fd_off + (off_t)run_start) != 0)
+				return -1;
+			in_run = 0;
+		}
+		pos = end;
+	}
+	if (in_run) {
+		if (pwrite_all(fd, cbc_aot_image + run_start, (size_t)(pos - run_start),
+			       fd_off + (off_t)run_start) != 0)
+			return -1;
+	}
+	return 0;
+}
+
 static void fork_prepare(void);
 static void fork_parent(void);
 static void fork_child(void);
 
 static void load(void)
 {
-	uint64_t base, words, bss, page = 4096, size;
+	uint64_t base, words, code, img, bss, page = 4096, size;
+	off_t fd_off;
 	void *want, *m, *h;
 	int flags = MAP_SHARED, fd;
 
@@ -635,8 +779,12 @@ static void load(void)
 		return;
 	}
 #endif
-	base = cbc_aot_desc[0], words = cbc_aot_desc[2], bss = cbc_aot_desc[4];
-	size = (8 * words + bss + page - 1) & ~(page - 1);
+	base = cbc_aot_desc[0], words = cbc_aot_desc[2], code = 8 * cbc_aot_desc[3], bss = cbc_aot_desc[4];
+	img = 8 * words;
+	if (code > img)
+		code = img;
+	size = (img + bss + page - 1) & ~(page - 1);
+	fd_off = image_fd_off(base);
 	want = (void *)(uintptr_t)base;
 
 #if defined(MAP_FIXED_NOREPLACE)
@@ -645,13 +793,13 @@ static void load(void)
 	flags |= MAP_FIXED | MAP_EXCL;
 #endif
 	fd = image_memfd();
-	if (fd < 0 || ftruncate(fd, (off_t)size) != 0) {
+	if (fd < 0 || ftruncate(fd, fd_off + (off_t)size) != 0) {
 		fprintf(stderr, "cbcaot: the image's memory of 0x%" PRIx64 " bytes: %s\n", size, strerror(errno));
 		if (fd >= 0)
 			close(fd);
 		return;
 	}
-	m = mmap(want, (size_t)size, PROT_READ | PROT_WRITE, flags, fd, 0);
+	m = mmap(want, (size_t)size, PROT_READ | PROT_WRITE, flags, fd, fd_off);
 	if (m != want) {
 		fprintf(stderr, "cbcaot: the image's 0x%" PRIx64 " bytes at its base 0x%" PRIx64 " do not map there: %s\n",
 			size, base, m == MAP_FAILED ? strerror(errno) : "the host gave another address");
@@ -661,16 +809,28 @@ static void load(void)
 		return;
 	}
 	/* the same pages over the home, where the host's names for the image's objects are */
-	h = mmap(cbc_aot_home, (size_t)size, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_FIXED, fd, 0);
+	h = mmap(cbc_aot_home, (size_t)size, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_FIXED, fd, fd_off);
 	image_fd = fd;
 	if (h != (void *)cbc_aot_home) {
 		fprintf(stderr, "cbcaot: the image's 0x%" PRIx64 " bytes over its home at %p do not map: %s\n", size,
 			(void *)cbc_aot_home, h == MAP_FAILED ? strerror(errno) : "the host gave another address");
 		return;
 	}
-	memcpy(m, cbc_aot_image, (size_t)(8 * words));
+	if (load_data_pages(fd, fd_off, code, img, page) != 0) {
+		fprintf(stderr, "cbcaot: the image's 0x%" PRIx64 " bytes of data do not copy: %s\n", img - code,
+			strerror(errno));
+		return;
+	}
 	if (ways_in(base, base + size, flags & ~MAP_SHARED) != 0)
 		return;
+#if defined(MADV_HUGEPAGE) && !defined(__xspe_cc__)
+	{
+		uint64_t code_pages = (code + page - 1) & ~(page - 1);
+
+		if (size > code_pages && size - code_pages >= (2u << 20))
+			(void)madvise((uint8_t *)m + code_pages, (size_t)(size - code_pages), MADV_HUGEPAGE);
+	}
+#endif
 	if (pthread_atfork(fork_prepare, fork_parent, fork_child) != 0) {
 		fprintf(stderr, "cbcaot: no handler for a fork's child (pthread_atfork): a child would share the image's "
 			"memory with its parent\n");
@@ -701,8 +861,8 @@ static void fork_prepare(void)
 {
 	uint64_t base = cbc_aot_desc[0], words = cbc_aot_desc[2], bss = cbc_aot_desc[4];
 	uint64_t page = 4096, size = (8 * words + bss + page - 1) & ~(page - 1);
+	off_t fd_off = image_fd_off(base), at = fd_off, limit = fd_off + (off_t)size, end;
 	const char *why = NULL;
-	off_t at = 0, end;
 	int fd;
 
 	fork_fd = -1;
@@ -710,19 +870,19 @@ static void fork_prepare(void)
 	if (load_status != 0)
 		return;
 	fd = image_memfd();
-	if (fd < 0 || ftruncate(fd, (off_t)size) != 0)
+	if (fd < 0 || ftruncate(fd, limit) != 0)
 		why = "a memory for the image";
-	while (!why && (uint64_t)at < size) {
+	while (!why && at < limit) {
 		off_t prev = at;
 
 		at = lseek(image_fd, at, SEEK_DATA);
 		if (at < 0) {
-			if (prev == 0 && errno == EINVAL) {
+			if (prev == fd_off && errno == EINVAL) {
 				/* fallback when the host/runtime does not support SEEK_DATA */
-				at = 0;
-				end = (off_t)size;
+				at = fd_off;
+				end = limit;
 				while (!why && at < end) {
-					ssize_t n = pwrite(fd, (const uint8_t *)(uintptr_t)base + at,
+					ssize_t n = pwrite(fd, (const uint8_t *)(uintptr_t)base + (at - fd_off),
 							   (size_t)(end - at), at);
 
 					if (n < 0 && errno == EINTR)
@@ -738,15 +898,18 @@ static void fork_prepare(void)
 				why = "the image's written pages (SEEK_DATA)";
 			break;
 		}
+		if (at >= limit)
+			break;
 		end = lseek(image_fd, at, SEEK_HOLE);
 		if (end < 0) {
 			why = "the image's written pages (SEEK_HOLE)";
 			break;
 		}
-		if ((uint64_t)end > size)
-			end = (off_t)size;
+		if (end > limit)
+			end = limit;
 		while (!why && at < end) {
-			ssize_t n = pwrite(fd, (const uint8_t *)(uintptr_t)base + at, (size_t)(end - at), at);
+			ssize_t n = pwrite(fd, (const uint8_t *)(uintptr_t)base + (at - fd_off), (size_t)(end - at),
+					   at);
 
 			if (n < 0 && errno == EINTR)
 				continue;
@@ -778,15 +941,16 @@ static void fork_child(void)
 	uint64_t base = cbc_aot_desc[0], words = cbc_aot_desc[2], bss = cbc_aot_desc[4];
 	uint64_t page = 4096, size = (8 * words + bss + page - 1) & ~(page - 1);
 	uint64_t code = (8 * cbc_aot_desc[3] + page - 1) & ~(page - 1);
+	off_t fd_off = image_fd_off(base);
 	const char *why = fork_why;
 	int e = fork_errno;
 
 	if (load_status != 0)
 		return;
 	if (!why && mmap((void *)(uintptr_t)base, (size_t)size, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_FIXED, fork_fd,
-			 0) != (void *)(uintptr_t)base)
+			 fd_off) != (void *)(uintptr_t)base)
 		why = "the image's own memory at its base", e = errno;
-	if (!why && mmap(cbc_aot_home, (size_t)size, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_FIXED, fork_fd, 0) !=
+	if (!why && mmap(cbc_aot_home, (size_t)size, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_FIXED, fork_fd, fd_off) !=
 	    (void *)cbc_aot_home)
 		why = "the image's own memory over its home", e = errno;
 	if (!why && cbc_aot_fns[0] != 0 && mprotect((void *)(uintptr_t)base, (size_t)code, PROT_READ | PROT_EXEC) != 0)
@@ -796,6 +960,10 @@ static void fork_child(void)
 			"with its parent, and ends\n", (long)getpid(), why, strerror(e));
 		_exit(127);
 	}
+#if defined(MADV_HUGEPAGE) && !defined(__xspe_cc__)
+	if (size > code && size - code >= (2u << 20))
+		(void)madvise((uint8_t *)(uintptr_t)base + code, (size_t)(size - code), MADV_HUGEPAGE);
+#endif
 	/* the child's own, for its own children */
 	close(image_fd);
 	image_fd = fork_fd;
@@ -1580,7 +1748,7 @@ static int disp_resolve_all(void)
 	uint64_t base, words, ncode, bss, img_end, code_end, data_end, addr, features;
 
 #if defined(CBCAOT_EXEC) || defined(CBCAOT_SHARED)
-	if (!cbc_aot_desc || !cbc_aot_table || !cbc_aot_text)
+	if (!cbc_aot_desc || !cbc_aot_image || !cbc_aot_table || !cbc_aot_text)
 		return 0;
 #endif
 	disp_scan_proc_cmdline();
@@ -1595,17 +1763,19 @@ static int disp_resolve_all(void)
 	if (data_end <= code_end || data_end - code_end < sizeof(struct cbc_dispatch_desc))
 		return 0;
 
+	/* Scan cbc_aot_image directly so untouched zero pages in the memfd mapping are not faulted in. */
 	for (addr = code_end; addr + sizeof(struct cbc_dispatch_desc) <= data_end; addr += 8u) {
+		const uint8_t *imgp = cbc_aot_image + (addr - base);
 		uint64_t m0, m1;
 		struct cbc_dispatch_desc *d;
 		uint64_t target_pc, resolver_pc, winner_pc = 0;
 		uint64_t tidx, widx;
 		uint32_t target_ent, winner_ent;
 
-		memcpy(&m0, (const void *)(uintptr_t)addr, 8);
+		memcpy(&m0, imgp, 8);
 		if (m0 != CBC_DISPATCH_MAGIC0)
 			continue;
-		memcpy(&m1, (const void *)(uintptr_t)(addr + 8u), 8);
+		memcpy(&m1, imgp + 8u, 8);
 		if (m1 != CBC_DISPATCH_MAGIC1)
 			continue;
 		d = (struct cbc_dispatch_desc *)(uintptr_t)addr;
@@ -1884,6 +2054,105 @@ static uint64_t thread_self_run(void)
 }
 #endif /* !_WIN32 */
 
+#ifdef CBC_AOT_EH
+/* ---- the native stack's limit in an image that unwinds ---------------------------------------------------- */
+/* No frame of such an image is dropped, so a call of the bitcode's tests the host's stack pointer against a limit
+ * of its thread (aoteh.lisp) and, past it, raises a foreign exception through the image's tables: the cleanups
+ * run, and a C++ catch (...) takes it. One that nothing takes runs the cleanups too and ends the process with its
+ * name. The limit leaves EH_RESERVE above the thread's stack's end, for the cleanups; raising lowers it to a
+ * quarter of that, for their own calls, until the call into the image ends */
+#define EH_RESERVE (256u * 1024) /* a quarter of the stack where it is smaller than four of these */
+#define EH_CLASS UINT64_C(0x434243414f54534f) /* "CBCAOTSO" */
+
+static __thread uintptr_t eh_stack_lo;
+static __thread size_t eh_stack_size;
+
+static void eh_bounds(void)
+{
+	pthread_attr_t a;
+	void *lo;
+	size_t size;
+
+	if (eh_stack_size != 0)
+		return;
+#ifdef __FreeBSD__
+	if (pthread_attr_init(&a) != 0)
+		return;
+	if (pthread_attr_get_np(pthread_self(), &a) != 0) {
+		pthread_attr_destroy(&a);
+		return;
+	}
+#else
+	if (pthread_getattr_np(pthread_self(), &a) != 0)
+		return;
+#endif
+	if (pthread_attr_getstack(&a, &lo, &size) == 0) {
+		eh_stack_lo = (uintptr_t)lo;
+		eh_stack_size = size;
+	}
+	pthread_attr_destroy(&a);
+}
+
+static size_t eh_reserve(void)
+{
+	return eh_stack_size / 4 < EH_RESERVE ? eh_stack_size / 4 : EH_RESERVE;
+}
+
+static void eh_overflow_free(_Unwind_Reason_Code why, struct _Unwind_Exception *e)
+{
+	(void)why;
+	free(e);
+}
+
+#define EH_OVERFLOW "cbcaot: native stack overflow: the bitcode's calls are past the thread's stack limit\n"
+
+static _Unwind_Reason_Code eh_overflow_stop(int version, _Unwind_Action actions, _Unwind_Exception_Class class,
+					    struct _Unwind_Exception *e, struct _Unwind_Context *context, void *p)
+{
+	(void)version, (void)class, (void)e, (void)context, (void)p;
+	if (actions & _UA_END_OF_STACK) {
+		fputs(EH_OVERFLOW, stderr);
+		exit(3);
+	}
+	return _URC_NO_REASON;
+}
+
+__attribute__((noreturn, used, visibility("hidden"))) void cbc_aot_overflow_raise(void)
+{
+	struct _Unwind_Exception *e = calloc(1, sizeof *e);
+
+	if (slot_1 != 0)
+		CTIL_N(aot_eh_limit)(slot_1 - 1, eh_stack_lo + eh_reserve() / 4);
+	if (e != NULL) {
+		e->exception_class = EH_CLASS;
+		e->exception_cleanup = eh_overflow_free;
+		/* comes back where no frame takes it: unwind to the stack's end for the cleanups */
+		(void)_Unwind_RaiseException(e);
+		(void)_Unwind_ForcedUnwind(e, eh_overflow_stop, NULL);
+	}
+	fputs(EH_OVERFLOW, stderr);
+	exit(3);
+}
+
+/* what a call of the image's past the limit calls: no arguments, rsp as the call left it, which the frame here
+ * aligns */
+__asm__(".text\n"
+	".globl cbc_aot_overflow\n"
+	".type cbc_aot_overflow, @function\n"
+	"cbc_aot_overflow:\n"
+	"	.cfi_startproc\n"
+	"	push %rbp\n"
+	"	.cfi_def_cfa_offset 16\n"
+	"	.cfi_offset %rbp, -16\n"
+	"	mov %rsp, %rbp\n"
+	"	.cfi_def_cfa_register %rbp\n"
+	"	and $-16, %rsp\n"
+	"	call cbc_aot_overflow_raise\n"
+	"	ud2\n"
+	"	.cfi_endproc\n"
+	".size cbc_aot_overflow, .-cbc_aot_overflow\n");
+#endif
+
 /* a thunk's call, or cbc_aot_enter's: DESC the function's descriptor (cbc_aot_fns); REGS rdi to r9, then
  * xmm0 to xmm7, as the thunk saved them -> r0, which the thunk gives as rax and xmm0. A function whose
  * arguments the registers do not carry, or a run that ends otherwise than by the function's return, is said:
@@ -1932,8 +2201,39 @@ CBCAOT_EXPORT uint64_t cbc_aot_call(const uint8_t *desc, const uint64_t *regs)
 		regs = packed;
 	}
 #endif
-	r = CTIL_N(aot_call)(slot, pc, (uint64_t)(uintptr_t)(desc + 8), (uint64_t)(uintptr_t)regs,
-			     (uint64_t)(uintptr_t)&fault);
+	{
+#ifdef CBC_AOT_EH
+		/* armed until the call comes back: an unwind through it runs eh_leave on the way */
+		struct eh_guard g __attribute__((cleanup(eh_leave)));
+
+		g.slot = slot;
+		g.armed = cbc_aot_unwinds != 0;
+		if (g.armed) {
+			/* the limit for this call, 0 on a stack that is not the thread's (a signal's, a coroutine's):
+			 * the lower of the thread's and of one that a raise above has lowered. The host and the image can
+			 * call each other without a call inside the image, so this call is tested too */
+			uintptr_t sp = (uintptr_t)__builtin_frame_address(0), limit = 0;
+
+			CTIL_N(aot_eh_save)(slot, (uint64_t)(uintptr_t)g.state);
+			eh_bounds();
+			if (sp - eh_stack_lo < eh_stack_size) {
+				limit = eh_stack_lo + eh_reserve();
+				if (g.state[5] != 0 && g.state[5] < limit)
+					limit = (uintptr_t)g.state[5];
+			}
+			CTIL_N(aot_eh_limit)(slot, limit);
+			if (sp < limit)
+				cbc_aot_overflow_raise();
+		}
+#endif
+		r = CTIL_N(aot_call)(slot, pc, (uint64_t)(uintptr_t)(desc + 8), (uint64_t)(uintptr_t)regs,
+				     (uint64_t)(uintptr_t)&fault);
+#ifdef CBC_AOT_EH
+		if (g.armed)
+			CTIL_N(aot_eh_limit)(slot, g.state[5]);
+		g.armed = 0;
+#endif
+	}
 	call_end(fault);
 	return r;
 }

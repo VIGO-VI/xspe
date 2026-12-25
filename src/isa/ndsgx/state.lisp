@@ -143,14 +143,15 @@
   (rraw (make-array 144 :element-type '(unsigned-byte 8) :initial-element 0) :type (simple-array (unsigned-byte 8) (144)))
   (render-disp-cnt 0 :type u32)
   (render-changed 1 :type u8)            ; 1: the picture is drawn again at the next line 214
+  (bound 0 :type u32)                    ; 1: the textures have been taken (PX-BIND-TEXTURES)
   ;; the commands that wait for the swap
   (wait-cmd (make-array 65536 :element-type '(unsigned-byte 8) :initial-element 0) :type (simple-array (unsigned-byte 8) (65536)))
   (wait-param (make-array 65536 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (65536)))
   (wait-count 0 :type u32)
-  ;; the picture
-  (col (make-array 49152 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (49152)))
-  (dep (make-array 49152 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (49152)))
-  (att (make-array 49152 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (49152)))
+  ;; the picture: 192 rows of 256 are drawn and shown, and there is room for 256, so that a place of 16 bits is always in it
+  (col (make-array 65536 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (65536)))
+  (dep (make-array 65536 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (65536)))
+  (att (make-array 65536 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (65536)))
   ;; counters: swaps, polygons drawn, pixels written
   (frames 0 :type u64) (draws 0 :type u64) (pixels 0 :type u64)
   (gaps (make-array 3 :element-type '(unsigned-byte 64) :initial-element 0) :type (simple-array (unsigned-byte 64) (3)))

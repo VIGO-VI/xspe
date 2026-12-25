@@ -353,6 +353,11 @@ status bits) stays the ISA's step-level code (MIPS's
 `r3000a-take-exception`, the R5900's), which reads the pending code: an
 instruction raises, the step or the machine delivers.
 
+`:interrupts ((:nmi condition) (:irq condition))` says when the CPU takes an
+interrupt before its next instruction. `(interrupt-p)` asks for any of them,
+`(interrupt-p :nmi)` for one: the ISA's step and its recompiler
+(`define-rec-machine`) read the same condition.
+
 ### Precise state, stated once
 
 **An instruction that raises writes nothing else**, except what `:record`
@@ -844,7 +849,7 @@ Each list is the ISA agent's work; the core forms exist before it starts.
   `lane-be`; `vp-sat`/fp saturation → `sats`/`satu` where integer.
 * psxgpu `sat5` → `satu 5`; GS saturations likewise.
 
-**src/sys (the plumbing agent)**: `src/sys/ps1/bios/kernel.lisp` defines
+**src/sys (the plumbing agent)**: `src/os/ps1/bios/kernel.lisp` defines
 its own `reg`/`set-reg` (MIPS registers for HLE): shadowed now; convert
 to `(with-isa (r3000a) (reg gpr n))` or rename.
 

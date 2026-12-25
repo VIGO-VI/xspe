@@ -73,8 +73,11 @@
  * Refused, each said once (docs/window.md, "wayland_raw"):
  *   scanout  win_scanout_show must give the release fence of the buffer before it, which the compositor has not
  *            given yet at the show: the GPU host's dma-bufs go through win_dmabuf_* (an idle query, no fence)
- *   Vulkan   no WSI: VK_KHR_wayland_surface wants libwayland-client's wl_display
- *   the cursor  no wl_seat bound: no input, so no cursor to hide or capture
+ *   Vulkan WSI  no WSI: VK_KHR_wayland_surface wants libwayland-client's wl_display; Vulkan presents zero-copy
+ *            exported dma-bufs through win_dmabuf_* (zwp_linux_dmabuf_v1 + wp_linux_drm_syncobj_v1) instead
+ *   the cursor  without CTIL_WLRAW_INPUT, no wl_seat is bound (no cursor to hide or capture); with
+ *               CTIL_WLRAW_INPUT, wl_seat / wl_keyboard / wl_pointer bind on the wire socket and cursor hide
+ *               uses wl_pointer.set_cursor(NULL) while capture stays refused (no pointer-constraints)
  *   the scale   the buffer scale is 1: a compositor that scales the window scales the picture too
  *
  * Nothing of the compositor's own is changed: no global is bound that changes another client (no layer shell, no
@@ -189,7 +192,27 @@ static uint32_t way_picture, way_latch, way_fifo, way_tearing, way_timing, way_r
 /* the globals bound (0: not there) */
 static uint32_t g_compositor, g_shm, g_wm, g_output, g_presentation, g_viewporter, g_registry;
 static uint32_t g_dmabuf, g_tearing, g_fifo, g_timing, g_syncobj;
+#ifdef CTIL_WLRAW_INPUT
+static uint32_t g_seat, g_seat_ver, g_keyboard, g_pointer, ptr_enter_serial;
+void CTIL_N(wlraw_input_kb_enter)(uint32_t w, const uint32_t *keys, uint32_t nkeys, uint64_t ns);
+void CTIL_N(wlraw_input_kb_leave)(uint64_t ns);
+void CTIL_N(wlraw_input_key)(uint32_t evcode, int down, uint64_t ns);
+void CTIL_N(wlraw_input_ptr_enter)(uint32_t w, int32_t x, int32_t y, uint64_t ns);
+void CTIL_N(wlraw_input_ptr_leave)(uint64_t ns);
+void CTIL_N(wlraw_input_ptr_motion)(int32_t x, int32_t y, uint64_t ns);
+void CTIL_N(wlraw_input_ptr_button)(uint32_t button, int down, uint64_t ns);
+#endif
 static uint32_t output_refresh;       /* the output's current refresh, mHz (0 unknown) */
+static uint32_t output_w, output_h;   /* the output's current mode in physical pixels (0 unknown) */
+static uint32_t output_scale = 1;     /* the output's integer scale factor (wl_output.scale) */
+
+static void output_display_update(void)
+{
+	uint32_t q16 = CTIL_N(win).scale_q16[0];
+	if ((!q16 || q16 == 65536) && output_scale > 1)
+		q16 = output_scale << 16;
+	CTIL_N(win).display = output_w && output_h ? CTIL_N(win_logical_of)(output_w | output_h << 16, q16) : 0;
+}
 static uint32_t clock_monotonic = 1;  /* wp_presentation.clock_id is CLOCK_MONOTONIC: its stamps are ours */
 static uint32_t sync_cb, sync_done;   /* the round trip's wl_callback */
 static int connected, opened, failed;
@@ -287,6 +310,19 @@ static int win_of_toplevel(uint32_t id, uint32_t *i)
 		}
 	return 0;
 }
+
+#ifdef CTIL_WLRAW_INPUT
+static int win_of_surface(uint32_t id, uint32_t *i)
+{
+	uint32_t k;
+	for (k = 0; k < CTIL_WIN_N; k++)
+		if (id && surface[k] == id) {
+			*i = k;
+			return 1;
+		}
+	return 0;
+}
+#endif
 
 static void toplevel_configured(uint32_t i, uint64_t ns)
 {
@@ -465,6 +501,12 @@ static void wl_on_event(uint32_t id, uint32_t op, const uint32_t *p, uint32_t le
 		} else if (!strcmp(name, "wl_output") && ver >= 2 && !g_output) {
 			slot = &g_output;
 			want = 2;
+#ifdef CTIL_WLRAW_INPUT
+		} else if (!strcmp(name, "wl_seat") && !g_seat) {
+			slot = &g_seat;
+			want = ver >= 5 ? 5 : ver;
+			g_seat_ver = want;
+#endif
 		} else if (!strcmp(name, "wp_presentation")) {
 			slot = &g_presentation;
 			want = 1;
@@ -512,18 +554,97 @@ static void wl_on_event(uint32_t id, uint32_t op, const uint32_t *p, uint32_t le
 		return;
 	}
 	if (id == g_output && op == WL_OUTPUT_MODE && words >= 4 && (p[0] & WL_OUTPUT_MODE_CURRENT)) {
-		/* the display's size (its mode, unscaled) and refresh, mHz */
-		CTIL_N(win).display = (p[1] & 0xFFFF) | (p[2] & 0xFFFF) << 16;
+		/* the display's size (its mode, in logical coordinates) and refresh, mHz */
+		output_w = p[1] & 0xFFFF;
+		output_h = p[2] & 0xFFFF;
+		output_display_update();
 		output_refresh = p[3];
 		for (i = 0; i < CTIL_WIN_N; i++)
 			if (configured[i])
 				CTIL_N(win_note)(i, CTIL_WIN_EV_REFRESH, p[3], ns);
 		return;
 	}
+	if (id == g_output && op == WL_OUTPUT_SCALE && words >= 1) {
+		output_scale = p[0] > 0 && p[0] <= 16 ? p[0] : 1;
+		output_display_update();
+		return;
+	}
 	if (id == g_presentation && op == WP_PRESENTATION_CLOCK_ID && words >= 1) {
 		clock_monotonic = p[0] == CLOCK_MONOTONIC;
 		return;
 	}
+#ifdef CTIL_WLRAW_INPUT
+	if (g_seat && id == g_seat) {
+		if (op == WL_SEAT_CAPABILITIES && words >= 1) {
+			uint32_t caps = p[0];
+			if ((caps & WL_SEAT_CAPABILITY_KEYBOARD) && !g_keyboard) {
+				g_keyboard = wl_next_id();
+				wl_req(g_seat, WL_SEAT_GET_KEYBOARD, 1)[0] = g_keyboard;
+			} else if (!(caps & WL_SEAT_CAPABILITY_KEYBOARD) && g_keyboard) {
+				if (g_seat_ver >= 3)
+					wl_req(g_keyboard, WL_KEYBOARD_RELEASE, 0);
+				g_keyboard = 0;
+				CTIL_N(wlraw_input_kb_leave)(ns);
+			}
+			if ((caps & WL_SEAT_CAPABILITY_POINTER) && !g_pointer) {
+				g_pointer = wl_next_id();
+				wl_req(g_seat, WL_SEAT_GET_POINTER, 1)[0] = g_pointer;
+			} else if (!(caps & WL_SEAT_CAPABILITY_POINTER) && g_pointer) {
+				if (g_seat_ver >= 3)
+					wl_req(g_pointer, WL_POINTER_RELEASE, 0);
+				g_pointer = 0;
+				ptr_enter_serial = 0;
+				CTIL_N(wlraw_input_ptr_leave)(ns);
+			}
+		}
+		return;
+	}
+	if (g_keyboard && id == g_keyboard) {
+		if (op == WL_KEYBOARD_KEYMAP) {
+			/* Take and close the keymap fd so the SCM_RIGHTS queue stays aligned; keycodes use hidevdev.h. */
+			int kfd = wl_take_fd();
+			if (kfd >= 0)
+				close(kfd);
+		} else if (op == WL_KEYBOARD_ENTER && words >= 3) {
+			uint32_t nkeys = p[2] / 4;
+			if (nkeys > words - 3)
+				nkeys = words - 3;
+			if (win_of_surface(p[1], &i))
+				CTIL_N(wlraw_input_kb_enter)(i, p + 3, nkeys, ns);
+		} else if (op == WL_KEYBOARD_LEAVE) {
+			CTIL_N(wlraw_input_kb_leave)(ns);
+		} else if (op == WL_KEYBOARD_KEY && words >= 4) {
+			if (p[3] != WL_KEYBOARD_KEY_STATE_REPEATED)
+				CTIL_N(wlraw_input_key)(p[2], p[3] == WL_KEYBOARD_KEY_STATE_PRESSED, ns);
+		}
+		return;
+	}
+	if (g_pointer && id == g_pointer) {
+		if (op == WL_POINTER_ENTER && words >= 4) {
+			ptr_enter_serial = p[0];
+			if (win_of_surface(p[1], &i)) {
+				CTIL_N(wlraw_input_ptr_enter)(i, (int32_t)p[2] / 256, (int32_t)p[3] / 256, ns);
+				if (CTIL_N(win).want[CTIL_WIN_WANT_CURSOR][i] == 1) {
+					uint32_t *q = wl_req(g_pointer, WL_POINTER_SET_CURSOR, 4);
+					q[0] = ptr_enter_serial;
+					q[1] = 0;
+					q[2] = 0;
+					q[3] = 0;
+					CTIL_N(win_store32)(&CTIL_N(win).flags[i],
+							    CTIL_N(win).flags[i] | CTIL_WIN_CURSOR_HIDDEN);
+				}
+			}
+		} else if (op == WL_POINTER_LEAVE) {
+			ptr_enter_serial = 0;
+			CTIL_N(wlraw_input_ptr_leave)(ns);
+		} else if (op == WL_POINTER_MOTION && words >= 3) {
+			CTIL_N(wlraw_input_ptr_motion)((int32_t)p[1] / 256, (int32_t)p[2] / 256, ns);
+		} else if (op == WL_POINTER_BUTTON && words >= 4) {
+			CTIL_N(wlraw_input_ptr_button)(p[2], p[3] == WL_POINTER_BUTTON_STATE_PRESSED, ns);
+		}
+		return;
+	}
+#endif
 	if (fbk_obj && id == fbk_obj) {
 		on_feedback(op, p, words);
 		return;
@@ -800,6 +921,9 @@ static int connect_once(void)
 	}
 	g_compositor = g_shm = g_wm = g_output = g_presentation = g_viewporter = 0;
 	g_dmabuf = g_tearing = g_fifo = g_timing = g_syncobj = 0;
+#ifdef CTIL_WLRAW_INPUT
+	g_seat = g_seat_ver = g_keyboard = g_pointer = ptr_enter_serial = 0;
+#endif
 	has_xr24 = scanout_xr24 = fbk_done = 0;
 	main_dev = 0;
 #if WL_LEASE
@@ -839,8 +963,21 @@ static void disconnect(void)
 			(unsigned long long)n_gpu, (unsigned long long)n_gpu_refused, (unsigned long long)n_timed,
 			(unsigned long long)n_ev_wakes);
 	n_dma = n_shm = n_dropped = n_gpu = n_gpu_refused = n_timed = n_big = n_ev_wakes = 0;
+#ifdef CTIL_WLRAW_INPUT
+	if (g_keyboard && g_seat_ver >= 3)
+		wl_req(g_keyboard, WL_KEYBOARD_RELEASE, 0);
+	if (g_pointer && g_seat_ver >= 3)
+		wl_req(g_pointer, WL_POINTER_RELEASE, 0);
+	if (g_seat && g_seat_ver >= 5)
+		wl_req(g_seat, WL_SEAT_RELEASE, 0);
+	if (g_keyboard || g_pointer || g_seat)
+		wl_flush();
+	g_seat = g_seat_ver = g_keyboard = g_pointer = ptr_enter_serial = 0;
+#endif
 	wl_disconnect();
 	connected = 0;
+	output_w = output_h = 0;
+	output_scale = 1;
 	CTIL_N(win).display = 0;
 	if (ftab)
 		munmap((void *)ftab, ftab_bytes);
@@ -988,7 +1125,7 @@ static void pics_free(uint32_t i)
 /* the window's memory, made at its open: PICS slots of the display's size -> 0, or -1 said */
 static int pics_make(uint32_t i)
 {
-	uint32_t d = CTIL_N(win).display;
+	uint32_t d = output_w && output_h ? (output_w | output_h << 16) : CTIL_N(win).display;
 	size_t page = (size_t)sysconf(_SC_PAGESIZE);
 	void *m;
 	cap_w[i] = d & 0xFFFF ? d & 0xFFFF : 3840;
@@ -1043,7 +1180,11 @@ int CTIL_N(win_open)(uint32_t w, uint32_t width, uint32_t height, uint32_t flags
 		width = 640;
 		height = 480;
 	}
-	if (pics_make(i))
+	pic_fd[i] = pic_dma[i] = -1;
+	pic_mem[i] = NULL;
+	slot_bytes[i] = cap_w[i] = cap_h[i] = 0;
+	/* Vulkan opens for zero-copy dma-bufs (win_dmabuf_*): defer picture memfd/udmabuf until win_pic_begin */
+	if (!(flags & CTIL_WIN_OPEN_VULKAN) && pics_make(i))
 		return -1;
 	surface[i] = wl_next_id();
 	wl_req(g_compositor, WL_COMPOSITOR_CREATE_SURFACE, 1)[0] = surface[i];
@@ -1255,11 +1396,30 @@ static void apply_wants(uint32_t i)
 		cur_w[i] = w ? (uint32_t)w : 1;
 		cur_h[i] = h ? (uint32_t)h : 1;
 		s->want[CTIL_WIN_WANT_FIT][i] = 0;
-		CTIL_N(win_note)(i, CTIL_WIN_EV_RESIZE, cur_w[i] | cur_h[i] << 16, ns);
+		CTIL_N(win_note)(i, CTIL_WIN_EV_RESIZE,
+				 CTIL_N(win_pixels_of)(cur_w[i] | cur_h[i] << 16, s->scale_q16[i]), ns);
 	}
-	if (c && !(said & SAID_CURSOR)) {
-		said |= SAID_CURSOR;
-		fprintf(stderr, "window: " WLRAW_NAME " binds no wl_seat: the cursor is not hidden or captured\n");
+	if (c) {
+#ifdef CTIL_WLRAW_INPUT
+		if (c == 1 && g_pointer && ptr_enter_serial && !(s->flags[i] & CTIL_WIN_CURSOR_HIDDEN)) {
+			uint32_t *q = wl_req(g_pointer, WL_POINTER_SET_CURSOR, 4);
+			q[0] = ptr_enter_serial;
+			q[1] = 0;
+			q[2] = 0;
+			q[3] = 0;
+			CTIL_N(win_store32)(&s->flags[i], s->flags[i] | CTIL_WIN_CURSOR_HIDDEN);
+		} else if (c > 1 && !(said & SAID_CURSOR)) {
+			said |= SAID_CURSOR;
+			fprintf(stderr, "window: " WLRAW_NAME " has no pointer-constraints: the cursor is not captured\n");
+		}
+#else
+		if (!(said & SAID_CURSOR)) {
+			said |= SAID_CURSOR;
+			fprintf(stderr, "window: " WLRAW_NAME " binds no wl_seat: the cursor is not hidden or captured\n");
+		}
+#endif
+	} else if (s->flags[i] & CTIL_WIN_CURSOR_HIDDEN) {
+		CTIL_N(win_store32)(&s->flags[i], s->flags[i] & ~CTIL_WIN_CURSOR_HIDDEN);
 	}
 	if (pm <= CTIL_WIN_IMMEDIATE)
 		apply_present(i, pm);
@@ -1475,6 +1635,8 @@ uint32_t *CTIL_N(win_pic_begin)(uint32_t w, uint32_t width, uint32_t height)
 	uint32_t i = CTIL_WIN_I(w), k, n;
 	if (!toplevel[i] || !configured[i] || width == 0 || height == 0)
 		return NULL;
+	if (!pic_mem[i] && pics_make(i))
+		return NULL;
 	if (width > cap_w[i] || height > cap_h[i] || (size_t)width * height * 4 > slot_bytes[i]) {
 		n_big++;
 		if (!(said & SAID_BIG)) {
@@ -1560,7 +1722,8 @@ int CTIL_N(win_vk_surface)(uint32_t w, VkInstance instance, VkSurfaceKHR *surfac
 	(void)instance;
 	(void)surface_out;
 	fprintf(stderr, "window: " WLRAW_NAME " has no Vulkan surface (no WSI: VK_KHR_wayland_surface wants "
-		"libwayland-client)\n");
+		"libwayland-client); the GPU host's images are shown as dma-bufs "
+		"(zwp_linux_dmabuf_v1 + wp_linux_drm_syncobj_v1, win_dmabuf_import)\n");
 	return -1;
 }
 #endif

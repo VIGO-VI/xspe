@@ -7,18 +7,22 @@
 if(XSPE_BUILD_XCC AND TARGET xcc)
     set(cc_t ${CMAKE_CURRENT_LIST_DIR})
     function(xspe_cc_test name mode input)
+        set(nz_arg)
+        if(ARGN STREQUAL "EXPECT_NONZERO")
+            set(nz_arg -DEXPECT_NONZERO=ON)
+        endif()
         add_test(NAME ${name}
             COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:xcc> "-DMODE=${mode}" -DINPUT=${cc_t}/${input}
-                -DEXPECTED=${PROJECT_SOURCE_DIR}/tests/golden/${name}.out
+                -DEXPECTED=${PROJECT_SOURCE_DIR}/tests/golden/${name}.out ${nz_arg}
                 -DSRC=${PROJECT_SOURCE_DIR} -DBIN=${PROJECT_BINARY_DIR} -DACCEPT=${XSPE_ACCEPT}
                 -P ${PROJECT_SOURCE_DIR}/tests/golden.cmake)
         set_tests_properties(${name} PROPERTIES LABELS golden)
     endfunction()
     xspe_cc_test(xcc_tree --tree tree.c)
-    xspe_cc_test(xcc_refuse --tree refuse.c)
+    xspe_cc_test(xcc_refuse --tree refuse.c EXPECT_NONZERO)
     xspe_cc_test(xcc_options "-D WIDTH=3 -DFLAG -I ${cc_t}/inc --tree" options.c)
     # the POSIX declarations of ctil's unix path: each call a name no file defines
-    xspe_cc_test(xcc_posix "-t x86_64-sysv -k --bitcode" posix.c)
+    xspe_cc_test(xcc_posix "-t x86_64-sysv -k --bitcode" posix.c EXPECT_NONZERO)
     add_test(NAME xcc_posix_resolute
         COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DSRC=${PROJECT_SOURCE_DIR}
             -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_posix_resolute -P ${cc_t}/posix_resolute.cmake)
@@ -39,12 +43,18 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
     # from the image xcc writes at build time (the values are those a C
     # compiler gives for the same file)
     xspe_cc_test(xcc_bitcode "-t x86_64-sysv --bitcode" small.c)
-    xspe_cc_test(xcc_lower_refuse --bitcode nolower.c)
+    xspe_cc_test(xcc_lower_refuse --bitcode nolower.c EXPECT_NONZERO)
+    # __attribute__((cleanup)) refused: jumps into a scope, and each declaration that takes none
+    xspe_cc_test(xcc_cujump "-k --bitcode" cujump.c EXPECT_NONZERO)
+    add_test(NAME xcc_cuparse
+        COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DSRC=${cc_t} -DEXPECTED=${XSPE_GOLDEN_DIR}/xcc_cuparse.out
+            -DACCEPT=${XSPE_ACCEPT} -P ${cc_t}/cuparse.cmake)
+    set_tests_properties(xcc_cuparse PROPERTIES LABELS golden)
     # -k: every refusal and every name no file defines, then the count;
     # one file given twice is two that define the same names
-    xspe_cc_test(xcc_keep_going "-k --bitcode" nolower.c)
-    xspe_cc_test(xcc_undefined "-k --bitcode" undef.c)
-    xspe_cc_test(xcc_defined_twice "--bitcode ${cc_t}/undef.c" undef.c)
+    xspe_cc_test(xcc_keep_going "-k --bitcode" nolower.c EXPECT_NONZERO)
+    xspe_cc_test(xcc_undefined "-k --bitcode" undef.c EXPECT_NONZERO)
+    xspe_cc_test(xcc_defined_twice "--bitcode ${cc_t}/undef.c" undef.c EXPECT_NONZERO)
     set(cc_images)
     foreach(target x86_64-sysv aarch64-aapcs mipsel-o32 arm-aapcs)
         string(REPLACE "-" "_" cc_target_id ${target})
@@ -79,6 +89,7 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
     # NATIVE_ONLY: only the native build and the ahead-of-time one (the program calls the host by name, which only
     # --native lowers)
     macro(xcc_program name)
+        set(cc_flags)   # -std=, -fpermissive: for xcc and the build's C compiler alike
         set(cc_srcs)
         set(cc_lib)
         set(cc_native ON)
@@ -91,6 +102,8 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
                 set(cc_kit OFF)
             elseif(f STREQUAL "NATIVE_ONLY")
                 set(cc_lowered OFF)
+            elseif(f MATCHES "^-std=|^-fpermissive$")
+                list(APPEND cc_flags ${f})
             elseif(f MATCHES "^libc/")
                 list(APPEND cc_lib ${PROJECT_SOURCE_DIR}/tools/xcc/${f})
             else()
@@ -100,7 +113,7 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
         if(cc_lowered)
             set(cc_image ${CMAKE_CURRENT_BINARY_DIR}/xcc_${name}.lisp)
             add_custom_command(OUTPUT ${cc_image} ${CMAKE_CURRENT_BINARY_DIR}/xcc_${name}.bin
-                COMMAND xcc --lisp -o ${cc_image} --image ${CMAKE_CURRENT_BINARY_DIR}/xcc_${name}.bin
+                COMMAND xcc ${cc_flags} --lisp -o ${cc_image} --image ${CMAKE_CURRENT_BINARY_DIR}/xcc_${name}.bin
                     ${cc_srcs} ${cc_lib}
                 DEPENDS xcc ${cc_srcs} ${cc_lib}
                 COMMENT "xcc: tests/xcc ${ARGN} as bitcode"
@@ -115,7 +128,11 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
         endif()
         if(cc_native AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$")
             add_executable(xcc_${name}_cc ${cc_t}/driver.c ${cc_srcs})
-            target_compile_options(xcc_${name}_cc PRIVATE -w)
+            target_compile_options(xcc_${name}_cc PRIVATE -w ${cc_flags})
+            if("-fpermissive" IN_LIST cc_flags AND CMAKE_C_COMPILER_ID MATCHES "Clang")
+                # Clang has these two of -fpermissive's as errors of their own, which it leaves out by name alone
+                target_compile_options(xcc_${name}_cc PRIVATE -Wno-implicit-int -Wno-implicit-function-declaration)
+            endif()
             target_link_libraries(xcc_${name}_cc PRIVATE m Threads::Threads)
             # FreeBSD's C library answers some cases another way than glibc and ours: these programs, built with
             # it, have a golden of their own there, with every line. The differences are the library's to
@@ -138,13 +155,13 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
         # the kit, recompiled
         if(cc_kit AND cc_lowered AND XSPE_MACHINE STREQUAL "cbc" AND TARGET ${XSPE_PREFIX})
             set(cc_kit_lib ${cc_lib})
-            foreach(f start.c stdio.c sys.c malloc.c string.c ctype.c stdlib.c)
+            foreach(f start.c stdio.c sys.c malloc.c ctype.c stdlib.c)
                 list(APPEND cc_kit_lib ${PROJECT_SOURCE_DIR}/tools/xcc/libc/${f})
             endforeach()
             list(REMOVE_DUPLICATES cc_kit_lib)
             set(cc_exe ${CMAKE_CURRENT_BINARY_DIR}/xcc_${name}.exe)
             add_custom_command(OUTPUT ${cc_exe}
-                COMMAND xcc --exe ${cc_exe} ${cc_t}/driver.c ${cc_srcs} ${cc_kit_lib}
+                COMMAND xcc ${cc_flags} --exe ${cc_exe} ${cc_t}/driver.c ${cc_srcs} ${cc_kit_lib}
                 DEPENDS xcc ${cc_t}/driver.c ${cc_srcs} ${cc_kit_lib}
                 COMMENT "xcc: tests/xcc ${ARGN} with driver.c as a program for the kit"
                 VERBATIM)
@@ -158,13 +175,13 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
         # links with the runtime, run as a binary of its own
         if(cc_kit AND TARGET cbcaot)
             set(cc_aot_lib ${cc_lib})
-            foreach(f start.c stdio.c sys.c malloc.c string.c ctype.c stdlib.c)
+            foreach(f start.c stdio.c sys.c malloc.c ctype.c stdlib.c)
                 list(APPEND cc_aot_lib ${PROJECT_SOURCE_DIR}/tools/xcc/libc/${f})
             endforeach()
             list(REMOVE_DUPLICATES cc_aot_lib)
             set(cc_aot ${CMAKE_CURRENT_BINARY_DIR}/xcc_${name}_aot.exe)
             add_custom_command(OUTPUT ${cc_aot}
-                COMMAND xcc --native --exe ${cc_aot} ${cc_t}/driver.c ${cc_srcs} ${cc_aot_lib}
+                COMMAND xcc ${cc_flags} --native --exe ${cc_aot} ${cc_t}/driver.c ${cc_srcs} ${cc_aot_lib}
                 DEPENDS xcc ${cc_t}/driver.c ${cc_srcs} ${cc_aot_lib}
                 COMMENT "xcc: tests/xcc ${ARGN} with driver.c as a native program for cbcaot"
                 VERBATIM)
@@ -208,6 +225,16 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
                 "-DMATCH=pointer to one word 2\ncbcaot: the host called aot_sum7 at 0x[0-9a-f]+, whose signature [iw]:iiiiiii passes the seventh of its 7 integer arguments on the stack, which no way in reads\n$"
                 -P ${cc_t}/aotlib.cmake)
         set_tests_properties(xcc_aotlib_noway PROPERTIES LABELS golden TIMEOUT 300)
+        # exceptions of a C++ host through an image of xcc -fexceptions, and forced unwinds in it
+        find_program(XSPE_TEST_CXX NAMES c++ g++ clang++)
+        if(XSPE_TEST_CXX AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$" AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
+            add_test(NAME xcc_eh
+                COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DCBCAOT=$<TARGET_FILE:cbcaot>
+                    -DLIB=$<TARGET_FILE:cbcaot_lib> -DRESOLUTE=$<TARGET_FILE:xcc_aot_resolute> -DCXX=${XSPE_TEST_CXX} -DCC=${CMAKE_C_COMPILER}
+                    -DSRC=${cc_t} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_eh -DEXPECTED=${XSPE_GOLDEN_DIR}/xcc_eh.out
+                    -DACCEPT=${XSPE_ACCEPT} -P ${cc_t}/eh.cmake)
+            set_tests_properties(xcc_eh PROPERTIES LABELS golden TIMEOUT 600)
+        endif()
         # the unix resolute's header built by xcc, its image entered by the resolute's own main: the host's
         # thread-local objects a kit's C reaches, from host threads at once, and a host function that takes
         # and gives structs (resolute.c)
@@ -229,7 +256,7 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
         # further arguments given to xcc
         macro(xcc_aot_only name file)
             set(cc_only_files ${cc_t}/${file})
-            foreach(f start.c stdio.c sys.c malloc.c string.c ctype.c stdlib.c)
+            foreach(f start.c stdio.c sys.c malloc.c ctype.c stdlib.c)
                 list(APPEND cc_only_files ${PROJECT_SOURCE_DIR}/tools/xcc/libc/${f})
             endforeach()
             set(cc_only ${CMAKE_CURRENT_BINARY_DIR}/xcc_${name}_aot.exe)
@@ -246,8 +273,10 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
                     -P ${cc_t}/aot.cmake)
             set_tests_properties(xcc_${name}_aot PROPERTIES LABELS golden TIMEOUT 300)
         endmacro()
-        # a freed large block's memory goes back to the host (unmap.c reads Linux's /proc)
+        # a freed large block's memory goes back to the host (unmap.c reads Linux's /proc), and
+        # sparse_load.c checks Linux's mincore on untouched zero pages in initialized data plus fork
         if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+            xcc_aot_only(sparse_load sparse_load.c ${PROJECT_SOURCE_DIR}/tools/xcc/libc/proc.c)
             xcc_aot_only(unmap unmap.c)
         endif()
         # middle-sized blocks taken and freed by the million within the addresses map has
@@ -259,9 +288,16 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
         xcc_aot_only(mallocmax mallocmax.c -DXCC_MALLOC_SLABS=8)
     endif()
     xcc_program(agg agg.c)
+    # __attribute__((cleanup)): every way out of a scope, the build's C compiler the same
+    xcc_program(cleanup cleanup.c)
+    # old-style definitions: C23 takes `int f();` for f(void), so this one is read as gnu17, with what -fpermissive lets
+    xcc_program(knr knr.c libc/stdlib.c libc/ctype.c -std=gnu17 -fpermissive)
+    # GNU C90, in two files
+    xcc_program(gnu89 gnu89.c gnu89i.c -std=gnu89 NO_KIT)
+    xcc_program(libfn libfn.c libc/math.c libc/stdlib.c libc/ctype.c)
     xcc_program(builtins builtins.c)
     xcc_program(flt flt.c)
-    xcc_program(vararg vararg.c libc/string.c)
+    xcc_program(vararg vararg.c)
     xcc_program(statics statics.c)
     # what cbcaot's aotopt (src/rec/aot.lisp) changes in a block, each answer the C compiler's
     xcc_program(aotopt aotopt.c)
@@ -275,23 +311,30 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
     add_test(NAME xcc_fold_listing
         COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DSRC=${cc_t} -P ${cc_t}/fold.cmake)
     xcc_program(link link_a.c link_b.c)
-    xcc_program(libc libc.c libc/string.c libc/ctype.c libc/stdlib.c)
-    xcc_program(libc_ext libc_ext.c libc/proc.c libc/pthread.c libc/stdio.c libc/sys.c libc/malloc.c libc/string.c
+    xcc_program(libc libc.c libc/ctype.c libc/stdlib.c)
+    xcc_program(libc_ext libc_ext.c libc/proc.c libc/pthread.c libc/stdio.c libc/sys.c libc/malloc.c
         libc/ctype.c libc/stdlib.c)
     # NO_KIT: its own __xcc_pages stands for libc/sys.c's, which the kit's program holds
-    xcc_program(malloc malloc.c libc/malloc.c libc/string.c libc/ctype.c libc/stdlib.c NO_KIT)
-    xcc_program(sys sys.c libc/sys.c libc/stdio.c libc/malloc.c libc/string.c libc/ctype.c libc/stdlib.c XCC_ONLY)
-    xcc_program(printf printf.c libc/stdio.c libc/sys.c libc/malloc.c libc/string.c libc/ctype.c libc/stdlib.c)
-    xcc_program(strtod strtod.c libc/strtod.c libc/string.c libc/ctype.c libc/stdlib.c)
-    xcc_program(scanf scanf.c libc/scanf.c libc/strtod.c libc/stdio.c libc/sys.c libc/malloc.c libc/string.c
+    xcc_program(malloc malloc.c libc/malloc.c libc/ctype.c libc/stdlib.c NO_KIT)
+    xcc_program(sys sys.c libc/sys.c libc/stdio.c libc/malloc.c libc/ctype.c libc/stdlib.c XCC_ONLY)
+    xcc_program(printf printf.c libc/stdio.c libc/sys.c libc/malloc.c libc/ctype.c libc/stdlib.c)
+    xcc_program(strtod strtod.c libc/strtod.c libc/ctype.c libc/stdlib.c)
+    # <string.h>, the library's own, built into xcc (src/lib/libc): no file of the program names it
+    xcc_program(strings strings.c)
+    xcc_program(scanf scanf.c libc/scanf.c libc/strtod.c libc/stdio.c libc/sys.c libc/malloc.c
         libc/ctype.c libc/stdlib.c)
-    xcc_program(errno errno.c libc/stdio.c libc/sys.c libc/malloc.c libc/string.c libc/ctype.c libc/stdlib.c
+    xcc_program(errno errno.c libc/stdio.c libc/sys.c libc/malloc.c libc/ctype.c libc/stdlib.c
         NATIVE_ONLY)
-    xcc_program(fork fork.c libc/stdio.c libc/sys.c libc/malloc.c libc/string.c libc/ctype.c libc/stdlib.c NATIVE_ONLY)
-    xcc_program(unistd unistd.c libc/sys.c libc/stdio.c libc/malloc.c libc/string.c libc/ctype.c libc/stdlib.c)
+    xcc_program(fork fork.c libc/stdio.c libc/sys.c libc/malloc.c libc/ctype.c libc/stdlib.c NATIVE_ONLY)
+    xcc_program(unistd unistd.c libc/sys.c libc/stdio.c libc/malloc.c libc/ctype.c libc/stdlib.c)
     xcc_program(jmp jmp.c)
     # 1 MiB and 8000 bytes nothing initialises: the image file stays under 64 KiB
     xcc_program(bss bss.c)
+    # GNU C that gcc.c-torture showed wrongly lowered, and the host's variadic functions
+    xcc_program(c2 c2.c)
+    add_test(NAME xcc_c2host
+        COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DSRC=${PROJECT_SOURCE_DIR}
+            -DOUT=${CMAKE_CURRENT_BINARY_DIR}/c2host -P ${cc_t}/c2host.cmake)
     # calls of the host with --native: hcall and the host table, a second
     # signature refused by name, no host without --native
     add_test(NAME xcc_hostcall
@@ -302,6 +345,10 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
         COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DSRC=${PROJECT_SOURCE_DIR}
             -DINC=${PROJECT_BINARY_DIR}/tools/xcc/gen
             -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_ccline -P ${cc_t}/ccline.cmake)
+    # deep nesting is taken or refused by a stated limit, never a crash
+    add_test(NAME xcc_deep
+        COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_deep
+            -P ${cc_t}/deep.cmake)
     add_test(NAME xcc_warn
         COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DSRC=${PROJECT_SOURCE_DIR}
             -DGEN=${PROJECT_BINARY_DIR}/tools/xcc/gen -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_warn -P ${cc_t}/warn.cmake)
@@ -311,6 +358,10 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
         add_test(NAME xcc_cclink
             COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DSTUB=${cc_t}/cbcstub.sh -DSRC=${PROJECT_SOURCE_DIR}
                 -DAR=${CMAKE_AR} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_cclink -P ${cc_t}/cclink.cmake)
+        # -ffreestanding, -nostdlib and the like, and the limits the ABI gives; cbcstub.sh for cbcaot
+        add_test(NAME xcc_freest
+            COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DSTUB=${cc_t}/cbcstub.sh -DSRC=${PROJECT_SOURCE_DIR}
+                -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_freest -P ${cc_t}/freest.cmake)
     endif()
     # xcc -o with the real cbcaot (L1): an executable that cbcaot writes, with no linker and no C compiler
     if(TARGET cbcaot)
@@ -581,6 +632,13 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
                     -DCBCAOT_RT_C=${PROJECT_BINARY_DIR}/tools/cbcaot/cbcaot_rt.c
                     -DGEN=${XSPE_GEN_DIR} -DSRC=${PROJECT_SOURCE_DIR}
                     -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_r2_cbcaot_lib -P ${cc_t}/r2_cbcaot_lib.cmake)
+            if(Python3_Interpreter_FOUND)
+                add_test(NAME xcc_runtime_above_image
+                    COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc>
+                        -DSRC=${cc_t}/runtime_above_image.c -DPYTHON=${Python3_EXECUTABLE}
+                        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_runtime_above_image
+                        -P ${cc_t}/runtime_above_image.cmake)
+            endif()
             add_test(NAME xcc_start_dispatch
                 COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DSRC=${cc_t}/start_dispatch.c
                     -DINC=${PROJECT_SOURCE_DIR}/tools/cbcaot
@@ -725,6 +783,13 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
                     ${cc_pe_exec_args} -DPYTHON=${Python3_EXECUTABLE} -DCC=${CMAKE_C_COMPILER}
                     -DSRC=${PROJECT_SOURCE_DIR} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_pe_exec
                     -P ${cc_t}/peexec.cmake)
+            if(WIN32)
+                add_test(NAME xcc_pe_runtime_above_image
+                    COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc>
+                        -DSRC=${cc_t}/pe_runtime_above_image.c -DPYTHON=${Python3_EXECUTABLE}
+                        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_pe_runtime_above_image
+                        -P ${cc_t}/pe_runtime_above_image.cmake)
+            endif()
         endif()
     endif()
     if(TARGET cbcaot_rv64)
@@ -733,32 +798,20 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
                 -DSRC=${PROJECT_SOURCE_DIR} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_rv64_obj
                 -P ${cc_t}/rv64obj.cmake)
     endif()
-    # xcc with no system C compiler (nocc.cmake): a dist's xcc (no xcc-libc-dir, no xcc-cbcaot) links with the
-    # library and cbcaot beside it, and answers cmake/hostcpu.cmake as hostcpu.c does
+    # xcc with no system C compiler (nocc.cmake): a dist's xcc (no XCC_LIBC_DIR, no XCC_CBCAOT) shares xcc_objs
+    # with xcc, links xcc_paths.c with empty paths, links with the library and cbcaot beside it, and answers
+    # cmake/hostcpu.cmake as hostcpu.c does
     if(TARGET cbcaot AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
-        set(cc_nodirs_rt ${PROJECT_SOURCE_DIR}/tools/ctil/resolute)
-        if(XSPE_TOOLS_CC STREQUAL "xcc")
-            set(cc_nodirs_ctil ctil2)
-        else()
-            set(cc_nodirs_ctil ctil)
-        endif()
-        add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/xcc_nodirs.c
-            COMMAND $<TARGET_FILE:${cc_nodirs_ctil}> --set xcc-host-target=${XCC_HOST_TARGET_INDEX}
-                --set xcc-host-linux=1 --emit ${CMAKE_CURRENT_BINARY_DIR}/xcc_nodirs.c --prefix xcc ${XCC_LISP_SRCS}
-            DEPENDS ${cc_nodirs_ctil} ${XCC_LISP_SRCS}
-            COMMENT "ctil: xcc_nodirs (Lisp, no build-tree paths) to C"
-            VERBATIM)
-        add_executable(xcc_nodirs ${CMAKE_CURRENT_BINARY_DIR}/xcc_nodirs.c ${cc_nodirs_rt}/unix/unix.c
-            ${cc_nodirs_rt}/unix/media.c ${cc_nodirs_rt}/unix/oss.c)
+        add_executable(xcc_nodirs $<TARGET_OBJECTS:xcc_objs> ${PROJECT_SOURCE_DIR}/tools/xcc/xcc_paths.c)
         set_target_properties(xcc_nodirs PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)
-        target_compile_options(xcc_nodirs PRIVATE -ffp-contract=off -w)
+        target_compile_options(xcc_nodirs PRIVATE -Wall -Wextra)
         target_compile_definitions(xcc_nodirs PRIVATE CTIL_PREFIX=xcc "CTIL_ENV_PREFIX=\"XCC_\"")
-        target_include_directories(xcc_nodirs PRIVATE ${cc_nodirs_rt}/common ${cc_nodirs_rt}/unix)
+        target_include_directories(xcc_nodirs PRIVATE ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/common)
         target_link_libraries(xcc_nodirs PRIVATE m Threads::Threads)
         add_test(NAME xcc_nocc
             COMMAND ${CMAKE_COMMAND} -DNODIRS=$<TARGET_FILE:xcc_nodirs> -DCBCAOT=$<TARGET_FILE:cbcaot>
-                -DRUNTIME=$<TARGET_FILE:cbcaot_exe> -DCC=${CMAKE_C_COMPILER} -DSRC=${PROJECT_SOURCE_DIR}
-                -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_nocc -P ${cc_t}/nocc.cmake)
+                -DRUNTIME=$<TARGET_FILE:cbcaot_exe> -DCC=${CMAKE_C_COMPILER} -DCPU=${CMAKE_SYSTEM_PROCESSOR}
+                -DSRC=${PROJECT_SOURCE_DIR} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_nocc -P ${cc_t}/nocc.cmake)
         set_tests_properties(xcc_nocc PROPERTIES TIMEOUT 900)
     endif()
     # -march, -mtune, -mcpu, -m32 and -m64 (tools/xcc/README.md, "The CPU of the link"): each level's macros, the
@@ -803,7 +856,7 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
     endif()
     add_test(NAME xcc_bss_size
         COMMAND ${CMAKE_COMMAND} -DIMAGE=${CMAKE_CURRENT_BINARY_DIR}/xcc_bss.bin -DMAX=65536 -P ${cc_t}/imagesize.cmake)
-    xcc_program(math math.c libc/math.c libc/stdlib.c libc/string.c libc/ctype.c)
+    xcc_program(math math.c libc/math.c libc/stdlib.c libc/ctype.c)
     # stage 3 of #214, in a build of the C bitcode's machine: ctil's C and the
     # library built by xcc, run by the kit, lower lower_cbc's files to the C
     # the ctil of the build's C compiler writes, byte for byte
@@ -812,7 +865,7 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
         list(SORT cc_ctil_srcs)
         set(cc_ctil_lib)
         # proc.c and scanf.c: btil's prof.c (--profile) sets its timer with sigaction and reads its samples with sscanf
-        foreach(f start.c stdio.c scanf.c sys.c malloc.c string.c ctype.c stdlib.c strtod.c math.c proc.c)
+        foreach(f start.c stdio.c scanf.c sys.c malloc.c ctype.c stdlib.c strtod.c math.c proc.c)
             list(APPEND cc_ctil_lib ${PROJECT_SOURCE_DIR}/tools/xcc/libc/${f})
         endforeach()
         set(cc_ctil_exe ${CMAKE_CURRENT_BINARY_DIR}/xcc_ctil.exe)
@@ -853,12 +906,16 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
             endif()
         endforeach()
         file(GLOB cc_ctil_aot_lib ${PROJECT_SOURCE_DIR}/tools/xcc/libc/*.c)
-        # cbcaot_exe places its runtime at 0x70000000, so the AOT ctil image must stay below ~1.72 GiB
-        # (default CTIL_MAX_CONS=(3u<<24) reaches 0x72EBA000 for nx/hle headroom under native cc's 2 GiB model)
-        # with room for the solver's tables (src/core/satfraig.lisp, 93 MB), which are in it whether a run asks it or not
+        # On Linux (static-PIE) and Windows (PE32+ base relocation table), cbcaot slides its runtime above the image
+        # whatever its size, so xcc_ctil_aot keeps the full default CTIL_MAX_CONS (tools/btil/src/config.h). Other
+        # hosts still link cbcaot_exe at fixed 0x70000000, where default CTIL_MAX_CONS=(3u<<24) reaches ~0x72EBA000,
+        # so keep the halved cons cap there.
         set(cc_ctil_aot_defs "CTIL_PRELUDE=\"${PROJECT_SOURCE_DIR}/tools/ctil/lisp/prelude.lisp\""
             "CTIL_CLSYMS=\"${PROJECT_SOURCE_DIR}/tools/ctil/lisp/clsyms.lisp\""
-            "CTIL_MAX_CONS=25165824" CTIL_HAVE_ID)
+            CTIL_HAVE_ID)
+        if(NOT WIN32 AND NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
+            list(APPEND cc_ctil_aot_defs "CTIL_MAX_CONS=25165824")
+        endif()
         # the identity of ctil's sources, the build's ctil's own: what a kit.c says of its translator has it in it
         get_target_property(cc_ctil_bin ctil_objs BINARY_DIR)
         list(APPEND cc_ctil_incs ${cc_ctil_bin})
@@ -910,5 +967,90 @@ set(xcc_ebnf_lisp ${PROJECT_SOURCE_DIR}/src/core/package.lisp ${PROJECT_SOURCE_D
     ${PROJECT_SOURCE_DIR}/src/core/console.lisp ${PROJECT_SOURCE_DIR}/tools/xcc/ebnf/package.lisp
     ${PROJECT_SOURCE_DIR}/tools/xcc/ebnf/read.lisp ${PROJECT_SOURCE_DIR}/tools/xcc/ebnf/first.lisp
     ${PROJECT_SOURCE_DIR}/tools/xcc/ebnf/emit.lisp)
+# the shared IR (tools/xcc/ir.md): its declarations load alone; a constant operand outside its class stops the
+# build; the C front end emits words through it alone
+set(xcc_ir_lisp ${PROJECT_SOURCE_DIR}/src/core/package.lisp ${PROJECT_SOURCE_DIR}/src/core/types.lisp
+    ${PROJECT_SOURCE_DIR}/src/core/abi.lisp
+    ${PROJECT_SOURCE_DIR}/src/core/bits.lisp ${PROJECT_SOURCE_DIR}/tools/xcc/ebnf/package.lisp
+    ${PROJECT_SOURCE_DIR}/tools/xcc/src/package.lisp ${PROJECT_SOURCE_DIR}/tools/xcc/src/ir.lisp)
+xspe_eval_test(xcc_ir ${xcc_ir_lisp} ${CMAKE_CURRENT_LIST_DIR}/ir.lisp)
+xspe_eval_test(xcc_ir_refuse EXPECT_NONZERO ${xcc_ir_lisp} ${CMAKE_CURRENT_LIST_DIR}/err_ir.lisp)
+add_test(NAME xcc_ir_seam
+    COMMAND ${CMAKE_COMMAND} -DSRC=${PROJECT_SOURCE_DIR}/tools/xcc/src -P ${CMAKE_CURRENT_LIST_DIR}/irseam.cmake)
+# the IR's unwinding (irunwind.lisp), from a front end of the test's own: xcc's sources but its command line, in
+# small tables, run by the C bitcode's interpreter
+if(XCC_LISP_SRCS)
+    set(xcc_unwind_lisp ${XCC_LISP_SRCS})
+    list(FILTER xcc_unwind_lisp EXCLUDE REGEX "/src/core/|/xcc/src/main\\.lisp$")
+    xspe_eval_test(xcc_unwind ${XSPE_CORE} ${XSPE_CBC} ${xcc_unwind_lisp} ${CMAKE_CURRENT_LIST_DIR}/unwind.lisp)
+    set(xcc_unwind_opts)
+    foreach(c words=65536 labels=8192 data=65536 tls=4096 funcs=64 hosts=64 ctors=64 undef=64 gotos=64 calls=256
+            lerr=4096 inits=256 dbg=64 sites=256 stubs=64 stubw=4096 text=65536 sbuf=4096 tok-t=256 nodes=256 lists=256)
+        list(APPEND xcc_unwind_opts --set xcc-${c})
+    endforeach()
+    xspe_ctil_opts(TESTS xcc_unwind OPTS ${xcc_unwind_opts})
+endif()
 xspe_eval_test(xcc_ebnf ${xcc_ebnf_lisp} ${CMAKE_CURRENT_LIST_DIR}/ebnfgram.lisp ${CMAKE_CURRENT_LIST_DIR}/ebnf.lisp)
 xspe_lower_test(ebnf ${xcc_ebnf_lisp} ${CMAKE_CURRENT_LIST_DIR}/ebnfgram.lisp ${CMAKE_CURRENT_LIST_DIR}/ebnflow.lisp)
+# the Rust front end's lexer, grammar and tree (tools/xcc/rust): trees and refusals in the evaluator
+# (xcc_rust_parse, xcc_rust_refuse), and lowered to C and run (lower_xcc_rust)
+set(xcc_rust_lisp ${xcc_ebnf_lisp})
+foreach(f package lex tree gram parse)
+    list(APPEND xcc_rust_lisp ${PROJECT_SOURCE_DIR}/tools/xcc/rust/${f}.lisp)
+endforeach()
+foreach(t parse refuse)
+    xspe_eval_test(xcc_rust_${t} ${xcc_rust_lisp} ${CMAKE_CURRENT_LIST_DIR}/rust/driver.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/rust/${t}.lisp)
+endforeach()
+xspe_lower_test(xcc_rust ${xcc_rust_lisp} ${CMAKE_CURRENT_LIST_DIR}/rust/lower.lisp)
+# the checker (names, types, traits, matches, borrows): accepted programs with their types (xcc_rust_accept),
+# errors and refusals (xcc_rust_reject), the borrow checker's verdicts (xcc_rust_borrow), and lowered to C and run (lower_xcc_rust_check)
+set(xcc_rustck_lisp ${xcc_rust_lisp})
+foreach(f package form marker cmp option ops iter prelude)
+    list(APPEND xcc_rustck_lisp ${PROJECT_SOURCE_DIR}/src/lib/libcore/${f}.lisp)
+endforeach()
+foreach(f sem types resolve sig solve expr pat core region mir build flow borrow konst check)
+    list(APPEND xcc_rustck_lisp ${PROJECT_SOURCE_DIR}/tools/xcc/rust/${f}.lisp)
+endforeach()
+foreach(t accept reject borrow)
+    xspe_eval_test(xcc_rust_${t} ${xcc_rustck_lisp} ${CMAKE_CURRENT_LIST_DIR}/rust/driver.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/rust/typed.lisp ${CMAKE_CURRENT_LIST_DIR}/rust/${t}.lisp)
+endforeach()
+xspe_lower_test(xcc_rust_check ${xcc_rustck_lisp} ${CMAKE_CURRENT_LIST_DIR}/rust/cklower.lisp)
+# the C++ front end's parser (tools/xcc/cxx): cxxparse's trees (xcc_cxx_tree) and what it refuses
+# (xcc_cxx_refuse)
+if(TARGET cxxparse)
+    function(xcc_cxx_test name tree files)
+        set(nz_arg)
+        if(ARGN STREQUAL "EXPECT_NONZERO")
+            set(nz_arg -DEXPECT_NONZERO=ON)
+        endif()
+        add_test(NAME ${name}
+            COMMAND ${CMAKE_COMMAND} -DCXXPARSE=$<TARGET_FILE:cxxparse> "-DFILES=${files}" -DTREE=${tree}
+                -DEXPECTED=${PROJECT_SOURCE_DIR}/tests/golden/${name}.out ${nz_arg} -DACCEPT=${XSPE_ACCEPT}
+                -P ${CMAKE_CURRENT_FUNCTION_LIST_DIR}/cxx/run.cmake)
+        set_tests_properties(${name} PROPERTIES LABELS golden)
+    endfunction()
+    xcc_cxx_test(xcc_cxx_tree ON "tree.cpp;more.cpp")
+    xcc_cxx_test(xcc_cxx_refuse OFF
+        "syntax.cpp;modules.cpp;body.cpp;fold.cpp;notype.cpp;delims.cpp;literal.cpp;badchar.cpp" EXPECT_NONZERO)
+endif()
+# the C++ checker: the units it accepts (xcc_cxx_accept), the errors it names (xcc_cxx_reject) and what it
+# refuses as not checked (xcc_cxx_unchecked)
+if(TARGET cxxcheck)
+    function(xcc_cxxck_test name cases)
+        set(nz_arg)
+        if(ARGN STREQUAL "EXPECT_NONZERO")
+            set(nz_arg -DEXPECT_NONZERO=ON)
+        endif()
+        add_test(NAME ${name}
+            COMMAND ${CMAKE_COMMAND} -DCXXCHECK=$<TARGET_FILE:cxxcheck> -DCASES=${cases}
+                -DWORK=${CMAKE_CURRENT_BINARY_DIR}/${name}
+                -DEXPECTED=${PROJECT_SOURCE_DIR}/tests/golden/${name}.out ${nz_arg} -DACCEPT=${XSPE_ACCEPT}
+                -P ${CMAKE_CURRENT_FUNCTION_LIST_DIR}/cxx/cases.cmake)
+        set_tests_properties(${name} PROPERTIES LABELS golden)
+    endfunction()
+    xcc_cxxck_test(xcc_cxx_accept ok.cpp)
+    xcc_cxxck_test(xcc_cxx_reject bad.cpp EXPECT_NONZERO)
+    xcc_cxxck_test(xcc_cxx_unchecked unchk.cpp EXPECT_NONZERO)
+endif()

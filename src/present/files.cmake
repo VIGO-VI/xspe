@@ -36,10 +36,13 @@ set(XSPE_PRESENT_VK
     ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/state.lisp
     ${CMAKE_CURRENT_LIST_DIR}/vkstate.lisp
     ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/common.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/winmode.lisp
     ${CMAKE_CURRENT_LIST_DIR}/frame.lisp
     ${CMAKE_CURRENT_LIST_DIR}/envshade.lisp
     ${CMAKE_CURRENT_LIST_DIR}/envgx.lisp
     ${CMAKE_CURRENT_LIST_DIR}/spvadapt.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/vkhook.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/pairtab.lisp
     ${CMAKE_CURRENT_LIST_DIR}/paircache.lisp
     ${CMAKE_CURRENT_LIST_DIR}/picture.lisp
     ${CMAKE_CURRENT_LIST_DIR}/sxgrv.lisp
@@ -58,13 +61,16 @@ set(XSPE_PRESENT_VK
     ${XSPE_TEXDEC_SPV_LISP}
     ${CMAKE_CURRENT_LIST_DIR}/texup.lisp
     ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/rows.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/vkgfx.lisp)
+    ${CMAKE_CURRENT_LIST_DIR}/vkgfx.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/replay.lisp)
 set(XSPE_PRESENT_VD
     ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/rtcache.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/gpuown.lisp
     ${CMAKE_CURRENT_LIST_DIR}/vdpkg.lisp
     ${CMAKE_CURRENT_LIST_DIR}/vdhosts.lisp
     ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/bake.lisp
     ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/line.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/winmode.lisp
     ${CMAKE_CURRENT_LIST_DIR}/vdframe.lisp
     ${CMAKE_CURRENT_LIST_DIR}/vdraster.lisp
     ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/texcache.lisp)
@@ -72,10 +78,12 @@ set(XSPE_PRESENT_VD
 # defhosts are vdhosts.lisp's, the baking of planned state bake.lisp's
 set(XSPE_PRESENT_PC
     ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/rtcache.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/gpuown.lisp
     ${CMAKE_CURRENT_LIST_DIR}/pcpkg.lisp
     ${CMAKE_CURRENT_LIST_DIR}/vdhosts.lisp
     ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/bake.lisp
     ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/line.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/winmode.lisp
     ${CMAKE_CURRENT_LIST_DIR}/pcframe.lisp
     ${CMAKE_CURRENT_LIST_DIR}/pcraster.lisp
     ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/texcache.lisp)
@@ -95,6 +103,7 @@ set(XSPE_PRESENT_DX12
     ${CMAKE_CURRENT_LIST_DIR}/../lib/texfmt/astc.lisp
     ${CMAKE_CURRENT_LIST_DIR}/../lib/texfmt/etc.lisp
     ${CMAKE_CURRENT_LIST_DIR}/dx12shader.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/winmode.lisp
     ${CMAKE_CURRENT_LIST_DIR}/dx12frame.lisp
     ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/rows.lisp
     ${CMAKE_CURRENT_LIST_DIR}/dx12gfx.lisp)
@@ -103,10 +112,12 @@ set(XSPE_PRESENT_DX12_GRV ${CMAKE_CURRENT_LIST_DIR}/dx12grv.lisp)
 # shared 4 KiB page/range tracker and N-in-flight ring (../core/gfx/gputrack.lisp), pictures to the platform's screen
 # (vdhosts.lisp's); SX's forms built as grv graphs (sxgrv.lisp: the build's choice of sink, SPIR-V's sx.lisp on Vulkan)
 set(XSPE_PRESENT_I9
+    ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/gpuown.lisp
     ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/bufplan.lisp
     ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/gputrack.lisp
     ${CMAKE_CURRENT_LIST_DIR}/i9pkg.lisp
     ${CMAKE_CURRENT_LIST_DIR}/vdhosts.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/winmode.lisp
     ${CMAKE_CURRENT_LIST_DIR}/i9frame.lisp
     ${CMAKE_CURRENT_LIST_DIR}/../lib/texfmt/bc.lisp
     ${CMAKE_CURRENT_LIST_DIR}/swshade.lisp
@@ -121,10 +132,12 @@ set(XSPE_PRESENT_AMPKG ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/gpucard.lisp
     ${CMAKE_CURRENT_LIST_DIR}/../hostisa/amdgpu/package.lisp ${CMAKE_CURRENT_LIST_DIR}/../hostisa/amdgpu/card.lisp
     ${CMAKE_CURRENT_LIST_DIR}/ampkg.lisp)
 set(XSPE_PRESENT_AM
+    ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/gpuown.lisp
     ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/bufplan.lisp
     ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/gputrack.lisp
     ${XSPE_PRESENT_AMPKG}
     ${CMAKE_CURRENT_LIST_DIR}/vdhosts.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/winmode.lisp
     ${CMAKE_CURRENT_LIST_DIR}/amframe.lisp
     ${CMAKE_CURRENT_LIST_DIR}/../lib/texfmt/bc.lisp
     ${CMAKE_CURRENT_LIST_DIR}/swshade.lisp
@@ -134,10 +147,12 @@ set(XSPE_PRESENT_AM
 # them (a8raster.lisp), shared 4 KiB page/range tracker and N-in-flight ring (../core/gfx/gputrack.lisp), the pictures shown
 # through KGSL by the 2D engine into the window's scanout buffers (a8hosts.lisp in vdhosts.lisp's place)
 set(XSPE_PRESENT_A8
+    ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/gpuown.lisp
     ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/bufplan.lisp
     ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/gputrack.lisp
     ${CMAKE_CURRENT_LIST_DIR}/swpkg.lisp
     ${CMAKE_CURRENT_LIST_DIR}/a8hosts.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/winmode.lisp
     ${CMAKE_CURRENT_LIST_DIR}/swframe.lisp
     ${CMAKE_CURRENT_LIST_DIR}/../lib/texfmt/bc.lisp
     ${CMAKE_CURRENT_LIST_DIR}/swshade.lisp
@@ -148,9 +163,11 @@ set(XSPE_PRESENT_A8
 # tracker and N-in-flight ring (../core/gfx/gputrack.lisp), the machine's programs on core's shading machine (swshade.lisp),
 # block-compressed texels by core's decoders (lib/texfmt/bc.lisp), pictures to the platform's screen (vdhosts.lisp's)
 set(XSPE_PRESENT_SW
+    ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/gpuown.lisp
     ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/gputrack.lisp
     ${CMAKE_CURRENT_LIST_DIR}/swpkg.lisp
     ${CMAKE_CURRENT_LIST_DIR}/vdhosts.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/winmode.lisp
     ${CMAKE_CURRENT_LIST_DIR}/swframe.lisp
     ${CMAKE_CURRENT_LIST_DIR}/../lib/texfmt/bc.lisp
     ${CMAKE_CURRENT_LIST_DIR}/swshade.lisp
@@ -167,6 +184,7 @@ set(XSPE_PRESENT_SWLANES ${CMAKE_CURRENT_LIST_DIR}/swlanes.lisp)
 # on Metal 4 (XSPE_GPU=mtl): Metal presenter over mtl/air and tools/ctil/resolute/metal, sharing ../core/gfx/common.lisp
 set(XSPE_PRESENT_MTL
     ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/rtcache.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/gpuown.lisp
     ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/bufplan.lisp
     ${CMAKE_CURRENT_LIST_DIR}/mtlpkg.lisp
     ${CMAKE_CURRENT_LIST_DIR}/mtlhosts.lisp
@@ -175,18 +193,21 @@ set(XSPE_PRESENT_MTL
     ${CMAKE_CURRENT_LIST_DIR}/mtlstate.lisp
     ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/common.lisp
     ${CMAKE_CURRENT_LIST_DIR}/mtlplan.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/winmode.lisp
     ${CMAKE_CURRENT_LIST_DIR}/mtlframe.lisp
     ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/texcache.lisp)
 # on direct NVIDIA D3DKMT (XSPE_GPU=d3dkmt_nv): NVIDIA WDDM adapter via tools/ctil/resolute/{d3dkmt,d3dkmt_nv}
 # and src/hostisa/d3dkmt/{wddm,nv}.lisp, pictures shown on the platform's screen (vdhosts.lisp). The machine's draws are
 # the software rasterizer's, on the CPU, as on nvrm (nvsw.lisp)
 set(XSPE_PRESENT_D3DKMT_NV
+    ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/gpuown.lisp
     ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/gpucard.lisp
     ${CMAKE_CURRENT_LIST_DIR}/../hostisa/d3dkmt/card.lisp
     ${CMAKE_CURRENT_LIST_DIR}/d3dkmtpkg.lisp
     ${CMAKE_CURRENT_LIST_DIR}/vdhosts.lisp
     ${CMAKE_CURRENT_LIST_DIR}/nvcommon.lisp
     ${CMAKE_CURRENT_LIST_DIR}/d3dkmtframe.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/winmode.lisp
     ${CMAKE_CURRENT_LIST_DIR}/nvframe.lisp
     ${CMAKE_CURRENT_LIST_DIR}/../lib/texfmt/bc.lisp
     ${CMAKE_CURRENT_LIST_DIR}/swshade.lisp
@@ -200,12 +221,14 @@ set(XSPE_PRESENT_D3DKMT_GRV ${CMAKE_CURRENT_LIST_DIR}/nvgrv.lisp)
 # are the software rasterizer's (lib/texfmt/bc.lisp, swshade.lisp, swraster.lisp), all on the CPU (nvsw.lisp); the card
 # runs the compute programs (nvgrv.lisp)
 set(XSPE_PRESENT_NVRM
+    ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/gpuown.lisp
     ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/gpucard.lisp
     ${CMAKE_CURRENT_LIST_DIR}/../hostisa/nvrm/card.lisp
     ${CMAKE_CURRENT_LIST_DIR}/nvrmpkg.lisp
     ${CMAKE_CURRENT_LIST_DIR}/vdhosts.lisp
     ${CMAKE_CURRENT_LIST_DIR}/nvcommon.lisp
     ${CMAKE_CURRENT_LIST_DIR}/nvrmframe.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/winmode.lisp
     ${CMAKE_CURRENT_LIST_DIR}/nvframe.lisp
     ${CMAKE_CURRENT_LIST_DIR}/../lib/texfmt/bc.lisp
     ${CMAKE_CURRENT_LIST_DIR}/swshade.lisp
@@ -224,9 +247,6 @@ elseif(XSPE_GPU STREQUAL "i915")
             ${CMAKE_CURRENT_LIST_DIR}/i9raster.lisp
             ${CMAKE_CURRENT_LIST_DIR}/i9fragment.lisp
             ${CMAKE_CURRENT_LIST_DIR}/sxspr.lisp)
-        if("gs" IN_LIST XSPE_GUESTS AND XSPE_GS_RASTER)
-            list(APPEND XSPE_LISP ${XSPE_GS_RASTER})
-        endif()
     endif()
 elseif(XSPE_GPU STREQUAL "amdgpu")
     list(APPEND XSPE_LISP ${XSPE_PRESENT_AM})
@@ -243,9 +263,6 @@ elseif(XSPE_GPU STREQUAL "adreno")
         ${CMAKE_CURRENT_LIST_DIR}/sxgrv.lisp
         ${CMAKE_CURRENT_LIST_DIR}/swgrvraster.lisp
         ${CMAKE_CURRENT_LIST_DIR}/sxspr.lisp)
-    if("gs" IN_LIST XSPE_GUESTS AND XSPE_GS_RASTER)
-        list(APPEND XSPE_LISP ${XSPE_GS_RASTER})
-    endif()
 elseif(XSPE_GPU STREQUAL "pica")
     list(APPEND XSPE_LISP ${XSPE_PRESENT_PC})
 elseif(XSPE_GPU STREQUAL "dx12")

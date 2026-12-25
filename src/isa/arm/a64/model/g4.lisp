@@ -44,8 +44,6 @@
   ;; Latency, reciprocal throughput and operations per instruction. Reserve
   ;; twelve vector registers for keys and scratch. Two extra XORs per lane.
   :aes-costs ((:key-first 2 0.5 1) (:mix 2 0.5 1))
-  :sha-costs ((:sha256-h1 6 2 1) (:sha256-h2 6 2 1) (:sha256-msg0 2 0.5 1) (:sha256-su1 4 1 1)
-              (:sha1-c 4 1 1) (:sha1-p 4 1 1) (:sha1-m 4 1 1) (:sha1-h 2 0.5 1) (:sha1-su0 2 0.5 1) (:sha1-su1 2 0.5 1))
   :crc-costs ((:clmul 2 0.5 1) (:crc32 2 0.5 1))
   :ctr-layout (:vector-budget 20 :gpr-budget 8 :branch-bytes 4 :pad-step 4 :lane-overhead 8)
   :cache-line 64 :l1i-size 65536 :l1i-ways 4 :l1d-size 65536 :l1d-ways 4
@@ -73,7 +71,7 @@
                  (:branch 1 0.5 1 ("B"))
                  (:serialize 20 20 8 ("I" "M") :serializing t))
   :features (:fp16 :lse :lse2 :rdm :jscvt :rcpc :rcpc2 :dotprod :flagm :frintts :pauth :bti :dgh :bf16
-                  :sve :sve2 :i8mm :mte)
+                  :sve :sve2 :i8mm :mte :aes :pmull :sha1 :sha2 :crc32)
   :hwcap #xefffffff
   :hwcap2 #x805ef3ff
   :sve-vl 16

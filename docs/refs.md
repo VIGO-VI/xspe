@@ -67,6 +67,7 @@
   * [Xbox 360 (src/sys/x360, src/isa/ppc/model/xenon.lisp)](#xbox-360-srcsysx360-srcisappcmodelxenonlisp)
   * [Microsoft Xbox Series X|S (src/os/xbox, src/sys/xsx, tools/xgdkgen)](#microsoft-xbox-series-xs-srcosxbox-srcsysxsx-toolsxgdkgen)
   * [Sega Mega Drive / Genesis (src/sys/md)](#sega-mega-drive--genesis-srcsysmd)
+  * [Sega Master System's VDP (src/isa/segavdp, src/sys/sms)](#sega-master-systems-vdp-srcisasegavdp-srcsyssms)
   * [The SN76489 PSG and Sega's (src/dev/audio/sn76489)](#the-sn76489-psg-and-segas-srcdevaudiosn76489)
   * [The flattened devicetree (src/lib/fdt, tools/fdt)](#the-flattened-devicetree-srclibfdt-toolsfdt)
   * [Two arcade boards' maps (src/sys/toaplan1, src/sys/cave)](#two-arcade-boards-maps-srcsystoaplan1-srcsyscave)
@@ -126,6 +127,12 @@
   * [CLIPPER (src/isa/clipper)](#clipper-srcisaclipper)
   * [Parallax Propeller (src/isa/prop1)](#parallax-propeller-srcisaprop1)
   * [Fairchild F8 (src/isa/f8)](#fairchild-f8-srcisaf8)
+  * [Motorola MC6800 / MC6801 / MC6803 (src/isa/m6800)](#motorola-mc6800--mc6801--mc6803-srcisam6800)
+  * [Motorola MC6809 (src/isa/m6809)](#motorola-mc6809-srcisam6809)
+  * [SPC700 (src/isa/spc700)](#spc700-srcisaspc700)
+  * [Intel MCS-48 (src/isa/mcs48)](#intel-mcs-48-srcisamcs48)
+  * [Signetics 2650 (src/isa/s2650)](#signetics-2650-srcisas2650)
+  * [Texas Instruments TMS9900 (src/isa/tms9900)](#texas-instruments-tms9900-srcisatms9900)
   * [Host: window systems (docs/window.md)](#host-window-systems-docswindowmd)
   * [Media: codecs and video engines (src/lib/mediafmt, docs/media.md)](#media-codecs-and-video-engines-srclibmediafmt-docsmediamd)
 * [Papers (methods)](#papers-methods)
@@ -136,6 +143,10 @@
   * [Android arm64 HLE (src/os/android, src/sys/android/arm64)](#android-arm64-hle-srcosandroid-srcsysandroidarm64)
 * [The archives of the GUI (tools/dist)](#the-archives-of-the-gui-toolsdist)
 * [The cross-bar GUI (tools/gui/xmb.c)](#the-cross-bar-gui-toolsguixmbc)
+* [Unix and POSIX systems (src/os/unix, src/os/linux, src/os/freebsd)](#unix-and-posix-systems-srcosunix-srcoslinux-srcosfreebsd)
+* [Where state goes (tools/state)](#where-state-goes-toolsstate)
+* [GNU Hurd (src/os/hurd, src/os/mach)](#gnu-hurd-srcoshurd-srcosmach)
+* [MS-DOS (src/os/dos)](#ms-dos-srcosdos)
 
 xspe cites its sources. **Rule:** every fact, algorithm or table taken
 from somewhere else is cited here, and the code or document that uses it
@@ -830,6 +841,12 @@ they belong to.
 
 ### Host: Metal (src/isa/mtl)
 
+- **[COCOA]** macOS SDK 15.2, framework headers
+  `AppKit/{NSApplication,NSWindow,NSView,NSScreen}.h`,
+  `QuartzCore/{CAMetalLayer,CAMetalDisplayLink}.h` and
+  `IOSurface/IOSurfaceAPI.h` (SDK licence, API references only).
+  [Display link](https://developer.apple.com/documentation/quartzcore/cametaldisplaylink)
+  and [surface access](https://developer.apple.com/documentation/iosurface).
 - **[MTLSDK]** Apple Inc. *Metal.framework and QuartzCore.framework SDK
   Headers*, macOS SDK `27.2` (build `26B118`),
   `System/Library/Frameworks/Metal.framework/Headers/` and
@@ -1143,7 +1160,8 @@ they belong to.
   encodings, 10.5.1): the unwind information libkernel reports
   (src/os/orbis/hle/posix.lisp). *Version as named.* Also 10.6.1 (the CIE
   and FDE of `.eh_frame`, their augmentation strings "zR", "zPLR" and
-  data), 10.6.2 (`.eh_frame_hdr`'s sorted table): src/lib/cfi.lisp.
+  data), 10.6.2 (`.eh_frame_hdr`'s sorted table): src/lib/cfi.lisp, and
+  written by src/rec/aoteh.lisp.
 - **[DWARF5]** DWARF Debugging Information Format Committee. *DWARF
   Debugging Information Format Version 5*, 2017-02-13: 6.4.1 (the rule
   table: the CFA as a register and an offset, the rules of the registers),
@@ -1609,6 +1627,13 @@ they belong to.
   0x1 non-diamond repeat and 0x2 diamond shaped, `__base_count`, `__base_info[]` of {`__base_type`,
   `__offset_flags`}: the offset above `__offset_shift` 8, 0x1 virtual, 0x2 public). The special names `_ZTV`,
   `_ZTI`, `_ZTS` (5.1) *(unverified: from memory, not in the part read)*.
+- **[ITANIUMEH]** The same authors. *C++ ABI for Itanium: Exception Handling*,
+  https://itanium-cxx-abi.github.io/cxx-abi/abi-eh.html, `$Revision: 1.22 $`, newest history entry [050504] (read
+  2026-12-24, through a summary of the page). 1.3 (`_Unwind_RaiseException`, `_Unwind_ForcedUnwind`,
+  `_Unwind_Resume`, which a landing pad that only cleans up calls at its end), 1.6 (the personality routine; a
+  forced unwind runs cleanups and no frame stops it). src/rec/aoteh.lisp, tools/xcc/src/irunwind.lisp. The landing
+  pad's registers on x86-64 (the exception object in RAX, DWARF register 0) and `__gcc_personality_v0` as GCC's C
+  personality, which runs cleanups and catches nothing, are *from memory (unverified)*; tests/xcc/eh.c runs both.
 - **[CPPABI32]** Arm. *C++ ABI for the Arm Architecture* (IHI 0041 *(unverified: the number from memory)*),
   `cppabi32/cppabi32.rst` of https://github.com/ARM-software/abi-aa, release 2026Q3 (3 November 2026). 4.2.1: adj
   holds twice the this adjustment, plus 1 for a virtual function (as Thumb code addresses use every bit of ptr);
@@ -1753,7 +1778,7 @@ they belong to.
   "CDROM Drive" (ports, commands, responses, delays, stat, GetID, sector
   delivery) and "CDROM Format", "Serial Interfaces (SIO)", "Controllers and
   Memory Cards" (the pad's sequence), "Kernel (BIOS)" (the function tables,
-  memory map, events, threads, exceptions), "CDROM File Formats" (SYSTEM.CNF,
+  memory map, events, threads, exceptions; the calls' names, src/os/ps1/svc.lisp), "CDROM File Formats" (SYSTEM.CNF,
   PS-X EXE), each cited where used (`docs/<chapter>.md` of the same commit).
 - **[PS1TESTS]** J. Czekański. *ps1-tests*,
   https://github.com/JaCzekanski/ps1-tests, commit
@@ -2585,11 +2610,13 @@ they belong to.
   a host (docs/nx-host.md, tools/ctil/resolute/horizon), read 2026-12-24:
   "Homebrew ABI" (the entry registers, the config's keys, the mandatory flag
   and its result, ProcessHandle as key 10), "SVC" (SetHeapSize's 2 MiB units,
-  what SetProcessMemoryPermission refuses), libnx's jit.c (the order of the
+  what SetProcessMemoryPermission refuses), "Thread Local Storage" and libnx's
+  cache.s (the cache-maintenance-in-progress byte at TLS + 0x104, Horizon 14.0.0+),
+  libnx's jit.c (the order of the
   calls of both JIT ways) and result.h (InvalidCmifOutHeader), and nx-hbloader's
   main.c (the entries that it gives: OverrideHeap alone is mandatory; the bss is
   a part of its heap that it does not zero). Facts only, no code. That applet mode's memory is small is from memory
-  *(unverified)*.
+  *(unverified)*, and so is the bit layout of the loader's hint of SVCs (key 6).
   The pages
   "NSO", "NRO", "NPDM" and "SVC" as of 2026-12-02, "IPC Marshalling"
   and "Error codes" as of 2026-12-03, "Rtld" as of 2026-12-06, and "NRR"
@@ -4696,9 +4723,10 @@ and 10 to 13 (1.0 to 1.3). Read for facts, nothing copied.
   The A64 SHA1C, SHA1P, SHA1M, SHA1H, SHA1SU0, SHA1SU1, SHA256H, SHA256H2,
   SHA256SU0, SHA256SU1 (src/isa/a64/crypto.lisp) follow its round
   functions through [SAILARM]'s SHA1hash and SHA256hash.
-  SHA-1 for NIDs (src/core/crypto/sha1.lisp); SHA-256 at run time, section 6.2 with
+  SHA-1 for NIDs (src/core/crypto/sha1.lisp) and at run time (src/core/crypto/sha1blocks.lisp);
+  SHA-256 at run time, section 6.2 with
   the constants of 4.2.2 and 5.3.3 worked out from their definitions
-  (src/core/crypto/sha256.lisp), for Tegra's SE (src/dev/soc/tegra/se.lisp); the
+  (src/core/crypto/sha256.lisp; the steps of both: src/core/crypto/shastep.lisp), for Tegra's SE (src/dev/soc/tegra/se.lisp); the
   examples "abc" and the two-block message are tests/dev/soc/tegra's expected
   digests (also what OpenSSL 3 and FreeBSD's sha256(1) give).
   SHA-512 (section 6.4, the constants of 4.2.3 and 5.3.5) for the kit
@@ -4895,6 +4923,11 @@ and 10 to 13 (1.0 to 1.3). Read for facts, nothing copied.
   predefined macros (`__GNUC__` for GNU, `__clang__` ...) and writes
   `INFO:compiler[ID]` into the file it compiles. The cc command line that
   the kit's build gives (tools/xcc/README.md, "The cc command line").
+- **[GCC-FREE]** Free Software Foundation. *Using the GNU Compiler Collection
+  (GCC)*, "Language Standards Supported by GCC" and "Options for Linking",
+  GCC 16: what `-ffreestanding`, `-nostdlib`, `-nodefaultlibs`,
+  `-nostartfiles` and `-nostdinc` leave out. From memory
+  *(unverified)*.
 - **[GCC16]** Free Software Foundation. GCC 16.2.1 (20261122), the gcc(1)
   of the CachyOS packages, run on 2026-12-11 for what it does, not read:
   `-MD` writes the dependencies to `-o`'s file with `.d` for its extension
@@ -4915,6 +4948,20 @@ and 10 to 13 (1.0 to 1.3). Read for facts, nothing copied.
   `i386-sysv` has; `-Woverflow` warns of a signed constant past the
   unsigned type of the width only (2147483648 to `int` is silent, and
   200 to `signed char` is `-Wconversion`'s).
+- **[GCC16-MANUAL]** Free Software Foundation. "Using the GNU Compiler
+  Collection (GCC)", GCC 16.2.0
+  (https://gcc.gnu.org/onlinedocs/gcc-16.2.0/gcc/), read on 2026-12-24:
+  "An Inline Function is As Fast As a Macro" (Inline.html: gnu89's `inline`
+  alone is compiled on its own, `extern inline` is for inlining only), "C
+  Dialect Options" (`-std=gnu89` and `gnu90`, `-fgnu89-inline`), "Warning
+  Options" (`-fpermissive` downgrades implicit `int`, implicit function
+  declarations and others, and is the default before C99), 6.12.9
+  "Determining the Alignment of Functions, Types or Variables"
+  (`__alignof__`), 6.12.23 "Alternate Keywords" (the `__` spellings), 7.1
+  "Builtins for C Library Functions" (the `__builtin_` forms) and 7.12
+  "Other Built-in Functions Provided by GCC". tools/xcc/src/parse.lisp and
+  pdecl.lisp; `xcc_gnu89` and `xcc_knr` hold the differences against the
+  build's GCC.
 - **[GCC15-CPUINFO]** Free Software Foundation. GCC 15.2.0,
   `gcc/common/config/i386/cpuinfo.h` (tag `releases/gcc-15.2.0`,
   GPL-3.0-or-later WITH GCC-exception-3.1), read on 2026-12-13 for facts
@@ -5501,6 +5548,19 @@ and 10 to 13 (1.0 to 1.3). Read for facts, nothing copied.
   counts, NMI and interrupt modes 0, 1 and 2 (`src/isa/z80`).
   *(unverified: read from memory.)*
 
+### Sega Master System's VDP (src/isa/segavdp, src/sys/sms)
+
+- **[MSVDP]** Charles MacDonald. *Sega Master System VDP documentation*, 12
+  November 2002, https://www.smspower.org/uploads/Development/msvdp-20021112.txt
+  (read 2026-12-24). "Sprites": a line's sprites go into a buffer of eight in
+  the table's order, and "an opaque pixel from a lower-entry sprite is
+  displayed over any opaque pixel from a higher-entry sprite". The maker's
+  manual, as typed at https://www.smspower.org/Development/SMSOfficialDocs,
+  says the opposite ("the higher numbered sprite will be displayed on top").
+  [MAME] draws a line's sprites from the last to the first
+  (`src/devices/video/315_5124.cpp`), as [MSVDP] has it. No console has been
+  asked here.
+
 ### The SN76489 PSG and Sega's (src/dev/audio/sn76489)
 
 - **[PSGNOTES]** Maxim. *SN76489 notes*, SMS Power!,
@@ -5635,6 +5695,12 @@ and 10 to 13 (1.0 to 1.3). Read for facts, nothing copied.
   each open). `fs/devfs/devfs_vnops.c` (`73f7d1c7aacc63c3a16290ac77a430512fcbf6acec567fb27209ec8307a46f09`): devfs_mmap_f
   refuses PROT_READ on a descriptor opened write-only (EACCES), so the
   buffer is mapped PROT_WRITE only.
+- **[SNDIO]** OpenBSD 7.8 [sio_open(3)](https://man.openbsd.org/OpenBSD-7.8/sio_open.3)
+  and [sndio(7)](https://man.openbsd.org/OpenBSD-7.8/sndio.7),
+  playback negotiation, device names, movement callbacks and polling.
+- **[AUDIO4]** NetBSD 10.1 [audio(4)](https://man.netbsd.org/NetBSD-10.1/audio.4)
+  and [audioio.h](https://github.com/NetBSD/src/blob/netbsd-10-1-RELEASE/sys/sys/audioio.h),
+  playback formats, track offsets and underruns.
 - **[ALSA-PCM]** alsa-lib 1.2.16.1 (FreeBSD's alsa-lib-1.2.16.1 package),
   LGPL-2.1-or-later: the PCM interface's reference (alsa-project.org,
   "alsa-lib: PCM Interface", the Doxygen of that release) and its header
@@ -5771,6 +5837,38 @@ and 10 to 13 (1.0 to 1.3). Read for facts, nothing copied.
   ... technology ... from a sole proprietary license option to a dual
   licensing model", "Steinberg's decision to provide GPLv3 licensing for its
   ASIO technology", the occasion OBS Studio's sponsorship.
+- **[MS-WASAPI-LOWLAT]** Windows Core Audio SDK (`10.0.26100.0`, `audioclient.h`
+  and MinGW-w64 UCRT64 `audioclient.h`), *Low Latency Audio*: `IAudioClient3`
+  (`IID {7ed4ee07-8e67-4cd4-8c1a-2b7a5987ad42}`), `GetSharedModeEnginePeriod`,
+  `InitializeSharedAudioStream`, `AUDCLNT_STREAMFLAGS_EVENTCALLBACK`,
+  `IAudioRenderClient::GetBuffer`/`ReleaseBuffer`, `GetCurrentPadding`.
+  Shared-mode lowest-period engine streaming (`tools/ctil/resolute/win32/wasapi_low.c`,
+  `src/hostisa/audio/wasapi_low.lisp`).
+- **[MS-WASAPI-EXCL]** Windows Core Audio SDK (`10.0.26100.0`, `audioclient.h`,
+  `mmdeviceapi.h`), *Exclusive-Mode Streams*: `AUDCLNT_SHAREMODE_EXCLUSIVE`,
+  `IAudioClient::Initialize`, `AUDCLNT_E_BUFFER_SIZE_NOT_ALIGNED` (`0x88890019`)
+  re-alignment flow, `IAudioClient::IsFormatSupported`, `IAudioClock::GetPosition`.
+  Event-driven exclusive hardware DMA streaming bypassing the Windows Audio Engine
+  mixer (`tools/ctil/resolute/win32/wasapi_excl.c`, `src/hostisa/audio/wasapi_excl.lisp`).
+- **[MS-MMCSS]** Windows SDK (`10.0.26100.0`, `avrt.h` / `avrt.dll`),
+  *Multimedia Class Scheduler Service (MMCSS)*:
+  `AvSetMmThreadCharacteristicsW("Pro Audio")` and `AvRevertMmThreadCharacteristics`.
+  Real-time audio thread scheduling priority for `wasapi_low` and `wasapi_excl`.
+- **[MS-WDM-KS]** Windows Driver Kit / SDK (`10.0.26100.0`, `ks.h`, `ksmedia.h`,
+  `setupapi.h`, `ksuser.dll`), *WDM Audio Kernel Streaming*:
+  `KSCATEGORY_RENDER`, `KSPROPSETID_Pin` (`KSPROPERTY_PIN_CTYPES`,
+  `KSPROPERTY_PIN_DATAFLOW`, `KSPROPERTY_PIN_COMMUNICATION`),
+  `KSPROPSETID_Connection` (`KSPROPERTY_CONNECTION_STATE`),
+  `KSPROPSETID_Audio` (`KSPROPERTY_AUDIO_POSITION`, `KSAUDIO_POSITION`),
+  `IOCTL_KS_PROPERTY`, `IOCTL_KS_WRITE_STREAM`, `KsCreatePin`, `KSSTREAM_HEADER`.
+  Direct user-mode kernel audio filter pin streaming (`tools/ctil/resolute/win32/ks_raw.c`,
+  `src/hostisa/audio/ks_raw.lisp`).
+- **[MS-WAVEOUT]** Windows Multimedia SDK (`10.0.26100.0`, `mmsystem.h` / `winmm.dll`),
+  *Waveform Audio*: `waveOutOpen` (`CALLBACK_EVENT`), `waveOutPrepareHeader`,
+  `waveOutWrite`, `waveOutGetPosition` (`TIME_SAMPLES`), `waveOutReset`,
+  `waveOutUnprepareHeader`, `waveOutClose`. Minimal ring/double-buffer legacy floor
+  for `XSPE_PLATFORM=win32` and desktop Windows (`tools/ctil/resolute/win32/waveout.c`,
+  `src/hostisa/audio/waveout.lisp`).
 - **[WINE]** Wine 11.18 (wine-devel-11.18_1,1, FreeBSD's package), its
   `winegcc`/`wineg++` (clang 19.1.7 underneath) and its Windows headers and
   import libraries: the ASIO host's tests build and run their Windows
@@ -6188,9 +6286,12 @@ documents, read for facts.
   Models `hppa32` (32-bit GRs, IAQ delay slots and nullification, IEEE 754
   FPU).
 - **[PA20]** Gerry Kane, Hewlett-Packard. *PA-RISC 2.0 Architecture*
-  (Prentice Hall, 1996) *(unverified: not at hand)*. Models `hppa64`
-  (64-bit wide addressing `PSW.W`, 64-bit conditions `d=1`, MAX-2 halfword
-  multimedia, `fmpyfadd`, `bve`, `ldd`/`std`, `stdby`).
+  (Prentice Hall, 1996), as kept by bitsavers / Internet Archive
+  (`bitsavers_hppariscPA_2078185`, `PA_RISC_2.0_Architecture.pdf`). Models
+  `hppa64` (64-bit wide addressing `PSW.W`, 64-bit conditions `d=1`, MAX-2
+  halfword multimedia, `fmpyfadd`, `bve`, `ldd`/`std`, `stdby`), and `DS`
+  (pp. 7-46–7-47) and `SHLADD` (pp. 7-120–7-121) shift-out contribution to
+  signed and unsigned overflow (`src/isa/hppa/alu.lisp`).
 
 ### Renesas RX (src/isa/rx, tools/isagen/rx.lisp)
 
@@ -6696,11 +6797,12 @@ documents, read for facts.
 ### STMicroelectronics STM8 (src/isa/stm8)
 
 - **[PM0044]** STMicroelectronics. *STM8 CPU Programming Manual* (PM0044,
-  DocID13590). Architected registers (`A`, `X`, `Y`, `SP`, `CC` bits
+  DocID13590 Rev 3). Architected registers (`A`, `X`, `Y`, `SP`, `CC` bits
   `V/I1/H/I0/N/Z/C`, 24-bit `PC`), variable-length big-endian instruction set
   across base and `72h`/`90h`/`91h`/`92h` prefix pages, 16-bit index/stack
-  ALU (`ADDW`/`SUBW`/`CPW`/`MUL`/`DIV`/`RLWA`/`RRWA`), bit operations, and
-  24-bit extended `LDF`/`JPF`/`CALLF`/`RETF` (`src/isa/stm8`).
+  ALU (`ADDW`/`SUBW`/`CPW` pp. 95–96/`MUL`/`DIV`/`DIVW` pp. 101–102/`LDW`
+  p. 118/`RLWA`/`RRWA`), bit operations, and 24-bit extended
+  `LDF`/`JPF`/`CALLF`/`RETF` (`src/isa/stm8`).
 - **[STM8-BINUTILS]** Rehnman, Ake / Friedrich, Sophie. *STM8-binutils-GDB*
   (`https://github.com/spseol/STM8-binutils-GDB`, GPL-3.0-or-later):
   `opcodes/stm8-opc.c` opcode and addressing-mode encodings (`src/isa/stm8/exec.lisp`).
@@ -6929,6 +7031,10 @@ documents, read for facts.
   atomic `CAXI`, IEEE 754 single-precision FPU (`ADDF.S`, `SUBF.S`, `MULF.S`,
   `DIVF.S`, `CMPF.S`, `CVT.WS`, `CVT.SW`, `TRNC.SW`), and VUE extensions
   (`XB`, `XH`, `REV`, `MPYHW`) (`src/isa/v810`).
+- **[BEETLE-VB]** Mednafen's core of the machine as libretro carries it, *beetle-vb-libretro*,
+  https://github.com/libretro/beetle-vb-libretro, commit `3d8052cfee21bf3987545edc684c37f150155d4f`, GPL-2.0-or-later. Read for
+  behaviour only: the VSU's noise (`mednafen/vb/vsu.c`: when the shift register is loaded, its clock, its eight taps)
+  (src/sys/vb/vsu.lisp).
 - **[MAME-V810]** MAME (`mame0274`, `cpmfile.json`, BSD-3-Clause):
   `src/devices/cpu/v810/v810dasm.cpp` and `src/devices/cpu/v810/v810.cpp`.
   `tools/isagen/v810.lisp` generates `src/isa/v810/gen/opcodes.lisp` (91
@@ -7149,6 +7255,69 @@ read 2026-12-12; no licence stated.
   chapter 6 (each instruction, its worked examples, table 6-2 of the
   scratchpad operands, the branch tables 6-3 to 6-5), appendix D.
 
+### Motorola MC6800 / MC6801 / MC6803 (src/isa/m6800)
+
+- **[MAME-M6800]** MAME, https://github.com/mamedev/mame, BSD-3-Clause,
+  commit `6065dea60b64442a9a64076c61c2093893e6d400` (2026-12-24),
+  `src/devices/cpu/m6800/` (`m6800.cpp`, `m6801.cpp`, `6800ops.hxx`). Read
+  for facts only: MC6800/MC6801/MC6803 opcode semantics, interrupt vectors,
+  and `cycles_6803` cycle counts including `TST` indexed (`6D`) and extended
+  (`7D`) at 6 cycles (`src/isa/m6800/exec.lisp`).
+- **[MC6801RM]** Motorola. *MC6801/MC6803 8-Bit Microcomputer Reference
+  Manual* *(unverified: not at hand)*.
+
+### Motorola MC6809 (src/isa/m6809)
+
+- **[MAME-M6809]** MAME, https://github.com/mamedev/mame, BSD-3-Clause,
+  commit `6065dea60b64442a9a64076c61c2093893e6d400` (2026-12-24),
+  `src/devices/cpu/m6809/` (`m6809.cpp`, `m6809.lst`, `base6x09.lst`). Read
+  for facts only: Page 1/2/3 opcode semantics, indexed postbyte modes, stack
+  frames, and interrupt vectors (`src/isa/m6809`).
+- **[MC6809PM]** Motorola. *MC6809-MC6809E 8-Bit Microprocessor Programming
+  Manual* (M6809PM/AD) *(unverified: not at hand)*.
+
+### SPC700 (src/isa/spc700)
+
+- **[MAME-SPC700]** MAME, https://github.com/mamedev/mame, BSD-3-Clause,
+  commit `6065dea60b64442a9a64076c61c2093893e6d400` (2026-12-24),
+  `src/devices/cpu/spc700/spc700.cpp`. Read for facts only: 256-opcode
+  semantics, PSW flags, `DAA`/`DAS`, `MUL YA`, and 9-step `DIV YA,X`
+  (`src/isa/spc700`).
+
+### Intel MCS-48 (src/isa/mcs48)
+
+- **[MAME-MCS48]** MAME, https://github.com/mamedev/mame, BSD-3-Clause,
+  commit `6065dea60b64442a9a64076c61c2093893e6d400` (2026-12-24),
+  `src/devices/cpu/mcs48/mcs48.cpp`. Read for facts only: opcode semantics,
+  `execute_jcc` capturing the operand's page before fetching the address byte,
+  and `strt_t` clearing the timer prescaler (`src/isa/mcs48/exec.lisp`).
+- **[MCS48UM]** Intel. *MCS-48 Family of Single Chip Microcomputers User's
+  Manual* *(unverified: not at hand)*.
+
+### Signetics 2650 (src/isa/s2650)
+
+- **[S2650M]** Signetics. *2650 Microprocessor Manual* (1975), as kept by
+  bitsavers / Internet Archive (`bitsavers_signetics20_9457350`,
+  `1975_Signetics_2650.pdf`). PSL flags (pp. 23–25) and `RRL`/`RRR` rotate
+  instructions (pp. 67–68): `WC=0` leaves `C` and `IDC` unchanged while
+  updating `OVF` and `CC`; `WC=1` rotates through `C` and writes `C`, `IDC`,
+  `OVF`, and `CC` (`src/isa/s2650/exec.lisp`).
+- **[MAME-S2650]** MAME, https://github.com/mamedev/mame, BSD-3-Clause,
+  commit `6065dea60b64442a9a64076c61c2093893e6d400` (2026-12-24),
+  `src/devices/cpu/s2650/s2650.cpp`. Read for facts only: opcode decoding,
+  `M_RRL`/`M_RRR`, `M_DAR`, addressing modes, and vectored IRQ
+  (`src/isa/s2650`).
+
+### Texas Instruments TMS9900 (src/isa/tms9900)
+
+- **[MAME-TMS9900]** MAME, https://github.com/mamedev/mame, BSD-3-Clause,
+  commit `6065dea60b64442a9a64076c61c2093893e6d400` (2026-12-24),
+  `src/devices/cpu/tms9900/tms9900.cpp`. Read for facts only: Formats I–IX
+  opcode semantics, workspace addressing, CRU I/O, and context-switch
+  interrupts (`src/isa/tms9900`).
+- **[TMS9900DM]** Texas Instruments. *TMS 9900 Microprocessor Data Manual*
+  *(unverified: not at hand)*.
+
 ### Host: window systems (docs/window.md)
 
 - **[XPROTO]** X Window System Protocol, X Consortium Standard, X Version 11,
@@ -7333,6 +7502,28 @@ read 2026-12-12; no licence stated.
   retrieved 2026-12-09): returns after the compositor's next present. wine
   11.18's `include/wine/windows/dwmapi.h` (SHA-256
   `784f50c098765f74fe0bf871ccd8edeb9bee84c0de67d1b6d0a7ade605010fa3`).
+- **[DXGI-FLIP]** Win32 / DXGI documentation, "DXGI flip model", "For best
+  performance, use DXGI flip model", `IDXGISwapChain3` (`dxgi1_4.h`),
+  `IDXGISwapChain2::SetMaximumFrameLatency` and
+  `IDXGISwapChain2::GetFrameLatencyWaitableObject` (`dxgi1_3.h`), and
+  `IDXGIFactory5::CheckFeatureSupport` (`DXGI_FEATURE_PRESENT_ALLOW_TEARING`,
+  `DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING`, `DXGI_PRESENT_ALLOW_TEARING`,
+  `dxgi1_5.h`) (Win32, retrieved 2026-12-25; cross-checked against MSYS2 UCRT64
+  `dxgi1_{2,3,4,5}.h`): `DXGI_SWAP_EFFECT_FLIP_DISCARD` enables DWM Independent
+  Flip / DirectFlip hardware scanout (0 DWM compositor copies when unoccluded),
+  waitable frame-latency pacing (`SetMaximumFrameLatency(1)`), and variable
+  refresh / immediate tearing when vsync is off and not in exclusive fullscreen
+  (`tools/ctil/resolute/window/winwin.c`, `tools/ctil/resolute/dx12/present.c`,
+  `src/hostisa/window/win_raw.lisp`, `src/hostisa/gpu/dx12.lisp`).
+- **[W32-D3DKMT]** Windows Driver Kit (`d3dkmthk.h`, cross-checked against
+  Windows SDK `10.0.26100.0\shared\d3dkmthk.h` on 2026-12-25):
+  `D3DKMTOpenAdapterFromGdiDisplayName`, `D3DKMTOpenAdapterFromHdc`,
+  `D3DKMTWaitForVerticalBlankEvent` (`D3DKMT_WAITFORVERTICALBLANKEVENT`, 12 B:
+  `hAdapter`, `hDevice`, `VidPnSourceId`), `D3DKMTGetScanLine`
+  (`D3DKMT_GETSCANLINE`, 16 B: `hAdapter`, `VidPnSourceId`, `BOOLEAN InVerticalBlank`,
+  3 B pad, `UINT ScanLine`), and `D3DKMTCloseAdapter` exported by `gdi32.dll`
+  (`tools/ctil/resolute/window/winwin.c`, `tools/ctil/resolute/d3dkmt/d3dkmt.c`,
+  `src/hostisa/d3dkmt/wddm.lisp`, `src/hostisa/window/win_raw.lisp`).
 - **[W32-SPI]** Microsoft Learn, "SystemParametersInfoW function" (Win32,
   retrieved 2026-12-09): SPI_GETWORKAREA, the primary display's area less
   the task bar.
@@ -7391,12 +7582,26 @@ read 2026-12-12; no licence stated.
   Windows 2000 as the oldest client; Windows 98 SE's WINMM.DLL exports
   joyGetPosEx and joyGetDevCapsA (tests/win32/impchk.c, 2026-12-14).
 - **[W32-RAW]** Microsoft Learn, "Raw Input", "RAWINPUTDEVICE structure",
-  "RAWKEYBOARD structure", "RAWMOUSE structure" and "WM_INPUT message"
-  (Win32, retrieved 2026-12-09): RegisterRawInputDevices (usage page 01h,
-  usage 06h keyboard, 02h mouse; RIDEV_INPUTSINK: input when not in the
-  foreground; RIDEV_NOLEGACY: no legacy messages), GetRawInputData,
-  MakeCode a set-1 scan code with RI_KEY_E0 / RI_KEY_E1 / RI_KEY_BREAK,
-  usButtonFlags; DefWindowProc must see WM_INPUT to free its data.
+  "RAWKEYBOARD structure", "RAWMOUSE structure", "RAWHID structure",
+  "GetRawInputData function (winuser.h)", "GetRawInputDeviceInfoA function (winuser.h)",
+  and "WM_INPUT message" (Win32, retrieved 2026-12-09 / updated 2026-12-25):
+  RegisterRawInputDevices (usage page 01h, usage 06h keyboard, 02h mouse,
+  05h gamepad, 04h joystick; RIDEV_INPUTSINK: input when not in the
+  foreground; RIDEV_NOLEGACY: no legacy messages), GetRawInputData
+  (RID_INPUT, RIM_TYPEKEYBOARD / RIM_TYPEMOUSE / RIM_TYPEHID),
+  GetRawInputDeviceInfoA (RIDI_PREPARSEDDATA, RIDI_DEVICEINFO,
+  RIDI_DEVICENAME with `IG_` identifying XInput interfaces), MakeCode a
+  set-1 scan code with RI_KEY_E0 / RI_KEY_E1 / RI_KEY_BREAK, usButtonFlags;
+  DefWindowProc must see WM_INPUT to free its data.
+- **[W32-HIDP]** Win32 / WDK "hidpi.h header" (`HidP_GetCaps`,
+  `HidP_GetButtonCaps`, `HidP_GetValueCaps`, `HidP_GetUsages`,
+  `HidP_GetUsageValue`, `HIDP_CAPS`, `HIDP_BUTTON_CAPS`, `HIDP_VALUE_CAPS`,
+  `HIDP_STATUS_SUCCESS`) and "Introduction to HID Concepts" (Win32 / WDK,
+  `hidsdi.h` / `hidpi.h` / `hidusage.h`, linked via `hid.lib` / `libhid.a`,
+  verified against mingw-w64 UCRT64 `hidpi.h` and `libhid.a` 2026-12-25):
+  user-mode HID report parsing over `PHIDP_PREPARSED_DATA` obtained from
+  `GetRawInputDeviceInfoA(RIDI_PREPARSEDDATA)`. Used by
+  `tools/ctil/resolute/win32/hidraw.c` (`rawinput_hid`, `rawinput_hid_xinput`).
 - **[VK-WIN32]** VK_KHR_win32_surface spec version 6, `vulkan/vulkan_win32.h`
   of Vulkan-Headers 1.4.360 (SHA-256
   `72f0b6de71287d3b04d12235e4f2fef8f343126f85be4963c516d31d5bb4c099`):
@@ -7418,12 +7623,17 @@ read 2026-12-12; no licence stated.
   from 2; the interfaces wl_display, wl_registry, wl_callback,
   wl_compositor, wl_shm (format xrgb8888 = 1), wl_shm_pool, wl_buffer,
   wl_surface (damage_buffer from version 4), wl_output (mode's flag
-  current = 1). The opcodes are positions in the XML, checked by
-  `window_wayland_proto`. The environment (WAYLAND_SOCKET, then
-  WAYLAND_DISPLAY in XDG_RUNTIME_DIR, "wayland-0" by default) is
-  libwayland-client's `wl_display_connect` of the same release
+  current = 1), wl_seat (capabilities pointer = 1, keyboard = 2;
+  get_pointer, get_keyboard, release since v5), wl_keyboard (keymap with
+  out-of-band fd, enter, leave, key with Linux evdev keycodes and
+  released/pressed/repeated states, release since v3), and wl_pointer
+  (enter, leave, motion with 24.8 surface coordinates, button with Linux
+  evdev button codes, set_cursor, release since v3). The opcodes are
+  positions in the XML, checked by `window_wayland_proto`. The environment
+  (WAYLAND_SOCKET, then WAYLAND_DISPLAY in XDG_RUNTIME_DIR, "wayland-0" by
+  default) is libwayland-client's `wl_display_connect` of the same release
   *(unverified: from memory of its behaviour, not read for this)*.
-  Used by tools/ctil/resolute/window/wlraw.c and winwlraw.c.
+  Used by tools/ctil/resolute/window/wlraw.c, winwlraw.c, and hid/hidwlraw.c.
 - **[XDGSHELL]** xdg-shell, stable, wayland-protocols 1.50:
   `stable/xdg-shell/xdg-shell.xml` (SHA-256
   `8cd3980d0783e1f55d12901ac51533204af71487cc4dc69ee00bb7096647d9de`, MIT,
@@ -7808,7 +8018,8 @@ to FFmpeg's reading of the same streams (tests/media/fmt.c), which is how a tran
   draft-eastlake-fnv *(revision unverified)*. FNV-1a 64 (offset basis
   0xCBF29CE484222325, prime 0x100000001B3), applied to 64-bit words: the
   Vita's `--state-hash` (src/sys/vita/main.lisp); the flat e-graph's
-  hash-cons table (src/isel/fegcore.lisp).
+  hash-cons table (src/isel/fegcore.lisp). Applied to bytes: the name of a
+  source tree's folder in the GUI's cache (tools/state/state.c).
 - **[QEMU05]** F. Bellard. QEMU, a fast and portable dynamic translator.
   *Proc. USENIX Annual Technical Conference, FREENIX Track*, 2005. Block-based
   dynamic binary translation with a code cache (src/rec).
@@ -8009,6 +8220,19 @@ to FFmpeg's reading of the same streams (tests/media/fmt.c), which is how a tran
   the quotient's square taken away, at most one correction when that goes
   below zero. src/isel/grvexp.lisp's `fsqrt` (a root of 16 bits, then 9
   more by one division).
+- **[RUSTREF]** The Rust Project Developers. *The Rust Reference*, edition
+  2024, commit `e88e83147c199adbf35ebf3619278fb20d310037`
+  (github.com/rust-lang/reference). MIT or Apache-2.0. The lexical structure, the
+  grammar, names, types and patterns that `tools/xcc/rust` follows.
+- **[RUSTCDEV]** The Rust Project Developers. *Rust Compiler Development
+  Guide* (github.com/rust-lang/rustc-dev-guide, MIT or Apache-2.0): the MIR
+  borrow check, region inference and two-phase borrows that the borrow checker
+  of `tools/xcc/rust` follows. From memory, not read for this work
+  *(unverified)*; the verdicts were compared with rustc 1.100.1.
+- **[RUSTSTD]** The Rust Project Developers. *The Rust standard library*,
+  documentation of `core`, release 1.100.1 (commit
+  `20ddd01716a87c0fcf06ae4752d85a4abc15bcdf`, github.com/rust-lang/rust). MIT or
+  Apache-2.0. What `src/lib/libcore` declares, in our own words.
 - **[ISO14977]** ISO/IEC 14977:1996, *Information technology — Syntactic
   metalanguage — Extended BNF*. The syntax of the grammars of
   tools/xcc/ebnf (read.lisp): `=`, `;`, `|`, `[ ]`, `{ }`, `( )`, `(* *)`
@@ -8443,8 +8667,10 @@ code is never translated or copied. Cite the file and the commit.
   argument registers that the SVC answers nothing in, but keeps those of R4 to
   R7 that it does not take): src/os/horizon/kernel/thread.lisp. And source/arch/arm64/
   kern_exception_handlers.cpp with libvapours' svc_types_common.hpp
-  (ExceptionInfo's fields, the handler's X0 and X1, its SP in the process's
-  local region, and that the result NotHandled ends the process):
+  (ExceptionInfo's fields, EsrEc_Unknown and EsrEc_BrkInstruction as
+  ExceptionType_InstructionAbort 0x100, the handler's X0 and X1 at
+  ProcessLocalRegion + 0x148, its SP at ProcessLocalRegion + 0x140, and that
+  the result NotHandled ends the process):
   src/os/horizon/kernel/thread.lisp, tools/ctil/resolute/horizon/start.c.
 
 - **[HEKATE]** CTCaer and contributors. hekate, the Nintendo Switch
@@ -9363,8 +9589,10 @@ code is never translated or copied. Cite the file and the commit.
   and sources read for facts: `ee/kernel/include/syscallnr.h` (syscall
   numbers), `sifcmd.h`, `sifdma.h`, `ee/kernel/src/sifcmd.c` (the EE's
   side of the command protocol), `iop/system/msifrpc/src/msifrpc.c` (the
-  multi-threaded RPC's packets), `common/include/sifcmd-common.h`. For
-  the IOP's kernel (src/sys/ps2/iop*.lisp), the reimplementations of the
+  multi-threaded RPC's packets), `common/include/sifcmd-common.h`; the calls'
+  numbers and names (src/os/ps2): `syscallnr.h`, the `exports.tab` of each IOP
+  library, `common/include/fileio-common.h` and `loadfile-common.h`. For
+  the IOP's kernel (src/os/ps2/iop), the reimplementations of the
   firmware's modules, read for their numbers, error codes and behaviour:
   `iop/kernel/include/irx.h`, `kerr.h`; `iop/system/loadcore/src/loadcore.c`;
   `iop/system/threadman/src/thbase.c`, `thsemap.c`, `thevent.c`,
@@ -9406,7 +9634,7 @@ code is never translated or copied. Cite the file and the commit.
   `iop/iLink/iLinkman/src/iLink.c` and `iop/security/secrman/src/secrman.c`
   (how rom0:ROMVER is read: 16 bytes, of which 4, byte 5 or 14 are
   used), `iop/deckard/xparam/src/database_0220_20050620.c.c` (a ROMVER
-  of version 2.20 dated 2005-06-20). Used in src/sys/ps2/iop.lisp
+  of version 2.20 dated 2005-06-20). Used in src/os/ps2/iop/iop.lisp
   (rom0:ROMVER).
 - **[PS2AUTOTESTS]** ps2autotests,
   https://github.com/unknownbrackets/ps2autotests, commit
@@ -9536,10 +9764,20 @@ code is never translated or copied. Cite the file and the commit.
   the `SA_` flags, `SIGPROF` (27) and `_SC_NPROCESSORS_ONLN` (84) in tools/xcc/src/ppdata.lisp are x86-64 glibc's,
   measured with the system cc on 2026-12-14 (glibc of CachyOS, Linux 7.3.5). Linux's `prctl`
   (`PR_SET_PDEATHSIG`, 1) is not POSIX: from memory *(unverified)*.
+- **[N4950]** ISO/IEC JTC1/SC22/WG21 N4950 (2023-05-10), *Working Draft, Programming Languages - C++*,
+  the draft that C++23 was balloted from, https://www.open-std.org/jtc1/sc22/wg21/docs/papers/2023/n4950.pdf
+  (SHA-256 `2a2fdee7eb4271263451468ff689d6fd3bbb377d7c6e45375796badfb60d50a2`). The grammar, the name rules and
+  the section names that tools/xcc/cxx follows *(unverified: from memory, not checked against the text)*; facts only
+  (names, signatures, effects, by its stable clause names such as `[pairs.pair]`, no text copied) in `src/lib/libcxx`.
+  The GNU extensions in `tools/xcc/cxx` are those of the GCC manual, "Extensions to the C Language Family" and
+  "Extensions to the C++ Language", GCC 16, and the built-in trait names those of `gcc/cp/cp-trait.def` at
+  `releases/gcc-16.1.0` (names only).
 - **[C23]** ISO/IEC 9899:2024, *Programming languages - C*, as its last public
   working draft N3220 (2024-02-22), https://www.open-std.org/jtc1/sc22/wg14/www/docs/n3220.pdf.
   6.3.1.3 (conversions of integers), 6.5.5 to 6.5.12 (the operators): what each
   instruction of the C bitcode does (src/isa/cbc), from memory of the text *(unverified)*.
+  7.26 (`<string.h>`): what each function does (src/lib/libc), its clause numbers from memory of the draft
+  *(unverified)*.
 - **[UCAS]** ucas, commit `526ad07c908c275242f399a13f96fa54166b101c`
   (2026-12-01): the x86-64, GT 1030, RTX 3060 Ti (ga104), Steam Deck
   (vangogh) and RTX 4090 cost tables, and the generic CPU and GPU models
@@ -9621,7 +9859,7 @@ code is never translated or copied. Cite the file and the commit.
   from the original's behaviour), https://github.com/pcsx-redux/nugget,
   commit `525db01ba673c1e5825b433dfee4933c1923ab7e` (2026-12-04), MIT.
   Read for behaviour only, the second reference after [PSXSPX] for the
-  HLE BIOS (src/sys/ps1/bios): `openbios/handlers/irq.c` (initTimer, which
+  HLE BIOS (src/os/ps1/bios): `openbios/handlers/irq.c` (initTimer, which
   reads the flags' bit 0 the other way from [PSXSPX] "B(02h) init_timer";
   the description follows [PSXSPX]).
 - **[OPENBIOSFONT]** [OPENBIOS]'s Kanji font, at the same commit:
@@ -9637,7 +9875,7 @@ code is never translated or copied. Cite the file and the commit.
   puts them in the ROM at BFC66000h and BFC69D68h, where OpenBIOS links
   them (`psx-bios.ld`), and its B(51h) Krom2RawAdd and B(53h) Krom2Offset
   take OpenBIOS's layout for this font (`charset/sjis.c`, newBiosTable)
-  (src/sys/ps1/bios/kanji.lisp).
+  (src/os/ps1/bios/kanji.lisp).
 - **[BEETLEPSX]** Mednafen's PlayStation core as libretro carries it,
   *beetle-psx-libretro*, https://github.com/libretro/beetle-psx-libretro,
   commit `03f47c07e409c0c3ab4b8127fc0f26ba4ac74df6` (2026-12-05),
@@ -10068,9 +10306,22 @@ code is never translated or copied. Cite the file and the commit.
 - [LINUX-INPUT] Linux `include/uapi/linux/input.h` and `input-event-codes.h` as r30's sysroot has them; FreeBSD's
   `dev/evdev/input.h` (FreeBSD 15). [LINUX-GAMEPAD] the kernel's Documentation/input/gamepad.rst (6.19): BTN_SOUTH
   etc. by place. [HID-UT] USB HID Usage Tables 1.5, page 07h.
-- [LINUX-KMS] Linux `include/uapi/drm/drm.h` and `drm_mode.h` as r30's sysroot has them: the atomic ioctl,
-  DRM_MODE_ATOMIC_NONBLOCK, DRM_MODE_PAGE_FLIP_EVENT, the dumb buffers, PRIME; IN_FENCE_FD and OUT_FENCE_PTR from
-  Linux 4.10.
+- **[LINUX-HIDRAW]** Linux kernel uAPI `include/uapi/linux/hidraw.h` (`/usr/include/linux/hidraw.h`, Linux 7.4,
+  SHA-256 `8d199ef04d2028df4f0ecd93f669cefb0cffc62798ffcd5b003cfd8c83ee499f`, GPL-2.0 WITH Linux-syscall-note,
+  read 2026-12-25): `struct hidraw_report_descriptor`, `struct hidraw_devinfo`, `HIDIOCGRDESCSIZE` (`_IOR('H', 0x01, int)`),
+  `HIDIOCGRDESC` (`_IOR('H', 0x02, struct hidraw_report_descriptor)`), `HIDIOCGRAWINFO` (`_IOR('H', 0x03, struct hidraw_devinfo)`),
+  and `HIDRAW_MAX_DEVICES` (64). Used by `tools/ctil/resolute/unix/hidraw.c`.
+- **[HID-111]** USB Implementers Forum, *Device Class Definition for Human Interface Devices (HID)*, version 1.11
+  (2001-06-27, Section 6.2.2 "Report Descriptor"): short-item prefix encoding (`bSize`, `bType`, `bTag`), long items
+  (`0xFE`), Main items (`Input`, `Collection`, `End Collection`), Global items (`Usage Page`, `Logical Minimum`,
+  `Logical Maximum`, `Report Size`, `Report ID`, `Report Count`, `Push`, `Pop`), Local items (`Usage`,
+  `Usage Minimum`, `Usage Maximum`), and little-endian bit-field packing in input reports. Used by
+  `tools/ctil/resolute/unix/hidraw.c`.
+- [LINUX-KMS] Linux `include/uapi/drm/drm.h` and `drm_mode.h` as r30's sysroot and Linux 7.1 (`linux-api-headers`)
+  have them: the atomic ioctl, `DRM_MODE_ATOMIC_NONBLOCK`, `DRM_MODE_PAGE_FLIP_EVENT`, the dumb buffers, PRIME
+  (`DRM_IOCTL_PRIME_FD_TO_HANDLE`, `DRM_IOCTL_PRIME_HANDLE_TO_FD`), `DRM_IOCTL_MODE_ADDFB2` with
+  `DRM_CAP_ADDFB2_MODIFIERS` / `DRM_MODE_FB_MODIFIERS`, `DRM_IOCTL_GEM_CLOSE`, and `IN_FENCE_FD` / `OUT_FENCE_PTR`
+  from Linux 4.10 (`window/kmsat.c`, `window/winkms.c`, `src/hostisa/window/linux_kms.lisp`).
 - [QCKGSL-IMPORT] [QCKGSL] msm_kgsl.h as Mesa 26.3.1 keeps it (src/freedreno/vulkan/msm_kgsl.h):
   IOCTL_KGSL_GPUOBJ_IMPORT (09h, 48h), IOCTL_KGSL_GPUOBJ_INFO (09h, 47h), IOCTL_KGSL_TIMESTAMP_EVENT (09h, 33h,
   _IOWR), KGSL_USER_MEM_TYPE_DMABUF 3, KGSL_TIMESTAMP_EVENT_FENCE 2; turnip's tu_knl_kgsl.cc takes the same steps.
@@ -10131,3 +10382,125 @@ code is never translated or copied. Cite the file and the commit.
   (cpmfile.json `gcc-testsuite`, its SHA-512, that of the release's
   `sha512.sum`; fetched 2026-12-24). GPL-3.0-or-later. Test data only: never
   in git, and no code from it in xspe (tests/xcc/torture.cmake).
+
+## Unix and POSIX systems (src/os/unix, src/os/linux, src/os/freebsd)
+
+- **[OSGEN-LINUX]** The Linux kernel, tag v6.12 (commit adc218676eef25575469234709c2d87185ca223a), read
+  2026-12-24. GPL-2.0-only; the UAPI headers and tables GPL-2.0 WITH Linux-syscall-note. Read for facts only:
+  `syscall*.tbl` (numbers and names), the `Makefile.asm-headers` and `Makefile.syscalls` ABI lists, the constant
+  values of the UAPI `errno`, `fcntl`, `mman` and `signal` headers (tools/osgen writes them as src/os/linux/gen,
+  in xspe's own form; no text of the kernel is in the tree), and the layouts of `struct stat` (`arch/x86` and
+  `asm-generic` `stat.h`, src/os/linux/struct.lisp). Each file's URL and SHA-512 are in cpmfile.json
+  (`osgen-linux:*`).
+- **[OSGEN-FREEBSD]** The FreeBSD Project. freebsd-src, release/15.0.0 (commit
+  7aedc8de6446ad5a10d553b926423c689f0a3363), read 2026-12-24. BSD-3-Clause (the headers, whose notices are in
+  src/os/freebsd/gen) and the tree's BSD licence (`sys/kern/syscalls.master`): the numbers, names, argument counts
+  and constants, and the layout of `sys/sys/stat.h` (src/os/freebsd/struct.lisp). Each file's URL and SHA-512 are
+  in cpmfile.json (`osgen-freebsd:*`).
+- **[FREEBSDTRAP]** freebsd-src at the same commit, BSD-2-Clause, facts only: `cpu_fetch_syscall_args` and
+  `cpu_set_syscall_retval` of `sys/amd64/amd64/{trap,vm_machdep}.c` and `sys/arm64/arm64/{trap,vm_machdep}.c`
+  (the registers of a system call, the carry flag and the errno).
+- **[OSGEN-DRAGONFLY]** The DragonFly Project. DragonFlyBSD, tag v6.4.2 (commit
+  54d7118100cb99b741fe92cfd8d542c623b6f8d0), read 2026-12-24. BSD-3-Clause (the headers, whose notices are in
+  src/os/dragonfly/gen) and the tree's BSD licence (`sys/kern/syscalls.master`): the numbers, names, argument
+  counts and constants, and the layouts of `sys/sys/stat.h` and `_timespec.h` with the types of `types.h`
+  (src/os/dragonfly/struct.lisp). Each input's URL and SHA-512 are in cpmfile.json (`osgen-dragonfly:*`).
+- **[DFLYTRAP]** DragonFlyBSD at the same commit, facts only: `syscall2` of
+  `sys/platform/pc64/x86_64/trap.c` (4-clause BSD; the carry flag, the errno, the arguments past six on the stack),
+  the `syscall` entry of `exception.S` there (`r10` is the fourth argument) and `lib/libc/x86_64/SYS.h`.
+- **[OSGEN-NETBSD]** The NetBSD Foundation. NetBSD src, 10.2 (commit a8869c4b7f2de2a7043b4d444ea785787a0c88d1 of
+  github.com/NetBSD/src), read 2026-12-24. BSD-licensed (the headers' notices are in src/os/netbsd/gen): the numbers,
+  names and argument counts of `sys/kern/syscalls.master`, the constants of the `sys/sys` headers, and the layout of
+  `sys/sys/stat.h` (src/os/netbsd/struct.lisp). Each file's URL and SHA-512 are in cpmfile.json (`osgen-netbsd:*`).
+- **[NETBSDTRAP]** NetBSD src at the same commit, facts only: `sys/arch/x86/x86/syscall.c`,
+  `sys/arch/aarch64/aarch64/syscall.c` and `lib/libc/arch/aarch64/SYS.h` (the registers of a system call, the SVC
+  immediate as its number, the carry flag and the errno).
+- **[OSGEN-OPENBSD]** The OpenBSD Project. src, 8.0 (commit 58ef3138855e39db066749e3b8e95b21b7471144 of
+  github.com/openbsd/src, "leave -beta"), read 2026-12-24. BSD-licensed (the headers' notices are in
+  src/os/openbsd/gen): the same facts as [OSGEN-NETBSD] from its own files (`osgen-openbsd:*`).
+- **[OPENBSDTRAP]** OpenBSD src at the same commit, facts only: `syscall` of `sys/arch/amd64/amd64/trap.c`,
+  `svc_handler` of `sys/arch/arm64/arm64/syscall.c`, and `SYSTRAP` of `lib/libc/arch/{amd64,aarch64}/SYS.h`.
+- **[OPENBSDPIN]** OpenBSD src at the same commit, facts only: `lib/libc/sys/pinsyscalls.2`, `pin_check` of
+  `sys/sys/syscall_mi.h`, and `elf_read_pintable` and `PT_OPENBSD_SYSCALLS` of `sys/kern/exec_elf.c`.
+- **[SYSVGABI]** The Santa Cruz Operation. *System V Application Binary Interface*, Edition 4.1 (draft copy,
+  1997-03-18), https://www.sco.com/developers/devspecs/gabi41.pdf, SHA-256
+  `1118c6b7466fe2c781d569d2c3f6d409c44cba5a46cfee4d20673a671ac9727f`, read 2026-12-24. Chapter 6: the C library's
+  contents, the synonyms and the library names (src/os/sysv). Facts only.
+- **[SYSVI386]** The Santa Cruz Operation. *System V Application Binary Interface, Intel386 Architecture Processor
+  Supplement*, Fourth Edition (draft copy, 1997-03-19),
+  https://www.sco.com/developers/devspecs/abi386-4.pdf, SHA-256
+  `11e01840611f1c892d6ad84b98f38c5bf6236884e1a2fbc667ae31dd08160a7a`, read 2026-12-24. Chapters 3 and 6: the
+  `_exit` trap, the library names, the added entry points and the data definitions (src/os/sysv). Facts only.
+  [SYSVMIPS] was read for src/os/sysv from https://www.sco.com/developers/devspecs/mipsabi.pdf, SHA-256
+  `4ecb9883ff9c8f3a22ad20626201a7106f6b6b792cb1a06eb2a305615ab2e519`: chapter 6's `libsys` and data definitions.
+- **[MANSYSCALL]** Linux man-pages 6.20 (2026-02-02), syscall(2), "Architecture calling conventions":
+  https://man7.org/linux/man-pages/man2/syscall.2.html, read 2026-12-24. Facts only.
+
+## Where state goes (tools/state)
+
+- [APPLEFS] Apple. File System Programming Guide, "File System Basics",
+  2018-04-09,
+  https://developer.apple.com/library/archive/documentation/FileManagement/Conceptual/FileSystemProgrammingGuide/FileSystemOverview/FileSystemOverview.html.
+  The Library table: Application Support for the files an app makes and its
+  configuration, in a folder named for the bundle identifier or the company;
+  Caches for what the app can make again; Preferences only through
+  `NSUserDefaults`. Logs is macOS's own place for a program's log
+  *(unverified: the table does not name it)*. `$TMPDIR` is the user's, set by
+  launchd. The macOS row of tools/ctil/resolute/statedir.h.
+- **[SOLINTRO]** Oracle. *Oracle Solaris 11.4 Reference Library, man pages section 2: System Calls*, Intro(2),
+  updated 2022-07-27, https://docs.oracle.com/cd/E88353_01/html/E37841/intro-2.html, SHA-256
+  `806bb8ce2a083a89150856dddd4cff1dd6499c2db7b43dbf1fe64f18aedd35c4`, read 2026-12-24. The system calls as C library
+  functions, and the errno numbers and names (src/os/solaris). Facts only.
+- **[SOLLIBC]** Oracle. *Oracle Solaris 11.4 Reference Library, man pages section 3: Library Interfaces and
+  Headers*, libc(3LIB), updated 2022-07-27, https://docs.oracle.com/cd/E88353_01/html/E37842/libc-3lib.html, SHA-256
+  `f46d89652424814496b76ac93d323639b4e057cda48ada11196577a538718936`, read 2026-12-24. The public interfaces of
+  `libc.so.1` (src/os/solaris). Facts only.
+- **[SYSVSPARC]** The Santa Cruz Operation. *System V Application Binary Interface, SPARC Processor Supplement*,
+  Third Edition (1996), https://sparc.org/wp-content/uploads/2014/01/psABI3rd.pdf.gz, SHA-256
+  `6f356c16b045aa300481c271610b1384205cfa66060800b7dc5df211b44dccfe`, read 2026-12-24. Chapter 3: the registers and
+  the calling sequence (src/core/abi.lisp); figures 6-7 and 6-17: the open and mapping constants (src/os/solaris).
+  Facts only.
+- **[AIXBTR]** IBM, AIX 7.3 Technical Reference: Base Operating System and Extensions (the pages of the subroutines,
+  https://www.ibm.com/docs/api/v1/content/ssw_aix_73/, for example `o_bostechref/open.html`), read 2026-12-24. The
+  subroutines' names, their library `libc.a`, and -1 with `errno` (src/os/aix). Facts only; IBM's copyright.
+- **[AIXLINK]** IBM, AIX 7.3 Assembler Language Reference, "Register usage and conventions" and "Runtime stack"
+  (`assembler/idalangref_reg_use_conv.html`, `idalangref_rntime_stack.html` at the address above), read 2026-12-24:
+  the registers, the link area, the stack floor (src/os/aix/abi.lisp). Facts only; IBM's copyright.
+- **[HPUXREF2]** HP, HP-UX Reference, section 2, HP-UX 11i Version 3 (February 2007), part B2355-60130, read
+  2026-12-24 from a mirror, https://docstore.w10.site/manuals/hp-ux/en/B2355-60130/ (`errno.2.html`, `open.2.html`
+  and the other calls): the calls' names (src/os/hpux). Facts only; HP's copyright.
+- **[PARUN32]** HP, The 32-bit PA-RISC Run-time Architecture Document, version 3.0 (HP-UX 10.20, 1997), read
+  2026-12-24 from http://ftp.parisc-linux.org/docs/arch/pa-runtime-32-SOM.pdf, SHA-256
+  `b1397f0fc5bcb84f02c496fdcbaac1657afee7f0dbdb5bf36837ee83a4d45bff`: registers, frames, `libc.2` and `_open`
+  (src/os/hpux). Facts only; HP's copyright.
+- **[IA64CONV]** Intel, IA-64 Software Conventions and Runtime Architecture Guide, September 2000, document
+  245358-002, read 2026-12-24 from https://refspecs.linuxfoundation.org/IA64conventions.pdf, SHA-256
+  `96c93f56ecdd30745dffbb20eab3750bd3ae1b5cfa94ec8d4f24dd42c40c6111`: chapters 5 and 8 (src/os/hpux/abi.lisp).
+  Facts only; Intel's copyright.
+
+## GNU Hurd (src/os/hurd, src/os/mach)
+
+- **[GNUMACH]** GNU Mach, commit 298e1a89055548b93a04bea70624e6a8329d76de (2026-12-21), read 2026-12-24.
+  https://cgit.git.savannah.gnu.org/cgit/hurd/gnumach.git. Carnegie Mellon's permissive Mach licence (and Utah's,
+  in the same notices): ported with its notices into src/os/hurd/gen. `include/mach/{mach,mach_port,mach_host,
+  std_types,mach_types}.defs`, `i386/include/mach/i386/machine_types.defs`, `include/device/device_types.defs`,
+  `include/mach/{syscall_sw.h,message.h,kern_return.h,mig_errors.h}`; read for facts, `x86_64/locore.S`
+  (`syscall64`: the trap's registers) and `kern/syscall_sw.c`. Files and SHA-512 in cpmfile.json (`osgen-hurd:*`).
+- **[HURD]** GNU Hurd, commit 92b00125d58570fed04829ea68275f126a845775 (2026-12-23), GPL-2.0-or-later:
+  `hurd/{hurd_types,io,fs,process,auth,socket,msg}.defs` (ported with their notices into src/os/hurd/gen), and read
+  for facts, `hurd_types.h` (`FS_RETRY_NORMAL`) and `libdiskfs/{dir-lookup,io-read}.c`.
+- **[GLIBCHURD]** glibc 2.42 (commit d2097651cc57834dbfcaa102ddfacae0d86cfb66), LGPL-2.1-or-later:
+  `sysdeps/mach/hurd/bits/{errno.h,fcntl.h}` and `bits/utsname.h` (constants, ported with their notices), and read
+  for facts, the procedure of each POSIX call (`hurd/*.c`, `sysdeps/mach/hurd/*.c`, `sysdeps/mach/*.c`).
+- **[MIG]** GNU MIG, commit cb48044b30fcfe10529ecc1129dd68e93ed73835, read 2026-12-24. GPL-2.0-or-later and CMU's.
+  Facts only: the types it declares itself (`type.c`, `init_type`), `^` as always out of line, at most 2048 bytes
+  inline, `CountInOut`, polymorphic port types. Its user stubs, made from the files above, gave the request bytes of
+  tests/os/hurd/hurd.lisp and accepted its replies. No code of MIG is in the tree.
+
+## MS-DOS (src/os/dos)
+
+- **[MSDOS]** Microsoft, MS-DOS source release, https://github.com/microsoft/MS-DOS, commit
+  2d04cacc5322951f187bb17e017c12920ac8ebe2, MIT (Copyright (c) Microsoft Corporation), `v4.0/src`, read 2026-12-24:
+  `INC/{SYSCALL,ERROR,PDB,ARENA,EXE,CPMFCB,SF,VERSIONA}.INC` (numbers and layouts) and `DOS/{ALLOC,EXEC,PROC,ABORT,
+  FCB,HANDLE,CPMIO,STRIN,GETSET,MS_TABLE}.ASM` (behaviour, written again in Lisp; no file is copied). The names of
+  `src/os/dos/svc.lisp` are SYSCALL.INC's. No file of the release and no DOS binary is in the tree.

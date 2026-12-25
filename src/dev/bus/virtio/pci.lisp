@@ -174,6 +174,7 @@
     (loop while (< size (+ 24 (vo-cfg-size d))) do (setq size (ash size 1)))
     (setf (vo-iosize d) size))
   (vio-offer-transport d)
+  (setf (vo-pcicfg-data d) 0)
   (pci-build d)
   (vio-reset d)
   nil)
@@ -420,7 +421,35 @@
     (declare (type u32 p len))
     (cond ((= len 1) #xFF) ((= len 2) #xFFFF) (t #xFFFFFFFF))))
 
-;;; BY HAND (#4131): the PCI_CFG capability's data word lies where PCI-BUILD puts it, and a DEFDEVREG's offset is a constant.
+;; The PCI_CFG capability ([VIRTIO13] 4.1.4.9) lies where PCI-BUILD puts it: the config space gives its base, and its data
+;; word at 10h is the window that its BAR, offset and length name
+(defun pcicfg-data (d)
+  "the window's word, its bytes in the low lanes"
+  (declare (type vio d))
+  (if (pcicfg-window d)
+      (let* ((c (vo-pcfg d)) (p (vo-cap-pcicfg d)) (bar (logand (pci-cfg-word c (ash (+ p 4) -2)) #xFF))
+             (a (pci-cfg-word c (ash (+ p 8) -2))) (sh (* 8 (logand a 3))) (m (pcicfg-lanes d)))
+        (declare (type u32 p bar a sh m))
+        (logand (ash (vio-pci-read d bar a (wrap 32 (ash m sh))) (- sh)) m))
+      0))
+
+(defun pcicfg-data-written (d v)
+  "the window's word written V: the event is left in VO-EV, none when the window is refused"
+  (declare (type vio d) (type u32 v))
+  (setf (vo-ev d)
+        (if (pcicfg-window d)
+            (let* ((c (vo-pcfg d)) (p (vo-cap-pcicfg d)) (bar (logand (pci-cfg-word c (ash (+ p 4) -2)) #xFF))
+                   (a (pci-cfg-word c (ash (+ p 8) -2))) (sh (* 8 (logand a 3))) (m (pcicfg-lanes d)))
+              (declare (type u32 p bar a sh m))
+              (vio-pci-write d bar a (wrap 32 (ash (logand v m) sh)) (wrap 32 (ash m sh))))
+            +vio-ev-none+))
+  nil)
+
+(defdevice pcicfg :size #x20 :width 32 :order :le :lanes t :state (vio d :declared t))
+;; pci_cfg_data[4] holds the 4-byte config space data window so narrow writes preserve prior bytes ([VIRTIO13] 4.1.4.9)
+(defdevreg pcicfg data #x10 :place (vo-pcicfg-data d) :read (pcicfg-data d) :read-acts t :write ((pcicfg-data-written d v)))
+(define-device-access pcicfg)
+
 (defun vio-pci-cfg-read (d off)
   "the configuration word at byte OFF"
   (declare (type vio d) (type u32 off))
@@ -428,13 +457,7 @@
     (declare (type u32 o p))
     (cond ((and (>= o +pci-cap-msix+) (< o +pci-caps+))
            (pci-irq-msix-read (vo-pirq d) (- o +pci-cap-msix+) (vo-cap-first d)))
-          ((and (/= p 0) (= o (+ p 16)))
-           (if (pcicfg-window d)
-               (let* ((c (vo-pcfg d)) (bar (logand (pci-cfg-word c (ash (+ p 4) -2)) #xFF))
-                      (a (pci-cfg-word c (ash (+ p 8) -2))) (sh (* 8 (logand a 3))) (m (pcicfg-lanes d)))
-                 (declare (type u32 bar a sh m))
-                 (logand (ash (vio-pci-read d bar a (wrap 32 (ash m sh))) (- sh)) m))
-               0))
+          ((and (/= p 0) (= o (+ p 16))) (pcicfg-read d (- o p)))
           (t (pci-cfg-read (vo-pcfg d) o)))))
 
 (defun vio-pci-cfg-write (d off v mask)
@@ -446,11 +469,8 @@
            (pci-irq-msix-write (vo-pirq d) (- o +pci-cap-msix+) v mask)
            (pci-irq-update d))
           ((and (/= p 0) (= o (+ p 16)))
-           (when (pcicfg-window d)
-             (let* ((c (vo-pcfg d)) (bar (logand (pci-cfg-word c (ash (+ p 4) -2)) #xFF))
-                    (a (pci-cfg-word c (ash (+ p 8) -2))) (sh (* 8 (logand a 3))) (m (pcicfg-lanes d)))
-               (declare (type u32 bar a sh m))
-               (setq ev (vio-pci-write d bar a (wrap 32 (ash (logand v m) sh)) (wrap 32 (ash m sh)))))))
+           (pcicfg-write d (- o p) v mask)
+           (setq ev (vio-take-event d)))
           (t (pci-cfg-write (vo-pcfg d) o v mask)
              (when (= o 4)
                (pci-irq-command (vo-pirq d) (pci-cfg-cmd (vo-pcfg d)))

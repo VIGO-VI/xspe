@@ -59,23 +59,25 @@ and no loop in the code.
 
 | `XSPE_WINDOW_HOST` | is | file | Vulkan | picture in memory |
 |---|---|---|---|---|
+| `cocoa` | AppKit | wincocoa.m | VK_EXT_metal_surface | locked IOSurface |
 | `sdl3` | SDL 3's window | winsdl.c | SDL_Vulkan_CreateSurface | streaming texture, locked |
 | `x11_raw` | X11, the wire protocol spoken by us (no Xlib, no XCB) | winxraw.c, xraw.c | none (no WSI): exported dma-bufs, DRI3 + Present | MIT-SHM pixmaps shown by Present |
 | `x11_raw_iouring` | X11, the same wire protocol driven by Linux `io_uring` via raw syscalls (`io_uring_setup`, `io_uring_enter`, no liburing) | winxraw.c, xraw.c, unix/uring.h | none (no WSI): exported dma-bufs, DRI3 + Present | MIT-SHM pixmaps shown by Present |
 | `x11_xcb` | X11 via XCB | winx11.c | VK_KHR_xcb_surface | MIT-SHM pixmaps shown by Present (else CopyArea) |
 | `x11_xlib` | X11 on Xlib's connection, XCB's paths | winxlib.c (winx11.c) | VK_KHR_xlib_surface | as x11_xcb |
-| `wayland_raw` | a Wayland xdg_toplevel, the wire protocol spoken by us (no libwayland) | winwlraw.c, wlraw.c | none (no WSI); a GPU's dma-bufs (win_dmabuf_*) | 3 slots of one memfd: a udmabuf through linux-dmabuf (no copy), else wl_shm; scaled by wp_viewporter |
-| `wayland_raw_iouring` | a Wayland xdg_toplevel, the same wire protocol and release eventfd driven by Linux `io_uring` via raw syscalls (`io_uring_setup`, `io_uring_enter`, no liburing) | winwlraw.c, wlraw.c, unix/uring.h | none (no WSI); a GPU's dma-bufs (win_dmabuf_*) | as `wayland_raw` |
-| `win_raw` | Win32 on its own pump thread | winwin.c | VK_KHR_win32_surface | DIB section |
+| `wayland_raw` | a Wayland xdg_toplevel, the wire protocol spoken by us (no libwayland) | winwlraw.c, wlraw.c | none (no WSI): exported dma-bufs via `zwp_linux_dmabuf_v1` + `wp_linux_drm_syncobj_v1` (`win_dmabuf_*`) | 3 slots of one memfd: a udmabuf through linux-dmabuf (no copy), else wl_shm; scaled by wp_viewporter |
+| `wayland_raw_iouring` | a Wayland xdg_toplevel, the same wire protocol and release eventfd driven by Linux `io_uring` via raw syscalls (`io_uring_setup`, `io_uring_enter`, no liburing) | winwlraw.c, wlraw.c, unix/uring.h | none (no WSI): exported dma-bufs via `zwp_linux_dmabuf_v1` + `wp_linux_drm_syncobj_v1` (`win_dmabuf_*`, eventfd on `io_uring`) | as `wayland_raw` |
+| `linux_kms` | Linux direct display through atomic KMS on `/dev/dri/card0` (`--drm-dev`), no compositor and no libdrm | winkms.c, kmsat.c | none (no WSI): exported dma-bufs imported via `PRIME_FD_TO_HANDLE` + `ADDFB2` and flipped with `IN_FENCE_FD` (`win_dmabuf_*`) | 3 dumb buffers in XR24, also the scanout buffers (`win_scanout_get`) |
+| `win_raw` | Win32 on its own pump thread | winwin.c | VK_KHR_win32_surface, DXGI Flip Model (`win_dxgi_create_swapchain`) | DIB section (StretchBlt) + D3DKMT vblank/scanline |
 | `win_gdi` | Win32 with the GDI alone, Windows 95's calls: Windows 98's window (`XSPE_PLATFORM=win32`) | winwin.c (`CTIL_WINDOW_GDI`) | — | DIB section, StretchBlt, no wait |
 | `android_sc` | an Android app's window with a child ASurfaceControl (API 29+) | winand.c | VK_KHR_android_surface | the window's buffer, locked; scanout: 3 AHardwareBuffers |
 | `android_ndk` | an Android app's ANativeWindow (API 21+) | winand.c | VK_KHR_android_surface | the window's buffer, locked |
-| `android_kms` | rooted Android: the display through atomic KMS (API 21+) | winkms.c | — | dumb buffers, also the scanout buffers |
+| `android_kms` | rooted Android: the display through atomic KMS (API 21+) | winkms.c, kmsat.c | — | dumb buffers, also the scanout buffers |
 | `android_fbdev` | rooted Android: the framebuffer (every level) | winkms.c | — | the framebuffer, two pages panned |
 | `lv2_rsx` | a PS3 under GameOS: the video output, 720p, else 480p, else 576p, the RSX brought up by LV2's `sys_rsx_*` syscalls ([ps3-host.md](ps3-host.md)) | winlv2.c, lv2rsx.c | — | main memory, scaled by the RSX by a whole number into two display buffers in its memory |
 | `wayland_lease` | a connector leased from the Wayland compositor (wp_drm_lease_device_v1), through atomic KMS, else wayland_raw's window (Linux) | winlease.c, wllease.c, winkms.c, kmsat.c, winwlraw.c, wlraw.c | — | dumb buffers on the lease's fd, also the scanout buffers; the toplevel's, as wayland_raw |
 | `none` | no window system | window.c | — | the platform's direct display, or the screen's own buffer |
-| `auto` | default: raw/lightweight first on native builds (`x11_raw` on Unix/BSD, `wayland_raw` on pure Wayland with a raw/sw GPU, `win_raw` on Windows, `win_gdi` on Windows 98, `sdl3` on Apple, `android` on Android, `none` on DOS), widest coverage (`sdl3` first) on non-native/CI builds, always falling back cleanly to `none` | | | |
+| `auto` | default: raw/lightweight first on all Linux builds (`wayland_raw` on Wayland, else `x11_raw` — for both raw/sw GPUs and Vulkan without WSI, `XSPE_WITH_SDL3=OFF` by default), native Unix/BSD (`x11_raw`), Windows (`win_raw`, `XSPE_WITH_SDL3=OFF` by default), Windows 98 (`win_gdi`), macOS (`sdl3` then `cocoa`), iOS (`sdl3`), Android (`android`), DOS (`none`); on non-native/CI non-Linux Unix builds `sdl3` first, always falling back cleanly to `none` | | | |
 | `sdl` | alias: `sdl3` | | | |
 | `x11` | alias: `x11_raw`, then `x11_xcb`, then `x11_xlib` | | | |
 | `wayland` | alias: `wayland_raw` | | | |
@@ -84,12 +86,28 @@ and no loop in the code.
 
 The rows are `xspe_host_option`'s (cmake/switch.cmake). An alias resolves at configure time to the first
 candidate that builds and whose library pkg-config finds, and configure prints the result
-(`XSPE_WINDOW_HOST=auto resolves to x11_raw`). A concrete name can always be given. A host that cannot build here
+(`XSPE_WINDOW_HOST=auto resolves to wayland_raw`). A concrete name can always be given. A host that cannot build here
 is refused, never swapped. The default is `auto`: on native builds it picks the most raw and lightweight compatible
-host (`x11_raw` on Unix/BSD, `wayland_raw` on a pure Wayland session with a raw/sw GPU, `win_raw` on Windows,
-`sdl3` on Apple, `android` on Android, `none` on MS-DOS); on non-native/CI builds (`XSPE_BUILD_MODEL` or
-`XSPE_WINDOW_MODEL` not `native`) it prefers `sdl3` for maximum runtime coverage and falls back cleanly if SDL 3 is
-absent. Metal needs `sdl3`, because its layer is SDL's view.
+host (`wayland_raw` on Linux with Wayland, else `x11_raw` on X11/Unix/BSD, for both raw/sw GPUs and Vulkan without WSI;
+`win_raw` on Windows, `sdl3` then `cocoa` on macOS, `sdl3` on iOS, `android` on Android, `none` on MS-DOS); on Linux and
+Windows `XSPE_WITH_SDL3` defaults to `OFF` and both native and non-native/CI builds keep raw native hosts ahead of
+`sdl3`. On non-native/CI non-Linux Unix builds (`XSPE_BUILD_MODEL` or `XSPE_WINDOW_MODEL` not `native`) it prefers
+`sdl3` for maximum runtime coverage, falling back cleanly if SDL 3 is absent. On macOS both models select `cocoa` when
+SDL is disabled or missing. With SDL installed, `auto` keeps the SDL window and input pair. Set
+`XSPE_WINDOW_HOST=cocoa` to select AppKit explicitly. When none of window, input and audio resolves to `sdl3`,
+`cmake/kit.cmake` compiles no `sdl3.c` and links no `libSDL3`.
+
+**Cocoa [COCOA].** AppKit opens and closes windows on the main thread. Its non-blocking drain
+also applies the wants and records backing pixels, scale, focus and refresh. Both fullscreen
+requests use an opaque borderless frame on the current screen. WindowServer decides scanout.
+The main thread owns software pictures from begin through show and close. Packed BGRA rows
+go directly into one of three IOSurfaces when their byte count meets the reported alignment.
+Otherwise the presenter copies each packed row from reusable staging memory, leaving padding intact.
+It flushes the layer transaction after commit. Vulkan owns its surface. Metal uses one GPU blit into the drawable
+and therefore disables framebuffer-only access. On macOS 14 or later the main loop supplies the
+latest display-link drawable for synchronised Metal presents. If none is pending, the presenter
+calls `nextDrawable`, as in immediate mode and on older systems. Flushes and readbacks without
+a source texture submit their commands without acquiring a drawable. Only completed Metal presentations supply timestamps. MSC counts those completions.
 
 x11_raw is preferred, then XCB, then Xlib:
 - x11_raw allocates nothing per event or reply (XCB mallocs each), keeps every request in our own ring with no
@@ -148,12 +166,20 @@ commits on a real lease are not tested: no test may lease a connector of this ma
 |---|---|---|---|
 | Vulkan, FIFO ("copied") | 0 | 2: the presenter's blit into its show image, then the show thread's copy into the swapchain image | a vblank, on the show thread |
 | Vulkan, MAILBOX or IMMEDIATE ("direct") | 0 | 1: the presenter's blit straight into the acquired swapchain image | none: the acquire's timeout is 0, and a frame with no free image is not shown |
+| cocoa, picture | 0 for aligned rows, 1 for padded rows | layer composition | surface lock, no explicit vblank wait |
+| cocoa, Metal | 0 | 1 blit into the drawable before composition | a free drawable when no update is pending |
 | sdl3, picture | 0: the stores go into the locked texture | 1: the texture's upload (SDL or the driver), plus the scaling draw | SDL_RenderPresent with vsync: a vblank |
 | x11_raw, x11_xcb, x11_xlib, picture, Present | 0: the stores go into the SHM segment | 1: Present's copy at the vblank (the server's; a flip where it can), +1 for RENDER's Composite into a window-sized pixmap when scaled (+1 with a compositor) | none at the show; at the next begin, only when both segments are still held (no IdleNotify yet: the display's pace) |
 | x11_raw, x11_xcb, picture, no Present | 0 | 1: CopyArea, or Composite when scaled | at the next begin, only when both segments are in flight (GetInputFocus's reply) |
-| x11_raw, Vulkan (DRI3) | 0 | 0 past the frame's own: the GPU writes the exported image the server shows | the acquire sync file, before the PresentPixmap; a buffer's IdleNotify before it is written again |
+| x11_raw, x11_raw_iouring, Vulkan (DRI3) | 0 | 0 past the frame's own: the GPU writes the exported image the server shows | the acquire sync file, before PresentPixmap; a buffer's IdleNotify before it is written again |
+| wayland_raw, wayland_raw_iouring, Vulkan (`zwp_linux_dmabuf_v1` + `wp_linux_drm_syncobj_v1`) | 0 | 0 past the frame's own: the GPU writes the exported dma-buf the compositor samples or scans out directly | none on the CPU: acquire and release points on the syncobj timeline (eventfd wakes the pump on release); skips if all 3 slots are held |
+| linux_kms, Vulkan (PRIME + atomic KMS) | 0 | 0 past the frame's own: the display controller scans out the imported PRIME framebuffer directly | none on the CPU for the GPU fence (`IN_FENCE_FD` on the primary plane); if a prior flip is still pending (`EBUSY`), waits up to 50 ms for `DRM_EVENT_FLIP_COMPLETE` |
+| linux_kms, picture | 0: the stores go into the dumb buffer | 0: atomic page flip | `EBUSY` only while a prior flip is pending |
+| Vulkan without WSI, counted fallback (device lacks dma-buf export such as lavapipe, or window refuses import such as Xvfb without DRI3) | 1: `memcpy` from the host-visible readback buffer into `win_pic_begin` | 1 extra (`vkCmdCopyImageToBuffer`), plus any picture-path upload copy (`wl_shm`, Present/CopyArea) | `vkWaitForFences` on the frame's submit before copying; said once and every copy counted at close |
 | none, offscreen (`--headless`, `--shot`) | 0: the screen's own buffer | — | none |
-| win_raw, picture | 0: the stores go into the DIB section | 1: StretchBlt to the window (the compositor's copy after it) | `D3DKMTWaitForVerticalBlankEvent` (fallback `DwmFlush`) under FIFO, else none |
+| win_raw, DXGI Flip Model (Independent Flip / borderless) | 0 | 0 DWM compositor copies: `DXGI_SWAP_EFFECT_FLIP_DISCARD` promoted to direct hardware scanout [DXGI-FLIP] | `WaitForSingleObjectEx(GetFrameLatencyWaitableObject)` (`SetMaximumFrameLatency(1)`) under FIFO; none with `DXGI_PRESENT_ALLOW_TEARING` when vsync is off |
+| win_raw, DXGI Flip Model (DWM-composed windowed) | 0 | 1: DWM compositor copy (`DXGI_SWAP_EFFECT_FLIP_DISCARD` composed) | `WaitForSingleObjectEx(GetFrameLatencyWaitableObject)` under FIFO; none under `MAILBOX` / `ALLOW_TEARING` |
+| win_raw, picture | 0: the stores go into the DIB section | 1: StretchBlt to the window (plus DWM composition) | `D3DKMTWaitForVerticalBlankEvent` [W32-D3DKMT] (fallback `DwmFlush`) under FIFO, else none |
 | win_gdi, picture | 0: the stores go into the DIB section | 1: StretchBlt to the window | none: no compositor and no vblank (the schedule paces) |
 | none, MS-DOS VBE | 0: the stores go into the linear framebuffer | — | none (no flip: the stores can tear) |
 | wayland_raw, display memory in place (`guest` `dmabuf`) | 0: the compositor samples the guest's display buffer, a udmabuf of guest memory's own pages | 0 past the compositor's own (a flip where it can scan the buffer out) | none: a buffer that the window holds still is not shown in place, and that frame is copied (counted, said once) |
@@ -217,9 +243,12 @@ The table lists every call that can wait and what it waits on. All other calls o
 | x11_xcb, x11_xlib | `read_state` (`_NET_WM_STATE`) | a round trip | a PropertyNotify of that atom |
 | x11_xcb, x11_xlib | `win_pic_begin` | the older show's IdleNotify (Present) or GetInputFocus reply | only when both segments are held |
 | x11_xcb, x11_xlib | `pic_free` | a round trip before `shmdt` | a size change, a close |
+| linux_kms | `kms_commit_fb` (`DRM_IOCTL_MODE_ATOMIC` NONBLOCK) | only on `EBUSY` while a prior flip is pending (`poll` on DRM fd, 50 ms at most), or on `in_fence` poll when a plane lacks `IN_FENCE_FD` | per show |
 | android_* | see [docs/android.md](android.md#blocking-points) | the transaction's OnComplete (android_sc), a free buffer (android_ndk's lock), a pending flip (android_kms), the vblank (android_fbdev's pan) | per show |
 | lv2_rsx | `win_pic_show` (`lw_wait`) | the flip before it, a second at most, said when it is late | each picture: the display's pace |
 | lv2_rsx | `win_open` (`lw_configure`) | the video output on again after its mode is set, a second at most | the first `win_open` |
+| cocoa | `IOSurfaceLock` | surface access | on the main thread at picture begin |
+| cocoa | `nextDrawable` | a free drawable or timeout | presenter with a source texture and no pending update |
 | sdl3 | `SDL_RenderPresent` with vsync | the vblank | each picture shown |
 | sdl3 | SDL's own Win32 move/size loop | the user's drag (DefWindowProc's modal loop) | on Windows only |
 | Vulkan, copied (FIFO) | `vkAcquireNextImageKHR`, `vkQueuePresentKHR` | the present mode | the show thread, not the run's |
@@ -227,7 +256,9 @@ The table lists every call that can wait and what it waits on. All other calls o
 | Vulkan, direct | `vkQueuePresentKHR` | the driver's queue submission (no vblank in these modes) | the frame's thread, once for all windows |
 | win_raw | `win_open`, `win_close` | the pump thread's answer (the window made or destroyed) | open and close only |
 | win_raw | the pump thread's `GetMessage` | the next message | the pump thread only: DefWindowProc's modal move/size loop (SC_MOVE, SC_SIZE) also blocks only that thread [W32-SIZEMOVE] |
-| win_raw | `win_pic_show` under FIFO | `D3DKMTWaitForVerticalBlankEvent` on the output's adapter (fallback `DwmFlush` [W32-DWM]) | each picture shown |
+| win_raw | `win_pic_show` under FIFO, `win_d3dkmt_wait_vblank` | `D3DKMTWaitForVerticalBlankEvent` on the output's adapter [W32-D3DKMT] (fallback `DwmFlush` [W32-DWM]) | each FIFO picture shown or explicit kernel vblank wait |
+| win_raw | DXGI waitable swapchain (`win_dxgi_waitable`) | `WaitForSingleObjectEx(GetFrameLatencyWaitableObject)` (`SetMaximumFrameLatency(1)`) [DXGI-FLIP] | before acquiring the next backbuffer |
+| win_raw | `win_d3dkmt_scanline` | none (non-blocking kernel raster scanline query, `D3DKMTGetScanLine` [W32-D3DKMT]) | on demand for vblank phase inspection |
 | MS-DOS VBE | X_VBE (the loader's real-mode int 10h 4F00/4F01/4F02) | the BIOS | the first picture, and a size change |
 
 **x11_raw as a command ISA.** Every request is an issue: `xr_req` encodes it into the ring and returns at once, and
@@ -419,11 +450,15 @@ management, no screen capture), and its window is a toplevel as any client's.
 What it does not do yet, each refused and said once:
 - **Scanout**: win_scanout_show must give the release fence of the buffer before it, and the compositor does not
   give it at the show. A GPU host's dma-bufs go through win_dmabuf_* (an idle check, no fence). win_dmabuf_present
-  is refused: win_dmabuf_import makes each buffer once. Configure refuses wayland_raw with Vulkan, Metal or
-  Direct3D 12.
-- **Vulkan**: no WSI. VK_KHR_wayland_surface takes libwayland-client's wl_display and wl_surface.
-- **Input**: no wl_seat. The input default is none with wayland_raw, and configure refuses an input host that
-  reads another window (only none and evdev are taken).
+  is refused: win_dmabuf_import makes each buffer once. Configure refuses wayland_raw with Metal or Direct3D 12;
+  `XSPE_GPU=vk` is wired directly onto `win_dmabuf_*` (below, "Vulkan on x11_raw").
+- **Vulkan WSI**: no WSI surface (`win_vk_surface` refuses: `VK_KHR_wayland_surface` takes libwayland-client's
+  `wl_display` and `wl_surface`). Vulkan presents zero-copy exported dma-bufs through `zwp_linux_dmabuf_v1` and
+  `wp_linux_drm_syncobj_v1` instead, with zero `libwayland-client` and zero SDL 3 dependencies.
+- **Input**: with `XSPE_INPUT_HOST=wayland_raw`, `wayland_raw_evdev`, or `wayland_raw_hidraw` (`CTIL_WLRAW_INPUT`),
+  `winwlraw.c` binds `wl_seat`, `wl_keyboard`, and `wl_pointer` on the same wire socket (docs/hid.md,
+  "The wayland_raw back end"). Without `CTIL_WLRAW_INPUT` (`hidraw`, `evdev`, or `none`), no `wl_seat` is bound.
+  Configure refuses an input host that reads another window.
 - **The scale**: the buffer scale is 1.
 
 ## Build-time Wayland facts
@@ -478,26 +513,51 @@ clock); the completions measure Xvfb's timer at 58 to 64 Hz.
 
 ## Vulkan on x11_raw
 
-VK_KHR_xcb_surface and VK_KHR_xlib_surface take those libraries' connections, so x11_raw has no WSI surface
-(`win_vk_surface` refuses and says so). The GPU host shows its own images instead, with no copy past the frame's
-own:
+`x11_raw`, `x11_raw_iouring`, `wayland_raw`, `wayland_raw_iouring` and `linux_kms` have no WSI surface
+(`win_vk_surface` refuses and says so, keeping zero `libwayland-client`, zero XCB/Xlib and zero SDL 3 dependencies).
+At build time (`PRESENT_DMABUF` in `tools/ctil/resolute/vulkan/present.c`), the Vulkan device layer compiles the
+non-WSI dma-buf presentation path instead of `VK_KHR_swapchain`, with zero copies past the frame's own:
 
-1. **Export** (vulkan/vkdmabuf.c, [VK-DMABUF]): a B8G8R8A8 image with tiling DRM_FORMAT_MODIFIER and the modifier
-   list {LINEAR}. Its memory is dedicated and exported as a dma-buf (VK_KHR_external_memory_fd,
-   VK_EXT_external_memory_dma_buf, VK_EXT_image_drm_format_modifier). Plane 0's offset and pitch are asked of the
-   driver.
-2. **Import**: `win_dmabuf_import(w, i, fd, ...)` sends DRI3PixmapFromBuffers with the fd as SCM_RIGHTS (DRI3 1.2;
-   PixmapFromBuffer for 1.0, linear only). The result is pixmap i of the window [DRI3PROTO].
-3. **Show**: `win_dmabuf_show(w, i, acquire)` takes the frame submit's semaphore exported as a sync file, polls it,
-   and sends PresentPixmap. The buffer is held until its IdleNotify (`win_dmabuf_idle`).
+1. **Export** (`vulkan/vkdmabuf.c`, [VK-DMABUF]): 3 `VK_FORMAT_B8G8R8A8_UNORM` images (`DRM_FORMAT_XRGB8888`,
+   `XR24`) per window with `VK_IMAGE_TILING_DRM_FORMAT_MODIFIER_EXT` and `DRM_FORMAT_MOD_LINEAR`. Each image has
+   dedicated memory exported as a dma-buf (`VK_KHR_external_memory_fd`, `VK_EXT_external_memory_dma_buf`,
+   `VK_EXT_image_drm_format_modifier`), with plane 0's offset and pitch queried from the driver, plus an exportable
+   `SYNC_FD` binary semaphore (`VK_KHR_external_semaphore_fd`).
+2. **Import** (`win_dmabuf_import`, `window.h`):
+   - `x11_raw` / `x11_raw_iouring`: sends `DRI3PixmapFromBuffers` (DRI3 1.2, else `PixmapFromBuffer` 1.0) with the fd
+     as `SCM_RIGHTS` [DRI3PROTO].
+   - `wayland_raw` / `wayland_raw_iouring`: creates a `wl_buffer` via `zwp_linux_dmabuf_v1` [LINUXDMABUF] after
+     checking the compositor's default feedback tranches; `win_open(..., CTIL_WIN_OPEN_VULKAN)` defers picture memfd
+     allocation until `win_pic_begin` is actually needed. On resize, `present.c` alternates between two 3-slot banks
+     (slots 0..2 and 3..5 of `GBUFS = 8`) and retires the old bank once `win_dmabuf_idle` reports every slot free.
+   - `linux_kms` (`winkms.c` + `kmsat.c`, [LINUX-KMS]): imports the dma-buf fd via `DRM_IOCTL_PRIME_FD_TO_HANDLE` and
+     creates a DRM framebuffer via `DRM_IOCTL_MODE_ADDFB2` (passing `DRM_MODE_FB_MODIFIERS` when
+     `DRM_CAP_ADDFB2_MODIFIERS` is supported); `win_open(..., CTIL_WIN_OPEN_VULKAN)` defers dumb-buffer allocation
+     until `win_pic_begin` or `win_scanout_get` is called.
+3. **Show** (`win_dmabuf_show`, `win_dmabuf_idle`): after blitting the guest frame into an idle slot and releasing
+   image ownership to `VK_QUEUE_FAMILY_FOREIGN_EXT`, `present.c` exports the submit semaphore's sync file
+   (`vkdb_sync_fd`) and hands it to `win_dmabuf_show`:
+   - `x11_raw` / `x11_raw_iouring`: waits on the acquire sync file and sends `PresentPixmap`; `IdleNotify` frees the
+     slot.
+   - `wayland_raw` / `wayland_raw_iouring`: imports the sync file onto a `wp_linux_drm_syncobj_v1` [WLSYNCOBJ]
+     timeline acquire point and sets a release point (waking the loop via `DRM_IOCTL_SYNCOBJ_EVENTFD` [DRMSYNCOBJ],
+     watched on epoll or directly on `WL.ring` under `wayland_raw_iouring`), else imports it via
+     `DMA_BUF_IOCTL_IMPORT_SYNC_FILE` [DMABUFUAPI]; zero CPU copies, zero extra GPU copies, zero CPU waits.
+   - `linux_kms`: issues a non-blocking atomic commit (`DRM_IOCTL_MODE_ATOMIC` with `DRM_MODE_ATOMIC_NONBLOCK |
+     DRM_MODE_PAGE_FLIP_EVENT`) with `IN_FENCE_FD` set to the acquire sync file (zero CPU wait; falls back to polling
+     the sync file if the plane has no `IN_FENCE_FD`, said once). `DRM_EVENT_FLIP_COMPLETE` on the DRM fd
+     (`win_native(0, CTIL_WIN_NATIVE_FD)`) updates `win_vsync` (UST, MSC) and marks the replaced slot idle.
+4. **Counted fallback**: when the Vulkan physical device lacks dma-buf export extensions (such as lavapipe) or the
+   window refuses `win_dmabuf_import` (such as Xvfb without DRI3, a compositor without `zwp_linux_dmabuf_v1`, or a
+   Wayland multiplexer), `present.c` states the exact reason once on stderr and presents via `win_pic_begin` /
+   `win_pic_show` (1 extra GPU `vkCmdCopyImageToBuffer` + 1 CPU `memcpy`), counting every copied frame and printing
+   the zero-copy, copied-fallback and skipped counts at close.
 
-Status:
-- **What ran**: the import is refused on Xvfb, which has no DRI3 (window_x11_raw_dmabuf).
-- **What was only compiled**: the export, the import with DRI3 and the show. lavapipe here has neither
-  VK_EXT_external_memory_dma_buf nor VK_EXT_image_drm_format_modifier, and Xvfb has no DRI3. The test runs the
-  whole path, with a readback, wherever both exist.
-- **Not wired**: the device layer (present.c) does not use it yet. Its show thread would call the X connection
-  from a second thread, and xraw.c has no lock (a decision).
+**linux_kms** (`XSPE_WINDOW_HOST=linux_kms`, `src/hostisa/window/linux_kms.lisp`): Linux direct atomic KMS sharing
+`winkms.c` and `kmsat.c` with `android_kms` and `wayland_lease`. Drives `/dev/dri/card0` (`--drm-dev`) directly on a
+VT with no desktop compositor and no `libdrm`, supporting both pictures in memory (3 XR24 dumb buffers), raw-GPU
+scanout (`win_scanout_get` / `win_scanout_show`), and zero-copy Vulkan dma-bufs (`win_dmabuf_*`). Pairs with `evdev`
+or `none` input (`XSPE_INPUT_HOST`).
 
 ## Scanout buffers
 
@@ -507,7 +567,7 @@ and returns the previous buffer's release fence (or `-1` on deferred back ends w
 gives buffer i's release fence before reuse). These are for android_kms, the Android SurfaceControl, and i915. Every back end refuses them
 for now. x11_raw allocates no buffers (it has no GBM), so on X11 the GPU host exports its own and imports them
 (`win_dmabuf_import`, above). `win_dxgi_hwnd` (dx12) and `win_dmabuf_present` are declared and refused outside their back ends.
-`win_metal_layer` works on sdl3 on Apple.
+`win_metal_layer` returns the CAMetalLayer of a Cocoa or SDL 3 window on macOS.
 
 ## Adding a back end
 
@@ -540,6 +600,17 @@ for now. x11_raw allocates no buffers (it has no GBM), so on X11 the GPU host ex
 - `window_hid_*`: the input back ends with their windows (docs/hid.md).
 - `window_x11_raw_dmabuf`, `window_x11_raw_iouring_dmabuf`: Vulkan on x11_raw / x11_raw_iouring (above); compiled
   only here.
+- `window_linux_kms`: self-hosted atomic KMS test (`tests/window/linuxkms.c`) driving `winkms.c` + `kmsat.c`
+  against a simulated DRM/KMS device and event pipe with no compositor or real display: verifies `CTIL_WIN_HOST_KMS`,
+  `XR24`, missing-device refusal, deferred dumb buffers on `CTIL_WIN_OPEN_VULKAN`, `win_vk_surface` refusal,
+  `win_dmabuf_import` (`PRIME_FD_TO_HANDLE` + `ADDFB2` with modifiers), `win_dmabuf_show` (`IN_FENCE_FD`,
+  `ALLOW_MODESET`, `EBUSY` retry), flip-event vsync stamps and idle tracking, lazy dumb pictures, scanout export and
+  close cleanup.
+- `window_wayland_raw_vkdmabuf`, `window_wayland_raw_iouring_vkdmabuf`, `window_linux_kms_vkdmabuf`: compiles and
+  links `vulkan/present.c` + `vulkan/vulkan.c` + `unix/unix.c` with each non-WSI back end (`tests/window/vkpresent.c`),
+  asserts zero `libwayland-client` and zero `libSDL3` dynamic dependencies via `ldd`, and runs `host_vkp_open` /
+  `host_vkp_frame_end` / `host_vkp_close` on lavapipe against a self-hosted socketpair Wayland server (or missing
+  card refusal on `linux_kms`).
 - `window_wayland_raw`: wayland_raw against a server of the test's own (tests/window/wayland.c), a child process
   on a socketpair given as WAYLAND_SOCKET: never the session's compositor, and no socket path. The server checks
   each request as a compositor does (no buffer before the configure is acknowledged), reads the pictures back from
@@ -554,7 +625,10 @@ for now. x11_raw allocates no buffers (it has no GBM), so on X11 the GPU host ex
   this machine): pictures by dma-buf, read back through the server's own map of the client's udmabuf (no copy), a
   picture 720 wide by wl_shm, the probe's two answers, the barriers, the async hint, a commit timed 10 s on, and a
   GPU dma-buf (a udmabuf with a signalled fence) shown on an acquire point and freed by its release point's
-  eventfd. Second, a server with linux-dmabuf only: the fence goes into the dma-buf, and FIFO is mailbox. Without
+  eventfd. Second, a server with linux-dmabuf only: the fence goes into the dma-buf, and FIFO is mailbox. Third,
+  Vulkan open (`CTIL_WIN_OPEN_VULKAN`) with `zwp_linux_dmabuf_v1` + `wp_linux_drm_syncobj_v1` cycling 4 frames across
+  3 dma-buf slots with zero picture probes and zero `wl_shm` pictures, plus lazy picture fallback when a compositor
+  lacks `zwp_linux_dmabuf_v1`. Without
   /dev/udmabuf or a render node, those parts are skipped and said. Each of these faults makes the test fail: no
   transfer onto the acquire point, the probe ignored, no wait_barrier, no eventfd registered, no drain.
 - `window_wayland_raw_floor`: a build of the floor's ways on a server with every protocol: none of them is bound or
@@ -582,6 +656,9 @@ for now. x11_raw allocates no buffers (it has no GBM), so on X11 the GPU host ex
   - fit, full screen and back;
   - a Vulkan surface on lavapipe;
   - a close sent by another client (WM_DELETE_WINDOW), checked in the state and the ring.
+- `window_cocoa` checks two backing scales, BGRA order, aligned and padded rows and untouched padding.
+  On macOS it also checks closed and out-of-range drawable slots without opening a window.
+- `cmake_host_auto` checks Cocoa selection on Darwin and refusals on Linux and with xcc.
 - `window_sdl3_{1,2}`: the same on SDL's offscreen driver (no readback).
 - `window_win_raw_{1,2}`: the same for win_raw, built by winegcc and run by wine on an Xvfb of its own
   (`XSPE_TEST_WIN_WINEPREFIX`; without it, compiled only). The GDI's pixels are read back (GetPixel), the close is a
@@ -590,9 +667,10 @@ for now. x11_raw allocates no buffers (it has no GBM), so on X11 the GPU host ex
   as win_raw is (without wine, compiled only). On Windows 98 itself (the D600, docs/run.md, "Windows 98") both
   pass: the pictures read back at 1x and 2x, full screen at 1024 x 768, the pumps within 37.7 us.
 - `window_win_frame`, `window_win_frame_refuse` (`WIN32` only): `tests/window/winframe.c` tests `win_raw`'s
-  `frame_crtc` (DXGI output + DWM-composited vs exclusive / independent-flip) and `frame_vblank` (live
-  `D3DKMTWaitForVerticalBlankEvent`, live D3D11/DXGI `IDXGISwapChain::GetFrameStatistics`, and mock COM
-  transitions), plus named refusal in `win_gdi` (`CTIL_WINDOW_GDI`) and when `GetFrameStatistics` fails.
+  `frame_crtc` (DXGI output + DWM-composited vs exclusive / independent-flip), `frame_vblank` (live
+  `D3DKMTWaitForVerticalBlankEvent`, `D3DKMTGetScanLine`, live D3D11/DXGI `IDXGISwapChain::GetFrameStatistics`,
+  and mock COM transitions), and `win_dxgi_create_swapchain` (`FLIP_DISCARD` + `FRAME_LATENCY_WAITABLE_OBJECT`
+  + `ALLOW_TEARING`), plus named refusal in `win_gdi` (`CTIL_WINDOW_GDI`) and when `GetFrameStatistics` fails.
 - tests/window/screens.py: the DS card tests/sys/nds/show9.s (a gradient on the top screen, magenta on the bottom)
   headless, then in windows on an Xvfb of its own. Each window's pixels (xwd) must equal the headless picture at the
   places the layout gives, and black elsewhere: mux on and mux off show the same pixels for each screen.
@@ -630,9 +708,10 @@ DWM-composited desktop (`0`, `DwmIsCompositionEnabled`) from exclusive fullscree
 `IDXGIOutput::GetFrameStatistics`) or independent-flip mode (`IDXGISwapChainMedia::GetFrameStatisticsMedia`, `1`);
 `frame_vblank` stamps each frame tagged via `frame_next` from `IDXGISwapChain::GetFrameStatistics` (`PresentCount`,
 `SyncQPCTime` in monotonic QPC nanoseconds, `SyncRefreshCount`) when a swapchain is attached (`win_dxgi_swapchain` /
-`win_dxgi_presented`), or `D3DKMTWaitForVerticalBlankEvent` on the `win_pic_show` FIFO path, refusing by name on
-stderr when neither is available (including `win_gdi`).
+`win_dxgi_create_swapchain` / `win_dxgi_presented`), or `D3DKMTWaitForVerticalBlankEvent` (`win_d3dkmt_wait_vblank`,
+paired with `D3DKMTGetScanLine` via `win_d3dkmt_scanline` and `frame_vblank_seed` in `win32/framewait.h`) on the
+`win_pic_show` FIFO path, refusing by name on stderr when neither is available (including `win_gdi`).
 
 [XPROTO] [XCB] [ICCCM] [EWMH] [MIT-SHM] [RENDER] [RANDR] [PRESENT] [DRI3PROTO] [XI2PROTO] [XFIXES] [BIGREQ]
 [XLIB-XCB] [VK-WSI] [VK-DMABUF] [SDL3] [XVFB] [VK-WIN32] [VBE3] [BOCHSVBE] [W32-MSG]
-[W32-SIZEMOVE] [W32-DIB] [W32-DWM] [W32-SPI] [W32-RAW]
+[W32-SIZEMOVE] [W32-DIB] [W32-DWM] [W32-SPI] [W32-RAW] [DXGI-FLIP] [W32-D3DKMT]

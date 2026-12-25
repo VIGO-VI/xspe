@@ -33,6 +33,7 @@
 #include <sys/file.h>
 #include <sys/ioctl.h>
 #include <sys/mman.h>
+#include <sys/resource.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/time.h>
@@ -75,6 +76,7 @@
 #include "blobcache.h" /* host_blobcache_* shared persistent blob cache */
 #include "chainrec.h"  /* the offsets of the record that recompiled blocks are given */
 #include "../dirent_cache.h"
+#include "../statedir.h"
 #if !defined(CTIL_AUDIO_HOST) && defined(CTIL_HAVE_SDL3)
 #define CTIL_AUDIO_SDL3 1   /* a build that names no audio host (a test's): SDL 3's, as before the option */
 #endif
@@ -2444,6 +2446,39 @@ static int64_t cbc_sys_mt_sock(uint32_t k, uint64_t a0, uint64_t a1, uint64_t a2
 	return cbc_err(ENOSYS);
 }
 
+/* rlimit (which, new, old): Linux's numbers; 0 to 4 are the same on the other unix hosts */
+static int64_t cbc_sys_rlimit(uint64_t which, uint64_t new_ea, uint64_t old_ea)
+{
+	struct rlimit l;
+	uint64_t w[2];
+
+#ifdef __linux__
+	if (which > 15)
+#else
+	if (which > 4)
+#endif
+		return cbc_err(EINVAL);
+	if (old_ea != 0) {
+		if (getrlimit((int)which, &l) != 0)
+			return cbc_err(errno);
+		w[0] = l.rlim_cur == RLIM_INFINITY ? UINT64_MAX : (uint64_t)l.rlim_cur;
+		w[1] = l.rlim_max == RLIM_INFINITY ? UINT64_MAX : (uint64_t)l.rlim_max;
+	}
+	if (new_ea != 0) {
+		uint64_t n[2];
+
+		if (!cbc_get(new_ea, n, sizeof n))
+			return cbc_err(EFAULT);
+		l.rlim_cur = n[0] == UINT64_MAX ? RLIM_INFINITY : (rlim_t)n[0];
+		l.rlim_max = n[1] == UINT64_MAX ? RLIM_INFINITY : (rlim_t)n[1];
+		if (setrlimit((int)which, &l) != 0)
+			return cbc_err(errno);
+	}
+	if (old_ea != 0 && !CTIL_N(cbc_put)(old_ea, w, sizeof w))
+		return cbc_err(EFAULT);
+	return 0;
+}
+
 int64_t CTIL_N(host_cbc_sys)(uint32_t k, uint64_t a0, uint64_t a1, uint64_t a2, uint64_t a3, uint64_t a4,
                              uint64_t a5)
 {
@@ -2563,7 +2598,9 @@ int64_t CTIL_N(host_cbc_sys)(uint32_t k, uint64_t a0, uint64_t a1, uint64_t a2, 
 		return cbc_sys_ext(k, a0, a1, a2, a3, a4, a5);
 	if (k >= 57 && k <= 83)
 		return cbc_sys_mt_sock(k, a0, a1, a2, a3, a4, a5);
-	fprintf(stderr, "cbc sys %" PRIu32 ": no such call (src/isa/cbc/sys.lisp: 1 to 83 reach the host, 0 ends "
+	if (k == 84)
+		return cbc_sys_rlimit(a0, a1, a2);
+	fprintf(stderr, "cbc sys %" PRIu32 ": no such call (src/isa/cbc/sys.lisp: 1 to 84 reach the host, 0 ends "
 	    "the program in the bitcode): -ENOSYS\n", k);
 	return -38;
 }
@@ -2779,15 +2816,14 @@ int32_t CTIL_N(host_npdrm_license)(uint32_t cid, uint32_t ea)
 
 /* where ScarletNX reads the Switch's keys files ([SCARLETNX] setup.c, snx_keys_found, and common.c,
  * snx_user_data_dir): its data folder ($XDG_DATA_HOME/scarletnx when that is absolute, else
- * ~/.local/share/scarletnx; ~/Library/Application Support/scarletnx on macOS), then ~/.switch. WHICH 0 is
+ * ~/.local/share/scarletnx; ~/Library/Application Support/scarletnx on macOS: ST_DATA's), then ~/.switch. WHICH 0 is
  * prod.keys, 1 title.keys -> the length of the first path that is a file, written at EA (at most MAX bytes), or
  * -1 (src/os/horizon/loader/keys.lisp) */
 int32_t CTIL_N(host_nx_keys_path)(uint32_t which, uint32_t ea, uint32_t max)
 {
 	const char *name = which == 0 ? "prod.keys" : "title.keys";
-	const char *home = getenv("HOME"), *xdg = getenv("XDG_DATA_HOME");
-	char path[4096];
-	(void)xdg;
+	const char *home = getenv("HOME");
+	char path[4096], base[4096];
 	struct stat st;
 	int k;
 	for (k = 0; k < 2; k++) {
@@ -2795,16 +2831,9 @@ int32_t CTIL_N(host_nx_keys_path)(uint32_t which, uint32_t ea, uint32_t max)
 		if (k == 1) {
 			if (home && *home)
 				n = snprintf(path, sizeof path, "%s/.switch/%s", home, name);
+		} else if (state_base(ST_DATA, base, sizeof base) == 0) {
+			n = snprintf(path, sizeof path, "%s/scarletnx/%s", base, name);
 		}
-#if defined(__APPLE__)
-		else if (home && *home)
-			n = snprintf(path, sizeof path, "%s/Library/Application Support/scarletnx/%s", home, name);
-#else
-		else if (xdg && xdg[0] == '/')
-			n = snprintf(path, sizeof path, "%s/scarletnx/%s", xdg, name);
-		else if (home && *home)
-			n = snprintf(path, sizeof path, "%s/.local/share/scarletnx/%s", home, name);
-#endif
 		/* a path cut short would name another file */
 		if (n < 0 || (size_t)n >= sizeof path || (uint32_t)n > max || stat(path, &st) != 0 || !S_ISREG(st.st_mode))
 			continue;
@@ -2896,10 +2925,8 @@ static int asset_dir_from_self(char *out, size_t size)
  * macOS), then REL itself against the current folder. */
 int32_t CTIL_N(host_asset_path)(uint32_t rel, uint32_t rlen, uint32_t ea, uint32_t max)
 {
-	char name[4096], dir[4096], path[4096];
-	const char *home = getenv("HOME"), *xdg = getenv("XDG_DATA_HOME");
+	char name[4096], dir[4096], base[4096], path[4096];
 	struct stat st;
-	(void)xdg;
 	int has_dir, k;
 	if (rlen == 0 || !guest_string(rel, rlen, name, sizeof name))
 		return -1;
@@ -2911,16 +2938,8 @@ int32_t CTIL_N(host_asset_path)(uint32_t rel, uint32_t rlen, uint32_t ea, uint32
 				n = snprintf(path, sizeof path, "%s%s%s", dir,
 					     dir[0] == '/' && dir[1] == 0 ? "" : "/", name);
 		} else if (k == 1) {
-#if defined(__APPLE__)
-			if (home && *home)
-				n = snprintf(path, sizeof path, "%s/Library/Application Support/scarletnx/%s", home,
-					     name);
-#else
-			if (xdg && xdg[0] == '/')
-				n = snprintf(path, sizeof path, "%s/scarletnx/%s", xdg, name);
-			else if (home && *home)
-				n = snprintf(path, sizeof path, "%s/.local/share/scarletnx/%s", home, name);
-#endif
+			if (state_base(ST_DATA, base, sizeof base) == 0)
+				n = snprintf(path, sizeof path, "%s/scarletnx/%s", base, name);
 		} else {
 			n = snprintf(path, sizeof path, "%s", name);
 		}
@@ -2935,6 +2954,27 @@ int32_t CTIL_N(host_asset_path)(uint32_t rel, uint32_t rlen, uint32_t ea, uint32
 }
 
 /* the directory of the running binary at EA, at most MAX bytes -> its length, or -1 (src/lib/hosts.lisp) */
+/* the calling (main) thread's stack in bytes, raised towards WANT where the host lets a running process */
+uint64_t CTIL_N(host_stack_reserve)(uint64_t want)
+{
+#if defined(__APPLE__)
+	/* the main thread's is the link's (-stack_size) */
+	(void)want;
+	return pthread_get_stacksize_np(pthread_self());
+#else
+	struct rlimit l; /* FreeBSD's rlim_t is signed */
+	if (getrlimit(RLIMIT_STACK, &l) != 0)
+		return 0;
+	if (l.rlim_cur != RLIM_INFINITY && (uint64_t)l.rlim_cur < want) {
+		struct rlimit up = l;
+		up.rlim_cur = l.rlim_max != RLIM_INFINITY && (uint64_t)l.rlim_max < want ? l.rlim_max : (rlim_t)want;
+		if (setrlimit(RLIMIT_STACK, &up) == 0)
+			l = up;
+	}
+	return l.rlim_cur == RLIM_INFINITY || (uint64_t)l.rlim_cur > want ? want : (uint64_t)l.rlim_cur;
+#endif
+}
+
 int32_t CTIL_N(host_self_dir)(uint32_t ea, uint32_t max)
 {
 	char dir[4096];
@@ -4029,6 +4069,11 @@ int64_t CTIL_N(host_file_dirent_size)(uint32_t path, uint32_t len, uint32_t inde
 	if (!guest_string(path, len, p, sizeof p))
 		return FS_EINVAL;
 	return dir_entry_size(p, index);
+}
+
+uint32_t CTIL_N(host_file_drives)(void)
+{
+	return 0u;
 }
 
 int64_t CTIL_N(host_fs_mtime)(uint32_t path, uint32_t len)
@@ -5894,10 +5939,11 @@ uint32_t CTIL_N(host_code_run_spu)(uint32_t entry, void *cpu)
 static uint8_t *code_wide_base(const char *who)
 {
 #if CTIL_SOFT_ALIAS
-	/* a block reads the base, not the table. A late stop for a wrong configuration: XSPE_SHM_ALIAS=OFF makes
-	 * no alias, and a thread already in a chain sees this only at its next entry */
+	/* a block reads the base, not the table. A late stop for a wrong configuration: XSPE_SHM_ALIAS=OFF and
+	 * XSPE_CODEMEM_ALIAS=OFF make no alias, and a thread already in a chain sees this only at its next entry */
 	if (__atomic_load_n(&CTIL_N(wmem_soft), __ATOMIC_ACQUIRE) != NULL)
-		CTIL_TRAP_HOST("recompiled code cannot read an aliased page of the wide space: build with -DXSPE_SHM_ALIAS=OFF", who);
+		CTIL_TRAP_HOST("recompiled code cannot read an aliased page of the wide space: build with -DXSPE_SHM_ALIAS=OFF "
+			       "-DXSPE_CODEMEM_ALIAS=OFF", who);
 #endif
 	if (!CTIL_N(wmem))
 		CTIL_TRAP_HOST("a block of the wide space run before host_wmem_reserve", who);
@@ -7682,6 +7728,12 @@ int32_t CTIL_N(host_wmem_guard)(uint64_t ea, uint64_t size, uint8_t on)
 	return mprotect(CTIL_N(wmem) + ea, (size_t)size, on ? PROT_NONE : PROT_READ | PROT_WRITE) == 0 ? 0 : -1;
 }
 
+uint64_t CTIL_N(host_page_size)(void)
+{
+	long ps = sysconf(_SC_PAGESIZE);
+	return (ps >= 4096 && (ps & (ps - 1)) == 0) ? (uint64_t)ps : 4096u;
+}
+
 /* guest memory is mapped again (a state load): no range is shared, and no alias is left */
 static void fmem_forget(void)
 {
@@ -8046,11 +8098,33 @@ void CTIL_N(host_sched_unlock)(void)
 uint8_t CTIL_N(host_sched_held)(void) { return sched_held; }
 #endif
 
+/* CTIL_MAIN_PUMP: the main thread takes the window's events, because macOS gives them to no other thread. Another host
+ * has it only in tests/lower/mainpump.c, on Linux */
+#if defined(__APPLE__)
+#define CTIL_MAIN_PUMP 1
+#define sched_on_main() pthread_main_np()
+#elif defined(CTIL_MAIN_PUMP)
+#define sched_on_main() (getpid() == (pid_t)syscall(SYS_gettid))
+#endif
+
+#ifdef CTIL_MAIN_PUMP
+/* for a build with no SDL window; winsdl.c's definition replaces this one */
+__attribute__((weak)) void CTIL_N(host_main_pump)(void)
+{
+}
+#endif
+
 void CTIL_N(host_sched_wait)(uint32_t who, uint64_t usec)
 {
 	struct timespec ts;
 	if (who >= SCHED_WHO)
 		return;
+#ifdef CTIL_MAIN_PUMP
+	/* the main thread pumps the window's events after its wait, so that wait stays short */
+	const int pump = sched_on_main();
+	if (pump && (!usec || usec > 16000u))
+		usec = 16000u;
+#endif
 	if (!usec) {
 		pthread_cond_wait(&sched_cond[who], &sched_lock);
 		return;
@@ -8068,6 +8142,15 @@ void CTIL_N(host_sched_wait)(uint32_t who, uint64_t usec)
 		ts.tv_nsec -= 1000000000L;
 	}
 	pthread_cond_timedwait(&sched_cond[who], &sched_lock, &ts);
+#endif
+#ifdef CTIL_MAIN_PUMP
+	/* with the machine lock let go: the pump lasts as long as a window is dragged or a menu is open. A signal that
+	 * comes meanwhile finds nobody asleep; the caller looks again at what it waits for before it sleeps again */
+	if (pump) {
+		CTIL_N(host_sched_unlock)();
+		CTIL_N(host_main_pump)();
+		CTIL_N(host_sched_lock)();
+	}
 #endif
 }
 

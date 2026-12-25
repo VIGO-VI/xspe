@@ -49,6 +49,10 @@
 #ifdef CTIL_AUDIO_ASIO
 #include "asio.h"
 #endif
+#ifdef CTIL_AUDIO_WASAPI
+#include "wasapi.h"
+#endif
+#include "winaud.h"
 
 uint8_t *CTIL_N(mem);
 uint8_t *CTIL_N(wmem);
@@ -658,6 +662,7 @@ static FILE *setting_file(const char *setting, const char *path, const char *mod
 	return f;
 }
 
+#if !defined(CTIL_AUDIO_WASAPI) && !defined(CTIL_AUDIO_WINAUD)
 /* V, the value of the setting NAME, when it is the one word WORD it takes: 1. Another word is said once, with what
  * the run does WITH it as it is */
 static int setting_word(const char *name, const char *v, const char *word, int *said, const char *with)
@@ -673,6 +678,7 @@ static int setting_word(const char *name, const char *v, const char *word, int *
 	}
 	return 0;
 }
+#endif
 
 /* ---- clocks & sleep ---- */
 
@@ -1062,7 +1068,19 @@ static int mem_veh_try(EXCEPTION_POINTERS *ep, uintptr_t addr, uint8_t *base, ui
 			guard_declined = 0;
 			*out = EXCEPTION_CONTINUE_SEARCH;
 		} else if (guard_on) {
-			*out = guard_fault(ep);
+			LONG gres = guard_fault(ep);
+			if (gres == EXCEPTION_CONTINUE_EXECUTION) {
+				*out = EXCEPTION_CONTINUE_EXECUTION;
+			} else if (guard_declined) {
+				guard_declined = 0;
+				*out = EXCEPTION_CONTINUE_SEARCH;
+			} else if ((base == CTIL_N(mem) && (addr - (uintptr_t)base) <= (uintptr_t)CTIL_MEM_TOP) ||
+				   (base == CTIL_N(wmem) && (uint64_t)(addr - (uintptr_t)base) < wmem_size)) {
+				/* guard_fault saw the page already opened by another thread; retry the access. */
+				*out = EXCEPTION_CONTINUE_EXECUTION;
+			} else {
+				*out = EXCEPTION_CONTINUE_SEARCH;
+			}
 		} else {
 			*out = EXCEPTION_CONTINUE_SEARCH;
 		}
@@ -3216,6 +3234,11 @@ int64_t CTIL_N(host_file_dirent_size)(uint32_t path, uint32_t len, uint32_t inde
 	return dir_entry_size(p, index);
 }
 
+uint32_t CTIL_N(host_file_drives)(void)
+{
+	return (uint32_t)(GetLogicalDrives() & 0x3ffffffu);
+}
+
 int64_t CTIL_N(host_fs_mtime)(uint32_t path, uint32_t len)
 {
 	char p[4096];
@@ -3655,12 +3678,151 @@ uint64_t CTIL_N(host_control_arg)(void)
 static float audio_mix[256][2];
 static FILE *audio_out;
 static int audio_sdl;
+static int audio_wasapi;
+static int audio_winaud;
 static int audio_opened;
+#ifdef CTIL_AUDIO_WINAUD
+struct winaud_ring CTIL_N(winaud_ring);
+static winaud_out aout_winaud;
+static uint64_t aout_winaud_shift;
+static int16_t aout_winaud_filebuf[8192 * 2];
+
+static uint32_t aout_winaud_num_opt(const char *name, uint32_t lo, uint32_t hi)
+{
+	const char *v = CTIL_N(setting)(name);
+	char *end;
+	unsigned long n;
+	if (!v || !*v)
+		return 0;
+	n = strtoul(v, &end, 10);
+	if (*end || n < lo || n > hi) {
+		fprintf(stderr, CTIL_NAME ": %s %s: a number of %u to %u is wanted: the device's own is taken\n",
+			CTIL_N(setting_said)(name), v, (unsigned)lo, (unsigned)hi);
+		return 0;
+	}
+	return (uint32_t)n;
+}
+
+static void aout_winaud_close(void)
+{
+	if (audio_winaud) {
+		if (aout_winaud.stalled)
+			fprintf(stderr, CTIL_NAME ": audio: " WINAUD_HOST " stopped: %s\n", aout_winaud.why);
+		WINAUD(close)(&aout_winaud);
+		audio_winaud = 0;
+	}
+}
+#endif
+#ifdef CTIL_AUDIO_WASAPI
+static struct wasapi_out aout_wasapi;
+static uint64_t aout_wasapi_shift;
+
+static uint32_t aout_wasapi_period_opt(void)
+{
+	const char *v = CTIL_N(setting)("AUDIO_PERIOD");
+	char *end;
+	unsigned long n;
+	if (!v || !*v)
+		return 0;
+	n = strtoul(v, &end, 10);
+	if (*end || n < 16 || n > 8192) {
+		fprintf(stderr, CTIL_NAME ": %s %s: a number of 16 to 8192 is wanted: the device's own is taken\n",
+			CTIL_N(setting_said)("AUDIO_PERIOD"), v);
+		return 0;
+	}
+	return (uint32_t)n;
+}
+
+static void aout_wasapi_close(void)
+{
+	if (audio_wasapi) {
+		if (aout_wasapi.stalled)
+			fprintf(stderr, CTIL_NAME ": audio: WASAPI stopped: %s\n", aout_wasapi.why);
+		wasapi_close(&aout_wasapi);
+		audio_wasapi = 0;
+	}
+}
+#endif
 
 static void audio_open(void)
 {
 	static int said;
 	const char *path = CTIL_N(setting)("AUDIO_OUT");
+#ifdef CTIL_AUDIO_WINAUD
+	const char *host = CTIL_N(setting)("AUDIO");
+	int want_dev;
+	audio_opened = 1;
+	if (path && *path)
+		audio_out = setting_file("AUDIO_OUT", path, "wb", "the audio is neither written nor played");
+	if (host && !strcmp(host, "none")) {
+		want_dev = 0;
+	} else if (host && !strcmp(host, WINAUD_HOST)) {
+		want_dev = 1;
+	} else {
+		if (host && *host && !said) {
+			said = 1;
+			fprintf(stderr, CTIL_NAME ": %s %s: this build's audio host is " WINAUD_HOST
+				" (XSPE_AUDIO_HOST): none or " WINAUD_HOST " is wanted: the default is taken\n",
+				CTIL_N(setting_said)("AUDIO"), host);
+		}
+#ifdef CTIL_AUDIO_PACE_FREE
+		want_dev = 0;
+#else
+		want_dev = !(path && *path);
+#endif
+	}
+	if (want_dev) {
+		char line[256];
+		uint32_t rate = aout_winaud_num_opt("AUDIO_RATE", 8000u, 192000u);
+		uint32_t period = aout_winaud_num_opt("AUDIO_PERIOD", 16u, 8192u);
+		uint32_t periods = aout_winaud_num_opt("AUDIO_PERIODS", 2u, 16u);
+		const char *dev = CTIL_N(setting)("AUDIO_DEV");
+		if (WINAUD(open)(&aout_winaud, dev, rate, period, periods) != 0) {
+			fprintf(stderr, CTIL_NAME ": audio: " WINAUD_HOST ": %s: no audio\n", aout_winaud.why);
+		} else {
+			WINAUD(describe)(&aout_winaud, line, sizeof line);
+			fprintf(stderr, CTIL_NAME ": audio: " WINAUD_HOST " granted %s\n", line);
+			CTIL_N(winaud_ring).fmt = aout_winaud.fmt;
+			CTIL_N(winaud_ring).chans = aout_winaud.channels;
+			audio_winaud = 1;
+			atexit(aout_winaud_close);
+		}
+	}
+#elif defined(CTIL_AUDIO_WASAPI)
+	const char *host = CTIL_N(setting)("AUDIO");
+	int want_dev;
+	audio_opened = 1;
+	if (path && *path)
+		audio_out = setting_file("AUDIO_OUT", path, "wb", "the audio is neither written nor played");
+	if (host && !strcmp(host, "none")) {
+		want_dev = 0;
+	} else if (host && !strcmp(host, "wasapi")) {
+		want_dev = 1;
+	} else {
+		if (host && *host && !said) {
+			said = 1;
+			fprintf(stderr, CTIL_NAME ": %s %s: this build's audio host is wasapi "
+				"(XSPE_AUDIO_HOST): none or wasapi is wanted: the default is taken\n",
+				CTIL_N(setting_said)("AUDIO"), host);
+		}
+#ifdef CTIL_AUDIO_PACE_FREE
+		want_dev = 0;
+#else
+		want_dev = !(path && *path);
+#endif
+	}
+	if (want_dev) {
+		char line[256];
+		if (wasapi_open(&aout_wasapi, aout_wasapi_period_opt()) != 0) {
+			fprintf(stderr, CTIL_NAME ": audio: WASAPI: %s: no audio\n", aout_wasapi.why);
+		} else {
+			wasapi_describe(&aout_wasapi, line, sizeof line);
+			fprintf(stderr, CTIL_NAME ": audio: WASAPI granted %s\n", line);
+			audio_wasapi = 1;
+			atexit(aout_wasapi_close);
+		}
+	}
+#else
 	int none = setting_word("AUDIO", CTIL_N(setting)("AUDIO"), "none", &said, "the audio plays");
 	audio_opened = 1;
 	if (path && *path) {
@@ -3683,6 +3845,7 @@ static void audio_open(void)
 #else
 	(void)none;
 #endif
+#endif /* CTIL_AUDIO_WASAPI */
 }
 
 static float audio_sample(uint32_t ea)
@@ -3700,7 +3863,7 @@ void CTIL_N(host_audio_block)(uint32_t port, uint32_t ea, uint32_t channels, uin
 	(void)port;
 	if (!audio_opened)
 		audio_open();
-	if (!audio_out && !audio_sdl)
+	if (!audio_out && !audio_sdl && !audio_wasapi && !audio_winaud)
 		return;
 	memcpy(&lv, &level, sizeof lv);
 	for (i = 0; i < 256; i++) {
@@ -3722,35 +3885,62 @@ void CTIL_N(host_audio_block)(uint32_t port, uint32_t ea, uint32_t channels, uin
 
 void CTIL_N(host_audio_period)(uint64_t counter)
 {
-	unsigned char out[256 * 4];
+	int16_t out[256 * 2];
+	unsigned char *outb = (unsigned char *)out;
 	int i, c;
 	(void)counter;
-	if (!audio_out && !audio_sdl)
+	if (!audio_out && !audio_sdl && !audio_wasapi && !audio_winaud)
 		return;
 	for (i = 0; i < 256; i++)
 		for (c = 0; c < 2; c++) {
 			float x = audio_mix[i][c] * 32767.0f;
 			long v = x > 32767.0f ? 32767 : x < -32768.0f ? -32768 : (long)x;
-			out[4 * i + 2 * c] = (unsigned char)(v & 0xFF);
-			out[4 * i + 2 * c + 1] = (unsigned char)((v >> 8) & 0xFF);
+			outb[4 * i + 2 * c] = (unsigned char)(v & 0xFF);
+			outb[4 * i + 2 * c + 1] = (unsigned char)((v >> 8) & 0xFF);
 			audio_mix[i][c] = 0;
 		}
 	if (audio_out) {
-		fwrite(out, 1, sizeof out, audio_out);
+		fwrite(outb, 1, sizeof out, audio_out);
 		fflush(audio_out);
 	}
 #ifdef CTIL_AUDIO_SDL3
 	if (audio_sdl)
-		CTIL_N(sdl3_audio_push)(out, sizeof out, AUDIO_MAX_QUEUED_MS);
+		CTIL_N(sdl3_audio_push)(outb, sizeof out, AUDIO_MAX_QUEUED_MS);
+#endif
+#ifdef CTIL_AUDIO_WASAPI
+	if (audio_wasapi)
+		wasapi_write_48k_s16(&aout_wasapi, out, 256u, AUDIO_MAX_QUEUED_MS);
+#endif
+#ifdef CTIL_AUDIO_WINAUD
+	if (audio_winaud)
+		WINAUD(write_48k_s16)(&aout_winaud, out, 256u, AUDIO_MAX_QUEUED_MS);
 #endif
 }
 
-#ifndef CTIL_AUDIO_ASIO
-/* the audio state's output (src/lib/audout.lisp): a ring at 48 kHz written to --audio-out's file a period at a time (a
- * copy through host_mem_read8: the resolute has no pointer into guest memory); no device */
+#if !defined(CTIL_AUDIO_ASIO) && !defined(CTIL_AUDIO_WINAUD)
+/* the audio state's output (src/lib/audout.lisp): a ring written to --audio-out's file, SDL 3, or
+ * Windows WASAPI a period at a time (a copy through host_mem_read8: the resolute has no pointer into guest memory) */
 uint32_t CTIL_N(host_audio_info)(uint32_t what)
 {
+#ifdef CTIL_AUDIO_WASAPI
+	if (!audio_opened)
+		audio_open();
+	switch (what) {
+	case 0: return audio_wasapi ? aout_wasapi.rate : 48000;
+	case 1: return audio_wasapi ? aout_wasapi.ring_frames : 2048;
+	case 2: return audio_wasapi ? aout_wasapi.period : 256;
+	case 3: return 2;
+	case 4: return 255;
+#ifdef CTIL_AUDIO_PACE_FREE
+	case 6: return 0;
+#else
+	case 6: return audio_wasapi ? 1 : 0;
+#endif
+	default: return 0;
+	}
+#else
 	return what == 0 ? 48000 : what == 1 ? 2048 : what == 2 ? 256 : what == 3 ? 2 : what == 4 ? 255 : 0;
+#endif
 }
 
 uint32_t CTIL_N(host_audio_open)(uint32_t ea, uint32_t rate)
@@ -3758,18 +3948,18 @@ uint32_t CTIL_N(host_audio_open)(uint32_t ea, uint32_t rate)
 	(void)rate;
 	if (!audio_opened)
 		audio_open();
-	return (audio_out || audio_sdl) ? ea : 0;
+	return (audio_out || audio_sdl || audio_wasapi) ? ea : 0;
 }
 
 static uint64_t audio_played;
 
 uint64_t CTIL_N(host_audio_commit)(uint32_t ea, uint32_t frames, uint64_t end)
 {
-	(void)end;
-	unsigned char b[1024];
+	int16_t s[256 * 2];
+	unsigned char *b = (unsigned char *)s;
 	uint32_t i, n = frames * 4;
-	while ((audio_out || audio_sdl) && n) {
-		uint32_t k = n < sizeof b ? n : (uint32_t)sizeof b;
+	while ((audio_out || audio_sdl || audio_wasapi) && n) {
+		uint32_t k = n < sizeof s ? n : (uint32_t)sizeof s;
 		for (i = 0; i < k; i++)
 			b[i] = CTIL_N(host_mem_read8)(ea + i);
 		if (audio_out)
@@ -3778,16 +3968,144 @@ uint64_t CTIL_N(host_audio_commit)(uint32_t ea, uint32_t frames, uint64_t end)
 		if (audio_sdl)
 			CTIL_N(sdl3_audio_push)(b, k, AUDIO_MAX_QUEUED_MS);
 #endif
+#ifdef CTIL_AUDIO_WASAPI
+		if (audio_wasapi)
+			wasapi_write_s16(&aout_wasapi, s, k / 4u, 0);
+#endif
 		ea += k;
 		n -= k;
 	}
+#ifdef CTIL_AUDIO_WASAPI
+	if (audio_wasapi) {
+		aout_wasapi_shift = end - (aout_wasapi.written + aout_wasapi.dropped);
+		return wasapi_played(&aout_wasapi) + aout_wasapi_shift;
+	}
+#else
+	(void)end;
+#endif
 	audio_played += frames;
 	return audio_played;
 }
 
-uint64_t CTIL_N(host_audio_played)(void) { return audio_played; }
-/* no pacing (HOST-AUDIO-INFO 6 is 0): the mixer never asks */
-uint64_t CTIL_N(host_audio_wait)(uint64_t frames) { (void)frames; return audio_played; }
+uint64_t CTIL_N(host_audio_played)(void)
+{
+#ifdef CTIL_AUDIO_WASAPI
+	if (audio_wasapi)
+		return wasapi_played(&aout_wasapi) + aout_wasapi_shift;
+#endif
+	return audio_played;
+}
+
+uint64_t CTIL_N(host_audio_wait)(uint64_t frames)
+{
+#if defined(CTIL_AUDIO_WASAPI) && !defined(CTIL_AUDIO_PACE_FREE)
+	if (audio_wasapi) {
+		uint64_t want = frames > aout_wasapi_shift ? frames - aout_wasapi_shift : 0;
+		uint32_t ms = (uint32_t)(4000.0 * aout_wasapi.period / (aout_wasapi.rate ? aout_wasapi.rate : 48000u));
+		if (ms < 1000u)
+			ms = 1000u;
+		return wasapi_wait(&aout_wasapi, want, ms) + aout_wasapi_shift;
+	}
+#else
+	(void)frames;
+#endif
+#ifdef CTIL_AUDIO_WASAPI
+	if (audio_wasapi)
+		return wasapi_played(&aout_wasapi) + aout_wasapi_shift;
+#endif
+	return audio_played;
+}
+
+#elif defined(CTIL_AUDIO_WINAUD)
+
+static uint64_t aout_winaud_file_played;
+
+uint32_t CTIL_N(host_audio_info)(uint32_t what)
+{
+	if (!audio_opened)
+		audio_open();
+	switch (what) {
+	case 0: return audio_winaud ? aout_winaud.rate : 48000u;
+	case 1: return audio_winaud ? aout_winaud.ring_frames : 2048u;
+	case 2: return audio_winaud ? aout_winaud.period : 256u;
+	case 3: return 2u;
+	case 4: return 255u;
+#ifdef CTIL_AUDIO_PACE_FREE
+	case 6: return 0u;
+#else
+	case 6: return audio_winaud ? 1u : 0u;
+#endif
+	default: return 0u;
+	}
+}
+
+uint32_t CTIL_N(host_audio_open)(uint32_t ea, uint32_t rate)
+{
+	(void)rate;
+	if (!audio_opened)
+		audio_open();
+	return (audio_out || audio_winaud) ? ea : 0u;
+}
+
+void CTIL_N(host_audio_begin)(uint32_t at, uint32_t frames)
+{
+	(void)at;
+	if (audio_winaud) {
+		CTIL_N(winaud_ring).fmt = aout_winaud.fmt;
+		CTIL_N(winaud_ring).chans = aout_winaud.channels;
+		CTIL_N(winaud_ring).cur = WINAUD(begin)(&aout_winaud, frames);
+	} else if (audio_out && frames <= 8192u) {
+		CTIL_N(winaud_ring).fmt = WINAUD_FMT_S16;
+		CTIL_N(winaud_ring).chans = 2u;
+		CTIL_N(winaud_ring).cur = aout_winaud_filebuf;
+	} else {
+		CTIL_N(winaud_ring).cur = NULL;
+	}
+}
+
+uint64_t CTIL_N(host_audio_commit)(uint32_t ea, uint32_t frames, uint64_t end)
+{
+	(void)ea;
+	if (audio_winaud) {
+		if (CTIL_N(winaud_ring).cur)
+			WINAUD(commit)(&aout_winaud, frames);
+		else
+			aout_winaud.dropped += frames;
+		CTIL_N(winaud_ring).cur = NULL;
+		aout_winaud_shift = end - (aout_winaud.written + aout_winaud.dropped);
+		return WINAUD(played)(&aout_winaud) + aout_winaud_shift;
+	}
+	if (audio_out && CTIL_N(winaud_ring).cur == aout_winaud_filebuf && frames <= 8192u)
+		fwrite(aout_winaud_filebuf, 4, frames, audio_out);
+	CTIL_N(winaud_ring).cur = NULL;
+	aout_winaud_file_played += frames;
+	return aout_winaud_file_played;
+}
+
+uint64_t CTIL_N(host_audio_played)(void)
+{
+	if (audio_winaud)
+		return WINAUD(played)(&aout_winaud) + aout_winaud_shift;
+	return aout_winaud_file_played;
+}
+
+uint64_t CTIL_N(host_audio_wait)(uint64_t frames)
+{
+#ifndef CTIL_AUDIO_PACE_FREE
+	if (audio_winaud) {
+		uint64_t want = frames > aout_winaud_shift ? frames - aout_winaud_shift : 0;
+		uint32_t ms = (uint32_t)(4000.0 * aout_winaud.period / (aout_winaud.rate ? aout_winaud.rate : 48000u));
+		if (ms < 1000u)
+			ms = 1000u;
+		return WINAUD(wait)(&aout_winaud, want, ms) + aout_winaud_shift;
+	}
+#else
+	(void)frames;
+#endif
+	if (audio_winaud)
+		return WINAUD(played)(&aout_winaud) + aout_winaud_shift;
+	return aout_winaud_file_played;
+}
 
 #else /* CTIL_AUDIO_ASIO */
 
@@ -4891,7 +5209,7 @@ static LONG CALLBACK guard_fault(EXCEPTION_POINTERS *ep)
 		is_flat = 1;
 		off = (uint64_t)(fault_addr - base);
 	} else if (CTIL_N(wmem) && fault_addr >= (uintptr_t)CTIL_N(wmem) &&
-		   (uint64_t)(fault_addr - (uintptr_t)CTIL_N(wmem)) < wmem_alloc_bytes) {
+		   (uint64_t)(fault_addr - (uintptr_t)CTIL_N(wmem)) < wmem_size) {
 		is_wide = 1;
 		off = (uint64_t)(fault_addr - (uintptr_t)CTIL_N(wmem));
 	} else {
@@ -4942,13 +5260,31 @@ static int guard_restore_rw(uintptr_t start, uintptr_t end, uint32_t page)
 	return 0;
 }
 
+static void guard_rollback_pages(uintptr_t start, uint64_t done_pages, uint32_t page, const uint64_t *changed)
+{
+	uint64_t i = 0;
+	while (i < done_pages) {
+		if (!(changed[i >> 6] & (UINT64_C(1) << (i & 63)))) {
+			i++;
+			continue;
+		}
+		{
+			uint64_t run = i;
+			while (i < done_pages && (changed[i >> 6] & (UINT64_C(1) << (i & 63))))
+				i++;
+			guard_restore_rw(start + (uintptr_t)(run * page), start + (uintptr_t)(i * page), page);
+		}
+	}
+}
+
 static int32_t guard_range(uint8_t *base, uint64_t alloc_bytes, int has_ph, uint64_t ea, uint64_t size, uint8_t on)
 {
 	SYSTEM_INFO si;
 	uint32_t page;
 	uintptr_t start, end, cur;
-	uint64_t changed[64];
-	uint32_t nchunks = 0;
+	uint64_t npages, words;
+	uint64_t stack_changed[64];
+	uint64_t *changed = stack_changed;
 	if (size == 0)
 		return 0;
 	GetSystemInfo(&si);
@@ -4970,33 +5306,59 @@ static int32_t guard_range(uint8_t *base, uint64_t alloc_bytes, int has_ph, uint
 		guard_on = 1;
 	}
 	ReleaseSRWLockExclusive(&mem_commit_lock);
-	memset(changed, 0, sizeof changed);
-	/* Windows commits guest memory in 64 KiB placeholder chunks; commit and protect per chunk. */
+	npages = size / page;
+	words = (npages + 63u) >> 6;
+	if (words <= 64u) {
+		memset(stack_changed, 0, (size_t)words * sizeof(uint64_t));
+	} else {
+		changed = (uint64_t *)calloc((size_t)words, sizeof(uint64_t));
+		if (!changed)
+			return -1;
+	}
+	/* Windows commits guest memory in 64 KiB placeholder chunks; commit per chunk and track
+	 * each sub-range's prior protection so rollback never reopens pages that were already guarded. */
 	cur = start;
 	while (cur < end) {
 		uintptr_t chunk_end = (cur & ~(uintptr_t)0xFFFFu) + 0x10000u;
 		uintptr_t next = chunk_end < end ? chunk_end : end;
-		DWORD old_prot = 0;
+		uintptr_t p = cur;
 		mem_ensure_committed_in(cur, next, base, alloc_bytes, has_ph);
-		if (!VirtualProtect((void *)cur, (SIZE_T)(next - cur), PAGE_NOACCESS, &old_prot)) {
-			/* Restore only chunks that were not already PAGE_NOACCESS before this call. */
-			uintptr_t rcur = start;
-			uint32_t k = 0;
-			while (rcur < cur) {
-				uintptr_t rce = (rcur & ~(uintptr_t)0xFFFFu) + 0x10000u;
-				uintptr_t rnext = rce < cur ? rce : cur;
-				if (k >= 4096 || (changed[k >> 6] & (UINT64_C(1) << (k & 63))))
-					guard_restore_rw(rcur, rnext, page);
-				rcur = rnext;
-				k++;
+		while (p < next) {
+			MEMORY_BASIC_INFORMATION mbi;
+			uintptr_t run_end;
+			DWORD old_prot = 0;
+			if (!VirtualQuery((void *)p, &mbi, sizeof mbi) || mbi.State != MEM_COMMIT) {
+				guard_rollback_pages(start, (uint64_t)(p - start) / page, page, changed);
+				if (changed != stack_changed)
+					free(changed);
+				return -1;
 			}
-			return -1;
+			run_end = (uintptr_t)mbi.BaseAddress + mbi.RegionSize;
+			if (run_end > next)
+				run_end = next;
+			if (run_end <= p)
+				run_end = p + page;
+			if ((mbi.Protect & 0xFFu) != PAGE_NOACCESS) {
+				uint64_t idx, idx_end;
+				if (!VirtualProtect((void *)p, (SIZE_T)(run_end - p), PAGE_NOACCESS, &old_prot)) {
+					guard_rollback_pages(start, (uint64_t)(p - start) / page, page, changed);
+					if (changed != stack_changed)
+						free(changed);
+					return -1;
+				}
+				idx = (uint64_t)(p - start) / page;
+				idx_end = (uint64_t)(run_end - start) / page;
+				while (idx < idx_end) {
+					changed[idx >> 6] |= UINT64_C(1) << (idx & 63);
+					idx++;
+				}
+			}
+			p = run_end;
 		}
-		if (nchunks < 4096 && (old_prot & 0xFFu) != PAGE_NOACCESS)
-			changed[nchunks >> 6] |= UINT64_C(1) << (nchunks & 63);
-		nchunks++;
 		cur = next;
 	}
+	if (changed != stack_changed)
+		free(changed);
 	return 0;
 }
 
@@ -5014,7 +5376,21 @@ int32_t CTIL_N(host_mem_guard)(uint32_t ea, uint32_t size, uint8_t on)
 #ifndef CTIL_HOST_BODY_HOST_WMEM_GUARD
 int32_t CTIL_N(host_wmem_guard)(uint64_t ea, uint64_t size, uint8_t on)
 {
+	if (size == 0)
+		return 0;
+	if (ea >= wmem_size || size > wmem_size - ea)
+		return -1;
 	return guard_range(CTIL_N(wmem), wmem_alloc_bytes, wmem_has_ph, ea, size, on);
+}
+#endif
+
+#ifndef CTIL_HOST_BODY_HOST_PAGE_SIZE
+uint64_t CTIL_N(host_page_size)(void)
+{
+	SYSTEM_INFO si;
+	GetSystemInfo(&si);
+	return (si.dwPageSize >= 4096u && (si.dwPageSize & (si.dwPageSize - 1u)) == 0u)
+		? (uint64_t)si.dwPageSize : 4096u;
 }
 #endif
 
@@ -5740,6 +6116,18 @@ int32_t CTIL_N(host_program)(uint32_t ea, uint32_t max)
 }
 
 /* the directory of the running binary at EA, at most MAX bytes -> its length, or -1 (src/lib/hosts.lisp) */
+/* the calling thread's stack in bytes: the link reserves it (--stack), a running program cannot */
+uint64_t CTIL_N(host_stack_reserve)(uint64_t want)
+{
+	MEMORY_BASIC_INFORMATION m;
+	char here = 0;
+	uint64_t n;
+	if (VirtualQuery(&here, &m, sizeof m) == 0)
+		return 0;
+	n = (uint64_t)((char *)m.BaseAddress + m.RegionSize - (char *)m.AllocationBase);
+	return n < want ? n : want;
+}
+
 int32_t CTIL_N(host_self_dir)(uint32_t ea, uint32_t max)
 {
 	char exe[4096];

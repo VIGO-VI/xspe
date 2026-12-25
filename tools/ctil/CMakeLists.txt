@@ -18,9 +18,11 @@ if(CMAKE_CROSSCOMPILING)
     return()
 endif()
 set(btil_src ${PROJECT_SOURCE_DIR}/tools/btil/src)
-if(CMAKE_C_COMPILER_ID STREQUAL "XCC")
-    # xcc links ctil with cbcaot's runtime at 0x70000000 (tools/cbcaot/CMakeLists.txt), which the default count of
-    # conses (tools/btil/src/config.h) reaches: half of it, as xcc_ctil_aot has (tests/xcc/tests.cmake)
+if(CMAKE_C_COMPILER_ID STREQUAL "XCC" AND NOT WIN32 AND NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    # On hosts without a sliding cbcaot runtime, xcc links ctil with cbcaot's runtime at fixed 0x70000000
+    # (tools/cbcaot/CMakeLists.txt), which the default count of conses (tools/btil/src/config.h) reaches: keep half
+    # of it there, as xcc_ctil_aot has (tests/xcc/tests.cmake). Linux cbcaot_exe is a static PIE and Windows PE32+
+    # cbcaot_exe slides above the image via its base relocation table.
     add_compile_definitions(CTIL_MAX_CONS=25165824)
 endif()
 # Every source but the one that says where the tree's Lisp files are (paths.c), compiled once: ctil is
@@ -85,6 +87,8 @@ function(ctil_program name dir engines)
             # span, and debug sections are mapped too: with them Windows refuses ctil3 as no valid program
             target_link_options(${name} PRIVATE -Wl,--stack,8388608 -Wl,--strip-debug)
         endif()
+    elseif(CMAKE_C_COMPILER_ID STREQUAL "XCC")
+        target_link_libraries(${name} PRIVATE m Threads::Threads)
     else()
         target_link_libraries(${name} PRIVATE m Threads::Threads ${CMAKE_DL_LIBS})
     endif()
@@ -154,7 +158,9 @@ set(ctil_engine_lisp_holecore
 set(ctil_engine_lisp_stokecore
     ${PROJECT_SOURCE_DIR}/src/core/package.lisp
     ${PROJECT_SOURCE_DIR}/src/core/types.lisp
+    ${PROJECT_SOURCE_DIR}/src/core/bits.lisp
     ${PROJECT_SOURCE_DIR}/src/core/host.lisp
+    ${PROJECT_SOURCE_DIR}/src/core/par.lisp
     ${PROJECT_SOURCE_DIR}/src/isel/package.lisp
     ${PROJECT_SOURCE_DIR}/src/isel/stokecore.lisp)
 set(ctil_engine_lisp_mcacore
@@ -256,7 +262,7 @@ endforeach()
 set(ctil_solver_c ${CMAKE_CURRENT_BINARY_DIR}/satcore-serial.c)
 set(ctil_solver_id ${CMAKE_CURRENT_BINARY_DIR}/solverid.h)
 add_custom_command(OUTPUT ${ctil_solver_id}
-    COMMAND ctil1 --emit ${ctil_solver_c} --engine satcore --prefix satc --recognise --independent serial ${ctil_engine_lisp_satcore}
+    COMMAND ctil1 --emit ${ctil_solver_c} ${xspe_ctil_cache_args} --engine satcore --prefix satc --recognise --independent serial ${ctil_engine_lisp_satcore}
     COMMAND ${CMAKE_COMMAND} -DENGINE=${ctil_solver_c} -DOUT=${ctil_solver_id} -P ${PROJECT_SOURCE_DIR}/cmake/ctilid.cmake
     DEPENDS ctil1 ${ctil_engine_lisp_satcore} ${CMAKE_CURRENT_SOURCE_DIR}/lisp/prelude.lisp
         ${CMAKE_CURRENT_SOURCE_DIR}/lisp/clsyms.lisp ${PROJECT_SOURCE_DIR}/cmake/ctilid.cmake
@@ -297,8 +303,9 @@ function(ctil_stage n lowerer table)
     foreach(engine ${ctil_engines})
         set(c ${CMAKE_CURRENT_BINARY_DIR}/engine-${engine}-${n}.c)
         add_custom_command(OUTPUT ${c}
-            COMMAND $<TARGET_FILE:${lowerer}> --emit ${c} --engine ${engine} --prefix ${ctil_engine_prefix_${engine}}
-                --recognise ${st_OPTS} ${ctil_engine_opts_${engine}} ${ctil_engine_lisp_${engine}}
+            COMMAND $<TARGET_FILE:${lowerer}> --emit ${c} ${xspe_ctil_cache_args} --engine ${engine}
+                --prefix ${ctil_engine_prefix_${engine}} --recognise ${st_OPTS} ${ctil_engine_opts_${engine}}
+                ${ctil_engine_lisp_${engine}}
             DEPENDS ${lowerer} ${ctil_engine_lisp_${engine}} ${CMAKE_CURRENT_SOURCE_DIR}/lisp/prelude.lisp
                 ${CMAKE_CURRENT_SOURCE_DIR}/lisp/clsyms.lisp ${st_DEPS}
             COMMENT "ctil: engine ${engine} lowered by ${lowerer}, for stage ${n}"
@@ -331,6 +338,7 @@ set(kernplan_lisp_base
     ${PROJECT_SOURCE_DIR}/src/core/vec.lisp
     ${PROJECT_SOURCE_DIR}/src/core/dag.lisp
     ${PROJECT_SOURCE_DIR}/src/core/flagbits.lisp
+    ${PROJECT_SOURCE_DIR}/src/core/flagform.lisp
     ${PROJECT_SOURCE_DIR}/src/core/lanebits.lisp
     ${PROJECT_SOURCE_DIR}/src/core/crypto/aes.lisp
     ${PROJECT_SOURCE_DIR}/src/core/crypto/crc.lisp
@@ -359,9 +367,7 @@ set(kernplan_lisp_base
     ${PROJECT_SOURCE_DIR}/src/core/callplan.lisp
     ${PROJECT_SOURCE_DIR}/src/core/audio/audio.lisp
     ${PROJECT_SOURCE_DIR}/src/core/audio/adpcm.lisp
-    ${PROJECT_SOURCE_DIR}/src/core/audio/audfm.lisp
     ${PROJECT_SOURCE_DIR}/src/core/audio/audmix.lisp
-    ${PROJECT_SOURCE_DIR}/src/core/audio/audwt.lisp
     ${PROJECT_SOURCE_DIR}/src/core/texfmt.lisp
     ${PROJECT_SOURCE_DIR}/src/core/shade.lisp
     ${PROJECT_SOURCE_DIR}/src/core/cost.lisp
@@ -418,6 +424,7 @@ set(kernplan_lisp_base
     ${PROJECT_SOURCE_DIR}/src/isel/placesat.lisp
     ${PROJECT_SOURCE_DIR}/src/core/laneplan.lisp
     ${PROJECT_SOURCE_DIR}/src/isel/tile.lisp
+    ${PROJECT_SOURCE_DIR}/src/isel/ranged.lisp
     ${PROJECT_SOURCE_DIR}/src/isel/subadd.lisp
     ${PROJECT_SOURCE_DIR}/src/isel/flagarith.lisp
     ${PROJECT_SOURCE_DIR}/src/isel/fclass.lisp
@@ -466,7 +473,8 @@ set(kernplan_lisp_base
     ${PROJECT_SOURCE_DIR}/src/isel/spv.lisp
     ${PROJECT_SOURCE_DIR}/src/core/grv.lisp
     ${PROJECT_SOURCE_DIR}/src/core/grvexp.lisp
-    ${PROJECT_SOURCE_DIR}/src/core/grvpass.lisp)
+    ${PROJECT_SOURCE_DIR}/src/core/grvpass.lisp
+    ${PROJECT_SOURCE_DIR}/src/core/grvalloc.lisp)
 set(kernplan_spv_plans ${CMAKE_CURRENT_BINARY_DIR}/grvspvpl.lisp)
 set(kernplan_isplans_args)
 if(DEFINED xspe_isplans_cache)
@@ -617,7 +625,6 @@ set(ctil_engine_lisp_kernplan
     ${PROJECT_SOURCE_DIR}/src/isel/grvrdna.lisp
     ${kernplan_rdna_plans}
     ${kernplan_sm89_rt}
-    ${PROJECT_SOURCE_DIR}/src/core/grvalloc.lisp
     ${PROJECT_SOURCE_DIR}/src/isel/grvnv.lisp
     ${kernplan_nv_plans}
     ${kernplan_adreno_rt}
@@ -634,7 +641,7 @@ set(kernplan_rsp ${CMAKE_CURRENT_BINARY_DIR}/kernplan.rsp)
 xspe_write_rsp(${kernplan_rsp} ${ctil_engine_lisp_kernplan})
 set(kernplan_c ${CMAKE_CURRENT_BINARY_DIR}/engine-kernplan-3.c)
 add_custom_command(OUTPUT ${kernplan_c}
-    COMMAND $<TARGET_FILE:ctil2> --emit ${kernplan_c} --engine kernplan --prefix krnp @${kernplan_rsp}
+    COMMAND $<TARGET_FILE:ctil2> --emit ${kernplan_c} ${xspe_ctil_cache_args} --engine kernplan --prefix krnp @${kernplan_rsp}
     DEPENDS ctil2 ${kernplan_rsp} ${ctil_engine_lisp_kernplan}
         ${CMAKE_CURRENT_SOURCE_DIR}/lisp/prelude.lisp ${CMAKE_CURRENT_SOURCE_DIR}/lisp/clsyms.lisp
     COMMENT "ctil: engine kernplan lowered by ctil2, for stage 3"
@@ -666,7 +673,7 @@ set(kerngfx9_rsp ${CMAKE_CURRENT_BINARY_DIR}/kerngfx9.rsp)
 xspe_write_rsp(${kerngfx9_rsp} ${ctil_engine_lisp_kerngfx9})
 set(kerngfx9_c ${CMAKE_CURRENT_BINARY_DIR}/engine-kerngfx9-3.c)
 add_custom_command(OUTPUT ${kerngfx9_c}
-    COMMAND $<TARGET_FILE:ctil2> --emit ${kerngfx9_c} --engine kerngfx9 --prefix krng9 @${kerngfx9_rsp}
+    COMMAND $<TARGET_FILE:ctil2> --emit ${kerngfx9_c} ${xspe_ctil_cache_args} --engine kerngfx9 --prefix krng9 @${kerngfx9_rsp}
     DEPENDS ctil2 ${kerngfx9_rsp} ${ctil_engine_lisp_kerngfx9}
         ${CMAKE_CURRENT_SOURCE_DIR}/lisp/prelude.lisp ${CMAKE_CURRENT_SOURCE_DIR}/lisp/clsyms.lisp
     COMMENT "ctil: engine kerngfx9 lowered by ctil2, for stage 3"
@@ -768,7 +775,7 @@ if(XSPE_ENABLE_TESTING)
 
     # the back ends that may open a GPU (ctil --gpu-backends): gpudisp.c against a machine of the test's own (open, ioctl
     # and dlopen are the test's), so it needs no GPU and touches none; and an unknown name is refused, named
-    if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT XSPE_TOOLS_CC STREQUAL "xcc")
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT XSPE_TOOLS_CC STREQUAL "xcc" AND NOT CMAKE_C_COMPILER_ID STREQUAL "XCC")
         add_executable(ctil_gpubackends_test tests/gpubackends_test.c)
         target_include_directories(ctil_gpubackends_test PRIVATE ${btil_src} $<TARGET_PROPERTY:ctil_objs,INCLUDE_DIRECTORIES>)
         target_compile_definitions(ctil_gpubackends_test PRIVATE $<TARGET_PROPERTY:ctil_objs,COMPILE_DEFINITIONS>)

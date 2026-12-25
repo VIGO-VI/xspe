@@ -578,5 +578,407 @@
         "package": "mamev810",
         "url": "https://raw.githubusercontent.com/mamedev/mame/mame0274/src/devices/cpu/v810/v810.cpp",
         "version": "mame0274"
+    },
+    "osgen-hurd:glibc/bits/utsname.h": {
+        "url": "https://sourceware.org/git/?p=glibc.git;a=blob_plain;f=bits/utsname.h;hb=d2097651cc57834dbfcaa102ddfacae0d86cfb66",
+        "hash": "1936d1e55437c6d9abb7bd8db7cf9afbc4a1137a6709fd2485f3d6b51858f865daaebdf3a113b0d6a434a42615b88597c2be4f25c5ef01dcae31241b0caef9f5"
+    },
+    "osgen-hurd:glibc/sysdeps/mach/hurd/bits/errno.h": {
+        "url": "https://sourceware.org/git/?p=glibc.git;a=blob_plain;f=sysdeps/mach/hurd/bits/errno.h;hb=d2097651cc57834dbfcaa102ddfacae0d86cfb66",
+        "hash": "19519b821abf76368b931ae176d618f8c707312478614c73b4dcf82a23a1fe4066540daf6320cbb1dcbb99dc393b07a10db9f86c70fe7c8ecf063a98867e9631"
+    },
+    "osgen-hurd:glibc/sysdeps/mach/hurd/bits/fcntl.h": {
+        "url": "https://sourceware.org/git/?p=glibc.git;a=blob_plain;f=sysdeps/mach/hurd/bits/fcntl.h;hb=d2097651cc57834dbfcaa102ddfacae0d86cfb66",
+        "hash": "be6d9cd23651b3608cc28e9b28f4f8c8e378abdf7c2a9b452fc1fd674e834ca85aca175b35e2d97cda52034778e5da3c64e759f92ff74ed61674448a90864968"
+    },
+    "osgen-hurd:gnumach/i386/include/mach/i386/machine_types.defs": {
+        "url": "https://cgit.git.savannah.gnu.org/cgit/hurd/gnumach.git/plain/i386/include/mach/i386/machine_types.defs?id=298e1a89055548b93a04bea70624e6a8329d76de",
+        "hash": "9770d9c414b00ca1e5d821a3c223a856c2379e0375fc8de1c6d0d1d15110d09681a1971527fdaaacde2c001780e89310182d7c3408b1b4ebfe02cc9e5823df08"
+    },
+    "osgen-hurd:gnumach/include/device/device_types.defs": {
+        "url": "https://cgit.git.savannah.gnu.org/cgit/hurd/gnumach.git/plain/include/device/device_types.defs?id=298e1a89055548b93a04bea70624e6a8329d76de",
+        "hash": "406c339628f8bc3d7be11850beb3de515c3add9c2feb521b37bcd759a008b9b1f9fc9a28f9b5dbcc238cfa799ce435f6d53653278f7a4cd948d1205bdd21636b"
+    },
+    "osgen-hurd:gnumach/include/mach/kern_return.h": {
+        "url": "https://cgit.git.savannah.gnu.org/cgit/hurd/gnumach.git/plain/include/mach/kern_return.h?id=298e1a89055548b93a04bea70624e6a8329d76de",
+        "hash": "9af8317487e9c31cd46549510b0310b0aa0603b1c60b030bcd500871374a673ac0f9bb6e334826b8d0c87d561f75f448d7bd103e75c9c8e8caf6d1900718eddb"
+    },
+    "osgen-hurd:gnumach/include/mach/mach.defs": {
+        "url": "https://cgit.git.savannah.gnu.org/cgit/hurd/gnumach.git/plain/include/mach/mach.defs?id=298e1a89055548b93a04bea70624e6a8329d76de",
+        "hash": "eadc997d59290206cb7b6d34907b81d1b06f170bdc34183918af3375a233f53b60adbb2cc620222bf6d7a5f5dd3453b7516be0c54ab014347d99e02202fdc1df"
+    },
+    "osgen-hurd:gnumach/include/mach/mach_host.defs": {
+        "url": "https://cgit.git.savannah.gnu.org/cgit/hurd/gnumach.git/plain/include/mach/mach_host.defs?id=298e1a89055548b93a04bea70624e6a8329d76de",
+        "hash": "e1ad3026c1ba07805d7808e4f22ebe31fbe2f99f8b77e3fd90d770210bc8613f410933d7bbdd75285d518e4f4331a56e707249ca79dbc2f3e488c52412ae1a35"
+    },
+    "osgen-hurd:gnumach/include/mach/mach_port.defs": {
+        "url": "https://cgit.git.savannah.gnu.org/cgit/hurd/gnumach.git/plain/include/mach/mach_port.defs?id=298e1a89055548b93a04bea70624e6a8329d76de",
+        "hash": "0a9ac3a18a6f5ad8d7db94fabb0cd3cb69ea1dbbd8c6c27a80c4197c2fbaeac94bf06c9c610a771578eb718d967ecc4095874662f0bbb1e6f753c6cb77590277"
+    },
+    "osgen-hurd:gnumach/include/mach/mach_types.defs": {
+        "url": "https://cgit.git.savannah.gnu.org/cgit/hurd/gnumach.git/plain/include/mach/mach_types.defs?id=298e1a89055548b93a04bea70624e6a8329d76de",
+        "hash": "14d9fd4ad56316438fc268dde98cdde09be9f72fdedd121c571a9f0113ed17d7caad87e1190aa54a83b5c4bdace5b30a7f067c014c3627a583b67467ff75b2ab"
+    },
+    "osgen-hurd:gnumach/include/mach/message.h": {
+        "url": "https://cgit.git.savannah.gnu.org/cgit/hurd/gnumach.git/plain/include/mach/message.h?id=298e1a89055548b93a04bea70624e6a8329d76de",
+        "hash": "5e92435718c3dcc96006d898f065e67ecceee78c3edbe731be17689799c762418938407c45d199ebad433bd9f77692e4d35ccffa8e4b29d5a04ae3f3d2cd9595"
+    },
+    "osgen-hurd:gnumach/include/mach/mig_errors.h": {
+        "url": "https://cgit.git.savannah.gnu.org/cgit/hurd/gnumach.git/plain/include/mach/mig_errors.h?id=298e1a89055548b93a04bea70624e6a8329d76de",
+        "hash": "bdb5ec836c1cb87b9acecffa3071ef064e025c90e68fd044da853e35738ebed607562303ba16e9933d3abceee8546aff372d8e144bba23876bcb87d93766aece"
+    },
+    "osgen-hurd:gnumach/include/mach/std_types.defs": {
+        "url": "https://cgit.git.savannah.gnu.org/cgit/hurd/gnumach.git/plain/include/mach/std_types.defs?id=298e1a89055548b93a04bea70624e6a8329d76de",
+        "hash": "50a6f3d592d284991fa60b9726654cabff251fe03fb50b8a31538401920da3179ec4c471582f87bb1d56f01061577d4f77fd943025b153a18d1067e0c6c0e10a"
+    },
+    "osgen-hurd:gnumach/include/mach/syscall_sw.h": {
+        "url": "https://cgit.git.savannah.gnu.org/cgit/hurd/gnumach.git/plain/include/mach/syscall_sw.h?id=298e1a89055548b93a04bea70624e6a8329d76de",
+        "hash": "049b9d84f8aba539eb7ce5a47bed597630bfcbeeb0a4bfd5513c1cda012279d999fb7eb1ffb967abc8885d0c07eb3341774586f09f0def5d9bd3c1e7a6a5ea6d"
+    },
+    "osgen-hurd:hurd/hurd/auth.defs": {
+        "url": "https://cgit.git.savannah.gnu.org/cgit/hurd/hurd.git/plain/hurd/auth.defs?id=92b00125d58570fed04829ea68275f126a845775",
+        "hash": "eae1f9927ab77a9c3d141f25e9448422226ffec8812a917e51ae601d103fc92275b26d489e7d5271e99144ee699ddc82e75042081cb96c58c72d7dfbbb57f6c8"
+    },
+    "osgen-hurd:hurd/hurd/fs.defs": {
+        "url": "https://cgit.git.savannah.gnu.org/cgit/hurd/hurd.git/plain/hurd/fs.defs?id=92b00125d58570fed04829ea68275f126a845775",
+        "hash": "408a10d1e83c566d925c328f0f6153893c704e71a61fda95c399db2ab4a25061d747de3b2bc0f324a1af13fabe94857a374bc355758ab713b1b9ff88101638ed"
+    },
+    "osgen-hurd:hurd/hurd/hurd_types.defs": {
+        "url": "https://cgit.git.savannah.gnu.org/cgit/hurd/hurd.git/plain/hurd/hurd_types.defs?id=92b00125d58570fed04829ea68275f126a845775",
+        "hash": "a06d87d411a720608c6176b1c971f39f5d48f7c39a4ccdb5bacdfd77df6f3c34d359815cd742a6ebe08a76b2613c69fcfefef29e11664e02b82c394d4d180272"
+    },
+    "osgen-hurd:hurd/hurd/io.defs": {
+        "url": "https://cgit.git.savannah.gnu.org/cgit/hurd/hurd.git/plain/hurd/io.defs?id=92b00125d58570fed04829ea68275f126a845775",
+        "hash": "958703c03813ae5f61f4a8046bfee7a40d2c5719fc1b1057165447a8d8ee68feb69eedc141f61af39b97f67656a9bd7a96cac8dee7301033850d6a04bf2cc2dd"
+    },
+    "osgen-hurd:hurd/hurd/msg.defs": {
+        "url": "https://cgit.git.savannah.gnu.org/cgit/hurd/hurd.git/plain/hurd/msg.defs?id=92b00125d58570fed04829ea68275f126a845775",
+        "hash": "a5d6beb0213bea6cef3597b7f5ed6fd4ae781a16ca1184f2567a2093d7d23e5819ce25665a5c4acf183e0e6d64a034eda811d4a68ad08c26d3cdc18ff90a0d12"
+    },
+    "osgen-hurd:hurd/hurd/process.defs": {
+        "url": "https://cgit.git.savannah.gnu.org/cgit/hurd/hurd.git/plain/hurd/process.defs?id=92b00125d58570fed04829ea68275f126a845775",
+        "hash": "247ad83a159fd8f33df28e488698dce51cb909db8f9955869ac5470a7aa84866a42e77a37d9e0ac9a4ed1fc329b4bdb9e33429bcc135ab3b7819234f8ef3ea0a"
+    },
+    "osgen-hurd:hurd/hurd/socket.defs": {
+        "url": "https://cgit.git.savannah.gnu.org/cgit/hurd/hurd.git/plain/hurd/socket.defs?id=92b00125d58570fed04829ea68275f126a845775",
+        "hash": "153048333402e21e7c994442d31d750670ecc8df21b88dbad52b42b8e22a952d9562bcdde9cc5fb16de8894c0802f8bdc09fb80b8679cb1f234b61283bf29510"
+    },
+    "osgen-linux:arch/arm/include/uapi/asm/fcntl.h": {
+        "hash": "45d562a3444f767a018185d40a1c1ef0486b1df6c37ce3f3c11be6d72490b43671683638c93f79f819094215034b011dbe44885c8ad2cdab5116a7df7bb09fa1",
+        "package": "Osgen-linux-arch-arm-include-uapi-asm-fcntl-h",
+        "url": "https://raw.githubusercontent.com/torvalds/linux/adc218676eef25575469234709c2d87185ca223a/arch/arm/include/uapi/asm/fcntl.h",
+        "version": "adc218676eef25575469234709c2d87185ca223a"
+    },
+    "osgen-linux:arch/arm/include/uapi/asm/signal.h": {
+        "hash": "937800bf37c581fdbce3ffa5023cf4dc22ed7f325c8de6271eb8b3af88a7eec2a19edfc09839b7273f65553a2d58ad5c88fbd6da3f2722daf10363edba86030b",
+        "package": "Osgen-linux-arch-arm-include-uapi-asm-signal-h",
+        "url": "https://raw.githubusercontent.com/torvalds/linux/adc218676eef25575469234709c2d87185ca223a/arch/arm/include/uapi/asm/signal.h",
+        "version": "adc218676eef25575469234709c2d87185ca223a"
+    },
+    "osgen-linux:arch/arm/tools/syscall.tbl": {
+        "hash": "1ea9937575cf11aca619b42bca92649fc6b16d908d0c724f98f3a0588b70f1bcb6368fa189c55bf43508e091a368a4e1dd8555f973089a03dcafd1786d8b0474",
+        "package": "Osgen-linux-arch-arm-tools-syscall-tbl",
+        "url": "https://raw.githubusercontent.com/torvalds/linux/adc218676eef25575469234709c2d87185ca223a/arch/arm/tools/syscall.tbl",
+        "version": "adc218676eef25575469234709c2d87185ca223a"
+    },
+    "osgen-linux:arch/arm64/include/uapi/asm/fcntl.h": {
+        "hash": "161dce3d0d62e26d1cc59b8d701e13a4e0d364113a7c71ff45cb21d180e17d08279a26d22cf68c0d150f363b8ab52a5bf863382d211df54bdbfb1b31de225cae",
+        "package": "Osgen-linux-arch-arm64-include-uapi-asm-fcntl-h",
+        "url": "https://raw.githubusercontent.com/torvalds/linux/adc218676eef25575469234709c2d87185ca223a/arch/arm64/include/uapi/asm/fcntl.h",
+        "version": "adc218676eef25575469234709c2d87185ca223a"
+    },
+    "osgen-linux:arch/arm64/kernel/Makefile.syscalls": {
+        "hash": "1ecbefcc203813ca2b952d6cd33542916335cbbbb34dcd45bd78a3e6de9be0109ea634c48d49edb2941be4a7ab38b25915c831f197a631d67447afba2f37766d",
+        "package": "Osgen-linux-arch-arm64-kernel-Makefile-syscalls",
+        "url": "https://raw.githubusercontent.com/torvalds/linux/adc218676eef25575469234709c2d87185ca223a/arch/arm64/kernel/Makefile.syscalls",
+        "version": "adc218676eef25575469234709c2d87185ca223a"
+    },
+    "osgen-linux:arch/mips/include/uapi/asm/errno.h": {
+        "hash": "9ed2e0fff1e7ceff66f6c84f1088cc18547d5228998112139a642ff40a97abcdafc40fa09a17f4c62c4591bb982e92c559b28bdcaed59bfd07b5aa475bcb6f14",
+        "package": "Osgen-linux-arch-mips-include-uapi-asm-errno-h",
+        "url": "https://raw.githubusercontent.com/torvalds/linux/adc218676eef25575469234709c2d87185ca223a/arch/mips/include/uapi/asm/errno.h",
+        "version": "adc218676eef25575469234709c2d87185ca223a"
+    },
+    "osgen-linux:arch/mips/include/uapi/asm/fcntl.h": {
+        "hash": "a381ac5666268b8b9d7be4ca294a796902a48d35ed2f42938ce899b885dd517fb0c611d1074e5266ad3885644c78420c6683eb5bf1ef8f89eedd052ba4f97183",
+        "package": "Osgen-linux-arch-mips-include-uapi-asm-fcntl-h",
+        "url": "https://raw.githubusercontent.com/torvalds/linux/adc218676eef25575469234709c2d87185ca223a/arch/mips/include/uapi/asm/fcntl.h",
+        "version": "adc218676eef25575469234709c2d87185ca223a"
+    },
+    "osgen-linux:arch/mips/include/uapi/asm/mman.h": {
+        "hash": "547741e73b95a262392b6b78bccbd5ecb5cb3dd77e4bc5b9991052ffafc176da9bb125b419782f8e1d611dd0e812e5ab6ef8abe1149dae997e31663cd734e1bb",
+        "package": "Osgen-linux-arch-mips-include-uapi-asm-mman-h",
+        "url": "https://raw.githubusercontent.com/torvalds/linux/adc218676eef25575469234709c2d87185ca223a/arch/mips/include/uapi/asm/mman.h",
+        "version": "adc218676eef25575469234709c2d87185ca223a"
+    },
+    "osgen-linux:arch/mips/include/uapi/asm/signal.h": {
+        "hash": "7704ea10d00bea6c04eb7aabbbad971e75e90cbc4f3dc28e27666d7a28f75fe056995585d5ae1d92d24be2e739a93fc79abe55cf8a4a3cd4251c570c194572ff",
+        "package": "Osgen-linux-arch-mips-include-uapi-asm-signal-h",
+        "url": "https://raw.githubusercontent.com/torvalds/linux/adc218676eef25575469234709c2d87185ca223a/arch/mips/include/uapi/asm/signal.h",
+        "version": "adc218676eef25575469234709c2d87185ca223a"
+    },
+    "osgen-linux:arch/mips/kernel/syscalls/syscall_o32.tbl": {
+        "hash": "bdfc028ac8e44c16012cac9ad910888dfebdbe99e5737e03155f662ad9de07a4185ff84874eca55f2804fc21976ecee696ab80847f2cd43849f5230e65164630",
+        "package": "Osgen-linux-arch-mips-kernel-syscalls-syscall-o32-tbl",
+        "url": "https://raw.githubusercontent.com/torvalds/linux/adc218676eef25575469234709c2d87185ca223a/arch/mips/kernel/syscalls/syscall_o32.tbl",
+        "version": "adc218676eef25575469234709c2d87185ca223a"
+    },
+    "osgen-linux:arch/powerpc/include/uapi/asm/errno.h": {
+        "hash": "8be6b4d060f6dcfca50aacbb92f3105a924a4c53e46429096b62a1d6b1592ac0901c33fdd95ee168d58f65d8d1aa15a1b4b26eab78166081b85c6bd189ece5bf",
+        "package": "Osgen-linux-arch-powerpc-include-uapi-asm-errno-h",
+        "url": "https://raw.githubusercontent.com/torvalds/linux/adc218676eef25575469234709c2d87185ca223a/arch/powerpc/include/uapi/asm/errno.h",
+        "version": "adc218676eef25575469234709c2d87185ca223a"
+    },
+    "osgen-linux:arch/powerpc/include/uapi/asm/fcntl.h": {
+        "hash": "75bd05ca56c35fb1d5132e7f13e3f7651c97347e15b893d38460dc9dac942cf800e37fb06f867535285a2c0c32096393af9e6e65e8f6e014345a862b05a28d0d",
+        "package": "Osgen-linux-arch-powerpc-include-uapi-asm-fcntl-h",
+        "url": "https://raw.githubusercontent.com/torvalds/linux/adc218676eef25575469234709c2d87185ca223a/arch/powerpc/include/uapi/asm/fcntl.h",
+        "version": "adc218676eef25575469234709c2d87185ca223a"
+    },
+    "osgen-linux:arch/powerpc/include/uapi/asm/signal.h": {
+        "hash": "e8dbb68b00a86257d82d9c4d072289b33ba7483947f07b24a8fcb000a57fbfc89cb2a6788ef875b16f7c91ae63e103aebac3cac79d56f9535e02196446d58712",
+        "package": "Osgen-linux-arch-powerpc-include-uapi-asm-signal-h",
+        "url": "https://raw.githubusercontent.com/torvalds/linux/adc218676eef25575469234709c2d87185ca223a/arch/powerpc/include/uapi/asm/signal.h",
+        "version": "adc218676eef25575469234709c2d87185ca223a"
+    },
+    "osgen-linux:arch/powerpc/kernel/syscalls/syscall.tbl": {
+        "hash": "937d0843a65ee346e37fe029c97c0e588e4b472e556628ed412c0d3775e156fe69a5e90f8cb11231f99dfe16265eaeced059f2bd685490cab02188d52cb5c0e4",
+        "package": "Osgen-linux-arch-powerpc-kernel-syscalls-syscall-tbl",
+        "url": "https://raw.githubusercontent.com/torvalds/linux/adc218676eef25575469234709c2d87185ca223a/arch/powerpc/kernel/syscalls/syscall.tbl",
+        "version": "adc218676eef25575469234709c2d87185ca223a"
+    },
+    "osgen-linux:arch/riscv/kernel/Makefile.syscalls": {
+        "hash": "8abc40ad0e4de2f39ae5d167152e758366e17aeafad36cfc96a85e80a9010993ec55d7a5174c06b875bd670df89c8bec9e7a357d2f84e97e773310eaec7e11b9",
+        "package": "Osgen-linux-arch-riscv-kernel-Makefile-syscalls",
+        "url": "https://raw.githubusercontent.com/torvalds/linux/adc218676eef25575469234709c2d87185ca223a/arch/riscv/kernel/Makefile.syscalls",
+        "version": "adc218676eef25575469234709c2d87185ca223a"
+    },
+    "osgen-linux:arch/x86/entry/syscalls/syscall_32.tbl": {
+        "hash": "c2e18821c822ae3d97b83c978c5caccdd71cbf7fec1119abfca46a1405a9ae67e6a8a5dbd9d740ba8f7314a60fe3dbd08397f9adbb6ddbdcbbdb6e1db5eca7d3",
+        "package": "Osgen-linux-arch-x86-entry-syscalls-syscall-32-tbl",
+        "url": "https://raw.githubusercontent.com/torvalds/linux/adc218676eef25575469234709c2d87185ca223a/arch/x86/entry/syscalls/syscall_32.tbl",
+        "version": "adc218676eef25575469234709c2d87185ca223a"
+    },
+    "osgen-linux:arch/x86/entry/syscalls/syscall_64.tbl": {
+        "hash": "dc6d974e71a8648e50a8d0366a383ac0c670484e0acb6ac0a21c00228bc03df590e2606a5a3001797812bd3b422c5c205db1f92fbab6553cb95d381d9443f7c7",
+        "package": "Osgen-linux-arch-x86-entry-syscalls-syscall-64-tbl",
+        "url": "https://raw.githubusercontent.com/torvalds/linux/adc218676eef25575469234709c2d87185ca223a/arch/x86/entry/syscalls/syscall_64.tbl",
+        "version": "adc218676eef25575469234709c2d87185ca223a"
+    },
+    "osgen-linux:arch/x86/include/uapi/asm/signal.h": {
+        "hash": "cc673108838f3110aa5665ed9a8b1e2707e867165bf35cb04a2a078ee09f688825ebd8ba80f87a48b2921b85f7d52464a329aba8de9f9c16cf02072a80971e93",
+        "package": "Osgen-linux-arch-x86-include-uapi-asm-signal-h",
+        "url": "https://raw.githubusercontent.com/torvalds/linux/adc218676eef25575469234709c2d87185ca223a/arch/x86/include/uapi/asm/signal.h",
+        "version": "adc218676eef25575469234709c2d87185ca223a"
+    },
+    "osgen-linux:include/uapi/asm-generic/errno-base.h": {
+        "hash": "c0fcb61910b2b9b1e78a43df2097dc49e7a7bdcbb439872f5aee985b5acd7b6f565cd14097813c548e1013d84cb31c2b20ab1cbc39ec0610187dfaa5d4050a30",
+        "package": "Osgen-linux-include-uapi-asm-generic-errno-base-h",
+        "url": "https://raw.githubusercontent.com/torvalds/linux/adc218676eef25575469234709c2d87185ca223a/include/uapi/asm-generic/errno-base.h",
+        "version": "adc218676eef25575469234709c2d87185ca223a"
+    },
+    "osgen-linux:include/uapi/asm-generic/errno.h": {
+        "hash": "a6f25f498366acd12d1abeb2c23cde5f18d5db20086a54ddda18862a2fb2fabfea0cd1d4f9da01646b76703d747c3b57ec0df5002d990d8368b621e9a3471d0e",
+        "package": "Osgen-linux-include-uapi-asm-generic-errno-h",
+        "url": "https://raw.githubusercontent.com/torvalds/linux/adc218676eef25575469234709c2d87185ca223a/include/uapi/asm-generic/errno.h",
+        "version": "adc218676eef25575469234709c2d87185ca223a"
+    },
+    "osgen-linux:include/uapi/asm-generic/fcntl.h": {
+        "hash": "6f943e8f77f9b450eb1998fb2c47d62672872fc03e41e0cdf9d99dc98f61ce4ac31a3856a80005267ea3882f5a06d2032d7cb49fbca873d88f1372bec6591322",
+        "package": "Osgen-linux-include-uapi-asm-generic-fcntl-h",
+        "url": "https://raw.githubusercontent.com/torvalds/linux/adc218676eef25575469234709c2d87185ca223a/include/uapi/asm-generic/fcntl.h",
+        "version": "adc218676eef25575469234709c2d87185ca223a"
+    },
+    "osgen-linux:include/uapi/asm-generic/mman-common.h": {
+        "hash": "da5235a115348edd1b89890769c2f2c9335c30e84b508056ffec2159018975e4d43c8fe968b21fce785b4c80180db4e31ad9ece6188b500f2b933d904b250163",
+        "package": "Osgen-linux-include-uapi-asm-generic-mman-common-h",
+        "url": "https://raw.githubusercontent.com/torvalds/linux/adc218676eef25575469234709c2d87185ca223a/include/uapi/asm-generic/mman-common.h",
+        "version": "adc218676eef25575469234709c2d87185ca223a"
+    },
+    "osgen-linux:include/uapi/asm-generic/mman.h": {
+        "hash": "da124ef66a25346d755ffb2bf2ece0b8d2af68f628845d2f7acc3b25fa9e64f6d3d7abac6d92edeb8dc2c1e31775fbfac0327f6a1619dd99137d38c93c5a52c0",
+        "package": "Osgen-linux-include-uapi-asm-generic-mman-h",
+        "url": "https://raw.githubusercontent.com/torvalds/linux/adc218676eef25575469234709c2d87185ca223a/include/uapi/asm-generic/mman.h",
+        "version": "adc218676eef25575469234709c2d87185ca223a"
+    },
+    "osgen-linux:include/uapi/asm-generic/signal.h": {
+        "hash": "54353df26abb20b573ccd824864bccb154c5605cf7cfcacfc854393a8256a4f613e8e485bf0f2b94784ed53c5d7b3ad775627f5f7d2a08994047b56256c7dd8a",
+        "package": "Osgen-linux-include-uapi-asm-generic-signal-h",
+        "url": "https://raw.githubusercontent.com/torvalds/linux/adc218676eef25575469234709c2d87185ca223a/include/uapi/asm-generic/signal.h",
+        "version": "adc218676eef25575469234709c2d87185ca223a"
+    },
+    "osgen-linux:include/uapi/linux/fcntl.h": {
+        "hash": "52f01cfd480de2cb14ea55942a917d9e4f5f1e2387e1d484dd38d5c4eddbb2e73aa303bc78782558c8d845c144a635e1c185371a4b0ff329654ebd79f3033a0e",
+        "package": "Osgen-linux-include-uapi-linux-fcntl-h",
+        "url": "https://raw.githubusercontent.com/torvalds/linux/adc218676eef25575469234709c2d87185ca223a/include/uapi/linux/fcntl.h",
+        "version": "adc218676eef25575469234709c2d87185ca223a"
+    },
+    "osgen-linux:include/uapi/linux/mman.h": {
+        "hash": "971c85d6909fd618b42d4beab6b0e50adf43c3d0d6904cbc7b509e24c6807dfe356c6736f874a5d0606496f09950e5c90014eb91c76c89087f6309335db1768c",
+        "package": "Osgen-linux-include-uapi-linux-mman-h",
+        "url": "https://raw.githubusercontent.com/torvalds/linux/adc218676eef25575469234709c2d87185ca223a/include/uapi/linux/mman.h",
+        "version": "adc218676eef25575469234709c2d87185ca223a"
+    },
+    "osgen-linux:scripts/Makefile.asm-headers": {
+        "hash": "765173d77c32c0cd36090770e80d9b09c0a7a8a064ca680c86056e5fa95c6a0c1bdec45213867448737be7624aa8ce3e3f1efdde66dca6ce8bea508896a79076",
+        "package": "Osgen-linux-scripts-Makefile-asm-headers",
+        "url": "https://raw.githubusercontent.com/torvalds/linux/adc218676eef25575469234709c2d87185ca223a/scripts/Makefile.asm-headers",
+        "version": "adc218676eef25575469234709c2d87185ca223a"
+    },
+    "osgen-linux:scripts/Makefile.syscalls": {
+        "hash": "cf83e1357eefb8bdf1542850d66d8007d620e4050b5715dc83f4a921d36ce9ce47d0d13c5d85f2b0ff8318d2877eec2f63b931bd47417a81a538327af927da3e",
+        "package": "Osgen-linux-scripts-Makefile-syscalls",
+        "url": "https://raw.githubusercontent.com/torvalds/linux/adc218676eef25575469234709c2d87185ca223a/scripts/Makefile.syscalls",
+        "version": "adc218676eef25575469234709c2d87185ca223a"
+    },
+    "osgen-linux:scripts/syscall.tbl": {
+        "hash": "e746a21255dca675aa21501bc15fdbd2692012b40ba47f396d84706e322904f3436b226eb568d24408b945cba61d5fc06423ce8c4934d0cc25432ea6b0413ce6",
+        "package": "Osgen-linux-scripts-syscall-tbl",
+        "url": "https://raw.githubusercontent.com/torvalds/linux/adc218676eef25575469234709c2d87185ca223a/scripts/syscall.tbl",
+        "version": "adc218676eef25575469234709c2d87185ca223a"
+    },
+    "osgen-freebsd:sys/kern/syscalls.master": {
+        "hash": "c7c1fdd74859e2a3247079ab398c4808830e6bd1fdc30fff506ed9e488d0e7696e7bdaa63748e9e705a346b7455bc29499a772d6025bf8ad9a3d5509b5949bc0",
+        "package": "Osgen-freebsd-sys-kern-syscalls-master",
+        "url": "https://raw.githubusercontent.com/freebsd/freebsd-src/7aedc8de6446ad5a10d553b926423c689f0a3363/sys/kern/syscalls.master",
+        "version": "7aedc8de6446ad5a10d553b926423c689f0a3363"
+    },
+    "osgen-freebsd:sys/sys/errno.h": {
+        "hash": "007a04cd40b893bf3fb743ed4c09602d39e4f0c2c4832c77cbe4d4c8daa17469030c9ea656ab90e6392c0b8079a69b9c82646a5f33393f7e81f9cba634d2624f",
+        "package": "Osgen-freebsd-sys-sys-errno-h",
+        "url": "https://raw.githubusercontent.com/freebsd/freebsd-src/7aedc8de6446ad5a10d553b926423c689f0a3363/sys/sys/errno.h",
+        "version": "7aedc8de6446ad5a10d553b926423c689f0a3363"
+    },
+    "osgen-freebsd:sys/sys/fcntl.h": {
+        "hash": "43763b2cc33d5fe5339a0ea40e993a4fb811f28d70837ee2f1a8b40db6755e9d70880b812c29f5ccaada7e07e7bde87b3ef215b3190a6bfb3e8228657600016a",
+        "package": "Osgen-freebsd-sys-sys-fcntl-h",
+        "url": "https://raw.githubusercontent.com/freebsd/freebsd-src/7aedc8de6446ad5a10d553b926423c689f0a3363/sys/sys/fcntl.h",
+        "version": "7aedc8de6446ad5a10d553b926423c689f0a3363"
+    },
+    "osgen-freebsd:sys/sys/mman.h": {
+        "hash": "0b46af309fd7c074acce38bdb8a17636def22e64d779bb0e2ffbf0ba0f981950bf119329026d5b6b4dcaf8ac45deb2f4952ebfadf61696ec3dfd3a41941f03d0",
+        "package": "Osgen-freebsd-sys-sys-mman-h",
+        "url": "https://raw.githubusercontent.com/freebsd/freebsd-src/7aedc8de6446ad5a10d553b926423c689f0a3363/sys/sys/mman.h",
+        "version": "7aedc8de6446ad5a10d553b926423c689f0a3363"
+    },
+    "osgen-freebsd:sys/sys/signal.h": {
+        "hash": "70f8c0577fc2ef6acf374ebb2e3e1bc5aa97ee179bd4632a5b55288cff4f92f8b03c09edbdb110487acb2bf63d3d8f5aab8d4a726ee33409b9a0bbf82dcefab2",
+        "package": "Osgen-freebsd-sys-sys-signal-h",
+        "url": "https://raw.githubusercontent.com/freebsd/freebsd-src/7aedc8de6446ad5a10d553b926423c689f0a3363/sys/sys/signal.h",
+        "version": "7aedc8de6446ad5a10d553b926423c689f0a3363"
+    },
+    "osgen-freebsd:sys/sys/stat.h": {
+        "hash": "2178fe4eb34cb86d4a7c074c8a6a787f2f624282c4c45f7c620ef89ec0e741c7fa1ef1bc1bacb6d05549741daad1ea5c9ad021bf447f44bac00b7ef1937d903c",
+        "package": "Osgen-freebsd-sys-sys-stat-h",
+        "url": "https://raw.githubusercontent.com/freebsd/freebsd-src/7aedc8de6446ad5a10d553b926423c689f0a3363/sys/sys/stat.h",
+        "version": "7aedc8de6446ad5a10d553b926423c689f0a3363"
+    },
+    "osgen-dragonfly:sys/kern/syscalls.master": {
+        "hash": "4eb1a675be946ba09c9a5f8070c0d8a29b8c24bd9fe9e01c0fccbb937d79c6a26e38656a73b35082c52bab9d4e63aa7fd77d94dce9f60b6cb3acc1ec5cac182c",
+        "package": "Osgen-dragonfly-sys-kern-syscalls-master",
+        "url": "https://raw.githubusercontent.com/DragonFlyBSD/DragonFlyBSD/54d7118100cb99b741fe92cfd8d542c623b6f8d0/sys/kern/syscalls.master",
+        "version": "54d7118100cb99b741fe92cfd8d542c623b6f8d0"
+    },
+    "osgen-dragonfly:sys/sys/errno.h": {
+        "hash": "8a7b592febe8acc7bed1253a96333e8f44c6e3b4a8d75a66c2fae9a8f5335735f660e92a545dc673a39e130ed867aeeed363cb2898cc2f2d09e07d5aed0b0a9c",
+        "package": "Osgen-dragonfly-sys-sys-errno-h",
+        "url": "https://raw.githubusercontent.com/DragonFlyBSD/DragonFlyBSD/54d7118100cb99b741fe92cfd8d542c623b6f8d0/sys/sys/errno.h",
+        "version": "54d7118100cb99b741fe92cfd8d542c623b6f8d0"
+    },
+    "osgen-dragonfly:sys/sys/fcntl.h": {
+        "hash": "5afddd81fec0d3d1b25786dce843307623544eb621c0ed0054ed70c59a015a243a84e0421c5e841ce6e8f14bc71bae2d6c7bedb247e2d5c7911492cbe8516ea8",
+        "package": "Osgen-dragonfly-sys-sys-fcntl-h",
+        "url": "https://raw.githubusercontent.com/DragonFlyBSD/DragonFlyBSD/54d7118100cb99b741fe92cfd8d542c623b6f8d0/sys/sys/fcntl.h",
+        "version": "54d7118100cb99b741fe92cfd8d542c623b6f8d0"
+    },
+    "osgen-dragonfly:sys/sys/mman.h": {
+        "hash": "5de06454b7b10c2526a55611a066a506811f08b3907cc0f7039bbf0eebd948fd716dea2f81213bb2cdc80e853e67f2ab7dc32950f9b59fbd39b830cbeb56e2ad",
+        "package": "Osgen-dragonfly-sys-sys-mman-h",
+        "url": "https://raw.githubusercontent.com/DragonFlyBSD/DragonFlyBSD/54d7118100cb99b741fe92cfd8d542c623b6f8d0/sys/sys/mman.h",
+        "version": "54d7118100cb99b741fe92cfd8d542c623b6f8d0"
+    },
+    "osgen-dragonfly:sys/sys/signal.h": {
+        "hash": "15cd19ae9aba1e3715f4d61394fe07634907101f0dd9e4a7dff6b24809ac5ed5a2c7a6548579efea403208691955754e36277c29c3cc0b2a1d4f74fa0f45ea3d",
+        "package": "Osgen-dragonfly-sys-sys-signal-h",
+        "url": "https://raw.githubusercontent.com/DragonFlyBSD/DragonFlyBSD/54d7118100cb99b741fe92cfd8d542c623b6f8d0/sys/sys/signal.h",
+        "version": "54d7118100cb99b741fe92cfd8d542c623b6f8d0"
+    },
+    "osgen-dragonfly:sys/sys/stat.h": {
+        "hash": "e531b0bfdd98fd1f5ad01788dd5c6829b52bb4042935a0f08c9348897140f1b1063f7878c8fde2bdcb1840fc91d55ec52842a714c4831a13b54a68a70071cc57",
+        "package": "Osgen-dragonfly-sys-sys-stat-h",
+        "url": "https://raw.githubusercontent.com/DragonFlyBSD/DragonFlyBSD/54d7118100cb99b741fe92cfd8d542c623b6f8d0/sys/sys/stat.h",
+        "version": "54d7118100cb99b741fe92cfd8d542c623b6f8d0"
+    },
+    "osgen-netbsd:sys/kern/syscalls.master": {
+        "hash": "ff3771ae34524fdca39bd42d44e5e57a1f57e497743a8e90a633b07677c752ef2794128d180280bf26c073185f2d3a7fa41b89c8b05df632d0d8c87c92109e8e",
+        "package": "Osgen-netbsd-sys-kern-syscalls-master",
+        "url": "https://raw.githubusercontent.com/NetBSD/src/a8869c4b7f2de2a7043b4d444ea785787a0c88d1/sys/kern/syscalls.master",
+        "version": "a8869c4b7f2de2a7043b4d444ea785787a0c88d1"
+    },
+    "osgen-netbsd:sys/sys/errno.h": {
+        "hash": "3f873ab5f5873de691d8140a5e66ff8d3053f5995fabe18196e65ff8a319a6fcb2495f66ec0be94022621a6b7da6487592dbead44c75a79055b8b95214a82d21",
+        "package": "Osgen-netbsd-sys-sys-errno-h",
+        "url": "https://raw.githubusercontent.com/NetBSD/src/a8869c4b7f2de2a7043b4d444ea785787a0c88d1/sys/sys/errno.h",
+        "version": "a8869c4b7f2de2a7043b4d444ea785787a0c88d1"
+    },
+    "osgen-netbsd:sys/sys/fcntl.h": {
+        "hash": "1918b79fdce2f4845a0e28abe79a81634eae3f5ba27a77d311bfc612d157d0370659104b98590afa4b11a5b73a907c412ec8dd0924e9006edca6173b5952e841",
+        "package": "Osgen-netbsd-sys-sys-fcntl-h",
+        "url": "https://raw.githubusercontent.com/NetBSD/src/a8869c4b7f2de2a7043b4d444ea785787a0c88d1/sys/sys/fcntl.h",
+        "version": "a8869c4b7f2de2a7043b4d444ea785787a0c88d1"
+    },
+    "osgen-netbsd:sys/sys/mman.h": {
+        "hash": "9fa55f5fc34d92702b7838c06b86f73c2e0c78b7cef13198e8e88d91dc17b59ac501d8effed5174dacf3fe7ae24e857c8898c9dd04231052e07b2b7c0a62dba4",
+        "package": "Osgen-netbsd-sys-sys-mman-h",
+        "url": "https://raw.githubusercontent.com/NetBSD/src/a8869c4b7f2de2a7043b4d444ea785787a0c88d1/sys/sys/mman.h",
+        "version": "a8869c4b7f2de2a7043b4d444ea785787a0c88d1"
+    },
+    "osgen-netbsd:sys/sys/signal.h": {
+        "hash": "2eecda5695845d64c80e60bff61024729debade75074485106fdd8dda9a5cc263d96a827f71b1406882276b08052419fa715a019eb627d707ddc8791c00809ae",
+        "package": "Osgen-netbsd-sys-sys-signal-h",
+        "url": "https://raw.githubusercontent.com/NetBSD/src/a8869c4b7f2de2a7043b4d444ea785787a0c88d1/sys/sys/signal.h",
+        "version": "a8869c4b7f2de2a7043b4d444ea785787a0c88d1"
+    },
+    "osgen-netbsd:sys/sys/stat.h": {
+        "hash": "321ccbd41032ae7133f9d93ab432eb00a5695fdee5aa1e4a5b7c815c95108af25d82573aa2897c6155070476e43c19777277d0c41720a89c2a08eee5f4df9e9c",
+        "package": "Osgen-netbsd-sys-sys-stat-h",
+        "url": "https://raw.githubusercontent.com/NetBSD/src/a8869c4b7f2de2a7043b4d444ea785787a0c88d1/sys/sys/stat.h",
+        "version": "a8869c4b7f2de2a7043b4d444ea785787a0c88d1"
+    },
+    "osgen-openbsd:sys/kern/syscalls.master": {
+        "hash": "03353beab407de25018efa85094e45b035295e7c862372208a4decb8193455d057fc96b6db61ff46da78e58c06e349910d0b45ff3d7123a8fdd2a01f38e3abbf",
+        "package": "Osgen-openbsd-sys-kern-syscalls-master",
+        "url": "https://raw.githubusercontent.com/openbsd/src/58ef3138855e39db066749e3b8e95b21b7471144/sys/kern/syscalls.master",
+        "version": "58ef3138855e39db066749e3b8e95b21b7471144"
+    },
+    "osgen-openbsd:sys/sys/errno.h": {
+        "hash": "89c9cfef88af622b9e589f047e984a1bf984bf7d7ee668e97a3221f22a063e376362b418971cc94f56ee737674f2572980c5702836f6bfd187e666d2cfc66851",
+        "package": "Osgen-openbsd-sys-sys-errno-h",
+        "url": "https://raw.githubusercontent.com/openbsd/src/58ef3138855e39db066749e3b8e95b21b7471144/sys/sys/errno.h",
+        "version": "58ef3138855e39db066749e3b8e95b21b7471144"
+    },
+    "osgen-openbsd:sys/sys/fcntl.h": {
+        "hash": "276ac38a72168888c9e09fe27644d630b90d47dc88f2629bca42c058d43f3847d593874dfd9e633914e40e1a9270308bcfb367f45e241f9c71bcb250ae61a5d4",
+        "package": "Osgen-openbsd-sys-sys-fcntl-h",
+        "url": "https://raw.githubusercontent.com/openbsd/src/58ef3138855e39db066749e3b8e95b21b7471144/sys/sys/fcntl.h",
+        "version": "58ef3138855e39db066749e3b8e95b21b7471144"
+    },
+    "osgen-openbsd:sys/sys/mman.h": {
+        "hash": "21ffda53f35a1e0b623d5ad64da3298c5b206698054ae50964afc99d092c2d5c88e741f85e237f6d466318a6de246186d18761c458dd6ee65f7803f2fcb9be6c",
+        "package": "Osgen-openbsd-sys-sys-mman-h",
+        "url": "https://raw.githubusercontent.com/openbsd/src/58ef3138855e39db066749e3b8e95b21b7471144/sys/sys/mman.h",
+        "version": "58ef3138855e39db066749e3b8e95b21b7471144"
+    },
+    "osgen-openbsd:sys/sys/signal.h": {
+        "hash": "dbd738557c3adcd45da4e610a58299153da90fba68bb962f306812e5393ac53d570020283c5f539bd229ecd0f16d138034292187b1f16e109f27517e8294a332",
+        "package": "Osgen-openbsd-sys-sys-signal-h",
+        "url": "https://raw.githubusercontent.com/openbsd/src/58ef3138855e39db066749e3b8e95b21b7471144/sys/sys/signal.h",
+        "version": "58ef3138855e39db066749e3b8e95b21b7471144"
+    },
+    "osgen-openbsd:sys/sys/stat.h": {
+        "hash": "ad3205837ecf8a9dbbba08f4b57e19f2b28753eeb20f1f9f57675933cca629bc57848088248bc1b194300cbb0901d10b5718beecb5fb41cd8e6a0ac9710aab30",
+        "package": "Osgen-openbsd-sys-sys-stat-h",
+        "url": "https://raw.githubusercontent.com/openbsd/src/58ef3138855e39db066749e3b8e95b21b7471144/sys/sys/stat.h",
+        "version": "58ef3138855e39db066749e3b8e95b21b7471144"
     }
 }

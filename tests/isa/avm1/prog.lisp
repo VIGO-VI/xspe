@@ -100,6 +100,54 @@
           (isa.avm1::action-push (:str "missingThing"))
           (isa.avm1::action-call-method)
           (isa.avm1::action-end))))))
+;; String and array methods, numeric keys and dotted variable paths
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defparameter *avm1-str-swf-data*
+    (isa.avm1:avm1-swf-bytes
+      (isa.avm1:avm1-assemble
+        '((isa.avm1::action-push (:str "world") (:i32 1) (:str "hello world") (:str "indexOf"))
+          (isa.avm1::action-call-method)
+          (isa.avm1::action-trace)
+          (isa.avm1::action-push (:str "abc") (:str "length"))
+          (isa.avm1::action-get-member)
+          (isa.avm1::action-trace)
+          (isa.avm1::action-push (:i32 0) (:str "hello") (:str "toUpperCase"))
+          (isa.avm1::action-call-method)
+          (isa.avm1::action-trace)
+          ;; an array of 10, 20, 30 in register 1
+          (isa.avm1::action-push (:i32 10) (:i32 20) (:i32 30) (:i32 3) (:str "Array"))
+          (isa.avm1::action-new-object)
+          (isa.avm1::action-store-register 1)
+          (isa.avm1::action-pop)
+          (isa.avm1::action-push (:reg 1) (:i32 1))
+          (isa.avm1::action-get-member)
+          (isa.avm1::action-trace)
+          (isa.avm1::action-push (:reg 1) (:str "length"))
+          (isa.avm1::action-get-member)
+          (isa.avm1::action-trace)
+          (isa.avm1::action-push (:i32 20) (:i32 1) (:reg 1) (:str "indexOf"))
+          (isa.avm1::action-call-method)
+          (isa.avm1::action-trace)
+          (isa.avm1::action-push (:i32 40) (:i32 1) (:reg 1) (:str "push"))
+          (isa.avm1::action-call-method)
+          (isa.avm1::action-trace)
+          (isa.avm1::action-push (:reg 1) (:i32 3))
+          (isa.avm1::action-get-member)
+          (isa.avm1::action-trace)
+          ;; a dotted variable path resolves through _root
+          (isa.avm1::action-push (:str "_root._url"))
+          (isa.avm1::action-get-variable)
+          (isa.avm1::action-trace)
+          (isa.avm1::action-end))))))
+(defconstant +avm1-str-swf-size+ (length *avm1-str-swf-data*))
+(defmacro define-avm1-str-swf ()
+  `(progn
+     (declaim (type (simple-array (unsigned-byte 8) (,+avm1-str-swf-size+)) *avm1-str-swf*))
+     (defparameter *avm1-str-swf*
+       (make-array ,+avm1-str-swf-size+ :element-type '(unsigned-byte 8)
+                   :initial-contents ',*avm1-str-swf-data*))))
+(define-avm1-str-swf)
+
 (defconstant +avm1-miss-swf-size+ (length *avm1-miss-swf-data*))
 (defmacro define-avm1-miss-swf ()
   `(progn
@@ -151,6 +199,10 @@
   (put-table +rt-swf+ *avm1-miss-swf* 0 +avm1-miss-swf-size+)
   (when (= (rt-load +avm1-miss-swf-size+) 1)
     (when (= (rt-start) 1) (rt-slice 100000))
-    (rt-report)))
+    (rt-report))
+  (put-table +rt-swf+ *avm1-str-swf* 0 +avm1-str-swf-size+)
+  (when (and (= (rt-load +avm1-str-swf-size+) 1) (= (rt-start) 1))
+    (rt-slice 100000))
+  (rt-report))
 
 #-ctil (main)

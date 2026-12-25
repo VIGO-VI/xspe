@@ -1343,7 +1343,8 @@
                    (when (/= ch 0)
                      (when (/= loops 1)
                        (sound-window (- ch 1) 0 0 loops))
-                     (mov-prop-set-int cpu o "__chan" (sext 32 ch))))
+                     (mov-prop-set-int cpu o "__chan" (sext 32 ch))
+                     (hle-avm1-sound-sync cpu o)))
                  (return-from hle-avm1-call-method
                    (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0)))
                 ((and (= nargs 0) (mov-name-is name "stop"))
@@ -1361,11 +1362,12 @@
                    (declare (type s32 v))
                    (when (< v 0) (setq v 0))
                    (when (> v 100) (setq v 100))
-                   (mov-prop-set-int cpu o "__vol" v))
+                   (mov-prop-set-int cpu o "__vol" v)
+                   (hle-avm1-sound-sync cpu o))
                  (return-from hle-avm1-call-method
                    (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0)))
                 ((and (= nargs 0) (mov-name-is name "getVolume"))
-                 (let ((v (mov-get-int cpu o "__vol")))
+                 (let ((v (hle-avm1-snd-num cpu o 0 100)))
                    (declare (type s32 v))
                    (return-from hle-avm1-call-method
                      (hle-avm1-ret cpu base isa.avm1:+t-int+
@@ -1377,11 +1379,12 @@
                    (declare (type s32 v))
                    (when (< v -100) (setq v -100))
                    (when (> v 100) (setq v 100))
-                   (mov-prop-set-int cpu o "__pan" v))
+                   (mov-prop-set-int cpu o "__pan" v)
+                   (hle-avm1-sound-sync cpu o))
                  (return-from hle-avm1-call-method
                    (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0)))
                 ((and (= nargs 0) (mov-name-is name "getPan"))
-                 (let ((v (mov-get-int cpu o "__pan")))
+                 (let ((v (hle-avm1-snd-num cpu o 1 0)))
                    (declare (type s32 v))
                    (return-from hle-avm1-call-method
                      (hle-avm1-ret cpu base isa.avm1:+t-int+
@@ -2573,6 +2576,30 @@
 
 (defmacro mov-set-one (cpu o name tag val)
   `(isa.avm1:avm1-obj-set ,cpu ,o (make-avm1-lit ,cpu ,name) ,tag ,val))
+
+(defun hle-avm1-snd-num (cpu o which def)
+  "the numeric AVM1 Sound property WHICH (0 volume, 1 pan) of O, or DEF"
+  (declare (type isa.avm1:avm1 cpu) (type u32 o which) (type s32 def))
+  (let ((key (if (= which 0) (make-avm1-lit cpu "__vol")
+                 (make-avm1-lit cpu "__pan"))))
+    (declare (type u32 key))
+    (if (= (isa.avm1:avm1-obj-get o key) 1)
+        (sext 32 (isa.avm1:avm1-to-i32 isa.avm1:*avm1-res-tag*
+                                      isa.avm1:*avm1-res-val*))
+        def)))
+
+(defun hle-avm1-sound-sync (cpu o)
+  "apply the stored volume and pan of AVM1 Sound object O to its playing channel"
+  (declare (type isa.avm1:avm1 cpu) (type u32 o))
+  (let ((ch (mov-get-int cpu o "__chan"))
+        (vol (hle-avm1-snd-num cpu o 0 100))
+        (pan (hle-avm1-snd-num cpu o 1 0)))
+    (declare (type s32 ch vol pan))
+    (when (and (> ch 0) (<= ch +snd-max+) (= (aref *snd-on* (- ch 1)) 1))
+      (sound-set-gain (wrap 32 (- ch 1))
+                      (sext 32 (wrap 32 (floor (* vol 65536) 100)))
+                      (sext 32 (wrap 32 (floor (* pan 65536) 100)))))
+    nil))
 
 (defun hle-movie-sync (cpu mid e)
   "write the MovieClip properties of MID into display entry E"
@@ -5079,6 +5106,16 @@
                          (declare (type u32 slot lp))
                          (sound-window slot 0 0 lp)
                          (setq ch c)))))
+                 ;; no transform argument: use the Sound's soundTransform, then
+                 ;; the default transform
+                 (when (= st 0)
+                   (when (and (/= *hle-snd-trans-str* 0)
+                              (= (hle-obj-find o *hle-snd-trans-str*) 1)
+                              (= *rt-find-tag* isa.avm2:+t-obj+))
+                     (setq st (wrap 32 *rt-find-val*)))
+                   (when (= st 0) (setq st (hle-snd-default-transform cpu))))
+                 (when (and (/= ch 0) (/= st 0))
+                   (hle-snd-apply-transform (wrap 32 (- ch 1)) (wrap 32 st)))
                  (let ((co (if (/= *hle-soundchannel-class* 0)
                                (isa.avm2:avm2-make-obj cpu *hle-soundchannel-class* 8)
                                0)))
@@ -5087,7 +5124,6 @@
                      (hle-obj-set-int cpu co *hle-snd-ch-str* ch)
                      (isa.avm2:avm2-obj-set cpu co *hle-snd-sound-str*
                                             isa.avm2:+t-obj+ (wrap 64 o))
-                     (when (= st 0) (setq st (hle-snd-default-transform cpu)))
                      (when (/= st 0)
                        (isa.avm2:avm2-obj-set cpu co *hle-snd-trans-str*
                                               isa.avm2:+t-obj+ (wrap 64 st))))
@@ -8035,6 +8071,30 @@
   (when (/= key 0)
     (isa.avm2:avm2-obj-set cpu o key isa.avm2:+t-num+ v))
   nil)
+
+(defun hle-snd-apply-transform (slot st)
+  "apply the volume and pan of AVM2 SoundTransform ST to mixer channel SLOT"
+  (declare (type u32 slot st))
+  (let ((vol #x3FF0000000000000)
+        (pan 0))
+    (declare (type u64 vol pan))
+    (when (/= st 0)
+      (setq vol (hle-mtx-getf st *hle-st-vol-str* #x3FF0000000000000)
+            pan (hle-mtx-getf st *hle-st-pan-str* 0)))
+    (let* ((vc (fmax :f64 (fconst :f64 0.0)
+                     (fmin :f64 (fconst :f64 1.0) vol)))
+           (pc (fmax :f64 (fconst :f64 -1.0)
+                     (fmin :f64 (fconst :f64 1.0) pan))))
+      (declare (type u64 vc pc))
+      (let ((vf (fcvt-to-int :f64 :rtz
+                             (fmul :f64 :rne vc (fconst :f64 65536.0))
+                             0 65536))
+            (pf (fcvt-to-int :f64 :rtz
+                             (fmul :f64 :rne pc (fconst :f64 65536.0))
+                             -65536 65536)))
+        (declare (type s32 vf pf))
+        (sound-set-gain slot vf pf)
+        1))))
 
 (defun hle-avm2-str-join (cpu a b)
   "a new AVM2 string record holding A followed by B, or 0"

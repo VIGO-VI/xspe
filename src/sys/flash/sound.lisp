@@ -22,6 +22,8 @@
 (defparameter *snd-wend* (make-array +snd-max+ :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *snd-loops* (make-array +snd-max+ :element-type '(unsigned-byte 32) :initial-element 1))
 (defparameter *snd-ecount* (make-array +snd-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *snd-vol* (make-array +snd-max+ :element-type '(signed-byte 32) :initial-element 65536))
+(defparameter *snd-pan* (make-array +snd-max+ :element-type '(signed-byte 32) :initial-element 0))
 (defparameter *env-pos* (make-array (* +snd-max+ 8) :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *env-l* (make-array (* +snd-max+ 8) :element-type '(unsigned-byte 32) :initial-element 32768))
 (defparameter *env-r* (make-array (* +snd-max+ 8) :element-type '(unsigned-byte 32) :initial-element 32768))
@@ -57,7 +59,9 @@
         (aref *snd-win* slot) 0
         (aref *snd-wend* slot) n
         (aref *snd-loops* slot) 1
-        (aref *snd-ecount* slot) 0)
+        (aref *snd-ecount* slot) 0
+        (aref *snd-vol* slot) 65536
+        (aref *snd-pan* slot) 0)
   (+ slot 1))
 
 (defun sound-play-mp3 (s ea)
@@ -115,6 +119,18 @@
                       (if (/= (logand (ash fmtb -1) 1) 0) 16 8)
                       (snd-rate (logand (ash fmtb -2) 3))))
           (t 0))))
+
+(defun sound-set-gain (slot vol pan)
+  "set the mixer gain of SLOT: VOL 0..65536 is 0..1 and PAN -65536..65536 is left..right"
+  (declare (type u32 slot) (type s32 vol pan))
+  (when (< slot +snd-max+)
+    (when (< vol 0) (setq vol 0))
+    (when (> vol 65536) (setq vol 65536))
+    (when (< pan -65536) (setq pan -65536))
+    (when (> pan 65536) (setq pan 65536))
+    (setf (aref *snd-vol* slot) vol
+          (aref *snd-pan* slot) pan))
+  nil)
 
 (defun sound-window (slot in out loops)
   "set channel SLOT's play window and loop count (0 loops forever)"
@@ -205,9 +221,19 @@
       (let ((o (+ ea (* (+ (* frame nch) col) (ash bits -3)))))
         (declare (type u32 o))
         (let ((smp (if (= bits 16) (sext 16 (le16 o)) (sext 8 (mem-read 8 o))))
-              (g (s32of (snd-gain c frame side))))
-          (declare (type s32 smp g))
-          (ash (* smp g) -15))))))
+              (g (s32of (snd-gain c frame side)))
+              (vol (aref *snd-vol* c))
+              (pan (aref *snd-pan* c)))
+          (declare (type s32 smp g vol pan))
+          (let ((pg (if (= side 0)
+                        (if (> pan 0) (- 65536 pan) 65536)
+                        (if (< pan 0) (+ 65536 pan) 65536))))
+            (declare (type s32 pg))
+            (let ((s1 (ash (* smp g) -15)))
+              (declare (type s32 s1))
+              (let ((s2 (ash (* s1 vol) -16)))
+                (declare (type s32 s2))
+                (ash (* s2 pg) -16)))))))))
 
 ;;; the host's audio device: a block of stereo frames in guest memory
 (defhost host-audio-block ((port u32) (ea u32) (channels u32) (level u32)) nil nil)

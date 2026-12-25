@@ -1078,6 +1078,11 @@
                             lp2ok (pushstring 22)
                             lp2print (callpropvoid 15 1)
                             (getlocal_2) (callpropvoid 4 0)
+                            ;; stop the transform channel, give the Sound the
+                            ;; transform and play again with no transform arg
+                            (getlocal 4) (callpropvoid 4 0)
+                            (getlocal_1) (getlocal_3) (setproperty 11)
+                            (getlocal_1) (pushbyte 0) (callpropvoid 3 1)
                             (returnvoid)))
                    '(:nparams 0 :locals 2 :maxstack 4
                      :code ((getlocal_0) (pushscope)
@@ -1275,6 +1280,14 @@
       (dotimes (i +snd-max+)
         (when (/= (aref *snd-on* i) 0) (setq n (+ n 1))))
       (host-write-udec n))
+    (host-newline)
+    (host-write-string "avm2 snd mix")
+    (sound-mix 4)
+    (dotimes (i 4)
+      (host-write-string " ")
+      (host-write-dec (aref *snd-out* (* i 2)))
+      (host-write-string " ")
+      (host-write-dec (aref *snd-out* (+ (* i 2) 1))))
     (host-newline))
   ;; AVM1 MovieClip drawing: a red square and a green stroked line
   (put-table +rt-swf+ *draw-swf* 0 +draw-swf-size+)
@@ -1302,7 +1315,15 @@
         (dotimes (i +snd-max+)
           (when (/= (aref *snd-on* i) 0) (setq n (+ n 1))))
         (host-write-string "avm1 snd on ") (host-write-udec n)
-        (host-newline)))
+        (host-newline))
+      (host-write-string "avm1 snd mix")
+      (sound-mix 4)
+      (dotimes (i 4)
+        (host-write-string " ")
+        (host-write-dec (aref *snd-out* (* i 2)))
+        (host-write-string " ")
+        (host-write-dec (aref *snd-out* (+ (* i 2) 1))))
+      (host-newline))
     (rt-report))
   ;; AVM1 DefineEditText with an embedded font glyph
   (put-table +rt-swf+ *avm1-edit-text-swf* 0 +avm1-edit-text-size+)

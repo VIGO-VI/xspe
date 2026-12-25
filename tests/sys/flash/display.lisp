@@ -581,6 +581,63 @@
 (defparameter *avm2-font-swf*
   (make-array +avm2-font-size+ :element-type '(unsigned-byte 8) :initial-contents *avm2-font-swf-bytes*))
 
+;; An AVM2 SWF with BitmapData fill, getPixel, setPixel, clone, copyPixels and
+;; a Bitmap on the stage.  Strings are 1-based: 1 stage, 2 BitmapData, 3 Bitmap,
+;; 4 fillRect, 5 Rectangle, 6 x, 7 y, 10 addChild, 11 getPixel, 12 setPixel,
+;; 13 copyPixels, 14 clone, 15 Point, 16 trace.
+(defparameter *avm2-bmp-swf-bytes*
+  (isa.avm2:avm2-swf-bytes
+    (isa.avm2:avm2-abc-bytes
+      :strings '("stage" "BitmapData" "Bitmap" "fillRect" "Rectangle" "x" "y"
+                 "width" "height" "addChild" "getPixel" "setPixel" "copyPixels"
+                 "clone" "Point" "trace")
+      :namespaces '((22 1))
+      :multinames '((7 1 1) (7 1 2) (7 1 3) (7 1 4) (7 1 5) (7 1 6) (7 1 7)
+                    (7 1 8) (7 1 9) (7 1 10) (7 1 11) (7 1 12) (7 1 13)
+                    (7 1 14) (7 1 15) (7 1 16))
+      :methods (list
+                 '(:nparams 0 :locals 7 :maxstack 12
+                   :code ((getlex 1) (setlocal_1)
+                          (findpropstrict 2) (pushbyte 10) (pushbyte 10)
+                          (pushfalse) (pushshort 255) (constructprop 2 4)
+                          (setlocal_2)
+                          (findpropstrict 5) (pushbyte 2) (pushbyte 2)
+                          (pushbyte 4) (pushbyte 4) (constructprop 5 4)
+                          (setlocal_3)
+                          (getlocal_2) (getlocal_3) (pushshort 16711680)
+                          (callpropvoid 4 2)
+                          (findpropstrict 16) (getlocal_2) (pushbyte 2)
+                          (pushbyte 2) (callproperty 11 2)
+                          (callpropvoid 16 1)
+                          (getlocal_2) (pushbyte 0) (pushbyte 0)
+                          (pushshort 255) (callpropvoid 12 3)
+                          (findpropstrict 16) (getlocal_2) (pushbyte 0)
+                          (pushbyte 0) (callproperty 11 2)
+                          (callpropvoid 16 1)
+                          (getlocal_2) (callproperty 14 0) (setlocal 5)
+                          (findpropstrict 16) (getlocal 5) (pushbyte 0)
+                          (pushbyte 0) (callproperty 11 2)
+                          (callpropvoid 16 1)
+                          (findpropstrict 2) (pushbyte 10) (pushbyte 10)
+                          (pushfalse) (pushbyte 0) (constructprop 2 4)
+                          (setlocal 4)
+                          (findpropstrict 15) (pushbyte 0) (pushbyte 0)
+                          (constructprop 15 2) (setlocal 6)
+                          (getlocal 4) (getlocal_2) (getlocal_3)
+                          (getlocal 6) (callpropvoid 13 3)
+                          (findpropstrict 16) (getlocal 4) (pushbyte 2)
+                          (pushbyte 2) (callproperty 11 2)
+                          (callpropvoid 16 1)
+                          (findpropstrict 3) (getlocal_2)
+                          (constructprop 3 1) (setlocal 4)
+                          (getlocal 4) (pushbyte 5) (setproperty 6)
+                          (getlocal 4) (pushbyte 6) (setproperty 7)
+                          (getlocal_1) (getlocal 4) (callpropvoid 10 1)
+                          (returnvoid)))))))
+(defconstant +avm2-bmp-size+ (length *avm2-bmp-swf-bytes*))
+(defparameter *avm2-bmp-swf*
+  (make-array +avm2-bmp-size+ :element-type '(unsigned-byte 8) :initial-contents *avm2-bmp-swf-bytes*))
+
 ;; An AVM2 SWF with a black 100 x 100 stage: frame 1 places a DefineShape (a
 ;; red 50 x 50 square at 25,25) and runs a minimal script that returns.
 (defparameter *avm2-timeline-swf-bytes*
@@ -831,6 +888,21 @@
       (hle-avm2-render)
       (host-write-string "avm2 font hash ") (host-write-hex (fb-hash) 16)
       (host-write-string " red ") (host-write-udec (fb-count #xFFFF0000))
+      (host-newline)))
+  ;; AVM2 BitmapData and Bitmap rendering
+  (put-table +rt-swf+ *avm2-bmp-swf* 0 +avm2-bmp-size+)
+  (when (= (rt-load +avm2-bmp-size+) 1)
+    (when (= (rt-start) 1) (mv-goto 0 1 0) (rt-run 100000))
+    (rt-report)
+    (when (= (fb-alloc 64 64) 1)
+      (hle-avm2-render)
+      (host-write-string "avm2 bmp hash ") (host-write-hex (fb-hash) 16)
+      (host-write-string " red ") (host-write-udec (fb-count #xFFFF0000))
+      (host-write-string " blue ") (host-write-udec (fb-count #xFF0000FF))
+      (host-write-string " blue px ")
+      (host-write-hex (mem-read 32 (+ *fb-ea* (* 4 (+ (* 7 64) 6)))) 8)
+      (host-write-string " red px ")
+      (host-write-hex (mem-read 32 (+ *fb-ea* (* 4 (+ (* 9 64) 8)))) 8)
       (host-newline)))
   ;; AVM1 MovieClip drawing: a red square and a green stroked line
   (put-table +rt-swf+ *draw-swf* 0 +draw-swf-size+)

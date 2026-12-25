@@ -580,6 +580,12 @@
       (host-write-string " cyan ") (host-write-udec (fb-count #xFF00FFFF))
       (host-write-string " px4 ") (host-write-hex (mem-read 32 (+ *fb-ea* (* 4 (+ (* 55 64) 30)))) 8)
       (host-newline)))
+  ;; an edge wider than s32 does not trap the fill width arithmetic
+  (setq *se-count* 0)
+  (se-push -1500000000 0 1500000000 131072 1 0)
+  (shape-fill 1 #xFF000000 0 0)
+  (host-write-string "wide edge ok")
+  (host-newline)
   ;; AVM2: a shape placed on the timeline draws in the stage picture
   (put-table +rt-swf+ *avm2-timeline-swf* 0 +avm2-timeline-size+)
   (when (= (rt-load +avm2-timeline-size+) 1)

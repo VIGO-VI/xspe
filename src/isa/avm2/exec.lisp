@@ -56,7 +56,9 @@
           (cend (avm2-cend cpu)))
       (declare (type (unsigned-byte 32) pc cend))
       (if (>= pc cend)
-          (avm2-leave-frame cpu +t-undef+ 0)
+          (progn
+            (avm2-leave-frame cpu +t-undef+ 0)
+            (step-end))
           (let ((op (mem 8 pc))
                 (len (avm2-insn-length cpu)))
             (step-begin len)

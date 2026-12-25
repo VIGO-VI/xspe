@@ -995,6 +995,96 @@
                                   0 0 96 46 129 207 18 253 175 223 253 199
                                   255 255 226 51 128 0)))
 
+;; URLLoader, URLRequest, URLVariables and Loader bytes, events and data formats
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defparameter *avm2-url-swf-data*
+    (isa.avm2:avm2-swf-bytes
+      (isa.avm2:avm2-abc-bytes
+        :strings '("trace" "URLRequest" "url" "URLLoader" "dataFormat" "data"
+                   "bytesLoaded" "bytesTotal" "addEventListener" "loadBytes"
+                   "complete" "ByteArray" "writeByte" "binary" "length"
+                   "readUnsignedByte" "load" "ioError" "Loader"
+                   "contentLoaderInfo" "type" "data.txt" "hi"
+                   "URLLoaderDataFormat" "BINARY" "loader" "ok" "bad"
+                   "xspe_missing_file_for_test.txt" "content" "text"
+                   "URLVariables" "a" "b" "a=1&b=hi+there")
+        :namespaces '((22 1))
+        :multinames (loop for i from 1 to 35 collect (list 7 1 i))
+        :methods (list
+                   '(:nparams 0 :locals 10 :maxstack 16
+                     :code ((findpropstrict 2) (pushstring 22)
+                            (constructprop 2 1) (setlocal_1)
+                            (findpropstrict 1) (getlocal_1) (getproperty 3)
+                            (callpropvoid 1 1)
+                            (findpropstrict 12) (constructprop 12 0) (setlocal_2)
+                            (getlocal_2) (pushbyte 104) (callpropvoid 13 1)
+                            (getlocal_2) (pushbyte 105) (callpropvoid 13 1)
+                            (findpropstrict 4) (constructprop 4 0) (setlocal_3)
+                            (findpropstrict 1) (getlocal_3) (getproperty 5)
+                            (callpropvoid 1 1)
+                            (getlocal_3) (pushstring 11) (newfunction 1)
+                            (callpropvoid 9 2)
+                            (getlocal_3) (getlocal_2) (callpropvoid 10 1)
+                            (findpropstrict 1) (getlocal_3) (getproperty 6)
+                            (callpropvoid 1 1)
+                            (findpropstrict 1) (getlocal_3) (getproperty 7)
+                            (callpropvoid 1 1)
+                            (findpropstrict 1) (getlocal_3) (getproperty 8)
+                            (callpropvoid 1 1)
+                            (findpropstrict 1) (getlex 24) (getproperty 25)
+                            (callpropvoid 1 1)
+                            (findpropstrict 4) (constructprop 4 0) (setlocal 4)
+                            (getlocal 4) (pushstring 14) (setproperty 5)
+                            (getlocal 4) (pushstring 11) (newfunction 1)
+                            (callpropvoid 9 2)
+                            (getlocal 4) (getlocal_2) (callpropvoid 10 1)
+                            (findpropstrict 1) (getlocal 4) (getproperty 6)
+                            (getproperty 15) (callpropvoid 1 1)
+                            (findpropstrict 1) (getlocal 4) (getproperty 6)
+                            (callproperty 16 0) (callpropvoid 1 1)
+                            (findpropstrict 4) (constructprop 4 0) (setlocal 5)
+                            (getlocal 5) (getlocal_2) (callpropvoid 10 1)
+                            (getlocal 5) (pushstring 11) (newfunction 1)
+                            (callpropvoid 9 2)
+                            (findpropstrict 1) (getlocal 5) (getproperty 6)
+                            (callpropvoid 1 1)
+                            (findpropstrict 4) (constructprop 4 0) (setlocal 6)
+                            (getlocal 6) (pushstring 18) (newfunction 1)
+                            (callpropvoid 9 2)
+                            (getlocal 6) (findpropstrict 2) (pushstring 29)
+                            (constructprop 2 1) (callpropvoid 17 1)
+                            (findpropstrict 32) (pushstring 35)
+                            (constructprop 32 1) (setlocal 9)
+                            (findpropstrict 1) (getlocal 9) (getproperty 33)
+                            (callpropvoid 1 1)
+                            (findpropstrict 1) (getlocal 9) (getproperty 34)
+                            (callpropvoid 1 1)
+                            (findpropstrict 19) (constructprop 19 0) (setlocal 7)
+                            (getlocal 7) (getproperty 20) (setlocal 8)
+                            (getlocal 8) (pushstring 11) (newfunction 1)
+                            (callpropvoid 9 2)
+                            (getlocal 7) (getlocal_2) (callpropvoid 10 1)
+                            (findpropstrict 1) (getlocal 8) (getproperty 7)
+                            (callpropvoid 1 1)
+                            (findpropstrict 1) (getlocal 8) (getproperty 8)
+                            (callpropvoid 1 1)
+                            (findpropstrict 1) (getlocal 8) (getproperty 26)
+                            (getlocal 7) (ifstricteq lok)
+                            (pushstring 28) (jump lprint)
+                            lok (pushstring 27)
+                            lprint (callpropvoid 1 1)
+                            (returnvoid)))
+                   '(:nparams 1 :locals 3 :maxstack 4
+                     :code ((getlocal_0) (pushscope)
+                            (findpropstrict 1)
+                            (getlocal_1) (getproperty 21)
+                            (callpropvoid 1 1)
+                            (returnvoid))))))))
+(defconstant +avm2-url-size+ (length *avm2-url-swf-data*))
+(defparameter *avm2-url-swf*
+  (make-array +avm2-url-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm2-url-swf-data*))
+
 (define-entry main "main" ()
   (put-table +rt-swf+ *avm2-swf* 0 +avm2-swf-size+)
   (when (and (= (rt-load +avm2-swf-size+) 1) (= (rt-start) 1))
@@ -1118,6 +1208,11 @@
   ;; Point, Rectangle and Matrix constructors
   (put-table +rt-swf+ *avm2-geom-swf* 0 +avm2-geom-size+)
   (when (= (rt-load +avm2-geom-size+) 1)
+    (when (= (rt-start) 1) (mv-goto 0 1 0) (rt-run 100000))
+    (rt-report))
+  ;; URLLoader, URLRequest, URLVariables and Loader
+  (put-table +rt-swf+ *avm2-url-swf* 0 +avm2-url-size+)
+  (when (= (rt-load +avm2-url-size+) 1)
     (when (= (rt-start) 1) (mv-goto 0 1 0) (rt-run 100000))
     (rt-report)))
 

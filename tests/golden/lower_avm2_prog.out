@@ -177,3 +177,25 @@ flash: stage 0x0 frames 1
 1
 0
 avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 4 AVM2
+flash: stage 0x0 frames 1
+data.txt
+text
+complete
+hi
+2
+2
+binary
+complete
+2
+104
+complete
+hi
+ioError
+1
+hi there
+complete
+2
+2
+ok
+avm2: returned

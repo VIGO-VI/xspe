@@ -70,4 +70,7 @@ flash: stopped: unresolved global/property [TextField] (arg=00000002)
 swf: v9 FWS frames 1 fps 25 tags 4 AVM2
 flash: stage 0x0 frames 1
 flash: stopped: unresolved global/property [Point] (arg=00000002)
+swf: v9 FWS frames 1 fps 25 tags 4 AVM2
+flash: stage 0x0 frames 1
+flash: stopped: unresolved global/property [URLRequest] (arg=00000002)
 [exit 0]

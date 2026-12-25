@@ -219,6 +219,35 @@
 (defconstant +avm2-sym-size+ (length *avm2-sym-swf-data*))
 (defparameter *avm2-sym-swf*
   (make-array +avm2-sym-size+ :element-type '(unsigned-byte 8) :initial-contents *avm2-sym-swf-data*))
+;; A class with a static slot and a static initialiser: the cinit sets the
+;; slot, and the script reads it through the class object after newclass.
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defparameter *avm2-static-swf-data*
+    (isa.avm2:avm2-swf-bytes
+      (isa.avm2:avm2-abc-bytes
+        :strings '("trace" "S" "v" "static ok" "cinit ran")
+        :namespaces '((22 1))
+        :multinames '((7 1 1) (7 1 2) (7 1 3))
+        :classes (list '(:name 2 :super 0 :init 0 :cinit 1 :itraits nil
+                         :ctraits ((:slot 3 1 0 0))))
+        :straits '((:class 2 0))
+        :methods (list
+                   '(:nparams 0 :locals 2 :maxstack 6
+                     :code ((pushnull) (newclass 0) (pop)
+                            (findpropstrict 1)
+                            (findpropstrict 2) (getproperty 2)
+                            (getproperty 3)
+                            (callpropvoid 1 1)
+                            (returnvoid)))
+                   '(:nparams 0 :locals 2 :maxstack 4
+                     :code ((getlocal_0) (pushscope)
+                            (findpropstrict 1) (pushstring 5) (callpropvoid 1 1)
+                            (getlocal_0) (pushstring 4) (initproperty 3)
+                            (returnvoid))))))))
+(defconstant +avm2-static-size+ (length *avm2-static-swf-data*))
+(defparameter *avm2-static-swf*
+  (make-array +avm2-static-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm2-static-swf-data*))
 
 ;; a ZWS SWF of 35 bytes: 'ZWS', version 13, FileLength 17, CompressedLength 23,
 ;; LZMAProperties 5D 00 10 00 00, and a raw LZMA1 stream from real xz:
@@ -247,6 +276,11 @@
   ;; a SymbolClass document class runs its constructor after the scripts
   (put-table +rt-swf+ *avm2-sym-swf* 0 +avm2-sym-size+)
   (when (= (rt-load +avm2-sym-size+) 1)
+    (when (= (rt-start) 1) (mv-goto 0 1 0) (rt-run 100000))
+    (rt-report))
+  ;; a class static initialiser runs once when the class is defined
+  (put-table +rt-swf+ *avm2-static-swf* 0 +avm2-static-size+)
+  (when (= (rt-load +avm2-static-size+) 1)
     (when (= (rt-start) 1) (mv-goto 0 1 0) (rt-run 100000))
     (rt-report)))
 

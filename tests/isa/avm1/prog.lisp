@@ -89,6 +89,12 @@
           (isa.avm1::action-push (:str "max"))
           (isa.avm1::action-call-method)
           (isa.avm1::action-trace)
+          ;; the lowercase math alias reaches the same object
+          (isa.avm1::action-push (:f64 3.7d0) (:i32 1) (:str "math"))
+          (isa.avm1::action-get-variable)
+          (isa.avm1::action-push (:str "floor"))
+          (isa.avm1::action-call-method)
+          (isa.avm1::action-trace)
           (isa.avm1::action-end))))))
 ;; A missing method is named in the stop report
 (eval-when (:compile-toplevel :load-toplevel :execute)

@@ -1307,6 +1307,86 @@
                          (return-from hle-avm1-call-method
                            (hle-avm1-ret cpu base isa.avm1:+t-obj+ (wrap 64 ro)))))))
                 (t nil))))
+          ;; AVM1 Sound objects
+          (when (= (isa.avm1:avm1-obj-get (wrap 32 ov) (make-avm1-lit cpu "__sound")) 1)
+            (let ((o (wrap 32 ov))
+                  (a0 (wrap 16 (- (+ (wrap 32 base) nargs) 1))))
+              (declare (type u32 o) (type u16 a0))
+              (cond
+                ((and (= nargs 1) (mov-name-is name "attachSound"))
+                 (when (= (aref (isa.avm1:avm1-tags cpu) a0) isa.avm1:+t-str+)
+                   (let* ((sr (wrap 32 (aref (isa.avm1:avm1-vals cpu) a0)))
+                          (cid (hle-sym-char cpu sr))
+                          (slot (if (= cid 0) #xFFFFFFFF
+                                    (dict-find (wrap 16 cid)))))
+                     (declare (type u32 sr cid slot))
+                     (when (/= slot #xFFFFFFFF)
+                       (mov-prop-set-int cpu o "__snd" (sext 32 slot)))))
+                 (return-from hle-avm1-call-method
+                   (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0)))
+                ((and (<= 0 nargs 2) (mov-name-is name "start"))
+                 (let* ((snd (mov-get-int cpu o "__snd"))
+                        (slot (if (< snd 0) 0 (wrap 32 snd)))
+                        (loops 1)
+                        (ch 0))
+                   (declare (type s32 snd) (type u32 slot loops ch))
+                   (when (>= nargs 2)
+                     (let ((i1 (wrap 16 (- (+ (wrap 32 base) nargs) 2))))
+                       (declare (type u16 i1))
+                       (let ((v (sext 32 (isa.avm1:avm1-to-i32
+                                         (aref (isa.avm1:avm1-tags cpu) i1)
+                                         (aref (isa.avm1:avm1-vals cpu) i1)))))
+                         (declare (type s32 v))
+                         (when (>= v 0) (setq loops (wrap 32 v))))))
+                   (when (or (> slot 0) (and (= slot 0) (>= snd 0)))
+                     (setq ch (sound-play (wrap 32 slot))))
+                   (when (/= ch 0)
+                     (when (/= loops 1)
+                       (sound-window (- ch 1) 0 0 loops))
+                     (mov-prop-set-int cpu o "__chan" (sext 32 ch))))
+                 (return-from hle-avm1-call-method
+                   (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0)))
+                ((and (= nargs 0) (mov-name-is name "stop"))
+                 (let ((ch (mov-get-int cpu o "__chan")))
+                   (declare (type s32 ch))
+                   (when (and (> ch 0) (<= ch +snd-max+))
+                     (setf (aref *snd-on* (- ch 1)) 0))
+                   (mov-prop-set-int cpu o "__chan" 0))
+                 (return-from hle-avm1-call-method
+                   (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0)))
+                ((and (= nargs 1) (mov-name-is name "setVolume"))
+                 (let ((v (sext 32 (isa.avm1:avm1-to-i32
+                                   (aref (isa.avm1:avm1-tags cpu) a0)
+                                   (aref (isa.avm1:avm1-vals cpu) a0)))))
+                   (declare (type s32 v))
+                   (when (< v 0) (setq v 0))
+                   (when (> v 100) (setq v 100))
+                   (mov-prop-set-int cpu o "__vol" v))
+                 (return-from hle-avm1-call-method
+                   (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0)))
+                ((and (= nargs 0) (mov-name-is name "getVolume"))
+                 (let ((v (mov-get-int cpu o "__vol")))
+                   (declare (type s32 v))
+                   (return-from hle-avm1-call-method
+                     (hle-avm1-ret cpu base isa.avm1:+t-int+
+                                   (wrap 64 (wrap 32 v))))))
+                ((and (= nargs 1) (mov-name-is name "setPan"))
+                 (let ((v (sext 32 (isa.avm1:avm1-to-i32
+                                   (aref (isa.avm1:avm1-tags cpu) a0)
+                                   (aref (isa.avm1:avm1-vals cpu) a0)))))
+                   (declare (type s32 v))
+                   (when (< v -100) (setq v -100))
+                   (when (> v 100) (setq v 100))
+                   (mov-prop-set-int cpu o "__pan" v))
+                 (return-from hle-avm1-call-method
+                   (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0)))
+                ((and (= nargs 0) (mov-name-is name "getPan"))
+                 (let ((v (mov-get-int cpu o "__pan")))
+                   (declare (type s32 v))
+                   (return-from hle-avm1-call-method
+                     (hle-avm1-ret cpu base isa.avm1:+t-int+
+                                   (wrap 64 (wrap 32 v))))))
+                (t nil))))
           (when (and (/= *avm1-shared-obj* 0) (= (wrap 32 ov) *avm1-shared-obj*)
                      (mov-name-is name "getLocal"))
             (let ((o (isa.avm1:avm1-make-obj cpu 8))
@@ -1662,7 +1742,9 @@
          (is-arr (and (= (aref (isa.avm1:avm1-tags cpu) nt) isa.avm1:+t-str+)
                       (mov-name-is name "Array")))
          (is-color (and (= (aref (isa.avm1:avm1-tags cpu) nt) isa.avm1:+t-str+)
-                        (mov-name-is name "Color"))))
+                        (mov-name-is name "Color")))
+         (is-sound (and (= (aref (isa.avm1:avm1-tags cpu) nt) isa.avm1:+t-str+)
+                        (mov-name-is name "Sound"))))
     (declare (type u16 sp nt ct base) (type u32 nargs name))
     ;; a guest function constructor: make an instance and enter its body
     (unless is-arr
@@ -1698,6 +1780,13 @@
                                isa.avm1:+t-bool+ 1)
         (isa.avm1:avm1-obj-set cpu o (make-avm1-lit cpu "rgb")
                                isa.avm1:+t-int+ 0))
+      (when is-sound
+        (isa.avm1:avm1-obj-set cpu o (make-avm1-lit cpu "__sound")
+                               isa.avm1:+t-bool+ 1)
+        (mov-prop-set-int cpu o "__snd" -1)
+        (mov-prop-set-int cpu o "__chan" 0)
+        (mov-prop-set-int cpu o "__vol" 100)
+        (mov-prop-set-int cpu o "__pan" 0))
       (when is-arr
         (dotimes (i nargs)
           (let ((buf (isa.avm1:avm1-alloc cpu 16))

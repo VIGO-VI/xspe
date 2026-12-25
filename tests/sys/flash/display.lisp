@@ -868,6 +868,66 @@
 (defparameter *avm1-text-swf*
   (make-array +avm1-text-size+ :element-type '(unsigned-byte 8) :initial-contents *avm1-text-swf-bytes*))
 
+;; An AVM1 SWF with an exported 5512 Hz mono 16-bit sound that a Sound object
+;; attaches, starts, sets volume and pan and queries.
+(defparameter *avm1-snd-swf-bytes*
+  (let* ((snd (tsw-tag 14 (append (tsw-u16 7) (list #x02) (tsw-u32 5512)
+                                  (loop for i from 0 below 5512
+                                        append (tsw-u16 (if (= (logand i 1) 0)
+                                                            1000 -1000))))))
+         (exp (tsw-tag 56 (append (tsw-u16 1) (tsw-u16 7)
+                                  (loop for ch across "shot" collect (char-code ch))
+                                  (list 0))))
+         (act (tsw-tag 12
+                       (isa.avm1:avm1-assemble
+                         '((isa.avm1::action-push (:i32 0) (:str "Sound"))
+                           (isa.avm1::action-new-object)
+                           (isa.avm1::action-store-register 1)
+                           (isa.avm1::action-pop)
+                           ;; attachSound("shot")
+                           (isa.avm1::action-push (:str "shot") (:i32 1) (:reg 1)
+                                                  (:str "attachSound"))
+                           (isa.avm1::action-call-method)
+                           (isa.avm1::action-pop)
+                           ;; start()
+                           (isa.avm1::action-push (:i32 0) (:reg 1) (:str "start"))
+                           (isa.avm1::action-call-method)
+                           (isa.avm1::action-pop)
+                           ;; setVolume(50) and trace(getVolume())
+                           (isa.avm1::action-push (:i32 50) (:i32 1) (:reg 1)
+                                                  (:str "setVolume"))
+                           (isa.avm1::action-call-method)
+                           (isa.avm1::action-pop)
+                           (isa.avm1::action-push (:i32 0) (:reg 1) (:str "getVolume"))
+                           (isa.avm1::action-call-method)
+                           (isa.avm1::action-trace)
+                           ;; setPan(-100) and trace(getPan())
+                           (isa.avm1::action-push (:i32 -100) (:i32 1) (:reg 1)
+                                                  (:str "setPan"))
+                           (isa.avm1::action-call-method)
+                           (isa.avm1::action-pop)
+                           (isa.avm1::action-push (:i32 0) (:reg 1) (:str "getPan"))
+                           (isa.avm1::action-call-method)
+                           (isa.avm1::action-trace)
+                           ;; stop() then start() reuses the first channel
+                           (isa.avm1::action-push (:i32 0) (:reg 1) (:str "stop"))
+                           (isa.avm1::action-call-method)
+                           (isa.avm1::action-pop)
+                           (isa.avm1::action-push (:i32 0) (:reg 1) (:str "start"))
+                           (isa.avm1::action-call-method)
+                           (isa.avm1::action-pop)
+                           (isa.avm1::action-end)))))
+         (show (tsw-tag 1 nil))
+         (end (tsw-tag 0 nil))
+         (body (append (tsw-rect 0 1280 0 1280) (list 0 24) (tsw-u16 1)
+                       exp snd act show end))
+         (flen (+ 8 (length body))))
+    (append (list 70 87 83 8) (tsw-u32 flen) body)))
+(defconstant +avm1-snd-size+ (length *avm1-snd-swf-bytes*))
+(defparameter *avm1-snd-swf*
+  (make-array +avm1-snd-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm1-snd-swf-bytes*))
+
 ;; An AVM2 Sound subclass mapped to a 5512 Hz mono 16-bit DefineSound by
 ;; SymbolClass.  Strings are 1-based: 1 Sound, 2 MySound, 3 play, 4 stop,
 ;; 5 length, 6 bytesTotal, 7 bytesLoaded, 8 isBuffering, 9 position, 10 sound,
@@ -1172,6 +1232,18 @@
       (host-write-string " line ")
       (host-write-hex (mem-read 32 (+ *fb-ea* (* 4 (+ (* 90 *fb-w*) 50)))) 8)
       (host-newline)))
+  ;; AVM1 Sound attachSound, start, volume and pan
+  (sound-stop-all)
+  (put-table +rt-swf+ *avm1-snd-swf* 0 +avm1-snd-size+)
+  (when (= (rt-load +avm1-snd-size+) 1)
+    (when (= (rt-start) 1)
+      (movie-run)
+      (let ((n 0))
+        (dotimes (i +snd-max+)
+          (when (/= (aref *snd-on* i) 0) (setq n (+ n 1))))
+        (host-write-string "avm1 snd on ") (host-write-udec n)
+        (host-newline)))
+    (rt-report))
   ;; AVM1 DefineEditText with an embedded font glyph
   (put-table +rt-swf+ *avm1-edit-text-swf* 0 +avm1-edit-text-size+)
   (when (= (rt-load +avm1-edit-text-size+) 1)

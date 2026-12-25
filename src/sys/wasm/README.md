@@ -63,7 +63,8 @@ the runner that calls their functions:
   as `wasi_snapshot_preview1` (`WASI-INSTANTIATE`): `fd_write` (fd 1 and 2), `proc_exit`, `args_sizes_get`,
   `args_get` (the arguments `WASI-SET-ARGS` gives) and `clock_time_get` (the monotonic clock).
 
-Not done yet: a validator before instantiation, block types with several values, exceptions, the rest of WASI
+Not done yet: validation before instantiation (`WASM-VALIDATE` is there, `src/isa/wasm/valid.lisp`; only the test
+suite's runner calls it), exceptions, the rest of WASI
 (`random_get`: the platform has no entropy source yet; files beyond fds 0 to 2; an environment), float
 arguments for `--invoke`, and states.
 

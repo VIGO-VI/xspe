@@ -4,7 +4,23 @@ avm2 ok
 3
 42
 [object]
-flash: stopped: unresolved method [abs] (arg=00000004)
+undefined
+[object]
+[object]
+avm2 ok
+m ran
+ctor
+got
+ctor
+listened
+listened
+true
+false
+7
+8
+9
+inherited
+avm2: returned
 swf: v13 ZWS frames 1 fps 12 tags 2 AVM1
 swf: v9 FWS frames 1 fps 25 tags 5 AVM2
 flash: stage 0x0 frames 1

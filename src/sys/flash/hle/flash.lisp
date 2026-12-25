@@ -143,6 +143,7 @@
           (bytes= (+ nm isa.avm1:+str-data+) ,s))))
 
 (defparameter *avm1-math-obj* 0)
+(defparameter *avm1-shared-obj* 0)
 (defparameter *math-rand* 305419896)
 
 (defun math-rand-f64 ()
@@ -517,18 +518,39 @@
     (let ((mid (mov-of-obj (wrap 32 ov))))
       (declare (type u16 mid))
       (when (= mid #xFFFF)
-        ;; host placeholder objects: a known no-op method returns undefined
+        ;; host placeholder objects: a known method returns a value
         (let ((name (wrap 32 mv))
-              (nargs (isa.avm1:avm1-to-u32 nt nv)))
-          (declare (type u32 name nargs))
+              (nargs (isa.avm1:avm1-to-u32 nt nv))
+              (base (wrap 16 (- sp 3 (isa.avm1:avm1-to-u32 nt nv)))))
+          (declare (type u32 name nargs) (type u16 base))
+          (when (and (/= *avm1-shared-obj* 0) (= (wrap 32 ov) *avm1-shared-obj*)
+                     (mov-name-is name "getLocal"))
+            (let ((o (isa.avm1:avm1-make-obj cpu 8))
+                  (data (isa.avm1:avm1-make-obj cpu 8)))
+              (declare (type u32 o data))
+              (if (or (= o 0) (= data 0))
+                  (return-from hle-avm1-call-method
+                    (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0))
+                  (progn
+                    (isa.avm1:avm1-obj-set cpu o (make-avm1-lit cpu "data")
+                                           isa.avm1:+t-obj+ data)
+                    (return-from hle-avm1-call-method
+                      (hle-avm1-ret cpu base isa.avm1:+t-obj+ (wrap 64 o)))))))
           (when (or (mov-name-is name "registerClass")
                     (mov-name-is name "allowDomain")
                     (mov-name-is name "showSettings")
                     (mov-name-is name "addListener")
-                    (mov-name-is name "removeListener"))
+                    (mov-name-is name "removeListener")
+                    (mov-name-is name "sendAndLoad")
+                    (mov-name-is name "loadMovie")
+                    (mov-name-is name "unloadMovie")
+                    (mov-name-is name "flush")
+                    (mov-name-is name "clear"))
             (return-from hle-avm1-call-method
-              (hle-avm1-ret cpu (wrap 16 (- sp 3 nargs))
-                            isa.avm1:+t-undef+ 0))))
+              (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0)))
+          (when (mov-name-is name "getBytesTotal")
+            (return-from hle-avm1-call-method
+              (hle-avm1-ret cpu base isa.avm1:+t-int+ 0))))
         (return-from hle-avm1-call-method 0))
       (let* ((nargs (isa.avm1:avm1-to-u32 nt nv))
              (name (wrap 32 mv))
@@ -640,6 +662,10 @@
         (isa.avm1:avm1-obj-set cpu g (make-avm1-lit cpu "System") isa.avm1:+t-obj+ sys)
         (isa.avm1:avm1-obj-set cpu g (make-avm1-lit cpu "Object") isa.avm1:+t-obj+ obj)
         (isa.avm1:avm1-obj-set cpu g (make-avm1-lit cpu "Mouse") isa.avm1:+t-obj+ mouse)))
+    (let ((so (isa.avm1:avm1-make-obj cpu 8)))
+      (when (/= so 0)
+        (isa.avm1:avm1-obj-set cpu g (make-avm1-lit cpu "SharedObject") isa.avm1:+t-obj+ so)
+        (setq *avm1-shared-obj* so)))
     (hle-movie-created cpu 0)
     1))
 
@@ -1007,6 +1033,7 @@
            (host-newline)
            (setf (isa.avm1:avm1-sp cpu) sp)
            1))
+        ((= kind isa.avm1:+nat-url+) 1)
         ((= kind #x40) (hle-avm1-new-object cpu))
         ((= kind #x52)
          (let ((r (hle-avm1-call-method cpu)))

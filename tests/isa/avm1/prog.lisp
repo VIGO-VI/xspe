@@ -155,6 +155,38 @@
           (isa.avm1::action-get-member)
           (isa.avm1::action-trace)
           (isa.avm1::action-end))))))
+;; A named sprite is a property of its parent clip
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun an-u16 (v) (list (logand v #xFF) (logand (ash v -8) #xFF)))
+  (defun an-u32 (v) (append (an-u16 (logand v #xFFFF)) (an-u16 (ash v -16))))
+  (defun an-tag (code pay)
+    (let ((n (length pay)))
+      (if (< n #x3F)
+          (append (an-u16 (logior (ash code 6) n)) pay)
+          (append (an-u16 (logior (ash code 6) #x3F)) (an-u32 n) pay))))
+  (defparameter *avm1-named-swf-data*
+    (let* ((sprite (an-tag 39 (append (an-u16 2) (an-u16 1) (an-tag 1 nil) (an-tag 0 nil))))
+           (place (an-tag 26 (append (list #x22) (an-u16 1) (an-u16 2)
+                                     (list 107 105 100 0))))
+           (acts (an-tag 12 (isa.avm1:avm1-assemble
+                              '((isa.avm1::action-push (:str "kid"))
+                                (isa.avm1::action-get-variable)
+                                (isa.avm1::action-push (:str "_x"))
+                                (isa.avm1::action-get-member)
+                                (isa.avm1::action-trace)))))
+           (body (append (list 0) (list 0 25) (an-u16 1) sprite place acts
+                         (an-tag 1 nil) (an-tag 0 nil)))
+           (flen (+ 8 (length body))))
+      (append (list 70 87 83 8) (an-u32 flen) body))))
+(defconstant +avm1-named-swf-size+ (length *avm1-named-swf-data*))
+(defmacro define-avm1-named-swf ()
+  `(progn
+     (declaim (type (simple-array (unsigned-byte 8) (,+avm1-named-swf-size+)) *avm1-named-swf*))
+     (defparameter *avm1-named-swf*
+       (make-array ,+avm1-named-swf-size+ :element-type '(unsigned-byte 8)
+                   :initial-contents ',*avm1-named-swf-data*))))
+(define-avm1-named-swf)
+
 (defconstant +avm1-str-swf-size+ (length *avm1-str-swf-data*))
 (defmacro define-avm1-str-swf ()
   `(progn
@@ -218,6 +250,10 @@
     (rt-report))
   (put-table +rt-swf+ *avm1-str-swf* 0 +avm1-str-swf-size+)
   (when (and (= (rt-load +avm1-str-swf-size+) 1) (= (rt-start) 1))
+    (rt-slice 100000))
+  (rt-report)
+  (put-table +rt-swf+ *avm1-named-swf* 0 +avm1-named-swf-size+)
+  (when (and (= (rt-load +avm1-named-swf-size+) 1) (= (rt-start) 1))
     (rt-slice 100000))
   (rt-report))
 

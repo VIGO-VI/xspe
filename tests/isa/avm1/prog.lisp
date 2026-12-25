@@ -26,6 +26,52 @@
           (isa.avm1::action-trace)
           (isa.avm1::action-end))))))
 
+;; host globals: this, Stage, System.security, Object and unescape
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defparameter *avm1-glob-swf-data*
+    (isa.avm1:avm1-swf-bytes
+      (isa.avm1:avm1-assemble
+        '((isa.avm1::action-push (:i32 0))
+          (isa.avm1::action-push (:str "this"))
+          (isa.avm1::action-get-variable)
+          (isa.avm1::action-push (:str "stop"))
+          (isa.avm1::action-call-method)
+          (isa.avm1::action-pop)
+          (isa.avm1::action-push (:str "Stage"))
+          (isa.avm1::action-get-variable)
+          (isa.avm1::action-push (:str "scaleMode") (:str "noScale"))
+          (isa.avm1::action-set-member)
+          (isa.avm1::action-push (:str "Stage"))
+          (isa.avm1::action-get-variable)
+          (isa.avm1::action-push (:str "scaleMode"))
+          (isa.avm1::action-get-member)
+          (isa.avm1::action-trace)
+          ;; System.security.allowDomain("*") is a no-op call
+          (isa.avm1::action-push (:str "*") (:i32 1) (:str "System"))
+          (isa.avm1::action-get-variable)
+          (isa.avm1::action-push (:str "security"))
+          (isa.avm1::action-get-member)
+          (isa.avm1::action-push (:str "allowDomain"))
+          (isa.avm1::action-call-method)
+          (isa.avm1::action-pop)
+          ;; unescape("%41%20") is "A "
+          (isa.avm1::action-push (:str "%41%20") (:i32 1) (:str "unescape"))
+          (isa.avm1::action-call-function)
+          (isa.avm1::action-trace)
+          ;; new Object()
+          (isa.avm1::action-push (:i32 0) (:str "Object"))
+          (isa.avm1::action-new-object)
+          (isa.avm1::action-trace)
+          (isa.avm1::action-end))))))
+(defconstant +avm1-glob-swf-size+ (length *avm1-glob-swf-data*))
+(defmacro define-avm1-glob-swf ()
+  `(progn
+     (declaim (type (simple-array (unsigned-byte 8) (,+avm1-glob-swf-size+)) *avm1-glob-swf*))
+     (defparameter *avm1-glob-swf*
+       (make-array ,+avm1-glob-swf-size+ :element-type '(unsigned-byte 8)
+                   :initial-contents ',*avm1-glob-swf-data*))))
+(define-avm1-glob-swf)
+
 (defconstant +avm1-swf-size+ (length *avm1-swf-data*))
 (defmacro define-avm1-swf ()
   `(progn
@@ -37,6 +83,10 @@
 (define-entry main "main" ()
   (put-table +rt-swf+ *avm1-swf* 0 +avm1-swf-size+)
   (when (and (= (rt-load +avm1-swf-size+) 1) (= (rt-start) 1))
+    (rt-slice 100000))
+  (rt-report)
+  (put-table +rt-swf+ *avm1-glob-swf* 0 +avm1-glob-swf-size+)
+  (when (and (= (rt-load +avm1-glob-swf-size+) 1) (= (rt-start) 1))
     (rt-slice 100000))
   (rt-report))
 

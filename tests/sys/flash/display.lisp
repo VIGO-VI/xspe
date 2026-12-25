@@ -740,6 +740,108 @@
 (defparameter *draw-swf*
   (make-array +draw-swf-size+ :element-type '(unsigned-byte 8) :initial-contents *draw-swf-bytes*))
 
+;; An AVM2 Sound subclass mapped to a 5512 Hz mono 16-bit DefineSound by
+;; SymbolClass.  Strings are 1-based: 1 Sound, 2 MySound, 3 play, 4 stop,
+;; 5 length, 6 bytesTotal, 7 bytesLoaded, 8 isBuffering, 9 position, 10 sound,
+;; 11 soundTransform, 12 volume, 13 pan, 14 SoundTransform, 15 trace,
+;; 16 ok, 17 bad, 18 ch ok, 19 null ch, 20 vol ok, 21 vol bad,
+;; 22 pan ok, 23 pan bad.
+(defparameter *avm2-snd-swf-bytes*
+  (let ((snd (tsw-tag 14 (append (tsw-u16 7) (list #x02) (tsw-u32 5512)
+                                 (loop for i from 0 below 5512
+                                       append (tsw-u16 (if (= (logand i 1) 0)
+                                                           1000 -1000)))))))
+    (isa.avm2:avm2-swf-bytes
+      (isa.avm2:avm2-abc-bytes
+        :strings '("Sound" "MySound" "play" "stop" "length" "bytesTotal"
+                   "bytesLoaded" "isBuffering" "position" "sound"
+                   "soundTransform" "volume" "pan" "SoundTransform" "trace"
+                   "ok" "bad" "ch ok" "null ch" "vol ok" "vol bad"
+                   "pan ok" "pan bad")
+        :namespaces '((22 1))
+        :multinames (loop for i from 1 to 23 collect (list 7 1 i))
+        :doubles '(0.5 0.25 1.0 0.0)
+        :classes (list '(:name 2 :super 1 :init 1 :itraits nil))
+        :scripts (list '(:init 0 :straits ((:class 2 0))))
+        :methods (list
+                   '(:nparams 0 :locals 5 :maxstack 12
+                     :code ((pushnull) (newclass 0) (pop)
+                            (findpropstrict 2) (constructprop 2 0) (setlocal_1)
+                            (findpropstrict 15) (getlocal_1) (getproperty 5)
+                            (callpropvoid 15 1)
+                            (findpropstrict 15) (getlocal_1) (getproperty 6)
+                            (callpropvoid 15 1)
+                            (findpropstrict 15) (getlocal_1) (getproperty 7)
+                            (callpropvoid 15 1)
+                            (findpropstrict 15) (getlocal_1) (getproperty 8)
+                            (callpropvoid 15 1)
+                            (getlocal_1) (callproperty 3 0) (setlocal_2)
+                            (findpropstrict 15)
+                            (getlocal_2) (pushnull) (ifstricteq lnull)
+                            (pushstring 18) (jump lprint1)
+                            lnull (pushstring 19)
+                            lprint1 (callpropvoid 15 1)
+                            (findpropstrict 15) (getlocal_2) (getproperty 9)
+                            (callpropvoid 15 1)
+                            (findpropstrict 15)
+                            (getlocal_2) (getproperty 10) (getlocal_1)
+                            (ifstricteq lsok)
+                            (pushstring 17) (jump lprint2)
+                            lsok (pushstring 16)
+                            lprint2 (callpropvoid 15 1)
+                            (findpropstrict 15)
+                            (getlocal_2) (getproperty 11) (getproperty 12)
+                            (pushdouble 3) (ifstricteq lv0ok)
+                            (pushstring 21) (jump lv0print)
+                            lv0ok (pushstring 20)
+                            lv0print (callpropvoid 15 1)
+                            (findpropstrict 15)
+                            (getlocal_2) (getproperty 11) (getproperty 13)
+                            (pushdouble 4) (ifstricteq lp0ok)
+                            (pushstring 23) (jump lp0print)
+                            lp0ok (pushstring 22)
+                            lp0print (callpropvoid 15 1)
+                            (findpropstrict 14) (pushdouble 1) (pushdouble 2)
+                            (constructprop 14 2) (setlocal_3)
+                            (findpropstrict 15)
+                            (getlocal_3) (getproperty 12) (pushdouble 1)
+                            (ifstricteq lvok)
+                            (pushstring 21) (jump lvprint)
+                            lvok (pushstring 20)
+                            lvprint (callpropvoid 15 1)
+                            (findpropstrict 15)
+                            (getlocal_3) (getproperty 13) (pushdouble 2)
+                            (ifstricteq lpok)
+                            (pushstring 23) (jump lpprint)
+                            lpok (pushstring 22)
+                            lpprint (callpropvoid 15 1)
+                            (getlocal_1) (pushbyte 0) (getlocal_3)
+                            (callproperty 3 2) (setlocal 4)
+                            (findpropstrict 15)
+                            (getlocal 4) (getproperty 11) (getproperty 12)
+                            (pushdouble 1) (ifstricteq lv2ok)
+                            (pushstring 21) (jump lv2print)
+                            lv2ok (pushstring 20)
+                            lv2print (callpropvoid 15 1)
+                            (findpropstrict 15)
+                            (getlocal 4) (getproperty 11) (getproperty 13)
+                            (pushdouble 2) (ifstricteq lp2ok)
+                            (pushstring 23) (jump lp2print)
+                            lp2ok (pushstring 22)
+                            lp2print (callpropvoid 15 1)
+                            (getlocal_2) (callpropvoid 4 0)
+                            (returnvoid)))
+                   '(:nparams 0 :locals 2 :maxstack 4
+                     :code ((getlocal_0) (pushscope)
+                            (getlocal_0) (constructsuper 0)
+                            (returnvoid)))))
+      :symbols '((7 "MySound"))
+      :extra-tags (list snd))))
+(defconstant +avm2-snd-size+ (length *avm2-snd-swf-bytes*))
+(defparameter *avm2-snd-swf*
+  (make-array +avm2-snd-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm2-snd-swf-bytes*))
+
 (define-entry main "main" ()
   ;; the ADPCM stream fields of 128 250 10 23 248 3: code 2 (4 bits a
   ;; sample), header sample 1000, step index 10
@@ -904,6 +1006,17 @@
       (host-write-string " red px ")
       (host-write-hex (mem-read 32 (+ *fb-ea* (* 4 (+ (* 9 64) 8)))) 8)
       (host-newline)))
+  ;; AVM2 Sound, SoundChannel and SoundTransform
+  (put-table +rt-swf+ *avm2-snd-swf* 0 +avm2-snd-size+)
+  (when (= (rt-load +avm2-snd-size+) 1)
+    (when (= (rt-start) 1) (mv-goto 0 1 0) (rt-run 100000))
+    (rt-report)
+    (host-write-string "avm2 snd playing ")
+    (let ((n 0))
+      (dotimes (i +snd-max+)
+        (when (/= (aref *snd-on* i) 0) (setq n (+ n 1))))
+      (host-write-udec n))
+    (host-newline))
   ;; AVM1 MovieClip drawing: a red square and a green stroked line
   (put-table +rt-swf+ *draw-swf* 0 +draw-swf-size+)
   (when (= (rt-load +draw-swf-size+) 1)

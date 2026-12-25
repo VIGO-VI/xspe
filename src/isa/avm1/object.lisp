@@ -101,6 +101,12 @@
         (when (/= ks 0)
           (setq ktag +t-str+ kea ks))))
     (cond
+      ((and (= otag +t-fn+) (= ktag +t-str+))
+       (let ((po (avm1-fn-props cpu oea)))
+         (move-sp -2)
+         (if (and (/= po 0) (= (avm1-obj-get po kea) 1))
+             (push-tv *avm1-res-tag* *avm1-res-val*)
+             (push-tv +t-undef+ 0))))
       ((and (or (= otag +t-obj+) (= otag +t-arr+)) (= ktag +t-str+))
        (let ((found (if (and (= otag +t-arr+) (= (avm1-str-is-length kea) 1))
                         (progn (setq *avm1-res-tag* +t-int+
@@ -127,9 +133,13 @@
         (when (/= ks 0)
           (setq ktag +t-str+ kea ks))))
     (move-sp -3)
-    (when (and (or (= otag +t-obj+) (= otag +t-arr+)) (= ktag +t-str+))
-      (when (= (avm1-obj-set cpu oea kea vtag vval) 0)
-        (raise :refused :address 1)))))
+    (let ((target (cond ((= otag +t-fn+) (avm1-fn-props cpu oea))
+                        ((or (= otag +t-obj+) (= otag +t-arr+)) oea)
+                        (t 0))))
+      (declare (type u32 target))
+      (when (and (/= target 0) (= ktag +t-str+))
+        (when (= (avm1-obj-set cpu target kea vtag vval) 0)
+          (raise :refused :address 1))))))
 
 (defavm1 action-delete
   (let ((kt (stack-tag -1)) (kea (wrap 32 (stack-val -1)))
@@ -168,20 +178,42 @@
     (avm1-enumerate cpu ot oea)))
 
 (defavm1 action-instance-of
-  (let ((ct (stack-tag -1)) (cv (wrap 32 (stack-val -1)))
+  (let ((ct (stack-tag -1)) (cv (stack-val -1))
         (ot (stack-tag -2)) (ov (wrap 32 (stack-val -2))))
     (move-sp -2)
-    (push-tv +t-bool+
-             (if (and (or (= ot +t-obj+) (= ot +t-arr+))
-                      (or (= ct +t-obj+) (= ct +t-arr+)))
-                 (avm1-instance-of cpu ov cv)
-                 0))))
+    (let ((proto (if (or (= ot +t-obj+) (= ot +t-arr+))
+                     (avm1-prototype-of cpu ct cv)
+                     0)))
+      (declare (type u32 proto))
+      (push-tv +t-bool+
+               (if (= proto 0) 0 (avm1-instance-of cpu ov proto))))))
 
 (defavm1 action-new-object (raise :native :address #x40))
 (defavm1 action-new-method (raise :native :address #x53))
 (defavm1 action-cast-op (raise :refused :address #x2B))
 (defavm1 action-implements-op (raise :refused :address #x2C))
-(defavm1 action-extends (raise :refused :address #x69))
+(defavm1 action-extends
+  (let ((stag (stack-tag -1)) (sval (wrap 32 (stack-val -1)))
+        (ctag (stack-tag -2)) (cval (wrap 32 (stack-val -2))))
+    (move-sp -2)
+    ;; the subclass is below the superclass on the stack
+    (let ((sprops 0) (sproto 0) (cprops 0) (cproto 0))
+      (declare (type u32 sprops sproto cprops cproto))
+      (cond ((= stag +t-fn+)
+             (setq sprops (avm1-fn-props cpu sval)
+                   sproto (avm1-prototype-of cpu stag (wrap 64 sval))))
+            ((or (= stag +t-obj+) (= stag +t-arr+))
+             (setq sprops sval sproto (avm1-prototype-of cpu stag (wrap 64 sval)))))
+      (cond ((= ctag +t-fn+)
+             (setq cprops (avm1-fn-props cpu cval)
+                   cproto (avm1-prototype-of cpu ctag (wrap 64 cval))))
+            ((or (= ctag +t-obj+) (= ctag +t-arr+))
+             (setq cprops cval cproto (avm1-prototype-of cpu ctag (wrap 64 cval)))))
+      (when (and (/= cprops 0) (/= sprops 0))
+        (with-isa (avm1) (set-mem 32 (+ cprops +obj-proto+) sprops)))
+      (when (and (/= cproto 0) (/= sproto 0))
+        (with-isa (avm1) (set-mem 32 (+ cproto +obj-proto+) sproto))))
+    nil))
 
 ;;; Host / Flash Player timeline and display natives
 (defavm1 action-trace (raise :native :address +nat-trace+))

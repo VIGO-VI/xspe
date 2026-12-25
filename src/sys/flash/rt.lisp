@@ -1670,6 +1670,7 @@
                  (stop +rt-no-heap+ 0)
                  (progn
                    (setf (aref *mv-obj* 0) o)
+                   (hle-avm2-bind-root cpu o)
                    (avm2-start-iinit cpu rec o))))))))
 
 (defun rt-avm2-next-script (cpu)

@@ -40,5 +40,5 @@ avm2 picture 64x64 hash 007FF9CC09443636 red 400 px FFFF0000 blue 100 px2 FF0000
 swf: v9 FWS frames 1 fps 25 tags 7 AVM2
 flash: stage 100x100 frames 1
 avm2: returned
-avm2 timeline 100x100 hash 02F8C70638FE0000 red 2500 black 7500 at 0,0 FF000000 at 25,25 FFFF0000 at 75,75 FF000000
+avm2 timeline 100x100 hash 02F8C70638FE0000 red 2500 black 7500 at 0,0 FF000000 at 25,25 FFFF0000 at 75,75 FF000000 going 1 stopped 0
 [exit 0]

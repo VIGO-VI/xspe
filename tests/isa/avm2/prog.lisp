@@ -200,6 +200,7 @@
 (define-entry main "main" ()
   (put-table +rt-swf+ *avm2-swf* 0 +avm2-swf-size+)
   (when (and (= (rt-load +avm2-swf-size+) 1) (= (rt-start) 1))
+    (mv-goto 0 1 0)
     (rt-run 100000))
   (rt-report)
   (put-table +rt-swf+ *zws-swf* 0 35)
@@ -208,7 +209,7 @@
   ;; two ABC units run in order
   (put-table +rt-swf+ *avm2-two-swf* 0 +avm2-two-size+)
   (when (= (rt-load +avm2-two-size+) 1)
-    (when (= (rt-start) 1) (rt-run 100000))
+    (when (= (rt-start) 1) (mv-goto 0 1 0) (rt-run 100000))
     (rt-report)))
 
 #-ctil (main)

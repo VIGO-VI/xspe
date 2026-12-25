@@ -49,6 +49,8 @@
 ;; the ABC units of the movie: each DoABC block has its own index
 (defparameter *rt-abcs* (make-array 8 :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *hle-fn-str* (make-array 32 :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *rt-cls-name-hash* (make-array 1024 :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *rt-cls-rec* (make-array 1024 :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *rt-abc-ea* (make-array 8 :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *rt-abc-len* (make-array 8 :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *rt-abc-count* 0)
@@ -508,6 +510,8 @@
                  (isa.avm2:avm2-xarg cpu) 0
                  (isa.avm2:avm2-halt cpu) isa.avm2:+halt-run+)
            (setq *rt-doc-done* 0)
+           (dotimes (ci 1024)
+             (setf (aref *rt-cls-name-hash* ci) 0 (aref *rt-cls-rec* ci) 0))
            (isa.avm2:avm2-class-reset)
            (movie-reset)
            (let ((g (isa.avm2:avm2-make-obj cpu 0 32)))

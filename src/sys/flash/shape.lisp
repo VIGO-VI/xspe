@@ -1085,6 +1085,8 @@
                (bitmap-draw s cx-base))
               ((or (= tt swf-tag-define-text) (= tt swf-tag-define-text2))
                (text-draw s))
+              ((= tt swf-tag-define-edit-text)
+               (edit-text-draw s))
               ((or (= tt swf-tag-define-button) (= tt swf-tag-define-button2))
                (button-draw s mb cx-base bs))))))
   nil)

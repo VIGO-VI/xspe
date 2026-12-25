@@ -1077,11 +1077,11 @@
                    "pan ok" "pan bad")
         :namespaces '((22 1))
         :multinames (loop for i from 1 to 23 collect (list 7 1 i))
-        :doubles '(0.5 0.25 1.0 0.0)
+        :doubles '(0.5 0.25 1.0 0.0 -1.0)
         :classes (list '(:name 2 :super 1 :init 1 :itraits nil))
         :scripts (list '(:init 0 :straits ((:class 2 0))))
         :methods (list
-                   '(:nparams 0 :locals 5 :maxstack 12
+                   '(:nparams 0 :locals 7 :maxstack 12
                      :code ((pushnull) (newclass 0) (pop)
                             (findpropstrict 2) (constructprop 2 0) (setlocal_1)
                             (findpropstrict 15) (getlocal_1) (getproperty 5)
@@ -1152,6 +1152,15 @@
                             (getlocal 4) (callpropvoid 4 0)
                             (getlocal_1) (getlocal_3) (setproperty 11)
                             (getlocal_1) (pushbyte 0) (callpropvoid 3 1)
+                            ;; lower the playing channel transform volume
+                            (getlocal_3) (pushdouble 2) (setproperty 12)
+                            ;; a second channel gets a new transform through
+                            ;; SoundChannel.soundTransform
+                            (findpropstrict 14) (pushdouble 2) (pushdouble 5)
+                            (constructprop 14 2) (setlocal 5)
+                            (getlocal_1) (pushbyte 0) (callproperty 3 1)
+                            (setlocal 6)
+                            (getlocal 6) (getlocal 5) (setproperty 11)
                             (returnvoid)))
                    '(:nparams 0 :locals 2 :maxstack 4
                      :code ((getlocal_0) (pushscope)

@@ -85,8 +85,8 @@ pan ok
 vol ok
 pan ok
 avm2: returned
-avm2 snd playing 1
-avm2 snd mix 375 500 375 500 375 500 375 500
+avm2 snd playing 2
+avm2 snd mix 437 250 437 250 437 250 437 250
 swf: v8 FWS frames 1 fps 24 tags 4 AVM1
 flash: stage 100x100 frames 1
 draw size 100x100 red 2500 green 119 px FFFF0000 line FF00FF00

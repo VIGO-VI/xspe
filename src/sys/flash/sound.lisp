@@ -24,6 +24,7 @@
 (defparameter *snd-ecount* (make-array +snd-max+ :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *snd-vol* (make-array +snd-max+ :element-type '(signed-byte 32) :initial-element 65536))
 (defparameter *snd-pan* (make-array +snd-max+ :element-type '(signed-byte 32) :initial-element 0))
+(defparameter *snd-tobj* (make-array +snd-max+ :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *env-pos* (make-array (* +snd-max+ 8) :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *env-l* (make-array (* +snd-max+ 8) :element-type '(unsigned-byte 32) :initial-element 32768))
 (defparameter *env-r* (make-array (* +snd-max+ 8) :element-type '(unsigned-byte 32) :initial-element 32768))
@@ -61,7 +62,8 @@
         (aref *snd-loops* slot) 1
         (aref *snd-ecount* slot) 0
         (aref *snd-vol* slot) 65536
-        (aref *snd-pan* slot) 0)
+        (aref *snd-pan* slot) 0
+        (aref *snd-tobj* slot) 0)
   (+ slot 1))
 
 (defun sound-play-mp3 (s ea)
@@ -119,6 +121,13 @@
                       (if (/= (logand (ash fmtb -1) 1) 0) 16 8)
                       (snd-rate (logand (ash fmtb -2) 3))))
           (t 0))))
+
+(defun sound-bind-transform (slot obj)
+  "record the guest SoundTransform object EA OBJ on mixer channel SLOT"
+  (declare (type u32 slot obj))
+  (when (< slot +snd-max+)
+    (setf (aref *snd-tobj* slot) obj))
+  nil)
 
 (defun sound-set-gain (slot vol pan)
   "set the mixer gain of SLOT: VOL 0..65536 is 0..1 and PAN -65536..65536 is left..right"

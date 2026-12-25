@@ -771,6 +771,7 @@
                          (stop +rt-no-heap+ 0)
                          (progn
                            (isa.avm2:avm2-obj-set cpu (wrap 32 rval) ks vtag vval)
+                           (hle-avm2-set cpu rtag rval ea len vtag vval)
                            (setf (isa.avm2:avm2-sp cpu) ridx)
                            (avm2-advance cpu))))
                    (if (= (hle-avm2-set cpu rtag rval ea len vtag vval) 1)

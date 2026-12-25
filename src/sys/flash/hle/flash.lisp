@@ -1024,7 +1024,7 @@
 (defun hle-avm2-render ()
   "draw the AVM2 display tree of the stage into the picture -> 1, or 0"
   (when (= *fb-ok* 0) (return-from hle-avm2-render 0))
-  (fb-clear (logior #xFF000000 *flash-bg*))
+  (movie-render)
   (hle-draw-object *hle-stage* 0 0 0)
   1)
 

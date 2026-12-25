@@ -428,6 +428,32 @@
 (defparameter *avm2-draw-swf*
   (make-array +avm2-draw-size+ :element-type '(unsigned-byte 8) :initial-contents *avm2-draw-swf-bytes*))
 
+;; An AVM2 SWF with a black 100 x 100 stage: frame 1 places a DefineShape (a
+;; red 50 x 50 square at 25,25) and runs a minimal script that returns.
+(defparameter *avm2-timeline-swf-bytes*
+  (let* ((shape (tsw-tag 2 (append (tsw-u16 1) (tsw-rect 500 1500 500 1500)
+                                   (list 1 0 255 0 0)
+                                   (list 0)
+                                   (list #x10)
+                                   (tsw-shape-records))))
+         (place (tsw-tag 26 (append (list 6 1 0 1 0) (tsw-matrix-identity))))
+         (abc (isa.avm2:avm2-abc-bytes
+                :methods (list '(:nparams 0 :locals 2 :maxstack 2
+                                 :code ((returnvoid))))))
+         (abc-tag (tsw-tag 82 (append (tsw-u32 1) (list 0) abc)))
+         (fa (tsw-tag 69 (tsw-u32 #x00000008)))
+         (bg (tsw-tag 9 (list 0 0 0)))
+         (show (tsw-tag 1 nil))
+         (end (tsw-tag 0 nil))
+         (tags (append fa bg shape place abc-tag show end))
+         (body (append (tsw-rect 0 2000 0 2000) (list 0 25) (tsw-u16 1) tags))
+         (flen (+ 8 (length body))))
+    (append (list 70 87 83 9) (tsw-u32 flen) body)))
+(defconstant +avm2-timeline-size+ (length *avm2-timeline-swf-bytes*))
+(defparameter *avm2-timeline-swf*
+  (make-array +avm2-timeline-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm2-timeline-swf-bytes*))
+
 (define-entry main "main" ()
   ;; the ADPCM stream fields of 128 250 10 23 248 3: code 2 (4 bits a
   ;; sample), header sample 1000, step index 10
@@ -521,6 +547,25 @@
       (host-write-string " px3 ") (host-write-hex (mem-read 32 (+ *fb-ea* (* 4 (+ (* 55 64) 55)))) 8)
       (host-write-string " cyan ") (host-write-udec (fb-count #xFF00FFFF))
       (host-write-string " px4 ") (host-write-hex (mem-read 32 (+ *fb-ea* (* 4 (+ (* 55 64) 30)))) 8)
+      (host-newline)))
+  ;; AVM2: a shape placed on the timeline draws in the stage picture
+  (put-table +rt-swf+ *avm2-timeline-swf* 0 +avm2-timeline-size+)
+  (when (= (rt-load +avm2-timeline-size+) 1)
+    (when (= (rt-start) 1) (rt-run 100000))
+    (rt-report)
+    (when (= *fb-ok* 1)
+      (hle-avm2-render)
+      (host-write-string "avm2 timeline ") (host-write-udec *fb-w*)
+      (host-write-string "x") (host-write-udec *fb-h*)
+      (host-write-string " hash ") (host-write-hex (fb-hash) 16)
+      (host-write-string " red ") (host-write-udec (fb-count #xFFFF0000))
+      (host-write-string " black ") (host-write-udec (fb-count #xFF000000))
+      (host-write-string " at 0,0 ")
+      (host-write-hex (mem-read 32 (+ *fb-ea* (* 4 (+ (* 0 *fb-w*) 0)))) 8)
+      (host-write-string " at 25,25 ")
+      (host-write-hex (mem-read 32 (+ *fb-ea* (* 4 (+ (* 25 *fb-w*) 25)))) 8)
+      (host-write-string " at 75,75 ")
+      (host-write-hex (mem-read 32 (+ *fb-ea* (* 4 (+ (* 75 *fb-w*) 75)))) 8)
       (host-newline))))
 
 #-ctil (main)

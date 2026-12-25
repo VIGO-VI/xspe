@@ -12,6 +12,7 @@
 ;;;;   abc           address of parsed ABC index (src/lib/abc.lisp)
 ;;;;   mth           address of current method_body_info record in ABC index
 ;;;;   globals       guest address of global scope object record
+;;;;   array-class   class record of the runtime Array builtin, or 0
 ;;;;   heap, hend    bump-allocated guest heap
 ;;;;   exc, xarg     pending exception/stop code and argument
 ;;;;   xtag, xval    thrown ActionScript exception value
@@ -40,6 +41,7 @@
   (abc 0 :type (unsigned-byte 32))
   (mth 0 :type (unsigned-byte 32))
   (globals 0 :type (unsigned-byte 32))
+  (array-class 0 :type (unsigned-byte 32))
   (heap 0 :type (unsigned-byte 32))
   (hend 0 :type (unsigned-byte 32))
   (exc 0 :type (unsigned-byte 8))

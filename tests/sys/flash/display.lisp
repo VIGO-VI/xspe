@@ -990,6 +990,37 @@
   (make-array +avm2-so-gone-size+ :element-type '(unsigned-byte 8)
               :initial-contents *avm2-so-gone-swf-bytes*))
 
+;; An AVM2 SWF whose array literal comes from the newarray opcode rather
+;; than the Array constructor.  It traces the literal length, writes it
+;; with ByteArray.writeObject, reads it back and traces the decoded
+;; length, which requires the literal object to carry the Array class.
+;; Strings are 1-based: 1 trace, 2 length, 3 ByteArray, 4 writeObject,
+;; 5 position, 6 readObject.
+(defparameter *avm2-arrlit-swf-bytes*
+  (isa.avm2:avm2-swf-bytes
+    (isa.avm2:avm2-abc-bytes
+      :strings '("trace" "length" "ByteArray" "writeObject" "position"
+                 "readObject")
+      :namespaces '((22 1))
+      :multinames (loop for i from 1 to 6 collect (list 7 1 i))
+      :methods (list
+                 '(:nparams 0 :locals 4 :maxstack 8
+                   :code ((pushbyte 11) (pushbyte 22) (pushbyte 33)
+                          (newarray 3) (setlocal_1)
+                          (findpropstrict 1) (getlocal_1) (getproperty 2)
+                          (callpropvoid 1 1)
+                          (findpropstrict 3) (constructprop 3 0) (setlocal_2)
+                          (getlocal_2) (getlocal_1) (callpropvoid 4 1)
+                          (getlocal_2) (pushbyte 0) (setproperty 5)
+                          (getlocal_2) (callproperty 6 0) (setlocal_3)
+                          (findpropstrict 1) (getlocal_3) (getproperty 2)
+                          (callpropvoid 1 1)
+                          (returnvoid)))))))
+(defconstant +avm2-arrlit-size+ (length *avm2-arrlit-swf-bytes*))
+(defparameter *avm2-arrlit-swf*
+  (make-array +avm2-arrlit-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm2-arrlit-swf-bytes*))
+
 ;; An AVM1 SWF with a DefineFont2 named TestFont and a centred HTML
 ;; DefineEditText whose visible initial text is A in red.
 (defparameter *avm1-edit-text-swf-bytes*
@@ -1735,6 +1766,11 @@
     (when (= (rt-start) 1) (mv-goto 0 1 0) (rt-run 100000))
     (rt-report))
   (setq lib::*ref-host-user-settings* nil)
+  ;; AVM2 array literal newarray objects carry the Array class
+  (put-table +rt-swf+ *avm2-arrlit-swf* 0 +avm2-arrlit-size+)
+  (when (= (rt-load +avm2-arrlit-size+) 1)
+    (when (= (rt-start) 1) (mv-goto 0 1 0) (rt-run 100000))
+    (rt-report))
   ;; AVM2 stage keyboard and mouse event listeners receive input events
   (put-table +rt-swf+ *avm2-input-swf* 0 +avm2-input-size+)
   (when (= (rt-load +avm2-input-size+) 1)

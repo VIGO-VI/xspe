@@ -65,7 +65,8 @@
 
 (defavm2 newarray
   (let* ((n (op-u30))
-         (arr (avm2-make-obj cpu 0 (if (< n 8) 8 n))))
+         (arr (avm2-make-obj cpu (avm2-array-class cpu)
+                             (if (< n 8) 8 n))))
     (if (= arr 0)
         (raise :refused :address 1)
         (progn

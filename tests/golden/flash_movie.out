@@ -33,6 +33,9 @@ movie 0 frame 2 entries 1
   depth 12 char 12 child 65535 mat 65536 65536 20000 20000
 movie 1 frame 1 entries 0
 picture 100x100 hash 02FB0407FD04FBF8 at 25,25 FFFFFFFF at 0,0 FFFFFFFF red 0 blue 0 at 30,30 FFFFFFFF bfill FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF mask FFFFFFFFFFFFFFFF gfill FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF bmp FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF
+swf: v9 FWS frames 1 fps 24 tags 4 AVM1
+flash: stage 100x100 frames 1
+malformed button ok
 swf: v9 FWS frames 1 fps 25 tags 4 AVM2
 flash: stage 0x0 frames 1
 avm2: returned

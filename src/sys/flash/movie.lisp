@@ -733,8 +733,16 @@
           (let ((blen (le16 p))
                 (cond2 (le16 (+ p 2))))
             (declare (type u32 blen cond2))
-            (let ((al (if (= blen 0) (- (+ ea len) (+ p 4)) (- blen 4))))
-              (declare (type u32 al))
+            ;; a nonzero record size includes its four-byte header
+            (when (and (/= blen 0) (< blen 4)) (return))
+            (let* ((end (+ ea len))
+                   (rem (if (>= end (+ p 4)) (- end (+ p 4)) 0))
+                   (al (if (= blen 0)
+                           rem
+                           (let ((n (- blen 4)))
+                             (declare (type u32 n))
+                             (if (> n rem) rem n)))))
+              (declare (type u32 end rem al))
               (when (and (> al 0) (< *btn-an* +btn-max+))
                 (setf (aref *btn-cond* *btn-an*) cond2
                       (aref *btn-aea* *btn-an*) (+ p 4)

@@ -873,6 +873,57 @@
   (make-array +avm2-sched-size+ :element-type '(unsigned-byte 8)
               :initial-contents *avm2-sched-swf-data*))
 
+;; TextField editing methods, computed text metrics and TextFormat
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defparameter *avm2-tf-swf-data*
+    (isa.avm2:avm2-swf-bytes
+      (isa.avm2:avm2-abc-bytes
+        :strings '("trace" "TextField" "text" "AB" "appendText" "C"
+                   "insertText" "X" "replaceText" "Y" "length" "textWidth"
+                   "numLines" "textHeight" "TextFormat" "font" "Arial"
+                   "setTextFormat" "getTextFormat" "size" "color"
+                   "defaultTextFormat")
+        :namespaces '((22 1))
+        :multinames '((7 1 1) (7 1 2) (7 1 3) (7 1 4) (7 1 5) (7 1 6)
+                      (7 1 7) (7 1 8) (7 1 9) (7 1 10) (7 1 11) (7 1 12)
+                      (7 1 13) (7 1 14) (7 1 15) (7 1 16) (7 1 17)
+                      (7 1 18) (7 1 19) (7 1 20) (7 1 21) (7 1 22))
+        :methods (list
+                   '(:nparams 0 :locals 3 :maxstack 8
+                     :code ((findpropstrict 2) (constructprop 2 0) (setlocal_1)
+                            (getlocal_1) (pushstring 4) (setproperty 3)
+                            (getlocal_1) (pushstring 6) (callpropvoid 5 1)
+                            (getlocal_1) (pushstring 8) (pushbyte 1)
+                            (callpropvoid 7 2)
+                            (getlocal_1) (pushbyte 2) (pushbyte 3)
+                            (pushstring 10) (callpropvoid 9 3)
+                            (findpropstrict 1) (getlocal_1) (getproperty 3)
+                            (callpropvoid 1 1)
+                            (findpropstrict 1) (getlocal_1) (getproperty 11)
+                            (callpropvoid 1 1)
+                            (findpropstrict 1) (getlocal_1) (getproperty 12)
+                            (callpropvoid 1 1)
+                            (findpropstrict 1) (getlocal_1) (getproperty 13)
+                            (callpropvoid 1 1)
+                            (findpropstrict 1) (getlocal_1) (getproperty 14)
+                            (callpropvoid 1 1)
+                            (findpropstrict 15) (pushstring 17) (pushbyte 14)
+                            (pushshort 255) (constructprop 15 3) (setlocal_2)
+                            (getlocal_1) (getlocal_2) (callpropvoid 18 1)
+                            (findpropstrict 1) (getlocal_1) (callproperty 19 0)
+                            (getproperty 16) (callpropvoid 1 1)
+                            (findpropstrict 1) (getlocal_1) (getproperty 12)
+                            (callpropvoid 1 1)
+                            (findpropstrict 1) (getlocal_1) (getproperty 14)
+                            (callpropvoid 1 1)
+                            (findpropstrict 1) (getlocal_1) (callproperty 19 0)
+                            (getproperty 21) (callpropvoid 1 1)
+                            (returnvoid))))))))
+(defconstant +avm2-tf-size+ (length *avm2-tf-swf-data*))
+(defparameter *avm2-tf-swf*
+  (make-array +avm2-tf-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm2-tf-swf-data*))
+
 ;; a ZWS SWF of 35 bytes: 'ZWS', version 13, FileLength 17, CompressedLength 23,
 ;; LZMAProperties 5D 00 10 00 00, and a raw LZMA1 stream from real xz:
 ;;   xz --format=raw --lzma1=lc=3,lp=0,pb=2,dict=4096
@@ -997,6 +1048,11 @@
     (rt-report)
     (setq *timer-clock* (wrap 32 (+ *timer-clock* 20)))
     (rt-slice 100000)
+    (rt-report))
+  ;; TextField editing methods and TextFormat metrics
+  (put-table +rt-swf+ *avm2-tf-swf* 0 +avm2-tf-size+)
+  (when (= (rt-load +avm2-tf-size+) 1)
+    (when (= (rt-start) 1) (mv-goto 0 1 0) (rt-run 100000))
     (rt-report)))
 
 #-ctil (main)

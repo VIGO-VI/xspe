@@ -38,7 +38,7 @@
             (setq *fg-ea* (+ ea o0) *fg-len* (- o1 o0))
             1))
         (let* ((flags (mem-read 8 (+ ea 2)))
-               (wide (if (/= (logand flags 8) 0) 1 0))
+               (wide (if (/= (logand flags 2) 0) 1 0))
                (nlen (mem-read 8 (+ ea 4)))
                (q (+ ea 5 nlen))
                (n (le16 q)))
@@ -213,3 +213,85 @@
                             (setq penx (sext 32 (wrap 32 (+ penx ad))))))
                         (setq p (+ p (ash (+ bp 7) -3))))))))))))
     nil))
+
+(defun font-name-id (name-s)
+  "the character id of the DefineFont2/3 whose name matches AVM2 string NAME-S, or 0"
+  (declare (type u32 name-s))
+  (when (= name-s 0) (return-from font-name-id 0))
+  (let ((sl (with-isa (isa.avm2:avm2) (mem 32 (+ name-s isa.avm2:+avm2-str-len+))))
+        (se (+ name-s isa.avm2:+avm2-str-data+))
+        (i 0) (res 0))
+    (declare (type u32 sl se i res))
+    (loop while (and (< i *ch-count*) (= res 0)) do
+      (let ((tt (aref *ch-type* i)))
+        (declare (type u16 tt))
+        (when (or (= tt swf-tag-define-font2) (= tt swf-tag-define-font3))
+          (let* ((ea (aref *ch-ea* i))
+                 (nlen (mem-read 8 (+ ea 4))))
+            (declare (type u32 ea nlen))
+            (when (= nlen sl)
+              (let ((j 0) (ok 1))
+                (declare (type u32 j ok))
+                (loop while (and (< j sl) (= ok 1)) do
+                  (let ((a (mem-read 8 (+ ea 5 j)))
+                        (b (with-isa (isa.avm2:avm2) (mem 8 (+ se j)))))
+                    (declare (type u32 a b))
+                    (when (and (>= a 65) (<= a 90)) (setq a (+ a 32)))
+                    (when (and (>= b 65) (<= b 90)) (setq b (+ b 32)))
+                    (when (/= a b) (setq ok 0)))
+                  (setq j (+ j 1)))
+                (when (= ok 1) (setq res (aref *ch-id* i))))))))
+      (setq i (+ i 1)))
+    res))
+
+(defun font-code-glyph (font-id code)
+  "the glyph index of CODE in DefineFont2/3 FONT-ID, or #xFFFFFFFF"
+  (declare (type u16 font-id) (type u32 code))
+  (let ((s (dict-find font-id)))
+    (declare (type u32 s))
+    (when (= s #xFFFFFFFF) (return-from font-code-glyph #xFFFFFFFF))
+    (let ((tt (aref *ch-type* s)))
+      (declare (type u16 tt))
+      (unless (or (= tt swf-tag-define-font2) (= tt swf-tag-define-font3))
+        (return-from font-code-glyph #xFFFFFFFF))
+      (let* ((ea (aref *ch-ea* s))
+             (flags (mem-read 8 (+ ea 2)))
+             (wideoff (if (/= (logand flags 2) 0) 1 0))
+             (widecode (if (/= (logand flags 1) 0) 1 0))
+             (nlen (mem-read 8 (+ ea 4)))
+             (q (+ ea 5 nlen))
+             (n (le16 q))
+             (cp (+ q 2 (if (= wideoff 1) (* n 4) (* n 2))))
+             (ng (if (= widecode 1) (le16 cp) (mem-read 8 cp)))
+             (cp2 (if (= widecode 1) (+ cp 2) (+ cp 1)))
+             (i 0))
+        (declare (type u32 ea flags wideoff widecode nlen q n cp ng cp2 i))
+        (loop while (< i ng) do
+          (let ((c (if (= widecode 1) (le16 (+ cp2 (* i 2))) (mem-read 8 (+ cp2 i)))))
+            (declare (type u32 c))
+            (when (= c code) (return-from font-code-glyph (wrap 32 i))))
+          (setq i (+ i 1)))
+        #xFFFFFFFF))))
+
+(defparameter *hle-font3x5*
+  (make-array 64 :element-type '(unsigned-byte 16) :initial-element 0
+              :initial-contents '(
+      0 9346 23040 24445 14478 21157 10923 9216
+      5265 17556 2728 1488 20 448 2 4772
+      31599 11415 29671 29647 23497 31183 31215 29266
+      31727 31695 1040 1044 5393 3640 17492 29378
+      31719 11245 27566 31015 27502 31143 31140 31087
+      23533 29847 4714 23469 18727 24557 24573 11114
+      27556 11135 27565 31183 29842 23407 23402 23549
+      23213 23186 29351 31015 18569 29263 10752 7)))
+
+
+(defun font3x5-glyph (code)
+  "the 3x5 bitmap of CODE, mapping lower case to upper case -> 15 bits"
+  (declare (type u32 code))
+  (let ((c code))
+    (declare (type u32 c))
+    (when (and (>= c 97) (<= c 122)) (setq c (- c 32)))
+    (if (or (< c 32) (> c 95))
+        0
+        (aref *hle-font3x5* (- c 32)))))

@@ -45,6 +45,10 @@ swf: v9 FWS frames 1 fps 25 tags 4 AVM2
 flash: stage 0x0 frames 1
 avm2: returned
 avm2 path hash 007FF8C5A30F4105 red 361 green 101 blue 200 yellow 22 purple 400 center FFFF0000 edge FF00FF00 tri FF0000FF curve FFFFFF00 grad FF7F007F
+swf: v9 FWS frames 1 fps 25 tags 4 AVM2
+flash: stage 0x0 frames 1
+avm2: returned
+avm2 text hash 008007FF2C38CB48 red 48
 swf: v8 FWS frames 1 fps 24 tags 4 AVM1
 flash: stage 100x100 frames 1
 draw size 100x100 red 2500 green 119 px FFFF0000 line FF00FF00

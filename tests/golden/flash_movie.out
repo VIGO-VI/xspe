@@ -61,6 +61,10 @@ flash: stage 0x0 frames 1
 16711680
 avm2: returned
 avm2 bmp hash 0080071BD7CC2098 red 16 blue 84 blue px FF0000FF red px FFFF0000
+swf: v9 FWS frames 1 fps 25 tags 4 AVM2
+flash: stage 0x0 frames 1
+avm2: returned
+avm2 loader image hash 008007FF8CDA6AA6 red 100 white 3996
 swf: v9 FWS frames 1 fps 25 tags 6 AVM2
 flash: stage 0x0 frames 1
 1000

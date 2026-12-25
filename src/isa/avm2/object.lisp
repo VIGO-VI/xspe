@@ -37,9 +37,16 @@
             (push-tv +t-obj+ (avm2-globals cpu))))))
 
 (defavm2 getscopeobject
-  (let ((idx (op-u8)))
-    (if (< idx (avm2-sc cpu))
-        (push-tv (scope-tag idx) (scope-val idx))
+  ;; the index is relative to this frame's scope base, saved in its link slot
+  (let* ((idx (op-u8))
+         (base (if (> (avm2-depth cpu) 0)
+                   (wrap 16 (aref (avm2-vals cpu)
+                                  (wrap 16 (+ (avm2-fl cpu) +link-sc+))))
+                   0))
+         (a (wrap 16 (+ base idx))))
+    (declare (type u16 base a))
+    (if (< a (avm2-sc cpu))
+        (push-tv (scope-tag a) (scope-val a))
         (push-tv +t-undef+ 0))))
 
 (defavm2 newobject

@@ -120,3 +120,13 @@ foreach(edition mvp:wasm1:- wasm20:wasm2:wasm1 wasm30:wasm3,threads:wasm2)
             ${features} ${below} ${XSPE_GOLDEN_DIR}/wasm_emit_${model}.out)
     endif()
 endforeach()
+
+# The prices: every instruction has one under core's generic model and in each engine's (src/isa/wasm/cost, which
+# tools/isameas measured). isameas_wasm_gen: the module that measures them is one that our validator accepts.
+set(wasm_costs v8 spidermonkey jsc wasmtime)
+list(TRANSFORM wasm_costs REPLACE "(.+)" "${PROJECT_SOURCE_DIR}/src/isa/wasm/cost/\\1.lisp")
+xspe_wasm_files(wasm_files wasm30)
+xspe_eval_test(wasm_cost ${XSPE_CORE} ${wasm_files} ${wasm_costs} ${CMAKE_CURRENT_LIST_DIR}/cost.lisp)
+add_test(NAME isameas_wasm_gen COMMAND $<TARGET_FILE:ctil> @${xspe_ctil_optdir}/isameas_wasm_gen.rsp
+    --set isameas=gen --set isameas-out=${CMAKE_CURRENT_BINARY_DIR}/wasm/bench.txt --eval ${xspe_ctil_cache_args}
+    ${XSPE_CORE} ${wasm_files} ${PROJECT_SOURCE_DIR}/tools/isameas/isameas.lisp ${PROJECT_SOURCE_DIR}/tools/isameas/wasm.lisp)

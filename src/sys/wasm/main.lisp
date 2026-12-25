@@ -284,7 +284,7 @@
           ((= s +wr-done+)
            (when (and (= *phase* 2) (/= *opt-invoke* arg-none))
              (dotimes (k *wr-nresults*)
-               (let ((type (wasm-func-value-type *invoked* 1 k)) (v (aref *wr-results* k)))
+               (let ((type (wasm-func-value-type *invoked* 1 k)) (v (wrap 64 (aref *wr-results* k))))
                  (declare (type u32 type) (type u64 v))
                  (host-write-string "result ") (host-write-udec k) (host-write-string " ")
                  ;; an integer signed, as WebAssembly's text writes it; another value's bits in hex

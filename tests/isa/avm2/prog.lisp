@@ -735,6 +735,80 @@
   (make-array +avm2-exc-size+ :element-type '(unsigned-byte 8)
               :initial-contents *avm2-exc-swf-data*))
 
+;; ByteArray read/write, endian, readBytes/writeBytes and compress/uncompress
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defparameter *avm2-ba-swf-data*
+    (isa.avm2:avm2-swf-bytes
+      (isa.avm2:avm2-abc-bytes
+        :strings '("trace" "ByteArray" "writeByte" "writeInt" "bytesAvailable"
+                   "position" "readUnsignedByte" "readInt" "Endian"
+                   "LITTLE_ENDIAN" "endian" "writeShort" "readShort"
+                   "clear" "writeUTFBytes" "compress" "uncompress" "toString"
+                   "readBytes" "writeBytes" "abc" "xy" "abcdef" "hello")
+        :namespaces '((22 1))
+        :multinames '((7 1 1) (7 1 2) (7 1 3) (7 1 4) (7 1 5) (7 1 6)
+                      (7 1 7) (7 1 8) (7 1 9) (7 1 10) (7 1 11) (7 1 12)
+                      (7 1 13) (7 1 14) (7 1 15) (7 1 16) (7 1 17)
+                      (7 1 18) (7 1 19) (7 1 20) (7 1 21) (7 1 22)
+                      (7 1 23) (7 1 24))
+        :methods (list
+                   '(:nparams 0 :locals 3 :maxstack 10
+                     :code ((findpropstrict 2) (constructprop 2 0) (setlocal_1)
+                            (getlocal_1) (pushbyte 1) (callpropvoid 3 1)
+                            (getlocal_1) (pushbyte 2) (callpropvoid 3 1)
+                            (getlocal_1) (pushbyte 3) (callpropvoid 3 1)
+                            (getlocal_1) (pushbyte 0) (setproperty 6)
+                            (findpropstrict 1) (getlocal_1) (getproperty 5)
+                            (callpropvoid 1 1)
+                            (findpropstrict 1) (getlocal_1) (callproperty 7 0)
+                            (callpropvoid 1 1)
+                            (getlocal_1) (callpropvoid 14 0)
+                            (getlocal_1) (pushshort 16909060) (callpropvoid 4 1)
+                            (getlocal_1) (pushbyte 0) (setproperty 6)
+                            (findpropstrict 1) (getlocal_1) (callproperty 7 0)
+                            (callpropvoid 1 1)
+                            (getlocal_1) (pushbyte 0) (setproperty 6)
+                            (findpropstrict 1) (getlocal_1) (callproperty 8 0)
+                            (callpropvoid 1 1)
+                            (getlocal_1) (findpropstrict 9) (getproperty 10)
+                            (setproperty 11)
+                            (getlocal_1) (callpropvoid 14 0)
+                            (getlocal_1) (pushshort 258) (callpropvoid 12 1)
+                            (getlocal_1) (pushbyte 0) (setproperty 6)
+                            (findpropstrict 1) (getlocal_1) (callproperty 7 0)
+                            (callpropvoid 1 1)
+                            (getlocal_1) (pushbyte 0) (setproperty 6)
+                            (findpropstrict 1) (getlocal_1) (callproperty 13 0)
+                            (callpropvoid 1 1)
+                            (getlocal_1) (callpropvoid 14 0)
+                            (getlocal_1) (pushstring 24) (callpropvoid 15 1)
+                            (getlocal_1) (callpropvoid 16 0)
+                            (getlocal_1) (pushbyte 0) (setproperty 6)
+                            (getlocal_1) (callpropvoid 17 0)
+                            (findpropstrict 1) (getlocal_1) (callproperty 18 0)
+                            (callpropvoid 1 1)
+                            (getlocal_1) (callpropvoid 14 0)
+                            (getlocal_1) (pushstring 23) (callpropvoid 15 1)
+                            (findpropstrict 2) (constructprop 2 0) (setlocal_2)
+                            (getlocal_1) (pushbyte 0) (setproperty 6)
+                            (getlocal_1) (getlocal_2) (pushbyte 0) (pushbyte 3)
+                            (callpropvoid 19 3)
+                            (findpropstrict 1) (getlocal_2) (callproperty 18 0)
+                            (callpropvoid 1 1)
+                            (findpropstrict 1) (getlocal_1) (getproperty 5)
+                            (callpropvoid 1 1)
+                            (getlocal_1) (callpropvoid 14 0)
+                            (getlocal_2) (pushbyte 0) (setproperty 6)
+                            (getlocal_1) (getlocal_2) (pushbyte 0) (pushbyte 0)
+                            (callpropvoid 20 3)
+                            (findpropstrict 1) (getlocal_1) (callproperty 18 0)
+                            (callpropvoid 1 1)
+                            (returnvoid))))))))
+(defconstant +avm2-ba-size+ (length *avm2-ba-swf-data*))
+(defparameter *avm2-ba-swf*
+  (make-array +avm2-ba-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm2-ba-swf-data*))
+
 ;; a ZWS SWF of 35 bytes: 'ZWS', version 13, FileLength 17, CompressedLength 23,
 ;; LZMAProperties 5D 00 10 00 00, and a raw LZMA1 stream from real xz:
 ;;   xz --format=raw --lzma1=lc=3,lp=0,pb=2,dict=4096
@@ -837,6 +911,11 @@
   ;; exception tables and a method that falls off its code
   (put-table +rt-swf+ *avm2-exc-swf* 0 +avm2-exc-size+)
   (when (= (rt-load +avm2-exc-size+) 1)
+    (when (= (rt-start) 1) (mv-goto 0 1 0) (rt-run 100000))
+    (rt-report))
+  ;; ByteArray methods, endian, byte copies and zlib compression
+  (put-table +rt-swf+ *avm2-ba-swf* 0 +avm2-ba-size+)
+  (when (= (rt-load +avm2-ba-size+) 1)
     (when (= (rt-start) 1) (mv-goto 0 1 0) (rt-run 100000))
     (rt-report)))
 

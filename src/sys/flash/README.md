@@ -18,6 +18,7 @@ Package `SYS.FLASH` (uses `CL`, `CORE`, `LIB`). Loads SWF containers (`FWS` unco
 
 - No morph shapes, gradient or bitmap fills, clip depth or masks, audio mixer, or button events yet. Shape and text drawing is a CPU rasterizer; the GPU path through `src/core/gfx` is not wired.
 - AVM1 and AVM2 HLE builtins cover display list basics, Graphics fills, events with one listener per type, Date, SharedObject, ByteArray, String, Array, Vector, Math, JSON, ExternalInterface.call, Font.enumerateFonts, LoaderInfo and AVM2 root/stage binding. Missing: TextField, TextFormat and DefineEditText rendering, XML/XMLList, RegExp, Loader/URLLoader and networking, Sound, BitmapData pixel operations, filters, AMF readObject/writeObject, timers, Stage3D, full event dispatch and AVM2 timeline clip binding.
+- `ByteArray` supports read and write of bytes, shorts and ints, `readBytes`/`writeBytes`, the `endian` property, `bytesAvailable`, and zlib `compress`/`uncompress`. LZMA compression is not implemented.
 - AVM1 still lacks text fields, Sound, drag and hit testing, full onClipEvent coverage, and gradient or bitmap fills.
 
 ## The command line

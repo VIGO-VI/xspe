@@ -153,6 +153,16 @@
                    (if (= op #x60)
                        (avm2-push-rt cpu *rt-find-tag* *rt-find-val*)
                        (avm2-push-rt cpu isa.avm2:+t-obj+ o))
+                   (return-from rt-resolve-avm2 (avm2-advance cpu)))))
+             (when (= (aref (isa.avm2:avm2-stags cpu) sc) isa.avm2:+t-cls+)
+               ;; a static method pushes the class object as its scope
+               (let* ((rec (wrap 32 (aref (isa.avm2:avm2-svals cpu) sc)))
+                      (so (avm2-cls-obj cpu rec)))
+                 (declare (type u32 rec so))
+                 (when (and (/= so 0) (= (avm2-obj-find-raw so ea len) 1))
+                   (if (= op #x60)
+                       (avm2-push-rt cpu *rt-find-tag* *rt-find-val*)
+                       (avm2-push-rt cpu isa.avm2:+t-obj+ so))
                    (return-from rt-resolve-avm2 (avm2-advance cpu)))))))
          ;; check globals object
          (let ((g (isa.avm2:avm2-globals cpu)))
@@ -181,6 +191,17 @@
                 (retp (if (= op #x4F) 0 1)))
            (cond
              ((= (avm2-trait-call cpu rtag rval mn-idx nargs) 1) nil)
+             ((and (= rtag isa.avm2:+t-cls+)
+                   (= (avm2-ctrait-find cpu (wrap 32 rval) ea len) 1)
+                   (or (= isa.avm2:*tr-kind* 1) (= isa.avm2:*tr-kind* 2)))
+              ;; a static method or getter of the class value on the stack
+              (let ((m isa.avm2:*tr-method*))
+                (declare (type u32 m))
+                (if (= (avm2-class-call cpu (wrap 32 rval) m nargs ridx
+                                        (if (= retp 0) 1 0))
+                       1)
+                    nil
+                    (stop +rt-no-method+ mn-idx))))
              (t
               (let ((h (hle-avm2-call cpu rtag rval ea len nargs retp)))
                 (cond ((= h 1) (avm2-advance cpu))
@@ -219,6 +240,22 @@
                (progn (setf (isa.avm2:avm2-sp cpu) ridx)
                       (avm2-push-rt cpu *rt-find-tag* *rt-find-val*)
                       (avm2-advance cpu))
+               ;; a static getter or method of a class value
+               (if (and (= rtag isa.avm2:+t-cls+)
+                        (= (avm2-ctrait-find cpu (wrap 32 rval) ea len) 1)
+                        (or (= isa.avm2:*tr-kind* 2) (= isa.avm2:*tr-kind* 1)))
+                   (let ((k isa.avm2:*tr-kind*) (m isa.avm2:*tr-method*))
+                     (declare (type u32 k m))
+                     (if (= k 2)
+                         (if (= (avm2-class-call cpu (wrap 32 rval) m 0 ridx 0) 1)
+                             nil
+                             (stop +rt-no-method+ mn-idx))
+                         (let ((inst (mem-read 32 (+ (wrap 32 rval) isa.avm2:+avm2-cls-inst+))))
+                           (declare (type u32 inst))
+                           (setf (isa.avm2:avm2-sp cpu) ridx)
+                           (avm2-push-rt cpu isa.avm2:+t-fn+
+                                         (rt-pack-method (rt-class-unit cpu inst) m))
+                           (avm2-advance cpu))))
                ;; an instance trait of its class
                (let ((tr (avm2-trait-get cpu rtag rval mn-idx ridx)))
                  (declare (type u32 tr))
@@ -226,7 +263,7 @@
                        ((= tr 2) nil)
                        ((= (hle-avm2-get cpu rtag rval ea len) 1)
                         (avm2-advance cpu))
-                       (t (progn (set-stop-name ea len) (stop +rt-no-prop+ mn-idx))))))))
+                       (t (progn (set-stop-name ea len) (stop +rt-no-prop+ mn-idx)))))))))
         ;; setproperty / initproperty
         ((or (= op #x61) (= op #x68))
          (let* ((sp (isa.avm2:avm2-sp cpu))
@@ -500,6 +537,68 @@
                                    (mem-read 32 (+ cinfo abc-c-traits))
                                    (mem-read 32 (+ cinfo abc-c-ntraits)))))))
     o))
+
+(defun avm2-bytes-eq (a b len)
+  "1 if LEN bytes at A equal those at B"
+  (declare (type u32 a b len))
+  (let ((i 0))
+    (declare (type u32 i))
+    (loop (when (>= i len) (return 1))
+          (unless (= (mem-read 8 (+ a i)) (mem-read 8 (+ b i)))
+            (return 0))
+          (setq i (+ i 1)))))
+
+(defun avm2-ctrait-find (cpu rec ea len)
+  "find the class (static) trait named LEN bytes at EA on class REC
+   -> 1 with the *TR-* fields set, or 0"
+  (declare (type isa.avm2:avm2 cpu) (type u32 rec ea len))
+  (when (= rec 0) (return-from avm2-ctrait-find 0))
+  (let ((inst (mem-read 32 (+ rec isa.avm2:+avm2-cls-inst+))))
+    (declare (type u32 inst))
+    (when (= inst 0) (return-from avm2-ctrait-find 0))
+    (let* ((unit (rt-class-unit cpu inst))
+           (cinfo (mem-read 32 (+ rec isa.avm2:+avm2-cls-cinfo+)))
+           (p (mem-read 32 (+ cinfo abc-c-traits)))
+           (nt (mem-read 32 (+ cinfo abc-c-ntraits)))
+           (saved (isa.avm2:avm2-abc cpu))
+           (r 0))
+      (declare (type u32 unit cinfo p nt saved r))
+      (when (= cinfo 0) (return-from avm2-ctrait-find 0))
+      (setf (isa.avm2:avm2-abc cpu) unit)
+      (dotimes (k nt)
+        (when (= r 0)
+          (setq p (isa.avm2:avm2-trait-next p #xFFFFFFFF))
+          (if (= p 0)
+              (setq k nt)
+              (let ((ea2 (abc-mn-str isa.avm2:*tr-name*)))
+                (declare (type u32 ea2))
+                (when (and (= *rt-mn-len* len)
+                           (/= ea2 0)
+                           (= (avm2-bytes-eq ea2 ea len) 1))
+                  (setq r 1))))))
+      (setf (isa.avm2:avm2-abc cpu) saved)
+      r)))
+
+(defun avm2-class-call (cpu rec m nargs ridx drop)
+  "enter static method M of class REC with NARGS arguments and the static
+   object as receiver at RIDX -> 1 if a frame runs, or 0"
+  (declare (type isa.avm2:avm2 cpu) (type u32 rec m nargs) (type u16 ridx) (type u8 drop))
+  (let ((inst (mem-read 32 (+ rec isa.avm2:+avm2-cls-inst+))))
+    (declare (type u32 inst))
+    (when (= inst 0) (return-from avm2-class-call 0))
+    (let ((so (avm2-cls-obj cpu rec)))
+      (declare (type u32 so))
+      (when (= so 0) (return-from avm2-class-call 0))
+      (setf (aref (isa.avm2:avm2-tags cpu) ridx) isa.avm2:+t-obj+
+            (aref (isa.avm2:avm2-vals cpu) ridx) (wrap 64 so))
+      (if (= (rt-enter-method cpu (rt-pack-method (rt-class-unit cpu inst) m) nargs) 1)
+          (progn
+            (when (/= drop 0)
+              (setf (aref (isa.avm2:avm2-vals cpu)
+                          (wrap 16 (+ (isa.avm2:avm2-fl cpu) isa.avm2:+link-drop+)))
+                    1))
+            1)
+          0))))
 
 (defun avm2-start-cinit (cpu rec)
   "run the static initialiser of class REC once -> 1 if a frame runs, or 0"

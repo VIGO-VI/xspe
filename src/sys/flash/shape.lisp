@@ -851,16 +851,20 @@
             (let ((ymin y0) (ymax y1))
               (declare (type s32 ymin ymax))
               (when (> y0 y1) (setq ymin y1 ymax y0))
-              (let ((yy (- ymin w)))
-                (declare (type s32 yy))
-                (loop while (<= yy (+ ymax w)) do
-                      (let ((xx (- xa w)))
+              (let* ((lo-y (max 0 (- ymin w)))
+                     (hi-y (min (- *fb-h* 1) (+ ymax w)))
+                     (lo-x (max 0 (- xa w)))
+                     (hi-x (min (- *fb-w* 1) (+ xb w)))
+                     (yy lo-y))
+                (declare (type s32 lo-y hi-y lo-x hi-x yy))
+                (loop while (<= yy hi-y) do
+                      (let ((xx lo-x))
                         (declare (type s32 xx))
-                        (loop while (<= xx (+ xb w)) do
+                        (loop while (<= xx hi-x) do
                               (let ((wf (int-to-f :f64 :rne w)))
-                              (declare (type u64 wf))
-                              (when (= (flt :f64 (seg-dist2 xx yy x0 y0 x1 y1) (fmul :f64 :rne wf wf)) 1)
-                                (fb-put (wrap 32 yy) (wrap 32 xx) color)))
+                                (declare (type u64 wf))
+                                (when (= (flt :f64 (seg-dist2 xx yy x0 y0 x1 y1) (fmul :f64 :rne wf wf)) 1)
+                                  (fb-put (wrap 32 yy) (wrap 32 xx) color)))
                               (setq xx (+ xx 1))))
                       (setq yy (+ yy 1))))))))))
   nil)

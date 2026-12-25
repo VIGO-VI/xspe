@@ -65,6 +65,10 @@ swf: v9 FWS frames 1 fps 25 tags 4 AVM2
 flash: stage 0x0 frames 1
 avm2: returned
 avm2 loader image hash 008007FF8CDA6AA6 red 100 white 3996
+swf: v9 FWS frames 1 fps 25 tags 4 AVM2
+flash: stage 0x0 frames 1
+avm2: returned
+avm2 loader jpeg hash 008007FFFF7DF801 px FFFE0000 white 4095
 swf: v9 FWS frames 1 fps 25 tags 6 AVM2
 flash: stage 0x0 frames 1
 1000

@@ -2514,6 +2514,13 @@
         (setf (isa.avm2:avm2-sp cpu) base)
         (when (/= retp 0) (avm2-push-rt cpu isa.avm2:+t-num+ r))
         (return-from hle-avm2-call 1)))
+    ;; ByteArray.readObject on an empty or unsupported byte stream
+    (when (and (= name-len 10) (bytes= name-ea "readObject"))
+      (let ((base (wrap 16 (- sp nargs 1))))
+        (declare (type u16 base))
+        (setf (isa.avm2:avm2-sp cpu) base)
+        (when (/= retp 0) (avm2-push-rt cpu isa.avm2:+t-undef+ 0))
+        (return-from hle-avm2-call 1)))
     ;; EventDispatcher: the listener of an event type is an entry of the object
     (when (= rtag isa.avm2:+t-obj+)
       (let ((base (wrap 16 (- sp nargs 1))))

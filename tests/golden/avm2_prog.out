@@ -199,4 +199,29 @@ complete
 ioError
 complete
 avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 4 AVM2
+flash: stage 0x0 frames 1
+root
+2
+item
+a
+b
+one
+2
+three
+a
+1
+miss:
+root
+4
+tail
+3
+2
+avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 4 AVM2
+flash: stage 0x0 frames 1
+avm2: returned
+outer
+7
+avm2: returned
 [exit 0]

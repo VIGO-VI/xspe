@@ -3,8 +3,9 @@
 
 (in-package :sys.flash)
 
-(declaim (type u32 *rt-mn-len*) (type u8 *rt-find-tag*) (type u64 *rt-find-val*))
+(declaim (type u32 *rt-mn-len*) (type u32 *rt-name-attr*) (type u8 *rt-find-tag*) (type u64 *rt-find-val*))
 (defparameter *rt-mn-len* 0)
+(defparameter *rt-name-attr* 0)
 (defparameter *rt-find-tag* 0)
 (defparameter *rt-find-val* 0)
 
@@ -17,7 +18,7 @@
 (defun abc-mn-str (mn-idx)
   "return str-ea for ABC multiname MN-IDX (setting *RT-MN-LEN*), or 0"
   (declare (type u32 mn-idx))
-  (setq *rt-mn-len* 0)
+  (setq *rt-mn-len* 0 *rt-name-attr* 0)
   (let* ((ix (rt-abc-ix))
          (nmn (mem-read 32 (+ ix abc-ix-nmn)))
          (mns (mem-read 32 (+ ix abc-ix-mns))))
@@ -33,10 +34,13 @@
                (d2 (mem-read 32 (+ e abc-mn-d2))))
           (declare (type u32 e kind d1 d2))
           (cond ((or (= kind abc-mn-qname) (= kind abc-mn-qnamea))
+                 (when (= kind abc-mn-qnamea) (setq *rt-name-attr* 1))
                  (setq sidx d2)
                  (return))
                 ((or (= kind abc-mn-multiname) (= kind abc-mn-multinamea)
                      (= kind abc-mn-rtqname) (= kind abc-mn-rtqnamea))
+                 (when (or (= kind abc-mn-multinamea) (= kind abc-mn-rtqnamea))
+                   (setq *rt-name-attr* 1))
                  (setq sidx d1)
                  (return))
                 ((= kind abc-mn-typename)

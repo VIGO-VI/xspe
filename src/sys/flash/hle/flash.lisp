@@ -984,11 +984,11 @@
                        (when (= (avm2-obj-find-raw (wrap 32 rval)
                                                   (wrap 32 (+ tev isa.avm2:+avm2-str-data+))
                                                   tlen) 1)
-                         (let ((lt *rt-find-tag*) (lv (wrap 32 *rt-find-val*)))
-                           (declare (type u8 lt) (type u32 lv))
+                         (let ((lt *rt-find-tag*) (lv *rt-find-val*))
+                           (declare (type u8 lt) (type u64 lv))
                             (when (and (= lt isa.avm2:+t-fn+)
                                        ;; the stack is the receiver then the event, its arg 0
-                                       (= (isa.avm2:avm2-enter-frame cpu lv 1) 1))
+                                       (= (avm2-fnval-enter cpu lv 1) 1))
                               ;; the frame runs; the caller must not advance past it
                               (return-from hle-avm2-call 2)))))))))
               ;; no listener: the dispatch returns undefined

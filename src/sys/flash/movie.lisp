@@ -911,6 +911,8 @@
 
 (defun movie-run ()
   "one frame of the root movie -> 1, or 0 when it does not run"
+  (when (= *rt-vm* +vm-avm1+)
+    (hle-movie-pre *rt-avm1*))
   (let ((r (movie-step 0 0)))
     (when (= *rt-vm* +vm-avm1+)
       (hle-movie-tick *rt-avm1*))

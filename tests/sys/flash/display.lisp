@@ -1057,6 +1057,70 @@
   (make-array +avm1-snd-size+ :element-type '(unsigned-byte 8)
               :initial-contents *avm1-snd-swf-bytes*))
 
+;; An AVM1 SWF with a 44100 Hz 10 ms exported DefineSound.  Frame 1 attaches
+;; it to a Sound, sets onSoundComplete, starts at 5 ms with two loops and
+;; traces duration and position.  Frame 2 stops the timeline and traces the
+;; position after mixing 100 output frames.
+(defparameter *avm1-snd2-swf-bytes*
+  (let* ((snd (tsw-tag 14 (append (tsw-u16 7) (list #x0E) (tsw-u32 441)
+                                  (loop repeat 441 append (tsw-u16 1000)))))
+         (exp (tsw-tag 56 (append (tsw-u16 1) (tsw-u16 7)
+                                  (loop for ch across "tick" collect (char-code ch))
+                                  (list 0))))
+         (act1 (tsw-tag 12
+                 (isa.avm1:avm1-assemble
+                   '((isa.avm1::action-push (:i32 0) (:str "Sound"))
+                     (isa.avm1::action-new-object)
+                     (isa.avm1::action-store-register 1)
+                     (isa.avm1::action-pop)
+                     (isa.avm1::action-push (:str "tick") (:i32 1) (:reg 1)
+                                            (:str "attachSound"))
+                     (isa.avm1::action-call-method)
+                     (isa.avm1::action-pop)
+                     ;; trace(snd.duration)
+                     (isa.avm1::action-push (:reg 1) (:str "duration"))
+                     (isa.avm1::action-get-member)
+                     (isa.avm1::action-trace)
+                     ;; snd.onSoundComplete = function () { trace("complete"); }
+                     (isa.avm1::action-push (:reg 1) (:str "onSoundComplete"))
+                     (isa.avm1::action-define-function "" ()
+                       ((isa.avm1::action-push (:str "complete"))
+                        (isa.avm1::action-trace)
+                        (isa.avm1::action-push :undef)
+                        (isa.avm1::action-return)))
+                     (isa.avm1::action-set-member)
+                     ;; snd.start(0.005, 2)
+                     (isa.avm1::action-push (:i32 2) (:f64 0.005d0) (:i32 2)
+                                            (:reg 1) (:str "start"))
+                     (isa.avm1::action-call-method)
+                     (isa.avm1::action-pop)
+                     ;; trace(snd.position)
+                     (isa.avm1::action-push (:reg 1) (:str "position"))
+                     (isa.avm1::action-get-member)
+                     (isa.avm1::action-trace)))))
+         (act2 (tsw-tag 12
+                 (isa.avm1:avm1-assemble
+                   '((isa.avm1::action-push (:i32 0) (:str "this"))
+                     (isa.avm1::action-get-variable)
+                     (isa.avm1::action-push (:str "stop"))
+                     (isa.avm1::action-call-method)
+                     (isa.avm1::action-pop)
+                     (isa.avm1::action-push (:reg 1) (:str "position"))
+                     (isa.avm1::action-get-member)
+                     (isa.avm1::action-trace)
+                     (isa.avm1::action-push (:str "frame2"))
+                     (isa.avm1::action-trace)))))
+         (show (tsw-tag 1 nil))
+         (end (tsw-tag 0 nil))
+         (body (append (tsw-rect 0 1280 0 1280) (list 0 24) (tsw-u16 2)
+                       exp snd act1 show act2 show end))
+         (flen (+ 8 (length body))))
+    (append (list 70 87 83 8) (tsw-u32 flen) body)))
+(defconstant +avm1-snd2-size+ (length *avm1-snd2-swf-bytes*))
+(defparameter *avm1-snd2-swf*
+  (make-array +avm1-snd2-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm1-snd2-swf-bytes*))
+
 ;; An AVM2 Sound subclass mapped to a 5512 Hz mono 16-bit DefineSound by
 ;; SymbolClass.  Strings are 1-based: 1 Sound, 2 MySound, 3 play, 4 stop,
 ;; 5 length, 6 bytesTotal, 7 bytesLoaded, 8 isBuffering, 9 position, 10 sound,
@@ -1414,6 +1478,22 @@
         (host-write-string " ")
         (host-write-dec (aref *snd-out* (+ (* i 2) 1))))
       (host-newline))
+    (rt-report))
+  ;; AVM1 Sound offsets, loops, position, duration and onSoundComplete
+  (sound-stop-all)
+  (put-table +rt-swf+ *avm1-snd2-swf* 0 +avm1-snd2-size+)
+  (when (= (rt-load +avm1-snd2-size+) 1)
+    (when (= (rt-start) 1)
+      (movie-run)
+      (sound-mix 100)
+      (movie-run)
+      (sound-mix 400)
+      (movie-run)
+      (let ((n 0))
+        (dotimes (i +snd-max+)
+          (when (= (aref *snd-on* i) 1) (setq n (+ n 1))))
+        (host-write-string "avm1 snd2 on ") (host-write-udec n)
+        (host-newline)))
     (rt-report))
   ;; AVM1 DefineEditText with an embedded font glyph
   (put-table +rt-swf+ *avm1-edit-text-swf* 0 +avm1-edit-text-size+)

@@ -25,6 +25,9 @@
 (defparameter *snd-vol* (make-array +snd-max+ :element-type '(signed-byte 32) :initial-element 65536))
 (defparameter *snd-pan* (make-array +snd-max+ :element-type '(signed-byte 32) :initial-element 0))
 (defparameter *snd-tobj* (make-array +snd-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *snd-rate* (make-array +snd-max+ :element-type '(unsigned-byte 32) :initial-element 44100))
+(defparameter *snd-owner* (make-array +snd-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *snd-done* (make-array +snd-max+ :element-type '(unsigned-byte 8) :initial-element 0))
 (defparameter *env-pos* (make-array (* +snd-max+ 8) :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *env-l* (make-array (* +snd-max+ 8) :element-type '(unsigned-byte 32) :initial-element 32768))
 (defparameter *env-r* (make-array (* +snd-max+ 8) :element-type '(unsigned-byte 32) :initial-element 32768))
@@ -63,7 +66,10 @@
         (aref *snd-ecount* slot) 0
         (aref *snd-vol* slot) 65536
         (aref *snd-pan* slot) 0
-        (aref *snd-tobj* slot) 0)
+        (aref *snd-tobj* slot) 0
+        (aref *snd-rate* slot) rate
+        (aref *snd-owner* slot) 0
+        (aref *snd-done* slot) 0)
   (+ slot 1))
 
 (defun sound-play-mp3 (s ea)
@@ -122,6 +128,13 @@
                       (snd-rate (logand (ash fmtb -2) 3))))
           (t 0))))
 
+(defun sound-bind-owner (slot obj)
+  "record the guest AVM1 Sound object EA OBJ on mixer channel SLOT"
+  (declare (type u32 slot obj))
+  (when (< slot +snd-max+)
+    (setf (aref *snd-owner* slot) obj))
+  nil)
+
 (defun sound-bind-transform (slot obj)
   "record the guest SoundTransform object EA OBJ on mixer channel SLOT"
   (declare (type u32 slot obj))
@@ -152,7 +165,9 @@
   nil)
 
 (defun sound-stop-all ()
-  (dotimes (c +snd-max+) (setf (aref *snd-on* c) 0))
+  (dotimes (c +snd-max+)
+    (setf (aref *snd-on* c) 0
+          (aref *snd-done* c) 0))
   nil)
 
 (defun sound-start-tag (pay len)
@@ -290,7 +305,12 @@
                     (progn (when (/= lp #xFFFFFFFF)
                              (setf (aref *snd-loops* c) (- lp 1)))
                            (setf (aref *snd-pos* c) (wrap 64 (* (aref *snd-win* c) 65536))))
-                    (progn (setf (aref *snd-on* c) 0) (return)))))))
+                                        (progn
+                      (setf (aref *snd-on* c) 0
+                            (aref *snd-pos* c) (ash (wrap 64 end) 16))
+                      (when (/= (aref *snd-owner* c) 0)
+                        (setf (aref *snd-done* c) 1))
+                      (return)))))))
         (when (= (aref *snd-on* c) 1)
           (let ((fr (wrap 32 (ash (aref *snd-pos* c) -16))))
             (declare (type u32 fr))

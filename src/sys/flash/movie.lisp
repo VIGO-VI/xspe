@@ -868,6 +868,8 @@
                                       20)))
   1)
 
+(defparameter *mv-fb-alloc-p* 1)
+
 (defun movie-reset ()
   "clear the dictionary and display lists, and start the root movie"
   (setq *ch-count* 0 *mv-overflow* 0 *mv-insns* 0)
@@ -892,7 +894,8 @@
       (host-write-string "x") (host-write-udec *flash-stage-h*)
       (host-write-string " frames ") (host-write-udec frames)
       (host-newline))
-    (when (and (> *flash-stage-w* 0) (> *flash-stage-h* 0))
+    (when (and (= *mv-fb-alloc-p* 1)
+               (> *flash-stage-w* 0) (> *flash-stage-h* 0))
       (fb-alloc *flash-stage-w* *flash-stage-h*))
     (mov-scan (+ body hdr 4) (+ body blen) 0)
     (setf (aref *mv-used* 0) 1
@@ -914,6 +917,8 @@
   (when (= *rt-vm* +vm-avm1+)
     (hle-movie-pre *rt-avm1*))
   (let ((r (movie-step 0 0)))
+    (when (= *rt-vm* +vm-avm2+)
+      (hle-avm2-loader-tick))
     (when (= *rt-vm* +vm-avm1+)
       (hle-movie-tick *rt-avm1*))
     r))

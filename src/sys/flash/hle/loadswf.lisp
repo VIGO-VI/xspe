@@ -55,6 +55,22 @@
 (defparameter *hle-swf-sv-clip-mode* 0)
 (defparameter *hle-swf-sv-clip-mask-ea* 0)
 (defparameter *hle-swf-sv-fmt-verbose* 0)
+(defparameter *hle-swf-sv-mv-fb* 1)
+
+;; active nested SWF timelines, at most one per loaded content wrapper
+(defconstant +hle-swf-max+ 64)
+(defparameter *hle-swf-n* 0)
+(defparameter *hle-swf-active* (make-array +hle-swf-max+ :element-type '(unsigned-byte 8) :initial-element 0))
+(defparameter *hle-swf-owner* (make-array +hle-swf-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *hle-swf-content* (make-array +hle-swf-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *hle-swf-bmp* (make-array +hle-swf-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *hle-swf-bd* (make-array +hle-swf-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *hle-swf-px* (make-array +hle-swf-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *hle-swf-ix* (make-array +hle-swf-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *hle-swf-w* (make-array +hle-swf-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *hle-swf-h* (make-array +hle-swf-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *hle-swf-total* (make-array +hle-swf-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *hle-swf-frame* (make-array +hle-swf-max+ :element-type '(unsigned-byte 32) :initial-element 0))
 
 (defun hle-swf-save-root ()
   "save the root movie, dictionary, draw clipping and framebuffer state"
@@ -74,7 +90,8 @@
         *hle-swf-sv-clip-cur* *clip-cur*
         *hle-swf-sv-clip-mode* *clip-mode*
         *hle-swf-sv-clip-mask-ea* *clip-mask-ea*
-        *hle-swf-sv-fmt-verbose* *fmt-verbose*)
+        *hle-swf-sv-fmt-verbose* *fmt-verbose*
+        *hle-swf-sv-mv-fb* *mv-fb-alloc-p*)
   (dotimes (i +ch-max+)
     (setf (aref *hle-swf-sv-ch-id* i) (wrap 32 (aref *ch-id* i))
           (aref *hle-swf-sv-ch-type* i) (wrap 32 (aref *ch-type* i))
@@ -181,7 +198,8 @@
         *clip-cur* *hle-swf-sv-clip-cur*
         *clip-mode* *hle-swf-sv-clip-mode*
         *clip-mask-ea* *hle-swf-sv-clip-mask-ea*
-        *fmt-verbose* *hle-swf-sv-fmt-verbose*)
+        *fmt-verbose* *hle-swf-sv-fmt-verbose*
+        *mv-fb-alloc-p* *hle-swf-sv-mv-fb*)
   nil)
 
 (defun hle-swf-swfix-load (ix)
@@ -199,10 +217,119 @@
                (aref *hle-swf-sv-swfix* i)))
   nil)
 
-(defun hle-avm2-loader-swf (cpu buf len)
+(defun hle-swf-pixel-le (px n)
+  "convert N big-endian ARGB frame words at PX to little-endian BitmapData order"
+  (declare (type u32 px n))
+  (let ((i 0))
+    (declare (type u32 i))
+    (loop while (< i n) do
+      (let ((c (mem-read 32 (+ px (* i 4)))))
+        (declare (type u32 c))
+        (mem-write 32 (+ px (* i 4)) c :le))
+      (setq i (+ i 1))))
+  nil)
+
+(defun hle-swf-register (owner content bmp bd px ix w h total)
+  "remember an active nested SWF timeline for CONTENT under OWNER -> slot, or 0"
+  (declare (type u32 owner content bmp bd px ix w h total))
+  (let ((slot +hle-swf-max+)
+        (i 0))
+    (declare (type u32 slot i))
+    (loop while (< i *hle-swf-n*) do
+      (when (and (= slot +hle-swf-max+)
+                 (= (aref *hle-swf-active* i) 0))
+        (setq slot i))
+      (setq i (+ i 1)))
+    (when (and (= slot +hle-swf-max+) (< *hle-swf-n* +hle-swf-max+))
+      (setq slot *hle-swf-n*
+            *hle-swf-n* (+ *hle-swf-n* 1)))
+    (when (< slot +hle-swf-max+)
+      (setf (aref *hle-swf-active* slot) 1
+            (aref *hle-swf-owner* slot) owner
+            (aref *hle-swf-content* slot) content
+            (aref *hle-swf-bmp* slot) bmp
+            (aref *hle-swf-bd* slot) bd
+            (aref *hle-swf-px* slot) px
+            (aref *hle-swf-ix* slot) ix
+            (aref *hle-swf-w* slot) w
+            (aref *hle-swf-h* slot) h
+            (aref *hle-swf-total* slot) (if (< total 1) 1 total)
+            (aref *hle-swf-frame* slot) 1))
+    slot))
+
+(defun hle-swf-render-frame (ix target w h px)
+  "render 1-based TARGET of the parsed SWF at IX into existing pixels PX"
+  (declare (type u32 ix target w h px))
+  (hle-swf-save-root)
+  (setq *mv-fb-alloc-p* 0 *fmt-verbose* 0)
+  (hle-swf-swfix-load ix)
+  (movie-reset)
+  (hle-swf-swfix-restore)
+  (setq *fb-ea* px *fb-w* w *fb-h* h *fb-ok* 1)
+  (mv-prime 0)
+  (when (> target 1)
+    (dotimes (i +mv-max+)
+      (setf (aref *mv-fresh* i) 0))
+    (let ((k 2))
+      (declare (type u32 k))
+      (loop while (<= k target) do
+        (movie-step 0 0)
+        (setq k (+ k 1)))))
+  (movie-render)
+  (hle-swf-pixel-le px (wrap 32 (* w h)))
+  (hle-swf-restore-root)
+  nil)
+
+(defun hle-avm2-loader-reset ()
+  "forget all nested SWF timelines for a fresh AVM2 movie"
+  (setq *hle-swf-n* 0)
+  nil)
+
+(defun hle-avm2-loader-tick ()
+  "advance every active nested SWF timeline and queue its enterFrame event"
+  (when (or (/= *rt-vm* +vm-avm2+) (= *hle-swf-n* 0))
+    (return-from hle-avm2-loader-tick 0))
+  (let ((cpu *rt-avm2*)
+        (evk 0)
+        (fired 0)
+        (i 0))
+    (declare (type isa.avm2:avm2 cpu) (type u32 evk fired i))
+    (loop while (< i *hle-swf-n*) do
+      (when (= (aref *hle-swf-active* i) 1)
+        (let ((owner (aref *hle-swf-owner* i))
+              (content (aref *hle-swf-content* i)))
+          (declare (type u32 owner content))
+          (let ((live (if (and (/= owner 0) (/= content 0))
+                          (if (= (hle-obj-ref owner *hle-content-str*) content)
+                              1 0)
+                          0)))
+            (declare (type u32 live))
+            (if (= live 1)
+                (let* ((total (aref *hle-swf-total* i))
+                       (next (wrap 32 (+ 1 (aref *hle-swf-frame* i)))))
+                  (declare (type u32 total next))
+                  (when (> next total) (setq next 1))
+                  (setf (aref *hle-swf-frame* i) next)
+                  (hle-swf-render-frame (aref *hle-swf-ix* i) next
+                                        (aref *hle-swf-w* i)
+                                        (aref *hle-swf-h* i)
+                                        (aref *hle-swf-px* i))
+                  (when (= fired 0)
+                    (when (= evk 0)
+                      (setq evk (isa.avm2:avm2-make-str-lit cpu "enterFrame")))
+                    (when (/= evk 0)
+                      (let ((sp (isa.avm2:avm2-sp cpu)))
+                        (declare (type u16 sp))
+                        (when (= (hle-avm2-event-fire cpu content evk sp) 1)
+                          (setq fired 1))))))
+                (setf (aref *hle-swf-active* i) 0)))))
+      (setq i (+ i 1)))
+    fired))
+
+(defun hle-avm2-loader-swf (cpu owner buf len)
   "render the first frame of the SWF in BUF/LEN into a Bitmap child of a display
-   content object -> content object, or 0 when it cannot be parsed or displayed"
-  (declare (type isa.avm2:avm2 cpu) (type u32 buf len))
+   content object under Loader OWNER -> content object, or 0"
+  (declare (type isa.avm2:avm2 cpu) (type u32 owner buf len))
   (when (or (< len 8) (> len 16777216))
     (return-from hle-avm2-loader-swf 0))
   (let ((b0 (mem-read 8 buf))
@@ -249,23 +376,20 @@
               (when (/= px 0)
                 ;; the shape framebuffer stores ARGB words big-endian, while
                 ;; BitmapData pixels are little-endian ARGB bytes
-                (let ((n (wrap 32 (* lw lh)))
-                      (i 0))
-                  (declare (type u32 n i))
-                  (loop while (< i n) do
-                    (let ((c (mem-read 32 (+ px (* i 4)))))
-                      (declare (type u32 c))
-                      (mem-write 32 (+ px (* i 4)) c :le))
-                    (setq i (+ i 1))))
+                (hle-swf-pixel-le px (wrap 32 (* lw lh)))
                 (let ((bmp (hle-avm2-bitmap-from-pixels cpu lw lh px)))
                   (declare (type u32 bmp))
                   (when (/= bmp 0)
-                    (let ((content (isa.avm2:avm2-make-obj cpu *hle-display-class* 8)))
-                      (declare (type u32 content))
+                    (let ((content (isa.avm2:avm2-make-obj cpu *hle-display-class* 8))
+                          (bd (hle-obj-ref bmp *hle-bmpdata-str*))
+                          (total (wrap 32 (mem-read 32 (+ ix swf-ix-frames)))))
+                      (declare (type u32 content bd total))
                       (when (/= content 0)
                         (hle-obj-set-int cpu content *hle-bw-str* lw)
                         (hle-obj-set-int cpu content *hle-bh-str* lh)
                         (hle-avm2-clip-link cpu content bmp)
+                        (when (= total 0) (setq total 1))
+                        (hle-swf-register owner content bmp bd px ix lw lh total)
                         (setq result content)))))))))
         (hle-swf-restore-root)
         result))))

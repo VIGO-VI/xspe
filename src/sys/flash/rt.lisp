@@ -814,11 +814,27 @@
             (avm2-obj-init-class-slots cpu o rec)
       o)))
 
+(defun avm2-name-hash (ea len)
+  "a 32-bit hash of LEN bytes at EA"
+  (declare (type u32 ea len))
+  (let ((h 2166136261) (i 0))
+    (declare (type u32 h i))
+    (loop while (< i len) do
+      (setq h (logand #xFFFFFFFF (* (logxor h (mem-read 8 (+ ea i))) 16777619))
+            i (+ i 1)))
+    (if (= h 0) 1 h)))
+
 (defun avm2-class-by-name (cpu ea len)
   "resolve the class named by LEN bytes at EA through the scope, then the globals
    -> class record, or 0"
   (declare (type isa.avm2:avm2 cpu) (type u32 ea len))
   (when (= ea 0) (return-from avm2-class-by-name 0))
+  (let* ((hh (avm2-name-hash ea len))
+         (ci (logand hh 1023)))
+    (declare (type u32 hh ci))
+    (when (and (= (aref *rt-cls-name-hash* ci) hh)
+               (/= (aref *rt-cls-rec* ci) 0))
+      (return-from avm2-class-by-name (aref *rt-cls-rec* ci)))
   (let ((sc (isa.avm2:avm2-sc cpu)))
     (declare (type u16 sc))
     (loop while (> sc 0) do
@@ -828,12 +844,20 @@
           (declare (type u32 o))
           (when (= (avm2-obj-find-raw o ea len) 1)
             (when (= *rt-find-tag* isa.avm2:+t-cls+)
-              (return-from avm2-class-by-name (wrap 32 *rt-find-val*))))))))
+              (let ((rr (wrap 32 *rt-find-val*)))
+                (declare (type u32 rr))
+                (setf (aref *rt-cls-name-hash* ci) hh
+                      (aref *rt-cls-rec* ci) rr)
+                (return-from avm2-class-by-name rr))))))))
   (let ((g (isa.avm2:avm2-globals cpu)))
     (declare (type u32 g))
     (when (and (= (avm2-obj-find-raw g ea len) 1) (= *rt-find-tag* isa.avm2:+t-cls+))
-      (return-from avm2-class-by-name (wrap 32 *rt-find-val*))))
-  0)
+      (let ((rr (wrap 32 *rt-find-val*)))
+        (declare (type u32 rr))
+        (setf (aref *rt-cls-name-hash* ci) hh
+              (aref *rt-cls-rec* ci) rr)
+        (return-from avm2-class-by-name rr))))
+  0))
 
 (defun rt-abc-of-ea (ea)
   "the ABC index whose source bytes hold EA -> its address, or 0"

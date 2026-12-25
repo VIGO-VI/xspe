@@ -434,6 +434,23 @@
            (cond
              ((= (avm2-trait-call cpu rtag rval mn-idx nargs) 1) nil)
              ((and (= rtag isa.avm2:+t-cls+)
+                   (let ((so (avm2-cls-obj cpu (wrap 32 rval))))
+                     (declare (type u32 so))
+                     (and (/= so 0)
+                          (= (avm2-obj-find-raw so ea len) 1)
+                          (= *rt-find-tag* isa.avm2:+t-fn+))))
+              ;; a static slot holding a function value
+              (let ((fv *rt-find-val*))
+                (declare (type u64 fv))
+                (if (= (avm2-fnval-enter cpu fv nargs) 1)
+                    (progn
+                      (when (= retp 0)
+                        (setf (aref (isa.avm2:avm2-vals cpu)
+                                    (wrap 16 (+ (isa.avm2:avm2-fl cpu) isa.avm2:+link-drop+)))
+                              1))
+                      nil)
+                    (stop +rt-no-method+ mn-idx))))
+             ((and (= rtag isa.avm2:+t-cls+)
                    (= (avm2-ctrait-find cpu (wrap 32 rval) ea len) 1)
                    (or (= isa.avm2:*tr-kind* 1) (= isa.avm2:*tr-kind* 2)))
               ;; a static method or getter of the class value on the stack

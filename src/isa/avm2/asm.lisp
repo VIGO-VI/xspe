@@ -76,7 +76,7 @@
                                       (avm2-u30-bytes (max 0 (1- (length targets))))
                                       (loop for l in targets append (avm2-s24le (lbl-off l))))))))
                 (t (setq out (nconc out (copy-list e))))))
-        out)))
+        (values out labels))))
 
   (defun avm2-trait-bytes (tr)
     "one trait: (:method NAME METHOD), (:getter NAME METHOD), (:setter NAME METHOD)
@@ -127,10 +127,14 @@
       (setq out (nconc out (avm2-u30-bytes (if multinames (1+ (length multinames)) 0))
                        (loop for mn in multinames
                              for k = (first mn)
-                             append (if (= k #x1b)
-                                        (cons k (avm2-u30-bytes (second mn)))
-                                        (cons k (append (avm2-u30-bytes (second mn))
-                                                        (avm2-u30-bytes (third mn))))))))
+                             append (cons k (cond
+                                              ((or (= k #x07) (= k #x0d) (= k #x17) (= k #x18))
+                                               (append (avm2-u30-bytes (second mn))
+                                                       (avm2-u30-bytes (third mn))))
+                                              ((or (= k #x0f) (= k #x10) (= k #x1b) (= k #x1c))
+                                               (avm2-u30-bytes (second mn)))
+                                              ((or (= k #x11) (= k #x12)) nil)
+                                              (t (error "avm2-abc-bytes: bad multiname ~S" mn)))))))
       ;; methods
       (let ((nm (length methods)))
         (setq out (nconc out (avm2-u30-bytes nm)))
@@ -167,20 +171,33 @@
                                (loop for tr in trs append (avm2-trait-bytes tr)))))))
         ;; method_body_info
         (setq out (nconc out (avm2-u30-bytes nm)))
-        (loop for m in methods for i from 0
-              for code = (avm2-assemble (getf m :code))
-              for bt = (getf m :traits)
-              do (setq out (nconc out
-                                  (avm2-u30-bytes i)
-                                  (avm2-u30-bytes (getf m :maxstack 8))
-                                  (avm2-u30-bytes (getf m :locals 4))
-                                  (avm2-u30-bytes 0)
-                                  (avm2-u30-bytes 4)
-                                  (avm2-u30-bytes (length code))
-                                  code
-                                  (avm2-u30-bytes 0)
-                                  (avm2-u30-bytes (length bt))
-                                  (loop for tr in bt append (avm2-trait-bytes tr))))))
+        (loop for m in methods for i from 0 do
+          (multiple-value-bind (code labels) (avm2-assemble (getf m :code))
+            (let* ((bt (getf m :traits))
+                   (excs (getf m :exceptions))
+                   (exoff (lambda (l)
+                            (if (symbolp l)
+                                (or (cdr (assoc l labels))
+                                    (error "avm2-abc-bytes: missing label ~S" l))
+                                l))))
+              (setq out (nconc out
+                               (avm2-u30-bytes i)
+                               (avm2-u30-bytes (getf m :maxstack 8))
+                               (avm2-u30-bytes (getf m :locals 4))
+                               (avm2-u30-bytes 0)
+                               (avm2-u30-bytes 4)
+                               (avm2-u30-bytes (length code))
+                               code
+                               (avm2-u30-bytes (length excs))
+                               (loop for ex in excs
+                                     append (append
+                                             (avm2-u30-bytes (funcall exoff (first ex)))
+                                             (avm2-u30-bytes (funcall exoff (second ex)))
+                                             (avm2-u30-bytes (funcall exoff (third ex)))
+                                             (avm2-u30-bytes (fourth ex))
+                                             (avm2-u30-bytes (fifth ex))))
+                               (avm2-u30-bytes (length bt))
+                               (loop for tr in bt append (avm2-trait-bytes tr))))))))
       out))
 
   (defun avm2-do-abc-tag (abc-bytes)

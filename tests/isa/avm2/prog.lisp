@@ -668,6 +668,73 @@
   (make-array +avm2-root-size+ :element-type '(unsigned-byte 8)
               :initial-contents *avm2-root-swf-data*))
 
+;; runtime multinames MultinameL and RTQNameL read and write dynamic properties
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defparameter *avm2-dynmn-swf-data*
+    (isa.avm2:avm2-swf-bytes
+      (isa.avm2:avm2-abc-bytes
+        :strings '("trace" "dyn" "dynval" "dyn2" "rtval")
+        :namespaces '((22 1))
+        :multinames '((7 1 1) (27 0) (17))
+        :methods (list
+                   '(:nparams 0 :locals 2 :maxstack 8
+                     :code ((getlocal_0) (pushstring 2) (pushstring 3)
+                            (setproperty 2)
+                            (findpropstrict 1)
+                            (getlocal_0) (pushstring 2) (getproperty 2)
+                            (callpropvoid 1 1)
+                            (getlocal_0) (pushstring 2) (pushstring 4)
+                            (pushstring 5) (setproperty 3)
+                            (findpropstrict 1)
+                            (getlocal_0) (pushstring 2) (pushstring 4)
+                            (getproperty 3)
+                            (callpropvoid 1 1)
+                            (returnvoid))))))))
+(defconstant +avm2-dynmn-size+ (length *avm2-dynmn-swf-data*))
+(defparameter *avm2-dynmn-swf*
+  (make-array +avm2-dynmn-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm2-dynmn-swf-data*))
+
+;; exception tables catch a throw in the same method and across a call frame,
+;; and a method that falls off its code returns undefined
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defparameter *avm2-exc-swf-data*
+    (isa.avm2:avm2-swf-bytes
+      (isa.avm2:avm2-abc-bytes
+        :strings '("trace" "caught" "after" "fromfn" "afterfall")
+        :namespaces '((22 1))
+        :multinames '((7 1 1))
+        :methods (list
+                   '(:nparams 0 :locals 4 :maxstack 8
+                     :exceptions ((try1 tryend1 handler1 0 0)
+                                  (try2 tryend2 handler2 0 0))
+                     :code (try1
+                            (pushstring 2) (throw)
+                            tryend1
+                            handler1
+                            (setlocal 1)
+                            (findpropstrict 1) (getlocal 1) (callpropvoid 1 1)
+                            (findpropstrict 1) (pushstring 3) (callpropvoid 1 1)
+                            (newfunction 1) (pushnull)
+                            try2
+                            (call 0)
+                            tryend2
+                            handler2
+                            (setlocal 2)
+                            (findpropstrict 1) (getlocal 2) (callpropvoid 1 1)
+                            (findpropstrict 1) (pushstring 3) (callpropvoid 1 1)
+                            (newfunction 2) (pushnull) (call 0) (pop)
+                            (findpropstrict 1) (pushstring 5) (callpropvoid 1 1)
+                            (returnvoid)))
+                   '(:nparams 0 :locals 2 :maxstack 2
+                     :code ((pushstring 4) (throw)))
+                   '(:nparams 0 :locals 2 :maxstack 2
+                     :code ((pushbyte 1) (pop))))))))
+(defconstant +avm2-exc-size+ (length *avm2-exc-swf-data*))
+(defparameter *avm2-exc-swf*
+  (make-array +avm2-exc-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm2-exc-swf-data*))
+
 ;; a ZWS SWF of 35 bytes: 'ZWS', version 13, FileLength 17, CompressedLength 23,
 ;; LZMAProperties 5D 00 10 00 00, and a raw LZMA1 stream from real xz:
 ;;   xz --format=raw --lzma1=lc=3,lp=0,pb=2,dict=4096
@@ -760,6 +827,16 @@
   ;; the document object is attached to the stage
   (put-table +rt-swf+ *avm2-root-swf* 0 +avm2-root-size+)
   (when (= (rt-load +avm2-root-size+) 1)
+    (when (= (rt-start) 1) (mv-goto 0 1 0) (rt-run 100000))
+    (rt-report))
+  ;; runtime multinames read and write dynamic properties
+  (put-table +rt-swf+ *avm2-dynmn-swf* 0 +avm2-dynmn-size+)
+  (when (= (rt-load +avm2-dynmn-size+) 1)
+    (when (= (rt-start) 1) (mv-goto 0 1 0) (rt-run 100000))
+    (rt-report))
+  ;; exception tables and a method that falls off its code
+  (put-table +rt-swf+ *avm2-exc-swf* 0 +avm2-exc-size+)
+  (when (= (rt-load +avm2-exc-size+) 1)
     (when (= (rt-start) 1) (mv-goto 0 1 0) (rt-run 100000))
     (rt-report)))
 

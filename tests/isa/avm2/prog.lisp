@@ -43,7 +43,7 @@
                                 (findpropstrict 1)
                                 (findpropstrict 5)
                                 (constructprop 5 0)
-                                (callproperty 6 0)
+                                (callproperty 4 0)
                                 (callpropvoid 1 1)
                                 ;; class C { function m() {} }; new C().m() traced
                                 ;; the class name resolves before newclass runs
@@ -315,6 +315,38 @@
   (make-array +avm2-clos-size+ :element-type '(unsigned-byte 8)
               :initial-contents *avm2-clos-swf-data*))
 
+;; A static method reads a static slot through its class scope.
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defparameter *avm2-statmeth-swf-data*
+    (isa.avm2:avm2-swf-bytes
+      (isa.avm2:avm2-abc-bytes
+        :strings '("trace" "C" "v" "cinit ran" "static ok" "m")
+        :namespaces '((22 1))
+        :multinames '((7 1 1) (7 1 2) (7 1 3) (7 1 6))
+        :classes (list '(:name 2 :super 0 :init 0 :cinit 1 :itraits nil
+                         :ctraits ((:slot 3 1 0 0) (:method 4 2))))
+        :straits '((:class 2 0))
+        :methods (list
+                   '(:nparams 0 :locals 2 :maxstack 6
+                     :code ((pushnull) (newclass 0) (pop)
+                            (findpropstrict 1)
+                            (findpropstrict 2) (getproperty 2)
+                            (callproperty 4 0)
+                            (callpropvoid 1 1)
+                            (returnvoid)))
+                   '(:nparams 0 :locals 2 :maxstack 4
+                     :code ((getlocal_0) (pushscope)
+                            (getlocal_0) (pushstring 5) (initproperty 3)
+                            (returnvoid)))
+                   '(:nparams 0 :locals 2 :maxstack 4
+                     :code ((getlocal_0) (pushscope)
+                            (getlex 3)
+                            (returnvalue))))))))
+(defconstant +avm2-statmeth-size+ (length *avm2-statmeth-swf-data*))
+(defparameter *avm2-statmeth-swf*
+  (make-array +avm2-statmeth-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm2-statmeth-swf-data*))
+
 ;; a ZWS SWF of 35 bytes: 'ZWS', version 13, FileLength 17, CompressedLength 23,
 ;; LZMAProperties 5D 00 10 00 00, and a raw LZMA1 stream from real xz:
 ;;   xz --format=raw --lzma1=lc=3,lp=0,pb=2,dict=4096
@@ -362,6 +394,11 @@
   ;; a closure keeps its captured activation scope after popscope
   (put-table +rt-swf+ *avm2-clos-swf* 0 +avm2-clos-size+)
   (when (= (rt-load +avm2-clos-size+) 1)
+    (when (= (rt-start) 1) (mv-goto 0 1 0) (rt-run 100000))
+    (rt-report))
+  ;; a static method reads a static slot through its class scope
+  (put-table +rt-swf+ *avm2-statmeth-swf* 0 +avm2-statmeth-size+)
+  (when (= (rt-load +avm2-statmeth-size+) 1)
     (when (= (rt-start) 1) (mv-goto 0 1 0) (rt-run 100000))
     (rt-report)))
 

@@ -65,6 +65,18 @@
                                                    (loop for p in params append (avm1-cstr p))
                                                    (avm1-u16le (length body-bytes)))))
                                  (append (list op) (avm1-u16le (length hdr)) hdr body-bytes))))
+                            ((= op #x8E) ; ActionDefineFunction2 name nregs flags params body
+                             (destructuring-bind (name nregs flags params body) (cdr f)
+                               (let* ((body-bytes (avm1-assemble body))
+                                      (hdr (append (avm1-cstr name)
+                                                   (avm1-u16le (length params))
+                                                   (list (ldb (byte 8 0) nregs))
+                                                   (avm1-u16le flags)
+                                                   (loop for p in params
+                                                         append (cons (ldb (byte 8 0) (first p))
+                                                                      (avm1-cstr (second p))))
+                                                   (avm1-u16le (length body-bytes)))))
+                                 (append (list op) (avm1-u16le (length hdr)) hdr body-bytes))))
                             (t (error "avm1-assemble: unsupported action ~S" f)))))
               (let ((len (if (and (consp b) (eq (car b) :branch)) 5 (length b))))
                 (push b entries)

@@ -430,6 +430,32 @@
             (isa.avm1::action-call-function)
             (isa.avm1::action-trace)
             (isa.avm1::action-end)))))))
+;; Function2 call frames have their own registers and parameters
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defparameter *avm1-fn2-swf-data*
+    (isa.avm1:avm1-swf-bytes
+      (isa.avm1:avm1-assemble
+        '((isa.avm1::action-push (:i32 7))
+          (isa.avm1::action-store-register 1)
+          (isa.avm1::action-pop)
+          (isa.avm1::action-define-function2 "clobber" 2 0 ()
+            ((isa.avm1::action-push (:i32 99))
+             (isa.avm1::action-store-register 1)
+             (isa.avm1::action-pop)
+             (isa.avm1::action-push :undef)
+             (isa.avm1::action-return)))
+          (isa.avm1::action-push (:i32 0) (:str "clobber"))
+          (isa.avm1::action-call-function)
+          (isa.avm1::action-pop)
+          (isa.avm1::action-push (:reg 1))
+          (isa.avm1::action-trace)
+          (isa.avm1::action-define-function2 "add1" 3 0 ((2 "x"))
+            ((isa.avm1::action-push (:reg 2))
+             (isa.avm1::action-return)))
+          (isa.avm1::action-push (:i32 41) (:i32 1) (:str "add1"))
+          (isa.avm1::action-call-function)
+          (isa.avm1::action-trace)
+          (isa.avm1::action-end))))))
 (defconstant +avm1-newmeth-swf-size+ (length *avm1-newmeth-swf-data*))
 (defmacro define-avm1-newmeth-swf ()
   `(progn
@@ -447,6 +473,15 @@
        (make-array ,+avm1-cp-swf-size+ :element-type '(unsigned-byte 8)
                    :initial-contents ',*avm1-cp-swf-data*))))
 (define-avm1-cp-swf)
+
+(defconstant +avm1-fn2-swf-size+ (length *avm1-fn2-swf-data*))
+(defmacro define-avm1-fn2-swf ()
+  `(progn
+     (declaim (type (simple-array (unsigned-byte 8) (,+avm1-fn2-swf-size+)) *avm1-fn2-swf*))
+     (defparameter *avm1-fn2-swf*
+       (make-array ,+avm1-fn2-swf-size+ :element-type '(unsigned-byte 8)
+                   :initial-contents ',*avm1-fn2-swf-data*))))
+(define-avm1-fn2-swf)
 
 (defconstant +avm1-timer-swf-size+ (length *avm1-timer-swf-data*))
 (defmacro define-avm1-timer-swf ()
@@ -560,6 +595,10 @@
   (put-table +rt-swf+ *avm1-cp-swf* 0 +avm1-cp-swf-size+)
   (when (and (= (rt-load +avm1-cp-swf-size+) 1) (= (rt-start) 1))
     (rt-slice 100000)
+    (rt-slice 100000))
+  (rt-report)
+  (put-table +rt-swf+ *avm1-fn2-swf* 0 +avm1-fn2-swf-size+)
+  (when (and (= (rt-load +avm1-fn2-swf-size+) 1) (= (rt-start) 1))
     (rt-slice 100000))
   (rt-report))
 

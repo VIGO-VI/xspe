@@ -407,6 +407,24 @@
           (set-mem 32 (+ obj +avm2-obj-count+) (+ cnt 1))
           1)))))
 
+(defun avm2-obj-set-slot (cpu o slot tag val)
+  "set the slot-th slot of object O to (TAG, VAL) -> 1, or 0"
+  (declare (type avm2 cpu) (type (unsigned-byte 32) o slot)
+           (type (unsigned-byte 8) tag) (type (unsigned-byte 64) val))
+  (when (or (= o 0) (= slot 0) (> slot 512)) (return-from avm2-obj-set-slot 0))
+  (with-isa (avm2)
+    (let ((st (mem 32 (+ o +avm2-obj-slots+))))
+      (declare (type (unsigned-byte 32) st))
+      (when (= st 0)
+        (setq st (avm2-alloc cpu 8192))
+        (when (= st 0) (return-from avm2-obj-set-slot 0))
+        (set-mem 32 (+ o +avm2-obj-slots+) st))
+      (let ((e (+ st (* 16 (- slot 1)))))
+        (declare (type (unsigned-byte 32) e))
+        (set-mem 32 e tag)
+        (set-mem 64 (+ e 8) val))))
+  1)
+
 ;;; AS3 / ECMA-262 conversions [AVM2] 3
 
 (defun avm2-to-f64 (tag val)

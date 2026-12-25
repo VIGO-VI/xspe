@@ -119,7 +119,8 @@
 (defconstant +avm2-cls-obj+ 16)         ; class static object record addr
 (defconstant +avm2-cls-cinfo+ 20)       ; ABC class_info addr
 (defconstant +avm2-cls-flags+ 24)       ; bit 0: the static initialiser ran
-(defconstant +avm2-cls-header+ 28)
+(defconstant +avm2-cls-scope+ 28)       ; the script scope object of the class
+(defconstant +avm2-cls-header+ 32)
 
 (defisa avm2 :width 8 :endian :little :state avm2
   :doc "ActionScript 3 (AVM2 / ABC v46.16) bytecode")
@@ -267,6 +268,7 @@
           (mem-write 32 (+ rec +avm2-cls-super+) (mem-read 32 (+ inst abc-i-super)))
           (mem-write 32 (+ rec +avm2-cls-obj+) 0)
           (mem-write 32 (+ rec +avm2-cls-flags+) 0)
+          (mem-write 32 (+ rec +avm2-cls-scope+) 0)
           (when (/= key 0)
             (setf (aref *cls-cache* (* cidx 2)) key
                   (aref *cls-cache* (+ 1 (* cidx 2))) rec))

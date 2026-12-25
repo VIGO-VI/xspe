@@ -35,6 +35,90 @@
                              (with-isa (isa.avm1:avm1) (mem 32 (+ ea isa.avm1:+str-len+))))))
         (t (host-write-string "[object]"))))
 
+(defun hle-f64-sin (a) (declare (type u64 a)) (f64-bits (sin (bits-f64 a))))
+(defun hle-f64-cos (a) (declare (type u64 a)) (f64-bits (cos (bits-f64 a))))
+(defun hle-f64-tan (a) (declare (type u64 a)) (f64-bits (tan (bits-f64 a))))
+(defun hle-f64-asin (a) (declare (type u64 a)) (f64-bits (asin (bits-f64 a))))
+(defun hle-f64-acos (a) (declare (type u64 a)) (f64-bits (acos (bits-f64 a))))
+(defun hle-f64-atan (a) (declare (type u64 a)) (f64-bits (atan (bits-f64 a))))
+(defun hle-f64-atan2 (y x)
+  (declare (type u64 y x))
+  (f64-bits (atan (bits-f64 y) (bits-f64 x))))
+(defun hle-f64-exp (a) (declare (type u64 a)) (f64-bits (exp (bits-f64 a))))
+(defun hle-f64-log (a) (declare (type u64 a)) (f64-bits (log (bits-f64 a))))
+(defun hle-f64-pow (a b)
+  (declare (type u64 a b))
+  (f64-bits (expt (bits-f64 a) (bits-f64 b))))
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defmacro hle-avm2-str-length (s)
+    `(wrap 32 (with-isa (isa.avm2:avm2)
+                (mem 32 (+ ,s isa.avm2:+avm2-str-len+)))))
+  (defmacro hle-avm2-str-byte (s i)
+    `(wrap 32 (with-isa (isa.avm2:avm2)
+                (mem 8 (+ ,s isa.avm2:+avm2-str-data+ ,i))))))
+
+(defun hle-avm2-str-find (s pat start)
+  (declare (type u32 s pat) (type s32 start))
+  (let ((sl (wrap 32 (hle-avm2-str-length s)))
+        (tl (wrap 32 (hle-avm2-str-length pat)))
+        (st start)
+        (res -1))
+    (declare (type u32 sl tl) (type s32 st res))
+    (when (< st 0) (setq st 0))
+    (when (> st sl) (setq st sl))
+    (if (= tl 0)
+        (setq res st)
+        (let ((i st))
+          (declare (type s32 i))
+          (loop while (and (< res 0) (<= (+ i tl) sl)) do
+            (let ((j 0) (ok 1))
+              (declare (type u32 j ok))
+              (loop while (and (= ok 1) (< j tl)) do
+                (unless (= (hle-avm2-str-byte s (wrap 32 (+ i j)))
+                           (hle-avm2-str-byte pat j))
+                  (setq ok 0))
+                (setq j (+ j 1)))
+              (when (= ok 1) (setq res i)))
+            (setq i (+ i 1)))))
+    res))
+
+(defun hle-avm2-str-sub (cpu s start end)
+  "a new string of S from START up to END, both clamped whole bounds"
+  (declare (type isa.avm2:avm2 cpu) (type u32 s) (type s32 start end))
+  (let ((sl (wrap 32 (hle-avm2-str-length s)))
+        (a start)
+        (b end))
+    (declare (type s32 sl a b))
+    (when (< a 0) (setq a 0))
+    (when (> a sl) (setq a sl))
+    (when (< b 0) (setq b 0))
+    (when (> b sl) (setq b sl))
+    (if (> a b)
+        (let ((tmp a)) (setq a b b tmp)))
+    (isa.avm2:avm2-make-str cpu (+ s isa.avm2:+avm2-str-data+ a)
+                            (wrap 32 (- b a)))))
+
+(defun hle-avm2-str-case (cpu s upper)
+  "a copy of S in upper or lower case"
+  (declare (type isa.avm2:avm2 cpu) (type u32 s) (type u8 upper))
+  (let ((len (wrap 32 (hle-avm2-str-length s))))
+    (declare (type u32 len))
+    (let ((buf (isa.avm2:avm2-alloc cpu (if (= len 0) 1 len))))
+      (declare (type u32 buf))
+      (if (= buf 0)
+          0
+          (progn
+            (dotimes (i len)
+              (let ((c (hle-avm2-str-byte s (wrap 32 i))))
+                (declare (type u32 c))
+                (when (/= upper 0)
+                  (when (and (>= c 97) (<= c 122)) (setq c (- c 32))))
+                (when (= upper 0)
+                  (when (and (>= c 65) (<= c 90)) (setq c (+ c 32))))
+                (mem-write 8 (+ buf i) c)))
+            (isa.avm2:avm2-make-str cpu buf len))))))
+
 (defun avm2-print-val (tag val)
   (declare (type u8 tag) (type u64 val))
   (cond ((= tag isa.avm2:+t-undef+) (host-write-string "undefined"))
@@ -133,7 +217,7 @@
 (defparameter *timer-fn* (make-array +timer-max+ :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *timer-int* (make-array +timer-max+ :element-type '(unsigned-byte 32) :initial-element 1))
 (defparameter *timer-due* (make-array +timer-max+ :element-type '(unsigned-byte 32) :initial-element 0))
-(defparameter *timer-clock* 0)
+
 
 (defun hle-avm1-call-fn (cpu fn this-obj mid)
   "run function FN as THIS-OBJ in movie MID and restore the current activation"
@@ -321,6 +405,21 @@
 (define-str-name-set-p avm1-movie-void-method-p
   "hideBuiltInItems" "startDrag" "stopDrag" "setMask" "attachBitmap")
 
+(define-byte-name-set-p hle-avm2-host-void-p
+  "allowDomain" "allowInsecureDomain" "showSettings" "gc" "stopAll"
+  "startDrag" "stopDrag" "setMask" "hide" "show" "close" "unload"
+  "unloadAndStop" "pause" "resume" "setVolume" "setPan" "addCallback"
+  "load" "loadBytes" "loadSound" "sendAndLoad" "send" "navigateToURL"
+  "sendToURL" "start" "stop" "reset" "connect" "flush")
+
+(define-byte-name-set-p hle-avm2-display-method-p
+  "addFrameScript" "addEventListener" "removeEventListener" "dispatchEvent"
+  "hasEventListener" "addChild" "removeChild" "addChildAt" "removeChildAt"
+  "getChildAt" "getChildByName" "getChildIndex" "numChildren" "contains"
+  "swapChildren" "swapChildrenAt" "beginFill" "drawRect" "drawCircle"
+  "endFill" "clear" "lineStyle" "moveTo" "lineTo" "curveTo"
+  "stop" "play" "gotoAndStop" "gotoAndPlay")
+
 (defun hle-avm1-idx-twips (cpu idx)
   "the numeric value at stack index IDX in twips (pixels * 20)"
   (declare (type isa.avm1:avm1 cpu) (type u16 idx))
@@ -345,11 +444,24 @@
           (if (> v #xFFFFFF) -1 (wrap 32 v)))
         -1)))
 
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defmacro hle-avm2-class-set (cpu g cls &rest names)
+    `(progn ,@(loop for s in names
+                    collect `(isa.avm2:avm2-obj-set ,cpu ,g
+                                                    (isa.avm2:avm2-make-str-lit ,cpu ,s)
+                                                    isa.avm2:+t-cls+ ,cls))))
+  (defmacro hle-avm2-fn-set (cpu g &rest names)
+    `(progn ,@(loop for s in names
+                    collect `(isa.avm2:avm2-obj-set ,cpu ,g
+                                                    (isa.avm2:avm2-make-str-lit ,cpu ,s)
+                                                    isa.avm2:+t-fn+ 1)))))
+
 (defparameter *avm1-math-obj* 0)
 (defparameter *avm1-shared-obj* 0)
 (defparameter *avm1-movieclip-proto* 0)
 (defparameter *avm1-object-proto* 0)
 (defparameter *hle-onenter-str* 0)
+(defconstant +hle-fs-max+ 128)
 (defparameter *math-rand* 305419896)
 
 (defun math-rand-f64 ()
@@ -2459,27 +2571,6 @@
 
 ;;; AVM2 HLE
 
-(defparameter *hle-display-class* 0)
-(defparameter *hle-event-class* 0)
-(defparameter *hle-eventobj-class* 0)
-(defparameter *hle-more-class* 0)
-(defparameter *hle-array-class* 0)
-(defparameter *hle-type-str* 0)
-(defparameter *hle-stage* 0)
-(defparameter *hle-graphics-str* 0)
-(defparameter *hle-first-str* 0)
-(defparameter *hle-last-str* 0)
-(defparameter *hle-next-str* 0)
-(defparameter *hle-count-str* 0)
-(defparameter *hle-fill-str* 0)
-(defparameter *hle-rx-str* 0)
-(defparameter *hle-ry-str* 0)
-(defparameter *hle-rw-str* 0)
-(defparameter *hle-x-str* 0)
-(defparameter *hle-y-str* 0)
-(defparameter *hle-kind-str* 0)
-(defparameter *hle-rh-str* 0)
-
 (defun hle-avm2-start (cpu)
   (declare (type isa.avm2:avm2 cpu))
   (let ((g (isa.avm2:avm2-globals cpu))
@@ -2491,6 +2582,9 @@
     (isa.avm2:avm2-obj-set cpu math (isa.avm2:avm2-make-str-lit cpu "PI") isa.avm2:+t-num+ #x400921FB54442D18)
     (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "Math") isa.avm2:+t-obj+ math)
     (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "trace") isa.avm2:+t-fn+ 1)
+    (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "undefined") isa.avm2:+t-undef+ 0)
+    (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "NaN") isa.avm2:+t-num+ #x7FF8000000000000)
+    (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "Infinity") isa.avm2:+t-num+ #x7FF0000000000000)
     ;; the first flash.display classes: an instance is a plain object today
     (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "Object") isa.avm2:+t-cls+ disp)
     (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "Sprite") isa.avm2:+t-cls+ disp)
@@ -2565,7 +2659,35 @@
         (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "Matrix") isa.avm2:+t-cls+ more)
         (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "ColorTransform") isa.avm2:+t-cls+ more)
         (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "Transform") isa.avm2:+t-cls+ more)
+        (hle-avm2-class-set cpu g more
+          "Graphics" "Scene" "FrameLabel" "TextLineMetrics" "TextFormatAlign"
+          "StaticText" "TextColorType" "TextEvent" "FocusEvent" "IOErrorEvent"
+          "ProgressEvent" "DataEvent" "SampleDataEvent" "SoundEvent" "StatusEvent"
+          "SecurityErrorEvent" "AsyncErrorEvent" "NetStatusEvent" "FullScreenEvent"
+          "URLLoader" "URLLoaderDataFormat" "URLStream" "ObjectEncoding" "Socket"
+          "XMLSocket" "FileReference" "FileReferenceList" "SharedObject" "LocalConnection"
+          "ByteArrayAsset" "IDataInput" "IDataOutput" "Endian" "CompressionAlgorithm"
+          "Font" "ID3Info" "SoundLoaderContext" "Video" "StageVideo" "Camera" "Microphone"
+          "Matrix3D" "Vector3D" "PerspectiveProjection" "System" "Security" "Capabilities"
+          "ApplicationDomain" "LoaderContext" "SecurityDomain" "Worker" "MessageChannel"
+          "JPEGLoaderContext" "ImageDecodingPolicy" "BitmapFilter" "DropShadowFilter"
+          "BlurFilter" "GlowFilter" "ColorMatrixFilter" "DisplacementMapFilter"
+          "BevelFilter" "ConvolutionFilter" "GradientGlowFilter" "ShaderFilter"
+          "IOError" "EOFError" "MemoryError" "StackOverflowError" "ScriptTimeoutError"
+          "InvalidSWFError" "IllegalOperationError" "SyntaxError" "URIError" "VerifyError"
+          "DefinitionError" "ContextMenu" "ContextMenuItem" "ContextMenuBuiltInItems"
+          "Keyboard" "Multitouch" "ExternalInterface" "XMLNode" "XMLDocument"
+          "XMLNodeType" "PrintJob" "Vector" "JSON" "Namespace" "QName"
+          "URLRequestMethod" "TextFieldType" "StageDisplayState" "CapsStyle"
+          "JointStyle" "LineScaleMode" "PixelSnapping" "BlendMode"
+          "InterpolationMethod" "SpreadMethod" "BitmapDataChannel"
+          "BitmapFilterQuality" "BitmapFilterType" "FrameLabel" "Scene")
         (setq *hle-more-class* more)))
+    (hle-avm2-fn-set cpu g
+      "getTimer" "setInterval" "clearInterval" "setTimeout" "clearTimeout"
+      "parseInt" "parseFloat" "isNaN" "isFinite" "escape" "unescape"
+      "encodeURI" "decodeURI" "encodeURIComponent" "decodeURIComponent"
+      "getDefinitionByName" "describeType" "setTimeout")
     ;; the Array class constructs an array object with index properties
     (let ((arrcls (isa.avm2:avm2-alloc cpu isa.avm2:+avm2-cls-header+)))
       (when (/= arrcls 0)
@@ -2606,7 +2728,27 @@
   "uint" "Function" "RegExp" "Sound" "SoundChannel" "SoundTransform"
   "SoundMixer" "NetStream" "NetConnection" "SharedObject" "Error" "TypeError"
   "RangeError" "ReferenceError" "ArgumentError" "SecurityError" "IOError" "Dictionary"
-  "Point" "Rectangle" "Matrix" "ColorTransform" "Transform" )
+  "Point" "Rectangle" "Matrix" "ColorTransform" "Transform"
+  "Graphics" "Scene" "FrameLabel" "TextLineMetrics" "TextFormatAlign" "StaticText"
+  "TextColorType" "TextEvent" "FocusEvent" "IOErrorEvent" "ProgressEvent" "DataEvent"
+  "SampleDataEvent" "SoundEvent" "StatusEvent" "SecurityErrorEvent" "AsyncErrorEvent"
+  "NetStatusEvent" "FullScreenEvent" "URLLoader" "URLLoaderDataFormat" "URLStream"
+  "ObjectEncoding" "Socket" "XMLSocket" "FileReference" "FileReferenceList"
+  "LocalConnection" "ByteArrayAsset" "IDataInput" "IDataOutput" "Endian"
+  "CompressionAlgorithm" "ID3Info" "SoundLoaderContext" "Video" "StageVideo"
+  "Camera" "Microphone" "Matrix3D" "Vector3D" "PerspectiveProjection" "System"
+  "Security" "Capabilities" "ApplicationDomain" "LoaderContext" "SecurityDomain"
+  "Worker" "MessageChannel" "JPEGLoaderContext" "ImageDecodingPolicy" "BitmapFilter"
+  "DropShadowFilter" "BlurFilter" "GlowFilter" "ColorMatrixFilter"
+  "DisplacementMapFilter" "BevelFilter" "ConvolutionFilter" "GradientGlowFilter"
+  "ShaderFilter" "IOError" "EOFError" "MemoryError" "StackOverflowError"
+  "ScriptTimeoutError" "InvalidSWFError" "IllegalOperationError" "SyntaxError"
+  "URIError" "VerifyError" "DefinitionError" "ContextMenu" "ContextMenuItem"
+  "ContextMenuBuiltInItems" "Keyboard" "Multitouch" "ExternalInterface" "XMLNode"
+  "XMLDocument" "XMLNodeType" "PrintJob" "Vector" "JSON" "Namespace" "QName"
+  "URLRequestMethod" "TextFieldType" "StageDisplayState" "CapsStyle" "JointStyle"
+  "LineScaleMode" "PixelSnapping" "BlendMode" "InterpolationMethod" "SpreadMethod"
+  "BitmapDataChannel" "BitmapFilterQuality" "BitmapFilterType" )
 
 (defun hle-avm2-find (cpu name-ea name-len)
   (declare (type isa.avm2:avm2 cpu) (type u32 name-ea name-len))
@@ -2618,6 +2760,138 @@
            (type u32 name-ea name-len nargs retp))
   (let ((sp (isa.avm2:avm2-sp cpu)))
 
+    ;; String receiver methods
+    (when (= rtag isa.avm2:+t-str+)
+      (let ((base (wrap 16 (- sp nargs 1)))
+            (s (wrap 32 rval))
+            (a0 (wrap 16 (+ (- sp nargs 1) 1))))
+        (declare (type u16 base a0) (type u32 s))
+        (cond
+          ((and (= nargs 1) (= name-len 7) (bytes= name-ea "indexOf"))
+           (let ((t0 (aref (isa.avm2:avm2-tags cpu) a0))
+                 (v0 (aref (isa.avm2:avm2-vals cpu) a0)))
+             (declare (type u8 t0) (type u64 v0))
+             (if (= t0 isa.avm2:+t-str+)
+                 (let ((r (hle-avm2-str-find s (wrap 32 v0) 0)))
+                   (declare (type s32 r))
+                   (setf (isa.avm2:avm2-sp cpu) base)
+                   (when (/= retp 0) (avm2-push-rt cpu isa.avm2:+t-int+ (wrap 64 r)))
+                   (return-from hle-avm2-call 1)))))
+          ((and (>= nargs 2) (= name-len 7) (bytes= name-ea "indexOf"))
+           (let ((t0 (aref (isa.avm2:avm2-tags cpu) a0))
+                 (v0 (aref (isa.avm2:avm2-vals cpu) a0))
+                 (a1 (wrap 16 (+ a0 1))))
+             (declare (type u8 t0) (type u64 v0) (type u16 a1))
+             (if (= t0 isa.avm2:+t-str+)
+                 (let ((from (isa.avm2:avm2-to-i32 (aref (isa.avm2:avm2-tags cpu) a1)
+                                                    (aref (isa.avm2:avm2-vals cpu) a1)))
+                       (r 0))
+                   (declare (type s32 from r))
+                   (setq r (hle-avm2-str-find s (wrap 32 v0) from))
+                   (setf (isa.avm2:avm2-sp cpu) base)
+                   (when (/= retp 0) (avm2-push-rt cpu isa.avm2:+t-int+ (wrap 64 r)))
+                   (return-from hle-avm2-call 1)))))
+          ((and (= nargs 1) (= name-len 6) (bytes= name-ea "charAt"))
+           (let* ((idx (isa.avm2:avm2-to-i32 (aref (isa.avm2:avm2-tags cpu) a0)
+                                             (aref (isa.avm2:avm2-vals cpu) a0)))
+                  (sl (wrap 32 (hle-avm2-str-length s)))
+                  (r (if (and (>= idx 0) (< idx sl))
+                         (isa.avm2:avm2-make-str cpu (+ s isa.avm2:+avm2-str-data+ idx) 1)
+                         (isa.avm2:avm2-make-str-lit cpu ""))))
+             (declare (type s32 idx) (type u32 sl r))
+             (setf (isa.avm2:avm2-sp cpu) base)
+             (when (/= retp 0) (avm2-push-rt cpu isa.avm2:+t-str+ (wrap 64 r)))
+             (return-from hle-avm2-call 1)))
+          ((and (= nargs 1) (= name-len 10) (bytes= name-ea "charCodeAt"))
+           (let* ((idx (isa.avm2:avm2-to-i32 (aref (isa.avm2:avm2-tags cpu) a0)
+                                             (aref (isa.avm2:avm2-vals cpu) a0)))
+                  (sl (wrap 32 (hle-avm2-str-length s)))
+                  (r (if (and (>= idx 0) (< idx sl))
+                         (hle-avm2-str-byte s (wrap 32 idx))
+                         0)))
+             (declare (type s32 idx) (type u32 sl r))
+             (setf (isa.avm2:avm2-sp cpu) base)
+             (when (/= retp 0) (avm2-push-rt cpu isa.avm2:+t-int+ (wrap 64 r)))
+             (return-from hle-avm2-call 1)))
+          ((and (<= 1 nargs 2)
+                (or (and (= name-len 9) (bytes= name-ea "substring"))
+                    (and (= name-len 5) (bytes= name-ea "slice"))
+                    (and (= name-len 6) (bytes= name-ea "substr"))))
+           (let* ((sl (wrap 32 (hle-avm2-str-length s)))
+                  (x (isa.avm2:avm2-to-i32 (aref (isa.avm2:avm2-tags cpu) a0)
+                                          (aref (isa.avm2:avm2-vals cpu) a0)))
+                  (y (if (>= nargs 2)
+                         (isa.avm2:avm2-to-i32
+                          (aref (isa.avm2:avm2-tags cpu) (wrap 16 (+ a0 1)))
+                          (aref (isa.avm2:avm2-vals cpu) (wrap 16 (+ a0 1))))
+                         sl))
+                  (start x) (end y))
+             (declare (type s32 sl x y start end))
+             (cond
+               ((= name-len 9) ;; substring swaps and clamps
+                (cond ((< start 0) (setq start 0))
+                      ((> start sl) (setq start sl)))
+                (cond ((< end 0) (setq end 0))
+                      ((> end sl) (setq end sl)))
+                (when (> start end)
+                  (let ((tmp start)) (setq start end end tmp)))
+                (setq end (- end start) start 0))
+               ((= name-len 5) ;; slice counts from the end
+                (when (< start 0) (setq start (+ sl start)))
+                (when (< end 0) (setq end (+ sl end)))
+                (when (< start 0) (setq start 0))
+                (when (< end 0) (setq end 0))
+                (when (> start sl) (setq start sl))
+                (when (> end sl) (setq end sl))
+                (when (< end start) (setq end start))
+                (setq end (- end start) start 0))
+               (t ;; substr(start, length)
+                (when (< start 0) (setq start (+ sl start)))
+                (when (< start 0) (setq start 0))
+                (when (< end 0) (setq end 0))
+                (when (> (+ start end) sl) (setq end (- sl start)))
+                (setq end (- end start) start 0)))
+             (let ((r (hle-avm2-str-sub cpu s start (+ start end))))
+               (declare (type u32 r))
+               (setf (isa.avm2:avm2-sp cpu) base)
+               (when (/= retp 0) (avm2-push-rt cpu isa.avm2:+t-str+ (wrap 64 r)))
+               (return-from hle-avm2-call 1))))
+          ((and (= nargs 1) (= name-len 9) (bytes= name-ea "toUpperCase"))
+           (let ((r (hle-avm2-str-case cpu s 1)))
+             (declare (type u32 r))
+             (setf (isa.avm2:avm2-sp cpu) base)
+             (when (/= retp 0) (avm2-push-rt cpu isa.avm2:+t-str+ (wrap 64 r)))
+             (return-from hle-avm2-call 1)))
+          ((and (= nargs 0) (= name-len 9) (bytes= name-ea "toUpperCase"))
+           (let ((r (hle-avm2-str-case cpu s 1)))
+             (declare (type u32 r))
+             (setf (isa.avm2:avm2-sp cpu) base)
+             (when (/= retp 0) (avm2-push-rt cpu isa.avm2:+t-str+ (wrap 64 r)))
+             (return-from hle-avm2-call 1)))
+          ((and (= nargs 0) (= name-len 9) (bytes= name-ea "toLowerCase"))
+           (let ((r (hle-avm2-str-case cpu s 0)))
+             (declare (type u32 r))
+             (setf (isa.avm2:avm2-sp cpu) base)
+             (when (/= retp 0) (avm2-push-rt cpu isa.avm2:+t-str+ (wrap 64 r)))
+             (return-from hle-avm2-call 1)))
+          ((and (= nargs 0)
+                (or (and (= name-len 8) (bytes= name-ea "toString"))
+                    (and (= name-len 7) (bytes= name-ea "valueOf"))))
+           (setf (isa.avm2:avm2-sp cpu) base)
+           (when (/= retp 0) (avm2-push-rt cpu isa.avm2:+t-str+ (wrap 64 s)))
+           (return-from hle-avm2-call 1)))))
+    (when (= (hle-avm2-host-void-p name-ea name-len) 1)
+      (let ((base (wrap 16 (- sp nargs 1))))
+        (declare (type u16 base))
+        (setf (isa.avm2:avm2-sp cpu) base)
+        (when (/= retp 0) (avm2-push-rt cpu isa.avm2:+t-undef+ 0))
+        (return-from hle-avm2-call 1)))
+    (when (and (= nargs 0) (= name-len 8) (bytes= name-ea "getTimer"))
+      (let ((base (wrap 16 (- sp 1))))
+        (declare (type u16 base))
+        (setf (isa.avm2:avm2-sp cpu) base)
+        (when (/= retp 0) (avm2-push-rt cpu isa.avm2:+t-int+ (wrap 64 *timer-clock*)))
+        (return-from hle-avm2-call 1)))
     (when (and (= name-len 5) (bytes= name-ea "trace"))
       (let ((base (wrap 16 (- sp nargs 1))))
         (dotimes (i nargs)
@@ -2664,11 +2938,47 @@
         (setf (isa.avm2:avm2-sp cpu) base)
         (when (/= retp 0) (avm2-push-rt cpu isa.avm2:+t-num+ (math-rand-f64)))
         (return-from hle-avm2-call 1)))
+    (when (and (>= nargs 1)
+               (or (and (= name-len 3)
+                        (or (bytes= name-ea "sin") (bytes= name-ea "cos")
+                            (bytes= name-ea "tan") (bytes= name-ea "exp")
+                            (bytes= name-ea "log")))
+                   (and (= name-len 4)
+                        (or (bytes= name-ea "asin") (bytes= name-ea "acos")
+                            (bytes= name-ea "atan")))))
+      (let* ((base (wrap 16 (- sp nargs 1)))
+             (a (isa.avm2:avm2-to-f64 (aref (isa.avm2:avm2-tags cpu) (wrap 16 (+ base 1)))
+                                      (aref (isa.avm2:avm2-vals cpu) (wrap 16 (+ base 1)))))
+             (r (cond ((bytes= name-ea "sin") (hle-f64-sin a))
+                      ((bytes= name-ea "cos") (hle-f64-cos a))
+                      ((bytes= name-ea "tan") (hle-f64-tan a))
+                      ((bytes= name-ea "asin") (hle-f64-asin a))
+                      ((bytes= name-ea "acos") (hle-f64-acos a))
+                      ((bytes= name-ea "atan") (hle-f64-atan a))
+                      ((bytes= name-ea "exp") (hle-f64-exp a))
+                      (t (hle-f64-log a)))))
+        (declare (type u16 base) (type u64 a r))
+        (setf (isa.avm2:avm2-sp cpu) base)
+        (when (/= retp 0) (avm2-push-rt cpu isa.avm2:+t-num+ r))
+        (return-from hle-avm2-call 1)))
+    (when (and (= nargs 2)
+               (or (and (= name-len 3) (bytes= name-ea "pow"))
+                   (and (= name-len 5) (bytes= name-ea "atan2"))))
+      (let* ((base (wrap 16 (- sp nargs 1)))
+             (a (isa.avm2:avm2-to-f64 (aref (isa.avm2:avm2-tags cpu) (wrap 16 (+ base 1)))
+                                      (aref (isa.avm2:avm2-vals cpu) (wrap 16 (+ base 1)))))
+             (b (isa.avm2:avm2-to-f64 (aref (isa.avm2:avm2-tags cpu) (wrap 16 (+ base 2)))
+                                      (aref (isa.avm2:avm2-vals cpu) (wrap 16 (+ base 2)))))
+             (r (if (= name-len 3) (hle-f64-pow a b) (hle-f64-atan2 a b))))
+        (declare (type u16 base) (type u64 a b r))
+        (setf (isa.avm2:avm2-sp cpu) base)
+        (when (/= retp 0) (avm2-push-rt cpu isa.avm2:+t-num+ r))
+        (return-from hle-avm2-call 1)))
     (when (and (>= nargs 2)
                (or (and (= name-len 3) (bytes= name-ea "min"))
                    (and (= name-len 3) (bytes= name-ea "max"))))
       (let* ((base (wrap 16 (- sp nargs 1)))
-             (ismax (if (= (mem-read 8 name-ea) 109) 1 0))
+             (ismax (if (bytes= name-ea "max") 1 0))
              (r (isa.avm2:avm2-to-f64 (aref (isa.avm2:avm2-tags cpu) (wrap 16 (+ base 1)))
                                       (aref (isa.avm2:avm2-vals cpu) (wrap 16 (+ base 1))))))
         (declare (type u16 base) (type u32 ismax) (type u64 r))
@@ -2687,6 +2997,25 @@
     (when (and (= name-len 10) (bytes= name-ea "readObject"))
       (let ((base (wrap 16 (- sp nargs 1))))
         (declare (type u16 base))
+        (setf (isa.avm2:avm2-sp cpu) base)
+        (when (/= retp 0) (avm2-push-rt cpu isa.avm2:+t-undef+ 0))
+        (return-from hle-avm2-call 1)))
+    ;; MovieClip.addFrameScript(index, fn): remember the frame function
+    (when (and (>= nargs 2) (= name-len 14) (bytes= name-ea "addFrameScript"))
+      (let ((base (wrap 16 (- sp nargs 1)))
+            (a0 (wrap 16 (+ (- sp nargs 1) 1)))
+            (a1 (wrap 16 (+ (- sp nargs 1) 2))))
+        (declare (type u16 base a0 a1))
+        (let ((fr (isa.avm2:avm2-to-u32 (aref (isa.avm2:avm2-tags cpu) a0)
+                                         (aref (isa.avm2:avm2-vals cpu) a0)))
+              (fv (aref (isa.avm2:avm2-vals cpu) a1))
+              (slot *hle-fs-n*))
+          (declare (type u32 fr slot) (type u64 fv))
+          (when (and (< slot +hle-fs-max+) (/= fv 0))
+            (setf (aref *hle-fs-obj* slot) (wrap 32 rval)
+                  (aref *hle-fs-frame* slot) fr
+                  (aref *hle-fs-fn* slot) fv
+                  *hle-fs-n* (+ slot 1))))
         (setf (isa.avm2:avm2-sp cpu) base)
         (when (/= retp 0) (avm2-push-rt cpu isa.avm2:+t-undef+ 0))
         (return-from hle-avm2-call 1)))
@@ -2961,6 +3290,180 @@
       (wrap 32 (isa.avm2:avm2-to-u32 *rt-find-tag* *rt-find-val*))
       0))
 
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defmacro define-avm2-str-const (fn &rest pairs)
+    `(defun ,fn (cpu ea len)
+       (declare (type isa.avm2:avm2 cpu) (type u32 ea len))
+       (let ((r 0))
+         (declare (type u32 r))
+         (cond ,@(loop for (name val) on pairs by #'cddr
+                       collect `((and (= len ,(length name)) (bytes= ea ,name))
+                                 (setq r (isa.avm2:avm2-make-str-lit cpu ,val)))))
+         r))))
+
+(define-avm2-str-const hle-avm2-event-const
+  "COMPLETE" "complete"
+  "ADDED_TO_STAGE" "addedToStage"
+  "REMOVED_FROM_STAGE" "removedFromStage"
+  "ENTER_FRAME" "enterFrame"
+  "RENDER" "render"
+  "FRAME_CONSTRUCTED" "frameConstructed"
+  "EXIT_FRAME" "exitFrame"
+  "CLICK" "click"
+  "DOUBLE_CLICK" "doubleClick"
+  "MOUSE_MOVE" "mouseMove"
+  "MOUSE_DOWN" "mouseDown"
+  "MOUSE_UP" "mouseUp"
+  "MOUSE_OVER" "mouseOver"
+  "MOUSE_OUT" "mouseOut"
+  "MOUSE_WHEEL" "mouseWheel"
+  "ROLL_OVER" "rollOver"
+  "ROLL_OUT" "rollOut"
+  "CHANGE" "change"
+  "PROGRESS" "progress"
+  "IO_ERROR" "ioError"
+  "SECURITY_ERROR" "securityError"
+  "ASYNC_ERROR" "asyncError"
+  "OPEN" "open"
+  "INIT" "init"
+  "ADDED" "added"
+  "REMOVED" "removed"
+  "ACTIVATE" "activate"
+  "DEACTIVATE" "deactivate"
+  "RESIZE" "resize"
+  "FULLSCREEN" "fullScreen"
+  "TIMER" "timer"
+  "TIMER_COMPLETE" "timerComplete"
+  "KEY_DOWN" "keyDown"
+  "KEY_UP" "keyUp"
+  "SOUND_COMPLETE" "soundComplete"
+  "NET_STATUS" "netStatus"
+  "STATUS" "status"
+  "TEXT_INPUT" "textInput"
+  "LINK" "link"
+  "SELECT" "select"
+  "CANCEL" "cancel"
+  "CLOSE" "close"
+  "CONNECT" "connect"
+  "DISCONNECT" "disconnect"
+  "UNLOAD" "unload"
+  "SCROLL" "scroll"
+  "RENDER" "render"
+  "LOCATION_CHANGE" "locationChange"
+  "VIDEO_COMPLETE" "videoComplete")
+
+(define-avm2-str-const hle-avm2-enum-const
+  "POST" "POST"
+  "GET" "GET"
+  "PUT" "PUT"
+  "DELETE" "DELETE"
+  "HEAD" "HEAD"
+  "OPTIONS" "OPTIONS"
+  "NO_SCALE" "noScale"
+  "EXACT_FIT" "exactFit"
+  "SHOW_ALL" "showAll"
+  "NO_BORDER " "noBorder"
+  "NO_BORDER" "noBorder"
+  "TOP_LEFT" "TL"
+  "TOP_RIGHT" "TR"
+  "BOTTOM_LEFT" "BL"
+  "BOTTOM_RIGHT" "BR"
+  "TOP" "T"
+  "BOTTOM" "B"
+  "LEFT" "left"
+  "CENTER" "center"
+  "RIGHT" "right"
+  "JUSTIFY" "justify"
+  "NONE" "none"
+  "LOW" "low"
+  "MEDIUM" "medium"
+  "HIGH" "high"
+  "BEST" "best"
+  "BEST_EFFORT" "best"
+  "LINEAR" "linear"
+  "RADIAL" "radial"
+  "PAD" "pad"
+  "REFLECT" "reflect"
+  "REPEAT" "repeat"
+  "RGB" "rgb"
+  "LINEAR_RGB" "linearRGB"
+  "ROUND" "round"
+  "SQUARE" "square"
+  "MITER" "miter"
+  "BEVEL" "bevel"
+  "normal" "normal"
+  "NORMAL" "normal"
+  "ADD" "add"
+  "MULTIPLY" "multiply"
+  "SCREEN" "screen"
+  "OVERLAY" "overlay"
+  "DARKEN" "darken"
+  "LIGHTEN" "lighten"
+  "DIFFERENCE" "difference"
+  "INVERT" "invert"
+  "ALPHA" "alpha"
+  "ERASE" "erase"
+  "FULL_SCREEN" "fullScreen"
+  "DYNAMIC" "dynamic"
+  "INPUT" "input"
+  "HORIZONTAL" "horizontal"
+  "VERTICAL" "vertical"
+  "AUTO" "auto"
+  "SIMPLE" "simple"
+  "ADVANCED" "advanced")
+
+(defun hle-avm2-loaderinfo (cpu)
+  "the LoaderInfo object of the root movie, made on first use, or 0"
+  (declare (type isa.avm2:avm2 cpu))
+  (when (/= *hle-loaderinfo* 0) (return-from hle-avm2-loaderinfo *hle-loaderinfo*))
+  (let ((li (isa.avm2:avm2-make-obj cpu *hle-more-class* 16)))
+    (declare (type u32 li))
+    (when (= li 0) (return-from hle-avm2-loaderinfo 0))
+    (let ((empty (isa.avm2:avm2-make-str-lit cpu "")))
+      (declare (type u32 empty))
+      (isa.avm2:avm2-obj-set cpu li (isa.avm2:avm2-make-str-lit cpu "loaderURL")
+                             isa.avm2:+t-str+ (wrap 64 empty))
+      (isa.avm2:avm2-obj-set cpu li (isa.avm2:avm2-make-str-lit cpu "url")
+                             isa.avm2:+t-str+ (wrap 64 empty)))
+    (let ((doc (aref *mv-obj* 0)))
+      (declare (type u32 doc))
+      (when (/= doc 0)
+        (isa.avm2:avm2-obj-set cpu li (isa.avm2:avm2-make-str-lit cpu "content")
+                               isa.avm2:+t-obj+ (wrap 64 doc))
+        (isa.avm2:avm2-obj-set cpu li (isa.avm2:avm2-make-str-lit cpu "root")
+                               isa.avm2:+t-obj+ (wrap 64 doc))))
+    (let ((params (isa.avm2:avm2-make-obj cpu *hle-more-class* 8)))
+      (declare (type u32 params))
+      (when (/= params 0)
+        (isa.avm2:avm2-obj-set cpu li (isa.avm2:avm2-make-str-lit cpu "parameters")
+                               isa.avm2:+t-obj+ (wrap 64 params))))
+    (isa.avm2:avm2-obj-set cpu li (isa.avm2:avm2-make-str-lit cpu "bytesLoaded")
+                           isa.avm2:+t-int+ 1)
+    (isa.avm2:avm2-obj-set cpu li (isa.avm2:avm2-make-str-lit cpu "bytesTotal")
+                           isa.avm2:+t-int+ 1)
+    (isa.avm2:avm2-obj-set cpu li (isa.avm2:avm2-make-str-lit cpu "width")
+                           isa.avm2:+t-int+ (wrap 64 *flash-stage-w*))
+    (isa.avm2:avm2-obj-set cpu li (isa.avm2:avm2-make-str-lit cpu "height")
+                           isa.avm2:+t-int+ (wrap 64 *flash-stage-h*))
+    (isa.avm2:avm2-obj-set cpu li (isa.avm2:avm2-make-str-lit cpu "swfVersion")
+                           isa.avm2:+t-int+
+                           (wrap 64 (mem-read 32 (+ +rt-swfix+ swf-ix-ver))))
+    (isa.avm2:avm2-obj-set cpu li (isa.avm2:avm2-make-str-lit cpu "actionScriptVersion")
+                           isa.avm2:+t-int+ 3)
+    (isa.avm2:avm2-obj-set cpu li (isa.avm2:avm2-make-str-lit cpu "childAllowsParent")
+                           isa.avm2:+t-bool+ 1)
+    (isa.avm2:avm2-obj-set cpu li (isa.avm2:avm2-make-str-lit cpu "parentAllowsChild")
+                           isa.avm2:+t-bool+ 1)
+    (isa.avm2:avm2-obj-set cpu li (isa.avm2:avm2-make-str-lit cpu "sameDomain")
+                           isa.avm2:+t-bool+ 1)
+    (setq *hle-loaderinfo* li)))
+
+(defun hle-avm2-get-ret (cpu tag val)
+  (declare (type isa.avm2:avm2 cpu) (type u8 tag) (type u64 val))
+  (setf (isa.avm2:avm2-sp cpu) (wrap 16 (- (isa.avm2:avm2-sp cpu) 1)))
+  (avm2-push-rt cpu tag val)
+  1)
+
 (defun hle-avm2-get (cpu rtag rval name-ea name-len)
   (declare (type isa.avm2:avm2 cpu) (type u8 rtag) (type u64 rval) (type u32 name-ea name-len))
   (when (and (= rtag isa.avm2:+t-obj+) (= name-len 8) (bytes= name-ea "graphics"))
@@ -2973,9 +3476,70 @@
         (when (/= go 0)
           (when (/= found 1)
             (isa.avm2:avm2-obj-set cpu (wrap 32 rval) *hle-graphics-str* isa.avm2:+t-obj+ go))
-          (setf (isa.avm2:avm2-sp cpu) (wrap 16 (- (isa.avm2:avm2-sp cpu) 1)))
-          (avm2-push-rt cpu isa.avm2:+t-obj+ go)
-          (return-from hle-avm2-get 1)))))
+          (return-from hle-avm2-get (hle-avm2-get-ret cpu isa.avm2:+t-obj+ (wrap 64 go)))))))
+  (when (and (= rtag isa.avm2:+t-str+) (= name-len 6) (bytes= name-ea "length"))
+    (let ((n (hle-avm2-str-length (wrap 32 rval))))
+      (declare (type u32 n))
+      (return-from hle-avm2-get (hle-avm2-get-ret cpu isa.avm2:+t-int+ (wrap 64 n)))))
+  ;; Event constants live on class and dispatcher values
+  (let ((ks (hle-avm2-event-const cpu name-ea name-len)))
+    (declare (type u32 ks))
+    (when (= ks 0)
+      (setq ks (hle-avm2-enum-const cpu name-ea name-len)))
+    (when (/= ks 0)
+      (return-from hle-avm2-get (hle-avm2-get-ret cpu isa.avm2:+t-str+ (wrap 64 ks)))))
+  (cond
+    ((and (= name-len 5) (bytes= name-ea "stage"))
+     (let ((st *hle-stage*))
+       (declare (type u32 st))
+       (if (= st 0)
+           (return-from hle-avm2-get (hle-avm2-get-ret cpu isa.avm2:+t-null+ 0))
+           (return-from hle-avm2-get (hle-avm2-get-ret cpu isa.avm2:+t-obj+ (wrap 64 st))))))
+    ((and (= name-len 10) (bytes= name-ea "stageWidth"))
+     (return-from hle-avm2-get (hle-avm2-get-ret cpu isa.avm2:+t-int+ (wrap 64 *flash-stage-w*))))
+    ((and (= name-len 11) (bytes= name-ea "stageHeight"))
+     (return-from hle-avm2-get (hle-avm2-get-ret cpu isa.avm2:+t-int+ (wrap 64 *flash-stage-h*))))
+    ((and (= name-len 9) (bytes= name-ea "frameRate"))
+     (let ((fps (ash (mem-read 32 (+ +rt-swfix+ swf-ix-fps)) -8)))
+       (return-from hle-avm2-get (hle-avm2-get-ret cpu isa.avm2:+t-num+
+                                                   (int-to-f :f64 :rne (wrap 32 fps))))))
+    ((and (= name-len 11) (bytes= name-ea "sandboxType"))
+     (let ((s (isa.avm2:avm2-make-str-lit cpu "localTrusted")))
+       (return-from hle-avm2-get (hle-avm2-get-ret cpu isa.avm2:+t-str+ (wrap 64 s)))))
+    ((and (= name-len 10) (bytes= name-ea "playerType"))
+     (let ((s (isa.avm2:avm2-make-str-lit cpu "Desktop")))
+       (return-from hle-avm2-get (hle-avm2-get-ret cpu isa.avm2:+t-str+ (wrap 64 s)))))
+    ((and (= name-len 7) (bytes= name-ea "version"))
+     (let ((s (isa.avm2:avm2-make-str-lit cpu "10.0.0.0")))
+       (return-from hle-avm2-get (hle-avm2-get-ret cpu isa.avm2:+t-str+ (wrap 64 s)))))
+    ((and (= name-len 10) (bytes= name-ea "loaderInfo"))
+     (let ((li (hle-avm2-loaderinfo cpu)))
+       (declare (type u32 li))
+       (if (= li 0)
+           (return-from hle-avm2-get (hle-avm2-get-ret cpu isa.avm2:+t-null+ 0))
+           (return-from hle-avm2-get (hle-avm2-get-ret cpu isa.avm2:+t-obj+ (wrap 64 li))))))
+    ((and (= name-len 4) (bytes= name-ea "root"))
+     (let ((doc (aref *mv-obj* 0)))
+       (declare (type u32 doc))
+       (if (= doc 0)
+           (return-from hle-avm2-get (hle-avm2-get-ret cpu isa.avm2:+t-null+ 0))
+           (return-from hle-avm2-get (hle-avm2-get-ret cpu isa.avm2:+t-obj+ (wrap 64 doc))))))
+    ((and (= name-len 5) (bytes= name-ea "alpha"))
+     (return-from hle-avm2-get (hle-avm2-get-ret cpu isa.avm2:+t-num+ #x3FF0000000000000)))
+    ((and (= name-len 7) (bytes= name-ea "visible"))
+     (return-from hle-avm2-get (hle-avm2-get-ret cpu isa.avm2:+t-bool+ 1)))
+    ((and (= name-len 6) (bytes= name-ea "scaleX"))
+     (return-from hle-avm2-get (hle-avm2-get-ret cpu isa.avm2:+t-num+ #x3FF0000000000000)))
+    ((and (= name-len 6) (bytes= name-ea "scaleY"))
+     (return-from hle-avm2-get (hle-avm2-get-ret cpu isa.avm2:+t-num+ #x3FF0000000000000)))
+    ((or (and (= name-len 1) (bytes= name-ea "x"))
+         (and (= name-len 1) (bytes= name-ea "y"))
+         (and (= name-len 5) (bytes= name-ea "width"))
+         (and (= name-len 6) (bytes= name-ea "height"))
+         (and (= name-len 8) (bytes= name-ea "rotation"))
+         (and (= name-len 6) (bytes= name-ea "mouseX"))
+         (and (= name-len 6) (bytes= name-ea "mouseY")))
+     (return-from hle-avm2-get (hle-avm2-get-ret cpu isa.avm2:+t-num+ 0))))
   0)
 
 (defun hle-fill-circle (cx cy r col ox oy)
@@ -3040,6 +3604,29 @@
             (setq kid (hle-obj-ref kid *hle-next-str*) k (+ k 1)))))
   1))
 
+(defun hle-avm2-frame-script (cpu frame)
+  "enter the frame script functions registered for 1-based timeline FRAME -> 1, or 0"
+  (declare (type isa.avm2:avm2 cpu) (type u16 frame))
+  (let ((doc (aref *mv-obj* 0))
+        (want (wrap 32 (- frame 1)))
+        (i 0)
+        (ran 0))
+    (declare (type u32 doc want i ran))
+    (loop while (and (< i *hle-fs-n*) (= ran 0)) do
+      (when (and (= (aref *hle-fs-obj* i) doc)
+                 (= (aref *hle-fs-frame* i) want)
+                 (/= (aref *hle-fs-fn* i) 0))
+        (let ((sp (isa.avm2:avm2-sp cpu)))
+          (declare (type u16 sp))
+          (setf (aref (isa.avm2:avm2-tags cpu) sp) isa.avm2:+t-obj+
+                (aref (isa.avm2:avm2-vals cpu) sp) (wrap 64 doc)
+                (isa.avm2:avm2-sp cpu) (wrap 16 (+ sp 1)))
+          (if (= (avm2-fnval-enter cpu (aref *hle-fs-fn* i) 0) 1)
+              (setq ran 1)
+              (setf (isa.avm2:avm2-sp cpu) sp))))
+      (setq i (+ i 1)))
+    ran))
+
 (defun hle-avm2-render ()
   "draw the AVM2 display tree of the stage into the picture -> 1, or 0"
   (when (= *fb-ok* 0) (return-from hle-avm2-render 0))
@@ -3054,5 +3641,33 @@
 
 (defun hle-avm2-coerce-s (cpu tag val)
   (declare (type isa.avm2:avm2 cpu) (type u8 tag) (type u64 val))
-  (declare (ignore cpu tag val))
-  0)
+  (let ((sp (isa.avm2:avm2-sp cpu)))
+    (declare (type u16 sp))
+    (when (= sp 0) (return-from hle-avm2-coerce-s 0))
+    (let ((idx (wrap 16 (- sp 1)))
+          (ks 0))
+      (declare (type u16 idx) (type u32 ks))
+      (cond
+        ((= tag isa.avm2:+t-str+) 1)
+        ((or (= tag isa.avm2:+t-obj+) (= tag isa.avm2:+t-arr+))
+         (setq ks (isa.avm2:avm2-make-str-lit cpu "[object Object]")))
+        ((= tag isa.avm2:+t-fn+)
+         (setq ks (isa.avm2:avm2-make-str-lit cpu "[object Function]")))
+        ((= tag isa.avm2:+t-cls+)
+         (setq ks (isa.avm2:avm2-make-str-lit cpu "[class]")))
+        ((= tag isa.avm2:+t-undef+)
+         (setq ks (isa.avm2:avm2-make-str-lit cpu "undefined")))
+        ((= tag isa.avm2:+t-null+)
+         (setq ks (isa.avm2:avm2-make-str-lit cpu "null")))
+        ((= tag isa.avm2:+t-bool+)
+         (if (/= val 0)
+             (setq ks (isa.avm2:avm2-make-str-lit cpu "true"))
+             (setq ks (isa.avm2:avm2-make-str-lit cpu "false"))))
+        ((or (= tag isa.avm2:+t-int+) (= tag isa.avm2:+t-uint+)
+             (= tag isa.avm2:+t-num+))
+         (setq ks (avm2-key-str cpu tag val)))
+        (t (return-from hle-avm2-coerce-s 1)))
+      (when (= ks 0) (return-from hle-avm2-coerce-s 0))
+      (setf (aref (isa.avm2:avm2-tags cpu) idx) isa.avm2:+t-str+
+            (aref (isa.avm2:avm2-vals cpu) idx) (wrap 64 ks))
+      1)))

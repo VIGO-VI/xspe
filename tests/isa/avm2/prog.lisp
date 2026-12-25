@@ -402,6 +402,55 @@
   (make-array +avm2-arr-size+ :element-type '(unsigned-byte 8)
               :initial-contents *avm2-arr-swf-data*))
 
+;; String methods, Math.pow, getTimer, undefined and the hasnext2 loop
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defparameter *avm2-hle-swf-data*
+    (isa.avm2:avm2-swf-bytes
+      (isa.avm2:avm2-abc-bytes
+        :strings '("trace" "hello" "indexOf" "length" "ll" "Math" "pow"
+                   "getTimer" "undefined" "Array")
+        :namespaces '((22 1))
+        :multinames '((7 1 1) (7 1 2) (7 1 3) (7 1 4) (7 1 5) (7 1 6)
+                      (7 1 7) (7 1 8) (7 1 9) (7 1 10))
+        :methods (list
+                   '(:nparams 0 :locals 4 :maxstack 8
+                     :code ((findpropstrict 1)
+                            (pushstring 2) (pushstring 5)
+                            (callproperty 3 1)
+                            (callpropvoid 1 1)
+                            (findpropstrict 1)
+                            (pushstring 2) (getproperty 4)
+                            (callpropvoid 1 1)
+                            (findpropstrict 1)
+                            (getlex 6) (pushbyte 2) (pushbyte 8)
+                            (callproperty 7 2)
+                            (callpropvoid 1 1)
+                            (findpropstrict 1)
+                            (findpropstrict 8)
+                            (callproperty 8 0)
+                            (callpropvoid 1 1)
+                            (findpropstrict 1)
+                            (getlex 9)
+                            (callpropvoid 1 1)
+                            (findpropstrict 10)
+                            (pushbyte 10) (pushbyte 20)
+                            (constructprop 10 2)
+                            (setlocal 1)
+                            (pushbyte 0) (setlocal 2)
+                            loop
+                            (hasnext2 1 2)
+                            (iffalse done)
+                            (findpropstrict 1)
+                            (getlocal 1) (getlocal 2) (nextname)
+                            (callpropvoid 1 1)
+                            (jump loop)
+                            done
+                            (returnvoid))))))))
+(defconstant +avm2-hle-size+ (length *avm2-hle-swf-data*))
+(defparameter *avm2-hle-swf*
+  (make-array +avm2-hle-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm2-hle-swf-data*))
+
 ;; a ZWS SWF of 35 bytes: 'ZWS', version 13, FileLength 17, CompressedLength 23,
 ;; LZMAProperties 5D 00 10 00 00, and a raw LZMA1 stream from real xz:
 ;;   xz --format=raw --lzma1=lc=3,lp=0,pb=2,dict=4096
@@ -464,6 +513,11 @@
   ;; Array construction, length and dynamic property access
   (put-table +rt-swf+ *avm2-arr-swf* 0 +avm2-arr-size+)
   (when (= (rt-load +avm2-arr-size+) 1)
+    (when (= (rt-start) 1) (mv-goto 0 1 0) (rt-run 100000))
+    (rt-report))
+  ;; String methods, Math.pow, getTimer, undefined and hasnext2
+  (put-table +rt-swf+ *avm2-hle-swf* 0 +avm2-hle-size+)
+  (when (= (rt-load +avm2-hle-size+) 1)
     (when (= (rt-start) 1) (mv-goto 0 1 0) (rt-run 100000))
     (rt-report)))
 

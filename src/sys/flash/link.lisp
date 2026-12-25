@@ -53,6 +53,35 @@
 (defparameter *rt-abc-count* 0)
 (defparameter *rt-abc-slice* 0)
 (defparameter *rt-abc-cur* 0)
+
+;; AVM2 HLE state, shared with the non-HLE runtime fallbacks
+(defparameter *hle-display-class* 0)
+(defparameter *hle-event-class* 0)
+(defparameter *hle-eventobj-class* 0)
+(defparameter *hle-more-class* 0)
+(defparameter *hle-array-class* 0)
+(defparameter *hle-type-str* 0)
+(defparameter *hle-stage* 0)
+(defparameter *hle-graphics-str* 0)
+(defparameter *hle-first-str* 0)
+(defparameter *hle-last-str* 0)
+(defparameter *hle-next-str* 0)
+(defparameter *hle-count-str* 0)
+(defparameter *hle-fill-str* 0)
+(defparameter *hle-rx-str* 0)
+(defparameter *hle-ry-str* 0)
+(defparameter *hle-rw-str* 0)
+(defparameter *hle-rh-str* 0)
+(defparameter *hle-x-str* 0)
+(defparameter *hle-y-str* 0)
+(defparameter *hle-kind-str* 0)
+(defparameter *hle-fs-n* 0)
+(defparameter *hle-fs-obj* (make-array 128 :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *hle-fs-frame* (make-array 128 :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *hle-fs-fn* (make-array 128 :element-type '(unsigned-byte 64) :initial-element 0))
+(defparameter *hle-avm2-fs-last* 0)
+(defparameter *hle-loaderinfo* 0)
+(defparameter *timer-clock* 0)
 (defparameter *rt-script-cur* 0)
 (defparameter *rt-doc-done* 0)
 
@@ -71,7 +100,7 @@
 
 (declaim (notinline hle-avm1-start hle-avm1-resolve hle-avm1-native
                     hle-movie-created hle-movie-frame hle-movie-sync hle-movie-named
-                    hle-movie-tick
+                    hle-movie-tick hle-avm2-frame-script hle-avm2-display-method-p
                     hle-avm2-start hle-avm2-find hle-avm2-call hle-avm2-construct hle-avm2-get hle-avm2-set
                     hle-avm2-render
                     hle-avm2-coerce-s))
@@ -92,6 +121,14 @@
 (defun hle-movie-tick (cpu)
   (declare (type isa.avm1:avm1 cpu) (ignorable cpu))
   nil)
+
+(defun hle-avm2-frame-script (cpu frame)
+  (declare (type isa.avm2:avm2 cpu) (type u16 frame) (ignorable cpu frame))
+  0)
+
+(defun hle-avm2-display-method-p (ea len)
+  (declare (type u32 ea len) (ignorable ea len))
+  0)
 
 (defun hle-movie-named (mid e)
   (declare (type u16 mid) (type u32 e) (ignorable mid e))
@@ -298,15 +335,51 @@
                     (isa.avm2:avm2-obj-set cpu g ks isa.avm2:+t-cls+ rec)))))))))
     1))
 
+(defun avm2-register-script-traits (cpu unit script)
+  "put the method and slot traits of script SCRIPT of unit UNIT in the globals"
+  (declare (type isa.avm2:avm2 cpu) (type u32 unit script))
+  (when (>= unit *rt-abc-count*) (return-from avm2-register-script-traits 0))
+  (let ((aix (aref *rt-abcs* unit))
+        (g (isa.avm2:avm2-globals cpu)))
+    (declare (type u32 aix g))
+    (setf (isa.avm2:avm2-abc cpu) aix)
+    (let* ((scr (+ (mem-read 32 (+ aix abc-ix-scripts)) (* script abc-scr-size)))
+           (nt (mem-read 32 (+ scr abc-sc-ntraits)))
+           (p (mem-read 32 (+ scr abc-sc-traits))))
+      (declare (type u32 scr nt p))
+      (dotimes (k nt)
+        (setq p (isa.avm2:avm2-trait-next p #xFFFFFFFF))
+        (when (= p 0) (return))
+        (let ((kind isa.avm2:*tr-kind*)
+              (ea (abc-mn-str isa.avm2:*tr-name*))
+              (len *rt-mn-len*))
+          (declare (type u32 kind ea len))
+          (when (/= ea 0)
+            (let ((ks (isa.avm2:avm2-make-str cpu ea len)))
+              (declare (type u32 ks))
+              (when (/= ks 0)
+                (cond ((= kind 4) nil)
+                      ((or (= kind 1) (= kind 2) (= kind 3) (= kind 5))
+                       (let ((m isa.avm2:*tr-method*))
+                         (declare (type u32 m))
+                         (isa.avm2:avm2-obj-set cpu g ks isa.avm2:+t-fn+
+                                                (logior (ash (wrap 64 aix) 32)
+                                                        (wrap 64 m)))))
+                      ((or (= kind 0) (= kind 6))
+                       (isa.avm2:avm2-obj-set cpu g ks isa.avm2:+t-undef+ 0))))))))))
+  1)
+
 (defun avm2-register-all (cpu)
-  "put every script's classes in the globals, so a name resolves in any order"
+  "put every script's classes and traits in the globals, so a name resolves in any order"
   (declare (type isa.avm2:avm2 cpu))
   (let ((u 0))
     (declare (type u32 u))
     (loop (when (>= u *rt-abc-count*) (return 1))
           (let ((ns (mem-read 32 (+ (aref *rt-abcs* u) abc-ix-nscript))))
             (declare (type u32 ns))
-            (dotimes (k ns) (avm2-register-classes cpu u k)))
+            (dotimes (k ns)
+              (avm2-register-classes cpu u k)
+              (avm2-register-script-traits cpu u k)))
           (setq u (+ u 1)))))
 
 (defun rt-sym-class-rec (cpu char)
@@ -379,6 +452,7 @@
   "initialize selected VM for entry execution -> 1 or 0"
   (cond ((= *rt-vm* +vm-avm1+)
          (let ((cpu *rt-avm1*))
+           (setq *timer-clock* 0)
            (setf (isa.avm1:avm1-sp cpu) 0
                  (isa.avm1:avm1-depth cpu) 0
                  (isa.avm1:avm1-pc cpu) 0
@@ -400,6 +474,7 @@
            (hle-avm1-start cpu)))
         ((= *rt-vm* +vm-avm2+)
          (let ((cpu *rt-avm2*))
+           (setq *timer-clock* 0 *hle-loaderinfo* 0 *hle-avm2-fs-last* 0 *hle-fs-n* 0)
            (setf (isa.avm2:avm2-heap cpu) +rt-heap+
                  (isa.avm2:avm2-hend cpu) +rt-heap-end+
                  (isa.avm2:avm2-abc cpu) 0

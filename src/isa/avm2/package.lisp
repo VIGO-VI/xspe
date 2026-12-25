@@ -12,6 +12,7 @@
     #:avm2-tags #:avm2-vals #:avm2-stags #:avm2-svals
     #:avm2-lp #:avm2-sp #:avm2-sc #:avm2-fl #:avm2-depth
     #:avm2-pc #:avm2-npc #:avm2-cb #:avm2-cend #:avm2-abc #:avm2-mth #:avm2-globals
+    #:avm2-array-class
     #:avm2-heap #:avm2-hend #:avm2-exc #:avm2-xarg #:avm2-xtag #:avm2-xval #:avm2-halt
     #:+halt-run+ #:+halt-return+ #:+halt-uncaught+
     #:+exc-none+ #:+exc-illegal+ #:+exc-unresolved+ #:+exc-native+ #:+exc-throw+

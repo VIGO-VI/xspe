@@ -924,6 +924,49 @@
   (make-array +avm2-tf-size+ :element-type '(unsigned-byte 8)
               :initial-contents *avm2-tf-swf-data*))
 
+;; Point, Rectangle and Matrix keep their constructor arguments
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defparameter *avm2-geom-swf-data*
+    (isa.avm2:avm2-swf-bytes
+      (isa.avm2:avm2-abc-bytes
+        :strings '("trace" "Point" "x" "y" "Rectangle" "width" "height"
+                   "Matrix" "a" "b" "c" "d" "tx" "ty")
+        :namespaces '((22 1))
+        :multinames '((7 1 1) (7 1 2) (7 1 3) (7 1 4) (7 1 5) (7 1 6)
+                      (7 1 7) (7 1 8) (7 1 9) (7 1 10) (7 1 11) (7 1 12)
+                      (7 1 13) (7 1 14))
+        :methods (list
+                   '(:nparams 0 :locals 4 :maxstack 10
+                     :code ((findpropstrict 2) (pushbyte 3) (pushbyte 4)
+                            (constructprop 2 2) (setlocal_1)
+                            (findpropstrict 1) (getlocal_1) (getproperty 3)
+                            (callpropvoid 1 1)
+                            (findpropstrict 1) (getlocal_1) (getproperty 4)
+                            (callpropvoid 1 1)
+                            (findpropstrict 5) (pushbyte 1) (pushbyte 2)
+                            (pushbyte 30) (pushbyte 40) (constructprop 5 4)
+                            (setlocal_2)
+                            (findpropstrict 1) (getlocal_2) (getproperty 6)
+                            (callpropvoid 1 1)
+                            (findpropstrict 1) (getlocal_2) (getproperty 7)
+                            (callpropvoid 1 1)
+                            (findpropstrict 8) (pushbyte 2) (pushbyte 0)
+                            (pushbyte 0) (pushbyte 2) (pushbyte 10)
+                            (pushbyte 20) (constructprop 8 6) (setlocal_3)
+                            (findpropstrict 1) (getlocal_3) (getproperty 9)
+                            (callpropvoid 1 1)
+                            (findpropstrict 1) (getlocal_3) (getproperty 12)
+                            (callpropvoid 1 1)
+                            (findpropstrict 1) (getlocal_3) (getproperty 13)
+                            (callpropvoid 1 1)
+                            (findpropstrict 1) (getlocal_3) (getproperty 14)
+                            (callpropvoid 1 1)
+                            (returnvoid))))))))
+(defconstant +avm2-geom-size+ (length *avm2-geom-swf-data*))
+(defparameter *avm2-geom-swf*
+  (make-array +avm2-geom-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm2-geom-swf-data*))
+
 ;; a ZWS SWF of 35 bytes: 'ZWS', version 13, FileLength 17, CompressedLength 23,
 ;; LZMAProperties 5D 00 10 00 00, and a raw LZMA1 stream from real xz:
 ;;   xz --format=raw --lzma1=lc=3,lp=0,pb=2,dict=4096
@@ -1052,6 +1095,11 @@
   ;; TextField editing methods and TextFormat metrics
   (put-table +rt-swf+ *avm2-tf-swf* 0 +avm2-tf-size+)
   (when (= (rt-load +avm2-tf-size+) 1)
+    (when (= (rt-start) 1) (mv-goto 0 1 0) (rt-run 100000))
+    (rt-report))
+  ;; Point, Rectangle and Matrix constructors
+  (put-table +rt-swf+ *avm2-geom-swf* 0 +avm2-geom-size+)
+  (when (= (rt-load +avm2-geom-size+) 1)
     (when (= (rt-start) 1) (mv-goto 0 1 0) (rt-run 100000))
     (rt-report)))
 

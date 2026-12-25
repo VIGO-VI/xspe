@@ -122,7 +122,7 @@
 (defavm2 newclass (raise :native :address (insn-pc)))
 (defavm2 newfunction (raise :native :address (insn-pc)))
 (defavm2 newactivation (raise :native :address (insn-pc)))
-(defavm2 newcatch (raise :refused :address #x5A))
+(defavm2 newcatch (raise :native :address (insn-pc)))
 
 (defavm2 getslot
   (let ((slot (op-u30))

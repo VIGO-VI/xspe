@@ -2,6 +2,8 @@ swf: v8 FWS frames 1 fps 25 tags 3 AVM1
 flash: stage 0x0 frames 1
 avm1 ok
 13
+n5
+42
 99
 50
 50
@@ -30,10 +32,13 @@ HELLO
 1
 4
 40
+bc
+a-b-c
 
 7
-swf: v8 FWS frames 1 fps 25 tags 6 AVM1
+swf: v8 FWS frames 1 fps 25 tags 7 AVM1
 flash: stage 0x0 frames 1
+0
 0
 0
 swf: v8 FWS frames 1 fps 25 tags 3 AVM1
@@ -50,4 +55,8 @@ tick
 swf: v8 FWS frames 1 fps 25 tags 3 AVM1
 flash: stage 0x0 frames 1
 7
+swf: v8 FWS frames 2 fps 25 tags 5 AVM1
+flash: stage 0x0 frames 2
+undefined
+first
 [exit 0]

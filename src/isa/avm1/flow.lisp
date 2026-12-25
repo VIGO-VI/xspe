@@ -49,6 +49,8 @@
           (set-mem 32 (+ fn-ea +fn-nargs+) nargs)
           (set-mem 32 (+ fn-ea +fn-nregs+) 0)
           (set-mem 32 (+ fn-ea +fn-params+) ptab)
+          (set-mem 32 (+ fn-ea +fn-cp+) (avm1-cp cpu))
+          (set-mem 32 (+ fn-ea +fn-cplen+) (avm1-cplen cpu))
           (when (= (avm1-fn-init cpu fn-ea) 0)
             (raise :refused :address 1)
             (return-from avm1/action-define-function nil))
@@ -99,6 +101,8 @@
           (set-mem 32 (+ fn-ea +fn-nargs+) nargs)
           (set-mem 32 (+ fn-ea +fn-nregs+) nregs)
           (set-mem 32 (+ fn-ea +fn-params+) ptab)
+          (set-mem 32 (+ fn-ea +fn-cp+) (avm1-cp cpu))
+          (set-mem 32 (+ fn-ea +fn-cplen+) (avm1-cplen cpu))
           (when (= (avm1-fn-init cpu fn-ea) 0)
             (raise :refused :address 1)
             (return-from avm1/action-define-function2 nil))
@@ -109,9 +113,10 @@
               (push-tv +t-fn+ fn-ea))
           (branch-to (+ code-ea codesize)))))))
 
-(defun avm1-enter-fn (cpu fn-ea nargs)
-  "enter AVM1 function FN-EA popping NARGS arguments (pushed reverse, top is arg0)"
-  (declare (type avm1 cpu) (type (unsigned-byte 32) fn-ea nargs))
+(defun avm1-enter-fn (cpu fn-ea nargs this-obj sdepth)
+  "enter AVM1 function FN-EA popping NARGS arguments (pushed reverse, top is arg0),
+   with this object THIS-OBJ and method prototype depth SDEPTH"
+  (declare (type avm1 cpu) (type (unsigned-byte 32) fn-ea nargs this-obj sdepth))
   (with-isa (avm1)
     (let ((d (avm1-depth cpu)))
       (when (>= d 255) (raise :refused :address 2) (return-from avm1-enter-fn nil))
@@ -120,12 +125,74 @@
             (aref (avm1-fcp cpu) d) (avm1-cp cpu)
             (aref (avm1-fcplen cpu) d) (avm1-cplen cpu)
             (aref *avm1-ctor* d) 0
-            (aref *avm1-this* d) (if (> d 0) (aref *avm1-this* (- d 1)) 0)
+            (aref *avm1-this* d) this-obj
             (avm1-depth cpu) (+ d 1))
       (let* ((f-nargs (mem 32 (+ fn-ea +fn-nargs+)))
              (flags (mem 32 (+ fn-ea +fn-flags+)))
              (ptab (mem 32 (+ fn-ea +fn-params+)))
              (fn2 (/= (logand flags #x80000000) 0)))
+        ;; DefineFunction2 preload registers, starting at register 1
+        (when fn2
+          (let ((fl (logand flags #xFFFF))
+                (pr 1))
+            (declare (type (unsigned-byte 32) fl pr))
+            (when (/= (logand fl #x0001) 0)
+              (if (/= (logand fl #x0002) 0)
+                  (setf (aref (avm1-rtags cpu) pr) +t-undef+
+                        (aref (avm1-rvals cpu) pr) 0)
+                  (if (= this-obj 0)
+                      (setf (aref (avm1-rtags cpu) pr) +t-undef+
+                            (aref (avm1-rvals cpu) pr) 0)
+                      (setf (aref (avm1-rtags cpu) pr) +t-obj+
+                            (aref (avm1-rvals cpu) pr) (wrap 64 this-obj))))
+              (setq pr (+ pr 1)))
+            (when (/= (logand fl #x0004) 0)
+              (if (/= (logand fl #x0008) 0)
+                  (setf (aref (avm1-rtags cpu) pr) +t-undef+
+                        (aref (avm1-rvals cpu) pr) 0)
+                  (let ((ao (avm1-make-obj cpu (if (< nargs 8) 8 nargs))))
+                    (declare (type (unsigned-byte 32) ao))
+                    (when (/= ao 0)
+                      (dotimes (i nargs)
+                        (let ((ks (avm1-key-string cpu +t-int+ (wrap 64 i)))
+                              (at (wrap 16 (- (avm1-sp cpu) 1 i))))
+                          (declare (type (unsigned-byte 32) ks) (type (unsigned-byte 16) at))
+                          (when (/= ks 0)
+                            (avm1-obj-set cpu ao ks (aref (avm1-tags cpu) at)
+                                          (aref (avm1-vals cpu) at))))))
+                    (setf (aref (avm1-rtags cpu) pr) (if (= ao 0) +t-undef+ +t-arr+)
+                          (aref (avm1-rvals cpu) pr) (wrap 64 ao))))
+              (setq pr (+ pr 1)))
+            (when (/= (logand fl #x0010) 0)
+              (if (or (/= (logand fl #x0020) 0) (= this-obj 0))
+                  (setf (aref (avm1-rtags cpu) pr) +t-undef+
+                        (aref (avm1-rvals cpu) pr) 0)
+                  (let ((sp (avm1-make-super cpu this-obj sdepth)))
+                    (declare (type (unsigned-byte 32) sp))
+                    (setf (aref (avm1-rtags cpu) pr) (if (= sp 0) +t-undef+ +t-super+)
+                          (aref (avm1-rvals cpu) pr) (wrap 64 sp))))
+              (setq pr (+ pr 1)))
+            (when (/= (logand fl #x0040) 0)
+              (let ((rk (avm1-lit cpu "_root"))
+                    (g (avm1-globals cpu)))
+                (declare (type (unsigned-byte 32) rk g))
+                (if (/= rk 0)
+                    (if (= (avm1-obj-get g rk) 1)
+                        (setf (aref (avm1-rtags cpu) pr) *avm1-res-tag*
+                              (aref (avm1-rvals cpu) pr) *avm1-res-val*)
+                        (setf (aref (avm1-rtags cpu) pr) +t-undef+
+                              (aref (avm1-rvals cpu) pr) 0))
+                    (setf (aref (avm1-rtags cpu) pr) +t-undef+
+                          (aref (avm1-rvals cpu) pr) 0)))
+              (setq pr (+ pr 1)))
+            (when (/= (logand fl #x0100) 0)
+              (setf (aref (avm1-rtags cpu) pr) +t-undef+
+                    (aref (avm1-rvals cpu) pr) 0)
+              (setq pr (+ pr 1)))
+            (when (/= (logand fl #x0400) 0)
+              (setf (aref (avm1-rtags cpu) pr) +t-obj+
+                    (aref (avm1-rvals cpu) pr) (wrap 64 (avm1-globals cpu)))
+              (setq pr (+ pr 1)))))
         (dotimes (i f-nargs)
           (let ((at (if (< i nargs) t nil))
                 (tv +t-undef+)
@@ -143,8 +210,12 @@
                 (avm1-obj-set cpu (avm1-globals cpu) (mem 32 (+ ptab (* 4 i))) tv vv)))))
       (move-sp (- nargs))
       (let ((code-ea (mem 32 (+ fn-ea +fn-code+)))
-            (code-len (mem 32 (+ fn-ea +fn-len+))))
-        (setf (avm1-cend cpu) (+ code-ea code-len))
+            (code-len (mem 32 (+ fn-ea +fn-len+)))
+            (fn-cp (mem 32 (+ fn-ea +fn-cp+)))
+            (fn-cplen (mem 32 (+ fn-ea +fn-cplen+))))
+        (setf (avm1-cp cpu) fn-cp
+              (avm1-cplen cpu) fn-cplen
+              (avm1-cend cpu) (+ code-ea code-len))
         (branch-to code-ea)))))
 
 (defavm1 action-call-function
@@ -154,7 +225,8 @@
     (if (/= name-tag +t-str+)
         (raise :refused :address #x3D)
         (if (and (= (avm1-obj-get (avm1-globals cpu) name-ea) 1) (= *avm1-res-tag* +t-fn+))
-            (progn (move-sp -2) (avm1-enter-fn cpu (wrap 32 *avm1-res-val*) nargs))
+            (progn (move-sp -2) (avm1-enter-fn cpu (wrap 32 *avm1-res-val*) nargs
+                                               (avm1-frame-this cpu) 1))
             (raise :unresolved :address name-ea)))))
 
 (defavm1 action-call-method

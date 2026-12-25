@@ -25,6 +25,7 @@
 ;;;;   +t-arr+   (6)  guest addr of array object record
 ;;;;   +t-fn+    (7)  guest addr of function record
 ;;;;   +t-int+   (8)  signed 32-bit integer in low 32 bits of val (ActionPush int32)
+;;;;   +t-super+ (9)  guest addr of super record (+0 this u32, +4 depth u32)
 
 (in-package :isa.avm1)
 
@@ -98,6 +99,7 @@
 (defconstant +t-arr+ 6)
 (defconstant +t-fn+ 7)
 (defconstant +t-int+ 8)
+(defconstant +t-super+ 9)
 
 ;;; native call kinds (xarg for +exc-native+)
 (defconstant +nat-trace+ 1)
@@ -133,7 +135,9 @@
 (defconstant +fn-nregs+ 16)
 (defconstant +fn-params+ 20)
 (defconstant +fn-obj+ 24)
-(defconstant +fn-header+ 28)
+(defconstant +fn-cp+ 28)
+(defconstant +fn-cplen+ 32)
+(defconstant +fn-header+ 36)
 
 ;;; per call frame: the this object and whether the frame is a constructor
 (defconstant +this-max+ 256)
@@ -292,6 +296,38 @@
             buf) 0)))
     0))
 
+(defun avm1-i32-str (cpu n)
+  "a string record holding signed N in decimal, or 0"
+  (declare (type avm1 cpu) (type s32 n))
+  (let* ((neg (if (< n 0) 1 0))
+         (m (if (< n 0) (wrap 32 (- n)) (wrap 32 n)))
+         (buf (avm1-alloc cpu 24))
+         (digits 1)
+         (mm m))
+    (declare (type u32 neg m buf digits mm))
+    (when (= buf 0) (return-from avm1-i32-str 0))
+    (loop while (>= mm 10) do (setq mm (floor mm 10) digits (+ digits 1)))
+    (when (= neg 1) (with-isa (avm1) (set-mem 8 buf 45)))
+    (let ((i 0) (mv m))
+      (declare (type u32 i mv))
+      (loop while (< i digits) do
+        (setq i (+ i 1))
+        (with-isa (avm1)
+          (set-mem 8 (+ buf neg (- digits i)) (+ 48 (mod mv 10))))
+        (setq mv (floor mv 10))))
+    (avm1-make-str cpu buf (+ neg digits))))
+
+(defun avm1-val-to-str (cpu tag val)
+  "the string record for tagged value (TAG, VAL), or 0 on allocation failure"
+  (declare (type avm1 cpu) (type u8 tag) (type u64 val))
+  (cond ((= tag +t-str+) (wrap 32 val))
+        ((= tag +t-int+) (avm1-i32-str cpu (sext 32 (wrap 32 val))))
+        ((= tag +t-num+) (avm1-i32-str cpu (avm1-to-i32 tag val)))
+        ((= tag +t-bool+) (if (/= val 0) (avm1-lit cpu "true") (avm1-lit cpu "false")))
+        ((= tag +t-null+) (avm1-lit cpu "null"))
+        ((= tag +t-undef+) (avm1-lit cpu "undefined"))
+        (t (avm1-lit cpu "[object Object]"))))
+
 (defun avm1-arr-length (obj)
   "the length of array object OBJ: the largest decimal key plus one"
   (declare (type u32 obj))
@@ -332,19 +368,21 @@
               (return i))
             (setq i (+ i 1))))))
 
-(declaim (type (unsigned-byte 8) *avm1-res-tag*) (type (unsigned-byte 64) *avm1-res-val*))
+(declaim (type (unsigned-byte 8) *avm1-res-tag*) (type (unsigned-byte 64) *avm1-res-val*)
+         (type (unsigned-byte 32) *avm1-res-depth*))
 (defparameter *avm1-res-tag* 0)
 (defparameter *avm1-res-val* 0)
+(defparameter *avm1-res-depth* 0)
 
 (defun avm1-obj-get (obj key-str)
   "return 1 if KEY-STR is found on OBJ or its prototypes (setting *AVM1-RES-TAG* and
    *AVM1-RES-VAL*), else 0"
   (declare (type (unsigned-byte 32) obj key-str))
-  (let ((o obj))
-    (declare (type (unsigned-byte 32) o))
+  (let ((o obj) (dep 0))
+    (declare (type (unsigned-byte 32) o dep))
     (loop
       (when (= o 0)
-        (setq *avm1-res-tag* +t-undef+ *avm1-res-val* 0)
+        (setq *avm1-res-tag* +t-undef+ *avm1-res-val* 0 *avm1-res-depth* 0)
         (return 0))
       (let ((idx (avm1-obj-find o key-str)))
         (declare (type (unsigned-byte 32) idx))
@@ -352,9 +390,47 @@
           (with-isa (avm1)
             (let ((e (+ (mem 32 (+ o +obj-entries+)) (* idx +ent-size+))))
               (setq *avm1-res-tag* (wrap 8 (mem 32 (+ e +ent-tag+)))
-                    *avm1-res-val* (mem 64 (+ e +ent-val+)))))
+                    *avm1-res-val* (mem 64 (+ e +ent-val+))
+                    *avm1-res-depth* dep)))
           (return 1)))
-      (setq o (with-isa (avm1) (mem 32 (+ o +obj-proto+)))))))
+      (setq o (with-isa (avm1) (mem 32 (+ o +obj-proto+))) dep (+ dep 1)))))
+
+(defun avm1-make-super (cpu this depth)
+  "make a super view of object THIS at prototype DEPTH -> record addr, or 0"
+  (declare (type avm1 cpu) (type (unsigned-byte 32) this depth))
+  (let ((r (avm1-alloc cpu 8)))
+    (declare (type (unsigned-byte 32) r))
+    (when (/= r 0)
+      (with-isa (avm1)
+        (set-mem 32 (+ r 0) this)
+        (set-mem 32 (+ r 4) depth)))
+    r))
+
+(defun avm1-super-this (v)
+  "the bound this object of super record V"
+  (declare (type (unsigned-byte 32) v))
+  (if (= v 0) 0 (with-isa (avm1) (mem 32 (+ v 0)))))
+
+(defun avm1-super-depth (v)
+  "the prototype depth of super record V"
+  (declare (type (unsigned-byte 32) v))
+  (if (= v 0) 0 (with-isa (avm1) (mem 32 (+ v 4)))))
+
+(defun avm1-super-base (cpu this depth)
+  "the prototype reached by walking DEPTH links from object THIS, or 0"
+  (declare (type avm1 cpu) (type (unsigned-byte 32) this depth))
+  (let ((p this) (i 0))
+    (declare (type (unsigned-byte 32) p i))
+    (loop while (and (< i depth) (/= p 0)) do
+      (setq p (with-isa (avm1) (mem 32 (+ p +obj-proto+))) i (+ i 1)))
+    (if (= i depth) p 0)))
+
+(defun avm1-super-proto (cpu this depth)
+  "the prototype above the base of super at DEPTH from THIS, or 0"
+  (declare (type avm1 cpu) (type (unsigned-byte 32) this depth))
+  (let ((base (avm1-super-base cpu this depth)))
+    (declare (type (unsigned-byte 32) base))
+    (if (= base 0) 0 (with-isa (avm1) (mem 32 (+ base +obj-proto+))))))
 
 (defun avm1-obj-count (obj)
   "the number of own entries of OBJ"

@@ -740,6 +740,41 @@
 (defparameter *draw-swf*
   (make-array +draw-swf-size+ :element-type '(unsigned-byte 8) :initial-contents *draw-swf-bytes*))
 
+;; An AVM1 SWF whose frame action creates a TextField at (10, 10) and sets
+;; its text to HELLO in red.
+(defparameter *avm1-text-swf-bytes*
+  (let* ((act (tsw-tag 12
+                 (isa.avm1:avm1-assemble
+                   '((isa.avm1::action-push (:i32 20) (:i32 80) (:i32 10) (:i32 10)
+                                            (:i32 1) (:str "tf") (:i32 6) (:str "_root"))
+                     (isa.avm1::action-get-variable)
+                     (isa.avm1::action-push (:str "createTextField"))
+                     (isa.avm1::action-call-method)
+                     (isa.avm1::action-pop)
+                     ;; _root.tf.text = "HELLO"
+                     (isa.avm1::action-push (:str "_root"))
+                     (isa.avm1::action-get-variable)
+                     (isa.avm1::action-push (:str "tf"))
+                     (isa.avm1::action-get-member)
+                     (isa.avm1::action-push (:str "text") (:str "HELLO"))
+                     (isa.avm1::action-set-member)
+                     ;; _root.tf.textColor = 0xFF0000
+                     (isa.avm1::action-push (:str "_root"))
+                     (isa.avm1::action-get-variable)
+                     (isa.avm1::action-push (:str "tf"))
+                     (isa.avm1::action-get-member)
+                     (isa.avm1::action-push (:str "textColor") (:i32 16711680))
+                     (isa.avm1::action-set-member)
+                     (isa.avm1::action-end)))))
+         (bg (tsw-tag 9 (list 0 0 0)))
+         (tags (append bg act (tsw-tag 1 nil) (tsw-tag 0 nil)))
+         (body (append (tsw-rect 0 1280 0 1280) (tsw-u16 (ash 24 8)) (tsw-u16 1) tags))
+         (flen (+ 8 (length body))))
+    (append (list 70 87 83 8) (tsw-u32 flen) body)))
+(defconstant +avm1-text-size+ (length *avm1-text-swf-bytes*))
+(defparameter *avm1-text-swf*
+  (make-array +avm1-text-size+ :element-type '(unsigned-byte 8) :initial-contents *avm1-text-swf-bytes*))
+
 ;; An AVM2 Sound subclass mapped to a 5512 Hz mono 16-bit DefineSound by
 ;; SymbolClass.  Strings are 1-based: 1 Sound, 2 MySound, 3 play, 4 stop,
 ;; 5 length, 6 bytesTotal, 7 bytesLoaded, 8 isBuffering, 9 position, 10 sound,
@@ -1033,6 +1068,17 @@
       (host-write-string " line ")
       (host-write-hex (mem-read 32 (+ *fb-ea* (* 4 (+ (* 90 *fb-w*) 50)))) 8)
       (host-newline)))
+  ;; AVM1 dynamic TextField fallback text
+  (put-table +rt-swf+ *avm1-text-swf* 0 +avm1-text-size+)
+  (when (= (rt-load +avm1-text-size+) 1)
+    (when (= (rt-start) 1)
+      (movie-run)
+      (movie-render)
+      (host-write-string "avm1 text hash ") (host-write-hex (fb-hash) 16)
+      (host-write-string " red ") (host-write-udec (fb-count #xFFFF0000))
+      (host-write-string " black ") (host-write-udec (fb-count #xFF000000))
+      (host-newline))
+    (rt-report))
   ;; an edge wider than s32 does not trap the fill width arithmetic
   (setq *se-count* 0)
   (se-push -1500000000 0 1500000000 131072 1 0)

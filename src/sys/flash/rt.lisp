@@ -268,18 +268,32 @@
                 (nsc (mem-read 32 (+ c 8)))
                 (sc0 (isa.avm2:avm2-sc cpu)))
             (declare (type u64 packed) (type u32 nsc) (type u16 sc0))
-            (when (> (+ sc0 nsc) 4096) (return-from avm2-fnval-enter 0))
-            (if (/= (rt-enter-method cpu packed nargs) 1)
-                0
+            (if (= nsc #xFFFFFFFF)
+                ;; a bound method: the receiver replaces the stack receiver
+                (let ((bt (mem-read 32 (+ c 12)))
+                      (bv (mem-read 64 (+ c 16)))
+                      (sp (isa.avm2:avm2-sp cpu)))
+                  (declare (type u32 bt) (type u64 bv) (type u16 sp))
+                  (if (< sp (+ nargs 1))
+                      0
+                      (let ((ridx (wrap 16 (- sp nargs 1))))
+                        (declare (type u16 ridx))
+                        (setf (aref (isa.avm2:avm2-tags cpu) ridx) (wrap 8 bt)
+                              (aref (isa.avm2:avm2-vals cpu) ridx) bv)
+                        (rt-enter-method cpu packed nargs))))
                 (progn
-                  (dotimes (i nsc)
-                    (let ((idx (wrap 16 (+ sc0 i))))
-                      (setf (aref (isa.avm2:avm2-stags cpu) idx)
-                            (wrap 8 (mem-read 32 (+ c 12 (* i 12))))
-                            (aref (isa.avm2:avm2-svals cpu) idx)
-                            (mem-read 64 (+ c 16 (* i 12))))))
-                  (setf (isa.avm2:avm2-sc cpu) (wrap 16 (+ sc0 nsc)))
-                  1)))))))
+                  (when (> (+ sc0 nsc) 4096) (return-from avm2-fnval-enter 0))
+                  (if (/= (rt-enter-method cpu packed nargs) 1)
+                      0
+                      (progn
+                        (dotimes (i nsc)
+                          (let ((idx (wrap 16 (+ sc0 i))))
+                            (setf (aref (isa.avm2:avm2-stags cpu) idx)
+                                  (wrap 8 (mem-read 32 (+ c 12 (* i 12))))
+                                  (aref (isa.avm2:avm2-svals cpu) idx)
+                                  (mem-read 64 (+ c 16 (* i 12))))))
+                        (setf (isa.avm2:avm2-sc cpu) (wrap 16 (+ sc0 nsc)))
+                        1)))))))))
 
 (defun rt-invoke-fnval (cpu fv rtag rval nargs retp)
   "invoke function value FV with receiver R... -> 2 frame entered, 1 HLE done, 0 failed"
@@ -1297,8 +1311,20 @@
                      (return-from avm2-trait-get 2)
                      0))
                 ((= k 1)
-                 (setf (isa.avm2:avm2-sp cpu) ridx)
-                 (avm2-push-rt cpu isa.avm2:+t-fn+ (rt-pack-method (rt-class-unit cpu inst) m))
+                 (let ((c (isa.avm2:avm2-alloc cpu 24)))
+                   (declare (type u32 c))
+                   (if (= c 0)
+                       (progn
+                         (setf (isa.avm2:avm2-sp cpu) ridx)
+                         (avm2-push-rt cpu isa.avm2:+t-fn+
+                                       (rt-pack-method (rt-class-unit cpu inst) m)))
+                       (progn
+                         (mem-write 64 (+ c 0) (rt-pack-method (rt-class-unit cpu inst) m))
+                         (mem-write 32 (+ c 8) #xFFFFFFFF)
+                         (mem-write 32 (+ c 12) isa.avm2:+t-obj+)
+                         (mem-write 64 (+ c 16) (wrap 64 (wrap 32 rval)))
+                         (setf (isa.avm2:avm2-sp cpu) ridx)
+                         (avm2-push-rt cpu isa.avm2:+t-fn+ (wrap 64 c)))))
                  (return-from avm2-trait-get 1))
                 ((or (= k 0) (= k 6))
                  (when (> slot 0)
@@ -1726,6 +1752,7 @@
                1)
               ((= (hle-avm2-enterframe cpu) 1) 1)
               ((= (hle-avm2-timers-tick cpu) 1) 1)
+              ((= (hle-avm2-loads-tick cpu) 1) 1)
               (t 0)))
           0)))
 
@@ -1782,7 +1809,8 @@
                 (or (= h isa.avm2:+halt-run+)
                     (and (= h isa.avm2:+halt-return+)
                          (or (= *rt-doc-done* 0)
-                             (/= (movies-playing) 0))))))
+                             (/= (movies-playing) 0)
+                             (> *hle-pend-n* 0))))))
              (t nil))))
 
 (defun rt-run (budget)

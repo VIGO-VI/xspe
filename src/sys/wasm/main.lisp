@@ -147,6 +147,13 @@
          (host-write-udec *wl-mem-cap*) (host-write-string " pages)"))
       (9 (host-write-string "element segment ") (host-write-udec arg) (host-write-string " is past its table"))
       (10 (host-write-string "data segment ") (host-write-udec arg) (host-write-string " is past its memory"))
+      (11 (case arg
+            (1 (host-write-string "it is malformed"))
+            (2 (host-write-string "it is invalid"))
+            (3 (host-write-string "it uses the GC, exceptions or typed function references, not supported yet"))
+            (t (host-write-string "the validator's tables take more than ") (host-write-udec +index-room+)
+               (host-write-string " bytes")))
+          (host-write-string ", at byte ") (host-write-udec *wv-place*))
       (t (host-write-string "reason ") (host-write-udec why)))
     (host-newline)
     (host-console-error 0)))

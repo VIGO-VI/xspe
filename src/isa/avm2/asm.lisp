@@ -125,8 +125,12 @@
       (setq out (nconc out (avm2-u30-bytes 0)))
       ;; multinames: list of (kind d1 d2) for QName/Multiname
       (setq out (nconc out (avm2-u30-bytes (if multinames (1+ (length multinames)) 0))
-                       (loop for (k d1 d2) in multinames
-                             append (cons k (append (avm2-u30-bytes d1) (avm2-u30-bytes d2))))))
+                       (loop for mn in multinames
+                             for k = (first mn)
+                             append (if (= k #x1b)
+                                        (cons k (avm2-u30-bytes (second mn)))
+                                        (cons k (append (avm2-u30-bytes (second mn))
+                                                        (avm2-u30-bytes (third mn))))))))
       ;; methods
       (let ((nm (length methods)))
         (setq out (nconc out (avm2-u30-bytes nm)))

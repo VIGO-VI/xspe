@@ -1003,6 +1003,65 @@ by
 1a
 2b
 undefined
+swf: v8 FWS frames 1 fps 24 tags 6 AVM1
+avm1 colortransform:
+flash: stage 32x32 frames 1
+0
+0
+0
+1
+0
+255
+0
+0
+65280
+(redMultiplier=0, greenMultiplier=0, blueMultiplier=0, alphaMultiplier=1, redOffset=0, greenOffset=255, blueOffset=0, alphaOffset=0)
+0
+255
+65280
+1
+1
+0
+0
+(redMultiplier=1, greenMultiplier=1, blueMultiplier=1, alphaMultiplier=1, redOffset=0, greenOffset=0, blueOffset=0, alphaOffset=0)
+1
+1
+12
+0
+0
+0
+0
+1
+0
+0
+255
+0
+255
+0
+16711680
+0
+0
+0
+100
+255
+0
+0
+0
+255
+0
+0
+0
+1
+255
+0
+0
+0
+16711680
+255
+0
+0
+16711680
+colortransform red 400 white 0
 swf: v8 FWS frames 3 fps 24 tags 11 AVM1
 avm1 sprite actions:
 flash: stage 320x240 frames 3

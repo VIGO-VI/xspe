@@ -98,6 +98,11 @@
 (defparameter *ld-fps* (make-array +mv-dict-max+ :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *ld-bg* (make-array +mv-dict-max+ :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *ld-has-bg* (make-array +mv-dict-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+;; AVM1 script color transforms per movie slot: 8 fixed8 words and active flags.
+(defparameter *mv-cxform*
+  (make-array (* +mv-max+ 8) :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *mv-cxform-on*
+  (make-array +mv-max+ :element-type '(unsigned-byte 8) :initial-element 0))
 ;; ExportAssets names per loaded movie dictionary.
 (defconstant +ld-exp-max+ 128)
 (defparameter *ld-exp-n* (make-array +mv-dict-max+ :element-type '(unsigned-byte 32) :initial-element 0))
@@ -353,7 +358,8 @@
           (aref *mv-pic-h* mid) 0
           (aref *mv-act-ea* mid) 0
           (aref *mv-act-len* mid) 0
-          (aref *mv-act-state* mid) 0)
+          (aref *mv-act-state* mid) 0
+          (aref *mv-cxform-on* mid) 0)
     (draw-clear mid)
     (mv-clear mid)
     (hle-movie-created *rt-avm1* mid)
@@ -1198,6 +1204,7 @@
 (defun movie-reset ()
   "clear the dictionary and display lists, and start the root movie"
   (setq *ch-count* 0 *mv-overflow* 0 *mv-insns* 0 *mv-cur-dict* 0)
+  (dotimes (i +mv-max+) (setf (aref *mv-cxform-on* i) 0))
   (dotimes (i +mv-level-max+) (setf (aref *mv-level-mid* i) #xFFFF))
   (setf (aref *mv-level-mid* 0) 0)
   (dotimes (i (* +mv-dict-max+ 65536)) (setf (aref *ch-slot* i) 0))

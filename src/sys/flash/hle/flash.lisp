@@ -639,6 +639,7 @@
               (setf (aref *mv-act-ea* nmid) sae
                     (aref *mv-act-len* nmid) slen
                     (aref *mv-act-state* nmid) 0))
+            (draw-copy nmid mid)
             (hle-movie-place-sync cpu par nbase)
             (let ((no (aref *mv-obj* nmid)))
               (declare (type u32 no))

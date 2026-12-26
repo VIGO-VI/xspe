@@ -373,6 +373,9 @@ avm2: returned
 swf: v8 FWS frames 1 fps 24 tags 4 AVM1
 flash: stage 100x100 frames 1
 draw size 100x100 red 2500 green 119 px FFFF0000 line FF00FF00
+swf: v8 FWS frames 1 fps 24 tags 4 AVM1
+flash: stage 100x100 frames 1
+draw clone red 1600 green 119 red px FFFF0000 green px FF00FF00
 swf: v8 FWS frames 1 fps 24 tags 5 AVM1
 flash: stage 64x64 frames 1
 50

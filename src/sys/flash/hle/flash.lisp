@@ -727,6 +727,14 @@
                     (aref *mv-act-len* nmid) slen
                     (aref *mv-act-state* nmid) 0))
             (draw-copy nmid mid)
+            (let ((sb (* mid 8))
+                  (db (* nmid 8)))
+              (declare (type u32 sb db))
+              (dotimes (i 8)
+                (declare (type u32 i))
+                (setf (aref *mv-cxform* (+ db i))
+                      (aref *mv-cxform* (+ sb i))))
+              (setf (aref *mv-cxform-on* nmid) (aref *mv-cxform-on* mid)))
             (hle-movie-place-sync cpu par nbase)
             (let ((no (aref *mv-obj* nmid)))
               (declare (type u32 no))
@@ -2675,7 +2683,7 @@
                                  (aref (isa.avm1:avm1-vals cpu) ai)))
                            (bx (* mid 8)))
                        (declare (type u32 rgb bx))
-                       (hle-avm1-movie-cx-ensure mid)
+                       (hle-avm1-cx-materialize cpu mid)
                        (setf (aref *mv-cxform* (+ bx 0)) 0
                              (aref *mv-cxform* (+ bx 1)) 0
                              (aref *mv-cxform* (+ bx 2)) 0
@@ -2691,13 +2699,12 @@
                    (when (= mid #xFFFF)
                      (return-from hle-avm1-call-method
                        (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0)))
-                   (if (= (aref *mv-cxform-on* mid) 1)
-                       (let ((bx (* mid 8)))
-                         (declare (type u32 bx))
-                         (setq v (logior (ash (sext 32 (aref *mv-cxform* (+ bx 4))) 16)
-                                         (ash (sext 32 (aref *mv-cxform* (+ bx 5))) 8)
-                                         (sext 32 (aref *mv-cxform* (+ bx 6))))))
-                       (setq v 0))
+                   (if (= (hle-avm1-eff-movie-cx cpu mid) 0)
+                       (return-from hle-avm1-call-method
+                         (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0))
+                       (setq v (logior (ash (sext 32 (aref *hle-avm1-effcx* 4)) 16)
+                                       (ash (sext 32 (aref *hle-avm1-effcx* 5)) 8)
+                                       (sext 32 (aref *hle-avm1-effcx* 6)))))
                    (return-from hle-avm1-call-method
                      (hle-avm1-ret cpu base isa.avm1:+t-int+ (wrap 64 (wrap 32 v))))))
                 ((and (= nargs 1) (mov-name-is name "setTransform"))
@@ -4304,6 +4311,7 @@
 
 (defparameter *hle-avm1-mx* (make-array 6 :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *hle-avm1-trmat* (make-array 6 :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *hle-avm1-effcx* (make-array 8 :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *hle-avm1-rect* (make-array 4 :element-type '(signed-byte 32) :initial-element 0))
 
 (defun hle-avm1-bd-p (cpu o)
@@ -5628,24 +5636,127 @@
                 (wrap 32 (if (or (fnan-p :f64 v) (finf-p :f64 v))
                              0
                              (fcvt-to-int :f64 :rtz v -32768 32767))))))
-      (setf (aref *mv-cxform-on* mid) 1)))
+      (setf (aref *mv-cxform-on* mid) 1)
+      (hle-avm1-cx-clear-placed mid)
+      (hle-avm1-cx-set-alpha-prop cpu mid
+                                   (sext 32 (aref *mv-cxform* (+ base 3))))))
   nil)
 
-(defun hle-avm1-movie-cx-ensure (mid)
-  "ensure movie MID has an active identity script color transform"
+(defun hle-avm1-placed-entry (mid)
+  "the display entry that places clip MID in its parent, or #XFFFFFFFF"
   (declare (type u16 mid))
-  (when (and (< mid +mv-max+) (= (aref *mv-cxform-on* mid) 0))
-    (let ((base (* mid 8)))
-      (declare (type u32 base))
-      (setf (aref *mv-cxform* (+ base 0)) 256
-            (aref *mv-cxform* (+ base 1)) 256
-            (aref *mv-cxform* (+ base 2)) 256
-            (aref *mv-cxform* (+ base 3)) 256
-            (aref *mv-cxform* (+ base 4)) 0
-            (aref *mv-cxform* (+ base 5)) 0
-            (aref *mv-cxform* (+ base 6)) 0
-            (aref *mv-cxform* (+ base 7)) 0
-            (aref *mv-cxform-on* mid) 1)))
+  (when (or (>= mid +mv-max+) (= (aref *mv-used* mid) 0))
+    (return-from hle-avm1-placed-entry #xFFFFFFFF))
+  (let ((par (aref *mv-parent* mid)))
+    (declare (type u16 par))
+    (if (or (= par +mv-none+) (>= par +mv-max+) (= par mid)
+            (= (aref *mv-used* par) 0))
+        #xFFFFFFFF
+        (hle-movie-entry-child par mid))))
+
+(defun hle-avm1-cx-clear-entry (e)
+  "reset display entry E color transform words to identity"
+  (declare (type u32 e))
+  (setf (aref *dl* (+ e +dl-cx+ 0)) 256
+        (aref *dl* (+ e +dl-cx+ 1)) 256
+        (aref *dl* (+ e +dl-cx+ 2)) 256
+        (aref *dl* (+ e +dl-cx+ 3)) 256
+        (aref *dl* (+ e +dl-cx+ 4)) 0
+        (aref *dl* (+ e +dl-cx+ 5)) 0
+        (aref *dl* (+ e +dl-cx+ 6)) 0
+        (aref *dl* (+ e +dl-cx+ 7)) 0)
+  nil)
+
+(defun hle-avm1-cx-clear-placed (mid)
+  "reset the placed color transform of clip MID to identity"
+  (declare (type u16 mid))
+  (let ((e (hle-avm1-placed-entry mid)))
+    (declare (type u32 e))
+    (when (/= e #xFFFFFFFF)
+      (hle-avm1-cx-clear-entry e)))
+  nil)
+
+(defun hle-avm1-place-alpha-sync (mid e)
+  "clear placed cxform when clip MID has script cxform and return its effective alpha word"
+  (declare (type u16 mid) (type u32 e))
+  (if (= (aref *mv-cxform-on* mid) 1)
+      (progn
+        (hle-avm1-cx-clear-entry e)
+        (sext 32 (aref *mv-cxform* (+ (* mid 8) 3))))
+      (sext 32 (aref *dl* (+ e +dl-cx+ 3)))))
+
+(defun hle-avm1-eff-movie-cx (cpu mid)
+  "fill *HLE-AVM1-EFFCX* with clip MID placed-over-script color transform -> 1 or 0"
+  (declare (type isa.avm1:avm1 cpu) (type u16 mid))
+  (when (or (>= mid +mv-max+) (= (aref *mv-used* mid) 0))
+    (return-from hle-avm1-eff-movie-cx 0))
+  (let ((p0 256) (p1 256) (p2 256) (p3 256)
+        (p4 0) (p5 0) (p6 0) (p7 0))
+    (declare (type s32 p0 p1 p2 p3 p4 p5 p6 p7))
+    (let ((e (hle-avm1-placed-entry mid)))
+      (declare (type u32 e))
+      (when (/= e #xFFFFFFFF)
+        (let ((par (aref *mv-parent* mid)))
+          (declare (type u16 par))
+          (hle-movie-sync cpu par e))
+        (setq p0 (sext 32 (aref *dl* (+ e +dl-cx+ 0)))
+              p1 (sext 32 (aref *dl* (+ e +dl-cx+ 1)))
+              p2 (sext 32 (aref *dl* (+ e +dl-cx+ 2)))
+              p3 (sext 32 (aref *dl* (+ e +dl-cx+ 3)))
+              p4 (sext 32 (aref *dl* (+ e +dl-cx+ 4)))
+              p5 (sext 32 (aref *dl* (+ e +dl-cx+ 5)))
+              p6 (sext 32 (aref *dl* (+ e +dl-cx+ 6)))
+              p7 (sext 32 (aref *dl* (+ e +dl-cx+ 7))))))
+    (let ((mb (* mid 8))
+          (mon (aref *mv-cxform-on* mid)))
+      (declare (type u32 mb) (type u8 mon))
+      (let ((s0 (if (= mon 1) (sext 32 (aref *mv-cxform* (+ mb 0))) 256))
+            (s1 (if (= mon 1) (sext 32 (aref *mv-cxform* (+ mb 1))) 256))
+            (s2 (if (= mon 1) (sext 32 (aref *mv-cxform* (+ mb 2))) 256))
+            (s3 (if (= mon 1) (sext 32 (aref *mv-cxform* (+ mb 3))) 256))
+            (s4 (if (= mon 1) (sext 32 (aref *mv-cxform* (+ mb 4))) 0))
+            (s5 (if (= mon 1) (sext 32 (aref *mv-cxform* (+ mb 5))) 0))
+            (s6 (if (= mon 1) (sext 32 (aref *mv-cxform* (+ mb 6))) 0))
+            (s7 (if (= mon 1) (sext 32 (aref *mv-cxform* (+ mb 7))) 0)))
+        (declare (type s32 s0 s1 s2 s3 s4 s5 s6 s7))
+        (setf (aref *hle-avm1-effcx* 0) (wrap 32 (floor (* p0 s0) 256))
+              (aref *hle-avm1-effcx* 1) (wrap 32 (floor (* p1 s1) 256))
+              (aref *hle-avm1-effcx* 2) (wrap 32 (floor (* p2 s2) 256))
+              (aref *hle-avm1-effcx* 3) (wrap 32 (floor (* p3 s3) 256))
+              (aref *hle-avm1-effcx* 4) (wrap 32 (+ p4 (floor (* p0 s4) 256)))
+              (aref *hle-avm1-effcx* 5) (wrap 32 (+ p5 (floor (* p1 s5) 256)))
+              (aref *hle-avm1-effcx* 6) (wrap 32 (+ p6 (floor (* p2 s6) 256)))
+              (aref *hle-avm1-effcx* 7) (wrap 32 (+ p7 (floor (* p3 s7) 256)))))))
+  1)
+
+(defun hle-avm1-cx-materialize (cpu mid)
+  "copy clip MID effective color transform into its script layer and clear the placed layer -> 1 or 0"
+  (declare (type isa.avm1:avm1 cpu) (type u16 mid))
+  (when (= (hle-avm1-eff-movie-cx cpu mid) 0)
+    (return-from hle-avm1-cx-materialize 0))
+  (let ((base (* mid 8)))
+    (declare (type u32 base))
+    (dotimes (i 8)
+      (declare (type u32 i))
+      (setf (aref *mv-cxform* (+ base i))
+            (aref *hle-avm1-effcx* i)))
+    (setf (aref *mv-cxform-on* mid) 1))
+  (hle-avm1-cx-clear-placed mid)
+  1)
+
+(defun hle-avm1-cx-set-alpha-prop (cpu mid word)
+  "set clip MID _alpha property from effective fixed8 alpha WORD"
+  (declare (type isa.avm1:avm1 cpu) (type u16 mid) (type s32 word))
+  (when (and (< mid +mv-max+) (= (aref *mv-used* mid) 1))
+    (let ((o (aref *mv-obj* mid)))
+      (declare (type u32 o))
+      (when (/= o 0)
+        (let ((av (fmul :f64 :rne
+                        (fdiv :f64 :rne (int-to-f :f64 :rne word)
+                              (fconst :f64 256.0d0))
+                        (fconst :f64 100.0d0))))
+          (declare (type u64 av))
+          (mov-prop-set-num cpu o "_alpha" av)))))
   nil)
 
 (defun hle-avm1-int16-of (bits)
@@ -5658,8 +5769,7 @@
 (defun hle-avm1-color-apply-transform-obj (cpu xform mid)
   "apply own ra,ga,ba,aa,rb,gb,bb,ab properties of XFORM to movie MID"
   (declare (type isa.avm1:avm1 cpu) (type u32 xform) (type u16 mid))
-  (when (/= xform 0)
-    (hle-avm1-movie-cx-ensure mid)
+  (when (and (/= xform 0) (= (hle-avm1-cx-materialize cpu mid) 1))
     (let ((base (* mid 8)))
       (declare (type u32 base))
       (let ((key (make-avm1-lit cpu "ra")))
@@ -5693,7 +5803,9 @@
                 (hle-avm1-fixed8-of
                  (fmul :f64 :rne
                        (hle-avm1-to-num isa.avm1:*avm1-res-tag* isa.avm1:*avm1-res-val*)
-                       (fconst :f64 0.01d0))))))
+                       (fconst :f64 0.01d0))))
+          (hle-avm1-cx-set-alpha-prop cpu mid
+                                       (sext 32 (aref *mv-cxform* (+ base 3))))))
       (let ((key (make-avm1-lit cpu "rb")))
         (declare (type u32 key))
         (when (= (isa.avm1:avm1-obj-get xform key) 1)
@@ -5723,19 +5835,19 @@
 (defun hle-avm1-color-get-transform-obj (cpu mid)
   "a plain AVM1 object with ra,ga,ba,aa,rb,gb,bb,ab for movie MID -> object, or 0"
   (declare (type isa.avm1:avm1 cpu) (type u16 mid))
-  (let ((o (isa.avm1:avm1-make-obj cpu 16))
-        (base (* mid 8))
-        (on (if (< mid +mv-max+) (aref *mv-cxform-on* mid) 0)))
-    (declare (type u32 o base) (type u8 on))
+  (let ((o (isa.avm1:avm1-make-obj cpu 16)))
+    (declare (type u32 o))
     (when (= o 0) (return-from hle-avm1-color-get-transform-obj 0))
-    (let ((m0 (if (= on 1) (sext 32 (aref *mv-cxform* (+ base 0))) 256))
-          (m1 (if (= on 1) (sext 32 (aref *mv-cxform* (+ base 1))) 256))
-          (m2 (if (= on 1) (sext 32 (aref *mv-cxform* (+ base 2))) 256))
-          (m3 (if (= on 1) (sext 32 (aref *mv-cxform* (+ base 3))) 256))
-          (m4 (if (= on 1) (sext 32 (aref *mv-cxform* (+ base 4))) 0))
-          (m5 (if (= on 1) (sext 32 (aref *mv-cxform* (+ base 5))) 0))
-          (m6 (if (= on 1) (sext 32 (aref *mv-cxform* (+ base 6))) 0))
-          (m7 (if (= on 1) (sext 32 (aref *mv-cxform* (+ base 7))) 0)))
+    (when (= (hle-avm1-eff-movie-cx cpu mid) 0)
+      (return-from hle-avm1-color-get-transform-obj 0))
+    (let ((m0 (sext 32 (aref *hle-avm1-effcx* 0)))
+          (m1 (sext 32 (aref *hle-avm1-effcx* 1)))
+          (m2 (sext 32 (aref *hle-avm1-effcx* 2)))
+          (m3 (sext 32 (aref *hle-avm1-effcx* 3)))
+          (m4 (sext 32 (aref *hle-avm1-effcx* 4)))
+          (m5 (sext 32 (aref *hle-avm1-effcx* 5)))
+          (m6 (sext 32 (aref *hle-avm1-effcx* 6)))
+          (m7 (sext 32 (aref *hle-avm1-effcx* 7))))
       (declare (type s32 m0 m1 m2 m3 m4 m5 m6 m7))
       (mov-prop-set-num cpu o "ra" (fdiv :f64 :rne (int-to-f :f64 :rne (wrap 32 (* m0 100))) (fconst :f64 256.0d0)))
       (mov-prop-set-num cpu o "ga" (fdiv :f64 :rne (int-to-f :f64 :rne (wrap 32 (* m1 100))) (fconst :f64 256.0d0)))
@@ -5758,26 +5870,19 @@
     (if (and (>= v 0) (< v +mv-max+)) (wrap 16 v) #xFFFF)))
 
 (defun hle-avm1-ct-from-movie (cpu mid)
-  "a new ColorTransform object holding movie MID's script color transform -> object, or 0"
+  "a new ColorTransform object holding movie MID effective color transform -> object, or 0"
   (declare (type isa.avm1:avm1 cpu) (type u16 mid))
-  (let ((o (hle-avm1-ct-new cpu)))
-    (declare (type u32 o))
-    (when (= o 0) (return-from hle-avm1-ct-from-movie 0))
-    (if (and (< mid +mv-max+) (= (aref *mv-cxform-on* mid) 1))
-        (let ((base (* mid 8)))
-          (declare (type u32 base))
-          (dotimes (i 4)
-            (declare (type u32 i))
-            (hle-avm1-ct-setf cpu o i
-                              (hle-avm1-fixed8-to-f64
-                               (sext 32 (aref *mv-cxform* (+ base i))))))
-          (dotimes (i 4)
-            (declare (type u32 i))
-            (hle-avm1-ct-setf cpu o (+ 4 i)
-                              (int-to-f :f64 :rne
-                                        (sext 32 (aref *mv-cxform* (+ base 4 i)))))))
-        (hle-avm1-ct-identity cpu o))
-    o))
+  (when (= (hle-avm1-eff-movie-cx cpu mid) 0)
+    (return-from hle-avm1-ct-from-movie 0))
+  (hle-avm1-ct-from-fixed cpu
+                          (sext 32 (aref *hle-avm1-effcx* 0))
+                          (sext 32 (aref *hle-avm1-effcx* 1))
+                          (sext 32 (aref *hle-avm1-effcx* 2))
+                          (sext 32 (aref *hle-avm1-effcx* 3))
+                          (sext 32 (aref *hle-avm1-effcx* 4))
+                          (sext 32 (aref *hle-avm1-effcx* 5))
+                          (sext 32 (aref *hle-avm1-effcx* 6))
+                          (sext 32 (aref *hle-avm1-effcx* 7))))
 
 (defun hle-avm1-ct-from-fixed (cpu w0 w1 w2 w3 w4 w5 w6 w7)
   "a new ColorTransform object from fixed8 multipliers W0..W3 and offsets W4..W7 -> object, or 0"
@@ -6216,35 +6321,32 @@
                    (type s32 acc0 acc1 acc2 acc3 acc4 acc5 acc6 acc7)
                    (type u32 first ok done guard))
           (loop while (and (= ok 1) (= done 0) (< guard 64)) do
-            (if (= (aref *mv-used* cur) 0)
+            (if (= (hle-avm1-eff-movie-cx cpu cur) 0)
                 (setq ok 0)
-                (let ((mb (* cur 8))
-                      (mon (aref *mv-cxform-on* cur)))
-                  (declare (type u32 mb) (type u8 mon))
-                  (let ((s0 (if (= mon 1) (sext 32 (aref *mv-cxform* (+ mb 0))) 256))
-                        (s1 (if (= mon 1) (sext 32 (aref *mv-cxform* (+ mb 1))) 256))
-                        (s2 (if (= mon 1) (sext 32 (aref *mv-cxform* (+ mb 2))) 256))
-                        (s3 (if (= mon 1) (sext 32 (aref *mv-cxform* (+ mb 3))) 256))
-                        (s4 (if (= mon 1) (sext 32 (aref *mv-cxform* (+ mb 4))) 0))
-                        (s5 (if (= mon 1) (sext 32 (aref *mv-cxform* (+ mb 5))) 0))
-                        (s6 (if (= mon 1) (sext 32 (aref *mv-cxform* (+ mb 6))) 0))
-                        (s7 (if (= mon 1) (sext 32 (aref *mv-cxform* (+ mb 7))) 0)))
-                    (declare (type s32 s0 s1 s2 s3 s4 s5 s6 s7))
-                    (if (= first 1)
-                        (setq acc0 s0 acc1 s1 acc2 s2 acc3 s3
-                              acc4 s4 acc5 s5 acc6 s6 acc7 s7
-                              first 0)
-                        (let ((n0 (floor (* s0 acc0) 256))
-                              (n1 (floor (* s1 acc1) 256))
-                              (n2 (floor (* s2 acc2) 256))
-                              (n3 (floor (* s3 acc3) 256))
-                              (n4 (+ s4 (floor (* s0 acc4) 256)))
-                              (n5 (+ s5 (floor (* s1 acc5) 256)))
-                              (n6 (+ s6 (floor (* s2 acc6) 256)))
-                              (n7 (+ s7 (floor (* s3 acc7) 256))))
-                          (declare (type s32 n0 n1 n2 n3 n4 n5 n6 n7))
-                          (setq acc0 n0 acc1 n1 acc2 n2 acc3 n3
-                                acc4 n4 acc5 n5 acc6 n6 acc7 n7))))))
+                (let ((s0 (sext 32 (aref *hle-avm1-effcx* 0)))
+                      (s1 (sext 32 (aref *hle-avm1-effcx* 1)))
+                      (s2 (sext 32 (aref *hle-avm1-effcx* 2)))
+                      (s3 (sext 32 (aref *hle-avm1-effcx* 3)))
+                      (s4 (sext 32 (aref *hle-avm1-effcx* 4)))
+                      (s5 (sext 32 (aref *hle-avm1-effcx* 5)))
+                      (s6 (sext 32 (aref *hle-avm1-effcx* 6)))
+                      (s7 (sext 32 (aref *hle-avm1-effcx* 7))))
+                  (declare (type s32 s0 s1 s2 s3 s4 s5 s6 s7))
+                  (if (= first 1)
+                      (setq acc0 s0 acc1 s1 acc2 s2 acc3 s3
+                            acc4 s4 acc5 s5 acc6 s6 acc7 s7
+                            first 0)
+                      (let ((n0 (floor (* s0 acc0) 256))
+                            (n1 (floor (* s1 acc1) 256))
+                            (n2 (floor (* s2 acc2) 256))
+                            (n3 (floor (* s3 acc3) 256))
+                            (n4 (+ s4 (floor (* s0 acc4) 256)))
+                            (n5 (+ s5 (floor (* s1 acc5) 256)))
+                            (n6 (+ s6 (floor (* s2 acc6) 256)))
+                            (n7 (+ s7 (floor (* s3 acc7) 256))))
+                        (declare (type s32 n0 n1 n2 n3 n4 n5 n6 n7))
+                        (setq acc0 n0 acc1 n1 acc2 n2 acc3 n3
+                              acc4 n4 acc5 n5 acc6 n6 acc7 n7)))))
             (if (= ok 1)
                 (let ((par (aref *mv-parent* cur)))
                   (declare (type u16 par))
@@ -8825,7 +8927,7 @@
                    (d (sext 32 (aref *dl* (+ e +dl-mat+ 3))))
                    (tx (sext 32 (aref *dl* (+ e +dl-mat+ 4))))
                    (ty (sext 32 (aref *dl* (+ e +dl-mat+ 5))))
-                   (al (sext 32 (aref *dl* (+ e +dl-cx+ 3))))
+                   (al (hle-avm1-place-alpha-sync (wrap 16 child) e))
                    (vis (aref *dl* (+ e +dl-visible+)))
                    (af (int-to-f :f64 :rne a))
                    (bf (int-to-f :f64 :rne b))
@@ -8903,9 +9005,10 @@
                 (xs (sext 32 (mov-get-int cpu o "_xscale")))
                 (ys (sext 32 (mov-get-int cpu o "_yscale")))
                 (rot (sext 32 (mov-get-int cpu o "_rotation")))
-                (al (sext 32 (mov-get-int cpu o "_alpha")))
+                (alf (mov-get-f64 cpu o "_alpha"))
                 (vis (sext 32 (mov-get-int cpu o "_visible"))))
-            (declare (type s32 xv yv xs ys rot al vis))
+            (declare (type s32 xv yv xs ys rot vis)
+                     (type u64 alf))
             (when (> xv 1000000) (setq xv 1000000))
             (when (< xv -1000000) (setq xv -1000000))
             (when (> yv 1000000) (setq yv 1000000))
@@ -8914,11 +9017,19 @@
             (when (< xs -10000) (setq xs -10000))
             (when (> ys 10000) (setq ys 10000))
             (when (< ys -10000) (setq ys -10000))
-            (when (> al 100) (setq al 100))
-            (when (< al 0) (setq al 0))
+            (when (fnan-p :f64 alf) (setq alf (fconst :f64 100.0d0)))
+            (when (= (flt :f64 alf (fconst :f64 0.0d0)) 1) (setq alf 0))
+            (when (= (flt :f64 (fconst :f64 100.0d0) alf) 1)
+              (setq alf (fconst :f64 100.0d0)))
             (let ((sa (wrap 32 (floor (* xs 65536) 100)))
-                  (sd (wrap 32 (floor (* ys 65536) 100))))
-              (declare (type u32 sa sd))
+                  (sd (wrap 32 (floor (* ys 65536) 100)))
+                  (alw (fcvt-to-int :f64 :rtz
+                                    (fdiv :f64 :rne
+                                          (fmul :f64 :rne alf
+                                                (fconst :f64 256.0d0))
+                                          (fconst :f64 100.0d0))
+                                    0 256)))
+              (declare (type u32 sa sd) (type s32 alw))
               (if (= rot 0)
                   (setf (aref *dl* (+ e +dl-mat+ 0)) sa
                         (aref *dl* (+ e +dl-mat+ 1)) 0
@@ -8949,9 +9060,12 @@
                                                 (fmul :f64 :rne (int-to-f :f64 :rne sd) co)
                                                 -2147483648 2147483647)))))
               (setf (aref *dl* (+ e +dl-mat+ 4)) (wrap 32 (* xv 20))
-                    (aref *dl* (+ e +dl-mat+ 5)) (wrap 32 (* yv 20))
-                    (aref *dl* (+ e +dl-cx+ 3)) (wrap 32 (floor (* al 256) 100))
-                    (aref *dl* (+ e +dl-visible+)) (if (/= vis 0) 1 0))))))))))
+                    (aref *dl* (+ e +dl-mat+ 5)) (wrap 32 (* yv 20)))
+              (if (= (aref *mv-cxform-on* (wrap 16 child)) 1)
+                  (setf (aref *mv-cxform* (+ (* (wrap 16 child) 8) 3))
+                        (wrap 32 alw))
+                  (setf (aref *dl* (+ e +dl-cx+ 3)) (wrap 32 alw)))
+              (setf (aref *dl* (+ e +dl-visible+)) (if (/= vis 0) 1 0))))))))))
   nil)
 
 (defun hle-movie-named (mid e)

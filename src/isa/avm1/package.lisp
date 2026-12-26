@@ -21,10 +21,10 @@
     #:+str-len+ #:+str-data+ #:+str-header+
     #:+obj-proto+ #:+obj-count+ #:+obj-cap+ #:+obj-entries+ #:+obj-header+
     #:+ent-key+ #:+ent-tag+ #:+ent-val+ #:+ent-size+
-    #:+fn-code+ #:+fn-len+ #:+fn-flags+ #:+fn-nargs+ #:+fn-nregs+ #:+fn-params+ #:+fn-obj+ #:+fn-cp+ #:+fn-cplen+ #:+fn-header+
+    #:+fn-code+ #:+fn-len+ #:+fn-flags+ #:+fn-nargs+ #:+fn-nregs+ #:+fn-params+ #:+fn-obj+ #:+fn-cp+ #:+fn-cplen+ #:+fn-scope+ #:+fn-header+
     #:avm1-alloc #:avm1-make-str #:avm1-enter-fn #:avm1-make-obj #:avm1-obj-get #:avm1-obj-set #:avm1-str-eq
     #:avm1-obj-count #:avm1-obj-del #:avm1-arr-length #:avm1-key-string
-    #:avm1-obj-set-proto #:avm1-reg-index
+    #:avm1-obj-set-proto #:avm1-reg-index #:avm1-capture-scope
     #:avm1-fn-props #:avm1-fn-init #:avm1-prototype-of #:avm1-new-instance
     #:avm1-frame-this #:avm1-frame-set-this #:avm1-frame-set-ctor
     #:avm1-make-super #:avm1-super-this #:avm1-super-depth

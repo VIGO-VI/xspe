@@ -118,6 +118,10 @@ flash: stage 64x64 frames 2
 unloaded
 after
 frame2
+swf: v8 FWS frames 1 fps 24 tags 3 AVM1
+avm1 closure:
+flash: stage 64x64 frames 1
+root-value
 swf: v8 FWS frames 1 fps 24 tags 4 AVM1
 avm1 bytes:
 flash: stage 64x64 frames 1

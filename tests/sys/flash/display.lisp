@@ -2043,6 +2043,57 @@
   (make-array +avm1-unload-size+ :element-type '(unsigned-byte 8)
               :initial-contents *avm1-unload-swf-bytes*))
 
+;; A closure defined while the root scope is active reads the defining
+;; scope before a stale global of the same name.  Its callback runs on an
+;; empty child clip, so the executing clip scope differs from the defining
+;; scope at call time.
+(defparameter *avm1-closure-swf-bytes*
+  (let* ((act1 (tsw-tag 12
+                 (isa.avm1:avm1-assemble
+                   '((isa.avm1::action-push (:str "captured") (:str "root-value"))
+                     (isa.avm1::action-set-variable)
+                     (isa.avm1::action-push (:str "_global"))
+                     (isa.avm1::action-get-variable)
+                     (isa.avm1::action-push (:str "captured") (:str "global-value"))
+                     (isa.avm1::action-set-member)
+                     (isa.avm1::action-push (:i32 1) (:str "mco") (:i32 2)
+                                            (:str "_root"))
+                     (isa.avm1::action-get-variable)
+                     (isa.avm1::action-push (:str "createEmptyMovieClip"))
+                     (isa.avm1::action-call-method)
+                     (isa.avm1::action-store-register 1)
+                     (isa.avm1::action-pop)
+                     (isa.avm1::action-push (:reg 1) (:str "fn"))
+                     (isa.avm1::action-define-function ""
+                       ()
+                       ((isa.avm1::action-push (:str "captured"))
+                        (isa.avm1::action-get-variable)
+                        (isa.avm1::action-trace)
+                        (isa.avm1::action-push :undef)
+                        (isa.avm1::action-return)))
+                     (isa.avm1::action-set-member)
+                     (isa.avm1::action-push (:reg 1) (:str "onEnterFrame"))
+                     (isa.avm1::action-define-function ""
+                       ()
+                       ((isa.avm1::action-push (:i32 0) (:str "this"))
+                        (isa.avm1::action-get-variable)
+                        (isa.avm1::action-push (:str "fn"))
+                        (isa.avm1::action-call-method)
+                        (isa.avm1::action-pop)
+                        (isa.avm1::action-push :undef)
+                        (isa.avm1::action-return)))
+                     (isa.avm1::action-set-member)
+                     (isa.avm1::action-stop)))))
+         (show (tsw-tag 1 nil))
+         (body (append (tsw-rect 0 1280 0 1280) (list 0 24) (tsw-u16 1)
+                       act1 show (tsw-tag 0 nil)))
+         (flen (+ 8 (length body))))
+    (append (list 70 87 83 8) (tsw-u32 flen) body)))
+(defconstant +avm1-closure-size+ (length *avm1-closure-swf-bytes*))
+(defparameter *avm1-closure-swf*
+  (make-array +avm1-closure-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm1-closure-swf-bytes*))
+
 ;; An AVM1 SWF whose frame action traces the loaded and total byte counts.
 (defparameter *avm1-bytes-swf-bytes*
   (let* ((bg (tsw-tag 9 (list 255 255 255)))
@@ -2893,6 +2944,11 @@
     (when (= (rt-start) 1)
       (movie-run)
       (movie-run)))
+  ;; An AVM1 closure reads its defining scope before a shadowing global
+  (put-table +rt-swf+ *avm1-closure-swf* 0 +avm1-closure-size+)
+  (when (= (rt-load +avm1-closure-size+) 1)
+    (host-write-string "avm1 closure:") (host-newline)
+    (when (= (rt-start) 1) (movie-run)))
   ;; AVM1 root MovieClip getBytesLoaded and getBytesTotal report the SWF size
   (put-table +rt-swf+ *avm1-bytes-swf* 0 +avm1-bytes-size+)
   (when (= (rt-load +avm1-bytes-size+) 1)

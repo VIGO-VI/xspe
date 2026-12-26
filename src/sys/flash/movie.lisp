@@ -1424,18 +1424,21 @@
   (declare (type u32 x y))
   (setq *ptr-x* x *ptr-y* y)
   (button-input)
+  (hle-avm1-pointer 0)
   (hle-avm2-input-pointer 0 x y)
   nil)
 
 (defun flash-pointer-down ()
   (setq *ptr-down* 1)
   (button-input)
+  (hle-avm1-pointer 1)
   (hle-avm2-input-pointer 1 *ptr-x* *ptr-y*)
   nil)
 
 (defun flash-pointer-up ()
   (setq *ptr-down* 0)
   (button-input)
+  (hle-avm1-pointer 2)
   (hle-avm2-input-pointer 2 *ptr-x* *ptr-y*)
   nil)
 

@@ -264,6 +264,17 @@
 (defparameter *avm1-key-duration* 0)
 (defparameter *avm1-key-onsoundcomplete* 0)
 (defparameter *avm1-key-onunload* 0)
+(defparameter *avm1-key-xmouse* 0)
+(defparameter *avm1-key-ymouse* 0)
+(defparameter *avm1-key-onmousemove* 0)
+(defparameter *avm1-key-onmousedown* 0)
+(defparameter *avm1-key-onmouseup* 0)
+(defparameter *avm1-mouse-obj* 0)
+(defparameter *avm1-mouse-visible* 1)
+(defconstant +avm1-mouse-listener-max+ 32)
+(defparameter *avm1-mouse-listeners*
+  (make-array +avm1-mouse-listener-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *avm1-mouse-n* 0)
 (defparameter *hle-tf-path* (make-array +mv-max+ :element-type '(unsigned-byte 16) :initial-element 0))
 (defparameter *hle-tf-wx* 0)
 (defparameter *hle-tf-wy* 0)
@@ -288,6 +299,8 @@
     (mov-prop-set-int cpu o "_yscale" 100)
     (mov-prop-set-int cpu o "_alpha" 100)
     (mov-prop-set-int cpu o "_rotation" 0)
+    (mov-prop-set-num cpu o "_xmouse" 0)
+    (mov-prop-set-num cpu o "_ymouse" 0)
     (mov-prop-set-int cpu o "_currentframe" 1)
     (mov-prop-set-int cpu o "_framesloaded" (aref *mv-total* mid))
     (mov-prop-set-int cpu o "_totalframes" (aref *mv-total* mid))
@@ -471,6 +484,7 @@
       (mov-prop-set-int cpu o "_currentframe" (aref *mv-frame* mid))
       ;; the whole SWF is in memory: every frame is loaded
       (mov-prop-set-int cpu o "_framesloaded" (aref *mv-total* mid))))
+  (when (= mid 0) (hle-avm1-mouse-sync))
   nil)
 
 (defun hle-avm1-snd-set-prop (cpu o which v)
@@ -526,16 +540,101 @@
             (hle-avm1-call-fn cpu (wrap 32 isa.avm1:*avm1-res-val*) owner 0))))))
   nil)
 
+(defun hle-avm1-mouse-sync ()
+  "update each AVM1 clip's _xmouse and _ymouse from the stage pointer"
+  (when (and (= *rt-vm* +vm-avm1+) (/= *avm1-key-xmouse* 0))
+    (let ((i 0))
+      (declare (type u32 i))
+      (loop while (< i +mv-max+) do
+        (when (and (= (aref *mv-used* i) 1) (/= (aref *mv-obj* i) 0))
+          (let* ((mid (wrap 16 i))
+                 (o (aref *mv-obj* i))
+                 (level (hle-avm2-movie-level mid)))
+            (declare (type u16 mid level) (type u32 o))
+            (when (/= level #xFFFF)
+              (let* ((b (wrap 32 (* level 6)))
+                     (a (sext 32 (aref *mx-stack* (+ b 0))))
+                     (bb (sext 32 (aref *mx-stack* (+ b 1))))
+                     (c (sext 32 (aref *mx-stack* (+ b 2))))
+                     (d (sext 32 (aref *mx-stack* (+ b 3))))
+                     (tx (sext 32 (aref *mx-stack* (+ b 4))))
+                     (ty (sext 32 (aref *mx-stack* (+ b 5))))
+                     (af (fdiv :f64 :rne (int-to-f :f64 :rne a) (fconst :f64 65536.0)))
+                     (bf (fdiv :f64 :rne (int-to-f :f64 :rne bb) (fconst :f64 65536.0)))
+                     (cf (fdiv :f64 :rne (int-to-f :f64 :rne c) (fconst :f64 65536.0)))
+                     (df (fdiv :f64 :rne (int-to-f :f64 :rne d) (fconst :f64 65536.0)))
+                     (txf (fdiv :f64 :rne (int-to-f :f64 :rne tx) (fconst :f64 20.0)))
+                     (tyf (fdiv :f64 :rne (int-to-f :f64 :rne ty) (fconst :f64 20.0)))
+                     (dx (fsub :f64 :rne (int-to-f :f64 :rne *ptr-x*) txf))
+                     (dy (fsub :f64 :rne (int-to-f :f64 :rne *ptr-y*) tyf))
+                     (det (fsub :f64 :rne (fmul :f64 :rne af df)
+                                (fmul :f64 :rne bf cf)))
+                     (lx (fcvt-to-int :f64 :rtz
+                                      (if (fzero-p :f64 det)
+                                          (int-to-f :f64 :rne *ptr-x*)
+                                          (fdiv :f64 :rne
+                                                (fsub :f64 :rne (fmul :f64 :rne df dx)
+                                                      (fmul :f64 :rne cf dy))
+                                                det))
+                                      -2147483648 2147483647))
+                     (ly (fcvt-to-int :f64 :rtz
+                                      (if (fzero-p :f64 det)
+                                          (int-to-f :f64 :rne *ptr-y*)
+                                          (fdiv :f64 :rne
+                                                (fsub :f64 :rne (fmul :f64 :rne af dy)
+                                                      (fmul :f64 :rne bf dx))
+                                                det))
+                                      -2147483648 2147483647)))
+                (declare (type s32 a bb c d tx ty lx ly)
+                         (type u64 af bf cf df txf tyf dx dy det))
+                (isa.avm1:avm1-obj-set *rt-avm1* o *avm1-key-xmouse*
+                                       isa.avm1:+t-num+
+                                       (int-to-f :f64 :rne lx))
+                (isa.avm1:avm1-obj-set *rt-avm1* o *avm1-key-ymouse*
+                                       isa.avm1:+t-num+
+                                       (int-to-f :f64 :rne ly))))))
+        (setq i (+ i 1)))))
+  nil)
+
+(defun hle-avm1-mouse-dispatch (key)
+  "call event KEY on each registered AVM1 Mouse listener"
+  (declare (type u32 key))
+  (let ((i 0))
+    (declare (type u32 i))
+    (loop while (and (< i *avm1-mouse-n*) (= *rt-stop* +rt-ok+)) do
+      (let ((o (aref *avm1-mouse-listeners* i)))
+        (declare (type u32 o))
+        (when (/= o 0)
+          (let ((mid (mov-of-obj o)))
+            (declare (type u16 mid))
+            (hle-avm1-fire-handler *rt-avm1* o key
+                                   (if (= mid #xFFFF) 0 mid)))))
+      (setq i (+ i 1))))
+  nil)
+
+(defun hle-avm1-pointer (kind)
+  "update AVM1 mouse coordinates and dispatch a pointer event KIND"
+  (declare (type u32 kind))
+  (when (= *rt-vm* +vm-avm1+)
+    (hle-avm1-mouse-sync)
+    (cond ((= kind 0) (hle-avm1-mouse-dispatch *avm1-key-onmousemove*))
+          ((= kind 1) (hle-avm1-mouse-dispatch *avm1-key-onmousedown*))
+          ((= kind 2) (hle-avm1-mouse-dispatch *avm1-key-onmouseup*))))
+  nil)
+
 (defun hle-movie-pre (cpu)
   "per-frame AVM1 updates before the timeline runs its frame actions"
   (declare (type isa.avm1:avm1 cpu))
   (when (and (= *rt-vm* +vm-avm1+) (= *rt-stop* +rt-ok+))
+    (hle-avm1-mouse-sync)
     (hle-avm1-snd-tick cpu))
   nil)
 
 (defun hle-movie-tick (cpu)
   "per-frame clip events and timers for the AVM1 movie"
   (declare (type isa.avm1:avm1 cpu))
+  (when (and (= *rt-vm* +vm-avm1+) (= *rt-stop* +rt-ok+))
+    (hle-avm1-mouse-sync))
   (when (and (= *rt-vm* +vm-avm1+) (= *rt-stop* +rt-ok+)
              (/= *hle-onenter-str* 0))
     (let ((i 0))
@@ -1266,6 +1365,58 @@
           (isa.avm1:avm1-frame-set-this cpu recv)
           (isa.avm1:avm1-frame-set-ctor cpu 0)
           (return-from hle-avm1-call-method 1))))
+    ;; Mouse.show, hide and listener registration
+    (when (and (/= *avm1-mouse-obj* 0) (= (wrap 32 ov) *avm1-mouse-obj*))
+      (let ((name (wrap 32 mv))
+            (nargs (isa.avm1:avm1-to-u32 nt nv))
+            (base (wrap 16 (- sp 3 (isa.avm1:avm1-to-u32 nt nv)))))
+        (declare (type u32 name nargs) (type u16 base))
+        (cond
+          ((and (= nargs 0) (mov-name-is name "show"))
+           (setq *avm1-mouse-visible* 1)
+           (return-from hle-avm1-call-method
+             (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0)))
+          ((and (= nargs 0) (mov-name-is name "hide"))
+           (setq *avm1-mouse-visible* 0)
+           (return-from hle-avm1-call-method
+             (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0)))
+          ((and (= nargs 1) (mov-name-is name "addListener"))
+           (let ((at (wrap 16 (- sp 4)))
+                 (o 0) (j 0) (k 0))
+             (declare (type u16 at) (type u32 o j k))
+             (when (= (aref (isa.avm1:avm1-tags cpu) at) isa.avm1:+t-obj+)
+               (setq o (wrap 32 (aref (isa.avm1:avm1-vals cpu) at))))
+             (when (/= o 0)
+               (loop while (< j *avm1-mouse-n*) do
+                 (unless (= (aref *avm1-mouse-listeners* j) o)
+                   (setf (aref *avm1-mouse-listeners* k)
+                         (aref *avm1-mouse-listeners* j))
+                   (setq k (+ k 1)))
+                 (setq j (+ j 1)))
+               (setq *avm1-mouse-n* k)
+               (when (< k +avm1-mouse-listener-max+)
+                 (setf (aref *avm1-mouse-listeners* k) o)
+                 (setq *avm1-mouse-n* (+ k 1))))
+             (return-from hle-avm1-call-method
+               (hle-avm1-ret cpu at isa.avm1:+t-bool+ (if (/= o 0) 1 0)))))
+          ((and (= nargs 1) (mov-name-is name "removeListener"))
+           (let ((at (wrap 16 (- sp 4)))
+                 (lv (wrap 32 (aref (isa.avm1:avm1-vals cpu) (wrap 16 (- sp 4)))))
+                 (j 0) (k 0) (found 0))
+             (declare (type u16 at) (type u32 lv j k found))
+             (loop while (< j *avm1-mouse-n*) do
+               (if (and (= found 0) (= (aref *avm1-mouse-listeners* j) lv))
+                   (setq found 1)
+                   (progn
+                     (setf (aref *avm1-mouse-listeners* k)
+                           (aref *avm1-mouse-listeners* j))
+                     (setq k (+ k 1))))
+               (setq j (+ j 1)))
+             (setq *avm1-mouse-n* k)
+             (return-from hle-avm1-call-method
+               (hle-avm1-ret cpu at isa.avm1:+t-bool+ found))))
+          (t (return-from hle-avm1-call-method
+               (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0))))))
     ;; Key.isDown(code): the key state of the machine
     (when (and (/= *key-obj* 0) (= (wrap 32 ov) *key-obj*))
       (let ((name (wrap 32 mv))
@@ -2062,7 +2213,16 @@
           *avm1-key-position* (make-avm1-lit cpu "position")
           *avm1-key-duration* (make-avm1-lit cpu "duration")
           *avm1-key-onsoundcomplete* (make-avm1-lit cpu "onSoundComplete")
-          *avm1-key-onunload* (make-avm1-lit cpu "onUnload"))
+          *avm1-key-onunload* (make-avm1-lit cpu "onUnload")
+          *avm1-key-xmouse* (make-avm1-lit cpu "_xmouse")
+          *avm1-key-ymouse* (make-avm1-lit cpu "_ymouse")
+          *avm1-key-onmousemove* (make-avm1-lit cpu "onMouseMove")
+          *avm1-key-onmousedown* (make-avm1-lit cpu "onMouseDown")
+          *avm1-key-onmouseup* (make-avm1-lit cpu "onMouseUp")
+          *avm1-mouse-visible* 1
+          *avm1-mouse-n* 0)
+    (dotimes (i +avm1-mouse-listener-max+)
+      (setf (aref *avm1-mouse-listeners* i) 0))
     (let ((key (isa.avm1:avm1-make-obj cpu 8)))
       (when (/= key 0)
         (isa.avm1:avm1-obj-set cpu g (make-avm1-lit cpu "Key") isa.avm1:+t-obj+ key)
@@ -2099,7 +2259,8 @@
         (isa.avm1:avm1-obj-set cpu g (make-avm1-lit cpu "Object") isa.avm1:+t-obj+ obj)
         (isa.avm1:avm1-obj-set cpu g (make-avm1-lit cpu "MovieClip") isa.avm1:+t-obj+ mc)
         (isa.avm1:avm1-obj-set cpu g (make-avm1-lit cpu "movieclip") isa.avm1:+t-obj+ mc)
-        (isa.avm1:avm1-obj-set cpu g (make-avm1-lit cpu "Mouse") isa.avm1:+t-obj+ mouse)))
+        (isa.avm1:avm1-obj-set cpu g (make-avm1-lit cpu "Mouse") isa.avm1:+t-obj+ mouse)
+        (setq *avm1-mouse-obj* mouse)))
     (let ((so (isa.avm1:avm1-make-obj cpu 8)))
       (when (/= so 0)
         (isa.avm1:avm1-obj-set cpu g (make-avm1-lit cpu "SharedObject") isa.avm1:+t-obj+ so)
@@ -11496,7 +11657,7 @@
           (aref *mx-stack* 2) 0 (aref *mx-stack* 3) #x10000
           (aref *mx-stack* 4) 0 (aref *mx-stack* 5) 0)
     (let ((idx (- n 2)))
-      (declare (type u32 idx))
+      (declare (type s32 idx))
       (loop while (>= idx 0) do
         (let* ((child (aref *hle-mov-path* idx))
                (par (aref *hle-mov-path* (+ idx 1)))

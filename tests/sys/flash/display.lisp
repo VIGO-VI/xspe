@@ -574,6 +574,77 @@
   (make-array +avm2-bmpfill-size+ :element-type '(unsigned-byte 8)
               :initial-contents *avm2-bmpfill-swf-bytes*))
 
+;; An AVM2 SWF that draws true gradient fills through Graphics.beginGradientFill:
+;; a linear red to blue row, repeat and reflect spread rows, and a radial fill.
+;; Strings are 1-based: 2 stage, 3 Sprite, 4 graphics, 5 Matrix, 6 Array,
+;; 7 beginGradientFill, 8 drawRect, 9 addChild, 10 linear, 11 radial,
+;; 12 repeat, 13 reflect, 14 rgb.
+(defparameter *avm2-grad-swf-bytes*
+  (isa.avm2:avm2-swf-bytes
+    (isa.avm2:avm2-abc-bytes
+      :doubles '(0.00244140625 0.5)
+      :strings '("" "stage" "Sprite" "graphics" "Matrix" "Array"
+                 "beginGradientFill" "drawRect" "addChild" "linear" "radial"
+                 "repeat" "reflect" "rgb" "pad")
+      :namespaces '((22 1))
+      :multinames (cons '(7 1 1) (loop for i from 2 to 15 collect (list 7 1 i)))
+      :methods
+      (list
+        '(:nparams 0 :locals 8 :maxstack 16
+          :code
+          ((getlex 2) (setlocal 1)
+           (findpropstrict 3) (constructprop 3 0) (setlocal 2)
+           (getlocal 2) (getproperty 4) (setlocal 3)
+           ;; colours [red, blue], alphas [1, 1], ratios [0, 255]
+           (findpropstrict 6) (pushshort 16711680) (pushshort 255)
+           (constructprop 6 2) (setlocal 5)
+           (findpropstrict 6) (pushbyte 1) (pushbyte 1)
+           (constructprop 6 2) (setlocal 6)
+           (findpropstrict 6) (pushbyte 0) (pushbyte 255)
+           (constructprop 6 2) (setlocal 7)
+           ;; linear matrix: scale x 4 / 1638.4, tx 2
+           (findpropstrict 5) (pushdouble 1) (pushbyte 0) (pushbyte 0)
+           (pushbyte 1) (pushbyte 2) (pushbyte 0) (constructprop 5 6)
+           (setlocal 4)
+           ;; pad row at y 0
+           (getlocal 3) (pushstring 10) (getlocal 5) (getlocal 6)
+           (getlocal 7) (getlocal 4) (callpropvoid 7 5)
+           (getlocal 3) (pushbyte 0) (pushbyte 0) (pushbyte 4) (pushbyte 1)
+           (callpropvoid 8 4)
+           ;; repeat row at y 2
+           (getlocal 3) (pushstring 10) (getlocal 5) (getlocal 6)
+           (getlocal 7) (getlocal 4) (pushstring 12) (callpropvoid 7 6)
+           (getlocal 3) (pushbyte 0) (pushbyte 2) (pushbyte 8) (pushbyte 1)
+           (callpropvoid 8 4)
+           ;; reflect row at y 4
+           (getlocal 3) (pushstring 10) (getlocal 5) (getlocal 6)
+           (getlocal 7) (getlocal 4) (pushstring 13) (callpropvoid 7 6)
+           (getlocal 3) (pushbyte 0) (pushbyte 4) (pushbyte 8) (pushbyte 1)
+           (callpropvoid 8 4)
+           ;; radial matrix: scale x and y 4 / 1638.4, centre (12, 2)
+           (findpropstrict 5) (pushdouble 1) (pushbyte 0) (pushbyte 0)
+           (pushdouble 1) (pushbyte 12) (pushbyte 2) (constructprop 5 6)
+           (setlocal 4)
+           (getlocal 3) (pushstring 11) (getlocal 5) (getlocal 6)
+           (getlocal 7) (getlocal 4) (callpropvoid 7 5)
+           (getlocal 3) (pushbyte 10) (pushbyte 0) (pushbyte 4) (pushbyte 4)
+           (callpropvoid 8 4)
+           ;; focal radial matrix: centre (22, 2), focalPointRatio 0.5
+           (findpropstrict 5) (pushdouble 1) (pushbyte 0) (pushbyte 0)
+           (pushdouble 1) (pushbyte 22) (pushbyte 2) (constructprop 5 6)
+           (setlocal 4)
+           (getlocal 3) (pushstring 11) (getlocal 5) (getlocal 6)
+           (getlocal 7) (getlocal 4) (pushstring 15) (pushstring 14)
+           (pushdouble 2) (callpropvoid 7 8)
+           (getlocal 3) (pushbyte 20) (pushbyte 0) (pushbyte 4) (pushbyte 4)
+           (callpropvoid 8 4)
+           (getlocal 1) (getlocal 2) (callpropvoid 9 1)
+           (returnvoid)))))))
+(defconstant +avm2-grad-size+ (length *avm2-grad-swf-bytes*))
+(defparameter *avm2-grad-swf*
+  (make-array +avm2-grad-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm2-grad-swf-bytes*))
+
 ;; An AVM2 SWF that draws a red 20 x 20 square through the Graphics API and adds
 ;; it to the stage. Strings are 1-based in the pool: 2 "trace", 3 "stage",
 ;; 4 "Sprite", 5 "graphics", 6 "beginFill", 7 "drawRect", 8 "endFill", 9 "addChild".
@@ -10488,6 +10559,26 @@
       (dolist (p '((0 0) (1 0) (2 0) (0 1) (0 10) (2 10) (0 12) (2 12)
                    (0 20) (1 20) (2 20) (3 20) (30 0) (30 1) (31 1) (32 3)
                    (40 0) (43 3) (50 0) (51 1)))
+        (host-write-string " px ")
+        (host-write-udec (first p)) (host-write-string ",")
+        (host-write-udec (second p)) (host-write-string "=")
+        (host-write-hex (mem-read 32 (+ *fb-ea*
+                                        (* 4 (+ (* (second p) 64) (first p))))) 8))
+      (host-newline)))
+  ;; AVM2 Graphics.beginGradientFill rendering
+  (put-table +rt-swf+ *avm2-grad-swf* 0 +avm2-grad-size+)
+  (when (= (rt-load +avm2-grad-size+) 1)
+    (when (= (rt-start) 1) (mv-goto 0 1 0) (rt-run 100000))
+    (rt-report)
+    (when (= (fb-alloc 64 64) 1)
+      (hle-avm2-render)
+      (host-write-string "avm2 grad hash ") (host-write-hex (fb-hash) 16)
+      (host-write-string " purple ") (host-write-udec (fb-count #xFF7F007F))
+      (dolist (p '((0 0) (1 0) (2 0) (3 0)
+                   (0 2) (1 2) (2 2) (3 2) (4 2) (5 2) (6 2) (7 2)
+                   (0 4) (1 4) (2 4) (3 4) (4 4) (5 4) (6 4) (7 4)
+                   (10 0) (11 1) (12 2) (13 3)
+                   (20 0) (21 1) (22 1) (23 3)))
         (host-write-string " px ")
         (host-write-udec (first p)) (host-write-string ",")
         (host-write-udec (second p)) (host-write-string "=")

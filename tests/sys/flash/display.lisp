@@ -2245,6 +2245,64 @@
   (make-array +avm1-duplicate-size+ :element-type '(unsigned-byte 8)
               :initial-contents *avm1-duplicate-swf-bytes*))
 
+;; An AVM2 document creates a scaled, translated red box and traces
+;; localToGlobal, globalToLocal, getBounds and getRect results.
+(defparameter *avm2-bounds-swf-bytes*
+  (isa.avm2:avm2-swf-bytes
+    (isa.avm2:avm2-abc-bytes
+      :strings '("trace" "Main" "Sprite" "graphics" "beginFill" "drawRect" "endFill" "addChild" "x" "y" "scaleX" "scaleY" "Point" "localToGlobal" "globalToLocal" "getBounds" "getRect" "width" "height" "lg" "gl" "bounds self" "bounds root" "rect root" "bounds default" "rect default")
+      :namespaces '((22 1))
+      :multinames (loop for i from 1 to 26 collect (list 7 1 i))
+      :methods (list
+                '(:nparams 0 :locals 2 :maxstack 2
+                  :code ((returnvoid)))
+                '(:nparams 0 :locals 5 :maxstack 8
+                  :code ((getlocal_0) (pushscope) (getlocal_0) (constructsuper 0) (findpropstrict 3)
+                          (constructprop 3 0) (setlocal 1) (getlocal 1) (getproperty 4) (pushshort 16711680)
+                          (callpropvoid 5 1) (getlocal 1) (getproperty 4) (pushbyte 10) (pushbyte 20) (pushbyte 30)
+                          (pushbyte 40) (callpropvoid 6 4) (getlocal 1) (getproperty 4) (callpropvoid 7 0)
+                          (getlocal 1) (pushbyte 100) (setproperty 9) (getlocal 1) (pushbyte 50) (setproperty 10)
+                          (getlocal 1) (pushbyte 2) (setproperty 11) (getlocal 1) (pushbyte 2) (setproperty 12)
+                          (getlocal_0) (getlocal 1) (callpropvoid 8 1) (findpropstrict 13) (pushbyte 10)
+                          (pushbyte 20) (constructprop 13 2) (setlocal 2) (getlocal 1) (getlocal 2)
+                          (callproperty 14 1) (setlocal 3) (findpropstrict 1) (pushstring 20) (callpropvoid 1 1)
+                          (findpropstrict 1) (getlocal 3) (getproperty 9) (callpropvoid 1 1) (findpropstrict 1)
+                          (getlocal 3) (getproperty 10) (callpropvoid 1 1) (findpropstrict 13) (pushbyte 120)
+                          (pushbyte 90) (constructprop 13 2) (setlocal 2) (getlocal 1) (getlocal 2)
+                          (callproperty 15 1) (setlocal 3) (findpropstrict 1) (pushstring 21) (callpropvoid 1 1)
+                          (findpropstrict 1) (getlocal 3) (getproperty 9) (callpropvoid 1 1) (findpropstrict 1)
+                          (getlocal 3) (getproperty 10) (callpropvoid 1 1) (getlocal 1) (getlocal 1)
+                          (callproperty 16 1) (setlocal 4) (findpropstrict 1) (pushstring 22) (callpropvoid 1 1)
+                          (findpropstrict 1) (getlocal 4) (getproperty 9) (callpropvoid 1 1) (findpropstrict 1)
+                          (getlocal 4) (getproperty 10) (callpropvoid 1 1) (findpropstrict 1) (getlocal 4)
+                          (getproperty 18) (callpropvoid 1 1) (findpropstrict 1) (getlocal 4) (getproperty 19)
+                          (callpropvoid 1 1) (getlocal 1) (getlocal_0) (callproperty 16 1) (setlocal 4)
+                          (findpropstrict 1) (pushstring 23) (callpropvoid 1 1) (findpropstrict 1) (getlocal 4)
+                          (getproperty 9) (callpropvoid 1 1) (findpropstrict 1) (getlocal 4) (getproperty 10)
+                          (callpropvoid 1 1) (findpropstrict 1) (getlocal 4) (getproperty 18) (callpropvoid 1 1)
+                          (findpropstrict 1) (getlocal 4) (getproperty 19) (callpropvoid 1 1) (getlocal 1)
+                          (getlocal_0) (callproperty 17 1) (setlocal 4) (findpropstrict 1) (pushstring 24)
+                          (callpropvoid 1 1) (findpropstrict 1) (getlocal 4) (getproperty 9) (callpropvoid 1 1)
+                          (findpropstrict 1) (getlocal 4) (getproperty 10) (callpropvoid 1 1) (findpropstrict 1)
+                          (getlocal 4) (getproperty 18) (callpropvoid 1 1) (findpropstrict 1) (getlocal 4)
+                          (getproperty 19) (callpropvoid 1 1) (getlocal 1) (callproperty 16 0) (setlocal 4)
+                          (findpropstrict 1) (pushstring 25) (callpropvoid 1 1) (findpropstrict 1) (getlocal 4)
+                          (getproperty 9) (callpropvoid 1 1) (findpropstrict 1) (getlocal 4) (getproperty 10)
+                          (callpropvoid 1 1) (findpropstrict 1) (getlocal 4) (getproperty 18) (callpropvoid 1 1)
+                          (findpropstrict 1) (getlocal 4) (getproperty 19) (callpropvoid 1 1) (getlocal 1)
+                          (callproperty 17 0) (setlocal 4) (findpropstrict 1) (pushstring 26) (callpropvoid 1 1)
+                          (findpropstrict 1) (getlocal 4) (getproperty 9) (callpropvoid 1 1) (findpropstrict 1)
+                          (getlocal 4) (getproperty 10) (callpropvoid 1 1) (findpropstrict 1) (getlocal 4)
+                          (getproperty 18) (callpropvoid 1 1) (findpropstrict 1) (getlocal 4) (getproperty 19)
+                          (callpropvoid 1 1) (returnvoid))))
+      :classes (list '(:name 2 :super 3 :init 1))
+      :scripts (list '(:init 0 :straits ((:class 2 0)))))
+    :symbols '((0 "Main"))))
+(defconstant +avm2-bounds-size+ (length *avm2-bounds-swf-bytes*))
+(defparameter *avm2-bounds-swf*
+  (make-array +avm2-bounds-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm2-bounds-swf-bytes*))
+
 ;; An AVM1 SWF with a placed sprite carrying clip actions for load,
 ;; enterFrame, unload and press. Frame 1 traces load, a pointer press
 ;; traces press, frame 2 traces enterFrame and frame 3 removes the clip
@@ -5413,6 +5471,14 @@
     (host-write-string " red ") (host-write-udec (fb-count #xFFFF0000))
     (host-write-string " white ") (host-write-udec (fb-count #xFFFFFFFF))
     (host-newline))
+  ;; AVM2 DisplayObject geometry: global/local points and bounds rectangles
+  (put-table +rt-swf+ *avm2-bounds-swf* 0 +avm2-bounds-size+)
+  (when (= (rt-load +avm2-bounds-size+) 1)
+    (host-write-string "avm2 bounds:") (host-newline)
+    (when (= (rt-start) 1)
+      (rt-slice 100000)
+      (rt-slice 100000))
+    (rt-report))
   ;; AVM1 duplicateMovieClip copies the timeline transform and starts frame 1
   (put-table +rt-swf+ *avm1-duplicate-swf* 0 +avm1-duplicate-size+)
   (when (= (rt-load +avm1-duplicate-size+) 1)

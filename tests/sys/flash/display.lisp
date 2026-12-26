@@ -4162,9 +4162,9 @@
                  "graphics" "beginFill" "drawRect" "endFill" "addChild"
                  "addEventListener" "focusIn" "focusOut" "keyDown" "mouseDown"
                  "focus" "a" "b" "d" "preventDefault" "d-prevent" "focus-name"
-                 "x" "y" "type" "target")
+                 "x" "y" "type" "target" "tabEnabled")
       :namespaces '((22 1))
-      :multinames (loop for i from 1 to 28 collect (list 7 1 i))
+      :multinames (loop for i from 1 to 29 collect (list 7 1 i))
       :methods (list
                 '(:nparams 0 :locals 2 :maxstack 2
                   :code ((returnvoid)))
@@ -4176,11 +4176,14 @@
                                    '(getlocal_0) '(getproperty 5) '(setlocal_1)
                                    '(getlocal_1) '(pushstring 5) '(setproperty 6))
                              (tsw-focus-sprite-code 19 10 10)
-                             (list '(getlocal_2) '(setlocal 4))
+                             (list '(getlocal_2) '(setlocal 4)
+                                   '(getlocal 4) '(pushtrue) '(setproperty 29))
                              (tsw-focus-sprite-code 20 50 10)
-                             (list '(getlocal_2) '(setlocal 5))
+                             (list '(getlocal_2) '(setlocal 5)
+                                   '(getlocal 5) '(pushtrue) '(setproperty 29))
                              (tsw-focus-sprite-code 21 90 10)
                              (list '(getlocal_2) '(setlocal 6)
+                                   '(getlocal 6) '(pushtrue) '(setproperty 29)
                                    '(newfunction 3) '(setlocal 7)
                                    '(getlocal 6) '(pushstring 17) '(getlocal 7) '(pushfalse)
                                    '(callpropvoid 13 3)
@@ -4216,6 +4219,107 @@
 (defparameter *avm2-focus-swf*
   (make-array +avm2-focus-size+ :element-type '(unsigned-byte 8)
               :initial-contents *avm2-focus-swf-bytes*))
+
+;; An AVM2 document with four Sprites.  Sprites a, b and c at x 10, 50 and
+;; 90 are tabEnabled, so automatic tab order visits them left to right.
+;; Sprite e at x 130 is not tabEnabled and removes the focused object in a
+;; preventDefault mouseDown handler.  c cancels keyFocusChange to stay focused.
+;; Strings are 1-based: 1 trace, 2 Main, 3 MovieClip, 4 Sprite, 5 stage,
+;; 6 name, 7 root, 8 graphics, 9 beginFill, 10 drawRect, 11 endFill, 12 addChild,
+;; 13 addEventListener, 14 focusIn, 15 focusOut, 16 keyDown, 17 mouseDown,
+;; 18 keyFocusChange, 19 focus, 20 a, 21 b, 22 c, 23 e, 24 tabEnabled,
+;; 25 type, 26 target, 27 relatedObject, 28 preventDefault, 29 cancel-key,
+;; 30 removed, 31 parent, 32 removeChild.
+(defparameter *avm2-tab-focus-swf-bytes*
+  (isa.avm2:avm2-swf-bytes
+    (isa.avm2:avm2-abc-bytes
+      :strings '("trace" "Main" "MovieClip" "Sprite" "stage" "name" "root"
+                 "graphics" "beginFill" "drawRect" "endFill" "addChild"
+                 "addEventListener" "focusIn" "focusOut" "keyDown" "mouseDown"
+                 "keyFocusChange" "focus" "a" "b" "c" "e" "tabEnabled" "x" "y"
+                 "type" "target" "relatedObject" "preventDefault" "cancel-key"
+                 "removed" "parent" "removeChild")
+      :namespaces '((22 1))
+      :multinames (loop for i from 1 to 34 collect (list 7 1 i))
+      :methods (list
+                '(:nparams 0 :locals 2 :maxstack 2
+                  :code ((returnvoid)))
+                (list :nparams 0 :locals 9 :maxstack 10
+                      :code (append
+                             (list '(getlocal_0) '(pushscope)
+                                   '(getlocal_0) '(constructsuper 0)
+                                   '(getlocal_0) '(pushstring 7) '(setproperty 6)
+                                   '(getlocal_0) '(getproperty 5) '(setlocal_1)
+                                   '(getlocal_1) '(pushstring 5) '(setproperty 6))
+                             (tsw-focus-sprite-code 20 10 10)
+                             (list '(getlocal_2) '(setlocal 4)
+                                   '(getlocal 4) '(pushtrue) '(setproperty 24))
+                             (tsw-focus-sprite-code 21 50 10)
+                             (list '(getlocal_2) '(setlocal 5)
+                                   '(getlocal 5) '(pushtrue) '(setproperty 24))
+                             (tsw-focus-sprite-code 22 90 10)
+                             (list '(getlocal_2) '(setlocal 6)
+                                   '(getlocal 6) '(pushtrue) '(setproperty 24))
+                             (tsw-focus-sprite-code 23 130 10)
+                             (list '(getlocal_2) '(setlocal 7)
+                                   ;; c cancels keyFocusChange
+                                   '(newfunction 4) '(setlocal 8)
+                                   '(getlocal 6) '(pushstring 18) '(getlocal 8) '(pushfalse)
+                                   '(callpropvoid 13 3)
+                                   ;; e removes the focused child on mouseDown
+                                   '(newfunction 5) '(setlocal 8)
+                                   '(getlocal 7) '(pushstring 17) '(getlocal 8) '(pushfalse)
+                                   '(callpropvoid 13 3)
+                                   ;; stage loggers
+                                   '(newfunction 2) '(setlocal 8)
+                                   '(getlocal_1) '(pushstring 14) '(getlocal 8) '(pushfalse)
+                                   '(callpropvoid 13 3)
+                                   '(getlocal_1) '(pushstring 15) '(getlocal 8) '(pushfalse)
+                                   '(callpropvoid 13 3)
+                                   '(getlocal_1) '(pushstring 16) '(getlocal 8) '(pushfalse)
+                                   '(callpropvoid 13 3)
+                                   '(newfunction 3) '(setlocal 8)
+                                   '(getlocal_1) '(pushstring 18) '(getlocal 8) '(pushfalse)
+                                   '(callpropvoid 13 3)
+                                   '(returnvoid))))
+                (list :nparams 1 :locals 2 :maxstack 6
+                      :code (list '(getlocal_0) '(pushscope)
+                                  '(findpropstrict 1)
+                                  '(getlocal_1) '(getproperty 27)
+                                  '(getlocal_1) '(getproperty 28) '(getproperty 6)
+                                  '(callpropvoid 1 2)
+                                  '(returnvoid)))
+                (list :nparams 1 :locals 2 :maxstack 8
+                      :code (list '(getlocal_0) '(pushscope)
+                                  '(findpropstrict 1)
+                                  '(getlocal_1) '(getproperty 27)
+                                  '(getlocal_1) '(getproperty 28) '(getproperty 6)
+                                  '(getlocal_1) '(getproperty 29) '(getproperty 6)
+                                  '(callpropvoid 1 3)
+                                  '(returnvoid)))
+                (list :nparams 1 :locals 2 :maxstack 6
+                      :code (list '(getlocal_0) '(pushscope)
+                                  '(findpropstrict 1) '(pushstring 31)
+                                  '(callpropvoid 1 1)
+                                  '(getlocal_1) '(callpropvoid 30 0)
+                                  '(returnvoid)))
+                (list :nparams 1 :locals 4 :maxstack 8
+                      :code (list '(getlocal_0) '(pushscope)
+                                  '(findpropstrict 1) '(pushstring 32)
+                                  '(callpropvoid 1 1)
+                                  '(getlocal_1) '(getproperty 28) '(getproperty 5)
+                                  '(getproperty 19) '(setlocal_2)
+                                  '(getlocal_2) '(getproperty 33) '(setlocal_3)
+                                  '(getlocal_3) '(getlocal_2) '(callpropvoid 34 1)
+                                  '(getlocal_1) '(callpropvoid 30 0)
+                                  '(returnvoid))))
+      :classes (list '(:name 2 :super 3 :init 1))
+      :scripts (list '(:init 0 :straits ((:class 2 0)))))
+    :symbols '((0 "Main"))))
+(defconstant +avm2-tab-focus-size+ (length *avm2-tab-focus-swf-bytes*))
+(defparameter *avm2-tab-focus-swf*
+  (make-array +avm2-tab-focus-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm2-tab-focus-swf-bytes*))
 
 (defun grad-px (x y)
   "write the framebuffer pixel X,Y of the gradient fixture as 8 hex digits"
@@ -5164,6 +5268,55 @@
     ;; keyDown falls back to the document root
     (flash-key-down 67) (rt-slice 100000)
     (flash-key-up 67) (rt-slice 100000)
+    (rt-slice 100000)
+    (rt-report))
+  ;; AVM2 Tab and arrow focus navigation, keyFocusChange and removal cleanup
+  (put-table +rt-swf+ *avm2-tab-focus-swf* 0 +avm2-tab-focus-size+)
+  (when (= (rt-load +avm2-tab-focus-size+) 1)
+    (host-write-string "avm2 tab focus:") (host-newline)
+    (when (= (rt-start) 1)
+      (rt-slice 100000)
+      (rt-slice 100000))
+    ;; Tab from no focus -> a
+    (flash-key-down 9) (rt-slice 100000)
+    (flash-key-up 9) (rt-slice 100000)
+    (rt-slice 100000)
+    ;; Tab a -> b
+    (flash-key-down 9) (rt-slice 100000)
+    (flash-key-up 9) (rt-slice 100000)
+    (rt-slice 100000)
+    ;; Shift+Tab b -> a
+    (flash-key-down 16) (rt-slice 100000)
+    (flash-key-down 9) (rt-slice 100000)
+    (flash-key-up 9) (rt-slice 100000)
+    (flash-key-up 16) (rt-slice 100000)
+    (rt-slice 100000)
+    ;; Right arrow a -> b
+    (flash-key-down 39) (rt-slice 100000)
+    (flash-key-up 39) (rt-slice 100000)
+    (rt-slice 100000)
+    ;; Tab b -> c
+    (flash-key-down 9) (rt-slice 100000)
+    (flash-key-up 9) (rt-slice 100000)
+    (rt-slice 100000)
+    ;; Tab from c is canceled by keyFocusChange
+    (flash-key-down 9) (rt-slice 100000)
+    (flash-key-up 9) (rt-slice 100000)
+    (rt-slice 100000)
+    (rt-slice 100000)
+    ;; keyDown still targets c
+    (flash-key-down 65) (rt-slice 100000)
+    (flash-key-up 65) (rt-slice 100000)
+    (rt-slice 100000)
+    ;; click e removes focused c and prevents its own focus default
+    (flash-pointer-move 140 20) (rt-slice 100000)
+    (flash-pointer-down) (rt-slice 100000)
+    (flash-pointer-up) (rt-slice 100000)
+    (rt-slice 100000)
+    (rt-slice 100000)
+    ;; focus cleanup sends keyDown to the document root
+    (flash-key-down 66) (rt-slice 100000)
+    (flash-key-up 66) (rt-slice 100000)
     (rt-slice 100000)
     (rt-report)))
 

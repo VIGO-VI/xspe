@@ -588,4 +588,34 @@ keyDown b
 focusOut b
 keyDown root
 avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 5 AVM2
+avm2 tab focus:
+flash: stage 0x0 frames 1
+keyDown root
+keyFocusChange stage a
+focusIn a
+keyDown a
+keyFocusChange a b
+focusOut a
+focusIn b
+keyDown b
+keyDown b
+keyFocusChange b a
+focusOut b
+focusIn a
+keyDown a
+keyFocusChange a b
+focusOut a
+focusIn b
+keyDown b
+keyFocusChange b c
+focusOut b
+focusIn c
+keyDown c
+cancel-key
+keyFocusChange c a
+keyDown c
+removed
+keyDown root
+avm2: returned
 [exit 0]

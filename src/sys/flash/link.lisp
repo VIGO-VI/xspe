@@ -392,7 +392,7 @@
 
 (declaim (notinline hle-avm1-start hle-avm1-resolve hle-avm1-native
                     hle-avm1-pointer
-                    hle-movie-created hle-movie-frame hle-movie-sync hle-movie-place-sync hle-movie-text-render hle-edit-text-value hle-movie-named
+                    hle-movie-created hle-movie-frame hle-movie-sync hle-movie-place-sync hle-movie-clip-load hle-movie-clip-tick hle-movie-clip-unload hle-movie-text-render hle-edit-text-value hle-movie-named
                     hle-movie-pre hle-movie-tick hle-avm2-frame-script hle-avm2-bind-root hle-avm2-clips-tick hle-avm2-timers-tick hle-avm2-snd-tick hle-avm2-pending-tick hle-avm2-loads-tick hle-avm2-inputs-tick hle-avm2-display-method-p
                     hle-avm2-input-key hle-avm2-input-pointer
                     hle-avm2-enterframe
@@ -413,6 +413,18 @@
 (defun hle-movie-place-sync (cpu mid e)
   (declare (type isa.avm1:avm1 cpu) (type u16 mid) (type u32 e)
            (ignorable cpu mid e))
+  nil)
+
+(defun hle-movie-clip-load (mid)
+  (declare (type u16 mid) (ignorable mid))
+  nil)
+
+(defun hle-movie-clip-tick (mid)
+  (declare (type u16 mid) (ignorable mid))
+  nil)
+
+(defun hle-movie-clip-unload (mid)
+  (declare (type u16 mid) (ignorable mid))
   nil)
 
 (defun hle-movie-created (cpu mid)

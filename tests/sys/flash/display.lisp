@@ -2135,6 +2135,62 @@
   (make-array +avm1-unload-size+ :element-type '(unsigned-byte 8)
               :initial-contents *avm1-unload-swf-bytes*))
 
+;; An AVM1 SWF with a placed sprite carrying clip actions for load,
+;; enterFrame, unload and press. Frame 1 traces load, a pointer press
+;; traces press, frame 2 traces enterFrame and frame 3 removes the clip
+;; to trace unload.
+(defparameter *avm1-clip-actions-swf-bytes*
+  (let* ((load-act (isa.avm1:avm1-assemble
+                     '((isa.avm1::action-push (:str "load"))
+                       (isa.avm1::action-trace))))
+         (enter-act (isa.avm1:avm1-assemble
+                      '((isa.avm1::action-push (:str "enter"))
+                        (isa.avm1::action-trace))))
+         (unload-act (isa.avm1:avm1-assemble
+                       '((isa.avm1::action-push (:str "unload"))
+                         (isa.avm1::action-trace))))
+         (press-act (isa.avm1:avm1-assemble
+                      '((isa.avm1::action-push (:str "press"))
+                        (isa.avm1::action-trace))))
+         (rec-load (append (tsw-u32 1) (tsw-u32 (length load-act)) load-act))
+         (rec-enter (append (tsw-u32 2) (tsw-u32 (length enter-act)) enter-act))
+         (rec-unload (append (tsw-u32 4) (tsw-u32 (length unload-act)) unload-act))
+         (rec-press (append (tsw-u32 #x400) (tsw-u32 (length press-act)) press-act))
+         (clip-actions (append (tsw-u16 0) (tsw-u32 #x407)
+                               rec-load rec-enter rec-unload rec-press (tsw-u32 0)))
+         (shape (tsw-tag 2 (append (tsw-u16 1) (tsw-rect 500 1500 500 1500)
+                                   (list 1 0 255 0 0) (list 0) (list #x10)
+                                   (tsw-shape-records))))
+         (sprite (tsw-tag 39 (append (tsw-u16 2) (tsw-u16 1)
+                                     (tsw-tag 26 (append (list 6 1 0 1 0)
+                                                         (tsw-matrix-identity)))
+                                     (tsw-tag 1 nil) (tsw-tag 0 nil))))
+         (place (tsw-tag 26 (append (list 166 1 0 2 0)
+                                    (tsw-matrix-translate 2000 1000)
+                                    (loop for ch across "clip" collect (char-code ch))
+                                    (list 0)
+                                    clip-actions)))
+         (remove (tsw-tag 12
+                  (isa.avm1:avm1-assemble
+                    '((isa.avm1::action-push (:i32 0))
+                      (isa.avm1::action-push (:str "_root"))
+                      (isa.avm1::action-get-variable)
+                      (isa.avm1::action-push (:str "clip"))
+                      (isa.avm1::action-get-member)
+                      (isa.avm1::action-push (:str "removeMovieClip"))
+                      (isa.avm1::action-call-method)
+                      (isa.avm1::action-pop)))))
+         (show (tsw-tag 1 nil))
+         (end (tsw-tag 0 nil))
+         (body (append (tsw-rect 0 6400 0 4800) (list 0 24) (tsw-u16 3)
+                       shape sprite place show show remove show end))
+         (flen (+ 8 (length body))))
+    (append (list 70 87 83 8) (tsw-u32 flen) body)))
+(defconstant +avm1-clip-actions-size+ (length *avm1-clip-actions-swf-bytes*))
+(defparameter *avm1-clip-actions-swf*
+  (make-array +avm1-clip-actions-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm1-clip-actions-swf-bytes*))
+
 ;; An AVM1 SWF with a placed button-mode clip over a drop target clip.
 ;; Pressing starts a clamped center drag, release outside stops it, and
 ;; frame scripts trace the moved position and drop target path.
@@ -5238,6 +5294,18 @@
     (host-write-string " red ") (host-write-udec (fb-count #xFFFF0000))
     (host-write-string " white ") (host-write-udec (fb-count #xFFFFFFFF))
     (host-newline))
+  ;; AVM1 clip actions: load, enterFrame and unload from PlaceObject2
+  (put-table +rt-swf+ *avm1-clip-actions-swf* 0 +avm1-clip-actions-size+)
+  (when (= (rt-load +avm1-clip-actions-size+) 1)
+    (host-write-string "avm1 clip actions:") (host-newline)
+    (when (= (rt-start) 1)
+      (movie-run)
+      (flash-pointer-move 150 100)
+      (flash-pointer-down)
+      (flash-pointer-up)
+      (movie-run)
+      (movie-run))
+    (rt-report))
   ;; AVM1 startDrag, stopDrag, constraints and _droptarget path
   (put-table +rt-swf+ *avm1-drag-swf* 0 +avm1-drag-size+)
   (when (= (rt-load +avm1-drag-size+) 1)

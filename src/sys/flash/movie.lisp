@@ -53,6 +53,10 @@
 (defparameter *mv-fresh* (make-array +mv-max+ :element-type '(unsigned-byte 8) :initial-element 0))
 ;; last timeline frame whose AVM2 frame scripts ran, per movie slot
 (defparameter *hle-fs-last-clip* (make-array +mv-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+;; AVM1 clip actions: SWF byte range and load/enter state per placed clip
+(defparameter *mv-act-ea* (make-array +mv-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *mv-act-len* (make-array +mv-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *mv-act-state* (make-array +mv-max+ :element-type '(unsigned-byte 8) :initial-element 0))
 
 ;; the character dictionary: character id -> slot
 (defparameter *ch-count* 0)
@@ -186,11 +190,15 @@
       (when (and (/= child +mv-none+) (< child +mv-max+))
         (mv-free (wrap 16 child)))
       (setf (aref *dl* (+ (dl-base mid) (* i +dl-size+) +dl-child+)) +mv-none+)))
+  (hle-movie-clip-unload mid)
   (hle-avm2-movie-unbind mid)
   (setf (aref *mv-used* mid) 0
         (aref *mv-playing* mid) 0
         (aref *mv-fresh* mid) 0
-        (aref *mv-count* mid) 0)
+        (aref *mv-count* mid) 0
+        (aref *mv-act-ea* mid) 0
+        (aref *mv-act-len* mid) 0
+        (aref *mv-act-state* mid) 0)
   (draw-clear mid)
   nil)
 
@@ -216,7 +224,10 @@
           (aref *mv-total* mid) total
           (aref *mv-playing* mid) 1
           (aref *mv-fresh* mid) 0
-          (aref *mv-obj* mid) 0)
+          (aref *mv-obj* mid) 0
+          (aref *mv-act-ea* mid) 0
+          (aref *mv-act-len* mid) 0
+          (aref *mv-act-state* mid) 0)
     (draw-clear mid)
     (mv-clear mid)
     (hle-movie-created *rt-avm1* mid)
@@ -348,6 +359,59 @@
             (setf (aref *dl* (+ base 4 i)) v)))))
     (+ ea (ash (+ bp 7) -3))))
 
+(defun mv-clip-actions-end (start end)
+  "end address after CLIPACTIONS at START, or #XFFFFFFFF when malformed"
+  (declare (type u32 start end))
+  (when (> (+ start 6) end) (return-from mv-clip-actions-end #xFFFFFFFF))
+  (let ((fw (if (>= (mem-read 32 (+ +rt-swfix+ swf-ix-ver)) 6) 4 2))
+        (p (+ start 2))
+        (ok 1)
+        (res #xFFFFFFFF))
+    (declare (type u32 fw p ok res))
+    (when (> (+ p fw) end) (setq ok 0))
+    (when (= ok 1) (setq p (+ p fw)))
+    (loop while (and (= ok 1) (= res #xFFFFFFFF)) do
+      (let ((ev 0) (sz 0))
+        (declare (type u32 ev sz))
+        (if (> (+ p fw) end)
+            (setq ok 0)
+            (progn
+              (setq ev (if (= fw 4) (le32 p) (wrap 32 (le16 p))))
+              (if (= ev 0)
+                  (setq res (+ p fw) ok 0)
+                  (if (> (+ p fw 4) end)
+                      (setq ok 0)
+                      (progn
+                        (setq sz (le32 (+ p fw)))
+                        (setq p (+ p fw 4))
+                        (if (and (/= (logand ev #x20000) 0) (< sz 1))
+                            (setq ok 0)
+                            (if (> sz (- end p))
+                                (setq ok 0)
+                                (progn
+                                  (when (/= (logand ev #x20000) 0)
+                                    (setq p (+ p 1) sz (- sz 1)))
+                                  (if (> sz (- end p))
+                                      (setq ok 0)
+                                      (setq p (+ p sz)))))))))))))
+    res))
+
+(defun mv-read-clip-actions (mid base start end)
+  "store CLIPACTIONS at START in entry BASE of movie MID and fire load"
+  (declare (type u16 mid) (type u32 base start end))
+  (let ((ae (mv-clip-actions-end start end)))
+    (declare (type u32 ae))
+    (when (/= ae #xFFFFFFFF)
+      (let ((child (aref *dl* (+ base +dl-child+))))
+        (declare (type u32 child))
+        (when (and (/= child +mv-none+) (< child +mv-max+))
+          (let ((cm (wrap 16 child)))
+            (setf (aref *mv-act-ea* cm) start
+                  (aref *mv-act-len* cm) (- ae start)
+                  (aref *mv-act-state* cm) 0)
+            (hle-movie-clip-load cm))
+          t)))))
+
 (defun mv-attach (mid cid depth name-ea name-len)
   "attach character CID from the dictionary at DEPTH in MID with instance name
    NAME-EA/NAME-LEN -> display entry index, or #XFFFFFFFF"
@@ -443,7 +507,9 @@
         (setq q (+ q 2)))
       (when (> (aref *dl* (+ base +dl-name-len+)) 0)
         (hle-movie-named mid base))
-      (hle-movie-place-sync *rt-avm1* mid base))
+      (hle-movie-place-sync *rt-avm1* mid base)
+      (when (and (/= (logand flags #x80) 0) (< q (+ pay len)))
+        (mv-read-clip-actions mid base q (+ pay len))))
     nil))
 
 (defun mv-place3 (mid pay len)
@@ -490,12 +556,22 @@
       (when (/= (logand flags #x40) 0)
         (setf (aref *dl* (+ base +dl-clip+)) (le16 q))
         (setq q (+ q 2)))
-      (when (/= (logand flags #x2000) 0)
-        (setf (aref *dl* (+ base +dl-visible+)) (mem-read 8 q))
-        (setq q (+ q 1)))
-      (when (> (aref *dl* (+ base +dl-name-len+)) 0)
-        (hle-movie-named mid base))
-      (hle-movie-place-sync *rt-avm1* mid base))
+      (when (/= (logand flags #x100) 0)
+        (setq q #xFFFFFFFF))
+      (when (/= q #xFFFFFFFF)
+        (when (/= (logand flags #x200) 0) (setq q (+ q 1)))
+        (when (/= (logand flags #x400) 0) (setq q (+ q 1)))
+        (when (/= (logand flags #x2000) 0)
+          (setf (aref *dl* (+ base +dl-visible+)) (mem-read 8 q))
+          (setq q (+ q 1)))
+        (when (/= (logand flags #x4000) 0) (setq q (+ q 4)))
+        (when (> (aref *dl* (+ base +dl-name-len+)) 0)
+          (hle-movie-named mid base))
+        (hle-movie-place-sync *rt-avm1* mid base)
+        (when (and (/= (logand flags #x80) 0) (< q (+ pay len)))
+          (mv-read-clip-actions mid base q (+ pay len))))
+      (when (and (= q #xFFFFFFFF) (> (aref *dl* (+ base +dl-name-len+)) 0))
+        (hle-movie-named mid base)))
     nil))
 
 (defun mv-place1 (mid pay len)
@@ -764,6 +840,7 @@
   (declare (type u16 mid level))
   (when (or (>= mid +mv-max+) (= (aref *mv-used* mid) 0) (> level 32))
     (return-from movie-step 0))
+  (when (> mid 0) (hle-movie-clip-tick mid))
   (when (= (aref *mv-playing* mid) 1)
    (let ((done 0) (passes 0))
     (declare (type u32 done passes))
@@ -979,7 +1056,9 @@
   (dotimes (i +ch-max+) (setf (aref *ch-data* i) 0))
   (dotimes (i +mv-max+)
     (setf (aref *mv-used* i) 0 (aref *mv-playing* i) 0 (aref *mv-count* i) 0
-          (aref *hle-fs-last-clip* i) 0))
+          (aref *hle-fs-last-clip* i) 0
+          (aref *mv-act-ea* i) 0 (aref *mv-act-len* i) 0
+          (aref *mv-act-state* i) 0))
   (draw-reset-all)
   (movie-mask-reset)
   (setq *flash-bg* (if (= (mem-read 32 (+ +rt-swfix+ swf-ix-has-bg)) 1)

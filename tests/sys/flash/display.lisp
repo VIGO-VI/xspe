@@ -1135,6 +1135,89 @@
   (make-array +avm2-filter6-size+ :element-type '(unsigned-byte 8)
               :initial-contents *avm2-filter6-swf-bytes*))
 
+;; A 118-byte PBJ shader with a float amount parameter (default 0.25) and two
+;; image inputs src and src2: dst = src + amount * src2.
+(defparameter *avm2-filter7-pbj*
+  '(165 1 0 0 0 164 5 0 66 108 101 110 100 161 2 4 0 0 15 100 115 116 0
+    163 0 4 115 114 99 0 163 1 4 115 114 99 50 0 161 1 1 1 0 8 97 109 111
+    117 110 116 0 162 1 100 101 102 97 117 108 116 86 97 108 117 101 0 62
+    128 0 0 161 1 2 2 0 12 95 79 117 116 67 111 111 114 100 0 48 0 0 241
+    2 0 16 0 48 3 0 241 2 0 16 1 3 3 0 243 1 0 0 0 1 0 0 243 3 0 27 0))
+
+;; An AVM2 SWF that materialises ShaderData parameters and texture inputs,
+;; edits amount.value on one Shader, and renders two ShaderFilter Sprites.
+;; Strings are 1-based: 2 stage, 3 ByteArray, 4 writeByte, 5 Shader,
+;; 6 ShaderFilter, 7 Sprite, 8 graphics, 9 beginFill, 10 drawRect,
+;; 11 filters, 12 addChild, 13 Array, 14 BitmapData, 15 Rectangle,
+;; 16 fillRect, 17 data, 18 amount, 19 value, 20 src2, 21 input.
+(defparameter *avm2-filter7-swf-bytes*
+  (isa.avm2:avm2-swf-bytes
+    (isa.avm2:avm2-abc-bytes
+      :uints '(4294901760)
+      :doubles '(0.5)
+      :strings '("" "stage" "ByteArray" "writeByte" "Shader" "ShaderFilter"
+                 "Sprite" "graphics" "beginFill" "drawRect" "filters"
+                 "addChild" "Array" "BitmapData" "Rectangle" "fillRect"
+                 "data" "amount" "value" "src2" "input")
+      :namespaces '((22 1))
+      :multinames (cons '(7 1 1) (loop for i from 2 to 21 collect (list 7 1 i)))
+      :methods
+      (list
+        `(:nparams 0 :locals 14 :maxstack 20
+          :code
+          ((getlex 2) (setlocal 1)
+           ;; PBJ bytes
+           (findpropstrict 3) (constructprop 3 0) (setlocal 4)
+           ,@(loop for b in *avm2-filter7-pbj*
+                   append (list '(getlocal 4) (list 'pushshort b)
+                                '(callpropvoid 4 1)))
+           ;; map A: 64 x 64 transparent with opaque red at (10, 10)
+           (findpropstrict 14) (pushbyte 64) (pushbyte 64) (pushtrue)
+           (pushbyte 0) (constructprop 14 4) (setlocal 8)
+           (findpropstrict 15) (pushbyte 10) (pushbyte 10) (pushbyte 4)
+           (pushbyte 4) (constructprop 15 4) (setlocal 9)
+           (getlocal 8) (getlocal 9) (pushuint 1) (callpropvoid 16 2)
+           ;; map B: 64 x 64 transparent with opaque red at (30, 10)
+           (findpropstrict 14) (pushbyte 64) (pushbyte 64) (pushtrue)
+           (pushbyte 0) (constructprop 14 4) (setlocal 13)
+           (findpropstrict 15) (pushbyte 30) (pushbyte 10) (pushbyte 4)
+           (pushbyte 4) (constructprop 15 4) (setlocal 9)
+           (getlocal 13) (getlocal 9) (pushuint 1) (callpropvoid 16 2)
+           ;; first black 4 x 4 square at (10, 10), default amount 0.25
+           (findpropstrict 7) (constructprop 7 0) (setlocal 2)
+           (getlocal 2) (getproperty 8) (setlocal 3)
+           (getlocal 3) (pushbyte 0) (callpropvoid 9 1)
+           (getlocal 3) (pushbyte 10) (pushbyte 10) (pushbyte 4) (pushbyte 4)
+           (callpropvoid 10 4)
+           (findpropstrict 5) (getlocal 4) (constructprop 5 1) (setlocal 5)
+           (getlocal 5) (getproperty 17) (getproperty 20) (getlocal 8)
+           (setproperty 21)
+           (findpropstrict 6) (getlocal 5) (constructprop 6 1) (setlocal 6)
+           (findpropstrict 13) (getlocal 6) (constructprop 13 1) (setlocal 7)
+           (getlocal 2) (getlocal 7) (setproperty 11)
+           (getlocal 1) (getlocal 2) (callpropvoid 12 1)
+           ;; second black 4 x 4 square at (30, 10), amount set to 0.5
+           (findpropstrict 7) (constructprop 7 0) (setlocal 2)
+           (getlocal 2) (getproperty 8) (setlocal 3)
+           (getlocal 3) (pushbyte 0) (callpropvoid 9 1)
+           (getlocal 3) (pushbyte 30) (pushbyte 10) (pushbyte 4) (pushbyte 4)
+           (callpropvoid 10 4)
+           (findpropstrict 5) (getlocal 4) (constructprop 5 1) (setlocal 10)
+           (getlocal 10) (getproperty 17) (getproperty 20) (getlocal 13)
+           (setproperty 21)
+           (findpropstrict 13) (pushdouble 1) (constructprop 13 1) (setlocal 12)
+           (getlocal 10) (getproperty 17) (getproperty 18) (getlocal 12)
+           (setproperty 19)
+           (findpropstrict 6) (getlocal 10) (constructprop 6 1) (setlocal 11)
+           (findpropstrict 13) (getlocal 11) (constructprop 13 1) (setlocal 7)
+           (getlocal 2) (getlocal 7) (setproperty 11)
+           (getlocal 1) (getlocal 2) (callpropvoid 12 1)
+           (returnvoid)))))))
+(defconstant +avm2-filter7-size+ (length *avm2-filter7-swf-bytes*))
+(defparameter *avm2-filter7-swf*
+  (make-array +avm2-filter7-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm2-filter7-swf-bytes*))
+
 ;; An AVM2 SWF that draws a red 20 x 20 square through the Graphics API and adds
 ;; it to the stage. Strings are 1-based in the pool: 2 "trace", 3 "stage",
 ;; 4 "Sprite", 5 "graphics", 6 "beginFill", 7 "drawRect", 8 "endFill", 9 "addChild".
@@ -11223,6 +11306,24 @@
       (host-write-string " cyan ") (host-write-udec (fb-count #xFF00FFFF))
       (dolist (p '((9 10) (10 10) (11 10) (12 10) (13 10) (14 10)
                    (10 9) (10 14)))
+        (host-write-string " px ")
+        (host-write-udec (first p)) (host-write-string ",")
+        (host-write-udec (second p)) (host-write-string "=")
+        (host-write-hex (mem-read 32 (+ *fb-ea*
+                                        (* 4 (+ (* (second p) 64) (first p))))) 8))
+      (host-newline)))
+  ;; AVM2 ShaderData parameter and texture input binding
+  (put-table +rt-swf+ *avm2-filter7-swf* 0 +avm2-filter7-size+)
+  (when (= (rt-load +avm2-filter7-size+) 1)
+    (when (= (rt-start) 1) (mv-goto 0 1 0) (rt-run 100000))
+    (rt-report)
+    (when (= (fb-alloc 64 64) 1)
+      (hle-avm2-render)
+      (host-write-string "avm2 filter7 hash ") (host-write-hex (fb-hash) 16)
+      (host-write-string " default ") (host-write-udec (fb-count #xFF400000))
+      (host-write-string " edited ") (host-write-udec (fb-count #xFF800000))
+      (dolist (p '((9 10) (10 10) (11 10) (13 10) (14 10)
+                   (29 10) (30 10) (32 10) (33 13) (34 10)))
         (host-write-string " px ")
         (host-write-udec (first p)) (host-write-string ",")
         (host-write-udec (second p)) (host-write-string "=")

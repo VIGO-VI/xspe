@@ -14589,9 +14589,8 @@
       0
       (let ((sd (isa.avm2:avm2-make-obj cpu *hle-shaderdata-class* 8)))
         (declare (type u32 sd))
-        (when (and (/= sd 0) (/= *hle-bytecode-str* 0))
-          (isa.avm2:avm2-obj-set cpu sd *hle-bytecode-str*
-                                 isa.avm2:+t-obj+ (wrap 64 ba)))
+        (when (/= sd 0)
+          (hle-avm2-shaderdata-init cpu sd ba))
         sd)))
 
 (defun hle-avm2-construct (cpu rec o ridx nargs)
@@ -14816,9 +14815,8 @@
                        (/= *hle-bytearray-class* 0)
                        (= (hle-avm2-obj-cls vl) *hle-bytearray-class*))
               (setq ba vl)))))
-      (when (and (/= ba 0) (/= *hle-bytecode-str* 0))
-        (isa.avm2:avm2-obj-set cpu o *hle-bytecode-str*
-                               isa.avm2:+t-obj+ (wrap 64 ba)))
+      (when (/= ba 0)
+        (hle-avm2-shaderdata-init cpu o ba))
       (return-from hle-avm2-construct 1)))
   (when (and (= rec *hle-shaderinput-class*) (/= o 0)
              (/= *hle-shaderinput-class* 0))
@@ -21516,6 +21514,31 @@
 (defparameter *pbj-freg* (make-array (* 4 +pbj-max-reg+) :element-type '(unsigned-byte 64) :initial-element 0))
 (defparameter *pbj-ireg* (make-array (* 4 +pbj-max-reg+) :element-type '(signed-byte 64) :initial-element 0))
 (defparameter *pbj-samp* (make-array 4 :element-type '(unsigned-byte 64) :initial-element 0))
+(defconstant +pbj-max-params+ 32)
+(defparameter *pbj-in-n* 0)
+(defparameter *pbj-in-reg* (make-array +pbj-max-params+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *pbj-in-kind* (make-array +pbj-max-params+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *pbj-in-mask* (make-array +pbj-max-params+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *pbj-in-cnt* (make-array +pbj-max-params+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *pbj-in-off* (make-array +pbj-max-params+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *pbj-in-len* (make-array +pbj-max-params+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *pbj-inval* (make-array (* 4 +pbj-max-params+) :element-type '(unsigned-byte 64) :initial-element 0))
+(defconstant +pbj-max-tex+ 16)
+(defparameter *pbj-tex-n* 0)
+(defparameter *pbj-tex-index* (make-array +pbj-max-tex+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *pbj-tex-ch* (make-array +pbj-max-tex+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *pbj-tex-off* (make-array +pbj-max-tex+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *pbj-tex-len* (make-array +pbj-max-tex+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *pbj-tex-src* (make-array +pbj-max-tex+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *pbj-tex-w* (make-array +pbj-max-tex+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *pbj-tex-h* (make-array +pbj-max-tex+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *pbj-tex-valid* (make-array +pbj-max-tex+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *pbj-tex-le* (make-array +pbj-max-tex+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *pbj-meta-kind* 0)
+(defparameter *pbj-meta-count* 0)
+(defparameter *pbj-meta-f* (make-array 16 :element-type '(unsigned-byte 64) :initial-element 0))
+(defparameter *pbj-meta-i* (make-array 16 :element-type '(signed-byte 64) :initial-element 0))
+(defparameter *pbj-meta-s* 0)
 
 (defun hle-pbj-u8 ()
   "read one byte at PBJ position and advance"
@@ -21678,6 +21701,273 @@
       (setq *pbj-nops* (+ *pbj-nops* 1))))
   nil)
 
+(defun hle-pbj-mask-count (mask)
+  "count of destination channel bits in PBJ write MASK"
+  (declare (type u32 mask))
+  (let ((n 0))
+    (declare (type u32 n))
+    (when (/= (logand mask 8) 0) (setq n (+ n 1)))
+    (when (/= (logand mask 4) 0) (setq n (+ n 1)))
+    (when (/= (logand mask 2) 0) (setq n (+ n 1)))
+    (when (/= (logand mask 1) 0) (setq n (+ n 1)))
+    n))
+
+(defun hle-pbj-name-str (cpu off len)
+  "guest string handle of LEN bytes at PBJ data offset OFF"
+  (declare (type isa.avm2:avm2 cpu) (type u32 off len))
+  (if (or (= len 0) (> len 1024))
+      (isa.avm2:avm2-make-str-lit cpu "")
+      (isa.avm2:avm2-make-str cpu (+ *pbj-ea* off) len)))
+
+(defun hle-pbj-i16le ()
+  "read a little-endian signed i16 at PBJ position and advance"
+  (let ((u (hle-pbj-u16le)))
+    (declare (type u32 u))
+    (if (>= u 32768)
+        (sext 32 (wrap 32 (- u 65536)))
+        (sext 32 (wrap 32 u)))))
+
+(defun hle-pbj-read-meta-value (typ)
+  "read a PBJ metadata value of TYP into the metadata scratch globals"
+  (declare (type u32 typ))
+  (let ((cnt 0) (kind 0) (i 0))
+    (declare (type u32 cnt kind i))
+    (cond
+      ((and (>= typ 1) (<= typ 7))
+       (setq kind 0)
+       (cond ((= typ 1) (setq cnt 1))
+             ((= typ 2) (setq cnt 2))
+             ((= typ 3) (setq cnt 3))
+             ((= typ 4) (setq cnt 4))
+             ((= typ 5) (setq cnt 4))
+             ((= typ 6) (setq cnt 9))
+             (t (setq cnt 16)))
+       (loop while (< i cnt) do
+         (let ((u (hle-pbj-f32-bits)))
+           (declare (type u32 u))
+           (setf (aref *pbj-meta-f* i) (hle-pbj-f32-to-f64 u)))
+         (setq i (+ i 1))))
+      ((and (>= typ 8) (<= typ 11))
+       (setq kind 1 cnt (+ (- typ 7) 1))
+       (loop while (< i cnt) do
+         (setf (aref *pbj-meta-i* i) (wrap 64 (hle-pbj-i16le)))
+         (setq i (+ i 1))))
+      ((= typ 12)
+       (setq kind 3 cnt 1)
+       (let ((start *pbj-pos*) (done 0))
+         (declare (type u32 start done))
+         (loop while (= done 0) do
+           (let ((b (hle-pbj-u8)))
+             (declare (type u32 b))
+             (when (or (= b 0) (/= *pbj-bad* 0)) (setq done 1))))
+         (setq *pbj-meta-s*
+               (hle-pbj-name-str *rt-avm2* start
+                                 (if (> *pbj-pos* start)
+                                     (- *pbj-pos* start 1)
+                                     0)))))
+      ((and (>= typ 13) (<= typ 16))
+       (setq kind 2 cnt (+ (- typ 12) 1))
+       (loop while (< i cnt) do
+         (setf (aref *pbj-meta-i* i) (wrap 64 (hle-pbj-i16le)))
+         (setq i (+ i 1))))
+      (t (setq kind 4 cnt 0)))
+    (setq *pbj-meta-kind* kind *pbj-meta-count* cnt))
+  nil)
+
+(defun hle-pbj-meta-array (cpu)
+  "create an AVM2 Array from the metadata scratch globals"
+  (declare (type isa.avm2:avm2 cpu))
+  (let ((arr (isa.avm2:avm2-make-obj cpu *hle-array-class* 8))
+        (kl (isa.avm2:avm2-make-str-lit cpu "length"))
+        (i 0))
+    (declare (type u32 arr kl i))
+    (when (= arr 0) (return-from hle-pbj-meta-array 0))
+    (when (/= kl 0)
+      (isa.avm2:avm2-obj-set cpu arr kl isa.avm2:+t-int+
+                             (wrap 64 *pbj-meta-count*)))
+    (loop while (< i *pbj-meta-count*) do
+      (let ((ks (isa.avm2:avm2-key-str cpu isa.avm2:+t-int+ (wrap 64 i))))
+        (declare (type u32 ks))
+        (when (/= ks 0)
+          (cond
+            ((= *pbj-meta-kind* 0)
+             (isa.avm2:avm2-obj-set cpu arr ks isa.avm2:+t-num+
+                                    (aref *pbj-meta-f* i)))
+            ((= *pbj-meta-kind* 1)
+             (isa.avm2:avm2-obj-set cpu arr ks isa.avm2:+t-int+
+                                    (wrap 64 (aref *pbj-meta-i* i))))
+            ((= *pbj-meta-kind* 2)
+             (isa.avm2:avm2-obj-set cpu arr ks isa.avm2:+t-bool+
+                                    (if (/= (aref *pbj-meta-i* i) 0) 1 0)))
+            ((= *pbj-meta-kind* 3)
+             (isa.avm2:avm2-obj-set cpu arr ks isa.avm2:+t-str+
+                                    (wrap 64 *pbj-meta-s*))))))
+      (setq i (+ i 1)))
+    arr))
+
+(defun hle-pbj-meta-apply (cpu target key)
+  "set metadata property KEY on TARGET from the metadata scratch globals"
+  (declare (type isa.avm2:avm2 cpu) (type u32 target key))
+  (when (and (/= target 0) (/= key 0))
+    (cond
+      ((= *pbj-meta-kind* 3)
+       (isa.avm2:avm2-obj-set cpu target key isa.avm2:+t-str+
+                              (wrap 64 *pbj-meta-s*)))
+      ((and (= *pbj-meta-count* 1) (= *pbj-meta-kind* 0))
+       (isa.avm2:avm2-obj-set cpu target key isa.avm2:+t-num+
+                              (aref *pbj-meta-f* 0)))
+      ((and (= *pbj-meta-count* 1) (= *pbj-meta-kind* 1))
+       (isa.avm2:avm2-obj-set cpu target key isa.avm2:+t-int+
+                              (wrap 64 (aref *pbj-meta-i* 0))))
+      ((and (= *pbj-meta-count* 1) (= *pbj-meta-kind* 2))
+       (isa.avm2:avm2-obj-set cpu target key isa.avm2:+t-bool+
+                              (if (/= (aref *pbj-meta-i* 0) 0) 1 0)))
+      (t
+       (let ((arr (hle-pbj-meta-array cpu)))
+         (declare (type u32 arr))
+         (when (/= arr 0)
+           (isa.avm2:avm2-obj-set cpu target key isa.avm2:+t-obj+
+                                  (wrap 64 arr)))))))
+  nil)
+
+(defun hle-shader-param-type-str (cpu typ)
+  "AVM2 ShaderParameter type string for PBJ parameter type TYP"
+  (declare (type isa.avm2:avm2 cpu) (type u32 typ))
+  (cond
+    ((and (>= typ 1) (<= typ 4))
+     (isa.avm2:avm2-make-str-lit cpu "float"))
+    ((and (>= typ 5) (<= typ 7))
+     (isa.avm2:avm2-make-str-lit cpu "matrix"))
+    ((and (>= typ 8) (<= typ 11))
+     (isa.avm2:avm2-make-str-lit cpu "int"))
+    ((= typ 12)
+     (isa.avm2:avm2-make-str-lit cpu "string"))
+    (t
+     (isa.avm2:avm2-make-str-lit cpu "bool"))))
+
+(defun hle-pbj-materialize (cpu sd ea len)
+  "parse PBJ metadata and parameters into ShaderData object SD"
+  (declare (type isa.avm2:avm2 cpu) (type u32 sd ea len))
+  (when (or (= sd 0) (= ea 0) (= len 0))
+    (return-from hle-pbj-materialize nil))
+  (setq *pbj-ea* ea *pbj-len* len *pbj-pos* 0 *pbj-bad* 0)
+  (let ((last 0) (normal-index 0) (tex-index 0)
+        (name-off 0) (name-len 0) (has-name 0) (done 0))
+    (declare (type u32 last normal-index tex-index name-off name-len has-name done))
+    (loop while (and (= done 0) (< *pbj-pos* *pbj-len*) (= *pbj-bad* 0)) do
+      (let ((op (hle-pbj-u8)))
+        (declare (type u32 op))
+        (cond
+          ((= op #xA5) (hle-pbj-skip 4))
+          ((= op #xA4)
+           (let ((n (hle-pbj-u16le)))
+             (declare (type u32 n))
+             (setq name-off *pbj-pos* name-len n has-name 1)
+             (hle-pbj-skip n)))
+          ((or (= op #xA0) (= op #xA2))
+           (let ((typ (hle-pbj-u8))
+                 (kstart *pbj-pos*))
+             (declare (type u32 typ kstart))
+             (hle-pbj-read-name)
+             (let ((key (hle-pbj-name-str cpu kstart *pbj-name-len*)))
+               (declare (type u32 key))
+               (hle-pbj-read-meta-value typ)
+               (let ((target (if (/= last 0) last sd)))
+                 (declare (type u32 target))
+                 (hle-pbj-meta-apply cpu target key)
+                 (when (/= last 0)
+                   (let ((dl (isa.avm2:avm2-make-str-lit cpu "defaultValue")))
+                     (declare (type u32 dl))
+                     (when (and (= (hle-str-eq key dl) 1)
+                                (/= *hle-value-str* 0))
+                       (let ((arr (hle-pbj-meta-array cpu)))
+                         (declare (type u32 arr))
+                         (when (/= arr 0)
+                           (isa.avm2:avm2-obj-set cpu last *hle-value-str*
+                                                  isa.avm2:+t-obj+
+                                                  (wrap 64 arr)))))))))))
+          ((= op #xA1)
+           (let ((qual (hle-pbj-u8))
+                 (typ (hle-pbj-u8))
+                 (rw (hle-pbj-u16le))
+                 (mask (hle-pbj-u8))
+                 (nstart *pbj-pos*))
+             (declare (type u32 qual typ rw mask nstart))
+             (hle-pbj-read-name)
+             (if (or (= qual 2) (= (hle-pbj-name-outcoord-p) 1))
+                 (setq last 0)
+                 (let* ((nlen *pbj-name-len*)
+                        (ns (hle-pbj-name-str cpu nstart nlen))
+                        (po (isa.avm2:avm2-make-obj cpu *hle-shaderparameter-class* 8))
+                        (ts (hle-shader-param-type-str cpu typ)))
+                   (declare (type u32 nlen ns po ts))
+                   (when (/= po 0)
+                     (hle-obj-set-int cpu po *hle-index-str* (wrap 32 normal-index))
+                     (when (/= *hle-type-str* 0)
+                       (isa.avm2:avm2-obj-set cpu po *hle-type-str*
+                                              isa.avm2:+t-str+ (wrap 64 ts)))
+                     (when (/= *hle-name-str* 0)
+                       (isa.avm2:avm2-obj-set cpu po *hle-name-str*
+                                              isa.avm2:+t-str+ (wrap 64 ns)))
+                     (when (/= *hle-value-str* 0)
+                       (isa.avm2:avm2-obj-set cpu po *hle-value-str*
+                                              isa.avm2:+t-null+ 0))
+                     (when (/= ns 0)
+                       (isa.avm2:avm2-obj-set cpu sd ns isa.avm2:+t-obj+
+                                              (wrap 64 po))))
+                   (setq last po normal-index (+ normal-index 1))))))
+          ((= op #xA3)
+           (let ((idx (hle-pbj-u8))
+                 (ch (hle-pbj-u8))
+                 (nstart *pbj-pos*))
+             (declare (type u32 idx ch nstart))
+             (hle-pbj-read-name)
+             (let* ((ns (hle-pbj-name-str cpu nstart *pbj-name-len*))
+                    (io (isa.avm2:avm2-make-obj cpu *hle-shaderinput-class* 8)))
+               (declare (type u32 ns io))
+               (when (/= io 0)
+                 (when (/= *hle-channels-str* 0)
+                   (hle-obj-set-int cpu io *hle-channels-str* (wrap 32 ch)))
+                 (when (/= *hle-index-str* 0)
+                   (hle-obj-set-int cpu io *hle-index-str* (wrap 32 tex-index)))
+                 (when (/= *hle-bw-str* 0)
+                   (hle-obj-set-int cpu io *hle-bw-str* 0)
+                   (hle-obj-set-int cpu io *hle-bh-str* 0))
+                 (when (/= *hle-input-str* 0)
+                   (isa.avm2:avm2-obj-set cpu io *hle-input-str*
+                                          isa.avm2:+t-null+ 0))
+                 (when (/= *hle-name-str* 0)
+                   (isa.avm2:avm2-obj-set cpu io *hle-name-str*
+                                          isa.avm2:+t-str+ (wrap 64 ns)))
+                 (when (/= ns 0)
+                   (isa.avm2:avm2-obj-set cpu sd ns isa.avm2:+t-obj+
+                                          (wrap 64 io))))
+               (setq tex-index (+ tex-index 1) last 0))))
+          (t (setq done 1)))))
+    (when (= has-name 1)
+      (let ((ns (hle-pbj-name-str cpu name-off name-len)))
+        (declare (type u32 ns))
+        (when (and (/= ns 0) (/= *hle-name-str* 0))
+          (isa.avm2:avm2-obj-set cpu sd *hle-name-str* isa.avm2:+t-str+
+                                 (wrap 64 ns)))))
+    nil))
+
+(defun hle-avm2-shaderdata-init (cpu sd ba)
+  "set ByteArray BA on ShaderData SD and materialise its PBJ metadata"
+  (declare (type isa.avm2:avm2 cpu) (type u32 sd ba))
+  (when (and (/= sd 0) (/= ba 0) (/= *hle-bytecode-str* 0))
+    (isa.avm2:avm2-obj-set cpu sd *hle-bytecode-str*
+                           isa.avm2:+t-obj+ (wrap 64 ba))
+    (let ((kd (isa.avm2:avm2-make-str-lit cpu "d"))
+          (kl (isa.avm2:avm2-make-str-lit cpu "length")))
+      (declare (type u32 kd kl))
+      (let ((ea (hle-obj-get-int ba kd))
+            (ln (hle-obj-get-int ba kl)))
+        (declare (type u32 ea ln))
+        (when (and (/= ea 0) (/= ln 0) (<= ln 65536))
+          (hle-pbj-materialize cpu sd ea ln)))))
+  nil)
+
 (defun hle-pbj-parse (ea len)
   "parse PBJ bytecode at EA of length LEN into the operation tables -> 1 or 0"
   (declare (type u32 ea len))
@@ -21685,7 +21975,7 @@
         *pbj-nops* 0 *pbj-fmax* 0 *pbj-imax* 0
         *pbj-out-flag* 0 *pbj-out-reg* 0 *pbj-out-mask* 0
         *pbj-out-kind* 0 *pbj-coord-flag* 0 *pbj-coord-reg* 0
-        *pbj-coord-mask* 0)
+        *pbj-coord-mask* 0 *pbj-in-n* 0 *pbj-tex-n* 0)
   (loop while (and (< *pbj-pos* *pbj-len*) (= *pbj-bad* 0)) do
     (let ((op (hle-pbj-u8)))
       (declare (type u32 op))
@@ -21704,24 +21994,51 @@
          (let ((qual (hle-pbj-u8))
                (typ (hle-pbj-u8))
                (rw (hle-pbj-u16le))
-               (mask (hle-pbj-u8)))
-           (declare (type u32 qual typ rw mask))
+               (mask (hle-pbj-u8))
+               (nstart *pbj-pos*))
+           (declare (type u32 qual typ rw mask nstart))
            (hle-pbj-read-name)
-           (when (= qual 2)
-             (setq *pbj-out-flag* 1
-                   *pbj-out-reg* (logand rw #x7FFF)
-                   *pbj-out-kind* (if (= (logand rw #x8000) 0) 0 1)
-                   *pbj-out-mask* mask)
-             (hle-pbj-max-reg (logand rw #x7FFF) *pbj-out-kind*))
-           (when (and (/= qual 2) (= (hle-pbj-name-outcoord-p) 1))
-             (setq *pbj-coord-flag* 1
-                   *pbj-coord-reg* (logand rw #x7FFF)
-                   *pbj-coord-mask* mask))))
+           (let ((idx (logand rw #x7FFF))
+                 (kind (if (= (logand rw #x8000) 0) 0 1)))
+             (declare (type u32 idx kind))
+             (cond
+               ((= qual 2)
+                (setq *pbj-out-flag* 1
+                      *pbj-out-reg* idx
+                      *pbj-out-kind* kind
+                      *pbj-out-mask* mask)
+                (hle-pbj-max-reg idx kind))
+               ((= (hle-pbj-name-outcoord-p) 1)
+                (setq *pbj-coord-flag* 1
+                      *pbj-coord-reg* idx
+                      *pbj-coord-mask* mask)
+                (hle-pbj-max-reg idx kind))
+               (t
+                (hle-pbj-max-reg idx kind)
+                (when (< *pbj-in-n* +pbj-max-params+)
+                  (let ((k *pbj-in-n*))
+                    (declare (type u32 k))
+                    (setf (aref *pbj-in-reg* k) idx
+                          (aref *pbj-in-kind* k) kind
+                          (aref *pbj-in-mask* k) mask
+                          (aref *pbj-in-cnt* k) (hle-pbj-mask-count mask)
+                          (aref *pbj-in-off* k) nstart
+                          (aref *pbj-in-len* k) *pbj-name-len*)
+                    (setq *pbj-in-n* (+ k 1)))))))))
         ((= op #xA3)
          (let ((idx (hle-pbj-u8))
-               (ch (hle-pbj-u8)))
-           (declare (type u32 idx ch))
-           (hle-pbj-read-name)))
+               (ch (hle-pbj-u8))
+               (nstart *pbj-pos*))
+           (declare (type u32 idx ch nstart))
+           (hle-pbj-read-name)
+           (when (< *pbj-tex-n* +pbj-max-tex+)
+             (let ((k *pbj-tex-n*))
+               (declare (type u32 k))
+               (setf (aref *pbj-tex-index* k) idx
+                     (aref *pbj-tex-ch* k) ch
+                     (aref *pbj-tex-off* k) nstart
+                     (aref *pbj-tex-len* k) *pbj-name-len*)
+               (setq *pbj-tex-n* (+ k 1))))))
         ((= op #x00) (hle-pbj-skip 6))
         ((= op #x32)
          (let ((rw (hle-pbj-u16le))
@@ -21808,9 +22125,9 @@
       (setf (aref *pbj-freg* (+ (* idx 4) ch)) val))
   nil)
 
-(defun hle-pbj-sample-nearest (src w h u v)
+(defun hle-pbj-sample-nearest (src w h u v leflag)
   "sample premultiplied ARGB SRC at pixel coordinate U,V into the sample buffer"
-  (declare (type u32 src w h) (type u64 u v))
+  (declare (type u32 src w h leflag) (type u64 u v))
   (let ((zero (fconst :f64 0.0))
         (wf (int-to-f :f64 :rne (sext 32 w)))
         (hf (int-to-f :f64 :rne (sext 32 h))))
@@ -21824,7 +22141,10 @@
           (declare (type s32 ix iy))
           (when (>= ix (sext 32 w)) (setq ix (- (sext 32 w) 1)))
           (when (>= iy (sext 32 h)) (setq iy (- (sext 32 h) 1)))
-          (let* ((c (mem-read 32 (+ src (* 4 (+ (* iy (sext 32 w)) ix)))))
+          (let* ((off (+ src (* 4 (+ (* iy (sext 32 w)) ix))))
+                 (c (if (/= leflag 0)
+                        (mem-read 32 off :le)
+                        (mem-read 32 off)))
                  (ab (logand (ash c -24) #xFF))
                  (rb (logand (ash c -16) #xFF))
                  (gb (logand (ash c -8) #xFF))
@@ -21839,6 +22159,105 @@
                   (fdiv :f64 :rne (int-to-f :f64 :rne (wrap 32 bb)) k255)
                   (aref *pbj-samp* 3)
                   (fdiv :f64 :rne (int-to-f :f64 :rne (wrap 32 ab)) k255))))))
+  nil)
+
+(defun hle-pbj-bind (sd src w h)
+  "resolve ShaderData input parameters and texture inputs for ShaderFilter"
+  (declare (type u32 sd src w h))
+  (let ((i 0))
+    (declare (type u32 i))
+    (loop while (< i (* 4 +pbj-max-params+)) do
+      (setf (aref *pbj-inval* i) 0)
+      (setq i (+ i 1))))
+  (let ((k 0))
+    (declare (type u32 k))
+    (loop while (< k *pbj-in-n*) do
+      (let* ((off (aref *pbj-in-off* k))
+             (len (aref *pbj-in-len* k))
+             (ks (hle-pbj-name-str *rt-avm2* off len)))
+        (declare (type u32 off len ks))
+        (when (and (/= sd 0) (/= ks 0)
+                   (= (hle-obj-find sd ks) 1)
+                   (= *rt-find-tag* isa.avm2:+t-obj+)
+                   (/= *rt-find-val* 0))
+          (let ((po (wrap 32 *rt-find-val*)))
+            (declare (type u32 po))
+            (when (and (/= *hle-shaderparameter-class* 0)
+                       (= (hle-avm2-obj-cls po) *hle-shaderparameter-class*)
+                       (/= *hle-value-str* 0)
+                       (= (hle-obj-find po *hle-value-str*) 1)
+                       (or (= *rt-find-tag* isa.avm2:+t-obj+)
+                           (= *rt-find-tag* isa.avm2:+t-arr+))
+                       (/= *rt-find-val* 0))
+              (let ((arr (wrap 32 *rt-find-val*))
+                    (cnt (aref *pbj-in-cnt* k))
+                    (c 0)
+                    (zero (fconst :f64 0.0)))
+                (declare (type u32 arr cnt c) (type u64 zero))
+                (loop while (< c cnt) do
+                  (let ((fv (hle-avm2-arr-f64 *rt-avm2* arr c zero)))
+                    (declare (type u64 fv))
+                    (setf (aref *pbj-inval* (+ (* k 4) c)) fv))
+                  (setq c (+ c 1))))))))
+      (setq k (+ k 1))))
+  ;; reset texture table
+  (let ((i 0))
+    (declare (type u32 i))
+    (loop while (< i +pbj-max-tex+) do
+      (setf (aref *pbj-tex-src* i) 0
+            (aref *pbj-tex-w* i) 0
+            (aref *pbj-tex-h* i) 0
+            (aref *pbj-tex-valid* i) 0
+            (aref *pbj-tex-le* i) 0)
+      (setq i (+ i 1))))
+  ;; first texture input is the filter source
+  (when (> *pbj-tex-n* 0)
+    (let ((idx (aref *pbj-tex-index* 0)))
+      (declare (type u32 idx))
+      (when (< idx +pbj-max-tex+)
+        (setf (aref *pbj-tex-src* idx) src
+              (aref *pbj-tex-w* idx) w
+              (aref *pbj-tex-h* idx) h
+              (aref *pbj-tex-valid* idx) 1
+              (aref *pbj-tex-le* idx) 0))))
+  ;; remaining texture inputs come from ShaderInput input BitmapData objects
+  (let ((k 1))
+    (declare (type u32 k))
+    (loop while (< k *pbj-tex-n*) do
+      (let ((idx (aref *pbj-tex-index* k)))
+        (declare (type u32 idx))
+        (when (< idx +pbj-max-tex+)
+          (let ((ks (hle-pbj-name-str *rt-avm2* (aref *pbj-tex-off* k)
+                                      (aref *pbj-tex-len* k))))
+            (declare (type u32 ks))
+            (when (and (/= sd 0) (/= ks 0)
+                       (= (hle-obj-find sd ks) 1)
+                       (= *rt-find-tag* isa.avm2:+t-obj+)
+                       (/= *rt-find-val* 0))
+              (let ((io (wrap 32 *rt-find-val*)))
+                (declare (type u32 io))
+                (when (and (/= *hle-shaderinput-class* 0)
+                           (= (hle-avm2-obj-cls io) *hle-shaderinput-class*)
+                           (/= *hle-input-str* 0)
+                           (= (hle-obj-find io *hle-input-str*) 1)
+                           (= *rt-find-tag* isa.avm2:+t-obj+)
+                           (/= *rt-find-val* 0))
+                  (let ((bo (wrap 32 *rt-find-val*)))
+                    (declare (type u32 bo))
+                    (when (and (/= *hle-bitmapdata-class* 0)
+                               (= (hle-avm2-obj-cls bo) *hle-bitmapdata-class*))
+                      (let ((px (hle-obj-get-int bo *hle-bd-px-str*))
+                            (bw (hle-obj-get-int bo *hle-bw-str*))
+                            (bh (hle-obj-get-int bo *hle-bh-str*)))
+                        (declare (type u32 px bw bh))
+                        (when (and (/= px 0) (> bw 0) (> bh 0)
+                                   (<= bw 2048) (<= bh 2048))
+                          (setf (aref *pbj-tex-src* idx) px
+                                (aref *pbj-tex-w* idx) bw
+                                (aref *pbj-tex-h* idx) bh
+                                (aref *pbj-tex-valid* idx) 1
+                                (aref *pbj-tex-le* idx) 1)))))))))))
+      (setq k (+ k 1))))
   nil)
 
 (defun hle-pbj-run (src dst w h)
@@ -21868,6 +22287,28 @@
               (loop while (< i (* imax 4)) do
                 (setf (aref *pbj-ireg* i) 0)
                 (setq i (+ i 1))))
+            ;; normal input parameters
+            (let ((k 0))
+              (declare (type u32 k))
+              (loop while (< k *pbj-in-n*) do
+                (let ((idx (aref *pbj-in-reg* k))
+                      (kind (aref *pbj-in-kind* k))
+                      (mask (aref *pbj-in-mask* k))
+                      (c 0)
+                      (kc 0))
+                  (declare (type u32 idx kind mask c kc))
+                  (loop while (< c 4) do
+                    (when (/= (logand mask (ash 8 (- (sext 32 c)))) 0)
+                      (let ((v (aref *pbj-inval* (+ (* k 4) (wrap 32 kc)))))
+                        (declare (type u64 v))
+                        (if (= kind 0)
+                            (setf (aref *pbj-freg* (+ (* idx 4) c)) v)
+                            (setf (aref *pbj-ireg* (+ (* idx 4) c))
+                                  (sext 64 (fcvt-to-int :f64 :rtz v
+                                                        -2147483648 2147483647))))
+                        (setq kc (+ kc 1))))
+                    (setq c (+ c 1)))
+                  (setq k (+ k 1)))))
             ;; _OutCoord
             (when (= *pbj-coord-flag* 1)
               (let ((first 0) (k 0) (c 0)
@@ -21914,8 +22355,13 @@
                      (let* ((u (hle-pbj-src-comp si sk swz 2 0))
                             (v (hle-pbj-src-comp si sk swz 2 1)))
                        (declare (type u64 u v))
-                       (if (= tf 0)
-                           (hle-pbj-sample-nearest src w h u v)
+                       (if (and (< tf +pbj-max-tex+)
+                                (/= (aref *pbj-tex-valid* tf) 0))
+                           (hle-pbj-sample-nearest
+                            (aref *pbj-tex-src* tf)
+                            (aref *pbj-tex-w* tf)
+                            (aref *pbj-tex-h* tf) u v
+                            (aref *pbj-tex-le* tf))
                            (setf (aref *pbj-samp* 0) zero
                                  (aref *pbj-samp* 1) zero
                                  (aref *pbj-samp* 2) zero
@@ -22054,6 +22500,7 @@
                 (= (hle-pbj-parse ea ln) 0))
         (hle-filter-copy src dst (wrap 32 (* w h)))
         (return-from hle-filter-shader nil))
+      (hle-pbj-bind sd src w h)
       (hle-pbj-run src dst w h)))
   1)
 

@@ -3960,12 +3960,14 @@
 
 ;; An AVM2 document with two placed timeline clips at identity.  The target
 ;; clip's timeline is a red 100 x 100 square and its bound object has blue
-;; Graphics 100 x 20 across the top.  A sibling placed green 80 x 80 square is
-;; the target's mask, so red remains 80 x 60, blue is clipped to 80 x 20, and
-;; the green mask clip is hidden.  Hit tests probe inside and outside the mask
-;; and the target shape.  Strings are 1-based: 1 trace, 2 Main, 3 MovieClip,
-;; 4 target, 5 mask, 6 graphics, 7 beginFill, 8 drawRect, 9 endFill,
-;; 10 hitTestPoint, 11 mask-in, 12 mask-out, 13 shape-out.
+;; Graphics 100 x 20 across the top.  A green 80 x 80 placed timeline clip is
+;; the target's mask, but it lives under a separate placed holder clip, so it
+;; is a cross-parent mask.  The green mask clip is hidden, red remains 80 x 60
+;; and blue is clipped to 80 x 20.  Hit tests probe inside and outside the mask,
+;; the target shape and the holder subtree.  Strings are 1-based: 1 trace,
+;; 2 Main, 3 MovieClip, 4 target, 5 mask, 6 graphics, 7 beginFill, 8 drawRect,
+;; 9 endFill, 10 hitTestPoint, 11 mask-in, 12 mask-out, 13 shape-out,
+;; 14 cutter, 15 holder, 16 holder-out.
 (defparameter *avm2-placed-mask-swf-bytes*
   (let* ((red (tsw-tag 2 (append (tsw-u16 1) (tsw-rect 0 2000 0 2000)
                                  (list 2 0 255 0 0) (list 0 255 0 0)
@@ -3982,23 +3984,30 @@
          (mask-sprite (tsw-tag 39 (append (tsw-u16 4) (tsw-u16 1)
                                           (tsw-tag 26 (list 2 1 0 3 0))
                                           show (tsw-tag 0 nil))))
+         (holder-sprite (tsw-tag 39 (append (tsw-u16 5) (tsw-u16 1)
+                                            (tsw-tag 26 (append (list 38 1 0 4 0)
+                                                               (tsw-matrix-identity)
+                                                               (loop for ch across "cutter"
+                                                                     collect (char-code ch))
+                                                               (list 0)))
+                                            show (tsw-tag 0 nil))))
          (place-target (tsw-tag 26 (append (list 38 1 0 2 0)
                                            (tsw-matrix-identity)
                                            (loop for ch across "target"
                                                  collect (char-code ch))
                                            (list 0))))
-         (place-mask (tsw-tag 26 (append (list 38 2 0 4 0)
-                                         (tsw-matrix-identity)
-                                         (loop for ch across "cutter"
-                                               collect (char-code ch))
-                                         (list 0)))))
+         (place-holder (tsw-tag 26 (append (list 38 2 0 5 0)
+                                           (tsw-matrix-identity)
+                                           (loop for ch across "holder"
+                                                 collect (char-code ch))
+                                           (list 0)))))
     (isa.avm2:avm2-swf-bytes
       (isa.avm2:avm2-abc-bytes
         :strings '("trace" "Main" "MovieClip" "target" "mask" "graphics"
                    "beginFill" "drawRect" "endFill" "hitTestPoint" "mask-in"
-                   "mask-out" "shape-out" "cutter")
+                   "mask-out" "shape-out" "cutter" "holder" "holder-out")
         :namespaces '((22 1))
-        :multinames (loop for i from 1 to 14 collect (list 7 1 i))
+        :multinames (loop for i from 1 to 16 collect (list 7 1 i))
         :methods (list
                   '(:nparams 0 :locals 2 :maxstack 2
                     :code ((returnvoid)))
@@ -4006,7 +4015,7 @@
                     :code ((getlocal_0) (pushscope)
                            (getlocal_0) (constructsuper 0)
                            (getlocal_0) (getproperty 4) (setlocal_1)
-                           (getlocal_0) (getproperty 14) (setlocal_2)
+                           (getlocal_0) (getproperty 15) (getproperty 14) (setlocal_2)
                            (getlocal_1) (getlocal_2) (setproperty 5)
                            (getlocal_1) (getproperty 6) (setlocal_3)
                            (getlocal_3) (pushshort 255) (callpropvoid 7 1)
@@ -4022,12 +4031,16 @@
                            (findpropstrict 1) (pushstring 13)
                            (getlocal_1) (pushbyte 40) (pushbyte 100) (pushtrue)
                            (callproperty 10 3) (callpropvoid 1 2)
+                           (findpropstrict 1) (pushstring 16)
+                           (getlocal_0) (getproperty 15)
+                           (pushbyte 40) (pushbyte 40) (pushtrue)
+                           (callproperty 10 3) (callpropvoid 1 2)
                            (returnvoid))))
         :classes (list '(:name 2 :super 3 :init 1))
         :scripts (list '(:init 0 :straits ((:class 2 0)))))
       :symbols '((0 "Main"))
-      :extra-tags (list red green target-sprite mask-sprite
-                        place-target place-mask))))
+      :extra-tags (list red green target-sprite mask-sprite holder-sprite
+                        place-target place-holder))))
 (defconstant +avm2-placed-mask-size+ (length *avm2-placed-mask-swf-bytes*))
 (defparameter *avm2-placed-mask-swf*
   (make-array +avm2-placed-mask-size+ :element-type '(unsigned-byte 8)

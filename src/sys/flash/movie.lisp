@@ -1171,8 +1171,7 @@
   (button-parse s)
   (dotimes (k *btn-an* 1)
     (when (/= (logand (aref *btn-cond* k) cond2) 0)
-      (mv-action 0 (aref *btn-aea* k) (aref *btn-alen* k))
-)))
+      (mv-action 0 (aref *btn-aea* k) (aref *btn-alen* k)))))
 
 (defun button-update (s e)
   "move button S at entry E to its pointer state, and run its actions"
@@ -1184,10 +1183,13 @@
       (declare (type u32 new))
       (when (/= new old)
         (setf (aref *dl* (+ e +dl-bstate+)) new)
-        (cond ((and (= old 0) (= new 1)) (button-action s #x4000))
-              ((and (= old 1) (= new 2)) (button-action s #x0200))
-              ((and (= old 2) (= new 1)) (button-action s #x0100))
-              ((and (= old 1) (= new 0)) (button-action s #x8000))))))
+        ;; ButtonActionCondition bits [RUFFLE core/src/display_object/avm1_button.rs]:
+        ;; idle to over up 1, over up to idle 2, over up to over down 4,
+        ;; over down to over up 8
+        (cond ((and (= old 0) (= new 1)) (button-action s #x0001))
+              ((and (= old 1) (= new 2)) (button-action s #x0004))
+              ((and (= old 2) (= new 1)) (button-action s #x0008))
+              ((and (= old 1) (= new 0)) (button-action s #x0002))))))
   nil)
 
 (defun button-input ()

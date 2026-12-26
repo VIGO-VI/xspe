@@ -547,6 +547,46 @@ flash: stage 32x32 frames 1
 -16776961
 0
 -16776961
+swf: v8 FWS frames 1 fps 24 tags 4 AVM1
+avm1 rectangle:
+flash: stage 32x32 frames 1
+0
+0
+0
+0
+true
+7
+8
+9
+10
+1
+2
+3
+4
+5
+undefined
+undefined
+undefined
+null
+7
+true
+undefined
+true
+4
+4
+0
+16711680
+16711680
+0
+true
+0
+0
+4
+4
+0
+16711680
+0
+16711680
 swf: v8 FWS frames 3 fps 24 tags 11 AVM1
 avm1 sprite actions:
 flash: stage 320x240 frames 3

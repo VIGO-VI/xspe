@@ -240,6 +240,7 @@
 (defparameter *hle-string-class* 0)
 (defparameter *hle-vector-class* 0)
 (defparameter *hle-bytearray-class* 0)
+(defparameter *hle-ba-encoding-str* 0)
 (defparameter *hle-dictionary-class* 0)
 (defconstant +hle-dict-max+ 256)
 (defparameter *hle-dict-n* 0)
@@ -345,6 +346,7 @@
                     hle-avm2-render
                     hle-avm2-coerce-s
                     hle-amf-write-object hle-amf-read-object
+                    hle-amf0-write-object hle-amf0-read-object
                     hle-so-init hle-so-call
                     hle-avm2-loader-swf hle-avm2-loader-tick hle-avm2-loader-reset))
 
@@ -473,6 +475,15 @@
   0)
 
 (defun hle-amf-read-object (cpu o)
+  (declare (type isa.avm2:avm2 cpu) (type u32 o) (ignorable cpu o))
+  0)
+
+(defun hle-amf0-write-object (cpu o tag val)
+  (declare (type isa.avm2:avm2 cpu) (type u32 o) (type u8 tag) (type u64 val)
+           (ignorable cpu o tag val))
+  0)
+
+(defun hle-amf0-read-object (cpu o)
   (declare (type isa.avm2:avm2 cpu) (type u32 o) (ignorable cpu o))
   0)
 

@@ -255,8 +255,7 @@
           (if (= fn 0)
               (raise :unresolved :address name-ea)
               (if (= (avm1-fn-native-p cpu fn) 1)
-                  (progn (move-sp (- (+ 2 nargs)))
-                         (push-tv +t-undef+ 0))
+                  (raise :native :address +nat-call-fn+)
                   (progn (move-sp -2)
                          (avm1-enter-fn cpu fn nargs (avm1-frame-this cpu) 1))))))))
 

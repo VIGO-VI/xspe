@@ -164,6 +164,7 @@
 (defconstant +nat-time+ 4)
 (defconstant +nat-url+ 5)
 (defconstant +nat-sprite+ 6)
+(defconstant +nat-call-fn+ 7)
 
 ;;; string record (+0 len u32, +4 bytes...)
 (defconstant +str-len+ 0)

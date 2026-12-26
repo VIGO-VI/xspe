@@ -17,7 +17,7 @@
     #:+halt-run+ #:+halt-return+ #:+halt-end+
     #:+exc-none+ #:+exc-illegal+ #:+exc-unresolved+ #:+exc-native+ #:+exc-throw+ #:+exc-refused+
     #:+t-undef+ #:+t-null+ #:+t-bool+ #:+t-num+ #:+t-str+ #:+t-obj+ #:+t-arr+ #:+t-fn+ #:+t-int+ #:+t-super+ #:+t-acc+
-    #:+nat-trace+ #:+nat-timeline+ #:+nat-prop+ #:+nat-time+ #:+nat-url+ #:+nat-sprite+
+    #:+nat-trace+ #:+nat-timeline+ #:+nat-prop+ #:+nat-time+ #:+nat-url+ #:+nat-sprite+ #:+nat-call-fn+
     #:+str-len+ #:+str-data+ #:+str-header+
     #:+obj-proto+ #:+obj-count+ #:+obj-cap+ #:+obj-entries+ #:+obj-header+
     #:+ent-key+ #:+ent-tag+ #:+ent-val+ #:+ent-size+

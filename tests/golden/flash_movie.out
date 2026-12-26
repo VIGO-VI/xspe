@@ -249,6 +249,48 @@ true
 50
 avm2: returned
 swf: v9 FWS frames 1 fps 25 tags 5 AVM2
+avm2 geom props:
+flash: stage 0x0 frames 1
+props
+5
+6
+8
+10
+10
+40
+20
+60
+10
+20
+40
+60
+30
+40
+5
+35
+40
+5
+45
+50
+8
+52
+60
+8
+62
+70
+-5
+-8
+55
+78
+50
+70
+20
+30
+30
+40
+(a=1, b=2, c=3, d=4, tx=5, ty=6)
+avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 5 AVM2
 avm2 url events:
 flash: stage 0x0 frames 1
 open

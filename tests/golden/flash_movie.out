@@ -208,6 +208,21 @@ flash: stage 0x0 frames 1
 <root><a>hi</a></root>
 <x/>
 avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 4 AVM2
+flash: stage 0x0 frames 1
+1,2,300
+15
+1,2,300
+hi,9
+11
+hi,9
+4000000000
+7
+4000000000
+1
+11
+1
+avm2: returned
 swf: v9 FWS frames 1 fps 25 tags 5 AVM2
 flash: stage 0x0 frames 1
 avm2: returned

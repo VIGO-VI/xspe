@@ -3,12 +3,12 @@
 ;;;;
 ;;;; writeObject appends an AMF3 value to a ByteArray and readObject parses
 ;;;; one back.  The supported value set covers undefined, null, booleans,
-;;;; integers, doubles, strings, Date, ByteArray, XML, Array/Vector numeric and
-;;;; associative entries, and dynamic Object properties.  Strings and
-;;;; objects are written inline without reference compression.  Reading
+;;;; integers, doubles, strings, Date, ByteArray, XML, typed Vector, Array
+;;;; numeric and associative entries, and dynamic Object properties.  Strings
+;;;; and objects are written inline without reference compression.  Reading
 ;;;; follows string, object and trait references.  U29 fields use the AMF3
-;;;; big-endian variable-length form.  Class identity, externalizable objects,
-;;;; dictionaries and typed vectors are not preserved yet.
+;;;; big-endian variable-length form.  Class identity, externalizable objects
+;;;; and dictionaries are not preserved yet.
 
 (in-package :sys.flash)
 
@@ -97,6 +97,19 @@
        (when (= (hle-amf-w-byte cpu (logior (logand (ash x -8) 127) 128)) 0)
          (return-from hle-amf-w-u29 0))
        (hle-amf-w-byte cpu (logand x 255))))))
+
+(defun hle-amf-w-bits32 (cpu bits)
+  "append the 32-bit value BITS big-endian -> 1, or 0"
+  (declare (type isa.avm2:avm2 cpu) (type u32 bits))
+  (let ((i 3))
+    (declare (type s32 i))
+    (loop while (>= i 0) do
+      (let ((b (logand (ash bits (* -8 i)) 255)))
+        (declare (type u32 b))
+        (when (= (hle-amf-w-byte cpu b) 0)
+          (return-from hle-amf-w-bits32 0)))
+      (setq i (- i 1))))
+  1)
 
 (defun hle-amf-w-bits64 (cpu bits)
   "append the 64-bit value BITS big-endian -> 1, or 0"
@@ -203,9 +216,7 @@
          (when (= (hle-amf-w-byte cpu 8) 0) (return-from hle-amf-w-obj 0))
          (when (= (hle-amf-w-u29 cpu 1) 0) (return-from hle-amf-w-obj 0))
          (hle-amf-w-bits64 cpu bits)))
-      ((and (/= *hle-array-class* 0)
-            (or (= cls *hle-array-class*)
-                (and (/= *hle-vector-class* 0) (= cls *hle-vector-class*))))
+      ((and (/= *hle-array-class* 0) (= cls *hle-array-class*))
        (let ((n (avm2-arr-len o)))
          (declare (type u32 n))
          (when (> n 65536) (return-from hle-amf-w-obj 0))
@@ -226,6 +237,67 @@
          (when (= (hle-amf-w-props cpu (+ depth 1) o 1) 0)
            (return-from hle-amf-w-obj 0))
          (hle-amf-w-u29 cpu 1)))
+      ((and (/= *hle-vector-class* 0) (= cls *hle-vector-class*))
+       (let ((n (avm2-arr-len o)))
+         (declare (type u32 n))
+         (when (> n 65536) (return-from hle-amf-w-obj 0))
+         (let ((kind 4) (i 0))
+           (declare (type u32 kind i))
+           (loop while (< i n) do
+             (let ((ks (avm2-key-str cpu isa.avm2:+t-int+ (wrap 64 i))))
+               (declare (type u32 ks))
+               (if (and (/= ks 0) (= (hle-obj-find o ks) 1))
+                   (let ((tg *rt-find-tag*))
+                     (declare (type u8 tg))
+                     (cond ((= kind 4)
+                            (setq kind (cond ((= tg isa.avm2:+t-int+) 1)
+                                             ((= tg isa.avm2:+t-uint+) 2)
+                                             ((= tg isa.avm2:+t-num+) 3)
+                                             (t 0))))
+                           ((= kind 1) (unless (= tg isa.avm2:+t-int+) (setq kind 0)))
+                           ((= kind 2) (unless (= tg isa.avm2:+t-uint+) (setq kind 0)))
+                           ((= kind 3) (unless (= tg isa.avm2:+t-num+) (setq kind 0)))
+                           (t nil)))
+                   (setq kind 0)))
+             (setq i (+ i 1)))
+           (when (= kind 4) (setq kind 0))
+           (when (= (hle-amf-w-byte cpu (cond ((= kind 1) 13)
+                                              ((= kind 2) 14)
+                                              ((= kind 3) 15)
+                                              (t 16))) 0)
+             (return-from hle-amf-w-obj 0))
+           (when (= (hle-amf-w-u29 cpu (logior (ash n 1) 1)) 0)
+             (return-from hle-amf-w-obj 0))
+           (when (= (hle-amf-w-byte cpu 0) 0) (return-from hle-amf-w-obj 0))
+           (when (= kind 0)
+             (let ((ts (isa.avm2:avm2-make-str-lit cpu "*")))
+               (declare (type u32 ts))
+               (when (or (= ts 0) (= (hle-amf-w-name cpu ts) 0))
+                 (return-from hle-amf-w-obj 0))))
+           (let ((i 0))
+             (declare (type u32 i))
+             (loop while (< i n) do
+               (let ((ks (avm2-key-str cpu isa.avm2:+t-int+ (wrap 64 i))))
+                 (declare (type u32 ks))
+                 (if (and (/= ks 0) (= (hle-obj-find o ks) 1))
+                     (let ((tg *rt-find-tag*) (vl *rt-find-val*))
+                       (declare (type u8 tg) (type u64 vl))
+                       (cond ((= kind 1)
+                              (when (= (hle-amf-w-bits32 cpu (wrap 32 vl)) 0)
+                                (return-from hle-amf-w-obj 0)))
+                             ((= kind 2)
+                              (when (= (hle-amf-w-bits32 cpu (wrap 32 vl)) 0)
+                                (return-from hle-amf-w-obj 0)))
+                             ((= kind 3)
+                              (when (= (hle-amf-w-bits64 cpu vl) 0)
+                                (return-from hle-amf-w-obj 0)))
+                             (t
+                              (when (= (hle-amf-w-val cpu (+ depth 1) tg vl) 0)
+                                (return-from hle-amf-w-obj 0)))))
+                     (when (and (= kind 0) (= (hle-amf-w-byte cpu 0) 0))
+                       (return-from hle-amf-w-obj 0))))
+               (setq i (+ i 1))))
+           1)))
       ((or (and (/= *hle-xml-class* 0) (= cls *hle-xml-class*))
            (and (/= *hle-xmllist-class* 0) (= cls *hle-xmllist-class*)))
        (let* ((s (hle-xml-toxml cpu o))
@@ -349,6 +421,18 @@
           (setq bits (logior (ash bits 8) (wrap 64 b)))))
       (setq i (+ i 1)))
     bits))
+
+(defun hle-amf-r-bits32 ()
+  "read a big-endian 32-bit value from the AMF read stream"
+  (let ((v 0) (i 0))
+    (declare (type u32 v i))
+    (loop while (and (< i 4) (= *amf-rbad* 0)) do
+      (let ((b (hle-amf-r-byte)))
+        (declare (type u32 b))
+        (when (= *amf-rbad* 0)
+          (setq v (logior (ash v 8) b))))
+      (setq i (+ i 1)))
+    (wrap 32 v)))
 
 (defun hle-amf-r-name (cpu)
   "read an AMF3 U29S-vr name/string -> its guest string EA, or 0"
@@ -596,6 +680,59 @@
                              *amf-rval* (wrap 64 arr))
                        1)))))))
       ((= m 10) (hle-amf-r-object cpu depth))
+      ((or (= m 13) (= m 14) (= m 15) (= m 16))
+       (let ((h (hle-amf-r-u29)))
+         (declare (type u32 h))
+         (when (/= *amf-rbad* 0) (return-from hle-amf-r-val 0))
+         (if (= (logand h 1) 0)
+             (let ((idx (wrap 32 (ash h -1))))
+               (declare (type u32 idx))
+               (if (< idx *amf-objn*)
+                   (progn
+                     (setq *amf-rtag* isa.avm2:+t-obj+
+                           *amf-rval* (wrap 64 (aref *amf-objs* idx)))
+                     1)
+                   (progn (setq *amf-rbad* 1) 0)))
+             (let ((n (wrap 32 (ash h -1))))
+               (declare (type u32 n))
+               (when (or (> n 65536) (= *hle-vector-class* 0))
+                 (setq *amf-rbad* 1)
+                 (return-from hle-amf-r-val 0))
+               (hle-amf-r-byte)
+               (when (/= *amf-rbad* 0) (return-from hle-amf-r-val 0))
+               (when (= m 16)
+                 (hle-amf-r-name cpu)
+                 (when (/= *amf-rbad* 0) (return-from hle-amf-r-val 0)))
+               (let ((vec (isa.avm2:avm2-make-obj cpu *hle-vector-class* 8)))
+                 (declare (type u32 vec))
+                 (when (= vec 0)
+                   (setq *amf-rbad* 1)
+                   (return-from hle-amf-r-val 0))
+                 (hle-amf-r-register-obj vec)
+                 (let ((i 0))
+                   (declare (type u32 i))
+                   (loop while (and (< i n) (= *amf-rbad* 0)) do
+                     (if (= m 16)
+                         (when (= (hle-amf-r-val cpu (+ depth 1)) 0) (return))
+                         (let ((bits (if (= m 15) (hle-amf-r-bits64)
+                                         (wrap 64 (hle-amf-r-bits32)))))
+                           (declare (type u64 bits))
+                           (when (/= *amf-rbad* 0) (return))
+                           (cond ((= m 13)
+                                  (setq *amf-rtag* isa.avm2:+t-int+
+                                        *amf-rval* (wrap 64 (wrap 32 bits))))
+                                 ((= m 14)
+                                  (setq *amf-rtag* isa.avm2:+t-uint+ *amf-rval* bits))
+                                 (t (setq *amf-rtag* isa.avm2:+t-num+ *amf-rval* bits)))))
+                     (when (/= *amf-rbad* 0) (return))
+                     (hle-avm2-arr-add cpu vec i *amf-rtag* *amf-rval*)
+                     (setq i (+ i 1))))
+                 (if (/= *amf-rbad* 0)
+                     0
+                     (progn
+                       (setq *amf-rtag* isa.avm2:+t-obj+
+                             *amf-rval* (wrap 64 vec))
+                       1)))))))
       ((= m 12)
        (let ((h (hle-amf-r-u29)))
          (declare (type u32 h))

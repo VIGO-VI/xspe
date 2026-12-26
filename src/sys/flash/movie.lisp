@@ -1486,6 +1486,7 @@
   "the presenter's key CODE went down"
   (declare (type u32 code))
   (when (< code 256) (setf (aref *key-down* code) 1))
+  (hle-avm1-key-input 1 code)
   (key-dispatch 0)
   (hle-avm2-input-key 1 code)
   nil)
@@ -1494,6 +1495,7 @@
   "the presenter's key CODE went up"
   (declare (type u32 code))
   (when (< code 256) (setf (aref *key-down* code) 0))
+  (hle-avm1-key-input 0 code)
   (key-dispatch 1)
   (hle-avm2-input-key 0 code)
   nil)

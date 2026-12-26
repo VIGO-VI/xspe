@@ -1664,6 +1664,51 @@
   (make-array +avm2-snd-size+ :element-type '(unsigned-byte 8)
               :initial-contents *avm2-snd-swf-bytes*))
 
+;; An AVM2 Sound subclass mapped to a short DefineSound that plays it,
+;; listens for soundComplete on the SoundChannel and traces the event type.
+;; Strings are 1-based: 1 Sound, 2 MySound, 3 play, 4 addEventListener,
+;; 5 soundComplete, 6 onDone, 7 trace, 8 playing, 9 complete, 10 type.
+(defparameter *avm2-sndcomplete-swf-bytes*
+  (let ((snd (tsw-tag 14 (append (tsw-u16 7) (list #x02) (tsw-u32 64)
+                                 (loop for i from 0 below 64
+                                       append (tsw-u16 1000))))))
+    (isa.avm2:avm2-swf-bytes
+      (isa.avm2:avm2-abc-bytes
+        :strings '("Sound" "MySound" "play" "addEventListener"
+                   "soundComplete" "onDone" "trace" "playing" "complete"
+                   "type")
+        :namespaces '((22 1))
+        :multinames (loop for i from 1 to 10 collect (list 7 1 i))
+        :classes (list '(:name 2 :super 1 :init 1
+                         :itraits ((:method 6 2))))
+        :scripts (list '(:init 0 :straits ((:class 2 0))))
+        :methods (list
+                   '(:nparams 0 :locals 5 :maxstack 10
+                     :code ((pushnull) (newclass 0) (pop)
+                            (findpropstrict 2) (constructprop 2 0) (setlocal_1)
+                            (getlocal_1) (callproperty 3 0) (setlocal_2)
+                            (getlocal_2) (pushstring 5)
+                            (getlocal_1) (getproperty 6)
+                            (callpropvoid 4 2)
+                            (findpropstrict 7) (pushstring 8) (callpropvoid 7 1)
+                            (returnvoid)))
+                   '(:nparams 0 :locals 2 :maxstack 4
+                     :code ((getlocal_0) (pushscope)
+                            (getlocal_0) (constructsuper 0)
+                            (returnvoid)))
+                   '(:nparams 1 :locals 2 :maxstack 4
+                     :code ((getlocal_0) (pushscope)
+                            (findpropstrict 7)
+                            (getlocal_1) (getproperty 10)
+                            (callpropvoid 7 1)
+                            (returnvoid)))))
+      :symbols '((7 "MySound"))
+      :extra-tags (list snd))))
+(defconstant +avm2-sndcomplete-size+ (length *avm2-sndcomplete-swf-bytes*))
+(defparameter *avm2-sndcomplete-swf*
+  (make-array +avm2-sndcomplete-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm2-sndcomplete-swf-bytes*))
+
 (define-entry main "main" ()
   ;; the ADPCM stream fields of 128 250 10 23 248 3: code 2 (4 bits a
   ;; sample), header sample 1000, step index 10
@@ -1946,6 +1991,17 @@
       (host-write-string " ")
       (host-write-dec (aref *snd-out* (+ (* i 2) 1))))
     (host-newline))
+  ;; AVM2 SoundChannel soundComplete event
+  (sound-stop-all)
+  (put-table +rt-swf+ *avm2-sndcomplete-swf* 0 +avm2-sndcomplete-size+)
+  (when (= (rt-load +avm2-sndcomplete-size+) 1)
+    (when (= (rt-start) 1)
+      (mv-goto 0 1 0)
+      (rt-slice 100000))
+    (rt-report)
+    (sound-mix 1024)
+    (rt-slice 100000)
+    (rt-report))
   ;; AVM1 MovieClip drawing: a red square and a green stroked line
   (put-table +rt-swf+ *draw-swf* 0 +draw-swf-size+)
   (when (= (rt-load +draw-swf-size+) 1)

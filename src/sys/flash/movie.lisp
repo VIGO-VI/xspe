@@ -31,8 +31,11 @@
 (defconstant +dl-bstate+ 22)    ; a button's state: 0 up, 1 over, 2 down
 (defconstant +dl-size+ 23)
 
+(defconstant +mv-cx-base+ (* +mv-max+ +mv-dl-max+ +dl-size+))
+(defconstant +mv-cx-levels+ 40)
 (defparameter *dl*
-  (make-array (+ (* +mv-max+ +mv-dl-max+ +dl-size+) 8)
+  (make-array (+ (* +mv-max+ +mv-dl-max+ +dl-size+)
+                 (* +mv-cx-levels+ 8))
               :element-type '(unsigned-byte 32) :initial-element 0))
 
 (defparameter *mv-used* (make-array +mv-max+ :element-type '(unsigned-byte 8) :initial-element 0))

@@ -406,7 +406,8 @@
     (loop while (and (< i *ch-count*) (= res 0)) do
       (let ((tt (aref *ch-type* i)))
         (declare (type u16 tt))
-        (when (or (= tt swf-tag-define-font2) (= tt swf-tag-define-font3))
+        (when (and (= (aref *ch-dict* i) *mv-cur-dict*)
+                   (or (= tt swf-tag-define-font2) (= tt swf-tag-define-font3)))
           (let* ((ea (aref *ch-ea* i))
                  (nlen (mem-read 8 (+ ea 4))))
             (declare (type u32 ea nlen))

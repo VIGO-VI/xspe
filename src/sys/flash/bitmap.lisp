@@ -263,16 +263,11 @@
                 a (clamp255 (+ (ash (* a am) -8) aa)))
           (logior (ash a 24) (ash r 16) (ash g 8) b)))))
 
-(defun bitmap-draw (s cx-base)
-  "draw bitmap character slot S through the current matrix"
-  (declare (type u32 s cx-base))
-  (let ((pic (bitmap-decode s)))
-    (declare (type u32 pic))
-    (when (= pic 0) (return-from bitmap-draw nil))
-    (let ((bw (aref *ch-w* s))
-          (bh (aref *ch-h* s)))
-      (declare (type u16 bw bh))
-      (when (or (= bw 0) (= bh 0)) (return-from bitmap-draw nil))
+(defun bitmap-draw-pic (pic bw bh cx-base)
+  "draw the ARGB picture PIC of BW x BH pixels through the current matrix"
+  (declare (type u32 pic bw bh cx-base))
+  (when (= pic 0) (return-from bitmap-draw-pic nil))
+  (when (or (= bw 0) (= bh 0)) (return-from bitmap-draw-pic nil))
       ;; the picture's corners, in 16.16 pixels
       (shape-pt 0 0)
       (let ((x0 *pt-x*) (y0 *pt-y*))
@@ -308,7 +303,7 @@
                                          (int-to-f :f64 :rne pc)))))
                     (declare (type u64 det))
                     (when (= (feq :f64 det (fconst :f64 0.0)) 1)
-                      (return-from bitmap-draw nil))
+                      (return-from bitmap-draw-pic nil))
                     (let ((xa (if (> minx 0) (ash minx -16) 0))
                           (xb (ash (+ maxx 65535) -16))
                           (ya (if (> miny 0) (ash miny -16) 0))
@@ -350,4 +345,13 @@
                                               (fb-put (wrap 32 yy) (wrap 32 xx)
                                                       (shape-cx-word col cx-base))))))
                                       (setq xx (+ xx 1)))
-                              (setq yy (+ yy 1))))))))))))))))
+                              (setq yy (+ yy 1))))))))))))))
+
+(defun bitmap-draw (s cx-base)
+  "draw bitmap character slot S through the current matrix"
+  (declare (type u32 s cx-base))
+  (let ((pic (bitmap-decode s))
+        (bw (wrap 32 (aref *ch-w* s)))
+        (bh (wrap 32 (aref *ch-h* s))))
+    (declare (type u32 pic bw bh))
+    (bitmap-draw-pic pic bw bh cx-base)))

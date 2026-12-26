@@ -265,11 +265,35 @@
 (defparameter *avm1-key-onsoundcomplete* 0)
 (defparameter *avm1-key-onunload* 0)
 (defparameter *avm1-key-ondata* 0)
+(defparameter *avm1-key-onload* 0)
+(defparameter *avm1-key-onloadstart* 0)
+(defparameter *avm1-key-onloadprogress* 0)
+(defparameter *avm1-key-onloadcomplete* 0)
+(defparameter *avm1-key-onloaderror* 0)
+(defparameter *avm1-key-onloadinit* 0)
+(defparameter *avm1-key-mcl* 0)
 (defconstant +avm1-load-max+ 16)
 (defparameter *avm1-load-n* 0)
 (defparameter *avm1-load-mid* (make-array +avm1-load-max+ :element-type '(unsigned-byte 16) :initial-element 0))
 (defparameter *avm1-load-buf* (make-array +avm1-load-max+ :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *avm1-load-len* (make-array +avm1-load-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+;; MovieClip.loadMovie and MovieClipLoader work, queued for the next timeline tick
+(defconstant +avm1-ml-max+ 8)
+(defparameter *avm1-ml-n* 0)
+(defparameter *avm1-ml-mid* (make-array +avm1-ml-max+ :element-type '(unsigned-byte 16) :initial-element 0))
+(defparameter *avm1-ml-buf* (make-array +avm1-ml-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *avm1-ml-len* (make-array +avm1-ml-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *avm1-ml-loader* (make-array +avm1-ml-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+;; MovieClipLoader instances and their listeners
+(defconstant +avm1-mcl-max+ 16)
+(defconstant +avm1-mcl-listener-max+ 32)
+(defparameter *avm1-mcl-used* 0)
+(defparameter *avm1-mcl-mid* (make-array +avm1-mcl-max+ :element-type '(unsigned-byte 16) :initial-element 0))
+(defparameter *avm1-mcl-listener-n* (make-array +avm1-mcl-max+ :element-type '(unsigned-byte 8) :initial-element 0))
+(defparameter *avm1-mcl-listeners*
+  (make-array (* +avm1-mcl-max+ +avm1-mcl-listener-max+) :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *avm1-mcl-lmid*
+  (make-array (* +avm1-mcl-max+ +avm1-mcl-listener-max+) :element-type '(unsigned-byte 16) :initial-element 0))
 (defparameter *avm1-key-xmouse* 0)
 (defparameter *avm1-key-ymouse* 0)
 (defparameter *avm1-key-onmousemove* 0)
@@ -373,9 +397,10 @@
 (defparameter *timer-due* (make-array +timer-max+ :element-type '(unsigned-byte 32) :initial-element 0))
 
 
-(defun hle-avm1-call-fn (cpu fn this-obj mid)
-  "run function FN as THIS-OBJ in movie MID and restore the current activation"
-  (declare (type isa.avm1:avm1 cpu) (type u32 fn) (type u32 this-obj) (type u16 mid))
+(defun hle-avm1-call-fn-n (cpu fn this-obj mid nargs a0t a0v a1t a1v a2t a2v)
+  "run function FN as THIS-OBJ in movie MID with 0..3 arguments, restoring the activation"
+  (declare (type isa.avm1:avm1 cpu) (type u32 fn this-obj nargs)
+           (type u16 mid) (type u8 a0t a1t a2t) (type u64 a0v a1v a2v))
   (let ((spc (isa.avm1:avm1-pc cpu))
         (snpc (isa.avm1:avm1-npc cpu))
         (scb (isa.avm1:avm1-cb cpu))
@@ -389,10 +414,12 @@
         (shalt (isa.avm1:avm1-halt cpu))
         (stry (isa.avm1:avm1-tdepth cpu))
         (sscope (isa.avm1:avm1-scope cpu))
-        (oldmv *mv-cur-movie*))
-    (declare (type u32 spc snpc scb scend scp scplen sscope oldmv)
+        (oldmv *mv-cur-movie*)
+        (olddict *mv-cur-dict*))
+    (declare (type u32 spc snpc scb scend scp scplen sscope oldmv olddict)
              (type u16 ssp sdepth stry) (type u8 sexc shalt))
     (setq *mv-cur-movie* mid)
+    (setq *mv-cur-dict* (if (< mid +mv-max+) (aref *mv-dict* mid) *mv-cur-dict*))
     (setf (isa.avm1:avm1-scope cpu)
           (if (/= this-obj 0)
               this-obj
@@ -403,13 +430,23 @@
           (isa.avm1:avm1-cend cpu) 0
           (isa.avm1:avm1-cp cpu) 0
           (isa.avm1:avm1-cplen cpu) 0
-          (isa.avm1:avm1-sp cpu) 0
+          (isa.avm1:avm1-sp cpu) nargs
           (isa.avm1:avm1-depth cpu) 0
           (isa.avm1:avm1-exc cpu) 0
           (isa.avm1:avm1-xarg cpu) 0
           (isa.avm1:avm1-tdepth cpu) 0
           (isa.avm1:avm1-halt cpu) isa.avm1:+halt-run+)
-    (isa.avm1:avm1-enter-fn cpu fn 0 this-obj 1)
+    ;; enter-fn reads argument 0 at SP-1, so arguments sit in reverse order
+    (when (>= nargs 1)
+      (setf (aref (isa.avm1:avm1-tags cpu) (wrap 16 (- nargs 1))) a0t
+            (aref (isa.avm1:avm1-vals cpu) (wrap 16 (- nargs 1))) a0v))
+    (when (>= nargs 2)
+      (setf (aref (isa.avm1:avm1-tags cpu) (wrap 16 (- nargs 2))) a1t
+            (aref (isa.avm1:avm1-vals cpu) (wrap 16 (- nargs 2))) a1v))
+    (when (>= nargs 3)
+      (setf (aref (isa.avm1:avm1-tags cpu) (wrap 16 (- nargs 3))) a2t
+            (aref (isa.avm1:avm1-vals cpu) (wrap 16 (- nargs 3))) a2v))
+    (isa.avm1:avm1-enter-fn cpu fn nargs this-obj 1)
     (setf (isa.avm1:avm1-pc cpu) (isa.avm1:avm1-npc cpu))
     (let ((guard 0))
       (declare (type u32 guard))
@@ -422,7 +459,8 @@
           (declare (type u32 n))
           (when (= n 0) (return))
           (setq guard (+ guard n)))))
-    (setq *mv-cur-movie* oldmv)
+    (setq *mv-cur-movie* oldmv
+          *mv-cur-dict* olddict)
     (setf (isa.avm1:avm1-pc cpu) spc
           (isa.avm1:avm1-npc cpu) snpc
           (isa.avm1:avm1-cb cpu) scb
@@ -437,6 +475,22 @@
           (isa.avm1:avm1-scope cpu) sscope
           (isa.avm1:avm1-halt cpu) shalt)
     nil))
+
+(defun hle-avm1-call-fn (cpu fn this-obj mid)
+  "run function FN as THIS-OBJ in movie MID and restore the current activation"
+  (declare (type isa.avm1:avm1 cpu) (type u32 fn this-obj) (type u16 mid))
+  (hle-avm1-call-fn-n cpu fn this-obj mid 0 0 0 0 0 0 0))
+
+(defun hle-avm1-fire-handler-args (cpu o key mid nargs a0t a0v a1t a1v a2t a2v)
+  "call the function at property KEY of object O as O in movie MID with arguments"
+  (declare (type isa.avm1:avm1 cpu) (type u32 o key mid nargs)
+           (type u8 a0t a1t a2t) (type u64 a0v a1v a2v))
+  (when (and (/= o 0) (/= key 0)
+             (= (isa.avm1:avm1-obj-get o key) 1)
+             (= isa.avm1:*avm1-res-tag* isa.avm1:+t-fn+))
+    (hle-avm1-call-fn-n cpu (wrap 32 isa.avm1:*avm1-res-val*) o mid
+                        nargs a0t a0v a1t a1v a2t a2v))
+  nil)
 
 (defun hle-avm1-fire-handler (cpu o key mid)
   "call the function stored at property KEY of clip object O, as O in movie MID"
@@ -911,11 +965,13 @@
           (shalt (isa.avm1:avm1-halt cpu))
           (stry (isa.avm1:avm1-tdepth cpu))
           (sscope (isa.avm1:avm1-scope cpu))
-          (oldmv *mv-cur-movie*))
-      (declare (type u32 spc snpc scb scend scp scplen oldmv)
+          (oldmv *mv-cur-movie*)
+          (olddict *mv-cur-dict*))
+      (declare (type u32 spc snpc scb scend scp scplen oldmv olddict)
                (type u16 ssp sdepth stry) (type u8 sexc shalt)
                (type u32 sscope))
-      (setq *mv-cur-movie* mid)
+      (setq *mv-cur-movie* mid
+            *mv-cur-dict* (aref *mv-dict* mid))
       (setf (isa.avm1:avm1-scope cpu)
             (if (= (aref *mv-used* mid) 1) (aref *mv-obj* mid) 0)
             (isa.avm1:avm1-pc cpu) pay
@@ -941,7 +997,8 @@
             (declare (type u32 n))
             (setq k (+ k n))
             (when (= n 0) (return)))))
-      (setq *mv-cur-movie* oldmv)
+      (setq *mv-cur-movie* oldmv
+            *mv-cur-dict* olddict)
       (setf (isa.avm1:avm1-pc cpu) spc
             (isa.avm1:avm1-npc cpu) snpc
             (isa.avm1:avm1-cb cpu) scb
@@ -988,6 +1045,30 @@
             ((= st 1)
              (setf (aref *mv-act-state* mid) 3))
             (t (hle-avm1-clip-run mid ea len #x2)))))
+  nil)
+
+(defun hle-avm1-fire-unload-tree (mid)
+  "fire the onUnload property of every child clip of AVM1 movie MID, deepest first"
+  (declare (type u16 mid))
+  (when (and (= *rt-vm* +vm-avm1+) (= *rt-stop* +rt-ok+)
+             (< mid +mv-max+) (= (aref *mv-used* mid) 1)
+             (/= *avm1-key-onunload* 0))
+    (let ((n (aref *mv-count* mid))
+          (base (dl-base mid))
+          (i 0))
+      (declare (type u16 n) (type u32 base i))
+      (loop while (and (< i n) (= *rt-stop* +rt-ok+)) do
+        (let ((child (aref *dl* (+ base (* i +dl-size+) +dl-child+))))
+          (declare (type u32 child))
+          (when (and (/= child +mv-none+) (< child +mv-max+))
+            (hle-avm1-fire-unload-tree (wrap 16 child))
+            (when (= *rt-stop* +rt-ok+)
+              (let ((o (aref *mv-obj* (wrap 16 child))))
+                (declare (type u32 o))
+                (when (/= o 0)
+                  (hle-avm1-fire-handler *rt-avm1* o *avm1-key-onunload*
+                                         (wrap 16 child)))))))
+        (setq i (+ i 1)))))
   nil)
 
 (defun hle-movie-clip-unload (mid)
@@ -1611,6 +1692,7 @@
         (setq i (+ i 1)))))
   (hle-timers-tick cpu 0)
   (hle-avm1-load-tick cpu)
+  (hle-avm1-movie-tick cpu)
   nil)
 
 (defmacro mov-name-is (name s)
@@ -1640,11 +1722,12 @@
   "ASSetPropFlags" "setInterval"
   "clearInterval" "getBytesLoaded" "getBytesTotal" "getSWFVersion"
   "nextFrame" "prevFrame" "gotoAndPlay" "gotoAndStop"
-  "loadVariables" "loadVariablesNum")
+  "loadVariables" "loadVariablesNum"
+  "loadMovie" "loadMovieNum" "unloadMovie" "unloadMovieNum")
 
 (define-str-name-set-p avm1-host-void-method-p
   "registerClass" "allowDomain" "showSettings" "addListener"
-  "removeListener" "sendAndLoad" "loadMovie" "unloadMovie" "flush"
+  "removeListener" "sendAndLoad" "flush"
   "clear" "attachSound" "start" "stop" "setVolume" "getVolume" "setPan"
   "loadSound" "load" "send" "hideBuiltInItems")
 
@@ -2635,6 +2718,128 @@
                                            isa.avm1:+t-obj+ data)
                     (return-from hle-avm1-call-method
                       (hle-avm1-ret cpu base isa.avm1:+t-obj+ (wrap 64 o)))))))
+          (let ((mcl (hle-avm1-mcl-slot cpu (wrap 32 ov))))
+            (declare (type u32 mcl))
+            (when (> mcl 0)
+              (cond
+                ((mov-name-is name "loadClip")
+                 (if (< nargs 2)
+                     (return-from hle-avm1-call-method
+                       (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0))
+                     (let* ((a0 (wrap 16 (- sp 4)))
+                            (a1 (wrap 16 (- sp 5)))
+                            (u0 (aref (isa.avm1:avm1-tags cpu) a0))
+                            (v0 (aref (isa.avm1:avm1-vals cpu) a0))
+                            (u1 (aref (isa.avm1:avm1-tags cpu) a1))
+                            (v1 (aref (isa.avm1:avm1-vals cpu) a1))
+                            (url (wrap 32 v0))
+                            (start (wrap 16 *mv-cur-movie*))
+                            (tm (hle-avm1-target-mid cpu start u1 v1)))
+                       (declare (type u16 a0 a1 start tm) (type u8 u0 u1)
+                                (type u64 v0 v1) (type u32 url))
+                       (if (and (= u0 isa.avm1:+t-str+) (/= url 0) (/= tm #xFFFF)
+                                (/= (hle-avm1-movie-queue cpu tm url (wrap 32 ov)) 0))
+                           (return-from hle-avm1-call-method
+                             (hle-avm1-ret cpu base isa.avm1:+t-bool+ 1))
+                           (return-from hle-avm1-call-method
+                             (hle-avm1-ret cpu base isa.avm1:+t-bool+ 0))))))
+                ((mov-name-is name "unloadClip")
+                 (if (< nargs 1)
+                     (return-from hle-avm1-call-method
+                       (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0))
+                     (let* ((a0 (wrap 16 (- sp 4)))
+                            (u0 (aref (isa.avm1:avm1-tags cpu) a0))
+                            (v0 (aref (isa.avm1:avm1-vals cpu) a0))
+                            (start (wrap 16 *mv-cur-movie*))
+                            (tm (hle-avm1-target-mid cpu start u0 v0)))
+                       (declare (type u16 a0 start tm) (type u8 u0) (type u64 v0))
+                       (if (/= tm #xFFFF)
+                           (progn
+                             (hle-avm1-movie-unload cpu tm)
+                             (return-from hle-avm1-call-method
+                               (hle-avm1-ret cpu base isa.avm1:+t-bool+ 1)))
+                           (return-from hle-avm1-call-method
+                             (hle-avm1-ret cpu base isa.avm1:+t-bool+ 0))))))
+                ((mov-name-is name "getProgress")
+                 (if (< nargs 1)
+                     (return-from hle-avm1-call-method
+                       (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0))
+                     (let* ((a0 (wrap 16 (- sp 4)))
+                            (u0 (aref (isa.avm1:avm1-tags cpu) a0))
+                            (v0 (aref (isa.avm1:avm1-vals cpu) a0))
+                            (start (wrap 16 *mv-cur-movie*))
+                            (tm (hle-avm1-target-mid cpu start u0 v0))
+                            (ro (isa.avm1:avm1-make-obj cpu 8)))
+                       (declare (type u16 a0 start tm) (type u8 u0) (type u64 v0)
+                                (type u32 ro))
+                       (when (= ro 0)
+                         (return-from hle-avm1-call-method
+                           (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0)))
+                       (when (/= tm #xFFFF)
+                         (let ((b (hle-avm1-movie-bytes tm)))
+                           (declare (type u32 b))
+                           (mov-prop-set-int cpu ro "bytesLoaded" b)
+                           (mov-prop-set-int cpu ro "bytesTotal" b)))
+                       (return-from hle-avm1-call-method
+                         (hle-avm1-ret cpu base isa.avm1:+t-obj+ (wrap 64 ro))))))
+                ((mov-name-is name "addListener")
+                 (let* ((a0 (wrap 16 (- sp 4)))
+                        (u0 (aref (isa.avm1:avm1-tags cpu) a0))
+                        (v0 (aref (isa.avm1:avm1-vals cpu) a0))
+                        (ob (if (and (= u0 isa.avm1:+t-obj+) (/= (wrap 32 v0) 0))
+                                (wrap 32 v0) 0))
+                        (b (* (wrap 32 (- mcl 1)) +avm1-mcl-listener-max+))
+                        (n (aref *avm1-mcl-listener-n* (wrap 32 (- mcl 1))))
+                        (i 0) (found 0) (res 0))
+                   (declare (type u16 a0) (type u8 u0) (type u64 v0)
+                            (type u32 ob b n i found res))
+                   (loop while (and (< i n) (= found 0)) do
+                     (when (= (aref *avm1-mcl-listeners* (+ b i)) ob)
+                       (setq found 1))
+                     (setq i (+ i 1)))
+                   (if (= found 1)
+                       (setq res 1)
+                       (when (and (> ob 0) (< n +avm1-mcl-listener-max+))
+                         (let ((ix (+ b n)))
+                           (declare (type u32 ix))
+                           (setf (aref *avm1-mcl-listeners* ix) ob
+                                 (aref *avm1-mcl-lmid* ix) (wrap 16 *mv-cur-movie*)
+                                 (aref *avm1-mcl-listener-n* (wrap 32 (- mcl 1)))
+                                 (wrap 8 (+ n 1))
+                                 res 1))))
+                   (return-from hle-avm1-call-method
+                     (hle-avm1-ret cpu base isa.avm1:+t-bool+ (wrap 64 res)))))
+                ((mov-name-is name "removeListener")
+                 (let* ((a0 (wrap 16 (- sp 4)))
+                        (u0 (aref (isa.avm1:avm1-tags cpu) a0))
+                        (v0 (aref (isa.avm1:avm1-vals cpu) a0))
+                        (ob (if (and (= u0 isa.avm1:+t-obj+) (/= (wrap 32 v0) 0))
+                                (wrap 32 v0) 0))
+                        (b (* (wrap 32 (- mcl 1)) +avm1-mcl-listener-max+))
+                        (n (wrap 32 (aref *avm1-mcl-listener-n* (wrap 32 (- mcl 1)))))
+                        (j 0) (found 0))
+                   (declare (type u16 a0) (type u8 u0) (type u64 v0)
+                            (type u32 ob b n j found))
+                   (loop while (and (< j n) (= found 0)) do
+                     (if (= (aref *avm1-mcl-listeners* (+ b j)) ob)
+                         (progn
+                           (setq found 1)
+                           (let ((k (+ j 1)))
+                             (declare (type u32 k))
+                             (loop while (< k n) do
+                               (setf (aref *avm1-mcl-listeners* (+ b (- k 1)))
+                                     (aref *avm1-mcl-listeners* (+ b k))
+                                     (aref *avm1-mcl-lmid* (+ b (- k 1)))
+                                     (aref *avm1-mcl-lmid* (+ b k)))
+                               (setq k (+ k 1))))
+                           (setf (aref *avm1-mcl-listeners* (+ b (- n 1))) 0
+                                 (aref *avm1-mcl-lmid* (+ b (- n 1))) 0
+                                 (aref *avm1-mcl-listener-n* (wrap 32 (- mcl 1)))
+                                 (wrap 8 (- n 1))))
+                         nil)
+                     (setq j (+ j 1)))
+                   (return-from hle-avm1-call-method
+                     (hle-avm1-ret cpu base isa.avm1:+t-bool+ (wrap 64 found))))))))
           (when (mov-name-is name "addProperty")
             (return-from hle-avm1-call-method
               (hle-avm1-ret cpu base isa.avm1:+t-bool+ 1)))
@@ -2680,8 +2885,22 @@
                                            +dl-depth+)))))
              (return-from hle-avm1-call-method
                (hle-avm1-ret cpu base isa.avm1:+t-int+ (wrap 64 res)))))
-          ((and (= nargs 1) (mov-name-is name "loadMovie")))
-          ((and (= nargs 0) (mov-name-is name "unloadMovie")))
+          ((and (<= 1 nargs 2) (mov-name-is name "loadMovie"))
+           (let* ((ai (wrap 16 (- (+ (wrap 32 base) nargs) 1)))
+                  (at (aref (isa.avm1:avm1-tags cpu) ai))
+                  (av (aref (isa.avm1:avm1-vals cpu) ai))
+                  (url (if (= at isa.avm1:+t-str+)
+                           (wrap 32 av)
+                           (isa.avm1:avm1-val-to-str cpu at av))))
+             (declare (type u16 ai) (type u8 at) (type u64 av) (type u32 url))
+             (when (/= url 0)
+               (hle-avm1-movie-queue cpu mid url 0)))
+           (return-from hle-avm1-call-method
+             (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0)))
+          ((and (= nargs 0) (mov-name-is name "unloadMovie"))
+           (hle-avm1-movie-unload cpu mid)
+           (return-from hle-avm1-call-method
+             (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0)))
           ((and (<= 1 nargs 2) (mov-name-is name "loadVariables"))
            (let* ((ai (wrap 16 (- (+ (wrap 32 base) nargs) 1)))
                   (at (aref (isa.avm1:avm1-tags cpu) ai))
@@ -2775,8 +2994,13 @@
                            (if (= co 0)
                                (return-from hle-avm1-call-method
                                  (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0))
-                               (return-from hle-avm1-call-method
-                                 (hle-avm1-ret cpu base isa.avm1:+t-obj+ (wrap 64 co))))))))
+                               (progn
+                                 (isa.avm1:avm1-obj-set
+                                  cpu co (make-avm1-lit cpu "_name")
+                                  isa.avm1:+t-str+ (wrap 64 nname))
+                                 (return-from hle-avm1-call-method
+                                   (hle-avm1-ret cpu base isa.avm1:+t-obj+
+                                                 (wrap 64 co)))))))))
                  (return-from hle-avm1-call-method
                    (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0)))))
           ((and (>= nargs 3) (mov-name-is name "attachMovie"))
@@ -3075,7 +3299,9 @@
          (is-color (and (= (aref (isa.avm1:avm1-tags cpu) nt) isa.avm1:+t-str+)
                         (mov-name-is name "Color")))
          (is-sound (and (= (aref (isa.avm1:avm1-tags cpu) nt) isa.avm1:+t-str+)
-                        (mov-name-is name "Sound"))))
+                        (mov-name-is name "Sound")))
+         (is-mcl (and (= (aref (isa.avm1:avm1-tags cpu) nt) isa.avm1:+t-str+)
+                      (mov-name-is name "MovieClipLoader"))))
     (declare (type u16 sp nt ct base) (type u32 nargs name))
     ;; a guest function constructor: make an instance and enter its body
     (unless is-arr
@@ -3124,6 +3350,11 @@
         (mov-prop-set-int cpu o "__pan" 0)
         (hle-avm1-snd-set-prop cpu o 0 0)
         (hle-avm1-snd-set-prop cpu o 1 0))
+      (when is-mcl
+        (let ((slot (hle-avm1-mcl-alloc)))
+          (declare (type u32 slot))
+          (when (> slot 0)
+            (mov-prop-set-int cpu o "__mcl" (wrap 32 slot)))))
       (when is-arr
         (dotimes (i nargs)
           (let ((buf (isa.avm1:avm1-alloc cpu 16))
@@ -3235,6 +3466,13 @@
           *avm1-key-onsoundcomplete* (make-avm1-lit cpu "onSoundComplete")
           *avm1-key-onunload* (make-avm1-lit cpu "onUnload")
           *avm1-key-ondata* (make-avm1-lit cpu "onData")
+          *avm1-key-onload* (make-avm1-lit cpu "onLoad")
+          *avm1-key-onloadstart* (make-avm1-lit cpu "onLoadStart")
+          *avm1-key-onloadprogress* (make-avm1-lit cpu "onLoadProgress")
+          *avm1-key-onloadcomplete* (make-avm1-lit cpu "onLoadComplete")
+          *avm1-key-onloaderror* (make-avm1-lit cpu "onLoadError")
+          *avm1-key-onloadinit* (make-avm1-lit cpu "onLoadInit")
+          *avm1-key-mcl* (make-avm1-lit cpu "__mcl")
           *avm1-key-xmouse* (make-avm1-lit cpu "_xmouse")
           *avm1-key-ymouse* (make-avm1-lit cpu "_ymouse")
           *avm1-key-onmousemove* (make-avm1-lit cpu "onMouseMove")
@@ -3257,7 +3495,11 @@
           *avm1-drag-haslim* 0
           *avm1-mouse-visible* 1
           *avm1-mouse-n* 0
-          *avm1-load-n* 0)
+          *avm1-load-n* 0
+          *avm1-ml-n* 0
+          *avm1-mcl-used* 0)
+    (dotimes (i +avm1-mcl-max+)
+      (setf (aref *avm1-mcl-listener-n* i) 0))
     (dotimes (i +avm1-mouse-listener-max+)
       (setf (aref *avm1-mouse-listeners* i) 0))
     (let ((key (isa.avm1:avm1-make-obj cpu 8)))
@@ -3272,9 +3514,10 @@
           (objproto (isa.avm1:avm1-make-obj cpu 8))
           (mc (isa.avm1:avm1-make-obj cpu 8))
           (mcproto (isa.avm1:avm1-make-obj cpu 8))
-          (mouse (isa.avm1:avm1-make-obj cpu 8)))
+          (mouse (isa.avm1:avm1-make-obj cpu 8))
+          (mcl (isa.avm1:avm1-make-obj cpu 8)))
       (when (and (/= stage 0) (/= sys 0) (/= sec 0) (/= obj 0) (/= objproto 0)
-                 (/= mc 0) (/= mcproto 0) (/= mouse 0))
+                 (/= mc 0) (/= mcproto 0) (/= mouse 0) (/= mcl 0))
         (setq *avm1-object-proto* objproto
               *avm1-movieclip-proto* mcproto)
         (isa.avm1:avm1-obj-set-proto mcproto objproto)
@@ -3297,6 +3540,7 @@
         (isa.avm1:avm1-obj-set cpu g (make-avm1-lit cpu "MovieClip") isa.avm1:+t-obj+ mc)
         (isa.avm1:avm1-obj-set cpu g (make-avm1-lit cpu "movieclip") isa.avm1:+t-obj+ mc)
         (isa.avm1:avm1-obj-set cpu g (make-avm1-lit cpu "Mouse") isa.avm1:+t-obj+ mouse)
+        (isa.avm1:avm1-obj-set cpu g (make-avm1-lit cpu "MovieClipLoader") isa.avm1:+t-obj+ mcl)
         (setq *avm1-mouse-obj* mouse)))
     (let ((so (isa.avm1:avm1-make-obj cpu 8)))
       (when (/= so 0)
@@ -3866,6 +4110,58 @@
                       (type u32 url) (type s32 level))
              (when (and (= level 0) (/= url 0))
                (hle-avm1-load-variables cpu 0 url))
+             (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0)))
+          ((and (= len 9) (bytes= ea "loadMovie") (>= nargs 2))
+           (let* ((i0 (wrap 16 (- (+ (wrap 32 base) nargs) 1)))
+                  (i1 (wrap 16 (- (+ (wrap 32 base) nargs) 2)))
+                  (u0 (aref (isa.avm1:avm1-tags cpu) i0))
+                  (v0 (aref (isa.avm1:avm1-vals cpu) i0))
+                  (u1 (aref (isa.avm1:avm1-tags cpu) i1))
+                  (v1 (aref (isa.avm1:avm1-vals cpu) i1))
+                  (url (if (= u0 isa.avm1:+t-str+)
+                           (wrap 32 v0)
+                           (isa.avm1:avm1-val-to-str cpu u0 v0)))
+                  (start (wrap 16 *mv-cur-movie*))
+                  (tm (hle-avm1-target-mid cpu start u1 v1)))
+             (declare (type u16 i0 i1 start tm) (type u8 u0 u1)
+                      (type u64 v0 v1) (type u32 url))
+             (when (and (/= url 0) (/= tm #xFFFF))
+               (hle-avm1-movie-queue cpu tm url 0))
+             (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0)))
+          ((and (= len 12) (bytes= ea "loadMovieNum") (>= nargs 2))
+           (let* ((i0 (wrap 16 (- (+ (wrap 32 base) nargs) 1)))
+                  (i1 (wrap 16 (- (+ (wrap 32 base) nargs) 2)))
+                  (u0 (aref (isa.avm1:avm1-tags cpu) i0))
+                  (v0 (aref (isa.avm1:avm1-vals cpu) i0))
+                  (url (if (= u0 isa.avm1:+t-str+)
+                           (wrap 32 v0)
+                           (isa.avm1:avm1-val-to-str cpu u0 v0)))
+                  (level (isa.avm1:avm1-to-i32
+                          (aref (isa.avm1:avm1-tags cpu) i1)
+                          (aref (isa.avm1:avm1-vals cpu) i1))))
+             (declare (type u16 i0 i1) (type u8 u0) (type u64 v0)
+                      (type u32 url) (type s32 level))
+             (when (and (= level 0) (/= url 0))
+               (hle-avm1-movie-queue cpu 0 url 0))
+             (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0)))
+          ((and (= len 11) (bytes= ea "unloadMovie") (>= nargs 1))
+           (let* ((i0 (wrap 16 (- (+ (wrap 32 base) nargs) 1)))
+                  (start (wrap 16 *mv-cur-movie*))
+                  (tm (hle-avm1-target-mid cpu start
+                                           (aref (isa.avm1:avm1-tags cpu) i0)
+                                           (aref (isa.avm1:avm1-vals cpu) i0))))
+             (declare (type u16 i0 start tm))
+             (when (/= tm #xFFFF)
+               (hle-avm1-movie-unload cpu tm))
+             (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0)))
+          ((and (= len 14) (bytes= ea "unloadMovieNum") (>= nargs 1))
+           (let* ((i0 (wrap 16 (- (+ (wrap 32 base) nargs) 1)))
+                  (level (isa.avm1:avm1-to-i32
+                          (aref (isa.avm1:avm1-tags cpu) i0)
+                          (aref (isa.avm1:avm1-vals cpu) i0))))
+             (declare (type u16 i0) (type s32 level))
+             (when (= level 0)
+               (hle-avm1-movie-unload cpu 0))
              (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0)))
           ((and (= len 14) (bytes= ea "getBytesLoaded"))
            (hle-avm1-ret cpu base isa.avm1:+t-int+ (wrap 64 *rt-swf-bytes*)))
@@ -10492,6 +10788,202 @@
             (when (/= *avm1-key-ondata* 0)
               (hle-avm1-fire-handler cpu o *avm1-key-ondata* mid))
             (hle-avm1-clip-dispatch mid #x100))))))
+  nil)
+
+;;; ---- AVM1 loadMovie and MovieClipLoader ---------------------------------
+;;;
+;;; [RUFFLE] core/src/loader.rs (MovieClipLoader): loadClip returns true or
+;;; false, onLoadComplete carries the HTTP status (0 for a local file), a
+;;; failed load broadcasts onLoadError with "LoadNeverCompleted", onLoadInit
+;;; runs after the loaded movie's first frame, and the loader object itself is
+;;; its first listener.  core/src/display_object/movie_clip.rs: a target clip's
+;;; load event runs before the loaded movie's frame-1 actions.
+
+(defun hle-avm1-mcl-slot (cpu o)
+  "the MovieClipLoader slot of AVM1 object O, or 0"
+  (declare (type isa.avm1:avm1 cpu) (type u32 o))
+  (if (and (/= o 0) (/= *avm1-key-mcl* 0)
+           (= (isa.avm1:avm1-obj-get o *avm1-key-mcl*) 1))
+      (let ((v (sext 32 (isa.avm1:avm1-to-i32 isa.avm1:*avm1-res-tag*
+                                             isa.avm1:*avm1-res-val*))))
+        (declare (type s32 v))
+        (if (and (>= v 1) (<= v +avm1-mcl-max+)) (wrap 32 v) 0))
+      0))
+
+(defun hle-avm1-mcl-alloc ()
+  "the next MovieClipLoader slot, or 0 when the table is full"
+  (if (< *avm1-mcl-used* +avm1-mcl-max+)
+      (let ((slot (wrap 32 (+ *avm1-mcl-used* 1)))
+            (mid (wrap 16 *mv-cur-movie*)))
+        (declare (type u32 slot) (type u16 mid))
+        (when (>= mid +mv-max+) (setq mid 0))
+        (setf *avm1-mcl-used* slot
+              (aref *avm1-mcl-mid* (wrap 32 (- slot 1))) mid
+              (aref *avm1-mcl-listener-n* (wrap 32 (- slot 1))) 0)
+        slot)
+      0))
+
+(defun hle-avm1-target-mid (cpu start tag val)
+  "resolve an AVM1 load target: a level number (0 for the root) or a clip path"
+  (declare (type isa.avm1:avm1 cpu) (type u16 start) (type u8 tag) (type u64 val))
+  (cond ((or (= tag isa.avm1:+t-int+) (= tag isa.avm1:+t-num+))
+         (let ((lv (isa.avm1:avm1-to-i32 tag val)))
+           (declare (type s32 lv))
+           (if (= lv 0) 0 #xFFFF)))
+        ((or (= tag isa.avm1:+t-undef+) (= tag isa.avm1:+t-null+)) #xFFFF)
+        (t (hle-avm1-value-clip cpu start tag val))))
+
+(defun hle-avm1-movie-queue (cpu mid url loader)
+  "queue a local movie or image load for AVM1 movie MID; LOADER is 0 or an object"
+  (declare (type isa.avm1:avm1 cpu) (type u16 mid) (type u32 url loader))
+  (if (and (/= url 0) (< mid +mv-max+) (= (aref *mv-used* mid) 1)
+           (< *avm1-ml-n* +avm1-ml-max+))
+      (let ((buf (hle-avm1-url-read cpu url))
+            (len *hle-url-read-len*))
+        (declare (type u32 buf len))
+        (if (or (/= loader 0) (/= buf 0))
+            (let ((k *avm1-ml-n*))
+              (declare (type u32 k))
+              (setf (aref *avm1-ml-mid* k) mid
+                    (aref *avm1-ml-buf* k) buf
+                    (aref *avm1-ml-len* k) (wrap 32 len)
+                    (aref *avm1-ml-loader* k) loader)
+              (setq *avm1-ml-n* (+ k 1))
+              1)
+            0))
+      0))
+
+(defun hle-avm1-movie-bytes (mid)
+  "the loaded byte count of AVM1 movie MID for MovieClipLoader.getProgress"
+  (declare (type u16 mid))
+  (if (or (>= mid +mv-max+) (= (aref *mv-used* mid) 0))
+      0
+      (let ((d (aref *mv-dict* mid)))
+        (declare (type u8 d))
+        (cond ((and (> d 0) (< d +mv-dict-max+)) (aref *ld-raw-len* d))
+              ((= mid 0) (wrap 32 *rt-swf-bytes*))
+              (t 0)))))
+
+(defun hle-avm1-movie-unload (cpu mid)
+  "unload the content of AVM1 movie MID, firing its unload handler and actions"
+  (declare (type isa.avm1:avm1 cpu) (type u16 mid))
+  (when (and (< mid +mv-max+) (= (aref *mv-used* mid) 1))
+    (let ((o (aref *mv-obj* mid)))
+      (declare (type u32 o))
+      (when (and (/= o 0) (/= *avm1-key-onunload* 0))
+        (hle-avm1-fire-handler cpu o *avm1-key-onunload* mid)))
+    (hle-movie-clip-unload mid)
+    (mv-unload-contents mid))
+  nil)
+
+(defun hle-avm1-mcl-dispatch (cpu loader slot key nargs a0t a0v a1t a1v a2t a2v)
+  "broadcast one MovieClipLoader event from loader instance LOADER in SLOT"
+  (declare (type isa.avm1:avm1 cpu) (type u32 loader slot nargs)
+           (type u8 a0t a1t a2t) (type u64 a0v a1v a2v))
+  (when (and (> slot 0) (<= slot +avm1-mcl-max+) (/= key 0))
+    (let ((mid (aref *avm1-mcl-mid* (wrap 32 (- slot 1)))))
+      (declare (type u16 mid))
+      (hle-avm1-fire-handler-args cpu loader key mid nargs
+                                  a0t a0v a1t a1v a2t a2v)
+      (let ((n (aref *avm1-mcl-listener-n* (wrap 32 (- slot 1))))
+            (base (* (wrap 32 (- slot 1)) +avm1-mcl-listener-max+)))
+        (declare (type u8 n) (type u32 base))
+        (dotimes (i n)
+          (when (and (= *rt-stop* +rt-ok+) (= *rt-vm* +vm-avm1+))
+            (let ((o (aref *avm1-mcl-listeners* (+ base (wrap 32 i))))
+                  (lm (aref *avm1-mcl-lmid* (+ base (wrap 32 i)))))
+              (declare (type u32 o) (type u16 lm))
+              (when (/= o 0)
+                (hle-avm1-fire-handler-args cpu o key lm nargs
+                                            a0t a0v a1t a1v a2t a2v))))))))
+  nil)
+
+(defun hle-avm1-movie-install-bytes (mid buf len)
+  "install SWF, PNG or JPEG bytes BUF/LEN into AVM1 movie MID -> 1 or 0"
+  (declare (type u16 mid) (type u32 buf len))
+  (when (or (= buf 0) (< len 4) (>= mid +mv-max+)
+            (= (aref *mv-used* mid) 0))
+    (return-from hle-avm1-movie-install-bytes 0))
+  (if (and (>= len 8)
+           (or (= (mem-read 8 buf) 70) (= (mem-read 8 buf) 67)
+               (= (mem-read 8 buf) 90))
+           (= (mem-read 8 (+ buf 1)) 87) (= (mem-read 8 (+ buf 2)) 83))
+      (mv-load-install mid buf len)
+      (let ((pic (bitmap-png-pic buf len)))
+        (declare (type u32 pic))
+        (when (= pic 0) (setq pic (bitmap-jpeg-pic buf len)))
+        (if (/= pic 0)
+            (mv-load-install-image mid pic (wrap 32 *bitmap-dec-w*)
+                                   (wrap 32 *bitmap-dec-h*))
+            0))))
+
+(defun hle-avm1-movie-tick (cpu)
+  "deliver one queued AVM1 loadMovie or MovieClipLoader load and fire its events"
+  (declare (type isa.avm1:avm1 cpu))
+  (when (and (> *avm1-ml-n* 0) (= *rt-vm* +vm-avm1+) (= *rt-stop* +rt-ok+))
+    (let ((mid (aref *avm1-ml-mid* 0))
+          (buf (aref *avm1-ml-buf* 0))
+          (len (aref *avm1-ml-len* 0))
+          (loader (aref *avm1-ml-loader* 0))
+          (n *avm1-ml-n*)
+          (i 1))
+      (declare (type u16 mid) (type u32 buf len loader n i))
+      (loop while (< i n) do
+        (setf (aref *avm1-ml-mid* (- i 1)) (aref *avm1-ml-mid* i)
+              (aref *avm1-ml-buf* (- i 1)) (aref *avm1-ml-buf* i)
+              (aref *avm1-ml-len* (- i 1)) (aref *avm1-ml-len* i)
+              (aref *avm1-ml-loader* (- i 1)) (aref *avm1-ml-loader* i))
+        (setq i (+ i 1)))
+      (setq *avm1-ml-n* (- n 1))
+      (when (and (< mid +mv-max+) (= (aref *mv-used* mid) 1))
+        (let* ((slot (if (/= loader 0) (hle-avm1-mcl-slot cpu loader) 0))
+               (targetobj (aref *mv-obj* mid))
+               (tt (if (/= targetobj 0) isa.avm1:+t-obj+ isa.avm1:+t-undef+)))
+          (declare (type u32 slot targetobj) (type u8 tt))
+          (when (and (/= loader 0) (> slot 0))
+            (hle-avm1-mcl-dispatch cpu loader slot *avm1-key-onloadstart* 1
+                                   tt (wrap 64 targetobj) 0 0 0 0))
+          (when (and (= *rt-stop* +rt-ok+)
+                     (< mid +mv-max+) (= (aref *mv-used* mid) 1))
+            (when (and (/= loader 0) (> slot 0) (/= buf 0))
+              (hle-avm1-mcl-dispatch cpu loader slot *avm1-key-onloadprogress* 3
+                                     tt (wrap 64 targetobj)
+                                     isa.avm1:+t-int+ (wrap 64 len)
+                                     isa.avm1:+t-int+ (wrap 64 len)))
+            (let ((installed (if (/= buf 0)
+                                 (hle-avm1-movie-install-bytes mid buf len)
+                                 0)))
+              (declare (type u32 installed))
+              (if (= installed 1)
+                  (progn
+                    (when (and (/= loader 0) (> slot 0))
+                      (hle-avm1-mcl-dispatch cpu loader slot *avm1-key-onloadcomplete* 2
+                                             tt (wrap 64 targetobj)
+                                             isa.avm1:+t-int+ 0 0 0))
+                    ;; the target clip's own onLoad runs before the loaded
+                    ;; movie's first-frame actions, as in Flash
+                    (when (and (/= *avm1-key-onload* 0) (= *rt-stop* +rt-ok+))
+                      (let ((o (aref *mv-obj* mid)))
+                        (declare (type u32 o))
+                        (when (/= o 0)
+                          (hle-avm1-fire-handler cpu o *avm1-key-onload* mid))))
+                    (when (and (= *rt-stop* +rt-ok+)
+                               (< mid +mv-max+) (= (aref *mv-used* mid) 1))
+                      (movie-step mid 0))
+                    (when (and (/= loader 0) (> slot 0) (= *rt-stop* +rt-ok+)
+                               (< mid +mv-max+) (= (aref *mv-used* mid) 1))
+                      (let ((o (aref *mv-obj* mid)))
+                        (declare (type u32 o))
+                        (hle-avm1-mcl-dispatch cpu loader slot *avm1-key-onloadinit* 1
+                                               (if (/= o 0) isa.avm1:+t-obj+ isa.avm1:+t-undef+)
+                                               (wrap 64 o) 0 0 0 0))))
+                  (when (and (/= loader 0) (> slot 0))
+                    (let ((msg (make-avm1-lit cpu "LoadNeverCompleted")))
+                      (declare (type u32 msg))
+                      (hle-avm1-mcl-dispatch cpu loader slot *avm1-key-onloaderror* 2
+                                             tt (wrap 64 targetobj)
+                                             isa.avm1:+t-str+ (wrap 64 msg)
+                                             0 0))))))))))
   nil)
 
 (defun hle-ba-from-bytes (cpu buf len)

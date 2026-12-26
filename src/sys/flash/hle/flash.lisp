@@ -645,11 +645,58 @@
            (= isa.avm1:*avm1-res-tag* isa.avm1:+t-fn+))
       1 0))
 
-(defun hle-avm1-clip-button-p (o)
-  "1 if AVM1 clip object O has a button-event handler property"
-  (declare (type u32 o))
+(defun hle-avm1-clip-flags (ea len)
+  "OR of effective clip action event flags in byte range EA/LEN"
+  (declare (type u32 ea len))
+  (let ((fw (if (>= (mem-read 32 (+ +rt-swfix+ swf-ix-ver)) 6) 4 2))
+        (end (+ ea len))
+        (p (+ ea 2))
+        (all 0)
+        (flags 0)
+        (done 0))
+    (declare (type u32 fw end p all flags))
+    (when (<= (+ p fw) end)
+      (setq all (if (= fw 4) (le32 p) (wrap 32 (le16 p)))
+            p (+ p fw))
+      (loop while (= done 0) do
+        (if (> (+ p fw) end)
+            (setq done 1)
+            (let ((ev 0) (sz 0))
+              (declare (type u32 ev sz))
+              (setq ev (if (= fw 4) (le32 p) (wrap 32 (le16 p)))
+                    p (+ p fw))
+              (if (= ev 0)
+                  (setq done 1)
+                  (if (> (+ p 4) end)
+                      (setq done 1)
+                      (progn
+                        (setq sz (le32 p) p (+ p 4))
+                        (if (and (/= (logand ev #x20000) 0) (< sz 1))
+                            (setq done 1)
+                            (progn
+                              (when (/= (logand ev #x20000) 0)
+                                (setq p (+ p 1) sz (- sz 1)))
+                              (if (> sz (- end p))
+                                  (setq done 1)
+                                  (progn
+                                    (setq flags (logior flags (logand ev all)))
+                                    (setq p (+ p sz)))))))))))))
+    flags))
+
+(defun hle-avm1-movie-clip-flags (mid)
+  "effective clip action flags of movie MID"
+  (declare (type u16 mid))
+  (if (and (< mid +mv-max+) (= (aref *mv-used* mid) 1)
+           (/= (aref *mv-act-len* mid) 0))
+      (hle-avm1-clip-flags (aref *mv-act-ea* mid) (aref *mv-act-len* mid))
+      0))
+
+(defun hle-avm1-clip-button-p (mid o)
+  "1 if AVM1 clip object O has a button-event handler or clip action"
+  (declare (type u16 mid) (type u32 o))
   (if (and (/= o 0)
-           (or (= (hle-avm1-obj-handler-p o *avm1-key-onpress*) 1)
+           (or (/= (logand (hle-avm1-movie-clip-flags mid) #x3FC00) 0)
+               (= (hle-avm1-obj-handler-p o *avm1-key-onpress*) 1)
                (= (hle-avm1-obj-handler-p o *avm1-key-onrelease*) 1)
                (= (hle-avm1-obj-handler-p o *avm1-key-onreleaseoutside*) 1)
                (= (hle-avm1-obj-handler-p o *avm1-key-onrollover*) 1)
@@ -672,14 +719,184 @@
                                            isa.avm1:*avm1-res-val*) 0)
                 1 0)))))
 
+(defun hle-avm1-clip-run (mid ea len event)
+  "run clip action records in EA/LEN matching EVENT bit"
+  (declare (type u16 mid) (type u32 ea len event))
+  (when (and (= *rt-vm* +vm-avm1+) (= *rt-stop* +rt-ok+)
+             (/= ea 0) (> len 6))
+    (let ((fw (if (>= (mem-read 32 (+ +rt-swfix+ swf-ix-ver)) 6) 4 2))
+          (end (+ ea len))
+          (p (+ ea 2))
+          (all 0)
+          (done 0))
+      (declare (type u32 fw end p all))
+      (when (<= (+ p fw) end)
+        (setq all (if (= fw 4) (le32 p) (wrap 32 (le16 p)))
+              p (+ p fw))
+        (loop while (and (= done 0) (= *rt-stop* +rt-ok+)) do
+          (if (> (+ p fw) end)
+              (setq done 1)
+              (let ((ev 0) (sz 0))
+                (declare (type u32 ev sz))
+                (setq ev (if (= fw 4) (le32 p) (wrap 32 (le16 p)))
+                      p (+ p fw))
+                (if (= ev 0)
+                    (setq done 1)
+                    (if (> (+ p 4) end)
+                        (setq done 1)
+                        (progn
+                          (setq sz (le32 p) p (+ p 4))
+                          (if (and (/= (logand ev #x20000) 0) (< sz 1))
+                              (setq done 1)
+                              (progn
+                                (when (/= (logand ev #x20000) 0)
+                                  (setq p (+ p 1) sz (- sz 1)))
+                                (if (> sz (- end p))
+                                    (setq done 1)
+                                    (progn
+                                      (when (and (/= sz 0)
+                                                 (/= (logand ev all event) 0))
+                                        (hle-avm1-run-block mid p sz))
+                                      (setq p (+ p sz)))))))))))))
+  nil)))
+
+(defun hle-avm1-clip-dispatch (mid event)
+  "run matching clip actions of movie MID for EVENT"
+  (declare (type u16 mid) (type u32 event))
+  (when (and (< mid +mv-max+) (= (aref *mv-used* mid) 1)
+             (/= (aref *mv-act-len* mid) 0))
+    (hle-avm1-clip-run mid (aref *mv-act-ea* mid) (aref *mv-act-len* mid) event))
+  nil)
+
 (defun hle-avm1-fire-movie (mid key)
-  "call handler KEY of AVM1 movie MID's clip object"
+  "call handler KEY and matching clip actions of AVM1 movie MID"
   (declare (type u16 mid) (type u32 key))
   (when (and (/= key 0) (< mid +mv-max+) (= (aref *mv-used* mid) 1))
+    (let ((flag 0))
+      (cond ((= key *avm1-key-onpress*) (setq flag #x400))
+            ((= key *avm1-key-onrelease*) (setq flag #x800))
+            ((= key *avm1-key-onreleaseoutside*) (setq flag #x1000))
+            ((= key *avm1-key-onrollover*) (setq flag #x2000))
+            ((= key *avm1-key-onrollout*) (setq flag #x4000))
+            ((= key *avm1-key-ondragover*) (setq flag #x8000))
+            ((= key *avm1-key-ondragout*) (setq flag #x10000))
+            (t nil))
+      (when (/= flag 0) (hle-avm1-clip-dispatch mid flag)))
     (let ((o (aref *mv-obj* mid)))
       (declare (type u32 o))
       (when (/= o 0)
         (hle-avm1-fire-handler *rt-avm1* o key mid))))
+  nil)
+
+(defun hle-avm1-run-block (mid pay len)
+  "run an AVM1 action block in movie MID saving the current activation"
+  (declare (type u16 mid) (type u32 pay len))
+  (when (and (= *rt-vm* +vm-avm1+) (= *rt-stop* +rt-ok+)
+             (> len 0) (< mid +mv-max+))
+    (let* ((cpu *rt-avm1*)
+           (spc (isa.avm1:avm1-pc cpu))
+          (snpc (isa.avm1:avm1-npc cpu))
+          (scb (isa.avm1:avm1-cb cpu))
+          (scend (isa.avm1:avm1-cend cpu))
+          (scp (isa.avm1:avm1-cp cpu))
+          (scplen (isa.avm1:avm1-cplen cpu))
+          (ssp (isa.avm1:avm1-sp cpu))
+          (sdepth (isa.avm1:avm1-depth cpu))
+          (sexc (isa.avm1:avm1-exc cpu))
+          (sxarg (isa.avm1:avm1-xarg cpu))
+          (shalt (isa.avm1:avm1-halt cpu))
+          (stry (isa.avm1:avm1-tdepth cpu))
+          (sscope (isa.avm1:avm1-scope cpu))
+          (oldmv *mv-cur-movie*))
+      (declare (type u32 spc snpc scb scend scp scplen oldmv)
+               (type u16 ssp sdepth stry) (type u8 sexc shalt)
+               (type u32 sscope))
+      (setq *mv-cur-movie* mid)
+      (setf (isa.avm1:avm1-scope cpu)
+            (if (= (aref *mv-used* mid) 1) (aref *mv-obj* mid) 0)
+            (isa.avm1:avm1-pc cpu) pay
+            (isa.avm1:avm1-npc cpu) pay
+            (isa.avm1:avm1-cb cpu) pay
+            (isa.avm1:avm1-cend cpu) (wrap 32 (+ pay len))
+            (isa.avm1:avm1-cp cpu) 0
+            (isa.avm1:avm1-cplen cpu) 0
+            (isa.avm1:avm1-sp cpu) 0
+            (isa.avm1:avm1-depth cpu) 0
+            (isa.avm1:avm1-exc cpu) 0
+            (isa.avm1:avm1-xarg cpu) 0
+            (isa.avm1:avm1-tdepth cpu) 0
+            (isa.avm1:avm1-halt cpu) isa.avm1:+halt-run+)
+      (let ((k 0))
+        (declare (type u32 k))
+        (loop
+          (when (/= (isa.avm1:avm1-exc cpu) 0)
+            (unless (= (rt-handle-avm1 cpu) 1) (return)))
+          (when (/= (isa.avm1:avm1-halt cpu) isa.avm1:+halt-run+) (return))
+          (when (or (>= k #x1E8480) (/= *rt-stop* +rt-ok+)) (return))
+          (let ((n (isa.avm1:avm1-run cpu 1000000)))
+            (declare (type u32 n))
+            (setq k (+ k n))
+            (when (= n 0) (return)))))
+      (setq *mv-cur-movie* oldmv)
+      (setf (isa.avm1:avm1-pc cpu) spc
+            (isa.avm1:avm1-npc cpu) snpc
+            (isa.avm1:avm1-cb cpu) scb
+            (isa.avm1:avm1-cend cpu) scend
+            (isa.avm1:avm1-cp cpu) scp
+            (isa.avm1:avm1-cplen cpu) scplen
+            (isa.avm1:avm1-sp cpu) ssp
+            (isa.avm1:avm1-depth cpu) sdepth
+            (isa.avm1:avm1-exc cpu) sexc
+            (isa.avm1:avm1-xarg cpu) sxarg
+            (isa.avm1:avm1-halt cpu) shalt
+            (isa.avm1:avm1-tdepth cpu) stry
+            (isa.avm1:avm1-scope cpu) sscope)))
+  nil)
+
+(defun hle-movie-clip-load (mid)
+  "fire a placed AVM1 clip's load actions once"
+  (declare (type u16 mid))
+  (when (and (= *rt-vm* +vm-avm1+) (= *rt-stop* +rt-ok+)
+             (< mid +mv-max+) (= (aref *mv-used* mid) 1)
+             (= (aref *mv-act-state* mid) 0)
+             (/= (aref *mv-act-len* mid) 0))
+    (setf (aref *mv-act-state* mid) 1)
+    (let ((ea (aref *mv-act-ea* mid)) (len (aref *mv-act-len* mid)))
+      (declare (type u32 ea len))
+      (hle-avm1-clip-run mid ea len #x1)))
+  nil)
+
+(defun hle-movie-clip-tick (mid)
+  "advance an AVM1 placed clip's load and enterFrame actions"
+  (declare (type u16 mid))
+  (when (and (= *rt-vm* +vm-avm1+) (= *rt-stop* +rt-ok+)
+             (< mid +mv-max+) (= (aref *mv-used* mid) 1)
+             (/= (aref *mv-act-len* mid) 0))
+    (let ((st (aref *mv-act-state* mid))
+          (ea (aref *mv-act-ea* mid))
+          (len (aref *mv-act-len* mid)))
+      (declare (type u8 st) (type u32 ea len))
+      (cond ((= st 0)
+             (setf (aref *mv-act-state* mid) 1)
+             (hle-avm1-clip-run mid ea len #x1))
+            ((= st 1)
+             (setf (aref *mv-act-state* mid) 3))
+            (t (hle-avm1-clip-run mid ea len #x2)))))
+  nil)
+
+(defun hle-movie-clip-unload (mid)
+  "fire and clear the unload actions of AVM1 movie MID"
+  (declare (type u16 mid))
+  (when (< mid +mv-max+)
+    (let ((ea (aref *mv-act-ea* mid))
+          (len (aref *mv-act-len* mid)))
+      (declare (type u32 ea len))
+      (setf (aref *mv-act-ea* mid) 0
+            (aref *mv-act-len* mid) 0
+            (aref *mv-act-state* mid) 0)
+      (when (and (= *rt-vm* +vm-avm1+) (= *rt-stop* +rt-ok+)
+                 (/= len 0))
+        (hle-avm1-clip-run mid ea len #x4))))
   nil)
 
 (defun hle-avm1-pick-movie (mid px py)
@@ -712,7 +929,7 @@
         (let ((o (aref *mv-obj* mid)))
           (declare (type u32 o))
           (if (and (/= o 0)
-                   (= (hle-avm1-clip-button-p o) 1)
+                   (= (hle-avm1-clip-button-p mid o) 1)
                    (= (hle-avm1-hit-point mid px py 1) 1))
               mid
               #xFFFF)))))

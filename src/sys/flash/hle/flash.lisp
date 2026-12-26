@@ -3670,6 +3670,8 @@
 
 (defun hle-avm1-start (cpu)
   (declare (type isa.avm1:avm1 cpu))
+  (isa.avm1:avm1-interfaces-reset-range (isa.avm1:avm1-heap cpu)
+                                         (isa.avm1:avm1-hend cpu))
   (let ((g (isa.avm1:avm1-globals cpu))
         (math (isa.avm1:avm1-make-obj cpu 16)))
     (when (= math 0) (return-from hle-avm1-start (stop +rt-no-heap+ 0)))

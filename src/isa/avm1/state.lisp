@@ -589,16 +589,118 @@
             (set-mem 32 (+ obj +obj-count+) last)
             1)))))
 
+;;; ActionScript 2 interfaces: each constructor prototype records up to
+;;; 32 interface prototypes once, and instanceOf walks those trees.
+;;; [RUFFLE] core/src/avm1/object.rs is_instance_of and
+;;; core/src/avm1/activation.rs action_implements_op.
+(defconstant +avm1-iface-owner-max+ 128)
+(defconstant +avm1-iface-list-max+ 32)
+(defparameter *avm1-iface-owners* (make-array +avm1-iface-owner-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *avm1-iface-counts* (make-array +avm1-iface-owner-max+ :element-type '(unsigned-byte 8) :initial-element 0))
+(defparameter *avm1-iface-protos* (make-array (* +avm1-iface-owner-max+ +avm1-iface-list-max+) :element-type '(unsigned-byte 32) :initial-element 0))
+
+(defun avm1-interfaces-reset-range (lo hi)
+  "forget implemented interface prototypes owned by heap range LO to HI"
+  (declare (type u32 lo hi))
+  (let ((i 0))
+    (declare (type u32 i))
+    (loop while (< i +avm1-iface-owner-max+) do
+      (let ((owner (aref *avm1-iface-owners* i)))
+        (declare (type u32 owner))
+        (when (and (/= owner 0) (>= owner lo) (< owner hi))
+          (setf (aref *avm1-iface-owners* i) 0
+                (aref *avm1-iface-counts* i) 0)))
+      (setq i (+ i 1))))
+  nil)
+
+(defun avm1-interfaces-begin (owner)
+  "start an interface list on prototype OWNER -> slot, -1 when already touched, or -2 when full"
+  (declare (type u32 owner))
+  (let ((slot -1) (i 0) (seen 0))
+    (declare (type s32 slot) (type u32 i) (type u8 seen))
+    (loop while (< i +avm1-iface-owner-max+) do
+      (cond ((= (aref *avm1-iface-owners* i) owner)
+             (setq seen 1)
+             (return))
+            ((and (= slot -1) (= (aref *avm1-iface-owners* i) 0))
+             (setq slot (wrap 32 i))))
+      (setq i (+ i 1)))
+    (when (= seen 1) (return-from avm1-interfaces-begin -1))
+    (when (< slot 0) (return-from avm1-interfaces-begin -2))
+    (setf (aref *avm1-iface-owners* slot) owner
+          (aref *avm1-iface-counts* slot) 0)
+    slot))
+
+(defun avm1-interfaces-add (slot proto)
+  "append interface prototype PROTO to slot SLOT -> 1 or 0 when full"
+  (declare (type s32 slot) (type u32 proto))
+  (when (or (< slot 0) (>= slot +avm1-iface-owner-max+) (= proto 0))
+    (return-from avm1-interfaces-add 0))
+  (let ((n (aref *avm1-iface-counts* slot)))
+    (declare (type u8 n))
+    (if (< n +avm1-iface-list-max+)
+        (progn
+          (setf (aref *avm1-iface-protos*
+                      (+ (* slot +avm1-iface-list-max+) n))
+                proto
+                (aref *avm1-iface-counts* slot) (+ n 1))
+          1)
+        0)))
+
+(defun avm1-interface-match (iface target depth)
+  "1 when interface prototype IFACE equals TARGET or implements TARGET through interfaces"
+  (declare (type u32 iface target depth))
+  (when (or (= iface 0) (= target 0) (>= depth 64))
+    (return-from avm1-interface-match 0))
+  (when (= iface target) (return-from avm1-interface-match 1))
+  (let ((i 0) (found 0))
+    (declare (type u32 i) (type u8 found))
+    (loop while (and (< i +avm1-iface-owner-max+) (= found 0)) do
+      (when (= (aref *avm1-iface-owners* i) iface)
+        (let ((n (aref *avm1-iface-counts* i))
+              (j 0)
+              (base (* i +avm1-iface-list-max+)))
+          (declare (type u8 n) (type u32 j base))
+          (loop while (and (< j n) (= found 0)) do
+            (when (= (avm1-interface-match
+                      (aref *avm1-iface-protos* (+ base j))
+                      target (+ depth 1)) 1)
+              (setq found 1))
+            (setq j (+ j 1)))))
+      (setq i (+ i 1)))
+    found))
+
+(defun avm1-interfaces-contain-p (owner target)
+  "1 when prototype OWNER's implemented interface tree contains TARGET"
+  (declare (type u32 owner target))
+  (let ((i 0) (found 0))
+    (declare (type u32 i) (type u8 found))
+    (loop while (and (< i +avm1-iface-owner-max+) (= found 0)) do
+      (when (= (aref *avm1-iface-owners* i) owner)
+        (let ((n (aref *avm1-iface-counts* i))
+              (j 0)
+              (base (* i +avm1-iface-list-max+)))
+          (declare (type u8 n) (type u32 j base))
+          (loop while (and (< j n) (= found 0)) do
+            (when (= (avm1-interface-match
+                      (aref *avm1-iface-protos* (+ base j)) target 0) 1)
+              (setq found 1))
+            (setq j (+ j 1)))))
+      (setq i (+ i 1)))
+    found))
+
 (defun avm1-instance-of (cpu obj proto)
-  "1 if the prototype object PROTO is in OBJ's prototype chain, else 0"
+  "1 if prototype PROTO is in OBJ's prototype chain or interface trees, else 0"
   (declare (type avm1 cpu) (type (unsigned-byte 32) obj proto))
+  (declare (ignore cpu))
   (when (or (= obj 0) (= proto 0)) (return-from avm1-instance-of 0))
-  (let ((p obj)
+  (let ((p (with-isa (avm1) (mem 32 (+ obj +obj-proto+))))
         (n 0))
     (declare (type (unsigned-byte 32) p n))
     (loop
       (when (or (= p 0) (>= n 256)) (return 0))
       (when (= p proto) (return 1))
+      (when (= (avm1-interfaces-contain-p p proto) 1) (return 1))
       (setq p (with-isa (avm1) (mem 32 (+ p +obj-proto+)))
             n (+ n 1)))))
 

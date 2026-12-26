@@ -20187,10 +20187,10 @@
                                         scale color bx by bw bh)))))))
   nil)
 
-(defun hle-avm1-draw-text5 (sr color x y scale wrap-on bw bh)
+(defun hle-avm1-draw-text5 (sr color x y scale wrap-on bx by bw bh ww)
   "draw AVM1 string record SR with the 3x5 fallback font at pixel X, Y"
-  (declare (type u32 sr color scale) (type s32 x y wrap-on bw bh))
-  (when (and (/= sr 0) (> bw 0) (> bh 0))
+  (declare (type u32 sr color scale) (type s32 x y wrap-on bx by bw bh ww))
+  (when (and (/= sr 0) (> bw 0) (> bh 0) (> ww 0))
     (let ((len (with-isa (isa.avm1:avm1)
                  (mem 32 (+ sr isa.avm1:+str-len+)))))
       (declare (type u32 len))
@@ -20204,10 +20204,10 @@
                 (if (= c 10)
                     (setq px x py (+ py (* 7 scale)))
                     (progn
-                      (hle-avm1-draw-glyph c color px py scale x y bw bh)
+                      (hle-avm1-draw-glyph c color px py scale bx by bw bh)
                       (setq px (+ px (* 4 scale))))))))
           (let* ((cw (* 4 scale))
-                 (cols (if (> bw 0) (floor bw cw) 1)))
+                 (cols (if (> ww 0) (floor ww cw) 1)))
             (declare (type s32 cw cols))
             (when (< cols 1) (setq cols 1))
             (let ((px x) (py y) (col 0) (i 0))
@@ -20247,7 +20247,7 @@
                            (let ((cc (with-isa (isa.avm1:avm1)
                                        (mem 8 (+ sr isa.avm1:+str-data+ k)))))
                              (declare (type u32 cc))
-                             (hle-avm1-draw-glyph cc color px py scale x y bw bh))
+                             (hle-avm1-draw-glyph cc color px py scale bx by bw bh))
                            (setq col (+ col 1) px (+ px cw) k (+ k 1)))
                          (setq i j))))))))))))
   nil)
@@ -20456,9 +20456,13 @@
                        (has-bg (hle-avm1-prop-int o *avm1-key-background* 0))
                        (has-bd (hle-avm1-prop-int o *avm1-key-border* 0))
                        (wrap-on (hle-avm1-prop-int o *avm1-key-wordwrap* 0))
-                       (al255 (wrap 32 (floor (* *hle-tf-alpha* 255) 100))))
-                  (declare (type s32 fw fh bw bh has-bg has-bd wrap-on)
+                       (al255 (wrap 32 (floor (* *hle-tf-alpha* 255) 100)))
+                       (gx (wrap 32 (floor (* 2 *hle-tf-sx*) 100)))
+                       (gy (wrap 32 (floor (* 2 *hle-tf-sy*) 100))))
+                  (declare (type s32 fw fh bw bh has-bg has-bd wrap-on gx gy)
                            (type u32 al255))
+                  (when (< gx 0) (setq gx 0))
+                  (when (< gy 0) (setq gy 0))
                   (when (/= has-bg 0)
                     (hle-avm1-tf-box-fill
                      *hle-tf-wx* *hle-tf-wy* bw bh
@@ -20487,9 +20491,14 @@
                           (setq scale (wrap 32 (floor (* base pct) 100))))
                       (when (< scale 1) (setq scale 1))
                       (when (> scale 8) (setq scale 8))
-                      (hle-avm1-draw-text5
-                       sr (hle-color-alpha (hle-avm1-tf-color o) al255)
-                       *hle-tf-wx* *hle-tf-wy* scale wrap-on bw bh))))))))
+                      (let ((tx (+ *hle-tf-wx* gx))
+                            (ty (+ *hle-tf-wy* gy))
+                            (ww (wrap 32 (- bw (* 2 gx)))))
+                        (declare (type s32 tx ty ww))
+                        (hle-avm1-draw-text5
+                         sr (hle-color-alpha (hle-avm1-tf-color o) al255)
+                         tx ty scale wrap-on
+                         *hle-tf-wx* *hle-tf-wy* bw bh ww)))))))))
         (setq i (+ i 1)))))
   1)
 

@@ -1690,24 +1690,27 @@ flash: stage 64x64 frames 1
 avm1 edit text hash 007F896E82060000 red 100 blue 0 black 3996
 swf: v8 FWS frames 1 fps 24 tags 4 AVM1
 flash: stage 64x64 frames 1
-avm1 text hash 007F888E84E40000 red 40 black 4056
+avm1 text hash 007F88A2C0940000 red 40 black 4056
 swf: v8 FWS frames 1 fps 24 tags 4 AVM1
 flash: stage 64x64 frames 1
 false
 false
 16777215
 0
-avm1 textbg hash 007F88183DAC678E green 103 blue 47 red 10 black 3936 px-top FFFF0000 px-in FF00FF00 px-corner FF0000FF px-out FF000000
+avm1 textbg hash 007F881D386FDC56 green 98 blue 52 red 10 black 3936 px-top FF0000FF px-in FF00FF00 px-corner FF0000FF px-out FF000000
 swf: v8 FWS frames 1 fps 24 tags 4 AVM1
 flash: stage 64x64 frames 1
 false
 true
-avm1 textwrap hash 007F89CF5EFFC800 green 630 red 90 black 3376 px-l1 FFFF0000 px-l2 FFFF0000 px-l3 FFFF0000 px-l4 FFFF0000 px-wrap FF00FF00 px-out FF000000
+avm1 textwrap hash 007F8A0D9DC68400 green 630 red 90 black 3376 px-l1 FFFF0000 px-l2 FFFF0000 px-l3 FFFF0000 px-l4 FFFF0000 px-wrap FF00FF00 px-out FF000000
 swf: v8 FWS frames 1 fps 24 tags 4 AVM1
 flash: stage 64x64 frames 1
 100
 50
-avm1 textclip hash 007F881FEDB5504E fg 18 border 22 bg 22 black 4026 px-glyph FF7E3F00 px-border FF003F7E px-east FF000000 px-south FF000000
+avm1 textclip hash 007F881BD97AF91E fg 16 border 26 bg 24 black 4026 px-glyph FF7E3F00 px-border FF003F7E px-east FF000000 px-south FF000000
+swf: v8 FWS frames 1 fps 24 tags 4 AVM1
+flash: stage 64x64 frames 1
+avm1 textgutter hash 007F88FD42752022 green 408 blue 92 red 60 black 3536 px-gutter FF00FF00 px-glyph FFFF0000 px-east FF00FF00 px-line2 FFFF0000 px-out FF000000
 wide edge ok
 swf: v9 FWS frames 2 fps 25 tags 6 AVM2
 avm2 frame scripts:

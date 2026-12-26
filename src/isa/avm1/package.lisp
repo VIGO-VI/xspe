@@ -11,7 +11,7 @@
     #:avm1 #:make-avm1 #:avm1-state-p
     #:avm1-tags #:avm1-vals #:avm1-rtags #:avm1-rvals
     #:avm1-sp #:avm1-depth #:avm1-pc #:avm1-npc #:avm1-cb #:avm1-cend
-    #:avm1-cp #:avm1-cplen #:avm1-globals #:avm1-swfver
+    #:avm1-cp #:avm1-cplen #:avm1-globals #:avm1-scope #:avm1-swfver
     #:avm1-heap #:avm1-hend #:avm1-exc #:avm1-xarg #:avm1-halt
     #:avm1-xtag #:avm1-xval #:avm1-wdepth #:avm1-tdepth
     #:+halt-run+ #:+halt-return+ #:+halt-end+

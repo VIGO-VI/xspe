@@ -571,6 +571,44 @@
           (isa.avm1::action-trace)
           (isa.avm1::action-end))))))
 
+;; unqualified variables live on the clip timeline's scope object
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defparameter *avm1-scope-swf-data*
+    (isa.avm1:avm1-swf-bytes
+      (isa.avm1:avm1-assemble
+        '((isa.avm1::action-push (:str "v") (:i32 7))
+          (isa.avm1::action-define-local)
+          (isa.avm1::action-push (:str "v"))
+          (isa.avm1::action-get-variable)
+          (isa.avm1::action-trace)
+          (isa.avm1::action-push (:str "_root"))
+          (isa.avm1::action-get-variable)
+          (isa.avm1::action-push (:str "v"))
+          (isa.avm1::action-get-member)
+          (isa.avm1::action-trace)
+          (isa.avm1::action-push (:str "_global"))
+          (isa.avm1::action-get-variable)
+          (isa.avm1::action-push (:str "v"))
+          (isa.avm1::action-get-member)
+          (isa.avm1::action-trace)
+          ;; ActionSetVariable writes the clip, not _global
+          (isa.avm1::action-push (:str "w") (:i32 9))
+          (isa.avm1::action-set-variable)
+          (isa.avm1::action-push (:str "w"))
+          (isa.avm1::action-get-variable)
+          (isa.avm1::action-trace)
+          (isa.avm1::action-push (:str "_root"))
+          (isa.avm1::action-get-variable)
+          (isa.avm1::action-push (:str "w"))
+          (isa.avm1::action-get-member)
+          (isa.avm1::action-trace)
+          (isa.avm1::action-push (:str "_global"))
+          (isa.avm1::action-get-variable)
+          (isa.avm1::action-push (:str "w"))
+          (isa.avm1::action-get-member)
+          (isa.avm1::action-trace)
+          (isa.avm1::action-end))))))
+
 (defconstant +avm1-newmeth-swf-size+ (length *avm1-newmeth-swf-data*))
 (defmacro define-avm1-newmeth-swf ()
   `(progn
@@ -597,6 +635,15 @@
        (make-array ,+avm1-proto-swf-size+ :element-type '(unsigned-byte 8)
                    :initial-contents ',*avm1-proto-swf-data*))))
 (define-avm1-proto-swf)
+
+(defconstant +avm1-scope-swf-size+ (length *avm1-scope-swf-data*))
+(defmacro define-avm1-scope-swf ()
+  `(progn
+     (declaim (type (simple-array (unsigned-byte 8) (,+avm1-scope-swf-size+)) *avm1-scope-swf*))
+     (defparameter *avm1-scope-swf*
+       (make-array ,+avm1-scope-swf-size+ :element-type '(unsigned-byte 8)
+                   :initial-contents ',*avm1-scope-swf-data*))))
+(define-avm1-scope-swf)
 
 (defconstant +avm1-cp-swf-size+ (length *avm1-cp-swf-data*))
 (defmacro define-avm1-cp-swf ()
@@ -770,6 +817,10 @@
   (rt-report)
   (put-table +rt-swf+ *avm1-proto-swf* 0 +avm1-proto-swf-size+)
   (when (and (= (rt-load +avm1-proto-swf-size+) 1) (= (rt-start) 1))
+    (rt-slice 100000))
+  (rt-report)
+  (put-table +rt-swf+ *avm1-scope-swf* 0 +avm1-scope-swf-size+)
+  (when (and (= (rt-load +avm1-scope-swf-size+) 1) (= (rt-start) 1))
     (rt-slice 100000))
   (rt-report))
 

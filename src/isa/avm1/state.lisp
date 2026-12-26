@@ -55,6 +55,9 @@
   (cp 0 :type (unsigned-byte 32))
   (cplen 0 :type (unsigned-byte 32))
   (globals 0 :type (unsigned-byte 32))
+  ;; current variable scope object (a clip's object while its timeline runs),
+  ;; 0 to use globals
+  (scope 0 :type (unsigned-byte 32))
   (swfver 8 :type (unsigned-byte 8))
   (heap 0 :type (unsigned-byte 32))
   (hend 0 :type (unsigned-byte 32))
@@ -71,6 +74,8 @@
   (wcplen (make-array 256 :element-type '(unsigned-byte 32) :initial-element 0)
    :type (simple-array (unsigned-byte 32) (256)))
   (wglobals (make-array 256 :element-type '(unsigned-byte 32) :initial-element 0)
+   :type (simple-array (unsigned-byte 32) (256)))
+  (wscope (make-array 256 :element-type '(unsigned-byte 32) :initial-element 0)
    :type (simple-array (unsigned-byte 32) (256)))
   (wobj (make-array 256 :element-type '(unsigned-byte 32) :initial-element 0)
    :type (simple-array (unsigned-byte 32) (256)))
@@ -210,10 +215,19 @@
   (cp :width 32 :slot avm1-cp)
   (cplen :width 32 :slot avm1-cplen)
   (globals :width 32 :slot avm1-globals)
+  (scope :width 32 :slot avm1-scope)
   (heap :width 32 :slot avm1-heap)
   (hend :width 32 :slot avm1-hend))
 
 (defcontrol avm1 :pc (avm1-pc cpu) :npc (avm1-npc cpu) :addr-width 32 :insn-bytes :variable :rel-base :npc)
+
+(defun avm1-var-obj (cpu)
+  "the object that unqualified variable writes in CPU reach: its scope, or globals
+   [RUFFLE core/src/avm1/scope.rs Scope::set and Scope::define_local]"
+  (declare (type avm1 cpu))
+  (let ((sc (avm1-scope cpu)))
+    (declare (type (unsigned-byte 32) sc))
+    (if (/= sc 0) sc (avm1-globals cpu))))
 
 (defun avm1-reg-index (cpu r)
   "the flat register slot of register R in the current call frame of CPU"

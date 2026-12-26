@@ -592,9 +592,11 @@
   (when (or (/= *rt-vm* +vm-avm1+) (/= *hle-swf-avm1-skip* 0) (= len 0))
     (return-from mv-action nil))
   (let ((cpu *rt-avm1*)
-        (old *mv-cur-movie*))
-    (declare (type isa.avm1:avm1 cpu) (type u32 old))
-    (setq *mv-cur-movie* mid)
+        (old *mv-cur-movie*)
+        (oldscope 0))
+    (declare (type isa.avm1:avm1 cpu) (type u32 old oldscope))
+    (setq oldscope (isa.avm1:avm1-scope cpu)
+          *mv-cur-movie* mid)
     (setf (isa.avm1:avm1-pc cpu) pay
           (isa.avm1:avm1-npc cpu) pay
           (isa.avm1:avm1-cb cpu) pay
@@ -603,6 +605,8 @@
           (isa.avm1:avm1-cplen cpu) 0
           (isa.avm1:avm1-exc cpu) 0
           (isa.avm1:avm1-xarg cpu) 0
+          (isa.avm1:avm1-scope cpu)
+          (if (< mid +mv-max+) (aref *mv-obj* mid) 0)
           (isa.avm1:avm1-halt cpu) isa.avm1:+halt-run+)
     (let ((k 0))
       (declare (type u32 k))
@@ -619,6 +623,7 @@
           (setq k (+ k n))
           (when (= n 0) (return))))
       (setq *mv-insns* (+ *mv-insns* k)))
+    (setf (isa.avm1:avm1-scope cpu) oldscope)
     (setq *mv-cur-movie* old))
   nil)
 

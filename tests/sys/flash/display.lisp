@@ -1056,6 +1056,58 @@
   (make-array +avm2-fs-size+ :element-type '(unsigned-byte 8)
               :initial-contents *avm2-fs-swf-bytes*))
 
+;; An AVM2 document that stops on frame 1, creates an empty child clip,
+;; listens for enterFrame on that child and complete on the root loaderInfo,
+;; then plays the root on the first child tick.
+(defparameter *avm2-ef-swf-bytes*
+  (isa.avm2:avm2-swf-bytes
+    (isa.avm2:avm2-abc-bytes
+      :strings '("trace" "Main" "MovieClip" "onTick" "onDone"
+                 "createEmptyMovieClip" "addEventListener" "enterFrame"
+                 "complete" "stop" "play" "tick" "done" "n" "mc"
+                 "loaderInfo" "type")
+      :namespaces '((22 1))
+      :multinames (loop for i from 1 to 17 collect (list 7 1 i))
+      :methods (list
+                 '(:nparams 0 :locals 2 :maxstack 2
+                   :code ((returnvoid)))
+                 '(:nparams 0 :locals 2 :maxstack 8
+                   :code ((getlocal_0) (pushscope)
+                          (getlocal_0) (constructsuper 0)
+                          (getlocal_0) (callpropvoid 10 0)
+                          (getlocal_0) (pushstring 15) (pushbyte 1)
+                          (callproperty 6 2) (setlocal_1)
+                          (getlocal_1) (pushstring 8)
+                          (getlocal_0) (getproperty 4)
+                          (callpropvoid 7 2)
+                          (getlocal_0) (getproperty 16) (pushstring 9)
+                          (getlocal_0) (getproperty 5)
+                          (callpropvoid 7 2)
+                          (returnvoid)))
+                 '(:nparams 1 :locals 2 :maxstack 6
+                   :code ((getlocal_0) (pushscope)
+                          (findpropstrict 1) (pushstring 12)
+                          (getlocal_1) (getproperty 17)
+                          (callpropvoid 1 2)
+                          (getlocal_0) (getlocal_0) (getproperty 14)
+                          (pushbyte 1) (add) (setproperty 14)
+                          (getlocal_0) (callpropvoid 11 0)
+                          (returnvoid)))
+                 '(:nparams 1 :locals 2 :maxstack 4
+                   :code ((getlocal_0) (pushscope)
+                          (findpropstrict 1) (pushstring 13)
+                          (callpropvoid 1 1) (returnvoid))))
+      :classes (list '(:name 2 :super 3 :init 1
+                       :itraits ((:method 4 2) (:method 5 3))))
+      :scripts (list '(:init 0 :straits ((:class 2 0)))))
+    :symbols '((0 "Main"))
+    :frames 2
+    :extra-tags (list (tsw-tag 1 nil))))
+(defconstant +avm2-ef-size+ (length *avm2-ef-swf-bytes*))
+(defparameter *avm2-ef-swf*
+  (make-array +avm2-ef-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm2-ef-swf-bytes*))
+
 ;; An AVM2 SWF with the document class Main and a placed DefineSprite mapped
 ;; to the class Clip by SymbolClass.  The sprite holds a red 50 x 50 square.
 ;; Main reads the placed clip name and its parent name and sets clip.made = 42;
@@ -3192,6 +3244,16 @@
     (when (= (rt-start) 1)
       (rt-slice 100000)
       (rt-slice 100000))
+    (rt-report))
+  ;; AVM2 empty child clip, enterFrame listeners on the child and loaderInfo complete
+  (put-table +rt-swf+ *avm2-ef-swf* 0 +avm2-ef-size+)
+  (when (= (rt-load +avm2-ef-size+) 1)
+    (host-write-string "avm2 enterframe:") (host-newline)
+    (when (= (rt-start) 1)
+      (rt-slice 100000)
+      (rt-slice 100000))
+    (host-write-string "avm2 ef frame ") (host-write-udec (aref *mv-frame* 0))
+    (host-newline)
     (rt-report))
   (put-table +rt-swf+ *avm2-timeline-swf* 0 +avm2-timeline-size+)
   (when (= (rt-load +avm2-timeline-size+) 1)

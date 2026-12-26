@@ -2429,6 +2429,41 @@
   (make-array +grad-swf-size+ :element-type '(unsigned-byte 8)
               :initial-contents *grad-swf-bytes*))
 
+;; PlaceObject2 without Move at an occupied depth must keep the existing
+;; sprite; a Move with no character at an empty depth adds no entry.
+(defparameter *place2-swf-bytes*
+  (let* ((shape1 (tsw-tag 2 (append (tsw-u16 1) (tsw-rect 500 1500 500 1500)
+                                    (list 1 0 255 0 0) (list 0)
+                                    (list #x10) (tsw-shape-records))))
+         (act1 (tsw-tag 12 (isa.avm1:avm1-assemble
+                             '((isa.avm1::action-push (:str "p2 f1"))
+                               (isa.avm1::action-trace)))))
+         (act2 (tsw-tag 12 (isa.avm1:avm1-assemble
+                             '((isa.avm1::action-push (:str "p2 f2"))
+                               (isa.avm1::action-trace)))))
+         (act3 (tsw-tag 12 (isa.avm1:avm1-assemble
+                             '((isa.avm1::action-push (:str "p2 f3"))
+                               (isa.avm1::action-trace)))))
+         (sprite3 (tsw-tag 39 (append (tsw-u16 3) (tsw-u16 3)
+                                      act1 (tsw-tag 1 nil)
+                                      act2 (tsw-tag 1 nil)
+                                      act3 (tsw-tag 1 nil)
+                                      (tsw-tag 0 nil))))
+         (place3 (tsw-tag 26 (append (list 6 1 0 3 0) (tsw-matrix-identity))))
+         (place1 (tsw-tag 26 (append (list 6 1 0 1 0) (tsw-matrix-identity))))
+         (moveonly (tsw-tag 26 (append (list 1 2 0) (tsw-matrix-identity))))
+         (show (tsw-tag 1 nil))
+         (tags (append shape1 sprite3 place3 show show place1 show moveonly show
+                       (tsw-tag 0 nil)))
+         (body (append (tsw-rect 0 2000 0 2000) (tsw-u16 (ash 24 8))
+                       (tsw-u16 4) tags))
+         (flen (+ 8 (length body))))
+    (append (list 70 87 83 9) (tsw-u32 flen) body)))
+(defconstant +place2-swf-size+ (length *place2-swf-bytes*))
+(defparameter *place2-swf*
+  (make-array +place2-swf-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *place2-swf-bytes*))
+
 (defun grad-px (x y)
   "write the framebuffer pixel X,Y of the gradient fixture as 8 hex digits"
   (declare (type u32 x y))
@@ -3011,6 +3046,18 @@
       (grad-px 5 5) (grad-px 50 5) (grad-px 5 58)
       (grad-px 112 32) (grad-px 80 0) (grad-px 80 32) (grad-px 104 32)
       (grad-px 208 32) (grad-px 192 32) (grad-px 223 32)
-      (host-newline))))
+      (host-newline)))
+  ;; PlaceObject2 without Move at an occupied depth, and Move without a character
+  (put-table +rt-swf+ *place2-swf* 0 +place2-swf-size+)
+  (when (= (rt-load +place2-swf-size+) 1)
+    (when (= (rt-start) 1)
+      (movie-run) (movie-run) (movie-run) (movie-run))
+    (rt-report)
+    (host-write-string "place2 count ") (host-write-udec (aref *mv-count* 0))
+    (host-write-string " char ")
+    (host-write-udec (aref *dl* (+ (dl-base 0) +dl-char+)))
+    (host-write-string " child ")
+    (host-write-udec (aref *dl* (+ (dl-base 0) +dl-child+)))
+    (host-newline)))
 
 #-ctil (main)

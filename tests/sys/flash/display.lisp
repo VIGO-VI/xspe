@@ -1248,6 +1248,55 @@
   (make-array +avm2-arrlit-size+ :element-type '(unsigned-byte 8)
               :initial-contents *avm2-arrlit-swf-bytes*))
 
+;; An AVM2 SWF that reads spec AMF3 U29 integer encodings with two-byte
+;; and four-byte forms, then writes 300 and traces the encoded bytes and
+;; decoded value.  Strings are 1-based: 1 trace, 2 ByteArray, 3 writeByte,
+;; 4 position, 5 readObject, 6 writeObject, 7 length, 8 readByte.
+(defparameter *avm2-amf-u29-swf-bytes*
+  (isa.avm2:avm2-swf-bytes
+    (isa.avm2:avm2-abc-bytes
+      :strings '("trace" "ByteArray" "writeByte" "position" "readObject"
+                 "writeObject" "length" "readByte")
+      :namespaces '((22 1))
+      :multinames (loop for i from 1 to 8 collect (list 7 1 i))
+      :methods (list
+                 '(:nparams 0 :locals 2 :maxstack 8
+                   :code ((findpropstrict 2) (constructprop 2 0) (setlocal_1)
+                          (getlocal_1) (pushbyte 4) (callpropvoid 3 1)
+                          (getlocal_1) (pushshort 130) (callpropvoid 3 1)
+                          (getlocal_1) (pushbyte 44) (callpropvoid 3 1)
+                          (getlocal_1) (pushbyte 0) (setproperty 4)
+                          (findpropstrict 1) (getlocal_1) (callproperty 5 0)
+                          (callpropvoid 1 1)
+                          (findpropstrict 2) (constructprop 2 0) (setlocal_1)
+                          (getlocal_1) (pushbyte 4) (callpropvoid 3 1)
+                          (getlocal_1) (pushshort 255) (callpropvoid 3 1)
+                          (getlocal_1) (pushshort 255) (callpropvoid 3 1)
+                          (getlocal_1) (pushshort 255) (callpropvoid 3 1)
+                          (getlocal_1) (pushshort 255) (callpropvoid 3 1)
+                          (getlocal_1) (pushbyte 0) (setproperty 4)
+                          (findpropstrict 1) (getlocal_1) (callproperty 5 0)
+                          (callpropvoid 1 1)
+                          (findpropstrict 2) (constructprop 2 0) (setlocal_1)
+                          (getlocal_1) (pushshort 300) (callpropvoid 6 1)
+                          (findpropstrict 1) (getlocal_1) (getproperty 7)
+                          (callpropvoid 1 1)
+                          (getlocal_1) (pushbyte 0) (setproperty 4)
+                          (findpropstrict 1) (getlocal_1) (callproperty 8 0)
+                          (callpropvoid 1 1)
+                          (findpropstrict 1) (getlocal_1) (callproperty 8 0)
+                          (callpropvoid 1 1)
+                          (findpropstrict 1) (getlocal_1) (callproperty 8 0)
+                          (callpropvoid 1 1)
+                          (getlocal_1) (pushbyte 0) (setproperty 4)
+                          (findpropstrict 1) (getlocal_1) (callproperty 5 0)
+                          (callpropvoid 1 1)
+                          (returnvoid)))))))
+(defconstant +avm2-amf-u29-size+ (length *avm2-amf-u29-swf-bytes*))
+(defparameter *avm2-amf-u29-swf*
+  (make-array +avm2-amf-u29-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm2-amf-u29-swf-bytes*))
+
 ;; An AVM1 SWF with a DefineFont2 named TestFont and a centred HTML
 ;; DefineEditText whose visible initial text is A in red.
 (defparameter *avm1-edit-text-swf-bytes*
@@ -2155,6 +2204,11 @@
   ;; AVM2 array literal newarray objects carry the Array class
   (put-table +rt-swf+ *avm2-arrlit-swf* 0 +avm2-arrlit-size+)
   (when (= (rt-load +avm2-arrlit-size+) 1)
+    (when (= (rt-start) 1) (mv-goto 0 1 0) (rt-run 100000))
+    (rt-report))
+  ;; AVM2 AMF3 U29 byte order for multi-byte values
+  (put-table +rt-swf+ *avm2-amf-u29-swf* 0 +avm2-amf-u29-size+)
+  (when (= (rt-load +avm2-amf-u29-size+) 1)
     (when (= (rt-start) 1) (mv-goto 0 1 0) (rt-run 100000))
     (rt-report))
   ;; AVM2 stage keyboard and mouse event listeners receive input events

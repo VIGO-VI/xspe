@@ -442,7 +442,8 @@
         (setf (aref *dl* (+ base +dl-clip+)) (le16 q))
         (setq q (+ q 2)))
       (when (> (aref *dl* (+ base +dl-name-len+)) 0)
-        (hle-movie-named mid base)))
+        (hle-movie-named mid base))
+      (hle-movie-place-sync *rt-avm1* mid base))
     nil))
 
 (defun mv-place3 (mid pay len)
@@ -493,7 +494,8 @@
         (setf (aref *dl* (+ base +dl-visible+)) (mem-read 8 q))
         (setq q (+ q 1)))
       (when (> (aref *dl* (+ base +dl-name-len+)) 0)
-        (hle-movie-named mid base)))
+        (hle-movie-named mid base))
+      (hle-movie-place-sync *rt-avm1* mid base))
     nil))
 
 (defun mv-place1 (mid pay len)
@@ -512,8 +514,9 @@
       (let ((q (mat-parse (+ pay 4) (+ base +dl-mat+))))
         (declare (type u32 q))
         (when (< q (+ pay len))
-          (cx-parse q (+ base +dl-cx+) 0))))
-    nil))
+          (cx-parse q (+ base +dl-cx+) 0)))
+      (hle-movie-place-sync *rt-avm1* mid base)
+      nil)))
 
 (defun mv-remove-depth (mid depth)
   (declare (type u16 mid depth))

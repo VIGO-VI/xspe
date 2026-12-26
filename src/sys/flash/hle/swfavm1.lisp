@@ -22,7 +22,7 @@
   (make-array +hle-swf-avm1-vm-max+ :element-type '(unsigned-byte 32) :initial-element 0))
 
 (defparameter *hle-swf-avm1-sv-glob*
-  (make-array (* +hle-swf-avm1-sv-slots+ 40) :element-type '(unsigned-byte 32) :initial-element 0))
+  (make-array (* +hle-swf-avm1-sv-slots+ 41) :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *hle-swf-avm1-sv-tf-flag*
   (make-array (* +hle-swf-avm1-sv-slots+ +mv-max+) :element-type '(unsigned-byte 8) :initial-element 0))
 (defparameter *hle-swf-avm1-sv-tf-path*
@@ -52,12 +52,12 @@
 (defun hle-swf-avm1-clear-slot (sv)
   "clear the saved HLE globals of snapshot slot SV"
   (declare (type u32 sv))
-  (let ((o (* sv 40))
+  (let ((o (* sv 41))
         (oa (* sv +mv-max+))
         (k (* sv 32))
         (i 0))
     (declare (type u32 o oa k i))
-    (loop while (< i 40) do
+    (loop while (< i 41) do
       (setf (aref *hle-swf-avm1-sv-glob* (+ o i)) 0)
       (setq i (+ i 1)))
     (setq i 0)
@@ -78,7 +78,7 @@
 (defun hle-swf-avm1-store-globals (sv)
   "save the current AVM1 HLE globals and per-movie tables into snapshot slot SV"
   (declare (type u32 sv))
-  (let ((o (* sv 40))
+  (let ((o (* sv 41))
         (oa (* sv +mv-max+))
         (k (* sv 32))
         (i 0))
@@ -122,7 +122,8 @@
           (aref *hle-swf-avm1-sv-glob* (+ o 36)) (wrap 32 *avm1-key-background*)
           (aref *hle-swf-avm1-sv-glob* (+ o 37)) (wrap 32 *avm1-key-border*)
           (aref *hle-swf-avm1-sv-glob* (+ o 38)) (wrap 32 *avm1-key-bgcolor*)
-          (aref *hle-swf-avm1-sv-glob* (+ o 39)) (wrap 32 *avm1-key-bordercolor*))
+          (aref *hle-swf-avm1-sv-glob* (+ o 39)) (wrap 32 *avm1-key-bordercolor*)
+          (aref *hle-swf-avm1-sv-glob* (+ o 40)) (wrap 32 *avm1-key-wordwrap*))
     (loop while (< i +mv-max+) do
       (setf (aref *hle-swf-avm1-sv-tf-flag* (+ oa i)) (aref *avm1-tf-flag* i)
             (aref *hle-swf-avm1-sv-tf-path* (+ oa i)) (aref *hle-tf-path* i))
@@ -140,7 +141,7 @@
 (defun hle-swf-avm1-load-globals (sv)
   "restore the AVM1 HLE globals and per-movie tables from snapshot slot SV"
   (declare (type u32 sv))
-  (let ((o (* sv 40))
+  (let ((o (* sv 41))
         (oa (* sv +mv-max+))
         (k (* sv 32))
         (i 0))
@@ -184,7 +185,8 @@
           *avm1-key-background* (wrap 32 (aref *hle-swf-avm1-sv-glob* (+ o 36)))
           *avm1-key-border* (wrap 32 (aref *hle-swf-avm1-sv-glob* (+ o 37)))
           *avm1-key-bgcolor* (wrap 32 (aref *hle-swf-avm1-sv-glob* (+ o 38)))
-          *avm1-key-bordercolor* (wrap 32 (aref *hle-swf-avm1-sv-glob* (+ o 39))))
+          *avm1-key-bordercolor* (wrap 32 (aref *hle-swf-avm1-sv-glob* (+ o 39)))
+          *avm1-key-wordwrap* (wrap 32 (aref *hle-swf-avm1-sv-glob* (+ o 40))))
     (loop while (< i +mv-max+) do
       (setf (aref *avm1-tf-flag* i) (aref *hle-swf-avm1-sv-tf-flag* (+ oa i))
             (aref *hle-tf-path* i) (aref *hle-swf-avm1-sv-tf-path* (+ oa i)))

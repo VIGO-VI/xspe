@@ -416,6 +416,23 @@
         (progn (setf (aref *sl-color* *sl-last*) (sh-color (+ p 2) alpha #xFFFFFFFF))
                (+ p 2 (if (= alpha 1) 4 3))))))
 
+(defun shape-flush (cx-base)
+  "fill and stroke the collected edges with the current style tables"
+  (declare (type u32 cx-base))
+  (dotimes (si *sf-n*)
+    (let ((st (wrap 16 (+ si 1))))
+      (declare (type u16 st))
+      (cond ((= (aref *sf-kind* st) 0)
+             (shape-fill st (aref *sf-color* st) 0 cx-base))
+            ((or (= (aref *sf-kind* st) 3) (= (aref *sf-kind* st) 4))
+             (shape-fill st 0 1 cx-base))
+            ((or (= (aref *sf-kind* st) 1) (= (aref *sf-kind* st) 2)
+                 (= (aref *sf-kind* st) 5))
+             (shape-fill st 0 2 cx-base)))))
+  (dotimes (li *sl-n*)
+    (shape-line-draw (wrap 16 (+ li 1))))
+  nil)
+
 (defun shape-draw (pay len alpha ver4 mat-base cx-base)
   "draw the DefineShape tag at PAY (CharacterID, bounds, SHAPEWITHSTYLE), LEN bytes;
    ALPHA 1 when colours are RGBA, VER4 1 for DefineShape4"
@@ -532,6 +549,8 @@
                         (when (= g1 1) (setq f1 (sh-un eb bp nfb)) (setq bp (+ bp nfb)))
                         (when (= ls 1) (setq ln (sh-un eb bp nlb)) (setq bp (+ bp nlb)))
                         (when (= nw 1)
+                          (shape-flush cx-base)
+                          (setq *se-count* 0)
                           (setq bp (* 8 (ash (+ bp 7) -3)))
                           (let ((q (+ eb (ash bp -3))))
                             (declare (type u32 q))
@@ -558,18 +577,7 @@
                                   eb (+ q 1)
                                   bp 0))))))))))))
   ;; fill and stroke what was collected, in style order
-  (dotimes (si *sf-n*)
-    (let ((st (wrap 16 (+ si 1))))
-      (declare (type u16 st))
-      (cond ((= (aref *sf-kind* st) 0)
-             (shape-fill st (aref *sf-color* st) 0 cx-base))
-            ((or (= (aref *sf-kind* st) 3) (= (aref *sf-kind* st) 4))
-             (shape-fill st 0 1 cx-base))
-            ((or (= (aref *sf-kind* st) 1) (= (aref *sf-kind* st) 2)
-                 (= (aref *sf-kind* st) 5))
-             (shape-fill st 0 2 cx-base)))))
-  (dotimes (li *sl-n*)
-    (shape-line-draw (wrap 16 (+ li 1))))
+  (shape-flush cx-base)
   nil)
 
 ;;; ---- the rasterizer -----------------------------------------------------

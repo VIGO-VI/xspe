@@ -345,6 +345,9 @@ stopchild f2
 stopchild f3
 stopchild f1
 swf: v9 FWS frames 1 fps 24 tags 4 AVM1
+flash: stage 160x100 frames 1
+newstyles red 2500 blue 2500
+swf: v9 FWS frames 1 fps 24 tags 4 AVM1
 flash: stage 100x100 frames 1
 shape4 FFFF0000 FFFFFFFF FFFFFFFF
 swf: v9 FWS frames 1 fps 24 tags 5 AVM1

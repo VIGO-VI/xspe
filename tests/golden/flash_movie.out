@@ -111,6 +111,17 @@ avm2: returned
 avm2 filter7 hash 008007C4E58056D0 default 16 edited 16 px 9,10=FFFFFFFF px 10,10=FF400000 px 11,10=FF400000 px 13,10=FF400000 px 14,10=FFFFFFFF px 29,10=FFFFFFFF px 30,10=FF800000 px 32,10=FF800000 px 33,13=FF800000 px 34,10=FFFFFFFF
 swf: v9 FWS frames 1 fps 25 tags 4 AVM2
 flash: stage 0x0 frames 1
+MatLin
+matrix
+string
+avm2: returned
+avm2 filter8 hash 008007D3587F512C green 9 px 9,9=FFBFFFBF px 9,11=FF7FFF7F px 10,10=FF00FF00 px 11,11=FF00FF00 px 12,12=FF00FF00 px 13,13=FFBFFFBF px 14,14=FFFFFFFF px 11,9=FF7FFF7F
+swf: v9 FWS frames 1 fps 25 tags 4 AVM2
+flash: stage 0x0 frames 1
+avm2: returned
+avm2 filter9 hash 008007D13767B2D0 blue 16 yellow 16 px 9,10=FFFFFFFF px 10,10=FF000080 px 13,13=FF000080 px 14,10=FFFFFFFF px 29,10=FFFFFFFF px 30,10=FFFFFF00 px 33,13=FFFFFF00 px 34,10=FFFFFFFF
+swf: v9 FWS frames 1 fps 25 tags 4 AVM2
+flash: stage 0x0 frames 1
 1080346420
 6604596
 1075065944

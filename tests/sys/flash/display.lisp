@@ -1218,6 +1218,127 @@
   (make-array +avm2-filter7-size+ :element-type '(unsigned-byte 8)
               :initial-contents *avm2-filter7-swf-bytes*))
 
+;; A 161-byte PBJ shader with a default 2x2 matrix [0,0,0,1], a string
+;; parameter label="hello", sampleLinear at outCoord + (0.5,0.5), a VecMatMul
+;; on RG and a MatVecMul on BA.
+(defparameter *avm2-filter8-pbj*
+  '(165 1 0 0 0 164 6 0 77 97 116 76 105 110 161 2 4 0 0 15 100 115 116
+    0 163 0 4 115 114 99 0 161 1 5 2 0 2 109 97 116 0 162 5 100 101 102
+    97 117 108 116 86 97 108 117 101 0 0 0 0 0 0 0 0 0 0 0 0 0 63 128 0
+    0 161 1 12 0 0 0 108 97 98 101 108 0 162 12 100 101 102 97 117 108
+    116 86 97 108 117 101 0 104 101 108 108 111 0 161 1 2 1 0 12 95 79
+    117 116 67 111 111 114 100 0 50 3 0 192 63 0 0 0 1 3 0 193 1 0 16 0
+    49 0 0 241 3 0 16 0 33 0 0 196 2 0 0 0 34 0 0 52 2 0 0 0))
+
+;; A 164-byte PBJ shader with an int parameter flag=0, a Select of 1.0 vs
+;; 0.5, an If/Else/EndIf on flag and a SampleNearest source copy.
+(defparameter *avm2-filter9-pbj*
+  '(165 1 0 0 0 164 7 0 67 111 110 100 83 101 108 161 2 4 0 0 15 100 115
+    116 0 163 0 4 115 114 99 0 161 1 8 0 128 8 102 108 97 103 0 162 8 100
+    101 102 97 117 108 116 86 97 108 117 101 0 0 0 161 1 2 1 0 12 95 79
+    117 116 67 111 111 114 100 0 50 2 0 128 63 128 0 0 50 3 0 128 63 0 0
+    0 51 4 0 128 0 128 0 0 2 0 0 0 3 0 0 0 48 0 0 241 1 0 16 0 52 0 0 0
+    0 128 0 0 29 0 0 128 4 0 0 0 29 0 0 64 2 0 0 0 53 0 0 0 0 0 0 0 29 0
+    0 32 4 0 0 0 54 0 0 0 0 0 0 0))
+
+;; An AVM2 SWF that applies the linear-sampling and matrix shader to a white
+;; square. Strings are 1-based: 2 stage, 3 Sprite, 4 graphics, 5 beginFill,
+;; 6 drawRect, 7 ByteArray, 8 writeByte, 9 Shader, 10 ShaderFilter,
+;; 11 Array, 12 filters, 13 addChild.
+(defparameter *avm2-filter8-swf-bytes*
+  (isa.avm2:avm2-swf-bytes
+    (isa.avm2:avm2-abc-bytes
+      :strings '("" "stage" "Sprite" "graphics" "beginFill" "drawRect"
+                 "ByteArray" "writeByte" "Shader" "ShaderFilter" "Array"
+                 "filters" "addChild" "data" "trace" "name" "type" "mat"
+                 "label")
+      :namespaces '((22 1))
+      :multinames (cons '(7 1 1) (loop for i from 2 to 19 collect (list 7 1 i)))
+      :methods
+      (list
+        `(:nparams 0 :locals 8 :maxstack 16
+          :code
+          ((getlex 2) (setlocal 1)
+           (findpropstrict 3) (constructprop 3 0) (setlocal 2)
+           (getlocal 2) (getproperty 4) (setlocal 3)
+           (getlocal 3) (pushshort 16777215) (callpropvoid 5 1)
+           (getlocal 3) (pushbyte 10) (pushbyte 10) (pushbyte 4) (pushbyte 4)
+           (callpropvoid 6 4)
+           (findpropstrict 7) (constructprop 7 0) (setlocal 4)
+           ,@(loop for b in *avm2-filter8-pbj*
+                   append (list '(getlocal 4) (list 'pushshort b)
+                                '(callpropvoid 8 1)))
+           (findpropstrict 9) (getlocal 4) (constructprop 9 1) (setlocal 5)
+           ;; trace ShaderData name, mat type and label type
+           (findpropstrict 15) (getlocal 5) (getproperty 14)
+           (getproperty 16) (callpropvoid 15 1)
+           (findpropstrict 15) (getlocal 5) (getproperty 14)
+           (getproperty 18) (getproperty 17) (callpropvoid 15 1)
+           (findpropstrict 15) (getlocal 5) (getproperty 14)
+           (getproperty 19) (getproperty 17) (callpropvoid 15 1)
+           (findpropstrict 10) (getlocal 5) (constructprop 10 1) (setlocal 6)
+           (findpropstrict 11) (getlocal 6) (constructprop 11 1) (setlocal 7)
+           (getlocal 2) (getlocal 7) (setproperty 12)
+           (getlocal 1) (getlocal 2) (callpropvoid 13 1)
+           (returnvoid)))))))
+(defconstant +avm2-filter8-size+ (length *avm2-filter8-swf-bytes*))
+(defparameter *avm2-filter8-swf*
+  (make-array +avm2-filter8-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm2-filter8-swf-bytes*))
+
+;; An AVM2 SWF that renders two black squares through the conditional and
+;; Select shader: the first with default flag=0, the second with flag=[1].
+;; Strings are 1-based: 2 stage, 3 Sprite, 4 graphics, 5 beginFill,
+;; 6 drawRect, 7 ByteArray, 8 writeByte, 9 Shader, 10 ShaderFilter,
+;; 11 Array, 12 filters, 13 addChild, 14 data, 15 flag, 16 value.
+(defparameter *avm2-filter9-swf-bytes*
+  (isa.avm2:avm2-swf-bytes
+    (isa.avm2:avm2-abc-bytes
+      :strings '("" "stage" "Sprite" "graphics" "beginFill" "drawRect"
+                 "ByteArray" "writeByte" "Shader" "ShaderFilter" "Array"
+                 "filters" "addChild" "data" "flag" "value")
+      :namespaces '((22 1))
+      :multinames (cons '(7 1 1) (loop for i from 2 to 16 collect (list 7 1 i)))
+      :methods
+      (list
+        `(:nparams 0 :locals 11 :maxstack 16
+          :code
+          ((getlex 2) (setlocal 1)
+           (findpropstrict 7) (constructprop 7 0) (setlocal 4)
+           ,@(loop for b in *avm2-filter9-pbj*
+                   append (list '(getlocal 4) (list 'pushshort b)
+                                '(callpropvoid 8 1)))
+           ;; first black 4 x 4 square at (10, 10) with default flag 0
+           (findpropstrict 3) (constructprop 3 0) (setlocal 2)
+           (getlocal 2) (getproperty 4) (setlocal 3)
+           (getlocal 3) (pushbyte 0) (callpropvoid 5 1)
+           (getlocal 3) (pushbyte 10) (pushbyte 10) (pushbyte 4) (pushbyte 4)
+           (callpropvoid 6 4)
+           (findpropstrict 9) (getlocal 4) (constructprop 9 1) (setlocal 5)
+           (findpropstrict 10) (getlocal 5) (constructprop 10 1) (setlocal 6)
+           (findpropstrict 11) (getlocal 6) (constructprop 11 1) (setlocal 7)
+           (getlocal 2) (getlocal 7) (setproperty 12)
+           (getlocal 1) (getlocal 2) (callpropvoid 13 1)
+           ;; second black 4 x 4 square at (30, 10) with flag value [1]
+           (findpropstrict 3) (constructprop 3 0) (setlocal 2)
+           (getlocal 2) (getproperty 4) (setlocal 3)
+           (getlocal 3) (pushbyte 0) (callpropvoid 5 1)
+           (getlocal 3) (pushbyte 30) (pushbyte 10) (pushbyte 4) (pushbyte 4)
+           (callpropvoid 6 4)
+           (findpropstrict 9) (getlocal 4) (constructprop 9 1) (setlocal 8)
+           (findpropstrict 11) (pushbyte 1) (constructprop 11 1) (setlocal 10)
+           (getlocal 8) (getproperty 14) (getproperty 15) (getlocal 10)
+           (setproperty 16)
+           (findpropstrict 10) (getlocal 8) (constructprop 10 1) (setlocal 9)
+           (findpropstrict 11) (getlocal 9) (constructprop 11 1) (setlocal 7)
+           (getlocal 2) (getlocal 7) (setproperty 12)
+           (getlocal 1) (getlocal 2) (callpropvoid 13 1)
+           (returnvoid)))))))
+(defconstant +avm2-filter9-size+ (length *avm2-filter9-swf-bytes*))
+(defparameter *avm2-filter9-swf*
+  (make-array +avm2-filter9-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm2-filter9-swf-bytes*))
+
 ;; An AVM2 SWF that draws a red 20 x 20 square through the Graphics API and adds
 ;; it to the stage. Strings are 1-based in the pool: 2 "trace", 3 "stage",
 ;; 4 "Sprite", 5 "graphics", 6 "beginFill", 7 "drawRect", 8 "endFill", 9 "addChild".
@@ -11324,6 +11445,40 @@
       (host-write-string " edited ") (host-write-udec (fb-count #xFF800000))
       (dolist (p '((9 10) (10 10) (11 10) (13 10) (14 10)
                    (29 10) (30 10) (32 10) (33 13) (34 10)))
+        (host-write-string " px ")
+        (host-write-udec (first p)) (host-write-string ",")
+        (host-write-udec (second p)) (host-write-string "=")
+        (host-write-hex (mem-read 32 (+ *fb-ea*
+                                        (* 4 (+ (* (second p) 64) (first p))))) 8))
+      (host-newline)))
+  ;; AVM2 SampleLinear, ShaderData matrix and string parameters
+  (put-table +rt-swf+ *avm2-filter8-swf* 0 +avm2-filter8-size+)
+  (when (= (rt-load +avm2-filter8-size+) 1)
+    (when (= (rt-start) 1) (mv-goto 0 1 0) (rt-run 100000))
+    (rt-report)
+    (when (= (fb-alloc 64 64) 1)
+      (hle-avm2-render)
+      (host-write-string "avm2 filter8 hash ") (host-write-hex (fb-hash) 16)
+      (host-write-string " green ") (host-write-udec (fb-count #xFF00FF00))
+      (dolist (p '((9 9) (9 11) (10 10) (11 11) (12 12) (13 13)
+                   (14 14) (11 9)))
+        (host-write-string " px ")
+        (host-write-udec (first p)) (host-write-string ",")
+        (host-write-udec (second p)) (host-write-string "=")
+        (host-write-hex (mem-read 32 (+ *fb-ea*
+                                        (* 4 (+ (* (second p) 64) (first p))))) 8))
+      (host-newline)))
+  ;; AVM2 Select and If/Else/EndIf shader execution
+  (put-table +rt-swf+ *avm2-filter9-swf* 0 +avm2-filter9-size+)
+  (when (= (rt-load +avm2-filter9-size+) 1)
+    (when (= (rt-start) 1) (mv-goto 0 1 0) (rt-run 100000))
+    (rt-report)
+    (when (= (fb-alloc 64 64) 1)
+      (hle-avm2-render)
+      (host-write-string "avm2 filter9 hash ") (host-write-hex (fb-hash) 16)
+      (host-write-string " blue ") (host-write-udec (fb-count #xFF000080))
+      (host-write-string " yellow ") (host-write-udec (fb-count #xFFFFFF00))
+      (dolist (p '((9 10) (10 10) (13 13) (14 10) (29 10) (30 10) (33 13) (34 10)))
         (host-write-string " px ")
         (host-write-udec (first p)) (host-write-string ",")
         (host-write-udec (second p)) (host-write-string "=")

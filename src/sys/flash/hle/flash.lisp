@@ -21522,7 +21522,7 @@
 (defparameter *pbj-in-cnt* (make-array +pbj-max-params+ :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *pbj-in-off* (make-array +pbj-max-params+ :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *pbj-in-len* (make-array +pbj-max-params+ :element-type '(unsigned-byte 32) :initial-element 0))
-(defparameter *pbj-inval* (make-array (* 4 +pbj-max-params+) :element-type '(unsigned-byte 64) :initial-element 0))
+(defparameter *pbj-inval* (make-array (* 16 +pbj-max-params+) :element-type '(unsigned-byte 64) :initial-element 0))
 (defconstant +pbj-max-tex+ 16)
 (defparameter *pbj-tex-n* 0)
 (defparameter *pbj-tex-index* (make-array +pbj-max-tex+ :element-type '(unsigned-byte 32) :initial-element 0))
@@ -21539,6 +21539,21 @@
 (defparameter *pbj-meta-f* (make-array 16 :element-type '(unsigned-byte 64) :initial-element 0))
 (defparameter *pbj-meta-i* (make-array 16 :element-type '(signed-byte 64) :initial-element 0))
 (defparameter *pbj-meta-s* 0)
+(defparameter *pbj-in-mat* (make-array +pbj-max-params+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *pbj-jump* (make-array +pbj-max-ops+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *pbj-dmat* (make-array +pbj-max-ops+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *pbj-smat* (make-array +pbj-max-ops+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *pbj-x1* (make-array +pbj-max-ops+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *pbj-x1k* (make-array +pbj-max-ops+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *pbj-x1w* (make-array +pbj-max-ops+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *pbj-x2* (make-array +pbj-max-ops+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *pbj-x2k* (make-array +pbj-max-ops+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *pbj-x2w* (make-array +pbj-max-ops+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *pbj-if-stack* (make-array 32 :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *pbj-else-stack* (make-array 32 :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *pbj-if-depth* 0)
+(defparameter *pbj-tmp4* (make-array 4 :element-type '(unsigned-byte 64) :initial-element 0))
+(defparameter *pbj-tmp16* (make-array 16 :element-type '(unsigned-byte 64) :initial-element 0))
 
 (defun hle-pbj-u8 ()
   "read one byte at PBJ position and advance"
@@ -21680,9 +21695,9 @@
       (when (> (+ idx 1) *pbj-fmax*) (setq *pbj-fmax* (+ idx 1))))
   nil)
 
-(defun hle-pbj-store-op (op dst dmask dkind src skind sswz ssize tf imm)
+(defun hle-pbj-store-op (op dst dmask dkind dmat src skind sswz ssize smat tf imm)
   "append one parsed PBJ operation to the operation tables"
-  (declare (type u32 op dst dmask dkind src skind sswz ssize tf)
+  (declare (type u32 op dst dmask dkind dmat src skind sswz ssize smat tf)
            (type u64 imm))
   (when (>= *pbj-nops* +pbj-max-ops+) (setq *pbj-bad* 1))
   (when (= *pbj-bad* 0)
@@ -21692,12 +21707,21 @@
             (aref *pbj-dst* i) dst
             (aref *pbj-dmask* i) dmask
             (aref *pbj-dkind* i) dkind
+            (aref *pbj-dmat* i) dmat
             (aref *pbj-src* i) src
             (aref *pbj-skind* i) skind
             (aref *pbj-sswz* i) sswz
             (aref *pbj-ssize* i) ssize
+            (aref *pbj-smat* i) smat
             (aref *pbj-tf* i) tf
-            (aref *pbj-imm* i) imm)
+            (aref *pbj-imm* i) imm
+            (aref *pbj-jump* i) 0
+            (aref *pbj-x1* i) 0
+            (aref *pbj-x1k* i) 0
+            (aref *pbj-x1w* i) 0
+            (aref *pbj-x2* i) 0
+            (aref *pbj-x2k* i) 0
+            (aref *pbj-x2w* i) 0)
       (setq *pbj-nops* (+ *pbj-nops* 1))))
   nil)
 
@@ -21975,7 +21999,7 @@
         *pbj-nops* 0 *pbj-fmax* 0 *pbj-imax* 0
         *pbj-out-flag* 0 *pbj-out-reg* 0 *pbj-out-mask* 0
         *pbj-out-kind* 0 *pbj-coord-flag* 0 *pbj-coord-reg* 0
-        *pbj-coord-mask* 0 *pbj-in-n* 0 *pbj-tex-n* 0)
+        *pbj-coord-mask* 0 *pbj-in-n* 0 *pbj-tex-n* 0 *pbj-if-depth* 0)
   (loop while (and (< *pbj-pos* *pbj-len*) (= *pbj-bad* 0)) do
     (let ((op (hle-pbj-u8)))
       (declare (type u32 op))
@@ -22013,18 +22037,33 @@
                       *pbj-coord-reg* idx
                       *pbj-coord-mask* mask)
                 (hle-pbj-max-reg idx kind))
+               ((= typ 12) nil)
                (t
-                (hle-pbj-max-reg idx kind)
-                (when (< *pbj-in-n* +pbj-max-params+)
-                  (let ((k *pbj-in-n*))
-                    (declare (type u32 k))
-                    (setf (aref *pbj-in-reg* k) idx
-                          (aref *pbj-in-kind* k) kind
-                          (aref *pbj-in-mask* k) mask
-                          (aref *pbj-in-cnt* k) (hle-pbj-mask-count mask)
-                          (aref *pbj-in-off* k) nstart
-                          (aref *pbj-in-len* k) *pbj-name-len*)
-                    (setq *pbj-in-n* (+ k 1)))))))))
+                (let ((mat 0))
+                  (declare (type u32 mat))
+                  (when (and (>= typ 5) (<= typ 7))
+                    (setq mat (- typ 3)))
+                  (if (> mat 0)
+                      (let ((nreg (if (= mat 2) 1 mat)))
+                        (declare (type u32 nreg))
+                        (let ((ri 0))
+                          (declare (type u32 ri))
+                          (loop while (< ri nreg) do
+                            (hle-pbj-max-reg (+ idx ri) kind)
+                            (setq ri (+ ri 1)))))
+                      (hle-pbj-max-reg idx kind))
+                  (when (< *pbj-in-n* +pbj-max-params+)
+                    (let ((k *pbj-in-n*))
+                      (declare (type u32 k))
+                      (setf (aref *pbj-in-reg* k) idx
+                            (aref *pbj-in-kind* k) kind
+                            (aref *pbj-in-mask* k) mask
+                            (aref *pbj-in-mat* k) mat
+                            (aref *pbj-in-cnt* k)
+                            (if (> mat 0) (* mat mat) (hle-pbj-mask-count mask))
+                            (aref *pbj-in-off* k) nstart
+                            (aref *pbj-in-len* k) *pbj-name-len*)
+                      (setq *pbj-in-n* (+ k 1))))))))))
         ((= op #xA3)
          (let ((idx (hle-pbj-u8))
                (ch (hle-pbj-u8))
@@ -22059,7 +22098,7 @@
                (let ((u (hle-pbj-u32le)))
                  (declare (type u32 u))
                  (setq imm (wrap 64 (sext 32 (wrap 32 u))))))
-           (hle-pbj-store-op #x32 dindex dmask dkind 0 0 0 1 0 imm)))
+           (hle-pbj-store-op #x32 dindex dmask dkind 0 0 0 0 1 0 0 imm)))
         ((or (= op #x30) (= op #x31))
          (let ((rw (hle-pbj-u16le))
                (mask (hle-pbj-u8))
@@ -22068,37 +22107,152 @@
                (tf (hle-pbj-u8))
                (dindex 0) (dkind 0) (sindex 0) (skind 0))
            (declare (type u32 rw mask sw swz tf dindex dkind sindex skind))
-           (when (= op #x31) (setq *pbj-bad* 1))
            (setq dindex (logand rw #x7FFF)
                  dkind (if (= (logand rw #x8000) 0) 0 1)
                  sindex (logand sw #x7FFF)
                  skind (if (= (logand sw #x8000) 0) 0 1))
            (hle-pbj-max-reg dindex dkind)
            (hle-pbj-max-reg sindex skind)
-           (hle-pbj-store-op op dindex (ash mask -4) dkind sindex skind
-                             swz 2 tf 0)))
+           (hle-pbj-store-op op dindex (ash mask -4) dkind 0 sindex skind
+                             swz 2 0 tf 0)))
         ((or (= op #x01) (= op #x02) (= op #x03) (= op #x04)
              (= op #x05) (= op #x09) (= op #x0A) (= op #x0C)
              (= op #x0D) (= op #x16) (= op #x17) (= op #x18)
-             (= op #x1A) (= op #x1B) (= op #x1C) (= op #x1D))
+             (= op #x1A) (= op #x1B) (= op #x1C) (= op #x1D)
+             (= op #x20) (= op #x21) (= op #x22))
          (let ((rw (hle-pbj-u16le))
                (supp (hle-pbj-u8))
                (sw (hle-pbj-u16le))
                (swz (hle-pbj-u8))
                (pad (hle-pbj-u8))
-               (dindex 0) (dkind 0) (sindex 0) (skind 0))
-           (declare (type u32 rw supp sw swz pad dindex dkind sindex skind))
-           (when (/= (logand (ash supp -2) 3) 0) (setq *pbj-bad* 1))
+               (dindex 0) (dkind 0) (sindex 0) (skind 0)
+               (dmat 0) (smat 0) (dmask 0) (ssize 0))
+           (declare (type u32 rw supp sw swz pad dindex dkind sindex skind
+                          dmat smat dmask ssize))
            (setq dindex (logand rw #x7FFF)
                  dkind (if (= (logand rw #x8000) 0) 0 1)
                  sindex (logand sw #x7FFF)
-                 skind (if (= (logand sw #x8000) 0) 0 1))
+                 skind (if (= (logand sw #x8000) 0) 0 1)
+                 dmask (ash supp -4)
+                 ssize (+ (logand supp 3) 1))
+           (let ((matbits (logand (ash supp -2) 3)))
+             (declare (type u32 matbits))
+             (if (/= matbits 0)
+                 (let ((matsz (+ matbits 1)))
+                   (declare (type u32 matsz))
+                   (when (or (/= swz 0) (/= ssize 1)) (setq *pbj-bad* 1))
+                   (setq smat matsz)
+                   (if (= dmask 0)
+                       (setq dmat matsz)
+                       (setq dmat 0)))
+                 (setq dmask (ash supp -4))))
+           (if (> dmat 0)
+               (let ((nreg (if (= dmat 2) 1 dmat)))
+                 (declare (type u32 nreg))
+                 (let ((ri 0))
+                   (declare (type u32 ri))
+                   (loop while (< ri nreg) do
+                     (hle-pbj-max-reg (+ dindex ri) dkind)
+                     (setq ri (+ ri 1)))))
+               (hle-pbj-max-reg dindex dkind))
+           (if (> smat 0)
+               (let ((nreg (if (= smat 2) 1 smat)))
+                 (declare (type u32 nreg))
+                 (let ((ri 0))
+                   (declare (type u32 ri))
+                   (loop while (< ri nreg) do
+                     (hle-pbj-max-reg (+ sindex ri) skind)
+                     (setq ri (+ ri 1)))))
+               (hle-pbj-max-reg sindex skind))
+           (hle-pbj-store-op op dindex dmask dkind dmat sindex skind
+                             swz ssize smat 0 0)))
+        ((= op #x33)
+         (let ((rw (hle-pbj-u16le))
+               (mask (hle-pbj-u8))
+               (csw (hle-pbj-u16le))
+               (cswz (hle-pbj-u8))
+               (cpad (hle-pbj-u8))
+               (sw1 (hle-pbj-u16le))
+               (swz1 (hle-pbj-u8))
+               (pad1 (hle-pbj-u8))
+               (sw2 (hle-pbj-u16le))
+               (swz2 (hle-pbj-u8))
+               (pad2 (hle-pbj-u8))
+               (dindex 0) (dkind 0) (dmask 0)
+               (cidx 0) (ckind 0) (i1 0) (k1 0) (i2 0) (k2 0))
+           (declare (type u32 rw mask csw cswz cpad sw1 swz1 pad1 sw2 swz2 pad2
+                          dindex dkind dmask cidx ckind i1 k1 i2 k2))
+           (when (/= (logand mask 15) 0) (setq *pbj-bad* 1))
+           (setq dindex (logand rw #x7FFF)
+                 dkind (if (= (logand rw #x8000) 0) 0 1)
+                 dmask (ash mask -4)
+                 cidx (logand csw #x7FFF)
+                 ckind (if (= (logand csw #x8000) 0) 0 1)
+                 i1 (logand sw1 #x7FFF)
+                 k1 (if (= (logand sw1 #x8000) 0) 0 1)
+                 i2 (logand sw2 #x7FFF)
+                 k2 (if (= (logand sw2 #x8000) 0) 0 1))
            (hle-pbj-max-reg dindex dkind)
+           (hle-pbj-max-reg cidx ckind)
+           (hle-pbj-max-reg i1 k1)
+           (hle-pbj-max-reg i2 k2)
+           (let ((idx *pbj-nops*))
+             (declare (type u32 idx))
+             (hle-pbj-store-op #x33 dindex dmask dkind 0 cidx ckind cswz 1 0 0 0)
+             (setf (aref *pbj-x1* idx) i1
+                   (aref *pbj-x1k* idx) k1
+                   (aref *pbj-x1w* idx) swz1
+                   (aref *pbj-x2* idx) i2
+                   (aref *pbj-x2k* idx) k2
+                   (aref *pbj-x2w* idx) swz2))))
+        ((= op #x34)
+         (hle-pbj-skip 3)
+         (let ((sw (hle-pbj-u16le))
+               (swz (hle-pbj-u8))
+               (pad (hle-pbj-u8))
+               (sindex 0) (skind 0))
+           (declare (type u32 sw swz pad sindex skind))
+           (setq sindex (logand sw #x7FFF)
+                 skind (if (= (logand sw #x8000) 0) 0 1))
            (hle-pbj-max-reg sindex skind)
-           (hle-pbj-store-op op dindex (ash supp -4) dkind sindex skind
-                             swz (+ (logand supp 3) 1) 0 0)))
+           (let ((idx *pbj-nops*))
+             (declare (type u32 idx))
+             (hle-pbj-store-op #x34 0 0 0 0 sindex skind swz 1 0 0 0)
+             (when (>= *pbj-if-depth* 32) (setq *pbj-bad* 1))
+             (when (= *pbj-bad* 0)
+               (setf (aref *pbj-if-stack* *pbj-if-depth*) idx
+                     (aref *pbj-else-stack* *pbj-if-depth*) 0)
+               (setq *pbj-if-depth* (+ *pbj-if-depth* 1))))))
+        ((= op #x35)
+         (hle-pbj-skip 7)
+         (when (or (= *pbj-if-depth* 0) (> *pbj-if-depth* 32))
+           (setq *pbj-bad* 1))
+         (when (= *pbj-bad* 0)
+           (let ((idx *pbj-nops*)
+                 (d (- *pbj-if-depth* 1)))
+             (declare (type u32 idx d))
+             (hle-pbj-store-op #x35 0 0 0 0 0 0 0 1 0 0 0)
+             (setf (aref *pbj-else-stack* d) (+ idx 1)))))
+        ((= op #x36)
+         (hle-pbj-skip 7)
+         (when (or (= *pbj-if-depth* 0) (> *pbj-if-depth* 32))
+           (setq *pbj-bad* 1))
+         (when (= *pbj-bad* 0)
+           (let ((idx *pbj-nops*)
+                 (d (- *pbj-if-depth* 1)))
+             (declare (type u32 idx d))
+             (hle-pbj-store-op #x36 0 0 0 0 0 0 0 1 0 0 0)
+             (let ((ifidx (aref *pbj-if-stack* d))
+                   (elseafter (aref *pbj-else-stack* d)))
+               (declare (type u32 ifidx elseafter))
+               (if (/= elseafter 0)
+                   (progn
+                     (setf (aref *pbj-jump* ifidx) elseafter)
+                     (setf (aref *pbj-jump* (- elseafter 1)) (+ idx 1)))
+                   (setf (aref *pbj-jump* ifidx) (+ idx 1))))
+             (setq *pbj-if-depth* d))))
         (t (setq *pbj-bad* 1)))))
-  (if (and (= *pbj-bad* 0) (= *pbj-out-flag* 1))
+  (if (and (= *pbj-bad* 0) (= *pbj-out-flag* 1) (= *pbj-if-depth* 0))
       1 0))
 
 (defun hle-pbj-src-comp (idx kind swz ssize k)
@@ -22161,12 +22315,102 @@
                   (fdiv :f64 :rne (int-to-f :f64 :rne (wrap 32 ab)) k255))))))
   nil)
 
+(defun hle-pbj-tex-chan (src w h ix iy leflag shift)
+  "normalized channel SHIFT of texture SRC at IX, IY"
+  (declare (type u32 src w h leflag) (type s32 ix iy shift))
+  (let* ((off (+ src (* 4 (+ (* iy (sext 32 w)) ix))))
+         (c (if (/= leflag 0)
+                (mem-read 32 off :le)
+                (mem-read 32 off)))
+         (b (logand (ash c (- shift)) #xFF))
+         (k255 (fconst :f64 255.0)))
+    (declare (type u32 off c b) (type u64 k255))
+    (fdiv :f64 :rne (int-to-f :f64 :rne (wrap 32 b)) k255)))
+
+(defun hle-pbj-linear-chan (src w h i0 i1 j0 j1 fx fy leflag shift)
+  "bilinear channel of texture SRC at clamped corners with fractions FX, FY"
+  (declare (type u32 src w h leflag) (type s32 i0 i1 j0 j1 shift)
+           (type u64 fx fy))
+  (let* ((one (fconst :f64 1.0))
+         (ifx (fsub :f64 :rne one fx))
+         (ify (fsub :f64 :rne one fy))
+         (c00 (hle-pbj-tex-chan src w h i0 j0 leflag shift))
+         (c10 (hle-pbj-tex-chan src w h i1 j0 leflag shift))
+         (c01 (hle-pbj-tex-chan src w h i0 j1 leflag shift))
+         (c11 (hle-pbj-tex-chan src w h i1 j1 leflag shift))
+         (top (fadd :f64 :rne (fmul :f64 :rne c00 ifx)
+                    (fmul :f64 :rne c10 fx)))
+         (bot (fadd :f64 :rne (fmul :f64 :rne c01 ifx)
+                    (fmul :f64 :rne c11 fx))))
+    (declare (type u64 one ifx ify c00 c10 c01 c11 top bot))
+    (fadd :f64 :rne (fmul :f64 :rne top ify) (fmul :f64 :rne bot fy))))
+
+(defun hle-pbj-sample-linear (src w h u v leflag)
+  "sample premultiplied ARGB SRC linearly at pixel coordinate U,V"
+  (declare (type u32 src w h leflag) (type u64 u v))
+  (let ((zero (fconst :f64 0.0))
+        (one (fconst :f64 1.0))
+        (half (fconst :f64 0.5))
+        (wf (int-to-f :f64 :rne (sext 32 w)))
+        (hf (int-to-f :f64 :rne (sext 32 h))))
+    (declare (type u64 zero one half wf hf))
+    (if (or (= (flt :f64 u zero) 1) (= (flt :f64 wf u) 1)
+            (= (flt :f64 v zero) 1) (= (flt :f64 hf v) 1))
+        (setf (aref *pbj-samp* 0) zero (aref *pbj-samp* 1) zero
+              (aref *pbj-samp* 2) zero (aref *pbj-samp* 3) zero)
+        (let* ((tu (fsub :f64 :rne u half))
+               (tv (fsub :f64 :rne v half))
+               (fu (fround-int :f64 :rdn tu))
+               (fv (fround-int :f64 :rdn tv))
+               (fx (fsub :f64 :rne tu fu))
+               (fy (fsub :f64 :rne tv fv))
+               (ix0 (fcvt-to-int :f64 :rtz fu -2147483648 2147483647))
+               (iy0 (fcvt-to-int :f64 :rtz fv -2147483648 2147483647))
+               (ix1 (+ ix0 1))
+               (iy1 (+ iy0 1))
+               (sw (sext 32 w))
+               (sh (sext 32 h)))
+          (declare (type u64 tu tv fu fv fx fy)
+                   (type s32 ix0 iy0 ix1 iy1 sw sh))
+          (when (< ix0 0) (setq ix0 0))
+          (when (>= ix0 sw) (setq ix0 (- sw 1)))
+          (when (< ix1 0) (setq ix1 0))
+          (when (>= ix1 sw) (setq ix1 (- sw 1)))
+          (when (< iy0 0) (setq iy0 0))
+          (when (>= iy0 sh) (setq iy0 (- sh 1)))
+          (when (< iy1 0) (setq iy1 0))
+          (when (>= iy1 sh) (setq iy1 (- sh 1)))
+          (setf (aref *pbj-samp* 0)
+                (hle-pbj-linear-chan src w h ix0 ix1 iy0 iy1 fx fy leflag 16)
+                (aref *pbj-samp* 1)
+                (hle-pbj-linear-chan src w h ix0 ix1 iy0 iy1 fx fy leflag 8)
+                (aref *pbj-samp* 2)
+                (hle-pbj-linear-chan src w h ix0 ix1 iy0 iy1 fx fy leflag 0)
+                (aref *pbj-samp* 3)
+                (hle-pbj-linear-chan src w h ix0 ix1 iy0 iy1 fx fy leflag 24)))))
+  nil)
+
+(defun hle-pbj-mat-el (idx mat col row)
+  "element at COL, ROW of matrix MAT in float register IDX"
+  (declare (type u32 idx mat col row))
+  (if (= mat 2)
+      (aref *pbj-freg* (+ (* idx 4) (+ (* col 2) row)))
+      (aref *pbj-freg* (+ (* (+ idx col) 4) row))))
+
+(defun hle-pbj-mat-set (idx mat col row val)
+  "set element at COL, ROW of matrix MAT in float register IDX"
+  (declare (type u32 idx mat col row) (type u64 val))
+  (if (= mat 2)
+      (setf (aref *pbj-freg* (+ (* idx 4) (+ (* col 2) row))) val)
+      (setf (aref *pbj-freg* (+ (* (+ idx col) 4) row)) val))
+  nil)
+
 (defun hle-pbj-bind (sd src w h)
   "resolve ShaderData input parameters and texture inputs for ShaderFilter"
   (declare (type u32 sd src w h))
   (let ((i 0))
     (declare (type u32 i))
-    (loop while (< i (* 4 +pbj-max-params+)) do
+    (loop while (< i (* 16 +pbj-max-params+)) do
       (setf (aref *pbj-inval* i) 0)
       (setq i (+ i 1))))
   (let ((k 0))
@@ -22197,7 +22441,7 @@
                 (loop while (< c cnt) do
                   (let ((fv (hle-avm2-arr-f64 *rt-avm2* arr c zero)))
                     (declare (type u64 fv))
-                    (setf (aref *pbj-inval* (+ (* k 4) c)) fv))
+                    (setf (aref *pbj-inval* (+ (* k 16) c)) fv))
                   (setq c (+ c 1))))))))
       (setq k (+ k 1))))
   ;; reset texture table
@@ -22294,20 +22538,35 @@
                 (let ((idx (aref *pbj-in-reg* k))
                       (kind (aref *pbj-in-kind* k))
                       (mask (aref *pbj-in-mask* k))
-                      (c 0)
-                      (kc 0))
-                  (declare (type u32 idx kind mask c kc))
-                  (loop while (< c 4) do
-                    (when (/= (logand mask (ash 8 (- (sext 32 c)))) 0)
-                      (let ((v (aref *pbj-inval* (+ (* k 4) (wrap 32 kc)))))
-                        (declare (type u64 v))
-                        (if (= kind 0)
-                            (setf (aref *pbj-freg* (+ (* idx 4) c)) v)
-                            (setf (aref *pbj-ireg* (+ (* idx 4) c))
-                                  (sext 64 (fcvt-to-int :f64 :rtz v
-                                                        -2147483648 2147483647))))
-                        (setq kc (+ kc 1))))
-                    (setq c (+ c 1)))
+                      (mat (aref *pbj-in-mat* k)))
+                  (declare (type u32 idx kind mask mat))
+                  (if (> mat 0)
+                      (let ((col 0))
+                        (declare (type u32 col))
+                        (loop while (< col mat) do
+                          (let ((row 0))
+                            (declare (type u32 row))
+                            (loop while (< row mat) do
+                              (let ((vi (+ (* col mat) row)))
+                                (declare (type u32 vi))
+                                (hle-pbj-mat-set
+                                 idx mat col row
+                                 (aref *pbj-inval* (+ (* k 16) vi))))
+                              (setq row (+ row 1))))
+                          (setq col (+ col 1))))
+                      (let ((c 0) (kc 0))
+                        (declare (type u32 c kc))
+                        (loop while (< c 4) do
+                          (when (/= (logand mask (ash 8 (- (sext 32 c)))) 0)
+                            (let ((v (aref *pbj-inval* (+ (* k 16) (wrap 32 kc)))))
+                              (declare (type u64 v))
+                              (if (= kind 0)
+                                  (setf (aref *pbj-freg* (+ (* idx 4) c)) v)
+                                  (setf (aref *pbj-ireg* (+ (* idx 4) c))
+                                        (sext 64 (fcvt-to-int :f64 :rtz v
+                                                              -2147483648 2147483647))))
+                              (setq kc (+ kc 1))))
+                          (setq c (+ c 1)))))
                   (setq k (+ k 1)))))
             ;; _OutCoord
             (when (= *pbj-coord-flag* 1)
@@ -22332,36 +22591,67 @@
                        (di (aref *pbj-dst* opi))
                        (dm (aref *pbj-dmask* opi))
                        (dk (aref *pbj-dkind* opi))
+                       (dmat (aref *pbj-dmat* opi))
                        (si (aref *pbj-src* opi))
                        (sk (aref *pbj-skind* opi))
                        (swz (aref *pbj-sswz* opi))
                        (ss (aref *pbj-ssize* opi))
+                       (smat (aref *pbj-smat* opi))
                        (tf (aref *pbj-tf* opi))
-                       (imm (aref *pbj-imm* opi)))
-                  (declare (type u32 op di dm dk si sk swz ss tf)
+                       (imm (aref *pbj-imm* opi))
+                       (nextopi (wrap 32 (+ opi 1))))
+                  (declare (type u32 op di dm dk dmat si sk swz ss smat tf nextopi)
                            (type u64 imm))
                   (cond
-                    ((= op #x32)
-                     (let ((c 0))
-                       (declare (type u32 c))
-                       (loop while (< c 4) do
-                         (when (/= (logand dm (ash 8 (- (sext 32 c)))) 0)
-                           (if (= dk 0)
-                               (setf (aref *pbj-freg* (+ (* di 4) c)) imm)
-                               (setf (aref *pbj-ireg* (+ (* di 4) c))
-                                     (sext 64 (wrap 32 imm)))))
-                         (setq c (+ c 1)))))
-                    ((= op #x30)
+                    ((= op #x34)
+                     (let ((cv (hle-pbj-src-comp si sk swz 1 0)))
+                       (declare (type u64 cv))
+                       (when (= (feq :f64 cv zero) 1)
+                         (setq nextopi (aref *pbj-jump* opi)))))
+                    ((= op #x35)
+                     (setq nextopi (aref *pbj-jump* opi)))
+                    ((= op #x36) nil)
+                    ((= op #x33)
+                     (let* ((cv (hle-pbj-src-comp si sk swz 1 0))
+                            (take1 (if (= (feq :f64 cv one) 1) 1 0))
+                            (xi (if (= take1 1)
+                                    (aref *pbj-x1* opi)
+                                    (aref *pbj-x2* opi)))
+                            (xk (if (= take1 1)
+                                    (aref *pbj-x1k* opi)
+                                    (aref *pbj-x2k* opi)))
+                            (xw (if (= take1 1)
+                                    (aref *pbj-x1w* opi)
+                                    (aref *pbj-x2w* opi)))
+                            (sv (hle-pbj-src-comp xi xk xw 1 0)))
+                       (declare (type u64 cv sv) (type u32 take1 xi xk xw))
+                       (let ((c 0))
+                         (declare (type u32 c))
+                         (loop while (< c 4) do
+                           (when (/= (logand dm (ash 8 (- (sext 32 c)))) 0)
+                             (if (= dk 0)
+                                 (setf (aref *pbj-freg* (+ (* di 4) c)) sv)
+                                 (setf (aref *pbj-ireg* (+ (* di 4) c))
+                                       (sext 64 (fcvt-to-int :f64 :rtz sv
+                                                             -2147483648 2147483647)))))
+                           (setq c (+ c 1))))))
+                    ((or (= op #x30) (= op #x31))
                      (let* ((u (hle-pbj-src-comp si sk swz 2 0))
                             (v (hle-pbj-src-comp si sk swz 2 1)))
                        (declare (type u64 u v))
                        (if (and (< tf +pbj-max-tex+)
                                 (/= (aref *pbj-tex-valid* tf) 0))
-                           (hle-pbj-sample-nearest
-                            (aref *pbj-tex-src* tf)
-                            (aref *pbj-tex-w* tf)
-                            (aref *pbj-tex-h* tf) u v
-                            (aref *pbj-tex-le* tf))
+                           (if (= op #x31)
+                               (hle-pbj-sample-linear
+                                (aref *pbj-tex-src* tf)
+                                (aref *pbj-tex-w* tf)
+                                (aref *pbj-tex-h* tf) u v
+                                (aref *pbj-tex-le* tf))
+                               (hle-pbj-sample-nearest
+                                (aref *pbj-tex-src* tf)
+                                (aref *pbj-tex-w* tf)
+                                (aref *pbj-tex-h* tf) u v
+                                (aref *pbj-tex-le* tf)))
                            (setf (aref *pbj-samp* 0) zero
                                  (aref *pbj-samp* 1) zero
                                  (aref *pbj-samp* 2) zero
@@ -22379,6 +22669,119 @@
                                                                -2147483648 2147483647)))))
                              (setq k (+ k 1)))
                            (setq c (+ c 1))))))
+                    ((= op #x21)
+                     ;; VecMatMul: row vector in dst times source matrix
+                     (let ((dim smat) (c 0) (k 0))
+                       (declare (type u32 dim c k))
+                       (loop while (< k 4) do
+                         (setf (aref *pbj-tmp4* k) zero)
+                         (setq k (+ k 1)))
+                       (setq k 0)
+                       (loop while (< c 4) do
+                         (when (= (logand dm (ash 8 (- (sext 32 c)))) 0)
+                           nil)
+                         (when (/= (logand dm (ash 8 (- (sext 32 c)))) 0)
+                           (setf (aref *pbj-tmp4* k) (aref *pbj-freg* (+ (* di 4) c)))
+                           (setq k (+ k 1)))
+                         (setq c (+ c 1)))
+                       (let ((j 0))
+                         (declare (type u32 j))
+                         (loop while (< j dim) do
+                           (let ((sum zero) (i 0))
+                             (declare (type u64 sum) (type u32 i))
+                             (loop while (< i dim) do
+                               (setq sum (fadd :f64 :rne sum
+                                               (fmul :f64 :rne
+                                                     (aref *pbj-tmp4* i)
+                                                     (hle-pbj-mat-el si dim j i))))
+                               (setq i (+ i 1)))
+                             (let ((c2 0) (kc 0))
+                               (declare (type u32 c2 kc))
+                               (loop while (< c2 4) do
+                                 (when (/= (logand dm (ash 8 (- (sext 32 c2)))) 0)
+                                   (when (= kc j)
+                                     (setf (aref *pbj-freg* (+ (* di 4) c2)) sum))
+                                   (setq kc (+ kc 1)))
+                                 (setq c2 (+ c2 1)))))
+                           (setq j (+ j 1))))))
+                    ((= op #x22)
+                     ;; MatVecMul: source matrix times column vector in dst
+                     (let ((dim smat) (c 0) (k 0))
+                       (declare (type u32 dim c k))
+                       (loop while (< k 4) do
+                         (setf (aref *pbj-tmp4* k) zero)
+                         (setq k (+ k 1)))
+                       (setq k 0)
+                       (loop while (< c 4) do
+                         (when (/= (logand dm (ash 8 (- (sext 32 c)))) 0)
+                           (setf (aref *pbj-tmp4* k) (aref *pbj-freg* (+ (* di 4) c)))
+                           (setq k (+ k 1)))
+                         (setq c (+ c 1)))
+                       (let ((i 0))
+                         (declare (type u32 i))
+                         (loop while (< i dim) do
+                           (let ((sum zero) (j 0))
+                             (declare (type u64 sum) (type u32 j))
+                             (loop while (< j dim) do
+                               (setq sum (fadd :f64 :rne sum
+                                               (fmul :f64 :rne
+                                                     (hle-pbj-mat-el si dim j i)
+                                                     (aref *pbj-tmp4* j))))
+                               (setq j (+ j 1)))
+                             (let ((c2 0) (kc 0))
+                               (declare (type u32 c2 kc))
+                               (loop while (< c2 4) do
+                                 (when (/= (logand dm (ash 8 (- (sext 32 c2)))) 0)
+                                   (when (= kc i)
+                                     (setf (aref *pbj-freg* (+ (* di 4) c2)) sum))
+                                   (setq kc (+ kc 1)))
+                                 (setq c2 (+ c2 1)))))
+                           (setq i (+ i 1))))))
+                    ((= op #x20)
+                     ;; MatMatMul: destination matrix times source matrix
+                     (let ((dim dmat) (idx 0))
+                       (declare (type u32 dim idx))
+                       (when (= dim 0) (setq dim smat))
+                       (loop while (< idx 16) do
+                         (setf (aref *pbj-tmp16* idx) zero)
+                         (setq idx (+ idx 1)))
+                       (let ((col 0))
+                         (declare (type u32 col))
+                         (loop while (< col dim) do
+                           (let ((row 0))
+                             (declare (type u32 row))
+                             (loop while (< row dim) do
+                               (setf (aref *pbj-tmp16* (+ (* col dim) row))
+                                     (hle-pbj-mat-el di dim col row))
+                               (setq row (+ row 1))))
+                           (setq col (+ col 1))))
+                       (let ((col 0))
+                         (declare (type u32 col))
+                         (loop while (< col dim) do
+                           (let ((row 0))
+                             (declare (type u32 row))
+                             (loop while (< row dim) do
+                               (let ((sum zero) (k 0))
+                                 (declare (type u64 sum) (type u32 k))
+                                 (loop while (< k dim) do
+                                   (setq sum (fadd :f64 :rne sum
+                                                   (fmul :f64 :rne
+                                                         (aref *pbj-tmp16* (+ (* k dim) row))
+                                                         (hle-pbj-mat-el si dim col k))))
+                                   (setq k (+ k 1)))
+                                 (hle-pbj-mat-set di dim col row sum))
+                               (setq row (+ row 1))))
+                           (setq col (+ col 1))))))
+                    ((= op #x32)
+                     (let ((c 0))
+                       (declare (type u32 c))
+                       (loop while (< c 4) do
+                         (when (/= (logand dm (ash 8 (- (sext 32 c)))) 0)
+                           (if (= dk 0)
+                               (setf (aref *pbj-freg* (+ (* di 4) c)) imm)
+                               (setf (aref *pbj-ireg* (+ (* di 4) c))
+                                     (sext 64 (wrap 32 imm)))))
+                         (setq c (+ c 1)))))
                     ((= op #x1D)
                      (let ((c 0) (k 0))
                        (declare (type u32 c k))
@@ -22433,8 +22836,8 @@
                                        (sext 64 (fcvt-to-int :f64 :rtz rv
                                                              -2147483648 2147483647)))))
                            (setq k (+ k 1)))
-                         (setq c (+ c 1)))))))
-                (setq opi (+ opi 1))))
+                         (setq c (+ c 1))))))
+                (setq opi nextopi))))
             ;; write output
             (let ((orv 0) (ogv zero) (obv zero) (oav one)
                   (c 0) (k 0))

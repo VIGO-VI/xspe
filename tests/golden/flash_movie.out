@@ -524,6 +524,29 @@ undefined
 true
 undefined
 avm1 bitmapfill red 404 green 408 blue 408 white 416 black 2460
+swf: v8 FWS frames 1 fps 24 tags 4 AVM1
+avm1 bitmapalpha:
+flash: stage 32x32 frames 1
+0
+-16777216
+-16711936
+-16777089
+-16777216
+0
+-65536
+-16777216
+0
+0
+0
+-16776961
+0
+-16776961
+0
+-8388608
+0
+-16776961
+0
+-16776961
 swf: v8 FWS frames 3 fps 24 tags 11 AVM1
 avm1 sprite actions:
 flash: stage 320x240 frames 3

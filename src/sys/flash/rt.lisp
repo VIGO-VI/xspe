@@ -1842,27 +1842,29 @@
     started))
 
 (defun rt-avm2-returned (cpu)
-  "after an AVM2 frame returns, start the next script, document or frame script -> 1, or 0"
+  "after an AVM2 frame returns, start the next script, document, event or frame script -> 1, or 0"
   (declare (type isa.avm2:avm2 cpu))
-  (if (= (rt-avm2-next-script cpu) 1)
+  (if (= (hle-avm2-pending-tick cpu) 1)
       1
-      (if (= *rt-doc-done* 1)
-          (if (= (hle-avm2-clips-tick cpu) 1)
-              1
-              (let ((fr (aref *mv-frame* 0)))
-                (declare (type u16 fr))
-                (cond
-                  ((and (> fr 0) (/= (wrap 32 fr) *hle-avm2-fs-last*)
-                        (= (hle-avm2-frame-script cpu fr) 1))
-                   (setq *hle-avm2-fs-last* (wrap 32 fr))
-                   1)
-                  ((= (hle-avm2-enterframe cpu) 1) 1)
-                  ((= (hle-avm2-snd-tick cpu) 1) 1)
-                  ((= (hle-avm2-timers-tick cpu) 1) 1)
-                  ((= (hle-avm2-inputs-tick cpu) 1) 1)
-                  ((= (hle-avm2-loads-tick cpu) 1) 1)
-                  (t 0))))
-          0)))
+      (if (= (rt-avm2-next-script cpu) 1)
+          1
+          (if (= *rt-doc-done* 1)
+              (if (= (hle-avm2-clips-tick cpu) 1)
+                  1
+                  (let ((fr (aref *mv-frame* 0)))
+                    (declare (type u16 fr))
+                    (cond
+                      ((and (> fr 0) (/= (wrap 32 fr) *hle-avm2-fs-last*)
+                            (= (hle-avm2-frame-script cpu fr) 1))
+                       (setq *hle-avm2-fs-last* (wrap 32 fr))
+                       1)
+                      ((= (hle-avm2-enterframe cpu) 1) 1)
+                      ((= (hle-avm2-snd-tick cpu) 1) 1)
+                      ((= (hle-avm2-timers-tick cpu) 1) 1)
+                      ((= (hle-avm2-inputs-tick cpu) 1) 1)
+                      ((= (hle-avm2-loads-tick cpu) 1) 1)
+                      (t 0))))
+              0))))
 
 (defun rt-slice (n)
   (declare (type u32 n))

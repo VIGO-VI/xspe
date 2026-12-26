@@ -1664,10 +1664,12 @@
   (make-array +avm2-snd-size+ :element-type '(unsigned-byte 8)
               :initial-contents *avm2-snd-swf-bytes*))
 
-;; An AVM2 Sound subclass mapped to a short DefineSound that plays it,
-;; listens for soundComplete on the SoundChannel and traces the event type.
+;; An AVM2 Sound subclass mapped to a short DefineSound that plays it and
+;; registers two soundComplete listeners plus a third removed listener.
 ;; Strings are 1-based: 1 Sound, 2 MySound, 3 play, 4 addEventListener,
-;; 5 soundComplete, 6 onDone, 7 trace, 8 playing, 9 complete, 10 type.
+;; 5 soundComplete, 6 onDoneA, 7 trace, 8 playing, 9 completeA, 10 type,
+;; 11 onDoneB, 12 completeB, 13 onDoneC, 14 removeEventListener,
+;; 15 hasEventListener, 16 true, 17 completeC.
 (defparameter *avm2-sndcomplete-swf-bytes*
   (let ((snd (tsw-tag 14 (append (tsw-u16 7) (list #x02) (tsw-u32 64)
                                  (loop for i from 0 below 64
@@ -1675,21 +1677,38 @@
     (isa.avm2:avm2-swf-bytes
       (isa.avm2:avm2-abc-bytes
         :strings '("Sound" "MySound" "play" "addEventListener"
-                   "soundComplete" "onDone" "trace" "playing" "complete"
-                   "type")
+                   "soundComplete" "onDoneA" "trace" "playing" "completeA"
+                   "type" "onDoneB" "completeB" "onDoneC"
+                   "removeEventListener" "hasEventListener" "true"
+                   "completeC")
         :namespaces '((22 1))
-        :multinames (loop for i from 1 to 10 collect (list 7 1 i))
+        :multinames (loop for i from 1 to 17 collect (list 7 1 i))
         :classes (list '(:name 2 :super 1 :init 1
-                         :itraits ((:method 6 2))))
+                         :itraits ((:method 6 2) (:method 11 3)
+                                   (:method 13 4))))
         :scripts (list '(:init 0 :straits ((:class 2 0))))
         :methods (list
-                   '(:nparams 0 :locals 5 :maxstack 10
+                   '(:nparams 0 :locals 4 :maxstack 12
                      :code ((pushnull) (newclass 0) (pop)
                             (findpropstrict 2) (constructprop 2 0) (setlocal_1)
                             (getlocal_1) (callproperty 3 0) (setlocal_2)
                             (getlocal_2) (pushstring 5)
                             (getlocal_1) (getproperty 6)
                             (callpropvoid 4 2)
+                            (getlocal_2) (pushstring 5)
+                            (getlocal_1) (getproperty 11)
+                            (callpropvoid 4 2)
+                            (getlocal_1) (getproperty 13) (setlocal_3)
+                            (getlocal_2) (pushstring 5) (getlocal_3)
+                            (callpropvoid 4 2)
+                            (findpropstrict 7)
+                            (getlocal_2) (pushstring 5) (callproperty 15 1)
+                            (callpropvoid 7 1)
+                            (getlocal_2) (pushstring 5) (getlocal_3)
+                            (callpropvoid 14 2)
+                            (findpropstrict 7)
+                            (getlocal_2) (pushstring 5) (callproperty 15 1)
+                            (callpropvoid 7 1)
                             (findpropstrict 7) (pushstring 8) (callpropvoid 7 1)
                             (returnvoid)))
                    '(:nparams 0 :locals 2 :maxstack 4
@@ -1701,7 +1720,15 @@
                             (findpropstrict 7)
                             (getlocal_1) (getproperty 10)
                             (callpropvoid 7 1)
-                            (returnvoid)))))
+                            (returnvoid)))
+                   '(:nparams 1 :locals 2 :maxstack 4
+                     :code ((getlocal_0) (pushscope)
+                            (findpropstrict 7) (pushstring 12)
+                            (callpropvoid 7 1) (returnvoid)))
+                   '(:nparams 1 :locals 2 :maxstack 4
+                     :code ((getlocal_0) (pushscope)
+                            (findpropstrict 7) (pushstring 17)
+                            (callpropvoid 7 1) (returnvoid)))))
       :symbols '((7 "MySound"))
       :extra-tags (list snd))))
 (defconstant +avm2-sndcomplete-size+ (length *avm2-sndcomplete-swf-bytes*))

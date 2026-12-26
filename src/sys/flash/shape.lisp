@@ -116,6 +116,24 @@
   (dotimes (i (* *fb-w* *fb-h*))
     (mem-write 32 (+ *fb-ea* (* i 4)) color)))
 
+(defun fb-put-premul (y x color)
+  "put premultiplied COLOR over the opaque framebuffer pixel at X, Y"
+  (declare (type u32 y x color))
+  (when (and (< y *fb-h*) (< x *fb-w*))
+    (let ((i (+ (* y *fb-w*) x)))
+      (declare (type u32 i))
+      (cond ((/= *clip-mode* 0)
+              ;; a mask inside a mask writes only where the inner one shows
+              (when (and (/= (logand (ash color -24) #xFF) 0)
+                        (or (= *clip-cur* 0) (/= (mem-read 8 (+ *clip-cur* i)) 0)))
+                (mem-write 8 (+ *clip-mask-ea* i) 1)))
+            ((and (/= *clip-cur* 0) (= (mem-read 8 (+ *clip-cur* i)) 0))
+             nil)
+            (t
+             (let ((a (+ *fb-ea* (* 4 i))))
+               (declare (type u32 a))
+               (mem-write 32 a (bd-blend-over-premul (mem-read 32 a) color))))))))
+
 (defun fb-put (y x color)
   (declare (type u32 y x color))
   (when (and (< y *fb-h*) (< x *fb-w*))
@@ -701,9 +719,10 @@
                                 (when (< bv 0) (setq bv 0))
                                 (when (>= bv bh) (setq bv (- bh 1)))))
                           (when (and (>= bu 0) (>= bv 0) (< bu bw) (< bv bh))
-                            (fb-put y (wrap 32 i)
-                                    (shape-cx-word (mem-read 32 (+ pic (* 4 (+ (* bv bw) bu))))
-                                                   cx-base)))
+                            (fb-put-premul y (wrap 32 i)
+                                           (bitmap-cx-word
+                                            (mem-read 32 (+ pic (* 4 (+ (* bv bw) bu))))
+                                            cx-base)))
                           (setq i (+ i 1))))))))))))))
 
 (defun grad-mix (c0 c1 f)

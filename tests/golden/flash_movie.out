@@ -61,6 +61,17 @@ flash: stage 0x0 frames 1
 16711680
 avm2: returned
 avm2 bmp hash 0080071BD7CC2098 red 16 blue 84 blue px FF0000FF red px FFFF0000
+swf: v9 FWS frames 1 fps 25 tags 4 AVM2
+flash: stage 0x0 frames 1
+1080346420
+6604596
+1075065944
+1324120
+0
+0
+1080346420
+6604596
+avm2: returned
 swf: v9 FWS frames 1 fps 25 tags 5 AVM2
 flash: stage 0x0 frames 1
 64
@@ -653,6 +664,35 @@ undefined
 true
 undefined
 avm1 bitmapfill red 404 green 408 blue 408 white 416 black 2460
+swf: v8 FWS frames 1 fps 24 tags 4 AVM1
+avm1 bd premul:
+flash: stage 8x8 frames 1
+premul constructor
+1080346420
+6604596
+premul zero alpha
+0
+0
+premul setPixel
+1075065944
+1324120
+premul opaque
+-10172366
+6604850
+-10172366
+premul fillRect
+1080346420
+6604596
+premul copyPixels
+1080346420
+premul merge opaque
+-15125812
+premul merge translucent
+-1607970642
+premul copy alpha
+1080346420
+premul render
+bd premul pixel FF1932CC count 64
 swf: v8 FWS frames 1 fps 24 tags 4 AVM1
 avm1 bitmapalpha:
 flash: stage 32x32 frames 1

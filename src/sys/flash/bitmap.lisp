@@ -27,6 +27,129 @@
       (isa.avm2:avm2-alloc *rt-avm2* bytes)
       (isa.avm1:avm1-alloc *rt-avm1* bytes)))
 
+(defparameter *bd-unpremul-factor*
+  (make-array 256 :element-type '(unsigned-byte 32)
+              :initial-contents '(
+                0 16678912 8339456 5559638 4169728 3335783 2779819 2386603
+                2086230 1855488 1667892 1518251 1391151 1285234 1193302 1111928
+                1043895 981113 927744 879275 834621 795535 759126 726358
+                695839 668183 642538 618737 596651 576171 555964 538706
+                522104 506319 490557 477321 464038 451353 439544 428244
+                417582 407500 397768 388535 379630 371117 363179 355235
+                348050 340965 334052 327038 321269 315077 309159 303586
+                298189 293092 287981 283080 278251 273892 269268 265179
+                261087 256971 253160 249322 245508 242164 238575 235245
+                231859 228848 225785 222712 219616 216827 213985 211432
+                208835 206075 203750 201196 198895 196223 194301 191987
+                189686 187636 185559 183426 181453 179444 177638 175855
+                174054 171948 170489 168695 166889 165365 163519 162045
+                160508 158970 157429 156150 154610 153081 151803 150511
+                148986 147709 146420 145116 143868 142586 141545 140277
+                139194 137957 136954 135676 134652 133621 132604 131577
+                130552 129527 128508 127476 126451 125432 124670 123645
+                122818 121847 121082 120060 119288 118263 117502 116720
+                115967 115195 114424 113655 112893 112125 111356 110563
+                109811 109048 108287 107766 107004 106236 105724 104953
+                104434 103676 102904 102375 101879 101119 100604 99834
+                99321 98813 98112 97533 97019 96509 95994 95486
+                94713 94185 93689 93179 92667 92149 91643 91129
+                90621 90068 89597 89342 88829 88318 87804 87294
+                87034 86523 85994 85499 85245 84732 84222 83956
+                83450 82937 82685 82173 81840 81405 80889 80638
+                80127 79862 79354 79103 78590 78332 78077 77565
+                77308 76795 76541 76284 75766 75518 75262 74748
+                74493 74238 73691 73470 73214 72959 72447 72189
+                71935 71671 71166 70911 70651 70399 70140 69886
+                69615 69116 68861 68603 68350 68093 67839 67576
+                67326 67070 66813 66556 66302 66046 65791 65408)))
+
+(defun bd-premul-channel (c a)
+  "truncating premultiply of channel C by alpha A -> 0..255"
+  (declare (type u32 c a))
+  (floor (* c a) 255))
+
+(defun bd-premul-argb (color tr)
+  "COLOR #xAARRGGBB premultiplied for transparency TR [RUFFLE]"
+  (declare (type u32 color tr))
+  (let* ((a (if (= tr 0) 255 (logand (ash color -24) #xFF)))
+         (r (logand (ash color -16) #xFF))
+         (g (logand (ash color -8) #xFF))
+         (b (logand color #xFF))
+         (pr (floor (+ (* r a) 127) 255))
+         (pg (floor (+ (* g a) 127) 255))
+         (pb (floor (+ (* b a) 127) 255)))
+    (declare (type u32 a r g b pr pg pb))
+    (logior (ash a 24) (ash pr 16) (ash pg 8) pb)))
+
+(defun bd-unpremul-argb (color)
+  "COLOR premultiplied #xAARRGGBB returned as straight ARGB using Flash's table [RUFFLE]"
+  (declare (type u32 color))
+  (let* ((a (logand (ash color -24) #xFF))
+         (r (logand (ash color -16) #xFF))
+         (g (logand (ash color -8) #xFF))
+         (b (logand color #xFF))
+         (f (aref *bd-unpremul-factor* a))
+         (ur (logand (ash (+ (* r f) #x8000) -16) #xFF))
+         (ug (logand (ash (+ (* g f) #x8000) -16) #xFF))
+         (ub (logand (ash (+ (* b f) #x8000) -16) #xFF)))
+    (declare (type u32 a r g b f ur ug ub))
+    (logior (ash a 24) (ash ur 16) (ash ug 8) ub)))
+
+(defun bd-blend-over-premul (dst src)
+  "premultiplied SRC over DST, both #xAARRGGBB, with Flash's blend [RUFFLE]"
+  (declare (type u32 dst src))
+  (let* ((sa (logand (ash src -24) #xFF))
+         (sr (logand (ash src -16) #xFF))
+         (sg (logand (ash src -8) #xFF))
+         (sb (logand src #xFF))
+         (da (logand (ash dst -24) #xFF))
+         (dr (logand (ash dst -16) #xFF))
+         (dg (logand (ash dst -8) #xFF))
+         (db (logand dst #xFF))
+         (inv (- 256 sa)))
+    (declare (type u32 sa sr sg sb da dr dg db inv))
+    (logior (ash (logand (+ sa (ash (* da inv) -8)) #xFF) 24)
+            (ash (logand (+ sr (ash (* dr inv) -8)) #xFF) 16)
+            (ash (logand (+ sg (ash (* dg inv) -8)) #xFF) 8)
+            (logand (+ sb (ash (* db inv) -8)) #xFF))))
+
+(defun bd-straight-channel (c a)
+  "recover a straight channel from premultiplied C with alpha A"
+  (declare (type u32 c a))
+  (if (= a 0)
+      0
+      (let ((v (floor (+ (* c 255) (ash a -1)) a)))
+        (declare (type u32 v))
+        (if (> v 255) 255 v))))
+
+(defun bd-copy-alpha-color (src fa)
+  "Ruffle copy-with-alpha intermediate premultiplied color from SRC and final alpha FA"
+  (declare (type u32 src fa))
+  (let* ((sa (logand (ash src -24) #xFF))
+         (sr (logand (ash src -16) #xFF))
+         (sg (logand (ash src -8) #xFF))
+         (sb (logand src #xFF))
+         (r (bd-straight-channel sr sa))
+         (g (bd-straight-channel sg sa))
+         (b (bd-straight-channel sb sa)))
+    (declare (type u32 sa sr sg sb r g b))
+    (bd-premul-argb (logior (ash fa 24) (ash r 16) (ash g 8) b) 1)))
+
+(defun bd-premul-scale-alpha (color al)
+  "scale every channel of premultiplied COLOR by 0..255 object alpha AL"
+  (declare (type u32 color al))
+  (if (= al 255)
+      color
+      (let ((a (logand (ash color -24) #xFF))
+            (r (logand (ash color -16) #xFF))
+            (g (logand (ash color -8) #xFF))
+            (b (logand color #xFF)))
+        (declare (type u32 a r g b))
+        (logior (ash (bd-premul-channel a al) 24)
+                (ash (bd-premul-channel r al) 16)
+                (ash (bd-premul-channel g al) 8)
+                (bd-premul-channel b al)))))
+
 (defun bitmap-lossless (s)
   "decode the DefineBitsLossless(2) character in slot S -> its picture EA, or 0"
   (declare (type u32 s))
@@ -123,8 +246,12 @@
                   (b (mem-read 8 (+ rgba o 2)))
                   (a (mem-read 8 (+ rgba o 3))))
               (declare (type u32 r g b a))
-              (mem-write 32 (+ pic o)
-                         (logior (ash a 24) (ash r 16) (ash g 8) b))))
+              (let ((pr (bd-premul-channel r a))
+                    (pg (bd-premul-channel g a))
+                    (pb (bd-premul-channel b a)))
+                (declare (type u32 pr pg pb))
+                (mem-write 32 (+ pic o)
+                           (logior (ash a 24) (ash pr 16) (ash pg 8) pb)))))
           (setq i (+ i 1))))
       pic)))
 
@@ -263,6 +390,13 @@
                 a (clamp255 (+ (ash (* a am) -8) aa)))
           (logior (ash a 24) (ash r 16) (ash g 8) b)))))
 
+(defun bitmap-cx-word (color cx-base)
+  "premultiplied bitmap COLOR (#XAARRGGBB) after the CXFORM at CX-BASE"
+  (declare (type u32 color cx-base))
+  (if (= cx-base #xFFFFFFFF)
+      color
+      (bd-premul-argb (shape-cx-word (bd-unpremul-argb color) cx-base) 1)))
+
 (defun bitmap-draw-pic (pic bw bh cx-base)
   "draw the ARGB picture PIC of BW x BH pixels through the current matrix"
   (declare (type u32 pic bw bh cx-base))
@@ -342,8 +476,8 @@
                                           (when (and (>= bx 0) (>= by 0) (< bx (sext 32 bw)) (< by (sext 32 bh)))
                                             (let ((col (mem-read 32 (+ pic (* 4 (+ (* by (sext 32 bw)) bx))))))
                                               (declare (type u32 col))
-                                              (fb-put (wrap 32 yy) (wrap 32 xx)
-                                                      (shape-cx-word col cx-base))))))
+                                              (fb-put-premul (wrap 32 yy) (wrap 32 xx)
+                                                             (bitmap-cx-word col cx-base))))))
                                       (setq xx (+ xx 1)))
                               (setq yy (+ yy 1))))))))))))))
 
@@ -356,8 +490,8 @@
     (declare (type u32 pic bw bh))
     (bitmap-draw-pic pic bw bh cx-base)))
 
-;;; BitmapData pixel helpers: pictures are guest words in machine byte order,
-;;; #xAARRGGBB, as decoded by bitmap-lossless and bitmap-jpeg.
+;;; BitmapData pixel helpers: pictures are premultiplied guest words in machine
+;;; byte order, #xAARRGGBB, as decoded by bitmap-lossless and bitmap-jpeg.
 
 (defun bitmap-argb-fill (px w h x y rw rh color)
   "fill rectangle X,Y,RW,RH of W x H ARGB pixels PX in COLOR"

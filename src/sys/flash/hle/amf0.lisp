@@ -111,7 +111,7 @@
               (let ((i 0))
                 (declare (type u32 i))
                 (loop while (< i n) do
-                  (let ((ks (avm2-key-str cpu isa.avm2:+t-int+ (wrap 64 i))))
+                  (let ((ks (isa.avm2:avm2-key-str cpu isa.avm2:+t-int+ (wrap 64 i))))
                     (declare (type u32 ks))
                     (if (and (/= ks 0) (= (hle-obj-find o ks) 1))
                         (when (= (hle-amf0-w-val cpu (+ depth 1)

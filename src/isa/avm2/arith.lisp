@@ -405,9 +405,19 @@
     (push-tv +t-bool+ (if (or (= tg +t-undef+) (= tg +t-null+)) 0 1))))
 
 (defavm2 in
-  (let ((tg (stack-tag -1)))
+  (let ((ot (stack-tag -1)) (ov (stack-val -1))
+        (kt (stack-tag -2)) (kv (stack-val -2)))
+    (declare (type u8 ot kt) (type u64 ov kv))
     (move-sp -2)
-    (push-tv +t-bool+ (if (or (= tg +t-undef+) (= tg +t-null+)) 0 1))))
+    (let ((found 0))
+      (declare (type u32 found))
+      (when (and (or (= ot +t-obj+) (= ot +t-arr+)) (/= ov 0))
+        (let ((ks (avm2-key-str cpu kt kv)))
+          (declare (type u32 ks))
+          (when (and (/= ks 0)
+                     (/= (avm2-obj-find (wrap 32 ov) ks) #xFFFFFFFF))
+            (setq found 1))))
+      (push-tv +t-bool+ found))))
 
 (defavm2 checkfilter
   (let ((mn (op-u30)))

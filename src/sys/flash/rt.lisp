@@ -718,7 +718,14 @@
                            (let ((so (avm2-cls-obj cpu rval)))
                              (declare (type u32 so))
                              (when (/= so 0) (isa.avm2:avm2-obj-set cpu so ks vtag vval)))
-                           (isa.avm2:avm2-obj-set cpu rval ks vtag vval))
+                           (progn
+                             (isa.avm2:avm2-obj-set cpu rval ks vtag vval)
+                             (let ((len (with-isa (isa.avm2:avm2)
+                                          (mem 32 (+ ks isa.avm2:+avm2-str-len+)))))
+                               (declare (type u32 len))
+                               (hle-avm2-set cpu rtag rval
+                                             (+ ks isa.avm2:+avm2-str-data+)
+                                             len vtag vval))))
                        (setf (isa.avm2:avm2-sp cpu) ridx)
                        (avm2-advance cpu))
                      (progn

@@ -407,4 +407,8 @@ avm2: returned
 swf: v9 FWS frames 2 fps 24 tags 7 AVM1
 flash: stage 100x100 frames 2
 rewind child frame 2
+swf: v9 FWS frames 1 fps 25 tags 10 AVM2
+flash: stage 0x0 frames 1
+avm2: returned
+avm2 display sync red 5000 white 46100 half FFFE7F7F hidden FFFFFFFF scaled FFFF0000 green FF7FFE7F blue FFFFFFFF
 [exit 0]

@@ -3047,11 +3047,152 @@
 
 ;;; AVM2 HLE
 
+(defun hle-avm2-find-ext-method (cpu rec which)
+  "find writeExternal (WHICH 0) or readExternal (WHICH 1) on class REC -> packed method, or 0"
+  (declare (type isa.avm2:avm2 cpu) (type u32 rec which))
+  (let ((cur rec) (k 0) (res 0))
+    (declare (type u32 cur k) (type u64 res))
+    (loop while (and (/= cur 0) (< k 64) (= res 0)) do
+      (setq k (+ k 1))
+      (let ((inst (mem-read 32 (+ cur isa.avm2:+avm2-cls-inst+))))
+        (declare (type u32 inst))
+        (when (/= inst 0)
+          (let ((unit (rt-class-unit cpu inst))
+                (saved (isa.avm2:avm2-abc cpu)))
+            (declare (type u32 unit saved))
+            (setf (isa.avm2:avm2-abc cpu) unit)
+            (let ((p (mem-read 32 (+ inst abc-i-traits)))
+                  (nt (mem-read 32 (+ inst abc-i-ntraits)))
+                  (j 0))
+              (declare (type u32 p nt j))
+              (loop while (and (< j nt) (= res 0)) do
+                (setq p (isa.avm2:avm2-trait-next p #xFFFFFFFF))
+                (if (= p 0)
+                    (setq j nt)
+                    (progn
+                      (when (= isa.avm2:*tr-kind* 1)
+                        (let ((ea (abc-mn-str isa.avm2:*tr-name*))
+                              (len *rt-mn-len*))
+                          (declare (type u32 ea len))
+                          (when (if (= which 0)
+                                    (and (= len 13) (bytes= ea "writeExternal"))
+                                    (and (= len 12) (bytes= ea "readExternal")))
+                            (setq res (rt-pack-method unit isa.avm2:*tr-method*)))))
+                      (setq j (+ j 1))))))
+            (setf (isa.avm2:avm2-abc cpu) saved))))
+      (when (= res 0) (setq cur (avm2-class-super cpu cur))))
+    res))
+
+(defun hle-avm2-call-sync1 (cpu packed rtag rval atag aval)
+  "call a one-argument guest method PACKED and wait for its return -> 1, or 0"
+  (declare (type isa.avm2:avm2 cpu) (type u64 packed rval aval)
+           (type u8 rtag atag))
+  (when (or (= packed 0) (>= *hle-sync-depth* 4))
+    (return-from hle-avm2-call-sync1 0))
+  (let ((base (+ 30000 (* *hle-sync-depth* 4096)))
+        (olp (isa.avm2:avm2-lp cpu))
+        (ofl (isa.avm2:avm2-fl cpu))
+        (osp (isa.avm2:avm2-sp cpu))
+        (osc (isa.avm2:avm2-sc cpu))
+        (odepth (isa.avm2:avm2-depth cpu))
+        (opc (isa.avm2:avm2-pc cpu))
+        (onpc (isa.avm2:avm2-npc cpu))
+        (ocb (isa.avm2:avm2-cb cpu))
+        (ocend (isa.avm2:avm2-cend cpu))
+        (oabc (isa.avm2:avm2-abc cpu))
+        (omth (isa.avm2:avm2-mth cpu))
+        (oglobals (isa.avm2:avm2-globals cpu))
+        (oexc (isa.avm2:avm2-exc cpu))
+        (oxarg (isa.avm2:avm2-xarg cpu))
+        (oxtag (isa.avm2:avm2-xtag cpu))
+        (oxval (isa.avm2:avm2-xval cpu))
+        (ohalt (isa.avm2:avm2-halt cpu))
+        (oheap (isa.avm2:avm2-heap cpu))
+        (ohend (isa.avm2:avm2-hend cpu))
+        (ostop *rt-stop*)
+        (oarg *rt-arg*)
+        (oname-ea *rt-name-ea*)
+        (oname-len *rt-name-len*)
+        (ok 0)
+        (newheap 0)
+        (newhend 0))
+    (declare (type u32 base newheap newhend)
+             (type u16 olp ofl osp osc odepth)
+             (type u32 opc onpc ocb ocend oabc omth oglobals oxarg oname-ea oname-len oheap ohend ok)
+             (type u64 oxval)
+             (type u8 oexc oxtag ohalt))
+    (setq *hle-sync-depth* (+ *hle-sync-depth* 1))
+    (setf (aref (isa.avm2:avm2-tags cpu) base) rtag
+          (aref (isa.avm2:avm2-vals cpu) base) rval
+          (aref (isa.avm2:avm2-tags cpu) (wrap 16 (+ base 1))) atag
+          (aref (isa.avm2:avm2-vals cpu) (wrap 16 (+ base 1))) aval
+          (isa.avm2:avm2-lp cpu) 0
+          (isa.avm2:avm2-fl cpu) 0
+          (isa.avm2:avm2-sp cpu) (wrap 16 (+ base 2))
+          (isa.avm2:avm2-sc cpu) 0
+          (isa.avm2:avm2-depth cpu) 0
+          (isa.avm2:avm2-pc cpu) 0
+          (isa.avm2:avm2-npc cpu) 0
+          (isa.avm2:avm2-cb cpu) 0
+          (isa.avm2:avm2-cend cpu) 0
+          (isa.avm2:avm2-abc cpu) 0
+          (isa.avm2:avm2-mth cpu) 0
+          (isa.avm2:avm2-globals cpu) oglobals
+          (isa.avm2:avm2-exc cpu) 0
+          (isa.avm2:avm2-halt cpu) isa.avm2:+halt-return+)
+    (when (= (rt-enter-method cpu packed 1) 1)
+      (setf (isa.avm2:avm2-depth cpu) 0)
+      (let ((budget 500000) (done 0))
+        (declare (type u32 budget) (type u8 done))
+        (loop while (and (= done 0) (> budget 0) (= *rt-stop* +rt-ok+)) do
+          (let ((h (isa.avm2:avm2-halt cpu)))
+            (declare (type u8 h))
+            (cond
+              ((= h isa.avm2:+halt-run+)
+               (let ((n (isa.avm2:avm2-run cpu 50000)))
+                 (declare (type u32 n))
+                 (setq budget (if (> budget n) (- budget n) 0))
+                 (when (/= (isa.avm2:avm2-exc cpu) 0)
+                   (rt-handle-avm2 cpu))
+                 (when (and (= *rt-stop* +rt-ok+)
+                            (= (isa.avm2:avm2-halt cpu) isa.avm2:+halt-return+))
+                   (setq done 1))))
+              ((= h isa.avm2:+halt-return+) (setq done 1))
+              (t (setq budget 0)))))
+        (when (and (= done 1) (= *rt-stop* +rt-ok+))
+          (setq *hle-sync-rtag* (wrap 8 (aref (isa.avm2:avm2-tags cpu) base))
+                *hle-sync-rval* (aref (isa.avm2:avm2-vals cpu) base)
+                ok 1))))
+    (setq newheap (isa.avm2:avm2-heap cpu)
+          newhend (isa.avm2:avm2-hend cpu))
+    (setf (isa.avm2:avm2-lp cpu) olp
+          (isa.avm2:avm2-fl cpu) ofl
+          (isa.avm2:avm2-sp cpu) osp
+          (isa.avm2:avm2-sc cpu) osc
+          (isa.avm2:avm2-depth cpu) odepth
+          (isa.avm2:avm2-pc cpu) opc
+          (isa.avm2:avm2-npc cpu) onpc
+          (isa.avm2:avm2-cb cpu) ocb
+          (isa.avm2:avm2-cend cpu) ocend
+          (isa.avm2:avm2-abc cpu) oabc
+          (isa.avm2:avm2-mth cpu) omth
+          (isa.avm2:avm2-globals cpu) oglobals
+          (isa.avm2:avm2-exc cpu) oexc
+          (isa.avm2:avm2-xarg cpu) oxarg
+          (isa.avm2:avm2-xtag cpu) oxtag
+          (isa.avm2:avm2-xval cpu) oxval
+          (isa.avm2:avm2-halt cpu) ohalt
+          (isa.avm2:avm2-heap cpu) newheap
+          (isa.avm2:avm2-hend cpu) newhend)
+    (setq *rt-stop* ostop *rt-arg* oarg *rt-name-ea* oname-ea *rt-name-len* oname-len
+          *hle-sync-depth* (- *hle-sync-depth* 1))
+    ok))
+
 (defun hle-avm2-start (cpu)
   (declare (type isa.avm2:avm2 cpu))
   (setq *hle-timer-n* 0 *hle-cb-n* 0 *hle-pend-n* 0 *hle-clip-n* 0 *hle-in-n* 0
         *hle-lst-n* 0 *hle-pend-ev-n* 0 *hle-amf-alias-n* 0 *hle-dict-n* 0
-        *hle-dict-kv-n* 0)
+        *hle-dict-kv-n* 0 *hle-sync-depth* 0)
   (hle-avm2-loader-reset)
   (setf (isa.avm2:avm2-array-class cpu) 0)
   (dotimes (i 128)

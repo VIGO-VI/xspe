@@ -265,6 +265,14 @@ ok
 avm2: returned
 swf: v9 FWS frames 1 fps 25 tags 5 AVM2
 flash: stage 0x0 frames 1
+write
+7
+read
+42
+Ext
+avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 5 AVM2
+flash: stage 0x0 frames 1
 avm2: returned
 keyDown
 65

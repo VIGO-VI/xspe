@@ -12617,6 +12617,7 @@
 (defparameter *hle-gb-x1* 0)
 (defparameter *hle-gb-y1* 0)
 (defparameter *hle-gb-any* 0)
+(defparameter *hle-gb-nostroke* 0)
 (defconstant +hle-mov-path-max+ 64)
 (defparameter *hle-mov-path* (make-array +hle-mov-path-max+ :element-type '(unsigned-byte 16) :initial-element 0))
 
@@ -12748,12 +12749,13 @@
                      (declare (type s32 rr))
                      (hle-avm2-hit-bnd-add (- rx rr) (- ry rr) (+ rx rr) (+ ry rr))))
                   ((= kind 2)
-                   (let ((hw (if (> lw 1) (floor (+ lw 1) 2) 1))
-                         (mnx (if (< rx rw) rx rw)) (mxx (if (> rx rw) rx rw))
-                         (mny (if (< ry rh) ry rh)) (mxy (if (> ry rh) ry rh)))
-                     (declare (type s32 hw mnx mxx mny mxy))
-                     (hle-avm2-hit-bnd-add (- mnx hw) (- mny hw)
-                                           (+ mxx hw) (+ mxy hw))))
+                   (unless (= *hle-gb-nostroke* 1)
+                     (let ((hw (if (> lw 1) (floor (+ lw 1) 2) 1))
+                           (mnx (if (< rx rw) rx rw)) (mxx (if (> rx rw) rx rw))
+                           (mny (if (< ry rh) ry rh)) (mxy (if (> ry rh) ry rh)))
+                       (declare (type s32 hw mnx mxx mny mxy))
+                       (hle-avm2-hit-bnd-add (- mnx hw) (- mny hw)
+                                             (+ mxx hw) (+ mxy hw)))))
                   ((= kind 3)
                    (let* ((x2 (sext 32 (hle-obj-uint ro *hle-x2-str*)))
                           (y2 (sext 32 (hle-obj-uint ro *hle-y2-str*)))
@@ -13452,15 +13454,16 @@
                                  (hle-avm2-fix-to-f64 h))))
       ro)))
 
-(defun hle-avm2-get-bounds (cpu o target)
-  "return a Rectangle with O's subtree bounds in TARGET or own coordinates"
-  (declare (type isa.avm2:avm2 cpu) (type u32 o target))
+(defun hle-avm2-get-bounds (cpu o target nostroke)
+  "return a Rectangle with O's subtree bounds, excluding strokes when NOSTROKE is 1"
+  (declare (type isa.avm2:avm2 cpu) (type u32 o target nostroke))
   (when (or (= o 0) (= *hle-rect-class* 0)) (return-from hle-avm2-get-bounds 0))
   (setq *hle-gb-x0* 2147483647 *hle-gb-y0* 2147483647
         *hle-gb-x1* -2147483648 *hle-gb-y1* -2147483648
-        *hle-gb-any* 0)
+        *hle-gb-any* 0 *hle-gb-nostroke* (if (= nostroke 1) 1 0))
   (hle-avm2-mask-scan)
   (hle-avm2-bounds-walk o)
+  (setq *hle-gb-nostroke* 0)
   (when (= *hle-gb-any* 0)
     (setq *hle-gb-x0* 0 *hle-gb-y0* 0 *hle-gb-x1* 0 *hle-gb-y1* 0))
   (hle-avm2-bounds-rect cpu (if (= target 0) o target)))
@@ -13527,7 +13530,8 @@
                    (let ((tv (wrap 32 (aref (isa.avm2:avm2-vals cpu) a0))))
                      (declare (type u32 tv))
                      (when (/= tv 0) (setq target tv)))))
-               (setq res (hle-avm2-get-bounds cpu o target))))
+               (setq res (hle-avm2-get-bounds cpu o target
+                                               (if (= kind 2) 1 0)))))
             ((= kind 3)
              (when (= (aref (isa.avm2:avm2-tags cpu) a0) isa.avm2:+t-obj+)
                (setq res (hle-avm2-point-map

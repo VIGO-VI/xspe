@@ -220,6 +220,16 @@ rect default
 20
 30
 40
+stroke bounds
+6
+6
+48
+54
+stroke rect
+10
+20
+30
+40
 avm2: returned
 swf: v8 FWS frames 1 fps 24 tags 6 AVM1
 avm1 duplicate:

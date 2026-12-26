@@ -80,6 +80,7 @@
 (defparameter *hle-ev-stop-str* 0)
 (defparameter *hle-ev-stopph-str* 0)
 (defparameter *hle-ev-stopimm-str* 0)
+(defparameter *hle-mask-str* 0)
 (defparameter *hle-stage* 0)
 (defparameter *hle-graphics-str* 0)
 (defparameter *hle-first-str* 0)

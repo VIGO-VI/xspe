@@ -3383,6 +3383,7 @@
         *hle-lst-n* 0 *hle-pend-ev-n* 0 *hle-amf-alias-n* 0 *hle-dict-n* 0
         *hle-dict-kv-n* 0 *hle-sync-depth* 0)
   (hle-avm2-snap-clear)
+  (hle-avm2-mask-reset)
   (hle-avm2-loader-reset)
   (setf (isa.avm2:avm2-array-class cpu) 0)
   (dotimes (i 128)
@@ -3754,6 +3755,7 @@
           *hle-ev-stop-str* (isa.avm2:avm2-make-str-lit cpu "__hle_stop")
           *hle-ev-stopph-str* (isa.avm2:avm2-make-str-lit cpu "__hle_stop_ph")
           *hle-ev-stopimm-str* (isa.avm2:avm2-make-str-lit cpu "__hle_stop_imm")
+          *hle-mask-str* (isa.avm2:avm2-make-str-lit cpu "mask")
           *hle-xml-s-str* (isa.avm2:avm2-make-str-lit cpu "__xspe_xml_s")
           *hle-xml-a-str* (isa.avm2:avm2-make-str-lit cpu "__xspe_xml_a")
           *hle-re-code-str* (isa.avm2:avm2-make-str-lit cpu "__xspe_re_code")
@@ -10372,6 +10374,68 @@
               (setq y (+ y 1))))))))
   1)
 
+(defconstant +hle-mask-pool+ 8)
+(defparameter *hle-mask-buf* (make-array +hle-mask-pool+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *hle-mask-cap* (make-array +hle-mask-pool+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *hle-mask-level* 0)
+(defparameter *hle-mask-check-depth* 0)
+(defparameter *hle-gbuf-ea* 0)
+(defparameter *hle-gbuf-cap* 0)
+
+(defun hle-avm2-mask-reset ()
+  "drop cached display mask and glyph mask buffers"
+  (dotimes (i +hle-mask-pool+)
+    (setf (aref *hle-mask-buf* i) 0 (aref *hle-mask-cap* i) 0))
+  (setq *hle-mask-level* 0 *hle-mask-check-depth* 0
+        *hle-gbuf-ea* 0 *hle-gbuf-cap* 0)
+  nil)
+
+(defun hle-avm2-mask-buffer (k)
+  "the scratch coverage byte buffer for mask depth K, or 0"
+  (declare (type u32 k))
+  (when (or (>= k +hle-mask-pool+) (/= *rt-vm* +vm-avm2+))
+    (return-from hle-avm2-mask-buffer 0))
+  (let ((need (wrap 32 (* *fb-w* *fb-h*))))
+    (declare (type u32 need))
+    (when (= need 0) (return-from hle-avm2-mask-buffer 0))
+    (let ((ea (aref *hle-mask-buf* k))
+          (cap (aref *hle-mask-cap* k)))
+      (declare (type u32 ea cap))
+      (when (or (= ea 0) (< cap need))
+        (let ((ne (isa.avm2:avm2-alloc *rt-avm2* need)))
+          (declare (type u32 ne))
+          (when (= ne 0) (return-from hle-avm2-mask-buffer 0))
+          (setq ea ne)
+          (setf (aref *hle-mask-buf* k) ne (aref *hle-mask-cap* k) need)))
+      ea)))
+
+(defun hle-tf-glyph-buffer (need)
+  "the scratch byte mask of NEED bytes for embedded glyph hit tests, or 0"
+  (declare (type u32 need))
+  (if (or (/= *rt-vm* +vm-avm2+) (= need 0))
+      0
+      (progn
+        (when (or (= *hle-gbuf-ea* 0) (< *hle-gbuf-cap* need))
+          (let ((ea (isa.avm2:avm2-alloc *rt-avm2* need)))
+            (declare (type u32 ea))
+            (when (/= ea 0)
+              (setq *hle-gbuf-ea* ea *hle-gbuf-cap* need))))
+        *hle-gbuf-ea*)))
+
+(defun hle-avm2-kid-is-mask-p (parent kid)
+  "1 if KID is the mask property of PARENT or of a sibling under PARENT"
+  (declare (type u32 parent kid))
+  (when (and (/= parent 0) (/= kid 0) (/= *hle-mask-str* 0))
+    (when (= (hle-obj-ref parent *hle-mask-str*) kid)
+      (return-from hle-avm2-kid-is-mask-p 1))
+    (let ((cur (hle-obj-ref parent *hle-first-str*)) (k 0))
+      (declare (type u32 cur k))
+      (loop while (and (/= cur 0) (< k 512)) do
+        (when (and (/= cur kid) (= (hle-obj-ref cur *hle-mask-str*) kid))
+          (return-from hle-avm2-kid-is-mask-p 1))
+        (setq cur (hle-obj-ref cur *hle-next-str*) k (+ k 1)))))
+  0)
+
 (defun hle-draw-object (o depth ma mb mc md mtx mty al)
   "draw AVM2 object O under parent 16.16 matrix and alpha AL -> 1"
   (declare (type u32 o depth al)
@@ -10381,7 +10445,12 @@
   (let ((oal (hle-avm2-alpha255 o al)))
     (declare (type u32 oal))
     (when (/= oal 0)
-      (hle-draw-object-1 o depth ma mb mc md mtx mty oal))))
+      (let ((m (if (/= *hle-mask-str* 0) (hle-obj-ref o *hle-mask-str*) 0)))
+        (declare (type u32 m))
+        (if (and (/= m 0) (/= m o))
+            (hle-draw-masked-object o depth ma mb mc md mtx mty oal m)
+            (hle-draw-object-1 o depth ma mb mc md mtx mty oal)))))
+  1)
 
 (defun hle-draw-object-1 (o depth ma mb mc md mtx mty al)
   "draw the Graphics and children of AVM2 object O under matrix and alpha AL"
@@ -10538,10 +10607,43 @@
         (let ((k 0))
           (declare (type u32 k))
           (loop (when (or (= kid 0) (>= k 64)) (return))
-                (hle-draw-object kid (+ depth 1) A B C D TX TY al)
+                (unless (= (hle-avm2-kid-is-mask-p o kid) 1)
+                  (hle-draw-object kid (+ depth 1) A B C D TX TY al))
                 (setq kid (hle-obj-ref kid *hle-next-str*) k (+ k 1)))))
   1)))
 
+
+(defun hle-draw-masked-object (o depth ma mb mc md mtx mty al mask)
+  "draw AVM2 object O clipped by display mask MASK into the picture -> 1 or 0"
+  (declare (type u32 o depth al mask) (type s32 ma mb mc md mtx mty))
+  (when (or (= mask 0) (= mask o))
+    (return-from hle-draw-masked-object
+      (hle-draw-object-1 o depth ma mb mc md mtx mty al)))
+  (when (>= *hle-mask-level* +hle-mask-pool+)
+    (return-from hle-draw-masked-object 0))
+  (let ((k *hle-mask-level*)
+        (buf (hle-avm2-mask-buffer *hle-mask-level*)))
+    (declare (type u32 k buf))
+    (when (= buf 0) (return-from hle-draw-masked-object 0))
+    (let ((old-mode *clip-mode*)
+          (old-ea *clip-mask-ea*)
+          (old-cur *clip-cur*)
+          (need (wrap 32 (* *fb-w* *fb-h*))))
+      (declare (type u32 old-mode old-ea old-cur need))
+      (dotimes (i need)
+        (mem-write 8 (+ buf i) 0))
+      (hle-avm2-parent-mat mask)
+      (let ((pma *hle-hit-a*) (pmb *hle-hit-b*) (pmc *hle-hit-c*)
+            (pmd *hle-hit-d*) (pmtx *hle-hit-tx*) (pmty *hle-hit-ty*))
+        (declare (type s32 pma pmb pmc pmd pmtx pmty))
+        (setq *clip-mode* 1 *clip-mask-ea* buf *clip-cur* old-cur
+              *hle-mask-level* (+ k 1))
+        (hle-draw-object mask 0 pma pmb pmc pmd pmtx pmty 255)
+        (setq *clip-mode* old-mode *clip-mask-ea* old-ea *clip-cur* buf)
+        (hle-draw-object-1 o depth ma mb mc md mtx mty al)
+        (setq *hle-mask-level* k *clip-mode* old-mode
+              *clip-mask-ea* old-ea *clip-cur* old-cur)))
+    1))
 
 ;;; ---- AVM2 display hit testing ------------------------------------------
 
@@ -10568,6 +10670,7 @@
 (defparameter *hle-tf-bh* 0)
 (defconstant +hle-mov-path-max+ 64)
 (defparameter *hle-mov-path* (make-array +hle-mov-path-max+ :element-type '(unsigned-byte 16) :initial-element 0))
+
 
 (defun hle-avm2-coord-fix (tag val)
   "convert AVM2 number (TAG, VAL) to signed 16.16 pixel coordinates"
@@ -10738,15 +10841,48 @@
           (setq *hle-tf-bw* w *hle-tf-bh* h)
           (if (or (> w 0) (> h 0)) 1 0)))))
 
+(defun hle-tf-embedded-hit (o lx ly)
+  "1 if local point (LX, LY) hits the embedded-font glyph pixels of TextField O"
+  (declare (type u32 o) (type s64 lx ly))
+  (let ((col (floor lx 65536)) (row (floor ly 65536))
+        (size (hle-tf-size o))
+        (bw *hle-tf-bw*) (bh *hle-tf-bh*))
+    (declare (type s32 col row) (type u32 size bw bh))
+    (when (or (< col 0) (< row 0))
+      (return-from hle-tf-embedded-hit 0))
+    (let ((w (+ bw size 8)) (h (+ bh size 8)))
+      (declare (type u32 w h))
+      (when (or (> w 4096) (> h 4096) (>= col w) (>= row h))
+        (return-from hle-tf-embedded-hit 0))
+      (let ((need (wrap 32 (* w h))))
+        (declare (type u32 need))
+        (let ((buf (hle-tf-glyph-buffer need)))
+          (declare (type u32 buf))
+          (when (= buf 0) (return-from hle-tf-embedded-hit 0))
+          (let ((old-fbea *fb-ea*) (old-fbw *fb-w*) (old-fbh *fb-h*) (old-fbok *fb-ok*)
+                (old-mode *clip-mode*) (old-ea *clip-mask-ea*) (old-cur *clip-cur*)
+                (old-mb *mx-base*))
+            (declare (type u32 old-fbea old-fbw old-fbh old-fbok
+                             old-mode old-ea old-cur old-mb))
+            (dotimes (i need) (mem-write 8 (+ buf i) 0))
+            (setf *fb-ea* buf *fb-w* w *fb-h* h *fb-ok* 1
+                  *clip-mode* 1 *clip-mask-ea* buf *clip-cur* 0
+                  *mx-base* 0
+                  (aref *mx-stack* 0) #x10000 (aref *mx-stack* 1) 0
+                  (aref *mx-stack* 2) 0 (aref *mx-stack* 3) #x10000
+                  (aref *mx-stack* 4) 0 (aref *mx-stack* 5) 0)
+            (hle-draw-textfield o 0 0 255)
+            (setf *fb-ea* old-fbea *fb-w* old-fbw *fb-h* old-fbh *fb-ok* old-fbok
+                  *clip-mode* old-mode *clip-mask-ea* old-ea *clip-cur* old-cur
+                  *mx-base* old-mb)
+            (if (/= (mem-read 8 (+ buf (+ (* row w) col))) 0) 1 0)))))))
+
 (defun hle-tf-glyph-hit (o lx ly)
   "1 if local point (LX, LY) hits TextField O's fallback glyphs or embedded text bounds"
   (declare (type u32 o) (type s64 lx ly))
   (when (= (hle-tf-metrics o) 0) (return-from hle-tf-glyph-hit 0))
   (if (/= (hle-tf-font-id o) 0)
-      (let ((x1 (ash *hle-tf-bw* 16)) (y1 (ash *hle-tf-bh* 16)))
-        (declare (type s64 x1 y1))
-        (return-from hle-tf-glyph-hit
-          (if (and (>= lx 0) (< lx x1) (>= ly 0) (< ly y1)) 1 0))))
+      (return-from hle-tf-glyph-hit (hle-tf-embedded-hit o lx ly)))
   (let ((s (hle-tf-text o))
         (size (hle-tf-size o)))
     (declare (type u32 s size))
@@ -11057,16 +11193,33 @@
     (let ((kid (hle-obj-ref o *hle-first-str*)) (k 0) (hit 0))
       (declare (type u32 kid k hit))
       (loop while (and (/= kid 0) (< k 512)) do
-        (let ((ch (hle-avm2-hit-tree kid (+ depth 1) A B C D TX TY sx sy shape)))
-          (declare (type u32 ch))
-          (when (/= ch 0) (setq hit ch)))
+        (unless (= (hle-avm2-kid-is-mask-p o kid) 1)
+          (let ((ch (hle-avm2-hit-tree kid (+ depth 1) A B C D TX TY sx sy shape)))
+            (declare (type u32 ch))
+            (when (/= ch 0) (setq hit ch))))
         (setq kid (hle-obj-ref kid *hle-next-str*) k (+ k 1)))
-      (when (/= hit 0) (return-from hle-avm2-hit-tree hit)))
-    (when (= (hle-avm2-hit-local A B C D TX TY sx sy) 1)
-      (when (= (hle-avm2-own-hit-p o *hle-hit-lx* *hle-hit-ly* shape) 1)
-        (return-from hle-avm2-hit-tree o)))
-    (when (= (hle-avm2-movie-hit-p o sx sy shape) 1)
-      (return-from hle-avm2-hit-tree o)))
+      (when (= hit 0)
+        (when (= (hle-avm2-hit-local A B C D TX TY sx sy) 1)
+          (when (= (hle-avm2-own-hit-p o *hle-hit-lx* *hle-hit-ly* shape) 1)
+            (setq hit o)))
+        (when (and (= hit 0)
+                   (= (hle-avm2-movie-hit-p o sx sy shape) 1))
+          (setq hit o)))
+      (when (/= hit 0)
+        (when (/= *hle-mask-str* 0)
+          (let ((m (hle-obj-ref o *hle-mask-str*)))
+            (declare (type u32 m))
+            (when (and (/= m 0) (/= m o))
+              (when (>= *hle-mask-check-depth* +hle-mask-pool+)
+                (return-from hle-avm2-hit-tree 0))
+              (let ((old *hle-mask-check-depth*))
+                (declare (type u32 old))
+                (setq *hle-mask-check-depth* (+ old 1))
+                (let ((mh (hle-avm2-point-hit m sx sy shape)))
+                  (declare (type u32 mh))
+                  (setq *hle-mask-check-depth* old)
+                  (when (= mh 0) (return-from hle-avm2-hit-tree 0)))))))
+        (return-from hle-avm2-hit-tree hit))))
   0)
 
 (defun hle-avm2-point-hit (o x y shape)

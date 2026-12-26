@@ -121,7 +121,8 @@
       (declare (type u32 i))
       (cond ((/= *clip-mode* 0)
              ;; a mask inside a mask writes only where the inner one shows
-             (when (or (= *clip-cur* 0) (/= (mem-read 8 (+ *clip-cur* i)) 0))
+              (when (and (/= (logand (ash color -24) #xFF) 0)
+                        (or (= *clip-cur* 0) (/= (mem-read 8 (+ *clip-cur* i)) 0)))
                (mem-write 8 (+ *clip-mask-ea* i) 1)))
             ((and (/= *clip-cur* 0) (= (mem-read 8 (+ *clip-cur* i)) 0))
              nil)

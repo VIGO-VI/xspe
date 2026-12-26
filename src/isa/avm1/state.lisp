@@ -46,6 +46,8 @@
    :type (simple-array (unsigned-byte 32) (256)))
   (fcplen (make-array 256 :element-type '(unsigned-byte 32) :initial-element 0)
    :type (simple-array (unsigned-byte 32) (256)))
+  (fscope (make-array 256 :element-type '(unsigned-byte 32) :initial-element 0)
+   :type (simple-array (unsigned-byte 32) (256)))
   (sp 0 :type (unsigned-byte 16))
   (depth 0 :type (unsigned-byte 16))
   (pc 0 :type (unsigned-byte 32))
@@ -189,7 +191,8 @@
 (defconstant +fn-obj+ 24)
 (defconstant +fn-cp+ 28)
 (defconstant +fn-cplen+ 32)
-(defconstant +fn-header+ 36)
+(defconstant +fn-scope+ 36)
+(defconstant +fn-header+ 40)
 
 ;;; per call frame: the this object and whether the frame is a constructor
 (defconstant +this-max+ 256)
@@ -220,6 +223,15 @@
   (hend :width 32 :slot avm1-hend))
 
 (defcontrol avm1 :pc (avm1-pc cpu) :npc (avm1-npc cpu) :addr-width 32 :insn-bytes :variable :rel-base :npc)
+
+(defun avm1-capture-scope (cpu)
+  "the defining scope object recorded by the current function frame, or 0"
+  (declare (type avm1 cpu))
+  (let ((d (avm1-depth cpu)))
+    (declare (type (unsigned-byte 16) d))
+    (if (> d 0)
+        (aref (avm1-fscope cpu) (wrap 16 (- d 1)))
+        0)))
 
 (defun avm1-var-obj (cpu)
   "the object that unqualified variable writes in CPU reach: its scope, or globals

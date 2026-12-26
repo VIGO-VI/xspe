@@ -2470,6 +2470,12 @@
               (declare (type u32 k0 g sc found))
               (when (and (/= k0 0) (/= sc 0) (= (isa.avm1:avm1-obj-get sc k0) 1))
                 (setq found 1))
+              (when (and (= found 0) (/= k0 0)
+                         (/= (isa.avm1:avm1-capture-scope cpu) 0)
+                         (/= (isa.avm1:avm1-capture-scope cpu) sc)
+                         (= (isa.avm1:avm1-obj-get
+                             (isa.avm1:avm1-capture-scope cpu) k0) 1))
+                (setq found 1))
               (when (and (= found 0) (/= k0 0) (= (isa.avm1:avm1-obj-get g k0) 1))
                 (setq found 1))
               (if (= found 1)

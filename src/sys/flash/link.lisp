@@ -255,6 +255,9 @@
 (defparameter *hle-dict-kv-vval* (make-array +hle-dict-kv-max+ :element-type '(unsigned-byte 64) :initial-element 0))
 (defparameter *rt-dict-vtag* 0)
 (defparameter *rt-dict-vval* 0)
+(defparameter *hle-sync-depth* 0)
+(defparameter *hle-sync-rtag* 0)
+(defparameter *hle-sync-rval* 0)
 
 (defun hle-dict-kv-set (dict ktag kval vtag vval)
   "store the value of Dictionary object key (KTAG, KVAL) on DICT -> 1, or 0"

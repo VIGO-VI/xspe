@@ -1657,6 +1657,55 @@
   (make-array +avm2-amf0-size+ :element-type '(unsigned-byte 8)
               :initial-contents *avm2-amf0-swf-bytes*))
 
+;; An AVM2 SWF whose Ext class implements writeExternal and readExternal.
+;; Strings are 1-based: 1 trace, 2 Ext, 3 Object, 4 writeExternal,
+;; 5 readExternal, 6 writeByte, 7 readByte, 8 write, 9 read, 10 ByteArray,
+;; 11 writeObject, 12 readObject, 13 position, 14 length,
+;; 15 getQualifiedClassName.
+(defparameter *avm2-amf-ext-swf-bytes*
+  (isa.avm2:avm2-swf-bytes
+    (isa.avm2:avm2-abc-bytes
+      :strings '("trace" "Ext" "Object" "writeExternal" "readExternal"
+                 "writeByte" "readByte" "write" "read" "ByteArray"
+                 "writeObject" "readObject" "position" "length"
+                 "getQualifiedClassName")
+      :namespaces '((22 1))
+      :multinames (loop for i from 1 to 15 collect (list 7 1 i))
+      :classes (list '(:name 2 :super 3 :init 1
+                       :itraits ((:method 4 2) (:method 5 3))))
+      :scripts (list '(:init 0 :straits ((:class 2 0))))
+      :methods (list
+                 '(:nparams 0 :locals 4 :maxstack 10
+                   :code ((pushnull) (newclass 0) (pop)
+                          (findpropstrict 10) (constructprop 10 0) (setlocal_1)
+                          (findpropstrict 2) (constructprop 2 0) (setlocal_2)
+                          (getlocal_1) (getlocal_2) (callpropvoid 11 1)
+                          (findpropstrict 1) (getlocal_1) (getproperty 14)
+                          (callpropvoid 1 1)
+                          (getlocal_1) (pushbyte 0) (setproperty 13)
+                          (getlocal_1) (callproperty 12 0) (setlocal_3)
+                          (findpropstrict 1) (findpropstrict 15) (getlocal_3)
+                          (callproperty 15 1) (callpropvoid 1 1)
+                          (returnvoid)))
+                 '(:nparams 0 :locals 2 :maxstack 4
+                   :code ((getlocal_0) (pushscope)
+                          (getlocal_0) (constructsuper 0) (returnvoid)))
+                 '(:nparams 1 :locals 2 :maxstack 4
+                   :code ((getlocal_0) (pushscope)
+                          (findpropstrict 1) (pushstring 8) (callpropvoid 1 1)
+                          (getlocal_1) (pushbyte 42) (callpropvoid 6 1)
+                          (returnvoid)))
+                 '(:nparams 1 :locals 2 :maxstack 4
+                   :code ((getlocal_0) (pushscope)
+                          (findpropstrict 1) (pushstring 9) (callpropvoid 1 1)
+                          (findpropstrict 1) (getlocal_1) (callproperty 7 0)
+                          (callpropvoid 1 1) (returnvoid)))))
+      :symbols '((0 "Ext"))))
+(defconstant +avm2-amf-ext-size+ (length *avm2-amf-ext-swf-bytes*))
+(defparameter *avm2-amf-ext-swf*
+  (make-array +avm2-amf-ext-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm2-amf-ext-swf-bytes*))
+
 ;; An AVM1 SWF with a DefineFont2 named TestFont and a centred HTML
 ;; DefineEditText whose visible initial text is A in red.
 (defparameter *avm1-edit-text-swf-bytes*
@@ -2594,6 +2643,11 @@
   ;; AVM2 ByteArray objectEncoding AMF0 writeObject and readObject
   (put-table +rt-swf+ *avm2-amf0-swf* 0 +avm2-amf0-size+)
   (when (= (rt-load +avm2-amf0-size+) 1)
+    (when (= (rt-start) 1) (mv-goto 0 1 0) (rt-run 100000))
+    (rt-report))
+  ;; AVM2 AMF3 externalizable writeExternal and readExternal
+  (put-table +rt-swf+ *avm2-amf-ext-swf* 0 +avm2-amf-ext-size+)
+  (when (= (rt-load +avm2-amf-ext-size+) 1)
     (when (= (rt-start) 1) (mv-goto 0 1 0) (rt-run 100000))
     (rt-report))
   ;; AVM2 stage keyboard and mouse event listeners receive input events

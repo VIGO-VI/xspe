@@ -11,7 +11,7 @@
 ;;;; Dictionary entries, and writes guest class instances through their class
 ;;;; name and slot traits.  U29 fields use the AMF3 big-endian variable-length
 ;;;; form.  Dictionary object keys use the runtime side table.  Externalizable
-;;;; objects are not preserved yet.
+;;;; instances call guest writeExternal and readExternal synchronously.
 
 (in-package :sys.flash)
 
@@ -27,6 +27,8 @@
 (defparameter *amf-trait-mem* (make-array (* +amf-trait-max+ +amf-tmem-max+)
                                          :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *amf-trait-cls* (make-array +amf-trait-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *amf-trait-ext* (make-array +amf-trait-max+ :element-type '(unsigned-byte 8) :initial-element 0))
+(defparameter *amf-r-ba* 0)
 (defparameter *amf-strn* 0)
 (defparameter *amf-objn* 0)
 (defparameter *amf-traitn* 0)
@@ -372,6 +374,39 @@
         (when (= (hle-amf-w-u29 cpu 1) 0) (return-from hle-amf-w-class 0))))
     1))
 
+(defun hle-amf-w-external (cpu depth o rec)
+  "append externalizable instance O of class REC with writeExternal -> 1, or 0"
+  (declare (type isa.avm2:avm2 cpu) (type u32 depth o rec))
+  (let ((cname (hle-amf-class-name-for-rec cpu rec)))
+    (declare (type u32 cname))
+    (when (= cname 0) (return-from hle-amf-w-external 0))
+    (when (= (hle-amf-w-byte cpu 10) 0) (return-from hle-amf-w-external 0))
+    (when (= (hle-amf-w-u29 cpu 7) 0) (return-from hle-amf-w-external 0))
+    (when (= (hle-amf-w-name cpu cname) 0) (return-from hle-amf-w-external 0))
+    (let ((ba (hle-ba-from-bytes cpu 0 0))
+          (pm (hle-avm2-find-ext-method cpu rec 0)))
+      (declare (type u32 ba) (type u64 pm))
+      (when (or (= ba 0) (= pm 0)) (return-from hle-amf-w-external 0))
+      (when (= (hle-avm2-call-sync1 cpu pm isa.avm2:+t-obj+ (wrap 64 o)
+                                    isa.avm2:+t-obj+ (wrap 64 ba))
+               0)
+        (return-from hle-amf-w-external 0))
+      (let ((kd (isa.avm2:avm2-make-str-lit cpu "d"))
+            (kl (isa.avm2:avm2-make-str-lit cpu "length")))
+        (declare (type u32 kd kl))
+        (let ((dat (hle-obj-get-int ba kd))
+              (len (hle-obj-get-int ba kl)))
+          (declare (type u32 dat len))
+          (when (> len 67108864) (return-from hle-amf-w-external 0))
+          (let ((i 0))
+            (declare (type u32 i))
+            (loop while (< i len) do
+              (when (or (= dat 0)
+                        (= (hle-amf-w-byte cpu (mem-read 8 (+ dat i))) 0))
+                (return-from hle-amf-w-external 0))
+              (setq i (+ i 1)))))))
+    1))
+
 (defun hle-amf-w-obj (cpu depth o)
   "append AMF3 object O -> 1, or 0"
   (declare (type isa.avm2:avm2 cpu) (type u32 depth o))
@@ -549,15 +584,19 @@
                        (mem-read 32 (+ cls isa.avm2:+avm2-cls-inst+))
                        0)))
          (declare (type u32 inst))
-         (if (/= inst 0)
-             (hle-amf-w-class cpu depth o cls inst)
+         (if (and (/= inst 0)
+                  (/= (hle-avm2-find-ext-method cpu cls 0) 0)
+                  (/= (hle-avm2-find-ext-method cpu cls 1) 0))
+             (hle-amf-w-external cpu depth o cls)
+             (if (/= inst 0)
+                 (hle-amf-w-class cpu depth o cls inst)
              (progn
                (when (= (hle-amf-w-byte cpu 10) 0) (return-from hle-amf-w-obj 0))
                (when (= (hle-amf-w-byte cpu 11) 0) (return-from hle-amf-w-obj 0))
                (when (= (hle-amf-w-u29 cpu 1) 0) (return-from hle-amf-w-obj 0))
                (when (= (hle-amf-w-props cpu (+ depth 1) o 0) 0)
                  (return-from hle-amf-w-obj 0))
-               (hle-amf-w-u29 cpu 1))))))))
+               (hle-amf-w-u29 cpu 1)))))))))
 
 (defun hle-amf-w-val (cpu depth tag val)
   "append the tagged value (TAG, VAL) in AMF3 -> 1, or 0"
@@ -785,6 +824,7 @@
                 (if (< ti *amf-traitn*)
                     (setq tr ti
                           dyn (aref *amf-trait-dyn* ti)
+                          ext (aref *amf-trait-ext* ti)
                           cnt (aref *amf-trait-cnt* ti)
                           cls-s (aref *amf-trait-cls* ti))
                     (setq *amf-rbad* 1)))
@@ -803,6 +843,7 @@
                       (setq *amf-rbad* 1))
                     (when (= *amf-rbad* 0)
                       (setf (aref *amf-trait-dyn* ti) (wrap 8 dyn)
+                            (aref *amf-trait-ext* ti) (wrap 8 ext)
                             (aref *amf-trait-cnt* ti) cnt
                             (aref *amf-trait-cls* ti) cls-s)
                       (let ((j 0))
@@ -816,8 +857,7 @@
                           (setq j (+ j 1))))
                       (setq *amf-traitn* (+ ti 1))
                       (setq tr ti))))))
-          (when (or (/= *amf-rbad* 0) (/= ext 0))
-            (setq *amf-rbad* 1)
+          (when (/= *amf-rbad* 0)
             (return-from hle-amf-r-object 0))
           (let ((rec 0))
             (declare (type u32 rec))
@@ -840,43 +880,66 @@
                 (setq *amf-rbad* 1)
                 (return-from hle-amf-r-object 0))
               (hle-amf-r-register-obj obj)
-            (let ((j 0))
-              (declare (type u32 j))
-              (loop while (and (< j cnt) (= *amf-rbad* 0)) do
-                (when (= (hle-amf-r-val cpu (+ depth 1)) 0)
-                  (return))
-                (let ((nm (aref *amf-trait-mem*
-                                (+ (* tr +amf-tmem-max+) j))))
-                  (declare (type u32 nm))
-                  (when (/= nm 0)
-                    (when (/= rec 0)
-                      (let ((slot (hle-amf-find-slot cpu rec nm)))
-                        (declare (type u32 slot))
-                        (when (> slot 0)
-                          (isa.avm2:avm2-obj-set-slot cpu obj slot
-                                                       *amf-rtag* *amf-rval*))))
-                    (isa.avm2:avm2-obj-set cpu obj nm *amf-rtag* *amf-rval*)))
-                (setq j (+ j 1))))
-            (when (and (= *amf-rbad* 0) (/= dyn 0))
-              (let ((done 0))
-                (declare (type u8 done))
-                (loop while (and (= done 0) (= *amf-rbad* 0)) do
-                  (let ((nm (hle-amf-r-name cpu)))
-                    (declare (type u32 nm))
-                    (when (/= *amf-rbad* 0) (return))
-                    (if (= (wrap 32 (hle-avm2-str-length nm)) 0)
-                        (setq done 1)
+              (if (= ext 1)
+                  (let ((ba *amf-r-ba*)
+                        (kp (isa.avm2:avm2-make-str-lit cpu "position"))
+                        (pm (if (/= rec 0)
+                                (hle-avm2-find-ext-method cpu rec 1)
+                                0))
+                        (ok 0))
+                    (declare (type u32 ba kp ok) (type u64 pm))
+                    (when (and (/= ba 0) (/= kp 0) (/= pm 0))
+                      (hle-obj-set-int cpu ba kp *amf-rpos*)
+                      (when (= (hle-avm2-call-sync1
+                                cpu pm isa.avm2:+t-obj+ (wrap 64 obj)
+                                isa.avm2:+t-obj+ (wrap 64 ba))
+                               1)
+                        (let ((np (wrap 32 (hle-obj-get-int ba kp))))
+                          (declare (type u32 np))
+                          (when (and (>= np *amf-rpos*) (<= np *amf-rlen*))
+                            (setq *amf-rpos* np ok 1)))))
+                    (if (= ok 1)
                         (progn
-                          (when (= (hle-amf-r-val cpu (+ depth 1)) 0)
-                            (return))
-                          (isa.avm2:avm2-obj-set cpu obj nm
-                                                 *amf-rtag* *amf-rval*)))))))
-            (if (/= *amf-rbad* 0)
-                0
-                (progn
-                  (setq *amf-rtag* isa.avm2:+t-obj+ *amf-rval* (wrap 64 obj))
-                  1))))))))
-
+                          (setq *amf-rtag* isa.avm2:+t-obj+ *amf-rval* (wrap 64 obj))
+                          1)
+                        (progn (setq *amf-rbad* 1) 0)))
+                  (progn
+                    (let ((j 0))
+                      (declare (type u32 j))
+                      (loop while (and (< j cnt) (= *amf-rbad* 0)) do
+                        (when (= (hle-amf-r-val cpu (+ depth 1)) 0)
+                          (return))
+                        (let ((nm (aref *amf-trait-mem*
+                                        (+ (* tr +amf-tmem-max+) j))))
+                          (declare (type u32 nm))
+                          (when (/= nm 0)
+                            (when (/= rec 0)
+                              (let ((slot (hle-amf-find-slot cpu rec nm)))
+                                (declare (type u32 slot))
+                                (when (> slot 0)
+                                  (isa.avm2:avm2-obj-set-slot cpu obj slot
+                                                               *amf-rtag* *amf-rval*))))
+                            (isa.avm2:avm2-obj-set cpu obj nm *amf-rtag* *amf-rval*)))
+                        (setq j (+ j 1))))
+                    (when (and (= *amf-rbad* 0) (/= dyn 0))
+                      (let ((done 0))
+                        (declare (type u8 done))
+                        (loop while (and (= done 0) (= *amf-rbad* 0)) do
+                          (let ((nm (hle-amf-r-name cpu)))
+                            (declare (type u32 nm))
+                            (when (/= *amf-rbad* 0) (return))
+                            (if (= (wrap 32 (hle-avm2-str-length nm)) 0)
+                                (setq done 1)
+                                (progn
+                                  (when (= (hle-amf-r-val cpu (+ depth 1)) 0)
+                                    (return))
+                                  (isa.avm2:avm2-obj-set cpu obj nm
+                                                         *amf-rtag* *amf-rval*)))))))
+                    (if (/= *amf-rbad* 0)
+                        0
+                        (progn
+                          (setq *amf-rtag* isa.avm2:+t-obj+ *amf-rval* (wrap 64 obj))
+                          1))))))))))
 (defun hle-amf-r-val (cpu depth)
   "read one AMF3 value -> 1 and sets *AMF-RTAG*/*AMF-RVAL*, or 0"
   (declare (type isa.avm2:avm2 cpu) (type u32 depth))
@@ -1178,7 +1241,8 @@
         (kl (isa.avm2:avm2-make-str-lit cpu "length"))
         (kp (isa.avm2:avm2-make-str-lit cpu "position")))
     (declare (type u32 kd kl kp))
-    (setq *amf-rdat* (hle-obj-get-int o kd)
+    (setq *amf-r-ba* o
+          *amf-rdat* (hle-obj-get-int o kd)
           *amf-rlen* (hle-obj-get-int o kl)
           *amf-rpos* (hle-obj-get-int o kp)
           *amf-rbad* 0

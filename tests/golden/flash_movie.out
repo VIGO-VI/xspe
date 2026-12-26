@@ -71,6 +71,16 @@ flash: stage 0x0 frames 1
 0
 1080346420
 6604596
+1090453504
+16711680
+0
+255
+0
+0
+1090453504
+0
+16711680
+1073741824
 avm2: returned
 swf: v9 FWS frames 1 fps 25 tags 5 AVM2
 flash: stage 0x0 frames 1

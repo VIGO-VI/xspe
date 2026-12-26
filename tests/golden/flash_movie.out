@@ -113,6 +113,20 @@ swf: v8 FWS frames 1 fps 24 tags 5 AVM1
 flash: stage 64x64 frames 1
 avm1 png hash 008007FF8CDA6AA6 red 100 white 3996
 swf: v9 FWS frames 1 fps 25 tags 5 AVM2
+avm2 url events:
+flash: stage 0x0 frames 1
+open
+progress
+4
+4
+complete
+open
+progress
+4
+4
+complete
+avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 5 AVM2
 avm2 bounds:
 flash: stage 0x0 frames 1
 lg

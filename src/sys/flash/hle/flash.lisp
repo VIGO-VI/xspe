@@ -5019,6 +5019,8 @@
           *hle-cloader-str* (isa.avm2:avm2-make-str-lit cpu "loader")
           *hle-pending-str* (isa.avm2:avm2-make-str-lit cpu "xspePending")
           *hle-complete-str* (isa.avm2:avm2-make-str-lit cpu "complete")
+          *hle-open-str* (isa.avm2:avm2-make-str-lit cpu "open")
+          *hle-progress-str* (isa.avm2:avm2-make-str-lit cpu "progress")
           *hle-init-str* (isa.avm2:avm2-make-str-lit cpu "init")
           *hle-ioerror-str* (isa.avm2:avm2-make-str-lit cpu "ioError")
           *hle-responseurl-str* (isa.avm2:avm2-make-str-lit cpu "responseURL")
@@ -6750,7 +6752,7 @@
                      (isa.avm2:avm2-obj-set cpu o *hle-responseurl-str* isa.avm2:+t-str+ (wrap 64 url)))
                    (when (/= *hle-status-str* 0)
                      (hle-obj-set-int cpu o *hle-status-str* 200))
-                   (when (= (hle-urlloader-finish cpu o *hle-complete-str* base) 1)
+                   (when (= (hle-urlloader-success cpu o base) 1)
                      (return-from hle-avm2-call 2))))
              (setf (isa.avm2:avm2-sp cpu) base)
              (when (/= retp 0) (avm2-push-rt cpu isa.avm2:+t-undef+ 0))
@@ -6782,7 +6784,7 @@
                      (return-from hle-avm2-call 2)))
                  (progn
                    (hle-urlloader-set-data cpu o buf slen)
-                   (when (= (hle-urlloader-finish cpu o *hle-complete-str* base) 1)
+                   (when (= (hle-urlloader-success cpu o base) 1)
                      (return-from hle-avm2-call 2))))
              (setf (isa.avm2:avm2-sp cpu) base)
              (when (/= retp 0) (avm2-push-rt cpu isa.avm2:+t-undef+ 0))
@@ -6829,7 +6831,7 @@
                      (return-from hle-avm2-call 2)))
                  (progn
                    (hle-avm2-loader-set-content cpu o buf *hle-url-read-len* url)
-                   (when (= (hle-loader-finish cpu o *hle-complete-str* base) 1)
+                   (when (= (hle-loader-success cpu o base) 1)
                      (return-from hle-avm2-call 2))))
              (setf (isa.avm2:avm2-sp cpu) base)
              (when (/= retp 0) (avm2-push-rt cpu isa.avm2:+t-undef+ 0))
@@ -6862,7 +6864,7 @@
                      (return-from hle-avm2-call 2)))
                  (progn
                    (hle-avm2-loader-set-content cpu o buf slen 0)
-                   (when (= (hle-loader-finish cpu o *hle-complete-str* base) 1)
+                   (when (= (hle-loader-success cpu o base) 1)
                      (return-from hle-avm2-call 2))))
              (setf (isa.avm2:avm2-sp cpu) base)
              (when (/= retp 0) (avm2-push-rt cpu isa.avm2:+t-undef+ 0))
@@ -10915,6 +10917,49 @@
         (hle-avm2-queue-event cpu o 0 typ)))
   0)
 
+(defun hle-avm2-load-events (cpu o1 o2)
+  "queue open, progress and complete events for dispatchers O1 and O2"
+  (declare (type isa.avm2:avm2 cpu) (type u32 o1 o2))
+  (when (/= o1 0)
+    (hle-avm2-queue-event cpu o1 o2 *hle-open-str*)
+    (hle-avm2-queue-event cpu o1 o2 *hle-progress-str*)
+    (hle-avm2-queue-event cpu o1 o2 *hle-complete-str*))
+  0)
+
+(defun hle-urlloader-success (cpu o base)
+  "queue a successful URLLoader load's events -> 0"
+  (declare (type isa.avm2:avm2 cpu) (type u32 o) (type u16 base))
+  (declare (ignore base))
+  (hle-avm2-load-events cpu o 0)
+  0)
+
+(defun hle-loader-success (cpu o base)
+  "queue a successful Loader load's events on its info then the loader -> 0"
+  (declare (type isa.avm2:avm2 cpu) (type u32 o) (type u16 base))
+  (declare (ignore base))
+  (let ((li (if (/= *hle-cli-str* 0) (hle-obj-ref o *hle-cli-str*) 0)))
+    (declare (type u32 li))
+    (if (/= li 0)
+        (hle-avm2-load-events cpu li o)
+        (hle-avm2-load-events cpu o 0)))
+  0)
+
+(defun hle-avm2-load-event-fire (cpu o typ base src)
+  "fire a load event of TYP on O, with progress counts from SRC -> 1 if a frame runs"
+  (declare (type isa.avm2:avm2 cpu) (type u32 o typ src) (type u16 base))
+  (when (or (= o 0) (= typ 0)) (return-from hle-avm2-load-event-fire 0))
+  (let ((ev (hle-avm2-make-event cpu typ o)))
+    (declare (type u32 ev))
+    (when (and (/= ev 0) (= typ *hle-progress-str*)
+               (/= *hle-progress-str* 0) (/= src 0))
+      (when (/= *hle-bloaded-str* 0)
+        (hle-obj-set-int cpu ev *hle-bloaded-str*
+                         (hle-obj-get-int src *hle-bloaded-str*)))
+      (when (/= *hle-btotal-str* 0)
+        (hle-obj-set-int cpu ev *hle-btotal-str*
+                         (hle-obj-get-int src *hle-btotal-str*))))
+    (if (= ev 0) 0 (hle-avm2-event-dispatch cpu o ev typ base))))
+
 (defun hle-avm2-loads-tick (cpu)
   "fire queued URLLoader/Loader events until one listener frame runs -> 1, or 0"
   (declare (type isa.avm2:avm2 cpu))
@@ -10935,9 +10980,9 @@
           (setq *hle-pend-n* (- *hle-pend-n* 1)))
         (let ((sp (isa.avm2:avm2-sp cpu)))
           (declare (type u16 sp))
-          (if (= (hle-avm2-event-fire cpu o1 typ sp) 1)
+          (if (= (hle-avm2-load-event-fire cpu o1 typ sp o1) 1)
               (setq ran 1)
-              (if (and (/= o2 0) (= (hle-avm2-event-fire cpu o2 typ sp) 1))
+              (if (and (/= o2 0) (= (hle-avm2-load-event-fire cpu o2 typ sp o2) 1))
                   (setq ran 1))))))
     ran))
 

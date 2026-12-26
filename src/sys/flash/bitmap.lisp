@@ -355,3 +355,62 @@
         (bh (wrap 32 (aref *ch-h* s))))
     (declare (type u32 pic bw bh))
     (bitmap-draw-pic pic bw bh cx-base)))
+
+;;; BitmapData pixel helpers: pictures are guest words in machine byte order,
+;;; #xAARRGGBB, as decoded by bitmap-lossless and bitmap-jpeg.
+
+(defun bitmap-argb-fill (px w h x y rw rh color)
+  "fill rectangle X,Y,RW,RH of W x H ARGB pixels PX in COLOR"
+  (declare (type u32 px w h color) (type s32 x y rw rh))
+  (when (or (= px 0) (= w 0) (= h 0) (<= rw 0) (<= rh 0))
+    (return-from bitmap-argb-fill nil))
+  (when (< x -4096) (setq x -4096))
+  (when (> x 8192) (setq x 8192))
+  (when (< y -4096) (setq y -4096))
+  (when (> y 8192) (setq y 8192))
+  (when (> rw 8192) (setq rw 8192))
+  (when (> rh 8192) (setq rh 8192))
+  (let ((x0 x) (y0 y) (x1 (+ x rw)) (y1 (+ y rh)))
+    (declare (type s32 x0 y0 x1 y1))
+    (when (< x0 0) (setq x0 0))
+    (when (< y0 0) (setq y0 0))
+    (when (> x1 (sext 32 w)) (setq x1 (sext 32 w)))
+    (when (> y1 (sext 32 h)) (setq y1 (sext 32 h)))
+    (when (and (> x1 x0) (> y1 y0))
+      (let ((yy y0))
+        (declare (type s32 yy))
+        (loop while (< yy y1) do
+          (let ((xx x0))
+            (declare (type s32 xx))
+            (loop while (< xx x1) do
+              (mem-write 32 (+ px (* 4 (+ (* yy (sext 32 w)) xx))) color)
+              (setq xx (+ xx 1))))
+          (setq yy (+ yy 1))))))
+  nil)
+
+(defun bitmap-argb-get (px w h x y)
+  "the ARGB pixel at X, Y of W x H pixels PX -> u32 or 0"
+  (declare (type u32 px w h) (type s32 x y))
+  (if (and (/= px 0) (>= x 0) (< x (sext 32 w)) (>= y 0) (< y (sext 32 h)))
+      (mem-read 32 (+ px (* 4 (+ (* y (sext 32 w)) x))))
+      0))
+
+(defun bitmap-argb-set (px w h x y color)
+  "set the ARGB pixel at X, Y of W x H pixels PX to COLOR -> 1 or 0"
+  (declare (type u32 px w h color) (type s32 x y))
+  (if (and (/= px 0) (>= x 0) (< x (sext 32 w)) (>= y 0) (< y (sext 32 h)))
+      (progn
+        (mem-write 32 (+ px (* 4 (+ (* y (sext 32 w)) x))) color)
+        1)
+      0))
+
+(defun bitmap-argb-copy (dst src n)
+  "copy N ARGB pixels from SRC to DST -> 1 or 0"
+  (declare (type u32 dst src n))
+  (when (or (= dst 0) (= src 0)) (return-from bitmap-argb-copy 0))
+  (let ((i 0))
+    (declare (type u32 i))
+    (loop while (< i n) do
+      (mem-write 32 (+ dst (* i 4)) (mem-read 32 (+ src (* i 4))))
+      (setq i (+ i 1))))
+  1)

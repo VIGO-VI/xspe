@@ -473,4 +473,24 @@ second
 2
 4
 avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 5 AVM2
+avm2 event bubble:
+flash: stage 0x0 frames 1
+stage 1 inner true true
+root 1 inner true true
+outer 1 inner true true
+inner 2 inner true true
+inner 2 inner true true
+outer 3 inner true true
+root 3 inner true true
+stage 3 inner true true
+avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 5 AVM2
+avm2 event stop:
+flash: stage 0x0 frames 1
+stage 1 inner
+root 1 inner
+stop
+outer 1 inner
+avm2: returned
 [exit 0]

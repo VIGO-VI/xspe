@@ -3374,6 +3374,152 @@
   (make-array +avm2-detach-label-size+ :element-type '(unsigned-byte 8)
               :initial-contents *avm2-detach-label-swf-bytes*))
 
+;; An AVM2 event dispatched on a nested sprite runs capture listeners from the
+;; stage down, target listeners, and bubble listeners back to the stage.
+;; Strings are 1-based: 1 trace, 2 Main, 3 MovieClip, 4 Sprite, 5 stage,
+;; 6 name, 7 root, 8 outer, 9 inner, 10 addChild, 11 addEventListener, 12 ping,
+;; 13 currentTarget, 14 eventPhase, 15 target, 16 dispatchEvent, 17 Event,
+;; 18 bubbles, 19 cancelable, 20 ev.
+(defparameter *avm2-event-bubble-swf-bytes*
+  (isa.avm2:avm2-swf-bytes
+    (isa.avm2:avm2-abc-bytes
+      :strings '("trace" "Main" "MovieClip" "Sprite" "stage" "name" "root"
+                 "outer" "inner" "addChild" "addEventListener" "ping"
+                 "currentTarget" "eventPhase" "target" "dispatchEvent"
+                 "Event" "bubbles" "cancelable" "ev")
+      :namespaces '((22 1))
+      :multinames (loop for i from 1 to 20 collect (list 7 1 i))
+      :methods (list
+                '(:nparams 0 :locals 2 :maxstack 2
+                  :code ((returnvoid)))
+                '(:nparams 0 :locals 6 :maxstack 8
+                  :code ((getlocal_0) (pushscope)
+                         (getlocal_0) (constructsuper 0)
+                         (getlocal_0) (pushstring 7) (setproperty 6)
+                         (getlocal_0) (getproperty 5) (setlocal_1)
+                         (getlocal_1) (pushstring 5) (setproperty 6)
+                         (findpropstrict 4) (constructprop 4 0) (setlocal_2)
+                         (getlocal_2) (pushstring 8) (setproperty 6)
+                         (getlocal_0) (getlocal_2) (callpropvoid 10 1)
+                         (findpropstrict 4) (constructprop 4 0) (setlocal_3)
+                         (getlocal_3) (pushstring 9) (setproperty 6)
+                         (getlocal_2) (getlocal_3) (callpropvoid 10 1)
+                         (newfunction 2) (setlocal 4)
+                         (getlocal_1) (pushstring 12) (getlocal 4) (pushtrue)
+                         (callpropvoid 11 3)
+                         (getlocal_1) (pushstring 12) (getlocal 4) (pushfalse)
+                         (callpropvoid 11 3)
+                         (getlocal_0) (pushstring 12) (getlocal 4) (pushtrue)
+                         (callpropvoid 11 3)
+                         (getlocal_0) (pushstring 12) (getlocal 4) (pushfalse)
+                         (callpropvoid 11 3)
+                         (getlocal_2) (pushstring 12) (getlocal 4) (pushtrue)
+                         (callpropvoid 11 3)
+                         (getlocal_2) (pushstring 12) (getlocal 4) (pushfalse)
+                         (callpropvoid 11 3)
+                         (getlocal_3) (pushstring 12) (getlocal 4) (pushtrue)
+                         (callpropvoid 11 3)
+                         (getlocal_3) (pushstring 12) (getlocal 4) (pushfalse)
+                         (callpropvoid 11 3)
+                         (findpropstrict 17) (pushstring 12) (pushtrue)
+                         (pushtrue) (constructprop 17 3) (setlocal 5)
+                         (getlocal_3) (getlocal 5) (callpropvoid 16 1)
+                         (returnvoid)))
+                '(:nparams 1 :locals 2 :maxstack 8
+                  :code ((getlocal_0) (pushscope)
+                         (findpropstrict 1)
+                         (getlocal_1) (getproperty 13) (getproperty 6)
+                         (getlocal_1) (getproperty 14)
+                         (getlocal_1) (getproperty 15) (getproperty 6)
+                         (getlocal_1) (getproperty 18)
+                         (getlocal_1) (getproperty 19)
+                         (callpropvoid 1 5)
+                         (returnvoid))))
+      :classes (list '(:name 2 :super 3 :init 1))
+      :scripts (list '(:init 0 :straits ((:class 2 0)))))
+    :symbols '((0 "Main"))))
+(defconstant +avm2-event-bubble-size+ (length *avm2-event-bubble-swf-bytes*))
+(defparameter *avm2-event-bubble-swf*
+  (make-array +avm2-event-bubble-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm2-event-bubble-swf-bytes*))
+
+;; A capture listener on an ancestor calls stopPropagation at its node.  The
+;; remaining listener on that node still runs, and target and bubble listeners
+;; do not.  Strings are 1-based: 1 trace, 2 Main, 3 MovieClip, 4 Sprite,
+;; 5 stage, 6 name, 7 root, 8 outer, 9 inner, 10 addChild, 11 addEventListener,
+;; 12 halt, 13 currentTarget, 14 eventPhase, 15 target, 16 dispatchEvent,
+;; 17 Event, 18 stop, 19 stopPropagation.
+(defparameter *avm2-event-stop-swf-bytes*
+  (isa.avm2:avm2-swf-bytes
+    (isa.avm2:avm2-abc-bytes
+      :strings '("trace" "Main" "MovieClip" "Sprite" "stage" "name" "root"
+                 "outer" "inner" "addChild" "addEventListener" "halt"
+                 "currentTarget" "eventPhase" "target" "dispatchEvent"
+                 "Event" "stop" "stopPropagation")
+      :namespaces '((22 1))
+      :multinames (loop for i from 1 to 19 collect (list 7 1 i))
+      :methods (list
+                '(:nparams 0 :locals 2 :maxstack 2
+                  :code ((returnvoid)))
+                '(:nparams 0 :locals 7 :maxstack 8
+                  :code ((getlocal_0) (pushscope)
+                         (getlocal_0) (constructsuper 0)
+                         (getlocal_0) (pushstring 7) (setproperty 6)
+                         (getlocal_0) (getproperty 5) (setlocal_1)
+                         (getlocal_1) (pushstring 5) (setproperty 6)
+                         (findpropstrict 4) (constructprop 4 0) (setlocal_2)
+                         (getlocal_2) (pushstring 8) (setproperty 6)
+                         (getlocal_0) (getlocal_2) (callpropvoid 10 1)
+                         (findpropstrict 4) (constructprop 4 0) (setlocal_3)
+                         (getlocal_3) (pushstring 9) (setproperty 6)
+                         (getlocal_2) (getlocal_3) (callpropvoid 10 1)
+                         (newfunction 2) (setlocal 4)
+                         (newfunction 3) (setlocal 5)
+                         ;; stage and root capture
+                         (getlocal_1) (pushstring 12) (getlocal 4) (pushtrue)
+                         (callpropvoid 11 3)
+                         (getlocal_0) (pushstring 12) (getlocal 4) (pushtrue)
+                         (callpropvoid 11 3)
+                         ;; outer capture: stopper first, then generic
+                         (getlocal_2) (pushstring 12) (getlocal 5) (pushtrue)
+                         (callpropvoid 11 3)
+                         (getlocal_2) (pushstring 12) (getlocal 4) (pushtrue)
+                         (callpropvoid 11 3)
+                         ;; inner, outer, root and stage bubble listeners
+                         (getlocal_3) (pushstring 12) (getlocal 4) (pushfalse)
+                         (callpropvoid 11 3)
+                         (getlocal_2) (pushstring 12) (getlocal 4) (pushfalse)
+                         (callpropvoid 11 3)
+                         (getlocal_0) (pushstring 12) (getlocal 4) (pushfalse)
+                         (callpropvoid 11 3)
+                         (getlocal_1) (pushstring 12) (getlocal 4) (pushfalse)
+                         (callpropvoid 11 3)
+                         (findpropstrict 17) (pushstring 12) (pushtrue)
+                         (pushtrue) (constructprop 17 3) (setlocal 6)
+                         (getlocal_3) (getlocal 6) (callpropvoid 16 1)
+                         (returnvoid)))
+                '(:nparams 1 :locals 2 :maxstack 6
+                  :code ((getlocal_0) (pushscope)
+                         (findpropstrict 1)
+                         (getlocal_1) (getproperty 13) (getproperty 6)
+                         (getlocal_1) (getproperty 14)
+                         (getlocal_1) (getproperty 15) (getproperty 6)
+                         (callpropvoid 1 3)
+                         (returnvoid)))
+                '(:nparams 1 :locals 2 :maxstack 4
+                  :code ((getlocal_0) (pushscope)
+                         (findpropstrict 1) (pushstring 18)
+                         (callpropvoid 1 1)
+                         (getlocal_1) (callpropvoid 19 0)
+                         (returnvoid))))
+      :classes (list '(:name 2 :super 3 :init 1))
+      :scripts (list '(:init 0 :straits ((:class 2 0)))))
+    :symbols '((0 "Main"))))
+(defconstant +avm2-event-stop-size+ (length *avm2-event-stop-swf-bytes*))
+(defparameter *avm2-event-stop-swf*
+  (make-array +avm2-event-stop-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm2-event-stop-swf-bytes*))
+
 (defun grad-px (x y)
   "write the framebuffer pixel X,Y of the gradient fixture as 8 hex digits"
   (declare (type u32 x y))
@@ -4161,6 +4307,22 @@
     (host-write-string "avm2 detach labels:") (host-newline)
     (when (= (rt-start) 1)
       (rt-slice 100000)
+      (rt-slice 100000)
+      (rt-slice 100000))
+    (rt-report))
+  ;; AVM2 event bubbling, capture and phase fields through the display tree
+  (put-table +rt-swf+ *avm2-event-bubble-swf* 0 +avm2-event-bubble-size+)
+  (when (= (rt-load +avm2-event-bubble-size+) 1)
+    (host-write-string "avm2 event bubble:") (host-newline)
+    (when (= (rt-start) 1)
+      (rt-slice 100000)
+      (rt-slice 100000))
+    (rt-report))
+  ;; AVM2 stopPropagation keeps the current node's remaining listeners
+  (put-table +rt-swf+ *avm2-event-stop-swf* 0 +avm2-event-stop-size+)
+  (when (= (rt-load +avm2-event-stop-size+) 1)
+    (host-write-string "avm2 event stop:") (host-newline)
+    (when (= (rt-start) 1)
       (rt-slice 100000)
       (rt-slice 100000))
     (rt-report)))

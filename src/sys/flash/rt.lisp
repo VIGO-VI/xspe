@@ -1033,6 +1033,47 @@
       (setf (isa.avm2:avm2-abc cpu) saved)
       r)))
 
+(defun avm2-trait-find-disp-in (cpu inst disp)
+  "find the instance method trait of INST with dispatch id DISP -> 1, or 0"
+  (declare (type isa.avm2:avm2 cpu) (type u32 inst disp))
+  (when (= inst 0) (return-from avm2-trait-find-disp-in 0))
+  (let ((unit (rt-class-unit cpu inst))
+        (saved (isa.avm2:avm2-abc cpu))
+        (r 0))
+    (declare (type u32 unit saved r))
+    (setf (isa.avm2:avm2-abc cpu) unit)
+    (let ((p (mem-read 32 (+ inst abc-i-traits)))
+          (nt (mem-read 32 (+ inst abc-i-ntraits)))
+          (k 0))
+      (declare (type u32 p nt k))
+      (loop while (and (< k nt) (= r 0)) do
+        (setq p (isa.avm2:avm2-trait-next p #xFFFFFFFF))
+        (if (= p 0)
+            (setq k nt)
+            (progn
+              (when (and (= isa.avm2:*tr-kind* 1)
+                         (= isa.avm2:*tr-disp* disp))
+                (setq r 1))
+              (setq k (+ k 1)))))
+      (setf (isa.avm2:avm2-abc cpu) saved)
+      r)))
+
+(defun avm2-trait-find-disp (cpu cls disp)
+  "find the instance method trait with dispatch id DISP on CLS or a superclass
+   -> 1, or 0"
+  (declare (type isa.avm2:avm2 cpu) (type u32 cls disp))
+  (let ((cur cls) (k 0) (r 0))
+    (declare (type u32 cur k r))
+    (loop while (and (/= cur 0) (< k 64) (= r 0)) do
+      (setq k (+ k 1))
+      (let ((inst (mem-read 32 (+ cur isa.avm2:+avm2-cls-inst+))))
+        (declare (type u32 inst))
+        (when (and (/= inst 0) (= (avm2-trait-find-disp-in cpu inst disp) 1))
+          (setq r 1)))
+      (when (= r 0)
+        (setq cur (avm2-class-super cpu cur))))
+    r))
+
 (defun avm2-trait-find-ea-super (cpu cls ea len)
   "find a trait named LEN bytes at EA in CLS or a superclass -> 1, or 0"
   (declare (type isa.avm2:avm2 cpu) (type u32 cls ea len))
@@ -1496,6 +1537,54 @@
                                  (wrap 64 fidx))
                            nil))
                         (t (stop +rt-no-method+ 0)))))
+                   ((= op #x43)
+                    ;; callmethod: receiver and arguments on the stack, index is a
+                    ;; dispatch id in the receiver class's instance method table
+                    (let* ((disp (abc-u30-at (+ pc 1) (+ pc 6)))
+                           (nargs (abc-u30-at *abc-pos* (+ *abc-pos* 5)))
+                           (sp (isa.avm2:avm2-sp cpu))
+                           (ridx (wrap 16 (- sp nargs 1)))
+                           (rtag (aref (isa.avm2:avm2-tags cpu) ridx))
+                           (rval (wrap 32 (aref (isa.avm2:avm2-vals cpu) ridx))))
+                      (declare (type u32 disp nargs rval)
+                               (type u16 sp ridx) (type u8 rtag))
+                      (if (/= rtag isa.avm2:+t-obj+)
+                          (stop +rt-no-method+ disp)
+                          (let* ((cls (avm2-obj-cls rval))
+                                 (inst (if (/= cls 0)
+                                           (mem-read 32 (+ cls isa.avm2:+avm2-cls-inst+))
+                                           0)))
+                            (declare (type u32 cls inst))
+                            (if (or (= inst 0)
+                                    (/= (avm2-trait-find-disp cpu cls disp) 1))
+                                (stop +rt-no-method+ disp)
+                                (let ((m isa.avm2:*tr-method*))
+                                  (declare (type u32 m))
+                                  (if (= (rt-enter-method
+                                          cpu
+                                          (rt-pack-method (rt-class-unit cpu inst) m)
+                                          nargs)
+                                         1)
+                                      nil
+                                      (stop +rt-no-method+ disp))))))))
+                   ((= op #x44)
+                    ;; callstatic: index is a method_info index in the current ABC
+                    (let* ((midx (abc-u30-at (+ pc 1) (+ pc 6)))
+                           (nargs (abc-u30-at *abc-pos* (+ *abc-pos* 5)))
+                           (sp (isa.avm2:avm2-sp cpu))
+                           (ridx (wrap 16 (- sp nargs 1)))
+                           (rtag (aref (isa.avm2:avm2-tags cpu) ridx)))
+                      (declare (type u32 midx nargs) (type u16 sp ridx) (type u8 rtag))
+                      (if (or (= rtag isa.avm2:+t-undef+)
+                              (= rtag isa.avm2:+t-null+))
+                          (stop +rt-no-method+ midx)
+                          (if (= (rt-enter-method
+                                  cpu
+                                  (rt-pack-method (isa.avm2:avm2-abc cpu) midx)
+                                  nargs)
+                                 1)
+                              nil
+                              (stop +rt-no-method+ midx)))))
                    ((= op #x42)
                     ;; construct: a class object below the arguments on the stack
                     (let* ((nargs (abc-u30-at (+ pc 1) (+ pc 6)))

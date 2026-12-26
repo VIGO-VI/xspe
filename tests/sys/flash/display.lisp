@@ -953,6 +953,44 @@
   (make-array +avm2-clip-size+ :element-type '(unsigned-byte 8)
               :initial-contents *avm2-clip-swf-bytes*))
 
+;; An AVM2 SWF that calls an instance method through callmethod by dispatch id
+;; and a static method through callstatic by method index.  Strings are 1-based:
+;; 1 trace, 2 Main, 3 MovieClip, 4 m1, 5 m2, 6 inst arg, 7 static arg.
+(defparameter *avm2-call-swf-bytes*
+  (isa.avm2:avm2-swf-bytes
+    (isa.avm2:avm2-abc-bytes
+      :strings '("trace" "Main" "MovieClip" "m1" "m2" "inst arg" "static arg")
+      :namespaces '((22 1))
+      :multinames (loop for i from 1 to 7 collect (list 7 1 i))
+      :methods (list
+                 '(:nparams 0 :locals 2 :maxstack 2
+                   :code ((returnvoid)))
+                 '(:nparams 0 :locals 2 :maxstack 8
+                   :code ((getlocal_0) (pushscope)
+                          (getlocal_0) (constructsuper 0)
+                          (findpropstrict 1)
+                          (getlocal_0) (pushstring 6) (callmethod 1 1)
+                          (callpropvoid 1 1)
+                          (findpropstrict 1)
+                          (getlex 2) (pushstring 7) (callstatic 3 1)
+                          (callpropvoid 1 1)
+                          (returnvoid)))
+                 '(:nparams 1 :locals 2 :maxstack 4
+                   :code ((getlocal_0) (pushscope)
+                          (getlocal_1) (returnvalue)))
+                 '(:nparams 1 :locals 2 :maxstack 4
+                   :code ((getlocal_0) (pushscope)
+                          (getlocal_1) (returnvalue))))
+      :classes (list '(:name 2 :super 3 :init 1
+                       :itraits ((:method 4 2 1))
+                       :ctraits ((:method 5 3 2))))
+      :scripts (list '(:init 0 :straits ((:class 2 0)))))
+    :symbols '((0 "Main"))))
+(defconstant +avm2-call-size+ (length *avm2-call-swf-bytes*))
+(defparameter *avm2-call-swf*
+  (make-array +avm2-call-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm2-call-swf-bytes*))
+
 ;; An AVM2 SWF whose document class Main registers a keyDown listener and a
 ;; mouseDown listener on the stage and traces the event fields.  Strings are
 ;; 1-based: 1 trace, 2 Main, 3 MovieClip, 4 stage, 5 onKey, 6 onMouse,
@@ -2065,6 +2103,14 @@
       (host-write-string " red ") (host-write-udec (fb-count #xFFFF0000))
       (host-write-string " px ")
       (host-write-hex (mem-read 32 (+ *fb-ea* (* 4 (+ (* 30 64) 30)))) 8)
-      (host-newline))))
+      (host-newline)))
+
+  ;; AVM2 callmethod dispatch id and callstatic method index
+  (put-table +rt-swf+ *avm2-call-swf* 0 +avm2-call-size+)
+  (when (= (rt-load +avm2-call-size+) 1)
+    (when (= (rt-start) 1)
+      (mv-goto 0 1 0)
+      (rt-run 100000))
+    (rt-report)))
 
 #-ctil (main)

@@ -201,4 +201,9 @@ clip
 42
 avm2: returned
 avm2 clip hash 008007BD99655E5D red 1521 px FFFF0000
+swf: v9 FWS frames 1 fps 25 tags 5 AVM2
+flash: stage 0x0 frames 1
+inst arg
+static arg
+avm2: returned
 [exit 0]

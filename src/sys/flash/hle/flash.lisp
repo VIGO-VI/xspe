@@ -15356,11 +15356,10 @@
                              (if (> r0 255) 255 r0))
                            (if (> cnt 1) (floor (* i 255) (- cnt 1)) 0)))
                    (argb (logior (ash al 24) c))
-                   (prem (bd-premul-argb argb 1))
                    (off (+ 44 (* i 8))))
-              (declare (type u32 c al rv argb prem off))
+              (declare (type u32 c al rv argb off))
               (mem-write 32 (+ blob off) rv)
-              (mem-write 32 (+ blob (+ off 4)) prem))
+              (mem-write 32 (+ blob (+ off 4)) argb))
             (setq i (+ i 1))))
         (hle-obj-set-int cpu gfx *hle-bfpx-str* 0)
         (hle-obj-set-int cpu gfx *hle-gfp-str* blob)
@@ -20448,15 +20447,112 @@
               (fconst :f64 0.0)
               (fdiv :f64 :rne ll den))))))
 
+(defparameter *hle-srgb-lin*
+  (make-array 256 :element-type '(unsigned-byte 32)
+              :initial-contents '(
+    0 20 40 60 80 99 119 139 159 179 199 219 241 264 288 313
+    340 367 396 427 458 491 526 562 599 637 677 718 761 805 851 898
+    947 997 1048 1101 1156 1212 1270 1330 1391 1453 1517 1583 1651 1720 1791 1863
+    1937 2013 2090 2170 2250 2333 2418 2504 2592 2681 2773 2866 2961 3058 3157 3258
+    3360 3464 3570 3678 3788 3900 4014 4129 4247 4366 4488 4611 4736 4864 4993 5124
+    5257 5392 5530 5669 5810 5953 6099 6246 6395 6547 6701 6856 7014 7174 7336 7500
+    7666 7834 8004 8177 8352 8529 8708 8889 9072 9258 9446 9636 9828 10022 10219 10418
+    10619 10822 11028 11236 11446 11658 11873 12090 12309 12531 12754 12981 13209 13440 13673 13909
+    14147 14387 14629 14874 15122 15372 15624 15878 16135 16394 16656 16920 17187 17456 17727 18001
+    18278 18556 18838 19121 19408 19696 19988 20281 20578 20876 21178 21481 21788 22096 22408 22722
+    23038 23357 23679 24003 24329 24659 24991 25325 25662 26002 26344 26689 27036 27387 27739 28095
+    28453 28813 29177 29543 29911 30283 30657 31033 31413 31795 32180 32567 32957 33350 33746 34144
+    34545 34949 35355 35765 36177 36591 37009 37429 37852 38278 38707 39138 39572 40009 40449 40892
+    41337 41786 42237 42691 43147 43607 44069 44534 45003 45474 45947 46424 46904 47386 47871 48360
+    48851 49345 49842 50342 50844 51350 51859 52370 52884 53402 53922 54445 54972 55501 56033 56568
+    57106 57647 58191 58738 59288 59841 60397 60956 61518 62083 62651 63222 63796 64373 64953 65536)))
+
+(defparameter *hle-lin-srgb*
+  (make-array 257 :element-type '(unsigned-byte 32)
+              :initial-contents '(
+    0 3242 5530 7209 8584 9771 10825 11781 12661 13478 14244 14967 15652 16305 16928 17527
+    18102 18657 19194 19713 20216 20705 21181 21644 22095 22536 22966 23387 23799 24202 24598 24986
+    25366 25740 26107 26468 26823 27172 27515 27854 28187 28516 28840 29160 29475 29786 30093 30396
+    30696 30991 31284 31573 31858 32141 32420 32697 32970 33241 33508 33774 34036 34296 34554 34809
+    35062 35312 35561 35807 36051 36292 36532 36770 37006 37240 37472 37702 37931 38158 38383 38606
+    38828 39048 39267 39484 39699 39913 40126 40337 40546 40755 40962 41167 41371 41574 41776 41977
+    42176 42374 42571 42766 42961 43154 43347 43538 43728 43917 44105 44292 44478 44663 44847 45030
+    45212 45393 45573 45752 45931 46108 46285 46460 46635 46809 46982 47155 47326 47497 47667 47836
+    48004 48172 48338 48505 48670 48834 48998 49162 49324 49486 49647 49807 49967 50126 50284 50442
+    50599 50756 50912 51067 51222 51376 51529 51682 51834 51986 52137 52287 52437 52586 52735 52884
+    53031 53178 53325 53471 53617 53762 53906 54051 54194 54337 54480 54622 54763 54905 55045 55185
+    55325 55464 55603 55741 55879 56017 56154 56290 56426 56562 56697 56832 56967 57101 57234 57367
+    57500 57633 57765 57896 58027 58158 58289 58419 58548 58678 58806 58935 59063 59191 59318 59445
+    59572 59698 59824 59950 60075 60200 60325 60449 60573 60697 60820 60943 61066 61188 61310 61431
+    61553 61674 61795 61915 62035 62155 62274 62393 62512 62631 62749 62867 62985 63102 63219 63336
+    63453 63569 63685 63801 63916 64031 64146 64261 64375 64489 64603 64716 64830 64943 65055 65168
+    65280)))
+
+(defun hle-grad-lin-lookup (lin)
+  "convert 16.16 linear RGB value LIN to an sRGB byte"
+  (declare (type s64 lin))
+  (let ((hi (ash lin -8))
+        (lo (wrap 32 (logand lin 255))))
+    (declare (type s64 hi) (type u32 lo))
+    (if (>= hi 256)
+        255
+        (let* ((h0 (wrap 32 hi))
+               (v0 (aref *hle-lin-srgb* h0))
+               (v1 (aref *hle-lin-srgb* (wrap 32 (+ h0 1)))))
+          (declare (type u32 h0 v0 v1))
+          (let ((v (ash (+ (* (sext 64 v0) (- 256 (sext 64 lo)))
+                            (* (sext 64 v1) (sext 64 lo)) 128) -8)))
+            (declare (type s64 v))
+            (let ((b (ash (+ v 128) -8)))
+              (declare (type s64 b))
+              (if (> b 255) 255 (if (< b 0) 0 (wrap 32 b)))))))))
+
+(defun hle-grad-lin-channel (c0 c1 f)
+  "mix two sRGB bytes C0 and C1 in linear RGB with 16.16 factor F"
+  (declare (type u32 c0 c1) (type s32 f))
+  (let ((l0 (aref *hle-srgb-lin* c0))
+        (l1 (aref *hle-srgb-lin* c1)))
+    (declare (type u32 l0 l1))
+    (let ((lin (ash (+ (* (sext 64 l0) (- 65536 (sext 64 f)))
+                       (* (sext 64 l1) (sext 64 f)) 32768) -16)))
+      (declare (type s64 lin))
+      (hle-grad-lin-lookup lin))))
+
+(defun hle-grad-mix-linear (c0 c1 f)
+  "mix straight ARGB colours C0 and C1 in linear RGB, then premultiply"
+  (declare (type u32 c0 c1) (type s32 f))
+  (let* ((a0 (logand (ash c0 -24) #xFF))
+         (a1 (logand (ash c1 -24) #xFF))
+         (r0 (logand (ash c0 -16) #xFF))
+         (r1 (logand (ash c1 -16) #xFF))
+         (g0 (logand (ash c0 -8) #xFF))
+         (g1 (logand (ash c1 -8) #xFF))
+         (b0 (logand c0 #xFF))
+         (b1 (logand c1 #xFF))
+         (ff (sext 64 f))
+         (inv (- 65536 ff)))
+    (declare (type u32 a0 a1 r0 r1 g0 g1 b0 b1)
+             (type s64 ff inv))
+    (let* ((aa (ash (+ (* (sext 64 a0) inv)
+                       (* (sext 64 a1) ff) 32768) -16))
+           (rr (hle-grad-lin-channel r0 r1 f))
+           (gg (hle-grad-lin-channel g0 g1 f))
+           (bb (hle-grad-lin-channel b0 b1 f)))
+      (declare (type s64 aa) (type u32 rr gg bb))
+      (let ((a8 (if (> aa 255) 255 (if (< aa 0) 0 (wrap 32 aa)))))
+        (declare (type u32 a8))
+        (bd-premul-argb (logior (ash a8 24) (ash rr 16) (ash gg 8) bb) 1)))))
+
 (defun hle-grad-ramp-color (blob nstops coord)
   "premultiplied gradient ramp colour from BLOB at coordinate COORD in 0..1"
   (declare (type u32 blob nstops) (type u64 coord))
   (if (= nstops 0)
       0
-      (let ((p (fmul :f64 :rne coord (fconst :f64 255.0))))
-        (declare (type u64 p))
+      (let ((p (fmul :f64 :rne coord (fconst :f64 255.0)))
+            (linrgb (mem-read 32 (+ blob 12))))
+        (declare (type u64 p) (type u32 linrgb))
         (if (= nstops 1)
-            (mem-read 32 (+ blob 48))
+            (bd-premul-argb (mem-read 32 (+ blob 48)) 1)
             (let ((k 0))
               (declare (type u32 k))
               (loop while (< k (- nstops 1)) do
@@ -20479,9 +20575,16 @@
                      (f16 (fcvt-to-int :f64 :rne
                                        (fmul :f64 :rne fr
                                              (fconst :f64 256.0))
-                                       0 256)))
-                (declare (type u32 k1 c0 c1) (type u64 r0 r1 fr) (type s32 f16))
-                (grad-mix c0 c1 (wrap 32 f16))))))))
+                                       0 256))
+                     (fhi (fcvt-to-int :f64 :rne
+                                       (fmul :f64 :rne fr
+                                             (fconst :f64 65536.0))
+                                       0 65536)))
+                (declare (type u32 k1 c0 c1) (type u64 r0 r1 fr)
+                         (type s32 f16 fhi))
+                (if (= linrgb 0)
+                    (bd-premul-argb (grad-mix c0 c1 (wrap 32 f16)) 1)
+                    (hle-grad-mix-linear c0 c1 fhi))))))))
 
 (defun hle-draw-grad-shape (ro ma mb mc md mtx mty al)
   "draw AVM2 Graphics gradient fill shape record RO under matrix and alpha AL"

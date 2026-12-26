@@ -815,6 +815,55 @@
   (make-array +avm2-filter2-size+ :element-type '(unsigned-byte 8)
               :initial-contents *avm2-filter2-swf-bytes*))
 
+;; An AVM2 SWF that draws black to white gradients with linearRGB and rgb
+;; interpolation using the same horizontal Matrix.
+;; Strings are 1-based: 2 stage, 3 Sprite, 4 graphics, 5 Matrix, 6 Array,
+;; 7 beginGradientFill, 8 drawRect, 9 addChild, 10 linear, 11 pad,
+;; 12 linearRGB, 13 rgb.
+(defparameter *avm2-gradlin-swf-bytes*
+  (isa.avm2:avm2-swf-bytes
+    (isa.avm2:avm2-abc-bytes
+      :doubles '(0.00244140625)
+      :strings '("" "stage" "Sprite" "graphics" "Matrix" "Array"
+                 "beginGradientFill" "drawRect" "addChild" "linear" "pad"
+                 "linearRGB" "rgb")
+      :namespaces '((22 1))
+      :multinames (cons '(7 1 1) (loop for i from 2 to 13 collect (list 7 1 i)))
+      :methods
+      (list
+        '(:nparams 0 :locals 8 :maxstack 16
+          :code
+          ((getlex 2) (setlocal 1)
+           (findpropstrict 3) (constructprop 3 0) (setlocal 2)
+           (getlocal 2) (getproperty 4) (setlocal 3)
+           (findpropstrict 6) (pushbyte 0) (pushshort 16777215)
+           (constructprop 6 2) (setlocal 5)
+           (findpropstrict 6) (pushbyte 1) (pushbyte 1)
+           (constructprop 6 2) (setlocal 6)
+           (findpropstrict 6) (pushbyte 0) (pushbyte 255)
+           (constructprop 6 2) (setlocal 7)
+           (findpropstrict 5) (pushdouble 1) (pushbyte 0) (pushbyte 0)
+           (pushbyte 1) (pushbyte 2) (pushbyte 0) (constructprop 5 6)
+           (setlocal 4)
+           ;; linearRGB row at y 0
+           (getlocal 3) (pushstring 10) (getlocal 5) (getlocal 6)
+           (getlocal 7) (getlocal 4) (pushstring 11) (pushstring 12)
+           (callpropvoid 7 7)
+           (getlocal 3) (pushbyte 0) (pushbyte 0) (pushbyte 4) (pushbyte 1)
+           (callpropvoid 8 4)
+           ;; rgb row at y 2
+           (getlocal 3) (pushstring 10) (getlocal 5) (getlocal 6)
+           (getlocal 7) (getlocal 4) (pushstring 11) (pushstring 13)
+           (callpropvoid 7 7)
+           (getlocal 3) (pushbyte 0) (pushbyte 2) (pushbyte 4) (pushbyte 1)
+           (callpropvoid 8 4)
+           (getlocal 1) (getlocal 2) (callpropvoid 9 1)
+           (returnvoid)))))))
+(defconstant +avm2-gradlin-size+ (length *avm2-gradlin-swf-bytes*))
+(defparameter *avm2-gradlin-swf*
+  (make-array +avm2-gradlin-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm2-gradlin-swf-bytes*))
+
 ;; An AVM2 SWF that draws a red 20 x 20 square through the Graphics API and adds
 ;; it to the stage. Strings are 1-based in the pool: 2 "trace", 3 "stage",
 ;; 4 "Sprite", 5 "graphics", 6 "beginFill", 7 "drawRect", 8 "endFill", 9 "addChild".
@@ -10801,6 +10850,22 @@
       (host-write-string " swap ") (host-write-udec (fb-count #xFF996633))
       (dolist (p '((7 10) (8 10) (9 10) (10 10) (13 10) (14 10) (15 10) (16 10)
                    (20 10) (23 13) (24 10)))
+        (host-write-string " px ")
+        (host-write-udec (first p)) (host-write-string ",")
+        (host-write-udec (second p)) (host-write-string "=")
+        (host-write-hex (mem-read 32 (+ *fb-ea*
+                                        (* 4 (+ (* (second p) 64) (first p))))) 8))
+      (host-newline)))
+  ;; AVM2 Graphics.beginGradientFill linearRGB interpolation
+  (put-table +rt-swf+ *avm2-gradlin-swf* 0 +avm2-gradlin-size+)
+  (when (= (rt-load +avm2-gradlin-size+) 1)
+    (when (= (rt-start) 1) (mv-goto 0 1 0) (rt-run 100000))
+    (rt-report)
+    (when (= (fb-alloc 64 64) 1)
+      (hle-avm2-render)
+      (host-write-string "avm2 gradlin hash ") (host-write-hex (fb-hash) 16)
+      (dolist (p '((0 0) (1 0) (2 0) (3 0)
+                   (0 2) (1 2) (2 2) (3 2)))
         (host-write-string " px ")
         (host-write-udec (first p)) (host-write-string ",")
         (host-write-udec (second p)) (host-write-string "=")

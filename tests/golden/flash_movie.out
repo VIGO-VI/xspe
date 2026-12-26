@@ -192,6 +192,14 @@ flash: stage 0x0 frames 2
 frame-a
 frame-b
 avm2: returned
+swf: v9 FWS frames 2 fps 25 tags 6 AVM2
+avm2 enterframe:
+flash: stage 0x0 frames 2
+tick enterFrame
+done
+tick enterFrame
+avm2 ef frame 2
+avm2: returned
 swf: v9 FWS frames 1 fps 25 tags 7 AVM2
 flash: stage 100x100 frames 1
 avm2: returned

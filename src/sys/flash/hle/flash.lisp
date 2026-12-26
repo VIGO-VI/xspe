@@ -21534,6 +21534,9 @@
 (defparameter *pbj-tex-h* (make-array +pbj-max-tex+ :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *pbj-tex-valid* (make-array +pbj-max-tex+ :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *pbj-tex-le* (make-array +pbj-max-tex+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *pbj-tex-kind* (make-array +pbj-max-tex+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *pbj-tex-obj* (make-array +pbj-max-tex+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *pbj-tex-nch* (make-array +pbj-max-tex+ :element-type '(unsigned-byte 32) :initial-element 4))
 (defparameter *pbj-meta-kind* 0)
 (defparameter *pbj-meta-count* 0)
 (defparameter *pbj-meta-f* (make-array 16 :element-type '(unsigned-byte 64) :initial-element 0))
@@ -22315,29 +22318,56 @@
                   (fdiv :f64 :rne (int-to-f :f64 :rne (wrap 32 ab)) k255))))))
   nil)
 
-(defun hle-pbj-tex-chan (src w h ix iy leflag shift)
-  "normalized channel SHIFT of texture SRC at IX, IY"
-  (declare (type u32 src w h leflag) (type s32 ix iy shift))
-  (let* ((off (+ src (* 4 (+ (* iy (sext 32 w)) ix))))
-         (c (if (/= leflag 0)
-                (mem-read 32 off :le)
-                (mem-read 32 off)))
-         (b (logand (ash c (- shift)) #xFF))
-         (k255 (fconst :f64 255.0)))
-    (declare (type u32 off c b) (type u64 k255))
-    (fdiv :f64 :rne (int-to-f :f64 :rne (wrap 32 b)) k255)))
+(defun hle-pbj-tex-chan (kind src w h ix iy leflag obj nch chan)
+  "channel CHAN of texture KIND at IX, IY as f64 bits"
+  (declare (type u32 kind src w h leflag obj nch chan) (type s32 ix iy))
+  (let ((zero (fconst :f64 0.0))
+        (one (fconst :f64 1.0)))
+    (declare (type u64 zero one))
+    (cond
+      ((= kind 0)
+       (let* ((off (+ src (* 4 (+ (* iy (sext 32 w)) ix))))
+              (c (if (/= leflag 0)
+                     (mem-read 32 off :le)
+                     (mem-read 32 off)))
+              (b (logand (ash c (cond ((= chan 0) -16)
+                                      ((= chan 1) -8)
+                                      ((= chan 2) 0)
+                                      (t -24)))
+                         #xFF))
+              (k255 (fconst :f64 255.0)))
+         (declare (type u32 off c b) (type u64 k255))
+         (fdiv :f64 :rne (int-to-f :f64 :rne (wrap 32 b)) k255)))
+      ((< chan nch)
+       (let* ((pix (+ (* iy (sext 32 w)) ix))
+              (fidx (+ (* pix nch) chan)))
+         (declare (type s32 pix) (type u32 fidx))
+         (cond
+           ((= kind 1)
+            (let* ((off (+ src (* 4 fidx)))
+                   (bits (if (/= leflag 0)
+                             (mem-read 32 off :le)
+                             (mem-read 32 off))))
+              (declare (type u32 off bits))
+              (hle-pbj-f32-to-f64 bits)))
+           ((= kind 2)
+            (if (< fidx (avm2-arr-len obj))
+                (hle-avm2-arr-f64 *rt-avm2* obj fidx zero)
+                zero))
+           (t zero))))
+      (t zero))))
 
-(defun hle-pbj-linear-chan (src w h i0 i1 j0 j1 fx fy leflag shift)
-  "bilinear channel of texture SRC at clamped corners with fractions FX, FY"
-  (declare (type u32 src w h leflag) (type s32 i0 i1 j0 j1 shift)
-           (type u64 fx fy))
+(defun hle-pbj-linear-chan (kind src w h i0 i1 j0 j1 fx fy leflag obj nch chan)
+  "bilinear channel of texture at clamped corners with fractions FX, FY"
+  (declare (type u32 kind src w h leflag obj nch chan)
+           (type s32 i0 i1 j0 j1) (type u64 fx fy))
   (let* ((one (fconst :f64 1.0))
          (ifx (fsub :f64 :rne one fx))
          (ify (fsub :f64 :rne one fy))
-         (c00 (hle-pbj-tex-chan src w h i0 j0 leflag shift))
-         (c10 (hle-pbj-tex-chan src w h i1 j0 leflag shift))
-         (c01 (hle-pbj-tex-chan src w h i0 j1 leflag shift))
-         (c11 (hle-pbj-tex-chan src w h i1 j1 leflag shift))
+         (c00 (hle-pbj-tex-chan kind src w h i0 j0 leflag obj nch chan))
+         (c10 (hle-pbj-tex-chan kind src w h i1 j0 leflag obj nch chan))
+         (c01 (hle-pbj-tex-chan kind src w h i0 j1 leflag obj nch chan))
+         (c11 (hle-pbj-tex-chan kind src w h i1 j1 leflag obj nch chan))
          (top (fadd :f64 :rne (fmul :f64 :rne c00 ifx)
                     (fmul :f64 :rne c10 fx)))
          (bot (fadd :f64 :rne (fmul :f64 :rne c01 ifx)
@@ -22345,9 +22375,35 @@
     (declare (type u64 one ifx ify c00 c10 c01 c11 top bot))
     (fadd :f64 :rne (fmul :f64 :rne top ify) (fmul :f64 :rne bot fy))))
 
-(defun hle-pbj-sample-linear (src w h u v leflag)
-  "sample premultiplied ARGB SRC linearly at pixel coordinate U,V"
-  (declare (type u32 src w h leflag) (type u64 u v))
+(defun hle-pbj-sample-nearest (kind src w h u v leflag obj nch)
+  "sample texture KIND at nearest texel at pixel coordinate U,V"
+  (declare (type u32 kind src w h leflag obj nch) (type u64 u v))
+  (let ((zero (fconst :f64 0.0))
+        (wf (int-to-f :f64 :rne (sext 32 w)))
+        (hf (int-to-f :f64 :rne (sext 32 h))))
+    (declare (type u64 zero wf hf))
+    (if (or (= (flt :f64 u zero) 1) (= (flt :f64 wf u) 1)
+            (= (flt :f64 v zero) 1) (= (flt :f64 hf v) 1))
+        (setf (aref *pbj-samp* 0) zero (aref *pbj-samp* 1) zero
+              (aref *pbj-samp* 2) zero (aref *pbj-samp* 3) zero)
+        (let ((ix (fcvt-to-int :f64 :rdn u 0 2147483647))
+              (iy (fcvt-to-int :f64 :rdn v 0 2147483647)))
+          (declare (type s32 ix iy))
+          (when (>= ix (sext 32 w)) (setq ix (- (sext 32 w) 1)))
+          (when (>= iy (sext 32 h)) (setq iy (- (sext 32 h) 1)))
+          (setf (aref *pbj-samp* 0)
+                (hle-pbj-tex-chan kind src w h ix iy leflag obj nch 0)
+                (aref *pbj-samp* 1)
+                (hle-pbj-tex-chan kind src w h ix iy leflag obj nch 1)
+                (aref *pbj-samp* 2)
+                (hle-pbj-tex-chan kind src w h ix iy leflag obj nch 2)
+                (aref *pbj-samp* 3)
+                (hle-pbj-tex-chan kind src w h ix iy leflag obj nch 3)))))
+  nil)
+
+(defun hle-pbj-sample-linear (kind src w h u v leflag obj nch)
+  "sample texture KIND bilinearly at pixel coordinate U,V"
+  (declare (type u32 kind src w h leflag obj nch) (type u64 u v))
   (let ((zero (fconst :f64 0.0))
         (one (fconst :f64 1.0))
         (half (fconst :f64 0.5))
@@ -22381,13 +22437,17 @@
           (when (< iy1 0) (setq iy1 0))
           (when (>= iy1 sh) (setq iy1 (- sh 1)))
           (setf (aref *pbj-samp* 0)
-                (hle-pbj-linear-chan src w h ix0 ix1 iy0 iy1 fx fy leflag 16)
+                (hle-pbj-linear-chan kind src w h ix0 ix1 iy0 iy1 fx fy
+                                     leflag obj nch 0)
                 (aref *pbj-samp* 1)
-                (hle-pbj-linear-chan src w h ix0 ix1 iy0 iy1 fx fy leflag 8)
+                (hle-pbj-linear-chan kind src w h ix0 ix1 iy0 iy1 fx fy
+                                     leflag obj nch 1)
                 (aref *pbj-samp* 2)
-                (hle-pbj-linear-chan src w h ix0 ix1 iy0 iy1 fx fy leflag 0)
+                (hle-pbj-linear-chan kind src w h ix0 ix1 iy0 iy1 fx fy
+                                     leflag obj nch 2)
                 (aref *pbj-samp* 3)
-                (hle-pbj-linear-chan src w h ix0 ix1 iy0 iy1 fx fy leflag 24)))))
+                (hle-pbj-linear-chan kind src w h ix0 ix1 iy0 iy1 fx fy
+                                     leflag obj nch 3)))))
   nil)
 
 (defun hle-pbj-mat-el (idx mat col row)
@@ -22452,7 +22512,10 @@
             (aref *pbj-tex-w* i) 0
             (aref *pbj-tex-h* i) 0
             (aref *pbj-tex-valid* i) 0
-            (aref *pbj-tex-le* i) 0)
+            (aref *pbj-tex-le* i) 0
+            (aref *pbj-tex-kind* i) 0
+            (aref *pbj-tex-obj* i) 0
+            (aref *pbj-tex-nch* i) 4)
       (setq i (+ i 1))))
   ;; first texture input is the filter source
   (when (> *pbj-tex-n* 0)
@@ -22463,8 +22526,11 @@
               (aref *pbj-tex-w* idx) w
               (aref *pbj-tex-h* idx) h
               (aref *pbj-tex-valid* idx) 1
-              (aref *pbj-tex-le* idx) 0))))
-  ;; remaining texture inputs come from ShaderInput input BitmapData objects
+              (aref *pbj-tex-le* idx) 0
+              (aref *pbj-tex-kind* idx) 0
+              (aref *pbj-tex-obj* idx) 0
+              (aref *pbj-tex-nch* idx) 4))))
+  ;; remaining texture inputs come from ShaderInput.input objects
   (let ((k 1))
     (declare (type u32 k))
     (loop while (< k *pbj-tex-n*) do
@@ -22481,26 +22547,72 @@
               (let ((io (wrap 32 *rt-find-val*)))
                 (declare (type u32 io))
                 (when (and (/= *hle-shaderinput-class* 0)
-                           (= (hle-avm2-obj-cls io) *hle-shaderinput-class*)
-                           (/= *hle-input-str* 0)
-                           (= (hle-obj-find io *hle-input-str*) 1)
-                           (= *rt-find-tag* isa.avm2:+t-obj+)
-                           (/= *rt-find-val* 0))
-                  (let ((bo (wrap 32 *rt-find-val*)))
-                    (declare (type u32 bo))
-                    (when (and (/= *hle-bitmapdata-class* 0)
-                               (= (hle-avm2-obj-cls bo) *hle-bitmapdata-class*))
-                      (let ((px (hle-obj-get-int bo *hle-bd-px-str*))
-                            (bw (hle-obj-get-int bo *hle-bw-str*))
-                            (bh (hle-obj-get-int bo *hle-bh-str*)))
-                        (declare (type u32 px bw bh))
-                        (when (and (/= px 0) (> bw 0) (> bh 0)
-                                   (<= bw 2048) (<= bh 2048))
-                          (setf (aref *pbj-tex-src* idx) px
-                                (aref *pbj-tex-w* idx) bw
-                                (aref *pbj-tex-h* idx) bh
-                                (aref *pbj-tex-valid* idx) 1
-                                (aref *pbj-tex-le* idx) 1)))))))))))
+                           (= (hle-avm2-obj-cls io) *hle-shaderinput-class*))
+                  (let ((iw (hle-obj-get-int io *hle-bw-str*))
+                        (ih (hle-obj-get-int io *hle-bh-str*))
+                        (nch (aref *pbj-tex-ch* k)))
+                    (declare (type u32 iw ih nch))
+                    (when (or (= nch 0) (> nch 4)) (setq nch 4))
+                    (when (and (/= *hle-input-str* 0)
+                               (= (hle-obj-find io *hle-input-str*) 1)
+                               (= *rt-find-tag* isa.avm2:+t-obj+)
+                               (/= *rt-find-val* 0))
+                      (let ((inp (wrap 32 *rt-find-val*)))
+                        (declare (type u32 inp))
+                        (cond
+                          ((and (/= *hle-bitmapdata-class* 0)
+                                (= (hle-avm2-obj-cls inp) *hle-bitmapdata-class*))
+                           (let ((px (hle-obj-get-int inp *hle-bd-px-str*))
+                                 (bw (hle-obj-get-int inp *hle-bw-str*))
+                                 (bh (hle-obj-get-int inp *hle-bh-str*)))
+                             (declare (type u32 px bw bh))
+                             (when (and (/= px 0) (> bw 0) (> bh 0)
+                                        (<= bw 2048) (<= bh 2048))
+                               (setf (aref *pbj-tex-src* idx) px
+                                     (aref *pbj-tex-w* idx) bw
+                                     (aref *pbj-tex-h* idx) bh
+                                     (aref *pbj-tex-valid* idx) 1
+                                     (aref *pbj-tex-le* idx) 1
+                                     (aref *pbj-tex-kind* idx) 0
+                                     (aref *pbj-tex-obj* idx) 0
+                                     (aref *pbj-tex-nch* idx) 4))))
+                          ((and (/= *hle-bytearray-class* 0)
+                                (= (hle-avm2-obj-cls inp) *hle-bytearray-class*))
+                           (let* ((kd (isa.avm2:avm2-make-str-lit *rt-avm2* "d"))
+                                  (kl (isa.avm2:avm2-make-str-lit *rt-avm2* "length"))
+                                  (ea (hle-obj-get-int inp kd))
+                                  (blen (hle-obj-get-int inp kl))
+                                  (need (* iw ih nch 4)))
+                             (declare (type u32 kd kl ea blen need))
+                             (when (and (/= ea 0) (> iw 0) (> ih 0)
+                                        (<= iw 2048) (<= ih 2048)
+                                        (>= blen need))
+                               (setf (aref *pbj-tex-src* idx) ea
+                                     (aref *pbj-tex-w* idx) iw
+                                     (aref *pbj-tex-h* idx) ih
+                                     (aref *pbj-tex-valid* idx) 1
+                                     (aref *pbj-tex-le* idx)
+                                     (hle-ba-little-endian-p *rt-avm2* inp)
+                                     (aref *pbj-tex-kind* idx) 1
+                                     (aref *pbj-tex-obj* idx) inp
+                                     (aref *pbj-tex-nch* idx) nch))))
+                          ((and (/= *hle-vector-class* 0)
+                                (= (hle-avm2-obj-cls inp) *hle-vector-class*))
+                           (let ((vlen (avm2-arr-len inp))
+                                 (need (* iw ih nch)))
+                             (declare (type u32 vlen need))
+                             (when (and (> iw 0) (> ih 0)
+                                        (<= iw 2048) (<= ih 2048)
+                                        (>= vlen need))
+                               (setf (aref *pbj-tex-src* idx) 0
+                                     (aref *pbj-tex-w* idx) iw
+                                     (aref *pbj-tex-h* idx) ih
+                                     (aref *pbj-tex-valid* idx) 1
+                                     (aref *pbj-tex-le* idx) 0
+                                     (aref *pbj-tex-kind* idx) 2
+                                     (aref *pbj-tex-obj* idx) inp
+                                     (aref *pbj-tex-nch* idx) nch))))
+                          (t nil)))))))))))
       (setq k (+ k 1))))
   nil)
 
@@ -22643,15 +22755,21 @@
                                 (/= (aref *pbj-tex-valid* tf) 0))
                            (if (= op #x31)
                                (hle-pbj-sample-linear
+                                (aref *pbj-tex-kind* tf)
                                 (aref *pbj-tex-src* tf)
                                 (aref *pbj-tex-w* tf)
                                 (aref *pbj-tex-h* tf) u v
-                                (aref *pbj-tex-le* tf))
+                                (aref *pbj-tex-le* tf)
+                                (aref *pbj-tex-obj* tf)
+                                (aref *pbj-tex-nch* tf))
                                (hle-pbj-sample-nearest
+                                (aref *pbj-tex-kind* tf)
                                 (aref *pbj-tex-src* tf)
                                 (aref *pbj-tex-w* tf)
                                 (aref *pbj-tex-h* tf) u v
-                                (aref *pbj-tex-le* tf)))
+                                (aref *pbj-tex-le* tf)
+                                (aref *pbj-tex-obj* tf)
+                                (aref *pbj-tex-nch* tf)))
                            (setf (aref *pbj-samp* 0) zero
                                  (aref *pbj-samp* 1) zero
                                  (aref *pbj-samp* 2) zero

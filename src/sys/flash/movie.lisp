@@ -186,6 +186,7 @@
       (when (and (/= child +mv-none+) (< child +mv-max+))
         (mv-free (wrap 16 child)))
       (setf (aref *dl* (+ (dl-base mid) (* i +dl-size+) +dl-child+)) +mv-none+)))
+  (hle-avm2-movie-unbind mid)
   (setf (aref *mv-used* mid) 0
         (aref *mv-playing* mid) 0
         (aref *mv-fresh* mid) 0

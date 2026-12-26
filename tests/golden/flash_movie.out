@@ -415,4 +415,18 @@ swf: v9 FWS frames 1 fps 25 tags 4 AVM2
 flash: stage 0x0 frames 1
 avm2: returned
 avm2 transform red 200 green 200 blue 200 yellow 200 red px FFFF0000 red px2 FFFF0000 green px FF00FF00 green px2 FF00FF00 blue px FF0000FF blue px2 FF0000FF yellow px FFFFFF00 yellow px2 FFFFFF00
+swf: v9 FWS frames 3 fps 25 tags 12 AVM2
+avm2 lifecycle:
+flash: stage 0x0 frames 3
+a ctor
+1
+a tick
+frame 1 red 100 blue 0
+b ctor
+1
+b tick
+frame 2 red 0 blue 100
+0
+frame 3 red 0 blue 0
+avm2: returned
 [exit 0]

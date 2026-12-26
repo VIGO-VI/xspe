@@ -3136,6 +3136,95 @@
   (make-array +avm2-transform-size+ :element-type '(unsigned-byte 8)
               :initial-contents *avm2-transform-swf-bytes*))
 
+;; AVM2 placed clips replace at a depth and are removed from the timeline.
+;; ClipA and ClipB draw red and blue Graphics on themselves and trace tick
+;; events, and Main traces the number of children each frame.  Strings are
+;; 1-based: 1 trace, 2 Main, 3 MovieClip, 4 ClipA, 5 ClipB, 6 a ctor,
+;; 7 a tick, 8 b ctor, 9 b tick, 10 addEventListener, 11 enterFrame,
+;; 12 numChildren, 13 graphics, 14 beginFill, 15 drawRect, 16 endFill.
+(defparameter *avm2-lifecycle-swf-bytes*
+  (let* ((sprite-a (tsw-tag 39 (append (tsw-u16 2) (tsw-u16 1)
+                                       (tsw-tag 1 nil) (tsw-tag 0 nil))))
+         (sprite-b (tsw-tag 39 (append (tsw-u16 3) (tsw-u16 1)
+                                       (tsw-tag 1 nil) (tsw-tag 0 nil))))
+         (name-bytes (loop for ch across "mc" collect (char-code ch)))
+         (place-a (tsw-tag 26 (append (list 38 1 0 2 0)
+                                      (tsw-matrix-identity) name-bytes (list 0))))
+         (place-b (tsw-tag 26 (append (list 39 1 0 3 0)
+                                      (tsw-matrix-identity) name-bytes (list 0))))
+         (show (tsw-tag 1 nil))
+         (remove (tsw-tag 28 (tsw-u16 1))))
+    (isa.avm2:avm2-swf-bytes
+      (isa.avm2:avm2-abc-bytes
+        :strings '("trace" "Main" "MovieClip" "ClipA" "ClipB" "a ctor"
+                   "a tick" "b ctor" "b tick" "addEventListener" "enterFrame"
+                   "numChildren" "graphics" "beginFill" "drawRect" "endFill")
+        :namespaces '((22 1))
+        :multinames (loop for i from 1 to 16 collect (list 7 1 i))
+        :methods (list
+                  '(:nparams 0 :locals 2 :maxstack 2
+                    :code ((returnvoid)))
+                  '(:nparams 0 :locals 2 :maxstack 6
+                    :code ((getlocal_0) (pushscope)
+                           (getlocal_0) (constructsuper 0)
+                           (getlocal_0) (pushstring 11) (newfunction 4)
+                           (callpropvoid 10 2)
+                           (returnvoid)))
+                  '(:nparams 0 :locals 3 :maxstack 8
+                    :code ((getlocal_0) (pushscope)
+                           (getlocal_0) (constructsuper 0)
+                           (findpropstrict 1) (pushstring 6)
+                           (callpropvoid 1 1)
+                           (getlocal_0) (pushstring 11) (newfunction 5)
+                           (callpropvoid 10 2)
+                           (getlocal_0) (getproperty 13) (setlocal_1)
+                           (getlocal_1) (pushshort 16711680)
+                           (callpropvoid 14 1)
+                           (getlocal_1) (pushbyte 20) (pushbyte 20)
+                           (pushbyte 10) (pushbyte 10) (callpropvoid 15 4)
+                           (getlocal_1) (callpropvoid 16 0)
+                           (returnvoid)))
+                  '(:nparams 0 :locals 3 :maxstack 8
+                    :code ((getlocal_0) (pushscope)
+                           (getlocal_0) (constructsuper 0)
+                           (findpropstrict 1) (pushstring 8)
+                           (callpropvoid 1 1)
+                           (getlocal_0) (pushstring 11) (newfunction 6)
+                           (callpropvoid 10 2)
+                           (getlocal_0) (getproperty 13) (setlocal_1)
+                           (getlocal_1) (pushshort 255)
+                           (callpropvoid 14 1)
+                           (getlocal_1) (pushbyte 40) (pushbyte 40)
+                           (pushbyte 10) (pushbyte 10) (callpropvoid 15 4)
+                           (getlocal_1) (callpropvoid 16 0)
+                           (returnvoid)))
+                  '(:nparams 0 :locals 2 :maxstack 6
+                    :code ((getlocal_0) (pushscope)
+                           (findpropstrict 1) (getlocal_0) (callproperty 12 0)
+                           (callpropvoid 1 1)
+                           (returnvoid)))
+                  '(:nparams 0 :locals 2 :maxstack 4
+                    :code ((getlocal_0) (pushscope)
+                           (findpropstrict 1) (pushstring 7)
+                           (callpropvoid 1 1)
+                           (returnvoid)))
+                  '(:nparams 0 :locals 2 :maxstack 4
+                    :code ((getlocal_0) (pushscope)
+                           (findpropstrict 1) (pushstring 9)
+                           (callpropvoid 1 1)
+                           (returnvoid))))
+        :classes (list '(:name 2 :super 3 :init 1)
+                       '(:name 4 :super 3 :init 2)
+                       '(:name 5 :super 3 :init 3))
+        :scripts (list '(:init 0 :straits ((:class 2 0) (:class 4 1) (:class 5 2)))))
+      :symbols '((0 "Main") (2 "ClipA") (3 "ClipB"))
+      :frames 3
+      :extra-tags (list sprite-a sprite-b place-a show place-b show remove))))
+(defconstant +avm2-lifecycle-size+ (length *avm2-lifecycle-swf-bytes*))
+(defparameter *avm2-lifecycle-swf*
+  (make-array +avm2-lifecycle-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm2-lifecycle-swf-bytes*))
+
 (defun grad-px (x y)
   "write the framebuffer pixel X,Y of the gradient fixture as 8 hex digits"
   (declare (type u32 x y))
@@ -3889,6 +3978,23 @@
       (host-write-hex (mem-read 32 (+ *fb-ea* (* 4 (+ (* 50 160) 100)))) 8)
       (host-write-string " yellow px2 ")
       (host-write-hex (mem-read 32 (+ *fb-ea* (* 4 (+ (* 69 160) 109)))) 8)
-      (host-newline))))
+      (host-newline)))
+  ;; AVM2 placed clips synchronise replacement and removal with bound objects
+  (put-table +rt-swf+ *avm2-lifecycle-swf* 0 +avm2-lifecycle-size+)
+  (when (= (rt-load +avm2-lifecycle-size+) 1)
+    (host-write-string "avm2 lifecycle:") (host-newline)
+    (when (= (rt-start) 1)
+      (dotimes (i 3)
+        (rt-slice 100000)
+        (when (= (fb-alloc 80 80) 1)
+          (hle-avm2-render)
+          (host-write-string "frame ")
+          (host-write-udec (+ i 1))
+          (host-write-string " red ")
+          (host-write-udec (fb-count #xFFFF0000))
+          (host-write-string " blue ")
+          (host-write-udec (fb-count #xFF0000FF))
+          (host-newline))))
+    (rt-report)))
 
 #-ctil (main)

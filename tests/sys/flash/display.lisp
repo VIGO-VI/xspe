@@ -150,9 +150,9 @@
            (recs (append (list 1) (tsw-u16 3) (tsw-u16 1) (tsw-matrix-identity) (list 0)
                          (list 8) (tsw-u16 2) (tsw-u16 2) (tsw-matrix-identity) (list 0)
                          (list 0)))
-           (acts (append (tsw-u16 (+ 4 (length over))) (tsw-u16 #x4000) over
-                         (tsw-u16 (+ 4 (length press))) (tsw-u16 #x0200) press
-                         (tsw-u16 (+ 4 (length release))) (tsw-u16 #x0100) release
+           (acts (append (tsw-u16 (+ 4 (length over))) (tsw-u16 #x0001) over
+                         (tsw-u16 (+ 4 (length press))) (tsw-u16 #x0004) press
+                         (tsw-u16 (+ 4 (length release))) (tsw-u16 #x0008) release
                          (tsw-u16 0) (tsw-u16 #x8000) out)))
       (tsw-tag 34 (append (tsw-u16 id) (list 0) (tsw-u16 (+ 5 (length recs))) recs acts))))
   ;; a solid red square of 50 x 50 pixels at (25, 25) pixels

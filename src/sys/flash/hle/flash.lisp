@@ -3381,7 +3381,8 @@
   (declare (type isa.avm2:avm2 cpu))
   (setq *hle-timer-n* 0 *hle-cb-n* 0 *hle-pend-n* 0 *hle-clip-n* 0 *hle-in-n* 0
         *hle-lst-n* 0 *hle-pend-ev-n* 0 *hle-amf-alias-n* 0 *hle-dict-n* 0
-        *hle-dict-kv-n* 0 *hle-sync-depth* 0)
+        *hle-dict-kv-n* 0 *hle-sync-depth* 0
+        *hle-focus* 0 *hle-input-ev* 0 *hle-input-def-kind* 0 *hle-input-def-obj* 0)
   (hle-avm2-snap-clear)
   (hle-avm2-mask-reset)
   (movie-mask-reset)
@@ -3759,6 +3760,10 @@
           *hle-mask-str* (isa.avm2:avm2-make-str-lit cpu "mask")
           *hle-mouseenabled-str* (isa.avm2:avm2-make-str-lit cpu "mouseEnabled")
           *hle-mousechildren-str* (isa.avm2:avm2-make-str-lit cpu "mouseChildren")
+          *hle-mousedown-str* (isa.avm2:avm2-make-str-lit cpu "mouseDown")
+          *hle-focusin-str* (isa.avm2:avm2-make-str-lit cpu "focusIn")
+          *hle-focusout-str* (isa.avm2:avm2-make-str-lit cpu "focusOut")
+          *hle-ev-relobj-str* (isa.avm2:avm2-make-str-lit cpu "relatedObject")
           *hle-xml-s-str* (isa.avm2:avm2-make-str-lit cpu "__xspe_xml_s")
           *hle-xml-a-str* (isa.avm2:avm2-make-str-lit cpu "__xspe_xml_a")
           *hle-re-code-str* (isa.avm2:avm2-make-str-lit cpu "__xspe_re_code")
@@ -8054,6 +8059,10 @@
   "EXIT_FRAME" "exitFrame"
   "CLICK" "click"
   "DOUBLE_CLICK" "doubleClick"
+  "FOCUS_IN" "focusIn"
+  "FOCUS_OUT" "focusOut"
+  "KEY_FOCUS_CHANGE" "keyFocusChange"
+  "MOUSE_FOCUS_CHANGE" "mouseFocusChange"
   "MOUSE_MOVE" "mouseMove"
   "MOUSE_DOWN" "mouseDown"
   "MOUSE_UP" "mouseUp"
@@ -8495,6 +8504,13 @@
     ((and (= name-len 9) (bytes= name-ea "blendMode"))
      (let ((s (isa.avm2:avm2-make-str-lit cpu "normal")))
        (return-from hle-avm2-get (hle-avm2-get-ret cpu isa.avm2:+t-str+ (wrap 64 s)))))
+    ((and (= name-len 5) (bytes= name-ea "focus")
+          (= (wrap 32 rval) *hle-stage*))
+     (if (/= *hle-focus* 0)
+         (return-from hle-avm2-get
+           (hle-avm2-get-ret cpu isa.avm2:+t-obj+ (wrap 64 *hle-focus*)))
+         (return-from hle-avm2-get
+           (hle-avm2-get-ret cpu isa.avm2:+t-null+ 0))))
     ((and (= name-len 4) (bytes= name-ea "mask"))
      (return-from hle-avm2-get (hle-avm2-get-ret cpu isa.avm2:+t-null+ 0)))
     ((and (= name-len 6) (bytes= name-ea "parent"))
@@ -9002,6 +9018,9 @@
               (if (= (avm2-fnval-enter cpu fv (if (/= ev 0) 1 0)) 1)
                   (setq ran 1)
                   (setf (isa.avm2:avm2-sp cpu) sp)))))))
+    (when (and (= ran 0) (= *hle-pend-ev-n* 0)
+               (or (/= *hle-input-ev* 0) (/= *hle-input-def-kind* 0)))
+      (hle-avm2-input-default-finish cpu))
     ran))
 
 (defun hle-avm2-event-plan-add (o typ ev phase)
@@ -9179,6 +9198,7 @@
         (when (/= *hle-eventobj-class* 0)
           (setq ev (isa.avm2:avm2-make-obj cpu *hle-eventobj-class* 8))
           (when (/= ev 0)
+            (setq *hle-input-ev* ev)
             (hle-avm2-event-init cpu ev typ o 1 1 2)
             (let ((kk (isa.avm2:avm2-make-str-lit cpu "keyCode"))
                   (kch (isa.avm2:avm2-make-str-lit cpu "charCode"))
@@ -9188,15 +9208,22 @@
                   (kly (isa.avm2:avm2-make-str-lit cpu "localY"))
                   (kbtn (isa.avm2:avm2-make-str-lit cpu "button")))
               (declare (type u32 kk kch ksx ksy klx kly kbtn))
-              (if (= kind 0)
-                  (progn
-                    (when (/= kk 0)
-                      (isa.avm2:avm2-obj-set cpu ev kk isa.avm2:+t-int+
-                                             (wrap 64 (wrap 32 a))))
-                    (when (/= kch 0)
-                      (isa.avm2:avm2-obj-set cpu ev kch isa.avm2:+t-int+
-                                             (wrap 64 (wrap 32 b)))))
-                  (progn
+              (cond
+                ((= kind 0)
+                 (when (/= kk 0)
+                   (isa.avm2:avm2-obj-set cpu ev kk isa.avm2:+t-int+
+                                          (wrap 64 (wrap 32 a))))
+                 (when (/= kch 0)
+                   (isa.avm2:avm2-obj-set cpu ev kch isa.avm2:+t-int+
+                                          (wrap 64 (wrap 32 b)))))
+                ((= kind 2)
+                 (when (/= *hle-ev-relobj-str* 0)
+                   (if (/= a 0)
+                       (isa.avm2:avm2-obj-set cpu ev *hle-ev-relobj-str*
+                                              isa.avm2:+t-obj+ (wrap 64 a))
+                       (isa.avm2:avm2-obj-set cpu ev *hle-ev-relobj-str*
+                                              isa.avm2:+t-null+ 0))))
+                (t
                     (when (/= ksx 0)
                       (isa.avm2:avm2-obj-set cpu ev ksx isa.avm2:+t-int+
                                              (wrap 64 (wrap 32 a))))
@@ -9238,12 +9265,50 @@
       (setq *hle-in-n* (- n 1))
       (let ((sp (isa.avm2:avm2-sp cpu)))
         (declare (type u16 sp))
-        (when (= (hle-avm2-event-fire-input cpu obj typ sp kind a b c) 1)
-          (return-from hle-avm2-inputs-tick 1)))))
+        (setq *hle-input-ev* 0 *hle-input-def-kind* 0 *hle-input-def-obj* 0)
+        (when (and (= kind 1) (= typ *hle-mousedown-str*) (/= *hle-mousedown-str* 0))
+          (setq *hle-input-def-kind* 1 *hle-input-def-obj* obj))
+        (if (= (hle-avm2-event-fire-input cpu obj typ sp kind a b c) 1)
+            (return-from hle-avm2-inputs-tick 1)
+            (hle-avm2-input-default-finish cpu)))))
   0)
 
+(defun hle-avm2-focus-set (cpu new)
+  "set the AVM2 keyboard focus object to NEW and queue focus events -> 1 or 0"
+  (declare (type isa.avm2:avm2 cpu) (type u32 new))
+  (declare (ignore cpu))
+  (let ((old *hle-focus*))
+    (declare (type u32 old))
+    (if (= old new)
+        0
+        (progn
+          (setq *hle-focus* new)
+          (when (and (/= old 0) (/= *hle-focusout-str* 0))
+            (hle-avm2-input-push old *hle-focusout-str* 2 new 0 0))
+          (when (and (/= new 0) (/= *hle-focusin-str* 0))
+            (hle-avm2-input-push new *hle-focusin-str* 2 old 0 0))
+          1))))
+
+(defun hle-avm2-input-default-finish (cpu)
+  "run a completed input event's default focus action unless prevented"
+  (declare (type isa.avm2:avm2 cpu))
+  (let ((kind *hle-input-def-kind*)
+        (obj *hle-input-def-obj*)
+        (ev *hle-input-ev*)
+        (cancel 0))
+    (declare (type u32 kind obj ev cancel))
+    (when (and (/= ev 0) (/= *hle-ev-defprev-str* 0)
+               (/= (hle-obj-get-int ev *hle-ev-defprev-str*) 0))
+      (setq cancel 1))
+    (setq *hle-input-ev* 0 *hle-input-def-kind* 0 *hle-input-def-obj* 0)
+    (when (and (= cancel 0) (/= kind 0))
+      (if (or (= obj 0) (= obj *hle-stage*))
+          (hle-avm2-focus-set cpu 0)
+          (hle-avm2-focus-set cpu obj))))
+  nil)
+
 (defun hle-avm2-input-key (down code)
-  "queue a KeyboardEvent on the stage and document for key CODE -> 1, or 0"
+  "queue a KeyboardEvent on the focused object or document for key CODE -> 1, or 0"
   (declare (type u32 down code))
   (when (or (/= *rt-vm* +vm-avm2+) (= *hle-eventobj-class* 0))
     (return-from hle-avm2-input-key 0))
@@ -9255,7 +9320,9 @@
                   (isa.avm2:avm2-make-str-lit cpu "keyDown")
                   (isa.avm2:avm2-make-str-lit cpu "keyUp")))
     (when (/= typ 0)
-      (let ((tg (if (/= doc 0) doc *hle-stage*)))
+      (let ((tg (if (/= *hle-focus* 0)
+                    *hle-focus*
+                    (if (/= doc 0) doc *hle-stage*))))
         (declare (type u32 tg))
         (when (/= tg 0)
           (hle-avm2-input-push tg typ 0 code 0 0))))
@@ -9270,7 +9337,9 @@
         (typ 0))
     (declare (type isa.avm2:avm2 cpu) (type u32 typ))
     (setq typ (cond ((= kind 0) (isa.avm2:avm2-make-str-lit cpu "mouseMove"))
-                    ((= kind 1) (isa.avm2:avm2-make-str-lit cpu "mouseDown"))
+                    ((= kind 1) (if (/= *hle-mousedown-str* 0)
+                                    *hle-mousedown-str*
+                                    (isa.avm2:avm2-make-str-lit cpu "mouseDown")))
                     (t (isa.avm2:avm2-make-str-lit cpu "mouseUp"))))
     (when (/= typ 0)
       (let ((tg (hle-avm2-pointer-target x y)))
@@ -11948,6 +12017,15 @@
           (when (and (> ch 0) (<= ch +snd-max+)
                      (= (aref *snd-on* (- ch 1)) 1))
             (hle-snd-bind-channel (wrap 32 (- ch 1)) st))))))
+  (when (and (= rtag isa.avm2:+t-obj+)
+             (= (wrap 32 rval) *hle-stage*)
+             (= name-len 5) (bytes= name-ea "focus"))
+    (let ((new 0))
+      (declare (type u32 new))
+      (when (and (= vtag isa.avm2:+t-obj+) (/= vval 0))
+        (setq new (wrap 32 vval))
+        (when (= new *hle-stage*) (setq new 0)))
+      (hle-avm2-focus-set cpu new)))
   (when (and (= rtag isa.avm2:+t-obj+) (/= rval 0))
     (hle-avm2-sync-object cpu (wrap 32 rval)))
   0)

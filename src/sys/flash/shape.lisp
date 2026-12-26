@@ -397,15 +397,20 @@
     (if (= ver4 1)
         (let ((flags (le16 (+ p 2))))
           (declare (type u16 flags))
-          ;; LINE STYLE 2 flags, MSB first: cap 2, join 2, has fill 1, ...
-          (let ((join (logand (ash flags -12) 3))
-                (hasf (logand (ash flags -11) 1))
+          ;; LINE STYLE 2 flags: HAS_FILL bit 3, JOIN_STYLE bits 4-5
+          (let ((join (logand (ash flags -4) 3))
+                (hasf (logand (ash flags -3) 1))
                 (q (+ p 4)))
             (declare (type u32 join hasf q))
             (when (= join 2) (setq q (+ q 2)))   ; MiterLimitFactor
             (if (/= hasf 0)
                 (progn (setf (aref *sl-color* *sl-last*) #xFF000000)
-                       (shape-fill-style q 1 #xFFFFFFFF))
+                       ;; parse the stroke fill into scratch entries so it
+                       ;; does not overwrite the shape's own fill style
+                       (let ((old *sf-last*))
+                         (setq *sf-last* 255)
+                         (prog1 (shape-fill-style q 1 #xFFFFFFFF)
+                           (setq *sf-last* old))))
                 (progn (setf (aref *sl-color* *sl-last*) (sh-color q 1 #xFFFFFFFF))
                        (+ q 4)))))
         (progn (setf (aref *sl-color* *sl-last*) (sh-color (+ p 2) alpha #xFFFFFFFF))

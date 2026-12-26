@@ -2532,8 +2532,11 @@
                                     (tsw-rect 500 1500 500 1500)
                                     (tsw-rect 0 2000 0 2000)
                                     (list 0) ; flags
-                                    (list 1 0 255 0 0 255) (list 0)
-                                    (list #x10) (tsw-shape-records))))
+                                    (list 1 0 255 0 0 255) ; one red RGBA fill
+                                    (list 1) (tsw-u16 20) (tsw-u16 #x28)
+                                    (tsw-u16 #x0200)
+                                    (list 0 0 0 255 255) ; one filled line style
+                                    (list #x11) (tsw-shape-records))))
          (place1 (tsw-tag 26 (append (list 6 1 0 1 0) (tsw-matrix-identity))))
          (show (tsw-tag 1 nil))
          (tags (append shape place1 show (tsw-tag 0 nil)))

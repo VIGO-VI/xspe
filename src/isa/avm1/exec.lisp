@@ -8,11 +8,13 @@
     (when missing
       (error "AVM1 optab rows without DEFAVM1: ~{~(~A~)~^ ~}" (mapcar #'avm1-op-mnemonic missing)))))
 
-(defun avm1-illegal (cpu insn)
+(defun avm1-unknown (cpu insn)
+  "skip an action code outside the table, as Flash does [RUFFLE
+core/src/avm1/activation.rs action_unknown]: length 1 below #x80, else 3 + u16"
   (declare (type avm1 cpu) (ignore insn))
-  (with-isa (avm1) (raise :illegal :address (avm1-pc cpu))))
+  nil)
 
-(define-executor avm1-execute avm1 :illegal avm1-illegal)
+(define-executor avm1-execute avm1 :illegal avm1-unknown)
 (define-decoder avm1-decode avm1)
 
 (defun avm1-insn-length (cpu)

@@ -1059,8 +1059,11 @@
                    (declare (type s32 x0 x1 y0 y1))
                    (cb-rect x0 x1 y0 y1))))
              1)
-            ((or (= tt swf-tag-define-bits-lossless) (= tt swf-tag-define-bits-lossless2))
-             ;; a bitmap is its pixel size, each pixel 20 twips
+            ((or (= tt swf-tag-define-bits)
+                     (= tt swf-tag-define-bits-jpeg2)
+                     (= tt swf-tag-define-bits-lossless)
+                     (= tt swf-tag-define-bits-lossless2))
+             ;; a bitmap is its decoded pixel size, each pixel 20 twips
              (when (/= (bitmap-decode s) 0)
                (let ((w (sext 32 (aref *ch-w* s)))
                      (h (sext 32 (aref *ch-h* s))))

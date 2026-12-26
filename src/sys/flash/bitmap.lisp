@@ -3,9 +3,12 @@
 ;;;;
 ;;;; DefineBitsLossless and DefineBitsLossless2 (tags 20 and 36) hold zlib data
 ;;;; [SWF19]: 8-bit palette indices, RGB15 or RGB32 pixels, and for version 2 an
-;;;; alpha byte in the palette or the pixel. The picture is decoded into the
-;;;; guest heap the first time the character is drawn, and drawn with the
-;;;; display matrix, sampling the nearest source pixel.
+;;;; alpha byte in the palette or the pixel. DefineBits and DefineBitsJPEG2 (tags
+;;;; 6 and 21) hold JPEG or PNG data, decoded through the lib media layer
+;;;; (pure-Lisp or the build's backend) and PNG decoder (src/lib/png.lisp). The
+;;;; picture is decoded into the current VM's guest heap the first time the
+;;;; character is drawn, and drawn with the display matrix, sampling the nearest
+;;;; source pixel.
 
 (in-package :sys.flash)
 
@@ -13,6 +16,16 @@
   "a row of W pixels of BPP bytes, padded to a 4-byte boundary"
   (declare (type u32 w bpp))
   (logand (+ (* w bpp) 3) #xFFFFFFFC))
+
+(defparameter *bitmap-dec-w* 0)
+(defparameter *bitmap-dec-h* 0)
+
+(defun bitmap-alloc (bytes)
+  "allocate BYTES in the current VM's guest heap -> EA, or 0"
+  (declare (type u32 bytes))
+  (if (= *rt-vm* +vm-avm2+)
+      (isa.avm2:avm2-alloc *rt-avm2* bytes)
+      (isa.avm1:avm1-alloc *rt-avm1* bytes)))
 
 (defun bitmap-lossless (s)
   "decode the DefineBitsLossless(2) character in slot S -> its picture EA, or 0"
@@ -36,8 +49,8 @@
              (row (bitmap-rowbytes w bpp))
              (pal (if (= fmt 3) (* (+ ncolors 1) (if (= alpha2 1) 4 3)) 0))
              (raw-size (+ (* row h) pal))
-             (raw (isa.avm1:avm1-alloc *rt-avm1* (wrap 32 raw-size)))
-             (pic (isa.avm1:avm1-alloc *rt-avm1* (wrap 32 (* w h 4)))))
+             (raw (bitmap-alloc (wrap 32 raw-size)))
+             (pic (bitmap-alloc (wrap 32 (* w h 4)))))
         (declare (type u32 bpp row pal raw-size raw pic))
         (when (or (= raw 0) (= pic 0)) (return-from bitmap-lossless 0))
         (let ((r (zlib-inflate p (- len (- p ea)) raw raw-size)))
@@ -91,6 +104,123 @@
               (aref *ch-data* s) pic)
         pic))))
 
+(defun bitmap-rgba-to-pic (rgba w h)
+  "convert the W x H RGBA bytes at RGBA into an ARGB guest picture -> EA, or 0"
+  (declare (type u32 rgba w h))
+  (let ((n (wrap 32 (* w h))))
+    (declare (type u32 n))
+    (when (= n 0) (return-from bitmap-rgba-to-pic 0))
+    (let ((pic (bitmap-alloc (wrap 32 (* n 4)))))
+      (declare (type u32 pic))
+      (when (= pic 0) (return-from bitmap-rgba-to-pic 0))
+      (let ((i 0))
+        (declare (type u32 i))
+        (loop while (< i n) do
+          (let ((o (* i 4)))
+            (declare (type u32 o))
+            (let ((r (mem-read 8 (+ rgba o)))
+                  (g (mem-read 8 (+ rgba o 1)))
+                  (b (mem-read 8 (+ rgba o 2)))
+                  (a (mem-read 8 (+ rgba o 3))))
+              (declare (type u32 r g b a))
+              (mem-write 32 (+ pic o)
+                         (logior (ash a 24) (ash r 16) (ash g 8) b))))
+          (setq i (+ i 1))))
+      pic)))
+
+(defun bitmap-jpeg-pic (src len)
+  "decode a baseline or progressive JPEG at SRC/LEN through the media layer into an ARGB picture -> EA, or 0"
+  (declare (type u32 src len))
+  (when (or (< len 4)
+            (/= (mem-read 8 src) #xFF) (/= (mem-read 8 (+ src 1)) #xD8))
+    (return-from bitmap-jpeg-pic 0))
+  (let ((hd (lib:host-media-open lib:media-jpeg)))
+    (declare (type s32 hd))
+    (when (< hd 0) (return-from bitmap-jpeg-pic 0))
+    (let ((u (wrap 32 hd)))
+      (declare (type u32 u))
+      (let ((r (lib:host-media-input u src len)))
+        (declare (type s32 r))
+        (when (< r 0)
+          (lib:host-media-close u)
+          (return-from bitmap-jpeg-pic 0)))
+      (let ((r (lib:host-media-decode u len)))
+        (declare (type s32 r))
+        (when (< r 1)
+          (lib:host-media-close u)
+          (return-from bitmap-jpeg-pic 0)))
+      (let ((w (lib:host-media-width u))
+            (h (lib:host-media-height u)))
+        (declare (type u32 w h))
+        (when (or (< w 1) (< h 1) (> w 2048) (> h 2048))
+          (lib:host-media-close u)
+          (return-from bitmap-jpeg-pic 0))
+        (let ((rgba (bitmap-alloc (wrap 32 (* w h 4)))))
+          (declare (type u32 rgba))
+          (when (= rgba 0)
+            (lib:host-media-close u)
+            (return-from bitmap-jpeg-pic 0))
+          (let ((ir (lib:host-media-image u rgba (wrap 32 (* w 4))
+                                          lib:media-pixel-rgba)))
+            (declare (type s32 ir))
+            (lib:host-media-close u)
+            (when (/= ir 0)
+              (return-from bitmap-jpeg-pic 0)))
+          (setq *bitmap-dec-w* w *bitmap-dec-h* h)
+          (bitmap-rgba-to-pic rgba w h))))))
+
+(defun bitmap-png-pic (src len)
+  "decode a PNG at SRC/LEN into an ARGB picture -> EA, or 0"
+  (declare (type u32 src len))
+  (when (or (< len 24)
+            (/= (mem-read 8 src) 137) (/= (mem-read 8 (+ src 1)) 80)
+            (/= (mem-read 8 (+ src 2)) 78) (/= (mem-read 8 (+ src 3)) 71)
+            (/= (mem-read 8 (+ src 4)) 13) (/= (mem-read 8 (+ src 5)) 10)
+            (/= (mem-read 8 (+ src 6)) 26) (/= (mem-read 8 (+ src 7)) 10))
+    (return-from bitmap-png-pic 0))
+  (let ((r (lib:png-parse src len 0)))
+    (declare (type s32 r))
+    (when (/= r fmt-ok) (return-from bitmap-png-pic 0))
+    (let ((w lib:*png-width*)
+          (h lib:*png-height*)
+          (isize lib:*png-idat-size*)
+          (rsize (lib:png-raw-size)))
+      (declare (type u32 w h isize rsize))
+      (when (or (< w 1) (< h 1) (> w 2048) (> h 2048))
+        (return-from bitmap-png-pic 0))
+      (let ((idat (bitmap-alloc (wrap 32 (if (< isize 1) 1 isize))))
+            (raw (bitmap-alloc (wrap 32 (if (< rsize 1) 1 rsize))))
+            (rgba (bitmap-alloc (wrap 32 (* w h 4)))))
+        (declare (type u32 idat raw rgba))
+        (when (or (= idat 0) (= raw 0) (= rgba 0))
+          (return-from bitmap-png-pic 0))
+        (let ((dr (lib:png-decode src len idat raw rgba (wrap 32 (* w 4))
+                                  0 0 255 0)))
+          (declare (type s32 dr))
+          (when (/= dr fmt-ok) (return-from bitmap-png-pic 0)))
+        (setq *bitmap-dec-w* w *bitmap-dec-h* h)
+        (bitmap-rgba-to-pic rgba w h)))))
+
+(defun bitmap-jpeg (s)
+  "decode the DefineBits or DefineBitsJPEG2 character in slot S -> its picture EA, or 0"
+  (declare (type u32 s))
+  (let ((ea (aref *ch-ea* s))
+        (len (aref *ch-len* s)))
+    (declare (type u32 ea len))
+    (when (< len 4) (return-from bitmap-jpeg 0))
+    (let ((pic (bitmap-jpeg-pic (+ ea 2) (- len 2))))
+      (declare (type u32 pic))
+      (when (and (= pic 0)
+                 (>= (- len 2) 8)
+                 (= (mem-read 8 (+ ea 2)) 137)
+                 (= (mem-read 8 (+ ea 3)) 80))
+        (setq pic (bitmap-png-pic (+ ea 2) (- len 2))))
+      (when (/= pic 0)
+        (setf (aref *ch-data* s) pic
+              (aref *ch-w* s) (wrap 16 *bitmap-dec-w*)
+              (aref *ch-h* s) (wrap 16 *bitmap-dec-h*)))
+      pic)))
+
 (defun bitmap-decode (s)
   "the picture of bitmap character slot S, decoded once -> EA, or 0"
   (declare (type u32 s))
@@ -98,7 +228,15 @@
     (declare (type u32 have))
     (if (/= have 0)
         have
-        (bitmap-lossless s))))
+        (let ((tt (aref *ch-type* s)))
+          (declare (type u16 tt))
+          (cond ((or (= tt swf-tag-define-bits-lossless)
+                     (= tt swf-tag-define-bits-lossless2))
+                 (bitmap-lossless s))
+                ((or (= tt swf-tag-define-bits)
+                     (= tt swf-tag-define-bits-jpeg2))
+                 (bitmap-jpeg s))
+                (t 0))))))
 
 (defun shape-cx-word (color cx-base)
   "COLOR (#XAARRGGBB) after the CXFORM at CX-BASE"

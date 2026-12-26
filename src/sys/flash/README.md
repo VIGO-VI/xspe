@@ -8,7 +8,7 @@ Package `SYS.FLASH` (uses `CL`, `CORE`, `LIB`). Loads SWF containers (`FWS` unco
 | `movie.lisp` | SWF movies: the character dictionary, the depth-ordered display list and the timeline of the root and of each placed sprite. |
 | `shape.lisp` | `SHAPEWITHSTYLE` edges, the matrix stack, and the scanline software rasterizer into an RGBA picture in guest memory. |
 | `draw.lisp` | AVM1 MovieClip drawing API paths per clip, rendered through the shape rasterizer. |
-| `bitmap.lisp` | `DefineBitsLossless(2)` bitmaps (palette, RGB15, XRGB/ARGB), decoded once into the heap and sampled through the inverse matrix. |
+| `bitmap.lisp` | `DefineBitsLossless(2)` bitmaps (palette, RGB15, XRGB/ARGB) and `DefineBits`/`DefineBitsJPEG2` JPEG or PNG bitmaps, decoded once into the current VM's heap through the `lib` media layer (the build's backend) and pure-Lisp PNG decoder and sampled through the inverse matrix. |
 | `font.lisp` | `DefineFont`/`DefineFont2`/`DefineFont3` glyphs and `DefineText`/`DefineText2` records, drawn by the shape rasterizer. |
 | `rt.lisp` | Multiname/global resolution, native call dispatch, `rt-slice`, `rt-run`, `rt-report`. |
 | `main.lisp` | Machine entry for `kit` (`-DXSPE_MACHINE=flash`). |

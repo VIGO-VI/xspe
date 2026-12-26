@@ -48,7 +48,7 @@ avm2 path hash 007FF8C5A30F4105 red 361 green 101 blue 200 yellow 22 purple 400 
 swf: v9 FWS frames 1 fps 25 tags 4 AVM2
 flash: stage 0x0 frames 1
 avm2: returned
-avm2 text hash 008007FF2C38CB48 red 48
+avm2 text hash 008007FCD4512332 red 188
 swf: v9 FWS frames 1 fps 25 tags 5 AVM2
 flash: stage 0x0 frames 1
 avm2: returned
@@ -184,7 +184,7 @@ flash: stage 64x64 frames 1
 avm1 edit text hash 007F896E82060000 red 100 blue 0 black 3996
 swf: v8 FWS frames 1 fps 24 tags 4 AVM1
 flash: stage 64x64 frames 1
-avm1 text hash 007F8836B9080000 red 16 black 4080
+avm1 text hash 007F888E84E40000 red 40 black 4056
 wide edge ok
 swf: v9 FWS frames 2 fps 25 tags 6 AVM2
 avm2 frame scripts:
@@ -510,5 +510,21 @@ stage 3 child
 parent 2 parent
 root 3 parent
 stage 3 parent
+avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 8 AVM2
+avm2 place hit:
+flash: stage 0x0 frames 1
+placed-in true
+placed-out false
+field-glyph-in true
+field-gap false
+field-bounds-in true
+field-out false
+placed 2 placed
+root 3 placed
+stage 3 placed
+field 2 field
+root 3 field
+stage 3 field
 avm2: returned
 [exit 0]

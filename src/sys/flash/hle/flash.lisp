@@ -2515,6 +2515,61 @@
                                     isa.avm1:+t-num+ arg)
              (return-from hle-avm1-call-method
                (hle-avm1-ret cpu base isa.avm1:+t-num+ arg))))
+          ((or (mov-name-is mname "setUTCFullYear")
+               (mov-name-is mname "setFullYear"))
+           (let ((k (hle-avm1-date-arg-count cpu base nargs)))
+             (declare (type u32 k))
+             (return-from hle-avm1-call-method
+               (hle-avm1-ret cpu base isa.avm1:+t-num+
+                             (hle-avm1-date-set-ymd cpu base nargs k o tv 0 0)))))
+          ((mov-name-is mname "setYear")
+           (let ((k (hle-avm1-date-arg-count cpu base nargs)))
+             (declare (type u32 k))
+             (return-from hle-avm1-call-method
+               (hle-avm1-ret cpu base isa.avm1:+t-num+
+                             (hle-avm1-date-set-ymd cpu base nargs k o tv 0 1)))))
+          ((or (mov-name-is mname "setUTCMonth")
+               (mov-name-is mname "setMonth"))
+           (let ((k (hle-avm1-date-arg-count cpu base nargs)))
+             (declare (type u32 k))
+             (return-from hle-avm1-call-method
+               (hle-avm1-ret cpu base isa.avm1:+t-num+
+                             (hle-avm1-date-set-ymd cpu base nargs k o tv 1 0)))))
+          ((or (mov-name-is mname "setUTCDate")
+               (mov-name-is mname "setDate"))
+           (let ((k (hle-avm1-date-arg-count cpu base nargs)))
+             (declare (type u32 k))
+             (return-from hle-avm1-call-method
+               (hle-avm1-ret cpu base isa.avm1:+t-num+
+                             (hle-avm1-date-set-ymd cpu base nargs k o tv 2 0)))))
+          ((or (mov-name-is mname "setUTCHours")
+               (mov-name-is mname "setHours"))
+           (let ((k (hle-avm1-date-arg-count cpu base nargs)))
+             (declare (type u32 k))
+             (return-from hle-avm1-call-method
+               (hle-avm1-ret cpu base isa.avm1:+t-num+
+                             (hle-avm1-date-set-hms cpu base nargs k o tv 0)))))
+          ((or (mov-name-is mname "setUTCMinutes")
+               (mov-name-is mname "setMinutes"))
+           (let ((k (hle-avm1-date-arg-count cpu base nargs)))
+             (declare (type u32 k))
+             (return-from hle-avm1-call-method
+               (hle-avm1-ret cpu base isa.avm1:+t-num+
+                             (hle-avm1-date-set-hms cpu base nargs k o tv 1)))))
+          ((or (mov-name-is mname "setUTCSeconds")
+               (mov-name-is mname "setSeconds"))
+           (let ((k (hle-avm1-date-arg-count cpu base nargs)))
+             (declare (type u32 k))
+             (return-from hle-avm1-call-method
+               (hle-avm1-ret cpu base isa.avm1:+t-num+
+                             (hle-avm1-date-set-hms cpu base nargs k o tv 2)))))
+          ((or (mov-name-is mname "setUTCMilliseconds")
+               (mov-name-is mname "setMilliseconds"))
+           (let ((k (hle-avm1-date-arg-count cpu base nargs)))
+             (declare (type u32 k))
+             (return-from hle-avm1-call-method
+               (hle-avm1-ret cpu base isa.avm1:+t-num+
+                             (hle-avm1-date-set-hms cpu base nargs k o tv 3)))))
           ((and (= nargs 0)
                 (or (mov-name-is mname "toString")
                     (mov-name-is mname "toUTCString")))
@@ -2524,6 +2579,14 @@
                (if (= st 0)
                    (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0)
                    (hle-avm1-ret cpu base isa.avm1:+t-str+ (wrap 64 st))))))
+          ((and (= nargs 0)
+                (or (mov-name-is mname "getUTCYear")
+                    (mov-name-is mname "getYear")))
+           (let ((yf (hle-avm1-date-get-field tv 0)))
+             (declare (type u64 yf))
+             (return-from hle-avm1-call-method
+               (hle-avm1-ret cpu base isa.avm1:+t-num+
+                             (fsub :f64 :rne yf (fconst :f64 1900.0d0))))))
           ((and (= nargs 0)
                 (or (mov-name-is mname "getUTCFullYear")
                     (mov-name-is mname "getFullYear")))
@@ -2585,8 +2648,18 @@
           (cond
             ((= ot isa.avm1:+t-fn+)
              (if (= (isa.avm1:avm1-fn-native-p cpu (wrap 32 ov)) 1)
-                 (return-from hle-avm1-call-method
-                   (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0))
+                 (if (and (/= *avm1-date-class* 0)
+                          (= (wrap 32 ov) *avm1-date-class*))
+                     (let ((st (hle-avm1-date-to-string
+                                cpu (int-to-f :f64 :rne *timer-clock*))))
+                       (declare (type u32 st))
+                       (return-from hle-avm1-call-method
+                         (if (= st 0)
+                             (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0)
+                             (hle-avm1-ret cpu base isa.avm1:+t-str+
+                                           (wrap 64 st)))))
+                     (return-from hle-avm1-call-method
+                       (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0)))
                  (progn
                    (setf (isa.avm1:avm1-sp cpu) (wrap 16 (- sp 3)))
                    (isa.avm1:avm1-enter-fn cpu (wrap 32 ov) nargs 0 1)
@@ -8217,6 +8290,115 @@
           ((= which 6) (setq v (hle-date-seconds time)))
           ((= which 7) (setq v (hle-date-milliseconds time))))
     (int-to-f :f64 :rne v)))
+
+(defun hle-date-day-f64 (time)
+  "f64 day number since the epoch of f64 millisecond TIME"
+  (declare (type u64 time))
+  (fround-int :f64 :rdn (fdiv :f64 :rne time (fconst :f64 86400000.0d0))))
+
+(defun hle-date-time-within-day (time)
+  "f64 milliseconds within the day of f64 millisecond TIME"
+  (declare (type u64 time))
+  (let* ((d (hle-date-day-f64 time))
+         (dm (fmul :f64 :rne d (fconst :f64 86400000.0d0))))
+    (declare (type u64 d dm))
+    (fsub :f64 :rne time dm)))
+
+(defun hle-date-clamp-i32-f64 (x)
+  "f64 X clamped to the i32 range with NaN and out-of-range at i32 minimum"
+  (declare (type u64 x))
+  (if (and (= (fle :f64 (fconst :f64 -2147483648.0d0) x) 1)
+           (= (fle :f64 x (fconst :f64 2147483647.0d0)) 1))
+      (fcvt-to-int :f64 :rtz x -2147483648 2147483647)
+      -2147483648))
+
+(defun hle-avm1-date-store (cpu o tv)
+  "clip and store f64 TV on Date object O -> clipped f64 bits"
+  (declare (type isa.avm1:avm1 cpu) (type u32 o) (type u64 tv))
+  (let ((ct (hle-date-clip tv)))
+    (declare (type u64 ct))
+    (isa.avm1:avm1-obj-set cpu o (make-avm1-lit cpu "__time")
+                           isa.avm1:+t-num+ ct)
+    ct))
+
+(defun hle-avm1-date-set-arg (cpu base nargs k rel def)
+  "setter argument REL in effective argument list K, NaN when REL is first and missing"
+  (declare (type isa.avm1:avm1 cpu) (type u16 base) (type u32 nargs k rel)
+           (type u64 def))
+  (if (> k rel)
+      (hle-avm1-date-arg-bits cpu base nargs rel)
+      (if (= rel 0) #x7FF8000000000000 def)))
+
+(defun hle-avm1-date-set-ymd (cpu base nargs k o tv which is-year)
+  "apply a Date year, month or date setter, WHICH 0 full year, 1 month, 2 date"
+  (declare (type isa.avm1:avm1 cpu) (type u16 base) (type u32 nargs k)
+           (type u32 o which is-year) (type u64 tv))
+  (let ((cy (hle-avm1-date-get-field tv 0))
+        (cm (hle-avm1-date-get-field tv 1))
+        (cd (hle-avm1-date-get-field tv 2)))
+    (declare (type u64 cy cm cd))
+    (let ((y cy) (mo cm) (da cd))
+      (declare (type u64 y mo da))
+      (cond
+        ((= which 0)
+         (setq y (hle-avm1-date-set-arg cpu base nargs k 0 #x7FF8000000000000))
+         (setq mo (hle-avm1-date-set-arg cpu base nargs k 1 cm))
+         (setq da (hle-avm1-date-set-arg cpu base nargs k 2 cd))
+         (when (and (= is-year 1)
+                    (= (fle :f64 (fconst :f64 0.0d0) y) 1)
+                    (= (fle :f64 y (fconst :f64 99.0d0)) 1))
+           (setq y (fadd :f64 :rne y (fconst :f64 1900.0d0)))))
+        ((= which 1)
+         (setq mo (hle-avm1-date-set-arg cpu base nargs k 0 #x7FF8000000000000))
+         (setq da (hle-avm1-date-set-arg cpu base nargs k 1 cd))
+         (when (fnan-p :f64 mo)
+           (setq mo (fconst :f64 0.0d0))))
+        (t
+         (setq da (hle-avm1-date-set-arg cpu base nargs k 0 #x7FF8000000000000))))
+      (let* ((day (hle-date-make-day y mo da))
+             (wt (hle-date-time-within-day tv))
+             (res (hle-date-make-date day wt)))
+        (declare (type u64 day wt res))
+        (hle-avm1-date-store cpu o res)))))
+
+(defun hle-avm1-date-set-hms (cpu base nargs k o tv which)
+  "apply a Date hours, minutes, seconds or milliseconds setter, WHICH 0..3"
+  (declare (type isa.avm1:avm1 cpu) (type u16 base) (type u32 nargs k)
+           (type u32 o which) (type u64 tv))
+  (let ((ch (hle-avm1-date-get-field tv 4))
+        (cmi (hle-avm1-date-get-field tv 5))
+        (cse (hle-avm1-date-get-field tv 6))
+        (cms (hle-avm1-date-get-field tv 7)))
+    (declare (type u64 ch cmi cse cms))
+    (let ((hr ch) (mi cmi) (se cse) (ms cms))
+      (declare (type u64 hr mi se ms))
+      (cond
+        ((= which 0)
+         (setq hr (hle-avm1-date-set-arg cpu base nargs k 0 #x7FF8000000000000))
+         (setq mi (hle-avm1-date-set-arg cpu base nargs k 1 cmi))
+         (setq se (hle-avm1-date-set-arg cpu base nargs k 2 cse))
+         (setq ms (hle-avm1-date-set-arg cpu base nargs k 3 cms)))
+        ((= which 1)
+         (setq mi (hle-avm1-date-set-arg cpu base nargs k 0 #x7FF8000000000000))
+         (setq se (hle-avm1-date-set-arg cpu base nargs k 1 cse))
+         (setq ms (hle-avm1-date-set-arg cpu base nargs k 2 cms))
+         (let ((mi32 (hle-date-clamp-i32-f64 mi))
+               (se32 (hle-date-clamp-i32-f64 se))
+               (ms32 (hle-date-clamp-i32-f64 ms)))
+           (declare (type s32 mi32 se32 ms32))
+           (setq mi (int-to-f :f64 :rne mi32)
+                 se (int-to-f :f64 :rne se32)
+                 ms (int-to-f :f64 :rne ms32))))
+        ((= which 2)
+         (setq se (hle-avm1-date-set-arg cpu base nargs k 0 #x7FF8000000000000))
+         (setq ms (hle-avm1-date-set-arg cpu base nargs k 1 cms)))
+        (t
+         (setq ms (hle-avm1-date-set-arg cpu base nargs k 0 #x7FF8000000000000))))
+      (let* ((day (hle-date-day-f64 tv))
+             (tm (hle-date-make-time hr mi se ms))
+             (res (hle-date-make-date day tm)))
+        (declare (type u64 day tm res))
+        (hle-avm1-date-store cpu o res)))))
 
 (defun hle-avm1-pad2 (cpu n)
   "two-digit zero-padded decimal string of N (0..99) -> string record, or 0"

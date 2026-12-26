@@ -2460,6 +2460,69 @@
   (make-array +avm1-sprite-actions-size+ :element-type '(unsigned-byte 8)
               :initial-contents *avm1-sprite-actions-swf-bytes*))
 
+;; An AVM2 URLLoader loads bytes and listens for open, progress and complete.
+;; Progress traces the event type plus bytesLoaded and bytesTotal.
+(defparameter *avm2-url-events-swf-bytes*
+  (isa.avm2:avm2-swf-bytes
+    (isa.avm2:avm2-abc-bytes
+      :strings '("trace" "Main" "MovieClip" "URLLoader" "ByteArray"
+                 "writeByte" "loadBytes" "addEventListener" "open" "progress"
+                 "complete" "type" "bytesLoaded" "bytesTotal" "onOpen"
+                 "onProgress" "onComplete" "Loader" "contentLoaderInfo")
+      :namespaces '((22 1))
+      :multinames (loop for i from 1 to 19 collect (list 7 1 i))
+      :methods (list
+                '(:nparams 0 :locals 2 :maxstack 2
+                  :code ((returnvoid)))
+                '(:nparams 0 :locals 5 :maxstack 6
+                  :code ((getlocal_0) (pushscope)
+                         (getlocal_0) (constructsuper 0)
+                         (findpropstrict 4) (constructprop 4 0) (setlocal_1)
+                         (findpropstrict 5) (constructprop 5 0) (setlocal_2)
+                         (getlocal_2) (pushbyte 1) (callpropvoid 6 1)
+                         (getlocal_2) (pushbyte 2) (callpropvoid 6 1)
+                         (getlocal_2) (pushbyte 3) (callpropvoid 6 1)
+                         (getlocal_2) (pushbyte 4) (callpropvoid 6 1)
+                         (getlocal_1) (pushstring 9) (getlocal_0)
+                         (getproperty 15) (callpropvoid 8 2)
+                         (getlocal_1) (pushstring 10) (getlocal_0)
+                         (getproperty 16) (callpropvoid 8 2)
+                         (getlocal_1) (pushstring 11) (getlocal_0)
+                         (getproperty 17) (callpropvoid 8 2)
+                         (getlocal_1) (getlocal_2) (callpropvoid 7 1)
+                         (findpropstrict 18) (constructprop 18 0) (setlocal_3)
+                         (getlocal_3) (getproperty 19) (setlocal 4)
+                         (getlocal 4) (pushstring 9) (getlocal_0)
+                         (getproperty 15) (callpropvoid 8 2)
+                         (getlocal 4) (pushstring 10) (getlocal_0)
+                         (getproperty 16) (callpropvoid 8 2)
+                         (getlocal 4) (pushstring 11) (getlocal_0)
+                         (getproperty 17) (callpropvoid 8 2)
+                         (getlocal_3) (getlocal_2) (callpropvoid 7 1)
+                         (returnvoid)))
+                '(:nparams 1 :locals 2 :maxstack 4
+                  :code ((findpropstrict 1) (getlocal_1) (getproperty 12)
+                         (callpropvoid 1 1) (returnvoid)))
+                '(:nparams 1 :locals 2 :maxstack 4
+                  :code ((findpropstrict 1) (getlocal_1) (getproperty 12)
+                         (callpropvoid 1 1)
+                         (findpropstrict 1) (getlocal_1) (getproperty 13)
+                         (callpropvoid 1 1)
+                         (findpropstrict 1) (getlocal_1) (getproperty 14)
+                         (callpropvoid 1 1) (returnvoid)))
+                '(:nparams 1 :locals 2 :maxstack 4
+                  :code ((findpropstrict 1) (getlocal_1) (getproperty 12)
+                         (callpropvoid 1 1) (returnvoid))))
+      :classes (list '(:name 2 :super 3 :init 1
+                       :itraits ((:method 15 2) (:method 16 3)
+                                 (:method 17 4))))
+      :scripts (list '(:init 0 :straits ((:class 2 0)))))
+    :symbols '((0 "Main"))))
+(defconstant +avm2-url-events-size+ (length *avm2-url-events-swf-bytes*))
+(defparameter *avm2-url-events-swf*
+  (make-array +avm2-url-events-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm2-url-events-swf-bytes*))
+
 ;; An AVM2 document creates a scaled, translated red box and traces
 ;; localToGlobal, globalToLocal, getBounds and getRect results.
 (defparameter *avm2-bounds-swf-bytes*
@@ -5703,6 +5766,17 @@
     (host-write-string " red ") (host-write-udec (fb-count #xFFFF0000))
     (host-write-string " white ") (host-write-udec (fb-count #xFFFFFFFF))
     (host-newline))
+  ;; AVM2 URLLoader loadBytes dispatches open, progress with counts, complete
+  (put-table +rt-swf+ *avm2-url-events-swf* 0 +avm2-url-events-size+)
+  (when (= (rt-load +avm2-url-events-size+) 1)
+    (host-write-string "avm2 url events:") (host-newline)
+    (when (= (rt-start) 1)
+      (mv-goto 0 1 0)
+      (rt-slice 100000)
+      (rt-slice 100000)
+      (rt-slice 100000)
+      (rt-slice 100000))
+    (rt-report))
   ;; AVM2 DisplayObject geometry: global/local points and bounds rectangles
   (put-table +rt-swf+ *avm2-bounds-swf* 0 +avm2-bounds-size+)
   (when (= (rt-load +avm2-bounds-size+) 1)

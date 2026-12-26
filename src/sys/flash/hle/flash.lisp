@@ -3191,6 +3191,130 @@
                    (return-from hle-avm1-call-method
                      (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0))))
                 (t nil))))
+          ;; AVM1 flash.geom.Matrix prototype methods
+          (when (= (hle-avm1-matrix-p cpu (wrap 32 ov)) 1)
+            (let ((o (wrap 32 ov))
+                  (i0 (wrap 16 (- (+ (wrap 32 base) nargs) 1)))
+                  (i1 (wrap 16 (- (+ (wrap 32 base) nargs) 2)))
+                  (i2 (wrap 16 (- (+ (wrap 32 base) nargs) 3)))
+                  (i3 (wrap 16 (- (+ (wrap 32 base) nargs) 4)))
+                  (i4 (wrap 16 (- (+ (wrap 32 base) nargs) 5))))
+              (declare (type u32 o) (type u16 i0 i1 i2 i3 i4))
+              (cond
+                ((mov-name-is name "concat")
+                 (let ((m (if (>= nargs 1)
+                              (hle-avm1-arg-obj
+                               (aref (isa.avm1:avm1-tags cpu) i0)
+                               (aref (isa.avm1:avm1-vals cpu) i0))
+                              0)))
+                   (declare (type u32 m))
+                   (hle-avm1-matrix-concat cpu o m)
+                   (return-from hle-avm1-call-method
+                     (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0))))
+                ((mov-name-is name "invert")
+                 (hle-avm1-matrix-invert cpu o)
+                 (return-from hle-avm1-call-method
+                   (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0)))
+                ((mov-name-is name "createBox")
+                 (let ((sxt (if (>= nargs 1) (aref (isa.avm1:avm1-tags cpu) i0) isa.avm1:+t-undef+))
+                       (sxv (if (>= nargs 1) (aref (isa.avm1:avm1-vals cpu) i0) 0))
+                       (syt (if (>= nargs 2) (aref (isa.avm1:avm1-tags cpu) i1) isa.avm1:+t-undef+))
+                       (syv (if (>= nargs 2) (aref (isa.avm1:avm1-vals cpu) i1) 0))
+                       (rt (if (>= nargs 3) (aref (isa.avm1:avm1-tags cpu) i2) isa.avm1:+t-undef+))
+                       (rv (if (>= nargs 3) (aref (isa.avm1:avm1-vals cpu) i2) 0))
+                       (txt (if (>= nargs 4) (aref (isa.avm1:avm1-tags cpu) i3) isa.avm1:+t-int+))
+                       (txv (if (>= nargs 4) (aref (isa.avm1:avm1-vals cpu) i3) 0))
+                       (tyt (if (>= nargs 5) (aref (isa.avm1:avm1-tags cpu) i4) isa.avm1:+t-int+))
+                       (tyv (if (>= nargs 5) (aref (isa.avm1:avm1-vals cpu) i4) 0)))
+                   (declare (type u8 sxt syt rt txt tyt) (type u64 sxv syv rv txv tyv))
+                   (hle-avm1-matrix-create-box-raw cpu o sxt sxv syt syv rt rv txt txv tyt tyv)
+                   (return-from hle-avm1-call-method
+                     (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0))))
+                ((mov-name-is name "createGradientBox")
+                 (let ((wt (if (>= nargs 1) (aref (isa.avm1:avm1-tags cpu) i0) isa.avm1:+t-undef+))
+                       (wv (if (>= nargs 1) (aref (isa.avm1:avm1-vals cpu) i0) 0))
+                       (ht (if (>= nargs 2) (aref (isa.avm1:avm1-tags cpu) i1) isa.avm1:+t-undef+))
+                       (hv (if (>= nargs 2) (aref (isa.avm1:avm1-vals cpu) i1) 0))
+                       (rt (if (>= nargs 3) (aref (isa.avm1:avm1-tags cpu) i2) isa.avm1:+t-int+))
+                       (rv (if (>= nargs 3) (aref (isa.avm1:avm1-vals cpu) i2) 0))
+                       (txt (if (>= nargs 4) (aref (isa.avm1:avm1-tags cpu) i3) isa.avm1:+t-int+))
+                       (txv (if (>= nargs 4) (aref (isa.avm1:avm1-vals cpu) i3) 0))
+                       (tyt (if (>= nargs 5) (aref (isa.avm1:avm1-tags cpu) i4) isa.avm1:+t-int+))
+                       (tyv (if (>= nargs 5) (aref (isa.avm1:avm1-vals cpu) i4) 0)))
+                   (declare (type u8 wt ht rt txt tyt) (type u64 wv hv rv txv tyv))
+                   (hle-avm1-matrix-create-gradient-box cpu o wt wv ht hv rt rv txt txv tyt tyv)
+                   (return-from hle-avm1-call-method
+                     (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0))))
+                ((mov-name-is name "clone")
+                 (let ((no (hle-avm1-matrix-clone-obj cpu o)))
+                   (declare (type u32 no))
+                   (return-from hle-avm1-call-method
+                     (if (= no 0)
+                         (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0)
+                         (hle-avm1-ret cpu base isa.avm1:+t-obj+ (wrap 64 no))))))
+                ((mov-name-is name "identity")
+                 (hle-avm1-matrix-set-identity cpu o)
+                 (return-from hle-avm1-call-method
+                   (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0)))
+                ((mov-name-is name "rotate")
+                 (let ((at (if (>= nargs 1) (aref (isa.avm1:avm1-tags cpu) i0) isa.avm1:+t-undef+))
+                       (av (if (>= nargs 1) (aref (isa.avm1:avm1-vals cpu) i0) 0)))
+                   (declare (type u8 at) (type u64 av))
+                   (hle-avm1-matrix-rotate cpu o at av)
+                   (return-from hle-avm1-call-method
+                     (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0))))
+                ((mov-name-is name "translate")
+                 (let ((txt (if (>= nargs 1) (aref (isa.avm1:avm1-tags cpu) i0) isa.avm1:+t-undef+))
+                       (txv (if (>= nargs 1) (aref (isa.avm1:avm1-vals cpu) i0) 0))
+                       (tyt (if (>= nargs 2) (aref (isa.avm1:avm1-tags cpu) i1) isa.avm1:+t-undef+))
+                       (tyv (if (>= nargs 2) (aref (isa.avm1:avm1-vals cpu) i1) 0)))
+                   (declare (type u8 txt tyt) (type u64 txv tyv))
+                   (hle-avm1-matrix-translate cpu o txt txv tyt tyv)
+                   (return-from hle-avm1-call-method
+                     (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0))))
+                ((mov-name-is name "scale")
+                 (let ((sxt (if (>= nargs 1) (aref (isa.avm1:avm1-tags cpu) i0) isa.avm1:+t-undef+))
+                       (sxv (if (>= nargs 1) (aref (isa.avm1:avm1-vals cpu) i0) 0))
+                       (syt (if (>= nargs 2) (aref (isa.avm1:avm1-tags cpu) i1) isa.avm1:+t-undef+))
+                       (syv (if (>= nargs 2) (aref (isa.avm1:avm1-vals cpu) i1) 0)))
+                   (declare (type u8 sxt syt) (type u64 sxv syv))
+                   (hle-avm1-matrix-scale cpu o sxt sxv syt syv)
+                   (return-from hle-avm1-call-method
+                     (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0))))
+                ((mov-name-is name "deltaTransformPoint")
+                 (let ((pt (if (>= nargs 1)
+                               (hle-avm1-arg-obj
+                                (aref (isa.avm1:avm1-tags cpu) i0)
+                                (aref (isa.avm1:avm1-vals cpu) i0))
+                               0)))
+                   (declare (type u32 pt))
+                   (let ((no (hle-avm1-matrix-delta-transform-point cpu o pt)))
+                     (declare (type u32 no))
+                     (return-from hle-avm1-call-method
+                       (if (= no 0)
+                           (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0)
+                           (hle-avm1-ret cpu base isa.avm1:+t-obj+ (wrap 64 no)))))))
+                ((mov-name-is name "transformPoint")
+                 (let ((pt (if (>= nargs 1)
+                               (hle-avm1-arg-obj
+                                (aref (isa.avm1:avm1-tags cpu) i0)
+                                (aref (isa.avm1:avm1-vals cpu) i0))
+                               0)))
+                   (declare (type u32 pt))
+                   (let ((no (hle-avm1-matrix-transform-point cpu o pt)))
+                     (declare (type u32 no))
+                     (return-from hle-avm1-call-method
+                       (if (= no 0)
+                           (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0)
+                           (hle-avm1-ret cpu base isa.avm1:+t-obj+ (wrap 64 no)))))))
+                ((mov-name-is name "toString")
+                 (let ((st (hle-avm1-matrix-to-string cpu o)))
+                   (declare (type u32 st))
+                   (return-from hle-avm1-call-method
+                     (if (= st 0)
+                         (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0)
+                         (hle-avm1-ret cpu base isa.avm1:+t-str+ (wrap 64 st))))))
+                (t nil))))
           ;; AVM1 flash.geom.Point prototype methods
           (when (= (hle-avm1-point-p cpu (wrap 32 ov)) 1)
             (let ((o (wrap 32 ov))
@@ -5453,45 +5577,484 @@
       (bitmap-argb-fill px w h 0 0 (sext 32 w) (sext 32 h) fill)
       (hle-avm1-bd-setup cpu o px w h tr))))
 
+;;; AVM1 flash.geom.Matrix helpers [RUFFLE] core/src/avm1/globals/flash/geom/Matrix.as.
+(defun hle-avm1-matrix-proto (cpu)
+  "the flash.geom.Matrix prototype object -> object, or 0"
+  (declare (type isa.avm1:avm1 cpu))
+  (let ((o (isa.avm1:avm1-globals cpu)))
+    (declare (type u32 o))
+    (when (/= o 0)
+      (if (= (isa.avm1:avm1-obj-get o (make-avm1-lit cpu "flash")) 1)
+          (if (= isa.avm1:*avm1-res-tag* isa.avm1:+t-obj+)
+              (setq o (wrap 32 isa.avm1:*avm1-res-val*))
+              (setq o 0))
+          (setq o 0)))
+    (when (/= o 0)
+      (if (= (isa.avm1:avm1-obj-get o (make-avm1-lit cpu "geom")) 1)
+          (if (= isa.avm1:*avm1-res-tag* isa.avm1:+t-obj+)
+              (setq o (wrap 32 isa.avm1:*avm1-res-val*))
+              (setq o 0))
+          (setq o 0)))
+    (when (/= o 0)
+      (if (= (isa.avm1:avm1-obj-get o (make-avm1-lit cpu "Matrix")) 1)
+          (if (= isa.avm1:*avm1-res-tag* isa.avm1:+t-obj+)
+              (setq o (wrap 32 isa.avm1:*avm1-res-val*))
+              (setq o 0))
+          (setq o 0)))
+    (when (/= o 0)
+      (if (= (isa.avm1:avm1-obj-get o (make-avm1-lit cpu "prototype")) 1)
+          (if (= isa.avm1:*avm1-res-tag* isa.avm1:+t-obj+)
+              (setq o (wrap 32 isa.avm1:*avm1-res-val*))
+              (setq o 0))
+          (setq o 0)))
+    o))
+
+(defun hle-avm1-matrix-p (cpu o)
+  "1 if object O carries the AVM1 Matrix instance marker"
+  (declare (type isa.avm1:avm1 cpu) (type u32 o))
+  (if (and (/= o 0) (= (isa.avm1:avm1-obj-get o (make-avm1-lit cpu "__matrix")) 1))
+      (wrap 32 (isa.avm1:avm1-to-bool isa.avm1:*avm1-res-tag* isa.avm1:*avm1-res-val*))
+      0))
+
+(defun hle-avm1-matrix-instance-p (cpu o)
+  "1 if object O's prototype chain contains flash.geom.Matrix.prototype"
+  (declare (type isa.avm1:avm1 cpu) (type u32 o))
+  (let ((proto (hle-avm1-matrix-proto cpu))
+        (p 0)
+        (n 0))
+    (declare (type u32 proto p n))
+    (when (or (= o 0) (= proto 0)) (return-from hle-avm1-matrix-instance-p 0))
+    (setq p (wrap 32 (with-isa (isa.avm1:avm1)
+                       (mem 32 (+ o isa.avm1:+obj-proto+)))))
+    (loop
+      (when (or (= p 0) (>= n 256)) (return 0))
+      (when (= p proto) (return 1))
+      (setq p (wrap 32 (with-isa (isa.avm1:avm1)
+                         (mem 32 (+ p isa.avm1:+obj-proto+))))
+            n (+ n 1)))))
+
+(defun hle-avm1-matrix-alloc (cpu)
+  "allocate a flash.geom.Matrix instance with prototype and marker -> object, or 0"
+  (declare (type isa.avm1:avm1 cpu))
+  (let ((o (isa.avm1:avm1-make-obj cpu 16))
+        (p (hle-avm1-matrix-proto cpu)))
+    (declare (type u32 o p))
+    (when (= o 0) (return-from hle-avm1-matrix-alloc 0))
+    (if (/= p 0)
+        (isa.avm1:avm1-obj-set-proto o p)
+        (when (/= *avm1-object-proto* 0)
+          (isa.avm1:avm1-obj-set-proto o *avm1-object-proto*)))
+    (isa.avm1:avm1-obj-set cpu o (make-avm1-lit cpu "__matrix") isa.avm1:+t-bool+ 1)
+    o))
+
+(defun hle-avm1-matrix-key (cpu which)
+  "property key record for Matrix field WHICH (0 a, 1 b, 2 c, 3 d, 4 tx, 5 ty)"
+  (declare (type isa.avm1:avm1 cpu) (type u32 which))
+  (cond ((= which 0) (make-avm1-lit cpu "a"))
+        ((= which 1) (make-avm1-lit cpu "b"))
+        ((= which 2) (make-avm1-lit cpu "c"))
+        ((= which 3) (make-avm1-lit cpu "d"))
+        ((= which 4) (make-avm1-lit cpu "tx"))
+        ((= which 5) (make-avm1-lit cpu "ty"))
+        (t 0)))
+
+(defun hle-avm1-matrix-field-read (cpu o which)
+  "read Matrix field WHICH of O into *HLE-AVM1-FTAG/FVAL* -> 1 or 0"
+  (declare (type isa.avm1:avm1 cpu) (type u32 o which))
+  (let ((key (hle-avm1-matrix-key cpu which)))
+    (declare (type u32 key))
+    (if (and (/= o 0) (/= key 0) (= (isa.avm1:avm1-obj-get o key) 1))
+        (progn
+          (setq *hle-avm1-ftag* isa.avm1:*avm1-res-tag*
+                *hle-avm1-fval* isa.avm1:*avm1-res-val*)
+          1)
+        (progn
+          (setq *hle-avm1-ftag* isa.avm1:+t-undef+
+                *hle-avm1-fval* 0)
+          0))))
+
+(defun hle-avm1-matrix-field-write (cpu o which tag val)
+  "write Matrix field WHICH of O to (TAG, VAL) -> 1 or 0"
+  (declare (type isa.avm1:avm1 cpu) (type u32 o which) (type u8 tag) (type u64 val))
+  (let ((key (hle-avm1-matrix-key cpu which)))
+    (declare (type u32 key))
+    (if (and (/= o 0) (/= key 0))
+        (isa.avm1:avm1-obj-set cpu o key tag val)
+        0)))
+
+(defun hle-avm1-matrix-field-num (cpu o which)
+  "Matrix field WHICH of O coerced to a number -> f64 bits"
+  (declare (type isa.avm1:avm1 cpu) (type u32 o which))
+  (hle-avm1-matrix-field-read cpu o which)
+  (hle-avm1-to-num *hle-avm1-ftag* *hle-avm1-fval*))
+
+(defun hle-avm1-matrix-new (cpu at av bt bv ct cv dt dv txt txv tyt tyv)
+  "make a Matrix with raw a,b,c,d,tx,ty -> object, or 0"
+  (declare (type isa.avm1:avm1 cpu)
+           (type u8 at bt ct dt txt tyt)
+           (type u64 av bv cv dv txv tyv))
+  (let ((o (hle-avm1-matrix-alloc cpu)))
+    (declare (type u32 o))
+    (when (= o 0) (return-from hle-avm1-matrix-new 0))
+    (hle-avm1-matrix-field-write cpu o 0 at av)
+    (hle-avm1-matrix-field-write cpu o 1 bt bv)
+    (hle-avm1-matrix-field-write cpu o 2 ct cv)
+    (hle-avm1-matrix-field-write cpu o 3 dt dv)
+    (hle-avm1-matrix-field-write cpu o 4 txt txv)
+    (hle-avm1-matrix-field-write cpu o 5 tyt tyv)
+    o))
+
+(defun hle-avm1-matrix-set-identity (cpu o)
+  "set Matrix O fields in identity order d, a, c, b, ty, tx"
+  (declare (type isa.avm1:avm1 cpu) (type u32 o))
+  (hle-avm1-matrix-field-write cpu o 3 isa.avm1:+t-num+ #x3FF0000000000000)
+  (hle-avm1-matrix-field-write cpu o 0 isa.avm1:+t-num+ #x3FF0000000000000)
+  (hle-avm1-matrix-field-write cpu o 2 isa.avm1:+t-num+ 0)
+  (hle-avm1-matrix-field-write cpu o 1 isa.avm1:+t-num+ 0)
+  (hle-avm1-matrix-field-write cpu o 5 isa.avm1:+t-num+ 0)
+  (hle-avm1-matrix-field-write cpu o 4 isa.avm1:+t-num+ 0)
+  nil)
+
+(defun hle-avm1-matrix-init-one (cpu o base nargs which)
+  "store constructor argument WHICH on new Matrix O, or undefined when missing"
+  (declare (type isa.avm1:avm1 cpu) (type u32 o which) (type u16 base) (type u32 nargs))
+  (if (>= nargs (+ which 1))
+      (let ((i (wrap 16 (- (+ (wrap 32 base) nargs) 1 which))))
+        (declare (type u16 i))
+        (hle-avm1-matrix-field-write cpu o which
+                                     (aref (isa.avm1:avm1-tags cpu) i)
+                                     (aref (isa.avm1:avm1-vals cpu) i)))
+      (hle-avm1-matrix-field-write cpu o which isa.avm1:+t-undef+ 0))
+  nil)
+
+(defun hle-avm1-matrix-clone-obj (cpu o)
+  "allocate a new Matrix copying O raw fields -> object, or 0"
+  (declare (type isa.avm1:avm1 cpu) (type u32 o))
+  (let ((no (hle-avm1-matrix-alloc cpu))
+        (i 0))
+    (declare (type u32 no i))
+    (when (= no 0) (return-from hle-avm1-matrix-clone-obj 0))
+    (loop while (< i 6) do
+      (hle-avm1-matrix-field-read cpu o i)
+      (hle-avm1-matrix-field-write cpu no i *hle-avm1-ftag* *hle-avm1-fval*)
+      (setq i (+ i 1)))
+    no))
+
+(defun hle-avm1-num-ne-zero (n)
+  "1 when numeric f64 N is not loose-equal to zero (NaN is not equal)"
+  (declare (type u64 n))
+  (if (fnan-p :f64 n)
+      1
+      (if (= (feq :f64 n (fconst :f64 0.0)) 1) 0 1)))
+
+(defun hle-avm1-matrix-concat (cpu o m)
+  "concatenate Matrix M onto receiver O, updating O fields in place"
+  (declare (type isa.avm1:avm1 cpu) (type u32 o m))
+  (let ((ta (hle-avm1-matrix-field-num cpu o 0))
+        (tb (hle-avm1-matrix-field-num cpu o 1))
+        (tc (hle-avm1-matrix-field-num cpu o 2))
+        (td (hle-avm1-matrix-field-num cpu o 3))
+        (ttx (hle-avm1-matrix-field-num cpu o 4))
+        (tty (hle-avm1-matrix-field-num cpu o 5))
+        (ma (hle-avm1-matrix-field-num cpu m 0))
+        (mb (hle-avm1-matrix-field-num cpu m 1))
+        (mc (hle-avm1-matrix-field-num cpu m 2))
+        (md (hle-avm1-matrix-field-num cpu m 3)))
+    (declare (type u64 ta tb tc td ttx tty ma mb mc md))
+    (hle-avm1-matrix-field-read cpu m 4)
+    (let ((mtxt *hle-avm1-ftag*) (mtxv *hle-avm1-fval*))
+      (declare (type u8 mtxt) (type u64 mtxv))
+      (hle-avm1-matrix-field-read cpu m 5)
+      (let ((mtyt *hle-avm1-ftag*) (mtyv *hle-avm1-fval*))
+        (declare (type u8 mtyt) (type u64 mtyv))
+        (let ((a (fmul :f64 :rne ta ma))
+              (d (fmul :f64 :rne td md))
+              (bval 0)
+              (cval 0))
+          (declare (type u64 a d bval cval))
+          (hle-avm1-val-add cpu isa.avm1:+t-num+
+                            (fmul :f64 :rne ttx ma) mtxt mtxv)
+          (let ((txt *hle-avm1-atag*) (txv *hle-avm1-aval*))
+            (declare (type u8 txt) (type u64 txv))
+            (hle-avm1-val-add cpu isa.avm1:+t-num+
+                              (fmul :f64 :rne tty md) mtyt mtyv)
+            (let ((tyt *hle-avm1-atag*) (tyv *hle-avm1-aval*))
+              (declare (type u8 tyt) (type u64 tyv))
+              (when (or (= (hle-avm1-num-ne-zero tb) 1)
+                        (= (hle-avm1-num-ne-zero tc) 1)
+                        (= (hle-avm1-num-ne-zero mb) 1)
+                        (= (hle-avm1-num-ne-zero mc) 1))
+                (setq a (fadd :f64 :rne a (fmul :f64 :rne tb mc))
+                      d (fadd :f64 :rne d (fmul :f64 :rne tc mb))
+                      bval (fadd :f64 :rne (fmul :f64 :rne ta mb)
+                                 (fmul :f64 :rne tb md))
+                      cval (fadd :f64 :rne (fmul :f64 :rne tc ma)
+                                 (fmul :f64 :rne td mc)))
+                (hle-avm1-val-add cpu txt txv isa.avm1:+t-num+
+                                  (fmul :f64 :rne tty mc))
+                (setq txt *hle-avm1-atag* txv *hle-avm1-aval*)
+                (hle-avm1-val-add cpu tyt tyv isa.avm1:+t-num+
+                                  (fmul :f64 :rne ttx mb))
+                (setq tyt *hle-avm1-atag* tyv *hle-avm1-aval*))
+              (hle-avm1-matrix-field-write cpu o 0 isa.avm1:+t-num+ a)
+              (hle-avm1-matrix-field-write cpu o 1 isa.avm1:+t-num+ bval)
+              (hle-avm1-matrix-field-write cpu o 2 isa.avm1:+t-num+ cval)
+              (hle-avm1-matrix-field-write cpu o 3 isa.avm1:+t-num+ d)
+              (hle-avm1-matrix-field-write cpu o 4 txt txv)
+              (hle-avm1-matrix-field-write cpu o 5 tyt tyv)))))))
+  nil)
+
+(defun hle-avm1-matrix-invert (cpu o)
+  "invert Matrix O in place"
+  (declare (type isa.avm1:avm1 cpu) (type u32 o))
+  (hle-avm1-matrix-field-read cpu o 1)
+  (let ((bt *hle-avm1-ftag*) (bv *hle-avm1-fval*))
+    (declare (type u8 bt) (type u64 bv))
+    (hle-avm1-matrix-field-read cpu o 2)
+    (let ((ct *hle-avm1-ftag*) (cv *hle-avm1-fval*))
+      (declare (type u8 ct) (type u64 cv))
+      (if (and (= (hle-avm1-val-eq bt bv isa.avm1:+t-num+ 0) 1)
+               (= (hle-avm1-val-eq ct cv isa.avm1:+t-num+ 0) 1))
+          (progn
+            (let ((an (hle-avm1-matrix-field-num cpu o 0)))
+              (declare (type u64 an))
+              (hle-avm1-matrix-field-write
+               cpu o 0 isa.avm1:+t-num+
+               (fdiv :f64 :rne (fconst :f64 1.0) an)))
+            (let ((dn (hle-avm1-matrix-field-num cpu o 3)))
+              (declare (type u64 dn))
+              (hle-avm1-matrix-field-write
+               cpu o 3 isa.avm1:+t-num+
+               (fdiv :f64 :rne (fconst :f64 1.0) dn)))
+            (hle-avm1-matrix-field-write cpu o 2 isa.avm1:+t-num+ 0)
+            (hle-avm1-matrix-field-write cpu o 1 isa.avm1:+t-num+ 0)
+            (let ((an (hle-avm1-matrix-field-num cpu o 0))
+                  (txn (hle-avm1-matrix-field-num cpu o 4)))
+              (declare (type u64 an txn))
+              (hle-avm1-matrix-field-write
+               cpu o 4 isa.avm1:+t-num+
+               (fmul :f64 :rne (fneg :f64 an) txn)))
+            (let ((dn (hle-avm1-matrix-field-num cpu o 3))
+                  (tyn (hle-avm1-matrix-field-num cpu o 5)))
+              (declare (type u64 dn tyn))
+              (hle-avm1-matrix-field-write
+               cpu o 5 isa.avm1:+t-num+
+               (fmul :f64 :rne (fneg :f64 dn) tyn))))
+          (let ((a (hle-avm1-matrix-field-num cpu o 0))
+                (b (hle-avm1-matrix-field-num cpu o 1))
+                (c (hle-avm1-matrix-field-num cpu o 2))
+                (d (hle-avm1-matrix-field-num cpu o 3)))
+            (declare (type u64 a b c d))
+            (let ((det (fsub :f64 :rne
+                             (fmul :f64 :rne a d)
+                             (fmul :f64 :rne b c))))
+              (declare (type u64 det))
+              (if (= (feq :f64 det (fconst :f64 0.0)) 1)
+                  (hle-avm1-matrix-set-identity cpu o)
+                  (let ((di (fdiv :f64 :rne (fconst :f64 1.0) det)))
+                    (declare (type u64 di))
+                    (let ((na (fmul :f64 :rne d di))
+                          (nb (fneg :f64 (fmul :f64 :rne b di)))
+                          (nc (fneg :f64 (fmul :f64 :rne c di)))
+                          (nd (fmul :f64 :rne a di)))
+                      (declare (type u64 na nb nc nd))
+                      (hle-avm1-matrix-field-write cpu o 0 isa.avm1:+t-num+ na)
+                      (hle-avm1-matrix-field-write cpu o 1 isa.avm1:+t-num+ nb)
+                      (hle-avm1-matrix-field-write cpu o 2 isa.avm1:+t-num+ nc)
+                      (hle-avm1-matrix-field-write cpu o 3 isa.avm1:+t-num+ nd)
+                      (let ((oldty (hle-avm1-matrix-field-num cpu o 5))
+                            (oldtx (hle-avm1-matrix-field-num cpu o 4)))
+                        (declare (type u64 oldty oldtx))
+                        (let ((py (fadd :f64 :rne
+                                        (fmul :f64 :rne nd oldty)
+                                        (fmul :f64 :rne nb oldtx)))
+                              (px (fadd :f64 :rne
+                                        (fmul :f64 :rne na oldtx)
+                                        (fmul :f64 :rne nc oldty))))
+                          (declare (type u64 px py))
+                          (hle-avm1-matrix-field-write
+                           cpu o 4 isa.avm1:+t-num+ (fneg :f64 px))
+                          (hle-avm1-matrix-field-write
+                           cpu o 5 isa.avm1:+t-num+ (fneg :f64 py))))))))))))
+  nil)
+
+(defun hle-avm1-matrix-translate (cpu o txt txv tyt tyv)
+  "add raw translation (TXT, TXV), (TYT, TYV) to Matrix O"
+  (declare (type isa.avm1:avm1 cpu) (type u32 o)
+           (type u8 txt tyt) (type u64 txv tyv))
+  (hle-avm1-matrix-field-read cpu o 4)
+  (let ((ot *hle-avm1-ftag*) (ov *hle-avm1-fval*))
+    (declare (type u8 ot) (type u64 ov))
+    (hle-avm1-val-add cpu ot ov txt txv)
+    (hle-avm1-matrix-field-write cpu o 4 *hle-avm1-atag* *hle-avm1-aval*))
+  (hle-avm1-matrix-field-read cpu o 5)
+  (let ((ot *hle-avm1-ftag*) (ov *hle-avm1-fval*))
+    (declare (type u8 ot) (type u64 ov))
+    (hle-avm1-val-add cpu ot ov tyt tyv)
+    (hle-avm1-matrix-field-write cpu o 5 *hle-avm1-atag* *hle-avm1-aval*))
+  nil)
+
+(defun hle-avm1-matrix-rotate (cpu o at av)
+  "rotate Matrix O by raw angle (AT, AV)"
+  (declare (type isa.avm1:avm1 cpu) (type u32 o) (type u8 at) (type u64 av))
+  (let ((ang (hle-avm1-to-num at av)))
+    (declare (type u64 ang))
+    (let ((cos (hle-f64-cos ang))
+          (sin (hle-f64-sin ang)))
+      (declare (type u64 cos sin))
+      (let ((m (hle-avm1-matrix-new cpu
+                                    isa.avm1:+t-num+ cos
+                                    isa.avm1:+t-num+ sin
+                                    isa.avm1:+t-num+ (fneg :f64 sin)
+                                    isa.avm1:+t-num+ cos
+                                    isa.avm1:+t-int+ 0
+                                    isa.avm1:+t-int+ 0)))
+        (declare (type u32 m))
+        (when (/= m 0) (hle-avm1-matrix-concat cpu o m)))))
+  nil)
+
+(defun hle-avm1-matrix-scale (cpu o sxt sxv syt syv)
+  "scale Matrix O by raw sx (SXT, SXV) and sy (SYT, SYV)"
+  (declare (type isa.avm1:avm1 cpu) (type u32 o)
+           (type u8 sxt syt) (type u64 sxv syv))
+  (let ((m (hle-avm1-matrix-new cpu
+                                sxt sxv
+                                isa.avm1:+t-int+ 0
+                                isa.avm1:+t-int+ 0
+                                syt syv
+                                isa.avm1:+t-int+ 0
+                                isa.avm1:+t-int+ 0)))
+    (declare (type u32 m))
+    (when (/= m 0) (hle-avm1-matrix-concat cpu o m)))
+  nil)
+
+(defun hle-avm1-matrix-create-box-raw (cpu o sxt sxv syt syv rt rv txt txv tyt tyv)
+  "set Matrix O from raw createBox arguments scaleX, scaleY, rotation, tx, ty"
+  (declare (type isa.avm1:avm1 cpu) (type u32 o)
+           (type u8 sxt syt rt txt tyt)
+           (type u64 sxv syv rv txv tyv))
+  (hle-avm1-matrix-set-identity cpu o)
+  (hle-avm1-matrix-rotate cpu o rt rv)
+  (hle-avm1-matrix-scale cpu o sxt sxv syt syv)
+  (hle-avm1-matrix-field-write cpu o 4 txt txv)
+  (hle-avm1-matrix-field-write cpu o 5 tyt tyv)
+  nil)
+
+(defun hle-avm1-matrix-create-gradient-box (cpu o wt wv ht hv rt rv txt txv tyt tyv)
+  "set Matrix O from raw createGradientBox arguments width, height, rotation, tx, ty"
+  (declare (type isa.avm1:avm1 cpu) (type u32 o)
+           (type u8 wt ht rt txt tyt)
+           (type u64 wv hv rv txv tyv))
+  (let ((hn (hle-avm1-to-num ht hv))
+        (wn (hle-avm1-to-num wt wv)))
+    (declare (type u64 hn wn))
+    (hle-avm1-val-add cpu tyt tyv isa.avm1:+t-num+
+                      (fdiv :f64 :rne hn (fconst :f64 2.0)))
+    (let ((byt *hle-avm1-atag*) (byv *hle-avm1-aval*))
+      (declare (type u8 byt) (type u64 byv))
+      (hle-avm1-val-add cpu txt txv isa.avm1:+t-num+
+                        (fdiv :f64 :rne wn (fconst :f64 2.0)))
+      (let ((bxt *hle-avm1-atag*) (bxv *hle-avm1-aval*))
+        (declare (type u8 bxt) (type u64 bxv))
+        (let ((sy (fdiv :f64 :rne hn (fconst :f64 1638.4d0)))
+              (sx (fdiv :f64 :rne wn (fconst :f64 1638.4d0))))
+          (declare (type u64 sx sy))
+          (hle-avm1-matrix-create-box-raw
+           cpu o
+           isa.avm1:+t-num+ sx
+           isa.avm1:+t-num+ sy
+           rt rv
+           bxt bxv
+           byt byv)))))
+  nil)
+
+(defun hle-avm1-matrix-delta-transform-point (cpu o pt)
+  "deltaTransformPoint on Matrix O with point-like PT -> new Point, or 0"
+  (declare (type isa.avm1:avm1 cpu) (type u32 o pt))
+  (let ((y (fadd :f64 :rne
+                 (fmul :f64 :rne (hle-avm1-matrix-field-num cpu o 3)
+                      (hle-avm1-point-field-num cpu pt 1))
+                 (fmul :f64 :rne (hle-avm1-matrix-field-num cpu o 1)
+                      (hle-avm1-point-field-num cpu pt 0))))
+        (x (fadd :f64 :rne
+                 (fmul :f64 :rne (hle-avm1-matrix-field-num cpu o 0)
+                      (hle-avm1-point-field-num cpu pt 0))
+                 (fmul :f64 :rne (hle-avm1-matrix-field-num cpu o 2)
+                      (hle-avm1-point-field-num cpu pt 1)))))
+    (declare (type u64 x y))
+    (hle-avm1-point-num-new cpu x y)))
+
+(defun hle-avm1-matrix-transform-point (cpu o pt)
+  "transformPoint on Matrix O with point-like PT -> new Point, or 0"
+  (declare (type isa.avm1:avm1 cpu) (type u32 o pt))
+  (let ((ybase (fadd :f64 :rne
+                     (fmul :f64 :rne (hle-avm1-matrix-field-num cpu o 3)
+                          (hle-avm1-point-field-num cpu pt 1))
+                     (fmul :f64 :rne (hle-avm1-matrix-field-num cpu o 1)
+                          (hle-avm1-point-field-num cpu pt 0)))))
+    (declare (type u64 ybase))
+    (hle-avm1-matrix-field-read cpu o 5)
+    (hle-avm1-val-add cpu isa.avm1:+t-num+ ybase
+                      *hle-avm1-ftag* *hle-avm1-fval*)
+    (let ((yt *hle-avm1-atag*) (yv *hle-avm1-aval*))
+      (declare (type u8 yt) (type u64 yv))
+      (let ((xbase (fadd :f64 :rne
+                         (fmul :f64 :rne (hle-avm1-matrix-field-num cpu o 0)
+                              (hle-avm1-point-field-num cpu pt 0))
+                         (fmul :f64 :rne (hle-avm1-matrix-field-num cpu o 2)
+                              (hle-avm1-point-field-num cpu pt 1)))))
+        (declare (type u64 xbase))
+        (hle-avm1-matrix-field-read cpu o 4)
+        (hle-avm1-val-add cpu isa.avm1:+t-num+ xbase
+                          *hle-avm1-ftag* *hle-avm1-fval*)
+        (hle-avm1-point-new cpu *hle-avm1-atag* *hle-avm1-aval* yt yv)))))
+
+(defun hle-avm1-matrix-to-string (cpu o)
+  "format Matrix O as (a=..., b=..., c=..., d=..., tx=..., ty=...) -> string record, or 0"
+  (declare (type isa.avm1:avm1 cpu) (type u32 o))
+  (let ((s (make-avm1-lit cpu "(a="))
+        (i 0))
+    (declare (type u32 s i))
+    (when (= s 0) (return-from hle-avm1-matrix-to-string 0))
+    (loop while (< i 6) do
+      (hle-avm1-matrix-field-read cpu o i)
+      (let ((vs (wrap 32 (isa.avm1:avm1-val-to-str cpu *hle-avm1-ftag* *hle-avm1-fval*))))
+        (declare (type u32 vs))
+        (when (= vs 0) (return-from hle-avm1-matrix-to-string 0))
+        (setq s (hle-avm1-str-cat cpu s vs))
+        (when (= s 0) (return-from hle-avm1-matrix-to-string 0)))
+      (let ((sep (cond ((= i 0) (make-avm1-lit cpu ", b="))
+                       ((= i 1) (make-avm1-lit cpu ", c="))
+                       ((= i 2) (make-avm1-lit cpu ", d="))
+                       ((= i 3) (make-avm1-lit cpu ", tx="))
+                       ((= i 4) (make-avm1-lit cpu ", ty="))
+                       (t (make-avm1-lit cpu ")")))))
+        (declare (type u32 sep))
+        (when (= sep 0) (return-from hle-avm1-matrix-to-string 0))
+        (setq s (hle-avm1-str-cat cpu s sep))
+        (when (= s 0) (return-from hle-avm1-matrix-to-string 0)))
+      (setq i (+ i 1)))
+    s))
+
 (defun hle-avm1-matrix-init-args (cpu o base nargs)
-  "initialise object O as a Matrix with optional a,b,c,d,tx,ty arguments"
+  "initialise object O as a Matrix with raw optional a,b,c,d,tx,ty arguments"
   (declare (type isa.avm1:avm1 cpu) (type u32 o) (type u16 base) (type u32 nargs))
-  (mov-prop-set-num cpu o "a" #x3FF0000000000000)
-  (mov-prop-set-num cpu o "b" 0)
-  (mov-prop-set-num cpu o "c" 0)
-  (mov-prop-set-num cpu o "d" #x3FF0000000000000)
-  (mov-prop-set-num cpu o "tx" 0)
-  (mov-prop-set-num cpu o "ty" 0)
-  (when (>= nargs 1)
-    (let ((i (wrap 16 (- (+ (wrap 32 base) nargs) 1))))
-      (mov-prop-set-num cpu o "a"
-                        (isa.avm1:avm1-to-f64 (aref (isa.avm1:avm1-tags cpu) i)
-                                              (aref (isa.avm1:avm1-vals cpu) i)))))
-  (when (>= nargs 2)
-    (let ((i (wrap 16 (- (+ (wrap 32 base) nargs) 2))))
-      (mov-prop-set-num cpu o "b"
-                        (isa.avm1:avm1-to-f64 (aref (isa.avm1:avm1-tags cpu) i)
-                                              (aref (isa.avm1:avm1-vals cpu) i)))))
-  (when (>= nargs 3)
-    (let ((i (wrap 16 (- (+ (wrap 32 base) nargs) 3))))
-      (mov-prop-set-num cpu o "c"
-                        (isa.avm1:avm1-to-f64 (aref (isa.avm1:avm1-tags cpu) i)
-                                              (aref (isa.avm1:avm1-vals cpu) i)))))
-  (when (>= nargs 4)
-    (let ((i (wrap 16 (- (+ (wrap 32 base) nargs) 4))))
-      (mov-prop-set-num cpu o "d"
-                        (isa.avm1:avm1-to-f64 (aref (isa.avm1:avm1-tags cpu) i)
-                                              (aref (isa.avm1:avm1-vals cpu) i)))))
-  (when (>= nargs 5)
-    (let ((i (wrap 16 (- (+ (wrap 32 base) nargs) 5))))
-      (mov-prop-set-num cpu o "tx"
-                        (isa.avm1:avm1-to-f64 (aref (isa.avm1:avm1-tags cpu) i)
-                                              (aref (isa.avm1:avm1-vals cpu) i)))))
-  (when (>= nargs 6)
-    (let ((i (wrap 16 (- (+ (wrap 32 base) nargs) 6))))
-      (mov-prop-set-num cpu o "ty"
-                        (isa.avm1:avm1-to-f64 (aref (isa.avm1:avm1-tags cpu) i)
-                                              (aref (isa.avm1:avm1-vals cpu) i)))))
+  (let ((p (hle-avm1-matrix-proto cpu)))
+    (declare (type u32 p))
+    (if (/= p 0)
+        (isa.avm1:avm1-obj-set-proto o p)
+        (when (/= *avm1-object-proto* 0)
+          (isa.avm1:avm1-obj-set-proto o *avm1-object-proto*))))
+  (isa.avm1:avm1-obj-set cpu o (make-avm1-lit cpu "__matrix") isa.avm1:+t-bool+ 1)
+  (if (= nargs 0)
+      (hle-avm1-matrix-set-identity cpu o)
+      (progn
+        (hle-avm1-matrix-init-one cpu o base nargs 0)
+        (hle-avm1-matrix-init-one cpu o base nargs 1)
+        (hle-avm1-matrix-init-one cpu o base nargs 2)
+        (hle-avm1-matrix-init-one cpu o base nargs 3)
+        (hle-avm1-matrix-init-one cpu o base nargs 4)
+        (hle-avm1-matrix-init-one cpu o base nargs 5)))
   1)
 
 (defun hle-avm1-mat-identity ()
@@ -6161,6 +6724,7 @@
           (lvcls (isa.avm1:avm1-make-obj cpu 8))
           (bdcls (isa.avm1:avm1-make-obj cpu 8))
           (matcls (isa.avm1:avm1-make-obj cpu 8))
+          (matproto (isa.avm1:avm1-make-obj cpu 8))
           (rectcls (isa.avm1:avm1-make-obj cpu 8))
           (rectproto (isa.avm1:avm1-make-obj cpu 8))
           (pointcls (isa.avm1:avm1-make-obj cpu 8))
@@ -6170,12 +6734,13 @@
           (displaypkg (isa.avm1:avm1-make-obj cpu 8)))
       (when (and (/= stage 0) (/= sys 0) (/= sec 0) (/= obj 0) (/= objproto 0)
                  (/= mc 0) (/= mcproto 0) (/= mouse 0) (/= mcl 0) (/= lvcls 0)
-                 (/= bdcls 0) (/= matcls 0) (/= rectcls 0) (/= rectproto 0)
+                 (/= bdcls 0) (/= matcls 0) (/= matproto 0) (/= rectcls 0) (/= rectproto 0)
                  (/= pointcls 0) (/= pointproto 0)
                  (/= flashpkg 0) (/= geompkg 0) (/= displaypkg 0))
         (setq *avm1-object-proto* objproto
               *avm1-movieclip-proto* mcproto)
         (isa.avm1:avm1-obj-set-proto mcproto objproto)
+        (isa.avm1:avm1-obj-set-proto matproto objproto)
         (isa.avm1:avm1-obj-set-proto rectproto objproto)
         (isa.avm1:avm1-obj-set-proto pointproto objproto)
         (isa.avm1:avm1-obj-set-proto flashpkg objproto)
@@ -6225,6 +6790,8 @@
                               isa.avm1:+t-acc+
                               (logior +hle-avm1-acc-length-get+
                                       (ash +hle-avm1-acc-length-set+ 16)))
+        (isa.avm1:avm1-obj-set cpu matcls (make-avm1-lit cpu "prototype")
+                              isa.avm1:+t-obj+ matproto)
         (isa.avm1:avm1-obj-set cpu matcls (make-avm1-lit cpu "__cls")
                               isa.avm1:+t-int+ 2)
         (isa.avm1:avm1-obj-set cpu matcls (make-avm1-lit cpu "__matcls")

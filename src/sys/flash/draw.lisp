@@ -24,6 +24,17 @@
 ;; style tables per movie clip; style numbers are 1-based as SWF shape styles are
 (defparameter *dr-fcol*
   (make-array (* +mv-max+ +dr-fill-max+) :element-type '(unsigned-byte 32) :initial-element 0))
+;; fill style kinds: 0 solid or gradient average, 3 repeating bitmap, 4 clamped bitmap
+(defparameter *dr-fkind*
+  (make-array (* +mv-max+ +dr-fill-max+) :element-type '(unsigned-byte 8) :initial-element 0))
+(defparameter *dr-fbpx*
+  (make-array (* +mv-max+ +dr-fill-max+) :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *dr-fbw*
+  (make-array (* +mv-max+ +dr-fill-max+) :element-type '(unsigned-byte 16) :initial-element 0))
+(defparameter *dr-fbh*
+  (make-array (* +mv-max+ +dr-fill-max+) :element-type '(unsigned-byte 16) :initial-element 0))
+(defparameter *dr-fmat*
+  (make-array (* +mv-max+ +dr-fill-max+ 6) :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *dr-lcol*
   (make-array (* +mv-max+ +dr-line-max+) :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *dr-lw*
@@ -85,7 +96,14 @@
           (deb (* dst +dr-edge-max+)))
       (declare (type u16 fn ln) (type u32 en fb db lb dlb eb deb))
       (dotimes (i fn)
-        (setf (aref *dr-fcol* (+ db i)) (aref *dr-fcol* (+ fb i))))
+        (setf (aref *dr-fcol* (+ db i)) (aref *dr-fcol* (+ fb i))
+              (aref *dr-fkind* (+ db i)) (aref *dr-fkind* (+ fb i))
+              (aref *dr-fbpx* (+ db i)) (aref *dr-fbpx* (+ fb i))
+              (aref *dr-fbw* (+ db i)) (aref *dr-fbw* (+ fb i))
+              (aref *dr-fbh* (+ db i)) (aref *dr-fbh* (+ fb i)))
+        (dotimes (k 6)
+          (setf (aref *dr-fmat* (+ (* (+ db i) 6) k))
+                (aref *dr-fmat* (+ (* (+ fb i) 6) k)))))
       (dotimes (i ln)
         (setf (aref *dr-lcol* (+ dlb i)) (aref *dr-lcol* (+ lb i))
               (aref *dr-lw* (+ dlb i)) (aref *dr-lw* (+ lb i))))
@@ -143,6 +161,10 @@
               (bb (logand rgb 255)))
           (declare (type u16 st) (type u32 idx aa rr gg bb))
           (setf (aref *dr-fcol* idx) (logior (ash aa 24) (ash rr 16) (ash gg 8) bb)
+                (aref *dr-fkind* idx) 0
+                (aref *dr-fbpx* idx) 0
+                (aref *dr-fbw* idx) 0
+                (aref *dr-fbh* idx) 0
                 (aref *dr-fn* mid) st
                 (aref *dr-cur-f* mid) st))))
   (setf (aref *dr-open* mid) 0)
@@ -151,6 +173,39 @@
 (defun draw-begin-gradient (mid rgb alpha)
   "begin a gradient fill for clip MID, drawn as one solid average colour"
   (draw-begin-fill mid rgb alpha))
+
+(defun draw-begin-bitmap-fill (mid px bw bh
+                                   m0 m1 m2 m3 m4 m5 repeat)
+  "begin a bitmap fill for clip MID from the ARGB pixels PX of BW x BH,
+   fill matrix M0..M5 (canonical shape fixed matrix) and REPEAT flag"
+  (declare (type u16 mid) (type u32 px bw bh repeat)
+           (type s32 m0 m1 m2 m3 m4 m5))
+  (when (or (>= mid +mv-max+) (= px 0) (= bw 0) (= bh 0)
+            (> bw 65535) (> bh 65535))
+    (return-from draw-begin-bitmap-fill nil))
+  (let ((fn (aref *dr-fn* mid)))
+    (declare (type u16 fn))
+    (if (>= fn +dr-fill-max+)
+        (setf (aref *dr-cur-f* mid) +dr-fill-max+)
+        (let ((st (wrap 16 (+ fn 1)))
+              (idx (+ (* mid +dr-fill-max+) fn))
+              (mb (* (+ (* mid +dr-fill-max+) fn) 6)))
+          (declare (type u16 st) (type u32 idx mb))
+          (setf (aref *dr-fkind* idx) (if (/= repeat 0) 3 4)
+                (aref *dr-fcol* idx) 0
+                (aref *dr-fbpx* idx) px
+                (aref *dr-fbw* idx) (wrap 16 bw)
+                (aref *dr-fbh* idx) (wrap 16 bh)
+                (aref *dr-fmat* (+ mb 0)) (wrap 32 m0)
+                (aref *dr-fmat* (+ mb 1)) (wrap 32 m1)
+                (aref *dr-fmat* (+ mb 2)) (wrap 32 m2)
+                (aref *dr-fmat* (+ mb 3)) (wrap 32 m3)
+                (aref *dr-fmat* (+ mb 4)) (wrap 32 m4)
+                (aref *dr-fmat* (+ mb 5)) (wrap 32 m5)
+                (aref *dr-fn* mid) st
+                (aref *dr-cur-f* mid) st))))
+  (setf (aref *dr-open* mid) 0)
+  nil)
 
 (defun draw-line-style (mid wtwips rgb alpha)
   "set the line style of clip MID; WTWIPS is the width in twips"
@@ -305,9 +360,25 @@
         (let ((st (wrap 16 (+ i 1)))
               (idx (+ (* mid +dr-fill-max+) i)))
           (declare (type u16 st) (type u32 idx))
-          (setf (aref *sf-kind* st) 0
-                (aref *sf-color* st) (draw-cx-color (aref *dr-fcol* idx) cx-base)
-                (aref *sf-bmp* st) 0)))
+          (let ((kind (aref *dr-fkind* idx)))
+            (declare (type u8 kind))
+            (if (or (= kind 3) (= kind 4))
+                (let ((mb (* idx 6))
+                      (tb (* st 6)))
+                  (declare (type u32 mb tb))
+                  (setf (aref *sf-kind* st) (if (= kind 3) 6 7)
+                        (aref *sf-color* st) 0
+                        (aref *sf-bmp* st) (aref *dr-fbpx* idx)
+                        (aref *sf-bw* st) (wrap 32 (aref *dr-fbw* idx))
+                        (aref *sf-bh* st) (wrap 32 (aref *dr-fbh* idx)))
+                  (dotimes (k 6)
+                    (setf (aref *sf-mat* (+ tb k))
+                          (aref *dr-fmat* (+ mb k)))))
+                (setf (aref *sf-kind* st) 0
+                      (aref *sf-color* st) (draw-cx-color (aref *dr-fcol* idx) cx-base)
+                      (aref *sf-bmp* st) 0
+                      (aref *sf-bw* st) 0
+                      (aref *sf-bh* st) 0)))))
       (dotimes (i ln)
         (let ((st (wrap 16 (+ i 1)))
               (idx (+ (* mid +dr-line-max+) i)))
@@ -335,7 +406,13 @@
                 (when (/= l 0) (se-push sx0 sy0 sx1 sy1 0 l)))))
           (setq i (+ i 1))))
       (dotimes (i fn)
-        (shape-fill (wrap 16 (+ i 1)) (aref *sf-color* (+ i 1)) 0 cx-base))
+        (let ((st (wrap 16 (+ i 1))))
+          (declare (type u16 st))
+          (let ((kind (aref *sf-kind* st)))
+            (declare (type u8 kind))
+            (shape-fill st (aref *sf-color* st)
+                        (if (or (= kind 6) (= kind 7)) 1 0)
+                        cx-base))))
       (dotimes (i ln)
         (shape-line-draw (wrap 16 (+ i 1))))))
   nil)

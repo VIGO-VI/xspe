@@ -477,6 +477,31 @@ replace-b
 false
 invalid-touched
 false
+swf: v8 FWS frames 1 fps 24 tags 4 AVM1
+avm1 bitmapfill:
+flash: stage 64x64 frames 1
+16711680
+65280
+255
+16777215
+-16711936
+2
+2
+true
+16711680
+65280
+16711680
+false
+0
+16711680
+-65536
+0
+undefined
+-1
+-1
+-1
+-1
+avm1 bitmapfill red 404 green 408 blue 408 white 416 black 2460
 swf: v8 FWS frames 3 fps 24 tags 11 AVM1
 avm1 sprite actions:
 flash: stage 320x240 frames 3

@@ -645,6 +645,66 @@
   (make-array +avm2-grad-size+ :element-type '(unsigned-byte 8)
               :initial-contents *avm2-grad-swf-bytes*))
 
+;; An AVM2 SWF that applies a BlurFilter and DropShadowFilters to Sprites.
+;; Strings are 1-based: 2 stage, 3 Sprite, 4 graphics, 5 BlurFilter,
+;; 6 DropShadowFilter, 7 Array, 8 beginFill, 9 drawRect, 10 filters,
+;; 11 addChild.
+(defparameter *avm2-filter-swf-bytes*
+  (isa.avm2:avm2-swf-bytes
+    (isa.avm2:avm2-abc-bytes
+      :strings '("" "stage" "Sprite" "graphics" "BlurFilter"
+                 "DropShadowFilter" "Array" "beginFill" "drawRect"
+                 "filters" "addChild")
+      :namespaces '((22 1))
+      :multinames (cons '(7 1 1) (loop for i from 2 to 11 collect (list 7 1 i)))
+      :methods
+      (list
+        '(:nparams 0 :locals 6 :maxstack 16
+          :code
+          ((getlex 2) (setlocal 1)
+           ;; red 8 x 4 square blurred horizontally
+           (findpropstrict 3) (constructprop 3 0) (setlocal 2)
+           (getlocal 2) (getproperty 4) (setlocal 3)
+           (getlocal 3) (pushshort 16711680) (callpropvoid 8 1)
+           (getlocal 3) (pushbyte 10) (pushbyte 10) (pushbyte 8) (pushbyte 4)
+           (callpropvoid 9 4)
+           (findpropstrict 5) (pushbyte 4) (pushbyte 1) (pushbyte 1)
+           (constructprop 5 3) (setlocal 4)
+           (findpropstrict 7) (getlocal 4) (constructprop 7 1) (setlocal 5)
+           (getlocal 2) (getlocal 5) (setproperty 10)
+           (getlocal 1) (getlocal 2) (callpropvoid 11 1)
+           ;; green 4 x 4 square with a crisp blue drop shadow at +4 x
+           (findpropstrict 3) (constructprop 3 0) (setlocal 2)
+           (getlocal 2) (getproperty 4) (setlocal 3)
+           (getlocal 3) (pushshort 65280) (callpropvoid 8 1)
+           (getlocal 3) (pushbyte 30) (pushbyte 10) (pushbyte 4) (pushbyte 4)
+           (callpropvoid 9 4)
+           (findpropstrict 6) (pushbyte 4) (pushbyte 0) (pushshort 255)
+           (pushbyte 1) (pushbyte 1) (pushbyte 1) (pushbyte 1) (pushbyte 1)
+           (pushfalse) (pushfalse) (pushfalse) (constructprop 6 11)
+           (setlocal 4)
+           (findpropstrict 7) (getlocal 4) (constructprop 7 1) (setlocal 5)
+           (getlocal 2) (getlocal 5) (setproperty 10)
+           (getlocal 1) (getlocal 2) (callpropvoid 11 1)
+           ;; green 4 x 4 square with hideObject drop shadow only
+           (findpropstrict 3) (constructprop 3 0) (setlocal 2)
+           (getlocal 2) (getproperty 4) (setlocal 3)
+           (getlocal 3) (pushshort 65280) (callpropvoid 8 1)
+           (getlocal 3) (pushbyte 30) (pushbyte 20) (pushbyte 4) (pushbyte 4)
+           (callpropvoid 9 4)
+           (findpropstrict 6) (pushbyte 4) (pushbyte 0) (pushshort 255)
+           (pushbyte 1) (pushbyte 1) (pushbyte 1) (pushbyte 1) (pushbyte 1)
+           (pushfalse) (pushfalse) (pushtrue) (constructprop 6 11)
+           (setlocal 4)
+           (findpropstrict 7) (getlocal 4) (constructprop 7 1) (setlocal 5)
+           (getlocal 2) (getlocal 5) (setproperty 10)
+           (getlocal 1) (getlocal 2) (callpropvoid 11 1)
+           (returnvoid)))))))
+(defconstant +avm2-filter-size+ (length *avm2-filter-swf-bytes*))
+(defparameter *avm2-filter-swf*
+  (make-array +avm2-filter-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm2-filter-swf-bytes*))
+
 ;; An AVM2 SWF that draws a red 20 x 20 square through the Graphics API and adds
 ;; it to the stage. Strings are 1-based in the pool: 2 "trace", 3 "stage",
 ;; 4 "Sprite", 5 "graphics", 6 "beginFill", 7 "drawRect", 8 "endFill", 9 "addChild".
@@ -10579,6 +10639,24 @@
                    (0 4) (1 4) (2 4) (3 4) (4 4) (5 4) (6 4) (7 4)
                    (10 0) (11 1) (12 2) (13 3)
                    (20 0) (21 1) (22 1) (23 3)))
+        (host-write-string " px ")
+        (host-write-udec (first p)) (host-write-string ",")
+        (host-write-udec (second p)) (host-write-string "=")
+        (host-write-hex (mem-read 32 (+ *fb-ea*
+                                        (* 4 (+ (* (second p) 64) (first p))))) 8))
+      (host-newline)))
+  ;; AVM2 BlurFilter and DropShadowFilter rendering
+  (put-table +rt-swf+ *avm2-filter-swf* 0 +avm2-filter-size+)
+  (when (= (rt-load +avm2-filter-size+) 1)
+    (when (= (rt-start) 1) (mv-goto 0 1 0) (rt-run 100000))
+    (rt-report)
+    (when (= (fb-alloc 64 64) 1)
+      (hle-avm2-render)
+      (host-write-string "avm2 filter hash ") (host-write-hex (fb-hash) 16)
+      (dolist (p '((9 10) (10 10) (11 10) (12 10) (15 10) (16 10) (17 10)
+                   (18 10) (12 9) (12 14)
+                   (29 10) (30 10) (33 10) (34 10) (37 10) (38 10)
+                   (30 20) (33 20) (34 20) (37 20)))
         (host-write-string " px ")
         (host-write-udec (first p)) (host-write-string ",")
         (host-write-udec (second p)) (host-write-string "=")

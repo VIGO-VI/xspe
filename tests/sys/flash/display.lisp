@@ -136,6 +136,47 @@
         (setq bits (tsw-bits bits eb (logand (second d) (1- (ash 1 eb))))))
       (setq bits (tsw-bits bits 6 0))      ; end record
       (tsw-bytes bits)))
+  ;; two rectangles sharing fill style 1: an outer square at (500, 500) twips
+  ;; and a reversed inner square moved to (1200, 1200) twips
+  (defun tsw-hollow-records ()
+    (let* ((bits '())
+           (mb 12)
+           (eb 12))
+      (setq bits (tsw-bits bits 1 0))      ; type flag: a style change
+      (setq bits (tsw-bits bits 1 0))      ; not new styles
+      (setq bits (tsw-bits bits 1 0))      ; line style
+      (setq bits (tsw-bits bits 1 1))      ; fill 1
+      (setq bits (tsw-bits bits 1 0))      ; fill 0
+      (setq bits (tsw-bits bits 1 1))      ; move to
+      (setq bits (tsw-bits bits 5 mb))     ; move bits
+      (setq bits (tsw-bits bits mb 500))
+      (setq bits (tsw-bits bits mb 500))
+      (setq bits (tsw-bits bits 1 1))      ; fill 1 index
+      (dolist (d (list (list 1000 0) (list 0 1000) (list -1000 0) (list 0 -1000)))
+        (setq bits (tsw-bits bits 1 1))    ; edge
+        (setq bits (tsw-bits bits 1 1))    ; straight
+        (setq bits (tsw-bits bits 4 (- eb 2)))
+        (setq bits (tsw-bits bits 1 1))    ; general line
+        (setq bits (tsw-bits bits eb (logand (first d) (1- (ash 1 eb)))))
+        (setq bits (tsw-bits bits eb (logand (second d) (1- (ash 1 eb))))))
+      (setq bits (tsw-bits bits 1 0))      ; type flag: a style change
+      (setq bits (tsw-bits bits 1 0))      ; not new styles
+      (setq bits (tsw-bits bits 1 0))      ; line style
+      (setq bits (tsw-bits bits 1 0))      ; keep fill 1
+      (setq bits (tsw-bits bits 1 0))      ; keep fill 0
+      (setq bits (tsw-bits bits 1 1))      ; move to
+      (setq bits (tsw-bits bits 5 mb))     ; move bits
+      (setq bits (tsw-bits bits mb 1200))
+      (setq bits (tsw-bits bits mb 1200))
+      (dolist (d (list (list 0 -400) (list -400 0) (list 0 400) (list 400 0)))
+        (setq bits (tsw-bits bits 1 1))    ; edge
+        (setq bits (tsw-bits bits 1 1))    ; straight
+        (setq bits (tsw-bits bits 4 (- eb 2)))
+        (setq bits (tsw-bits bits 1 1))    ; general line
+        (setq bits (tsw-bits bits eb (logand (first d) (1- (ash 1 eb)))))
+        (setq bits (tsw-bits bits eb (logand (second d) (1- (ash 1 eb))))))
+      (setq bits (tsw-bits bits 6 0))      ; end record
+      (tsw-bytes bits)))
   ;; a button: an up and a hit record of shape 1, and a press and a release
   ;; action that trace
   (defun tsw-button-tag (id)
@@ -2464,6 +2505,26 @@
   (make-array +place2-swf-size+ :element-type '(unsigned-byte 8)
               :initial-contents *place2-swf-bytes*))
 
+;; A shape with two subpaths: an outer white square and a reversed inner
+;; square reached by a second StyleChange MoveTo. MoveTo coordinates are
+;; absolute pen positions, so the inner square is a hole at the stage centre.
+(defparameter *moveto-swf-bytes*
+  (let* ((shape (tsw-tag 2 (append (tsw-u16 1) (tsw-rect 500 1500 500 1500)
+                                   (list 1 0 255 255 255) (list 0)
+                                   (list #x10) (tsw-hollow-records))))
+         (place1 (tsw-tag 26 (append (list 6 1 0 1 0) (tsw-matrix-identity))))
+         (bg (tsw-tag 9 (list 255 0 0)))
+         (show (tsw-tag 1 nil))
+         (tags (append bg shape place1 show (tsw-tag 0 nil)))
+         (body (append (tsw-rect 0 2000 0 2000) (list 0 24)
+                       (tsw-u16 1) tags))
+         (flen (+ 8 (length body))))
+    (append (list 70 87 83 9) (tsw-u32 flen) body)))
+(defconstant +moveto-swf-size+ (length *moveto-swf-bytes*))
+(defparameter *moveto-swf*
+  (make-array +moveto-swf-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *moveto-swf-bytes*))
+
 (defun grad-px (x y)
   "write the framebuffer pixel X,Y of the gradient fixture as 8 hex digits"
   (declare (type u32 x y))
@@ -3046,6 +3107,17 @@
       (grad-px 5 5) (grad-px 50 5) (grad-px 5 58)
       (grad-px 112 32) (grad-px 80 0) (grad-px 80 32) (grad-px 104 32)
       (grad-px 208 32) (grad-px 192 32) (grad-px 223 32)
+      (host-newline)))
+  ;; DefineShape StyleChange MoveTo sets the pen absolutely, so the second
+  ;; subpath carves the hole at the stage centre.
+  (put-table +rt-swf+ *moveto-swf* 0 +moveto-swf-size+)
+  (when (= (rt-load +moveto-swf-size+) 1)
+    (when (= (rt-start) 1) (movie-run))
+    (rt-report)
+    (when (= (fb-alloc 100 100) 1)
+      (movie-render)
+      (host-write-string "moveto")
+      (grad-px 50 50) (grad-px 30 30) (grad-px 5 5) (grad-px 70 70)
       (host-newline)))
   ;; PlaceObject2 without Move at an occupied depth, and Move without a character
   (put-table +rt-swf+ *place2-swf* 0 +place2-swf-size+)

@@ -2316,6 +2316,74 @@
   (make-array +avm1-duplicate-size+ :element-type '(unsigned-byte 8)
               :initial-contents *avm1-duplicate-swf-bytes*))
 
+;; An AVM1 SWF calls MovieClip.loadVariables and global loadVariables, sets
+;; onData on the target clip and root, and checks values on the next frame.
+(defparameter *avm1-loadvars-swf-bytes*
+  (let* ((act1 (tsw-tag 12
+                 (isa.avm1:avm1-assemble
+                   '(
+                                    (isa.avm1::action-push (:i32 1) (:str "mc") (:i32 2) (:str "_root"))
+                                    (isa.avm1::action-get-variable) (isa.avm1::action-push (:str "createEmptyMovieClip"))
+                                    (isa.avm1::action-call-method) (isa.avm1::action-store-register 1) (isa.avm1::action-pop)
+                                    (isa.avm1::action-push (:reg 1) (:str "onData"))
+                                    (isa.avm1::action-define-function "" () ((isa.avm1::action-push (:str "mc data")) (isa.avm1::action-trace) (isa.avm1::action-push (:str "_root")) (isa.avm1::action-get-variable) (isa.avm1::action-push (:str "mc")) (isa.avm1::action-get-member) (isa.avm1::action-push (:str "a")) (isa.avm1::action-get-member) (isa.avm1::action-trace) (isa.avm1::action-push (:str "_root")) (isa.avm1::action-get-variable) (isa.avm1::action-push (:str "mc")) (isa.avm1::action-get-member) (isa.avm1::action-push (:str "b")) (isa.avm1::action-get-member) (isa.avm1::action-trace) (isa.avm1::action-push :undef) (isa.avm1::action-return)))
+                                    (isa.avm1::action-set-member) (isa.avm1::action-push (:str "_root"))
+                                    (isa.avm1::action-get-variable) (isa.avm1::action-push (:str "onData"))
+                                    (isa.avm1::action-define-function "" () ((isa.avm1::action-push (:str "root data")) (isa.avm1::action-trace) (isa.avm1::action-push (:str "_root")) (isa.avm1::action-get-variable) (isa.avm1::action-push (:str "a")) (isa.avm1::action-get-member) (isa.avm1::action-trace) (isa.avm1::action-push (:str "_root")) (isa.avm1::action-get-variable) (isa.avm1::action-push (:str "c")) (isa.avm1::action-get-member) (isa.avm1::action-trace) (isa.avm1::action-push :undef) (isa.avm1::action-return)))
+                                    (isa.avm1::action-set-member) (isa.avm1::action-push (:str "frame1"))
+                                    (isa.avm1::action-trace)
+                                    (isa.avm1::action-push (:str "vars.txt") (:i32 1) (:reg 1) (:str "loadVariables"))
+                                    (isa.avm1::action-call-method) (isa.avm1::action-pop)
+                                    (isa.avm1::action-push (:str "_root") (:str "vars.txt") (:i32 2) (:str "loadVariables"))
+                                    (isa.avm1::action-call-function)
+                                    (isa.avm1::action-push (:i32 0) (:str "vars2.txt") (:i32 2) (:str "loadVariablesNum"))
+                                    (isa.avm1::action-call-function)
+                                    (isa.avm1::action-push (:str "frame1 after"))
+                                    (isa.avm1::action-trace)))))
+         (act2 (tsw-tag 12
+                 (isa.avm1:avm1-assemble
+                   '(
+                                    (isa.avm1::action-push (:str "frame2")) (isa.avm1::action-trace)
+                                    (isa.avm1::action-push (:str "frame2 mc a")) (isa.avm1::action-trace)
+                                    (isa.avm1::action-push (:str "_root")) (isa.avm1::action-get-variable)
+                                    (isa.avm1::action-push (:str "mc")) (isa.avm1::action-get-member)
+                                    (isa.avm1::action-push (:str "a")) (isa.avm1::action-get-member) (isa.avm1::action-trace)
+                                    (isa.avm1::action-push (:str "frame2 mc b")) (isa.avm1::action-trace)
+                                    (isa.avm1::action-push (:str "_root")) (isa.avm1::action-get-variable)
+                                    (isa.avm1::action-push (:str "mc")) (isa.avm1::action-get-member)
+                                    (isa.avm1::action-push (:str "b")) (isa.avm1::action-get-member) (isa.avm1::action-trace)))))
+         (act3 (tsw-tag 12
+                 (isa.avm1:avm1-assemble
+                   '(
+                                    (isa.avm1::action-push (:str "frame3")) (isa.avm1::action-trace)
+                                    (isa.avm1::action-push (:str "frame3 root a")) (isa.avm1::action-trace)
+                                    (isa.avm1::action-push (:str "_root")) (isa.avm1::action-get-variable)
+                                    (isa.avm1::action-push (:str "a")) (isa.avm1::action-get-member) (isa.avm1::action-trace)
+                                    (isa.avm1::action-push (:str "frame3 root c")) (isa.avm1::action-trace)
+                                    (isa.avm1::action-push (:str "_root")) (isa.avm1::action-get-variable)
+                                    (isa.avm1::action-push (:str "c")) (isa.avm1::action-get-member) (isa.avm1::action-trace)))))
+         (act4 (tsw-tag 12
+                 (isa.avm1:avm1-assemble
+                   '(
+                                    (isa.avm1::action-push (:str "frame4")) (isa.avm1::action-trace)
+                                    (isa.avm1::action-push (:str "frame4 root a")) (isa.avm1::action-trace)
+                                    (isa.avm1::action-push (:str "_root")) (isa.avm1::action-get-variable)
+                                    (isa.avm1::action-push (:str "a")) (isa.avm1::action-get-member) (isa.avm1::action-trace)
+                                    (isa.avm1::action-push (:str "frame4 root c")) (isa.avm1::action-trace)
+                                    (isa.avm1::action-push (:str "_root")) (isa.avm1::action-get-variable)
+                                    (isa.avm1::action-push (:str "c")) (isa.avm1::action-get-member) (isa.avm1::action-trace)))))
+         (bg (tsw-tag 9 (list 255 255 255)))
+         (show (tsw-tag 1 nil))
+         (end (tsw-tag 0 nil))
+         (body (append (tsw-rect 0 2000 0 2000) (list 0 24) (tsw-u16 4)
+                       bg act1 show act2 show act3 show act4 show end))
+         (flen (+ 8 (length body))))
+    (append (list 70 87 83 8) (tsw-u32 flen) body)))
+(defconstant +avm1-loadvars-size+ (length *avm1-loadvars-swf-bytes*))
+(defparameter *avm1-loadvars-swf*
+  (make-array +avm1-loadvars-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm1-loadvars-swf-bytes*))
+
 ;; An AVM1 SWF runs CloneSprite, RemoveSprite, StartDrag and EndDrag frame
 ;; actions on placed sprites and traces the cloned and dragged state.
 (defparameter *avm1-sprite-actions-swf-bytes*
@@ -2722,6 +2790,9 @@
          (other-press-act (isa.avm1:avm1-assemble
                             '((isa.avm1::action-push (:str "keypress B"))
                               (isa.avm1::action-trace))))
+         (data-act (isa.avm1:avm1-assemble
+                     '((isa.avm1::action-push (:str "data"))
+                       (isa.avm1::action-trace))))
          (rec-load (append (tsw-u32 1) (tsw-u32 (length load-act)) load-act))
          (rec-enter (append (tsw-u32 2) (tsw-u32 (length enter-act)) enter-act))
          (rec-unload (append (tsw-u32 4) (tsw-u32 (length unload-act)) unload-act))
@@ -2735,10 +2806,11 @@
          (rec-otherpress (append (tsw-u32 #x20000)
                                  (tsw-u32 (+ 1 (length other-press-act)))
                                  (list 66) other-press-act))
-         (clip-actions (append (tsw-u16 0) (tsw-u32 #x20657)
+         (rec-data (append (tsw-u32 #x100) (tsw-u32 (length data-act)) data-act))
+         (clip-actions (append (tsw-u16 0) (tsw-u32 #x20757)
                                rec-load rec-enter rec-unload rec-press
                                rec-mousedown rec-keydown rec-init
-                               rec-keypress rec-otherpress (tsw-u32 0)))
+                               rec-keypress rec-otherpress rec-data (tsw-u32 0)))
          (shape (tsw-tag 2 (append (tsw-u16 1) (tsw-rect 500 1500 500 1500)
                                    (list 1 0 255 0 0) (list 0) (list #x10)
                                    (tsw-shape-records))))
@@ -2751,6 +2823,16 @@
                                     (loop for ch across "clip" collect (char-code ch))
                                     (list 0)
                                     clip-actions)))
+         (load (tsw-tag 12
+                 (isa.avm1:avm1-assemble
+                   '((isa.avm1::action-push (:str "vars.txt") (:i32 1))
+                     (isa.avm1::action-push (:str "_root"))
+                     (isa.avm1::action-get-variable)
+                     (isa.avm1::action-push (:str "clip"))
+                     (isa.avm1::action-get-member)
+                     (isa.avm1::action-push (:str "loadVariables"))
+                     (isa.avm1::action-call-method)
+                     (isa.avm1::action-pop)))))
          (remove (tsw-tag 12
                   (isa.avm1:avm1-assemble
                     '((isa.avm1::action-push (:i32 0))
@@ -2764,7 +2846,7 @@
          (show (tsw-tag 1 nil))
          (end (tsw-tag 0 nil))
          (body (append (tsw-rect 0 6400 0 4800) (list 0 24) (tsw-u16 3)
-                       shape sprite place show show remove show end))
+                       shape sprite place load show show remove show end))
          (flen (+ 8 (length body))))
     (append (list 70 87 83 8) (tsw-u32 flen) body)))
 (defconstant +avm1-clip-actions-size+ (length *avm1-clip-actions-swf-bytes*))
@@ -5910,7 +5992,9 @@
     (when (= (rt-start) 1)
       (movie-run))
     (rt-report))
-  ;; AVM1 clip actions: load, enterFrame and unload from PlaceObject2
+  ;; AVM1 clip actions: load, enterFrame, data and unload from PlaceObject2
+  (lib:ref-host-file-put "vars.txt"
+                         (map 'list #'char-code "a=1&b=hi+there&c=hello%20world"))
   (put-table +rt-swf+ *avm1-clip-actions-swf* 0 +avm1-clip-actions-size+)
   (when (= (rt-load +avm1-clip-actions-size+) 1)
     (host-write-string "avm1 clip actions:") (host-newline)
@@ -5921,6 +6005,20 @@
       (flash-pointer-up)
       (flash-key-down 65)
       (flash-key-up 65)
+      (movie-run)
+      (movie-run))
+    (rt-report))
+  ;; AVM1 loadVariables parses forms into clips, runs onData and reaches next frame
+  (lib:ref-host-file-put "vars.txt"
+                         (map 'list #'char-code "a=1&b=hi+there&c=hello%20world"))
+  (lib:ref-host-file-put "vars2.txt"
+                         (map 'list #'char-code "a=3&c=bye"))
+  (put-table +rt-swf+ *avm1-loadvars-swf* 0 +avm1-loadvars-size+)
+  (when (= (rt-load +avm1-loadvars-size+) 1)
+    (host-write-string "avm1 loadvariables:") (host-newline)
+    (when (= (rt-start) 1)
+      (movie-run)
+      (movie-run)
       (movie-run)
       (movie-run))
     (rt-report))

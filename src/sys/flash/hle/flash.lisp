@@ -6376,22 +6376,26 @@
         (setf (isa.avm2:avm2-sp cpu) base)
         (when (/= retp 0) (avm2-push-rt cpu isa.avm2:+t-undef+ 0))
         (return-from hle-avm2-call 1)))
-    ;; MovieClip.addFrameScript(index, fn): remember the frame function
+    ;; MovieClip.addFrameScript(index, fn, ...): remember every frame function
     (when (and (>= nargs 2) (= name-len 14) (bytes= name-ea "addFrameScript"))
       (let ((base (wrap 16 (- sp nargs 1)))
-            (a0 (wrap 16 (+ (- sp nargs 1) 1)))
-            (a1 (wrap 16 (+ (- sp nargs 1) 2))))
-        (declare (type u16 base a0 a1))
-        (let ((fr (isa.avm2:avm2-to-u32 (aref (isa.avm2:avm2-tags cpu) a0)
-                                         (aref (isa.avm2:avm2-vals cpu) a0)))
-              (fv (aref (isa.avm2:avm2-vals cpu) a1))
-              (slot *hle-fs-n*))
-          (declare (type u32 fr slot) (type u64 fv))
-          (when (and (< slot +hle-fs-max+) (/= fv 0))
-            (setf (aref *hle-fs-obj* slot) (wrap 32 rval)
-                  (aref *hle-fs-frame* slot) fr
-                  (aref *hle-fs-fn* slot) fv
-                  *hle-fs-n* (+ slot 1))))
+            (pairs (floor nargs 2))
+            (k 0))
+        (declare (type u16 base) (type u32 pairs k))
+        (loop while (and (< k pairs) (< *hle-fs-n* +hle-fs-max+)) do
+          (let* ((ai (wrap 16 (+ base 1 (* k 2))))
+                 (fi (wrap 16 (+ base 2 (* k 2))))
+                 (fr (isa.avm2:avm2-to-u32 (aref (isa.avm2:avm2-tags cpu) ai)
+                                           (aref (isa.avm2:avm2-vals cpu) ai)))
+                 (fv (aref (isa.avm2:avm2-vals cpu) fi))
+                 (slot *hle-fs-n*))
+            (declare (type u16 ai fi) (type u32 fr slot) (type u64 fv))
+            (when (/= fv 0)
+              (setf (aref *hle-fs-obj* slot) (wrap 32 rval)
+                    (aref *hle-fs-frame* slot) fr
+                    (aref *hle-fs-fn* slot) fv
+                    *hle-fs-n* (+ slot 1))))
+          (setq k (+ k 1)))
         (setf (isa.avm2:avm2-sp cpu) base)
         (when (/= retp 0) (avm2-push-rt cpu isa.avm2:+t-undef+ 0))
         (return-from hle-avm2-call 1)))

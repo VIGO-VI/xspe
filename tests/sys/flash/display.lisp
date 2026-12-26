@@ -1016,6 +1016,46 @@
   (make-array +avm2-timeline-size+ :element-type '(unsigned-byte 8)
               :initial-contents *avm2-timeline-swf-bytes*))
 
+;; An AVM2 SWF whose document constructor registers two frame scripts in one
+;; addFrameScript call: frame 0 traces frame-a and frame 1 traces frame-b.
+(defparameter *avm2-fs-swf-bytes*
+  (isa.avm2:avm2-swf-bytes
+    (isa.avm2:avm2-abc-bytes
+      :strings '("trace" "Main" "MovieClip" "onA" "onB" "addFrameScript"
+                 "frame-a" "frame-b")
+      :namespaces '((22 1))
+      :multinames (loop for i from 1 to 8 collect (list 7 1 i))
+      :methods (list
+                 '(:nparams 0 :locals 2 :maxstack 2
+                   :code ((returnvoid)))
+                 '(:nparams 0 :locals 2 :maxstack 8
+                   :code ((getlocal_0) (pushscope)
+                          (getlocal_0) (constructsuper 0)
+                          (getlocal_0) (pushbyte 0)
+                          (getlocal_0) (getproperty 4)
+                          (pushbyte 1)
+                          (getlocal_0) (getproperty 5)
+                          (callpropvoid 6 4)
+                          (returnvoid)))
+                 '(:nparams 0 :locals 2 :maxstack 4
+                   :code ((getlocal_0) (pushscope)
+                          (findpropstrict 1) (pushstring 7)
+                          (callpropvoid 1 1) (returnvoid)))
+                 '(:nparams 0 :locals 2 :maxstack 4
+                   :code ((getlocal_0) (pushscope)
+                          (findpropstrict 1) (pushstring 8)
+                          (callpropvoid 1 1) (returnvoid))))
+      :classes (list '(:name 2 :super 3 :init 1
+                       :itraits ((:method 4 2) (:method 5 3))))
+      :scripts (list '(:init 0 :straits ((:class 2 0)))))
+    :symbols '((0 "Main"))
+    :frames 2
+    :extra-tags (list (tsw-tag 1 nil))))
+(defconstant +avm2-fs-size+ (length *avm2-fs-swf-bytes*))
+(defparameter *avm2-fs-swf*
+  (make-array +avm2-fs-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm2-fs-swf-bytes*))
+
 ;; An AVM2 SWF with the document class Main and a placed DefineSprite mapped
 ;; to the class Clip by SymbolClass.  The sprite holds a red 50 x 50 square.
 ;; Main reads the placed clip name and its parent name and sets clip.made = 42;
@@ -3089,6 +3129,14 @@
   (host-write-string "wide edge ok")
   (host-newline)
   ;; AVM2: a shape placed on the timeline draws in the stage picture
+  ;; AVM2 addFrameScript accepts several frame/function pairs in one call
+  (put-table +rt-swf+ *avm2-fs-swf* 0 +avm2-fs-size+)
+  (when (= (rt-load +avm2-fs-size+) 1)
+    (host-write-string "avm2 frame scripts:") (host-newline)
+    (when (= (rt-start) 1)
+      (rt-slice 100000)
+      (rt-slice 100000))
+    (rt-report))
   (put-table +rt-swf+ *avm2-timeline-swf* 0 +avm2-timeline-size+)
   (when (= (rt-load +avm2-timeline-size+) 1)
     (when (= (rt-start) 1) (rt-slice 100000))

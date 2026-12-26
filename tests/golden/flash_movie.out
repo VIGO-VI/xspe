@@ -186,6 +186,12 @@ swf: v8 FWS frames 1 fps 24 tags 4 AVM1
 flash: stage 64x64 frames 1
 avm1 text hash 007F8836B9080000 red 16 black 4080
 wide edge ok
+swf: v9 FWS frames 2 fps 25 tags 6 AVM2
+avm2 frame scripts:
+flash: stage 0x0 frames 2
+frame-a
+frame-b
+avm2: returned
 swf: v9 FWS frames 1 fps 25 tags 7 AVM2
 flash: stage 100x100 frames 1
 avm2: returned

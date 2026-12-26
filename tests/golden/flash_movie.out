@@ -938,6 +938,29 @@ true
 true
 true
 swf: v8 FWS frames 1 fps 24 tags 4 AVM1
+avm1 date:
+flash: stage 32x32 frames 1
+0
+0
+1970
+0
+1
+4
+0
+Thu Jan 1 00:00:00 GMT+0000 1970
+86400000
+2
+2001
+1
+3
+6
+Sat Feb 3 04:05:06 GMT+0000 2001
+0
+NaN
+Invalid Date
+NaN
+0
+swf: v8 FWS frames 1 fps 24 tags 4 AVM1
 avm1 rect methods:
 flash: stage 32x32 frames 1
 10

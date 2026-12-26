@@ -3050,7 +3050,8 @@
 (defun hle-avm2-start (cpu)
   (declare (type isa.avm2:avm2 cpu))
   (setq *hle-timer-n* 0 *hle-cb-n* 0 *hle-pend-n* 0 *hle-clip-n* 0 *hle-in-n* 0
-        *hle-lst-n* 0 *hle-pend-ev-n* 0 *hle-amf-alias-n* 0 *hle-dict-n* 0)
+        *hle-lst-n* 0 *hle-pend-ev-n* 0 *hle-amf-alias-n* 0 *hle-dict-n* 0
+        *hle-dict-kv-n* 0)
   (hle-avm2-loader-reset)
   (setf (isa.avm2:avm2-array-class cpu) 0)
   (dotimes (i 128)

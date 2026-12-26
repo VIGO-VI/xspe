@@ -106,6 +106,12 @@ avm2: returned
 avm2 loader avm1 f2 hash 007F87F84223F6A3 red 0 blue 1521
 avm2: returned
 avm2 loader avm1 stopped hash 007F87F84223F6A3 red 0 blue 1521
+swf: v8 FWS frames 1 fps 24 tags 5 AVM1
+flash: stage 64x64 frames 1
+avm1 jpeg hash 008007FFFF7DF801 red 0 white 4095 px FFFE0000
+swf: v8 FWS frames 1 fps 24 tags 5 AVM1
+flash: stage 64x64 frames 1
+avm1 png hash 008007FF8CDA6AA6 red 100 white 3996
 swf: v9 FWS frames 1 fps 25 tags 4 AVM2
 flash: stage 0x0 frames 1
 avm2: returned

@@ -3,6 +3,26 @@
 
 (in-package :sys.flash)
 
+;; ctil --eval tests have no build model: wire the media interface to the
+;; pure-Lisp backend as a build with XSPE_MEDIA_HOST=lisp does, so the Flash
+;; JPEG path decodes through the media layer's chosen back end.
+(setf (symbol-function 'lib:host-media-open)
+      (lambda (codec) (declare (type u32 codec)) (lib:media-lisp-open codec)))
+(setf (symbol-function 'lib:host-media-input)
+      (lambda (h ea n) (declare (type u32 h ea n)) (lib:media-lisp-input h ea n)))
+(setf (symbol-function 'lib:host-media-decode)
+      (lambda (h n) (declare (type u32 h n)) (lib:media-lisp-decode h n)))
+(setf (symbol-function 'lib:host-media-width)
+      (lambda (h) (declare (type u32 h)) (lib:media-lisp-width h)))
+(setf (symbol-function 'lib:host-media-height)
+      (lambda (h) (declare (type u32 h)) (lib:media-lisp-height h)))
+(setf (symbol-function 'lib:host-media-image)
+      (lambda (h ea pitch format)
+        (declare (type u32 h ea pitch format))
+        (lib:media-lisp-image h ea pitch format)))
+(setf (symbol-function 'lib:host-media-close)
+      (lambda (h) (declare (type u32 h)) (lib:media-lisp-close h)))
+
 ;; two MPEG-1 layer III frames of tests/media/data/tone.mp3 (48 kHz stereo,
 ;; 128 kbit/s, a 440 Hz tone), as bytes
 (defparameter *tone-mp3*
@@ -741,20 +761,22 @@
         :methods (list (list :nparams 0 :locals 4 :maxstack 8 :code code))))))
 
 ;; An AVM2 SWF that loads a 10 x 10 red PNG into a Loader with loadBytes.
+(defparameter *tsw-tiny-png-bytes*
+  '(137 80 78 71 13 10 26 10 0 0 0 13 73 72 68 82 0 0 0 10 0 0 0 10
+    8 6 0 0 0 141 50 207 189 0 0 0 20 73 68 65 84 120 156 99 248 207
+    192 240 159 24 204 48 170 144 190 10 1 146 195 199 57 171 58 252
+    177 0 0 0 0 73 69 78 68 174 66 96 130))
 (defparameter *avm2-loader-image-swf-bytes*
-  (tsw-loader-image-swf
-    '(137 80 78 71 13 10 26 10 0 0 0 13 73 72 68 82 0 0 0 10 0 0 0 10
-      8 6 0 0 0 141 50 207 189 0 0 0 20 73 68 65 84 120 156 99 248 207
-      192 240 159 24 204 48 170 144 190 10 1 146 195 199 57 171 58 252
-      177 0 0 0 0 73 69 78 68 174 66 96 130)))
+  (tsw-loader-image-swf *tsw-tiny-png-bytes*))
 (defconstant +avm2-loader-image-size+ (length *avm2-loader-image-swf-bytes*))
 (defparameter *avm2-loader-image-swf*
   (make-array +avm2-loader-image-size+ :element-type '(unsigned-byte 8)
               :initial-contents *avm2-loader-image-swf-bytes*))
 ;; An AVM2 SWF that loads a 1 x 1 red JPEG into a Loader with loadBytes.
+(defparameter *tsw-tiny-jpeg-bytes*
+  '(255 216 255 224 0 16 74 70 73 70 0 1 1 0 0 72 0 72 0 0 255 225 0 76 69 120 105 102 0 0 77 77 0 42 0 0 0 8 0 1 135 105 0 4 0 0 0 1 0 0 0 26 0 0 0 0 0 3 160 1 0 3 0 0 0 1 0 1 0 0 160 2 0 4 0 0 0 1 0 0 0 1 160 3 0 4 0 0 0 1 0 0 0 1 0 0 0 0 255 237 0 56 80 104 111 116 111 115 104 111 112 32 51 46 48 0 56 66 73 77 4 4 0 0 0 0 0 0 56 66 73 77 4 37 0 0 0 0 0 16 212 29 140 217 143 0 178 4 233 128 9 152 236 248 66 126 255 192 0 17 8 0 1 0 1 3 1 17 0 2 17 1 3 17 1 255 196 0 31 0 0 1 5 1 1 1 1 1 1 0 0 0 0 0 0 0 0 1 2 3 4 5 6 7 8 9 10 11 255 196 0 181 16 0 2 1 3 3 2 4 3 5 5 4 4 0 0 1 125 1 2 3 0 4 17 5 18 33 49 65 6 19 81 97 7 34 113 20 50 129 145 161 8 35 66 177 193 21 82 209 240 36 51 98 114 130 9 10 22 23 24 25 26 37 38 39 40 41 42 52 53 54 55 56 57 58 67 68 69 70 71 72 73 74 83 84 85 86 87 88 89 90 99 100 101 102 103 104 105 106 115 116 117 118 119 120 121 122 131 132 133 134 135 136 137 138 146 147 148 149 150 151 152 153 154 162 163 164 165 166 167 168 169 170 178 179 180 181 182 183 184 185 186 194 195 196 197 198 199 200 201 202 210 211 212 213 214 215 216 217 218 225 226 227 228 229 230 231 232 233 234 241 242 243 244 245 246 247 248 249 250 255 196 0 31 1 0 3 1 1 1 1 1 1 1 1 1 0 0 0 0 0 0 1 2 3 4 5 6 7 8 9 10 11 255 196 0 181 17 0 2 1 2 4 4 3 4 7 5 4 4 0 1 2 119 0 1 2 3 17 4 5 33 49 6 18 65 81 7 97 113 19 34 50 129 8 20 66 145 161 177 193 9 35 51 82 240 21 98 114 209 10 22 36 52 225 37 241 23 24 25 26 38 39 40 41 42 53 54 55 56 57 58 67 68 69 70 71 72 73 74 83 84 85 86 87 88 89 90 99 100 101 102 103 104 105 106 115 116 117 118 119 120 121 122 130 131 132 133 134 135 136 137 138 146 147 148 149 150 151 152 153 154 162 163 164 165 166 167 168 169 170 178 179 180 181 182 183 184 185 186 194 195 196 197 198 199 200 201 202 210 211 212 213 214 215 216 217 218 226 227 228 229 230 231 232 233 234 242 243 244 245 246 247 248 249 250 255 219 0 67 0 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 255 219 0 67 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 255 221 0 4 0 1 255 218 0 12 3 1 0 2 17 3 17 0 63 0 252 95 175 242 156 255 0 191 131 255 217))
 (defparameter *avm2-loader-jpeg-swf-bytes*
-  (tsw-loader-image-swf
-    '(255 216 255 224 0 16 74 70 73 70 0 1 1 0 0 72 0 72 0 0 255 225 0 76 69 120 105 102 0 0 77 77 0 42 0 0 0 8 0 1 135 105 0 4 0 0 0 1 0 0 0 26 0 0 0 0 0 3 160 1 0 3 0 0 0 1 0 1 0 0 160 2 0 4 0 0 0 1 0 0 0 1 160 3 0 4 0 0 0 1 0 0 0 1 0 0 0 0 255 237 0 56 80 104 111 116 111 115 104 111 112 32 51 46 48 0 56 66 73 77 4 4 0 0 0 0 0 0 56 66 73 77 4 37 0 0 0 0 0 16 212 29 140 217 143 0 178 4 233 128 9 152 236 248 66 126 255 192 0 17 8 0 1 0 1 3 1 17 0 2 17 1 3 17 1 255 196 0 31 0 0 1 5 1 1 1 1 1 1 0 0 0 0 0 0 0 0 1 2 3 4 5 6 7 8 9 10 11 255 196 0 181 16 0 2 1 3 3 2 4 3 5 5 4 4 0 0 1 125 1 2 3 0 4 17 5 18 33 49 65 6 19 81 97 7 34 113 20 50 129 145 161 8 35 66 177 193 21 82 209 240 36 51 98 114 130 9 10 22 23 24 25 26 37 38 39 40 41 42 52 53 54 55 56 57 58 67 68 69 70 71 72 73 74 83 84 85 86 87 88 89 90 99 100 101 102 103 104 105 106 115 116 117 118 119 120 121 122 131 132 133 134 135 136 137 138 146 147 148 149 150 151 152 153 154 162 163 164 165 166 167 168 169 170 178 179 180 181 182 183 184 185 186 194 195 196 197 198 199 200 201 202 210 211 212 213 214 215 216 217 218 225 226 227 228 229 230 231 232 233 234 241 242 243 244 245 246 247 248 249 250 255 196 0 31 1 0 3 1 1 1 1 1 1 1 1 1 0 0 0 0 0 0 1 2 3 4 5 6 7 8 9 10 11 255 196 0 181 17 0 2 1 2 4 4 3 4 7 5 4 4 0 1 2 119 0 1 2 3 17 4 5 33 49 6 18 65 81 7 97 113 19 34 50 129 8 20 66 145 161 177 193 9 35 51 82 240 21 98 114 209 10 22 36 52 225 37 241 23 24 25 26 38 39 40 41 42 53 54 55 56 57 58 67 68 69 70 71 72 73 74 83 84 85 86 87 88 89 90 99 100 101 102 103 104 105 106 115 116 117 118 119 120 121 122 130 131 132 133 134 135 136 137 138 146 147 148 149 150 151 152 153 154 162 163 164 165 166 167 168 169 170 178 179 180 181 182 183 184 185 186 194 195 196 197 198 199 200 201 202 210 211 212 213 214 215 216 217 218 226 227 228 229 230 231 232 233 234 242 243 244 245 246 247 248 249 250 255 219 0 67 0 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 255 219 0 67 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 255 221 0 4 0 1 255 218 0 12 3 1 0 2 17 3 17 0 63 0 252 95 175 242 156 255 0 191 131 255 217)))
+  (tsw-loader-image-swf *tsw-tiny-jpeg-bytes*))
 (defconstant +avm2-loader-jpeg-size+ (length *avm2-loader-jpeg-swf-bytes*))
 (defparameter *avm2-loader-jpeg-swf*
   (make-array +avm2-loader-jpeg-size+ :element-type '(unsigned-byte 8)
@@ -1879,6 +1901,38 @@
 (defparameter *draw-swf*
   (make-array +draw-swf-size+ :element-type '(unsigned-byte 8) :initial-contents *draw-swf-bytes*))
 
+;; An AVM1 SWF with a 1 x 1 red DefineBitsJPEG2 bitmap on frame 1.
+(defparameter *avm1-jpeg-swf-bytes*
+  (let* ((img (tsw-tag 21 (append (tsw-u16 1) *tsw-tiny-jpeg-bytes*)))
+         (place (tsw-tag 26 (append (list 6 1 0 1 0) (tsw-matrix-identity))))
+         (bg (tsw-tag 9 (list 255 255 255)))
+         (show (tsw-tag 1 nil))
+         (end (tsw-tag 0 nil))
+         (tags (append bg img place show end))
+         (body (append (tsw-rect 0 1280 0 1280) (list 0 24) (tsw-u16 1) tags))
+         (flen (+ 8 (length body))))
+    (append (list 70 87 83 8) (tsw-u32 flen) body)))
+(defconstant +avm1-jpeg-size+ (length *avm1-jpeg-swf-bytes*))
+(defparameter *avm1-jpeg-swf*
+  (make-array +avm1-jpeg-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm1-jpeg-swf-bytes*))
+
+;; An AVM1 SWF with a 10 x 10 red DefineBitsJPEG2 PNG bitmap on frame 1.
+(defparameter *avm1-png-swf-bytes*
+  (let* ((img (tsw-tag 21 (append (tsw-u16 1) *tsw-tiny-png-bytes*)))
+         (place (tsw-tag 26 (append (list 6 1 0 1 0) (tsw-matrix-identity))))
+         (bg (tsw-tag 9 (list 255 255 255)))
+         (show (tsw-tag 1 nil))
+         (end (tsw-tag 0 nil))
+         (tags (append bg img place show end))
+         (body (append (tsw-rect 0 1280 0 1280) (list 0 24) (tsw-u16 1) tags))
+         (flen (+ 8 (length body))))
+    (append (list 70 87 83 8) (tsw-u32 flen) body)))
+(defconstant +avm1-png-size+ (length *avm1-png-swf-bytes*))
+(defparameter *avm1-png-swf*
+  (make-array +avm1-png-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm1-png-swf-bytes*))
+
 ;; An AVM1 SWF whose frame action creates a TextField at (10, 10) and sets
 ;; its text to HELLO in red.
 (defparameter *avm1-text-swf-bytes*
@@ -2512,6 +2566,30 @@
       (host-write-string " red ") (host-write-udec (fb-count #xFFFF0000))
       (host-write-string " blue ") (host-write-udec (fb-count #xFF0000FF))
       (host-newline)))
+  ;; AVM1 DefineBitsJPEG2 decodes a 1 x 1 red JPEG bitmap
+  (put-table +rt-swf+ *avm1-jpeg-swf* 0 +avm1-jpeg-size+)
+  (when (= (rt-load +avm1-jpeg-size+) 1)
+    (when (= (rt-start) 1)
+      (movie-run)
+      (movie-render))
+    (host-write-string "avm1 jpeg hash ")
+    (host-write-hex (fb-hash) 16)
+    (host-write-string " red ") (host-write-udec (fb-count #xFFFF0000))
+    (host-write-string " white ") (host-write-udec (fb-count #xFFFFFFFF))
+    (host-write-string " px ")
+    (host-write-hex (mem-read 32 (+ *fb-ea* 0)) 8)
+    (host-newline))
+  ;; AVM1 DefineBitsJPEG2 decodes a 10 x 10 red PNG bitmap
+  (put-table +rt-swf+ *avm1-png-swf* 0 +avm1-png-size+)
+  (when (= (rt-load +avm1-png-size+) 1)
+    (when (= (rt-start) 1)
+      (movie-run)
+      (movie-render))
+    (host-write-string "avm1 png hash ")
+    (host-write-hex (fb-hash) 16)
+    (host-write-string " red ") (host-write-udec (fb-count #xFFFF0000))
+    (host-write-string " white ") (host-write-udec (fb-count #xFFFFFFFF))
+    (host-newline))
   ;; AVM2 Loader loadBytes displays a PNG Bitmap
   (put-table +rt-swf+ *avm2-loader-image-swf* 0 +avm2-loader-image-size+)
   (when (= (rt-load +avm2-loader-image-size+) 1)

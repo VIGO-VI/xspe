@@ -69,6 +69,8 @@
 (defparameter *mv-insns* 0)
 (defparameter *mv-cur-movie* 0)
 (defparameter *mv-draw-mid* 0)
+;; set while replaying earlier frames of a nested AVM1 timeline for display
+(defparameter *hle-swf-avm1-skip* 0)
 
 (declaim (notinline draw-clear draw-reset-all))
 
@@ -587,7 +589,8 @@
 (defun mv-action (mid pay len)
   "run the AVM1 action block [PAY, PAY+LEN) in MID"
   (declare (type u16 mid) (type u32 pay len))
-  (when (or (/= *rt-vm* +vm-avm1+) (= len 0)) (return-from mv-action nil))
+  (when (or (/= *rt-vm* +vm-avm1+) (/= *hle-swf-avm1-skip* 0) (= len 0))
+    (return-from mv-action nil))
   (let ((cpu *rt-avm1*)
         (old *mv-cur-movie*))
     (declare (type isa.avm1:avm1 cpu) (type u32 old))

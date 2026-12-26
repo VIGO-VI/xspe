@@ -95,6 +95,19 @@ avm2: returned
 avm2 loaded script stopped hash 007F87F84223F6A3 red 0 blue 1521
 swf: v9 FWS frames 1 fps 25 tags 4 AVM2
 flash: stage 0x0 frames 1
+64
+64
+avm2: returned
+nested avm1 f1
+avm2: returned
+avm2 loader avm1 f1 hash 007FCA1BF6A30000 red 1521 blue 0
+nested avm1 f2
+avm2: returned
+avm2 loader avm1 f2 hash 007F87F84223F6A3 red 0 blue 1521
+avm2: returned
+avm2 loader avm1 stopped hash 007F87F84223F6A3 red 0 blue 1521
+swf: v9 FWS frames 1 fps 25 tags 4 AVM2
+flash: stage 0x0 frames 1
 avm2: returned
 avm2 loader image hash 008007FF8CDA6AA6 red 100 white 3996
 swf: v9 FWS frames 1 fps 25 tags 4 AVM2

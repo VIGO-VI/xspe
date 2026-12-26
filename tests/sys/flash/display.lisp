@@ -923,6 +923,56 @@
   (make-array +avm2-applyfilter-size+ :element-type '(unsigned-byte 8)
               :initial-contents *avm2-applyfilter-swf-bytes*))
 
+;; An AVM2 SWF that applies a BevelFilter and a ConvolutionFilter to Sprites.
+;; Strings are 1-based: 2 stage, 3 Sprite, 4 graphics, 5 BevelFilter,
+;; 6 ConvolutionFilter, 7 Array, 8 beginFill, 9 drawRect, 10 filters,
+;; 11 addChild, 12 inner.
+(defparameter *avm2-filter3-swf-bytes*
+  (isa.avm2:avm2-swf-bytes
+    (isa.avm2:avm2-abc-bytes
+      :strings '("" "stage" "Sprite" "graphics" "BevelFilter"
+                 "ConvolutionFilter" "Array" "beginFill" "drawRect"
+                 "filters" "addChild" "inner")
+      :namespaces '((22 1))
+      :multinames (cons '(7 1 1) (loop for i from 2 to 12 collect (list 7 1 i)))
+      :methods
+      (list
+        '(:nparams 0 :locals 7 :maxstack 20
+          :code
+          ((getlex 2) (setlocal 1)
+           ;; red 4 x 4 square with an inner bevel
+           (findpropstrict 3) (constructprop 3 0) (setlocal 2)
+           (getlocal 2) (getproperty 4) (setlocal 3)
+           (getlocal 3) (pushshort 16711680) (callpropvoid 8 1)
+           (getlocal 3) (pushbyte 10) (pushbyte 10) (pushbyte 4) (pushbyte 4)
+           (callpropvoid 9 4)
+           (findpropstrict 5) (pushbyte 1) (pushbyte 0)
+           (pushshort 16777215) (pushbyte 1) (pushbyte 0) (pushbyte 1)
+           (pushbyte 1) (pushbyte 1) (pushbyte 1) (pushbyte 1)
+           (pushstring 12) (pushfalse) (constructprop 5 12) (setlocal 4)
+           (findpropstrict 7) (getlocal 4) (constructprop 7 1) (setlocal 5)
+           (getlocal 2) (getlocal 5) (setproperty 10)
+           (getlocal 1) (getlocal 2) (callpropvoid 11 1)
+           ;; red 4 x 4 square with a 1 x 1 zero convolution matrix
+           (findpropstrict 3) (constructprop 3 0) (setlocal 2)
+           (getlocal 2) (getproperty 4) (setlocal 3)
+           (getlocal 3) (pushshort 16711680) (callpropvoid 8 1)
+           (getlocal 3) (pushbyte 20) (pushbyte 10) (pushbyte 4) (pushbyte 4)
+           (callpropvoid 9 4)
+           (findpropstrict 7) (pushbyte 0) (pushbyte 0)
+           (constructprop 7 2) (setlocal 6)
+           (findpropstrict 6) (pushbyte 1) (pushbyte 1) (getlocal 6)
+           (pushbyte 1) (pushbyte 0) (pushtrue) (pushtrue)
+           (pushbyte 0) (pushbyte 0) (constructprop 6 9) (setlocal 4)
+           (findpropstrict 7) (getlocal 4) (constructprop 7 1) (setlocal 5)
+           (getlocal 2) (getlocal 5) (setproperty 10)
+           (getlocal 1) (getlocal 2) (callpropvoid 11 1)
+           (returnvoid)))))))
+(defconstant +avm2-filter3-size+ (length *avm2-filter3-swf-bytes*))
+(defparameter *avm2-filter3-swf*
+  (make-array +avm2-filter3-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm2-filter3-swf-bytes*))
+
 ;; An AVM2 SWF that draws a red 20 x 20 square through the Graphics API and adds
 ;; it to the stage. Strings are 1-based in the pool: 2 "trace", 3 "stage",
 ;; 4 "Sprite", 5 "graphics", 6 "beginFill", 7 "drawRect", 8 "endFill", 9 "addChild".
@@ -10942,6 +10992,24 @@
       (host-write-string " black ") (host-write-udec (fb-count #xFF000000))
       (host-write-string " swap ") (host-write-udec (fb-count #xFF996633))
       (dolist (p '((9 10) (10 10) (11 11) (12 11) (11 12) (12 12) (13 13) (14 13)))
+        (host-write-string " px ")
+        (host-write-udec (first p)) (host-write-string ",")
+        (host-write-udec (second p)) (host-write-string "=")
+        (host-write-hex (mem-read 32 (+ *fb-ea*
+                                        (* 4 (+ (* (second p) 64) (first p))))) 8))
+      (host-newline)))
+  ;; AVM2 BevelFilter and ConvolutionFilter rendering
+  (put-table +rt-swf+ *avm2-filter3-swf* 0 +avm2-filter3-size+)
+  (when (= (rt-load +avm2-filter3-size+) 1)
+    (when (= (rt-start) 1) (mv-goto 0 1 0) (rt-run 100000))
+    (rt-report)
+    (when (= (fb-alloc 64 64) 1)
+      (hle-avm2-render)
+      (host-write-string "avm2 filter3 hash ") (host-write-hex (fb-hash) 16)
+      (host-write-string " black ") (host-write-udec (fb-count #xFF000000))
+      (host-write-string " red ") (host-write-udec (fb-count #xFFFF0000))
+      (dolist (p '((9 10) (10 10) (11 10) (12 10) (13 10) (14 10)
+                   (19 10) (20 10) (23 13) (24 10)))
         (host-write-string " px ")
         (host-write-udec (first p)) (host-write-string ",")
         (host-write-udec (second p)) (host-write-string "=")

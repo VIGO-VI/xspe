@@ -91,6 +91,10 @@ avm2: returned
 avm2 applyfilter hash 008007D6173DEC93 black 12 swap 1 px 9,10=FFFFFFFF px 10,10=FF000000 px 11,11=FF0000FF px 12,11=FF00FF00 px 11,12=FFFF0000 px 12,12=FF996633 px 13,13=FF000000 px 14,13=FFFFFFFF
 swf: v9 FWS frames 1 fps 25 tags 4 AVM2
 flash: stage 0x0 frames 1
+avm2: returned
+avm2 filter3 hash 008007C4C81C4A84 black 20 red 8 px 9,10=FFFFFFFF px 10,10=FFFFFFFF px 11,10=FFFF0000 px 12,10=FFFF0000 px 13,10=FF000000 px 14,10=FFFFFFFF px 19,10=FFFFFFFF px 20,10=FF000000 px 23,13=FF000000 px 24,10=FFFFFFFF
+swf: v9 FWS frames 1 fps 25 tags 4 AVM2
+flash: stage 0x0 frames 1
 1080346420
 6604596
 1075065944

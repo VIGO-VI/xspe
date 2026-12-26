@@ -1455,6 +1455,100 @@
   (make-array +avm2-amf-vec-size+ :element-type '(unsigned-byte 8)
               :initial-contents *avm2-amf-vec-swf-bytes*))
 
+;; An AVM2 SWF that registers a class alias, reads an AMF3 class instance
+;; with a sealed slot and a dynamic member, and checks the class, slot,
+;; property and alias query.  Strings are 1-based: 1 trace, 2 Box, 3 v,
+;; 4 Object, 5 com.TestBox, 6 registerClassAlias, 7 getQualifiedClassName,
+;; 8 getClassByAlias, 9 d, 10 ByteArray, 11 writeByte, 12 position,
+;; 13 readObject.
+(defparameter *avm2-amf-class-swf-bytes*
+  (let ((code
+          (append
+            (list '(pushnull) '(newclass 0) '(pop)
+                  '(findpropstrict 6) '(pushstring 5) '(getlex 2)
+                  '(callproperty 6 2) '(pop)
+                  '(findpropstrict 10) '(constructprop 10 0) '(setlocal_1))
+            (loop for b in '(10 27 23 99 111 109 46 84 101 115 116 66 111 120
+                             3 118 4 42 3 100 6 5 104 105 1)
+                  append (list '(getlocal_1) (list 'pushshort b)
+                               '(callpropvoid 11 1)))
+            (list '(getlocal_1) '(pushbyte 0) '(setproperty 12)
+                  '(getlocal_1) '(callproperty 13 0) '(setlocal_2)
+                  '(findpropstrict 1) '(findpropstrict 7) '(getlocal_2)
+                  '(callproperty 7 1) '(callpropvoid 1 1)
+                  '(findpropstrict 1) '(getlocal_2) '(getproperty 3)
+                  '(callpropvoid 1 1)
+                  '(findpropstrict 1) '(getlocal_2) '(getslot 1)
+                  '(callpropvoid 1 1)
+                  '(findpropstrict 1) '(getlocal_2) '(getproperty 9)
+                  '(callpropvoid 1 1)
+                  '(findpropstrict 1) '(findpropstrict 7) '(findpropstrict 8)
+                  '(pushstring 5) '(callproperty 8 1) '(callproperty 7 1)
+                  '(callpropvoid 1 1)
+                  '(returnvoid)))))
+    (isa.avm2:avm2-swf-bytes
+      (isa.avm2:avm2-abc-bytes
+        :strings '("trace" "Box" "v" "Object" "com.TestBox"
+                   "registerClassAlias" "getQualifiedClassName"
+                   "getClassByAlias" "d" "ByteArray" "writeByte"
+                   "position" "readObject")
+        :namespaces '((22 1))
+        :multinames (loop for i from 1 to 13 collect (list 7 1 i))
+        :classes (list '(:name 2 :super 4 :init 1
+                         :itraits ((:slot 3 1 0 0))))
+        :scripts (list '(:init 0 :straits ((:class 2 0))))
+        :methods (list
+                   (list :nparams 0 :locals 3 :maxstack 16 :code code)
+                   '(:nparams 0 :locals 2 :maxstack 4
+                     :code ((getlocal_0) (pushscope)
+                            (getlocal_0) (constructsuper 0)
+                            (returnvoid)))))
+      :symbols '((0 "Box")))))
+(defconstant +avm2-amf-class-size+ (length *avm2-amf-class-swf-bytes*))
+(defparameter *avm2-amf-class-swf*
+  (make-array +avm2-amf-class-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm2-amf-class-swf-bytes*))
+
+;; An AVM2 SWF that creates a weak-key Dictionary, stores a property, writes
+;; it with AMF3, reads it back and writes the decoded dictionary again.
+;; Strings are 1-based: 1 trace, 2 Dictionary, 3 a, 4 getQualifiedClassName,
+;; 5 ByteArray, 6 writeObject, 7 position, 8 readObject, 9 length.
+(defparameter *avm2-dict-swf-bytes*
+  (isa.avm2:avm2-swf-bytes
+    (isa.avm2:avm2-abc-bytes
+      :strings '("trace" "Dictionary" "a" "getQualifiedClassName"
+                 "ByteArray" "writeObject" "position" "readObject" "length")
+      :namespaces '((22 1))
+      :multinames (loop for i from 1 to 9 collect (list 7 1 i))
+      :methods (list
+                 '(:nparams 0 :locals 4 :maxstack 10
+                   :code ((findpropstrict 2) (pushtrue)
+                          (constructprop 2 1) (setlocal_1)
+                          (getlocal_1) (pushbyte 7) (setproperty 3)
+                          (findpropstrict 1) (getlocal_1) (getproperty 3)
+                          (callpropvoid 1 1)
+                          (findpropstrict 1) (findpropstrict 4) (getlocal_1)
+                          (callproperty 4 1) (callpropvoid 1 1)
+                          (findpropstrict 5) (constructprop 5 0) (setlocal_2)
+                          (getlocal_2) (getlocal_1) (callpropvoid 6 1)
+                          (findpropstrict 1) (getlocal_2) (getproperty 9)
+                          (callpropvoid 1 1)
+                          (getlocal_2) (pushbyte 0) (setproperty 7)
+                          (getlocal_2) (callproperty 8 0) (setlocal_3)
+                          (findpropstrict 1) (getlocal_3) (getproperty 3)
+                          (callpropvoid 1 1)
+                          (findpropstrict 1) (findpropstrict 4) (getlocal_3)
+                          (callproperty 4 1) (callpropvoid 1 1)
+                          (findpropstrict 5) (constructprop 5 0) (setlocal_2)
+                          (getlocal_2) (getlocal_3) (callpropvoid 6 1)
+                          (findpropstrict 1) (getlocal_2) (getproperty 9)
+                          (callpropvoid 1 1)
+                          (returnvoid)))))))
+(defconstant +avm2-dict-size+ (length *avm2-dict-swf-bytes*))
+(defparameter *avm2-dict-swf*
+  (make-array +avm2-dict-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm2-dict-swf-bytes*))
+
 ;; An AVM1 SWF with a DefineFont2 named TestFont and a centred HTML
 ;; DefineEditText whose visible initial text is A in red.
 (defparameter *avm1-edit-text-swf-bytes*
@@ -2377,6 +2471,16 @@
   ;; AVM2 AMF3 typed vector decode and re-encode
   (put-table +rt-swf+ *avm2-amf-vec-swf* 0 +avm2-amf-vec-size+)
   (when (= (rt-load +avm2-amf-vec-size+) 1)
+    (when (= (rt-start) 1) (mv-goto 0 1 0) (rt-run 100000))
+    (rt-report))
+  ;; AVM2 AMF3 class identity, slot member and alias reader
+  (put-table +rt-swf+ *avm2-amf-class-swf* 0 +avm2-amf-class-size+)
+  (when (= (rt-load +avm2-amf-class-size+) 1)
+    (when (= (rt-start) 1) (mv-goto 0 1 0) (rt-run 100000))
+    (rt-report))
+  ;; AVM2 Dictionary runtime and AMF3 dictionary round trip
+  (put-table +rt-swf+ *avm2-dict-swf* 0 +avm2-dict-size+)
+  (when (= (rt-load +avm2-dict-size+) 1)
     (when (= (rt-start) 1) (mv-goto 0 1 0) (rt-run 100000))
     (rt-report))
   ;; AVM2 stage keyboard and mouse event listeners receive input events

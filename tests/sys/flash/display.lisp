@@ -785,6 +785,44 @@
          (body (append (tsw-rect 0 1280 0 1280) (list 0 25) (tsw-u16 2) tags))
          (flen (+ 8 (length body))))
     (append (list 70 87 83 9) (tsw-u32 flen) body)))
+;; A two-frame nested AVM1 SWF with the same shapes whose frame actions trace
+;; and stop on frame 2.
+(defparameter *hle-loader-avm1-inner-bytes*
+  (let* ((shape1 (tsw-tag 2 (append (tsw-u16 1) (tsw-rect 500 1500 500 1500)
+                                    (list 1 0 255 0 0)
+                                    (list 0)
+                                    (list #x10)
+                                    (tsw-shape-records))))
+         (shape2 (tsw-tag 2 (append (tsw-u16 2) (tsw-rect 500 1500 500 1500)
+                                    (list 1 0 0 0 255)
+                                    (list 0)
+                                    (list #x10)
+                                    (tsw-shape-records))))
+         (place1 (tsw-tag 26 (append (list 6 1 0 1 0)
+                                     (tsw-matrix-identity))))
+         (place2 (tsw-tag 26 (append (list 6 1 0 2 0)
+                                     (tsw-matrix-identity))))
+         (remove (tsw-tag 28 (tsw-u16 1)))
+         (bg (tsw-tag 9 (list 0 0 0)))
+         (show (tsw-tag 1 nil))
+         (end (tsw-tag 0 nil))
+         (act1 (tsw-tag 12
+                 (isa.avm1:avm1-assemble
+                   '((isa.avm1::action-push (:str "nested avm1 f1"))
+                     (isa.avm1::action-trace)))))
+         (act2 (tsw-tag 12
+                 (isa.avm1:avm1-assemble
+                   '((isa.avm1::action-push (:str "nested avm1 f2"))
+                     (isa.avm1::action-trace)
+                     (isa.avm1::action-push (:i32 0) (:str "_root"))
+                     (isa.avm1::action-get-variable)
+                     (isa.avm1::action-push (:str "stop"))
+                     (isa.avm1::action-call-method)
+                     (isa.avm1::action-pop)))))
+         (tags (append bg shape1 shape2 place1 act1 show remove place2 act2 show end))
+         (body (append (tsw-rect 0 1280 0 1280) (list 0 25) (tsw-u16 2) tags))
+         (flen (+ 8 (length body))))
+    (append (list 70 87 83 9) (tsw-u32 flen) body)))
 ;; An AVM2 SWF that loads the nested SWF into a Loader with loadBytes.
 (defparameter *avm2-loader-swf-bytes*
   (tsw-loader-swf *hle-loader-swf-inner-bytes*))
@@ -792,6 +830,12 @@
 (defparameter *avm2-loader-swf*
   (make-array +avm2-loader-swf-size+ :element-type '(unsigned-byte 8)
               :initial-contents *avm2-loader-swf-bytes*))
+(defparameter *avm2-loader-avm1-swf-bytes*
+  (tsw-loader-script-swf *hle-loader-avm1-inner-bytes*))
+(defconstant +avm2-loader-avm1-size+ (length *avm2-loader-avm1-swf-bytes*))
+(defparameter *avm2-loader-avm1-swf*
+  (make-array +avm2-loader-avm1-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm2-loader-avm1-swf-bytes*))
 
 ;; A two-frame nested SWF whose AVM2 document class Nested extends
 ;; MovieClip.  Its constructor traces, registers frame scripts for frames
@@ -2430,6 +2474,40 @@
     (when (= (fb-alloc 64 64) 1)
       (hle-avm2-render)
       (host-write-string "avm2 loaded script stopped hash ")
+      (host-write-hex (fb-hash) 16)
+      (host-write-string " red ") (host-write-udec (fb-count #xFFFF0000))
+      (host-write-string " blue ") (host-write-udec (fb-count #xFF0000FF))
+      (host-newline)))
+  ;; Nested AVM1 Loader frame actions trace and stop on frame 2
+  (put-table +rt-swf+ *avm2-loader-avm1-swf* 0 +avm2-loader-avm1-size+)
+  (when (= (rt-load +avm2-loader-avm1-size+) 1)
+    (when (= (rt-start) 1)
+      (mv-goto 0 1 0)
+      (rt-slice 100000))
+    (rt-report)
+    (rt-slice 100000)
+    (rt-report)
+    (when (= (fb-alloc 64 64) 1)
+      (hle-avm2-render)
+      (host-write-string "avm2 loader avm1 f1 hash ")
+      (host-write-hex (fb-hash) 16)
+      (host-write-string " red ") (host-write-udec (fb-count #xFFFF0000))
+      (host-write-string " blue ") (host-write-udec (fb-count #xFF0000FF))
+      (host-newline))
+    (rt-slice 100000)
+    (rt-report)
+    (when (= (fb-alloc 64 64) 1)
+      (hle-avm2-render)
+      (host-write-string "avm2 loader avm1 f2 hash ")
+      (host-write-hex (fb-hash) 16)
+      (host-write-string " red ") (host-write-udec (fb-count #xFFFF0000))
+      (host-write-string " blue ") (host-write-udec (fb-count #xFF0000FF))
+      (host-newline))
+    (rt-slice 100000)
+    (rt-report)
+    (when (= (fb-alloc 64 64) 1)
+      (hle-avm2-render)
+      (host-write-string "avm2 loader avm1 stopped hash ")
       (host-write-hex (fb-hash) 16)
       (host-write-string " red ") (host-write-udec (fb-count #xFFFF0000))
       (host-write-string " blue ") (host-write-udec (fb-count #xFF0000FF))

@@ -6,8 +6,9 @@
 ;;;; timeline placement and software rasterizer on the nested SWF, and wraps
 ;;;; the rendered pixels in a Bitmap under a display-object content wrapper.
 ;;;; The root dictionary, display lists, stage and framebuffer are then
-;;;; restored.  Nested scripts, later frames and nested Loader events are not
-;;;; run, and the loaded stage size is capped at 2048 pixels per side.
+;;;; restored.  Nested AVM2 and AVM1 scripts run on later frames through
+;;;; isolated VMs, nested loader progress and open events are not dispatched,
+;;;; and the loaded stage size is capped at 2048 pixels per side.
 
 (in-package :sys.flash)
 
@@ -59,7 +60,6 @@
 (defparameter *hle-swf-sv-audio* 0)
 
 ;; active nested SWF timelines, at most one per loaded content wrapper
-(defconstant +hle-swf-max+ 64)
 (defparameter *hle-swf-n* 0)
 (defparameter *hle-swf-active* (make-array +hle-swf-max+ :element-type '(unsigned-byte 8) :initial-element 0))
 (defparameter *hle-swf-owner* (make-array +hle-swf-max+ :element-type '(unsigned-byte 32) :initial-element 0))
@@ -788,20 +788,27 @@
       (setq slot *hle-swf-n*
             *hle-swf-n* (+ *hle-swf-n* 1)))
     (when (< slot +hle-swf-max+)
-      (setf (aref *hle-swf-active* slot) 1
-            (aref *hle-swf-owner* slot) owner
-            (aref *hle-swf-content* slot) content
-            (aref *hle-swf-bmp* slot) bmp
-            (aref *hle-swf-bd* slot) bd
-            (aref *hle-swf-px* slot) px
-            (aref *hle-swf-ix* slot) ix
-            (aref *hle-swf-w* slot) w
-            (aref *hle-swf-h* slot) h
-            (aref *hle-swf-total* slot) (if (< total 1) 1 total)
-            (aref *hle-swf-frame* slot) 1
-            (aref *hle-swf-vm-slot* slot) (wrap 8 vm)
-            (aref *hle-swf-playing* slot) 1
-            (aref *hle-swf-initdone* slot) 0))
+      (let ((avm1 (if (= vm +hle-swf-vm-max+)
+                      (if (= (hle-swf-avm1-swf-p ix) 1)
+                          (hle-swf-avm1-vm-alloc)
+                          +hle-swf-avm1-vm-max+)
+                      +hle-swf-avm1-vm-max+)))
+        (declare (type u32 avm1))
+        (setf (aref *hle-swf-active* slot) 1
+              (aref *hle-swf-owner* slot) owner
+              (aref *hle-swf-content* slot) content
+              (aref *hle-swf-bmp* slot) bmp
+              (aref *hle-swf-bd* slot) bd
+              (aref *hle-swf-px* slot) px
+              (aref *hle-swf-ix* slot) ix
+              (aref *hle-swf-w* slot) w
+              (aref *hle-swf-h* slot) h
+              (aref *hle-swf-total* slot) (if (< total 1) 1 total)
+              (aref *hle-swf-frame* slot) 1
+              (aref *hle-swf-vm-slot* slot) (wrap 8 vm)
+              (aref *hle-swf-avm1-vm-slot* slot) (wrap 8 avm1)
+              (aref *hle-swf-playing* slot) 1
+              (aref *hle-swf-initdone* slot) 0)))
     slot))
 
 (defun hle-swf-render-frame (cpu slot ix target w h px newframe)
@@ -814,21 +821,26 @@
   (movie-reset)
   (hle-swf-swfix-restore)
   (setq *fb-ea* px *fb-w* w *fb-h* h *fb-ok* 1)
-  (mv-prime 0)
-  (when (> target 1)
-    (dotimes (i +mv-max+)
-      (setf (aref *mv-fresh* i) 0))
-    (let ((k 2))
-      (declare (type u32 k))
-      (loop while (<= k target) do
-        (movie-step 0 0)
-        (setq k (+ k 1)))))
-  (let ((vm (wrap 32 (aref *hle-swf-vm-slot* slot))))
-    (declare (type u32 vm))
-    (when (< vm +hle-swf-vm-max+)
-      (setf (aref *mv-obj* 0) (aref *hle-swf-content* slot))
-      (hle-swf-vm-run-frame cpu vm slot target newframe)))
-  (movie-render)
+  (let ((avm1 (wrap 32 (aref *hle-swf-avm1-vm-slot* slot))))
+    (declare (type u32 avm1))
+    (if (< avm1 +hle-swf-avm1-vm-max+)
+        (hle-swf-avm1-render slot avm1 ix target newframe)
+      (progn
+        (mv-prime 0)
+        (when (> target 1)
+          (dotimes (i +mv-max+)
+            (setf (aref *mv-fresh* i) 0))
+          (let ((k 2))
+            (declare (type u32 k))
+            (loop while (<= k target) do
+              (movie-step 0 0)
+              (setq k (+ k 1)))))
+        (let ((vm (wrap 32 (aref *hle-swf-vm-slot* slot))))
+          (declare (type u32 vm))
+          (when (< vm +hle-swf-vm-max+)
+            (setf (aref *mv-obj* 0) (aref *hle-swf-content* slot))
+            (hle-swf-vm-run-frame cpu vm slot target newframe)))
+        (movie-render))))
   (hle-swf-pixel-le px (wrap 32 (* w h)))
   (hle-swf-restore-root)
   nil)
@@ -838,8 +850,11 @@
   (setq *hle-swf-n* 0)
   (dotimes (i +hle-swf-vm-max+)
     (setf (aref *hle-swf-vm-used* i) 0))
+  (dotimes (i +hle-swf-avm1-vm-max+)
+    (setf (aref *hle-swf-avm1-used* i) 0))
   (dotimes (i +hle-swf-max+)
-    (setf (aref *hle-swf-vm-slot* i) +hle-swf-vm-max+))
+    (setf (aref *hle-swf-vm-slot* i) +hle-swf-vm-max+
+          (aref *hle-swf-avm1-vm-slot* i) +hle-swf-avm1-vm-max+))
   nil)
 
 (defun hle-avm2-loader-tick ()
@@ -863,10 +878,12 @@
             (declare (type u32 live))
             (if (= live 1)
                 (let ((vm (wrap 32 (aref *hle-swf-vm-slot* i)))
+                      (avm1 (wrap 32 (aref *hle-swf-avm1-vm-slot* i)))
                       (target 0)
                       (newframe 0))
-                  (declare (type u32 vm target) (type u8 newframe))
-                  (if (< vm +hle-swf-vm-max+)
+                  (declare (type u32 vm avm1 target) (type u8 newframe))
+                  (if (or (< vm +hle-swf-vm-max+)
+                          (< avm1 +hle-swf-avm1-vm-max+))
                       (cond ((= (aref *hle-swf-initdone* i) 0)
                              (setq target 1 newframe 1))
                             ((= (aref *hle-swf-playing* i) 1)

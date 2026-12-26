@@ -2672,6 +2672,62 @@
   (make-array +stop-child-swf-size+ :element-type '(unsigned-byte 8)
               :initial-contents *stop-child-swf-bytes*))
 
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  ;; a StyleChange MoveTo a square and draw it with fill 1
+  (defun tsw-move-rect-bits (bits x y sz mb eb)
+    (let ((b bits))
+      (setq b (tsw-bits b 1 0))       ; style change
+      (setq b (tsw-bits b 1 0))       ; not new styles
+      (setq b (tsw-bits b 1 0))       ; line style
+      (setq b (tsw-bits b 1 1))       ; fill 1
+      (setq b (tsw-bits b 1 0))       ; fill 0
+      (setq b (tsw-bits b 1 1))       ; move to
+      (setq b (tsw-bits b 5 mb))
+      (setq b (tsw-bits b mb (logand x (1- (ash 1 mb)))))
+      (setq b (tsw-bits b mb (logand y (1- (ash 1 mb)))))
+      (setq b (tsw-bits b 1 1))       ; fill 1 index
+      (dolist (d (list (list sz 0) (list 0 sz) (list (- sz) 0) (list 0 (- sz))))
+        (setq b (tsw-bits b 1 1))     ; edge
+        (setq b (tsw-bits b 1 1))     ; straight
+        (setq b (tsw-bits b 4 (- eb 2)))
+        (setq b (tsw-bits b 1 1))     ; general line
+        (setq b (tsw-bits b eb (logand (first d) (1- (ash 1 eb)))))
+        (setq b (tsw-bits b eb (logand (second d) (1- (ash 1 eb))))))
+      b)))
+
+;; A shape with two style layers: a red square, a NewStyles record replacing
+;; fill 1 with blue, then a blue square.  Each layer keeps its own fills.
+(defparameter *newstyles-swf-bytes*
+  (let* ((layer1 (tsw-move-rect-bits '() 500 500 1000 12 12))
+         (ns (tsw-bits layer1 1 0))    ; non-edge
+         (ns (tsw-bits ns 1 1))        ; new styles
+         (ns (tsw-bits ns 1 0))        ; line style
+         (ns (tsw-bits ns 1 0))        ; fill 1
+         (ns (tsw-bits ns 1 0))        ; fill 0
+         (ns (tsw-bits ns 1 0))        ; no move
+         (ns (append ns (make-list (mod (- 8 (mod (length ns) 8)) 8)
+                                   :initial-element 0)))
+         (b1 (tsw-bytes ns))
+         ;; new fill 1 is blue, no line styles, fill bits 1 and line bits 0
+         (styles (append (list 1 0 0 0 255) (list 0) (list #x10)))
+         (layer2 (tsw-move-rect-bits '() 1700 500 1000 12 12))
+         (layer2 (tsw-bits layer2 6 0))
+         (b2 (tsw-bytes layer2))
+         (shape (tsw-tag 2 (append (tsw-u16 1) (tsw-rect 500 2700 500 1500)
+                                   (list 1 0 255 0 0) (list 0) (list #x10)
+                                   b1 styles b2)))
+         (place1 (tsw-tag 26 (append (list 6 1 0 1 0) (tsw-matrix-identity))))
+         (show (tsw-tag 1 nil))
+         (tags (append shape place1 show (tsw-tag 0 nil)))
+         (body (append (tsw-rect 0 3200 0 2000) (list 0 24)
+                       (tsw-u16 1) tags))
+         (flen (+ 8 (length body))))
+    (append (list 70 87 83 9) (tsw-u32 flen) body)))
+(defconstant +newstyles-swf-size+ (length *newstyles-swf-bytes*))
+(defparameter *newstyles-swf*
+  (make-array +newstyles-swf-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *newstyles-swf-bytes*))
+
 (defun grad-px (x y)
   "write the framebuffer pixel X,Y of the gradient fixture as 8 hex digits"
   (declare (type u32 x y))
@@ -3274,6 +3330,16 @@
     (when (= (rt-start) 1)
       (movie-run) (movie-run) (movie-run) (movie-run))
     (rt-report))
+  ;; a DefineShape NewStyles record keeps earlier edges in the old styles
+  (put-table +rt-swf+ *newstyles-swf* 0 +newstyles-swf-size+)
+  (when (= (rt-load +newstyles-swf-size+) 1)
+    (when (= (rt-start) 1) (movie-run))
+    (rt-report)
+    (when (= (fb-alloc 160 100) 1)
+      (movie-render)
+      (host-write-string "newstyles red ") (host-write-udec (fb-count #xFFFF0000))
+      (host-write-string " blue ") (host-write-udec (fb-count #xFF0000FF))
+      (host-newline)))
   ;; DefineShape4 edge bounds and flags precede the fill styles
   (put-table +rt-swf+ *shape4-swf* 0 +shape4-swf-size+)
   (when (= (rt-load +shape4-swf-size+) 1)

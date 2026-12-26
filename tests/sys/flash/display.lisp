@@ -2780,6 +2780,221 @@
   (make-array +newstyles-swf-size+ :element-type '(unsigned-byte 8)
               :initial-contents *newstyles-swf-bytes*))
 
+ ;; AVM2 activation slot properties run through getslot/setslot, getlex,
+ ;; getproperty, in and lazy deleteproperty, and display children reorder via
+ ;; addChildAt, removeChildAt, removeChild, contains and getChildByName.
+;; Strings are 1-based: 1 trace, 2 Main, 3 MovieClip, 4 v, 5 gone, 6 A, 7 B,
+;; 8 name, 9 parent, 10 numChildren, 11 addChildAt, 12 addChild, 13 removeChildAt,
+;; 14 removeChild, 15 contains, 16 getChildAt, 17 getChildByName.
+(defparameter *avm2-slot-swf-bytes*
+  (isa.avm2:avm2-swf-bytes
+    (isa.avm2:avm2-abc-bytes
+      :strings '("trace" "Main" "MovieClip" "v" "gone" "A" "B" "name" "parent"
+                 "numChildren" "addChildAt" "addChild" "removeChildAt"
+                 "removeChild" "contains" "getChildAt" "getChildByName")
+      :namespaces '((22 1))
+      :multinames (append (loop for i from 1 to 17 collect (list 7 1 i))
+                          (list (list 27 0)))
+      :methods (list
+                 '(:nparams 0 :locals 2 :maxstack 2
+                   :code ((returnvoid)))
+                 '(:nparams 0 :locals 8 :maxstack 12
+                   :traits ((:slot 4 1 0 0))
+                   :code ((getlocal_0) (pushscope)
+                          (getlocal_0) (constructsuper 0)
+                          (newactivation) (dup) (setlocal 2) (pushscope)
+                          (getscopeobject 1) (pushbyte 42) (setslot 1)
+                          (findpropstrict 1) (getlex 4) (callpropvoid 1 1)
+                          (getscopeobject 1) (pushbyte 99) (setproperty 4)
+                          (findpropstrict 1) (getscopeobject 1) (getslot 1)
+                          (callpropvoid 1 1)
+                          (findpropstrict 1) (pushstring 4) (getscopeobject 1)
+                          (in) (callpropvoid 1 1)
+                          (findpropstrict 1) (pushstring 5) (getscopeobject 1)
+                          (in) (callpropvoid 1 1)
+                          (getscopeobject 1) (pushstring 5) (pushbyte 7)
+                          (setproperty 18)
+                          (findpropstrict 1) (pushstring 5) (getscopeobject 1)
+                          (in) (callpropvoid 1 1)
+                          (getscopeobject 1) (pushstring 5) (deleteproperty 18) (pop)
+                          (findpropstrict 1) (pushstring 5) (getscopeobject 1)
+                          (in) (callpropvoid 1 1)
+                          (findpropstrict 3) (constructprop 3 0) (setlocal 3)
+                          (findpropstrict 3) (constructprop 3 0) (setlocal 4)
+                          (findpropstrict 3) (constructprop 3 0) (setlocal 5)
+                          (getlocal 4) (pushstring 6) (setproperty 8)
+                          (getlocal 5) (pushstring 7) (setproperty 8)
+                          (getlocal 3) (getlocal 4) (pushbyte 0) (callpropvoid 11 2)
+                          (getlocal 3) (getlocal 5) (pushbyte 0) (callpropvoid 11 2)
+                          (findpropstrict 1) (getlocal 3) (callproperty 10 0)
+                          (callpropvoid 1 1)
+                          (findpropstrict 1) (getlocal 3) (pushbyte 0)
+                          (callproperty 16 1) (getproperty 8) (callpropvoid 1 1)
+                          (findpropstrict 1) (getlocal 3) (pushbyte 1)
+                          (callproperty 16 1) (getproperty 8) (callpropvoid 1 1)
+                          (findpropstrict 1) (getlocal 3) (getlocal 4)
+                          (callproperty 15 1) (callpropvoid 1 1)
+                          (findpropstrict 1) (getlocal 3) (pushstring 6)
+                          (callproperty 17 1) (getproperty 8) (callpropvoid 1 1)
+                          (findpropstrict 1) (getlocal 3) (pushbyte 0)
+                          (callproperty 13 1) (getproperty 8) (callpropvoid 1 1)
+                          (findpropstrict 1) (getlocal 3) (getlocal 5)
+                          (callproperty 15 1) (callpropvoid 1 1)
+                          (findpropstrict 1) (getlocal 3) (callproperty 10 0)
+                          (callpropvoid 1 1)
+                          (getlocal 3) (getlocal 4) (callpropvoid 14 1)
+                          (findpropstrict 1) (getlocal 3) (callproperty 10 0)
+                          (callpropvoid 1 1)
+                          (returnvoid))))
+      :classes (list '(:name 2 :super 3 :init 1))
+      :scripts (list '(:init 0 :straits ((:class 2 0)))))
+    :symbols '((0 "Main"))))
+(defconstant +avm2-slot-size+ (length *avm2-slot-swf-bytes*))
+(defparameter *avm2-slot-swf*
+  (make-array +avm2-slot-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm2-slot-swf-bytes*))
+
+;; An AVM2 closure invoked on a display object reads the defining script's
+;; class through getglobalscope and getslot 1, then calls a static method.
+;; Strings are 1-based: 1 trace, 2 Main, 3 MovieClip, 4 ping, 5 static.
+(defparameter *avm2-global-scope-swf-bytes*
+  (isa.avm2:avm2-swf-bytes
+    (isa.avm2:avm2-abc-bytes
+      :strings '("trace" "Main" "MovieClip" "ping" "static")
+      :namespaces '((22 1))
+      :multinames (loop for i from 1 to 5 collect (list 7 1 i))
+      :methods (list
+                 '(:nparams 0 :locals 2 :maxstack 2
+                   :code ((returnvoid)))
+                 '(:nparams 0 :locals 3 :maxstack 6
+                   :code ((getlocal_0) (pushscope)
+                          (getlocal_0) (constructsuper 0)
+                          (findpropstrict 3) (constructprop 3 0) (setlocal_1)
+                          (newfunction 2) (getlocal_1) (call 0) (pop)
+                          (returnvoid)))
+                 '(:nparams 0 :locals 3 :maxstack 6
+                   :code ((getglobalscope) (getslot 1)
+                          (callpropvoid 4 0) (returnvoid)))
+                 '(:nparams 0 :locals 2 :maxstack 4
+                   :code ((findpropstrict 1) (pushstring 5)
+                          (callpropvoid 1 1) (returnvoid))))
+      :classes (list '(:name 2 :super 3 :init 1
+                       :ctraits ((:method 4 3))))
+      :scripts (list '(:init 0 :straits ((:class 2 0 1)))))
+    :symbols '((0 "Main"))))
+(defconstant +avm2-global-scope-size+ (length *avm2-global-scope-swf-bytes*))
+(defparameter *avm2-global-scope-swf*
+  (make-array +avm2-global-scope-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm2-global-scope-swf-bytes*))
+
+;; AVM2 root loaderInfo delivers INIT before COMPLETE.
+;; Strings are 1-based: 1 trace, 2 Main, 3 MovieClip, 4 loaderInfo, 5 init,
+;; 6 addEventListener, 7 onInit, 8 complete, 9 onComplete, 10 stop,
+;; 11 init event, 12 complete event.
+(defparameter *avm2-loader-init-swf-bytes*
+  (isa.avm2:avm2-swf-bytes
+    (isa.avm2:avm2-abc-bytes
+      :strings '("trace" "Main" "MovieClip" "loaderInfo" "init"
+                 "addEventListener" "onInit" "complete" "onComplete" "stop"
+                 "init event" "complete event")
+      :namespaces '((22 1))
+      :multinames (loop for i from 1 to 12 collect (list 7 1 i))
+      :methods (list
+                 '(:nparams 0 :locals 2 :maxstack 2
+                   :code ((returnvoid)))
+                 '(:nparams 0 :locals 2 :maxstack 8
+                   :code ((getlocal_0) (pushscope)
+                          (getlocal_0) (constructsuper 0)
+                          (getlocal_0) (getproperty 4) (pushstring 5)
+                          (getlocal_0) (getproperty 7) (callpropvoid 6 2)
+                          (getlocal_0) (getproperty 4) (pushstring 8)
+                          (getlocal_0) (getproperty 9) (callpropvoid 6 2)
+                          (getlocal_0) (callpropvoid 10 0)
+                          (returnvoid)))
+                 '(:nparams 0 :locals 2 :maxstack 4
+                   :code ((findpropstrict 1) (pushstring 11)
+                          (callpropvoid 1 1) (returnvoid)))
+                 '(:nparams 0 :locals 2 :maxstack 4
+                   :code ((findpropstrict 1) (pushstring 12)
+                          (callpropvoid 1 1) (returnvoid))))
+      :classes (list '(:name 2 :super 3 :init 1
+                       :itraits ((:method 7 2) (:method 9 3))))
+      :scripts (list '(:init 0 :straits ((:class 2 0)))))
+    :symbols '((0 "Main"))))
+(defconstant +avm2-loader-init-size+ (length *avm2-loader-init-swf-bytes*))
+(defparameter *avm2-loader-init-swf*
+  (make-array +avm2-loader-init-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm2-loader-init-swf-bytes*))
+
+ ;; AVM2 placed clip frame scripts run as the clip timeline advances.
+;; Strings are 1-based: 1 trace, 2 Main, 3 MovieClip, 4 Clip, 5 f1, 6 f2,
+;; 7 addFrameScript, 8 stop.
+(defparameter *avm2-clip-frame-swf-bytes*
+  (let* ((sprite (tsw-tag 39 (append (tsw-u16 2) (tsw-u16 2)
+                                     (tsw-tag 1 nil) (tsw-tag 1 nil)
+                                     (tsw-tag 0 nil))))
+         (place (tsw-tag 26 (append (list 6 1 0 2 0) (tsw-matrix-identity)))))
+    (isa.avm2:avm2-swf-bytes
+      (isa.avm2:avm2-abc-bytes
+        :strings '("trace" "Main" "MovieClip" "Clip" "f1" "f2"
+                   "addFrameScript" "stop")
+        :namespaces '((22 1))
+        :multinames (loop for i from 1 to 8 collect (list 7 1 i))
+        :methods (list
+                   '(:nparams 0 :locals 2 :maxstack 2
+                     :code ((returnvoid)))
+                   '(:nparams 0 :locals 2 :maxstack 8
+                     :code ((getlocal_0) (pushscope)
+                            (getlocal_0) (constructsuper 0)
+                            (getlocal_0)
+                            (pushbyte 0) (newfunction 2)
+                            (pushbyte 1) (newfunction 3)
+                            (callpropvoid 7 4)
+                            (returnvoid)))
+                   '(:nparams 0 :locals 2 :maxstack 4
+                     :code ((getlocal_0) (pushscope)
+                            (findpropstrict 1) (pushstring 5)
+                            (callpropvoid 1 1)
+                            (returnvoid)))
+                   '(:nparams 0 :locals 2 :maxstack 4
+                     :code ((getlocal_0) (pushscope)
+                            (findpropstrict 1) (pushstring 6)
+                            (callpropvoid 1 1)
+                            (getlocal_0) (callpropvoid 8 0)
+                            (returnvoid)))
+                   '(:nparams 0 :locals 2 :maxstack 4
+                     :code ((getlocal_0) (pushscope)
+                            (getlocal_0) (constructsuper 0)
+                            (returnvoid))))
+        :classes (list '(:name 2 :super 3 :init 4)
+                       '(:name 4 :super 3 :init 1))
+        :scripts (list '(:init 0 :straits ((:class 2 0) (:class 4 1)))))
+      :symbols '((0 "Main") (2 "Clip"))
+      :extra-tags (list sprite place))))
+(defconstant +avm2-clip-frame-size+ (length *avm2-clip-frame-swf-bytes*))
+(defparameter *avm2-clip-frame-swf*
+  (make-array +avm2-clip-frame-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm2-clip-frame-swf-bytes*))
+
+;; A timeline rewind removes and replaces the same character at one depth;
+;; the placed child movie keeps its playhead and advances to frame 2.
+(defparameter *rewind-child-swf-bytes*
+  (let* ((sprite (tsw-tag 39 (append (tsw-u16 2) (tsw-u16 3)
+                                     (tsw-tag 1 nil) (tsw-tag 1 nil)
+                                     (tsw-tag 1 nil) (tsw-tag 0 nil))))
+         (place (tsw-tag 26 (append (list 6 1 0 2 0) (tsw-matrix-identity))))
+         (show (tsw-tag 1 nil))
+         (remove (tsw-tag 28 (tsw-u16 1)))
+         (tags (append sprite place show remove place show (tsw-tag 0 nil)))
+         (body (append (tsw-rect 0 2000 0 2000) (list 0 24)
+                       (tsw-u16 2) tags))
+         (flen (+ 8 (length body))))
+    (append (list 70 87 83 9) (tsw-u32 flen) body)))
+(defconstant +rewind-child-size+ (length *rewind-child-swf-bytes*))
+(defparameter *rewind-child-swf*
+  (make-array +rewind-child-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *rewind-child-swf-bytes*))
+
 (defun grad-px (x y)
   "write the framebuffer pixel X,Y of the gradient fixture as 8 hex digits"
   (declare (type u32 x y))
@@ -3434,6 +3649,53 @@
     (host-write-udec (aref *dl* (+ (dl-base 0) +dl-char+)))
     (host-write-string " child ")
     (host-write-udec (aref *dl* (+ (dl-base 0) +dl-child+)))
-    (host-newline)))
+    (host-newline))
+
+  ;; AVM2 activation slots, dynamic keys and display child order
+  (put-table +rt-swf+ *avm2-slot-swf* 0 +avm2-slot-size+)
+  (when (= (rt-load +avm2-slot-size+) 1)
+    (host-write-string "avm2 slots and children:") (host-newline)
+    (when (= (rt-start) 1)
+      (mv-goto 0 1 0)
+      (rt-run 100000))
+    (rt-report))
+  ;; AVM2 closure getglobalscope resolves its defining script class
+  (put-table +rt-swf+ *avm2-global-scope-swf* 0 +avm2-global-scope-size+)
+  (when (= (rt-load +avm2-global-scope-size+) 1)
+    (host-write-string "avm2 global scope:") (host-newline)
+    (when (= (rt-start) 1)
+      (mv-goto 0 1 0)
+      (rt-run 100000))
+    (rt-report))
+  ;; AVM2 root loaderInfo INIT precedes COMPLETE
+  (put-table +rt-swf+ *avm2-loader-init-swf* 0 +avm2-loader-init-size+)
+  (when (= (rt-load +avm2-loader-init-size+) 1)
+    (host-write-string "avm2 loader init:") (host-newline)
+    (when (= (rt-start) 1)
+      (rt-slice 100000)
+      (rt-slice 100000)
+      (rt-slice 100000))
+    (rt-report))
+  ;; AVM2 placed clip frame scripts advance with its timeline
+  (put-table +rt-swf+ *avm2-clip-frame-swf* 0 +avm2-clip-frame-size+)
+  (when (= (rt-load +avm2-clip-frame-size+) 1)
+    (host-write-string "avm2 clip frames:") (host-newline)
+    (when (= (rt-start) 1)
+      (rt-slice 100000)
+      (rt-slice 100000)
+      (rt-slice 100000))
+    (mv-goto 0 1 0)
+    (rt-report))
+  ;; a rewind re-placement preserves the placed child playhead
+  (put-table +rt-swf+ *rewind-child-swf* 0 +rewind-child-size+)
+  (when (= (rt-load +rewind-child-size+) 1)
+    (when (= (rt-start) 1)
+      (movie-run)
+      (movie-run))
+    (let ((mid (wrap 16 (aref *dl* (+ (dl-base 0) +dl-child+)))))
+      (declare (type u16 mid))
+      (host-write-string "rewind child frame ") (host-write-udec (aref *mv-frame* mid))
+      (host-newline))
+    (rt-report)))
 
 #-ctil (main)

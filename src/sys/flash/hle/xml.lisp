@@ -253,7 +253,7 @@
   (let ((i 0))
     (declare (type u32 i))
     (loop while (< i 4096) do
-      (let ((ks (avm2-key-str cpu isa.avm2:+t-int+ (wrap 64 i))))
+      (let ((ks (isa.avm2:avm2-key-str cpu isa.avm2:+t-int+ (wrap 64 i))))
         (declare (type u32 ks))
         (when (or (= ks 0) (= (hle-obj-find list ks) 0))
           (return-from hle-xml-list-count i)))
@@ -264,7 +264,7 @@
   "item I of XMLList LIST -> XML object EA, or 0"
   (declare (type isa.avm2:avm2 cpu) (type u32 list i))
   (when (= list 0) (return-from hle-xml-list-item 0))
-  (let ((ks (avm2-key-str cpu isa.avm2:+t-int+ (wrap 64 i))))
+  (let ((ks (isa.avm2:avm2-key-str cpu isa.avm2:+t-int+ (wrap 64 i))))
     (declare (type u32 ks))
     (when (and (/= ks 0) (= (hle-obj-find list ks) 1)
                (= *rt-find-tag* isa.avm2:+t-obj+))

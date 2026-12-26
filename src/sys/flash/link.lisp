@@ -172,6 +172,7 @@
 (defparameter *hle-cloader-str* 0)
 (defparameter *hle-pending-str* 0)
 (defparameter *hle-complete-str* 0)
+(defparameter *hle-init-str* 0)
 (defparameter *hle-ioerror-str* 0)
 (defparameter *hle-responseurl-str* 0)
 (defparameter *hle-status-str* 0)

@@ -446,7 +446,7 @@
          (let ((i 0))
            (declare (type u32 i))
            (loop while (< i n) do
-             (let ((ks (avm2-key-str cpu isa.avm2:+t-int+ (wrap 64 i))))
+             (let ((ks (isa.avm2:avm2-key-str cpu isa.avm2:+t-int+ (wrap 64 i))))
                (declare (type u32 ks))
                (if (and (/= ks 0) (= (hle-obj-find o ks) 1))
                    (when (= (hle-amf-w-val cpu (+ depth 1) *rt-find-tag* *rt-find-val*) 0)
@@ -509,7 +509,7 @@
          (let ((kind 4) (i 0))
            (declare (type u32 kind i))
            (loop while (< i n) do
-             (let ((ks (avm2-key-str cpu isa.avm2:+t-int+ (wrap 64 i))))
+             (let ((ks (isa.avm2:avm2-key-str cpu isa.avm2:+t-int+ (wrap 64 i))))
                (declare (type u32 ks))
                (if (and (/= ks 0) (= (hle-obj-find o ks) 1))
                    (let ((tg *rt-find-tag*))
@@ -542,7 +542,7 @@
            (let ((i 0))
              (declare (type u32 i))
              (loop while (< i n) do
-               (let ((ks (avm2-key-str cpu isa.avm2:+t-int+ (wrap 64 i))))
+               (let ((ks (isa.avm2:avm2-key-str cpu isa.avm2:+t-int+ (wrap 64 i))))
                  (declare (type u32 ks))
                  (if (and (/= ks 0) (= (hle-obj-find o ks) 1))
                      (let ((tg *rt-find-tag*) (vl *rt-find-val*))
@@ -1094,7 +1094,7 @@
                          (declare (type u8 kt objkey) (type u64 kv) (type u32 ks))
                          (cond ((or (= kt isa.avm2:+t-str+) (= kt isa.avm2:+t-int+)
                                     (= kt isa.avm2:+t-uint+) (= kt isa.avm2:+t-num+))
-                                (setq ks (avm2-key-str cpu kt kv)))
+                                (setq ks (isa.avm2:avm2-key-str cpu kt kv)))
                                ((or (= kt isa.avm2:+t-obj+) (= kt isa.avm2:+t-arr+)
                                     (= kt isa.avm2:+t-fn+) (= kt isa.avm2:+t-cls+)
                                     (= kt isa.avm2:+t-null+) (= kt isa.avm2:+t-undef+)

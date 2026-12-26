@@ -368,4 +368,43 @@ p2 f2
 p2 f3
 p2 f1
 place2 count 1 char 3 child 1
+swf: v9 FWS frames 1 fps 25 tags 5 AVM2
+avm2 slots and children:
+flash: stage 0x0 frames 1
+42
+99
+true
+false
+true
+false
+2
+B
+A
+true
+A
+B
+false
+1
+0
+avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 5 AVM2
+avm2 global scope:
+flash: stage 0x0 frames 1
+static
+avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 5 AVM2
+avm2 loader init:
+flash: stage 0x0 frames 1
+init event
+complete event
+avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 7 AVM2
+avm2 clip frames:
+flash: stage 0x0 frames 1
+f1
+f2
+avm2: returned
+swf: v9 FWS frames 2 fps 24 tags 7 AVM1
+flash: stage 100x100 frames 2
+rewind child frame 2
 [exit 0]

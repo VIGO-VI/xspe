@@ -411,6 +411,29 @@
           (set-mem 32 (+ obj +avm2-obj-count+) (+ cnt 1))
           1)))))
 
+(defun avm2-obj-slot-key-set (cpu o slot key)
+  "record the property string KEY for SLOT of O -> 1, or 0"
+  (declare (type avm2 cpu) (type (unsigned-byte 32) o slot key))
+  (when (or (= o 0) (= slot 0) (> slot 512)) (return-from avm2-obj-slot-key-set 0))
+  (with-isa (avm2)
+    (let ((st (mem 32 (+ o +avm2-obj-slots+))))
+      (declare (type (unsigned-byte 32) st))
+      (when (= st 0)
+        (setq st (avm2-alloc cpu 8192))
+        (when (= st 0) (return-from avm2-obj-slot-key-set 0))
+        (set-mem 32 (+ o +avm2-obj-slots+) st))
+      (set-mem 32 (+ st (* 16 (- slot 1)) 4) key)))
+  1)
+
+(defun avm2-obj-slot-key (o slot)
+  "the property string recorded for SLOT of O, or 0"
+  (declare (type (unsigned-byte 32) o slot))
+  (when (or (= o 0) (= slot 0) (> slot 512)) (return-from avm2-obj-slot-key 0))
+  (with-isa (avm2)
+    (let ((st (mem 32 (+ o +avm2-obj-slots+))))
+      (declare (type (unsigned-byte 32) st))
+      (if (= st 0) 0 (mem 32 (+ st (* 16 (- slot 1)) 4))))))
+
 (defun avm2-obj-set-slot (cpu o slot tag val)
   "set the slot-th slot of object O to (TAG, VAL) -> 1, or 0"
   (declare (type avm2 cpu) (type (unsigned-byte 32) o slot)
@@ -423,11 +446,14 @@
         (setq st (avm2-alloc cpu 8192))
         (when (= st 0) (return-from avm2-obj-set-slot 0))
         (set-mem 32 (+ o +avm2-obj-slots+) st))
-      (let ((e (+ st (* 16 (- slot 1)))))
-        (declare (type (unsigned-byte 32) e))
+      (let* ((e (+ st (* 16 (- slot 1))))
+             (key (mem 32 (+ e 4))))
+        (declare (type (unsigned-byte 32) e key))
         (set-mem 32 e tag)
-        (set-mem 64 (+ e 8) val))))
-  1)
+        (set-mem 64 (+ e 8) val)
+        (if (/= key 0)
+            (avm2-obj-set cpu o key tag val)
+            1)))))
 
 ;;; AS3 / ECMA-262 conversions [AVM2] 3
 
@@ -465,3 +491,31 @@
         ((or (= tag +t-undef+) (= tag +t-null+)) 0)
         ((= tag +t-str+) (b2i (> (with-isa (avm2) (mem 32 (+ (wrap 32 val) +avm2-str-len+))) 0)))
         (t 1)))
+
+(defun avm2-key-str (cpu tag val)
+  "a string record for the runtime property key (TAG, VAL), or 0"
+  (declare (type avm2 cpu) (type (unsigned-byte 8) tag) (type (unsigned-byte 64) val))
+  (with-isa (avm2)
+    (cond
+      ((= tag +t-str+) (wrap 32 val))
+      ((or (= tag +t-int+) (= tag +t-uint+) (= tag +t-num+))
+       (let* ((n (avm2-to-u32 tag val))
+              (buf (avm2-alloc cpu 16)))
+         (declare (type (unsigned-byte 32) n buf))
+         (if (= buf 0)
+             0
+             (let ((len 0))
+               (declare (type (unsigned-byte 32) len))
+               (if (= n 0)
+                   (progn (set-mem 8 (+ buf +avm2-str-data+) 48) (setq len 1))
+                   (let ((tmp n) (digits 0))
+                     (declare (type (unsigned-byte 32) tmp digits))
+                     (loop (when (= tmp 0) (return))
+                           (setq tmp (floor tmp 10) digits (+ digits 1)))
+                     (setq len digits tmp n)
+                     (loop (when (= digits 0) (return))
+                           (setq digits (- digits 1))
+                           (set-mem 8 (+ buf +avm2-str-data+ digits) (+ 48 (mod tmp 10)))
+                           (setq tmp (floor tmp 10)))))
+               (avm2-make-str cpu (+ buf +avm2-str-data+) len)))))
+      (t 0))))

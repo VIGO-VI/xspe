@@ -3382,7 +3382,8 @@
   (setq *hle-timer-n* 0 *hle-cb-n* 0 *hle-pend-n* 0 *hle-clip-n* 0 *hle-in-n* 0
         *hle-lst-n* 0 *hle-pend-ev-n* 0 *hle-amf-alias-n* 0 *hle-dict-n* 0
         *hle-dict-kv-n* 0 *hle-sync-depth* 0
-        *hle-focus* 0 *hle-input-ev* 0 *hle-input-def-kind* 0 *hle-input-def-obj* 0)
+        *hle-focus* 0 *hle-input-ev* 0 *hle-input-def-kind* 0 *hle-input-def-obj* 0
+        *hle-input-def-key* 0 *hle-tab-n* 0 *hle-tab-custom* 0)
   (hle-avm2-snap-clear)
   (hle-avm2-mask-reset)
   (movie-mask-reset)
@@ -3764,6 +3765,13 @@
           *hle-focusin-str* (isa.avm2:avm2-make-str-lit cpu "focusIn")
           *hle-focusout-str* (isa.avm2:avm2-make-str-lit cpu "focusOut")
           *hle-ev-relobj-str* (isa.avm2:avm2-make-str-lit cpu "relatedObject")
+          *hle-keydown-str* (isa.avm2:avm2-make-str-lit cpu "keyDown")
+          *hle-keyup-str* (isa.avm2:avm2-make-str-lit cpu "keyUp")
+          *hle-keyfocuschange-str* (isa.avm2:avm2-make-str-lit cpu "keyFocusChange")
+          *hle-mousefocuschange-str* (isa.avm2:avm2-make-str-lit cpu "mouseFocusChange")
+          *hle-tabenabled-str* (isa.avm2:avm2-make-str-lit cpu "tabEnabled")
+          *hle-tabchildren-str* (isa.avm2:avm2-make-str-lit cpu "tabChildren")
+          *hle-tabindex-str* (isa.avm2:avm2-make-str-lit cpu "tabIndex")
           *hle-xml-s-str* (isa.avm2:avm2-make-str-lit cpu "__xspe_xml_s")
           *hle-xml-a-str* (isa.avm2:avm2-make-str-lit cpu "__xspe_xml_a")
           *hle-re-code-str* (isa.avm2:avm2-make-str-lit cpu "__xspe_re_code")
@@ -6787,6 +6795,7 @@
                   (pid (wrap 32 rval))
                   (ok (hle-avm2-child-remove cpu pid child)))
              (declare (type u16 a0) (type u8 ct) (type u64 cv) (type u32 child pid ok))
+             (when (= ok 1) (hle-avm2-focus-cleanup cpu))
              (setf (isa.avm2:avm2-sp cpu) base)
              (when (/= retp 0)
                (if (= ok 1)
@@ -6804,6 +6813,7 @@
              (when (>= idx 0) (setq child (hle-avm2-child-at pid (wrap 32 idx))))
              (when (/= child 0)
                (hle-avm2-child-remove cpu pid child))
+             (hle-avm2-focus-cleanup cpu)
              (setf (isa.avm2:avm2-sp cpu) base)
              (when (/= retp 0)
                (if (/= child 0)
@@ -8480,11 +8490,28 @@
        (hle-avm2-get-ret cpu isa.avm2:+t-int+
                          (wrap 64 (hle-obj-uint (wrap 32 rval) *hle-count-str*)))))
     ((and (= name-len 11) (bytes= name-ea "tabChildren"))
-     (return-from hle-avm2-get (hle-avm2-get-ret cpu isa.avm2:+t-bool+ 1)))
+     (return-from hle-avm2-get
+       (hle-avm2-get-ret cpu isa.avm2:+t-bool+
+                         (wrap 64 (hle-avm2-obj-prop-bool
+                                   (wrap 32 rval) *hle-tabchildren-str* 1)))))
     ((and (= name-len 10) (bytes= name-ea "tabEnabled"))
-     (return-from hle-avm2-get (hle-avm2-get-ret cpu isa.avm2:+t-bool+ 1)))
+     (let ((o (wrap 32 rval)))
+       (declare (type u32 o))
+       (let ((def (if (and (/= *hle-textfield-class* 0)
+                           (= (hle-avm2-obj-cls o) *hle-textfield-class*)) 1 0)))
+         (declare (type u8 def))
+         (return-from hle-avm2-get
+           (hle-avm2-get-ret cpu isa.avm2:+t-bool+
+                             (wrap 64 (hle-avm2-obj-prop-bool
+                                       o *hle-tabenabled-str* def)))))))
     ((and (= name-len 8) (bytes= name-ea "tabIndex"))
-     (return-from hle-avm2-get (hle-avm2-get-ret cpu isa.avm2:+t-int+ 0)))
+     (let ((o (wrap 32 rval)) (v -1))
+       (declare (type u32 o) (type s32 v))
+       (when (and (/= o 0) (/= *hle-tabindex-str* 0)
+                  (= (hle-obj-find o *hle-tabindex-str*) 1))
+         (setq v (sext 32 (wrap 32 (isa.avm2:avm2-to-u32 *rt-find-tag* *rt-find-val*)))))
+       (return-from hle-avm2-get
+         (hle-avm2-get-ret cpu isa.avm2:+t-int+ (wrap 64 v)))))
     ((and (= name-len 9) (bytes= name-ea "focusRect"))
      (return-from hle-avm2-get (hle-avm2-get-ret cpu isa.avm2:+t-null+ 0)))
     ((and (= name-len 12) (bytes= name-ea "mouseEnabled"))
@@ -9223,6 +9250,16 @@
                                               isa.avm2:+t-obj+ (wrap 64 a))
                        (isa.avm2:avm2-obj-set cpu ev *hle-ev-relobj-str*
                                               isa.avm2:+t-null+ 0))))
+                ((or (= kind 3) (= kind 4))
+                 (when (/= *hle-ev-relobj-str* 0)
+                   (if (/= a 0)
+                       (isa.avm2:avm2-obj-set cpu ev *hle-ev-relobj-str*
+                                              isa.avm2:+t-obj+ (wrap 64 a))
+                       (isa.avm2:avm2-obj-set cpu ev *hle-ev-relobj-str*
+                                              isa.avm2:+t-null+ 0)))
+                 (when (/= kk 0)
+                   (isa.avm2:avm2-obj-set cpu ev kk isa.avm2:+t-int+
+                                          (wrap 64 (wrap 32 b)))))
                 (t
                     (when (/= ksx 0)
                       (isa.avm2:avm2-obj-set cpu ev ksx isa.avm2:+t-int+
@@ -9265,9 +9302,17 @@
       (setq *hle-in-n* (- n 1))
       (let ((sp (isa.avm2:avm2-sp cpu)))
         (declare (type u16 sp))
-        (setq *hle-input-ev* 0 *hle-input-def-kind* 0 *hle-input-def-obj* 0)
-        (when (and (= kind 1) (= typ *hle-mousedown-str*) (/= *hle-mousedown-str* 0))
-          (setq *hle-input-def-kind* 1 *hle-input-def-obj* obj))
+        (setq *hle-input-ev* 0 *hle-input-def-kind* 0 *hle-input-def-obj* 0
+              *hle-input-def-key* 0)
+        (cond
+          ((and (= kind 0) (= typ *hle-keydown-str*) (/= *hle-keydown-str* 0))
+           (setq *hle-input-def-kind* 4 *hle-input-def-key* a))
+          ((and (= kind 1) (= typ *hle-mousedown-str*) (/= *hle-mousedown-str* 0))
+           (setq *hle-input-def-kind* 1 *hle-input-def-obj* obj))
+          ((= kind 3)
+           (setq *hle-input-def-kind* 2 *hle-input-def-obj* a))
+          ((= kind 4)
+           (setq *hle-input-def-kind* 3 *hle-input-def-obj* c)))
         (if (= (hle-avm2-event-fire-input cpu obj typ sp kind a b c) 1)
             (return-from hle-avm2-inputs-tick 1)
             (hle-avm2-input-default-finish cpu)))))
@@ -9289,22 +9334,229 @@
             (hle-avm2-input-push new *hle-focusin-str* 2 old 0 0))
           1))))
 
+(defun hle-avm2-tab-enabled-p (o)
+  "1 if display object O can take tab focus"
+  (declare (type u32 o))
+  (let ((def (if (and (/= *hle-textfield-class* 0)
+                      (= (hle-avm2-obj-cls o) *hle-textfield-class*)) 1 0)))
+    (declare (type u8 def))
+    (wrap 32 (hle-avm2-obj-prop-bool o *hle-tabenabled-str* def))))
+
+(defun hle-avm2-tab-children-p (o)
+  "1 if display container O lets its children appear in tab order"
+  (declare (type u32 o))
+  (wrap 32 (hle-avm2-obj-prop-bool o *hle-tabchildren-str* 1)))
+
+(defun hle-avm2-tab-index (o)
+  "signed tabIndex of display object O, or -1 when absent"
+  (declare (type u32 o))
+  (let ((v -1))
+    (declare (type s32 v))
+    (when (and (/= o 0) (/= *hle-tabindex-str* 0)
+               (= (hle-obj-find o *hle-tabindex-str*) 1))
+      (setq v (sext 32 (wrap 32 (isa.avm2:avm2-to-u32 *rt-find-tag* *rt-find-val*)))))
+    v))
+
+(defun hle-avm2-tab-autokey (o)
+  "automatic tab-order key 6*top+left of object O in stage pixels"
+  (declare (type u32 o))
+  (if (= (hle-avm2-aabb o) 1)
+      (wrap 64 (+ (* 6 (floor *hle-aabb-y0* 65536))
+                  (floor *hle-aabb-x0* 65536)))
+      0))
+
+(defun hle-avm2-tab-add (o key indexed)
+  "append object O to the tab-order scratch list -> nil"
+  (declare (type u32 o) (type s64 key) (type u32 indexed))
+  (when (< *hle-tab-n* +hle-tab-max+)
+    (let ((n *hle-tab-n*))
+      (declare (type u32 n))
+      (setf (aref *hle-tab-obj* n) o
+            (aref *hle-tab-key* n) key
+            (aref *hle-tab-indexed* n) (wrap 8 indexed))
+      (when (/= indexed 0) (setq *hle-tab-custom* 1))
+      (setq *hle-tab-n* (+ n 1))))
+  nil)
+
+(defun hle-avm2-tab-walk (o depth rootobj)
+  "collect tabbable descendants of container O into the tab-order scratch list"
+  (declare (type u32 o depth rootobj))
+  (when (and (/= o 0) (< depth 64) (< *hle-tab-n* +hle-tab-max+)
+             (= (hle-avm2-tab-children-p o) 1))
+    (let ((kid (hle-obj-ref o *hle-first-str*)) (k 0))
+      (declare (type u32 kid k))
+      (loop while (and (/= kid 0) (< k 512) (< *hle-tab-n* +hle-tab-max+)) do
+        (when (= (hle-avm2-visible-p kid) 1)
+          (when (and (/= kid rootobj) (= (hle-avm2-tab-enabled-p kid) 1))
+            (let ((ti (hle-avm2-tab-index kid)))
+              (declare (type s32 ti))
+              (if (>= ti 0)
+                  (hle-avm2-tab-add kid (wrap 64 ti) 1)
+                  (hle-avm2-tab-add kid (hle-avm2-tab-autokey kid) 0))))
+          (hle-avm2-tab-walk kid (+ depth 1) rootobj))
+        (setq kid (hle-obj-ref kid *hle-next-str*) k (+ k 1)))))
+  nil)
+
+(defun hle-avm2-tab-build ()
+  "build and sort the current AVM2 tab order -> nil"
+  (setq *hle-tab-n* 0 *hle-tab-custom* 0)
+  (when (/= *hle-stage* 0)
+    (hle-avm2-tab-walk *hle-stage* 0 (aref *mv-obj* 0)))
+  ;; custom ordering keeps only objects with a non-negative tabIndex
+  (when (= *hle-tab-custom* 1)
+    (let ((i 0) (w 0) (n *hle-tab-n*))
+      (declare (type u32 i w n))
+      (loop while (< i n) do
+        (when (= (aref *hle-tab-indexed* i) 1)
+          (setf (aref *hle-tab-obj* w) (aref *hle-tab-obj* i)
+                (aref *hle-tab-key* w) (aref *hle-tab-key* i)
+                (aref *hle-tab-indexed* w) 1)
+          (setq w (+ w 1)))
+        (setq i (+ i 1)))
+      (setq *hle-tab-n* w)))
+  ;; stable insertion sort by the signed 64-bit key
+  (let ((i 1) (n *hle-tab-n*))
+    (declare (type u32 i n))
+    (loop while (< i n) do
+      (let ((o (aref *hle-tab-obj* i))
+            (key (aref *hle-tab-key* i))
+            (idx (aref *hle-tab-indexed* i))
+            (j i))
+        (declare (type u32 o idx j) (type s64 key))
+        (loop while (and (> j 0) (> (aref *hle-tab-key* (- j 1)) key)) do
+          (setf (aref *hle-tab-obj* j) (aref *hle-tab-obj* (- j 1))
+                (aref *hle-tab-key* j) (aref *hle-tab-key* (- j 1))
+                (aref *hle-tab-indexed* j) (aref *hle-tab-indexed* (- j 1)))
+          (setq j (- j 1)))
+        (setf (aref *hle-tab-obj* j) o
+              (aref *hle-tab-key* j) key
+              (aref *hle-tab-indexed* j) idx))
+      (setq i (+ i 1))))
+  ;; automatic order drops duplicate keys, keeping the first object
+  (when (= *hle-tab-custom* 0)
+    (let ((i 1) (w 1) (n *hle-tab-n*))
+      (declare (type u32 i w n))
+      (when (> n 0)
+        (loop while (< i n) do
+          (unless (= (aref *hle-tab-key* i) (aref *hle-tab-key* (- w 1)))
+            (setf (aref *hle-tab-obj* w) (aref *hle-tab-obj* i)
+                  (aref *hle-tab-key* w) (aref *hle-tab-key* i))
+            (setq w (+ w 1)))
+          (setq i (+ i 1))))
+      (setq *hle-tab-n* w)))
+  nil)
+
+(defun hle-avm2-tab-target (code)
+  "next focus object for key CODE, or 0"
+  (declare (type u32 code))
+  (let ((rev 0) (nav 0))
+    (declare (type u32 rev nav))
+    (cond ((= code 9)
+           (setq nav 1)
+           (when (and (< 16 256) (= (aref *key-down* 16) 1)) (setq rev 1)))
+          ((or (= code 37) (= code 38)) (setq nav 1 rev 1))
+          ((or (= code 39) (= code 40)) (setq nav 1)))
+    (when (or (= nav 0) (and (/= code 9) (= *hle-focus* 0)))
+      (return-from hle-avm2-tab-target 0))
+    (hle-avm2-tab-build)
+    (let ((n *hle-tab-n*))
+      (declare (type u32 n))
+      (when (= n 0) (return-from hle-avm2-tab-target 0))
+      (let ((cur *hle-focus*) (pos #xFFFFFFFF) (i 0))
+        (declare (type u32 cur pos i))
+        (loop while (< i n) do
+          (when (= (aref *hle-tab-obj* i) cur)
+            (setq pos i)
+            (return))
+          (setq i (+ i 1)))
+        (cond ((= pos #xFFFFFFFF)
+               (if (= rev 1) (setq pos (- n 1)) (setq pos 0)))
+              ((= rev 1)
+               (setq pos (if (> pos 0) (- pos 1) (- n 1))))
+              (t
+               (setq pos (+ pos 1))
+               (when (>= pos n) (setq pos 0))))
+        (aref *hle-tab-obj* pos)))))
+
+(defun hle-avm2-mouse-focusable-p (o)
+  "1 if pointer focus may land on object O"
+  (declare (type u32 o))
+  (hle-avm2-tab-enabled-p o))
+
+(defun hle-avm2-mouse-default-finish (cpu pressed)
+  "dispatch mouseFocusChange for a completed mouseDown on PRESSED, or clear focus"
+  (declare (type isa.avm2:avm2 cpu) (type u32 pressed))
+  (let ((old *hle-focus*))
+    (declare (type u32 old))
+    (cond
+      ((= pressed *hle-stage*)
+       (when (and (/= old 0) (= (hle-avm2-mouse-focusable-p old) 1)
+                  (/= *hle-mousefocuschange-str* 0))
+         (hle-avm2-input-push old *hle-mousefocuschange-str* 4 0 0 0)))
+      ((= pressed 0) nil)
+      ((= pressed old) nil)
+      (t
+       (let ((tg (if (/= old 0) old *hle-stage*))
+             (new (if (and (/= pressed 0) (= (hle-avm2-mouse-focusable-p pressed) 1))
+                      pressed 0)))
+         (declare (type u32 tg new))
+         (when (and (/= tg 0) (/= *hle-mousefocuschange-str* 0))
+           (hle-avm2-input-push tg *hle-mousefocuschange-str* 4 pressed 0 new))))))
+  nil)
+
+(defun hle-avm2-key-default-finish (cpu code)
+  "dispatch keyFocusChange after an unhandled navigation key CODE"
+  (declare (type isa.avm2:avm2 cpu) (type u32 code))
+  (declare (ignore cpu))
+  (when (or (= code 9) (and (>= code 37) (<= code 40)))
+    (let ((next (hle-avm2-tab-target code)))
+      (declare (type u32 next))
+      (when (/= next 0)
+        (let ((tg (if (/= *hle-focus* 0) *hle-focus* *hle-stage*)))
+          (declare (type u32 tg))
+          (when (and (/= tg 0) (/= *hle-keyfocuschange-str* 0))
+            (hle-avm2-input-push tg *hle-keyfocuschange-str* 3 next code 0))))))
+  nil)
+
 (defun hle-avm2-input-default-finish (cpu)
-  "run a completed input event's default focus action unless prevented"
+  "run a completed input event's default action unless prevented"
   (declare (type isa.avm2:avm2 cpu))
   (let ((kind *hle-input-def-kind*)
         (obj *hle-input-def-obj*)
+        (key *hle-input-def-key*)
         (ev *hle-input-ev*)
         (cancel 0))
-    (declare (type u32 kind obj ev cancel))
+    (declare (type u32 kind obj key ev cancel))
     (when (and (/= ev 0) (/= *hle-ev-defprev-str* 0)
                (/= (hle-obj-get-int ev *hle-ev-defprev-str*) 0))
       (setq cancel 1))
-    (setq *hle-input-ev* 0 *hle-input-def-kind* 0 *hle-input-def-obj* 0)
-    (when (and (= cancel 0) (/= kind 0))
-      (if (or (= obj 0) (= obj *hle-stage*))
-          (hle-avm2-focus-set cpu 0)
-          (hle-avm2-focus-set cpu obj))))
+    (setq *hle-input-ev* 0 *hle-input-def-kind* 0 *hle-input-def-obj* 0
+          *hle-input-def-key* 0)
+    (when (= cancel 0)
+      (cond ((= kind 1) (hle-avm2-mouse-default-finish cpu obj))
+            ((or (= kind 2) (= kind 3)) (hle-avm2-focus-set cpu obj))
+            ((= kind 4) (hle-avm2-key-default-finish cpu key)))))
+  nil)
+
+(defun hle-avm2-focus-on-stage-p ()
+  "1 if the current focus object is reachable from the stage"
+  (when (and (/= *hle-focus* 0) (/= *hle-stage* 0))
+    (let ((cur *hle-focus*) (k 0) (ok 0))
+      (declare (type u32 cur k ok))
+      (loop while (and (/= cur 0) (< k 128)) do
+        (when (= cur *hle-stage*) (setq ok 1) (return))
+        (setq cur (if (/= *hle-parent-str* 0)
+                      (hle-obj-ref cur *hle-parent-str*) 0)
+              k (+ k 1)))
+      ok))
+  0)
+
+(defun hle-avm2-focus-cleanup (cpu)
+  "clear focus when the focused object has left the stage"
+  (declare (type isa.avm2:avm2 cpu))
+  (when (and (= *rt-vm* +vm-avm2+) (/= *hle-focus* 0)
+             (= (hle-avm2-focus-on-stage-p) 0))
+    (hle-avm2-focus-set cpu 0))
   nil)
 
 (defun hle-avm2-input-key (down code)
@@ -9317,8 +9569,12 @@
         (doc (aref *mv-obj* 0)))
     (declare (type isa.avm2:avm2 cpu) (type u32 typ doc))
     (setq typ (if (/= down 0)
-                  (isa.avm2:avm2-make-str-lit cpu "keyDown")
-                  (isa.avm2:avm2-make-str-lit cpu "keyUp")))
+                  (if (/= *hle-keydown-str* 0)
+                      *hle-keydown-str*
+                      (isa.avm2:avm2-make-str-lit cpu "keyDown"))
+                  (if (/= *hle-keyup-str* 0)
+                      *hle-keyup-str*
+                      (isa.avm2:avm2-make-str-lit cpu "keyUp"))))
     (when (/= typ 0)
       (let ((tg (if (/= *hle-focus* 0)
                     *hle-focus*
@@ -11651,7 +11907,8 @@
                       (avm2-obj-del-raw pobj
                                         (wrap 32 (+ ns isa.avm2:+avm2-str-data+))
                                         len))))))
-            (hle-avm2-child-remove cpu pobj o)))
+            (hle-avm2-child-remove cpu pobj o)
+            (hle-avm2-focus-cleanup *rt-avm2*)))
         (hle-avm2-snap-save *rt-avm2* o mid)))
     (setf (aref *mv-obj* mid) 0
           (aref *hle-fs-last-clip* mid) 0))

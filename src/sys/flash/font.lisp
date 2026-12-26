@@ -215,6 +215,30 @@
                         (setq p (+ p (ash (+ bp 7) -3))))))))))))
     nil))
 
+(defun edit-text-box (x0 y0 x1 y1)
+  "draw the white DefineEditText background and black one-pixel border
+   for the twip bounds (X0, Y0)-(X1, Y1) through the current matrix"
+  (declare (type s32 x0 y0 x1 y1))
+  (when (and (> x1 x0) (> y1 y0))
+    (let ((ix0 (wrap 32 (+ x0 20))) (iy0 (wrap 32 (+ y0 20)))
+          (ix1 (wrap 32 (- x1 20))) (iy1 (wrap 32 (- y1 20))))
+      (declare (type s32 ix0 iy0 ix1 iy1))
+      (setq *se-count* 0)
+      (shape-edge x0 y0 x1 y0 0 1 0)
+      (shape-edge x1 y0 x1 y1 0 1 0)
+      (shape-edge x1 y1 x0 y1 0 1 0)
+      (shape-edge x0 y1 x0 y0 0 1 0)
+      (when (and (> ix1 ix0) (> iy1 iy0))
+        (shape-edge ix0 iy0 ix1 iy0 0 2 0)
+        (shape-edge ix1 iy0 ix1 iy1 0 2 0)
+        (shape-edge ix1 iy1 ix0 iy1 0 2 0)
+        (shape-edge ix0 iy1 ix0 iy0 0 2 0))
+      (shape-fill 1 #xFF000000 0 #xFFFFFFFF)
+      (when (and (> ix1 ix0) (> iy1 iy0))
+        (shape-fill 2 #xFFFFFFFF 0 #xFFFFFFFF))
+      (setq *se-count* 0)))
+  nil)
+
 (defun edit-text-cstr-len (p end)
   "the byte length of the NUL-terminated string at P before END"
   (declare (type u32 p end))
@@ -253,13 +277,14 @@
              (has-max (if (/= (logand f1 #x02) 0) 1 0))
              (has-font (if (/= (logand f1 #x01) 0) 1 0))
              (has-layout (if (/= (logand f2 #x20) 0) 1 0))
+             (border (if (/= (logand f2 #x08) 0) 1 0))
              (html (if (/= (logand f2 #x02) 0) 1 0))
              (font-id 0) (height 0) (color #xFF000000)
              (maxlen 0) (align 0) (left 0) (right 0) (indent 0) (leading 0)
              (var-ea 0) (var-len 0) (init-ea 0) (init-len 0))
         (declare (type u32 f1 f2 has-text password has-color has-max has-font
-                          has-layout html font-id height color maxlen align left right
-                          indent var-ea var-len init-ea init-len)
+                          has-layout border html font-id height color maxlen align
+                          left right indent var-ea var-len init-ea init-len)
                  (type s32 leading))
         (setq p (+ p 2))
         (when (/= (logand f2 #x80) 0)
@@ -295,9 +320,11 @@
         (when (> var-len 0)
           (when (= (hle-edit-text-value *mv-draw-mid* var-ea var-len) 1)
             (setq init-ea *hle-edit-text-ea* init-len *hle-edit-text-len*)))
+        (when (= border 1)
+          (edit-text-box xmin ymin xmax ymax))
         (when (and (> font-id 0) (> height 0) (> init-len 0))
           (let* ((adv (wrap 32 (floor (* height 3) 5)))
-                 (avail (sext 32 (wrap 32 (- (- xmax xmin) left right))))
+                 (avail (sext 32 (wrap 32 (- (- xmax xmin) left right 80))))
                  (step (sext 32 (wrap 32 (+ height leading)))))
             (declare (type u32 adv) (type s32 avail step))
             (when (< adv 1) (setq adv (wrap 32 height)))
@@ -331,16 +358,17 @@
                     (t (setq vis (+ vis 1)))))
                 (setq i (+ i 1)))
               (let ((line-w (wrap 32 (* vis adv)))
-                    (x0 0) (y0 ymin))
+                    (x0 0) (y0 (sext 32 (wrap 32 (+ ymin 40)))))
                 (declare (type u32 line-w) (type s32 x0 y0))
                 (setq x0 (sext 32
                                (wrap 32
-                                      (if (= align 1)
-                                          (- (+ xmin left)
-                                             (sext 32 (wrap 32 (- avail (sext 32 (wrap 32 line-w))))))
-                                          (if (= align 2)
-                                              (+ xmin left (floor (- avail (sext 32 (wrap 32 line-w))) 2))
-                                              (+ xmin left indent))))))
+                                      (+ 40
+                                         (if (= align 1)
+                                             (- (+ xmin left)
+                                                (sext 32 (wrap 32 (- avail (sext 32 (wrap 32 line-w))))))
+                                             (if (= align 2)
+                                                 (+ xmin left (floor (- avail (sext 32 (wrap 32 line-w))) 2))
+                                                 (+ xmin left indent)))))))
                 (setf (aref *tx-mat* 0) #x10000 (aref *tx-mat* 1) 0
                       (aref *tx-mat* 2) 0 (aref *tx-mat* 3) #x10000
                       (aref *tx-mat* 4) 0 (aref *tx-mat* 5) 0)

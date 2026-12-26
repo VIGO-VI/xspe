@@ -3158,8 +3158,9 @@
   (make-array +avm2-amf-ext-size+ :element-type '(unsigned-byte 8)
               :initial-contents *avm2-amf-ext-swf-bytes*))
 
-;; An AVM1 SWF with a DefineFont2 named TestFont and a centred HTML
-;; DefineEditText whose visible initial text is A in red.
+;; An AVM1 SWF with a DefineFont2 named TestFont, a centred HTML
+;; DefineEditText whose visible initial text is A in red, and a bordered
+;; DefineEditText with a white box, black frame and inset red A.
 (defparameter *avm1-edit-text-swf-bytes*
   (let* ((glyph (append (list #x10) (tsw-font-records)))
          (nlen 8)
@@ -3192,6 +3193,16 @@
                                  (list 0)
                                  (loop for ch across "A" collect (char-code ch))
                                  (list 0))))
+         (edit3 (tsw-tag 37
+                         (append (tsw-u16 11)
+                                 (tsw-rect 400 1200 600 1000)
+                                 (list #x85 #x08)
+                                 (tsw-u16 8) (tsw-u16 400)
+                                 (list 255 0 0 255)
+                                 (loop for ch across "box" collect (char-code ch))
+                                 (list 0)
+                                 (loop for ch across "A" collect (char-code ch))
+                                 (list 0))))
          (act (tsw-tag 12
                        (isa.avm1:avm1-assemble
                          '((isa.avm1::action-push (:str "blank") (:str ""))
@@ -3199,11 +3210,12 @@
                            (isa.avm1::action-end)))))
          (place (tsw-tag 26 (append (list 6 1 0 9 0) (tsw-matrix-identity))))
          (place2 (tsw-tag 26 (append (list 6 2 0 10 0) (tsw-matrix-identity))))
+         (place3 (tsw-tag 26 (append (list 6 3 0 11 0) (tsw-matrix-identity))))
          (bg (tsw-tag 9 (list 0 0 0)))
          (show (tsw-tag 1 nil))
          (end (tsw-tag 0 nil))
          (body (append (tsw-rect 0 1280 0 1280) (list 0 24) (tsw-u16 1)
-                       font edit edit2 bg act place place2 show end))
+                       font edit edit2 edit3 bg act place place2 place3 show end))
          (flen (+ 8 (length body))))
     (append (list 70 87 83 8) (tsw-u32 flen) body)))
 (defconstant +avm1-edit-text-size+ (length *avm1-edit-text-swf-bytes*))
@@ -13415,8 +13427,19 @@
       (movie-render)
       (host-write-string "avm1 edit text hash ") (host-write-hex (fb-hash) 16)
       (host-write-string " red ") (host-write-udec (fb-count #xFFFF0000))
+      (host-write-string " white ") (host-write-udec (fb-count #xFFFFFFFF))
       (host-write-string " blue ") (host-write-udec (fb-count #xFF0000FF))
       (host-write-string " black ") (host-write-udec (fb-count #xFF000000))
+      (host-write-string " px-border ")
+      (host-write-hex (mem-read 32 (+ *fb-ea* (* 4 (+ (* 30 *fb-w*) 20)))) 8)
+      (host-write-string " px-gutter ")
+      (host-write-hex (mem-read 32 (+ *fb-ea* (* 4 (+ (* 31 *fb-w*) 21)))) 8)
+      (host-write-string " px-glyph ")
+      (host-write-hex (mem-read 32 (+ *fb-ea* (* 4 (+ (* 32 *fb-w*) 22)))) 8)
+      (host-write-string " px-east ")
+      (host-write-hex (mem-read 32 (+ *fb-ea* (* 4 (+ (* 32 *fb-w*) 35)))) 8)
+      (host-write-string " px-out ")
+      (host-write-hex (mem-read 32 (+ *fb-ea* (* 4 (+ (* 30 *fb-w*) 19)))) 8)
       (host-newline))
     (rt-report))
   ;; AVM1 dynamic TextField fallback text

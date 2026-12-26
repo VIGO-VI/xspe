@@ -981,20 +981,27 @@
                    (fmul :f64 :rne cr cr))))))))
 
 (defun movie-render ()
-  "draw the display list of the root movie into the picture"
+  "draw the display list of each AVM1 level, or the root, into the picture"
   (when (= *fb-ok* 0) (return-from movie-render nil))
   (fb-clear (logior #xFF000000 *flash-bg*))
-  ;; the identity matrix at level 0
-  (setf (aref *mx-stack* 0) #x10000 (aref *mx-stack* 1) 0
-        (aref *mx-stack* 2) 0 (aref *mx-stack* 3) #x10000
-        (aref *mx-stack* 4) 0 (aref *mx-stack* 5) 0)
-  (setq *movie-avm2-clip* 0 *clip-cur* 0)
-  (movie-draw 0 0)
-  (setq *mx-base* 0)
-  (when (/= (aref *mv-pic* 0) 0)
-    (bitmap-draw-pic (aref *mv-pic* 0) (aref *mv-pic-w* 0) (aref *mv-pic-h* 0)
-                     #xFFFFFFFF))
-  (draw-render 0 #xFFFFFFFF)
+  (let ((level 0))
+    (declare (type u32 level))
+    (loop while (< level +mv-level-max+) do
+      (let ((m (mv-level-get level)))
+        (declare (type u16 m))
+        (when (/= m +mv-none+)
+          ;; every level root draws in stage coordinates
+          (setf (aref *mx-stack* 0) #x10000 (aref *mx-stack* 1) 0
+                (aref *mx-stack* 2) 0 (aref *mx-stack* 3) #x10000
+                (aref *mx-stack* 4) 0 (aref *mx-stack* 5) 0)
+          (setq *mx-base* 0 *movie-avm2-clip* 0 *clip-cur* 0)
+          (movie-draw m 0)
+          (setq *mx-base* 0)
+          (when (/= (aref *mv-pic* m) 0)
+            (bitmap-draw-pic (aref *mv-pic* m) (aref *mv-pic-w* m)
+                             (aref *mv-pic-h* m) #xFFFFFFFF))
+          (draw-render m #xFFFFFFFF)))
+      (setq level (+ level 1))))
   (hle-movie-text-render)
   nil)
 

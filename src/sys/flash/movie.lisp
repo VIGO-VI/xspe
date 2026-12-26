@@ -16,9 +16,11 @@
 (defconstant +mv-dl-max+ 256)
 (defconstant +ch-max+ 16384)
 (defconstant +mv-none+ #xFFFF)
-;; loaded movie timelines: dictionary 0 is the root SWF, slots 1..4 are
-;; installed by loadMovie or MovieClipLoader
-(defconstant +mv-dict-max+ 5)
+;; loaded movie timelines: dictionary 0 is the root SWF, slots 1..16 are
+;; installed by loadMovie, loadMovieNum or MovieClipLoader
+(defconstant +mv-dict-max+ 17)
+;; AVM1 levels 0..15, each a root movie slot with its own dictionary
+(defconstant +mv-level-max+ 16)
 
 ;; one display entry: a run of u32 words in *DL*
 (defconstant +dl-depth+ 0)
@@ -96,6 +98,8 @@
 (defparameter *ld-fps* (make-array +mv-dict-max+ :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *ld-bg* (make-array +mv-dict-max+ :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *ld-has-bg* (make-array +mv-dict-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+;; AVM1 level N -> its root movie slot, or +MV-NONE+ when absent
+(defparameter *mv-level-mid* (make-array +mv-level-max+ :element-type '(unsigned-byte 16) :initial-element #xFFFF))
 
 ;; stage and counters
 (defparameter *flash-bg* #xFFFFFF)
@@ -236,6 +240,35 @@
             (aref *ld-has-bg* slot) 0)))
   nil)
 
+(defun mv-root-mid (mid)
+  "the root movie slot of the level holding MID, or +MV-NONE+"
+  (declare (type u16 mid))
+  (when (or (>= mid +mv-max+) (= (aref *mv-used* mid) 0))
+    (return-from mv-root-mid +mv-none+))
+  (let ((cur mid) (guard 0))
+    (declare (type u16 cur) (type u32 guard))
+    (loop while (< guard 64) do
+      (let ((par (aref *mv-parent* cur)))
+        (declare (type u16 par))
+        (if (or (= par +mv-none+) (>= par +mv-max+)
+                (= (aref *mv-used* par) 0) (= par cur))
+            (return)
+            (setq cur par)))
+      (setq guard (+ guard 1)))
+    cur))
+
+(defun mv-level-get (level)
+  "the active root movie slot of AVM1 level LEVEL, or +MV-NONE+"
+  (declare (type u32 level))
+  (cond ((= level 0) 0)
+        ((>= level +mv-level-max+) +mv-none+)
+        (t (let ((m (aref *mv-level-mid* level)))
+             (declare (type u16 m))
+             (if (and (< m +mv-max+) (= (aref *mv-used* m) 1)
+                      (= (aref *mv-parent* m) +mv-none+))
+                 m
+                 +mv-none+)))))
+
 (defun movie-dict-ver ()
   "the SWF version of the current movie dictionary"
   (let ((d *mv-cur-dict*))
@@ -303,7 +336,10 @@
           (aref *mv-playing* mid) 1
           (aref *mv-fresh* mid) 0
           (aref *mv-obj* mid) 0
-          (aref *mv-dict* mid) (aref *mv-dict* parent)
+          (aref *mv-dict* mid) (if (and (< parent +mv-max+)
+                                        (= (aref *mv-used* parent) 1))
+                                   (aref *mv-dict* parent)
+                                   0)
           (aref *mv-dict-own* mid) 0
           (aref *mv-pic* mid) 0
           (aref *mv-pic-w* mid) 0
@@ -1155,6 +1191,8 @@
 (defun movie-reset ()
   "clear the dictionary and display lists, and start the root movie"
   (setq *ch-count* 0 *mv-overflow* 0 *mv-insns* 0 *mv-cur-dict* 0)
+  (dotimes (i +mv-level-max+) (setf (aref *mv-level-mid* i) #xFFFF))
+  (setf (aref *mv-level-mid* 0) 0)
   (dotimes (i (* +mv-dict-max+ 65536)) (setf (aref *ch-slot* i) 0))
   (dotimes (i +ch-max+) (setf (aref *ch-data* i) 0 (aref *ch-dict* i) 0))
   (dotimes (i +mv-dict-max+)
@@ -1242,12 +1280,10 @@
 
 (defun mv-load-slot-alloc ()
   "a free loaded-movie dictionary slot, or 0"
-  (let ((res 0))
+  (let ((res 1))
     (declare (type u32 res))
-    (loop while (and (= res 0) (< res +mv-dict-max+)) do
-      (if (and (> res 0) (= (aref *ld-body* res) 0))
-          (return)
-          (setq res (+ res 1))))
+    (loop while (and (< res +mv-dict-max+) (/= (aref *ld-body* res) 0)) do
+      (setq res (+ res 1)))
     (if (< res +mv-dict-max+) res 0)))
 
 (defun mv-load-install (mid raw rawlen)
@@ -1335,15 +1371,26 @@
   1)
 
 (defun movie-run ()
-  "one frame of the root movie -> 1, or 0 when it does not run"
-  (when (= *rt-vm* +vm-avm1+)
-    (hle-movie-pre *rt-avm1*))
-  (let ((r (movie-step 0 0)))
-    (when (= *rt-vm* +vm-avm2+)
-      (hle-avm2-loader-tick))
-    (when (= *rt-vm* +vm-avm1+)
-      (hle-movie-tick *rt-avm1*))
-    r))
+  "one frame of the root movie and each AVM1 level -> 1, or 0 when it does not run"
+  (if (= *rt-vm* +vm-avm1+)
+      (progn
+        (hle-movie-pre *rt-avm1*)
+        (let ((r 0) (level 0))
+          (declare (type u32 r level))
+          (loop while (< level +mv-level-max+) do
+            (let ((m (mv-level-get level)))
+              (declare (type u16 m))
+              (when (/= m +mv-none+)
+                (let ((rr (movie-step m 0)))
+                  (declare (type u32 rr))
+                  (when (/= rr 0) (setq r 1)))))
+            (setq level (+ level 1)))
+          (hle-movie-tick *rt-avm1*)
+          r))
+      (let ((r (movie-step 0 0)))
+        (when (= *rt-vm* +vm-avm2+)
+          (hle-avm2-loader-tick))
+        r)))
 
 ;;; ---- buttons -----------------------------------------------------------
 ;;; A button character [SWF19] holds button records (state flags, a character,

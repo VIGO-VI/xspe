@@ -116,7 +116,9 @@ swf: v8 FWS frames 3 fps 24 tags 8 AVM1
 avm1 clip actions:
 flash: stage 320x240 frames 3
 load
+mousedown
 press
+keydown
 enter
 unload
 swf: v8 FWS frames 3 fps 24 tags 11 AVM1
@@ -166,7 +168,16 @@ avm1 mouse hidden 0
 mm
 55
 55
+mm
+55
+55
 md
+55
+55
+md
+55
+55
+mu
 55
 55
 mu
@@ -175,6 +186,15 @@ mu
 removed
 true
 avm1 mouse shown 1
+mm
+60
+60
+md
+60
+60
+mu
+60
+60
 swf: v8 FWS frames 2 fps 24 tags 9 AVM1
 avm1 hit test:
 flash: stage 320x240 frames 2

@@ -391,7 +391,7 @@
 ;;; ---- HLE hooks (hle/flash.lisp defines them again in hle mode) ----------------
 
 (declaim (notinline hle-avm1-start hle-avm1-resolve hle-avm1-native
-                    hle-avm1-pointer
+                    hle-avm1-pointer hle-avm1-key-input
                     hle-movie-created hle-movie-frame hle-movie-sync hle-movie-place-sync hle-movie-clip-load hle-movie-clip-tick hle-movie-clip-unload hle-movie-text-render hle-edit-text-value hle-movie-named
                     hle-movie-pre hle-movie-tick hle-avm2-frame-script hle-avm2-bind-root hle-avm2-clips-tick hle-avm2-timers-tick hle-avm2-snd-tick hle-avm2-pending-tick hle-avm2-loads-tick hle-avm2-inputs-tick hle-avm2-display-method-p
                     hle-avm2-input-key hle-avm2-input-pointer
@@ -519,6 +519,10 @@
 
 (defun hle-avm1-pointer (kind)
   (declare (type u32 kind) (ignorable kind))
+  nil)
+
+(defun hle-avm1-key-input (down code)
+  (declare (type u32 down code) (ignorable down code))
   nil)
 
 (defun hle-avm2-start (cpu) (declare (type isa.avm2:avm2 cpu) (ignorable cpu)) 1)

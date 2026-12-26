@@ -3384,6 +3384,7 @@
         *hle-dict-kv-n* 0 *hle-sync-depth* 0)
   (hle-avm2-snap-clear)
   (hle-avm2-mask-reset)
+  (movie-mask-reset)
   (hle-avm2-loader-reset)
   (setf (isa.avm2:avm2-array-class cpu) 0)
   (dotimes (i 128)
@@ -10436,6 +10437,43 @@
         (setq cur (hle-obj-ref cur *hle-next-str*) k (+ k 1)))))
   0)
 
+(defun hle-avm2-placed-mask (child)
+  "the display mask object of the placed clip in movie slot CHILD, or 0"
+  (declare (type u16 child))
+  (if (and (= *rt-vm* +vm-avm2+) (< child +mv-max+) (/= *hle-mask-str* 0))
+      (let ((o (aref *mv-obj* child)))
+        (declare (type u32 o))
+        (if (/= o 0)
+            (let ((m (hle-obj-ref o *hle-mask-str*)))
+              (declare (type u32 m))
+              (if (and (/= m 0) (/= m o)) m 0))
+            0))
+      0))
+
+(defun hle-avm2-placed-mask-p (mid child)
+  "1 if placed clip CHILD under movie MID is used as a mask"
+  (declare (type u16 mid child))
+  (when (and (= *rt-vm* +vm-avm2+) (< mid +mv-max+) (< child +mv-max+)
+             (/= *hle-mask-str* 0))
+    (let ((parent (aref *mv-obj* mid))
+          (o (aref *mv-obj* child)))
+      (declare (type u32 parent o))
+      (when (and (/= parent 0) (/= o 0)
+                 (= (hle-avm2-kid-is-mask-p parent o) 1))
+        (return-from hle-avm2-placed-mask-p 1))))
+  0)
+
+(defun hle-avm2-draw-mask-object (mask)
+  "draw the AVM2-created display content of MASK into the current coverage"
+  (declare (type u32 mask))
+  (when (/= mask 0)
+    (hle-avm2-parent-mat mask)
+    (let ((pma *hle-hit-a*) (pmb *hle-hit-b*) (pmc *hle-hit-c*)
+          (pmd *hle-hit-d*) (pmtx *hle-hit-tx*) (pmty *hle-hit-ty*))
+      (declare (type s32 pma pmb pmc pmd pmtx pmty))
+      (hle-draw-object mask 0 pma pmb pmc pmd pmtx pmty 255)))
+  nil)
+
 (defun hle-draw-object (o depth ma mb mc md mtx mty al)
   "draw AVM2 object O under parent 16.16 matrix and alpha AL -> 1"
   (declare (type u32 o depth al)
@@ -10632,18 +10670,14 @@
       (declare (type u32 old-mode old-ea old-cur need))
       (dotimes (i need)
         (mem-write 8 (+ buf i) 0))
-      (hle-avm2-parent-mat mask)
-      (let ((pma *hle-hit-a*) (pmb *hle-hit-b*) (pmc *hle-hit-c*)
-            (pmd *hle-hit-d*) (pmtx *hle-hit-tx*) (pmty *hle-hit-ty*))
-        (declare (type s32 pma pmb pmc pmd pmtx pmty))
-        (setq *clip-mode* 1 *clip-mask-ea* buf *clip-cur* old-cur
-              *hle-mask-level* (+ k 1))
-        (hle-draw-object mask 0 pma pmb pmc pmd pmtx pmty 255)
-        (setq *clip-mode* old-mode *clip-mask-ea* old-ea *clip-cur* buf)
-        (hle-draw-object-1 o depth ma mb mc md mtx mty al)
-        (setq *hle-mask-level* k *clip-mode* old-mode
-              *clip-mask-ea* old-ea *clip-cur* old-cur)))
-    1))
+      (setq *clip-mode* 1 *clip-mask-ea* buf *clip-cur* old-cur
+            *hle-mask-level* (+ k 1))
+      (movie-draw-mask-coverage mask)
+      (setq *clip-mode* old-mode *clip-mask-ea* old-ea *clip-cur* buf)
+      (hle-draw-object-1 o depth ma mb mc md mtx mty al)
+      (setq *hle-mask-level* k *clip-mode* old-mode
+            *clip-mask-ea* old-ea *clip-cur* old-cur)))
+  1)
 
 ;;; ---- AVM2 display hit testing ------------------------------------------
 

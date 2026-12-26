@@ -978,6 +978,7 @@
     (setf (aref *mv-used* i) 0 (aref *mv-playing* i) 0 (aref *mv-count* i) 0
           (aref *hle-fs-last-clip* i) 0))
   (draw-reset-all)
+  (movie-mask-reset)
   (setq *flash-bg* (if (= (mem-read 32 (+ +rt-swfix+ swf-ix-has-bg)) 1)
                        (mem-read 32 (+ +rt-swfix+ swf-ix-bg))
                        #xFFFFFF))

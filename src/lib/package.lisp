@@ -91,7 +91,8 @@
     #:*jpeg-plane-y* #:*jpeg-plane-u* #:*jpeg-plane-v*
     #:*jpeg-w* #:*jpeg-h* #:*jpeg-ncomp* #:*jpeg-out-ypitch* #:*jpeg-out-cpitch*
     #:*jpeg-out-layout* #:*jpeg-out-color* #:jpeg-decode-frame
-    #:*mp3-pcm* #:*mp3-out-ch* #:*mp3-out-rate* #:*mp3-out-samples* #:mp3-reset #:mp3-decode-frame
+    #:*mp3-pcm* #:*mp3-out-ch* #:*mp3-out-rate* #:*mp3-out-samples* #:*mp3-frame-len*
+    #:mp3-reset #:mp3-decode-frame
     #:*ml-aud-pcm* #:*ml-aud-ch* #:*ml-aud-rate* #:*ml-aud-samples*
     #:aac-reset #:aac-open-config #:aac-decode-frame
     #:atrac3-reset #:atrac3-open-config #:atrac3-decode-frame
@@ -246,9 +247,20 @@
     #:swf-ix-attrs #:swf-ix-bg #:swf-ix-has-bg #:swf-ix-avm1-ea #:swf-ix-avm1-len #:swf-ix-avm1-cnt
     #:swf-ix-abc-ea #:swf-ix-abc-len #:swf-ix-abc-flags #:swf-ix-abc-cnt
     #:swf-ix-sym-ea #:swf-ix-sym-len #:swf-ix-shows #:swf-ix-ntags #:swf-ix-tags #:swf-ix-size
-    #:swf-tag-size #:swf-t-type #:swf-t-ea #:swf-t-len
-    #:swf-tag-end #:swf-tag-show-frame #:swf-tag-set-bg #:swf-tag-do-action #:swf-tag-do-init-action
-    #:swf-tag-file-attrs #:swf-tag-do-abc-old #:swf-tag-symbol-class #:swf-tag-do-abc
+    #:swf-tag-size #:swf-t-type #:swf-t-ea #:swf-t-len #:swf-read-sbits
+    #:swf-tag-end #:swf-tag-show-frame #:swf-tag-define-shape #:swf-tag-place-object
+    #:swf-tag-remove-object #:swf-tag-define-bits #:swf-tag-define-button
+    #:swf-tag-define-button2 #:swf-tag-jpeg-tables
+    #:swf-tag-set-bg #:swf-tag-define-font #:swf-tag-define-text #:swf-tag-do-action
+    #:swf-tag-define-sound #:swf-tag-start-sound #:swf-tag-sound-stream-head
+    #:swf-tag-sound-stream-block #:swf-tag-define-bits-lossless #:swf-tag-define-bits-jpeg2
+    #:swf-tag-define-shape2 #:swf-tag-place-object2 #:swf-tag-remove-object2
+    #:swf-tag-define-shape3 #:swf-tag-define-text2 #:swf-tag-define-bits-jpeg3
+    #:swf-tag-define-bits-lossless2 #:swf-tag-define-edit-text #:swf-tag-define-sprite
+    #:swf-tag-frame-label #:swf-tag-sound-stream-head2 #:swf-tag-define-font2
+    #:swf-tag-do-init-action #:swf-tag-file-attrs #:swf-tag-place-object3
+    #:swf-tag-do-abc-old #:swf-tag-define-font3 #:swf-tag-symbol-class #:swf-tag-do-abc
+    #:swf-tag-define-shape4 #:swf-tag-define-bits-jpeg4
     ;; ABC bytecode files (abc.lisp)
     #:abc-parse #:abc-u30-at #:abc-s24 #:*abc-end* #:*abc-pos* #:*abc-err*
     #:abc-ix-minor #:abc-ix-major #:abc-ix-nint #:abc-ix-ints #:abc-ix-nuint #:abc-ix-uints

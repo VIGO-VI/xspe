@@ -1,5 +1,106 @@
 swf: v8 FWS frames 1 fps 25 tags 3 AVM1
+flash: stage 0x0 frames 1
 avm1 ok
 13
+n5
+42
 99
-avm1: halted
+50
+50
+swf: v8 FWS frames 1 fps 25 tags 3 AVM1
+flash: stage 0x0 frames 1
+noScale
+A 
+[object]
+255
+a%20b
+8
+14
+1193046
+0
+swf: v8 FWS frames 1 fps 25 tags 3 AVM1
+flash: stage 0x0 frames 1
+2
+3
+5
+7
+3
+swf: v8 FWS frames 1 fps 25 tags 3 AVM1
+flash: stage 0x0 frames 1
+undefined
+swf: v8 FWS frames 1 fps 25 tags 3 AVM1
+flash: stage 0x0 frames 1
+6
+3
+HELLO
+20
+3
+1
+4
+40
+bc
+a-b-c
+
+7
+swf: v8 FWS frames 1 fps 25 tags 7 AVM1
+flash: stage 0x0 frames 1
+0
+0
+0
+swf: v8 FWS frames 1 fps 25 tags 3 AVM1
+flash: stage 0x0 frames 1
+7
+true
+root fn
+406
+406
+1
+swf: v8 FWS frames 2 fps 25 tags 5 AVM1
+flash: stage 0x0 frames 2
+tick
+swf: v8 FWS frames 1 fps 25 tags 3 AVM1
+flash: stage 0x0 frames 1
+7
+swf: v8 FWS frames 2 fps 25 tags 5 AVM1
+flash: stage 0x0 frames 2
+undefined
+first
+swf: v8 FWS frames 1 fps 25 tags 3 AVM1
+flash: stage 0x0 frames 1
+7
+41
+swf: v8 FWS frames 1 fps 25 tags 3 AVM1
+flash: stage 0x0 frames 1
+once
+enter
+enter
+swf: v8 FWS frames 1 fps 25 tags 3 AVM1
+flash: stage 0x0 frames 1
+bad
+after
+named
+after2
+tryok
+after3
+fromfn
+after4
+tryf
+fin
+afterf
+fin2
+boom
+after6
+swf: v8 FWS frames 1 fps 25 tags 3 AVM1
+flash: stage 0x0 frames 1
+undefined
+with ok
+10
+swf: v8 FWS frames 1 fps 25 tags 3 AVM1
+flash: stage 0x0 frames 1
+7
+7
+undefined
+9
+9
+undefined
+after unknown

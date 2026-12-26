@@ -76,10 +76,36 @@
                                       (avm2-u30-bytes (max 0 (1- (length targets))))
                                       (loop for l in targets append (avm2-s24le (lbl-off l))))))))
                 (t (setq out (nconc out (copy-list e))))))
-        out)))
+        (values out labels))))
 
-  (defun avm2-abc-bytes (&key ints uints doubles strings namespaces multinames methods)
-    "build a minimal valid ABC v46.16 binary; METHODS is a list of (:nparams N :locals L :maxstack S :code FORMS)"
+  (defun avm2-trait-bytes (tr)
+    "one trait: (:method NAME METHOD [DISP]), (:getter NAME METHOD [DISP]),
+     (:setter NAME METHOD [DISP]), (:class NAME CLASS [DISP]) or
+     (:slot NAME SLOT TYPE VINDEX [VKIND])"
+    (append
+     (avm2-u30-bytes (second tr))
+     (cond ((or (eq (first tr) :method) (eq (first tr) :getter) (eq (first tr) :setter))
+            (append (list (cond ((eq (first tr) :method) 1)
+                                ((eq (first tr) :getter) 2)
+                                (t 3)))
+                    (avm2-u30-bytes (if (fourth tr) (fourth tr) 0))
+                    (avm2-u30-bytes (third tr))))
+           ((eq (first tr) :class)
+            (append (list 4) (avm2-u30-bytes (if (fourth tr) (fourth tr) 0))
+                    (avm2-u30-bytes (third tr))))
+           ((eq (first tr) :slot)
+            (let ((slot (third tr))
+                  (type (fourth tr))
+                  (vindex (fifth tr))
+                  (vkind (if (sixth tr) (sixth tr) 0)))
+              (append (list 0) (avm2-u30-bytes slot) (avm2-u30-bytes type)
+                      (avm2-u30-bytes vindex)
+                      (if (/= vindex 0) (list vkind) nil))))
+           (t (list 0)))))
+
+  (defun avm2-abc-bytes (&key ints uints doubles strings namespaces multinames methods classes straits scripts)
+    "build a minimal valid ABC v46.16 binary; METHODS is a list of (:nparams N :locals L :maxstack S :code FORMS);
+     CLASSES is a list of (:name M :super M :flags F :init M :itraits (...) :cinit M :ctraits (...))"
     (let ((out (append (avm2-u16le 16) (avm2-u16le 46))))
       ;; ints
       (setq out (nconc out (avm2-u30-bytes (if ints (1+ (length ints)) 0))
@@ -102,8 +128,16 @@
       (setq out (nconc out (avm2-u30-bytes 0)))
       ;; multinames: list of (kind d1 d2) for QName/Multiname
       (setq out (nconc out (avm2-u30-bytes (if multinames (1+ (length multinames)) 0))
-                       (loop for (k d1 d2) in multinames
-                             append (cons k (append (avm2-u30-bytes d1) (avm2-u30-bytes d2))))))
+                       (loop for mn in multinames
+                             for k = (first mn)
+                             append (cons k (cond
+                                              ((or (= k #x07) (= k #x0d) (= k #x17) (= k #x18))
+                                               (append (avm2-u30-bytes (second mn))
+                                                       (avm2-u30-bytes (third mn))))
+                                              ((or (= k #x0f) (= k #x10) (= k #x1b) (= k #x1c))
+                                               (avm2-u30-bytes (second mn)))
+                                              ((or (= k #x11) (= k #x12)) nil)
+                                              (t (error "avm2-abc-bytes: bad multiname ~S" mn)))))))
       ;; methods
       (let ((nm (length methods)))
         (setq out (nconc out (avm2-u30-bytes nm)))
@@ -112,39 +146,99 @@
             (setq out (nconc out (avm2-u30-bytes np) (avm2-u30-bytes 0)
                              (loop repeat np append (avm2-u30-bytes 0))
                              (avm2-u30-bytes 0) (list 0)))))
-        ;; metadata (0), classes (0)
-        (setq out (nconc out (avm2-u30-bytes 0) (avm2-u30-bytes 0)))
-        ;; scripts (1 script running method 0)
-        (setq out (nconc out (avm2-u30-bytes 1) (avm2-u30-bytes 0) (avm2-u30-bytes 0)))
+        ;; metadata (0), then each class as instance_info and class_info
+        (setq out (nconc out (avm2-u30-bytes 0)))
+        (setq out (nconc out (avm2-u30-bytes (length classes))))
+        (dolist (c classes)
+          (let ((it (getf c :itraits)))
+            (setq out (nconc out (avm2-u30-bytes (getf c :name 0))
+                                  (avm2-u30-bytes (getf c :super 0))
+                                  (list (getf c :flags 0))
+                                  (avm2-u30-bytes 0)   ; interfaces
+                                  (avm2-u30-bytes (getf c :init 0))
+                                  (avm2-u30-bytes (length it))
+                                  (loop for tr in it append (avm2-trait-bytes tr))))))
+        ;; every instance_info comes before every class_info
+        (dolist (c classes)
+          (let ((ct (getf c :ctraits)))
+            (setq out (nconc out (avm2-u30-bytes (getf c :cinit 0))
+                                  (avm2-u30-bytes (length ct))
+                                  (loop for tr in ct append (avm2-trait-bytes tr))))))
+        ;; scripts, or one script running method 0
+        (let ((ss (if scripts scripts (list (list :init 0 :straits straits)))))
+          (setq out (nconc out (avm2-u30-bytes (length ss))))
+          (dolist (sc ss)
+            (let ((trs (getf sc :straits)))
+              (setq out (nconc out (avm2-u30-bytes (getf sc :init 0))
+                               (avm2-u30-bytes (length trs))
+                               (loop for tr in trs append (avm2-trait-bytes tr)))))))
         ;; method_body_info
         (setq out (nconc out (avm2-u30-bytes nm)))
-        (loop for m in methods for i from 0
-              for code = (avm2-assemble (getf m :code))
-              do (setq out (nconc out
-                                  (avm2-u30-bytes i)
-                                  (avm2-u30-bytes (getf m :maxstack 8))
-                                  (avm2-u30-bytes (getf m :locals 4))
-                                  (avm2-u30-bytes 0)
-                                  (avm2-u30-bytes 4)
-                                  (avm2-u30-bytes (length code))
-                                  code
-                                  (avm2-u30-bytes 0)
-                                  (avm2-u30-bytes 0)))))
+        (loop for m in methods for i from 0 do
+          (multiple-value-bind (code labels) (avm2-assemble (getf m :code))
+            (let* ((bt (getf m :traits))
+                   (excs (getf m :exceptions))
+                   (exoff (lambda (l)
+                            (if (symbolp l)
+                                (or (cdr (assoc l labels))
+                                    (error "avm2-abc-bytes: missing label ~S" l))
+                                l))))
+              (setq out (nconc out
+                               (avm2-u30-bytes i)
+                               (avm2-u30-bytes (getf m :maxstack 8))
+                               (avm2-u30-bytes (getf m :locals 4))
+                               (avm2-u30-bytes 0)
+                               (avm2-u30-bytes 4)
+                               (avm2-u30-bytes (length code))
+                               code
+                               (avm2-u30-bytes (length excs))
+                               (loop for ex in excs
+                                     append (append
+                                             (avm2-u30-bytes (funcall exoff (first ex)))
+                                             (avm2-u30-bytes (funcall exoff (second ex)))
+                                             (avm2-u30-bytes (funcall exoff (third ex)))
+                                             (avm2-u30-bytes (fourth ex))
+                                             (avm2-u30-bytes (fifth ex))))
+                               (avm2-u30-bytes (length bt))
+                               (loop for tr in bt append (avm2-trait-bytes tr))))))))
       out))
 
-  (defun avm2-swf-bytes (abc-bytes &key (ver 9) (fps 25))
-    "wrap ABC-BYTES in a minimal uncompressed FWS SWF with FileAttributes (AS3) and DoABCDefine"
+  (defun avm2-do-abc-tag (abc-bytes)
+    "a DoABCDefine tag for ABC-BYTES"
+    (let* ((pay (append (avm2-u32le 1) (list 0) abc-bytes))
+           (n (length pay)))
+      (if (< n #x3F)
+          (append (avm2-u16le (logior (ash 82 6) n)) pay)
+          (append (avm2-u16le (logior (ash 82 6) #x3F)) (avm2-u32le n) pay))))
+
+  (defun avm2-swf-bytes (abc-bytes &key (ver 9) (fps 25) (frames 1) extra-abcs symbols extra-tags)
+    "wrap ABC-BYTES in a minimal uncompressed FWS SWF with FileAttributes (AS3) and DoABCDefine;
+     EXTRA-ABCS is a list of further ABC byte lists, each in its own DoABCDefine tag;
+     SYMBOLS is a list of (CHARACTER-ID CLASS-NAME) pairs for a SymbolClass tag;
+     EXTRA-TAGS is a list of raw SWF tag byte lists"
     (let* ((fa-tag (append (avm2-u16le (logior (ash 69 6) 4)) (avm2-u32le #x00000008)))
-           (abc-pay (append (avm2-u32le 1) (list 0) abc-bytes))
-           (abc-tag (let ((n (length abc-pay)))
-                      (if (< n #x3F)
-                          (append (avm2-u16le (logior (ash 82 6) n)) abc-pay)
-                          (append (avm2-u16le (logior (ash 82 6) #x3F)) (avm2-u32le n) abc-pay))))
+           (abc-tag (avm2-do-abc-tag abc-bytes))
+           (more-tags (loop for a in extra-abcs append (avm2-do-abc-tag a)))
+           (extra-tag-bytes (loop for tg in extra-tags append tg))
+           (sym-tag
+            (if symbols
+                (let* ((pay (append (avm2-u16le (length symbols))
+                                    (loop for (id name) in symbols
+                                          append (append (avm2-u16le id)
+                                                         (loop for ch across name
+                                                               collect (char-code ch))
+                                                         (list 0)))))
+                       (n (length pay)))
+                  (if (< n #x3F)
+                      (append (avm2-u16le (logior (ash 76 6) n)) pay)
+                      (append (avm2-u16le (logior (ash 76 6) #x3F))
+                              (avm2-u32le n) pay)))
+                nil))
            (rect (list #x00))
-           (hdr2 (append rect (list 0 (ldb (byte 8 0) fps)) (avm2-u16le 1)))
+           (hdr2 (append rect (list 0 (ldb (byte 8 0) fps)) (avm2-u16le frames)))
            (show-frame (avm2-u16le (logior (ash 1 6) 0)))
            (end-tag (avm2-u16le 0))
-           (payload (append hdr2 fa-tag abc-tag show-frame end-tag))
+           (payload (append hdr2 fa-tag abc-tag more-tags sym-tag extra-tag-bytes show-frame end-tag))
            (flen (+ 8 (length payload))))
       (append (list 70 87 83 (ldb (byte 8 0) ver))
               (avm2-u32le flen)

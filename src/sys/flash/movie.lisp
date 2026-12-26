@@ -1,0 +1,1828 @@
+;;;; movie.lisp - SWF movie clips: the character dictionary, the display list and the timeline.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; A movie is one slot of *MV-*, the root at 0 and one slot per placed
+;;;; DefineSprite instance. Each movie owns +MV-DL-MAX+ display entries in
+;;;; *DL*, kept sorted by depth: a PlaceObject changes the entry at its depth,
+;;;; a RemoveObject deletes it, and a ShowFrame ends the frame. A timeline is
+;;;; the SWF tag stream of the movie (the body for the root, a sprite's control
+;;;; tags for a sprite), read in order, so placement and DoAction interleave as
+;;;; they do in Flash [SWF19].
+
+(in-package :sys.flash)
+
+;; capacities
+(defconstant +mv-max+ 512)
+(defconstant +mv-dl-max+ 256)
+(defconstant +ch-max+ 16384)
+(defconstant +mv-none+ #xFFFF)
+;; loaded movie timelines: dictionary 0 is the root SWF, slots 1..16 are
+;; installed by loadMovie, loadMovieNum or MovieClipLoader
+(defconstant +mv-dict-max+ 17)
+;; AVM1 levels 0..15, each a root movie slot with its own dictionary
+(defconstant +mv-level-max+ 16)
+
+;; one display entry: a run of u32 words in *DL*
+(defconstant +dl-depth+ 0)
+(defconstant +dl-char+ 1)
+(defconstant +dl-child+ 2)
+(defconstant +dl-clip+ 3)
+(defconstant +dl-ratio+ 4)
+(defconstant +dl-name-ea+ 5)
+(defconstant +dl-name-len+ 6)
+(defconstant +dl-visible+ 7)
+(defconstant +dl-mat+ 8)        ; a b c d tx ty (16.16 scale, twips translate)
+(defconstant +dl-cx+ 14)       ; mult r g b a (8.8), add r g b a
+(defconstant +dl-bstate+ 22)    ; a button's state: 0 up, 1 over, 2 down
+(defconstant +dl-size+ 23)
+
+(defconstant +mv-cx-base+ (* +mv-max+ +mv-dl-max+ +dl-size+))
+(defconstant +mv-cx-levels+ 40)
+(defparameter *dl*
+  (make-array (+ (* +mv-max+ +mv-dl-max+ +dl-size+)
+                 (* +mv-cx-levels+ 8))
+              :element-type '(unsigned-byte 32) :initial-element 0))
+
+(defparameter *mv-used* (make-array +mv-max+ :element-type '(unsigned-byte 8) :initial-element 0))
+(defparameter *mv-parent* (make-array +mv-max+ :element-type '(unsigned-byte 16) :initial-element +mv-none+))
+(defparameter *mv-depth* (make-array +mv-max+ :element-type '(unsigned-byte 16) :initial-element 0))
+(defparameter *mv-char* (make-array +mv-max+ :element-type '(unsigned-byte 16) :initial-element 0))
+(defparameter *mv-start* (make-array +mv-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *mv-cursor* (make-array +mv-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *mv-end* (make-array +mv-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *mv-frame* (make-array +mv-max+ :element-type '(unsigned-byte 16) :initial-element 0))
+(defparameter *mv-total* (make-array +mv-max+ :element-type '(unsigned-byte 16) :initial-element 0))
+(defparameter *mv-playing* (make-array +mv-max+ :element-type '(unsigned-byte 8) :initial-element 0))
+(defparameter *mv-count* (make-array +mv-max+ :element-type '(unsigned-byte 16) :initial-element 0))
+(defparameter *mv-obj* (make-array +mv-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *mv-fresh* (make-array +mv-max+ :element-type '(unsigned-byte 8) :initial-element 0))
+;; last timeline frame whose AVM2 frame scripts ran, per movie slot
+(defparameter *hle-fs-last-clip* (make-array +mv-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+;; AVM1 clip actions: SWF byte range and load/enter state per placed clip
+(defparameter *mv-act-ea* (make-array +mv-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *mv-act-len* (make-array +mv-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *mv-act-state* (make-array +mv-max+ :element-type '(unsigned-byte 8) :initial-element 0))
+
+;; the character dictionary: character id -> slot
+(defparameter *ch-count* 0)
+(defparameter *ch-id* (make-array +ch-max+ :element-type '(unsigned-byte 16) :initial-element 0))
+(defparameter *ch-type* (make-array +ch-max+ :element-type '(unsigned-byte 16) :initial-element 0))
+(defparameter *ch-ea* (make-array +ch-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *ch-len* (make-array +ch-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+;; a bitmap's decoded picture and size, made on its first draw
+(defparameter *ch-data* (make-array +ch-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *ch-w* (make-array +ch-max+ :element-type '(unsigned-byte 16) :initial-element 0))
+(defparameter *ch-h* (make-array +ch-max+ :element-type '(unsigned-byte 16) :initial-element 0))
+(defparameter *ch-slot* (make-array (* +mv-dict-max+ 65536) :element-type '(unsigned-byte 16) :initial-element 0))
+;; dictionary that allocated each character slot
+(defparameter *ch-dict* (make-array +ch-max+ :element-type '(unsigned-byte 8) :initial-element 0))
+;; character dictionary chosen for each movie: a loaded timeline selects its
+;; own dictionary, its normal children inherit it, and the root is dictionary 0
+(defparameter *mv-dict* (make-array +mv-max+ :element-type '(unsigned-byte 8) :initial-element 0))
+;; the load slot owned by a movie, or 0 when it only inherits a dictionary
+(defparameter *mv-dict-own* (make-array +mv-max+ :element-type '(unsigned-byte 8) :initial-element 0))
+(defparameter *mv-cur-dict* 0)
+;; a picture loaded into a movie by loadMovie: ARGB bytes and pixel size
+(defparameter *mv-pic* (make-array +mv-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *mv-pic-w* (make-array +mv-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *mv-pic-h* (make-array +mv-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+;; loaded SWF bodies, indexed by dictionary slot 1..+MV-DICT-MAX+-1
+(defconstant +mv-load-raw-max+ 16777216)
+(defconstant +mv-load-body-max+ 33554432)
+(defparameter *ld-raw-len* (make-array +mv-dict-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *ld-body* (make-array +mv-dict-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *ld-blen* (make-array +mv-dict-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *ld-ix* (make-array +mv-dict-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *ld-frames* (make-array +mv-dict-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *ld-ver* (make-array +mv-dict-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *ld-fps* (make-array +mv-dict-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *ld-bg* (make-array +mv-dict-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *ld-has-bg* (make-array +mv-dict-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+;; AVM1 level N -> its root movie slot, or +MV-NONE+ when absent
+(defparameter *mv-level-mid* (make-array +mv-level-max+ :element-type '(unsigned-byte 16) :initial-element #xFFFF))
+
+;; stage and counters
+(defparameter *flash-bg* #xFFFFFF)
+(defparameter *flash-stage-w* 0)
+(defparameter *flash-stage-h* 0)
+(defparameter *mv-overflow* 0)
+(defparameter *mv-insns* 0)
+(defparameter *mv-cur-movie* 0)
+(defparameter *mv-draw-mid* 0)
+;; set while replaying earlier frames of a nested AVM1 timeline for display
+(defparameter *hle-swf-avm1-skip* 0)
+
+(declaim (notinline draw-clear draw-reset-all))
+
+(defun dict-find (id)
+  "the dictionary slot of character ID in the current dictionary, or #XFFFFFFFF"
+  (declare (type u16 id))
+  (let ((k (aref *ch-slot* (+ (* *mv-cur-dict* 65536) id))))
+    (declare (type u16 k))
+    (if (= k 0) #xFFFFFFFF (wrap 32 (- k 1)))))
+
+(defun dict-add (id ttype ea len)
+  "record character ID as tag TTYPE at EA, LEN bytes in the current dictionary
+   -> its slot, or #XFFFFFFFF"
+  (declare (type u16 id ttype) (type u32 ea len))
+  (let* ((base (* *mv-cur-dict* 65536))
+         (k (aref *ch-slot* (+ base id))))
+    (declare (type u32 base) (type u16 k))
+    (if (/= k 0)
+        (let ((s (wrap 32 (- k 1))))
+          (setf (aref *ch-type* s) ttype (aref *ch-ea* s) ea (aref *ch-len* s) len)
+          s)
+        (if (>= *ch-count* +ch-max+)
+            (progn (setq *mv-overflow* (+ *mv-overflow* 1)) #xFFFFFFFF)
+            (let ((s *ch-count*))
+              (setf (aref *ch-id* s) id
+                    (aref *ch-type* s) ttype
+                    (aref *ch-ea* s) ea
+                    (aref *ch-len* s) len
+                    (aref *ch-data* s) 0
+                    (aref *ch-dict* s) *mv-cur-dict*
+                    (aref *ch-slot* (+ base id)) (wrap 16 (+ s 1)))
+              (setq *ch-count* (+ s 1))
+              s)))))
+
+(defun dl-base (mid)
+  (declare (type u16 mid))
+  (* mid +mv-dl-max+ +dl-size+))
+
+(defun dl-find (mid depth)
+  "the entry index at DEPTH in the display list of MID, or #XFFFFFFFF"
+  (declare (type u16 mid depth))
+  (let ((n (aref *mv-count* mid))
+        (base (dl-base mid))
+        (i 0)
+        (res #xFFFFFFFF))
+    (declare (type u16 n) (type u32 base i res))
+    (loop (when (>= i n) (return res))
+          (when (= (aref *dl* (+ base (* i +dl-size+) +dl-depth+)) depth)
+            (return i))
+          (setq i (+ i 1)))))
+
+(defun dl-new (mid depth)
+  "the entry at DEPTH in MID, inserted in depth order -> index, or #XFFFFFFFF"
+  (declare (type u16 mid depth))
+  (let ((i (dl-find mid depth)))
+    (declare (type u32 i))
+    (when (/= i #xFFFFFFFF) (return-from dl-new i))
+    (let ((n (aref *mv-count* mid)))
+      (declare (type u16 n))
+      (when (>= n +mv-dl-max+)
+        (setq *mv-overflow* (+ *mv-overflow* 1))
+        (return-from dl-new #xFFFFFFFF))
+      (let ((base (dl-base mid))
+            (pos 0))
+        (declare (type u32 base pos))
+        (loop (when (>= pos n) (return))
+              (when (> (aref *dl* (+ base (* pos +dl-size+) +dl-depth+)) depth)
+                (return))
+              (setq pos (+ pos 1)))
+        (let ((j n))
+          (declare (type u16 j))
+          (loop (when (<= j pos) (return))
+                (let ((src (+ base (* (- j 1) +dl-size+)))
+                      (dst (+ base (* j +dl-size+))))
+                  (dotimes (f +dl-size+)
+                    (setf (aref *dl* (+ dst f)) (aref *dl* (+ src f)))))
+                (setq j (- j 1))))
+        (let ((e (+ base (* pos +dl-size+))))
+          (declare (type u32 e))
+          (dotimes (f +dl-size+)
+            (setf (aref *dl* (+ e f)) 0))
+          (setf (aref *dl* (+ e +dl-depth+)) depth
+                (aref *dl* (+ e +dl-child+)) +mv-none+
+                (aref *dl* (+ e +dl-visible+)) 1
+                (aref *dl* (+ e +dl-mat+ 0)) #x10000
+                (aref *dl* (+ e +dl-mat+ 3)) #x10000
+                (aref *dl* (+ e +dl-cx+ 0)) 256
+                (aref *dl* (+ e +dl-cx+ 1)) 256
+                (aref *dl* (+ e +dl-cx+ 2)) 256
+                (aref *dl* (+ e +dl-cx+ 3)) 256))
+        (setf (aref *mv-count* mid) (+ n 1))
+        pos))))
+
+(defun mv-clear (mid)
+  "mark every display entry of MID free"
+  (declare (type u16 mid))
+  (let ((base (dl-base mid)))
+    (declare (type u32 base))
+    (dotimes (i +mv-dl-max+)
+      (setf (aref *dl* (+ base (* i +dl-size+) +dl-depth+)) #xFFFF
+            (aref *dl* (+ base (* i +dl-size+) +dl-child+)) +mv-none+)))
+  (setf (aref *mv-count* mid) 0))
+
+(defun mv-dict-release (mid)
+  "release the loaded movie dictionary owned by MID, if any"
+  (declare (type u16 mid))
+  (let ((slot (aref *mv-dict-own* mid)))
+    (declare (type u8 slot))
+    (when (and (> slot 0) (< slot +mv-dict-max+))
+      (let ((base (* slot 65536)))
+        (declare (type u32 base))
+        (dotimes (id 65536)
+          (let ((k (aref *ch-slot* (+ base id))))
+            (declare (type u16 k))
+            (when (and (/= k 0) (< (- k 1) +ch-max+))
+              (setf (aref *ch-slot* (+ base id)) 0
+                    (aref *ch-data* (- k 1)) 0)))))
+      (setf (aref *mv-dict-own* mid) 0
+            (aref *ld-body* slot) 0
+            (aref *ld-raw-len* slot) 0
+            (aref *ld-blen* slot) 0
+            (aref *ld-ix* slot) 0
+            (aref *ld-frames* slot) 0
+            (aref *ld-ver* slot) 0
+            (aref *ld-fps* slot) 0
+            (aref *ld-bg* slot) 0
+            (aref *ld-has-bg* slot) 0)))
+  nil)
+
+(defun mv-root-mid (mid)
+  "the root movie slot of the level holding MID, or +MV-NONE+"
+  (declare (type u16 mid))
+  (when (or (>= mid +mv-max+) (= (aref *mv-used* mid) 0))
+    (return-from mv-root-mid +mv-none+))
+  (let ((cur mid) (guard 0))
+    (declare (type u16 cur) (type u32 guard))
+    (loop while (< guard 64) do
+      (let ((par (aref *mv-parent* cur)))
+        (declare (type u16 par))
+        (if (or (= par +mv-none+) (>= par +mv-max+)
+                (= (aref *mv-used* par) 0) (= par cur))
+            (return)
+            (setq cur par)))
+      (setq guard (+ guard 1)))
+    cur))
+
+(defun mv-level-get (level)
+  "the active root movie slot of AVM1 level LEVEL, or +MV-NONE+"
+  (declare (type u32 level))
+  (cond ((= level 0) 0)
+        ((>= level +mv-level-max+) +mv-none+)
+        (t (let ((m (aref *mv-level-mid* level)))
+             (declare (type u16 m))
+             (if (and (< m +mv-max+) (= (aref *mv-used* m) 1)
+                      (= (aref *mv-parent* m) +mv-none+))
+                 m
+                 +mv-none+)))))
+
+(defun movie-dict-ver ()
+  "the SWF version of the current movie dictionary"
+  (let ((d *mv-cur-dict*))
+    (declare (type u32 d))
+    (if (and (> d 0) (< d +mv-dict-max+))
+        (aref *ld-ver* d)
+        (mem-read 32 (+ +rt-swfix+ swf-ix-ver)))))
+
+(defun movie-dict-fps ()
+  "the 8.8 frame rate of the current movie dictionary"
+  (let ((d *mv-cur-dict*))
+    (declare (type u32 d))
+    (if (and (> d 0) (< d +mv-dict-max+))
+        (aref *ld-fps* d)
+        (mem-read 32 (+ +rt-swfix+ swf-ix-fps)))))
+
+(defun mv-free (mid)
+  "free MID and every movie it holds"
+  (declare (type u16 mid))
+  (when (or (= mid +mv-none+) (>= mid +mv-max+)) (return-from mv-free nil))
+  (when (= (aref *mv-used* mid) 0) (return-from mv-free nil))
+  (dotimes (i +mv-dl-max+)
+    (let ((child (aref *dl* (+ (dl-base mid) (* i +dl-size+) +dl-child+))))
+      (declare (type u32 child))
+      (when (and (/= child +mv-none+) (< child +mv-max+))
+        (mv-free (wrap 16 child)))
+      (setf (aref *dl* (+ (dl-base mid) (* i +dl-size+) +dl-child+)) +mv-none+)))
+  (hle-movie-clip-unload mid)
+  (hle-avm2-movie-unbind mid)
+  (mv-dict-release mid)
+  (setf (aref *mv-used* mid) 0
+        (aref *mv-playing* mid) 0
+        (aref *mv-fresh* mid) 0
+        (aref *mv-count* mid) 0
+        (aref *mv-dict* mid) 0
+        (aref *mv-pic* mid) 0
+        (aref *mv-pic-w* mid) 0
+        (aref *mv-pic-h* mid) 0
+        (aref *mv-act-ea* mid) 0
+        (aref *mv-act-len* mid) 0
+        (aref *mv-act-state* mid) 0)
+  (draw-clear mid)
+  nil)
+
+(defun mv-alloc (parent depth char start end total)
+  "a new movie slot for a sprite placed by PARENT at DEPTH -> movie id, or +MV-NONE+"
+  (declare (type u16 parent depth char total) (type u32 start end))
+  (let ((mid +mv-none+))
+    (dotimes (i (- +mv-max+ 1))
+      (let ((s (wrap 16 (+ i 1))))
+        (when (and (= mid +mv-none+) (= (aref *mv-used* s) 0))
+          (setq mid s))))
+    (when (= mid +mv-none+)
+      (setq *mv-overflow* (+ *mv-overflow* 1))
+      (return-from mv-alloc +mv-none+))
+    (setf (aref *mv-used* mid) 1
+          (aref *mv-parent* mid) parent
+          (aref *mv-depth* mid) depth
+          (aref *mv-char* mid) char
+          (aref *mv-start* mid) start
+          (aref *mv-cursor* mid) start
+          (aref *mv-end* mid) end
+          (aref *mv-frame* mid) 0
+          (aref *mv-total* mid) total
+          (aref *mv-playing* mid) 1
+          (aref *mv-fresh* mid) 0
+          (aref *mv-obj* mid) 0
+          (aref *mv-dict* mid) (if (and (< parent +mv-max+)
+                                        (= (aref *mv-used* parent) 1))
+                                   (aref *mv-dict* parent)
+                                   0)
+          (aref *mv-dict-own* mid) 0
+          (aref *mv-pic* mid) 0
+          (aref *mv-pic-w* mid) 0
+          (aref *mv-pic-h* mid) 0
+          (aref *mv-act-ea* mid) 0
+          (aref *mv-act-len* mid) 0
+          (aref *mv-act-state* mid) 0)
+    (draw-clear mid)
+    (mv-clear mid)
+    (hle-movie-created *rt-avm1* mid)
+    mid))
+
+(defun mv-define-tag-p (ttype)
+  "1 if TType defines a character"
+  (declare (type u16 ttype))
+  (if (or (= ttype swf-tag-define-shape) (= ttype swf-tag-define-shape2)
+          (= ttype swf-tag-define-shape3) (= ttype swf-tag-define-shape4)
+          (= ttype swf-tag-define-sprite) (= ttype swf-tag-define-bits)
+          (= ttype swf-tag-define-bits-jpeg2) (= ttype swf-tag-define-bits-jpeg3)
+          (= ttype swf-tag-define-bits-jpeg4) (= ttype swf-tag-define-bits-lossless)
+          (= ttype swf-tag-define-bits-lossless2) (= ttype swf-tag-define-font)
+          (= ttype swf-tag-define-font2) (= ttype swf-tag-define-font3)
+          (= ttype swf-tag-define-text) (= ttype swf-tag-define-text2)
+          (= ttype swf-tag-define-edit-text) (= ttype swf-tag-define-button)
+          (= ttype swf-tag-define-button2)
+          (= ttype swf-tag-define-sound))
+      1
+      0))
+
+(defun mov-scan (ea end level dict)
+  "add every character definition of the tag stream [EA, END) to dictionary DICT"
+  (declare (type u32 ea end level))
+  (declare (type u32 dict))
+  (let ((old *mv-cur-dict*))
+    (setq *mv-cur-dict* dict)
+    (when (<= level 16)
+      (let ((p ea))
+        (declare (type u32 p))
+        (loop
+          (when (>= (+ p 2) end) (return))
+          (let* ((cl (le16 p))
+                 (tt (ash cl -6))
+                 (tl (logand cl #x3F))
+                 (hdr 2))
+            (declare (type u32 cl tt tl hdr))
+            (when (= tl #x3F)
+              (when (> (+ p 6) end) (return))
+              (setq tl (le32 (+ p 2)) hdr 6))
+            (let ((pay (+ p hdr)))
+              (declare (type u32 pay))
+              (when (> (+ pay tl) end) (return))
+              (when (= tt swf-tag-end) (return))
+              (cond ((= tt swf-tag-define-sprite)
+                     (when (>= tl 4)
+                       (dict-add (le16 pay) tt pay tl)
+                       (mov-scan (+ pay 4) (+ pay tl) (+ level 1) dict)))
+                    ((/= (mv-define-tag-p tt) 0)
+                     (when (>= tl 2) (dict-add (le16 pay) tt pay tl))))
+              (setq p (+ pay tl)))))))
+    (setq *mv-cur-dict* old))
+  nil)
+
+(defun mv-set-child (mid e cid)
+  "make the sprite Cid of entry E in MID its child movie"
+  (declare (type u16 mid e cid))
+  (let* ((base (+ (dl-base mid) (* e +dl-size+)))
+         (old (aref *dl* (+ base +dl-child+)))
+         (old-dict *mv-cur-dict*))
+    (declare (type u32 base old old-dict))
+    (setq *mv-cur-dict* (aref *mv-dict* mid))
+    (when (and (/= old +mv-none+) (< old +mv-max+))
+      (mv-free (wrap 16 old)))
+    (setf (aref *dl* (+ base +dl-child+)) +mv-none+)
+    (let ((s (dict-find cid)))
+      (declare (type u32 s))
+      (when (and (/= s #xFFFFFFFF) (= (aref *ch-type* s) swf-tag-define-sprite))
+        (let* ((ea (aref *ch-ea* s))
+               (len (aref *ch-len* s))
+               (cmid (mv-alloc mid (wrap 16 (aref *dl* (+ base +dl-depth+))) cid
+                               (+ ea 4) (+ ea len) (le16 (+ ea 2)))))
+          (declare (type u32 ea len) (type u16 cmid))
+          (setf (aref *dl* (+ base +dl-child+)) cmid))))
+    (setq *mv-cur-dict* old-dict))
+  nil)
+
+(defun mat-parse (ea base)
+  "read a MATRIX at EA into the 6 words at BASE -> the next byte address"
+  (declare (type u32 ea base))
+  (let ((bp 0) (nb 0) (a #x10000) (b 0) (c 0) (d #x10000) (tx 0) (ty 0))
+    (declare (type u32 bp nb a b c d tx ty))
+    (let ((hs (swf-read-sbits ea bp 1)))
+      (setq bp (+ bp 1))
+      (when (/= hs 0)
+        (setq nb (logand (swf-read-sbits ea bp 5) 31))
+        (setq bp (+ bp 5))
+        (setq a (swf-read-sbits ea bp nb))
+        (setq bp (+ bp nb))
+        (setq d (swf-read-sbits ea bp nb))
+        (setq bp (+ bp nb))))
+    (let ((hr (swf-read-sbits ea bp 1)))
+      (setq bp (+ bp 1))
+      (when (/= hr 0)
+        (setq nb (logand (swf-read-sbits ea bp 5) 31))
+        (setq bp (+ bp 5))
+        (setq b (swf-read-sbits ea bp nb))
+        (setq bp (+ bp nb))
+        (setq c (swf-read-sbits ea bp nb))
+        (setq bp (+ bp nb))))
+    (setq nb (logand (swf-read-sbits ea bp 5) 31))
+    (setq bp (+ bp 5))
+    (when (> nb 0)
+      (setq tx (swf-read-sbits ea bp nb))
+      (setq bp (+ bp nb))
+      (setq ty (swf-read-sbits ea bp nb))
+      (setq bp (+ bp nb)))
+    (setf (aref *dl* (+ base 0)) a
+          (aref *dl* (+ base 1)) b
+          (aref *dl* (+ base 2)) c
+          (aref *dl* (+ base 3)) d
+          (aref *dl* (+ base 4)) tx
+          (aref *dl* (+ base 5)) ty)
+    (+ ea (ash (+ bp 7) -3))))
+
+(defun cx-parse (ea base alpha)
+  "read a CXFORM at EA into 8 words at BASE (ALPHA 1 for CXFORMWITHALPHA) -> next address"
+  (declare (type u32 ea base alpha))
+  (let ((bp 0) (nb 0))
+    (declare (type u32 bp nb))
+    (dotimes (i 8) (setf (aref *dl* (+ base i)) 0))
+    (setf (aref *dl* (+ base 0)) 256 (aref *dl* (+ base 1)) 256
+          (aref *dl* (+ base 2)) 256 (aref *dl* (+ base 3)) 256)
+    (let ((had (if (/= (swf-read-sbits ea bp 1) 0) 1 0))
+          (has (if (/= (swf-read-sbits ea (+ bp 1) 1) 0) 1 0)))
+      (declare (type u32 had has))
+      (setq nb (logand (swf-read-sbits ea (+ bp 2) 4) 15) bp (+ bp 6))
+      (when (= has 1)
+        (dotimes (i (if (= alpha 1) 4 3))
+          (let ((v (swf-read-sbits ea bp nb)))
+            (setq bp (+ bp nb))
+            (setf (aref *dl* (+ base i)) v))))
+      (when (= had 1)
+        (dotimes (i (if (= alpha 1) 4 3))
+          (let ((v (swf-read-sbits ea bp nb)))
+            (setq bp (+ bp nb))
+            (setf (aref *dl* (+ base 4 i)) v)))))
+    (+ ea (ash (+ bp 7) -3))))
+
+(defun mv-clip-actions-end (start end)
+  "end address after CLIPACTIONS at START, or #XFFFFFFFF when malformed"
+  (declare (type u32 start end))
+  (when (> (+ start 6) end) (return-from mv-clip-actions-end #xFFFFFFFF))
+  (let ((fw (if (>= (movie-dict-ver) 6) 4 2))
+        (p (+ start 2))
+        (ok 1)
+        (res #xFFFFFFFF))
+    (declare (type u32 fw p ok res))
+    (when (> (+ p fw) end) (setq ok 0))
+    (when (= ok 1) (setq p (+ p fw)))
+    (loop while (and (= ok 1) (= res #xFFFFFFFF)) do
+      (let ((ev 0) (sz 0))
+        (declare (type u32 ev sz))
+        (if (> (+ p fw) end)
+            (setq ok 0)
+            (progn
+              (setq ev (if (= fw 4) (le32 p) (wrap 32 (le16 p))))
+              (if (= ev 0)
+                  (setq res (+ p fw) ok 0)
+                  (if (> (+ p fw 4) end)
+                      (setq ok 0)
+                      (progn
+                        (setq sz (le32 (+ p fw)))
+                        (setq p (+ p fw 4))
+                        (if (and (/= (logand ev #x20000) 0) (< sz 1))
+                            (setq ok 0)
+                            (if (> sz (- end p))
+                                (setq ok 0)
+                                (progn
+                                  (when (/= (logand ev #x20000) 0)
+                                    (setq p (+ p 1) sz (- sz 1)))
+                                  (if (> sz (- end p))
+                                      (setq ok 0)
+                                      (setq p (+ p sz)))))))))))))
+    res))
+
+(defun mv-read-clip-actions (mid base start end)
+  "store CLIPACTIONS at START in entry BASE of movie MID and fire load"
+  (declare (type u16 mid) (type u32 base start end))
+  (let ((ae (mv-clip-actions-end start end)))
+    (declare (type u32 ae))
+    (when (/= ae #xFFFFFFFF)
+      (let ((child (aref *dl* (+ base +dl-child+))))
+        (declare (type u32 child))
+        (when (and (/= child +mv-none+) (< child +mv-max+))
+          (let ((cm (wrap 16 child)))
+            (setf (aref *mv-act-ea* cm) start
+                  (aref *mv-act-len* cm) (- ae start)
+                  (aref *mv-act-state* cm) 0)
+            (hle-movie-clip-load cm))
+          t)))))
+
+(defun mv-attach (mid cid depth name-ea name-len)
+  "attach character CID from the dictionary at DEPTH in MID with instance name
+   NAME-EA/NAME-LEN -> display entry index, or #XFFFFFFFF"
+  (declare (type u16 mid cid depth) (type u32 name-ea name-len))
+  (when (or (>= mid +mv-max+) (= (aref *mv-used* mid) 0) (= (dict-find cid) #xFFFFFFFF))
+    (return-from mv-attach #xFFFFFFFF))
+  (let ((ei (dl-new mid depth)))
+    (declare (type u32 ei))
+    (when (= ei #xFFFFFFFF) (return-from mv-attach #xFFFFFFFF))
+    (let ((base (+ (dl-base mid) (* ei +dl-size+))))
+      (declare (type u32 base))
+      (setf (aref *dl* (+ base +dl-char+)) cid
+            (aref *dl* (+ base +dl-name-ea+)) name-ea
+            (aref *dl* (+ base +dl-name-len+)) name-len)
+      (mv-set-child mid (wrap 16 ei) cid)
+      (let ((child (aref *dl* (+ base +dl-child+))))
+        (declare (type u32 child))
+        (when (and (/= child +mv-none+) (< child +mv-max+))
+          (mv-prime (wrap 16 child))))
+      (hle-movie-named mid base)
+      ei)))
+
+(defun mv-create-empty (mid depth name-ea name-len)
+  "create an empty child clip in MID at DEPTH with instance NAME-EA/NAME-LEN
+   -> display entry index, or #XFFFFFFFF"
+  (declare (type u16 mid depth) (type u32 name-ea name-len))
+  (when (or (>= mid +mv-max+) (= (aref *mv-used* mid) 0))
+    (return-from mv-create-empty #xFFFFFFFF))
+  (let ((ei (dl-new mid depth)))
+    (declare (type u32 ei))
+    (when (= ei #xFFFFFFFF) (return-from mv-create-empty #xFFFFFFFF))
+    (let ((base (+ (dl-base mid) (* ei +dl-size+))))
+      (declare (type u32 base))
+      (let ((old (aref *dl* (+ base +dl-child+))))
+        (declare (type u32 old))
+        (when (and (/= old +mv-none+) (< old +mv-max+))
+          (mv-free (wrap 16 old))))
+      (let ((child (mv-alloc mid depth 0 0 0 1)))
+        (declare (type u16 child))
+        (setf (aref *dl* (+ base +dl-char+)) 0
+              (aref *dl* (+ base +dl-name-ea+)) name-ea
+              (aref *dl* (+ base +dl-name-len+)) name-len
+              (aref *dl* (+ base +dl-child+)) child))
+      (hle-movie-named mid base)
+      ei)))
+
+(defun mv-place2 (mid pay len)
+  "a PlaceObject2 tag at PAY, LEN bytes"
+  (declare (type u16 mid) (type u32 pay len))
+  (when (< len 3) (return-from mv-place2 nil))
+  (let* ((flags (mem-read 8 pay))
+         (depth (le16 (+ pay 1)))
+         (q (+ pay 3))
+         (ei (dl-find mid depth))
+         (have (/= ei #xFFFFFFFF))
+         (move (logand flags 1))
+         (char-p (logand flags 2))
+         (e 0))
+    (declare (type u32 flags q ei e) (type u16 depth) (type u8 move char-p))
+    ;; a PlaceObject without Move does not recreate a clip already at the
+    ;; depth during a timeline rewind, and Modify needs an existing clip.
+    (when (and (= move 1) (= char-p 0) (not have))
+      (return-from mv-place2 nil))
+    (setq e (if have ei (dl-new mid depth)))
+    (when (= e #xFFFFFFFF) (return-from mv-place2 nil))
+    (let ((base (+ (dl-base mid) (* e +dl-size+))))
+      (declare (type u32 base))
+      (when (/= char-p 0)
+        (let ((cid (le16 q)))
+          (declare (type u16 cid))
+          (setq q (+ q 2))
+          (when (or (not have) (= move 1))
+            (setf (aref *dl* (+ base +dl-char+)) cid)
+            (mv-set-child mid e cid))))
+      (when (/= (logand flags 4) 0)
+        (setq q (mat-parse q (+ base +dl-mat+))))
+      (when (/= (logand flags 8) 0)
+        ;; PlaceObject2 carries CXFORMWITHALPHA [SWF19]
+        (setq q (cx-parse q (+ base +dl-cx+) 1)))
+      (when (/= (logand flags #x10) 0)
+        (setf (aref *dl* (+ base +dl-ratio+)) (le16 q))
+        (setq q (+ q 2)))
+      (when (/= (logand flags #x20) 0)
+        (let ((n 0))
+          (declare (type u32 n))
+          (loop (when (or (>= (+ q n) (+ pay len)) (= (mem-read 8 (+ q n)) 0)) (return))
+                (setq n (+ n 1)))
+          (setf (aref *dl* (+ base +dl-name-ea+)) q
+                (aref *dl* (+ base +dl-name-len+)) n)
+          (setq q (+ q n 1))))
+      (when (/= (logand flags #x40) 0)
+        (setf (aref *dl* (+ base +dl-clip+)) (le16 q))
+        (setq q (+ q 2)))
+      (when (> (aref *dl* (+ base +dl-name-len+)) 0)
+        (hle-movie-named mid base))
+      (hle-movie-place-sync *rt-avm1* mid base)
+      (when (and (/= (logand flags #x80) 0) (< q (+ pay len)))
+        (mv-read-clip-actions mid base q (+ pay len))))
+    nil))
+
+(defun mv-place3 (mid pay len)
+  "a PlaceObject3 tag at PAY, LEN bytes"
+  (declare (type u16 mid) (type u32 pay len))
+  (when (< len 4) (return-from mv-place3 nil))
+  (let* ((flags (le16 pay))
+         (depth (le16 (+ pay 2)))
+         (q (+ pay 4))
+         (e (dl-new mid depth)))
+    (declare (type u32 flags q e) (type u16 depth))
+    (when (= e #xFFFFFFFF) (return-from mv-place3 nil))
+    (let ((base (+ (dl-base mid) (* e +dl-size+))))
+      (declare (type u32 base))
+      ;; class name before the character id
+      (when (or (/= (logand flags #x800) 0)
+                (and (/= (logand flags #x1000) 0) (= (logand flags 2) 0)))
+        (let ((n 0))
+          (declare (type u32 n))
+          (loop (when (or (>= (+ q n) (+ pay len)) (= (mem-read 8 (+ q n)) 0)) (return))
+                (setq n (+ n 1)))
+          (setq q (+ q n 1))))
+      (when (/= (logand flags 2) 0)
+        (let ((cid (le16 q)))
+          (declare (type u16 cid))
+          (setq q (+ q 2))
+          (setf (aref *dl* (+ base +dl-char+)) cid)
+          (mv-set-child mid e cid)))
+      (when (/= (logand flags 4) 0)
+        (setq q (mat-parse q (+ base +dl-mat+))))
+      (when (/= (logand flags 8) 0)
+        (setq q (cx-parse q (+ base +dl-cx+) 1)))
+      (when (/= (logand flags #x10) 0)
+        (setf (aref *dl* (+ base +dl-ratio+)) (le16 q))
+        (setq q (+ q 2)))
+      (when (/= (logand flags #x20) 0)
+        (let ((n 0))
+          (declare (type u32 n))
+          (loop (when (or (>= (+ q n) (+ pay len)) (= (mem-read 8 (+ q n)) 0)) (return))
+                (setq n (+ n 1)))
+          (setf (aref *dl* (+ base +dl-name-ea+)) q
+                (aref *dl* (+ base +dl-name-len+)) n)
+          (setq q (+ q n 1))))
+      (when (/= (logand flags #x40) 0)
+        (setf (aref *dl* (+ base +dl-clip+)) (le16 q))
+        (setq q (+ q 2)))
+      (when (/= (logand flags #x100) 0)
+        (setq q #xFFFFFFFF))
+      (when (/= q #xFFFFFFFF)
+        (when (/= (logand flags #x200) 0) (setq q (+ q 1)))
+        (when (/= (logand flags #x400) 0) (setq q (+ q 1)))
+        (when (/= (logand flags #x2000) 0)
+          (setf (aref *dl* (+ base +dl-visible+)) (mem-read 8 q))
+          (setq q (+ q 1)))
+        (when (/= (logand flags #x4000) 0) (setq q (+ q 4)))
+        (when (> (aref *dl* (+ base +dl-name-len+)) 0)
+          (hle-movie-named mid base))
+        (hle-movie-place-sync *rt-avm1* mid base)
+        (when (and (/= (logand flags #x80) 0) (< q (+ pay len)))
+          (mv-read-clip-actions mid base q (+ pay len))))
+      (when (and (= q #xFFFFFFFF) (> (aref *dl* (+ base +dl-name-len+)) 0))
+        (hle-movie-named mid base)))
+    nil))
+
+(defun mv-place1 (mid pay len)
+  "a PlaceObject tag at PAY, LEN bytes"
+  (declare (type u16 mid) (type u32 pay len))
+  (when (< len 4) (return-from mv-place1 nil))
+  (let* ((cid (le16 pay))
+         (depth (le16 (+ pay 2)))
+         (e (dl-new mid depth)))
+    (declare (type u16 cid depth) (type u32 e))
+    (when (= e #xFFFFFFFF) (return-from mv-place1 nil))
+    (let ((base (+ (dl-base mid) (* e +dl-size+))))
+      (declare (type u32 base))
+      (setf (aref *dl* (+ base +dl-char+)) cid)
+      (mv-set-child mid e cid)
+      (let ((q (mat-parse (+ pay 4) (+ base +dl-mat+))))
+        (declare (type u32 q))
+        (when (< q (+ pay len))
+          (cx-parse q (+ base +dl-cx+) 0)))
+      (hle-movie-place-sync *rt-avm1* mid base)
+      nil)))
+
+(defun mv-remove-depth (mid depth)
+  (declare (type u16 mid depth))
+  (let ((i (dl-find mid depth)))
+    (declare (type u32 i))
+    (when (= i #xFFFFFFFF) (return-from mv-remove-depth nil))
+    (let* ((base (dl-base mid))
+           (child (aref *dl* (+ base (* i +dl-size+) +dl-child+)))
+           (n (aref *mv-count* mid)))
+      (declare (type u32 base child) (type u16 n))
+      (when (and (/= child +mv-none+) (< child +mv-max+))
+        (mv-free (wrap 16 child)))
+      (let ((j i))
+        (declare (type u32 j))
+        (loop (when (>= (+ j 1) n) (return))
+              (let ((dst (+ base (* j +dl-size+)))
+                    (src (+ base (* (+ j 1) +dl-size+))))
+                (dotimes (f +dl-size+)
+                  (setf (aref *dl* (+ dst f)) (aref *dl* (+ src f)))))
+              (setq j (+ j 1))))
+      (let ((last (+ base (* (- n 1) +dl-size+))))
+        (dotimes (f +dl-size+)
+          (setf (aref *dl* (+ last f)) 0))
+        (setf (aref *dl* (+ last +dl-depth+)) #xFFFF
+              (aref *dl* (+ last +dl-child+)) +mv-none+))
+      (setf (aref *mv-count* mid) (- n 1)))
+    nil))
+
+(defun mv-remove-clip (mid)
+  "remove clip MID from its parent's display list"
+  (declare (type u16 mid))
+  (when (or (>= mid +mv-max+) (= mid 0) (= (aref *mv-used* mid) 0))
+    (return-from mv-remove-clip nil))
+  (let ((par (aref *mv-parent* mid)))
+    (declare (type u16 par))
+    (when (and (/= par +mv-none+) (< par +mv-max+) (= (aref *mv-used* par) 1))
+      (let* ((base (dl-base par))
+             (n (aref *mv-count* par))
+             (i 0)
+             (depth #xFFFF))
+        (declare (type u32 base i depth) (type u16 n))
+        (loop while (and (< i n) (= depth #xFFFF)) do
+          (if (= (aref *dl* (+ base (* i +dl-size+) +dl-child+)) mid)
+              (setq depth (aref *dl* (+ base (* i +dl-size+) +dl-depth+)))
+              (setq i (+ i 1))))
+        (when (/= depth #xFFFF)
+          (mv-remove-depth par (wrap 16 depth))))))
+  nil)
+
+(defun mv-replaced-same-frame (mid depth next end)
+  "1 when a later placement in this frame takes DEPTH with the same character
+   as the entry already there, so the child movie keeps its timeline -> 1 or 0"
+  (declare (type u16 mid depth) (type u32 next end))
+  (let ((i (dl-find mid depth)))
+    (declare (type u32 i))
+    (when (= i #xFFFFFFFF) (return-from mv-replaced-same-frame 0))
+    (let* ((e (+ (dl-base mid) (* i +dl-size+)))
+           (cid (aref *dl* (+ e +dl-char+)))
+           (p next)
+           (found 0)
+           (done 0))
+      (declare (type u32 e cid p found done))
+      (loop while (and (= done 0) (= found 0) (< (+ p 2) end)) do
+        (let* ((cl (le16 p))
+               (tt (ash cl -6))
+               (tl (logand cl #x3F))
+               (hdr 2))
+          (declare (type u32 cl tt tl hdr))
+          (when (= tl #x3F)
+            (if (> (+ p 6) end)
+                (setq done 1)
+                (setq tl (le32 (+ p 2)) hdr 6)))
+          (when (= done 0)
+            (let ((pay (+ p hdr)))
+              (declare (type u32 pay))
+              (if (> (+ pay tl) end)
+                  (setq done 1)
+                  (cond
+                    ((or (= tt swf-tag-show-frame) (= tt swf-tag-end))
+                     (setq done 1))
+                    ((= tt swf-tag-place-object)
+                     (when (and (>= tl 4) (= (le16 (+ pay 2)) depth)
+                                (= (le16 pay) cid))
+                       (setq found 1)))
+                    ((= tt swf-tag-place-object2)
+                     (when (>= tl 5)
+                       (let ((fl (mem-read 8 pay))
+                             (d (le16 (+ pay 1))))
+                         (declare (type u32 fl) (type u16 d))
+                         (when (and (= d depth) (/= (logand fl 2) 0)
+                                    (= (le16 (+ pay 3)) cid))
+                           (setq found 1)))))
+                    ((= tt swf-tag-place-object3)
+                     (when (>= tl 4)
+                       (let ((fl (le16 pay))
+                             (d (le16 (+ pay 2)))
+                             (q 0))
+                         (declare (type u32 fl q) (type u16 d))
+                         (setq q (+ pay 4))
+                         (when (or (/= (logand fl #x800) 0)
+                                   (and (/= (logand fl #x1000) 0)
+                                        (= (logand fl 2) 0)))
+                           (loop while (and (< q (+ pay tl))
+                                            (/= (mem-read 8 q) 0)) do
+                             (setq q (+ q 1)))
+                           (setq q (+ q 1)))
+                         (when (and (= d depth) (/= (logand fl 2) 0)
+                                    (<= (+ q 2) (+ pay tl))
+                                    (= (le16 q) cid))
+                           (setq found 1)))))
+                    (t nil)))
+            (when (= found 0) (setq p (+ pay tl)))))))
+      found)))
+
+(defun mv-remove1 (mid pay len next end)
+  (declare (type u16 mid) (type u32 pay len next end))
+  (when (>= len 4)
+    (let ((depth (le16 (+ pay 2))))
+      (declare (type u16 depth))
+      (when (= (mv-replaced-same-frame mid depth next end) 0)
+        (mv-remove-depth mid depth))))
+  nil)
+
+(defun mv-remove2 (mid pay len next end)
+  (declare (type u16 mid) (type u32 pay len next end))
+  (when (>= len 2)
+    (let ((depth (le16 pay)))
+      (declare (type u16 depth))
+      (when (= (mv-replaced-same-frame mid depth next end) 0)
+        (mv-remove-depth mid depth))))
+  nil)
+
+(defconstant +fa-max+ 64)
+(defparameter *fa-n* 0)
+(defparameter *fa-pay* (make-array +fa-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *fa-len* (make-array +fa-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+
+(defun mv-frame-action (pay len)
+  "queue a frame action to run when the frame shows"
+  (declare (type u32 pay len))
+  (when (and (< *fa-n* +fa-max+) (> len 0))
+    (setf (aref *fa-pay* *fa-n*) pay
+          (aref *fa-len* *fa-n*) len)
+    (setq *fa-n* (+ *fa-n* 1)))
+  nil)
+
+(defun mv-flush-actions (mid)
+  "run the queued frame actions of MID in order"
+  (declare (type u16 mid))
+  (let ((n *fa-n*) (i 0))
+    (declare (type u32 n i))
+    (setq *fa-n* 0)
+    (loop while (< i n) do
+      (let ((pay (aref *fa-pay* i))
+            (len (aref *fa-len* i)))
+        (declare (type u32 pay len))
+        (when (= *rt-stop* +rt-ok+)
+          (mv-action mid pay len)))
+      (setq i (+ i 1))))
+  nil)
+
+(defun mv-action (mid pay len)
+  "run the AVM1 action block [PAY, PAY+LEN) in MID"
+  (declare (type u16 mid) (type u32 pay len))
+  (when (or (/= *rt-vm* +vm-avm1+) (/= *hle-swf-avm1-skip* 0) (= len 0))
+    (return-from mv-action nil))
+  (let ((cpu *rt-avm1*)
+        (old *mv-cur-movie*)
+        (old-dict *mv-cur-dict*)
+        (oldscope 0))
+    (declare (type isa.avm1:avm1 cpu) (type u32 old old-dict oldscope))
+    (setq oldscope (isa.avm1:avm1-scope cpu)
+          *mv-cur-movie* mid
+          *mv-cur-dict* (aref *mv-dict* mid))
+    (setf (isa.avm1:avm1-pc cpu) pay
+          (isa.avm1:avm1-npc cpu) pay
+          (isa.avm1:avm1-cb cpu) pay
+          (isa.avm1:avm1-cend cpu) (+ pay len)
+          (isa.avm1:avm1-cp cpu) 0
+          (isa.avm1:avm1-cplen cpu) 0
+          (isa.avm1:avm1-exc cpu) 0
+          (isa.avm1:avm1-xarg cpu) 0
+          (isa.avm1:avm1-scope cpu)
+          (if (< mid +mv-max+) (aref *mv-obj* mid) 0)
+          (isa.avm1:avm1-halt cpu) isa.avm1:+halt-run+)
+    (let ((k 0))
+      (declare (type u32 k))
+      (loop
+        (when (/= (isa.avm1:avm1-exc cpu) 0)
+          (unless (= (rt-handle-avm1 cpu) 1) (return)))
+        (when (/= (isa.avm1:avm1-halt cpu) isa.avm1:+halt-run+) (return))
+        ;; a script that never ends is named, as Flash's own timeout is
+        (when (>= k #x1E8480)
+          (stop +rt-budget+ 0)
+          (return))
+        (let ((n (isa.avm1:avm1-run cpu 1000000)))
+          (declare (type u32 n))
+          (setq k (+ k n))
+          (when (= n 0) (return))))
+      (setq *mv-insns* (+ *mv-insns* k)))
+    (setf (isa.avm1:avm1-scope cpu) oldscope)
+    (setq *mv-cur-movie* old
+          *mv-cur-dict* old-dict))
+  nil)
+
+(defun mv-prime (mid)
+  "apply the first frame display tags of newly attached sprite MID and mark it fresh"
+  (declare (type u16 mid))
+  (when (or (>= mid +mv-max+) (= (aref *mv-used* mid) 0)
+            (= (aref *mv-start* mid) 0))
+    (return-from mv-prime nil))
+  (let ((old-dict *mv-cur-dict*))
+    (declare (type u32 old-dict))
+    (setq *mv-cur-dict* (aref *mv-dict* mid))
+    (let ((p (aref *mv-start* mid))
+          (end (aref *mv-end* mid))
+          (done 0))
+      (declare (type u32 p end done))
+    (loop while (and (= done 0) (< p end)) do
+      (let* ((cl (le16 p))
+             (tt (ash cl -6))
+             (tl (logand cl #x3F))
+             (hdr 2))
+        (declare (type u32 cl tt tl hdr))
+        (when (= tl #x3F)
+          (setq tl (le32 (+ p 2)) hdr 6))
+        (let ((pay (+ p hdr)))
+          (declare (type u32 pay))
+          (setq p (+ pay tl))
+          (cond
+            ((= tt swf-tag-end) (setq done 1))
+            ((= tt swf-tag-show-frame)
+             (setf (aref *mv-frame* mid) 1
+                   (aref *mv-cursor* mid) p
+                   (aref *mv-fresh* mid) 1)
+             (setq done 1))
+            ((= tt swf-tag-place-object2) (mv-place2 mid pay tl))
+            ((= tt swf-tag-place-object3) (mv-place3 mid pay tl))
+            ((= tt swf-tag-place-object) (mv-place1 mid pay tl))
+            ((= tt swf-tag-remove-object) (mv-remove1 mid pay tl p end))
+            ((= tt swf-tag-remove-object2) (mv-remove2 mid pay tl p end))
+            ((= tt swf-tag-define-sprite)
+             (when (>= tl 4) (dict-add (le16 pay) tt pay tl)))
+            ((/= (mv-define-tag-p tt) 0)
+             (when (>= tl 2) (dict-add (le16 pay) tt pay tl)))
+            (t nil))))))
+    (setq *mv-cur-dict* old-dict))
+  nil)
+
+(defun movie-step (mid level)
+  "run the tags of MID up to its next ShowFrame, then one frame of each child -> 1, or 0"
+  (declare (type u16 mid level))
+  (when (or (>= mid +mv-max+) (= (aref *mv-used* mid) 0) (> level 32))
+    (return-from movie-step 0))
+  (let ((old-dict *mv-cur-dict*))
+    (declare (type u32 old-dict))
+    (setq *mv-cur-dict* (aref *mv-dict* mid))
+  (when (> mid 0) (hle-movie-clip-tick mid))
+  (when (= (aref *mv-playing* mid) 1)
+   (let ((done 0) (passes 0))
+    (declare (type u32 done passes))
+    (setq *fa-n* 0)
+    (when (= (aref *mv-start* mid) 0)
+      (setq done 1))
+    (loop while (= done 0) do
+      (let ((cur (aref *mv-cursor* mid)))
+        (declare (type u32 cur))
+        (when (>= cur (aref *mv-end* mid))
+          (if (<= (aref *mv-total* mid) 1)
+              ;; a single-frame movie holds its frame; its frame action
+              ;; runs once until a script moves the playhead again
+              (setq done 1)
+              (progn
+                (setq passes (+ passes 1))
+                ;; a stream with no ShowFrame must not loop forever
+                (when (> passes 2)
+                  (setf (aref *mv-playing* mid) 0)
+                  (setq done 1))
+                (setf (aref *mv-cursor* mid) (aref *mv-start* mid)
+                      (aref *mv-frame* mid) 0)
+                (setq cur (aref *mv-start* mid)))))
+        (when (= done 0)
+          (let* ((cl (le16 cur))
+                 (tt (ash cl -6))
+                 (tl (logand cl #x3F))
+                 (hdr 2))
+          (declare (type u32 cl tt tl hdr))
+          (when (= tl #x3F)
+            (setq tl (le32 (+ cur 2)) hdr 6))
+          (let ((pay (+ cur hdr)))
+            (declare (type u32 pay))
+            (setf (aref *mv-cursor* mid) (+ pay tl))
+            (cond
+              ((= tt swf-tag-end)
+               (mv-flush-actions mid)
+               (if (<= (aref *mv-total* mid) 1)
+                   (progn
+                     (setf (aref *mv-cursor* mid) (aref *mv-end* mid))
+                     (setq done 1))
+                   (progn
+                     (setq passes (+ passes 1))
+                     (when (> passes 2)
+                       (setf (aref *mv-playing* mid) 0)
+                       (setq done 1))
+                     (setf (aref *mv-cursor* mid) (aref *mv-start* mid)
+                           (aref *mv-frame* mid) 0))))
+              ((= tt swf-tag-show-frame)
+               (setf (aref *mv-frame* mid) (wrap 16 (+ 1 (aref *mv-frame* mid))))
+               ;; a real device takes one frame of audio per movie frame
+               (when (= *audio-on* 1)
+                 (let ((fps (ash (movie-dict-fps) -8)))
+                   (declare (type u32 fps))
+                   (when (> fps 0) (sound-submit (wrap 32 (floor +snd-out-rate+ fps))))))
+               (hle-movie-frame *rt-avm1* mid)
+               (let ((after (aref *mv-cursor* mid)))
+                 (declare (type u32 after))
+                 (mv-flush-actions mid)
+                 ;; a gotoAndPlay in a frame action seeks and keeps running
+                 (unless (and (= *rt-stop* +rt-ok+)
+                              (= (aref *mv-playing* mid) 1)
+                              (/= (aref *mv-cursor* mid) after))
+                   (setq done 1))))
+              ((= tt swf-tag-place-object2) (mv-place2 mid pay tl))
+              ((= tt swf-tag-place-object3) (mv-place3 mid pay tl))
+              ((= tt swf-tag-place-object) (mv-place1 mid pay tl))
+              ((= tt swf-tag-remove-object)
+               (mv-remove1 mid pay tl (aref *mv-cursor* mid) (aref *mv-end* mid)))
+              ((= tt swf-tag-remove-object2)
+               (mv-remove2 mid pay tl (aref *mv-cursor* mid) (aref *mv-end* mid)))
+              ((= tt swf-tag-do-action) (mv-frame-action pay tl))
+              ((= tt swf-tag-start-sound) (sound-start-tag pay tl))
+              ((= tt swf-tag-do-init-action)
+               (when (> tl 2) (mv-action mid (+ pay 2) (- tl 2))))
+              ((= tt swf-tag-define-sprite)
+               (when (>= tl 4) (dict-add (le16 pay) tt pay tl)))
+              ((/= (mv-define-tag-p tt) 0)
+               (when (>= tl 2) (dict-add (le16 pay) tt pay tl)))
+              (t nil)))))))))
+  ;; each child runs one frame of its own
+  (let ((n (aref *mv-count* mid))
+        (i 0))
+    (declare (type u16 n) (type u32 i))
+    (loop (when (>= i n) (return))
+          (let ((child (aref *dl* (+ (dl-base mid) (* i +dl-size+) +dl-child+))))
+            (declare (type u32 child))
+            (when (and (/= child +mv-none+) (< child +mv-max+))
+              (if (= (aref *mv-fresh* (wrap 16 child)) 1)
+                  (setf (aref *mv-fresh* (wrap 16 child)) 0)
+                  (movie-step (wrap 16 child) (+ level 1)))))
+          (setq i (+ i 1))))
+    (setq *mv-cur-dict* old-dict))
+  1)
+
+(defun mv-goto (mid target play)
+  "move MID's playhead to frame TARGET (1-based), playing if PLAY is 1"
+  (declare (type u16 mid target play))
+  (when (or (>= mid +mv-max+) (= (aref *mv-used* mid) 0)) (return-from mv-goto nil))
+  (when (= (aref *mv-start* mid) 0)
+    (setf (aref *mv-cursor* mid) 0
+          (aref *mv-frame* mid) 1
+          (aref *mv-playing* mid) play)
+    (return-from mv-goto nil))
+  (let ((total (aref *mv-total* mid)))
+    (declare (type u16 total))
+    (when (< total 1) (return-from mv-goto nil))
+    (when (< target 1) (setq target 1))
+    (when (> target total) (setq target total))
+    ;; walk from the stream start to the first tag of TARGET
+    (let ((p (aref *mv-start* mid))
+          (end (aref *mv-end* mid))
+          (want (- target 1))
+          (seen 0)
+          (cur (aref *mv-start* mid)))
+      (declare (type u32 p end want seen cur))
+      (setq p cur)
+      (loop
+        (when (>= seen want) (return))
+        (when (>= p end)
+          (setq p (aref *mv-start* mid) seen 0)
+          (return))
+        (let* ((cl (le16 p))
+               (tt (ash cl -6))
+               (tl (logand cl #x3F))
+               (hdr 2))
+          (declare (type u32 cl tt tl hdr))
+          (when (= tl #x3F)
+            (setq tl (le32 (+ p 2)) hdr 6))
+          (when (= tt swf-tag-end)
+            (setq p (aref *mv-start* mid) seen 0)
+            (return))
+          (when (= tt swf-tag-show-frame)
+            (setq seen (+ seen 1)))
+          (setq p (+ p hdr tl))))
+      (setf (aref *mv-cursor* mid) p
+            (aref *mv-frame* mid) want
+            (aref *mv-playing* mid) play)))
+  nil)
+
+(defun mv-show-frame (mid target play)
+  "seek MID to 1-based TARGET, apply its frame tags and leave it stopped or playing"
+  (declare (type u16 mid target) (type u8 play))
+  (when (or (>= mid +mv-max+) (= (aref *mv-used* mid) 0)
+            (< (aref *mv-total* mid) 1))
+    (return-from mv-show-frame nil))
+  (setf (aref *mv-playing* mid) 1)
+  (mv-goto mid target 1)
+  (movie-step mid 0)
+  (setf (aref *mv-playing* mid) play)
+  nil)
+
+(defparameter *mv-label-ea* 0)
+(defparameter *mv-label-len* 0)
+
+(defun mv-movie-label (mid want exact)
+  "find the frame label of 1-based frame WANT, or the latest one up to WANT
+   when EXACT is 0; sets *MV-LABEL-EA* and *MV-LABEL-LEN* -> 1 or 0"
+  (declare (type u16 mid want) (type u8 exact))
+  (setq *mv-label-ea* 0 *mv-label-len* 0)
+  (when (or (>= mid +mv-max+) (= (aref *mv-used* mid) 0)
+            (= (aref *mv-start* mid) 0))
+    (return-from mv-movie-label 0))
+  (let ((p (aref *mv-start* mid))
+        (end (aref *mv-end* mid))
+        (frame 1)
+        (found 0)
+        (done 0))
+    (declare (type u32 p end frame) (type u8 found done))
+    (loop while (and (= done 0) (< p end)) do
+      (let* ((cl (le16 p))
+             (tt (ash cl -6))
+             (tl (logand cl #x3F))
+             (hdr 2))
+        (declare (type u32 cl tt tl hdr))
+        (when (= tl #x3F)
+          (setq tl (le32 (+ p 2)) hdr 6))
+        (let ((pay (+ p hdr)))
+          (declare (type u32 pay))
+          (cond
+            ((= tt swf-tag-end) (setq done 1))
+            ((= tt swf-tag-show-frame)
+             (setq frame (+ frame 1))
+             (when (> frame want) (setq done 1)))
+            ((= tt swf-tag-frame-label)
+             (let ((n 0))
+               (declare (type u32 n))
+               (loop while (and (< n tl) (/= (mem-read 8 (+ pay n)) 0)) do
+                 (setq n (+ n 1)))
+               (when (and (> n 0)
+                          (if (= exact 1) (= frame want) (<= frame want)))
+                 (setq *mv-label-ea* pay *mv-label-len* n found 1)))
+             nil)
+            (t nil))
+          (setq p (+ pay tl)))))
+    found))
+
+(defun flash-stage-size ()
+  "the stage size of the loaded SWF into *FLASH-STAGE-W* and *FLASH-STAGE-H*"
+  (setq *flash-stage-w* (wrap 32 (floor (- (sext 32 (mem-read 32 (+ +rt-swfix+ swf-ix-xmax)))
+                                          (sext 32 (mem-read 32 (+ +rt-swfix+ swf-ix-xmin))))
+                                      20))
+        *flash-stage-h* (wrap 32 (floor (- (sext 32 (mem-read 32 (+ +rt-swfix+ swf-ix-ymax)))
+                                          (sext 32 (mem-read 32 (+ +rt-swfix+ swf-ix-ymin))))
+                                      20)))
+  1)
+
+(defparameter *mv-fb-alloc-p* 1)
+
+(defun movie-reset ()
+  "clear the dictionary and display lists, and start the root movie"
+  (setq *ch-count* 0 *mv-overflow* 0 *mv-insns* 0 *mv-cur-dict* 0)
+  (dotimes (i +mv-level-max+) (setf (aref *mv-level-mid* i) #xFFFF))
+  (setf (aref *mv-level-mid* 0) 0)
+  (dotimes (i (* +mv-dict-max+ 65536)) (setf (aref *ch-slot* i) 0))
+  (dotimes (i +ch-max+) (setf (aref *ch-data* i) 0 (aref *ch-dict* i) 0))
+  (dotimes (i +mv-dict-max+)
+    (setf (aref *ld-body* i) 0 (aref *ld-raw-len* i) 0 (aref *ld-blen* i) 0
+          (aref *ld-ix* i) 0 (aref *ld-frames* i) 0 (aref *ld-ver* i) 0
+          (aref *ld-fps* i) 0 (aref *ld-bg* i) 0 (aref *ld-has-bg* i) 0))
+  (dotimes (i +mv-max+)
+    (setf (aref *mv-used* i) 0 (aref *mv-playing* i) 0 (aref *mv-count* i) 0
+          (aref *hle-fs-last-clip* i) 0
+          (aref *mv-dict* i) 0 (aref *mv-dict-own* i) 0
+          (aref *mv-pic* i) 0 (aref *mv-pic-w* i) 0 (aref *mv-pic-h* i) 0
+          (aref *mv-act-ea* i) 0 (aref *mv-act-len* i) 0
+          (aref *mv-act-state* i) 0))
+  (draw-reset-all)
+  (movie-mask-reset)
+  (setq *flash-bg* (if (= (mem-read 32 (+ +rt-swfix+ swf-ix-has-bg)) 1)
+                       (mem-read 32 (+ +rt-swfix+ swf-ix-bg))
+                       #xFFFFFF))
+  (let* ((body (mem-read 32 (+ +rt-swfix+ swf-ix-body)))
+         (blen (mem-read 32 (+ +rt-swfix+ swf-ix-blen)))
+         (frames (mem-read 32 (+ +rt-swfix+ swf-ix-frames)))
+         (nbits (ash (mem-read 8 body) -3))
+         (hdr (ash (+ 5 (* 4 nbits) 7) -3)))
+    (declare (type u32 body blen frames nbits hdr))
+    (flash-stage-size)
+    ;; the root picture, for a run that draws it
+    (when (>= *fmt-verbose* 1)
+      (host-write-string "flash: stage ") (host-write-udec *flash-stage-w*)
+      (host-write-string "x") (host-write-udec *flash-stage-h*)
+      (host-write-string " frames ") (host-write-udec frames)
+      (host-newline))
+    (when (and (= *mv-fb-alloc-p* 1)
+               (> *flash-stage-w* 0) (> *flash-stage-h* 0))
+      (fb-alloc *flash-stage-w* *flash-stage-h*))
+    (mov-scan (+ body hdr 4) (+ body blen) 0 0)
+    (setf (aref *mv-used* 0) 1
+          (aref *mv-parent* 0) +mv-none+
+          (aref *mv-depth* 0) 0
+          (aref *mv-char* 0) 0
+          (aref *mv-start* 0) (+ body hdr 4)
+          (aref *mv-cursor* 0) (+ body hdr 4)
+          (aref *mv-end* 0) (+ body blen)
+          (aref *mv-frame* 0) 0
+          (aref *mv-total* 0) (wrap 16 frames)
+          (aref *mv-playing* 0) 1
+          (aref *mv-obj* 0) 0)
+    (mv-clear 0))
+  nil)
+
+(defun mv-unload-contents (mid)
+  "remove the loaded or placed content of movie MID, keeping the clip itself"
+  (declare (type u16 mid))
+  (when (or (>= mid +mv-max+) (= (aref *mv-used* mid) 0))
+    (return-from mv-unload-contents nil))
+  (hle-avm1-fire-unload-tree mid)
+  (let ((n (aref *mv-count* mid))
+        (base (dl-base mid)))
+    (declare (type u16 n) (type u32 base))
+    (dotimes (i n)
+      (let ((child (aref *dl* (+ base (* i +dl-size+) +dl-child+))))
+        (declare (type u32 child))
+        (when (and (/= child +mv-none+) (< child +mv-max+))
+          (mv-free (wrap 16 child))))))
+  (mv-clear mid)
+  (draw-clear mid)
+  (mv-dict-release mid)
+  (let ((par (aref *mv-parent* mid)))
+    (declare (type u16 par))
+    (setf (aref *mv-dict* mid)
+          (if (and (/= mid 0) (/= par +mv-none+) (< par +mv-max+)
+                   (= (aref *mv-used* par) 1))
+              (aref *mv-dict* par)
+              0)))
+  (setf (aref *mv-pic* mid) 0
+        (aref *mv-pic-w* mid) 0
+        (aref *mv-pic-h* mid) 0
+        (aref *mv-start* mid) 0
+        (aref *mv-cursor* mid) 0
+        (aref *mv-end* mid) 0
+        (aref *mv-frame* mid) 0
+        (aref *mv-total* mid) 1
+        (aref *mv-playing* mid) 0
+        (aref *hle-fs-last-clip* mid) 0)
+  nil)
+
+(defun mv-load-slot-alloc ()
+  "a free loaded-movie dictionary slot, or 0"
+  (let ((res 1))
+    (declare (type u32 res))
+    (loop while (and (< res +mv-dict-max+) (/= (aref *ld-body* res) 0)) do
+      (setq res (+ res 1)))
+    (if (< res +mv-dict-max+) res 0)))
+
+(defun mv-load-install (mid raw rawlen)
+  "parse the SWF at RAW/RAWLEN into dictionary slot and attach its timeline to MID
+   -> 1 when installed, or 0 when refused"
+  (declare (type u16 mid) (type u32 raw rawlen))
+  (when (or (>= mid +mv-max+) (= (aref *mv-used* mid) 0)
+            (< rawlen 8) (> rawlen +mv-load-raw-max+))
+    (return-from mv-load-install 0))
+  (let ((b0 (mem-read 8 raw))
+        (b1 (mem-read 8 (+ raw 1)))
+        (b2 (mem-read 8 (+ raw 2)))
+        (flen (le32 (+ raw 4))))
+    (declare (type u32 b0 b1 b2 flen))
+    (when (or (/= b1 87) (/= b2 83)
+              (not (or (= b0 70) (= b0 67) (= b0 90)))
+              (< flen 8) (> flen +mv-load-body-max+))
+      (return-from mv-load-install 0))
+    (let* ((ixroom (wrap 32 (+ swf-ix-size
+                               (* swf-tag-size (+ 1 (floor rawlen 4))))))
+           (dst-room (if (or (= b0 67) (= b0 90))
+                         (wrap 32 (if (> flen 8) (- flen 8) 1))
+                         8))
+           (ix (isa.avm1:avm1-alloc *rt-avm1* ixroom))
+           (dst (isa.avm1:avm1-alloc *rt-avm1* dst-room)))
+      (declare (type u32 ixroom dst-room ix dst))
+      (when (or (= ix 0) (= dst 0))
+        (return-from mv-load-install 0))
+      (let ((rc (lib:swf-parse raw rawlen dst dst-room ix ixroom)))
+        (declare (type s32 rc))
+        (when (or (/= rc fmt-ok)
+                  (> (mem-read 32 (+ ix swf-ix-abc-cnt)) 0))
+          (return-from mv-load-install 0)))
+      (mv-unload-contents mid)
+      (let* ((slot (mv-load-slot-alloc))
+             (body (mem-read 32 (+ ix swf-ix-body)))
+             (blen (mem-read 32 (+ ix swf-ix-blen)))
+             (frames (mem-read 32 (+ ix swf-ix-frames)))
+             (nbits (ash (mem-read 8 body) -3))
+             (hdr (ash (+ 5 (* 4 nbits) 7) -3))
+             (start (wrap 32 (+ body hdr 4)))
+             (end (wrap 32 (+ body blen))))
+        (declare (type u32 slot body blen frames nbits hdr start end))
+        (when (or (= slot 0) (= body 0) (> start end))
+          (return-from mv-load-install 0))
+        (let ((base (* slot 65536)))
+          (declare (type u32 base))
+          (dotimes (id 65536)
+            (setf (aref *ch-slot* (+ base id)) 0)))
+        (setf (aref *ld-body* slot) body
+              (aref *ld-raw-len* slot) rawlen
+              (aref *ld-blen* slot) blen
+              (aref *ld-ix* slot) ix
+              (aref *ld-frames* slot) frames
+              (aref *ld-ver* slot) (mem-read 32 (+ ix swf-ix-ver))
+              (aref *ld-fps* slot) (mem-read 32 (+ ix swf-ix-fps))
+              (aref *ld-bg* slot) (mem-read 32 (+ ix swf-ix-bg))
+              (aref *ld-has-bg* slot) (mem-read 32 (+ ix swf-ix-has-bg))
+              (aref *mv-dict-own* mid) slot
+              (aref *mv-dict* mid) slot
+              (aref *mv-start* mid) start
+              (aref *mv-cursor* mid) start
+              (aref *mv-end* mid) end
+              (aref *mv-frame* mid) 0
+              (aref *mv-total* mid) (wrap 16 frames)
+              (aref *mv-playing* mid) 1
+              (aref *mv-act-state* mid) 0
+              (aref *hle-fs-last-clip* mid) 0)
+        (mov-scan start end 0 slot)
+        (when (and (= mid 0) (= (mem-read 32 (+ ix swf-ix-has-bg)) 1))
+          (setq *flash-bg* (mem-read 32 (+ ix swf-ix-bg))))
+        1))))
+
+(defun mv-load-install-image (mid pic w h)
+  "attach the decoded W x H picture PIC to movie MID without a timeline -> 1 or 0"
+  (declare (type u16 mid) (type u32 pic w h))
+  (when (or (>= mid +mv-max+) (= (aref *mv-used* mid) 0)
+            (= pic 0) (= w 0) (= h 0))
+    (return-from mv-load-install-image 0))
+  (mv-unload-contents mid)
+  (setf (aref *mv-pic* mid) pic
+        (aref *mv-pic-w* mid) w
+        (aref *mv-pic-h* mid) h
+        (aref *mv-act-state* mid) 0)
+  1)
+
+(defun movie-run ()
+  "one frame of the root movie and each AVM1 level -> 1, or 0 when it does not run"
+  (if (= *rt-vm* +vm-avm1+)
+      (progn
+        (hle-movie-pre *rt-avm1*)
+        (let ((r 0) (level 0))
+          (declare (type u32 r level))
+          (loop while (< level +mv-level-max+) do
+            (let ((m (mv-level-get level)))
+              (declare (type u16 m))
+              (when (/= m +mv-none+)
+                (let ((rr (movie-step m 0)))
+                  (declare (type u32 rr))
+                  (when (/= rr 0) (setq r 1)))))
+            (setq level (+ level 1)))
+          (hle-movie-tick *rt-avm1*)
+          r))
+      (let ((r (movie-step 0 0)))
+        (when (= *rt-vm* +vm-avm2+)
+          (hle-avm2-loader-tick))
+        r)))
+
+;;; ---- buttons -----------------------------------------------------------
+;;; A button character [SWF19] holds button records (state flags, a character,
+;;; a matrix, a cxform) and, for DefineButton2, conditional actions. The
+;;; pointer comes from the presenter or a test, and a state change runs the
+;;; matching action list. A button character has one state for now.
+
+(defconstant +dl-scratch+ (* +mv-max+ +mv-dl-max+ +dl-size+))
+(defconstant +btn-max+ 256)
+
+(defparameter *ptr-x* 0)
+(defparameter *ptr-y* 0)
+(defparameter *ptr-down* 0)
+
+(defparameter *btn-n* 0)
+(defparameter *btn-flags* (make-array +btn-max+ :element-type '(unsigned-byte 8) :initial-element 0))
+(defparameter *btn-char* (make-array +btn-max+ :element-type '(unsigned-byte 16) :initial-element 0))
+(defparameter *btn-mat* (make-array (* +btn-max+ 6) :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *btn-an* 0)
+(defparameter *btn-cond* (make-array +btn-max+ :element-type '(unsigned-byte 16) :initial-element 0))
+(defparameter *btn-aea* (make-array +btn-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *btn-alen* (make-array +btn-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+
+(defun button-parse (s)
+  "read button character S into the *BTN-* arrays -> 1, or 0"
+  (declare (type u32 s))
+  (let ((ea (aref *ch-ea* s))
+        (tt (aref *ch-type* s))
+        (len (aref *ch-len* s)))
+    (declare (type u32 ea len) (type u16 tt))
+    (setq *btn-n* 0 *btn-an* 0)
+    (when (< len 5) (return-from button-parse 0))
+    (let ((p (if (= tt swf-tag-define-button2) (+ ea 5) (+ ea 2))))
+      (declare (type u32 p))
+      ;; the button records end at a zero flag
+      (loop
+        (let ((flags (mem-read 8 p)))
+          (declare (type u32 flags))
+          (setq p (+ p 1))
+          (when (= flags 0) (return))
+          (when (< *btn-n* +btn-max+)
+            (let ((k *btn-n*))
+              (declare (type u32 k))
+              (setf (aref *btn-flags* k) flags
+                    (aref *btn-char* k) (le16 p))
+              (setq p (sh-mat-skip (+ p 4)))
+              ;; the reader's scratch holds the record matrix: keep it
+              (dotimes (j 6)
+                (setf (aref *btn-mat* (+ (* k 6) j)) (aref *sf-mat* (+ +sf-mat-scratch+ j))))
+              (when (= tt swf-tag-define-button2)
+                (setq p (cx-parse p +dl-scratch+ 1)))
+              (setq *btn-n* (+ k 1))))))
+      ;; the conditional actions: length, condition, then the action bytes
+      (when (= tt swf-tag-define-button2)
+        (loop
+          (when (>= (+ p 4) (+ ea len)) (return))
+          (let ((blen (le16 p))
+                (cond2 (le16 (+ p 2))))
+            (declare (type u32 blen cond2))
+            ;; a nonzero record size includes its four-byte header
+            (when (and (/= blen 0) (< blen 4)) (return))
+            (let* ((end (+ ea len))
+                   (rem (if (>= end (+ p 4)) (- end (+ p 4)) 0))
+                   (al (if (= blen 0)
+                           rem
+                           (let ((n (- blen 4)))
+                             (declare (type u32 n))
+                             (if (> n rem) rem n)))))
+              (declare (type u32 end rem al))
+              (when (and (> al 0) (< *btn-an* +btn-max+))
+                (setf (aref *btn-cond* *btn-an*) cond2
+                      (aref *btn-aea* *btn-an*) (+ p 4)
+                      (aref *btn-alen* *btn-an*) al)
+                (setq *btn-an* (+ *btn-an* 1))))
+            (if (= blen 0) (return) (setq p (+ p blen)))))))
+    1))
+
+;;; ---- character bounds --------------------------------------------------
+;;; The bounds of a character under the current matrix, for a hit test: a
+;;; shape or text has its RECT, a bitmap its pixel size, and a sprite the
+;;; union of its display list.
+
+(defparameter *cb-any* 0)
+(defparameter *cb-minx* 0)
+(defparameter *cb-maxx* 0)
+(defparameter *cb-miny* 0)
+(defparameter *cb-maxy* 0)
+(declaim (type u32 *cb-any*) (type s32 *cb-minx* *cb-maxx* *cb-miny* *cb-maxy*))
+
+(defun cb-reset ()
+  (setq *cb-any* 0 *cb-minx* 0 *cb-maxx* 0 *cb-miny* 0 *cb-maxy* 0))
+
+(defun cb-add (x y)
+  "take the point (X, Y), 16.16 pixels, into the union"
+  (declare (type s32 x y))
+  (if (= *cb-any* 0)
+      (setq *cb-any* 1 *cb-minx* x *cb-maxx* x *cb-miny* y *cb-maxy* y)
+      (progn (when (< x *cb-minx*) (setq *cb-minx* x))
+             (when (> x *cb-maxx*) (setq *cb-maxx* x))
+             (when (< y *cb-miny*) (setq *cb-miny* y))
+             (when (> y *cb-maxy*) (setq *cb-maxy* y)))))
+
+(defun cb-rect (x0 x1 y0 y1)
+  "take the rectangle (X0, Y0)-(X1, Y1) in twips through the current matrix"
+  (declare (type s32 x0 x1 y0 y1))
+  (shape-pt x0 y0) (cb-add *pt-x* *pt-y*)
+  (shape-pt x1 y0) (cb-add *pt-x* *pt-y*)
+  (shape-pt x1 y1) (cb-add *pt-x* *pt-y*)
+  (shape-pt x0 y1) (cb-add *pt-x* *pt-y*))
+
+(defun char-bounds (cid)
+  "take character CID's bounds through the current matrix into the union -> 1, or 0"
+  (declare (type u16 cid))
+  (let ((s (dict-find cid)))
+    (declare (type u32 s))
+    (when (>= s #xFFFFFFFF) (return-from char-bounds 0))
+    (let ((tt (aref *ch-type* s))
+          (ea (aref *ch-ea* s)))
+      (declare (type u16 tt) (type u32 ea))
+      (cond ((or (= tt swf-tag-define-shape) (= tt swf-tag-define-shape2)
+                 (= tt swf-tag-define-shape3) (= tt swf-tag-define-shape4)
+                 (= tt swf-tag-define-text) (= tt swf-tag-define-text2))
+             ;; a shape's ShapeBounds and a text's TextBounds follow the id
+             (let ((p (+ ea 2)))
+               (declare (type u32 p))
+               (let ((nb (logand (swf-read-sbits p 0 5) 31)))
+                 (declare (type u32 nb))
+                 (let ((x0 (sext 32 (swf-read-sbits p 5 nb)))
+                       (x1 (sext 32 (swf-read-sbits p (+ 5 nb) nb)))
+                       (y0 (sext 32 (swf-read-sbits p (+ 5 (* 2 nb)) nb)))
+                       (y1 (sext 32 (swf-read-sbits p (+ 5 (* 3 nb)) nb))))
+                   (declare (type s32 x0 x1 y0 y1))
+                   (cb-rect x0 x1 y0 y1))))
+             1)
+            ((or (= tt swf-tag-define-bits)
+                     (= tt swf-tag-define-bits-jpeg2)
+                     (= tt swf-tag-define-bits-lossless)
+                     (= tt swf-tag-define-bits-lossless2))
+             ;; a bitmap is its decoded pixel size, each pixel 20 twips
+             (when (/= (bitmap-decode s) 0)
+               (let ((w (sext 32 (aref *ch-w* s)))
+                     (h (sext 32 (aref *ch-h* s))))
+                 (declare (type s32 w h))
+                 (cb-rect 0 (* w 20) 0 (* h 20)))
+               1))
+            (t 0)))))
+
+(defun movie-of-char (cid)
+  "the child movie of character CID in the root display list -> its number, or #XFFFF"
+  (declare (type u16 cid))
+  (let ((n (aref *mv-count* 0))
+        (base (dl-base 0)))
+    (declare (type u16 n) (type u32 base))
+    (dotimes (i n #xFFFF)
+      (let ((e (+ base (* i +dl-size+))))
+        (declare (type u32 e))
+        (when (= (aref *dl* (+ e +dl-char+)) cid)
+          (return (aref *dl* (+ e +dl-child+))))))))
+
+(defun movie-bounds (mid level)
+  "take the bounds of the display list of MID under matrix LEVEL into the union"
+  (declare (type u16 mid level))
+  (when (or (>= mid +mv-max+) (> level (- +mx-levels+ 2)) (= (aref *mv-used* mid) 0))
+    (return-from movie-bounds nil))
+  (let ((old-dict *mv-cur-dict*))
+    (declare (type u32 old-dict))
+    (setq *mv-cur-dict* (aref *mv-dict* mid))
+    (let ((pw (aref *mv-pic-w* mid))
+          (ph (aref *mv-pic-h* mid)))
+      (declare (type u32 pw ph))
+      (when (and (/= (aref *mv-pic* mid) 0) (> pw 0) (> ph 0))
+        (setq *mx-base* (wrap 32 (* (sext 32 level) 6)))
+        (cb-rect 0 (wrap 32 (* pw 20)) 0 (wrap 32 (* ph 20)))))
+    (let ((n (aref *mv-count* mid))
+          (base (dl-base mid)))
+      (declare (type u16 n) (type u32 base))
+      (dotimes (i n)
+        (let* ((e (+ base (* i +dl-size+)))
+               (child (aref *dl* (+ e +dl-child+)))
+               (cid (aref *dl* (+ e +dl-char+)))
+               (vis 0))
+          (declare (type u32 e child cid vis))
+          (when (= *rt-vm* +vm-avm1+)
+            (hle-movie-sync *rt-avm1* mid e))
+          (setq vis (aref *dl* (+ e +dl-visible+)))
+          (when (or (/= vis 0) (= *rt-vm* +vm-avm1+))
+            (mx-compose (wrap 32 (+ level 1)) (+ e +dl-mat+))
+            (if (and (/= child +mv-none+) (< child +mv-max+))
+                (movie-bounds (wrap 16 child) (wrap 16 (+ level 1)))
+                (progn (setq *mx-base* (wrap 32 (* (+ level 1) 6)))
+                       (char-bounds (wrap 16 cid))))))))
+    (setq *mv-cur-dict* old-dict))
+  nil)
+
+(defun button-record-hit (s k px py)
+  "the point (PX, PY), 16.16 pixels, inside record K's character bounds -> 1, or 0"
+  (declare (type u32 s k) (type s32 px py))
+  (let ((cid (aref *btn-char* k)))
+    (declare (type u16 cid))
+    ;; the record matrix under the button entry's, at level 1
+    (mx-compose-vals 2
+                     (sext 32 (aref *btn-mat* (* k 6)))
+                     (sext 32 (aref *btn-mat* (+ (* k 6) 1)))
+                     (sext 32 (aref *btn-mat* (+ (* k 6) 2)))
+                     (sext 32 (aref *btn-mat* (+ (* k 6) 3)))
+                     (sext 32 (aref *btn-mat* (+ (* k 6) 4)))
+                     (sext 32 (aref *btn-mat* (+ (* k 6) 5))))
+    (let ((old *mx-base*))
+      (declare (type u32 old))
+      (setq *mx-base* 12)
+      (cb-reset)
+      (let ((ch (movie-of-char cid)))
+        (declare (type u32 ch))
+        (if (< ch +mv-max+)
+            (movie-bounds (wrap 16 ch) 2)
+            (char-bounds cid)))
+      (setq *mx-base* old)
+      (if (and (= *cb-any* 1) (>= px *cb-minx*) (<= px *cb-maxx*)
+               (>= py *cb-miny*) (<= py *cb-maxy*))
+          1 0))))
+(defun button-hit (s e)
+  "the pointer over button S at display entry E -> 1, or 0"
+  (declare (type u32 s e))
+  (button-parse s)
+  ;; the entry matrix at level 1, over the identity
+  (setf (aref *mx-stack* 0) #x10000 (aref *mx-stack* 1) 0
+        (aref *mx-stack* 2) 0 (aref *mx-stack* 3) #x10000
+        (aref *mx-stack* 4) 0 (aref *mx-stack* 5) 0)
+  (mx-compose 1 (+ e +dl-mat+))
+  (let ((px (* *ptr-x* 65536))
+        (py (* *ptr-y* 65536)))
+    (declare (type s32 px py))
+    (dotimes (k *btn-n* 0)
+      (let ((flags (aref *btn-flags* k)))
+        (declare (type u32 flags))
+        (when (/= (logand flags 8) 0)
+          (when (= (button-record-hit s k px py) 1) (return 1)))))))
+
+(defun button-action (s cond2)
+  "run the action lists of button S whose condition has COND2"
+  (declare (type u32 s cond2))
+  (button-parse s)
+  (dotimes (k *btn-an* 1)
+    (when (/= (logand (aref *btn-cond* k) cond2) 0)
+      (mv-action 0 (aref *btn-aea* k) (aref *btn-alen* k)))))
+
+(defun button-update (s e)
+  "move button S at entry E to its pointer state, and run its actions"
+  (declare (type u32 s e))
+  (let ((hit (button-hit s e))
+        (old (aref *dl* (+ e +dl-bstate+))))
+    (declare (type u32 hit) (type u8 old))
+    (let ((new (if (= hit 1) (if (/= *ptr-down* 0) 2 1) 0)))
+      (declare (type u32 new))
+      (when (/= new old)
+        (setf (aref *dl* (+ e +dl-bstate+)) new)
+        ;; ButtonActionCondition bits [RUFFLE core/src/display_object/avm1_button.rs]:
+        ;; idle to over up 1, over up to idle 2, over up to over down 4,
+        ;; over down to over up 8
+        (cond ((and (= old 0) (= new 1)) (button-action s #x0001))
+              ((and (= old 1) (= new 2)) (button-action s #x0004))
+              ((and (= old 2) (= new 1)) (button-action s #x0008))
+              ((and (= old 1) (= new 0)) (button-action s #x0002))))))
+  nil)
+
+(defun button-input ()
+  "update the buttons of the root display list from the pointer"
+  (let ((n (aref *mv-count* 0))
+        (base (dl-base 0)))
+    (declare (type u16 n) (type u32 base))
+    (dotimes (i n)
+      (let* ((e (+ base (* i +dl-size+)))
+             (cid (aref *dl* (+ e +dl-char+)))
+             (vis (aref *dl* (+ e +dl-visible+))))
+        (declare (type u32 e cid vis))
+        (when (/= vis 0)
+          (let ((s (dict-find cid)))
+            (declare (type u32 s))
+            (when (< s #xFFFFFFFF)
+              (let ((tt (aref *ch-type* s)))
+                (declare (type u16 tt))
+                (when (or (= tt swf-tag-define-button) (= tt swf-tag-define-button2))
+                  (button-update s e))))))))
+  nil))
+
+;;; ---- keyboard ---------------------------------------------------------
+
+(defparameter *key-down* (make-array 256 :element-type '(unsigned-byte 8) :initial-element 0))
+(defparameter *key-obj* 0)
+(defparameter *key-str-down* 0)
+(defparameter *key-str-up* 0)
+(defparameter *key-block-down* 0)
+(defparameter *key-block-up* 0)
+(defparameter *key-listeners* (make-array 32 :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *key-n* 0)
+;; the register the dispatch block reads its object from
+(defconstant +key-reg+ 255)
+
+;; "onKeyDown" and "onKeyUp", each with its terminator
+(defparameter *key-lit* (make-array 18 :element-type '(unsigned-byte 8) :initial-contents
+                                   '(111 110 75 101 121 68 111 119 110 0
+                                     111 110 75 101 121 85 112 0)))
+
+(defun key-make-str (off len)
+  "a guest string record for LEN bytes of *KEY-LIT* at OFF -> its EA, or 0"
+  (declare (type u32 off len))
+  (let ((src (isa.avm1:avm1-alloc *rt-avm1* (wrap 32 len))))
+    (declare (type u32 src))
+    (when (= src 0) (return-from key-make-str 0))
+    (dotimes (i len)
+      (mem-write 8 (+ src i) (aref *key-lit* (+ off i))))
+    (isa.avm1:avm1-make-str *rt-avm1* src len)))
+
+(defun key-name (which)
+  "the property name of key event WHICH: onKeyDown (0) or onKeyUp (1)"
+  (declare (type u32 which))
+  (if (= which 0)
+      (progn (when (= *key-str-down* 0)
+               (setq *key-str-down* (key-make-str 0 9)))
+             *key-str-down*)
+      (progn (when (= *key-str-up* 0)
+               (setq *key-str-up* (key-make-str 9 8)))
+             *key-str-up*)))
+
+(defun key-is-down (code)
+  "1 if key CODE is down, or 0"
+  (declare (type u32 code))
+  (if (and (< code 256) (= (aref *key-down* code) 1)) 1 0))
+
+(defun key-block (which)
+  "the action block that calls register 255's handler for WHICH -> its EA, or 0"
+  (declare (type u32 which))
+  (let ((cached (if (= which 0) *key-block-down* *key-block-up*)))
+    (declare (type u32 cached))
+    (when (/= cached 0) (return-from key-block cached))
+    (let ((ea (isa.avm1:avm1-alloc *rt-avm1* 32)))
+      (declare (type u32 ea))
+      (when (= ea 0) (return-from key-block 0))
+      (let ((p ea))
+        (declare (type u32 p))
+        ;; push 0 (the argument count) and register 255
+        (mem-write 8 p #x96) (mem-write 8 (+ p 1) 7) (mem-write 8 (+ p 2) 0) (setq p (+ p 3))
+        (mem-write 8 p 7) (setq p (+ p 1))            ; push type: i32
+        (dotimes (i 4) (mem-write 8 (+ p i) 0))
+        (setq p (+ p 4))
+        (mem-write 8 p 4) (mem-write 8 (+ p 1) +key-reg+) (setq p (+ p 2))
+        ;; push the handler name
+        (mem-write 8 p #x96) (mem-write 8 (+ p 1) 11) (mem-write 8 (+ p 2) 0) (setq p (+ p 3))
+        (mem-write 8 p 0) (setq p (+ p 1))
+        (dotimes (i 10)
+          (mem-write 8 (+ p i) (aref *key-lit* (+ (if (= which 0) 0 9) i))))
+        (setq p (+ p 10))
+        (mem-write 8 p #x52) (mem-write 8 (+ p 1) 0))  ; call-method, end
+      (if (= which 0) (setq *key-block-down* ea) (setq *key-block-up* ea))
+      ea)))
+
+(defun key-run-handler (which o)
+  "run object O's handler for key event WHICH through the action runner"
+  (declare (type u32 which o))
+  (let ((blk (key-block which)))
+    (declare (type u32 blk))
+    (when (/= blk 0)
+      (let ((ri (isa.avm1:avm1-reg-index *rt-avm1* +key-reg+)))
+        (declare (type u32 ri))
+        (setf (aref (isa.avm1:avm1-rtags *rt-avm1*) ri) isa.avm1:+t-obj+
+              (aref (isa.avm1:avm1-rvals *rt-avm1*) ri) (wrap 64 o)))
+      (mv-action 0 blk 26))))
+
+(defun key-run-if (which o)
+  "run object O's handler for event WHICH if it has one -> 1, or 0"
+  (declare (type u32 which o))
+  (let ((nm (key-name which)))
+    (declare (type u32 nm))
+    (when (= (isa.avm1:avm1-obj-get o nm) 1)
+      (when (= isa.avm1:*avm1-res-tag* isa.avm1:+t-fn+)
+        (key-run-handler which o)
+        (return-from key-run-if 1))))
+  0)
+
+(defun key-dispatch (which)
+  "run the Key object's handler for event WHICH, and each listener's"
+  (declare (type u32 which))
+  (when (/= *key-obj* 0) (key-run-if which *key-obj*))
+  (dotimes (i *key-n*)
+    (key-run-if which (aref *key-listeners* i)))
+  nil)
+
+(defun flash-key-down (code)
+  "the presenter's key CODE went down"
+  (declare (type u32 code))
+  (when (< code 256) (setf (aref *key-down* code) 1))
+  (hle-avm1-key-input 1 code)
+  (key-dispatch 0)
+  (hle-avm2-input-key 1 code)
+  nil)
+
+(defun flash-key-up (code)
+  "the presenter's key CODE went up"
+  (declare (type u32 code))
+  (when (< code 256) (setf (aref *key-down* code) 0))
+  (hle-avm1-key-input 0 code)
+  (key-dispatch 1)
+  (hle-avm2-input-key 0 code)
+  nil)
+
+(defun flash-pointer-move (x y)
+  "the presenter's pointer moved to (X, Y) pixels"
+  (declare (type u32 x y))
+  (setq *ptr-x* x *ptr-y* y)
+  (button-input)
+  (hle-avm1-pointer 0)
+  (hle-avm2-input-pointer 0 x y)
+  nil)
+
+(defun flash-pointer-down ()
+  (setq *ptr-down* 1)
+  (button-input)
+  (hle-avm1-pointer 1)
+  (hle-avm2-input-pointer 1 *ptr-x* *ptr-y*)
+  nil)
+
+(defun flash-pointer-up ()
+  (setq *ptr-down* 0)
+  (button-input)
+  (hle-avm1-pointer 2)
+  (hle-avm2-input-pointer 2 *ptr-x* *ptr-y*)
+  nil)
+
+(defun movies-playing ()
+  "1 if any movie is still playing, else 0"
+  (let ((r 0))
+    (dotimes (i +mv-max+)
+      (when (and (= (aref *mv-used* i) 1) (/= (aref *mv-playing* i) 0))
+        (setq r 1)))
+    r))

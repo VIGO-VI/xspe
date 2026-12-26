@@ -7,18 +7,19 @@
 ;;;;   +3  version (u8)
 ;;;;   +4  FileLength (u32 LE, total uncompressed size including 8-byte header)
 ;;;;   +8  SWF body (compressed if CWS): RECT, FrameRate (8.8), FrameCount, Tags
+;;;;       for ZWS: CompressedLength (u32), LZMAProperties (5), LZMA data
 ;;;;
 ;;;; (swf-parse ea size dst dst-room ix ix-room) reads the SIZE bytes at EA,
-;;;; inflates CWS into DST (DST-ROOM bytes) if needed, and writes an index at
-;;;; IX (IX-ROOM bytes). Returns FMT-OK, FMT-E-UNSUPPORTED for ZWS, or
-;;;; FMT-E-FORMAT / FMT-E-SPACE / FMT-E-INFLATE. Leaves *SWF-END* at the first
-;;;; free byte after the index.
+;;;; inflates CWS (zlib) or ZWS (LZMA) into DST (DST-ROOM bytes) if needed, and
+;;;; writes an index at IX (IX-ROOM bytes). Returns FMT-OK, or FMT-E-FORMAT /
+;;;; FMT-E-SPACE / FMT-E-INFLATE / the LZMA decoder's error. Leaves *SWF-END* at
+;;;; the first free byte after the index.
 
 (in-package :lib)
 
 ;;; the index words (u32 each)
 (defconstant swf-ix-ver 0)
-(defconstant swf-ix-comp 4)         ; 0 = FWS, 1 = CWS
+(defconstant swf-ix-comp 4)         ; 0 = FWS, 1 = CWS, 2 = ZWS
 (defconstant swf-ix-flen 8)         ; FileLength from header
 (defconstant swf-ix-body 12)        ; guest address of uncompressed body (after 8-byte header)
 (defconstant swf-ix-blen 16)        ; byte length of uncompressed body
@@ -54,13 +55,44 @@
 ;;; SWF tag IDs [SWF19]
 (defconstant swf-tag-end 0)
 (defconstant swf-tag-show-frame 1)
+(defconstant swf-tag-define-shape 2)
+(defconstant swf-tag-place-object 4)
+(defconstant swf-tag-remove-object 5)
+(defconstant swf-tag-define-bits 6)
+(defconstant swf-tag-define-button 7)
+(defconstant swf-tag-define-button2 34)
+(defconstant swf-tag-jpeg-tables 8)
 (defconstant swf-tag-set-bg 9)
+(defconstant swf-tag-define-font 10)
+(defconstant swf-tag-define-text 11)
 (defconstant swf-tag-do-action 12)
+(defconstant swf-tag-define-sound 14)
+(defconstant swf-tag-start-sound 15)
+(defconstant swf-tag-sound-stream-head 18)
+(defconstant swf-tag-sound-stream-block 19)
+(defconstant swf-tag-define-bits-lossless 20)
+(defconstant swf-tag-define-bits-jpeg2 21)
+(defconstant swf-tag-define-shape2 22)
+(defconstant swf-tag-place-object2 26)
+(defconstant swf-tag-remove-object2 28)
+(defconstant swf-tag-define-shape3 32)
+(defconstant swf-tag-define-text2 33)
+(defconstant swf-tag-define-bits-jpeg3 35)
+(defconstant swf-tag-define-bits-lossless2 36)
+(defconstant swf-tag-define-edit-text 37)
+(defconstant swf-tag-define-sprite 39)
+(defconstant swf-tag-frame-label 43)
+(defconstant swf-tag-sound-stream-head2 45)
+(defconstant swf-tag-define-font2 48)
 (defconstant swf-tag-do-init-action 59)
 (defconstant swf-tag-file-attrs 69)
+(defconstant swf-tag-place-object3 70)
 (defconstant swf-tag-do-abc-old 72)
+(defconstant swf-tag-define-font3 75)
 (defconstant swf-tag-symbol-class 76)
 (defconstant swf-tag-do-abc 82)
+(defconstant swf-tag-define-shape4 83)
+(defconstant swf-tag-define-bits-jpeg4 90)
 
 (declaim (type u32 *swf-end*))
 (defparameter *swf-end* 0)
@@ -76,14 +108,17 @@
   (if (= nbits 0)
       0
       (let ((acc 0) (i 0))
-        (declare (type u32 acc i))
+        (declare (type u64 acc) (type u32 i))
         (loop (when (>= i nbits) (return))
               (let* ((bp (+ bitpos i))
-                     (byte (mem-read 8 (+ buf (ash bp -3))))
-                     (bit (logand (ash byte (- (- 7 (logand bp 7)))) 1)))
-                (setq acc (logior (ash acc 1) bit) i (+ i 1))))
-        (if (and (< nbits 32) (/= (logand acc (ash 1 (- nbits 1))) 0))
-            (wrap 32 (- acc (ash 1 nbits)))
+                     (byte (wrap 32 (mem-read 8 (+ buf (ash bp -3)))))
+                     ;; shift left by the bit's index and take the top bit,
+                     ;; so the shift count is never negative
+                     (bit (if (/= (logand (ash byte (logand bp 7)) #x80) 0) 1 0)))
+                (setq acc (logior (ash acc 1) (wrap 64 bit)) i (+ i 1))))
+        (if (and (< nbits 32) (/= (logand acc (ash (wrap 64 1) (- nbits 1))) 0))
+            ;; sign-extend by setting the bits above NBITS (no unsigned underflow)
+            (wrap 32 (+ acc (- (ash (wrap 64 1) 32) (ash (wrap 64 1) nbits))))
             (wrap 32 acc)))))
 
 (defun swf-parse (ea size dst dst-room ix ix-room)
@@ -118,7 +153,23 @@
                  (when (< r 0) (return-from parse (wrap 32 r)))
                  (setq body dst blen (wrap 32 r)))))
             ((= b0 90)                                  ; 'ZWS' (LZMA)
-             (return-from parse fmt-e-unsupported))
+             ;; CompressedLength (u32) at +8, LZMAProperties (5) at +12: one
+             ;; property byte (lc, lp, pb) and the dictionary size (u32), then
+             ;; the raw LZMA1 stream [SWF19].
+             (setq comp 2)
+             (when (or (< size 17) (< flen 8)) (return-from parse fmt-e-format))
+             (let* ((need (- flen 8))
+                    (prop (mem-read 8 (+ ea 12)))
+                    (lc (mod prop 9))
+                    (rem (floor prop 9))
+                    (lp (mod rem 5))
+                    (pb (floor rem 5)))
+               (declare (type u32 need prop lc lp pb))
+               (when (> need dst-room) (return-from parse fmt-e-space))
+               (let ((r (lzma-decode (+ ea 17) (- size 17) dst need lc lp pb)))
+                 (declare (type s32 r))
+                 (when (< r 0) (return-from parse (wrap 32 r)))
+                 (setq body dst blen (wrap 32 r)))))
             (t (return-from parse fmt-e-format)))
       (when (< blen 5) (return-from parse fmt-e-format))
       ;; RECT (nbits + 4 * nbits) followed by FrameRate (2) + FrameCount (2)

@@ -1,5 +1,5 @@
 parse: 0
-ver=46.16 ints=3 int1=FFFFFFF7 strs=4 methods=1 bodies=1
+ver=46.16 ints=3 int1=FFFFFFF7 strs=4 methods=1 bodies=1 classes=1 itraits=1 ikind=1
 short: -2
 no room: -6
 major 47: -7

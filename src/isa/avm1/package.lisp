@@ -11,19 +11,27 @@
     #:avm1 #:make-avm1 #:avm1-state-p
     #:avm1-tags #:avm1-vals #:avm1-rtags #:avm1-rvals
     #:avm1-sp #:avm1-depth #:avm1-pc #:avm1-npc #:avm1-cb #:avm1-cend
-    #:avm1-cp #:avm1-cplen #:avm1-globals #:avm1-swfver
+    #:avm1-cp #:avm1-cplen #:avm1-globals #:avm1-scope #:avm1-swfver
     #:avm1-heap #:avm1-hend #:avm1-exc #:avm1-xarg #:avm1-halt
+    #:avm1-xtag #:avm1-xval #:avm1-wdepth #:avm1-tdepth
     #:+halt-run+ #:+halt-return+ #:+halt-end+
     #:+exc-none+ #:+exc-illegal+ #:+exc-unresolved+ #:+exc-native+ #:+exc-throw+ #:+exc-refused+
-    #:+t-undef+ #:+t-null+ #:+t-bool+ #:+t-num+ #:+t-str+ #:+t-obj+ #:+t-arr+ #:+t-fn+ #:+t-int+
+    #:+t-undef+ #:+t-null+ #:+t-bool+ #:+t-num+ #:+t-str+ #:+t-obj+ #:+t-arr+ #:+t-fn+ #:+t-int+ #:+t-super+
     #:+nat-trace+ #:+nat-timeline+ #:+nat-prop+ #:+nat-time+ #:+nat-url+ #:+nat-sprite+
     #:+str-len+ #:+str-data+ #:+str-header+
     #:+obj-proto+ #:+obj-count+ #:+obj-cap+ #:+obj-entries+ #:+obj-header+
     #:+ent-key+ #:+ent-tag+ #:+ent-val+ #:+ent-size+
-    #:+fn-code+ #:+fn-len+ #:+fn-flags+ #:+fn-nargs+ #:+fn-nregs+ #:+fn-params+ #:+fn-header+
-    #:avm1-alloc #:avm1-make-str #:avm1-make-obj #:avm1-obj-get #:avm1-obj-set #:avm1-str-eq
-    #:*avm1-res-tag* #:*avm1-res-val*
-    #:avm1-to-f64 #:avm1-to-i32 #:avm1-to-u32 #:avm1-to-bool
+    #:+fn-code+ #:+fn-len+ #:+fn-flags+ #:+fn-nargs+ #:+fn-nregs+ #:+fn-params+ #:+fn-obj+ #:+fn-cp+ #:+fn-cplen+ #:+fn-scope+ #:+fn-header+
+    #:avm1-alloc #:avm1-make-str #:avm1-enter-fn #:avm1-make-obj #:avm1-obj-get #:avm1-obj-set #:avm1-str-eq
+    #:avm1-obj-count #:avm1-obj-del #:avm1-arr-length #:avm1-key-string
+    #:avm1-obj-set-proto #:avm1-reg-index #:avm1-capture-scope
+    #:avm1-fn-props #:avm1-fn-init #:avm1-prototype-of #:avm1-new-instance
+    #:avm1-frame-this #:avm1-frame-set-this #:avm1-frame-set-ctor
+    #:avm1-make-super #:avm1-super-this #:avm1-super-depth
+    #:avm1-super-base #:avm1-super-proto
+    #:*avm1-res-tag* #:*avm1-res-val* #:*avm1-res-depth*
+    #:avm1-to-f64 #:avm1-to-i32 #:avm1-to-u32 #:avm1-to-bool #:avm1-val-to-str
+    #:avm1-interfaces-reset-range
     ;; step and run loop (exec.lisp)
     #:avm1-insn-length #:avm1-decode #:avm1-execute #:avm1-step #:avm1-run
     ;; assembler (asm.lisp)

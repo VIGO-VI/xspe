@@ -12,6 +12,7 @@
 ;;;;   abc           address of parsed ABC index (src/lib/abc.lisp)
 ;;;;   mth           address of current method_body_info record in ABC index
 ;;;;   globals       guest address of global scope object record
+;;;;   array-class   class record of the runtime Array builtin, or 0
 ;;;;   heap, hend    bump-allocated guest heap
 ;;;;   exc, xarg     pending exception/stop code and argument
 ;;;;   xtag, xval    thrown ActionScript exception value
@@ -40,6 +41,7 @@
   (abc 0 :type (unsigned-byte 32))
   (mth 0 :type (unsigned-byte 32))
   (globals 0 :type (unsigned-byte 32))
+  (array-class 0 :type (unsigned-byte 32))
   (heap 0 :type (unsigned-byte 32))
   (hend 0 :type (unsigned-byte 32))
   (exc 0 :type (unsigned-byte 8))
@@ -78,7 +80,7 @@
 (defconstant +t-cls+ 10)
 (defconstant +t-fn+ 11)
 
-;;; frame link slots (8 slots at fl)
+;;; frame link slots (10 slots at fl)
 (defconstant +link-pc+ 0)
 (defconstant +link-lp+ 1)
 (defconstant +link-fl+ 2)
@@ -87,7 +89,10 @@
 (defconstant +link-cb+ 5)
 (defconstant +link-cend+ 6)
 (defconstant +link-mth+ 7)
-(defconstant +link-slots+ 8)
+(defconstant +link-abc+ 10)           ; the caller's ABC index
+(defconstant +link-ctor+ 8)             ; the instance of a constructor frame, or 0
+(defconstant +link-drop+ 9)            ; 1 if the caller discards the return value
+(defconstant +link-slots+ 11)
 
 ;;; string record (+0 len u32, +4 utf8 bytes...)
 (defconstant +avm2-str-len+ 0)
@@ -114,7 +119,10 @@
 (defconstant +avm2-cls-iinit+ 8)        ; ABC method index of iinit
 (defconstant +avm2-cls-super+ 12)       ; super class record addr
 (defconstant +avm2-cls-obj+ 16)         ; class static object record addr
-(defconstant +avm2-cls-header+ 20)
+(defconstant +avm2-cls-cinfo+ 20)       ; ABC class_info addr
+(defconstant +avm2-cls-flags+ 24)       ; bit 0: the static initialiser ran
+(defconstant +avm2-cls-scope+ 28)       ; the script scope object of the class
+(defconstant +avm2-cls-header+ 32)
 
 (defisa avm2 :width 8 :endian :little :state avm2
   :doc "ActionScript 3 (AVM2 / ABC v46.16) bytecode")
@@ -224,6 +232,121 @@
           (set-mem 32 (+ o +avm2-obj-slots+) 0)
           o))))
 
+;;; ---- ABC classes ------------------------------------------------------
+
+(defparameter *cls-cache* (make-array 8192 :element-type '(unsigned-byte 32) :initial-element 0))
+
+(defun avm2-class-reset ()
+  "forget the cached class records, which belong to one movie's heap"
+  (dotimes (k 8192) (setf (aref *cls-cache* k) 0))
+  1)
+
+(defun avm2-class-at (cpu cidx)
+  "the class record of ABC class CIDX, made once -> record address, or 0"
+  (declare (type avm2 cpu) (type u32 cidx))
+  (when (>= cidx 4096) (return-from avm2-class-at 0))
+  ;; two words per class index: the ABC it came from, then its record
+  (let ((key (avm2-abc cpu)))
+    (declare (type u32 key))
+    (let ((c (aref *cls-cache* (* cidx 2))))
+    (declare (type u32 c))
+    (if (and (/= key 0) (= c key))
+        (aref *cls-cache* (+ 1 (* cidx 2)))
+        (let* ((abc (avm2-abc cpu))
+               ;; the ABC index words are read with MEM-READ, as rt-start reads
+               ;; them: the ISA accessor's byte order is not the index's
+               (inst (+ (mem-read 32 (+ abc abc-ix-insts))
+                        (* cidx abc-inst-size)))
+               (rec (avm2-alloc cpu +avm2-cls-header+)))
+          (declare (type u32 abc inst rec))
+          (when (= rec 0) (return-from avm2-class-at 0))
+          (let ((cinfo (+ (mem-read 32 (+ abc abc-ix-classes))
+                          (* cidx abc-cls-size))))
+            (declare (type u32 cinfo))
+            (mem-write 32 (+ rec +avm2-cls-cinfo+) cinfo)
+            (mem-write 32 (+ rec +avm2-cls-cinit+) (mem-read 32 (+ cinfo abc-c-init))))
+          (mem-write 32 (+ rec +avm2-cls-inst+) inst)
+          (mem-write 32 (+ rec +avm2-cls-iinit+) (mem-read 32 (+ inst abc-i-init)))
+          (mem-write 32 (+ rec +avm2-cls-super+) (mem-read 32 (+ inst abc-i-super)))
+          (mem-write 32 (+ rec +avm2-cls-obj+) 0)
+          (mem-write 32 (+ rec +avm2-cls-flags+) 0)
+          (mem-write 32 (+ rec +avm2-cls-scope+) 0)
+          (when (/= key 0)
+            (setf (aref *cls-cache* (* cidx 2)) key
+                  (aref *cls-cache* (+ 1 (* cidx 2))) rec))
+          rec)))))
+
+;;; ---- ABC traits -------------------------------------------------------
+
+(defparameter *tr-kind* 0)
+(defparameter *tr-method* 0)
+(defparameter *tr-slot* 0)
+(defparameter *tr-disp* 0)
+(defparameter *tr-name* 0)
+(defparameter *tr-vindex* 0)
+(defparameter *tr-vkind* 0)
+(declaim (type u32 *tr-kind* *tr-method* *tr-slot* *tr-disp*
+               *tr-name* *tr-vindex* *tr-vkind*))
+
+(defun avm2-trait-next (p end)
+  "read the trait at P (the ABC ends at END) into the *TR-* variables
+   -> the position after it, or 0"
+  (declare (type u32 p end))
+  (setq *tr-kind* 0 *tr-method* 0 *tr-slot* 0 *tr-disp* 0 *tr-vindex* 0 *tr-vkind* 0)
+  (setq *tr-name* (abc-u30-at p end))
+  (when (/= *abc-err* 0) (return-from avm2-trait-next 0))
+  (setq p *abc-pos*)
+  (let ((kb (mem-read 8 p)))
+    (declare (type u32 kb))
+    (setq p (+ p 1))
+    (let ((kind (logand kb 15))
+          (attrs (ash kb -4)))
+      (declare (type u32 kind attrs))
+      (setq *tr-kind* kind)
+      (cond ((or (= kind 1) (= kind 2) (= kind 3) (= kind 4) (= kind 5))
+             (setq *tr-disp* (abc-u30-at p end))
+             (when (/= *abc-err* 0) (return-from avm2-trait-next 0))
+             (setq p *abc-pos*)
+             (setq *tr-method* (abc-u30-at p end))
+             (when (/= *abc-err* 0) (return-from avm2-trait-next 0))
+             (setq p *abc-pos*))
+            ((or (= kind 0) (= kind 6))
+             (setq *tr-slot* (abc-u30-at p end))
+             (when (/= *abc-err* 0) (return-from avm2-trait-next 0))
+             (setq p *abc-pos*)
+             (abc-u30-at p end)        ; type name
+             (when (/= *abc-err* 0) (return-from avm2-trait-next 0))
+             (setq p *abc-pos*)
+             (setq *tr-vindex* (abc-u30-at p end))
+             (when (/= *abc-err* 0) (return-from avm2-trait-next 0))
+             (setq p *abc-pos*)
+             (when (/= *tr-vindex* 0)
+               (setq *tr-vkind* (mem-read 8 p))
+               (setq p (+ p 1))))
+            (t (return-from avm2-trait-next 0)))
+      (when (/= (logand attrs 4) 0)
+        (let ((mc (abc-u30-at p end)))
+          (when (/= *abc-err* 0) (return-from avm2-trait-next 0))
+          (setq p *abc-pos*)
+          (dotimes (j mc)
+            (abc-u30-at p end)
+            (when (/= *abc-err* 0) (return-from avm2-trait-next 0))
+            (setq p *abc-pos*))))
+      p)))
+
+(defun avm2-trait-find (tp nt end mn)
+  "find the trait named multiname MN among the NT traits at TP (ABC ends at END)
+   -> 1, setting the *TR-* variables, or 0"
+  (declare (type u32 tp nt end mn))
+  (let ((p tp))
+    (declare (type u32 p))
+    (dotimes (k nt)
+      (setq p (avm2-trait-next p end))
+      (when (= p 0) (return))
+      (when (= *tr-name* mn) (return-from avm2-trait-find 1)))
+    (setq *tr-kind* 0 *tr-method* 0 *tr-slot* 0 *tr-disp* 0 *tr-name* 0 *tr-vindex* 0 *tr-vkind* 0)
+    0))
+
 (defun avm2-obj-find (obj key-str)
   (declare (type (unsigned-byte 32) obj key-str))
   (when (= obj 0) (return-from avm2-obj-find #xFFFFFFFF))
@@ -288,6 +411,50 @@
           (set-mem 32 (+ obj +avm2-obj-count+) (+ cnt 1))
           1)))))
 
+(defun avm2-obj-slot-key-set (cpu o slot key)
+  "record the property string KEY for SLOT of O -> 1, or 0"
+  (declare (type avm2 cpu) (type (unsigned-byte 32) o slot key))
+  (when (or (= o 0) (= slot 0) (> slot 512)) (return-from avm2-obj-slot-key-set 0))
+  (with-isa (avm2)
+    (let ((st (mem 32 (+ o +avm2-obj-slots+))))
+      (declare (type (unsigned-byte 32) st))
+      (when (= st 0)
+        (setq st (avm2-alloc cpu 8192))
+        (when (= st 0) (return-from avm2-obj-slot-key-set 0))
+        (set-mem 32 (+ o +avm2-obj-slots+) st))
+      (set-mem 32 (+ st (* 16 (- slot 1)) 4) key)))
+  1)
+
+(defun avm2-obj-slot-key (o slot)
+  "the property string recorded for SLOT of O, or 0"
+  (declare (type (unsigned-byte 32) o slot))
+  (when (or (= o 0) (= slot 0) (> slot 512)) (return-from avm2-obj-slot-key 0))
+  (with-isa (avm2)
+    (let ((st (mem 32 (+ o +avm2-obj-slots+))))
+      (declare (type (unsigned-byte 32) st))
+      (if (= st 0) 0 (mem 32 (+ st (* 16 (- slot 1)) 4))))))
+
+(defun avm2-obj-set-slot (cpu o slot tag val)
+  "set the slot-th slot of object O to (TAG, VAL) -> 1, or 0"
+  (declare (type avm2 cpu) (type (unsigned-byte 32) o slot)
+           (type (unsigned-byte 8) tag) (type (unsigned-byte 64) val))
+  (when (or (= o 0) (= slot 0) (> slot 512)) (return-from avm2-obj-set-slot 0))
+  (with-isa (avm2)
+    (let ((st (mem 32 (+ o +avm2-obj-slots+))))
+      (declare (type (unsigned-byte 32) st))
+      (when (= st 0)
+        (setq st (avm2-alloc cpu 8192))
+        (when (= st 0) (return-from avm2-obj-set-slot 0))
+        (set-mem 32 (+ o +avm2-obj-slots+) st))
+      (let* ((e (+ st (* 16 (- slot 1))))
+             (key (mem 32 (+ e 4))))
+        (declare (type (unsigned-byte 32) e key))
+        (set-mem 32 e tag)
+        (set-mem 64 (+ e 8) val)
+        (if (/= key 0)
+            (avm2-obj-set cpu o key tag val)
+            1)))))
+
 ;;; AS3 / ECMA-262 conversions [AVM2] 3
 
 (defun avm2-to-f64 (tag val)
@@ -324,3 +491,31 @@
         ((or (= tag +t-undef+) (= tag +t-null+)) 0)
         ((= tag +t-str+) (b2i (> (with-isa (avm2) (mem 32 (+ (wrap 32 val) +avm2-str-len+))) 0)))
         (t 1)))
+
+(defun avm2-key-str (cpu tag val)
+  "a string record for the runtime property key (TAG, VAL), or 0"
+  (declare (type avm2 cpu) (type (unsigned-byte 8) tag) (type (unsigned-byte 64) val))
+  (with-isa (avm2)
+    (cond
+      ((= tag +t-str+) (wrap 32 val))
+      ((or (= tag +t-int+) (= tag +t-uint+) (= tag +t-num+))
+       (let* ((n (avm2-to-u32 tag val))
+              (buf (avm2-alloc cpu 16)))
+         (declare (type (unsigned-byte 32) n buf))
+         (if (= buf 0)
+             0
+             (let ((len 0))
+               (declare (type (unsigned-byte 32) len))
+               (if (= n 0)
+                   (progn (set-mem 8 (+ buf +avm2-str-data+) 48) (setq len 1))
+                   (let ((tmp n) (digits 0))
+                     (declare (type (unsigned-byte 32) tmp digits))
+                     (loop (when (= tmp 0) (return))
+                           (setq tmp (floor tmp 10) digits (+ digits 1)))
+                     (setq len digits tmp n)
+                     (loop (when (= digits 0) (return))
+                           (setq digits (- digits 1))
+                           (set-mem 8 (+ buf +avm2-str-data+ digits) (+ 48 (mod tmp 10)))
+                           (setq tmp (floor tmp 10)))))
+               (avm2-make-str cpu (+ buf +avm2-str-data+) len)))))
+      (t 0))))

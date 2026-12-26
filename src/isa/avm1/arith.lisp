@@ -126,9 +126,14 @@
   (let ((tb (stack-tag -1)) (vb (stack-val -1))
         (ta (stack-tag -2)) (va (stack-val -2)))
     (move-sp -2)
-    (cond ((and (= ta +t-str+) (= tb +t-str+))
-           (let ((s (avm1-concat-str cpu (wrap 32 va) (wrap 32 vb))))
-             (if (= s 0) (raise :refused :address 1) (push-tv +t-str+ s))))
+    (cond ((or (= ta +t-str+) (= tb +t-str+))
+           (let ((sa (avm1-val-to-str cpu ta va))
+                 (sb (avm1-val-to-str cpu tb vb)))
+             (declare (type u32 sa sb))
+             (if (or (= sa 0) (= sb 0))
+                 (raise :refused :address 1)
+                 (let ((s (avm1-concat-str cpu sa sb)))
+                   (if (= s 0) (raise :refused :address 1) (push-tv +t-str+ s))))))
           ((and (= ta +t-int+) (= tb +t-int+))
            (let ((sum (+ (sext 32 va) (sext 32 vb))))
              (if (and (>= sum -2147483648) (<= sum 2147483647))
@@ -193,7 +198,11 @@
         (val (stack-val -1)))
     (if (= tag +t-str+)
         nil
-        (raise :native :address #x4C))))
+        (let ((s (avm1-val-to-str cpu tag val)))
+          (declare (type u32 s))
+          (if (= s 0)
+              (raise :refused :address 1)
+              (progn (move-sp -1) (push-tv +t-str+ s)))))))
 
 (defavm1 action-increment
   (let ((d (avm1-to-f64 (stack-tag -1) (stack-val -1))))
@@ -247,13 +256,16 @@
 
 ;;; String actions
 (defavm1 action-string-add
-  (let ((b (wrap 32 (stack-val -1)))
-        (a (wrap 32 (stack-val -2))))
-    (if (and (= (stack-tag -1) +t-str+) (= (stack-tag -2) +t-str+))
-        (let ((s (avm1-concat-str cpu a b)))
-          (move-sp -2)
-          (if (= s 0) (raise :refused :address 1) (push-tv +t-str+ s)))
-        (raise :refused :address #x21))))
+  (let ((tb (stack-tag -1)) (vb (stack-val -1))
+        (ta (stack-tag -2)) (va (stack-val -2)))
+    (let ((sa (avm1-val-to-str cpu ta va))
+          (sb (avm1-val-to-str cpu tb vb)))
+      (declare (type u32 sa sb))
+      (move-sp -2)
+      (if (or (= sa 0) (= sb 0))
+          (raise :refused :address #x21)
+          (let ((s (avm1-concat-str cpu sa sb)))
+            (if (= s 0) (raise :refused :address #x21) (push-tv +t-str+ s)))))))
 
 (defavm1 action-string-equals
   (let ((b (wrap 32 (stack-val -1)))
@@ -324,4 +336,16 @@
 (defavm1 action-mb-ascii-to-char (raise :refused :address #x37))
 
 (defavm1 action-type-of
-  (raise :native :address #x45))
+  (let* ((tag (stack-tag -1))
+         (s (cond ((= tag +t-undef+) (avm1-lit cpu "undefined"))
+                  ((= tag +t-null+) (avm1-lit cpu "null"))
+                  ((= tag +t-bool+) (avm1-lit cpu "boolean"))
+                  ((= tag +t-num+) (avm1-lit cpu "number"))
+                  ((= tag +t-int+) (avm1-lit cpu "number"))
+                  ((= tag +t-str+) (avm1-lit cpu "string"))
+                  ((= tag +t-fn+) (avm1-lit cpu "function"))
+                  (t (avm1-lit cpu "object")))))
+    (declare (type u32 s))
+    (if (= s 0)
+        (raise :refused :address 1)
+        (progn (move-sp -1) (push-tv +t-str+ s)))))

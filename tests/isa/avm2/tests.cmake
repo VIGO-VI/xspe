@@ -6,6 +6,7 @@ xspe_eval_test(avm2_sem ${XSPE_CORE} ${XSPE_LIB} ${XSPE_AVM2} ${avm2_t}/sem.lisp
 xspe_lower_test(avm2_sem ${XSPE_CORE} ${XSPE_LIB} ${XSPE_AVM2} ${avm2_t}/sem.lisp)
 xspe_eval_test(avm2_swfread ${XSPE_CORE} ${XSPE_LIB} ${XSPE_AVM2} ${avm2_t}/swfread.lisp ${avm2_t}/run.lisp)
 xspe_eval_test(avm2_abcread ${XSPE_CORE} ${XSPE_LIB} ${XSPE_AVM2} ${avm2_t}/abcread.lisp ${avm2_t}/run.lisp)
+xspe_eval_test(avm2_traits ${XSPE_CORE} ${XSPE_LIB} ${XSPE_AVM2} ${avm2_t}/traits.lisp ${avm2_t}/run.lisp)
 
 set(avm2_saved ${XSPE_LISP})
 set(XSPE_LISP)

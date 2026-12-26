@@ -8,11 +8,13 @@
     (when missing
       (error "AVM1 optab rows without DEFAVM1: ~{~(~A~)~^ ~}" (mapcar #'avm1-op-mnemonic missing)))))
 
-(defun avm1-illegal (cpu insn)
+(defun avm1-unknown (cpu insn)
+  "skip an action code outside the table, as Flash does [RUFFLE
+core/src/avm1/activation.rs action_unknown]: length 1 below #x80, else 3 + u16"
   (declare (type avm1 cpu) (ignore insn))
-  (with-isa (avm1) (raise :illegal :address (avm1-pc cpu))))
+  nil)
 
-(define-executor avm1-execute avm1 :illegal avm1-illegal)
+(define-executor avm1-execute avm1 :illegal avm1-unknown)
 (define-decoder avm1-decode avm1)
 
 (defun avm1-insn-length (cpu)
@@ -32,17 +34,26 @@
           (cend (avm1-cend cpu)))
       (declare (type (unsigned-byte 32) pc cend))
       (if (>= pc cend)
-          (let ((d (avm1-depth cpu)))
-            (if (> d 0)
-                (let ((nd (- d 1)))
-                  (setf (avm1-depth cpu) nd
-                        (avm1-cend cpu) (aref (avm1-fcend cpu) nd)
-                        (avm1-cp cpu) (aref (avm1-fcp cpu) nd)
-                        (avm1-cplen cpu) (aref (avm1-fcplen cpu) nd))
-                  (push-tv +t-undef+ 0)
-                  (setf (avm1-pc cpu) (aref (avm1-fpc cpu) nd)
-                        (avm1-npc cpu) (aref (avm1-fpc cpu) nd)))
-                (setf (avm1-halt cpu) +halt-end+)))
+          (if (= (avm1-try-complete cpu) 1)
+              nil
+              (let ((d (avm1-depth cpu)))
+                (if (> d 0)
+                    (let* ((nd (- d 1))
+                           (ctor (aref *avm1-ctor* nd))
+                           (thiso (aref *avm1-this* nd)))
+                      (declare (type (unsigned-byte 16) nd) (type (unsigned-byte 8) ctor)
+                               (type (unsigned-byte 32) thiso))
+                      (setf (avm1-depth cpu) nd
+                            (avm1-cend cpu) (aref (avm1-fcend cpu) nd)
+                            (avm1-cp cpu) (aref (avm1-fcp cpu) nd)
+                            (avm1-cplen cpu) (aref (avm1-fcplen cpu) nd)
+                            (avm1-tdepth cpu) (aref (avm1-ftdepth cpu) nd))
+                      (if (and (= ctor 1) (/= thiso 0))
+                          (push-tv +t-obj+ (wrap 64 thiso))
+                          (push-tv +t-undef+ 0))
+                      (setf (avm1-pc cpu) (aref (avm1-fpc cpu) nd)
+                            (avm1-npc cpu) (aref (avm1-fpc cpu) nd)))
+                    (setf (avm1-halt cpu) +halt-end+))))
           (let ((op (mem 8 pc))
                 (len (avm1-insn-length cpu)))
             (step-begin len)

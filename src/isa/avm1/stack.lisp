@@ -4,17 +4,40 @@
 (in-package :isa.avm1)
 
 (defavm1 action-end
-  (let ((d (avm1-depth cpu)))
-    (if (> d 0)
-        ;; returning past end of a function body returns undefined
-        (let ((nd (- d 1)))
-          (setf (avm1-depth cpu) nd
-                (avm1-cend cpu) (aref (avm1-fcend cpu) nd)
-                (avm1-cp cpu) (aref (avm1-fcp cpu) nd)
-                (avm1-cplen cpu) (aref (avm1-fcplen cpu) nd))
-          (push-tv +t-undef+ 0)
-          (branch-to (aref (avm1-fpc cpu) nd)))
-        (setf (avm1-halt cpu) +halt-end+))))
+  (let ((wd (avm1-wdepth cpu)))
+    (if (> wd 0)
+        ;; the end of an ActionWith block: put the scope back and resume after it
+        (let ((nd (- wd 1))
+              (o (aref (avm1-wobj cpu) (- wd 1))))
+          (when (/= o 0)
+            (with-isa (avm1) (set-mem 32 (+ o +obj-proto+) (aref (avm1-wproto cpu) nd)))
+            (setf (avm1-globals cpu) (aref (avm1-wglobals cpu) nd)
+                  (avm1-scope cpu) (aref (avm1-wscope cpu) nd)))
+          (let ((resume (avm1-cend cpu)))
+            (setf (avm1-cend cpu) (aref (avm1-wcend cpu) nd)
+                  (avm1-cp cpu) (aref (avm1-wcp cpu) nd)
+                  (avm1-cplen cpu) (aref (avm1-wcplen cpu) nd)
+                  (avm1-wdepth cpu) nd)
+            (branch-to resume)))
+        (let ((d (avm1-depth cpu)))
+          (if (> d 0)
+              ;; returning past end of a function body returns undefined,
+              ;; or this object for a constructor frame
+              (let* ((nd (- d 1))
+                     (ctor (aref *avm1-ctor* nd))
+                     (thiso (aref *avm1-this* nd)))
+                (declare (type (unsigned-byte 16) nd) (type (unsigned-byte 8) ctor)
+                         (type (unsigned-byte 32) thiso))
+                (setf (avm1-depth cpu) nd
+                      (avm1-cend cpu) (aref (avm1-fcend cpu) nd)
+                      (avm1-cp cpu) (aref (avm1-fcp cpu) nd)
+                      (avm1-cplen cpu) (aref (avm1-fcplen cpu) nd)
+                      (avm1-tdepth cpu) (aref (avm1-ftdepth cpu) nd))
+                (if (and (= ctor 1) (/= thiso 0))
+                    (push-tv +t-obj+ (wrap 64 thiso))
+                    (push-tv +t-undef+ 0))
+                (branch-to (aref (avm1-fpc cpu) nd)))
+              (setf (avm1-halt cpu) +halt-end+))))))
 
 (defavm1 action-pop
   (move-sp -1))
@@ -32,8 +55,8 @@
 
 (defavm1 action-store-register
   (let ((r (mem 8 (payload-ea))))
-    (setf (aref (avm1-rtags cpu) r) (stack-tag -1)
-          (aref (avm1-rvals cpu) r) (stack-val -1))))
+    (setf (avm1-rtag cpu r) (stack-tag -1)
+          (avm1-rval cpu r) (stack-val -1))))
 
 (defavm1 action-constant-pool
   (let* ((p (payload-ea))
@@ -81,7 +104,7 @@
                   ((= kind 3) (push-tv +t-undef+ 0))
                   ((= kind 4)                           ; register
                    (let ((r (mem 8 p)))
-                     (push-tv (aref (avm1-rtags cpu) r) (aref (avm1-rvals cpu) r))
+                     (push-tv (avm1-rtag cpu r) (avm1-rval cpu r))
                      (setq p (+ p 1))))
                   ((= kind 5)                           ; boolean
                    (push-tv +t-bool+ (if (/= (mem 8 p) 0) 1 0))

@@ -18,6 +18,22 @@
        (make-array ,+swf-size+ :element-type '(unsigned-byte 8) :initial-contents ',*test-swf-bytes*))))
 (def-swf-arr)
 
+;; A ZWS SWF of 35 bytes: 'ZWS', version 13, FileLength 17, CompressedLength 23,
+;; LZMAProperties 5D 00 10 00 00 (lc=3, lp=0, pb=2, dictionary 4096), then a raw
+;; LZMA1 stream. The body is 9 bytes: RECT 0, 12 fps, 1 frame, ShowFrame, End.
+;; The stream is real xz output:
+;;   xz --format=raw --lzma1=lc=3,lp=0,pb=2,dict=4096
+(defconstant +zws-size+ 35)
+(defmacro def-zws-arr ()
+  `(progn
+     (declaim (type (simple-array (unsigned-byte 8) (,+zws-size+)) *zws-swf*))
+     (defparameter *zws-swf*
+       (make-array ,+zws-size+ :element-type '(unsigned-byte 8)
+                   :initial-contents '(90 87 83 13 17 0 0 0 23 0 0 0 93 0 16 0 0
+                                       0 0 96 46 129 207 18 253 175 223 253
+                                       199 255 255 226 51 128 0)))))
+(def-zws-arr)
+
 (defconstant +ea+ #x100000)
 (defconstant +dst+ #x200000)
 (defconstant +ix+ #x300000)
@@ -41,8 +57,13 @@
   (host-newline)
   (try-swf "short: " 4 #x10000)
   (try-swf "no room: " +swf-size+ 16)
-  (mem-write 8 +ea+ 90) ; 'Z' -> ZWS
-  (try-swf "zws: " +swf-size+ #x10000)
+  (put-table +ea+ *zws-swf* 0 +zws-size+)
+  (try-swf "zws: " +zws-size+ #x10000)
+  (host-write-string "zws-comp=") (host-write-udec (mem-read 32 (+ +ix+ swf-ix-comp)))
+  (host-write-string " zws-blen=") (host-write-udec (mem-read 32 (+ +ix+ swf-ix-blen)))
+  (host-write-string " zws-frames=") (host-write-udec (mem-read 32 (+ +ix+ swf-ix-frames)))
+  (host-write-string " zws-tags=") (host-write-udec (mem-read 32 (+ +ix+ swf-ix-ntags)))
+  (host-newline)
   (mem-write 8 +ea+ 66) ; 'B' -> bad magic
-  (try-swf "bad: " +swf-size+ #x10000)
+  (try-swf "bad: " +zws-size+ #x10000)
   0)

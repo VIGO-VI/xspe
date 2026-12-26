@@ -1,6 +1,280 @@
 swf: v9 FWS frames 1 fps 25 tags 4 AVM2
+flash: stage 0x0 frames 1
 avm2 ok
 3
 42
+[object]
+undefined
+[object]
+[object]
+avm2 ok
+m ran
+ctor
+got
+ctor
+listened
+listened
+true
+false
+7
+8
+9
+inherited
 avm2: returned
-flash: stopped: an LZMA-compressed SWF (ZWS), not read yet; arg: its version (arg=0000000D)
+swf: v13 ZWS frames 1 fps 12 tags 2 AVM1
+swf: v9 FWS frames 1 fps 25 tags 5 AVM2
+flash: stage 0x0 frames 1
+meth
+one
+prop
+meth
+two
+avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 5 AVM2
+flash: stage 0x0 frames 1
+script ran
+base ctor
+derived ctor
+slot ok
+avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 4 AVM2
+flash: stage 0x0 frames 1
+cinit ran
+static ok
+avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 4 AVM2
+flash: stage 0x0 frames 1
+activation ok
+avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 4 AVM2
+flash: stage 0x0 frames 1
+[object]
+avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 4 AVM2
+flash: stage 0x0 frames 1
+closure ok
+avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 4 AVM2
+flash: stage 0x0 frames 1
+static ok
+avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 4 AVM2
+flash: stage 0x0 frames 1
+7
+5
+avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 4 AVM2
+flash: stage 0x0 frames 1
+3
+20
+99
+avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 4 AVM2
+flash: stage 0x0 frames 1
+2
+5
+256
+40
+undefined
+0
+1
+avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 4 AVM2
+flash: stage 0x0 frames 1
+1000
+9
+2
+avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 4 AVM2
+flash: stage 0x0 frames 1
+static fn
+2
+hi
+avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 4 AVM2
+flash: stage 0x0 frames 1
+42
+a%20b
+7
+
+Array
+0
+avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 4 AVM2
+flash: stage 0x0 frames 1
+set
+avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 5 AVM2
+flash: stage 0x0 frames 1
+root1
+1
+1
+ok
+ok
+avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 4 AVM2
+flash: stage 0x0 frames 1
+dynval
+rtval
+avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 4 AVM2
+flash: stage 0x0 frames 1
+caught
+after
+fromfn
+after
+afterfall
+avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 4 AVM2
+flash: stage 0x0 frames 1
+3
+1
+1
+16909060
+2
+258
+hello
+abc
+3
+abc
+avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 4 AVM2
+flash: stage 0x0 frames 1
+avm2: returned
+timer
+done
+avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 4 AVM2
+flash: stage 0x0 frames 1
+avm2: returned
+timeout
+interval
+avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 4 AVM2
+flash: stage 0x0 frames 1
+AXYC
+4
+28
+1
+14
+Arial
+33
+16
+255
+avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 4 AVM2
+flash: stage 0x0 frames 1
+3
+4
+30
+40
+2
+2
+10
+20
+34
+93
+1
+0
+avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 4 AVM2
+flash: stage 0x0 frames 1
+data.txt
+text
+hi
+2
+2
+binary
+2
+104
+hi
+1
+hi there
+2
+2
+ok
+complete
+complete
+complete
+ioError
+complete
+avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 4 AVM2
+flash: stage 0x0 frames 1
+root
+2
+item
+a
+b
+one
+2
+three
+a
+1
+miss:
+root
+4
+tail
+3
+2
+avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 4 AVM2
+flash: stage 0x0 frames 1
+avm2: returned
+outer
+7
+avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 4 AVM2
+flash: stage 0x0 frames 1
+true
+false
+\d+
+false
+/\d+/
+3
+1
+333
+1
+2
+Xbc
+[a]bc
+a#b#c#
+3
+x
+z
+2
+b
+aaa
+1
+4
+aa
+5
+true
+true
+true
+/abc/gi
+true
+true
+true
+true
+false
+true
+false
+avm2: returned
+swf: v9 FWS frames 3 fps 25 tags 10 AVM2
+flash: stage 0x0 frames 3
+1
+3
+one
+2
+two
+1
+one
+3
+three
+2
+two
+f2
+f3
+f1
+avm2: returned

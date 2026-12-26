@@ -5876,19 +5876,31 @@ static void *map_rx(int fd, size_t n)
 	return p;
 }
 
+/* A host may refuse the read-execute mapping (macOS refuses PROT_EXEC on a
+ * shared writable file without a JIT entitlement), so a failure leaves the
+ * region unmapped: every user falls back to its Lisp reference, which is
+ * correct and only slower (host_code_commit_aligned returns CODE_FULL, and
+ * host_code_run_mem returns 0). */
 static void code_map_do(void)
 {
 	int fd = anon_fd("xspe-code");
 	void *rw, *rx;
 	if (fd < 0)
-		CTIL_TRAP_HOST("memfd_create of the code cache failed", "code_map");
-	if (ftruncate(fd, (off_t)CODE_SIZE) != 0)
-		CTIL_TRAP_HOST("ftruncate of the code cache failed", "code_map");
+		return;
+	if (ftruncate(fd, (off_t)CODE_SIZE) != 0) {
+		close(fd);
+		return;
+	}
 	rw = mmap(NULL, CODE_SIZE, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
 	rx = map_rx(fd, CODE_SIZE);
-	if (rw == MAP_FAILED || rx == MAP_FAILED)
-		CTIL_TRAP_HOST("mmap of the code cache failed", "code_map");
 	close(fd);
+	if (rw == MAP_FAILED || rx == MAP_FAILED) {
+		if (rw != MAP_FAILED)
+			munmap(rw, CODE_SIZE);
+		if (rx != MAP_FAILED)
+			munmap(rx, CODE_SIZE);
+		return;
+	}
 	code_view = rw;
 	__atomic_store_n(&code_base, (uint8_t *)rx, __ATOMIC_RELEASE);
 }
@@ -5948,7 +5960,7 @@ static uint32_t host_code_commit_aligned(const uint8_t *buf, uint32_t len, size_
 	size_t at = (code_used + mask) & ~mask;
 	if (!code_base)
 		code_map();
-	if (at + len > CODE_SIZE)
+	if (!code_base || at + len > CODE_SIZE)
 		return CODE_FULL;
 	memcpy(code_view + at, buf, len);
 	/* hosts whose instruction cache does not snoop stores (AArch64, RISC-V)

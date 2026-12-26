@@ -1691,6 +1691,13 @@ avm1 edit text hash 007F896E82060000 red 100 blue 0 black 3996
 swf: v8 FWS frames 1 fps 24 tags 4 AVM1
 flash: stage 64x64 frames 1
 avm1 text hash 007F888E84E40000 red 40 black 4056
+swf: v8 FWS frames 1 fps 24 tags 4 AVM1
+flash: stage 64x64 frames 1
+false
+false
+16777215
+0
+avm1 textbg hash 007F88183DAC678E green 103 blue 47 red 10 black 3936 px-top FFFF0000 px-in FF00FF00 px-corner FF0000FF px-out FF000000
 wide edge ok
 swf: v9 FWS frames 2 fps 25 tags 6 AVM2
 avm2 frame scripts:

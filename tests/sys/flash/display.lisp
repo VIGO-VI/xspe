@@ -9691,6 +9691,53 @@
 (defparameter *avm1-text-swf*
   (make-array +avm1-text-size+ :element-type '(unsigned-byte 8) :initial-contents *avm1-text-swf-bytes*))
 
+;; An AVM1 TextField at (10, 10) sized 20 x 8 with a green background, a
+;; blue one-pixel border, red "A" text and traced default box properties.
+(defparameter *avm1-textbg-swf-bytes*
+  (let* ((act (tsw-tag 12
+                 (isa.avm1:avm1-assemble
+                   '((isa.avm1::action-push (:i32 8) (:i32 20) (:i32 10) (:i32 10)
+                                            (:i32 1) (:str "tf") (:i32 6) (:str "_root"))
+                     (isa.avm1::action-get-variable)
+                     (isa.avm1::action-push (:str "createTextField"))
+                     (isa.avm1::action-call-method)
+                     (isa.avm1::action-store-register 1) (isa.avm1::action-pop)
+                     (isa.avm1::action-push (:reg 1) (:str "background"))
+                     (isa.avm1::action-get-member) (isa.avm1::action-trace)
+                     (isa.avm1::action-push (:reg 1) (:str "border"))
+                     (isa.avm1::action-get-member) (isa.avm1::action-trace)
+                     (isa.avm1::action-push (:reg 1) (:str "backgroundColor"))
+                     (isa.avm1::action-get-member) (isa.avm1::action-trace)
+                     (isa.avm1::action-push (:reg 1) (:str "borderColor"))
+                     (isa.avm1::action-get-member) (isa.avm1::action-trace)
+                     (isa.avm1::action-push (:reg 1) (:str "background")
+                                            (:bool t))
+                     (isa.avm1::action-set-member)
+                     (isa.avm1::action-push (:reg 1) (:str "border") (:bool t))
+                     (isa.avm1::action-set-member)
+                     (isa.avm1::action-push (:reg 1) (:str "backgroundColor")
+                                            (:i32 65280))
+                     (isa.avm1::action-set-member)
+                     (isa.avm1::action-push (:reg 1) (:str "borderColor") (:i32 255))
+                     (isa.avm1::action-set-member)
+                     (isa.avm1::action-push (:reg 1) (:str "textColor")
+                                            (:i32 16711680))
+                     (isa.avm1::action-set-member)
+                     (isa.avm1::action-push (:reg 1) (:str "fontSize") (:i32 6))
+                     (isa.avm1::action-set-member)
+                     (isa.avm1::action-push (:reg 1) (:str "text") (:str "A"))
+                     (isa.avm1::action-set-member)
+                     (isa.avm1::action-end)))))
+         (bg (tsw-tag 9 (list 0 0 0)))
+         (tags (append bg act (tsw-tag 1 nil) (tsw-tag 0 nil)))
+         (body (append (tsw-rect 0 1280 0 1280) (tsw-u16 (ash 24 8)) (tsw-u16 1) tags))
+         (flen (+ 8 (length body))))
+    (append (list 70 87 83 8) (tsw-u32 flen) body)))
+(defconstant +avm1-textbg-size+ (length *avm1-textbg-swf-bytes*))
+(defparameter *avm1-textbg-swf*
+  (make-array +avm1-textbg-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm1-textbg-swf-bytes*))
+
 ;; An AVM1 SWF with an exported 5512 Hz mono 16-bit sound that a Sound object
 ;; attaches, starts, sets volume and pan and queries.
 (defparameter *avm1-snd-swf-bytes*
@@ -13143,6 +13190,27 @@
       (host-write-string "avm1 text hash ") (host-write-hex (fb-hash) 16)
       (host-write-string " red ") (host-write-udec (fb-count #xFFFF0000))
       (host-write-string " black ") (host-write-udec (fb-count #xFF000000))
+      (host-newline))
+    (rt-report))
+  ;; AVM1 TextField background, border and default box properties
+  (put-table +rt-swf+ *avm1-textbg-swf* 0 +avm1-textbg-size+)
+  (when (= (rt-load +avm1-textbg-size+) 1)
+    (when (= (rt-start) 1)
+      (movie-run)
+      (movie-render)
+      (host-write-string "avm1 textbg hash ") (host-write-hex (fb-hash) 16)
+      (host-write-string " green ") (host-write-udec (fb-count #xFF00FF00))
+      (host-write-string " blue ") (host-write-udec (fb-count #xFF0000FF))
+      (host-write-string " red ") (host-write-udec (fb-count #xFFFF0000))
+      (host-write-string " black ") (host-write-udec (fb-count #xFF000000))
+      (host-write-string " px-top ")
+      (host-write-hex (mem-read 32 (+ *fb-ea* (* 4 (+ (* 10 *fb-w*) 11)))) 8)
+      (host-write-string " px-in ")
+      (host-write-hex (mem-read 32 (+ *fb-ea* (* 4 (+ (* 11 *fb-w*) 11)))) 8)
+      (host-write-string " px-corner ")
+      (host-write-hex (mem-read 32 (+ *fb-ea* (* 4 (+ (* 17 *fb-w*) 29)))) 8)
+      (host-write-string " px-out ")
+      (host-write-hex (mem-read 32 (+ *fb-ea* (* 4 (+ (* 10 *fb-w*) 9)))) 8)
       (host-newline))
     (rt-report))
   ;; an edge wider than s32 does not trap the fill width arithmetic

@@ -2525,6 +2525,27 @@
   (make-array +moveto-swf-size+ :element-type '(unsigned-byte 8)
               :initial-contents *moveto-swf-bytes*))
 
+;; DefineShape4 adds EdgeBounds and a flags byte before the fill styles.
+;; The edge bounds differ from the shape bounds so a shifted parse fails.
+(defparameter *shape4-swf-bytes*
+  (let* ((shape (tsw-tag 83 (append (tsw-u16 1)
+                                    (tsw-rect 500 1500 500 1500)
+                                    (tsw-rect 0 2000 0 2000)
+                                    (list 0) ; flags
+                                    (list 1 0 255 0 0 255) (list 0)
+                                    (list #x10) (tsw-shape-records))))
+         (place1 (tsw-tag 26 (append (list 6 1 0 1 0) (tsw-matrix-identity))))
+         (show (tsw-tag 1 nil))
+         (tags (append shape place1 show (tsw-tag 0 nil)))
+         (body (append (tsw-rect 0 2000 0 2000) (list 0 24)
+                       (tsw-u16 1) tags))
+         (flen (+ 8 (length body))))
+    (append (list 70 87 83 9) (tsw-u32 flen) body)))
+(defconstant +shape4-swf-size+ (length *shape4-swf-bytes*))
+(defparameter *shape4-swf*
+  (make-array +shape4-swf-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *shape4-swf-bytes*))
+
 (defun grad-px (x y)
   "write the framebuffer pixel X,Y of the gradient fixture as 8 hex digits"
   (declare (type u32 x y))
@@ -3107,6 +3128,16 @@
       (grad-px 5 5) (grad-px 50 5) (grad-px 5 58)
       (grad-px 112 32) (grad-px 80 0) (grad-px 80 32) (grad-px 104 32)
       (grad-px 208 32) (grad-px 192 32) (grad-px 223 32)
+      (host-newline)))
+  ;; DefineShape4 edge bounds and flags precede the fill styles
+  (put-table +rt-swf+ *shape4-swf* 0 +shape4-swf-size+)
+  (when (= (rt-load +shape4-swf-size+) 1)
+    (when (= (rt-start) 1) (movie-run))
+    (rt-report)
+    (when (= (fb-alloc 100 100) 1)
+      (movie-render)
+      (host-write-string "shape4")
+      (grad-px 50 50) (grad-px 5 5) (grad-px 75 75)
       (host-newline)))
   ;; DefineShape StyleChange MoveTo sets the pen absolutely, so the second
   ;; subpath carves the hole at the stage centre.

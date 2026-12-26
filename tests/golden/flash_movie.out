@@ -327,6 +327,9 @@ avm2: returned
 swf: v9 FWS frames 1 fps 24 tags 8 AVM1
 flash: stage 256x64 frames 1
 grad FF0A00F4 FF0A00F4 FF74008A FFFA0004 FF0000FF FF0300FB FFC3003B FFF60008 FFAD0051 FF0700F7
+swf: v9 FWS frames 1 fps 24 tags 4 AVM1
+flash: stage 100x100 frames 1
+shape4 FFFF0000 FFFFFFFF FFFFFFFF
 swf: v9 FWS frames 1 fps 24 tags 5 AVM1
 flash: stage 100x100 frames 1
 moveto FFFF0000 FFFFFFFF FFFF0000 FFFFFFFF

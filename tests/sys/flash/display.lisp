@@ -3225,6 +3225,155 @@
   (make-array +avm2-lifecycle-size+ :element-type '(unsigned-byte 8)
               :initial-contents *avm2-lifecycle-swf-bytes*))
 
+;; An AVM2 placed clip timeline has frame labels on three frames.  Main reads
+;; currentFrameLabel, currentLabel and currentFrame and jumps by label.
+;; Strings are 1-based: 1 trace, 2 Main, 3 MovieClip, 4 mc, 5 currentFrameLabel,
+;; 6 currentLabel, 7 currentFrame, 8 gotoAndStop, 9 gotoAndPlay, 10 start,
+;; 11 middle, 12 end, 13 r1, 14 r2, 15 r3.
+(defparameter *avm2-label-swf-bytes*
+  (let* ((label (lambda (name)
+                  (tsw-tag 43 (append (loop for ch across name
+                                            collect (char-code ch))
+                                      (list 0)))))
+         (show (tsw-tag 1 nil))
+         (sprite (tsw-tag 39 (append (tsw-u16 2) (tsw-u16 3)
+                                     (funcall label "start") show
+                                     (funcall label "middle") show
+                                     (funcall label "end") show
+                                     (tsw-tag 0 nil))))
+         (place (tsw-tag 26 (append (list 38 1 0 2 0) (tsw-matrix-identity)
+                                    (loop for ch across "mc"
+                                          collect (char-code ch))
+                                    (list 0)))))
+    (isa.avm2:avm2-swf-bytes
+      (isa.avm2:avm2-abc-bytes
+        :strings '("trace" "Main" "MovieClip" "mc" "currentFrameLabel"
+                   "currentLabel" "currentFrame" "gotoAndStop" "gotoAndPlay"
+                   "start" "middle" "end" "play" "addEventListener"
+                   "enterFrame")
+        :namespaces '((22 1))
+        :multinames (loop for i from 1 to 15 collect (list 7 1 i))
+        :methods (list
+                  '(:nparams 0 :locals 2 :maxstack 2
+                    :code ((returnvoid)))
+                  '(:nparams 0 :locals 2 :maxstack 8
+                    :code ((getlocal_0) (pushscope)
+                           (getlocal_0) (constructsuper 0)
+                           (findpropstrict 1) (getlocal_0) (getproperty 4)
+                           (getproperty 5) (callpropvoid 1 1)
+                           (findpropstrict 1) (getlocal_0) (getproperty 4)
+                           (getproperty 6) (callpropvoid 1 1)
+                           (findpropstrict 1) (getlocal_0) (getproperty 4)
+                           (getproperty 7) (callpropvoid 1 1)
+                           (getlocal_0) (getproperty 4) (pushstring 11)
+                           (callpropvoid 8 1)
+                           (findpropstrict 1) (getlocal_0) (getproperty 4)
+                           (getproperty 5) (callpropvoid 1 1)
+                           (findpropstrict 1) (getlocal_0) (getproperty 4)
+                           (getproperty 6) (callpropvoid 1 1)
+                           (findpropstrict 1) (getlocal_0) (getproperty 4)
+                           (getproperty 7) (callpropvoid 1 1)
+                           (getlocal_0) (getproperty 4) (pushstring 12)
+                           (callpropvoid 9 1)
+                           (findpropstrict 1) (getlocal_0) (getproperty 4)
+                           (getproperty 5) (callpropvoid 1 1)
+                           (findpropstrict 1) (getlocal_0) (getproperty 4)
+                           (getproperty 6) (callpropvoid 1 1)
+                           (findpropstrict 1) (getlocal_0) (getproperty 4)
+                           (getproperty 7) (callpropvoid 1 1)
+                           (getlocal_0) (getproperty 4) (pushstring 10)
+                           (callpropvoid 8 1)
+                           (findpropstrict 1) (getlocal_0) (getproperty 4)
+                           (getproperty 5) (callpropvoid 1 1)
+                           (findpropstrict 1) (getlocal_0) (getproperty 4)
+                           (getproperty 6) (callpropvoid 1 1)
+                           (findpropstrict 1) (getlocal_0) (getproperty 4)
+                           (getproperty 7) (callpropvoid 1 1)
+                           (getlocal_0) (getproperty 4) (callpropvoid 13 0)
+                           (getlocal_0) (pushstring 15) (newfunction 2)
+                           (callpropvoid 14 2)
+                           (returnvoid)))
+                  '(:nparams 0 :locals 2 :maxstack 8
+                    :code ((getlocal_0) (pushscope)
+                           (findpropstrict 1) (getlocal_0) (getproperty 4)
+                           (getproperty 5) (callpropvoid 1 1)
+                           (findpropstrict 1) (getlocal_0) (getproperty 4)
+                           (getproperty 6) (callpropvoid 1 1)
+                           (findpropstrict 1) (getlocal_0) (getproperty 4)
+                           (getproperty 7) (callpropvoid 1 1)
+                           (returnvoid))))
+        :classes (list '(:name 2 :super 3 :init 1))
+        :scripts (list '(:init 0 :straits ((:class 2 0)))))
+      :symbols '((0 "Main"))
+      :extra-tags (list sprite place))))
+(defconstant +avm2-label-size+ (length *avm2-label-swf-bytes*))
+(defparameter *avm2-label-swf*
+  (make-array +avm2-label-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm2-label-swf-bytes*))
+
+;; A detached AVM2 placed clip keeps its last frame, total and labels after the
+;; timeline removes it.  Main saves this.mc in this.old and traces old on each
+;; enterFrame while the placed four-frame clip advances and is removed.
+;; Strings are 1-based: 1 trace, 2 Main, 3 MovieClip, 4 mc, 5 old,
+;; 6 currentFrameLabel, 7 currentLabel, 8 currentFrame, 9 totalFrames,
+;; 10 addEventListener, 11 enterFrame, 12 first, 13 second, 14 third, 15 fourth.
+(defparameter *avm2-detach-label-swf-bytes*
+  (let* ((label (lambda (name)
+                  (tsw-tag 43 (append (loop for ch across name
+                                            collect (char-code ch))
+                                      (list 0)))))
+         (show (tsw-tag 1 nil))
+         (sprite (tsw-tag 39 (append (tsw-u16 2) (tsw-u16 4)
+                                     (funcall label "first") show
+                                     (funcall label "second") show
+                                     (funcall label "third") show
+                                     (funcall label "fourth") show
+                                     (tsw-tag 0 nil))))
+         (place (tsw-tag 26 (append (list 38 1 0 2 0) (tsw-matrix-identity)
+                                    (loop for ch across "mc"
+                                          collect (char-code ch))
+                                    (list 0))))
+         (remove (tsw-tag 28 (tsw-u16 1))))
+    (isa.avm2:avm2-swf-bytes
+      (isa.avm2:avm2-abc-bytes
+        :strings '("trace" "Main" "MovieClip" "mc" "old"
+                   "currentFrameLabel" "currentLabel" "currentFrame"
+                   "totalFrames" "addEventListener" "enterFrame"
+                   "first" "second" "third" "fourth")
+        :namespaces '((22 1))
+        :multinames (loop for i from 1 to 15 collect (list 7 1 i))
+        :methods (list
+                  '(:nparams 0 :locals 2 :maxstack 2
+                    :code ((returnvoid)))
+                  '(:nparams 0 :locals 2 :maxstack 6
+                    :code ((getlocal_0) (pushscope)
+                           (getlocal_0) (constructsuper 0)
+                           (getlocal_0) (getlocal_0) (getproperty 4)
+                           (setproperty 5)
+                           (getlocal_0) (pushstring 11) (newfunction 2)
+                           (callpropvoid 10 2)
+                           (returnvoid)))
+                  '(:nparams 0 :locals 2 :maxstack 6
+                    :code ((getlocal_0) (pushscope)
+                           (findpropstrict 1) (getlocal_0) (getproperty 5)
+                           (getproperty 6) (callpropvoid 1 1)
+                           (findpropstrict 1) (getlocal_0) (getproperty 5)
+                           (getproperty 7) (callpropvoid 1 1)
+                           (findpropstrict 1) (getlocal_0) (getproperty 5)
+                           (getproperty 8) (callpropvoid 1 1)
+                           (findpropstrict 1) (getlocal_0) (getproperty 5)
+                           (getproperty 9) (callpropvoid 1 1)
+                           (returnvoid))))
+        :classes (list '(:name 2 :super 3 :init 1))
+        :scripts (list '(:init 0 :straits ((:class 2 0)))))
+      :symbols '((0 "Main"))
+      :frames 3
+      :extra-tags (list sprite place show show remove))))
+(defconstant +avm2-detach-label-size+ (length *avm2-detach-label-swf-bytes*))
+(defparameter *avm2-detach-label-swf*
+  (make-array +avm2-detach-label-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm2-detach-label-swf-bytes*))
+
 (defun grad-px (x y)
   "write the framebuffer pixel X,Y of the gradient fixture as 8 hex digits"
   (declare (type u32 x y))
@@ -3995,6 +4144,25 @@
           (host-write-string " blue ")
           (host-write-udec (fb-count #xFF0000FF))
           (host-newline))))
+    (rt-report))
+  ;; AVM2 placed clip frame labels and label-targeted timeline jumps
+  (put-table +rt-swf+ *avm2-label-swf* 0 +avm2-label-size+)
+  (when (= (rt-load +avm2-label-size+) 1)
+    (host-write-string "avm2 labels:") (host-newline)
+    (when (= (rt-start) 1)
+      (rt-slice 100000)
+      (rt-slice 100000)
+      (rt-slice 100000)
+      (rt-slice 100000))
+    (rt-report))
+  ;; A detached AVM2 placed clip keeps its last frame, total and labels
+  (put-table +rt-swf+ *avm2-detach-label-swf* 0 +avm2-detach-label-size+)
+  (when (= (rt-load +avm2-detach-label-size+) 1)
+    (host-write-string "avm2 detach labels:") (host-newline)
+    (when (= (rt-start) 1)
+      (rt-slice 100000)
+      (rt-slice 100000)
+      (rt-slice 100000))
     (rt-report)))
 
 #-ctil (main)

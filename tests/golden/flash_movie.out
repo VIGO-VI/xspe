@@ -429,4 +429,48 @@ frame 2 red 0 blue 100
 0
 frame 3 red 0 blue 0
 avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 7 AVM2
+avm2 labels:
+flash: stage 0x0 frames 1
+start
+start
+1
+middle
+middle
+2
+end
+end
+3
+start
+start
+1
+start
+start
+1
+middle
+middle
+2
+end
+end
+3
+start
+start
+1
+avm2: returned
+swf: v9 FWS frames 3 fps 25 tags 10 AVM2
+avm2 detach labels:
+flash: stage 0x0 frames 3
+first
+first
+1
+4
+second
+second
+2
+4
+second
+second
+2
+4
+avm2: returned
 [exit 0]

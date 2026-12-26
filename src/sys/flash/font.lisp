@@ -141,7 +141,7 @@
                              (sext 32 (aref *tx-mat* 4)) (sext 32 (aref *tx-mat* 5)))
             (mx-compose-vals (wrap 32 (+ lv 2)) sc 0 0 sc penx peny)
             (setq *mx-base* (wrap 32 (* (+ lv 2) 6)))
-            (shape-draw (fg-buf) n 0 0 0 #xFFFFFFFF)
+            (shape-draw (fg-buf) n 0 0 0 #xFFFFFFFF (movie-dict-ver))
             (setq *mx-base* mb))))))
   nil)
 

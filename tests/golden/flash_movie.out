@@ -674,6 +674,26 @@ undefined
 true
 undefined
 avm1 bitmapfill red 404 green 408 blue 408 white 416 black 2460
+swf: v8 FWS frames 1 fps 24 tags 6 AVM1
+timeline smooth v8 40:
+flash: stage 64x64 frames 1
+row FF606060 FF202020 FF202020 FF606060 FF9F9F9F FFDFDFDF FFDFDFDF FF9F9F9F
+counts 0 2 2 2 2 0
+swf: v8 FWS frames 1 fps 24 tags 6 AVM1
+timeline smooth v8 41:
+flash: stage 64x64 frames 1
+row FF000000 FF000000 FF202020 FF606060 FF9F9F9F FFDFDFDF FFFFFFFF FFFFFFFF
+counts 2 1 1 1 1 2
+swf: v8 FWS frames 1 fps 24 tags 6 AVM1
+timeline smooth v8 42:
+flash: stage 64x64 frames 1
+row FF000000 FF000000 FF000000 FF000000 FFFFFFFF FFFFFFFF FFFFFFFF FFFFFFFF
+counts 4 0 0 0 0 4
+swf: v7 FWS frames 1 fps 24 tags 6 AVM1
+timeline smooth v7 40:
+flash: stage 64x64 frames 1
+row FF000000 FF000000 FF000000 FF000000 FFFFFFFF FFFFFFFF FFFFFFFF FFFFFFFF
+counts 4 0 0 0 0 4
 swf: v8 FWS frames 1 fps 24 tags 4 AVM1
 avm1 fill smooth:
 flash: stage 64x64 frames 1

@@ -368,9 +368,9 @@
   (declare (type u32 ea))
   (sh-mat-read ea +sf-mat-scratch+))
 
-(defun shape-fill-style (p alpha cx-base)
+(defun shape-fill-style (p alpha cx-base swf-ver)
   "parse one FILLSTYLE at P -> next address"
-  (declare (type u32 p alpha cx-base))
+  (declare (type u32 p alpha cx-base swf-ver))
   (let ((ft (mem-read 8 p)))
     (declare (type u32 ft))
     (setf (aref *sf-smooth* *sf-last*) 0)
@@ -405,15 +405,18 @@
                        (+ end 2))
                      end)))))
           ((and (>= ft #x40) (<= ft #x43))
-           ;; kind 3 repeats the bitmap, kind 4 clamps to its edge
+           ;; kind 3 repeats the bitmap, kind 4 clamps to its edge; types 40
+           ;; and 41 request smoothing on SWF 8 and later.
            (setf (aref *sf-bmp* *sf-last*) (le16 (+ p 1))
-                 (aref *sf-kind* *sf-last*) (if (or (= ft #x41) (= ft #x43)) 4 3))
+                 (aref *sf-kind* *sf-last*) (if (or (= ft #x41) (= ft #x43)) 4 3)
+                 (aref *sf-smooth* *sf-last*)
+                 (if (and (>= swf-ver 8) (or (= ft #x40) (= ft #x41))) 1 0))
            (sh-mat-read (+ p 3) (* *sf-last* 6)))
           (t (+ p 1)))))
 
-(defun shape-line-style (p alpha ver4)
+(defun shape-line-style (p alpha ver4 swf-ver)
   "parse one LINESTYLE at P -> next address"
-  (declare (type u32 p alpha ver4))
+  (declare (type u32 p alpha ver4 swf-ver))
   (let ((w (le16 p)))
     (declare (type u16 w))
     (setf (aref *sl-width* *sl-last*) w)
@@ -432,7 +435,7 @@
                        ;; does not overwrite the shape's own fill style
                        (let ((old *sf-last*))
                          (setq *sf-last* 255)
-                         (prog1 (shape-fill-style q 1 #xFFFFFFFF)
+                         (prog1 (shape-fill-style q 1 #xFFFFFFFF swf-ver)
                            (setq *sf-last* old))))
                 (progn (setf (aref *sl-color* *sl-last*) (sh-color q 1 #xFFFFFFFF))
                        (+ q 4)))))
@@ -456,10 +459,10 @@
     (shape-line-draw (wrap 16 (+ li 1))))
   nil)
 
-(defun shape-draw (pay len alpha ver4 mat-base cx-base)
+(defun shape-draw (pay len alpha ver4 mat-base cx-base swf-ver)
   "draw the DefineShape tag at PAY (CharacterID, bounds, SHAPEWITHSTYLE), LEN bytes;
    ALPHA 1 when colours are RGBA, VER4 1 for DefineShape4"
-  (declare (type u32 pay len alpha ver4 mat-base cx-base))
+  (declare (type u32 pay len alpha ver4 mat-base cx-base swf-ver))
   (declare (ignore mat-base))
   (when (or (< len 6) (= *fb-ok* 0)) (return-from shape-draw nil))
   (setq *se-count* 0 *sf-n* 0 *sl-n* 0)
@@ -485,7 +488,7 @@
       (setq *sf-n* nf)
       (dotimes (i nf)
         (setq *sf-last* (+ i 1))
-        (setq p (shape-fill-style p alpha cx-base))))
+        (setq p (shape-fill-style p alpha cx-base swf-ver))))
     ;; line styles
     (let ((nl (mem-read 8 p)))
       (declare (type u32 nl))
@@ -495,7 +498,7 @@
       (setq *sl-n* nl)
       (dotimes (i nl)
         (setq *sl-last* (+ i 1))
-        (setq p (shape-line-style p alpha ver4))))
+        (setq p (shape-line-style p alpha ver4 swf-ver))))
     ;; records
     (let ((nfb (ash (mem-read 8 p) -4))
           (nlb (logand (mem-read 8 p) 15)))
@@ -585,7 +588,7 @@
                               (setq *sf-n* nf)
                               (dotimes (i nf)
                                 (setq *sf-last* (+ i 1))
-                                (setq q (shape-fill-style q alpha cx-base))))
+                                (setq q (shape-fill-style q alpha cx-base swf-ver))))
                             (let ((nl (mem-read 8 q)))
                               (declare (type u32 nl))
                               (setq q (+ q 1))
@@ -594,7 +597,7 @@
                               (setq *sl-n* nl)
                               (dotimes (i nl)
                                 (setq *sl-last* (+ i 1))
-                                (setq q (shape-line-style q alpha ver4))))
+                                (setq q (shape-line-style q alpha ver4 swf-ver))))
                             (setq nfb (ash (mem-read 8 q) -4)
                                   nlb (logand (mem-read 8 q) 15)
                                   eb (+ q 1)
@@ -1572,11 +1575,11 @@
             (len (aref *ch-len* s)))
         (declare (type u16 tt) (type u32 ea len))
         (cond ((or (= tt swf-tag-define-shape) (= tt swf-tag-define-shape2))
-               (shape-draw ea len 0 0 0 cx-base))
+               (shape-draw ea len 0 0 0 cx-base (movie-dict-ver)))
               ((= tt swf-tag-define-shape3)
-               (shape-draw ea len 1 0 0 cx-base))
+               (shape-draw ea len 1 0 0 cx-base (movie-dict-ver)))
               ((= tt swf-tag-define-shape4)
-               (shape-draw ea len 1 1 0 cx-base))
+               (shape-draw ea len 1 1 0 cx-base (movie-dict-ver)))
               ((or (= tt swf-tag-define-bits)
                    (= tt swf-tag-define-bits-jpeg2)
                    (= tt swf-tag-define-bits-lossless)

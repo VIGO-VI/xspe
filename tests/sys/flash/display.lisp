@@ -864,6 +864,65 @@
   (make-array +avm2-gradlin-size+ :element-type '(unsigned-byte 8)
               :initial-contents *avm2-gradlin-swf-bytes*))
 
+;; An AVM2 SWF that applies a ColorMatrixFilter through BitmapData.applyFilter
+;; to a sub-rectangle and places the destination Bitmap on the stage.
+;; Strings are 1-based: 2 stage, 3 BitmapData, 4 Bitmap, 5 setPixel32,
+;; 6 Rectangle, 7 Point, 8 Array, 9 ColorMatrixFilter, 10 applyFilter,
+;; 11 x, 12 y, 13 addChild.
+(defparameter *avm2-applyfilter-swf-bytes*
+  (isa.avm2:avm2-swf-bytes
+    (isa.avm2:avm2-abc-bytes
+      :uints '(4294967295 4278190080 4294901760 4278255360 4278190335 4281558681)
+      :strings '("" "stage" "BitmapData" "Bitmap" "setPixel32" "Rectangle"
+                 "Point" "Array" "ColorMatrixFilter" "applyFilter"
+                 "x" "y" "addChild")
+      :namespaces '((22 1))
+      :multinames (cons '(7 1 1) (loop for i from 2 to 13 collect (list 7 1 i)))
+      :methods
+      (list
+        '(:nparams 0 :locals 9 :maxstack 32
+          :code
+          ((getlex 2) (setlocal 1)
+           ;; source 2 x 2 bitmap with four colours
+           (findpropstrict 3) (pushbyte 2) (pushbyte 2) (pushtrue)
+           (pushuint 1) (constructprop 3 4) (setlocal 2)
+           (getlocal 2) (pushbyte 0) (pushbyte 0) (pushuint 3)
+           (callpropvoid 5 3)
+           (getlocal 2) (pushbyte 1) (pushbyte 0) (pushuint 4)
+           (callpropvoid 5 3)
+           (getlocal 2) (pushbyte 0) (pushbyte 1) (pushuint 5)
+           (callpropvoid 5 3)
+           (getlocal 2) (pushbyte 1) (pushbyte 1) (pushuint 6)
+           (callpropvoid 5 3)
+           ;; opaque black 4 x 4 destination bitmap
+           (findpropstrict 3) (pushbyte 4) (pushbyte 4) (pushfalse)
+           (pushuint 2) (constructprop 3 4) (setlocal 3)
+           ;; sourceRect (0, 0, 2, 2), destPoint (1, 1)
+           (findpropstrict 6) (pushbyte 0) (pushbyte 0) (pushbyte 2)
+           (pushbyte 2) (constructprop 6 4) (setlocal 5)
+           (findpropstrict 7) (pushbyte 1) (pushbyte 1)
+           (constructprop 7 2) (setlocal 6)
+           ;; swap red and blue matrix
+           (findpropstrict 8)
+           (pushbyte 0) (pushbyte 0) (pushbyte 1) (pushbyte 0) (pushbyte 0)
+           (pushbyte 0) (pushbyte 1) (pushbyte 0) (pushbyte 0) (pushbyte 0)
+           (pushbyte 1) (pushbyte 0) (pushbyte 0) (pushbyte 0) (pushbyte 0)
+           (pushbyte 0) (pushbyte 0) (pushbyte 0) (pushbyte 1) (pushbyte 0)
+           (constructprop 8 20) (setlocal 7)
+           (findpropstrict 9) (getlocal 7) (constructprop 9 1) (setlocal 8)
+           (getlocal 3) (getlocal 2) (getlocal 5) (getlocal 6) (getlocal 8)
+           (callpropvoid 10 4)
+           ;; place the destination Bitmap at (10, 10)
+           (findpropstrict 4) (getlocal 3) (constructprop 4 1) (setlocal 4)
+           (getlocal 4) (pushbyte 10) (setproperty 11)
+           (getlocal 4) (pushbyte 10) (setproperty 12)
+           (getlocal 1) (getlocal 4) (callpropvoid 13 1)
+           (returnvoid)))))))
+(defconstant +avm2-applyfilter-size+ (length *avm2-applyfilter-swf-bytes*))
+(defparameter *avm2-applyfilter-swf*
+  (make-array +avm2-applyfilter-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm2-applyfilter-swf-bytes*))
+
 ;; An AVM2 SWF that draws a red 20 x 20 square through the Graphics API and adds
 ;; it to the stage. Strings are 1-based in the pool: 2 "trace", 3 "stage",
 ;; 4 "Sprite", 5 "graphics", 6 "beginFill", 7 "drawRect", 8 "endFill", 9 "addChild".
@@ -10866,6 +10925,23 @@
       (host-write-string "avm2 gradlin hash ") (host-write-hex (fb-hash) 16)
       (dolist (p '((0 0) (1 0) (2 0) (3 0)
                    (0 2) (1 2) (2 2) (3 2)))
+        (host-write-string " px ")
+        (host-write-udec (first p)) (host-write-string ",")
+        (host-write-udec (second p)) (host-write-string "=")
+        (host-write-hex (mem-read 32 (+ *fb-ea*
+                                        (* 4 (+ (* (second p) 64) (first p))))) 8))
+      (host-newline)))
+  ;; AVM2 BitmapData.applyFilter with ColorMatrixFilter
+  (put-table +rt-swf+ *avm2-applyfilter-swf* 0 +avm2-applyfilter-size+)
+  (when (= (rt-load +avm2-applyfilter-size+) 1)
+    (when (= (rt-start) 1) (mv-goto 0 1 0) (rt-run 100000))
+    (rt-report)
+    (when (= (fb-alloc 64 64) 1)
+      (hle-avm2-render)
+      (host-write-string "avm2 applyfilter hash ") (host-write-hex (fb-hash) 16)
+      (host-write-string " black ") (host-write-udec (fb-count #xFF000000))
+      (host-write-string " swap ") (host-write-udec (fb-count #xFF996633))
+      (dolist (p '((9 10) (10 10) (11 11) (12 11) (11 12) (12 12) (13 13) (14 13)))
         (host-write-string " px ")
         (host-write-udec (first p)) (host-write-string ",")
         (host-write-udec (second p)) (host-write-string "=")

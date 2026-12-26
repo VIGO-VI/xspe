@@ -425,6 +425,12 @@
            (rb (ash (+ 5 (* 4 nbits) 7) -3)))
       (declare (type u32 nbits rb))
       (setq p (+ p rb)))
+    ;; DefineShape4 adds EdgeBounds RECT and one flag byte before the styles
+    (when (= ver4 1)
+      (let* ((nbits (ash (mem-read 8 p) -3))
+             (rb (ash (+ 5 (* 4 nbits) 7) -3)))
+        (declare (type u32 nbits rb))
+        (setq p (+ p rb 1))))
     ;; fill styles
     (let ((nf (mem-read 8 p)))
       (declare (type u32 nf))

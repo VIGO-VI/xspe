@@ -497,6 +497,83 @@
   (host-write-hex (mem-read 32 (+ *fb-ea* (* 4 (+ (* 6 *fb-w*) 6)))) 8)
   (host-newline))
 
+;; An AVM2 SWF that draws bitmap fills through Graphics.beginBitmapFill:
+;; repeat tiling, clamped edges, a scaled smoothed row, path fill, an invalid
+;; null bitmap and a later solid fill that replaces the bitmap fill.
+;; Strings are 1-based: 2 stage, 3 Sprite, 4 graphics, 5 BitmapData, 6 Matrix,
+;; 7 beginBitmapFill, 8 drawRect, 9 moveTo, 10 lineTo, 11 endFill,
+;; 12 setPixel32, 13 addChild, 14 beginFill, 15 trace.
+(defparameter *avm2-bmpfill-swf-bytes*
+  (isa.avm2:avm2-swf-bytes
+    (isa.avm2:avm2-abc-bytes
+      :uints '(4294967295 4278190080 4294901760 4278255360 4278190335)
+      :strings '("" "stage" "Sprite" "graphics" "BitmapData" "Matrix"
+                 "beginBitmapFill" "drawRect" "moveTo" "lineTo" "endFill"
+                 "setPixel32" "addChild" "beginFill" "trace")
+      :namespaces '((22 1))
+      :multinames (cons '(7 1 1) (loop for i from 2 to 15 collect (list 7 1 i)))
+      :methods
+      (list
+        '(:nparams 0 :locals 7 :maxstack 12
+          :code
+          ((getlex 2) (setlocal 1)
+           (findpropstrict 3) (constructprop 3 0) (setlocal 2)
+           (getlocal 2) (getproperty 4) (setlocal 3)
+           ;; bd = new BitmapData(2, 2, true, white) with four colours
+           (findpropstrict 5) (pushbyte 2) (pushbyte 2) (pushtrue)
+           (pushuint 1) (constructprop 5 4) (setlocal 4)
+           (getlocal 4) (pushbyte 0) (pushbyte 0) (pushuint 3)
+           (callpropvoid 12 3)
+           (getlocal 4) (pushbyte 1) (pushbyte 0) (pushuint 4)
+           (callpropvoid 12 3)
+           (getlocal 4) (pushbyte 0) (pushbyte 1) (pushuint 5)
+           (callpropvoid 12 3)
+           ;; bd2 = new BitmapData(2, 1, true, white), left pixel black
+           (findpropstrict 5) (pushbyte 2) (pushbyte 1) (pushtrue)
+           (pushuint 1) (constructprop 5 4) (setlocal 5)
+           (getlocal 5) (pushbyte 0) (pushbyte 0) (pushuint 2)
+           (callpropvoid 12 3)
+           ;; default repeat fill on a 4 x 4 rectangle
+           (getlocal 3) (getlocal 4) (callpropvoid 7 1)
+           (getlocal 3) (pushbyte 0) (pushbyte 0) (pushbyte 4) (pushbyte 4)
+           (callpropvoid 8 4)
+           ;; clamped fill on a 4 x 4 rectangle at y 10
+           (findpropstrict 6) (pushbyte 1) (pushbyte 0) (pushbyte 0)
+           (pushbyte 1) (pushbyte 0) (pushbyte 10) (constructprop 6 6)
+           (setlocal 6)
+           (getlocal 3) (getlocal 4) (getlocal 6) (pushfalse) (pushfalse)
+           (callpropvoid 7 4)
+           (getlocal 3) (pushbyte 0) (pushbyte 10) (pushbyte 4) (pushbyte 4)
+           (callpropvoid 8 4)
+           ;; scaled smoothed fill on a 4 x 1 rectangle at y 20
+           (findpropstrict 6) (pushbyte 2) (pushbyte 0) (pushbyte 0)
+           (pushbyte 1) (pushbyte 0) (pushbyte 20) (constructprop 6 6)
+           (setlocal 6)
+           (getlocal 3) (getlocal 5) (getlocal 6) (pushfalse) (pushtrue)
+           (callpropvoid 7 4)
+           (getlocal 3) (pushbyte 0) (pushbyte 20) (pushbyte 4) (pushbyte 1)
+           (callpropvoid 8 4)
+           ;; bitmap-filled triangle path
+           (getlocal 3) (getlocal 4) (callpropvoid 7 1)
+           (getlocal 3) (pushbyte 30) (pushbyte 0) (callpropvoid 9 2)
+           (getlocal 3) (pushbyte 34) (pushbyte 0) (callpropvoid 10 2)
+           (getlocal 3) (pushbyte 30) (pushbyte 4) (callpropvoid 10 2)
+           (getlocal 3) (callpropvoid 11 0)
+           ;; an invalid null bitmap drawRect does nothing
+           (getlocal 3) (pushnull) (callpropvoid 7 1)
+           (getlocal 3) (pushbyte 40) (pushbyte 0) (pushbyte 4) (pushbyte 4)
+           (callpropvoid 8 4)
+           ;; a solid fill replaces the bitmap fill
+           (getlocal 3) (pushuint 3) (callpropvoid 14 1)
+           (getlocal 3) (pushbyte 50) (pushbyte 0) (pushbyte 2) (pushbyte 2)
+           (callpropvoid 8 4)
+           (getlocal 1) (getlocal 2) (callpropvoid 13 1)
+           (returnvoid)))))))
+(defconstant +avm2-bmpfill-size+ (length *avm2-bmpfill-swf-bytes*))
+(defparameter *avm2-bmpfill-swf*
+  (make-array +avm2-bmpfill-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm2-bmpfill-swf-bytes*))
+
 ;; An AVM2 SWF that draws a red 20 x 20 square through the Graphics API and adds
 ;; it to the stage. Strings are 1-based in the pool: 2 "trace", 3 "stage",
 ;; 4 "Sprite", 5 "graphics", 6 "beginFill", 7 "drawRect", 8 "endFill", 9 "addChild".
@@ -10392,6 +10469,30 @@
       (host-write-hex (mem-read 32 (+ *fb-ea* (* 4 (+ (* 7 64) 6)))) 8)
       (host-write-string " red px ")
       (host-write-hex (mem-read 32 (+ *fb-ea* (* 4 (+ (* 9 64) 8)))) 8)
+      (host-newline)))
+  ;; AVM2 Graphics.beginBitmapFill rendering
+  (put-table +rt-swf+ *avm2-bmpfill-swf* 0 +avm2-bmpfill-size+)
+  (when (= (rt-load +avm2-bmpfill-size+) 1)
+    (when (= (rt-start) 1) (mv-goto 0 1 0) (rt-run 100000))
+    (rt-report)
+    (when (= (fb-alloc 64 64) 1)
+      (hle-avm2-render)
+      (host-write-string "avm2 bmpfill hash ") (host-write-hex (fb-hash) 16)
+      (host-write-string " red ") (host-write-udec (fb-count #xFFFF0000))
+      (host-write-string " green ") (host-write-udec (fb-count #xFF00FF00))
+      (host-write-string " blue ") (host-write-udec (fb-count #xFF0000FF))
+      (host-write-string " white ") (host-write-udec (fb-count #xFFFFFFFF))
+      (host-write-string " black ") (host-write-udec (fb-count #xFF000000))
+      (host-write-string " g40 ") (host-write-udec (fb-count #xFF404040))
+      (host-write-string " gbf ") (host-write-udec (fb-count #xFFBFBFBF))
+      (dolist (p '((0 0) (1 0) (2 0) (0 1) (0 10) (2 10) (0 12) (2 12)
+                   (0 20) (1 20) (2 20) (3 20) (30 0) (30 1) (31 1) (32 3)
+                   (40 0) (43 3) (50 0) (51 1)))
+        (host-write-string " px ")
+        (host-write-udec (first p)) (host-write-string ",")
+        (host-write-udec (second p)) (host-write-string "=")
+        (host-write-hex (mem-read 32 (+ *fb-ea*
+                                        (* 4 (+ (* (second p) 64) (first p))))) 8))
       (host-newline)))
   ;; AVM2 BitmapData premultiplied alpha reads, writes and copies
   (put-table +rt-swf+ *avm2-bd-premul-swf* 0 +avm2-bd-premul-size+)

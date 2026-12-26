@@ -63,6 +63,10 @@ avm2: returned
 avm2 bmp hash 0080071BD7CC2098 red 16 blue 84 blue px FF0000FF red px FFFF0000
 swf: v9 FWS frames 1 fps 25 tags 4 AVM2
 flash: stage 0x0 frames 1
+avm2: returned
+avm2 bmpfill hash 008007DFDF0403F0 red 12 green 10 blue 10 white 4061 black 1 g40 1 gbf 1 px 0,0=FFFF0000 px 1,0=FF00FF00 px 2,0=FFFF0000 px 0,1=FF0000FF px 0,10=FFFF0000 px 2,10=FF00FF00 px 0,12=FF0000FF px 2,12=FFFFFFFF px 0,20=FF000000 px 1,20=FF404040 px 2,20=FFBFBFBF px 3,20=FFFFFFFF px 30,0=FFFF0000 px 30,1=FF0000FF px 31,1=FFFFFFFF px 32,3=FFFFFFFF px 40,0=FFFFFFFF px 43,3=FFFFFFFF px 50,0=FFFF0000 px 51,1=FFFF0000
+swf: v9 FWS frames 1 fps 25 tags 4 AVM2
+flash: stage 0x0 frames 1
 1080346420
 6604596
 1075065944

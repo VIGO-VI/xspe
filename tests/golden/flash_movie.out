@@ -250,17 +250,47 @@ copy alpha
 100
 copy frame
 1
-swf: v8 FWS frames 3 fps 24 tags 8 AVM1
+swf: v8 FWS frames 3 fps 24 tags 9 AVM1
 avm1 clip actions:
 flash: stage 320x240 frames 3
 init
 load
+data
 mousedown
 press
 keydown
 keypress A
 enter
 unload
+swf: v8 FWS frames 4 fps 24 tags 10 AVM1
+avm1 loadvariables:
+flash: stage 100x100 frames 4
+frame1
+frame1 after
+mc data
+1
+hi there
+frame2
+frame2 mc a
+1
+frame2 mc b
+hi there
+root data
+1
+hello world
+frame3
+frame3 root a
+1
+frame3 root c
+hello world
+root data
+3
+bye
+frame4
+frame4 root a
+3
+frame4 root c
+bye
 swf: v8 FWS frames 3 fps 24 tags 11 AVM1
 avm1 sprite actions:
 flash: stage 320x240 frames 3

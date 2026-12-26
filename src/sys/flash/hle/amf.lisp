@@ -6,8 +6,9 @@
 ;;;; integers, doubles, strings, Date, ByteArray, Array/Vector numeric and
 ;;;; associative entries, and dynamic Object properties.  Strings and
 ;;;; objects are written inline without reference compression.  Reading
-;;;; follows string, object and trait references.  Class identity, externalizable
-;;;; objects, XML, dictionaries and typed vectors are not preserved yet.
+;;;; follows string, object and trait references.  U29 fields use the AMF3
+;;;; big-endian variable-length form.  Class identity, externalizable objects,
+;;;; XML, dictionaries and typed vectors are not preserved yet.
 
 (in-package :sys.flash)
 
@@ -76,19 +77,26 @@
   (declare (type isa.avm2:avm2 cpu) (type u32 v))
   (let ((x (logand v #x1FFFFFFF)))
     (declare (type u32 x))
-    (let ((done 0))
-      (declare (type u8 done))
-      (loop while (= done 0) do
-        (if (>= x 128)
-            (progn
-              (when (= (hle-amf-w-byte cpu (logior (logand x 127) 128)) 0)
-                (return-from hle-amf-w-u29 0))
-              (setq x (ash x -7)))
-            (progn
-              (when (= (hle-amf-w-byte cpu x) 0)
-                (return-from hle-amf-w-u29 0))
-              (setq done 1)))))
-  1))
+    (cond
+      ((< x 128) (hle-amf-w-byte cpu x))
+      ((< x 16384)
+       (when (= (hle-amf-w-byte cpu (logior (ash x -7) 128)) 0)
+         (return-from hle-amf-w-u29 0))
+       (hle-amf-w-byte cpu (logand x 127)))
+      ((< x 2097152)
+       (when (= (hle-amf-w-byte cpu (logior (ash x -14) 128)) 0)
+         (return-from hle-amf-w-u29 0))
+       (when (= (hle-amf-w-byte cpu (logior (logand (ash x -7) 127) 128)) 0)
+         (return-from hle-amf-w-u29 0))
+       (hle-amf-w-byte cpu (logand x 127)))
+      (t
+       (when (= (hle-amf-w-byte cpu (logior (ash x -22) 128)) 0)
+         (return-from hle-amf-w-u29 0))
+       (when (= (hle-amf-w-byte cpu (logior (logand (ash x -15) 127) 128)) 0)
+         (return-from hle-amf-w-u29 0))
+       (when (= (hle-amf-w-byte cpu (logior (logand (ash x -8) 127) 128)) 0)
+         (return-from hle-amf-w-u29 0))
+       (hle-amf-w-byte cpu (logand x 255))))))
 
 (defun hle-amf-w-bits64 (cpu bits)
   "append the 64-bit value BITS big-endian -> 1, or 0"
@@ -297,19 +305,22 @@
 
 (defun hle-amf-r-u29 ()
   "read an AMF3 U29 value -> the value, or 0 with *AMF-RBAD* set"
-  (let ((v 0) (shift 0) (i 0) (done 0))
-    (declare (type u32 v shift i) (type u8 done))
-    (loop while (and (< i 4) (= done 0) (= *amf-rbad* 0)) do
-      (let ((b (hle-amf-r-byte)))
-        (declare (type u32 b))
-        (unless (= *amf-rbad* 0) (return))
-        (setq v (logior v (ash (logand b 127) shift)))
-        (if (= (logand b 128) 0)
-            (setq done 1)
-            (setq shift (+ shift 7)))
-        (setq i (+ i 1))))
-    (when (or (= done 0) (/= *amf-rbad* 0)) (setq *amf-rbad* 1))
-    (wrap 32 v)))
+  (let ((b (hle-amf-r-byte)) (v 0))
+    (declare (type u32 b v))
+    (when (/= *amf-rbad* 0) (return-from hle-amf-r-u29 0))
+    (when (< b 128) (return-from hle-amf-r-u29 (wrap 32 b)))
+    (setq v (logand b 127))
+    (setq b (hle-amf-r-byte))
+    (when (/= *amf-rbad* 0) (return-from hle-amf-r-u29 0))
+    (setq v (logior (ash v 7) (logand b 127)))
+    (when (< b 128) (return-from hle-amf-r-u29 (wrap 32 v)))
+    (setq b (hle-amf-r-byte))
+    (when (/= *amf-rbad* 0) (return-from hle-amf-r-u29 0))
+    (setq v (logior (ash v 7) (logand b 127)))
+    (when (< b 128) (return-from hle-amf-r-u29 (wrap 32 v)))
+    (setq b (hle-amf-r-byte))
+    (when (/= *amf-rbad* 0) (return-from hle-amf-r-u29 0))
+    (wrap 32 (logand (logior (ash v 8) b) #x1FFFFFFF))))
 
 (defun hle-amf-r-bits64 ()
   "read a big-endian 64-bit value from the AMF read stream"

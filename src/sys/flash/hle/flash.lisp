@@ -237,6 +237,10 @@
   `(isa.avm1:avm1-obj-set ,cpu ,o (make-avm1-lit ,cpu ,name) isa.avm1:+t-str+
                           (make-avm1-lit ,cpu ,val)))
 
+(defmacro mov-prop-set-num (cpu o name val)
+  "set property NAME of MovieClip object O to the f64 value VAL"
+  `(isa.avm1:avm1-obj-set ,cpu ,o (make-avm1-lit ,cpu ,name) isa.avm1:+t-num+ ,val))
+
 (defun mov-of-obj (o)
   "the movie whose MovieClip object is O, or #XFFFF"
   (declare (type u32 o))
@@ -2886,6 +2890,70 @@
   (let ((e (hle-avm2-dl-entry o)))
     (declare (type u32 e))
     (when (/= e #xFFFFFFFF) (hle-avm2-sync-entry o e))))
+
+(defun hle-movie-place-sync (cpu mid e)
+  "initialize the AVM1 clip properties of entry E in MID from its placement"
+  (declare (type isa.avm1:avm1 cpu) (type u16 mid) (type u32 e))
+  (when (and (= *rt-vm* +vm-avm1+) (< mid +mv-max+)
+             (= (aref *mv-used* mid) 1))
+    (let ((child (aref *dl* (+ e +dl-child+))))
+      (declare (type u32 child))
+      (when (and (/= child +mv-none+) (< child +mv-max+))
+        (let ((o (aref *mv-obj* child)))
+          (declare (type u32 o))
+          (when (/= o 0)
+            (let* ((a (sext 32 (aref *dl* (+ e +dl-mat+ 0))))
+                   (b (sext 32 (aref *dl* (+ e +dl-mat+ 1))))
+                   (c (sext 32 (aref *dl* (+ e +dl-mat+ 2))))
+                   (d (sext 32 (aref *dl* (+ e +dl-mat+ 3))))
+                   (tx (sext 32 (aref *dl* (+ e +dl-mat+ 4))))
+                   (ty (sext 32 (aref *dl* (+ e +dl-mat+ 5))))
+                   (al (sext 32 (aref *dl* (+ e +dl-cx+ 3))))
+                   (vis (aref *dl* (+ e +dl-visible+)))
+                   (af (int-to-f :f64 :rne a))
+                   (bf (int-to-f :f64 :rne b))
+                   (cf (int-to-f :f64 :rne c))
+                   (df (int-to-f :f64 :rne d))
+                   (txf (int-to-f :f64 :rne tx))
+                   (tyf (int-to-f :f64 :rne ty))
+                   (alf (int-to-f :f64 :rne al)))
+              (declare (type s32 a b c d tx ty al)
+                       (type u32 vis)
+                       (type u64 af bf cf df txf tyf alf))
+              (let* ((sx (fmul :f64 :rne
+                               (fdiv :f64 :rne
+                                     (fsqrt :f64 :rne
+                                            (fadd :f64 :rne
+                                                  (fmul :f64 :rne af af)
+                                                  (fmul :f64 :rne bf bf)))
+                                     (fconst :f64 65536.0))
+                               (fconst :f64 100.0)))
+                     (sy (fmul :f64 :rne
+                               (fdiv :f64 :rne
+                                     (fsqrt :f64 :rne
+                                            (fadd :f64 :rne
+                                                  (fmul :f64 :rne cf cf)
+                                                  (fmul :f64 :rne df df)))
+                                     (fconst :f64 65536.0))
+                               (fconst :f64 100.0)))
+                     (rot (fmul :f64 :rne (hle-f64-atan2 bf af)
+                                (fdiv :f64 :rne (fconst :f64 180.0)
+                                      (fconst :f64 3.141592653589793))))
+                     (xv (fdiv :f64 :rne txf (fconst :f64 20.0)))
+                     (yv (fdiv :f64 :rne tyf (fconst :f64 20.0)))
+                     (av (fmul :f64 :rne
+                               (fdiv :f64 :rne alf (fconst :f64 256.0))
+                               (fconst :f64 100.0))))
+                (declare (type u64 sx sy rot xv yv av))
+                (mov-prop-set-num cpu o "_x" xv)
+                (mov-prop-set-num cpu o "_y" yv)
+                (mov-prop-set-num cpu o "_xscale" sx)
+                (mov-prop-set-num cpu o "_yscale" sy)
+                (mov-prop-set-num cpu o "_rotation" rot)
+                (mov-prop-set-num cpu o "_alpha" av)
+                (isa.avm1:avm1-obj-set cpu o (make-avm1-lit cpu "_visible")
+                                       isa.avm1:+t-bool+ (if (/= vis 0) 1 0)))))))))
+  nil)
 
 (defun hle-movie-sync (cpu mid e)
   "write the MovieClip properties of MID into display entry E"

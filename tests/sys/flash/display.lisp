@@ -1460,7 +1460,7 @@
 ;; property and alias query.  Strings are 1-based: 1 trace, 2 Box, 3 v,
 ;; 4 Object, 5 com.TestBox, 6 registerClassAlias, 7 getQualifiedClassName,
 ;; 8 getClassByAlias, 9 d, 10 ByteArray, 11 writeByte, 12 position,
-;; 13 readObject.
+;; 13 readObject, 14 writeObject, 15 length.
 (defparameter *avm2-amf-class-swf-bytes*
   (let ((code
           (append
@@ -1485,15 +1485,29 @@
                   '(findpropstrict 1) '(findpropstrict 7) '(findpropstrict 8)
                   '(pushstring 5) '(callproperty 8 1) '(callproperty 7 1)
                   '(callpropvoid 1 1)
+                  '(findpropstrict 10) '(constructprop 10 0) '(setlocal_1)
+                  '(getlocal_1) '(getlocal_2) '(callpropvoid 14 1)
+                  '(findpropstrict 1) '(getlocal_1) '(getproperty 15)
+                  '(callpropvoid 1 1)
+                  '(getlocal_1) '(pushbyte 0) '(setproperty 12)
+                  '(getlocal_1) '(callproperty 13 0) '(setlocal_2)
+                  '(findpropstrict 1) '(findpropstrict 7) '(getlocal_2)
+                  '(callproperty 7 1) '(callpropvoid 1 1)
+                  '(findpropstrict 1) '(getlocal_2) '(getproperty 3)
+                  '(callpropvoid 1 1)
+                  '(findpropstrict 1) '(getlocal_2) '(getslot 1)
+                  '(callpropvoid 1 1)
+                  '(findpropstrict 1) '(getlocal_2) '(getproperty 9)
+                  '(callpropvoid 1 1)
                   '(returnvoid)))))
     (isa.avm2:avm2-swf-bytes
       (isa.avm2:avm2-abc-bytes
         :strings '("trace" "Box" "v" "Object" "com.TestBox"
                    "registerClassAlias" "getQualifiedClassName"
                    "getClassByAlias" "d" "ByteArray" "writeByte"
-                   "position" "readObject")
+                   "position" "readObject" "writeObject" "length")
         :namespaces '((22 1))
-        :multinames (loop for i from 1 to 13 collect (list 7 1 i))
+        :multinames (loop for i from 1 to 15 collect (list 7 1 i))
         :classes (list '(:name 2 :super 4 :init 1
                          :itraits ((:slot 3 1 0 0))))
         :scripts (list '(:init 0 :straits ((:class 2 0))))

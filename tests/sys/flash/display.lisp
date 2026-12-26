@@ -2546,6 +2546,38 @@
   (make-array +shape4-swf-size+ :element-type '(unsigned-byte 8)
               :initial-contents *shape4-swf-bytes*))
 
+;; A stopped root clip still lets its placed child timeline advance.
+(defparameter *stop-child-swf-bytes*
+  (let* ((act1 (tsw-tag 12 (isa.avm1:avm1-assemble
+                             '((isa.avm1::action-push (:str "stopchild f1"))
+                               (isa.avm1::action-trace)))))
+         (act2 (tsw-tag 12 (isa.avm1:avm1-assemble
+                             '((isa.avm1::action-push (:str "stopchild f2"))
+                               (isa.avm1::action-trace)))))
+         (act3 (tsw-tag 12 (isa.avm1:avm1-assemble
+                             '((isa.avm1::action-push (:str "stopchild f3"))
+                               (isa.avm1::action-trace)))))
+         (sprite3 (tsw-tag 39 (append (tsw-u16 3) (tsw-u16 3)
+                                      act1 (tsw-tag 1 nil)
+                                      act2 (tsw-tag 1 nil)
+                                      act3 (tsw-tag 1 nil)
+                                      (tsw-tag 0 nil))))
+         (place3 (tsw-tag 26 (append (list 6 1 0 3 0) (tsw-matrix-identity))))
+         (actroot (tsw-tag 12 (isa.avm1:avm1-assemble
+                                '((isa.avm1::action-push (:str "stop root"))
+                                  (isa.avm1::action-trace)
+                                  (isa.avm1::action-stop)))))
+         (show (tsw-tag 1 nil))
+         (tags (append sprite3 place3 actroot show show (tsw-tag 0 nil)))
+         (body (append (tsw-rect 0 2000 0 2000) (list 0 24)
+                       (tsw-u16 2) tags))
+         (flen (+ 8 (length body))))
+    (append (list 70 87 83 9) (tsw-u32 flen) body)))
+(defconstant +stop-child-swf-size+ (length *stop-child-swf-bytes*))
+(defparameter *stop-child-swf*
+  (make-array +stop-child-swf-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *stop-child-swf-bytes*))
+
 (defun grad-px (x y)
   "write the framebuffer pixel X,Y of the gradient fixture as 8 hex digits"
   (declare (type u32 x y))
@@ -3129,6 +3161,12 @@
       (grad-px 112 32) (grad-px 80 0) (grad-px 80 32) (grad-px 104 32)
       (grad-px 208 32) (grad-px 192 32) (grad-px 223 32)
       (host-newline)))
+  ;; A stopped clip keeps its own playhead but still steps its children
+  (put-table +rt-swf+ *stop-child-swf* 0 +stop-child-swf-size+)
+  (when (= (rt-load +stop-child-swf-size+) 1)
+    (when (= (rt-start) 1)
+      (movie-run) (movie-run) (movie-run) (movie-run))
+    (rt-report))
   ;; DefineShape4 edge bounds and flags precede the fill styles
   (put-table +rt-swf+ *shape4-swf* 0 +shape4-swf-size+)
   (when (= (rt-load +shape4-swf-size+) 1)

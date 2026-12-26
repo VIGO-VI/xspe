@@ -680,10 +680,10 @@
 (defun movie-step (mid level)
   "run the tags of MID up to its next ShowFrame, then one frame of each child -> 1, or 0"
   (declare (type u16 mid level))
-  (when (or (>= mid +mv-max+) (= (aref *mv-used* mid) 0) (> level 32)
-            (/= (aref *mv-playing* mid) 1))
+  (when (or (>= mid +mv-max+) (= (aref *mv-used* mid) 0) (> level 32))
     (return-from movie-step 0))
-  (let ((done 0) (passes 0))
+  (when (= (aref *mv-playing* mid) 1)
+   (let ((done 0) (passes 0))
     (declare (type u32 done passes))
     (setq *fa-n* 0)
     (when (= (aref *mv-start* mid) 0)
@@ -759,7 +759,7 @@
                (when (>= tl 4) (dict-add (le16 pay) tt pay tl)))
               ((/= (mv-define-tag-p tt) 0)
                (when (>= tl 2) (dict-add (le16 pay) tt pay tl)))
-              (t nil))))))))
+              (t nil)))))))))
   ;; each child runs one frame of its own
   (let ((n (aref *mv-count* mid))
         (i 0))

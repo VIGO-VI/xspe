@@ -1857,6 +1857,7 @@
                    (setq *hle-avm2-fs-last* (wrap 32 fr))
                    1)
                   ((= (hle-avm2-enterframe cpu) 1) 1)
+                  ((= (hle-avm2-snd-tick cpu) 1) 1)
                   ((= (hle-avm2-timers-tick cpu) 1) 1)
                   ((= (hle-avm2-inputs-tick cpu) 1) 1)
                   ((= (hle-avm2-loads-tick cpu) 1) 1)

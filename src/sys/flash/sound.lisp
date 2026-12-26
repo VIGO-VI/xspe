@@ -28,6 +28,7 @@
 (defparameter *snd-rate* (make-array +snd-max+ :element-type '(unsigned-byte 32) :initial-element 44100))
 (defparameter *snd-owner* (make-array +snd-max+ :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *snd-done* (make-array +snd-max+ :element-type '(unsigned-byte 8) :initial-element 0))
+(defparameter *snd-co* (make-array +snd-max+ :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *env-pos* (make-array (* +snd-max+ 8) :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *env-l* (make-array (* +snd-max+ 8) :element-type '(unsigned-byte 32) :initial-element 32768))
 (defparameter *env-r* (make-array (* +snd-max+ 8) :element-type '(unsigned-byte 32) :initial-element 32768))
@@ -69,7 +70,8 @@
         (aref *snd-tobj* slot) 0
         (aref *snd-rate* slot) rate
         (aref *snd-owner* slot) 0
-        (aref *snd-done* slot) 0)
+        (aref *snd-done* slot) 0
+        (aref *snd-co* slot) 0)
   (+ slot 1))
 
 (defun sound-play-mp3 (s ea)
@@ -142,6 +144,13 @@
     (setf (aref *snd-tobj* slot) obj))
   nil)
 
+(defun sound-bind-channel-obj (slot obj)
+  "record the AVM2 SoundChannel object EA OBJ on mixer channel SLOT"
+  (declare (type u32 slot obj))
+  (when (< slot +snd-max+)
+    (setf (aref *snd-co* slot) obj))
+  nil)
+
 (defun sound-set-gain (slot vol pan)
   "set the mixer gain of SLOT: VOL 0..65536 is 0..1 and PAN -65536..65536 is left..right"
   (declare (type u32 slot) (type s32 vol pan))
@@ -167,7 +176,8 @@
 (defun sound-stop-all ()
   (dotimes (c +snd-max+)
     (setf (aref *snd-on* c) 0
-          (aref *snd-done* c) 0))
+          (aref *snd-done* c) 0
+          (aref *snd-co* c) 0))
   nil)
 
 (defun sound-start-tag (pay len)
@@ -308,7 +318,8 @@
                                         (progn
                       (setf (aref *snd-on* c) 0
                             (aref *snd-pos* c) (ash (wrap 64 end) 16))
-                      (when (/= (aref *snd-owner* c) 0)
+                      (when (or (/= (aref *snd-owner* c) 0)
+                                (/= (aref *snd-co* c) 0))
                         (setf (aref *snd-done* c) 1))
                       (return)))))))
         (when (= (aref *snd-on* c) 1)

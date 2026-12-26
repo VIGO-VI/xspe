@@ -1530,10 +1530,12 @@
           ((and (= nargs 0) (mov-name-is name "toggleQuality")))
           ((and (= nargs 0) (mov-name-is name "getBytesTotal"))
            (return-from hle-avm1-call-method
-             (hle-avm1-ret cpu base isa.avm1:+t-int+ 0)))
+             (hle-avm1-ret cpu base isa.avm1:+t-int+
+                           (wrap 64 *rt-swf-bytes*))))
           ((and (= nargs 0) (mov-name-is name "getBytesLoaded"))
            (return-from hle-avm1-call-method
-             (hle-avm1-ret cpu base isa.avm1:+t-int+ 0)))
+             (hle-avm1-ret cpu base isa.avm1:+t-int+
+                           (wrap 64 *rt-swf-bytes*))))
           ((and (= nargs 0) (mov-name-is name "getNextHighestDepth"))
            (let ((n (aref *mv-count* mid))
                  (res 0))
@@ -2561,9 +2563,9 @@
           ((and (= len 14) (bytes= ea "ASSetPropFlags"))
            (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0))
           ((and (= len 14) (bytes= ea "getBytesLoaded"))
-           (hle-avm1-ret cpu base isa.avm1:+t-int+ 0))
+           (hle-avm1-ret cpu base isa.avm1:+t-int+ (wrap 64 *rt-swf-bytes*)))
           ((and (= len 13) (bytes= ea "getBytesTotal"))
-           (hle-avm1-ret cpu base isa.avm1:+t-int+ 0))
+           (hle-avm1-ret cpu base isa.avm1:+t-int+ (wrap 64 *rt-swf-bytes*)))
           ((and (= len 13) (bytes= ea "getSWFVersion"))
            (hle-avm1-ret cpu base isa.avm1:+t-int+
                          (wrap 64 (isa.avm1:avm1-swfver cpu))))

@@ -1933,6 +1933,32 @@
   (make-array +avm1-png-size+ :element-type '(unsigned-byte 8)
               :initial-contents *avm1-png-swf-bytes*))
 
+;; An AVM1 SWF whose frame action traces the loaded and total byte counts.
+(defparameter *avm1-bytes-swf-bytes*
+  (let* ((bg (tsw-tag 9 (list 255 255 255)))
+         (act (tsw-tag 12
+                (isa.avm1:avm1-assemble
+                  '((isa.avm1::action-push (:i32 0) (:str "_root"))
+                    (isa.avm1::action-get-variable)
+                    (isa.avm1::action-push (:str "getBytesLoaded"))
+                    (isa.avm1::action-call-method)
+                    (isa.avm1::action-trace)
+                    (isa.avm1::action-push (:i32 0) (:str "_root"))
+                    (isa.avm1::action-get-variable)
+                    (isa.avm1::action-push (:str "getBytesTotal"))
+                    (isa.avm1::action-call-method)
+                    (isa.avm1::action-trace)))))
+         (show (tsw-tag 1 nil))
+         (end (tsw-tag 0 nil))
+         (tags (append bg act show end))
+         (body (append (tsw-rect 0 1280 0 1280) (list 0 24) (tsw-u16 1) tags))
+         (flen (+ 8 (length body))))
+    (append (list 70 87 83 8) (tsw-u32 flen) body)))
+(defconstant +avm1-bytes-size+ (length *avm1-bytes-swf-bytes*))
+(defparameter *avm1-bytes-swf*
+  (make-array +avm1-bytes-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm1-bytes-swf-bytes*))
+
 ;; An AVM1 SWF whose frame action creates a TextField at (10, 10) and sets
 ;; its text to HELLO in red.
 (defparameter *avm1-text-swf-bytes*
@@ -2590,6 +2616,11 @@
     (host-write-string " red ") (host-write-udec (fb-count #xFFFF0000))
     (host-write-string " white ") (host-write-udec (fb-count #xFFFFFFFF))
     (host-newline))
+  ;; AVM1 root MovieClip getBytesLoaded and getBytesTotal report the SWF size
+  (put-table +rt-swf+ *avm1-bytes-swf* 0 +avm1-bytes-size+)
+  (when (= (rt-load +avm1-bytes-size+) 1)
+    (host-write-string "avm1 bytes:") (host-newline)
+    (when (= (rt-start) 1) (movie-run)))
   ;; AVM2 Loader loadBytes displays a PNG Bitmap
   (put-table +rt-swf+ *avm2-loader-image-swf* 0 +avm2-loader-image-size+)
   (when (= (rt-load +avm2-loader-image-size+) 1)

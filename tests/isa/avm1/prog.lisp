@@ -355,7 +355,7 @@
           (isa.avm1::action-push (:str "fnx"))
           (isa.avm1::action-call-method)
           (isa.avm1::action-pop)
-          ;; global loader byte queries return zero
+          ;; global loader byte queries return the SWF byte length
           (isa.avm1::action-push (:i32 0) (:str "getBytesLoaded"))
           (isa.avm1::action-call-function)
           (isa.avm1::action-trace)

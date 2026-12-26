@@ -561,4 +561,18 @@ shape-out false
 holder-out false
 avm2: returned
 avm2 placed mask hash 0C7FFF9FF0800360 red 4800 green 0 blue 1600 blue px FF0000FF red px FFFF0000 out px FFFFFFFF
+swf: v9 FWS frames 1 fps 25 tags 5 AVM2
+avm2 mouse flags:
+flash: stage 0x0 frames 1
+c1-enabled false
+c1-point true
+p3-children false
+p3-point true
+c0
+p1
+c2
+p3
+root
+root
+avm2: returned
 [exit 0]

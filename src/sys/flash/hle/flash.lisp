@@ -7109,6 +7109,7 @@
                          (= (isa.avm2:avm2-to-bool tg vl) 1))
                 (setq shape 1)))))
         (when (/= o 0)
+          (hle-avm2-mask-scan)
           (setq hit (hle-avm2-point-hit o x y shape)))
         (setf (isa.avm2:avm2-sp cpu) base)
         (when (/= retp 0)
@@ -10382,13 +10383,20 @@
 (defparameter *hle-mask-check-depth* 0)
 (defparameter *hle-gbuf-ea* 0)
 (defparameter *hle-gbuf-cap* 0)
+(defconstant +hle-mask-use-max+ 1024)
+(defparameter *hle-mask-use-obj*
+  (make-array +hle-mask-use-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *hle-mask-use-n* 0)
+(defparameter *hle-mask-use-ready* 0)
+(defparameter *hle-mask-walk-left* 0)
 
 (defun hle-avm2-mask-reset ()
   "drop cached display mask and glyph mask buffers"
   (dotimes (i +hle-mask-pool+)
     (setf (aref *hle-mask-buf* i) 0 (aref *hle-mask-cap* i) 0))
   (setq *hle-mask-level* 0 *hle-mask-check-depth* 0
-        *hle-gbuf-ea* 0 *hle-gbuf-cap* 0)
+        *hle-gbuf-ea* 0 *hle-gbuf-cap* 0
+        *hle-mask-use-n* 0 *hle-mask-use-ready* 0 *hle-mask-walk-left* 0)
   nil)
 
 (defun hle-avm2-mask-buffer (k)
@@ -10423,9 +10431,62 @@
               (setq *hle-gbuf-ea* ea *hle-gbuf-cap* need))))
         *hle-gbuf-ea*)))
 
+(defun hle-avm2-mask-use-add (mask)
+  "record display mask MASK in the active mask-use table -> 1 if present"
+  (declare (type u32 mask))
+  (when (/= mask 0)
+    (let ((i 0) (n *hle-mask-use-n*))
+      (declare (type u32 i n))
+      (loop while (< i n) do
+        (when (= (aref *hle-mask-use-obj* i) mask)
+          (return-from hle-avm2-mask-use-add 1))
+        (setq i (+ i 1)))
+      (when (and (< n +hle-mask-use-max+) (> *hle-mask-walk-left* 0))
+        (setf (aref *hle-mask-use-obj* n) mask)
+        (setq *hle-mask-use-n* (+ n 1) *hle-mask-walk-left* (- *hle-mask-walk-left* 1))
+        (return-from hle-avm2-mask-use-add 1))))
+  0)
+
+(defun hle-avm2-mask-walk (o depth)
+  "record the masks assigned in the display subtree rooted at O"
+  (declare (type u32 o depth))
+  (when (and (/= o 0) (< depth 64) (> *hle-mask-walk-left* 0))
+    (when (/= *hle-mask-str* 0)
+      (let ((m (hle-obj-ref o *hle-mask-str*)))
+        (declare (type u32 m))
+        (when (and (/= m 0) (/= m o))
+          (hle-avm2-mask-use-add m))))
+    (let ((cur (hle-obj-ref o *hle-first-str*)) (k 0))
+      (declare (type u32 cur k))
+      (loop while (and (/= cur 0) (< k 512) (> *hle-mask-walk-left* 0)) do
+        (hle-avm2-mask-walk cur (+ depth 1))
+        (setq cur (hle-obj-ref cur *hle-next-str*) k (+ k 1)))))
+  nil)
+
+(defun hle-avm2-mask-scan ()
+  "refresh the display mask objects used across the stage display tree"
+  (setq *hle-mask-use-n* 0 *hle-mask-use-ready* 1 *hle-mask-walk-left* 16384)
+  (when (and (= *rt-vm* +vm-avm2+) (/= *hle-stage* 0) (/= *hle-mask-str* 0))
+    (hle-avm2-mask-walk *hle-stage* 0))
+  nil)
+
+(defun hle-avm2-mask-used-p (o)
+  "1 if object O is assigned as a display mask in the scanned tree"
+  (declare (type u32 o))
+  (when (/= o 0)
+    (let ((i 0) (n *hle-mask-use-n*))
+      (declare (type u32 i n))
+      (loop while (< i n) do
+        (when (= (aref *hle-mask-use-obj* i) o)
+          (return-from hle-avm2-mask-used-p 1))
+        (setq i (+ i 1)))))
+  0)
+
 (defun hle-avm2-kid-is-mask-p (parent kid)
-  "1 if KID is the mask property of PARENT or of a sibling under PARENT"
+  "1 if KID is used as a display mask by the active display tree or a parent or sibling"
   (declare (type u32 parent kid))
+  (when (= *hle-mask-use-ready* 1)
+    (return-from hle-avm2-kid-is-mask-p (hle-avm2-mask-used-p kid)))
   (when (and (/= parent 0) (/= kid 0) (/= *hle-mask-str* 0))
     (when (= (hle-obj-ref parent *hle-mask-str*) kid)
       (return-from hle-avm2-kid-is-mask-p 1))
@@ -11041,7 +11102,8 @@
           (if (and (/= child +mv-none+) (< child +mv-max+))
               (let ((co (aref *mv-obj* child)))
                 (declare (type u32 co))
-                (when (or (= co 0) (/= (hle-avm2-visible-p co) 0))
+                (when (and (or (= co 0) (/= (hle-avm2-visible-p co) 0))
+                           (or (= co 0) (= (hle-avm2-mask-used-p co) 0)))
                   (when (= (hle-movie-hit (wrap 16 child) (wrap 16 (+ level 1))
                                           px py shape) 1)
                     (setq hit 1))))
@@ -11319,6 +11381,7 @@
   "1 if the stage bounding boxes of O and OTHER overlap"
   (declare (type u32 o other))
   (when (or (= o 0) (= other 0)) (return-from hle-avm2-hit-object 0))
+  (hle-avm2-mask-scan)
   (when (= (hle-avm2-aabb o) 0) (return-from hle-avm2-hit-object 0))
   (let ((ax0 *hle-aabb-x0*) (ay0 *hle-aabb-y0*)
         (ax1 *hle-aabb-x1*) (ay1 *hle-aabb-y1*))
@@ -11334,6 +11397,7 @@
   (let ((st *hle-stage*))
     (declare (type u32 st))
     (when (= st 0) (return-from hle-avm2-pointer-target 0))
+    (hle-avm2-mask-scan)
     (let ((hit (hle-avm2-hit-tree
                 st 0 65536 0 0 65536 0 0
                 (wrap 32 (ash (sext 32 x) 16))
@@ -11801,6 +11865,7 @@
 (defun hle-avm2-render ()
   "draw the AVM2 display tree of the stage into the picture -> 1, or 0"
   (when (= *fb-ok* 0) (return-from hle-avm2-render 0))
+  (hle-avm2-mask-scan)
   (movie-render)
   (hle-draw-object *hle-stage* 0 #x10000 0 0 #x10000 0 0 255)
   1)

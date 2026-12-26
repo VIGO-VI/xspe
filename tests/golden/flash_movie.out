@@ -176,6 +176,28 @@ keydown
 enter
 unload
 swf: v8 FWS frames 3 fps 24 tags 11 AVM1
+avm1 sprite actions:
+flash: stage 320x240 frames 3
+clone name
+copy
+clone x
+100
+clone unloaded
+path name
+copy2
+drag ready
+started
+frame2
+frame2 x
+140
+frame2 y
+100
+ended
+frame3 x
+140
+frame3 y
+100
+swf: v8 FWS frames 3 fps 24 tags 11 AVM1
 avm1 drag:
 flash: stage 320x240 frames 3
 press

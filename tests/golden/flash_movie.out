@@ -1703,6 +1703,11 @@ flash: stage 64x64 frames 1
 false
 true
 avm1 textwrap hash 007F89CF5EFFC800 green 630 red 90 black 3376 px-l1 FFFF0000 px-l2 FFFF0000 px-l3 FFFF0000 px-l4 FFFF0000 px-wrap FF00FF00 px-out FF000000
+swf: v8 FWS frames 1 fps 24 tags 4 AVM1
+flash: stage 64x64 frames 1
+100
+50
+avm1 textclip hash 007F881FEDB5504E fg 18 border 22 bg 22 black 4026 px-glyph FF7E3F00 px-border FF003F7E px-east FF000000 px-south FF000000
 wide edge ok
 swf: v9 FWS frames 2 fps 25 tags 6 AVM2
 avm2 frame scripts:

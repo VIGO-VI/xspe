@@ -1062,6 +1062,46 @@ flash: stage 32x32 frames 1
 0
 16711680
 colortransform red 400 white 0
+swf: v8 FWS frames 2 fps 24 tags 9 AVM1
+avm1 transform matrix:
+flash: stage 80x80 frames 2
+box initial matrix
+(a=1, b=0, c=0, d=1, tx=0, ty=0)
+box initial bounds
+(x=0, y=0, w=20, h=20)
+box set matrix
+(a=2, b=0, c=0, d=1, tx=10, ty=5)
+(x=10, y=5, w=40, h=20)
+10
+5
+200
+100
+0
+box mutate returned
+10
+other plain matrix
+(a=1, b=0, c=0, d=2, tx=3, ty=4)
+(x=3, y=4, w=20, h=40)
+3
+4
+100
+200
+other missing field
+(a=1, b=0, c=0, d=2, tx=3, ty=4)
+empty bounds
+(x=0, y=0, w=0, h=0)
+unbound transform
+undefined
+undefined
+root initial matrix
+(a=1, b=0, c=0, d=1, tx=0, ty=0)
+root bounds
+(x=3, y=4, w=47, h=40)
+root set matrix
+(a=1, b=0, c=0, d=1, tx=7, ty=8)
+7
+8
+transform white 800
 swf: v8 FWS frames 3 fps 24 tags 11 AVM1
 avm1 sprite actions:
 flash: stage 320x240 frames 3

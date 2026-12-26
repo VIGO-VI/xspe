@@ -527,4 +527,29 @@ field 2 field
 root 3 field
 stage 3 field
 avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 5 AVM2
+avm2 mask:
+flash: stage 0x0 frames 1
+mask-in true
+mask-out false
+shape-out false
+alpha-out false
+nested-in true
+nested-out false
+bounds-in true
+shape-gap false
+avm2: returned
+avm2 mask hash 44AA79AC3C7C0A28 red 4000 green 0 blue 0 yellow 1200 magenta 200 in px FFFF0000 out px FFFFFFFF alpha px FFFFFFFF nested px FFFFFF00
+swf: v9 FWS frames 1 fps 25 tags 6 AVM2
+avm2 font hit:
+flash: stage 0x0 frames 1
+glyph-in true
+glyph-gap false
+glyph-edge true
+glyph-out false
+big-in true
+big-gap false
+big-out false
+avm2: returned
+avm2 font hit hash 008007DA18C7DEDE red 708
 [exit 0]

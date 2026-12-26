@@ -587,6 +587,74 @@ true
 16711680
 0
 16711680
+swf: v8 FWS frames 1 fps 24 tags 4 AVM1
+avm1 rect methods:
+flash: stage 32x32 frames 1
+10
+40
+20
+60
+40
+5
+35
+5
+40
+5
+45
+5
+50
+8
+52
+8
+60
+8
+62
+8
+70
+true
+0
+0
+0
+0
+false
+true
+true
+false
+false
+true
+10
+20
+30
+40
+true
+false
+false
+20
+30
+20
+30
+true
+0
+0
+0
+0
+10
+20
+50
+40
+10
+20
+30
+40
+20
+30
+40
+30
+(x=10, y=20, w=30, h=40)
+1030
+true
+(x=10, y=20, w=30, h=40)
+undefined
 swf: v8 FWS frames 3 fps 24 tags 11 AVM1
 avm1 sprite actions:
 flash: stage 320x240 frames 3

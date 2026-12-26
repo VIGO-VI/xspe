@@ -154,6 +154,8 @@
 (defconstant +t-fn+ 7)
 (defconstant +t-int+ 8)
 (defconstant +t-super+ 9)
+;; property entries carrying host accessor tokens (low 16 getter, high 16 setter)
+(defconstant +t-acc+ 10)
 
 ;;; native call kinds (xarg for +exc-native+)
 (defconstant +nat-trace+ 1)

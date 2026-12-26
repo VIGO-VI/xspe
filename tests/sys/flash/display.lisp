@@ -1297,6 +1297,47 @@
   (make-array +avm2-amf-u29-size+ :element-type '(unsigned-byte 8)
               :initial-contents *avm2-amf-u29-swf-bytes*))
 
+;; An AVM2 SWF that round trips an XML value through ByteArray AMF3 and
+;; decodes a hand-encoded XML value.  Strings are 1-based: 1 trace, 2 XML,
+;; 3 ByteArray, 4 writeObject, 5 position, 6 readObject, 7 toXMLString,
+;; 8 writeByte, 9 markup, 10 xmarkup, 11 length.
+(defparameter *avm2-amf-xml-swf-bytes*
+  (isa.avm2:avm2-swf-bytes
+    (isa.avm2:avm2-abc-bytes
+      :strings '("trace" "XML" "ByteArray" "writeObject" "position"
+                 "readObject" "toXMLString" "writeByte"
+                 "<root><a>hi</a></root>" "<x/>" "length")
+      :namespaces '((22 1))
+      :multinames (loop for i from 1 to 11 collect (list 7 1 i))
+      :methods (list
+                 '(:nparams 0 :locals 4 :maxstack 10
+                   :code ((findpropstrict 2) (pushstring 9)
+                          (constructprop 2 1) (setlocal_1)
+                          (findpropstrict 3) (constructprop 3 0) (setlocal_2)
+                          (getlocal_2) (getlocal_1) (callpropvoid 4 1)
+                          (findpropstrict 1) (getlocal_2) (getproperty 11)
+                          (callpropvoid 1 1)
+                          (getlocal_2) (pushbyte 0) (setproperty 5)
+                          (getlocal_2) (callproperty 6 0) (setlocal_3)
+                          (findpropstrict 1) (getlocal_3) (callproperty 7 0)
+                          (callpropvoid 1 1)
+                          (findpropstrict 3) (constructprop 3 0) (setlocal_2)
+                          (getlocal_2) (pushbyte 11) (callpropvoid 8 1)
+                          (getlocal_2) (pushbyte 9) (callpropvoid 8 1)
+                          (getlocal_2) (pushbyte 60) (callpropvoid 8 1)
+                          (getlocal_2) (pushbyte 120) (callpropvoid 8 1)
+                          (getlocal_2) (pushbyte 47) (callpropvoid 8 1)
+                          (getlocal_2) (pushbyte 62) (callpropvoid 8 1)
+                          (getlocal_2) (pushbyte 0) (setproperty 5)
+                          (getlocal_2) (callproperty 6 0) (setlocal_3)
+                          (findpropstrict 1) (getlocal_3) (callproperty 7 0)
+                          (callpropvoid 1 1)
+                          (returnvoid)))))))
+(defconstant +avm2-amf-xml-size+ (length *avm2-amf-xml-swf-bytes*))
+(defparameter *avm2-amf-xml-swf*
+  (make-array +avm2-amf-xml-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm2-amf-xml-swf-bytes*))
+
 ;; An AVM1 SWF with a DefineFont2 named TestFont and a centred HTML
 ;; DefineEditText whose visible initial text is A in red.
 (defparameter *avm1-edit-text-swf-bytes*
@@ -2209,6 +2250,11 @@
   ;; AVM2 AMF3 U29 byte order for multi-byte values
   (put-table +rt-swf+ *avm2-amf-u29-swf* 0 +avm2-amf-u29-size+)
   (when (= (rt-load +avm2-amf-u29-size+) 1)
+    (when (= (rt-start) 1) (mv-goto 0 1 0) (rt-run 100000))
+    (rt-report))
+  ;; AVM2 AMF3 XML writeObject and readObject round trip
+  (put-table +rt-swf+ *avm2-amf-xml-swf* 0 +avm2-amf-xml-size+)
+  (when (= (rt-load +avm2-amf-xml-size+) 1)
     (when (= (rt-start) 1) (mv-goto 0 1 0) (rt-run 100000))
     (rt-report))
   ;; AVM2 stage keyboard and mouse event listeners receive input events

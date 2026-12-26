@@ -10236,6 +10236,41 @@
     (isa.avm2:avm2-obj-set cpu parentobj *hle-count-str* isa.avm2:+t-int+
                            (wrap 64 (+ 1 (hle-obj-uint parentobj *hle-count-str*))))))
 
+(defun hle-avm2-movie-unbind (mid)
+  "remove the AVM2 object bound to movie MID from its parent and clear the slot -> 1 or 0"
+  (declare (type u16 mid))
+  (when (and (= *rt-vm* +vm-avm2+)
+             (> mid 0) (< mid +mv-max+))
+    (let ((o (aref *mv-obj* mid)))
+      (declare (type u32 o))
+      (when (/= o 0)
+        (let* ((cpu *rt-avm2*)
+               (par (aref *mv-parent* mid))
+               (pobj (if (and (/= par +mv-none+) (< par +mv-max+))
+                         (aref *mv-obj* par) 0)))
+          (declare (type isa.avm2:avm2 cpu) (type u16 par) (type u32 pobj))
+          (when (/= pobj 0)
+            ;; clear the parent's instance-name property while it still names O
+            (let ((kn (isa.avm2:avm2-make-str-lit cpu "name")))
+              (declare (type u32 kn))
+              (when (and (/= kn 0) (= (hle-obj-find o kn) 1)
+                         (= *rt-find-tag* isa.avm2:+t-str+))
+                (let ((ns (wrap 32 *rt-find-val*)))
+                  (declare (type u32 ns))
+                  (when (and (/= ns 0) (= (hle-obj-find pobj ns) 1)
+                             (= *rt-find-tag* isa.avm2:+t-obj+)
+                             (= (wrap 32 *rt-find-val*) o))
+                    (let ((len (with-isa (isa.avm2:avm2)
+                                 (mem 32 (+ ns isa.avm2:+avm2-str-len+)))))
+                      (declare (type u32 len))
+                      (avm2-obj-del-raw pobj
+                                        (wrap 32 (+ ns isa.avm2:+avm2-str-data+))
+                                        len))))))
+            (hle-avm2-child-remove cpu pobj o)))))
+    (setf (aref *mv-obj* mid) 0
+          (aref *hle-fs-last-clip* mid) 0))
+  1)
+
 (defun hle-avm2-bind-clip (cpu child cid nea nlen parentobj)
   "bind one placed child movie slot CHILD to an AVM2 object -> object, or 0"
   (declare (type isa.avm2:avm2 cpu) (type u16 child cid) (type u32 nea nlen parentobj))

@@ -352,6 +352,7 @@
                     hle-avm2-input-key hle-avm2-input-pointer
                     hle-avm2-enterframe
                     hle-avm2-start hle-avm2-find hle-avm2-call hle-avm2-construct hle-avm2-get hle-avm2-set
+                    hle-avm2-movie-unbind
                     hle-avm2-render
                     hle-avm2-coerce-s
                     hle-amf-write-object hle-amf-read-object
@@ -401,6 +402,10 @@
 (defun hle-avm2-bind-root (cpu o)
   (declare (type isa.avm2:avm2 cpu) (type u32 o) (ignorable cpu o))
   0)
+
+(defun hle-avm2-movie-unbind (mid)
+  (declare (type u16 mid) (ignorable mid))
+  nil)
 
 (defun hle-avm2-timers-tick (cpu)
   (declare (type isa.avm2:avm2 cpu) (ignorable cpu))

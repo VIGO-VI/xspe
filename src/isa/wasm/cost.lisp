@@ -4,8 +4,9 @@
 ;;;; A wasm module runs on an engine, not on a core: the price of an instruction is that of the code the engine
 ;;;; makes of it. A model of an engine (cost/<engine>.lisp) has a row for each instruction, its class the
 ;;;; instruction's own name, that tools/isameas measured in that engine. An instruction without a row there, and
-;;;; every one under core's GENERIC-CPU, is priced as RV64's are (src/isa/rv64/cost.lisp): by the dearest kind of
-;;;; operation its semantics perform (COST-SEM-ENTRY), so an instruction has a price once it has semantics.
+;;;; every one under core's GENERIC-CPU, is priced as RV64's are (src/isa/rv64/cost.lisp): derived from its
+;;;; DEFINSN semantics via DERIVE-INSN-COST (src/core/cost/derive.lisp), so an instruction has a price once it
+;;;; has semantics.
 
 (in-package :isa.wasm)
 
@@ -15,7 +16,7 @@
   (let* ((i (if (symbolp insn) (find-insn 'wasm insn) insn))
          (class (intern (symbol-name (insn-name i)) :keyword))
          (e (cost-class-entry model class)))
-    (if e (values e class) (cost-sem-entry i))))
+    (if e (values e class) (derive-insn-cost i 'generic-cpu :isa 'wasm))))
 
 (defun wasm-insn-cost-units (insn &optional (model 'generic-cpu))
   "INSN's price as the matcher sums it (COST-UNITS)"

@@ -902,6 +902,7 @@
                  (isa.avm1:avm1-cend cpu) 0
                  (isa.avm1:avm1-cp cpu) 0
                  (isa.avm1:avm1-cplen cpu) 0
+                 (isa.avm1:avm1-scope cpu) 0
                  (isa.avm1:avm1-swfver cpu) (wrap 8 (mem-read 32 (+ +rt-swfix+ swf-ix-ver)))
                  (isa.avm1:avm1-heap cpu) +rt-heap+
                  (isa.avm1:avm1-hend cpu) +rt-heap-end+

@@ -6,8 +6,11 @@
 (defavm1 action-get-variable
   (if (/= (stack-tag -1) +t-str+)
       (raise :refused :address #x1C)
-      (let ((name-ea (wrap 32 (stack-val -1))))
-        (if (= (avm1-obj-get (avm1-globals cpu) name-ea) 1)
+      (let ((name-ea (wrap 32 (stack-val -1)))
+            (sc (avm1-scope cpu)))
+        (declare (type u32 name-ea sc))
+        (if (or (and (/= sc 0) (= (avm1-obj-get sc name-ea) 1))
+                (= (avm1-obj-get (avm1-globals cpu) name-ea) 1))
             (progn (move-sp -1) (push-tv *avm1-res-tag* *avm1-res-val*))
             (raise :unresolved :address name-ea)))))
 
@@ -16,10 +19,11 @@
         (vval (stack-val -1))
         (ntag (stack-tag -2))
         (nea (wrap 32 (stack-val -2))))
+    (declare (type u32 nea))
     (if (/= ntag +t-str+)
         (raise :refused :address #x1D)
         (progn (move-sp -2)
-               (when (= (avm1-obj-set cpu (avm1-globals cpu) nea vtag vval) 0)
+               (when (= (avm1-obj-set cpu (avm1-var-obj cpu) nea vtag vval) 0)
                  (raise :refused :address 1))))))
 
 (defavm1 action-define-local
@@ -30,16 +34,19 @@
     (if (/= ntag +t-str+)
         (raise :refused :address #x3C)
         (progn (move-sp -2)
-               (when (= (avm1-obj-set cpu (avm1-globals cpu) nea vtag vval) 0)
+               (when (= (avm1-obj-set cpu (avm1-var-obj cpu) nea vtag vval) 0)
                  (raise :refused :address 1))))))
 
 (defavm1 action-define-local2
   (if (/= (stack-tag -1) +t-str+)
       (raise :refused :address #x41)
-      (let ((nea (wrap 32 (stack-val -1))))
+      (let ((nea (wrap 32 (stack-val -1)))
+            (o (avm1-var-obj cpu)))
+        (declare (type u32 nea o))
         (move-sp -1)
-        (when (= (avm1-obj-set cpu (avm1-globals cpu) nea +t-undef+ 0) 0)
-          (raise :refused :address 1)))))
+        (when (= (avm1-obj-get o nea) 0)
+          (when (= (avm1-obj-set cpu o nea +t-undef+ 0) 0)
+            (raise :refused :address 1))))))
 
 (defavm1 action-init-object
   (let* ((n (avm1-to-u32 (stack-tag -1) (stack-val -1)))
@@ -159,10 +166,16 @@
                  0))))
 
 (defavm1 action-delete2
-  (let ((kt (stack-tag -1)) (kea (wrap 32 (stack-val -1))))
+  (let ((kt (stack-tag -1)) (kea (wrap 32 (stack-val -1)))
+        (sc (avm1-scope cpu)))
+    (declare (type u32 kea sc))
     (move-sp -1)
     (push-tv +t-bool+
-             (if (= kt +t-str+) (avm1-obj-del (avm1-globals cpu) kea) 0))))
+             (if (= kt +t-str+)
+                 (if (and (/= sc 0) (= (avm1-obj-get sc kea) 1))
+                     (avm1-obj-del sc kea)
+                     (avm1-obj-del (avm1-globals cpu) kea))
+                 0))))
 
 (defun avm1-enumerate (cpu ot oea)
   "push the end sentinel, then the keys of the object (OT, OEA) in reverse"

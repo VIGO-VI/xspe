@@ -337,10 +337,15 @@
         (sxarg (isa.avm1:avm1-xarg cpu))
         (shalt (isa.avm1:avm1-halt cpu))
         (stry (isa.avm1:avm1-tdepth cpu))
+        (sscope (isa.avm1:avm1-scope cpu))
         (oldmv *mv-cur-movie*))
-    (declare (type u32 spc snpc scb scend scp scplen oldmv)
+    (declare (type u32 spc snpc scb scend scp scplen sscope oldmv)
              (type u16 ssp sdepth stry) (type u8 sexc shalt))
     (setq *mv-cur-movie* mid)
+    (setf (isa.avm1:avm1-scope cpu)
+          (if (/= this-obj 0)
+              this-obj
+              (if (< mid +mv-max+) (aref *mv-obj* mid) 0)))
     (setf (isa.avm1:avm1-pc cpu) 0
           (isa.avm1:avm1-npc cpu) 0
           (isa.avm1:avm1-cb cpu) 0
@@ -378,6 +383,7 @@
           (isa.avm1:avm1-exc cpu) sexc
           (isa.avm1:avm1-xarg cpu) sxarg
           (isa.avm1:avm1-tdepth cpu) stry
+          (isa.avm1:avm1-scope cpu) sscope
           (isa.avm1:avm1-halt cpu) shalt)
     nil))
 
@@ -1865,13 +1871,17 @@
     ;; a guest function constructor: make an instance and enter its body
     (unless is-arr
       (let ((fn (if (= (aref (isa.avm1:avm1-tags cpu) nt) isa.avm1:+t-str+)
-                    (let ((g (isa.avm1:avm1-globals cpu)))
-                      (declare (type u32 g))
-                      (if (= (isa.avm1:avm1-obj-get g name) 1)
-                          (if (= isa.avm1:*avm1-res-tag* isa.avm1:+t-fn+)
-                              (wrap 32 isa.avm1:*avm1-res-val*)
-                              0)
-                          0))
+                    (let ((g (isa.avm1:avm1-globals cpu))
+                          (sc (isa.avm1:avm1-scope cpu))
+                          (res 0))
+                      (declare (type u32 g sc res))
+                      (when (and (/= sc 0) (= (isa.avm1:avm1-obj-get sc name) 1)
+                                 (= isa.avm1:*avm1-res-tag* isa.avm1:+t-fn+))
+                        (setq res (wrap 32 isa.avm1:*avm1-res-val*)))
+                      (when (and (= res 0) (= (isa.avm1:avm1-obj-get g name) 1)
+                                 (= isa.avm1:*avm1-res-tag* isa.avm1:+t-fn+))
+                        (setq res (wrap 32 isa.avm1:*avm1-res-val*)))
+                      res)
                     0)))
         (declare (type u32 fn))
         (when (/= fn 0)
@@ -2454,9 +2464,15 @@
             (setq i (+ i 1)))
           (when (> dot 0)
             (let* ((k0 (isa.avm1:avm1-make-str cpu ea (wrap 32 dot)))
-                   (g (isa.avm1:avm1-globals cpu)))
-              (declare (type u32 k0 g))
-              (if (and (/= k0 0) (= (isa.avm1:avm1-obj-get g k0) 1))
+                   (g (isa.avm1:avm1-globals cpu))
+                   (sc (isa.avm1:avm1-scope cpu))
+                   (found 0))
+              (declare (type u32 k0 g sc found))
+              (when (and (/= k0 0) (/= sc 0) (= (isa.avm1:avm1-obj-get sc k0) 1))
+                (setq found 1))
+              (when (and (= found 0) (/= k0 0) (= (isa.avm1:avm1-obj-get g k0) 1))
+                (setq found 1))
+              (if (= found 1)
                   (let ((vt isa.avm1:*avm1-res-tag*) (vv isa.avm1:*avm1-res-val*)
                         (p (wrap 32 (+ dot 1))))
                     (declare (type u8 vt) (type u64 vv) (type u32 p))

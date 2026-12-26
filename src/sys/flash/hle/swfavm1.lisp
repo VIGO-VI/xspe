@@ -220,7 +220,8 @@
             (aref *hle-swf-avm1-sv-scalar* (+ os 15)) (wrap 64 (isa.avm1:avm1-xtag cpu))
             (aref *hle-swf-avm1-sv-scalar* (+ os 16)) (wrap 64 (isa.avm1:avm1-xval cpu))
             (aref *hle-swf-avm1-sv-scalar* (+ os 17)) (wrap 64 (isa.avm1:avm1-heap cpu))
-            (aref *hle-swf-avm1-sv-scalar* (+ os 18)) (wrap 64 (isa.avm1:avm1-hend cpu)))
+            (aref *hle-swf-avm1-sv-scalar* (+ os 18)) (wrap 64 (isa.avm1:avm1-hend cpu))
+            (aref *hle-swf-avm1-sv-scalar* (+ os 19)) (wrap 64 (isa.avm1:avm1-scope cpu)))
       (loop while (< i sp) do
         (setf (aref *hle-swf-avm1-sv-tags* (+ o6 i)) (aref (isa.avm1:avm1-tags cpu) i)
               (aref *hle-swf-avm1-sv-vals* (+ o6 i)) (aref (isa.avm1:avm1-vals cpu) i))
@@ -274,7 +275,8 @@
             (isa.avm1:avm1-xtag cpu) (wrap 8 (aref *hle-swf-avm1-sv-scalar* (+ os 15)))
             (isa.avm1:avm1-xval cpu) (wrap 64 (aref *hle-swf-avm1-sv-scalar* (+ os 16)))
             (isa.avm1:avm1-heap cpu) (wrap 32 (aref *hle-swf-avm1-sv-scalar* (+ os 17)))
-            (isa.avm1:avm1-hend cpu) (wrap 32 (aref *hle-swf-avm1-sv-scalar* (+ os 18))))))
+            (isa.avm1:avm1-hend cpu) (wrap 32 (aref *hle-swf-avm1-sv-scalar* (+ os 18)))
+            (isa.avm1:avm1-scope cpu) (wrap 32 (aref *hle-swf-avm1-sv-scalar* (+ os 19))))))
   nil)
 
 (defun hle-swf-avm1-reset-cpu (vm ix)
@@ -299,6 +301,7 @@
           (isa.avm1:avm1-cp cpu) 0
           (isa.avm1:avm1-cplen cpu) 0
           (isa.avm1:avm1-globals cpu) 0
+          (isa.avm1:avm1-scope cpu) 0
           (isa.avm1:avm1-swfver cpu) (wrap 8 (mem-read 32 (+ ix swf-ix-ver)))
           (isa.avm1:avm1-heap cpu) base
           (isa.avm1:avm1-hend cpu) (wrap 32 (+ base +hle-swf-avm1-stride+))

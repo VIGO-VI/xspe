@@ -31,6 +31,7 @@
     #:avm1-super-base #:avm1-super-proto
     #:*avm1-res-tag* #:*avm1-res-val* #:*avm1-res-depth*
     #:avm1-to-f64 #:avm1-to-i32 #:avm1-to-u32 #:avm1-to-bool #:avm1-val-to-str
+    #:avm1-interfaces-reset-range
     ;; step and run loop (exec.lisp)
     #:avm1-insn-length #:avm1-decode #:avm1-execute #:avm1-step #:avm1-run
     ;; assembler (asm.lisp)

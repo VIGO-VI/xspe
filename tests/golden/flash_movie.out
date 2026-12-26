@@ -458,6 +458,25 @@ geturl f3 red 0 green 2500
 geturl frame4
 geturl unloaded level2
 geturl f4 red 0 green 0
+swf: v8 FWS frames 1 fps 24 tags 3 AVM1
+avm1 implements:
+flash: stage 32x32 frames 1
+before
+false
+noop
+false
+after
+true
+nested-before
+false
+nested-after
+true
+replace-a
+true
+replace-b
+false
+invalid-touched
+false
 swf: v8 FWS frames 3 fps 24 tags 11 AVM1
 avm1 sprite actions:
 flash: stage 320x240 frames 3

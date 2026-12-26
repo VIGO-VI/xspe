@@ -2995,6 +2995,120 @@
   (make-array +avm2-amf0-size+ :element-type '(unsigned-byte 8)
               :initial-contents *avm2-amf0-swf-bytes*))
 
+;; An AVM2 SWF that reads and writes AMF0 typed objects, XML documents and
+;; shared references.  Strings are 1-based: 1 trace, 2 Box, 3 v, 4 Object,
+;; 5 com.TestBox, 6 registerClassAlias, 7 getQualifiedClassName,
+;; 8 getClassByAlias, 9 d, 10 ByteArray, 11 writeByte, 12 position,
+;; 13 readObject, 14 writeObject, 15 length, 16 objectEncoding,
+;; 17 toXMLString, 18 XML, 19 xmarkup, 20 unused, 21 a, 22 b, 23 x.
+(defparameter *avm2-amf0-class-swf-bytes*
+  (let ((code
+          (append
+            (list '(pushnull) '(newclass 0) '(pop)
+                  '(findpropstrict 6) '(pushstring 5) '(getlex 2)
+                  '(callproperty 6 2) '(pop)
+                  ;; typed object read
+                  '(findpropstrict 10) '(constructprop 10 0) '(setlocal_1)
+                  '(getlocal_1) '(pushbyte 0) '(setproperty 16))
+            (loop for b in '(16 0 11 99 111 109 46 84 101 115 116 66 111 120
+                             0 1 118 0 64 69 0 0 0 0 0 0
+                             0 1 100 2 0 2 104 105 0 0 9)
+                  append (list '(getlocal_1) (list 'pushshort b)
+                               '(callpropvoid 11 1)))
+            (list '(getlocal_1) '(pushbyte 0) '(setproperty 12)
+                  '(getlocal_1) '(callproperty 13 0) '(setlocal_2)
+                  '(findpropstrict 1) '(findpropstrict 7) '(getlocal_2)
+                  '(callproperty 7 1) '(callpropvoid 1 1)
+                  '(findpropstrict 1) '(getlocal_2) '(getproperty 3)
+                  '(callpropvoid 1 1)
+                  '(findpropstrict 1) '(getlocal_2) '(getslot 1)
+                  '(callpropvoid 1 1)
+                  '(findpropstrict 1) '(getlocal_2) '(getproperty 9)
+                  '(callpropvoid 1 1)
+                  ;; typed object write
+                  '(findpropstrict 10) '(constructprop 10 0) '(setlocal_1)
+                  '(getlocal_1) '(pushbyte 0) '(setproperty 16)
+                  '(getlocal_1) '(getlocal_2) '(callpropvoid 14 1)
+                  '(findpropstrict 1) '(getlocal_1) '(getproperty 15)
+                  '(callpropvoid 1 1)
+                  '(getlocal_1) '(pushbyte 0) '(setproperty 12)
+                  '(getlocal_1) '(callproperty 13 0) '(setlocal_2)
+                  '(findpropstrict 1) '(findpropstrict 7) '(getlocal_2)
+                  '(callproperty 7 1) '(callpropvoid 1 1)
+                  '(findpropstrict 1) '(getlocal_2) '(getproperty 3)
+                  '(callpropvoid 1 1)
+                  '(findpropstrict 1) '(getlocal_2) '(getslot 1)
+                  '(callpropvoid 1 1)
+                  '(findpropstrict 1) '(getlocal_2) '(getproperty 9)
+                  '(callpropvoid 1 1)
+                  ;; XML document read and reference
+                  '(findpropstrict 10) '(constructprop 10 0) '(setlocal_1)
+                  '(getlocal_1) '(pushbyte 0) '(setproperty 16))
+            (loop for b in '(3 0 1 97 15 0 0 0 4 60 120 47 62
+                             0 1 98 7 0 1 0 0 9)
+                  append (list '(getlocal_1) (list 'pushshort b)
+                               '(callpropvoid 11 1)))
+            (list '(getlocal_1) '(pushbyte 0) '(setproperty 12)
+                  '(getlocal_1) '(callproperty 13 0) '(setlocal_2)
+                  '(findpropstrict 1) '(getlocal_2) '(getproperty 21)
+                  '(callproperty 17 0) '(callpropvoid 1 1)
+                  '(findpropstrict 1) '(getlocal_2) '(getproperty 22)
+                  '(callproperty 17 0) '(callpropvoid 1 1)
+                  ;; XML document write
+                  '(findpropstrict 18) '(pushstring 19) '(constructprop 18 1)
+                  '(setlocal 4)
+                  '(findpropstrict 10) '(constructprop 10 0) '(setlocal_1)
+                  '(getlocal_1) '(pushbyte 0) '(setproperty 16)
+                  '(getlocal_1) '(getlocal 4) '(callpropvoid 14 1)
+                  '(findpropstrict 1) '(getlocal_1) '(getproperty 15)
+                  '(callpropvoid 1 1)
+                  '(getlocal_1) '(pushbyte 0) '(setproperty 12)
+                  '(getlocal_1) '(callproperty 13 0) '(setlocal_3)
+                  '(findpropstrict 1) '(getlocal_3) '(callproperty 17 0)
+                  '(callpropvoid 1 1)
+                  ;; shared subobject writer reference
+                  '(findpropstrict 4) '(constructprop 4 0) '(setlocal_2)
+                  '(findpropstrict 4) '(constructprop 4 0) '(setlocal 4)
+                  '(getlocal 4) '(pushbyte 1) '(setproperty 23)
+                  '(getlocal_2) '(getlocal 4) '(setproperty 21)
+                  '(getlocal_2) '(getlocal 4) '(setproperty 22)
+                  '(findpropstrict 10) '(constructprop 10 0) '(setlocal_1)
+                  '(getlocal_1) '(pushbyte 0) '(setproperty 16)
+                  '(getlocal_1) '(getlocal_2) '(callpropvoid 14 1)
+                  '(findpropstrict 1) '(getlocal_1) '(getproperty 15)
+                  '(callpropvoid 1 1)
+                  '(getlocal_1) '(pushbyte 0) '(setproperty 12)
+                  '(getlocal_1) '(callproperty 13 0) '(setlocal_2)
+                  '(findpropstrict 1) '(getlocal_2) '(getproperty 21)
+                  '(getproperty 23) '(callpropvoid 1 1)
+                  '(findpropstrict 1) '(getlocal_2) '(getproperty 22)
+                  '(getproperty 23) '(callpropvoid 1 1)
+                  '(returnvoid)))))
+    (isa.avm2:avm2-swf-bytes
+      (isa.avm2:avm2-abc-bytes
+        :strings '("trace" "Box" "v" "Object" "com.TestBox"
+                   "registerClassAlias" "getQualifiedClassName"
+                   "getClassByAlias" "d" "ByteArray" "writeByte"
+                   "position" "readObject" "writeObject" "length"
+                   "objectEncoding" "toXMLString" "XML" "<x/>" "unused"
+                   "a" "b" "x")
+        :namespaces '((22 1))
+        :multinames (loop for i from 1 to 23 collect (list 7 1 i))
+        :classes (list '(:name 2 :super 4 :init 1
+                         :itraits ((:slot 3 1 0 0))))
+        :scripts (list '(:init 0 :straits ((:class 2 0))))
+        :methods (list
+                   (list :nparams 0 :locals 5 :maxstack 16 :code code)
+                   '(:nparams 0 :locals 2 :maxstack 4
+                     :code ((getlocal_0) (pushscope)
+                            (getlocal_0) (constructsuper 0)
+                            (returnvoid)))))
+      :symbols '((0 "Box")))))
+(defconstant +avm2-amf0-class-size+ (length *avm2-amf0-class-swf-bytes*))
+(defparameter *avm2-amf0-class-swf*
+  (make-array +avm2-amf0-class-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm2-amf0-class-swf-bytes*))
+
 ;; An AVM2 SWF whose Ext class implements writeExternal and readExternal.
 ;; Strings are 1-based: 1 trace, 2 Ext, 3 Object, 4 writeExternal,
 ;; 5 readExternal, 6 writeByte, 7 readByte, 8 write, 9 read, 10 ByteArray,
@@ -13442,6 +13556,11 @@
   ;; AVM2 ByteArray objectEncoding AMF0 writeObject and readObject
   (put-table +rt-swf+ *avm2-amf0-swf* 0 +avm2-amf0-size+)
   (when (= (rt-load +avm2-amf0-size+) 1)
+    (when (= (rt-start) 1) (mv-goto 0 1 0) (rt-run 100000))
+    (rt-report))
+  ;; AVM2 AMF0 typed objects, XML documents and shared references
+  (put-table +rt-swf+ *avm2-amf0-class-swf* 0 +avm2-amf0-class-size+)
+  (when (= (rt-load +avm2-amf0-class-size+) 1)
     (when (= (rt-start) 1) (mv-goto 0 1 0) (rt-run 100000))
     (rt-report))
   ;; AVM2 AMF3 externalizable writeExternal and readExternal

@@ -1836,6 +1836,25 @@ ok
 avm2: returned
 swf: v9 FWS frames 1 fps 25 tags 5 AVM2
 flash: stage 0x0 frames 1
+Box
+42
+42
+hi
+37
+Box
+42
+42
+hi
+<x/>
+<x/>
+9
+<x/>
+29
+1
+1
+avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 5 AVM2
+flash: stage 0x0 frames 1
 write
 7
 read

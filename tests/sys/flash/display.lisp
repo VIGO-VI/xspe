@@ -705,6 +705,65 @@
   (make-array +avm2-filter-size+ :element-type '(unsigned-byte 8)
               :initial-contents *avm2-filter-swf-bytes*))
 
+;; An AVM2 SWF that scrolls and clips Sprites with DisplayObject.scrollRect.
+;; Strings are 1-based: 2 stage, 3 Sprite, 4 graphics, 5 Rectangle,
+;; 6 beginFill, 7 drawRect, 8 scrollRect, 9 addChild.
+(defparameter *avm2-scrollrect-swf-bytes*
+  (isa.avm2:avm2-swf-bytes
+    (isa.avm2:avm2-abc-bytes
+      :strings '("" "stage" "Sprite" "graphics" "Rectangle" "beginFill"
+                 "drawRect" "scrollRect" "addChild" "x" "y")
+      :namespaces '((22 1))
+      :multinames (cons '(7 1 1) (loop for i from 2 to 11 collect (list 7 1 i)))
+      :methods
+      (list
+        '(:nparams 0 :locals 6 :maxstack 12
+          :code
+          ((getlex 2) (setlocal 1)
+           ;; red field with a blue inner square scrolled by (10, 5)
+           (findpropstrict 3) (constructprop 3 0) (setlocal 2)
+           (getlocal 2) (getproperty 4) (setlocal 3)
+           (getlocal 3) (pushshort 16711680) (callpropvoid 6 1)
+           (getlocal 3) (pushbyte 0) (pushbyte 0) (pushbyte 40) (pushbyte 20)
+           (callpropvoid 7 4)
+           (getlocal 3) (pushshort 255) (callpropvoid 6 1)
+           (getlocal 3) (pushbyte 10) (pushbyte 5) (pushbyte 8) (pushbyte 6)
+           (callpropvoid 7 4)
+           (findpropstrict 5) (pushbyte 10) (pushbyte 5) (pushbyte 8)
+           (pushbyte 6) (constructprop 5 4) (setlocal 4)
+           (getlocal 2) (getlocal 4) (setproperty 8)
+           (getlocal 1) (getlocal 2) (callpropvoid 9 1)
+           ;; translated green Sprite with the same scrollRect
+           (findpropstrict 3) (constructprop 3 0) (setlocal 2)
+           (getlocal 2) (getproperty 4) (setlocal 3)
+           (getlocal 3) (pushshort 65280) (callpropvoid 6 1)
+           (getlocal 3) (pushbyte 0) (pushbyte 0) (pushbyte 40) (pushbyte 20)
+           (callpropvoid 7 4)
+           (findpropstrict 5) (pushbyte 10) (pushbyte 5) (pushbyte 8)
+           (pushbyte 6) (constructprop 5 4) (setlocal 4)
+           (getlocal 2) (getlocal 4) (setproperty 8)
+           (getlocal 2) (pushbyte 20) (setproperty 10)
+           (getlocal 2) (pushbyte 10) (setproperty 11)
+           (getlocal 1) (getlocal 2) (callpropvoid 9 1)
+           ;; a cleared scrollRect shows the whole red square
+           (findpropstrict 3) (constructprop 3 0) (setlocal 2)
+           (getlocal 2) (getproperty 4) (setlocal 3)
+           (getlocal 3) (pushshort 16711680) (callpropvoid 6 1)
+           (getlocal 3) (pushbyte 0) (pushbyte 0) (pushbyte 4) (pushbyte 4)
+           (callpropvoid 7 4)
+           (findpropstrict 5) (pushbyte 0) (pushbyte 0) (pushbyte 1)
+           (pushbyte 1) (constructprop 5 4) (setlocal 4)
+           (getlocal 2) (getlocal 4) (setproperty 8)
+           (getlocal 2) (pushnull) (setproperty 8)
+           (getlocal 2) (pushbyte 40) (setproperty 10)
+           (getlocal 2) (pushbyte 10) (setproperty 11)
+           (getlocal 1) (getlocal 2) (callpropvoid 9 1)
+           (returnvoid)))))))
+(defconstant +avm2-scrollrect-size+ (length *avm2-scrollrect-swf-bytes*))
+(defparameter *avm2-scrollrect-swf*
+  (make-array +avm2-scrollrect-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm2-scrollrect-swf-bytes*))
+
 ;; An AVM2 SWF that draws a red 20 x 20 square through the Graphics API and adds
 ;; it to the stage. Strings are 1-based in the pool: 2 "trace", 3 "stage",
 ;; 4 "Sprite", 5 "graphics", 6 "beginFill", 7 "drawRect", 8 "endFill", 9 "addChild".
@@ -10657,6 +10716,23 @@
                    (18 10) (12 9) (12 14)
                    (29 10) (30 10) (33 10) (34 10) (37 10) (38 10)
                    (30 20) (33 20) (34 20) (37 20)))
+        (host-write-string " px ")
+        (host-write-udec (first p)) (host-write-string ",")
+        (host-write-udec (second p)) (host-write-string "=")
+        (host-write-hex (mem-read 32 (+ *fb-ea*
+                                        (* 4 (+ (* (second p) 64) (first p))))) 8))
+      (host-newline)))
+  ;; AVM2 DisplayObject.scrollRect clipping, scrolling and clearing
+  (put-table +rt-swf+ *avm2-scrollrect-swf* 0 +avm2-scrollrect-size+)
+  (when (= (rt-load +avm2-scrollrect-size+) 1)
+    (when (= (rt-start) 1) (mv-goto 0 1 0) (rt-run 100000))
+    (rt-report)
+    (when (= (fb-alloc 64 64) 1)
+      (hle-avm2-render)
+      (host-write-string "avm2 scrollrect hash ") (host-write-hex (fb-hash) 16)
+      (dolist (p '((0 0) (7 5) (8 0) (0 6) (10 0)
+                   (20 10) (27 15) (28 10) (20 16)
+                   (40 10) (43 13) (44 13)))
         (host-write-string " px ")
         (host-write-udec (first p)) (host-write-string ",")
         (host-write-udec (second p)) (host-write-string "=")

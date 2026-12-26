@@ -150,6 +150,7 @@
 (defparameter *hle-inner-str* 0)
 (defparameter *hle-knockout-str* 0)
 (defparameter *hle-hideobject-str* 0)
+(defparameter *hle-scrollrect-str* 0)
 (defparameter *hle-blurfilter-class* 0)
 (defparameter *hle-dropshadowfilter-class* 0)
 (defparameter *hle-timer-class* 0)

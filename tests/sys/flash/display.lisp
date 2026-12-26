@@ -1933,6 +1933,59 @@
   (make-array +avm1-png-size+ :element-type '(unsigned-byte 8)
               :initial-contents *avm1-png-swf-bytes*))
 
+;; An AVM1 SWF that stops frame 1, gives an empty clip an onUnload handler
+;; that resumes the root and traces, removes the clip, traces after the
+;; call, and shows frame 2 with a trace.
+(defparameter *avm1-unload-swf-bytes*
+  (let* ((act1 (tsw-tag 12
+                 (isa.avm1:avm1-assemble
+                   '((isa.avm1::action-push (:i32 0) (:str "_root"))
+                     (isa.avm1::action-get-variable)
+                     (isa.avm1::action-push (:str "stop"))
+                     (isa.avm1::action-call-method)
+                     (isa.avm1::action-pop)
+                     (isa.avm1::action-push (:i32 1) (:str "mc") (:i32 2)
+                                            (:str "_root"))
+                     (isa.avm1::action-get-variable)
+                     (isa.avm1::action-push (:str "createEmptyMovieClip"))
+                     (isa.avm1::action-call-method)
+                     (isa.avm1::action-store-register 1)
+                     (isa.avm1::action-pop)
+                     (isa.avm1::action-push (:reg 1) (:str "onUnload"))
+                     (isa.avm1::action-define-function ""
+                       ()
+                       ((isa.avm1::action-push (:str "unloaded"))
+                        (isa.avm1::action-trace)
+                        (isa.avm1::action-push (:i32 0) (:str "_root"))
+                        (isa.avm1::action-get-variable)
+                        (isa.avm1::action-push (:str "play"))
+                        (isa.avm1::action-call-method)
+                        (isa.avm1::action-pop)
+                        (isa.avm1::action-push :undef)
+                        (isa.avm1::action-return)))
+                     (isa.avm1::action-set-member)
+                     (isa.avm1::action-push (:i32 0) (:reg 1)
+                                            (:str "removeMovieClip"))
+                     (isa.avm1::action-call-method)
+                     (isa.avm1::action-pop)
+                     (isa.avm1::action-push (:str "after"))
+                     (isa.avm1::action-trace)))))
+         (show1 (tsw-tag 1 nil))
+         (act2 (tsw-tag 12
+                 (isa.avm1:avm1-assemble
+                   '((isa.avm1::action-push (:str "frame2"))
+                     (isa.avm1::action-trace)))))
+         (show2 (tsw-tag 1 nil))
+         (end (tsw-tag 0 nil))
+         (body (append (tsw-rect 0 1280 0 1280) (list 0 24) (tsw-u16 2)
+                       act1 show1 act2 show2 end))
+         (flen (+ 8 (length body))))
+    (append (list 70 87 83 8) (tsw-u32 flen) body)))
+(defconstant +avm1-unload-size+ (length *avm1-unload-swf-bytes*))
+(defparameter *avm1-unload-swf*
+  (make-array +avm1-unload-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm1-unload-swf-bytes*))
+
 ;; An AVM1 SWF whose frame action traces the loaded and total byte counts.
 (defparameter *avm1-bytes-swf-bytes*
   (let* ((bg (tsw-tag 9 (list 255 255 255)))
@@ -2616,6 +2669,14 @@
     (host-write-string " red ") (host-write-udec (fb-count #xFFFF0000))
     (host-write-string " white ") (host-write-udec (fb-count #xFFFFFFFF))
     (host-newline))
+  ;; AVM1 removeMovieClip fires the clip's onUnload handler, which can
+  ;; resume the root timeline
+  (put-table +rt-swf+ *avm1-unload-swf* 0 +avm1-unload-size+)
+  (when (= (rt-load +avm1-unload-size+) 1)
+    (host-write-string "avm1 unload:") (host-newline)
+    (when (= (rt-start) 1)
+      (movie-run)
+      (movie-run)))
   ;; AVM1 root MovieClip getBytesLoaded and getBytesTotal report the SWF size
   (put-table +rt-swf+ *avm1-bytes-swf* 0 +avm1-bytes-size+)
   (when (= (rt-load +avm1-bytes-size+) 1)

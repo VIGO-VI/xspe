@@ -259,6 +259,7 @@
 (defparameter *avm1-key-position* 0)
 (defparameter *avm1-key-duration* 0)
 (defparameter *avm1-key-onsoundcomplete* 0)
+(defparameter *avm1-key-onunload* 0)
 (defparameter *hle-tf-path* (make-array +mv-max+ :element-type '(unsigned-byte 16) :initial-element 0))
 (defparameter *hle-tf-wx* 0)
 (defparameter *hle-tf-wy* 0)
@@ -379,6 +380,15 @@
           (isa.avm1:avm1-tdepth cpu) stry
           (isa.avm1:avm1-halt cpu) shalt)
     nil))
+
+(defun hle-avm1-fire-handler (cpu o key mid)
+  "call the function stored at property KEY of clip object O, as O in movie MID"
+  (declare (type isa.avm1:avm1 cpu) (type u32 o key) (type u16 mid))
+  (when (and (/= o 0) (/= key 0)
+             (= (isa.avm1:avm1-obj-get o key) 1)
+             (= isa.avm1:*avm1-res-tag* isa.avm1:+t-fn+))
+    (hle-avm1-call-fn cpu (wrap 32 isa.avm1:*avm1-res-val*) o mid))
+  nil)
 
 (defun hle-timer-call (cpu fn)
   "run the interval function FN in a fresh call frame and restore the timeline state"
@@ -1718,6 +1728,9 @@
                    (return-from hle-avm1-call-method
                      (hle-avm1-ret cpu base isa.avm1:+t-obj+ (wrap 64 o)))))))
           ((and (= nargs 0) (mov-name-is name "removeMovieClip"))
+           (let ((o (if (< mid +mv-max+) (aref *mv-obj* mid) 0)))
+             (declare (type u32 o))
+             (hle-avm1-fire-handler cpu o *avm1-key-onunload* mid))
            (mv-remove-clip mid))
           ((mov-name-is name "addProperty")
            (return-from hle-avm1-call-method
@@ -2000,7 +2013,8 @@
           *avm1-key-variable* (make-avm1-lit cpu "variable")
           *avm1-key-position* (make-avm1-lit cpu "position")
           *avm1-key-duration* (make-avm1-lit cpu "duration")
-          *avm1-key-onsoundcomplete* (make-avm1-lit cpu "onSoundComplete"))
+          *avm1-key-onsoundcomplete* (make-avm1-lit cpu "onSoundComplete")
+          *avm1-key-onunload* (make-avm1-lit cpu "onUnload"))
     (let ((key (isa.avm1:avm1-make-obj cpu 8)))
       (when (/= key 0)
         (isa.avm1:avm1-obj-set cpu g (make-avm1-lit cpu "Key") isa.avm1:+t-obj+ key)

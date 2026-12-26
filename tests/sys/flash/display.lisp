@@ -3632,6 +3632,102 @@
   (make-array +avm2-hit-size+ :element-type '(unsigned-byte 8)
               :initial-contents *avm2-hit-swf-bytes*))
 
+;; An AVM2 document with a placed timeline sprite holding a red shape and a
+;; fallback-font TextField.  Hit tests cover the placed clip's translated
+;; timeline shape and the TextField's glyph pixels, then pointer clicks resolve
+;; both as event targets.  Strings are 1-based: 1 trace, 2 Main, 3 MovieClip,
+;; 4 placed, 5 TextField, 6 text, 7 name, 8 root, 9 field, 10 HI, 11 x, 12 y,
+;; 13 addChild, 14 addEventListener, 15 mouseDown, 16 hitTestPoint,
+;; 17 placed-in, 18 placed-out, 19 field-glyph-in, 20 field-gap,
+;; 21 field-bounds-in, 22 field-out, 23 currentTarget, 24 eventPhase, 25 target,
+;; 26 stage.
+(defparameter *avm2-place-hit-swf-bytes*
+  (let* ((shape (tsw-tag 2 (append (tsw-u16 1) (tsw-rect 100 500 100 500)
+                                   (list 1 0 255 0 0) (list 0) (list #x10)
+                                   (tsw-square-records 100 100 400))))
+         (place-inner (tsw-tag 26 (list 2 1 0 1 0)))
+         (show (tsw-tag 1 nil))
+         (sprite (tsw-tag 39 (append (tsw-u16 2) (tsw-u16 1)
+                                     place-inner show (tsw-tag 0 nil))))
+         (place (tsw-tag 26 (append (list 38 1 0 2 0)
+                                    (tsw-matrix-translate 200 120)
+                                    (loop for ch across "placed"
+                                          collect (char-code ch))
+                                    (list 0)))))
+    (isa.avm2:avm2-swf-bytes
+      (isa.avm2:avm2-abc-bytes
+        :strings '("trace" "Main" "MovieClip" "placed" "TextField"
+                   "text" "name" "root" "field" "HI" "x" "y" "addChild"
+                   "addEventListener" "mouseDown" "hitTestPoint"
+                   "placed-in" "placed-out" "field-glyph-in" "field-gap"
+                   "field-bounds-in" "field-out" "currentTarget" "eventPhase"
+                   "target" "stage")
+        :namespaces '((22 1))
+        :multinames (loop for i from 1 to 26 collect (list 7 1 i))
+        :methods (list
+                  '(:nparams 0 :locals 2 :maxstack 2
+                    :code ((returnvoid)))
+                  '(:nparams 0 :locals 4 :maxstack 8
+                    :code ((getlocal_0) (pushscope)
+                           (getlocal_0) (constructsuper 0)
+                           (getlocal_0) (pushstring 8) (setproperty 7)
+                           (getlocal_0) (getproperty 26) (setlocal_1)
+                           (getlocal_1) (pushstring 26) (setproperty 7)
+                           (findpropstrict 5) (constructprop 5 0) (setlocal_2)
+                           (getlocal_2) (pushstring 10) (setproperty 6)
+                           (getlocal_2) (pushbyte 80) (setproperty 11)
+                           (getlocal_2) (pushbyte 50) (setproperty 12)
+                           (getlocal_2) (pushstring 9) (setproperty 7)
+                           (getlocal_0) (getlocal_2) (callpropvoid 13 1)
+                           (newfunction 2) (setlocal_3)
+                           (getlocal_2) (pushstring 15) (getlocal_3) (pushfalse)
+                           (callpropvoid 14 3)
+                           (getlocal_0) (getproperty 4) (pushstring 15)
+                           (getlocal_3) (pushfalse) (callpropvoid 14 3)
+                           (getlocal_0) (pushstring 15) (getlocal_3) (pushfalse)
+                           (callpropvoid 14 3)
+                           (getlocal_1) (pushstring 15) (getlocal_3) (pushfalse)
+                           (callpropvoid 14 3)
+                           ;; placed timeline clip at stage 20,15
+                           (findpropstrict 1) (pushstring 17)
+                           (getlocal_0) (getproperty 4)
+                           (pushbyte 20) (pushbyte 15) (pushtrue)
+                           (callproperty 16 3) (callpropvoid 1 2)
+                           (findpropstrict 1) (pushstring 18)
+                           (getlocal_0) (getproperty 4)
+                           (pushbyte 50) (pushbyte 50) (pushtrue)
+                           (callproperty 16 3) (callpropvoid 1 2)
+                           ;; TextField glyph pixel at 84,50, gap at 86,50
+                           (findpropstrict 1) (pushstring 19)
+                           (getlocal_2) (pushbyte 84) (pushbyte 50) (pushtrue)
+                           (callproperty 16 3) (callpropvoid 1 2)
+                           (findpropstrict 1) (pushstring 20)
+                           (getlocal_2) (pushbyte 86) (pushbyte 50) (pushtrue)
+                           (callproperty 16 3) (callpropvoid 1 2)
+                           (findpropstrict 1) (pushstring 21)
+                           (getlocal_2) (pushbyte 86) (pushbyte 50) (pushfalse)
+                           (callproperty 16 3) (callpropvoid 1 2)
+                           (findpropstrict 1) (pushstring 22)
+                           (getlocal_2) (pushbyte 100) (pushbyte 50) (pushfalse)
+                           (callproperty 16 3) (callpropvoid 1 2)
+                           (returnvoid)))
+                  '(:nparams 1 :locals 2 :maxstack 6
+                    :code ((getlocal_0) (pushscope)
+                           (findpropstrict 1)
+                           (getlocal_1) (getproperty 23) (getproperty 7)
+                           (getlocal_1) (getproperty 24)
+                           (getlocal_1) (getproperty 25) (getproperty 7)
+                           (callpropvoid 1 3)
+                           (returnvoid))))
+        :classes (list '(:name 2 :super 3 :init 1))
+        :scripts (list '(:init 0 :straits ((:class 2 0)))))
+      :symbols '((0 "Main"))
+      :extra-tags (list shape sprite place))))
+(defconstant +avm2-place-hit-size+ (length *avm2-place-hit-swf-bytes*))
+(defparameter *avm2-place-hit-swf*
+  (make-array +avm2-place-hit-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm2-place-hit-swf-bytes*))
+
 (defun grad-px (x y)
   "write the framebuffer pixel X,Y of the gradient fixture as 8 hex digits"
   (declare (type u32 x y))
@@ -4451,6 +4547,23 @@
     (flash-pointer-up)
     (rt-slice 100000)
     (flash-pointer-move 25 16)
+    (rt-slice 100000)
+    (flash-pointer-down)
+    (rt-slice 100000)
+    (rt-report))
+  ;; AVM2 placed timeline clip and TextField glyph hit testing
+  (put-table +rt-swf+ *avm2-place-hit-swf* 0 +avm2-place-hit-size+)
+  (when (= (rt-load +avm2-place-hit-size+) 1)
+    (host-write-string "avm2 place hit:") (host-newline)
+    (when (= (rt-start) 1)
+      (rt-slice 100000))
+    (flash-pointer-move 20 15)
+    (rt-slice 100000)
+    (flash-pointer-down)
+    (rt-slice 100000)
+    (flash-pointer-up)
+    (rt-slice 100000)
+    (flash-pointer-move 88 50)
     (rt-slice 100000)
     (flash-pointer-down)
     (rt-slice 100000)

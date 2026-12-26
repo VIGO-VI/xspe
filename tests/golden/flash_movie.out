@@ -411,4 +411,8 @@ swf: v9 FWS frames 1 fps 25 tags 10 AVM2
 flash: stage 0x0 frames 1
 avm2: returned
 avm2 display sync red 5000 white 46100 half FFFE7F7F hidden FFFFFFFF scaled FFFF0000 green FF7FFE7F blue FFFFFFFF
+swf: v9 FWS frames 1 fps 25 tags 4 AVM2
+flash: stage 0x0 frames 1
+avm2: returned
+avm2 transform red 200 green 200 blue 200 yellow 200 red px FFFF0000 red px2 FFFF0000 green px FF00FF00 green px2 FF00FF00 blue px FF0000FF blue px2 FF0000FF yellow px FFFFFF00 yellow px2 FFFFFF00
 [exit 0]

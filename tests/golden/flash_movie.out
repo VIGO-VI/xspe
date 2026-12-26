@@ -552,4 +552,12 @@ big-gap false
 big-out false
 avm2: returned
 avm2 font hit hash 008007DA18C7DEDE red 708
+swf: v9 FWS frames 1 fps 25 tags 11 AVM2
+avm2 placed mask:
+flash: stage 0x0 frames 1
+mask-in true
+mask-out false
+shape-out false
+avm2: returned
+avm2 placed mask hash 0C7FFF9FF0800360 red 4800 green 0 blue 1600 blue px FF0000FF red px FFFF0000 out px FFFFFFFF
 [exit 0]

@@ -112,6 +112,12 @@ avm1 jpeg hash 008007FFFF7DF801 red 0 white 4095 px FFFE0000
 swf: v8 FWS frames 1 fps 24 tags 5 AVM1
 flash: stage 64x64 frames 1
 avm1 png hash 008007FF8CDA6AA6 red 100 white 3996
+swf: v8 FWS frames 2 fps 24 tags 5 AVM1
+avm1 unload:
+flash: stage 64x64 frames 2
+unloaded
+after
+frame2
 swf: v8 FWS frames 1 fps 24 tags 4 AVM1
 avm1 bytes:
 flash: stage 64x64 frames 1

@@ -2492,6 +2492,74 @@
          (show (tsw-tag 1 nil)) (end (tsw-tag 0 nil)))
     (tsw-avm1-loadmovie-shell (append act1 show end) 1)))
 
+;; A loaded AVM1 movie with its own ExportAssets bitmap library.  Its frame
+;; action calls BitmapData.loadBitmap and traces pixels, dimensions,
+;; transparency and a missing name from the loaded library, not the root.
+(defparameter *avm1-loadbitmap-movie-swf-bytes*
+  (let* ((bmp (tsw-tag 20 (append (tsw-u16 3) (list 5) (tsw-u16 2) (tsw-u16 2)
+                                  '(120 218 99 248 207 0 4 80 226 255 255 255
+                                    0 35 236 5 251))))
+         (exp (tsw-tag 56 (append (tsw-u16 1) (tsw-u16 3)
+                                  (loop for ch across "libbmp" collect (char-code ch))
+                                  (list 0))))
+         (act (tsw-tag 12 (isa.avm1:avm1-assemble
+                '((isa.avm1::action-push (:str "libbmp"))
+                  (isa.avm1::action-push (:i32 1) (:str "BitmapData"))
+                  (isa.avm1::action-get-variable)
+                  (isa.avm1::action-push (:str "loadBitmap"))
+                  (isa.avm1::action-call-method)
+                  (isa.avm1::action-store-register 1)
+                  (isa.avm1::action-pop)
+                  (isa.avm1::action-push (:i32 0) (:i32 0)
+                                         (:i32 2) (:reg 1) (:str "getPixel"))
+                  (isa.avm1::action-call-method) (isa.avm1::action-trace)
+                  (isa.avm1::action-push (:i32 0) (:i32 1)
+                                         (:i32 2) (:reg 1) (:str "getPixel"))
+                  (isa.avm1::action-call-method) (isa.avm1::action-trace)
+                  (isa.avm1::action-push (:i32 1) (:i32 0)
+                                         (:i32 2) (:reg 1) (:str "getPixel"))
+                  (isa.avm1::action-call-method) (isa.avm1::action-trace)
+                  (isa.avm1::action-push (:i32 1) (:i32 1)
+                                         (:i32 2) (:reg 1) (:str "getPixel"))
+                  (isa.avm1::action-call-method) (isa.avm1::action-trace)
+                  (isa.avm1::action-push (:reg 1) (:str "width"))
+                  (isa.avm1::action-get-member) (isa.avm1::action-trace)
+                  (isa.avm1::action-push (:reg 1) (:str "height"))
+                  (isa.avm1::action-get-member) (isa.avm1::action-trace)
+                  (isa.avm1::action-push (:reg 1) (:str "transparent"))
+                  (isa.avm1::action-get-member) (isa.avm1::action-trace)
+                  (isa.avm1::action-push (:str "missing"))
+                  (isa.avm1::action-push (:i32 1) (:str "BitmapData"))
+                  (isa.avm1::action-get-variable)
+                  (isa.avm1::action-push (:str "loadBitmap"))
+                  (isa.avm1::action-call-method) (isa.avm1::action-trace)))))
+         (bg (tsw-tag 9 (list 0 0 0)))
+         (show (tsw-tag 1 nil))
+         (end (tsw-tag 0 nil))
+         (body (append (tsw-rect 0 640 0 640) (list 0 24) (tsw-u16 1)
+                       bg bmp exp act show end))
+         (flen (+ 8 (length body))))
+    (append (list 70 87 83 8) (tsw-u32 flen) body)))
+(defconstant +avm1-loadbitmap-movie-size+
+  (length *avm1-loadbitmap-movie-swf-bytes*))
+(defparameter *avm1-loadbitmap-movie-swf*
+  (make-array +avm1-loadbitmap-movie-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm1-loadbitmap-movie-swf-bytes*))
+
+;; A one-frame host that loads the bitmap-library movie into level 1.
+(defparameter *avm1-loadbitmap-host-swf-bytes*
+  (let* ((act1 (tsw-tag 12 (isa.avm1:avm1-assemble
+                   '((isa.avm1::action-push (:i32 1) (:str "libbitmap.swf")
+                                            (:i32 2) (:str "loadMovieNum"))
+                     (isa.avm1::action-call-function)
+                     (isa.avm1::action-pop)))))
+         (show (tsw-tag 1 nil)) (end (tsw-tag 0 nil)))
+    (tsw-avm1-loadmovie-shell (append act1 show end) 1)))
+(defconstant +avm1-loadbitmap-host-size+ (length *avm1-loadbitmap-host-swf-bytes*))
+(defparameter *avm1-loadbitmap-host-swf*
+  (make-array +avm1-loadbitmap-host-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm1-loadbitmap-host-swf-bytes*))
+
 ;; MovieClipLoader: callbacks on the loader trace the target name, progress
 ;; bytes, status and first-frame count; frame 2 requests a missing file.
 (defparameter *avm1-loadmovie-loader-swf-bytes*
@@ -8967,6 +9035,15 @@
       (host-write-string " px ")
       (host-write-hex (mem-read 32 (+ *fb-ea* (* 4 (+ (* 20 *fb-w*) 20)))) 8)
       (host-newline))
+    (rt-report))
+  ;; AVM1 BitmapData.loadBitmap resolves exports in a loaded movie library
+  (lib:ref-host-file-put "libbitmap.swf" *avm1-loadbitmap-movie-swf-bytes*)
+  (put-table +rt-swf+ *avm1-loadbitmap-host-swf* 0 +avm1-loadbitmap-host-size+)
+  (when (= (rt-load +avm1-loadbitmap-host-size+) 1)
+    (host-write-string "avm1 loadbitmap loaded:") (host-newline)
+    (when (= (rt-start) 1)
+      (movie-run)
+      (movie-run))
     (rt-report))
   (put-table +rt-swf+ *avm1-loadmovie-loader-swf* 0 +avm1-loadmovie-loader-size+)
   (when (= (rt-load +avm1-loadmovie-loader-size+) 1)

@@ -98,6 +98,12 @@
 (defparameter *ld-fps* (make-array +mv-dict-max+ :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *ld-bg* (make-array +mv-dict-max+ :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *ld-has-bg* (make-array +mv-dict-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+;; ExportAssets names per loaded movie dictionary.
+(defconstant +ld-exp-max+ 128)
+(defparameter *ld-exp-n* (make-array +mv-dict-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *ld-exp-cid* (make-array (* +mv-dict-max+ +ld-exp-max+) :element-type '(unsigned-byte 16) :initial-element 0))
+(defparameter *ld-exp-ea* (make-array (* +mv-dict-max+ +ld-exp-max+) :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *ld-exp-len* (make-array (* +mv-dict-max+ +ld-exp-max+) :element-type '(unsigned-byte 32) :initial-element 0))
 ;; AVM1 level N -> its root movie slot, or +MV-NONE+ when absent
 (defparameter *mv-level-mid* (make-array +mv-level-max+ :element-type '(unsigned-byte 16) :initial-element #xFFFF))
 
@@ -228,7 +234,8 @@
             (when (and (/= k 0) (< (- k 1) +ch-max+))
               (setf (aref *ch-slot* (+ base id)) 0
                     (aref *ch-data* (- k 1)) 0)))))
-      (setf (aref *mv-dict-own* mid) 0
+      (setf (aref *ld-exp-n* slot) 0
+            (aref *mv-dict-own* mid) 0
             (aref *ld-body* slot) 0
             (aref *ld-raw-len* slot) 0
             (aref *ld-blen* slot) 0
@@ -1198,7 +1205,8 @@
   (dotimes (i +mv-dict-max+)
     (setf (aref *ld-body* i) 0 (aref *ld-raw-len* i) 0 (aref *ld-blen* i) 0
           (aref *ld-ix* i) 0 (aref *ld-frames* i) 0 (aref *ld-ver* i) 0
-          (aref *ld-fps* i) 0 (aref *ld-bg* i) 0 (aref *ld-has-bg* i) 0))
+          (aref *ld-fps* i) 0 (aref *ld-bg* i) 0 (aref *ld-has-bg* i) 0
+          (aref *ld-exp-n* i) 0))
   (dotimes (i +mv-max+)
     (setf (aref *mv-used* i) 0 (aref *mv-playing* i) 0 (aref *mv-count* i) 0
           (aref *hle-fs-last-clip* i) 0
@@ -1286,6 +1294,48 @@
       (setq res (+ res 1)))
     (if (< res +mv-dict-max+) res 0)))
 
+(defun mv-load-exports (slot ix)
+  "record ExportAssets names for loaded dictionary SLOT from SWF index IX -> nil"
+  (declare (type u32 slot ix))
+  (when (or (<= slot 0) (>= slot +mv-dict-max+) (= ix 0))
+    (return-from mv-load-exports nil))
+  (let ((base (* slot +ld-exp-max+))
+        (n 0)
+        (tags (mem-read 32 (+ ix swf-ix-tags)))
+        (nt (mem-read 32 (+ ix swf-ix-ntags))))
+    (declare (type u32 base n tags nt))
+    (dotimes (k nt)
+      (let ((rec (+ tags (* k swf-tag-size))))
+        (declare (type u32 rec))
+        (when (= (mem-read 32 (+ rec swf-t-type)) 56)
+          (let ((pay (mem-read 32 (+ rec swf-t-ea)))
+                (tlen (mem-read 32 (+ rec swf-t-len))))
+            (declare (type u32 pay tlen))
+            (when (>= tlen 2)
+              (let ((cnt (le16 pay))
+                    (p (+ pay 2))
+                    (left (- tlen 2)))
+                (declare (type u32 cnt p left))
+                (dotimes (j cnt)
+                  (when (< left 2) (return))
+                  (let ((cid (le16 p)))
+                    (declare (type u16 cid))
+                    (setq p (+ p 2) left (- left 2))
+                    (let ((nl (cstr-len p left)))
+                      (declare (type u32 nl))
+                      (when (> nl left) (return))
+                      (when (< n +ld-exp-max+)
+                        (let ((idx (+ base n)))
+                          (declare (type u32 idx))
+                          (setf (aref *ld-exp-cid* idx) cid
+                                (aref *ld-exp-ea* idx) p
+                                (aref *ld-exp-len* idx) nl)
+                          (setq n (+ n 1))))
+                      (when (>= nl left) (return))
+                      (setq p (+ p nl 1) left (- left nl 1)))))))))))
+    (setf (aref *ld-exp-n* slot) n))
+  nil)
+
 (defun mv-load-install (mid raw rawlen)
   "parse the SWF at RAW/RAWLEN into dictionary slot and attach its timeline to MID
    -> 1 when installed, or 0 when refused"
@@ -1353,6 +1403,7 @@
               (aref *mv-act-state* mid) 0
               (aref *hle-fs-last-clip* mid) 0)
         (mov-scan start end 0 slot)
+        (mv-load-exports (wrap 32 slot) ix)
         (when (and (= mid 0) (= (mem-read 32 (+ ix swf-ix-has-bg)) 1))
           (setq *flash-bg* (mem-read 32 (+ ix swf-ix-bg))))
         1))))

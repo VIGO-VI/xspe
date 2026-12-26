@@ -312,6 +312,17 @@ swf: v8 FWS frames 1 fps 24 tags 3 AVM1
 avm1 loadmovie jpeg:
 flash: stage 160x100 frames 1
 loadmovie jpeg near red 1 px FFFE0000
+swf: v8 FWS frames 1 fps 24 tags 3 AVM1
+avm1 loadbitmap loaded:
+flash: stage 160x100 frames 1
+16711680
+65280
+255
+16777215
+2
+2
+true
+undefined
 swf: v8 FWS frames 2 fps 24 tags 5 AVM1
 avm1 moviecliploader:
 flash: stage 160x100 frames 2

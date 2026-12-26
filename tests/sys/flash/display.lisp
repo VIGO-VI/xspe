@@ -1584,6 +1584,79 @@
   (make-array +avm2-dict-size+ :element-type '(unsigned-byte 8)
               :initial-contents *avm2-dict-swf-bytes*))
 
+;; An AVM2 SWF that sets ByteArray.objectEncoding to AMF0, writes an object
+;; with string, number, boolean and array members, reads it back and decodes a
+;; hand-encoded AMF0 object.  Strings are 1-based: 1 trace, 2 ByteArray,
+;; 3 objectEncoding, 4 Object, 5 writeObject, 6 length, 7 position, 8 readByte,
+;; 9 readObject, 10 name, 11 alice, 12 age, 13 active, 14 arr, 15 join,
+;; 16 comma, 17 writeByte, 18 a.
+(defparameter *avm2-amf0-swf-bytes*
+  (isa.avm2:avm2-swf-bytes
+    (isa.avm2:avm2-abc-bytes
+      :strings '("trace" "ByteArray" "objectEncoding" "Object" "writeObject"
+                 "length" "position" "readByte" "readObject" "name" "alice"
+                 "age" "active" "arr" "join" "," "writeByte" "a")
+      :namespaces '((22 1))
+      :multinames (loop for i from 1 to 18 collect (list 7 1 i))
+      :methods (list
+                 '(:nparams 0 :locals 4 :maxstack 10
+                   :code ((findpropstrict 2) (constructprop 2 0) (setlocal_1)
+                          (findpropstrict 1) (getlocal_1) (getproperty 3)
+                          (callpropvoid 1 1)
+                          (getlocal_1) (pushbyte 0) (setproperty 3)
+                          (findpropstrict 1) (getlocal_1) (getproperty 3)
+                          (callpropvoid 1 1)
+                          (findpropstrict 4) (constructprop 4 0) (setlocal_2)
+                          (getlocal_2) (pushstring 11) (setproperty 10)
+                          (getlocal_2) (pushbyte 30) (setproperty 12)
+                          (getlocal_2) (pushtrue) (setproperty 13)
+                          (pushbyte 1) (pushbyte 2) (pushbyte 3) (newarray 3)
+                          (setlocal_3)
+                          (getlocal_2) (getlocal_3) (setproperty 14)
+                          (getlocal_1) (getlocal_2) (callpropvoid 5 1)
+                          (findpropstrict 1) (getlocal_1) (getproperty 6)
+                          (callpropvoid 1 1)
+                          (getlocal_1) (pushbyte 0) (setproperty 7)
+                          (findpropstrict 1) (getlocal_1) (callproperty 8 0)
+                          (callpropvoid 1 1)
+                          (getlocal_1) (pushbyte 0) (setproperty 7)
+                          (getlocal_1) (callproperty 9 0) (setlocal_2)
+                          (findpropstrict 1) (getlocal_2) (getproperty 10)
+                          (callpropvoid 1 1)
+                          (findpropstrict 1) (getlocal_2) (getproperty 12)
+                          (callpropvoid 1 1)
+                          (findpropstrict 1) (getlocal_2) (getproperty 13)
+                          (callpropvoid 1 1)
+                          (findpropstrict 1) (getlocal_2) (getproperty 14)
+                          (getproperty 6) (callpropvoid 1 1)
+                          (findpropstrict 1) (getlocal_2) (getproperty 14)
+                          (pushstring 16) (callproperty 15 1)
+                          (callpropvoid 1 1)
+                          ;; hand-encoded AMF0 object {a: "ok"}
+                          (findpropstrict 2) (constructprop 2 0) (setlocal_1)
+                          (getlocal_1) (pushbyte 0) (setproperty 3)
+                          (getlocal_1) (pushbyte 3) (callpropvoid 17 1)
+                          (getlocal_1) (pushbyte 0) (callpropvoid 17 1)
+                          (getlocal_1) (pushbyte 1) (callpropvoid 17 1)
+                          (getlocal_1) (pushbyte 97) (callpropvoid 17 1)
+                          (getlocal_1) (pushbyte 2) (callpropvoid 17 1)
+                          (getlocal_1) (pushbyte 0) (callpropvoid 17 1)
+                          (getlocal_1) (pushbyte 2) (callpropvoid 17 1)
+                          (getlocal_1) (pushbyte 111) (callpropvoid 17 1)
+                          (getlocal_1) (pushbyte 107) (callpropvoid 17 1)
+                          (getlocal_1) (pushbyte 0) (callpropvoid 17 1)
+                          (getlocal_1) (pushbyte 0) (callpropvoid 17 1)
+                          (getlocal_1) (pushbyte 9) (callpropvoid 17 1)
+                          (getlocal_1) (pushbyte 0) (setproperty 7)
+                          (getlocal_1) (callproperty 9 0) (setlocal_2)
+                          (findpropstrict 1) (getlocal_2) (getproperty 18)
+                          (callpropvoid 1 1)
+                          (returnvoid)))))))
+(defconstant +avm2-amf0-size+ (length *avm2-amf0-swf-bytes*))
+(defparameter *avm2-amf0-swf*
+  (make-array +avm2-amf0-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm2-amf0-swf-bytes*))
+
 ;; An AVM1 SWF with a DefineFont2 named TestFont and a centred HTML
 ;; DefineEditText whose visible initial text is A in red.
 (defparameter *avm1-edit-text-swf-bytes*
@@ -2516,6 +2589,11 @@
   ;; AVM2 Dictionary runtime and AMF3 dictionary round trip
   (put-table +rt-swf+ *avm2-dict-swf* 0 +avm2-dict-size+)
   (when (= (rt-load +avm2-dict-size+) 1)
+    (when (= (rt-start) 1) (mv-goto 0 1 0) (rt-run 100000))
+    (rt-report))
+  ;; AVM2 ByteArray objectEncoding AMF0 writeObject and readObject
+  (put-table +rt-swf+ *avm2-amf0-swf* 0 +avm2-amf0-size+)
+  (when (= (rt-load +avm2-amf0-size+) 1)
     (when (= (rt-start) 1) (mv-goto 0 1 0) (rt-run 100000))
     (rt-report))
   ;; AVM2 stage keyboard and mouse event listeners receive input events

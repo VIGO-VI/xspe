@@ -3,6 +3,7 @@
 list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/flash.lisp
     ${CMAKE_CURRENT_LIST_DIR}/amf.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/amf0.lisp
     ${CMAKE_CURRENT_LIST_DIR}/shared.lisp
     ${CMAKE_CURRENT_LIST_DIR}/loadswf.lisp
     ${CMAKE_CURRENT_LIST_DIR}/xml.lisp

@@ -195,6 +195,7 @@
 (defconstant +fn-cplen+ 32)
 (defconstant +fn-scope+ 36)
 (defconstant +fn-header+ 40)
+(defconstant +fn-native+ #x40000000) ; a host native class function with no bytecode
 
 ;;; per call frame: the this object and whether the frame is a constructor
 (defconstant +this-max+ 256)
@@ -753,6 +754,14 @@
   "the property object of function FN-EA, or 0"
   (declare (type avm1 cpu) (type (unsigned-byte 32) fn-ea))
   (if (= fn-ea 0) 0 (with-isa (avm1) (mem 32 (+ fn-ea +fn-obj+)))))
+
+(defun avm1-fn-native-p (cpu fn-ea)
+  "1 if function FN-EA is a host native class function, else 0"
+  (declare (type avm1 cpu) (type (unsigned-byte 32) fn-ea))
+  (if (and (/= fn-ea 0)
+           (/= (logand (with-isa (avm1) (mem 32 (+ fn-ea +fn-flags+)))
+                       +fn-native+) 0))
+      1 0))
 
 (defun avm1-fn-init (cpu fn-ea)
   "give the function FN-EA a property object holding a new prototype object -> 1 or 0"

@@ -171,10 +171,14 @@
   (let ((kt (stack-tag -1)) (kea (wrap 32 (stack-val -1)))
         (ot (stack-tag -2)) (oea (wrap 32 (stack-val -2))))
     (move-sp -2)
-    (push-tv +t-bool+
-             (if (and (or (= ot +t-obj+) (= ot +t-arr+)) (= kt +t-str+))
-                 (avm1-obj-del oea kea)
-                 0))))
+    (let ((target (cond ((= ot +t-fn+) (avm1-fn-props cpu oea))
+                        ((or (= ot +t-obj+) (= ot +t-arr+)) oea)
+                        (t 0))))
+      (declare (type u32 target))
+      (push-tv +t-bool+
+               (if (and (/= target 0) (= kt +t-str+))
+                   (avm1-obj-del target kea)
+                   0)))))
 
 (defavm1 action-delete2
   (let ((kt (stack-tag -1)) (kea (wrap 32 (stack-val -1)))
@@ -191,10 +195,14 @@
 (defun avm1-enumerate (cpu ot oea)
   "push the end sentinel, then the keys of the object (OT, OEA) in reverse"
   (push-tv +t-undef+ 0)
-  (when (or (= ot +t-obj+) (= ot +t-arr+))
-    (let ((n (avm1-obj-count oea)))
-      (dotimes (j n)
-        (push-tv +t-str+ (avm1-obj-key-at oea (- n 1 j)))))))
+  (let ((target (cond ((= ot +t-fn+) (avm1-fn-props cpu oea))
+                      ((or (= ot +t-obj+) (= ot +t-arr+)) oea)
+                      (t 0))))
+    (declare (type u32 target))
+    (when (/= target 0)
+      (let ((n (avm1-obj-count target)))
+        (dotimes (j n)
+          (push-tv +t-str+ (avm1-obj-key-at target (- n 1 j))))))))
 
 (defavm1 action-enumerate
   (let ((kt (stack-tag -1)) (kea (wrap 32 (stack-val -1))))

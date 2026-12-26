@@ -863,6 +863,31 @@ true
 0
 16711680
 swf: v8 FWS frames 1 fps 24 tags 4 AVM1
+avm1 class typeof:
+flash: stage 32x32 frames 1
+function
+function
+function
+function
+function
+function
+function
+function
+object
+object
+object
+object
+function
+1
+true
+false
+true
+true
+false
+true
+function
+undefined
+swf: v8 FWS frames 1 fps 24 tags 4 AVM1
 avm1 rect methods:
 flash: stage 32x32 frames 1
 10

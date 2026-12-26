@@ -90,9 +90,11 @@
                                 (findpropstrict 12)      ; EventDispatcher
                                 (constructprop 12 0)     ; ed
                                 (setlocal 1)
+                                (findpropstrict 7) (constructprop 7 0) (getproperty 17) ; fn
+                                (setlocal 3)
                                 (getlocal 1)
                                 (pushstring 21)          ; "x"
-                                (findpropstrict 7) (constructprop 7 0) (getproperty 17) ; fn
+                                (getlocal 3)
                                 (callpropvoid 13 2)      ; ed.addEventListener("x", fn)
                                 ;; event = new C(); event.type = "x"
                                 (findpropstrict 7) (constructprop 7 0)
@@ -106,7 +108,7 @@
                                 (getlocal 1) (getlocal 2) (callproperty 14 1) (pop)
                                 ;; hasEventListener is true, removeEventListener clears it
                                 (findpropstrict 1) (getlocal 1) (pushstring 21) (callproperty 25 1) (callpropvoid 1 1)
-                                (getlocal 1) (pushstring 21) (getlocal 1) (getproperty 16) (callpropvoid 26 2)
+                                (getlocal 1) (pushstring 21) (getlocal 3) (callpropvoid 26 2)
                                 (findpropstrict 1) (getlocal 1) (pushstring 21) (callproperty 25 1) (callpropvoid 1 1)
                                 ;; DisplayObject resolves, constructs, and keeps a property
                                 (findpropstrict 19)

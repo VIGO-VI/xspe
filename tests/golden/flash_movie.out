@@ -121,9 +121,12 @@ avm2 snd playing 2
 avm2 snd mix 437 250 437 250 437 250 437 250
 swf: v9 FWS frames 1 fps 25 tags 6 AVM2
 flash: stage 0x0 frames 1
+true
+true
 playing
 avm2: returned
 soundComplete
+completeB
 avm2: returned
 swf: v8 FWS frames 1 fps 24 tags 4 AVM1
 flash: stage 100x100 frames 1

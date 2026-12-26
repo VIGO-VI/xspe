@@ -196,6 +196,17 @@
 (defparameter *hle-in-a* (make-array +hle-in-max+ :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *hle-in-b* (make-array +hle-in-max+ :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *hle-in-c* (make-array +hle-in-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defconstant +hle-lst-max+ 512)
+(defparameter *hle-lst-n* 0)
+(defparameter *hle-lst-obj* (make-array +hle-lst-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *hle-lst-key* (make-array +hle-lst-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *hle-lst-tag* (make-array +hle-lst-max+ :element-type '(unsigned-byte 8) :initial-element 0))
+(defparameter *hle-lst-val* (make-array +hle-lst-max+ :element-type '(unsigned-byte 64) :initial-element 0))
+(defconstant +hle-pev-max+ 128)
+(defparameter *hle-pend-ev-n* 0)
+(defparameter *hle-pend-ev-obj* (make-array +hle-pev-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *hle-pend-ev-ev* (make-array +hle-pev-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *hle-pend-ev-fv* (make-array +hle-pev-max+ :element-type '(unsigned-byte 64) :initial-element 0))
 (defparameter *hle-xml-class* 0)
 (defparameter *hle-xmllist-class* 0)
 (defparameter *hle-xml-s-str* 0)
@@ -253,7 +264,7 @@
 
 (declaim (notinline hle-avm1-start hle-avm1-resolve hle-avm1-native
                     hle-movie-created hle-movie-frame hle-movie-sync hle-movie-text-render hle-edit-text-value hle-movie-named
-                    hle-movie-pre hle-movie-tick hle-avm2-frame-script hle-avm2-bind-root hle-avm2-clips-tick hle-avm2-timers-tick hle-avm2-snd-tick hle-avm2-loads-tick hle-avm2-inputs-tick hle-avm2-display-method-p
+                    hle-movie-pre hle-movie-tick hle-avm2-frame-script hle-avm2-bind-root hle-avm2-clips-tick hle-avm2-timers-tick hle-avm2-snd-tick hle-avm2-pending-tick hle-avm2-loads-tick hle-avm2-inputs-tick hle-avm2-display-method-p
                     hle-avm2-input-key hle-avm2-input-pointer
                     hle-avm2-enterframe
                     hle-avm2-start hle-avm2-find hle-avm2-call hle-avm2-construct hle-avm2-get hle-avm2-set
@@ -311,6 +322,10 @@
   0)
 
 (defun hle-avm2-snd-tick (cpu)
+  (declare (type isa.avm2:avm2 cpu) (ignorable cpu))
+  0)
+
+(defun hle-avm2-pending-tick (cpu)
   (declare (type isa.avm2:avm2 cpu) (ignorable cpu))
   0)
 

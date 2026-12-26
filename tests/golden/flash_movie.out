@@ -113,6 +113,66 @@ swf: v8 FWS frames 1 fps 24 tags 5 AVM1
 flash: stage 64x64 frames 1
 avm1 png hash 008007FF8CDA6AA6 red 100 white 3996
 swf: v9 FWS frames 1 fps 25 tags 5 AVM2
+avm2 matrix ops:
+flash: stage 0x0 frames 1
+1
+-1
+-1
+2
+10
+-30
+2
+1
+1
+1
+10
+20
+1
+-1
+-1
+2
+10
+-30
+3
+4
+5
+6
+7
+8
+2
+0
+0
+3
+20
+60
+22
+66
+0
+2
+-3
+0
+-55
+27
+0
+3
+-2
+0
+0
+0
+-1
+0
+0
+-1
+-10
+-20
+2
+0
+0
+3
+638
+458
+avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 5 AVM2
 avm2 url events:
 flash: stage 0x0 frames 1
 open

@@ -4046,6 +4046,94 @@
   (make-array +avm2-placed-mask-size+ :element-type '(unsigned-byte 8)
               :initial-contents *avm2-placed-mask-swf-bytes*))
 
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun tsw-mouse-pair-code (pname cname x p-enabled p-children c-enabled)
+    "bytecode creating a parent Sprite at X and a 20 x 20 red child Sprite"
+    (append
+      (list '(findpropstrict 4) '(constructprop 4 0) '(setlocal_1)
+            '(getlocal_1) (list 'pushstring pname) '(setproperty 6)
+            '(getlocal_1) (list 'pushshort x) '(setproperty 17)
+            '(getlocal_1) '(pushbyte 10) '(setproperty 18)
+            '(findpropstrict 4) '(constructprop 4 0) '(setlocal_2)
+            '(getlocal_2) (list 'pushstring cname) '(setproperty 6)
+            '(getlocal_2) '(getproperty 8) '(setlocal_3)
+            '(getlocal_3) '(pushshort 16711680) '(callpropvoid 9 1)
+            '(getlocal_3) '(pushbyte 0) '(pushbyte 0)
+            '(pushbyte 20) '(pushbyte 20) '(callpropvoid 10 4)
+            '(getlocal_3) '(callpropvoid 11 0))
+      (when (not p-enabled)
+        (list '(getlocal_1) '(pushfalse) '(setproperty 15)))
+      (when (not p-children)
+        (list '(getlocal_1) '(pushfalse) '(setproperty 16)))
+      (when (not c-enabled)
+        (list '(getlocal_2) '(pushfalse) '(setproperty 15)))
+      (list '(getlocal_1) '(getlocal_2) '(callpropvoid 12 1)
+            '(getlocal_0) '(getlocal_1) '(callpropvoid 12 1)))))
+;; An AVM2 document with six parent/child Sprite pairs.  Each child draws a red
+;; 20 x 20 square at its parent's (x, 10).  The pairs set different
+;; mouseEnabled and mouseChildren combinations to check geometric hitTestPoint
+;; unchanged, getter values and mouseDown target resolution.  Strings are
+;; 1-based: 1 trace, 2 Main, 3 MovieClip, 4 Sprite, 5 stage, 6 name, 7 root,
+;; 8 graphics, 9 beginFill, 10 drawRect, 11 endFill, 12 addChild,
+;; 13 addEventListener, 14 mouseDown, 15 mouseEnabled, 16 mouseChildren, 17 x,
+;; 18 y, 19 target, 20 p0, 21 c0, 22 p1, 23 c1, 24 p2, 25 c2, 26 p3, 27 c3,
+;; 28 p4, 29 c4, 30 p5, 31 c5, 32 c1-point, 33 p3-point, 34 c1-enabled,
+;; 35 p3-children, 36 hitTestPoint.
+(defparameter *avm2-mouse-flags-swf-bytes*
+  (isa.avm2:avm2-swf-bytes
+    (isa.avm2:avm2-abc-bytes
+      :strings '("trace" "Main" "MovieClip" "Sprite" "stage" "name" "root"
+                 "graphics" "beginFill" "drawRect" "endFill" "addChild"
+                 "addEventListener" "mouseDown" "mouseEnabled" "mouseChildren"
+                 "x" "y" "target" "p0" "c0" "p1" "c1" "p2" "c2" "p3" "c3"
+                 "p4" "c4" "p5" "c5" "c1-point" "p3-point" "c1-enabled"
+                 "p3-children" "hitTestPoint")
+      :namespaces '((22 1))
+      :multinames (loop for i from 1 to 36 collect (list 7 1 i))
+      :methods (list
+                '(:nparams 0 :locals 2 :maxstack 2
+                  :code ((returnvoid)))
+                (list :nparams 0 :locals 6 :maxstack 10
+                      :code (append
+                             (list '(getlocal_0) '(pushscope)
+                                   '(getlocal_0) '(constructsuper 0)
+                                   '(getlocal_0) '(pushstring 7) '(setproperty 6)
+                                   '(getlocal_0) '(getproperty 5) '(setlocal 5)
+                                   '(getlocal 5) '(pushstring 5) '(setproperty 6))
+                             (tsw-mouse-pair-code 20 21 0 t t t)
+                             (tsw-mouse-pair-code 22 23 25 t t nil)
+                             (list '(findpropstrict 1) '(pushstring 34)
+                                   '(getlocal_2) '(getproperty 15) '(callpropvoid 1 2)
+                                   '(findpropstrict 1) '(pushstring 32)
+                                   '(getlocal_2) '(pushshort 35) '(pushbyte 20) '(pushtrue)
+                                   '(callproperty 36 3) '(callpropvoid 1 2))
+                             (tsw-mouse-pair-code 24 25 50 nil t t)
+                             (tsw-mouse-pair-code 26 27 75 t nil t)
+                             (list '(findpropstrict 1) '(pushstring 35)
+                                   '(getlocal_1) '(getproperty 16) '(callpropvoid 1 2)
+                                   '(findpropstrict 1) '(pushstring 33)
+                                   '(getlocal_1) '(pushshort 85) '(pushbyte 20) '(pushtrue)
+                                   '(callproperty 36 3) '(callpropvoid 1 2))
+                             (tsw-mouse-pair-code 28 29 100 nil nil t)
+                             (tsw-mouse-pair-code 30 31 125 nil t nil)
+                             (list '(newfunction 2) '(setlocal 4)
+                                   '(getlocal 5) '(pushstring 14) '(getlocal 4) '(pushfalse)
+                                   '(callpropvoid 13 3)
+                                   '(returnvoid))))
+                (list :nparams 1 :locals 2 :maxstack 6
+                      :code (list '(getlocal_0) '(pushscope)
+                                  '(findpropstrict 1)
+                                  '(getlocal_1) '(getproperty 19) '(getproperty 6)
+                                  '(callpropvoid 1 1)
+                                  '(returnvoid))))
+      :classes (list '(:name 2 :super 3 :init 1))
+      :scripts (list '(:init 0 :straits ((:class 2 0)))))
+    :symbols '((0 "Main"))))
+(defconstant +avm2-mouse-flags-size+ (length *avm2-mouse-flags-swf-bytes*))
+(defparameter *avm2-mouse-flags-swf*
+  (make-array +avm2-mouse-flags-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm2-mouse-flags-swf-bytes*))
+
 (defun grad-px (x y)
   "write the framebuffer pixel X,Y of the gradient fixture as 8 hex digits"
   (declare (type u32 x y))
@@ -4941,6 +5029,20 @@
       (host-write-hex (mem-read 32 (+ *fb-ea* (* 4 (+ (* 40 160) 40)))) 8)
       (host-write-string " out px ")
       (host-write-hex (mem-read 32 (+ *fb-ea* (* 4 (+ (* 40 160) 90)))) 8)
-      (host-newline))))
+      (host-newline)))
+  ;; AVM2 mouseEnabled and mouseChildren pointer target filtering
+  (put-table +rt-swf+ *avm2-mouse-flags-swf* 0 +avm2-mouse-flags-size+)
+  (when (= (rt-load +avm2-mouse-flags-size+) 1)
+    (host-write-string "avm2 mouse flags:") (host-newline)
+    (when (= (rt-start) 1)
+      (rt-slice 100000))
+    (dotimes (i 6)
+      (flash-pointer-move (+ 10 (* i 25)) 20)
+      (rt-slice 100000)
+      (flash-pointer-down)
+      (rt-slice 100000)
+      (flash-pointer-up)
+      (rt-slice 100000))
+    (rt-report)))
 
 #-ctil (main)

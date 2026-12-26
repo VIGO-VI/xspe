@@ -3757,6 +3757,8 @@
           *hle-ev-stopph-str* (isa.avm2:avm2-make-str-lit cpu "__hle_stop_ph")
           *hle-ev-stopimm-str* (isa.avm2:avm2-make-str-lit cpu "__hle_stop_imm")
           *hle-mask-str* (isa.avm2:avm2-make-str-lit cpu "mask")
+          *hle-mouseenabled-str* (isa.avm2:avm2-make-str-lit cpu "mouseEnabled")
+          *hle-mousechildren-str* (isa.avm2:avm2-make-str-lit cpu "mouseChildren")
           *hle-xml-s-str* (isa.avm2:avm2-make-str-lit cpu "__xspe_xml_s")
           *hle-xml-a-str* (isa.avm2:avm2-make-str-lit cpu "__xspe_xml_a")
           *hle-re-code-str* (isa.avm2:avm2-make-str-lit cpu "__xspe_re_code")
@@ -8477,9 +8479,15 @@
     ((and (= name-len 9) (bytes= name-ea "focusRect"))
      (return-from hle-avm2-get (hle-avm2-get-ret cpu isa.avm2:+t-null+ 0)))
     ((and (= name-len 12) (bytes= name-ea "mouseEnabled"))
-     (return-from hle-avm2-get (hle-avm2-get-ret cpu isa.avm2:+t-bool+ 1)))
+     (return-from hle-avm2-get
+       (hle-avm2-get-ret cpu isa.avm2:+t-bool+
+                         (wrap 64 (hle-avm2-obj-prop-bool
+                                   (wrap 32 rval) *hle-mouseenabled-str* 1)))))
     ((and (= name-len 13) (bytes= name-ea "mouseChildren"))
-     (return-from hle-avm2-get (hle-avm2-get-ret cpu isa.avm2:+t-bool+ 1)))
+     (return-from hle-avm2-get
+       (hle-avm2-get-ret cpu isa.avm2:+t-bool+
+                         (wrap 64 (hle-avm2-obj-prop-bool
+                                   (wrap 32 rval) *hle-mousechildren-str* 1)))))
     ((and (= name-len 10) (bytes= name-ea "buttonMode"))
      (return-from hle-avm2-get (hle-avm2-get-ret cpu isa.avm2:+t-bool+ 0)))
     ((and (= name-len 13) (bytes= name-ea "useHandCursor"))
@@ -11391,6 +11399,48 @@
              (<= ay0 *hle-aabb-y1*) (<= *hle-aabb-y0* ay1))
         1 0)))
 
+(defun hle-avm2-mouse-enabled-p (o)
+  "1 if object O accepts pointer input"
+  (declare (type u32 o))
+  (wrap 32 (hle-avm2-obj-prop-bool o *hle-mouseenabled-str* 1)))
+
+(defun hle-avm2-mouse-children-p (o)
+  "1 if object O allows its display children to accept pointer input"
+  (declare (type u32 o))
+  (wrap 32 (hle-avm2-obj-prop-bool o *hle-mousechildren-str* 1)))
+
+(defun hle-avm2-mouse-pick (hit)
+  "resolve geometric pointer HIT through mouseEnabled and mouseChildren -> target, or 0"
+  (declare (type u32 hit))
+  (when (= hit 0) (return-from hle-avm2-mouse-pick 0))
+  (let ((cur hit)
+        (target 0)
+        (state 2)
+        (done 0)
+        (k 0))
+    (declare (type u32 cur target state done k))
+    (if (/= (hle-avm2-mouse-enabled-p hit) 0)
+        (setq state 1 target hit)
+        (setq state 2 target 0))
+    (loop while (and (= done 0) (< k 64)) do
+      (let ((par (if (/= *hle-parent-str* 0)
+                     (hle-obj-ref cur *hle-parent-str*) 0)))
+        (declare (type u32 par))
+        (if (= par 0)
+            (setq done 1)
+            (progn
+              (if (= state 1)
+                  (unless (/= (hle-avm2-mouse-children-p par) 0)
+                    (if (/= (hle-avm2-mouse-enabled-p par) 0)
+                        (setq target par)
+                        (setq state 2 target 0)))
+                  (if (/= (hle-avm2-mouse-enabled-p par) 0)
+                      (setq state 1 target par)
+                      (setq state 2 target 0)))
+              (setq cur par))))
+      (setq k (+ k 1)))
+    (if (= state 1) target 0)))
+
 (defun hle-avm2-pointer-target (x y)
   "the topmost displayed object at stage pixel (X, Y), or the stage"
   (declare (type u32 x y))
@@ -11404,7 +11454,9 @@
                 (wrap 32 (ash (sext 32 y) 16))
                 1)))
       (declare (type u32 hit))
-      (if (/= hit 0) hit st))))
+      (let ((picked (hle-avm2-mouse-pick hit)))
+        (declare (type u32 picked))
+        (if (/= picked 0) picked st)))))
 
 (defconstant +hle-clip-max+ 64)
 (defparameter *hle-clip-rec* (make-array +hle-clip-max+ :element-type '(unsigned-byte 32) :initial-element 0))

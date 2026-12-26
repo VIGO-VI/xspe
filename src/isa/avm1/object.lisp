@@ -73,6 +73,14 @@
     (if (= obj 0)
         (raise :refused :address 1)
         (progn
+          (let ((g (avm1-globals cpu))
+                (proto 0))
+            (declare (type (unsigned-byte 32) g proto))
+            (when (and (/= g 0)
+                       (= (avm1-obj-get g (avm1-lit cpu "Array")) 1)
+                       (= *avm1-res-tag* +t-fn+))
+              (setq proto (avm1-prototype-of cpu +t-fn+ *avm1-res-val*)))
+            (when (/= proto 0) (avm1-obj-set-proto obj proto)))
           (move-sp -1)
           (dotimes (i n)
             ;; store index key as 4-byte ASCII decimal or raw index key; use string decimal

@@ -1413,6 +1413,109 @@
   (make-array +avm2-filter10-size+ :element-type '(unsigned-byte 8)
               :initial-contents *avm2-filter10-swf-bytes*))
 
+;; Three small PBJ shaders for ShaderJob: a float4 constant orange shader, a
+;; float2 constant 0.25, 0.5 shader, and a float4 texture sampler.
+(defparameter *avm2-filter11-shadera*
+  '(165 1 0 0 0 164 8 0 74 111 98 67 111 108 111 114 161 2 4 0 0 15 100
+    115 116 0 50 0 0 128 63 128 0 0 50 0 0 64 63 0 0 0 50 0 0 32 0 0 0 0
+    50 0 0 16 63 128 0 0))
+(defparameter *avm2-filter11-shaderb*
+  '(165 1 0 0 0 164 5 0 74 111 98 70 50 161 2 2 0 0 12 100 115 116 0 50 0
+    0 128 62 128 0 0 50 0 0 64 63 0 0 0))
+(defparameter *avm2-filter11-shaderc*
+  '(165 1 0 0 0 164 6 0 74 111 98 84 101 120 161 2 4 0 0 15 100 115 116 0
+    163 0 4 116 101 120 0 50 1 0 192 63 0 0 0 48 0 0 241 1 0 16 0))
+
+;; An AVM2 SWF that runs ShaderJob into a 4x4 BitmapData displayed as a Bitmap,
+;; a 2x2 float2 ByteArray target, and a 1x1 float4 Vector target. It traces the
+;; ByteArray length and float bits, then feeds the Vector target into another
+;; ShaderJob texture input writing a 1x1 BitmapData displayed at (20, 10).
+;; Strings are 1-based: 2 stage, 3 ByteArray, 4 writeByte, 5 Shader,
+;; 6 ShaderJob, 7 BitmapData, 8 Bitmap, 9 x, 10 y, 11 addChild, 12 start,
+;; 13 endian, 14 littleEndian, 15 length, 16 readUnsignedInt, 17 position,
+;; 18 Vector, 19 join, 20 trace, 21 data, 22 tex, 23 width, 24 height,
+;; 25 input.
+(defparameter *avm2-filter11-swf-bytes*
+  (isa.avm2:avm2-swf-bytes
+    (isa.avm2:avm2-abc-bytes
+      :strings '("" "stage" "ByteArray" "writeByte" "Shader" "ShaderJob"
+                 "BitmapData" "Bitmap" "x" "y" "addChild" "start" "endian"
+                 "littleEndian" "length" "readUnsignedInt" "position"
+                 "Vector" "join" "trace" "data" "tex" "width" "height"
+                 "input")
+      :namespaces '((22 1))
+      :multinames (cons '(7 1 1) (loop for i from 2 to 25 collect (list 7 1 i)))
+      :methods
+      (list
+        `(:nparams 0 :locals 18 :maxstack 16
+          :code
+          ((getlex 2) (setlocal 1)
+           ;; 4 x 4 target BitmapData and ShaderJob bitmap target
+           (findpropstrict 7) (pushbyte 4) (pushbyte 4) (pushtrue)
+           (pushbyte 0) (constructprop 7 4) (setlocal 2)
+           (findpropstrict 3) (constructprop 3 0) (setlocal 4)
+           ,@(loop for b in *avm2-filter11-shadera*
+                   append (list '(getlocal 4) (list 'pushshort b)
+                                '(callpropvoid 4 1)))
+           (findpropstrict 5) (getlocal 4) (constructprop 5 1) (setlocal 5)
+           (findpropstrict 6) (getlocal 5) (getlocal 2)
+           (constructprop 6 2) (setlocal 6)
+           (getlocal 6) (pushtrue) (callpropvoid 12 1)
+           ;; show the resulting bitmap at (10, 10)
+           (findpropstrict 8) (getlocal 2) (constructprop 8 1) (setlocal 3)
+           (getlocal 3) (pushbyte 10) (setproperty 9)
+           (getlocal 3) (pushbyte 10) (setproperty 10)
+           (getlocal 1) (getlocal 3) (callpropvoid 11 1)
+           ;; float2 shader and ByteArray target 2 x 2
+           (findpropstrict 3) (constructprop 3 0) (setlocal 7)
+           ,@(loop for b in *avm2-filter11-shaderb*
+                   append (list '(getlocal 7) (list 'pushshort b)
+                                '(callpropvoid 4 1)))
+           (findpropstrict 5) (getlocal 7) (constructprop 5 1) (setlocal 8)
+           (findpropstrict 3) (constructprop 3 0) (setlocal 9)
+           (getlocal 9) (pushstring 14) (setproperty 13)
+           (findpropstrict 6) (getlocal 8) (getlocal 9)
+           (pushbyte 2) (pushbyte 2) (constructprop 6 4) (setlocal 10)
+           (getlocal 10) (pushtrue) (callpropvoid 12 1)
+           (findpropstrict 20) (getlocal 9) (getproperty 15)
+           (callpropvoid 20 1)
+           (getlocal 9) (pushbyte 0) (setproperty 17)
+           (findpropstrict 20) (getlocal 9) (callproperty 16 0)
+           (callpropvoid 20 1)
+           (findpropstrict 20) (getlocal 9) (callproperty 16 0)
+           (callpropvoid 20 1)
+           ;; float4 orange shader and Vector target 1 x 1
+           (findpropstrict 18) (constructprop 18 0) (setlocal 11)
+           (findpropstrict 6) (getlocal 5) (getlocal 11)
+           (pushbyte 1) (pushbyte 1) (constructprop 6 4) (setlocal 12)
+           (getlocal 12) (pushtrue) (callpropvoid 12 1)
+           ;; sampler shader taking the Vector target as tex ShaderInput
+           (findpropstrict 3) (constructprop 3 0) (setlocal 13)
+           ,@(loop for b in *avm2-filter11-shaderc*
+                   append (list '(getlocal 13) (list 'pushshort b)
+                                '(callpropvoid 4 1)))
+           (findpropstrict 5) (getlocal 13) (constructprop 5 1) (setlocal 14)
+           (getlocal 14) (getproperty 21) (getproperty 22)
+           (pushbyte 1) (setproperty 23)
+           (getlocal 14) (getproperty 21) (getproperty 22)
+           (pushbyte 1) (setproperty 24)
+           (getlocal 14) (getproperty 21) (getproperty 22)
+           (getlocal 11) (setproperty 25)
+           (findpropstrict 7) (pushbyte 1) (pushbyte 1) (pushtrue)
+           (pushbyte 0) (constructprop 7 4) (setlocal 15)
+           (findpropstrict 6) (getlocal 14) (getlocal 15)
+           (constructprop 6 2) (setlocal 16)
+           (getlocal 16) (pushtrue) (callpropvoid 12 1)
+           (findpropstrict 8) (getlocal 15) (constructprop 8 1) (setlocal 17)
+           (getlocal 17) (pushbyte 20) (setproperty 9)
+           (getlocal 17) (pushbyte 10) (setproperty 10)
+           (getlocal 1) (getlocal 17) (callpropvoid 11 1)
+           (returnvoid)))))))
+(defconstant +avm2-filter11-size+ (length *avm2-filter11-swf-bytes*))
+(defparameter *avm2-filter11-swf*
+  (make-array +avm2-filter11-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm2-filter11-swf-bytes*))
+
 ;; An AVM2 SWF that draws a red 20 x 20 square through the Graphics API and adds
 ;; it to the stage. Strings are 1-based in the pool: 2 "trace", 3 "stage",
 ;; 4 "Sprite", 5 "graphics", 6 "beginFill", 7 "drawRect", 8 "endFill", 9 "addChild".
@@ -11569,6 +11672,23 @@
       (host-write-string "avm2 filter10 hash ") (host-write-hex (fb-hash) 16)
       (host-write-string " colour ") (host-write-udec (fb-count #xFF408000))
       (dolist (p '((0 0) (10 10) (32 32) (63 63)))
+        (host-write-string " px ")
+        (host-write-udec (first p)) (host-write-string ",")
+        (host-write-udec (second p)) (host-write-string "=")
+        (host-write-hex (mem-read 32 (+ *fb-ea*
+                                        (* 4 (+ (* (second p) 64) (first p))))) 8))
+      (host-newline)))
+  ;; AVM2 ShaderJob bitmap, ByteArray and Vector targets
+  (put-table +rt-swf+ *avm2-filter11-swf* 0 +avm2-filter11-size+)
+  (when (= (rt-load +avm2-filter11-size+) 1)
+    (when (= (rt-start) 1) (mv-goto 0 1 0) (rt-run 100000))
+    (rt-report)
+    (when (= (fb-alloc 64 64) 1)
+      (hle-avm2-render)
+      (host-write-string "avm2 filter11 hash ") (host-write-hex (fb-hash) 16)
+      (host-write-string " orange ") (host-write-udec (fb-count #xFFFF8000))
+      (dolist (p '((9 10) (10 10) (12 13) (13 13) (14 10)
+                   (19 10) (20 10) (21 10)))
         (host-write-string " px ")
         (host-write-udec (first p)) (host-write-string ",")
         (host-write-udec (second p)) (host-write-string "=")

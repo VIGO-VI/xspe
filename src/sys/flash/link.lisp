@@ -182,6 +182,7 @@
 (defparameter *hle-shaderdata-class* 0)
 (defparameter *hle-shaderinput-class* 0)
 (defparameter *hle-shaderparameter-class* 0)
+(defparameter *hle-shaderjob-class* 0)
 (defparameter *hle-shader-str* 0)
 (defparameter *hle-bounds-str* 0)
 (defparameter *hle-leftext-str* 0)

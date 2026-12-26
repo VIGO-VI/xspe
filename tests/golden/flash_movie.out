@@ -126,6 +126,13 @@ avm2: returned
 avm2 filter10 hash 007FA83A04000000 colour 4096 px 0,0=FF408000 px 10,10=FF408000 px 32,32=FF408000 px 63,63=FF408000
 swf: v9 FWS frames 1 fps 25 tags 4 AVM2
 flash: stage 0x0 frames 1
+32
+1048576000
+1056964608
+avm2: returned
+avm2 filter11 hash 008007FFE6D1A95D orange 17 px 9,10=FFFFFFFF px 10,10=FFFF8000 px 12,13=FFFF8000 px 13,13=FFFF8000 px 14,10=FFFFFFFF px 19,10=FFFFFFFF px 20,10=FFFF8000 px 21,10=FFFFFFFF
+swf: v9 FWS frames 1 fps 25 tags 4 AVM2
+flash: stage 0x0 frames 1
 1080346420
 6604596
 1075065944

@@ -2470,15 +2470,32 @@
          (keydown-act (isa.avm1:avm1-assemble
                        '((isa.avm1::action-push (:str "keydown"))
                          (isa.avm1::action-trace))))
+         (init-act (isa.avm1:avm1-assemble
+                     '((isa.avm1::action-push (:str "init"))
+                       (isa.avm1::action-trace))))
+         (keypress-act (isa.avm1:avm1-assemble
+                         '((isa.avm1::action-push (:str "keypress A"))
+                           (isa.avm1::action-trace))))
+         (other-press-act (isa.avm1:avm1-assemble
+                            '((isa.avm1::action-push (:str "keypress B"))
+                              (isa.avm1::action-trace))))
          (rec-load (append (tsw-u32 1) (tsw-u32 (length load-act)) load-act))
          (rec-enter (append (tsw-u32 2) (tsw-u32 (length enter-act)) enter-act))
          (rec-unload (append (tsw-u32 4) (tsw-u32 (length unload-act)) unload-act))
          (rec-press (append (tsw-u32 #x400) (tsw-u32 (length press-act)) press-act))
          (rec-mousedown (append (tsw-u32 #x10) (tsw-u32 (length mousedown-act)) mousedown-act))
          (rec-keydown (append (tsw-u32 #x40) (tsw-u32 (length keydown-act)) keydown-act))
-         (clip-actions (append (tsw-u16 0) (tsw-u32 #x457)
+         (rec-init (append (tsw-u32 #x200) (tsw-u32 (length init-act)) init-act))
+         (rec-keypress (append (tsw-u32 #x20000)
+                               (tsw-u32 (+ 1 (length keypress-act)))
+                               (list 65) keypress-act))
+         (rec-otherpress (append (tsw-u32 #x20000)
+                                 (tsw-u32 (+ 1 (length other-press-act)))
+                                 (list 66) other-press-act))
+         (clip-actions (append (tsw-u16 0) (tsw-u32 #x20657)
                                rec-load rec-enter rec-unload rec-press
-                               rec-mousedown rec-keydown (tsw-u32 0)))
+                               rec-mousedown rec-keydown rec-init
+                               rec-keypress rec-otherpress (tsw-u32 0)))
          (shape (tsw-tag 2 (append (tsw-u16 1) (tsw-rect 500 1500 500 1500)
                                    (list 1 0 255 0 0) (list 0) (list #x10)
                                    (tsw-shape-records))))

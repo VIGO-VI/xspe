@@ -1062,6 +1062,45 @@ flash: stage 32x32 frames 1
 0
 16711680
 colortransform red 400 white 0
+swf: v8 FWS frames 2 fps 24 tags 8 AVM1
+avm1 concat transform:
+flash: stage 80x80 frames 2
+child concat matrix
+true
+true
+true
+true
+true
+true
+child color transform
+true
+true
+true
+true
+true
+true
+true
+true
+child concat color
+true
+true
+true
+true
+true
+true
+true
+true
+truncated concat color
+true
+true
+true
+true
+unbound concat
+undefined
+undefined
+removed concat
+undefined
+undefined
 swf: v8 FWS frames 2 fps 24 tags 9 AVM1
 avm1 transform matrix:
 flash: stage 80x80 frames 2

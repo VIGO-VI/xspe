@@ -4796,6 +4796,8 @@
 (defconstant +hle-avm1-acc-tr-color-get+ #xC00A)
 (defconstant +hle-avm1-acc-tr-matrix-get+ #xC00B)
 (defconstant +hle-avm1-acc-tr-bounds-get+ #xC00C)
+(defconstant +hle-avm1-acc-tr-concat-matrix-get+ #xC00D)
+(defconstant +hle-avm1-acc-tr-concat-color-get+ #xC00E)
 (defconstant +hle-avm1-acc-left-set+ #xC011)
 (defconstant +hle-avm1-acc-right-set+ #xC012)
 (defconstant +hle-avm1-acc-top-set+ #xC013)
@@ -4808,6 +4810,8 @@
 (defconstant +hle-avm1-acc-tr-color-set+ #xC01A)
 (defconstant +hle-avm1-acc-tr-matrix-set+ #xC01B)
 (defconstant +hle-avm1-acc-tr-bounds-set+ #xC01C)
+(defconstant +hle-avm1-acc-tr-concat-matrix-set+ #xC01D)
+(defconstant +hle-avm1-acc-tr-concat-color-set+ #xC01E)
 (defparameter *hle-avm1-ftag* 0)
 (defparameter *hle-avm1-fval* 0)
 (defparameter *hle-avm1-atag* 0)
@@ -5009,6 +5013,10 @@
          (hle-avm1-transform-matrix-get cpu o))
         ((= token +hle-avm1-acc-tr-bounds-get+)
          (hle-avm1-transform-pixelbounds-get cpu o))
+        ((= token +hle-avm1-acc-tr-concat-matrix-get+)
+         (hle-avm1-transform-concat-matrix-get cpu o))
+        ((= token +hle-avm1-acc-tr-concat-color-get+)
+         (hle-avm1-transform-concat-color-get cpu o))
         (t (hle-avm1-rect-accessor-get cpu o token)))
   nil)
 
@@ -5024,6 +5032,10 @@
         ((= token +hle-avm1-acc-tr-matrix-set+)
          (hle-avm1-transform-matrix-set cpu o tag val))
         ((= token +hle-avm1-acc-tr-bounds-set+)
+         nil)
+        ((= token +hle-avm1-acc-tr-concat-matrix-set+)
+         nil)
+        ((= token +hle-avm1-acc-tr-concat-color-set+)
          nil)
         (t (hle-avm1-rect-accessor-set cpu o token tag val)))
   nil)
@@ -5767,6 +5779,23 @@
         (hle-avm1-ct-identity cpu o))
     o))
 
+(defun hle-avm1-ct-from-fixed (cpu w0 w1 w2 w3 w4 w5 w6 w7)
+  "a new ColorTransform object from fixed8 multipliers W0..W3 and offsets W4..W7 -> object, or 0"
+  (declare (type isa.avm1:avm1 cpu)
+           (type s32 w0 w1 w2 w3 w4 w5 w6 w7))
+  (let ((o (hle-avm1-ct-new cpu)))
+    (declare (type u32 o))
+    (when (= o 0) (return-from hle-avm1-ct-from-fixed 0))
+    (hle-avm1-ct-setf cpu o 0 (hle-avm1-fixed8-to-f64 w0))
+    (hle-avm1-ct-setf cpu o 1 (hle-avm1-fixed8-to-f64 w1))
+    (hle-avm1-ct-setf cpu o 2 (hle-avm1-fixed8-to-f64 w2))
+    (hle-avm1-ct-setf cpu o 3 (hle-avm1-fixed8-to-f64 w3))
+    (hle-avm1-ct-setf cpu o 4 (int-to-f :f64 :rne w4))
+    (hle-avm1-ct-setf cpu o 5 (int-to-f :f64 :rne w5))
+    (hle-avm1-ct-setf cpu o 6 (int-to-f :f64 :rne w6))
+    (hle-avm1-ct-setf cpu o 7 (int-to-f :f64 :rne w7))
+    o))
+
 (defun hle-avm1-ct-rgb-get (cpu o)
   "evaluate AVM1 ColorTransform.rgb getter on O -> *HLE-AVM1-ATAG/AVAL*"
   (declare (type isa.avm1:avm1 cpu) (type u32 o))
@@ -6120,6 +6149,121 @@
                         (setq *hle-avm1-atag* isa.avm1:+t-undef+ *hle-avm1-aval* 0)
                         (setq *hle-avm1-atag* isa.avm1:+t-obj+
                               *hle-avm1-aval* (wrap 64 r))))))))))
+  nil)
+
+(defun hle-avm1-transform-concat-matrix-get (cpu o)
+  "evaluate AVM1 Transform.concatenatedMatrix getter on O -> *HLE-AVM1-ATAG/AVAL*"
+  (declare (type isa.avm1:avm1 cpu) (type u32 o))
+  (let ((mid (hle-avm1-tr-clip-mid cpu o)))
+    (declare (type u16 mid))
+    (if (= mid #xFFFF)
+        (setq *hle-avm1-atag* isa.avm1:+t-undef+ *hle-avm1-aval* 0)
+        (let ((level (hle-avm2-movie-level mid)))
+          (declare (type u16 level))
+          (if (= level #xFFFF)
+              (setq *hle-avm1-atag* isa.avm1:+t-undef+ *hle-avm1-aval* 0)
+              (let* ((base (wrap 32 (* level 6)))
+                     (a (fdiv :f64 :rne
+                              (int-to-f :f64 :rne
+                                        (sext 32 (aref *mx-stack* (+ base 0))))
+                              (fconst :f64 65536.0d0)))
+                     (b (fdiv :f64 :rne
+                              (int-to-f :f64 :rne
+                                        (sext 32 (aref *mx-stack* (+ base 1))))
+                              (fconst :f64 65536.0d0)))
+                     (c (fdiv :f64 :rne
+                              (int-to-f :f64 :rne
+                                        (sext 32 (aref *mx-stack* (+ base 2))))
+                              (fconst :f64 65536.0d0)))
+                     (d (fdiv :f64 :rne
+                              (int-to-f :f64 :rne
+                                        (sext 32 (aref *mx-stack* (+ base 3))))
+                              (fconst :f64 65536.0d0)))
+                     (tx (fdiv :f64 :rne
+                               (int-to-f :f64 :rne
+                                         (sext 32 (aref *mx-stack* (+ base 4))))
+                               (fconst :f64 20.0d0)))
+                     (ty (fdiv :f64 :rne
+                               (int-to-f :f64 :rne
+                                         (sext 32 (aref *mx-stack* (+ base 5))))
+                               (fconst :f64 20.0d0))))
+                (declare (type u32 base) (type u64 a b c d tx ty))
+                (let ((m (hle-avm1-matrix-new cpu isa.avm1:+t-num+ a
+                                              isa.avm1:+t-num+ b
+                                              isa.avm1:+t-num+ c
+                                              isa.avm1:+t-num+ d
+                                              isa.avm1:+t-num+ tx
+                                              isa.avm1:+t-num+ ty)))
+                  (declare (type u32 m))
+                  (if (= m 0)
+                      (setq *hle-avm1-atag* isa.avm1:+t-undef+ *hle-avm1-aval* 0)
+                      (setq *hle-avm1-atag* isa.avm1:+t-obj+
+                            *hle-avm1-aval* (wrap 64 m)))))))))
+  nil)
+
+(defun hle-avm1-transform-concat-color-get (cpu o)
+  "evaluate AVM1 Transform.concatenatedColorTransform getter on O -> *HLE-AVM1-ATAG/AVAL*"
+  (declare (type isa.avm1:avm1 cpu) (type u32 o))
+  (let ((mid (hle-avm1-tr-clip-mid cpu o)))
+    (declare (type u16 mid))
+    (if (= mid #xFFFF)
+        (setq *hle-avm1-atag* isa.avm1:+t-undef+ *hle-avm1-aval* 0)
+        (let ((cur mid)
+              (acc0 256) (acc1 256) (acc2 256) (acc3 256)
+              (acc4 0) (acc5 0) (acc6 0) (acc7 0)
+              (first 1) (ok 1) (done 0) (guard 0))
+          (declare (type u16 cur)
+                   (type s32 acc0 acc1 acc2 acc3 acc4 acc5 acc6 acc7)
+                   (type u32 first ok done guard))
+          (loop while (and (= ok 1) (= done 0) (< guard 64)) do
+            (if (= (aref *mv-used* cur) 0)
+                (setq ok 0)
+                (let ((mb (* cur 8))
+                      (mon (aref *mv-cxform-on* cur)))
+                  (declare (type u32 mb) (type u8 mon))
+                  (let ((s0 (if (= mon 1) (sext 32 (aref *mv-cxform* (+ mb 0))) 256))
+                        (s1 (if (= mon 1) (sext 32 (aref *mv-cxform* (+ mb 1))) 256))
+                        (s2 (if (= mon 1) (sext 32 (aref *mv-cxform* (+ mb 2))) 256))
+                        (s3 (if (= mon 1) (sext 32 (aref *mv-cxform* (+ mb 3))) 256))
+                        (s4 (if (= mon 1) (sext 32 (aref *mv-cxform* (+ mb 4))) 0))
+                        (s5 (if (= mon 1) (sext 32 (aref *mv-cxform* (+ mb 5))) 0))
+                        (s6 (if (= mon 1) (sext 32 (aref *mv-cxform* (+ mb 6))) 0))
+                        (s7 (if (= mon 1) (sext 32 (aref *mv-cxform* (+ mb 7))) 0)))
+                    (declare (type s32 s0 s1 s2 s3 s4 s5 s6 s7))
+                    (if (= first 1)
+                        (setq acc0 s0 acc1 s1 acc2 s2 acc3 s3
+                              acc4 s4 acc5 s5 acc6 s6 acc7 s7
+                              first 0)
+                        (let ((n0 (floor (* s0 acc0) 256))
+                              (n1 (floor (* s1 acc1) 256))
+                              (n2 (floor (* s2 acc2) 256))
+                              (n3 (floor (* s3 acc3) 256))
+                              (n4 (+ s4 (floor (* s0 acc4) 256)))
+                              (n5 (+ s5 (floor (* s1 acc5) 256)))
+                              (n6 (+ s6 (floor (* s2 acc6) 256)))
+                              (n7 (+ s7 (floor (* s3 acc7) 256))))
+                          (declare (type s32 n0 n1 n2 n3 n4 n5 n6 n7))
+                          (setq acc0 n0 acc1 n1 acc2 n2 acc3 n3
+                                acc4 n4 acc5 n5 acc6 n6 acc7 n7))))))
+            (if (= ok 1)
+                (let ((par (aref *mv-parent* cur)))
+                  (declare (type u16 par))
+                  (if (= par +mv-none+)
+                      (setq done 1)
+                      (if (or (>= par +mv-max+) (= par cur)
+                              (= (aref *mv-used* par) 0))
+                          (setq ok 0)
+                          (setq cur par)))))
+            (setq guard (+ guard 1)))
+          (if (and (= ok 1) (= done 1))
+              (let ((ct (hle-avm1-ct-from-fixed cpu acc0 acc1 acc2 acc3
+                                                acc4 acc5 acc6 acc7)))
+                (declare (type u32 ct))
+                (if (= ct 0)
+                    (setq *hle-avm1-atag* isa.avm1:+t-undef+ *hle-avm1-aval* 0)
+                    (setq *hle-avm1-atag* isa.avm1:+t-obj+
+                          *hle-avm1-aval* (wrap 64 ct))))
+              (setq *hle-avm1-atag* isa.avm1:+t-undef+ *hle-avm1-aval* 0)))))
   nil)
 
 (defun hle-avm1-str-cat (cpu a b)
@@ -7681,6 +7825,14 @@
                               isa.avm1:+t-acc+
                               (logior +hle-avm1-acc-tr-bounds-get+
                                       (ash +hle-avm1-acc-tr-bounds-set+ 16)))
+        (isa.avm1:avm1-obj-set cpu trproto (make-avm1-lit cpu "concatenatedMatrix")
+                              isa.avm1:+t-acc+
+                              (logior +hle-avm1-acc-tr-concat-matrix-get+
+                                      (ash +hle-avm1-acc-tr-concat-matrix-set+ 16)))
+        (isa.avm1:avm1-obj-set cpu trproto (make-avm1-lit cpu "concatenatedColorTransform")
+                              isa.avm1:+t-acc+
+                              (logior +hle-avm1-acc-tr-concat-color-get+
+                                      (ash +hle-avm1-acc-tr-concat-color-set+ 16)))
         (isa.avm1:avm1-obj-set cpu matcls (make-avm1-lit cpu "prototype")
                               isa.avm1:+t-obj+ matproto)
         (isa.avm1:avm1-obj-set cpu matcls (make-avm1-lit cpu "__cls")
@@ -9061,9 +9213,9 @@
                  ((= op #x8D) 1)
                  ((= op #x9F) (mv-goto-frame2 cpu mid pc))
                  (t 0))))
-        ((and (>= kind #xC001) (<= kind #xC00C))
+        ((and (>= kind #xC001) (<= kind #xC00E))
          (hle-avm1-acc-native-get cpu kind))
-        ((and (>= kind #xC011) (<= kind #xC01C))
+        ((and (>= kind #xC011) (<= kind #xC01E))
          (hle-avm1-acc-native-set cpu kind))
         (t 0)))
 

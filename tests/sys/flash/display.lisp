@@ -1526,16 +1526,18 @@
 ;; An AVM2 SWF that creates a weak-key Dictionary, stores a property, writes
 ;; it with AMF3, reads it back and writes the decoded dictionary again.
 ;; Strings are 1-based: 1 trace, 2 Dictionary, 3 a, 4 getQualifiedClassName,
-;; 5 ByteArray, 6 writeObject, 7 position, 8 readObject, 9 length.
+;; 5 ByteArray, 6 writeObject, 7 position, 8 readObject, 9 length, 10 Object.
 (defparameter *avm2-dict-swf-bytes*
   (isa.avm2:avm2-swf-bytes
     (isa.avm2:avm2-abc-bytes
       :strings '("trace" "Dictionary" "a" "getQualifiedClassName"
-                 "ByteArray" "writeObject" "position" "readObject" "length")
+                 "ByteArray" "writeObject" "position" "readObject" "length"
+                 "Object")
       :namespaces '((22 1))
-      :multinames (loop for i from 1 to 9 collect (list 7 1 i))
+      :multinames (append (loop for i from 1 to 10 collect (list 7 1 i))
+                          (list (list 27 0)))
       :methods (list
-                 '(:nparams 0 :locals 4 :maxstack 10
+                 '(:nparams 0 :locals 5 :maxstack 10
                    :code ((findpropstrict 2) (pushtrue)
                           (constructprop 2 1) (setlocal_1)
                           (getlocal_1) (pushbyte 7) (setproperty 3)
@@ -1543,6 +1545,25 @@
                           (callpropvoid 1 1)
                           (findpropstrict 1) (findpropstrict 4) (getlocal_1)
                           (callproperty 4 1) (callpropvoid 1 1)
+                          (findpropstrict 5) (constructprop 5 0) (setlocal_2)
+                          (getlocal_2) (getlocal_1) (callpropvoid 6 1)
+                          (findpropstrict 1) (getlocal_2) (getproperty 9)
+                          (callpropvoid 1 1)
+                          (getlocal_2) (pushbyte 0) (setproperty 7)
+                          (getlocal_2) (callproperty 8 0) (setlocal_3)
+                          (findpropstrict 1) (getlocal_3) (getproperty 3)
+                          (callpropvoid 1 1)
+                          (findpropstrict 1) (findpropstrict 4) (getlocal_3)
+                          (callproperty 4 1) (callpropvoid 1 1)
+                          (findpropstrict 5) (constructprop 5 0) (setlocal_2)
+                          (getlocal_2) (getlocal_3) (callpropvoid 6 1)
+                          (findpropstrict 1) (getlocal_2) (getproperty 9)
+                          (callpropvoid 1 1)
+                          ;; an object key is stored and written through the side table
+                          (findpropstrict 10) (constructprop 10 0) (setlocal 4)
+                          (getlocal_1) (getlocal 4) (pushbyte 42) (setproperty 11)
+                          (findpropstrict 1) (getlocal_1) (getlocal 4)
+                          (getproperty 11) (callpropvoid 1 1)
                           (findpropstrict 5) (constructprop 5 0) (setlocal_2)
                           (getlocal_2) (getlocal_1) (callpropvoid 6 1)
                           (findpropstrict 1) (getlocal_2) (getproperty 9)

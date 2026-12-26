@@ -640,6 +640,11 @@
                      (progn
                        (setf (isa.avm2:avm2-sp cpu) ridx)
                        (cond
+                         ((and (= rtag isa.avm2:+t-obj+) (/= *hle-dictionary-class* 0)
+                               (= (avm2-obj-cls rval) *hle-dictionary-class*)
+                               (= ks 0)
+                               (= (hle-dict-kv-get rval ktag kval) 1))
+                          (avm2-push-rt cpu *rt-dict-vtag* *rt-dict-vval*))
                          ((and (= rtag isa.avm2:+t-str+) (/= ks 0)
                                (= (avm2-str-is-length ks) 1))
                           (avm2-push-rt cpu isa.avm2:+t-int+
@@ -744,6 +749,10 @@
                        (setf (isa.avm2:avm2-sp cpu) ridx)
                        (avm2-advance cpu))
                      (progn
+                       (when (and (= rtag isa.avm2:+t-obj+)
+                                  (/= *hle-dictionary-class* 0)
+                                  (= (avm2-obj-cls rval) *hle-dictionary-class*))
+                         (hle-dict-kv-set rval ktag kval vtag vval))
                        (setf (isa.avm2:avm2-sp cpu) ridx)
                        (avm2-advance cpu)))))
          (let* ((sp (isa.avm2:avm2-sp cpu))

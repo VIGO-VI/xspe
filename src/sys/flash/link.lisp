@@ -245,6 +245,71 @@
 (defparameter *hle-dict-n* 0)
 (defparameter *hle-dict-obj* (make-array +hle-dict-max+ :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *hle-dict-weak* (make-array +hle-dict-max+ :element-type '(unsigned-byte 8) :initial-element 0))
+(defconstant +hle-dict-kv-max+ 256)
+(defparameter *hle-dict-kv-n* 0)
+(defparameter *hle-dict-kv-dict* (make-array +hle-dict-kv-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *hle-dict-kv-ktag* (make-array +hle-dict-kv-max+ :element-type '(unsigned-byte 8) :initial-element 0))
+(defparameter *hle-dict-kv-kval* (make-array +hle-dict-kv-max+ :element-type '(unsigned-byte 64) :initial-element 0))
+(defparameter *hle-dict-kv-vtag* (make-array +hle-dict-kv-max+ :element-type '(unsigned-byte 8) :initial-element 0))
+(defparameter *hle-dict-kv-vval* (make-array +hle-dict-kv-max+ :element-type '(unsigned-byte 64) :initial-element 0))
+(defparameter *rt-dict-vtag* 0)
+(defparameter *rt-dict-vval* 0)
+
+(defun hle-dict-kv-set (dict ktag kval vtag vval)
+  "store the value of Dictionary object key (KTAG, KVAL) on DICT -> 1, or 0"
+  (declare (type u32 dict) (type u8 ktag vtag) (type u64 kval vval))
+  (when (or (= dict 0) (= ktag isa.avm2:+t-str+) (= ktag isa.avm2:+t-int+)
+            (= ktag isa.avm2:+t-uint+) (= ktag isa.avm2:+t-num+))
+    (return-from hle-dict-kv-set 0))
+  (let ((n *hle-dict-kv-n*) (i 0) (found 0))
+    (declare (type u32 n i) (type u8 found))
+    (loop while (and (< i n) (= found 0)) do
+      (when (and (= (aref *hle-dict-kv-dict* i) dict)
+                 (= (aref *hle-dict-kv-ktag* i) ktag)
+                 (= (aref *hle-dict-kv-kval* i) kval))
+        (setf (aref *hle-dict-kv-vtag* i) vtag
+              (aref *hle-dict-kv-vval* i) vval
+              found 1))
+      (setq i (+ i 1)))
+    (if (= found 1)
+        1
+        (if (< n +hle-dict-kv-max+)
+            (progn
+              (setf (aref *hle-dict-kv-dict* n) dict
+                    (aref *hle-dict-kv-ktag* n) ktag
+                    (aref *hle-dict-kv-kval* n) kval
+                    (aref *hle-dict-kv-vtag* n) vtag
+                    (aref *hle-dict-kv-vval* n) vval
+                    *hle-dict-kv-n* (+ n 1))
+              1)
+            0))))
+
+(defun hle-dict-kv-get (dict ktag kval)
+  "find Dictionary object key (KTAG, KVAL) on DICT -> 1 with *RT-DICT-V* set, or 0"
+  (declare (type u32 dict) (type u8 ktag) (type u64 kval))
+  (when (= dict 0) (return-from hle-dict-kv-get 0))
+  (let ((n *hle-dict-kv-n*) (i 0) (found 0))
+    (declare (type u32 n i) (type u8 found))
+    (loop while (and (< i n) (= found 0)) do
+      (when (and (= (aref *hle-dict-kv-dict* i) dict)
+                 (= (aref *hle-dict-kv-ktag* i) ktag)
+                 (= (aref *hle-dict-kv-kval* i) kval))
+        (setq *rt-dict-vtag* (wrap 8 (aref *hle-dict-kv-vtag* i))
+              *rt-dict-vval* (aref *hle-dict-kv-vval* i)
+              found 1))
+      (setq i (+ i 1)))
+    found))
+
+(defun hle-dict-kv-count (dict)
+  "the number of object-key entries stored on Dictionary DICT"
+  (declare (type u32 dict))
+  (let ((n *hle-dict-kv-n*) (i 0) (c 0))
+    (declare (type u32 n i c))
+    (loop while (< i n) do
+      (when (= (aref *hle-dict-kv-dict* i) dict)
+        (setq c (+ c 1)))
+      (setq i (+ i 1)))
+    c))
 (defconstant +hle-amf-alias-max+ 64)
 (defparameter *hle-amf-alias-n* 0)
 (defparameter *hle-amf-alias-str* (make-array +hle-amf-alias-max+ :element-type '(unsigned-byte 32) :initial-element 0))

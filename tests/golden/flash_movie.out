@@ -291,6 +291,92 @@ frame4 root a
 3
 frame4 root c
 bye
+swf: v8 FWS frames 3 fps 24 tags 9 AVM1
+avm1 loadmovie:
+flash: stage 160x100 frames 3
+host frame1
+holder onLoad
+nested avm1 f1
+loadmovie f1 red 2500 blue 400 hash 07A1343DB9270AFA
+host frame2
+1
+nested avm1 f2
+nested avm1 f1
+loadmovie f2 red 0 blue 2900 hash 079F8B080A9862C0
+swf: v8 FWS frames 1 fps 24 tags 3 AVM1
+avm1 loadmovie png:
+flash: stage 160x100 frames 1
+image onLoad
+loadmovie png red 100 px FFFF0000
+swf: v8 FWS frames 1 fps 24 tags 3 AVM1
+avm1 loadmovie jpeg:
+flash: stage 160x100 frames 1
+loadmovie jpeg near red 1 px FFFE0000
+swf: v8 FWS frames 2 fps 24 tags 5 AVM1
+avm1 moviecliploader:
+flash: stage 160x100 frames 2
+loader frame1
+loader start
+mc
+loader progress
+mc
+207
+207
+loader complete
+mc
+0
+nested avm1 f1
+loader init
+mc
+1
+listener init
+mc
+moviecliploader red 2500
+loader frame2
+true
+true
+loader start
+mc
+loader error
+mc
+LoadNeverCompleted
+moviecliploader cleared red 0
+swf: v8 FWS frames 4 fps 24 tags 9 AVM1
+avm1 unloadmovie:
+flash: stage 160x100 frames 4
+unload host frame1
+holder onLoad
+unloadchild f1
+unloadmovie f1 green 2500
+unload host frame2
+before unload frame
+1
+holder onUnload
+after unload frame
+1
+unloadmovie f2 green 0
+unload host frame3
+reload requested
+holder onLoad
+unloadchild f1
+unloadmovie f3 green 2500
+unload host frame4
+1
+unloadmovie f4 green 2500
+swf: v8 FWS frames 2 fps 24 tags 5 AVM1
+avm1 global loadmovie:
+flash: stage 160x100 frames 2
+global host frame1
+nested avm1 f1
+global host frame2
+1
+after global unload
+global queued root
+level child f1
+global root green 2500
+level child f2
+after level unload
+global unloadnum green 0
 swf: v8 FWS frames 3 fps 24 tags 11 AVM1
 avm1 sprite actions:
 flash: stage 320x240 frames 3

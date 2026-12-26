@@ -3520,6 +3520,118 @@
   (make-array +avm2-event-stop-size+ :element-type '(unsigned-byte 8)
               :initial-contents *avm2-event-stop-swf-bytes*))
 
+;; An AVM2 scene of nested transformed Graphics sprites and a hollow bounding
+;; box.  Main hit-tests points, then pointer down events resolve the deepest
+;; transformed child and bubble to the display root and stage.  Strings are
+;; 1-based: 1 trace, 2 Main, 3 MovieClip, 4 Sprite, 5 stage, 6 name, 7 root,
+;; 8 parent, 9 child, 10 box, 11 addChild, 12 addEventListener, 13 mouseDown,
+;; 14 currentTarget, 15 eventPhase, 16 target, 17 graphics, 18 beginFill,
+;; 19 drawRect, 20 endFill, 21 x, 22 y, 23 scaleX, 24 hitTestPoint,
+;; 25 child-true, 26 parent-true, 27 child-out, 28 gap-bounds, 29 gap-shape,
+;; 30 box-in, 31 box-out.
+(defparameter *avm2-hit-swf-bytes*
+  (isa.avm2:avm2-swf-bytes
+    (isa.avm2:avm2-abc-bytes
+      :strings '("trace" "Main" "MovieClip" "Sprite" "stage" "name" "root"
+                 "parent" "child" "box" "addChild" "addEventListener"
+                 "mouseDown" "currentTarget" "eventPhase" "target" "graphics"
+                 "beginFill" "drawRect" "endFill" "x" "y" "scaleX"
+                 "hitTestPoint" "child-true" "parent-true" "child-out"
+                 "gap-bounds" "gap-shape" "box-in" "box-out")
+      :namespaces '((22 1))
+      :multinames (loop for i from 1 to 31 collect (list 7 1 i))
+      :methods (list
+                '(:nparams 0 :locals 2 :maxstack 2
+                  :code ((returnvoid)))
+                '(:nparams 0 :locals 7 :maxstack 8
+                  :code ((getlocal_0) (pushscope)
+                         (getlocal_0) (constructsuper 0)
+                         (getlocal_0) (pushstring 7) (setproperty 6)
+                         (getlocal_0) (getproperty 5) (setlocal_1)
+                         (getlocal_1) (pushstring 5) (setproperty 6)
+                         (findpropstrict 4) (constructprop 4 0) (setlocal_2)
+                         (getlocal_2) (pushstring 8) (setproperty 6)
+                         (getlocal_2) (pushbyte 10) (setproperty 21)
+                         (getlocal_2) (pushbyte 10) (setproperty 22)
+                         (getlocal_2) (pushbyte 2) (setproperty 23)
+                         (getlocal_2) (getproperty 17) (setlocal 5)
+                         (getlocal 5) (pushshort 16711680) (callpropvoid 18 1)
+                         (getlocal 5) (pushbyte 5) (pushbyte 5)
+                         (pushbyte 10) (pushbyte 10) (callpropvoid 19 4)
+                         (getlocal 5) (callpropvoid 20 0)
+                         (getlocal_0) (getlocal_2) (callpropvoid 11 1)
+                         (findpropstrict 4) (constructprop 4 0) (setlocal_3)
+                         (getlocal_3) (pushstring 9) (setproperty 6)
+                         (getlocal_3) (pushbyte 2) (setproperty 21)
+                         (getlocal_3) (pushbyte 3) (setproperty 22)
+                         (getlocal_3) (getproperty 17) (setlocal 5)
+                         (getlocal 5) (pushshort 65280) (callpropvoid 18 1)
+                         (getlocal 5) (pushbyte 1) (pushbyte 1)
+                         (pushbyte 4) (pushbyte 4) (callpropvoid 19 4)
+                         (getlocal 5) (callpropvoid 20 0)
+                         (getlocal_2) (getlocal_3) (callpropvoid 11 1)
+                         (findpropstrict 4) (constructprop 4 0) (setlocal 4)
+                         (getlocal 4) (pushstring 10) (setproperty 6)
+                         (getlocal 4) (pushbyte 50) (setproperty 21)
+                         (getlocal 4) (getproperty 17) (setlocal 5)
+                         (getlocal 5) (pushshort 255) (callpropvoid 18 1)
+                         (getlocal 5) (pushbyte 0) (pushbyte 0)
+                         (pushbyte 5) (pushbyte 20) (callpropvoid 19 4)
+                         (getlocal 5) (pushbyte 15) (pushbyte 0)
+                         (pushbyte 5) (pushbyte 20) (callpropvoid 19 4)
+                         (getlocal 5) (callpropvoid 20 0)
+                         (getlocal_0) (getlocal 4) (callpropvoid 11 1)
+                         (newfunction 2) (setlocal 6)
+                         (getlocal_3) (pushstring 13) (getlocal 6) (pushfalse)
+                         (callpropvoid 12 3)
+                         (getlocal_2) (pushstring 13) (getlocal 6) (pushfalse)
+                         (callpropvoid 12 3)
+                         (getlocal_0) (pushstring 13) (getlocal 6) (pushfalse)
+                         (callpropvoid 12 3)
+                         (getlocal_1) (pushstring 13) (getlocal 6) (pushfalse)
+                         (callpropvoid 12 3)
+                         ;; child hit inside its scaled shape
+                         (findpropstrict 1) (pushstring 25)
+                         (getlocal_3) (pushbyte 17) (pushbyte 15) (pushtrue)
+                         (callproperty 24 3) (callpropvoid 1 2)
+                         ;; parent local rectangle hit at 25,16
+                         (findpropstrict 1) (pushstring 26)
+                         (getlocal_2) (pushbyte 25) (pushbyte 16) (pushtrue)
+                         (callproperty 24 3) (callpropvoid 1 2)
+                         ;; child shape misses 25,16 even though parent rect hits
+                         (findpropstrict 1) (pushstring 27)
+                         (getlocal_3) (pushbyte 25) (pushbyte 16) (pushtrue)
+                         (callproperty 24 3) (callpropvoid 1 2)
+                         ;; hollow box bounds hit the gap, shape test does not
+                         (findpropstrict 1) (pushstring 28)
+                         (getlocal 4) (pushbyte 60) (pushbyte 10) (pushfalse)
+                         (callproperty 24 3) (callpropvoid 1 2)
+                         (findpropstrict 1) (pushstring 29)
+                         (getlocal 4) (pushbyte 60) (pushbyte 10) (pushtrue)
+                         (callproperty 24 3) (callpropvoid 1 2)
+                         (findpropstrict 1) (pushstring 30)
+                         (getlocal 4) (pushbyte 52) (pushbyte 2) (pushtrue)
+                         (callproperty 24 3) (callpropvoid 1 2)
+                         (findpropstrict 1) (pushstring 31)
+                         (getlocal 4) (pushbyte 72) (pushbyte 10) (pushtrue)
+                         (callproperty 24 3) (callpropvoid 1 2)
+                         (returnvoid)))
+                '(:nparams 1 :locals 2 :maxstack 6
+                  :code ((getlocal_0) (pushscope)
+                         (findpropstrict 1)
+                         (getlocal_1) (getproperty 14) (getproperty 6)
+                         (getlocal_1) (getproperty 15)
+                         (getlocal_1) (getproperty 16) (getproperty 6)
+                         (callpropvoid 1 3)
+                         (returnvoid))))
+      :classes (list '(:name 2 :super 3 :init 1))
+      :scripts (list '(:init 0 :straits ((:class 2 0)))))
+    :symbols '((0 "Main"))))
+(defconstant +avm2-hit-size+ (length *avm2-hit-swf-bytes*))
+(defparameter *avm2-hit-swf*
+  (make-array +avm2-hit-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm2-hit-swf-bytes*))
+
 (defun grad-px (x y)
   "write the framebuffer pixel X,Y of the gradient fixture as 8 hex digits"
   (declare (type u32 x y))
@@ -4325,6 +4437,23 @@
     (when (= (rt-start) 1)
       (rt-slice 100000)
       (rt-slice 100000))
+    (rt-report))
+  ;; AVM2 display hit testing and pointer target resolution
+  (put-table +rt-swf+ *avm2-hit-swf* 0 +avm2-hit-size+)
+  (when (= (rt-load +avm2-hit-size+) 1)
+    (host-write-string "avm2 hit:") (host-newline)
+    (when (= (rt-start) 1)
+      (rt-slice 100000))
+    (flash-pointer-move 17 15)
+    (rt-slice 100000)
+    (flash-pointer-down)
+    (rt-slice 100000)
+    (flash-pointer-up)
+    (rt-slice 100000)
+    (flash-pointer-move 25 16)
+    (rt-slice 100000)
+    (flash-pointer-down)
+    (rt-slice 100000)
     (rt-report)))
 
 #-ctil (main)

@@ -493,4 +493,22 @@ root 1 inner
 stop
 outer 1 inner
 avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 5 AVM2
+avm2 hit:
+flash: stage 0x0 frames 1
+child-true true
+parent-true true
+child-out false
+gap-bounds true
+gap-shape false
+box-in true
+box-out false
+child 2 child
+parent 3 child
+root 3 child
+stage 3 child
+parent 2 parent
+root 3 parent
+stage 3 parent
+avm2: returned
 [exit 0]

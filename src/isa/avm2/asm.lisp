@@ -79,15 +79,16 @@
         (values out labels))))
 
   (defun avm2-trait-bytes (tr)
-    "one trait: (:method NAME METHOD), (:getter NAME METHOD), (:setter NAME METHOD)
-     or (:slot NAME SLOT TYPE VINDEX [VKIND])"
+    "one trait: (:method NAME METHOD [DISP]), (:getter NAME METHOD [DISP]),
+     (:setter NAME METHOD [DISP]) or (:slot NAME SLOT TYPE VINDEX [VKIND])"
     (append
      (avm2-u30-bytes (second tr))
      (cond ((or (eq (first tr) :method) (eq (first tr) :getter) (eq (first tr) :setter))
             (append (list (cond ((eq (first tr) :method) 1)
                                 ((eq (first tr) :getter) 2)
                                 (t 3)))
-                    (avm2-u30-bytes 0) (avm2-u30-bytes (third tr))))
+                    (avm2-u30-bytes (if (fourth tr) (fourth tr) 0))
+                    (avm2-u30-bytes (third tr))))
            ((eq (first tr) :class)
             (append (list 4) (avm2-u30-bytes 0) (avm2-u30-bytes (third tr))))
            ((eq (first tr) :slot)

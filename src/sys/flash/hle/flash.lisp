@@ -579,8 +579,8 @@
   "load" "loadBytes" "loadSound" "sendAndLoad" "send" "navigateToURL"
   "sendToURL" "start" "stop" "reset" "connect" "flush" "hideBuiltInItems"
   "initialize" "setTextFormat" "setTextColor" "setSelection" "setFocus"
-  "appendText" "insertText" "loadPolicyFile" "registerClassAlias"
-  "getClassByAlias" "clearTimeout" "clearInterval" "setTimeout" "setInterval"
+  "appendText" "insertText" "loadPolicyFile"
+  "clearTimeout" "clearInterval" "setTimeout" "setInterval"
   "navigateToURL")
 
 (define-byte-name-set-p hle-avm2-display-method-p
@@ -3050,7 +3050,7 @@
 (defun hle-avm2-start (cpu)
   (declare (type isa.avm2:avm2 cpu))
   (setq *hle-timer-n* 0 *hle-cb-n* 0 *hle-pend-n* 0 *hle-clip-n* 0 *hle-in-n* 0
-        *hle-lst-n* 0 *hle-pend-ev-n* 0)
+        *hle-lst-n* 0 *hle-pend-ev-n* 0 *hle-amf-alias-n* 0 *hle-dict-n* 0)
   (hle-avm2-loader-reset)
   (setf (isa.avm2:avm2-array-class cpu) 0)
   (dotimes (i 128)
@@ -3138,7 +3138,6 @@
         (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "ArgumentError") isa.avm2:+t-cls+ more)
         (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "SecurityError") isa.avm2:+t-cls+ more)
         (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "IOError") isa.avm2:+t-cls+ more)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "Dictionary") isa.avm2:+t-cls+ more)
         (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "Point") isa.avm2:+t-cls+ more)
         (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "Rectangle") isa.avm2:+t-cls+ more)
         (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "Matrix") isa.avm2:+t-cls+ more)
@@ -3311,6 +3310,11 @@
         (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "Vector")
                                isa.avm2:+t-cls+ vcls)
         (setq *hle-vector-class* vcls)))
+    (let ((dcls (isa.avm2:avm2-alloc cpu isa.avm2:+avm2-cls-header+)))
+      (when (/= dcls 0)
+        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "Dictionary")
+                               isa.avm2:+t-cls+ dcls)
+        (setq *hle-dictionary-class* dcls)))
     (let ((bcls (isa.avm2:avm2-alloc cpu isa.avm2:+avm2-cls-header+)))
       (when (/= bcls 0)
         (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "ByteArray")
@@ -5879,6 +5883,8 @@
                     (setq res (isa.avm2:avm2-make-str-lit cpu "Array")))
                    ((and (/= *hle-vector-class* 0) (= rec *hle-vector-class*))
                     (setq res (isa.avm2:avm2-make-str-lit cpu "Vector")))
+                   ((and (/= *hle-dictionary-class* 0) (= rec *hle-dictionary-class*))
+                    (setq res (isa.avm2:avm2-make-str-lit cpu "Dictionary")))
                    ((and (/= *hle-bytearray-class* 0) (= rec *hle-bytearray-class*))
                     (setq res (isa.avm2:avm2-make-str-lit cpu "ByteArray")))
                    ((and (/= *hle-date-class* 0) (= rec *hle-date-class*))
@@ -5995,6 +6001,35 @@
           (if (= res 0)
               (avm2-push-rt cpu isa.avm2:+t-null+ 0)
               (avm2-push-rt cpu isa.avm2:+t-str+ (wrap 64 res))))
+        (return-from hle-avm2-call 1)))
+    (when (and (= name-len 18) (bytes= name-ea "registerClassAlias") (>= nargs 2))
+      (let* ((base (wrap 16 (- sp nargs 1)))
+             (a0i (wrap 16 (+ base 1)))
+             (a1i (wrap 16 (+ base 2)))
+             (a0t (aref (isa.avm2:avm2-tags cpu) a0i))
+             (a0v (wrap 32 (aref (isa.avm2:avm2-vals cpu) a0i)))
+             (a1t (aref (isa.avm2:avm2-tags cpu) a1i))
+             (a1v (wrap 32 (aref (isa.avm2:avm2-vals cpu) a1i))))
+        (declare (type u16 base a0i a1i) (type u8 a0t a1t) (type u32 a0v a1v))
+        (when (and (= a0t isa.avm2:+t-str+) (= a1t isa.avm2:+t-cls+)
+                   (/= a0v 0) (/= a1v 0))
+          (hle-amf-alias-register a0v a1v))
+        (setf (isa.avm2:avm2-sp cpu) base)
+        (when (/= retp 0) (avm2-push-rt cpu isa.avm2:+t-undef+ 0))
+        (return-from hle-avm2-call 1)))
+    (when (and (= name-len 15) (bytes= name-ea "getClassByAlias") (>= nargs 1))
+      (let* ((base (wrap 16 (- sp nargs 1)))
+             (a0i (wrap 16 (+ base 1)))
+             (a0t (aref (isa.avm2:avm2-tags cpu) a0i))
+             (a0v (wrap 32 (aref (isa.avm2:avm2-vals cpu) a0i)))
+             (rec (if (and (= a0t isa.avm2:+t-str+) (/= a0v 0))
+                      (hle-amf-alias-resolve a0v) 0)))
+        (declare (type u16 base a0i) (type u8 a0t) (type u32 a0v rec))
+        (setf (isa.avm2:avm2-sp cpu) base)
+        (when (/= retp 0)
+          (if (/= rec 0)
+              (avm2-push-rt cpu isa.avm2:+t-cls+ (wrap 64 rec))
+              (avm2-push-rt cpu isa.avm2:+t-undef+ 0)))
         (return-from hle-avm2-call 1)))
     (when (and (= name-len 19) (bytes= name-ea "getDefinitionByName") (>= nargs 1))
       (let* ((base (wrap 16 (- sp nargs 1)))
@@ -6549,6 +6584,37 @@
                              len nargs retp))))
       0))
 
+(defun hle-dict-weak-set (o weak)
+  "record whether Dictionary O has weak keys -> 1, or 0"
+  (declare (type u32 o weak))
+  (when (= o 0) (return-from hle-dict-weak-set 0))
+  (let ((n *hle-dict-n*) (i 0) (found 0))
+    (declare (type u32 n i) (type u8 found))
+    (loop while (and (< i n) (= found 0)) do
+      (when (= (aref *hle-dict-obj* i) o)
+        (setf (aref *hle-dict-weak* i) (if (/= weak 0) 1 0)
+              found 1))
+      (setq i (+ i 1)))
+    (if (= found 1)
+        1
+        (when (and (/= weak 0) (< n +hle-dict-max+))
+          (setf (aref *hle-dict-obj* n) o
+                (aref *hle-dict-weak* n) 1
+                *hle-dict-n* (+ n 1))
+          1))))
+
+(defun hle-dict-weak-get (o)
+  "1 if Dictionary O has weak keys, else 0"
+  (declare (type u32 o))
+  (when (= o 0) (return-from hle-dict-weak-get 0))
+  (let ((n *hle-dict-n*) (i 0) (r 0))
+    (declare (type u32 n i r))
+    (loop while (and (< i n) (= r 0)) do
+      (when (= (aref *hle-dict-obj* i) o)
+        (setq r (wrap 32 (aref *hle-dict-weak* i))))
+      (setq i (+ i 1)))
+    r))
+
 (defun hle-avm2-construct (cpu rec o ridx nargs)
   "set up the builtin class instance O of class REC from the arguments at RIDX -> 1, or 0"
   (declare (type isa.avm2:avm2 cpu) (type u32 rec o nargs) (type u16 ridx))
@@ -6916,6 +6982,21 @@
       (when (and (/= s 0) (/= *hle-wrap-str* 0))
         (isa.avm2:avm2-obj-set cpu o *hle-wrap-str* isa.avm2:+t-str+ (wrap 64 s)))
       (return-from hle-avm2-construct 1)))
+  (when (and (= rec *hle-dictionary-class*) (/= o 0) (/= *hle-dictionary-class* 0))
+    (let ((weak 0))
+      (declare (type u32 weak))
+      (when (>= nargs 1)
+        (let ((a0 (wrap 16 (+ ridx 1))))
+          (declare (type u16 a0))
+          (let ((tg (aref (isa.avm2:avm2-tags cpu) a0))
+                (vl (aref (isa.avm2:avm2-vals cpu) a0)))
+            (declare (type u8 tg) (type u64 vl))
+            (when (and (or (= tg isa.avm2:+t-bool+) (= tg isa.avm2:+t-int+)
+                           (= tg isa.avm2:+t-uint+))
+                       (/= vl 0))
+              (setq weak 1)))))
+      (hle-dict-weak-set o weak))
+    (return-from hle-avm2-construct 1))
   (when (and (= rec *hle-vector-class*) (/= o 0) (/= *hle-vector-class* 0))
     ;; new Vector(n) has n undefined entries
     (when (and (>= nargs 1) (/= *hle-vector-class* 0))

@@ -377,6 +377,34 @@ global root green 2500
 level child f2
 after level unload
 global unloadnum green 0
+swf: v8 FWS frames 6 fps 24 tags 15 AVM1
+avm1 levels:
+flash: stage 160x100 frames 6
+level host f1
+level1 f1
+level f1 red 1600 blue 700 px FFFF0000
+level host f2
+L0
+L1
+1
+level1 f2
+level f2 green 1600 blue 700 px FF00FF00
+level host f3
+2
+level host f4
+unloaded level1
+level unloaded blue 1600 red 0 green 0 px FF0000FF
+level host f5
+true
+level1 f1
+level loader init
+1
+L1
+level loader f1 red 1600 blue 700
+level host f6
+1
+level1 f2
+level loader f2 green 1600 blue 700
 swf: v8 FWS frames 3 fps 24 tags 11 AVM1
 avm1 sprite actions:
 flash: stage 320x240 frames 3

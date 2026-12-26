@@ -373,7 +373,13 @@
     (mov-prop-set-lit cpu o "_droptarget" "")
     (isa.avm1:avm1-obj-set cpu o (make-avm1-lit cpu "_visible") isa.avm1:+t-bool+ 1)
     (isa.avm1:avm1-obj-set cpu o (make-avm1-lit cpu "_focusrect") isa.avm1:+t-bool+ 1)
-    (let ((root (if (= mid 0) o (aref *mv-obj* 0))))
+    (let ((root (if (= (aref *mv-parent* mid) +mv-none+)
+                    o
+                    (let ((rm (mv-root-mid mid)))
+                      (declare (type u16 rm))
+                      (if (and (< rm +mv-max+) (/= (aref *mv-obj* rm) 0))
+                          (aref *mv-obj* rm)
+                          o)))))
       (declare (type u32 root))
       (isa.avm1:avm1-obj-set cpu o (make-avm1-lit cpu "_root") isa.avm1:+t-obj+ root))
     (let ((par (aref *mv-parent* mid)))
@@ -1121,6 +1127,19 @@
               mid
               #xFFFF)))))
 
+(defun hle-avm1-pick-stage (px py)
+  "topmost button-mode AVM1 clip on any active level at (PX, PY), or #XFFFF"
+  (declare (type s32 px py))
+  (let ((level (- +mv-level-max+ 1)) (res #xFFFF))
+    (declare (type s32 level) (type u16 res))
+    (loop while (and (>= level 0) (= res #xFFFF)) do
+      (let ((m (mv-level-get (wrap 32 level))))
+        (declare (type u16 m))
+        (when (/= m +mv-none+)
+          (setq res (hle-avm1-pick-movie m px py))))
+      (setq level (- level 1)))
+    res))
+
 (defun hle-avm1-pointer-clip (kind)
   "update AVM1 hover, press, drag and release clip handlers for KIND"
   (declare (type u32 kind))
@@ -1129,7 +1148,7 @@
     (declare (type s32 px py))
     (cond
       ((= kind 0)
-       (let ((new (hle-avm1-pick-movie 0 px py))
+       (let ((new (hle-avm1-pick-stage px py))
              (old *avm1-hover*)
              (pr *avm1-pressed*))
          (declare (type u16 new old pr))
@@ -1150,7 +1169,7 @@
                  (hle-avm1-fire-movie new *avm1-key-onrollover*))))
          (setq *avm1-hover* new)))
       ((= kind 1)
-       (let ((new (hle-avm1-pick-movie 0 px py)))
+       (let ((new (hle-avm1-pick-stage px py)))
          (declare (type u16 new))
          (setq *avm1-hover* new)
          (if (/= new #xFFFF)
@@ -1159,7 +1178,7 @@
                (hle-avm1-fire-movie new *avm1-key-onpress*))
              (setq *avm1-pressed* #xFFFF))))
       ((= kind 2)
-       (let ((new (hle-avm1-pick-movie 0 px py))
+       (let ((new (hle-avm1-pick-stage px py))
              (pr *avm1-pressed*))
          (declare (type u16 new pr))
          (when (/= pr #xFFFF)
@@ -1298,6 +1317,70 @@
             (set-mem 8 (+ buf isa.avm1:+str-data+ p) 0)))
         buf))))
 
+(defun hle-avm1-level-token (ea len)
+  "parse an AVM1 _levelN name EA/LEN -> N, or -1 when it is not one"
+  (declare (type u32 ea len))
+  (if (and (> len 6) (bytes= ea "_level"))
+      (let ((pos 6) (acc 0) (ok 1))
+        (declare (type u32 pos) (type s32 acc) (type u8 ok))
+        (loop while (and (= ok 1) (< pos len)) do
+          (let ((c (mem-read 8 (+ ea pos))))
+            (declare (type u32 c))
+            (if (and (>= c 48) (<= c 57))
+                (progn
+                  (setq acc (+ (* acc 10) (- c 48)))
+                  (when (> acc 1000) (setq ok 0)))
+                (setq ok 0)))
+          (setq pos (+ pos 1)))
+        (if (and (= ok 1) (>= acc 0)) acc -1))
+      -1))
+
+(defun hle-avm1-level-key (cpu level)
+  "a fresh AVM1 string record naming _levelLEVEL -> EA, or 0"
+  (declare (type isa.avm1:avm1 cpu) (type u32 level))
+  (let ((raw (isa.avm1:avm1-alloc cpu 16)) (n 0))
+    (declare (type u32 raw n))
+    (when (= raw 0) (return-from hle-avm1-level-key 0))
+    (mem-write 8 (+ raw 0) 95)
+    (mem-write 8 (+ raw 1) 108)
+    (mem-write 8 (+ raw 2) 101)
+    (mem-write 8 (+ raw 3) 118)
+    (mem-write 8 (+ raw 4) 101)
+    (mem-write 8 (+ raw 5) 108)
+    (if (>= level 10)
+        (progn
+          (mem-write 8 (+ raw 6) (+ 48 (floor level 10)))
+          (mem-write 8 (+ raw 7) (+ 48 (mod level 10)))
+          (setq n 8))
+        (progn
+          (mem-write 8 (+ raw 6) (+ 48 level))
+          (setq n 7)))
+    (isa.avm1:avm1-make-str cpu raw (wrap 32 n))))
+
+(defun hle-avm1-level-ensure (level)
+  "the root movie slot of AVM1 level LEVEL, creating an empty level when valid"
+  (declare (type s32 level))
+  (if (or (< level 0) (>= level +mv-level-max+))
+      #xFFFF
+      (let ((m (mv-level-get (wrap 32 level))))
+        (declare (type u16 m))
+        (if (/= m +mv-none+)
+            m
+            (let ((nm (mv-alloc +mv-none+ 0 0 0 0 1)))
+              (declare (type u16 nm))
+              (if (= nm +mv-none+)
+                  #xFFFF
+                  (progn
+                    (setf (aref *mv-level-mid* level) nm)
+                    (let ((key (hle-avm1-level-key *rt-avm1* (wrap 32 level)))
+                          (o (aref *mv-obj* nm))
+                          (g (isa.avm1:avm1-globals *rt-avm1*)))
+                      (declare (type u32 key o g))
+                      (when (and (/= key 0) (/= o 0) (/= g 0))
+                        (isa.avm1:avm1-obj-set *rt-avm1* g key
+                                               isa.avm1:+t-obj+ (wrap 64 o))))
+                    nm)))))))
+
 (defun hle-avm1-child-named (mid name-ea name-len)
   "the child movie of MID whose placed name equals NAME-EA/NAME-LEN, or #XFFFF"
   (declare (type u16 mid) (type u32 name-ea name-len))
@@ -1330,11 +1413,12 @@
   (when (= srec 0) (return-from hle-avm1-path-clip #xFFFF))
   (let* ((len (with-isa (isa.avm1:avm1) (mem 32 (+ srec isa.avm1:+str-len+))))
          (ea (+ srec isa.avm1:+str-data+))
+         (rootmid (mv-root-mid start))
          (pos 0) (cur start) (res start) (fail 0))
-    (declare (type u32 len ea pos res) (type u16 cur) (type u32 fail))
+    (declare (type u32 len ea pos res) (type u16 rootmid cur) (type u32 fail))
     (when (> len 0)
       (when (= (mem-read 8 ea) 47)
-        (setq cur 0 res 0 pos 1)))
+        (setq cur rootmid res rootmid pos 1)))
     (loop while (and (< pos len) (= fail 0)) do
       (let ((ch (mem-read 8 (+ ea pos))))
         (declare (type u32 ch))
@@ -1363,25 +1447,32 @@
                (when (> tl 0)
                  (let ((ts (+ ea pos)))
                    (declare (type u32 ts))
-                   (cond
-                     ((or (and (= tl 5) (bytes= ts "_root"))
-                          (and (= tl 7) (bytes= ts "_level0")))
-                      (setq cur 0 res 0))
-                     ((and (= tl 4) (bytes= ts "this")) nil)
-                     ((and (= tl 7) (bytes= ts "_parent"))
-                      (let ((par (if (or (>= cur +mv-max+) (= cur +mv-none+))
-                                     +mv-none+ (aref *mv-parent* cur))))
-                        (declare (type u16 par))
-                        (if (or (= par +mv-none+) (>= par +mv-max+)
-                                (= (aref *mv-used* par) 0))
-                            (setq fail 1 res #xFFFF)
-                            (setq cur par res par))))
-                     (t
-                      (let ((kid (hle-avm1-child-named cur ts tl)))
-                        (declare (type u16 kid))
-                        (if (= kid #xFFFF)
-                            (setq fail 1 res #xFFFF)
-                            (setq cur kid res kid)))))))
+                   (let ((lv (hle-avm1-level-token ts tl)))
+                     (declare (type s32 lv))
+                     (cond
+                       ((and (= tl 5) (bytes= ts "_root"))
+                        (setq cur rootmid res rootmid))
+                       ((>= lv 0)
+                        (let ((m (mv-level-get (wrap 32 lv))))
+                          (declare (type u16 m))
+                          (if (= m +mv-none+)
+                              (setq fail 1 res #xFFFF)
+                              (setq cur m res m))))
+                       ((and (= tl 4) (bytes= ts "this")) nil)
+                       ((and (= tl 7) (bytes= ts "_parent"))
+                        (let ((par (if (or (>= cur +mv-max+) (= cur +mv-none+))
+                                       +mv-none+ (aref *mv-parent* cur))))
+                          (declare (type u16 par))
+                          (if (or (= par +mv-none+) (>= par +mv-max+)
+                                  (= (aref *mv-used* par) 0))
+                              (setq fail 1 res #xFFFF)
+                              (setq cur par res par))))
+                       (t
+                        (let ((kid (hle-avm1-child-named cur ts tl)))
+                          (declare (type u16 kid))
+                          (if (= kid #xFFFF)
+                              (setq fail 1 res #xFFFF)
+                              (setq cur kid res kid))))))))
                (setq pos q)))))))
     res))
 
@@ -2870,11 +2961,11 @@
           ((and (= nargs 0) (mov-name-is name "getBytesTotal"))
            (return-from hle-avm1-call-method
              (hle-avm1-ret cpu base isa.avm1:+t-int+
-                           (wrap 64 *rt-swf-bytes*))))
+                           (wrap 64 (hle-avm1-movie-bytes mid)))))
           ((and (= nargs 0) (mov-name-is name "getBytesLoaded"))
            (return-from hle-avm1-call-method
              (hle-avm1-ret cpu base isa.avm1:+t-int+
-                           (wrap 64 *rt-swf-bytes*))))
+                           (wrap 64 (hle-avm1-movie-bytes mid)))))
           ((and (= nargs 0) (mov-name-is name "getNextHighestDepth"))
            (let ((n (aref *mv-count* mid))
                  (res 0))
@@ -4141,8 +4232,11 @@
                           (aref (isa.avm1:avm1-vals cpu) i1))))
              (declare (type u16 i0 i1) (type u8 u0) (type u64 v0)
                       (type u32 url) (type s32 level))
-             (when (and (= level 0) (/= url 0))
-               (hle-avm1-movie-queue cpu 0 url 0))
+             (when (/= url 0)
+               (let ((tm (hle-avm1-level-ensure level)))
+                 (declare (type u16 tm))
+                 (when (/= tm #xFFFF)
+                   (hle-avm1-movie-queue cpu tm url 0))))
              (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0)))
           ((and (= len 11) (bytes= ea "unloadMovie") (>= nargs 1))
            (let* ((i0 (wrap 16 (- (+ (wrap 32 base) nargs) 1)))
@@ -4160,8 +4254,11 @@
                           (aref (isa.avm1:avm1-tags cpu) i0)
                           (aref (isa.avm1:avm1-vals cpu) i0))))
              (declare (type u16 i0) (type s32 level))
-             (when (= level 0)
-               (hle-avm1-movie-unload cpu 0))
+             (when (and (>= level 0) (< level +mv-level-max+))
+               (let ((m (mv-level-get (wrap 32 level))))
+                 (declare (type u16 m))
+                 (when (/= m +mv-none+)
+                   (hle-avm1-movie-unload cpu m))))
              (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0)))
           ((and (= len 14) (bytes= ea "getBytesLoaded"))
            (hle-avm1-ret cpu base isa.avm1:+t-int+ (wrap 64 *rt-swf-bytes*)))
@@ -10824,12 +10921,12 @@
       0))
 
 (defun hle-avm1-target-mid (cpu start tag val)
-  "resolve an AVM1 load target: a level number (0 for the root) or a clip path"
+  "resolve an AVM1 load target: a level number (creating a valid level) or a clip path"
   (declare (type isa.avm1:avm1 cpu) (type u16 start) (type u8 tag) (type u64 val))
   (cond ((or (= tag isa.avm1:+t-int+) (= tag isa.avm1:+t-num+))
          (let ((lv (isa.avm1:avm1-to-i32 tag val)))
            (declare (type s32 lv))
-           (if (= lv 0) 0 #xFFFF)))
+           (hle-avm1-level-ensure lv)))
         ((or (= tag isa.avm1:+t-undef+) (= tag isa.avm1:+t-null+)) #xFFFF)
         (t (hle-avm1-value-clip cpu start tag val))))
 
@@ -12549,13 +12646,25 @@
             lvl (+ lvl 1)))
     hit))
 
-(defun hle-avm1-var-special-object (cpu ks slen ea)
-  "the root, level0 or globals object for a special path segment, or 0"
-  (declare (type isa.avm1:avm1 cpu) (type u32 ks slen ea))
-  (cond ((and (= slen 5) (bytes= ea "_root")) (aref *mv-obj* 0))
-        ((and (= slen 7) (bytes= ea "_level0")) (aref *mv-obj* 0))
-        ((and (= slen 7) (bytes= ea "_global")) (isa.avm1:avm1-globals cpu))
-        (t 0)))
+(defun hle-avm1-var-special-object (cpu mid ks slen ea)
+  "the root, levelN or globals object for a special path segment, or 0"
+  (declare (type isa.avm1:avm1 cpu) (type u16 mid) (type u32 ks slen ea))
+  (let ((lv (hle-avm1-level-token ea slen)))
+    (declare (type s32 lv))
+    (cond ((and (= slen 5) (bytes= ea "_root"))
+           (let ((rm (mv-root-mid mid)))
+             (declare (type u16 rm))
+             (if (and (< rm +mv-max+) (= (aref *mv-used* rm) 1))
+                 (aref *mv-obj* rm)
+                 0)))
+          ((>= lv 0)
+           (let ((m (mv-level-get (wrap 32 lv))))
+             (declare (type u16 m))
+             (if (and (< m +mv-max+) (= (aref *mv-used* m) 1))
+                 (aref *mv-obj* m)
+                 0)))
+          ((and (= slen 7) (bytes= ea "_global")) (isa.avm1:avm1-globals cpu))
+          (t 0))))
 
 (defun hle-avm1-var-lookup (cpu mid name-ea name-len)
   "resolve an AVM1 variable path -> its string record, or 0"
@@ -12583,7 +12692,7 @@
               (cond
                 ((= have-obj 0)
                  (let ((o (hle-avm1-var-special-object
-                           cpu ks slen (+ name-ea pos))))
+                           cpu mid ks slen (+ name-ea pos))))
                    (declare (type u32 o))
                    (if (/= o 0)
                        (if (= last 1)
@@ -13637,8 +13746,11 @@
               (setf (aref *hle-mov-path* n) par)
               (setq cur par n (+ n 1)))))
       (setq guard (+ guard 1)))
-    (when (/= (aref *hle-mov-path* (- n 1)) 0)
-      (return-from hle-avm2-movie-level #xFFFF))
+    (let ((root (aref *hle-mov-path* (- n 1))))
+      (declare (type u16 root))
+      (when (or (/= (aref *mv-parent* root) +mv-none+)
+                (= (aref *mv-used* root) 0))
+        (return-from hle-avm2-movie-level #xFFFF)))
     (setf (aref *mx-stack* 0) #x10000 (aref *mx-stack* 1) 0
           (aref *mx-stack* 2) 0 (aref *mx-stack* 3) #x10000
           (aref *mx-stack* 4) 0 (aref *mx-stack* 5) 0)

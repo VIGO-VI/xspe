@@ -575,4 +575,17 @@ p3
 root
 root
 avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 5 AVM2
+avm2 focus:
+flash: stage 0x0 frames 1
+focus-name a
+focusIn a
+focusOut a
+focusIn b
+keyDown b
+d-prevent
+keyDown b
+focusOut b
+keyDown root
+avm2: returned
 [exit 0]

@@ -4134,6 +4134,89 @@
   (make-array +avm2-mouse-flags-size+ :element-type '(unsigned-byte 8)
               :initial-contents *avm2-mouse-flags-swf-bytes*))
 
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun tsw-focus-sprite-code (nameidx x y)
+    "bytecode creating a 20 x 20 red Sprite named NAMEIDX at (X, Y) on the document"
+    (list '(findpropstrict 4) '(constructprop 4 0) '(setlocal_2)
+          '(getlocal_2) (list 'pushstring nameidx) '(setproperty 6)
+          '(getlocal_2) (list 'pushshort x) '(setproperty 25)
+          '(getlocal_2) (list 'pushshort y) '(setproperty 26)
+          '(getlocal_2) '(getproperty 8) '(setlocal_3)
+          '(getlocal_3) '(pushshort 16711680) '(callpropvoid 9 1)
+          '(getlocal_3) '(pushbyte 0) '(pushbyte 0)
+          '(pushbyte 20) '(pushbyte 20) '(callpropvoid 10 4)
+          '(getlocal_3) '(callpropvoid 11 0)
+          '(getlocal_0) '(getlocal_2) '(callpropvoid 12 1))))
+;; An AVM2 document with three red Sprite objects named a, b and d.  The
+;; document focuses a, registers stage focusIn, focusOut and keyDown traces,
+;; and gives d a mouseDown listener that calls preventDefault.  Strings are
+;; 1-based: 1 trace, 2 Main, 3 MovieClip, 4 Sprite, 5 stage, 6 name, 7 root,
+;; 8 graphics, 9 beginFill, 10 drawRect, 11 endFill, 12 addChild,
+;; 13 addEventListener, 14 focusIn, 15 focusOut, 16 keyDown, 17 mouseDown,
+;; 18 focus, 19 a, 20 b, 21 d, 22 preventDefault, 23 d-prevent, 24 focus-name,
+;; 25 x, 26 y, 27 type, 28 target.
+(defparameter *avm2-focus-swf-bytes*
+  (isa.avm2:avm2-swf-bytes
+    (isa.avm2:avm2-abc-bytes
+      :strings '("trace" "Main" "MovieClip" "Sprite" "stage" "name" "root"
+                 "graphics" "beginFill" "drawRect" "endFill" "addChild"
+                 "addEventListener" "focusIn" "focusOut" "keyDown" "mouseDown"
+                 "focus" "a" "b" "d" "preventDefault" "d-prevent" "focus-name"
+                 "x" "y" "type" "target")
+      :namespaces '((22 1))
+      :multinames (loop for i from 1 to 28 collect (list 7 1 i))
+      :methods (list
+                '(:nparams 0 :locals 2 :maxstack 2
+                  :code ((returnvoid)))
+                (list :nparams 0 :locals 8 :maxstack 10
+                      :code (append
+                             (list '(getlocal_0) '(pushscope)
+                                   '(getlocal_0) '(constructsuper 0)
+                                   '(getlocal_0) '(pushstring 7) '(setproperty 6)
+                                   '(getlocal_0) '(getproperty 5) '(setlocal_1)
+                                   '(getlocal_1) '(pushstring 5) '(setproperty 6))
+                             (tsw-focus-sprite-code 19 10 10)
+                             (list '(getlocal_2) '(setlocal 4))
+                             (tsw-focus-sprite-code 20 50 10)
+                             (list '(getlocal_2) '(setlocal 5))
+                             (tsw-focus-sprite-code 21 90 10)
+                             (list '(getlocal_2) '(setlocal 6)
+                                   '(newfunction 3) '(setlocal 7)
+                                   '(getlocal 6) '(pushstring 17) '(getlocal 7) '(pushfalse)
+                                   '(callpropvoid 13 3)
+                                   '(newfunction 2) '(setlocal 7)
+                                   '(getlocal_1) '(pushstring 14) '(getlocal 7) '(pushfalse)
+                                   '(callpropvoid 13 3)
+                                   '(getlocal_1) '(pushstring 15) '(getlocal 7) '(pushfalse)
+                                   '(callpropvoid 13 3)
+                                   '(getlocal_1) '(pushstring 16) '(getlocal 7) '(pushfalse)
+                                   '(callpropvoid 13 3)
+                                   '(getlocal_1) '(getlocal 4) '(setproperty 18)
+                                   '(findpropstrict 1) '(pushstring 24)
+                                   '(getlocal_1) '(getproperty 18) '(getproperty 6)
+                                   '(callpropvoid 1 2)
+                                   '(returnvoid))))
+                (list :nparams 1 :locals 2 :maxstack 6
+                      :code (list '(getlocal_0) '(pushscope)
+                                  '(findpropstrict 1)
+                                  '(getlocal_1) '(getproperty 27)
+                                  '(getlocal_1) '(getproperty 28) '(getproperty 6)
+                                  '(callpropvoid 1 2)
+                                  '(returnvoid)))
+                (list :nparams 1 :locals 2 :maxstack 6
+                      :code (list '(getlocal_0) '(pushscope)
+                                  '(findpropstrict 1) '(pushstring 23)
+                                  '(callpropvoid 1 1)
+                                  '(getlocal_1) '(callpropvoid 22 0)
+                                  '(returnvoid))))
+      :classes (list '(:name 2 :super 3 :init 1))
+      :scripts (list '(:init 0 :straits ((:class 2 0)))))
+    :symbols '((0 "Main"))))
+(defconstant +avm2-focus-size+ (length *avm2-focus-swf-bytes*))
+(defparameter *avm2-focus-swf*
+  (make-array +avm2-focus-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm2-focus-swf-bytes*))
+
 (defun grad-px (x y)
   "write the framebuffer pixel X,Y of the gradient fixture as 8 hex digits"
   (declare (type u32 x y))
@@ -5043,6 +5126,45 @@
       (rt-slice 100000)
       (flash-pointer-up)
       (rt-slice 100000))
+    (rt-report))
+  ;; AVM2 focus state, focus events and mouseDown focus default action
+  (put-table +rt-swf+ *avm2-focus-swf* 0 +avm2-focus-size+)
+  (when (= (rt-load +avm2-focus-size+) 1)
+    (host-write-string "avm2 focus:") (host-newline)
+    (when (= (rt-start) 1)
+      (rt-slice 100000)
+      (rt-slice 100000)
+      (rt-slice 100000))
+    ;; click b: default action focuses b
+    (flash-pointer-move 60 20) (rt-slice 100000)
+    (flash-pointer-down) (rt-slice 100000)
+    (flash-pointer-up) (rt-slice 100000)
+    (rt-slice 100000)
+    (rt-slice 100000)
+    ;; keyDown goes to focused b
+    (flash-key-down 65) (rt-slice 100000)
+    (flash-key-up 65) (rt-slice 100000)
+    (rt-slice 100000)
+    ;; click d: preventDefault keeps focus on b
+    (flash-pointer-move 100 20) (rt-slice 100000)
+    (flash-pointer-down) (rt-slice 100000)
+    (flash-pointer-up) (rt-slice 100000)
+    (rt-slice 100000)
+    (rt-slice 100000)
+    ;; keyDown still goes to b
+    (flash-key-down 66) (rt-slice 100000)
+    (flash-key-up 66) (rt-slice 100000)
+    (rt-slice 100000)
+    ;; click empty stage: default action clears focus
+    (flash-pointer-move 10 80) (rt-slice 100000)
+    (flash-pointer-down) (rt-slice 100000)
+    (flash-pointer-up) (rt-slice 100000)
+    (rt-slice 100000)
+    (rt-slice 100000)
+    ;; keyDown falls back to the document root
+    (flash-key-down 67) (rt-slice 100000)
+    (flash-key-up 67) (rt-slice 100000)
+    (rt-slice 100000)
     (rt-report)))
 
 #-ctil (main)

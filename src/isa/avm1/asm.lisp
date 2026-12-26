@@ -50,6 +50,13 @@
                                (append (list op) (avm1-u16le (length pay)) pay)))
                             ((= op #x87) ; ActionStoreRegister
                              (list op 1 0 (ldb (byte 8 0) (second f))))
+                            ((= op #x83) ; ActionGetURL url target
+                             (destructuring-bind (url target) (cdr f)
+                               (let ((pay (append (avm1-cstr url) (avm1-cstr target))))
+                                 (append (list op) (avm1-u16le (length pay)) pay))))
+                            ((= op #x9A) ; ActionGetURL2 flags
+                             (append (list op) (avm1-u16le 1)
+                                     (list (ldb (byte 8 0) (second f)))))
                             ((= op #x81) ; ActionGotoFrame
                              (append (list op) (avm1-u16le 2) (avm1-u16le (second f))))
                             ((or (= op #x99) (= op #x9D)) ; Jump / If (placeholder)

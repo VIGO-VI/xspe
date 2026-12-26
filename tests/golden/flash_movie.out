@@ -405,6 +405,59 @@ level host f6
 1
 level1 f2
 level loader f2 green 1600 blue 700
+swf: v8 FWS frames 4 fps 24 tags 9 AVM1
+avm1 loadvars class:
+flash: stage 32x32 frames 4
+a=x%20y&b=2%263
+true
+red blue
+{ok}
+m=red%20blue&n=%7Bok%7D
+true
+true
+true
+loadvars frame1
+lv onLoad
+true
+hello world
+A
+true
+19
+19
+loadvars frame2
+custom onData
+k=from+file&x=7
+7
+loadvars frame3
+send onLoad
+true
+from file
+loadvars frame4
+a=x%20y&b=2%263&c=hello%20world&d=A
+application/x-www-form-urlencoded
+from file
+true
+fail onLoad
+false
+swf: v8 FWS frames 4 fps 24 tags 9 AVM1
+avm1 geturl:
+flash: stage 100x100 frames 4
+geturl frame1
+red f1
+geturl f1 red 1600 green 0 px FFFF0000
+geturl frame2
+hello world
+geturl old queued
+unloadchild f1
+geturl f2 red 975 green 2500 px FF00FF00
+geturl frame3
+hello world
+geturl unloaded level1
+geturl ignored navigation
+geturl f3 red 0 green 2500
+geturl frame4
+geturl unloaded level2
+geturl f4 red 0 green 0
 swf: v8 FWS frames 3 fps 24 tags 11 AVM1
 avm1 sprite actions:
 flash: stage 320x240 frames 3

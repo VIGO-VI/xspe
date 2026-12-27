@@ -1730,6 +1730,9 @@ avm1 edit tf hash 11F3299B856AA1A4 red 900 white 6368 black 17308 px-l1 FFFF0000
 swf: v8 FWS frames 1 fps 24 tags 6 AVM1
 flash: stage 128x224 frames 1
 avm1 edit nest hash 186EA0750FF0BEA4 red 1200 white 7448 black 20024 px-s1i FFFF0000 px-s1w FFFFFFFF px-s1o FFFF0000 px-s2i FFFF0000 px-s2o FFFF0000 px-m1 FFFF0000 px-m2 FFFF0000 px-m3 FFFF0000 px-mw FFFFFFFF px-t1 FFFF0000 px-t2 FFFF0000 px-t3 FFFF0000 px-st1 FFFF0000 px-st2 FFFF0000
+swf: v8 FWS frames 1 fps 24 tags 6 AVM1
+flash: stage 128x256 frames 1
+avm1 edit tflead hash 1FEA3A7AAADAE4D6 red 1100 white 9388 black 22280 px-l1 FFFF0000 px-l2 FFFF0000 px-l3 FFFF0000 px-l4 FFFF0000 px-l5 FFFF0000 px-l6 FFFF0000 px-l7 FFFF0000 px-l8 FFFF0000 px-l9 FFFF0000 px-guard FFFFFFFF
 swf: v8 FWS frames 1 fps 24 tags 4 AVM1
 flash: stage 64x64 frames 1
 avm1 text hash 007F88A2C0940000 red 40 black 4056

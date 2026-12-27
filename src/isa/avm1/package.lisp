@@ -16,7 +16,7 @@
     #:avm1-xtag #:avm1-xval #:avm1-wdepth #:avm1-tdepth
     #:+halt-run+ #:+halt-return+ #:+halt-end+
     #:+exc-none+ #:+exc-illegal+ #:+exc-unresolved+ #:+exc-native+ #:+exc-throw+ #:+exc-refused+
-    #:+t-undef+ #:+t-null+ #:+t-bool+ #:+t-num+ #:+t-str+ #:+t-obj+ #:+t-arr+ #:+t-fn+ #:+t-int+ #:+t-super+ #:+t-acc+
+    #:+t-undef+ #:+t-null+ #:+t-bool+ #:+t-num+ #:+t-str+ #:+t-obj+ #:+t-arr+ #:+t-fn+ #:+t-int+ #:+t-super+ #:+t-acc+ #:+t-hole+
     #:+nat-trace+ #:+nat-timeline+ #:+nat-prop+ #:+nat-time+ #:+nat-url+ #:+nat-sprite+ #:+nat-call-fn+
     #:+str-len+ #:+str-data+ #:+str-header+
     #:+obj-proto+ #:+obj-count+ #:+obj-cap+ #:+obj-entries+ #:+obj-header+
@@ -24,6 +24,7 @@
     #:+fn-code+ #:+fn-len+ #:+fn-flags+ #:+fn-nargs+ #:+fn-nregs+ #:+fn-params+ #:+fn-obj+ #:+fn-cp+ #:+fn-cplen+ #:+fn-scope+ #:+fn-header+ #:+fn-native+
     #:avm1-alloc #:avm1-make-str #:avm1-enter-fn #:avm1-make-obj #:avm1-obj-get #:avm1-obj-set #:avm1-str-eq
     #:avm1-obj-count #:avm1-obj-del #:avm1-arr-length #:avm1-key-string #:avm1-obj-find
+    #:avm1-obj-hole-p
     #:avm1-obj-set-proto #:avm1-reg-index #:avm1-capture-scope
     #:avm1-fn-props #:avm1-fn-init #:avm1-fn-native-p #:avm1-prototype-of #:avm1-new-instance
     #:avm1-frame-this #:avm1-frame-set-this #:avm1-frame-set-ctor

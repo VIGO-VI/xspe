@@ -156,6 +156,8 @@
 (defconstant +t-super+ 9)
 ;; property entries carrying host accessor tokens (low 16 getter, high 16 setter)
 (defconstant +t-acc+ 10)
+;; array index entry that is a hole: hidden from reads and enumeration
+(defconstant +t-hole+ 11)
 
 ;;; native call kinds (xarg for +exc-native+)
 (defconstant +nat-trace+ 1)
@@ -648,12 +650,17 @@
       (let ((idx (avm1-obj-find o key-str)))
         (declare (type (unsigned-byte 32) idx))
         (when (/= idx #xFFFFFFFF)
-          (with-isa (avm1)
-            (let ((e (+ (mem 32 (+ o +obj-entries+)) (* idx +ent-size+))))
-              (setq *avm1-res-tag* (wrap 8 (mem 32 (+ e +ent-tag+)))
-                    *avm1-res-val* (mem 64 (+ e +ent-val+))
-                    *avm1-res-depth* dep)))
-          (return 1)))
+          (let ((htag 0))
+            (declare (type (unsigned-byte 8) htag))
+            (with-isa (avm1)
+              (let ((e (+ (mem 32 (+ o +obj-entries+)) (* idx +ent-size+))))
+                (setq htag (wrap 8 (mem 32 (+ e +ent-tag+))))
+                (if (/= htag +t-hole+)
+                    (setq *avm1-res-tag* htag
+                          *avm1-res-val* (mem 64 (+ e +ent-val+))
+                          *avm1-res-depth* dep))))
+            (when (/= htag +t-hole+)
+              (return 1)))))
       (setq o (with-isa (avm1) (mem 32 (+ o +obj-proto+))) dep (+ dep 1)))))
 
 (defun avm1-make-super (cpu this depth)
@@ -706,6 +713,16 @@
     (let ((ents (mem 32 (+ obj +obj-entries+))))
       (declare (type (unsigned-byte 32) ents))
       (mem 32 (+ ents (* i +ent-size+) +ent-key+)))))
+
+(defun avm1-obj-hole-p (obj i)
+  "1 if own entry I of OBJ is an array hole, else 0"
+  (declare (type (unsigned-byte 32) obj i))
+  (when (= obj 0) (return-from avm1-obj-hole-p 0))
+  (with-isa (avm1)
+    (let ((ents (mem 32 (+ obj +obj-entries+))))
+      (declare (type (unsigned-byte 32) ents))
+      (if (= (wrap 8 (mem 32 (+ ents (* i +ent-size+) +ent-tag+))) +t-hole+)
+          1 0))))
 
 (defun avm1-obj-del (obj key-str)
   "delete own property KEY-STR of OBJ -> 1 if it was there, else 0"

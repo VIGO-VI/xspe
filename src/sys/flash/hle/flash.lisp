@@ -8211,7 +8211,7 @@
                            cpu isa.avm1:+t-int+ (wrap 64 i))))
                   (declare (type u32 ks))
                   (when (/= ks 0)
-                    (isa.avm1:avm1-obj-set cpu o ks isa.avm1:+t-undef+ 0)))
+                    (isa.avm1:avm1-obj-set cpu o ks isa.avm1:+t-hole+ 0)))
                 (setq i (+ i 1))))
             (return-from hle-avm1-array-add-args o))))))
   (dotimes (i nargs)

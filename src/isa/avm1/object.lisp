@@ -210,7 +210,10 @@
     (when (/= target 0)
       (let ((n (avm1-obj-count target)))
         (dotimes (j n)
-          (push-tv +t-str+ (avm1-obj-key-at target (- n 1 j))))))))
+          (let ((i (- n 1 j)))
+            (declare (type (unsigned-byte 32) i))
+            (when (= (avm1-obj-hole-p target i) 0)
+              (push-tv +t-str+ (avm1-obj-key-at target i)))))))))
 
 (defavm1 action-enumerate
   (let ((kt (stack-tag -1)) (kea (wrap 32 (stack-val -1))))

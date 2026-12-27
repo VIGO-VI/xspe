@@ -1100,6 +1100,7 @@
     (let ((ea (aref *mv-act-ea* mid)) (len (aref *mv-act-len* mid)))
       (declare (type u32 ea len))
       (hle-avm1-clip-run mid ea len #x200)
+      (hle-avm1-clip-run mid ea len #x40000)
       (hle-avm1-clip-run mid ea len #x1)))
   nil)
 
@@ -1116,6 +1117,7 @@
       (cond ((= st 0)
              (setf (aref *mv-act-state* mid) 1)
              (hle-avm1-clip-run mid ea len #x200)
+             (hle-avm1-clip-run mid ea len #x40000)
              (hle-avm1-clip-run mid ea len #x1))
             ((= st 1)
              (setf (aref *mv-act-state* mid) 3))

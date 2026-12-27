@@ -463,6 +463,7 @@ swf: v8 FWS frames 3 fps 24 tags 9 AVM1
 avm1 clip actions:
 flash: stage 320x240 frames 3
 init
+construct
 load
 data
 mousedown

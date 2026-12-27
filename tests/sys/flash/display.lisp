@@ -12062,6 +12062,9 @@
          (init-act (isa.avm1:avm1-assemble
                      '((isa.avm1::action-push (:str "init"))
                        (isa.avm1::action-trace))))
+         (construct-act (isa.avm1:avm1-assemble
+                          '((isa.avm1::action-push (:str "construct"))
+                            (isa.avm1::action-trace))))
          (keypress-act (isa.avm1:avm1-assemble
                          '((isa.avm1::action-push (:str "keypress A"))
                            (isa.avm1::action-trace))))
@@ -12078,6 +12081,9 @@
          (rec-mousedown (append (tsw-u32 #x10) (tsw-u32 (length mousedown-act)) mousedown-act))
          (rec-keydown (append (tsw-u32 #x40) (tsw-u32 (length keydown-act)) keydown-act))
          (rec-init (append (tsw-u32 #x200) (tsw-u32 (length init-act)) init-act))
+         (rec-construct (append (tsw-u32 #x40000)
+                                (tsw-u32 (length construct-act))
+                                construct-act))
          (rec-keypress (append (tsw-u32 #x20000)
                                (tsw-u32 (+ 1 (length keypress-act)))
                                (list 65) keypress-act))
@@ -12085,10 +12091,11 @@
                                  (tsw-u32 (+ 1 (length other-press-act)))
                                  (list 66) other-press-act))
          (rec-data (append (tsw-u32 #x100) (tsw-u32 (length data-act)) data-act))
-         (clip-actions (append (tsw-u16 0) (tsw-u32 #x20757)
+         (clip-actions (append (tsw-u16 0) (tsw-u32 #x60757)
                                rec-load rec-enter rec-unload rec-press
                                rec-mousedown rec-keydown rec-init
-                               rec-keypress rec-otherpress rec-data (tsw-u32 0)))
+                               rec-construct rec-keypress rec-otherpress
+                               rec-data (tsw-u32 0)))
          (shape (tsw-tag 2 (append (tsw-u16 1) (tsw-rect 500 1500 500 1500)
                                    (list 1 0 255 0 0) (list 0) (list #x10)
                                    (tsw-shape-records))))

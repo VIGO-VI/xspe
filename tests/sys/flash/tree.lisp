@@ -69,6 +69,16 @@
     (tt-swf 1 *tt-line*
             (tt-tag 26 (append '(6 1 0) (tt-u16 2)
                                (tt-pack '(1 1) '(5 17) '(17 6554) '(17 6554) '(1 0) '(5 12) '(12 400) '(12 1000))))))
+  ;; a bitmap of 3 x 2 indices: the palette comes first, and the index 7 is past its three colours.
+  ;; python3: zlib.compress(palette + rows, 9)
+  (defun tt-indexed (tag id zlib)
+    (tt-tag tag (append (tt-u16 id) '(3) (tt-u16 3) (tt-u16 2) '(2) zlib)))
+  (defparameter *tt-index-bytes*
+    (tt-swf 1
+            (tt-indexed 20 5 '(120 218 251 207 192 192 240 31 140 25 153 24 152 216 25 24 0 39 26 3 10))
+            ;; R G B A, the colour premultiplied
+            (tt-indexed 36 6 '(120 218 251 207 192 240 159 193 129 161 1 72 253 103 96 100 98 96 98 103 96 0 0 66 76 4 201))
+            (tt-place 1 5 nil 0 0)))
   (defparameter *tt-clone-bytes*
     ;; a clip turned by a half circle, from pixel 20 to 30, and a script that copies it to pixel 60 to 70
     (tt-swf 1 (tt-square 10 200 0 0 255)
@@ -168,9 +178,10 @@
 (defconstant +tt-curve-size+ (length *tt-curve-bytes*))
 (defconstant +tt-line-size+ (length *tt-line-bytes*))
 (defconstant +tt-clone-size+ (length *tt-clone-bytes*))
+(defconstant +tt-index-size+ (length *tt-index-bytes*))
 (defconstant +tt-text-size+ (length *tt-text-bytes*))
 (defconstant +tt-tree-size+ (length *tt-tree-bytes*))
-(tt-tables (*tt-clone-swf* *tt-clone-bytes*) (*tt-curve-swf* *tt-curve-bytes*) (*tt-line-swf* *tt-line-bytes*)
+(tt-tables (*tt-index-swf* *tt-index-bytes*) (*tt-clone-swf* *tt-clone-bytes*) (*tt-curve-swf* *tt-curve-bytes*) (*tt-line-swf* *tt-line-bytes*)
            (*tt-text-swf* *tt-text-bytes*) (*tt-tree-swf* *tt-tree-bytes*))
 
 (defun tt-px (x y)
@@ -185,7 +196,21 @@
       (when (= (mem-read 32 (+ *fb-ea* (* i 4))) color) (setq n (+ n 1))))
     (host-write-string " ") (host-write-udec n)))
 
+(defun tt-pic (id)
+  "the six pixels of the indexed bitmap ID"
+  (declare (type u32 id))
+  (let ((pic (bitmap-decode (dict-find id))))
+    (declare (type u32 pic))
+    (host-write-string "indexed")
+    (when (/= pic 0)
+      (dotimes (i 6) (host-write-string " ") (host-write-hex (mem-read 32 (+ pic (* 4 i))) 8)))
+    (host-newline)))
+
 (defun tree-main ()
+  (put-table +rt-swf+ *tt-index-swf* 0 +tt-index-size+)
+  (when (= (rt-load +tt-index-size+) 1)
+    (rt-start) (rt-slice 1000)
+    (tt-pic 5) (tt-pic 6))
   ;; the curve bows out to pixel 37.5 at its middle row, and its last row is as wide as its first
   (put-table +rt-swf+ *tt-curve-swf* 0 +tt-curve-size+)
   (when (= (rt-load +tt-curve-size+) 1)

@@ -142,16 +142,31 @@
   (declare (type isa.avm2:avm2 cpu) (type u32 a b))
   (isa.avm2:avm2-concat-str cpu a b))
 
+(defun vm2-error-name (rec)
+  "the name that an instance of the Error class REC gets [RUFFLE]: the classes of the language set their
+   own, and those of flash.errors and of the movie keep that of Error"
+  (declare (type u32 rec))
+  (loop while (and (/= rec 0) (/= (cls-word rec isa.avm2:+avm2-cls-inst+) 0)) do
+    (setq rec (cls-word rec isa.avm2:+avm2-cls-sup+)))
+  (if (= (vm2-core-class-p rec) 1)
+      (cls-word rec isa.avm2:+avm2-cls-name+)
+      (let ((cpu *rt-avm2*)) (declare (type isa.avm2:avm2 cpu)) (lit "Error"))))
+
+(defun vm2-error-fill (cpu o tag val id)
+  "give the Error O the message (TAG, VAL), its class's name and the number ID"
+  (declare (type isa.avm2:avm2 cpu) (type u32 o id) (type u8 tag) (type u64 val))
+  (isa.avm2:avm2-obj-set cpu o (lit "message") tag val)
+  (isa.avm2:avm2-obj-set cpu o (lit "name") isa.avm2:+t-str+ (wrap 64 (vm2-error-name (avm2-obj-cls o))))
+  (isa.avm2:avm2-obj-set cpu o (lit "errorID") isa.avm2:+t-int+ (wrap 64 id))
+  nil)
+
 (defun vm2-make-error (cpu cls msg id)
   "an Error object of the builtin class named by the atom CLS -> its address, or 0"
   (declare (type isa.avm2:avm2 cpu) (type u32 cls msg id))
   (let* ((rec (vm2-builtin cpu cls))
          (o (isa.avm2:avm2-make-obj cpu rec 4)))
     (declare (type u32 rec o))
-    (when (/= o 0)
-      (isa.avm2:avm2-obj-set cpu o (lit "message") isa.avm2:+t-str+ (wrap 64 msg))
-      (isa.avm2:avm2-obj-set cpu o (lit "name") isa.avm2:+t-str+ (wrap 64 cls))
-      (isa.avm2:avm2-obj-set cpu o (lit "errorID") isa.avm2:+t-int+ (wrap 64 id)))
+    (when (/= o 0) (vm2-error-fill cpu o isa.avm2:+t-str+ (wrap 64 msg) id))
     o))
 
 (defun vm2-builtin (cpu name)
@@ -298,6 +313,11 @@
              isa.avm2:*mn-idx* (isa.avm2:avm2-bytes-index (+ s isa.avm2:+avm2-str-data+) (hle-str-len s))))))
   1)
 
+(defun vm2-name-arg (cpu tag val)
+  "make the value (TAG, VAL), which can be a QName, the loaded name -> as VM2-NAME-VALUE"
+  (declare (type isa.avm2:avm2 cpu) (type u8 tag) (type u64 val))
+  (if (= (hle-avm2-qname-load cpu tag val) 1) 1 (vm2-name-value cpu tag val)))
+
 (defun vm2-dict-p (o)
   "1 if O is a Dictionary"
   (declare (type u32 o))
@@ -322,8 +342,9 @@
       (let ((lazy (isa.avm2:avm2-mn-lazy-p unit mn)))
         (declare (type u32 lazy))
         (when (or (= n 2) (= lazy 0))
-          (setq isa.avm2:*mn-ns* (if (= (tag-at at) isa.avm2:+t-ns+) (wrap 32 (val-at at)) isa.avm2:+ns-any+)
-                isa.avm2:*mn-set* 0))
+          (let ((ns (hle-avm2-ns-uri cpu (tag-at at) (val-at at))))
+            (declare (type u32 ns))
+            (setq isa.avm2:*mn-ns* (if (= ns 0) isa.avm2:+ns-any+ ns) isa.avm2:*mn-set* 0)))
         (when (= lazy 1)
           (let* ((k (wrap 16 (+ at (- n 1)))) (tg (tag-at k)) (vl (val-at k))
                  (o (if (= at 0) 0 (if (= (tag-at (- at 1)) isa.avm2:+t-obj+) (wrap 32 (val-at (- at 1))) 0))))
@@ -398,6 +419,7 @@
            (vm2-builtin cpu (lit "Number")))
           ((= tag isa.avm2:+t-fn+) (vm2-builtin cpu (lit "Function")))
           ((= tag isa.avm2:+t-cls+) (vm2-builtin cpu (lit "Class")))
+          ((= tag isa.avm2:+t-ns+) (vm2-builtin cpu (lit "Namespace")))
           (t 0))))
 
 (defun vm2-class-proto (cpu rec)
@@ -415,6 +437,9 @@
             (with-isa (isa.avm2:avm2)
               (set-mem 32 (+ e isa.avm2:+avm2-ent-tag+)
                        (logior isa.avm2:+ent-hidden+ isa.avm2:+t-cls+)))))
+        (when (and (= (cls-word rec isa.avm2:+avm2-cls-inst+) 0)
+                   (= (avm2-class-has-super cpu rec (lit "Error")) 1))
+          (isa.avm2:avm2-obj-set cpu p (lit "name") isa.avm2:+t-str+ (wrap 64 (vm2-class-title cpu rec))))
         (mem-write 32 (+ rec isa.avm2:+avm2-cls-proto+) p)))
     p))
 
@@ -433,6 +458,11 @@
     (otherwise (vm2-throw cpu (lit "VerifyError") 1079
                           (lit "Native methods are not allowed in loaded code.")))))
 
+(defun vm2-method-chain (own tag)
+  "the scope chain of a method that the class OWN declares, for a receiver with the value tag TAG"
+  (declare (type u32 own) (type u8 tag))
+  (cls-word own (if (= tag isa.avm2:+t-cls+) isa.avm2:+avm2-cls-schain+ isa.avm2:+avm2-cls-chain+)))
+
 (defun vm2-call-trait (cpu e setter nargs drop)
   "call the method, getter or (SETTER is 1) setter of the trait entry E; the receiver and
    NARGS arguments are on the stack -> as a handler"
@@ -450,7 +480,7 @@
           (throw-ref 1077 "Illegal read of write-only property " a " on " on "."))))
     (vm2-entered cpu
                  (isa.avm2:avm2-enter-frame cpu (cls-word own isa.avm2:+avm2-cls-unit+) (- m 1) own
-                                            (cls-word own isa.avm2:+avm2-cls-chain+) nargs)
+                                            (vm2-method-chain own (tag-at (- (isa.avm2:avm2-sp cpu) nargs 1))) nargs)
                  (cls-word e isa.avm2:+ve-atom+) drop)))
 
 (defun vm2-native (cpu rtag rval ea len nargs drop)
@@ -493,15 +523,43 @@
             (when (= (isa.avm2:avm2-chain-get chain 0) 1)
               (setf (tag-at ridx) isa.avm2:*avm2-res-tag* (val-at ridx) isa.avm2:*avm2-res-val*))))
          (if (/= nat 0)
-             (let ((h (vm2-native cpu (tag-at ridx) (val-at ridx) (+ nat isa.avm2:+avm2-str-data+)
-                                  (hle-str-len nat) nargs drop)))
-               (declare (type u32 h))
-               (if (= h 4) (vm2-throw-code cpu 1006) h))
+             (vm2-apply-native cpu nat (cls-word f isa.avm2:+avm2-fn-cls+) ridx nargs drop)
              (vm2-entered cpu
                           (isa.avm2:avm2-enter-frame cpu (cls-word f isa.avm2:+avm2-fn-unit+)
                                                      (cls-word f isa.avm2:+avm2-fn-method+)
                                                      (cls-word f isa.avm2:+avm2-fn-cls+) chain nargs)
                           0 drop)))))))
+
+(defun vm2-apply-native (cpu nat cls ridx nargs drop)
+  "call the native method NAT, an atom, on the receiver at RIDX; CLS is the class if it was read from
+   its prototype, or 0 -> as a handler"
+  (declare (type isa.avm2:avm2 cpu) (type u32 nat cls nargs drop) (type u16 ridx))
+  (let ((tag (tag-at ridx)) (val (val-at ridx)) (h 4))
+    (declare (type u8 tag) (type u64 val) (type u32 h))
+    ;; the toString of Object names the class, whatever the class of the receiver has
+    (when (and (/= cls 0) (= cls *hle-object-class*) (= nat (lit "toString")))
+      (return-from vm2-apply-native
+        (vm2-result cpu ridx isa.avm2:+t-str+
+                    (wrap 64 (vm2-cat cpu (if (= tag isa.avm2:+t-cls+) (lit "[class ") (lit "[object "))
+                                      (vm2-cat cpu (vm2-class-title cpu (if (= tag isa.avm2:+t-cls+)
+                                                                            (wrap 32 val)
+                                                                            (vm2-value-class cpu tag val)))
+                                               (lit "]"))))
+                    drop)))
+    (setq h (if (= (vm2-xml-p tag val) 1)
+                (vm2-xml-method cpu tag val nat ridx nargs drop)
+                (vm2-native cpu tag val (+ nat isa.avm2:+avm2-str-data+) (hle-str-len nat) nargs drop)))
+    ;; the toString and valueOf of a primitive's class take that primitive alone
+    (when (and (= h 4) (= tag isa.avm2:+t-obj+) (/= cls 0) (or (= nat (lit "toString")) (= nat (lit "valueOf")))
+               (/= (wrap 32 val) (cls-word cls isa.avm2:+avm2-cls-proto+)))
+      (let ((name (cls-word cls isa.avm2:+avm2-cls-name+)))
+        (declare (type u32 name))
+        (when (or (= name (lit "Number")) (= name (lit "Boolean")) (= name (lit "String")) (= name (lit "int"))
+                  (= name (lit "uint")))
+          (return-from vm2-apply-native
+            (throw-type 1004 "Method " name ".prototype." nat " was invoked on an incompatible object.")))))
+    (when (= h 4) (setq h (vm2-object-method cpu tag val nat ridx nargs drop)))
+    (if (= h 4) (vm2-throw-code cpu 1006) h)))
 
 (defun vm2-result (cpu ridx tag val drop)
   "drop the operands from RIDX up and push (TAG, VAL) unless DROP is 1 -> 1"
@@ -562,7 +620,10 @@
       ((/= (cls-word rec isa.avm2:+avm2-cls-param+) 0) (vm2-to-vector cpu rec ridx tg vl drop))
       ;; a value that is an instance already stays; the other builtin classes construct
       ((and (= nargs 1) (= (isa.avm2:avm2-is-type cpu tg vl ty) 1)) (vm2-result cpu ridx tg vl drop))
+      ((/= (hle-xml-one cpu rec tg vl) 0)
+       (vm2-result cpu ridx isa.avm2:+t-obj+ (wrap 64 (hle-xml-one cpu rec tg vl)) drop))
       ((or (= (cls-word rec isa.avm2:+avm2-cls-family+) *hle-array-class*)
+           (= rec *hle-qname-class*) (= rec *hle-namespace-class*)
            (= rec *hle-array-class*) (= rec *hle-xml-class*) (= rec *hle-xmllist-class*)
            (= rec *hle-regexp-class*) (= (avm2-class-has-super cpu rec (lit "Error")) 1))
        (let ((r (vm2-construct cpu rec nargs)))
@@ -625,7 +686,8 @@
         (isa.avm2:avm2-fl cpu) 16
         (isa.avm2:avm2-sp cpu) (+ 16 isa.avm2:+link-slots+)
         (isa.avm2:avm2-sc cpu) 0
-        (isa.avm2:avm2-sb cpu) 0)
+        (isa.avm2:avm2-sb cpu) 0
+        (link-at isa.avm2:+link-dxns+) 0)
   (vm2-idle cpu))
 
 (defun vm2-finish (cpu)
@@ -740,7 +802,7 @@
     (when (/= x 0) (return-from vm2-bind (vm2-ent-read x)))
     (setq f (isa.avm2:avm2-make-fn cpu (cls-word own isa.avm2:+avm2-cls-unit+)
                                    (- (cls-word e isa.avm2:+ve-get+) 1)
-                                   (cls-word own isa.avm2:+avm2-cls-chain+) own (+ tag 1) val))
+                                   (vm2-method-chain own tag) own (+ tag 1) val))
     (when (and (/= o 0) (/= f 0))
       (isa.avm2:avm2-ent-put cpu o e (logior isa.avm2:+t-fn+ isa.avm2:+ent-hidden+) (wrap 64 f)))
     (res isa.avm2:+t-fn+ (wrap 64 f))))
@@ -905,9 +967,10 @@
 (defun vm2-prop-rest (cpu ridx tag val)
   "read the loaded name of (TAG, VAL), which has no trait for it -> as VM2-PROP-GET"
   (declare (type isa.avm2:avm2 cpu) (type u16 ridx) (type u8 tag) (type u64 val))
-  (let ((o (isa.avm2:avm2-holder cpu tag val)) (x 0) (xml (vm2-xml-p tag val))
-        (idx isa.avm2:*mn-idx*))
-    (declare (type u32 o x xml idx))
+  (let ((o (isa.avm2:avm2-holder cpu tag val)) (x 0) (idx isa.avm2:*mn-idx*))
+    (declare (type u32 o x idx))
+    (when (= (vm2-xml-name-p tag val) 1)
+      (return-from vm2-prop-rest (if (= (hle-xml-get cpu tag val) 1) 1 (vm2-native-done cpu 3))))
     (when (and (= (isa.avm2:avm2-obj-indexed o) 1) (/= idx #xFFFFFFFF))
       (when (and (>= idx (avm2-arr-len o)) (= (vm2-vector-p o) 1))
         (return-from vm2-prop-rest (vm2-index-error cpu o idx)))
@@ -915,10 +978,9 @@
       (return-from vm2-prop-rest 1))
     (when (and (/= idx #xFFFFFFFF) (= (vm2-bytes-p tag val) 1))
       (return-from vm2-prop-rest (hle-ba-index-get cpu o idx)))
-    (when (= xml 0)
-      (setq x (vm2-own-ent cpu tag val))
-      (when (/= x 0) (return-from vm2-prop-rest (vm2-ent-read x)))
-      (when (= (vm2-obj-key-p) 1) (return-from vm2-prop-rest (res isa.avm2:+t-undef+ 0))))
+    (setq x (vm2-own-ent cpu tag val))
+    (when (/= x 0) (return-from vm2-prop-rest (vm2-ent-read x)))
+    (when (= (vm2-obj-key-p) 1) (return-from vm2-prop-rest (res isa.avm2:+t-undef+ 0)))
     (when (and (= (isa.avm2:avm2-obj-indexed o) 1) (= isa.avm2:*mn-atom* (lit "length")))
       (return-from vm2-prop-rest (res isa.avm2:+t-uint+ (wrap 64 (avm2-arr-len o)))))
     ;; a class or a function has a prototype object
@@ -936,16 +998,15 @@
       (let ((c (isa.avm2:avm2-dom-class cpu)))
         (declare (type u32 c))
         (when (/= c 0) (return-from vm2-prop-rest (res isa.avm2:+t-cls+ (wrap 64 c))))))
-    (when (= xml 0)
-      (setq x (vm2-proto-ent cpu tag val))
-      (when (/= x 0) (return-from vm2-prop-rest (vm2-ent-read x)))
-      (when (and (= isa.avm2:*mn-atom* (lit "constructor")) (/= (vm2-value-class cpu tag val) 0))
-        (return-from vm2-prop-rest
-          (res isa.avm2:+t-cls+ (wrap 64 (vm2-value-class cpu tag val))))))
-    (let* ((a (vm2-atom cpu)) (m (if (= xml 1) 0 (hle-avm2-member cpu tag val a))))
+    (setq x (vm2-proto-ent cpu tag val))
+    (when (/= x 0) (return-from vm2-prop-rest (vm2-ent-read x)))
+    (when (and (= isa.avm2:*mn-atom* (lit "constructor")) (/= (vm2-value-class cpu tag val) 0))
+      (return-from vm2-prop-rest
+        (res isa.avm2:+t-cls+ (wrap 64 (vm2-value-class cpu tag val)))))
+    (let* ((a (vm2-atom cpu)) (m (hle-avm2-member cpu tag val a)))
       (declare (type u32 a m))
       (cond
-        ((and (= a 0) (= xml 0)) (return-from vm2-prop-rest (res isa.avm2:+t-undef+ 0)))
+        ((= a 0) (return-from vm2-prop-rest (res isa.avm2:+t-undef+ 0)))
         ;; a method read as a value is a function bound to the object
         ((and (/= m 0) (= (cls-word m isa.avm2:+ve-kind+) isa.avm2:+vk-method+))
          (let* ((x (isa.avm2:avm2-obj-ent o m)) (f 0))
@@ -954,7 +1015,7 @@
            ;; a method on a prototype takes its receiver from the call
            (setq f (if (= (vm2-proto-class cpu tag val) 0)
                        (isa.avm2:avm2-make-fn cpu 0 0 0 0 (+ tag 1) val)
-                       (isa.avm2:avm2-make-fn cpu 0 0 0 0 0 0)))
+                       (isa.avm2:avm2-make-fn cpu 0 0 0 (vm2-proto-class cpu tag val) 0 0)))
            (when (/= f 0)
              (mem-write 32 (+ f isa.avm2:+avm2-fn-native+) a)
              (when (/= o 0)
@@ -965,7 +1026,7 @@
            (declare (type u32 on))
            (return-from vm2-prop-rest
              (throw-ref 1077 "Illegal read of write-only property " a " on " on "."))))
-        ((or (/= m 0) (= xml 1))
+        ((/= m 0)
          (setf (isa.avm2:avm2-sp cpu) (wrap 16 (+ ridx 1)))
          (let ((h (hle-avm2-get cpu tag val (if (= a 0) 0 (+ a isa.avm2:+avm2-str-data+)) (hle-str-len a))))
            (declare (type u32 h))
@@ -978,7 +1039,7 @@
              (vm2-missing cpu tag val))
            (isa.avm2:avm2-type-default cpu (cls-word m isa.avm2:+ve-type+))
            (return-from vm2-prop-rest 1))))
-      (if (and (= xml 0) (= (vm2-sealed-p cpu tag val) 1))
+      (if (= (vm2-sealed-p cpu tag val) 1)
           (let ((on (vm2-type-name cpu tag val)))
             (declare (type u32 on))
             (throw-ref 1069 "Property " a " not found on " on " and there is no default value."))
@@ -992,6 +1053,16 @@
       (let ((f (vm2-family (wrap 32 val))))
         (declare (type u32 f))
         (b2i (and (/= f 0) (or (= f *hle-xml-class*) (= f *hle-xmllist-class*)))))))
+
+(defun vm2-xml-name-p (tag val)
+  "1 if (TAG, VAL) is an XML or XMLList and the loaded name is one of its children; a name of the
+   namespace AS3 alone is a method"
+  (declare (type u8 tag) (type u64 val))
+  (let ((cpu *rt-avm2*))
+    (declare (type isa.avm2:avm2 cpu))
+    (b2i (and (= (vm2-xml-p tag val) 1)
+              (not (and (= isa.avm2:*mn-set* 0) (= isa.avm2:*mn-attr* 0)
+                        (= isa.avm2:*mn-ns* (lit "http://adobe.com/AS3/2006/builtin"))))))))
 
 (defun vm2-bytes-p (tag val)
   "1 if (TAG, VAL) is a ByteArray, whose index names are its bytes"
@@ -1116,9 +1187,12 @@
    dynamic one -> as VM2-PROP-SET"
   (declare (type isa.avm2:avm2 cpu) (type u16 ridx))
   (let* ((tag (tag-at ridx)) (val (val-at ridx)) (vtag (tag-at (+ ridx 1))) (vval (val-at (+ ridx 1)))
-         (a (vm2-atom cpu)) (o (isa.avm2:avm2-holder cpu tag val)) (xml (vm2-xml-p tag val)) (m 0))
-    (declare (type u8 tag vtag) (type u64 val vval) (type u32 a o xml m))
+         (a (vm2-atom cpu)) (o (isa.avm2:avm2-holder cpu tag val)) (m 0))
+    (declare (type u8 tag vtag) (type u64 val vval) (type u32 a o m))
     (cond
+      ((= (vm2-xml-name-p tag val) 1)
+       (when (= (hle-xml-set cpu tag val vtag vval) 0)
+         (return-from vm2-set-native (vm2-native-done cpu 3))))
       ((or (= o 0) (= a 0)) nil)
       ((and (= tag isa.avm2:+t-cls+) (= a (lit "prototype")))
        (when (= vtag isa.avm2:+t-obj+)
@@ -1126,8 +1200,8 @@
       ((or (= (vm2-dict-p o) 1) (= tag isa.avm2:+t-fn+))
        (isa.avm2:avm2-ent-put cpu o a vtag vval))
       (t
-       (setq m (if (= xml 1) 0 (hle-avm2-member cpu tag val a)))
-       (when (and (= m 0) (= xml 0) (= (vm2-sealed-p cpu tag val) 1) (= (vm2-own-ent cpu tag val) 0))
+       (setq m (hle-avm2-member cpu tag val a))
+       (when (and (= m 0) (= (vm2-sealed-p cpu tag val) 1) (= (vm2-own-ent cpu tag val) 0))
          (let ((on (vm2-type-name cpu tag val)))
            (declare (type u32 on))
            (return-from vm2-set-native (throw-ref 1056 "Cannot create property " a " on " on "."))))
@@ -1200,13 +1274,18 @@
     (declare (type u32 o))
     (cond
       ((/= (isa.avm2:avm2-vt-find cpu (isa.avm2:avm2-table-of cpu tag val) 1) 0) 1)
+      ((= (vm2-xml-p tag val) 1)
+       (if (and (= own 0) (= isa.avm2:*mn-attr* 0) (/= (vm2-atom cpu) 0)
+                (or (/= (vm2-proto-ent cpu tag val) 0)
+                              (/= (hle-avm2-member cpu tag val (vm2-atom cpu)) 0)))
+           1
+           (hle-xml-has cpu tag val own)))
       ((and (= (isa.avm2:avm2-obj-indexed o) 1) (/= isa.avm2:*mn-idx* #xFFFFFFFF))
        (isa.avm2:avm2-elem-get cpu o isa.avm2:*mn-idx*))
       ((/= (vm2-own-ent cpu tag val) 0) 1)
       ((and (= own 0) (/= (vm2-proto-ent cpu tag val) 0)) 1)
       ((= (vm2-obj-key-p) 1) 0)
       ((= (vm2-atom cpu) 0) 0)
-      ((= (vm2-xml-p tag val) 1) (hle-xml-has cpu (wrap 32 val) isa.avm2:*mn-atom*))
       (t (b2i (/= (hle-avm2-member cpu tag val isa.avm2:*mn-atom*) 0))))))
 
 (defun vm2-delete (cpu tag val)
@@ -1217,6 +1296,7 @@
     (cond
       ((/= (isa.avm2:avm2-vt-find cpu (isa.avm2:avm2-table-of cpu tag val) 1) 0) 0)
       ((= o 0) 1)
+      ((= (vm2-xml-p tag val) 1) (hle-xml-delete cpu tag val) 1)
       ((= (vm2-obj-key-p) 1) (isa.avm2:avm2-ent-del o (wrap 32 isa.avm2:*mn-kval*)) 1)
       (t (let ((a (vm2-atom cpu)))
            (declare (type u32 a))
@@ -1403,7 +1483,11 @@
   (declare (type isa.avm2:avm2 cpu) (type u8 tag) (type u64 val))
   (cond
     ((/= (isa.avm2:avm2-vt-find cpu (isa.avm2:avm2-table-of cpu tag val) 1) 0) 1)
-    ((= (vm2-xml-p tag val) 1) (hle-xml-has cpu (wrap 32 val) (vm2-atom cpu)))
+    ((= (vm2-xml-p tag val) 1)
+     ;; a filter such as (name() == "a") calls the methods of the XML in scope
+     (if (and (= isa.avm2:*mn-attr* 0) (/= (vm2-atom cpu) 0) (/= (hle-avm2-member cpu tag val (vm2-atom cpu)) 0))
+         1
+         (hle-xml-has cpu tag val 2)))
     ((/= (vm2-own-ent cpu tag val) 0) 1)
     (t (b2i (/= (hle-avm2-member cpu tag val (vm2-atom cpu)) 0)))))
 
@@ -1522,7 +1606,7 @@
     (vm2-entered cpu
                  (isa.avm2:avm2-enter-frame cpu (isa.avm2:avm2-abc cpu)
                                             (cls-word rec isa.avm2:+avm2-cls-cinit+) rec
-                                            (cls-word rec isa.avm2:+avm2-cls-chain+) 0)
+                                            (cls-word rec isa.avm2:+avm2-cls-schain+) 0)
                  0 1)))
 
 ;;; ---- the operations ----------------------------------------------------------------------------
@@ -1553,7 +1637,9 @@
     (when (= tag isa.avm2:+t-undef+) (return-from vm2-call-named (vm2-throw-code cpu 1010)))
     (let ((o (isa.avm2:avm2-holder cpu tag val)) (a 0) (x 0) (m 0))
       (declare (type u32 o a x m))
-      (when (= (vm2-xml-p tag val) 0)
+      (when (= (vm2-xml-p tag val) 1)
+        (return-from vm2-call-named (vm2-call-xml cpu tag val ridx nargs drop)))
+      (progn
         (if (and (= (isa.avm2:avm2-obj-indexed o) 1) (/= isa.avm2:*mn-idx* #xFFFFFFFF))
             (progn
               (isa.avm2:avm2-elem-get cpu o isa.avm2:*mn-idx*)
@@ -1576,7 +1662,7 @@
           (declare (type u32 h))
           (when (/= h 4) (return-from vm2-call-named h))
           (setq m (hle-avm2-member cpu tag val a))
-          (when (or (/= m 0) (= (vm2-xml-p tag val) 1))
+          (when (/= m 0)
             (setq h (vm2-native cpu tag val (+ a isa.avm2:+avm2-str-data+) (hle-str-len a) nargs drop))
             (when (/= h 4) (return-from vm2-call-named h)))
           ;; the name that a native could not answer, as loaded before it ran
@@ -1594,6 +1680,35 @@
              (declare (type u32 nm))
              (throw-type 1006 nm " is not a function.")))))))
 
+(defun vm2-xml-method (cpu tag val a ridx nargs drop)
+  "call the method A of the XML or XMLList (TAG, VAL) -> as a handler"
+  (declare (type isa.avm2:avm2 cpu) (type u8 tag) (type u64 val) (type u16 ridx) (type u32 a nargs drop))
+  (case (hle-xml-call cpu tag val a ridx nargs)
+    (1 (vm2-result cpu ridx isa.avm2:*avm2-res-tag* isa.avm2:*avm2-res-val* drop))
+    (0 (vm2-native-done cpu 3))
+    (otherwise 4)))
+
+(defun vm2-call-xml (cpu tag val ridx nargs drop)
+  "call the loaded name of the XML or XMLList (TAG, VAL) at RIDX: a method, a function of a prototype,
+   or a method of the String that simple content is (ECMA-357 11.2.2.1) -> as a handler"
+  (declare (type isa.avm2:avm2 cpu) (type u8 tag) (type u64 val) (type u16 ridx) (type u32 nargs drop))
+  (let* ((a (vm2-atom cpu)) (r (if (= a 0) 4 (vm2-xml-method cpu tag val a ridx nargs drop))) (x 0))
+    (declare (type u32 a r x))
+    (when (/= r 4) (return-from vm2-call-xml r))
+    (when (/= a 0)
+      (setq x (vm2-proto-ent cpu tag val))
+      (when (/= x 0)
+        (vm2-ent-read x)
+        (return-from vm2-call-xml (vm2-apply cpu isa.avm2:*avm2-res-tag* isa.avm2:*avm2-res-val* nargs drop)))
+      (setq r (vm2-object-method cpu tag val a ridx nargs drop))
+      (when (/= r 4) (return-from vm2-call-xml r))
+      (when (= (hle-xml-as-text cpu tag val) 1)
+        (setf (tag-at ridx) isa.avm2:*avm2-res-tag* (val-at ridx) isa.avm2:*avm2-res-val*)
+        (isa.avm2:avm2-mn-static cpu 0 0)
+        (vm2-name-value cpu isa.avm2:+t-str+ (wrap 64 a))
+        (return-from vm2-call-xml (vm2-call-named cpu nargs drop 0))))
+    (throw-type 1006 "value is not a function.")))
+
 (defun vm2-object-method (cpu tag val a ridx nargs drop)
   "the methods that every object has, by the atom A of the name -> as a handler, or 4"
   (declare (type isa.avm2:avm2 cpu) (type u8 tag) (type u64 val) (type u32 a nargs drop) (type u16 ridx))
@@ -1602,8 +1717,8 @@
      (let ((enum (b2i (= a (lit "propertyIsEnumerable")))) (r 0))
        (declare (type u32 enum r))
        (isa.avm2:avm2-mn-static cpu 0 0)
-       (when (= (vm2-name-value cpu (if (> nargs 0) (tag-at (+ ridx 1)) isa.avm2:+t-undef+)
-                                (if (> nargs 0) (val-at (+ ridx 1)) 0))
+       (when (= (vm2-name-arg cpu (if (> nargs 0) (tag-at (+ ridx 1)) isa.avm2:+t-undef+)
+                              (if (> nargs 0) (val-at (+ ridx 1)) 0))
                 0)
          (return-from vm2-object-method (vm2-native-done cpu 3)))
        (if (= enum 0)
@@ -1613,7 +1728,8 @@
              (setq r (if (/= x 0)
                          (with-isa (isa.avm2:avm2)
                            (b2i (= (logand (mem 32 (+ x isa.avm2:+avm2-ent-tag+)) isa.avm2:+ent-hidden+) 0)))
-                         (if (and (= (isa.avm2:avm2-obj-indexed o) 1) (/= isa.avm2:*mn-idx* #xFFFFFFFF))
+                         (if (and (or (= (isa.avm2:avm2-obj-indexed o) 1) (= (vm2-xml-p tag val) 1))
+                                  (/= isa.avm2:*mn-idx* #xFFFFFFFF))
                              (isa.avm2:avm2-elem-get cpu o isa.avm2:*mn-idx*)
                              0)))))
        (vm2-result cpu ridx isa.avm2:+t-bool+ (wrap 64 r) drop)))
@@ -1667,6 +1783,8 @@
              (isa.avm2:avm2-elem-get cpu ao i)
              (avm2-push-rt cpu isa.avm2:*avm2-res-tag* isa.avm2:*avm2-res-val*))
            (vm2-apply cpu tag val n drop))))
+    ((and (= tag isa.avm2:+t-ns+) (or (= a (lit "toString")) (= a (lit "valueOf"))))
+     (vm2-result cpu ridx isa.avm2:+t-str+ (wrap 64 (logand (wrap 32 val) #xFFFFFFF8)) drop))
     ((and (= a (lit "valueOf")) (= (isa.avm2:avm2-obj-tag tag) 1) (= (vm2-xml-p tag val) 0))
      (if (= (hle-avm2-value-of cpu tag val) 1)
          (vm2-result cpu ridx isa.avm2:*avm2-res-tag* isa.avm2:*avm2-res-val* drop)
@@ -1825,6 +1943,12 @@
          (declare (type u16 at) (type u8 tg) (type u64 vl) (type u32 c))
          (if (= c 0) (stop +rt-no-class+ 0) (vm2-result cpu at isa.avm2:+t-cls+ (wrap 64 c) 0))))
       (#x6A                             ; deleteproperty
+       ;; the operand itself cannot be a list (ECMA-357 11.3.1)
+       (when (and (= (isa.avm2:avm2-mn-lazy-p (isa.avm2:avm2-abc cpu) a) 1)
+                  (= (vm2-xml-p (tag-at (- sp 1)) (val-at (- sp 1))) 1)
+                  (= (vm2-family (wrap 32 (val-at (- sp 1)))) *hle-xmllist-class*))
+         (return-from vm2-operation
+           (throw-type 1119 "Delete operator is not supported with operand of type XMLList.")))
        (let ((at (vm2-load-name cpu a 0)))
          (declare (type u16 at))
          (cond ((= at #xFFFF) (vm2-native-done cpu 3))
@@ -1837,7 +1961,7 @@
          (isa.avm2:avm2-mn-static cpu 0 0)
          (if (and (= tg isa.avm2:+t-obj+) (= (isa.avm2:avm2-obj-tag kt) 1) (= (vm2-dict-p (wrap 32 vl)) 1))
              (setq isa.avm2:*mn-ktag* kt isa.avm2:*mn-kval* kv)
-             (when (= (vm2-name-value cpu kt kv) 0) (return-from vm2-operation (vm2-native-done cpu 3))))
+             (when (= (vm2-name-arg cpu kt kv) 0) (return-from vm2-operation (vm2-native-done cpu 3))))
          (if (<= tg isa.avm2:+t-null+)
              (vm2-throw-code cpu (if (= tg isa.avm2:+t-null+) 1009 1010))
              (vm2-result cpu (wrap 16 (- sp 2)) isa.avm2:+t-bool+ (wrap 64 (vm2-has cpu tg vl 0)) 0))))
@@ -1845,12 +1969,30 @@
        (let ((at (vm2-load-name cpu a 0)))
          (declare (type u16 at))
          (when (= at #xFFFF) (return-from vm2-operation (vm2-native-done cpu 3)))
-         (let ((nm (vm2-atom cpu)) (h 0))
-           (declare (type u32 nm h))
-           (avm2-push-rt cpu isa.avm2:+t-str+ (wrap 64 (if (= nm 0) (lit "*") nm)))
-           (setq h (vm2-native cpu (tag-at at) (val-at at)
-                               (+ (lit "descendants") isa.avm2:+avm2-str-data+) 11 1 0))
-           (if (= h 4) (stop +rt-no-api+ op) h))))
+         (if (= (hle-xml-below cpu (tag-at at) (val-at at)) 1)
+             (vm2-result cpu at isa.avm2:*avm2-res-tag* isa.avm2:*avm2-res-val* 0)
+             (let ((on (vm2-type-name cpu (tag-at at) (val-at at))))
+               (declare (type u32 on))
+               (throw-type 1016 "Descendants operator (..) not supported on type " on ".")))))
+      (#x78                             ; checkfilter on another value than an XML
+       (let ((tg (tag-at (- sp 1))) (vl (val-at (- sp 1))))
+         (declare (type u8 tg) (type u64 vl))
+         (cond ((= tg isa.avm2:+t-null+) (vm2-throw-code cpu 1009))
+               ((= tg isa.avm2:+t-undef+) (vm2-throw-code cpu 1010))
+               (t (let ((on (vm2-type-name cpu tg vl)))
+                    (declare (type u32 on))
+                    (throw-type 1123 "Filter operator not supported on type " on "."))))))
+      (#x06                             ; dxns: the default XML namespace of this method
+       (setf (link-at isa.avm2:+link-dxns+) (wrap 64 (isa.avm2:avm2-abc-atom cpu (isa.avm2:avm2-abc cpu) a)))
+       1)
+      (#x07                             ; dxnslate
+       (let* ((tg (tag-at (- sp 1))) (vl (val-at (- sp 1))) (u (hle-avm2-ns-uri cpu tg vl)))
+         (declare (type u8 tg) (type u64 vl) (type u32 u))
+         (when (= u 0) (setq u (hle-avm2-val-to-str cpu tg vl)))
+         (when (= *vm2-err* 1) (return-from vm2-operation (vm2-native-done cpu 3)))
+         (setf (link-at isa.avm2:+link-dxns+) (wrap 64 (isa.avm2:avm2-atom cpu u))
+               (isa.avm2:avm2-sp cpu) (wrap 16 (- sp 1)))
+         1))
       ((#x71 #x72)                      ; esc_xelem, esc_xattr
        (let ((s (hle-avm2-xml-escape cpu (tag-at (- sp 1)) (val-at (- sp 1)) (b2i (= op #x72)))))
          (declare (type u32 s))
@@ -1922,6 +2064,31 @@
     ((= tag isa.avm2:+t-undef+) (vm2-throw-code cpu 1010))
     (t (vm2-throw-code cpu 1007))))
 
+(defun vm2-xml-operands (cpu)
+  "do the operator at PC on the two top operands if E4X defines it for them: a comparison goes on with
+   two numbers that compare as they do, and a sum of two XML values is a list -> 1, or 0"
+  (declare (type isa.avm2:avm2 cpu))
+  (let* ((sp (isa.avm2:avm2-sp cpu)) (op (mem-read 8 (isa.avm2:avm2-pc cpu))) (at (wrap 16 (- sp 2)))
+         (ta (tag-at at)) (va (val-at at)) (tb (tag-at (- sp 1))) (vb (val-at (- sp 1))))
+    (declare (type u16 sp at) (type u32 op) (type u8 ta tb) (type u64 va vb))
+    (case op
+      ((#xAB #x13 #x14)                 ; equals, ifeq, ifne
+       (let ((r (hle-xml-eq cpu ta va tb vb)))
+         (declare (type u32 r))
+         (when (= *vm2-err* 1) (return-from vm2-xml-operands 1))
+         (when (= r 2) (return-from vm2-xml-operands 0))
+         (setf (tag-at at) isa.avm2:+t-int+ (val-at at) 1
+               (tag-at (+ at 1)) isa.avm2:+t-int+ (val-at (+ at 1)) (wrap 64 r)
+               (isa.avm2:avm2-exc cpu) 0
+               (isa.avm2:avm2-xarg cpu) 0)
+         1))
+      (#xA0                             ; add
+       (when (= (hle-xml-add cpu ta va tb vb) 0) (return-from vm2-xml-operands 0))
+       (vm2-result cpu at isa.avm2:*avm2-res-tag* isa.avm2:*avm2-res-val* 0)
+       (avm2-advance cpu)
+       1)
+      (otherwise 0))))
+
 (defun rt-handle-avm2 (cpu)
   "answer the pending exception of CPU -> 1, or 0 if the machine stopped"
   (declare (type isa.avm2:avm2 cpu))
@@ -1934,6 +2101,8 @@
        (cond ((= r 1) (avm2-advance cpu))
              ((or (= r 2) (= r 3)) 1)
              (t (when (= *rt-stop* +rt-ok+) (stop +rt-no-api+ (mem-read 8 (isa.avm2:avm2-pc cpu)))) 0)))
+      ((and (= x isa.avm2:+exc-native+) (= a 2) (/= (vm2-xml-operands cpu) 0))
+       (if (= *vm2-err* 1) (vm2-native-done cpu 3) 1))
       ((= x isa.avm2:+exc-native+)
        ;; the operands become primitive, and the operation runs again
        (dotimes (i (if (= a 2) 2 1))
@@ -2038,6 +2207,15 @@
                (progn (hle-avm2-bind-plain-root cpu) 0)
                (progn (set-stop-name *rt-sym-name-ea* *rt-sym-name-len*)
                       (stop +rt-no-class+ 0))))
+          ;; the class of the main timeline is a Sprite
+          ((and (/= *hle-display-class* 0)
+                (= (avm2-class-has-super cpu rec (lit "flash.display::Sprite")) 0))
+           (let ((nm (vm2-class-title cpu rec)))
+             (declare (type u32 nm))
+             (vm2-reset cpu)
+             (throw-type 2023 "Class " nm "$ must inherit from Sprite to link to the root.")
+             (vm2-report-uncaught cpu)
+             0))
           (t
            (let ((o (avm2-make-instance cpu rec)))
              (declare (type u32 o))

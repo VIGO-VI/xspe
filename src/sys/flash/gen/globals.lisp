@@ -12,12 +12,12 @@
       isa.avm2::*avm2-res-tag* isa.avm2::*avm2-res-val* isa.avm2::*exc-var* isa.avm2::*ic-ent*
       isa.avm2::*ic-key* isa.avm2::*ic-vt* isa.avm2::*mn-atom* isa.avm2::*mn-attr* isa.avm2::*mn-idx*
       isa.avm2::*mn-key* isa.avm2::*mn-ktag* isa.avm2::*mn-kval* isa.avm2::*mn-ns* isa.avm2::*mn-set*
-      isa.avm2::*mn-unit* isa.avm2::*str-tmp* isa.avm2::*tr-disp* isa.avm2::*tr-kind* isa.avm2::*tr-method*
-      isa.avm2::*tr-name* isa.avm2::*tr-slot* isa.avm2::*tr-type* isa.avm2::*tr-vindex* isa.avm2::*tr-vkind*
-      *adpcm-idx* *adpcm-idxoff* *adpcm-smp* *adpcm-st* *adpcm-step* *amf-objn* *amf-objs* *amf-r-ba* *amf-rbad*
-      *amf-rdat* *amf-rlen* *amf-rpos* *amf-rtag* *amf-rval* *amf-strn* *amf-strs* *amf-trait-cls*
-      *amf-trait-cnt* *amf-trait-dyn* *amf-trait-ext* *amf-trait-mem* *amf-traitn* *amf-w-cap* *amf-w-dat*
-      *amf-w-len* *amf-w-o* *amf-w-pos* *amf-w-seal-name* *amf-w-seal-slot* *amf0-objn* *amf0-objs*
+      isa.avm2::*mn-unit* isa.avm2::*str-tmp* isa.avm2::*tr-disp* isa.avm2::*tr-kind* isa.avm2::*tr-meta*
+      isa.avm2::*tr-method* isa.avm2::*tr-name* isa.avm2::*tr-slot* isa.avm2::*tr-type* isa.avm2::*tr-vindex*
+      isa.avm2::*tr-vkind* *adpcm-idx* *adpcm-idxoff* *adpcm-smp* *adpcm-st* *adpcm-step* *amf-objn* *amf-objs*
+      *amf-r-ba* *amf-rbad* *amf-rdat* *amf-rlen* *amf-rpos* *amf-rtag* *amf-rval* *amf-strn* *amf-strs*
+      *amf-trait-cls* *amf-trait-cnt* *amf-trait-dyn* *amf-trait-ext* *amf-trait-mem* *amf-traitn* *amf-w-cap*
+      *amf-w-dat* *amf-w-len* *amf-w-o* *amf-w-pos* *amf-w-seal-name* *amf-w-seal-slot* *amf0-objn* *amf0-objs*
       *amf0-w-objn* *amf0-w-objs* *audio-on* *audio-phase* *audio-rest* *avm1-array-class* *avm1-array-proto*
       *avm1-bool-class* *avm1-clip-key* *avm1-date-class* *avm1-drag-haslim* *avm1-drag-lock* *avm1-drag-mid*
       *avm1-drag-offx* *avm1-drag-offy* *avm1-drag-x0* *avm1-drag-x1* *avm1-drag-y0* *avm1-drag-y1*
@@ -50,16 +50,16 @@
       *color-fields* *cr-n* *cr-over* *cr-w* *cr-x* *date-names* *date-rt* *date-rv* *dl* *dp-d* *dp-h* *dp-mi*
       *dp-mo* *dp-s* *dp-y* *dp-zone* *dr-cur-f* *dr-cur-l* *dr-ef* *dr-el* *dr-en* *dr-fbh* *dr-fbpx* *dr-fbw*
       *dr-fcol* *dr-fkind* *dr-fmat* *dr-fn* *dr-fsmooth* *dr-lcol* *dr-ln* *dr-lw* *dr-open* *dr-sx* *dr-sy*
-      *dr-x* *dr-x0* *dr-x1* *dr-y* *dr-y0* *dr-y1* *env-l* *env-pos* *env-r* *et-draw-depth* *et-draw-over*
-      *et-draw-stk* *et-draw-tabs* *et-ent-code* *et-ent-end* *et-p-self* *et-px-ok* *et-scan-align*
-      *et-scan-avail* *et-scan-cols* *et-scan-depth* *et-scan-gaps* *et-scan-indent* *et-scan-leading*
-      *et-scan-left* *et-scan-over* *et-scan-soft* *et-scan-stk* *et-scan-stops* *et-scan-tabs* *et-tab-col*
-      *et-tab-delta* *et-tf-b* *et-tf-i* *et-tf-l* *et-tf-lead* *et-tf-mask* *et-tf-r* *et-tf-stops*
-      *event-ctors* *fa-len* *fa-n* *fa-pay* *fb-ea* *fb-h* *fb-ok* *fb-w* *fg-buf* *fg-ea* *fg-len* *flash-bg*
-      *flash-insns* *flash-slices* *flash-stage-h* *flash-stage-w* *gc-no-roots* *hf-av-end* *hf-av-has*
-      *hf-av-start* *hf-buf* *hf-condense* *hf-cur* *hf-depth* *hf-fmt* *hf-int-has* *hf-int-val*
-      *hf-last-newline* *hf-lastspace* *hf-mid* *hf-multiline* *hf-node-lastspace* *hf-open* *hf-out*
-      *hf-pending-space* *hf-span-count* *hf-span-start* *hf-started* *hf-stk* *hf-swfver* *hf-tags*
+      *dr-x* *dr-x0* *dr-x1* *dr-y* *dr-y0* *dr-y1* *dt-flags* *env-l* *env-pos* *env-r* *et-draw-depth*
+      *et-draw-over* *et-draw-stk* *et-draw-tabs* *et-ent-code* *et-ent-end* *et-p-self* *et-px-ok*
+      *et-scan-align* *et-scan-avail* *et-scan-cols* *et-scan-depth* *et-scan-gaps* *et-scan-indent*
+      *et-scan-leading* *et-scan-left* *et-scan-over* *et-scan-soft* *et-scan-stk* *et-scan-stops*
+      *et-scan-tabs* *et-tab-col* *et-tab-delta* *et-tf-b* *et-tf-i* *et-tf-l* *et-tf-lead* *et-tf-mask*
+      *et-tf-r* *et-tf-stops* *event-ctors* *fa-len* *fa-n* *fa-pay* *fb-ea* *fb-h* *fb-ok* *fb-w* *fg-buf*
+      *fg-ea* *fg-len* *flash-bg* *flash-insns* *flash-slices* *flash-stage-h* *flash-stage-w* *gc-no-roots*
+      *hf-av-end* *hf-av-has* *hf-av-start* *hf-buf* *hf-condense* *hf-cur* *hf-depth* *hf-fmt* *hf-int-has*
+      *hf-int-val* *hf-last-newline* *hf-lastspace* *hf-mid* *hf-multiline* *hf-node-lastspace* *hf-open*
+      *hf-out* *hf-pending-space* *hf-span-count* *hf-span-start* *hf-started* *hf-stk* *hf-swfver* *hf-tags*
       *hle-aabb-x0* *hle-aabb-x1* *hle-aabb-y0* *hle-aabb-y1* *hle-af-buf* *hle-af-cap* *hle-alpha-str*
       *hle-alphas-str* *hle-amf-alias-n* *hle-amf-alias-rec* *hle-amf-alias-str* *hle-angle-str*
       *hle-array-class* *hle-avm1-atag* *hle-avm1-aval* *hle-avm1-ctor-tag* *hle-avm1-effcx* *hle-avm1-ftag*
@@ -103,36 +103,36 @@
       *hle-mask-walk-left* *hle-matrix-class* *hle-matrixx-str* *hle-matrixy-str* *hle-mb-str* *hle-mc-str*
       *hle-md-str* *hle-mode-str* *hle-more-class* *hle-mousechildren-str* *hle-mousedown-str*
       *hle-mouseenabled-str* *hle-mousefocuschange-str* *hle-mov-path* *hle-mtx-str* *hle-mty-str*
-      *hle-name-str* *hle-next-str* *hle-nextp-str* *hle-object-class* *hle-onenter-str* *hle-open-str*
-      *hle-params-str* *hle-parent-str* *hle-pend-ev-ev* *hle-pend-ev-fv* *hle-pend-ev-n* *hle-pend-ev-obj*
-      *hle-pend-ev-phase* *hle-pend-n* *hle-pend-obj* *hle-pend-obj2* *hle-pend-typ* *hle-pending-str*
-      *hle-pf-str* *hle-pl-str* *hle-pn-str* *hle-point-class* *hle-precision-str* *hle-preservealpha-str*
-      *hle-progress-str* *hle-quality-str* *hle-ratios-str* *hle-re-best-caps* *hle-re-br-str*
-      *hle-re-bt-split-code* *hle-re-bt-split-n* *hle-re-bt-split-pc* *hle-re-bt-split-pos* *hle-re-bt-steps*
-      *hle-re-cap-n* *hle-re-code* *hle-re-code-str* *hle-re-cur* *hle-re-cur-caps* *hle-re-da-str*
-      *hle-re-flags-str* *hle-re-fo* *hle-re-fs* *hle-re-g-str* *hle-re-global-str* *hle-re-gmap*
-      *hle-re-has-backref* *hle-re-hold-caps* *hle-re-ic-str* *hle-re-init-caps* *hle-re-ladepth*
-      *hle-re-last-str* *hle-re-mark* *hle-re-matched* *hle-re-mend* *hle-re-ml-str* *hle-re-mstart* *hle-re-n*
-      *hle-re-n-str* *hle-re-ngroups* *hle-re-ok* *hle-re-outn* *hle-re-p* *hle-re-pi* *hle-re-plen*
-      *hle-re-save-caps* *hle-re-seed* *hle-re-seed-caps* *hle-re-seedn* *hle-re-source-str* *hle-re-stamp*
-      *hle-re-sub-caps* *hle-re-sv-cur* *hle-re-sv-cur-caps* *hle-re-sv-mark* *hle-re-sv-work*
-      *hle-re-sv-work-caps* *hle-re-undo-n* *hle-re-undo-slot* *hle-re-undo-val* *hle-re-warned* *hle-re-work*
-      *hle-re-work-caps* *hle-rect-class* *hle-regexp-class* *hle-repeat-str* *hle-responseurl-str* *hle-rh-str*
-      *hle-rightext-str* *hle-rot-str* *hle-running-str* *hle-rw-str* *hle-rx-str* *hle-ry-str* *hle-scalex-str*
-      *hle-scaley-str* *hle-scroll-buf* *hle-scroll-cap* *hle-scroll-level* *hle-scrollrect-str*
-      *hle-shader-class* *hle-shader-str* *hle-shaderdata-class* *hle-shaderfilter-class*
-      *hle-shaderinput-class* *hle-shaderjob-class* *hle-shaderparameter-class* *hle-shalpha-str*
-      *hle-shcolor-str* *hle-snd-buffering-str* *hle-snd-bytes-str* *hle-snd-ch-str* *hle-snd-length-str*
-      *hle-snd-loaded-str* *hle-snd-pos-str* *hle-snd-slot-str* *hle-snd-sound-str* *hle-snd-trans-str*
-      *hle-sndcomplete-str* *hle-sound-class* *hle-soundchannel-class* *hle-soundtransform-class* *hle-srgb-lin*
-      *hle-st-ll-str* *hle-st-lr-str* *hle-st-pan-str* *hle-st-rl-str* *hle-st-rr-str* *hle-st-vol-str*
-      *hle-stage* *hle-stage-class* *hle-status-str* *hle-strength-str* *hle-string-class* *hle-swf-active*
-      *hle-swf-avm1-root* *hle-swf-avm1-skip* *hle-swf-avm1-sv-glob* *hle-swf-avm1-sv-keys*
-      *hle-swf-avm1-sv-rtags* *hle-swf-avm1-sv-rvals* *hle-swf-avm1-sv-scalar* *hle-swf-avm1-sv-tags*
-      *hle-swf-avm1-sv-tf-flag* *hle-swf-avm1-sv-tf-path* *hle-swf-avm1-sv-tmd* *hle-swf-avm1-sv-tmf*
-      *hle-swf-avm1-sv-tmi* *hle-swf-avm1-sv-tmu* *hle-swf-avm1-sv-vals* *hle-swf-avm1-used*
-      *hle-swf-avm1-vm-slot* *hle-swf-bd* *hle-swf-bmp* *hle-swf-content* *hle-swf-frame* *hle-swf-h*
-      *hle-swf-initdone* *hle-swf-ix* *hle-swf-n* *hle-swf-owner* *hle-swf-playing* *hle-swf-px*
+      *hle-name-str* *hle-namespace-class* *hle-next-str* *hle-nextp-str* *hle-object-class* *hle-onenter-str*
+      *hle-open-str* *hle-params-str* *hle-parent-str* *hle-pend-ev-ev* *hle-pend-ev-fv* *hle-pend-ev-n*
+      *hle-pend-ev-obj* *hle-pend-ev-phase* *hle-pend-n* *hle-pend-obj* *hle-pend-obj2* *hle-pend-typ*
+      *hle-pending-str* *hle-pf-str* *hle-pl-str* *hle-pn-str* *hle-point-class* *hle-precision-str*
+      *hle-preservealpha-str* *hle-progress-str* *hle-qname-class* *hle-quality-str* *hle-ratios-str*
+      *hle-re-best-caps* *hle-re-br-str* *hle-re-bt-split-code* *hle-re-bt-split-n* *hle-re-bt-split-pc*
+      *hle-re-bt-split-pos* *hle-re-bt-steps* *hle-re-cap-n* *hle-re-code* *hle-re-code-str* *hle-re-cur*
+      *hle-re-cur-caps* *hle-re-da-str* *hle-re-flags-str* *hle-re-fo* *hle-re-fs* *hle-re-g-str*
+      *hle-re-global-str* *hle-re-gmap* *hle-re-has-backref* *hle-re-hold-caps* *hle-re-ic-str*
+      *hle-re-init-caps* *hle-re-ladepth* *hle-re-last-str* *hle-re-mark* *hle-re-matched* *hle-re-mend*
+      *hle-re-ml-str* *hle-re-mstart* *hle-re-n* *hle-re-n-str* *hle-re-ngroups* *hle-re-ok* *hle-re-outn*
+      *hle-re-p* *hle-re-pi* *hle-re-plen* *hle-re-save-caps* *hle-re-seed* *hle-re-seed-caps* *hle-re-seedn*
+      *hle-re-source-str* *hle-re-stamp* *hle-re-sub-caps* *hle-re-sv-cur* *hle-re-sv-cur-caps* *hle-re-sv-mark*
+      *hle-re-sv-work* *hle-re-sv-work-caps* *hle-re-undo-n* *hle-re-undo-slot* *hle-re-undo-val*
+      *hle-re-warned* *hle-re-work* *hle-re-work-caps* *hle-rect-class* *hle-regexp-class* *hle-repeat-str*
+      *hle-responseurl-str* *hle-rh-str* *hle-rightext-str* *hle-rot-str* *hle-running-str* *hle-rw-str*
+      *hle-rx-str* *hle-ry-str* *hle-scalex-str* *hle-scaley-str* *hle-scroll-buf* *hle-scroll-cap*
+      *hle-scroll-level* *hle-scrollrect-str* *hle-shader-class* *hle-shader-str* *hle-shaderdata-class*
+      *hle-shaderfilter-class* *hle-shaderinput-class* *hle-shaderjob-class* *hle-shaderparameter-class*
+      *hle-shalpha-str* *hle-shcolor-str* *hle-snd-buffering-str* *hle-snd-bytes-str* *hle-snd-ch-str*
+      *hle-snd-length-str* *hle-snd-loaded-str* *hle-snd-pos-str* *hle-snd-slot-str* *hle-snd-sound-str*
+      *hle-snd-trans-str* *hle-sndcomplete-str* *hle-sound-class* *hle-soundchannel-class*
+      *hle-soundtransform-class* *hle-srgb-lin* *hle-st-ll-str* *hle-st-lr-str* *hle-st-pan-str* *hle-st-rl-str*
+      *hle-st-rr-str* *hle-st-vol-str* *hle-stage* *hle-stage-class* *hle-status-str* *hle-strength-str*
+      *hle-string-class* *hle-swf-active* *hle-swf-avm1-root* *hle-swf-avm1-skip* *hle-swf-avm1-sv-glob*
+      *hle-swf-avm1-sv-keys* *hle-swf-avm1-sv-rtags* *hle-swf-avm1-sv-rvals* *hle-swf-avm1-sv-scalar*
+      *hle-swf-avm1-sv-tags* *hle-swf-avm1-sv-tf-flag* *hle-swf-avm1-sv-tf-path* *hle-swf-avm1-sv-tmd*
+      *hle-swf-avm1-sv-tmf* *hle-swf-avm1-sv-tmi* *hle-swf-avm1-sv-tmu* *hle-swf-avm1-sv-vals*
+      *hle-swf-avm1-used* *hle-swf-avm1-vm-slot* *hle-swf-bd* *hle-swf-bmp* *hle-swf-content* *hle-swf-frame*
+      *hle-swf-h* *hle-swf-initdone* *hle-swf-ix* *hle-swf-n* *hle-swf-owner* *hle-swf-playing* *hle-swf-px*
       *hle-swf-save-dl* *hle-swf-sv-audio* *hle-swf-sv-bg* *hle-swf-sv-ch-count* *hle-swf-sv-ch-data*
       *hle-swf-sv-ch-dict* *hle-swf-sv-ch-ea* *hle-swf-sv-ch-h* *hle-swf-sv-ch-id* *hle-swf-sv-ch-len*
       *hle-swf-sv-ch-slot* *hle-swf-sv-ch-type* *hle-swf-sv-ch-w* *hle-swf-sv-clip-cur* *hle-swf-sv-clip-end*
@@ -154,39 +154,38 @@
       *hle-timer-class* *hle-timer-ev-str* *hle-timer-n* *hle-timerdone-ev-str* *hle-timers* *hle-topext-str*
       *hle-type-str* *hle-udata-str* *hle-ureq-str* *hle-url-path-len* *hle-url-read-len* *hle-url-str*
       *hle-urlloader-class* *hle-urlrequest-class* *hle-urlvariables-class* *hle-value-str* *hle-vector-class*
-      *hle-visible-str* *hle-wrap-str* *hle-x-str* *hle-x2-str* *hle-xml-a-str* *hle-xml-cend* *hle-xml-class*
-      *hle-xml-cstart* *hle-xml-nend* *hle-xml-nstart* *hle-xml-rstart* *hle-xml-rtag* *hle-xml-rval*
-      *hle-xml-s-str* *hle-xml-self* *hle-xml-tagend* *hle-xmllist-class* *hle-y-str* *hle-y2-str* *hs-a* *hs-b*
-      *hs-buf* *hs-digs* *hs-font* *hs-i* *hs-out* *hs-p* *hs-tf* *hs-u* *key-block-down* *key-block-up*
-      *key-down* *key-listeners* *key-lit* *key-n* *key-obj* *key-str-down* *key-str-up* *ld-bg* *ld-blen*
-      *ld-body* *ld-doc* *ld-dom* *ld-exp-cid* *ld-exp-ea* *ld-exp-len* *ld-exp-n* *ld-fps* *ld-frames*
-      *ld-has-bg* *ld-ix* *ld-jt-ea* *ld-jt-len* *ld-pdom* *ld-raw-len* *ld-ver* *loc-a* *loc-b* *loc-c* *loc-d*
-      *loc-tx* *loc-ty* *math-rand* *movie-avm2-clip* *movie-mask-buf* *movie-mask-cap* *movie-mask-level*
-      *movie-mask-path* *movie-mask-stack* *movie-mask-stack-depth* *mv-act-ea* *mv-act-len* *mv-act-state*
-      *mv-char* *mv-count* *mv-cur-dict* *mv-cur-movie* *mv-cursor* *mv-cxform* *mv-cxform-on* *mv-depth*
-      *mv-dict* *mv-dict-own* *mv-draw-mid* *mv-end* *mv-fb-alloc-p* *mv-frame* *mv-fresh* *mv-gone*
-      *mv-gone-id* *mv-gone-n* *mv-insns* *mv-label-ea* *mv-label-len* *mv-level-mid* *mv-obj* *mv-overflow*
-      *mv-parent* *mv-pic* *mv-pic-h* *mv-pic-w* *mv-playing* *mv-start* *mv-total* *mv-used* *mx-base*
-      *mx-stack* *nat-pos* *pbj-bad* *pbj-coord-flag* *pbj-coord-mask* *pbj-coord-reg* *pbj-dkind* *pbj-dmask*
-      *pbj-dmat* *pbj-dst* *pbj-ea* *pbj-else-stack* *pbj-fmax* *pbj-freg* *pbj-if-depth* *pbj-if-stack*
-      *pbj-imax* *pbj-imm* *pbj-in-cnt* *pbj-in-kind* *pbj-in-len* *pbj-in-mask* *pbj-in-mat* *pbj-in-n*
-      *pbj-in-off* *pbj-in-reg* *pbj-inval* *pbj-ireg* *pbj-job* *pbj-job-ea* *pbj-job-nch* *pbj-job-vec*
-      *pbj-jump* *pbj-len* *pbj-meta-count* *pbj-meta-f* *pbj-meta-i* *pbj-meta-kind* *pbj-meta-s* *pbj-name*
-      *pbj-name-len* *pbj-nops* *pbj-op* *pbj-out-flag* *pbj-out-kind* *pbj-out-mask* *pbj-out-mode*
-      *pbj-out-reg* *pbj-pos* *pbj-samp* *pbj-skind* *pbj-smat* *pbj-src* *pbj-ssize* *pbj-sswz* *pbj-tex-ch*
-      *pbj-tex-h* *pbj-tex-index* *pbj-tex-kind* *pbj-tex-le* *pbj-tex-len* *pbj-tex-n* *pbj-tex-nch*
-      *pbj-tex-obj* *pbj-tex-off* *pbj-tex-src* *pbj-tex-valid* *pbj-tex-w* *pbj-tf* *pbj-tmp16* *pbj-tmp4*
-      *pbj-x1* *pbj-x1k* *pbj-x1w* *pbj-x2* *pbj-x2k* *pbj-x2w* *prop-color* *pt-x* *pt-y* *ptr-down* *ptr-x*
-      *ptr-y* *row-head* *row-next* *rt-abc-count* *rt-abc-cur* *rt-abc-ea* *rt-abc-end* *rt-abc-lazy*
-      *rt-abc-len* *rt-abc-slice* *rt-abcs* *rt-arg* *rt-avm1* *rt-avm2* *rt-dir-ea* *rt-dir-len* *rt-doc-done*
-      *rt-find-tag* *rt-find-val* *rt-font-cls-key* *rt-font-cls-slot* *rt-main-abc-n* *rt-main-abcs*
-      *rt-name-attr* *rt-name-ea* *rt-name-len* *rt-snd-cls-key* *rt-snd-cls-slot* *rt-stop* *rt-swf-bytes*
-      *rt-sym-chars* *rt-sym-dict* *rt-sym-ea* *rt-sym-head* *rt-sym-len* *rt-sym-n* *rt-sym-name-ea*
-      *rt-sym-name-len* *rt-sym-next* *rt-sym-of* *rt-vm* *sc-len* *sc-n* *sc-name* *sc-p* *sc-start* *se-count*
-      *se-head* *se-line* *se-live* *se-next* *se-over* *se-style* *se-tail* *se-x0* *se-x1* *se-y0* *se-y1*
-      *sf-bh* *sf-bmp* *sf-bw* *sf-color* *sf-focal* *sf-gcolor* *sf-gn* *sf-gratio* *sf-kind* *sf-last*
-      *sf-mat* *sf-n* *sf-smooth* *sf-spread* *sl-color* *sl-last* *sl-n* *sl-width* *snd-bits* *snd-ch*
-      *snd-co* *snd-done* *snd-ea* *snd-ecount* *snd-loops* *snd-n* *snd-on* *snd-out* *snd-owner* *snd-pan*
-      *snd-pos* *snd-rate* *snd-step* *snd-tobj* *snd-vol* *snd-wend* *snd-win* *sort-ftag* *sort-fval*
-      *sort-keys* *sort-nf* *sort-opt* *timer-clock* *timer-due* *timer-fn* *timer-int* *timer-used* *tree-kid*
-      *tree-loose* *tree-sym-dict* *tx-mat* *vm2-err* *vm2-miss* *vm2-miss-n* *vm2-native-dom* *vm2-sync*)))
+      *hle-visible-str* *hle-wrap-str* *hle-x-str* *hle-x2-str* *hle-xml-class* *hle-xmllist-class* *hle-y-str*
+      *hle-y2-str* *hs-a* *hs-b* *hs-buf* *hs-digs* *hs-font* *hs-i* *hs-out* *hs-p* *hs-tf* *hs-u*
+      *key-block-down* *key-block-up* *key-down* *key-listeners* *key-lit* *key-n* *key-obj* *key-str-down*
+      *key-str-up* *ld-bg* *ld-blen* *ld-body* *ld-doc* *ld-dom* *ld-exp-cid* *ld-exp-ea* *ld-exp-len*
+      *ld-exp-n* *ld-fps* *ld-frames* *ld-has-bg* *ld-ix* *ld-jt-ea* *ld-jt-len* *ld-pdom* *ld-raw-len* *ld-ver*
+      *loc-a* *loc-b* *loc-c* *loc-d* *loc-tx* *loc-ty* *math-rand* *movie-avm2-clip* *movie-mask-buf*
+      *movie-mask-cap* *movie-mask-level* *movie-mask-path* *movie-mask-stack* *movie-mask-stack-depth*
+      *mv-act-ea* *mv-act-len* *mv-act-state* *mv-char* *mv-count* *mv-cur-dict* *mv-cur-movie* *mv-cursor*
+      *mv-cxform* *mv-cxform-on* *mv-depth* *mv-dict* *mv-dict-own* *mv-draw-mid* *mv-end* *mv-fb-alloc-p*
+      *mv-frame* *mv-fresh* *mv-gone* *mv-gone-id* *mv-gone-n* *mv-insns* *mv-label-ea* *mv-label-len*
+      *mv-level-mid* *mv-obj* *mv-overflow* *mv-parent* *mv-pic* *mv-pic-h* *mv-pic-w* *mv-playing* *mv-start*
+      *mv-total* *mv-used* *mx-base* *mx-stack* *nat-pos* *pbj-bad* *pbj-coord-flag* *pbj-coord-mask*
+      *pbj-coord-reg* *pbj-dkind* *pbj-dmask* *pbj-dmat* *pbj-dst* *pbj-ea* *pbj-else-stack* *pbj-fmax*
+      *pbj-freg* *pbj-if-depth* *pbj-if-stack* *pbj-imax* *pbj-imm* *pbj-in-cnt* *pbj-in-kind* *pbj-in-len*
+      *pbj-in-mask* *pbj-in-mat* *pbj-in-n* *pbj-in-off* *pbj-in-reg* *pbj-inval* *pbj-ireg* *pbj-job*
+      *pbj-job-ea* *pbj-job-nch* *pbj-job-vec* *pbj-jump* *pbj-len* *pbj-meta-count* *pbj-meta-f* *pbj-meta-i*
+      *pbj-meta-kind* *pbj-meta-s* *pbj-name* *pbj-name-len* *pbj-nops* *pbj-op* *pbj-out-flag* *pbj-out-kind*
+      *pbj-out-mask* *pbj-out-mode* *pbj-out-reg* *pbj-pos* *pbj-samp* *pbj-skind* *pbj-smat* *pbj-src*
+      *pbj-ssize* *pbj-sswz* *pbj-tex-ch* *pbj-tex-h* *pbj-tex-index* *pbj-tex-kind* *pbj-tex-le* *pbj-tex-len*
+      *pbj-tex-n* *pbj-tex-nch* *pbj-tex-obj* *pbj-tex-off* *pbj-tex-src* *pbj-tex-valid* *pbj-tex-w* *pbj-tf*
+      *pbj-tmp16* *pbj-tmp4* *pbj-x1* *pbj-x1k* *pbj-x1w* *pbj-x2* *pbj-x2k* *pbj-x2w* *prop-color* *pt-x*
+      *pt-y* *ptr-down* *ptr-x* *ptr-y* *row-head* *row-next* *rt-abc-count* *rt-abc-cur* *rt-abc-ea*
+      *rt-abc-end* *rt-abc-lazy* *rt-abc-len* *rt-abc-slice* *rt-abcs* *rt-arg* *rt-avm1* *rt-avm2* *rt-dir-ea*
+      *rt-dir-len* *rt-doc-done* *rt-find-tag* *rt-find-val* *rt-font-cls-key* *rt-font-cls-slot*
+      *rt-main-abc-n* *rt-main-abcs* *rt-name-attr* *rt-name-ea* *rt-name-len* *rt-snd-cls-key*
+      *rt-snd-cls-slot* *rt-stop* *rt-swf-bytes* *rt-sym-chars* *rt-sym-dict* *rt-sym-ea* *rt-sym-head*
+      *rt-sym-len* *rt-sym-n* *rt-sym-name-ea* *rt-sym-name-len* *rt-sym-next* *rt-sym-of* *rt-vm* *sc-len*
+      *sc-n* *sc-name* *sc-p* *sc-start* *se-count* *se-head* *se-line* *se-live* *se-next* *se-over* *se-style*
+      *se-tail* *se-x0* *se-x1* *se-y0* *se-y1* *sf-bh* *sf-bmp* *sf-bw* *sf-color* *sf-focal* *sf-gcolor*
+      *sf-gn* *sf-gratio* *sf-kind* *sf-last* *sf-mat* *sf-n* *sf-smooth* *sf-spread* *sl-color* *sl-last*
+      *sl-n* *sl-width* *snd-bits* *snd-ch* *snd-co* *snd-done* *snd-ea* *snd-ecount* *snd-loops* *snd-n*
+      *snd-on* *snd-out* *snd-owner* *snd-pan* *snd-pos* *snd-rate* *snd-step* *snd-tobj* *snd-vol* *snd-wend*
+      *snd-win* *sort-ftag* *sort-fval* *sort-keys* *sort-nf* *sort-opt* *timer-clock* *timer-due* *timer-fn*
+      *timer-int* *timer-used* *tree-kid* *tree-loose* *tree-sym-dict* *tx-mat* *vm2-err* *vm2-miss*
+      *vm2-miss-n* *vm2-native-dom* *vm2-sync* *xb-cap* *xb-ea* *xb-n* *xml-gone*)))

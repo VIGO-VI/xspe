@@ -257,7 +257,7 @@
 (defavm2 equals
   (let ((tb (stack-tag -1)) (vb (stack-val -1))
         (ta (stack-tag -2)) (va (stack-val -2)))
-    (if (= (avm2-eq-needs-prim ta tb) 1)
+    (if (= (avm2-eq-outside ta va tb vb) 1)
         (raise :native :address 2)
         (progn (move-sp -2)
                (push-tv +t-bool+ (avm2-eq ta va tb vb))))))
@@ -379,6 +379,7 @@
                   (avm2-make-str-lit cpu "number"))
                  ((= (stack-tag -1) +t-str+) (avm2-make-str-lit cpu "string"))
                  ((= (stack-tag -1) +t-fn+) (avm2-make-str-lit cpu "function"))
+                 ((= (avm2-obj-flag (stack-tag -1) (stack-val -1) +of-xml+) 1) (avm2-make-str-lit cpu "xml"))
                  (t (avm2-make-str-lit cpu "object")))))
     (declare (ignore tg))
     (move-sp -1)
@@ -457,8 +458,8 @@
 (defavm2 in (raise :native :address (insn-pc)))
 
 (defavm2 checkfilter
-  (let ((mn (op-u30)))
-    (declare (ignore mn))))
+  (when (= (avm2-obj-flag (stack-tag -1) (stack-val -1) +of-xml+) 0)
+    (raise :native :address (insn-pc))))
 (defavm2 esc_xelem (raise :native :address (insn-pc)))
 (defavm2 esc_xattr (raise :native :address (insn-pc)))
 

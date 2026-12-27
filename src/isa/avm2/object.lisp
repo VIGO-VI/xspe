@@ -214,6 +214,6 @@
     (when (= i 0) (setf (local-tag oreg) +t-null+ (local-val oreg) 0))
     (push-tv +t-bool+ (b2i (/= i 0)))))
 
-(defavm2 dxns (raise :refused :address #x06))
-(defavm2 dxnslate (raise :refused :address #x07))
+(defavm2 dxns (raise :native :address (insn-pc)))
+(defavm2 dxnslate (raise :native :address (insn-pc)))
 (defavm2 applytype (raise :native :address (insn-pc)))

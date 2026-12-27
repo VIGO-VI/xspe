@@ -16,6 +16,21 @@
   (declare (type u8 ta tb))
   (logior (avm2-obj-tag ta) (avm2-obj-tag tb)))
 
+(defun avm2-obj-flag (tag val flags)
+  "1 if (TAG, VAL) is an object with one of FLAGS"
+  (declare (type u8 tag) (type u64 val) (type u32 flags))
+  (if (or (/= tag +t-obj+) (= val 0))
+      0
+      (with-isa (avm2) (b2i (/= (logand (mem 32 (+ (wrap 32 val) +avm2-obj-flags+)) flags) 0)))))
+
+(defun avm2-eq-outside (ta va tb vb)
+  "1 if equality cannot be told from the two values here: it needs ToPrimitive, or one of them is
+   an XML, an XMLList, a QName or a Namespace, which compare by content (ECMA-357 11.5.1)"
+  (declare (type u8 ta tb) (type u64 va vb))
+  (b2i (or (= (avm2-eq-needs-prim ta tb) 1)
+           (= (avm2-obj-flag ta va (logior +of-xml+ +of-name+)) 1)
+           (= (avm2-obj-flag tb vb (logior +of-xml+ +of-name+)) 1))))
+
 (defun avm2-eq-needs-prim (ta tb)
   "1 if equality compares an object with a primitive (ECMA-262 11.9.3, steps 20 and 21)"
   (declare (type u8 ta tb))

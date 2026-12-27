@@ -172,6 +172,9 @@
       0
       (let ((f (vm2-family (wrap 32 val))))
         (declare (type u32 f))
+        (when (= (ns-p tag val) 1)
+          (return-from hle-avm2-value-of
+            (res isa.avm2:+t-str+ (wrap 64 (name-part cpu tag val (lit "uri"))))))
         (if (and (/= f 0) (or (= f *hle-date-class*) (= f *hle-string-class*)))
             (nat-call0 cpu tag val (lit "valueOf"))
             0))))
@@ -183,6 +186,8 @@
     (declare (type u32 f) (type u64 v) (type u8 ob))
     (cond
       ((= (qname-p ob v) 1) (qname-str cpu o))
+      ((= (ns-p ob v) 1) (name-part cpu ob v (lit "uri")))
+      ((= (vm2-xml-p ob v) 1) (hle-xml-tostring cpu o))
       ((or (= f 0) (= f *hle-more-class*)) 0)
       ((= f *hle-error-class*)
        (let ((n (if (= (vm2-read cpu ob v (lit "name")) 1)
@@ -194,7 +199,7 @@
            (setq m (hle-avm2-val-to-str cpu isa.avm2:*avm2-res-tag* isa.avm2:*avm2-res-val*)))
          (if (= (hle-str-len m) 0) n (vm2-cat cpu (vm2-cat cpu n (lit ": ")) m))))
       ((or (= f *hle-point-class*) (= f *hle-rect-class*) (= f *hle-matrix-class*)
-           (= f *hle-regexp-class*) (= f *hle-xml-class*) (= f *hle-xmllist-class*)
+           (= f *hle-regexp-class*)
            (= f *hle-date-class*) (= f *hle-bytearray-class*) (= f *hle-string-class*))
        (if (and (= (nat-call0 cpu ob v (lit "toString")) 1)
                 (= isa.avm2:*avm2-res-tag* isa.avm2:+t-str+))
@@ -207,28 +212,13 @@
    (ECMA-357 10.2.1.1, 10.2.1.2)"
   (declare (type isa.avm2:avm2 cpu) (type u8 tag) (type u64 val) (type u32 attr))
   (when (and (= attr 0) (= (vm2-xml-p tag val) 1))
-    (return-from hle-avm2-xml-escape
-      (if (= (nat-call0 cpu tag val (lit "toXMLString")) 1) (wrap 32 isa.avm2:*avm2-res-val*) (lit ""))))
-  (let* ((s (hle-avm2-val-to-str cpu tag val)) (n (hle-str-len s)) (from 0) (out (lit "")))
-    (declare (type u32 s n from out))
-    (dotimes (i n)
-      (let* ((c (mem-read 8 (+ s isa.avm2:+avm2-str-data+ i)))
-             (r (cond ((= c 60) (lit "&lt;")) ((= c 38) (lit "&amp;"))
-                      ((and (= c 62) (= attr 0)) (lit "&gt;"))
-                      ((and (= c 34) (= attr 1)) (lit "&quot;"))
-                      ((and (= c 10) (= attr 1)) (lit "&#xA;"))
-                      ((and (= c 13) (= attr 1)) (lit "&#xD;"))
-                      ((and (= c 9) (= attr 1)) (lit "&#x9;"))
-                      (t 0))))
-        (declare (type u32 c r))
-        (when (/= r 0)
-          (setq out (vm2-cat cpu (vm2-cat cpu out (isa.avm2:avm2-make-str cpu (+ s isa.avm2:+avm2-str-data+ from)
-                                                                         (- i from)))
-                             r)
-                from (+ i 1)))))
-    (if (= from 0)
-        s
-        (vm2-cat cpu out (isa.avm2:avm2-make-str cpu (+ s isa.avm2:+avm2-str-data+ from) (- n from))))))
+    (return-from hle-avm2-xml-escape (hle-xml-toxml cpu (wrap 32 val))))
+  (let ((s (hle-avm2-val-to-str cpu tag val)))
+    (declare (type u32 s))
+    (when (= *vm2-err* 1) (return-from hle-avm2-xml-escape 0))
+    (xb-start)
+    (xb-esc cpu s attr)
+    (xb-done cpu)))
 
 (defun hle-avm2-bind-plain-root (cpu)
   "make the main timeline of a movie without a document class, a MovieClip -> 1, or 0"

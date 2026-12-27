@@ -28,8 +28,8 @@
              (move-sp -2)
              (when ,test (branch-to (pc-rel off))))))))
 
-(def-avm2-if2 ifeq (= (avm2-eq ta va tb vb) 1) (avm2-eq-needs-prim ta tb))
-(def-avm2-if2 ifne (= (avm2-eq ta va tb vb) 0) (avm2-eq-needs-prim ta tb))
+(def-avm2-if2 ifeq (= (avm2-eq ta va tb vb) 1) (avm2-eq-outside ta va tb vb))
+(def-avm2-if2 ifne (= (avm2-eq ta va tb vb) 0) (avm2-eq-outside ta va tb vb))
 (def-avm2-if2 iflt (= (avm2-lt ta va tb vb) 1))
 (def-avm2-if2 ifle (= (avm2-le ta va tb vb) 1))
 (def-avm2-if2 ifgt (= (avm2-lt tb vb ta va) 1))
@@ -196,7 +196,11 @@
         (link +link-abc+ (avm2-abc cpu))
         (link +link-mth+ (avm2-mth cpu))
         (link +link-ctor+ 0)
-        (link +link-drop+ 0))
+        (link +link-drop+ 0)
+        ;; a method without a dxns instruction (SET_DXNS) has the namespace of its caller
+        (link +link-dxns+ (if (/= (logand flags #x40) 0)
+                              0
+                              (aref (avm2-vals cpu) (wrap 16 (+ (avm2-fl cpu) +link-dxns+))))))
       (setf (avm2-lp cpu) lp
             (avm2-fl cpu) (wrap 16 nfl)
             (avm2-sp cpu) (wrap 16 (+ nfl +link-slots+))

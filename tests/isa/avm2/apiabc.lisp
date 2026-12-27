@@ -17,10 +17,11 @@
       ("flash.media" "Sound" "SoundTransform")
       ("flash.net" "SharedObject" "URLLoader" "URLLoaderDataFormat" "URLRequest" "URLVariables"
         "getClassByAlias" "registerClassAlias")
+      ("avmplus" "describeTypeJSON")
       ("flash.system" "ApplicationDomain" "Capabilities" "LoaderContext")
       ("flash.text" "Font" "TextField" "TextFormat")
       ("flash.ui" "Mouse")
-      ("flash.utils" "ByteArray" "Dictionary" "Endian" "Timer" "getDefinitionByName" "getQualifiedClassName"
+      ("flash.utils" "ByteArray" "Dictionary" "Endian" "Timer" "describeType" "getDefinitionByName" "getQualifiedClassName"
         "getTimer" "setInterval" "setTimeout")
       ("flash.xml" "XMLNode")))
 

@@ -3302,8 +3302,7 @@
                    :code ((getlocal_0) (pushscope)
                           (findpropstrict 1) (pushstring 9) (callpropvoid 1 1)
                           (findpropstrict 1) (getlocal_1) (callproperty 7 0)
-                          (callpropvoid 1 1) (returnvoid)))))
-      :symbols '((0 "Ext"))))
+                          (callpropvoid 1 1) (returnvoid)))))))
 (defconstant +avm2-amf-ext-size+ (length *avm2-amf-ext-swf-bytes*))
 (defparameter *avm2-amf-ext-swf*
   (make-array +avm2-amf-ext-size+ :element-type '(unsigned-byte 8)

@@ -8379,6 +8379,11 @@ No leaked Portfolio source is a source, and no 3DO header that is marked confide
   chapter 13 "ARM Image Format", https://3dodev.com/_media/documentation/hardware/arm_image_format.pdf, ARM's
   copyright, facts only: the header's words and how an image relocates and zeroes itself.
 
+- **[ECMA-357]** Ecma International. *Standard ECMA-357: ECMAScript for XML
+  (E4X) Specification*, 2nd edition, December 2005: the data model, the
+  operators, `ToXMLString` and the methods of AVM2's `XML` and `XMLList`
+  (`src/sys/flash/hle/e4x.lisp`, `xml.lisp`, `qname.lisp`). Where Flash
+  Player differs, the kit does as [RUFFLE] does.
 - **[RUFFLE]** Ruffle (`ruffle-rs/ruffle`), https://github.com/ruffle-rs/ruffle,
   https://ruffle.rs, MIT or Apache-2.0 (`LICENSE.md`), commit
   `1fa47f6ea63ffefccdcb27787c9c343deb6d37b0` (2026-12-14, the release

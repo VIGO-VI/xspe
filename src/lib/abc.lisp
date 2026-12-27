@@ -45,7 +45,9 @@
 (defconstant abc-ix-nbody 92)
 (defconstant abc-ix-bodies 96)        ; 48 bytes per entry (abc-b-*)
 (defconstant abc-ix-dom 100)            ; for the machine: the domain of its definitions, 0 at first
-(defconstant abc-ix-size 104)
+(defconstant abc-ix-nmeta 104)
+(defconstant abc-ix-metas 108)          ; u32 ea of each metadata_info record
+(defconstant abc-ix-size 112)
 
 ;;; A machine that runs the code keeps what it resolved in the last word of an entry; the
 ;;; parser clears it.
@@ -359,8 +361,12 @@
                   (when (/= (logand flags #x80) 0)       ; HAS_PARAM_NAMES
                     (dotimes (j np) (ru30))))))))
         ;; 9. metadata_info
-        (let ((nmeta (ru30)))
+        (let* ((nmeta (ru30))
+               (mt (alloc (* 4 nmeta))))
+          (mem-write 32 (+ ix abc-ix-nmeta) nmeta)
+          (mem-write 32 (+ ix abc-ix-metas) mt)
           (dotimes (k nmeta)
+            (mem-write 32 (+ mt (* 4 k)) p)
             (ru30)
             (let ((ic (ru30)))
               (dotimes (j (* 2 ic)) (ru30)))))

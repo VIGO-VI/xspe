@@ -36,6 +36,14 @@
              (:key `(,@(ft-x a) (pushbyte 1) (nextname)))
              ;; the value that the load A gives for a place in the domain memory
              (:load `(,@(ft-x (first r)) (,a)))
+             ;; E4X: the descendants (:below X NAME), the attribute (:attr X NAME), and Y where the names
+             ;; of X come first
+             (:below `(,@(ft-x a) (getdescendants ,(ft-s (first r)))))
+             (:attr `(,@(ft-x a) (getproperty ,(ft-s (list :attr (first r))))))
+             (:with `(,@(ft-x a) (pushwith) ,@(ft-x (first r)) (popscope)))
+             (:drop `(,@(ft-x a) (deleteproperty ,(ft-s (first r)))))
+             (:equal `(,@(ft-x a) ,@(ft-x (first r)) (equals)))
+             (:value `(,@(ft-x a) (pushbyte ,(first r)) (nextvalue)))
              (:same `(,@(ft-x a) ,@(ft-x (first r)) (strictequals)))
              (:add `(,@(ft-x a) ,@(ft-x (first r)) (add))))))))
   (defun ft-do (x)
@@ -47,24 +55,47 @@
       (:put `(,@(ft-x (second x)) ,@(ft-x (third x)) ,@(ft-x (fourth x)) (setproperty ,(ft-s :late))))
       ;; (:store OP VALUE PLACE) writes to the domain memory
       (:store `(,@(ft-x (third x)) ,@(ft-x (fourth x)) (,(second x))))
+      (:set-attr `(,@(ft-x (second x)) ,@(ft-x (fourth x)) (setproperty ,(ft-s (list :attr (third x))))))
       (:set `(,@(ft-x (second x)) ,@(ft-x (fourth x)) (setproperty ,(ft-s (third x)))))
       (t (append (ft-x x) '((pop))))))
-  (defun ft-movie (statements symbols classes tags &key (frames 1) run end (params 0) (doc "Main"))
+  (defun ft-movie (statements symbols classes tags &key (frames 1) run end (params 0) (doc "Main") traits metadata
+                         interfaces)
     "a movie whose document runs STATEMENTS; CLASSES are (name super [params]), and each
      constructor only gives its parameters to that of the superclass.
      The methods run and end of the document have the statements RUN and END, and PARAMS parameters.
-     DOC names the document class."
+     DOC names the document class. Its other TRAITS are (KIND NAME TYPE [STATEMENTS] :meta K) with the
+     kinds :slot, :const, :getter and :static, a static method. A class whose super is :interface is
+     an interface, and the document has those of the list INTERFACES."
     (setq *ft-strings* nil)
     (mapc #'ft-s '("trace" "MovieClip" "run" "end"))
     (ft-s doc)
     (let ((code `((getlocal_0) (pushscope) (getlocal_0) (constructsuper 0)
                   ,@(loop for s in statements append (ft-do s)) (returnvoid)))
           (more (loop for l in (list run end) collect (loop for s in l append (ft-do s)))))
-      (dolist (c classes) (ft-s (first c)) (ft-s (second c)))
+      (dolist (c classes) (ft-s (first c)) (unless (eq (second c) :interface) (ft-s (second c))))
+      (dolist (m metadata) (ft-s (first m)) (dolist (x (rest m)) (ft-s (first x)) (ft-s (second x))))
+      (setq traits
+            (loop with at = (+ 4 (length classes)) and slot = 0
+                  for (kind name type . more) in traits
+                  collect (let* ((fn (member kind '(:getter :static))) (meta (second (member :meta more)))
+                                 (tr (if fn
+                                         (list (if (eq kind :static) :method kind) (ft-s name) at)
+                                         (list kind (ft-s name) (incf slot) (ft-s type) 0))))
+                            (when fn (incf at))
+                            (list kind (if meta (list :meta (list (- meta 1)) tr) tr)
+                                  (and fn (list :nparams 0 :ret (ft-s type) :locals 4 :maxstack 8
+                                                ;; a static method starts without a scope, as Haxe writes it
+                                                :code `(,@(if (eq kind :static) nil '((getlocal_0) (pushscope)))
+                                                        ,@(loop for s in (first more) append (ft-do s))
+                                                        (pushbyte 5) (returnvalue))))))))
       (isa.avm2:avm2-swf-bytes
         (api-abc-bytes
-          :strings (substitute "" :late *ft-strings*) :namespaces '((22 1))
-          :multinames (loop for i from 1 to (length *ft-strings*) collect (if (eq (nth (- i 1) *ft-strings*) :late) '(27 0) (list 7 1 i)))
+          :strings (loop for s in *ft-strings* collect (cond ((eq s :late) "") ((consp s) (second s)) (t s))) :namespaces '((22 1))
+          :multinames (loop for i from 1 to (length *ft-strings*) collect (let ((s (nth (- i 1) *ft-strings*)))
+                                                                          (cond ((eq s :late) '(27 0)) ((consp s) (list 13 1 i))
+                                                                                (t (list 7 1 i)))))
+          :metadata (loop for m in metadata
+                          collect (cons (ft-s (first m)) (loop for (k v) in (rest m) collect (list (ft-s k) (ft-s v)))))
           :methods (list* '(:nparams 0 :locals 1 :maxstack 1 :code ((returnvoid)))
                           (list :nparams 0 :locals 8 :maxstack 12 :code code)
                           (append
@@ -75,12 +106,17 @@
                                                         (constructsuper ,n) (returnvoid))))
                             (loop for code in more
                                   collect (list :nparams params :locals 4 :maxstack 8
-                                                :code `((getlocal_0) (pushscope) ,@code (returnvoid))))))
+                                                :code `((getlocal_0) (pushscope) ,@code (returnvoid))))
+                            (loop for tr in traits when (third tr) collect (third tr))))
           :classes (cons (list :name (ft-s doc) :super (ft-s "MovieClip") :init 1
-                               :itraits (list (list :method (ft-s "run") (+ 2 (length classes)))
-                                              (list :method (ft-s "end") (+ 3 (length classes)))))
-                         (loop for c in classes for i from 2
-                               collect (list :name (ft-s (first c)) :super (ft-s (second c)) :init i)))
+                               :interfaces (mapcar #'ft-s interfaces)
+                               :ctraits (loop for tr in traits when (eq (first tr) :static) collect (second tr))
+                               :itraits (list* (list :method (ft-s "run") (+ 2 (length classes)))
+                                               (list :method (ft-s "end") (+ 3 (length classes)))
+                                               (loop for tr in traits unless (eq (first tr) :static) collect (second tr))))
+                         (loop for c in classes for i from 2 for intf = (eq (second c) :interface)
+                               collect (list :name (ft-s (first c)) :super (if intf 0 (ft-s (second c)))
+                                             :flags (if intf 4 0) :init i)))
           :scripts (list (list :init 0 :straits (cons (list :class (ft-s doc) 0)
                                                       (loop for c in classes for i from 1
                                                             collect (list :class (ft-s (first c)) i))))))
@@ -391,6 +427,57 @@
             (tt-place 1 7 nil 0 0))
       :frames 2 :run '((:show "outer")) :end '((:show "inner")))))
 
+;; XML as a tree, E4X, and the XML that describes a class
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defparameter *ft-xml-bytes*
+    (ft-movie
+      `((:let 1 (:new "XML" "<a id='1'><b n='x'>one</b><c/><b n='y'>two<d><b>in</b></d></b></a>"))
+        (:show (:attr (:var 1) "id") (:get (:var 1) "b" "n") (:call (:get (:var 1) "b") "length")
+               (:call (:below (:var 1) "b") "length") (:call (:attr (:get (:var 1) "b") "n") "toXMLString"))
+        (:show (:at (:get (:var 1) "b") 1)) (:show (:call (:get (:var 1) "c") "toXMLString")) (:show (:get (:var 1) "nothing" "at" "all"))
+        ;; writing: a value, a new child, an attribute, a list and a deletion
+        (:set (:var 1) "c" "three") (:set (:var 1) "e" (:new "XML" "<z/>")) (:set-attr (:var 1) "id" 7)
+        (:drop (:get (:var 1) "b") "0") (:show (:var 1))
+        (:drop (:var 1) "b") (:call (:var 1) "appendChild" "end") (:show (:call (:var 1) "toXMLString"))
+        (:show (:call (:get (:var 1) "e") "parent")) (:show (:value (:call (:var 1) "children") 1))
+        ;; the parts of a tree are the same object each time, and equal trees are equal
+        (:show (:same (:at (:call (:var 1) "children") 0) (:at (:call (:var 1) "children") 0))
+               (:equal (:new "XML" "<q><r/></q>") (:new "XML" "<q> <r></r> </q>"))
+               (:equal (:new "XML" "<q/>") (:new "XML" "<r/>")) (:equal (:get (:var 1) "c") "three"))
+        ;; the methods of an XML that a filter has in scope come before the functions of the movie
+        (:show (:with (:var 1) (:fn "name")) (:with (:var 1) (:lex "c")))
+        ;; a namespace, and markup in text
+        (:let 2 (:new "XML" "<x:a xmlns:x='u'><x:b/>1 &lt; 2</x:a>"))
+        (:show (:get (:call (:var 2) "name") "uri") (:call (:var 2) "localName") (:call (:var 2) "children"))
+        (:show (:call (:get (:var 2) "b") "length") (:call (:call (:var 2) "child" (:new "QName" "u" "b")) "length"))
+        ;; an Error of a script has its text, a name and a number, also from a class of the movie
+        (:show (:new "Error" "bad" 7) (:get (:new "Error" "bad" 7) "errorID") (:new "RangeError" "far") (:new "Error"))
+        (:show (:new "Oops" "own") (:get (:new "Oops" "own") "name") (:get (:lex "RangeError") "prototype" "name"))
+        ;; a static method does not see the class but on its own scope stack, so a name there is the global
+        (:show (:call (:lex "Main") "parseInt"))
+        (:let 1 (:fn "describeType" (:lex "Main"))) (:let 2 (:fn "describeType" :this))
+        (:show (:call (:call (:var 1) "attributes") "toXMLString")) (:show (:call (:get (:var 1) "method") "toXMLString"))
+        (:show (:call (:call (:var 2) "attributes") "toXMLString"))
+        (:show (:same (:call (:call (:get (:var 1) "factory") "children") "toXMLString") (:call (:call (:var 2) "children") "toXMLString")))
+        (:show (:get (:var 2) "implementsInterface")) (:show (:get (:var 2) "variable")) (:show (:call (:get (:var 2) "constant") "toXMLString"))
+        (:show (:call (:at (:get (:var 2) "accessor") 0) "toXMLString")) (:show (:call (:at (:get (:var 2) "accessor") 1) "toXMLString")) (:show (:at (:get (:var 2) "method") 0))
+        (:show (:fn "describeType" 3))
+        (:show (:call (:fn "describeType" :null) "toXMLString")) (:show (:fn "describeType" (:lex "Named")))
+        (:let 1 (:fn "describeTypeJSON" :this ,(logior #x100 8)))
+        (:show (:get (:var 1) "name") (:get (:var 1) "traits" "bases") (:get (:var 1) "traits" "variables" "length"))
+        (:let 1 (:at (:get (:var 1) "traits" "variables") 0))
+        (:show (:get (:var 1) "name") (:get (:var 1) "type") (:get (:var 1) "access"))
+        ;; markup that does not end
+        (:new "XML" "<a><b></a>"))
+      '((0 "Main")) '(("Oops" "Error" 1) ("Named" :interface)) nil
+      :params 1 :interfaces '("Named") :metadata '(("Inject" ("name" "door") ("" "bare")))
+      :traits '((:slot "size" "int" :meta 1) (:const "LIMIT" "String") (:getter "area" "Number" nil)
+                (:static "parseInt" "int" ((:show "static" (:fn "parseInt" "12")))))))
+  ;; a document class that is no Sprite is an error of the link
+  (defparameter *ft-plain-bytes* (ft-movie '((:show "not here")) '((0 "Bare")) '(("Bare" "Object")) nil)))
+
+(defconstant +ft-xml-size+ (length *ft-xml-bytes*))
+(defconstant +ft-plain-size+ (length *ft-plain-bytes*))
 (defconstant +ft-parent-size+ (length *ft-parent-bytes*))
 (defconstant +ft-bits-size+ (length *ft-bits-bytes*))
 (defconstant +ft-listen-size+ (length *ft-listen-bytes*))
@@ -402,6 +489,7 @@
 (tt-tables (*ft-api-swf* *ft-api-bytes*) (*ft-date-swf* *ft-date-bytes*)
            (*ft-goto-swf* *ft-goto-bytes*) (*ft-load-swf* *ft-load-bytes*)
            (*ft-parent-swf* *ft-parent-bytes*) (*ft-bits-swf* *ft-bits-bytes*)
+           (*ft-xml-swf* *ft-xml-bytes*) (*ft-plain-swf* *ft-plain-bytes*)
            (*ft-listen-swf* *ft-listen-bytes*) (*ft-order-swf* *ft-order-bytes*))
 
 (defun ft-run (n)
@@ -428,4 +516,8 @@
   (put-table +rt-swf+ *ft-listen-swf* 0 +ft-listen-size+)
   (ft-run +ft-listen-size+)
   (put-table +rt-swf+ *ft-order-swf* 0 +ft-order-size+)
-  (ft-run +ft-order-size+))
+  (ft-run +ft-order-size+)
+  (put-table +rt-swf+ *ft-xml-swf* 0 +ft-xml-size+)
+  (ft-run +ft-xml-size+)
+  (put-table +rt-swf+ *ft-plain-swf* 0 +ft-plain-size+)
+  (ft-run +ft-plain-size+))

@@ -1,0 +1,503 @@
+;;;; dtype.lisp - describeType: the XML that tells what a value's class has.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; The elements and their order in a class are those of [RUFFLE] core/src/avm2/globals/avmplus.as
+;;;; and avmplus.rs with the flags FLASH10_FLAGS. The table of the builtin classes has no parameters, so
+;;;; a builtin method or constructor is listed without them.
+
+(in-package :sys.flash)
+
+(defconstant +dt-hide-uri+ 1)           ; the flags of avmplus.describeTypeJSON
+(defconstant +dt-bases+ 2)
+(defconstant +dt-interfaces+ 4)
+(defconstant +dt-variables+ 8)
+(defconstant +dt-accessors+ #x10)
+(defconstant +dt-methods+ #x20)
+(defconstant +dt-metadata+ #x40)
+(defconstant +dt-constructor+ #x80)
+(defconstant +dt-traits+ #x100)
+(defconstant +dt-itraits+ #x200)
+(defconstant +dt-hide-object+ #x400)
+(defconstant +dt-flash10+ #x5FF)        ; what describeType shows
+
+(declaim (type u32 *dt-flags*))
+(defparameter *dt-flags* +dt-flash10+)
+(defmacro dt-p (flag) `(/= (logand *dt-flags* ,flag) 0))
+
+(defun dt-elem (cpu up name)
+  "a new element NAME at the end of the element UP, or alone for 0"
+  (declare (type isa.avm2:avm2 cpu) (type u32 up name))
+  (let ((n (xn-new cpu +xk-elem+ name 0 0 0)))
+    (declare (type u32 n))
+    (when (/= up 0) (xn-add cpu up +xn-kids+ n))
+    n))
+
+(defun dt-attr (cpu node name s)
+  (declare (type isa.avm2:avm2 cpu) (type u32 node name s))
+  (xn-add cpu node +xn-attrs+ (xn-new cpu +xk-attr+ name 0 0 s))
+  nil)
+
+(defmacro dt-attrs (node &rest pairs)
+  `(progn ,@(loop for (k v) on pairs by #'cddr collect `(dt-attr cpu ,node (lit ,k) ,v))))
+(defmacro dt-flag (form) `(if ,form (lit "true") (lit "false")))
+
+(defun dt-type-name (cpu unit mn)
+  "the qualified name of the type that multiname MN of UNIT is"
+  (declare (type isa.avm2:avm2 cpu) (type u32 unit mn))
+  (let ((e (isa.avm2:avm2-mn-entry unit mn)))
+    (declare (type u32 e))
+    (cond ((= e 0) (lit "*"))
+          ((= (mem-read 32 (+ e abc-mn-kind)) abc-mn-typename) (vm2-ty-name cpu (isa.avm2:avm2-mn-type cpu unit mn)))
+          (t (let ((name (isa.avm2:avm2-qname-atom cpu unit mn)) (d 0))
+               (declare (type u32 name d))
+               ;; a name in one of several namespaces is in that of its definition
+               (when (/= isa.avm2:*mn-set* 0)
+                 (setq d (isa.avm2:avm2-vt-find cpu (isa.avm2:avm2-domain cpu) 0))
+                 (when (/= d 0)
+                   (setq name (isa.avm2:avm2-qname-join cpu (logand (cls-word d isa.avm2:+ve-ns+) #xFFFFFFF8)
+                                                        isa.avm2:*mn-atom*))))
+               name)))))
+
+(defun dt-method (unit m)
+  "the method_info record of method M of UNIT"
+  (declare (type u32 unit m))
+  (+ (mem-read 32 (+ unit abc-ix-methods)) (* m abc-m-size)))
+
+(defun dt-param (unit m i)
+  "the multiname of parameter I of method M of UNIT"
+  (declare (type u32 unit m i))
+  (let ((p (mem-read 32 (+ (dt-method unit m) abc-m-params))) (mn 0))
+    (declare (type u32 p mn))
+    (dotimes (k (+ i 1) mn) (setq mn (abc-u30-at p #xFFFFFFFF) p *abc-pos*))))
+
+(defun dt-params (cpu node unit m)
+  (declare (type isa.avm2:avm2 cpu) (type u32 node unit m))
+  (let* ((r (dt-method unit m)) (n (mem-read 32 (+ r abc-m-nparams))) (opt (mem-read 32 (+ r abc-m-nopts))))
+    (declare (type u32 r n opt))
+    (dotimes (i n)
+      (let ((x (dt-elem cpu node (lit "parameter"))))
+        (declare (type u32 x))
+        (dt-attrs x "index" (isa.avm2:avm2-index-str cpu (+ i 1)) "type" (dt-type-name cpu unit (dt-param unit m i))
+                  "optional" (dt-flag (>= (+ i opt) n))))))
+  nil)
+
+(defun dt-meta-one (cpu node unit k)
+  "the element of metadata K of UNIT"
+  (declare (type isa.avm2:avm2 cpu) (type u32 node unit k))
+  (when (>= k (mem-read 32 (+ unit abc-ix-nmeta))) (return-from dt-meta-one nil))
+  (let* ((p (mem-read 32 (+ (mem-read 32 (+ unit abc-ix-metas)) (* 4 k)))) (x (dt-elem cpu node (lit "metadata")))
+         (none (lit "")) (n 0) (keys 0) (vals 0))
+    (declare (type u32 p x none n keys vals))
+    (macrolet ((text () `(let ((a (isa.avm2:avm2-abc-atom cpu unit (abc-u30-at p #xFFFFFFFF))))
+                           (declare (type u32 a))
+                           (setq p *abc-pos*)
+                           (if (= a 0) none a))))
+      (dt-attrs x "name" (text))
+      (setq n (abc-u30-at p #xFFFFFFFF) p *abc-pos*)
+      ;; every key comes first, then every value
+      (dotimes (i n) (setq keys (xv-push cpu keys (text))))
+      (dotimes (i n) (setq vals (xv-push cpu vals (text)))))
+    (dotimes (i n)
+      (let ((arg (dt-elem cpu x (lit "arg"))))
+        (declare (type u32 arg))
+        (dt-attrs arg "key" (xv-at keys i) "value" (xv-at vals i)))))
+  nil)
+
+(defun dt-meta (cpu node rec static atom m)
+  "the metadata of the trait of the class REC that has the method M, a number plus one, or the slot
+   named ATOM for 0"
+  (declare (type isa.avm2:avm2 cpu) (type u32 node rec static atom m))
+  (let* ((unit (cls-word rec isa.avm2:+avm2-cls-unit+)) (inst (cls-word rec isa.avm2:+avm2-cls-inst+))
+         (cinfo (cls-word rec isa.avm2:+avm2-cls-cinfo+))
+         (p (if (= static 1) (mem-read 32 (+ cinfo abc-c-traits)) (mem-read 32 (+ inst abc-i-traits))))
+         (n (if (= static 1) (mem-read 32 (+ cinfo abc-c-ntraits)) (mem-read 32 (+ inst abc-i-ntraits)))))
+    (declare (type u32 unit inst cinfo p n))
+    (dotimes (i n)
+      (setq p (isa.avm2:avm2-trait-next p #xFFFFFFFF))
+      (when (= p 0) (return))
+      (when (and (/= isa.avm2:*tr-meta* 0)
+                 (if (= m 0)
+                     (and (or (= isa.avm2:*tr-kind* 0) (= isa.avm2:*tr-kind* 6))
+                          (= (isa.avm2:avm2-mn-static cpu unit isa.avm2:*tr-name*) 0)
+                          (= isa.avm2:*mn-atom* atom))
+                     (and (<= 1 isa.avm2:*tr-kind* 3) (= (+ isa.avm2:*tr-method* 1) m))))
+        (let* ((q isa.avm2:*tr-meta*) (k (abc-u30-at q #xFFFFFFFF)))
+          (declare (type u32 q k))
+          (setq q *abc-pos*)
+          (dotimes (j k)
+            (let ((id (abc-u30-at q #xFFFFFFFF)))
+              (declare (type u32 id))
+              (setq q *abc-pos*)
+              (dt-meta-one cpu node unit id))))
+        (return))))
+  nil)
+
+(defun dt-uri (cpu node ns)
+  (declare (type isa.avm2:avm2 cpu) (type u32 node ns))
+  (when (/= ns (lit "")) (dt-attrs node "uri" ns))
+  nil)
+
+(defun dt-hidden-ns-p (vt ns)
+  "1 if the table VT of the superclass has a method in the namespace NS"
+  (declare (type u32 vt ns))
+  (if (= vt 0)
+      0
+      (dotimes (i (cls-word vt isa.avm2:+vt-n+) 0)
+        (let ((e (+ (cls-word vt isa.avm2:+vt-ents+) (* i isa.avm2:+ve-size+))))
+          (declare (type u32 e))
+          (when (and (= (cls-word e isa.avm2:+ve-ns+) ns) (= (cls-word e isa.avm2:+ve-kind+) isa.avm2:+vk-method+))
+            (return 1))))))
+
+(defun dt-entry (cpu node e static)
+  "the element of the trait entry E of a class of the movie"
+  (declare (type isa.avm2:avm2 cpu) (type u32 node e static))
+  (let* ((kind (cls-word e isa.avm2:+ve-kind+)) (a (cls-word e isa.avm2:+ve-atom+)) (ns (cls-word e isa.avm2:+ve-ns+))
+         (get (cls-word e isa.avm2:+ve-get+)) (set (cls-word e isa.avm2:+ve-set+))
+         (own (cls-word e isa.avm2:+ve-own+)) (sown (cls-word e isa.avm2:+ve-sown+)) (x 0))
+    (declare (type u32 kind a ns get set own sown x))
+    (cond
+      ((<= kind isa.avm2:+vk-const+)
+       (setq x (dt-elem cpu node (if (= kind isa.avm2:+vk-const+) (lit "constant") (lit "variable"))))
+       (dt-attrs x "name" a
+                 "type" (dt-type-name cpu (cls-word own isa.avm2:+avm2-cls-unit+) (cls-word e isa.avm2:+ve-type+)))
+       (dt-uri cpu x ns)
+       (dt-meta cpu x own static a 0))
+      ((= kind isa.avm2:+vk-accessor+)
+       (let* ((by (if (= get 0) sown own)) (unit (cls-word by isa.avm2:+avm2-cls-unit+)))
+         (declare (type u32 by unit))
+         (setq x (dt-elem cpu node (lit "accessor")))
+         (dt-attrs x "name" a
+                   "access" (cond ((= get 0) (lit "writeonly")) ((= set 0) (lit "readonly")) (t (lit "readwrite")))
+                   "type" (dt-type-name cpu unit (if (= get 0)
+                                                     (dt-param unit (- set 1) 0)
+                                                     (mem-read 32 (+ (dt-method unit (- get 1)) abc-m-ret))))
+                   "declaredBy" (cls-word by isa.avm2:+avm2-cls-name+))
+         (dt-uri cpu x ns)
+         (when (/= get 0) (dt-meta cpu x own static a get))
+         (when (/= set 0) (dt-meta cpu x sown static a set))))
+      (t
+       (let ((unit (cls-word own isa.avm2:+avm2-cls-unit+)))
+         (declare (type u32 unit))
+         (setq x (dt-elem cpu node (lit "method")))
+         (dt-attrs x "name" a "declaredBy" (cls-word own isa.avm2:+avm2-cls-name+)
+                   "returnType" (dt-type-name cpu unit (mem-read 32 (+ (dt-method unit (- get 1)) abc-m-ret))))
+         (dt-params cpu x unit (- get 1))
+         (dt-uri cpu x ns)
+         (dt-meta cpu x own static a get)))))
+  nil)
+
+(defun dt-native-entry (cpu node e)
+  "the element of the entry E of a builtin class"
+  (declare (type isa.avm2:avm2 cpu) (type u32 node e))
+  (let* ((kind (cls-word e isa.avm2:+ve-kind+)) (a (cls-word e isa.avm2:+ve-atom+))
+         (own (cls-word e isa.avm2:+ve-own+)) (x 0) (ty (cls-word e isa.avm2:+ve-type+))
+         (type (if (= ty isa.avm2:+ty-void+) (lit "void") (vm2-ty-name cpu ty))))
+    (declare (type u32 kind a own x ty type))
+    (cond
+      ((<= kind isa.avm2:+vk-const+)
+       (setq x (dt-elem cpu node (if (= kind isa.avm2:+vk-const+) (lit "constant") (lit "variable"))))
+       (dt-attrs x "name" a "type" type))
+      ((= kind isa.avm2:+vk-accessor+)
+       (setq x (dt-elem cpu node (lit "accessor")))
+       (dt-attrs x "name" a
+                 "access" (cond ((= (cls-word e isa.avm2:+ve-get+) 0) (lit "writeonly"))
+                                ((= (cls-word e isa.avm2:+ve-set+) 0) (lit "readonly"))
+                                (t (lit "readwrite")))
+                 "type" type "declaredBy" (cls-word own isa.avm2:+avm2-cls-name+)))
+      (t
+       (setq x (dt-elem cpu node (lit "method")))
+       (dt-attrs x "name" a "declaredBy" (cls-word own isa.avm2:+avm2-cls-name+) "returnType" type)
+       ;; the language's own classes have their methods in the namespace AS3
+       (when (= (vm2-core-class-p own) 1) (dt-uri cpu x (lit "http://adobe.com/AS3/2006/builtin"))))))
+  nil)
+
+(defun dt-interface (cpu node seen rec)
+  "the interface REC and those that it extends -> the list SEEN with them"
+  (declare (type isa.avm2:avm2 cpu) (type u32 node seen rec))
+  (when (or (< rec 256) (/= (xv-find seen rec) +x-none+)) (return-from dt-interface seen))
+  (dt-attr cpu (dt-elem cpu node (lit "implementsInterface")) (lit "type") (cls-word rec isa.avm2:+avm2-cls-name+))
+  (dt-interfaces cpu node (xv-push cpu seen rec) rec))
+
+(defun dt-interfaces (cpu node seen rec)
+  "the interfaces that the class REC names -> the list SEEN with them"
+  (declare (type isa.avm2:avm2 cpu) (type u32 node seen rec))
+  (let ((inst (cls-word rec isa.avm2:+avm2-cls-inst+)))
+    (declare (type u32 inst))
+    (cond
+      ((= inst 0)
+       (setq seen (dt-interface cpu node seen (cls-word rec isa.avm2:+avm2-cls-if0+)))
+       (setq seen (dt-interface cpu node seen (cls-word rec isa.avm2:+avm2-cls-if1+))))
+      (t (let ((p (mem-read 32 (+ inst abc-i-intfs))) (unit (cls-word rec isa.avm2:+avm2-cls-unit+)))
+           (declare (type u32 p unit))
+           (dotimes (i (mem-read 32 (+ inst abc-i-nintf)))
+             (let ((mn (abc-u30-at p #xFFFFFFFF)))
+               (declare (type u32 mn))
+               (setq p *abc-pos*)
+               (let ((it (isa.avm2:avm2-mn-type cpu unit mn)))
+                 (declare (type u32 it))
+                 (if (< it 256)
+                     ;; the script that defines it did not run yet: its name is all that is known
+                     (let ((name (dt-type-name cpu unit mn)))
+                       (declare (type u32 name))
+                       (when (= (xv-find seen name) +x-none+)
+                         (dt-attr cpu (dt-elem cpu node (lit "implementsInterface")) (lit "type") name)
+                         (setq seen (xv-push cpu seen name))))
+                     (setq seen (dt-interface cpu node seen it)))))))))
+    seen))
+
+(defun dt-traits (cpu node rec static)
+  "what the instances of the class REC have, or its class object if STATIC is 1"
+  (declare (type isa.avm2:avm2 cpu) (type u32 node rec static))
+  (let ((seen 0) (c rec) (inst (cls-word rec isa.avm2:+avm2-cls-inst+)))
+    (declare (type u32 seen c inst))
+    (macrolet ((base (s) `(dt-attr cpu (dt-elem cpu node (lit "extendsClass")) (lit "type") ,s)))
+      (cond
+        ((= static 1) (base (lit "Class")) (base (lit "Object")))
+        (t (loop
+             (setq c (cls-word c isa.avm2:+avm2-cls-sup+))
+             (when (= c 0) (return))
+             (base (cls-word c isa.avm2:+avm2-cls-name+))))))
+    (when (= static 0)
+      (setq c rec)
+      (loop while (/= c 0) do
+        (setq seen (dt-interfaces cpu node seen c) c (cls-word c isa.avm2:+avm2-cls-sup+)))
+      (when (and (/= inst 0) (= (logand (cls-word rec isa.avm2:+avm2-cls-flags+) isa.avm2:+cf-interface+) 0))
+        (let ((unit (cls-word rec isa.avm2:+avm2-cls-unit+)) (m (cls-word rec isa.avm2:+avm2-cls-iinit+)))
+          (declare (type u32 unit m))
+          (when (> (mem-read 32 (+ (dt-method unit m) abc-m-nparams)) 0)
+            (dt-params cpu (dt-elem cpu node (lit "constructor")) unit m)))))
+    ;; the traits of the movie's classes: a table has those of the superclasses too
+    (setq seen 0 c rec)
+    (when (/= inst 0)
+      (let* ((sup (cls-word rec isa.avm2:+avm2-cls-sup+))
+             (vt (cls-word rec (if (= static 1) isa.avm2:+avm2-cls-svt+ isa.avm2:+avm2-cls-vt+)))
+             (svt (if (or (= static 1) (= sup 0)) 0 (cls-word sup isa.avm2:+avm2-cls-vt+))))
+        (declare (type u32 sup vt svt))
+        (dotimes (i (cls-word vt isa.avm2:+vt-n+))
+          (let* ((e (+ (cls-word vt isa.avm2:+vt-ents+) (* i isa.avm2:+ve-size+))) (ns (cls-word e isa.avm2:+ve-ns+)))
+            (declare (type u32 e ns))
+            (when (and (= (logand ns 7) 0)
+                       (or (= ns (lit "")) (not (dt-p +dt-hide-uri+)) (= (dt-hidden-ns-p svt ns) 0)))
+              (setq seen (xv-push cpu seen (cls-word e isa.avm2:+ve-atom+)))
+              (dt-entry cpu node e static)))))
+      (loop while (and (/= c 0) (/= (cls-word c isa.avm2:+avm2-cls-inst+) 0)) do
+        (setq c (cls-word c isa.avm2:+avm2-cls-sup+))))
+    (loop while (and (/= c 0) (or (/= c *hle-object-class*) (and (= static 0) (not (dt-p +dt-hide-object+))))
+                     (or (= static 0) (= c rec))) do
+      (dt-natives cpu node c static seen)
+      (setq seen (dt-names cpu seen c) c (cls-word c isa.avm2:+avm2-cls-sup+)))
+    (when (and (= static 1) (= c *hle-object-class*) (= rec c)) (dt-natives cpu node c 1 seen))
+    (when (= static 1)
+      (let ((x (dt-elem cpu node (lit "accessor"))))
+        (declare (type u32 x))
+        (dt-attrs x "name" (lit "prototype") "access" (lit "readonly") "type" (lit "*")
+                  "declaredBy" (lit "Class")))))
+  nil)
+
+(defun dt-natives (cpu node rec static seen)
+  "the members of the builtin class REC whose names are not in the list SEEN"
+  (declare (type isa.avm2:avm2 cpu) (type u32 node rec static seen))
+  (let ((vt (hle-avm2-class-load cpu rec)))
+    (declare (type u32 vt))
+    (when (/= vt 0)
+      (dotimes (i (cls-word vt isa.avm2:+vt-n+))
+        (let ((e (+ (cls-word vt isa.avm2:+vt-ents+) (* i isa.avm2:+ve-size+))))
+          (declare (type u32 e))
+          (when (and (= (cls-word e isa.avm2:+ve-ns+) static)
+                     (= (xv-find seen (cls-word e isa.avm2:+ve-atom+)) +x-none+)
+                     ;; the others of Object are on its prototype alone
+                     (or (/= rec *hle-object-class*) (= static 1)
+                         (= (cls-word e isa.avm2:+ve-atom+) (lit "hasOwnProperty"))
+                         (= (cls-word e isa.avm2:+ve-atom+) (lit "isPrototypeOf"))
+                         (= (cls-word e isa.avm2:+ve-atom+) (lit "propertyIsEnumerable"))))
+            (dt-native-entry cpu node e))))))
+  nil)
+
+(defun dt-names (cpu seen rec)
+  "the list SEEN with the names of the members of the builtin class REC"
+  (declare (type isa.avm2:avm2 cpu) (type u32 seen rec))
+  (let ((vt (hle-avm2-class-load cpu rec)))
+    (declare (type u32 vt))
+    (when (/= vt 0)
+      (dotimes (i (cls-word vt isa.avm2:+vt-n+))
+        (setq seen (xv-push cpu seen (cls-word (+ (cls-word vt isa.avm2:+vt-ents+) (* i isa.avm2:+ve-size+))
+                                               isa.avm2:+ve-atom+)))))
+    seen))
+
+(defun hle-describe-type (cpu tag val)
+  "the XML that describeType gives for the value (TAG, VAL)"
+  (declare (type isa.avm2:avm2 cpu) (type u8 tag) (type u64 val))
+  (let* ((x (dt-elem cpu 0 (lit "type"))) (static (b2i (= tag isa.avm2:+t-cls+)))
+         (int (b2i (or (= tag isa.avm2:+t-int+)
+                       (and (= tag isa.avm2:+t-uint+) (< (wrap 32 val) #x80000000))
+                       (and (= tag isa.avm2:+t-num+)
+                            (= (feq :f64 val (int-to-f :f64 :rne (sext 32 (isa.avm2:avm2-to-u32 tag val)))) 1)))))
+         (rec (cond ((= static 1) (wrap 32 val)) ((= int 1) (api-class "int")) (t (vm2-value-class cpu tag val))))
+         (sup (if (= rec 0) 0 (cls-word rec isa.avm2:+avm2-cls-sup+)))
+         (flags (if (= rec 0) 0 (cls-word rec isa.avm2:+avm2-cls-flags+)))
+         (name (if (= rec 0) 0 (cls-word rec isa.avm2:+avm2-cls-name+))))
+    (declare (type u32 x static int rec sup flags name))
+    (cond
+      ((= rec 0)
+       (dt-attrs x "name" (if (= tag isa.avm2:+t-null+) (lit "null") (lit "void"))
+                 "isDynamic" (lit "false") "isFinal" (lit "true") "isStatic" (lit "false")))
+      ((= static 1)
+       (dt-attrs x "name" name "base" (lit "Class") "isDynamic" (lit "true") "isFinal" (lit "true")
+                 "isStatic" (lit "true"))
+       (dt-traits cpu x rec 1)
+       (let ((f (dt-elem cpu x (lit "factory"))))
+         (declare (type u32 f))
+         (dt-attrs f "type" name)
+         (dt-traits cpu f rec 0)))
+      (t
+       (dt-attrs x "name" name)
+       (when (/= sup 0) (dt-attrs x "base" (cls-word sup isa.avm2:+avm2-cls-name+)))
+       (dt-attrs x "isDynamic" (dt-flag (= (logand flags isa.avm2:+cf-sealed+) 0))
+                 "isFinal" (dt-flag (/= (logand flags isa.avm2:+cf-final+) 0)) "isStatic" (lit "false"))
+       (dt-traits cpu x rec 0)))
+    (xml-of cpu x)))
+
+;;; ---- avmplus.describeTypeJSON: the same facts as objects ---------------------------------------------
+
+(defun dt-put (cpu o name tag val)
+  (declare (type isa.avm2:avm2 cpu) (type u32 o name) (type u8 tag) (type u32 val))
+  (isa.avm2:avm2-ent-put cpu o name tag (wrap 64 val))
+  nil)
+
+(defun dt-attr-text (node name)
+  "the text of the attribute NAME of NODE, or 0"
+  (declare (type u32 node name))
+  (let ((v (xn node +xn-attrs+)))
+    (declare (type u32 v))
+    (dotimes (i (xv-n v) 0)
+      (when (= (xn (xv-at v i) +xn-name+) name) (return (xn (xv-at v i) +xn-text+))))))
+
+(defmacro dt-puts-text (o node &rest names)
+  "store the attributes NAMES of NODE in the object O, null for one that it lacks"
+  `(progn ,@(loop for s in names
+                  collect `(let ((s (dt-attr-text ,node (lit ,s))))
+                             (declare (type u32 s))
+                             (dt-put cpu ,o (lit ,s) (if (= s 0) isa.avm2:+t-null+ isa.avm2:+t-str+) s)))))
+
+(defun dt-put-flag (cpu o node name)
+  "store the attribute NAME of NODE, true or false, as a Boolean"
+  (declare (type isa.avm2:avm2 cpu) (type u32 o node name))
+  (dt-put cpu o name isa.avm2:+t-bool+ (b2i (= (dt-attr-text node name) (lit "true"))))
+  nil)
+
+(defun dt-push (cpu arr tag val)
+  (declare (type isa.avm2:avm2 cpu) (type u32 arr) (type u8 tag) (type u32 val))
+  (isa.avm2:avm2-elem-set cpu arr (avm2-arr-len arr) tag (wrap 64 val))
+  nil)
+
+(defun dt-json-list (cpu node name)
+  "an Array of the children NAME of NODE: parameters, metadata, the arguments of metadata, or the types
+   of bases and interfaces"
+  (declare (type isa.avm2:avm2 cpu) (type u32 node name))
+  (let ((arr (arr-new cpu 0)) (v (xn node +xn-kids+)))
+    (declare (type u32 arr v))
+    (dotimes (i (xv-n v) arr)
+      (let ((k (xv-at v i)))
+        (declare (type u32 k))
+        (when (= (xn k +xn-name+) name)
+          (if (or (= name (lit "extendsClass")) (= name (lit "implementsInterface")))
+              (dt-push cpu arr isa.avm2:+t-str+ (dt-attr-text k (lit "type")))
+              (let ((o (isa.avm2:avm2-make-obj cpu 0 0)))
+                (declare (type u32 o))
+                (cond ((= name (lit "parameter"))
+                       (dt-puts-text o k "type")
+                       (dt-put-flag cpu o k (lit "optional")))
+                      ((= name (lit "arg")) (dt-puts-text o k "key" "value"))
+                      (t (dt-puts-text o k "name")
+                         (dt-put cpu o (lit "value") isa.avm2:+t-arr+ (dt-json-list cpu k (lit "arg")))))
+                (dt-push cpu arr isa.avm2:+t-obj+ o))))))))
+
+(defun dt-json-trait (cpu k)
+  "the object of the element K of a variable, an accessor or a method"
+  (declare (type isa.avm2:avm2 cpu) (type u32 k))
+  (let ((o (isa.avm2:avm2-make-obj cpu 0 0)) (name (xn k +xn-name+))
+        (meta (dt-json-list cpu k (lit "metadata"))))
+    (declare (type u32 o name meta))
+    (dt-puts-text o k "name" "uri")
+    (cond
+      ((= name (lit "method"))
+       (dt-puts-text o k "returnType" "declaredBy")
+       (dt-put cpu o (lit "parameters") isa.avm2:+t-arr+ (dt-json-list cpu k (lit "parameter"))))
+      ((= name (lit "accessor")) (dt-puts-text o k "access" "type" "declaredBy"))
+      (t (dt-puts-text o k "type")
+         (dt-put cpu o (lit "access") isa.avm2:+t-str+
+                 (if (= name (lit "constant")) (lit "readonly") (lit "readwrite")))))
+    (if (and (dt-p +dt-metadata+) (or (/= name (lit "accessor")) (> (avm2-arr-len meta) 0)))
+        (dt-put cpu o (lit "metadata") isa.avm2:+t-arr+ meta)
+        (dt-put cpu o (lit "metadata") isa.avm2:+t-null+ 0))
+    o))
+
+(defun dt-json-traits (cpu node)
+  "the traits object of the element NODE"
+  (declare (type isa.avm2:avm2 cpu) (type u32 node))
+  (let ((o (isa.avm2:avm2-make-obj cpu 0 0)) (vars (arr-new cpu 0)) (accs (arr-new cpu 0)) (meths (arr-new cpu 0))
+        (ctor 0) (v (xn node +xn-kids+)))
+    (declare (type u32 o vars accs meths ctor v))
+    (dotimes (i (xv-n v))
+      (let* ((k (xv-at v i)) (name (xn k +xn-name+)))
+        (declare (type u32 k name))
+        (cond ((or (= name (lit "variable")) (= name (lit "constant")))
+               (when (dt-p +dt-variables+) (dt-push cpu vars isa.avm2:+t-obj+ (dt-json-trait cpu k))))
+              ((= name (lit "accessor"))
+               (when (dt-p +dt-accessors+) (dt-push cpu accs isa.avm2:+t-obj+ (dt-json-trait cpu k))))
+              ((= name (lit "method"))
+               (when (dt-p +dt-methods+) (dt-push cpu meths isa.avm2:+t-obj+ (dt-json-trait cpu k))))
+              ((= name (lit "constructor")) (setq ctor (dt-json-list cpu k (lit "parameter")))))))
+    (macrolet ((part (flag name arr)
+                 `(if (dt-p ,flag)
+                      (dt-put cpu o (lit ,name) isa.avm2:+t-arr+ ,arr)
+                      (dt-put cpu o (lit ,name) isa.avm2:+t-null+ 0))))
+      (part +dt-bases+ "bases" (dt-json-list cpu node (lit "extendsClass")))
+      (part +dt-interfaces+ "interfaces" (dt-json-list cpu node (lit "implementsInterface")))
+      (part +dt-variables+ "variables" vars)
+      (part +dt-accessors+ "accessors" accs)
+      (part +dt-methods+ "methods" meths)
+      ;; the class's own metadata is empty here, as in [RUFFLE]
+      (part +dt-metadata+ "metadata" (arr-new cpu 0)))
+    (if (and (dt-p +dt-constructor+) (/= ctor 0))
+        (dt-put cpu o (lit "constructor") isa.avm2:+t-arr+ ctor)
+        (dt-put cpu o (lit "constructor") isa.avm2:+t-null+ 0))
+    o))
+
+(defun hle-describe-json (cpu tag val flags)
+  "the object that avmplus.describeTypeJSON gives, or 0 for null: the instances of a value that is no class"
+  (declare (type isa.avm2:avm2 cpu) (type u8 tag) (type u64 val) (type u32 flags))
+  (when (and (/= (logand flags +dt-itraits+) 0) (/= tag isa.avm2:+t-cls+)) (return-from hle-describe-json 0))
+  (setq *dt-flags* flags)
+  (let* ((x (xml-node cpu (hle-describe-type cpu tag val))) (o (isa.avm2:avm2-make-obj cpu 0 0)) (of x)
+         (kids (xn x +xn-kids+)))
+    (declare (type u32 x o of kids))
+    (dt-puts-text o x "name")
+    (cond
+      ;; the last element of a class has the traits of its instances
+      ((and (/= (logand flags +dt-itraits+) 0) (> (xv-n kids) 0))
+       (let ((fl (cls-word (wrap 32 val) isa.avm2:+avm2-cls-flags+)))
+         (declare (type u32 fl))
+         (setq of (xv-at kids (- (xv-n kids) 1)))
+         (dt-put cpu o (lit "isDynamic") isa.avm2:+t-bool+ (b2i (= (logand fl isa.avm2:+cf-sealed+) 0)))
+         (dt-put cpu o (lit "isFinal") isa.avm2:+t-bool+ (b2i (/= (logand fl isa.avm2:+cf-final+) 0)))))
+      (t (dt-put-flag cpu o x (lit "isDynamic"))
+         (dt-put-flag cpu o x (lit "isFinal"))))
+    (dt-put-flag cpu o x (lit "isStatic"))
+    (if (dt-p +dt-traits+)
+        (dt-put cpu o (lit "traits") isa.avm2:+t-obj+ (dt-json-traits cpu of))
+        (dt-put cpu o (lit "traits") isa.avm2:+t-null+ 0))
+    (setq *dt-flags* +dt-flash10+)
+    o))
+
+(defun hle-describe-consts (cpu g)
+  "the flags of describeTypeJSON in the global object G"
+  (declare (type isa.avm2:avm2 cpu) (type u32 g))
+  (macrolet ((flags (&rest pairs)
+               `(progn ,@(loop for (n v) on pairs by #'cddr
+                               collect `(isa.avm2:avm2-obj-set cpu g (lit ,n) isa.avm2:+t-uint+ ,v)))))
+    (flags "HIDE_NSURI_METHODS" +dt-hide-uri+ "INCLUDE_BASES" +dt-bases+ "INCLUDE_INTERFACES" +dt-interfaces+
+           "INCLUDE_VARIABLES" +dt-variables+ "INCLUDE_ACCESSORS" +dt-accessors+ "INCLUDE_METHODS" +dt-methods+
+           "INCLUDE_METADATA" +dt-metadata+ "INCLUDE_CONSTRUCTOR" +dt-constructor+ "INCLUDE_TRAITS" +dt-traits+
+           "USE_ITRAITS" +dt-itraits+ "HIDE_OBJECT" +dt-hide-object+ "FLASH10_FLAGS" +dt-flash10+))
+  nil)

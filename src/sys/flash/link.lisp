@@ -335,17 +335,8 @@
 (defparameter *hle-ev-path* (make-array +hle-ev-path-max+ :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *hle-xml-class* 0)
 (defparameter *hle-xmllist-class* 0)
-(defparameter *hle-xml-s-str* 0)
-(defparameter *hle-xml-a-str* 0)
-(defparameter *hle-xml-rtag* 0)
-(defparameter *hle-xml-rval* 0)
-(defparameter *hle-xml-rstart* 0)
-(defparameter *hle-xml-nstart* 0)
-(defparameter *hle-xml-nend* 0)
-(defparameter *hle-xml-tagend* 0)
-(defparameter *hle-xml-cstart* 0)
-(defparameter *hle-xml-cend* 0)
-(defparameter *hle-xml-self* 0)
+(defparameter *hle-qname-class* 0)
+(defparameter *hle-namespace-class* 0)
 (defparameter *hle-regexp-class* 0)
 (defparameter *hle-re-code-str* 0)
 (defparameter *hle-re-n-str* 0)
@@ -432,7 +423,8 @@
                     hle-avm2-start hle-avm2-call hle-avm2-construct hle-avm2-get hle-avm2-set
                     hle-avm2-movie-unbind hle-avm2-entry-free hle-avm2-loose-step hle-avm2-symbol-attach
                     hle-avm2-render
-                    hle-avm2-call-id hle-avm2-member hle-avm2-class-load hle-avm2-qname-load hle-avm2-value-of hle-avm2-obj-str hle-avm2-xml-escape hle-xml-has hle-avm2-bind-plain-root hle-avm2-construct-kids
+                    hle-avm2-call-id hle-avm2-member hle-avm2-class-load hle-avm2-qname-load hle-avm2-value-of hle-avm2-obj-str hle-avm2-xml-escape hle-xml-has hle-xml-get hle-xml-set hle-xml-delete hle-xml-below hle-xml-eq hle-xml-add
+                    hle-xml-call hle-xml-as-text hle-xml-one hle-avm2-ns-uri hle-avm2-bind-plain-root hle-avm2-construct-kids
                     hle-amf-write-object hle-amf-read-object
                     hle-amf0-write-object hle-amf0-read-object
                     hle-so-init hle-so-call
@@ -607,8 +599,52 @@
   (declare (type isa.avm2:avm2 cpu) (type u32 rec) (ignorable cpu rec))
   0)
 
-(defun hle-xml-has (cpu o atom)
-  (declare (type isa.avm2:avm2 cpu) (type u32 o atom) (ignorable cpu o atom))
+(defun hle-avm2-ns-uri (cpu tag val)
+  "the URI, an atom, that the value (TAG, VAL) is as a namespace, or 0"
+  (declare (type isa.avm2:avm2 cpu) (type u8 tag) (type u64 val) (ignorable cpu))
+  (if (= tag isa.avm2:+t-ns+) (wrap 32 val) 0))
+
+;;; XML (hle/xml.lisp)
+
+(defun hle-xml-has (cpu tag val how)
+  (declare (type isa.avm2:avm2 cpu) (type u8 tag) (type u64 val) (type u32 how) (ignorable cpu tag val how))
+  0)
+
+(defun hle-xml-get (cpu tag val)
+  (declare (type isa.avm2:avm2 cpu) (type u8 tag) (type u64 val) (ignorable cpu tag val))
+  0)
+
+(defun hle-xml-set (cpu tag val vtag vval)
+  (declare (type isa.avm2:avm2 cpu) (type u8 tag vtag) (type u64 val vval) (ignorable cpu tag val vtag vval))
+  1)
+
+(defun hle-xml-delete (cpu tag val)
+  (declare (type isa.avm2:avm2 cpu) (type u8 tag) (type u64 val) (ignorable cpu tag val))
+  nil)
+
+(defun hle-xml-below (cpu tag val)
+  (declare (type isa.avm2:avm2 cpu) (type u8 tag) (type u64 val) (ignorable cpu tag val))
+  0)
+
+(defun hle-xml-eq (cpu ta va tb vb)
+  (declare (type isa.avm2:avm2 cpu) (type u8 ta tb) (type u64 va vb) (ignorable cpu ta va tb vb))
+  2)
+
+(defun hle-xml-add (cpu ta va tb vb)
+  (declare (type isa.avm2:avm2 cpu) (type u8 ta tb) (type u64 va vb) (ignorable cpu ta va tb vb))
+  0)
+
+(defun hle-xml-call (cpu tag val a ridx nargs)
+  (declare (type isa.avm2:avm2 cpu) (type u8 tag) (type u64 val) (type u32 a nargs) (type u16 ridx)
+           (ignorable cpu tag val a ridx nargs))
+  2)
+
+(defun hle-xml-as-text (cpu tag val)
+  (declare (type isa.avm2:avm2 cpu) (type u8 tag) (type u64 val) (ignorable cpu tag val))
+  0)
+
+(defun hle-xml-one (cpu rec tag val)
+  (declare (type isa.avm2:avm2 cpu) (type u32 rec) (type u8 tag) (type u64 val) (ignorable cpu rec tag val))
   0)
 
 (defun hle-avm2-value-of (cpu tag val)

@@ -561,7 +561,10 @@
   (declare (type avm2 cpu) (type u32 unit mn))
   (avm2-mn-static cpu unit mn)
   (let* ((nm *mn-atom*) (ns *mn-ns*)
-         (pk (if (or (= (logand ns 3) 3) (= ns +ns-protected+)) 0 (logand ns #xFFFFFFF8))))
+         (pk (cond ((= ns +ns-protected+) 0)
+                   ;; a class outside the package block is in a private namespace named for its file
+                   ((= (logand ns 3) 3) (avm2-abc-atom cpu unit (mem-read 32 (+ (- ns 3) abc-ns-name))))
+                   (t (logand ns #xFFFFFFF8)))))
     (declare (type u32 nm ns pk))
     (avm2-qname-join cpu pk nm)))
 
@@ -594,7 +597,9 @@
                            (logand (mem-read 32 (+ sup +avm2-cls-flags+)) +cf-indexed+))))
       (mem-write 32 (+ rec +avm2-cls-name+)
                  (avm2-qname-atom cpu (avm2-abc cpu) (mem-read 32 (+ inst abc-i-name))))
-      ;; its methods see the captured scopes, then the class object
+      ;; its methods see the captured scopes, then the class object. The static ones see only the
+      ;; captured scopes: each puts the class object on its own scope stack
+      (mem-write 32 (+ rec +avm2-cls-schain+) chain)
       (mem-write 32 (+ rec +avm2-cls-chain+) (avm2-chain-add cpu chain +t-cls+ (wrap 64 rec)))
       (setq vt (avm2-vt-build cpu rec (if (= sup 0) 0 (mem-read 32 (+ sup +avm2-cls-vt+)))
                               (mem-read 32 (+ inst abc-i-traits)) (mem-read 32 (+ inst abc-i-ntraits))))

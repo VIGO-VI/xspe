@@ -1096,7 +1096,8 @@
         :multinames '((7 1 1) (7 1 2) (7 1 3) (7 1 5) (7 1 6) (7 1 7)
                       (13 1 8) (7 1 9) (7 1 10) (7 1 11) (7 1 12) (7 1 13)
                       (7 1 14) (7 1 15) (7 1 16) (7 1 17) (7 1 21)
-                      (13 1 22) (27 0))
+                      (13 0 0) (27 0))         ; any attribute has no name and no namespace
+
         :methods (list
                    '(:nparams 0 :locals 5 :maxstack 16
                      :code ((findpropstrict 2) (pushstring 20)
@@ -1157,7 +1158,7 @@
                             ;; trace(z.tail.name()) -> tail
                             (findpropstrict 1) (getlocal 4) (getproperty 14)
                             (callproperty 4 0) (callpropvoid 1 1)
-                            ;; trace(x.children().length()) -> 3
+                            ;; trace(x.children().length()) -> 4: appendChild changes x and returns it
                             (findpropstrict 1) (getlocal_1) (callproperty 16 0)
                             (callproperty 6 0) (callpropvoid 1 1)
                             ;; l = new XMLList("<a/><b/>"); trace(l.length()) -> 2

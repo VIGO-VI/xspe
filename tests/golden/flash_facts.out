@@ -69,7 +69,7 @@ true
 name  name
 uri::local uri local uri2::local *::x *::*
 5 5
-flash: uncaught EOFError: Error #2030: End of file was encountered.
+flash: uncaught Error: Error #2030: End of file was encountered.
 avm2: returned
 swf: v9 FWS frames 1 fps 25 tags 5 AVM2
 flash: stage 0x0 frames 1
@@ -157,5 +157,94 @@ swf: v9 FWS frames 2 fps 25 tags 7 AVM2
 flash: stage 0x0 frames 2
 outer
 inner
+avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 5 AVM2
+flash: stage 0x0 frames 1
+1  2 3 x
+y
+<b n="y">
+  two
+  <d>
+    <b>in</b>
+  </d>
+</b>
+<c/>
+
+<a id="7">
+  <c>three</c>
+  <b n="y">
+    two
+    <d>
+      <b>in</b>
+    </d>
+  </b>
+  <z/>
+</a>
+<a id="7">
+  <c>three</c>
+  <z/>
+  end
+</a>
+undefined
+three
+true true false true
+a three
+u a <x:b xmlns:x="u"/>
+1 &lt; 2
+0 1
+Error: bad 7 RangeError: far Error
+Error: own Error RangeError
+static 12
+5
+Main
+Class
+true
+true
+true
+<method name="parseInt" declaredBy="Main" returnType="int"/>
+Main
+flash.display::MovieClip
+true
+false
+false
+true
+<implementsInterface type="Named"/>
+<implementsInterface type="flash.display::IBitmapDrawable"/>
+<implementsInterface type="flash.events::IEventDispatcher"/>
+<variable name="size" type="int">
+  <metadata name="Inject">
+    <arg key="name" value="door"/>
+    <arg key="" value="bare"/>
+  </metadata>
+</variable>
+<constant name="LIMIT" type="String"/>
+<accessor name="area" access="readonly" type="Number" declaredBy="Main"/>
+<accessor name="currentFrame" access="readonly" type="int" declaredBy="flash.display::MovieClip"/>
+<method name="run" declaredBy="Main" returnType="*">
+  <parameter index="1" type="*" optional="false"/>
+</method>
+<type name="int" base="Object" isDynamic="false" isFinal="true" isStatic="false">
+  <extendsClass type="Object"/>
+  <method name="toExponential" declaredBy="int" returnType="String" uri="http://adobe.com/AS3/2006/builtin"/>
+  <method name="toFixed" declaredBy="int" returnType="String" uri="http://adobe.com/AS3/2006/builtin"/>
+  <method name="toPrecision" declaredBy="int" returnType="String" uri="http://adobe.com/AS3/2006/builtin"/>
+  <method name="toString" declaredBy="int" returnType="String" uri="http://adobe.com/AS3/2006/builtin"/>
+  <method name="valueOf" declaredBy="int" returnType="int" uri="http://adobe.com/AS3/2006/builtin"/>
+  <method name="toLocaleString" declaredBy="int" returnType="*" uri="http://adobe.com/AS3/2006/builtin"/>
+</type>
+<type name="null" isDynamic="false" isFinal="true" isStatic="false"/>
+<type name="Named" base="Class" isDynamic="true" isFinal="true" isStatic="true">
+  <extendsClass type="Class"/>
+  <extendsClass type="Object"/>
+  <accessor name="prototype" access="readonly" type="*" declaredBy="Class"/>
+  <factory type="Named"/>
+</type>
+Main null 2
+size int readwrite
+flash: uncaught TypeError: Error #1085: The element type "b" must be terminated by the matching end-tag "</b>".
+avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 5 AVM2
+flash: stage 0x0 frames 1
+flash: uncaught TypeError: Error #2023: Class Bare$ must inherit from Sprite to link to the root.
 avm2: returned
 [exit 0]

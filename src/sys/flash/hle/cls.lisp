@@ -24,6 +24,7 @@
       ("URLLoader" *hle-urlloader-class*) ("URLVariables" *hle-urlvariables-class*)
       ("Loader" *hle-loader-class*) ("LoaderInfo" *hle-loaderinfo-class*)
       ("XML" *hle-xml-class*) ("XMLList" *hle-xmllist-class*) ("RegExp" *hle-regexp-class*)
+      ("QName" *hle-qname-class*) ("Namespace" *hle-namespace-class*)
       ("Array" *hle-array-class*) ("Date" *hle-date-class*) ("String" *hle-string-class*)
       ("Vector" *hle-vector-class*) ("Dictionary" *hle-dictionary-class*)
       ("ByteArray" *hle-bytearray-class*) ("Error" *hle-error-class*)
@@ -47,7 +48,7 @@
                                            (t "Object"))
                                      (+ (if (member :dynamic attrs) 0 1) (if (member :interface attrs) 2 0)
                                         (if (member :final attrs) 4 0)
-                                        (if (member name '("Array" "Vector" "XMLList") :test #'equal) 8 0))
+                                        (if (member name '("Array" "Vector") :test #'equal) 8 0))
                                      (rest (find-if #'consp attrs)) members))))
 
   (defun cls-index (flat)

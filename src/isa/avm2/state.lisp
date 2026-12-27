@@ -99,7 +99,8 @@
 (defconstant +link-chain+ 12)          ; the caller's captured scopes
 (defconstant +link-sb+ 13)             ; the caller's own scope base
 (defconstant +link-ret+ 14)            ; the callee's return type (a multiname index), 0 for any
-(defconstant +link-slots+ 15)
+(defconstant +link-dxns+ 15)            ; the callee's default XML namespace (an atom), or 0
+(defconstant +link-slots+ 16)
 
 ;;; string record: +0 len u32, +4 hash u32, +8 atom u32, +12 utf8 bytes and a zero byte.
 ;;; The atom is the one interned record with the same bytes, or 0 before the first lookup:
@@ -124,11 +125,14 @@
 (defconstant +avm2-obj-flags+ 40)       ; +OF-...+
 (defconstant +avm2-obj-live+ 44)        ; entries that are not deleted
 (defconstant +avm2-obj-proto+ 48)       ; prototype of an object made by a function, or 0
+(defconstant +avm2-obj-data+ 52)        ; what a builtin class keeps, such as the node of an XML, or 0
 (defconstant +avm2-obj-header+ 56)
 
 (defconstant +of-indexed+ 1)            ; Array or Vector: decimal names are elements
 (defconstant +of-sparse+ 2)             ; an element beyond the dense ones is in an entry
 (defconstant +of-fixed+ 4)              ; a Vector of fixed length
+(defconstant +of-xml+ 8)                ; an XML or an XMLList
+(defconstant +of-name+ 16)              ; a QName or a Namespace
 
 ;;; property entry (16 bytes: +0 key u32, +4 tag u32, +8 val u64). The key is an atom, or the
 ;;; address of the key object of a Dictionary; 0 is a deleted entry. The tag word keeps the
@@ -161,7 +165,8 @@
 (defconstant +avm2-cls-next+ 68)        ; next parameterised class of the same Vector
 (defconstant +avm2-cls-if0+ 72)         ; a builtin class: the records of the two interfaces it can name
 (defconstant +avm2-cls-if1+ 76)
-(defconstant +avm2-cls-header+ 80)
+(defconstant +avm2-cls-schain+ 80)      ; the scopes that its static methods see: CHAIN without the class object
+(defconstant +avm2-cls-header+ 96)
 
 (defconstant +cf-cinit+ 1)              ; the static initialiser ran
 (defconstant +cf-indexed+ 2)            ; instances have dense elements
@@ -896,14 +901,15 @@
 (defparameter *tr-vindex* 0)
 (defparameter *tr-vkind* 0)
 (defparameter *tr-type* 0)
+(defparameter *tr-meta* 0)              ; the place of the metadata count, or 0
 (declaim (type u32 *tr-kind* *tr-method* *tr-slot* *tr-disp*
-               *tr-name* *tr-vindex* *tr-vkind* *tr-type*))
+               *tr-name* *tr-vindex* *tr-vkind* *tr-type* *tr-meta*))
 
 (defun avm2-trait-next (p end)
   "read the trait at P (the ABC ends at END) into the *TR-* variables
    -> the position after it, or 0"
   (declare (type u32 p end))
-  (setq *tr-kind* 0 *tr-method* 0 *tr-slot* 0 *tr-disp* 0 *tr-vindex* 0 *tr-vkind* 0 *tr-type* 0)
+  (setq *tr-kind* 0 *tr-method* 0 *tr-slot* 0 *tr-disp* 0 *tr-vindex* 0 *tr-vkind* 0 *tr-type* 0 *tr-meta* 0)
   (setq *tr-name* (abc-u30-at p end))
   (when (/= *abc-err* 0) (return-from avm2-trait-next 0))
   (setq p *abc-pos*)
@@ -936,6 +942,7 @@
                (setq p (+ p 1))))
             (t (return-from avm2-trait-next 0)))
       (when (/= (logand attrs 4) 0)
+        (setq *tr-meta* p)
         (let ((mc (abc-u30-at p end)))
           (when (/= *abc-err* 0) (return-from avm2-trait-next 0))
           (setq p *abc-pos*)

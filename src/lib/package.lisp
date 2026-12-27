@@ -271,7 +271,7 @@
     #:abc-ix-ndbl #:abc-ix-dbls #:abc-ix-nstr #:abc-ix-strs #:abc-ix-nns #:abc-ix-nss
     #:abc-ix-nnsset #:abc-ix-nssets #:abc-ix-nmn #:abc-ix-mns #:abc-ix-nmethod #:abc-ix-methods
     #:abc-ix-nclass #:abc-ix-insts #:abc-ix-classes #:abc-ix-nscript #:abc-ix-scripts
-    #:abc-ix-nbody #:abc-ix-bodies #:abc-ix-dom #:abc-ix-size
+    #:abc-ix-nbody #:abc-ix-bodies #:abc-ix-dom #:abc-ix-nmeta #:abc-ix-metas #:abc-ix-size
     #:abc-str-size #:abc-s-ea #:abc-s-len #:abc-s-run #:abc-ns-size #:abc-ns-kind #:abc-ns-name
     #:abc-ns-run #:abc-mn-run #:abc-m-nopts #:abc-m-opts #:abc-i-nintf #:abc-i-intfs #:abc-b-traits #:abc-b-ntraits #:abc-b-run
     #:abc-mn-size #:abc-mn-kind #:abc-mn-d1 #:abc-mn-d2

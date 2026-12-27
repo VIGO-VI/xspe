@@ -19,7 +19,7 @@
     #:+exc-type-error+ #:+exc-ref-error+ #:+exc-range-error+ #:+exc-refused+
     #:+t-undef+ #:+t-null+ #:+t-bool+ #:+t-int+ #:+t-uint+ #:+t-num+
     #:+t-str+ #:+t-obj+ #:+t-arr+ #:+t-ns+ #:+t-cls+ #:+t-fn+
-    #:+link-slots+ #:+link-sp+ #:+link-ctor+ #:+link-drop+ #:+link-abc+ #:+link-pc+
+    #:+link-slots+ #:+link-dxns+ #:+link-sp+ #:+link-ctor+ #:+link-drop+ #:+link-abc+ #:+link-pc+
     #:+avm2-str-len+ #:+avm2-str-data+ #:+avm2-str-header+
     #:+avm2-obj-cls+ #:+avm2-obj-count+ #:+avm2-obj-cap+ #:+avm2-obj-ents+ #:+avm2-obj-slots+ #:+avm2-obj-header+
     #:+avm2-cls-inst+ #:+avm2-cls-iinit+ #:+avm2-cls-super+ #:+avm2-cls-obj+
@@ -32,15 +32,15 @@
     #:avm2-to-f64 #:avm2-to-i32 #:avm2-to-u32 #:avm2-to-bool
     ;; names, trait tables, scope chains and conversions (state.lisp, vtab.lisp, conv.lisp)
     #:*avm2-dmem* #:*avm2-dmem-len* #:*avm2-dom* #:*mn-atom* #:*mn-attr* #:*mn-idx* #:*mn-key* #:*mn-ktag* #:*mn-kval* #:*mn-ns* #:*mn-set*
-    #:*mn-unit* #:+avm2-cls-chain+ #:+avm2-cls-family+ #:+avm2-cls-name+ #:+avm2-cls-next+ #:+avm2-cls-param+
+    #:*mn-unit* #:+avm2-cls-chain+ #:+avm2-cls-schain+ #:+avm2-cls-family+ #:+avm2-cls-name+ #:+avm2-cls-next+ #:+avm2-cls-param+
     #:+avm2-cls-proto+ #:+avm2-cls-sup+ #:+avm2-cls-unit+ #:+avm2-cls-vt+ #:+avm2-fn-chain+ #:+avm2-fn-cls+
     #:+avm2-fn-method+ #:+avm2-fn-native+ #:+avm2-fn-rtag+ #:+avm2-fn-rval+ #:+avm2-fn-unit+
-    #:+avm2-obj-flags+ #:+avm2-obj-length+ #:+avm2-obj-proto+ #:+cf-cinit+ #:+cf-final+ #:+cf-indexed+
+    #:+avm2-obj-flags+ #:+avm2-obj-data+ #:+avm2-obj-elems+ #:+avm2-obj-dcap+ #:+of-xml+ #:+of-name+ #:avm2-obj-flag #:avm2-eq #:avm2-eq-needs-prim #:+avm2-obj-length+ #:+avm2-obj-proto+ #:+cf-cinit+ #:+cf-final+ #:+cf-indexed+
     #:+cf-interface+ #:+cf-script+ #:+cf-sealed+ #:+cf-shared+ #:+ent-hidden+ #:+ns-any+ #:+of-fixed+
     #:+ty-any+ #:+ty-bool+ #:+ty-int+ #:+ty-num+ #:+ty-obj+ #:+ty-str+ #:+ty-uint+ #:+ve-atom+ #:+ve-get+
     #:avm2-strict-eq #:avm2-mn-has-ns #:+ve-kind+ #:+ve-ns+ #:+ve-type+ #:+ve-own+ #:+ve-set+ #:+ve-size+ #:+ve-slot+ #:+ve-sown+ #:+vk-accessor+ #:+vk-const+
     #:+vk-method+ #:+vk-slot+ #:+vt-cap+ #:+vt-ents+ #:+vt-n+ #:avm2-atom #:avm2-atom-bytes #:avm2-atom-reset
-    #:avm2-bytes-index #:avm2-chain #:avm2-chain-capture #:avm2-chain-get #:avm2-class-family #:avm2-cls
+    #:avm2-bytes-index #:+avm2-cls-svt+ #:+ty-void+ #:avm2-qname-atom #:*tr-meta* #:*tr-kind* #:*tr-method* #:*tr-name* #:avm2-trait-next #:avm2-mn-entry #:avm2-ns-id #:avm2-bytes-same #:avm2-abc-atom #:avm2-chain #:avm2-chain-capture #:avm2-chain-get #:avm2-class-family #:avm2-cls
     #:avm2-coerce-val #:avm2-concat-str #:avm2-define-class #:avm2-define-script #:avm2-deliver
     #:avm2-dom-class #:avm2-domain #:avm2-elem-get #:avm2-elem-room #:avm2-elem-set #:avm2-ent-add
     #:avm2-ent-del #:avm2-ent-put #:avm2-global-scope #:avm2-holder #:avm2-ic-reset #:avm2-index-atom

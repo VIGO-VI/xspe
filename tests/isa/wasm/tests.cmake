@@ -127,6 +127,7 @@ endforeach()
 
 # The prices: every instruction has one under core's generic model and in each engine's (src/isa/wasm/cost, which
 # tools/isameas measured). isameas_wasm_gen: the module that measures them is one that our validator accepts.
+file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/wasm)
 set(wasm_costs v8 spidermonkey jsc wasmtime)
 list(TRANSFORM wasm_costs REPLACE "(.+)" "${PROJECT_SOURCE_DIR}/src/isa/wasm/cost/\\1.lisp")
 xspe_wasm_files(wasm_files wasm30)

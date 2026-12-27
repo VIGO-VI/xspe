@@ -1736,6 +1736,9 @@ avm1 edit tflead hash 1FEA3A7AAADAE4D6 red 1100 white 9388 black 22280 px-l1 FFF
 swf: v8 FWS frames 1 fps 24 tags 6 AVM1
 flash: stage 128x320 frames 1
 avm1 edit tab hash 31F266FD80D7E23C red 2600 white 27928 black 10432 px-l1 FFFF0000 px-l1w FFFFFFFF px-l2 FFFF0000 px-l3 FFFF0000 px-l3w FFFFFFFF px-l4 FFFF0000 px-l5 FFFF0000 px-l5w FFFFFFFF px-l6 FFFF0000 px-l6w FFFFFFFF px-l7 FFFF0000 px-l7w FFFFFFFF px-l8 FFFF0000 px-l8w FFFFFFFF px-l9 FFFF0000 px-l9w FFFFFFFF px-l10 FFFF0000 px-l11 FFFF0000 px-l12 FFFF0000 px-l13 FFFF0000 px-l13w FFFFFFFF px-l14a FFFF0000 px-l14b FFFF0000
+swf: v8 FWS frames 1 fps 24 tags 7 AVM1
+flash: stage 128x160 frames 1
+avm1 edit fallback hash 0C73A99D6C6A3230 red 50 blue 288 black 20142 px-n1 FFFF0000 px-n0 FF000000 px-n2 FFFF0000 px-n3 FFFF0000 px-n4 FFFF0000 px-n5 FFFF0000 px-n6 FFFF0000 px-n7 FF000000 px-a1 FF0000FF px-a0 FF000000 px-a2 FF0000FF px-a3 FF0000FF px-a4 FF0000FF px-a5 FF000000 px-d1 FF0000FF px-d2 FF0000FF
 swf: v8 FWS frames 1 fps 24 tags 4 AVM1
 flash: stage 64x64 frames 1
 avm1 text hash 007F88A2C0940000 red 40 black 4056

@@ -381,11 +381,15 @@
 (defparameter *rt-doc-done* 0)
 
 ;; SymbolClass records: character id -> class name bytes in the SWF body
-(defconstant +rt-sym-max+ 256)
+(defconstant +rt-sym-max+ 65536)        ; one for each character id [SWF19]
+(defconstant +rt-sym-hash+ 16384)
 (defparameter *rt-sym-n* 0)
 (defparameter *rt-sym-chars* (make-array +rt-sym-max+ :element-type '(unsigned-byte 16) :initial-element 0))
 (defparameter *rt-sym-ea* (make-array +rt-sym-max+ :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *rt-sym-len* (make-array +rt-sym-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *rt-sym-of* (make-array +rt-sym-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *rt-sym-head* (make-array +rt-sym-hash+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *rt-sym-next* (make-array +rt-sym-max+ :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *rt-sym-name-ea* 0)
 (defparameter *rt-sym-name-len* 0)
 (defparameter *rt-snd-cls-key* (make-array 64 :element-type '(unsigned-byte 32) :initial-element 0))
@@ -724,9 +728,30 @@
       (setq *rt-abc-count* unit *rt-abc-slice* 0)
       (if (= unit 0) fmt-e-format fmt-ok))))
 
+(defun rt-sym-hash (ea len)
+  "the chain of the name of LEN bytes at EA"
+  (declare (type u32 ea len))
+  (let ((h 2166136261))
+    (declare (type u32 h))
+    (dotimes (i len) (setq h (wrap 32 (* (logxor h (mem-read 8 (+ ea i))) 16777619))))
+    (logand (logxor h (ash h -15)) (- +rt-sym-hash+ 1))))
+
+(defun rt-sym-char-exact (ea len)
+  "the character id that SymbolClass gives the name of LEN bytes at EA, or 0"
+  (declare (type u32 ea len))
+  (let ((k (aref *rt-sym-head* (rt-sym-hash ea len))) (best 0))
+    (declare (type u32 k best))
+    (loop while (/= k 0) do
+      (when (and (= (aref *rt-sym-len* (- k 1)) len) (= (rt-name-eq (aref *rt-sym-ea* (- k 1)) ea len) 1))
+        (setq best k))                  ; the chain ends with the first name
+      (setq k (aref *rt-sym-next* (- k 1))))
+    (if (= best 0) 0 (aref *rt-sym-chars* (- best 1)))))
+
 (defun rt-load-symbols ()
   "read every SymbolClass (tag 76) record into the *RT-SYM-* arrays -> 1"
   (setq *rt-sym-n* 0 *rt-sym-name-ea* 0 *rt-sym-name-len* 0)
+  (dotimes (i +rt-sym-max+) (setf (aref *rt-sym-of* i) 0))
+  (dotimes (i +rt-sym-hash+) (setf (aref *rt-sym-head* i) 0))
   (dotimes (i 64) (setf (aref *rt-snd-cls-key* i) 0 (aref *rt-snd-cls-slot* i) 0
                         (aref *rt-font-cls-key* i) 0 (aref *rt-font-cls-slot* i) 0))
   (setq *hle-font-reg-n* 0 *hle-font-list-n* 0)
@@ -759,7 +784,13 @@
                         (setf (aref *rt-sym-chars* *rt-sym-n*) cid
                               (aref *rt-sym-ea* *rt-sym-n*) p
                               (aref *rt-sym-len* *rt-sym-n*) nlen)
-                        (setq *rt-sym-n* (+ *rt-sym-n* 1)))
+                        (setq *rt-sym-n* (+ *rt-sym-n* 1))
+                        ;; the first name of a character counts
+                        (when (= (aref *rt-sym-of* cid) 0) (setf (aref *rt-sym-of* cid) *rt-sym-n*))
+                        (let ((h (rt-sym-hash p nlen)))
+                          (declare (type u32 h))
+                          (setf (aref *rt-sym-next* (- *rt-sym-n* 1)) (aref *rt-sym-head* h)
+                                (aref *rt-sym-head* h) *rt-sym-n*)))
                       (let ((skip (+ nlen 1)))
                         (declare (type u32 skip))
                         (when (> skip left) (return))
@@ -778,17 +809,9 @@
 (defun rt-sym-char-for-name (ea len)
   "the SymbolClass character id whose name matches LEN bytes at EA, or 0"
   (declare (type u32 ea len))
-  (let ((i 0) (res 0))
+  ;; an exact name match wins over a package-qualified suffix match
+  (let ((i 0) (res (rt-sym-char-exact ea len)))
     (declare (type u32 i res))
-    ;; an exact name match wins over a package-qualified suffix match
-    (loop while (and (< i *rt-sym-n*) (= res 0)) do
-      (let ((sea (aref *rt-sym-ea* i))
-            (slen (aref *rt-sym-len* i)))
-        (declare (type u32 sea slen))
-        (when (and (= slen len) (= (rt-name-eq sea ea len) 1))
-          (setq res (aref *rt-sym-chars* i))))
-      (setq i (+ i 1)))
-    (setq i 0)
     (loop while (and (< i *rt-sym-n*) (= res 0)) do
       (let ((sea (aref *rt-sym-ea* i))
             (slen (aref *rt-sym-len* i)))
@@ -815,12 +838,12 @@
   "find the SymbolClass name of CHAR -> 1 (setting *RT-SYM-NAME-EA/LEN*), or 0"
   (declare (type u16 char))
   (setq *rt-sym-name-ea* 0 *rt-sym-name-len* 0)
-  (let ((r 0))
-    (dotimes (i *rt-sym-n* r)
-      (when (and (= r 0) (= (aref *rt-sym-chars* i) char))
-        (setq *rt-sym-name-ea* (aref *rt-sym-ea* i)
-              *rt-sym-name-len* (aref *rt-sym-len* i)
-              r 1)))))
+  (let ((k (aref *rt-sym-of* char)))
+    (declare (type u32 k))
+    (when (= k 0) (return-from rt-sym-name 0))
+    (setq *rt-sym-name-ea* (aref *rt-sym-ea* (- k 1))
+          *rt-sym-name-len* (aref *rt-sym-len* (- k 1)))
+    1))
 
 (defun rt-load (size)
   "parse SWF of SIZE bytes at +RT-SWF+ and select AVM1 or AVM2 -> 1 or 0"

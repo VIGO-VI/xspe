@@ -635,6 +635,7 @@
     (declare (type u32 left))
     (loop
       (when (/= *rt-stop* +rt-ok+) (return 0))
+      (rt-gc-point cpu)
       (let ((h (isa.avm2:avm2-halt cpu)))
         (declare (type u8 h))
         (cond
@@ -661,8 +662,8 @@
   "do the operation OP on the receiver and NARGS arguments on the stack, drop them, and wait
    for its end -> 1 with the result in *AVM2-RES-...*, or 0 with *VM2-ERR* set"
   (declare (type isa.avm2:avm2 cpu) (type u32 op nargs) (type u8 ft) (type u64 fv))
-  (let* ((sp (isa.avm2:avm2-sp cpu)) (ridx (wrap 16 (- sp nargs 1))) (ok 0) (rt 0) (rv 0))
-    (declare (type u16 sp ridx) (type u32 ok) (type u8 rt) (type u64 rv))
+  (let* ((sp (isa.avm2:avm2-sp cpu)) (ridx (wrap 16 (- sp nargs 1))) (ok 0) (rt 0) (rv 0) (held 0))
+    (declare (type u16 sp ridx) (type u32 ok held) (type u8 rt) (type u64 rv))
     (when (or (= *vm2-err* 1) (/= *rt-stop* +rt-ok+))
       (setf (isa.avm2:avm2-sp cpu) ridx)
       (return-from vm2-sync 0))
@@ -674,7 +675,8 @@
         (setf (isa.avm2:avm2-xtag cpu) isa.avm2:+t-obj+ (isa.avm2:avm2-xval cpu) (wrap 64 o))
         (setq *vm2-err* 1)
         (return-from vm2-sync 0)))
-    (setq *vm2-sync* (+ *vm2-sync* 1))
+    ;; the caller can hold blocks in its variables, where the collector does not see them
+    (setq *vm2-sync* (+ *vm2-sync* 1) held (gch-enter))
     (setq ok
           (with-saved-frame (cpu)
             (vm2-idle cpu)
@@ -702,6 +704,7 @@
                  (when (= (isa.avm2:avm2-sp cpu) (wrap 16 (+ ridx 1)))
                    (setq rt (tag-at ridx) rv (val-at ridx)))
                  1)))))
+    (gch-leave held)
     (setq *vm2-sync* (- *vm2-sync* 1))
     (setf (isa.avm2:avm2-sp cpu) ridx)
     (res rt rv)

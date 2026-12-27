@@ -1341,7 +1341,7 @@
           (cap (aref *movie-mask-cap* k)))
       (declare (type u32 ea cap))
       (when (or (= ea 0) (< cap need))
-        (let ((ne (isa.avm2:avm2-alloc *rt-avm2* need)))
+        (let ((ne (isa.avm2:avm2-alloc-bytes *rt-avm2* need)))
           (declare (type u32 ne))
           (when (= ne 0) (return-from movie-mask-buffer 0))
           (setq ea ne)

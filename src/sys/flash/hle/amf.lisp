@@ -58,7 +58,7 @@
       (declare (type u32 ncap))
       (loop while (< ncap need) do (setq ncap (* ncap 2)))
       (when (or (= ncap 0) (> ncap 67108864)) (return-from hle-amf-w-ensure 0))
-      (let ((nd (isa.avm2:avm2-alloc cpu (wrap 32 ncap))))
+      (let ((nd (isa.avm2:avm2-alloc-bytes cpu (wrap 32 ncap))))
         (declare (type u32 nd))
         (when (= nd 0) (return-from hle-amf-w-ensure 0))
         (when (/= *amf-w-dat* 0)

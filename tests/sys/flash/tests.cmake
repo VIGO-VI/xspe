@@ -22,3 +22,13 @@ xspe_lower_test(flash_tree ${XSPE_CORE} ${XSPE_LIB} ${XSPE_AVM1} ${XSPE_AVM2} ${
 # what a script reads from the Flash API
 xspe_eval_test(flash_facts ${XSPE_CORE} ${XSPE_LIB} ${XSPE_AVM1} ${XSPE_AVM2} ${flash_vm}
     ${PROJECT_SOURCE_DIR}/tests/isa/avm2/apiabc.lisp ${flash_t}/tree.lisp ${flash_t}/facts.lisp ${flash_t}/factrun.lisp)
+
+# a script that makes more garbage than the heap has room. Compiled, since it clears more than 1 GB
+xspe_lower_test(flash_heap ${XSPE_CORE} ${XSPE_LIB} ${XSPE_AVM1} ${XSPE_AVM2} ${flash_vm}
+    ${PROJECT_SOURCE_DIR}/tests/isa/avm2/apiabc.lisp ${flash_t}/tree.lisp ${flash_t}/facts.lisp ${flash_t}/heap.lisp)
+
+# the collector finds its roots in a list of the globals, which must be the current one
+find_package(Python3 COMPONENTS Interpreter QUIET)
+if(Python3_FOUND)
+    add_test(NAME flash_globals COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/flashgen/globals.py --check)
+endif()

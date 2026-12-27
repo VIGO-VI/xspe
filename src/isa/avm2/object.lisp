@@ -120,7 +120,7 @@
   ;; a scope with one slot, the variable of handler I
   (let* ((i (op-u30)) (b (avm2-mth cpu)) (p (mem-read 32 (+ b abc-b-excs)))
          (rec (avm2-alloc cpu +avm2-cls-header+)) (vt (avm2-vt-new cpu 4))
-         (defs (avm2-alloc cpu 16)) (o 0))
+         (defs (avm2-alloc-vals cpu 16)) (o 0))
     (declare (type u32 i b p rec vt defs o))
     (when (and (/= rec 0) (/= vt 0) (/= defs 0))
       (dotimes (k (+ (* 5 i) 4)) (abc-u30-at p #xFFFFFFFF) (setq p *abc-pos*))

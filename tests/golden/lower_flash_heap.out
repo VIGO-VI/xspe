@@ -1,0 +1,9 @@
+swf: v9 FWS frames 1 fps 25 tags 5 AVM2
+flash: stage 0x0 frames 1
+77
+register 5,in,array child
+77
+x 5,in,array
+5,in,array 1
+avm2: returned
+collected 1

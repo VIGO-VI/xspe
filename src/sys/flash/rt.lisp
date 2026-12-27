@@ -97,6 +97,7 @@
                      *hle-ef-frame* 0)))
            (loop while (and (= going 1) (= *rt-stop* +rt-ok+) (< spent n)) do
              (setq going 0)
+             (rt-gc-point *rt-avm2*)
              (let ((h (isa.avm2:avm2-halt *rt-avm2*)))
                (declare (type u8 h))
                (cond

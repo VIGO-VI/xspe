@@ -494,7 +494,7 @@
             (setq nslots s)))))
     (let ((q p) (room (+ nslots nt)))
       (declare (type u32 q room))
-      (let ((defs (avm2-alloc cpu (wrap 32 (* 16 (max room 1))))))
+      (let ((defs (avm2-alloc-vals cpu (wrap 32 (* 16 (max room 1))))))
         (declare (type u32 defs))
         (when (= defs 0) (return-from avm2-vt-build 0))
         (when (> sslots 0) (avm2-copy defs (mem-read 32 (+ sup +vt-defs+)) (wrap 32 (* 16 sslots))))
@@ -570,7 +570,7 @@
    record SUP and the captured scopes CHAIN -> its address, or 0 without room"
   (declare (type avm2 cpu) (type u32 cidx sup chain))
   (let* ((rec (avm2-new-class cpu cidx))
-         (obj (avm2-alloc cpu +avm2-obj-header+)))
+         (obj (avm2-alloc-vals cpu +avm2-obj-header+)))
     (declare (type u32 rec obj))
     (when (or (= rec 0) (= obj 0)) (return-from avm2-define-class 0))
     (let ((inst (mem-read 32 (+ rec +avm2-cls-inst+)))

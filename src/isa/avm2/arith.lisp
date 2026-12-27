@@ -8,7 +8,7 @@
   (with-isa (avm2)
     (let* ((la (if (= a 0) 0 (mem 32 (+ a +avm2-str-len+))))
            (lb (if (= b 0) 0 (mem 32 (+ b +avm2-str-len+))))
-           (s (avm2-alloc cpu (wrap 32 (+ +avm2-str-header+ la lb 1)))))
+           (s (avm2-alloc-str cpu (wrap 32 (+ la lb)))))
       (declare (type (unsigned-byte 32) la lb s))
       (when (/= s 0)
         (set-mem 32 (+ s +avm2-str-len+) (wrap 32 (+ la lb)))

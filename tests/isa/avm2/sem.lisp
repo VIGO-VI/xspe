@@ -17,8 +17,8 @@
         (avm2-sc cpu) 0 (avm2-depth cpu) 0
         (avm2-pc cpu) +code+ (avm2-npc cpu) +code+ (avm2-cb cpu) +code+ (avm2-cend cpu) cend
         (avm2-abc cpu) 0 (avm2-mth cpu) 0
-        (avm2-heap cpu) #x100000 (avm2-hend cpu) #x200000
         (avm2-exc cpu) 0 (avm2-xarg cpu) 0 (avm2-halt cpu) 0)
+  (gch-init #x100000 #x200000)
   (setf (avm2-globals cpu) (avm2-make-obj cpu 0 16))
   nil)
 

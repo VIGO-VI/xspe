@@ -7,7 +7,7 @@ Package `ISA.AVM2`. ActionScript 3 (ABC v46.16) bytecode as a guest ISA, from [A
 | File | Contents |
 | --- | --- |
 | `optab.lisp` | The AVM2 opcode table (`#x01`..`#xF3`) and operand shapes. |
-| `state.lisp` | Tagged frame/operand stack, scope stack, heap object model, normalized `defisa`/`defregs`/`defcontrol`/`defmem`/`defexceptions`. |
+| `state.lisp` | Tagged frame/operand stack, scope stack, object model in the collected heap of `src/lib/gcheap.lisp`, normalized `defisa`/`defregs`/`defcontrol`/`defmem`/`defexceptions`. |
 | `vtab.lisp` | Trait tables of classes, scripts and domains, class records, type tests and interfaces. |
 | `conv.lisp` | Conversions between ActionScript values, numbers and text. |
 | `defavm2.lisp` | `defavm2` macro and ABC operand readers. |

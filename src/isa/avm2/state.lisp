@@ -16,7 +16,6 @@
 ;;;;   sb            first scope that the running frame pushed itself
 ;;;;   globals       guest address of global scope object record
 ;;;;   array-class   class record of the runtime Array builtin, or 0
-;;;;   heap, hend    bump-allocated guest heap
 ;;;;   exc, xarg     pending exception/stop code and argument
 ;;;;   xtag, xval    thrown ActionScript exception value
 ;;;;   halt          +HALT-RUN+, +HALT-RETURN+, or +HALT-UNCAUGHT+
@@ -48,8 +47,6 @@
   (sb 0 :type (unsigned-byte 16))
   (globals 0 :type (unsigned-byte 32))
   (array-class 0 :type (unsigned-byte 32))
-  (heap 0 :type (unsigned-byte 32))
-  (hend 0 :type (unsigned-byte 32))
   (exc 0 :type (unsigned-byte 8))
   (xarg 0 :type (unsigned-byte 32))
   (xtag 0 :type (unsigned-byte 8))
@@ -201,9 +198,7 @@
   (cend :width 32 :slot avm2-cend)
   (abc :width 32 :slot avm2-abc)
   (mth :width 32 :slot avm2-mth)
-  (globals :width 32 :slot avm2-globals)
-  (heap :width 32 :slot avm2-heap)
-  (hend :width 32 :slot avm2-hend))
+  (globals :width 32 :slot avm2-globals))
 
 (defcontrol avm2 :pc (avm2-pc cpu) :npc (avm2-npc cpu) :addr-width 32 :insn-bytes :variable :rel-base :npc)
 
@@ -212,20 +207,26 @@
 ;;; heap, string, object and ECMA/AS3 coercion helpers
 
 (defun avm2-alloc (cpu bytes)
-  (declare (type avm2 cpu) (type (unsigned-byte 32) bytes))
-  (let ((a (avm2-heap cpu))
-        (n (wrap 32 (logand (+ bytes 7) #xFFFFFFF8))))
-    (declare (type (unsigned-byte 32) a n))
-    (if (> (+ a n) (avm2-hend cpu))
-        0
-        (progn
-          (setf (avm2-heap cpu) (wrap 32 (+ a n)))
-          (let ((i 0))
-            (declare (type (unsigned-byte 32) i))
-            (loop (when (>= i n) (return))
-                  (with-isa (avm2) (set-mem 8 (+ a i) 0))
-                  (setq i (+ i 1))))
-          a))))
+  "BYTES of zeros for a record in the collected heap (src/lib/gcheap.lisp), 16-aligned -> their
+   address, or 0. MEM-READ and MEM-WRITE, which are big-endian, use classes, trait tables and
+   functions"
+  (declare (type avm2 cpu) (ignore cpu) (type u32 bytes))
+  (gch-alloc bytes gch-words-be))
+
+(defun avm2-alloc-vals (cpu bytes)
+  "AVM2-ALLOC for an object or for tagged values, which the guest's own little-endian MEM uses"
+  (declare (type avm2 cpu) (ignore cpu) (type u32 bytes))
+  (gch-alloc bytes gch-words))
+
+(defun avm2-alloc-bytes (cpu bytes)
+  "AVM2-ALLOC for a block that never holds the address of another one"
+  (declare (type avm2 cpu) (ignore cpu) (type u32 bytes))
+  (gch-alloc bytes gch-bytes))
+
+(defun avm2-alloc-str (cpu len)
+  "a string record with room for LEN bytes and a zero, not filled in -> its address, or 0"
+  (declare (type avm2 cpu) (ignore cpu) (type u32 len))
+  (if (> len #x3FFFFFFF) 0 (gch-alloc (+ +avm2-str-header+ len 1) gch-link)))
 
 ;;; ---- strings and atoms --------------------------------------------------
 
@@ -255,6 +256,33 @@
   (dotimes (i len 1)
     (unless (= (mem-read 8 (wrap 32 (+ a i))) (mem-read 8 (wrap 32 (+ b i))))
       (return 0))))
+
+(defun avm2-atom-sweep ()
+  "in a collection, after GCH-TRACE: drop the atoms that nothing else keeps"
+  (with-isa (avm2)
+    (let ((mask (- *atom-cap* 1)) (i 0))
+      (declare (type u32 mask i))
+      (loop while (< i *atom-cap*) do
+        (let ((s (mem 32 (+ *atom-tab* (* 4 i)))))
+          (declare (type u32 s))
+          (if (or (= s 0) (= (gch-live-p s) 1))
+              (setq i (+ i 1))
+              ;; close the gap with the later atoms of the same run, one of which can come to I
+              (let ((gap i) (j i))
+                (declare (type u32 gap j))
+                (setq *atom-n* (- *atom-n* 1))
+                (loop
+                  (setq j (logand (+ j 1) mask))
+                  (let ((r (mem 32 (+ *atom-tab* (* 4 j)))))
+                    (declare (type u32 r))
+                    (when (= r 0) (return))
+                    (let ((home (logand (mem 32 (+ r +avm2-str-hash+)) mask)))
+                      (declare (type u32 home))
+                      (when (>= (logand (- j home) mask) (logand (- j gap) mask))
+                        (set-mem 32 (+ *atom-tab* (* 4 gap)) r)
+                        (setq gap j)))))
+                (set-mem 32 (+ *atom-tab* (* 4 gap)) 0)))))))
+  1)
 
 (defun avm2-atom-slot (ea len h)
   "the table address that holds the atom of LEN bytes at EA with hash H, or its free place"
@@ -291,7 +319,7 @@
   (let* ((old *atom-tab*)
          (ocap *atom-cap*)
          (cap (if (= ocap 0) 8192 (wrap 32 (* 2 ocap))))
-         (tab (avm2-alloc cpu (wrap 32 (* 4 cap)))))
+         (tab (avm2-alloc-bytes cpu (wrap 32 (* 4 cap)))))
     (declare (type u32 old ocap cap tab))
     (when (= tab 0) (return-from avm2-atom-room 0))
     (setq *atom-tab* tab *atom-cap* cap)
@@ -309,7 +337,7 @@
 
 (defun avm2-make-str (cpu src len)
   (declare (type avm2 cpu) (type (unsigned-byte 32) src len))
-  (let ((s (avm2-alloc cpu (wrap 32 (+ +avm2-str-header+ len 1)))))
+  (let ((s (avm2-alloc-str cpu len)))
     (declare (type (unsigned-byte 32) s))
     (when (/= s 0)
       (with-isa (avm2)
@@ -354,7 +382,7 @@
 (defun avm2-str-tmp (cpu)
   "the place where a literal is spelled, or 0 without room"
   (declare (type avm2 cpu))
-  (when (= *str-tmp* 0) (setq *str-tmp* (avm2-alloc cpu 256)))
+  (when (= *str-tmp* 0) (setq *str-tmp* (avm2-alloc-bytes cpu 256)))
   *str-tmp*)
 
 (defmacro avm2-make-str-lit (cpu lit)
@@ -441,13 +469,13 @@
 (defun avm2-make-obj (cpu cls cap)
   "a new instance of class record CLS with room for CAP properties -> its address, or 0"
   (declare (type avm2 cpu) (type (unsigned-byte 32) cls cap))
-  (let ((o (avm2-alloc cpu +avm2-obj-header+)))
+  (let ((o (avm2-alloc-vals cpu +avm2-obj-header+)))
     (declare (type u32 o))
     (when (= o 0) (return-from avm2-make-obj 0))
     (with-isa (avm2)
       (set-mem 32 (+ o +avm2-obj-cls+) cls)
       (when (> cap 8)
-        (let ((e (avm2-alloc cpu (wrap 32 (* cap +avm2-ent-size+)))))
+        (let ((e (avm2-alloc-vals cpu (wrap 32 (* cap +avm2-ent-size+)))))
           (declare (type u32 e))
           (when (= e 0) (return-from avm2-make-obj 0))
           (set-mem 32 (+ o +avm2-obj-cap+) cap)
@@ -471,7 +499,7 @@
            (n 0))
       (declare (type u32 cnt ents new n))
       (when (/= cap (mem 32 (+ o +avm2-obj-cap+)))
-        (setq new (avm2-alloc cpu (wrap 32 (* cap +avm2-ent-size+))))
+        (setq new (avm2-alloc-vals cpu (wrap 32 (* cap +avm2-ent-size+))))
         (when (= new 0) (return-from avm2-obj-reindex 0)))
       (dotimes (i cnt)
         (let ((e (+ ents (* i +avm2-ent-size+))))
@@ -493,7 +521,7 @@
             (declare (type u32 size tab))
             (if (/= tab 0)
                 (dotimes (i size) (set-mem 32 (+ tab (* 4 i)) 0))
-                (setq tab (avm2-alloc cpu (wrap 32 (* 4 size)))))
+                (setq tab (avm2-alloc-bytes cpu (wrap 32 (* 4 size)))))
             (when (= tab 0) (return-from avm2-obj-reindex 0))
             (set-mem 32 (+ o +avm2-obj-index+) tab)
             (dotimes (i n)
@@ -635,7 +663,7 @@
       (when (<= n cap) (return-from avm2-elem-room 1))
       (when (> n #x01000000) (return-from avm2-elem-room 0))
       (let* ((ncap (max 8 n (* 2 cap)))
-             (new (avm2-alloc cpu (wrap 32 (* 16 ncap))))
+             (new (avm2-alloc-vals cpu (wrap 32 (* 16 ncap))))
              (old (mem 32 (+ o +avm2-obj-elems+))))
         (declare (type u32 ncap new old))
         (when (= new 0) (return-from avm2-elem-room 0))
@@ -814,7 +842,7 @@
     (let ((have (mem 32 (+ o +avm2-obj-nslots+))))
       (declare (type u32 have))
       (when (>= have n) (return-from avm2-obj-slot-room 1))
-      (let ((new (avm2-alloc cpu (wrap 32 (* 16 (max n 4))))))
+      (let ((new (avm2-alloc-vals cpu (wrap 32 (* 16 (max n 4))))))
         (declare (type u32 new))
         (when (= new 0) (return-from avm2-obj-slot-room 0))
         (avm2-copy new (mem 32 (+ o +avm2-obj-slots+)) (wrap 32 (* 16 have)))

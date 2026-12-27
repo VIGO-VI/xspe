@@ -68,4 +68,6 @@
                   (t nil))))))
   nil)
 
-(define-isa-run-loop avm2-run :state avm2 :step avm2-step :until (or (/= (avm2-halt cpu) +halt-run+) (/= (avm2-exc cpu) 0)))
+(define-isa-run-loop avm2-run :state avm2 :step avm2-step 
+  ;; the machine collects between two instructions
+  :until (or (/= (avm2-halt cpu) +halt-run+) (/= (avm2-exc cpu) 0) (/= *gch-want* 0)))

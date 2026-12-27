@@ -46,7 +46,7 @@
 (defun hle-so-build-path (cpu so name-s)
   "build the sanitized slot path for NAME-S under user-settings into SO -> 1, or 0"
   (declare (type isa.avm2:avm2 cpu) (type u32 so name-s))
-  (let ((buf (isa.avm2:avm2-alloc cpu +hle-so-path-max+)))
+  (let ((buf (isa.avm2:avm2-alloc-bytes cpu +hle-so-path-max+)))
     (declare (type u32 buf))
     (when (= buf 0)
       (return-from hle-so-build-path 0))
@@ -126,7 +126,7 @@
         (when (or (< size 1) (> size 67108864))
           (host-file-close (wrap 32 h))
           (return-from hle-so-read 0))
-        (let ((buf (isa.avm2:avm2-alloc cpu (wrap 32 size))))
+        (let ((buf (isa.avm2:avm2-alloc-bytes cpu (wrap 32 size))))
           (declare (type u32 buf))
           (when (= buf 0)
             (host-file-close (wrap 32 h))

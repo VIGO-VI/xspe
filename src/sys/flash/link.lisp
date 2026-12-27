@@ -54,6 +54,9 @@
 (defparameter *rt-abc-count* 0)
 (defparameter *rt-abc-slice* 0)
 (defparameter *rt-abc-end* (make-array 1024 :element-type '(unsigned-byte 32) :initial-element 0))
+;; the indexes that RT-LOAD made, also while a loaded SWF has *RT-ABCS*
+(defparameter *rt-main-abcs* (make-array 1024 :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *rt-main-abc-n* 0)
 (defparameter *rt-abc-cur* 0)              ; the next unit whose last script runs
 ;; 1 for a DoABC block whose scripts all wait for a name
 (defparameter *rt-abc-lazy* (make-array 1024 :element-type '(unsigned-byte 8) :initial-element 0))
@@ -402,10 +405,11 @@
 ;;; ---- the guest heap ------------------------------------------------------------
 
 (defun rt-alloc (bytes)
-  "BYTES in the heap of the running VM, both of which begin at +RT-HEAP+ -> their address, or 0"
+  "BYTES that hold no address, in the heap of the running VM, both of which begin at +RT-HEAP+
+   -> their address, or 0"
   (declare (type u32 bytes))
   (if (= *rt-vm* +vm-avm2+)
-      (isa.avm2:avm2-alloc *rt-avm2* bytes)
+      (isa.avm2:avm2-alloc-bytes *rt-avm2* bytes)
       (isa.avm1:avm1-alloc *rt-avm1* bytes)))
 
 ;;; ---- HLE hooks (hle/flash.lisp defines them again in hle mode) ----------------
@@ -424,6 +428,8 @@
                     hle-amf0-write-object hle-amf0-read-object
                     hle-so-init hle-so-call
                     hle-avm2-loader-swf hle-avm2-loader-tick hle-avm2-loader-reset))
+
+(declaim (notinline rt-mark-globals))   ; hle/roots.lisp defines it again
 
 (defun hle-movie-sync (cpu mid e)
   "write the MovieClip properties of MID into display entry E"
@@ -723,13 +729,14 @@
                   (declare (type s32 arc))
                   (when (/= arc fmt-ok) (return-from rt-load-abcs arc)))
                 (setf (aref *rt-abcs* unit) ix
+                      (aref *rt-main-abcs* unit) ix
                       (aref *rt-abc-end* unit) (+ ix slice)
                       (aref *rt-abc-lazy* unit) (if (= tt 82) (logand (mem-read 8 pay) 1) 0)
                       (aref *rt-abc-ea* unit) aea
                       (aref *rt-abc-len* unit) alen)
                 (setq ixcur (+ ix slice)
                       unit (+ unit 1)))))))
-      (setq *rt-abc-count* unit *rt-abc-slice* 0)
+      (setq *rt-abc-count* unit *rt-main-abc-n* unit *rt-abc-slice* 0)
       (if (= unit 0) fmt-e-format fmt-ok))))
 
 (defun rt-sym-hash (ea len)
@@ -932,9 +939,8 @@
            (setq *timer-clock* 0 *hle-loaderinfo* 0 *hle-avm2-fs-last* 0 *hle-fs-n* 0
                  *hle-ef-frame* 0)
            (media-forget)
-           (setf (isa.avm2:avm2-heap cpu) +rt-heap+
-                 (isa.avm2:avm2-hend cpu) +rt-heap-end+
-                 (isa.avm2:avm2-abc cpu) 0
+           (gch-init +rt-heap+ +rt-heap-end+)
+           (setf (isa.avm2:avm2-abc cpu) 0
                  (isa.avm2:avm2-exc cpu) 0
                  (isa.avm2:avm2-xarg cpu) 0
                  (isa.avm2:avm2-halt cpu) isa.avm2:+halt-run+)

@@ -1,0 +1,20 @@
+sizes: bad 0
+churn: bad 0
+churn: missing 0
+churn: heaps made 3
+churn: collected 1
+kinds: live 1 1 1 1 1 1, not 0 0 0
+kinds: pages 11
+orders: big-endian kind, little 0
+orders: big-endian kind, big 1
+orders: little-endian kind, big 0
+nested: bad 0
+nested: collected 1
+nested: reads 77
+nested: inner keeps 1
+nested: pages after 0
+wide: bytes 1415072
+wide: bytes after 0
+wide: free pages 256
+whole heap in one block 1
+no room 0

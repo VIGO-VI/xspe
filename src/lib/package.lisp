@@ -20,6 +20,9 @@
     #:arena #:make-arena #:arena-p #:arena-base #:arena-shift #:arena-count #:arena-used-bytes #:arena-len #:arena-used
     #:arena-max-granules #:arena-size #:arena-reset #:arena-alloc #:arena-take #:arena-free #:arena-owns #:arena-holds
     #:arena-start
+    ;; a collected guest heap (gcheap.lisp)
+    #:gch-words #:gch-bytes #:gch-link #:gch-words-be #:gch-init #:gch-alloc #:gch-enter #:gch-leave #:gch-due-p #:gch-begin #:gch-mark
+    #:gch-mark-range #:gch-mark-range-be #:gch-trace #:gch-live-p #:gch-end #:*gch-want* #:*gch-floor* #:*gch-runs* #:*gch-live* #:*gch-least* #:*gch-free*
     ;; DWARF call frame information and LSDAs (cfi.lisp, XSPE_CFI: loaded where a reader of frames is)
     #:cfi-hdr-open #:cfi-hdr-fde #:cfi-fde #:cfi-rows #:cfi-row-at #:cfi-lsda-open #:cfi-call-site #:cfi-uleb #:cfi-sleb
     #:cfi-ptr #:*cfi-fde-count* #:*cfi-eh-frame* #:*cfi-fn* #:*cfi-lo* #:*cfi-hi* #:*cfi-lsda* #:*cfi-pers* #:*cfi-sp*

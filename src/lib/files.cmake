@@ -9,6 +9,7 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/amdsrc.lisp
     ${CMAKE_CURRENT_LIST_DIR}/util.lisp
     ${CMAKE_CURRENT_LIST_DIR}/arena.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/gcheap.lisp
     ${CMAKE_CURRENT_LIST_DIR}/sched.lisp
     ${CMAKE_CURRENT_LIST_DIR}/counter.lisp
     ${CMAKE_CURRENT_LIST_DIR}/prof.lisp

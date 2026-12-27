@@ -80,8 +80,14 @@
 
   (defun avm2-trait-bytes (tr)
     "one trait: (:method NAME METHOD [DISP]), (:getter NAME METHOD [DISP]),
-     (:setter NAME METHOD [DISP]), (:class NAME CLASS [DISP]) or
-     (:slot NAME SLOT TYPE VINDEX [VKIND])"
+     (:setter NAME METHOD [DISP]), (:class NAME CLASS [DISP]),
+     (:slot NAME SLOT TYPE VINDEX [VKIND]), (:const ...) as :slot, or
+     (:meta (K...) TRAIT), a trait that has the metadata numbered K"
+    (when (eq (first tr) :meta)
+      (let* ((bytes (avm2-trait-bytes (third tr))) (n (length (avm2-u30-bytes (second (third tr))))))
+        (return-from avm2-trait-bytes
+          (append (subseq bytes 0 n) (list (logior #x40 (nth n bytes))) (nthcdr (+ n 1) bytes)
+                  (avm2-u30-bytes (length (second tr))) (loop for k in (second tr) append (avm2-u30-bytes k))))))
     (append
      (avm2-u30-bytes (second tr))
      (cond ((or (eq (first tr) :method) (eq (first tr) :getter) (eq (first tr) :setter))
@@ -93,19 +99,21 @@
            ((eq (first tr) :class)
             (append (list 4) (avm2-u30-bytes (if (fourth tr) (fourth tr) 0))
                     (avm2-u30-bytes (third tr))))
-           ((eq (first tr) :slot)
+           ((or (eq (first tr) :slot) (eq (first tr) :const))
             (let ((slot (third tr))
                   (type (fourth tr))
                   (vindex (fifth tr))
                   (vkind (if (sixth tr) (sixth tr) 0)))
-              (append (list 0) (avm2-u30-bytes slot) (avm2-u30-bytes type)
+              (append (list (if (eq (first tr) :const) 6 0)) (avm2-u30-bytes slot) (avm2-u30-bytes type)
                       (avm2-u30-bytes vindex)
                       (if (/= vindex 0) (list vkind) nil))))
            (t (list 0)))))
 
-  (defun avm2-abc-bytes (&key ints uints doubles strings namespaces multinames methods classes straits scripts)
-    "build a minimal valid ABC v46.16 binary; METHODS is a list of (:nparams N :locals L :maxstack S :code FORMS);
-     CLASSES is a list of (:name M :super M :flags F :init M :itraits (...) :cinit M :ctraits (...))"
+  (defun avm2-abc-bytes (&key ints uints doubles strings namespaces multinames methods metadata classes straits scripts)
+    "build a minimal valid ABC v46.16 binary; METHODS is a list of (:nparams N :types (M...) :ret M :locals L :maxstack S :code FORMS);
+     METADATA is a list of (NAME (KEY VALUE)...), all strings by number;
+     CLASSES is a list of (:name M :super M :flags F :interfaces (M...) :init M :itraits (...) :cinit M
+     :ctraits (...))"
     (let ((out (append (avm2-u16le 16) (avm2-u16le 46))))
       ;; ints
       (setq out (nconc out (avm2-u30-bytes (if ints (1+ (length ints)) 0))
@@ -143,18 +151,24 @@
         (setq out (nconc out (avm2-u30-bytes nm)))
         (dolist (m methods)
           (let ((np (getf m :nparams 0)))
-            (setq out (nconc out (avm2-u30-bytes np) (avm2-u30-bytes 0)
-                             (loop repeat np append (avm2-u30-bytes 0))
+            (setq out (nconc out (avm2-u30-bytes np) (avm2-u30-bytes (getf m :ret 0))
+                             (loop for i below np append (avm2-u30-bytes (or (nth i (getf m :types)) 0)))
                              (avm2-u30-bytes 0) (list 0)))))
-        ;; metadata (0), then each class as instance_info and class_info
-        (setq out (nconc out (avm2-u30-bytes 0)))
+        ;; metadata: all the keys come before the values
+        (setq out (nconc out (avm2-u30-bytes (length metadata))
+                         (loop for (name . items) in metadata
+                               append (append (avm2-u30-bytes name) (avm2-u30-bytes (length items))
+                                              (loop for x in items append (avm2-u30-bytes (first x)))
+                                              (loop for x in items append (avm2-u30-bytes (second x)))))))
+        ;; then each class as instance_info and class_info
         (setq out (nconc out (avm2-u30-bytes (length classes))))
         (dolist (c classes)
           (let ((it (getf c :itraits)))
             (setq out (nconc out (avm2-u30-bytes (getf c :name 0))
                                   (avm2-u30-bytes (getf c :super 0))
                                   (list (getf c :flags 0))
-                                  (avm2-u30-bytes 0)   ; interfaces
+                                  (avm2-u30-bytes (length (getf c :interfaces)))
+                                  (loop for x in (getf c :interfaces) append (avm2-u30-bytes x))
                                   (avm2-u30-bytes (getf c :init 0))
                                   (avm2-u30-bytes (length it))
                                   (loop for tr in it append (avm2-trait-bytes tr))))))

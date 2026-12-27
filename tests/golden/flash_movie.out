@@ -1712,6 +1712,12 @@ avm1 edit justify hash 0C7BB5D60CA262DA red 2300 white 11780 black 6400 px-w1 FF
 swf: v8 FWS frames 1 fps 24 tags 6 AVM1
 flash: stage 128x160 frames 1
 avm1 edit entity hash 0C75B5C715F92DC4 red 700 white 3808 black 15972 px-l1 FFFF0000 px-l1e FFFFFFFF px-l2gap FFFFFFFF px-l2a FFFF0000 px-l3a FFFF0000 px-l3b FFFF0000 px-l4a FFFF0000 px-l4gap FFFFFFFF px-l4b FFFF0000 px-l5gap FFFFFFFF px-l5a FFFF0000
+swf: v8 FWS frames 1 fps 24 tags 6 AVM1
+flash: stage 128x128 frames 1
+avm1 edit palign hash 07FA2DF4D3EF6FA8 red 500 white 4008 black 11876 px-r1 FFFF0000 px-l1w FFFFFFFF px-c1 FFFF0000 px-c2 FFFF0000 px-cw FFFFFFFF px-bogus FFFF0000 px-after FFFF0000
+swf: v8 FWS frames 1 fps 24 tags 6 AVM1
+flash: stage 128x128 frames 1
+avm1 edit palign wrap hash 07FA2DE677D1CBD4 red 700 white 3808 black 11876 px-1a FFFF0000 px-1b FFFF0000 px-1w FFFFFFFF px-2a FFFF0000 px-2b FFFF0000 px-3a FFFF0000 px-3b FFFF0000 px-4 FFFF0000 px-4w FFFFFFFF
 swf: v8 FWS frames 1 fps 24 tags 4 AVM1
 flash: stage 64x64 frames 1
 avm1 text hash 007F88A2C0940000 red 40 black 4056

@@ -56,12 +56,12 @@
       *et-scan-leading* *et-scan-left* *et-scan-over* *et-scan-soft* *et-scan-stk* *et-scan-stops*
       *et-scan-tabs* *et-tab-col* *et-tab-delta* *et-tf-b* *et-tf-i* *et-tf-l* *et-tf-lead* *et-tf-mask*
       *et-tf-r* *et-tf-stops* *event-ctors* *fa-len* *fa-n* *fa-pay* *fb-ea* *fb-h* *fb-ok* *fb-w* *fg-buf*
-      *fg-ea* *fg-len* *flash-bg* *flash-insns* *flash-slices* *flash-stage-h* *flash-stage-w* *gc-no-roots*
-      *hf-av-end* *hf-av-has* *hf-av-start* *hf-buf* *hf-condense* *hf-cur* *hf-depth* *hf-fmt* *hf-int-has*
-      *hf-int-val* *hf-last-newline* *hf-lastspace* *hf-mid* *hf-multiline* *hf-node-lastspace* *hf-open*
-      *hf-out* *hf-pending-space* *hf-span-count* *hf-span-start* *hf-started* *hf-stk* *hf-swfver* *hf-tags*
-      *hle-aabb-x0* *hle-aabb-x1* *hle-aabb-y0* *hle-aabb-y1* *hle-af-buf* *hle-af-cap* *hle-alpha-str*
-      *hle-alphas-str* *hle-amf-alias-n* *hle-amf-alias-rec* *hle-amf-alias-str* *hle-angle-str*
+      *fg-ea* *fg-len* *flash-bg* *flash-insns* *flash-slices* *flash-stage-h* *flash-stage-w* *g3-tmp*
+      *gc-no-roots* *hf-av-end* *hf-av-has* *hf-av-start* *hf-buf* *hf-condense* *hf-cur* *hf-depth* *hf-fmt*
+      *hf-int-has* *hf-int-val* *hf-last-newline* *hf-lastspace* *hf-mid* *hf-multiline* *hf-node-lastspace*
+      *hf-open* *hf-out* *hf-pending-space* *hf-span-count* *hf-span-start* *hf-started* *hf-stk* *hf-swfver*
+      *hf-tags* *hle-aabb-x0* *hle-aabb-x1* *hle-aabb-y0* *hle-aabb-y1* *hle-af-buf* *hle-af-cap*
+      *hle-alpha-str* *hle-alphas-str* *hle-amf-alias-n* *hle-amf-alias-rec* *hle-amf-alias-str* *hle-angle-str*
       *hle-array-class* *hle-avm1-atag* *hle-avm1-aval* *hle-avm1-ctor-tag* *hle-avm1-effcx* *hle-avm1-ftag*
       *hle-avm1-fval* *hle-avm1-mx* *hle-avm1-rect* *hle-avm1-trmat* *hle-avm1-wtag* *hle-avm1-wval*
       *hle-avm2-fs-last* *hle-avm2-snap-flabel* *hle-avm2-snap-frame* *hle-avm2-snap-label* *hle-avm2-snap-n*

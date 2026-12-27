@@ -57,6 +57,7 @@
         (cond ((= a (lit "uri")) (prop-str cpu (name-part cpu tag val a)))
               ((= a (lit "prefix")) (hle-avm2-get-ret cpu isa.avm2:+t-undef+ 0))
               (t 0))))
+    (when (= (hle-geom3d-get cpu tag val a) 1) (return-from hle-prop-get 1))
     (when (= tag isa.avm2:+t-cls+)
       (return-from hle-prop-get
         (cond ((= o *hle-xml-class*)
@@ -90,6 +91,7 @@
   "a script gave the property A of O the value (TAG, VAL), and O holds it now: do what the length of
    a ByteArray and ApplicationDomain.domainMemory need -> 1, or 0 for another property"
   (declare (type isa.avm2:avm2 cpu) (type u32 o a) (type u8 tag) (type u64 val))
+  (when (= (hle-geom3d-set cpu o a tag val) 1) (return-from hle-prop-set 1))
   (when (and (= a (lit "length")) (= (sys-child-of (avm2-obj-cls o) *hle-bytearray-class*) 1))
     (when (> (hle-obj-get-int o a) 67108864)
       (hle-obj-set-int cpu o a 0)

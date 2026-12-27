@@ -509,11 +509,36 @@
       '((0 "Main")) '(("Plain" "Object")) nil :of t :metadata '(("Transient"))
       :traits '((:getter "area" "int" nil) (:slot "size" "int") (:const "LIMIT" "String")
                 (:slot "temp" "int" :meta 1) (:method "each" "*" ((:show (:var 1) (:var 2))) :params 2 :gives (:var 2)))))
+  ;; the 3D classes; the comments give the values, worked out by hand
+  (defparameter *ft-geom-bytes*
+    (ft-movie
+      `(;; 1,5,2 and 11,-2,23, then the length of (3 4 12), 13, whose unit vector has the length 1
+        (:let 1 (:new "Vector3D" 1 2 3)) (:let 2 (:new "Vector3D" 4 -3 5))
+        (:show (:call (:call (:var 1) "add" (:var 2)) "toString") (:call (:var 1) "dotProduct" (:var 2)))
+        (:show (:call (:call (:var 1) "crossProduct" (:var 2)) "toString"))
+        (:let 1 (:new "Vector3D" 3 4 12)) (:show (:get (:var 1) "length") (:call (:var 1) "normalize"))
+        (:show (:get (:var 1) "length"))
+        ;; a move after a scale: (2 4 8) + (10 20 30), the determinant 2 * 4 * 8
+        (:let 1 (:new "Matrix3D")) (:call (:var 1) "appendScale" 2 4 8) (:call (:var 1) "appendTranslation" 10 20 30)
+        (:let 2 (:new "Vector3D" 1 1 1))
+        (:show (:call (:call (:var 1) "transformVector" (:var 2)) "toString") (:get (:var 1) "determinant"))
+        (:show (:call (:call (:var 1) "deltaTransformVector" (:var 2)) "toString"))
+        (:show (:call (:get (:var 1) "rawData") "toString"))
+        ;; the inverse brings it back
+        (:let 3 (:call (:var 1) "transformVector" (:var 2)))
+        (:show (:call (:var 1) "invert") (:call (:call (:var 1) "transformVector" (:var 3)) "toString"))
+        ;; a move before a scale is scaled: 2 * (1 + 5)
+        (:let 1 (:new "Matrix3D")) (:call (:var 1) "appendScale" 2 2 2) (:call (:var 1) "prependTranslation" 5 0 0)
+        (:show (:call (:call (:var 1) "transformVector" (:var 2)) "toString"))
+        ;; a scale of 0 is refused
+        (:call (:var 1) "appendScale" 0 1 1))
+      '((0 "Main")) nil nil))
   ;; a document class that is no Sprite is an error of the link
   (defparameter *ft-plain-bytes* (ft-movie '((:show "not here")) '((0 "Bare")) '(("Bare" "Object")) nil)))
 
 (defconstant +ft-xml-size+ (length *ft-xml-bytes*))
 (defconstant +ft-json-size+ (length *ft-json-bytes*))
+(defconstant +ft-geom-size+ (length *ft-geom-bytes*))
 (defconstant +ft-plain-size+ (length *ft-plain-bytes*))
 (defconstant +ft-parent-size+ (length *ft-parent-bytes*))
 (defconstant +ft-bits-size+ (length *ft-bits-bytes*))
@@ -527,6 +552,7 @@
            (*ft-goto-swf* *ft-goto-bytes*) (*ft-load-swf* *ft-load-bytes*)
            (*ft-parent-swf* *ft-parent-bytes*) (*ft-bits-swf* *ft-bits-bytes*)
            (*ft-xml-swf* *ft-xml-bytes*) (*ft-plain-swf* *ft-plain-bytes*) (*ft-json-swf* *ft-json-bytes*)
+           (*ft-geom-swf* *ft-geom-bytes*)
            (*ft-listen-swf* *ft-listen-bytes*) (*ft-order-swf* *ft-order-bytes*))
 
 (defun ft-run (n)
@@ -559,4 +585,6 @@
   (put-table +rt-swf+ *ft-plain-swf* 0 +ft-plain-size+)
   (ft-run +ft-plain-size+)
   (put-table +rt-swf+ *ft-json-swf* 0 +ft-json-size+)
-  (ft-run +ft-json-size+))
+  (ft-run +ft-json-size+)
+  (put-table +rt-swf+ *ft-geom-swf* 0 +ft-geom-size+)
+  (ft-run +ft-geom-size+))

@@ -13,7 +13,7 @@
       ("flash.filters" "BevelFilter" "BlurFilter" "ColorMatrixFilter" "ConvolutionFilter"
         "DisplacementMapFilter" "DropShadowFilter" "GlowFilter" "GradientBevelFilter" "GradientGlowFilter"
         "ShaderFilter")
-      ("flash.geom" "ColorTransform" "Matrix" "Point" "Rectangle")
+      ("flash.geom" "ColorTransform" "Matrix" "Matrix3D" "Point" "Rectangle" "Vector3D")
       ("flash.media" "Sound" "SoundTransform")
       ("flash.net" "SharedObject" "URLLoader" "URLLoaderDataFormat" "URLRequest" "URLVariables"
         "getClassByAlias" "registerClassAlias")

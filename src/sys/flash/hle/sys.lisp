@@ -172,6 +172,11 @@
       (setf (isa.avm2:avm2-sp cpu) base)
       (when (/= retp 0) (avm2-push-rt cpu isa.avm2:+t-str+ *rt-find-val*))
       (return-from hle-sys-call 1))
+    (when (= (hle-geom3d-call cpu tag val a nargs base) 1)
+      (when (= *vm2-err* 1) (return-from hle-sys-call 1))
+      (setf (isa.avm2:avm2-sp cpu) base)
+      (when (/= retp 0) (avm2-push-rt cpu *rt-find-tag* *rt-find-val*))
+      (return-from hle-sys-call 1))
     (when (or (/= tag isa.avm2:+t-obj+) (= o 0)) (return-from hle-sys-call 0))
     (setq rec (avm2-obj-cls o))
     (cond

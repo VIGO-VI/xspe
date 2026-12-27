@@ -18934,6 +18934,7 @@
       (when (/= fs 0)
         (hle-obj-set-int cpu o *hle-font-slot-str* fs))))
   (when (and (/= o 0) (= (hle-loader-construct cpu o ridx nargs) 1)) (return-from hle-avm2-construct 1))
+  (when (and (/= o 0) (= (hle-geom3d-construct cpu o ridx nargs) 1)) (return-from hle-avm2-construct 1))
   (when (= (qname-p isa.avm2:+t-obj+ (wrap 64 o)) 1)
     (return-from hle-avm2-construct (hle-qname-construct cpu o ridx nargs)))
   (when (= (avm2-class-has-super cpu rec (lit "Error")) 1)

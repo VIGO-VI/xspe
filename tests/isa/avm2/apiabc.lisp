@@ -17,6 +17,7 @@
       ("flash.media" "Sound" "SoundTransform")
       ("flash.net" "SharedObject" "URLLoader" "URLLoaderDataFormat" "URLRequest" "URLVariables"
         "getClassByAlias" "registerClassAlias")
+      ("flash.system" "Capabilities")
       ("flash.text" "Font" "TextField" "TextFormat")
       ("flash.ui" "Mouse")
       ("flash.utils" "ByteArray" "Dictionary" "Endian" "Timer" "getDefinitionByName" "getQualifiedClassName"

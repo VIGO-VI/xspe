@@ -45,9 +45,9 @@
       (:put `(,@(ft-x (second x)) ,@(ft-x (third x)) ,@(ft-x (fourth x)) (setproperty ,(ft-s :late))))
       (:set `(,@(ft-x (second x)) ,@(ft-x (fourth x)) (setproperty ,(ft-s (third x)))))
       (t (append (ft-x x) '((pop))))))
-  (defun ft-movie (statements symbols classes tags &key (frames 1) run end)
+  (defun ft-movie (statements symbols classes tags &key (frames 1) run end (params 0))
     "a movie whose document runs STATEMENTS; CLASSES are (name super) and each has an empty body.
-     The methods run and end of the document have the statements RUN and END."
+     The methods run and end of the document have the statements RUN and END, and PARAMS parameters."
     (setq *ft-strings* nil)
     (mapc #'ft-s '("trace" "Main" "MovieClip" "run" "end"))
     (let ((code `((getlocal_0) (pushscope) (getlocal_0) (constructsuper 0)
@@ -65,7 +65,7 @@
                                   collect '(:nparams 0 :locals 1 :maxstack 2
                                             :code ((getlocal_0) (pushscope) (getlocal_0) (constructsuper 0) (returnvoid))))
                             (loop for code in more
-                                  collect (list :nparams 0 :locals 4 :maxstack 8
+                                  collect (list :nparams params :locals 4 :maxstack 8
                                                 :code `((getlocal_0) (pushscope) ,@code (returnvoid))))))
           :classes (cons (list :name (ft-s "Main") :super (ft-s "MovieClip") :init 1
                                :itraits (list (list :method (ft-s "run") (+ 2 (length classes)))
@@ -109,6 +109,16 @@
         (:show (:fn "parseInt" "123456789012345678901234567890"))
         ;; the bits of a hexadecimal number round one time
         (:show (:fn "parseInt" "0x1000000000000081"))
+        (:show (:call "3" "indexOf" "." 0) (:call "12.5" "indexOf" "." 0) (:at (:call "12.5" "split" ".") 1))
+        (:show (:call "7" "concat" "0" 1) (:get (:lex "Capabilities") "version"))
+        ;; the pixels of one colour have a box
+        (:let 1 (:new "BitmapData" 8 8 :true 0)) (:call (:var 1) "setPixel32" 3 2 -1)
+        (:call (:var 1) "setPixel32" 5 4 -1)
+        (:show (:call (:var 1) "getColorBoundsRect" -1 -1))
+        (:show (:get (:get :this "run") "length"))
+        (:show (:call "a-b-a" "search" "b") (:call "a-b-a" "replace" "a" "c") (:call "a-b-a" "match" "b")
+               (:call "abc" "slice" -2) (:call "abcdef" "slice" 1 -1) (:call "abcdef" "substring" 4 2)
+               (:call "abcdef" "substr" 2 3) (:call "abcdef" "substr" -2) (:call "abcdef" "substring" 5) (:call "abc" "localeCompare" "abd") (:call "aXb" "toLocaleUpperCase"))
         ;; a name that spells an index is an int
         (:let 1 (:new "Object")) (:put (:var 1) "7" 1) (:show (:same (:key (:var 1)) 7))
         ;; two scenes, and the labels of the current one
@@ -186,11 +196,24 @@
       ;; a jump that a frame script asks of its own clip waits for the end of the script
       :run `((:call :this "gotoAndStop" 4) ,(ft-names)) :end (list (ft-names)))))
 
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defparameter *ft-load-bytes*
+    ;; the document hears the end of its own load, with all the bytes
+    (ft-movie '((:call (:get :this "loaderInfo") "addEventListener" "progress" (:get :this "run"))
+                (:call :this "addEventListener" "enterFrame" (:get :this "run"))
+                (:call (:get :this "loaderInfo") "addEventListener" "init" (:get :this "run"))
+                (:call (:get :this "loaderInfo") "addEventListener" "complete" (:get :this "run")))
+              '((0 "Main")) nil nil :params 1
+              :run '((:show (:get (:var 1) "type"))
+                     (:show (:same (:get (:get :this "loaderInfo") "bytesLoaded")
+                                   (:get (:get :this "loaderInfo") "bytesTotal")))))))
+
+(defconstant +ft-load-size+ (length *ft-load-bytes*))
 (defconstant +ft-goto-size+ (length *ft-goto-bytes*))
 (defconstant +ft-api-size+ (length *ft-api-bytes*))
 (defconstant +ft-date-size+ (length *ft-date-bytes*))
 (tt-tables (*ft-api-swf* *ft-api-bytes*) (*ft-date-swf* *ft-date-bytes*)
-           (*ft-goto-swf* *ft-goto-bytes*))
+           (*ft-goto-swf* *ft-goto-bytes*) (*ft-load-swf* *ft-load-bytes*))
 
 (defun ft-run (n)
   "run the movie of N bytes at +RT-SWF+"
@@ -206,4 +229,6 @@
   (put-table +rt-swf+ *ft-date-swf* 0 +ft-date-size+)
   (ft-run +ft-date-size+)
   (put-table +rt-swf+ *ft-goto-swf* 0 +ft-goto-size+)
-  (ft-run +ft-goto-size+))
+  (ft-run +ft-goto-size+)
+  (put-table +rt-swf+ *ft-load-swf* 0 +ft-load-size+)
+  (ft-run +ft-load-size+))

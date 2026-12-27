@@ -29,6 +29,7 @@
   (let ((s (cond ((= a (lit "language")) (lit "en"))
                  ((= a (lit "manufacturer")) (lit "Adobe Windows"))
                  ((= a (lit "os")) (lit "Windows 8"))
+                 ((= a (lit "version")) (lit "WIN 32,0,0,0"))
                  ((= a (lit "cpuArchitecture")) (lit "x86"))
                  ((= a (lit "screenColor")) (lit "color"))
                  ((= a (lit "touchscreenType")) (lit "none"))
@@ -48,7 +49,7 @@
            (= a (lit "hasVideoEncoder")) (= a (lit "hasIME")) (= a (lit "hasTLS"))
            (= a (lit "supports32BitProcesses")) (= a (lit "supports64BitProcesses")))
        (hle-avm2-get-ret cpu isa.avm2:+t-bool+ 1))
-      ((or (= a (lit "playerType")) (= a (lit "version"))) 0)
+      ((= a (lit "playerType")) 0)
       (t (hle-avm2-get-ret cpu isa.avm2:+t-bool+ 0)))))
 
 (defun hle-sys-get (cpu tag val a)
@@ -69,6 +70,17 @@
                 (= a (lit "currentDomain")))
            (sys-make cpu (isa.avm2:avm2-holder cpu tag val) a o))
           (t 0))))
+    ;; the length of a function is the number of its parameters
+    (when (and (= tag isa.avm2:+t-fn+) (/= o 0) (= a (lit "length")))
+      (let ((u (cls-word o isa.avm2:+avm2-fn-unit+)))
+        (declare (type u32 u))
+        (return-from hle-sys-get
+          (if (= u 0)
+              0
+              (hle-avm2-get-ret cpu isa.avm2:+t-int+
+                                (wrap 64 (cls-word (+ (cls-word u abc-ix-methods)
+                                                      (* (cls-word o isa.avm2:+avm2-fn-method+) abc-m-size))
+                                                   abc-m-nparams)))))))
     (when (or (/= tag isa.avm2:+t-obj+) (= o 0)) (return-from hle-sys-get 0))
     (setq rec (avm2-obj-cls o))
     (cond
@@ -112,6 +124,27 @@
       (setf (isa.avm2:avm2-sp cpu) base)
       (when (/= retp 0) (avm2-push-rt cpu *date-rt* *date-rv*))
       (return-from hle-sys-call 1))
+    (when (and (= tag isa.avm2:+t-str+) (= a (lit "concat")))
+      (dotimes (i nargs)
+        (let ((s (hle-avm2-val-to-str cpu (tag-at (+ base i 1)) (val-at (+ base i 1)))))
+          (declare (type u32 s))
+          (setq o (vm2-cat cpu o s))))
+      (setf (isa.avm2:avm2-sp cpu) base)
+      (when (/= retp 0) (avm2-push-rt cpu isa.avm2:+t-str+ (wrap 64 o)))
+      (return-from hle-sys-call 1))
+    (when (and (= tag isa.avm2:+t-str+)
+               (or (= a (lit "localeCompare")) (= a (lit "toLocaleUpperCase")) (= a (lit "toLocaleLowerCase"))))
+      (cond
+        ((/= a (lit "localeCompare"))
+         (setq rt isa.avm2:+t-str+
+               rv (wrap 64 (hle-avm2-str-case cpu o (if (= a (lit "toLocaleUpperCase")) 1 0)))))
+        (t (setq rt isa.avm2:+t-int+
+                 rv (sys-compare o (if (= nargs 0)
+                                       (lit "undefined")
+                                       (hle-avm2-val-to-str cpu (tag-at (+ base 1)) (val-at (+ base 1))))))))
+      (setf (isa.avm2:avm2-sp cpu) base)
+      (when (/= retp 0) (avm2-push-rt cpu rt rv))
+      (return-from hle-sys-call 1))
     (when (or (/= tag isa.avm2:+t-obj+) (= o 0)) (return-from hle-sys-call 0))
     (setq rec (avm2-obj-cls o))
     (cond
@@ -130,10 +163,52 @@
                (t (setq rt isa.avm2:+t-cls+ rv (wrap 64 r))))))
       ((and (= rec (api-class "ContextMenu")) (= a (lit "hideBuiltInItems"))) nil)
       ((and (= rec *hle-stage-class*) (= a (lit "invalidate"))) nil)
+      ((and (= a (lit "getColorBoundsRect")) (>= nargs 2)
+            (= (sys-child-of rec *hle-bitmapdata-class*) 1))
+       (setq rt isa.avm2:+t-obj+
+             rv (wrap 64 (sys-color-bounds cpu o (isa.avm2:avm2-to-u32 (tag-at (+ base 1)) (val-at (+ base 1)))
+                                           (isa.avm2:avm2-to-u32 (tag-at (+ base 2)) (val-at (+ base 2)))
+                                           (if (< nargs 3)
+                                               1
+                                               (isa.avm2:avm2-to-bool (tag-at (+ base 3)) (val-at (+ base 3))))))))
       (t (return-from hle-sys-call 0)))
     (setf (isa.avm2:avm2-sp cpu) base)
     (when (/= retp 0) (avm2-push-rt cpu rt rv))
     1))
+
+(defun sys-compare (a b)
+  "the order of the strings A and B: the difference of the first code units that differ, or of the
+   lengths as -1, 0 or 1 [RUFFLE]; as a 64-bit int"
+  (declare (type u32 a b))
+  (let ((n (hle-str-len a)) (m (hle-str-len b)))
+    (declare (type u32 n m))
+    (dotimes (i (min n m))
+      (let ((d (- (sext 32 (mem-read 8 (+ a isa.avm2:+avm2-str-data+ i)))
+                  (sext 32 (mem-read 8 (+ b isa.avm2:+avm2-str-data+ i))))))
+        (declare (type s32 d))
+        (when (/= d 0) (return-from sys-compare (wrap 64 d)))))
+    (cond ((< n m) (wrap 64 -1)) ((> n m) 1) (t 0))))
+
+(defun sys-color-bounds (cpu o mask color find)
+  "the Rectangle around the pixels of the BitmapData O that are COLOR under MASK, or that are not
+   if FIND is 0. The top left pixel alone counts as none [RUFFLE]."
+  (declare (type isa.avm2:avm2 cpu) (type u32 o mask color find))
+  (let* ((px (hle-obj-get-int o *hle-bd-px-str*)) (w (hle-obj-get-int o *hle-bw-str*))
+         (h (hle-obj-get-int o *hle-bh-str*))
+         (tr (if (and (= (hle-obj-find o *hle-bd-tr-str*) 1)
+                      (/= (isa.avm2:avm2-to-u32 *rt-find-tag* *rt-find-val*) 0)) 1 0))
+         (x0 w) (y0 h) (x1 0) (y1 0) (zero (fconst :f64 0.0)))
+    (declare (type u32 px w h tr x0 y0 x1 y1) (type u64 zero))
+    (when (= tr 0) (setq mask (logior mask #xFF000000)))
+    (setq color (bd-premul-argb color tr))
+    (dotimes (y h)
+      (dotimes (x w)
+        (when (= (b2i (= (logand (hle-bd-get px w h (sext 32 x) (sext 32 y)) mask) color)) find)
+          (setq x0 (min x0 x) x1 (max x1 x) y0 (min y0 y) y1 (max y1 y)))))
+    (if (and (= x1 0) (= y1 0))
+        (hle-avm2-rect-new cpu zero zero zero zero)
+        (hle-avm2-rect-new cpu (int-to-f :f64 :rne x0) (int-to-f :f64 :rne y0)
+                           (int-to-f :f64 :rne (+ (- x1 x0) 1)) (int-to-f :f64 :rne (+ (- y1 y0) 1))))))
 
 (defun hle-sys-set (cpu o a tag val)
   "a script gave the native property A of O the value (TAG, VAL), and O holds it now"

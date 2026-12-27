@@ -17,6 +17,11 @@ undefined
 -1 1
 1.2345678901234566e+29
 1152921504606847200
+-1 2 5
+701 WIN 32,0,0,0
+(x=3, y=2, w=3, h=3)
+0
+2 c-b-a b bc bcde cd cde ef f -1 AXB
 true
 2
 one 1
@@ -62,5 +67,18 @@ null [object MovieClip] [object MovieClip] null 2 2
 false
 [object MovieClip] null null null 1 1
 null [object MovieClip] null [object MovieClip] 2 4
+avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 5 AVM2
+flash: stage 0x0 frames 1
+progress
+true
+init
+true
+complete
+true
+enterFrame
+true
+enterFrame
+true
 avm2: returned
 [exit 0]

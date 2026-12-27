@@ -63,11 +63,12 @@
                                 (= (hle-avm2-frame-script cpu fr) 1))
                            (setq *hle-avm2-fs-last* (wrap 32 fr))
                            1)
+                          ;; the load events end a frame, and enterFrame starts the next one [RUFFLE]
+                          ((= (hle-avm2-loads-tick cpu) 1) 1)
                           ((= (hle-avm2-enterframe cpu) 1) 1)
                           ((= (hle-avm2-snd-tick cpu) 1) 1)
                           ((= (hle-avm2-timers-tick cpu) 1) 1)
                           ((= (hle-avm2-inputs-tick cpu) 1) 1)
-                          ((= (hle-avm2-loads-tick cpu) 1) 1)
                           (t 0)))))
               0))))
 

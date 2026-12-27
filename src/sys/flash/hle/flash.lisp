@@ -2521,6 +2521,47 @@
                                 (aref (isa.avm1:avm1-vals cpu) i0)))
       (hle-avm1-fn-coerce-one cpu base fn 0 isa.avm1:+t-undef+ 0)))
 
+(defun hle-avm1-fn-array-call (cpu base nargs)
+  "plain AVM1 Array call with NARGS arguments at BASE -> 1"
+  (declare (type isa.avm1:avm1 cpu) (type u16 base) (type u32 nargs))
+  (let ((o (isa.avm1:avm1-make-obj cpu 8))
+        (proto 0))
+    (declare (type u32 o proto))
+    (when (/= o 0)
+      (when (/= *avm1-array-class* 0)
+        (setq proto (isa.avm1:avm1-prototype-of
+                     cpu isa.avm1:+t-fn+ (wrap 64 *avm1-array-class*))))
+      (when (= proto 0) (setq proto *avm1-array-proto*))
+      (when (/= proto 0) (isa.avm1:avm1-obj-set-proto o proto))
+      (hle-avm1-array-add-args cpu o base nargs))
+    (if (/= o 0)
+        (hle-avm1-ret cpu base isa.avm1:+t-arr+ (wrap 64 o))
+        (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0))))
+
+(defun hle-avm1-fn-object-call (cpu base nargs)
+  "plain AVM1 Object call with NARGS arguments at BASE -> 1"
+  (declare (type isa.avm1:avm1 cpu) (type u16 base) (type u32 nargs))
+  (let ((t0 isa.avm1:+t-undef+)
+        (v0 0))
+    (declare (type u8 t0) (type u64 v0))
+    (when (>= nargs 1)
+      (let ((at (wrap 16 (- (+ (wrap 32 base) nargs) 1))))
+        (declare (type u16 at))
+        (setq t0 (aref (isa.avm1:avm1-tags cpu) at)
+              v0 (aref (isa.avm1:avm1-vals cpu) at))))
+    (cond
+      ((or (= t0 isa.avm1:+t-undef+) (= t0 isa.avm1:+t-null+))
+       (hle-avm1-fn-bare cpu base))
+      ((or (= t0 isa.avm1:+t-obj+) (= t0 isa.avm1:+t-arr+)
+           (= t0 isa.avm1:+t-fn+))
+       (hle-avm1-ret cpu base t0 v0))
+      (t
+       (let ((o (hle-avm1-box-primitive cpu t0 v0)))
+         (declare (type u32 o))
+         (if (/= o 0)
+             (hle-avm1-ret cpu base isa.avm1:+t-obj+ (wrap 64 o))
+             (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0)))))))
+
 (defun hle-avm1-fn-apply-len (cpu tag val)
   "the argument count of apply's container (TAG, VAL) -> u32"
   (declare (type isa.avm1:avm1 cpu) (type u8 tag) (type u64 val))
@@ -2590,6 +2631,10 @@
          (hle-avm1-fn-bare cpu base)))
     ((and (/= *avm1-date-class* 0) (= fn (wrap 32 *avm1-date-class*)))
      (hle-avm1-fn-date cpu base))
+    ((and (/= *avm1-array-class* 0) (= fn (wrap 32 *avm1-array-class*)))
+     (hle-avm1-fn-array-call cpu base nargs))
+    ((and (/= *avm1-object-class* 0) (= fn (wrap 32 *avm1-object-class*)))
+     (hle-avm1-fn-object-call cpu base nargs))
     ((= (hle-avm1-fn-coerce cpu base nargs fn) 1) 1)
     ((= (isa.avm1:avm1-fn-native-p cpu fn) 1)
      (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0))
@@ -2954,6 +2999,14 @@
                          (= (wrap 32 ov) *avm1-date-class*))
                     (return-from hle-avm1-call-method
                       (hle-avm1-fn-date cpu base)))
+                   ((and (/= *avm1-array-class* 0)
+                         (= (wrap 32 ov) *avm1-array-class*))
+                    (return-from hle-avm1-call-method
+                      (hle-avm1-fn-array-call cpu base nargs)))
+                   ((and (/= *avm1-object-class* 0)
+                         (= (wrap 32 ov) *avm1-object-class*))
+                    (return-from hle-avm1-call-method
+                      (hle-avm1-fn-object-call cpu base nargs)))
                    ((= (hle-avm1-fn-coerce cpu base nargs (wrap 32 ov)) 1)
                     (return-from hle-avm1-call-method 1))
                    (t (return-from hle-avm1-call-method
@@ -8360,6 +8413,8 @@
 (defparameter *avm1-str-class* 0)
 (defparameter *avm1-num-class* 0)
 (defparameter *avm1-bool-class* 0)
+(defparameter *avm1-array-class* 0)
+(defparameter *avm1-object-class* 0)
 
 ;;; AVM1 Date helpers [RUFFLE] core/src/avm1/globals/date.rs.
 (defun hle-avm1-date-arg-bits (cpu base nargs which)
@@ -11153,7 +11208,9 @@
         (setq *avm1-date-class* datecls
               *avm1-str-class* strcls
               *avm1-num-class* numcls
-              *avm1-bool-class* boolcls)
+              *avm1-bool-class* boolcls
+              *avm1-array-class* arrcls
+              *avm1-object-class* obj)
         (setq *avm1-fn-class* fncls *avm1-fn-proto* fnproto)
         (setq *avm1-xml-class* xmlcls *avm1-xmlnode-class* xmlnodecls
               *avm1-xml-proto* xmlproto *avm1-xmlnode-proto* xmlnodeproto
@@ -12401,6 +12458,12 @@
              ((and (/= fn 0) (/= *avm1-date-class* 0)
                    (= fn (wrap 32 *avm1-date-class*)))
               (hle-avm1-fn-date cpu base))
+             ((and (/= fn 0) (/= *avm1-array-class* 0)
+                   (= fn (wrap 32 *avm1-array-class*)))
+              (hle-avm1-fn-array-call cpu base nargs))
+             ((and (/= fn 0) (/= *avm1-object-class* 0)
+                   (= fn (wrap 32 *avm1-object-class*)))
+              (hle-avm1-fn-object-call cpu base nargs))
              ((and (/= fn 0) (/= *avm1-fn-class* 0)
                    (= fn (wrap 32 *avm1-fn-class*)))
               (if (>= nargs 1)

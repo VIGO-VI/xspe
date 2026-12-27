@@ -1041,6 +1041,26 @@ true
 undefined
 false
 undefined
+0
+true
+2
+undefined
+2
+a,b
+1
+x
+c
+d,e
+2
+object
+1
+Test
+object
+5
+object
+true
+y
+7
 5
 undefined
 0
@@ -1068,7 +1088,7 @@ flash: stage 32x32 frames 1
 Thu Jan 1 00:00:00 GMT+0000 1970
 Thu Jan 1 00:00:00 GMT+0000 1970
 Thu Jan 1 00:00:00 GMT+0000 1970
-undefined
+[object]
 0
 0
 1970

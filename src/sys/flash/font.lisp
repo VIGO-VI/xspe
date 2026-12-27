@@ -14,6 +14,8 @@
 (defparameter *fg-buf* 0)
 (defconstant +fg-buf-size+ 65536)
 (defparameter *tx-mat* (make-array 6 :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *et-scan-gaps* 0)
+(defparameter *et-scan-soft* 0)
 
 (defun fg-buf ()
   "the scratch shape buffer, allocated once"
@@ -260,8 +262,11 @@
   (declare (type u32 init-ea init-len start html word-wrap cols))
   (let ((i start) (intag 0) (br 0) (done 0)
         (col 0) (width 0) (trimmed 0) (word-start 1)
+        (gaps 0) (trail 0) (soft 0)
         (draw 0) (newline 0))
-    (declare (type u32 i intag br done col width trimmed word-start draw newline))
+    (declare (type u32 i intag br done col width trimmed word-start
+                      gaps trail soft draw newline))
+    (setq *et-scan-gaps* 0 *et-scan-soft* 0)
     (loop while (and (< i init-len) (= done 0)) do
       (let ((c (mem-read 8 (+ init-ea i))))
         (declare (type u32 c))
@@ -299,8 +304,9 @@
                (if (= c 32)
                    (cond
                      ((= col 0) nil)
-                     ((>= col cols) (setq done 1))
-                     (t (setq col (+ col 1) width (+ width 1))))
+                     ((>= col cols) (setq done 1 soft 1))
+                     (t (setq col (+ col 1) width (+ width 1)
+                              trail (+ trail 1) word-start 1)))
                    (progn
                      (when (= word-start 1)
                        (let ((j i) (wl 0))
@@ -313,13 +319,15 @@
                                            (or (/= html 1) (/= cc 60)))))
                                do (setq j (+ j 1) wl (+ wl 1)))
                          (when (and (> col 0) (> (+ col wl) cols))
-                           (setq done 1))
+                           (setq done 1 soft 1))
                          (setq word-start 0)))
                      (when (and (= done 0) (>= col cols))
-                       (setq done 1))
+                       (setq done 1 soft 1))
                      (when (= done 0)
-                       (setq col (+ col 1) width (+ width 1) trimmed width)))))))
+                       (setq gaps (+ gaps trail) trail 0
+                             col (+ col 1) width (+ width 1) trimmed width)))))))
         (setq i (+ i 1))))
+    (setq *et-scan-gaps* gaps *et-scan-soft* soft)
     trimmed))
 
 (defun edit-text-line-x0 (xmin left indent avail align adv trimmed para)
@@ -336,6 +344,20 @@
     (cond ((= align 1) (setq adj mis))
           ((= align 2) (setq adj (floor mis 2))))
     (sext 32 (wrap 32 (+ xmin 40 (sext 32 (wrap 32 left)) pad adj)))))
+
+(defun edit-text-just-step (align indent avail adv trimmed para)
+  "the extra twips added to each inter-word space on a justified soft line"
+  (declare (type s32 avail) (type u32 align indent adv trimmed para))
+  (if (and (= align 3) (= *et-scan-soft* 1) (> *et-scan-gaps* 0))
+      (let* ((pad (if (= para 1) (sext 32 (wrap 32 indent)) 0))
+             (base (sext 32 (wrap 32 (- avail pad))))
+             (line-w (sext 32 (wrap 32 (* (sext 32 (wrap 32 trimmed))
+                                          (sext 32 (wrap 32 adv))))))
+             (extra (sext 32 (wrap 32 (- base line-w)))))
+        (declare (type s32 pad base line-w extra))
+        (when (< extra 0) (setq extra 0))
+        (floor extra (sext 32 (wrap 32 *et-scan-gaps*))))
+      0))
 
 (defun edit-text-draw (s cx-base)
   "draw the DefineEditText character in slot S with its embedded font and
@@ -427,12 +449,12 @@
                              (floor avail (sext 32 (wrap 32 adv)))
                              1))
               (when (< cols 1) (setq cols 1)))
-            (let ((x0 0) (y0 (sext 32 (wrap 32 (+ ymin 40)))) (para 1))
-              (declare (type s32 x0 y0) (type u32 para))
-              (setq x0 (edit-text-line-x0
-                         xmin left indent avail align adv
-                         (edit-text-scan-cols init-ea init-len 0 html word-wrap cols)
-                         para))
+            (let ((x0 0) (y0 (sext 32 (wrap 32 (+ ymin 40)))) (para 1)
+                  (tr 0) (just 0))
+              (declare (type s32 x0 y0 just) (type u32 para tr))
+              (setq tr (edit-text-scan-cols init-ea init-len 0 html word-wrap cols))
+              (setq x0 (edit-text-line-x0 xmin left indent avail align adv tr para))
+              (setq just (edit-text-just-step align indent avail adv tr para))
               (setf (aref *tx-mat* 0) #x10000 (aref *tx-mat* 1) 0
                     (aref *tx-mat* 2) 0 (aref *tx-mat* 3) #x10000
                     (aref *tx-mat* 4) 0 (aref *tx-mat* 5) 0)
@@ -470,11 +492,10 @@
                            (t (setq draw 1)))))
                       (when (= newline 1)
                         (setq para 1)
-                        (setq x0 (edit-text-line-x0
-                                   xmin left indent avail align adv
-                                   (edit-text-scan-cols init-ea init-len (+ i 1)
-                                                        html word-wrap cols)
-                                   para))
+                        (setq tr (edit-text-scan-cols init-ea init-len (+ i 1)
+                                                      html word-wrap cols))
+                        (setq x0 (edit-text-line-x0 xmin left indent avail align adv tr para))
+                        (setq just (edit-text-just-step align indent avail adv tr para))
                         (setq penx x0
                               peny (sext 32 (wrap 32 (+ peny step)))
                               col 0 word-start 1))
@@ -499,16 +520,15 @@
                                   ((= col 0) nil)
                                   ((>= col cols)
                                    (setq para 0)
-                                   (setq x0 (edit-text-line-x0
-                                              xmin left indent avail align adv
-                                              (edit-text-scan-cols init-ea init-len (+ i 1)
-                                                                   html word-wrap cols)
-                                              para))
+                                   (setq tr (edit-text-scan-cols init-ea init-len (+ i 1)
+                                                                 html word-wrap cols))
+                                   (setq x0 (edit-text-line-x0 xmin left indent avail align adv tr para))
+                                   (setq just (edit-text-just-step align indent avail adv tr para))
                                    (setq penx x0
                                          peny (sext 32 (wrap 32 (+ peny step)))
                                          col 0 word-start 1))
                                   (t
-                                   (setq penx (sext 32 (wrap 32 (+ penx adv)))
+                                   (setq penx (sext 32 (wrap 32 (+ penx adv just)))
                                          col (+ col 1)
                                          word-start 1)))
                                 (progn
@@ -525,22 +545,20 @@
                                       (when (and (> col 0)
                                                  (> (+ col (sext 32 (wrap 32 wl))) cols))
                                         (setq para 0)
-                                        (setq x0 (edit-text-line-x0
-                                                   xmin left indent avail align adv
-                                                   (edit-text-scan-cols init-ea init-len i
-                                                                        html word-wrap cols)
-                                                   para))
+                                        (setq tr (edit-text-scan-cols init-ea init-len i
+                                                                      html word-wrap cols))
+                                        (setq x0 (edit-text-line-x0 xmin left indent avail align adv tr para))
+                                        (setq just (edit-text-just-step align indent avail adv tr para))
                                         (setq penx x0
                                               peny (sext 32 (wrap 32 (+ peny step)))
                                               col 0))
                                       (setq word-start 0)))
                                   (when (>= col cols)
                                     (setq para 0)
-                                    (setq x0 (edit-text-line-x0
-                                               xmin left indent avail align adv
-                                               (edit-text-scan-cols init-ea init-len i
-                                                                    html word-wrap cols)
-                                               para))
+                                    (setq tr (edit-text-scan-cols init-ea init-len i
+                                                                  html word-wrap cols))
+                                    (setq x0 (edit-text-line-x0 xmin left indent avail align adv tr para))
+                                    (setq just (edit-text-just-step align indent avail adv tr para))
                                     (setq penx x0
                                           peny (sext 32 (wrap 32 (+ peny step)))
                                           col 0))

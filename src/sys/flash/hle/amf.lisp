@@ -180,6 +180,19 @@
     (b2i (and (/= (mem 32 (+ e isa.avm2:+avm2-ent-key+)) 0)
               (= (logand (mem 32 (+ e isa.avm2:+avm2-ent-tag+)) (logior isa.avm2:+ent-hidden+ #xFF0000)) 0)))))
 
+(defun hle-amf-slot-value (o slot)
+  "leave the value of variable SLOT of O in *RT-FIND-TAG* and *RT-FIND-VAL*"
+  (declare (type u32 o slot))
+  (setq *rt-find-tag* isa.avm2:+t-undef+ *rt-find-val* 0)
+  (with-isa (isa.avm2:avm2)
+    (let ((st (mem 32 (+ o isa.avm2:+avm2-obj-slots+))))
+      (declare (type u32 st))
+      (when (and (> slot 0) (/= st 0))
+        (let ((e (+ st (* 16 (- slot 1)))))
+          (declare (type u32 e))
+          (setq *rt-find-tag* (wrap 8 (mem 32 e)) *rt-find-val* (mem 64 (+ e 8)))))))
+  nil)
+
 (defun hle-amf-w-props (cpu depth o skip-numeric)
   "append the property pairs of object O in AMF3 dynamic form -> 1, or 0"
   (declare (type isa.avm2:avm2 cpu) (type u32 depth o) (type u8 skip-numeric))
@@ -281,17 +294,10 @@
       (loop while (< i n) do
         (let* ((nm (aref *amf-w-seal-name* (+ base i)))
                (slot (aref *amf-w-seal-slot* (+ base i)))
-               (tg 0) (vl 0) (st 0))
-          (declare (type u32 nm slot st) (type u8 tg) (type u64 vl))
-          (when (> slot 0)
-            (with-isa (isa.avm2:avm2)
-              (setq st (mem 32 (+ o isa.avm2:+avm2-obj-slots+)))))
-          (when (> st 0)
-            (let ((e (+ st (* 16 (- slot 1)))))
-              (declare (type u32 e))
-              (with-isa (isa.avm2:avm2)
-                (setq tg (wrap 8 (mem 32 e))
-                      vl (mem 64 (+ e 8))))))
+               (tg 0) (vl 0))
+          (declare (type u32 nm slot) (type u8 tg) (type u64 vl))
+          (hle-amf-slot-value o slot)
+          (setq tg *rt-find-tag* vl *rt-find-val*)
           (when (and (= tg isa.avm2:+t-undef+) (= vl 0))
             (when (= (hle-obj-find o nm) 1)
               (setq tg *rt-find-tag* vl *rt-find-val*)))
@@ -745,6 +751,16 @@
       0
       (vm2-slot-named cpu rec (+ nm isa.avm2:+avm2-str-data+) (hle-str-len nm))))
 
+(defun hle-amf-put-member (cpu rec obj nm)
+  "give member NM of OBJ, an instance of REC, the value read last: its variable, or a dynamic property"
+  (declare (type isa.avm2:avm2 cpu) (type u32 rec obj nm))
+  (let ((slot (hle-amf-find-slot cpu rec nm)))
+    (declare (type u32 slot))
+    (if (> slot 0)
+        (isa.avm2:avm2-obj-set-slot cpu obj slot *amf-rtag* *amf-rval*)
+        (isa.avm2:avm2-ent-put cpu obj (isa.avm2:avm2-atom cpu nm) *amf-rtag* *amf-rval*)))
+  nil)
+
 (defun hle-amf-r-object (cpu depth)
   "read an AMF3 object after its marker -> 1 and sets output, or 0"
   (declare (type isa.avm2:avm2 cpu) (type u32 depth))
@@ -851,13 +867,7 @@
                                         (+ (* tr +amf-tmem-max+) j))))
                           (declare (type u32 nm))
                           (when (/= nm 0)
-                            (when (/= rec 0)
-                              (let ((slot (hle-amf-find-slot cpu rec nm)))
-                                (declare (type u32 slot))
-                                (when (> slot 0)
-                                  (isa.avm2:avm2-obj-set-slot cpu obj slot
-                                                               *amf-rtag* *amf-rval*))))
-                            (isa.avm2:avm2-obj-set cpu obj nm *amf-rtag* *amf-rval*)))
+                            (hle-amf-put-member cpu rec obj nm)))
                         (setq j (+ j 1))))
                     (when (and (= *amf-rbad* 0) (/= dyn 0))
                       (let ((done 0))
@@ -871,7 +881,8 @@
                                 (progn
                                   (when (= (hle-amf-r-val cpu (+ depth 1)) 0)
                                     (return))
-                                  (isa.avm2:avm2-obj-set cpu obj nm
+                                  ;; a dynamic property of the script, not a hidden one of the kit
+                                  (isa.avm2:avm2-ent-put cpu obj (isa.avm2:avm2-atom cpu nm)
                                                          *amf-rtag* *amf-rval*)))))))
                     (if (/= *amf-rbad* 0)
                         0

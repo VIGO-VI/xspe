@@ -395,6 +395,15 @@
 
 (defmacro stop (why arg) `(progn (setq *rt-stop* ,why *rt-arg* ,arg) 0))
 
+;;; ---- the guest heap ------------------------------------------------------------
+
+(defun rt-alloc (bytes)
+  "BYTES in the heap of the running VM, both of which begin at +RT-HEAP+ -> their address, or 0"
+  (declare (type u32 bytes))
+  (if (= *rt-vm* +vm-avm2+)
+      (isa.avm2:avm2-alloc *rt-avm2* bytes)
+      (isa.avm1:avm1-alloc *rt-avm1* bytes)))
+
 ;;; ---- HLE hooks (hle/flash.lisp defines them again in hle mode) ----------------
 
 (declaim (notinline hle-avm1-start hle-avm1-resolve hle-avm1-native
@@ -404,7 +413,7 @@
                     hle-avm2-input-key hle-avm2-input-pointer
                     hle-avm2-enterframe
                     hle-avm2-start hle-avm2-call hle-avm2-construct hle-avm2-get hle-avm2-set
-                    hle-avm2-movie-unbind
+                    hle-avm2-movie-unbind hle-avm2-entry-free hle-avm2-loose-step hle-avm2-symbol-attach
                     hle-avm2-render
                     hle-avm2-call-id hle-avm2-member hle-avm2-class-load hle-avm2-value-of hle-avm2-obj-str hle-avm2-xml-escape hle-xml-has hle-avm2-bind-plain-root hle-avm2-construct-kids
                     hle-amf-write-object hle-amf-read-object
@@ -475,6 +484,16 @@
 (defun hle-avm2-bind-root (cpu o)
   (declare (type isa.avm2:avm2 cpu) (type u32 o) (ignorable cpu o))
   0)
+
+(defun hle-avm2-entry-free (o)
+  (declare (type u32 o) (ignorable o))
+  nil)
+
+(defun hle-avm2-loose-step () nil)
+
+(defun hle-avm2-symbol-attach (cpu o)
+  (declare (type isa.avm2:avm2 cpu) (type u32 o) (ignorable cpu o))
+  nil)
 
 (defun hle-avm2-movie-unbind (mid)
   (declare (type u16 mid) (ignorable mid))
@@ -860,6 +879,7 @@
   (cond ((= *rt-vm* +vm-avm1+)
          (let ((cpu *rt-avm1*))
            (setq *timer-clock* 0)
+           (media-forget)
            (setf (isa.avm1:avm1-sp cpu) 0
                  (isa.avm1:avm1-depth cpu) 0
                  (isa.avm1:avm1-pc cpu) 0
@@ -884,6 +904,7 @@
          (let ((cpu *rt-avm2*))
            (setq *timer-clock* 0 *hle-loaderinfo* 0 *hle-avm2-fs-last* 0 *hle-fs-n* 0
                  *hle-ef-frame* 0)
+           (media-forget)
            (setf (isa.avm2:avm2-heap cpu) +rt-heap+
                  (isa.avm2:avm2-hend cpu) +rt-heap-end+
                  (isa.avm2:avm2-abc cpu) 0

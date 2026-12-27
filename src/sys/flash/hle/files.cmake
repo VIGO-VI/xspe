@@ -6,6 +6,7 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/flash.lisp
     ${CMAKE_CURRENT_LIST_DIR}/nat.lisp
     ${CMAKE_CURRENT_LIST_DIR}/sys.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/tree.lisp
     ${CMAKE_CURRENT_LIST_DIR}/array.lisp
     ${CMAKE_CURRENT_LIST_DIR}/amf.lisp
     ${CMAKE_CURRENT_LIST_DIR}/amf0.lisp

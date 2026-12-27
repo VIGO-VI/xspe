@@ -117,6 +117,9 @@ def classes(root):
                 continue
             pk = re.search(r'package\s+([\w.]*)', t)[1]
             flat, whole = body(t, m.end())
+            if name == 'Vector':        # the methods are those of its instances' own class
+                t, strs = clean(open(os.path.join(d, 'VectorObject.as'), encoding='utf-8').read())
+                flat, whole = body(t, t.index('{', t.index('class Vector$object')))
             if m[2] == 'interface':
                 flat = re.sub(r'(?m)(^|;)\s*function', r'\1 public function', flat)
             attrs = [a for a in ('interface', 'dynamic', 'final') if a in m[1].split() or a == m[2]]

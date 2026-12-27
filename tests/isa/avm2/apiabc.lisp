@@ -56,6 +56,17 @@
                         :namespaces (cons (list 22 (+ 1 (length strings))) (rest (getf args :namespaces))))
                   args))))
 
+  (defun api-script-code (code index scripts)
+    "CODE of method INDEX. If a script starts there and no code makes the classes of its traits,
+     the code that makes them comes first, as a compiler writes it"
+    (let ((s (find index scripts :key (lambda (x) (getf x :init)))))
+      (if (or (null s)
+              (find-if (lambda (f) (and (consp f) (member (first f) '(newclass defclass)))) code))
+          code
+          (append (loop for tr in (getf s :straits)
+                        when (eq (first tr) :class) collect (list 'defclass (third tr)))
+                  code))))
+
   (defun api-abc-bytes (&rest args)
     "AVM2-ABC-BYTES with ARGS, where a public multiname of an API class or function gets the
      namespace of its package, and a class without :CINIT an empty static initialiser"
@@ -63,8 +74,10 @@
     (let* ((nm (length (getf args :methods)))
            (classes (loop for c in (getf args :classes)
                           collect (if (getf c :cinit) c (append c (list :cinit nm)))))
-           (methods (loop for m in (getf args :methods)
-                          collect (append (list :code (api-code (getf m :code) classes)
+           (methods (loop for m in (getf args :methods) for i from 0
+                          collect (append (list :code (api-code (api-script-code (getf m :code) i
+                                                                                 (getf args :scripts))
+                                                                classes)
                                                 :maxstack (+ 4 (getf m :maxstack 8)))
                                           m)))
            (strings (copy-list (getf args :strings))) (spaces (copy-list (getf args :namespaces)))

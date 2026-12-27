@@ -165,8 +165,16 @@
     r))
 
 (defun vm2-throw (cpu cls id msg)
-  "throw an error of class CLS (an atom) with the text MSG, a string record -> 3"
+  "throw an error of class CLS (an atom) with the text MSG, a string record -> 3, or 0"
   (declare (type isa.avm2:avm2 cpu) (type u32 cls id msg))
+  ;; without the builtin classes (the mle and lle modes) no Error class exists to make: stop, and
+  ;; name the class with the reason
+  (when (= *vm2-native-dom* 0)
+    (let ((s (vm2-cat cpu (vm2-cat cpu cls (lit ": ")) msg)))
+      (declare (type u32 s))
+      (set-stop-name (+ s isa.avm2:+avm2-str-data+) (hle-str-len s))
+      (return-from vm2-throw
+        (stop (if (= (isa.avm2:avm2-str-eq cls (lit "ReferenceError")) 1) +rt-no-global+ +rt-pending+) 0))))
   (let* ((head (vm2-cat cpu (lit "Error #") (isa.avm2:avm2-index-str cpu id)))
          (o (vm2-make-error cpu cls (vm2-cat cpu (vm2-cat cpu head (lit ": ")) msg) id)))
     (declare (type u32 head o))
@@ -1183,7 +1191,9 @@
     (return-from vm2-construct-native (vm2-result cpu ridx isa.avm2:+t-obj+ (wrap 64 o) drop)))
   (hle-avm2-construct cpu (isa.avm2:avm2-class-family rec) o ridx nargs)
   (when (and (= *vm2-err* 0) (= *rt-stop* +rt-ok+)
-             (= (isa.avm2:avm2-class-family rec) *hle-display-class*))
+             (/= (cls-word (avm2-obj-cls o) isa.avm2:+avm2-cls-inst+) 0))
+    ;; a class of a symbol gets its character here, before the rest of its constructor runs
+    (hle-avm2-symbol-attach cpu o)
     (hle-avm2-construct-kids cpu o))
   (when (or (= *vm2-err* 1) (/= *rt-stop* +rt-ok+)) (return-from vm2-construct-native (vm2-native-done cpu 3)))
   (vm2-result cpu ridx isa.avm2:+t-obj+ (wrap 64 o) drop))

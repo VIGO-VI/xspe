@@ -80,6 +80,8 @@
       ((= rec (api-class "ContextMenuBuiltInItems")) (hle-avm2-get-ret cpu isa.avm2:+t-bool+ 1))
       ((and (= a (lit "contextMenu")) (= (sys-child-of rec (api-class "InteractiveObject")) 1))
        (hle-avm2-get-ret cpu isa.avm2:+t-null+ 0))
+      ((and (= rec (api-class "SharedObject")) (= a (lit "size")))
+       (hle-avm2-get-ret cpu isa.avm2:+t-uint+ (wrap 64 (hle-so-size cpu o))))
       ((and (= a (lit "uncaughtErrorEvents"))
             (or (= rec (api-class "Loader")) (= rec (api-class "LoaderInfo"))))
        (sys-make cpu o a (api-class "UncaughtErrorEvents")))

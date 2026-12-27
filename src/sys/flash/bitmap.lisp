@@ -23,9 +23,7 @@
 (defun bitmap-alloc (bytes)
   "allocate BYTES in the current VM's guest heap -> EA, or 0"
   (declare (type u32 bytes))
-  (if (= *rt-vm* +vm-avm2+)
-      (isa.avm2:avm2-alloc *rt-avm2* bytes)
-      (isa.avm1:avm1-alloc *rt-avm1* bytes)))
+  (rt-alloc bytes))
 
 (defparameter *bd-unpremul-factor*
   (make-array 256 :element-type '(unsigned-byte 32)

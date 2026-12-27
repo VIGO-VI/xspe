@@ -81,15 +81,18 @@
              (if (< k 1) 1 k))))
         ((= *rt-vm* +vm-avm2+)
          ;; one timeline frame per slice, as AVM1 does
-         (let ((played (movie-run))
+         (let ((played 0)
                (spent 0)
                (going 1))
            (declare (type u32 played spent) (type u8 going))
-           (let ((fps (ash (mem-read 32 (+ +rt-swfix+ swf-ix-fps)) -8)))
-             (declare (type u32 fps))
-             (setq *timer-clock* (wrap 32 (+ *timer-clock*
-                                             (if (> fps 0) (floor 1000 fps) 33)))
-                   *hle-ef-frame* 0))
+           ;; a script that the last slice left unfinished holds the timeline and the clock
+           (when (or (/= (isa.avm2:avm2-halt *rt-avm2*) isa.avm2:+halt-run+) (= *rt-doc-done* 0))
+             (setq played (movie-run))
+             (let ((fps (ash (mem-read 32 (+ +rt-swfix+ swf-ix-fps)) -8)))
+               (declare (type u32 fps))
+               (setq *timer-clock* (wrap 32 (+ *timer-clock*
+                                               (if (> fps 0) (floor 1000 fps) 33)))
+                     *hle-ef-frame* 0)))
            (loop while (and (= going 1) (= *rt-stop* +rt-ok+) (< spent n)) do
              (setq going 0)
              (let ((h (isa.avm2:avm2-halt *rt-avm2*)))

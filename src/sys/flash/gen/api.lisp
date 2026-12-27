@@ -97,7 +97,10 @@
      "toExponential" "toFixed" "toPrecision" "toString") (:fn "uint" "valueOf") (:static-const "int"
      "length" 1) (:fn "*" "toLocaleString")))
   ("__AS3__.vec"
-   ("Vector" nil (:dynamic :final)))
+   ("Vector" nil (:dynamic :final) (:prop "Boolean" "fixed") (:prop "uint" "length") (:fn "Vector"
+     "concat" "filter" "reverse" "slice" "sort" "splice") (:fn "Boolean" "every" "some") (:fn "void"
+     "forEach" "insertAt") (:fn "Number" "indexOf" "lastIndexOf") (:fn "String" "join" "toLocaleString"
+     "toString") (:fn "*" "map" "pop" "shift") (:fn "uint" "push" "unshift") (:fn "Object" "removeAt")))
   ("flash.accessibility"
    ("Accessibility" nil (:final) (:static-fn "void" "sendEvent" "updateProperties")
      (:static-get "Boolean" "active"))

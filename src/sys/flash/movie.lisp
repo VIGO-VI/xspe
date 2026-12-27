@@ -34,7 +34,8 @@
 (defconstant +dl-mat+ 8)        ; a b c d tx ty (16.16 scale, twips translate)
 (defconstant +dl-cx+ 14)       ; mult r g b a (8.8), add r g b a
 (defconstant +dl-bstate+ 22)    ; a button's state: 0 up, 1 over, 2 down
-(defconstant +dl-size+ 23)
+(defconstant +dl-obj+ 23)        ; the AVM2 object of a character that is no sprite, or 0
+(defconstant +dl-size+ 24)
 
 (defconstant +mv-cx-base+ (* +mv-max+ +mv-dl-max+ +dl-size+))
 (defconstant +mv-cx-levels+ 40)
@@ -222,7 +223,8 @@
     (declare (type u32 base))
     (dotimes (i +mv-dl-max+)
       (setf (aref *dl* (+ base (* i +dl-size+) +dl-depth+)) #xFFFF
-            (aref *dl* (+ base (* i +dl-size+) +dl-child+)) +mv-none+)))
+            (aref *dl* (+ base (* i +dl-size+) +dl-child+)) +mv-none+
+            (aref *dl* (+ base (* i +dl-size+) +dl-obj+)) 0)))
   (setf (aref *mv-count* mid) 0))
 
 (defun mv-dict-release (mid)
@@ -297,6 +299,16 @@
         (aref *ld-fps* d)
         (mem-read 32 (+ +rt-swfix+ swf-ix-fps)))))
 
+(defun dl-obj-free (e)
+  "display entry E ends or changes its character: its AVM2 object leaves the timeline"
+  (declare (type u32 e))
+  (let ((o (aref *dl* (+ e +dl-obj+))))
+    (declare (type u32 o))
+    (when (/= o 0)
+      (hle-avm2-entry-free o)
+      (setf (aref *dl* (+ e +dl-obj+)) 0)))
+  nil)
+
 (defun mv-free (mid)
   "free MID and every movie it holds"
   (declare (type u16 mid))
@@ -307,6 +319,7 @@
       (declare (type u32 child))
       (when (and (/= child +mv-none+) (< child +mv-max+))
         (mv-free (wrap 16 child)))
+      (dl-obj-free (+ (dl-base mid) (* i +dl-size+)))
       (setf (aref *dl* (+ (dl-base mid) (* i +dl-size+) +dl-child+)) +mv-none+)))
   (hle-movie-clip-unload mid)
   (hle-avm2-movie-unbind mid)
@@ -425,6 +438,7 @@
     (setq *mv-cur-dict* (aref *mv-dict* mid))
     (when (and (/= old +mv-none+) (< old +mv-max+))
       (mv-free (wrap 16 old)))
+    (dl-obj-free base)
     (setf (aref *dl* (+ base +dl-child+)) +mv-none+)
     (let ((s (dict-find cid)))
       (declare (type u32 s))
@@ -746,6 +760,7 @@
       (declare (type u32 base child) (type u16 n))
       (when (and (/= child +mv-none+) (< child +mv-max+))
         (mv-free (wrap 16 child)))
+      (dl-obj-free (+ base (* i +dl-size+)))
       (let ((j i))
         (declare (type u32 j))
         (loop (when (>= (+ j 1) n) (return))
@@ -1042,11 +1057,6 @@
                            (aref *mv-frame* mid) 0))))
               ((= tt swf-tag-show-frame)
                (setf (aref *mv-frame* mid) (wrap 16 (+ 1 (aref *mv-frame* mid))))
-               ;; a real device takes one frame of audio per movie frame
-               (when (= *audio-on* 1)
-                 (let ((fps (ash (movie-dict-fps) -8)))
-                   (declare (type u32 fps))
-                   (when (> fps 0) (sound-submit (wrap 32 (floor +snd-out-rate+ fps))))))
                (hle-movie-frame *rt-avm1* mid)
                (let ((after (aref *mv-cursor* mid)))
                  (declare (type u32 after))
@@ -1272,7 +1282,8 @@
       (let ((child (aref *dl* (+ base (* i +dl-size+) +dl-child+))))
         (declare (type u32 child))
         (when (and (/= child +mv-none+) (< child +mv-max+))
-          (mv-free (wrap 16 child))))))
+          (mv-free (wrap 16 child)))
+        (dl-obj-free (+ base (* i +dl-size+))))))
   (mv-clear mid)
   (draw-clear mid)
   (mv-dict-release mid)
@@ -1432,6 +1443,7 @@
 
 (defun movie-run ()
   "one frame of the root movie and each AVM1 level -> 1, or 0 when it does not run"
+  (audio-frame (movie-dict-fps))
   (if (= *rt-vm* +vm-avm1+)
       (progn
         (hle-movie-pre *rt-avm1*)
@@ -1449,6 +1461,7 @@
           r))
       (let ((r (movie-step 0 0)))
         (when (= *rt-vm* +vm-avm2+)
+          (hle-avm2-loose-step)
           (hle-avm2-loader-tick))
         r)))
 
@@ -1572,7 +1585,8 @@
       (declare (type u16 tt) (type u32 ea))
       (cond ((or (= tt swf-tag-define-shape) (= tt swf-tag-define-shape2)
                  (= tt swf-tag-define-shape3) (= tt swf-tag-define-shape4)
-                 (= tt swf-tag-define-text) (= tt swf-tag-define-text2))
+                 (= tt swf-tag-define-text) (= tt swf-tag-define-text2)
+                 (= tt swf-tag-define-edit-text))
              ;; a shape's ShapeBounds and a text's TextBounds follow the id
              (let ((p (+ ea 2)))
                (declare (type u32 p))

@@ -8,7 +8,7 @@
 
 (define-machine-options "IMAGE: a Flash .swf file (AVM1 or AVM2, FWS or CWS)")
 
-(defconstant +slice+ 100000)
+(defconstant +slice+ 4000000)          ; instructions that a script gets before a frame is shown
 (declaim (type u64 *flash-insns* *flash-slices*))
 (defparameter *flash-insns* 0)
 (defparameter *flash-slices* 0)
@@ -71,7 +71,7 @@
                       ((/= (host-file-read h 0 +rt-swf+ (wrap 32 size)) size) (host-file-close h) fmt-e-io)
                       (t (host-file-close h)
                          (if (and (= (rt-load (wrap 32 size)) 1) (= (rt-start) 1))
-                             fmt-ok
+                             (progn (audio-start) fmt-ok)
                              (progn (rt-report) fmt-e-unsupported)))))))))))
 
 (defun machine-run (until)
@@ -84,9 +84,9 @@
     (when (= *rt-vm* +vm-avm2+)
       (hle-avm2-render)
       (present-frame))
-    (cond ((rt-going-p) +run-go+)
+    ;; a stopped timeline still has events, timers and input: only an error ends an AVM2 movie
+    (cond ((or (rt-going-p) (and (= *rt-vm* +vm-avm2+) (= *rt-stop* +rt-ok+))) +run-go+)
           ((and (= *rt-vm* +vm-avm1+) (/= (isa.avm1:avm1-halt *rt-avm1*) isa.avm1:+halt-run+)) +run-exit+)
-          ((and (= *rt-vm* +vm-avm2+) (= (isa.avm2:avm2-halt *rt-avm2*) isa.avm2:+halt-return+)) +run-exit+)
           (t (rt-report) +run-fault+))))
 
 (defun machine-status ()

@@ -82,7 +82,7 @@
     (declare (type u32 len h))
     (when (< h 0) (return-from sound-play-mp3 0))
     ;; a decoded frame needs at most 16 times its MP3 bytes here
-    (let ((buf (isa.avm1:avm1-alloc *rt-avm1* (wrap 32 (* len 16))))
+    (let ((buf (rt-alloc (wrap 32 (* len 16))))
           (cap (wrap 32 (* len 16)))
           (out 0) (off 0) (ch 0) (rate 44100))
       (declare (type u32 buf cap out off ch rate))
@@ -269,29 +269,53 @@
                 (declare (type s32 s2))
                 (ash (* s2 pg) -16)))))))))
 
-;;; the host's audio device: a block of stereo frames in guest memory
-(defhost host-audio-block ((port u32) (ea u32) (channels u32) (level u32)) nil nil)
+;;; ---- the host's audio device (src/lib/audout.lisp): stereo frames at 48 kHz ----
 
+(defconstant +audio-host-rate+ 48000)
+(defconstant +audio-chunk+ 2048)        ; the most that the mixer does at once
+(declaim (type u32 *audio-phase* *audio-rest*))
 (defparameter *audio-on* 0)
-(defparameter *audio-buf* 0)
-(defparameter *audio-frames* 2048)
+(defparameter *audio-phase* 0)
+(defparameter *audio-rest* 0)           ; part of a sample that the last movie frame left
+
+(defun media-forget ()
+  "forget the sounds and the clip masks: the VM start empties the heap they are in"
+  (dotimes (i +snd-max+) (setf (aref *snd-on* i) 0))
+  (dotimes (i +clip-max+) (setf (aref *clip-mask* i) 0))
+  (setq *audio-on* 0 *audio-phase* 0 *audio-rest* 0)
+  nil)
 
 (defun audio-start ()
-  "set the audio device up: a stereo block in guest memory -> 1, or 0"
-  (when (= *audio-buf* 0)
-    (setq *audio-buf* (isa.avm1:avm1-alloc *rt-avm1* (wrap 32 (* *audio-frames* 4)))))
-  (setq *audio-on* (if (/= *audio-buf* 0) 1 0))
-  *audio-on*)
+  "give the sound of each movie frame to the host from now on"
+  (setq *audio-on* 1))
+
+(defun audio-frame (fps)
+  "the sound of one movie frame at FPS, 8.8 fixed point, whether or not the timeline plays"
+  (declare (type u32 fps))
+  (when (and (= *audio-on* 1) (> fps 0))
+    (let* ((n (+ (* +snd-out-rate+ 256) *audio-rest*)) (left (floor n fps)))
+      (declare (type u32 n left))
+      (setq *audio-rest* (mod n fps))
+      (loop while (> left 0) do
+        (let ((k (min left +audio-chunk+)))
+          (declare (type u32 k))
+          (sound-submit k)
+          (setq left (- left k))))))
+  nil)
 
 (defun sound-submit (frames)
   "mix FRAMES and hand them to the host's audio device -> frames"
   (declare (type u32 frames))
-  (when (or (= *audio-on* 0) (= frames 0)) (return-from sound-submit 0))
-  (when (> frames *audio-frames*) (setq frames *audio-frames*))
+  (when (= *audio-on* 0) (return-from sound-submit 0))
+  (when (> frames +audio-chunk+) (setq frames +audio-chunk+))
   (sound-mix frames)
-  (dotimes (i (* frames 2))
-    (mem-write 16 (+ *audio-buf* (* i 2)) (logand (aref *snd-out* i) #xFFFF) :le))
-  (host-audio-block 0 *audio-buf* 2 #x3F800000)
+  ;; the mixer's rate to the host's: each frame repeated as the ratio says
+  (dotimes (i frames)
+    (setq *audio-phase* (+ *audio-phase* +audio-host-rate+))
+    (loop while (>= *audio-phase* +snd-out-rate+) do
+      (setq *audio-phase* (- *audio-phase* +snd-out-rate+))
+      (audio-put (/ (float (aref *snd-out* (* i 2)) 1.0) 32768.0)
+                 (/ (float (aref *snd-out* (+ (* i 2) 1)) 1.0) 32768.0))))
   frames)
 
 (defun sound-mix (frames)
@@ -419,7 +443,7 @@
   (let* ((n (le32 (+ ea 3)))
          (ch (if (/= (logand fmtb 1) 0) 2 1))
          (rate (snd-rate (logand (ash fmtb -2) 3)))
-         (buf (isa.avm1:avm1-alloc *rt-avm1* (wrap 32 (* n ch 2)))))
+         (buf (rt-alloc (wrap 32 (* n ch 2)))))
     (declare (type u32 n ch rate buf))
     (when (or (= buf 0) (= n 0)) (return-from sound-play-adpcm 0))
     (let ((base (+ ea 7)) (bit 0) (bps 0))

@@ -589,7 +589,8 @@
           (hle-swf-vm-zero-tables)
           ;; the nested movie sees the builtin classes and its own, not the root's
           (setq isa.avm2:*avm2-dom* (vm2-dom-copy cpu *vm2-native-dom*))
-          (setf (isa.avm2:avm2-globals cpu) ng)
+          (setf (isa.avm2:avm2-globals cpu) ng
+                (isa.avm2:avm2-abc cpu) 0)
           (let ((na (hle-swf-vm-parse-abcs cpu ix)))
             (declare (type u32 na))
             (when (> na 0)
@@ -956,7 +957,7 @@
             (when (/= content 0)
               (hle-obj-set-int cpu content *hle-bw-str* lw)
               (hle-obj-set-int cpu content *hle-bh-str* lh)
-              (hle-avm2-clip-link cpu content bmp)
+              (hle-avm2-child-insert cpu content bmp #x7FFFFFFF)
               (hle-swf-register owner content bmp bd px ix lw lh total vm)
               (setq result content))))
         result))))

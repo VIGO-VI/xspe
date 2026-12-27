@@ -930,6 +930,28 @@
           (with-isa (avm1) (set-mem 32 (+ fn-ea +fn-obj+) props))
           (avm1-obj-set cpu props key +t-obj+ (wrap 64 proto))))))
 
+(defun avm1-fn-proto-get (cpu key)
+  "look up property KEY on the global Function prototype -> 1 if found, setting *AVM1-RES*"
+  (declare (type avm1 cpu) (type (unsigned-byte 32) key))
+  (let ((g (avm1-globals cpu))
+        (fk (avm1-lit cpu "Function"))
+        (pk (avm1-lit cpu "prototype"))
+        (fcls 0)
+        (fprops 0)
+        (fproto 0))
+    (declare (type (unsigned-byte 32) g fk pk fcls fprops fproto))
+    (when (and (/= g 0) (/= fk 0) (/= pk 0)
+               (= (avm1-obj-get g fk) 1)
+               (= *avm1-res-tag* +t-fn+))
+      (setq fcls (wrap 32 *avm1-res-val*))
+      (setq fprops (avm1-fn-props cpu fcls))
+      (when (and (/= fprops 0) (= (avm1-obj-get fprops pk) 1)
+                 (= *avm1-res-tag* +t-obj+))
+        (setq fproto (wrap 32 *avm1-res-val*))
+        (when (and (/= fproto 0) (= (avm1-obj-get fproto key) 1))
+          (return-from avm1-fn-proto-get 1))))
+    0))
+
 (defun avm1-prototype-of (cpu tag val)
   "the prototype object of the value (TAG, VAL) -> object address, or 0"
   (declare (type avm1 cpu) (type (unsigned-byte 8) tag) (type (unsigned-byte 64) val))

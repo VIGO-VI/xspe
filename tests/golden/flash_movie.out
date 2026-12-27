@@ -1163,6 +1163,18 @@ false
 abc
 5
 false
+function
+true
+true
+function
+false
+true
+3
+3
+3
+3
+3
+3
 swf: v8 FWS frames 1 fps 24 tags 4 AVM1
 avm1 xml:
 flash: stage 32x32 frames 1

@@ -409,11 +409,6 @@ progress
 4
 4
 complete
-open
-progress
-4
-4
-complete
 avm2: returned
 swf: v9 FWS frames 1 fps 25 tags 5 AVM2
 avm2 bounds:
@@ -2151,10 +2146,10 @@ completeB
 avm2: returned
 swf: v8 FWS frames 1 fps 24 tags 4 AVM1
 flash: stage 100x100 frames 1
-draw size 100x100 red 2500 green 119 px FFFF0000 line FF00FF00
+draw size 100x100 red 2500 green 332 px FFFF0000 line FF00FF00
 swf: v8 FWS frames 1 fps 24 tags 4 AVM1
 flash: stage 100x100 frames 1
-draw clone red 1600 green 119 red px FFFF0000 green px FF00FF00
+draw clone red 1600 green 332 red px FFFF0000 green px FF00FF00
 swf: v8 FWS frames 1 fps 24 tags 5 AVM1
 flash: stage 64x64 frames 1
 50
@@ -2178,7 +2173,7 @@ flash: stage 128x192 frames 1
 avm1 edit wrap hash 11F2FF36DE8588D8 red 1400 white 5626 blue 0 black 17550 px-overflowline FFFFFFFF px-l2 FFFF0000 px-l3 FFFF0000 px-l4 FFFF0000 px-control FFFF0000 px-out FF000000
 swf: v8 FWS frames 1 fps 24 tags 10 AVM1
 flash: stage 128x192 frames 1
-avm1 edit cx hash 11EEE39989FA6F4C half 100 full 100 box 1344 frame 156 line 41 green 0 red 0 black 22835 px-half FF7E0000 px-full FF8F0020 px-box FF8FFF5F px-frame FF100020 px-out FF000000
+avm1 edit cx hash 11EEE39951EE8C4C half 100 full 100 box 1344 frame 156 line 40 green 0 red 0 black 22836 px-half FF7E0000 px-full FF8F0020 px-box FF8FFF5F px-frame FF100020 px-out FF000000
 swf: v8 FWS frames 1 fps 24 tags 6 AVM1
 flash: stage 64x64 frames 1
 avm1 edit alpha hash 007F89C203C20000 semi 100 red 0 black 3996 px-glyph FF7F0000
@@ -2370,7 +2365,7 @@ flash: stage 0x0 frames 1
 86
 42
 hello
-1
+1.5
 true
 null
 2
@@ -2428,11 +2423,11 @@ hi,9
 4000000000
 7
 4000000000
-1
+1.5
 11
-1
+1.5
 avm2: returned
-swf: v9 FWS frames 1 fps 25 tags 5 AVM2
+swf: v9 FWS frames 1 fps 25 tags 4 AVM2
 flash: stage 0x0 frames 1
 Box
 42
@@ -2448,15 +2443,15 @@ avm2: returned
 swf: v9 FWS frames 1 fps 25 tags 4 AVM2
 flash: stage 0x0 frames 1
 7
-Dictionary
+flash.utils::Dictionary
 8
 7
-Dictionary
+flash.utils::Dictionary
 8
 42
 14
 7
-Dictionary
+flash.utils::Dictionary
 14
 avm2: returned
 swf: v9 FWS frames 1 fps 25 tags 4 AVM2
@@ -2478,7 +2473,7 @@ undefined
 undefined
 0
 avm2: returned
-swf: v9 FWS frames 1 fps 25 tags 5 AVM2
+swf: v9 FWS frames 1 fps 25 tags 4 AVM2
 flash: stage 0x0 frames 1
 Box
 42
@@ -2516,11 +2511,11 @@ mouseDown
 avm2: returned
 swf: v9 FWS frames 1 fps 25 tags 8 AVM2
 flash: stage 0x0 frames 1
-clip
-root1
 clip ctor
 clip
-42
+undefined
+clip
+root1
 avm2: returned
 avm2 clip hash 008007BD99655E5D red 1521 px FFFF0000
 swf: v9 FWS frames 1 fps 25 tags 5 AVM2
@@ -2726,7 +2721,7 @@ bounds-in true
 shape-gap false
 avm2: returned
 avm2 mask hash 44AA79AC3C7C0A28 red 4000 green 0 blue 0 yellow 1200 magenta 200 in px FFFF0000 out px FFFFFFFF alpha px FFFFFFFF nested px FFFFFF00
-swf: v9 FWS frames 1 fps 25 tags 6 AVM2
+swf: v9 FWS frames 1 fps 25 tags 5 AVM2
 avm2 font hit:
 flash: stage 0x0 frames 1
 glyph-in true
@@ -2746,7 +2741,7 @@ mask-out false
 shape-out false
 holder-out false
 avm2: returned
-avm2 placed mask hash 0C7FFF9FF0800360 red 4800 green 0 blue 1600 blue px FF0000FF red px FFFF0000 out px FFFFFFFF
+avm2 placed mask hash 0C802592D16CFC80 red 6400 green 0 blue 0 blue px FFFF0000 red px FFFF0000 out px FFFFFFFF
 swf: v9 FWS frames 1 fps 25 tags 5 AVM2
 avm2 mouse flags:
 flash: stage 0x0 frames 1

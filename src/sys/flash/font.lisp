@@ -2,7 +2,7 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; DefineFont (10), DefineFont2 (48) and DefineFont3 (75) hold glyph shapes
-;;;; in a 1024-unit em [SWF19]. DefineText (11) and DefineText2 (33) place a
+;;;; in a 1024-unit em, of 20 parts each in DefineFont3 [SWF19]. DefineText (11) and DefineText2 (33) place a
 ;;;; glyph by font id, height in twips and pen position. A glyph is drawn by
 ;;;; copying its SHAPERECORDs behind a one-style DefineShape header, so the
 ;;;; shape parser and rasterizer do the work.
@@ -50,7 +50,7 @@
 (defun fg-buf ()
   "the scratch shape buffer, allocated once"
   (when (= *fg-buf* 0)
-    (setq *fg-buf* (isa.avm1:avm1-alloc *rt-avm1* +fg-buf-size+)))
+    (setq *fg-buf* (rt-alloc +fg-buf-size+)))
   *fg-buf*)
 
 (defun font-glyph (s idx)
@@ -161,7 +161,7 @@
   (declare (type u32 font glyph height color cx-base) (type s32 penx peny))
   (let ((s (dict-find (wrap 16 font))))
     (declare (type u32 s))
-    (when (or (= s #xFFFFFFFF) (> height 4096))
+    (when (or (= s #xFFFFFFFF) (> height 65535))
       (return-from glyph-draw nil))
     (when (= (font-glyph s glyph) 1)
       (let ((n (glyph-buf color)))
@@ -169,7 +169,10 @@
         (when (> n 0)
           (let ((mb *mx-base*)
                 (lv (floor *mx-base* 6))
-                (sc (wrap 32 (* height 64))))
+                ;; the em is 1024 units, and a DefineFont3 unit is a twentieth of that [SWF19]
+                (sc (if (= (aref *ch-type* s) swf-tag-define-font3)
+                        (floor (* height 16) 5)
+                        (* height 64))))
             (declare (type u32 mb lv) (type s32 sc))
             (mx-compose-vals (wrap 32 (+ lv 1))
                              (sext 32 (aref *tx-mat* 0)) (sext 32 (aref *tx-mat* 1))
@@ -227,11 +230,12 @@
                     (when (/= (logand fl 4) 0)
                       (setq color (if (= tt swf-tag-define-text2) (text-rgba p) (text-rgb p)))
                       (setq p (+ p (if (= tt swf-tag-define-text2) 4 3))))
-                    (when (/= (logand fl 2) 0)
-                      (setq peny (sext 32 (wrap 32 (+ peny (sext 16 (le16 p))))))
-                      (setq p (+ p 2)))
+                    ;; XOffset, then YOffset: the pen's new place in the text [SWF19]
                     (when (/= (logand fl 1) 0)
-                      (setq penx (sext 32 (wrap 32 (+ penx (sext 16 (le16 p))))))
+                      (setq penx (sext 16 (le16 p)))
+                      (setq p (+ p 2)))
+                    (when (/= (logand fl 2) 0)
+                      (setq peny (sext 16 (le16 p)))
                       (setq p (+ p 2)))
                     (when (/= (logand fl 8) 0)
                       (setq height (le16 p))
@@ -1204,7 +1208,7 @@
         ;; InitialText, then an AVM1 timeline variable when one is bound
         (when (and (= has-text 1) (<= p end))
           (setq init-ea p init-len (edit-text-cstr-len p end)))
-        (when (> var-len 0)
+        (when (or (> var-len 0) (= *rt-vm* +vm-avm2+))
           (when (= (hle-edit-text-value *mv-draw-mid* var-ea var-len) 1)
             (setq init-ea *hle-edit-text-ea* init-len *hle-edit-text-len*)))
         (when (= border 1)

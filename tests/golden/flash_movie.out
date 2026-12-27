@@ -2332,7 +2332,13 @@ false
 true
 A B
 <P ALIGN="LEFT"><FONT FACE="Times New Roman" SIZE="12" COLOR="#0000FF" LETTERSPACING="0" KERNING="0">A B</FONT></P>
-avm1 htmltext hash 007F8B4070B6ECA0 red 170 blue 80 black 3846
+G
+<TEXTFORMAT LEFTMARGIN="5" RIGHTMARGIN="6" INDENT="2" LEADING="3"><P ALIGN="LEFT"><FONT FACE="Times New Roman" SIZE="12" COLOR="#0000FF" LETTERSPACING="0" KERNING="0">G</FONT></P></TEXTFORMAT>
+5
+6
+2
+3
+avm1 htmltext hash 007F8B406EB6A8E6 red 170 blue 44 black 3882
 wide edge ok
 swf: v9 FWS frames 2 fps 25 tags 6 AVM2
 avm2 frame scripts:

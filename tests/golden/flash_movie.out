@@ -2308,6 +2308,28 @@ block
 8
 65280
 avm1 textformat hash 007F8EAD71FD587C red 181 blue 90 green 19 black 3806
+swf: v8 FWS frames 1 fps 24 tags 4 AVM1
+flash: stage 64x64 frames 1
+AB
+C<D
+A<font color="#FF0000" size="18">B<br>C</font>&lt;<b>D</b>
+true
+18
+16711680
+false
+Times New Roman
+12
+0
+false
+true
+12
+<b>P</b>
+<b>P</b>
+EF
+12
+0
+false
+avm1 htmltext hash 007F8B406C480000 red 170 black 3926
 wide edge ok
 swf: v9 FWS frames 2 fps 25 tags 6 AVM2
 avm2 frame scripts:

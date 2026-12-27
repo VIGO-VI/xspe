@@ -1004,6 +1004,16 @@ NaN
 NaN
 NaN
 100
+0
+1
+1
+1
+NaN
+NaN
+NaN
+63
+-63
+778
 16
 a
 42
@@ -1039,6 +1049,19 @@ undefined
 4
 foo
 done
+[object]
+NaN
+[object Object]
+abc
+zzz
+abc
+5
+9
+true
+false
+Thu Jan 1 00:00:00 GMT+0000 1970
+Thu Jan 1 00:00:00 GMT+0000 1970
+0
 swf: v8 FWS frames 1 fps 24 tags 4 AVM1
 avm1 date:
 flash: stage 32x32 frames 1

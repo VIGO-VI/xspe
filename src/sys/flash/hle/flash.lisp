@@ -2714,39 +2714,36 @@
       (let* ((nargs (isa.avm1:avm1-to-u32 nt nv))
              (base (wrap 16 (- sp 3 nargs)))
              (o (wrap 32 ov))
-             (mname (wrap 32 mv)))
-        (declare (type u32 nargs o mname) (type u16 base))
-        (when (and (= (hle-avm1-wrapper-get cpu o (make-avm1-lit cpu "__str")) 1)
-                   (= *hle-avm1-wtag* isa.avm1:+t-str+))
-          (when (= (hle-avm1-str-method cpu (wrap 32 *hle-avm1-wval*)
-                                        mname nargs base) 1)
-            (return-from hle-avm1-call-method 1)))
-        (when (and (= (hle-avm1-wrapper-get cpu o (make-avm1-lit cpu "__bool")) 1)
-                   (= *hle-avm1-wtag* isa.avm1:+t-bool+))
-          (when (= nargs 0)
-            (cond ((mov-name-is mname "toString")
-                   (let ((st (isa.avm1:avm1-val-to-str
-                              cpu isa.avm1:+t-bool+ *hle-avm1-wval*)))
-                     (declare (type u32 st))
-                     (return-from hle-avm1-call-method
-                       (hle-avm1-ret cpu base isa.avm1:+t-str+ (wrap 64 st)))))
-                  ((mov-name-is mname "valueOf")
-                   (return-from hle-avm1-call-method
-                     (hle-avm1-ret cpu base isa.avm1:+t-bool+
-                                   (wrap 64 *hle-avm1-wval*)))))))
-        (when (and (= (hle-avm1-wrapper-get cpu o (make-avm1-lit cpu "__num")) 1)
-                   (= *hle-avm1-wtag* isa.avm1:+t-num+))
-          (when (= nargs 0)
-            (cond ((mov-name-is mname "toString")
-                   (let ((st (isa.avm1:avm1-val-to-str
-                              cpu isa.avm1:+t-num+ *hle-avm1-wval*)))
-                     (declare (type u32 st))
-                     (return-from hle-avm1-call-method
-                       (hle-avm1-ret cpu base isa.avm1:+t-str+ (wrap 64 st)))))
-                  ((mov-name-is mname "valueOf")
-                   (return-from hle-avm1-call-method
-                     (hle-avm1-ret cpu base isa.avm1:+t-num+
-                                   *hle-avm1-wval*))))))))
+             (mname (wrap 32 mv))
+             (wk (isa.avm1:avm1-obj-native-kind o))
+             (wv (isa.avm1:avm1-obj-native-val o)))
+        (declare (type u32 nargs o mname wk) (type u16 base) (type u64 wv))
+        (cond
+          ((= wk 1)
+           (when (= (hle-avm1-str-method cpu (wrap 32 wv) mname nargs base) 1)
+             (return-from hle-avm1-call-method 1)))
+          ((= wk 3)
+           (when (= nargs 0)
+             (cond ((mov-name-is mname "toString")
+                    (let ((st (isa.avm1:avm1-val-to-str
+                               cpu isa.avm1:+t-bool+ wv)))
+                      (declare (type u32 st))
+                      (return-from hle-avm1-call-method
+                        (hle-avm1-ret cpu base isa.avm1:+t-str+ (wrap 64 st)))))
+                   ((mov-name-is mname "valueOf")
+                    (return-from hle-avm1-call-method
+                      (hle-avm1-ret cpu base isa.avm1:+t-bool+ wv))))))
+          ((= wk 2)
+           (when (= nargs 0)
+             (cond ((mov-name-is mname "toString")
+                    (let ((st (isa.avm1:avm1-val-to-str
+                               cpu isa.avm1:+t-num+ wv)))
+                      (declare (type u32 st))
+                      (return-from hle-avm1-call-method
+                        (hle-avm1-ret cpu base isa.avm1:+t-str+ (wrap 64 st)))))
+                   ((mov-name-is mname "valueOf")
+                    (return-from hle-avm1-call-method
+                      (hle-avm1-ret cpu base isa.avm1:+t-num+ wv)))))))))
     ;; AVM1 Date instances
     (when (and (= mt isa.avm1:+t-str+) (= ot isa.avm1:+t-obj+) (/= ov 0)
                (= (hle-avm1-date-p cpu (wrap 32 ov)) 1))
@@ -8225,15 +8222,6 @@
 (defparameter *hle-avm1-wtag* 0)
 (defparameter *hle-avm1-wval* 0)
 
-(defun hle-avm1-wrapper-get (cpu o key)
-  "read hidden primitive property KEY of wrapper O into *HLE-AVM1-WTAG/WVAL* -> 1 if found"
-  (declare (type isa.avm1:avm1 cpu) (type u32 o key))
-  (if (and (/= o 0) (/= key 0) (= (isa.avm1:avm1-obj-get o key) 1))
-      (progn (setq *hle-avm1-wtag* isa.avm1:*avm1-res-tag*
-                   *hle-avm1-wval* isa.avm1:*avm1-res-val*)
-             1)
-      0))
-
 (defun hle-avm1-array-add-args (cpu o base nargs)
   "store constructor arguments as decimal keys in array object O"
   (declare (type isa.avm1:avm1 cpu) (type u32 o) (type u16 base) (type u32 nargs))
@@ -8299,8 +8287,7 @@
         (when (/= proto 0) (isa.avm1:avm1-obj-set-proto o proto))
         (cond
           ((= tag isa.avm1:+t-str+)
-           (isa.avm1:avm1-obj-set cpu o (make-avm1-lit cpu "__str")
-                                   isa.avm1:+t-str+ val)
+           (isa.avm1:avm1-obj-set-native cpu o 1 isa.avm1:+t-str+ 0 0 val)
            (let ((len 0))
              (declare (type u32 len))
              (when (/= (wrap 32 val) 0)
@@ -8308,16 +8295,13 @@
                             (mem 32 (+ (wrap 32 val) isa.avm1:+str-len+)))))
              (mov-prop-set-int cpu o "length" (wrap 32 len))))
           ((= tag isa.avm1:+t-num+)
-           (isa.avm1:avm1-obj-set cpu o (make-avm1-lit cpu "__num")
-                                   isa.avm1:+t-num+ val))
+           (isa.avm1:avm1-obj-set-native cpu o 2 isa.avm1:+t-num+ 0 0 val))
           ((= tag isa.avm1:+t-int+)
-           (isa.avm1:avm1-obj-set cpu o (make-avm1-lit cpu "__num")
-                                   isa.avm1:+t-num+
-                                   (isa.avm1:avm1-to-f64 tag val)))
+           (isa.avm1:avm1-obj-set-native cpu o 2 isa.avm1:+t-num+ 0 0
+                                         (isa.avm1:avm1-to-f64 tag val)))
           ((= tag isa.avm1:+t-bool+)
-           (isa.avm1:avm1-obj-set cpu o (make-avm1-lit cpu "__bool")
-                                   isa.avm1:+t-bool+
-                                   (wrap 64 (if (/= val 0) 1 0)))))))
+           (isa.avm1:avm1-obj-set-native cpu o 3 isa.avm1:+t-bool+ 0 0
+                                         (wrap 64 (if (/= val 0) 1 0)))))))
     o))
 
 (defun hle-avm1-string-wrapper-init (cpu o base nargs)
@@ -8336,8 +8320,7 @@
     (let ((len (if (= sv 0) 0 (with-isa (isa.avm1:avm1)
                                       (mem 32 (+ sv isa.avm1:+str-len+))))))
       (declare (type u32 len))
-      (isa.avm1:avm1-obj-set cpu o (make-avm1-lit cpu "__str")
-                             isa.avm1:+t-str+ (wrap 64 sv))
+      (isa.avm1:avm1-obj-set-native cpu o 1 isa.avm1:+t-str+ 0 0 (wrap 64 sv))
       (mov-prop-set-int cpu o "length" (wrap 32 len))))
   o)
 
@@ -8352,8 +8335,7 @@
         (setq bits (isa.avm1:avm1-to-f64
                     (aref (isa.avm1:avm1-tags cpu) i0)
                     (aref (isa.avm1:avm1-vals cpu) i0)))))
-    (isa.avm1:avm1-obj-set cpu o (make-avm1-lit cpu "__num")
-                           isa.avm1:+t-num+ bits))
+    (isa.avm1:avm1-obj-set-native cpu o 2 isa.avm1:+t-num+ 0 0 bits))
   o)
 
 (defun hle-avm1-boolean-wrapper-init (cpu o base nargs)
@@ -8367,8 +8349,7 @@
         (setq bv (wrap 32 (isa.avm1:avm1-to-bool
                            (aref (isa.avm1:avm1-tags cpu) i0)
                            (aref (isa.avm1:avm1-vals cpu) i0))))))
-    (isa.avm1:avm1-obj-set cpu o (make-avm1-lit cpu "__bool")
-                           isa.avm1:+t-bool+ (wrap 64 bv)))
+    (isa.avm1:avm1-obj-set-native cpu o 3 isa.avm1:+t-bool+ 0 0 (wrap 64 bv)))
   o)
 
 (defparameter *avm1-date-class* 0)
@@ -8665,31 +8646,22 @@
                (tm (hle-date-make-time hr mi se ms)))
            (declare (type u64 day tm))
            (setq tv (hle-date-make-date day tm))))))
-    (isa.avm1:avm1-obj-set cpu o (make-avm1-lit cpu "__date")
-                           isa.avm1:+t-bool+ 1)
-    (isa.avm1:avm1-obj-set cpu o (make-avm1-lit cpu "__time")
-                           isa.avm1:+t-num+ tv)
-    (isa.avm1:avm1-obj-set cpu o (make-avm1-lit cpu "__datestr")
-                           isa.avm1:+t-str+
-                           (wrap 64 (hle-avm1-date-to-string cpu tv))))
+    (isa.avm1:avm1-obj-set-native
+     cpu o 4 isa.avm1:+t-num+ 1
+     (wrap 32 (hle-avm1-date-to-string cpu tv)) tv))
   o)
 
 (defun hle-avm1-date-p (cpu o)
   "1 if object O is an AVM1 Date instance"
   (declare (type isa.avm1:avm1 cpu) (type u32 o))
-  (if (and (/= o 0)
-           (= (isa.avm1:avm1-obj-get o (make-avm1-lit cpu "__date")) 1)
-           (= isa.avm1:*avm1-res-tag* isa.avm1:+t-bool+)
-           (/= isa.avm1:*avm1-res-val* 0))
-      1 0))
+  (if (= (isa.avm1:avm1-obj-native-kind o) 4) 1 0))
 
 (defun hle-avm1-date-time (cpu o)
   "the stored milliseconds of AVM1 Date object O -> f64 bits"
   (declare (type isa.avm1:avm1 cpu) (type u32 o))
-  (if (and (/= o 0)
-           (= (isa.avm1:avm1-obj-get o (make-avm1-lit cpu "__time")) 1)
-           (= isa.avm1:*avm1-res-tag* isa.avm1:+t-num+))
-      isa.avm1:*avm1-res-val*
+  (if (and (= (isa.avm1:avm1-obj-native-kind o) 4)
+           (= (isa.avm1:avm1-obj-native-timep o) 1))
+      (isa.avm1:avm1-obj-native-val o)
       #x7FF8000000000000))
 
 (defun hle-avm1-date-get-field (time which)
@@ -8735,11 +8707,9 @@
   (declare (type isa.avm1:avm1 cpu) (type u32 o) (type u64 tv))
   (let ((ct (hle-date-clip tv)))
     (declare (type u64 ct))
-    (isa.avm1:avm1-obj-set cpu o (make-avm1-lit cpu "__time")
-                           isa.avm1:+t-num+ ct)
-    (isa.avm1:avm1-obj-set cpu o (make-avm1-lit cpu "__datestr")
-                           isa.avm1:+t-str+
-                           (wrap 64 (hle-avm1-date-to-string cpu ct)))
+    (isa.avm1:avm1-obj-set-native
+     cpu o 4 isa.avm1:+t-num+ 1
+     (wrap 32 (hle-avm1-date-to-string cpu ct)) ct)
     ct))
 
 (defun hle-avm1-date-set-arg (cpu base nargs k rel def)

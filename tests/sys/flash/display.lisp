@@ -7693,7 +7693,19 @@
                      (isa.avm1::action-push (:i32 0) (:reg 13) (:str "getTime"))
                      (isa.avm1::action-call-method) (isa.avm1::action-trace)
                      (isa.avm1::action-push (:reg 13))
-                     (isa.avm1::action-trace)))))
+                     (isa.avm1::action-trace)
+                     ;; SWF 8 uses Euclidean time-within-day for YMD setters
+                     (isa.avm1::action-push (:i32 -1) (:i32 1)
+                                            (:str "Date"))
+                     (isa.avm1::action-new-object)
+                     (isa.avm1::action-store-register 14)
+                     (isa.avm1::action-pop)
+                     (isa.avm1::action-push (:i32 2000) (:i32 1)
+                                            (:reg 14) (:str "setFullYear"))
+                     (isa.avm1::action-call-method) (isa.avm1::action-pop)
+                     (isa.avm1::action-push (:i32 0) (:reg 14)
+                                            (:str "getUTCDate"))
+                     (isa.avm1::action-call-method) (isa.avm1::action-trace)))))
          (bg (tsw-tag 9 (list 0 0 0)))
          (show (tsw-tag 1 nil))
          (end (tsw-tag 0 nil))
@@ -7705,6 +7717,37 @@
 (defparameter *avm1-date-swf*
   (make-array +avm1-date-size+ :element-type '(unsigned-byte 8)
               :initial-contents *avm1-date-swf-bytes*))
+
+;; AVM1 Date time-within-day rounding on SWF 7.
+(defparameter *avm1-date-swf7-swf-bytes*
+  (let* ((act (tsw-tag 12
+                 (isa.avm1:avm1-assemble
+                   '(
+                     (isa.avm1::action-push (:i32 -1) (:i32 1)
+                                            (:str "Date"))
+                     (isa.avm1::action-new-object)
+                     (isa.avm1::action-store-register 1)
+                     (isa.avm1::action-pop)
+                     (isa.avm1::action-push (:i32 2000) (:i32 1)
+                                            (:reg 1) (:str "setFullYear"))
+                     (isa.avm1::action-call-method)
+                     (isa.avm1::action-pop)
+                     (isa.avm1::action-push (:i32 0) (:reg 1)
+                                            (:str "getUTCDate"))
+                     (isa.avm1::action-call-method)
+                     (isa.avm1::action-trace)))))
+         (bg (tsw-tag 9 (list 0 0 0)))
+         (show (tsw-tag 1 nil))
+         (end (tsw-tag 0 nil))
+         (body (append (tsw-rect 0 640 0 640) (list 0 24) (tsw-u16 1)
+                       bg act show end))
+         (flen (+ 8 (length body))))
+    (append (list 70 87 83 7) (tsw-u32 flen) body)))
+(defconstant +avm1-date-swf7-size+
+  (length *avm1-date-swf7-swf-bytes*))
+(defparameter *avm1-date-swf7-swf*
+  (make-array +avm1-date-swf7-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm1-date-swf7-swf-bytes*))
 
 ;; AVM1 Function class object, prototype, call/apply and constructor behavior.
 (defparameter *avm1-function-swf-bytes*
@@ -16097,6 +16140,13 @@
   (put-table +rt-swf+ *avm1-date-swf* 0 +avm1-date-size+)
   (when (= (rt-load +avm1-date-size+) 1)
     (host-write-string "avm1 date:") (host-newline)
+    (when (= (rt-start) 1)
+      (movie-run))
+    (rt-report))
+  ;; AVM1 Date time-within-day rounding on SWF 7
+  (put-table +rt-swf+ *avm1-date-swf7-swf* 0 +avm1-date-swf7-size+)
+  (when (= (rt-load +avm1-date-swf7-size+) 1)
+    (host-write-string "avm1 date swf7:") (host-newline)
     (when (= (rt-start) 1)
       (movie-run))
     (rt-report))

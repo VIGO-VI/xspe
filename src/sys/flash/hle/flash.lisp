@@ -8741,13 +8741,20 @@
   (declare (type u64 time))
   (fround-int :f64 :rdn (fdiv :f64 :rne time (fconst :f64 86400000.0d0))))
 
-(defun hle-date-time-within-day (time)
-  "f64 milliseconds within the day of f64 millisecond TIME"
-  (declare (type u64 time))
-  (let* ((d (hle-date-day-f64 time))
-         (dm (fmul :f64 :rne d (fconst :f64 86400000.0d0))))
-    (declare (type u64 d dm))
-    (fsub :f64 :rne time dm)))
+(defun hle-date-time-within-day (time swfver)
+  "f64 milliseconds within the day of f64 millisecond TIME for SWFVER"
+  (declare (type u64 time) (type u32 swfver))
+  (if (<= swfver 7)
+      (let* ((dayms (fconst :f64 86400000.0d0))
+             (q (fround-int :f64 :rtz
+                            (fdiv :f64 :rne time dayms)))
+             (dm (fmul :f64 :rne q dayms)))
+        (declare (type u64 q dm))
+        (fsub :f64 :rne time dm))
+      (let* ((d (hle-date-day-f64 time))
+             (dm (fmul :f64 :rne d (fconst :f64 86400000.0d0))))
+        (declare (type u64 d dm))
+        (fsub :f64 :rne time dm))))
 
 (defun hle-date-clamp-i32-f64 (x)
   "f64 X clamped to the i32 range with NaN and out-of-range at i32 minimum"
@@ -8802,7 +8809,8 @@
         (t
          (setq da (hle-avm1-date-set-arg cpu base nargs k 0 #x7FF8000000000000))))
       (let* ((day (hle-date-make-day y mo da))
-             (wt (hle-date-time-within-day tv))
+             (wt (hle-date-time-within-day
+                  tv (wrap 32 (isa.avm1:avm1-swfver cpu))))
              (res (hle-date-make-date day wt)))
         (declare (type u64 day wt res))
         (hle-avm1-date-store cpu o res)))))

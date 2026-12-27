@@ -1164,6 +1164,11 @@ Invalid Date
 0
 0
 Thu Jan 1 00:00:00 GMT+0000 1970
+31
+swf: v7 FWS frames 1 fps 24 tags 4 AVM1
+avm1 date swf7:
+flash: stage 32x32 frames 1
+30
 swf: v8 FWS frames 1 fps 24 tags 4 AVM1
 avm1 function:
 flash: stage 32x32 frames 1

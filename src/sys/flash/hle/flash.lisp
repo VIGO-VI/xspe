@@ -5358,6 +5358,9 @@
 (defconstant +hle-avm1-acc-tr-bounds-get+ #xC00C)
 (defconstant +hle-avm1-acc-tr-concat-matrix-get+ #xC00D)
 (defconstant +hle-avm1-acc-tr-concat-color-get+ #xC00E)
+(defconstant +hle-avm1-acc-xml-prefix-get+ #xC01F)
+(defconstant +hle-avm1-acc-xml-localname-get+ #xC020)
+(defconstant +hle-avm1-acc-xml-nsuri-get+ #xC021)
 (defconstant +hle-avm1-acc-left-set+ #xC011)
 (defconstant +hle-avm1-acc-right-set+ #xC012)
 (defconstant +hle-avm1-acc-top-set+ #xC013)
@@ -5372,6 +5375,9 @@
 (defconstant +hle-avm1-acc-tr-bounds-set+ #xC01C)
 (defconstant +hle-avm1-acc-tr-concat-matrix-set+ #xC01D)
 (defconstant +hle-avm1-acc-tr-concat-color-set+ #xC01E)
+(defconstant +hle-avm1-acc-xml-prefix-set+ #xC02F)
+(defconstant +hle-avm1-acc-xml-localname-set+ #xC030)
+(defconstant +hle-avm1-acc-xml-nsuri-set+ #xC031)
 (defparameter *hle-avm1-ftag* 0)
 (defparameter *hle-avm1-fval* 0)
 (defparameter *hle-avm1-atag* 0)
@@ -5544,6 +5550,12 @@
          (hle-avm1-transform-concat-matrix-get cpu o))
         ((= token +hle-avm1-acc-tr-concat-color-get+)
          (hle-avm1-transform-concat-color-get cpu o))
+        ((= token +hle-avm1-acc-xml-prefix-get+)
+         (hle-avm1-xml-prefix-get cpu o))
+        ((= token +hle-avm1-acc-xml-localname-get+)
+         (hle-avm1-xml-localname-get cpu o))
+        ((= token +hle-avm1-acc-xml-nsuri-get+)
+         (hle-avm1-xml-nsuri-get cpu o))
         (t (hle-avm1-rect-accessor-get cpu o token)))
   nil)
 
@@ -5563,6 +5575,10 @@
         ((= token +hle-avm1-acc-tr-concat-matrix-set+)
          nil)
         ((= token +hle-avm1-acc-tr-concat-color-set+)
+         nil)
+        ((or (= token +hle-avm1-acc-xml-prefix-set+)
+             (= token +hle-avm1-acc-xml-localname-set+)
+             (= token +hle-avm1-acc-xml-nsuri-set+))
          nil)
         (t (hle-avm1-rect-accessor-set cpu o token tag val)))
   nil)
@@ -9503,6 +9519,195 @@
       (wrap 32 *hle-avm1-wval*)
       0))
 
+(defun hle-avm1-xml-str-len (s)
+  "the byte length of AVM1 string record S, or 0"
+  (declare (type u32 s))
+  (if (= s 0) 0
+      (with-isa (isa.avm1:avm1)
+        (mem 32 (+ s isa.avm1:+str-len+)))))
+
+(defun hle-avm1-xml-str-colon (s len)
+  "the first ':' index in string record S of length LEN, or -1"
+  (declare (type u32 s len))
+  (let ((i 0) (r -1))
+    (declare (type u32 i) (type s32 r))
+    (loop while (and (< i len) (= r -1)) do
+      (when (= (mem-read 8 (+ s isa.avm1:+str-data+ i)) 58)
+        (setq r (wrap 32 i)))
+      (setq i (+ i 1)))
+    r))
+
+(defun hle-avm1-xml-elem-name (cpu o)
+  "the element nodeName string record of XML node O, or 0 for text and document nodes"
+  (declare (type isa.avm1:avm1 cpu) (type u32 o))
+  (when (= (hle-avm1-xml-prop cpu o (make-avm1-lit cpu "nodeType")) 1)
+    (when (= *hle-avm1-wtag* isa.avm1:+t-int+)
+      (when (= (wrap 32 *hle-avm1-wval*) 1)
+        (return-from hle-avm1-xml-elem-name
+          (hle-avm1-xml-node-name-str cpu o)))))
+  0)
+
+(defun hle-avm1-xml-prefix-str (cpu name)
+  "the namespace prefix string record of element NAME, or 0"
+  (declare (type isa.avm1:avm1 cpu) (type u32 name))
+  (if (= name 0)
+      0
+      (let* ((len (hle-avm1-xml-str-len name))
+             (colon (hle-avm1-xml-str-colon name len)))
+        (declare (type u32 len) (type s32 colon))
+        (if (and (>= colon 0) (< (+ colon 1) len))
+            (hle-avm1-xml-substr cpu name 0 (wrap 32 colon))
+            (make-avm1-lit cpu "")))))
+
+(defun hle-avm1-xml-localname-str (cpu name)
+  "the localName string record of element NAME, or 0"
+  (declare (type isa.avm1:avm1 cpu) (type u32 name))
+  (if (= name 0)
+      0
+      (let* ((len (hle-avm1-xml-str-len name))
+             (colon (hle-avm1-xml-str-colon name len)))
+        (declare (type u32 len) (type s32 colon))
+        (if (and (>= colon 0) (< (+ colon 1) len))
+            (hle-avm1-xml-substr cpu name (wrap 32 (+ colon 1)) len)
+            name))))
+
+(defun hle-avm1-xml-ns-key-p (key klen prefix plen)
+  "1 if attribute KEY is an xmlns declaration matching namespace PREFIX"
+  (declare (type u32 key klen prefix plen))
+  (if (and (>= klen 5)
+           (= (mem-read 8 (+ key isa.avm1:+str-data+ 0)) 120)
+           (= (mem-read 8 (+ key isa.avm1:+str-data+ 1)) 109)
+           (= (mem-read 8 (+ key isa.avm1:+str-data+ 2)) 108)
+           (= (mem-read 8 (+ key isa.avm1:+str-data+ 3)) 110)
+           (= (mem-read 8 (+ key isa.avm1:+str-data+ 4)) 115))
+      (if (= plen 0)
+          1
+          (if (and (= klen (+ 6 plen))
+                   (= (mem-read 8 (+ key isa.avm1:+str-data+ 5)) 58))
+              (let ((i 0) (ok 1))
+                (declare (type u32 i ok))
+                (loop while (and (< i plen) (= ok 1)) do
+                  (unless (= (mem-read 8 (+ key isa.avm1:+str-data+ 6 i))
+                             (mem-read 8 (+ prefix isa.avm1:+str-data+ i)))
+                    (setq ok 0))
+                  (setq i (+ i 1)))
+                ok)
+              0))
+      0))
+
+(defun hle-avm1-xml-lookup-ns (cpu node prefix)
+  "look up namespace URI PREFIX on XML node NODE and its ancestors -> 1 if found"
+  (declare (type isa.avm1:avm1 cpu) (type u32 node prefix))
+  (let ((cur node) (steps 0) (found 0)
+        (plen (hle-avm1-xml-str-len prefix)))
+    (declare (type u32 cur steps found plen))
+    (loop while (and (/= cur 0) (< steps 256) (= found 0)) do
+      (let ((attrs (hle-avm1-xml-attrs cpu cur)))
+        (declare (type u32 attrs))
+        (when (/= attrs 0)
+          (let ((n (isa.avm1:avm1-obj-count attrs))
+                (i 0))
+            (declare (type u32 n i))
+            (loop while (and (< i n) (= found 0)) do
+              (let ((key (isa.avm1::avm1-obj-key-at attrs i)))
+                (declare (type u32 key))
+                (when (and (/= key 0)
+                           (= (hle-avm1-xml-ns-key-p
+                               key (hle-avm1-xml-str-len key) prefix plen) 1)
+                           (= (isa.avm1:avm1-obj-get attrs key) 1))
+                  (setq *hle-avm1-atag* isa.avm1:*avm1-res-tag*
+                        *hle-avm1-aval* isa.avm1:*avm1-res-val*
+                        found 1)))
+              (setq i (+ i 1))))))
+      (setq cur (hle-avm1-xml-parent cpu cur) steps (+ steps 1)))
+    found))
+
+(defun hle-avm1-xml-prefix-for-ns (cpu node uri)
+  "the namespace prefix declared for URI on XML node NODE or its ancestors -> string or 0"
+  (declare (type isa.avm1:avm1 cpu) (type u32 node uri))
+  (let ((cur node) (steps 0) (res 0))
+    (declare (type u32 cur steps res))
+    (loop while (and (/= cur 0) (< steps 256) (= res 0)) do
+      (let ((attrs (hle-avm1-xml-attrs cpu cur)))
+        (declare (type u32 attrs))
+        (when (/= attrs 0)
+          (let ((n (isa.avm1:avm1-obj-count attrs))
+                (i 0))
+            (declare (type u32 n i))
+            (loop while (and (< i n) (= res 0)) do
+              (let ((key (isa.avm1::avm1-obj-key-at attrs i)))
+                (declare (type u32 key))
+                (when (and (/= key 0)
+                           (= (hle-avm1-xml-ns-key-p
+                               key (hle-avm1-xml-str-len key) 0 0) 1)
+                           (= (isa.avm1:avm1-obj-get attrs key) 1))
+                  (let ((vt isa.avm1:*avm1-res-tag*)
+                        (vv isa.avm1:*avm1-res-val*))
+                    (declare (type u8 vt) (type u64 vv))
+                    (let ((vs (if (= vt isa.avm1:+t-str+)
+                                  (wrap 32 vv)
+                                  (isa.avm1:avm1-val-to-str cpu vt vv))))
+                      (declare (type u32 vs))
+                      (when (and (/= vs 0) (= (hle-avm1-str-eq vs uri) 1))
+                        (let ((klen (hle-avm1-xml-str-len key)))
+                          (declare (type u32 klen))
+                          (if (and (> klen 5)
+                                   (= (mem-read 8 (+ key isa.avm1:+str-data+ 5)) 58))
+                              (setq res (hle-avm1-xml-substr cpu key 6 klen))
+                              (setq res (make-avm1-lit cpu "")))))))))
+              (setq i (+ i 1))))))
+      (setq cur (hle-avm1-xml-parent cpu cur) steps (+ steps 1)))
+    res))
+
+(defun hle-avm1-xml-prefix-get (cpu o)
+  "evaluate the XML prefix property of node O"
+  (declare (type isa.avm1:avm1 cpu) (type u32 o))
+  (let ((name (hle-avm1-xml-elem-name cpu o)))
+    (declare (type u32 name))
+    (if (= name 0)
+        (setq *hle-avm1-atag* isa.avm1:+t-null+ *hle-avm1-aval* 0)
+        (let ((p (hle-avm1-xml-prefix-str cpu name)))
+          (declare (type u32 p))
+          (if (/= p 0)
+              (setq *hle-avm1-atag* isa.avm1:+t-str+ *hle-avm1-aval* (wrap 64 p))
+              (setq *hle-avm1-atag* isa.avm1:+t-null+ *hle-avm1-aval* 0)))))
+  nil)
+
+(defun hle-avm1-xml-localname-get (cpu o)
+  "evaluate the XML localName property of node O"
+  (declare (type isa.avm1:avm1 cpu) (type u32 o))
+  (let ((name (hle-avm1-xml-elem-name cpu o)))
+    (declare (type u32 name))
+    (if (= name 0)
+        (setq *hle-avm1-atag* isa.avm1:+t-null+ *hle-avm1-aval* 0)
+        (let ((p (hle-avm1-xml-localname-str cpu name)))
+          (declare (type u32 p))
+          (if (/= p 0)
+              (setq *hle-avm1-atag* isa.avm1:+t-str+ *hle-avm1-aval* (wrap 64 p))
+              (setq *hle-avm1-atag* isa.avm1:+t-null+ *hle-avm1-aval* 0)))))
+  nil)
+
+(defun hle-avm1-xml-nsuri-get (cpu o)
+  "evaluate the XML namespaceURI property of node O"
+  (declare (type isa.avm1:avm1 cpu) (type u32 o))
+  (let ((name (hle-avm1-xml-elem-name cpu o)))
+    (declare (type u32 name))
+    (if (= name 0)
+        (setq *hle-avm1-atag* isa.avm1:+t-null+ *hle-avm1-aval* 0)
+        (let ((prefix (hle-avm1-xml-prefix-str cpu name)))
+          (declare (type u32 prefix))
+          (if (and (/= prefix 0)
+                   (= (hle-avm1-xml-lookup-ns cpu o prefix) 1))
+              nil
+              (let ((e (make-avm1-lit cpu "")))
+                (declare (type u32 e))
+                (if (/= e 0)
+                    (setq *hle-avm1-atag* isa.avm1:+t-str+
+                          *hle-avm1-aval* (wrap 64 e))
+                    (setq *hle-avm1-atag* isa.avm1:+t-undef+
+                          *hle-avm1-aval* 0)))))))
+  nil)
+
 (defun hle-avm1-xml-parse-endtag (cpu)
   "parse an end tag at *AVM1-XML-POS* and pop the matching open node"
   (declare (type isa.avm1:avm1 cpu))
@@ -10112,6 +10317,30 @@
              (hle-avm1-ret cpu base isa.avm1:*avm1-res-tag*
                            isa.avm1:*avm1-res-val*)
              (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0))))
+      ((mov-name-is mname "getNamespaceForPrefix")
+       (if (< nargs 1)
+           (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0)
+           (let ((prefix (hle-avm1-xml-arg-str cpu a0)))
+             (declare (type u32 prefix))
+             (if (and (/= prefix 0)
+                      (= (hle-avm1-xml-lookup-ns cpu o prefix) 1))
+                 (let ((vt *hle-avm1-atag*) (vv *hle-avm1-aval*))
+                   (declare (type u8 vt) (type u64 vv))
+                   (hle-avm1-ret cpu base vt vv))
+                 (hle-avm1-ret cpu base isa.avm1:+t-null+ 0)))))
+      ((mov-name-is mname "getPrefixForNamespace")
+       (if (< nargs 1)
+           (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0)
+           (let ((uri (hle-avm1-xml-arg-str cpu a0)))
+             (declare (type u32 uri))
+             (if (/= uri 0)
+                 (let ((p (hle-avm1-xml-prefix-for-ns cpu o uri)))
+                   (declare (type u32 p))
+                   (if (/= p 0)
+                       (hle-avm1-ret cpu base isa.avm1:+t-str+
+                                     (wrap 64 p))
+                       (hle-avm1-ret cpu base isa.avm1:+t-null+ 0)))
+                 (hle-avm1-ret cpu base isa.avm1:+t-null+ 0)))))
       (t 0))))
 
 (defun hle-avm1-xml-init-args (cpu o base nargs)
@@ -10666,6 +10895,18 @@
                             isa.avm1:+t-int+ 20)
         (hle-avm1-class-set cpu xmlnodecls (make-avm1-lit cpu "__cls")
                             isa.avm1:+t-int+ 21)
+        (isa.avm1:avm1-obj-set cpu xmlnodeproto (make-avm1-lit cpu "prefix")
+                              isa.avm1:+t-acc+
+                              (logior +hle-avm1-acc-xml-prefix-get+
+                                      (ash +hle-avm1-acc-xml-prefix-set+ 16)))
+        (isa.avm1:avm1-obj-set cpu xmlnodeproto (make-avm1-lit cpu "localName")
+                              isa.avm1:+t-acc+
+                              (logior +hle-avm1-acc-xml-localname-get+
+                                      (ash +hle-avm1-acc-xml-localname-set+ 16)))
+        (isa.avm1:avm1-obj-set cpu xmlnodeproto (make-avm1-lit cpu "namespaceURI")
+                              isa.avm1:+t-acc+
+                              (logior +hle-avm1-acc-xml-nsuri-get+
+                                      (ash +hle-avm1-acc-xml-nsuri-set+ 16)))
         (hle-avm1-class-set cpu fncls (make-avm1-lit cpu "constructor")
                             isa.avm1:+t-fn+ (wrap 64 fncls))
         (when (>= (isa.avm1:avm1-swfver cpu) 6)
@@ -12163,9 +12404,11 @@
                  ((= op #x8D) 1)
                  ((= op #x9F) (mv-goto-frame2 cpu mid pc))
                  (t 0))))
-        ((and (>= kind #xC001) (<= kind #xC00E))
+        ((or (and (>= kind #xC001) (<= kind #xC00E))
+             (and (>= kind #xC01F) (<= kind #xC021)))
          (hle-avm1-acc-native-get cpu kind))
-        ((and (>= kind #xC011) (<= kind #xC01E))
+        ((or (and (>= kind #xC011) (<= kind #xC01E))
+             (and (>= kind #xC02F) (<= kind #xC031)))
          (hle-avm1-acc-native-set cpu kind))
         (t 0)))
 

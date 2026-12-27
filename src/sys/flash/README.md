@@ -5,7 +5,7 @@ Package `SYS.FLASH` (uses `CL`, `CORE`, `LIB`). Loads SWF containers (`FWS` unco
 | File | Contents |
 | --- | --- |
 | `link.lisp` | SWF loading, `CWS`/`ZWS` inflation, ABC parsing, AVM1/AVM2 initial frame setup, HLE hooks. |
-| `movie.lisp` | SWF movies: one character dictionary per loaded movie, the depth-ordered display list, the timeline of the root, of each AVM1 level and of each placed sprite, and the AVM1 load/unload slots. |
+| `movie.lisp` | SWF movies: one character dictionary per loaded movie, the depth-ordered display list, the timeline of the root, of each AVM1 level and of each placed sprite, and the AVM1 load/unload slots. A jump applies the display tags of the frames that it passes, and a jump back keeps an object that its target frame has. |
 | `shape.lisp` | `SHAPEWITHSTYLE` edges, the matrix stack, and the scanline software rasterizer into an RGBA picture in guest memory. |
 | `draw.lisp` | AVM1 MovieClip drawing API paths per clip, rendered through the shape rasterizer. |
 | `bitmap.lisp` | `DefineBitsLossless(2)` bitmaps (palette, RGB15, XRGB/ARGB) and `DefineBits`/`DefineBitsJPEG2` JPEG or PNG bitmaps, decoded once into the current VM's heap through the `lib` media layer (the build's backend) and pure-Lisp PNG decoder and sampled through the inverse matrix. |

@@ -159,9 +159,38 @@
         (:show (:call (:lex "Date") "UTC" 1970 0 2)) (:show (:new "Date" "never")))
       '((0 "Main")) nil nil)))
 
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun ft-names () '(:show (:get :this "a") (:get :this "b") (:get :this "c") (:get :this "d")
+                       (:get :this "numChildren") (:get :this "currentFrame")))
+  (defparameter *ft-goto-bytes*
+    ;; frame 1 has a, 2 has b in its place and c, 3 loses c, and 4 has d
+    (ft-movie
+      `(,(ft-names)
+        ;; a jump forward makes what the frames between it placed, but not c, which ended there
+        (:call :this "gotoAndStop" 4) ,(ft-names) (:let 1 (:get :this "b"))
+        ;; a jump back keeps an object that the frame has, and ends the later one
+        (:call :this "gotoAndStop" 3) ,(ft-names) (:show (:same (:get :this "b") (:var 1)))
+        (:call :this "prevFrame") ,(ft-names) (:show (:same (:get :this "b") (:var 1)))
+        (:call :this "gotoAndStop" 1) ,(ft-names)
+        (:call :this "nextFrame") ,(ft-names) (:show (:same (:get :this "b") (:var 1)))
+        (:call :this "gotoAndStop" 1)
+        (:call :this "addFrameScript" 0 (:get :this "run") 3 (:get :this "end")))
+      '((0 "Main")) nil
+      (list (tt-square 10 200 0 0 255)
+            (tt-tag 39 (append (tt-u16 11) (tt-u16 1) (tt-place 1 10 nil 0 0) (tt-tag 1 nil) (tt-u16 0)))
+            (tt-place 1 11 "a" 0 0) (tt-tag 1 nil)
+            (tt-tag 28 (tt-u16 1)) (tt-place 1 11 "b" 100 0) (tt-place 2 11 "c" 200 0) (tt-tag 1 nil)
+            (tt-tag 28 (tt-u16 2)) (tt-tag 1 nil)
+            (tt-place 3 11 "d" 300 0))
+      :frames 4
+      ;; a jump that a frame script asks of its own clip waits for the end of the script
+      :run `((:call :this "gotoAndStop" 4) ,(ft-names)) :end (list (ft-names)))))
+
+(defconstant +ft-goto-size+ (length *ft-goto-bytes*))
 (defconstant +ft-api-size+ (length *ft-api-bytes*))
 (defconstant +ft-date-size+ (length *ft-date-bytes*))
-(tt-tables (*ft-api-swf* *ft-api-bytes*) (*ft-date-swf* *ft-date-bytes*))
+(tt-tables (*ft-api-swf* *ft-api-bytes*) (*ft-date-swf* *ft-date-bytes*)
+           (*ft-goto-swf* *ft-goto-bytes*))
 
 (defun ft-run (n)
   "run the movie of N bytes at +RT-SWF+"
@@ -175,4 +204,6 @@
   (put-table +rt-swf+ *ft-api-swf* 0 +ft-api-size+)
   (ft-run +ft-api-size+)
   (put-table +rt-swf+ *ft-date-swf* 0 +ft-date-size+)
-  (ft-run +ft-date-size+))
+  (ft-run +ft-date-size+)
+  (put-table +rt-swf+ *ft-goto-swf* 0 +ft-goto-size+)
+  (ft-run +ft-goto-size+))

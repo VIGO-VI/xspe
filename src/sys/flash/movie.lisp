@@ -35,7 +35,10 @@
 (defconstant +dl-cx+ 14)       ; mult r g b a (8.8), add r g b a
 (defconstant +dl-bstate+ 22)    ; a button's state: 0 up, 1 over, 2 down
 (defconstant +dl-obj+ 23)        ; the AVM2 object of a character that is no sprite, or 0
-(defconstant +dl-size+ 24)
+(defconstant +dl-frame+ 24)      ; the 1-based frame that placed it, plus +DL-KEPT+, or 0 from a script
+(defconstant +dl-size+ 25)
+;; a jump back keeps the entry, and its frame is not applied again yet
+(defconstant +dl-kept+ #x10000)
 
 (defconstant +mv-cx-base+ (* +mv-max+ +mv-dl-max+ +dl-size+))
 (defconstant +mv-cx-levels+ 40)
@@ -118,6 +121,10 @@
 (defparameter *flash-stage-w* 0)
 (defparameter *flash-stage-h* 0)
 (defparameter *mv-overflow* 0)
+;; the last removal of each depth in the frames of a jump, valid when its number is that of the jump
+(defparameter *mv-gone* (make-array 65536 :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *mv-gone-id* (make-array 65536 :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *mv-gone-n* 0)
 (defparameter *mv-insns* 0)
 (defparameter *mv-cur-movie* 0)
 (defparameter *mv-draw-mid* 0)
@@ -215,6 +222,14 @@
                 (aref *dl* (+ e +dl-cx+ 3)) 256))
         (setf (aref *mv-count* mid) (+ n 1))
         pos))))
+
+(defun dl-plain (e)
+  "give entry E the transform of a new one"
+  (declare (type u32 e))
+  (dotimes (i 6) (setf (aref *dl* (+ e +dl-mat+ i)) (if (or (= i 0) (= i 3)) #x10000 0)))
+  (dotimes (i 8) (setf (aref *dl* (+ e +dl-cx+ i)) (if (< i 4) 256 0)))
+  (setf (aref *dl* (+ e +dl-ratio+)) 0)
+  nil)
 
 (defun mv-clear (mid)
   "mark every display entry of MID free"
@@ -436,6 +451,7 @@
          (old (aref *dl* (+ base +dl-child+)))
          (old-dict *mv-cur-dict*))
     (declare (type u32 base old old-dict))
+    (setf (aref *dl* (+ base +dl-frame+)) (+ (aref *mv-frame* mid) 1))
     (setq *mv-cur-dict* (aref *mv-dict* mid))
     (when (and (/= old +mv-none+) (< old +mv-max+))
       (mv-free (wrap 16 old)))
@@ -801,8 +817,10 @@
 
 (defun mv-replaced-same-frame (mid depth next end)
   "1 when a later placement in this frame takes DEPTH with the same character
-   as the entry already there, so the child movie keeps its timeline -> 1 or 0"
+   as the entry already there, so the child movie keeps its timeline -> 1 or 0. In AVM2 the
+   placement makes a new object [RUFFLE]."
   (declare (type u16 mid depth) (type u32 next end))
+  (when (= *rt-vm* +vm-avm2+) (return-from mv-replaced-same-frame 0))
   (let ((i (dl-find mid depth)))
     (declare (type u32 i))
     (when (= i #xFFFFFFFF) (return-from mv-replaced-same-frame 0))
@@ -881,6 +899,132 @@
       (when (= (mv-replaced-same-frame mid depth next end) 0)
         (mv-remove-depth mid depth))))
   nil)
+
+(defun mv-place-depth (tt pay)
+  "the depth that the place or remove tag TT at PAY names, or #xFFFF for any other tag"
+  (declare (type u32 tt pay))
+  (wrap 16 (cond ((= tt swf-tag-place-object) (le16 (+ pay 2)))
+                 ((= tt swf-tag-place-object2) (le16 (+ pay 1)))
+                 ((= tt swf-tag-place-object3) (le16 (+ pay 2)))
+                 ((= tt swf-tag-remove-object) (le16 (+ pay 2)))
+                 ((= tt swf-tag-remove-object2) (le16 pay))
+                 (t #xFFFF))))
+
+(defun mv-place-again (mid tt pay len)
+  "a place tag of a frame that a jump back went to, for the entry that stayed: its transform and
+   ratio alone, as it is the same object [RUFFLE] -> 1, or 0 if no entry stayed there"
+  (declare (type u16 mid) (type u32 tt pay len))
+  (let ((i (dl-find mid (mv-place-depth tt pay))) (e 0) (q 0) (flags 0) (fresh 0))
+    (declare (type u32 i e q flags fresh))
+    (when (= i #xFFFFFFFF) (return-from mv-place-again 0))
+    (setq e (+ (dl-base mid) (* i +dl-size+)))
+    (when (= (logand (aref *dl* (+ e +dl-frame+)) +dl-kept+) 0) (return-from mv-place-again 0))
+    (cond
+      ((= tt swf-tag-place-object)
+       (setq flags 4 fresh 1 q (+ pay 4)))
+      ((= tt swf-tag-place-object2)
+       (setq flags (mem-read 8 pay) q (+ pay 3)))
+      (t
+       (setq flags (le16 pay) q (+ pay 4))
+       (when (or (/= (logand flags #x800) 0) (and (/= (logand flags #x1000) 0) (= (logand flags 2) 0)))
+         (loop while (and (< q (+ pay len)) (/= (mem-read 8 q) 0)) do (setq q (+ q 1)))
+         (setq q (+ q 1)))))
+    (when (/= tt swf-tag-place-object)
+      (when (= (logand flags 1) 0) (setq fresh 1))
+      (when (/= (logand flags 2) 0) (setq q (+ q 2))))
+    (when (= fresh 1) (dl-plain e))
+    (when (/= (logand flags 4) 0) (setq q (mat-parse q (+ e +dl-mat+))))
+    (if (= tt swf-tag-place-object)
+        (when (< q (+ pay len)) (cx-parse q (+ e +dl-cx+) 0))
+        (when (/= (logand flags 8) 0) (setq q (cx-parse q (+ e +dl-cx+) 1))))
+    (when (and (/= tt swf-tag-place-object) (/= (logand flags #x10) 0))
+      (setf (aref *dl* (+ e +dl-ratio+)) (le16 q)))
+    (hle-movie-place-sync *rt-avm1* mid e)
+    1))
+
+(defun mv-display-tag (mid tt pay len next end)
+  "apply the display list tag TT of LEN bytes at PAY; NEXT is the tag after it -> 1, or 0 for any
+   other tag"
+  (declare (type u16 mid) (type u32 tt pay len next end))
+  (cond
+    ((or (= tt swf-tag-place-object) (= tt swf-tag-place-object2) (= tt swf-tag-place-object3))
+     (when (and (>= len 4) (= (mv-place-again mid tt pay len) 1)) (return-from mv-display-tag 1))
+     (cond ((= tt swf-tag-place-object) (mv-place1 mid pay len))
+           ((= tt swf-tag-place-object2) (mv-place2 mid pay len))
+           (t (mv-place3 mid pay len)))
+     1)
+    ((or (= tt swf-tag-remove-object) (= tt swf-tag-remove-object2))
+     ;; an entry that a jump back kept did not exist at the time of an earlier removal
+     (cond ((= (mv-kept-p mid (mv-place-depth tt pay)) 1) nil)
+           ((= tt swf-tag-remove-object) (mv-remove1 mid pay len next end))
+           (t (mv-remove2 mid pay len next end)))
+     1)
+    (t 0)))
+
+(defun mv-frame-applied (mid)
+  "the frame of MID is whole: the entries that it placed are no longer waiting for their frame"
+  (declare (type u16 mid))
+  (dotimes (i (aref *mv-count* mid))
+    (let ((e (+ (dl-base mid) (* i +dl-size+) +dl-frame+)))
+      (declare (type u32 e))
+      (when (<= (logand (aref *dl* e) #xFFFF) (aref *mv-frame* mid))
+        (setf (aref *dl* e) (logand (aref *dl* e) #xFFFF)))))
+  nil)
+
+(defun mv-rewind (mid target)
+  "MID goes back to frame TARGET: the entries of later frames go, and the others wait for theirs"
+  (declare (type u16 mid target))
+  (let ((i 0))
+    (declare (type u32 i))
+    (loop while (< i (aref *mv-count* mid)) do
+      (let* ((e (+ (dl-base mid) (* i +dl-size+))) (f (logand (aref *dl* (+ e +dl-frame+)) #xFFFF)))
+        (declare (type u32 e f))
+        (cond ((> f target) (mv-remove-depth mid (wrap 16 (aref *dl* (+ e +dl-depth+)))))
+              (t (when (/= f 0) (setf (aref *dl* (+ e +dl-frame+)) (logior f +dl-kept+)))
+                 (setq i (+ i 1)))))))
+  nil)
+
+(defun mv-replay (mid p want)
+  "apply the display list tags of MID from P until WANT frames are done. A place whose object a
+   later tag removes again makes no object."
+  (declare (type u16 mid want) (type u32 p))
+  (let ((end (aref *mv-end* mid)) (start p) (from (aref *mv-frame* mid)))
+    (declare (type u32 end start) (type u16 from))
+    (setq *mv-gone-n* (+ *mv-gone-n* 1))
+    ;; pass 0 notes the last removal at each depth, and pass 1 applies what is after it
+    (dotimes (pass 2)
+      (setf (aref *mv-frame* mid) from)
+      (setq p start)
+      (loop while (and (< p end) (< (aref *mv-frame* mid) want)) do
+        (let* ((cl (le16 p)) (tt (ash cl -6)) (tl (logand cl #x3F)) (hdr 2) (pay 0) (d 0))
+          (declare (type u32 cl tt tl hdr pay) (type u16 d))
+          (when (= tl #x3F) (setq tl (le32 (+ p 2)) hdr 6))
+          (setq pay (+ p hdr) p (+ pay tl) d (mv-place-depth tt pay))
+          (cond
+            ((= tt swf-tag-end) (setq p end))
+            ((= tt swf-tag-show-frame)
+             (setf (aref *mv-frame* mid) (wrap 16 (+ (aref *mv-frame* mid) 1)))
+             (when (= pass 1) (mv-frame-applied mid)))
+            ((/= d #xFFFF)
+             (let ((rem (b2i (or (= tt swf-tag-remove-object) (= tt swf-tag-remove-object2)))))
+               (declare (type u32 rem))
+               (cond
+                 ((= pass 0)
+                  (when (= rem 1)
+                    (setf (aref *mv-gone* d) pay (aref *mv-gone-id* d) *mv-gone-n*)))
+                 ((and (= rem 0) (= (aref *mv-gone-id* d) *mv-gone-n*) (< pay (aref *mv-gone* d))) nil)
+                 (t (mv-display-tag mid tt pay tl p end)))))))))
+    (setf (aref *mv-frame* mid) want))
+  nil)
+
+(defun mv-kept-p (mid depth)
+  "1 if a jump back kept the entry at DEPTH and its frame is not applied yet"
+  (declare (type u16 mid depth))
+  (let ((i (dl-find mid depth)))
+    (declare (type u32 i))
+    (if (= i #xFFFFFFFF)
+        0
+        (b2i (/= (logand (aref *dl* (+ (dl-base mid) (* i +dl-size+) +dl-frame+)) +dl-kept+) 0)))))
 
 (defconstant +fa-max+ 64)
 (defparameter *fa-n* 0)
@@ -1030,6 +1174,7 @@
                   (setq done 1))
                 (setf (aref *mv-cursor* mid) (aref *mv-start* mid)
                       (aref *mv-frame* mid) 0)
+                (mv-rewind mid 1)
                 (setq cur (aref *mv-start* mid)))))
         (when (= done 0)
           (let* ((cl (le16 cur))
@@ -1055,9 +1200,11 @@
                        (setf (aref *mv-playing* mid) 0)
                        (setq done 1))
                      (setf (aref *mv-cursor* mid) (aref *mv-start* mid)
-                           (aref *mv-frame* mid) 0))))
+                           (aref *mv-frame* mid) 0)
+                     (mv-rewind mid 1))))
               ((= tt swf-tag-show-frame)
                (setf (aref *mv-frame* mid) (wrap 16 (+ 1 (aref *mv-frame* mid))))
+               (mv-frame-applied mid)
                (hle-movie-frame *rt-avm1* mid)
                (let ((after (aref *mv-cursor* mid)))
                  (declare (type u32 after))
@@ -1067,13 +1214,7 @@
                               (= (aref *mv-playing* mid) 1)
                               (/= (aref *mv-cursor* mid) after))
                    (setq done 1))))
-              ((= tt swf-tag-place-object2) (mv-place2 mid pay tl))
-              ((= tt swf-tag-place-object3) (mv-place3 mid pay tl))
-              ((= tt swf-tag-place-object) (mv-place1 mid pay tl))
-              ((= tt swf-tag-remove-object)
-               (mv-remove1 mid pay tl (aref *mv-cursor* mid) (aref *mv-end* mid)))
-              ((= tt swf-tag-remove-object2)
-               (mv-remove2 mid pay tl (aref *mv-cursor* mid) (aref *mv-end* mid)))
+              ((= (mv-display-tag mid tt pay tl (aref *mv-cursor* mid) (aref *mv-end* mid)) 1) nil)
               ((= tt swf-tag-do-action) (mv-frame-action pay tl))
               ((= tt swf-tag-start-sound) (sound-start-tag pay tl))
               ((= tt swf-tag-do-init-action)
@@ -1098,8 +1239,23 @@
     (setq *mv-cur-dict* old-dict))
   1)
 
+(defun mv-frame-start (mid want)
+  "the first tag after the first WANT frames of MID"
+  (declare (type u16 mid want))
+  (let ((p (aref *mv-start* mid)) (end (aref *mv-end* mid)) (seen 0))
+    (declare (type u32 p end seen))
+    (loop while (and (< seen want) (< p end)) do
+      (let* ((cl (le16 p)) (tt (ash cl -6)) (tl (logand cl #x3F)) (hdr 2))
+        (declare (type u32 cl tt tl hdr))
+        (when (= tl #x3F) (setq tl (le32 (+ p 2)) hdr 6))
+        (when (= tt swf-tag-end) (return-from mv-frame-start (aref *mv-start* mid)))
+        (when (= tt swf-tag-show-frame) (setq seen (+ seen 1)))
+        (setq p (+ p hdr tl))))
+    (if (< seen want) (aref *mv-start* mid) p)))
+
 (defun mv-goto (mid target play)
-  "move MID's playhead to frame TARGET (1-based), playing if PLAY is 1"
+  "move MID's playhead to frame TARGET (1-based), playing if PLAY is 1. The display list becomes
+   that of the frame before it, and the next step applies TARGET itself."
   (declare (type u16 mid target play))
   (when (or (>= mid +mv-max+) (= (aref *mv-used* mid) 0)) (return-from mv-goto nil))
   (when (= (aref *mv-start* mid) 0)
@@ -1107,40 +1263,27 @@
           (aref *mv-frame* mid) 1
           (aref *mv-playing* mid) play)
     (return-from mv-goto nil))
-  (let ((total (aref *mv-total* mid)))
-    (declare (type u16 total))
+  (let ((total (aref *mv-total* mid)) (now (aref *mv-frame* mid)) (want 0))
+    (declare (type u16 total now want))
     (when (< total 1) (return-from mv-goto nil))
     (when (< target 1) (setq target 1))
     (when (> target total) (setq target total))
-    ;; walk from the stream start to the first tag of TARGET
-    (let ((p (aref *mv-start* mid))
-          (end (aref *mv-end* mid))
-          (want (- target 1))
-          (seen 0)
-          (cur (aref *mv-start* mid)))
-      (declare (type u32 p end want seen cur))
-      (setq p cur)
-      (loop
-        (when (>= seen want) (return))
-        (when (>= p end)
-          (setq p (aref *mv-start* mid) seen 0)
-          (return))
-        (let* ((cl (le16 p))
-               (tt (ash cl -6))
-               (tl (logand cl #x3F))
-               (hdr 2))
-          (declare (type u32 cl tt tl hdr))
-          (when (= tl #x3F)
-            (setq tl (le32 (+ p 2)) hdr 6))
-          (when (= tt swf-tag-end)
-            (setq p (aref *mv-start* mid) seen 0)
-            (return))
-          (when (= tt swf-tag-show-frame)
-            (setq seen (+ seen 1)))
-          (setq p (+ p hdr tl))))
-      (setf (aref *mv-cursor* mid) p
-            (aref *mv-frame* mid) want
-            (aref *mv-playing* mid) play)))
+    (setq want (wrap 16 (- target 1)))
+    (setf (aref *mv-playing* mid) play)
+    (let ((to (mv-frame-start mid want)) (old-dict *mv-cur-dict*))
+      (declare (type u32 to old-dict))
+      (setq *mv-cur-dict* (aref *mv-dict* mid))
+      (cond
+        ((> target now)
+         (when (> want now) (mv-replay mid (mv-frame-start mid now) want)))
+        (t
+         (mv-rewind mid target)
+         (when (< target now)
+           (setf (aref *mv-frame* mid) 0)
+           (mv-replay mid (aref *mv-start* mid) want))))
+      (setf (aref *mv-cursor* mid) to
+            (aref *mv-frame* mid) want)
+      (setq *mv-cur-dict* old-dict)))
   nil)
 
 (defun mv-show-frame (mid target play)
@@ -1148,6 +1291,10 @@
   (declare (type u16 mid target) (type u8 play))
   (when (or (>= mid +mv-max+) (= (aref *mv-used* mid) 0)
             (< (aref *mv-total* mid) 1))
+    (return-from mv-show-frame nil))
+  ;; a jump to the frame that shows changes no display list [RUFFLE]
+  (when (= target (aref *mv-frame* mid))
+    (setf (aref *mv-playing* mid) play)
     (return-from mv-show-frame nil))
   (setf (aref *mv-playing* mid) 1)
   (mv-goto mid target 1)

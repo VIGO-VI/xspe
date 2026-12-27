@@ -46,6 +46,7 @@
 (defun rt-avm2-returned (cpu)
   "after an AVM2 frame returns, start the next script, document, event or frame script -> 1, or 0"
   (declare (type isa.avm2:avm2 cpu))
+  (hle-avm2-script-end cpu)
   (if (= (hle-avm2-pending-tick cpu) 1)
       1
       (if (= (rt-avm2-next-script cpu) 1)

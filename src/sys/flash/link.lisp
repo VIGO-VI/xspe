@@ -413,7 +413,7 @@
 (declaim (notinline hle-avm1-start hle-avm1-resolve hle-avm1-native
                     hle-avm1-pointer hle-avm1-key-input
                     hle-movie-created hle-movie-frame hle-movie-sync hle-movie-place-sync hle-movie-clip-load hle-movie-clip-tick hle-movie-clip-unload hle-movie-text-render hle-edit-text-value hle-movie-named
-                    hle-movie-pre hle-movie-tick hle-avm2-frame-script hle-avm2-bind-root hle-avm2-clips-tick hle-avm2-clips-frame-tick hle-avm2-timers-tick hle-avm2-snd-tick hle-avm2-pending-tick hle-avm2-loads-tick hle-avm2-inputs-tick hle-avm2-display-method-p
+                    hle-movie-pre hle-movie-tick hle-avm2-frame-script hle-avm2-script-end hle-avm2-bind-root hle-avm2-clips-tick hle-avm2-clips-frame-tick hle-avm2-timers-tick hle-avm2-snd-tick hle-avm2-pending-tick hle-avm2-loads-tick hle-avm2-inputs-tick hle-avm2-display-method-p
                     hle-avm2-input-key hle-avm2-input-pointer
                     hle-avm2-enterframe
                     hle-avm2-start hle-avm2-call hle-avm2-construct hle-avm2-get hle-avm2-set
@@ -476,6 +476,10 @@
 (defun hle-avm2-frame-script (cpu frame)
   (declare (type isa.avm2:avm2 cpu) (type u16 frame) (ignorable cpu frame))
   0)
+
+(defun hle-avm2-script-end (cpu)
+  (declare (type isa.avm2:avm2 cpu) (ignorable cpu))
+  nil)
 
 (defun hle-avm2-clips-frame-tick (cpu)
   (declare (type isa.avm2:avm2 cpu) (ignorable cpu))

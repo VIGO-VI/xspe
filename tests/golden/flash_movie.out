@@ -527,7 +527,7 @@ host frame2
 1
 nested avm1 f2
 nested avm1 f1
-loadmovie f2 red 0 blue 2900 hash 079F8B080A9862C0
+loadmovie f2 red 2500 blue 400 hash 07A1343DB9270AFA
 swf: v8 FWS frames 1 fps 24 tags 3 AVM1
 avm1 loadmovie png:
 flash: stage 160x100 frames 1

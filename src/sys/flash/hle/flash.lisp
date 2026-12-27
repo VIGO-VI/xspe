@@ -17700,46 +17700,20 @@
           (let ((base (wrap 16 (- sp nargs 1))))
             (declare (type u16 base))
             (cond
-              ((and (= nargs 0) (= name-len 4) (bytes= name-ea "stop"))
-               (setf (aref *mv-playing* mid) 0))
-              ((and (= nargs 0) (= name-len 4) (bytes= name-ea "play"))
-               (setf (aref *mv-playing* mid) 1))
-              ((and (= nargs 0) (= name-len 9) (bytes= name-ea "nextFrame"))
-               (let ((cur (wrap 32 (aref *mv-frame* mid)))
-                     (tot (wrap 32 (aref *mv-total* mid))))
-                 (declare (type u32 cur tot))
-                 (when (= cur 0) (setq cur 1))
-                 (when (< tot 1) (setq tot 1))
-                 (mv-show-frame mid (wrap 16 (if (< cur tot) (+ cur 1) tot)) 0)))
-              ((and (= nargs 0) (= name-len 9) (bytes= name-ea "prevFrame"))
-               (let ((cur (wrap 32 (aref *mv-frame* mid))))
-                 (declare (type u32 cur))
-                 (when (= cur 0) (setq cur 1))
-                 (mv-show-frame mid (wrap 16 (if (> cur 1) (- cur 1) 1)) 0)))
-              ((and (= nargs 1) (= name-len 11) (bytes= name-ea "gotoAndStop"))
-               (let* ((a0 (wrap 16 (+ base 1)))
-                      (target (hle-avm2-frame-target
-                               cpu mid
-                               (aref (isa.avm2:avm2-tags cpu) a0)
-                               (aref (isa.avm2:avm2-vals cpu) a0))))
-                 (declare (type u16 a0) (type s32 target))
+              ((bytes= name-ea "stop") (setf (aref *mv-playing* mid) 0))
+              ((bytes= name-ea "play") (setf (aref *mv-playing* mid) 1))
+              (t
+               (let* ((a0 (wrap 16 (+ base 1))) (cur (wrap 32 (aref *mv-frame* mid)))
+                      (target (cond ((bytes= name-ea "nextFrame")
+                                     (if (< cur (wrap 32 (aref *mv-total* mid))) (sext 32 (+ cur 1)) 0))
+                                    ((bytes= name-ea "prevFrame") (if (> cur 1) (sext 32 (- cur 1)) 0))
+                                    ((= nargs 0) 0)
+                                    (t (hle-avm2-frame-target cpu mid (tag-at a0) (val-at a0)))))
+                      (play (b2i (bytes= name-ea "gotoAndPlay"))))
+                 (declare (type u16 a0) (type u32 cur play) (type s32 target))
                  (when (> target 0)
-                   (mv-show-frame mid (wrap 16 target) 0))))
-              ((and (= nargs 1) (= name-len 11) (bytes= name-ea "gotoAndPlay"))
-               (let* ((a0 (wrap 16 (+ base 1)))
-                      (target (hle-avm2-frame-target
-                               cpu mid
-                               (aref (isa.avm2:avm2-tags cpu) a0)
-                               (aref (isa.avm2:avm2-vals cpu) a0))))
-                 (declare (type u16 a0) (type s32 target))
-                 (when (> target 0)
-                   (mv-show-frame mid (wrap 16 target) 1))))
-              (t nil))
-            ;; the children of the new frame are there when the call returns
-            (when (= name-len 11)
-              (hle-avm2-bind-tree cpu mid (wrap 32 rval) 0)
-              (hle-avm2-construct-kids cpu (wrap 32 rval))
-              (when (= *vm2-err* 1) (return-from hle-avm2-call 1)))
+                   (hle-avm2-goto cpu mid (wrap 16 target) (wrap 8 play))
+                   (when (= *vm2-err* 1) (return-from hle-avm2-call 1))))))
             (setf (isa.avm2:avm2-sp cpu) base)
             (when (/= retp 0)
               (avm2-push-rt cpu isa.avm2:+t-undef+ 0))
@@ -30289,6 +30263,39 @@
   (hle-avm2-bind-tree cpu 0 o 0)
   1)
 
+(defparameter *hle-fs-run* 0)           ; the object whose frame script runs, or 0
+(defparameter *hle-fs-goto* 0)          ; the frame that the script sent its own clip to, or 0
+(defparameter *hle-fs-play* 0)
+
+(defun hle-avm2-goto (cpu mid target play)
+  "a script sends movie MID to frame TARGET. The children of that frame are there after the call,
+   but a jump that a frame script asks of its own clip waits for the end of the script [RUFFLE]"
+  (declare (type isa.avm2:avm2 cpu) (type u16 mid target) (type u8 play))
+  (let ((o (aref *mv-obj* mid)))
+    (declare (type u32 o))
+    (cond
+      ((and (/= *hle-fs-run* 0) (= *hle-fs-run* o) (/= target (aref *mv-frame* mid)))
+       (setf (aref *mv-playing* mid) play)
+       (setq *hle-fs-goto* target *hle-fs-play* play))
+      (t
+       (mv-show-frame mid target play)
+       (hle-avm2-bind-tree cpu mid o 0)
+       (hle-avm2-construct-kids cpu o))))
+  nil)
+
+(defun hle-avm2-script-end (cpu)
+  "no frame script runs any more: the jump that the last one asked for happens now"
+  (declare (type isa.avm2:avm2 cpu))
+  (let ((o *hle-fs-run*) (target *hle-fs-goto*))
+    (declare (type u32 o target))
+    (setq *hle-fs-run* 0 *hle-fs-goto* 0)
+    (when (and (/= o 0) (/= target 0))
+      (let ((mid (avm2-mov-of-obj o)))
+        (declare (type u16 mid))
+        (when (/= mid #xFFFF)
+          (hle-avm2-goto cpu mid (wrap 16 target) (wrap 8 *hle-fs-play*))))))
+  nil)
+
 (defun hle-avm2-frame-script-obj (cpu obj want)
   "enter the frame script functions registered on OBJ for 0-based frame WANT -> 1, or 0"
   (declare (type isa.avm2:avm2 cpu) (type u32 obj want))
@@ -30305,7 +30312,7 @@
                 (aref (isa.avm2:avm2-vals cpu) sp) (wrap 64 obj)
                 (isa.avm2:avm2-sp cpu) (wrap 16 (+ sp 1)))
           (if (= (avm2-fnval-enter cpu (aref *hle-fs-fn* i) 0) 1)
-              (setq ran 1)
+              (setq ran 1 *hle-fs-run* obj)
               (setf (isa.avm2:avm2-sp cpu) sp))))
       (setq i (+ i 1)))
     ran))

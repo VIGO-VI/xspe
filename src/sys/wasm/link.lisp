@@ -386,7 +386,7 @@
             ;; a passive segment keeps its bytes, in the module, for memory.init
             (when (= flags 1) (setf (aref *wl-ds-addr* s) (wrap 32 (+ m at)) (aref *wl-ds-len* s) len))
             (when (/= flags 1)
-              (let* ((maddr (wasm-mem-addr inst mem)) (bytes (* (aref *wl-m-pages* maddr) +wl-page+)))
+              (let* ((maddr (wasm-mem-addr inst mem)) (bytes (ash (wrap 64 (aref *wl-m-pages* maddr)) 16)))
                 (declare (type u32 maddr) (type u64 bytes))
                 (when (or (> offset bytes) (> len (- bytes offset))) (wl-seg-fail +wl-data-bounds+ k))
                 (guest-move (+ (aref *wl-m-base* maddr) offset) (+ m at) len))))))))

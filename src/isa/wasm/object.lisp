@@ -67,7 +67,8 @@
 (defun wasm-range (cpu ref start n)
   (declare (type wasm cpu) (type u32 ref start n))
   (and (> ref 0) (< ref (wasm-free cpu))
-       (<= (+ start n) (aref (wasm-heap cpu) (1+ ref)))))
+       (let ((len (aref (wasm-heap cpu) (1+ ref))))
+         (and (<= start len) (<= n (- len start))))))
 
 (defun wasm-array-bulk (cpu ref dst other src n mode)
   (declare (type wasm cpu) (type u32 ref dst src n) (type v128 other) (type u8 mode))
@@ -105,8 +106,9 @@
   "N elements to DST of table DT: VAL (MODE 0), those at VAL of table ST (1) or of the element segment (2)"
   (declare (type wasm cpu) (type u32 dt st) (type u64 dst val n) (type u8 mode))
   (with-isa (wasm)
-    (if (or (> (+ dst n) (table-size dt)) (and (= mode 1) (> (+ val n) (table-size st)))
-            (and (= mode 2) (> (+ val n) (wasm-elem-size cpu))))
+    (if (or (> dst (table-size dt)) (> n (- (table-size dt) dst))
+            (and (= mode 1) (or (> val (table-size st)) (> n (- (table-size st) val))))
+            (and (= mode 2) (or (> val (wasm-elem-size cpu)) (> n (- (wasm-elem-size cpu) val)))))
         (raise :bound)
         (dotimes (i n)
           (let ((j (if (and (= mode 1) (> dst val)) (- n i 1) i)))
@@ -173,7 +175,8 @@
         (:table.grow '(effect (a b)
                        (with-table (k (wrap 32 (reg imm)) (trap-value :instance))
                          (let ((old (table-size k)) (n (table-address k b)))
-                           (if (> (+ old n) +wasm-table-room+) (table-address k #xffffffffffffffff)
+                           (if (or (> old +wasm-table-room+) (> n (- +wasm-table-room+ old)))
+                               (table-address k #xffffffffffffffff)
                                (progn (setf (table-size k) (wrap 32 (+ old n)))
                                       (wasm-table-bulk cpu k old k (wrap 32 a) n 0) old))))))
         (:table.fill '(effect (a b n) :void

@@ -721,12 +721,17 @@
 (defun vm2-bind (cpu e tag val)
   "a function that calls the method entry E on (TAG, VAL), into *AVM2-RES-...* -> 1"
   (declare (type isa.avm2:avm2 cpu) (type u32 e) (type u8 tag) (type u64 val))
-  (let ((own (cls-word e isa.avm2:+ve-own+)))
-    (declare (type u32 own))
-    (res isa.avm2:+t-fn+
-         (wrap 64 (isa.avm2:avm2-make-fn cpu (cls-word own isa.avm2:+avm2-cls-unit+)
-                                         (- (cls-word e isa.avm2:+ve-get+) 1)
-                                         (cls-word own isa.avm2:+avm2-cls-chain+) own (+ tag 1) val)))))
+  (let* ((own (cls-word e isa.avm2:+ve-own+)) (o (isa.avm2:avm2-holder cpu tag val))
+         (x (isa.avm2:avm2-obj-ent o e)) (f 0))
+    (declare (type u32 own o x f))
+    ;; an object has one function for each of its methods, so two reads of it are the same function
+    (when (/= x 0) (return-from vm2-bind (vm2-ent-read x)))
+    (setq f (isa.avm2:avm2-make-fn cpu (cls-word own isa.avm2:+avm2-cls-unit+)
+                                   (- (cls-word e isa.avm2:+ve-get+) 1)
+                                   (cls-word own isa.avm2:+avm2-cls-chain+) own (+ tag 1) val))
+    (when (and (/= o 0) (/= f 0))
+      (isa.avm2:avm2-ent-put cpu o e (logior isa.avm2:+t-fn+ isa.avm2:+ent-hidden+) (wrap 64 f)))
+    (res isa.avm2:+t-fn+ (wrap 64 f))))
 
 (defun vm2-prim (cpu tag val hint)
   "the primitive value of (TAG, VAL), with HINT 1 for a string, into *AVM2-RES-...*
@@ -929,9 +934,14 @@
         ((and (= a 0) (= xml 0)) (return-from vm2-prop-rest (res isa.avm2:+t-undef+ 0)))
         ;; a method read as a value is a function bound to the object
         ((and (/= m 0) (= (cls-word m isa.avm2:+ve-kind+) isa.avm2:+vk-method+))
-         (let ((f (isa.avm2:avm2-make-fn cpu 0 0 0 0 (+ tag 1) val)))
-           (declare (type u32 f))
-           (when (/= f 0) (mem-write 32 (+ f isa.avm2:+avm2-fn-native+) a))
+         (let* ((x (isa.avm2:avm2-obj-ent o m)) (f 0))
+           (declare (type u32 x f))
+           (when (/= x 0) (return-from vm2-prop-rest (vm2-ent-read x)))
+           (setq f (isa.avm2:avm2-make-fn cpu 0 0 0 0 (+ tag 1) val))
+           (when (/= f 0)
+             (mem-write 32 (+ f isa.avm2:+avm2-fn-native+) a)
+             (when (/= o 0)
+               (isa.avm2:avm2-ent-put cpu o m (logior isa.avm2:+t-fn+ isa.avm2:+ent-hidden+) (wrap 64 f))))
            (return-from vm2-prop-rest (res isa.avm2:+t-fn+ (wrap 64 f)))))
         ((and (/= m 0) (= (cls-word m isa.avm2:+ve-get+) 0))
          (let ((on (vm2-type-name cpu tag val)))

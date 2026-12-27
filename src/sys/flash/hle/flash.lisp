@@ -33,6 +33,11 @@
          (let ((ea (wrap 32 val)))
            (host-write-bytes (+ ea isa.avm1:+str-data+)
                              (with-isa (isa.avm1:avm1) (mem 32 (+ ea isa.avm1:+str-len+))))))
+        ((= tag isa.avm1:+t-obj+)
+         (if (and (/= (wrap 32 val) 0)
+                  (= (isa.avm1:avm1-obj-prim (wrap 32 val)) 1))
+             (avm1-print-val isa.avm1:*avm1-res-tag* isa.avm1:*avm1-res-val*)
+             (host-write-string "[object]")))
         (t (host-write-string "[object]"))))
 
 (defun hle-f64-sin (a) (declare (type u64 a)) (f64-bits (sin (bits-f64 a))))

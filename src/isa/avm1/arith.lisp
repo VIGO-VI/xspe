@@ -125,6 +125,10 @@
 (defavm1 action-add2
   (let ((tb (stack-tag -1)) (vb (stack-val -1))
         (ta (stack-tag -2)) (va (stack-val -2)))
+    (when (and (= ta +t-obj+) (= (avm1-obj-prim (wrap 32 va)) 1))
+      (setq ta *avm1-res-tag* va *avm1-res-val*))
+    (when (and (= tb +t-obj+) (= (avm1-obj-prim (wrap 32 vb)) 1))
+      (setq tb *avm1-res-tag* vb *avm1-res-val*))
     (move-sp -2)
     (cond ((or (= ta +t-str+) (= tb +t-str+))
            (let ((sa (avm1-val-to-str cpu ta va))
@@ -144,6 +148,10 @@
 (defavm1 action-less2
   (let ((tb (stack-tag -1)) (vb (stack-val -1))
         (ta (stack-tag -2)) (va (stack-val -2)))
+    (when (and (= ta +t-obj+) (= (avm1-obj-prim (wrap 32 va)) 1))
+      (setq ta *avm1-res-tag* va *avm1-res-val*))
+    (when (and (= tb +t-obj+) (= (avm1-obj-prim (wrap 32 vb)) 1))
+      (setq tb *avm1-res-tag* vb *avm1-res-val*))
     (move-sp -2)
     (if (and (= ta +t-str+) (= tb +t-str+))
         (avm1-push-bool cpu (avm1-str-lt (wrap 32 va) (wrap 32 vb)))
@@ -152,6 +160,10 @@
 (defavm1 action-greater
   (let ((tb (stack-tag -1)) (vb (stack-val -1))
         (ta (stack-tag -2)) (va (stack-val -2)))
+    (when (and (= ta +t-obj+) (= (avm1-obj-prim (wrap 32 va)) 1))
+      (setq ta *avm1-res-tag* va *avm1-res-val*))
+    (when (and (= tb +t-obj+) (= (avm1-obj-prim (wrap 32 vb)) 1))
+      (setq tb *avm1-res-tag* vb *avm1-res-val*))
     (move-sp -2)
     (if (and (= ta +t-str+) (= tb +t-str+))
         (avm1-push-bool cpu (avm1-str-lt (wrap 32 vb) (wrap 32 va)))
@@ -159,6 +171,10 @@
 
 (defun avm1-eq2 (ta va tb vb)
   (declare (type (unsigned-byte 8) ta tb) (type (unsigned-byte 64) va vb))
+  (when (and (= ta +t-obj+) (= (avm1-obj-prim (wrap 32 va)) 1))
+    (setq ta *avm1-res-tag* va *avm1-res-val*))
+  (when (and (= tb +t-obj+) (= (avm1-obj-prim (wrap 32 vb)) 1))
+    (setq tb *avm1-res-tag* vb *avm1-res-val*))
   (cond ((and (or (= ta +t-undef+) (= ta +t-null+))
               (or (= tb +t-undef+) (= tb +t-null+)))
          1)

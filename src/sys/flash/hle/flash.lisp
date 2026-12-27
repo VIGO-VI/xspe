@@ -8789,6 +8789,31 @@
       (wrap 32 *hle-avm1-wval*)
       0))
 
+(defun hle-avm1-xml-register-id (cpu node)
+  "register element NODE in the current document's idMap when its id attribute is set"
+  (declare (type isa.avm1:avm1 cpu) (type u32 node))
+  (let ((doc *avm1-xml-doc*))
+    (declare (type u32 doc))
+    (when (and (/= doc 0) (/= node 0))
+      (let ((attrs (hle-avm1-xml-attrs cpu node))
+            (id 0))
+        (declare (type u32 attrs id))
+        (when (/= attrs 0)
+          (let ((k (make-avm1-lit cpu "id")))
+            (declare (type u32 k))
+            (when (and (/= k 0) (= (isa.avm1:avm1-obj-get attrs k) 1)
+                       (= isa.avm1:*avm1-res-tag* isa.avm1:+t-str+))
+              (setq id (wrap 32 isa.avm1:*avm1-res-val*)))))
+        (when (/= id 0)
+          (when (= (hle-avm1-xml-prop cpu doc (make-avm1-lit cpu "idMap")) 1)
+            (when (= *hle-avm1-wtag* isa.avm1:+t-obj+)
+              (let ((map (wrap 32 *hle-avm1-wval*)))
+                (declare (type u32 map))
+                (when (/= map 0)
+                  (isa.avm1:avm1-obj-set cpu map id isa.avm1:+t-obj+
+                                         (wrap 64 node))))))))))
+  nil)
+
 (defun hle-avm1-xml-parent (cpu o)
   "the parent node object of XML node O -> object or 0"
   (declare (type isa.avm1:avm1 cpu) (type u32 o))
@@ -8812,6 +8837,24 @@
                    (/= isa.avm1:*avm1-res-val* 0))
               (wrap 32 isa.avm1:*avm1-res-val*)
               0)))))
+
+(defun hle-avm1-xml-child-index (cpu parent child)
+  "the childNodes index of direct child CHILD of XML node PARENT, or #xFFFFFFFF"
+  (declare (type isa.avm1:avm1 cpu) (type u32 parent child))
+  (let ((kids (hle-avm1-xml-child-array cpu parent))
+        (len 0) (i 0) (res #xFFFFFFFF))
+    (declare (type u32 kids len i res))
+    (when (= kids 0) (return-from hle-avm1-xml-child-index #xFFFFFFFF))
+    (setq len (isa.avm1:avm1-arr-length kids))
+    (loop while (and (< i len) (= res #xFFFFFFFF)) do
+      (let ((ks (isa.avm1:avm1-key-string cpu isa.avm1:+t-int+ (wrap 64 i))))
+        (declare (type u32 ks))
+        (when (and (/= ks 0) (= (isa.avm1:avm1-obj-get kids ks) 1)
+                   (= isa.avm1:*avm1-res-tag* isa.avm1:+t-obj+)
+                   (= (wrap 32 isa.avm1:*avm1-res-val*) child))
+          (setq res i)))
+      (setq i (+ i 1)))
+    res))
 
 (defun hle-avm1-xml-init-node (cpu o ntype name-str value-str)
   "initialise object O as an XML node of TYPE with optional NAME and VALUE strings -> 1 or 0"
@@ -9007,6 +9050,60 @@
     (hle-avm1-xml-refresh cpu parent)
     1))
 
+(defun hle-avm1-xml-insert-node (cpu parent child ref)
+  "insert CHILD XML node before direct child REF of PARENT -> 1 or 0"
+  (declare (type isa.avm1:avm1 cpu) (type u32 parent child ref))
+  (when (or (= parent 0) (= child 0) (= ref 0))
+    (return-from hle-avm1-xml-insert-node 0))
+  (unless (and (= (hle-avm1-xml-is-node cpu parent) 1)
+               (= (hle-avm1-xml-is-node cpu child) 1)
+               (= (hle-avm1-xml-is-node cpu ref) 1))
+    (return-from hle-avm1-xml-insert-node 0))
+  (when (= (hle-avm1-xml-parent cpu child) parent)
+    (return-from hle-avm1-xml-insert-node 0))
+  (let ((idx (hle-avm1-xml-child-index cpu parent ref)))
+    (declare (type u32 idx))
+    (when (= idx #xFFFFFFFF)
+      (return-from hle-avm1-xml-insert-node 0))
+    (let ((cur parent) (steps 0) (ok 1))
+      (declare (type u32 cur steps ok))
+      (loop while (and (/= cur 0) (< steps 257)) do
+        (when (= cur child) (setq ok 0))
+        (setq cur (hle-avm1-xml-parent cpu cur) steps (+ steps 1)))
+      (unless (= ok 1) (return-from hle-avm1-xml-insert-node 0)))
+    (let ((old (hle-avm1-xml-parent cpu child)))
+      (declare (type u32 old))
+      (when (/= old 0) (hle-avm1-xml-remove-child cpu old child)))
+    (let ((kids (hle-avm1-xml-child-array cpu parent))
+          (len 0))
+      (declare (type u32 kids len))
+      (when (= kids 0) (return-from hle-avm1-xml-insert-node 0))
+      (setq len (isa.avm1:avm1-arr-length kids))
+      (let ((j (sext 32 len)))
+        (declare (type s32 j))
+        (loop while (> j (sext 32 idx)) do
+          (setq j (- j 1))
+          (let ((kfrom (isa.avm1:avm1-key-string
+                        cpu isa.avm1:+t-int+ (wrap 64 (wrap 32 j))))
+                (kto (isa.avm1:avm1-key-string
+                      cpu isa.avm1:+t-int+ (wrap 64 (wrap 32 (+ j 1))))))
+            (declare (type u32 kfrom kto))
+            (when (and (/= kfrom 0) (/= kto 0))
+              (if (= (isa.avm1:avm1-obj-get kids kfrom) 1)
+                  (let ((vt isa.avm1:*avm1-res-tag*)
+                        (vv isa.avm1:*avm1-res-val*))
+                    (declare (type u8 vt) (type u64 vv))
+                    (isa.avm1:avm1-obj-set cpu kids kto vt vv))
+                  (isa.avm1:avm1-obj-del kids kto))))))
+      (let ((ks (isa.avm1:avm1-key-string
+                 cpu isa.avm1:+t-int+ (wrap 64 idx))))
+        (declare (type u32 ks))
+        (when (= ks 0) (return-from hle-avm1-xml-insert-node 0))
+        (isa.avm1:avm1-obj-set cpu kids ks isa.avm1:+t-obj+
+                               (wrap 64 child)))
+      (hle-avm1-xml-refresh cpu parent)
+      1)))
+
 (defun hle-avm1-xml-remove-node (cpu o)
   "remove XML node O from its parent -> 1 or 0"
   (declare (type isa.avm1:avm1 cpu) (type u32 o))
@@ -9075,6 +9172,86 @@
         (setq r (wrap 32 i)))
       (setq i (+ i 1)))
     r))
+
+(defun hle-avm1-xml-ci-p (c lo hi)
+  "1 if byte C equals lowercase LO or uppercase HI"
+  (declare (type u32 c lo hi))
+  (if (or (= c lo) (= c hi)) 1 0))
+
+(defun hle-avm1-xml-doctype-p (s pos len)
+  "1 if S at POS begins a case-insensitive DOCTYPE declaration"
+  (declare (type u32 s pos len))
+  (if (and (<= (+ pos 10) len)
+           (= (hle-avm1-xml-ci-p (avm1-str-byte s (+ pos 2)) 100 68) 1)
+           (= (hle-avm1-xml-ci-p (avm1-str-byte s (+ pos 3)) 111 79) 1)
+           (= (hle-avm1-xml-ci-p (avm1-str-byte s (+ pos 4)) 99 67) 1)
+           (= (hle-avm1-xml-ci-p (avm1-str-byte s (+ pos 5)) 116 84) 1)
+           (= (hle-avm1-xml-ci-p (avm1-str-byte s (+ pos 6)) 121 89) 1)
+           (= (hle-avm1-xml-ci-p (avm1-str-byte s (+ pos 7)) 112 80) 1)
+           (= (hle-avm1-xml-ci-p (avm1-str-byte s (+ pos 8)) 101 69) 1)
+           (= (hle-avm1-xml-ws-p (avm1-str-byte s (+ pos 9))) 1))
+      1
+      0))
+
+(defun hle-avm1-xml-doctype-end (s start len)
+  "the closing '>' of a DOCTYPE starting at START, bracket and quote aware, or -1"
+  (declare (type u32 s start len))
+  (let ((i start) (br 0) (q 0) (r -1))
+    (declare (type u32 i br q) (type s32 r))
+    (loop while (and (< i len) (= r -1)) do
+      (let ((c (avm1-str-byte s i)))
+        (declare (type u32 c))
+        (cond ((/= q 0) (when (= c q) (setq q 0)))
+              ((or (= c 34) (= c 39)) (setq q c))
+              ((= c 91) (setq br (+ br 1)))
+              ((= c 93) (when (> br 0) (setq br (- br 1))))
+              ((and (= c 62) (= br 0)) (setq r (wrap 32 i)))))
+      (setq i (+ i 1)))
+    r))
+
+(defun hle-avm1-xml-xmldecl-ok (s pos len)
+  "1 if the XML declaration at POS has version first and a quoted value"
+  (declare (type u32 s pos len))
+  (let ((j (hle-avm1-xml-skip-ws s (+ pos 5) len))
+        (ok 1))
+    (declare (type u32 j ok))
+    (if (or (>= j len)
+            (or (< (+ j 7) j) (> (+ j 7) len))
+            (/= (avm1-str-byte s j) 118)
+            (/= (avm1-str-byte s (+ j 1)) 101)
+            (/= (avm1-str-byte s (+ j 2)) 114)
+            (/= (avm1-str-byte s (+ j 3)) 115)
+            (/= (avm1-str-byte s (+ j 4)) 105)
+            (/= (avm1-str-byte s (+ j 5)) 111)
+            (/= (avm1-str-byte s (+ j 6)) 110))
+        (setq ok 0)
+        (progn
+          (setq j (+ j 7))
+          (let ((c (if (< j len) (avm1-str-byte s j) 0)))
+            (declare (type u32 c))
+            (unless (or (= (hle-avm1-xml-ws-p c) 1) (= c 61))
+              (setq ok 0)))
+          (when (= ok 1)
+            (setq j (hle-avm1-xml-skip-ws s j len))
+            (if (or (>= j len) (/= (avm1-str-byte s j) 61))
+                (setq ok 0)
+                (progn
+                  (setq j (hle-avm1-xml-skip-ws s (+ j 1) len))
+                  (if (or (>= j len)
+                          (let ((q (avm1-str-byte s j)))
+                            (declare (type u32 q))
+                            (and (/= q 34) (/= q 39))))
+                      (setq ok 0)
+                      (let ((q (avm1-str-byte s j)))
+                        (declare (type u32 q))
+                        (setq j (+ j 1))
+                        (let ((v0 j))
+                          (declare (type u32 v0))
+                          (loop while (and (< j len)
+                                           (/= (avm1-str-byte s j) q)) do
+                            (setq j (+ j 1)))
+                          (when (or (>= j len) (= j v0)) (setq ok 0))))))))))
+    ok))
 
 (defun hle-avm1-xml-substr (cpu s start end)
   "a string record holding bytes START to END of S"
@@ -9385,7 +9562,10 @@
                                      (let ((q (avm1-str-byte s j)))
                                        (declare (type u32 q))
                                        (and (/= q 34) (/= q 39))))
-                                 (setq bad 1)
+                                 (progn
+                                   (setq *avm1-xml-status* -8
+                                         bad 1
+                                         *avm1-xml-done* 1))
                                  (let ((q (avm1-str-byte s j))
                                        (v0 (+ j 1)))
                                    (declare (type u32 q v0))
@@ -9405,9 +9585,13 @@
                                          (when (and (/= attrs 0)
                                                     (/= aname 0)
                                                     (/= vstr 0))
-                                           (isa.avm1:avm1-obj-set
-                                            cpu attrs aname isa.avm1:+t-str+
-                                            (wrap 64 vstr)))
+                                           (if (= (isa.avm1:avm1-obj-get attrs aname) 1)
+                                               (setq *avm1-xml-status* -6
+                                                     bad 1
+                                                     *avm1-xml-done* 1)
+                                               (isa.avm1:avm1-obj-set
+                                                cpu attrs aname isa.avm1:+t-str+
+                                                (wrap 64 vstr))))
                                          (setq j (+ j 1))))))))))))))))
     (if (= bad 1)
         (progn
@@ -9449,6 +9633,7 @@
                           (declare (type u32 parent))
                           (setq j (wrap 32 nj))
                           (hle-avm1-xml-append-node cpu parent node)
+                          (hle-avm1-xml-register-id cpu node)
                           (unless (= *avm1-xml-selfclose* 1)
                             (if (< *avm1-xml-depth* 256)
                                 (progn
@@ -9473,12 +9658,37 @@
       (cond
         ((= c1 47) (hle-avm1-xml-parse-endtag cpu))
         ((= c1 63)
-         (let ((j (hle-avm1-xml-find2 s (+ pos 2) len 63 62)))
-           (declare (type s32 j))
-           (if (< j 0)
-               (setq *avm1-xml-status* -3 *avm1-xml-done* 1
-                     *avm1-xml-pos* len)
-               (setq *avm1-xml-pos* (+ (wrap 32 j) 2)))))
+         (let ((isdecl 0))
+           (declare (type u32 isdecl))
+           (when (and (<= (+ pos 5) len)
+                      (= (avm1-str-byte s (+ pos 2)) 120)
+                      (= (avm1-str-byte s (+ pos 3)) 109)
+                      (= (avm1-str-byte s (+ pos 4)) 108))
+             (if (< (+ pos 5) len)
+                 (let ((d (avm1-str-byte s (+ pos 5))))
+                   (declare (type u32 d))
+                   (when (or (= (hle-avm1-xml-ws-p d) 1) (= d 63))
+                     (setq isdecl 1)))))
+           (let ((j (hle-avm1-xml-find2 s (+ pos 2) len 63 62)))
+             (declare (type s32 j))
+             (if (< j 0)
+                 (setq *avm1-xml-status* (if (= isdecl 1) -3 -6)
+                       *avm1-xml-done* 1
+                       *avm1-xml-pos* len)
+                 (if (= isdecl 1)
+                     (if (= (hle-avm1-xml-xmldecl-ok s pos len) 1)
+                         (let ((st (hle-avm1-xml-substr
+                                    cpu s pos (+ (wrap 32 j) 2))))
+                           (declare (type u32 st))
+                           (when (and (/= st 0) (/= *avm1-xml-doc* 0))
+                             (isa.avm1:avm1-obj-set
+                              cpu *avm1-xml-doc* (make-avm1-lit cpu "xmlDecl")
+                              isa.avm1:+t-str+ (wrap 64 st)))
+                           (setq *avm1-xml-pos* (+ (wrap 32 j) 2)))
+                         (setq *avm1-xml-status* -3
+                               *avm1-xml-done* 1
+                               *avm1-xml-pos* len))
+                     (setq *avm1-xml-pos* (+ (wrap 32 j) 2)))))))
         ((= c1 33)
          (cond
            ((and (<= (+ pos 4) len)
@@ -9513,12 +9723,43 @@
                           (when (/= ts 0) (hle-avm1-xml-add-text cpu ts)))))
                     (setq *avm1-xml-pos* (+ ce 3))))))
            (t
-            (let ((j (hle-avm1-xml-find1 s (+ pos 2) len 62)))
-              (declare (type s32 j))
-              (if (< j 0)
-                  (setq *avm1-xml-status* -4 *avm1-xml-done* 1
-                        *avm1-xml-pos* len)
-                  (setq *avm1-xml-pos* (+ (wrap 32 j) 1)))))))
+            (if (= (hle-avm1-xml-doctype-p s pos len) 1)
+                (let ((j (hle-avm1-xml-doctype-end s (+ pos 9) len)))
+                  (declare (type s32 j))
+                  (if (< j 0)
+                      (setq *avm1-xml-status* -4 *avm1-xml-done* 1
+                            *avm1-xml-pos* len)
+                      (progn
+                        (let ((ie (wrap 32 j))
+                              (iz (hle-avm1-xml-skip-ws
+                                   s (+ pos 9) (wrap 32 j))))
+                          (declare (type u32 ie iz))
+                          (loop while (and (> ie iz)
+                                           (= (hle-avm1-xml-ws-p
+                                               (avm1-str-byte s (- ie 1))) 1)) do
+                            (setq ie (- ie 1)))
+                          (let ((inner (hle-avm1-xml-substr cpu s iz ie)))
+                            (declare (type u32 inner))
+                            (when (and (/= inner 0) (/= *avm1-xml-doc* 0))
+                              (let ((st (hle-avm1-str-cat
+                                         cpu
+                                         (hle-avm1-str-cat
+                                          cpu (make-avm1-lit cpu "<!DOCTYPE ")
+                                          inner)
+                                         (make-avm1-lit cpu ">"))))
+                                (declare (type u32 st))
+                                (when (/= st 0)
+                                  (isa.avm1:avm1-obj-set
+                                   cpu *avm1-xml-doc*
+                                   (make-avm1-lit cpu "docTypeDecl")
+                                   isa.avm1:+t-str+ (wrap 64 st)))))))
+                        (setq *avm1-xml-pos* (+ (wrap 32 j) 1)))))
+                (let ((j (hle-avm1-xml-find1 s (+ pos 2) len 62)))
+                  (declare (type s32 j))
+                  (if (< j 0)
+                      (setq *avm1-xml-status* -4 *avm1-xml-done* 1
+                            *avm1-xml-pos* len)
+                      (setq *avm1-xml-pos* (+ (wrap 32 j) 1))))))))
         (t (hle-avm1-xml-parse-starttag cpu)))))
   nil)
 
@@ -9743,6 +9984,22 @@
            (when (= (hle-avm1-xml-is-node cpu ch) 1)
              (hle-avm1-xml-append-node cpu o ch))))
        (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0))
+      ((mov-name-is mname "insertBefore")
+       (when (and (>= nargs 2)
+                  (= (aref (isa.avm1:avm1-tags cpu) a0)
+                     isa.avm1:+t-obj+)
+                  (/= (aref (isa.avm1:avm1-vals cpu) a0) 0)
+                  (= (aref (isa.avm1:avm1-tags cpu) (wrap 16 (- a0 1)))
+                     isa.avm1:+t-obj+)
+                  (/= (aref (isa.avm1:avm1-vals cpu) (wrap 16 (- a0 1))) 0))
+         (let ((ref (wrap 32 (aref (isa.avm1:avm1-vals cpu) a0)))
+               (ch (wrap 32 (aref (isa.avm1:avm1-vals cpu)
+                                  (wrap 16 (- a0 1))))))
+           (declare (type u32 ref ch))
+           (when (and (= (hle-avm1-xml-is-node cpu ref) 1)
+                      (= (hle-avm1-xml-is-node cpu ch) 1))
+             (hle-avm1-xml-insert-node cpu o ch ref))))
+       (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0))
       ((mov-name-is mname "removeNode")
        (hle-avm1-xml-remove-node cpu o)
        (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0))
@@ -9781,9 +10038,9 @@
   (isa.avm1:avm1-obj-set cpu o (make-avm1-lit cpu "status")
                          isa.avm1:+t-int+ 0)
   (isa.avm1:avm1-obj-set cpu o (make-avm1-lit cpu "xmlDecl")
-                         isa.avm1:+t-null+ 0)
+                         isa.avm1:+t-undef+ 0)
   (isa.avm1:avm1-obj-set cpu o (make-avm1-lit cpu "docTypeDecl")
-                         isa.avm1:+t-null+ 0)
+                         isa.avm1:+t-undef+ 0)
   (let ((idmap (isa.avm1:avm1-make-obj cpu 8)))
     (declare (type u32 idmap))
     (when (/= idmap 0)

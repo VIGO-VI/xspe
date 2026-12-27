@@ -1005,6 +1005,18 @@ NaN
 NaN
 100
 16
+a
+42
+true
+0
+16
+1
+7
+undefined
+false
+false
+true
+false
 swf: v8 FWS frames 1 fps 24 tags 4 AVM1
 avm1 date:
 flash: stage 32x32 frames 1
@@ -1259,6 +1271,8 @@ new
 <outer xmlns="urn:a" xmlns:p="urn:p1"><p:x xmlns="urn:b" xmlns:p="urn:p2" /></outer>
 <p:x xmlns="urn:b" xmlns:p="urn:p2" />
 <p:x xmlns="urn:b" xmlns:p="urn:p2" />!
+<p:x xmlns="urn:b" xmlns:p="urn:p2" />
+NaN
 NaN
 hi&amp;
 <a>hi&amp;<b /></a>

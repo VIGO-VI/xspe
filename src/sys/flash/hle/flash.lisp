@@ -2475,6 +2475,46 @@
         (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0)
         (hle-avm1-ret cpu base isa.avm1:+t-str+ (wrap 64 st)))))
 
+(defun hle-avm1-fn-coerce (cpu base nargs fn)
+  "dispatch plain String, Number and Boolean conversion calls on class FN -> 1 if handled"
+  (declare (type isa.avm1:avm1 cpu) (type u16 base) (type u32 nargs fn))
+  (let ((i0 (wrap 16 (- (+ (wrap 32 base) nargs) 1))))
+    (declare (type u16 i0))
+    (cond
+      ((and (/= *avm1-str-class* 0) (= fn (wrap 32 *avm1-str-class*)))
+       (let ((sv 0))
+         (declare (type u32 sv))
+         (if (>= nargs 1)
+             (setq sv (isa.avm1:avm1-val-to-str
+                       cpu (aref (isa.avm1:avm1-tags cpu) i0)
+                       (aref (isa.avm1:avm1-vals cpu) i0)))
+             (setq sv (if (/= *avm1-empty-str* 0)
+                          *avm1-empty-str*
+                          (isa.avm1:avm1-make-str cpu 0 0))))
+         (if (= sv 0)
+             (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0)
+             (hle-avm1-ret cpu base isa.avm1:+t-str+ (wrap 64 sv))))
+       1)
+      ((and (/= *avm1-num-class* 0) (= fn (wrap 32 *avm1-num-class*)))
+       (let ((bits 0))
+         (declare (type u64 bits))
+         (when (>= nargs 1)
+           (setq bits (isa.avm1:avm1-to-f64
+                       (aref (isa.avm1:avm1-tags cpu) i0)
+                       (aref (isa.avm1:avm1-vals cpu) i0))))
+         (hle-avm1-ret cpu base isa.avm1:+t-num+ bits))
+       1)
+      ((and (/= *avm1-bool-class* 0) (= fn (wrap 32 *avm1-bool-class*)))
+       (if (>= nargs 1)
+           (let ((bv (wrap 32 (isa.avm1:avm1-to-bool
+                               (aref (isa.avm1:avm1-tags cpu) i0)
+                               (aref (isa.avm1:avm1-vals cpu) i0)))))
+             (declare (type u32 bv))
+             (hle-avm1-ret cpu base isa.avm1:+t-bool+ (wrap 64 bv)))
+           (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0))
+       1)
+      (t 0))))
+
 (defun hle-avm1-fn-apply-len (cpu tag val)
   "the argument count of apply's container (TAG, VAL) -> u32"
   (declare (type isa.avm1:avm1 cpu) (type u8 tag) (type u64 val))
@@ -2898,6 +2938,8 @@
                          (= (wrap 32 ov) *avm1-date-class*))
                     (return-from hle-avm1-call-method
                       (hle-avm1-fn-date cpu base)))
+                   ((= (hle-avm1-fn-coerce cpu base nargs (wrap 32 ov)) 1)
+                    (return-from hle-avm1-call-method 1))
                    (t (return-from hle-avm1-call-method
                         (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0))))
                  (progn
@@ -8251,6 +8293,9 @@
 (defparameter *avm1-date-class* 0)
 (defparameter *avm1-fn-class* 0)
 (defparameter *avm1-fn-proto* 0)
+(defparameter *avm1-str-class* 0)
+(defparameter *avm1-num-class* 0)
+(defparameter *avm1-bool-class* 0)
 
 ;;; AVM1 Date helpers [RUFFLE] core/src/avm1/globals/date.rs.
 (defun hle-avm1-date-arg-bits (cpu base nargs which)
@@ -11043,7 +11088,10 @@
         (isa.avm1:avm1-obj-set cpu g (make-avm1-lit cpu "Number") isa.avm1:+t-fn+ numcls)
         (isa.avm1:avm1-obj-set cpu g (make-avm1-lit cpu "Boolean") isa.avm1:+t-fn+ boolcls)
         (isa.avm1:avm1-obj-set cpu g (make-avm1-lit cpu "Date") isa.avm1:+t-fn+ datecls)
-        (setq *avm1-date-class* datecls)
+        (setq *avm1-date-class* datecls
+              *avm1-str-class* strcls
+              *avm1-num-class* numcls
+              *avm1-bool-class* boolcls)
         (setq *avm1-fn-class* fncls *avm1-fn-proto* fnproto)
         (setq *avm1-xml-class* xmlcls *avm1-xmlnode-class* xmlnodecls
               *avm1-xml-proto* xmlproto *avm1-xmlnode-proto* xmlnodeproto
@@ -12300,6 +12348,7 @@
                                   (aref (isa.avm1:avm1-tags cpu) at)
                                   (aref (isa.avm1:avm1-vals cpu) at)))
                   (hle-avm1-fn-bare cpu base)))
+             ((= (hle-avm1-fn-coerce cpu base nargs fn) 1) 1)
              (t (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0)))
            1))
         ((= kind #x9E)

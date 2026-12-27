@@ -2312,7 +2312,7 @@ swf: v8 FWS frames 1 fps 24 tags 4 AVM1
 flash: stage 64x64 frames 1
 AB
 C<D
-A<font color="#FF0000" size="18">B<br>C</font>&lt;<b>D</b>
+<P ALIGN="LEFT"><FONT FACE="Times New Roman" SIZE="12" COLOR="#000000" LETTERSPACING="0" KERNING="0">A</FONT><FONT FACE="Times New Roman" SIZE="18" COLOR="#FF0000" LETTERSPACING="0" KERNING="0">B<BR>C</FONT><FONT FACE="Times New Roman" SIZE="12" COLOR="#000000" LETTERSPACING="0" KERNING="0">&lt;<B>D</B></FONT></P>
 true
 18
 16711680
@@ -2325,11 +2325,14 @@ true
 12
 <b>P</b>
 <b>P</b>
-EF
+<P ALIGN="LEFT"><FONT FACE="Times New Roman" SIZE="12" COLOR="#000000" LETTERSPACING="0" KERNING="0">EF</FONT></P>
 12
 0
 false
-avm1 htmltext hash 007F8B406C480000 red 170 black 3926
+true
+A B
+<P ALIGN="LEFT"><FONT FACE="Times New Roman" SIZE="12" COLOR="#0000FF" LETTERSPACING="0" KERNING="0">A B</FONT></P>
+avm1 htmltext hash 007F8B4070B6ECA0 red 170 blue 80 black 3846
 wide edge ok
 swf: v9 FWS frames 2 fps 25 tags 6 AVM2
 avm2 frame scripts:

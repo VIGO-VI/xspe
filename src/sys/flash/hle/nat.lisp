@@ -60,6 +60,7 @@
                      (case kind (1 isa.avm2:+vk-slot+) (2 isa.avm2:+vk-const+)
                        (3 isa.avm2:+vk-method+) (otherwise isa.avm2:+vk-accessor+)))
           (mem-write 32 (+ e isa.avm2:+ve-type+) (nat-type ty))
+          (mem-write 32 (+ e isa.avm2:+ve-own+) rec)
           (mem-write 32 (+ e isa.avm2:+ve-get+) (if (= kind 5) 0 1))
           (mem-write 32 (+ e isa.avm2:+ve-set+) (if (or (= kind 1) (>= kind 5)) 1 0))
           (when (= kind 2)

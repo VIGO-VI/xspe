@@ -562,6 +562,7 @@
              (declare (type u32 kid))
              (when (= kid 0) (return))
              (hle-avm2-tree-remove cpu p kid)
+             (when (= to 0) (return))
              (setq to (- to 1))))))
       ((= a (lit "getChildAt")) (setq rt isa.avm2:+t-obj+ rv (wrap 64 (hle-avm2-child-at p i))))
       ((= a (lit "getChildIndex")) (setq rt isa.avm2:+t-int+ rv (wrap 64 i)))

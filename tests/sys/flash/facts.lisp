@@ -28,7 +28,12 @@
                      (constructprop ,(ft-s a) ,(length r))))
              (:call `(,@(ft-x a) ,@(loop for y in (rest r) append (ft-x y))
                       (callproperty ,(ft-s (first r)) ,(length (rest r)))))
+             (:fn `((findpropstrict ,(ft-s a)) ,@(loop for y in r append (ft-x y)) (callproperty ,(ft-s a) ,(length r))))
              (:is `(,@(ft-x a) (getlex ,(ft-s (first r))) (istypelate)))
+             (:at `(,@(ft-x a) ,@(ft-x (first r)) (getproperty ,(ft-s :late))))
+             (:array `(,@(loop for y in (cons a r) append (ft-x y)) (newarray ,(+ 1 (length r)))))
+             ;; the name of the first dynamic property
+             (:key `(,@(ft-x a) (pushbyte 1) (nextname)))
              (:same `(,@(ft-x a) ,@(ft-x (first r)) (strictequals)))
              (:add `(,@(ft-x a) ,@(ft-x (first r)) (add))))))))
   (defun ft-do (x)
@@ -37,35 +42,40 @@
       (:show `((findpropstrict ,(ft-s "trace")) ,@(loop for y in (rest x) append (ft-x y))
                (callpropvoid ,(ft-s "trace") ,(length (rest x)))))
       (:let `(,@(ft-x (third x)) (setlocal ,(second x))))
+      (:put `(,@(ft-x (second x)) ,@(ft-x (third x)) ,@(ft-x (fourth x)) (setproperty ,(ft-s :late))))
       (:set `(,@(ft-x (second x)) ,@(ft-x (fourth x)) (setproperty ,(ft-s (third x)))))
       (t (append (ft-x x) '((pop))))))
-  (defun ft-movie (statements symbols classes tags)
-    "a movie whose document runs STATEMENTS; CLASSES are (name super) and each has an empty body"
+  (defun ft-movie (statements symbols classes tags &key (frames 1) run end)
+    "a movie whose document runs STATEMENTS; CLASSES are (name super) and each has an empty body.
+     The methods run and end of the document have the statements RUN and END."
     (setq *ft-strings* nil)
-    (mapc #'ft-s '("trace" "Main" "MovieClip" "run"))
+    (mapc #'ft-s '("trace" "Main" "MovieClip" "run" "end"))
     (let ((code `((getlocal_0) (pushscope) (getlocal_0) (constructsuper 0)
-                  ,@(loop for s in statements append (ft-do s)) (returnvoid))))
+                  ,@(loop for s in statements append (ft-do s)) (returnvoid)))
+          (more (loop for l in (list run end) collect (loop for s in l append (ft-do s)))))
       (dolist (c classes) (ft-s (first c)) (ft-s (second c)))
       (isa.avm2:avm2-swf-bytes
         (api-abc-bytes
-          :strings *ft-strings* :namespaces '((22 1))
-          :multinames (loop for i from 1 to (length *ft-strings*) collect (list 7 1 i))
+          :strings (substitute "" :late *ft-strings*) :namespaces '((22 1))
+          :multinames (loop for i from 1 to (length *ft-strings*) collect (if (eq (nth (- i 1) *ft-strings*) :late) '(27 0) (list 7 1 i)))
           :methods (list* '(:nparams 0 :locals 1 :maxstack 1 :code ((returnvoid)))
                           (list :nparams 0 :locals 8 :maxstack 12 :code code)
                           (append
                             (loop repeat (length classes)
                                   collect '(:nparams 0 :locals 1 :maxstack 2
                                             :code ((getlocal_0) (pushscope) (getlocal_0) (constructsuper 0) (returnvoid))))
-                            (list '(:nparams 0 :locals 1 :maxstack 1 :code ((returnvoid))))))
+                            (loop for code in more
+                                  collect (list :nparams 0 :locals 4 :maxstack 8
+                                                :code `((getlocal_0) (pushscope) ,@code (returnvoid))))))
           :classes (cons (list :name (ft-s "Main") :super (ft-s "MovieClip") :init 1
-                               ;; a method with an empty body
-                               :itraits (list (list :method (ft-s "run") (+ 2 (length classes)))))
+                               :itraits (list (list :method (ft-s "run") (+ 2 (length classes)))
+                                              (list :method (ft-s "end") (+ 3 (length classes)))))
                          (loop for c in classes for i from 2
                                collect (list :name (ft-s (first c)) :super (ft-s (second c)) :init i)))
           :scripts (list (list :init 0 :straits (cons (list :class (ft-s "Main") 0)
                                                       (loop for c in classes for i from 1
                                                             collect (list :class (ft-s (first c)) i))))))
-        :symbols symbols :extra-tags tags)))
+        :symbols symbols :extra-tags tags :frames frames)))
 
   (defparameter *ft-api-bytes*
     (ft-movie
@@ -82,6 +92,25 @@
                (:same (:get :this "run") (:get :this "run")))
         (:call :this "addEventListener" "x" (:get :this "run")) (:show (:call :this "hasEventListener" "x"))
         (:call :this "removeEventListener" "x" (:get :this "run")) (:show (:call :this "hasEventListener" "x"))
+        ;; an index names a byte, and a write past the end grows the array
+        (:let 1 (:new "ByteArray")) (:put (:var 1) 3 257) (:show (:get (:var 1) "length") (:at (:var 1) 3) (:at (:var 1) 4))
+        (:set (:var 1) "position" 30000) (:set (:var 1) "position" (:add (:get (:var 1) "position") 30000))
+        (:set (:var 1) "position" (:add (:get (:var 1) "position") 30000))
+        (:call (:var 1) "writeByte" 9) (:call (:var 1) "writeInt" -2)
+        (:show (:get (:var 1) "length") (:get (:var 1) "bytesAvailable"))
+        (:set (:var 1) "position" (:add (:get (:var 1) "position") -4)) (:show (:call (:var 1) "readInt"))
+        (:set (:var 1) "position" (:add (:get (:var 1) "position") -4)) (:show (:call (:var 1) "readUnsignedInt"))
+        ;; an Array keeps named elements, and a dynamic object can replace toString
+        (:let 1 (:array 5 6)) (:put (:var 1) "design" (:array "q"))
+        (:show (:get (:var 1) "length") (:at (:var 1) "design"))
+        (:let 1 (:new "Object")) (:set (:var 1) "toString" (:get :this "run")) (:show (:var 1))
+        ;; indexOf of a String element is a number, and parseInt has no limit
+        (:show (:call (:array "a" "b") "indexOf" "z") (:call (:array "a" "b") "indexOf" "b"))
+        (:show (:fn "parseInt" "123456789012345678901234567890"))
+        ;; the bits of a hexadecimal number round one time
+        (:show (:fn "parseInt" "0x1000000000000081"))
+        ;; a name that spells an index is an int
+        (:let 1 (:new "Object")) (:put (:var 1) "7" 1) (:show (:same (:key (:var 1)) 7))
         ;; two scenes, and the labels of the current one
         (:let 1 (:get :this "scenes")) (:show (:get (:var 1) "length"))
         (:show (:get :this "currentScene" "name") (:get :this "currentScene" "numFrames"))
@@ -99,9 +128,15 @@
         (:set (:var 1) "scaleX" 2) (:show (:get (:var 1) "transform" "matrix"))
         ;; a colour transform
         (:let 2 (:new "ColorTransform" 1 1 1 0 9)) (:set (:get (:var 1) "transform") "colorTransform" (:var 2))
-        (:show (:get (:var 1) "alpha") (:get (:var 1) "transform" "colorTransform" "redOffset")))
+        (:show (:get (:var 1) "alpha") (:get (:var 1) "transform" "colorTransform" "redOffset"))
+        ;; a subclass of Loader is a Loader, and removeChildren can end at child 0
+        (:show (:get (:new "Fetch") "uncaughtErrorEvents"))
+        (:let 1 (:new "Sprite")) (:call (:var 1) "addChild" (:new "Sprite")) (:call (:var 1) "addChild" (:new "Sprite"))
+        (:call (:var 1) "removeChildren" 0 0) (:show (:get (:var 1) "numChildren"))
+        ;; a read past the end is an error
+        (:call (:new "ByteArray") "readInt"))
       (append (loop for i from 100 below 400 collect (list i (format nil "Unused~D" i))) '((90 "Blob") (0 "Main")))
-      '(("Blob" "ByteArray"))
+      '(("Blob" "ByteArray") ("Fetch" "Loader"))
       (list (tt-tag 86 (append '(2) '(0) (map 'list #'char-code "one") '(0) '(1) (map 'list #'char-code "two") '(0) '(0)))
             (tt-tag 43 (append (map 'list #'char-code "here") '(0)))
             (tt-tag 87 (append (tt-u16 90) '(0 0 0 0) (map 'list #'char-code "abcde"))))))
@@ -132,7 +167,7 @@
   "run the movie of N bytes at +RT-SWF+"
   (declare (type u32 n))
   (when (= (rt-load n) 1)
-    (when (= (rt-start) 1) (rt-slice 1000000))
+    (when (= (rt-start) 1) (rt-slice 1000000) (rt-slice 1000000))
     (rt-report))
   nil)
 

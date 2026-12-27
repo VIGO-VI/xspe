@@ -182,7 +182,13 @@
                  (kt (logand (ash (mem 32 (+ e +avm2-ent-tag+)) -16) 255))
                  (key (mem 32 (+ e +avm2-ent-key+))))
             (declare (type u32 e kt key))
-            (setq *avm2-res-tag* (if (= kt 0) +t-str+ (wrap 8 kt)) *avm2-res-val* key)))
+            (setq *avm2-res-tag* (if (= kt 0) +t-str+ (wrap 8 kt)) *avm2-res-val* key)
+            ;; a name that spells an index below 2^28 is that int [RUFFLE]
+            (when (= kt 0)
+              (let ((n (avm2-bytes-index (+ key +avm2-str-data+) (mem 32 (+ key +avm2-str-len+)))))
+                (declare (type u32 n))
+                (when (< n #x10000000)
+                  (setq *avm2-res-tag* +t-int+ *avm2-res-val* n))))))
       1)))
 
 (defun avm2-iter-value (o i)

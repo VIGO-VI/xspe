@@ -18,7 +18,8 @@
 (defmacro link-at (slot) `(val-at (+ (isa.avm2:avm2-fl cpu) ,slot)))
 (defmacro lit (s) `(isa.avm2:avm2-make-str-lit cpu ,s))
 (defmacro res (tag val)
-  `(progn (setq isa.avm2:*avm2-res-tag* ,tag isa.avm2:*avm2-res-val* ,val) 1))
+  ;; VAL can call a function that leaves its own result there, so the tag goes last
+  `(progn (setq isa.avm2:*avm2-res-val* ,val isa.avm2:*avm2-res-tag* ,tag) 1))
 (defmacro cls-word (rec off) `(mem-read 32 (+ ,rec ,off)))
 
 (declaim (type u32 *rt-name-attr*) (type u8 *rt-find-tag*) (type u64 *rt-find-val*))
@@ -439,6 +440,14 @@
   (let ((m (cls-word e (if (= setter 1) isa.avm2:+ve-set+ isa.avm2:+ve-get+)))
         (own (cls-word e (if (= setter 1) isa.avm2:+ve-sown+ isa.avm2:+ve-own+))))
     (declare (type u32 m own))
+    ;; a property with a setter alone cannot be read
+    (when (= m 0)
+      (let ((a (cls-word e isa.avm2:+ve-atom+))
+            (on (vm2-type-name cpu (tag-at (- (isa.avm2:avm2-sp cpu) nargs 1))
+                               (val-at (- (isa.avm2:avm2-sp cpu) nargs 1)))))
+        (declare (type u32 a on))
+        (return-from vm2-call-trait
+          (throw-ref 1077 "Illegal read of write-only property " a " on " on "."))))
     (vm2-entered cpu
                  (isa.avm2:avm2-enter-frame cpu (cls-word own isa.avm2:+avm2-cls-unit+) (- m 1) own
                                             (cls-word own isa.avm2:+avm2-cls-chain+) nargs)
@@ -901,6 +910,8 @@
         (return-from vm2-prop-rest (vm2-index-error cpu o idx)))
       (isa.avm2:avm2-elem-get cpu o idx)
       (return-from vm2-prop-rest 1))
+    (when (and (/= idx #xFFFFFFFF) (= (vm2-bytes-p tag val) 1))
+      (return-from vm2-prop-rest (hle-ba-index-get cpu o idx)))
     (when (= xml 0)
       (setq x (vm2-own-ent cpu tag val))
       (when (/= x 0) (return-from vm2-prop-rest (vm2-ent-read x)))
@@ -976,6 +987,12 @@
         (declare (type u32 f))
         (b2i (and (/= f 0) (or (= f *hle-xml-class*) (= f *hle-xmllist-class*)))))))
 
+(defun vm2-bytes-p (tag val)
+  "1 if (TAG, VAL) is a ByteArray, whose index names are its bytes"
+  (declare (type u8 tag) (type u64 val))
+  (b2i (and (= tag isa.avm2:+t-obj+) (/= *hle-bytearray-class* 0) (/= (wrap 32 val) 0)
+            (= (vm2-family (wrap 32 val)) *hle-bytearray-class*))))
+
 (defun vm2-vector-p (o)
   "1 if O is a Vector"
   (declare (type u32 o))
@@ -1040,6 +1057,12 @@
                  (isa.avm2:avm2-set-length cpu o n))
              (setf (isa.avm2:avm2-sp cpu) ridx)
              (return-from vm2-prop-set 1))))))
+    (when (and (/= isa.avm2:*mn-idx* #xFFFFFFFF) (= (vm2-bytes-p tag val) 1))
+      (setf (isa.avm2:avm2-sp cpu) ridx)
+      (return-from vm2-prop-set
+        (if (= (hle-ba-index-set cpu o isa.avm2:*mn-idx* (isa.avm2:avm2-to-u32 vtag vval)) 1)
+            1
+            (vm2-native-done cpu 3))))
     (cond
       ((= (vm2-obj-key-p) 1)
        (isa.avm2:avm2-ent-put cpu o (wrap 32 isa.avm2:*mn-kval*)
@@ -1047,6 +1070,27 @@
        (setf (isa.avm2:avm2-sp cpu) ridx)
        1)
       (t (vm2-set-native cpu ridx)))))
+
+(defun vm2-proto-method-p (cpu own a)
+  "1 if the loaded name A does not reach the method A of the builtin class OWN, as the method is
+   in the AS3 namespace or on the prototype alone [RUFFLE]"
+  (declare (type isa.avm2:avm2 cpu) (type u32 own a))
+  (cond ((= (vm2-core-class-p own) 0) 0)
+        ((= (isa.avm2:avm2-mn-has-ns cpu (lit "http://adobe.com/AS3/2006/builtin")) 0) 1)
+        (t (b2i (and (= (cls-word own isa.avm2:+avm2-cls-name+) (lit "Object"))
+                     (/= a (lit "hasOwnProperty")) (/= a (lit "isPrototypeOf"))
+                     (/= a (lit "propertyIsEnumerable")))))))
+
+(defun vm2-core-class-p (rec)
+  "1 if REC is a builtin class of the top package, which is one of the language itself"
+  (declare (type u32 rec))
+  (if (or (= rec 0) (/= (cls-word rec isa.avm2:+avm2-cls-inst+) 0))
+      0
+      (let ((s (cls-word rec isa.avm2:+avm2-cls-name+)))
+        (declare (type u32 s))
+        (dotimes (i (hle-str-len s) 1)
+          (when (<= (mem-read 8 (+ s isa.avm2:+avm2-str-data+ i)) 58)  ; a dot or a colon
+            (return 0))))))
 
 (defun vm2-set-native (cpu ridx)
   "set the loaded name of the receiver at RIDX past its own traits: a native property or a
@@ -1068,6 +1112,11 @@
          (let ((on (vm2-type-name cpu tag val)))
            (declare (type u32 on))
            (return-from vm2-set-native (throw-ref 1056 "Cannot create property " a " on " on "."))))
+       ;; the methods of the core classes stand on their prototypes, so a dynamic object can have
+       ;; a property of that name
+       (when (and (/= m 0) (= (cls-word m isa.avm2:+ve-kind+) isa.avm2:+vk-method+)
+                  (= (vm2-sealed-p cpu tag val) 0) (= (vm2-proto-method-p cpu (cls-word m isa.avm2:+ve-own+) a) 1))
+         (setq m 0))
        (when (/= m 0)
          (when (= (cls-word m isa.avm2:+ve-set+) 0)
            (let ((on (vm2-type-name cpu tag val)))

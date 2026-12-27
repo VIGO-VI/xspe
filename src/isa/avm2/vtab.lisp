@@ -447,6 +447,8 @@
     ((= ty +ty-fn+) (b2i (= tag +t-fn+)))
     ((= ty +ty-cls+) (b2i (= tag +t-cls+)))
     ((< ty 256) 0)
+    ;; the value of a namespace constant is a Namespace
+    ((= tag +t-ns+) (b2i (= (mem-read 32 (+ ty +avm2-cls-name+)) (avm2-make-str-lit cpu "Namespace"))))
     (t (let ((c (avm2-val-class cpu tag val)))
          (declare (type u32 c))
          (if (= c 0) 0 (avm2-class-is cpu c ty))))))

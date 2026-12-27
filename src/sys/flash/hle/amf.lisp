@@ -572,7 +572,7 @@
     ((= tag isa.avm2:+t-null+) (hle-amf-w-byte cpu 1))
     ((= tag isa.avm2:+t-bool+) (hle-amf-w-byte cpu (if (/= val 0) 3 2)))
     ((= tag isa.avm2:+t-int+)
-     (let ((iv (isa.avm2:avm2-to-i32 tag val)))
+     (let ((iv (sext 32 (wrap 32 (isa.avm2:avm2-to-i32 tag val)))))
        (declare (type s32 iv))
        (if (and (>= iv -268435456) (<= iv 268435455))
            (progn

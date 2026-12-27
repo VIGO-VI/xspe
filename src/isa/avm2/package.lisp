@@ -38,7 +38,7 @@
     #:+avm2-obj-flags+ #:+avm2-obj-length+ #:+avm2-obj-proto+ #:+cf-cinit+ #:+cf-final+ #:+cf-indexed+
     #:+cf-interface+ #:+cf-script+ #:+cf-sealed+ #:+cf-shared+ #:+ent-hidden+ #:+ns-any+ #:+of-fixed+
     #:+ty-any+ #:+ty-bool+ #:+ty-int+ #:+ty-num+ #:+ty-obj+ #:+ty-str+ #:+ty-uint+ #:+ve-atom+ #:+ve-get+
-    #:avm2-strict-eq #:+ve-kind+ #:+ve-ns+ #:+ve-type+ #:+ve-own+ #:+ve-set+ #:+ve-size+ #:+ve-slot+ #:+ve-sown+ #:+vk-accessor+ #:+vk-const+
+    #:avm2-strict-eq #:avm2-mn-has-ns #:+ve-kind+ #:+ve-ns+ #:+ve-type+ #:+ve-own+ #:+ve-set+ #:+ve-size+ #:+ve-slot+ #:+ve-sown+ #:+vk-accessor+ #:+vk-const+
     #:+vk-method+ #:+vk-slot+ #:+vt-cap+ #:+vt-ents+ #:+vt-n+ #:avm2-atom #:avm2-atom-bytes #:avm2-atom-reset
     #:avm2-bytes-index #:avm2-chain #:avm2-chain-capture #:avm2-chain-get #:avm2-class-family #:avm2-cls
     #:avm2-coerce-val #:avm2-concat-str #:avm2-define-class #:avm2-define-script #:avm2-deliver

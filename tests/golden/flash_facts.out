@@ -8,6 +8,16 @@ oops  false
 true true
 true
 false
+4 1 undefined
+90005 0
+-2
+4294967294
+2 q
+undefined
+-1 1
+1.2345678901234566e+29
+1152921504606847200
+true
 2
 one 1
 1
@@ -17,6 +27,9 @@ false
 (a=3, b=0, c=0, d=-4, tx=8, ty=6)
 (a=2, b=0, c=1, d=1, tx=0, ty=0)
 0 9
+[object UncaughtErrorEvents]
+1
+flash: uncaught EOFError: Error #2030: End of file was encountered.
 avm2: returned
 swf: v9 FWS frames 1 fps 25 tags 5 AVM2
 flash: stage 0x0 frames 1

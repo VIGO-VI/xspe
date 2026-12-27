@@ -92,7 +92,7 @@
       ((and (= rec (api-class "SharedObject")) (= a (lit "size")))
        (hle-avm2-get-ret cpu isa.avm2:+t-uint+ (wrap 64 (hle-so-size cpu o))))
       ((and (= a (lit "uncaughtErrorEvents"))
-            (or (= rec (api-class "Loader")) (= rec (api-class "LoaderInfo"))))
+            (or (= (sys-child-of rec (api-class "Loader")) 1) (= rec (api-class "LoaderInfo"))))
        (sys-make cpu o a (api-class "UncaughtErrorEvents")))
       ((and (= a (lit "applicationDomain")) (= rec (api-class "LoaderInfo")))
        (sys-make cpu o a (api-class "ApplicationDomain")))

@@ -1718,6 +1718,12 @@ avm1 edit palign hash 07FA2DF4D3EF6FA8 red 500 white 4008 black 11876 px-r1 FFFF
 swf: v8 FWS frames 1 fps 24 tags 6 AVM1
 flash: stage 128x128 frames 1
 avm1 edit palign wrap hash 07FA2DE677D1CBD4 red 700 white 3808 black 11876 px-1a FFFF0000 px-1b FFFF0000 px-1w FFFFFFFF px-2a FFFF0000 px-2b FFFF0000 px-3a FFFF0000 px-3b FFFF0000 px-4 FFFF0000 px-4w FFFFFFFF
+swf: v8 FWS frames 1 fps 24 tags 6 AVM1
+flash: stage 128x128 frames 1
+avm1 edit pself hash 07FA2E0EEFD153AC red 300 white 4208 black 11876 px-l1 FFFF0000 px-l2a FFFF0000 px-l2b FFFF0000 px-l2w FFFFFFFF
+swf: v8 FWS frames 1 fps 24 tags 6 AVM1
+flash: stage 128x128 frames 1
+avm1 edit pself noml hash 07FA2E19FF9C43D6 red 200 white 4308 black 11876 px-a FFFF0000 px-b FFFF0000 px-right FFFFFFFF px-rw FFFFFFFF
 swf: v8 FWS frames 1 fps 24 tags 4 AVM1
 flash: stage 64x64 frames 1
 avm1 text hash 007F88A2C0940000 red 40 black 4056

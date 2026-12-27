@@ -19,6 +19,7 @@
 (defparameter *et-scan-align* 0)
 (defparameter *et-ent-code* 0)
 (defparameter *et-ent-end* 0)
+(defparameter *et-p-self* 0)
 
 (defun fg-buf ()
   "the scratch shape buffer, allocated once"
@@ -453,6 +454,7 @@
 (defun edit-text-p-align (ea i len)
   "the align code of the p start tag at EA+I, or 9 when absent or unknown"
   (declare (type u32 ea i len))
+  (setq *et-p-self* 0)
   (let ((p (+ i 2)) (res 9) (done 0))
     (declare (type u32 p res done))
     (loop while (and (< p len) (= done 0)) do
@@ -464,7 +466,12 @@
           (declare (type u32 b))
           (cond
             ((= b 62) (setq done 1))
-            ((or (= b 47) (= b 61)) (setq p (+ p 1)))
+            ((= b 61) (setq p (+ p 1)))
+            ((= b 47)
+             (when (and (< (+ p 1) len)
+                        (= (mem-read 8 (+ ea (+ p 1))) 62))
+               (setq *et-p-self* 1))
+             (setq p (+ p 1)))
             (t
              (let ((ns p) (ne p) (hasval 0) (vstart 0) (vend 0))
                (declare (type u32 ns ne hasval vstart vend))
@@ -522,12 +529,12 @@
   "the trimmed column count of the line that starts at START"
   (declare (type u32 init-ea init-len start html word-wrap cols
                     align-in open-in def-align multiline))
-  (let ((i start) (intag 0) (tgk 0) (tagc 0) (done 0)
+  (let ((i start) (intag 0) (tgk 0) (tagc 0) (selfc 0) (done 0)
         (col 0) (width 0) (trimmed 0) (word-start 1)
         (gaps 0) (trail 0) (soft 0)
         (cur align-in) (opn open-in) (latched 0)
         (draw 0) (newline 0))
-    (declare (type u32 i intag tgk tagc done col width trimmed word-start
+    (declare (type u32 i intag tgk tagc selfc done col width trimmed word-start
                       gaps trail soft cur opn latched draw newline))
     (setq *et-scan-gaps* 0 *et-scan-soft* 0 *et-scan-align* def-align)
     (loop while (and (< i init-len) (= done 0)) do
@@ -551,8 +558,11 @@
                   ((= tgk 1)
                    (setq newline 1 tgk 0))
                   ((= tgk 2)
-                   (setq opn 1)
-                   (when (<= tagc 3) (setq cur tagc))
+                   (if (= selfc 1)
+                       (when (= multiline 1) (setq newline 1))
+                       (progn
+                         (setq opn 1)
+                         (when (<= tagc 3) (setq cur tagc))))
                    (setq tgk 0))
                   ((= tgk 3)
                    (when (= opn 1)
@@ -564,8 +574,12 @@
               (setq intag 1
                     tgk (edit-text-tag-kind init-ea i init-len))
               (if (= tgk 2)
-                  (setq tagc (edit-text-p-align init-ea i init-len))
-                  (setq tagc 9)))
+                  (progn
+                    (setq tagc (edit-text-p-align init-ea i init-len))
+                    (setq selfc *et-p-self*))
+                  (progn
+                    (setq tagc 9)
+                    (setq selfc 0))))
              ((= c 10) (setq newline 1))
              ((= c 13) nil)
              (t (setq draw 1))))
@@ -738,10 +752,10 @@
               (setf (aref *tx-mat* 0) #x10000 (aref *tx-mat* 1) 0
                     (aref *tx-mat* 2) 0 (aref *tx-mat* 3) #x10000
                     (aref *tx-mat* 4) 0 (aref *tx-mat* 5) 0)
-              (let ((penx x0) (peny y0) (i 0) (intag 0) (tgk 0) (tagc 0)
+              (let ((penx x0) (peny y0) (i 0) (intag 0) (tgk 0) (tagc 0) (selfc 0)
                     (emitted 0) (col 0) (word-start 1) (draw 0) (newline 0))
                 (declare (type s32 penx peny col)
-                         (type u32 i intag tgk tagc emitted word-start draw newline))
+                         (type u32 i intag tgk tagc selfc emitted word-start draw newline))
                   (loop while (< i init-len) do
                     (let ((c (mem-read 8 (+ init-ea i))) (ent 0) (blen 1))
                       (declare (type u32 c ent blen))
@@ -763,8 +777,11 @@
                                 ((= tgk 1)
                                  (setq newline 1 tgk 0))
                                 ((= tgk 2)
-                                 (setq popen 1)
-                                 (when (<= tagc 3) (setq palign tagc))
+                                 (if (= selfc 1)
+                                     (when (= multiline 1) (setq newline 1))
+                                     (progn
+                                       (setq popen 1)
+                                       (when (<= tagc 3) (setq palign tagc))))
                                  (setq tgk 0))
                                 ((= tgk 3)
                                  (when (= popen 1)
@@ -776,8 +793,12 @@
                             (setq intag 1
                                   tgk (edit-text-tag-kind init-ea i init-len))
                             (if (= tgk 2)
-                                (setq tagc (edit-text-p-align init-ea i init-len))
-                                (setq tagc 9)))
+                                (progn
+                                  (setq tagc (edit-text-p-align init-ea i init-len))
+                                  (setq selfc *et-p-self*))
+                                (progn
+                                  (setq tagc 9)
+                                  (setq selfc 0))))
                            ((= c 10) (setq newline 1))
                            ((= c 13) nil)
                            (t (setq draw 1))))

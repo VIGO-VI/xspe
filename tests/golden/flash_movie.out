@@ -2278,7 +2278,23 @@ false
 center
 5
 true
-avm1 textformat hash 007F881BE7F40000 red 10 black 4086
+30
+16711680
+Arial
+null
+null
+12
+0
+Times New Roman
+18
+255
+Times New Roman
+null
+block
+block
+null
+null
+avm1 textformat hash 007F8EAC7152057C red 181 blue 90 black 3825
 wide edge ok
 swf: v9 FWS frames 2 fps 25 tags 6 AVM2
 avm2 frame scripts:

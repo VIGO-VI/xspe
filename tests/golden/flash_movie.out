@@ -1061,6 +1061,8 @@ object
 true
 y
 7
+undefined
+undefined
 5
 undefined
 0
@@ -1148,6 +1150,20 @@ Fri Jan 2 00:00:00 GMT+0000 1970
 Invalid Date
 Invalid Date1
 NaN
+NaN
+NaN
+NaN
+NaN
+NaN
+NaN
+NaN
+NaN
+NaN
+NaN
+Invalid Date
+0
+0
+Thu Jan 1 00:00:00 GMT+0000 1970
 swf: v8 FWS frames 1 fps 24 tags 4 AVM1
 avm1 function:
 flash: stage 32x32 frames 1

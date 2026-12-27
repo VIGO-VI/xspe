@@ -22,7 +22,7 @@
     #:arena-start
     ;; a collected guest heap (gcheap.lisp)
     #:gch-words #:gch-bytes #:gch-link #:gch-words-be #:gch-init #:gch-alloc #:gch-enter #:gch-leave #:gch-due-p #:gch-begin #:gch-mark
-    #:gch-mark-range #:gch-mark-range-be #:gch-trace #:gch-live-p #:gch-end #:*gch-want* #:*gch-floor* #:*gch-runs* #:*gch-live* #:*gch-least* #:*gch-free*
+    #:gch-mark-range #:gch-mark-range-be #:gch-trace #:gch-live-p #:gch-end #:*gch-want* #:*gch-floor* #:*gch-runs* #:*gch-live* #:*gch-least* #:*gch-free* #:gch-in-use
     ;; DWARF call frame information and LSDAs (cfi.lisp, XSPE_CFI: loaded where a reader of frames is)
     #:cfi-hdr-open #:cfi-hdr-fde #:cfi-fde #:cfi-rows #:cfi-row-at #:cfi-lsda-open #:cfi-call-site #:cfi-uleb #:cfi-sleb
     #:cfi-ptr #:*cfi-fde-count* #:*cfi-eh-frame* #:*cfi-fn* #:*cfi-lo* #:*cfi-hi* #:*cfi-lsda* #:*cfi-pers* #:*cfi-sp*
@@ -285,7 +285,7 @@
     #:abc-body-size #:abc-b-method #:abc-b-maxstack #:abc-b-locals #:abc-b-initscope #:abc-b-maxscope
     #:abc-b-codelen #:abc-b-code #:abc-b-nexcs #:abc-b-excs
     ;; the shortest decimal digits of a double (dtoa.lisp)
-    #:f64-digits #:f64-str #:*dt-exp*
+    #:f64-digits #:f64-str #:f64-fixed #:f64-scientific #:*dt-exp*
     ;; the loopback network (loopnet.lisp), the state's loop backend
     #:+loopnet-sockets+ #:+loopnet-stream+ #:+loopnet-dgram+ #:+loopnet-fail+ #:+loopnet-loopback+
     #:*loopnet-error* #:*loopnet-addr* #:*loopnet-port* #:*loopnet-changes* #:loopnet-reset #:loopnet-socket-p

@@ -215,6 +215,10 @@
     (setf (aref *gch-walk* k) (+ w 1) (aref *gch-cur* k) w (aref *gch-next* k) 0)
     1))
 
+(defun gch-in-use ()
+  "the bytes of the pages that hold blocks"
+  (wrap 32 (* (- *gch-pages* *gch-free*) +gch-page+)))
+
 (defun gch-alloc (bytes kind)
   "BYTES of zeros, 16-aligned, that hold what KIND says -> their address, or 0"
   (declare (type u32 bytes) (type u8 kind))

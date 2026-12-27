@@ -2294,7 +2294,20 @@ block
 block
 null
 null
-avm1 textformat hash 007F8EAC7152057C red 181 blue 90 black 3825
+Times New Roman
+12
+0
+left
+block
+Times New Roman
+8
+65280
+block
+12
+0
+8
+65280
+avm1 textformat hash 007F8EAD71FD587C red 181 blue 90 green 19 black 3806
 wide edge ok
 swf: v9 FWS frames 2 fps 25 tags 6 AVM2
 avm2 frame scripts:

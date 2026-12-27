@@ -13139,8 +13139,8 @@
 ;; An AVM1 SWF that constructs a TextFormat with all constructor arguments,
 ;; traces its properties, checks default null properties and instanceof,
 ;; applies the format to a dynamic TextField, then applies partial ranges to a
-;; second field and traces range folding, defaults, clamping and the rendered
-;; coloured glyph counts.
+;; second field and traces default format merging and text reassignment on a
+;; third field, along with the rendered coloured glyph counts.
 (defparameter *avm1-textformat-swf-bytes*
   (let* ((act (tsw-tag 12
                  (isa.avm1:avm1-assemble
@@ -13338,6 +13338,72 @@
                      (isa.avm1::action-call-method)
                      (isa.avm1::action-store-register 4) (isa.avm1::action-pop)
                      (isa.avm1::action-push (:reg 4) (:str "size"))
+                     (isa.avm1::action-get-member) (isa.avm1::action-trace)
+                     ;; third field for default format and text reassignment
+                     (isa.avm1::action-push (:i32 10) (:i32 80) (:i32 50) (:i32 10)
+                                            (:i32 3) (:str "tf3") (:i32 6) (:str "_root"))
+                     (isa.avm1::action-get-variable)
+                     (isa.avm1::action-push (:str "createTextField"))
+                     (isa.avm1::action-call-method)
+                     (isa.avm1::action-store-register 1) (isa.avm1::action-pop)
+                     (isa.avm1::action-push (:reg 1) (:str "text") (:str "AB"))
+                     (isa.avm1::action-set-member)
+                     ;; fresh getNewTextFormat defaults
+                     (isa.avm1::action-push (:i32 0) (:reg 1)
+                                            (:str "getNewTextFormat"))
+                     (isa.avm1::action-call-method)
+                     (isa.avm1::action-store-register 4) (isa.avm1::action-pop)
+                     (isa.avm1::action-push (:reg 4) (:str "font"))
+                     (isa.avm1::action-get-member) (isa.avm1::action-trace)
+                     (isa.avm1::action-push (:reg 4) (:str "size"))
+                     (isa.avm1::action-get-member) (isa.avm1::action-trace)
+                     (isa.avm1::action-push (:reg 4) (:str "color"))
+                     (isa.avm1::action-get-member) (isa.avm1::action-trace)
+                     (isa.avm1::action-push (:reg 4) (:str "align"))
+                     (isa.avm1::action-get-member) (isa.avm1::action-trace)
+                     (isa.avm1::action-push (:reg 4) (:str "display"))
+                     (isa.avm1::action-get-member) (isa.avm1::action-trace)
+                     ;; fmtG = new TextFormat(undefined, 8, green)
+                     (isa.avm1::action-push (:i32 65280) (:i32 8) :undef
+                                            (:i32 3) (:str "TextFormat"))
+                     (isa.avm1::action-new-object)
+                     (isa.avm1::action-store-register 2) (isa.avm1::action-pop)
+                     ;; tf3.setNewTextFormat(fmtG)
+                     (isa.avm1::action-push (:reg 2) (:i32 1) (:reg 1)
+                                            (:str "setNewTextFormat"))
+                     (isa.avm1::action-call-method) (isa.avm1::action-pop)
+                     ;; getNewTextFormat merges the default
+                     (isa.avm1::action-push (:i32 0) (:reg 1)
+                                            (:str "getNewTextFormat"))
+                     (isa.avm1::action-call-method)
+                     (isa.avm1::action-store-register 4) (isa.avm1::action-pop)
+                     (isa.avm1::action-push (:reg 4) (:str "font"))
+                     (isa.avm1::action-get-member) (isa.avm1::action-trace)
+                     (isa.avm1::action-push (:reg 4) (:str "size"))
+                     (isa.avm1::action-get-member) (isa.avm1::action-trace)
+                     (isa.avm1::action-push (:reg 4) (:str "color"))
+                     (isa.avm1::action-get-member) (isa.avm1::action-trace)
+                     (isa.avm1::action-push (:reg 4) (:str "display"))
+                     (isa.avm1::action-get-member) (isa.avm1::action-trace)
+                     ;; existing spans stay until the text changes
+                     (isa.avm1::action-push (:i32 1) (:i32 0) (:i32 2)
+                                            (:reg 1) (:str "getTextFormat"))
+                     (isa.avm1::action-call-method)
+                     (isa.avm1::action-store-register 4) (isa.avm1::action-pop)
+                     (isa.avm1::action-push (:reg 4) (:str "size"))
+                     (isa.avm1::action-get-member) (isa.avm1::action-trace)
+                     (isa.avm1::action-push (:reg 4) (:str "color"))
+                     (isa.avm1::action-get-member) (isa.avm1::action-trace)
+                     ;; new text adopts the new default
+                     (isa.avm1::action-push (:reg 1) (:str "text") (:str "CD"))
+                     (isa.avm1::action-set-member)
+                     (isa.avm1::action-push (:i32 1) (:i32 0) (:i32 2)
+                                            (:reg 1) (:str "getTextFormat"))
+                     (isa.avm1::action-call-method)
+                     (isa.avm1::action-store-register 4) (isa.avm1::action-pop)
+                     (isa.avm1::action-push (:reg 4) (:str "size"))
+                     (isa.avm1::action-get-member) (isa.avm1::action-trace)
+                     (isa.avm1::action-push (:reg 4) (:str "color"))
                      (isa.avm1::action-get-member) (isa.avm1::action-trace)
                      (isa.avm1::action-end)))))
          (bg (tsw-tag 9 (list 0 0 0)))
@@ -17502,6 +17568,7 @@
       (host-write-string "avm1 textformat hash ") (host-write-hex (fb-hash) 16)
       (host-write-string " red ") (host-write-udec (fb-count #xFFFF0000))
       (host-write-string " blue ") (host-write-udec (fb-count #xFF0000FF))
+      (host-write-string " green ") (host-write-udec (fb-count #xFF00FF00))
       (host-write-string " black ") (host-write-udec (fb-count #xFF000000))
       (host-newline))
     (rt-report))

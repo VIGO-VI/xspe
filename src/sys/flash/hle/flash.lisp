@@ -4592,6 +4592,36 @@
                    (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0))
                  (return-from hle-avm1-call-method
                    (hle-avm1-ret cpu base isa.avm1:+t-obj+ (wrap 64 fo))))))
+          ((and (= (aref *avm1-tf-flag* mid) 1)
+                (= nargs 0) (mov-name-is name "getNewTextFormat"))
+           (let ((o (wrap 32 ov)) (fo 0))
+             (declare (type u32 o fo))
+             (setq fo (hle-avm1-tf-default-format cpu o))
+             (if (= fo 0)
+                 (return-from hle-avm1-call-method
+                   (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0))
+                 (return-from hle-avm1-call-method
+                   (hle-avm1-ret cpu base isa.avm1:+t-obj+ (wrap 64 fo))))))
+          ((and (= (aref *avm1-tf-flag* mid) 1)
+                (= nargs 1) (mov-name-is name "setNewTextFormat"))
+           (let ((o (wrap 32 ov)) (fi #xFFFF) (fmt 0))
+             (declare (type u32 o fmt) (type u16 fi))
+             (setq fi (hle-avm1-tf-arg-index base nargs 0))
+             (when (/= fi #xFFFF)
+               (when (and (= (aref (isa.avm1:avm1-tags cpu) fi) isa.avm1:+t-obj+)
+                          (/= (wrap 32 (aref (isa.avm1:avm1-vals cpu) fi)) 0))
+                 (let ((cand (wrap 32 (aref (isa.avm1:avm1-vals cpu) fi))))
+                   (declare (type u32 cand))
+                   (when (and (= (isa.avm1:avm1-obj-get
+                                  cand (make-avm1-lit cpu "__tf")) 1)
+                              (= isa.avm1:*avm1-res-tag* isa.avm1:+t-bool+)
+                              (/= isa.avm1:*avm1-res-val* 0))
+                     (setq fmt cand)))))
+             (when (/= fmt 0)
+               (hle-avm1-tf-sync cpu mid o)
+               (hle-avm1-tf-set-default-format cpu o fmt))
+             (return-from hle-avm1-call-method
+               (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0))))
           ((and (= nargs 0) (mov-name-is name "stop"))
            (setf (aref *mv-playing* mid) 0))
           ((and (= nargs 0) (mov-name-is name "play"))
@@ -8975,6 +9005,57 @@
             (isa.avm1:avm1-obj-set cpu res (make-avm1-lit cpu "letterSpacing")
                                    isa.avm1:+t-num+ (int-to-f :f64 :rne 0))
             res)))))
+
+(defun hle-avm1-tf-default-format (cpu o)
+  "build a TextFormat from field O's default format"
+  (declare (type isa.avm1:avm1 cpu) (type u32 o))
+  (let ((res (hle-avm1-textformat-new cpu))
+        (w 0))
+    (declare (type u32 res w))
+    (when (= res 0) (return-from hle-avm1-tf-default-format 0))
+    (loop while (< w +avm1-tf-prop-n+) do
+      (let ((v (hle-avm1-tf-base-val cpu o w)))
+        (declare (type u32 v))
+        (hle-avm1-tf-set-result-prop cpu res w v))
+      (setq w (+ w 1)))
+    (isa.avm1:avm1-obj-set cpu res (make-avm1-lit cpu "display")
+                           isa.avm1:+t-str+
+                           (wrap 64 (make-avm1-lit cpu "block")))
+    (isa.avm1:avm1-obj-set cpu res (make-avm1-lit cpu "blockIndent")
+                           isa.avm1:+t-num+ (int-to-f :f64 :rne 0))
+    (isa.avm1:avm1-obj-set cpu res (make-avm1-lit cpu "bullet")
+                           isa.avm1:+t-bool+ 0)
+    (isa.avm1:avm1-obj-set cpu res (make-avm1-lit cpu "kerning")
+                           isa.avm1:+t-bool+ 0)
+    (isa.avm1:avm1-obj-set cpu res (make-avm1-lit cpu "letterSpacing")
+                           isa.avm1:+t-num+ (int-to-f :f64 :rne 0))
+    res))
+
+(defun hle-avm1-tf-set-default-format (cpu o fmt)
+  "merge present properties of TextFormat FMT into field O's default format"
+  (declare (type isa.avm1:avm1 cpu) (type u32 o fmt))
+  (let ((w 0))
+    (declare (type u32 w))
+    (loop while (< w +avm1-tf-prop-n+) do
+      (hle-avm1-tf-read-prop cpu fmt w)
+      (when (= *avm1-tf-read-has* 1)
+        (let ((key (hle-avm1-tf-hidden-key cpu w))
+              (val *avm1-tf-read-val*))
+          (declare (type u32 key val))
+          (cond
+            ((= (hle-avm1-tf-prop-kinds w) 0)
+             (isa.avm1:avm1-obj-set cpu o key isa.avm1:+t-str+ (wrap 64 val)))
+            ((= (hle-avm1-tf-prop-kinds w) 2)
+             (isa.avm1:avm1-obj-set cpu o key isa.avm1:+t-bool+ val))
+            (t
+             (isa.avm1:avm1-obj-set cpu o key isa.avm1:+t-num+
+                                    (int-to-f :f64 :rne (sext 32 val)))))
+          (when (= w 1)
+            (mov-prop-set-int cpu o "fontSize" (sext 32 val)))
+          (when (= w 2)
+            (mov-prop-set-int cpu o "textColor" (sext 32 val)))))
+      (setq w (+ w 1))))
+  nil)
 
 (defun hle-avm1-tf-char-val (mid pos which)
   "span value of property WHICH at character POS -> value or 0"

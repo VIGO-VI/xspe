@@ -26,14 +26,21 @@
 (defparameter *et-tf-i* 0)
 (defparameter *et-tf-b* 0)
 (defparameter *et-tf-lead* 0)
+(defparameter *et-px-ok* 0)
+(defparameter *et-tf-stops* (make-array 9 :element-type '(signed-byte 32) :initial-element 0))
+(defparameter *et-draw-tabs* (make-array 9 :element-type '(signed-byte 32) :initial-element 0))
+(defparameter *et-scan-tabs* (make-array 9 :element-type '(signed-byte 32) :initial-element 0))
+(defparameter *et-scan-stops* (make-array 9 :element-type '(signed-byte 32) :initial-element 0))
+(defparameter *et-tab-delta* 0)
+(defparameter *et-tab-col* 0)
 (defparameter *et-scan-left* 0)
 (defparameter *et-scan-indent* 0)
 (defparameter *et-scan-avail* 0)
 (defparameter *et-scan-cols* 1)
 (defparameter *et-scan-leading* 0)
 (defconstant +et-stack-max+ 16)
-(defparameter *et-draw-stk* (make-array 112 :element-type '(signed-byte 32) :initial-element 0))
-(defparameter *et-scan-stk* (make-array 112 :element-type '(signed-byte 32) :initial-element 0))
+(defparameter *et-draw-stk* (make-array 256 :element-type '(signed-byte 32) :initial-element 0))
+(defparameter *et-scan-stk* (make-array 256 :element-type '(signed-byte 32) :initial-element 0))
 (defparameter *et-draw-depth* 0)
 (defparameter *et-scan-depth* 0)
 (defparameter *et-draw-over* 0)
@@ -393,7 +400,7 @@
         (when (and (= html 1) (= cc 38)
                    (= (edit-text-entity init-ea j init-len) 1))
           (setq cc *et-ent-code* ent 1 j (- *et-ent-end* 1)))
-        (if (or (= cc 32) (= cc 10) (= cc 13)
+        (if (or (= cc 32) (= cc 9) (= cc 10) (= cc 13)
                 (and (= html 1) (= ent 0) (= cc 60)))
             (setq done 1)
             (setq wl (+ wl 1))))
@@ -573,6 +580,7 @@
         (digits 0) (seen-dot 0) (bad 0))
     (declare (type u32 p whole frac fdigits digits seen-dot bad)
              (type s32 sign))
+    (setq *et-px-ok* 0)
     (when (< p end)
       (let ((b (mem-read 8 (+ ea p))))
         (declare (type u32 b))
@@ -598,15 +606,72 @@
         (let ((tw 0))
           (declare (type s32 tw))
           (when (> whole 9999) (setq whole 9999))
+          (when (> whole 9999) (setq whole 9999))
           (setq tw (* (sext 32 (wrap 32 whole)) 20))
           (cond ((= fdigits 1)
                  (setq tw (+ tw (* (sext 32 (wrap 32 frac)) 2))))
                 ((>= fdigits 2)
                  (setq tw (+ tw (floor (+ (* frac 20) 50) 100)))))
+          (setq *et-px-ok* 1)
           (if (= sign -1) (- tw) tw)))))
 
+(defun edit-text-tf-tabstops (ea start end)
+  "parse comma-separated pixel tab stops at START..END into *ET-TF-STOPS*"
+  (declare (type u32 ea start end))
+  (let ((p start) (seg start) (n 0) (done 0))
+    (declare (type u32 p seg n done))
+    (setf (aref *et-tf-stops* 8) 0)
+    (loop while (= done 0) do
+      (if (or (= p end) (= (mem-read 8 (+ ea p)) 44))
+          (progn
+            (let ((a seg) (b p))
+              (declare (type u32 a b))
+              (loop while (and (< a b)
+                               (= (edit-text-space-p (mem-read 8 (+ ea a))) 1))
+                    do (setq a (+ a 1)))
+              (loop while (and (> b a)
+                               (= (edit-text-space-p
+                                   (mem-read 8 (+ ea (- b 1)))) 1))
+                    do (setq b (- b 1)))
+              (when (< a b)
+                (let ((v (edit-text-px-value ea a b)))
+                  (declare (type s32 v))
+                  (when (and (= *et-px-ok* 1) (< n 8))
+                    (setf (aref *et-tf-stops* n) v)
+                    (setq n (+ n 1))))))
+            (if (= p end)
+                (setq done 1)
+                (setq p (+ p 1) seg p)))
+          (setq p (+ p 1))))
+    (setf (aref *et-tf-stops* 8) n)))
+
+(defun edit-text-tab (col adv tabw)
+  "advance COL to the next latched tab stop, or the modular TABW fallback"
+  (declare (type s32 col) (type u32 adv tabw))
+  (let* ((cur (sext 32 (wrap 32 (* col (sext 32 (wrap 32 adv))))))
+         (n (sext 32 (wrap 32 (aref *et-scan-stops* 8))))
+         (target 0) (found 0) (i 0))
+    (declare (type s32 cur n target found i))
+    (if (= n 0)
+        (let ((f (sext 32 (wrap 32 tabw))))
+          (declare (type s32 f))
+          (when (< f 1) (setq f 1))
+          (setq target (* (+ (floor cur f) 1) f)
+                found 1))
+        (loop while (and (< i n) (= found 0)) do
+          (let ((s (aref *et-scan-stops* i)))
+            (declare (type s32 s))
+            (when (> s cur)
+              (setq target s found 1)))
+          (setq i (+ i 1))))
+    (if (= found 1)
+        (setq *et-tab-delta* (sext 32 (wrap 32 (- target cur)))
+              *et-tab-col* (floor target (sext 32 (wrap 32 adv))))
+        (setq *et-tab-delta* 0 *et-tab-col* col))
+    nil))
+
 (defun edit-text-tf-attr (ea start n)
-  "1 leftmargin, 2 rightmargin, 3 indent, 4 blockindent, 5 leading, or 0"
+  "1 leftmargin, 2 rightmargin, 3 indent, 4 blockindent, 5 leading, 6 tabstops, or 0"
   (declare (type u32 ea start n))
   (cond
     ((= n 6)
@@ -626,6 +691,16 @@
               (= (edit-text-lc (mem-read 8 (+ ea (+ start 5)))) 110)
               (= (edit-text-lc (mem-read 8 (+ ea (+ start 6)))) 103))
          5 0))
+    ((= n 8)
+     (if (and (= (edit-text-lc (mem-read 8 (+ ea start))) 116)
+              (= (edit-text-lc (mem-read 8 (+ ea (+ start 1)))) 97)
+              (= (edit-text-lc (mem-read 8 (+ ea (+ start 2)))) 98)
+              (= (edit-text-lc (mem-read 8 (+ ea (+ start 3)))) 115)
+              (= (edit-text-lc (mem-read 8 (+ ea (+ start 4)))) 116)
+              (= (edit-text-lc (mem-read 8 (+ ea (+ start 5)))) 111)
+              (= (edit-text-lc (mem-read 8 (+ ea (+ start 6)))) 112)
+              (= (edit-text-lc (mem-read 8 (+ ea (+ start 7)))) 115))
+         6 0))
     ((= n 10)
      (if (and (= (edit-text-lc (mem-read 8 (+ ea start))) 108)
               (= (edit-text-lc (mem-read 8 (+ ea (+ start 1)))) 101)
@@ -672,6 +747,7 @@
   (declare (type u32 ea i len))
   (setq *et-p-self* 0 *et-tf-mask* 0
         *et-tf-l* 0 *et-tf-r* 0 *et-tf-i* 0 *et-tf-b* 0 *et-tf-lead* 0)
+  (setf (aref *et-tf-stops* 8) 0)
   (let ((p (+ i 1)) (done 0))
     (declare (type u32 p done))
     ;; skip the tag name
@@ -753,7 +829,12 @@
                                   *et-tf-b* val))
                            ((= ak 5)
                             (setq *et-tf-mask* (logior *et-tf-mask* 16)
-                                  *et-tf-lead* val))))))
+                                  *et-tf-lead* val))
+                           ((= ak 6)
+                            (setq *et-tf-mask* (logior *et-tf-mask* 32))
+                            (if (= hasval 1)
+                                (edit-text-tf-tabstops ea vstart vend)
+                                (setf (aref *et-tf-stops* 8) 0)))))))
                (when (= ne ns)
                  (setq p (+ p 1)))))))))
     nil))
@@ -787,10 +868,10 @@
 (defun edit-text-scan-cols (init-ea init-len start html word-wrap
                            align-in open-in def-align multiline
                            tf-l-in tf-r-in tf-i-in tf-b-in tf-lead-in
-                           def-l def-r def-i inner-w adv para)
+                           def-l def-r def-i inner-w adv tabw para)
   "the trimmed column count of the line that starts at START"
   (declare (type u32 init-ea init-len start html word-wrap
-                    align-in open-in def-align multiline adv para)
+                    align-in open-in def-align multiline adv tabw para)
            (type s32 tf-l-in tf-r-in tf-i-in tf-b-in tf-lead-in
                      def-l def-r def-i inner-w))
   (let ((i start) (intag 0) (tgk 0) (tagc 0) (selfc 0) (done 0)
@@ -806,11 +887,17 @@
     (setq *et-scan-gaps* 0 *et-scan-soft* 0 *et-scan-align* def-align)
     (edit-text-set-scan tfl tfr tfi tfb tflead inner-w adv para)
     (setq *et-scan-depth* *et-draw-depth* *et-scan-over* *et-draw-over*)
-    (let ((k 0) (lim (wrap 32 (* *et-draw-depth* 7))))
+    (let ((k 0) (lim (wrap 32 (* *et-draw-depth* 16))))
       (declare (type s32 k lim))
       (loop while (< k lim) do
         (setf (aref *et-scan-stk* k) (aref *et-draw-stk* k))
         (setq k (+ k 1))))
+    (let ((si 0))
+      (declare (type s32 si))
+      (loop while (< si 9) do
+        (setf (aref *et-scan-tabs* si) (aref *et-draw-tabs* si)
+              (aref *et-scan-stops* si) (aref *et-draw-tabs* si))
+        (setq si (+ si 1))))
     (loop while (and (< i init-len) (= done 0)) do
       (let ((c (mem-read 8 (+ init-ea i))) (ent 0) (blen 1))
         (declare (type u32 c ent blen))
@@ -837,7 +924,7 @@
                          (when (= multiline 1) (setq newline 1))
                          (setq opn 0))
                        (progn
-                         (let ((base (* *et-scan-depth* 7)))
+                         (let ((base (* *et-scan-depth* 16)))
                            (declare (type s32 base))
                            (if (< *et-scan-depth* +et-stack-max+)
                                (progn
@@ -849,6 +936,12 @@
                                        (aref *et-scan-stk* (+ base 4)) tfi
                                        (aref *et-scan-stk* (+ base 5)) tfb
                                        (aref *et-scan-stk* (+ base 6)) tflead)
+                                 (let ((si 0))
+                                   (declare (type s32 si))
+                                   (loop while (< si 9) do
+                                     (setf (aref *et-scan-stk* (+ base 7 si))
+                                           (aref *et-scan-tabs* si))
+                                     (setq si (+ si 1))))
                                  (setq *et-scan-depth* (+ *et-scan-depth* 1)))
                                (setq *et-scan-over* (+ *et-scan-over* 1))))
                          (setq opn 1)
@@ -860,24 +953,30 @@
                        (setq *et-scan-over* (- *et-scan-over* 1))
                        (when (and (> *et-scan-depth* 0)
                                   (= (aref *et-scan-stk*
-                                           (* (- *et-scan-depth* 1) 7))
+                                           (* (- *et-scan-depth* 1) 16))
                                      1))
                          (setq *et-scan-depth* (- *et-scan-depth* 1))
-                         (let ((base (* *et-scan-depth* 7)))
+                         (let ((base (* *et-scan-depth* 16)))
                            (declare (type s32 base))
                            (setq cur (wrap 32 (aref *et-scan-stk* (+ base 1)))
                                  tfl (aref *et-scan-stk* (+ base 2))
                                  tfr (aref *et-scan-stk* (+ base 3))
                                  tfi (aref *et-scan-stk* (+ base 4))
                                  tfb (aref *et-scan-stk* (+ base 5))
-                                 tflead (aref *et-scan-stk* (+ base 6))))
+                                 tflead (aref *et-scan-stk* (+ base 6)))
+                           (let ((si 0))
+                             (declare (type s32 si))
+                             (loop while (< si 9) do
+                               (setf (aref *et-scan-tabs* si)
+                                     (aref *et-scan-stk* (+ base 7 si)))
+                               (setq si (+ si 1)))))
                          (when (= opn 1)
                            (setq opn 0)
                            (when (= multiline 1) (setq newline 1))))))
                   ((= tgk 4)
                    (setq tgk 0)
                    (when (= selfc 0)
-                     (let ((base (* *et-scan-depth* 7)))
+                     (let ((base (* *et-scan-depth* 16)))
                        (declare (type s32 base))
                        (if (< *et-scan-depth* +et-stack-max+)
                            (progn
@@ -889,30 +988,49 @@
                                    (aref *et-scan-stk* (+ base 4)) tfi
                                    (aref *et-scan-stk* (+ base 5)) tfb
                                    (aref *et-scan-stk* (+ base 6)) tflead)
+                             (let ((si 0))
+                               (declare (type s32 si))
+                               (loop while (< si 9) do
+                                 (setf (aref *et-scan-stk* (+ base 7 si))
+                                       (aref *et-scan-tabs* si))
+                                 (setq si (+ si 1))))
                              (setq *et-scan-depth* (+ *et-scan-depth* 1)))
                            (setq *et-scan-over* (+ *et-scan-over* 1))))
                      (when (/= (logand *et-tf-mask* 1) 0) (setq tfl *et-tf-l*))
                      (when (/= (logand *et-tf-mask* 2) 0) (setq tfr *et-tf-r*))
                      (when (/= (logand *et-tf-mask* 4) 0) (setq tfi *et-tf-i*))
                      (when (/= (logand *et-tf-mask* 8) 0) (setq tfb *et-tf-b*))
-                     (when (/= (logand *et-tf-mask* 16) 0) (setq tflead *et-tf-lead*))))
+                     (when (/= (logand *et-tf-mask* 16) 0) (setq tflead *et-tf-lead*))
+                     (when (/= (logand *et-tf-mask* 32) 0)
+                       (let ((si 0))
+                         (declare (type s32 si))
+                         (loop while (< si 9) do
+                           (setf (aref *et-scan-tabs* si)
+                                 (aref *et-tf-stops* si))
+                           (setq si (+ si 1)))))))
                   ((= tgk 5)
                    (setq tgk 0)
                    (if (> *et-scan-over* 0)
                        (setq *et-scan-over* (- *et-scan-over* 1))
                        (when (and (> *et-scan-depth* 0)
                                   (= (aref *et-scan-stk*
-                                           (* (- *et-scan-depth* 1) 7))
+                                           (* (- *et-scan-depth* 1) 16))
                                      2))
                          (setq *et-scan-depth* (- *et-scan-depth* 1))
-                         (let ((base (* *et-scan-depth* 7)))
+                         (let ((base (* *et-scan-depth* 16)))
                            (declare (type s32 base))
                            (setq cur (wrap 32 (aref *et-scan-stk* (+ base 1)))
                                  tfl (aref *et-scan-stk* (+ base 2))
                                  tfr (aref *et-scan-stk* (+ base 3))
                                  tfi (aref *et-scan-stk* (+ base 4))
                                  tfb (aref *et-scan-stk* (+ base 5))
-                                 tflead (aref *et-scan-stk* (+ base 6)))))))
+                                 tflead (aref *et-scan-stk* (+ base 6)))
+                           (let ((si 0))
+                             (declare (type s32 si))
+                             (loop while (< si 9) do
+                               (setf (aref *et-scan-tabs* si)
+                                     (aref *et-scan-stk* (+ base 7 si)))
+                               (setq si (+ si 1))))))))
                   (t (setq tgk 0)))))
              ((= c 60)
               (setq intag 1
@@ -937,11 +1055,21 @@
                  (t (setq draw 1)))))
         (when (and (= draw 1) (= latched 0))
           (setq *et-scan-align* cur latched 1)
-          (edit-text-set-scan tfl tfr tfi tfb tflead inner-w adv para))
+          (edit-text-set-scan tfl tfr tfi tfb tflead inner-w adv para)
+          (let ((si 0))
+            (declare (type s32 si))
+            (loop while (< si 9) do
+              (setf (aref *et-scan-stops* si) (aref *et-scan-tabs* si))
+              (setq si (+ si 1)))))
         (cond
           ((= newline 1) (setq done 1))
           ((= draw 1)
-           (if (= word-wrap 0)
+           (if (= c 9)
+               (progn
+                 (edit-text-tab (sext 32 (wrap 32 col)) adv tabw)
+                 (setq col (wrap 32 *et-tab-col*))
+                 (setq width col word-start 1))
+               (if (= word-wrap 0)
                (progn
                  (setq col (+ col 1) width (+ width 1))
                  (unless (= c 32) (setq trimmed width)))
@@ -962,7 +1090,7 @@
                        (setq done 1 soft 1))
                      (when (= done 0)
                        (setq gaps (+ gaps trail) trail 0
-                             col (+ col 1) width (+ width 1) trimmed width)))))))
+                             col (+ col 1) width (+ width 1) trimmed width))))))))
         (setq i (+ i blen))))
     (setq *et-scan-gaps* gaps *et-scan-soft* soft)
     trimmed))
@@ -1081,12 +1209,13 @@
         (when (and (> font-id 0) (> height 0) (> init-len 0))
           (let* ((adv (wrap 32 (floor (* height 3) 5)))
                  (inner-w (sext 32 (wrap 32 (- (- xmax xmin) 80))))
+                 (tabw (wrap 32 (floor (* height 27) 10)))
                  (cols 1)
                  (defl (sext 32 (wrap 32 left)))
                  (defr (sext 32 (wrap 32 right)))
                  (defi (sext 32 (wrap 32 indent)))
                  (deflead (sext 32 (wrap 32 leading))))
-            (declare (type u32 adv)
+            (declare (type u32 adv tabw)
                      (type s32 inner-w cols defl defr defi deflead))
             (when (< adv 1) (setq adv (wrap 32 height)))
             (let ((x0 0) (y0 (sext 32 (wrap 32 (+ ymin 40)))) (para 1)
@@ -1096,10 +1225,11 @@
               (declare (type s32 x0 y0 just tfl tfr tfi tfb tflead lstep)
                        (type u32 para tr palign popen))
               (setq *et-draw-depth* 0 *et-draw-over* 0)
+              (setf (aref *et-draw-tabs* 8) 0)
               (setq tr (edit-text-scan-cols init-ea init-len 0 html word-wrap
                                             palign popen align multiline
                                             tfl tfr tfi tfb tflead
-                                            defl defr defi inner-w adv para))
+                                            defl defr defi inner-w adv tabw para))
               (setq cols (sext 32 (wrap 32 *et-scan-cols*)))
               (setq x0 (edit-text-line-x0 xmin *et-scan-left* *et-scan-indent*
                                           *et-scan-avail* *et-scan-align* adv tr para))
@@ -1139,7 +1269,7 @@
                                        (when (= multiline 1) (setq newline 1))
                                        (setq popen 0))
                                      (progn
-                                       (let ((base (* *et-draw-depth* 7)))
+                                       (let ((base (* *et-draw-depth* 16)))
                                          (declare (type s32 base))
                                          (if (< *et-draw-depth* +et-stack-max+)
                                              (progn
@@ -1151,6 +1281,12 @@
                                                      (aref *et-draw-stk* (+ base 4)) tfi
                                                      (aref *et-draw-stk* (+ base 5)) tfb
                                                      (aref *et-draw-stk* (+ base 6)) tflead)
+                                               (let ((si 0))
+                                                 (declare (type s32 si))
+                                                 (loop while (< si 9) do
+                                                   (setf (aref *et-draw-stk* (+ base 7 si))
+                                                         (aref *et-draw-tabs* si))
+                                                   (setq si (+ si 1))))
                                                (setq *et-draw-depth*
                                                      (+ *et-draw-depth* 1)))
                                              (setq *et-draw-over*
@@ -1164,10 +1300,10 @@
                                      (setq *et-draw-over* (- *et-draw-over* 1))
                                      (when (and (> *et-draw-depth* 0)
                                                 (= (aref *et-draw-stk*
-                                                         (* (- *et-draw-depth* 1) 7))
+                                                         (* (- *et-draw-depth* 1) 16))
                                                    1))
                                        (setq *et-draw-depth* (- *et-draw-depth* 1))
-                                       (let ((base (* *et-draw-depth* 7)))
+                                       (let ((base (* *et-draw-depth* 16)))
                                          (declare (type s32 base))
                                          (setq palign (wrap 32
                                                             (aref *et-draw-stk* (+ base 1)))
@@ -1175,14 +1311,20 @@
                                                tfr (aref *et-draw-stk* (+ base 3))
                                                tfi (aref *et-draw-stk* (+ base 4))
                                                tfb (aref *et-draw-stk* (+ base 5))
-                                               tflead (aref *et-draw-stk* (+ base 6))))
+                                               tflead (aref *et-draw-stk* (+ base 6)))
+                                         (let ((si 0))
+                                           (declare (type s32 si))
+                                           (loop while (< si 9) do
+                                             (setf (aref *et-draw-tabs* si)
+                                                   (aref *et-draw-stk* (+ base 7 si)))
+                                             (setq si (+ si 1)))))
                                        (when (= popen 1)
                                          (setq popen 0)
                                          (when (= multiline 1) (setq newline 1))))))
                                 ((= tgk 4)
                                  (setq tgk 0)
                                  (when (= selfc 0)
-                                   (let ((base (* *et-draw-depth* 7)))
+                                   (let ((base (* *et-draw-depth* 16)))
                                      (declare (type s32 base))
                                      (if (< *et-draw-depth* +et-stack-max+)
                                          (progn
@@ -1194,6 +1336,12 @@
                                                  (aref *et-draw-stk* (+ base 4)) tfi
                                                  (aref *et-draw-stk* (+ base 5)) tfb
                                                  (aref *et-draw-stk* (+ base 6)) tflead)
+                                           (let ((si 0))
+                                             (declare (type s32 si))
+                                             (loop while (< si 9) do
+                                               (setf (aref *et-draw-stk* (+ base 7 si))
+                                                     (aref *et-draw-tabs* si))
+                                               (setq si (+ si 1))))
                                            (setq *et-draw-depth*
                                                  (+ *et-draw-depth* 1)))
                                          (setq *et-draw-over*
@@ -1202,17 +1350,24 @@
                                    (when (/= (logand *et-tf-mask* 2) 0) (setq tfr *et-tf-r*))
                                    (when (/= (logand *et-tf-mask* 4) 0) (setq tfi *et-tf-i*))
                                    (when (/= (logand *et-tf-mask* 8) 0) (setq tfb *et-tf-b*))
-                                   (when (/= (logand *et-tf-mask* 16) 0) (setq tflead *et-tf-lead*))))
+                                   (when (/= (logand *et-tf-mask* 16) 0) (setq tflead *et-tf-lead*))
+                                   (when (/= (logand *et-tf-mask* 32) 0)
+                                     (let ((si 0))
+                                       (declare (type s32 si))
+                                       (loop while (< si 9) do
+                                         (setf (aref *et-draw-tabs* si)
+                                               (aref *et-tf-stops* si))
+                                         (setq si (+ si 1)))))))
                                 ((= tgk 5)
                                  (setq tgk 0)
                                  (if (> *et-draw-over* 0)
                                      (setq *et-draw-over* (- *et-draw-over* 1))
                                      (when (and (> *et-draw-depth* 0)
                                                 (= (aref *et-draw-stk*
-                                                         (* (- *et-draw-depth* 1) 7))
+                                                         (* (- *et-draw-depth* 1) 16))
                                                    2))
                                        (setq *et-draw-depth* (- *et-draw-depth* 1))
-                                       (let ((base (* *et-draw-depth* 7)))
+                                       (let ((base (* *et-draw-depth* 16)))
                                          (declare (type s32 base))
                                          (setq palign (wrap 32
                                                             (aref *et-draw-stk* (+ base 1)))
@@ -1220,7 +1375,13 @@
                                                tfr (aref *et-draw-stk* (+ base 3))
                                                tfi (aref *et-draw-stk* (+ base 4))
                                                tfb (aref *et-draw-stk* (+ base 5))
-                                               tflead (aref *et-draw-stk* (+ base 6)))))))
+                                               tflead (aref *et-draw-stk* (+ base 6)))
+                                         (let ((si 0))
+                                           (declare (type s32 si))
+                                           (loop while (< si 9) do
+                                             (setf (aref *et-draw-tabs* si)
+                                                   (aref *et-draw-stk* (+ base 7 si)))
+                                             (setq si (+ si 1))))))))
                                 (t (setq tgk 0)))))
                            ((= c 60)
                             (setq intag 1
@@ -1251,7 +1412,7 @@
                                                       html word-wrap
                                                       palign popen align multiline
                                                       tfl tfr tfi tfb tflead
-                                                      defl defr defi inner-w adv para))
+                                                      defl defr defi inner-w adv tabw para))
                         (setq cols (sext 32 (wrap 32 *et-scan-cols*)))
                         (setq x0 (edit-text-line-x0 xmin *et-scan-left* *et-scan-indent*
                                                     *et-scan-avail* *et-scan-align* adv tr para))
@@ -1261,7 +1422,15 @@
                         (setq penx x0
                               col 0 word-start 1))
                       (when (= draw 1)
-                        (if (= word-wrap 0)
+                        (if (= c 9)
+                            (progn
+                              (edit-text-tab col adv tabw)
+                              (setq penx (sext 32 (wrap 32 (+ penx *et-tab-delta*))))
+                              (setq col *et-tab-col*)
+                              (setq word-start 1)
+                              (when (= html 1)
+                                (setq emitted (+ emitted 1))))
+                            (if (= word-wrap 0)
                             (progn
                               (if (or (= maxlen 0) (< emitted maxlen))
                                   (let ((cc (if (= password 1) 42 c)))
@@ -1273,7 +1442,8 @@
                                                     (wrap 32 height)
                                                     penx peny color cx-base))))
                                   nil)
-                              (setq penx (sext 32 (wrap 32 (+ penx adv))))
+                              (setq penx (sext 32 (wrap 32 (+ penx adv)))
+                                    col (+ col 1))
                               (when (= html 1)
                                 (setq emitted (+ emitted 1))))
                             (if (= c 32)
@@ -1286,7 +1456,7 @@
                                                                  html word-wrap
                                                                  palign popen align multiline
                                                                  tfl tfr tfi tfb tflead
-                                                                 defl defr defi inner-w adv para))
+                                                                 defl defr defi inner-w adv tabw para))
                                    (setq cols (sext 32 (wrap 32 *et-scan-cols*)))
                                    (setq x0 (edit-text-line-x0 xmin *et-scan-left* *et-scan-indent*
                                                                *et-scan-avail* *et-scan-align* adv tr para))
@@ -1311,7 +1481,7 @@
                                                                       html word-wrap
                                                                       palign popen align multiline
                                                                       tfl tfr tfi tfb tflead
-                                                                      defl defr defi inner-w adv para))
+                                                                      defl defr defi inner-w adv tabw para))
                                         (setq cols (sext 32 (wrap 32 *et-scan-cols*)))
                                         (setq x0 (edit-text-line-x0 xmin *et-scan-left* *et-scan-indent*
                                                                     *et-scan-avail* *et-scan-align* adv tr para))
@@ -1328,7 +1498,7 @@
                                                                   html word-wrap
                                                                   palign popen align multiline
                                                                   tfl tfr tfi tfb tflead
-                                                                  defl defr defi inner-w adv para))
+                                                                  defl defr defi inner-w adv tabw para))
                                     (setq cols (sext 32 (wrap 32 *et-scan-cols*)))
                                     (setq x0 (edit-text-line-x0 xmin *et-scan-left* *et-scan-indent*
                                                                 *et-scan-avail* *et-scan-align* adv tr para))
@@ -1350,7 +1520,7 @@
                                   (setq penx (sext 32 (wrap 32 (+ penx adv)))
                                         col (+ col 1))
                                   (when (= html 1)
-                                    (setq emitted (+ emitted 1)))))))
+                                    (setq emitted (+ emitted 1))))))))
                     (setq i (+ i blen)))))))))
     nil)))
 

@@ -988,6 +988,23 @@ true
 x[object Object]
 7
 5
+16
+255
+NaN
+NaN
+NaN
+63
+8
+NaN
+NaN
+12
+NaN
+NaN
+NaN
+NaN
+NaN
+100
+16
 swf: v8 FWS frames 1 fps 24 tags 4 AVM1
 avm1 date:
 flash: stage 32x32 frames 1
@@ -1039,6 +1056,21 @@ NaN
 2
 3
 0
+Thu Jan 1 00:00:00 GMT+0000 1970
+Thu Jan 1 00:00:00 GMT+0000 1970
+Thu Jan 1 00:00:00 GMT+0000 19701
+Thu Jan 1 00:00:00 GMT+0000 197086400000
+-1
+0
+Thu Jan 1 00:00:00 GMT+0000 1970
+true
+false
+true
+false
+Fri Jan 2 00:00:00 GMT+0000 1970
+Invalid Date
+Invalid Date1
+NaN
 swf: v8 FWS frames 1 fps 24 tags 4 AVM1
 avm1 function:
 flash: stage 32x32 frames 1

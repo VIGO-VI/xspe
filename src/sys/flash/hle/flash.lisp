@@ -36,7 +36,15 @@
         ((= tag isa.avm1:+t-obj+)
          (if (and (/= (wrap 32 val) 0)
                   (= (isa.avm1:avm1-obj-prim (wrap 32 val)) 1))
-             (avm1-print-val isa.avm1:*avm1-res-tag* isa.avm1:*avm1-res-val*)
+             (if (and (= isa.avm1:*avm1-res-date* 1)
+                      (/= isa.avm1:*avm1-res-dstr* 0))
+                 (let ((ea (wrap 32 isa.avm1:*avm1-res-dstr*)))
+                   (host-write-bytes
+                    (+ ea isa.avm1:+str-data+)
+                    (with-isa (isa.avm1:avm1)
+                      (mem 32 (+ ea isa.avm1:+str-len+)))))
+                 (avm1-print-val isa.avm1:*avm1-res-tag*
+                                 isa.avm1:*avm1-res-val*))
              (host-write-string "[object]")))
         (t (host-write-string "[object]"))))
 
@@ -2693,9 +2701,7 @@
                    (setq arg (isa.avm1:avm1-to-f64
                               (aref (isa.avm1:avm1-tags cpu) idx)
                               (aref (isa.avm1:avm1-vals cpu) idx))))))
-             (setq arg (hle-date-clip arg))
-             (isa.avm1:avm1-obj-set cpu o (make-avm1-lit cpu "__time")
-                                    isa.avm1:+t-num+ arg)
+             (setq arg (hle-avm1-date-store cpu o arg))
              (return-from hle-avm1-call-method
                (hle-avm1-ret cpu base isa.avm1:+t-num+ arg))))
           ((or (mov-name-is mname "setUTCFullYear")
@@ -8499,7 +8505,10 @@
     (isa.avm1:avm1-obj-set cpu o (make-avm1-lit cpu "__date")
                            isa.avm1:+t-bool+ 1)
     (isa.avm1:avm1-obj-set cpu o (make-avm1-lit cpu "__time")
-                           isa.avm1:+t-num+ tv))
+                           isa.avm1:+t-num+ tv)
+    (isa.avm1:avm1-obj-set cpu o (make-avm1-lit cpu "__datestr")
+                           isa.avm1:+t-str+
+                           (wrap 64 (hle-avm1-date-to-string cpu tv))))
   o)
 
 (defun hle-avm1-date-p (cpu o)
@@ -8565,6 +8574,9 @@
     (declare (type u64 ct))
     (isa.avm1:avm1-obj-set cpu o (make-avm1-lit cpu "__time")
                            isa.avm1:+t-num+ ct)
+    (isa.avm1:avm1-obj-set cpu o (make-avm1-lit cpu "__datestr")
+                           isa.avm1:+t-str+
+                           (wrap 64 (hle-avm1-date-to-string cpu ct)))
     ct))
 
 (defun hle-avm1-date-set-arg (cpu base nargs k rel def)

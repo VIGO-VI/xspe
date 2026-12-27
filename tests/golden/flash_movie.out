@@ -1006,6 +1006,37 @@ NaN
 3
 0
 swf: v8 FWS frames 1 fps 24 tags 4 AVM1
+avm1 function:
+flash: stage 32x32 frames 1
+function
+object
+true
+true
+true
+[type Function]
+[type Function]
+true
+3
+3
+7
+x
+string
+object
+true
+true
+true
+true
+object
+false
+true
+true
+true
+true
+true
+false
+true
+true
+swf: v8 FWS frames 1 fps 24 tags 4 AVM1
 avm1 rect methods:
 flash: stage 32x32 frames 1
 10

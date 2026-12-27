@@ -225,16 +225,43 @@
     (move-sp -1)
     (avm1-enumerate cpu ot oea)))
 
+(defun avm1-function-proto (cpu)
+  "the Function.prototype object from the globals, or 0"
+  (declare (type avm1 cpu))
+  (let ((g (avm1-globals cpu))
+        (k (avm1-lit cpu "Function"))
+        (p 0))
+    (declare (type (unsigned-byte 32) g k p))
+    (when (and (/= g 0) (/= k 0) (= (avm1-obj-get g k) 1)
+               (= *avm1-res-tag* +t-fn+))
+      (setq p (avm1-prototype-of cpu +t-fn+ *avm1-res-val*)))
+    p))
+
+(defun avm1-instance-of-value (cpu ot ov proto)
+  "1 if tagged AVM1 value (OT, OV) is an instance of prototype PROTO"
+  (declare (type avm1 cpu) (type (unsigned-byte 8) ot)
+           (type (unsigned-byte 64) ov)
+           (type (unsigned-byte 32) proto))
+  (cond
+    ((= ot +t-fn+)
+     (let ((fp (avm1-function-proto cpu)))
+       (declare (type (unsigned-byte 32) fp))
+       (if (or (= proto 0) (= fp 0))
+           0
+           (if (or (= fp proto) (= (avm1-instance-of cpu fp proto) 1)) 1 0))))
+    ((or (= ot +t-obj+) (= ot +t-arr+))
+     (if (= proto 0) 0 (avm1-instance-of cpu (wrap 32 ov) proto)))
+    (t 0)))
+
 (defavm1 action-instance-of
   (let ((ct (stack-tag -1)) (cv (stack-val -1))
-        (ot (stack-tag -2)) (ov (wrap 32 (stack-val -2))))
+        (ot (stack-tag -2)) (ov (stack-val -2)))
     (move-sp -2)
-    (let ((proto (if (or (= ot +t-obj+) (= ot +t-arr+))
+    (let ((proto (if (or (= ot +t-obj+) (= ot +t-arr+) (= ot +t-fn+))
                      (avm1-prototype-of cpu ct cv)
                      0)))
       (declare (type u32 proto))
-      (push-tv +t-bool+
-               (if (= proto 0) 0 (avm1-instance-of cpu ov proto))))))
+      (push-tv +t-bool+ (avm1-instance-of-value cpu ot ov proto)))))
 
 (defavm1 action-new-object (raise :native :address #x40))
 (defavm1 action-new-method (raise :native :address #x53))

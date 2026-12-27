@@ -18,6 +18,7 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/layerrows.lisp
     ${CMAKE_CURRENT_LIST_DIR}/gstruct.lisp
     ${CMAKE_CURRENT_LIST_DIR}/hosts.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/dtoa.lisp
     ${CMAKE_CURRENT_LIST_DIR}/swkbd.lisp
     ${CMAKE_CURRENT_LIST_DIR}/hid.lisp
     ${CMAKE_CURRENT_LIST_DIR}/hidkeys.lisp

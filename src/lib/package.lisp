@@ -279,6 +279,8 @@
     #:abc-scr-size #:abc-sc-init #:abc-sc-ntraits #:abc-sc-traits
     #:abc-body-size #:abc-b-method #:abc-b-maxstack #:abc-b-locals #:abc-b-initscope #:abc-b-maxscope
     #:abc-b-codelen #:abc-b-code #:abc-b-nexcs #:abc-b-excs
+    ;; the shortest decimal digits of a double (dtoa.lisp)
+    #:f64-digits #:f64-str #:*dt-exp*
     ;; the loopback network (loopnet.lisp), the state's loop backend
     #:+loopnet-sockets+ #:+loopnet-stream+ #:+loopnet-dgram+ #:+loopnet-fail+ #:+loopnet-loopback+
     #:*loopnet-error* #:*loopnet-addr* #:*loopnet-port* #:*loopnet-changes* #:loopnet-reset #:loopnet-socket-p

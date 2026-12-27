@@ -84,6 +84,7 @@ whose licence allows it (binutils, open-gpu-doc, a CC0 or MIT file).
 | `cbc` | C bitcode | bytecode | yes: `cbc` | |
 | `jvm` | the JVM | bytecode | yes: `jvm` | |
 | `flash` | AVM1, AVM2 | bytecode | yes: `avm1`, `avm2` | |
+| `flash` | AGAL | shader programs | yes: `agal` | interpreted, on the shading machine |
 | `subleq` | SUBLEQ | CPU | yes: `subleq` | |
 | `varvara` | Uxn | CPU | yes: `uxn` | |
 | `adsp`, `cdsp` | Hexagon (QCS6490 V68 with HVX) | DSP | yes: `hexagon`, model `v68` | |

@@ -1,0 +1,61 @@
+mov (1500 -2000 250 4000): 1500 -2000 250 4000
+mov with the swizzle wzyx (4000 250 -2000 1500): 4000 250 -2000 1500
+mov to .yw (0 -2000 0 4000): 0 -2000 0 4000
+add (3500 1000 500 3000): 3500 1000 500 3000
+sub (-500 -5000 0 5000): -500 -5000 0 5000
+mul (3000 -6000 62 -4000): 3000 -6000 62 -4000
+div (750 -667 1000 -4000): 750 -667 1000 -4000
+rcp (667 -500 4000 250): 667 -500 4000 250
+rcp of 0 (inf): inf inf inf inf
+min (1500 -2000 250 -1000): 1500 -2000 250 -1000
+max (2000 3000 250 4000): 2000 3000 250 4000
+frc (500 0 250 0): 500 0 250 0
+sqt (2000): 2000 2000 2000 2000
+rsq (500): 500 500 500 500
+pow (2250 -8000 707 250): 2250 -8000 707 250
+log (2000): 2000 2000 2000 2000
+exp (2828 250 1189 16000): 2828 250 1189 16000
+nrm (597 -796 100 0): 597 -796 100 0
+sin (997 -909 247 -757): 997 -909 247 -757
+cos (71 -416 969 -654): 71 -416 969 -654
+crs (-1250 125 8500 1000): -1250 125 8500 1000
+dp3 (-2938): -2938 -2938 -2938 -2938
+dp4 (-6938): -6938 -6938 -6938 -6938
+abs (1500 2000 250 4000): 1500 2000 250 4000
+neg (-1500 2000 -250 -4000): -1500 2000 -250 -4000
+sat (1000 0 250 1000): 1000 0 250 1000
+m33 on c1 (-2375 -2875 -3375 0): -2375 -2875 -3375 0
+m34 on c1 (1625 5125 8625 0): 1625 5125 8625 0
+m44 on c1 (1625 5125 8625 12125): 1625 5125 8625 12125
+sge (0 0 1000 1000): 0 0 1000 1000
+slt (1000 1000 0 0): 1000 1000 0 0
+seq (0 0 1000 0): 0 0 1000 0
+sne (1000 1000 0 1000): 1000 1000 0 1000
+c[a1.x + 3] (5000 6000 500 5000): 5000 6000 500 5000
+m44 from c[a1.x] (5125 8625 12125 15625): 5125 8625 12125 15625
+ifl of a true case (1000): 1000 1000 1000 1000
+ifg of a false case (7000): 7000 7000 7000 7000
+a block with an else in one that does not run (3000): 3000 3000 3000 3000
+kil of 0 runs on (2000): 2000 2000 2000 2000
+kil of -2 stops (0): 0 0 0 0
+ddx (10000 0 0 0): 10000 0 0 0
+ddx of the last pixel (10000 0 0 0): 10000 0 0 0
+ddy (1000 3000 0 0): 1000 3000 0 0
+a good program (0): 0 token 1 operand 2
+opcode 255 (3620 at 1): 3620 token 1 operand 0
+a read of an output (3646 at 2, 1): 3646 token 2 operand 1
+a read of a sampler (3638, 1): 3638 token 1 operand 1
+a write to a constant (3652): 3652 token 1 operand 0
+a write to an attribute (3651): 3651 token 1 operand 0
+a write to a sampler (3649): 3649 token 1 operand 0
+a write to the depth (3749): 3749 token 1 operand 0
+an index in a fragment program (3639, 2): 3639 token 1 operand 2
+constant 250 (3659, 1): 3659 token 1 operand 1
+temporary 26 (3661): 3661 token 1 operand 0
+a sampler with two filters (3696 at 2): 3696 token 2 operand 2
+eif without a block (3623 at 1): 3623 token 1 operand 0
+an open block (3739): 3739 token 2 operand 2
+no bytes (3615): 3615 token 0 operand 0
+a cut token (3612): 3612 token 0 operand 0
+a sampler with mips (0): 0 token 1 operand 2
+sampler 3 (1121): 1121, derivatives (1): 1

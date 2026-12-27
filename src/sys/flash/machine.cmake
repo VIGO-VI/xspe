@@ -6,7 +6,7 @@
 set(XSPE_MACHINE_NAME "Adobe Flash Player")
 set(XSPE_MACHINE_MAKER "Adobe")
 set(XSPE_MACHINE_KIND program)
-set(XSPE_GUESTS avm1 avm2)
+set(XSPE_GUESTS avm1 avm2 agal)
 set(XSPE_MACHINE_INTERP ON)
 set(XSPE_MACHINE_MODES hle lle)
 set(XSPE_MACHINE_AREAS sys/flash/hle)

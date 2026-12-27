@@ -102,8 +102,9 @@
       (return-from glyph-buf 0))
     (let ((r (logand (ash color -16) #xFF))
           (g (logand (ash color -8) #xFF))
-          (b (logand color #xFF)))
-      (declare (type u32 r g b))
+          (b (logand color #xFF))
+          (a (logand (ash color -24) #xFF)))
+      (declare (type u32 r g b a))
       (mem-write 16 buf 0)                     ; character id (unused)
       (mem-write 8 (+ buf 2) 0)                ; ShapeBounds: an empty RECT
       (mem-write 8 (+ buf 3) 1)                ; one fill style
@@ -111,14 +112,16 @@
       (mem-write 8 (+ buf 5) r)
       (mem-write 8 (+ buf 6) g)
       (mem-write 8 (+ buf 7) b)
-      (mem-write 8 (+ buf 8) 1)                ; one line style
-      (mem-write 16 (+ buf 9) 20)              ; 1 pixel wide
-      (mem-write 8 (+ buf 11) r)
-      (mem-write 8 (+ buf 12) g)
-      (mem-write 8 (+ buf 13) b)
+      (mem-write 8 (+ buf 8) a)
+      (mem-write 8 (+ buf 9) 1)                ; one line style
+      (mem-write 16 (+ buf 10) 20)             ; 1 pixel wide
+      (mem-write 8 (+ buf 12) r)
+      (mem-write 8 (+ buf 13) g)
+      (mem-write 8 (+ buf 14) b)
+      (mem-write 8 (+ buf 15) a)
       (dotimes (i *fg-len*)
-        (mem-write 8 (+ buf 14 i) (mem-read 8 (+ *fg-ea* i))))
-      (+ 14 *fg-len*))))
+        (mem-write 8 (+ buf 16 i) (mem-read 8 (+ *fg-ea* i))))
+      (+ 16 *fg-len*))))
 
 (defun glyph-draw (font glyph height penx peny color cx-base)
   "draw glyph GLYPH of font id FONT at (PENX, PENY) twips, HEIGHT twips,
@@ -142,7 +145,7 @@
                              (sext 32 (aref *tx-mat* 4)) (sext 32 (aref *tx-mat* 5)))
             (mx-compose-vals (wrap 32 (+ lv 2)) sc 0 0 sc penx peny)
             (setq *mx-base* (wrap 32 (* (+ lv 2) 6)))
-            (shape-draw (fg-buf) n 0 0 0 cx-base (movie-dict-ver))
+            (shape-draw (fg-buf) n 1 0 0 cx-base (movie-dict-ver))
             (setq *mx-base* mb))))))
   nil)
 

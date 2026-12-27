@@ -1204,6 +1204,8 @@
 (defun movie-reset ()
   "clear the dictionary and display lists, and start the root movie"
   (setq *ch-count* 0 *mv-overflow* 0 *mv-insns* 0 *mv-cur-dict* 0)
+  ;; the glyph scratch lives in the guest heap that the VM reset reuses
+  (setq *fg-buf* 0)
   (dotimes (i +mv-max+) (setf (aref *mv-cxform-on* i) 0))
   (dotimes (i +mv-level-max+) (setf (aref *mv-level-mid* i) #xFFFF))
   (setf (aref *mv-level-mid* 0) 0)

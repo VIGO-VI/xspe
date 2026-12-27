@@ -3356,6 +3356,38 @@
   (make-array +avm1-edit-cx-size+ :element-type '(unsigned-byte 8)
               :initial-contents *avm1-edit-cx-swf-bytes*))
 
+;; An AVM1 SWF with a DefineEditText whose source text colour is half-alpha red.
+(defparameter *avm1-edit-alpha-swf-bytes*
+  (let* ((glyph (append (list #x10) (tsw-font-records)))
+         (nlen 8)
+         (goff 4)
+         (ctoff (+ goff (length glyph)))
+         (font (tsw-tag 48 (append (tsw-u16 8) (list 0 0 nlen)
+                                   (loop for ch across "TestFont" collect (char-code ch))
+                                   (tsw-u16 1) (tsw-u16 goff) (tsw-u16 ctoff)
+                                   glyph (list 1 65))))
+         (edit (tsw-tag 37
+                        (append (tsw-u16 9)
+                                (tsw-rect 400 1200 600 1000)
+                                (list #x85 0)
+                                (tsw-u16 8) (tsw-u16 400)
+                                (list 255 0 0 128)
+                                (list 0)
+                                (loop for ch across "A" collect (char-code ch))
+                                (list 0))))
+         (bg (tsw-tag 9 (list 0 0 0)))
+         (place (tsw-tag 26 (append (list 6 1 0 9 0) (tsw-matrix-identity))))
+         (show (tsw-tag 1 nil))
+         (end (tsw-tag 0 nil))
+         (body (append (tsw-rect 0 1280 0 1280) (list 0 24) (tsw-u16 1)
+                       font edit bg place show end))
+         (flen (+ 8 (length body))))
+    (append (list 70 87 83 8) (tsw-u32 flen) body)))
+(defconstant +avm1-edit-alpha-size+ (length *avm1-edit-alpha-swf-bytes*))
+(defparameter *avm1-edit-alpha-swf*
+  (make-array +avm1-edit-alpha-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm1-edit-alpha-swf-bytes*))
+
 ;; An AVM1 SWF whose frame action draws a red square and a green line with the
 ;; MovieClip drawing API.
 (defparameter *draw-swf-bytes*
@@ -13625,6 +13657,20 @@
       (host-write-hex (mem-read 32 (+ *fb-ea* (* 4 (+ (* 90 *fb-w*) 40)))) 8)
       (host-write-string " px-out ")
       (host-write-hex (mem-read 32 (+ *fb-ea* (* 4 (+ (* 9 *fb-w*) 9)))) 8)
+      (host-newline))
+    (rt-report))
+  ;; AVM1 DefineEditText source text alpha
+  (put-table +rt-swf+ *avm1-edit-alpha-swf* 0 +avm1-edit-alpha-size+)
+  (when (= (rt-load +avm1-edit-alpha-size+) 1)
+    (when (= (rt-start) 1)
+      (movie-run)
+      (movie-render)
+      (host-write-string "avm1 edit alpha hash ") (host-write-hex (fb-hash) 16)
+      (host-write-string " semi ") (host-write-udec (fb-count #xFF7F0000))
+      (host-write-string " red ") (host-write-udec (fb-count #xFFFF0000))
+      (host-write-string " black ") (host-write-udec (fb-count #xFF000000))
+      (host-write-string " px-glyph ")
+      (host-write-hex (mem-read 32 (+ *fb-ea* (* 4 (+ (* 36 *fb-w*) 26)))) 8)
       (host-newline))
     (rt-report))
   ;; AVM1 dynamic TextField fallback text

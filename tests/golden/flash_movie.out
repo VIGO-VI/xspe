@@ -1690,10 +1690,13 @@ flash: stage 64x64 frames 1
 avm1 edit text hash 007FA46B6AB0CC88 red 200 white 584 blue 0 black 3312 px-border FF000000 px-gutter FFFFFFFF px-glyph FFFF0000 px-east FFFFFFFF px-out FF000000
 swf: v8 FWS frames 1 fps 24 tags 8 AVM1
 flash: stage 128x192 frames 1
-avm1 edit wrap hash 11F18A17107389D7 red 1400 white 5626 blue 0 black 17542 px-overflowline FFFFFFFF px-l2 FFFF0000 px-l3 FFFF0000 px-l4 FFFF0000 px-control FFFF0000 px-out FF000000
+avm1 edit wrap hash 11F2FF36DE8588D8 red 1400 white 5626 blue 0 black 17550 px-overflowline FFFFFFFF px-l2 FFFF0000 px-l3 FFFF0000 px-l4 FFFF0000 px-control FFFF0000 px-out FF000000
 swf: v8 FWS frames 1 fps 24 tags 10 AVM1
 flash: stage 128x192 frames 1
-avm1 edit cx hash 11ED6E79BBE8704B half 100 full 100 box 1344 frame 156 line 41 green 0 red 0 black 22827 px-half FF7E0000 px-full FF8F0020 px-box FF8FFF5F px-frame FF100020 px-out FF000000
+avm1 edit cx hash 11EEE39989FA6F4C half 100 full 100 box 1344 frame 156 line 41 green 0 red 0 black 22835 px-half FF7E0000 px-full FF8F0020 px-box FF8FFF5F px-frame FF100020 px-out FF000000
+swf: v8 FWS frames 1 fps 24 tags 6 AVM1
+flash: stage 64x64 frames 1
+avm1 edit alpha hash 007F89C203C20000 semi 100 red 0 black 3996 px-glyph FF7F0000
 swf: v8 FWS frames 1 fps 24 tags 4 AVM1
 flash: stage 64x64 frames 1
 avm1 text hash 007F88A2C0940000 red 40 black 4056

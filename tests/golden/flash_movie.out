@@ -2246,6 +2246,38 @@ avm1 textclip hash 007F881BD97AF91E fg 16 border 26 bg 24 black 4026 px-glyph FF
 swf: v8 FWS frames 1 fps 24 tags 4 AVM1
 flash: stage 64x64 frames 1
 avm1 textgutter hash 007F88FD42752022 green 408 blue 92 red 60 black 3536 px-gutter FF00FF00 px-glyph FFFF0000 px-east FF00FF00 px-line2 FFFF0000 px-out FF000000
+swf: v8 FWS frames 1 fps 24 tags 4 AVM1
+flash: stage 64x64 frames 1
+Arial
+6
+16711680
+true
+true
+false
+http://x
+_blank
+center
+2
+3
+4
+5
+null
+null
+null
+null
+true
+18
+6
+16711680
+Arial
+6
+16711680
+true
+false
+center
+5
+true
+avm1 textformat hash 007F881BE7F40000 red 10 black 4086
 wide edge ok
 swf: v9 FWS frames 2 fps 25 tags 6 AVM2
 avm2 frame scripts:

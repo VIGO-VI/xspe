@@ -43,13 +43,13 @@
    ("Namespace" nil (:final) (:get "*" "prefix") (:get "String" "uri") (:fn "String" "toString" "valueOf")
      (:static-const "*" "length" 2))
    ("Number" nil (:final) (:static-const "Number" "MAX_VALUE" #x7FEFFFFFFFFFFFFF "MIN_VALUE"
-     #x0010000000000000 "E" #x4005BF0A8B145769 "PI" #x400921FB54442D18 "SQRT2" #x3FF6A09E667F3BCD
-     "SQRT1_2" #x3FE6A09E667F3BCD "LN2" #x3FE62E42FEFA39EF "LN10" #x40026BB1BBB55516 "LOG2E"
-     #x3FF71547652B82FE "LOG10E" #x3FDBCB7B1526E50E) (:static-var "Number" "NaN" "NEGATIVE_INFINITY"
-     "POSITIVE_INFINITY") (:static-fn "Number" "abs" "acos" "asin" "atan" "atan2" "ceil" "cos" "exp"
-     "floor" "log" "max" "min" "pow" "random" "round" "sin" "sqrt" "tan") (:fn "String" "toExponential"
-     "toFixed" "toPrecision" "toString") (:fn "Number" "valueOf") (:static-const "int" "length" 1)
-     (:fn "*" "toLocaleString"))
+     #x0010000000000000 "NaN" #x7FF8000000000000 "NEGATIVE_INFINITY" #xFFF0000000000000
+     "POSITIVE_INFINITY" #x7FF0000000000000 "E" #x4005BF0A8B145769 "PI" #x400921FB54442D18 "SQRT2"
+     #x3FF6A09E667F3BCD "SQRT1_2" #x3FE6A09E667F3BCD "LN2" #x3FE62E42FEFA39EF "LN10" #x40026BB1BBB55516
+     "LOG2E" #x3FF71547652B82FE "LOG10E" #x3FDBCB7B1526E50E) (:static-fn "Number" "abs" "acos" "asin"
+     "atan" "atan2" "ceil" "cos" "exp" "floor" "log" "max" "min" "pow" "random" "round" "sin" "sqrt"
+     "tan") (:fn "String" "toExponential" "toFixed" "toPrecision" "toString") (:fn "Number" "valueOf")
+     (:static-const "int" "length" 1) (:fn "*" "toLocaleString"))
    ("Object" nil (:dynamic) (:fn "Boolean" "isPrototypeOf" "hasOwnProperty" "propertyIsEnumerable")
      (:static-const "int" "length" 1) (:fn "*" "setPropertyIsEnumerable" "toString" "toLocaleString"
      "valueOf"))

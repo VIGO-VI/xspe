@@ -420,6 +420,10 @@
          (when (= (hle-amf-w-byte cpu 9) 0) (return-from hle-amf-w-obj 0))
          (when (= (hle-amf-w-u29 cpu (logior (ash n 1) 1)) 0)
            (return-from hle-amf-w-obj 0))
+         ;; the named elements come before the dense ones [RUFFLE]
+         (when (= (hle-amf-w-props cpu (+ depth 1) o 1) 0)
+           (return-from hle-amf-w-obj 0))
+         (when (= (hle-amf-w-u29 cpu 1) 0) (return-from hle-amf-w-obj 0))
          (let ((i 0))
            (declare (type u32 i))
            (loop while (< i n) do
@@ -431,9 +435,7 @@
                    (when (= (hle-amf-w-byte cpu 0) 0)
                      (return-from hle-amf-w-obj 0))))
              (setq i (+ i 1))))
-         (when (= (hle-amf-w-props cpu (+ depth 1) o 1) 0)
-           (return-from hle-amf-w-obj 0))
-         (hle-amf-w-u29 cpu 1)))
+         1))
       ((and (/= *hle-dictionary-class* 0) (= cls *hle-dictionary-class*))
        (let ((cnt 0) (ents 0) (weak 0) (total 0))
          (declare (type u32 cnt ents weak total))
@@ -977,13 +979,6 @@
                    (setq *amf-rbad* 1)
                    (return-from hle-amf-r-val 0))
                  (hle-amf-r-register-obj arr)
-                 (let ((i 0))
-                   (declare (type u32 i))
-                   (loop while (and (< i n) (= *amf-rbad* 0)) do
-                     (when (= (hle-amf-r-val cpu (+ depth 1)) 0)
-                       (return))
-                     (hle-avm2-arr-add cpu arr i *amf-rtag* *amf-rval*)
-                     (setq i (+ i 1))))
                  (let ((done 0))
                    (declare (type u8 done))
                    (loop while (and (= done 0) (= *amf-rbad* 0)) do
@@ -995,8 +990,14 @@
                            (progn
                              (when (= (hle-amf-r-val cpu (+ depth 1)) 0)
                                (return))
-                             (isa.avm2:avm2-obj-set cpu arr nm
-                                                    *amf-rtag* *amf-rval*))))))
+                             (isa.avm2:avm2-ent-put cpu arr (isa.avm2:avm2-atom cpu nm) *amf-rtag* *amf-rval*))))))
+                 (let ((i 0))
+                   (declare (type u32 i))
+                   (loop while (and (< i n) (= *amf-rbad* 0)) do
+                     (when (= (hle-amf-r-val cpu (+ depth 1)) 0)
+                       (return))
+                     (hle-avm2-arr-add cpu arr i *amf-rtag* *amf-rval*)
+                     (setq i (+ i 1))))
                  (if (/= *amf-rbad* 0)
                      0
                      (progn
@@ -1055,7 +1056,7 @@
                          (when (= (hle-amf-r-val cpu (+ depth 1)) 0)
                            (return))
                          (if (= objkey 0)
-                             (isa.avm2:avm2-obj-set cpu d ks *amf-rtag* *amf-rval*)
+                             (isa.avm2:avm2-ent-put cpu d (isa.avm2:avm2-atom cpu ks) *amf-rtag* *amf-rval*)
                              (isa.avm2:avm2-ent-put cpu d (wrap 32 kv)
                                                     (logior *amf-rtag* (ash (wrap 32 kt) 16)) *amf-rval*)))
                        (setq i (+ i 1))))

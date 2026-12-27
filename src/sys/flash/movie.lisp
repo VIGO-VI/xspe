@@ -18,7 +18,6 @@
 (defconstant +mv-none+ #xFFFF)
 ;; loaded movie timelines: dictionary 0 is the root SWF, slots 1..16 are
 ;; installed by loadMovie, loadMovieNum or MovieClipLoader
-(defconstant +mv-dict-max+ 17)
 ;; AVM1 levels 0..15, each a root movie slot with its own dictionary
 (defconstant +mv-level-max+ 16)
 
@@ -101,6 +100,9 @@
 (defparameter *ld-ver* (make-array +mv-dict-max+ :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *ld-fps* (make-array +mv-dict-max+ :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *ld-bg* (make-array +mv-dict-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+;; the JPEGTables tag of the file, which its DefineBits tags share
+(defparameter *ld-jt-ea* (make-array +mv-dict-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *ld-jt-len* (make-array +mv-dict-max+ :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *ld-has-bg* (make-array +mv-dict-max+ :element-type '(unsigned-byte 32) :initial-element 0))
 ;; AVM1 script color transforms per movie slot: 8 fixed8 words and active flags.
 (defparameter *mv-cxform*
@@ -266,7 +268,8 @@
             (aref *ld-ver* slot) 0
             (aref *ld-fps* slot) 0
             (aref *ld-bg* slot) 0
-            (aref *ld-has-bg* slot) 0)))
+            (aref *ld-has-bg* slot) 0
+            (aref *ld-jt-len* slot) 0)))
   nil)
 
 (defun mv-root-mid (mid)
@@ -314,13 +317,14 @@
         (aref *ld-fps* d)
         (mem-read 32 (+ +rt-swfix+ swf-ix-fps)))))
 
-(defun dl-obj-free (e)
-  "display entry E ends or changes its character: its AVM2 object leaves the timeline"
-  (declare (type u32 e))
+(defun dl-obj-free (e whole)
+  "display entry E ends or changes its character: its AVM2 object leaves the timeline. WHOLE is 1
+   if the clip that holds the entry goes too"
+  (declare (type u32 e whole))
   (let ((o (aref *dl* (+ e +dl-obj+))))
     (declare (type u32 o))
     (when (/= o 0)
-      (hle-avm2-entry-free o)
+      (hle-avm2-entry-free o (if (= whole 1) e #xFFFFFFFF))
       (setf (aref *dl* (+ e +dl-obj+)) 0)))
   nil)
 
@@ -334,7 +338,7 @@
       (declare (type u32 child))
       (when (and (/= child +mv-none+) (< child +mv-max+))
         (mv-free (wrap 16 child)))
-      (dl-obj-free (+ (dl-base mid) (* i +dl-size+)))
+      (dl-obj-free (+ (dl-base mid) (* i +dl-size+)) 1)
       (setf (aref *dl* (+ (dl-base mid) (* i +dl-size+) +dl-child+)) +mv-none+)))
   (hle-movie-clip-unload mid)
   (hle-avm2-movie-unbind mid)
@@ -438,6 +442,8 @@
                      (when (>= tl 4)
                        (dict-add (le16 pay) tt pay tl)
                        (mov-scan (+ pay 4) (+ pay tl) (+ level 1) dict)))
+                    ((= tt swf-tag-jpeg-tables)
+                     (setf (aref *ld-jt-ea* dict) pay (aref *ld-jt-len* dict) tl))
                     ((/= (mv-define-tag-p tt) 0)
                      (when (>= tl 2) (dict-add (le16 pay) tt pay tl))))
               (setq p (+ pay tl)))))))
@@ -455,7 +461,7 @@
     (setq *mv-cur-dict* (aref *mv-dict* mid))
     (when (and (/= old +mv-none+) (< old +mv-max+))
       (mv-free (wrap 16 old)))
-    (dl-obj-free base)
+    (dl-obj-free base 0)
     (setf (aref *dl* (+ base +dl-child+)) +mv-none+)
     (let ((s (dict-find cid)))
       (declare (type u32 s))
@@ -777,7 +783,7 @@
       (declare (type u32 base child) (type u16 n))
       (when (and (/= child +mv-none+) (< child +mv-max+))
         (mv-free (wrap 16 child)))
-      (dl-obj-free (+ base (* i +dl-size+)))
+      (dl-obj-free (+ base (* i +dl-size+)) 0)
       (let ((j i))
         (declare (type u32 j))
         (loop (when (>= (+ j 1) n) (return))
@@ -1373,7 +1379,7 @@
     (setf (aref *ld-body* i) 0 (aref *ld-raw-len* i) 0 (aref *ld-blen* i) 0
           (aref *ld-ix* i) 0 (aref *ld-frames* i) 0 (aref *ld-ver* i) 0
           (aref *ld-fps* i) 0 (aref *ld-bg* i) 0 (aref *ld-has-bg* i) 0
-          (aref *ld-exp-n* i) 0))
+          (aref *ld-exp-n* i) 0 (aref *ld-jt-len* i) 0))
   (dotimes (i +mv-max+)
     (setf (aref *mv-used* i) 0 (aref *mv-playing* i) 0 (aref *mv-count* i) 0
           (aref *hle-fs-last-clip* i) 0
@@ -1431,7 +1437,7 @@
         (declare (type u32 child))
         (when (and (/= child +mv-none+) (< child +mv-max+))
           (mv-free (wrap 16 child)))
-        (dl-obj-free (+ base (* i +dl-size+))))))
+        (dl-obj-free (+ base (* i +dl-size+)) 0))))
   (mv-clear mid)
   (draw-clear mid)
   (mv-dict-release mid)
@@ -1504,6 +1510,48 @@
     (setf (aref *ld-exp-n* slot) n))
   nil)
 
+(defun mv-body-start (ix)
+  "the address of the first tag of the SWF index IX, after the stage size, the rate and the count"
+  (declare (type u32 ix))
+  (let ((body (mem-read 32 (+ ix swf-ix-body))))
+    (declare (type u32 body))
+    (wrap 32 (+ body (ash (+ 5 (* 4 (ash (mem-read 8 body) -3)) 7) -3) 4))))
+
+(defun mv-dict-fill (slot ix rawlen)
+  "make the dictionary SLOT that of the SWF index IX, whose file has RAWLEN bytes -> 1, or 0"
+  (declare (type u32 slot ix rawlen))
+  (let ((body (mem-read 32 (+ ix swf-ix-body))) (blen (mem-read 32 (+ ix swf-ix-blen))))
+    (declare (type u32 body blen))
+    (when (or (= slot 0) (= body 0) (> (mv-body-start ix) (+ body blen))) (return-from mv-dict-fill 0))
+    (dotimes (id 65536) (setf (aref *ch-slot* (+ (* slot 65536) id)) 0))
+    (setf (aref *ld-jt-len* slot) 0
+          (aref *ld-body* slot) body
+          (aref *ld-raw-len* slot) rawlen
+          (aref *ld-blen* slot) blen
+          (aref *ld-ix* slot) ix
+          (aref *ld-frames* slot) (mem-read 32 (+ ix swf-ix-frames))
+          (aref *ld-ver* slot) (mem-read 32 (+ ix swf-ix-ver))
+          (aref *ld-fps* slot) (mem-read 32 (+ ix swf-ix-fps))
+          (aref *ld-bg* slot) (mem-read 32 (+ ix swf-ix-bg))
+          (aref *ld-has-bg* slot) (mem-read 32 (+ ix swf-ix-has-bg)))
+    (mov-scan (mv-body-start ix) (wrap 32 (+ body blen)) 0 slot)
+    1))
+
+(defun mv-dict-start (mid slot)
+  "movie MID plays the timeline of the SWF of dictionary SLOT from its start"
+  (declare (type u16 mid) (type u32 slot))
+  (let ((start (mv-body-start (aref *ld-ix* slot))))
+    (declare (type u32 start))
+    (setf (aref *mv-dict* mid) (wrap 8 slot)
+          (aref *mv-start* mid) start
+          (aref *mv-cursor* mid) start
+          (aref *mv-end* mid) (wrap 32 (+ (aref *ld-body* slot) (aref *ld-blen* slot)))
+          (aref *mv-frame* mid) 0
+          (aref *mv-total* mid) (wrap 16 (aref *ld-frames* slot))
+          (aref *mv-playing* mid) 1
+          (aref *hle-fs-last-clip* mid) 0))
+  nil)
+
 (defun mv-load-install (mid raw rawlen)
   "parse the SWF at RAW/RAWLEN into dictionary slot and attach its timeline to MID
    -> 1 when installed, or 0 when refused"
@@ -1536,41 +1584,12 @@
                   (> (mem-read 32 (+ ix swf-ix-abc-cnt)) 0))
           (return-from mv-load-install 0)))
       (mv-unload-contents mid)
-      (let* ((slot (mv-load-slot-alloc))
-             (body (mem-read 32 (+ ix swf-ix-body)))
-             (blen (mem-read 32 (+ ix swf-ix-blen)))
-             (frames (mem-read 32 (+ ix swf-ix-frames)))
-             (nbits (ash (mem-read 8 body) -3))
-             (hdr (ash (+ 5 (* 4 nbits) 7) -3))
-             (start (wrap 32 (+ body hdr 4)))
-             (end (wrap 32 (+ body blen))))
-        (declare (type u32 slot body blen frames nbits hdr start end))
-        (when (or (= slot 0) (= body 0) (> start end))
-          (return-from mv-load-install 0))
-        (let ((base (* slot 65536)))
-          (declare (type u32 base))
-          (dotimes (id 65536)
-            (setf (aref *ch-slot* (+ base id)) 0)))
-        (setf (aref *ld-body* slot) body
-              (aref *ld-raw-len* slot) rawlen
-              (aref *ld-blen* slot) blen
-              (aref *ld-ix* slot) ix
-              (aref *ld-frames* slot) frames
-              (aref *ld-ver* slot) (mem-read 32 (+ ix swf-ix-ver))
-              (aref *ld-fps* slot) (mem-read 32 (+ ix swf-ix-fps))
-              (aref *ld-bg* slot) (mem-read 32 (+ ix swf-ix-bg))
-              (aref *ld-has-bg* slot) (mem-read 32 (+ ix swf-ix-has-bg))
-              (aref *mv-dict-own* mid) slot
-              (aref *mv-dict* mid) slot
-              (aref *mv-start* mid) start
-              (aref *mv-cursor* mid) start
-              (aref *mv-end* mid) end
-              (aref *mv-frame* mid) 0
-              (aref *mv-total* mid) (wrap 16 frames)
-              (aref *mv-playing* mid) 1
-              (aref *mv-act-state* mid) 0
-              (aref *hle-fs-last-clip* mid) 0)
-        (mov-scan start end 0 slot)
+      (let ((slot (mv-load-slot-alloc)))
+        (declare (type u32 slot))
+        (when (= (mv-dict-fill slot ix rawlen) 0) (return-from mv-load-install 0))
+        (mv-dict-start mid slot)
+        (setf (aref *mv-dict-own* mid) (wrap 8 slot)
+              (aref *mv-act-state* mid) 0)
         (mv-load-exports (wrap 32 slot) ix)
         (when (and (= mid 0) (= (mem-read 32 (+ ix swf-ix-has-bg)) 1))
           (setq *flash-bg* (mem-read 32 (+ ix swf-ix-bg))))
@@ -1747,10 +1766,7 @@
                    (declare (type s32 x0 x1 y0 y1))
                    (cb-rect x0 x1 y0 y1))))
              1)
-            ((or (= tt swf-tag-define-bits)
-                     (= tt swf-tag-define-bits-jpeg2)
-                     (= tt swf-tag-define-bits-lossless)
-                     (= tt swf-tag-define-bits-lossless2))
+            ((= (bitmap-tag-p tt) 1)
              ;; a bitmap is its decoded pixel size, each pixel 20 twips
              (when (/= (bitmap-decode s) 0)
                (let ((w (sext 32 (aref *ch-w* s)))

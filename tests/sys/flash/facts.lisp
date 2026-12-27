@@ -34,6 +34,8 @@
              (:array `(,@(loop for y in (cons a r) append (ft-x y)) (newarray ,(+ 1 (length r)))))
              ;; the name of the first dynamic property
              (:key `(,@(ft-x a) (pushbyte 1) (nextname)))
+             ;; the value that the load A gives for a place in the domain memory
+             (:load `(,@(ft-x (first r)) (,a)))
              (:same `(,@(ft-x a) ,@(ft-x (first r)) (strictequals)))
              (:add `(,@(ft-x a) ,@(ft-x (first r)) (add))))))))
   (defun ft-do (x)
@@ -43,13 +45,18 @@
                (callpropvoid ,(ft-s "trace") ,(length (rest x)))))
       (:let `(,@(ft-x (third x)) (setlocal ,(second x))))
       (:put `(,@(ft-x (second x)) ,@(ft-x (third x)) ,@(ft-x (fourth x)) (setproperty ,(ft-s :late))))
+      ;; (:store OP VALUE PLACE) writes to the domain memory
+      (:store `(,@(ft-x (third x)) ,@(ft-x (fourth x)) (,(second x))))
       (:set `(,@(ft-x (second x)) ,@(ft-x (fourth x)) (setproperty ,(ft-s (third x)))))
       (t (append (ft-x x) '((pop))))))
-  (defun ft-movie (statements symbols classes tags &key (frames 1) run end (params 0))
-    "a movie whose document runs STATEMENTS; CLASSES are (name super) and each has an empty body.
-     The methods run and end of the document have the statements RUN and END, and PARAMS parameters."
+  (defun ft-movie (statements symbols classes tags &key (frames 1) run end (params 0) (doc "Main"))
+    "a movie whose document runs STATEMENTS; CLASSES are (name super [params]), and each
+     constructor only gives its parameters to that of the superclass.
+     The methods run and end of the document have the statements RUN and END, and PARAMS parameters.
+     DOC names the document class."
     (setq *ft-strings* nil)
-    (mapc #'ft-s '("trace" "Main" "MovieClip" "run" "end"))
+    (mapc #'ft-s '("trace" "MovieClip" "run" "end"))
+    (ft-s doc)
     (let ((code `((getlocal_0) (pushscope) (getlocal_0) (constructsuper 0)
                   ,@(loop for s in statements append (ft-do s)) (returnvoid)))
           (more (loop for l in (list run end) collect (loop for s in l append (ft-do s)))))
@@ -61,18 +68,20 @@
           :methods (list* '(:nparams 0 :locals 1 :maxstack 1 :code ((returnvoid)))
                           (list :nparams 0 :locals 8 :maxstack 12 :code code)
                           (append
-                            (loop repeat (length classes)
-                                  collect '(:nparams 0 :locals 1 :maxstack 2
-                                            :code ((getlocal_0) (pushscope) (getlocal_0) (constructsuper 0) (returnvoid))))
+                            (loop for c in classes for n = (or (third c) 0)
+                                  collect (list :nparams n :locals (+ n 1) :maxstack (+ n 2)
+                                                :code `((getlocal_0) (pushscope) (getlocal_0)
+                                                        ,@(loop for i from 1 to n collect (list 'getlocal i))
+                                                        (constructsuper ,n) (returnvoid))))
                             (loop for code in more
                                   collect (list :nparams params :locals 4 :maxstack 8
                                                 :code `((getlocal_0) (pushscope) ,@code (returnvoid))))))
-          :classes (cons (list :name (ft-s "Main") :super (ft-s "MovieClip") :init 1
+          :classes (cons (list :name (ft-s doc) :super (ft-s "MovieClip") :init 1
                                :itraits (list (list :method (ft-s "run") (+ 2 (length classes)))
                                               (list :method (ft-s "end") (+ 3 (length classes)))))
                          (loop for c in classes for i from 2
                                collect (list :name (ft-s (first c)) :super (ft-s (second c)) :init i)))
-          :scripts (list (list :init 0 :straits (cons (list :class (ft-s "Main") 0)
+          :scripts (list (list :init 0 :straits (cons (list :class (ft-s doc) 0)
                                                       (loop for c in classes for i from 1
                                                             collect (list :class (ft-s (first c)) i))))))
         :symbols symbols :extra-tags tags :frames frames)))
@@ -119,6 +128,34 @@
         (:show (:call "a-b-a" "search" "b") (:call "a-b-a" "replace" "a" "c") (:call "a-b-a" "match" "b")
                (:call "abc" "slice" -2) (:call "abcdef" "slice" 1 -1) (:call "abcdef" "substring" 4 2)
                (:call "abcdef" "substr" 2 3) (:call "abcdef" "substr" -2) (:call "abcdef" "substring" 5) (:call "abc" "localeCompare" "abd") (:call "aXb" "toLocaleUpperCase"))
+        ;; the loads and stores of the domain memory use the bytes of its ByteArray, where they are now
+        (:let 1 (:new "ByteArray")) (:set (:var 1) "endian" "littleEndian") (:set (:var 1) "length" 1024)
+        (:let 2 (:get (:lex "ApplicationDomain") "currentDomain")) (:show (:get (:var 2) "domainMemory"))
+        (:set (:var 2) "domainMemory" (:var 1)) (:show (:same (:get (:var 2) "domainMemory") (:var 1)))
+        (:call (:var 1) "writeFloat" (:fn "parseFloat" "12.375"))
+        (:call (:var 1) "writeDouble" (:fn "parseFloat" "-0.1")) (:call (:var 1) "writeShort" -2)
+        (:show (:load lf32 0) (:load lf64 4) (:load li16 12) (:load li8 12) (:load li8 1023))
+        (:store sf32 (:fn "parseFloat" "-2.5") 0) (:store sf64 (:fn "parseFloat" "0.3") 4) (:store si16 513 12)
+        (:set (:var 1) "position" 0)
+        (:show (:call (:var 1) "readFloat") (:call (:var 1) "readDouble") (:call (:var 1) "readShort"))
+        (:set (:var 1) "length" 9000) (:store si32 77 8996) (:show (:load lf32 0) (:load li32 8996) (:at (:var 1) 8996))
+        (:show (:get (:lex "Number") "POSITIVE_INFINITY") (:get (:lex "Number") "NEGATIVE_INFINITY")
+               (:get (:lex "Number") "NaN"))
+        ;; a negative offset of a ColorTransform stops at 0
+        (:let 1 (:new "BitmapData" 2 2 :true -1))
+        (:call (:var 1) "colorTransform" (:get (:var 1) "rect") (:new "ColorTransform" 1 1 1 1 -55 0 -300 0))
+        (:show (:call (:var 1) "getPixel" 0 0))
+        ;; bytes that a new length adds are 0, and a shorter array moves its position back
+        (:let 1 (:new "ByteArray")) (:set (:var 1) "length" 14) (:set (:var 1) "position" 13)
+        (:show (:call (:var 1) "readBoolean")) (:put (:var 1) 6 9) (:set (:var 1) "length" 4)
+        (:show (:get (:var 1) "position")) (:set (:var 1) "length" 8) (:show (:at (:var 1) 6))
+        ;; a method of a core class that a script reads from the prototype
+        (:let 1 (:array 1 2))
+        (:call (:get (:lex "Array") "prototype" "push") "apply" (:var 1) (:array 7 8)) (:show (:var 1))
+        ;; and one that a script gives the prototype
+        (:let 2 (:get (:lex "Array") "prototype" "join")) (:set (:get (:lex "Array") "prototype") "join" (:get :this "run"))
+        (:show (:same (:get (:lex "Array") "prototype" "join") (:get :this "run")))
+        (:set (:get (:lex "Array") "prototype") "join" (:var 2))
         ;; a name that spells an index is an int
         (:let 1 (:new "Object")) (:put (:var 1) "7" 1) (:show (:same (:key (:var 1)) 7))
         ;; two scenes, and the labels of the current one
@@ -143,6 +180,57 @@
         (:show (:get (:new "Fetch") "uncaughtErrorEvents"))
         (:let 1 (:new "Sprite")) (:call (:var 1) "addChild" (:new "Sprite")) (:call (:var 1) "addChild" (:new "Sprite"))
         (:call (:var 1) "removeChildren" 0 0) (:show (:get (:var 1) "numChildren"))
+        ;; a clip is no Shape
+        (:show (:is (:new "MovieClip") "Shape") (:is (:new "Sprite") "Shape") (:is (:new "Shape") "Shape")
+               (:is :this "Shape"))
+        ;; the nearest double of the text, which ends before what is no number
+        (:show (:fn "parseFloat" " -1.25e2x") (:fn "parseFloat" "0.1") (:fn "parseFloat" ".5e") (:fn "parseFloat" "-Infinity")
+               (:fn "parseFloat" "e5"))
+        ;; numbers as text
+        (:show (:call 255 "toString" 16) (:call -255 "toString" 2))
+        (:show (:call (:fn "parseFloat" "2.345") "toFixed" 2) (:call 7 "toFixed" 1) (:call 1234 "toExponential" 2)
+               (:call (:fn "parseFloat" "3.14159") "toPrecision" 3) (:call 12345 "toPrecision" 2))
+        ;; a URLRequest keeps the list of headers that it starts with
+        (:let 1 (:new "URLRequest")) (:call (:get (:var 1) "requestHeaders") "push" 1)
+        (:show (:get (:var 1) "method") (:get (:var 1) "data") (:get (:var 1) "requestHeaders" "length"))
+        (:show (:get :this "stage" "quality") (:get :this "stage" "stage3Ds" "length"))
+        ;; pixels that scroll, a new box, and a colour transform
+        (:let 1 (:new "BitmapData" 3 2 :true 0)) (:call (:var 1) "setPixel32" 0 0 -1)
+        (:call (:var 1) "scroll" 1 1)
+        (:show (:get (:var 1) "rect") (:call (:var 1) "getPixel32" 0 0) (:call (:var 1) "getPixel32" 1 1))
+        (:call (:var 1) "colorTransform" (:get (:var 1) "rect") (:new "ColorTransform" 0 1 1 1 7))
+        (:show (:call (:var 1) "getPixel32" 1 1) (:call (:var 1) "getPixel32" 2 1))
+        ;; a shared object without data has no size, and only an object below the stage has a stage
+        (:let 1 (:call (:lex "SharedObject") "getLocal" "facts")) (:show (:get (:var 1) "size"))
+        (:let 1 (:new "Sprite")) (:show (:get (:var 1) "stage")) (:call :this "addChild" (:var 1))
+        (:show (:get (:var 1) "stage")) (:call :this "removeChild" (:var 1)) (:show (:get (:var 1) "stage"))
+        ;; AMF3 puts the named elements of an Array before the others
+        (:let 1 (:new "ByteArray")) (:let 2 (:array 7 8)) (:put (:var 2) "k" 9) (:call (:var 1) "writeObject" (:var 2))
+        (:show (:get (:var 1) "length") (:at (:var 1) 2) (:at (:var 1) 3) (:at (:var 1) 4) (:at (:var 1) 5)
+               (:at (:var 1) 6) (:at (:var 1) 7))
+        (:set (:var 1) "position" 0) (:let 2 (:call (:var 1) "readObject")) (:show (:var 2) (:at (:var 2) "k"))
+        (:set (:var 1) "position" 1) (:show (:call (:var 1) "readBoolean"))
+        (:let 1 (:new "ByteArray")) (:set (:var 1) "length" 20) (:set (:var 1) "position" 13)
+        (:call (:var 1) "writeBoolean" :true) (:set (:var 1) "position" 13)
+        (:show (:get (:var 1) "length") (:call (:var 1) "readBoolean") (:call (:var 1) "readBoolean"))
+        ;; an array of nothing but named arrays keeps them, in an object as well
+        (:let 1 (:new "ByteArray")) (:let 2 (:array 7)) (:set (:var 2) "length" 0) (:put (:var 2) "user" (:array 5))
+        (:put (:var 2) "error" (:array 6 7)) (:let 3 (:new "Object")) (:put (:var 3) "queue" (:var 2))
+        (:call (:var 1) "writeObject" (:var 3)) (:set (:var 1) "position" 0) (:let 2 (:get (:call (:var 1) "readObject") "queue"))
+        (:show (:get (:var 2) "length") (:at (:var 2) "user") (:get (:var 2) "error"))
+        (:let 1 (:new "ByteArray")) (:let 2 (:new "Array")) (:put (:var 2) "business" (:new "Array")) (:put (:var 2) "user" (:array 5))
+        (:call (:var 1) "writeObject" (:var 2)) (:set (:var 1) "position" 0) (:let 2 (:call (:var 1) "readObject"))
+        (:show (:get (:var 2) "length") (:is (:at (:var 2) "business") "Array") (:at (:var 2) "user"))
+        ;; what a script read, it can write again
+        (:let 3 (:new "ByteArray")) (:call (:var 3) "writeObject" (:var 2))
+        (:show (:same (:get (:var 1) "length") (:get (:var 3) "length")) (:get (:var 3) "length"))
+        ;; an object that Function makes is a Function
+        (:show (:is (:new "Function") "Function"))
+        ;; a QName as a property name
+        (:let 1 (:new "QName" "name")) (:let 2 (:new "QName" "uri" "local")) (:let 3 (:new "QName" "uri2" (:var 2)))
+        (:show (:var 1) (:get (:var 1) "uri") (:get (:var 1) "localName"))
+        (:show (:var 2) (:get (:var 2) "uri") (:get (:var 2) "localName") (:var 3) (:new "QName" :null "x") (:new "QName" "*"))
+        (:let 3 (:new "Object")) (:put (:var 3) (:var 1) 5) (:show (:get (:var 3) "name") (:at (:var 3) (:var 1)))
         ;; a read past the end is an error
         (:call (:new "ByteArray") "readInt"))
       (append (loop for i from 100 below 400 collect (list i (format nil "Unused~D" i))) '((90 "Blob") (0 "Main")))
@@ -177,17 +265,20 @@
     (ft-movie
       `(,(ft-names)
         ;; a jump forward makes what the frames between it placed, but not c, which ended there
+        (:let 2 (:get :this "a"))
         (:call :this "gotoAndStop" 4) ,(ft-names) (:let 1 (:get :this "b"))
+        ;; the clip that left keeps its own children
+        (:show (:get (:var 2) "parent") (:get (:var 2) "numChildren") (:get (:var 2) "k"))
         ;; a jump back keeps an object that the frame has, and ends the later one
         (:call :this "gotoAndStop" 3) ,(ft-names) (:show (:same (:get :this "b") (:var 1)))
         (:call :this "prevFrame") ,(ft-names) (:show (:same (:get :this "b") (:var 1)))
         (:call :this "gotoAndStop" 1) ,(ft-names)
         (:call :this "nextFrame") ,(ft-names) (:show (:same (:get :this "b") (:var 1)))
-        (:call :this "gotoAndStop" 1)
+        (:call :this "gotoAndStop" 3) (:call :this "gotoAndStop" 0) (:show (:get :this "currentFrame"))
         (:call :this "addFrameScript" 0 (:get :this "run") 3 (:get :this "end")))
       '((0 "Main")) nil
       (list (tt-square 10 200 0 0 255)
-            (tt-tag 39 (append (tt-u16 11) (tt-u16 1) (tt-place 1 10 nil 0 0) (tt-tag 1 nil) (tt-u16 0)))
+            (tt-tag 39 (append (tt-u16 11) (tt-u16 1) (tt-place 1 10 "k" 0 0) (tt-tag 1 nil) (tt-u16 0)))
             (tt-place 1 11 "a" 0 0) (tt-tag 1 nil)
             (tt-tag 28 (tt-u16 1)) (tt-place 1 11 "b" 100 0) (tt-place 2 11 "c" 200 0) (tt-tag 1 nil)
             (tt-tag 28 (tt-u16 2)) (tt-tag 1 nil)
@@ -208,12 +299,110 @@
                      (:show (:same (:get (:get :this "loaderInfo") "bytesLoaded")
                                    (:get (:get :this "loaderInfo") "bytesTotal")))))))
 
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  ;; a symbol that is a bitmap of 3 x 2 pixels: a class of BitmapData, one of Bitmap, and one that
+  ;; the timeline places
+  (defparameter *ft-bits-bytes*
+    (ft-movie
+      `((:let 1 (:new "Pic" 9 9)) (:show (:get (:var 1) "width") (:get (:var 1) "height"))
+        (:show (:call (:var 1) "getPixel" 0 0) (:call (:var 1) "getPixel" 2 1))
+        ;; each object has pixels of its own
+        (:call (:var 1) "setPixel" 0 0 5)
+        (:show (:call (:var 1) "getPixel" 0 0) (:call (:new "Pic" 0 0) "getPixel" 0 0))
+        (:let 1 (:new "Shot")) (:show (:get (:var 1) "width") (:get (:var 1) "bitmapData" "height"))
+        (:show (:call (:get (:var 1) "bitmapData") "getPixel" 0 0))
+        (:show (:get :this "numChildren") (:call :this "getChildAt" 0))
+        ;; a clip that a script made: its second frame has one more child
+        (:let 1 (:new "Two")) (:set :this "kept" (:var 1)) (:show (:get (:var 1) "numChildren"))
+        (:call :this "addEventListener" "enterFrame" (:get :this "run")))
+      '((7 "Two") (5 "Pic") (6 "Shot") (0 "Main"))
+      '(("Pic" "BitmapData" 2) ("Shot" "Bitmap") ("Two" "MovieClip"))
+      (list (tt-indexed 20 5 *tt-index-rgb*) (tt-indexed 20 6 *tt-index-rgb*) (tt-place 1 5 nil 0 0)
+            (tt-tag 39 (append (tt-u16 7) (tt-u16 2) (tt-place 1 5 nil 0 0) (tt-tag 1 nil)
+                               (tt-place 2 5 nil 0 0) (tt-tag 1 nil) (tt-u16 0))))
+      :frames 3 :params 1 :run '((:show "frame" (:get :this "kept" "numChildren")))))
+  (defparameter *ft-child-bytes*
+    ;; a movie with a named clip, a class of its own and a symbol of its own whose number the
+    ;; parent uses too. The document names its root and its loader.
+    (ft-movie '((:show "child runs" (:is (:get :this "box") "MovieClip") (:get (:new "Asset") "length"))
+                (:show (:same (:get :this "root") :this) (:get :this "loaderInfo" "width")))
+              '((90 "Asset") (0 "Inner")) '(("Asset" "ByteArray") ("OnlyChild" "Object"))
+              (list (tt-square 10 200 0 0 255)
+                    (tt-tag 39 (append (tt-u16 11) (tt-u16 1) (tt-place 1 10 nil 0 0) (tt-tag 1 nil) (tt-u16 0)))
+                    (tt-tag 87 (append (tt-u16 90) '(0 0 0 0) (map 'list #'char-code "xyz")))
+                    (tt-place 1 11 "box" 0 0))
+              :doc "Inner"))
+  (defparameter *ft-parent-bytes*
+    ;; the content of a Loader is null until the load ends. Then it is the document of the
+    ;; loaded movie, whose definitions are in a domain below that of the parent
+    (ft-movie `((:let 1 (:new "Loader"))
+                (:call :this "addChild" (:var 1)) (:set :this "name" "top")
+                (:call (:get (:var 1) "contentLoaderInfo") "addEventListener" "complete" (:get :this "run"))
+                (:call (:var 1) "loadBytes" (:new "Swf")) (:show (:get (:var 1) "content"))
+                ;; with the domain of the caller, the definitions of the loaded movie go there
+                (:let 1 (:new "Loader"))
+                (:let 2 (:new "LoaderContext" :null (:get (:lex "ApplicationDomain") "currentDomain")))
+                (:show (:get (:var 2) "applicationDomain") (:get (:var 2) "checkPolicyFile"))
+                (:call (:get (:var 1) "contentLoaderInfo") "addEventListener" "init" (:get :this "end"))
+                (:call (:var 1) "loadBytes" (:new "Swf") (:var 2)))
+              '((90 "Swf") (0 "Main")) '(("Swf" "ByteArray") ("OnlyParent" "Object"))
+              (list (tt-tag 87 (append (tt-u16 90) '(0 0 0 0) *ft-child-bytes*)))
+              :params 1
+              :run '((:let 2 (:get (:var 1) "target")) (:let 3 (:get (:var 2) "applicationDomain"))
+                     (:show "loaded" (:is (:get (:var 2) "content") "MovieClip")
+                            (:is (:get (:var 2) "content" "box") "MovieClip")
+                            (:same (:get (:var 2) "content" "parent") (:get (:var 2) "loader"))
+                            (:same (:get (:var 2) "content" "stage") (:get :this "stage"))
+                            (:same (:get :this "root") :this))
+                     (:show (:get (:var 2) "content" "width") (:get (:var 2) "swfVersion")
+                            (:call (:var 3) "hasDefinition" "OnlyChild") (:call (:var 3) "hasDefinition" "OnlyParent")
+                            (:call (:get (:lex "ApplicationDomain") "currentDomain") "hasDefinition" "NoSuch")
+                            (:call (:var 3) "getDefinition" "Asset")))
+              :end '((:show (:get (:get (:var 1) "target") "applicationDomain" "parentDomain"))
+                     (:show "shared" (:call (:get (:lex "ApplicationDomain") "currentDomain") "hasDefinition" "OnlyChild"))
+                     (:show (:fn "getDefinitionByName" "OnlyChild"))))))
+
+;; The listeners of a frame event: an object off the stage is called too, the priority gives the order,
+;; and a listener that another object's listener removes is not called.
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defparameter *ft-listen-bytes*
+    (ft-movie
+      '((:let 1 (:new "Sprite")) (:set (:var 1) "name" "a") (:set :this "a" (:var 1))
+        (:let 2 (:new "Sprite")) (:set (:var 2) "name" "b") (:set :this "b" (:var 2)) (:call :this "addChild" (:var 2))
+        (:let 3 (:new "Sprite")) (:set (:var 3) "name" "c") (:set :this "c" (:var 3))
+        (:call (:var 1) "addEventListener" "enterFrame" (:get :this "end"))
+        (:call (:var 1) "addEventListener" "enterFrame" (:get :this "run") :null 5)
+        (:call (:var 2) "addEventListener" "enterFrame" (:get :this "run"))
+        (:call (:var 3) "addEventListener" "enterFrame" (:get :this "run")))
+      '((0 "Main")) '(("Sprite2" "Sprite")) nil
+      :frames 3 :params 1
+      :run '((:show "run" (:get (:var 1) "currentTarget" "name"))
+             (:call (:get :this "b") "removeEventListener" "enterFrame" (:get :this "run")))
+      :end '((:show "end" (:get (:var 1) "currentTarget" "name"))))))
+
+;; the frame script of a clip runs before the script of a clip in it
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defparameter *ft-order-bytes*
+    (ft-movie
+      '((:call (:call :this "getChildAt" 0) "addFrameScript" 0 (:get :this "end"))
+        (:call :this "addFrameScript" 0 (:get :this "run")))
+      '((7 "Kid") (0 "Main")) '(("Kid" "MovieClip"))
+      (list (tt-tag 39 (append (tt-u16 7) (tt-u16 1) (tt-tag 1 nil) (tt-u16 0)))
+            (tt-place 1 7 nil 0 0))
+      :frames 2 :run '((:show "outer")) :end '((:show "inner")))))
+
+(defconstant +ft-parent-size+ (length *ft-parent-bytes*))
+(defconstant +ft-bits-size+ (length *ft-bits-bytes*))
+(defconstant +ft-listen-size+ (length *ft-listen-bytes*))
+(defconstant +ft-order-size+ (length *ft-order-bytes*))
 (defconstant +ft-load-size+ (length *ft-load-bytes*))
 (defconstant +ft-goto-size+ (length *ft-goto-bytes*))
 (defconstant +ft-api-size+ (length *ft-api-bytes*))
 (defconstant +ft-date-size+ (length *ft-date-bytes*))
 (tt-tables (*ft-api-swf* *ft-api-bytes*) (*ft-date-swf* *ft-date-bytes*)
-           (*ft-goto-swf* *ft-goto-bytes*) (*ft-load-swf* *ft-load-bytes*))
+           (*ft-goto-swf* *ft-goto-bytes*) (*ft-load-swf* *ft-load-bytes*)
+           (*ft-parent-swf* *ft-parent-bytes*) (*ft-bits-swf* *ft-bits-bytes*)
+           (*ft-listen-swf* *ft-listen-bytes*) (*ft-order-swf* *ft-order-bytes*))
 
 (defun ft-run (n)
   "run the movie of N bytes at +RT-SWF+"
@@ -231,4 +420,12 @@
   (put-table +rt-swf+ *ft-goto-swf* 0 +ft-goto-size+)
   (ft-run +ft-goto-size+)
   (put-table +rt-swf+ *ft-load-swf* 0 +ft-load-size+)
-  (ft-run +ft-load-size+))
+  (ft-run +ft-load-size+)
+  (put-table +rt-swf+ *ft-parent-swf* 0 +ft-parent-size+)
+  (ft-run +ft-parent-size+)
+  (put-table +rt-swf+ *ft-bits-swf* 0 +ft-bits-size+)
+  (ft-run +ft-bits-size+)
+  (put-table +rt-swf+ *ft-listen-swf* 0 +ft-listen-size+)
+  (ft-run +ft-listen-size+)
+  (put-table +rt-swf+ *ft-order-swf* 0 +ft-order-size+)
+  (ft-run +ft-order-size+))

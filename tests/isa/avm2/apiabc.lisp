@@ -7,7 +7,7 @@
   (defparameter *api-packages*
     '(("__AS3__.vec" "Vector")
       ("flash.display" "Bitmap" "BitmapData" "DisplayObject" "DisplayObjectContainer" "InteractiveObject"
-        "Loader" "MovieClip" "Shader" "ShaderJob" "Sprite")
+        "Loader" "MovieClip" "Shader" "ShaderJob" "Shape" "Sprite")
       ("flash.events" "ErrorEvent" "Event" "EventDispatcher" "MouseEvent")
       ("flash.external" "ExternalInterface")
       ("flash.filters" "BevelFilter" "BlurFilter" "ColorMatrixFilter" "ConvolutionFilter"
@@ -17,7 +17,7 @@
       ("flash.media" "Sound" "SoundTransform")
       ("flash.net" "SharedObject" "URLLoader" "URLLoaderDataFormat" "URLRequest" "URLVariables"
         "getClassByAlias" "registerClassAlias")
-      ("flash.system" "Capabilities")
+      ("flash.system" "ApplicationDomain" "Capabilities" "LoaderContext")
       ("flash.text" "Font" "TextField" "TextFormat")
       ("flash.ui" "Mouse")
       ("flash.utils" "ByteArray" "Dictionary" "Endian" "Timer" "getDefinitionByName" "getQualifiedClassName"

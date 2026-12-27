@@ -53,7 +53,7 @@ def value(v, ty, strs):
         return '"%s"' % strs[int(m[1])] if ty == 'String' and '\\' not in strs[int(m[1])] else None
     if v in ('true', 'false'):
         return '1' if v == 'true' else '0'
-    v = {'Infinity': 'inf', '-Infinity': '-inf', 'NaN': 'nan'}.get(v, v)
+    v = {'Infinity': 'inf', '-Infinity': '-inf', 'NaN': 'nan', '1 / 0': 'inf', '-1 / 0': '-inf', '0 / 0': 'nan'}.get(v, v)
     try:
         n = int(v, 0) if re.fullmatch(r'-?(0x[0-9a-fA-F]+|\d+)', v) else float(v)
     except ValueError:

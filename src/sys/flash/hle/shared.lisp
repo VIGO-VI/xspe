@@ -199,8 +199,9 @@
             (if (= w (wrap 64 len)) 1 0)))))))
 
 (defun hle-so-size (cpu so)
-  "the encoded size in bytes of SO's data -> its AMF3 byte length"
+  "the encoded size in bytes of SO's data -> its AMF3 byte length, 0 for data without a property"
   (declare (type isa.avm2:avm2 cpu) (type u32 so))
+  (when (= (isa.avm2:avm2-iter-next (hle-obj-ref so (lit "data")) 0) 0) (return-from hle-so-size 0))
   (let ((ba (hle-so-encode cpu so)))
     (declare (type u32 ba))
     (if (= ba 0)

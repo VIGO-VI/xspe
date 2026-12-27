@@ -15,7 +15,7 @@
   ;; large tables, or tables of another heap, that RT-MARK-GLOBALS leaves out
   (defparameter *gc-no-roots*
     '(*dl* *hle-swf-save-dl*                    ; RT-MARK-DISPLAY reads the entries in use
-      *hle-swf-sv-ch-slot*                      ; numbers of characters
+      *hle-swf-sv-ch-slot* *rt-sym-of*          ; numbers of characters and of symbols
       *se-next* *se-live* *row-next*            ; numbers of edges
       *dr-fcol* *dr-lcol* *dr-fmat*             ; colours and matrices
       *hle-swf-avm1-sv-vals* *hle-swf-avm1-sv-rvals*)) ; the nested AVM1 machines have their own heaps

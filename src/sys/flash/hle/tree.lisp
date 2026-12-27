@@ -69,8 +69,7 @@
         ((= tt swf-tag-define-edit-text) (api-class "TextField"))
         ((or (= tt swf-tag-define-text) (= tt swf-tag-define-text2)) (api-class "StaticText"))
         ((or (= tt swf-tag-define-shape) (= tt swf-tag-define-shape2) (= tt swf-tag-define-shape3)
-             (= tt swf-tag-define-shape4) (= tt swf-tag-define-bits) (= tt swf-tag-define-bits-jpeg2)
-             (= tt swf-tag-define-bits-lossless) (= tt swf-tag-define-bits-lossless2))
+             (= tt swf-tag-define-shape4))
          (api-class "Shape"))
         (t 0)))
 
@@ -206,8 +205,13 @@
     (setq s (dict-find cid))
     (when (/= s #xFFFFFFFF)
       (setq own (tree-char-class cpu (aref *ch-type* s))
-            rec (if (= own 0) 0 (rt-sym-class-rec cpu cid)))
-      (when (= rec 0) (setq rec own))
+            rec (rt-sym-class-rec cpu *mv-cur-dict* cid))
+      (if (= (bitmap-tag-p (aref *ch-type* s)) 1)
+          (let ((o (symbits-place cpu rec s)))
+            (declare (type u32 o))
+            (when (/= o 0) (tree-link cpu mid e parentobj o))
+            (setq rec 0))
+          (when (or (= rec 0) (= own 0)) (setq rec own)))
       (when (/= rec 0)
         (let ((o (avm2-make-instance cpu rec)))
           (declare (type u32 o))
@@ -231,7 +235,7 @@
       (cond
         ((and (/= child +mv-none+) (< child +mv-max+))
          (when (= (aref *mv-obj* child) 0)
-           (let ((rec (rt-sym-class-rec cpu (wrap 16 (aref *dl* (+ e +dl-char+))))))
+           (let ((rec (rt-sym-class-rec cpu (wrap 32 (aref *mv-dict* mid)) (wrap 16 (aref *dl* (+ e +dl-char+))))))
              (declare (type u32 rec))
              (when (= rec 0) (setq rec (api-class "MovieClip")))
              (setq o (avm2-make-instance cpu rec))
@@ -247,13 +251,17 @@
       (when (and (/= o 0) (= (hle-obj-get-int o (lit "own place")) 1)) (hle-avm2-sync-entry o e))))
   nil)
 
-(defun hle-avm2-entry-free (o)
-  "the timeline takes O, the object of one of its entries, away"
-  (declare (type u32 o))
+(defun hle-avm2-entry-free (o e)
+  "the timeline takes O, the object of one of its entries, away. E is the entry if the clip around O
+   goes with it: such a clip keeps its children and their names, as a script can still hold it"
+  (declare (type u32 o e))
   (when (or (= o 0) (/= *rt-vm* +vm-avm2+)) (return-from hle-avm2-entry-free nil))
   (let* ((cpu *rt-avm2*) (p (hle-obj-ref o *hle-parent-str*)))
     (declare (type isa.avm2:avm2 cpu) (type u32 p))
     (hle-obj-set-int cpu o (lit "tl movie") 0)
+    (when (/= e #xFFFFFFFF)
+      (tree-keep-place cpu o e)
+      (return-from hle-avm2-entry-free nil))
     (when (/= p 0)
       (when (= (hle-obj-get-int o (lit "tl named")) 1)
         (let ((s (hle-obj-ref-str o (lit "name"))))
@@ -298,26 +306,41 @@
         (mv-free (wrap 16 m))
         (return 1)))))
 
+(defparameter *tree-sym-dict* 0)
+
 (defun tree-symbol-char (cpu rec)
-  "the character that the class REC, or the nearest superclass that has one, names -> its id, or 0"
+  "the character that the class REC, or the nearest superclass that has one, names in the SWF
+   that defines the class -> its id with the dictionary in *TREE-SYM-DICT*, or 0"
   (declare (type isa.avm2:avm2 cpu) (type u32 rec))
   (loop
     (when (or (= rec 0) (= (cls-word rec isa.avm2:+avm2-cls-inst+) 0)) (return 0))
-    (let* ((s (vm2-dotted cpu (cls-word rec isa.avm2:+avm2-cls-name+)))
-           (c (if (= s 0) 0 (rt-sym-char-exact (+ s isa.avm2:+avm2-str-data+) (hle-str-len s)))))
-      (declare (type u32 s c))
-      (when (/= c 0) (return c)))
+    (let ((s (vm2-dotted cpu (cls-word rec isa.avm2:+avm2-cls-name+)))
+          (dom (mem-read 32 (+ (cls-word rec isa.avm2:+avm2-cls-unit+) abc-ix-dom))))
+      (declare (type u32 s dom))
+      (when (/= s 0)
+        (dotimes (d +mv-dict-max+)
+          (when (= (aref *ld-dom* d) dom)
+            (let ((c (rt-sym-char-exact (wrap 32 d) (+ s isa.avm2:+avm2-str-data+) (hle-str-len s))))
+              (declare (type u32 c))
+              (when (/= c 0)
+                (setq *tree-sym-dict* d)
+                (return-from tree-symbol-char c)))))))
     (setq rec (cls-word rec isa.avm2:+avm2-cls-sup+))))
+
+(defun tree-symbol-slot (cpu rec)
+  "the dictionary slot of the character of the class REC (TREE-SYMBOL-CHAR), or #xFFFFFFFF"
+  (declare (type isa.avm2:avm2 cpu) (type u32 rec))
+  (let ((cid (tree-symbol-char cpu rec)) (old *mv-cur-dict*) (s #xFFFFFFFF))
+    (declare (type u32 cid old s))
+    (when (/= cid 0)
+      (setq *mv-cur-dict* *tree-sym-dict* s (dict-find (wrap 16 cid)) *mv-cur-dict* old))
+    s))
 
 (defun tree-binary (cpu o)
   "give the ByteArray O the bytes of the DefineBinaryData tag that its class names [SWF19]"
   (declare (type isa.avm2:avm2 cpu) (type u32 o))
-  (let ((cid (tree-symbol-char cpu (avm2-obj-cls o))) (old *mv-cur-dict*) (s 0))
-    (declare (type u32 cid old s))
-    (when (= cid 0) (return-from tree-binary nil))
-    (setq *mv-cur-dict* (aref *mv-dict* 0))
-    (setq s (dict-find (wrap 16 cid)))
-    (setq *mv-cur-dict* old)
+  (let ((s (tree-symbol-slot cpu (avm2-obj-cls o))))
+    (declare (type u32 s))
     (when (and (/= s #xFFFFFFFF) (= (aref *ch-type* s) swf-tag-define-binary) (> (aref *ch-len* s) 6))
       (let* ((n (- (aref *ch-len* s) 6)) (from (+ (aref *ch-ea* s) 6)) (to (hle-ba-ensure cpu o n)))
         (declare (type u32 n from to))
@@ -338,8 +361,7 @@
   (let ((cid (tree-symbol-char cpu (avm2-obj-cls o))) (old *mv-cur-dict*) (s 0))
     (declare (type u32 cid old s))
     (when (= cid 0) (return-from hle-avm2-symbol-attach nil))
-    (setq *mv-cur-dict* (aref *mv-dict* 0))
-    (setq s (dict-find (wrap 16 cid)))
+    (setq *mv-cur-dict* *tree-sym-dict* s (dict-find (wrap 16 cid)))
     (when (/= s #xFFFFFFFF)
       (if (= (aref *ch-type* s) swf-tag-define-sprite)
           (let* ((ea (aref *ch-ea* s)) (end (+ ea (aref *ch-len* s))) (total (le16 (+ ea 2)))
@@ -349,6 +371,7 @@
               (setq m (mv-alloc +mv-none+ 0 (wrap 16 cid) (+ ea 4) end total)))
             (when (/= m +mv-none+)
               (setf (aref *mv-obj* m) o
+                    (aref *mv-dict* m) (wrap 8 *mv-cur-dict*)
                     (aref *hle-fs-last-clip* m) 0)
               (hle-obj-set-int cpu o (lit "mid") (+ m 1))
               (movie-step m 0)
@@ -365,7 +388,9 @@
     (declare (type u32 m))
     (loop while (< m +mv-max+) do
       (when (and (= (aref *mv-used* m) 1) (= (aref *mv-parent* m) +mv-none+) (/= (aref *mv-obj* m) 0))
-        (movie-step (wrap 16 m) 0))
+        (movie-step (wrap 16 m) 0)
+        ;; the new frame can place characters that have no object yet
+        (when (= (aref *mv-used* m) 1) (hle-avm2-bind-tree *rt-avm2* (wrap 16 m) (aref *mv-obj* m) 0)))
       (setq m (+ m 1))))
   nil)
 

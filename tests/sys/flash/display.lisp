@@ -1975,18 +1975,8 @@
                  (list '(findpropstrict 4) '(constructprop 4 0) '(setlocal_3)
                        '(getlocal_3) '(getlocal_2) '(callpropvoid 5 1)
                        '(getlocal_1) '(getlocal_3) '(callpropvoid 6 1)
-                       '(getlocal_3) '(getproperty 8)
-                       '(pushstring 12)
-                       '(getlocal_0) '(getproperty 13)
-                       '(callpropvoid 14 2)
-                       '(findpropstrict 1) '(getlocal_3) '(getproperty 8)
-                       '(getproperty 9) '(callpropvoid 1 1)
-                       '(findpropstrict 1) '(getlocal_3) '(getproperty 8)
-                       '(getproperty 10) '(callpropvoid 1 1)
-                       '(findpropstrict 1) '(getlocal_3) '(getproperty 11)
-                       '(callpropvoid 1 1)
-                       '(findpropstrict 1) '(getlocal_3) '(getproperty 8)
-                       '(getproperty 11) '(callpropvoid 1 1)
+                       '(getlocal_3) '(getproperty 18) '(pushstring 19)
+                       '(getlocal_0) '(getproperty 20) '(callpropvoid 14 2)
                        '(returnvoid))))
          (methods (list
                     '(:nparams 0 :locals 2 :maxstack 2 :code ((returnvoid)))
@@ -1994,25 +1984,42 @@
                     '(:nparams 1 :locals 2 :maxstack 4
                       :code ((getlocal_0) (pushscope)
                              (findpropstrict 1) (getlocal_1) (getproperty 15)
-                             (callpropvoid 1 1) (returnvoid))))))
+                             (callpropvoid 1 1) (returnvoid)))
+                    ;; the content is there when the load is complete
+                    '(:nparams 1 :locals 3 :maxstack 4
+                      :code ((getlocal_0) (pushscope)
+                             (getlocal_1) (getproperty 21) (getproperty 22) (setlocal_2)
+                             (getlocal_2) (getproperty 8) (pushstring 12)
+                             (getlocal_0) (getproperty 13) (callpropvoid 14 2)
+                             (findpropstrict 1) (getlocal_2) (getproperty 8)
+                             (getproperty 9) (callpropvoid 1 1)
+                             (findpropstrict 1) (getlocal_2) (getproperty 8)
+                             (getproperty 10) (callpropvoid 1 1)
+                             (findpropstrict 1) (getlocal_2) (getproperty 11)
+                             (callpropvoid 1 1)
+                             (findpropstrict 1) (getlocal_2) (getproperty 8)
+                             (getproperty 11) (callpropvoid 1 1)
+                             (returnvoid))))))
     (isa.avm2:avm2-swf-bytes
       (api-abc-bytes
         :strings '("trace" "stage" "ByteArray" "Loader" "loadBytes"
                    "addChild" "writeByte" "content" "width" "height"
                    "numChildren" "enterFrame" "onFrame" "addEventListener"
-                   "type" "Main" "MovieClip")
+                   "type" "Main" "MovieClip" "contentLoaderInfo" "complete"
+                   "onDone" "target" "loader")
         :namespaces '((22 1))
-        :multinames (loop for i from 1 to 17 collect (list 7 1 i))
+        :multinames (loop for i from 1 to 22 collect (list 7 1 i))
         :methods methods
         :classes (list '(:name 16 :super 17 :init 1
-                         :itraits ((:method 13 2))))
+                         :itraits ((:method 13 2) (:method 20 3))))
         :scripts (list '(:init 0 :straits ((:class 16 0)))))
       :symbols '((0 "Main")))))
 
 ;; An AVM2 SWF that loads SWF bytes into a Loader on the stage and traces
 ;; the content dimensions.  Strings are 1-based: 1 stage, 2 ByteArray,
 ;; 3 Loader, 4 loadBytes, 5 addChild, 6 writeByte, 7 trace, 8 content,
-;; 9 width, 10 height.
+;; 9 width, 10 height, 11 contentLoaderInfo, 12 addEventListener,
+;; 13 complete, 14 target.
 (defun tsw-loader-script-swf (image)
   (declare (type list image))
   (let ((code (append
@@ -2025,18 +2032,24 @@
                 (list '(findpropstrict 3) '(constructprop 3 0) '(setlocal_3)
                       '(getlocal_3) '(getlocal_2) '(callpropvoid 4 1)
                       '(getlocal_1) '(getlocal_3) '(callpropvoid 5 1)
-                      '(findpropstrict 7) '(getlocal_3) '(getproperty 8)
-                      '(getproperty 9) '(callpropvoid 7 1)
-                      '(findpropstrict 7) '(getlocal_3) '(getproperty 8)
-                      '(getproperty 10) '(callpropvoid 7 1)
-                      '(returnvoid)))))
+                      '(getlocal_3) '(getproperty 11) '(pushstring 13)
+                      '(newfunction 1) '(callpropvoid 12 2)
+                      '(returnvoid))))
+        ;; the content is there when the load is complete
+        (done '((findpropstrict 7) (getlocal_1) (getproperty 14)
+                (getproperty 8) (getproperty 9) (callpropvoid 7 1)
+                (findpropstrict 7) (getlocal_1) (getproperty 14)
+                (getproperty 8) (getproperty 10) (callpropvoid 7 1)
+                (returnvoid))))
     (isa.avm2:avm2-swf-bytes
       (api-abc-bytes
         :strings '("stage" "ByteArray" "Loader" "loadBytes" "addChild"
-                   "writeByte" "trace" "content" "width" "height")
+                   "writeByte" "trace" "content" "width" "height"
+                   "contentLoaderInfo" "addEventListener" "complete" "target")
         :namespaces '((22 1))
-        :multinames (loop for i from 1 to 10 collect (list 7 1 i))
-        :methods (list (list :nparams 0 :locals 4 :maxstack 8 :code code))))))
+        :multinames (loop for i from 1 to 14 collect (list 7 1 i))
+        :methods (list (list :nparams 0 :locals 4 :maxstack 8 :code code)
+                       (list :nparams 1 :locals 2 :maxstack 4 :code done))))))
 
 ;; An AVM2 SWF that loads a 10 x 10 red PNG into a Loader with loadBytes.
 (defparameter *tsw-tiny-png-bytes*
@@ -16167,7 +16180,7 @@
   (put-table +rt-swf+ *avm2-loader-swf* 0 +avm2-loader-swf-size+)
   (when (= (rt-load +avm2-loader-swf-size+) 1)
     (when (= (start-staged) 1)
-      (mv-goto 0 1 0)
+      (mv-goto 0 1 1)
       (rt-slice 100000))
     (rt-report)
     (when (= (fb-alloc 64 64) 1)
@@ -16202,7 +16215,7 @@
   (put-table +rt-swf+ *avm2-loader-script-swf* 0 +avm2-loader-script-size+)
   (when (= (rt-load +avm2-loader-script-size+) 1)
     (when (= (start-staged) 1)
-      (mv-goto 0 1 0)
+      (mv-goto 0 1 1)
       (rt-slice 100000))
     (rt-report)
     (when (= (fb-alloc 64 64) 1)
@@ -16243,7 +16256,7 @@
   (put-table +rt-swf+ *avm2-loader-avm1-swf* 0 +avm2-loader-avm1-size+)
   (when (= (rt-load +avm2-loader-avm1-size+) 1)
     (when (= (start-staged) 1)
-      (mv-goto 0 1 0)
+      (mv-goto 0 1 1)
       (rt-slice 100000))
     (rt-report)
     (rt-slice 100000)

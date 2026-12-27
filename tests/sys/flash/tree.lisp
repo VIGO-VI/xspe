@@ -73,12 +73,28 @@
   ;; python3: zlib.compress(palette + rows, 9)
   (defun tt-indexed (tag id zlib)
     (tt-tag tag (append (tt-u16 id) '(3) (tt-u16 3) (tt-u16 2) '(2) zlib)))
+  (defparameter *tt-index-rgb* '(120 218 251 207 192 192 240 31 140 25 153 24 152 216 25 24 0 39 26 3 10))
   (defparameter *tt-index-bytes*
     (tt-swf 1
-            (tt-indexed 20 5 '(120 218 251 207 192 192 240 31 140 25 153 24 152 216 25 24 0 39 26 3 10))
+            (tt-indexed 20 5 *tt-index-rgb*)
             ;; R G B A, the colour premultiplied
             (tt-indexed 36 6 '(120 218 251 207 192 240 159 193 129 161 1 72 253 103 96 100 98 96 98 103 96 0 0 66 76 4 201))
             (tt-place 1 5 nil 0 0)))
+  ;; 8 x 8 pixels of grey 200, made with cjpeg -grayscale -optimize -quality 100: the tables, and the image
+  (defparameter *tt-jpeg-tables*
+    `(255 216 255 219 0 67 0 ,@(loop repeat 64 collect 1) 255 196 0 20 0 1 ,@(loop repeat 15 collect 0) 10
+      255 196 0 20 16 1 ,@(loop repeat 15 collect 0) 0 255 217))
+  (defparameter *tt-jpeg-image*
+    '(255 216 255 192 0 11 8 0 8 0 8 1 1 17 0 255 218 0 8 1 1 0 0 63 0 72 15 255 217))
+  (defparameter *tt-jpeg-whole* (append (butlast *tt-jpeg-tables* 2) (cddr *tt-jpeg-image*)))
+  (defparameter *tt-jpeg-bytes*
+    (tt-swf 1
+            (tt-tag 8 *tt-jpeg-tables*)
+            (tt-tag 6 (append (tt-u16 7) *tt-jpeg-image*))
+            ;; python3: zlib.compress(32 * [255] + 16 * [100] + 16 * [0], 9) is the alpha
+            (tt-tag 35 (append (tt-u16 8) (tt-u16 (length *tt-jpeg-whole*)) '(0 0) *tt-jpeg-whole*
+                               '(120 218 251 255 31 63 72 65 3 12 104 0 0 163 170 38 33)))
+            (tt-place 1 7 nil 0 0) (tt-place 2 8 nil 400 0)))
   (defparameter *tt-clone-bytes*
     ;; a clip turned by a half circle, from pixel 20 to 30, and a script that copies it to pixel 60 to 70
     (tt-swf 1 (tt-square 10 200 0 0 255)
@@ -179,9 +195,10 @@
 (defconstant +tt-line-size+ (length *tt-line-bytes*))
 (defconstant +tt-clone-size+ (length *tt-clone-bytes*))
 (defconstant +tt-index-size+ (length *tt-index-bytes*))
+(defconstant +tt-jpeg-size+ (length *tt-jpeg-bytes*))
 (defconstant +tt-text-size+ (length *tt-text-bytes*))
 (defconstant +tt-tree-size+ (length *tt-tree-bytes*))
-(tt-tables (*tt-index-swf* *tt-index-bytes*) (*tt-clone-swf* *tt-clone-bytes*) (*tt-curve-swf* *tt-curve-bytes*) (*tt-line-swf* *tt-line-bytes*)
+(tt-tables (*tt-index-swf* *tt-index-bytes*) (*tt-jpeg-swf* *tt-jpeg-bytes*) (*tt-clone-swf* *tt-clone-bytes*) (*tt-curve-swf* *tt-curve-bytes*) (*tt-line-swf* *tt-line-bytes*)
            (*tt-text-swf* *tt-text-bytes*) (*tt-tree-swf* *tt-tree-bytes*))
 
 (defun tt-px (x y)
@@ -211,6 +228,19 @@
   (when (= (rt-load +tt-index-size+) 1)
     (rt-start) (rt-slice 1000)
     (tt-pic 5) (tt-pic 6))
+;; a JPEG whose tables are a tag of their own, and one with an alpha channel
+  (put-table +rt-swf+ *tt-jpeg-swf* 0 +tt-jpeg-size+)
+  (when (= (rt-load +tt-jpeg-size+) 1)
+    (rt-start) (rt-slice 1000)
+    (let ((pic (bitmap-decode (dict-find 8))))
+      (declare (type u32 pic))
+      (host-write-string "alpha")
+      (when (/= pic 0)
+        (dotimes (i 4) (host-write-string " ") (host-write-hex (mem-read 32 (+ pic (* 64 i))) 8)))
+      (host-newline))
+    (when (= (fb-alloc 100 100) 1)
+      (movie-render)
+      (host-write-string "jpeg") (tt-px 3 3) (tt-px 23 3) (tt-px 23 7) (host-newline)))
   ;; the curve bows out to pixel 37.5 at its middle row, and its last row is as wide as its first
   (put-table +rt-swf+ *tt-curve-swf* 0 +tt-curve-size+)
   (when (= (rt-load +tt-curve-size+) 1)

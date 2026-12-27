@@ -1,14 +1,12 @@
-;;;; loadswf.lisp - render the first frame of a loaded SWF for an AVM2 Loader.
+;;;; loadswf.lisp - a SWF with AVM1 code in an AVM2 Loader.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; A Loader loadBytes or load with SWF bytes parses the nested SWF into
-;;;; guest memory, saves the root movie state, runs the existing first-frame
-;;;; timeline placement and software rasterizer on the nested SWF, and wraps
+;;;; loader.lisp gives such a SWF its place. This saves the root movie state, runs the
+;;;; first-frame timeline placement and software rasterizer on the nested SWF, and wraps
 ;;;; the rendered pixels in a Bitmap under a display-object content wrapper.
 ;;;; The root dictionary, display lists, stage and framebuffer are then
-;;;; restored.  Nested AVM2 and AVM1 scripts run on later frames through
-;;;; isolated VMs, nested loader progress and open events are not dispatched,
-;;;; and the loaded stage size is capped at 2048 pixels per side.
+;;;; restored.  The scripts run on later frames in an AVM1 machine of their own, and
+;;;; the loaded stage size is capped at 2048 pixels per side.
 
 (in-package :sys.flash)
 
@@ -38,6 +36,8 @@
 (defparameter *hle-swf-sv-ld-fps* (make-array +mv-dict-max+ :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *hle-swf-sv-ld-bg* (make-array +mv-dict-max+ :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *hle-swf-sv-ld-has-bg* (make-array +mv-dict-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *hle-swf-sv-ld-jt-ea* (make-array +mv-dict-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *hle-swf-sv-ld-jt-len* (make-array +mv-dict-max+ :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *hle-swf-sv-mv-used* (make-array +mv-max+ :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *hle-swf-sv-mv-parent* (make-array +mv-max+ :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *hle-swf-sv-mv-depth* (make-array +mv-max+ :element-type '(unsigned-byte 32) :initial-element 0))
@@ -130,7 +130,9 @@
           (aref *hle-swf-sv-ld-ver* i) (wrap 32 (aref *ld-ver* i))
           (aref *hle-swf-sv-ld-fps* i) (wrap 32 (aref *ld-fps* i))
           (aref *hle-swf-sv-ld-bg* i) (wrap 32 (aref *ld-bg* i))
-          (aref *hle-swf-sv-ld-has-bg* i) (wrap 32 (aref *ld-has-bg* i))))
+          (aref *hle-swf-sv-ld-has-bg* i) (wrap 32 (aref *ld-has-bg* i))
+          (aref *hle-swf-sv-ld-jt-ea* i) (wrap 32 (aref *ld-jt-ea* i))
+          (aref *hle-swf-sv-ld-jt-len* i) (wrap 32 (aref *ld-jt-len* i))))
   (dotimes (i +mv-max+)
     (setf (aref *hle-swf-sv-mv-used* i) (wrap 32 (aref *mv-used* i))
           (aref *hle-swf-sv-mv-parent* i) (wrap 32 (aref *mv-parent* i))
@@ -192,7 +194,9 @@
           (aref *ld-ver* i) (wrap 32 (aref *hle-swf-sv-ld-ver* i))
           (aref *ld-fps* i) (wrap 32 (aref *hle-swf-sv-ld-fps* i))
           (aref *ld-bg* i) (wrap 32 (aref *hle-swf-sv-ld-bg* i))
-          (aref *ld-has-bg* i) (wrap 32 (aref *hle-swf-sv-ld-has-bg* i))))
+          (aref *ld-has-bg* i) (wrap 32 (aref *hle-swf-sv-ld-has-bg* i))
+          (aref *ld-jt-ea* i) (wrap 32 (aref *hle-swf-sv-ld-jt-ea* i))
+          (aref *ld-jt-len* i) (wrap 32 (aref *hle-swf-sv-ld-jt-len* i))))
   (dotimes (i +mv-max+)
     (setf (aref *mv-used* i) (wrap 8 (aref *hle-swf-sv-mv-used* i))
           (aref *mv-parent* i) (wrap 16 (aref *hle-swf-sv-mv-parent* i))
@@ -277,483 +281,12 @@
 
 ;;; ---- isolated nested AVM2 VM ------------------------------------------
 
-(defconstant +hle-swf-vm-max+ 8)
-(defconstant +hle-swf-vm-abc+ 8)
-(defparameter *hle-swf-vm-used* (make-array +hle-swf-vm-max+ :element-type '(unsigned-byte 8) :initial-element 0))
-(defparameter *hle-swf-vm-slot* (make-array +hle-swf-max+ :element-type '(unsigned-byte 8) :initial-element +hle-swf-vm-max+))
 (defparameter *hle-swf-playing* (make-array +hle-swf-max+ :element-type '(unsigned-byte 8) :initial-element 1))
 (defparameter *hle-swf-initdone* (make-array +hle-swf-max+ :element-type '(unsigned-byte 8) :initial-element 0))
-(defparameter *hle-swf-vm-globals* (make-array +hle-swf-vm-max+ :element-type '(unsigned-byte 32) :initial-element 0))
-(defparameter *hle-swf-vm-rec* (make-array +hle-swf-vm-max+ :element-type '(unsigned-byte 32) :initial-element 0))
-(defparameter *hle-swf-vm-doc* (make-array +hle-swf-vm-max+ :element-type '(unsigned-byte 32) :initial-element 0))
-(defparameter *hle-swf-vm-abcn* (make-array +hle-swf-vm-max+ :element-type '(unsigned-byte 32) :initial-element 0))
-(defparameter *hle-swf-vm-dom* (make-array +hle-swf-vm-max+ :element-type '(unsigned-byte 32) :initial-element 0))
-(defparameter *hle-swf-vm-abcix* (make-array (* +hle-swf-vm-max+ 1024) :element-type '(unsigned-byte 32) :initial-element 0))
-(defparameter *hle-swf-vm-abcend* (make-array (* +hle-swf-vm-max+ 1024) :element-type '(unsigned-byte 32) :initial-element 0))
-(defparameter *hle-swf-vm-abcea* (make-array (* +hle-swf-vm-max+ 1024) :element-type '(unsigned-byte 32) :initial-element 0))
-(defparameter *hle-swf-vm-abclen* (make-array (* +hle-swf-vm-max+ 1024) :element-type '(unsigned-byte 32) :initial-element 0))
-(defparameter *hle-swf-vm-fsn* (make-array +hle-swf-vm-max+ :element-type '(unsigned-byte 32) :initial-element 0))
-(defparameter *hle-swf-vm-fsobj* (make-array (* +hle-swf-vm-max+ 128) :element-type '(unsigned-byte 32) :initial-element 0))
-(defparameter *hle-swf-vm-fsframe* (make-array (* +hle-swf-vm-max+ 128) :element-type '(unsigned-byte 32) :initial-element 0))
-(defparameter *hle-swf-vm-fsfn* (make-array (* +hle-swf-vm-max+ 128) :element-type '(unsigned-byte 64) :initial-element 0))
-(defparameter *hle-swf-vm-name-ea* 0)
-(defparameter *hle-swf-vm-name-len* 0)
 
-(defparameter *hle-swf-sv-abcix* (make-array 1024 :element-type '(unsigned-byte 32) :initial-element 0))
-(defparameter *hle-swf-sv-abcend* (make-array 1024 :element-type '(unsigned-byte 32) :initial-element 0))
-(defparameter *hle-swf-sv-abcea* (make-array 1024 :element-type '(unsigned-byte 32) :initial-element 0))
-(defparameter *hle-swf-sv-abclen* (make-array 1024 :element-type '(unsigned-byte 32) :initial-element 0))
-(defparameter *hle-swf-sv-fsobj* (make-array 128 :element-type '(unsigned-byte 32) :initial-element 0))
-(defparameter *hle-swf-sv-fsframe* (make-array 128 :element-type '(unsigned-byte 32) :initial-element 0))
-(defparameter *hle-swf-sv-fsfn* (make-array 128 :element-type '(unsigned-byte 64) :initial-element 0))
-(defparameter *hle-swf-sv-rt* (make-array 20 :element-type '(unsigned-byte 32) :initial-element 0))
-
-(defun hle-swf-rt-save ()
-  "save the root AVM2 class, ABC, frame-script and event state"
-  (dotimes (i 1024)
-    (setf (aref *hle-swf-sv-abcix* i) (aref *rt-abcs* i)
-          (aref *hle-swf-sv-abcend* i) (aref *rt-abc-end* i)
-          (aref *hle-swf-sv-abcea* i) (aref *rt-abc-ea* i)
-          (aref *hle-swf-sv-abclen* i) (aref *rt-abc-len* i)))
-  (dotimes (i 128)
-    (setf (aref *hle-swf-sv-fsobj* i) (aref *hle-fs-obj* i)
-          (aref *hle-swf-sv-fsframe* i) (aref *hle-fs-frame* i)
-          (aref *hle-swf-sv-fsfn* i) (aref *hle-fs-fn* i)))
-  (setf (aref *hle-swf-sv-rt* 0) (wrap 32 *rt-abc-count*)
-        (aref *hle-swf-sv-rt* 1) (wrap 32 *rt-abc-cur*)
-        (aref *hle-swf-sv-rt* 2) (wrap 32 *rt-abc-slice*)
-        (aref *hle-swf-sv-rt* 3) isa.avm2:*avm2-dom*
-        (aref *hle-swf-sv-rt* 4) (wrap 32 *rt-doc-done*)
-        (aref *hle-swf-sv-rt* 5) (wrap 32 *hle-fs-n*)
-        (aref *hle-swf-sv-rt* 6) (wrap 32 *rt-stop*)
-        (aref *hle-swf-sv-rt* 7) (wrap 32 *rt-arg*)
-        (aref *hle-swf-sv-rt* 8) (wrap 32 *rt-name-ea*)
-        (aref *hle-swf-sv-rt* 9) (wrap 32 *rt-name-len*)
-        (aref *hle-swf-sv-rt* 10) (wrap 32 *hle-pend-n*)
-        (aref *hle-swf-sv-rt* 11) (wrap 32 *rt-find-tag*)
-        (aref *hle-swf-sv-rt* 12) (wrap 32 *rt-find-val*))
-  nil)
-
-(defun hle-swf-rt-restore ()
-  "restore the root AVM2 class, ABC, frame-script and event state"
-  (dotimes (i 1024)
-    (setf (aref *rt-abcs* i) (aref *hle-swf-sv-abcix* i)
-          (aref *rt-abc-end* i) (aref *hle-swf-sv-abcend* i)
-          (aref *rt-abc-ea* i) (aref *hle-swf-sv-abcea* i)
-          (aref *rt-abc-len* i) (aref *hle-swf-sv-abclen* i)))
-  (dotimes (i 128)
-    (setf (aref *hle-fs-obj* i) (aref *hle-swf-sv-fsobj* i)
-          (aref *hle-fs-frame* i) (aref *hle-swf-sv-fsframe* i)
-          (aref *hle-fs-fn* i) (aref *hle-swf-sv-fsfn* i)))
-  (setq *rt-abc-count* (aref *hle-swf-sv-rt* 0)
-        *rt-abc-cur* (aref *hle-swf-sv-rt* 1)
-        *rt-abc-slice* (aref *hle-swf-sv-rt* 2)
-        isa.avm2:*avm2-dom* (aref *hle-swf-sv-rt* 3)
-        *rt-doc-done* (aref *hle-swf-sv-rt* 4)
-        *hle-fs-n* (aref *hle-swf-sv-rt* 5)
-        *rt-stop* (aref *hle-swf-sv-rt* 6)
-        *rt-arg* (aref *hle-swf-sv-rt* 7)
-        *rt-name-ea* (aref *hle-swf-sv-rt* 8)
-        *rt-name-len* (aref *hle-swf-sv-rt* 9)
-        *hle-pend-n* (aref *hle-swf-sv-rt* 10)
-        *rt-find-tag* (wrap 8 (aref *hle-swf-sv-rt* 11))
-        *rt-find-val* (wrap 64 (aref *hle-swf-sv-rt* 12)))
-  nil)
-
-(defun hle-swf-vm-zero-tables ()
-  "clear the global AVM2 tables before loading a nested VM"
-  (dotimes (i 1024)
-    (setf (aref *rt-abcs* i) 0
-          (aref *rt-abc-end* i) 0
-          (aref *rt-abc-ea* i) 0
-          (aref *rt-abc-len* i) 0))
-  (dotimes (i 128)
-    (setf (aref *hle-fs-obj* i) 0
-          (aref *hle-fs-frame* i) 0
-          (aref *hle-fs-fn* i) 0))
-  (setq *rt-abc-count* 0 *rt-abc-cur* 0 *rt-abc-slice* 0
-        *rt-doc-done* 0 *hle-fs-n* 0
-        *hle-pend-n* 0)
-  nil)
-
-(defun hle-swf-vm-tables-load (vm)
-  "copy the VM slot VM into the global AVM2 tables"
-  (declare (type u32 vm))
-  (dotimes (i 1024)
-    (setf (aref *rt-abcs* i) (aref *hle-swf-vm-abcix* (+ (* vm 1024) i))
-          (aref *rt-abc-end* i) (aref *hle-swf-vm-abcend* (+ (* vm 1024) i))
-          (aref *rt-abc-ea* i) (aref *hle-swf-vm-abcea* (+ (* vm 1024) i))
-          (aref *rt-abc-len* i) (aref *hle-swf-vm-abclen* (+ (* vm 1024) i))))
-  (dotimes (i 128)
-    (setf (aref *hle-fs-obj* i) (aref *hle-swf-vm-fsobj* (+ (* vm 128) i))
-          (aref *hle-fs-frame* i) (aref *hle-swf-vm-fsframe* (+ (* vm 128) i))
-          (aref *hle-fs-fn* i) (aref *hle-swf-vm-fsfn* (+ (* vm 128) i))))
-  (setq *rt-abc-count* (aref *hle-swf-vm-abcn* vm)
-        *rt-abc-cur* 0 *rt-abc-slice* 0
-        isa.avm2:*avm2-dom* (aref *hle-swf-vm-dom* vm)
-        *rt-doc-done* 1 *hle-fs-n* (aref *hle-swf-vm-fsn* vm)
-        *hle-pend-n* 0)
-  nil)
-
-(defun hle-swf-vm-tables-store (vm)
-  "copy the global AVM2 tables to VM slot VM"
-  (declare (type u32 vm))
-  (dotimes (i 1024)
-    (setf (aref *hle-swf-vm-abcix* (+ (* vm 1024) i)) (aref *rt-abcs* i)
-          (aref *hle-swf-vm-abcend* (+ (* vm 1024) i)) (aref *rt-abc-end* i)
-          (aref *hle-swf-vm-abcea* (+ (* vm 1024) i)) (aref *rt-abc-ea* i)
-          (aref *hle-swf-vm-abclen* (+ (* vm 1024) i)) (aref *rt-abc-len* i)))
-  (dotimes (i 128)
-    (setf (aref *hle-swf-vm-fsobj* (+ (* vm 128) i)) (aref *hle-fs-obj* i)
-          (aref *hle-swf-vm-fsframe* (+ (* vm 128) i)) (aref *hle-fs-frame* i)
-          (aref *hle-swf-vm-fsfn* (+ (* vm 128) i)) (aref *hle-fs-fn* i)))
-  (setf (aref *hle-swf-vm-abcn* vm) (wrap 32 *rt-abc-count*)
-        (aref *hle-swf-vm-fsn* vm) (wrap 32 *hle-fs-n*))
-  nil)
-
-(defun hle-swf-vm-clone-globals (cpu)
-  "copy the root builtin globals into a new object -> its EA, or 0"
-  (declare (type isa.avm2:avm2 cpu))
-  (let ((old (isa.avm2:avm2-globals cpu)) (ng (isa.avm2:avm2-make-obj cpu 0 32)))
-    (declare (type u32 old ng))
-    (when (= ng 0) (return-from hle-swf-vm-clone-globals 0))
-    (with-isa (isa.avm2:avm2)
-      (dotimes (i (mem 32 (+ old isa.avm2:+avm2-obj-count+)))
-        (let ((e (+ (mem 32 (+ old isa.avm2:+avm2-obj-ents+)) (* i isa.avm2:+avm2-ent-size+))))
-          (declare (type u32 e))
-          (isa.avm2:avm2-ent-add cpu ng (mem 32 (+ e isa.avm2:+avm2-ent-key+))
-                                 (mem 32 (+ e isa.avm2:+avm2-ent-tag+))
-                                 (mem 64 (+ e isa.avm2:+avm2-ent-val+))))))
-    ng))
-
-(defun hle-swf-vm-scan-symbol (pay tlen)
-  "scan one SymbolClass payload for character 0 -> 1 with the name pointers set"
-  (declare (type u32 pay tlen))
-  (if (< tlen 2)
-      0
-      (let ((cnt (wrap 32 (le16 pay)))
-            (p (+ pay 2))
-            (left (wrap 32 (- tlen 2)))
-            (k 0)
-            (found 0))
-        (declare (type u32 cnt p left k) (type u8 found))
-        (loop while (and (< k cnt) (>= left 2) (= found 0)) do
-          (let ((cid (le16 p)))
-            (declare (type u32 cid))
-            (setq p (+ p 2) left (- left 2))
-            (if (< left 1)
-                (setq k cnt)
-                (let ((nlen (wrap 32 (cstr-len p left))))
-                  (declare (type u32 nlen))
-                  (if (> nlen left)
-                      (setq k cnt)
-                      (progn
-                        (when (= cid 0)
-                          (setq *hle-swf-vm-name-ea* p
-                                *hle-swf-vm-name-len* nlen
-                                found 1))
-                        (let ((skip (wrap 32 (+ nlen 1))))
-                          (declare (type u32 skip))
-                          (setq p (+ p skip) left (- left skip))))))))
-          (setq k (+ k 1)))
-        (wrap 8 found))))
-
-(defun hle-swf-vm-doc-name (ix)
-  "find the SymbolClass name of character 0 in parsed index IX -> 1 with *HLE-SWF-VM-NAME-*"
-  (declare (type u32 ix))
-  (setq *hle-swf-vm-name-ea* 0 *hle-swf-vm-name-len* 0)
-  (let ((tags (mem-read 32 (+ ix swf-ix-tags)))
-        (nt (mem-read 32 (+ ix swf-ix-ntags)))
-        (i 0)
-        (found 0))
-    (declare (type u32 tags nt i) (type u8 found))
-    (loop while (and (< i nt) (= found 0)) do
-      (let ((tt (mem-read 32 (+ tags (* i swf-tag-size) swf-t-type))))
-        (declare (type u32 tt))
-        (when (or (= tt swf-tag-symbol-class) (= tt 56))
-          (let ((pay (mem-read 32 (+ tags (* i swf-tag-size) swf-t-ea)))
-                (tlen (mem-read 32 (+ tags (* i swf-tag-size) swf-t-len))))
-            (declare (type u32 pay tlen))
-            (setq found (wrap 8 (hle-swf-vm-scan-symbol pay tlen)))))
-        (setq i (+ i 1))))
-    found))
-
-(defun hle-swf-vm-parse-abcs (cpu ix)
-  "parse the DoABC blocks of parsed index IX into the global ABC tables -> count"
-  (declare (type isa.avm2:avm2 cpu) (type u32 ix))
-  (let ((tags (mem-read 32 (+ ix swf-ix-tags)))
-        (nt (mem-read 32 (+ ix swf-ix-ntags)))
-        (i 0)
-        (u 0))
-    (declare (type u32 tags nt i u))
-    (loop while (and (< i nt) (< u +hle-swf-vm-abc+)) do
-      (let ((tt (mem-read 32 (+ tags (* i swf-tag-size) swf-t-type))))
-        (declare (type u32 tt))
-        (when (or (= tt 72) (= tt 82))
-          (let ((pay (mem-read 32 (+ tags (* i swf-tag-size) swf-t-ea)))
-                (tlen (mem-read 32 (+ tags (* i swf-tag-size) swf-t-len)))
-                (off 0))
-            (declare (type u32 pay tlen off))
-            (when (and (= tt 82) (>= tlen 5))
-              (setq off (wrap 32 (+ 4 (cstr-len (+ pay 4) (- tlen 4)) 1))))
-            (let ((aea (wrap 32 (+ pay off)))
-                  (alen (wrap 32 (- tlen off))))
-              (declare (type u32 aea alen))
-              (when (> alen 0)
-                (let* ((slice (wrap 32 (max abc-ix-size (+ 4096 (* 16 alen)))))
-                       (ixm 0))
-                  (declare (type u32 slice ixm))
-                  (when (> slice 8388608) (setq slice 8388608))
-                  (setq ixm (isa.avm2:avm2-alloc cpu slice))
-                  (when (= ixm 0) (return-from hle-swf-vm-parse-abcs 0))
-                  (let ((rc (lib:abc-parse aea alen ixm slice)))
-                    (declare (type s32 rc))
-                    (when (/= rc fmt-ok)
-                      (return-from hle-swf-vm-parse-abcs 0)))
-                  (setf (aref *rt-abcs* u) ixm
-                        (aref *rt-abc-end* u) (+ ixm slice)
-                        (aref *rt-abc-ea* u) aea
-                        (aref *rt-abc-len* u) alen)
-                  (setq u (+ u 1))))))))
-      (setq i (+ i 1)))
-    (setq *rt-abc-count* u)
-    u))
-
-(defun hle-swf-vm-resolve (cpu ea len)
-  "resolve a class name with nested VM tables, trying the part after the last dot"
-  (declare (type isa.avm2:avm2 cpu) (type u32 ea len))
-  (let ((rec (avm2-class-by-name cpu ea len)))
-    (declare (type u32 rec))
-    (when (= rec 0)
-      (let ((off 0) (i 0))
-        (declare (type u32 off i))
-        (loop while (< i len) do
-          (when (= (mem-read 8 (+ ea i)) 46) (setq off (+ i 1)))
-          (setq i (+ i 1)))
-        (when (and (> off 0) (< off len))
-          (setq rec (avm2-class-by-name cpu (+ ea off) (- len off))))))
-    rec))
-
-(defun hle-swf-vm-bind-doc (cpu doc owner)
-  "bind a nested document object DOC to the host stage and Loader OWNER"
-  (declare (type isa.avm2:avm2 cpu) (type u32 doc owner))
-  (let ((kroot (isa.avm2:avm2-make-str-lit cpu "root"))
-        (kstage (isa.avm2:avm2-make-str-lit cpu "stage"))
-        (kparent (if (/= *hle-parent-str* 0) *hle-parent-str* 0))
-        (kli (isa.avm2:avm2-make-str-lit cpu "loaderInfo"))
-        (kname (isa.avm2:avm2-make-str-lit cpu "name"))
-        (rname (isa.avm2:avm2-make-str-lit cpu "root1"))
-        (mark (isa.avm2:avm2-make-str-lit cpu "__swfch"))
-        (li (if (and (/= owner 0) (/= *hle-cli-str* 0))
-                (hle-obj-ref owner *hle-cli-str*) 0)))
-    (declare (type u32 kroot kstage kparent kli kname rname mark li))
-    (when (and (/= kroot 0) (/= doc 0))
-      (isa.avm2:avm2-obj-set cpu doc kroot isa.avm2:+t-obj+ (wrap 64 doc)))
-    (when (and (/= kstage 0) (/= *hle-stage* 0))
-      (isa.avm2:avm2-obj-set cpu doc kstage isa.avm2:+t-obj+ (wrap 64 *hle-stage*)))
-    (when (and (/= kparent 0) (/= owner 0))
-      (isa.avm2:avm2-obj-set cpu doc kparent isa.avm2:+t-obj+ (wrap 64 owner)))
-    (when (and (/= kli 0) (/= li 0))
-      (isa.avm2:avm2-obj-set cpu doc kli isa.avm2:+t-obj+ (wrap 64 li)))
-    (when (and (/= kname 0) (/= rname 0))
-      (isa.avm2:avm2-obj-set cpu doc kname isa.avm2:+t-str+ (wrap 64 rname)))
-    (when (/= mark 0)
-      (hle-obj-set-int cpu doc mark 1)))
-  nil)
-
-(defun hle-swf-vm-setup (cpu owner ix)
-  "create an isolated AVM2 VM for the nested SWF at IX under OWNER -> VM index, or +HLE-SWF-VM-MAX+"
-  (declare (type isa.avm2:avm2 cpu) (type u32 owner ix))
-  (when (= (hle-swf-vm-doc-name ix) 0)
-    (return-from hle-swf-vm-setup +hle-swf-vm-max+))
-  (let ((name-ea *hle-swf-vm-name-ea*)
-        (name-len *hle-swf-vm-name-len*)
-        (vm +hle-swf-vm-max+))
-    (declare (type u32 name-ea name-len vm))
-    (let ((k 0))
-      (declare (type u32 k))
-      (loop while (and (< k +hle-swf-vm-max+) (= vm +hle-swf-vm-max+)) do
-        (when (= (aref *hle-swf-vm-used* k) 0) (setq vm k))
-        (setq k (+ k 1))))
-    (when (= vm +hle-swf-vm-max+)
-      (return-from hle-swf-vm-setup +hle-swf-vm-max+))
-    (let ((oldg (isa.avm2:avm2-globals cpu))
-          (oldabc (isa.avm2:avm2-abc cpu))
-          (oldmth (isa.avm2:avm2-mth cpu))
-          (ok 0))
-      (declare (type u32 oldg oldabc oldmth ok))
-      (hle-swf-rt-save)
-      (let ((ng (hle-swf-vm-clone-globals cpu)))
-        (declare (type u32 ng))
-        (when (/= ng 0)
-          (hle-swf-vm-zero-tables)
-          ;; the nested movie sees the builtin classes and its own, not the root's
-          (setq isa.avm2:*avm2-dom* (vm2-dom-copy cpu *vm2-native-dom*))
-          (setf (isa.avm2:avm2-globals cpu) ng
-                (isa.avm2:avm2-abc cpu) 0)
-          (let ((na (hle-swf-vm-parse-abcs cpu ix)))
-            (declare (type u32 na))
-            (when (> na 0)
-              (avm2-register-all cpu)
-              (let ((rec (hle-swf-vm-resolve cpu name-ea name-len)))
-                (declare (type u32 rec))
-                (when (/= rec 0)
-                  (let ((doc (avm2-make-instance cpu rec)))
-                    (declare (type u32 doc))
-                    (when (/= doc 0)
-                      (hle-swf-vm-bind-doc cpu doc owner)
-                      (hle-swf-vm-tables-store vm)
-                      (setf (aref *hle-swf-vm-globals* vm) ng
-                                            (aref *hle-swf-vm-dom* vm) isa.avm2:*avm2-dom*
-                            (aref *hle-swf-vm-rec* vm) rec
-                            (aref *hle-swf-vm-doc* vm) doc
-                            (aref *hle-swf-vm-used* vm) 1)
-                      (setq ok 1)))))))))
-      (setf (isa.avm2:avm2-globals cpu) oldg
-            (isa.avm2:avm2-abc cpu) oldabc
-            (isa.avm2:avm2-mth cpu) oldmth)
-      (hle-swf-rt-restore)
-      (if (= ok 1) vm +hle-swf-vm-max+))))
-
-(defun hle-swf-vm-reset (cpu vm)
-  "initialize the nested CPU registers for one entry"
-  (declare (type isa.avm2:avm2 cpu) (type u32 vm))
-  (setf (isa.avm2:avm2-lp cpu) 0
-        (isa.avm2:avm2-fl cpu) 16
-        (isa.avm2:avm2-sp cpu) (+ 16 isa.avm2:+link-slots+)
-        (isa.avm2:avm2-sc cpu) 0
-        (isa.avm2:avm2-depth cpu) 0
-        (isa.avm2:avm2-pc cpu) 0
-        (isa.avm2:avm2-npc cpu) 0
-        (isa.avm2:avm2-cb cpu) 0
-        (isa.avm2:avm2-cend cpu) 0
-        (isa.avm2:avm2-abc cpu) (aref *hle-swf-vm-abcix* (+ (* vm +hle-swf-vm-abc+) 0))
-        (isa.avm2:avm2-mth cpu) 0
-        (isa.avm2:avm2-exc cpu) 0
-        (isa.avm2:avm2-xarg cpu) 0
-        (isa.avm2:avm2-xtag cpu) 0
-        (isa.avm2:avm2-xval cpu) 0
-        (isa.avm2:avm2-halt cpu) isa.avm2:+halt-return+)
-  nil)
-
-(defun hle-swf-vm-exec (cpu)
-  "run the nested AVM2 frame until it returns -> 1, or 0 on error/budget"
-  (declare (type isa.avm2:avm2 cpu))
-  (let ((left 1000000) (held (gch-enter)) (ok 0))
-    (declare (type u32 left held ok))
-    (loop
-      (rt-gc-point cpu)
-      (let ((h (isa.avm2:avm2-halt cpu)))
-        (declare (type u8 h))
-        (cond ((= h isa.avm2:+halt-return+) (setq ok 1) (return))
-              ((= h isa.avm2:+halt-run+)
-               (when (= left 0) (return))
-               (let ((n (isa.avm2:avm2-run cpu (if (> left 50000) 50000 left))))
-                 (declare (type u32 n))
-                 (when (= n 0) (return))
-                 (setq left (- left n))
-                 (when (/= (isa.avm2:avm2-exc cpu) 0)
-                   (rt-handle-avm2 cpu))
-                 (when (/= *rt-stop* +rt-ok+) (return))))
-              (t (return)))))
-    (gch-leave held)
-    ok))
-
-(defun hle-swf-vm-run-frame (cpu vm slot frame newframe)
-  "run constructor, frame scripts and enterFrame for nested VM VM at SLOT"
-  (declare (type isa.avm2:avm2 cpu) (type u32 vm slot frame)
-           (type u8 newframe))
-  (let ((oldg (isa.avm2:avm2-globals cpu))
-        (olp (isa.avm2:avm2-lp cpu))
-        (ofl (isa.avm2:avm2-fl cpu))
-        (osp (isa.avm2:avm2-sp cpu))
-        (osc (isa.avm2:avm2-sc cpu))
-        (odepth (isa.avm2:avm2-depth cpu))
-        (opc (isa.avm2:avm2-pc cpu))
-        (onpc (isa.avm2:avm2-npc cpu))
-        (ocb (isa.avm2:avm2-cb cpu))
-        (ocend (isa.avm2:avm2-cend cpu))
-        (oabc (isa.avm2:avm2-abc cpu))
-        (omth (isa.avm2:avm2-mth cpu))
-        (oexc (isa.avm2:avm2-exc cpu))
-        (oxarg (isa.avm2:avm2-xarg cpu))
-        (oxtag (isa.avm2:avm2-xtag cpu))
-        (oxval (isa.avm2:avm2-xval cpu))
-        (ohalt (isa.avm2:avm2-halt cpu))
-        (doc (aref *hle-swf-content* slot))
-        (rec (aref *hle-swf-vm-rec* vm))
-        (ok 1))
-    (declare (type u32 oldg doc rec ok)
-             (type u16 olp ofl osp osc odepth)
-             (type u32 opc onpc ocb ocend oabc omth oxarg)
-             (type u64 oxval)
-             (type u8 oexc oxtag ohalt))
-    (hle-swf-rt-save)
-    (hle-swf-vm-tables-load vm)
-    (setf (isa.avm2:avm2-globals cpu) (aref *hle-swf-vm-globals* vm))
-    (setf (aref *mv-obj* 0) (if (/= doc 0) doc (aref *hle-swf-vm-doc* vm)))
-    (when (and (= (aref *hle-swf-initdone* slot) 0)
-               (/= doc 0) (/= rec 0))
-      (hle-swf-vm-reset cpu vm)
-      (if (= (avm2-start-iinit cpu rec doc) 1)
-          (when (= (hle-swf-vm-exec cpu) 0) (setq ok 0))
-          (setq ok 0)))
-    (setf (aref *hle-swf-initdone* slot) 1)
-    (when (and (= ok 1) (= newframe 1))
-      (hle-swf-vm-reset cpu vm)
-      (let ((frr (hle-avm2-frame-script cpu (wrap 16 frame))))
-        (declare (type u32 frr))
-        (when (= frr 1)
-          (when (= (hle-swf-vm-exec cpu) 0) (setq ok 0)))))
-    (when (and (= ok 1) (/= doc 0))
-      (hle-swf-vm-reset cpu vm)
-      (let ((evk (isa.avm2:avm2-make-str-lit cpu "enterFrame"))
-            (sp (isa.avm2:avm2-sp cpu)))
-        (declare (type u32 evk) (type u16 sp))
-        (when (/= evk 0)
-          (let ((er (hle-avm2-event-fire cpu doc evk sp)))
-            (declare (type u32 er))
-            (when (or (= er 1)
-                      (= (isa.avm2:avm2-halt cpu) isa.avm2:+halt-run+))
-              (when (= (hle-swf-vm-exec cpu) 0) (setq ok 0))
-              (let ((more 1))
-                (declare (type u32 more))
-                (loop while (and (= more 1) (= ok 1)) do
-                  (setq more (hle-avm2-pending-tick cpu))
-                  (when (= more 1)
-                    (when (= (hle-swf-vm-exec cpu) 0)
-                      (setq ok 0 more 0))))))))))
-    (setf (aref *hle-swf-playing* slot)
-          (if (= (wrap 32 (aref *mv-playing* 0)) 1) 1 0))
-    (let ((af (wrap 32 (aref *mv-frame* 0)))
-          (total (aref *hle-swf-total* slot)))
-      (declare (type u32 af total))
-      (when (and (> af 0) (<= af total))
-        (setf (aref *hle-swf-frame* slot) af)))
-    (hle-swf-vm-tables-store vm)
-    (setf (isa.avm2:avm2-globals cpu) oldg
-          (isa.avm2:avm2-lp cpu) olp
-          (isa.avm2:avm2-fl cpu) ofl
-          (isa.avm2:avm2-sp cpu) osp
-          (isa.avm2:avm2-sc cpu) osc
-          (isa.avm2:avm2-depth cpu) odepth
-          (isa.avm2:avm2-pc cpu) opc
-          (isa.avm2:avm2-npc cpu) onpc
-          (isa.avm2:avm2-cb cpu) ocb
-          (isa.avm2:avm2-cend cpu) ocend
-          (isa.avm2:avm2-abc cpu) oabc
-          (isa.avm2:avm2-mth cpu) omth
-          (isa.avm2:avm2-exc cpu) oexc
-          (isa.avm2:avm2-xarg cpu) oxarg
-          (isa.avm2:avm2-xtag cpu) oxtag
-          (isa.avm2:avm2-xval cpu) oxval
-          (isa.avm2:avm2-halt cpu) ohalt)
-    (hle-swf-rt-restore)
-    ok))
-
-(defun hle-swf-register (owner content bmp bd px ix w h total vm)
+(defun hle-swf-register (owner content bmp bd px ix w h total)
   "remember an active nested SWF timeline for CONTENT under OWNER -> slot, or 0"
-  (declare (type u32 owner content bmp bd px ix w h total vm))
+  (declare (type u32 owner content bmp bd px ix w h total))
   (let ((slot +hle-swf-max+)
         (i 0))
     (declare (type u32 slot i))
@@ -766,11 +299,7 @@
       (setq slot *hle-swf-n*
             *hle-swf-n* (+ *hle-swf-n* 1)))
     (when (< slot +hle-swf-max+)
-      (let ((avm1 (if (= vm +hle-swf-vm-max+)
-                      (if (= (hle-swf-avm1-swf-p ix) 1)
-                          (hle-swf-avm1-vm-alloc)
-                          +hle-swf-avm1-vm-max+)
-                      +hle-swf-avm1-vm-max+)))
+      (let ((avm1 (hle-swf-avm1-vm-alloc)))
         (declare (type u32 avm1))
         (setf (aref *hle-swf-active* slot) 1
               (aref *hle-swf-owner* slot) owner
@@ -783,7 +312,6 @@
               (aref *hle-swf-h* slot) h
               (aref *hle-swf-total* slot) (if (< total 1) 1 total)
               (aref *hle-swf-frame* slot) 1
-              (aref *hle-swf-vm-slot* slot) (wrap 8 vm)
               (aref *hle-swf-avm1-vm-slot* slot) (wrap 8 avm1)
               (aref *hle-swf-playing* slot) 1
               (aref *hle-swf-initdone* slot) 0)))
@@ -813,11 +341,6 @@
             (loop while (<= k target) do
               (movie-step 0 0)
               (setq k (+ k 1)))))
-        (let ((vm (wrap 32 (aref *hle-swf-vm-slot* slot))))
-          (declare (type u32 vm))
-          (when (< vm +hle-swf-vm-max+)
-            (setf (aref *mv-obj* 0) (aref *hle-swf-content* slot))
-            (hle-swf-vm-run-frame cpu vm slot target newframe)))
         (movie-render))))
   (hle-swf-pixel-le px (wrap 32 (* w h)))
   (hle-swf-restore-root)
@@ -826,13 +349,10 @@
 (defun hle-avm2-loader-reset ()
   "forget all nested SWF timelines for a fresh AVM2 movie"
   (setq *hle-swf-n* 0)
-  (dotimes (i +hle-swf-vm-max+)
-    (setf (aref *hle-swf-vm-used* i) 0))
   (dotimes (i +hle-swf-avm1-vm-max+)
     (setf (aref *hle-swf-avm1-used* i) 0))
   (dotimes (i +hle-swf-max+)
-    (setf (aref *hle-swf-vm-slot* i) +hle-swf-vm-max+
-          (aref *hle-swf-avm1-vm-slot* i) +hle-swf-avm1-vm-max+))
+    (setf (aref *hle-swf-avm1-vm-slot* i) +hle-swf-avm1-vm-max+))
   nil)
 
 (defun hle-avm2-loader-tick ()
@@ -855,13 +375,11 @@
                           0)))
             (declare (type u32 live))
             (if (= live 1)
-                (let ((vm (wrap 32 (aref *hle-swf-vm-slot* i)))
-                      (avm1 (wrap 32 (aref *hle-swf-avm1-vm-slot* i)))
+                (let ((avm1 (wrap 32 (aref *hle-swf-avm1-vm-slot* i)))
                       (target 0)
                       (newframe 0))
-                  (declare (type u32 vm avm1 target) (type u8 newframe))
-                  (if (or (< vm +hle-swf-vm-max+)
-                          (< avm1 +hle-swf-avm1-vm-max+))
+                  (declare (type u32 avm1 target) (type u8 newframe))
+                  (if (< avm1 +hle-swf-avm1-vm-max+)
                       (cond ((= (aref *hle-swf-initdone* i) 0)
                              (setq target 1 newframe 1))
                             ((= (aref *hle-swf-playing* i) 1)
@@ -882,7 +400,7 @@
                                         (aref *hle-swf-w* i)
                                         (aref *hle-swf-h* i)
                                         (aref *hle-swf-px* i) newframe)
-                  (when (and (= fired 0) (>= vm +hle-swf-vm-max+))
+                  (when (= fired 0)
                     (when (= evk 0)
                       (setq evk (isa.avm2:avm2-make-str-lit cpu "enterFrame")))
                     (when (/= evk 0)
@@ -894,73 +412,45 @@
       (setq i (+ i 1)))
     fired))
 
-(defun hle-avm2-loader-swf (cpu owner buf len)
-  "render the first frame of the SWF in BUF/LEN into a Bitmap child of a display
+(defun hle-avm2-loader-avm1 (cpu owner ix)
+  "render the first frame of the AVM1 SWF of the index IX into a Bitmap child of a display
    content object under Loader OWNER -> content object, or 0"
-  (declare (type isa.avm2:avm2 cpu) (type u32 owner buf len))
-  (when (or (< len 8) (> len 16777216))
-    (return-from hle-avm2-loader-swf 0))
-  (let ((b0 (mem-read 8 buf))
-        (b1 (mem-read 8 (+ buf 1)))
-        (b2 (mem-read 8 (+ buf 2)))
-        (flen (le32 (+ buf 4))))
-    (declare (type u32 b0 b1 b2 flen))
-    (when (or (/= b1 87) (/= b2 83)        ; W S
-              (not (or (= b0 70) (= b0 67) (= b0 90))) ; F C Z
-              (< flen 8) (> flen 33554432))
-      (return-from hle-avm2-loader-swf 0))
-    (let* ((ixroom (wrap 32 (+ swf-ix-size
-                               (* swf-tag-size (+ 1 (floor len 4))))))
-           (dst-room (if (or (= b0 67) (= b0 90))
-                         (wrap 32 (if (> flen 8) (- flen 8) 1))
-                         8))
-           (ix (isa.avm2:avm2-alloc cpu ixroom))
-           (dst (isa.avm2:avm2-alloc-bytes cpu dst-room)))
-      (declare (type u32 ixroom dst-room ix dst))
-      (when (or (= ix 0) (= dst 0))
-        (return-from hle-avm2-loader-swf 0))
-      (let ((rc (lib:swf-parse buf len dst dst-room ix ixroom)))
-        (declare (type s32 rc))
-        (when (/= rc fmt-ok)
-          (return-from hle-avm2-loader-swf 0)))
-      (hle-swf-save-root)
-      ;; movie-reset allocates a fresh loaded framebuffer only when the nested
-      ;; stage has a non-zero size, so clear the saved fb flags first
-      (setq *fb-ok* 0 *fb-ea* 0 *fb-w* 0 *fb-h* 0 *fmt-verbose* 0)
-      (hle-swf-swfix-load ix)
-      (movie-reset)
-      (hle-swf-swfix-restore)
-      (let ((result 0)
-            (lw 0) (lh 0) (px 0) (bmp 0) (bd 0) (total 1) (rendered 0))
-        (declare (type u32 result lw lh px bmp bd total) (type u8 rendered))
-        (when (and (= *fb-ok* 1) (> *fb-w* 0) (> *fb-h* 0)
-                   (<= *fb-w* 2048) (<= *fb-h* 2048))
-          (mv-prime 0)
-          (movie-render)
-          (setq lw (wrap 32 *fb-w*)
-                lh (wrap 32 *fb-h*)
-                px (wrap 32 *fb-ea*)
-                total (wrap 32 (mem-read 32 (+ ix swf-ix-frames))))
-          (when (= total 0) (setq total 1))
-          (when (/= px 0)
-            ;; the shape framebuffer stores ARGB words big-endian, while
-            ;; BitmapData pixels are little-endian ARGB bytes
-            (hle-swf-pixel-le px (wrap 32 (* lw lh)))
-            (setq bmp (hle-avm2-bitmap-from-pixels cpu lw lh px))
-            (when (/= bmp 0)
-              (setq bd (hle-obj-ref bmp *hle-bmpdata-str*)
-                    rendered 1))))
-        (hle-swf-restore-root)
-        (when (and (= rendered 1) (/= bmp 0))
-          (let* ((vm (hle-swf-vm-setup cpu owner ix))
-                 (content (if (< vm +hle-swf-vm-max+)
-                              (aref *hle-swf-vm-doc* vm)
-                              (isa.avm2:avm2-make-obj cpu *hle-display-class* 8))))
-            (declare (type u32 vm content))
-            (when (/= content 0)
-              (hle-obj-set-int cpu content *hle-bw-str* lw)
-              (hle-obj-set-int cpu content *hle-bh-str* lh)
-              (hle-avm2-child-insert cpu content bmp #x7FFFFFFF)
-              (hle-swf-register owner content bmp bd px ix lw lh total vm)
-              (setq result content))))
-        result))))
+  (declare (type isa.avm2:avm2 cpu) (type u32 owner ix))
+  (hle-swf-save-root)
+  ;; movie-reset allocates a fresh loaded framebuffer only when the nested
+  ;; stage has a non-zero size, so clear the saved fb flags first
+  (setq *fb-ok* 0 *fb-ea* 0 *fb-w* 0 *fb-h* 0 *fmt-verbose* 0)
+  (hle-swf-swfix-load ix)
+  (movie-reset)
+  (hle-swf-swfix-restore)
+  (let ((result 0)
+        (lw 0) (lh 0) (px 0) (bmp 0) (bd 0) (total 1) (rendered 0))
+    (declare (type u32 result lw lh px bmp bd total) (type u8 rendered))
+    (when (and (= *fb-ok* 1) (> *fb-w* 0) (> *fb-h* 0)
+               (<= *fb-w* 2048) (<= *fb-h* 2048))
+      (mv-prime 0)
+      (movie-render)
+      (setq lw (wrap 32 *fb-w*)
+            lh (wrap 32 *fb-h*)
+            px (wrap 32 *fb-ea*)
+            total (wrap 32 (mem-read 32 (+ ix swf-ix-frames))))
+      (when (= total 0) (setq total 1))
+      (when (/= px 0)
+        ;; the shape framebuffer stores ARGB words big-endian, while
+        ;; BitmapData pixels are little-endian ARGB bytes
+        (hle-swf-pixel-le px (wrap 32 (* lw lh)))
+        (setq bmp (hle-avm2-bitmap-from-pixels cpu lw lh px))
+        (when (/= bmp 0)
+          (setq bd (hle-obj-ref bmp *hle-bmpdata-str*)
+                rendered 1))))
+    (hle-swf-restore-root)
+    (when (and (= rendered 1) (/= bmp 0))
+      (let ((content (isa.avm2:avm2-make-obj cpu *hle-display-class* 8)))
+        (declare (type u32 content))
+        (when (/= content 0)
+          (hle-obj-set-int cpu content *hle-bw-str* lw)
+          (hle-obj-set-int cpu content *hle-bh-str* lh)
+          (hle-avm2-child-insert cpu content bmp #x7FFFFFFF)
+          (hle-swf-register owner content bmp bd px ix lw lh total)
+          (setq result content))))
+    result))

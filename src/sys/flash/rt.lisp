@@ -54,22 +54,22 @@
           (if (= *rt-doc-done* 1)
               (if (= (hle-avm2-clips-tick cpu) 1)
                   1
-                  (if (= (hle-avm2-clips-frame-tick cpu) 1)
-                      1
-                      (let ((fr (aref *mv-frame* 0)))
-                        (declare (type u16 fr))
-                        (cond
-                          ((and (> fr 0) (/= (wrap 32 fr) *hle-avm2-fs-last*)
-                                (= (hle-avm2-frame-script cpu fr) 1))
-                           (setq *hle-avm2-fs-last* (wrap 32 fr))
-                           1)
-                          ;; the load events end a frame, and enterFrame starts the next one [RUFFLE]
-                          ((= (hle-avm2-loads-tick cpu) 1) 1)
-                          ((= (hle-avm2-enterframe cpu) 1) 1)
-                          ((= (hle-avm2-snd-tick cpu) 1) 1)
-                          ((= (hle-avm2-timers-tick cpu) 1) 1)
-                          ((= (hle-avm2-inputs-tick cpu) 1) 1)
-                          (t 0)))))
+                  (let ((fr (aref *mv-frame* 0)))
+                    (declare (type u16 fr))
+                    (cond
+                      ;; the script of the root is first, then those of the clips in it
+                      ((and (> fr 0) (/= (wrap 32 fr) *hle-avm2-fs-last*)
+                            (= (hle-avm2-frame-script cpu fr) 1))
+                       (setq *hle-avm2-fs-last* (wrap 32 fr))
+                       1)
+                      ((= (hle-avm2-clips-frame-tick cpu) 1) 1)
+                      ;; the load events end a frame, and enterFrame starts the next one [RUFFLE]
+                      ((= (hle-avm2-loads-tick cpu) 1) 1)
+                      ((= (hle-avm2-enterframe cpu) 1) 1)
+                      ((= (hle-avm2-snd-tick cpu) 1) 1)
+                      ((= (hle-avm2-timers-tick cpu) 1) 1)
+                      ((= (hle-avm2-inputs-tick cpu) 1) 1)
+                      (t 0))))
               0))))
 
 (defun rt-slice (n)

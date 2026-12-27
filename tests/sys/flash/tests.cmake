@@ -12,11 +12,13 @@ set(XSPE_LISP ${flash_saved})
 xspe_eval_test(flash_movie ${XSPE_CORE} ${XSPE_LIB} ${XSPE_AVM1} ${XSPE_AVM2} ${flash_vm}
     ${PROJECT_SOURCE_DIR}/tests/isa/avm2/apiabc.lisp ${flash_t}/display.lisp ${flash_t}/run.lisp)
 
-# the AVM2 display tree, and how curves, lines and static text draw
-xspe_eval_test(flash_tree ${XSPE_CORE} ${XSPE_LIB} ${XSPE_AVM1} ${XSPE_AVM2} ${flash_vm}
+# the AVM2 display tree, and how curves, lines, static text and images draw. The Lisp media layer
+# decodes the JPEG images, since the reference decoder has no picture of its own
+set(flash_media ${PROJECT_SOURCE_DIR}/tests/lower/medialisp.lisp)
+xspe_eval_test(flash_tree ${XSPE_CORE} ${flash_media} ${XSPE_LIB} ${XSPE_AVM1} ${XSPE_AVM2} ${flash_vm}
     ${PROJECT_SOURCE_DIR}/tests/isa/avm2/apiabc.lisp ${flash_t}/tree.lisp ${flash_t}/treerun.lisp)
 # the compiled form stops on a value out of its type's range, which the evaluator lets pass
-xspe_lower_test(flash_tree ${XSPE_CORE} ${XSPE_LIB} ${XSPE_AVM1} ${XSPE_AVM2} ${flash_vm}
+xspe_lower_test(flash_tree ${XSPE_CORE} ${flash_media} ${XSPE_LIB} ${XSPE_AVM1} ${XSPE_AVM2} ${flash_vm}
     ${PROJECT_SOURCE_DIR}/tests/isa/avm2/apiabc.lisp ${flash_t}/tree.lisp ${flash_t}/treemain.lisp)
 
 # what a script reads from the Flash API

@@ -328,10 +328,10 @@
           (let* ((k (wrap 16 (+ at (- n 1)))) (tg (tag-at k)) (vl (val-at k))
                  (o (if (= at 0) 0 (if (= (tag-at (- at 1)) isa.avm2:+t-obj+) (wrap 32 (val-at (- at 1))) 0))))
             (declare (type u16 k) (type u8 tg) (type u64 vl) (type u32 o))
-            (if (and (= (isa.avm2:avm2-obj-tag tg) 1) (= (vm2-dict-p o) 1))
-                (setq isa.avm2:*mn-ktag* tg isa.avm2:*mn-kval* vl)
-                (when (= (vm2-name-value cpu tg vl) 0)
-                  (return-from vm2-load-name #xFFFF))))))
+            (cond ((and (= (isa.avm2:avm2-obj-tag tg) 1) (= (vm2-dict-p o) 1))
+                   (setq isa.avm2:*mn-ktag* tg isa.avm2:*mn-kval* vl))
+                  ((= (hle-avm2-qname-load cpu tg vl) 1))
+                  ((= (vm2-name-value cpu tg vl) 0) (return-from vm2-load-name #xFFFF))))))
       ;; close the gap of the run-time parts
       (dotimes (i above)
         (setf (tag-at (+ at i)) (tag-at (+ at n i))
@@ -951,7 +951,10 @@
          (let* ((x (isa.avm2:avm2-obj-ent o m)) (f 0))
            (declare (type u32 x f))
            (when (/= x 0) (return-from vm2-prop-rest (vm2-ent-read x)))
-           (setq f (isa.avm2:avm2-make-fn cpu 0 0 0 0 (+ tag 1) val))
+           ;; a method on a prototype takes its receiver from the call
+           (setq f (if (= (vm2-proto-class cpu tag val) 0)
+                       (isa.avm2:avm2-make-fn cpu 0 0 0 0 (+ tag 1) val)
+                       (isa.avm2:avm2-make-fn cpu 0 0 0 0 0 0)))
            (when (/= f 0)
              (mem-write 32 (+ f isa.avm2:+avm2-fn-native+) a)
              (when (/= o 0)
@@ -1074,6 +1077,19 @@
        1)
       (t (vm2-set-native cpu ridx)))))
 
+(defun vm2-proto-class (cpu tag val)
+  "the core class whose prototype object is (TAG, VAL), or 0"
+  (declare (type isa.avm2:avm2 cpu) (type u8 tag) (type u64 val))
+  (if (or (/= tag isa.avm2:+t-obj+) (= val 0))
+      0
+      (let ((e (isa.avm2:avm2-obj-ent (wrap 32 val) (lit "constructor"))))
+        (declare (type u32 e))
+        (if (or (= e 0) (= (vm2-ent-read e) 0) (/= isa.avm2:*avm2-res-tag* isa.avm2:+t-cls+))
+            0
+            (let ((c (wrap 32 isa.avm2:*avm2-res-val*)))
+              (declare (type u32 c))
+              (if (and (= (cls-word c isa.avm2:+avm2-cls-proto+) (wrap 32 val)) (= (vm2-core-class-p c) 1)) c 0))))))
+
 (defun vm2-proto-method-p (cpu own a)
   "1 if the loaded name A does not reach the method A of the builtin class OWN, as the method is
    in the AS3 namespace or on the prototype alone [RUFFLE]"
@@ -1118,7 +1134,9 @@
        ;; the methods of the core classes stand on their prototypes, so a dynamic object can have
        ;; a property of that name
        (when (and (/= m 0) (= (cls-word m isa.avm2:+ve-kind+) isa.avm2:+vk-method+)
-                  (= (vm2-sealed-p cpu tag val) 0) (= (vm2-proto-method-p cpu (cls-word m isa.avm2:+ve-own+) a) 1))
+                  (= (vm2-sealed-p cpu tag val) 0)
+                  (or (/= (vm2-proto-class cpu tag val) 0)
+                      (= (vm2-proto-method-p cpu (cls-word m isa.avm2:+ve-own+) a) 1)))
          (setq m 0))
        (when (/= m 0)
          (when (= (cls-word m isa.avm2:+ve-set+) 0)
@@ -1221,7 +1239,11 @@
          (ty (isa.avm2:avm2-rec-type cpu rec)))
     (declare (type u16 ridx) (type u32 ty))
     (when (/= (logand (cls-word rec isa.avm2:+avm2-cls-flags+) isa.avm2:+cf-interface+) 0)
-      (return-from vm2-construct (vm2-throw-code cpu 1007)))
+      (let ((name (cls-word rec isa.avm2:+avm2-cls-name+)))
+        (declare (type u32 name))
+        (return-from vm2-construct
+          (vm2-throw cpu (lit "VerifyError") 1001 (vm2-cat cpu (vm2-cat cpu (lit "The method ") name)
+                                                           (lit "() is not implemented."))))))
     (when (or (<= isa.avm2:+ty-int+ ty isa.avm2:+ty-obj+))
       (return-from vm2-construct
         (if (and (= ty isa.avm2:+ty-bool+) (= nargs 0))
@@ -1457,6 +1479,21 @@
       (when (= (vm2-sync cpu +sy-init+ 0 (wrap 64 rec) 0) 0) (return-from avm2-class-by-name 0))
       (when (= (vm2-load-class-name cpu ea len) 0) (return-from avm2-class-by-name 0)))
     (isa.avm2:avm2-dom-class cpu)))
+
+(defun avm2-class-in (cpu dom ea len)
+  "the class that LEN bytes at EA name in the domain DOM, or in the running one if DOM is 0
+   -> its record, or 0"
+  (declare (type isa.avm2:avm2 cpu) (type u32 dom ea len))
+  (if (= dom 0)
+      (avm2-class-by-name cpu ea len)
+      (let ((unit (isa.avm2:avm2-abc cpu)) (old isa.avm2:*avm2-dom*) (rec 0))
+        (declare (type u32 unit old rec))
+        (setf (isa.avm2:avm2-abc cpu) 0)
+        (setq isa.avm2:*avm2-dom* dom
+              rec (avm2-class-by-name cpu ea len)
+              isa.avm2:*avm2-dom* old)
+        (setf (isa.avm2:avm2-abc cpu) unit)
+        rec)))
 
 (defun vm2-new-class (cpu cidx)
   "newclass: define class CIDX of the running unit over the superclass on the stack, and run
@@ -1947,9 +1984,10 @@
         1
         (progn (when (/= r 3) (setf (isa.avm2:avm2-sp cpu) at)) 0))))
 
-(defun avm2-start-iinit (cpu rec o)
-  "run the constructor of REC on O from an idle machine -> 1 if a frame runs, or 0"
-  (declare (type isa.avm2:avm2 cpu) (type u32 rec o))
+(defun avm2-start-iinit (cpu rec o ones)
+  "run the constructor of REC on O from an idle machine, with ONES arguments that are each 1
+   -> 1 if a frame runs, or 0"
+  (declare (type isa.avm2:avm2 cpu) (type u32 rec o) (type u16 ones))
   (when (or (= rec 0) (= o 0)) (return-from avm2-start-iinit 0))
   (vm2-reset cpu)
   (avm2-push-rt cpu isa.avm2:+t-obj+ (wrap 64 o))
@@ -1957,7 +1995,9 @@
       (progn
         (vm2-construct-native cpu rec o (wrap 16 (- (isa.avm2:avm2-sp cpu) 1)) 0 1)
         0)
-      (b2i (= (vm2-enter-iinit cpu rec 0 1) 2))))
+      (progn
+        (dotimes (i ones) (avm2-push-rt cpu isa.avm2:+t-int+ 1))
+        (b2i (= (vm2-enter-iinit cpu rec ones 1) 2)))))
 
 (defun avm2-register-all (cpu)
   "enter the definitions of every unit that is not in a domain yet"
@@ -1988,7 +2028,7 @@
 (defun avm2-bind-document (cpu)
   "construct the document class that SymbolClass maps to character 0 -> 1, or 0"
   (declare (type isa.avm2:avm2 cpu))
-  (let ((rec (rt-sym-class-rec cpu 0)))
+  (let ((rec (rt-sym-class-rec cpu 0 0)))
     (declare (type u32 rec))
     (cond ((/= *rt-stop* +rt-ok+) 0)
           ((= *vm2-err* 1) (setq *vm2-err* 0) (vm2-report-uncaught cpu) 0)
@@ -2006,7 +2046,7 @@
                  (progn
                    (setf (aref *mv-obj* 0) o)
                    (hle-avm2-bind-root cpu o)
-                   (avm2-start-iinit cpu rec o))))))))
+                   (avm2-start-iinit cpu rec o 0))))))))
 
 (defun vm2-report-uncaught (cpu)
   "name the error that no handler took; the player goes on with the next event"

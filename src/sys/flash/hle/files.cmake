@@ -10,12 +10,17 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/scene.lisp
     ${CMAKE_CURRENT_LIST_DIR}/sys.lisp
     ${CMAKE_CURRENT_LIST_DIR}/tree.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/symbits.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/num.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/qname.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/props.lisp
     ${CMAKE_CURRENT_LIST_DIR}/array.lisp
     ${CMAKE_CURRENT_LIST_DIR}/amf.lisp
     ${CMAKE_CURRENT_LIST_DIR}/amf0.lisp
     ${CMAKE_CURRENT_LIST_DIR}/shared.lisp
     ${CMAKE_CURRENT_LIST_DIR}/swfavm1.lisp
     ${CMAKE_CURRENT_LIST_DIR}/loadswf.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/loader.lisp
     ${CMAKE_CURRENT_LIST_DIR}/xml.lisp
     ${CMAKE_CURRENT_LIST_DIR}/regex.lisp
     ${CMAKE_CURRENT_LIST_DIR}/roots.lisp)

@@ -146,7 +146,13 @@
   (declare (type isa.avm2:avm2 cpu) (type u8 tag) (type u64 val) (type u32 atom))
   (cond ((<= tag isa.avm2:+t-null+) 0)
         ((= tag isa.avm2:+t-cls+) (nat-member cpu (wrap 32 val) atom 1))
-        (t (nat-member cpu (vm2-value-class cpu tag val) atom 0))))
+        (t
+         ;; the methods of a core class stand on its prototype too
+         (let* ((c (vm2-proto-class cpu tag val)) (m (if (= c 0) 0 (nat-member cpu c atom 0))))
+           (declare (type u32 c m))
+           (if (and (/= m 0) (= (cls-word m isa.avm2:+ve-kind+) isa.avm2:+vk-method+))
+               m
+               (nat-member cpu (vm2-value-class cpu tag val) atom 0))))))
 
 (defun nat-call0 (cpu tag val name)
   "call the native method NAME, a string record, of (TAG, VAL) without arguments
@@ -176,6 +182,7 @@
   (let ((f (vm2-family o)) (v (wrap 64 o)) (ob isa.avm2:+t-obj+))
     (declare (type u32 f) (type u64 v) (type u8 ob))
     (cond
+      ((= (qname-p ob v) 1) (qname-str cpu o))
       ((or (= f 0) (= f *hle-more-class*)) 0)
       ((= f *hle-error-class*)
        (let ((n (if (= (vm2-read cpu ob v (lit "name")) 1)

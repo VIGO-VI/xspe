@@ -311,14 +311,15 @@
 (defparameter *hle-in-a* (make-array +hle-in-max+ :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *hle-in-b* (make-array +hle-in-max+ :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *hle-in-c* (make-array +hle-in-max+ :element-type '(unsigned-byte 32) :initial-element 0))
-(defconstant +hle-lst-max+ 512)
+(defconstant +hle-lst-max+ 4096)
 (defparameter *hle-lst-n* 0)
 (defparameter *hle-lst-obj* (make-array +hle-lst-max+ :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *hle-lst-key* (make-array +hle-lst-max+ :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *hle-lst-tag* (make-array +hle-lst-max+ :element-type '(unsigned-byte 8) :initial-element 0))
 (defparameter *hle-lst-cap* (make-array +hle-lst-max+ :element-type '(unsigned-byte 8) :initial-element 0))
+(defparameter *hle-lst-pri* (make-array +hle-lst-max+ :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *hle-lst-val* (make-array +hle-lst-max+ :element-type '(unsigned-byte 64) :initial-element 0))
-(defconstant +hle-pev-max+ 128)
+(defconstant +hle-pev-max+ 4096)
 (defparameter *hle-pend-ev-n* 0)
 (defparameter *hle-pend-ev-obj* (make-array +hle-pev-max+ :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *hle-pend-ev-ev* (make-array +hle-pev-max+ :element-type '(unsigned-byte 32) :initial-element 0))
@@ -380,17 +381,25 @@
 (defparameter *hle-wrap-str* 0)
 (defparameter *hle-time-str* 0)
 (defparameter *hle-ef-frame* 0)
+(defparameter *hle-dmem* 0)              ; the ByteArray that is the domain memory, or 0
 (defparameter *timer-clock* 0)
 (defparameter *rt-doc-done* 0)
 
-;; SymbolClass records: character id -> class name bytes in the SWF body
+(defconstant +mv-dict-max+ 17)          ; the movie, and the SWFs that it loads
+;; the ApplicationDomain of each dictionary, and the content that a Loader made from it
+(defparameter *ld-dom* (make-array +mv-dict-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *ld-pdom* (make-array +mv-dict-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *ld-doc* (make-array +mv-dict-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+
+;; SymbolClass records: dictionary and character id -> class name bytes in the SWF body
 (defconstant +rt-sym-max+ 65536)        ; one for each character id [SWF19]
 (defconstant +rt-sym-hash+ 16384)
 (defparameter *rt-sym-n* 0)
 (defparameter *rt-sym-chars* (make-array +rt-sym-max+ :element-type '(unsigned-byte 16) :initial-element 0))
 (defparameter *rt-sym-ea* (make-array +rt-sym-max+ :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *rt-sym-len* (make-array +rt-sym-max+ :element-type '(unsigned-byte 32) :initial-element 0))
-(defparameter *rt-sym-of* (make-array +rt-sym-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *rt-sym-dict* (make-array +rt-sym-max+ :element-type '(unsigned-byte 8) :initial-element 0))
+(defparameter *rt-sym-of* (make-array (* +mv-dict-max+ 65536) :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *rt-sym-head* (make-array +rt-sym-hash+ :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *rt-sym-next* (make-array +rt-sym-max+ :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *rt-sym-name-ea* 0)
@@ -423,11 +432,11 @@
                     hle-avm2-start hle-avm2-call hle-avm2-construct hle-avm2-get hle-avm2-set
                     hle-avm2-movie-unbind hle-avm2-entry-free hle-avm2-loose-step hle-avm2-symbol-attach
                     hle-avm2-render
-                    hle-avm2-call-id hle-avm2-member hle-avm2-class-load hle-avm2-value-of hle-avm2-obj-str hle-avm2-xml-escape hle-xml-has hle-avm2-bind-plain-root hle-avm2-construct-kids
+                    hle-avm2-call-id hle-avm2-member hle-avm2-class-load hle-avm2-qname-load hle-avm2-value-of hle-avm2-obj-str hle-avm2-xml-escape hle-xml-has hle-avm2-bind-plain-root hle-avm2-construct-kids
                     hle-amf-write-object hle-amf-read-object
                     hle-amf0-write-object hle-amf0-read-object
                     hle-so-init hle-so-call
-                    hle-avm2-loader-swf hle-avm2-loader-tick hle-avm2-loader-reset))
+                    hle-avm2-loader-tick hle-avm2-loader-reset))
 
 (declaim (notinline rt-mark-globals))   ; hle/roots.lisp defines it again
 
@@ -499,8 +508,8 @@
   (declare (type isa.avm2:avm2 cpu) (type u32 o) (ignorable cpu o))
   0)
 
-(defun hle-avm2-entry-free (o)
-  (declare (type u32 o) (ignorable o))
+(defun hle-avm2-entry-free (o e)
+  (declare (type u32 o e) (ignorable o e))
   nil)
 
 (defun hle-avm2-loose-step () nil)
@@ -590,6 +599,10 @@
            (ignorable cpu tag val atom))
   0)
 
+(defun hle-avm2-qname-load (cpu tag val)
+  (declare (type isa.avm2:avm2 cpu) (type u8 tag) (type u64 val) (ignorable cpu tag val))
+  0)
+
 (defun hle-avm2-class-load (cpu rec)
   (declare (type isa.avm2:avm2 cpu) (type u32 rec) (ignorable cpu rec))
   0)
@@ -663,11 +676,6 @@
            (ignorable cpu rtag rval name-ea name-len nargs retp))
   0)
 
-(defun hle-avm2-loader-swf (cpu owner buf len)
-  (declare (type isa.avm2:avm2 cpu) (type u32 owner buf len)
-           (ignorable cpu owner buf len))
-  0)
-
 (defun hle-avm2-loader-tick ()
   nil)
 
@@ -739,35 +747,72 @@
       (setq *rt-abc-count* unit *rt-main-abc-n* unit *rt-abc-slice* 0)
       (if (= unit 0) fmt-e-format fmt-ok))))
 
-(defun rt-sym-hash (ea len)
-  "the chain of the name of LEN bytes at EA"
-  (declare (type u32 ea len))
-  (let ((h 2166136261))
+(defun rt-sym-hash (dict ea len)
+  "the chain of the name of LEN bytes at EA in the dictionary DICT"
+  (declare (type u32 dict ea len))
+  (let ((h (logxor 2166136261 dict)))
     (declare (type u32 h))
     (dotimes (i len) (setq h (wrap 32 (* (logxor h (mem-read 8 (+ ea i))) 16777619))))
     (logand (logxor h (ash h -15)) (- +rt-sym-hash+ 1))))
 
-(defun rt-sym-char-exact (ea len)
-  "the character id that SymbolClass gives the name of LEN bytes at EA, or 0"
-  (declare (type u32 ea len))
-  (let ((k (aref *rt-sym-head* (rt-sym-hash ea len))) (best 0))
+(defun rt-sym-char-exact (dict ea len)
+  "the character id that SymbolClass of DICT gives the name of LEN bytes at EA, or 0"
+  (declare (type u32 dict ea len))
+  (let ((k (aref *rt-sym-head* (rt-sym-hash dict ea len))) (best 0))
     (declare (type u32 k best))
     (loop while (/= k 0) do
-      (when (and (= (aref *rt-sym-len* (- k 1)) len) (= (rt-name-eq (aref *rt-sym-ea* (- k 1)) ea len) 1))
+      (when (and (= (aref *rt-sym-len* (- k 1)) len) (= (aref *rt-sym-dict* (- k 1)) dict)
+                 (= (rt-name-eq (aref *rt-sym-ea* (- k 1)) ea len) 1))
         (setq best k))                  ; the chain ends with the first name
       (setq k (aref *rt-sym-next* (- k 1))))
     (if (= best 0) 0 (aref *rt-sym-chars* (- best 1)))))
 
-(defun rt-load-symbols ()
-  "read every SymbolClass (tag 76) record into the *RT-SYM-* arrays -> 1"
-  (setq *rt-sym-n* 0 *rt-sym-name-ea* 0 *rt-sym-name-len* 0)
-  (dotimes (i +rt-sym-max+) (setf (aref *rt-sym-of* i) 0))
-  (dotimes (i +rt-sym-hash+) (setf (aref *rt-sym-head* i) 0))
+(defun rt-sym-index (k)
+  "enter the symbol record K in the tables that find it"
+  (declare (type u32 k))
+  (let* ((dict (wrap 32 (aref *rt-sym-dict* k))) (at (+ (* dict 65536) (aref *rt-sym-chars* k)))
+         (h (rt-sym-hash dict (aref *rt-sym-ea* k) (aref *rt-sym-len* k))))
+    (declare (type u32 dict at h))
+    ;; the first name of a character counts
+    (when (= (aref *rt-sym-of* at) 0) (setf (aref *rt-sym-of* at) (+ k 1)))
+    (setf (aref *rt-sym-next* k) (aref *rt-sym-head* h)
+          (aref *rt-sym-head* h) (+ k 1)))
+  nil)
+
+(defun rt-sym-drop (dict)
+  "forget the symbols of the dictionary DICT"
+  (declare (type u32 dict))
+  (let ((n 0))
+    (declare (type u32 n))
+    (dotimes (i *rt-sym-n*)
+      (when (/= (aref *rt-sym-dict* i) dict)
+        (setf (aref *rt-sym-dict* n) (aref *rt-sym-dict* i)
+              (aref *rt-sym-chars* n) (aref *rt-sym-chars* i)
+              (aref *rt-sym-ea* n) (aref *rt-sym-ea* i)
+              (aref *rt-sym-len* n) (aref *rt-sym-len* i))
+        (setq n (+ n 1))))
+    (setq *rt-sym-n* n)
+    (dotimes (i (* +mv-dict-max+ 65536)) (setf (aref *rt-sym-of* i) 0))
+    (dotimes (i +rt-sym-hash+) (setf (aref *rt-sym-head* i) 0))
+    (dotimes (i n) (rt-sym-index i)))
+  ;; the slots that a class was found to have can be of that dictionary
   (dotimes (i 64) (setf (aref *rt-snd-cls-key* i) 0 (aref *rt-snd-cls-slot* i) 0
                         (aref *rt-font-cls-key* i) 0 (aref *rt-font-cls-slot* i) 0))
+  nil)
+
+(defun rt-load-symbols ()
+  "forget all symbols and read those of the movie -> 1"
+  (setq *rt-sym-n* 0 *rt-sym-name-ea* 0 *rt-sym-name-len* 0)
+  (rt-sym-drop 0)
+  (dotimes (i +mv-dict-max+) (setf (aref *ld-dom* i) 0 (aref *ld-pdom* i) 0 (aref *ld-doc* i) 0))
   (setq *hle-font-reg-n* 0 *hle-font-list-n* 0)
-  (let* ((tags (mem-read 32 (+ +rt-swfix+ swf-ix-tags)))
-         (nt (mem-read 32 (+ +rt-swfix+ swf-ix-ntags))))
+  (rt-sym-read 0 +rt-swfix+))
+
+(defun rt-sym-read (dict ix)
+  "read every SymbolClass (tag 76) record of the SWF index IX as symbols of DICT -> 1"
+  (declare (type u32 dict ix))
+  (let* ((tags (mem-read 32 (+ ix swf-ix-tags)))
+         (nt (mem-read 32 (+ ix swf-ix-ntags))))
     (declare (type u32 tags nt))
     (dotimes (i nt 1)
       (let ((tt (mem-read 32 (+ tags (* i swf-tag-size) swf-t-type))))
@@ -788,20 +833,15 @@
                     (setq p (+ p 2) left (- left 2))
                     (let ((nlen (cstr-len p left)))
                       (declare (type u32 nlen))
-                      (when (and (< left nlen) (> left 0))
-                        ;; no terminator in the payload
-                        (return-from rt-load-symbols 1))
+                      ;; no terminator in the payload
+                      (when (and (< left nlen) (> left 0)) (return-from rt-sym-read 1))
                       (when (< *rt-sym-n* +rt-sym-max+)
-                        (setf (aref *rt-sym-chars* *rt-sym-n*) cid
+                        (setf (aref *rt-sym-dict* *rt-sym-n*) (wrap 8 dict)
+                              (aref *rt-sym-chars* *rt-sym-n*) cid
                               (aref *rt-sym-ea* *rt-sym-n*) p
                               (aref *rt-sym-len* *rt-sym-n*) nlen)
-                        (setq *rt-sym-n* (+ *rt-sym-n* 1))
-                        ;; the first name of a character counts
-                        (when (= (aref *rt-sym-of* cid) 0) (setf (aref *rt-sym-of* cid) *rt-sym-n*))
-                        (let ((h (rt-sym-hash p nlen)))
-                          (declare (type u32 h))
-                          (setf (aref *rt-sym-next* (- *rt-sym-n* 1)) (aref *rt-sym-head* h)
-                                (aref *rt-sym-head* h) *rt-sym-n*)))
+                        (rt-sym-index *rt-sym-n*)
+                        (setq *rt-sym-n* (+ *rt-sym-n* 1)))
                       (let ((skip (+ nlen 1)))
                         (declare (type u32 skip))
                         (when (> skip left) (return))
@@ -817,39 +857,11 @@
       (setq i (+ i 1)))
     1))
 
-(defun rt-sym-char-for-name (ea len)
-  "the SymbolClass character id whose name matches LEN bytes at EA, or 0"
-  (declare (type u32 ea len))
-  ;; an exact name match wins over a package-qualified suffix match
-  (let ((i 0) (res (rt-sym-char-exact ea len)))
-    (declare (type u32 i res))
-    (loop while (and (< i *rt-sym-n*) (= res 0)) do
-      (let ((sea (aref *rt-sym-ea* i))
-            (slen (aref *rt-sym-len* i)))
-        (declare (type u32 sea slen))
-        (when (or (let ((off 0) (j 0))
-                    (declare (type u32 off j))
-                    (loop while (< j slen) do
-                      (when (= (mem-read 8 (+ sea j)) 46) (setq off (+ j 1)))
-                      (setq j (+ j 1)))
-                    (and (> off 0) (= (- slen off) len)
-                         (= (rt-name-eq (+ sea off) ea len) 1)))
-                  (let ((off 0) (j 0))
-                    (declare (type u32 off j))
-                    (loop while (< j len) do
-                      (when (= (mem-read 8 (+ ea j)) 46) (setq off (+ j 1)))
-                      (setq j (+ j 1)))
-                    (and (> off 0) (= slen (- len off))
-                         (= (rt-name-eq sea (+ ea off) (- len off)) 1))))
-          (setq res (aref *rt-sym-chars* i))))
-      (setq i (+ i 1)))
-    res))
-
-(defun rt-sym-name (char)
-  "find the SymbolClass name of CHAR -> 1 (setting *RT-SYM-NAME-EA/LEN*), or 0"
-  (declare (type u16 char))
+(defun rt-sym-name (dict char)
+  "find the SymbolClass name of CHAR of DICT -> 1 (setting *RT-SYM-NAME-EA/LEN*), or 0"
+  (declare (type u32 dict) (type u16 char))
   (setq *rt-sym-name-ea* 0 *rt-sym-name-len* 0)
-  (let ((k (aref *rt-sym-of* char)))
+  (let ((k (aref *rt-sym-of* (+ (* dict 65536) char))))
     (declare (type u32 k))
     (when (= k 0) (return-from rt-sym-name 0))
     (setq *rt-sym-name-ea* (aref *rt-sym-ea* (- k 1))
@@ -902,11 +914,11 @@
            1)
           (t (stop +rt-no-code+ 0)))))
 
-(defun rt-sym-class-rec (cpu char)
-  "resolve the class named by the SymbolClass record of CHAR -> class record, or 0"
-  (declare (type isa.avm2:avm2 cpu) (type u16 char))
-  (when (= (rt-sym-name char) 0) (return-from rt-sym-class-rec 0))
-  (avm2-class-by-name cpu *rt-sym-name-ea* *rt-sym-name-len*))
+(defun rt-sym-class-rec (cpu dict char)
+  "resolve the class named by the SymbolClass record of CHAR of DICT -> class record, or 0"
+  (declare (type isa.avm2:avm2 cpu) (type u32 dict) (type u16 char))
+  (when (= (rt-sym-name dict char) 0) (return-from rt-sym-class-rec 0))
+  (avm2-class-in cpu (aref *ld-dom* dict) *rt-sym-name-ea* *rt-sym-name-len*))
 
 (defun rt-start ()
   "initialize selected VM for entry execution -> 1 or 0"
@@ -937,7 +949,7 @@
         ((= *rt-vm* +vm-avm2+)
          (let ((cpu *rt-avm2*))
            (setq *timer-clock* 0 *hle-loaderinfo* 0 *hle-avm2-fs-last* 0 *hle-fs-n* 0
-                 *hle-ef-frame* 0)
+                 *hle-ef-frame* 0 *hle-dmem* 0 isa.avm2:*avm2-dmem* 0 isa.avm2:*avm2-dmem-len* 0)
            (media-forget)
            (gch-init +rt-heap+ +rt-heap-end+)
            (setf (isa.avm2:avm2-abc cpu) 0
@@ -956,6 +968,7 @@
            (setq isa.avm2:*avm2-dom* (isa.avm2:avm2-vt-new cpu 64))
            (vm2-reset cpu)
            (if (= (hle-avm2-start cpu) 1)
-               (avm2-register-all cpu)
+               (progn (setf (aref *ld-dom* 0) isa.avm2:*avm2-dom*)
+                      (avm2-register-all cpu))
                (stop +rt-no-heap+ 0))))
         (t (stop +rt-no-code+ 0))))

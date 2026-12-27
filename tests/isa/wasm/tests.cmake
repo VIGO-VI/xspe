@@ -25,6 +25,10 @@ xspe_eval_test(wasm_link ${XSPE_CORE} ${XSPE_LIB} ${XSPE_WASM} ${wasm_sys} ${CMA
 # taking nothing back), memory.grow and its room
 xspe_eval_test(wasm_segs ${XSPE_CORE} ${XSPE_LIB} ${XSPE_WASM} ${wasm_sys} ${CMAKE_CURRENT_LIST_DIR}/wmods.lisp
     ${CMAKE_CURRENT_LIST_DIR}/segs.lisp ${CMAKE_CURRENT_LIST_DIR}/run.lisp)
+# aliased imports (memory, table, global imported twice) and segment u32 wraparound bounds
+add_test(NAME wasm_alias COMMAND $<TARGET_FILE:ctil> @${xspe_ctil_optdir}/wasm_alias.rsp
+    --eval ${xspe_ctil_cache_args} ${XSPE_CORE} ${XSPE_LIB} ${XSPE_WASM} ${wasm_sys}
+    ${CMAKE_CURRENT_LIST_DIR}/wmods.lisp ${CMAKE_CURRENT_LIST_DIR}/alias.lisp)
 # W3C memory_grow.wast spec assertions (804-page grow, 6-page byte-by-byte zero check, bounds, operand positions,
 # grown-memory imports, and reuse zeroing after reset): lowered because check-memory-zero runs ~5M instructions
 xspe_lower_run(wasm_memgrow wasm_memgrow NO_ECL ${XSPE_CORE} ${XSPE_LIB} ${XSPE_WASM} ${wasm_sys}

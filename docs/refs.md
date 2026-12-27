@@ -777,9 +777,12 @@ they belong to.
   and `-3.0` for the editions), and the test suite (`test/core`).
   https://github.com/WebAssembly/spec/tree/c92c47aa986f7e88a1bf355a17aaeeaa401f23ca/specification/wasm-3.0
 - **[WASMTH]** WebAssembly Community Group, *Threads proposal*, binary
-  instruction table and atomic operations. The repository licence
-  lists no separate terms for proposals. Only encoding facts are used.
+  instruction table, atomic operations and their typing rules. The repository
+  licence lists no separate terms for proposals. Only encoding and typing facts
+  are used.
   https://github.com/WebAssembly/threads/blob/cc535ada1aa21cfaa3cabf3ac73b89acef78a0a0/proposals/threads/Overview.md
+  and
+  https://github.com/WebAssembly/threads/blob/cc535ada1aa21cfaa3cabf3ac73b89acef78a0a0/document/core/valid/instructions.rst
 - **[WASMSIMD]** WebAssembly Community Group, *Fixed-width SIMD
   proposal*, commit `a78b98a6899c9e91a13095e560767af6e99d98fd`
   (2021-11-16),

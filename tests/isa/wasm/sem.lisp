@@ -74,3 +74,88 @@
                (= (wasm-sp cpu) 1) (= (aref (wasm-stack cpu) 0) 0))
     (error "bad large memory.grow: exc ~D pages ~D sp ~D val ~D"
            (wasm-exc cpu) (aref (wasm-bytes cpu) 0) (wasm-sp cpu) (aref (wasm-stack cpu) 0))))
+
+;; Overflow-safe bounds checks for memory64, table64, and wasm-range.
+(let ((cpu (make-wasm)))
+  (wasm-set-memory cpu 0 #x20000000 1 1 1) ; memory64 (bit 0 = 1), 1 page
+  (setf (aref (wasm-table64 cpu) 0) 1
+        (aref (wasm-size cpu) 0) 4)
+  ;; memory64 load: addr = -1, offset = 1 must trap :bound (6), not wrap u64 to 0
+  (let ((bytes (coerce (append (coerce (wasm-assemble "i64.const" -1) 'list)
+                               (coerce (wasm-assemble "i32.load" '(2 1 0)) 'list)) 'vector)))
+    (wasm-run cpu bytes)
+    (unless (= (wasm-exc cpu) 6)
+      (error "memory64 load overflow did not trap: exc ~D" (wasm-exc cpu))))
+  ;; memory64 memory.fill: dst = -1, n = 1 must trap :bound (6)
+  (setf (wasm-pc cpu) 0 (wasm-sp cpu) 0 (wasm-exc cpu) 0)
+  (let ((bytes (coerce (append (coerce (wasm-assemble "i64.const" -1) 'list)
+                               (coerce (wasm-assemble "i32.const" 1) 'list)
+                               (coerce (wasm-assemble "i64.const" 1) 'list)
+                               (coerce (wasm-assemble "memory.fill" 0) 'list)) 'vector)))
+    (wasm-run cpu bytes)
+    (unless (= (wasm-exc cpu) 6)
+      (error "memory64 fill overflow did not trap: exc ~D" (wasm-exc cpu))))
+  ;; memory64 memory.copy: src = -1, n = 1 must trap :bound (6)
+  (setf (wasm-pc cpu) 0 (wasm-sp cpu) 0 (wasm-exc cpu) 0)
+  (let ((bytes (coerce (append (coerce (wasm-assemble "i64.const" 0) 'list)
+                               (coerce (wasm-assemble "i64.const" -1) 'list)
+                               (coerce (wasm-assemble "i64.const" 1) 'list)
+                               (coerce (wasm-assemble "memory.copy" 0 0) 'list)) 'vector)))
+    (wasm-run cpu bytes)
+    (unless (= (wasm-exc cpu) 6)
+      (error "memory64 copy overflow did not trap: exc ~D" (wasm-exc cpu))))
+  ;; memory64 memory.fill with count = 4 GiB (#x100000000) on 1-page memory must trap :bound (6)
+  (setf (wasm-pc cpu) 0 (wasm-sp cpu) 0 (wasm-exc cpu) 0)
+  (let ((bytes (coerce (append (coerce (wasm-assemble "i64.const" 0) 'list)
+                               (coerce (wasm-assemble "i32.const" 1) 'list)
+                               (coerce (wasm-assemble "i64.const" #x100000000) 'list)
+                               (coerce (wasm-assemble "memory.fill" 0) 'list)) 'vector)))
+    (wasm-run cpu bytes)
+    (unless (= (wasm-exc cpu) 6)
+      (error "memory64 4GiB fill on 1-page memory did not trap: exc ~D" (wasm-exc cpu))))
+  ;; table64 table.fill: dst = -1, n = 1 must trap :bound (6)
+  (setf (wasm-pc cpu) 0 (wasm-sp cpu) 0 (wasm-exc cpu) 0)
+  (let ((bytes (coerce (append (coerce (wasm-assemble "i64.const" -1) 'list)
+                               (coerce (wasm-assemble "ref.null" -16) 'list)
+                               (coerce (wasm-assemble "i64.const" 1) 'list)
+                               (coerce (wasm-assemble "table.fill" 0) 'list)) 'vector)))
+    (wasm-run cpu bytes)
+    (unless (= (wasm-exc cpu) 6)
+      (error "table64 fill overflow did not trap: exc ~D" (wasm-exc cpu))))
+  ;; table64 table.grow: n = -1 must return #xFFFFFFFFFFFFFFFF, not wrap (+ old n)
+  (setf (wasm-pc cpu) 0 (wasm-sp cpu) 0 (wasm-exc cpu) 0)
+  (let ((bytes (coerce (append (coerce (wasm-assemble "ref.null" -16) 'list)
+                               (coerce (wasm-assemble "i64.const" -1) 'list)
+                               (coerce (wasm-assemble "table.grow" 0) 'list)) 'vector)))
+    (wasm-run cpu bytes)
+    (unless (and (= (wasm-exc cpu) 0) (= (wasm-sp cpu) 1)
+                 (= (aref (wasm-stack cpu) 0) #xFFFFFFFFFFFFFFFF))
+      (error "table64 grow overflow did not fail: exc ~D val ~X"
+             (wasm-exc cpu) (aref (wasm-stack cpu) 0))))
+  ;; wasm-range: u32 wraparound start = #xFFFFFFFF, n = 1 must return nil
+  (setf (wasm-free cpu) 5
+        (aref (wasm-heap cpu) 2) 10)
+  (when (wasm-range cpu 1 #xFFFFFFFF 1)
+    (error "wasm-range u32 wraparound accepted")))
+
+;; Validator bounded reads: truncating a valid module at any byte must never read past its end.
+(let* ((mod #(#x00 #x61 #x73 #x6D #x01 #x00 #x00 #x00
+              #x01 #x05 #x01 #x60 #x00 #x01 #x7F
+              #x03 #x02 #x01 #x00
+              #x0A #x07 #x01 #x05 #x00 #x41 #x81 #x01 #x0B))
+       (base #x180000) (work #x190000) (len (length mod)))
+  ;; Full module must validate cleanly
+  (dotimes (i len) (mem-write 8 (+ base i) (aref mod i)))
+  (unless (= (wasm-validate base len work #x4000) +wv-valid+)
+    (error "validator rejected valid test module: why ~D at ~D" *wv-why* *wv-place*))
+  ;; Every prefix of length 0..len-1, with #x80 continuation bytes placed right after the cut,
+  ;; must never advance *wasm-at* past (+ base cut); every non-section-boundary prefix (all except
+  ;; cut 8 = empty module and cut 15 = type-section-only module) must fail as malformed.
+  (dotimes (cut len)
+    (dotimes (i cut) (mem-write 8 (+ base i) (aref mod i)))
+    (dotimes (k 16) (mem-write 8 (+ base cut k) #x80))
+    (let ((why (wasm-validate base cut work #x4000))
+          (want (if (or (= cut 8) (= cut 15)) +wv-valid+ +wv-malformed+)))
+      (unless (and (= why want) (<= *wasm-at* (+ base cut)))
+        (error "validator cut ~D: why ~D (want ~D) at ~D (end ~D)"
+               cut why want *wasm-at* (+ base cut))))))

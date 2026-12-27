@@ -71,13 +71,42 @@
 
 ;;; ---- reading -------------------------------------------------------------------------------------------------
 
-(defun wv-read-check ()
-  "the last read stayed in its section and was well formed"
-  (wv-need (and (= *wasm-bad* 0) (<= *wasm-at* *wv-end*)) +wv-malformed+))
+(defun wv-peek-u8 ()
+  "the byte at *WASM-AT* without advancing, or 0 and malformed when at or past *WV-END*"
+  (if (< *wasm-at* *wv-end*)
+      (mem-read 8 *wasm-at*)
+      (progn (wv-fail +wv-malformed+) 0)))
 
-(defun wv-u8 () (let ((b (wasm-fetch-u8))) (wv-read-check) b))
-(defun wv-u32 () (let ((v (wrap 32 (wasm-fetch-leb 32 0)))) (declare (type u32 v)) (wv-read-check) v))
-(defun wv-u64 () (let ((v (wasm-fetch-leb 64 0))) (declare (type u64 v)) (wv-read-check) v))
+(defun wv-u8 ()
+  "the byte at *WASM-AT*, advancing it, or 0 and malformed when at or past *WV-END*"
+  (if (< *wasm-at* *wv-end*)
+      (wasm-fetch-u8)
+      (progn (wv-fail +wv-malformed+) 0)))
+
+(defun wv-leb (bits signed)
+  "a bounded LEB128 of at most BITS bits within *WV-END* (SIGNED 1: sign-extended to 64)"
+  (declare (type u32 bits signed))
+  (let ((v 0) (shift 0) (n 0) (most (floor (+ bits 6) 7)))
+    (declare (type u64 v) (type u32 shift n most))
+    (loop
+      (when (>= *wasm-at* *wv-end*) (wv-fail +wv-malformed+) (return 0))
+      (let ((b (wasm-fetch-u8)))
+        (declare (type u32 b))
+        (setq v (logior v (wrap 64 (ash (logand b 127) shift))) n (+ n 1) shift (+ shift 7))
+        (when (< b 128)
+          ;; the last byte's bits past BITS are zero, or copies of the sign ([WASM3] 5.2.2)
+          (when (= n most)
+            (let* ((over (- bits (* 7 (- most 1)) signed)) (top (ash b (- over))))
+              (declare (type u32 over top))
+              (unless (or (= top 0) (and (= signed 1) (= top (ash 127 (- over)))))
+                (wv-fail +wv-malformed+))))
+          (when (and (= signed 1) (< shift 64) (logbitp 6 b))
+            (setq v (logior v (wrap 64 (lognot (- (ash 1 shift) 1))))))
+          (return v))
+        (when (>= n most) (wv-fail +wv-malformed+) (return 0))))))
+
+(defun wv-u32 () (wrap 32 (wv-leb 32 0)))
+(defun wv-u64 () (wv-leb 64 0))
 
 (defun wv-skip (n)
   (declare (type u32 n))
@@ -146,13 +175,13 @@
               `(let ((b (wv-u8))) (wv-need (= b ,(wv-type :funcref)) +wv-malformed+) b)))
        (defun wv-heaptype ()
          "a heap type -> its nullable reference's byte; a type index or another heap type is unsupported"
-         (let ((b (mem-read 8 *wasm-at*)) (v (wasm-fetch-leb 33 1)))
+         (let* ((b (wv-peek-u8)) (v (if (wv-okay) (wv-leb 33 1) 0)))
            (declare (type u32 b) (type u64 v))
-           (wv-read-check)
-           (cond ((or ,@(loop for r in refs collect `(= b ,r))) b)
-                 ((or (not (logbitp 63 v)) ,@(loop for h in heaps collect `(= b ,h)))
-                  (wv-fail ,(if (wasm-has :wasm30) '+wv-unsupported+ '+wv-malformed+)) 0)
-                 (t (wv-fail +wv-malformed+) 0)))))))
+           (if (not (wv-okay)) 0
+               (cond ((or ,@(loop for r in refs collect `(= b ,r))) b)
+                     ((or (not (logbitp 63 v)) ,@(loop for h in heaps collect `(= b ,h)))
+                      (wv-fail ,(if (wasm-has :wasm30) '+wv-unsupported+ '+wv-malformed+)) 0)
+                     (t (wv-fail +wv-malformed+) 0))))))))
 
 (define-wv-types)
 
@@ -403,17 +432,17 @@
 ;; a block type: 1 << 40 none, 1 << 41 and the address of one value type, or a type index
 (defmacro define-wv-blocktype ()
   `(defun wv-blocktype ()
-     (let ((b (mem-read 8 *wasm-at*)) (at *wasm-at*))
+     (let ((b (wv-peek-u8)) (at *wasm-at*))
        (declare (type u32 b at))
-       (cond ((= b #x40) (wv-u8) (ash 1 40))
-             ((<= 64 b 127) (wv-valtype) (logior (ash 1 41) at))
-             (t ,(if (wasm-has :wasm20)
-                     '(let ((x (wasm-fetch-leb 33 1)))
-                        (declare (type u64 x))
-                        (wv-read-check)
-                        (wv-need (not (logbitp 63 x)) +wv-malformed+)
-                        (wrap 32 x))
-                     '(progn (wv-fail +wv-malformed+) 0)))))))
+       (if (not (wv-okay)) 0
+           (cond ((= b #x40) (wv-u8) (ash 1 40))
+                 ((<= 64 b 127) (wv-valtype) (logior (ash 1 41) at))
+                 (t ,(if (wasm-has :wasm20)
+                         '(let ((x (wv-leb 33 1)))
+                            (declare (type u64 x))
+                            (wv-need (not (logbitp 63 x)) +wv-malformed+)
+                            (wrap 32 x))
+                         '(progn (wv-fail +wv-malformed+) 0))))))))
 (define-wv-blocktype)
 
 (defun wv-block-seq (block k)
@@ -435,7 +464,7 @@
     "the form that reads an immediate of KIND"
     (ecase kind
       (:labels '(wv-labels)) (:types '(wv-types)) (:blocktype '(wv-blocktype)) (:heaptype '(wv-heaptype))
-      (:i32 '(progn (wasm-fetch-leb 32 1) (wv-read-check) 0)) (:i64 '(progn (wasm-fetch-leb 64 1) (wv-read-check) 0))
+      (:i32 '(progn (wv-leb 32 1) 0)) (:i64 '(progn (wv-leb 64 1) 0))
       (:f32 '(progn (wv-skip 4) 0)) (:f64 '(progn (wv-skip 8) 0)) (:bytes '(progn (wv-skip 16) 0))
       (:lanes '(let ((at *wasm-at*)) (wv-skip 16) at))
       (:laneidx '(wv-u8))
@@ -568,11 +597,17 @@
                    when (or (not (eq const :no)) (eq (car key) :end)) collect (wasm-key byte sub))
             t)
            (t nil)))
+       (defun wv-fetch-word ()
+         "a bounded instruction word: its leading byte and, after a prefix, the u32 that follows"
+         (let ((byte (wv-u8)))
+           (declare (type u64 byte))
+           (if (and (wv-okay) (or ,@(loop for p in (sort (copy-list *prefixes*) #'<) collect `(= byte ,p))))
+               (logior byte (ash (wrap 64 (wv-u32)) 8))
+               byte)))
        (defun wv-instruction ()
          "check the instruction at the reader's place and pass it"
-         (let ((word (wasm-fetch-word)))
+         (let ((word (wv-fetch-word)))
            (declare (type u64 word))
-           (wv-read-check)
            (when (wv-okay)
              (when (= *wv-const* 1) (wv-need (or (wv-constant-p word) (not (wv-known-p word)))))
              (case word
@@ -862,7 +897,7 @@
         (each-of (k (wv-count))
           (edition-case
             ;; a table with its first elements' expression ([WASM3] 5.5.7)
-            (:wasm30 (if (= (mem-read 8 *wasm-at*) #x40)
+            (:wasm30 (if (= (wv-peek-u8) #x40)
                          (progn (wv-u8) (wv-need (= (wv-u8) 0) +wv-malformed+) (wv-table)
                                 (when (wv-okay)
                                   (wv-constant (wv-word (wv-space :table) (- (aref *wv-n* (wv-space :table)) 1) 1))))

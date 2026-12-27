@@ -361,6 +361,41 @@
 
 ;;; ---- the store's growth, references -------------------------------------------------------------------------
 
+(defun wr-sync-memory (cpu inst mm)
+  "renew every memory index of INST that names store memory MM"
+  (declare (type wasm cpu) (type u32 inst mm))
+  (let ((bytes (ash (wrap 64 (aref *wl-m-pages* mm)) 16)))
+    (declare (type u64 bytes))
+    (dotimes (j (aref *wl-i-nm* inst))
+      (when (= (wasm-mem-addr inst j) mm)
+        (setf (aref (wasm-bytes cpu) j) bytes))))
+  nil)
+
+(defun wr-sync-table (cpu inst x)
+  "copy table X's size and elements to every other index of INST that names the same store table"
+  (declare (type wasm cpu) (type u32 inst x))
+  (when (< x (aref *wl-i-nt* inst))
+    (let ((tt (wasm-table-addr inst x)) (sz (aref (wasm-size cpu) x)))
+      (declare (type u32 tt sz))
+      (dotimes (j (aref *wl-i-nt* inst))
+        (when (and (/= j x) (= (wasm-table-addr inst j) tt))
+          (setf (aref (wasm-size cpu) j) sz)
+          (dotimes (k sz)
+            (setf (aref (wasm-table cpu) (+ (* +wasm-table-room+ j) k))
+                  (aref (wasm-table cpu) (+ (* +wasm-table-room+ x) k))))))))
+  nil)
+
+(defun wr-sync-global (cpu inst k)
+  "copy global K's value to every other index of INST that names the same store global"
+  (declare (type wasm cpu) (type u32 inst k))
+  (when (< k (aref *wl-i-ng* inst))
+    (let ((g (wasm-global-addr inst k)) (v (aref (wasm-globals cpu) k)))
+      (declare (type u32 g) (type v128 v))
+      (dotimes (j (aref *wl-i-ng* inst))
+        (when (and (/= j k) (= (wasm-global-addr inst j) g))
+          (setf (aref (wasm-globals cpu) j) v)))))
+  nil)
+
 (defun wr-memory-grow (cpu)
   "memory.grow through the store (WASM-MEM-GROW: within its room, the new pages zero)"
   (declare (type wasm cpu))
@@ -372,7 +407,7 @@
                     (delta (wrap 64 (aref (wasm-stack cpu) (- sp 1))))
                     (old (if (and wide (> delta #xFFFFFFFF)) #xFFFFFFFF (wasm-mem-grow mm (wrap 32 delta)))))
                (declare (type u32 mm old) (type u64 delta))
-               (setf (aref (wasm-bytes cpu) k) (* (aref *wl-m-pages* mm) +wl-page+))
+               (wr-sync-memory cpu *wr-inst* mm)
                (setf (aref (wasm-stack cpu) (- sp 1)) (if (and wide (= old #xFFFFFFFF)) #xFFFFFFFFFFFFFFFF old))
                (wr-next cpu))))))
 
@@ -393,6 +428,7 @@
           (when (and (<= old room) (<= n (- room old)))
             (dotimes (k n) (setf (aref (wasm-table cpu) (+ (* +wasm-table-room+ x) old k)) v))
             (setf (aref (wasm-size cpu) x) (+ old n))
+            (wr-sync-table cpu *wr-inst* x)
             (setq r old))
           (setf (aref (wasm-stack cpu) (- sp 2)) r (wasm-sp cpu) (- sp 1))
           (wr-next cpu))))))
@@ -434,7 +470,7 @@
                   (len (if datap (aref *wl-ds-len* s) (aref *wl-es-len* s)))
                   (room (if datap (aref (wasm-bytes cpu) mm) (aref (wasm-size cpu) mm))))
              (declare (type u32 sp mm from n len) (type u64 d room))
-             (if (or (> (+ from n) len) (> d room) (> n (- room d)))
+             (if (or (> from len) (> n (- len from)) (> d room) (> n (- room d)))
                  (wr-trap 6)
                  (progn
                    (if datap
@@ -443,7 +479,8 @@
                          (declare (type u32 type))
                          (dotimes (k n)
                            (setf (aref (wasm-table cpu) (+ (* +wasm-table-room+ mm) d k))
-                                 (wrap 32 (wr-ref-out type (aref *wl-es-refs* (+ (aref *wl-es-base* s) from k))))))))
+                                 (wrap 32 (wr-ref-out type (aref *wl-es-refs* (+ (aref *wl-es-base* s) from k))))))
+                         (wr-sync-table cpu inst mm)))
                    (setf (wasm-sp cpu) (- sp 3))
                    (wr-next cpu))))))))
 
@@ -454,7 +491,10 @@
   (declare (type wasm cpu) (type u64 word))
   (wasm-execute cpu (wrap 40 word))
   (case (wasm-exc cpu)
-    (0 (wr-next cpu))
+    (0 (case word
+         (#x24 (wr-sync-global cpu *wr-inst* (wrap 32 (wasm-imm cpu))))
+         ((#x26 #x0EFC #x11FC) (wr-sync-table cpu *wr-inst* (wrap 32 (wasm-imm cpu)))))
+       (wr-next cpu))
     (12 (wr-call cpu word 0))
     (13 (wr-call cpu word 1))
     (17 (setf (wasm-exc cpu) 0) (wr-return cpu))

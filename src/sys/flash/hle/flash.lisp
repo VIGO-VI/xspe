@@ -15645,7 +15645,10 @@
                 (when (< start 0) (setq start (+ sl start)))
                 (when (< start 0) (setq start 0))
                 (when (> start sl) (setq start sl))
-                (when (< end 0) (setq end 0))
+                ;; a length below 0 counts from the end, and what START skips counts two times
+                (when (< end 0)
+                  (setq end (+ sl end))
+                  (when (or (< end 0) (>= (+ start end) sl)) (setq end 0)))
                 (when (> end (- sl start)) (setq end (- sl start)))
                 (setq end (+ start end))))
              (let ((r (hle-avm2-str-sub cpu s start end)))
@@ -15844,15 +15847,6 @@
         (declare (type u16 base))
         (setf (isa.avm2:avm2-sp cpu) base)
         (when (/= retp 0) (avm2-push-rt cpu isa.avm2:+t-bool+ 0))
-        (return-from hle-avm2-call 1)))
-    ;; JSON.stringify
-    (when (and (= nargs 1) (= name-len 9) (bytes= name-ea "stringify"))
-      (let ((base (wrap 16 (- sp 2))))
-        (declare (type u16 base))
-        (setf (isa.avm2:avm2-sp cpu) base)
-        (when (/= retp 0)
-          (avm2-push-rt cpu isa.avm2:+t-str+
-                        (wrap 64 (isa.avm2:avm2-make-str-lit cpu "{}"))))
         (return-from hle-avm2-call 1)))
     ;; String.fromCharCode and Error.getStackTrace
     (when (and (>= nargs 1) (= name-len 12) (bytes= name-ea "fromCharCode"))

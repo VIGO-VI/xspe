@@ -396,15 +396,31 @@
         (setq o (with-isa (isa.avm2:avm2) (mem 32 (+ o isa.avm2:+avm2-obj-proto+))) k (+ k 1))
         (when (or (= o 0) (> k 64)) (return))
         (setq e (isa.avm2:avm2-obj-ent o (vm2-atom cpu)))
-        (when (/= e 0) (return-from vm2-proto-ent e))))
+        (when (/= e 0) (return-from vm2-proto-ent (if (= (vm2-native-nearer cpu tag val o) 1) 0 e)))))
     (loop
       (when (= c 0) (return 0))
       (let ((p (cls-word c isa.avm2:+avm2-cls-proto+)))
         (declare (type u32 p))
         (when (/= p 0)
           (setq e (isa.avm2:avm2-obj-ent p (vm2-atom cpu)))
-          (when (/= e 0) (return e))))
+          (when (/= e 0) (return (if (= (vm2-native-nearer cpu tag val p) 1) 0 e)))))
       (setq c (cls-word c isa.avm2:+avm2-cls-sup+)))))
+
+(defun vm2-native-nearer (cpu tag val proto)
+  "1 if PROTO, where the loaded name was found, is the prototype of Object, and a class of (TAG, VAL)
+   below Object has a native method with that name"
+  (declare (type isa.avm2:avm2 cpu) (type u8 tag) (type u64 val) (type u32 proto))
+  (let ((a (vm2-atom cpu)) (m 0))
+    (declare (type u32 a m))
+    (when (or (= *hle-object-class* 0) (/= proto (cls-word *hle-object-class* isa.avm2:+avm2-cls-proto+)))
+      (return-from vm2-native-nearer 0))
+    (setq m (hle-avm2-member cpu tag val a) isa.avm2:*mn-atom* a)
+    (b2i (and (/= m 0) (= (cls-word m isa.avm2:+ve-kind+) isa.avm2:+vk-method+)
+              (/= (cls-word m isa.avm2:+ve-own+) *hle-object-class*)
+              ;; the toString of EventDispatcher calls the one on the prototype of Object [RUFFLE]
+              (or (/= a (lit "toString"))
+                  (/= (cls-word (cls-word m isa.avm2:+ve-own+) isa.avm2:+avm2-cls-name+)
+                      (lit "flash.events::EventDispatcher")))))))
 
 (defun vm2-value-class (cpu tag val)
   "the class record of any value, primitives and plain objects too, or 0"
@@ -639,6 +655,9 @@
                        (wrap 64 (hle-avm2-val-to-str cpu isa.avm2:+t-obj+ (val-at (- (isa.avm2:avm2-sp cpu) 1))))
                        drop))
          r))
+      ((= nargs 0)
+       (vm2-throw cpu (lit "ArgumentError") 1112
+                  (lit "Argument count mismatch on class coercion.  Expected 1, got 0.")))
       (t
        (let ((r (vm2-coerce cpu tg vl ty)))
          (declare (type u32 r))
@@ -1159,7 +1178,11 @@
             0
             (let ((c (wrap 32 isa.avm2:*avm2-res-val*)))
               (declare (type u32 c))
-              (if (and (= (cls-word c isa.avm2:+avm2-cls-proto+) (wrap 32 val)) (= (vm2-core-class-p c) 1)) c 0))))))
+              (if (and (= (cls-word c isa.avm2:+avm2-cls-proto+) (wrap 32 val))
+                       ;; toJSON is on the prototype of the other classes too
+                       (or (= (vm2-core-class-p c) 1) (= isa.avm2:*mn-atom* (lit "toJSON"))))
+                  c
+                  0))))))
 
 (defun vm2-proto-method-p (cpu own a)
   "1 if the loaded name A does not reach the method A of the builtin class OWN, as the method is

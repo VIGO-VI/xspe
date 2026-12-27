@@ -40,7 +40,7 @@
     #:+ty-any+ #:+ty-bool+ #:+ty-int+ #:+ty-num+ #:+ty-obj+ #:+ty-str+ #:+ty-uint+ #:+ve-atom+ #:+ve-get+
     #:avm2-strict-eq #:avm2-mn-has-ns #:+ve-kind+ #:+ve-ns+ #:+ve-type+ #:+ve-own+ #:+ve-set+ #:+ve-size+ #:+ve-slot+ #:+ve-sown+ #:+vk-accessor+ #:+vk-const+
     #:+vk-method+ #:+vk-slot+ #:+vt-cap+ #:+vt-ents+ #:+vt-n+ #:avm2-atom #:avm2-atom-bytes #:avm2-atom-reset
-    #:avm2-bytes-index #:+avm2-cls-svt+ #:+ty-void+ #:avm2-qname-atom #:*tr-meta* #:*tr-kind* #:*tr-method* #:*tr-name* #:avm2-trait-next #:avm2-mn-entry #:avm2-ns-id #:avm2-bytes-same #:avm2-abc-atom #:avm2-chain #:avm2-chain-capture #:avm2-chain-get #:avm2-class-family #:avm2-cls
+    #:avm2-bytes-index #:avm2-iter-name #:avm2-iter-value #:avm2-str-num #:+avm2-cls-svt+ #:+ty-void+ #:avm2-qname-atom #:*tr-meta* #:*tr-kind* #:*tr-method* #:*tr-name* #:avm2-trait-next #:avm2-mn-entry #:avm2-ns-id #:avm2-bytes-same #:avm2-abc-atom #:avm2-chain #:avm2-chain-capture #:avm2-chain-get #:avm2-class-family #:avm2-cls
     #:avm2-coerce-val #:avm2-concat-str #:avm2-define-class #:avm2-define-script #:avm2-deliver
     #:avm2-dom-class #:avm2-domain #:avm2-elem-get #:avm2-elem-room #:avm2-elem-set #:avm2-ent-add
     #:avm2-ent-del #:avm2-ent-put #:avm2-global-scope #:avm2-holder #:avm2-ic-reset #:avm2-index-atom

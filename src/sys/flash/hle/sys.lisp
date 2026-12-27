@@ -141,6 +141,11 @@
       (setf (isa.avm2:avm2-sp cpu) base)
       (when (/= retp 0) (avm2-push-rt cpu *date-rt* *date-rv*))
       (return-from hle-sys-call 1))
+    (when (and (= tag isa.avm2:+t-cls+) (= o (api-class "JSON")) (= (hle-json-call cpu a base nargs) 1))
+      (when (= *vm2-err* 1) (return-from hle-sys-call 1))
+      (setf (isa.avm2:avm2-sp cpu) base)
+      (when (/= retp 0) (avm2-push-rt cpu isa.avm2:*avm2-res-tag* isa.avm2:*avm2-res-val*))
+      (return-from hle-sys-call 1))
     (when (and (= tag isa.avm2:+t-str+) (= a (lit "concat")))
       (dotimes (i nargs)
         (let ((s (hle-avm2-val-to-str cpu (tag-at (+ base i 1)) (val-at (+ base i 1)))))
@@ -187,6 +192,11 @@
                 (return-from hle-sys-call (throw-ref 1065 "Variable " s " is not defined.")))
                (t (setq rt isa.avm2:+t-cls+ rv (wrap 64 r))))))
       ((and (= rec (api-class "ContextMenu")) (= a (lit "hideBuiltInItems"))) nil)
+      ;; what JSON writes for an object that has no text of its own
+      ((and (= a (lit "toJSON"))
+            (or (= (vm2-family o) (api-class "Dictionary")) (= (vm2-family o) (api-class "ByteArray"))))
+       (setq rt isa.avm2:+t-str+
+             rv (wrap 64 (if (= (vm2-family o) (api-class "Dictionary")) (lit "Dictionary") (lit "ByteArray")))))
       ((and (= rec *hle-stage-class*) (= a (lit "invalidate"))) nil)
       ((and (= a (lit "getColorBoundsRect")) (>= nargs 2)
             (= (sys-child-of rec *hle-bitmapdata-class*) 1))

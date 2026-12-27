@@ -16,6 +16,7 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/qname.lisp
     ${CMAKE_CURRENT_LIST_DIR}/xml.lisp
     ${CMAKE_CURRENT_LIST_DIR}/dtype.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/json.lisp
     ${CMAKE_CURRENT_LIST_DIR}/props.lisp
     ${CMAKE_CURRENT_LIST_DIR}/array.lisp
     ${CMAKE_CURRENT_LIST_DIR}/amf.lisp

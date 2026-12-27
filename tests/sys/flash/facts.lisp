@@ -34,6 +34,7 @@
              (:array `(,@(loop for y in (cons a r) append (ft-x y)) (newarray ,(+ 1 (length r)))))
              ;; the name of the first dynamic property
              (:key `(,@(ft-x a) (pushbyte 1) (nextname)))
+             (:object `(,@(loop for y in (cons a r) append (ft-x y)) (newobject ,(floor (+ 1 (length r)) 2))))
              ;; the value that the load A gives for a place in the domain memory
              (:load `(,@(ft-x (first r)) (,a)))
              ;; E4X: the descendants (:below X NAME), the attribute (:attr X NAME), and Y where the names
@@ -59,13 +60,15 @@
       (:set `(,@(ft-x (second x)) ,@(ft-x (fourth x)) (setproperty ,(ft-s (third x)))))
       (t (append (ft-x x) '((pop))))))
   (defun ft-movie (statements symbols classes tags &key (frames 1) run end (params 0) (doc "Main") traits metadata
-                         interfaces)
+                         interfaces of)
     "a movie whose document runs STATEMENTS; CLASSES are (name super [params]), and each
      constructor only gives its parameters to that of the superclass.
      The methods run and end of the document have the statements RUN and END, and PARAMS parameters.
      DOC names the document class. Its other TRAITS are (KIND NAME TYPE [STATEMENTS] :meta K) with the
      kinds :slot, :const, :getter and :static, a static method. A class whose super is :interface is
-     an interface, and the document has those of the list INTERFACES."
+     an interface, and the document has those of the list INTERFACES. A trait of the kind :method has
+     :PARAMS parameters and returns the expression :GIVES. If OF is true, the traits are those of the
+     first of CLASSES and not of the document."
     (setq *ft-strings* nil)
     (mapc #'ft-s '("trace" "MovieClip" "run" "end"))
     (ft-s doc)
@@ -77,17 +80,17 @@
       (setq traits
             (loop with at = (+ 4 (length classes)) and slot = 0
                   for (kind name type . more) in traits
-                  collect (let* ((fn (member kind '(:getter :static))) (meta (second (member :meta more)))
+                  collect (let* ((fn (member kind '(:getter :static :method))) (meta (second (member :meta more)))
                                  (tr (if fn
                                          (list (if (eq kind :static) :method kind) (ft-s name) at)
                                          (list kind (ft-s name) (incf slot) (ft-s type) 0))))
                             (when fn (incf at))
                             (list kind (if meta (list :meta (list (- meta 1)) tr) tr)
-                                  (and fn (list :nparams 0 :ret (ft-s type) :locals 4 :maxstack 8
+                                  (and fn (list :nparams (or (second (member :params more)) 0) :ret (ft-s type) :locals 4 :maxstack 8
                                                 ;; a static method starts without a scope, as Haxe writes it
                                                 :code `(,@(if (eq kind :static) nil '((getlocal_0) (pushscope)))
                                                         ,@(loop for s in (first more) append (ft-do s))
-                                                        (pushbyte 5) (returnvalue))))))))
+                                                        ,@(ft-x (or (second (member :gives more)) 5)) (returnvalue))))))))
       (isa.avm2:avm2-swf-bytes
         (api-abc-bytes
           :strings (loop for s in *ft-strings* collect (cond ((eq s :late) "") ((consp s) (second s)) (t s))) :namespaces '((22 1))
@@ -113,10 +116,11 @@
                                :ctraits (loop for tr in traits when (eq (first tr) :static) collect (second tr))
                                :itraits (list* (list :method (ft-s "run") (+ 2 (length classes)))
                                                (list :method (ft-s "end") (+ 3 (length classes)))
-                                               (loop for tr in traits unless (eq (first tr) :static) collect (second tr))))
+                                               (and (not of) (loop for tr in traits unless (eq (first tr) :static) collect (second tr)))))
                          (loop for c in classes for i from 2 for intf = (eq (second c) :interface)
                                collect (list :name (ft-s (first c)) :super (if intf 0 (ft-s (second c)))
-                                             :flags (if intf 4 0) :init i)))
+                                             :flags (if intf 4 0) :init i
+                                             :itraits (and of (= i 2) (mapcar #'second traits)))))
           :scripts (list (list :init 0 :straits (cons (list :class (ft-s doc) 0)
                                                       (loop for c in classes for i from 1
                                                             collect (list :class (ft-s (first c)) i))))))
@@ -473,10 +477,43 @@
       :params 1 :interfaces '("Named") :metadata '(("Inject" ("name" "door") ("" "bare")))
       :traits '((:slot "size" "int" :meta 1) (:const "LIMIT" "String") (:getter "area" "Number" nil)
                 (:static "parseInt" "int" ((:show "static" (:fn "parseInt" "12")))))))
+  (defparameter *ft-json-bytes*
+    (ft-movie
+      `(;; the types, an escape, a pair of surrogates, spaces and a key that comes two times
+        (:let 1 (:call (:lex "JSON") "parse" " {\"n\": -1.5e2, \"s\":\"a\\n\\u0041\\ud83d\\ude00\", \"l\":[1,true,null,[]], \"n\":7} "))
+        (:show (:get (:var 1) "n") (:get (:var 1) "s") (:get (:var 1) "l" "length") (:at (:get (:var 1) "l") 1))
+        (:show (:call (:lex "JSON") "stringify" (:var 1)))
+        ;; the variables of a class come before its getters and its dynamic properties, without a member
+        ;; that is private to the player, transient, a function or undefined
+        (:let 2 (:new "Plain")) (:set (:var 2) "dyn" (:array 1 "q\"")) (:set (:var 2) "gone" (:get (:var 2) "nothing"))
+        (:show (:call (:lex "JSON") "stringify" (:var 2)))
+        ;; a text with lines, at most 10 spaces a level, and nothing inside an empty one
+        (:show (:call (:lex "JSON") "stringify" (:object "a" (:array 1 (:new "Array")) "b" (:object "c" :null)) :null 2))
+        (:show (:get (:call (:lex "JSON") "stringify" (:array 1) :null 50) "length"))
+        ;; the replacer names the members, also inside, and one time each
+        (:show (:call (:lex "JSON") "stringify" (:object "a" 1 "b" (:object "a" 2 "c" 3)) (:array "b" "a" "b")))
+        ;; the reviver and the replacer see each name and value, the inner ones first or last
+        (:show (:call (:lex "JSON") "parse" "[1,{\"k\":2}]" (:get (:var 2) "each")))
+        (:show (:call (:lex "JSON") "stringify" (:array 1 (:object "k" 2)) (:get (:var 2) "each")))
+        ;; classes that have a text of their own
+        (:show (:call (:lex "JSON") "stringify" (:array (:new "ByteArray") (:new "Dictionary") (:new "XML" "<a/>"))))
+        ;; a length below 0 of substr counts from the end
+        (:show (:call "loader" "substr" 0 -2) (:call "loader" "substr" 1 -2) (:call "loader" "substr" 3 -3)
+               (:call "loader" "substr" 0 -9) (:call "loader" "substr" -4 2))
+        ;; a function that a script puts on the prototype of Object is behind the methods of the nearer classes
+        ;; but EventDispatcher, whose own calls it
+        (:set (:get (:lex "Object") "prototype") "toString" (:get :this "run"))
+        (:show (:call :this "toString") (:call 5 "toString") (:call (:array 1 2) "toString") (:call (:new "Error" "far") "toString"))
+        (:let 1 (:array 1)) (:put (:var 1) 0 (:var 1))
+        (:call (:lex "JSON") "stringify" (:var 1)))
+      '((0 "Main")) '(("Plain" "Object")) nil :of t :metadata '(("Transient"))
+      :traits '((:getter "area" "int" nil) (:slot "size" "int") (:const "LIMIT" "String")
+                (:slot "temp" "int" :meta 1) (:method "each" "*" ((:show (:var 1) (:var 2))) :params 2 :gives (:var 2)))))
   ;; a document class that is no Sprite is an error of the link
   (defparameter *ft-plain-bytes* (ft-movie '((:show "not here")) '((0 "Bare")) '(("Bare" "Object")) nil)))
 
 (defconstant +ft-xml-size+ (length *ft-xml-bytes*))
+(defconstant +ft-json-size+ (length *ft-json-bytes*))
 (defconstant +ft-plain-size+ (length *ft-plain-bytes*))
 (defconstant +ft-parent-size+ (length *ft-parent-bytes*))
 (defconstant +ft-bits-size+ (length *ft-bits-bytes*))
@@ -489,7 +526,7 @@
 (tt-tables (*ft-api-swf* *ft-api-bytes*) (*ft-date-swf* *ft-date-bytes*)
            (*ft-goto-swf* *ft-goto-bytes*) (*ft-load-swf* *ft-load-bytes*)
            (*ft-parent-swf* *ft-parent-bytes*) (*ft-bits-swf* *ft-bits-bytes*)
-           (*ft-xml-swf* *ft-xml-bytes*) (*ft-plain-swf* *ft-plain-bytes*)
+           (*ft-xml-swf* *ft-xml-bytes*) (*ft-plain-swf* *ft-plain-bytes*) (*ft-json-swf* *ft-json-bytes*)
            (*ft-listen-swf* *ft-listen-bytes*) (*ft-order-swf* *ft-order-bytes*))
 
 (defun ft-run (n)
@@ -520,4 +557,6 @@
   (put-table +rt-swf+ *ft-xml-swf* 0 +ft-xml-size+)
   (ft-run +ft-xml-size+)
   (put-table +rt-swf+ *ft-plain-swf* 0 +ft-plain-size+)
-  (ft-run +ft-plain-size+))
+  (ft-run +ft-plain-size+)
+  (put-table +rt-swf+ *ft-json-swf* 0 +ft-json-size+)
+  (ft-run +ft-json-size+))

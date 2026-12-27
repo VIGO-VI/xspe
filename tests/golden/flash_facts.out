@@ -247,4 +247,36 @@ swf: v9 FWS frames 1 fps 25 tags 5 AVM2
 flash: stage 0x0 frames 1
 flash: uncaught TypeError: Error #2023: Class Bare$ must inherit from Sprite to link to the root.
 avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 5 AVM2
+flash: stage 0x0 frames 1
+7 a
+A😀 4 true
+{"n":7,"s":"a\nA😀","l":[1,true,null,[]]}
+{"size":0,"LIMIT":null,"area":5,"dyn":[1,"q\""]}
+{
+  "a": [
+    1,
+    []
+  ],
+  "b": {
+    "c": null
+  }
+}
+15
+{"b":{"a":2},"a":1}
+0 1
+k 2
+1 [object Object]
+ 1,[object Object]
+1,[object Object]
+ 1,[object Object]
+0 1
+1 [object Object]
+k 2
+[1,{"k":2}]
+["ByteArray","Dictionary","XML"]
+load oade   ad
+undefined 5 1,2 Error: far
+flash: uncaught TypeError: Error #1129: Cyclic structure cannot be converted to JSON string.
+avm2: returned
 [exit 0]

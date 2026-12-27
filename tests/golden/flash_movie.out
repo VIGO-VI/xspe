@@ -1709,6 +1709,9 @@ avm1 edit align indent hash 11EFE09F66DB1A22 red 700 white 3348 black 20528 px-p
 swf: v8 FWS frames 1 fps 24 tags 6 AVM1
 flash: stage 128x160 frames 1
 avm1 edit justify hash 0C7BB5D60CA262DA red 2300 white 11780 black 6400 px-w1 FFFF0000 px-gap1 FFFFFFFF px-w2 FFFF0000 px-gap2 FFFFFFFF px-w3 FFFF0000 px-edge FFFFFFFF px-l2a FFFF0000 px-l2b FFFF0000 px-l3b FFFF0000 px-l4 FFFF0000 px-l5gap FFFFFFFF px-l5b FFFF0000
+swf: v8 FWS frames 1 fps 24 tags 6 AVM1
+flash: stage 128x160 frames 1
+avm1 edit entity hash 0C75B5C715F92DC4 red 700 white 3808 black 15972 px-l1 FFFF0000 px-l1e FFFFFFFF px-l2gap FFFFFFFF px-l2a FFFF0000 px-l3a FFFF0000 px-l3b FFFF0000 px-l4a FFFF0000 px-l4gap FFFFFFFF px-l4b FFFF0000 px-l5gap FFFFFFFF px-l5a FFFF0000
 swf: v8 FWS frames 1 fps 24 tags 4 AVM1
 flash: stage 64x64 frames 1
 avm1 text hash 007F88A2C0940000 red 40 black 4056

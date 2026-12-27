@@ -271,6 +271,33 @@ false
 true
 true
 false
+user@host
+user
+host
+3
+0
+a
+a
+undefined
+oo
+o
+1
+b
+undefined
+user@host
+user
+host
+3
+0
+host@user
+5
+a
+,
+b
+;
+c
+
+a
 avm2: returned
 swf: v9 FWS frames 3 fps 25 tags 10 AVM2
 flash: stage 0x0 frames 3

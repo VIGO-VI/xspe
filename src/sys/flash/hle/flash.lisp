@@ -13654,6 +13654,8 @@
           *hle-xml-a-str* (isa.avm2:avm2-make-str-lit cpu "__xspe_xml_a")
           *hle-re-code-str* (isa.avm2:avm2-make-str-lit cpu "__xspe_re_code")
           *hle-re-n-str* (isa.avm2:avm2-make-str-lit cpu "__xspe_re_n")
+          *hle-re-g-str* (isa.avm2:avm2-make-str-lit cpu "__xspe_re_g")
+          *hle-re-br-str* (isa.avm2:avm2-make-str-lit cpu "__xspe_re_br")
           *hle-re-flags-str* (isa.avm2:avm2-make-str-lit cpu "__xspe_re_flags")
           *hle-re-source-str* (isa.avm2:avm2-make-str-lit cpu "source")
           *hle-re-global-str* (isa.avm2:avm2-make-str-lit cpu "global")

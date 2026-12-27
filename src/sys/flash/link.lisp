@@ -348,6 +348,8 @@
 (defparameter *hle-regexp-class* 0)
 (defparameter *hle-re-code-str* 0)
 (defparameter *hle-re-n-str* 0)
+(defparameter *hle-re-g-str* 0)
+(defparameter *hle-re-br-str* 0)
 (defparameter *hle-re-flags-str* 0)
 (defparameter *hle-re-source-str* 0)
 (defparameter *hle-re-global-str* 0)

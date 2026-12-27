@@ -69,6 +69,22 @@
     (tt-swf 1 *tt-line*
             (tt-tag 26 (append '(6 1 0) (tt-u16 2)
                                (tt-pack '(1 1) '(5 17) '(17 6554) '(17 6554) '(1 0) '(5 12) '(12 400) '(12 1000))))))
+  (defparameter *tt-clone-bytes*
+    ;; a clip turned by a half circle, from pixel 20 to 30, and a script that copies it to pixel 60 to 70
+    (tt-swf 1 (tt-square 10 200 0 0 255)
+            (tt-tag 39 (append (tt-u16 11) (tt-u16 1) (tt-place 1 10 nil 0 0) (tt-tag 1 nil) (tt-u16 0)))
+            (tt-tag 26 (append (list #x26 1 0) (tt-u16 11)
+                               (tt-pack '(1 1) '(5 18) '(18 -65536) '(18 -65536) '(1 0) '(5 12) '(12 600) '(12 200))
+                               '(99 0)))
+            (tt-tag 12 (isa.avm1:avm1-assemble
+                         '((isa.avm1::action-push (:i32 5) (:str "d") (:i32 2) (:str "c"))
+                           (isa.avm1::action-get-variable)
+                           (isa.avm1::action-push (:str "duplicateMovieClip"))
+                           (isa.avm1::action-call-method) (isa.avm1::action-pop)
+                           (isa.avm1::action-push (:str "d"))
+                           (isa.avm1::action-get-variable)
+                           (isa.avm1::action-push (:str "_x") (:i32 70))
+                           (isa.avm1::action-set-member))))))
   (defparameter *tt-text-bytes* (tt-swf 1 *tt-font* *tt-text* (tt-place 1 4 nil 0 0)))
 
   ;; ---- a document whose timeline has a named clip, button and text, and a library sprite ------
@@ -151,9 +167,10 @@
 
 (defconstant +tt-curve-size+ (length *tt-curve-bytes*))
 (defconstant +tt-line-size+ (length *tt-line-bytes*))
+(defconstant +tt-clone-size+ (length *tt-clone-bytes*))
 (defconstant +tt-text-size+ (length *tt-text-bytes*))
 (defconstant +tt-tree-size+ (length *tt-tree-bytes*))
-(tt-tables (*tt-curve-swf* *tt-curve-bytes*) (*tt-line-swf* *tt-line-bytes*)
+(tt-tables (*tt-clone-swf* *tt-clone-bytes*) (*tt-curve-swf* *tt-curve-bytes*) (*tt-line-swf* *tt-line-bytes*)
            (*tt-text-swf* *tt-text-bytes*) (*tt-tree-swf* *tt-tree-bytes*))
 
 (defun tt-px (x y)
@@ -192,6 +209,13 @@
       (movie-render)
       (host-write-string "text") (tt-px 11 21) (tt-px 34 44) (tt-px 36 44) (tt-px 81 11) (tt-count #xFF00FF00)
       (host-newline)))
+  ;; the copy of a clip with negative scales has them too
+  (put-table +rt-swf+ *tt-clone-swf* 0 +tt-clone-size+)
+  (when (= (rt-load +tt-clone-size+) 1)
+    (rt-start) (rt-slice 1000)
+    (when (= (fb-alloc 100 100) 1)
+      (movie-render)
+      (host-write-string "clone") (tt-px 25 5) (tt-px 35 5) (tt-px 65 5) (tt-px 75 5) (host-newline)))
   (put-table +rt-swf+ *tt-tree-swf* 0 +tt-tree-size+)
   (when (= (rt-load +tt-tree-size+) 1)
     (when (= (rt-start) 1) (rt-slice 1000000))

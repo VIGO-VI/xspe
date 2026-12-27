@@ -2350,6 +2350,12 @@ true
 3
 1,2,3
 ok
+ok
+16
+undefined
+0
+undefined
+0
 avm2: returned
 swf: v9 FWS frames 1 fps 25 tags 5 AVM2
 flash: stage 0x0 frames 1

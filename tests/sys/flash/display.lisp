@@ -2927,15 +2927,15 @@
 ;; hand-encoded AMF0 object.  Strings are 1-based: 1 trace, 2 ByteArray,
 ;; 3 objectEncoding, 4 Object, 5 writeObject, 6 length, 7 position, 8 readByte,
 ;; 9 readObject, 10 name, 11 alice, 12 age, 13 active, 14 arr, 15 join,
-;; 16 comma, 17 writeByte, 18 a.
+;; 16 comma, 17 writeByte, 18 a, 19 b.
 (defparameter *avm2-amf0-swf-bytes*
   (isa.avm2:avm2-swf-bytes
     (isa.avm2:avm2-abc-bytes
       :strings '("trace" "ByteArray" "objectEncoding" "Object" "writeObject"
                  "length" "position" "readByte" "readObject" "name" "alice"
-                 "age" "active" "arr" "join" "," "writeByte" "a")
+                 "age" "active" "arr" "join" "," "writeByte" "a" "b")
       :namespaces '((22 1))
-      :multinames (loop for i from 1 to 18 collect (list 7 1 i))
+      :multinames (loop for i from 1 to 19 collect (list 7 1 i))
       :methods (list
                  '(:nparams 0 :locals 4 :maxstack 10
                    :code ((findpropstrict 2) (constructprop 2 0) (setlocal_1)
@@ -2988,6 +2988,48 @@
                           (getlocal_1) (pushbyte 0) (setproperty 7)
                           (getlocal_1) (callproperty 9 0) (setlocal_2)
                           (findpropstrict 1) (getlocal_2) (getproperty 18)
+                          (callpropvoid 1 1)
+                          ;; nested marker 13 object {a: undefined, b: "ok"}
+                          (findpropstrict 2) (constructprop 2 0) (setlocal_1)
+                          (getlocal_1) (pushbyte 0) (setproperty 3)
+                          (getlocal_1) (pushshort 3) (callpropvoid 17 1)
+                          (getlocal_1) (pushshort 0) (callpropvoid 17 1)
+                          (getlocal_1) (pushshort 1) (callpropvoid 17 1)
+                          (getlocal_1) (pushshort 97) (callpropvoid 17 1)
+                          (getlocal_1) (pushshort 13) (callpropvoid 17 1)
+                          (getlocal_1) (pushshort 0) (callpropvoid 17 1)
+                          (getlocal_1) (pushshort 1) (callpropvoid 17 1)
+                          (getlocal_1) (pushshort 98) (callpropvoid 17 1)
+                          (getlocal_1) (pushshort 2) (callpropvoid 17 1)
+                          (getlocal_1) (pushshort 0) (callpropvoid 17 1)
+                          (getlocal_1) (pushshort 2) (callpropvoid 17 1)
+                          (getlocal_1) (pushshort 111) (callpropvoid 17 1)
+                          (getlocal_1) (pushshort 107) (callpropvoid 17 1)
+                          (getlocal_1) (pushshort 0) (callpropvoid 17 1)
+                          (getlocal_1) (pushshort 0) (callpropvoid 17 1)
+                          (getlocal_1) (pushshort 9) (callpropvoid 17 1)
+                          (getlocal_1) (pushbyte 0) (setproperty 7)
+                          (getlocal_1) (callproperty 9 0) (setlocal_2)
+                          (findpropstrict 1) (getlocal_2) (getproperty 19)
+                          (callpropvoid 1 1)
+                          (findpropstrict 1) (getlocal_1) (getproperty 7)
+                          (callpropvoid 1 1)
+                          ;; marker 14 and marker 4 fail without moving position
+                          (findpropstrict 2) (constructprop 2 0) (setlocal_1)
+                          (getlocal_1) (pushbyte 0) (setproperty 3)
+                          (getlocal_1) (pushbyte 14) (callpropvoid 17 1)
+                          (getlocal_1) (pushbyte 0) (setproperty 7)
+                          (getlocal_1) (callproperty 9 0) (setlocal_2)
+                          (findpropstrict 1) (getlocal_2) (callpropvoid 1 1)
+                          (findpropstrict 1) (getlocal_1) (getproperty 7)
+                          (callpropvoid 1 1)
+                          (findpropstrict 2) (constructprop 2 0) (setlocal_1)
+                          (getlocal_1) (pushbyte 0) (setproperty 3)
+                          (getlocal_1) (pushbyte 4) (callpropvoid 17 1)
+                          (getlocal_1) (pushbyte 0) (setproperty 7)
+                          (getlocal_1) (callproperty 9 0) (setlocal_2)
+                          (findpropstrict 1) (getlocal_2) (callpropvoid 1 1)
+                          (findpropstrict 1) (getlocal_1) (getproperty 7)
                           (callpropvoid 1 1)
                           (returnvoid)))))))
 (defconstant +avm2-amf0-size+ (length *avm2-amf0-swf-bytes*))

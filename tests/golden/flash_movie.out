@@ -1214,6 +1214,55 @@ foo
 -2
 -4
 undefined
+swf: v8 FWS frames 4 fps 24 tags 9 AVM1
+avm1 xml load:
+flash: stage 32x32 frames 4
+undefined
+undefined
+undefined
+application/x-www-form-urlencoded
+true
+false
+undefined
+true
+0
+undefined
+false
+undefined
+0
+undefined
+false
+undefined
+undefined
+true
+true
+xml frame1
+xml onLoad
+true
+<test>What a load!</test>
+true
+25
+25
+xml frame2
+target onLoad
+true
+<test>What a load!</test>
+true
+25
+25
+xml frame3
+fail onLoad
+false
+false
+0
+undefined
+<keep />
+xml frame4
+custom onData
+<test>What a load!</test>
+false
+25
+25
 swf: v8 FWS frames 1 fps 24 tags 4 AVM1
 avm1 rect methods:
 flash: stage 32x32 frames 1

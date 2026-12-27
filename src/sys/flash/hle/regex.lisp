@@ -6,8 +6,9 @@
 ;;;; ranges, escapes, groups, alternation, anchors, word boundaries and greedy
 ;;;; repetition including counted repetition.  Matching uses parallel state
 ;;;; sets without captures, so groups only affect precedence and quantifiers.
-;;;; Flags g, i, m and s are handled.  Lookahead, backreferences and capture
-;;;; extraction are not implemented.
+;;;; Flags g, i, m and s are handled.  Positive and negative lookahead are
+;;;; supported without nested lookahead.  Backreferences and capture extraction
+;;;; are not implemented.
 
 (in-package :sys.flash)
 
@@ -26,6 +27,8 @@
 (defconstant +hre-wb+ 7)
 (defconstant +hre-nwb+ 8)
 (defconstant +hre-match+ 9)
+(defconstant +hre-la+ 10)
+(defconstant +hre-nla+ 11)
 
 (defconstant +hre-max+ 512)
 (defconstant +hre-work-max+ 2048)
@@ -35,6 +38,10 @@
 (defparameter *hle-re-mark* (make-array +hre-max+ :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *hle-re-stamp* 0)
 (defparameter *hle-re-outn* 0)
+(defparameter *hle-re-ladepth* 0)
+(defparameter *hle-re-sv-work* (make-array +hre-work-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *hle-re-sv-cur* (make-array +hre-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *hle-re-sv-mark* (make-array +hre-max+ :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *hle-re-seedn* 0)
 (defparameter *hle-re-matched* 0)
 (defparameter *hle-re-mstart* 0)
@@ -286,6 +293,68 @@
     (setq *hle-re-fs* fs1 *hle-re-fo* fo1))
   1)
 
+(defun hle-re-compile-lookahead (cpu neg)
+  "compile a positive or negative lookahead subpattern -> 1"
+  (declare (type isa.avm2:avm2 cpu) (type u32 neg))
+  (let ((pp *hle-re-p*)
+        (plen *hle-re-plen*)
+        (pcode *hle-re-code*)
+        (pn *hle-re-n*)
+        (pfs *hle-re-fs*)
+        (pfo *hle-re-fo*)
+        (pok *hle-re-ok*)
+        (buf 0) (subok 1) (subn 0) (meta 0) (endpi 0) (ok 1))
+    (declare (type u32 pp plen pcode pn pfs pfo pok
+                     buf subok subn meta endpi ok))
+    (setq buf (isa.avm2:avm2-alloc cpu (* +hre-max+ 16)))
+    (when (= buf 0) (setq ok 0))
+    (when (= ok 1)
+      (setq *hle-re-code* buf
+            *hle-re-n* 0
+            *hle-re-ok* 1
+            *hle-re-ladepth* (+ *hle-re-ladepth* 1))
+      (hle-re-emit cpu +hre-jmp+ 0 0)
+      (hle-re-parse-alt cpu)
+      (let ((closed 0))
+        (declare (type u32 closed))
+        (when (and (< *hle-re-pi* *hle-re-plen*)
+                   (= (hle-avm2-str-byte *hle-re-p* *hle-re-pi*) 41))
+          (setq *hle-re-pi* (+ *hle-re-pi* 1) closed 1))
+        (setq endpi *hle-re-pi*)
+        (when (/= closed 1) (setq *hle-re-ok* 0)))
+      (let ((fs *hle-re-fs*) (fo *hle-re-fo*))
+        (declare (type u32 fs fo))
+        (let ((m (hle-re-emit cpu +hre-match+ 0 0)))
+          (declare (type u32 m))
+          (hle-re-patch-list fo m)
+          (hle-re-patch-list 1 fs)))
+      (setq subok *hle-re-ok* subn *hle-re-n*)
+      (setq *hle-re-ladepth* (- *hle-re-ladepth* 1))
+      (setq *hle-re-p* pp
+            *hle-re-plen* plen
+            *hle-re-pi* endpi
+            *hle-re-code* pcode
+            *hle-re-n* pn
+            *hle-re-fs* pfs
+            *hle-re-fo* pfo
+            *hle-re-ok* (if (and (= pok 1) (= subok 1)) 1 0))
+      (when (and (= subok 1) (= *hle-re-ok* 1))
+        (setq meta (isa.avm2:avm2-alloc cpu 8))
+        (if (= meta 0)
+            (setq *hle-re-ok* 0)
+            (progn
+              (mem-write 32 meta buf)
+              (mem-write 32 (+ meta 4) subn))))
+      (if (= *hle-re-ok* 1)
+          (let ((s (hle-re-emit cpu (if (= neg 1) +hre-nla+ +hre-la+)
+                                meta 0)))
+            (declare (type u32 s))
+            (setq *hle-re-fs* s *hle-re-fo* (+ s 1)))
+          (progn (setq *hle-re-ok* 0 *hle-re-fs* 0 *hle-re-fo* 0))))
+    (when (= ok 0)
+      (setq *hle-re-ok* 0 *hle-re-fs* 0 *hle-re-fo* 0))
+    1))
+
 (defun hle-re-reparse-atom (cpu astart aend)
   (declare (type isa.avm2:avm2 cpu) (type u32 astart aend))
   (setq *hle-re-pi* astart)
@@ -470,18 +539,31 @@
     (cond
       ((= c 40) ; (
        (setq *hle-re-pi* (+ *hle-re-pi* 1))
-       (when (and (< *hle-re-pi* *hle-re-plen*)
-                  (= (hle-avm2-str-byte *hle-re-p* *hle-re-pi*) 63))
-         (setq *hle-re-pi* (+ *hle-re-pi* 1))
+       (let ((la 0) (neg 0))
+         (declare (type u32 la neg))
          (when (and (< *hle-re-pi* *hle-re-plen*)
-                    (or (= (hle-avm2-str-byte *hle-re-p* *hle-re-pi*) 58)
-                        (= (hle-avm2-str-byte *hle-re-p* *hle-re-pi*) 61)
-                        (= (hle-avm2-str-byte *hle-re-p* *hle-re-pi*) 33)))
-           (setq *hle-re-pi* (+ *hle-re-pi* 1))))
-       (hle-re-parse-alt cpu)
-       (when (and (< *hle-re-pi* *hle-re-plen*)
-                  (= (hle-avm2-str-byte *hle-re-p* *hle-re-pi*) 41))
-         (setq *hle-re-pi* (+ *hle-re-pi* 1)))
+                    (= (hle-avm2-str-byte *hle-re-p* *hle-re-pi*) 63))
+           (setq *hle-re-pi* (+ *hle-re-pi* 1))
+           (when (< *hle-re-pi* *hle-re-plen*)
+             (let ((c2 (hle-avm2-str-byte *hle-re-p* *hle-re-pi*)))
+               (declare (type u32 c2))
+               (cond ((= c2 58) (setq *hle-re-pi* (+ *hle-re-pi* 1)))
+                     ((= c2 61) (setq la 1 neg 0 *hle-re-pi* (+ *hle-re-pi* 1)))
+                     ((= c2 33) (setq la 1 neg 1 *hle-re-pi* (+ *hle-re-pi* 1)))))))
+         (if (= la 1)
+             (if (> *hle-re-ladepth* 0)
+                 (progn
+                   (setq *hle-re-ok* 0 *hle-re-fs* 0 *hle-re-fo* 0)
+                   (hle-re-parse-alt cpu)
+                   (when (and (< *hle-re-pi* *hle-re-plen*)
+                              (= (hle-avm2-str-byte *hle-re-p* *hle-re-pi*) 41))
+                     (setq *hle-re-pi* (+ *hle-re-pi* 1))))
+                 (hle-re-compile-lookahead cpu neg))
+             (progn
+               (hle-re-parse-alt cpu)
+               (when (and (< *hle-re-pi* *hle-re-plen*)
+                          (= (hle-avm2-str-byte *hle-re-p* *hle-re-pi*) 41))
+                 (setq *hle-re-pi* (+ *hle-re-pi* 1))))))
        1)
       ((= c 91) ; [
        (let ((bits (hle-re-compile-class cpu)))
@@ -684,6 +766,48 @@
                      (when (= ok 1)
                        (when (< top +hre-work-max+)
                          (setf (aref *hle-re-work* top) y) (setq top (+ top 1)))))))
+                ((or (= op +hre-la+) (= op +hre-nla+))
+                 (let ((sc (mem-read 32 x))
+                       (sn (mem-read 32 (+ x 4)))
+                       (svstamp *hle-re-stamp*)
+                       (j 0)
+                       (end -1)
+                       (pass 0))
+                   (declare (type u32 sc sn svstamp j)
+                            (type s32 end)
+                            (type u32 pass))
+                   (setq j 0)
+                   (loop while (< j top) do
+                     (setf (aref *hle-re-sv-work* j) (aref *hle-re-work* j))
+                     (setq j (+ j 1)))
+                   (setq j 0)
+                   (loop while (< j outn) do
+                     (setf (aref *hle-re-sv-cur* j) (aref *hle-re-cur* j))
+                     (setq j (+ j 1)))
+                   (setq j 0)
+                   (loop while (< j +hre-max+) do
+                     (setf (aref *hle-re-sv-mark* j) (aref *hle-re-mark* j))
+                     (setq j (+ j 1)))
+                   (setq end (hle-re-match-at sc sn flags subj slen pos))
+                   (setq *hle-re-stamp* svstamp)
+                   (setq j 0)
+                   (loop while (< j top) do
+                     (setf (aref *hle-re-work* j) (aref *hle-re-sv-work* j))
+                     (setq j (+ j 1)))
+                   (setq j 0)
+                   (loop while (< j outn) do
+                     (setf (aref *hle-re-cur* j) (aref *hle-re-sv-cur* j))
+                     (setq j (+ j 1)))
+                   (setq j 0)
+                   (loop while (< j +hre-max+) do
+                     (setf (aref *hle-re-mark* j) (aref *hle-re-sv-mark* j))
+                     (setq j (+ j 1)))
+                   (setq pass (if (= op +hre-nla+)
+                                  (if (< end 0) 1 0)
+                                  (if (>= end 0) 1 0)))
+                   (when (and (= pass 1) (< top +hre-work-max+))
+                     (setf (aref *hle-re-work* top) y)
+                     (setq top (+ top 1)))))
                 ((= op +hre-match+)
                  (setq matched 1))
                 (t

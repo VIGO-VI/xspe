@@ -1724,6 +1724,9 @@ avm1 edit pself hash 07FA2E0EEFD153AC red 300 white 4208 black 11876 px-l1 FFFF0
 swf: v8 FWS frames 1 fps 24 tags 6 AVM1
 flash: stage 128x128 frames 1
 avm1 edit pself noml hash 07FA2E19FF9C43D6 red 200 white 4308 black 11876 px-a FFFF0000 px-b FFFF0000 px-right FFFFFFFF px-rw FFFFFFFF
+swf: v8 FWS frames 1 fps 24 tags 6 AVM1
+flash: stage 128x192 frames 1
+avm1 edit tf hash 11F3299B856AA1A4 red 900 white 6368 black 17308 px-l1 FFFF0000 px-l1w FFFFFFFF px-r2 FFFF0000 px-r2w FFFFFFFF px-l3 FFFF0000 px-l3w FFFFFFFF px-l3c FFFFFFFF px-l4 FFFF0000 px-l4b FFFF0000 px-l5 FFFF0000 px-l5w FFFFFFFF px-l6 FFFF0000 px-l6w FFFFFFFF px-l7 FFFF0000
 swf: v8 FWS frames 1 fps 24 tags 4 AVM1
 flash: stage 64x64 frames 1
 avm1 text hash 007F88A2C0940000 red 40 black 4056

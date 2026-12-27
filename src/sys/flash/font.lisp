@@ -20,6 +20,15 @@
 (defparameter *et-ent-code* 0)
 (defparameter *et-ent-end* 0)
 (defparameter *et-p-self* 0)
+(defparameter *et-tf-mask* 0)
+(defparameter *et-tf-l* 0)
+(defparameter *et-tf-r* 0)
+(defparameter *et-tf-i* 0)
+(defparameter *et-tf-b* 0)
+(defparameter *et-scan-left* 0)
+(defparameter *et-scan-indent* 0)
+(defparameter *et-scan-avail* 0)
+(defparameter *et-scan-cols* 1)
 
 (defun fg-buf ()
   "the scratch shape buffer, allocated once"
@@ -430,8 +439,23 @@
            3 9))
       (t 9))))
 
+(defun edit-text-textformat-p (ea start)
+  "1 when the ten bytes at START are textformat case-insensitively"
+  (declare (type u32 ea start))
+  (if (and (= (edit-text-lc (mem-read 8 (+ ea start))) 116)
+           (= (edit-text-lc (mem-read 8 (+ ea (+ start 1)))) 101)
+           (= (edit-text-lc (mem-read 8 (+ ea (+ start 2)))) 120)
+           (= (edit-text-lc (mem-read 8 (+ ea (+ start 3)))) 116)
+           (= (edit-text-lc (mem-read 8 (+ ea (+ start 4)))) 102)
+           (= (edit-text-lc (mem-read 8 (+ ea (+ start 5)))) 111)
+           (= (edit-text-lc (mem-read 8 (+ ea (+ start 6)))) 114)
+           (= (edit-text-lc (mem-read 8 (+ ea (+ start 7)))) 109)
+           (= (edit-text-lc (mem-read 8 (+ ea (+ start 8)))) 97)
+           (= (edit-text-lc (mem-read 8 (+ ea (+ start 9)))) 116))
+      1 0))
+
 (defun edit-text-tag-kind (ea i len)
-  "1 for br, 2 for p open, 3 for p close, or 0 for another tag"
+  "1 br, 2 p open, 3 p close, 4 textformat open, 5 textformat close or 0"
   (declare (type u32 ea i len))
   (cond
     ((and (< (+ i 2) len)
@@ -449,6 +473,15 @@
           (= (edit-text-lc (mem-read 8 (+ ea (+ i 2)))) 112)
           (= (edit-text-tag-delim-p (mem-read 8 (+ ea (+ i 3)))) 1))
      3)
+    ((and (< (+ i 11) len)
+          (= (edit-text-textformat-p ea (+ i 1)) 1)
+          (= (edit-text-tag-delim-p (mem-read 8 (+ ea (+ i 11)))) 1))
+     4)
+    ((and (< (+ i 12) len)
+          (= (mem-read 8 (+ ea (+ i 1))) 47)
+          (= (edit-text-textformat-p ea (+ i 2)) 1)
+          (= (edit-text-tag-delim-p (mem-read 8 (+ ea (+ i 12)))) 1))
+     5)
     (t 0)))
 
 (defun edit-text-p-align (ea i len)
@@ -524,19 +557,223 @@
                  (setq p (+ p 1)))))))))
     res))
 
-(defun edit-text-scan-cols (init-ea init-len start html word-wrap cols
-                           align-in open-in def-align multiline)
+(defun edit-text-px-value (ea start end)
+  "the twip value of a pixel attribute value START..END, or 0 when invalid"
+  (declare (type u32 ea start end))
+  (let ((p start) (sign 1) (whole 0) (frac 0) (fdigits 0)
+        (digits 0) (seen-dot 0) (bad 0))
+    (declare (type u32 p whole frac fdigits digits seen-dot bad)
+             (type s32 sign))
+    (when (< p end)
+      (let ((b (mem-read 8 (+ ea p))))
+        (declare (type u32 b))
+        (cond ((= b 43) (setq p (+ p 1)))
+              ((= b 45) (setq sign -1 p (+ p 1)))
+              (t nil))))
+    (loop while (and (< p end) (= bad 0)) do
+      (let ((b (mem-read 8 (+ ea p))))
+        (declare (type u32 b))
+        (cond
+          ((and (>= b 48) (<= b 57))
+           (setq digits (+ digits 1) p (+ p 1))
+           (if (= seen-dot 0)
+               (setq whole (+ (* whole 10) (- b 48)))
+               (when (< fdigits 2)
+                 (setq frac (+ (* frac 10) (- b 48))
+                       fdigits (+ fdigits 1)))))
+          ((and (= b 46) (= seen-dot 0))
+           (setq seen-dot 1 p (+ p 1)))
+          (t (setq bad 1)))))
+    (if (or (/= bad 0) (= digits 0) (/= p end))
+        0
+        (let ((tw 0))
+          (declare (type s32 tw))
+          (when (> whole 9999) (setq whole 9999))
+          (setq tw (* (sext 32 (wrap 32 whole)) 20))
+          (cond ((= fdigits 1)
+                 (setq tw (+ tw (* (sext 32 (wrap 32 frac)) 2))))
+                ((>= fdigits 2)
+                 (setq tw (+ tw (floor (+ (* frac 20) 50) 100)))))
+          (if (= sign -1) (- tw) tw)))))
+
+(defun edit-text-tf-attr (ea start n)
+  "1 leftmargin, 2 rightmargin, 3 indent, 4 blockindent, or 0"
+  (declare (type u32 ea start n))
+  (cond
+    ((= n 6)
+     (if (and (= (edit-text-lc (mem-read 8 (+ ea start))) 105)
+              (= (edit-text-lc (mem-read 8 (+ ea (+ start 1)))) 110)
+              (= (edit-text-lc (mem-read 8 (+ ea (+ start 2)))) 100)
+              (= (edit-text-lc (mem-read 8 (+ ea (+ start 3)))) 101)
+              (= (edit-text-lc (mem-read 8 (+ ea (+ start 4)))) 110)
+              (= (edit-text-lc (mem-read 8 (+ ea (+ start 5)))) 116))
+         3 0))
+    ((= n 10)
+     (if (and (= (edit-text-lc (mem-read 8 (+ ea start))) 108)
+              (= (edit-text-lc (mem-read 8 (+ ea (+ start 1)))) 101)
+              (= (edit-text-lc (mem-read 8 (+ ea (+ start 2)))) 102)
+              (= (edit-text-lc (mem-read 8 (+ ea (+ start 3)))) 116)
+              (= (edit-text-lc (mem-read 8 (+ ea (+ start 4)))) 109)
+              (= (edit-text-lc (mem-read 8 (+ ea (+ start 5)))) 97)
+              (= (edit-text-lc (mem-read 8 (+ ea (+ start 6)))) 114)
+              (= (edit-text-lc (mem-read 8 (+ ea (+ start 7)))) 103)
+              (= (edit-text-lc (mem-read 8 (+ ea (+ start 8)))) 105)
+              (= (edit-text-lc (mem-read 8 (+ ea (+ start 9)))) 110))
+         1 0))
+    ((= n 11)
+     (cond
+       ((and (= (edit-text-lc (mem-read 8 (+ ea start))) 114)
+             (= (edit-text-lc (mem-read 8 (+ ea (+ start 1)))) 105)
+             (= (edit-text-lc (mem-read 8 (+ ea (+ start 2)))) 103)
+             (= (edit-text-lc (mem-read 8 (+ ea (+ start 3)))) 104)
+             (= (edit-text-lc (mem-read 8 (+ ea (+ start 4)))) 116)
+             (= (edit-text-lc (mem-read 8 (+ ea (+ start 5)))) 109)
+             (= (edit-text-lc (mem-read 8 (+ ea (+ start 6)))) 97)
+             (= (edit-text-lc (mem-read 8 (+ ea (+ start 7)))) 114)
+             (= (edit-text-lc (mem-read 8 (+ ea (+ start 8)))) 103)
+             (= (edit-text-lc (mem-read 8 (+ ea (+ start 9)))) 105)
+             (= (edit-text-lc (mem-read 8 (+ ea (+ start 10)))) 110))
+        2)
+       ((and (= (edit-text-lc (mem-read 8 (+ ea start))) 98)
+             (= (edit-text-lc (mem-read 8 (+ ea (+ start 1)))) 108)
+             (= (edit-text-lc (mem-read 8 (+ ea (+ start 2)))) 111)
+             (= (edit-text-lc (mem-read 8 (+ ea (+ start 3)))) 99)
+             (= (edit-text-lc (mem-read 8 (+ ea (+ start 4)))) 107)
+             (= (edit-text-lc (mem-read 8 (+ ea (+ start 5)))) 105)
+             (= (edit-text-lc (mem-read 8 (+ ea (+ start 6)))) 110)
+             (= (edit-text-lc (mem-read 8 (+ ea (+ start 7)))) 100)
+             (= (edit-text-lc (mem-read 8 (+ ea (+ start 8)))) 101)
+             (= (edit-text-lc (mem-read 8 (+ ea (+ start 9)))) 110)
+             (= (edit-text-lc (mem-read 8 (+ ea (+ start 10)))) 116))
+        4)
+       (t 0)))
+    (t 0)))
+
+(defun edit-text-tf-parse (ea i len)
+  "parse textformat margin attributes at EA+I, setting the *ET-TF-* globals"
+  (declare (type u32 ea i len))
+  (setq *et-p-self* 0 *et-tf-mask* 0
+        *et-tf-l* 0 *et-tf-r* 0 *et-tf-i* 0 *et-tf-b* 0)
+  (let ((p (+ i 1)) (done 0))
+    (declare (type u32 p done))
+    ;; skip the tag name
+    (loop while (and (< p len)
+                     (= (edit-text-tag-delim-p (mem-read 8 (+ ea p))) 0))
+          do (setq p (+ p 1)))
+    (loop while (and (< p len) (= done 0)) do
+      (loop while (and (< p len)
+                       (= (edit-text-space-p (mem-read 8 (+ ea p))) 1))
+            do (setq p (+ p 1)))
+      (when (< p len)
+        (let ((b (mem-read 8 (+ ea p))))
+          (declare (type u32 b))
+          (cond
+            ((= b 62) (setq done 1))
+            ((= b 61) (setq p (+ p 1)))
+            ((= b 47)
+             (when (and (< (+ p 1) len)
+                        (= (mem-read 8 (+ ea (+ p 1))) 62))
+               (setq *et-p-self* 1))
+             (setq p (+ p 1)))
+            (t
+             (let ((ns p) (ne p) (hasval 0) (vstart 0) (vend 0))
+               (declare (type u32 ns ne hasval vstart vend))
+               (loop while (and (< p len)
+                                (let ((c (mem-read 8 (+ ea p))))
+                                  (declare (type u32 c))
+                                  (and (/= c 32) (/= c 9) (/= c 10) (/= c 13)
+                                       (/= c 61) (/= c 62) (/= c 47))))
+                     do (setq p (+ p 1)))
+               (setq ne p)
+               (loop while (and (< p len)
+                                (= (edit-text-space-p (mem-read 8 (+ ea p))) 1))
+                     do (setq p (+ p 1)))
+               (when (and (< p len) (= (mem-read 8 (+ ea p)) 61))
+                 (setq p (+ p 1))
+                 (loop while (and (< p len)
+                                  (= (edit-text-space-p (mem-read 8 (+ ea p))) 1))
+                       do (setq p (+ p 1)))
+                 (when (< p len)
+                   (let ((q (mem-read 8 (+ ea p))))
+                     (declare (type u32 q))
+                     (if (or (= q 34) (= q 39))
+                         (progn
+                           (setq p (+ p 1) vstart p)
+                           (loop while (and (< p len)
+                                            (/= (mem-read 8 (+ ea p)) q))
+                                 do (setq p (+ p 1)))
+                           (setq vend p)
+                           (when (< p len) (setq p (+ p 1))))
+                         (progn
+                           (setq vstart p)
+                           (loop while (and (< p len)
+                                            (let ((c (mem-read 8 (+ ea p))))
+                                              (declare (type u32 c))
+                                              (and (/= c 32) (/= c 9) (/= c 10) (/= c 13)
+                                                   (/= c 62) (/= c 47))))
+                                 do (setq p (+ p 1)))
+                           (setq vend p)))))
+                 (setq hasval 1))
+               (let ((ak (edit-text-tf-attr ea ns (- ne ns))))
+                 (declare (type u32 ak))
+                 (when (/= ak 0)
+                   (let ((val (if (= hasval 1)
+                                  (edit-text-px-value ea vstart vend)
+                                  0)))
+                     (declare (type s32 val))
+                     (cond ((= ak 1)
+                            (setq *et-tf-mask* (logior *et-tf-mask* 1)
+                                  *et-tf-l* val))
+                           ((= ak 2)
+                            (setq *et-tf-mask* (logior *et-tf-mask* 2)
+                                  *et-tf-r* val))
+                           ((= ak 3)
+                            (setq *et-tf-mask* (logior *et-tf-mask* 4)
+                                  *et-tf-i* val))
+                           ((= ak 4)
+                            (setq *et-tf-mask* (logior *et-tf-mask* 8)
+                                  *et-tf-b* val))))))
+               (when (= ne ns)
+                 (setq p (+ p 1)))))))))
+    nil))
+
+(defun edit-text-set-scan (tl tr ti tb inner-w adv para)
+  "latch effective margins and columns for the current line"
+  (declare (type s32 tl tr ti tb inner-w) (type u32 adv para))
+  (let* ((left (sext 32 (wrap 32 (+ tl tb))))
+         (avail (sext 32 (wrap 32 (- inner-w (sext 32 (wrap 32 (+ tl tb)))
+                                     tr))))
+         (pad (if (= para 1) ti 0))
+         (eff (sext 32 (wrap 32 (- avail pad))))
+         (c 1))
+    (declare (type s32 left avail pad eff) (type u32 c))
+    (when (> eff 0)
+      (setq c (floor eff (sext 32 (wrap 32 adv)))))
+    (when (< c 1) (setq c 1))
+    (setq *et-scan-left* left
+          *et-scan-indent* ti
+          *et-scan-avail* avail
+          *et-scan-cols* c)))
+
+(defun edit-text-scan-cols (init-ea init-len start html word-wrap
+                           align-in open-in def-align multiline
+                           tf-l-in tf-r-in tf-i-in tf-b-in tfopen-in
+                           def-l def-r def-i inner-w adv para)
   "the trimmed column count of the line that starts at START"
-  (declare (type u32 init-ea init-len start html word-wrap cols
-                    align-in open-in def-align multiline))
+  (declare (type u32 init-ea init-len start html word-wrap
+                    align-in open-in def-align multiline tfopen-in adv para)
+           (type s32 tf-l-in tf-r-in tf-i-in tf-b-in def-l def-r def-i inner-w))
   (let ((i start) (intag 0) (tgk 0) (tagc 0) (selfc 0) (done 0)
         (col 0) (width 0) (trimmed 0) (word-start 1)
         (gaps 0) (trail 0) (soft 0)
         (cur align-in) (opn open-in) (latched 0)
+        (tfl tf-l-in) (tfr tf-r-in) (tfi tf-i-in) (tfb tf-b-in) (tfopn tfopen-in)
         (draw 0) (newline 0))
     (declare (type u32 i intag tgk tagc selfc done col width trimmed word-start
-                      gaps trail soft cur opn latched draw newline))
+                      gaps trail soft cur opn latched tfopn draw newline)
+             (type s32 tfl tfr tfi tfb))
     (setq *et-scan-gaps* 0 *et-scan-soft* 0 *et-scan-align* def-align)
+    (edit-text-set-scan tfl tfr tfi tfb inner-w adv para)
     (loop while (and (< i init-len) (= done 0)) do
       (let ((c (mem-read 8 (+ init-ea i))) (ent 0) (blen 1))
         (declare (type u32 c ent blen))
@@ -569,17 +806,33 @@
                      (setq opn 0 cur def-align)
                      (when (= multiline 1) (setq newline 1)))
                    (setq tgk 0))
+                  ((= tgk 4)
+                   (when (= selfc 0)
+                     (setq tfopn 1)
+                     (when (/= (logand *et-tf-mask* 1) 0) (setq tfl *et-tf-l*))
+                     (when (/= (logand *et-tf-mask* 2) 0) (setq tfr *et-tf-r*))
+                     (when (/= (logand *et-tf-mask* 4) 0) (setq tfi *et-tf-i*))
+                     (when (/= (logand *et-tf-mask* 8) 0) (setq tfb *et-tf-b*)))
+                   (setq tgk 0))
+                  ((= tgk 5)
+                   (when (= tfopn 1)
+                     (setq tfopn 0 tfl def-l tfr def-r tfi def-i tfb 0))
+                   (setq tgk 0))
                   (t (setq tgk 0)))))
              ((= c 60)
               (setq intag 1
                     tgk (edit-text-tag-kind init-ea i init-len))
-              (if (= tgk 2)
-                  (progn
-                    (setq tagc (edit-text-p-align init-ea i init-len))
-                    (setq selfc *et-p-self*))
-                  (progn
-                    (setq tagc 9)
-                    (setq selfc 0))))
+              (cond
+                ((= tgk 2)
+                 (setq tagc (edit-text-p-align init-ea i init-len))
+                 (setq selfc *et-p-self*))
+                ((= tgk 4)
+                 (edit-text-tf-parse init-ea i init-len)
+                 (setq tagc 9)
+                 (setq selfc *et-p-self*))
+                (t
+                 (setq tagc 9)
+                 (setq selfc 0))))
              ((= c 10) (setq newline 1))
              ((= c 13) nil)
              (t (setq draw 1))))
@@ -588,7 +841,8 @@
                  ((= c 13) nil)
                  (t (setq draw 1)))))
         (when (and (= draw 1) (= latched 0))
-          (setq *et-scan-align* cur latched 1))
+          (setq *et-scan-align* cur latched 1)
+          (edit-text-set-scan tfl tfr tfi tfb inner-w adv para))
         (cond
           ((= newline 1) (setq done 1))
           ((= draw 1)
@@ -599,17 +853,17 @@
                (if (= c 32)
                    (cond
                      ((= col 0) nil)
-                     ((>= col cols) (setq done 1 soft 1))
+                     ((>= col *et-scan-cols*) (setq done 1 soft 1))
                      (t (setq col (+ col 1) width (+ width 1)
                               trail (+ trail 1) word-start 1)))
                    (progn
                      (when (= word-start 1)
                        (let ((wl (edit-text-word-len init-ea init-len i html)))
                          (declare (type u32 wl))
-                         (when (and (> col 0) (> (+ col wl) cols))
+                         (when (and (> col 0) (> (+ col wl) *et-scan-cols*))
                            (setq done 1 soft 1))
                          (setq word-start 0)))
-                     (when (and (= done 0) (>= col cols))
+                     (when (and (= done 0) (>= col *et-scan-cols*))
                        (setq done 1 soft 1))
                      (when (= done 0)
                        (setq gaps (+ gaps trail) trail 0
@@ -620,24 +874,26 @@
 
 (defun edit-text-line-x0 (xmin left indent avail align adv trimmed para)
   "the left twip offset of a line with TRIMMED columns, para=1 on a paragraph first line"
-  (declare (type s32 xmin avail) (type u32 left indent align adv trimmed para))
-  (let* ((pad (if (= para 1) (sext 32 (wrap 32 indent)) 0))
+  (declare (type s32 xmin left indent avail) (type u32 align adv trimmed para))
+  (let* ((pad (if (= para 1) indent 0))
          (base (sext 32 (wrap 32 (- avail pad))))
          (line-w (sext 32 (wrap 32 (* (sext 32 (wrap 32 trimmed))
                                       (sext 32 (wrap 32 adv))))))
          (mis (sext 32 (wrap 32 (- base line-w))))
-         (adj 0))
-    (declare (type s32 pad base line-w mis adj))
+         (adj 0)
+         (loff (sext 32 (wrap 32 (+ left pad)))))
+    (declare (type s32 pad base line-w mis adj loff))
+    (when (< loff 0) (setq loff 0))
     (when (< mis 0) (setq mis 0))
     (cond ((= align 1) (setq adj mis))
           ((= align 2) (setq adj (floor mis 2))))
-    (sext 32 (wrap 32 (+ xmin 40 (sext 32 (wrap 32 left)) pad adj)))))
+    (sext 32 (wrap 32 (+ xmin 40 loff adj)))))
 
 (defun edit-text-just-step (align indent avail adv trimmed para)
   "the extra twips added to each inter-word space on a justified soft line"
-  (declare (type s32 avail) (type u32 align indent adv trimmed para))
+  (declare (type s32 indent avail) (type u32 align adv trimmed para))
   (if (and (= align 3) (= *et-scan-soft* 1) (> *et-scan-gaps* 0))
-      (let* ((pad (if (= para 1) (sext 32 (wrap 32 indent)) 0))
+      (let* ((pad (if (= para 1) indent 0))
              (base (sext 32 (wrap 32 (- avail pad))))
              (line-w (sext 32 (wrap 32 (* (sext 32 (wrap 32 trimmed))
                                           (sext 32 (wrap 32 adv))))))
@@ -729,26 +985,31 @@
           (edit-text-box xmin ymin xmax ymax cx-base))
         (when (and (> font-id 0) (> height 0) (> init-len 0))
           (let* ((adv (wrap 32 (floor (* height 3) 5)))
-                 (avail (sext 32 (wrap 32 (- (- xmax xmin) left right 80))))
+                 (inner-w (sext 32 (wrap 32 (- (- xmax xmin) 80))))
                  (step (sext 32 (wrap 32 (+ height leading))))
-                 (cols 1))
-            (declare (type u32 adv) (type s32 avail step cols))
+                 (cols 1)
+                 (defl (sext 32 (wrap 32 left)))
+                 (defr (sext 32 (wrap 32 right)))
+                 (defi (sext 32 (wrap 32 indent))))
+            (declare (type u32 adv)
+                     (type s32 inner-w step cols defl defr defi))
             (when (< adv 1) (setq adv (wrap 32 height)))
             (when (< step (sext 32 (wrap 32 height)))
               (setq step (sext 32 (wrap 32 height))))
-            (when (= word-wrap 1)
-              (setq cols (if (> avail 0)
-                             (floor avail (sext 32 (wrap 32 adv)))
-                             1))
-              (when (< cols 1) (setq cols 1)))
             (let ((x0 0) (y0 (sext 32 (wrap 32 (+ ymin 40)))) (para 1)
-                  (tr 0) (just 0) (palign align) (popen 0))
-              (declare (type s32 x0 y0 just)
-                       (type u32 para tr palign popen))
-              (setq tr (edit-text-scan-cols init-ea init-len 0 html word-wrap cols
-                                            palign popen align multiline))
-              (setq x0 (edit-text-line-x0 xmin left indent avail *et-scan-align* adv tr para))
-              (setq just (edit-text-just-step *et-scan-align* indent avail adv tr para))
+                  (tr 0) (just 0) (palign align) (popen 0)
+                  (tfl defl) (tfr defr) (tfi defi) (tfb 0) (tfopen 0))
+              (declare (type s32 x0 y0 just tfl tfr tfi tfb)
+                       (type u32 para tr palign popen tfopen))
+              (setq tr (edit-text-scan-cols init-ea init-len 0 html word-wrap
+                                            palign popen align multiline
+                                            tfl tfr tfi tfb tfopen
+                                            defl defr defi inner-w adv para))
+              (setq cols (sext 32 (wrap 32 *et-scan-cols*)))
+              (setq x0 (edit-text-line-x0 xmin *et-scan-left* *et-scan-indent*
+                                          *et-scan-avail* *et-scan-align* adv tr para))
+              (setq just (edit-text-just-step *et-scan-align* *et-scan-indent*
+                                              *et-scan-avail* adv tr para))
               (setf (aref *tx-mat* 0) #x10000 (aref *tx-mat* 1) 0
                     (aref *tx-mat* 2) 0 (aref *tx-mat* 3) #x10000
                     (aref *tx-mat* 4) 0 (aref *tx-mat* 5) 0)
@@ -788,17 +1049,33 @@
                                    (setq popen 0 palign align)
                                    (when (= multiline 1) (setq newline 1)))
                                  (setq tgk 0))
+                                ((= tgk 4)
+                                 (when (= selfc 0)
+                                   (setq tfopen 1)
+                                   (when (/= (logand *et-tf-mask* 1) 0) (setq tfl *et-tf-l*))
+                                   (when (/= (logand *et-tf-mask* 2) 0) (setq tfr *et-tf-r*))
+                                   (when (/= (logand *et-tf-mask* 4) 0) (setq tfi *et-tf-i*))
+                                   (when (/= (logand *et-tf-mask* 8) 0) (setq tfb *et-tf-b*)))
+                                 (setq tgk 0))
+                                ((= tgk 5)
+                                 (when (= tfopen 1)
+                                   (setq tfopen 0 tfl defl tfr defr tfi defi tfb 0))
+                                 (setq tgk 0))
                                 (t (setq tgk 0)))))
                            ((= c 60)
                             (setq intag 1
                                   tgk (edit-text-tag-kind init-ea i init-len))
-                            (if (= tgk 2)
-                                (progn
-                                  (setq tagc (edit-text-p-align init-ea i init-len))
-                                  (setq selfc *et-p-self*))
-                                (progn
-                                  (setq tagc 9)
-                                  (setq selfc 0))))
+                            (cond
+                              ((= tgk 2)
+                               (setq tagc (edit-text-p-align init-ea i init-len))
+                               (setq selfc *et-p-self*))
+                              ((= tgk 4)
+                               (edit-text-tf-parse init-ea i init-len)
+                               (setq tagc 9)
+                               (setq selfc *et-p-self*))
+                              (t
+                               (setq tagc 9)
+                               (setq selfc 0))))
                            ((= c 10) (setq newline 1))
                            ((= c 13) nil)
                            (t (setq draw 1))))
@@ -810,12 +1087,15 @@
                       (when (= newline 1)
                         (setq para 1)
                         (setq tr (edit-text-scan-cols init-ea init-len (+ i blen)
-                                                      html word-wrap cols
-                                                      palign popen align multiline))
-                        (setq x0 (edit-text-line-x0 xmin left indent avail
-                                                    *et-scan-align* adv tr para))
-                        (setq just (edit-text-just-step *et-scan-align* indent
-                                                        avail adv tr para))
+                                                      html word-wrap
+                                                      palign popen align multiline
+                                                      tfl tfr tfi tfb tfopen
+                                                      defl defr defi inner-w adv para))
+                        (setq cols (sext 32 (wrap 32 *et-scan-cols*)))
+                        (setq x0 (edit-text-line-x0 xmin *et-scan-left* *et-scan-indent*
+                                                    *et-scan-avail* *et-scan-align* adv tr para))
+                        (setq just (edit-text-just-step *et-scan-align* *et-scan-indent*
+                                                        *et-scan-avail* adv tr para))
                         (setq penx x0
                               peny (sext 32 (wrap 32 (+ peny step)))
                               col 0 word-start 1))
@@ -841,12 +1121,15 @@
                                   ((>= col cols)
                                    (setq para 0)
                                    (setq tr (edit-text-scan-cols init-ea init-len (+ i blen)
-                                                                 html word-wrap cols
-                                                                 palign popen align multiline))
-                                   (setq x0 (edit-text-line-x0 xmin left indent avail
-                                                               *et-scan-align* adv tr para))
-                                   (setq just (edit-text-just-step *et-scan-align* indent
-                                                                   avail adv tr para))
+                                                                 html word-wrap
+                                                                 palign popen align multiline
+                                                                 tfl tfr tfi tfb tfopen
+                                                                 defl defr defi inner-w adv para))
+                                   (setq cols (sext 32 (wrap 32 *et-scan-cols*)))
+                                   (setq x0 (edit-text-line-x0 xmin *et-scan-left* *et-scan-indent*
+                                                               *et-scan-avail* *et-scan-align* adv tr para))
+                                   (setq just (edit-text-just-step *et-scan-align* *et-scan-indent*
+                                                                   *et-scan-avail* adv tr para))
                                    (setq penx x0
                                          peny (sext 32 (wrap 32 (+ peny step)))
                                          col 0 word-start 1))
@@ -862,12 +1145,15 @@
                                                  (> (+ col (sext 32 (wrap 32 wl))) cols))
                                         (setq para 0)
                                         (setq tr (edit-text-scan-cols init-ea init-len i
-                                                                      html word-wrap cols
-                                                                      palign popen align multiline))
-                                        (setq x0 (edit-text-line-x0 xmin left indent avail
-                                                                    *et-scan-align* adv tr para))
-                                        (setq just (edit-text-just-step *et-scan-align* indent
-                                                                        avail adv tr para))
+                                                                      html word-wrap
+                                                                      palign popen align multiline
+                                                                      tfl tfr tfi tfb tfopen
+                                                                      defl defr defi inner-w adv para))
+                                        (setq cols (sext 32 (wrap 32 *et-scan-cols*)))
+                                        (setq x0 (edit-text-line-x0 xmin *et-scan-left* *et-scan-indent*
+                                                                    *et-scan-avail* *et-scan-align* adv tr para))
+                                        (setq just (edit-text-just-step *et-scan-align* *et-scan-indent*
+                                                                        *et-scan-avail* adv tr para))
                                         (setq penx x0
                                               peny (sext 32 (wrap 32 (+ peny step)))
                                               col 0))
@@ -875,12 +1161,15 @@
                                   (when (>= col cols)
                                     (setq para 0)
                                     (setq tr (edit-text-scan-cols init-ea init-len i
-                                                                  html word-wrap cols
-                                                                  palign popen align multiline))
-                                    (setq x0 (edit-text-line-x0 xmin left indent avail
-                                                                *et-scan-align* adv tr para))
-                                    (setq just (edit-text-just-step *et-scan-align* indent
-                                                                    avail adv tr para))
+                                                                  html word-wrap
+                                                                  palign popen align multiline
+                                                                  tfl tfr tfi tfb tfopen
+                                                                  defl defr defi inner-w adv para))
+                                    (setq cols (sext 32 (wrap 32 *et-scan-cols*)))
+                                    (setq x0 (edit-text-line-x0 xmin *et-scan-left* *et-scan-indent*
+                                                                *et-scan-avail* *et-scan-align* adv tr para))
+                                    (setq just (edit-text-just-step *et-scan-align* *et-scan-indent*
+                                                                    *et-scan-avail* adv tr para))
                                     (setq penx x0
                                           peny (sext 32 (wrap 32 (+ peny step)))
                                           col 0))

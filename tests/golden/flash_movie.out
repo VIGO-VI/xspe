@@ -1255,6 +1255,13 @@ null
 p
 new
 
+<outer xmlns="urn:a" xmlns:p="urn:p1"><p:x xmlns="urn:b" xmlns:p="urn:p2" /></outer>
+<outer xmlns="urn:a" xmlns:p="urn:p1"><p:x xmlns="urn:b" xmlns:p="urn:p2" /></outer>
+<p:x xmlns="urn:b" xmlns:p="urn:p2" />
+<p:x xmlns="urn:b" xmlns:p="urn:p2" />!
+NaN
+hi&amp;
+<a>hi&amp;<b /></a>
 undefined
 swf: v8 FWS frames 4 fps 24 tags 9 AVM1
 avm1 xml load:

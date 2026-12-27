@@ -31,7 +31,7 @@
     #:avm1-super-base #:avm1-super-proto
     #:*avm1-res-tag* #:*avm1-res-val* #:*avm1-res-depth*
     #:*avm1-res-date* #:*avm1-res-dstr*
-    #:avm1-obj-prim #:avm1-str-to-f64
+    #:avm1-obj-prim #:avm1-str-to-f64 #:avm1-obj-xml-p #:avm1-xml-node-str
     #:avm1-to-f64 #:avm1-to-i32 #:avm1-to-u32 #:avm1-to-bool #:avm1-val-to-str
     #:avm1-interfaces-reset-range
     ;; step and run loop (exec.lisp)

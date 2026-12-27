@@ -414,9 +414,10 @@
            (sh-mat-read (+ p 3) (* *sf-last* 6)))
           (t (+ p 1)))))
 
-(defun shape-line-style (p alpha ver4 swf-ver)
-  "parse one LINESTYLE at P -> next address"
-  (declare (type u32 p alpha ver4 swf-ver))
+(defun shape-line-style (p alpha ver4 swf-ver cx-base)
+  "parse one LINESTYLE at P -> next address; CX-BASE is the colour transform or
+   #XFFFFFFFF for identity"
+  (declare (type u32 p alpha ver4 swf-ver cx-base))
   (let ((w (le16 p)))
     (declare (type u16 w))
     (setf (aref *sl-width* *sl-last*) w)
@@ -435,11 +436,11 @@
                        ;; does not overwrite the shape's own fill style
                        (let ((old *sf-last*))
                          (setq *sf-last* 255)
-                         (prog1 (shape-fill-style q 1 #xFFFFFFFF swf-ver)
+                         (prog1 (shape-fill-style q 1 cx-base swf-ver)
                            (setq *sf-last* old))))
-                (progn (setf (aref *sl-color* *sl-last*) (sh-color q 1 #xFFFFFFFF))
+                (progn (setf (aref *sl-color* *sl-last*) (sh-color q 1 cx-base))
                        (+ q 4)))))
-        (progn (setf (aref *sl-color* *sl-last*) (sh-color (+ p 2) alpha #xFFFFFFFF))
+        (progn (setf (aref *sl-color* *sl-last*) (sh-color (+ p 2) alpha cx-base))
                (+ p 2 (if (= alpha 1) 4 3))))))
 
 (defun shape-flush (cx-base)
@@ -498,7 +499,7 @@
       (setq *sl-n* nl)
       (dotimes (i nl)
         (setq *sl-last* (+ i 1))
-        (setq p (shape-line-style p alpha ver4 swf-ver))))
+        (setq p (shape-line-style p alpha ver4 swf-ver cx-base))))
     ;; records
     (let ((nfb (ash (mem-read 8 p) -4))
           (nlb (logand (mem-read 8 p) 15)))
@@ -597,7 +598,7 @@
                               (setq *sl-n* nl)
                               (dotimes (i nl)
                                 (setq *sl-last* (+ i 1))
-                                (setq q (shape-line-style q alpha ver4 swf-ver))))
+                                (setq q (shape-line-style q alpha ver4 swf-ver cx-base))))
                             (setq nfb (ash (mem-read 8 q) -4)
                                   nlb (logand (mem-read 8 q) 15)
                                   eb (+ q 1)
@@ -1586,9 +1587,9 @@
                    (= tt swf-tag-define-bits-lossless2))
                (bitmap-draw s cx-base))
               ((or (= tt swf-tag-define-text) (= tt swf-tag-define-text2))
-               (text-draw s))
+               (text-draw s cx-base))
               ((= tt swf-tag-define-edit-text)
-               (edit-text-draw s))
+               (edit-text-draw s cx-base))
               ((or (= tt swf-tag-define-button) (= tt swf-tag-define-button2))
                (button-draw s mb cx-base bs))))))
   nil)

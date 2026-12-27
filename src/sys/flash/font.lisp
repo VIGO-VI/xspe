@@ -120,9 +120,10 @@
         (mem-write 8 (+ buf 14 i) (mem-read 8 (+ *fg-ea* i))))
       (+ 14 *fg-len*))))
 
-(defun glyph-draw (font glyph height penx peny color)
-  "draw glyph GLYPH of font id FONT at (PENX, PENY) twips, HEIGHT twips"
-  (declare (type u32 font glyph height color) (type s32 penx peny))
+(defun glyph-draw (font glyph height penx peny color cx-base)
+  "draw glyph GLYPH of font id FONT at (PENX, PENY) twips, HEIGHT twips,
+   applying the CXFORM at CX-BASE"
+  (declare (type u32 font glyph height color cx-base) (type s32 penx peny))
   (let ((s (dict-find (wrap 16 font))))
     (declare (type u32 s))
     (when (or (= s #xFFFFFFFF) (> height 4096))
@@ -141,7 +142,7 @@
                              (sext 32 (aref *tx-mat* 4)) (sext 32 (aref *tx-mat* 5)))
             (mx-compose-vals (wrap 32 (+ lv 2)) sc 0 0 sc penx peny)
             (setq *mx-base* (wrap 32 (* (+ lv 2) 6)))
-            (shape-draw (fg-buf) n 0 0 0 #xFFFFFFFF (movie-dict-ver))
+            (shape-draw (fg-buf) n 0 0 0 cx-base (movie-dict-ver))
             (setq *mx-base* mb))))))
   nil)
 
@@ -155,9 +156,9 @@
   (logior (ash (mem-read 8 (+ p 3)) 24) (ash (mem-read 8 p) 16)
           (ash (mem-read 8 (+ p 1)) 8) (mem-read 8 (+ p 2))))
 
-(defun text-draw (s)
-  "draw the DefineText(2) character in slot S"
-  (declare (type u32 s))
+(defun text-draw (s cx-base)
+  "draw the DefineText(2) character in slot S with the CXFORM at CX-BASE"
+  (declare (type u32 s cx-base))
   (let ((ea (aref *ch-ea* s))
         (len (aref *ch-len* s))
         (tt (aref *ch-type* s)))
@@ -210,19 +211,22 @@
                                 (ad (sh-sg p (+ bp gbits) abits)))
                             (declare (type u32 gl) (type s32 ad))
                             (setq bp (+ bp gbits abits))
-                            (glyph-draw font gl height penx peny color)
+                            (glyph-draw font gl height penx peny color cx-base)
                             (setq penx (sext 32 (wrap 32 (+ penx ad))))))
                         (setq p (+ p (ash (+ bp 7) -3))))))))))))
     nil))
 
-(defun edit-text-box (x0 y0 x1 y1)
+(defun edit-text-box (x0 y0 x1 y1 cx-base)
   "draw the white DefineEditText background and black one-pixel border
-   for the twip bounds (X0, Y0)-(X1, Y1) through the current matrix"
-  (declare (type s32 x0 y0 x1 y1))
+   for the twip bounds (X0, Y0)-(X1, Y1) through the current matrix and
+   the colour transform at CX-BASE"
+  (declare (type s32 x0 y0 x1 y1) (type u32 cx-base))
   (when (and (> x1 x0) (> y1 y0))
     (let ((ix0 (wrap 32 (+ x0 20))) (iy0 (wrap 32 (+ y0 20)))
-          (ix1 (wrap 32 (- x1 20))) (iy1 (wrap 32 (- y1 20))))
-      (declare (type s32 ix0 iy0 ix1 iy1))
+          (ix1 (wrap 32 (- x1 20))) (iy1 (wrap 32 (- y1 20)))
+          (border (shape-cx-word #xFF000000 cx-base))
+          (fill (shape-cx-word #xFFFFFFFF cx-base)))
+      (declare (type s32 ix0 iy0 ix1 iy1) (type u32 border fill))
       (setq *se-count* 0)
       (shape-edge x0 y0 x1 y0 0 1 0)
       (shape-edge x1 y0 x1 y1 0 1 0)
@@ -233,9 +237,9 @@
         (shape-edge ix1 iy0 ix1 iy1 0 2 0)
         (shape-edge ix1 iy1 ix0 iy1 0 2 0)
         (shape-edge ix0 iy1 ix0 iy0 0 2 0))
-      (shape-fill 1 #xFF000000 0 #xFFFFFFFF)
+      (shape-fill 1 border 0 #xFFFFFFFF)
       (when (and (> ix1 ix0) (> iy1 iy0))
-        (shape-fill 2 #xFFFFFFFF 0 #xFFFFFFFF))
+        (shape-fill 2 fill 0 #xFFFFFFFF))
       (setq *se-count* 0)))
   nil)
 
@@ -248,9 +252,10 @@
       (setq n (+ n 1)))
     n))
 
-(defun edit-text-draw (s)
-  "draw the DefineEditText character in slot S with its embedded font"
-  (declare (type u32 s))
+(defun edit-text-draw (s cx-base)
+  "draw the DefineEditText character in slot S with its embedded font and
+   the colour transform at CX-BASE"
+  (declare (type u32 s cx-base))
   (let ((ea (aref *ch-ea* s))
         (len (aref *ch-len* s)))
     (declare (type u32 ea len))
@@ -322,7 +327,7 @@
           (when (= (hle-edit-text-value *mv-draw-mid* var-ea var-len) 1)
             (setq init-ea *hle-edit-text-ea* init-len *hle-edit-text-len*)))
         (when (= border 1)
-          (edit-text-box xmin ymin xmax ymax))
+          (edit-text-box xmin ymin xmax ymax cx-base))
         (when (and (> font-id 0) (> height 0) (> init-len 0))
           (let* ((adv (wrap 32 (floor (* height 3) 5)))
                  (avail (sext 32 (wrap 32 (- (- xmax xmin) left right 80))))
@@ -426,7 +431,7 @@
                                       (when (/= g #xFFFFFFFF)
                                         (glyph-draw (wrap 32 font-id) g
                                                     (wrap 32 height)
-                                                    penx peny color))))
+                                                    penx peny color cx-base))))
                                   nil)
                               (setq penx (sext 32 (wrap 32 (+ penx adv))))
                               (when (= html 1)
@@ -471,7 +476,7 @@
                                           (when (/= g #xFFFFFFFF)
                                             (glyph-draw (wrap 32 font-id) g
                                                         (wrap 32 height)
-                                                        penx peny color))))
+                                                        penx peny color cx-base))))
                                       nil)
                                   (setq penx (sext 32 (wrap 32 (+ penx adv)))
                                         col (+ col 1))

@@ -20030,7 +20030,7 @@
                (let ((g (font-code-glyph (wrap 16 font-id) c)))
                  (declare (type u32 g))
                  (when (/= g #xFFFFFFFF)
-                   (glyph-draw (wrap 32 font-id) g height penx peny color))
+                   (glyph-draw (wrap 32 font-id) g height penx peny color #xFFFFFFFF))
                  (setq penx (+ penx advance))))))
       (setq i (+ i 1))))
   nil)

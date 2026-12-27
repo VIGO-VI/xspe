@@ -255,6 +255,88 @@
       (setq n (+ n 1)))
     n))
 
+(defun edit-text-scan-cols (init-ea init-len start html word-wrap cols)
+  "the trimmed column count of the line that starts at START"
+  (declare (type u32 init-ea init-len start html word-wrap cols))
+  (let ((i start) (intag 0) (br 0) (done 0)
+        (col 0) (width 0) (trimmed 0) (word-start 1)
+        (draw 0) (newline 0))
+    (declare (type u32 i intag br done col width trimmed word-start draw newline))
+    (loop while (and (< i init-len) (= done 0)) do
+      (let ((c (mem-read 8 (+ init-ea i))))
+        (declare (type u32 c))
+        (setq draw 0 newline 0)
+        (cond
+          ((= html 1)
+           (cond
+             ((= intag 1)
+              (when (= c 62)
+                (setq intag 0)
+                (when (= br 1)
+                  (setq newline 1 br 0))))
+             ((= c 60)
+              (setq intag 1
+                    br (if (and (< (+ i 2) init-len)
+                                (or (= (mem-read 8 (+ init-ea (+ i 1))) 98)
+                                    (= (mem-read 8 (+ init-ea (+ i 1))) 66))
+                                (or (= (mem-read 8 (+ init-ea (+ i 2))) 114)
+                                    (= (mem-read 8 (+ init-ea (+ i 2))) 82)))
+                           1 0)))
+             ((= c 10) (setq newline 1))
+             ((= c 13) nil)
+             (t (setq draw 1))))
+          (t
+           (cond ((= c 10) (setq newline 1))
+                 ((= c 13) nil)
+                 (t (setq draw 1)))))
+        (cond
+          ((= newline 1) (setq done 1))
+          ((= draw 1)
+           (if (= word-wrap 0)
+               (progn
+                 (setq col (+ col 1) width (+ width 1))
+                 (unless (= c 32) (setq trimmed width)))
+               (if (= c 32)
+                   (cond
+                     ((= col 0) nil)
+                     ((>= col cols) (setq done 1))
+                     (t (setq col (+ col 1) width (+ width 1))))
+                   (progn
+                     (when (= word-start 1)
+                       (let ((j i) (wl 0))
+                         (declare (type u32 j wl))
+                         (loop while
+                               (and (< j init-len)
+                                    (let ((cc (mem-read 8 (+ init-ea j))))
+                                      (declare (type u32 cc))
+                                      (and (/= cc 32) (/= cc 10) (/= cc 13)
+                                           (or (/= html 1) (/= cc 60)))))
+                               do (setq j (+ j 1) wl (+ wl 1)))
+                         (when (and (> col 0) (> (+ col wl) cols))
+                           (setq done 1))
+                         (setq word-start 0)))
+                     (when (and (= done 0) (>= col cols))
+                       (setq done 1))
+                     (when (= done 0)
+                       (setq col (+ col 1) width (+ width 1) trimmed width)))))))
+        (setq i (+ i 1))))
+    trimmed))
+
+(defun edit-text-line-x0 (xmin left indent avail align adv trimmed para)
+  "the left twip offset of a line with TRIMMED columns, para=1 on a paragraph first line"
+  (declare (type s32 xmin avail) (type u32 left indent align adv trimmed para))
+  (let* ((pad (if (= para 1) (sext 32 (wrap 32 indent)) 0))
+         (base (sext 32 (wrap 32 (- avail pad))))
+         (line-w (sext 32 (wrap 32 (* (sext 32 (wrap 32 trimmed))
+                                      (sext 32 (wrap 32 adv))))))
+         (mis (sext 32 (wrap 32 (- base line-w))))
+         (adj 0))
+    (declare (type s32 pad base line-w mis adj))
+    (when (< mis 0) (setq mis 0))
+    (cond ((= align 1) (setq adj mis))
+          ((= align 2) (setq adj (floor mis 2))))
+    (sext 32 (wrap 32 (+ xmin 40 (sext 32 (wrap 32 left)) pad adj)))))
+
 (defun edit-text-draw (s cx-base)
   "draw the DefineEditText character in slot S with its embedded font and
    the colour transform at CX-BASE"
@@ -345,52 +427,19 @@
                              (floor avail (sext 32 (wrap 32 adv)))
                              1))
               (when (< cols 1) (setq cols 1)))
-            ;; count visible characters of the first line for alignment
-            (let ((i 0) (vis 0) (intag 0) (first-line 0) (br 0))
-              (declare (type u32 i vis intag first-line br))
-              (loop while (and (< i init-len) (= first-line 0)) do
-                (let ((c (mem-read 8 (+ init-ea i))))
-                  (declare (type u32 c))
-                  (cond
-                    ((= html 1)
-                     (cond ((= intag 0)
-                            (if (= c 60)
-                                (setq intag 1
-                                      br (if (and (< (+ i 2) init-len)
-                                                  (or (= (mem-read 8 (+ init-ea (+ i 1))) 98)
-                                                      (= (mem-read 8 (+ init-ea (+ i 1))) 66))
-                                                  (or (= (mem-read 8 (+ init-ea (+ i 2))) 114)
-                                                      (= (mem-read 8 (+ init-ea (+ i 2))) 82)))
-                                             1 0))
-                                (if (or (= c 10) (= c 13))
-                                    (progn (when (= c 10) (setq first-line 1))
-                                           (when (= c 13) (setq first-line 1)))
-                                    (setq vis (+ vis 1)))))
-                           ((= c 62)
-                            (setq intag 0 br 0))))
-                    ((or (= c 10) (= c 13))
-                     (when (= c 10) (setq first-line 1)))
-                    (t (setq vis (+ vis 1)))))
-                (setq i (+ i 1)))
-              (let ((line-w (wrap 32 (* vis adv)))
-                    (x0 0) (y0 (sext 32 (wrap 32 (+ ymin 40)))))
-                (declare (type u32 line-w) (type s32 x0 y0))
-                (setq x0 (sext 32
-                               (wrap 32
-                                      (+ 40
-                                         (if (= align 1)
-                                             (- (+ xmin left)
-                                                (sext 32 (wrap 32 (- avail (sext 32 (wrap 32 line-w))))))
-                                             (if (= align 2)
-                                                 (+ xmin left (floor (- avail (sext 32 (wrap 32 line-w))) 2))
-                                                 (+ xmin left indent)))))))
-                (setf (aref *tx-mat* 0) #x10000 (aref *tx-mat* 1) 0
-                      (aref *tx-mat* 2) 0 (aref *tx-mat* 3) #x10000
-                      (aref *tx-mat* 4) 0 (aref *tx-mat* 5) 0)
-                (let ((penx x0) (peny y0) (i 0) (intag 0) (br 0) (emitted 0)
-                      (col 0) (word-start 1) (draw 0) (newline 0))
-                  (declare (type s32 penx peny col)
-                           (type u32 i intag br emitted word-start draw newline))
+            (let ((x0 0) (y0 (sext 32 (wrap 32 (+ ymin 40)))) (para 1))
+              (declare (type s32 x0 y0) (type u32 para))
+              (setq x0 (edit-text-line-x0
+                         xmin left indent avail align adv
+                         (edit-text-scan-cols init-ea init-len 0 html word-wrap cols)
+                         para))
+              (setf (aref *tx-mat* 0) #x10000 (aref *tx-mat* 1) 0
+                    (aref *tx-mat* 2) 0 (aref *tx-mat* 3) #x10000
+                    (aref *tx-mat* 4) 0 (aref *tx-mat* 5) 0)
+              (let ((penx x0) (peny y0) (i 0) (intag 0) (br 0) (emitted 0)
+                    (col 0) (word-start 1) (draw 0) (newline 0))
+                (declare (type s32 penx peny col)
+                         (type u32 i intag br emitted word-start draw newline))
                   (loop while (< i init-len) do
                     (let ((c (mem-read 8 (+ init-ea i))))
                       (declare (type u32 c))
@@ -420,6 +469,12 @@
                            ((= c 13) nil)
                            (t (setq draw 1)))))
                       (when (= newline 1)
+                        (setq para 1)
+                        (setq x0 (edit-text-line-x0
+                                   xmin left indent avail align adv
+                                   (edit-text-scan-cols init-ea init-len (+ i 1)
+                                                        html word-wrap cols)
+                                   para))
                         (setq penx x0
                               peny (sext 32 (wrap 32 (+ peny step)))
                               col 0 word-start 1))
@@ -443,6 +498,12 @@
                                 (cond
                                   ((= col 0) nil)
                                   ((>= col cols)
+                                   (setq para 0)
+                                   (setq x0 (edit-text-line-x0
+                                              xmin left indent avail align adv
+                                              (edit-text-scan-cols init-ea init-len (+ i 1)
+                                                                   html word-wrap cols)
+                                              para))
                                    (setq penx x0
                                          peny (sext 32 (wrap 32 (+ peny step)))
                                          col 0 word-start 1))
@@ -463,11 +524,23 @@
                                             do (setq j (+ j 1) wl (+ wl 1)))
                                       (when (and (> col 0)
                                                  (> (+ col (sext 32 (wrap 32 wl))) cols))
+                                        (setq para 0)
+                                        (setq x0 (edit-text-line-x0
+                                                   xmin left indent avail align adv
+                                                   (edit-text-scan-cols init-ea init-len i
+                                                                        html word-wrap cols)
+                                                   para))
                                         (setq penx x0
                                               peny (sext 32 (wrap 32 (+ peny step)))
                                               col 0))
                                       (setq word-start 0)))
                                   (when (>= col cols)
+                                    (setq para 0)
+                                    (setq x0 (edit-text-line-x0
+                                               xmin left indent avail align adv
+                                               (edit-text-scan-cols init-ea init-len i
+                                                                    html word-wrap cols)
+                                               para))
                                     (setq penx x0
                                           peny (sext 32 (wrap 32 (+ peny step)))
                                           col 0))
@@ -486,7 +559,7 @@
                                   (when (= html 1)
                                     (setq emitted (+ emitted 1)))))))
                     (setq i (+ i 1)))))))))
-    nil))))
+    nil)))
 
 (defun font-name-id (name-s)
   "the character id of the DefineFont2/3 whose name matches AVM2 string NAME-S, or 0"

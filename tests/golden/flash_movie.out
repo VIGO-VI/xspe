@@ -1697,6 +1697,15 @@ avm1 edit cx hash 11EEE39989FA6F4C half 100 full 100 box 1344 frame 156 line 41 
 swf: v8 FWS frames 1 fps 24 tags 6 AVM1
 flash: stage 64x64 frames 1
 avm1 edit alpha hash 007F89C203C20000 semi 100 red 0 black 3996 px-glyph FF7F0000
+swf: v8 FWS frames 1 fps 24 tags 10 AVM1
+flash: stage 128x340 frames 1
+avm1 edit align hash 38492442B776B336 red 2100 white 10044 black 31376 px-c1 FFFF0000 px-c2 FFFF0000 px-c3 FFFF0000 px-c4 FFFF0000 px-cbug FFFFFFFF px-trim FFFFFFFF px-r1 FFFF0000 px-r2 FFFF0000 px-r3 FFFF0000 px-r4 FFFF0000 px-rw FFFFFFFF px-j1 FFFF0000 px-jw FFFFFFFF
+swf: v8 FWS frames 1 fps 24 tags 6 AVM1
+flash: stage 128x128 frames 1
+avm1 edit align html hash 07F8EF0AEB0065B4 red 300 white 2368 black 13716 px-1 FFFF0000 px-2 FFFF0000 px-gap FFFFFFFF px-left FFFFFFFF
+swf: v8 FWS frames 1 fps 24 tags 6 AVM1
+flash: stage 128x192 frames 1
+avm1 edit align indent hash 11EFE09F66DB1A22 red 700 white 3348 black 20528 px-p1 FFFF0000 px-p1w FFFFFFFF px-wrap FFFF0000 px-wrape FFFFFFFF px-hard FFFF0000 px-para2 FFFF0000
 swf: v8 FWS frames 1 fps 24 tags 4 AVM1
 flash: stage 64x64 frames 1
 avm1 text hash 007F88A2C0940000 red 40 black 4056

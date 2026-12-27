@@ -275,8 +275,12 @@
 (defparameter *hf-av-start* 0)
 (defparameter *hf-av-end* 0)
 (defparameter *hf-condense* 0)
+(defparameter *hf-swfver* 0)
 (defparameter *hf-started* 0)
 (defparameter *hf-lastspace* 0)
+(defparameter *hf-node-lastspace* 0)
+(defparameter *hf-pending-space* 0)
+(defparameter *hf-last-newline* 0)
 (defparameter *hs-buf* 0)
 (defparameter *hs-out* 0)
 (defparameter *hs-p* 0)
@@ -9391,20 +9395,63 @@
       0))
 
 (defun hle-avm1-html-put-text (b)
-  "emit one decoded text byte, applying condenseWhite whitespace folding"
+  "emit one decoded text byte with condenseWhite rules for the SWF version"
   (declare (type u32 b))
-  (if (= *hf-condense* 0)
-      (hle-avm1-html-put b)
-      (let ((ws (if (or (= b 32) (= b 9) (= b 10) (= b 13)) 1 0)))
-        (declare (type u32 ws))
-        (if (= ws 1)
-            (when (and (= *hf-started* 1) (= *hf-lastspace* 0))
-              (hle-avm1-html-put 32)
-              (setq *hf-lastspace* 1))
-            (progn
-              (hle-avm1-html-put b)
-              (setq *hf-started* 1 *hf-lastspace* 0)))))
+  (let ((ws (if (or (= b 32) (= b 9) (= b 10) (= b 13)) 1 0)))
+    (declare (type u32 ws))
+    (cond
+      ((= *hf-condense* 0)
+       (hle-avm1-html-put b))
+      ((<= *hf-swfver* 7)
+       (if (= ws 1)
+           (when (= *hf-node-lastspace* 0)
+             (hle-avm1-html-put 32)
+             (setq *hf-node-lastspace* 1))
+           (progn
+             (hle-avm1-html-put b)
+             (setq *hf-node-lastspace* 0))))
+      (t
+       (if (= ws 1)
+           (unless (or (= *hf-started* 0) (= *hf-last-newline* 1))
+             (setq *hf-pending-space* 1))
+           (progn
+             (when (and (= *hf-pending-space* 1) (= *hf-started* 1)
+                        (= *hf-last-newline* 0))
+               (hle-avm1-html-put 32))
+             (setq *hf-pending-space* 0)
+             (hle-avm1-html-put b)
+             (setq *hf-started* 1 *hf-lastspace* 0
+                   *hf-last-newline* 0 *hf-node-lastspace* 0))))))
   nil)
+
+(defun hle-avm1-html-newline ()
+  (hle-avm1-html-put 10)
+  (setq *hf-started* 1 *hf-lastspace* 0 *hf-node-lastspace* 0
+        *hf-pending-space* 0 *hf-last-newline* 1)
+  nil)
+
+(defun hle-avm1-html-node-has-text (ea start end)
+  "1 if decoded text bytes EA[START..END) contain non-whitespace"
+  (declare (type u32 ea start end))
+  (let ((k start) (has 0))
+    (declare (type u32 k has))
+    (loop while (and (= has 0) (< k end)) do
+      (let ((c (mem-read 8 (+ ea k))))
+        (declare (type u32 c))
+        (cond
+          ((= c 38)
+           (if (= (edit-text-entity ea k end) 1)
+               (let ((d (logand (wrap 32 *et-ent-code*) 255)))
+                 (declare (type u32 d))
+                 (unless (or (= d 32) (= d 9) (= d 10) (= d 13))
+                   (setq has 1))
+                 (setq k *et-ent-end*))
+               (progn (setq has 1) (setq k (+ k 1)))))
+          (t
+           (unless (or (= c 32) (= c 9) (= c 10) (= c 13))
+             (setq has 1))
+           (setq k (+ k 1))))))
+    has))
 
 (defun hle-avm1-html-ch (ea p)
   (declare (type u32 ea p))
@@ -9788,7 +9835,9 @@
         (setq w (+ w 1))))
     (setq *hf-multiline* (hle-avm1-tf-multiline cpu o)
           *hf-condense* (hle-avm1-tf-condense cpu o)
-          *hf-started* 0 *hf-lastspace* 0)
+          *hf-swfver* (wrap 32 (isa.avm1:avm1-swfver cpu))
+          *hf-started* 0 *hf-lastspace* 0 *hf-node-lastspace* 0
+          *hf-pending-space* 0 *hf-last-newline* 0)
     (let ((i 0))
       (declare (type u32 i))
       (loop while (< i len) do
@@ -9832,11 +9881,9 @@
                        ((= tag 0) nil)
                        ((= tag 5)
                         (when (= *hf-multiline* 1)
-                          (hle-avm1-html-put 10)
-                          (setq *hf-started* 1 *hf-lastspace* 0)))
+                          (hle-avm1-html-newline)))
                        ((= tag 6)
-                        (hle-avm1-html-put 10)
-                        (setq *hf-started* 1 *hf-lastspace* 0))
+                        (hle-avm1-html-newline))
                        ((/= closing 0)
                         (let ((matched 0))
                           (declare (type u32 matched))
@@ -9844,8 +9891,7 @@
                             (setq matched (hle-avm1-html-pop-if tag)))
                           (when (and (= tag 7) (= matched 1)
                                      (= *hf-multiline* 1))
-                            (hle-avm1-html-put 10)
-                            (setq *hf-started* 1 *hf-lastspace* 0))))
+                            (hle-avm1-html-newline))))
                        ((= self 0)
                         (hle-avm1-html-push tag)
                         (cond
@@ -9931,19 +9977,36 @@
                                (when (/= ts 0)
                                  (setf (aref *hf-fmt* 14) ts))))))))
                      (setq i j)))))
-            ((= b 38)
-             (if (= (edit-text-entity ea i len) 1)
-                 (progn
-                   (hle-avm1-html-put-text (logand (wrap 32 *et-ent-code*) 255))
-                   (setq i *et-ent-end*))
-                 (progn
-                   (hle-avm1-html-put-text 38)
-                   (setq i (+ i 1)))))
             (t
-             (if (= b 13)
-                 nil
-                 (hle-avm1-html-put-text b))
-             (setq i (+ i 1)))))))
+             (let ((ne i))
+               (declare (type u32 ne))
+               (loop while (and (< ne len)
+                                (/= (mem-read 8 (+ ea ne)) 60))
+                     do (setq ne (+ ne 1)))
+               (when (or (> *hf-swfver* 7)
+                         (= (hle-avm1-html-node-has-text ea i ne) 1))
+                 (setq *hf-node-lastspace* 0)
+                 (let ((k i))
+                   (declare (type u32 k))
+                   (loop while (< k ne) do
+                     (let ((c (mem-read 8 (+ ea k))))
+                       (declare (type u32 c))
+                       (cond
+                         ((= c 38)
+                          (if (= (edit-text-entity ea k ne) 1)
+                              (progn
+                                (hle-avm1-html-put-text
+                                 (logand (wrap 32 *et-ent-code*) 255))
+                                (setq k *et-ent-end*))
+                              (progn
+                                (hle-avm1-html-put-text 38)
+                                (setq k (+ k 1)))))
+                         ((and (= c 13) (= *hf-condense* 0))
+                          (setq k (+ k 1)))
+                         (t
+                          (hle-avm1-html-put-text c)
+                          (setq k (+ k 1))))))))
+               (setq i ne)))))))
     (hle-avm1-html-close-span)
     (setf (aref *avm1-tf-span-n* mid) (wrap 8 *hf-span-count*))
     (hle-avm1-tf-normalize mid)

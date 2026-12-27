@@ -13582,6 +13582,42 @@
   (make-array +avm1-htmltext-size+ :element-type '(unsigned-byte 8)
               :initial-contents *avm1-htmltext-swf-bytes*))
 
+;; An AVM1 SWF 7 with condenseWhite: whitespace-only text nodes are ignored,
+;; while spaces at the edges of nonblank nodes and around br stay in the text.
+(defparameter *avm1-htmltext7-swf-bytes*
+  (let* ((act (tsw-tag 12
+                 (isa.avm1:avm1-assemble
+                   '((isa.avm1::action-push (:i32 40) (:i32 56) (:i32 4) (:i32 4)
+                                            (:i32 1) (:str "tf7") (:i32 6) (:str "_root"))
+                     (isa.avm1::action-get-variable)
+                     (isa.avm1::action-push (:str "createTextField"))
+                     (isa.avm1::action-call-method)
+                     (isa.avm1::action-store-register 1) (isa.avm1::action-pop)
+                     (isa.avm1::action-push (:reg 1) (:str "multiline") (:bool t))
+                     (isa.avm1::action-set-member)
+                     (isa.avm1::action-push (:reg 1) (:str "html") (:bool t))
+                     (isa.avm1::action-set-member)
+                     (isa.avm1::action-push (:reg 1) (:str "condenseWhite") (:bool t))
+                     (isa.avm1::action-set-member)
+                     (isa.avm1::action-push
+                      (:reg 1) (:str "htmlText")
+                      (:str "  A<font> </font>B<br> C"))
+                     (isa.avm1::action-set-member)
+                     (isa.avm1::action-push (:reg 1) (:str "text"))
+                     (isa.avm1::action-get-member) (isa.avm1::action-trace)
+                     (isa.avm1::action-push (:reg 1) (:str "htmlText"))
+                     (isa.avm1::action-get-member) (isa.avm1::action-trace)
+                     (isa.avm1::action-end)))))
+         (bg (tsw-tag 9 (list 0 0 0)))
+         (tags (append bg act (tsw-tag 1 nil) (tsw-tag 0 nil)))
+         (body (append (tsw-rect 0 1280 0 1280) (tsw-u16 (ash 24 8)) (tsw-u16 1) tags))
+         (flen (+ 8 (length body))))
+    (append (list 70 87 83 7) (tsw-u32 flen) body)))
+(defconstant +avm1-htmltext7-size+ (length *avm1-htmltext7-swf-bytes*))
+(defparameter *avm1-htmltext7-swf*
+  (make-array +avm1-htmltext7-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm1-htmltext7-swf-bytes*))
+
 ;; An AVM1 SWF with an exported 5512 Hz mono 16-bit sound that a Sound object
 ;; attaches, starts, sets volume and pan and queries.
 (defparameter *avm1-snd-swf-bytes*
@@ -17744,6 +17780,18 @@
       (movie-run)
       (movie-render)
       (host-write-string "avm1 htmltext hash ") (host-write-hex (fb-hash) 16)
+      (host-write-string " red ") (host-write-udec (fb-count #xFFFF0000))
+      (host-write-string " blue ") (host-write-udec (fb-count #xFF0000FF))
+      (host-write-string " black ") (host-write-udec (fb-count #xFF000000))
+      (host-newline))
+    (rt-report))
+  ;; AVM1 SWF 7 condenseWhite keeps per-node whitespace and skips blank nodes
+  (put-table +rt-swf+ *avm1-htmltext7-swf* 0 +avm1-htmltext7-size+)
+  (when (= (rt-load +avm1-htmltext7-size+) 1)
+    (when (= (rt-start) 1)
+      (movie-run)
+      (movie-render)
+      (host-write-string "avm1 htmltext7 hash ") (host-write-hex (fb-hash) 16)
       (host-write-string " red ") (host-write-udec (fb-count #xFFFF0000))
       (host-write-string " blue ") (host-write-udec (fb-count #xFF0000FF))
       (host-write-string " black ") (host-write-udec (fb-count #xFF000000))

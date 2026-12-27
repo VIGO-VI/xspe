@@ -422,7 +422,10 @@
     (loop
       (when (or (= c 0) (> k 255)) (return 0))
       ;; the kit makes some objects of a record that several builtin classes share
-      (when (or (= c ty) (and (= c fam) (= (mem-read 32 (+ ty +avm2-cls-inst+)) 0))) (return 1))
+      (when (or (= c ty)
+                (and (/= c 0) (= c fam) (= (mem-read 32 (+ ty +avm2-cls-inst+)) 0)
+                     (/= (logand (mem-read 32 (+ c +avm2-cls-flags+)) +cf-shared+) 0)))
+        (return 1))
       (when (and (/= intf 0) (= (avm2-class-implements cpu c ty 0) 1)) (return 1))
       (setq c (mem-read 32 (+ c +avm2-cls-sup+)) k (+ k 1)))))
 
@@ -444,7 +447,12 @@
     ((= ty +ty-num+) (b2i (or (= tag +t-int+) (= tag +t-uint+) (= tag +t-num+))))
     ((= ty +ty-bool+) (b2i (= tag +t-bool+)))
     ((= ty +ty-str+) (b2i (= tag +t-str+)))
-    ((= ty +ty-fn+) (b2i (= tag +t-fn+)))
+    ;; the class Function can be constructed, which makes an object
+    ((= ty +ty-fn+)
+     (b2i (or (= tag +t-fn+)
+              (let ((c (avm2-val-class cpu tag val)))
+                (declare (type u32 c))
+                (and (/= c 0) (= (avm2-atom-type cpu (mem-read 32 (+ c +avm2-cls-name+))) +ty-fn+))))))
     ((= ty +ty-cls+) (b2i (= tag +t-cls+)))
     ((< ty 256) 0)
     ;; the value of a namespace constant is a Namespace

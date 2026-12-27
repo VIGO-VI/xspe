@@ -31,7 +31,7 @@
     #:*avm2-res-tag* #:*avm2-res-val*
     #:avm2-to-f64 #:avm2-to-i32 #:avm2-to-u32 #:avm2-to-bool
     ;; names, trait tables, scope chains and conversions (state.lisp, vtab.lisp, conv.lisp)
-    #:*avm2-dom* #:*mn-atom* #:*mn-attr* #:*mn-idx* #:*mn-key* #:*mn-ktag* #:*mn-kval* #:*mn-ns* #:*mn-set*
+    #:*avm2-dmem* #:*avm2-dmem-len* #:*avm2-dom* #:*mn-atom* #:*mn-attr* #:*mn-idx* #:*mn-key* #:*mn-ktag* #:*mn-kval* #:*mn-ns* #:*mn-set*
     #:*mn-unit* #:+avm2-cls-chain+ #:+avm2-cls-family+ #:+avm2-cls-name+ #:+avm2-cls-next+ #:+avm2-cls-param+
     #:+avm2-cls-proto+ #:+avm2-cls-sup+ #:+avm2-cls-unit+ #:+avm2-cls-vt+ #:+avm2-fn-chain+ #:+avm2-fn-cls+
     #:+avm2-fn-method+ #:+avm2-fn-native+ #:+avm2-fn-rtag+ #:+avm2-fn-rval+ #:+avm2-fn-unit+
@@ -44,7 +44,7 @@
     #:avm2-coerce-val #:avm2-concat-str #:avm2-define-class #:avm2-define-script #:avm2-deliver
     #:avm2-dom-class #:avm2-domain #:avm2-elem-get #:avm2-elem-room #:avm2-elem-set #:avm2-ent-add
     #:avm2-ent-del #:avm2-ent-put #:avm2-global-scope #:avm2-holder #:avm2-ic-reset #:avm2-index-atom
-    #:avm2-index-str #:avm2-is-type #:avm2-make-fn #:avm2-mn-bytes #:avm2-mn-lazy-p #:avm2-mn-static
+    #:avm2-index-str #:avm2-iter-next #:avm2-is-type #:avm2-make-fn #:avm2-mn-bytes #:avm2-mn-lazy-p #:avm2-mn-static
     #:avm2-mn-type #:avm2-obj-del #:avm2-obj-ent #:avm2-obj-get-bytes #:avm2-obj-indexed #:avm2-obj-slot
     #:avm2-obj-tag #:avm2-prim-str #:avm2-qname-join #:avm2-rec-type #:avm2-sb #:avm2-set-length
     #:avm2-slot-type #:avm2-str-tmp #:avm2-table-of #:avm2-type-default #:avm2-val-class #:avm2-vt-add

@@ -267,8 +267,9 @@
     #:abc-ix-ndbl #:abc-ix-dbls #:abc-ix-nstr #:abc-ix-strs #:abc-ix-nns #:abc-ix-nss
     #:abc-ix-nnsset #:abc-ix-nssets #:abc-ix-nmn #:abc-ix-mns #:abc-ix-nmethod #:abc-ix-methods
     #:abc-ix-nclass #:abc-ix-insts #:abc-ix-classes #:abc-ix-nscript #:abc-ix-scripts
-    #:abc-ix-nbody #:abc-ix-bodies #:abc-ix-size
-    #:abc-str-size #:abc-s-ea #:abc-s-len #:abc-ns-size #:abc-ns-kind #:abc-ns-name
+    #:abc-ix-nbody #:abc-ix-bodies #:abc-ix-dom #:abc-ix-size
+    #:abc-str-size #:abc-s-ea #:abc-s-len #:abc-s-run #:abc-ns-size #:abc-ns-kind #:abc-ns-name
+    #:abc-ns-run #:abc-mn-run #:abc-m-nopts #:abc-m-opts #:abc-i-nintf #:abc-i-intfs #:abc-b-traits #:abc-b-ntraits #:abc-b-run
     #:abc-mn-size #:abc-mn-kind #:abc-mn-d1 #:abc-mn-d2
     #:abc-mn-qname #:abc-mn-qnamea #:abc-mn-rtqname #:abc-mn-rtqnamea #:abc-mn-rtqnamel
     #:abc-mn-rtqnamela #:abc-mn-multiname #:abc-mn-multinamea #:abc-mn-multinamel
@@ -276,7 +277,7 @@
     #:abc-m-size #:abc-m-nparams #:abc-m-ret #:abc-m-name #:abc-m-flags #:abc-m-body #:abc-m-params
     #:abc-inst-size #:abc-i-name #:abc-i-super #:abc-i-flags #:abc-i-init #:abc-i-ntraits #:abc-i-traits
     #:abc-cls-size #:abc-c-init #:abc-c-ntraits #:abc-c-traits
-    #:abc-scr-size #:abc-sc-init #:abc-sc-ntraits #:abc-sc-traits
+    #:abc-scr-size #:abc-sc-init #:abc-sc-ntraits #:abc-sc-traits #:abc-sc-run
     #:abc-body-size #:abc-b-method #:abc-b-maxstack #:abc-b-locals #:abc-b-initscope #:abc-b-maxscope
     #:abc-b-codelen #:abc-b-code #:abc-b-nexcs #:abc-b-excs
     ;; the shortest decimal digits of a double (dtoa.lisp)

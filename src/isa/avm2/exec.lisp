@@ -57,15 +57,15 @@
       (declare (type (unsigned-byte 32) pc cend))
       (if (>= pc cend)
           (progn
-            (avm2-leave-frame cpu +t-undef+ 0)
-            (step-end))
+            (avm2-leave-frame cpu +t-undef+ 0))
           (let ((op (mem 8 pc))
                 (len (avm2-insn-length cpu)))
             (step-begin len)
             (avm2-execute cpu op)
-            (if (= (avm2-exc cpu) 0)
-                (step-end)
-                (avm2-deliver cpu))))))
+            ;; the machine answers any other exception
+            (cond ((= (avm2-exc cpu) 0) (step-end))
+                  ((= (avm2-exc cpu) +exc-throw+) (avm2-deliver cpu))
+                  (t nil))))))
   nil)
 
 (define-isa-run-loop avm2-run :state avm2 :step avm2-step :until (or (/= (avm2-halt cpu) +halt-run+) (/= (avm2-exc cpu) 0)))

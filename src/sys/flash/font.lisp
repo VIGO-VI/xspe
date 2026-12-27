@@ -33,6 +33,7 @@
 (defparameter *et-scan-stops* (make-array 9 :element-type '(signed-byte 32) :initial-element 0))
 (defparameter *et-tab-delta* 0)
 (defparameter *et-tab-col* 0)
+(declaim (type s32 *et-scan-left* *et-scan-indent* *et-scan-avail* *et-scan-leading*))
 (defparameter *et-scan-left* 0)
 (defparameter *et-scan-indent* 0)
 (defparameter *et-scan-avail* 0)
@@ -256,8 +257,8 @@
    the colour transform at CX-BASE"
   (declare (type s32 x0 y0 x1 y1) (type u32 cx-base))
   (when (and (> x1 x0) (> y1 y0))
-    (let ((ix0 (wrap 32 (+ x0 20))) (iy0 (wrap 32 (+ y0 20)))
-          (ix1 (wrap 32 (- x1 20))) (iy1 (wrap 32 (- y1 20)))
+    (let ((ix0 (sext 32 (wrap 32 (+ x0 20)))) (iy0 (sext 32 (wrap 32 (+ y0 20))))
+          (ix1 (sext 32 (wrap 32 (- x1 20)))) (iy1 (sext 32 (wrap 32 (- y1 20))))
           (border (shape-cx-word #xFF000000 cx-base))
           (fill (shape-cx-word #xFFFFFFFF cx-base)))
       (declare (type s32 ix0 iy0 ix1 iy1) (type u32 border fill))
@@ -849,7 +850,7 @@
          (eff (sext 32 (wrap 32 (- avail pad))))
          (c 1))
     (declare (type s32 left avail pad eff) (type u32 c))
-    (when (> eff 0)
+    (when (and (> eff 0) (< 0 adv #x80000000))
       (setq c (floor eff (sext 32 (wrap 32 adv)))))
     (when (< c 1) (setq c 1))
     (setq *et-scan-left* left

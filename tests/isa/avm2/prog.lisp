@@ -6,12 +6,12 @@
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defparameter *avm2-swf-data*
     (isa.avm2:avm2-swf-bytes
-      (isa.avm2:avm2-abc-bytes
+      (api-abc-bytes
         :strings '("" "trace" "Math" "sqrt" "abs" "avm2 ok" "Sprite" "stop" "C" "m" "m ran" "ctor" "s" "g" "p" "got"
-                    "EventDispatcher" "addEventListener" "dispatchEvent" "type" "x" "l" "listened" "DisplayObject" "InteractiveObject" "DisplayObjectContainer" "D" "k" "inherited" "Event" "hasEventListener" "removeEventListener")
+                    "EventDispatcher" "addEventListener" "dispatchEvent" "type" "x" "l" "listened" "DisplayObject" "InteractiveObject" "DisplayObjectContainer" "D" "k" "inherited" "Event" "hasEventListener" "removeEventListener" "MovieClip")
         :namespaces '((22 1))
         :multinames '((7 1 2) (7 1 3) (7 1 4) (7 1 5) (7 1 7) (7 1 8) (7 1 9) (7 1 10) (7 1 13) (7 1 14) (7 1 15)
-                        (7 1 17) (7 1 18) (7 1 19) (7 1 20) (7 1 21) (7 1 22) (7 1 23) (7 1 24) (7 1 25) (7 1 26) (7 1 27) (7 1 28) (7 1 30) (7 1 31) (7 1 32))
+                        (7 1 17) (7 1 18) (7 1 19) (7 1 20) (7 1 21) (7 1 22) (7 1 23) (7 1 24) (7 1 25) (7 1 26) (7 1 27) (7 1 28) (7 1 30) (7 1 31) (7 1 32) (7 1 33))
         :classes (list '(:name 7 :super 22 :init 2
                         :itraits ((:slot 9 1 0 0) (:method 8 1) (:getter 10 3) (:setter 11 4)
                                   (:method 17 5)))
@@ -39,10 +39,10 @@
                                 (findpropstrict 5)
                                 (constructprop 5 0)
                                 (callpropvoid 1 1)
-                                ;; new Sprite().stop(), traced
+                                ;; new MovieClip().stop(), traced
                                 (findpropstrict 1)
-                                (findpropstrict 5)
-                                (constructprop 5 0)
+                                (findpropstrict 27)
+                                (constructprop 27 0)
                                 (callproperty 6 0)
                                 (callpropvoid 1 1)
                                 ;; class C { function m() {} }; new C().m() traced
@@ -50,8 +50,7 @@
                                 (findpropstrict 1)
                                 (findpropstrict 7)
                                 (callpropvoid 1 1)
-                                (pushnull) (newclass 0)
-                                (pop)
+                                (defclass 0)
                                 (findpropstrict 1)
                                 (findpropstrict 7)
                                 (constructprop 7 0)
@@ -152,21 +151,22 @@
 (defparameter *avm2-two-swf-data*
   (isa.avm2:avm2-swf-bytes
     ;; unit 0: trace "one", then define class A with method m (trace "meth")
-    (isa.avm2:avm2-abc-bytes
+    (api-abc-bytes
       :strings '("" "trace" "one" "A" "m" "meth" "prop")
       :namespaces '((22 1))
       :multinames '((7 1 2) (7 1 4) (7 1 5) (7 1 7))
       :classes (list '(:name 2 :super 0 :init 1 :itraits ((:method 3 2))))
-      ;; the first script uses a class defined by the second script of the same unit
-      :scripts (list '(:init 3 :straits nil)
-                     '(:init 0 :straits ((:class 2 0))))
+      ;; only the last script of a unit runs at load; the class it uses is defined by the first
+      ;; script, which runs when the name is first used
+      :scripts (list '(:init 0 :straits ((:class 2 0)))
+                     '(:init 3 :straits nil))
       :methods (list '(:nparams 0 :locals 2 :maxstack 2
                        :code ((findpropstrict 1) (pushstring 3) (callpropvoid 1 1)
                               ;; a script's local 0 is the global object, even when a
                               ;; previous script wrote null into its own local 0
                               (getlocal_0) (pushstring 7) (initproperty 4)
                               (findpropstrict 1) (getlocal_0) (getproperty 4) (callpropvoid 1 1)
-                              (pushnull) (newclass 0) (pop) (returnvoid)))
+                              (defclass 0) (returnvoid)))
                      '(:nparams 0 :locals 2 :maxstack 2
                        :code ((returnvoid)))
                      '(:nparams 0 :locals 2 :maxstack 2
@@ -177,7 +177,7 @@
                               (returnvoid)))))
     ;; unit 1: new A(), call m on it, then trace "two"
     :extra-abcs (list
-      (isa.avm2:avm2-abc-bytes
+      (api-abc-bytes
         :strings '("" "trace" "two" "A" "m")
         :namespaces '((22 1))
         :multinames '((7 1 2) (7 1 4) (7 1 5))
@@ -194,17 +194,17 @@
 ;; derived constructor calls constructsuper before setting its slot.
 (defparameter *avm2-sym-swf-data*
   (isa.avm2:avm2-swf-bytes
-    (isa.avm2:avm2-abc-bytes
-      :strings '("" "trace" "Base" "Derived" "s" "base ctor" "derived ctor" "script ran" "slot ok" "MovieClip")
-      :namespaces '((22 1))
-      :multinames '((7 1 2) (7 1 3) (7 1 4) (7 1 5) (7 1 10))
+    (api-abc-bytes
+      :strings '("" "trace" "Base" "Derived" "s" "base ctor" "derived ctor" "script ran" "slot ok" "MovieClip" "pkg")
+      :namespaces '((22 1) (22 11))
+      :multinames '((7 1 2) (7 1 3) (7 2 4) (7 1 5) (7 1 10))
       :classes (list '(:name 2 :super 5 :init 1 :itraits nil)
                      '(:name 3 :super 2 :init 2 :itraits ((:slot 4 1 0 0))))
       :scripts (list '(:init 0 :straits ((:class 2 0) (:class 3 1))))
       :methods (list
                  '(:nparams 0 :locals 2 :maxstack 2
                    :code ((findpropstrict 1) (pushstring 8) (callpropvoid 1 1)
-                          (pushnull) (newclass 1) (pop)
+                          (defclass 1)
                           (returnvoid)))
                  '(:nparams 0 :locals 2 :maxstack 4
                    :code ((getlocal_0) (pushscope)
@@ -226,7 +226,7 @@
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defparameter *avm2-static-swf-data*
     (isa.avm2:avm2-swf-bytes
-      (isa.avm2:avm2-abc-bytes
+      (api-abc-bytes
         :strings '("trace" "S" "v" "static ok" "cinit ran")
         :namespaces '((22 1))
         :multinames '((7 1 1) (7 1 2) (7 1 3))
@@ -235,7 +235,7 @@
         :straits '((:class 2 0))
         :methods (list
                    '(:nparams 0 :locals 2 :maxstack 6
-                     :code ((pushnull) (newclass 0) (pop)
+                     :code ((defclass 0)
                             (findpropstrict 1)
                             (findpropstrict 2) (getproperty 2)
                             (getproperty 3)
@@ -256,7 +256,7 @@
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defparameter *avm2-act-swf-data*
     (isa.avm2:avm2-swf-bytes
-      (isa.avm2:avm2-abc-bytes
+      (api-abc-bytes
         :strings '("trace" "x" "activation ok")
         :namespaces '((22 1))
         :multinames '((7 1 1) (7 1 2))
@@ -276,7 +276,7 @@
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defparameter *avm2-bitmap-swf-data*
     (isa.avm2:avm2-swf-bytes
-      (isa.avm2:avm2-abc-bytes
+      (api-abc-bytes
         :strings '("trace" "Bitmap")
         :namespaces '((22 1))
         :multinames '((7 1 1) (7 1 2))
@@ -295,7 +295,7 @@
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defparameter *avm2-clos-swf-data*
     (isa.avm2:avm2-swf-bytes
-      (isa.avm2:avm2-abc-bytes
+      (api-abc-bytes
         :strings '("trace" "y" "closure ok")
         :namespaces '((22 1))
         :multinames '((7 1 1) (7 1 2))
@@ -321,7 +321,7 @@
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defparameter *avm2-statmeth-swf-data*
     (isa.avm2:avm2-swf-bytes
-      (isa.avm2:avm2-abc-bytes
+      (api-abc-bytes
         :strings '("trace" "C" "v" "cinit ran" "static ok" "m")
         :namespaces '((22 1))
         :multinames '((7 1 1) (7 1 2) (7 1 3) (7 1 6))
@@ -330,7 +330,7 @@
         :straits '((:class 2 0))
         :methods (list
                    '(:nparams 0 :locals 2 :maxstack 6
-                     :code ((pushnull) (newclass 0) (pop)
+                     :code ((defclass 0)
                             (findpropstrict 1)
                             (findpropstrict 2) (getproperty 2)
                             (callproperty 4 0)
@@ -353,7 +353,7 @@
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defparameter *avm2-math-swf-data*
     (isa.avm2:avm2-swf-bytes
-      (isa.avm2:avm2-abc-bytes
+      (api-abc-bytes
         :strings '("trace" "Math" "max" "abs")
         :namespaces '((22 1))
         :multinames '((7 1 1) (7 1 2) (7 1 3) (7 1 4))
@@ -377,7 +377,7 @@
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defparameter *avm2-arr-swf-data*
     (isa.avm2:avm2-swf-bytes
-      (isa.avm2:avm2-abc-bytes
+      (api-abc-bytes
         :strings '("trace" "Array" "length" "1" "2")
         :namespaces '((22 1))
         :multinames '((7 1 1) (7 1 2) (7 1 3) (27 0))
@@ -408,7 +408,7 @@
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defparameter *avm2-hle-swf-data*
     (isa.avm2:avm2-swf-bytes
-      (isa.avm2:avm2-abc-bytes
+      (api-abc-bytes
         :strings '("trace" "hello" "indexOf" "length" "ll" "Math" "pow"
                    "getTimer" "undefined" "Array")
         :namespaces '((22 1))
@@ -457,7 +457,7 @@
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defparameter *avm2-hle2-swf-data*
     (isa.avm2:avm2-swf-bytes
-      (isa.avm2:avm2-abc-bytes
+      (api-abc-bytes
         :strings '("trace" "Date" "getTime" "Array" "push" "pop" "split" "a,b" "," "length")
         :namespaces '((22 1))
         :multinames '((7 1 1) (7 1 2) (7 1 3) (7 1 4) (7 1 5) (7 1 6)
@@ -492,7 +492,7 @@
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defparameter *avm2-hle3-swf-data*
     (isa.avm2:avm2-swf-bytes
-      (isa.avm2:avm2-abc-bytes
+      (api-abc-bytes
         :strings '("trace" "C" "f" "static fn" "String" "ab" "length"
                    "ByteArray" "writeUTFBytes" "toString" "hi")
         :namespaces '((22 1))
@@ -503,7 +503,7 @@
         :straits '((:class 2 0))
         :methods (list
                    '(:nparams 0 :locals 3 :maxstack 8
-                     :code ((pushnull) (newclass 0) (pop)
+                     :code ((defclass 0)
                             (getlex 2) (callpropvoid 3 0)
                             (findpropstrict 1)
                             (findpropstrict 4) (pushstring 6)
@@ -536,7 +536,7 @@
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defparameter *avm2-inherit-swf-data*
     (isa.avm2:avm2-swf-bytes
-      (isa.avm2:avm2-abc-bytes
+      (api-abc-bytes
         :strings '("trace" "A" "B" "x" "m" "set")
         :namespaces '((22 1))
         :multinames '((7 1 1) (7 1 2) (7 1 3) (7 1 4) (7 1 5))
@@ -547,8 +547,8 @@
         :straits '((:class 2 0) (:class 3 1))
         :methods (list
                    '(:nparams 0 :locals 2 :maxstack 6
-                     :code ((pushnull) (newclass 0) (pop)
-                            (pushnull) (newclass 1) (pop)
+                     :code ((defclass 0)
+                            (defclass 1)
                             (findpropstrict 1)
                             (findpropstrict 3) (constructprop 3 0)
                             (callproperty 5 0)
@@ -575,7 +575,7 @@
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defparameter *avm2-hle4-swf-data*
     (isa.avm2:avm2-swf-bytes
-      (isa.avm2:avm2-abc-bytes
+      (api-abc-bytes
         :strings '("trace" "parseInt" "42" "escape" "a b"
                    "getDefinitionByName" "Math" "max" "ExternalInterface"
                    "call" "x" "getQualifiedClassName" "Array" "length"
@@ -601,7 +601,7 @@
                             (callproperty 8 2)
                             (callpropvoid 1 1)
                             (findpropstrict 1)
-                            (findpropstrict 9) (pushstring 11)
+                            (getlex 9) (pushstring 11)
                             (callproperty 10 1)
                             (callpropvoid 1 1)
                             (findpropstrict 1)
@@ -610,7 +610,7 @@
                             (callproperty 12 1)
                             (callpropvoid 1 1)
                             (findpropstrict 1)
-                            (findpropstrict 15)
+                            (getlex 15)
                             (callproperty 16 0)
                             (getproperty 14)
                             (callpropvoid 1 1)
@@ -624,7 +624,7 @@
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defparameter *avm2-root-swf-data*
     (isa.avm2:avm2-swf-bytes
-      (isa.avm2:avm2-abc-bytes
+      (api-abc-bytes
         :strings '("trace" "Doc" "MovieClip" "name" "root1" "currentFrame"
                    "totalFrames" "parent" "stage" "root" "ok" "bad")
         :namespaces '((22 1))
@@ -634,7 +634,7 @@
         :scripts (list '(:init 0 :straits ((:class 2 0))))
         :methods (list
                    '(:nparams 0 :locals 2 :maxstack 4
-                     :code ((pushnull) (newclass 0) (pop) (returnvoid)))
+                     :code ((defclass 0) (returnvoid)))
                    '(:nparams 0 :locals 2 :maxstack 4
                      :code ((getlocal_0) (pushscope)
                             (findpropstrict 1) (getlocal_0) (getproperty 4)
@@ -674,7 +674,7 @@
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defparameter *avm2-dynmn-swf-data*
     (isa.avm2:avm2-swf-bytes
-      (isa.avm2:avm2-abc-bytes
+      (api-abc-bytes
         :strings '("trace" "dyn" "dynval" "dyn2" "rtval")
         :namespaces '((22 1))
         :multinames '((7 1 1) (27 0) (17))
@@ -702,7 +702,7 @@
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defparameter *avm2-exc-swf-data*
     (isa.avm2:avm2-swf-bytes
-      (isa.avm2:avm2-abc-bytes
+      (api-abc-bytes
         :strings '("trace" "caught" "after" "fromfn" "afterfall")
         :namespaces '((22 1))
         :multinames '((7 1 1))
@@ -741,7 +741,7 @@
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defparameter *avm2-ba-swf-data*
     (isa.avm2:avm2-swf-bytes
-      (isa.avm2:avm2-abc-bytes
+      (api-abc-bytes
         :strings '("trace" "ByteArray" "writeByte" "writeInt" "bytesAvailable"
                    "position" "readUnsignedByte" "readInt" "Endian"
                    "LITTLE_ENDIAN" "endian" "writeShort" "readShort"
@@ -772,7 +772,7 @@
                             (getlocal_1) (pushbyte 0) (setproperty 6)
                             (findpropstrict 1) (getlocal_1) (callproperty 8 0)
                             (callpropvoid 1 1)
-                            (getlocal_1) (findpropstrict 9) (getproperty 10)
+                            (getlocal_1) (getlex 9) (getproperty 10)
                             (setproperty 11)
                             (getlocal_1) (callpropvoid 14 0)
                             (getlocal_1) (pushshort 258) (callpropvoid 12 1)
@@ -815,7 +815,7 @@
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defparameter *avm2-timer-swf-data*
     (isa.avm2:avm2-swf-bytes
-      (isa.avm2:avm2-abc-bytes
+      (api-abc-bytes
         :strings '("trace" "Timer" "timer" "addEventListener" "start"
                    "done" "timerComplete")
         :namespaces '((22 1))
@@ -849,7 +849,7 @@
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defparameter *avm2-sched-swf-data*
     (isa.avm2:avm2-swf-bytes
-      (isa.avm2:avm2-abc-bytes
+      (api-abc-bytes
         :strings '("trace" "setTimeout" "setInterval" "timeout" "interval")
         :namespaces '((22 1))
         :multinames '((7 1 1) (7 1 2) (7 1 3) (7 1 4) (7 1 5))
@@ -879,7 +879,7 @@
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defparameter *avm2-tf-swf-data*
     (isa.avm2:avm2-swf-bytes
-      (isa.avm2:avm2-abc-bytes
+      (api-abc-bytes
         :strings '("trace" "TextField" "text" "AB" "appendText" "C"
                    "insertText" "X" "replaceText" "Y" "length" "textWidth"
                    "numLines" "textHeight" "TextFormat" "font" "Arial"
@@ -895,8 +895,8 @@
                      :code ((findpropstrict 2) (constructprop 2 0) (setlocal_1)
                             (getlocal_1) (pushstring 4) (setproperty 3)
                             (getlocal_1) (pushstring 6) (callpropvoid 5 1)
-                            (getlocal_1) (pushstring 8) (pushbyte 1)
-                            (callpropvoid 7 2)
+                            (getlocal_1) (pushbyte 1) (pushbyte 1)
+                            (pushstring 8) (callpropvoid 9 3)
                             (getlocal_1) (pushbyte 2) (pushbyte 3)
                             (pushstring 10) (callpropvoid 9 3)
                             (findpropstrict 1) (getlocal_1) (getproperty 3)
@@ -930,7 +930,7 @@
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defparameter *avm2-geom-swf-data*
     (isa.avm2:avm2-swf-bytes
-      (isa.avm2:avm2-abc-bytes
+      (api-abc-bytes
         :strings '("trace" "Point" "x" "y" "Rectangle" "width" "height"
                    "Matrix" "a" "b" "c" "d" "tx" "ty" "translate" "scale"
                    "transformPoint" "identity")
@@ -1001,7 +1001,7 @@
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defparameter *avm2-url-swf-data*
     (isa.avm2:avm2-swf-bytes
-      (isa.avm2:avm2-abc-bytes
+      (api-abc-bytes
         :strings '("trace" "URLRequest" "url" "URLLoader" "dataFormat" "data"
                    "bytesLoaded" "bytesTotal" "addEventListener" "loadBytes"
                    "complete" "ByteArray" "writeByte" "binary" "length"
@@ -1026,7 +1026,6 @@
                             (callpropvoid 1 1)
                             (getlocal_3) (pushstring 11) (newfunction 1)
                             (callpropvoid 9 2)
-                            (getlocal_3) (getlocal_2) (callpropvoid 10 1)
                             (findpropstrict 1) (getlocal_3) (getproperty 6)
                             (callpropvoid 1 1)
                             (findpropstrict 1) (getlocal_3) (getproperty 7)
@@ -1039,13 +1038,9 @@
                             (getlocal 4) (pushstring 14) (setproperty 5)
                             (getlocal 4) (pushstring 11) (newfunction 1)
                             (callpropvoid 9 2)
-                            (getlocal 4) (getlocal_2) (callpropvoid 10 1)
-                            (findpropstrict 1) (getlocal 4) (getproperty 6)
-                            (getproperty 15) (callpropvoid 1 1)
-                            (findpropstrict 1) (getlocal 4) (getproperty 6)
-                            (callproperty 16 0) (callpropvoid 1 1)
+                            (findpropstrict 1) (getlocal 4) (getproperty 5)
+                            (callpropvoid 1 1)
                             (findpropstrict 4) (constructprop 4 0) (setlocal 5)
-                            (getlocal 5) (getlocal_2) (callpropvoid 10 1)
                             (getlocal 5) (pushstring 11) (newfunction 1)
                             (callpropvoid 9 2)
                             (findpropstrict 1) (getlocal 5) (getproperty 6)
@@ -1091,7 +1086,7 @@
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defparameter *avm2-xml-swf-data*
     (isa.avm2:avm2-swf-bytes
-      (isa.avm2:avm2-abc-bytes
+      (api-abc-bytes
         :strings '("trace" "XML" "XMLList" "root" "name" "item" "length" "id"
                    "text" "toString" "attribute" "missing" "attributes" "copy"
                    "tail" "appendChild" "children" "val " "miss:"
@@ -1182,7 +1177,7 @@
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defparameter *avm2-scope-swf-data*
     (isa.avm2:avm2-swf-bytes
-      (isa.avm2:avm2-abc-bytes
+      (api-abc-bytes
         :strings '("trace" "S" "v" "onTimer" "inner" "x" "outer" "Timer"
                    "timer" "addEventListener" "start")
         :namespaces '((22 1))
@@ -1193,7 +1188,7 @@
         :straits '((:class 2 0))
         :methods (list
                    '(:nparams 0 :locals 3 :maxstack 10
-                     :code ((pushnull) (newclass 0) (pop)
+                     :code ((defclass 0)
                             (findpropstrict 7) (pushbyte 10) (pushbyte 1)
                             (constructprop 7 2) (setlocal_1)
                             (getlocal_1) (pushstring 9) (getlex 2)
@@ -1230,7 +1225,7 @@
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defparameter *avm2-re-swf-data*
     (isa.avm2:avm2-swf-bytes
-      (isa.avm2:avm2-abc-bytes
+      (api-abc-bytes
         :strings '("trace" "RegExp" "\\d+" "a1b22c333" "length" "abc"
                    "regex ok" "regex bad" "source" "global" "ignoreCase"
                    "ABC" "xxabc" "a
@@ -1512,7 +1507,7 @@ b" "b" "a+" "baaacaa" "exec" "index"
                                (list 0)))))
       (defparameter *avm2-timeline-swf-data*
       (isa.avm2:avm2-swf-bytes
-        (isa.avm2:avm2-abc-bytes
+        (api-abc-bytes
           :strings '("trace" "Doc" "MovieClip" "addFrameScript" "stop"
                      "nextFrame" "prevFrame" "gotoAndStop" "gotoAndPlay"
                      "currentFrame" "totalFrames" "currentFrameLabel"
@@ -1523,7 +1518,7 @@ b" "b" "a+" "baaacaa" "exec" "index"
           :scripts (list '(:init 0 :straits ((:class 2 0))))
           :methods (list
                      '(:nparams 0 :locals 2 :maxstack 4
-                       :code ((pushnull) (newclass 0) (pop) (returnvoid)))
+                       :code ((defclass 0) (returnvoid)))
                      '(:nparams 0 :locals 2 :maxstack 8
                        :code ((getlocal_0) (pushscope)
                               ;; trace(currentFrame)

@@ -3,10 +3,10 @@ flash: stage 0x0 frames 1
 avm2 ok
 3
 42
-[object]
+[object Sprite]
 undefined
-[object]
-[object]
+[object Object]
+[object C]
 avm2 ok
 m ran
 ctor
@@ -24,9 +24,9 @@ avm2: returned
 swf: v13 ZWS frames 1 fps 12 tags 2 AVM1
 swf: v9 FWS frames 1 fps 25 tags 5 AVM2
 flash: stage 0x0 frames 1
-meth
 one
 prop
+meth
 meth
 two
 avm2: returned
@@ -48,7 +48,7 @@ activation ok
 avm2: returned
 swf: v9 FWS frames 1 fps 25 tags 4 AVM2
 flash: stage 0x0 frames 1
-[object]
+[object Bitmap]
 avm2: returned
 swf: v9 FWS frames 1 fps 25 tags 4 AVM2
 flash: stage 0x0 frames 1
@@ -181,21 +181,17 @@ swf: v9 FWS frames 1 fps 25 tags 4 AVM2
 flash: stage 0x0 frames 1
 data.txt
 text
-hi
-2
-2
+null
+0
+0
 binary
-2
-104
-hi
+binary
+null
 1
 hi there
 2
 2
 ok
-complete
-complete
-complete
 ioError
 complete
 avm2: returned

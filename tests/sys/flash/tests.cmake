@@ -10,4 +10,4 @@ set(XSPE_LISP ${flash_saved})
 
 # the character dictionary, the display list and the timeline
 xspe_eval_test(flash_movie ${XSPE_CORE} ${XSPE_LIB} ${XSPE_AVM1} ${XSPE_AVM2} ${flash_vm}
-    ${flash_t}/display.lisp ${flash_t}/run.lisp)
+    ${PROJECT_SOURCE_DIR}/tests/isa/avm2/apiabc.lisp ${flash_t}/display.lisp ${flash_t}/run.lisp)

@@ -5,6 +5,8 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/package.lisp
     ${CMAKE_CURRENT_LIST_DIR}/optab.lisp
     ${CMAKE_CURRENT_LIST_DIR}/state.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/vtab.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/conv.lisp
     ${CMAKE_CURRENT_LIST_DIR}/defavm2.lisp
     ${CMAKE_CURRENT_LIST_DIR}/stack.lisp
     ${CMAKE_CURRENT_LIST_DIR}/arith.lisp

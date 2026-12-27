@@ -248,28 +248,16 @@
 
 (defun hle-xml-list-count (cpu list)
   "the item count of XMLList LIST"
-  (declare (type isa.avm2:avm2 cpu) (type u32 list))
+  (declare (type isa.avm2:avm2 cpu) (type u32 list) (ignorable cpu))
   (when (= list 0) (return-from hle-xml-list-count 0))
-  (let ((i 0))
-    (declare (type u32 i))
-    (loop while (< i 4096) do
-      (let ((ks (isa.avm2:avm2-key-str cpu isa.avm2:+t-int+ (wrap 64 i))))
-        (declare (type u32 ks))
-        (when (or (= ks 0) (= (hle-obj-find list ks) 0))
-          (return-from hle-xml-list-count i)))
-      (setq i (+ i 1)))
-    i))
+  (wrap 32 (avm2-arr-len list)))
 
 (defun hle-xml-list-item (cpu list i)
   "item I of XMLList LIST -> XML object EA, or 0"
   (declare (type isa.avm2:avm2 cpu) (type u32 list i))
-  (when (= list 0) (return-from hle-xml-list-item 0))
-  (let ((ks (isa.avm2:avm2-key-str cpu isa.avm2:+t-int+ (wrap 64 i))))
-    (declare (type u32 ks))
-    (when (and (/= ks 0) (= (hle-obj-find list ks) 1)
-               (= *rt-find-tag* isa.avm2:+t-obj+))
-      (return-from hle-xml-list-item (wrap 32 *rt-find-val*)))
-    0))
+  (when (or (= list 0) (>= i (avm2-arr-len list))) (return-from hle-xml-list-item 0))
+  (isa.avm2:avm2-elem-get cpu list i)
+  (if (= isa.avm2:*avm2-res-tag* isa.avm2:+t-obj+) (wrap 32 isa.avm2:*avm2-res-val*) 0))
 
 (defun hle-str-cat (cpu a b)
   "concatenate guest strings A and B into a new guest string"
@@ -1020,6 +1008,22 @@
             (setq *hle-xml-rtag* isa.avm2:+t-obj+ *hle-xml-rval* (wrap 64 lst))))))
       (t nil)))
   1)
+
+(defun hle-xml-has (cpu o atom)
+  "1 if the XML or XMLList object O has a child, or an attribute for an attribute name, ATOM"
+  (declare (type isa.avm2:avm2 cpu) (type u32 o atom))
+  (when (= atom 0) (return-from hle-xml-has 0))
+  (let ((ea (+ atom isa.avm2:+avm2-str-data+)) (len (hle-str-len atom)) (s 0) (l 0))
+    (declare (type u32 ea len s l))
+    (if (= (hle-avm2-obj-cls o) *hle-xml-class*)
+        (progn
+          (setq s (hle-xml-string-prop o))
+          (when (= *rt-name-attr* 1) (return-from hle-xml-has (b2i (/= (hle-xml-attr-value cpu s ea len) 0))))
+          (setq l (hle-xml-children-list cpu s ea len 1)))
+        (setq l (if (= *rt-name-attr* 1)
+                    (hle-xml-list-attr-list cpu o ea len)
+                    (hle-xml-list-query cpu o ea len 1))))
+    (b2i (and (/= l 0) (> (hle-xml-list-count cpu l) 0)))))
 
 (defun hle-xml-call-method (cpu o name-ea name-len nargs base)
   "run an XML/XMLList method on O -> 1 if handled, setting *HLE-XML-RTAG/RVAL*"

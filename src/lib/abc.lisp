@@ -28,39 +28,47 @@
 (defconstant abc-ix-ndbl 24)
 (defconstant abc-ix-dbls 28)          ; u64 bits each (8 bytes per entry)
 (defconstant abc-ix-nstr 32)
-(defconstant abc-ix-strs 36)          ; 8 bytes per entry: +0 ea, +4 len
+(defconstant abc-ix-strs 36)          ; 12 bytes per entry (abc-s-*)
 (defconstant abc-ix-nns 40)
-(defconstant abc-ix-nss 44)           ; 8 bytes per entry: +0 kind, +4 name-idx
+(defconstant abc-ix-nss 44)           ; 12 bytes per entry (abc-ns-*)
 (defconstant abc-ix-nnsset 48)
 (defconstant abc-ix-nssets 52)        ; u32 ea of ns_set_info record
 (defconstant abc-ix-nmn 56)
-(defconstant abc-ix-mns 60)           ; 12 bytes per entry: +0 kind, +4 d1, +8 d2
+(defconstant abc-ix-mns 60)           ; 16 bytes per entry (abc-mn-*)
 (defconstant abc-ix-nmethod 64)
-(defconstant abc-ix-methods 68)       ; 24 bytes per entry (abc-m-*)
+(defconstant abc-ix-methods 68)       ; 32 bytes per entry (abc-m-*)
 (defconstant abc-ix-nclass 72)
-(defconstant abc-ix-insts 76)         ; 24 bytes per entry (abc-inst-*)
+(defconstant abc-ix-insts 76)         ; 32 bytes per entry (abc-inst-*)
 (defconstant abc-ix-classes 80)       ; 12 bytes per entry (abc-cls-*)
 (defconstant abc-ix-nscript 84)
 (defconstant abc-ix-scripts 88)       ; 12 bytes per entry (abc-scr-*)
 (defconstant abc-ix-nbody 92)
-(defconstant abc-ix-bodies 96)        ; 36 bytes per entry (abc-b-*)
-(defconstant abc-ix-size 100)
+(defconstant abc-ix-bodies 96)        ; 48 bytes per entry (abc-b-*)
+(defconstant abc-ix-dom 100)            ; for the machine: the domain of its definitions, 0 at first
+(defconstant abc-ix-size 104)
 
-;;; string entry (8 bytes)
-(defconstant abc-str-size 8)
+;;; A machine that runs the code keeps what it resolved in the last word of an entry; the
+;;; parser clears it.
+
+;;; string entry (12 bytes)
+(defconstant abc-str-size 12)
 (defconstant abc-s-ea 0)
 (defconstant abc-s-len 4)
+(defconstant abc-s-run 8)
 
-;;; namespace entry (8 bytes)
-(defconstant abc-ns-size 8)
+;;; namespace entry (12 bytes)
+(defconstant abc-ns-size 12)
 (defconstant abc-ns-kind 0)
 (defconstant abc-ns-name 4)
+(defconstant abc-ns-run 8)
 
-;;; multiname entry (12 bytes)
-(defconstant abc-mn-size 12)
+;;; multiname entry (16 bytes). A TypeName has its base name in d1 and its first type
+;;; parameter in d2.
+(defconstant abc-mn-size 16)
 (defconstant abc-mn-kind 0)
 (defconstant abc-mn-d1 4)
 (defconstant abc-mn-d2 8)
+(defconstant abc-mn-run 12)
 
 ;;; multiname kinds [AVM2] 4.4.7
 (defconstant abc-mn-qname #x07)
@@ -75,23 +83,27 @@
 (defconstant abc-mn-multinamela #x1C)
 (defconstant abc-mn-typename #x1D)
 
-;;; method_info record (24 bytes)
-(defconstant abc-m-size 24)
+;;; method_info record (32 bytes)
+(defconstant abc-m-size 32)
 (defconstant abc-m-nparams 0)
 (defconstant abc-m-ret 4)
 (defconstant abc-m-name 8)
 (defconstant abc-m-flags 12)
 (defconstant abc-m-body 16)           ; index into bodies table, or #xFFFFFFFF
 (defconstant abc-m-params 20)         ; guest addr of param_type u30 array
+(defconstant abc-m-nopts 24)          ; optional parameters, the last ones
+(defconstant abc-m-opts 28)           ; guest addr of their (val u30, kind u8) pairs
 
-;;; instance_info record (24 bytes)
-(defconstant abc-inst-size 24)
+;;; instance_info record (32 bytes)
+(defconstant abc-inst-size 32)
 (defconstant abc-i-name 0)
 (defconstant abc-i-super 4)
 (defconstant abc-i-flags 8)
 (defconstant abc-i-init 12)
 (defconstant abc-i-ntraits 16)
 (defconstant abc-i-traits 20)
+(defconstant abc-i-nintf 24)
+(defconstant abc-i-intfs 28)          ; guest addr of the interface multiname u30 array
 
 ;;; class_info record (12 bytes)
 (defconstant abc-cls-size 12)
@@ -100,13 +112,14 @@
 (defconstant abc-c-traits 8)
 
 ;;; script_info record (12 bytes)
-(defconstant abc-scr-size 12)
+(defconstant abc-scr-size 16)
 (defconstant abc-sc-init 0)
 (defconstant abc-sc-ntraits 4)
 (defconstant abc-sc-traits 8)
+(defconstant abc-sc-run 12)             ; for the machine, 0 at first
 
-;;; method_body_info record (44 bytes)
-(defconstant abc-body-size 44)
+;;; method_body_info record (48 bytes)
+(defconstant abc-body-size 48)
 (defconstant abc-b-method 0)
 (defconstant abc-b-maxstack 4)
 (defconstant abc-b-locals 8)
@@ -118,6 +131,7 @@
 (defconstant abc-b-excs 32)
 (defconstant abc-b-traits 36)          ; activation traits for captured locals
 (defconstant abc-b-ntraits 40)
+(defconstant abc-b-run 44)
 
 (declaim (type u32 *abc-end* *abc-pos* *abc-err*))
 (defparameter *abc-end* 0)
@@ -216,7 +230,7 @@
                       (setq top (+ top ,bytes))
                       (when (> top (+ ix room)) (return-from parse fmt-e-space))
                       at)))
-        (dotimes (w 25) (mem-write 32 (+ ix (* 4 w)) 0))
+        (dotimes (w (/ abc-ix-size 4)) (mem-write 32 (+ ix (* 4 w)) 0))
         (mem-write 32 (+ ix abc-ix-minor) minor)
         (mem-write 32 (+ ix abc-ix-major) major)
         ;; 1. integers
@@ -251,8 +265,7 @@
         (let* ((n (ru30)) (cnt (if (= n 0) 1 n)) (tab (alloc (* abc-str-size cnt))))
           (mem-write 32 (+ ix abc-ix-nstr) cnt)
           (mem-write 32 (+ ix abc-ix-strs) tab)
-          (mem-write 32 (+ tab abc-s-ea) 0)
-          (mem-write 32 (+ tab abc-s-len) 0)
+          (dotimes (w (* 3 cnt)) (mem-write 32 (+ tab (* 4 w)) 0))
           (let ((i 1)) (declare (type u32 i))
                (loop (when (>= i cnt) (return))
                      (let ((slen (ru30)) (e (+ tab (* abc-str-size i))))
@@ -264,8 +277,7 @@
         (let* ((n (ru30)) (cnt (if (= n 0) 1 n)) (tab (alloc (* abc-ns-size cnt))))
           (mem-write 32 (+ ix abc-ix-nns) cnt)
           (mem-write 32 (+ ix abc-ix-nss) tab)
-          (mem-write 32 (+ tab abc-ns-kind) 0)
-          (mem-write 32 (+ tab abc-ns-name) 0)
+          (dotimes (w (* 3 cnt)) (mem-write 32 (+ tab (* 4 w)) 0))
           (let ((i 1)) (declare (type u32 i))
                (loop (when (>= i cnt) (return))
                      (need 1)
@@ -289,9 +301,7 @@
         (let* ((n (ru30)) (cnt (if (= n 0) 1 n)) (tab (alloc (* abc-mn-size cnt))))
           (mem-write 32 (+ ix abc-ix-nmn) cnt)
           (mem-write 32 (+ ix abc-ix-mns) tab)
-          (mem-write 32 (+ tab abc-mn-kind) 0)
-          (mem-write 32 (+ tab abc-mn-d1) 0)
-          (mem-write 32 (+ tab abc-mn-d2) 0)
+          (dotimes (w (* 4 cnt)) (mem-write 32 (+ tab (* 4 w)) 0))
           (let ((i 1)) (declare (type u32 i))
                (loop (when (>= i cnt) (return))
                      (need 1)
@@ -310,7 +320,10 @@
                               (let ((pcnt 0))
                                 (declare (type u32 pcnt))
                                 (setq d1 (ru30) pcnt (ru30))
-                                (dotimes (j pcnt) (ru30))))
+                                (dotimes (j pcnt)
+                                  (let ((v (ru30)))
+                                    (declare (type u32 v))
+                                    (when (= j 0) (setq d2 v))))))
                              (t (return-from parse fmt-e-format)))
                        (mem-write 32 (+ e abc-mn-kind) kind)
                        (mem-write 32 (+ e abc-mn-d1) d1)
@@ -335,8 +348,13 @@
                   (mem-write 32 (+ m abc-m-name) name)
                   (mem-write 32 (+ m abc-m-flags) flags)
                   (mem-write 32 (+ m abc-m-body) #xFFFFFFFF)
+                  (mem-write 32 (+ m abc-m-nopts) 0)
+                  (mem-write 32 (+ m abc-m-opts) 0)
                   (when (/= (logand flags #x08) 0)       ; HAS_OPTIONAL
                     (let ((oc (ru30)))
+                      (when (> oc np) (return-from parse fmt-e-format))
+                      (mem-write 32 (+ m abc-m-nopts) oc)
+                      (mem-write 32 (+ m abc-m-opts) p)
                       (dotimes (j oc) (ru30) (need 1) (setq p (+ p 1)))))
                   (when (/= (logand flags #x80) 0)       ; HAS_PARAM_NAMES
                     (dotimes (j np) (ru30))))))))
@@ -361,7 +379,10 @@
               (let ((flags (mem-read 8 p)))
                 (setq p (+ p 1))
                 (when (/= (logand flags #x08) 0) (ru30)) ; protectedNs
-                (let ((ic (ru30))) (dotimes (j ic) (ru30)))
+                (let ((ic (ru30)))
+                  (mem-write 32 (+ inst abc-i-nintf) ic)
+                  (mem-write 32 (+ inst abc-i-intfs) p)
+                  (dotimes (j ic) (ru30)))
                 (let ((iinit (ru30)) (nt (ru30)))
                   (mem-write 32 (+ inst abc-i-name) name)
                   (mem-write 32 (+ inst abc-i-super) sup)
@@ -393,6 +414,7 @@
               (mem-write 32 (+ scr abc-sc-init) sinit)
               (mem-write 32 (+ scr abc-sc-ntraits) nt)
               (mem-write 32 (+ scr abc-sc-traits) p)
+              (mem-write 32 (+ scr abc-sc-run) 0)
               (let ((np (abc-skip-traits p end nt)))
                 (when (= np 0) (return-from parse fmt-e-format))
                 (setq p np)))))
@@ -412,6 +434,7 @@
                   (clen (ru30)))
               (need clen)
               (mem-write 32 (+ b abc-b-method) midx)
+              (mem-write 32 (+ b abc-b-run) 0)
               (mem-write 32 (+ b abc-b-maxstack) mstack)
               (mem-write 32 (+ b abc-b-locals) locs)
               (mem-write 32 (+ b abc-b-initscope) isc)

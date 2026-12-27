@@ -148,22 +148,7 @@
 (defun hle-avm2-arr-add (cpu arr n tag val)
   "set element N of array object ARR to the tagged value"
   (declare (type isa.avm2:avm2 cpu) (type u32 arr n) (type u8 tag) (type u64 val))
-  (let ((ks (isa.avm2:avm2-key-str cpu isa.avm2:+t-int+ (wrap 64 n))))
-    (declare (type u32 ks))
-    (when (/= ks 0)
-      (isa.avm2:avm2-obj-set cpu arr ks tag val)))
-  nil)
-
-(defun hle-avm2-arr-del (cpu o i)
-  "delete element I of the array object O"
-  (declare (type isa.avm2:avm2 cpu) (type u32 o i))
-  (let ((ks (isa.avm2:avm2-key-str cpu isa.avm2:+t-int+ (wrap 64 i))))
-    (declare (type u32 ks))
-    (when (/= ks 0)
-      (let ((kl (with-isa (isa.avm2:avm2)
-                  (mem 32 (+ ks isa.avm2:+avm2-str-len+)))))
-        (declare (type u32 kl))
-        (avm2-obj-del-raw o (+ ks isa.avm2:+avm2-str-data+) kl))))
+  (isa.avm2:avm2-elem-set cpu arr n tag val)
   nil)
 
 (defun hle-avm2-str-split (cpu s sep)
@@ -223,20 +208,6 @@
                   (when (and (>= c 65) (<= c 90)) (setq c (+ c 32))))
                 (mem-write 8 (+ buf i) c)))
             (isa.avm2:avm2-make-str cpu buf len))))))
-
-(defun avm2-print-val (tag val)
-  (declare (type u8 tag) (type u64 val))
-  (cond ((= tag isa.avm2:+t-undef+) (host-write-string "undefined"))
-        ((= tag isa.avm2:+t-null+) (host-write-string "null"))
-        ((= tag isa.avm2:+t-bool+) (host-write-string (if (/= val 0) "true" "false")))
-        ((= tag isa.avm2:+t-int+) (flash-write-i32 (wrap 32 val)))
-        ((= tag isa.avm2:+t-uint+) (host-write-udec (wrap 32 val)))
-        ((= tag isa.avm2:+t-num+) (flash-write-f64-approx val))
-        ((= tag isa.avm2:+t-str+)
-         (let ((ea (wrap 32 val)))
-           (host-write-bytes (+ ea isa.avm2:+avm2-str-data+)
-                             (with-isa (isa.avm2:avm2) (mem 32 (+ ea isa.avm2:+avm2-str-len+))))))
-        (t (host-write-string "[object]"))))
 
 (defmacro make-avm1-lit (cpu s)
   (let ((buf (gensym "B")))
@@ -14774,152 +14745,10 @@
 
 ;;; AVM2 HLE
 
-(defun hle-avm2-find-ext-method (cpu rec which)
-  "find writeExternal (WHICH 0) or readExternal (WHICH 1) on class REC -> packed method, or 0"
-  (declare (type isa.avm2:avm2 cpu) (type u32 rec which))
-  (let ((cur rec) (k 0) (res 0))
-    (declare (type u32 cur k) (type u64 res))
-    (loop while (and (/= cur 0) (< k 64) (= res 0)) do
-      (setq k (+ k 1))
-      (let ((inst (mem-read 32 (+ cur isa.avm2:+avm2-cls-inst+))))
-        (declare (type u32 inst))
-        (when (/= inst 0)
-          (let ((unit (rt-class-unit cpu inst))
-                (saved (isa.avm2:avm2-abc cpu)))
-            (declare (type u32 unit saved))
-            (setf (isa.avm2:avm2-abc cpu) unit)
-            (let ((p (mem-read 32 (+ inst abc-i-traits)))
-                  (nt (mem-read 32 (+ inst abc-i-ntraits)))
-                  (j 0))
-              (declare (type u32 p nt j))
-              (loop while (and (< j nt) (= res 0)) do
-                (setq p (isa.avm2:avm2-trait-next p #xFFFFFFFF))
-                (if (= p 0)
-                    (setq j nt)
-                    (progn
-                      (when (= isa.avm2:*tr-kind* 1)
-                        (let ((ea (abc-mn-str isa.avm2:*tr-name*))
-                              (len *rt-mn-len*))
-                          (declare (type u32 ea len))
-                          (when (if (= which 0)
-                                    (and (= len 13) (bytes= ea "writeExternal"))
-                                    (and (= len 12) (bytes= ea "readExternal")))
-                            (setq res (rt-pack-method unit isa.avm2:*tr-method*)))))
-                      (setq j (+ j 1))))))
-            (setf (isa.avm2:avm2-abc cpu) saved))))
-      (when (= res 0) (setq cur (avm2-class-super cpu cur))))
-    res))
-
-(defun hle-avm2-call-sync1 (cpu packed rtag rval atag aval)
-  "call a one-argument guest method PACKED and wait for its return -> 1, or 0"
-  (declare (type isa.avm2:avm2 cpu) (type u64 packed rval aval)
-           (type u8 rtag atag))
-  (when (or (= packed 0) (>= *hle-sync-depth* 4))
-    (return-from hle-avm2-call-sync1 0))
-  (let ((base (+ 30000 (* *hle-sync-depth* 4096)))
-        (olp (isa.avm2:avm2-lp cpu))
-        (ofl (isa.avm2:avm2-fl cpu))
-        (osp (isa.avm2:avm2-sp cpu))
-        (osc (isa.avm2:avm2-sc cpu))
-        (odepth (isa.avm2:avm2-depth cpu))
-        (opc (isa.avm2:avm2-pc cpu))
-        (onpc (isa.avm2:avm2-npc cpu))
-        (ocb (isa.avm2:avm2-cb cpu))
-        (ocend (isa.avm2:avm2-cend cpu))
-        (oabc (isa.avm2:avm2-abc cpu))
-        (omth (isa.avm2:avm2-mth cpu))
-        (oglobals (isa.avm2:avm2-globals cpu))
-        (oexc (isa.avm2:avm2-exc cpu))
-        (oxarg (isa.avm2:avm2-xarg cpu))
-        (oxtag (isa.avm2:avm2-xtag cpu))
-        (oxval (isa.avm2:avm2-xval cpu))
-        (ohalt (isa.avm2:avm2-halt cpu))
-        (oheap (isa.avm2:avm2-heap cpu))
-        (ohend (isa.avm2:avm2-hend cpu))
-        (ostop *rt-stop*)
-        (oarg *rt-arg*)
-        (oname-ea *rt-name-ea*)
-        (oname-len *rt-name-len*)
-        (ok 0)
-        (newheap 0)
-        (newhend 0))
-    (declare (type u32 base newheap newhend)
-             (type u16 olp ofl osp osc odepth)
-             (type u32 opc onpc ocb ocend oabc omth oglobals oxarg oname-ea oname-len oheap ohend ok)
-             (type u64 oxval)
-             (type u8 oexc oxtag ohalt))
-    (setq *hle-sync-depth* (+ *hle-sync-depth* 1))
-    (setf (aref (isa.avm2:avm2-tags cpu) base) rtag
-          (aref (isa.avm2:avm2-vals cpu) base) rval
-          (aref (isa.avm2:avm2-tags cpu) (wrap 16 (+ base 1))) atag
-          (aref (isa.avm2:avm2-vals cpu) (wrap 16 (+ base 1))) aval
-          (isa.avm2:avm2-lp cpu) 0
-          (isa.avm2:avm2-fl cpu) 0
-          (isa.avm2:avm2-sp cpu) (wrap 16 (+ base 2))
-          (isa.avm2:avm2-sc cpu) 0
-          (isa.avm2:avm2-depth cpu) 0
-          (isa.avm2:avm2-pc cpu) 0
-          (isa.avm2:avm2-npc cpu) 0
-          (isa.avm2:avm2-cb cpu) 0
-          (isa.avm2:avm2-cend cpu) 0
-          (isa.avm2:avm2-abc cpu) 0
-          (isa.avm2:avm2-mth cpu) 0
-          (isa.avm2:avm2-globals cpu) oglobals
-          (isa.avm2:avm2-exc cpu) 0
-          (isa.avm2:avm2-halt cpu) isa.avm2:+halt-return+)
-    (when (= (rt-enter-method cpu packed 1) 1)
-      (setf (isa.avm2:avm2-depth cpu) 0)
-      (let ((budget 500000) (done 0))
-        (declare (type u32 budget) (type u8 done))
-        (loop while (and (= done 0) (> budget 0) (= *rt-stop* +rt-ok+)) do
-          (let ((h (isa.avm2:avm2-halt cpu)))
-            (declare (type u8 h))
-            (cond
-              ((= h isa.avm2:+halt-run+)
-               (let ((n (isa.avm2:avm2-run cpu 50000)))
-                 (declare (type u32 n))
-                 (setq budget (if (> budget n) (- budget n) 0))
-                 (when (/= (isa.avm2:avm2-exc cpu) 0)
-                   (rt-handle-avm2 cpu))
-                 (when (and (= *rt-stop* +rt-ok+)
-                            (= (isa.avm2:avm2-halt cpu) isa.avm2:+halt-return+))
-                   (setq done 1))))
-              ((= h isa.avm2:+halt-return+) (setq done 1))
-              (t (setq budget 0)))))
-        (when (and (= done 1) (= *rt-stop* +rt-ok+))
-          (setq *hle-sync-rtag* (wrap 8 (aref (isa.avm2:avm2-tags cpu) base))
-                *hle-sync-rval* (aref (isa.avm2:avm2-vals cpu) base)
-                ok 1))))
-    (setq newheap (isa.avm2:avm2-heap cpu)
-          newhend (isa.avm2:avm2-hend cpu))
-    (setf (isa.avm2:avm2-lp cpu) olp
-          (isa.avm2:avm2-fl cpu) ofl
-          (isa.avm2:avm2-sp cpu) osp
-          (isa.avm2:avm2-sc cpu) osc
-          (isa.avm2:avm2-depth cpu) odepth
-          (isa.avm2:avm2-pc cpu) opc
-          (isa.avm2:avm2-npc cpu) onpc
-          (isa.avm2:avm2-cb cpu) ocb
-          (isa.avm2:avm2-cend cpu) ocend
-          (isa.avm2:avm2-abc cpu) oabc
-          (isa.avm2:avm2-mth cpu) omth
-          (isa.avm2:avm2-globals cpu) oglobals
-          (isa.avm2:avm2-exc cpu) oexc
-          (isa.avm2:avm2-xarg cpu) oxarg
-          (isa.avm2:avm2-xtag cpu) oxtag
-          (isa.avm2:avm2-xval cpu) oxval
-          (isa.avm2:avm2-halt cpu) ohalt
-          (isa.avm2:avm2-heap cpu) newheap
-          (isa.avm2:avm2-hend cpu) newhend)
-    (setq *rt-stop* ostop *rt-arg* oarg *rt-name-ea* oname-ea *rt-name-len* oname-len
-          *hle-sync-depth* (- *hle-sync-depth* 1))
-    ok))
-
 (defun hle-avm2-start (cpu)
   (declare (type isa.avm2:avm2 cpu))
   (setq *hle-timer-n* 0 *hle-cb-n* 0 *hle-pend-n* 0 *hle-clip-n* 0 *hle-in-n* 0
         *hle-lst-n* 0 *hle-pend-ev-n* 0 *hle-amf-alias-n* 0 *hle-dict-n* 0
-        *hle-dict-kv-n* 0 *hle-sync-depth* 0
         *hle-focus* 0 *hle-input-ev* 0 *hle-input-def-kind* 0 *hle-input-def-obj* 0
         *hle-input-def-key* 0 *hle-tab-n* 0 *hle-tab-custom* 0)
   (hle-avm2-snap-clear)
@@ -14928,354 +14757,24 @@
   (hle-avm2-scroll-reset)
   (movie-mask-reset)
   (hle-avm2-loader-reset)
-  (setf (isa.avm2:avm2-array-class cpu) 0)
   (dotimes (i 128)
     (setf (aref *hle-cb-active* i) 0))
-  (let ((g (isa.avm2:avm2-globals cpu))
-        (math (isa.avm2:avm2-make-obj cpu 0 16))
-        ;; a builtin class is a class record with no ABC instance (inst 0)
-        (disp (isa.avm2:avm2-alloc cpu isa.avm2:+avm2-cls-header+)))
-    (when (or (= math 0) (= disp 0))
-      (return-from hle-avm2-start (stop +rt-no-heap+ 0)))
-    (isa.avm2:avm2-obj-set cpu math (isa.avm2:avm2-make-str-lit cpu "PI") isa.avm2:+t-num+ #x400921FB54442D18)
-    (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "Math") isa.avm2:+t-obj+ math)
+  (when (= (hle-avm2-classes cpu) 0)
+    (return-from hle-avm2-start (stop +rt-no-heap+ 0)))
+  (let ((g (isa.avm2:avm2-globals cpu)))
+    (declare (type u32 g))
     (hle-avm2-def-fn cpu g "trace" 1)
     (hle-avm2-def-fn cpu g "getQualifiedClassName" 2)
     (hle-avm2-def-fn cpu g "getQualifiedSuperclassName" 3)
     (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "undefined") isa.avm2:+t-undef+ 0)
     (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "NaN") isa.avm2:+t-num+ #x7FF8000000000000)
     (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "Infinity") isa.avm2:+t-num+ #x7FF0000000000000)
-    ;; the first flash.display classes: an instance is a plain object today
-    (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "Object") isa.avm2:+t-cls+ disp)
-    (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "Sprite") isa.avm2:+t-cls+ disp)
-    (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "MovieClip") isa.avm2:+t-cls+ disp)
-    (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "DisplayObject") isa.avm2:+t-cls+ disp)
-    (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "InteractiveObject") isa.avm2:+t-cls+ disp)
-    (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "DisplayObjectContainer") isa.avm2:+t-cls+ disp)
-    (let ((ev (isa.avm2:avm2-alloc cpu isa.avm2:+avm2-cls-header+)))
-      (when (/= ev 0)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "EventDispatcher")
-                               isa.avm2:+t-cls+ ev)
-        (setq *hle-event-class* ev)))
-    (let ((ev (isa.avm2:avm2-alloc cpu isa.avm2:+avm2-cls-header+)))
-      (when (/= ev 0)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "Event")
-                               isa.avm2:+t-cls+ ev)
-        (setq *hle-eventobj-class* ev)))
-    ;; further builtin classes share one empty class record
-    (let ((more (isa.avm2:avm2-alloc cpu isa.avm2:+avm2-cls-header+)))
-      (when (/= more 0)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "Class") isa.avm2:+t-cls+ more)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "Bitmap") isa.avm2:+t-cls+ more)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "BitmapData") isa.avm2:+t-cls+ more)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "Shape") isa.avm2:+t-cls+ more)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "Stage") isa.avm2:+t-cls+ more)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "Loader") isa.avm2:+t-cls+ more)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "LoaderInfo") isa.avm2:+t-cls+ more)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "ByteArray") isa.avm2:+t-cls+ more)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "Font") isa.avm2:+t-cls+ more)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "Proxy") isa.avm2:+t-cls+ more)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "SimpleButton") isa.avm2:+t-cls+ more)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "TextField") isa.avm2:+t-cls+ more)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "TextFormat") isa.avm2:+t-cls+ more)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "TextFieldAutoSize") isa.avm2:+t-cls+ more)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "GradientType") isa.avm2:+t-cls+ more)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "StageScaleMode") isa.avm2:+t-cls+ more)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "StageAlign") isa.avm2:+t-cls+ more)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "StageQuality") isa.avm2:+t-cls+ more)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "Mouse") isa.avm2:+t-cls+ more)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "MouseEvent") isa.avm2:+t-cls+ more)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "KeyboardEvent") isa.avm2:+t-cls+ more)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "Timer") isa.avm2:+t-cls+ more)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "TimerEvent") isa.avm2:+t-cls+ more)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "URLRequest") isa.avm2:+t-cls+ more)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "URLVariables") isa.avm2:+t-cls+ more)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "XML") isa.avm2:+t-cls+ more)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "XMLList") isa.avm2:+t-cls+ more)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "Date") isa.avm2:+t-cls+ more)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "String") isa.avm2:+t-cls+ more)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "Number") isa.avm2:+t-cls+ more)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "Boolean") isa.avm2:+t-cls+ more)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "int") isa.avm2:+t-cls+ more)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "uint") isa.avm2:+t-cls+ more)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "Function") isa.avm2:+t-cls+ more)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "RegExp") isa.avm2:+t-cls+ more)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "Sound") isa.avm2:+t-cls+ more)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "SoundChannel") isa.avm2:+t-cls+ more)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "SoundTransform") isa.avm2:+t-cls+ more)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "SoundMixer") isa.avm2:+t-cls+ more)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "NetStream") isa.avm2:+t-cls+ more)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "NetConnection") isa.avm2:+t-cls+ more)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "SharedObject") isa.avm2:+t-cls+ more)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "Error") isa.avm2:+t-cls+ more)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "TypeError") isa.avm2:+t-cls+ more)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "RangeError") isa.avm2:+t-cls+ more)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "ReferenceError") isa.avm2:+t-cls+ more)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "ArgumentError") isa.avm2:+t-cls+ more)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "SecurityError") isa.avm2:+t-cls+ more)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "IOError") isa.avm2:+t-cls+ more)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "Point") isa.avm2:+t-cls+ more)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "Rectangle") isa.avm2:+t-cls+ more)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "Matrix") isa.avm2:+t-cls+ more)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "ColorTransform") isa.avm2:+t-cls+ more)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "Transform") isa.avm2:+t-cls+ more)
-        (hle-avm2-class-set cpu g more
-          "Graphics" "Scene" "FrameLabel" "TextLineMetrics" "TextFormatAlign"
-          "StaticText" "TextColorType" "TextEvent" "FocusEvent" "IOErrorEvent"
-          "ProgressEvent" "DataEvent" "SampleDataEvent" "SoundEvent" "StatusEvent"
-          "SecurityErrorEvent" "AsyncErrorEvent" "NetStatusEvent" "FullScreenEvent"
-          "URLLoader" "URLLoaderDataFormat" "URLStream" "ObjectEncoding" "Socket"
-          "XMLSocket" "FileReference" "FileReferenceList" "SharedObject" "LocalConnection"
-          "ByteArrayAsset" "IDataInput" "IDataOutput" "Endian" "CompressionAlgorithm"
-          "Font" "ID3Info" "SoundLoaderContext" "Video" "StageVideo" "Camera" "Microphone"
-          "Matrix3D" "Vector3D" "PerspectiveProjection" "System" "Security" "Capabilities"
-          "ApplicationDomain" "LoaderContext" "SecurityDomain" "Worker" "MessageChannel"
-          "JPEGLoaderContext" "ImageDecodingPolicy" "BitmapFilter" "DropShadowFilter"
-          "BlurFilter" "GlowFilter" "ColorMatrixFilter" "DisplacementMapFilter"
-          "BevelFilter" "ConvolutionFilter" "GradientGlowFilter" "ShaderFilter"
-          "IOError" "EOFError" "MemoryError" "StackOverflowError" "ScriptTimeoutError"
-          "InvalidSWFError" "IllegalOperationError" "SyntaxError" "URIError" "VerifyError"
-          "DefinitionError" "ContextMenu" "ContextMenuItem" "ContextMenuBuiltInItems"
-          "Keyboard" "Multitouch" "ExternalInterface" "XMLNode" "XMLDocument"
-          "XMLNodeType" "PrintJob" "Vector" "JSON" "Namespace" "QName"
-          "URLRequestMethod" "TextFieldType" "StageDisplayState" "CapsStyle"
-          "JointStyle" "LineScaleMode" "PixelSnapping" "BlendMode"
-          "InterpolationMethod" "SpreadMethod" "BitmapDataChannel"
-          "BitmapFilterQuality" "BitmapFilterType" "FrameLabel" "Scene"
-          "StyleSheet" "TextFormatAlign" "ContextMenuEvent" "ContextMenu"
-          "ContextMenuItem" "ContextMenuBuiltInItems" "MouseEvent" "FocusEvent"
-          "ErrorEvent" "URLRequestHeader" "SharedObjectFlushStatus" "NetGroup"
-          "NetMonitor" "NetStatus" "SoundCodec" "Shader" "ShaderJob" "ShaderParameter"
-          "ShaderInput" "GraphicsPath" "GraphicsData" "GraphicsStroke"
-          "GraphicsSolidFill" "GraphicsGradientFill" "GraphicsBitmapFill"
-          "GraphicsEndFill" "GraphicsPathCommand" "GradientBevelFilter"
-          "TextRun" "FontDescription" "AntiAliasType" "GridFitType" "FontStyle"
-          "FontType" "CSMSettings" "Orientation3D" "Utils3D" "Stage3D" "Context3D"
-          "Program3D" "IndexBuffer3D" "VertexBuffer3D" "Texture" "Telemetry"
-          "Sample" "StackFrame" "DeleteObjectSample" "NewObjectSample" "Mutex"
-          "Condition" "FileFilter" "IEventDispatcher" "IDynamicPropertyOutput"
-          "IDynamicPropertyWriter" "ShaderParameterType" "ShaderPrecision"
-          "DateTimeFormatter" "NumberFormatter" "Collator" "CurrencyFormatter"
-          "LocaleID" "DateTimeNameContext" "DateTimeNameStyle" "DateTimeStyle"
-          "NationalDigitsType" "StringTools" "EReg" "Std" "Type" "Reflect"
-          "HTTPStatusEvent" "ActivityEvent" "StageVideoEvent"
-          "StageVideoAvailabilityEvent" "VideoEvent" "DRMStatusEvent"
-          "DRMErrorEvent" "OutputProgressEvent" "ShaderEvent" "UncaughtErrorEvent"
-          "AVM1Movie" "Implements" "Verifier")
-        (setq *hle-more-class* more)))
-    (let ((bcls (isa.avm2:avm2-alloc cpu isa.avm2:+avm2-cls-header+)))
-      (when (/= bcls 0)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "BlurFilter")
-                               isa.avm2:+t-cls+ bcls)
-        (setq *hle-blurfilter-class* bcls)))
-    (let ((dcls (isa.avm2:avm2-alloc cpu isa.avm2:+avm2-cls-header+)))
-      (when (/= dcls 0)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "DropShadowFilter")
-                               isa.avm2:+t-cls+ dcls)
-        (setq *hle-dropshadowfilter-class* dcls)))
-    (let ((gcls (isa.avm2:avm2-alloc cpu isa.avm2:+avm2-cls-header+)))
-      (when (/= gcls 0)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "GlowFilter")
-                               isa.avm2:+t-cls+ gcls)
-        (setq *hle-glowfilter-class* gcls)))
-    (let ((cmcls (isa.avm2:avm2-alloc cpu isa.avm2:+avm2-cls-header+)))
-      (when (/= cmcls 0)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "ColorMatrixFilter")
-                               isa.avm2:+t-cls+ cmcls)
-        (setq *hle-colormatrixfilter-class* cmcls)))
-    (let ((bvcls (isa.avm2:avm2-alloc cpu isa.avm2:+avm2-cls-header+)))
-      (when (/= bvcls 0)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "BevelFilter")
-                               isa.avm2:+t-cls+ bvcls)
-        (setq *hle-bevelfilter-class* bvcls)))
-    (let ((cvcls (isa.avm2:avm2-alloc cpu isa.avm2:+avm2-cls-header+)))
-      (when (/= cvcls 0)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "ConvolutionFilter")
-                               isa.avm2:+t-cls+ cvcls)
-        (setq *hle-convolutionfilter-class* cvcls)))
-    (let ((dmcls (isa.avm2:avm2-alloc cpu isa.avm2:+avm2-cls-header+)))
-      (when (/= dmcls 0)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "DisplacementMapFilter")
-                               isa.avm2:+t-cls+ dmcls)
-        (setq *hle-displacementmapfilter-class* dmcls)))
-    (let ((ggcls (isa.avm2:avm2-alloc cpu isa.avm2:+avm2-cls-header+)))
-      (when (/= ggcls 0)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "GradientGlowFilter")
-                               isa.avm2:+t-cls+ ggcls)
-        (setq *hle-gradientglowfilter-class* ggcls)))
-    (let ((gbcls (isa.avm2:avm2-alloc cpu isa.avm2:+avm2-cls-header+)))
-      (when (/= gbcls 0)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "GradientBevelFilter")
-                               isa.avm2:+t-cls+ gbcls)
-        (setq *hle-gradientbevelfilter-class* gbcls)))
-    (let ((sfcls (isa.avm2:avm2-alloc cpu isa.avm2:+avm2-cls-header+)))
-      (when (/= sfcls 0)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "ShaderFilter")
-                               isa.avm2:+t-cls+ sfcls)
-        (setq *hle-shaderfilter-class* sfcls)))
-    (let ((shcls (isa.avm2:avm2-alloc cpu isa.avm2:+avm2-cls-header+)))
-      (when (/= shcls 0)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "Shader")
-                               isa.avm2:+t-cls+ shcls)
-        (setq *hle-shader-class* shcls)))
-    (let ((sdcls (isa.avm2:avm2-alloc cpu isa.avm2:+avm2-cls-header+)))
-      (when (/= sdcls 0)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "ShaderData")
-                               isa.avm2:+t-cls+ sdcls)
-        (setq *hle-shaderdata-class* sdcls)))
-    (let ((sicls (isa.avm2:avm2-alloc cpu isa.avm2:+avm2-cls-header+)))
-      (when (/= sicls 0)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "ShaderInput")
-                               isa.avm2:+t-cls+ sicls)
-        (setq *hle-shaderinput-class* sicls)))
-    (let ((spcls (isa.avm2:avm2-alloc cpu isa.avm2:+avm2-cls-header+)))
-      (when (/= spcls 0)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "ShaderParameter")
-                               isa.avm2:+t-cls+ spcls)
-        (setq *hle-shaderparameter-class* spcls)))
-    (let ((sjcls (isa.avm2:avm2-alloc cpu isa.avm2:+avm2-cls-header+)))
-      (when (/= sjcls 0)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "ShaderJob")
-                               isa.avm2:+t-cls+ sjcls)
-        (setq *hle-shaderjob-class* sjcls)))
-    (let ((tcls (isa.avm2:avm2-alloc cpu isa.avm2:+avm2-cls-header+)))
-      (when (/= tcls 0)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "Timer")
-                               isa.avm2:+t-cls+ tcls)
-        (setq *hle-timer-class* tcls)))
-    (let ((tfcls (isa.avm2:avm2-alloc cpu isa.avm2:+avm2-cls-header+)))
-      (when (/= tfcls 0)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "TextField")
-                               isa.avm2:+t-cls+ tfcls)
-        (setq *hle-textfield-class* tfcls)))
-    (let ((fmtcls (isa.avm2:avm2-alloc cpu isa.avm2:+avm2-cls-header+)))
-      (when (/= fmtcls 0)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "TextFormat")
-                               isa.avm2:+t-cls+ fmtcls)
-        (setq *hle-textformat-class* fmtcls)))
-    (let ((pcls (isa.avm2:avm2-alloc cpu isa.avm2:+avm2-cls-header+)))
-      (when (/= pcls 0)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "Point")
-                               isa.avm2:+t-cls+ pcls)
-        (setq *hle-point-class* pcls)))
-    (let ((rcls (isa.avm2:avm2-alloc cpu isa.avm2:+avm2-cls-header+)))
-      (when (/= rcls 0)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "Rectangle")
-                               isa.avm2:+t-cls+ rcls)
-        (setq *hle-rect-class* rcls)))
-    (let ((mcls (isa.avm2:avm2-alloc cpu isa.avm2:+avm2-cls-header+)))
-      (when (/= mcls 0)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "Matrix")
-                               isa.avm2:+t-cls+ mcls)
-        (setq *hle-matrix-class* mcls)))
-    (let ((bdcls (isa.avm2:avm2-alloc cpu isa.avm2:+avm2-cls-header+)))
-      (when (/= bdcls 0)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "BitmapData")
-                               isa.avm2:+t-cls+ bdcls)
-        (setq *hle-bitmapdata-class* bdcls)))
-    (let ((bcls (isa.avm2:avm2-alloc cpu isa.avm2:+avm2-cls-header+)))
-      (when (/= bcls 0)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "Bitmap")
-                               isa.avm2:+t-cls+ bcls)
-        (setq *hle-bitmap-class* bcls)))
-    (let ((scls (isa.avm2:avm2-alloc cpu isa.avm2:+avm2-cls-header+)))
-      (when (/= scls 0)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "Sound")
-                               isa.avm2:+t-cls+ scls)
-        (setq *hle-sound-class* scls)))
-    (let ((fcls (isa.avm2:avm2-alloc cpu isa.avm2:+avm2-cls-header+)))
-      (when (/= fcls 0)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "Font")
-                               isa.avm2:+t-cls+ fcls)
-        (setq *hle-font-class* fcls)))
-    (let ((ccls (isa.avm2:avm2-alloc cpu isa.avm2:+avm2-cls-header+)))
-      (when (/= ccls 0)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "SoundChannel")
-                               isa.avm2:+t-cls+ ccls)
-        (setq *hle-soundchannel-class* ccls)))
-    (let ((tcls (isa.avm2:avm2-alloc cpu isa.avm2:+avm2-cls-header+)))
-      (when (/= tcls 0)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "SoundTransform")
-                               isa.avm2:+t-cls+ tcls)
-        (setq *hle-soundtransform-class* tcls)))
-    (let ((rcls (isa.avm2:avm2-alloc cpu isa.avm2:+avm2-cls-header+)))
-      (when (/= rcls 0)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "URLRequest")
-                               isa.avm2:+t-cls+ rcls)
-        (setq *hle-urlrequest-class* rcls)))
-    (let ((ucls (isa.avm2:avm2-alloc cpu isa.avm2:+avm2-cls-header+)))
-      (when (/= ucls 0)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "URLLoader")
-                               isa.avm2:+t-cls+ ucls)
-        (setq *hle-urlloader-class* ucls)))
-    (let ((vcls (isa.avm2:avm2-alloc cpu isa.avm2:+avm2-cls-header+)))
-      (when (/= vcls 0)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "URLVariables")
-                               isa.avm2:+t-cls+ vcls)
-        (setq *hle-urlvariables-class* vcls)))
-    (let ((lcls (isa.avm2:avm2-alloc cpu isa.avm2:+avm2-cls-header+)))
-      (when (/= lcls 0)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "Loader")
-                               isa.avm2:+t-cls+ lcls)
-        (setq *hle-loader-class* lcls)))
-    (let ((icls (isa.avm2:avm2-alloc cpu isa.avm2:+avm2-cls-header+)))
-      (when (/= icls 0)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "LoaderInfo")
-                               isa.avm2:+t-cls+ icls)
-        (setq *hle-loaderinfo-class* icls)))
-    (let ((xcls (isa.avm2:avm2-alloc cpu isa.avm2:+avm2-cls-header+)))
-      (when (/= xcls 0)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "XML")
-                               isa.avm2:+t-cls+ xcls)
-        (setq *hle-xml-class* xcls)))
-    (let ((xlcls (isa.avm2:avm2-alloc cpu isa.avm2:+avm2-cls-header+)))
-      (when (/= xlcls 0)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "XMLList")
-                               isa.avm2:+t-cls+ xlcls)
-        (setq *hle-xmllist-class* xlcls)))
-    (let ((recls (isa.avm2:avm2-alloc cpu isa.avm2:+avm2-cls-header+)))
-      (when (/= recls 0)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "RegExp")
-                               isa.avm2:+t-cls+ recls)
-        (setq *hle-regexp-class* recls)))
     (hle-avm2-fn-set cpu g
       "getTimer" "setInterval" "clearInterval" "setTimeout" "clearTimeout"
       "parseInt" "parseFloat" "isNaN" "isFinite" "escape" "unescape"
       "encodeURI" "decodeURI" "encodeURIComponent" "decodeURIComponent"
       "getDefinitionByName" "describeType" "registerClassAlias" "getClassByAlias"
       "navigateToURL" "sendToURL")
-    ;; the Array class constructs an array object with index properties
-    (let ((arrcls (isa.avm2:avm2-alloc cpu isa.avm2:+avm2-cls-header+)))
-      (when (/= arrcls 0)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "Array")
-                               isa.avm2:+t-cls+ arrcls)
-        (setq *hle-array-class* arrcls)
-        (setf (isa.avm2:avm2-array-class cpu) arrcls)))
-    (let ((dcls (isa.avm2:avm2-alloc cpu isa.avm2:+avm2-cls-header+)))
-      (when (/= dcls 0)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "Date")
-                               isa.avm2:+t-cls+ dcls)
-        (setq *hle-date-class* dcls)))
-    (let ((scls (isa.avm2:avm2-alloc cpu isa.avm2:+avm2-cls-header+)))
-      (when (/= scls 0)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "String")
-                               isa.avm2:+t-cls+ scls)
-        (setq *hle-string-class* scls)))
-    (let ((vcls (isa.avm2:avm2-alloc cpu isa.avm2:+avm2-cls-header+)))
-      (when (/= vcls 0)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "Vector")
-                               isa.avm2:+t-cls+ vcls)
-        (setq *hle-vector-class* vcls)))
-    (let ((dcls (isa.avm2:avm2-alloc cpu isa.avm2:+avm2-cls-header+)))
-      (when (/= dcls 0)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "Dictionary")
-                               isa.avm2:+t-cls+ dcls)
-        (setq *hle-dictionary-class* dcls)))
-    (let ((bcls (isa.avm2:avm2-alloc cpu isa.avm2:+avm2-cls-header+)))
-      (when (/= bcls 0)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "ByteArray")
-                               isa.avm2:+t-cls+ bcls)
-        (setq *hle-bytearray-class* bcls)))
     (setq *hle-time-str* (isa.avm2:avm2-make-str-lit cpu "t")
           *hle-wrap-str* (isa.avm2:avm2-make-str-lit cpu "w"))
     ;; the display tree keeps its names as string objects
@@ -15460,67 +14959,11 @@
           *hle-re-da-str* (isa.avm2:avm2-make-str-lit cpu "dotAll")
           *hle-re-last-str* (isa.avm2:avm2-make-str-lit cpu "lastIndex"))
     ;; the stage is the root of the display tree
-    (let ((st (isa.avm2:avm2-make-obj cpu disp 8)))
-      (when (/= st 0)
-        (isa.avm2:avm2-obj-set cpu g (isa.avm2:avm2-make-str-lit cpu "stage")
-                               isa.avm2:+t-obj+ st)
-        (setq *hle-stage* st)))
-    (setq *hle-display-class* disp)
+    (let ((st (isa.avm2:avm2-make-obj cpu *hle-stage-class* 8)))
+      (declare (type u32 st))
+      (when (= st 0) (return-from hle-avm2-start (stop +rt-no-heap+ 0)))
+      (setq *hle-stage* st))
     1))
-
-(define-byte-name-set-p avm2-known-class-p
-  "trace" "Math" "Object" "Sprite" "MovieClip" "DisplayObject"
-  "InteractiveObject" "DisplayObjectContainer" "EventDispatcher" "Event" "Bitmap" "BitmapData"
-  "Shape" "Stage" "Loader" "LoaderInfo" "ByteArray" "Font"
-  "Proxy" "SimpleButton" "TextField" "TextFormat" "TextFieldAutoSize" "GradientType"
-  "StageScaleMode" "StageAlign" "StageQuality" "Mouse" "MouseEvent" "KeyboardEvent"
-  "Timer" "TimerEvent" "URLRequest" "URLVariables" "XML" "XMLList"
-  "Array" "Date" "String" "Number" "Boolean" "int"
-  "uint" "Function" "RegExp" "Sound" "SoundChannel" "SoundTransform"
-  "SoundMixer" "NetStream" "NetConnection" "SharedObject" "Error" "TypeError"
-  "RangeError" "ReferenceError" "ArgumentError" "SecurityError" "IOError" "Dictionary"
-  "Point" "Rectangle" "Matrix" "ColorTransform" "Transform"
-  "Graphics" "Scene" "FrameLabel" "TextLineMetrics" "TextFormatAlign" "StaticText"
-  "TextColorType" "TextEvent" "FocusEvent" "IOErrorEvent" "ProgressEvent" "DataEvent"
-  "SampleDataEvent" "SoundEvent" "StatusEvent" "SecurityErrorEvent" "AsyncErrorEvent"
-  "NetStatusEvent" "FullScreenEvent" "URLLoader" "URLLoaderDataFormat" "URLStream"
-  "ObjectEncoding" "Socket" "XMLSocket" "FileReference" "FileReferenceList"
-  "LocalConnection" "ByteArrayAsset" "IDataInput" "IDataOutput" "Endian"
-  "CompressionAlgorithm" "ID3Info" "SoundLoaderContext" "Video" "StageVideo"
-  "Camera" "Microphone" "Matrix3D" "Vector3D" "PerspectiveProjection" "System"
-  "Security" "Capabilities" "ApplicationDomain" "LoaderContext" "SecurityDomain"
-  "Worker" "MessageChannel" "JPEGLoaderContext" "ImageDecodingPolicy" "BitmapFilter"
-  "DropShadowFilter" "BlurFilter" "GlowFilter" "ColorMatrixFilter"
-  "DisplacementMapFilter" "BevelFilter" "ConvolutionFilter" "GradientGlowFilter"
-  "ShaderFilter" "IOError" "EOFError" "MemoryError" "StackOverflowError"
-  "ScriptTimeoutError" "InvalidSWFError" "IllegalOperationError" "SyntaxError"
-  "URIError" "VerifyError" "DefinitionError" "ContextMenu" "ContextMenuItem"
-  "ContextMenuBuiltInItems" "Keyboard" "Multitouch" "ExternalInterface" "XMLNode"
-  "XMLDocument" "XMLNodeType" "PrintJob" "Vector" "JSON" "Namespace" "QName"
-  "URLRequestMethod" "TextFieldType" "StageDisplayState" "CapsStyle" "JointStyle"
-  "LineScaleMode" "PixelSnapping" "BlendMode" "InterpolationMethod" "SpreadMethod"
-  "BitmapDataChannel" "BitmapFilterQuality" "BitmapFilterType" "StyleSheet"
-  "ContextMenuEvent" "ContextMenu" "ContextMenuItem" "ContextMenuBuiltInItems"
-  "ErrorEvent" "URLRequestHeader" "SharedObjectFlushStatus" "NetGroup" "NetMonitor"
-  "NetStatus" "SoundCodec" "Shader" "ShaderJob" "ShaderParameter" "ShaderInput"
-  "GraphicsPath" "GraphicsData" "GraphicsStroke" "GraphicsSolidFill"
-  "GraphicsGradientFill" "GraphicsBitmapFill" "GraphicsEndFill" "GraphicsPathCommand"
-  "GradientBevelFilter" "TextRun" "FontDescription" "AntiAliasType" "GridFitType"
-  "FontStyle" "FontType" "CSMSettings" "Orientation3D" "Utils3D" "Stage3D"
-  "Context3D" "Program3D" "IndexBuffer3D" "VertexBuffer3D" "Texture" "Telemetry"
-  "Sample" "StackFrame" "DeleteObjectSample" "NewObjectSample" "Mutex" "Condition"
-  "FileFilter" "IEventDispatcher" "IDynamicPropertyOutput" "IDynamicPropertyWriter"
-  "ShaderParameterType" "ShaderPrecision" "HTTPStatusEvent" "ActivityEvent"
-  "StageVideoEvent" "StageVideoAvailabilityEvent" "VideoEvent" "DRMStatusEvent"
-  "DRMErrorEvent" "OutputProgressEvent" "ShaderEvent" "UncaughtErrorEvent"
-  "AVM1Movie" "DateTimeFormatter" "NumberFormatter" "Collator" "CurrencyFormatter"
-  "LocaleID" "DateTimeNameContext" "DateTimeNameStyle" "DateTimeStyle"
-  "NationalDigitsType" "StringTools" "EReg" "Std" "Type" "Reflect" )
-
-(defun hle-avm2-find (cpu name-ea name-len)
-  (declare (type isa.avm2:avm2 cpu) (type u32 name-ea name-len))
-  (declare (ignore cpu))
-  (avm2-known-class-p name-ea name-len))
 
 (defun hle-obj-set-int (cpu o key v)
   (declare (type isa.avm2:avm2 cpu) (type u32 o key v))
@@ -15841,9 +15284,9 @@
           (isa.avm2:avm2-make-str cpu buf out)))))
 
 (defun hle-avm2-obj-cls (o)
-  "the class record of AVM2 object O"
+  "the record whose natives the AVM2 object O answers: of its class or of a superclass"
   (declare (type u32 o))
-  (with-isa (isa.avm2:avm2) (mem 32 (+ o isa.avm2:+avm2-obj-cls+))))
+  (if (= o 0) 0 (vm2-family o)))
 
 (defun hle-avm2-frame-target (cpu mid tag val)
   "the 1-based target frame named by an AVM2 goto argument, or 0 when invalid"
@@ -16040,100 +15483,13 @@
         (declare (type u32 ks))
         (when (/= ks 0)
           (setq rtag isa.avm2:+t-str+ rval (wrap 64 ks)))))
-    ;; Function.prototype.call and apply: invoke the function value
-    (when (and (= rtag isa.avm2:+t-fn+)
-               (or (and (= name-len 4) (bytes= name-ea "call"))
-                   (and (= name-len 5) (bytes= name-ea "apply"))))
-      (let ((base (wrap 16 (- sp nargs 1))))
-        (declare (type u16 base))
-        (cond
-          ((and (= name-len 4) (>= nargs 1))
-           (let ((i 0))
-             (declare (type u32 i))
-             (loop while (< i nargs) do
-               (let ((src (wrap 16 (+ base 1 i)))
-                     (dst (wrap 16 (+ base i))))
-                 (setf (aref (isa.avm2:avm2-tags cpu) dst)
-                       (aref (isa.avm2:avm2-tags cpu) src)
-                       (aref (isa.avm2:avm2-vals cpu) dst)
-                       (aref (isa.avm2:avm2-vals cpu) src)))
-               (setq i (+ i 1)))
-             (setf (isa.avm2:avm2-sp cpu) (wrap 16 (- sp 1)))
-             (when (= (avm2-fnval-enter cpu rval (- nargs 1)) 1)
-               (when (= retp 0)
-                 (setf (aref (isa.avm2:avm2-vals cpu)
-                             (wrap 16 (+ (isa.avm2:avm2-fl cpu) isa.avm2:+link-drop+)))
-                       1))
-               (return-from hle-avm2-call 2))))
-          ((and (= name-len 5) (>= nargs 1))
-           (let* ((ai (wrap 16 (+ base 2)))
-                  (at (if (>= nargs 2) (aref (isa.avm2:avm2-tags cpu) ai) isa.avm2:+t-null+))
-                  (av (if (>= nargs 2) (wrap 32 (aref (isa.avm2:avm2-vals cpu) ai)) 0)))
-             (declare (type u16 ai) (type u8 at) (type u32 av))
-             (if (and (>= nargs 2)
-                      (or (= at isa.avm2:+t-arr+) (= at isa.avm2:+t-obj+))
-                      (/= av 0))
-                 (let ((vn (avm2-arr-len av))
-                       (tt (aref (isa.avm2:avm2-tags cpu) (wrap 16 (+ base 1))))
-                       (tv (aref (isa.avm2:avm2-vals cpu) (wrap 16 (+ base 1))))
-                       (i 0))
-                   (declare (type u32 vn i) (type u8 tt) (type u64 tv))
-                   (setf (aref (isa.avm2:avm2-tags cpu) base) tt
-                         (aref (isa.avm2:avm2-vals cpu) base) tv)
-                   (loop while (< i vn) do
-                     (let ((ks (isa.avm2:avm2-key-str cpu isa.avm2:+t-int+ (wrap 64 i))))
-                       (declare (type u32 ks))
-                       (if (and (/= ks 0)
-                                (= (avm2-obj-find-raw av (+ ks isa.avm2:+avm2-str-data+)
-                                                      (with-isa (isa.avm2:avm2)
-                                                        (mem 32 (+ ks isa.avm2:+avm2-str-len+)))) 1))
-                           (setf (aref (isa.avm2:avm2-tags cpu) (wrap 16 (+ base 1 i)))
-                                 *rt-find-tag*
-                                 (aref (isa.avm2:avm2-vals cpu) (wrap 16 (+ base 1 i)))
-                                 *rt-find-val*)
-                           (setf (aref (isa.avm2:avm2-tags cpu) (wrap 16 (+ base 1 i)))
-                                 isa.avm2:+t-undef+
-                                 (aref (isa.avm2:avm2-vals cpu) (wrap 16 (+ base 1 i)))
-                                 0)))
-                     (setq i (+ i 1)))
-                   (setf (isa.avm2:avm2-sp cpu) (wrap 16 (+ base 1 vn)))
-                   (when (= (avm2-fnval-enter cpu rval vn) 1)
-                     (when (= retp 0)
-                       (setf (aref (isa.avm2:avm2-vals cpu)
-                                   (wrap 16 (+ (isa.avm2:avm2-fl cpu) isa.avm2:+link-drop+)))
-                             1))
-                     (return-from hle-avm2-call 2)))
-                 (progn
-                   (setf (isa.avm2:avm2-sp cpu) base)
-                   (when (/= retp 0)
-                     (avm2-push-rt cpu isa.avm2:+t-undef+ 0))
-                   (return-from hle-avm2-call 1))))))))
-    ;; toString and valueOf on values that are not plain strings
-    (when (and (<= 0 nargs 1)
-               (or (and (= name-len 8) (bytes= name-ea "toString")
-                        (not (and (= rtag isa.avm2:+t-obj+)
-                                  (let ((gc (hle-avm2-obj-cls (wrap 32 rval))))
-                                    (declare (type u32 gc))
-                                    (or (and (/= *hle-point-class* 0)
-                                             (= gc *hle-point-class*))
-                                        (and (/= *hle-rect-class* 0)
-                                             (= gc *hle-rect-class*))
-                                        (and (/= *hle-matrix-class* 0)
-                                             (= gc *hle-matrix-class*)))))))
-                   (and (= name-len 7) (bytes= name-ea "valueOf")))
-               (not (and (= rtag isa.avm2:+t-obj+) (/= *hle-bytearray-class* 0)
-                         (= (hle-avm2-obj-cls (wrap 32 rval))
-                            *hle-bytearray-class*))))
-      (let ((base (wrap 16 (- sp nargs 1))))
-        (declare (type u16 base))
-        (setf (isa.avm2:avm2-sp cpu) base)
-        (when (/= retp 0)
-          (if (= name-len 8)
-              (let ((ks (hle-avm2-val-to-str cpu rtag rval)))
-                (declare (type u32 ks))
-                (avm2-push-rt cpu isa.avm2:+t-str+ (wrap 64 ks)))
-              (avm2-push-rt cpu rtag rval)))
-        (return-from hle-avm2-call 1)))
+    
+    ;; valueOf of a primitive
+    (when (and (= nargs 0) (<= isa.avm2:+t-bool+ rtag isa.avm2:+t-str+)
+               (= name-len 7) (bytes= name-ea "valueOf"))
+      (setf (isa.avm2:avm2-sp cpu) (wrap 16 (- sp 1)))
+      (when (/= retp 0) (avm2-push-rt cpu rtag rval))
+      (return-from hle-avm2-call 1))
     ;; String receiver methods
     (when (= rtag isa.avm2:+t-str+)
       (let ((base (wrap 16 (- sp nargs 1)))
@@ -16157,7 +15513,7 @@
                  (a1 (wrap 16 (+ a0 1))))
              (declare (type u8 t0) (type u64 v0) (type u16 a1))
              (if (= t0 isa.avm2:+t-str+)
-                 (let ((from (isa.avm2:avm2-to-i32 (aref (isa.avm2:avm2-tags cpu) a1)
+                 (let ((from (hle-to-s32 (aref (isa.avm2:avm2-tags cpu) a1)
                                                     (aref (isa.avm2:avm2-vals cpu) a1)))
                        (r 0))
                    (declare (type s32 from r))
@@ -16183,7 +15539,7 @@
              (when (/= retp 0) (avm2-push-rt cpu isa.avm2:+t-int+ (wrap 64 r)))
              (return-from hle-avm2-call 1)))
           ((and (= nargs 1) (= name-len 6) (bytes= name-ea "charAt"))
-           (let* ((idx (isa.avm2:avm2-to-i32 (aref (isa.avm2:avm2-tags cpu) a0)
+           (let* ((idx (hle-to-s32 (aref (isa.avm2:avm2-tags cpu) a0)
                                              (aref (isa.avm2:avm2-vals cpu) a0)))
                   (sl (wrap 32 (hle-avm2-str-length s)))
                   (r (if (and (>= idx 0) (< idx sl))
@@ -16194,15 +15550,17 @@
              (when (/= retp 0) (avm2-push-rt cpu isa.avm2:+t-str+ (wrap 64 r)))
              (return-from hle-avm2-call 1)))
           ((and (= nargs 1) (= name-len 10) (bytes= name-ea "charCodeAt"))
-           (let* ((idx (isa.avm2:avm2-to-i32 (aref (isa.avm2:avm2-tags cpu) a0)
+           (let* ((idx (hle-to-s32 (aref (isa.avm2:avm2-tags cpu) a0)
                                              (aref (isa.avm2:avm2-vals cpu) a0)))
                   (sl (wrap 32 (hle-avm2-str-length s)))
-                  (r (if (and (>= idx 0) (< idx sl))
-                         (hle-avm2-str-byte s (wrap 32 idx))
-                         0)))
-             (declare (type s32 idx) (type u32 sl r))
+                  (in (b2i (and (>= idx 0) (< idx sl)))))
+             (declare (type s32 idx) (type u32 sl in))
              (setf (isa.avm2:avm2-sp cpu) base)
-             (when (/= retp 0) (avm2-push-rt cpu isa.avm2:+t-int+ (wrap 64 r)))
+             (when (/= retp 0)
+               (if (= in 1)
+                   (avm2-push-rt cpu isa.avm2:+t-num+
+                                 (int-to-f :f64 :rne (hle-avm2-str-byte s (wrap 32 idx))))
+                   (avm2-push-rt cpu isa.avm2:+t-num+ #x7FF8000000000000)))
              (return-from hle-avm2-call 1)))
           ((and (<= 1 nargs 2)
                 (or (and (= name-len 9) (bytes= name-ea "substring"))
@@ -16466,7 +15824,7 @@
     ;; StyleSheet.parseCSS returns a style sheet object
     (when (and (= nargs 1) (= name-len 8) (bytes= name-ea "parseCSS"))
       (let* ((base (wrap 16 (- sp 2)))
-             (o (isa.avm2:avm2-make-obj cpu *hle-more-class* 8)))
+             (o (isa.avm2:avm2-make-obj cpu (api-class "StyleSheet") 8)))
         (declare (type u16 base) (type u32 o))
         (setf (isa.avm2:avm2-sp cpu) base)
         (when (/= retp 0)
@@ -16552,28 +15910,7 @@
               (aref (isa.avm2:avm2-vals cpu) base) rv
               (isa.avm2:avm2-sp cpu) (wrap 16 (+ base 1)))
         (return-from hle-avm2-call 1)))
-    ;; Object.prototype.hasOwnProperty / propertyIsEnumerable
-    (when (and (= nargs 1)
-               (or (and (= name-len 14) (bytes= name-ea "hasOwnProperty"))
-                   (and (= name-len 20) (bytes= name-ea "propertyIsEnumerable"))))
-      (let* ((base (wrap 16 (- sp 2)))
-             (ai (wrap 16 (+ base 1)))
-             (at (aref (isa.avm2:avm2-tags cpu) ai))
-             (av (aref (isa.avm2:avm2-vals cpu) ai))
-             (ks (isa.avm2:avm2-key-str cpu at av))
-             (found 0))
-        (declare (type u16 base ai) (type u8 at) (type u64 av) (type u32 ks found))
-        (when (and (/= ks 0)
-                   (or (= rtag isa.avm2:+t-obj+) (= rtag isa.avm2:+t-arr+)))
-          (let ((kl (with-isa (isa.avm2:avm2)
-                      (mem 32 (+ ks isa.avm2:+avm2-str-len+)))))
-            (declare (type u32 kl))
-            (when (= (avm2-obj-find-raw (wrap 32 rval)
-                                        (+ ks isa.avm2:+avm2-str-data+) kl) 1)
-              (setq found 1))))
-        (setf (isa.avm2:avm2-sp cpu) base)
-        (when (/= retp 0) (avm2-push-rt cpu isa.avm2:+t-bool+ found))
-        (return-from hle-avm2-call 1)))
+
     ;; ByteArray read and write methods
     (when (and (= rtag isa.avm2:+t-obj+) (/= *hle-bytearray-class* 0)
                (= (hle-avm2-obj-cls (wrap 32 rval))
@@ -16927,226 +16264,20 @@
            (setf (isa.avm2:avm2-sp cpu) base)
            (when (/= retp 0) (avm2-push-rt cpu isa.avm2:+t-undef+ 0))
            (return-from hle-avm2-call 1)))))
-    ;; Array methods on new Array() and array literals
-    (when (and (/= *hle-array-class* 0)
-               (or (= rtag isa.avm2:+t-arr+)
-                   (and (= rtag isa.avm2:+t-obj+)
-                        (let ((cl (hle-avm2-obj-cls (wrap 32 rval))))
-                          (declare (type u32 cl))
-                          (or (= cl *hle-array-class*)
-                              (and (/= *hle-vector-class* 0)
-                                   (= cl *hle-vector-class*)))))))
-      (let ((base (wrap 16 (- sp nargs 1)))
-            (o (wrap 32 rval)))
-        (declare (type u16 base) (type u32 o))
-        (cond
-          ((and (>= nargs 1) (= name-len 4) (bytes= name-ea "push"))
-           (let ((vn (avm2-arr-len o))
-                 (i 0))
-             (declare (type u32 vn i))
-             (loop while (< i nargs) do
-               (let ((ks (isa.avm2:avm2-key-str cpu isa.avm2:+t-int+ (wrap 64 (+ vn i))))
-                     (ai (wrap 16 (+ base 1 i))))
-                 (declare (type u32 ks) (type u16 ai))
-                 (when (/= ks 0)
-                   (isa.avm2:avm2-obj-set cpu o ks
-                                          (aref (isa.avm2:avm2-tags cpu) ai)
-                                          (aref (isa.avm2:avm2-vals cpu) ai))))
-               (setq i (+ i 1)))
-             (setf (isa.avm2:avm2-sp cpu) base)
-             (when (/= retp 0)
-               (avm2-push-rt cpu isa.avm2:+t-int+ (wrap 64 (+ vn nargs))))
-             (return-from hle-avm2-call 1)))
-          ((and (<= 0 nargs 1) (= name-len 4) (bytes= name-ea "join"))
-           (let* ((vn (avm2-arr-len o))
-                  (sep 0)
-                  (seplen 0)
-                  (total 0)
-                  (ok 1))
-             (declare (type u32 vn sep seplen total ok))
-             (when (and (= nargs 1)
-                        (= (aref (isa.avm2:avm2-tags cpu) (wrap 16 (+ base 1)))
-                           isa.avm2:+t-str+))
-               (setq sep (wrap 32 (aref (isa.avm2:avm2-vals cpu) (wrap 16 (+ base 1)))))
-               (setq seplen (wrap 32 (hle-avm2-str-length sep))))
-             (when (= nargs 0)
-               (setq sep (isa.avm2:avm2-make-str-lit cpu ",")
-                     seplen (wrap 32 (hle-avm2-str-length sep))))
-             ;; first pass: total length
-             (let ((i 0))
-               (declare (type u32 i))
-               (loop while (and (< i vn) (= ok 1)) do
-                 (when (and (> i 0) (> seplen 0))
-                   (setq total (wrap 32 (+ total seplen))))
-                 (let ((ks (isa.avm2:avm2-key-str cpu isa.avm2:+t-int+ (wrap 64 i))))
-                   (declare (type u32 ks))
-                   (if (and (/= ks 0)
-                            (= (avm2-obj-find-raw o (+ ks isa.avm2:+avm2-str-data+)
-                                                  (with-isa (isa.avm2:avm2)
-                                                    (mem 32 (+ ks isa.avm2:+avm2-str-len+)))) 1))
-                       (let ((st *rt-find-tag*) (sv *rt-find-val*))
-                         (declare (type u8 st) (type u64 sv))
-                         (unless (or (= st isa.avm2:+t-undef+) (= st isa.avm2:+t-null+))
-                           (let ((sr (hle-avm2-val-to-str cpu st sv)))
-                             (declare (type u32 sr))
-                             (setq total (wrap 32 (+ total (hle-avm2-str-length sr)))))))
-                       nil))
-                 (setq i (+ i 1))))
-             (let ((buf (isa.avm2:avm2-alloc cpu (if (= total 0) 1 total)))
-                   (pos 0)
-                   (i 0))
-               (declare (type u32 buf pos i))
-               (if (/= buf 0)
-                   (progn
-                     (loop while (< i vn) do
-                       (when (and (> i 0) (> seplen 0))
-                         (let ((j 0))
-                           (declare (type u32 j))
-                           (loop while (< j seplen) do
-                             (mem-write 8 (+ buf pos) (hle-avm2-str-byte sep j))
-                             (setq pos (+ pos 1) j (+ j 1)))))
-                       (let ((ks (isa.avm2:avm2-key-str cpu isa.avm2:+t-int+ (wrap 64 i))))
-                         (declare (type u32 ks))
-                         (when (and (/= ks 0)
-                                    (= (avm2-obj-find-raw o (+ ks isa.avm2:+avm2-str-data+)
-                                                          (with-isa (isa.avm2:avm2)
-                                                            (mem 32 (+ ks isa.avm2:+avm2-str-len+)))) 1))
-                           (let ((st *rt-find-tag*) (sv *rt-find-val*))
-                             (declare (type u8 st) (type u64 sv))
-                             (unless (or (= st isa.avm2:+t-undef+) (= st isa.avm2:+t-null+))
-                               (let* ((sr (hle-avm2-val-to-str cpu st sv))
-                                      (rl (wrap 32 (hle-avm2-str-length sr)))
-                                      (j 0))
-                                 (declare (type u32 sr rl j))
-                                 (loop while (< j rl) do
-                                   (mem-write 8 (+ buf pos) (hle-avm2-str-byte sr j))
-                                   (setq pos (+ pos 1) j (+ j 1))))))))
-                       (setq i (+ i 1)))
-                     (let ((res (isa.avm2:avm2-make-str cpu buf pos)))
-                       (declare (type u32 res))
-                       (setf (isa.avm2:avm2-sp cpu) base)
-                       (when (/= retp 0)
-                         (avm2-push-rt cpu isa.avm2:+t-str+ (wrap 64 res)))
-                       (return-from hle-avm2-call 1)))))
-             (setf (isa.avm2:avm2-sp cpu) base)
-             (when (/= retp 0)
-               (avm2-push-rt cpu isa.avm2:+t-str+ (wrap 64 (isa.avm2:avm2-make-str-lit cpu ""))))
-             (return-from hle-avm2-call 1)))
-          ((and (= nargs 0) (= name-len 3) (bytes= name-ea "pop"))
-           (let* ((vn (avm2-arr-len o))
-                  (rt isa.avm2:+t-undef+)
-                  (rv 0))
-             (declare (type u32 vn) (type u8 rt) (type u64 rv))
-             (when (> vn 0)
-               (let ((ks (isa.avm2:avm2-key-str cpu isa.avm2:+t-int+ (wrap 64 (- vn 1)))))
-                 (declare (type u32 ks))
-                 (when (/= ks 0)
-                   (let ((kl (with-isa (isa.avm2:avm2)
-                               (mem 32 (+ ks isa.avm2:+avm2-str-len+)))))
-                     (declare (type u32 kl))
-                     (when (= (avm2-obj-find-raw o (+ ks isa.avm2:+avm2-str-data+) kl) 1)
-                       (setq rt *rt-find-tag* rv *rt-find-val*))
-                     (avm2-obj-del-raw o (+ ks isa.avm2:+avm2-str-data+) kl)))))
-             (setf (isa.avm2:avm2-sp cpu) base)
-             (when (/= retp 0) (avm2-push-rt cpu rt rv))
-             (return-from hle-avm2-call 1)))
-          ((and (= nargs 0) (= name-len 5) (bytes= name-ea "shift"))
-           (let* ((vn (avm2-arr-len o))
-                  (rt isa.avm2:+t-undef+)
-                  (rv 0))
-             (declare (type u32 vn) (type u8 rt) (type u64 rv))
-             (when (> vn 0)
-               (let ((ks (isa.avm2:avm2-key-str cpu isa.avm2:+t-int+ 0)))
-                 (declare (type u32 ks))
-                 (when (/= ks 0)
-                   (let ((kl (with-isa (isa.avm2:avm2)
-                               (mem 32 (+ ks isa.avm2:+avm2-str-len+)))))
-                     (declare (type u32 kl))
-                     (when (= (avm2-obj-find-raw o (+ ks isa.avm2:+avm2-str-data+) kl) 1)
-                       (setq rt *rt-find-tag* rv *rt-find-val*))
-                     ;; shift remaining entries down one index
-                     (let ((i 1))
-                       (declare (type u32 i))
-                       (loop while (< i vn) do
-                         (let ((ki (isa.avm2:avm2-key-str cpu isa.avm2:+t-int+ (wrap 64 i))))
-                           (declare (type u32 ki))
-                           (when (/= ki 0)
-                             (let ((ik (with-isa (isa.avm2:avm2)
-                                         (mem 32 (+ ki isa.avm2:+avm2-str-len+)))))
-                               (declare (type u32 ik))
-                               (when (= (avm2-obj-find-raw o (+ ki isa.avm2:+avm2-str-data+) ik) 1)
-                                 (let ((kt *rt-find-tag*) (kv *rt-find-val*)
-                                       (kd (isa.avm2:avm2-key-str cpu isa.avm2:+t-int+ (wrap 64 (- i 1)))))
-                                   (declare (type u8 kt) (type u64 kv) (type u32 kd))
-                                   (when (/= kd 0)
-                                     (isa.avm2:avm2-obj-set cpu o kd kt kv)))))))
-                         (setq i (+ i 1)))
-                     (let ((klast (isa.avm2:avm2-key-str cpu isa.avm2:+t-int+ (wrap 64 (- vn 1)))))
-                       (declare (type u32 klast))
-                       (when (/= klast 0)
-                         (let ((ll (with-isa (isa.avm2:avm2)
-                                     (mem 32 (+ klast isa.avm2:+avm2-str-len+)))))
-                           (declare (type u32 ll))
-                           (avm2-obj-del-raw o (+ klast isa.avm2:+avm2-str-data+) ll)))))))))
-             (setf (isa.avm2:avm2-sp cpu) base)
-             (when (/= retp 0) (avm2-push-rt cpu rt rv))
-             (return-from hle-avm2-call 1)))
-          ((and (>= nargs 2) (= name-len 6) (bytes= name-ea "splice"))
-           (let ((vn (avm2-arr-len o))
-                 (start 0)
-                 (del 0)
-                 (removed 0)
-                 (ret 0))
-             (declare (type u32 vn del removed ret) (type s32 start))
-             (setq start (sext 32 (wrap 32 (isa.avm2:avm2-to-i32
-                                            (aref (isa.avm2:avm2-tags cpu) (wrap 16 (+ base 1)))
-                                            (aref (isa.avm2:avm2-vals cpu) (wrap 16 (+ base 1)))))))
-             (setq del (wrap 32 (isa.avm2:avm2-to-u32
-                                 (aref (isa.avm2:avm2-tags cpu) (wrap 16 (+ base 2)))
-                                 (aref (isa.avm2:avm2-vals cpu) (wrap 16 (+ base 2))))))
-             (when (< start 0) (setq start (+ start (wrap 32 vn))))
-             (when (< start 0) (setq start 0))
-             (when (> start vn) (setq start vn))
-             (when (> del (- vn start)) (setq del (- vn start)))
-             (setq ret (isa.avm2:avm2-make-obj cpu *hle-array-class* 8))
-             (loop while (< removed del) do
-               (let ((si (wrap 32 (+ start removed))))
-                 (declare (type u32 si))
-                 (let ((ks (isa.avm2:avm2-key-str cpu isa.avm2:+t-int+ (wrap 64 si))))
-                   (declare (type u32 ks))
-                   (when (and (/= ks 0) (= (hle-obj-find o ks) 1))
-                     (when (/= ret 0)
-                       (hle-avm2-arr-add cpu ret removed *rt-find-tag* *rt-find-val*))))
-                 ;; shift the entries above SI down one
-                 (let ((j si))
-                   (declare (type u32 j))
-                   (loop while (< (+ j 1) vn) do
-                     (let ((kj (isa.avm2:avm2-key-str cpu isa.avm2:+t-int+ (wrap 64 j)))
-                           (kn (isa.avm2:avm2-key-str cpu isa.avm2:+t-int+ (wrap 64 (+ j 1)))))
-                       (declare (type u32 kj kn))
-                       (when (and (/= kn 0) (= (hle-obj-find o kn) 1))
-                         (let ((kt *rt-find-tag*) (kv *rt-find-val*))
-                           (declare (type u8 kt) (type u64 kv))
-                           (when (/= kj 0)
-                             (isa.avm2:avm2-obj-set cpu o kj kt kv)))))
-                     (setq j (+ j 1)))
-                   (hle-avm2-arr-del cpu o (- vn 1))))
-               (setq vn (- vn 1) removed (+ removed 1)))
-             (setf (isa.avm2:avm2-sp cpu) base)
-             (when (/= retp 0)
-               (avm2-push-rt cpu isa.avm2:+t-obj+ (wrap 64 ret)))
-             (return-from hle-avm2-call 1)))
-          ((and (<= 1 nargs 2) (= name-len 5) (bytes= name-ea "slice"))
-           (setf (isa.avm2:avm2-sp cpu) base)
-           (when (/= retp 0) (avm2-push-rt cpu rtag (wrap 64 o)))
-           (return-from hle-avm2-call 1)))))
+    (when (and (/= name-ea 0)
+               (= (hle-sys-call cpu rtag rval (isa.avm2:avm2-atom-bytes cpu name-ea name-len) nargs retp) 1))
+      (return-from hle-avm2-call 1))
+    ;; Array and Vector methods
+    (let ((h (hle-arr-call cpu rtag rval name-ea name-len nargs retp)))
+      (declare (type u32 h))
+      (when (/= h 0) (return-from hle-avm2-call h)))
     ;; SharedObject.getLocal / getRemote: a fresh object with a data object and,
     ;; for getLocal, the persisted slot properties when a slot exists
     (when (and (or (and (= name-len 8) (bytes= name-ea "getLocal"))
                    (and (= name-len 9) (bytes= name-ea "getRemote")))
                (/= *hle-more-class* 0))
       (let* ((base (wrap 16 (- sp nargs 1)))
-             (so (isa.avm2:avm2-make-obj cpu *hle-more-class* 8))
+             (so (isa.avm2:avm2-make-obj cpu (api-class "SharedObject") 8))
              (name-s 0))
         (declare (type u16 base) (type u32 so name-s))
         (when (and (/= so 0) (= name-len 8) (>= nargs 1))
@@ -18632,83 +17763,38 @@
         (return-from hle-avm2-call 1)))
     (when (and (= name-len 5) (bytes= name-ea "trace"))
       (let ((base (wrap 16 (- sp nargs 1))))
+        (declare (type u16 base))
+        ;; every argument becomes a string before the line starts: a toString can trace too
         (dotimes (i nargs)
-          (when (> i 0) (host-write-string " "))
-          (let ((idx (wrap 16 (+ base 1 i))))
-            (avm2-print-val (aref (isa.avm2:avm2-tags cpu) idx)
-                            (aref (isa.avm2:avm2-vals cpu) idx))))
+          (let* ((idx (wrap 16 (+ base 1 i))) (s (hle-avm2-val-to-str cpu (tag-at idx) (val-at idx))))
+            (declare (type u16 idx) (type u32 s))
+            (when (= *vm2-err* 1) (return-from hle-avm2-call 1))
+            (setf (val-at idx) (wrap 64 s))))
+        (dotimes (i nargs)
+          (let ((s (wrap 32 (val-at (+ base 1 i)))))
+            (declare (type u32 s))
+            (when (> i 0) (host-write-string " "))
+            (host-write-bytes (+ s isa.avm2:+avm2-str-data+) (hle-str-len s))))
         (host-newline)
         (setf (isa.avm2:avm2-sp cpu) base)
         (when (/= retp 0) (avm2-push-rt cpu isa.avm2:+t-undef+ 0))
         (return-from hle-avm2-call 1)))
-    ;; flash.utils.getQualifiedClassName: the name of the argument's class
-    (when (and (= name-len 21) (bytes= name-ea "getQualifiedClassName") (>= nargs 1))
-      (let* ((base (wrap 16 (- sp nargs 1)))
-             (ai (wrap 16 (+ base 1)))
-             (at (aref (isa.avm2:avm2-tags cpu) ai))
-             (av (aref (isa.avm2:avm2-vals cpu) ai))
-             (res 0))
-        (declare (type u16 base ai) (type u8 at) (type u64 av) (type u32 res))
-        (cond
-          ((= at isa.avm2:+t-str+)
-           (setq res (isa.avm2:avm2-make-str-lit cpu "String")))
-          ((= at isa.avm2:+t-num+)
-           (setq res (isa.avm2:avm2-make-str-lit cpu "Number")))
-          ((= at isa.avm2:+t-int+)
-           (setq res (isa.avm2:avm2-make-str-lit cpu "int")))
-          ((= at isa.avm2:+t-uint+)
-           (setq res (isa.avm2:avm2-make-str-lit cpu "uint")))
-          ((= at isa.avm2:+t-bool+)
-           (setq res (isa.avm2:avm2-make-str-lit cpu "Boolean")))
-          ((= at isa.avm2:+t-null+)
-           (setq res (isa.avm2:avm2-make-str-lit cpu "null")))
-          ((or (= at isa.avm2:+t-obj+) (= at isa.avm2:+t-cls+))
-           (let ((rec (if (= at isa.avm2:+t-cls+)
-                          (wrap 32 av)
-                          (hle-avm2-obj-cls (wrap 32 av)))))
-             (declare (type u32 rec))
-             (when (/= rec 0)
-               ;; an ABC class answers from its instance name multiname
-               (let ((inst (mem-read 32 (+ rec isa.avm2:+avm2-cls-inst+))))
-                 (declare (type u32 inst))
-                 (when (/= inst 0)
-                   (let ((unit (rt-class-unit cpu inst))
-                         (saved (isa.avm2:avm2-abc cpu)))
-                     (declare (type u32 unit saved))
-                     (setf (isa.avm2:avm2-abc cpu) unit)
-                     (let ((mn (mem-read 32 (+ inst abc-i-name))))
-                       (declare (type u32 mn))
-                       (let ((ea (abc-mn-str mn))
-                             (len *rt-mn-len*))
-                         (declare (type u32 ea len))
-                         (when (/= ea 0)
-                           (setq res (isa.avm2:avm2-make-str cpu ea len)))))
-                     (setf (isa.avm2:avm2-abc cpu) saved))))
-               ;; a builtin class answers by its class record
-               (when (= res 0)
-                 (cond
-                   ((and (/= *hle-array-class* 0) (= rec *hle-array-class*))
-                    (setq res (isa.avm2:avm2-make-str-lit cpu "Array")))
-                   ((and (/= *hle-vector-class* 0) (= rec *hle-vector-class*))
-                    (setq res (isa.avm2:avm2-make-str-lit cpu "Vector")))
-                   ((and (/= *hle-dictionary-class* 0) (= rec *hle-dictionary-class*))
-                    (setq res (isa.avm2:avm2-make-str-lit cpu "Dictionary")))
-                   ((and (/= *hle-bytearray-class* 0) (= rec *hle-bytearray-class*))
-                    (setq res (isa.avm2:avm2-make-str-lit cpu "ByteArray")))
-                   ((and (/= *hle-date-class* 0) (= rec *hle-date-class*))
-                    (setq res (isa.avm2:avm2-make-str-lit cpu "Date")))
-                   ((and (/= *hle-event-class* 0) (= rec *hle-event-class*))
-                    (setq res (isa.avm2:avm2-make-str-lit cpu "EventDispatcher")))
-                   ((and (/= *hle-eventobj-class* 0) (= rec *hle-eventobj-class*))
-                    (setq res (isa.avm2:avm2-make-str-lit cpu "Event")))
-                   ((and (/= *hle-display-class* 0) (= rec *hle-display-class*))
-                    (setq res (isa.avm2:avm2-make-str-lit cpu "Object")))
-                   ((and (/= *hle-more-class* 0) (= rec *hle-more-class*))
-                    (setq res (isa.avm2:avm2-make-str-lit cpu "Object")))
-                   (t nil)))))))
+    ;; flash.utils.getQualifiedClassName and getQualifiedSuperclassName
+    (when (and (>= nargs 1)
+               (or (and (= name-len 21) (bytes= name-ea "getQualifiedClassName"))
+                   (and (= name-len 26) (bytes= name-ea "getQualifiedSuperclassName"))))
+      (let* ((base (wrap 16 (- sp nargs 1))) (ai (wrap 16 (+ base 1))) (at (tag-at ai))
+             (rec (if (= at isa.avm2:+t-cls+) (wrap 32 (val-at ai)) (vm2-value-class cpu at (val-at ai))))
+             (nm 0))
+        (declare (type u16 base ai) (type u8 at) (type u32 rec nm))
+        (when (and (= name-len 26) (/= rec 0)) (setq rec (cls-word rec isa.avm2:+avm2-cls-sup+)))
+        (setq nm (cond ((/= rec 0) (cls-word rec isa.avm2:+avm2-cls-name+))
+                       ((= name-len 26) 0)
+                       ((= at isa.avm2:+t-undef+) (lit "void"))
+                       (t (lit "null"))))
         (setf (isa.avm2:avm2-sp cpu) base)
         (when (/= retp 0)
-          (avm2-push-rt cpu isa.avm2:+t-str+ (wrap 64 res)))
+          (avm2-push-rt cpu (if (= nm 0) isa.avm2:+t-null+ isa.avm2:+t-str+) (wrap 64 nm)))
         (return-from hle-avm2-call 1)))
     ;; flash.text.Font static methods
     (when (and (= name-len 14) (bytes= name-ea "enumerateFonts")
@@ -18852,34 +17938,15 @@
               (avm2-push-rt cpu isa.avm2:+t-undef+ 0)))
         (return-from hle-avm2-call 1)))
     (when (and (= name-len 19) (bytes= name-ea "getDefinitionByName") (>= nargs 1))
-      (let* ((base (wrap 16 (- sp nargs 1)))
-             (ai (wrap 16 (+ base 1)))
-             (at (aref (isa.avm2:avm2-tags cpu) ai))
-             (av (aref (isa.avm2:avm2-vals cpu) ai))
-             (s (if (= at isa.avm2:+t-str+) (wrap 32 av)
-                    (hle-avm2-val-to-str cpu at av)))
-             (found 0) (tag 0) (val 0))
-        (declare (type u16 base ai) (type u8 at tag) (type u64 av val)
-                 (type u32 s found))
-        (when (/= s 0)
-          (let* ((len (wrap 32 (hle-avm2-str-length s)))
-                 (ea (wrap 32 (+ s isa.avm2:+avm2-str-data+)))
-                 (g (isa.avm2:avm2-globals cpu))
-                 (start 0) (i 0))
-            (declare (type u32 len ea g start i))
-            (loop while (< i len) do
-              (when (= (hle-avm2-str-byte s i) 46) (setq start (+ i 1)))
-              (setq i (+ i 1)))
-            (when (= (avm2-obj-find-raw g ea len) 1)
-              (setq found 1 tag *rt-find-tag* val *rt-find-val*))
-            (when (and (= found 0) (> start 0))
-              (when (= (avm2-obj-find-raw g (wrap 32 (+ ea start)) (- len start)) 1)
-                (setq found 1 tag *rt-find-tag* val *rt-find-val*)))))
+      (let* ((base (wrap 16 (- sp nargs 1))) (ai (wrap 16 (+ base 1)))
+             (s (hle-avm2-val-to-str cpu (tag-at ai) (val-at ai)))
+             (rec (if (= s 0) 0 (avm2-class-by-name cpu (+ s isa.avm2:+avm2-str-data+) (hle-str-len s)))))
+        (declare (type u16 base ai) (type u32 s rec))
+        (when (= *vm2-err* 1) (return-from hle-avm2-call 1))
         (setf (isa.avm2:avm2-sp cpu) base)
-        (when (/= retp 0)
-          (if (= found 1)
-              (avm2-push-rt cpu tag val)
-              (avm2-push-rt cpu isa.avm2:+t-undef+ 0)))
+        (when (= rec 0)
+          (return-from hle-avm2-call (throw-ref 1065 "Variable " s " is not defined.")))
+        (when (/= retp 0) (avm2-push-rt cpu isa.avm2:+t-cls+ (wrap 64 rec)))
         (return-from hle-avm2-call 1)))
     (when (and (= name-len 12) (bytes= name-ea "describeType"))
       (let ((base (wrap 16 (- sp nargs 1))))
@@ -19905,7 +18972,7 @@
     (let ((i 0))
       (declare (type u32 i))
       (loop while (< i 20) do
-        (let ((ks (isa.avm2:avm2-key-str cpu isa.avm2:+t-int+ (wrap 64 i))))
+        (let ((ks (avm2-key-str cpu isa.avm2:+t-int+ (wrap 64 i))))
           (declare (type u32 ks))
           (when (/= ks 0)
             (isa.avm2:avm2-obj-set cpu arr ks isa.avm2:+t-int+
@@ -19991,11 +19058,11 @@
   "set up the builtin class instance O of class REC from the arguments at RIDX -> 1, or 0"
   (declare (type isa.avm2:avm2 cpu) (type u32 rec o nargs) (type u16 ridx))
   (when (and (/= rec 0) (/= o 0))
-    (let ((ss (hle-avm2-sound-slot-for-class cpu rec)))
+    (let ((ss (hle-avm2-sound-slot-for-class cpu (avm2-obj-cls o))))
       (declare (type u32 ss))
       (when (/= ss 0)
         (hle-obj-set-int cpu o *hle-snd-slot-str* ss)))
-    (let ((fs (hle-avm2-font-slot-for-class cpu rec)))
+    (let ((fs (hle-avm2-font-slot-for-class cpu (avm2-obj-cls o))))
       (declare (type u32 fs))
       (when (/= fs 0)
         (hle-obj-set-int cpu o *hle-font-slot-str* fs))))
@@ -20449,16 +19516,8 @@
     (when (= (hle-obj-find o *hle-font-slot-str*) 0)
       (hle-obj-set-int cpu o *hle-font-slot-str* 0))
     (return-from hle-avm2-construct 1))
-  (when (and (= rec *hle-array-class*) (/= o 0) (/= *hle-array-class* 0))
-    (dotimes (i nargs)
-      (let ((ks (isa.avm2:avm2-key-str cpu isa.avm2:+t-int+ (wrap 64 i)))
-            (idx (wrap 16 (+ ridx 1 i))))
-        (declare (type u32 ks) (type u16 idx))
-        (when (/= ks 0)
-          (isa.avm2:avm2-obj-set cpu o ks
-                                 (aref (isa.avm2:avm2-tags cpu) idx)
-                                 (aref (isa.avm2:avm2-vals cpu) idx)))))
-    (return-from hle-avm2-construct 1))
+  (when (and (= rec *hle-array-class*) (/= o 0))
+    (return-from hle-avm2-construct (hle-arr-construct cpu o ridx nargs)))
   (when (and (= rec *hle-bitmapdata-class*) (/= o 0) (/= *hle-bitmapdata-class* 0))
     (let ((w 1) (h 1) (tr 1) (fill #xFFFFFFFF))
       (declare (type u32 w h tr fill))
@@ -20698,18 +19757,9 @@
               (setq weak 1)))))
       (hle-dict-weak-set o weak))
     (return-from hle-avm2-construct 1))
-  (when (and (= rec *hle-vector-class*) (/= o 0) (/= *hle-vector-class* 0))
-    ;; new Vector(n) has n undefined entries
-    (when (and (>= nargs 1) (/= *hle-vector-class* 0))
-      (let* ((a0 (wrap 16 (+ ridx 1)))
-             (n (isa.avm2:avm2-to-u32 (aref (isa.avm2:avm2-tags cpu) a0)
-                                      (aref (isa.avm2:avm2-vals cpu) a0))))
-        (declare (type u16 a0) (type u32 n))
-        (let ((i 0))
-          (declare (type u32 i))
-          (loop while (and (< i n) (< i 4096)) do
-            (hle-avm2-arr-add cpu o i isa.avm2:+t-undef+ 0)
-            (setq i (+ i 1))))))
+  (when (and (= rec *hle-vector-class*) (/= o 0))
+    (when (>= nargs 1)
+      (vm2-vector-resize cpu o (isa.avm2:avm2-to-u32 (tag-at (+ ridx 1)) (val-at (+ ridx 1)))))
     (return-from hle-avm2-construct 1))
   (when (and (= rec *hle-date-class*) (/= o 0) (/= *hle-date-class* 0))
     ;; Date(): the time is the deterministic clock, or a single numeric argument
@@ -20882,6 +19932,11 @@
   (declare (type u8 tag) (type u64 val))
   (wrap 32 (isa.avm2:avm2-to-u32 tag val)))
 
+(defun hle-to-s32 (tag val)
+  "ToInt32 of (TAG, VAL), signed"
+  (declare (type u8 tag) (type u64 val))
+  (sext 32 (wrap 32 (isa.avm2:avm2-to-i32 tag val))))
+
 (defun hle-as-i32 (tag val)
   (declare (type u8 tag) (type u64 val))
   (let ((f (isa.avm2:avm2-to-f64 tag val)))
@@ -21052,7 +20107,7 @@
 (defun hle-avm2-arr-u32 (cpu arr idx)
   "element IDX of array ARR as a u32, or 0"
   (declare (type isa.avm2:avm2 cpu) (type u32 arr idx))
-  (let ((ks (isa.avm2:avm2-key-str cpu isa.avm2:+t-int+ (wrap 64 idx))))
+  (let ((ks (avm2-key-str cpu isa.avm2:+t-int+ (wrap 64 idx))))
     (declare (type u32 ks))
     (if (= ks 0)
         0
@@ -21066,7 +20121,7 @@
 (defun hle-avm2-arr-alpha (cpu arr idx)
   "element IDX of array ARR as an alpha byte, or 255"
   (declare (type isa.avm2:avm2 cpu) (type u32 arr idx))
-  (let ((ks (isa.avm2:avm2-key-str cpu isa.avm2:+t-int+ (wrap 64 idx))))
+  (let ((ks (avm2-key-str cpu isa.avm2:+t-int+ (wrap 64 idx))))
     (declare (type u32 ks))
     (if (= ks 0)
         255
@@ -21373,7 +20428,7 @@
   "the LoaderInfo object of the root movie, made on first use, or 0"
   (declare (type isa.avm2:avm2 cpu))
   (when (/= *hle-loaderinfo* 0) (return-from hle-avm2-loaderinfo *hle-loaderinfo*))
-  (let ((li (isa.avm2:avm2-make-obj cpu *hle-more-class* 16)))
+  (let ((li (isa.avm2:avm2-make-obj cpu *hle-loaderinfo-class* 16)))
     (declare (type u32 li))
     (when (= li 0) (return-from hle-avm2-loaderinfo 0))
     (let ((empty (isa.avm2:avm2-make-str-lit cpu "")))
@@ -21389,7 +20444,7 @@
                                isa.avm2:+t-obj+ (wrap 64 doc))
         (isa.avm2:avm2-obj-set cpu li (isa.avm2:avm2-make-str-lit cpu "root")
                                isa.avm2:+t-obj+ (wrap 64 doc))))
-    (let ((params (isa.avm2:avm2-make-obj cpu *hle-more-class* 8)))
+    (let ((params (isa.avm2:avm2-make-obj cpu 0 8)))
       (declare (type u32 params))
       (when (/= params 0)
         (isa.avm2:avm2-obj-set cpu li (isa.avm2:avm2-make-str-lit cpu "parameters")
@@ -21423,6 +20478,8 @@
 
 (defun hle-avm2-get (cpu rtag rval name-ea name-len)
   (declare (type isa.avm2:avm2 cpu) (type u8 rtag) (type u64 rval) (type u32 name-ea name-len))
+  (when (and (/= name-ea 0) (= (hle-sys-get cpu rtag rval (isa.avm2:avm2-atom-bytes cpu name-ea name-len)) 1))
+    (return-from hle-avm2-get 1))
   (when (and (= rtag isa.avm2:+t-obj+) (/= *hle-point-class* 0)
              (= (hle-avm2-obj-cls (wrap 32 rval)) *hle-point-class*)
              (= name-len 6) (bytes= name-ea "length"))
@@ -21481,7 +20538,7 @@
       (declare (type u32 found))
       (let ((go (if (= found 1)
                     (wrap 32 *rt-find-val*)
-                    (isa.avm2:avm2-make-obj cpu *hle-display-class* 8))))
+                    (isa.avm2:avm2-make-obj cpu (api-class "Graphics") 8))))
         (declare (type u32 go))
         (when (/= go 0)
           (when (/= found 1)
@@ -21688,12 +20745,6 @@
        (if (= arr 0)
            (return-from hle-avm2-get (hle-avm2-get-ret cpu isa.avm2:+t-null+ 0))
            (return-from hle-avm2-get (hle-avm2-get-ret cpu isa.avm2:+t-obj+ (wrap 64 arr))))))
-    ((and (= name-len 11) (bytes= name-ea "contextMenu"))
-     (let ((cm (isa.avm2:avm2-make-obj cpu *hle-more-class* 8)))
-       (declare (type u32 cm))
-       (if (= cm 0)
-           (return-from hle-avm2-get (hle-avm2-get-ret cpu isa.avm2:+t-null+ 0))
-           (return-from hle-avm2-get (hle-avm2-get-ret cpu isa.avm2:+t-obj+ (wrap 64 cm))))))
     ((and (= name-len 12) (bytes= name-ea "currentFrame"))
      (let ((mid (mov-of-obj (wrap 32 rval)))
            (o (wrap 32 rval))
@@ -21948,27 +20999,17 @@
     (when (= key rec)
       (return-from hle-avm2-sound-slot-for-class (aref *rt-snd-cls-slot* ci)))
     (let ((res 0)
-          (inst (mem-read 32 (+ rec isa.avm2:+avm2-cls-inst+))))
-      (declare (type u32 res inst))
-      (when (/= inst 0)
-        (let ((unit (rt-class-unit cpu inst))
-              (saved (isa.avm2:avm2-abc cpu)))
-          (declare (type u32 unit saved))
-          (setf (isa.avm2:avm2-abc cpu) unit)
-          (let* ((mn (mem-read 32 (+ inst abc-i-name)))
-                 (ea (abc-mn-str mn))
-                 (len *rt-mn-len*))
-            (declare (type u32 mn ea len))
-            (setf (isa.avm2:avm2-abc cpu) saved)
-            (when (/= ea 0)
-              (let ((cid (rt-sym-char-for-name ea len)))
-                (declare (type u32 cid))
-                (when (/= cid 0)
-                  (let ((slot (dict-find (wrap 16 cid))))
-                    (declare (type u32 slot))
-                    (when (and (/= slot #xFFFFFFFF)
-                               (= (aref *ch-type* slot) swf-tag-define-sound))
-                      (setq res (+ slot 1))))))))))
+          (nm (if (= (mem-read 32 (+ rec isa.avm2:+avm2-cls-inst+)) 0) 0 (vm2-dotted cpu (cls-word rec isa.avm2:+avm2-cls-name+)))))
+      (declare (type u32 res nm))
+      (when (/= nm 0)
+        (let ((cid (rt-sym-char-for-name (+ nm isa.avm2:+avm2-str-data+) (hle-str-len nm))))
+          (declare (type u32 cid))
+          (when (/= cid 0)
+            (let ((slot (dict-find (wrap 16 cid))))
+              (declare (type u32 slot))
+              (when (and (/= slot #xFFFFFFFF)
+                         (= (aref *ch-type* slot) swf-tag-define-sound))
+                (setq res (+ slot 1)))))))
       (setf (aref *rt-snd-cls-key* ci) rec
             (aref *rt-snd-cls-slot* ci) res)
       res)))
@@ -21984,28 +21025,18 @@
     (when (= key rec)
       (return-from hle-avm2-font-slot-for-class (aref *rt-font-cls-slot* ci)))
     (let ((res 0)
-          (inst (mem-read 32 (+ rec isa.avm2:+avm2-cls-inst+))))
-      (declare (type u32 res inst))
-      (when (/= inst 0)
-        (let ((unit (rt-class-unit cpu inst))
-              (saved (isa.avm2:avm2-abc cpu)))
-          (declare (type u32 unit saved))
-          (setf (isa.avm2:avm2-abc cpu) unit)
-          (let* ((mn (mem-read 32 (+ inst abc-i-name)))
-                 (ea (abc-mn-str mn))
-                 (len *rt-mn-len*))
-            (declare (type u32 mn ea len))
-            (setf (isa.avm2:avm2-abc cpu) saved)
-            (when (/= ea 0)
-              (let ((cid (rt-sym-char-for-name ea len)))
-                (declare (type u32 cid))
-                (when (/= cid 0)
-                  (let ((slot (dict-find (wrap 16 cid))))
-                    (declare (type u32 slot))
-                    (when (and (/= slot #xFFFFFFFF)
-                               (or (= (aref *ch-type* slot) swf-tag-define-font2)
-                                   (= (aref *ch-type* slot) swf-tag-define-font3)))
-                      (setq res (+ slot 1))))))))))
+          (nm (if (= (mem-read 32 (+ rec isa.avm2:+avm2-cls-inst+)) 0) 0 (vm2-dotted cpu (cls-word rec isa.avm2:+avm2-cls-name+)))))
+      (declare (type u32 res nm))
+      (when (/= nm 0)
+        (let ((cid (rt-sym-char-for-name (+ nm isa.avm2:+avm2-str-data+) (hle-str-len nm))))
+          (declare (type u32 cid))
+          (when (/= cid 0)
+            (let ((slot (dict-find (wrap 16 cid))))
+              (declare (type u32 slot))
+              (when (and (/= slot #xFFFFFFFF)
+                         (or (= (aref *ch-type* slot) swf-tag-define-font2)
+                             (= (aref *ch-type* slot) swf-tag-define-font3)))
+                (setq res (+ slot 1)))))))
       (setf (aref *rt-font-cls-key* ci) rec
             (aref *rt-font-cls-slot* ci) res)
       res)))
@@ -24518,12 +23549,12 @@
     (declare (type u32 s))
     (setq s (hle-avm2-str-join
              cpu s
-             (isa.avm2:avm2-key-str cpu isa.avm2:+t-num+
+             (avm2-key-str cpu isa.avm2:+t-num+
                                     (hle-mtx-getf o *hle-x-str* 0))))
     (setq s (hle-avm2-str-join cpu s (isa.avm2:avm2-make-str-lit cpu ", y=")))
     (setq s (hle-avm2-str-join
              cpu s
-             (isa.avm2:avm2-key-str cpu isa.avm2:+t-num+
+             (avm2-key-str cpu isa.avm2:+t-num+
                                     (hle-mtx-getf o *hle-y-str* 0))))
     (hle-avm2-str-join cpu s (isa.avm2:avm2-make-str-lit cpu ")"))))
 
@@ -24533,19 +23564,19 @@
   (let ((s (isa.avm2:avm2-make-str-lit cpu "(x=")))
     (declare (type u32 s))
     (setq s (hle-avm2-str-join
-             cpu s (isa.avm2:avm2-key-str cpu isa.avm2:+t-num+
+             cpu s (avm2-key-str cpu isa.avm2:+t-num+
                                           (hle-mtx-getf o *hle-x-str* 0))))
     (setq s (hle-avm2-str-join cpu s (isa.avm2:avm2-make-str-lit cpu ", y=")))
     (setq s (hle-avm2-str-join
-             cpu s (isa.avm2:avm2-key-str cpu isa.avm2:+t-num+
+             cpu s (avm2-key-str cpu isa.avm2:+t-num+
                                           (hle-mtx-getf o *hle-y-str* 0))))
     (setq s (hle-avm2-str-join cpu s (isa.avm2:avm2-make-str-lit cpu ", w=")))
     (setq s (hle-avm2-str-join
-             cpu s (isa.avm2:avm2-key-str cpu isa.avm2:+t-num+
+             cpu s (avm2-key-str cpu isa.avm2:+t-num+
                                           (hle-mtx-getf o *hle-bw-str* 0))))
     (setq s (hle-avm2-str-join cpu s (isa.avm2:avm2-make-str-lit cpu ", h=")))
     (setq s (hle-avm2-str-join
-             cpu s (isa.avm2:avm2-key-str cpu isa.avm2:+t-num+
+             cpu s (avm2-key-str cpu isa.avm2:+t-num+
                                           (hle-mtx-getf o *hle-bh-str* 0))))
     (hle-avm2-str-join cpu s (isa.avm2:avm2-make-str-lit cpu ")"))))
 
@@ -24555,27 +23586,27 @@
   (let ((s (isa.avm2:avm2-make-str-lit cpu "(a=")))
     (declare (type u32 s))
     (setq s (hle-avm2-str-join
-             cpu s (isa.avm2:avm2-key-str cpu isa.avm2:+t-num+
+             cpu s (avm2-key-str cpu isa.avm2:+t-num+
                                           (hle-mtx-getf o *hle-ma-str* 0))))
     (setq s (hle-avm2-str-join cpu s (isa.avm2:avm2-make-str-lit cpu ", b=")))
     (setq s (hle-avm2-str-join
-             cpu s (isa.avm2:avm2-key-str cpu isa.avm2:+t-num+
+             cpu s (avm2-key-str cpu isa.avm2:+t-num+
                                           (hle-mtx-getf o *hle-mb-str* 0))))
     (setq s (hle-avm2-str-join cpu s (isa.avm2:avm2-make-str-lit cpu ", c=")))
     (setq s (hle-avm2-str-join
-             cpu s (isa.avm2:avm2-key-str cpu isa.avm2:+t-num+
+             cpu s (avm2-key-str cpu isa.avm2:+t-num+
                                           (hle-mtx-getf o *hle-mc-str* 0))))
     (setq s (hle-avm2-str-join cpu s (isa.avm2:avm2-make-str-lit cpu ", d=")))
     (setq s (hle-avm2-str-join
-             cpu s (isa.avm2:avm2-key-str cpu isa.avm2:+t-num+
+             cpu s (avm2-key-str cpu isa.avm2:+t-num+
                                           (hle-mtx-getf o *hle-md-str* 0))))
     (setq s (hle-avm2-str-join cpu s (isa.avm2:avm2-make-str-lit cpu ", tx=")))
     (setq s (hle-avm2-str-join
-             cpu s (isa.avm2:avm2-key-str cpu isa.avm2:+t-num+
+             cpu s (avm2-key-str cpu isa.avm2:+t-num+
                                           (hle-mtx-getf o *hle-mtx-str* 0))))
     (setq s (hle-avm2-str-join cpu s (isa.avm2:avm2-make-str-lit cpu ", ty=")))
     (setq s (hle-avm2-str-join
-             cpu s (isa.avm2:avm2-key-str cpu isa.avm2:+t-num+
+             cpu s (avm2-key-str cpu isa.avm2:+t-num+
                                           (hle-mtx-getf o *hle-mty-str* 0))))
     (hle-avm2-str-join cpu s (isa.avm2:avm2-make-str-lit cpu ")"))))
 
@@ -25835,7 +24866,7 @@
 (defun hle-avm2-arr-obj (cpu arr idx)
   "element IDX of array ARR when it is an object -> pointer, or 0"
   (declare (type isa.avm2:avm2 cpu) (type u32 arr idx))
-  (let ((ks (isa.avm2:avm2-key-str cpu isa.avm2:+t-int+ (wrap 64 idx))))
+  (let ((ks (avm2-key-str cpu isa.avm2:+t-int+ (wrap 64 idx))))
     (declare (type u32 ks))
     (if (= ks 0)
         0
@@ -25852,7 +24883,7 @@
   (declare (type isa.avm2:avm2 cpu) (type u32 arr idx) (type u64 def))
   (if (= arr 0)
       def
-      (let ((ks (isa.avm2:avm2-key-str cpu isa.avm2:+t-int+ (wrap 64 idx))))
+      (let ((ks (avm2-key-str cpu isa.avm2:+t-int+ (wrap 64 idx))))
         (declare (type u32 ks))
         (if (= ks 0)
             def
@@ -27815,7 +26846,7 @@
       (isa.avm2:avm2-obj-set cpu arr kl isa.avm2:+t-int+
                              (wrap 64 *pbj-meta-count*)))
     (loop while (< i *pbj-meta-count*) do
-      (let ((ks (isa.avm2:avm2-key-str cpu isa.avm2:+t-int+ (wrap 64 i))))
+      (let ((ks (avm2-key-str cpu isa.avm2:+t-int+ (wrap 64 i))))
         (declare (type u32 ks))
         (when (/= ks 0)
           (cond
@@ -29118,13 +28149,9 @@
              (when (or (< nch 1) (> nch 4) (= w 0) (= h 0)
                        (> w 2048) (> h 2048))
                (return-from hle-shaderjob-start nil))
-             (let* ((newlen (* w h nch))
-                    (oldlen (avm2-arr-len target))
-                    (i newlen))
-               (declare (type u32 newlen oldlen i))
-               (loop while (< i oldlen) do
-                 (hle-avm2-arr-del cpu target i)
-                 (setq i (+ i 1)))
+             (let ((newlen (* w h nch)))
+               (declare (type u32 newlen))
+               (when (< newlen (avm2-arr-len target)) (isa.avm2:avm2-set-length cpu target newlen))
                (setq mode 3 vec target outw w outh h)))
             (t (return-from hle-shaderjob-start nil)))
           (setq *pbj-job* 1
@@ -30227,6 +29254,7 @@
 
 ;;; ---- AVM2 display hit testing ------------------------------------------
 
+(declaim (type s32 *hle-hit-a* *hle-hit-b* *hle-hit-c* *hle-hit-d* *hle-hit-tx* *hle-hit-ty* *hle-hit-lx* *hle-hit-ly*))
 (defparameter *hle-hit-a* 0)
 (defparameter *hle-hit-b* 0)
 (defparameter *hle-hit-c* 0)
@@ -30237,6 +29265,7 @@
 (defparameter *hle-hit-ly* 0)
 (defconstant +hle-hit-path-max+ 64)
 (defparameter *hle-hit-path* (make-array +hle-hit-path-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+(declaim (type s32 *hle-bnd-x0* *hle-bnd-y0* *hle-bnd-x1* *hle-bnd-y1* *hle-aabb-x0* *hle-aabb-y0* *hle-aabb-x1* *hle-aabb-y1*))
 (defparameter *hle-bnd-x0* 0)
 (defparameter *hle-bnd-y0* 0)
 (defparameter *hle-bnd-x1* 0)
@@ -30248,6 +29277,7 @@
 (defparameter *hle-aabb-y1* 0)
 (defparameter *hle-tf-bw* 0)
 (defparameter *hle-tf-bh* 0)
+(declaim (type s32 *hle-gb-x0* *hle-gb-y0* *hle-gb-x1* *hle-gb-y1*))
 (defparameter *hle-gb-x0* 0)
 (defparameter *hle-gb-y0* 0)
 (defparameter *hle-gb-x1* 0)
@@ -31442,7 +30472,7 @@
                 (when (/= ns 0)
                   (when (/= kn 0)
                     (isa.avm2:avm2-obj-set cpu o kn isa.avm2:+t-str+ (wrap 64 ns)))
-                  (isa.avm2:avm2-obj-set cpu parentobj ns isa.avm2:+t-obj+ (wrap 64 o)))))
+                  (vm2-put-public cpu parentobj ns isa.avm2:+t-obj+ (wrap 64 o)))))
             ;; a display object reaches the stage, the document root and its
             ;; LoaderInfo through its own properties
             (let ((rootobj (aref *mv-obj* 0))
@@ -31487,6 +30517,39 @@
       (setq i (+ i 1))))
   nil)
 
+(defun hle-avm2-clip-take (k)
+  "take entry K out of the constructor queue"
+  (declare (type u32 k))
+  (setq *hle-clip-n* (- *hle-clip-n* 1))
+  (loop while (< k *hle-clip-n*) do
+    (setf (aref *hle-clip-rec* k) (aref *hle-clip-rec* (+ k 1))
+          (aref *hle-clip-obj* k) (aref *hle-clip-obj* (+ k 1)))
+    (setq k (+ k 1)))
+  nil)
+
+(defun hle-avm2-inside (kid o)
+  "1 if the display object KID is below O"
+  (declare (type u32 kid o))
+  (dotimes (i 32 0)
+    (setq kid (hle-obj-ref kid *hle-parent-str*))
+    (when (= kid 0) (return 0))
+    (when (= kid o) (return 1))))
+
+(defun hle-avm2-construct-kids (cpu o)
+  "the native constructor of Sprite constructs the timeline children of O, so they are ready when
+   the rest of the constructor of O runs [RUFFLE]"
+  (declare (type isa.avm2:avm2 cpu) (type u32 o))
+  (loop
+    (let ((k 0) (n *hle-clip-n*))
+      (declare (type u32 k n))
+      (loop while (and (< k n) (= (hle-avm2-inside (aref *hle-clip-obj* k) o) 0)) do (setq k (+ k 1)))
+      (when (>= k n) (return 1))
+      (let ((rec (aref *hle-clip-rec* k)) (kid (aref *hle-clip-obj* k)))
+        (declare (type u32 rec kid))
+        (hle-avm2-clip-take k)
+        (avm2-push-rt cpu isa.avm2:+t-obj+ (wrap 64 kid))
+        (when (= (vm2-sync cpu +sy-iinit+ 0 (wrap 64 rec) 0) 0) (return 0))))))
+
 (defun hle-avm2-clips-tick (cpu)
   "bind placed timeline clips and start one queued clip constructor -> 1 or 0"
   (declare (type isa.avm2:avm2 cpu))
@@ -31494,15 +30557,9 @@
     (hle-avm2-bind-tree cpu 0 (aref *mv-obj* 0) 0)
     (when (> *hle-clip-n* 0)
       (let ((rec (aref *hle-clip-rec* 0))
-            (obj (aref *hle-clip-obj* 0))
-            (n *hle-clip-n*)
-            (i 1))
-        (declare (type u32 rec obj n i))
-        (loop while (< i n) do
-          (setf (aref *hle-clip-rec* (- i 1)) (aref *hle-clip-rec* i)
-                (aref *hle-clip-obj* (- i 1)) (aref *hle-clip-obj* i))
-          (setq i (+ i 1)))
-        (setq *hle-clip-n* (- n 1))
+            (obj (aref *hle-clip-obj* 0)))
+        (declare (type u32 rec obj))
+        (hle-avm2-clip-take 0)
         (when (= (avm2-start-iinit cpu rec obj) 1)
           (return-from hle-avm2-clips-tick 1)))))
   0)
@@ -31871,47 +30928,3 @@
     (hle-avm2-sync-object cpu (wrap 32 rval)))
   0)
 
-(defun hle-avm2-val-to-str (cpu tag val)
-  "the string record of the value (TAG, VAL), or 0"
-  (declare (type isa.avm2:avm2 cpu) (type u8 tag) (type u64 val))
-  (cond
-    ((= tag isa.avm2:+t-str+) (wrap 32 val))
-    ((or (= tag isa.avm2:+t-obj+) (= tag isa.avm2:+t-arr+))
-     (let ((o (wrap 32 val)))
-       (declare (type u32 o))
-       (if (and (/= o 0)
-                (let ((cls (hle-avm2-obj-cls o)))
-                  (declare (type u32 cls))
-                  (or (and (/= *hle-xml-class* 0) (= cls *hle-xml-class*))
-                      (and (/= *hle-xmllist-class* 0) (= cls *hle-xmllist-class*)))))
-           (hle-xml-tostring cpu o)
-           (isa.avm2:avm2-make-str-lit cpu "[object Object]"))))
-    ((= tag isa.avm2:+t-fn+)
-     (isa.avm2:avm2-make-str-lit cpu "[object Function]"))
-    ((= tag isa.avm2:+t-cls+)
-     (isa.avm2:avm2-make-str-lit cpu "[class]"))
-    ((= tag isa.avm2:+t-undef+)
-     (isa.avm2:avm2-make-str-lit cpu "undefined"))
-    ((= tag isa.avm2:+t-null+)
-     (isa.avm2:avm2-make-str-lit cpu "null"))
-    ((= tag isa.avm2:+t-bool+)
-     (if (/= val 0)
-         (isa.avm2:avm2-make-str-lit cpu "true")
-         (isa.avm2:avm2-make-str-lit cpu "false")))
-    ((or (= tag isa.avm2:+t-int+) (= tag isa.avm2:+t-uint+)
-         (= tag isa.avm2:+t-num+))
-     (isa.avm2:avm2-key-str cpu tag val))
-    (t 0)))
-
-(defun hle-avm2-coerce-s (cpu tag val)
-  (declare (type isa.avm2:avm2 cpu) (type u8 tag) (type u64 val))
-  (let ((sp (isa.avm2:avm2-sp cpu)))
-    (declare (type u16 sp))
-    (when (= sp 0) (return-from hle-avm2-coerce-s 0))
-    (let ((idx (wrap 16 (- sp 1)))
-          (ks (hle-avm2-val-to-str cpu tag val)))
-      (declare (type u16 idx) (type u32 ks))
-      (when (= ks 0) (return-from hle-avm2-coerce-s (if (= tag isa.avm2:+t-str+) 1 0)))
-      (setf (aref (isa.avm2:avm2-tags cpu) idx) isa.avm2:+t-str+
-            (aref (isa.avm2:avm2-vals cpu) idx) (wrap 64 ks))
-      1)))

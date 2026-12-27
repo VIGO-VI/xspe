@@ -1,7 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Flash Player's HLE builtins (src/sys/flash/machine.cmake's XSPE_MACHINE_HLE_AREAS).
 list(APPEND XSPE_LISP
+    ${CMAKE_CURRENT_LIST_DIR}/cls.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/../gen/api.lisp
     ${CMAKE_CURRENT_LIST_DIR}/flash.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/nat.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/sys.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/array.lisp
     ${CMAKE_CURRENT_LIST_DIR}/amf.lisp
     ${CMAKE_CURRENT_LIST_DIR}/amf0.lisp
     ${CMAKE_CURRENT_LIST_DIR}/shared.lisp

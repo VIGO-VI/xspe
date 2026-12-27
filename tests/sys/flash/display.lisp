@@ -505,7 +505,7 @@
 ;; 12 setPixel32, 13 addChild, 14 beginFill, 15 trace.
 (defparameter *avm2-bmpfill-swf-bytes*
   (isa.avm2:avm2-swf-bytes
-    (isa.avm2:avm2-abc-bytes
+    (api-abc-bytes
       :uints '(4294967295 4278190080 4294901760 4278255360 4278190335)
       :strings '("" "stage" "Sprite" "graphics" "BitmapData" "Matrix"
                  "beginBitmapFill" "drawRect" "moveTo" "lineTo" "endFill"
@@ -581,7 +581,7 @@
 ;; 12 repeat, 13 reflect, 14 rgb.
 (defparameter *avm2-grad-swf-bytes*
   (isa.avm2:avm2-swf-bytes
-    (isa.avm2:avm2-abc-bytes
+    (api-abc-bytes
       :doubles '(0.00244140625 0.5)
       :strings '("" "stage" "Sprite" "graphics" "Matrix" "Array"
                  "beginGradientFill" "drawRect" "addChild" "linear" "radial"
@@ -651,7 +651,7 @@
 ;; 11 addChild.
 (defparameter *avm2-filter-swf-bytes*
   (isa.avm2:avm2-swf-bytes
-    (isa.avm2:avm2-abc-bytes
+    (api-abc-bytes
       :strings '("" "stage" "Sprite" "graphics" "BlurFilter"
                  "DropShadowFilter" "Array" "beginFill" "drawRect"
                  "filters" "addChild")
@@ -710,7 +710,7 @@
 ;; 6 beginFill, 7 drawRect, 8 scrollRect, 9 addChild.
 (defparameter *avm2-scrollrect-swf-bytes*
   (isa.avm2:avm2-swf-bytes
-    (isa.avm2:avm2-abc-bytes
+    (api-abc-bytes
       :strings '("" "stage" "Sprite" "graphics" "Rectangle" "beginFill"
                  "drawRect" "scrollRect" "addChild" "x" "y")
       :namespaces '((22 1))
@@ -770,7 +770,7 @@
 ;; 11 addChild.
 (defparameter *avm2-filter2-swf-bytes*
   (isa.avm2:avm2-swf-bytes
-    (isa.avm2:avm2-abc-bytes
+    (api-abc-bytes
       :strings '("" "stage" "Sprite" "graphics" "GlowFilter"
                  "ColorMatrixFilter" "Array" "beginFill" "drawRect"
                  "filters" "addChild")
@@ -822,7 +822,7 @@
 ;; 12 linearRGB, 13 rgb.
 (defparameter *avm2-gradlin-swf-bytes*
   (isa.avm2:avm2-swf-bytes
-    (isa.avm2:avm2-abc-bytes
+    (api-abc-bytes
       :doubles '(0.00244140625)
       :strings '("" "stage" "Sprite" "graphics" "Matrix" "Array"
                  "beginGradientFill" "drawRect" "addChild" "linear" "pad"
@@ -871,7 +871,7 @@
 ;; 11 x, 12 y, 13 addChild.
 (defparameter *avm2-applyfilter-swf-bytes*
   (isa.avm2:avm2-swf-bytes
-    (isa.avm2:avm2-abc-bytes
+    (api-abc-bytes
       :uints '(4294967295 4278190080 4294901760 4278255360 4278190335 4281558681)
       :strings '("" "stage" "BitmapData" "Bitmap" "setPixel32" "Rectangle"
                  "Point" "Array" "ColorMatrixFilter" "applyFilter"
@@ -929,7 +929,7 @@
 ;; 11 addChild, 12 inner.
 (defparameter *avm2-filter3-swf-bytes*
   (isa.avm2:avm2-swf-bytes
-    (isa.avm2:avm2-abc-bytes
+    (api-abc-bytes
       :strings '("" "stage" "Sprite" "graphics" "BevelFilter"
                  "ConvolutionFilter" "Array" "beginFill" "drawRect"
                  "filters" "addChild" "inner")
@@ -979,7 +979,7 @@
 ;; 10 DisplacementMapFilter, 11 Array, 12 filters, 13 addChild, 14 wrap.
 (defparameter *avm2-filter4-swf-bytes*
   (isa.avm2:avm2-swf-bytes
-    (isa.avm2:avm2-abc-bytes
+    (api-abc-bytes
       :uints '(4294967295 4286611584 4290772992)
       :strings '("" "stage" "Sprite" "graphics" "beginFill" "drawRect"
                  "BitmapData" "Rectangle" "fillRect" "DisplacementMapFilter"
@@ -1029,7 +1029,7 @@
 ;; 8 beginFill, 9 drawRect, 10 filters, 11 addChild, 12 outer, 13 inner.
 (defparameter *avm2-filter5-swf-bytes*
   (isa.avm2:avm2-swf-bytes
-    (isa.avm2:avm2-abc-bytes
+    (api-abc-bytes
       :strings '("" "stage" "Sprite" "graphics" "GradientGlowFilter"
                  "GradientBevelFilter" "Array" "beginFill" "drawRect"
                  "filters" "addChild" "outer" "inner")
@@ -1101,7 +1101,7 @@
 ;; 11 filters, 12 addChild, 13 Array.
 (defparameter *avm2-filter6-swf-bytes*
   (isa.avm2:avm2-swf-bytes
-    (isa.avm2:avm2-abc-bytes
+    (api-abc-bytes
       :strings '("" "stage" "ByteArray" "writeByte" "Shader" "ShaderFilter"
                  "Sprite" "graphics" "beginFill" "drawRect" "filters"
                  "addChild" "Array")
@@ -1152,7 +1152,7 @@
 ;; 16 fillRect, 17 data, 18 amount, 19 value, 20 src2, 21 input.
 (defparameter *avm2-filter7-swf-bytes*
   (isa.avm2:avm2-swf-bytes
-    (isa.avm2:avm2-abc-bytes
+    (api-abc-bytes
       :uints '(4294901760)
       :doubles '(0.5)
       :strings '("" "stage" "ByteArray" "writeByte" "Shader" "ShaderFilter"
@@ -1247,7 +1247,7 @@
 ;; 11 Array, 12 filters, 13 addChild.
 (defparameter *avm2-filter8-swf-bytes*
   (isa.avm2:avm2-swf-bytes
-    (isa.avm2:avm2-abc-bytes
+    (api-abc-bytes
       :strings '("" "stage" "Sprite" "graphics" "beginFill" "drawRect"
                  "ByteArray" "writeByte" "Shader" "ShaderFilter" "Array"
                  "filters" "addChild" "data" "trace" "name" "type" "mat"
@@ -1293,7 +1293,7 @@
 ;; 11 Array, 12 filters, 13 addChild, 14 data, 15 flag, 16 value.
 (defparameter *avm2-filter9-swf-bytes*
   (isa.avm2:avm2-swf-bytes
-    (isa.avm2:avm2-abc-bytes
+    (api-abc-bytes
       :strings '("" "stage" "Sprite" "graphics" "beginFill" "drawRect"
                  "ByteArray" "writeByte" "Shader" "ShaderFilter" "Array"
                  "filters" "addChild" "data" "flag" "value")
@@ -1355,7 +1355,7 @@
 ;; 18 height, 19 input, 20 Vector, 21 push, 22 endian, 23 littleEndian.
 (defparameter *avm2-filter10-swf-bytes*
   (isa.avm2:avm2-swf-bytes
-    (isa.avm2:avm2-abc-bytes
+    (api-abc-bytes
       :doubles '(0.5)
       :strings '("" "stage" "Sprite" "graphics" "beginFill" "drawRect"
                  "ByteArray" "writeByte" "Shader" "ShaderFilter" "Array"
@@ -1437,7 +1437,7 @@
 ;; 25 input.
 (defparameter *avm2-filter11-swf-bytes*
   (isa.avm2:avm2-swf-bytes
-    (isa.avm2:avm2-abc-bytes
+    (api-abc-bytes
       :strings '("" "stage" "ByteArray" "writeByte" "Shader" "ShaderJob"
                  "BitmapData" "Bitmap" "x" "y" "addChild" "start" "endian"
                  "littleEndian" "length" "readUnsignedInt" "position"
@@ -1521,7 +1521,7 @@
 ;; 4 "Sprite", 5 "graphics", 6 "beginFill", 7 "drawRect", 8 "endFill", 9 "addChild".
 (defparameter *avm2-draw-swf-bytes*
   (isa.avm2:avm2-swf-bytes
-    (isa.avm2:avm2-abc-bytes
+    (api-abc-bytes
       :strings '("" "trace" "stage" "Sprite" "graphics" "beginFill" "drawRect" "endFill" "addChild" "x" "y" "drawCircle")
       :namespaces '((22 1))
       :multinames '((7 1 2) (7 1 3) (7 1 4) (7 1 5) (7 1 6) (7 1 7) (7 1 8) (7 1 9) (7 1 10) (7 1 11) (7 1 12))
@@ -1561,7 +1561,7 @@
 ;; 12 Array, 13 curveTo, 14 linear.
 (defparameter *avm2-path-swf-bytes*
   (isa.avm2:avm2-swf-bytes
-    (isa.avm2:avm2-abc-bytes
+    (api-abc-bytes
       :strings '("stage" "Sprite" "graphics" "beginFill" "lineStyle" "drawRect"
                  "moveTo" "lineTo" "endFill" "addChild" "beginGradientFill"
                  "Array" "curveTo" "linear")
@@ -1620,7 +1620,7 @@
 ;; 13 TextFormat, 14 size.
 (defparameter *avm2-text-swf-bytes*
   (isa.avm2:avm2-swf-bytes
-    (isa.avm2:avm2-abc-bytes
+    (api-abc-bytes
       :strings '("stage" "Sprite" "TextField" "text" "HELLO" "x" "y"
                  "textColor" "addChild" "appendText" "!" "defaultTextFormat"
                  "TextFormat" "size" "color" "setTextFormat")
@@ -1661,7 +1661,7 @@
                                    (tsw-u16 1) (tsw-u16 goff) (tsw-u16 ctoff)
                                    glyph (list 1 65)))))
     (isa.avm2:avm2-swf-bytes
-      (isa.avm2:avm2-abc-bytes
+      (api-abc-bytes
         :strings '("stage" "TextField" "text" "A" "x" "y" "textColor"
                    "addChild" "defaultTextFormat" "TextFormat" "font"
                    "TestFont" "size")
@@ -1701,7 +1701,7 @@
                                  (tsw-u16 (+ 4 (length glyph)))
                                  glyph (list 1 66)))))
     (isa.avm2:avm2-swf-bytes
-      (isa.avm2:avm2-abc-bytes
+      (api-abc-bytes
         :strings '("Font" "MyFont" "OtherFont" "trace" "fontName"
                    "fontStyle" "fontType" "hasGlyphs" "A" "B" ""
                    "enumerateFonts" "length" "registerFont")
@@ -1713,9 +1713,7 @@
         :scripts (list '(:init 0 :straits ((:class 2 0) (:class 3 1))))
         :methods (list
                    '(:nparams 0 :locals 4 :maxstack 12
-                     :code ((pushnull) (newclass 0) (pop)
-                            (pushnull) (newclass 1) (pop)
-                            (findpropstrict 2) (constructprop 2 0) (setlocal_1)
+                     :code ((findpropstrict 2) (constructprop 2 0) (setlocal_1)
                             (findpropstrict 4) (getlocal_1) (getproperty 5)
                             (callpropvoid 4 1)
                             (findpropstrict 4) (getlocal_1) (getproperty 6)
@@ -1736,23 +1734,23 @@
                             (findpropstrict 4) (getlocal_2) (pushstring 10)
                             (callproperty 8 1) (callpropvoid 4 1)
                             (findpropstrict 4)
-                            (findpropstrict 1) (callproperty 12 0)
+                            (getlex 1) (callproperty 12 0)
                             (getproperty 13) (callpropvoid 4 1)
                             (findpropstrict 4)
-                            (findpropstrict 1) (callproperty 12 0)
+                            (getlex 1) (callproperty 12 0)
                             (pushbyte 0) (getproperty 15) (getproperty 5)
                             (callpropvoid 4 1)
                             (getlex 1) (getlex 3)
                             (callproperty 14 1) (pop)
                             (findpropstrict 4)
-                            (findpropstrict 1) (callproperty 12 0)
+                            (getlex 1) (callproperty 12 0)
                             (getproperty 13) (callpropvoid 4 1)
                             (findpropstrict 4)
-                            (findpropstrict 1) (callproperty 12 0)
+                            (getlex 1) (callproperty 12 0)
                             (pushbyte 0) (getproperty 15) (getproperty 5)
                             (callpropvoid 4 1)
                             (findpropstrict 4)
-                            (findpropstrict 1) (callproperty 12 0)
+                            (getlex 1) (callproperty 12 0)
                             (pushbyte 1) (getproperty 15) (getproperty 5)
                             (callpropvoid 4 1)
                             (findpropstrict 1) (constructprop 1 0) (setlocal_3)
@@ -1782,7 +1780,7 @@
 ;; 13 copyPixels, 14 clone, 15 Point, 16 trace.
 (defparameter *avm2-bmp-swf-bytes*
   (isa.avm2:avm2-swf-bytes
-    (isa.avm2:avm2-abc-bytes
+    (api-abc-bytes
       :strings '("stage" "BitmapData" "Bitmap" "fillRect" "Rectangle" "x" "y"
                  "width" "height" "addChild" "getPixel" "setPixel" "copyPixels"
                  "clone" "Point" "trace")
@@ -1836,7 +1834,7 @@
 ;; An AVM2 SWF that checks premultiplied BitmapData reads, writes and copies.
 (defparameter *avm2-bd-premul-swf-bytes*
   (isa.avm2:avm2-swf-bytes
-    (isa.avm2:avm2-abc-bytes
+    (api-abc-bytes
       :uints '(1080346674 16711680 1193046 1073741824 4294901760 4278190335)
       :strings '("BitmapData" "getPixel32" "getPixel" "setPixel" "setPixel32"
                  "copyPixels" "Point" "trace" "Rectangle" "dispose")
@@ -1942,7 +1940,7 @@
                       '(getlocal_1) '(getlocal_3) '(callpropvoid 5 1)
                       '(returnvoid)))))
     (isa.avm2:avm2-swf-bytes
-      (isa.avm2:avm2-abc-bytes
+      (api-abc-bytes
         :strings '("stage" "ByteArray" "Loader" "loadBytes" "addChild" "writeByte")
         :namespaces '((22 1))
         :multinames '((7 1 1) (7 1 2) (7 1 3) (7 1 4) (7 1 5) (7 1 6))
@@ -1987,7 +1985,7 @@
                              (findpropstrict 1) (getlocal_1) (getproperty 15)
                              (callpropvoid 1 1) (returnvoid))))))
     (isa.avm2:avm2-swf-bytes
-      (isa.avm2:avm2-abc-bytes
+      (api-abc-bytes
         :strings '("trace" "stage" "ByteArray" "Loader" "loadBytes"
                    "addChild" "writeByte" "content" "width" "height"
                    "numChildren" "enterFrame" "onFrame" "addEventListener"
@@ -2022,7 +2020,7 @@
                       '(getproperty 10) '(callpropvoid 7 1)
                       '(returnvoid)))))
     (isa.avm2:avm2-swf-bytes
-      (isa.avm2:avm2-abc-bytes
+      (api-abc-bytes
         :strings '("stage" "ByteArray" "Loader" "loadBytes" "addChild"
                    "writeByte" "trace" "content" "width" "height")
         :namespaces '((22 1))
@@ -2141,7 +2139,7 @@
          (place1 (tsw-tag 26 (append (list 6 1 0 1 0) (tsw-matrix-identity))))
          (place2 (tsw-tag 26 (append (list 6 1 0 2 0) (tsw-matrix-identity))))
          (remove (tsw-tag 28 (tsw-u16 1)))
-         (abc (isa.avm2:avm2-abc-bytes
+         (abc (api-abc-bytes
                 :strings '("trace" "Nested" "MovieClip" "onF1" "onF2"
                            "onEnter" "addFrameScript" "addEventListener"
                            "enterFrame" "nested ctor" "nested f1"
@@ -2211,7 +2209,7 @@
                                    (list #x10)
                                    (tsw-shape-records))))
          (place (tsw-tag 26 (append (list 6 1 0 1 0) (tsw-matrix-identity))))
-         (abc (isa.avm2:avm2-abc-bytes
+         (abc (api-abc-bytes
                 :methods (list '(:nparams 0 :locals 2 :maxstack 2
                                  :code ((returnvoid))))))
          (abc-tag (tsw-tag 82 (append (tsw-u32 1) (list 0) abc)))
@@ -2232,7 +2230,7 @@
 ;; addFrameScript call: frame 0 traces frame-a and frame 1 traces frame-b.
 (defparameter *avm2-fs-swf-bytes*
   (isa.avm2:avm2-swf-bytes
-    (isa.avm2:avm2-abc-bytes
+    (api-abc-bytes
       :strings '("trace" "Main" "MovieClip" "onA" "onB" "addFrameScript"
                  "frame-a" "frame-b")
       :namespaces '((22 1))
@@ -2273,7 +2271,7 @@
 ;; then plays the root on the first child tick.
 (defparameter *avm2-ef-swf-bytes*
   (isa.avm2:avm2-swf-bytes
-    (isa.avm2:avm2-abc-bytes
+    (api-abc-bytes
       :strings '("trace" "Main" "MovieClip" "onTick" "onDone"
                  "createEmptyMovieClip" "addEventListener" "enterFrame"
                  "complete" "stop" "play" "tick" "done" "n" "mc"
@@ -2341,7 +2339,7 @@
                                                collect (char-code ch))
                                          (list 0)))))
     (isa.avm2:avm2-swf-bytes
-      (isa.avm2:avm2-abc-bytes
+      (api-abc-bytes
         :strings '("trace" "Main" "MovieClip" "Clip" "clip" "name" "parent"
                    "made" "clip ctor")
         :namespaces '((22 1))
@@ -2385,7 +2383,7 @@
 ;; 1 trace, 2 Main, 3 MovieClip, 4 m1, 5 m2, 6 inst arg, 7 static arg.
 (defparameter *avm2-call-swf-bytes*
   (isa.avm2:avm2-swf-bytes
-    (isa.avm2:avm2-abc-bytes
+    (api-abc-bytes
       :strings '("trace" "Main" "MovieClip" "m1" "m2" "inst arg" "static arg")
       :namespaces '((22 1))
       :multinames (loop for i from 1 to 7 collect (list 7 1 i))
@@ -2425,7 +2423,7 @@
 ;; 12 stageX, 13 stageY.
 (defparameter *avm2-input-swf-bytes*
   (isa.avm2:avm2-swf-bytes
-    (isa.avm2:avm2-abc-bytes
+    (api-abc-bytes
       :strings '("trace" "Main" "MovieClip" "stage" "onKey" "onMouse"
                  "keyDown" "mouseDown" "addEventListener" "type" "keyCode"
                  "stageX" "stageY")
@@ -2484,7 +2482,7 @@
 ;; 24 writeByte, 25 Array.
 (defparameter *avm2-amf-swf-bytes*
   (isa.avm2:avm2-swf-bytes
-    (isa.avm2:avm2-abc-bytes
+    (api-abc-bytes
       :strings '("trace" "Object" "a" "s" "n" "b" "z" "arr" "inner" "v"
                  "bb" "ByteArray" "writeObject" "readObject" "position"
                  "length" "hello" "nested" "date" "getTime" "back"
@@ -2555,7 +2553,7 @@
 ;; 12 getSize, 13 xspe_so_test, 14 item, 15 persist.
 (defparameter *avm2-so-write-swf-bytes*
   (isa.avm2:avm2-swf-bytes
-    (isa.avm2:avm2-abc-bytes
+    (api-abc-bytes
       :strings '("trace" "SharedObject" "getLocal" "clear" "data"
                  "counter" "label" "flag" "arr" "Array" "flush"
                  "getSize" "xspe_so_test" "item" "persist")
@@ -2591,7 +2589,7 @@
 ;; 7 flag, 8 arr, 9 length, 10 clear, 11 xspe_so_test.
 (defparameter *avm2-so-read-swf-bytes*
   (isa.avm2:avm2-swf-bytes
-    (isa.avm2:avm2-abc-bytes
+    (api-abc-bytes
       :strings '("trace" "SharedObject" "getLocal" "data" "counter"
                  "label" "flag" "arr" "length" "clear" "xspe_so_test")
       :namespaces '((22 1))
@@ -2624,7 +2622,7 @@
 ;; 6 xspe_so_test.
 (defparameter *avm2-so-gone-swf-bytes*
   (isa.avm2:avm2-swf-bytes
-    (isa.avm2:avm2-abc-bytes
+    (api-abc-bytes
       :strings '("trace" "SharedObject" "getLocal" "data" "counter"
                  "xspe_so_test")
       :namespaces '((22 1))
@@ -2652,7 +2650,7 @@
 ;; 5 position, 6 readObject.
 (defparameter *avm2-arrlit-swf-bytes*
   (isa.avm2:avm2-swf-bytes
-    (isa.avm2:avm2-abc-bytes
+    (api-abc-bytes
       :strings '("trace" "length" "ByteArray" "writeObject" "position"
                  "readObject")
       :namespaces '((22 1))
@@ -2681,7 +2679,7 @@
 ;; 4 position, 5 readObject, 6 writeObject, 7 length, 8 readByte.
 (defparameter *avm2-amf-u29-swf-bytes*
   (isa.avm2:avm2-swf-bytes
-    (isa.avm2:avm2-abc-bytes
+    (api-abc-bytes
       :strings '("trace" "ByteArray" "writeByte" "position" "readObject"
                  "writeObject" "length" "readByte")
       :namespaces '((22 1))
@@ -2730,7 +2728,7 @@
 ;; 8 writeByte, 9 markup, 10 xmarkup, 11 length.
 (defparameter *avm2-amf-xml-swf-bytes*
   (isa.avm2:avm2-swf-bytes
-    (isa.avm2:avm2-abc-bytes
+    (api-abc-bytes
       :strings '("trace" "XML" "ByteArray" "writeObject" "position"
                  "readObject" "toXMLString" "writeByte"
                  "<root><a>hi</a></root>" "<x/>" "length")
@@ -2771,7 +2769,7 @@
 ;; 7 join, 8 comma, 9 writeObject.
 (defparameter *avm2-amf-vec-swf-bytes*
   (isa.avm2:avm2-swf-bytes
-    (isa.avm2:avm2-abc-bytes
+    (api-abc-bytes
       :strings '("trace" "ByteArray" "writeByte" "position" "readObject"
                  "length" "join" "," "writeObject")
       :namespaces '((22 1))
@@ -2928,7 +2926,7 @@
                   '(callpropvoid 1 1)
                   '(returnvoid)))))
     (isa.avm2:avm2-swf-bytes
-      (isa.avm2:avm2-abc-bytes
+      (api-abc-bytes
         :strings '("trace" "Box" "v" "Object" "com.TestBox"
                    "registerClassAlias" "getQualifiedClassName"
                    "getClassByAlias" "d" "ByteArray" "writeByte"
@@ -2956,7 +2954,7 @@
 ;; 5 ByteArray, 6 writeObject, 7 position, 8 readObject, 9 length, 10 Object.
 (defparameter *avm2-dict-swf-bytes*
   (isa.avm2:avm2-swf-bytes
-    (isa.avm2:avm2-abc-bytes
+    (api-abc-bytes
       :strings '("trace" "Dictionary" "a" "getQualifiedClassName"
                  "ByteArray" "writeObject" "position" "readObject" "length"
                  "Object")
@@ -3019,7 +3017,7 @@
 ;; 16 comma, 17 writeByte, 18 a, 19 b.
 (defparameter *avm2-amf0-swf-bytes*
   (isa.avm2:avm2-swf-bytes
-    (isa.avm2:avm2-abc-bytes
+    (api-abc-bytes
       :strings '("trace" "ByteArray" "objectEncoding" "Object" "writeObject"
                  "length" "position" "readByte" "readObject" "name" "alice"
                  "age" "active" "arr" "join" "," "writeByte" "a" "b")
@@ -3216,7 +3214,7 @@
                   '(getproperty 23) '(callpropvoid 1 1)
                   '(returnvoid)))))
     (isa.avm2:avm2-swf-bytes
-      (isa.avm2:avm2-abc-bytes
+      (api-abc-bytes
         :strings '("trace" "Box" "v" "Object" "com.TestBox"
                    "registerClassAlias" "getQualifiedClassName"
                    "getClassByAlias" "d" "ByteArray" "writeByte"
@@ -3247,7 +3245,7 @@
 ;; 15 getQualifiedClassName.
 (defparameter *avm2-amf-ext-swf-bytes*
   (isa.avm2:avm2-swf-bytes
-    (isa.avm2:avm2-abc-bytes
+    (api-abc-bytes
       :strings '("trace" "Ext" "Object" "writeExternal" "readExternal"
                  "writeByte" "readByte" "write" "read" "ByteArray"
                  "writeObject" "readObject" "position" "length"
@@ -3259,7 +3257,7 @@
       :scripts (list '(:init 0 :straits ((:class 2 0))))
       :methods (list
                  '(:nparams 0 :locals 4 :maxstack 10
-                   :code ((pushnull) (newclass 0) (pop)
+                   :code ((defclass 0)
                           (findpropstrict 10) (constructprop 10 0) (setlocal_1)
                           (findpropstrict 2) (constructprop 2 0) (setlocal_2)
                           (getlocal_1) (getlocal_2) (callpropvoid 11 1)
@@ -11688,7 +11686,7 @@
 ;; createGradientBox.
 (defparameter *avm2-matrix-ops-swf-bytes*
   (isa.avm2:avm2-swf-bytes
-    (isa.avm2:avm2-abc-bytes
+    (api-abc-bytes
       :strings '("trace" "Main" "MovieClip" "Matrix" "Point" "a" "b" "c" "d" "tx" "ty" "Math" "round" "translate" "scale" "rotate" "concat" "invert" "clone" "setTo" "copyFrom" "createBox" "createGradientBox" "transformPoint" "x" "y")
       :namespaces '((22 1))
       :multinames (loop for i from 1 to 26 collect (list 7 1 i))
@@ -11777,7 +11775,7 @@
 ;; and the static Point distance, polar and interpolate helpers.
 (defparameter *avm2-geom-methods-swf-bytes*
   (isa.avm2:avm2-swf-bytes
-    (isa.avm2:avm2-abc-bytes
+    (api-abc-bytes
       :strings '("trace" "Main" "MovieClip" "Point" "Rectangle" "x" "y" "width" "height" "clone" "add" "subtract" "equals" "offset" "normalize" "toString" "distance" "polar" "interpolate" "contains" "containsPoint" "containsRectangle" "intersects" "intersection" "union" "setEmpty" "isEmpty" "inflate" "inflatePoint" "offsetPoint" "point" "rect")
       :namespaces '((22 1))
       :multinames '((7 1 1) (7 1 2) (7 1 3) (7 1 4) (7 1 5) (7 1 6) (7 1 7) (7 1 8) (7 1 9) (7 1 10) (7 1 11) (7 1 12) (7 1 13) (7 1 14) (7 1 15) (7 1 16) (7 1 17) (7 1 18) (7 1 19) (7 1 20) (7 1 21) (7 1 22) (7 1 23) (7 1 24) (7 1 25) (7 1 26) (7 1 27) (7 1 28) (7 1 29) (7 1 30) (7 1 31) (7 1 32))
@@ -11912,7 +11910,7 @@
 ;; point accessors, and Matrix.toString.
 (defparameter *avm2-geom-props-swf-bytes*
   (isa.avm2:avm2-swf-bytes
-    (isa.avm2:avm2-abc-bytes
+    (api-abc-bytes
       :strings '("trace" "Main" "MovieClip" "Point" "Rectangle" "Matrix" "length" "left" "right" "top" "bottom" "topLeft" "bottomRight" "size" "x" "y" "width" "height" "toString" "props")
       :namespaces '((22 1))
       :multinames '((7 1 1) (7 1 2) (7 1 3) (7 1 4) (7 1 5) (7 1 6) (7 1 7) (7 1 8) (7 1 9) (7 1 10) (7 1 11) (7 1 12) (7 1 13) (7 1 14) (7 1 15) (7 1 16) (7 1 17) (7 1 18) (7 1 19) (7 1 20))
@@ -11989,7 +11987,7 @@
 ;; Progress traces the event type plus bytesLoaded and bytesTotal.
 (defparameter *avm2-url-events-swf-bytes*
   (isa.avm2:avm2-swf-bytes
-    (isa.avm2:avm2-abc-bytes
+    (api-abc-bytes
       :strings '("trace" "Main" "MovieClip" "URLLoader" "ByteArray"
                  "writeByte" "loadBytes" "addEventListener" "open" "progress"
                  "complete" "type" "bytesLoaded" "bytesTotal" "onOpen"
@@ -12052,7 +12050,7 @@
 ;; localToGlobal, globalToLocal, getBounds and getRect results.
 (defparameter *avm2-bounds-swf-bytes*
   (isa.avm2:avm2-swf-bytes
-    (isa.avm2:avm2-abc-bytes
+    (api-abc-bytes
       :strings '("trace" "Main" "Sprite" "graphics" "beginFill" "drawRect" "endFill" "addChild" "x" "y" "scaleX" "scaleY" "Point" "localToGlobal" "globalToLocal" "getBounds" "getRect" "width" "height" "lg" "gl" "bounds self" "bounds root" "rect root" "bounds default" "rect default" "lineStyle" "moveTo" "lineTo" "stroke bounds" "stroke rect")
       :namespaces '((22 1))
       :multinames (loop for i from 1 to 31 collect (list 7 1 i))
@@ -13739,7 +13737,7 @@
                                        append (tsw-u16 (if (= (logand i 1) 0)
                                                            1000 -1000)))))))
     (isa.avm2:avm2-swf-bytes
-      (isa.avm2:avm2-abc-bytes
+      (api-abc-bytes
         :strings '("Sound" "MySound" "play" "stop" "length" "bytesTotal"
                    "bytesLoaded" "isBuffering" "position" "sound"
                    "soundTransform" "volume" "pan" "SoundTransform" "trace"
@@ -13752,7 +13750,7 @@
         :scripts (list '(:init 0 :straits ((:class 2 0))))
         :methods (list
                    '(:nparams 0 :locals 7 :maxstack 12
-                     :code ((pushnull) (newclass 0) (pop)
+                     :code ((defclass 0)
                             (findpropstrict 2) (constructprop 2 0) (setlocal_1)
                             (findpropstrict 15) (getlocal_1) (getproperty 5)
                             (callpropvoid 15 1)
@@ -13854,7 +13852,7 @@
                                  (loop for i from 0 below 64
                                        append (tsw-u16 1000))))))
     (isa.avm2:avm2-swf-bytes
-      (isa.avm2:avm2-abc-bytes
+      (api-abc-bytes
         :strings '("Sound" "MySound" "play" "addEventListener"
                    "soundComplete" "onDoneA" "trace" "playing" "completeA"
                    "type" "onDoneB" "completeB" "onDoneC"
@@ -13868,7 +13866,7 @@
         :scripts (list '(:init 0 :straits ((:class 2 0))))
         :methods (list
                    '(:nparams 0 :locals 4 :maxstack 12
-                     :code ((pushnull) (newclass 0) (pop)
+                     :code ((defclass 0)
                             (findpropstrict 2) (constructprop 2 0) (setlocal_1)
                             (getlocal_1) (callproperty 3 0) (setlocal_2)
                             (getlocal_2) (pushstring 5)
@@ -14132,7 +14130,7 @@
 ;; 14 removeChild, 15 contains, 16 getChildAt, 17 getChildByName.
 (defparameter *avm2-slot-swf-bytes*
   (isa.avm2:avm2-swf-bytes
-    (isa.avm2:avm2-abc-bytes
+    (api-abc-bytes
       :strings '("trace" "Main" "MovieClip" "v" "gone" "A" "B" "name" "parent"
                  "numChildren" "addChildAt" "addChild" "removeChildAt"
                  "removeChild" "contains" "getChildAt" "getChildByName")
@@ -14203,7 +14201,7 @@
 ;; Strings are 1-based: 1 trace, 2 Main, 3 MovieClip, 4 ping, 5 static.
 (defparameter *avm2-global-scope-swf-bytes*
   (isa.avm2:avm2-swf-bytes
-    (isa.avm2:avm2-abc-bytes
+    (api-abc-bytes
       :strings '("trace" "Main" "MovieClip" "ping" "static")
       :namespaces '((22 1))
       :multinames (loop for i from 1 to 5 collect (list 7 1 i))
@@ -14237,7 +14235,7 @@
 ;; 11 init event, 12 complete event.
 (defparameter *avm2-loader-init-swf-bytes*
   (isa.avm2:avm2-swf-bytes
-    (isa.avm2:avm2-abc-bytes
+    (api-abc-bytes
       :strings '("trace" "Main" "MovieClip" "loaderInfo" "init"
                  "addEventListener" "onInit" "complete" "onComplete" "stop"
                  "init event" "complete event")
@@ -14279,7 +14277,7 @@
                                      (tsw-tag 0 nil))))
          (place (tsw-tag 26 (append (list 6 1 0 2 0) (tsw-matrix-identity)))))
     (isa.avm2:avm2-swf-bytes
-      (isa.avm2:avm2-abc-bytes
+      (api-abc-bytes
         :strings '("trace" "Main" "MovieClip" "Clip" "f1" "f2"
                    "addFrameScript" "stop")
         :namespaces '((22 1))
@@ -14359,7 +14357,7 @@
          (p2 (funcall place 2 "hidden" 2000 0))
          (p3 (funcall place 3 "scaled" 6000 3000)))
     (isa.avm2:avm2-swf-bytes
-      (isa.avm2:avm2-abc-bytes
+      (api-abc-bytes
         :strings '("trace" "Main" "MovieClip" "half" "hidden" "scaled"
                    "alpha" "visible" "scaleX" "x" "y" "Sprite" "graphics"
                    "beginFill" "drawRect" "endFill" "addChild")
@@ -14418,7 +14416,7 @@
 ;; 10 scaleX, 11 scaleY, 12 rotation, 13 trace.
 (defparameter *avm2-transform-swf-bytes*
   (isa.avm2:avm2-swf-bytes
-    (isa.avm2:avm2-abc-bytes
+    (api-abc-bytes
       :strings '("stage" "Sprite" "graphics" "beginFill" "drawRect" "endFill"
                  "addChild" "x" "y" "scaleX" "scaleY" "rotation" "trace")
       :namespaces '((22 1))
@@ -14499,7 +14497,7 @@
          (show (tsw-tag 1 nil))
          (remove (tsw-tag 28 (tsw-u16 1))))
     (isa.avm2:avm2-swf-bytes
-      (isa.avm2:avm2-abc-bytes
+      (api-abc-bytes
         :strings '("trace" "Main" "MovieClip" "ClipA" "ClipB" "a ctor"
                    "a tick" "b ctor" "b tick" "addEventListener" "enterFrame"
                    "numChildren" "graphics" "beginFill" "drawRect" "endFill")
@@ -14590,7 +14588,7 @@
                                           collect (char-code ch))
                                     (list 0)))))
     (isa.avm2:avm2-swf-bytes
-      (isa.avm2:avm2-abc-bytes
+      (api-abc-bytes
         :strings '("trace" "Main" "MovieClip" "mc" "currentFrameLabel"
                    "currentLabel" "currentFrame" "gotoAndStop" "gotoAndPlay"
                    "start" "middle" "end" "play" "addEventListener"
@@ -14679,7 +14677,7 @@
                                     (list 0))))
          (remove (tsw-tag 28 (tsw-u16 1))))
     (isa.avm2:avm2-swf-bytes
-      (isa.avm2:avm2-abc-bytes
+      (api-abc-bytes
         :strings '("trace" "Main" "MovieClip" "mc" "old"
                    "currentFrameLabel" "currentLabel" "currentFrame"
                    "totalFrames" "addEventListener" "enterFrame"
@@ -14726,7 +14724,7 @@
 ;; 18 bubbles, 19 cancelable, 20 ev.
 (defparameter *avm2-event-bubble-swf-bytes*
   (isa.avm2:avm2-swf-bytes
-    (isa.avm2:avm2-abc-bytes
+    (api-abc-bytes
       :strings '("trace" "Main" "MovieClip" "Sprite" "stage" "name" "root"
                  "outer" "inner" "addChild" "addEventListener" "ping"
                  "currentTarget" "eventPhase" "target" "dispatchEvent"
@@ -14795,7 +14793,7 @@
 ;; 17 Event, 18 stop, 19 stopPropagation.
 (defparameter *avm2-event-stop-swf-bytes*
   (isa.avm2:avm2-swf-bytes
-    (isa.avm2:avm2-abc-bytes
+    (api-abc-bytes
       :strings '("trace" "Main" "MovieClip" "Sprite" "stage" "name" "root"
                  "outer" "inner" "addChild" "addEventListener" "halt"
                  "currentTarget" "eventPhase" "target" "dispatchEvent"
@@ -14875,7 +14873,7 @@
 ;; 30 box-in, 31 box-out.
 (defparameter *avm2-hit-swf-bytes*
   (isa.avm2:avm2-swf-bytes
-    (isa.avm2:avm2-abc-bytes
+    (api-abc-bytes
       :strings '("trace" "Main" "MovieClip" "Sprite" "stage" "name" "root"
                  "parent" "child" "box" "addChild" "addEventListener"
                  "mouseDown" "currentTarget" "eventPhase" "target" "graphics"
@@ -14999,7 +14997,7 @@
                                           collect (char-code ch))
                                     (list 0)))))
     (isa.avm2:avm2-swf-bytes
-      (isa.avm2:avm2-abc-bytes
+      (api-abc-bytes
         :strings '("trace" "Main" "MovieClip" "placed" "TextField"
                    "text" "name" "root" "field" "HI" "x" "y" "addChild"
                    "addEventListener" "mouseDown" "hitTestPoint"
@@ -15084,7 +15082,7 @@
 ;; 24 shape-gap.
 (defparameter *avm2-mask-swf-bytes*
   (isa.avm2:avm2-swf-bytes
-    (isa.avm2:avm2-abc-bytes
+    (api-abc-bytes
       :strings '("stage" "trace" "Main" "MovieClip" "Sprite" "name" "root"
                  "addChild" "graphics" "beginFill" "drawRect" "endFill"
                  "x" "y" "mask" "hitTestPoint" "mask-in" "mask-out" "shape-out"
@@ -15242,7 +15240,7 @@
                                    (tsw-u16 1) (tsw-u16 goff) (tsw-u16 ctoff)
                                    glyph (list 1 65)))))
     (isa.avm2:avm2-swf-bytes
-      (isa.avm2:avm2-abc-bytes
+      (api-abc-bytes
         :strings '("stage" "trace" "TextField" "text" "A" "x" "y" "textColor"
                    "addChild" "defaultTextFormat" "TextFormat" "font"
                    "TestFont" "size" "hitTestPoint" "glyph-in" "glyph-gap"
@@ -15346,7 +15344,7 @@
                                                  collect (char-code ch))
                                            (list 0)))))
     (isa.avm2:avm2-swf-bytes
-      (isa.avm2:avm2-abc-bytes
+      (api-abc-bytes
         :strings '("trace" "Main" "MovieClip" "target" "mask" "graphics"
                    "beginFill" "drawRect" "endFill" "hitTestPoint" "mask-in"
                    "mask-out" "shape-out" "cutter" "holder" "holder-out")
@@ -15425,7 +15423,7 @@
 ;; 35 p3-children, 36 hitTestPoint.
 (defparameter *avm2-mouse-flags-swf-bytes*
   (isa.avm2:avm2-swf-bytes
-    (isa.avm2:avm2-abc-bytes
+    (api-abc-bytes
       :strings '("trace" "Main" "MovieClip" "Sprite" "stage" "name" "root"
                  "graphics" "beginFill" "drawRect" "endFill" "addChild"
                  "addEventListener" "mouseDown" "mouseEnabled" "mouseChildren"
@@ -15501,7 +15499,7 @@
 ;; 25 x, 26 y, 27 type, 28 target.
 (defparameter *avm2-focus-swf-bytes*
   (isa.avm2:avm2-swf-bytes
-    (isa.avm2:avm2-abc-bytes
+    (api-abc-bytes
       :strings '("trace" "Main" "MovieClip" "Sprite" "stage" "name" "root"
                  "graphics" "beginFill" "drawRect" "endFill" "addChild"
                  "addEventListener" "focusIn" "focusOut" "keyDown" "mouseDown"
@@ -15576,7 +15574,7 @@
 ;; 30 removed, 31 parent, 32 removeChild.
 (defparameter *avm2-tab-focus-swf-bytes*
   (isa.avm2:avm2-swf-bytes
-    (isa.avm2:avm2-abc-bytes
+    (api-abc-bytes
       :strings '("trace" "Main" "MovieClip" "Sprite" "stage" "name" "root"
                  "graphics" "beginFill" "drawRect" "endFill" "addChild"
                  "addEventListener" "focusIn" "focusOut" "keyDown" "mouseDown"

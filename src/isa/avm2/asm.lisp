@@ -205,7 +205,7 @@
 
   (defun avm2-do-abc-tag (abc-bytes)
     "a DoABCDefine tag for ABC-BYTES"
-    (let* ((pay (append (avm2-u32le 1) (list 0) abc-bytes))
+    (let* ((pay (append (avm2-u32le 0) (list 0) abc-bytes))
            (n (length pay)))
       (if (< n #x3F)
           (append (avm2-u16le (logior (ash 82 6) n)) pay)

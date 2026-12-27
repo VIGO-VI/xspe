@@ -1688,6 +1688,9 @@ avm1 snd2 on 0
 swf: v8 FWS frames 1 fps 24 tags 11 AVM1
 flash: stage 64x64 frames 1
 avm1 edit text hash 007FA46B6AB0CC88 red 200 white 584 blue 0 black 3312 px-border FF000000 px-gutter FFFFFFFF px-glyph FFFF0000 px-east FFFFFFFF px-out FF000000
+swf: v8 FWS frames 1 fps 24 tags 8 AVM1
+flash: stage 128x192 frames 1
+avm1 edit wrap hash 11F18A17107389D7 red 1400 white 5626 blue 0 black 17542 px-overflowline FFFFFFFF px-l2 FFFF0000 px-l3 FFFF0000 px-l4 FFFF0000 px-control FFFF0000 px-out FF000000
 swf: v8 FWS frames 1 fps 24 tags 4 AVM1
 flash: stage 64x64 frames 1
 avm1 text hash 007F88A2C0940000 red 40 black 4056

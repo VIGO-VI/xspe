@@ -3223,6 +3223,54 @@
   (make-array +avm1-edit-text-size+ :element-type '(unsigned-byte 8)
               :initial-contents *avm1-edit-text-swf-bytes*))
 
+;; An AVM1 SWF with wrapped and unwrapped bordered DefineEditText fields
+;; sharing an embedded DefineFont2 and the text "AA AAAA" then a newline and A.
+(defparameter *avm1-edit-wrap-swf-bytes*
+  (let* ((glyph (append (list #x10) (tsw-font-records)))
+         (nlen 8)
+         (goff 4)
+         (ctoff (+ goff (length glyph)))
+         (font (tsw-tag 48 (append (tsw-u16 8) (list 0 0 nlen)
+                                   (loop for ch across "TestFont" collect (char-code ch))
+                                   (tsw-u16 1) (tsw-u16 goff) (tsw-u16 ctoff)
+                                   glyph (list 1 65))))
+         (text (append (loop for ch across "AA AAAA" collect (char-code ch))
+                       (list 10)
+                       (loop for ch across "A" collect (char-code ch))))
+         (wrap (tsw-tag 37
+                        (append (tsw-u16 9)
+                                (tsw-rect 200 1160 200 2000)
+                                (list #xE5 #x08)
+                                (tsw-u16 8) (tsw-u16 400)
+                                (list 255 0 0 255)
+                                (loop for ch across "wrap" collect (char-code ch))
+                                (list 0)
+                                text
+                                (list 0))))
+         (plain (tsw-tag 37
+                         (append (tsw-u16 10)
+                                 (tsw-rect 200 1160 2200 3400)
+                                 (list #x85 #x08)
+                                 (tsw-u16 8) (tsw-u16 400)
+                                 (list 255 0 0 255)
+                                 (loop for ch across "plain" collect (char-code ch))
+                                 (list 0)
+                                 text
+                                 (list 0))))
+         (bg (tsw-tag 9 (list 0 0 0)))
+         (place (tsw-tag 26 (append (list 6 1 0 9 0) (tsw-matrix-identity))))
+         (place2 (tsw-tag 26 (append (list 6 2 0 10 0) (tsw-matrix-identity))))
+         (show (tsw-tag 1 nil))
+         (end (tsw-tag 0 nil))
+         (body (append (tsw-rect 0 2560 0 3840) (list 0 24) (tsw-u16 1)
+                       font wrap plain bg place place2 show end))
+         (flen (+ 8 (length body))))
+    (append (list 70 87 83 8) (tsw-u32 flen) body)))
+(defconstant +avm1-edit-wrap-size+ (length *avm1-edit-wrap-swf-bytes*))
+(defparameter *avm1-edit-wrap-swf*
+  (make-array +avm1-edit-wrap-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm1-edit-wrap-swf-bytes*))
+
 ;; An AVM1 SWF whose frame action draws a red square and a green line with the
 ;; MovieClip drawing API.
 (defparameter *draw-swf-bytes*
@@ -13440,6 +13488,31 @@
       (host-write-hex (mem-read 32 (+ *fb-ea* (* 4 (+ (* 32 *fb-w*) 35)))) 8)
       (host-write-string " px-out ")
       (host-write-hex (mem-read 32 (+ *fb-ea* (* 4 (+ (* 30 *fb-w*) 19)))) 8)
+      (host-newline))
+    (rt-report))
+  ;; AVM1 DefineEditText word wrap with an embedded font
+  (put-table +rt-swf+ *avm1-edit-wrap-swf* 0 +avm1-edit-wrap-size+)
+  (when (= (rt-load +avm1-edit-wrap-size+) 1)
+    (when (= (rt-start) 1)
+      (movie-run)
+      (movie-render)
+      (host-write-string "avm1 edit wrap hash ") (host-write-hex (fb-hash) 16)
+      (host-write-string " red ") (host-write-udec (fb-count #xFFFF0000))
+      (host-write-string " white ") (host-write-udec (fb-count #xFFFFFFFF))
+      (host-write-string " blue ") (host-write-udec (fb-count #xFF0000FF))
+      (host-write-string " black ") (host-write-udec (fb-count #xFF000000))
+      (host-write-string " px-overflowline ")
+      (host-write-hex (mem-read 32 (+ *fb-ea* (* 4 (+ (* 33 *fb-w*) 49)))) 8)
+      (host-write-string " px-l2 ")
+      (host-write-hex (mem-read 32 (+ *fb-ea* (* 4 (+ (* 33 *fb-w*) 13)))) 8)
+      (host-write-string " px-l3 ")
+      (host-write-hex (mem-read 32 (+ *fb-ea* (* 4 (+ (* 53 *fb-w*) 13)))) 8)
+      (host-write-string " px-l4 ")
+      (host-write-hex (mem-read 32 (+ *fb-ea* (* 4 (+ (* 73 *fb-w*) 13)))) 8)
+      (host-write-string " px-control ")
+      (host-write-hex (mem-read 32 (+ *fb-ea* (* 4 (+ (* 113 *fb-w*) 49)))) 8)
+      (host-write-string " px-out ")
+      (host-write-hex (mem-read 32 (+ *fb-ea* (* 4 (+ (* 9 *fb-w*) 9)))) 8)
       (host-newline))
     (rt-report))
   ;; AVM1 dynamic TextField fallback text

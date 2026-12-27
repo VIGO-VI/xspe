@@ -13312,15 +13312,22 @@
   (make-array +avm1-snd-size+ :element-type '(unsigned-byte 8)
               :initial-contents *avm1-snd-swf-bytes*))
 
-;; An AVM1 SWF with a 44100 Hz 10 ms exported DefineSound.  Frame 1 attaches
-;; it to a Sound, sets onSoundComplete, starts at 5 ms with two loops and
-;; traces duration and position.  Frame 2 stops the timeline and traces the
+;; An AVM1 SWF with a 44100 Hz 10 ms exported DefineSound and a 5512 Hz
+;; 110-frame sound whose duration rounds to 20 ms.  Frame 1 attaches both,
+;; traces duration, sets onSoundComplete, starts the first at 5 ms with two
+;; loops and traces position.  Frame 2 stops the timeline and traces the
 ;; position after mixing 100 output frames.
 (defparameter *avm1-snd2-swf-bytes*
   (let* ((snd (tsw-tag 14 (append (tsw-u16 7) (list #x0E) (tsw-u32 441)
                                   (loop repeat 441 append (tsw-u16 1000)))))
-         (exp (tsw-tag 56 (append (tsw-u16 1) (tsw-u16 7)
+         (snd2 (tsw-tag 14 (append (tsw-u16 8) (list #x02) (tsw-u32 110)
+                                   (loop repeat 110 append (tsw-u16 1000)))))
+         (exp (tsw-tag 56 (append (tsw-u16 2)
+                                  (tsw-u16 7)
                                   (loop for ch across "tick" collect (char-code ch))
+                                  (list 0)
+                                  (tsw-u16 8)
+                                  (loop for ch across "tock" collect (char-code ch))
                                   (list 0))))
          (act1 (tsw-tag 12
                  (isa.avm1:avm1-assemble
@@ -13334,6 +13341,19 @@
                      (isa.avm1::action-pop)
                      ;; trace(snd.duration)
                      (isa.avm1::action-push (:reg 1) (:str "duration"))
+                     (isa.avm1::action-get-member)
+                     (isa.avm1::action-trace)
+                     ;; snd2 = new Sound(); snd2.attachSound("tock")
+                     (isa.avm1::action-push (:i32 0) (:str "Sound"))
+                     (isa.avm1::action-new-object)
+                     (isa.avm1::action-store-register 3)
+                     (isa.avm1::action-pop)
+                     (isa.avm1::action-push (:str "tock") (:i32 1) (:reg 3)
+                                            (:str "attachSound"))
+                     (isa.avm1::action-call-method)
+                     (isa.avm1::action-pop)
+                     ;; trace(snd2.duration)
+                     (isa.avm1::action-push (:reg 3) (:str "duration"))
                      (isa.avm1::action-get-member)
                      (isa.avm1::action-trace)
                      ;; snd.onSoundComplete = function () { trace("complete"); }
@@ -13368,7 +13388,7 @@
          (show (tsw-tag 1 nil))
          (end (tsw-tag 0 nil))
          (body (append (tsw-rect 0 1280 0 1280) (list 0 24) (tsw-u16 2)
-                       exp snd act1 show act2 show end))
+                       exp snd snd2 act1 show act2 show end))
          (flen (+ 8 (length body))))
     (append (list 70 87 83 8) (tsw-u32 flen) body)))
 (defconstant +avm1-snd2-size+ (length *avm1-snd2-swf-bytes*))

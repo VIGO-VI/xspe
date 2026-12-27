@@ -662,8 +662,11 @@
            (rate (snd-rate (logand (ash fmtb -2) 3))))
       (declare (type u32 ea fmtb cnt rate))
       (when (> rate 0)
-        (return-from hle-avm1-snd-duration
-          (wrap 32 (floor (* (wrap 64 cnt) 1000) rate))))))
+        (let ((num (wrap 64 (* (wrap 64 cnt) 1000)))
+              (half (wrap 64 (ash rate -1))))
+          (declare (type u64 num half))
+          (return-from hle-avm1-snd-duration
+            (wrap 32 (floor (+ num half) rate)))))))
   0)
 
 (defun hle-avm1-snd-pos-ms (c)
@@ -673,9 +676,11 @@
         (pos (aref *snd-pos* c)))
     (declare (type u32 rate) (type u64 pos))
     (if (> rate 0)
-        (let ((fr (wrap 32 (ash pos -16))))
-          (declare (type u32 fr))
-          (wrap 32 (floor (* (wrap 64 fr) 1000) rate)))
+        (let* ((fr (wrap 32 (ash pos -16)))
+               (num (wrap 64 (* (wrap 64 fr) 1000)))
+               (half (wrap 64 (ash rate -1))))
+          (declare (type u32 fr) (type u64 num half))
+          (wrap 32 (floor (+ num half) rate)))
         0)))
 
 (defun hle-avm1-snd-tick (cpu)
@@ -3368,7 +3373,10 @@
                        (hle-avm1-snd-set-prop
                         cpu o 0
                         (if (> rate 0)
-                            (wrap 32 (floor (* (wrap 64 in) 1000) rate))
+                            (let ((num (wrap 64 (* (wrap 64 in) 1000)))
+                                  (half (wrap 64 (ash rate -1))))
+                              (declare (type u64 num half))
+                              (wrap 32 (floor (+ num half) rate)))
                             0))
                        (hle-avm1-sound-sync cpu o))))
                  (return-from hle-avm1-call-method

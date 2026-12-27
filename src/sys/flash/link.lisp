@@ -245,6 +245,13 @@
 (defparameter *hle-bh-str* 0)
 (defparameter *hle-bd-tr-str* 0)
 (defparameter *hle-sound-class* 0)
+(defparameter *hle-font-class* 0)
+(defparameter *hle-font-slot-str* 0)
+(defparameter *hle-font-reg-max* 64)
+(defparameter *hle-font-reg-n* 0)
+(defparameter *hle-font-reg-slots* (make-array 64 :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *hle-font-list-n* 0)
+(defparameter *hle-font-list* (make-array 64 :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *hle-soundchannel-class* 0)
 (defparameter *hle-soundtransform-class* 0)
 (defparameter *hle-snd-slot-str* 0)
@@ -453,6 +460,8 @@
 (defparameter *rt-sym-name-len* 0)
 (defparameter *rt-snd-cls-key* (make-array 64 :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *rt-snd-cls-slot* (make-array 64 :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *rt-font-cls-key* (make-array 64 :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *rt-font-cls-slot* (make-array 64 :element-type '(unsigned-byte 32) :initial-element 0))
 
 (defmacro stop (why arg) `(progn (setq *rt-stop* ,why *rt-arg* ,arg) 0))
 
@@ -727,7 +736,9 @@
 (defun rt-load-symbols ()
   "read every SymbolClass (tag 76) record into the *RT-SYM-* arrays -> 1"
   (setq *rt-sym-n* 0 *rt-sym-name-ea* 0 *rt-sym-name-len* 0)
-  (dotimes (i 64) (setf (aref *rt-snd-cls-key* i) 0 (aref *rt-snd-cls-slot* i) 0))
+  (dotimes (i 64) (setf (aref *rt-snd-cls-key* i) 0 (aref *rt-snd-cls-slot* i) 0
+                        (aref *rt-font-cls-key* i) 0 (aref *rt-font-cls-slot* i) 0))
+  (setq *hle-font-reg-n* 0 *hle-font-list-n* 0)
   (let* ((tags (mem-read 32 (+ +rt-swfix+ swf-ix-tags)))
          (nt (mem-read 32 (+ +rt-swfix+ swf-ix-ntags))))
     (declare (type u32 tags nt))

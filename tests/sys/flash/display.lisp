@@ -1687,6 +1687,95 @@
 (defparameter *avm2-font-swf*
   (make-array +avm2-font-size+ :element-type '(unsigned-byte 8) :initial-contents *avm2-font-swf-bytes*))
 
+;; An AVM2 SWF with two DefineFont2 classes and the AVM2 Font API.
+(defparameter *avm2-font-class-swf-bytes*
+  (let* ((glyph (append (list #x10) (tsw-font-records)))
+         (f1 (tsw-tag 48 (append (tsw-u16 9) (list #x83 0 8)
+                                 (loop for ch across "TestFont" collect (char-code ch))
+                                 (tsw-u16 1) (tsw-u16 4)
+                                 (tsw-u16 (+ 4 (length glyph)))
+                                 glyph (list 1 65))))
+         (f2 (tsw-tag 48 (append (tsw-u16 10) (list #x03 0 9)
+                                 (loop for ch across "OtherFont" collect (char-code ch))
+                                 (tsw-u16 1) (tsw-u16 4)
+                                 (tsw-u16 (+ 4 (length glyph)))
+                                 glyph (list 1 66)))))
+    (isa.avm2:avm2-swf-bytes
+      (isa.avm2:avm2-abc-bytes
+        :strings '("Font" "MyFont" "OtherFont" "trace" "fontName"
+                   "fontStyle" "fontType" "hasGlyphs" "A" "B" ""
+                   "enumerateFonts" "length" "registerFont")
+        :namespaces '((22 1))
+        :multinames (append (loop for i from 1 to 14 collect (list 7 1 i))
+                            (list (list 27 0)))
+        :classes (list '(:name 2 :super 1 :init 1 :itraits nil)
+                       '(:name 3 :super 1 :init 2 :itraits nil))
+        :scripts (list '(:init 0 :straits ((:class 2 0) (:class 3 1))))
+        :methods (list
+                   '(:nparams 0 :locals 4 :maxstack 12
+                     :code ((pushnull) (newclass 0) (pop)
+                            (pushnull) (newclass 1) (pop)
+                            (findpropstrict 2) (constructprop 2 0) (setlocal_1)
+                            (findpropstrict 4) (getlocal_1) (getproperty 5)
+                            (callpropvoid 4 1)
+                            (findpropstrict 4) (getlocal_1) (getproperty 6)
+                            (callpropvoid 4 1)
+                            (findpropstrict 4) (getlocal_1) (getproperty 7)
+                            (callpropvoid 4 1)
+                            (findpropstrict 4) (getlocal_1) (pushstring 9)
+                            (callproperty 8 1) (callpropvoid 4 1)
+                            (findpropstrict 4) (getlocal_1) (pushstring 10)
+                            (callproperty 8 1) (callpropvoid 4 1)
+                            (findpropstrict 4) (getlocal_1) (pushstring 11)
+                            (callproperty 8 1) (callpropvoid 4 1)
+                            (findpropstrict 3) (constructprop 3 0) (setlocal_2)
+                            (findpropstrict 4) (getlocal_2) (getproperty 5)
+                            (callpropvoid 4 1)
+                            (findpropstrict 4) (getlocal_2) (getproperty 6)
+                            (callpropvoid 4 1)
+                            (findpropstrict 4) (getlocal_2) (pushstring 10)
+                            (callproperty 8 1) (callpropvoid 4 1)
+                            (findpropstrict 4)
+                            (findpropstrict 1) (callproperty 12 0)
+                            (getproperty 13) (callpropvoid 4 1)
+                            (findpropstrict 4)
+                            (findpropstrict 1) (callproperty 12 0)
+                            (pushbyte 0) (getproperty 15) (getproperty 5)
+                            (callpropvoid 4 1)
+                            (getlex 1) (getlex 3)
+                            (callproperty 14 1) (pop)
+                            (findpropstrict 4)
+                            (findpropstrict 1) (callproperty 12 0)
+                            (getproperty 13) (callpropvoid 4 1)
+                            (findpropstrict 4)
+                            (findpropstrict 1) (callproperty 12 0)
+                            (pushbyte 0) (getproperty 15) (getproperty 5)
+                            (callpropvoid 4 1)
+                            (findpropstrict 4)
+                            (findpropstrict 1) (callproperty 12 0)
+                            (pushbyte 1) (getproperty 15) (getproperty 5)
+                            (callpropvoid 4 1)
+                            (findpropstrict 1) (constructprop 1 0) (setlocal_3)
+                            (findpropstrict 4) (getlocal_3) (getproperty 5)
+                            (callpropvoid 4 1)
+                            (findpropstrict 4) (getlocal_3) (pushstring 9)
+                            (callproperty 8 1) (callpropvoid 4 1)
+                            (returnvoid)))
+                   '(:nparams 0 :locals 2 :maxstack 4
+                     :code ((getlocal_0) (pushscope)
+                            (getlocal_0) (constructsuper 0)
+                            (returnvoid)))
+                   '(:nparams 0 :locals 2 :maxstack 4
+                     :code ((getlocal_0) (pushscope)
+                            (getlocal_0) (constructsuper 0)
+                            (returnvoid)))))
+      :symbols '((9 "MyFont") (10 "OtherFont"))
+      :extra-tags (list f1 f2))))
+(defconstant +avm2-font-class-size+ (length *avm2-font-class-swf-bytes*))
+(defparameter *avm2-font-class-swf*
+  (make-array +avm2-font-class-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm2-font-class-swf-bytes*))
+
 ;; An AVM2 SWF with BitmapData fill, getPixel, setPixel, clone, copyPixels and
 ;; a Bitmap on the stage.  Strings are 1-based: 1 stage, 2 BitmapData, 3 Bitmap,
 ;; 4 fillRect, 5 Rectangle, 6 x, 7 y, 10 addChild, 11 getPixel, 12 setPixel,
@@ -15264,6 +15353,12 @@
       (host-write-string "avm2 font hash ") (host-write-hex (fb-hash) 16)
       (host-write-string " red ") (host-write-udec (fb-count #xFFFF0000))
       (host-newline)))
+  ;; AVM2 Font API with DefineFont2 classes
+  (put-table +rt-swf+ *avm2-font-class-swf* 0 +avm2-font-class-size+)
+  (when (= (rt-load +avm2-font-class-size+) 1)
+    (host-write-string "avm2 font class:") (host-newline)
+    (when (= (rt-start) 1) (mv-goto 0 1 0) (rt-run 100000))
+    (rt-report))
   ;; AVM2 BitmapData and Bitmap rendering
   (put-table +rt-swf+ *avm2-bmp-swf* 0 +avm2-bmp-size+)
   (when (= (rt-load +avm2-bmp-size+) 1)

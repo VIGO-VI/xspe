@@ -1599,6 +1599,39 @@
           (setq i (+ i 1)))
         #xFFFFFFFF))))
 
+(defun font-slot-glyph-p (slot code)
+  "1 if DefineFont2/3 character slot SLOT has a glyph for CODE"
+  (declare (type u32 slot code))
+  (when (= slot #xFFFFFFFF) (return-from font-slot-glyph-p 0))
+  (let ((tt (aref *ch-type* slot)))
+    (declare (type u16 tt))
+    (unless (or (= tt swf-tag-define-font2) (= tt swf-tag-define-font3))
+      (return-from font-slot-glyph-p 0))
+    (let* ((ea (aref *ch-ea* slot))
+           (flags (mem-read 8 (+ ea 2)))
+           (wideoff (if (/= (logand flags 8) 0) 1 0))
+           (widecode (if (/= (logand flags 4) 0) 1 0))
+           (nlen (mem-read 8 (+ ea 4)))
+           (q (+ ea 5 nlen))
+           (n (le16 q))
+           (table (+ q 2))
+           (offsize (if (= wideoff 1) (* n 4) (* n 2)))
+           (ctpos (+ table offsize))
+           (ctoff (if (= wideoff 1) (le32 ctpos) (le16 ctpos)))
+           (cp (+ table ctoff))
+           (ng (if (= n 0) 0 (if (= widecode 1) (le16 cp) (mem-read 8 cp))))
+           (cp2 (if (= widecode 1) (+ cp 2) (+ cp 1)))
+           (i 0))
+      (declare (type u32 ea flags wideoff widecode nlen q n table offsize
+                     ctpos ctoff cp ng cp2 i))
+      (loop while (< i ng) do
+        (let ((c (if (= widecode 1) (le16 (+ cp2 (* i 2)))
+                     (mem-read 8 (+ cp2 i)))))
+          (declare (type u32 c))
+          (when (= c code) (return-from font-slot-glyph-p 1)))
+        (setq i (+ i 1)))
+      0)))
+
 (defparameter *hle-font3x5*
   (make-array 64 :element-type '(unsigned-byte 16) :initial-element 0
               :initial-contents '(

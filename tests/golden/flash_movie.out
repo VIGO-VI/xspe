@@ -53,6 +53,26 @@ swf: v9 FWS frames 1 fps 25 tags 5 AVM2
 flash: stage 0x0 frames 1
 avm2: returned
 avm2 font hash 008007FF7B1A7C66 red 36
+swf: v9 FWS frames 1 fps 25 tags 7 AVM2
+avm2 font class:
+flash: stage 0x0 frames 1
+TestFont
+boldItalic
+embedded
+true
+false
+true
+OtherFont
+boldItalic
+true
+1
+TestFont
+2
+OtherFont
+TestFont
+null
+false
+avm2: returned
 swf: v9 FWS frames 1 fps 25 tags 4 AVM2
 flash: stage 0x0 frames 1
 16711680

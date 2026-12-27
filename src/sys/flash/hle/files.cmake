@@ -5,6 +5,9 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/../gen/api.lisp
     ${CMAKE_CURRENT_LIST_DIR}/flash.lisp
     ${CMAKE_CURRENT_LIST_DIR}/nat.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/event.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/date.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/scene.lisp
     ${CMAKE_CURRENT_LIST_DIR}/sys.lisp
     ${CMAKE_CURRENT_LIST_DIR}/tree.lisp
     ${CMAKE_CURRENT_LIST_DIR}/array.lisp

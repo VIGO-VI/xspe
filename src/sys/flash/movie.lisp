@@ -391,6 +391,7 @@
           (= ttype swf-tag-define-text) (= ttype swf-tag-define-text2)
           (= ttype swf-tag-define-edit-text) (= ttype swf-tag-define-button)
           (= ttype swf-tag-define-button2)
+          (= ttype swf-tag-define-binary)
           (= ttype swf-tag-define-sound))
       1
       0))

@@ -19,6 +19,10 @@ Package `SYS.FLASH` (uses `CL`, `CORE`, `LIB`). Loads SWF containers (`FWS` unco
 | `hle/nat.lisp` | Makes the builtin class records and loads the members of a class at first use. |
 | `hle/array.lisp` | `Array` and `Vector` methods. |
 | `hle/sys.lisp` | `Capabilities`, `ApplicationDomain`, `ContextMenu` and other API objects without stage state. |
+| `hle/tree.lisp` | AVM2 display tree: timeline children as script objects, containers, bounds, hit tests and `DefineBinaryData` classes. |
+| `hle/scene.lisp` | Scenes, frame labels and the `Transform` of a display object. A matrix splits into scale, rotation and skew. |
+| `hle/event.lisp` | The constructor arguments of each event class, and the class of an event that the player makes. |
+| `hle/date.lisp` | AVM2 `Date`: fields, setters, `UTC`, `parse` and texts. The local zone is UTC. |
 | `hle/amf.lisp` | AMF3 `writeObject`/`readObject` value encoder and decoder for `ByteArray`. |
 | `hle/shared.lisp` | AVM2 `SharedObject` slots under user settings, AMF3 persistence, `data`, `flush`, `clear`, `close` and `getSize`. |
 | `hle/loadswf.lisp` | Nested SWF first-frame rendering, root-state save/restore, timeline advancement and isolated nested AVM2 document/frame scripts for an AVM2 `Loader`. |

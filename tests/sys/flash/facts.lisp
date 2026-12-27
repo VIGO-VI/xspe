@@ -1,0 +1,143 @@
+;;;; facts.lisp - what a script reads from the Flash API, one traced expression for each fact.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; The expected values are those of [RUFFLE]; the comment of each group names the fact.
+
+(in-package :sys.flash)
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defvar *ft-strings* nil)
+  (defun ft-s (s)
+    "the index of the string S, and of the public name with that text"
+    (or (let ((p (position s *ft-strings* :test #'equal))) (and p (+ p 1)))
+        (progn (setq *ft-strings* (append *ft-strings* (list s))) (length *ft-strings*))))
+  (defun ft-x (x)
+    "the code that leaves the value of the expression X"
+    (cond
+      ((stringp x) `((pushstring ,(ft-s x))))
+      ((integerp x) (if (< -129 x 128) `((pushbyte ,x)) `((pushshort ,x))))
+      ((eq x :this) '((getlocal_0)))
+      ((eq x :null) '((pushnull)))
+      ((eq x :true) '((pushtrue)))
+      (t (destructuring-bind (op a &rest r) x
+           (ecase op
+             (:var `((getlocal ,a)))
+             (:lex `((getlex ,(ft-s a))))
+             (:get (append (ft-x a) (loop for p in r collect `(getproperty ,(ft-s p)))))
+             (:new `((findpropstrict ,(ft-s a)) ,@(loop for y in r append (ft-x y))
+                     (constructprop ,(ft-s a) ,(length r))))
+             (:call `(,@(ft-x a) ,@(loop for y in (rest r) append (ft-x y))
+                      (callproperty ,(ft-s (first r)) ,(length (rest r)))))
+             (:is `(,@(ft-x a) (getlex ,(ft-s (first r))) (istypelate)))
+             (:same `(,@(ft-x a) ,@(ft-x (first r)) (strictequals)))
+             (:add `(,@(ft-x a) ,@(ft-x (first r)) (add))))))))
+  (defun ft-do (x)
+    "the code of the statement X"
+    (case (first x)
+      (:show `((findpropstrict ,(ft-s "trace")) ,@(loop for y in (rest x) append (ft-x y))
+               (callpropvoid ,(ft-s "trace") ,(length (rest x)))))
+      (:let `(,@(ft-x (third x)) (setlocal ,(second x))))
+      (:set `(,@(ft-x (second x)) ,@(ft-x (fourth x)) (setproperty ,(ft-s (third x)))))
+      (t (append (ft-x x) '((pop))))))
+  (defun ft-movie (statements symbols classes tags)
+    "a movie whose document runs STATEMENTS; CLASSES are (name super) and each has an empty body"
+    (setq *ft-strings* nil)
+    (mapc #'ft-s '("trace" "Main" "MovieClip" "run"))
+    (let ((code `((getlocal_0) (pushscope) (getlocal_0) (constructsuper 0)
+                  ,@(loop for s in statements append (ft-do s)) (returnvoid))))
+      (dolist (c classes) (ft-s (first c)) (ft-s (second c)))
+      (isa.avm2:avm2-swf-bytes
+        (api-abc-bytes
+          :strings *ft-strings* :namespaces '((22 1))
+          :multinames (loop for i from 1 to (length *ft-strings*) collect (list 7 1 i))
+          :methods (list* '(:nparams 0 :locals 1 :maxstack 1 :code ((returnvoid)))
+                          (list :nparams 0 :locals 8 :maxstack 12 :code code)
+                          (append
+                            (loop repeat (length classes)
+                                  collect '(:nparams 0 :locals 1 :maxstack 2
+                                            :code ((getlocal_0) (pushscope) (getlocal_0) (constructsuper 0) (returnvoid))))
+                            (list '(:nparams 0 :locals 1 :maxstack 1 :code ((returnvoid))))))
+          :classes (cons (list :name (ft-s "Main") :super (ft-s "MovieClip") :init 1
+                               ;; a method with an empty body
+                               :itraits (list (list :method (ft-s "run") (+ 2 (length classes)))))
+                         (loop for c in classes for i from 2
+                               collect (list :name (ft-s (first c)) :super (ft-s (second c)) :init i)))
+          :scripts (list (list :init 0 :straits (cons (list :class (ft-s "Main") 0)
+                                                      (loop for c in classes for i from 1
+                                                            collect (list :class (ft-s (first c)) i))))))
+        :symbols symbols :extra-tags tags)))
+
+  (defparameter *ft-api-bytes*
+    (ft-movie
+      `(;; a local movie has a file address, and no Loader
+        (:show (:get :this "loaderInfo" "url")) (:show (:get :this "loaderInfo" "loader"))
+        ;; the class of a symbol past the 256th has the bytes of its DefineBinaryData tag
+        (:let 1 (:new "Blob")) (:show (:get (:var 1) "length") (:call (:var 1) "readUTFBytes" 3))
+        ;; each event class keeps the arguments of its own constructor, and has its own defaults
+        (:let 1 (:new "ErrorEvent" "oops")) (:show (:get (:var 1) "type") (:get (:var 1) "text") (:get (:var 1) "bubbles"))
+        (:let 1 (:new "MouseEvent" "click" :true :true 3 4))
+        (:show (:get (:var 1) "localX") (:get (:var 1) "localY") (:get (:var 1) "cancelable"))
+        ;; two reads of one method are one function, so a listener that was added can be removed
+        (:show (:same (:get :this "addChild") (:get :this "addChild"))
+               (:same (:get :this "run") (:get :this "run")))
+        (:call :this "addEventListener" "x" (:get :this "run")) (:show (:call :this "hasEventListener" "x"))
+        (:call :this "removeEventListener" "x" (:get :this "run")) (:show (:call :this "hasEventListener" "x"))
+        ;; two scenes, and the labels of the current one
+        (:let 1 (:get :this "scenes")) (:show (:get (:var 1) "length"))
+        (:show (:get :this "currentScene" "name") (:get :this "currentScene" "numFrames"))
+        (:show (:get :this "currentLabels" "length"))
+        ;; the setter of Stage alone leaves the getter of its superclass
+        (:show (:get :this "stage" "tabEnabled"))
+        ;; a Transform reads and writes the place and the colours
+        (:let 1 (:new "Sprite")) (:set (:var 1) "x" 7) (:set (:var 1) "scaleX" 2)
+        (:show (:get (:var 1) "transform" "matrix"))
+        (:let 2 (:new "Matrix" 3 0 0 -4 5 6)) (:set (:get (:var 1) "transform") "matrix" (:var 2))
+        (:show (:get (:var 1) "x") (:get (:var 1) "y") (:get (:var 1) "scaleX") (:get (:var 1) "scaleY"))
+        ;; a mirror image keeps its matrix when a script moves it
+        (:set (:var 1) "x" 8) (:show (:get (:var 1) "transform" "matrix"))
+        (:let 2 (:new "Matrix" 1 0 1 1 0 0)) (:set (:get (:var 1) "transform") "matrix" (:var 2))
+        (:set (:var 1) "scaleX" 2) (:show (:get (:var 1) "transform" "matrix"))
+        ;; a colour transform
+        (:let 2 (:new "ColorTransform" 1 1 1 0 9)) (:set (:get (:var 1) "transform") "colorTransform" (:var 2))
+        (:show (:get (:var 1) "alpha") (:get (:var 1) "transform" "colorTransform" "redOffset")))
+      (append (loop for i from 100 below 400 collect (list i (format nil "Unused~D" i))) '((90 "Blob") (0 "Main")))
+      '(("Blob" "ByteArray"))
+      (list (tt-tag 86 (append '(2) '(0) (map 'list #'char-code "one") '(0) '(1) (map 'list #'char-code "two") '(0) '(0)))
+            (tt-tag 43 (append (map 'list #'char-code "here") '(0)))
+            (tt-tag 87 (append (tt-u16 90) '(0 0 0 0) (map 'list #'char-code "abcde"))))))
+
+  (defparameter *ft-date-bytes*
+    (ft-movie
+      `(;; fields, a year below 100, a month that carries, and the texts
+        (:let 1 (:new "Date" 2024 1 29 13 4 5 6))
+        (:show (:var 1)) (:show (:call (:var 1) "toUTCString")) (:show (:call (:var 1) "toLocaleString"))
+        (:show (:call (:var 1) "toDateString")) (:show (:call (:var 1) "toTimeString"))
+        (:show (:get (:var 1) "day") (:get (:var 1) "monthUTC") (:call (:var 1) "getMilliseconds"))
+        (:show (:get (:new "Date" 99 13 1) "fullYear") (:get (:new "Date" 99 13 1) "month"))
+        ;; the setters, whose further arguments are the smaller fields
+        (:call (:var 1) "setFullYear" 2023 0 31) (:show (:call (:var 1) "getTime"))
+        (:set (:var 1) "month" 1) (:show (:get (:var 1) "month") (:get (:var 1) "date"))
+        (:call (:var 1) "setUTCHours" 25) (:show (:get (:var 1) "date") (:get (:var 1) "hours"))
+        ;; the parser and UTC
+        (:show (:call (:lex "Date") "parse" "Wed Apr 12 15:30:17 GMT-0700 2006"))
+        (:show (:call (:lex "Date") "parse" "12/31/1999 23:59:59")) (:show (:call (:lex "Date") "parse" "soon"))
+        (:show (:call (:lex "Date") "UTC" 1970 0 2)) (:show (:new "Date" "never")))
+      '((0 "Main")) nil nil)))
+
+(defconstant +ft-api-size+ (length *ft-api-bytes*))
+(defconstant +ft-date-size+ (length *ft-date-bytes*))
+(tt-tables (*ft-api-swf* *ft-api-bytes*) (*ft-date-swf* *ft-date-bytes*))
+
+(defun ft-run (n)
+  "run the movie of N bytes at +RT-SWF+"
+  (declare (type u32 n))
+  (when (= (rt-load n) 1)
+    (when (= (rt-start) 1) (rt-slice 1000000))
+    (rt-report))
+  nil)
+
+(defun facts-main ()
+  (put-table +rt-swf+ *ft-api-swf* 0 +ft-api-size+)
+  (ft-run +ft-api-size+)
+  (put-table +rt-swf+ *ft-date-swf* 0 +ft-date-size+)
+  (ft-run +ft-date-size+))

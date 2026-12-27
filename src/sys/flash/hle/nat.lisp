@@ -130,7 +130,13 @@
         (declare (type u32 vt))
         (when (/= vt 0)
           (isa.avm2:do-vt-named (e vt atom)
-            (when (= (cls-word e isa.avm2:+ve-ns+) static) (return-from nat-member e)))))
+            (when (= (cls-word e isa.avm2:+ve-ns+) static)
+              ;; a class that overrides the setter alone keeps the getter of its superclass
+              (when (and (= static 0) (= (cls-word e isa.avm2:+ve-get+) 0))
+                (let ((up (nat-member cpu (cls-word c isa.avm2:+avm2-cls-sup+) atom 0)))
+                  (declare (type u32 up))
+                  (when (/= up 0) (mem-write 32 (+ e isa.avm2:+ve-get+) (cls-word up isa.avm2:+ve-get+)))))
+              (return-from nat-member e)))))
       (when (= static 1) (return 0))
       (setq c (cls-word c isa.avm2:+avm2-cls-sup+)))))
 

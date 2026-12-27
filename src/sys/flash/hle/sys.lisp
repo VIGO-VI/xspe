@@ -72,6 +72,15 @@
     (when (or (/= tag isa.avm2:+t-obj+) (= o 0)) (return-from hle-sys-get 0))
     (setq rec (avm2-obj-cls o))
     (cond
+      ((= rec *hle-date-class*) (date-get cpu o a))
+      ((= rec (api-class "Transform")) (xform-get cpu o a))
+      ((and (= a (lit "transform")) (= (sys-child-of rec (api-class "DisplayObject")) 1))
+       (hle-avm2-get-ret cpu isa.avm2:+t-obj+ (wrap 64 (xform-of cpu o))))
+      ((and (or (= a (lit "scenes")) (= a (lit "currentScene")) (= a (lit "currentLabels")))
+            (= (sys-child-of rec (api-class "MovieClip")) 1))
+       (scene-get cpu o a))
+      ;; the movie that starts has no Loader
+      ((and (= a (lit "loader")) (= rec (api-class "LoaderInfo"))) (hle-avm2-get-ret cpu isa.avm2:+t-null+ 0))
       ((= (sys-child-of rec (api-class "ContextMenu")) 1)
        (cond ((= a (lit "customItems")) (sys-make cpu o a *hle-array-class*))
              ((= a (lit "builtInItems")) (sys-make cpu o a (api-class "ContextMenuBuiltInItems")))
@@ -99,9 +108,16 @@
   (let ((o (wrap 32 val)) (rec 0) (base (wrap 16 (- (isa.avm2:avm2-sp cpu) nargs 1))) (r 0)
         (rt isa.avm2:+t-undef+) (rv 0))
     (declare (type u32 o rec r) (type u16 base) (type u8 rt) (type u64 rv))
+    (when (and (= tag isa.avm2:+t-cls+) (= o *hle-date-class*) (= (date-call cpu 0 a base nargs) 1))
+      (setf (isa.avm2:avm2-sp cpu) base)
+      (when (/= retp 0) (avm2-push-rt cpu *date-rt* *date-rv*))
+      (return-from hle-sys-call 1))
     (when (or (/= tag isa.avm2:+t-obj+) (= o 0)) (return-from hle-sys-call 0))
     (setq rec (avm2-obj-cls o))
     (cond
+      ((and (= rec *hle-date-class*) (= (date-call cpu o a base nargs) 1)) (setq rt *date-rt* rv *date-rv*))
+      ;; each event draws with the next frame
+      ((and (= a (lit "updateAfterEvent")) (= (sys-child-of rec *hle-eventobj-class*) 1)) nil)
       ((and (= rec (api-class "ApplicationDomain")) (>= nargs 1)
             (or (= a (lit "getDefinition")) (= a (lit "hasDefinition"))))
        (let ((s (hle-avm2-val-to-str cpu (tag-at (+ base 1)) (val-at (+ base 1)))))
@@ -118,3 +134,16 @@
     (setf (isa.avm2:avm2-sp cpu) base)
     (when (/= retp 0) (avm2-push-rt cpu rt rv))
     1))
+
+(defun hle-sys-set (cpu o a tag val)
+  "a script gave the native property A of O the value (TAG, VAL), and O holds it now"
+  (declare (type isa.avm2:avm2 cpu) (type u32 o a) (type u8 tag) (type u64 val))
+  (let ((rec (avm2-obj-cls o)))
+    (declare (type u32 rec))
+    (cond
+      ((= rec 0) nil)
+      ((= rec *hle-date-class*) (date-set cpu o a tag val))
+      ((or (= rec (api-class "Transform"))
+           (and (= a (lit "transform")) (= (sys-child-of rec (api-class "DisplayObject")) 1)))
+       (xform-set cpu o a (if (= tag isa.avm2:+t-obj+) (wrap 32 val) 0)))))
+  nil)

@@ -7,8 +7,8 @@
 ;;;; character, its parent's slot and its depth in hidden properties. A symbol that a script makes
 ;;;; with NEW gets a slot without a parent. The picture and the pointer walk this one tree.
 ;;;;
-;;;; Not described: a blend mode, a filter that a PlaceObject3 tag gives, a ColorTransform that a
-;;;; script gives, and a sprite in a button state.
+;;;; Not described: a blend mode, a filter that a PlaceObject3 tag gives, and a sprite in a button
+;;;; state.
 
 (in-package :sys.flash)
 
@@ -304,14 +304,34 @@
   (loop
     (when (or (= rec 0) (= (cls-word rec isa.avm2:+avm2-cls-inst+) 0)) (return 0))
     (let* ((s (vm2-dotted cpu (cls-word rec isa.avm2:+avm2-cls-name+)))
-           (c (if (= s 0) 0 (rt-sym-char-for-name (+ s isa.avm2:+avm2-str-data+) (hle-str-len s)))))
+           (c (if (= s 0) 0 (rt-sym-char-exact (+ s isa.avm2:+avm2-str-data+) (hle-str-len s)))))
       (declare (type u32 s c))
       (when (/= c 0) (return c)))
     (setq rec (cls-word rec isa.avm2:+avm2-cls-sup+))))
 
+(defun tree-binary (cpu o)
+  "give the ByteArray O the bytes of the DefineBinaryData tag that its class names [SWF19]"
+  (declare (type isa.avm2:avm2 cpu) (type u32 o))
+  (let ((cid (tree-symbol-char cpu (avm2-obj-cls o))) (old *mv-cur-dict*) (s 0))
+    (declare (type u32 cid old s))
+    (when (= cid 0) (return-from tree-binary nil))
+    (setq *mv-cur-dict* (aref *mv-dict* 0))
+    (setq s (dict-find (wrap 16 cid)))
+    (setq *mv-cur-dict* old)
+    (when (and (/= s #xFFFFFFFF) (= (aref *ch-type* s) swf-tag-define-binary) (> (aref *ch-len* s) 6))
+      (let* ((n (- (aref *ch-len* s) 6)) (from (+ (aref *ch-ea* s) 6)) (to (hle-ba-ensure cpu o n)))
+        (declare (type u32 n from to))
+        (when (/= to 0)
+          (dotimes (i n) (mem-write 8 (+ to i) (mem-read 8 (+ from i))))
+          (hle-obj-set-int cpu o (lit "length") n)))))
+  nil)
+
 (defun hle-avm2-symbol-attach (cpu o)
   "give O, which a script makes, the timeline or the character of its symbol"
   (declare (type isa.avm2:avm2 cpu) (type u32 o))
+  (when (and (/= o 0) (/= *rt-sym-n* 0) (= (tree-obj-p o *hle-bytearray-class*) 1))
+    (tree-binary cpu o)
+    (return-from hle-avm2-symbol-attach nil))
   (when (or (= o 0) (= *rt-sym-n* 0) (= (tree-obj-p o (api-class "DisplayObject")) 0)
             (/= (avm2-mov-of-obj o) #xFFFF) (/= (hle-obj-get-int o (lit "chr")) 0))
     (return-from hle-avm2-symbol-attach nil))
@@ -371,6 +391,7 @@
     (hle-mtx-setf cpu o *hle-rot-str*
                   (fmul :f64 :rne (hle-f64-atan2 bf af)
                         (fdiv :f64 :rne (fconst :f64 180.0) (fconst :f64 3.141592653589793))))
+    (hle-mtx-setf cpu o (lit "own skew") (xform-skew af bf cf df))
     (hle-mtx-setf cpu o *hle-alpha-str*
                   (fdiv :f64 :rne (int-to-f :f64 :rne (sext 32 (aref *dl* (+ e +dl-cx+ 3)))) (fconst :f64 256.0)))
     (isa.avm2:avm2-obj-set cpu o *hle-visible-str* isa.avm2:+t-bool+
@@ -385,6 +406,7 @@
     (when (/= e #xFFFFFFFF)
       (setq par (- (hle-obj-get-int o (lit "tl movie")) 1) depth (aref *dl* (+ e +dl-depth+)))
       (tree-keep-place cpu o e)
+      (xform-set-color cpu o (xform-color cpu o))
       (hle-obj-set-int cpu o (lit "tl movie") 0)
       (setf (aref *dl* (+ e +dl-obj+)) 0
             (aref *dl* (+ e +dl-child+)) +mv-none+)
@@ -586,12 +608,13 @@
                (rad (fdiv :f64 :rne (fmul :f64 :rne (hle-f64-or (hle-avm2-obj-prop-f64 o *hle-rot-str* 0) 0)
                                           (fconst :f64 3.141592653589793))
                           (fconst :f64 180.0)))
-               (co (fcos :f64 rad)) (si (fsin :f64 rad)))
-          (declare (type u64 one sx sy rad co si))
+               (rady (fadd :f64 :rne rad (hle-avm2-obj-prop-f64 o (let ((cpu *rt-avm2*)) (lit "own skew")) 0)))
+               (co (fcos :f64 rad)) (si (fsin :f64 rad)) (coy (fcos :f64 rady)) (siy (fsin :f64 rady)))
+          (declare (type u64 one sx sy rad rady co si coy siy))
           (setq *loc-a* (hle-fix16 (fmul :f64 :rne sx co))
                 *loc-b* (hle-fix16 (fmul :f64 :rne sx si))
-                *loc-c* (hle-fix16 (fneg :f64 (fmul :f64 :rne sy si)))
-                *loc-d* (hle-fix16 (fmul :f64 :rne sy co))
+                *loc-c* (hle-fix16 (fneg :f64 (fmul :f64 :rne sy siy)))
+                *loc-d* (hle-fix16 (fmul :f64 :rne sy coy))
                 *loc-tx* (hle-fix16 (hle-f64-or (hle-avm2-obj-prop-f64 o *hle-x-str* 0) 0))
                 *loc-ty* (hle-fix16 (hle-f64-or (hle-avm2-obj-prop-f64 o *hle-y-str* 0) 0))))))
   nil)
@@ -682,9 +705,12 @@
     (when (= depth 0)
       (dotimes (i 8) (setf (aref *dl* (+ +mv-cx-base+ i)) (if (< i 4) 256 0))))
     (when (= e #xFFFFFFFF)
-      ;; the entry of an object that no timeline placed: only its alpha
+      ;; the entry of an object that no timeline placed: its alpha and what its Transform has
       (setq e (- (+ +mv-cx-base+ (* (- +mv-cx-levels+ 1) 8)) +dl-cx+))
-      (dotimes (i 8) (setf (aref *dl* (+ e +dl-cx+ i)) (if (< i 4) 256 0)))
+      (let* ((cpu *rt-avm2*) (own (hle-obj-ref o (lit "own color"))))
+        (declare (type isa.avm2:avm2 cpu) (type u32 own))
+        (dotimes (i 8)
+          (setf (aref *dl* (+ e +dl-cx+ i)) (if (/= own 0) (xform-color-word own i) (if (< i 4) 256 0)))))
       (setf (aref *dl* (+ e +dl-cx+ 3))
             (wrap 32 (fcvt-to-int :f64 :rtz (fmul :f64 :rne (hle-f64-or (hle-avm2-obj-prop-f64 o *hle-alpha-str* (fconst :f64 1.0))
                                                                         (fconst :f64 1.0))

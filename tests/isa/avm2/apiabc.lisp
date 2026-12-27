@@ -8,12 +8,12 @@
     '(("__AS3__.vec" "Vector")
       ("flash.display" "Bitmap" "BitmapData" "DisplayObject" "DisplayObjectContainer" "InteractiveObject"
         "Loader" "MovieClip" "Shader" "ShaderJob" "Sprite")
-      ("flash.events" "Event" "EventDispatcher")
+      ("flash.events" "ErrorEvent" "Event" "EventDispatcher" "MouseEvent")
       ("flash.external" "ExternalInterface")
       ("flash.filters" "BevelFilter" "BlurFilter" "ColorMatrixFilter" "ConvolutionFilter"
         "DisplacementMapFilter" "DropShadowFilter" "GlowFilter" "GradientBevelFilter" "GradientGlowFilter"
         "ShaderFilter")
-      ("flash.geom" "Matrix" "Point" "Rectangle")
+      ("flash.geom" "ColorTransform" "Matrix" "Point" "Rectangle")
       ("flash.media" "Sound" "SoundTransform")
       ("flash.net" "SharedObject" "URLLoader" "URLLoaderDataFormat" "URLRequest" "URLVariables"
         "getClassByAlias" "registerClassAlias")

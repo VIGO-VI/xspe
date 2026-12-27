@@ -261,6 +261,7 @@
     #:swf-tag-do-init-action #:swf-tag-file-attrs #:swf-tag-place-object3
     #:swf-tag-do-abc-old #:swf-tag-define-font3 #:swf-tag-symbol-class #:swf-tag-do-abc
     #:swf-tag-define-shape4 #:swf-tag-define-bits-jpeg4
+    #:swf-tag-define-scene #:swf-tag-define-binary
     ;; ABC bytecode files (abc.lisp)
     #:abc-parse #:abc-u30-at #:abc-s24 #:*abc-end* #:*abc-pos* #:*abc-err*
     #:abc-ix-minor #:abc-ix-major #:abc-ix-nint #:abc-ix-ints #:abc-ix-nuint #:abc-ix-uints

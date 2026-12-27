@@ -92,6 +92,8 @@
 (defconstant swf-tag-symbol-class 76)
 (defconstant swf-tag-do-abc 82)
 (defconstant swf-tag-define-shape4 83)
+(defconstant swf-tag-define-scene 86)
+(defconstant swf-tag-define-binary 87)
 (defconstant swf-tag-define-bits-jpeg4 90)
 
 (declaim (type u32 *swf-end*))

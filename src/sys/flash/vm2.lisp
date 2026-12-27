@@ -1582,7 +1582,10 @@
      (if (= (hle-avm2-value-of cpu tag val) 1)
          (vm2-result cpu ridx isa.avm2:*avm2-res-tag* isa.avm2:*avm2-res-val* drop)
          (vm2-result cpu ridx tag val drop)))
-    ((and (or (= a (lit "toString")) (= a (lit "toLocaleString"))) (= (isa.avm2:avm2-obj-tag tag) 1))
+    ((and (or (= a (lit "toString")) (= a (lit "toLocaleString"))) (= (isa.avm2:avm2-obj-tag tag) 1)
+          ;; the two texts of a Date differ
+          (or (= a (lit "toString")) (= *hle-date-class* 0)
+              (/= (vm2-value-family cpu tag val) *hle-date-class*)))
      (let ((s (vm2-obj-str cpu tag val)))
        (declare (type u32 s))
        (if (= *vm2-err* 1)

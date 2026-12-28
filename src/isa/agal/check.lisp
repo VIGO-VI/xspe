@@ -2,20 +2,24 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; The checks, their order and the numbers of the errors are those of [RUFFLE]
-;;;; render/naga-agal/src/builder.rs and core/src/avm2/globals/flash/display3D/program_3d.rs. The checks of
-;;;; the register numbers and of the blocks are added here, with the numbers that the player has for them
-;;;; (from memory, unverified).
+;;;; render/naga-agal/src/builder.rs and core/src/avm2/error.rs. The checks of the register numbers and of
+;;;; the blocks are added here, with the numbers from the player's table of messages
+;;;; (core/src/avm2/error_messages.rs).
 
 (in-package :isa.agal)
 
-(declaim (type u32 *agal-token* *agal-operand* *agal-value* *agal-stage* *agal-derives*))
+(declaim (type u32 *agal-token* *agal-operand* *agal-value* *agal-stage* *agal-derives* *agal-kills*
+              *agal-reads*))
 (defparameter *agal-token* 0)           ; the number of the wrong token, from 1
 (defparameter *agal-operand* 0)         ; the wrong source, 1 or 2, or 0 for the destination
 (defparameter *agal-value* 0)           ; the opcode that does not exist
 (defparameter *agal-stage* 0)           ; 0 a vertex program, 1 a fragment program
 (defparameter *agal-derives* 0)         ; 1 if the program asks how a value changes from pixel to pixel
+(defparameter *agal-kills* 0)           ; 1 if the program can drop a pixel
+(defparameter *agal-reads* 0)           ; bit N: attribute N, or varying N of a fragment program, is read
 (declaim (type (simple-array (unsigned-byte 32) (16)) *agal-samplers*))
-;; for each sampler, 0 or #x1000 with its filter, mip and wrap (4 bits each, the filter highest)
+;; for each sampler, 0 if no token uses it, #x2000 for the state of the context, or #x3000 with its filter,
+;; mip and wrap (4 bits each, the filter highest)
 (defparameter *agal-samplers* (make-array 16 :element-type '(unsigned-byte 32) :initial-element 0))
 
 (defun agal-word (ea k)
@@ -42,6 +46,9 @@
   (declare (type u32 lo hi))
   (let ((n (ldb (byte 16 0) lo)) (type (ldb (byte 4 0) hi)))
     (declare (type u32 n type))
+    ;; an indirect source reads the register of its index
+    (when (and (= (if (= (ldb (byte 1 31) hi) 1) (ldb (byte 4 8) hi) type) (if (= *agal-stage* 0) 0 4)) (< n 16))
+      (setq *agal-reads* (logior *agal-reads* (ash 1 n))))
     (cond ((= type 3) 3646)
           ((= type 5) 3638)
           ((> type 4) 3749)
@@ -53,6 +60,13 @@
                (2 (if (< n 26) 0 3661))
                (otherwise (if (< n 10) 0 3657)))))))
 
+(defun agal-one-source (op)
+  "1 if the instruction OP has one source; the word of the other one has no meaning"
+  (declare (type u32 op))
+  (case op
+    ((0 5 8 9 #xA #xC #xD #xE #xF #x10 #x14 #x15 #x16 #x1A #x1B) 1)
+    (otherwise 0)))
+
 (defun agal-check-token (ea)
   "the error of the token at EA, or 0; the sampler of a good one goes to *AGAL-SAMPLERS*"
   (declare (type u32 ea))
@@ -62,6 +76,7 @@
       (setq *agal-value* op)
       (return-from agal-check-token 3620))
     (when (or (= op #x1A) (= op #x1B)) (setq *agal-derives* 1))
+    (when (= op #x27) (setq *agal-kills* 1))
     (setq *agal-operand* 0)
     (when (and (= block 0) (/= op #x27))
       (setq r (agal-check-dest (agal-word ea 1)))
@@ -69,33 +84,34 @@
     (when (or (= op #x20) (= op #x21)) (return-from agal-check-token 0))
     (setq *agal-operand* 1
           r (agal-check-source (agal-word ea 2) (agal-word ea 3)))
-    (when (or (/= r 0) (= op #x27)) (return-from agal-check-token r))
+    (when (or (/= r 0) (= op #x27) (= (agal-one-source op) 1)) (return-from agal-check-token r))
     (setq *agal-operand* 2)
     (when (/= op #x28) (return-from agal-check-token (agal-check-source (agal-word ea 4) (agal-word ea 5))))
     (let ((n (ldb (byte 16 0) (agal-word ea 4))) (hi (agal-word ea 5)))
       (declare (type u32 n hi))
       (when (> n 15) (return-from agal-check-token 3656))
-      (when (/= (ldb (byte 4 4) (ash hi -20)) 0) (setq *agal-derives* 1))
-      (when (= (logand (ash hi -16) 4) 0)
-        (let ((s (logior #x1000 (ash hi -20))))
-          (declare (type u32 s))
-          (when (and (/= (aref *agal-samplers* n) 0) (/= (aref *agal-samplers* n) s))
-            (return-from agal-check-token 3696))
-          (setf (aref *agal-samplers* n) s))))
+      (if (/= (logand (ash hi -16) 4) 0)
+          (setf (aref *agal-samplers* n) (logior (aref *agal-samplers* n) #x2000))
+          (let ((s (logior #x3000 (ash hi -20))))
+            (declare (type u32 s))
+            (when (and (/= (logand (aref *agal-samplers* n) #x1000) 0) (/= (aref *agal-samplers* n) s))
+              (return-from agal-check-token 3696))
+            (setf (aref *agal-samplers* n) s))))
     0))
 
 (defun agal-check (ea len)
   "check the program of LEN bytes at EA -> 0, or the number of the error with *AGAL-TOKEN* and the others"
   (declare (type u32 ea len))
-  (setq *agal-token* 0 *agal-operand* 0 *agal-value* 0 *agal-stage* 1 *agal-derives* 0)
+  (setq *agal-token* 0 *agal-operand* 0 *agal-value* 0 *agal-stage* 1 *agal-derives* 0
+        *agal-kills* 0 *agal-reads* 0)
   (dotimes (i 16) (setf (aref *agal-samplers* i) 0))
   (when (= len 0) (return-from agal-check 3615))
   (when (or (< len +agal-head+) (/= (mem-read 8 ea) #xA0) (/= (mem-read 8 (+ ea 5)) #xA1))
     (return-from agal-check 3612))
   (let ((v (mem-read 32 (+ ea 1) :le)) (n (floor (- len +agal-head+) +agal-token+)) (r 0) (clash 0) (open 0))
     (declare (type u32 v n r clash open))
-    (when (or (= v 0) (> v 2)) (return-from agal-check 3617))
-    (when (> (mem-read 8 (+ ea 6)) 1) (return-from agal-check 3618))
+    ;; the player names a program that is too short here also
+    (when (or (= v 0) (> v 2) (> (mem-read 8 (+ ea 6)) 1)) (return-from agal-check 3615))
     (setq *agal-stage* (mem-read 8 (+ ea 6)))
     (dotimes (i n)
       (let ((e (+ ea +agal-head+ (* i +agal-token+))))

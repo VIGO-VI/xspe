@@ -41,7 +41,7 @@ kil of -2 stops (0): 0 0 0 0
 ddx (10000 0 0 0): 10000 0 0 0
 ddx of the last pixel (10000 0 0 0): 10000 0 0 0
 ddy (1000 3000 0 0): 1000 3000 0 0
-a good program (0): 0 token 1 operand 2
+a good program (0): 0 token 1 operand 1
 opcode 255 (3620 at 1): 3620 token 1 operand 0
 a read of an output (3646 at 2, 1): 3646 token 2 operand 1
 a read of a sampler (3638, 1): 3638 token 1 operand 1
@@ -54,8 +54,10 @@ constant 250 (3659, 1): 3659 token 1 operand 1
 temporary 26 (3661): 3661 token 1 operand 0
 a sampler with two filters (3696 at 2): 3696 token 2 operand 2
 eif without a block (3623 at 1): 3623 token 1 operand 0
-an open block (3739): 3739 token 2 operand 2
+an open block (3739): 3739 token 2 operand 1
 no bytes (3615): 3615 token 0 operand 0
 a cut token (3612): 3612 token 0 operand 0
 a sampler with mips (0): 0 token 1 operand 2
-sampler 3 (1121): 1121, derivatives (1): 1
+sampler 3 (3121): 3121, derivatives (0): 0, reads (1): 1
+an index in an attribute (0): 0 token 1 operand 1
+attributes 1 (2): 2

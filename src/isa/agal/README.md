@@ -29,7 +29,8 @@ token, the operations, the checks and their errors) are from `[RUFFLE]`,
   `[RUFFLE]` does. AGAL 2 allows it.
 * `tld` and the other operations that only the later AGAL versions have are
   an invalid opcode (error 3620).
-* The numbers of the errors for a register number out of range and for a
-  block that does not match are not from `[RUFFLE]`, which has no such
-  check. They are from memory *(unverified)*.
+* The checks of a register number out of range and of a block that does not
+  match are not in the program check of `[RUFFLE]`. Which limits Flash
+  Player has for each AGAL version is *(unverified)*. The check takes the
+  largest.
 * There is no pair to a host GPU. The programs run in the interpreter.

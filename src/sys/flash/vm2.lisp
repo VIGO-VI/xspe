@@ -752,7 +752,15 @@
         (cond
           ((= h isa.avm2:+halt-return+) (return 1))
           ((= h isa.avm2:+halt-uncaught+) (setq *vm2-err* 1) (return 0))
-          ((= left 0) (stop +rt-budget+ 0) (return 0))
+          ((= left 0)
+           (stop +rt-budget+ (isa.avm2:avm2-pc cpu))
+           (when (>= *fmt-verbose* 1)
+             (host-write-string "flash: budget pc=") (host-write-hex (isa.avm2:avm2-pc cpu) 8)
+             (host-write-string " op=") (host-write-hex (mem-read 8 (isa.avm2:avm2-pc cpu)) 2)
+             (host-write-string " fl=") (host-write-hex (isa.avm2:avm2-fl cpu) 4)
+             (host-write-string " sp=") (host-write-hex (isa.avm2:avm2-sp cpu) 4)
+             (host-newline))
+           (return 0))
           (t
            (let ((n (isa.avm2:avm2-run cpu (min left 100000))))
              (declare (type u32 n))

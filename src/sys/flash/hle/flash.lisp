@@ -426,6 +426,25 @@
 (defparameter *hle-tf-vis* 1)
 (defparameter *hle-tf-alpha* 100)
 (declaim (type s32 *hle-tf-wx* *hle-tf-wy* *hle-tf-sx* *hle-tf-sy* *hle-tf-alpha*))
+(defparameter *avm1-miss-call* (make-array 256 :element-type '(unsigned-byte 64) :initial-element 0))
+(defparameter *avm1-miss-call-n* 0)
+
+(defun avm1-missing-call (ea len)
+  "log an unresolved AVM1 bare function call once per name"
+  (declare (type u32 ea len))
+  (let ((h 14695981039346656037) (seen 0))
+    (declare (type u64 h) (type u32 seen))
+    (dotimes (i len)
+      (setq h (wrap 64 (* (logxor h (mem-read 8 (+ ea i))) 1099511628211))))
+    (dotimes (i *avm1-miss-call-n*)
+      (when (= (aref *avm1-miss-call* i) h) (setq seen 1) (return)))
+    (when (and (= seen 0) (< *avm1-miss-call-n* 256))
+      (setf (aref *avm1-miss-call* *avm1-miss-call-n*) h)
+      (setq *avm1-miss-call-n* (+ *avm1-miss-call-n* 1))
+      (host-write-string "flash: missing AVM1 call ")
+      (host-write-bytes ea len)
+      (host-newline)))
+  nil)
 
 (defun hle-movie-created (cpu mid)
   "make the MovieClip object of MID, with its Flash properties"
@@ -14147,7 +14166,26 @@
                          (mem-write 32 (+ out isa.avm1:+str-len+) o :le)
                          (mem-write 8 (+ out isa.avm1:+str-data+ o) 0)
                          (hle-avm1-ret cpu base isa.avm1:+t-str+ (wrap 64 out)))))))))
-          (t 0))))))
+          (t
+           (let ((cm (wrap 16 *mv-cur-movie*)) (lvl 0))
+             (declare (type u16 cm) (type u32 lvl))
+             (loop while (and (< lvl 8) (/= cm +mv-none+)) do
+               (let ((co (aref *mv-obj* cm)))
+                 (declare (type u32 co))
+                 (when (and (/= co 0)
+                            (= (isa.avm1:avm1-obj-get co name-ea) 1)
+                            (= isa.avm1:*avm1-res-tag* isa.avm1:+t-fn+)
+                            (= (isa.avm1:avm1-fn-native-p
+                                cpu (wrap 32 isa.avm1:*avm1-res-val*)) 0))
+                   (let ((fn (wrap 32 isa.avm1:*avm1-res-val*)))
+                     (declare (type u32 fn))
+                     (setf (isa.avm1:avm1-sp cpu) (wrap 16 (- sp 2)))
+                     (isa.avm1:avm1-enter-fn cpu fn nargs co 1)
+                     (setf (isa.avm1:avm1-npc cpu) (isa.avm1:avm1-pc cpu))
+                     (return-from hle-avm1-resolve 1)))
+                 (setq cm (aref *mv-parent* cm) lvl (+ lvl 1)))))
+           (avm1-missing-call ea len)
+           (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0)))))))
   0)
 
 (defun hle-push (cpu tag val)

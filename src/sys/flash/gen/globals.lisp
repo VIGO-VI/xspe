@@ -35,50 +35,50 @@
       *avm1-key-ymouse* *avm1-key-yscale* *avm1-load-buf* *avm1-load-len* *avm1-load-mid* *avm1-load-n*
       *avm1-local-px* *avm1-local-py* *avm1-lv-mid* *avm1-lv-used* *avm1-lvq-buf* *avm1-lvq-len* *avm1-lvq-mid*
       *avm1-lvq-n* *avm1-lvq-obj* *avm1-math-obj* *avm1-mcl-listener-n* *avm1-mcl-listeners* *avm1-mcl-lmid*
-      *avm1-mcl-mid* *avm1-mcl-used* *avm1-ml-buf* *avm1-ml-len* *avm1-ml-loader* *avm1-ml-mid* *avm1-ml-n*
-      *avm1-mouse-listeners* *avm1-mouse-n* *avm1-mouse-obj* *avm1-mouse-visible* *avm1-movieclip-proto*
-      *avm1-num-class* *avm1-object-class* *avm1-object-proto* *avm1-pressed* *avm1-shared-obj* *avm1-str-class*
-      *avm1-textformat-proto* *avm1-tf-flag* *avm1-tf-fp-hash* *avm1-tf-fp-len* *avm1-tf-read-has*
-      *avm1-tf-read-val* *avm1-tf-span-e* *avm1-tf-span-n* *avm1-tf-span-s* *avm1-tf-span-v* *avm1-xml-class*
-      *avm1-xml-depth* *avm1-xml-doc* *avm1-xml-done* *avm1-xml-ent-len* *avm1-xml-ignore* *avm1-xml-len*
-      *avm1-xml-open* *avm1-xml-pos* *avm1-xml-proto* *avm1-xml-selfclose* *avm1-xml-status* *avm1-xml-str*
-      *avm1-xmlnode-class* *avm1-xmlnode-proto* *avm1-xmlq-buf* *avm1-xmlq-len* *avm1-xmlq-mid* *avm1-xmlq-n*
-      *avm1-xmlq-obj* *bd-unpremul-factor* *bdturb-grad* *bdturb-ready* *bdturb-seed* *bdturb-sel*
-      *bitmap-dec-h* *bitmap-dec-w* *bits-x* *bits-x1* *bits-y* *bits-y1* *btn-aea* *btn-alen* *btn-an*
-      *btn-char* *btn-cond* *btn-flags* *btn-mat* *btn-n* *button-rec* *cast-cap* *cast-n* *cast-tab* *cb-any*
-      *cb-maxx* *cb-maxy* *cb-minx* *cb-miny* *ch-count* *ch-data* *ch-dict* *ch-ea* *ch-h* *ch-id* *ch-len*
-      *ch-slot* *ch-type* *ch-w* *clip-cur* *clip-end* *clip-mask* *clip-mask-ea* *clip-mode* *clip-n*
-      *cls-groups* *cls-index* *cls-recs* *cls-table* *color-fields* *cr-n* *cr-over* *cr-w* *cr-x* *cx*
-      *date-names* *date-rt* *date-rv* *dl* *dp-d* *dp-h* *dp-mi* *dp-mo* *dp-s* *dp-y* *dp-zone* *dr-cur-f*
-      *dr-cur-l* *dr-ef* *dr-el* *dr-en* *dr-fbh* *dr-fbpx* *dr-fbw* *dr-fcol* *dr-fkind* *dr-fmat* *dr-fn*
-      *dr-fsmooth* *dr-lcol* *dr-ln* *dr-lw* *dr-open* *dr-sx* *dr-sy* *dr-x* *dr-x0* *dr-x1* *dr-y* *dr-y0*
-      *dr-y1* *drag-bound* *drag-dx* *drag-dy* *drag-obj* *drag-x0* *drag-x1* *drag-y0* *drag-y1* *dt-flags*
-      *env-l* *env-pos* *env-r* *et-draw-depth* *et-draw-over* *et-draw-stk* *et-draw-tabs* *et-ent-code*
-      *et-ent-end* *et-p-self* *et-px-ok* *et-scan-align* *et-scan-avail* *et-scan-cols* *et-scan-depth*
-      *et-scan-gaps* *et-scan-indent* *et-scan-leading* *et-scan-left* *et-scan-over* *et-scan-soft*
-      *et-scan-stk* *et-scan-stops* *et-scan-tabs* *et-tab-col* *et-tab-delta* *et-tf-b* *et-tf-i* *et-tf-l*
-      *et-tf-lead* *et-tf-mask* *et-tf-r* *et-tf-stops* *event-ctors* *event-texts* *fa-len* *fa-n* *fa-pay*
-      *fb-ea* *fb-h* *fb-ok* *fb-w* *fg-buf* *fg-ea* *fg-len* *flash-bg* *flash-insns* *flash-slices*
-      *flash-stage-h* *flash-stage-w* *g3-tmp* *gc-no-roots* *hf-av-end* *hf-av-has* *hf-av-start* *hf-buf*
-      *hf-condense* *hf-cur* *hf-depth* *hf-fmt* *hf-int-has* *hf-int-val* *hf-last-newline* *hf-lastspace*
-      *hf-mid* *hf-multiline* *hf-node-lastspace* *hf-open* *hf-out* *hf-pending-space* *hf-span-count*
-      *hf-span-start* *hf-started* *hf-stk* *hf-swfver* *hf-tags* *hle-aabb-x0* *hle-aabb-x1* *hle-aabb-y0*
-      *hle-aabb-y1* *hle-af-buf* *hle-af-cap* *hle-alpha-str* *hle-alphas-str* *hle-amf-alias-n*
-      *hle-amf-alias-rec* *hle-amf-alias-str* *hle-angle-str* *hle-array-class* *hle-avm1-atag* *hle-avm1-aval*
-      *hle-avm1-ctor-tag* *hle-avm1-effcx* *hle-avm1-ftag* *hle-avm1-fval* *hle-avm1-mx* *hle-avm1-rect*
-      *hle-avm1-trmat* *hle-avm1-wtag* *hle-avm1-wval* *hle-avm2-fs-last* *hle-avm2-snap-flabel*
-      *hle-avm2-snap-frame* *hle-avm2-snap-label* *hle-avm2-snap-n* *hle-avm2-snap-next* *hle-avm2-snap-obj*
-      *hle-avm2-snap-total* *hle-ba-encoding-str* *hle-bd-px-str* *hle-bd-tr-str* *hle-bevelfilter-class*
-      *hle-bfpx-str* *hle-bfrep-str* *hle-bfsmo-str* *hle-bh-str* *hle-bias-str* *hle-bitmap-class*
-      *hle-bitmapdata-class* *hle-bloaded-str* *hle-blurfilter-class* *hle-blurx-str* *hle-blury-str*
-      *hle-bmpdata-str* *hle-bnd-any* *hle-bnd-x0* *hle-bnd-x1* *hle-bnd-y0* *hle-bnd-y1* *hle-botext-str*
-      *hle-bounds-str* *hle-btotal-str* *hle-bw-str* *hle-bytearray-class* *hle-bytecode-str* *hle-cb-active*
-      *hle-cb-delay* *hle-cb-due* *hle-cb-fn* *hle-cb-id* *hle-cb-n* *hle-cb-repeat* *hle-channels-str*
-      *hle-clamp-str* *hle-cli-str* *hle-clip-n* *hle-clip-obj* *hle-clip-rec* *hle-cloader-str*
-      *hle-colormatrixfilter-class* *hle-colors-str* *hle-complete-str* *hle-componentx-str*
-      *hle-componenty-str* *hle-content-str* *hle-conv-mat* *hle-convolutionfilter-class* *hle-count-str*
-      *hle-curcount-str* *hle-data-str* *hle-date-class* *hle-delay-str* *hle-dformat-str* *hle-dict-n*
-      *hle-dict-obj* *hle-dict-weak* *hle-dictionary-class* *hle-displacementmapfilter-class*
+      *avm1-mcl-mid* *avm1-mcl-used* *avm1-miss-call* *avm1-miss-call-n* *avm1-ml-buf* *avm1-ml-len*
+      *avm1-ml-loader* *avm1-ml-mid* *avm1-ml-n* *avm1-mouse-listeners* *avm1-mouse-n* *avm1-mouse-obj*
+      *avm1-mouse-visible* *avm1-movieclip-proto* *avm1-num-class* *avm1-object-class* *avm1-object-proto*
+      *avm1-pressed* *avm1-shared-obj* *avm1-str-class* *avm1-textformat-proto* *avm1-tf-flag* *avm1-tf-fp-hash*
+      *avm1-tf-fp-len* *avm1-tf-read-has* *avm1-tf-read-val* *avm1-tf-span-e* *avm1-tf-span-n* *avm1-tf-span-s*
+      *avm1-tf-span-v* *avm1-xml-class* *avm1-xml-depth* *avm1-xml-doc* *avm1-xml-done* *avm1-xml-ent-len*
+      *avm1-xml-ignore* *avm1-xml-len* *avm1-xml-open* *avm1-xml-pos* *avm1-xml-proto* *avm1-xml-selfclose*
+      *avm1-xml-status* *avm1-xml-str* *avm1-xmlnode-class* *avm1-xmlnode-proto* *avm1-xmlq-buf* *avm1-xmlq-len*
+      *avm1-xmlq-mid* *avm1-xmlq-n* *avm1-xmlq-obj* *bd-unpremul-factor* *bdturb-grad* *bdturb-ready*
+      *bdturb-seed* *bdturb-sel* *bitmap-dec-h* *bitmap-dec-w* *bits-x* *bits-x1* *bits-y* *bits-y1* *btn-aea*
+      *btn-alen* *btn-an* *btn-char* *btn-cond* *btn-flags* *btn-mat* *btn-n* *button-rec* *cast-cap* *cast-n*
+      *cast-tab* *cb-any* *cb-maxx* *cb-maxy* *cb-minx* *cb-miny* *ch-count* *ch-data* *ch-dict* *ch-ea* *ch-h*
+      *ch-id* *ch-len* *ch-slot* *ch-type* *ch-w* *clip-cur* *clip-end* *clip-mask* *clip-mask-ea* *clip-mode*
+      *clip-n* *cls-groups* *cls-index* *cls-recs* *cls-table* *color-fields* *cr-n* *cr-over* *cr-w* *cr-x*
+      *cx* *date-names* *date-rt* *date-rv* *dl* *dp-d* *dp-h* *dp-mi* *dp-mo* *dp-s* *dp-y* *dp-zone*
+      *dr-cur-f* *dr-cur-l* *dr-ef* *dr-el* *dr-en* *dr-fbh* *dr-fbpx* *dr-fbw* *dr-fcol* *dr-fkind* *dr-fmat*
+      *dr-fn* *dr-fsmooth* *dr-lcol* *dr-ln* *dr-lw* *dr-open* *dr-sx* *dr-sy* *dr-x* *dr-x0* *dr-x1* *dr-y*
+      *dr-y0* *dr-y1* *drag-bound* *drag-dx* *drag-dy* *drag-obj* *drag-x0* *drag-x1* *drag-y0* *drag-y1*
+      *dt-flags* *env-l* *env-pos* *env-r* *et-draw-depth* *et-draw-over* *et-draw-stk* *et-draw-tabs*
+      *et-ent-code* *et-ent-end* *et-p-self* *et-px-ok* *et-scan-align* *et-scan-avail* *et-scan-cols*
+      *et-scan-depth* *et-scan-gaps* *et-scan-indent* *et-scan-leading* *et-scan-left* *et-scan-over*
+      *et-scan-soft* *et-scan-stk* *et-scan-stops* *et-scan-tabs* *et-tab-col* *et-tab-delta* *et-tf-b*
+      *et-tf-i* *et-tf-l* *et-tf-lead* *et-tf-mask* *et-tf-r* *et-tf-stops* *event-ctors* *event-texts* *fa-len*
+      *fa-n* *fa-pay* *fb-ea* *fb-h* *fb-ok* *fb-w* *fg-buf* *fg-ea* *fg-len* *flash-bg* *flash-insns*
+      *flash-slices* *flash-stage-h* *flash-stage-w* *g3-tmp* *gc-no-roots* *hf-av-end* *hf-av-has*
+      *hf-av-start* *hf-buf* *hf-condense* *hf-cur* *hf-depth* *hf-fmt* *hf-int-has* *hf-int-val*
+      *hf-last-newline* *hf-lastspace* *hf-mid* *hf-multiline* *hf-node-lastspace* *hf-open* *hf-out*
+      *hf-pending-space* *hf-span-count* *hf-span-start* *hf-started* *hf-stk* *hf-swfver* *hf-tags*
+      *hle-aabb-x0* *hle-aabb-x1* *hle-aabb-y0* *hle-aabb-y1* *hle-af-buf* *hle-af-cap* *hle-alpha-str*
+      *hle-alphas-str* *hle-amf-alias-n* *hle-amf-alias-rec* *hle-amf-alias-str* *hle-angle-str*
+      *hle-array-class* *hle-avm1-atag* *hle-avm1-aval* *hle-avm1-ctor-tag* *hle-avm1-effcx* *hle-avm1-ftag*
+      *hle-avm1-fval* *hle-avm1-mx* *hle-avm1-rect* *hle-avm1-trmat* *hle-avm1-wtag* *hle-avm1-wval*
+      *hle-avm2-fs-last* *hle-avm2-snap-flabel* *hle-avm2-snap-frame* *hle-avm2-snap-label* *hle-avm2-snap-n*
+      *hle-avm2-snap-next* *hle-avm2-snap-obj* *hle-avm2-snap-total* *hle-ba-encoding-str* *hle-bd-px-str*
+      *hle-bd-tr-str* *hle-bevelfilter-class* *hle-bfpx-str* *hle-bfrep-str* *hle-bfsmo-str* *hle-bh-str*
+      *hle-bias-str* *hle-bitmap-class* *hle-bitmapdata-class* *hle-bloaded-str* *hle-blurfilter-class*
+      *hle-blurx-str* *hle-blury-str* *hle-bmpdata-str* *hle-bnd-any* *hle-bnd-x0* *hle-bnd-x1* *hle-bnd-y0*
+      *hle-bnd-y1* *hle-botext-str* *hle-bounds-str* *hle-btotal-str* *hle-bw-str* *hle-bytearray-class*
+      *hle-bytecode-str* *hle-cb-active* *hle-cb-delay* *hle-cb-due* *hle-cb-fn* *hle-cb-id* *hle-cb-n*
+      *hle-cb-repeat* *hle-channels-str* *hle-clamp-str* *hle-cli-str* *hle-clip-n* *hle-clip-obj*
+      *hle-clip-rec* *hle-cloader-str* *hle-colormatrixfilter-class* *hle-colors-str* *hle-complete-str*
+      *hle-componentx-str* *hle-componenty-str* *hle-content-str* *hle-conv-mat* *hle-convolutionfilter-class*
+      *hle-count-str* *hle-curcount-str* *hle-data-str* *hle-date-class* *hle-delay-str* *hle-dformat-str*
+      *hle-dict-n* *hle-dict-obj* *hle-dict-weak* *hle-dictionary-class* *hle-displacementmapfilter-class*
       *hle-display-class* *hle-distance-str* *hle-divisor-str* *hle-dmem* *hle-dropshadowfilter-class*
       *hle-dtf-str* *hle-due-str* *hle-edit-text-ea* *hle-edit-text-len* *hle-ef-frame* *hle-error-class*
       *hle-ev-bubbles-str* *hle-ev-cancelable-str* *hle-ev-ct-str* *hle-ev-defprev-str* *hle-ev-path*

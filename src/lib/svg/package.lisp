@@ -29,4 +29,9 @@
    #:svg-css #:make-svg-css #:svg-css-init #:svg-css-next
    #:svg-css-name-ea #:svg-css-name-len #:svg-css-val-ea #:svg-css-val-len
    ;; shapes.lisp
-   #:svg-shape-rect #:svg-shape-ellipse #:svg-shape-circle #:svg-shape-poly))
+   #:svg-shape-rect #:svg-shape-ellipse #:svg-shape-circle #:svg-shape-poly
+   ;; stroke.lisp
+   #:+svg-cap-butt+ #:+svg-cap-round+ #:+svg-cap-square+
+   #:svg-stroke-seg #:svg-stroke-path
+   ;; render.lisp
+   #:svg-render-doc #:svg-render-rgba8 #:svg-render-hdr))

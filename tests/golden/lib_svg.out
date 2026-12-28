@@ -24,4 +24,5 @@ rast8: out=0 in=255 hole=0
 rasthdr: in_r=2
 css: fill=#f00 opacity=0.5 stroke=none
 circle: corner=0 center=255
+doc: rc=0 bg=255 mid=255 ln=255
 [exit 0]

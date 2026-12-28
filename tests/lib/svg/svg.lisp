@@ -217,9 +217,28 @@
     (host-newline))
   nil)
 
+(defun test-render ()
+  (let ((i 0))
+    (declare (type u32 i))
+    (loop while (< i 1024) do (mem-write 8 (+ #x7000 i) 0) (setq i (+ i 1))))
+  ;; 16x16 RGBA8 SVG with viewBox, group transform, filled rect, inline-styled circle, and stroked line
+  (let ((n (put-lit #x7500
+             "<svg viewBox=\"0 0 16 16\"><rect x=\"0\" y=\"0\" width=\"16\" height=\"16\" fill=\"#00f\"/><g transform=\"translate(8,8)\"><circle cx=\"0\" cy=\"0\" r=\"4\" style=\"fill:#f00\"/></g><line x1=\"0\" y1=\"14\" x2=\"16\" y2=\"14\" stroke=\"#0f0\" stroke-width=\"2\"/></svg>")))
+    (declare (type u32 n))
+    (let ((rc (svg-render-rgba8 #x7500 n #x7000 16 16)))
+      (declare (type s32 rc))
+      (host-write-string "doc: rc=") (show-s32 rc)
+      ;; bg corner (1,1) = blue, center (8,8) = red, bottom line (8,14) = green
+      (host-write-string " bg=") (host-write-udec (mem-read 8 (+ #x7000 (* 4 (+ (* 1 16) 1)) 2)))
+      (host-write-string " mid=") (host-write-udec (mem-read 8 (+ #x7000 (* 4 (+ (* 8 16) 8)))))
+      (host-write-string " ln=") (host-write-udec (mem-read 8 (+ #x7000 (* 4 (+ (* 14 16) 8)) 1)))
+      (host-newline)))
+  nil)
+
 (define-entry lib::main "main" ()
   (test-xml)
   (test-path)
   (test-xf-color)
   (test-rast)
-  (test-css-shapes))
+  (test-css-shapes)
+  (test-render))

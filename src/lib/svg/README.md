@@ -16,6 +16,8 @@ branch and ingested upstream first.
 | `color.lisp` | CSS Color 4 parser into extended-range linear sRGB (`#hex`, `rgb`/`rgba`, `color(srgb-linear|display-p3|rec2020 ...)` with gamut matrices, core named colours). |
 | `css.lisp` | Zero-allocation inline CSS declaration (`property: value; ...`) iterator over guest memory. |
 | `shapes.lisp` | Basic shape emitters (`rect` with optional `rx`/`ry`, `circle`, `ellipse`, `polyline`/`polygon`) feeding into the edge rasteriser. |
+| `stroke.lisp` | Stroke expansion (`stroke-width`, `butt`/`round`/`square` caps) for lines and paths. |
+| `render.lisp` | End-to-end static SVG document renderer (`svg-render-rgba8`, `svg-render-hdr`) with `<svg>`/`<g>` state stack, `viewBox`, `transform`, presentation attributes, and inline `style="..."`. |
 | `rast.lisp` | Zero-allocation analytic scanline coverage rasteriser (non-zero and even-odd fill rules, line/quadratic/cubic flattening) for RGBA8 and linear-light HDR RGBA32F targets. |
 | `files.cmake` | Defines `XSPE_SVG` (not appended to `XSPE_LIB` by default). |
 

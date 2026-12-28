@@ -15034,7 +15034,7 @@
 ;; 26 stage.
 (defparameter *avm2-place-hit-swf-bytes*
   (let* ((shape (tsw-tag 2 (append (tsw-u16 1) (tsw-rect 100 500 100 500)
-                                   (list 1 0 255 0 0) (list 0) (list #x10)
+                                   (list 2 0 255 0 0 0 255 0 0) (list 0) (list #x20)
                                    (tsw-square-records 100 100 400))))
          (place-inner (tsw-tag 26 (list 2 1 0 1 0)))
          (show (tsw-tag 1 nil))
@@ -15539,7 +15539,8 @@
           '(getlocal_0) '(getlocal_2) '(callpropvoid 12 1))))
 ;; An AVM2 document with three red Sprite objects named a, b and d.  The
 ;; document focuses a, registers stage focusIn, focusOut and keyDown traces,
-;; and gives d a mouseDown listener that calls preventDefault.  Strings are
+;; and gives d a mouseDown listener that calls preventDefault, which a
+;; non-cancelable mouseDown ignores.  Strings are
 ;; 1-based: 1 trace, 2 Main, 3 MovieClip, 4 Sprite, 5 stage, 6 name, 7 root,
 ;; 8 graphics, 9 beginFill, 10 drawRect, 11 endFill, 12 addChild,
 ;; 13 addEventListener, 14 focusIn, 15 focusOut, 16 keyDown, 17 mouseDown,
@@ -18292,13 +18293,13 @@
     (flash-key-down 65) (rt-slice 100000)
     (flash-key-up 65) (rt-slice 100000)
     (rt-slice 100000)
-    ;; click d: preventDefault keeps focus on b
+    ;; click d: a non-cancelable mouseDown still moves focus to d
     (flash-pointer-move 100 20) (rt-slice 100000)
     (flash-pointer-down) (rt-slice 100000)
     (flash-pointer-up) (rt-slice 100000)
     (rt-slice 100000)
     (rt-slice 100000)
-    ;; keyDown still goes to b
+    ;; keyDown goes to d
     (flash-key-down 66) (rt-slice 100000)
     (flash-key-up 66) (rt-slice 100000)
     (rt-slice 100000)
@@ -18308,7 +18309,7 @@
     (flash-pointer-up) (rt-slice 100000)
     (rt-slice 100000)
     (rt-slice 100000)
-    ;; keyDown falls back to the document root
+    ;; keyDown falls back to the stage
     (flash-key-down 67) (rt-slice 100000)
     (flash-key-up 67) (rt-slice 100000)
     (rt-slice 100000)
@@ -18357,7 +18358,7 @@
     (flash-pointer-up) (rt-slice 100000)
     (rt-slice 100000)
     (rt-slice 100000)
-    ;; focus cleanup sends keyDown to the document root
+    ;; focus cleanup sends keyDown to the stage
     (flash-key-down 66) (rt-slice 100000)
     (flash-key-up 66) (rt-slice 100000)
     (rt-slice 100000)

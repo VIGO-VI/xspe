@@ -2764,8 +2764,8 @@ c0
 p1
 c2
 p3
-root
-root
+stage
+stage
 avm2: returned
 swf: v9 FWS frames 1 fps 25 tags 5 AVM2
 avm2 focus:
@@ -2776,14 +2776,16 @@ focusOut a
 focusIn b
 keyDown b
 d-prevent
-keyDown b
 focusOut b
-keyDown root
+focusIn d
+keyDown d
+focusOut d
+keyDown stage
 avm2: returned
 swf: v9 FWS frames 1 fps 25 tags 5 AVM2
 avm2 tab focus:
 flash: stage 0x0 frames 1
-keyDown root
+keyDown stage
 keyFocusChange stage a
 focusIn a
 keyDown a
@@ -2808,6 +2810,6 @@ cancel-key
 keyFocusChange c a
 keyDown c
 removed
-keyDown root
+keyDown stage
 avm2: returned
 [exit 0]

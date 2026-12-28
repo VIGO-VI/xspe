@@ -20,6 +20,7 @@
       ("avmplus" "describeTypeJSON")
       ("flash.system" "ApplicationDomain" "Capabilities" "LoaderContext")
       ("flash.text" "Font" "StyleSheet" "TextField" "TextFormat")
+      ("flash.text.engine" "TextBlock" "TextLine")
       ("flash.ui" "Mouse")
       ("flash.utils" "ByteArray" "Dictionary" "Endian" "Timer" "describeType" "getDefinitionByName" "getQualifiedClassName"
         "getTimer" "setInterval" "setTimeout")

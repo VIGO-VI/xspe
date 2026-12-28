@@ -224,6 +224,8 @@
 (defparameter *hle-textfield-class* 0)
 (defparameter *hle-textformat-class* 0)
 (defparameter *hle-stylesheet-class* 0)
+(defparameter *hle-textblock-class* 0)
+(defparameter *hle-textline-class* 0)
 (defparameter *hle-text-str* 0)
 (defparameter *hle-html-str* 0)
 (defparameter *hle-textcolor-str* 0)

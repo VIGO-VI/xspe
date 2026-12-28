@@ -120,38 +120,39 @@
       *hle-re-seedn* *hle-re-source-str* *hle-re-stamp* *hle-re-sub-caps* *hle-re-sv-cur* *hle-re-sv-cur-caps*
       *hle-re-sv-mark* *hle-re-sv-work* *hle-re-sv-work-caps* *hle-re-undo-n* *hle-re-undo-slot*
       *hle-re-undo-val* *hle-re-warned* *hle-re-work* *hle-re-work-caps* *hle-rect-class* *hle-regexp-class*
-      *hle-repeat-str* *hle-responseurl-str* *hle-rh-str* *hle-rightext-str* *hle-rot-str* *hle-running-str*
-      *hle-rw-str* *hle-rx-str* *hle-ry-str* *hle-scalex-str* *hle-scaley-str* *hle-scroll-buf* *hle-scroll-cap*
-      *hle-scroll-level* *hle-scrollrect-str* *hle-shader-class* *hle-shader-str* *hle-shaderdata-class*
-      *hle-shaderfilter-class* *hle-shaderinput-class* *hle-shaderjob-class* *hle-shaderparameter-class*
-      *hle-shalpha-str* *hle-shcolor-str* *hle-snd-buffering-str* *hle-snd-bytes-str* *hle-snd-ch-str*
-      *hle-snd-length-str* *hle-snd-loaded-str* *hle-snd-pos-str* *hle-snd-slot-str* *hle-snd-sound-str*
-      *hle-snd-trans-str* *hle-sndcomplete-str* *hle-sound-class* *hle-soundchannel-class*
-      *hle-soundtransform-class* *hle-srgb-lin* *hle-st-ll-str* *hle-st-lr-str* *hle-st-pan-str* *hle-st-rl-str*
-      *hle-st-rr-str* *hle-st-vol-str* *hle-stage* *hle-stage-class* *hle-status-str* *hle-strength-str*
-      *hle-string-class* *hle-stylesheet-class* *hle-swf-active* *hle-swf-avm1-root* *hle-swf-avm1-skip*
-      *hle-swf-avm1-sv-glob* *hle-swf-avm1-sv-keys* *hle-swf-avm1-sv-rtags* *hle-swf-avm1-sv-rvals*
-      *hle-swf-avm1-sv-scalar* *hle-swf-avm1-sv-tags* *hle-swf-avm1-sv-tf-flag* *hle-swf-avm1-sv-tf-path*
-      *hle-swf-avm1-sv-tmd* *hle-swf-avm1-sv-tmf* *hle-swf-avm1-sv-tmi* *hle-swf-avm1-sv-tmu*
-      *hle-swf-avm1-sv-vals* *hle-swf-avm1-used* *hle-swf-avm1-vm-slot* *hle-swf-bd* *hle-swf-bmp*
-      *hle-swf-content* *hle-swf-frame* *hle-swf-h* *hle-swf-initdone* *hle-swf-ix* *hle-swf-n* *hle-swf-owner*
-      *hle-swf-playing* *hle-swf-px* *hle-swf-save-dl* *hle-swf-sv-audio* *hle-swf-sv-bg* *hle-swf-sv-ch-count*
-      *hle-swf-sv-ch-data* *hle-swf-sv-ch-dict* *hle-swf-sv-ch-ea* *hle-swf-sv-ch-h* *hle-swf-sv-ch-id*
-      *hle-swf-sv-ch-len* *hle-swf-sv-ch-slot* *hle-swf-sv-ch-type* *hle-swf-sv-ch-w* *hle-swf-sv-clip-cur*
-      *hle-swf-sv-clip-end* *hle-swf-sv-clip-mask* *hle-swf-sv-clip-mask-ea* *hle-swf-sv-clip-mode*
-      *hle-swf-sv-clip-n* *hle-swf-sv-fb-ea* *hle-swf-sv-fb-h* *hle-swf-sv-fb-ok* *hle-swf-sv-fb-w*
-      *hle-swf-sv-fmt-verbose* *hle-swf-sv-ld-bg* *hle-swf-sv-ld-blen* *hle-swf-sv-ld-body* *hle-swf-sv-ld-fps*
-      *hle-swf-sv-ld-frames* *hle-swf-sv-ld-has-bg* *hle-swf-sv-ld-ix* *hle-swf-sv-ld-jt-ea*
-      *hle-swf-sv-ld-jt-len* *hle-swf-sv-ld-raw-len* *hle-swf-sv-ld-ver* *hle-swf-sv-mv-char*
-      *hle-swf-sv-mv-count* *hle-swf-sv-mv-cursor* *hle-swf-sv-mv-depth* *hle-swf-sv-mv-dict*
-      *hle-swf-sv-mv-dict-own* *hle-swf-sv-mv-draw-mid* *hle-swf-sv-mv-end* *hle-swf-sv-mv-fb*
-      *hle-swf-sv-mv-frame* *hle-swf-sv-mv-fresh* *hle-swf-sv-mv-insns* *hle-swf-sv-mv-obj*
-      *hle-swf-sv-mv-overflow* *hle-swf-sv-mv-parent* *hle-swf-sv-mv-pic* *hle-swf-sv-mv-pic-h*
-      *hle-swf-sv-mv-pic-w* *hle-swf-sv-mv-playing* *hle-swf-sv-mv-start* *hle-swf-sv-mv-total*
-      *hle-swf-sv-mv-used* *hle-swf-sv-mx-base* *hle-swf-sv-stage-h* *hle-swf-sv-stage-w* *hle-swf-sv-swfix*
-      *hle-swf-total* *hle-swf-w* *hle-sx-str* *hle-sy-str* *hle-tab-custom* *hle-tab-indexed* *hle-tab-key*
-      *hle-tab-n* *hle-tab-obj* *hle-tabchildren-str* *hle-tabenabled-str* *hle-tabindex-str* *hle-tdone-str*
-      *hle-text-str* *hle-textblock-class* *hle-textcolor-str* *hle-textfield-class* *hle-textformat-class*
+      *hle-render-nodes* *hle-render-sig* *hle-render-valid* *hle-repeat-str* *hle-responseurl-str* *hle-rh-str*
+      *hle-rightext-str* *hle-rot-str* *hle-running-str* *hle-rw-str* *hle-rx-str* *hle-ry-str* *hle-scalex-str*
+      *hle-scaley-str* *hle-scroll-buf* *hle-scroll-cap* *hle-scroll-level* *hle-scrollrect-str*
+      *hle-shader-class* *hle-shader-str* *hle-shaderdata-class* *hle-shaderfilter-class*
+      *hle-shaderinput-class* *hle-shaderjob-class* *hle-shaderparameter-class* *hle-shalpha-str*
+      *hle-shcolor-str* *hle-snd-buffering-str* *hle-snd-bytes-str* *hle-snd-ch-str* *hle-snd-length-str*
+      *hle-snd-loaded-str* *hle-snd-pos-str* *hle-snd-slot-str* *hle-snd-sound-str* *hle-snd-trans-str*
+      *hle-sndcomplete-str* *hle-sound-class* *hle-soundchannel-class* *hle-soundtransform-class* *hle-srgb-lin*
+      *hle-st-ll-str* *hle-st-lr-str* *hle-st-pan-str* *hle-st-rl-str* *hle-st-rr-str* *hle-st-vol-str*
+      *hle-stage* *hle-stage-class* *hle-status-str* *hle-strength-str* *hle-string-class*
+      *hle-stylesheet-class* *hle-swf-active* *hle-swf-avm1-root* *hle-swf-avm1-skip* *hle-swf-avm1-sv-glob*
+      *hle-swf-avm1-sv-keys* *hle-swf-avm1-sv-rtags* *hle-swf-avm1-sv-rvals* *hle-swf-avm1-sv-scalar*
+      *hle-swf-avm1-sv-tags* *hle-swf-avm1-sv-tf-flag* *hle-swf-avm1-sv-tf-path* *hle-swf-avm1-sv-tmd*
+      *hle-swf-avm1-sv-tmf* *hle-swf-avm1-sv-tmi* *hle-swf-avm1-sv-tmu* *hle-swf-avm1-sv-vals*
+      *hle-swf-avm1-used* *hle-swf-avm1-vm-slot* *hle-swf-bd* *hle-swf-bmp* *hle-swf-content* *hle-swf-frame*
+      *hle-swf-h* *hle-swf-initdone* *hle-swf-ix* *hle-swf-n* *hle-swf-owner* *hle-swf-playing* *hle-swf-px*
+      *hle-swf-save-dl* *hle-swf-sv-audio* *hle-swf-sv-bg* *hle-swf-sv-ch-count* *hle-swf-sv-ch-data*
+      *hle-swf-sv-ch-dict* *hle-swf-sv-ch-ea* *hle-swf-sv-ch-h* *hle-swf-sv-ch-id* *hle-swf-sv-ch-len*
+      *hle-swf-sv-ch-slot* *hle-swf-sv-ch-type* *hle-swf-sv-ch-w* *hle-swf-sv-clip-cur* *hle-swf-sv-clip-end*
+      *hle-swf-sv-clip-mask* *hle-swf-sv-clip-mask-ea* *hle-swf-sv-clip-mode* *hle-swf-sv-clip-n*
+      *hle-swf-sv-fb-ea* *hle-swf-sv-fb-h* *hle-swf-sv-fb-ok* *hle-swf-sv-fb-w* *hle-swf-sv-fmt-verbose*
+      *hle-swf-sv-ld-bg* *hle-swf-sv-ld-blen* *hle-swf-sv-ld-body* *hle-swf-sv-ld-fps* *hle-swf-sv-ld-frames*
+      *hle-swf-sv-ld-has-bg* *hle-swf-sv-ld-ix* *hle-swf-sv-ld-jt-ea* *hle-swf-sv-ld-jt-len*
+      *hle-swf-sv-ld-raw-len* *hle-swf-sv-ld-ver* *hle-swf-sv-mv-char* *hle-swf-sv-mv-count*
+      *hle-swf-sv-mv-cursor* *hle-swf-sv-mv-depth* *hle-swf-sv-mv-dict* *hle-swf-sv-mv-dict-own*
+      *hle-swf-sv-mv-draw-mid* *hle-swf-sv-mv-end* *hle-swf-sv-mv-fb* *hle-swf-sv-mv-frame*
+      *hle-swf-sv-mv-fresh* *hle-swf-sv-mv-insns* *hle-swf-sv-mv-obj* *hle-swf-sv-mv-overflow*
+      *hle-swf-sv-mv-parent* *hle-swf-sv-mv-pic* *hle-swf-sv-mv-pic-h* *hle-swf-sv-mv-pic-w*
+      *hle-swf-sv-mv-playing* *hle-swf-sv-mv-start* *hle-swf-sv-mv-total* *hle-swf-sv-mv-used*
+      *hle-swf-sv-mx-base* *hle-swf-sv-stage-h* *hle-swf-sv-stage-w* *hle-swf-sv-swfix* *hle-swf-total*
+      *hle-swf-w* *hle-sx-str* *hle-sy-str* *hle-tab-custom* *hle-tab-indexed* *hle-tab-key* *hle-tab-n*
+      *hle-tab-obj* *hle-tabchildren-str* *hle-tabenabled-str* *hle-tabindex-str* *hle-tdone-str* *hle-text-str*
+      *hle-textblock-class* *hle-textcolor-str* *hle-textfield-class* *hle-textformat-class*
       *hle-textline-class* *hle-tf-alpha* *hle-tf-bh* *hle-tf-bw* *hle-tf-path* *hle-tf-sx* *hle-tf-sy*
       *hle-tf-vis* *hle-tf-wx* *hle-tf-wy* *hle-time-str* *hle-timer-class* *hle-timer-ev-str* *hle-timer-n*
       *hle-timerdone-ev-str* *hle-timers* *hle-topext-str* *hle-type-str* *hle-udata-str* *hle-ureq-str*

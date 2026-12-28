@@ -9833,9 +9833,12 @@
       (loop while (< w +avm1-tf-prop-n+) do
         (setf (aref *hf-fmt* w) (hle-avm1-tf-base-val cpu o w))
         (setq w (+ w 1))))
-    (setq *hf-multiline* (hle-avm1-tf-multiline cpu o)
+    ;; SWF 6 ignores the stored multiline flag in HTML parsing but keeps it [RUFFLE] core/src/html/text_format.rs
+    (setq *hf-swfver* (wrap 32 (isa.avm1:avm1-swfver cpu))
+          *hf-multiline* (if (or (= (hle-avm1-tf-multiline cpu o) 1)
+                                 (<= *hf-swfver* 6))
+                             1 0)
           *hf-condense* (hle-avm1-tf-condense cpu o)
-          *hf-swfver* (wrap 32 (isa.avm1:avm1-swfver cpu))
           *hf-started* 0 *hf-lastspace* 0 *hf-node-lastspace* 0
           *hf-pending-space* 0 *hf-last-newline* 0)
     (let ((i 0))

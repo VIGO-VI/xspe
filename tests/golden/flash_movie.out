@@ -2348,6 +2348,14 @@ flash: stage 64x64 frames 1
  C
 <P ALIGN="LEFT"><FONT FACE="Times New Roman" SIZE="12" COLOR="#000000" LETTERSPACING="0" KERNING="0"> AB<BR> C</FONT></P>
 avm1 htmltext7 hash 007F87F800000000 red 0 blue 0 black 4096
+swf: v6 FWS frames 1 fps 24 tags 4 AVM1
+flash: stage 64x64 frames 1
+A
+BC
+D
+<P ALIGN="LEFT"><FONT FACE="Times New Roman" SIZE="12" COLOR="#000000" LETTERSPACING="0" KERNING="0">A<BR>BC<BR>D</FONT></P>
+false
+avm1 htmltext6 hash 007F87F800000000 red 0 blue 0 black 4096
 wide edge ok
 swf: v9 FWS frames 2 fps 25 tags 6 AVM2
 avm2 frame scripts:

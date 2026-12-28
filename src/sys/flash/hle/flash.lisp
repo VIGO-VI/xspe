@@ -1922,6 +1922,42 @@
      (and (= (with-isa (isa.avm1:avm1) (mem 32 (+ nm isa.avm1:+str-len+))) ,(length s))
           (bytes= (+ nm isa.avm1:+str-data+) ,s))))
 
+(defun avm1-ascii-low (c)
+  "lowercase ASCII byte C"
+  (declare (type u32 c))
+  (if (and (>= c 65) (<= c 90)) (+ c 32) c))
+
+(defmacro mov-bytes-ci-is (ea len s)
+  "true if guest bytes at EA of length LEN match literal S ASCII case-insensitively"
+  `(and (= ,len ,(length s))
+        (and ,@(loop for i from 0 below (length s)
+                     for ch = (char-code (char-downcase (char s i)))
+                     collect `(= (avm1-ascii-low (mem-read 8 (+ ,ea ,i))) ,ch)))))
+
+(defun avm1-bare-mc-method (cpu ea len)
+  "canonical MovieClip method name record if bare call (EA, LEN) names one, else 0"
+  (declare (type isa.avm1:avm1 cpu) (type u32 ea len))
+  (if (<= (isa.avm1:avm1-swfver cpu) 6)
+      (cond ((mov-bytes-ci-is ea len "createEmptyMovieClip") (make-avm1-lit cpu "createEmptyMovieClip"))
+            ((mov-bytes-ci-is ea len "lineStyle") (make-avm1-lit cpu "lineStyle"))
+            ((mov-bytes-ci-is ea len "beginFill") (make-avm1-lit cpu "beginFill"))
+            ((mov-bytes-ci-is ea len "moveTo") (make-avm1-lit cpu "moveTo"))
+            ((mov-bytes-ci-is ea len "lineTo") (make-avm1-lit cpu "lineTo"))
+            ((mov-bytes-ci-is ea len "curveTo") (make-avm1-lit cpu "curveTo"))
+            ((mov-bytes-ci-is ea len "endFill") (make-avm1-lit cpu "endFill"))
+            ((mov-bytes-ci-is ea len "clear") (make-avm1-lit cpu "clear"))
+            ((mov-bytes-ci-is ea len "getBounds") (make-avm1-lit cpu "getBounds"))
+            (t 0))
+      (cond ((and (= len 9) (bytes= ea "lineStyle")) (make-avm1-lit cpu "lineStyle"))
+            ((and (= len 9) (bytes= ea "beginFill")) (make-avm1-lit cpu "beginFill"))
+            ((and (= len 6) (bytes= ea "moveTo")) (make-avm1-lit cpu "moveTo"))
+            ((and (= len 6) (bytes= ea "lineTo")) (make-avm1-lit cpu "lineTo"))
+            ((and (= len 7) (bytes= ea "curveTo")) (make-avm1-lit cpu "curveTo"))
+            ((and (= len 7) (bytes= ea "endFill")) (make-avm1-lit cpu "endFill"))
+            ((and (= len 5) (bytes= ea "clear")) (make-avm1-lit cpu "clear"))
+            ((and (= len 9) (bytes= ea "getBounds")) (make-avm1-lit cpu "getBounds"))
+            (t 0))))
+
 ;;; Declarative builtin name sets: each row is one literal name.
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defmacro define-byte-name-set-p (fn &rest names)
@@ -14204,6 +14240,18 @@
                      (setf (isa.avm1:avm1-npc cpu) (isa.avm1:avm1-pc cpu))
                      (return-from hle-avm1-resolve 1)))
                  (setq cm (aref *mv-parent* cm) lvl (+ lvl 1)))))
+           (let ((mc-name (avm1-bare-mc-method cpu ea len))
+                 (co (if (< mid +mv-max+) (aref *mv-obj* mid) 0)))
+             (declare (type u32 mc-name co))
+             (when (and (/= mc-name 0) (/= co 0))
+               (let ((s1 (wrap 16 (- sp 1))))
+                 (declare (type u16 s1))
+                 (setf (aref (isa.avm1:avm1-tags cpu) s1) isa.avm1:+t-obj+
+                       (aref (isa.avm1:avm1-vals cpu) s1) (wrap 64 co)
+                       (aref (isa.avm1:avm1-tags cpu) sp) isa.avm1:+t-str+
+                       (aref (isa.avm1:avm1-vals cpu) sp) (wrap 64 mc-name)
+                       (isa.avm1:avm1-sp cpu) (wrap 16 (+ sp 1)))
+                 (return-from hle-avm1-resolve (hle-avm1-call-method cpu)))))
            (avm1-missing-call ea len)
            (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0)))))))
   0)

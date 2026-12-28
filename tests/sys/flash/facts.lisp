@@ -657,6 +657,11 @@
         ;; stitched perlinNoise with non-integer tile frequency wraps lattice coordinates
         (:call (:var 1) "perlinNoise" 3 3 2 1 :true :true 7 :false)
         (:show (:call (:var 1) "getPixel32" 0 0) (:call (:var 1) "getPixel32" 3 3))
+        ;; Matrix3D.pointAt rotates local forward axis toward target
+        (:let 1 (:new "Matrix3D"))
+        (:call (:var 1) "pointAt" (:new "Vector3D" 10 0 0) (:new "Vector3D" 0 0 1) (:new "Vector3D" 0 1 0))
+        (:show (:call (:var 1) "transformVector" (:new "Vector3D" 0 0 1))
+               (:call (:var 1) "transformVector" (:new "Vector3D" 0 1 0)))
         ;; the main timeline has a projection, the middle of the stage, and another object has none
         (:let 1 (:new "Sprite")) (:show (:get (:var 1) "transform" "perspectiveProjection"))
         (:set (:get :this "transform" "perspectiveProjection") "fieldOfView" 90)

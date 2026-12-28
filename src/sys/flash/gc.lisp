@@ -18,6 +18,7 @@
       *hle-swf-sv-ch-slot* *rt-sym-of*          ; numbers of characters and of symbols
       *se-next* *se-live* *row-next*            ; numbers of edges
       *dr-fcol* *dr-lcol* *dr-fmat*             ; colours and matrices
+      *avm1-tf-span-v*                          ; the text formats of AVM1's own heap
       *hle-swf-avm1-sv-vals* *hle-swf-avm1-sv-rvals*)) ; the nested AVM1 machines have their own heaps
 
   (defun gc-root-array-p (v)

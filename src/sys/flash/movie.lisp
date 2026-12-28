@@ -12,9 +12,9 @@
 (in-package :sys.flash)
 
 ;; capacities
-(defconstant +mv-max+ 512)
+(defconstant +mv-max+ 2048)            ; a game can keep hundreds of clips that are not on the stage
 (defconstant +mv-dl-max+ 256)
-(defconstant +ch-max+ 16384)
+(defconstant +ch-max+ 65535)             ; an id has 16 bits [SWF19]
 (defconstant +mv-none+ #xFFFF)
 ;; loaded movie timelines: dictionary 0 is the root SWF, slots 1..16 are
 ;; installed by loadMovie, loadMovieNum or MovieClipLoader
@@ -123,6 +123,15 @@
 (defparameter *flash-stage-w* 0)
 (defparameter *flash-stage-h* 0)
 (defparameter *mv-overflow* 0)
+
+(defmacro mv-full (what n)
+  "count something that found no place among the N of WHAT, and name the first such loss"
+  `(progn
+     (when (= *mv-overflow* 0)
+       (host-write-string ,(format nil "flash: no room for all ~a at a time" what)) (host-write-string " (limit ")
+       (host-write-udec ,n) (host-write-string ")") (host-newline))
+     (setq *mv-overflow* (+ *mv-overflow* 1))))
+
 ;; the last removal of each depth in the frames of a jump, valid when its number is that of the jump
 (defparameter *mv-gone* (make-array 65536 :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *mv-gone-id* (make-array 65536 :element-type '(unsigned-byte 32) :initial-element 0))
@@ -154,7 +163,7 @@
           (setf (aref *ch-type* s) ttype (aref *ch-ea* s) ea (aref *ch-len* s) len)
           s)
         (if (>= *ch-count* +ch-max+)
-            (progn (setq *mv-overflow* (+ *mv-overflow* 1)) #xFFFFFFFF)
+            (progn (mv-full "the characters" +ch-max+) #xFFFFFFFF)
             (let ((s *ch-count*))
               (setf (aref *ch-id* s) id
                     (aref *ch-type* s) ttype
@@ -192,7 +201,7 @@
     (let ((n (aref *mv-count* mid)))
       (declare (type u16 n))
       (when (>= n +mv-dl-max+)
-        (setq *mv-overflow* (+ *mv-overflow* 1))
+        (mv-full "the children of a clip" +mv-dl-max+)
         (return-from dl-new #xFFFFFFFF))
       (let ((base (dl-base mid))
             (pos 0))
@@ -366,7 +375,7 @@
         (when (and (= mid +mv-none+) (= (aref *mv-used* s) 0))
           (setq mid s))))
     (when (= mid +mv-none+)
-      (setq *mv-overflow* (+ *mv-overflow* 1))
+      (mv-full "the clips" +mv-max+)
       (return-from mv-alloc +mv-none+))
     (setf (aref *mv-used* mid) 1
           (aref *mv-parent* mid) parent

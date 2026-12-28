@@ -13,7 +13,9 @@
 (defconstant +rt-abcix+ #x06800000)
 (defconstant +rt-abcix-room+ #x01700000)    ; 23 MiB ABC index
 (defconstant +rt-heap+ #x08000000)
-(defconstant +rt-heap-end+ #x20000000)      ; 384 MiB guest VM heap
+;; 768 MiB guest VM heap. It ends below #x3F000000: the upper word of an everyday f64 begins with
+;; #x3F or #x40, and the collector would take it for an address
+(defconstant +rt-heap-end+ #x38000000)
 
 ;;; active VM kind
 (defconstant +vm-none+ 0)

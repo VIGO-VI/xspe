@@ -40,7 +40,7 @@
 (defconstant +gch-kinds+ 4)
 
 (defconstant +gch-page+ 16384)
-(defconstant +gch-max-pages+ 24576)     ; 384 MiB
+(defconstant +gch-max-pages+ 49152)     ; 768 MiB
 (defconstant +gch-page-words+ 32)       ; words of one page's block bits: a block has 16 bytes at least
 (defconstant +gch-bits+ (* +gch-max-pages+ +gch-page-words+))
 (defconstant +gch-small+ 8192)          ; the largest block that shares a page

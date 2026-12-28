@@ -344,9 +344,9 @@
     (when (and (/= s #xFFFFFFFF) (= (aref *ch-type* s) swf-tag-define-binary) (> (aref *ch-len* s) 6))
       (let* ((n (- (aref *ch-len* s) 6)) (from (+ (aref *ch-ea* s) 6)) (to (hle-ba-ensure cpu o n)))
         (declare (type u32 n from to))
-        (when (/= to 0)
-          (dotimes (i n) (mem-write 8 (+ to i) (mem-read 8 (+ from i))))
-          (hle-obj-set-int cpu o (lit "length") n)))))
+        (when (= to 0) (stop +rt-no-heap+ n) (return-from tree-binary nil))
+        (dotimes (i n) (mem-write 8 (+ to i) (mem-read 8 (+ from i))))
+        (hle-obj-set-int cpu o (lit "length") n))))
   nil)
 
 (defun hle-avm2-symbol-attach (cpu o)

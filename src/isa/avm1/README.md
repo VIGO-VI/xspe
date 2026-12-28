@@ -18,6 +18,6 @@ Package `ISA.AVM1`. ActionScript 1 and 2 bytecode as a guest ISA, from [SWF19] c
 
 ## Gaps
 
-- Multi-byte string actions (`ActionMB*`) and `ActionImplementsOp` raise `:refused`.
+- `ActionMB*` string actions handle UTF-8 code points (`0x00`..`0x10FFFF`); pre-SWF 6 legacy double-byte codepages are not decoded.
 - `ActionTry` runs catch and finally blocks, including a throw across a function call. `ActionWith` runs its block with the object as the scope and refuses a prototype cycle. `ActionCastOp`, `ActionExtends`, `ActionDelete`, `ActionDelete2`, `ActionEnumerate*` and `ActionInstanceOf` run, and property lookups follow the prototype chain after checking the object table.
 - Flash Player timeline, display, and host actions (`ActionTrace`, `ActionPlay`, `ActionStop`, `ActionGotoFrame*`, `ActionGetProperty`, `ActionSetProperty`, `ActionGetTime`, `ActionRandomNumber`) raise `:native` or `:unresolved` for `src/sys/flash`.

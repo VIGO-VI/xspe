@@ -205,6 +205,7 @@
 (defconstant +this-max+ 256)
 (defparameter *avm1-this* (make-array +this-max+ :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *avm1-ctor* (make-array +this-max+ :element-type '(unsigned-byte 8) :initial-element 0))
+(defparameter *avm1-sdepth* (make-array +this-max+ :element-type '(unsigned-byte 32) :initial-element 0))
 
 (defisa avm1 :width 8 :endian :little :state avm1
   :doc "ActionScript 1/2 bytecode (AVM1, SWF 3..8+)")
@@ -1011,6 +1012,13 @@
     (declare (type (unsigned-byte 16) d))
     (when (> d 0) (setf (aref *avm1-ctor* (wrap 16 (- d 1))) flag)))
   nil)
+
+(defun avm1-frame-sdepth (cpu)
+  "the super prototype depth of the current call frame"
+  (declare (type avm1 cpu))
+  (let ((d (avm1-depth cpu)))
+    (declare (type (unsigned-byte 16) d))
+    (if (> d 0) (aref *avm1-sdepth* (wrap 16 (- d 1))) 0)))
 
 ;;; ECMA-262 / AVM1 type conversions
 

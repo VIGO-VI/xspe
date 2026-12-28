@@ -27,7 +27,7 @@
     #:avm1-obj-hole-p
     #:avm1-obj-set-proto #:avm1-reg-index #:avm1-capture-scope
     #:avm1-fn-props #:avm1-fn-init #:avm1-fn-native-p #:avm1-fn-proto-get #:avm1-prototype-of #:avm1-new-instance
-    #:avm1-frame-this #:avm1-frame-set-this #:avm1-frame-set-ctor
+    #:avm1-frame-this #:avm1-frame-set-this #:avm1-frame-set-ctor #:avm1-frame-sdepth
     #:avm1-make-super #:avm1-super-this #:avm1-super-depth
     #:avm1-super-base #:avm1-super-proto
     #:*avm1-res-tag* #:*avm1-res-val* #:*avm1-res-depth*

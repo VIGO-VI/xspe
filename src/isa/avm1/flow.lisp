@@ -129,6 +129,7 @@
             (aref (avm1-fscope cpu) d) (mem 32 (+ fn-ea +fn-scope+))
             (aref (avm1-ftdepth cpu) d) (avm1-tdepth cpu)
             (aref *avm1-ctor* d) 0
+            (aref *avm1-sdepth* d) sdepth
             (aref *avm1-this* d) this-obj
             (avm1-depth cpu) (+ d 1))
       (let* ((f-nargs (mem 32 (+ fn-ea +fn-nargs+)))

@@ -19,7 +19,7 @@
         "getClassByAlias" "registerClassAlias")
       ("avmplus" "describeTypeJSON")
       ("flash.system" "ApplicationDomain" "Capabilities" "LoaderContext")
-      ("flash.text" "Font" "TextField" "TextFormat")
+      ("flash.text" "Font" "StyleSheet" "TextField" "TextFormat")
       ("flash.ui" "Mouse")
       ("flash.utils" "ByteArray" "Dictionary" "Endian" "Timer" "describeType" "getDefinitionByName" "getQualifiedClassName"
         "getTimer" "setInterval" "setTimeout")

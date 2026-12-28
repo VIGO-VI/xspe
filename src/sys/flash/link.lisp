@@ -223,6 +223,7 @@
 (defparameter *hle-cb-active* (make-array 128 :element-type '(unsigned-byte 8) :initial-element 0))
 (defparameter *hle-textfield-class* 0)
 (defparameter *hle-textformat-class* 0)
+(defparameter *hle-stylesheet-class* 0)
 (defparameter *hle-text-str* 0)
 (defparameter *hle-html-str* 0)
 (defparameter *hle-textcolor-str* 0)

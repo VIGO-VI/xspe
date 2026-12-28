@@ -15,7 +15,7 @@
     '(("Object" *hle-object-class*) ("MovieClip" *hle-display-class*)
       ("Stage" *hle-stage-class*) ("EventDispatcher" *hle-event-class*) ("Event" *hle-eventobj-class*)
       ("Timer" *hle-timer-class*) ("TextField" *hle-textfield-class*)
-      ("TextFormat" *hle-textformat-class*) ("Point" *hle-point-class*)
+      ("TextFormat" *hle-textformat-class*) ("StyleSheet" *hle-stylesheet-class*) ("Point" *hle-point-class*)
       ("Rectangle" *hle-rect-class*) ("Matrix" *hle-matrix-class*)
       ("BitmapData" *hle-bitmapdata-class*) ("Bitmap" *hle-bitmap-class*)
       ("Sound" *hle-sound-class*) ("SoundChannel" *hle-soundchannel-class*)

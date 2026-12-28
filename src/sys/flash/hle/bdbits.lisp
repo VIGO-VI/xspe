@@ -1,4 +1,5 @@
-;;;; bdbits.lisp - AVM2 BitmapData: its pixels as a ByteArray or a Vector, and back.
+;;;; bdbits.lisp - AVM2 BitmapData: its pixels as a ByteArray or a Vector, and back, and the
+;;;; Perlin turbulence core of its perlinNoise.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; The rules are those of [RUFFLE] core/src/bitmap/operations.rs. A pixel has the form #xAARRGGBB with the
@@ -94,3 +95,144 @@
          (mem-write 32 p (bd-premul-argb (isa.avm2:avm2-to-u32 isa.avm2:*avm2-res-tag* isa.avm2:*avm2-res-val*) clear)
                     :le))
        (g3-done)))))
+
+;;; ---- the Perlin turbulence core ------------------------------------------------------------
+;;;
+;;; The tables and the formulas are those of [RUFFLE], its Turbulence: the Rust port of the
+;;; SVG 1.1 feTurbulence reference implementation
+;;; (https://www.w3.org/TR/SVG11/filters.html, element feTurbulence). A double moves as the
+;;; f64 bits of a u64, as everywhere in this package. Stitching, the tile wrap of
+;;; feTurbulence, is deferred to the wiring of perlinNoise.
+
+(defconstant +bdturb-rand-m+ 2147483647)  ; the Park-Miller modulus, 2^31 - 1
+(defconstant +bdturb-rand-a+ 16807)       ; the multiplier, 7^5
+(defconstant +bdturb-rand-q+ 127773)      ; the modulus divided by the multiplier
+(defconstant +bdturb-rand-r+ 2836)        ; the modulus mod the multiplier
+(defconstant +bdturb-rand-m1+ 2147483646) ; the modulus less one, the top of the seed range
+(defconstant +bdturb-b-size+ 256)         ; the lattice size
+(defconstant +bdturb-tab+ 514)            ; the table size, the lattice and its two copies
+
+(declaim (type (simple-array u32 (514)) *bdturb-sel*)
+         (type (simple-array u64 (4112)) *bdturb-grad*)
+         (type u32 *bdturb-ready*) (type s64 *bdturb-seed*))
+(defparameter *bdturb-sel* (make-array +bdturb-tab+ :element-type 'u32 :initial-element 0))
+(defparameter *bdturb-grad* (make-array (* 4 +bdturb-tab+ 2) :element-type 'u64 :initial-element 0))
+(defparameter *bdturb-ready* 0)
+(defparameter *bdturb-seed* 0)            ; the seed the tables hold, when *bdturb-ready* is 1
+
+(defmacro bdturb-g (k i j)
+  "component J of the gradient of the channel K at the lattice entry I"
+  `(aref *bdturb-grad* (+ (* 1028 ,k) (* 2 ,i) ,j)))   ; 1028: 2 x 514, a channel's stride
+
+(defun bdturb-random (seed)
+  "the next value of the Park-Miller stream of SEED, 1 to RAND_M - 1"
+  (declare (type s64 seed))
+  (let ((r (- (* +bdturb-rand-a+ (rem seed +bdturb-rand-q+))
+              (* +bdturb-rand-r+ (truncate seed +bdturb-rand-q+)))))
+    (declare (type s64 r))
+    (if (<= r 0) (+ r +bdturb-rand-m+) r)))
+
+(defun bdturb-setup (seed)
+  "SEED -> the first value of its stream, 1 to RAND_M - 1"
+  (declare (type s64 seed))
+  (let ((s seed))
+    (declare (type s64 s))
+    (when (<= s 0) (setq s (+ 1 (- 0 (rem s +bdturb-rand-m1+)))))
+    (when (> s +bdturb-rand-m1+) (setq s +bdturb-rand-m1+))
+    s))
+
+(defun bdturb-init (seed)
+  "build the gradient and lattice tables of SEED -> 1"
+  (declare (type s64 seed))
+  (let ((s (bdturb-setup seed)))
+    (declare (type s64 s))
+    (dotimes (k 4)
+      (dotimes (i +bdturb-b-size+)
+        (setf (aref *bdturb-sel* i) i)
+        (let ((v0 0) (v1 0))
+          (declare (type s64 v0 v1))
+          (setq s (bdturb-random s) v0 (- (rem s 512) 256))
+          (setq s (bdturb-random s) v1 (- (rem s 512) 256))
+          (setf (bdturb-g k i 0) (f64e (/ (int-to-f :f64 :rne v0) 256.0))
+                (bdturb-g k i 1) (f64e (/ (int-to-f :f64 :rne v1) 256.0)))
+          (let ((l (f64e (sqrt (+ (* (bdturb-g k i 0) (bdturb-g k i 0))
+                                  (* (bdturb-g k i 1) (bdturb-g k i 1)))))))
+            (declare (type u64 l))
+            (setf (bdturb-g k i 0) (f64e (/ (bdturb-g k i 0) l))
+                  (bdturb-g k i 1) (f64e (/ (bdturb-g k i 1) l)))))))
+    (let ((i 255))
+      (declare (type u32 i))
+      (loop while (> i 0) do
+        (let ((k (aref *bdturb-sel* i)))
+          (declare (type u32 k))
+          (setq s (bdturb-random s))
+          (let ((j (rem s 256)))
+            (declare (type u32 j))
+            (setf (aref *bdturb-sel* i) (aref *bdturb-sel* j)
+                  (aref *bdturb-sel* j) k))
+          (setq i (- i 1)))))
+    (dotimes (i 258)                       ; B_SIZE + 2, the two copies of the head
+      (setf (aref *bdturb-sel* (+ +bdturb-b-size+ i)) (aref *bdturb-sel* i))
+      (dotimes (k 4)
+        (setf (bdturb-g k (+ +bdturb-b-size+ i) 0) (bdturb-g k i 0)
+              (bdturb-g k (+ +bdturb-b-size+ i) 1) (bdturb-g k i 1))))
+    (setq *bdturb-seed* seed *bdturb-ready* 1)))
+
+(defun bdturb-noise2 (channel x y)
+  "the Perlin noise of the point (X, Y) in f64 bits, for the channel CHANNEL (0 to 3) of
+   the built tables -> its f64 bits"
+  (declare (type u32 channel) (type u64 x y))
+  (let* ((tx (f64e (+ x 4096.0)))          ; + PERLIN_N
+         (bx0 (fcvt-to-int :f64 :rtz tx -2147483648 2147483647))
+         (bx1 (+ bx0 1))
+         (rx0 (f64e (- tx (int-to-f :f64 :rne bx0))))
+         (rx1 (f64e (- rx0 1.0)))
+         (ty (f64e (+ y 4096.0)))
+         (by0 (fcvt-to-int :f64 :rtz ty -2147483648 2147483647))
+         (by1 (+ by0 1))
+         (ry0 (f64e (- ty (int-to-f :f64 :rne by0))))
+         (ry1 (f64e (- ry0 1.0)))
+         (mx0 (logand bx0 255)) (mx1 (logand bx1 255))
+         (my0 (logand by0 255)) (my1 (logand by1 255))
+         (i (aref *bdturb-sel* mx0)) (j (aref *bdturb-sel* mx1))
+         (b00 (aref *bdturb-sel* (+ i my0))) (b10 (aref *bdturb-sel* (+ j my0)))
+         (b01 (aref *bdturb-sel* (+ i my1))) (b11 (aref *bdturb-sel* (+ j my1)))
+         (sx (f64e (* rx0 rx0 (- 3.0 (* 2.0 rx0)))))
+         (sy (f64e (* ry0 ry0 (- 3.0 (* 2.0 ry0)))))
+         (u (f64e (+ (* rx0 (bdturb-g channel b00 0)) (* ry0 (bdturb-g channel b00 1)))))
+         (v (f64e (+ (* rx1 (bdturb-g channel b10 0)) (* ry0 (bdturb-g channel b10 1)))))
+         (u2 (f64e (+ (* rx0 (bdturb-g channel b01 0)) (* ry1 (bdturb-g channel b01 1)))))
+         (v2 (f64e (+ (* rx1 (bdturb-g channel b11 0)) (* ry1 (bdturb-g channel b11 1)))))
+         (a (f64e (+ u (* sx (- v u)))))
+         (b (f64e (+ u2 (* sx (- v2 u2))))))
+    (declare (type u64 tx ty rx0 rx1 ry0 ry1 sx sy u v u2 v2 a b)
+             (type s64 bx0 bx1 by0 by1) (type u32 mx0 mx1 my0 my1 i j b00 b10 b01 b11))
+    (f64e (+ a (* sy (- b a))))))
+
+(defun bdturb (channel x y fx fy octaves seed fractal offsets)
+  "the turbulence (FRACTAL 0) or the fractal sum (FRACTAL 1) of the Perlin core: the
+   channel CHANNEL (0 to 3) at the point (X, Y) in f64 bits, FX and FY the base frequencies
+   in f64 bits, OCTAVES the octave count, SEED the table seed, and OFFSETS the AVM2 Array of
+   the octave Points, or 0 -> the f64 bits of the sum. The tables are built when they do
+   not hold SEED."
+  (declare (type u32 channel octaves fractal offsets) (type s64 seed) (type u64 x y fx fy))
+  (when (or (= *bdturb-ready* 0) (/= seed *bdturb-seed*)) (bdturb-init seed))
+  (let ((cpu *rt-avm2*) (sum (f64e 0.0)) (ratio (f64e 1.0)) (o 0))
+    (declare (type isa.avm2:avm2 cpu) (type u64 sum ratio) (type u32 o))
+    (loop while (< o octaves) do
+      (let ((ox 0) (oy 0))
+        (declare (type u64 ox oy))
+        (when (and (/= offsets 0) (< o (avm2-arr-len offsets)))
+          (isa.avm2:avm2-elem-get cpu offsets o)
+          (when (= isa.avm2:*avm2-res-tag* isa.avm2:+t-obj+)
+            (let ((pt (wrap 32 isa.avm2:*avm2-res-val*)))
+              (declare (type u32 pt))
+              (setq ox (hle-mtx-getf pt (lit "x") 0)
+                    oy (hle-mtx-getf pt (lit "y") 0)))))
+      (let ((noise (bdturb-noise2 channel (f64e (* (+ x ox) fx ratio))
+                                            (f64e (* (+ y oy) fy ratio)))))
+        (declare (type u64 noise))
+        (setq sum (f64e (+ sum (/ (if (= fractal 1) noise (fabs :f64 noise)) ratio)))
+              ratio (f64e (* ratio 2.0))))
+      (setq o (+ o 1)))
+    sum)))

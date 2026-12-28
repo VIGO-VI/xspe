@@ -318,6 +318,19 @@
         (aref *ld-ver* d)
         (mem-read 32 (+ +rt-swfix+ swf-ix-ver)))))
 
+(defun picture-size-p (ver w h)
+  "1 if a script of the SWF version VER can make a BitmapData of W x H [RUFFLE core/src/bitmap.rs]"
+  (declare (type u32 ver w h))
+  (b2i (and (/= w 0) (/= h 0)
+            (cond ((<= ver 9) (and (<= w 2880) (<= h 2880)))
+                  ((<= ver 12) (and (< w 8192) (< h 8192) (< (* w h) 16777216)))
+                  (t (and (<= w #x6666666) (<= h #x6666666) (< (* (the u64 w) h) #x20000000)))))))
+
+(defun picture-p (w h)
+  "1 if W x H is the size of a picture. A tag or a file can hold each size that the player knows."
+  (declare (type u32 w h))
+  (picture-size-p 13 w h))
+
 (defun movie-dict-fps ()
   "the 8.8 frame rate of the current movie dictionary"
   (let ((d *mv-cur-dict*))

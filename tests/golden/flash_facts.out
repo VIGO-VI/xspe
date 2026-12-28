@@ -323,4 +323,46 @@ null
 flash: uncaught Error: Error #3692: All buffers need to be cleared every frame before drawing.
 flash: uncaught Error: Error #3646: AGAL validation failed: Can not read from output register for source operand 1 at token 1 of fragment program.
 avm2: returned
+swf: v9 FWS frames 3 fps 25 tags 5 AVM2
+flash: stage 0x0 frames 3
+run go
+end deep
+run ends
+end go
+false
+true true
+run go
+end deep
+run ends
+end go
+false
+true false
+run t
+end deep
+run ends
+true
+bad
+flash: uncaught TypeError: Error #1009: Cannot access a property or method of a null object reference.
+end x
+after
+lost true
+avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 5 AVM2
+flash: stage 0x0 frames 1
+false true
+8
+abc abc abc
+a 97
+2800 2
+flash: uncaught ArgumentError: Error #2015: Invalid BitmapData.
+flash: uncaught TypeError: Error #1034: Type Coercion failed: cannot convert text to flash.display.Sprite.
+avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 43 AVM2
+flash: stage 0x0 frames 1
+true false
+false true
+3.35 10
+10
+true 1
+avm2: returned
 [exit 0]

@@ -48,13 +48,21 @@ Package `SYS.FLASH` (uses `CL`, `CORE`, `LIB`). Loads SWF containers (`FWS` unco
 
 A native function can hold a block in a local variable, so a collection happens only between two instructions of a script. A native that runs a script brackets the run with `gch-enter` and `gch-leave`, and what was there before the run stays until the native returns.
 
+The heap grows to 768 MiB, and it ends below 0x38000000 so that the upper word of a common number is not taken for an address. A load that finds no room stops with its name.
+
 A block has one kind. Use `avm2-alloc` for a record that `mem-read` reads (big-endian), `avm2-alloc-vals` for objects and tagged values (little-endian), `avm2-alloc-str` for a string and `avm2-alloc-bytes` for a buffer without addresses. The wrong kind loses objects or keeps garbage.
 
 ## AVM2 events and frames
 
 A frame has this order: the constructors of new clips, the frame script of the root, the frame scripts of the clips from the outer to the inner ones, the load events, `enterFrame`, sounds, timers and input. `enterFrame` is a broadcast: each display object that has a listener gets it, on the stage or not, in the order of the first listeners.
 
+`dispatchEvent` calls its listeners before it returns. An error in a listener is named and ends only that listener. An event that was sent already goes out as the result of its `clone` method. A capture listener does not run on the target itself.
+
+A call gives each argument the declared type of its parameter (`vm2-coerce-args`), so `undefined` becomes null for a parameter of type `Object`.
+
 A clip that leaves the timeline keeps its children and their names, because a script can still hold it.
+
+The last `SymbolClass` name of a character is its class on the timeline. An `ExportAssets` name is no class in an AVM2 movie.
 
 Use `avm2-ent-put` for a property that a script must see. `avm2-obj-set` makes a property of the kit, which `for..in` and AMF3 do not show.
 

@@ -5037,7 +5037,7 @@
                  (unless (= st isa.avm1:+t-undef+)
                    (setq smo (if (/= (isa.avm1:avm1-to-bool st sv) 0) 1 0)))))
              (draw-end-fill mid)
-             (if (or (= px 0) (< bw 1) (> bw 2048) (< bh 1) (> bh 2048))
+             (if (or (= px 0) (= (picture-p bw bh) 0))
                  (return-from hle-avm1-call-method
                    (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0))
                  (progn
@@ -7414,7 +7414,7 @@
 (defun hle-avm1-bd-setup (cpu o px w h tr)
   "record BitmapData pixels PX and size on object O -> 1 or 0"
   (declare (type isa.avm1:avm1 cpu) (type u32 o px w h tr))
-  (when (or (= o 0) (= px 0) (< w 1) (> w 2048) (< h 1) (> h 2048))
+  (when (or (= o 0) (= px 0) (= (picture-p w h) 0))
     (return-from hle-avm1-bd-setup 0))
   (let ((p (hle-avm1-bd-proto cpu)))
     (declare (type u32 p))
@@ -7467,7 +7467,7 @@
         (unless (= tt isa.avm1:+t-undef+)
           (setq fill (isa.avm1:avm1-to-u32 tt tv)))))
     (setq fill (bd-premul-argb fill tr))
-    (when (or (< w 1) (> w 2048) (< h 1) (> h 2048))
+    (when (= (picture-size-p (mem-read 32 (+ +rt-swfix+ swf-ix-ver)) w h) 0)
       (return-from hle-avm1-bd-init-args 0))
     (let ((px (isa.avm1:avm1-alloc cpu (wrap 32 (* w h 4)))))
       (declare (type u32 px))
@@ -7997,7 +7997,7 @@
 (defun hle-avm1-bd-from-pic (cpu pic bw bh tr)
   "make a BitmapData object copying the W x H ARGB pixels PIC -> object, or 0"
   (declare (type isa.avm1:avm1 cpu) (type u32 pic bw bh tr))
-  (when (or (= pic 0) (< bw 1) (> bw 2048) (< bh 1) (> bh 2048))
+  (when (or (= pic 0) (= (picture-p bw bh) 0))
     (return-from hle-avm1-bd-from-pic 0))
   (let* ((px (isa.avm1:avm1-alloc cpu (wrap 32 (* bw bh 4))))
          (o (if (/= px 0) (isa.avm1:avm1-make-obj cpu 16) 0)))
@@ -15545,6 +15545,14 @@
       (setf (isa.avm2:avm2-sp cpu) (wrap 16 (- sp 1)))
       (when (/= retp 0) (avm2-push-rt cpu rtag rval))
       (return-from hle-avm2-call 1))
+    ;; the first argument of these is 0 when a script leaves it out [RUFFLE]
+    (when (and (= rtag isa.avm2:+t-str+) (= nargs 0)
+               (or (and (= name-len 5) (bytes= name-ea "slice"))
+                   (and (= name-len 6) (or (bytes= name-ea "substr") (bytes= name-ea "charAt")))
+                   (and (= name-len 9) (bytes= name-ea "substring"))
+                   (and (= name-len 10) (bytes= name-ea "charCodeAt"))))
+      (avm2-push-rt cpu isa.avm2:+t-int+ 0)
+      (setq nargs 1 sp (isa.avm2:avm2-sp cpu)))
     ;; String receiver methods
     (when (= rtag isa.avm2:+t-str+)
       (let ((base (wrap 16 (- sp nargs 1)))
@@ -16321,10 +16329,8 @@
              (setq buf (if (/= url 0) (hle-url-read cpu url) 0))
              (if (= buf 0)
                  (progn
-                   (when (/= *hle-udata-str* 0)
-                     (isa.avm2:avm2-obj-set cpu o *hle-udata-str* isa.avm2:+t-null+ 0))
-                   (when (/= *hle-bloaded-str* 0) (hle-obj-set-int cpu o *hle-bloaded-str* 0))
-                   (when (/= *hle-btotal-str* 0) (hle-obj-set-int cpu o *hle-btotal-str* 0))
+                   ;; a load that fails leaves the data of an empty answer [RUFFLE core/src/loader.rs]
+                   (hle-urlloader-set-data cpu o 0 0)
                    (when (= (hle-urlloader-finish cpu o *hle-ioerror-str* base) 1)
                      (return-from hle-avm2-call 2)))
                  (progn
@@ -16357,10 +16363,8 @@
                  (setq ok 1)))
              (if (= ok 0)
                  (progn
-                   (when (/= *hle-udata-str* 0)
-                     (isa.avm2:avm2-obj-set cpu o *hle-udata-str* isa.avm2:+t-null+ 0))
-                   (when (/= *hle-bloaded-str* 0) (hle-obj-set-int cpu o *hle-bloaded-str* 0))
-                   (when (/= *hle-btotal-str* 0) (hle-obj-set-int cpu o *hle-btotal-str* 0))
+                   ;; a load that fails leaves the data of an empty answer [RUFFLE core/src/loader.rs]
+                   (hle-urlloader-set-data cpu o 0 0)
                    (when (= (hle-urlloader-finish cpu o *hle-ioerror-str* base) 1)
                      (return-from hle-avm2-call 2)))
                  (progn
@@ -16720,8 +16724,9 @@
                       (dy (sext 32 (hle-obj-get-int pto *hle-y-str*))))
                  (declare (type u32 spx sw sh str) (type s32 rx ry rw rh dx dy))
                  (when (or (< rw 0) (< rh 0)) (setq rw 0 rh 0))
-                 (when (> rw 2048) (setq rw 2048))
-                 (when (> rh 2048) (setq rh 2048))
+                 ;; what lies past the source has no pixels
+                 (when (> rw (- (the s64 (sext 32 sw)) rx)) (setq rw (max 0 (- (sext 32 sw) rx))))
+                 (when (> rh (- (the s64 (sext 32 sh)) ry)) (setq rh (max 0 (- (sext 32 sh) ry))))
                  (cond
                    ((and (= mvalid 1) (= apx spx) (= ax rx) (= ay ry))
                     (hle-avm2-bd-copy-rect px w h tr spx sw sh str
@@ -18150,25 +18155,7 @@
                                      0))
                (setf (isa.avm2:avm2-sp cpu) base)
                (when (/= retp 0) (avm2-push-rt cpu isa.avm2:+t-undef+ 0))
-               (return-from hle-avm2-call 1)))
-            ((and (= nargs 1) (= name-len 13) (bytes= name-ea "dispatchEvent"))
-             (let ((ev (wrap 32 (aref (isa.avm2:avm2-vals cpu) a0))))
-               (declare (type u32 ev))
-               (when (= *hle-type-str* 0)
-                 (setq *hle-type-str* (isa.avm2:avm2-make-str-lit cpu "type")))
-               (let ((typ (wrap 32 (+ *hle-type-str* isa.avm2:+avm2-str-data+))))
-                 (declare (type u32 typ))
-                 (when (and (/= ev 0) (= (avm2-obj-find-raw ev typ 4) 1))
-                   (let ((tev (wrap 32 *rt-find-val*)))
-                     (declare (type u32 tev))
-                     (when (and (/= tev 0)
-                                (= (hle-avm2-event-dispatch cpu (wrap 32 rval) ev tev base) 1))
-                       ;; the frame runs; the caller must not advance past it
-                       (return-from hle-avm2-call 2))))))
-              ;; no listener: the dispatch returns false
-              (setf (isa.avm2:avm2-sp cpu) base)
-              (when (/= retp 0) (avm2-push-rt cpu isa.avm2:+t-bool+ 0))
-              (return-from hle-avm2-call 1))))))
+               (return-from hle-avm2-call 1)))))))
     ;; EventDispatcher.has(type)
     (when (and (= rtag isa.avm2:+t-obj+) (= nargs 1) (= name-len 16)
                (bytes= name-ea "hasEventListener"))
@@ -18412,8 +18399,7 @@
                (setq px (hle-obj-get-int bd *hle-bd-px-str*)
                      bw (hle-obj-get-int bd *hle-bw-str*)
                      bh (hle-obj-get-int bd *hle-bh-str*))
-               (when (and (/= px 0) (>= bw 1) (<= bw 2048)
-                          (>= bh 1) (<= bh 2048))
+               (when (and (/= px 0) (= (picture-p bw bh) 1))
                  (setq valid 1)))
              (when (= valid 1)
                (when (>= nargs 3)
@@ -19410,14 +19396,14 @@
           (let ((v (hle-as-i32 (aref (isa.avm2:avm2-tags cpu) a0)
                                (aref (isa.avm2:avm2-vals cpu) a0))))
             (declare (type s32 v))
-            (setq w (if (< v 1) 1 (if (> v 2048) 2048 (wrap 32 v)))))))
+            (setq w (wrap 32 v)))))
       (when (>= nargs 2)
         (let ((a1 (wrap 16 (+ ridx 2))))
           (declare (type u16 a1))
           (let ((v (hle-as-i32 (aref (isa.avm2:avm2-tags cpu) a1)
                                (aref (isa.avm2:avm2-vals cpu) a1))))
             (declare (type s32 v))
-            (setq h (if (< v 1) 1 (if (> v 2048) 2048 (wrap 32 v)))))))
+            (setq h (wrap 32 v)))))
       (when (>= nargs 3)
         (let ((a2 (wrap 16 (+ ridx 3))))
           (declare (type u16 a2))
@@ -19428,6 +19414,9 @@
           (declare (type u16 a3))
           (setq fill (hle-as-u32 (aref (isa.avm2:avm2-tags cpu) a3)
                                  (aref (isa.avm2:avm2-vals cpu) a3)))))
+      (when (= (picture-size-p (mem-read 32 (+ +rt-swfix+ swf-ix-ver)) w h) 0)
+        (g3-throw cpu (lit "ArgumentError") 2015 (lit "Invalid BitmapData."))
+        (return-from hle-avm2-construct 1))
       (setq fill (bd-premul-argb fill tr))
       (let ((px (isa.avm2:avm2-alloc-bytes cpu (wrap 32 (* w h 4)))))
         (declare (type u32 px))
@@ -23075,7 +23064,8 @@
                     (isa.avm2:avm2-make-str cpu buf len)))
              (vo 0))
          (declare (type u32 s vo))
-         (when (and (/= *hle-urlvariables-class* 0) (/= s 0))
+         ;; an empty answer has no variables, and the data stays what it was
+         (when (and (/= *hle-urlvariables-class* 0) (/= s 0) (> len 0))
            (setq vo (isa.avm2:avm2-make-obj cpu *hle-urlvariables-class* 8))
            (when (/= vo 0)
              (hle-urlvars-parse cpu vo s)
@@ -23135,7 +23125,7 @@
     (let ((w (lib:host-media-width (wrap 32 hd)))
           (hh (lib:host-media-height (wrap 32 hd))))
       (declare (type u32 w hh))
-      (when (or (< w 1) (< hh 1) (> w 2048) (> hh 2048))
+      (when (= (picture-p w hh) 0)
         (lib:host-media-close (wrap 32 hd))
         (return-from hle-avm2-loader-jpeg 0))
       (let ((px (isa.avm2:avm2-alloc-bytes cpu (wrap 32 (* w hh 4)))))
@@ -23178,7 +23168,7 @@
     (let ((w lib:*png-width*) (h lib:*png-height*)
           (isize lib:*png-idat-size*) (rsize (lib:png-raw-size)))
       (declare (type u32 w h isize rsize))
-      (when (or (< w 1) (< h 1) (> w 2048) (> h 2048)
+      (when (or (= (picture-p w h) 0)
                 (= *hle-bw-str* 0) (= *hle-bh-str* 0)
                 (= *hle-bd-px-str* 0) (= *hle-bmpdata-str* 0))
         (return-from hle-avm2-loader-png 0))
@@ -25256,7 +25246,7 @@
            (dy (fcvt-to-int :f64 :rdn pyf -2147483648 2147483647)))
       (declare (type u64 xf yf wf hf pxf pyf)
                (type s32 sx sy rw rh dx dy))
-      (when (or (<= rw 0) (<= rh 0) (> rw 2048) (> rh 2048))
+      (when (or (<= rw 0) (<= rh 0) (= (picture-p (wrap 32 rw) (wrap 32 rh)) 0))
         (return-from hle-avm2-bd-apply-filter nil))
       (let* ((need (wrap 32 (* rw rh 4)))
              (a (hle-avm2-af-buffer 0 need))
@@ -25900,7 +25890,7 @@
            (mw (if (/= mapo 0) (hle-obj-get-int mapo *hle-bw-str*) 0))
            (mh (if (/= mapo 0) (hle-obj-get-int mapo *hle-bh-str*) 0)))
       (declare (type u32 mpx mw mh))
-      (when (or (= mpx 0) (= mw 0) (= mh 0) (> mw 2048) (> mh 2048))
+      (when (or (= mpx 0) (= (picture-p mw mh) 0))
         (hle-filter-copy src dst (wrap 32 (* w h)))
         (return-from hle-filter-displacement nil))
       (let* ((zero (fconst :f64 0.0))
@@ -27414,8 +27404,7 @@
                                  (bw (hle-obj-get-int inp *hle-bw-str*))
                                  (bh (hle-obj-get-int inp *hle-bh-str*)))
                              (declare (type u32 px bw bh))
-                             (when (and (/= px 0) (> bw 0) (> bh 0)
-                                        (<= bw 2048) (<= bh 2048))
+                             (when (and (/= px 0) (= (picture-p bw bh) 1))
                                (setf (aref *pbj-tex-src* idx) px
                                      (aref *pbj-tex-w* idx) bw
                                      (aref *pbj-tex-h* idx) bh
@@ -27432,8 +27421,7 @@
                                   (blen (hle-obj-get-int inp kl))
                                   (need (* iw ih nch 4)))
                              (declare (type u32 kd kl ea blen need))
-                             (when (and (/= ea 0) (> iw 0) (> ih 0)
-                                        (<= iw 2048) (<= ih 2048)
+                             (when (and (/= ea 0) (= (picture-p iw ih) 1)
                                         (>= blen need))
                                (setf (aref *pbj-tex-src* idx) ea
                                      (aref *pbj-tex-w* idx) iw
@@ -27449,8 +27437,7 @@
                            (let ((vlen (avm2-arr-len inp))
                                  (need (* iw ih nch)))
                              (declare (type u32 vlen need))
-                             (when (and (> iw 0) (> ih 0)
-                                        (<= iw 2048) (<= ih 2048)
+                             (when (and (= (picture-p iw ih) 1)
                                         (>= vlen need))
                                (setf (aref *pbj-tex-src* idx) 0
                                      (aref *pbj-tex-w* idx) iw
@@ -27962,8 +27949,7 @@
                (return-from hle-shaderjob-start nil)))
             ((and (/= *hle-bytearray-class* 0)
                   (= (hle-avm2-obj-cls target) *hle-bytearray-class*))
-             (when (or (< nch 1) (> nch 4) (= w 0) (= h 0)
-                       (> w 2048) (> h 2048))
+             (when (or (< nch 1) (> nch 4) (= (picture-p w h) 0))
                (return-from hle-shaderjob-start nil))
              (let ((need (* w h nch 4)))
                (declare (type u32 need))
@@ -27977,8 +27963,7 @@
                      (hle-obj-set-int cpu target kl need))))))
             ((and (/= *hle-vector-class* 0)
                   (= (hle-avm2-obj-cls target) *hle-vector-class*))
-             (when (or (< nch 1) (> nch 4) (= w 0) (= h 0)
-                       (> w 2048) (> h 2048))
+             (when (or (< nch 1) (> nch 4) (= (picture-p w h) 0))
                (return-from hle-shaderjob-start nil))
              (let ((newlen (* w h nch)))
                (declare (type u32 newlen))
@@ -28145,13 +28130,10 @@
 (defun hle-bf-bilinear-word (pic bw bh rep uu vv)
   "bilinear sample of a little-endian premultiplied bitmap at texel UU, VV"
   (declare (type u32 pic rep) (type s32 bw bh) (type u64 uu vv))
-  (let* ((xu (fsub :f64 :rne uu (fconst :f64 0.5d0)))
-         (yv (fsub :f64 :rne vv (fconst :f64 0.5d0)))
-         (x0 (fcvt-to-int :f64 :rdn xu -2147483648 2147483647))
-         (y0 (fcvt-to-int :f64 :rdn yv -2147483648 2147483647))
-         (fx (fsub :f64 :rne xu (int-to-f :f64 :rne x0)))
-         (fy (fsub :f64 :rne yv (int-to-f :f64 :rne y0))))
-    (declare (type u64 xu yv fx fy) (type s32 x0 y0))
+  (let* ((xu (bmp-texel-fix uu)) (yv (bmp-texel-fix vv))
+         (x0 (sext 32 (wrap 32 (ash xu -16)))) (y0 (sext 32 (wrap 32 (ash yv -16))))
+         (fx (wrap 32 (logand xu #xFFFF))) (fy (wrap 32 (logand yv #xFFFF))))
+    (declare (type s64 xu yv) (type s32 x0 y0) (type u32 fx fy))
     (let ((x1 (+ x0 1))
           (y1 (+ y0 1)))
       (declare (type s32 x1 y1))
@@ -28176,23 +28158,7 @@
              (c01 (mem-read 32 o01 :le))
              (c11 (mem-read 32 o11 :le)))
         (declare (type u32 o00 o10 o01 o11 c00 c10 c01 c11))
-        (let ((a (bmp-bilin-channel
-                  (logand (ash c00 -24) #xFF) (logand (ash c10 -24) #xFF)
-                  (logand (ash c01 -24) #xFF) (logand (ash c11 -24) #xFF) fx fy))
-              (r (bmp-bilin-channel
-                  (logand (ash c00 -16) #xFF) (logand (ash c10 -16) #xFF)
-                  (logand (ash c01 -16) #xFF) (logand (ash c11 -16) #xFF) fx fy))
-              (g (bmp-bilin-channel
-                  (logand (ash c00 -8) #xFF) (logand (ash c10 -8) #xFF)
-                  (logand (ash c01 -8) #xFF) (logand (ash c11 -8) #xFF) fx fy))
-              (b (bmp-bilin-channel
-                  (logand c00 #xFF) (logand c10 #xFF)
-                  (logand c01 #xFF) (logand c11 #xFF) fx fy)))
-          (declare (type s32 a r g b))
-          (logior (ash (logand a #xFF) 24)
-                  (ash (logand r #xFF) 16)
-                  (ash (logand g #xFF) 8)
-                  (logand b #xFF)))))))
+        (bmp-mix c00 c10 c01 c11 fx fy)))))
 
 (defun hle-bf-sample-local (px bw bh rep smooth ua uc ut va vc vt lx ly)
   "sample bitmap PX at local pixel LX, LY under the inverse fill matrix"
@@ -29887,17 +29853,16 @@
                         (x1 (ash *hle-bnd-x1* 16)) (y1 (ash *hle-bnd-y1* 16)))
                     (declare (type s64 x0 y0 x1 y1))
                     (hle-avm2-gb-add-world A B C D TX TY x0 y0 x1 y1)))
-                (let ((mid (mov-of-obj o)))
-                  (declare (type u16 mid))
-                  (when (/= mid #xFFFF)
-                    (let ((level (hle-avm2-movie-level mid)))
-                      (declare (type u16 level))
-                      (when (/= level #xFFFF)
-                        (cb-reset)
-                        (movie-bounds mid level)
-                        (when (= *cb-any* 1)
-                          (hle-avm2-gb-add-world A B C D TX TY
-                                                 *cb-minx* *cb-miny* *cb-maxx* *cb-maxy*))))))
+                ;; the character of an object of the timeline, which it keeps when it leaves
+                (let* ((old *mv-cur-dict*) (s (tree-char-slot o)))
+                  (declare (type u32 old s))
+                  (when (/= s #xFFFFFFFF)
+                    (tree-char-matrix A B C D TX TY)
+                    (cb-reset)
+                    (char-bounds (aref *ch-id* s))
+                    (when (= *cb-any* 1)
+                      (hle-avm2-gb-add-world 65536 0 0 65536 0 0 *cb-minx* *cb-miny* *cb-maxx* *cb-maxy*)))
+                  (setq *mv-cur-dict* old))
                 (let ((kid (hle-obj-ref o *hle-first-str*)) (k 0))
                   (declare (type u32 kid k))
                   (loop while (and (/= kid 0) (< k 512)) do
@@ -29918,6 +29883,16 @@
       (when (or (= *hle-gb-any* 0) (> ly *hle-gb-y1*)) (setq *hle-gb-y1* ly))
       (setq *hle-gb-any* 1)))
   nil)
+
+(defun bounds-twips (v)
+  "the 16.16 pixels V as the nearest whole number of twips"
+  (declare (type s64 v))
+  (sext 32 (wrap 32 (floor (+ (* (sext 32 (wrap 32 v)) 20) 32768) 65536))))
+
+(defun bounds-pixels (tw)
+  "TW twips as f64 pixels"
+  (declare (type s32 tw))
+  (fdiv :f64 :rne (int-to-f :f64 :rne tw) (fconst :f64 20.0)))
 
 (defun hle-avm2-bounds-rect (cpu target)
   "turn the accumulated stage bounds into target-local Rectangle object"
@@ -29950,19 +29925,18 @@
     (let ((ro (isa.avm2:avm2-make-obj cpu *hle-rect-class* 8)))
       (declare (type u32 ro))
       (when (/= ro 0)
-        (let ((x0 (sext 32 (wrap 32 lx0)))
-              (y0 (sext 32 (wrap 32 ly0)))
-              (w (sext 32 (wrap 32 (- lx1 lx0))))
-              (h (sext 32 (wrap 32 (- ly1 ly0)))))
+        ;; the player measures in whole twips [RUFFLE]
+        (let* ((x0 (bounds-twips lx0)) (y0 (bounds-twips ly0))
+               (w (- (bounds-twips lx1) x0)) (h (- (bounds-twips ly1) y0)))
           (declare (type s32 x0 y0 w h))
           (isa.avm2:avm2-obj-set cpu ro *hle-x-str* isa.avm2:+t-num+
-                                 (hle-avm2-fix-to-f64 x0))
+                                 (bounds-pixels x0))
           (isa.avm2:avm2-obj-set cpu ro *hle-y-str* isa.avm2:+t-num+
-                                 (hle-avm2-fix-to-f64 y0))
+                                 (bounds-pixels y0))
           (isa.avm2:avm2-obj-set cpu ro *hle-bw-str* isa.avm2:+t-num+
-                                 (hle-avm2-fix-to-f64 w))
+                                 (bounds-pixels w))
           (isa.avm2:avm2-obj-set cpu ro *hle-bh-str* isa.avm2:+t-num+
-                                 (hle-avm2-fix-to-f64 h))))
+                                 (bounds-pixels h))))
       ro)))
 
 (defun hle-avm2-get-bounds (cpu o target nostroke)

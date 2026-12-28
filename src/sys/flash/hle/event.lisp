@@ -1,4 +1,4 @@
-;;;; event.lisp - constructors whose arguments are properties, and the class of each event the player sends.
+;;;; event.lisp - the constructors and methods of events, and how a dispatcher sends one.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; The parameters and their defaults are those of [RUFFLE core/src/avm2/globals/flash/events/*.as]
@@ -32,6 +32,12 @@
       ("SyncEvent" 0 0 ("changeList" :obj))
       ("TextEvent" 0 0 ("text" :str ""))
       ("UncaughtErrorEvent" 1 1 ("error" :obj))))
+  ;; what toString names past eventPhase, where that is not the list of the constructor
+  (defparameter *event-texts*
+    '(("ErrorEvent" "text") ("IOErrorEvent" "text") ("SecurityErrorEvent" "text")
+      ("HTTPStatusEvent" "status" "redirected" "responseURL")
+      ("MouseEvent" "localX" "localY" "stageX" "stageY" "relatedObject" "ctrlKey" "altKey" "shiftKey"
+       "buttonDown" "delta")))
   (defparameter *color-fields*
     '("redMultiplier" "greenMultiplier" "blueMultiplier" "alphaMultiplier"
       "redOffset" "greenOffset" "blueOffset" "alphaOffset"))
@@ -98,6 +104,10 @@
        (hle-avm2-event-init cpu o typ 0 bub can 2)
        (event-fields rec)
        1))
+    ((= rec (api-class "EventDispatcher"))
+     (when (and (>= nargs 1) (= (tag-at (+ ridx 1)) isa.avm2:+t-obj+) (/= (val-at (+ ridx 1)) 0))
+       (isa.avm2:avm2-obj-set cpu o (lit "__hle_target") isa.avm2:+t-obj+ (val-at (+ ridx 1))))
+     0)
     ((= rec (api-class "ColorTransform"))
      (macrolet ((fields ()
                   `(progn ,@(loop for n in *color-fields* for i from 0
@@ -138,3 +148,193 @@
     (declare (type u32 rec o nargs) (type u16 ridx))
     (when (/= o 0) (event-fields rec))
     o))
+
+(defmacro ev-ret (tag val)
+  "the result of a method; VAL comes first, as its code can set the result too"
+  `(progn (setq *rt-find-val* ,val *rt-find-tag* ,tag) 1))
+
+;;; ---- clone and toString ---------------------------------------------------
+
+(defun event-copy (cpu to from key)
+  "the event TO gets the property KEY of the event FROM, if FROM holds it"
+  (declare (type isa.avm2:avm2 cpu) (type u32 to from key))
+  (when (= (hle-obj-find from key) 1)
+    (isa.avm2:avm2-obj-set cpu to key (wrap 8 *rt-find-tag*) *rt-find-val*))
+  nil)
+
+(defun event-type (ev)
+  "the type of the event EV, a string record, or 0"
+  (declare (type u32 ev))
+  (if (and (= (hle-obj-find ev *hle-type-str*) 1) (= *rt-find-tag* isa.avm2:+t-str+)) (wrap 32 *rt-find-val*) 0))
+
+(defun event-clone (cpu ev)
+  "a new event of the builtin class of EV with what its constructor takes [RUFFLE] -> its object, or 0"
+  (declare (type isa.avm2:avm2 cpu) (type u32 ev))
+  (let* ((rec (event-builtin ev)) (o (isa.avm2:avm2-make-obj cpu rec 8)))
+    (declare (type u32 rec o))
+    (when (= o 0) (return-from event-clone 0))
+    (hle-avm2-event-init cpu o (event-type ev) 0 (hle-obj-get-int ev *hle-ev-bubbles-str*)
+                         (hle-obj-get-int ev *hle-ev-cancelable-str*) 2)
+    (macrolet ((copies ()
+                 `(cond ,@(loop for (name nil nil . fields) in *event-ctors*
+                                when fields
+                                  collect `((= rec (api-class ,name))
+                                            ,@(loop for f in fields
+                                                    collect `(event-copy cpu o ev (lit ,(first f)))))))))
+      (copies))
+    ;; the player holds these two, where the class computes them from the target
+    (when (= rec (api-class "MouseEvent"))
+      (event-copy cpu o ev (lit "stageX"))
+      (event-copy cpu o ev (lit "stageY")))
+    o))
+
+(defun event-text (cpu ev s tag val)
+  "S and the text of the property of EV that (TAG, VAL) names: a space, the name, = and the value,
+   a String in quotes -> a string record, or 0 with *VM2-ERR* set"
+  (declare (type isa.avm2:avm2 cpu) (type u32 ev s) (type u8 tag) (type u64 val))
+  (let ((key (hle-avm2-val-to-str cpu tag val)) (v 0) (str 0))
+    (declare (type u32 key v str))
+    (when (or (= s 0) (= key 0) (= *vm2-err* 1)) (return-from event-text 0))
+    (when (= (isa.avm2:avm2-mn-bytes cpu (+ key isa.avm2:+avm2-str-data+) (hle-str-len key)) 0)
+      (return-from event-text s))
+    (avm2-push-rt cpu isa.avm2:+t-obj+ (wrap 64 ev))
+    (when (= (vm2-sync cpu +sy-get+ 0 0 0) 0) (return-from event-text 0))
+    (setq str (b2i (= isa.avm2:*avm2-res-tag* isa.avm2:+t-str+))
+          v (hle-avm2-val-to-str cpu isa.avm2:*avm2-res-tag* isa.avm2:*avm2-res-val*))
+    (when (= *vm2-err* 1) (return-from event-text 0))
+    (setq s (vm2-cat cpu (vm2-cat cpu (vm2-cat cpu s (lit " ")) key) (if (= str 1) (lit "=\"") (lit "="))))
+    (vm2-cat cpu s (if (= str 1) (vm2-cat cpu v (lit "\"")) v))))
+
+(defun event-to-string (cpu ev)
+  "the text of an event, from the list of names of its builtin class -> a string record, or 0"
+  (declare (type isa.avm2:avm2 cpu) (type u32 ev))
+  (let* ((rec (event-builtin ev)) (s (vm2-cat cpu (lit "[") (cls-word rec isa.avm2:+avm2-cls-name+))))
+    (declare (type u32 rec s))
+    (macrolet ((name (n) `(setq s (event-text cpu ev s isa.avm2:+t-str+ (wrap 64 (lit ,n)))))
+               (names ()
+                 `(cond ,@(loop for (class nil nil . fields) in *event-ctors*
+                                for names = (or (rest (assoc class *event-texts* :test #'equal))
+                                                (mapcar #'first fields))
+                                when names
+                                  collect `((= rec (api-class ,class))
+                                            ,@(loop for n in names collect `(name ,n)))))))
+      (name "type") (name "bubbles") (name "cancelable") (name "eventPhase")
+      (names))
+    (if (= s 0) 0 (vm2-cat cpu s (lit "]")))))
+
+;;; ---- dispatchEvent --------------------------------------------------------
+;;;
+;;; The listeners run one after another, inside dispatchEvent: the caller goes on when the last one
+;;; has returned [RUFFLE core/src/avm2/events.rs, dispatch_event].
+
+(defun event-reach (cpu o target ev typ phase)
+  "call the listeners that O has now for the event EV of type TYP on TARGET. An error that one of
+   them throws is named and stops no other listener."
+  (declare (type isa.avm2:avm2 cpu) (type u32 o target ev typ phase))
+  (let ((at (isa.avm2:avm2-sp cpu)) (n 0) (cap (b2i (= phase 1))))
+    (declare (type u16 at) (type u32 n cap))
+    ;; the listeners wait on the stack, as one of them can add or remove another
+    (dotimes (i *hle-lst-n*)
+      (when (and (= (aref *hle-lst-obj* i) o) (= (aref *hle-lst-tag* i) isa.avm2:+t-fn+)
+                 (= (aref *hle-lst-cap* i) cap) (= (hle-listener-same-key (aref *hle-lst-key* i) typ) 1))
+        (avm2-push-rt cpu isa.avm2:+t-fn+ (aref *hle-lst-val* i))
+        (setq n (+ n 1))))
+    (when (> n 0)
+      (isa.avm2:avm2-obj-set cpu ev *hle-ev-target-str* isa.avm2:+t-obj+ (wrap 64 target))
+      ;; at the target the current one is the target, also for the dispatcher that stands for it
+      (hle-avm2-event-set-current cpu ev (if (= phase 2) target o) phase))
+    (dotimes (i n)
+      (when (and (= *rt-stop* +rt-ok+) (= (hle-obj-get-int ev *hle-ev-stopimm-str*) 0))
+        (let ((fv (val-at (+ at i))))
+          (declare (type u64 fv))
+          ;; the receiver of a listener that is no method is the global object
+          (avm2-push-rt cpu isa.avm2:+t-null+ 0)
+          (avm2-push-rt cpu isa.avm2:+t-obj+ (wrap 64 ev))
+          (when (and (= (vm2-sync cpu +sy-apply+ isa.avm2:+t-fn+ fv 1) 0) (= *vm2-err* 1))
+            (vm2-name-uncaught cpu)))))
+    (setf (isa.avm2:avm2-sp cpu) at))
+  nil)
+
+(defun event-send (cpu o ev)
+  "send the event EV to the dispatcher O: the objects above its target from the top down, the
+   target, and for an event that bubbles the same objects from the bottom up"
+  (declare (type isa.avm2:avm2 cpu) (type u32 o ev))
+  (let* ((typ (event-type ev)) (own (hle-obj-ref o (lit "__hle_target"))) (target (if (= own 0) o own))
+         (at (isa.avm2:avm2-sp cpu)) (n 0) (cur (hle-obj-ref target *hle-parent-str*)))
+    (declare (type u32 typ own target n cur) (type u16 at))
+    (when (= typ 0) (return-from event-send nil))
+    (loop while (and (/= cur 0) (< n 64)) do
+      (avm2-push-rt cpu isa.avm2:+t-obj+ (wrap 64 cur))
+      (setq cur (hle-obj-ref cur *hle-parent-str*) n (+ n 1)))
+    (macrolet ((reach (obj cur phase)
+                 `(let ((r ,obj))
+                    (declare (type u32 r))
+                    (when (= (hle-avm2-event-skip-p ev r ,phase) 0) (event-reach cpu r ,cur ev typ ,phase)))))
+      (dotimes (i n) (reach (wrap 32 (val-at (+ at (- n i 1)))) target 1))
+      (reach o target 2)
+      (when (/= (hle-obj-get-int ev *hle-ev-bubbles-str*) 0)
+        (dotimes (i n) (reach (wrap 32 (val-at (+ at i))) target 3))))
+    (setf (isa.avm2:avm2-sp cpu) at))
+  nil)
+
+(defun event-again (cpu ev)
+  "what dispatchEvent sends for EV: EV itself, or what its method clone makes once EV had a target
+   -> an event, or 0 with *VM2-ERR* set"
+  (declare (type isa.avm2:avm2 cpu) (type u32 ev))
+  (let ((name (lit "clone")))
+    (declare (type u32 name))
+    (cond
+      ((= (hle-obj-ref ev *hle-ev-target-str*) 0) ev)
+      ((= (vm2-method-of cpu isa.avm2:+t-obj+ (wrap 64 ev) (+ name isa.avm2:+avm2-str-data+) (hle-str-len name)) 0)
+       (event-clone cpu ev))
+      (t
+       (let ((ft isa.avm2:*avm2-res-tag*) (fv isa.avm2:*avm2-res-val*))
+         (declare (type u8 ft) (type u64 fv))
+         (avm2-push-rt cpu isa.avm2:+t-obj+ (wrap 64 ev))
+         (cond
+           ((= (vm2-sync cpu +sy-apply+ ft fv 0) 0) 0)
+           ((and (= isa.avm2:*avm2-res-tag* isa.avm2:+t-obj+) (/= isa.avm2:*avm2-res-val* 0))
+            (wrap 32 isa.avm2:*avm2-res-val*))
+           (t (g3-throw cpu (lit "TypeError") 2007 (lit "Parameter event must be non-null.")))))))))
+
+(defun event-dispatch (cpu o base)
+  "dispatchEvent of O with the argument above BASE: the result is false if a listener cancelled it"
+  (declare (type isa.avm2:avm2 cpu) (type u32 o) (type u16 base))
+  (let ((ev (if (= (tag-at (+ base 1)) isa.avm2:+t-obj+) (wrap 32 (val-at (+ base 1))) 0)))
+    (declare (type u32 ev))
+    (if (= ev 0)
+        (g3-throw cpu (lit "TypeError") 1009
+                  (lit "Cannot access a property or method of a null object reference."))
+        (setq ev (event-again cpu ev)))
+    (when (/= ev 0) (event-send cpu o ev))
+    (ev-ret isa.avm2:+t-bool+ (if (= ev 0) 0 (wrap 64 (b2i (= (hle-obj-get-int ev *hle-ev-defprev-str*) 0)))))))
+
+(defun event-will-trigger (o typ)
+  "1 if O or an object above it has a listener for the type TYP"
+  (declare (type u32 o typ))
+  (let ((n 0))
+    (declare (type u32 n))
+    (loop
+      (when (or (= o 0) (= n 64)) (return 0))
+      (when (= (hle-listener-has o typ) 1) (return 1))
+      (setq o (hle-obj-ref o *hle-parent-str*) n (+ n 1)))))
+
+(defun hle-event-call (cpu o rec a nargs base)
+  "the native method of an event or a dispatcher O of the class REC that the atom A names
+   -> 1 with its result, or 0 for another method"
+  (declare (type isa.avm2:avm2 cpu) (type u32 o rec a nargs) (type u16 base))
+  (cond
+    ((and (= a (lit "dispatchEvent")) (= nargs 1)) (event-dispatch cpu o base))
+    ((and (= a (lit "willTrigger")) (= nargs 1))
+     (ev-ret isa.avm2:+t-bool+
+             (wrap 64 (event-will-trigger o (hle-avm2-val-to-str cpu (tag-at (+ base 1)) (val-at (+ base 1)))))))
+    ((= (sys-child-of rec *hle-eventobj-class*) 0) 0)
+    ((= a (lit "clone")) (ev-ret isa.avm2:+t-obj+ (wrap 64 (event-clone cpu o))))
+    ((= a (lit "toString")) (ev-ret isa.avm2:+t-str+ (wrap 64 (event-to-string cpu o))))
+    ((and (= a (lit "formatToString")) (>= nargs 1))
+     (let ((s (vm2-cat cpu (lit "[") (hle-avm2-val-to-str cpu (tag-at (+ base 1)) (val-at (+ base 1))))))
+       (declare (type u32 s))
+       (loop for i of-type u32 from 2 to nargs do
+         (setq s (event-text cpu o s (tag-at (+ base i)) (val-at (+ base i)))))
+       (ev-ret isa.avm2:+t-str+ (if (= s 0) 0 (wrap 64 (vm2-cat cpu s (lit "]")))))))
+    (t 0)))

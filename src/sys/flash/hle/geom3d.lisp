@@ -511,7 +511,7 @@
 
 ;;; ---- the methods -----------------------------------------------------------------------------
 
-(defmacro g3-ret (tag val) `(progn (setq *rt-find-tag* ,tag *rt-find-val* ,val) 1))
+(defmacro g3-ret (tag val) `(progn (setq *rt-find-val* ,val *rt-find-tag* ,tag) 1))
 (defmacro g3-done () `(g3-ret isa.avm2:+t-undef+ 0))
 (defmacro g3-ret-obj (o) `(let ((r ,o)) (declare (type u32 r)) (g3-ret isa.avm2:+t-obj+ (wrap 64 r))))
 (defmacro g3-ret-num (v) `(let ((r ,v)) (declare (type u64 r)) (g3-ret isa.avm2:+t-num+ r)))

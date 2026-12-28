@@ -461,10 +461,40 @@
 
 ;;; ---- calls -------------------------------------------------------------------------
 
+(declaim (notinline vm2-coerce))
+
+(defun vm2-coerce-args (cpu unit midx nargs)
+  "give the NARGS arguments on the stack the parameter types of method MIDX of UNIT, unless their
+   number is wrong -> 1, or 0 after a throw"
+  (declare (type isa.avm2:avm2 cpu) (type u32 unit midx nargs))
+  (let* ((m (+ (mem-read 32 (+ unit abc-ix-methods)) (* midx abc-m-size)))
+         (np (mem-read 32 (+ m abc-m-nparams))) (p (mem-read 32 (+ m abc-m-params)))
+         (at (wrap 16 (- (isa.avm2:avm2-sp cpu) nargs))))
+    (declare (type u32 m np p) (type u16 at))
+    (when (or (< (+ nargs (mem-read 32 (+ m abc-m-nopts))) np)
+              (and (> nargs np) (= (logand (mem-read 32 (+ m abc-m-flags)) 5) 0)))
+      (return-from vm2-coerce-args 1))
+    (dotimes (i (min nargs np) 1)
+      (let ((mn (abc-u30-at p #xFFFFFFFF)) (k (wrap 16 (+ at i))))
+        (declare (type u32 mn) (type u16 k))
+        (setq p *abc-pos*)
+        (when (/= mn 0)
+          (when (/= (vm2-coerce cpu (tag-at k) (val-at k) (isa.avm2:avm2-mn-type cpu unit mn)) 1)
+            (return 0))
+          (setf (tag-at k) isa.avm2:*avm2-res-tag* (val-at k) isa.avm2:*avm2-res-val*))))))
+
+(defun vm2-enter (cpu unit midx cls chain nargs)
+  "AVM2-ENTER-FRAME with arguments of the declared types -> its code, or 4 after a throw"
+  (declare (type isa.avm2:avm2 cpu) (type u32 unit midx cls chain nargs))
+  (if (and (> nargs 0) (= (vm2-coerce-args cpu unit midx nargs) 0))
+      4
+      (isa.avm2:avm2-enter-frame cpu unit midx cls chain nargs)))
+
 (defun vm2-entered (cpu r midx-name drop)
-  "finish the entry code R of AVM2-ENTER-FRAME; DROP is 1 for a call without a result"
+  "finish the entry code R of VM2-ENTER; DROP is 1 for a call without a result"
   (declare (type isa.avm2:avm2 cpu) (type u32 r midx-name drop))
   (case r
+    (4 3)
     (1 (setf (link-at isa.avm2:+link-drop+) (wrap 64 drop)) 2)
     (2 (vm2-throw cpu (lit "ArgumentError") 1063
                   (vm2-cat cpu (lit "Argument count mismatch on ")
@@ -495,8 +525,8 @@
         (return-from vm2-call-trait
           (throw-ref 1077 "Illegal read of write-only property " a " on " on "."))))
     (vm2-entered cpu
-                 (isa.avm2:avm2-enter-frame cpu (cls-word own isa.avm2:+avm2-cls-unit+) (- m 1) own
-                                            (vm2-method-chain own (tag-at (- (isa.avm2:avm2-sp cpu) nargs 1))) nargs)
+                 (vm2-enter cpu (cls-word own isa.avm2:+avm2-cls-unit+) (- m 1) own
+                            (vm2-method-chain own (tag-at (- (isa.avm2:avm2-sp cpu) nargs 1))) nargs)
                  (cls-word e isa.avm2:+ve-atom+) drop)))
 
 (defun vm2-native (cpu rtag rval ea len nargs drop)
@@ -541,9 +571,9 @@
          (if (/= nat 0)
              (vm2-apply-native cpu nat (cls-word f isa.avm2:+avm2-fn-cls+) ridx nargs drop)
              (vm2-entered cpu
-                          (isa.avm2:avm2-enter-frame cpu (cls-word f isa.avm2:+avm2-fn-unit+)
-                                                     (cls-word f isa.avm2:+avm2-fn-method+)
-                                                     (cls-word f isa.avm2:+avm2-fn-cls+) chain nargs)
+                          (vm2-enter cpu (cls-word f isa.avm2:+avm2-fn-unit+)
+                                     (cls-word f isa.avm2:+avm2-fn-method+)
+                                     (cls-word f isa.avm2:+avm2-fn-cls+) chain nargs)
                           0 drop)))))))
 
 (defun vm2-apply-native (cpu nat cls ridx nargs drop)
@@ -1400,9 +1430,9 @@
   "enter the constructor of class REC, which is not builtin -> as a handler"
   (declare (type isa.avm2:avm2 cpu) (type u32 rec nargs drop))
   (vm2-entered cpu
-               (isa.avm2:avm2-enter-frame cpu (cls-word rec isa.avm2:+avm2-cls-unit+)
-                                          (cls-word rec isa.avm2:+avm2-cls-iinit+) rec
-                                          (cls-word rec isa.avm2:+avm2-cls-chain+) nargs)
+               (vm2-enter cpu (cls-word rec isa.avm2:+avm2-cls-unit+)
+                          (cls-word rec isa.avm2:+avm2-cls-iinit+) rec
+                          (cls-word rec isa.avm2:+avm2-cls-chain+) nargs)
                (cls-word rec isa.avm2:+avm2-cls-name+) drop))
 
 (defun vm2-to-vector (cpu rec ridx tg vl drop)
@@ -1497,8 +1527,8 @@
     (mem-write 32 (+ rec isa.avm2:+avm2-cls-flags+) (logior flags isa.avm2:+cf-cinit+))
     (avm2-push-rt cpu isa.avm2:+t-obj+ (wrap 64 (cls-word rec isa.avm2:+avm2-cls-obj+)))
     (vm2-entered cpu
-                 (isa.avm2:avm2-enter-frame cpu (cls-word rec isa.avm2:+avm2-cls-unit+)
-                                            (cls-word rec isa.avm2:+avm2-cls-iinit+) 0 0 0)
+                 (vm2-enter cpu (cls-word rec isa.avm2:+avm2-cls-unit+)
+                            (cls-word rec isa.avm2:+avm2-cls-iinit+) 0 0 0)
                  0 1)))
 
 (defun vm2-scope-has (cpu tag val)
@@ -1627,9 +1657,9 @@
                                       isa.avm2:+t-cls+ (wrap 64 rec)))))
     (avm2-push-rt cpu isa.avm2:+t-cls+ (wrap 64 rec))
     (vm2-entered cpu
-                 (isa.avm2:avm2-enter-frame cpu (isa.avm2:avm2-abc cpu)
-                                            (cls-word rec isa.avm2:+avm2-cls-cinit+) rec
-                                            (cls-word rec isa.avm2:+avm2-cls-schain+) 0)
+                 (vm2-enter cpu (isa.avm2:avm2-abc cpu)
+                            (cls-word rec isa.avm2:+avm2-cls-cinit+) rec
+                            (cls-word rec isa.avm2:+avm2-cls-schain+) 0)
                  0 1)))
 
 ;;; ---- the operations ----------------------------------------------------------------------------
@@ -1947,8 +1977,8 @@
          (declare (type u32 nargs))
          (if (<= (tag-at (- sp nargs 1)) isa.avm2:+t-null+)
              (vm2-throw-code cpu 1009)
-             (vm2-entered cpu (isa.avm2:avm2-enter-frame cpu (isa.avm2:avm2-abc cpu) a (isa.avm2:avm2-cls cpu)
-                                                         (isa.avm2:avm2-chain cpu) nargs)
+             (vm2-entered cpu (vm2-enter cpu (isa.avm2:avm2-abc cpu) a (isa.avm2:avm2-cls cpu)
+                                         (isa.avm2:avm2-chain cpu) nargs)
                           0 0))))
       (#x49                             ; constructsuper
        (let* ((at (wrap 16 (- sp a 1))) (o (wrap 32 (val-at at))) (sup (vm2-super cpu)))
@@ -2250,13 +2280,20 @@
                    (hle-avm2-bind-root cpu o)
                    (avm2-start-iinit cpu rec o 0))))))))
 
-(defun vm2-report-uncaught (cpu)
-  "name the error that no handler took; the player goes on with the next event"
+(defun vm2-name-uncaught (cpu)
+  "name the error that no handler took"
   (declare (type isa.avm2:avm2 cpu))
+  (setq *vm2-err* 0)
   (let ((s (hle-avm2-val-to-str cpu (isa.avm2:avm2-xtag cpu) (isa.avm2:avm2-xval cpu))))
     (declare (type u32 s))
     (setq *vm2-err* 0)
     (host-write-string "flash: uncaught ")
     (when (/= s 0) (host-write-bytes (+ s isa.avm2:+avm2-str-data+) (hle-str-len s)))
-    (host-newline)
-    (vm2-reset cpu)))
+    (host-newline))
+  nil)
+
+(defun vm2-report-uncaught (cpu)
+  "name the error that no handler took; the player goes on with the next event"
+  (declare (type isa.avm2:avm2 cpu))
+  (vm2-name-uncaught cpu)
+  (vm2-reset cpu))

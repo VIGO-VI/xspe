@@ -69,7 +69,7 @@
      DOC names the document class. Its other TRAITS are (KIND NAME TYPE [STATEMENTS] :meta K) with the
      kinds :slot, :const, :getter and :static, a static method. A class whose super is :interface is
      an interface, and the document has those of the list INTERFACES. A trait of the kind :method has
-     :PARAMS parameters and returns the expression :GIVES. If OF is true, the traits are those of the
+     :PARAMS parameters, of the :TYPES, and returns the expression :GIVES. If OF is true, the traits are those of the
      first of CLASSES and not of the document."
     (setq *ft-strings* nil)
     (mapc #'ft-s '("trace" "MovieClip" "run" "end"))
@@ -88,7 +88,8 @@
                                          (list kind (ft-s name) (incf slot) (ft-s type) 0))))
                             (when fn (incf at))
                             (list kind (if meta (list :meta (list (- meta 1)) tr) tr)
-                                  (and fn (list :nparams (or (second (member :params more)) 0) :ret (ft-s type) :locals 4 :maxstack 8
+                                  (and fn (list :nparams (or (second (member :params more)) 0)
+                                                :types (mapcar #'ft-s (second (member :types more))) :ret (ft-s type) :locals 4 :maxstack 8
                                                 ;; a static method starts without a scope, as Haxe writes it
                                                 :code `(,@(if (eq kind :static) nil '((getlocal_0) (pushscope)))
                                                         ,@(loop for s in (first more) append (ft-do s))
@@ -538,6 +539,86 @@
   ;; a document class that is no Sprite is an error of the link
   (defparameter *ft-plain-bytes* (ft-movie '((:show "not here")) '((0 "Bare")) '(("Bare" "Object")) nil)))
 
+;; a dispatch calls its listeners before it returns
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defparameter *ft-send-bytes*
+    (ft-movie
+      '((:let 1 (:new "EventDispatcher"))
+        (:call (:var 1) "addEventListener" "go" (:get :this "run")) (:call (:var 1) "addEventListener" "go" (:get :this "end"))
+        (:call :this "addEventListener" "deep" (:get :this "end"))
+        ;; a listener that dispatches another event waits for it, and a cancelled event gives false
+        (:let 2 (:new "Event" "go" :null :true)) (:show (:call (:var 1) "dispatchEvent" (:var 2)))
+        (:show (:same (:get :this "kept") (:var 2)) (:same (:get :this "kept" "target") (:var 1)))
+        ;; an event that was sent already goes out as a clone
+        (:call (:var 1) "dispatchEvent" (:var 2)) (:show (:same (:get :this "kept") (:var 2)))
+        ;; a listener of a parent is one that an event of the child reaches
+        (:let 3 (:new "Sprite")) (:call :this "addChild" (:var 3))
+        (:show (:call (:var 3) "willTrigger" "deep") (:call (:var 3) "hasEventListener" "deep"))
+        ;; a dispatcher that stands for another object
+        (:let 4 (:new "EventDispatcher" (:var 3))) (:call (:var 4) "addEventListener" "t" (:get :this "run"))
+        (:call (:var 4) "dispatchEvent" (:new "Event" "t")) (:show (:same (:get :this "kept" "target") (:var 3)))
+        ;; an error in a listener ends that listener and no other
+        (:call (:var 3) "addEventListener" "x" (:get :this "bad")) (:call (:var 3) "addEventListener" "x" (:get :this "end"))
+        (:call (:var 3) "dispatchEvent" (:new "Event" "x")) (:show "after")
+        ;; a load that fails leaves empty data
+        (:let 5 (:new "URLLoader")) (:set :this "loader" (:var 5))
+        (:call (:var 5) "addEventListener" "ioError" (:get :this "lost"))
+        (:call (:var 5) "load" (:new "URLRequest" "no-such-file.txt")))
+      '((0 "Main")) nil nil :params 1 :frames 3
+      :traits '((:method "bad" "Object" ((:show "bad") (:get :null "x")) :params 1)
+                (:method "lost" "Object" ((:show "lost" (:same (:get :this "loader" "data") ""))) :params 1))
+      :run '((:show "run" (:get (:var 1) "type")) (:set :this "kept" (:var 1))
+             (:call :this "dispatchEvent" (:new "Event" "deep")) (:call (:var 1) "preventDefault") (:show "run ends"))
+      :end '((:show "end" (:get (:var 1) "type"))))))
+
+;; the arguments of a call, and the size of a picture
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defparameter *ft-args-bytes*
+    (ft-movie
+      '(;; an argument gets the type of its parameter: undefined is null for an Object, and text is a number
+        (:show (:call :this "any" (:get :this "nothing")) (:call :this "obj" (:get :this "nothing")))
+        (:show (:add (:call :this "int" "7") 1))
+        ;; an index that is not given is 0
+        (:show (:call "abc" "substr") (:call "abc" "substring") (:call "abc" "slice"))
+        (:show (:call "abc" "charAt") (:call "abc" "charCodeAt"))
+        ;; a picture has a limit for its side and for its pixels
+        (:let 1 (:new "BitmapData" 2800 2)) (:show (:get (:var 1) "width") (:get (:var 1) "height"))
+        (:call :this "addEventListener" "size" (:get :this "run")) (:call :this "dispatchEvent" (:new "Event" "size"))
+        (:call :this "obj2" "text"))
+      '((0 "Main")) nil nil :params 1
+      :traits '((:method "any" "Object" nil :params 1 :gives (:same (:var 1) :null))
+                (:method "obj" "Object" nil :params 1 :types ("Object") :gives (:same (:var 1) :null))
+                (:method "int" "Object" nil :params 1 :types ("int") :gives (:var 1))
+                (:method "obj2" "Object" ((:show "not reached")) :params 1 :types ("Sprite")))
+      :run '((:new "BitmapData" 9000 1) (:show "not reached")))))
+
+;; the class of a character, the box of a clip, and many clips
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defparameter *ft-clips-bytes*
+    (ft-movie
+      '(;; the last name of a character is its class on the timeline, and an export name is no class
+        (:show (:is (:call :this "getChildAt" 0) "Second") (:is (:call :this "getChildAt" 0) "First"))
+        (:show (:is (:call :this "getChildAt" 1) "Hero") (:is (:call :this "getChildAt" 1) "MovieClip"))
+        ;; the box of a clip in whole twips, also after it left the timeline
+        (:let 1 (:call :this "getChildAt" 1)) (:set (:var 1) "scaleX" (:fn "parseFloat" "0.333"))
+        (:show (:get (:call (:var 1) "getBounds" :this) "width") (:get (:call (:var 1) "getBounds" (:var 1)) "width"))
+        (:call :this "removeChild" (:var 1))
+        (:show (:get (:call (:var 1) "getBounds" (:var 1)) "width"))
+        ;; the last of 30 clips with 20 clips each is there
+        (:show (:is (:call (:call :this "getChildAt" 30) "getChildAt" 19) "MovieClip")
+               (:get (:call (:call :this "getChildAt" 30) "getChildAt" 19) "numChildren")))
+      '((11 "First") (11 "Second") (0 "Main"))
+      '(("First" "MovieClip") ("Second" "MovieClip") ("Hero" "MovieClip"))
+      (append
+        (list (tt-square 10 200 0 0 255))
+        (loop for id in '(11 12 13)
+              collect (tt-tag 39 (append (tt-u16 id) (tt-u16 1) (tt-place 1 10 nil 0 0) (tt-tag 1 nil) (tt-u16 0))))
+        (list (tt-tag 56 (append (tt-u16 1) (tt-u16 12) (map 'list #'char-code "Hero") '(0)))
+              (tt-tag 39 (append (tt-u16 14) (tt-u16 1) (loop for d from 1 to 20 append (tt-place d 13 nil 0 0))
+                                 (tt-tag 1 nil) (tt-u16 0)))
+              (tt-place 1 11 nil 0 0) (tt-place 2 12 nil 0 0))
+        (loop for d from 3 to 32 collect (tt-place d 14 nil 0 0))))))
+
 (defconstant +ft-xml-size+ (length *ft-xml-bytes*))
 (defconstant +ft-json-size+ (length *ft-json-bytes*))
 
@@ -654,12 +735,16 @@
 (defconstant +ft-goto-size+ (length *ft-goto-bytes*))
 (defconstant +ft-api-size+ (length *ft-api-bytes*))
 (defconstant +ft-date-size+ (length *ft-date-bytes*))
+(defconstant +ft-send-size+ (length *ft-send-bytes*))
+(defconstant +ft-args-size+ (length *ft-args-bytes*))
+(defconstant +ft-clips-size+ (length *ft-clips-bytes*))
 (tt-tables (*ft-api-swf* *ft-api-bytes*) (*ft-date-swf* *ft-date-bytes*)
            (*ft-goto-swf* *ft-goto-bytes*) (*ft-load-swf* *ft-load-bytes*)
            (*ft-parent-swf* *ft-parent-bytes*) (*ft-bits-swf* *ft-bits-bytes*)
            (*ft-xml-swf* *ft-xml-bytes*) (*ft-plain-swf* *ft-plain-bytes*) (*ft-json-swf* *ft-json-bytes*)
            (*ft-geom-swf* *ft-geom-bytes*) (*ft-help-swf* *ft-help-bytes*) (*ft-draw-swf* *ft-draw-bytes*)
-           (*ft-listen-swf* *ft-listen-bytes*) (*ft-order-swf* *ft-order-bytes*))
+           (*ft-listen-swf* *ft-listen-bytes*) (*ft-order-swf* *ft-order-bytes*)
+           (*ft-send-swf* *ft-send-bytes*) (*ft-args-swf* *ft-args-bytes*) (*ft-clips-swf* *ft-clips-bytes*))
 
 (defun ft-run (n)
   "run the movie of N bytes at +RT-SWF+"
@@ -697,4 +782,10 @@
   (put-table +rt-swf+ *ft-help-swf* 0 +ft-help-size+)
   (ft-run +ft-help-size+)
   (put-table +rt-swf+ *ft-draw-swf* 0 +ft-draw-size+)
-  (ft-run +ft-draw-size+))
+  (ft-run +ft-draw-size+)
+  (put-table +rt-swf+ *ft-send-swf* 0 +ft-send-size+)
+  (ft-run +ft-send-size+)
+  (put-table +rt-swf+ *ft-args-swf* 0 +ft-args-size+)
+  (ft-run +ft-args-size+)
+  (put-table +rt-swf+ *ft-clips-swf* 0 +ft-clips-size+)
+  (ft-run +ft-clips-size+))

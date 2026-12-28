@@ -2673,7 +2673,6 @@ stage 1 inner true true
 root 1 inner true true
 outer 1 inner true true
 inner 2 inner true true
-inner 2 inner true true
 outer 3 inner true true
 root 3 inner true true
 stage 3 inner true true

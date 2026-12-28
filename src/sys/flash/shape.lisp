@@ -655,33 +655,38 @@
             (setf (aref *cr-x* j) x (aref *cr-w* j) w))
           (setq i (+ i 1)))))
 
-(defun bmp-bilin-channel (c00 c10 c01 c11 fx fy)
-  "bilinear mix of four channel values at FX, FY in [0,1], rounded to nearest"
-  (declare (type u32 c00 c10 c01 c11) (type u64 fx fy))
-  (let ((a (int-to-f :f64 :rne c00))
-        (b (int-to-f :f64 :rne c10))
-        (c (int-to-f :f64 :rne c01))
-        (d (int-to-f :f64 :rne c11)))
-    (declare (type u64 a b c d))
-    (let ((top (fadd :f64 :rne a (fmul :f64 :rne (fsub :f64 :rne b a) fx)))
-          (bot (fadd :f64 :rne c (fmul :f64 :rne (fsub :f64 :rne d c) fx))))
-      (declare (type u64 top bot))
-      (let ((v (fadd :f64 :rne top (fmul :f64 :rne (fsub :f64 :rne bot top) fy))))
-        (declare (type u64 v))
-        (fcvt-to-int :f64 :rtz
-                     (fadd :f64 :rne v (fconst :f64 0.5d0)) 0 255)))))
+(defun bmp-lerp (a b f)
+  "65536 times the mix of A and B by F of 65536"
+  (declare (type u32 a b f))
+  (wrap 64 (+ (* (the u64 a) (- 65536 f)) (* (the u64 b) f))))
 
-(defun bmp-bilinear-word (pic bw bh rep uu vv)
-  "bilinear sample of premultiplied bitmap PIC at texel coordinates UU, VV"
+(defun bmp-mix-channel (c00 c10 c01 c11 at fx fy)
+  "the channel at bit AT of the bilinear mix of four pixels at FX, FY of 65536, rounded to nearest"
+  (declare (type u32 c00 c10 c01 c11 at fx fy))
+  (macrolet ((ch (c) `(logand (ash ,c (- at)) #xFF)))
+    (let ((top (bmp-lerp (ch c00) (ch c10) fx)) (bot (bmp-lerp (ch c01) (ch c11) fx)))
+      (declare (type u64 top bot))
+      (wrap 32 (ash (+ (* top (- 65536 fy)) (* bot fy) #x80000000) -32)))))
+
+(defun bmp-mix (c00 c10 c01 c11 fx fy)
+  "the bilinear mix of four pixels at FX, FY of 65536"
+  (declare (type u32 c00 c10 c01 c11 fx fy))
+  (macrolet ((ch (at) `(ash (bmp-mix-channel c00 c10 c01 c11 ,at fx fy) ,at)))
+    (wrap 32 (logior (ch 24) (ch 16) (ch 8) (ch 0)))))
+
+(defun bmp-texel-fix (v)
+  "the texel coordinate V from the centre of the first texel, in 1/65536"
+  (declare (type u64 v))
+  (fcvt-to-int :f64 :rdn (fmul :f64 :rne (fsub :f64 :rne v (fconst :f64 0.5d0)) (fconst :f64 65536.0))
+               -562949953421312 562949953421311))
+
+(defun bmp-bilinear-word (pic bw bh rep xu yv)
+  "bilinear sample of premultiplied bitmap PIC at XU, YV, in 1/65536 texel from the centre of the first"
   (declare (type u32 pic) (type s32 bw bh) (type u32 rep)
-           (type u64 uu vv))
-  (let* ((xu (fsub :f64 :rne uu (fconst :f64 0.5d0)))
-         (yv (fsub :f64 :rne vv (fconst :f64 0.5d0)))
-         (x0 (fcvt-to-int :f64 :rdn xu -2147483648 2147483647))
-         (y0 (fcvt-to-int :f64 :rdn yv -2147483648 2147483647))
-         (fx (fsub :f64 :rne xu (int-to-f :f64 :rne x0)))
-         (fy (fsub :f64 :rne yv (int-to-f :f64 :rne y0))))
-    (declare (type u64 xu yv fx fy) (type s32 x0 y0))
+           (type s64 xu yv))
+  (let* ((x0 (sext 32 (wrap 32 (ash xu -16)))) (y0 (sext 32 (wrap 32 (ash yv -16))))
+         (fx (wrap 32 (logand xu #xFFFF))) (fy (wrap 32 (logand yv #xFFFF))))
+    (declare (type s32 x0 y0) (type u32 fx fy))
     (let ((x1 (+ x0 1))
           (y1 (+ y0 1)))
       (declare (type s32 x1 y1))
@@ -706,23 +711,16 @@
              (c01 (mem-read 32 o01))
              (c11 (mem-read 32 o11)))
         (declare (type u32 o00 o10 o01 o11 c00 c10 c01 c11))
-        (let ((a (bmp-bilin-channel
-                  (logand (ash c00 -24) #xFF) (logand (ash c10 -24) #xFF)
-                  (logand (ash c01 -24) #xFF) (logand (ash c11 -24) #xFF) fx fy))
-              (r (bmp-bilin-channel
-                  (logand (ash c00 -16) #xFF) (logand (ash c10 -16) #xFF)
-                  (logand (ash c01 -16) #xFF) (logand (ash c11 -16) #xFF) fx fy))
-              (g (bmp-bilin-channel
-                  (logand (ash c00 -8) #xFF) (logand (ash c10 -8) #xFF)
-                  (logand (ash c01 -8) #xFF) (logand (ash c11 -8) #xFF) fx fy))
-              (b (bmp-bilin-channel
-                  (logand c00 #xFF) (logand c10 #xFF)
-                  (logand c01 #xFF) (logand c11 #xFF) fx fy)))
-          (declare (type s32 a r g b))
-          (logior (ash (logand a #xFF) 24)
-                  (ash (logand r #xFF) 16)
-                  (ash (logand g #xFF) 8)
-                  (logand b #xFF)))))))
+        (bmp-mix c00 c10 c01 c11 fx fy)))))
+
+;; rounded steps are less than this apart from the exact place at the end of the widest row
+(defconstant +bmp-slack+ 4096)
+
+(defun bmp-fix32 (v)
+  "the texels V in 1/2^32, within a range that a row of steps cannot leave"
+  (declare (type u64 v))
+  (fcvt-to-int :f64 :rne (fmul :f64 :rne v (fconst :f64 4294967296.0))
+               -562949953421312 562949953421311))
 
 (defun fb-span-bmp (x0 x1 y style cx-base)
   "fill the pixels whose centres lie in [X0, X1) of row Y from the bitmap fill STYLE"
@@ -794,24 +792,30 @@
                 (declare (type s32 a b))
                 (when (< a 0) (setq a 0))
                 (when (> b (sext 32 *fb-w*)) (setq b (sext 32 *fb-w*)))
-                (let ((i a))
-                  (declare (type s32 i))
+                ;; one pixel to the right is always the same step in the bitmap
+                (let* ((i a)
+                       (ux (fsub :f64 :rne (int-to-f :f64 :rne (+ (* a 65536) 32768)) ef))
+                       (uy (fsub :f64 :rne (int-to-f :f64 :rne (+ (* y 65536) 32768)) ff))
+                       (uq (+ (bmp-fix32 (fdiv :f64 :rne (fsub :f64 :rne (fmul :f64 :rne df ux)
+                                                                         (fmul :f64 :rne cf uy)) det))
+                              +bmp-slack+))
+                       (vq (+ (bmp-fix32 (fdiv :f64 :rne (fsub :f64 :rne (fmul :f64 :rne af uy)
+                                                                         (fmul :f64 :rne bf ux)) det))
+                              +bmp-slack+))
+                       (du (bmp-fix32 (fdiv :f64 :rne (fmul :f64 :rne df (fconst :f64 65536.0)) det)))
+                       (dv (- (bmp-fix32 (fdiv :f64 :rne (fmul :f64 :rne bf (fconst :f64 65536.0)) det)))))
+                  (declare (type s32 i) (type u64 ux uy) (type s64 uq vq du dv))
                   (loop (when (>= i b) (return))
-                        (let* ((px (int-to-f :f64 :rne (+ (* i 65536) 32768)))
-                               (py (int-to-f :f64 :rne (+ (* y 65536) 32768)))
-                               (ux (fsub :f64 :rne px ef))
-                               (uy (fsub :f64 :rne py ff))
-                               (uu (fdiv :f64 :rne (fsub :f64 :rne (fmul :f64 :rne df ux)
-                                                             (fmul :f64 :rne cf uy)) det))
-                               (vv (fdiv :f64 :rne (fsub :f64 :rne (fmul :f64 :rne af uy)
-                                                             (fmul :f64 :rne bf ux)) det)))
+                        (progn
                           (if (= smooth 1)
                               (fb-put-premul y (wrap 32 i)
                                              (bitmap-cx-word
-                                              (bmp-bilinear-word pic bw bh rep uu vv)
+                                              (bmp-bilinear-word pic bw bh rep
+                                                                 (ash (- uq #x80000000) -16)
+                                                                 (ash (- vq #x80000000) -16))
                                               cx-base))
-                              (let ((bu (fcvt-to-int :f64 :rdn uu -2147483648 2147483647))
-                                    (bv (fcvt-to-int :f64 :rdn vv -2147483648 2147483647)))
+                              (let ((bu (sext 32 (wrap 32 (ash uq -32))))
+                                    (bv (sext 32 (wrap 32 (ash vq -32)))))
                                 (declare (type s32 bu bv))
                                 (if (= rep 1)
                                     (setq bu (mod bu bw) bv (mod bv bh))
@@ -825,7 +829,7 @@
                                                  (bitmap-cx-word
                                                   (mem-read 32 (+ pic (* 4 (+ (* bv bw) bu))))
                                                   cx-base)))))
-                          (setq i (+ i 1))))))))))))))
+                          (setq i (+ i 1) uq (+ uq du) vq (+ vq dv))))))))))))))
 
 (defun grad-mix (c0 c1 f)
   "mix two #AARRGGBB colours, F from 0 to 256"

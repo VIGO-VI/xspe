@@ -181,7 +181,7 @@
     (when (or (/= tag isa.avm2:+t-obj+) (= o 0)) (return-from hle-sys-call 0))
     (setq rec (avm2-obj-cls o))
     (cond
-      ((= (hle-prop-call cpu o rec a nargs base) 1)
+      ((or (= (hle-event-call cpu o rec a nargs base) 1) (= (hle-prop-call cpu o rec a nargs base) 1))
        (when (= *vm2-err* 1) (return-from hle-sys-call 1))
        (setq rt *rt-find-tag* rv *rt-find-val*))
       ((and (= rec *hle-date-class*) (= (date-call cpu o a base nargs) 1)) (setq rt *date-rt* rv *date-rv*))

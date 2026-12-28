@@ -811,8 +811,9 @@
   (let* ((dict (wrap 32 (aref *rt-sym-dict* k))) (at (+ (* dict 65536) (aref *rt-sym-chars* k)))
          (h (rt-sym-hash dict (aref *rt-sym-ea* k) (aref *rt-sym-len* k))))
     (declare (type u32 dict at h))
-    ;; the first name of a character counts
-    (when (= (aref *rt-sym-of* at) 0) (setf (aref *rt-sym-of* at) (+ k 1)))
+    ;; the timeline makes the last class of a character, and the first one of the movie itself [RUFFLE]
+    (when (or (= (aref *rt-sym-of* at) 0) (/= (aref *rt-sym-chars* k) 0))
+      (setf (aref *rt-sym-of* at) (+ k 1)))
     (setf (aref *rt-sym-next* k) (aref *rt-sym-head* h)
           (aref *rt-sym-head* h) (+ k 1)))
   nil)
@@ -847,15 +848,17 @@
   (rt-sym-read 0 +rt-swfix+))
 
 (defun rt-sym-read (dict ix)
-  "read every SymbolClass (tag 76) record of the SWF index IX as symbols of DICT -> 1"
+  "read every SymbolClass (tag 76) record of the SWF index IX as symbols of DICT -> 1. The names
+   of ExportAssets (tag 56) are for AVM1: they link no class"
   (declare (type u32 dict ix))
   (let* ((tags (mem-read 32 (+ ix swf-ix-tags)))
-         (nt (mem-read 32 (+ ix swf-ix-ntags))))
-    (declare (type u32 tags nt))
+         (nt (mem-read 32 (+ ix swf-ix-ntags)))
+         (avm2 (mem-read 32 (+ ix swf-ix-abc-cnt))))
+    (declare (type u32 tags nt avm2))
     (dotimes (i nt 1)
       (let ((tt (mem-read 32 (+ tags (* i swf-tag-size) swf-t-type))))
         (declare (type u32 tt))
-        (when (or (= tt swf-tag-symbol-class) (= tt 56))
+        (when (or (= tt swf-tag-symbol-class) (and (= tt 56) (= avm2 0)))
           (let ((pay (mem-read 32 (+ tags (* i swf-tag-size) swf-t-ea)))
                 (tlen (mem-read 32 (+ tags (* i swf-tag-size) swf-t-len))))
             (declare (type u32 pay tlen))

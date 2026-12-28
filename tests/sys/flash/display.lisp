@@ -12976,6 +12976,38 @@
 (defparameter *avm1-text-swf*
   (make-array +avm1-text-size+ :element-type '(unsigned-byte 8) :initial-contents *avm1-text-swf-bytes*))
 
+;; An AVM1 TextField created at negative coordinates with a flipped scale.
+;; Exercises signed coordinates and scales in createTextField and hle-avm1-tf-world.
+(defparameter *avm1-textneg-swf-bytes*
+  (let* ((act (tsw-tag 12
+                 (isa.avm1:avm1-assemble
+                   '((isa.avm1::action-push (:i32 8) (:i32 20) (:i32 -10) (:i32 -10)
+                                            (:i32 1) (:str "tf") (:i32 6) (:str "_root"))
+                     (isa.avm1::action-get-variable)
+                     (isa.avm1::action-push (:str "createTextField"))
+                     (isa.avm1::action-call-method)
+                     (isa.avm1::action-store-register 1) (isa.avm1::action-pop)
+                     (isa.avm1::action-push (:reg 1) (:str "_xscale") (:i32 -100))
+                     (isa.avm1::action-set-member)
+                     (isa.avm1::action-push (:reg 1) (:str "_x"))
+                     (isa.avm1::action-get-member) (isa.avm1::action-trace)
+                     (isa.avm1::action-push (:reg 1) (:str "_y"))
+                     (isa.avm1::action-get-member) (isa.avm1::action-trace)
+                     (isa.avm1::action-push (:reg 1) (:str "_xscale"))
+                     (isa.avm1::action-get-member) (isa.avm1::action-trace)
+                     (isa.avm1::action-push (:reg 1) (:str "text") (:str "A"))
+                     (isa.avm1::action-set-member)
+                     (isa.avm1::action-end)))))
+         (bg (tsw-tag 9 (list 0 0 0)))
+         (tags (append bg act (tsw-tag 1 nil) (tsw-tag 0 nil)))
+         (body (append (tsw-rect 0 1280 0 1280) (tsw-u16 (ash 24 8)) (tsw-u16 1) tags))
+         (flen (+ 8 (length body))))
+    (append (list 70 87 83 8) (tsw-u32 flen) body)))
+(defconstant +avm1-textneg-size+ (length *avm1-textneg-swf-bytes*))
+(defparameter *avm1-textneg-swf*
+  (make-array +avm1-textneg-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm1-textneg-swf-bytes*))
+
 ;; An AVM1 TextField at (10, 10) sized 20 x 8 with a green background, a
 ;; blue one-pixel border, red "A" text and traced default box properties.
 (defparameter *avm1-textbg-swf-bytes*
@@ -17718,6 +17750,15 @@
       (host-write-string "avm1 text hash ") (host-write-hex (fb-hash) 16)
       (host-write-string " red ") (host-write-udec (fb-count #xFFFF0000))
       (host-write-string " black ") (host-write-udec (fb-count #xFF000000))
+      (host-newline))
+    (rt-report))
+  ;; AVM1 dynamic TextField at negative coordinates and flipped scale
+  (put-table +rt-swf+ *avm1-textneg-swf* 0 +avm1-textneg-size+)
+  (when (= (rt-load +avm1-textneg-size+) 1)
+    (when (= (start-staged) 1)
+      (movie-run)
+      (movie-render)
+      (host-write-string "avm1 textneg hash ") (host-write-hex (fb-hash) 16)
       (host-newline))
     (rt-report))
   ;; AVM1 TextField background, border and default box properties

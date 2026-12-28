@@ -425,6 +425,7 @@
 (defparameter *hle-tf-sy* 100)
 (defparameter *hle-tf-vis* 1)
 (defparameter *hle-tf-alpha* 100)
+(declaim (type s32 *hle-tf-wx* *hle-tf-wy* *hle-tf-sx* *hle-tf-sy* *hle-tf-alpha*))
 
 (defun hle-movie-created (cpu mid)
   "make the MovieClip object of MID, with its Flash properties"
@@ -4712,18 +4713,18 @@
                         (depth (wrap 16 (isa.avm1:avm1-to-i32
                                          (aref (isa.avm1:avm1-tags cpu) i1)
                                          (aref (isa.avm1:avm1-vals cpu) i1))))
-                        (xv (isa.avm1:avm1-to-i32
-                             (aref (isa.avm1:avm1-tags cpu) i2)
-                             (aref (isa.avm1:avm1-vals cpu) i2)))
-                        (yv (isa.avm1:avm1-to-i32
-                             (aref (isa.avm1:avm1-tags cpu) i3)
-                             (aref (isa.avm1:avm1-vals cpu) i3)))
-                        (wv (isa.avm1:avm1-to-i32
-                             (aref (isa.avm1:avm1-tags cpu) i4)
-                             (aref (isa.avm1:avm1-vals cpu) i4)))
-                        (hv (isa.avm1:avm1-to-i32
-                             (aref (isa.avm1:avm1-tags cpu) i5)
-                             (aref (isa.avm1:avm1-vals cpu) i5))))
+                        (xv (sext 32 (isa.avm1:avm1-to-i32
+                                      (aref (isa.avm1:avm1-tags cpu) i2)
+                                      (aref (isa.avm1:avm1-vals cpu) i2))))
+                        (yv (sext 32 (isa.avm1:avm1-to-i32
+                                      (aref (isa.avm1:avm1-tags cpu) i3)
+                                      (aref (isa.avm1:avm1-vals cpu) i3))))
+                        (wv (sext 32 (isa.avm1:avm1-to-i32
+                                      (aref (isa.avm1:avm1-tags cpu) i4)
+                                      (aref (isa.avm1:avm1-vals cpu) i4))))
+                        (hv (sext 32 (isa.avm1:avm1-to-i32
+                                      (aref (isa.avm1:avm1-tags cpu) i5)
+                                      (aref (isa.avm1:avm1-vals cpu) i5)))))
                    (declare (type u32 nname nlen) (type u16 depth)
                             (type s32 xv yv wv hv))
                    (let ((ei (mv-create-empty mid depth
@@ -23576,7 +23577,7 @@
         (declare (type u8 tg) (type u64 vl))
         (if (or (= tg isa.avm1:+t-num+) (= tg isa.avm1:+t-int+)
                 (= tg isa.avm1:+t-bool+))
-            (isa.avm1:avm1-to-i32 tg vl)
+            (sext 32 (isa.avm1:avm1-to-i32 tg vl))
             def))
       def))
 
@@ -23602,10 +23603,10 @@
           (setq cur +mv-none+)
           (setq cur (aref *mv-parent* cur))))
     (when (> n 0)
-      (let ((i (wrap 32 (- n 1))) (tx 0) (ty 0) (sx 100) (sy 100) (vis 1) (al 100))
-        (declare (type u32 i) (type s32 tx ty sx sy al) (type u8 vis))
+      (let ((i (sext 32 (wrap 32 (- n 1)))) (tx 0) (ty 0) (sx 100) (sy 100) (vis 1) (al 100))
+        (declare (type s32 i tx ty sx sy al) (type u8 vis))
         (loop while (and (>= i 0) (= vis 1)) do
-          (let* ((m (aref *hle-tf-path* i))
+          (let* ((m (aref *hle-tf-path* (wrap 32 i)))
                  (o (if (and (< m +mv-max+) (= (aref *mv-used* m) 1))
                         (aref *mv-obj* m) 0)))
             (declare (type u16 m) (type u32 o))
@@ -23622,11 +23623,11 @@
                   (when (> av 100) (setq av 100))
                   (when (< av 0) (setq av 0))
                   (when (= vis 1)
-                    (setq tx (wrap 32 (+ tx (floor (* sx xv) 100)))
-                          ty (wrap 32 (+ ty (floor (* sy yv) 100)))
-                          sx (wrap 32 (floor (* sx xs) 100))
-                          sy (wrap 32 (floor (* sy ys) 100))
-                          al (wrap 32 (floor (* al av) 100)))))))
+                    (setq tx (sext 32 (wrap 32 (+ tx (floor (* sx xv) 100))))
+                          ty (sext 32 (wrap 32 (+ ty (floor (* sy yv) 100))))
+                          sx (sext 32 (wrap 32 (floor (* sx xs) 100)))
+                          sy (sext 32 (wrap 32 (floor (* sy ys) 100)))
+                          al (sext 32 (wrap 32 (floor (* al av) 100))))))))
           (setq i (- i 1)))
         (setq *hle-tf-wx* tx *hle-tf-wy* ty
               *hle-tf-sx* sx *hle-tf-sy* sy *hle-tf-vis* vis
@@ -23948,14 +23949,14 @@
               (when (= *hle-tf-vis* 1)
                 (let* ((fw (mov-get-int *rt-avm1* o "_width"))
                        (fh (mov-get-int *rt-avm1* o "_height"))
-                       (bw (wrap 32 (floor (* fw *hle-tf-sx*) 100)))
-                       (bh (wrap 32 (floor (* fh *hle-tf-sy*) 100)))
+                       (bw (sext 32 (wrap 32 (floor (* fw *hle-tf-sx*) 100))))
+                       (bh (sext 32 (wrap 32 (floor (* fh *hle-tf-sy*) 100))))
                        (has-bg (hle-avm1-prop-int o *avm1-key-background* 0))
                        (has-bd (hle-avm1-prop-int o *avm1-key-border* 0))
                        (wrap-on (hle-avm1-prop-int o *avm1-key-wordwrap* 0))
                        (al255 (wrap 32 (floor (* *hle-tf-alpha* 255) 100)))
-                       (gx (wrap 32 (floor (* 2 *hle-tf-sx*) 100)))
-                       (gy (wrap 32 (floor (* 2 *hle-tf-sy*) 100))))
+                       (gx (sext 32 (wrap 32 (floor (* 2 *hle-tf-sx*) 100))))
+                       (gy (sext 32 (wrap 32 (floor (* 2 *hle-tf-sy*) 100)))))
                   (declare (type s32 fw fh bw bh has-bg has-bd wrap-on gx gy)
                            (type u32 al255))
                   (when (< gx 0) (setq gx 0))
@@ -23990,7 +23991,7 @@
                       (when (> scale 8) (setq scale 8))
                       (let ((tx (+ *hle-tf-wx* gx))
                             (ty (+ *hle-tf-wy* gy))
-                            (ww (wrap 32 (- bw (* 2 gx)))))
+                            (ww (sext 32 (wrap 32 (- bw (* 2 gx))))))
                         (declare (type s32 tx ty ww))
                         (hle-avm1-draw-text5
                          (wrap 16 i) sr

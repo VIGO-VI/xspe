@@ -2225,6 +2225,12 @@ flash: stage 64x64 frames 1
 avm1 text hash 007F88A2C0940000 red 40 black 4056
 swf: v8 FWS frames 1 fps 24 tags 4 AVM1
 flash: stage 64x64 frames 1
+-10
+-10
+-100
+avm1 textneg hash 007F87F800000000
+swf: v8 FWS frames 1 fps 24 tags 4 AVM1
+flash: stage 64x64 frames 1
 false
 false
 16777215

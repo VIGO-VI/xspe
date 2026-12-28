@@ -1662,7 +1662,7 @@
       0))
 
 (defun hle-string-match-re (cpu s re)
-  "String.match for a RegExp object RE -> Array or 0"
+  "String.match for a RegExp object RE -> an Array, empty for a global RE without a match, or 0"
   (declare (type isa.avm2:avm2 cpu) (type u32 s re))
   (let ((code (hle-re-obj-code re))
         (n (hle-re-obj-n re))
@@ -1689,7 +1689,7 @@
                 (hle-avm2-arr-add cpu arr cnt isa.avm2:+t-str+ (wrap 64 m))
                 (setq cnt (+ cnt 1)))
               (setq pos (if (> me ms) me (+ ms 1)))))
-          (if (= cnt 0) 0 arr))
+          arr)
         ;; single match with capture slots
         (if (= (hle-re-find code n bits ng br s 0) 0)
             0

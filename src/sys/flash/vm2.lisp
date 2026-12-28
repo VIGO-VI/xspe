@@ -2199,6 +2199,7 @@
       (declare (type u32 aix))
       (when (= (mem-read 32 (+ aix abc-ix-dom)) 0)
         (mem-write 32 (+ aix abc-ix-dom) isa.avm2:*avm2-dom*)
+        (when (= (isa.avm2:avm2-unit-intfs cpu aix) 0) (return-from avm2-register-all (stop +rt-no-heap+ 0)))
         (dotimes (k (mem-read 32 (+ aix abc-ix-nscript)))
           (let ((rec (isa.avm2:avm2-define-script cpu aix k)))
             (declare (type u32 rec))

@@ -993,7 +993,7 @@
                  (isa.avm2:avm2-xarg cpu) 0
                  (isa.avm2:avm2-halt cpu) isa.avm2:+halt-run+)
            (setq *rt-doc-done* 0)
-           (setq *rt-abc-cur* 0 isa.avm2:*avm2-dom* 0
+           (setq *rt-abc-cur* 0 isa.avm2:*avm2-dom* 0 isa.avm2:*avm2-intfs* 0
                  *vm2-native-dom* 0 *vm2-err* 0 *vm2-sync* 0 *vm2-miss-n* 0)
            (isa.avm2:avm2-atom-reset)
            (isa.avm2:avm2-ic-reset)

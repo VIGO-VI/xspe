@@ -31,8 +31,7 @@
          (hle-avm2-get-ret cpu isa.avm2:+t-bool+ 1))
         ((or (= a (lit "wmodeGPU")) (= a (lit "allowsFullScreen")) (= a (lit "allowsFullScreenInteractive")))
          (hle-avm2-get-ret cpu isa.avm2:+t-bool+ 0))
-        ;; no Stage3D is there: a script that looks for one finds an empty list
-        ((= a (lit "stage3Ds")) (sys-make cpu o a *hle-array-class*))
+        ((= a (lit "stage3Ds")) (s3-stages cpu o a))
         (t 0)))
 
 (defun prop-bitmap-rect (cpu o)
@@ -58,6 +57,13 @@
               ((= a (lit "prefix")) (hle-avm2-get-ret cpu isa.avm2:+t-undef+ 0))
               (t 0))))
     (when (= (hle-geom3d-get cpu tag val a) 1) (return-from hle-prop-get 1))
+    (when (= (hle-ctx3d-get cpu tag val a) 1) (return-from hle-prop-get 1))
+    (when (and (= a (lit "fixed")) (= tag isa.avm2:+t-obj+) (/= o 0) (= (vm2-vector-p o) 1))
+      (return-from hle-prop-get
+        (hle-avm2-get-ret cpu isa.avm2:+t-bool+
+                          (b2i (/= (logand (with-isa (isa.avm2:avm2) (mem 32 (+ o isa.avm2:+avm2-obj-flags+)))
+                                           isa.avm2:+of-fixed+)
+                                   0)))))
     (when (= tag isa.avm2:+t-cls+)
       (return-from hle-prop-get
         (cond ((= o *hle-xml-class*)
@@ -92,6 +98,14 @@
    a ByteArray and ApplicationDomain.domainMemory need -> 1, or 0 for another property"
   (declare (type isa.avm2:avm2 cpu) (type u32 o a) (type u8 tag) (type u64 val))
   (when (= (hle-geom3d-set cpu o a tag val) 1) (return-from hle-prop-set 1))
+  (when (= (hle-ctx3d-set cpu o a tag val) 1) (return-from hle-prop-set 1))
+  (when (and (= a (lit "fixed")) (= (vm2-vector-p o) 1))
+    (avm2-obj-del-raw o (+ a isa.avm2:+avm2-str-data+) (hle-str-len a))
+    (with-isa (isa.avm2:avm2)
+      (set-mem 32 (+ o isa.avm2:+avm2-obj-flags+)
+               (logior (logand (mem 32 (+ o isa.avm2:+avm2-obj-flags+)) (logxor isa.avm2:+of-fixed+ #xFFFFFFFF))
+                       (if (= (isa.avm2:avm2-to-bool tag val) 1) isa.avm2:+of-fixed+ 0))))
+    (return-from hle-prop-set 1))
   (when (and (= a (lit "length")) (= (sys-child-of (avm2-obj-cls o) *hle-bytearray-class*) 1))
     (when (> (hle-obj-get-int o a) 67108864)
       (hle-obj-set-int cpu o a 0)

@@ -110,6 +110,12 @@
                        0))
             (return-from hle-avm2-classes 0))
           (mem-write 32 (+ e isa.avm2:+ve-slot+) rec)
+          ;; the methods of the interface a.b::C are in the namespace a.b:C
+          (when (and (/= (logand f 2) 0)
+                     (= (isa.avm2:avm2-intf-ns
+                          cpu (isa.avm2:avm2-atom cpu (vm2-cat cpu (vm2-cat cpu pk (lit ":")) nm)))
+                        0))
+            (return-from hle-avm2-classes 0))
           (mem-write 32 (+ rec isa.avm2:+avm2-cls-if0+) (if (= if0 0) 0 (cls-rec if0)))
           (mem-write 32 (+ rec isa.avm2:+avm2-cls-if1+) (if (= if1 0) 0 (cls-rec if1)))
           (mem-write 32 (+ rec isa.avm2:+avm2-cls-nat+) (logior (ash *nat-pos* 1) 1))

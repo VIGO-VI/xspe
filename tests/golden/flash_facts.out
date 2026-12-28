@@ -51,7 +51,7 @@ false false true false
 ff -11111111
 2.35 7.0 1.23e+3 3.14 1.2e+4
 GET null 1
-HIGH 0
+HIGH 4
 (x=0, y=0, w=3, h=2) 4294967295 4294967295
 4278714367 0
 0
@@ -291,5 +291,36 @@ Vector3D(2, 4, 8)
 true Vector3D(1, 1, 1)
 Vector3D(12, 2, 2)
 flash: uncaught ArgumentError: Error #2183: Scale values must not be zero.
+avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 5 AVM2
+flash: stage 0x0 frames 1
+0 null
+2 2
+8 255 254 0
+4294967294 0
+4 false 4294967294 0
+true
+null
+90 (x=0, y=0)
+90
+added
+true
+undefined
+flash: uncaught RangeError: Error #1125: The index 1 is out of range 1.
+added
+addedToStage
+avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 5 AVM2
+flash: stage 0x0 frames 1
+4 false true
+null
+32
+4278190335 4278190335 4278190335 4278190335
+4294901760 4278222848 4278190335 4294934783
+4294901760 4278222848 4278190335 4294934783
+4294901760 4278255360 4278190335 4294934783
+4294901760 4278255360 4278190335 4294934783
+flash: uncaught Error: Error #3692: All buffers need to be cleared every frame before drawing.
+flash: uncaught Error: Error #3646: AGAL validation failed: Can not read from output register for source operand 1 at token 1 of fragment program.
 avm2: returned
 [exit 0]

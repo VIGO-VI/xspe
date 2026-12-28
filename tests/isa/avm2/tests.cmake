@@ -18,8 +18,11 @@ include(${PROJECT_SOURCE_DIR}/src/sys/flash/files.cmake)
 set(flash_vm ${XSPE_LISP})
 set(XSPE_LISP ${avm2_saved})
 
-xspe_eval_test(avm2_prog ${XSPE_CORE} ${XSPE_LIB} ${XSPE_AVM1} ${XSPE_AVM2} ${flash_rt} ${avm2_t}/apiabc.lisp ${avm2_t}/prog.lisp
+xspe_eval_test(avm2_prog ${XSPE_CORE} ${XSPE_LIB} ${XSPE_AVM1} ${XSPE_AVM2} ${XSPE_AGAL}
+    ${flash_rt} ${avm2_t}/apiabc.lisp ${avm2_t}/prog.lisp
     ${avm2_t}/progrun.lisp)
-xspe_lower_test(avm2_prog ${XSPE_CORE} ${XSPE_LIB} ${XSPE_AVM1} ${XSPE_AVM2} ${flash_rt} ${avm2_t}/apiabc.lisp ${avm2_t}/prog.lisp)
-xspe_eval_test(avm2_prog_lle ${XSPE_CORE} ${XSPE_LIB} ${XSPE_AVM1} ${XSPE_AVM2} ${flash_vm} ${avm2_t}/apiabc.lisp ${avm2_t}/prog.lisp
+xspe_lower_test(avm2_prog ${XSPE_CORE} ${XSPE_LIB} ${XSPE_AVM1} ${XSPE_AVM2} ${XSPE_AGAL}
+    ${flash_rt} ${avm2_t}/apiabc.lisp ${avm2_t}/prog.lisp)
+xspe_eval_test(avm2_prog_lle ${XSPE_CORE} ${XSPE_LIB} ${XSPE_AVM1} ${XSPE_AVM2} ${XSPE_AGAL}
+    ${flash_vm} ${avm2_t}/apiabc.lisp ${avm2_t}/prog.lisp
     ${avm2_t}/progrun.lisp)

@@ -288,4 +288,7 @@
            (hle-avm2-pend-drop)
            (loader-make cpu o)
            1)
+          ((= typ +ld-context+)
+           (s3-make cpu o)
+           1)
           (t 0))))

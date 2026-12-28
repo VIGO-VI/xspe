@@ -41,6 +41,8 @@
              ;; of X come first
              (:below `(,@(ft-x a) (getdescendants ,(ft-s (first r)))))
              (:attr `(,@(ft-x a) (getproperty ,(ft-s (list :attr (first r))))))
+             ;; the name in another package
+             (:other `(,@(ft-x a) (getproperty ,(ft-s (list :other (first r))))))
              (:with `(,@(ft-x a) (pushwith) ,@(ft-x (first r)) (popscope)))
              (:drop `(,@(ft-x a) (deleteproperty ,(ft-s (first r)))))
              (:equal `(,@(ft-x a) ,@(ft-x (first r)) (equals)))
@@ -93,9 +95,9 @@
                                                         ,@(ft-x (or (second (member :gives more)) 5)) (returnvalue))))))))
       (isa.avm2:avm2-swf-bytes
         (api-abc-bytes
-          :strings (loop for s in *ft-strings* collect (cond ((eq s :late) "") ((consp s) (second s)) (t s))) :namespaces '((22 1))
+          :strings (loop for s in *ft-strings* collect (cond ((eq s :late) "") ((consp s) (second s)) (t s))) :namespaces '((22 1) (22 2))
           :multinames (loop for i from 1 to (length *ft-strings*) collect (let ((s (nth (- i 1) *ft-strings*)))
-                                                                          (cond ((eq s :late) '(27 0)) ((consp s) (list 13 1 i))
+                                                                          (cond ((eq s :late) '(27 0)) ((consp s) (if (eq (first s) :attr) (list 13 1 i) (list 7 2 i)))
                                                                                 (t (list 7 1 i)))))
           :metadata (loop for m in metadata
                           collect (cons (ft-s (first m)) (loop for (k v) in (rest m) collect (list (ft-s k) (ft-s v)))))
@@ -538,6 +540,110 @@
 
 (defconstant +ft-xml-size+ (length *ft-xml-bytes*))
 (defconstant +ft-json-size+ (length *ft-json-bytes*))
+
+;; what ByteArray, RegExp, Vector and BitmapData give to a script that draws
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defparameter *ft-help-bytes*
+    (ft-movie
+      `(;; the main timeline is on the stage after its constructor
+        (:call :this "addEventListener" "added" (:get :this "run"))
+        (:call :this "addEventListener" "addedToStage" (:get :this "run"))
+        ;; a global RegExp without a match gives an empty Array, and another one null
+        (:show (:get (:call "abc" "match" (:new "RegExp" "x" "g")) "length") (:call "abc" "match" (:new "RegExp" "x")))
+        ;; a string of a ByteArray has no mark of the byte order
+        (:let 1 (:new "ByteArray"))
+        ,@(loop for b in '(#xEF #xBB #xBF 65 66) collect `(:call (:var 1) "writeByte" ,b))
+        (:set (:var 1) "position" 0)
+        (:show (:get (:call (:var 1) "toString") "length") (:get (:call (:var 1) "readUTFBytes" 5) "length"))
+        ;; the pixels of a part, highest byte first, and with another part in their place
+        (:let 1 (:new "BitmapData" 2 2 :true 0)) (:call (:var 1) "setPixel32" 1 0 -2)
+        (:let 2 (:call (:var 1) "getPixels" (:new "Rectangle" 1 0 5 2)))
+        (:show (:get (:var 2) "length") (:at (:var 2) 0) (:at (:var 2) 3) (:at (:var 2) 4))
+        (:set (:var 2) "position" 0) (:call (:var 1) "setPixels" (:new "Rectangle" 0 0 1 2) (:var 2))
+        (:show (:call (:var 1) "getPixel32" 0 0) (:call (:var 1) "getPixel32" 0 1))
+        (:let 2 (:call (:var 1) "getVector" (:get (:var 1) "rect")))
+        (:show (:get (:var 2) "length") (:get (:var 2) "fixed") (:at (:var 2) 0) (:at (:var 2) 2))
+        (:set (:var 2) "fixed" :true) (:show (:get (:var 2) "fixed"))
+        ;; the main timeline has a projection, the middle of the stage, and another object has none
+        (:let 1 (:new "Sprite")) (:show (:get (:var 1) "transform" "perspectiveProjection"))
+        (:set (:get :this "transform" "perspectiveProjection") "fieldOfView" 90)
+        (:let 2 (:get :this "transform" "perspectiveProjection"))
+        (:show (:get (:var 2) "fieldOfView") (:get (:var 2) "projectionCenter"))
+        (:set (:get (:var 1) "transform") "perspectiveProjection" (:var 2))
+        (:show (:get (:var 1) "transform" "perspectiveProjection" "fieldOfView"))
+        ;; a box that is wider than the numbers of the places
+        (:call (:get (:var 1) "graphics") "beginFill" 0) (:call (:get (:var 1) "graphics") "drawRect" 0 0 30000 10)
+        (:set (:var 1) "scaleX" 9) (:call :this "addChild" (:var 1))
+        (:show (:call (:var 1) "hitTestObject" (:var 1)))
+        ;; a public method is not the one of that name in another package
+        (:show (:other :this "run"))
+        ;; a fixed Vector does not grow
+        (:let 2 (:call (:new "BitmapData" 1 1) "getVector" (:new "Rectangle" 0 0 1 1)))
+        (:set (:var 2) "fixed" :true) (:call (:var 2) "push" 1))
+      '((0 "Main")) nil nil :params 1 :run '((:show (:get (:var 1) "type"))))))
+
+;; Stage3D: a textured triangle over the whole back buffer, read back
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun ft-bytes (name bytes)
+    "the statements that make the ByteArray NAME of the document"
+    `((:set :this ,name (:new "ByteArray")) (:set (:get :this ,name) "endian" "littleEndian")
+      ,@(loop for b in bytes collect `(:call (:get :this ,name) "writeByte" ,b))))
+  (defun ft-floats (&rest texts)
+    (loop for x in texts for v = (f32-bits x) append (loop for i below 4 collect (ldb (byte 8 (* 8 i)) v))))
+  (defparameter *ft-draw-bytes*
+    (ft-movie
+      `((:let 1 (:get :this "stage" "stage3Ds"))
+        (:show (:get (:var 1) "length") (:get (:var 1) "fixed") (:same (:at (:var 1) 0) (:at (:get :this "stage" "stage3Ds") 0)))
+        ,@(ft-bytes "vp" (isa.agal:agal-assemble :vertex '((0 (:o 0) (:a 0)) (0 (:v 0) (:a 1)))))
+        ,@(ft-bytes "fp" (isa.agal:agal-assemble :fragment '((#x28 (:t 0) (:v 0) (:s 0))
+                                                             (3 (:o 0) (:t 0) (:c 0)))))
+        ,@(ft-bytes "bad" (isa.agal:agal-assemble :fragment '((0 (:o 0) (:o 0)))))
+        ;; (0 move, 3 multiply, #x28 read a texture); then x, y, z, u, v
+        ,@(ft-bytes "corners" (ft-floats -1.0 -1.0 0.5 0.0 1.0  -1.0 3.0 0.5 0.0 -1.0  3.0 -1.0 0.5 2.0 1.0))
+        ,@(ft-bytes "order" '(0 0 1 0 2 0))
+        ,@(ft-bytes "tint" (ft-floats 1.0 0.5 1.0 1.0))
+        (:let 1 (:at (:var 1) 0)) (:show (:get (:var 1) "context3D"))
+        (:call (:var 1) "addEventListener" "context3DCreate" (:get :this "run"))
+        (:call (:var 1) "addEventListener" "context3DCreate" (:get :this "end"))
+        (:call (:var 1) "requestContext3D"))
+      '((0 "Main")) nil nil :params 1
+      :run `((:set :this "c" (:get (:var 1) "target" "context3D")) (:let 1 (:get :this "c"))
+             (:call (:var 1) "configureBackBuffer" 32 32 0 :true) (:show (:get (:var 1) "backBufferWidth"))
+             ;; red and green over blue and white
+             (:set :this "b" (:new "BitmapData" 2 2 :true -1)) (:let 2 (:get :this "b"))
+             (:call (:var 2) "setPixel" 0 0 (:fn "parseInt" "0xff0000")) (:call (:var 2) "setPixel" 1 0 (:fn "parseInt" "0xff00"))
+             (:call (:var 2) "setPixel" 0 1 255)
+             (:let 3 (:call (:var 1) "createTexture" 2 2 "bgra" :null)) (:call (:var 3) "uploadFromBitmapData" (:var 2))
+             (:call (:var 1) "setTextureAt" 0 (:var 3))
+             (:let 3 (:call (:var 1) "createVertexBuffer" 3 5))
+             (:call (:var 3) "uploadFromByteArray" (:get :this "corners") 0 0 3)
+             (:call (:var 1) "setVertexBufferAt" 0 (:var 3) 0 "float3")
+             (:call (:var 1) "setVertexBufferAt" 1 (:var 3) 3 "float2")
+             (:let 2 (:call (:var 1) "createIndexBuffer" 3))
+             (:call (:var 2) "uploadFromByteArray" (:get :this "order") 0 0 3)
+             (:let 3 (:call (:var 1) "createProgram")) (:call (:var 3) "upload" (:get :this "vp") (:get :this "fp"))
+             (:call (:var 1) "setProgram" (:var 3))
+             (:call (:var 1) "setProgramConstantsFromByteArray" "fragment" 0 1 (:get :this "tint") 0)
+             (:set :this "b" (:new "BitmapData" 32 32 :true 0)) (:let 3 (:get :this "b"))
+             ,@(let ((look '((:call (:var 1) "drawToBitmapData" (:var 3))
+                             (:show (:call (:var 3) "getPixel32" 15 15) (:call (:var 3) "getPixel32" 16 15)
+                                    (:call (:var 3) "getPixel32" 15 16) (:call (:var 3) "getPixel32" 31 31))))
+                     (draw '((:call (:var 1) "drawTriangles" (:var 2)))))
+                 `((:call (:var 1) "clear" 0 0 1 1) ,@look ,@draw ,@look
+                   ;; not nearer, then the side that is not shown: nothing changes
+                   (:call (:var 1) "setBlendFactors" "one" "one") (:call (:var 1) "setDepthTest" :true "less") ,@draw
+                   (:call (:var 1) "setDepthTest" :true "equal") (:call (:var 1) "setCulling" "front") ,@draw ,@look
+                   ;; added to itself in the upper right quarter
+                   (:call (:var 1) "setCulling" "back") (:call (:var 1) "setScissorRectangle" (:new "Rectangle" 16 0 16 16))
+                   ,@draw ,@look
+                   ;; the stencil value 0 is not the reference 1, so nothing changes
+                   (:call (:var 1) "setStencilReferenceValue" 1) (:call (:var 1) "setStencilActions" "frontAndBack" "equal")
+                   (:call (:var 1) "setScissorRectangle" :null) ,@draw ,@look
+                   (:call (:var 1) "present") (:call (:var 1) "drawToBitmapData" (:var 3)))))
+      :end `((:let 1 (:call (:get :this "c") "createProgram"))
+             (:call (:var 1) "upload" (:get :this "vp") (:get :this "bad"))))))
+(defconstant +ft-draw-size+ (length *ft-draw-bytes*))
+(defconstant +ft-help-size+ (length *ft-help-bytes*))
 (defconstant +ft-geom-size+ (length *ft-geom-bytes*))
 (defconstant +ft-plain-size+ (length *ft-plain-bytes*))
 (defconstant +ft-parent-size+ (length *ft-parent-bytes*))
@@ -552,7 +658,7 @@
            (*ft-goto-swf* *ft-goto-bytes*) (*ft-load-swf* *ft-load-bytes*)
            (*ft-parent-swf* *ft-parent-bytes*) (*ft-bits-swf* *ft-bits-bytes*)
            (*ft-xml-swf* *ft-xml-bytes*) (*ft-plain-swf* *ft-plain-bytes*) (*ft-json-swf* *ft-json-bytes*)
-           (*ft-geom-swf* *ft-geom-bytes*)
+           (*ft-geom-swf* *ft-geom-bytes*) (*ft-help-swf* *ft-help-bytes*) (*ft-draw-swf* *ft-draw-bytes*)
            (*ft-listen-swf* *ft-listen-bytes*) (*ft-order-swf* *ft-order-bytes*))
 
 (defun ft-run (n)
@@ -587,4 +693,8 @@
   (put-table +rt-swf+ *ft-json-swf* 0 +ft-json-size+)
   (ft-run +ft-json-size+)
   (put-table +rt-swf+ *ft-geom-swf* 0 +ft-geom-size+)
-  (ft-run +ft-geom-size+))
+  (ft-run +ft-geom-size+)
+  (put-table +rt-swf+ *ft-help-swf* 0 +ft-help-size+)
+  (ft-run +ft-help-size+)
+  (put-table +rt-swf+ *ft-draw-swf* 0 +ft-draw-size+)
+  (ft-run +ft-draw-size+))

@@ -14818,7 +14818,7 @@
   (declare (type isa.avm2:avm2 cpu))
   (setq *hle-timer-n* 0 *hle-cb-n* 0 *hle-pend-n* 0 *hle-clip-n* 0 *hle-in-n* 0
         *hle-lst-n* 0 *hle-pend-ev-n* 0 *hle-amf-alias-n* 0 *hle-dict-n* 0
-        *hle-focus* 0 *hle-input-ev* 0 *hle-input-def-kind* 0 *hle-input-def-obj* 0
+        *tree-new* 0 *hle-focus* 0 *hle-input-ev* 0 *hle-input-def-kind* 0 *hle-input-def-obj* 0
         *hle-input-def-key* 0 *hle-tab-n* 0 *hle-tab-custom* 0)
   (hle-avm2-snap-clear)
   (hle-avm2-mask-reset)
@@ -15076,6 +15076,13 @@
           (hle-obj-set-int cpu o kd nd)
           (hle-obj-set-int cpu o kc ncap)
           nd)))))
+
+(defun hle-ba-text (cpu ea n)
+  "the N bytes at EA as a string, without the mark of the byte order that they can start with"
+  (declare (type isa.avm2:avm2 cpu) (type u32 ea n))
+  (when (and (>= n 3) (= (mem-read 16 ea) #xEFBB) (= (mem-read 8 (+ ea 2)) #xBF))
+    (setq ea (+ ea 3) n (- n 3)))
+  (isa.avm2:avm2-make-str cpu ea n))
 
 (defun hle-ba-little-endian-p (cpu o)
   "1 if the ByteArray O has its endian property set to littleEndian, else 0"
@@ -16231,7 +16238,7 @@
                   (res (isa.avm2:avm2-make-str-lit cpu "")))
              (declare (type u16 ai) (type u32 n res))
              (when (and (/= dat 0) (<= (+ posv n) len))
-               (let ((s2 (isa.avm2:avm2-make-str cpu (+ dat posv) n)))
+               (let ((s2 (hle-ba-text cpu (+ dat posv) n)))
                  (declare (type u32 s2))
                  (when (/= s2 0) (setq res s2)))
                (setq posv (+ posv n))
@@ -16241,7 +16248,7 @@
              (return-from hle-avm2-call 1)))
           ((and (= nargs 0) (= name-len 8) (bytes= name-ea "toString"))
            (let ((res (if (and (/= dat 0) (> len 0))
-                          (isa.avm2:avm2-make-str cpu dat len)
+                          (hle-ba-text cpu dat len)
                           (isa.avm2:avm2-make-str-lit cpu ""))))
              (declare (type u32 res))
              (setf (isa.avm2:avm2-sp cpu) base)
@@ -29735,6 +29742,11 @@
     (declare (type s32 ma mb mc md mtx mty))
     (if (/= (hle-avm2-hit-tree o 0 ma mb mc md mtx mty x y shape) 0) 1 0)))
 
+(defun hle-fix-clamp (v)
+  "V in the range of 16.16 pixels, whose ends stand for all that is further away"
+  (declare (type s64 v))
+  (cond ((< v -2147483648) -2147483648) ((> v 2147483647) 2147483647) (t v)))
+
 (defun hle-avm2-wx (a c tx lx ly)
   (declare (type s32 a c tx) (type s64 lx ly))
   (let ((v (+ (* a lx) (* c ly) (* tx 65536))))
@@ -29780,8 +29792,8 @@
         (setq miny (if (< py0 py1) py0 py1) maxy (if (> py0 py1) py0 py1))
         (when (< py2 miny) (setq miny py2)) (when (> py2 maxy) (setq maxy py2))
         (when (< py3 miny) (setq miny py3)) (when (> py3 maxy) (setq maxy py3))
-        (setq *hle-aabb-x0* minx *hle-aabb-y0* miny
-              *hle-aabb-x1* maxx *hle-aabb-y1* maxy)))
+        (setq *hle-aabb-x0* (hle-fix-clamp minx) *hle-aabb-y0* (hle-fix-clamp miny)
+              *hle-aabb-x1* (hle-fix-clamp maxx) *hle-aabb-y1* (hle-fix-clamp maxy))))
     1))
 
 (defun hle-avm2-hit-object (o other)
@@ -29806,6 +29818,7 @@
 (defun hle-gb-add-box (x0 y0 x1 y1)
   "union stage 16.16 pixel box into the bounds accumulator"
   (declare (type s64 x0 y0 x1 y1))
+  (setq x0 (hle-fix-clamp x0) y0 (hle-fix-clamp y0) x1 (hle-fix-clamp x1) y1 (hle-fix-clamp y1))
   (when (or (= *hle-gb-any* 0) (< x0 *hle-gb-x0*)) (setq *hle-gb-x0* x0))
   (when (or (= *hle-gb-any* 0) (< y0 *hle-gb-y0*)) (setq *hle-gb-y0* y0))
   (when (or (= *hle-gb-any* 0) (> x1 *hle-gb-x1*)) (setq *hle-gb-x1* x1))
@@ -30210,7 +30223,9 @@
         (declare (type u32 rec kid))
         (hle-avm2-clip-take k)
         (avm2-push-rt cpu isa.avm2:+t-obj+ (wrap 64 kid))
-        (when (= (vm2-sync cpu +sy-iinit+ 0 (wrap 64 rec) 0) 0) (return 0))))))
+        (when (= (vm2-sync cpu +sy-iinit+ 0 (wrap 64 rec) 0) 0) (return 0))
+        (tree-made cpu kid)
+        (when (= *vm2-err* 1) (return 0))))))
 
 (defun hle-avm2-clips-tick (cpu)
   "bind placed timeline clips and start one queued clip constructor -> 1 or 0"
@@ -30222,6 +30237,8 @@
             (obj (aref *hle-clip-obj* 0)))
         (declare (type u32 rec obj))
         (hle-avm2-clip-take 0)
+        (tree-new-made cpu)
+        (setq *tree-new* obj)
         (when (= (avm2-start-iinit cpu rec obj (wrap 16 (hle-avm2-clip-args rec))) 1)
           (return-from hle-avm2-clips-tick 1)))))
   0)
@@ -30230,6 +30247,7 @@
   "bind the AVM2 document object O to the stage and its root properties -> 1, or 0"
   (declare (type isa.avm2:avm2 cpu) (type u32 o))
   (when (or (= o 0) (= *hle-stage* 0)) (return-from hle-avm2-bind-root 0))
+  (setq *tree-new* o)
   (let ((st *hle-stage*)
         (li (hle-avm2-loaderinfo cpu))
         (kroot (isa.avm2:avm2-make-str-lit cpu "root"))
@@ -30299,6 +30317,7 @@
 (defun hle-avm2-script-end (cpu)
   "no frame script runs any more: the jump that the last one asked for happens now"
   (declare (type isa.avm2:avm2 cpu))
+  (tree-new-made cpu)
   (let ((o *hle-fs-run*) (target *hle-fs-goto*))
     (declare (type u32 o target))
     (setq *hle-fs-run* 0 *hle-fs-goto* 0)

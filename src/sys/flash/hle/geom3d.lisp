@@ -749,6 +749,61 @@
 
 ;;; ---- PerspectiveProjection -------------------------------------------------------------------
 
+;;; A projection that a Transform gives reads and writes the one of its display object. The stage and
+;;; the main timeline always have one [RUFFLE]. The 3D place of a display object is not drawn yet.
+
+(defun g3-shown-projection (cpu d make)
+  "the projection of the display object D, or 0 -> its object; with MAKE 1 a new one of the defaults"
+  (declare (type isa.avm2:avm2 cpu) (type u32 d make))
+  (let ((p (hle-obj-ref d (lit "own projection"))) (li (hle-obj-ref d (lit "own info")))
+        (root (b2i (= d (aref *mv-obj* 0)))))
+    (declare (type u32 p li root))
+    (when (/= p 0) (return-from g3-shown-projection p))
+    (when (and (= make 0) (= root 0) (= li 0) (/= d *hle-stage*)) (return-from g3-shown-projection 0))
+    (setq p (avm2-make-instance cpu (api-class "PerspectiveProjection")))
+    (when (/= p 0)
+      (isa.avm2:avm2-obj-set cpu d (lit "own projection") isa.avm2:+t-obj+ (wrap 64 p))
+      (when (or (= root 1) (/= li 0))
+        (macrolet ((half (key size whole)
+                     `(hle-mtx-setf cpu p (lit ,key)
+                                    (f64e (/ (int-to-f :f64 :rne
+                                                       (if (= root 1) ,whole (hle-obj-get-int li (lit ,size))))
+                                             2)))))
+          (half "cx" "width" *flash-stage-w*)
+          (half "cy" "height" *flash-stage-h*))))
+    p))
+
+(defun g3-projection-state (cpu o)
+  "the object with the numbers of the PerspectiveProjection O"
+  (declare (type isa.avm2:avm2 cpu) (type u32 o))
+  (let ((d (hle-obj-ref o (lit "display object"))))
+    (declare (type u32 d))
+    (if (= d 0) o (g3-shown-projection cpu d 1))))
+
+(defun xform-projection (cpu d)
+  "a PerspectiveProjection of the display object D -> its object, or 0"
+  (declare (type isa.avm2:avm2 cpu) (type u32 d))
+  (if (= (g3-shown-projection cpu d 0) 0)
+      0
+      (let ((p (avm2-make-instance cpu (api-class "PerspectiveProjection"))))
+        (declare (type u32 p))
+        (when (/= p 0) (isa.avm2:avm2-obj-set cpu p (lit "display object") isa.avm2:+t-obj+ (wrap 64 d)))
+        p)))
+
+(defun xform-set-projection (cpu d from)
+  "give the display object D the numbers of the PerspectiveProjection FROM, or none if it is 0"
+  (declare (type isa.avm2:avm2 cpu) (type u32 d from))
+  (if (= from 0)
+      (isa.avm2:avm2-obj-set cpu d (lit "own projection") isa.avm2:+t-null+ 0)
+      (let ((s (g3-projection-state cpu from)) (p (avm2-make-instance cpu (api-class "PerspectiveProjection"))))
+        (declare (type u32 s p))
+        (when (and (/= s 0) (/= p 0))
+          (hle-mtx-setf cpu p (lit "fov") (hle-mtx-getf s (lit "fov") (fconst :f64 55.0)))
+          (hle-mtx-setf cpu p (lit "cx") (hle-mtx-getf s (lit "cx") (fconst :f64 250.0)))
+          (hle-mtx-setf cpu p (lit "cy") (hle-mtx-getf s (lit "cy") (fconst :f64 250.0)))
+          (isa.avm2:avm2-obj-set cpu d (lit "own projection") isa.avm2:+t-obj+ (wrap 64 p)))))
+  nil)
+
 (defun g3-focal (cpu o)
   "the focal length of the PerspectiveProjection O, a float"
   (declare (type isa.avm2:avm2 cpu) (type u32 o))
@@ -759,6 +814,7 @@
 
 (defun g3-projection-get (cpu o a)
   (declare (type isa.avm2:avm2 cpu) (type u32 o a))
+  (setq o (g3-projection-state cpu o))
   (cond
     ((= a (lit "fieldOfView"))
      (hle-avm2-get-ret cpu isa.avm2:+t-num+ (hle-mtx-getf o (lit "fov") (fconst :f64 55.0))))
@@ -778,6 +834,7 @@
   (let ((v (isa.avm2:avm2-to-f64 tag val)))
     (declare (type u64 v))
     (avm2-obj-del-raw o (+ a isa.avm2:+avm2-str-data+) (hle-str-len a))
+    (setq o (g3-projection-state cpu o))
     (cond
       ((= a (lit "fieldOfView"))
        (if (or (= (fle :f64 v 0) 1) (= (fle :f64 (fconst :f64 180.0) v) 1))
@@ -881,7 +938,7 @@
       ((= (sys-child-of rec (api-class "Matrix3D")) 1) (g3-matrix-call cpu o a nargs base))
       ((= (sys-child-of rec (api-class "Vector3D")) 1) (v3-call cpu o a nargs base))
       ((and (= a (lit "toMatrix3D")) (= (sys-child-of rec (api-class "PerspectiveProjection")) 1))
-       (let ((s (g3-tmp cpu 0)) (f (g3-focal cpu o)) (one (fconst :f32 1.0)))
+       (let ((s (g3-tmp cpu 0)) (f (g3-focal cpu (g3-projection-state cpu o))) (one (fconst :f32 1.0)))
          (declare (type u32 s f one))
          (g3-fill s f f one 0 0 0)
          (set-g3 s 11 one)

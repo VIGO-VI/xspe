@@ -233,6 +233,32 @@
           (when (= (mem-read 32 (+ e +ve-ns+)) ns) (setq r e) (return)))
         r)))
 
+;;; An interface declares its methods in a namespace of its own. A class implements them with public
+;;; traits, and only a name in such a namespace also means the public trait ([AVM2] 4.7).
+(declaim (type u32 *avm2-intfs*))
+(defparameter *avm2-intfs* 0)           ; a table with an entry for each of these namespaces, or 0
+
+(defun avm2-intf-ns (cpu ns)
+  "NS is the namespace of an interface -> 1, or 0 without room"
+  (declare (type avm2 cpu) (type u32 ns))
+  (when (= *avm2-intfs* 0) (setq *avm2-intfs* (avm2-vt-new cpu 64)))
+  (cond ((= *avm2-intfs* 0) 0)
+        ((/= (avm2-vt-exact *avm2-intfs* ns 0) 0) 1)
+        (t (b2i (/= (avm2-vt-add cpu *avm2-intfs* ns 0) 0)))))
+
+(defun avm2-mn-intf-p (cpu)
+  "1 if the loaded name may be in the namespace of an interface"
+  (declare (type avm2 cpu))
+  (if (= *mn-set* 0)
+      (b2i (/= (avm2-vt-exact *avm2-intfs* *mn-ns* 0) 0))
+      (let* ((n (abc-u30-at *mn-set* #xFFFFFFFF)) (p *abc-pos*))
+        (declare (type u32 n p))
+        (dotimes (i n 0)
+          (let ((k (abc-u30-at p #xFFFFFFFF)))
+            (declare (type u32 k))
+            (setq p *abc-pos*)
+            (when (/= (avm2-vt-exact *avm2-intfs* (avm2-ns-id cpu *mn-unit* k) 0) 0) (return 1)))))))
+
 ;;; a name known at load time finds the same entry of the same table each time
 (declaim (type (simple-array (unsigned-byte 32) (8192)) *ic-key* *ic-vt* *ic-ent*))
 (defparameter *ic-key* (make-array 8192 :element-type '(unsigned-byte 32) :initial-element 0))
@@ -258,7 +284,7 @@
         (declare (type u32 ns))
         (when (and (= pub 1) (= ns none)) (setq p e))
         (when (= (avm2-mn-has-ns cpu ns) 1) (setq r e) (return))))
-    (when (= r 0) (setq r p))
+    (when (and (= r 0) (/= p 0) (= (avm2-mn-intf-p cpu) 1)) (setq r p))
     (when (/= *mn-key* 0)
       (setf (aref *ic-key* ci) key (aref *ic-vt* ci) vt (aref *ic-ent* ci) r))
     r))
@@ -609,6 +635,21 @@
       (mem-write 32 (+ rec +avm2-cls-vt+) vt)
       (mem-write 32 (+ rec +avm2-cls-svt+) svt)
       (if (= (avm2-vt-fill-slots cpu svt obj) 1) rec 0))))
+
+(defun avm2-unit-intfs (cpu unit)
+  "note the namespaces of the interfaces of UNIT, before any script of it runs -> 1, or 0 without room"
+  (declare (type avm2 cpu) (type u32 unit))
+  (dotimes (i (mem-read 32 (+ unit abc-ix-nclass)) 1)
+    (let ((inst (+ (mem-read 32 (+ unit abc-ix-insts)) (* i abc-inst-size))))
+      (declare (type u32 inst))
+      (when (/= (logand (mem-read 32 (+ inst abc-i-flags)) 4) 0)
+        (let ((q (mem-read 32 (+ inst abc-i-traits))))
+          (declare (type u32 q))
+          (dotimes (k (mem-read 32 (+ inst abc-i-ntraits)))
+            (setq q (avm2-trait-next q #xFFFFFFFF))
+            (when (= q 0) (return-from avm2-unit-intfs 0))
+            (avm2-mn-static cpu unit *tr-name*)
+            (when (= (avm2-intf-ns cpu *mn-ns*) 0) (return-from avm2-unit-intfs 0))))))))
 
 (defun avm2-traits-class (cpu unit p nt)
   "a class record for objects that have only the NT traits at P of UNIT -> its address, or 0"

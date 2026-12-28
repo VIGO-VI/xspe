@@ -371,7 +371,7 @@
      "SOURCE_ALPHA" "sourceAlpha" "SOURCE_COLOR" "sourceColor" "ZERO" "zero"))
    ("Context3DBufferUsage" nil (:final) (:static-const "String" "DYNAMIC_DRAW" "dynamicDraw"
      "STATIC_DRAW" "staticDraw"))
-   ("Context3DClearMask" nil (:final) (:static-var "int" "COLOR" "DEPTH" "STENCIL" "ALL"))
+   ("Context3DClearMask" nil (:final) (:static-const "int" "COLOR" 1 "DEPTH" 2 "STENCIL" 4 "ALL" 7))
    ("Context3DCompareMode" nil (:final) (:static-const "String" "ALWAYS" "always" "EQUAL" "equal"
      "GREATER" "greater" "GREATER_EQUAL" "greaterEqual" "LESS" "less" "LESS_EQUAL" "lessEqual" "NEVER"
      "never" "NOT_EQUAL" "notEqual"))

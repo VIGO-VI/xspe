@@ -484,6 +484,28 @@
       (setq cur (hle-obj-ref cur *hle-parent-str*) n (+ n 1))))
   nil)
 
+(declaim (type u32 *tree-new*))
+(defparameter *tree-new* 0)             ; the timeline object whose constructor runs, or 0
+
+(defun tree-made (cpu o)
+  "the constructor of the timeline object O has run: O is on the display list from now on [RUFFLE]"
+  (declare (type isa.avm2:avm2 cpu) (type u32 o))
+  (when (> *hle-lst-n* 0)
+    (tree-fire-up cpu o (lit "added"))
+    (when (and (= *vm2-err* 0) (= (tree-on-stage-p o) 1)) (tree-fire cpu o o (lit "addedToStage") 2 0)))
+  nil)
+
+(defun tree-new-made (cpu)
+  "do TREE-MADE for the object whose constructor was the last script"
+  (declare (type isa.avm2:avm2 cpu))
+  (let ((o *tree-new*))
+    (declare (type u32 o))
+    (setq *tree-new* 0)
+    (when (/= o 0)
+      (tree-made cpu o)
+      (when (= *vm2-err* 1) (vm2-report-uncaught cpu))))
+  nil)
+
 (defun hle-avm2-tree-remove (cpu p o)
   "removeChild: O leaves P"
   (declare (type isa.avm2:avm2 cpu) (type u32 p o))
@@ -822,6 +844,7 @@
   (hle-avm2-mask-scan)
   (tree-buttons *hle-stage* 0 65536 0 0 65536 0 0)
   (fb-clear (logior #xFF000000 *flash-bg*))
+  (hle-ctx3d-show)
   (setq *clip-n* 0 *clip-cur* 0 *clip-mode* 0 *mx-base* 0)
   (hle-draw-object *hle-stage* 0 65536 0 0 65536 0 0 255)
   1)

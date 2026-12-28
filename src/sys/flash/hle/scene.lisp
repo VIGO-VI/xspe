@@ -258,6 +258,10 @@
   (let ((d (hle-obj-ref o (lit "display object"))) (r 0))
     (declare (type u32 d r))
     (when (= d 0) (return-from xform-get 0))
+    (when (= a (lit "perspectiveProjection"))
+      (setq r (xform-projection cpu d))
+      (return-from xform-get
+        (hle-avm2-get-ret cpu (if (= r 0) isa.avm2:+t-null+ isa.avm2:+t-obj+) (wrap 64 r))))
     (setq r (cond ((= a (lit "matrix")) (xform-matrix cpu d 0))
                   ((= a (lit "concatenatedMatrix")) (xform-matrix cpu d 1))
                   ((or (= a (lit "colorTransform")) (= a (lit "concatenatedColorTransform"))) (xform-color cpu d))
@@ -279,6 +283,7 @@
     (declare (type u32 d from))
     (avm2-obj-del-raw o (+ a isa.avm2:+avm2-str-data+) (hle-str-len a))
     (cond
+      ((and (= a (lit "perspectiveProjection")) (/= d 0)) (xform-set-projection cpu d val))
       ((= val 0) nil)
       ((= a (lit "transform"))
        (when (/= from 0)

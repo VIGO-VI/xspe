@@ -63,6 +63,22 @@ def value(v, ty, strs):
     return str(n) if isinstance(n, int) else None
 
 
+def whole_number(v, seen):
+    """the constant text V, or the number that it is as a sum of bits: 1 << 2, or COLOR | DEPTH"""
+    named = {name: val for _, kind, _, name, val in seen if kind == 'const'}
+    n = 0
+    for part in v.split('|'):
+        m = re.fullmatch(r'\s*(\d+)\s*<<\s*(\d+)\s*', part)
+        w = named.get(part.strip())
+        if m:
+            n |= int(m[1]) << int(m[2])
+        elif w and w.isdigit():
+            n |= int(w)
+        else:
+            return v
+    return str(n)
+
+
 def members(flat, whole, strs):
     """(static kind type name value) of each public member, a get and a set joined"""
     out, seen = [], {}
@@ -89,7 +105,7 @@ def members(flat, whole, strs):
         st = 'static' in attr
         if m[6]:
             kind = 'const' if m[6] == 'const' and st else 'var'
-            v = value(m[9], m[8], strs) if kind == 'const' and m[9] else None
+            v = value(whole_number(m[9], out), m[8], strs) if kind == 'const' and m[9] else None
             add(st, kind if v is not None else 'var', m[8], m[7], v)
         elif m[2]:
             acc = m[2].strip()

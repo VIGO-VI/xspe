@@ -5,4 +5,5 @@ set(XSPE_SVG
     ${CMAKE_CURRENT_LIST_DIR}/xml.lisp
     ${CMAKE_CURRENT_LIST_DIR}/path.lisp
     ${CMAKE_CURRENT_LIST_DIR}/xform.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/color.lisp)
+    ${CMAKE_CURRENT_LIST_DIR}/color.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/rast.lisp)

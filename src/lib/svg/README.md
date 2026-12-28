@@ -14,6 +14,7 @@ branch and ingested upstream first.
 | `path.lisp` | SVG path `d` command parser (`M/m`, `L/l`, `H/h`, `V/v`, `C/c`, `S/s`, `Q/q`, `T/t`, `A/a`, `Z/z`) producing absolute segment records into caller-supplied flat typed arrays. |
 | `xform.lisp` | 2x3 affine transforms (`matrix`, `translate`, `scale`, `rotate`, `skewX`, `skewY`), range-reduced `cos`/`sin`, and `viewBox` (`xMidYMid meet`) fitting. |
 | `color.lisp` | CSS Color 4 parser into extended-range linear sRGB (`#hex`, `rgb`/`rgba`, `color(srgb-linear|display-p3|rec2020 ...)` with gamut matrices, core named colours). |
+| `rast.lisp` | Zero-allocation analytic scanline coverage rasteriser (non-zero and even-odd fill rules, line/quadratic/cubic flattening) for RGBA8 and linear-light HDR RGBA32F targets. |
 | `files.cmake` | Defines `XSPE_SVG` (not appended to `XSPE_LIB` by default). |
 
 ## Tests

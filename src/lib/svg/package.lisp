@@ -20,4 +20,8 @@
    #:svg-xf-parse #:svg-viewbox-fit
    ;; color.lisp
    #:svg-srgb-to-lin #:svg-lin-to-srgb8 #:svg-p3-to-linsrgb
-   #:svg-rec2020-to-linsrgb #:svg-color-parse))
+   #:svg-rec2020-to-linsrgb #:svg-color-parse
+   ;; rast.lisp
+   #:+svg-fill-nonzero+ #:+svg-fill-evenodd+
+   #:svg-rast-reset #:svg-rast-edge #:svg-rast-quad #:svg-rast-cubic
+   #:svg-rast-load-path #:svg-rast-fill-rgba8 #:svg-rast-fill-hdr))

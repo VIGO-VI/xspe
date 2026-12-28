@@ -20,4 +20,6 @@ vb: sc=2 tx=0 ty=50
 c1: ok=1 rgb=255,136,0
 c2: ok=1 r>1=1 a50=50
 c3: ok=1 hdr_r=2
+rast8: out=0 in=255 hole=0
+rasthdr: in_r=2
 [exit 0]

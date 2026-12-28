@@ -19,6 +19,7 @@
       ((eq x :this) '((getlocal_0)))
       ((eq x :null) '((pushnull)))
       ((eq x :true) '((pushtrue)))
+      ((eq x :false) '((pushfalse)))
       (t (destructuring-bind (op a &rest r) x
            (ecase op
              (:var `((getlocal ,a)))
@@ -645,6 +646,14 @@
         (:let 2 (:call (:var 1) "getVector" (:get (:var 1) "rect")))
         (:show (:get (:var 2) "length") (:get (:var 2) "fixed") (:at (:var 2) 0) (:at (:var 2) 2))
         (:set (:var 2) "fixed" :true) (:show (:get (:var 2) "fixed"))
+        ;; perlinNoise: deterministic fractal colour, grayscale turbulence, and stitch warning
+        (:let 1 (:new "BitmapData" 4 4 :true 0))
+        (:call (:var 1) "perlinNoise" 8 8 2 1 :false :true 7 :false)
+        (:show (:call (:var 1) "getPixel32" 1 1) (:call (:var 1) "getPixel32" 3 2))
+        (:call (:var 1) "perlinNoise" 8 8 2 1 :false :false 7 :true)
+        (:show (:call (:var 1) "getPixel32" 1 1) (:call (:var 1) "getPixel32" 3 2))
+        (:call (:var 1) "perlinNoise" 8 8 2 1 :false :true 15 :false)
+        (:show (:call (:var 1) "getPixel32" 2 1))
         ;; the main timeline has a projection, the middle of the stage, and another object has none
         (:let 1 (:new "Sprite")) (:show (:get (:var 1) "transform" "perspectiveProjection"))
         (:set (:get :this "transform" "perspectiveProjection") "fieldOfView" 90)

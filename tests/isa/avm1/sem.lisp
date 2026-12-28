@@ -105,7 +105,15 @@
                  (action-mb-string-extract) (action-mb-char-to-ascii)
                  (action-push (:i32 0)) (action-mb-ascii-to-char)
                  (action-mb-string-length)
-                 (action-end))))))
+                 (action-end)))
+      ("strc" 200 ((action-push (:i32 123)) (action-string-length)
+                   (action-push (:i32 123) (:str "123")) (action-string-equals)
+                   (action-push (:i32 12) (:i32 9)) (action-string-less)
+                   (action-push (:i32 9) (:i32 12)) (action-string-greater)
+                   (action-push (:i32 456) (:i32 2) (:i32 1))
+                   (action-string-extract) (action-char-to-ascii)
+                   (action-push (:i32 789)) (action-char-to-ascii)
+                   (action-end))))))
 
 (defmacro run-all-cases ()
   `(progn

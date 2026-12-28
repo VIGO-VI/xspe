@@ -30,9 +30,7 @@ absolute/relative lines, cubics, quadratics, smooth curves, arcs, and
 
 ## Gaps
 
-- CSS style declarations (`style="..."`, `<style>`) and CSS Color 4 parsing
-  are not implemented yet.
-- 2x3 affine transforms, `viewBox` fitting, stroke expansion, analytic
-  scanline coverage rasterisation (RGBA8 and linear-light HDR), gradients,
-  `clipPath`, `mask`, `<text>` via `src/lib/truetype.lisp`, and optional
-  `core:grv` GPU compute offload (`#5213`) are not implemented yet.
+- `<style>` stylesheet rules and selectors (only inline `style="..."` is parsed).
+- Gradients, `clipPath`, `mask`, and `<text>` via `src/lib/truetype.lisp`.
+- Stroke joins, dash arrays, and arc-to-cubic conversion in `render.lisp`.
+- End-to-end `dist/mascot.svg` test and optional `core:grv` GPU compute offload (`#5213`).

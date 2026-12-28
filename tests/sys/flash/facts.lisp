@@ -667,6 +667,8 @@
                (:fn "isXMLName" ,(concatenate 'string (string (code-char #xC3)) (string (code-char #x97))))
                (:fn "isXMLName" ,(concatenate 'string "a" (string (code-char #xCC)) (string (code-char #x81))))
                (:fn "isXMLName" ,(concatenate 'string (string (code-char #xCC)) (string (code-char #x81)) "a")))
+        ;; Error.getStackTrace formats name, message and live call frame
+        (:show (:call (:new "Error" "boom") "getStackTrace"))
         ;; the main timeline has a projection, the middle of the stage, and another object has none
         (:let 1 (:new "Sprite")) (:show (:get (:var 1) "transform" "perspectiveProjection"))
         (:set (:get :this "transform" "perspectiveProjection") "fieldOfView" 90)

@@ -109,19 +109,24 @@
   (declare (type u32 buf bitpos nbits))
   (if (= nbits 0)
       0
-      (let ((acc 0) (i 0))
-        (declare (type u64 acc) (type u32 i))
-        (loop (when (>= i nbits) (return))
-              (let* ((bp (+ bitpos i))
-                     (byte (wrap 32 (mem-read 8 (+ buf (ash bp -3)))))
-                     ;; shift left by the bit's index and take the top bit,
-                     ;; so the shift count is never negative
-                     (bit (if (/= (logand (ash byte (logand bp 7)) #x80) 0) 1 0)))
-                (setq acc (logior (ash acc 1) (wrap 64 bit)) i (+ i 1))))
-        (if (and (< nbits 32) (/= (logand acc (ash (wrap 64 1) (- nbits 1))) 0))
-            ;; sign-extend by setting the bits above NBITS (no unsigned underflow)
-            (wrap 32 (+ acc (- (ash (wrap 64 1) 32) (ash (wrap 64 1) nbits))))
-            (wrap 32 acc)))))
+      (let* ((boff (ash bitpos -3))
+             (bo (logand bitpos 7))
+             (need (ash (+ bo nbits 7) -3))
+             (raw 0)
+             (i 0))
+        (declare (type u32 boff bo need i) (type u64 raw))
+        (loop (when (>= i need) (return))
+              (setq raw (logior (ash raw 8) (wrap 64 (mem-read 8 (+ buf boff i))))
+                    i (+ i 1)))
+        (let* ((shift (- (* need 8) (+ bo nbits)))
+               (mask (if (>= nbits 32) #xFFFFFFFF
+                         (- (ash (wrap 64 1) nbits) 1)))
+               (acc (logand (ash raw (- (sext 32 shift))) mask)))
+          (declare (type u32 shift) (type u64 mask acc))
+          (if (and (< nbits 32) (/= (logand acc (ash (wrap 64 1) (- nbits 1))) 0))
+              ;; sign-extend by setting the bits above NBITS (no unsigned underflow)
+              (wrap 32 (+ acc (- (ash (wrap 64 1) 32) (ash (wrap 64 1) nbits))))
+              (wrap 32 acc))))))
 
 (defun swf-parse (ea size dst dst-room ix ix-room)
   "parse the SWF of SIZE bytes at EA (decompressing CWS to DST of DST-ROOM) into IX (IX-ROOM): FMT-OK or error"

@@ -1939,11 +1939,11 @@
 (define-byte-name-set-p mov-global-builtin-p
   "trace" "stopAllSounds" "toggleQuality" "getTimer" "parseInt"
   "updateAfterEvent"
-  "parseFloat" "stop" "play" "unescape" "escape" "addProperty"
+  "parseFloat" "isNaN" "isFinite" "stop" "play" "unescape" "escape" "addProperty"
   "ASSetPropFlags" "setInterval"
   "clearInterval" "getBytesLoaded" "getBytesTotal" "getSWFVersion"
   "nextFrame" "prevFrame" "gotoAndPlay" "gotoAndStop"
-  "loadVariables" "loadVariablesNum"
+  "loadVariables" "loadVariablesNum" "createEmptyMovieClip"
   "loadMovie" "loadMovieNum" "unloadMovie" "unloadMovieNum")
 
 (define-str-name-set-p avm1-host-void-method-p
@@ -13916,6 +13916,26 @@
            (hle-avm1-parse-int cpu sp nargs base))
           ((and (= len 10) (bytes= ea "parseFloat") (>= nargs 1))
            (hle-avm1-parse-float cpu sp nargs base))
+          ((and (= len 5) (bytes= ea "isNaN"))
+           (if (= nargs 0)
+               (hle-avm1-ret cpu base isa.avm1:+t-bool+ 1)
+               (let* ((idx (wrap 16 (- sp 3)))
+                      (v (isa.avm1:avm1-to-f64
+                          (aref (isa.avm1:avm1-tags cpu) idx)
+                          (aref (isa.avm1:avm1-vals cpu) idx))))
+                 (declare (type u16 idx) (type u64 v))
+                 (hle-avm1-ret cpu base isa.avm1:+t-bool+
+                               (if (fnan-p :f64 v) 1 0)))))
+          ((and (= len 8) (bytes= ea "isFinite"))
+           (if (= nargs 0)
+               (hle-avm1-ret cpu base isa.avm1:+t-bool+ 0)
+               (let* ((idx (wrap 16 (- sp 3)))
+                      (v (isa.avm1:avm1-to-f64
+                          (aref (isa.avm1:avm1-tags cpu) idx)
+                          (aref (isa.avm1:avm1-vals cpu) idx))))
+                 (declare (type u16 idx) (type u64 v))
+                 (hle-avm1-ret cpu base isa.avm1:+t-bool+
+                               (if (or (fnan-p :f64 v) (finf-p :f64 v)) 0 1)))))
           ((and (= len 6) (bytes= ea "escape") (>= nargs 1))
            (hle-avm1-escape cpu sp base nargs))
           ((and (= len 11) (bytes= ea "addProperty"))

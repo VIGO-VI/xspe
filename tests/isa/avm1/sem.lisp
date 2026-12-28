@@ -113,6 +113,11 @@
                    (action-push (:i32 456) (:i32 2) (:i32 1))
                    (action-string-extract) (action-char-to-ascii)
                    (action-push (:i32 789)) (action-char-to-ascii)
+                   (action-end)))
+      ("setv" 200 ((action-push (:i32 7) (:i32 42)) (action-set-variable)
+                   (action-push (:str "7")) (action-get-variable)
+                   (action-push :undef (:i32 99)) (action-set-variable)
+                   (action-push :null (:i32 88)) (action-set-variable)
                    (action-end))))))
 
 (defmacro run-all-cases ()

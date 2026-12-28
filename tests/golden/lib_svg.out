@@ -15,4 +15,9 @@ path: cnt=10
   3 end=65,20 c1=55,30 c2=65,30
   4 end=70,25 rx=5 flags=2
   5 end=10,20
+xf: ok=1 p=(10,22)
+vb: sc=2 tx=0 ty=50
+c1: ok=1 rgb=255,136,0
+c2: ok=1 r>1=1 a50=50
+c3: ok=1 hdr_r=2
 [exit 0]

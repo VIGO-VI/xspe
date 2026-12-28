@@ -12,6 +12,8 @@ branch and ingested upstream first.
 | `package.lisp` | Package definition (`LIB.SVG`). |
 | `xml.lisp` | Streaming static-subset XML tokenizer over guest memory: elements, attributes, text, named and numeric entities, and refusal of `<script>` and external URIs (`FMT-E-UNSUPPORTED`). |
 | `path.lisp` | SVG path `d` command parser (`M/m`, `L/l`, `H/h`, `V/v`, `C/c`, `S/s`, `Q/q`, `T/t`, `A/a`, `Z/z`) producing absolute segment records into caller-supplied flat typed arrays. |
+| `xform.lisp` | 2x3 affine transforms (`matrix`, `translate`, `scale`, `rotate`, `skewX`, `skewY`), range-reduced `cos`/`sin`, and `viewBox` (`xMidYMid meet`) fitting. |
+| `color.lisp` | CSS Color 4 parser into extended-range linear sRGB (`#hex`, `rgb`/`rgba`, `color(srgb-linear|display-p3|rec2020 ...)` with gamut matrices, core named colours). |
 | `files.cmake` | Defines `XSPE_SVG` (not appended to `XSPE_LIB` by default). |
 
 ## Tests

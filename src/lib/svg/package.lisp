@@ -14,4 +14,10 @@
    ;; path.lisp
    #:+svg-seg-move+ #:+svg-seg-line+ #:+svg-seg-quad+ #:+svg-seg-cubic+
    #:+svg-seg-arc+ #:+svg-seg-close+
-   #:svg-parse-num #:svg-path-parse))
+   #:svg-parse-num #:svg-path-parse
+   ;; xform.lisp
+   #:svg-cos-sin #:svg-xf-ident #:svg-xf-mul #:svg-xf-apply
+   #:svg-xf-parse #:svg-viewbox-fit
+   ;; color.lisp
+   #:svg-srgb-to-lin #:svg-lin-to-srgb8 #:svg-p3-to-linsrgb
+   #:svg-rec2020-to-linsrgb #:svg-color-parse))

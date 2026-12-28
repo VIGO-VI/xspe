@@ -24,6 +24,7 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/hid.lisp
     ${CMAKE_CURRENT_LIST_DIR}/hidkeys.lisp
     ${CMAKE_CURRENT_LIST_DIR}/hidpc.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/hidus.lisp
     ${CMAKE_CURRENT_LIST_DIR}/hidpath.lisp
     ${CMAKE_CURRENT_LIST_DIR}/audout.lisp
     ${CMAKE_CURRENT_LIST_DIR}/sound.lisp

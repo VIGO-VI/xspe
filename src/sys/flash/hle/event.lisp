@@ -108,6 +108,7 @@
      (when (and (>= nargs 1) (= (tag-at (+ ridx 1)) isa.avm2:+t-obj+) (/= (val-at (+ ridx 1)) 0))
        (isa.avm2:avm2-obj-set cpu o (lit "__hle_target") isa.avm2:+t-obj+ (val-at (+ ridx 1))))
      0)
+    ((= rec (api-class "SimpleButton")) (button-construct cpu o ridx nargs) 0)
     ((= rec (api-class "ColorTransform"))
      (macrolet ((fields ()
                   `(progn ,@(loop for n in *color-fields* for i from 0
@@ -234,10 +235,9 @@
   (let ((at (isa.avm2:avm2-sp cpu)) (n 0) (cap (b2i (= phase 1))))
     (declare (type u16 at) (type u32 n cap))
     ;; the listeners wait on the stack, as one of them can add or remove another
-    (dotimes (i *hle-lst-n*)
-      (when (and (= (aref *hle-lst-obj* i) o) (= (aref *hle-lst-tag* i) isa.avm2:+t-fn+)
-                 (= (aref *hle-lst-cap* i) cap) (= (hle-listener-same-key (aref *hle-lst-key* i) typ) 1))
-        (avm2-push-rt cpu isa.avm2:+t-fn+ (aref *hle-lst-val* i))
+    (do-listeners (fn c o typ)
+      (when (= c cap)
+        (avm2-push-rt cpu isa.avm2:+t-fn+ fn)
         (setq n (+ n 1))))
     (when (> n 0)
       (isa.avm2:avm2-obj-set cpu ev *hle-ev-target-str* isa.avm2:+t-obj+ (wrap 64 target))

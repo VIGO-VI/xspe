@@ -181,7 +181,8 @@
     (when (or (/= tag isa.avm2:+t-obj+) (= o 0)) (return-from hle-sys-call 0))
     (setq rec (avm2-obj-cls o))
     (cond
-      ((or (= (hle-event-call cpu o rec a nargs base) 1) (= (hle-prop-call cpu o rec a nargs base) 1))
+      ((or (= (hle-event-call cpu o rec a nargs base) 1) (= (hle-prop-call cpu o rec a nargs base) 1)
+           (= (hle-mouse-call cpu o rec a nargs base) 1))
        (when (= *vm2-err* 1) (return-from hle-sys-call 1))
        (setq rt *rt-find-tag* rv *rt-find-val*))
       ((and (= rec *hle-date-class*) (= (date-call cpu o a base nargs) 1)) (setq rt *date-rt* rv *date-rv*))
@@ -204,6 +205,10 @@
        (setq rt isa.avm2:+t-str+
              rv (wrap 64 (if (= (vm2-family o) (api-class "Dictionary")) (lit "Dictionary") (lit "ByteArray")))))
       ((and (= rec *hle-stage-class*) (= a (lit "invalidate"))) nil)
+      ;; a clip with no timeline has one frame
+      ((and (or (= a (lit "nextFrame")) (= a (lit "prevFrame"))) (= (avm2-mov-of-obj o) #xFFFF)
+            (= (sys-child-of rec (api-class "MovieClip")) 1))
+       nil)
       ((and (= a (lit "getColorBoundsRect")) (>= nargs 2)
             (= (sys-child-of rec *hle-bitmapdata-class*) 1))
        (setq rt isa.avm2:+t-obj+

@@ -153,6 +153,7 @@ static char pad_line[512];
 static int pad_pending;                 /* pad_line holds the next script line */
 static uint64_t pad_line_frame;
 static uint64_t pad_touch[2];           /* the touch panels: host_pointer's value, 0 when not touched */
+static uint64_t pad_hover;              /* the script's mouse: host_pointer's value, 0 before the first place */
 
 static uint32_t pad_axis(const char *v)
 {
@@ -315,7 +316,7 @@ uint32_t CTIL_N(host_key_event)(void)
 
 /* one pad command onto a pad's state: press NAME, release NAME, stick L|R X Y
    (-1..1, y down positive), touch front|rear X Y (0..1 from the top left),
-   untouch front|rear, neutral -> 0, or -1 when it is not a pad command */
+   untouch front|rear, hover X Y (the mouse with no button), neutral -> 0, or -1 when it is not a pad command */
 static int pad_command_on(const char *line, uint32_t *digital, uint32_t *axes, uint64_t touch[2])
 {
 	char verb[32], a[32], b[32], c[32];
@@ -343,7 +344,11 @@ static int pad_command_on(const char *line, uint32_t *digital, uint32_t *axes, u
 		return 0;
 	}
 	if (n == 4 && !strcmp(verb, "touch") && (!strcmp(a, "front") || !strcmp(a, "rear"))) {
-		touch[a[0] == 'r'] = (uint64_t)1 << 32 | pad_place(b) << 16 | pad_place(c);
+		pad_hover = touch[a[0] == 'r'] = (uint64_t)1 << 32 | pad_place(b) << 16 | pad_place(c);
+		return 0;
+	}
+	if (n == 3 && !strcmp(verb, "hover")) {
+		pad_hover = (uint64_t)1 << 32 | pad_place(a) << 16 | pad_place(b);
 		return 0;
 	}
 	if (n == 2 && !strcmp(verb, "untouch") && (!strcmp(a, "front") || !strcmp(a, "rear"))) {
@@ -576,7 +581,7 @@ void CTIL_N(host_pad_script_step)(uint64_t frame)
 /* a platform with no files to read: no script, no hand; the keys are the back end's alone */
 static int pad_scripted;
 static uint32_t pad_digital, pad_axes = 0x80808080u, live_digital, live_axes = 0x80808080u;
-static uint64_t pad_touch[2];
+static uint64_t pad_touch[2], pad_hover;
 
 static int stick_moved(uint32_t axes, int right)
 {
@@ -712,15 +717,15 @@ uint32_t CTIL_N(host_pad_axes)(uint32_t port)
 }
 
 /* a touch panel: the script's touches when a script drives the pad, else the back end's pointer
-   (panel 0 front, 1 rear, 2..4 simultaneous multi-touch pointers on front touchscreen) */
+   (panel 0 front, 1 rear, 2..4 simultaneous multi-touch pointers on front touchscreen, CTIL_HID_HOVER the mouse) */
 uint64_t CTIL_N(host_pointer)(uint32_t panel)
 {
 	uint32_t x, y;
 	int r;
-	if (panel > 4)
+	if (panel > CTIL_HID_HOVER)
 		return 0;
 	if (pad_scripted)
-		return panel < 2 ? pad_touch[panel] : 0;
+		return panel < 2 ? pad_touch[panel] : panel == CTIL_HID_HOVER ? pad_hover : 0;
 	r = dev_pointer(panel, &x, &y);
 	if (r >= 0)
 		return (uint64_t)1 << 32 | (r > 0 ? (uint64_t)1 << 33 : 0) | (uint64_t)x << 16 | y;

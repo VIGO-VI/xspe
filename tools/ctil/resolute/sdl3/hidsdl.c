@@ -271,13 +271,13 @@ int CTIL_N(hidb_pointer)(uint32_t panel, uint32_t *x, uint32_t *y)
 	uint32_t k;
 	SDL_MouseButtonFlags b;
 	SDL_Window *focus;
-	if (!CTIL_N(sdl3_window)() || panel > 1)
+	if (!CTIL_N(sdl3_window)() || (panel > 1 && panel != CTIL_HID_HOVER))
 		return -1;
 	SDL_PumpEvents();
 	b = SDL_GetMouseState(&fx, &fy);
 	focus = SDL_GetMouseFocus();
-	if (!(b & (panel ? SDL_BUTTON_RMASK : SDL_BUTTON_LMASK)) || !focus || !SDL_GetWindowSize(focus, &w, &h) ||
-	    w <= 0 || h <= 0)
+	if ((panel != CTIL_HID_HOVER && !(b & (panel ? SDL_BUTTON_RMASK : SDL_BUTTON_LMASK))) || !focus ||
+	    !SDL_GetWindowSize(focus, &w, &h) || w <= 0 || h <= 0)
 		return -1;
 	for (k = 0; k < CTIL_WIN_N; k++)
 		if (CTIL_N(win_native)(k, CTIL_WIN_NATIVE_SDL) == (void *)focus)

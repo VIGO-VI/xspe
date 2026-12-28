@@ -76,6 +76,7 @@
 
 (defun machine-run (until)
   (declare (type u64 until) (ignorable until))
+  (input-frame)
   (let ((k (rt-slice +slice+)))
     (setq *flash-insns* (+ *flash-insns* k) *flash-slices* (+ *flash-slices* 1))
     (when (= *rt-vm* +vm-avm1+)

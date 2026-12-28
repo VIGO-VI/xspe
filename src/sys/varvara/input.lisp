@@ -28,27 +28,6 @@
 (defparameter *key-buttons* 0)          ; the buttons the keyboard holds
 (defparameter *mouse-last* 0)           ; the last frame's state and position
 
-(eval-when (:compile-toplevel :load-toplevel :execute)
-  ;; HID usages 04h-38h ([HID-UT] page 7) as US characters, unshifted and shifted
-  (defparameter *usage-chars*
-    '((#x04 "abcdefghijklmnopqrstuvwxyz" "ABCDEFGHIJKLMNOPQRSTUVWXYZ")
-      (#x1e "1234567890" "!@#$%^&*()")
-      (#x2c " -=[]\\" " _+{}|")
-      (#x33 ";'`,./" ":\"~<>?")))
-  (defun usage-table (shifted)
-    (let ((v (make-list 128 :initial-element 0)))
-      (dolist (e *usage-chars*)
-        (loop for c across (if shifted (third e) (second e)) for u from (first e)
-              do (setf (nth u v) (char-code c))))
-      (setf (nth #x28 v) #x0d (nth #x29 v) #x1b (nth #x2a v) #x08 (nth #x2b v) #x09 (nth #x4c v) #x7f)
-      v)))
-
-(defmacro def-usage-table (name shifted)
-  `(progn (defparameter ,name (make-array 128 :element-type 'u8 :initial-contents ',(usage-table shifted)))
-          (declaim (type (simple-array u8 (128)) ,name))))
-(def-usage-table *usage-plain* nil)
-(def-usage-table *usage-shift* t)
-
 (defun key-button (usage)
   "the Controller's button of HID USAGE, or 0"
   (declare (type u32 usage))
@@ -67,10 +46,8 @@
           (if press
               (setq *key-buttons* (logior *key-buttons* b))
               (setq *key-buttons* (logand *key-buttons* (logxor b #xff))))
-          (when (and press (< usage 128))
-            (let ((c (if (or (logbitp 25 e) (logbitp 29 e))
-                         (aref *usage-shift* usage)
-                         (aref *usage-plain* usage))))
+          (when press
+            (let ((c (hid-us-char e)))
               (when (/= c 0)
                 (uxn-set-dev8 #x83 c)
                 (vv-eval vector)

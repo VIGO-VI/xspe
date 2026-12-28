@@ -124,7 +124,8 @@
     ;; input paths (hidpath.lisp)
     #:host-kbd-byte #:host-kbd-feed #:*ref-kbd-bytes* #:*hid-sources* #:hid-host-delivers #:hid-input-host
     #:hid-script-layer-p #:hid-ops-price #:hid-ops-add #:hid-path-choose #:hid-path-report #:*hid-path-decisions*
-    #:hid-path-forced #:hid-build-prop #:*hid-set1* #:hid-set1-inverse #:*hid-set1-replies* #:hid-set1-step #:hid-pad-kbd-table
+    #:hid-path-forced #:hid-build-prop #:*hid-us-plain* #:*hid-us-shift* #:*hid-vk* #:hid-us-char #:hid-vk
+    #:*hid-set1* #:hid-set1-inverse #:*hid-set1-replies* #:hid-set1-step #:hid-pad-kbd-table
     #:hid-pad-kbd-refusal #:hid-keypad-bits #:hid-pad-kbd-byte #:hid-pad-guest-bit
     ;; a machine's sound output, declared (sound.lisp)
     #:+sound-block-frames+ #:+sound-block-bytes+ #:+sound-blocks+

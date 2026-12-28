@@ -10,6 +10,7 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/font.lisp
     ${CMAKE_CURRENT_LIST_DIR}/sound.lisp
     ${CMAKE_CURRENT_LIST_DIR}/vm2.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/input.lisp
     ${CMAKE_CURRENT_LIST_DIR}/rt.lisp
     ${CMAKE_CURRENT_LIST_DIR}/gen/globals.lisp
     ${CMAKE_CURRENT_LIST_DIR}/gc.lisp)

@@ -149,7 +149,7 @@ int CTIL_N(hidb_pointer)(uint32_t panel, uint32_t *x, uint32_t *y)
 	uint32_t k = x11_pw < CTIL_WIN_N ? x11_pw : 0;
 	uint32_t p = CTIL_N(win).pixels[k], w = p & 0xFFFF, h = p >> 16;
 	int32_t px = x11_px, py = x11_py;
-	if (panel > 1 || !(x11_buttons & (panel ? 4u : 1u)) || !w || !h)
+	if ((panel != CTIL_HID_HOVER && (panel > 1 || !(x11_buttons & (panel ? 4u : 1u)))) || !w || !h)
 		return -1;
 	px = px < 0 ? 0 : px >= (int32_t)w ? (int32_t)w - 1 : px;
 	py = py < 0 ? 0 : py >= (int32_t)h ? (int32_t)h - 1 : py;

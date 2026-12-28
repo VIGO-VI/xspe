@@ -138,11 +138,11 @@ int CTIL_N(hidb_pointer)(uint32_t panel, uint32_t *x, uint32_t *y)
 	RECT r;
 	HWND under;
 	uint32_t k, b, tb;
-	if (panel > 1)
+	if (panel > 1 && panel != CTIL_HID_HOVER)
 		return -1;
 	b = __atomic_load_n(&buttons, __ATOMIC_ACQUIRE);
 	tb = __atomic_load_n(&touch_buttons, __ATOMIC_ACQUIRE);
-	if (!((b | tb) & (1u << panel)) || !GetCursorPos(&p))
+	if ((panel != CTIL_HID_HOVER && !((b | tb) & (1u << panel))) || !GetCursorPos(&p))
 		return -1;
 	under = WindowFromPoint(p);
 	for (k = 0; k < CTIL_WIN_N; k++)
@@ -152,7 +152,7 @@ int CTIL_N(hidb_pointer)(uint32_t panel, uint32_t *x, uint32_t *y)
 		return -1;
 	if (CTIL_N(win_point)(k, (uint32_t)p.x, (uint32_t)p.y, (uint32_t)r.right, (uint32_t)r.bottom, x, y) != 0)
 		return -1;
-	return (tb & (1u << panel)) ? 1 : 0;
+	return panel != CTIL_HID_HOVER && (tb & (1u << panel)) ? 1 : 0;
 }
 
 uint64_t CTIL_N(hidb_now)(void)

@@ -153,6 +153,7 @@
 (defconstant +ve-own+ 24)               ; the class record that declares it
 (defconstant +ve-set+ 28)               ; setter: method index plus one, or 0
 (defconstant +ve-sown+ 32)
+(defconstant +ve-class+ 36)             ; the trait of a class: its index in the owner's unit plus one, or 0
 (defconstant +ve-size+ 40)
 
 (defconstant +vk-slot+ 1)
@@ -370,6 +371,17 @@
               0))
         0)))
 
+;; the loaded name and the last result stay as they are
+(defmacro with-name-kept (&body body)
+  (let* ((vars '(*mn-atom* *mn-ns* *mn-set* *mn-unit* *mn-attr* *mn-key* *mn-idx* *mn-ktag* *mn-kval*
+                 *avm2-res-tag* *avm2-res-val*))
+         (old (loop for v in vars collect (gensym (symbol-name v)))))
+    `(let ,(mapcar #'list old vars)
+       (declare (type u32 ,@(subseq old 0 7)) (type u8 ,(nth 7 old) ,(nth 9 old))
+                (type u64 ,(nth 8 old) ,(nth 10 old)))
+       ,@body
+       (setq ,@(mapcan #'list vars old)))))
+
 (defun avm2-mn-type (cpu unit mn)
   "the type that multiname MN of UNIT names: a code or a class record. The loaded name is kept."
   (declare (type avm2 cpu) (type u32 unit mn))
@@ -379,17 +391,13 @@
     (let ((r (mem-read 32 (+ e abc-mn-run))))
       (declare (type u32 r))
       (when (/= r 0) (return-from avm2-mn-type r))
-      (let ((a *mn-atom*) (ns *mn-ns*) (set *mn-set*) (un *mn-unit*) (at *mn-attr*) (key *mn-key*)
-            (idx *mn-idx*) (kt *mn-ktag*) (kv *mn-kval*) (rt *avm2-res-tag*) (rv *avm2-res-val*))
-        (declare (type u32 a ns set un at key idx) (type u8 kt rt) (type u64 kv rv))
+      (with-name-kept
         (avm2-mn-static cpu unit mn)
         (setq r (avm2-atom-type cpu *mn-atom*))
-        (when (= r 0) (setq r (avm2-dom-class cpu)))
-        (setq *mn-atom* a *mn-ns* ns *mn-set* set *mn-unit* un *mn-attr* at *mn-key* key
-              *mn-idx* idx *mn-ktag* kt *mn-kval* kv *avm2-res-tag* rt *avm2-res-val* rv)
-        (if (= r 0)
-            +ty-later+
-            (progn (mem-write 32 (+ e abc-mn-run) r) r))))))
+        (when (= r 0) (setq r (avm2-dom-class cpu))))
+      (if (= r 0)
+          +ty-later+
+          (progn (mem-write 32 (+ e abc-mn-run) r) r)))))
 
 (defun avm2-type-default (cpu ty)
   "the value of a variable of type TY without an initialiser, into *AVM2-RES-...*"
@@ -411,32 +419,57 @@
          (with-isa (avm2) (mem 32 (+ (wrap 32 val) +avm2-obj-cls+))))
         (t 0)))
 
+(defun avm2-mn-decl (cpu unit mn)
+  "the trait of the class that multiname MN of UNIT names, whose script did not run yet, or 0"
+  (declare (type avm2 cpu) (type u32 unit mn))
+  (let ((v 0))
+    (declare (type u32 v))
+    (with-name-kept
+      (avm2-mn-static cpu unit mn)
+      (let* ((d (avm2-vt-find cpu (avm2-domain cpu) 0)) (scr (if (= d 0) 0 (mem-read 32 (+ d +ve-slot+)))))
+        (declare (type u32 d scr))
+        (when (and (/= scr 0) (/= (logand (mem-read 32 (+ scr +avm2-cls-flags+)) +cf-script+) 0))
+          (setq v (avm2-vt-exact (mem-read 32 (+ scr +avm2-cls-vt+)) *mn-atom* (mem-read 32 (+ d +ve-ns+)))))))
+    (if (and (/= v 0) (/= (mem-read 32 (+ v +ve-class+)) 0)) v 0)))
+
+(defun avm2-inst-implements (cpu unit inst ty depth)
+  "1 if the class declared at INST in UNIT names the interface TY, or an interface that does. An
+   interface has its declaration from the start, also when the script that makes its class did not run."
+  (declare (type avm2 cpu) (type u32 unit inst ty depth))
+  (when (> depth 16) (return-from avm2-inst-implements 0))
+  (let ((n (mem-read 32 (+ inst abc-i-nintf))) (p (mem-read 32 (+ inst abc-i-intfs))))
+    (declare (type u32 n p))
+    (dotimes (i n 0)
+      (let* ((mn (abc-u30-at p #xFFFFFFFF)) (next *abc-pos*) (it (avm2-mn-type cpu unit mn)))
+        (declare (type u32 mn next it))
+        (cond
+          ((= it ty) (return 1))
+          ((> it 255) (when (= (avm2-class-implements cpu it ty (+ depth 1)) 1) (return 1)))
+          (t
+           (let ((v (avm2-mn-decl cpu unit mn)))
+             (declare (type u32 v))
+             (when (/= v 0)
+               (let* ((u (mem-read 32 (+ (mem-read 32 (+ v +ve-own+)) +avm2-cls-unit+)))
+                      (decl (+ (mem-read 32 (+ u abc-ix-insts))
+                               (* (- (mem-read 32 (+ v +ve-class+)) 1) abc-inst-size))))
+                 (declare (type u32 u decl))
+                 (when (= (avm2-inst-implements cpu u decl ty (+ depth 1)) 1) (return 1)))))))
+        (setq p next)))))
+
 (defun avm2-class-implements (cpu rec ty depth)
   "1 if class REC itself, or an interface it names, names the interface TY"
   (declare (type avm2 cpu) (type u32 rec ty depth))
   (let ((inst (mem-read 32 (+ rec +avm2-cls-inst+))))
     (declare (type u32 inst))
     (when (> depth 16) (return-from avm2-class-implements 0))
-    (when (= inst 0)
-      (let ((a (mem-read 32 (+ rec +avm2-cls-if0+))) (b (mem-read 32 (+ rec +avm2-cls-if1+)))
-            (sup (if (= depth 0) 0 (mem-read 32 (+ rec +avm2-cls-sup+)))))
-        (declare (type u32 a b sup))
-        (return-from avm2-class-implements
+    (if (= inst 0)
+        (let ((a (mem-read 32 (+ rec +avm2-cls-if0+))) (b (mem-read 32 (+ rec +avm2-cls-if1+)))
+              (sup (if (= depth 0) 0 (mem-read 32 (+ rec +avm2-cls-sup+)))))
+          (declare (type u32 a b sup))
           (b2i (or (and (/= a 0) (or (= a ty) (= (avm2-class-implements cpu a ty (+ depth 1)) 1)))
                    (and (/= b 0) (or (= b ty) (= (avm2-class-implements cpu b ty (+ depth 1)) 1)))
-                   (and (/= sup 0) (or (= sup ty) (= (avm2-class-implements cpu sup ty (+ depth 1)) 1))))))))
-    (let ((n (mem-read 32 (+ inst abc-i-nintf))) (p (mem-read 32 (+ inst abc-i-intfs)))
-          (unit (mem-read 32 (+ rec +avm2-cls-unit+))))
-      (declare (type u32 n p unit))
-      (dotimes (i n 0)
-        (let ((mn (abc-u30-at p #xFFFFFFFF)))
-          (declare (type u32 mn))
-          (setq p *abc-pos*)
-          (let ((it (avm2-mn-type cpu unit mn)))
-            (declare (type u32 it))
-            (when (or (= it ty)
-                      (and (> it 255) (= (avm2-class-implements cpu it ty (+ depth 1)) 1)))
-              (return 1))))))))
+                   (and (/= sup 0) (or (= sup ty) (= (avm2-class-implements cpu sup ty (+ depth 1)) 1))))))
+        (avm2-inst-implements cpu (mem-read 32 (+ rec +avm2-cls-unit+)) inst ty depth))))
 
 (defun avm2-class-is (cpu rec ty)
   "1 if class record REC is the class record TY, extends it or implements it"
@@ -553,6 +586,7 @@
                  (mem-write 32 (+ e +ve-kind+) (if (= kind 0) +vk-slot+ +vk-const+))
                  (mem-write 32 (+ e +ve-slot+) s)
                  (mem-write 32 (+ e +ve-type+) (if (= kind 4) 0 type))
+                 (mem-write 32 (+ e +ve-class+) (if (= kind 4) (+ m 1) 0))
                  (mem-write 32 (+ e +ve-own+) rec)
                  (if (/= vi 0)
                      (avm2-const-val cpu unit vi vk)

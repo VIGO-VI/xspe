@@ -14,7 +14,7 @@
 (eval-when (:compile-toplevel :load-toplevel :execute)
   ;; large tables, or tables of another heap, that RT-MARK-GLOBALS leaves out
   (defparameter *gc-no-roots*
-    '(*dl* *hle-swf-save-dl*                    ; RT-MARK-DISPLAY reads the entries in use
+    '(*dl* *hle-swf-save-dl* *mv-obj*           ; RT-TRACE-CLIPS reads the entries in use
       *hle-swf-sv-ch-slot* *rt-sym-of*          ; numbers of characters and of symbols
       *se-next* *se-live* *row-next*            ; numbers of edges
       *dr-fcol* *dr-lcol* *dr-fmat*             ; colours and matrices
@@ -106,13 +106,51 @@
          (dotimes (i (* (aref ,count mid) +dl-size+))
            (gch-mark (aref ,table (+ base i))))))))
 
-(defun rt-mark-display ()
-  (gc-mark-entries *dl* *mv-used* *mv-count*)
-  (hle-mark-saved-display)
+(declaim (type (simple-array u8 (2048)) *mv-kept*) (type u32 *mv-made* *mv-spare*))
+(defparameter *mv-kept* (make-array +mv-max+ :element-type '(unsigned-byte 8) :initial-element 0))
+(defparameter *mv-spare* (floor +mv-max+ 2)) ; the clips to make before a collection for their slots
+
+(defun rt-trace-clips ()
+  "GCH-TRACE, and mark the display entries of each clip whose object is kept: a clip that no script
+   and no other clip holds goes, with its children"
+  (dotimes (m +mv-max+) (setf (aref *mv-kept* m) 0))
+  (loop
+    (let ((more 0))
+      (declare (type u32 more))
+      (gch-trace)
+      (dotimes (m +mv-max+)
+        (when (and (= (aref *mv-used* m) 1) (= (aref *mv-kept* m) 0)
+                   (or (= m 0) (= (aref *mv-obj* m) 0) (= (gch-live-p (aref *mv-obj* m)) 1)))
+          (setf (aref *mv-kept* m) 1)
+          (setq more 1)
+          (gch-mark (aref *mv-obj* m))
+          (dotimes (i (* (aref *mv-count* m) +dl-size+))
+            (gch-mark (aref *dl* (+ (dl-base (wrap 16 m)) i))))))
+      (when (= more 0) (return))))
   nil)
 
-(declaim (notinline hle-mark-saved-display))
+(defun rt-free-clips ()
+  "after a collection: free the slots of the clips that it did not keep"
+  (macrolet ((each-lost (&body body)
+               `(dotimes (m +mv-max+)
+                  (when (and (= (aref *mv-used* m) 1) (= (aref *mv-kept* m) 0)) ,@body))))
+    ;; their objects are gone already
+    (each-lost
+      (setf (aref *mv-obj* m) 0)
+      (dotimes (i +mv-dl-max+)
+        (setf (aref *dl* (+ (dl-base (wrap 16 m)) (* i +dl-size+) +dl-obj+)) 0)))
+    (each-lost (mv-free (wrap 16 m))))
+  (let ((n 0))
+    (declare (type u32 n))
+    (dotimes (m +mv-max+) (setq n (+ n (aref *mv-used* m))))
+    (setq *mv-made* 0 *mv-spare* (max 16 (floor (- +mv-max+ n) 2))))
+  nil)
+
+(declaim (notinline hle-mark-saved-display hle-cast-sweep))
 (defun hle-mark-saved-display ()
+  nil)
+
+(defun hle-cast-sweep ()
   nil)
 
 (defun rt-collect (cpu)
@@ -121,15 +159,17 @@
   (gch-begin)
   (rt-mark-cpu cpu)
   (rt-mark-main-units)
-  (rt-mark-display)
+  (hle-mark-saved-display)
   (rt-mark-globals)
-  (gch-trace)
+  (rt-trace-clips)
   (isa.avm2:avm2-atom-sweep)
+  (hle-cast-sweep)
   (gch-end)
+  (rt-free-clips)
   nil)
 
 (defun rt-gc-point (cpu)
   "collect if it is worth its time"
   (declare (type isa.avm2:avm2 cpu))
-  (when (= (gch-due-p) 1) (rt-collect cpu))
+  (when (or (= (gch-due-p) 1) (and (> *mv-made* *mv-spare*) (= *gch-floor* 0))) (rt-collect cpu))
   nil)

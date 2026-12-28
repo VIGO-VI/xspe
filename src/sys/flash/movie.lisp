@@ -57,6 +57,7 @@
 (defparameter *mv-total* (make-array +mv-max+ :element-type '(unsigned-byte 16) :initial-element 0))
 (defparameter *mv-playing* (make-array +mv-max+ :element-type '(unsigned-byte 8) :initial-element 0))
 (defparameter *mv-count* (make-array +mv-max+ :element-type '(unsigned-byte 16) :initial-element 0))
+(defparameter *mv-made* 0)              ; the clips made since the last collection (gc.lisp)
 (defparameter *mv-obj* (make-array +mv-max+ :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *mv-fresh* (make-array +mv-max+ :element-type '(unsigned-byte 8) :initial-element 0))
 ;; last timeline frame whose AVM2 frame scripts ran, per movie slot
@@ -417,6 +418,7 @@
     (draw-clear mid)
     (mv-clear mid)
     (hle-movie-created *rt-avm1* mid)
+    (setq *mv-made* (+ *mv-made* 1))
     mid))
 
 (defun mv-define-tag-p (ttype)
@@ -1664,6 +1666,8 @@
 (defconstant +btn-max+ 256)
 
 (defparameter *ptr-x* 0)
+(defparameter *ptr-seen* 0)             ; 1 once the mouse had a place
+(defparameter *key-char* 0)             ; the character of the key that changes now, 0 for none
 (defparameter *ptr-y* 0)
 (defparameter *ptr-down* 0)
 

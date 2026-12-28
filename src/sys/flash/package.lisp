@@ -5,7 +5,7 @@
   (:use :cl :core :lib)
   (:export
     ;; loader and runtime (link.lisp, rt.lisp)
-    #:rt-load #:rt-start #:audio-start #:rt-slice #:rt-going-p #:rt-run #:rt-report
+    #:rt-load #:rt-start #:audio-start #:rt-slice #:input-frame #:rt-going-p #:rt-run #:rt-report
     #:movie-reset #:movie-run #:movie-render #:hle-avm2-render
     #:*flash-stage-w* #:*flash-stage-h* #:*flash-bg*
     #:*fb-ea* #:*fb-w* #:*fb-h* #:*fb-ok*

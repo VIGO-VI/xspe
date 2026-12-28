@@ -56,6 +56,7 @@ static inline uint64_t CTIL_N(host_hid_stamp)(uint32_t slot)
 /* the interfaces of src/lib/hosts.lisp, on the abstract state */
 uint64_t CTIL_N(host_pad_state)(uint32_t port);
 uint32_t CTIL_N(host_pad_axes)(uint32_t port);
+#define CTIL_HID_HOVER 5u /* host_pointer's panel that is the mouse with no button needed */
 uint64_t CTIL_N(host_pointer)(uint32_t panel);
 uint32_t CTIL_N(host_key_event)(void);
 void CTIL_N(host_pad_script_step)(uint64_t frame);
@@ -71,7 +72,8 @@ void CTIL_N(host_kbd_feed)(uint32_t b);
  * them -> 0, or -1 when the slot has no device; keys: the keys down by usage (CTIL_HID_KEYS bytes, the
  * back end's own array, read in place), or NULL; key_event: the next key event, oldest first, as
  * host_key_event gives it -> 0, or -1 for none; pointer: touch panel PANEL as host_pointer's x and y -> 0 for mouse
- * or unknown, 1 for a finger/touch, or -1 when not touched; now: the back end's monotonic clock, nanoseconds (its stamps' clock); stamp: the
+ * or unknown, 1 for a finger/touch, or -1 when not touched, and CTIL_HID_HOVER the mouse whatever its buttons, -1 where
+ * the host has none; now: the back end's monotonic clock, nanoseconds (its stamps' clock); stamp: the
  * newest event of SLOT's device on that clock */
 void CTIL_N(hidb_pump)(void);
 int CTIL_N(hidb_pad)(uint32_t slot, uint32_t *buttons, int16_t axis[6]);

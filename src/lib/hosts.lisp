@@ -632,7 +632,8 @@
 ;; unknown source, then where, x in bits 16..31 and y in bits 0..15, each
 ;; 0..65535 across the window from its top left. The unix resolute: a pad
 ;; script's touch commands, else SDL 3 (the mouse's left button touches the
-;; front, its right button the rear). Reference: not touched.
+;; front, its right button the rear). PANEL 5 is the mouse with no button needed, 0 on a host that has none.
+;; Reference: not touched.
 (defhost host-pointer ((panel u32)) u64
   0)
 

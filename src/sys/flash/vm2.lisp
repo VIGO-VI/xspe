@@ -1407,11 +1407,10 @@
                  (logior (mem 32 (+ o isa.avm2:+avm2-obj-flags+)) isa.avm2:+of-fixed+))))
     (return-from vm2-construct-native (vm2-result cpu ridx isa.avm2:+t-obj+ (wrap 64 o) drop)))
   (hle-avm2-construct cpu (isa.avm2:avm2-class-family rec) o ridx nargs)
-  (when (and (= *vm2-err* 0) (= *rt-stop* +rt-ok+)
-             (/= (cls-word (avm2-obj-cls o) isa.avm2:+avm2-cls-inst+) 0))
+  (when (and (= *vm2-err* 0) (= *rt-stop* +rt-ok+))
     ;; a class of a symbol gets its character here, before the rest of its constructor runs
     (hle-avm2-symbol-attach cpu o)
-    (hle-avm2-construct-kids cpu o))
+    (when (/= (cls-word (avm2-obj-cls o) isa.avm2:+avm2-cls-inst+) 0) (hle-avm2-construct-kids cpu o)))
   (when (or (= *vm2-err* 1) (/= *rt-stop* +rt-ok+)) (return-from vm2-construct-native (vm2-native-done cpu 3)))
   (vm2-result cpu ridx isa.avm2:+t-obj+ (wrap 64 o) drop))
 

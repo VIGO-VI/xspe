@@ -1601,7 +1601,7 @@
   (declare (type u32 s mb cx-base) (type u8 st))
   (button-parse s)
   (let ()
-    (let ((want (cond ((= st 2) 4) ((= st 1) 2) (t 1)))
+    (let ((want (cond ((= st 3) 8) ((= st 2) 4) ((= st 1) 2) (t 1)))
           (lvl (floor mb 6)))
       (declare (type u32 want lvl))
       (dotimes (k *btn-n*)

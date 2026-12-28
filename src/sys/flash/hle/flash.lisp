@@ -14817,7 +14817,7 @@
 (defun hle-avm2-start (cpu)
   (declare (type isa.avm2:avm2 cpu))
   (setq *hle-timer-n* 0 *hle-cb-n* 0 *hle-pend-n* 0 *hle-clip-n* 0 *hle-in-n* 0
-        *hle-lst-n* 0 *hle-pend-ev-n* 0 *hle-amf-alias-n* 0 *hle-dict-n* 0
+        *listen-any* 0 *cast-tab* 0 *cast-n* 0 *cast-cap* 0 *hle-pend-ev-n* 0 *hle-amf-alias-n* 0 *hle-dict-n* 0
         *tree-new* 0 *hle-focus* 0 *hle-input-ev* 0 *hle-input-def-kind* 0 *hle-input-def-obj* 0
         *hle-input-def-key* 0 *hle-tab-n* 0 *hle-tab-custom* 0)
   (hle-avm2-snap-clear)
@@ -18146,9 +18146,8 @@
                                 (/= tg isa.avm2:+t-null+)
                                 (= (isa.avm2:avm2-to-bool tg vl) 1))
                        (setq cap 1)))))
-               (hle-listener-add obj typ
-                                 (aref (isa.avm2:avm2-tags cpu) a1)
-                                 (aref (isa.avm2:avm2-vals cpu) a1)
+               (hle-listener-add cpu obj typ
+                                 (if (= (tag-at a1) isa.avm2:+t-fn+) (val-at a1) 0)
                                  cap
                                  (if (>= nargs 4)
                                      (sext 32 (isa.avm2:avm2-to-i32 (tag-at (+ base 4)) (val-at (+ base 4))))
@@ -18187,7 +18186,7 @@
                            (/= tg isa.avm2:+t-null+)
                            (= (isa.avm2:avm2-to-bool tg vl) 1))
                   (setq cap 1)))))
-          (hle-listener-remove (wrap 32 rval) ka la cap)
+          (hle-listener-remove cpu (wrap 32 rval) ka la cap)
           (setf (isa.avm2:avm2-sp cpu) base)
           (when (/= retp 0) (avm2-push-rt cpu isa.avm2:+t-undef+ 0))
           (return-from hle-avm2-call 1))))
@@ -22176,92 +22175,6 @@
         (setq start (+ end 1) i (+ end 1))))
   o))
 
-(defun hle-listener-same-key (a b)
-  "1 if two event type string objects have the same bytes"
-  (declare (type u32 a b))
-  (if (or (= a 0) (= b 0)) 0 (isa.avm2:avm2-str-eq a b)))
-
-(defun hle-listener-move (to from)
-  "copy the listener FROM of the table to the place TO"
-  (declare (type u32 to from))
-  (setf (aref *hle-lst-obj* to) (aref *hle-lst-obj* from)
-        (aref *hle-lst-key* to) (aref *hle-lst-key* from)
-        (aref *hle-lst-tag* to) (aref *hle-lst-tag* from)
-        (aref *hle-lst-val* to) (aref *hle-lst-val* from)
-        (aref *hle-lst-cap* to) (aref *hle-lst-cap* from)
-        (aref *hle-lst-pri* to) (aref *hle-lst-pri* from))
-  nil)
-
-(defun hle-listener-add (obj typ tag val cap pri)
-  "add listener VAL with TAG, capture flag CAP and priority PRI for event type TYP on OBJ -> 1, or 0"
-  (declare (type u32 obj typ) (type u8 tag cap) (type u64 val) (type s32 pri))
-  (when (or (= obj 0) (= typ 0)) (return-from hle-listener-add 0))
-  (let ((n *hle-lst-n*) (at *hle-lst-n*))
-    (declare (type u32 n at))
-    (when (>= n +hle-lst-max+)
-      (host-write-string "flash: more than 4096 event listeners")
-      (host-newline)
-      (return-from hle-listener-add (stop +rt-no-heap+ 0)))
-    (dotimes (i n)
-      (when (and (= (aref *hle-lst-obj* i) obj)
-                 (= (hle-listener-same-key (aref *hle-lst-key* i) typ) 1))
-        (when (and (= (aref *hle-lst-tag* i) tag) (= (aref *hle-lst-val* i) val)
-                   (= (aref *hle-lst-cap* i) cap))
-          (return-from hle-listener-add 1))
-        ;; the listeners of one object and type stand in the order of their priority
-        (when (and (= at n) (< (sext 32 (aref *hle-lst-pri* i)) pri)) (setq at i))))
-    (let ((j n))
-      (declare (type u32 j))
-      (loop while (> j at) do
-        (hle-listener-move j (- j 1))
-        (setq j (- j 1))))
-    (setf (aref *hle-lst-obj* at) obj
-          (aref *hle-lst-key* at) typ
-          (aref *hle-lst-tag* at) tag
-          (aref *hle-lst-val* at) val
-          (aref *hle-lst-cap* at) cap
-          (aref *hle-lst-pri* at) (wrap 32 pri)
-          *hle-lst-n* (+ n 1))
-    1))
-
-(defun hle-listener-remove (obj typ val cap)
-  "remove function listener VAL with capture flag CAP for event type TYP on OBJ -> 1, or 0"
-  (declare (type u32 obj typ) (type u8 cap) (type u64 val))
-  (when (or (= obj 0) (= typ 0)) (return-from hle-listener-remove 0))
-  (let ((n *hle-lst-n*) (i 0) (found 0))
-    (declare (type u32 n i) (type u8 found))
-    (loop while (and (< i n) (= found 0)) do
-      (when (and (= (aref *hle-lst-obj* i) obj)
-                 (= (aref *hle-lst-tag* i) isa.avm2:+t-fn+)
-                 (= (aref *hle-lst-val* i) val)
-                 (= (aref *hle-lst-cap* i) cap)
-                 (= (hle-listener-same-key (aref *hle-lst-key* i) typ) 1))
-        (setq found 1))
-      (setq i (+ i 1)))
-    (if (= found 0)
-        0
-        (let ((j (- i 1)))
-          (declare (type u32 j))
-          (loop while (< j (- n 1)) do
-            (hle-listener-move j (+ j 1))
-            (setq j (+ j 1)))
-          (setq *hle-lst-n* (wrap 32 (- n 1)))
-          1))))
-
-(defun hle-listener-has (obj typ)
-  "1 if OBJ has a function listener for event type TYP"
-  (declare (type u32 obj typ))
-  (when (or (= obj 0) (= typ 0)) (return-from hle-listener-has 0))
-  (let ((n *hle-lst-n*) (i 0) (found 0))
-    (declare (type u32 n i) (type u8 found))
-    (loop while (and (< i n) (= found 0)) do
-      (when (and (= (aref *hle-lst-obj* i) obj)
-                 (= (aref *hle-lst-tag* i) isa.avm2:+t-fn+)
-                 (= (hle-listener-same-key (aref *hle-lst-key* i) typ) 1))
-        (setq found 1))
-      (setq i (+ i 1)))
-    found))
-
 (defun hle-avm2-pending-add-phase (obj ev fv phase)
   "queue one remaining listener call for OBJ and event EV at PHASE -> 1, or 0"
   (declare (type u32 obj ev phase) (type u64 fv))
@@ -22324,11 +22237,10 @@
   (declare (type isa.avm2:avm2 cpu) (type u32 o typ))
   (let ((old *hle-pend-ev-n*) (ev 0) (more 0))
     (declare (type u32 old ev more))
-    (dotimes (i *hle-lst-n*)
-      (when (and (= (aref *hle-lst-obj* i) o) (= (aref *hle-lst-tag* i) isa.avm2:+t-fn+)
-                 (= (aref *hle-lst-cap* i) 0) (= (hle-listener-same-key (aref *hle-lst-key* i) typ) 1))
+    (do-listeners (fn cap o typ)
+      (when (= cap 0)
         (when (= ev 0) (setq ev (hle-avm2-make-event cpu typ o)))
-        (hle-avm2-pending-add o ev (aref *hle-lst-val* i))
+        (hle-avm2-pending-add o ev fn)
         (setq more (+ more 1))))
     ;; the new entries are at the end: turn the queue so that they come first
     (dotimes (i more)
@@ -22390,26 +22302,15 @@
 (defun hle-avm2-event-plan-add (o typ ev phase)
   "append O's listener frames for event EV at PHASE to the dispatch plan -> nil"
   (declare (type u32 o typ ev phase))
-  (when (and (/= o 0) (/= typ 0))
-    (let ((i 0) (n *hle-lst-n*))
-      (declare (type u32 i n))
-      (loop while (< i n) do
-        (when (and (= (aref *hle-lst-obj* i) o)
-                   (= (aref *hle-lst-tag* i) isa.avm2:+t-fn+)
-                   (= (hle-listener-same-key (aref *hle-lst-key* i) typ) 1)
-                   (or (= phase 2)
-                       (if (= phase 1)
-                           (= (aref *hle-lst-cap* i) 1)
-                           (= (aref *hle-lst-cap* i) 0)))
-                   (< *hle-ev-plan-n* +hle-ev-plan-max+))
-          (let ((k *hle-ev-plan-n*))
-            (declare (type u32 k))
-            (setf (aref *hle-ev-plan-obj* k) o
-                  (aref *hle-ev-plan-ev* k) ev
-                  (aref *hle-ev-plan-fv* k) (aref *hle-lst-val* i)
-                  (aref *hle-ev-plan-phase* k) phase
-                  *hle-ev-plan-n* (+ k 1))))
-        (setq i (+ i 1)))))
+  (do-listeners (fn cap o typ)
+    (when (and (= cap (b2i (= phase 1))) (< *hle-ev-plan-n* +hle-ev-plan-max+))
+      (let ((k *hle-ev-plan-n*))
+        (declare (type u32 k))
+        (setf (aref *hle-ev-plan-obj* k) o
+              (aref *hle-ev-plan-ev* k) ev
+              (aref *hle-ev-plan-fv* k) fn
+              (aref *hle-ev-plan-phase* k) phase
+              *hle-ev-plan-n* (+ k 1)))))
   nil)
 
 (defun hle-avm2-event-dispatch (cpu target ev typ base)
@@ -22487,35 +22388,21 @@
   "enter O's listeners for event type TYP with event EV at BASE -> 1 if a frame runs"
   (declare (type isa.avm2:avm2 cpu) (type u32 o typ ev) (type u16 base))
   (when (or (= o 0) (= typ 0)) (return-from hle-avm2-event-enter 0))
-  (let ((i 0) (n *hle-lst-n*) (fi 0) (found 0))
-    (declare (type u32 i n fi) (type u8 found))
-    (loop while (and (< i n) (= found 0)) do
-      (when (and (= (aref *hle-lst-obj* i) o)
-                 (= (aref *hle-lst-tag* i) isa.avm2:+t-fn+)
-                 (= (hle-listener-same-key (aref *hle-lst-key* i) typ) 1))
-        (setq fi i found 1))
-      (setq i (+ i 1)))
-    (if (= found 0)
-        0
-        (progn
-          (let ((j (+ fi 1)) (fv (aref *hle-lst-val* fi)))
-            (declare (type u32 j) (type u64 fv))
-            (loop while (< j n) do
-              (when (and (= (aref *hle-lst-obj* j) o)
-                         (= (aref *hle-lst-tag* j) isa.avm2:+t-fn+)
-                         (= (hle-listener-same-key (aref *hle-lst-key* j) typ) 1))
-                (hle-avm2-pending-add o ev (aref *hle-lst-val* j)))
-              (setq j (+ j 1)))
-            (hle-avm2-event-set-current cpu ev o 2)
-            (setf (aref (isa.avm2:avm2-tags cpu) base) isa.avm2:+t-obj+
-                  (aref (isa.avm2:avm2-vals cpu) base) (wrap 64 o))
-            (when (/= ev 0)
-              (setf (aref (isa.avm2:avm2-tags cpu) (wrap 16 (+ base 1))) isa.avm2:+t-obj+
-                    (aref (isa.avm2:avm2-vals cpu) (wrap 16 (+ base 1))) (wrap 64 ev)))
-            (setf (isa.avm2:avm2-sp cpu) (wrap 16 (+ base (if (/= ev 0) 2 1))))
-            (if (= (avm2-fnval-enter cpu fv (if (/= ev 0) 1 0)) 1)
-                1
-                (progn (setf (isa.avm2:avm2-sp cpu) base) 0)))))))
+  (let ((first 0))
+    (declare (type u64 first))
+    (do-listeners (fn cap o typ)
+      (if (= first 0) (setq first fn) (hle-avm2-pending-add o ev fn)))
+    (when (= first 0) (return-from hle-avm2-event-enter 0))
+    (hle-avm2-event-set-current cpu ev o 2)
+    (setf (aref (isa.avm2:avm2-tags cpu) base) isa.avm2:+t-obj+
+          (aref (isa.avm2:avm2-vals cpu) base) (wrap 64 o))
+    (when (/= ev 0)
+      (setf (aref (isa.avm2:avm2-tags cpu) (wrap 16 (+ base 1))) isa.avm2:+t-obj+
+            (aref (isa.avm2:avm2-vals cpu) (wrap 16 (+ base 1))) (wrap 64 ev)))
+    (setf (isa.avm2:avm2-sp cpu) (wrap 16 (+ base (if (/= ev 0) 2 1))))
+    (if (= (avm2-fnval-enter cpu first (if (/= ev 0) 1 0)) 1)
+        1
+        (progn (setf (isa.avm2:avm2-sp cpu) base) 0))))
 
 (defun hle-avm2-make-event (cpu typ o)
   "make an Event object of type TYP for target O -> object, or 0"
@@ -22565,15 +22452,13 @@
             (setq *hle-input-ev* ev)
             (hle-avm2-event-init cpu ev typ o 1 1 2)
             (let ((kk (isa.avm2:avm2-make-str-lit cpu "keyCode"))
-                  (kch (isa.avm2:avm2-make-str-lit cpu "charCode"))
-                  (ksx (isa.avm2:avm2-make-str-lit cpu "stageX"))
-                  (ksy (isa.avm2:avm2-make-str-lit cpu "stageY"))
-                  (klx (isa.avm2:avm2-make-str-lit cpu "localX"))
-                  (kly (isa.avm2:avm2-make-str-lit cpu "localY"))
-                  (kbtn (isa.avm2:avm2-make-str-lit cpu "button")))
-              (declare (type u32 kk kch ksx ksy klx kly kbtn))
+                  (kch (isa.avm2:avm2-make-str-lit cpu "charCode")))
+              (declare (type u32 kk kch))
               (cond
                 ((= kind 0)
+                 (macrolet ((held (name key) `(isa.avm2:avm2-obj-set cpu ev (lit ,name) isa.avm2:+t-bool+
+                                                                     (wrap 64 (aref *key-down* ,key)))))
+                   (held "ctrlKey" 17) (held "altKey" 18) (held "shiftKey" 16))
                  (when (/= kk 0)
                    (isa.avm2:avm2-obj-set cpu ev kk isa.avm2:+t-int+
                                           (wrap 64 (wrap 32 a))))
@@ -22596,23 +22481,7 @@
                                               isa.avm2:+t-null+ 0)))
                  (when (/= kk 0)
                    (isa.avm2:avm2-obj-set cpu ev kk isa.avm2:+t-int+
-                                          (wrap 64 (wrap 32 b)))))
-                (t
-                    (when (/= ksx 0)
-                      (isa.avm2:avm2-obj-set cpu ev ksx isa.avm2:+t-int+
-                                             (wrap 64 (wrap 32 a))))
-                    (when (/= ksy 0)
-                      (isa.avm2:avm2-obj-set cpu ev ksy isa.avm2:+t-int+
-                                             (wrap 64 (wrap 32 b))))
-                    (when (/= klx 0)
-                      (isa.avm2:avm2-obj-set cpu ev klx isa.avm2:+t-int+
-                                             (wrap 64 (wrap 32 a))))
-                    (when (/= kly 0)
-                      (isa.avm2:avm2-obj-set cpu ev kly isa.avm2:+t-int+
-                                             (wrap 64 (wrap 32 b))))
-                    (when (/= kbtn 0)
-                      (isa.avm2:avm2-obj-set cpu ev kbtn isa.avm2:+t-int+
-                                             (wrap 64 (wrap 32 c)))))))))
+                                          (wrap 64 (wrap 32 b)))))))))
         (hle-avm2-event-dispatch cpu o ev typ base))))
 
 (defun hle-avm2-inputs-tick (cpu)
@@ -22641,18 +22510,22 @@
         (declare (type u16 sp))
         (setq *hle-input-ev* 0 *hle-input-def-kind* 0 *hle-input-def-obj* 0
               *hle-input-def-key* 0)
+        (when (= kind 5)
+          (let ((on (hle-avm2-mouse cpu c a b)))
+            (declare (type u32 on))
+            (when (= c 1) (hle-avm2-mouse-default-finish cpu on))
+            (when (/= *rt-stop* +rt-ok+) (return-from hle-avm2-inputs-tick 0))))
         (cond
           ((and (= kind 0) (= typ *hle-keydown-str*) (/= *hle-keydown-str* 0))
            (setq *hle-input-def-kind* 4 *hle-input-def-key* a))
-          ((and (= kind 1) (= typ *hle-mousedown-str*) (/= *hle-mousedown-str* 0))
-           (setq *hle-input-def-kind* 1 *hle-input-def-obj* obj))
           ((= kind 3)
            (setq *hle-input-def-kind* 2 *hle-input-def-obj* a))
           ((= kind 4)
            (setq *hle-input-def-kind* 3 *hle-input-def-obj* c)))
-        (if (= (hle-avm2-event-fire-input cpu obj typ sp kind a b c) 1)
-            (return-from hle-avm2-inputs-tick 1)
-            (hle-avm2-input-default-finish cpu)))))
+        (unless (= kind 5)
+          (if (= (hle-avm2-event-fire-input cpu obj typ sp kind a b c) 1)
+              (return-from hle-avm2-inputs-tick 1)
+              (hle-avm2-input-default-finish cpu))))))
   0)
 
 (defun hle-avm2-focus-set (cpu new)
@@ -22902,9 +22775,8 @@
   (when (or (/= *rt-vm* +vm-avm2+) (= *hle-eventobj-class* 0))
     (return-from hle-avm2-input-key 0))
   (let ((cpu *rt-avm2*)
-        (typ 0)
-        (doc (aref *mv-obj* 0)))
-    (declare (type isa.avm2:avm2 cpu) (type u32 typ doc))
+        (typ 0))
+    (declare (type isa.avm2:avm2 cpu) (type u32 typ))
     (setq typ (if (/= down 0)
                   (if (/= *hle-keydown-str* 0)
                       *hle-keydown-str*
@@ -22913,33 +22785,21 @@
                       *hle-keyup-str*
                       (isa.avm2:avm2-make-str-lit cpu "keyUp"))))
     (when (/= typ 0)
-      (let ((tg (if (/= *hle-focus* 0)
-                    *hle-focus*
-                    (if (/= doc 0) doc *hle-stage*))))
+      (let ((tg (if (/= *hle-focus* 0) *hle-focus* *hle-stage*)))
         (declare (type u32 tg))
         (when (/= tg 0)
-          (hle-avm2-input-push tg typ 0 code 0 0))))
+          (hle-avm2-input-push tg typ 0 code *key-char* 0))))
     1))
 
 (defun hle-avm2-input-pointer (kind x y)
-  "queue a MouseEvent for pointer KIND (0 move, 1 down, 2 up) at (X, Y) -> 1, or 0"
+  "queue the pointer KIND (0 move, 1 down, 2 up, 3 no change) at (X, Y) -> 1, or 0"
   (declare (type u32 kind x y))
-  (when (or (/= *rt-vm* +vm-avm2+) (= *hle-eventobj-class* 0))
-    (return-from hle-avm2-input-pointer 0))
-  (let ((cpu *rt-avm2*)
-        (typ 0))
-    (declare (type isa.avm2:avm2 cpu) (type u32 typ))
-    (setq typ (cond ((= kind 0) (isa.avm2:avm2-make-str-lit cpu "mouseMove"))
-                    ((= kind 1) (if (/= *hle-mousedown-str* 0)
-                                    *hle-mousedown-str*
-                                    (isa.avm2:avm2-make-str-lit cpu "mouseDown")))
-                    (t (isa.avm2:avm2-make-str-lit cpu "mouseUp"))))
-    (when (/= typ 0)
-      (let ((tg (hle-avm2-pointer-target x y)))
-        (declare (type u32 tg))
-        (when (/= tg 0)
-          (hle-avm2-input-push tg typ 1 x y 0))))
-    1))
+  (if (or (/= *rt-vm* +vm-avm2+) (= *hle-eventobj-class* 0))
+      0
+      (let ((cpu *rt-avm2*))
+        (declare (type isa.avm2:avm2 cpu))
+        (hle-avm2-input-push *hle-stage* (lit "mouseMove") 5 x y kind)
+        1)))
 
 (defun hle-avm2-queue-event (cpu o1 o2 typ)
   "queue a load event for dispatcher O1 (then O2) of type TYP -> 1, or 0"
@@ -29632,40 +29492,32 @@
       (hle-avm2-own-shape-hit-p o lx ly)
       (hle-avm2-own-bounds-hit-p o lx ly)))
 
+(defun hle-avm2-hit-scroll (o sx sy)
+  "move the matrix of O in *HLE-HIT-...* by its scrollRect -> 0 if the stage point (SX, SY) is outside of that"
+  (declare (type u32 o) (type s32 sx sy))
+  (let ((sr (hle-obj-ref o *hle-scrollrect-str*)))
+    (declare (type u32 sr))
+    (when (or (= sr 0) (/= (hle-avm2-obj-cls sr) *hle-rect-class*)) (return-from hle-avm2-hit-scroll 1))
+    (macrolet ((part (key) `(hle-fix16 (hle-f64-or (hle-mtx-getf sr ,key 0) (fconst :f64 0.0)))))
+      (let ((rx (part *hle-x-str*)) (ry (part *hle-y-str*)) (rw (part *hle-bw-str*)) (rh (part *hle-bh-str*)))
+        (declare (type s32 rx ry rw rh))
+        (when (or (<= rw 0) (<= rh 0)) (return-from hle-avm2-hit-scroll 0))
+        (setq *hle-hit-tx* (hle-m32 (- *hle-hit-tx* (hle-m16 *hle-hit-a* rx) (hle-m16 *hle-hit-c* ry)))
+              *hle-hit-ty* (hle-m32 (- *hle-hit-ty* (hle-m16 *hle-hit-b* rx) (hle-m16 *hle-hit-d* ry))))
+        (if (= (hle-avm2-hit-local *hle-hit-a* *hle-hit-b* *hle-hit-c* *hle-hit-d* *hle-hit-tx* *hle-hit-ty* sx sy) 0)
+            1
+            (b2i (and (<= rx *hle-hit-lx* (+ rx rw)) (<= ry *hle-hit-ly* (+ ry rh)))))))))
+
 (defun hle-avm2-hit-tree (o depth ma mb mc md mtx mty sx sy shape)
   "return the topmost display object in O's subtree at stage point (SX, SY), or 0"
   (declare (type u32 o depth shape) (type s32 ma mb mc md mtx mty sx sy))
   (when (or (= o 0) (>= depth 32)) (return-from hle-avm2-hit-tree 0))
   (when (= (hle-avm2-visible-p o) 0) (return-from hle-avm2-hit-tree 0))
   (hle-avm2-mat-of o ma mb mc md mtx mty)
+  (when (= (hle-avm2-hit-scroll o sx sy) 0) (return-from hle-avm2-hit-tree 0))
   (let ((A *hle-hit-a*) (B *hle-hit-b*) (C *hle-hit-c*)
         (D *hle-hit-d*) (TX *hle-hit-tx*) (TY *hle-hit-ty*))
     (declare (type s32 A B C D TX TY))
-    (let ((sr 0))
-      (declare (type u32 sr))
-      (when (/= *hle-scrollrect-str* 0)
-        (setq sr (hle-obj-ref o *hle-scrollrect-str*)))
-      (when (and (/= sr 0) (/= *hle-rect-class* 0)
-                 (= (hle-avm2-obj-cls sr) *hle-rect-class*))
-        (let* ((rx (hle-fix16 (hle-f64-or (hle-mtx-getf sr *hle-x-str* 0)
-                                          (fconst :f64 0.0))))
-               (ry (hle-fix16 (hle-f64-or (hle-mtx-getf sr *hle-y-str* 0)
-                                          (fconst :f64 0.0))))
-               (rw (hle-fix16 (hle-f64-or (hle-mtx-getf sr *hle-bw-str* 0)
-                                          (fconst :f64 0.0))))
-               (rh (hle-fix16 (hle-f64-or (hle-mtx-getf sr *hle-bh-str* 0)
-                                          (fconst :f64 0.0)))))
-          (declare (type s32 rx ry rw rh))
-          (when (or (<= rw 0) (<= rh 0))
-            (return-from hle-avm2-hit-tree 0))
-          (setq TX (hle-m32 (- TX (hle-m16 A rx) (hle-m16 C ry)))
-                TY (hle-m32 (- TY (hle-m16 B rx) (hle-m16 D ry))))
-          (when (= (hle-avm2-hit-local A B C D TX TY sx sy) 1)
-            (let ((lx *hle-hit-lx*) (ly *hle-hit-ly*))
-              (declare (type s64 lx ly))
-              (unless (and (>= lx rx) (<= lx (+ rx rw))
-                           (>= ly ry) (<= ly (+ ry rh)))
-                (return-from hle-avm2-hit-tree 0))))))
     (let ((kid (hle-obj-ref o *hle-first-str*)) (k 0) (hit 0))
       (declare (type u32 kid k hit))
       (loop while (and (/= kid 0) (< k 65536)) do
@@ -29679,7 +29531,8 @@
           (when (= (hle-avm2-own-hit-p o *hle-hit-lx* *hle-hit-ly* shape) 1)
             (setq hit o)))
         (when (and (= hit 0)
-                   (= (tree-char-hit o A B C D TX TY sx sy) 1))
+                   (or (= (tree-char-hit o A B C D TX TY sx sy shape) 1)
+                       (/= (hle-avm2-hit-tree (tree-button-area o) (+ depth 1) A B C D TX TY sx sy shape) 0)))
           (setq hit o)))
       (when (/= hit 0)
         (when (/= *hle-mask-str* 0)
@@ -29695,8 +29548,8 @@
                   (declare (type u32 mh))
                   (setq *hle-mask-check-depth* old)
                   (when (= mh 0) (return-from hle-avm2-hit-tree 0)))))))
-        (return-from hle-avm2-hit-tree hit))))
-  0))
+        (return-from hle-avm2-hit-tree hit)))
+    0))
 
 (defun hle-avm2-point-hit (o x y shape)
   "1 if O or a descendant is hit at stage point (X, Y) in 16.16"
@@ -30042,55 +29895,6 @@
   "1 if object O allows its display children to accept pointer input"
   (declare (type u32 o))
   (wrap 32 (hle-avm2-obj-prop-bool o *hle-mousechildren-str* 1)))
-
-(defun hle-avm2-mouse-pick (hit)
-  "resolve geometric pointer HIT through mouseEnabled and mouseChildren -> target, or 0"
-  (declare (type u32 hit))
-  (when (= hit 0) (return-from hle-avm2-mouse-pick 0))
-  (let ((cur hit)
-        (target 0)
-        (state 2)
-        (done 0)
-        (k 0))
-    (declare (type u32 cur target state done k))
-    (if (/= (hle-avm2-mouse-enabled-p hit) 0)
-        (setq state 1 target hit)
-        (setq state 2 target 0))
-    (loop while (and (= done 0) (< k 64)) do
-      (let ((par (if (/= *hle-parent-str* 0)
-                     (hle-obj-ref cur *hle-parent-str*) 0)))
-        (declare (type u32 par))
-        (if (= par 0)
-            (setq done 1)
-            (progn
-              (if (= state 1)
-                  (unless (/= (hle-avm2-mouse-children-p par) 0)
-                    (if (/= (hle-avm2-mouse-enabled-p par) 0)
-                        (setq target par)
-                        (setq state 2 target 0)))
-                  (if (/= (hle-avm2-mouse-enabled-p par) 0)
-                      (setq state 1 target par)
-                      (setq state 2 target 0)))
-              (setq cur par))))
-      (setq k (+ k 1)))
-    (if (= state 1) target 0)))
-
-(defun hle-avm2-pointer-target (x y)
-  "the topmost displayed object at stage pixel (X, Y), or the stage"
-  (declare (type u32 x y))
-  (let ((st *hle-stage*))
-    (declare (type u32 st))
-    (when (= st 0) (return-from hle-avm2-pointer-target 0))
-    (hle-avm2-mask-scan)
-    (let ((hit (hle-avm2-hit-tree
-                st 0 65536 0 0 65536 0 0
-                (wrap 32 (ash (sext 32 x) 16))
-                (wrap 32 (ash (sext 32 y) 16))
-                1)))
-      (declare (type u32 hit))
-      (let ((picked (hle-avm2-mouse-pick hit)))
-        (declare (type u32 picked))
-        (if (/= picked 0) picked st)))))
 
 (defconstant +hle-clip-max+ 64)
 (defparameter *hle-clip-rec* (make-array +hle-clip-max+ :element-type '(unsigned-byte 32) :initial-element 0))
@@ -30466,19 +30270,18 @@
     done))
 
 (defun hle-avm2-broadcast (typ)
-  "queue the broadcast event TYP for each display object with a listener, on the stage or not, in the
-   order of their first listeners [RUFFLE]"
+  "queue the broadcast event TYP for each object of the broadcast list that has a listener"
   (declare (type u32 typ))
-  (dotimes (i *hle-lst-n*)
-    (let ((o (aref *hle-lst-obj* i)) (seen 0))
-      (declare (type u32 o) (type u8 seen))
-      (when (and (= (aref *hle-lst-tag* i) isa.avm2:+t-fn+)
-                 (= (hle-listener-same-key (aref *hle-lst-key* i) typ) 1)
-                 (= (sys-child-of (avm2-obj-cls o) (api-class "DisplayObject")) 1))
-        (dotimes (k *hle-pend-ev-n*)
-          (when (and (= (aref *hle-pend-ev-obj* k) o) (= (aref *hle-pend-ev-phase* k) +hle-phase-broadcast+))
-            (setq seen 1)))
-        (when (= seen 0) (hle-avm2-pending-add-phase o 0 (wrap 64 typ) +hle-phase-broadcast+)))))
+  (let* ((cpu *rt-avm2*) (number (cast-number cpu typ)))
+    (declare (type isa.avm2:avm2 cpu) (type u32 number))
+    (dotimes (i *cast-n*)
+      (let* ((e (+ *cast-tab* (* i +cast-size+))) (o (mem-read 32 (+ e 4))) (seen 0))
+        (declare (type u32 e o) (type u8 seen))
+        (when (and (= (mem-read 32 e) number) (= (hle-listener-has o typ) 1))
+          (dotimes (k *hle-pend-ev-n*)
+            (when (and (= (aref *hle-pend-ev-obj* k) o) (= (aref *hle-pend-ev-phase* k) +hle-phase-broadcast+))
+              (setq seen 1)))
+          (when (= seen 0) (hle-avm2-pending-add-phase o 0 (wrap 64 typ) +hle-phase-broadcast+))))))
   nil)
 
 (defun hle-avm2-enterframe (cpu)

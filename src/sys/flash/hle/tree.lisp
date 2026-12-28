@@ -57,7 +57,7 @@
   (declare (type u32 o))
   (let* ((cpu *rt-avm2*) (c (hle-obj-get-int o (lit "chr"))))
     (declare (type isa.avm2:avm2 cpu) (type u32 c))
-    (if (= c 0)
+    (if (or (= c 0) (= (hle-obj-get-int o (lit "has parts")) 1))
         #xFFFFFFFF
         (progn (setq *mv-cur-dict* (floor c +chr-dict+))
                (dict-find (wrap 16 (logand c #xFFFF)))))))
@@ -179,6 +179,25 @@
         (when (and (/= e #xFFFFFFFF) (> (aref *dl* (+ e +dl-depth+)) depth)) (return k)))
       (setq kid (hle-obj-ref kid *hle-next-str*) k (+ k 1)))))
 
+(declaim (type u32 *tree-names*))
+(defparameter *tree-names* 0)           ; the display objects that have a name of their own number
+
+(defun tree-default-name (cpu o)
+  "the display object O has no name yet: it is instanceN, and gets its text when a script asks [RUFFLE
+   core/src/display_object.rs, set_default_instance_name]"
+  (declare (type isa.avm2:avm2 cpu) (type u32 o))
+  (when (and (= (hle-obj-find o (lit "name")) 0) (= (hle-obj-get-int o (lit "own number")) 0))
+    (setq *tree-names* (+ *tree-names* 1))
+    (hle-obj-set-int cpu o (lit "own number") *tree-names*))
+  nil)
+
+(defun tree-name (cpu o)
+  "the name of the display object O that has no property for it -> a string, or 0 for the stage"
+  (declare (type isa.avm2:avm2 cpu) (type u32 o))
+  (let ((n (hle-obj-get-int o (lit "own number"))))
+    (declare (type u32 n))
+    (if (= n 0) 0 (vm2-cat cpu (lit "instance") (isa.avm2:avm2-index-str cpu n)))))
+
 (defun tree-link (cpu mid e parentobj o)
   "make O the object of entry E of movie MID, a child of PARENTOBJ at the depth and name of E"
   (declare (type isa.avm2:avm2 cpu) (type u16 mid) (type u32 e parentobj o))
@@ -188,6 +207,7 @@
     (tree-place-note cpu o mid depth)
     (setf (aref *dl* (+ e +dl-obj+)) o)
     (hle-avm2-child-insert cpu parentobj o at)
+    (when (= n 0) (tree-default-name cpu o))
     (when (> n 0)
       (let ((s (isa.avm2:avm2-make-str cpu (aref *dl* (+ e +dl-name-ea+)) n)))
         (declare (type u32 s))
@@ -349,38 +369,68 @@
         (hle-obj-set-int cpu o (lit "length") n))))
   nil)
 
+(defun tree-give-char (cpu o cid)
+  "give O the timeline or the picture of the character CID of the current dictionary"
+  (declare (type isa.avm2:avm2 cpu) (type u32 o cid))
+  (let ((s (dict-find (wrap 16 cid))))
+    (declare (type u32 s))
+    (when (= s #xFFFFFFFF) (return-from tree-give-char nil))
+    (if (= (aref *ch-type* s) swf-tag-define-sprite)
+        (let* ((ea (aref *ch-ea* s)) (end (+ ea (aref *ch-len* s))) (total (le16 (+ ea 2)))
+               (m (mv-alloc +mv-none+ 0 (wrap 16 cid) (+ ea 4) end total)))
+          (declare (type u32 ea end) (type u16 total m))
+          (when (and (= m +mv-none+) (= (tree-loose-slot) 1))
+            (setq m (mv-alloc +mv-none+ 0 (wrap 16 cid) (+ ea 4) end total)))
+          (when (/= m +mv-none+)
+            (setf (aref *mv-obj* m) o
+                  (aref *mv-dict* m) (wrap 8 *mv-cur-dict*)
+                  (aref *hle-fs-last-clip* m) 0)
+            (hle-obj-set-int cpu o (lit "mid") (+ m 1))
+            (movie-step m 0)
+            (hle-avm2-bind-tree cpu m o 0)))
+        (when (/= (tree-char-class cpu (aref *ch-type* s)) 0)
+          (hle-obj-set-int cpu o (lit "chr") (+ cid (* *mv-cur-dict* +chr-dict+)))
+          (when (= (aref *ch-type* s) swf-tag-define-edit-text) (tree-edit-init cpu o s)))))
+  nil)
+
 (defun hle-avm2-symbol-attach (cpu o)
   "give O, which a script makes, the timeline or the character of its symbol"
   (declare (type isa.avm2:avm2 cpu) (type u32 o))
   (when (and (/= o 0) (/= *rt-sym-n* 0) (= (tree-obj-p o *hle-bytearray-class*) 1))
     (tree-binary cpu o)
     (return-from hle-avm2-symbol-attach nil))
+  (when (and (/= o 0) (= (tree-obj-p o (api-class "DisplayObject")) 1)) (tree-default-name cpu o))
   (when (or (= o 0) (= *rt-sym-n* 0) (= (tree-obj-p o (api-class "DisplayObject")) 0)
             (/= (avm2-mov-of-obj o) #xFFFF) (/= (hle-obj-get-int o (lit "chr")) 0))
     (return-from hle-avm2-symbol-attach nil))
-  (let ((cid (tree-symbol-char cpu (avm2-obj-cls o))) (old *mv-cur-dict*) (s 0))
-    (declare (type u32 cid old s))
+  (let ((cid (tree-symbol-char cpu (avm2-obj-cls o))) (old *mv-cur-dict*))
+    (declare (type u32 cid old))
     (when (= cid 0) (return-from hle-avm2-symbol-attach nil))
-    (setq *mv-cur-dict* *tree-sym-dict* s (dict-find (wrap 16 cid)))
-    (when (/= s #xFFFFFFFF)
-      (if (= (aref *ch-type* s) swf-tag-define-sprite)
-          (let* ((ea (aref *ch-ea* s)) (end (+ ea (aref *ch-len* s))) (total (le16 (+ ea 2)))
-                 (m (mv-alloc +mv-none+ 0 (wrap 16 cid) (+ ea 4) end total)))
-            (declare (type u32 ea end) (type u16 total m))
-            (when (and (= m +mv-none+) (= (tree-loose-slot) 1))
-              (setq m (mv-alloc +mv-none+ 0 (wrap 16 cid) (+ ea 4) end total)))
-            (when (/= m +mv-none+)
-              (setf (aref *mv-obj* m) o
-                    (aref *mv-dict* m) (wrap 8 *mv-cur-dict*)
-                    (aref *hle-fs-last-clip* m) 0)
-              (hle-obj-set-int cpu o (lit "mid") (+ m 1))
-              (movie-step m 0)
-              (hle-avm2-bind-tree cpu m o 0)))
-          (when (/= (tree-char-class cpu (aref *ch-type* s)) 0)
-            (hle-obj-set-int cpu o (lit "chr") (+ cid (* *mv-cur-dict* +chr-dict+)))
-            (when (= (aref *ch-type* s) swf-tag-define-edit-text) (tree-edit-init cpu o s)))))
+    (setq *mv-cur-dict* *tree-sym-dict*)
+    (tree-give-char cpu o cid)
     (setq *mv-cur-dict* old))
   nil)
+
+(defun tree-char-object (cpu cid)
+  "a new object, in no timeline, of the character CID of the current dictionary, or 0"
+  (declare (type isa.avm2:avm2 cpu) (type u32 cid))
+  (let ((s (dict-find (wrap 16 cid))) (rec 0) (own 0))
+    (declare (type u32 s rec own))
+    (when (= s #xFFFFFFFF) (return-from tree-char-object 0))
+    (setq rec (rt-sym-class-rec cpu *mv-cur-dict* (wrap 16 cid))
+          own (if (= (aref *ch-type* s) swf-tag-define-sprite)
+                  (api-class "MovieClip")
+                  (tree-char-class cpu (aref *ch-type* s))))
+    (when (= (bitmap-tag-p (aref *ch-type* s)) 1) (return-from tree-char-object (symbits-place cpu rec s)))
+    (when (= own 0) (return-from tree-char-object 0))
+    (when (= rec 0) (setq rec own))
+    (let ((o (avm2-make-instance cpu rec)))
+      (declare (type u32 o))
+      (when (/= o 0)
+        (tree-default-name cpu o)
+        (tree-give-char cpu o cid)
+        (hle-avm2-clip-queue rec o))
+      o)))
 
 (defun hle-avm2-loose-step ()
   "one frame of each timeline that a script made"
@@ -396,19 +446,14 @@
 
 ;;; ---- a script changes the children ----------------------------------------------------------
 
-(defun tree-keep-place (cpu o e)
-  "give O the transform of its entry E as its own properties"
-  (declare (type isa.avm2:avm2 cpu) (type u32 o e))
-  (let ((af (int-to-f :f64 :rne (sext 32 (aref *dl* (+ e +dl-mat+ 0)))))
-        (bf (int-to-f :f64 :rne (sext 32 (aref *dl* (+ e +dl-mat+ 1)))))
-        (cf (int-to-f :f64 :rne (sext 32 (aref *dl* (+ e +dl-mat+ 2)))))
-        (df (int-to-f :f64 :rne (sext 32 (aref *dl* (+ e +dl-mat+ 3)))))
-        (k (fconst :f64 65536.0)))
+(defun tree-set-place (cpu o a b c d tx ty)
+  "give O the matrix, 16.16 with its translation in twips, as its own properties"
+  (declare (type isa.avm2:avm2 cpu) (type u32 o) (type s32 a b c d tx ty))
+  (let ((af (int-to-f :f64 :rne a)) (bf (int-to-f :f64 :rne b)) (cf (int-to-f :f64 :rne c))
+        (df (int-to-f :f64 :rne d)) (k (fconst :f64 65536.0)))
     (declare (type u64 af bf cf df k))
-    (hle-mtx-setf cpu o *hle-x-str*
-                  (fdiv :f64 :rne (int-to-f :f64 :rne (sext 32 (aref *dl* (+ e +dl-mat+ 4)))) (fconst :f64 20.0)))
-    (hle-mtx-setf cpu o *hle-y-str*
-                  (fdiv :f64 :rne (int-to-f :f64 :rne (sext 32 (aref *dl* (+ e +dl-mat+ 5)))) (fconst :f64 20.0)))
+    (hle-mtx-setf cpu o *hle-x-str* (fdiv :f64 :rne (int-to-f :f64 :rne tx) (fconst :f64 20.0)))
+    (hle-mtx-setf cpu o *hle-y-str* (fdiv :f64 :rne (int-to-f :f64 :rne ty) (fconst :f64 20.0)))
     (hle-mtx-setf cpu o *hle-scalex-str*
                   (fdiv :f64 :rne (fsqrt :f64 :rne (fadd :f64 :rne (fmul :f64 :rne af af) (fmul :f64 :rne bf bf))) k))
     (hle-mtx-setf cpu o *hle-scaley-str*
@@ -416,11 +461,18 @@
     (hle-mtx-setf cpu o *hle-rot-str*
                   (fmul :f64 :rne (hle-f64-atan2 bf af)
                         (fdiv :f64 :rne (fconst :f64 180.0) (fconst :f64 3.141592653589793))))
-    (hle-mtx-setf cpu o (lit "own skew") (xform-skew af bf cf df))
-    (hle-mtx-setf cpu o *hle-alpha-str*
-                  (fdiv :f64 :rne (int-to-f :f64 :rne (sext 32 (aref *dl* (+ e +dl-cx+ 3)))) (fconst :f64 256.0)))
-    (isa.avm2:avm2-obj-set cpu o *hle-visible-str* isa.avm2:+t-bool+
-                           (if (= (aref *dl* (+ e +dl-visible+)) 0) 0 1)))
+    (hle-mtx-setf cpu o (lit "own skew") (xform-skew af bf cf df)))
+  nil)
+
+(defun tree-keep-place (cpu o e)
+  "give O the transform of its entry E as its own properties"
+  (declare (type isa.avm2:avm2 cpu) (type u32 o e))
+  (macrolet ((m (i) `(sext 32 (aref *dl* (+ e +dl-mat+ ,i)))))
+    (tree-set-place cpu o (m 0) (m 1) (m 2) (m 3) (m 4) (m 5)))
+  (hle-mtx-setf cpu o *hle-alpha-str*
+                (fdiv :f64 :rne (int-to-f :f64 :rne (sext 32 (aref *dl* (+ e +dl-cx+ 3)))) (fconst :f64 256.0)))
+  (isa.avm2:avm2-obj-set cpu o *hle-visible-str* isa.avm2:+t-bool+
+                         (if (= (aref *dl* (+ e +dl-visible+)) 0) 0 1))
   nil)
 
 (defun tree-detach (cpu o)
@@ -447,17 +499,13 @@
 (defun tree-fire (cpu o target typ phase ev)
   "call the listeners of O for the event EV of type TYP on TARGET, now -> 1, or 0 after a throw"
   (declare (type isa.avm2:avm2 cpu) (type u32 o target typ phase ev))
-  (let ((i 0))
-    (declare (type u32 i))
-    (loop while (< i *hle-lst-n*) do
-      (when (and (= (aref *hle-lst-obj* i) o) (= (aref *hle-lst-tag* i) isa.avm2:+t-fn+)
-                 (= (aref *hle-lst-cap* i) 0) (= (hle-listener-same-key (aref *hle-lst-key* i) typ) 1))
-        (when (= ev 0) (setq ev (hle-avm2-make-event cpu typ target)))
-        (hle-avm2-event-set-current cpu ev o phase)
-        (avm2-push-rt cpu isa.avm2:+t-obj+ (wrap 64 o))
-        (avm2-push-rt cpu isa.avm2:+t-obj+ (wrap 64 ev))
-        (when (= (vm2-sync cpu 0 isa.avm2:+t-fn+ (aref *hle-lst-val* i) 1) 0) (return-from tree-fire 0)))
-      (setq i (+ i 1))))
+  (do-listeners (fn cap o typ)
+    (when (= cap 0)
+      (when (= ev 0) (setq ev (hle-avm2-make-event cpu typ target)))
+      (hle-avm2-event-set-current cpu ev o phase)
+      (avm2-push-rt cpu isa.avm2:+t-obj+ (wrap 64 o))
+      (avm2-push-rt cpu isa.avm2:+t-obj+ (wrap 64 ev))
+      (when (= (vm2-sync cpu 0 isa.avm2:+t-fn+ fn 1) 0) (return-from tree-fire 0))))
   1)
 
 (defun tree-fire-stage (cpu o typ level)
@@ -490,7 +538,7 @@
 (defun tree-made (cpu o)
   "the constructor of the timeline object O has run: O is on the display list from now on [RUFFLE]"
   (declare (type isa.avm2:avm2 cpu) (type u32 o))
-  (when (> *hle-lst-n* 0)
+  (when (= *listen-any* 1)
     (tree-fire-up cpu o (lit "added"))
     (when (and (= *vm2-err* 0) (= (tree-on-stage-p o) 1)) (tree-fire cpu o o (lit "addedToStage") 2 0)))
   nil)
@@ -509,7 +557,7 @@
 (defun hle-avm2-tree-remove (cpu p o)
   "removeChild: O leaves P"
   (declare (type isa.avm2:avm2 cpu) (type u32 p o))
-  (when (> *hle-lst-n* 0)
+  (when (= *listen-any* 1)
     (tree-fire-up cpu o (lit "removed"))
     (when (= (tree-on-stage-p o) 1) (tree-fire-stage cpu o (lit "removedFromStage") 0)))
   (tree-detach cpu o)
@@ -530,7 +578,7 @@
       (t (when (/= old 0) (hle-avm2-tree-remove cpu old o))
          (hle-obj-set-int cpu o (lit "left") 0)
          (hle-avm2-child-insert cpu p o at)
-         (when (> *hle-lst-n* 0)
+         (when (= *listen-any* 1)
            (tree-fire-up cpu o (lit "added"))
            (when (= (tree-on-stage-p o) 1) (tree-fire-stage cpu o (lit "addedToStage") 0))))))
   nil)
@@ -677,17 +725,38 @@
   (setq *mx-base* 0)
   nil)
 
-(defun tree-char-hit (o a b c d tx ty px py)
-  "1 if the character of O under the matrix has the stage point (PX, PY), 16.16"
+(declaim (type u32 *tree-point* *tree-area*))
+(defparameter *tree-point* 0)           ; the byte of TREE-CHAR-POINT's mask
+(defparameter *tree-area* 0)            ; 1 while a button draws its area for the mouse
+
+(defun tree-char-point (o a b c d tx ty px py)
+  "1 if the character of O covers the stage point (PX, PY): a mask of one pixel with the point at its centre"
   (declare (type u32 o) (type s32 a b c d tx ty px py))
-  (let ((old *mv-cur-dict*) (s (tree-char-slot o)) (r 0))
-    (declare (type u32 old s r))
+  (when (= *tree-point* 0) (setq *tree-point* (rt-alloc 16)))
+  (when (= *tree-point* 0) (return-from tree-char-point 0))
+  (let ((w *fb-w*) (h *fb-h*) (mode *clip-mode*) (ea *clip-mask-ea*) (cur *clip-cur*))
+    (declare (type u32 w h mode ea cur))
+    (mem-write 8 *tree-point* 0)
+    (setq *fb-w* 1 *fb-h* 1 *clip-mode* 1 *clip-mask-ea* *tree-point* *clip-cur* 0 *tree-area* 1)
+    (hle-avm2-draw-char o 0 a b c d (hle-m32 (+ (- tx px) 32768)) (hle-m32 (+ (- ty py) 32768)))
+    (setq *fb-w* w *fb-h* h *clip-mode* mode *clip-mask-ea* ea *clip-cur* cur *tree-area* 0))
+  (mem-read 8 *tree-point*))
+
+(defun tree-char-hit (o a b c d tx ty px py shape)
+  "1 if the character of O under the matrix, or its bounds for SHAPE 0, has the stage point (PX, PY), 16.16"
+  (declare (type u32 o shape) (type s32 a b c d tx ty px py))
+  (let ((old *mv-cur-dict*) (s (tree-char-slot o)) (r 0) (button 0))
+    (declare (type u32 old s r button))
     (when (/= s #xFFFFFFFF)
+      (setq button (b2i (or (= (aref *ch-type* s) swf-tag-define-button) (= (aref *ch-type* s) swf-tag-define-button2))))
       (tree-char-matrix a b c d tx ty)
       (cb-reset)
       (char-bounds (aref *ch-id* s))
-      (when (and (= *cb-any* 1) (>= px *cb-minx*) (<= px *cb-maxx*) (>= py *cb-miny*) (<= py *cb-maxy*))
-        (setq r 1)))
+      (setq r (b2i (or (and (= button 1) (/= shape 0))
+                       (and (= *cb-any* 1) (>= px *cb-minx*) (<= px *cb-maxx*) (>= py *cb-miny*) (<= py *cb-maxy*)))))
+      (when (and (= r 1) (/= shape 0)
+                 (or (= button 1) (= (tree-char-class *rt-avm2* (aref *ch-type* s)) (api-class "Shape"))))
+        (setq r (tree-char-point o a b c d tx ty px py))))
     (setq *mv-cur-dict* old)
     r))
 
@@ -711,7 +780,9 @@
     (setq *mv-cur-dict* old)
     (loop while (/= kid 0) do
       (tree-bounds-1 kid (+ level 1) a b c d tx ty)
-      (setq kid (hle-obj-ref kid *hle-next-str*))))
+      (setq kid (hle-obj-ref kid *hle-next-str*)))
+    (setq kid (tree-button-face o))
+    (when (/= kid 0) (tree-bounds-1 kid (+ level 1) a b c d tx ty)))
   nil)
 
 (defun hle-avm2-tree-extent (o high)
@@ -779,7 +850,7 @@
         (dotimes (i 8) (setf (aref *dl* (+ +mv-cx-base+ (* (- +mv-cx-levels+ 2) 8) i)) (if (< i 4) 256 0))))
       (movie-draw-char (aref *ch-id* s) 0
                        (+ +mv-cx-base+ (* (if (= *clip-mode* 1) (- +mv-cx-levels+ 2) (+ depth 1)) 8))
-                       (wrap 8 (hle-obj-get-int o (lit "button state")))))
+                       (if (= *tree-area* 1) 3 (wrap 8 (tree-button-state o)))))
     (setq *mv-cur-dict* old *mx-base* base *tree-kid* kid))
   nil)
 
@@ -816,33 +887,15 @@
           (t (hle-draw-object kid (+ depth 1) a b c d tx ty al))))
       (setq kid (hle-obj-ref kid *hle-next-str*)))
     (setq *clip-n* bottom *clip-cur* outer))
-  nil)
-
-(defun tree-buttons (o level a b c d tx ty)
-  "give each button below O the state that the pointer makes: 0 up, 1 over, 2 down"
-  (declare (type u32 o level) (type s32 a b c d tx ty))
-  (let ((kid (hle-obj-ref o *hle-first-str*)) (cpu *rt-avm2*))
-    (declare (type u32 kid) (type isa.avm2:avm2 cpu))
-    (loop while (and (/= kid 0) (< level 32)) do
-      (hle-avm2-mat-of kid a b c d tx ty)
-      (let ((ka *hle-hit-a*) (kb *hle-hit-b*) (kc *hle-hit-c*) (kd *hle-hit-d*) (kx *hle-hit-tx*) (ky *hle-hit-ty*))
-        (declare (type s32 ka kb kc kd kx ky))
-        (if (and (/= (hle-obj-get-int kid (lit "chr")) 0) (= (tree-obj-p kid (api-class "SimpleButton")) 1))
-            (hle-obj-set-int cpu kid (lit "button state")
-                             (if (= (tree-char-hit kid ka kb kc kd kx ky (hle-m32 (* *ptr-x* 65536))
-                                                   (hle-m32 (* *ptr-y* 65536)))
-                                    1)
-                                 (if (/= *ptr-down* 0) 2 1)
-                                 0))
-            (tree-buttons kid (+ level 1) ka kb kc kd kx ky)))
-      (setq kid (hle-obj-ref kid *hle-next-str*))))
+  (let ((face (tree-button-face o)))
+    (declare (type u32 face))
+    (when (/= face 0) (hle-draw-object face (+ depth 1) a b c d tx ty al)))
   nil)
 
 (defun hle-avm2-render ()
   "draw the display tree of the stage into the picture -> 1, or 0"
   (when (or (= *fb-ok* 0) (= *hle-stage* 0)) (return-from hle-avm2-render 0))
   (hle-avm2-mask-scan)
-  (tree-buttons *hle-stage* 0 65536 0 0 65536 0 0)
   (fb-clear (logior #xFF000000 *flash-bg*))
   (hle-ctx3d-show)
   (setq *clip-n* 0 *clip-cur* 0 *clip-mode* 0 *mx-base* 0)

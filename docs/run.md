@@ -1038,6 +1038,7 @@ line, after the number of flips at which it applies; `#` starts a comment.
 1500 stick L 0 -1      # a stick: L or R, x and y from -1 to 1 (y down positive)
 1550 touch front .5 .5 # a touch panel: front or rear, x and y from 0 to 1 (top left 0 0)
 1555 untouch front
+1560 hover .5 .5       # the mouse with no button held, on a machine that has one; a touch moves it too
 1600 neutral           # nothing pressed, sticks centred, nothing touched
 ```
 
@@ -1078,7 +1079,7 @@ during `run` answers it at the frame it came, then ends the run so:
 | Command | |
 |---|---|
 | `run N` | run N more flips; `ok frame F` |
-| `press B`, `release B`, `stick L\|R X Y`, `touch front\|rear X Y`, `untouch front\|rear`, `neutral` | change pad 0 now |
+| `press B`, `release B`, `stick L\|R X Y`, `touch front\|rear X Y`, `untouch front\|rear`, `hover X Y`, `neutral` | change pad 0 now |
 | `key K`, `keydown K`, `keyup K`, `type TEXT` | type on the machine's keyboard now |
 | `shot` | the shown frame (headless) to `kit-shot.ppm` in the working directory |
 | `status` | frame, instructions, threads, the current thread's pc, draws, skipped draws, shader modules made, failed translations, untranslated instructions; on the PS3 then the RSX's own counts (`rsx draws`, `clears`, `transfers`, `blits`, `cpu frames`), which `--no-gpu` keeps too |

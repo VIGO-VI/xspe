@@ -3,6 +3,7 @@
 list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/cls.lisp
     ${CMAKE_CURRENT_LIST_DIR}/../gen/api.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/listen.lisp
     ${CMAKE_CURRENT_LIST_DIR}/flash.lisp
     ${CMAKE_CURRENT_LIST_DIR}/nat.lisp
     ${CMAKE_CURRENT_LIST_DIR}/event.lisp
@@ -10,6 +11,8 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/scene.lisp
     ${CMAKE_CURRENT_LIST_DIR}/sys.lisp
     ${CMAKE_CURRENT_LIST_DIR}/tree.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/button.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/mouse.lisp
     ${CMAKE_CURRENT_LIST_DIR}/symbits.lisp
     ${CMAKE_CURRENT_LIST_DIR}/num.lisp
     ${CMAKE_CURRENT_LIST_DIR}/e4x.lisp

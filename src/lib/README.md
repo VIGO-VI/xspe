@@ -60,6 +60,9 @@ The flattened devicetree is another, `src/lib/fdt` (package `LIB.FDT`, its [READ
 sources read and written as dtc 1.7.1 does, and a machine's tree built from Lisp; loaded by the machines that boot
 a kernel with a devicetree and by `tools/fdt`.
 
+Pure-Lisp SVG 1.1/2 static parsing and path geometry live in `src/lib/svg` (package `LIB.SVG`, its
+[README](svg/README.md)), kept self-contained so it can be split out and ingested upstream first (`#5209`).
+
 Tests: `lib_cipher` and `lower_lib_cipher` (XTS and SHA-256 against known answers, `tests/lib/cipher.lisp`),
 `tests/sys/ps3/loader/*.lisp` (through the PS3 loader; `loader_rtti`: the static symbol table and
 `define-rtti-symbols`), `hle_nid`

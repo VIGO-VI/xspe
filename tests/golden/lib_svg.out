@@ -1,0 +1,18 @@
+xml: 1:svg 4:w=10 1:g 1:path 4:d=M0 0L5 5Z 3 2/g 2/svg 0
+svg: <script> element refused
+script: tok=6 err=-7
+svg: external URI refused
+exturi: t0=1 t1=6 err=-7
+ent: 38 60 65 1F600
+path: cnt=10
+  0 end=10,20
+  1 end=15,20
+  1 end=25,20
+  1 end=25,30
+  2 end=35,20 c1=30,30
+  2 end=45,20 c1=40,10
+  3 end=55,20 c1=45,10 c2=55,10
+  3 end=65,20 c1=55,30 c2=65,30
+  4 end=70,25 rx=5 flags=2
+  5 end=10,20
+[exit 0]

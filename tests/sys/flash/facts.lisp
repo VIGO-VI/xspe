@@ -697,7 +697,11 @@
     (loop for x in texts for v = (f32-bits x) append (loop for i below 4 collect (ldb (byte 8 (* 8 i)) v))))
   (defparameter *ft-draw-bytes*
     (ft-movie
-      `((:let 1 (:get :this "stage" "stage3Ds"))
+      `((:let 1 (:new "TextField"))
+        (:show (:get (:var 1) "maxScrollH") (:get (:var 1) "maxScrollV")
+               (:get (:var 1) "selectionBeginIndex") (:get (:var 1) "selectionEndIndex")
+               (:get (:var 1) "caretIndex"))
+        (:let 1 (:get :this "stage" "stage3Ds"))
         (:show (:get (:var 1) "length") (:get (:var 1) "fixed") (:same (:at (:var 1) 0) (:at (:get :this "stage" "stage3Ds") 0)))
         ,@(ft-bytes "vp" (isa.agal:agal-assemble :vertex '((0 (:o 0) (:a 0)) (0 (:v 0) (:a 1)))))
         ,@(ft-bytes "fp" (isa.agal:agal-assemble :fragment '((#x28 (:t 0) (:v 0) (:s 0))

@@ -14029,6 +14029,37 @@
           ((and (= len 13) (bytes= ea "getSWFVersion"))
            (hle-avm1-ret cpu base isa.avm1:+t-int+
                          (wrap 64 (isa.avm1:avm1-swfver cpu))))
+          ((and (= len 20) (bytes= ea "createEmptyMovieClip") (>= nargs 2))
+           (let* ((i0 (wrap 16 (- (+ (wrap 32 base) nargs) 1)))
+                  (i1 (wrap 16 (- (+ (wrap 32 base) nargs) 2))))
+             (declare (type u16 i0 i1))
+             (if (= (aref (isa.avm1:avm1-tags cpu) i0) isa.avm1:+t-str+)
+                 (let* ((nname (wrap 32 (aref (isa.avm1:avm1-vals cpu) i0)))
+                        (nlen (with-isa (isa.avm1:avm1)
+                                (mem 32 (+ nname isa.avm1:+str-len+))))
+                        (depth (wrap 16 (isa.avm1:avm1-to-u32
+                                         (aref (isa.avm1:avm1-tags cpu) i1)
+                                         (aref (isa.avm1:avm1-vals cpu) i1)))))
+                   (declare (type u32 nname nlen) (type u16 depth))
+                   (let ((ei (mv-create-empty mid depth
+                                              (+ nname isa.avm1:+str-data+) nlen)))
+                     (declare (type u32 ei))
+                     (if (= ei #xFFFFFFFF)
+                         (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0)
+                         (let* ((ebase (+ (dl-base mid) (* ei +dl-size+)))
+                                (child (aref *dl* (+ ebase +dl-child+)))
+                                (co (if (and (/= child +mv-none+) (< child +mv-max+))
+                                        (aref *mv-obj* child) 0)))
+                           (declare (type u32 ebase child co))
+                           (if (= co 0)
+                               (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0)
+                               (progn
+                                 (isa.avm1:avm1-obj-set
+                                  cpu co (make-avm1-lit cpu "_name")
+                                  isa.avm1:+t-str+ (wrap 64 nname))
+                                 (hle-avm1-ret cpu base isa.avm1:+t-obj+
+                                               (wrap 64 co))))))))
+                 (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0))))
           ((and (= len 11) (bytes= ea "attachMovie") (>= nargs 3))
            (let* ((i0 (wrap 16 (- (+ (wrap 32 base) nargs) 1)))
                   (i1 (wrap 16 (- (+ (wrap 32 base) nargs) 2)))

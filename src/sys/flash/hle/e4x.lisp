@@ -191,19 +191,61 @@
   (dotimes (i (hle-str-len s) 1)
     (when (not (x-space-p (mem-read 8 (+ s isa.avm2:+avm2-str-data+ i)))) (return 0))))
 
+(defun x-name-start-cp-p (cp)
+  "1 if Unicode code point CP is an XML 1.0 NameStartChar excluding ':' [ECMA-357]"
+  (declare (type u32 cp))
+  (b2i (or (<= 65 cp 90) (<= 97 cp 122) (= cp 95)
+           (<= #xC0 cp #xD6) (<= #xD8 cp #xF6) (<= #xF8 cp #x2FF)
+           (<= #x370 cp #x37D) (<= #x37F cp #x1FFF)
+           (<= #x200C cp #x200D) (<= #x2070 cp #x218F) (<= #x2C00 cp #x2FEF)
+           (<= #x3001 cp #xD7FF) (<= #xF900 cp #xFDCF)
+           (<= #xFDF0 cp #xFFFD) (<= #x10000 cp #xEFFFF))))
+
+(defun x-name-char-cp-p (cp)
+  "1 if Unicode code point CP is an XML 1.0 NameChar excluding ':' [ECMA-357]"
+  (declare (type u32 cp))
+  (b2i (or (= (x-name-start-cp-p cp) 1)
+           (= cp 45) (= cp 46) (<= 48 cp 57) (= cp #xB7)
+           (<= #x300 cp #x36F) (<= #x203F cp #x2040))))
+
 (defun x-name-p (s)
-  "1 if the string S is an XML name [RUFFLE]: a letter or _ comes first, and there is no colon. Every
-   character past ASCII counts as a letter here"
+  "1 if UTF-8 string S is an XML NCName (XML 1.0 5th ed. without ':') [ECMA-357, RUFFLE]"
   (declare (type u32 s))
-  (let ((n (hle-str-len s)))
-    (declare (type u32 n))
+  (let ((n (hle-str-len s)) (pos 0) (first 1))
+    (declare (type u32 n pos) (type u8 first))
     (when (= n 0) (return-from x-name-p 0))
-    (dotimes (i n 1)
-      (let ((c (mem-read 8 (+ s isa.avm2:+avm2-str-data+ i))))
-        (declare (type u32 c))
-        (when (not (or (<= 65 c 90) (<= 97 c 122) (= c 95) (>= c 128)
-                       (and (> i 0) (or (<= 48 c 57) (= c 45) (= c 46)))))
-          (return 0))))))
+    (loop while (< pos n) do
+      (let* ((b0 (mem-read 8 (+ s isa.avm2:+avm2-str-data+ pos)))
+             (cp 0) (step 1))
+        (declare (type u32 b0 cp step))
+        (cond
+          ((< b0 #x80) (setq cp b0 step 1))
+          ((and (= (logand b0 #xE0) #xC0) (<= (+ pos 2) n)
+                (= (logand (mem-read 8 (+ s isa.avm2:+avm2-str-data+ pos 1)) #xC0) #x80))
+           (setq cp (logior (ash (logand b0 #x1F) 6)
+                            (logand (mem-read 8 (+ s isa.avm2:+avm2-str-data+ pos 1)) #x3F))
+                 step 2))
+          ((and (= (logand b0 #xF0) #xE0) (<= (+ pos 3) n)
+                (= (logand (mem-read 8 (+ s isa.avm2:+avm2-str-data+ pos 1)) #xC0) #x80)
+                (= (logand (mem-read 8 (+ s isa.avm2:+avm2-str-data+ pos 2)) #xC0) #x80))
+           (setq cp (logior (ash (logand b0 #x0F) 12)
+                            (ash (logand (mem-read 8 (+ s isa.avm2:+avm2-str-data+ pos 1)) #x3F) 6)
+                            (logand (mem-read 8 (+ s isa.avm2:+avm2-str-data+ pos 2)) #x3F))
+                 step 3))
+          ((and (= (logand b0 #xF8) #xF0) (<= (+ pos 4) n)
+                (= (logand (mem-read 8 (+ s isa.avm2:+avm2-str-data+ pos 1)) #xC0) #x80)
+                (= (logand (mem-read 8 (+ s isa.avm2:+avm2-str-data+ pos 2)) #xC0) #x80)
+                (= (logand (mem-read 8 (+ s isa.avm2:+avm2-str-data+ pos 3)) #xC0) #x80))
+           (setq cp (logior (ash (logand b0 #x07) 18)
+                            (ash (logand (mem-read 8 (+ s isa.avm2:+avm2-str-data+ pos 1)) #x3F) 12)
+                            (ash (logand (mem-read 8 (+ s isa.avm2:+avm2-str-data+ pos 2)) #x3F) 6)
+                            (logand (mem-read 8 (+ s isa.avm2:+avm2-str-data+ pos 3)) #x3F))
+                 step 4))
+          (t (return-from x-name-p 0)))
+        (when (= (if (= first 1) (x-name-start-cp-p cp) (x-name-char-cp-p cp)) 0)
+          (return-from x-name-p 0))
+        (setq pos (+ pos step) first 0)))
+    1))
 
 ;;; ---- errors of the natives ---------------------------------------------------------------
 

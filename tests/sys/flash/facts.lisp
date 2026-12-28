@@ -662,6 +662,11 @@
         (:call (:var 1) "pointAt" (:new "Vector3D" 10 0 0) (:new "Vector3D" 0 0 1) (:new "Vector3D" 0 1 0))
         (:show (:call (:var 1) "transformVector" (:new "Vector3D" 0 0 1))
                (:call (:var 1) "transformVector" (:new "Vector3D" 0 1 0)))
+        ;; isXMLName checks real Unicode XML 1.0 NCName ranges
+        (:show (:fn "isXMLName" ,(concatenate 'string (string (code-char #xC3)) (string (code-char #xA9))))
+               (:fn "isXMLName" ,(concatenate 'string (string (code-char #xC3)) (string (code-char #x97))))
+               (:fn "isXMLName" ,(concatenate 'string "a" (string (code-char #xCC)) (string (code-char #x81))))
+               (:fn "isXMLName" ,(concatenate 'string (string (code-char #xCC)) (string (code-char #x81)) "a")))
         ;; the main timeline has a projection, the middle of the stage, and another object has none
         (:let 1 (:new "Sprite")) (:show (:get (:var 1) "transform" "perspectiveProjection"))
         (:set (:get :this "transform" "perspectiveProjection") "fieldOfView" 90)

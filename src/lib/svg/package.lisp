@@ -24,4 +24,9 @@
    ;; rast.lisp
    #:+svg-fill-nonzero+ #:+svg-fill-evenodd+
    #:svg-rast-reset #:svg-rast-edge #:svg-rast-quad #:svg-rast-cubic
-   #:svg-rast-load-path #:svg-rast-fill-rgba8 #:svg-rast-fill-hdr))
+   #:svg-rast-load-path #:svg-rast-fill-rgba8 #:svg-rast-fill-hdr
+   ;; css.lisp
+   #:svg-css #:make-svg-css #:svg-css-init #:svg-css-next
+   #:svg-css-name-ea #:svg-css-name-len #:svg-css-val-ea #:svg-css-val-len
+   ;; shapes.lisp
+   #:svg-shape-rect #:svg-shape-ellipse #:svg-shape-circle #:svg-shape-poly))

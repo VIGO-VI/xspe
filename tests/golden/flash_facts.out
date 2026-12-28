@@ -324,6 +324,7 @@ flash: stage 0x0 frames 1
 0 0 0 0 0
 true true
 success valid 200 true
+16 255 1 false
 false 16711680 0.5 4 8 3 2 true false
 4 false true
 null

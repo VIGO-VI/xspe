@@ -80,48 +80,48 @@
       *hle-count-str* *hle-curcount-str* *hle-data-str* *hle-date-class* *hle-delay-str* *hle-dformat-str*
       *hle-dict-n* *hle-dict-obj* *hle-dict-weak* *hle-dictionary-class* *hle-displacementmapfilter-class*
       *hle-display-class* *hle-distance-str* *hle-divisor-str* *hle-dmem* *hle-dropshadowfilter-class*
-      *hle-dtf-str* *hle-due-str* *hle-edit-text-ea* *hle-edit-text-len* *hle-ef-frame* *hle-error-class*
-      *hle-ev-bubbles-str* *hle-ev-cancelable-str* *hle-ev-ct-str* *hle-ev-defprev-str* *hle-ev-path*
-      *hle-ev-phase-str* *hle-ev-plan-ev* *hle-ev-plan-fv* *hle-ev-plan-n* *hle-ev-plan-obj* *hle-ev-plan-phase*
-      *hle-ev-relobj-str* *hle-ev-stop-str* *hle-ev-stopimm-str* *hle-ev-stopph-str* *hle-ev-target-str*
-      *hle-event-class* *hle-eventobj-class* *hle-fill-str* *hle-filtercolor-str* *hle-filtermatrix-str*
-      *hle-filters-str* *hle-first-str* *hle-flt-buf* *hle-flt-cap* *hle-flt-level* *hle-fn-str* *hle-focus*
-      *hle-focusin-str* *hle-focusout-str* *hle-font-class* *hle-font-list* *hle-font-list-n* *hle-font-reg-max*
-      *hle-font-reg-n* *hle-font-reg-slots* *hle-font-slot-str* *hle-font3x5* *hle-fontcolor-str*
-      *hle-fontname-str* *hle-fontsize-str* *hle-fs-fn* *hle-fs-frame* *hle-fs-goto* *hle-fs-last-clip*
-      *hle-fs-n* *hle-fs-obj* *hle-fs-play* *hle-fs-run* *hle-gb-any* *hle-gb-nostroke* *hle-gb-x0* *hle-gb-x1*
-      *hle-gb-y0* *hle-gb-y1* *hle-gbuf-cap* *hle-gbuf-ea* *hle-gfp-str* *hle-glowfilter-class*
-      *hle-gradf-alpha* *hle-gradf-col* *hle-gradf-la* *hle-gradf-lb* *hle-gradf-lg* *hle-gradf-lr*
-      *hle-gradf-ratio* *hle-gradientbevelfilter-class* *hle-gradientglowfilter-class* *hle-graphics-str*
-      *hle-hideobject-str* *hle-hit-a* *hle-hit-b* *hle-hit-c* *hle-hit-d* *hle-hit-lx* *hle-hit-ly*
-      *hle-hit-path* *hle-hit-tx* *hle-hit-ty* *hle-hlalpha-str* *hle-hlcolor-str* *hle-html-str* *hle-in-a*
-      *hle-in-b* *hle-in-c* *hle-in-kind* *hle-in-n* *hle-in-obj* *hle-in-typ* *hle-index-str* *hle-init-str*
-      *hle-inner-str* *hle-input-def-key* *hle-input-def-kind* *hle-input-def-obj* *hle-input-ev*
-      *hle-input-str* *hle-inputs-str* *hle-ioerror-str* *hle-keydown-str* *hle-keyfocuschange-str*
-      *hle-keyup-str* *hle-kind-str* *hle-knockout-str* *hle-last-str* *hle-lc-str* *hle-leftext-str*
-      *hle-lin-srgb* *hle-loader-class* *hle-loaderinfo* *hle-loaderinfo-class* *hle-loadurl-str* *hle-lw-str*
-      *hle-ma-str* *hle-mapbitmap-str* *hle-mappoint-str* *hle-mask-buf* *hle-mask-cap* *hle-mask-check-depth*
-      *hle-mask-level* *hle-mask-str* *hle-mask-use-n* *hle-mask-use-obj* *hle-mask-use-ready*
-      *hle-mask-walk-left* *hle-matrix-class* *hle-matrixx-str* *hle-matrixy-str* *hle-mb-str* *hle-mc-str*
-      *hle-md-str* *hle-mode-str* *hle-more-class* *hle-mousechildren-str* *hle-mousedown-str*
-      *hle-mouseenabled-str* *hle-mousefocuschange-str* *hle-mov-path* *hle-mtx-str* *hle-mty-str*
-      *hle-name-str* *hle-namespace-class* *hle-next-str* *hle-nextp-str* *hle-object-class* *hle-onenter-str*
-      *hle-open-str* *hle-params-str* *hle-parent-str* *hle-pend-ev-ev* *hle-pend-ev-fv* *hle-pend-ev-n*
-      *hle-pend-ev-obj* *hle-pend-ev-phase* *hle-pend-n* *hle-pend-obj* *hle-pend-obj2* *hle-pend-typ*
-      *hle-pending-str* *hle-pf-str* *hle-pl-str* *hle-pn-str* *hle-point-class* *hle-precision-str*
-      *hle-preservealpha-str* *hle-progress-str* *hle-qname-class* *hle-quality-str* *hle-ratios-str*
-      *hle-re-best-caps* *hle-re-br-str* *hle-re-bt-split-code* *hle-re-bt-split-n* *hle-re-bt-split-pc*
-      *hle-re-bt-split-pos* *hle-re-bt-steps* *hle-re-cap-n* *hle-re-code* *hle-re-code-str* *hle-re-cur*
-      *hle-re-cur-caps* *hle-re-da-str* *hle-re-flags-str* *hle-re-fo* *hle-re-fs* *hle-re-g-str*
-      *hle-re-global-str* *hle-re-gmap* *hle-re-has-backref* *hle-re-hold-caps* *hle-re-ic-str*
-      *hle-re-init-caps* *hle-re-ladepth* *hle-re-last-str* *hle-re-mark* *hle-re-matched* *hle-re-mend*
-      *hle-re-ml-str* *hle-re-mstart* *hle-re-n* *hle-re-n-str* *hle-re-ngroups* *hle-re-ok* *hle-re-outn*
-      *hle-re-p* *hle-re-pi* *hle-re-plen* *hle-re-save-caps* *hle-re-seed* *hle-re-seed-caps* *hle-re-seedn*
-      *hle-re-source-str* *hle-re-stamp* *hle-re-sub-caps* *hle-re-sv-cur* *hle-re-sv-cur-caps* *hle-re-sv-mark*
-      *hle-re-sv-work* *hle-re-sv-work-caps* *hle-re-undo-n* *hle-re-undo-slot* *hle-re-undo-val*
-      *hle-re-warned* *hle-re-work* *hle-re-work-caps* *hle-rect-class* *hle-regexp-class* *hle-repeat-str*
-      *hle-responseurl-str* *hle-rh-str* *hle-rightext-str* *hle-rot-str* *hle-running-str* *hle-rw-str*
-      *hle-rx-str* *hle-ry-str* *hle-scalex-str* *hle-scaley-str* *hle-scroll-buf* *hle-scroll-cap*
+      *hle-dtf-str* *hle-due-str* *hle-edit-text-ea* *hle-edit-text-len* *hle-ef-frame*
+      *hle-elementformat-class* *hle-error-class* *hle-ev-bubbles-str* *hle-ev-cancelable-str* *hle-ev-ct-str*
+      *hle-ev-defprev-str* *hle-ev-path* *hle-ev-phase-str* *hle-ev-plan-ev* *hle-ev-plan-fv* *hle-ev-plan-n*
+      *hle-ev-plan-obj* *hle-ev-plan-phase* *hle-ev-relobj-str* *hle-ev-stop-str* *hle-ev-stopimm-str*
+      *hle-ev-stopph-str* *hle-ev-target-str* *hle-event-class* *hle-eventobj-class* *hle-fill-str*
+      *hle-filtercolor-str* *hle-filtermatrix-str* *hle-filters-str* *hle-first-str* *hle-flt-buf* *hle-flt-cap*
+      *hle-flt-level* *hle-fn-str* *hle-focus* *hle-focusin-str* *hle-focusout-str* *hle-font-class*
+      *hle-font-list* *hle-font-list-n* *hle-font-reg-max* *hle-font-reg-n* *hle-font-reg-slots*
+      *hle-font-slot-str* *hle-font3x5* *hle-fontcolor-str* *hle-fontname-str* *hle-fontsize-str* *hle-fs-fn*
+      *hle-fs-frame* *hle-fs-goto* *hle-fs-last-clip* *hle-fs-n* *hle-fs-obj* *hle-fs-play* *hle-fs-run*
+      *hle-gb-any* *hle-gb-nostroke* *hle-gb-x0* *hle-gb-x1* *hle-gb-y0* *hle-gb-y1* *hle-gbuf-cap*
+      *hle-gbuf-ea* *hle-gfp-str* *hle-glowfilter-class* *hle-gradf-alpha* *hle-gradf-col* *hle-gradf-la*
+      *hle-gradf-lb* *hle-gradf-lg* *hle-gradf-lr* *hle-gradf-ratio* *hle-gradientbevelfilter-class*
+      *hle-gradientglowfilter-class* *hle-graphics-str* *hle-hideobject-str* *hle-hit-a* *hle-hit-b* *hle-hit-c*
+      *hle-hit-d* *hle-hit-lx* *hle-hit-ly* *hle-hit-path* *hle-hit-tx* *hle-hit-ty* *hle-hlalpha-str*
+      *hle-hlcolor-str* *hle-html-str* *hle-in-a* *hle-in-b* *hle-in-c* *hle-in-kind* *hle-in-n* *hle-in-obj*
+      *hle-in-typ* *hle-index-str* *hle-init-str* *hle-inner-str* *hle-input-def-key* *hle-input-def-kind*
+      *hle-input-def-obj* *hle-input-ev* *hle-input-str* *hle-inputs-str* *hle-ioerror-str* *hle-keydown-str*
+      *hle-keyfocuschange-str* *hle-keyup-str* *hle-kind-str* *hle-knockout-str* *hle-last-str* *hle-lc-str*
+      *hle-leftext-str* *hle-lin-srgb* *hle-loader-class* *hle-loaderinfo* *hle-loaderinfo-class*
+      *hle-loadurl-str* *hle-lw-str* *hle-ma-str* *hle-mapbitmap-str* *hle-mappoint-str* *hle-mask-buf*
+      *hle-mask-cap* *hle-mask-check-depth* *hle-mask-level* *hle-mask-str* *hle-mask-use-n* *hle-mask-use-obj*
+      *hle-mask-use-ready* *hle-mask-walk-left* *hle-matrix-class* *hle-matrixx-str* *hle-matrixy-str*
+      *hle-mb-str* *hle-mc-str* *hle-md-str* *hle-mode-str* *hle-more-class* *hle-mousechildren-str*
+      *hle-mousedown-str* *hle-mouseenabled-str* *hle-mousefocuschange-str* *hle-mov-path* *hle-mtx-str*
+      *hle-mty-str* *hle-name-str* *hle-namespace-class* *hle-next-str* *hle-nextp-str* *hle-object-class*
+      *hle-onenter-str* *hle-open-str* *hle-params-str* *hle-parent-str* *hle-pend-ev-ev* *hle-pend-ev-fv*
+      *hle-pend-ev-n* *hle-pend-ev-obj* *hle-pend-ev-phase* *hle-pend-n* *hle-pend-obj* *hle-pend-obj2*
+      *hle-pend-typ* *hle-pending-str* *hle-pf-str* *hle-pl-str* *hle-pn-str* *hle-point-class*
+      *hle-precision-str* *hle-preservealpha-str* *hle-progress-str* *hle-qname-class* *hle-quality-str*
+      *hle-ratios-str* *hle-re-best-caps* *hle-re-br-str* *hle-re-bt-split-code* *hle-re-bt-split-n*
+      *hle-re-bt-split-pc* *hle-re-bt-split-pos* *hle-re-bt-steps* *hle-re-cap-n* *hle-re-code*
+      *hle-re-code-str* *hle-re-cur* *hle-re-cur-caps* *hle-re-da-str* *hle-re-flags-str* *hle-re-fo*
+      *hle-re-fs* *hle-re-g-str* *hle-re-global-str* *hle-re-gmap* *hle-re-has-backref* *hle-re-hold-caps*
+      *hle-re-ic-str* *hle-re-init-caps* *hle-re-ladepth* *hle-re-last-str* *hle-re-mark* *hle-re-matched*
+      *hle-re-mend* *hle-re-ml-str* *hle-re-mstart* *hle-re-n* *hle-re-n-str* *hle-re-ngroups* *hle-re-ok*
+      *hle-re-outn* *hle-re-p* *hle-re-pi* *hle-re-plen* *hle-re-save-caps* *hle-re-seed* *hle-re-seed-caps*
+      *hle-re-seedn* *hle-re-source-str* *hle-re-stamp* *hle-re-sub-caps* *hle-re-sv-cur* *hle-re-sv-cur-caps*
+      *hle-re-sv-mark* *hle-re-sv-work* *hle-re-sv-work-caps* *hle-re-undo-n* *hle-re-undo-slot*
+      *hle-re-undo-val* *hle-re-warned* *hle-re-work* *hle-re-work-caps* *hle-rect-class* *hle-regexp-class*
+      *hle-repeat-str* *hle-responseurl-str* *hle-rh-str* *hle-rightext-str* *hle-rot-str* *hle-running-str*
+      *hle-rw-str* *hle-rx-str* *hle-ry-str* *hle-scalex-str* *hle-scaley-str* *hle-scroll-buf* *hle-scroll-cap*
       *hle-scroll-level* *hle-scrollrect-str* *hle-shader-class* *hle-shader-str* *hle-shaderdata-class*
       *hle-shaderfilter-class* *hle-shaderinput-class* *hle-shaderjob-class* *hle-shaderparameter-class*
       *hle-shalpha-str* *hle-shcolor-str* *hle-snd-buffering-str* *hle-snd-bytes-str* *hle-snd-ch-str*

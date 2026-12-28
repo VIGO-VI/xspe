@@ -17,6 +17,7 @@
       ("Timer" *hle-timer-class*) ("TextField" *hle-textfield-class*)
       ("TextFormat" *hle-textformat-class*) ("StyleSheet" *hle-stylesheet-class*) ("Point" *hle-point-class*)
       ("TextBlock" *hle-textblock-class*) ("TextLine" *hle-textline-class*)
+      ("ElementFormat" *hle-elementformat-class*)
       ("Rectangle" *hle-rect-class*) ("Matrix" *hle-matrix-class*)
       ("BitmapData" *hle-bitmapdata-class*) ("Bitmap" *hle-bitmap-class*)
       ("Sound" *hle-sound-class*) ("SoundChannel" *hle-soundchannel-class*)

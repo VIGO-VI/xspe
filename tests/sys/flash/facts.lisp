@@ -654,6 +654,9 @@
         (:show (:call (:var 1) "getPixel32" 1 1) (:call (:var 1) "getPixel32" 3 2))
         (:call (:var 1) "perlinNoise" 8 8 2 1 :false :true 15 :false)
         (:show (:call (:var 1) "getPixel32" 2 1))
+        ;; stitched perlinNoise with non-integer tile frequency wraps lattice coordinates
+        (:call (:var 1) "perlinNoise" 3 3 2 1 :true :true 7 :false)
+        (:show (:call (:var 1) "getPixel32" 0 0) (:call (:var 1) "getPixel32" 3 3))
         ;; the main timeline has a projection, the middle of the stage, and another object has none
         (:let 1 (:new "Sprite")) (:show (:get (:var 1) "transform" "perspectiveProjection"))
         (:set (:get :this "transform" "perspectiveProjection") "fieldOfView" 90)

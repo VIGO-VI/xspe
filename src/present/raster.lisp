@@ -138,7 +138,7 @@
                    :terms (((:cpu :read :src) :bytes 1) ((:cpu :write :dst) :bytes 1) ((:call :ffi) :n 1)))
             (:in-place :engine :cpu-copy :write-in-place t :terms (((:cpu :write :dst) :bytes 1))))
   :today :span)
-(define-buffer-copy :vk-pages vec2d-edges-up :from vec2d-edges :to recs :bytes (16 2097152)
+(define-buffer-copy :vk-pages vec2d-edges-up :from vec2d-edges :to recs :bytes (16 4194304)
   :options ((:span :engine :cpu-copy
                    :terms (((:cpu :read :src) :bytes 1) ((:cpu :write :dst) :bytes 1) ((:call :ffi) :n 1)))
             (:in-place :engine :cpu-copy :write-in-place t :terms (((:cpu :write :dst) :bytes 1))))

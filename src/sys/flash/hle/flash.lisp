@@ -4059,6 +4059,104 @@
                              (bitmap-argb-fill px bw bh rx ry rw rh c)
                              (return-from hle-avm1-call-method
                                (hle-avm1-ret cpu base isa.avm1:+t-int+ 0)))))))
+                ((mov-name-is name "draw")
+                 (if (< nargs 1)
+                     (return-from hle-avm1-call-method
+                       (hle-avm1-ret cpu base isa.avm1:+t-int+ (wrap 64 -1)))
+                     (let ((dpx (hle-avm1-bd-px cpu o))
+                           (dw (hle-avm1-bd-w cpu o))
+                           (dh (hle-avm1-bd-h cpu o))
+                           (st (aref (isa.avm1:avm1-tags cpu) a0))
+                           (sv (aref (isa.avm1:avm1-vals cpu) a0)))
+                       (declare (type u32 dpx dw dh) (type u8 st) (type u64 sv))
+                       (when (and (/= dpx 0) (> dw 0) (> dh 0) (= st isa.avm1:+t-obj+))
+                         (let* ((so (wrap 32 sv))
+                                (smid (mov-of-obj so))
+                                (old-ea *fb-ea*) (old-w *fb-w*) (old-h *fb-h*) (old-ok *fb-ok*)
+                                (old-mb *mx-base*) (old-cn *clip-n*) (old-cur *clip-cur*)
+                                (old-mode *clip-mode*) (old-mea *clip-mask-ea*)
+                                (old-avm2 *movie-avm2-clip*)
+                                (old-m0 (aref *mx-stack* 0)) (old-m1 (aref *mx-stack* 1))
+                                (old-m2 (aref *mx-stack* 2)) (old-m3 (aref *mx-stack* 3))
+                                (old-m4 (aref *mx-stack* 4)) (old-m5 (aref *mx-stack* 5))
+                                (cx-id +mv-cx-base+)
+                                (i-mat (wrap 16 (- a0 1)))
+                                (i-clip (wrap 16 (- a0 4)))
+                                (clip-ea 0))
+                           (declare (type u32 so old-ea old-w old-h old-ok old-mb old-cn old-cur
+                                          old-mode old-mea old-avm2 old-m0 old-m1 old-m2 old-m3
+                                          old-m4 old-m5 cx-id clip-ea)
+                                    (type u16 smid i-mat i-clip))
+                           (setq *fb-ea* dpx *fb-w* dw *fb-h* dh *fb-ok* 1
+                                 *mx-base* 0 *clip-n* 0 *clip-mode* 0
+                                 *clip-cur* 0 *movie-avm2-clip* 0)
+                           (if (and (>= nargs 2)
+                                    (= (aref (isa.avm1:avm1-tags cpu) i-mat)
+                                       isa.avm1:+t-obj+))
+                               (progn
+                                 (hle-avm1-mat-read
+                                  cpu (aref (isa.avm1:avm1-tags cpu) i-mat)
+                                  (aref (isa.avm1:avm1-vals cpu) i-mat))
+                                 (dotimes (k 6)
+                                   (setf (aref *mx-stack* k) (aref *hle-avm1-mx* k))))
+                               (setf (aref *mx-stack* 0) #x10000 (aref *mx-stack* 1) 0
+                                     (aref *mx-stack* 2) 0 (aref *mx-stack* 3) #x10000
+                                     (aref *mx-stack* 4) 0 (aref *mx-stack* 5) 0))
+                           (when (and (>= nargs 5)
+                                      (= (hle-avm1-rect-read
+                                          cpu (aref (isa.avm1:avm1-tags cpu) i-clip)
+                                          (aref (isa.avm1:avm1-vals cpu) i-clip)) 1))
+                             (let ((rx (aref *hle-avm1-rect* 0))
+                                   (ry (aref *hle-avm1-rect* 1))
+                                   (rw (aref *hle-avm1-rect* 2))
+                                   (rh (aref *hle-avm1-rect* 3))
+                                   (need (wrap 32 (* dw dh))))
+                               (declare (type s32 rx ry rw rh) (type u32 need))
+                               (when (and (> rw 0) (> rh 0))
+                                 (setq clip-ea (rt-alloc need))
+                                 (when (/= clip-ea 0)
+                                   (dotimes (j need) (mem-write 8 (+ clip-ea j) 0))
+                                   (let ((x0 (if (< rx 0) 0 rx))
+                                         (y0 (if (< ry 0) 0 ry))
+                                         (x1 (if (> (+ rx rw) (sext 32 dw)) (sext 32 dw) (+ rx rw)))
+                                         (y1 (if (> (+ ry rh) (sext 32 dh)) (sext 32 dh) (+ ry rh))))
+                                     (declare (type s32 x0 y0 x1 y1))
+                                     (loop while (< y0 y1) do
+                                       (let ((xx x0))
+                                         (declare (type s32 xx))
+                                         (loop while (< xx x1) do
+                                           (mem-write 8 (+ clip-ea (* (wrap 32 y0) dw) (wrap 32 xx)) 1)
+                                           (setq xx (+ xx 1))))
+                                       (setq y0 (+ y0 1))))
+                                   (setq *clip-cur* clip-ea *movie-avm2-clip* clip-ea)))))
+                           (setf (aref *dl* (+ cx-id 0)) 256 (aref *dl* (+ cx-id 1)) 256
+                                 (aref *dl* (+ cx-id 2)) 256 (aref *dl* (+ cx-id 3)) 256
+                                 (aref *dl* (+ cx-id 4)) 0 (aref *dl* (+ cx-id 5)) 0
+                                 (aref *dl* (+ cx-id 6)) 0 (aref *dl* (+ cx-id 7)) 0)
+                           (cond
+                             ((/= smid #xFFFF)
+                              (when (/= (aref *mv-pic* smid) 0)
+                                (bitmap-draw-pic (aref *mv-pic* smid) (aref *mv-pic-w* smid)
+                                                 (aref *mv-pic-h* smid) #xFFFFFFFF))
+                              (draw-render smid cx-id)
+                              (movie-draw smid 0))
+                             ((= (hle-avm1-bd-p cpu so) 1)
+                              (let ((spx (hle-avm1-bd-px cpu so))
+                                    (sw (hle-avm1-bd-w cpu so))
+                                    (sh (hle-avm1-bd-h cpu so)))
+                                (declare (type u32 spx sw sh))
+                                (when (and (/= spx 0) (> sw 0) (> sh 0))
+                                  (bitmap-draw-pic spx sw sh #xFFFFFFFF))))
+                             (t nil))
+                           (setq *fb-ea* old-ea *fb-w* old-w *fb-h* old-h *fb-ok* old-ok
+                                 *mx-base* old-mb *clip-n* old-cn *clip-cur* old-cur
+                                 *clip-mode* old-mode *clip-mask-ea* old-mea
+                                 *movie-avm2-clip* old-avm2)
+                           (setf (aref *mx-stack* 0) old-m0 (aref *mx-stack* 1) old-m1
+                                 (aref *mx-stack* 2) old-m2 (aref *mx-stack* 3) old-m3
+                                 (aref *mx-stack* 4) old-m4 (aref *mx-stack* 5) old-m5)))
+                       (return-from hle-avm1-call-method
+                         (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0)))))
                 ((mov-name-is name "clone")
                  (let ((no (hle-avm1-bd-clone cpu o)))
                    (declare (type u32 no))

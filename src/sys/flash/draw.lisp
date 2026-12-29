@@ -213,11 +213,10 @@
   nil)
 
 (defun draw-line-style (mid wtwips rgb alpha)
-  "set the line style of clip MID; WTWIPS is the width in twips (0 = 1 px hairline)"
+  "set the line style of clip MID; WTWIPS is the width in twips (0 = unscaled hairline)"
   (declare (type u16 mid) (type u32 wtwips rgb alpha))
-  (let ((ln (aref *dr-ln* mid))
-        (use-w (if (= wtwips 0) 20 wtwips)))
-    (declare (type u16 ln) (type u32 use-w))
+  (let ((ln (aref *dr-ln* mid)))
+    (declare (type u16 ln))
     (if (>= ln +dr-line-max+)
         (setf (aref *dr-cur-l* mid) +dr-line-max+)
         (let ((st (wrap 16 (+ ln 1)))
@@ -228,7 +227,7 @@
               (bb (logand rgb 255)))
           (declare (type u16 st) (type u32 idx aa rr gg bb))
           (setf (aref *dr-lcol* idx) (logior (ash aa 24) (ash rr 16) (ash gg 8) bb)
-                (aref *dr-lw* idx) (wrap 16 (if (> use-w 65535) 65535 use-w))
+                (aref *dr-lw* idx) (wrap 16 (if (> wtwips 65535) 65535 wtwips))
                 (aref *dr-ln* mid) st
                 (aref *dr-cur-l* mid) st))))
   nil)

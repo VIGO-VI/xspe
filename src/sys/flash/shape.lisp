@@ -1163,10 +1163,16 @@
     (declare (type u32 link))
     (when (= link 0) (return-from shape-line-draw nil))
     (let* ((n *se-count*)
-           (h (fcvt-to-int :f64 :rtz
-                           (fmul :f64 :rne (fmul :f64 :rne (int-to-f :f64 :rne (aref *sl-width* style)) (line-scale))
-                                 (fconst :f64 1638.4))
-                           0 1073741823)))
+           ;; width 0 is an unscaled 1-pixel hairline [SWF19]
+           (h (if (= (aref *sl-width* style) 0)
+                  32768
+                  (fcvt-to-int :f64 :rtz
+                               (fmul :f64 :rne
+                                     (fmul :f64 :rne
+                                           (int-to-f :f64 :rne (aref *sl-width* style))
+                                           (line-scale))
+                                     (fconst :f64 1638.4))
+                               0 1073741823))))
       (declare (type u32 n) (type s32 h))
       (when (< h 32768) (setq h 32768))
       (loop while (/= link 0) do

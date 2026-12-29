@@ -13726,6 +13726,43 @@
 
 ;; An AVM1 SWF with an exported 5512 Hz mono 16-bit sound that a Sound object
 ;; attaches, starts, sets volume and pan and queries.
+(defparameter *avm1-loadsound-swf-bytes*
+  (let* ((act (tsw-tag 12
+                       (isa.avm1:avm1-assemble
+                         '((isa.avm1::action-push (:i32 0) (:str "Sound"))
+                           (isa.avm1::action-new-object)
+                           (isa.avm1::action-store-register 1)
+                           (isa.avm1::action-pop)
+                           ;; loadSound("missing.mp3", false) -> bytes 0 / 0
+                           (isa.avm1::action-push (:bool nil) (:str "missing.mp3") (:i32 2) (:reg 1)
+                                                  (:str "loadSound"))
+                           (isa.avm1::action-call-method)
+                           (isa.avm1::action-pop)
+                           (isa.avm1::action-push (:i32 0) (:reg 1) (:str "getBytesLoaded"))
+                           (isa.avm1::action-call-method)
+                           (isa.avm1::action-trace)
+                           ;; loadSound("clip.mp3", false) -> bytes 16 / 16
+                           (isa.avm1::action-push (:bool nil) (:str "clip.mp3") (:i32 2) (:reg 1)
+                                                  (:str "loadSound"))
+                           (isa.avm1::action-call-method)
+                           (isa.avm1::action-pop)
+                           (isa.avm1::action-push (:i32 0) (:reg 1) (:str "getBytesLoaded"))
+                           (isa.avm1::action-call-method)
+                           (isa.avm1::action-trace)
+                           (isa.avm1::action-push (:i32 0) (:reg 1) (:str "getBytesTotal"))
+                           (isa.avm1::action-call-method)
+                           (isa.avm1::action-trace)
+                           (isa.avm1::action-stop)))))
+         (show (tsw-tag 1 nil))
+         (end (tsw-tag 0 nil))
+         (body (append (tsw-rect 0 1280 0 1280) (list 0 24) (tsw-u16 1)
+                       act show end))
+         (flen (+ 8 (length body))))
+    (append (list 70 87 83 8) (tsw-u32 flen) body)))
+(defconstant +avm1-loadsound-size+ (length *avm1-loadsound-swf-bytes*))
+(defparameter *avm1-loadsound-swf*
+  (make-array +avm1-loadsound-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm1-loadsound-swf-bytes*))
 (defparameter *avm1-snd-swf-bytes*
   (let* ((snd (tsw-tag 14 (append (tsw-u16 7) (list #x02) (tsw-u32 5512)
                                   (loop for i from 0 below 5512
@@ -18483,6 +18520,14 @@
     (flash-key-down 66) (rt-slice 100000)
     (flash-key-up 66) (rt-slice 100000)
     (rt-slice 100000)
+    (rt-report))
+  ;; AVM1 Sound.loadSound: missing vs present local file byte counts
+  (lib:ref-host-file-put "clip.mp3" '(1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16))
+  (put-table +rt-swf+ *avm1-loadsound-swf* 0 +avm1-loadsound-size+)
+  (when (= (rt-load +avm1-loadsound-size+) 1)
+    (host-write-string "avm1 loadsound:") (host-newline)
+    (when (= (start-staged) 1)
+      (rt-slice 100000))
     (rt-report)))
 
 #-ctil (main)

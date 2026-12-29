@@ -2834,4 +2834,10 @@ keyDown c
 removed
 keyDown stage
 avm2: returned
+swf: v8 FWS frames 1 fps 24 tags 3 AVM1
+avm1 loadsound:
+flash: stage 64x64 frames 1
+0
+16
+16
 [exit 0]

@@ -823,6 +823,28 @@
 (defparameter *avm1-iface-counts* (make-array +avm1-iface-owner-max+ :element-type '(unsigned-byte 8) :initial-element 0))
 (defparameter *avm1-iface-protos* (make-array (* +avm1-iface-owner-max+ +avm1-iface-list-max+) :element-type '(unsigned-byte 32) :initial-element 0))
 
+(defconstant +avm1-cp-cache-max+ 256)
+(defparameter *avm1-cp-ea* (make-array +avm1-cp-cache-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *avm1-cp-plen* (make-array +avm1-cp-cache-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *avm1-cp-tab* (make-array +avm1-cp-cache-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *avm1-cp-cnt* (make-array +avm1-cp-cache-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+
+(defun avm1-cp-cache-reset-range (lo hi)
+  "forget cached ConstantPool tables owned by heap range LO to HI"
+  (declare (type u32 lo hi))
+  (let ((i 0))
+    (declare (type u32 i))
+    (loop while (< i +avm1-cp-cache-max+) do
+      (let ((tab (aref *avm1-cp-tab* i)))
+        (declare (type u32 tab))
+        (when (and (/= tab 0) (>= tab lo) (< tab hi))
+          (setf (aref *avm1-cp-ea* i) 0
+                (aref *avm1-cp-plen* i) 0
+                (aref *avm1-cp-tab* i) 0
+                (aref *avm1-cp-cnt* i) 0)))
+      (setq i (+ i 1))))
+  nil)
+
 (defun avm1-interfaces-reset-range (lo hi)
   "forget implemented interface prototypes owned by heap range LO to HI"
   (declare (type u32 lo hi))
@@ -835,6 +857,7 @@
           (setf (aref *avm1-iface-owners* i) 0
                 (aref *avm1-iface-counts* i) 0)))
       (setq i (+ i 1))))
+  (avm1-cp-cache-reset-range lo hi)
   nil)
 
 (defun avm1-interfaces-begin (owner)

@@ -87,6 +87,11 @@
 (define-buffer :vk-pages gv-xrow :memory :system :writer :cpu :ring 1 :writes :seq)
 (define-buffer :vk-pages gv-recs :memory :system :writer :cpu :ring 1 :writes :seq)
 (define-buffer :vk-pages gv-states :memory :system :writer :cpu :ring 1 :writes :seq)
+(define-buffer :vk-pages vec2d-layers :memory :system :writer :cpu :ring 1 :writes :seq)
+(define-buffer :vk-pages vec2d-edges :memory :system :writer :cpu :ring 1 :writes :seq)
+(define-buffer :vk-pages vec2d-fills :memory :system :writer :cpu :ring 1 :writes :seq)
+(define-buffer :vk-pages vec2d-tex :memory :system :writer :cpu :ring 1 :writes :seq)
+(define-buffer :vk-pages vec2d-tiles :memory :system :writer :cpu :ring 1 :writes :seq)
 (define-buffer :vk-pages recs :memory (:any-of :host-cached :host-wc :device-mapped) :writer :cpu :ring 2
   :writes :seq :bytes 2228224 :size 16777216
   :access (((:cpu :write :mem) :bytes 1) ((:gpu :read :mem) :bytes 64)))
@@ -124,6 +129,31 @@
             (:in-place :engine :cpu-copy :write-in-place t :terms (((:cpu :write :dst) :bytes 1))))
   :today :span)
 (define-buffer-copy :vk-pages gs-states-up :from gv-states :to recs :bytes (256 262144)
+  :options ((:span :engine :cpu-copy
+                   :terms (((:cpu :read :src) :bytes 1) ((:cpu :write :dst) :bytes 1) ((:call :ffi) :n 1)))
+            (:in-place :engine :cpu-copy :write-in-place t :terms (((:cpu :write :dst) :bytes 1))))
+  :today :span)
+(define-buffer-copy :vk-pages vec2d-layers-up :from vec2d-layers :to recs :bytes (32 262144)
+  :options ((:span :engine :cpu-copy
+                   :terms (((:cpu :read :src) :bytes 1) ((:cpu :write :dst) :bytes 1) ((:call :ffi) :n 1)))
+            (:in-place :engine :cpu-copy :write-in-place t :terms (((:cpu :write :dst) :bytes 1))))
+  :today :span)
+(define-buffer-copy :vk-pages vec2d-edges-up :from vec2d-edges :to recs :bytes (16 2097152)
+  :options ((:span :engine :cpu-copy
+                   :terms (((:cpu :read :src) :bytes 1) ((:cpu :write :dst) :bytes 1) ((:call :ffi) :n 1)))
+            (:in-place :engine :cpu-copy :write-in-place t :terms (((:cpu :write :dst) :bytes 1))))
+  :today :span)
+(define-buffer-copy :vk-pages vec2d-fills-up :from vec2d-fills :to recs :bytes (160 163840)
+  :options ((:span :engine :cpu-copy
+                   :terms (((:cpu :read :src) :bytes 1) ((:cpu :write :dst) :bytes 1) ((:call :ffi) :n 1)))
+            (:in-place :engine :cpu-copy :write-in-place t :terms (((:cpu :write :dst) :bytes 1))))
+  :today :span)
+(define-buffer-copy :vk-pages vec2d-tex-up :from vec2d-tex :to recs :bytes (4 2097152)
+  :options ((:span :engine :cpu-copy
+                   :terms (((:cpu :read :src) :bytes 1) ((:cpu :write :dst) :bytes 1) ((:call :ffi) :n 1)))
+            (:in-place :engine :cpu-copy :write-in-place t :terms (((:cpu :write :dst) :bytes 1))))
+  :today :span)
+(define-buffer-copy :vk-pages vec2d-tiles-up :from vec2d-tiles :to recs :bytes (16 1048576)
   :options ((:span :engine :cpu-copy
                    :terms (((:cpu :read :src) :bytes 1) ((:cpu :write :dst) :bytes 1) ((:call :ffi) :n 1)))
             (:in-place :engine :cpu-copy :write-in-place t :terms (((:cpu :write :dst) :bytes 1))))

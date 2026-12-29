@@ -32,6 +32,10 @@
     #:present-raster-recs-put32 #:present-raster-recs-word #:present-raster-dispatch-recs
     #:present-raster-dispatch #:present-raster-upload-begin #:present-raster-upload
     #:present-raster-read #:present-raster-output #:present-raster-hash-rgb
+    #:present-vec2d-open #:present-vec2d-close #:present-vec2d-ready-p
+    #:present-vec2d-begin #:present-vec2d-edge #:present-vec2d-layer
+    #:present-vec2d-grad-fill #:present-vec2d-grad-stop #:present-vec2d-layer-fill #:present-vec2d-end
+    #:present-vec2d-tex-alloc #:present-vec2d-tex-put #:present-vec2d-bmp-fill #:present-vec2d-mask-cmd
     #:present-raster-hash-later #:present-raster-hashes #:present-raster-hash-take
     #:present-raster-hashes-settle #:present-raster-flush #:present-raster-status
     #:present-raster-open #:present-raster-draw #:present-raster-show

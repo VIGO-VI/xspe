@@ -205,6 +205,6 @@
       *snd-pos* *snd-rate* *snd-step* *snd-tobj* *snd-vol* *snd-wend* *snd-win* *sort-ftag* *sort-fval*
       *sort-keys* *sort-nf* *sort-opt* *timer-clock* *timer-due* *timer-fn* *timer-int* *timer-used* *tree-area*
       *tree-kid* *tree-loose* *tree-names* *tree-new* *tree-point* *tree-sym-dict* *tx-mat* *v2d-gcol*
-      *v2d-grat* *v2d-mode* *v2d-nedge* *v2d-tried* *v2d-why* *vf-ea* *vf-full* *vf-len* *vf-n* *vf-num*
-      *vf-slot* *vid-named* *vm2-err* *vm2-miss* *vm2-miss-n* *vm2-native-dom* *vm2-sync* *xb-cap* *xb-ea*
-      *xb-n* *xml-gone*)))
+      *v2d-grat* *v2d-mode* *v2d-nedge* *v2d-tried* *v2d-why* *v2d-why-seen* *vf-ea* *vf-full* *vf-len* *vf-n*
+      *vf-num* *vf-slot* *vid-named* *vm2-err* *vm2-miss* *vm2-miss-n* *vm2-native-dom* *vm2-sync* *xb-cap*
+      *xb-ea* *xb-n* *xml-gone*)))

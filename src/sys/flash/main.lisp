@@ -26,7 +26,8 @@
   (logior (logand *flash-stage-w* #xFFFF) (ash (logand *flash-stage-h* #xFFFF) 16)))
 
 (defparameter *v2d-tried* 0)
-(declaim (type u8 *v2d-tried*))
+(defparameter *v2d-why-seen* 0)
+(declaim (type u8 *v2d-tried* *v2d-why-seen*))
 
 (defun sys.flash:v2d-edge (x0 y0 x1 y1)
   (declare (type s32 x0 y0 x1 y1))
@@ -81,7 +82,11 @@
                    (t 0))))
     (declare (type u32 rec))
     (when (and (= rec 0) (>= *fmt-verbose* 1) (/= *v2d-why* 0))
-      (host-write-string "flash: vec2d fallback why=") (host-write-udec *v2d-why*) (host-newline)
+      (let ((bit (ash 1 (logand *v2d-why* 7))))
+        (declare (type u8 bit))
+        (when (= (logand *v2d-why-seen* bit) 0)
+          (setq *v2d-why-seen* (logior *v2d-why-seen* bit))
+          (host-write-string "flash: vec2d fallback why=") (host-write-udec *v2d-why*) (host-newline)))
       (setq *v2d-why* 0))
     (if (= rec 1)
         (present:present-vec2d-end)

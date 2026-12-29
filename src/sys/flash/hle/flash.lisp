@@ -5393,16 +5393,19 @@
              (return-from hle-avm1-call-method
                (hle-avm1-ret cpu base isa.avm1:+t-bool+ res))))
           ((and (= nargs 1) (mov-name-is name "gotoAndStop"))
-           (mv-goto-stop mid (wrap 16 (hle-goto-frame-value
-                                      cpu mid
-                                      (aref (isa.avm1:avm1-tags cpu) arg0)
-                                      (aref (isa.avm1:avm1-vals cpu) arg0)))))
+           (let ((f (hle-goto-frame-value
+                     cpu mid
+                     (aref (isa.avm1:avm1-tags cpu) arg0)
+                     (aref (isa.avm1:avm1-vals cpu) arg0))))
+             (declare (type u32 f))
+             (when (> f 0) (mv-goto-stop mid (wrap 16 f)))))
           ((and (= nargs 1) (mov-name-is name "gotoAndPlay"))
-           (mv-goto-now mid (wrap 16 (hle-goto-frame-value
-                                      cpu mid
-                                      (aref (isa.avm1:avm1-tags cpu) arg0)
-                                      (aref (isa.avm1:avm1-vals cpu) arg0)))
-                        1))
+           (let ((f (hle-goto-frame-value
+                     cpu mid
+                     (aref (isa.avm1:avm1-tags cpu) arg0)
+                     (aref (isa.avm1:avm1-vals cpu) arg0))))
+             (declare (type u32 f))
+             (when (> f 0) (mv-goto-now mid (wrap 16 f) 1))))
           ((mov-name-is name "startDrag")
            (hle-avm1-start-drag cpu mid nargs arg0)
            (return-from hle-avm1-call-method
@@ -14717,19 +14720,22 @@
            (mv-step-one mid -1)
            (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0))
           ((and (= len 11) (bytes= ea "gotoAndPlay") (>= nargs 1))
-           (let ((idx (wrap 16 (+ base (- nargs 1)))))
-             (mv-goto-now mid (wrap 16 (hle-goto-frame-value
-                                        cpu mid
-                                        (aref (isa.avm1:avm1-tags cpu) idx)
-                                        (aref (isa.avm1:avm1-vals cpu) idx)))
-                          1))
+           (let* ((idx (wrap 16 (+ base (- nargs 1))))
+                  (f (hle-goto-frame-value
+                      cpu mid
+                      (aref (isa.avm1:avm1-tags cpu) idx)
+                      (aref (isa.avm1:avm1-vals cpu) idx))))
+             (declare (type u16 idx) (type u32 f))
+             (when (> f 0) (mv-goto-now mid (wrap 16 f) 1)))
            (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0))
           ((and (= len 11) (bytes= ea "gotoAndStop") (>= nargs 1))
-           (let ((idx (wrap 16 (+ base (- nargs 1)))))
-             (mv-goto-stop mid (wrap 16 (hle-goto-frame-value
-                                         cpu mid
-                                         (aref (isa.avm1:avm1-tags cpu) idx)
-                                         (aref (isa.avm1:avm1-vals cpu) idx)))))
+           (let* ((idx (wrap 16 (+ base (- nargs 1))))
+                  (f (hle-goto-frame-value
+                      cpu mid
+                      (aref (isa.avm1:avm1-tags cpu) idx)
+                      (aref (isa.avm1:avm1-vals cpu) idx))))
+             (declare (type u16 idx) (type u32 f))
+             (when (> f 0) (mv-goto-stop mid (wrap 16 f))))
            (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0))
           ((and (= len 14) (bytes= ea "ASSetPropFlags"))
            (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0))

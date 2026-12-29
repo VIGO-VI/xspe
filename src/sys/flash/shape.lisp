@@ -654,18 +654,28 @@
   nil)
 
 (defun cr-sort ()
-  "insertion sort of the crossings by x"
-  (let ((i 1))
-    (declare (type u32 i))
-    (loop (when (>= i *cr-n*) (return))
-          (let ((x (aref *cr-x* i)) (w (aref *cr-w* i)) (j i))
-            (declare (type s32 x w) (type u32 j))
-            (loop (when (or (= j 0) (<= (aref *cr-x* (- j 1)) x)) (return))
-                  (setf (aref *cr-x* j) (aref *cr-x* (- j 1))
-                        (aref *cr-w* j) (aref *cr-w* (- j 1)))
-                  (setq j (- j 1)))
-            (setf (aref *cr-x* j) x (aref *cr-w* j) w))
-          (setq i (+ i 1)))))
+  "Shell sort of the crossings by x (Knuth gaps); equal x spans have zero width"
+  (let ((n *cr-n*))
+    (declare (type u32 n))
+    (when (< n 2) (return-from cr-sort nil))
+    (let ((gap 1))
+      (declare (type u32 gap))
+      (loop while (< (+ (* gap 3) 1) n) do
+        (setq gap (+ (* gap 3) 1)))
+      (loop while (> gap 0) do
+        (let ((i gap))
+          (declare (type u32 i))
+          (loop while (< i n) do
+            (let ((x (aref *cr-x* i)) (w (aref *cr-w* i)) (j i))
+              (declare (type s32 x w) (type u32 j))
+              (loop while (and (>= j gap) (> (aref *cr-x* (- j gap)) x)) do
+                (setf (aref *cr-x* j) (aref *cr-x* (- j gap))
+                      (aref *cr-w* j) (aref *cr-w* (- j gap)))
+                (setq j (- j gap)))
+              (setf (aref *cr-x* j) x (aref *cr-w* j) w))
+            (setq i (+ i 1))))
+        (setq gap (truncate gap 3)))))
+  nil)
 
 (defun bmp-lerp (a b f)
   "65536 times the mix of A and B by F of 65536"

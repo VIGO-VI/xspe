@@ -309,7 +309,7 @@ true
 Vector3D(1, 0, 0) Vector3D(0, 1, 0)
 true false true false
 Error: boom
-	at method#209717344()
+	at method#209717456()
 	at method#0()
 null
 90 (x=0, y=0)
@@ -319,6 +319,7 @@ true
 added
 true true
 false
+false 0 12 34 2 90
 undefined
 flash: error #1125: The index 1 is out of range 1.
 flash: uncaught RangeError: Error #1125: The index 1 is out of range 1.

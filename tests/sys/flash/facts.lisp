@@ -691,6 +691,17 @@
         (:show (:call (:var 2) "hitTestObject" (:var 1)) (:call (:var 1) "hitTestObject" (:var 2)))
         (:set (:var 2) "x" -1000)
         (:show (:call (:var 2) "hitTestObject" (:var 1)))
+        ;; script-created display objects read back their own display properties
+        (:let 4 (:new "Sprite"))
+        (:set (:var 4) "visible" :false)
+        (:set (:var 4) "alpha" 0)
+        (:set (:var 4) "x" 12)
+        (:set (:var 4) "y" 34)
+        (:set (:var 4) "scaleX" 2)
+        (:set (:var 4) "rotation" 90)
+        (:show (:get (:var 4) "visible") (:get (:var 4) "alpha")
+               (:get (:var 4) "x") (:get (:var 4) "y")
+               (:get (:var 4) "scaleX") (:get (:var 4) "rotation"))
         ;; a public method is not the one of that name in another package
         (:show (:other :this "run"))
         ;; a fixed Vector does not grow

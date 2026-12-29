@@ -165,8 +165,8 @@
       *key-listeners* *key-lit* *key-n* *key-obj* *key-str-down* *key-str-up* *ld-bg* *ld-blen* *ld-body*
       *ld-doc* *ld-dom* *ld-exp-cid* *ld-exp-ea* *ld-exp-len* *ld-exp-n* *ld-fps* *ld-frames* *ld-has-bg*
       *ld-ix* *ld-jt-ea* *ld-jt-len* *ld-pdom* *ld-raw-len* *ld-ver* *listen-any* *loc-a* *loc-b* *loc-c*
-      *loc-d* *loc-tx* *loc-ty* *math-rand* *mouse-click-at* *mouse-clicked* *mouse-over* *mouse-pressed*
-      *movie-avm2-clip* *movie-mask-buf* *movie-mask-cap* *movie-mask-level* *movie-mask-path*
+      *loc-d* *loc-tx* *loc-ty* *math-rand* *morph-ratio* *mouse-click-at* *mouse-clicked* *mouse-over*
+      *mouse-pressed* *movie-avm2-clip* *movie-mask-buf* *movie-mask-cap* *movie-mask-level* *movie-mask-path*
       *movie-mask-stack* *movie-mask-stack-depth* *mv-act-ea* *mv-act-len* *mv-act-state* *mv-char* *mv-count*
       *mv-cur-dict* *mv-cur-movie* *mv-cursor* *mv-cxform* *mv-cxform-on* *mv-depth* *mv-dict* *mv-dict-own*
       *mv-draw-mid* *mv-end* *mv-fb-alloc-p* *mv-frame* *mv-fresh* *mv-gone* *mv-gone-id* *mv-gone-n* *mv-insns*

@@ -426,6 +426,7 @@
   (declare (type u16 ttype))
   (if (or (= ttype swf-tag-define-shape) (= ttype swf-tag-define-shape2)
           (= ttype swf-tag-define-shape3) (= ttype swf-tag-define-shape4)
+          (= ttype swf-tag-define-morph-shape) (= ttype swf-tag-define-morph-shape2)
           (= ttype swf-tag-define-sprite) (= ttype swf-tag-define-bits)
           (= ttype swf-tag-define-bits-jpeg2) (= ttype swf-tag-define-bits-jpeg3)
           (= ttype swf-tag-define-bits-jpeg4) (= ttype swf-tag-define-bits-lossless)

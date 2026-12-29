@@ -36,6 +36,19 @@
   (declare (type u32 start count color flags))
   (present:present-vec2d-layer start count color flags))
 
+(defun sys.flash:v2d-grad-fill (a b c d e f focal nstops)
+  (declare (type u32 a b c d e f focal nstops))
+  (let ((fi (present:present-vec2d-grad-fill a b c d e f focal nstops)))
+    (declare (type u32 fi))
+    (when (/= fi #xFFFFFFFF)
+      (dotimes (k nstops)
+        (present:present-vec2d-grad-stop fi k (aref *v2d-gcol* k) (aref *v2d-grat* k))))
+    fi))
+
+(defun sys.flash:v2d-layer-fill (start count fill-val flags)
+  (declare (type u32 start count fill-val flags))
+  (present:present-vec2d-layer-fill start count fill-val flags))
+
 (defun present-vec2d-frame ()
   "try rendering the current AVM1 frame via the shared GPU vec2d path -> 1 if shown, 0 for CPU fallback"
   (when (= *fb-ok* 0) (return-from present-vec2d-frame 0))

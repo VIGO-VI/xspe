@@ -37,7 +37,7 @@
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (export '(sx define-sx define-sx-params sx-param-index param up i64 i32 shl shr lsr clamp
-            bits-f32 f+ f- f* f/ f< f<= f> f>= f= fmax fabs ffloor floor-i32 floor-i64
+            bits-f32 f+ f- f* f/ f< f<= f> f>= f= fmax fabs ffloor fsqrt floor-i32 floor-i64
             sx-begin sx-end sx-gid sx-const sx-param sx-mem-read sx-mem-write sx-mem-and sx-mem-or sx-out-write
             sx-when-begin sx-when-end sx-private sx-load sx-store
             sx-ctl-if sx-ctl-else sx-ctl-end sx-loop-enter sx-loop-cond sx-loop-cont sx-loop-exit
@@ -470,6 +470,10 @@
   (declare (type u32 a))
   (if (sxg-wide-p a) (sxg-node "ffloor64" a) (sxg-node "ffloor" a)))
 
+(defun sxg-fsqrt (a)
+  (declare (type u32 a))
+  (if (sxg-wide-p a) (sxg-node "fsqrt64" a) (sxg-note (sxg-node "fsqrt" a) 3)))
+
 (defun sxg-floor-int (wide a)
   "floor of float A as i32 (WIDE 0) or i64 (1)"
   (declare (type u32 wide a))
@@ -776,6 +780,7 @@
            ((eq head 'fmax) `(sxg-fbinop (isel::grv-kind "fmax") (isel::grv-kind "fmax64") ,(sxg-compile (first args)) ,(sxg-compile (second args))))
            ((eq head 'fabs) `(sxg-fabs ,(sxg-compile (first args))))
            ((eq head 'ffloor) `(sxg-ffloor ,(sxg-compile (first args))))
+           ((eq head 'fsqrt) `(sxg-fsqrt ,(sxg-compile (first args))))
            ((eq head 'floor-i32) `(sxg-floor-int 0 ,(sxg-compile (first args))))
            ((eq head 'floor-i64) `(sxg-floor-int 1 ,(sxg-compile (first args))))
            ((eq head 'i64)

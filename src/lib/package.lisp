@@ -269,6 +269,7 @@
     #:*flv-vid-pay-ea* #:*flv-vid-pay-len*
     #:flv-parse-header #:flv-read-tag #:flv-parse-audio-hdr #:flv-parse-video-hdr
     #:flv-index #:flv-tag-at
+    #:*flv-avc-nal-len-size* #:flv-avc-config-to-annexb #:flv-avc-nalus-to-annexb
     #:swf-tag-size #:swf-t-type #:swf-t-ea #:swf-t-len #:swf-read-sbits
     #:swf-tag-end #:swf-tag-show-frame #:swf-tag-define-shape #:swf-tag-place-object
     #:swf-tag-remove-object #:swf-tag-define-bits #:swf-tag-define-button

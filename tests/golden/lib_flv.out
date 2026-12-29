@@ -5,4 +5,6 @@ vp6 0 ft 2 cid 4 plen 2
 oob 0
 badmagic -2
 short -2
+avcc 13 nls 4 sps 67 pps 68
+nalus 13 n0 65 n1 41 bad -2
 [exit 0]

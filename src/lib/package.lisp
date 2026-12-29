@@ -284,6 +284,7 @@
     #:swf-tag-do-init-action #:swf-tag-file-attrs #:swf-tag-place-object3
     #:swf-tag-do-abc-old #:swf-tag-define-font3 #:swf-tag-symbol-class #:swf-tag-do-abc
     #:swf-tag-define-shape4 #:swf-tag-define-morph-shape #:swf-tag-define-morph-shape2
+    #:swf-tag-define-video-stream #:swf-tag-video-frame
     #:swf-tag-define-bits-jpeg4
     #:swf-tag-define-scene #:swf-tag-define-binary
     ;; ABC bytecode files (abc.lisp)

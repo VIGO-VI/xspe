@@ -223,6 +223,13 @@
                                (tt-tag 1 nil)
                                (tt-u16 0)))
             (tt-place 1 1 nil 0 0)))
+  ;; a DefineVideoStream (60) with codec 4 (VP6) and two VideoFrame (61) tags
+  (defparameter *tt-video-bytes*
+    (tt-swf 1
+            (tt-tag 60 (append (tt-u16 1) (tt-u16 2) (tt-u16 32) (tt-u16 24) '(0 4)))
+            (tt-tag 61 (append (tt-u16 1) (tt-u16 0) '(1 2 3 4)))
+            (tt-tag 61 (append (tt-u16 1) (tt-u16 1) '(5 6 7 8)))
+            (tt-place 1 1 nil 0 0)))
   (defmacro tt-tables (&rest names)
     `(progn ,@(loop for (var bytes) in names
                     collect `(defparameter ,var
@@ -237,9 +244,10 @@
 (defconstant +tt-text-size+ (length *tt-text-bytes*))
 (defconstant +tt-morph-size+ (length *tt-morph-bytes*))
 (defconstant +tt-sprite-action-size+ (length *tt-sprite-action-bytes*))
+(defconstant +tt-video-size+ (length *tt-video-bytes*))
 (defconstant +tt-tree-size+ (length *tt-tree-bytes*))
 (tt-tables (*tt-index-swf* *tt-index-bytes*) (*tt-jpeg-swf* *tt-jpeg-bytes*) (*tt-clone-swf* *tt-clone-bytes*) (*tt-curve-swf* *tt-curve-bytes*) (*tt-line-swf* *tt-line-bytes*)
-           (*tt-text-swf* *tt-text-bytes*) (*tt-morph-swf* *tt-morph-bytes*) (*tt-sprite-action-swf* *tt-sprite-action-bytes*) (*tt-tree-swf* *tt-tree-bytes*))
+           (*tt-text-swf* *tt-text-bytes*) (*tt-morph-swf* *tt-morph-bytes*) (*tt-sprite-action-swf* *tt-sprite-action-bytes*) (*tt-video-swf* *tt-video-bytes*) (*tt-tree-swf* *tt-tree-bytes*))
 
 (defun tt-px (x y)
   (declare (type u32 x y))
@@ -334,4 +342,18 @@
     (host-write-udec (mem-read 32 (+ +rt-swfix+ swf-ix-avm1-cnt)))
     (host-write-string " ")
     (host-write-udec (hle-swf-avm1-swf-p +rt-swfix+))
-    (host-newline)))
+    (host-newline))
+  ;; DefineVideoStream (60) + VideoFrame (61): indexed and named once on draw
+  (put-table +rt-swf+ *tt-video-swf* 0 +tt-video-size+)
+  (when (= (rt-load +tt-video-size+) 1)
+    (rt-start) (rt-slice 1000)
+    (let ((s (dict-find 1)))
+      (declare (type u32 s))
+      (host-write-string "video ")
+      (host-write-udec (video-codec s))
+      (host-write-string " ")
+      (host-write-udec (video-frame-count s))
+      (host-newline))
+    (when (= (fb-alloc 100 100) 1)
+      (movie-render)
+      (movie-render))))

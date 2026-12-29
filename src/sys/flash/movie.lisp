@@ -436,7 +436,8 @@
           (= ttype swf-tag-define-edit-text) (= ttype swf-tag-define-button)
           (= ttype swf-tag-define-button2)
           (= ttype swf-tag-define-binary)
-          (= ttype swf-tag-define-sound))
+          (= ttype swf-tag-define-sound)
+          (= ttype swf-tag-define-video-stream))
       1
       0))
 
@@ -469,6 +470,8 @@
                        (mov-scan (+ pay 4) (+ pay tl) (+ level 1) dict)))
                     ((= tt swf-tag-jpeg-tables)
                      (setf (aref *ld-jt-ea* dict) pay (aref *ld-jt-len* dict) tl))
+                    ((= tt swf-tag-video-frame)
+                     (video-index-frame pay tl))
                     ((/= (mv-define-tag-p tt) 0)
                      (when (>= tl 2) (dict-add (le16 pay) tt pay tl))))
               (setq p (+ pay tl)))))))
@@ -1393,6 +1396,7 @@
 (defun movie-reset ()
   "clear the dictionary and display lists, and start the root movie"
   (setq *ch-count* 0 *mv-overflow* 0 *mv-insns* 0 *mv-cur-dict* 0)
+  (video-reset)
   ;; the glyph scratch lives in the guest heap that the VM reset reuses
   (setq *fg-buf* 0)
   (dotimes (i +mv-max+) (setf (aref *mv-cxform-on* i) 0))

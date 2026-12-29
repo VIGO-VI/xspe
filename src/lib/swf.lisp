@@ -86,6 +86,8 @@
 (defconstant swf-tag-define-morph-shape 46)
 (defconstant swf-tag-define-font2 48)
 (defconstant swf-tag-do-init-action 59)
+(defconstant swf-tag-define-video-stream 60)
+(defconstant swf-tag-video-frame 61)
 (defconstant swf-tag-file-attrs 69)
 (defconstant swf-tag-place-object3 70)
 (defconstant swf-tag-do-abc-old 72)

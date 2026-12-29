@@ -41,4 +41,8 @@ flash: stage 100x100 frames 1
 morph FFFF0000 FFFFFFFF FF80007F FF80007F FF0000FF FF0000FF
 swf: v8 FWS frames 1 fps 25 tags 4 AVM1
 sprite-avm1 1 1
+swf: v8 FWS frames 1 fps 25 tags 6 AVM1
+flash: stage 100x100 frames 1
+video 4 2
+flash: video codec 4 (VP6) has no decoder, stream of 2 frames not drawn
 [exit 0]

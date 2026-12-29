@@ -9,6 +9,7 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/bitmap.lisp
     ${CMAKE_CURRENT_LIST_DIR}/font.lisp
     ${CMAKE_CURRENT_LIST_DIR}/sound.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/video.lisp
     ${CMAKE_CURRENT_LIST_DIR}/vm2.lisp
     ${CMAKE_CURRENT_LIST_DIR}/input.lisp
     ${CMAKE_CURRENT_LIST_DIR}/rt.lisp

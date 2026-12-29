@@ -231,6 +231,7 @@
   (dotimes (i +clip-max+)
     (setf (aref *clip-end* i) (wrap 16 (aref *hle-swf-sv-clip-end* i))
           (aref *clip-mask* i) (wrap 32 (aref *hle-swf-sv-clip-mask* i))))
+  (video-forget-from *hle-swf-sv-ch-count*)
   (setq *ch-count* *hle-swf-sv-ch-count*
         *mv-overflow* *hle-swf-sv-mv-overflow*
         *mv-insns* *hle-swf-sv-mv-insns*

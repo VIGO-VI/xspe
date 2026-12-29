@@ -2131,5 +2131,7 @@
               ((= tt swf-tag-define-edit-text)
                (edit-text-draw s cx-base))
               ((or (= tt swf-tag-define-button) (= tt swf-tag-define-button2))
-               (button-draw s mb cx-base bs))))))
+               (button-draw s mb cx-base bs))
+              ((= tt swf-tag-define-video-stream)
+               (video-draw s cx-base))))))
   nil)

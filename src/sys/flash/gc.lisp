@@ -17,6 +17,7 @@
     '(*dl* *hle-swf-save-dl* *mv-obj*           ; RT-TRACE-CLIPS reads the entries in use
       *hle-swf-sv-ch-slot* *rt-sym-of*          ; numbers of characters and of symbols
       *se-next* *se-live* *se-cx* *se-step* *row-next* ; numbers of edges and slopes
+      *vf-slot* *vf-num* *vf-ea* *vf-len*       ; video frame indices and guest addresses
       *dr-fcol* *dr-lcol* *dr-fmat*             ; colours and matrices
       *avm1-tf-span-v*                          ; the text formats of AVM1's own heap
       *hle-swf-avm1-sv-vals* *hle-swf-avm1-sv-rvals*)) ; the nested AVM1 machines have their own heaps

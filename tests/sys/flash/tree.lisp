@@ -215,6 +215,14 @@
               (tt-place-ratio 1 1 0 0 0)
               (tt-place-ratio 2 1 600 0 32768)
               (tt-place-ratio 3 1 1200 0 65535))))
+  ;; a DefineSprite (39) containing a DoAction (12) tag with ActionStop (0x07) and End (0x00)
+  (defparameter *tt-sprite-action-bytes*
+    (tt-swf 1
+            (tt-tag 39 (append (tt-u16 1) (tt-u16 1)
+                               (tt-tag 12 '(#x07 #x00))
+                               (tt-tag 1 nil)
+                               (tt-u16 0)))
+            (tt-place 1 1 nil 0 0)))
   (defmacro tt-tables (&rest names)
     `(progn ,@(loop for (var bytes) in names
                     collect `(defparameter ,var
@@ -228,9 +236,10 @@
 (defconstant +tt-jpeg-size+ (length *tt-jpeg-bytes*))
 (defconstant +tt-text-size+ (length *tt-text-bytes*))
 (defconstant +tt-morph-size+ (length *tt-morph-bytes*))
+(defconstant +tt-sprite-action-size+ (length *tt-sprite-action-bytes*))
 (defconstant +tt-tree-size+ (length *tt-tree-bytes*))
 (tt-tables (*tt-index-swf* *tt-index-bytes*) (*tt-jpeg-swf* *tt-jpeg-bytes*) (*tt-clone-swf* *tt-clone-bytes*) (*tt-curve-swf* *tt-curve-bytes*) (*tt-line-swf* *tt-line-bytes*)
-           (*tt-text-swf* *tt-text-bytes*) (*tt-morph-swf* *tt-morph-bytes*) (*tt-tree-swf* *tt-tree-bytes*))
+           (*tt-text-swf* *tt-text-bytes*) (*tt-morph-swf* *tt-morph-bytes*) (*tt-sprite-action-swf* *tt-sprite-action-bytes*) (*tt-tree-swf* *tt-tree-bytes*))
 
 (defun tt-px (x y)
   (declare (type u32 x y))
@@ -317,4 +326,12 @@
     (when (= (fb-alloc 100 100) 1)
       (movie-render)
       (host-write-string "morph") (tt-px 5 5) (tt-px 25 5) (tt-px 35 5) (tt-px 55 25) (tt-px 65 5) (tt-px 95 35)
-      (host-newline))))
+      (host-newline)))
+  ;; DefineSprite containing a DoAction must be counted in swf-ix-avm1-cnt
+  (put-table +rt-swf+ *tt-sprite-action-swf* 0 +tt-sprite-action-size+)
+  (when (= (rt-load +tt-sprite-action-size+) 1)
+    (host-write-string "sprite-avm1 ")
+    (host-write-udec (mem-read 32 (+ +rt-swfix+ swf-ix-avm1-cnt)))
+    (host-write-string " ")
+    (host-write-udec (hle-swf-avm1-swf-p +rt-swfix+))
+    (host-newline)))

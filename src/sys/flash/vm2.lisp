@@ -33,6 +33,8 @@
 (defparameter *vm2-sync* 0)             ; nesting depth of synchronous calls
 (defparameter *vm2-miss-n* 0)
 (defparameter *vm2-miss* (make-array 512 :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *vm2-err-seen-n* 0)
+(defparameter *vm2-err-seen* (make-array 64 :element-type '(unsigned-byte 32) :initial-element 0))
 
 ;;; ---- helpers that the natives share ----------------------------------------------
 
@@ -194,6 +196,24 @@
   (let* ((head (vm2-cat cpu (lit "Error #") (isa.avm2:avm2-index-str cpu id)))
          (o (vm2-make-error cpu cls (vm2-cat cpu (vm2-cat cpu head (lit ": ")) msg) id)))
     (declare (type u32 head o))
+    (when (>= *fmt-verbose* 1)
+      (let ((logp (if (>= *fmt-verbose* 2) 1 0)))
+        (declare (type u32 logp))
+        (when (= logp 0)
+          (let ((seen 0))
+            (declare (type u32 seen))
+            (dotimes (i *vm2-err-seen-n*)
+              (when (= (aref *vm2-err-seen* i) id) (setq seen 1)))
+            (when (and (= seen 0) (< *vm2-err-seen-n* 64))
+              (setf (aref *vm2-err-seen* *vm2-err-seen-n*) id
+                    *vm2-err-seen-n* (+ *vm2-err-seen-n* 1))
+              (setq logp 1))))
+        (when (= logp 1)
+          (host-write-string "flash: error #") (host-write-udec id)
+          (host-write-string ": ")
+          (dotimes (i (min (hle-str-len msg) 120))
+            (host-write-char (mem-read 8 (+ msg isa.avm2:+avm2-str-data+ i))))
+          (host-newline))))
     (setf (isa.avm2:avm2-xtag cpu) isa.avm2:+t-obj+
           (isa.avm2:avm2-xval cpu) (wrap 64 o))
     (setq *vm2-err* 0)

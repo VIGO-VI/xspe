@@ -50,6 +50,7 @@
     #:present-vec2d-begin #:present-vec2d-edge #:present-vec2d-layer
     #:present-vec2d-grad-fill #:present-vec2d-grad-stop #:present-vec2d-layer-fill #:present-vec2d-end
     #:present-vec2d-tex-alloc #:present-vec2d-tex-put #:present-vec2d-bmp-fill #:present-vec2d-mask-cmd
+    #:present-vec2d-present-cached
     #:present-raster-hash-later #:present-raster-hashes #:present-raster-hash-take
     #:present-raster-hashes-settle #:present-raster-flush #:present-raster-status
     #:present-raster-open #:present-raster-draw #:present-raster-show

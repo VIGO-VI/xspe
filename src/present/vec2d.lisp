@@ -44,7 +44,8 @@
 (declaim (type u8 *vec2d-open* *vec2d-active* *vec2d-aa*)
          (type u64 *vec2d-pipe*)
          (type u32 *vec2d-w* *vec2d-h* *vec2d-bg* *vec2d-nlayer* *vec2d-nedge*
-               *vec2d-nfill* *vec2d-ntex* *vec2d-tw* *vec2d-th* *vec2d-nti* *vec2d-dispatches*))
+               *vec2d-nfill* *vec2d-ntex* *vec2d-tw* *vec2d-th* *vec2d-nti*
+               *vec2d-last-image* *vec2d-dispatches*))
 (defparameter *vec2d-open* 0)
 (defparameter *vec2d-active* 0)
 (defparameter *vec2d-aa* 2 "1 = 1x1 sample, 2 = 2x2 (4x MSAA) subpixel coverage")
@@ -59,6 +60,7 @@
 (defparameter *vec2d-tw* 0)
 (defparameter *vec2d-th* 0)
 (defparameter *vec2d-nti* 0)
+(defparameter *vec2d-last-image* 0)
 (defparameter *vec2d-dispatches* 0)
 
 (defvar *vec2d-layers* (make-array (* +vec2d-max-layers+ +vec2d-layer-words+)
@@ -379,8 +381,15 @@
 
 (defun present-vec2d-close ()
   "reset vec2d pipeline state"
-  (setq *vec2d-open* 0 *vec2d-active* 0 *vec2d-pipe* 0)
+  (setq *vec2d-open* 0 *vec2d-active* 0 *vec2d-pipe* 0 *vec2d-last-image* 0)
   nil)
+
+(defun present-vec2d-present-cached ()
+  "re-present the last GPU-rendered vec2d output image without re-dispatching -> 1 or 0"
+  (when (or (= (present-vec2d-ready-p) 0) (= *vec2d-last-image* 0))
+    (return-from present-vec2d-present-cached 0))
+  (present-frame-end *present* *vec2d-last-image*)
+  1)
 
 (defun present-vec2d-begin (w h bg aa)
   "start a layered 2D vector GPU frame of W x H pixels, background BG (#xAARRGGBB), and AA (1 or 2)"
@@ -700,6 +709,7 @@
         (present-raster-put32 (+ at 52) (present-raster-recs-word tha))
         (present-raster-put32 (+ at 56) (present-raster-recs-word tia))
         (present-raster-dispatch-recs *vec2d-pipe* at w h)
-        (setq *vec2d-dispatches* (+ *vec2d-dispatches* 1))
+        (setq *vec2d-last-image* image
+              *vec2d-dispatches* (+ *vec2d-dispatches* 1))
         (present-frame-end p image)
         1))))

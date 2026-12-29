@@ -180,11 +180,11 @@
       *mv-render-valid* *mv-seq* *mv-seq-next* *mv-spare* *mv-start* *mv-sync-on* *mv-sync-props* *mv-total*
       *mv-used* *mx-base* *mx-stack* *nat-pos* *ns-acodec* *ns-conn* *ns-cur* *ns-dur* *ns-ea* *ns-h* *ns-ix*
       *ns-len* *ns-obj* *ns-on* *ns-paused* *ns-remote-warned* *ns-ts* *ns-vcodec* *ns-vid-obj* *ns-w* *oe-mid*
-      *oe-seq* *os-glyph-adv-tw* *os-glyph-buf* *pbj-bad* *pbj-coord-flag* *pbj-coord-mask* *pbj-coord-reg*
-      *pbj-dkind* *pbj-dmask* *pbj-dmat* *pbj-dst* *pbj-ea* *pbj-else-stack* *pbj-fmax* *pbj-freg*
-      *pbj-if-depth* *pbj-if-stack* *pbj-imax* *pbj-imm* *pbj-in-cnt* *pbj-in-kind* *pbj-in-len* *pbj-in-mask*
-      *pbj-in-mat* *pbj-in-n* *pbj-in-off* *pbj-in-reg* *pbj-inval* *pbj-ireg* *pbj-job* *pbj-job-ea*
-      *pbj-job-nch* *pbj-job-vec* *pbj-jump* *pbj-len* *pbj-meta-count* *pbj-meta-f* *pbj-meta-i*
+      *oe-seq* *opt-vec2d-aa* *os-glyph-adv-tw* *os-glyph-buf* *pbj-bad* *pbj-coord-flag* *pbj-coord-mask*
+      *pbj-coord-reg* *pbj-dkind* *pbj-dmask* *pbj-dmat* *pbj-dst* *pbj-ea* *pbj-else-stack* *pbj-fmax*
+      *pbj-freg* *pbj-if-depth* *pbj-if-stack* *pbj-imax* *pbj-imm* *pbj-in-cnt* *pbj-in-kind* *pbj-in-len*
+      *pbj-in-mask* *pbj-in-mat* *pbj-in-n* *pbj-in-off* *pbj-in-reg* *pbj-inval* *pbj-ireg* *pbj-job*
+      *pbj-job-ea* *pbj-job-nch* *pbj-job-vec* *pbj-jump* *pbj-len* *pbj-meta-count* *pbj-meta-f* *pbj-meta-i*
       *pbj-meta-kind* *pbj-meta-s* *pbj-name* *pbj-name-len* *pbj-nops* *pbj-op* *pbj-out-flag* *pbj-out-kind*
       *pbj-out-mask* *pbj-out-mode* *pbj-out-reg* *pbj-pos* *pbj-samp* *pbj-skind* *pbj-smat* *pbj-src*
       *pbj-ssize* *pbj-sswz* *pbj-tex-ch* *pbj-tex-h* *pbj-tex-index* *pbj-tex-kind* *pbj-tex-le* *pbj-tex-len*
@@ -205,6 +205,6 @@
       *snd-pos* *snd-rate* *snd-step* *snd-tobj* *snd-vol* *snd-wend* *snd-win* *sort-ftag* *sort-fval*
       *sort-keys* *sort-nf* *sort-opt* *timer-clock* *timer-due* *timer-fn* *timer-int* *timer-used* *tree-area*
       *tree-kid* *tree-loose* *tree-names* *tree-new* *tree-point* *tree-sym-dict* *tx-mat* *v2d-gcol*
-      *v2d-grat* *v2d-mode* *v2d-nedge* *v2d-tried* *v2d-why* *v2d-why-seen* *vf-ea* *vf-full* *vf-len* *vf-n*
-      *vf-num* *vf-slot* *vid-named* *vm2-err* *vm2-miss* *vm2-miss-n* *vm2-native-dom* *vm2-sync* *xb-cap*
-      *xb-ea* *xb-n* *xml-gone*)))
+      *v2d-grat* *v2d-last-sig* *v2d-mode* *v2d-nedge* *v2d-tried* *v2d-why* *v2d-why-seen* *vf-ea* *vf-full*
+      *vf-len* *vf-n* *vf-num* *vf-slot* *vid-named* *vm2-err* *vm2-miss* *vm2-miss-n* *vm2-native-dom*
+      *vm2-sync* *xb-cap* *xb-ea* *xb-n* *xml-gone*)))

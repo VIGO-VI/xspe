@@ -532,6 +532,10 @@
            (<= (+ *vkr-recs-b-pos* (* 4 state-words)) *vkr-recs-b-end*))
       1 0))
 
+(defun present-raster-recs-slot-words ()
+  "maximum u32 words available in the active primitive records sub-ring"
+  (ash +vkr-recs-a+ -2))
+
 (defun present-raster-recs-flush ()
   "flush the active frame to rotate to the next recs buffer slot"
   (present-flush *present*)

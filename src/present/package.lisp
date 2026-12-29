@@ -213,6 +213,7 @@
     #:present-vec2d-begin #:present-vec2d-edge #:present-vec2d-layer
     #:present-vec2d-grad-fill #:present-vec2d-grad-stop #:present-vec2d-layer-fill #:present-vec2d-end
     #:present-vec2d-tex-alloc #:present-vec2d-tex-put #:present-vec2d-bmp-fill #:present-vec2d-mask-cmd
+    #:present-vec2d-present-cached
     #:+vec2d-rule-evenodd+ #:*vec2d-nedge* #:*vec2d-dispatches*
     ;; integer shader expressions (sx.lisp), for a GPU's pair that writes its own shaders
     #:sx #:define-sx #:define-sx-params #:sx-param-index #:param #:up #:i64 #:i32 #:shl #:shr #:lsr #:clamp

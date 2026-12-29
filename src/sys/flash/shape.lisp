@@ -1642,6 +1642,7 @@
   (let ((old-dict *mv-cur-dict*))
     (declare (type u32 old-dict))
     (setq *mv-cur-dict* (aref *mv-dict* mid))
+  (hle-movie-sync *rt-avm1* mid e)
   (let* ((depth (aref *dl* (+ e +dl-depth+)))
          (clip (aref *dl* (+ e +dl-clip+)))
          (child (aref *dl* (+ e +dl-child+)))
@@ -1690,7 +1691,6 @@
                     (setq *clip-mode* saved-mode *clip-mask-ea* saved-ea
                           *clip-cur* buf *movie-avm2-clip* buf))))
             (when (= blocked 0)
-              (hle-movie-sync *rt-avm1* mid e)
               (movie-cx-compose level e mid)
               (let ((cxs (+ +mv-cx-base+ (* level 8))))
                 (declare (type u32 cxs))

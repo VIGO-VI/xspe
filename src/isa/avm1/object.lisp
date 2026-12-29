@@ -25,7 +25,9 @@
              (if (or (and (/= sc 0) (= (avm1-obj-get sc name-ea) 1))
                      (and (/= fs 0) (/= fs sc) (= (avm1-obj-get fs name-ea) 1))
                      (= (avm1-obj-get (avm1-globals cpu) name-ea) 1))
-                 (progn (move-sp -1) (push-tv *avm1-res-tag* *avm1-res-val*))
+                 (if (= *avm1-res-tag* +t-acc+)
+                     (raise :unresolved :address name-ea)
+                     (progn (move-sp -1) (push-tv *avm1-res-tag* *avm1-res-val*)))
                  (raise :unresolved :address name-ea))))))))
 
 (defavm1 action-set-variable

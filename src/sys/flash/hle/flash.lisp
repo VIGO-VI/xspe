@@ -336,16 +336,50 @@
                 (setq sp (+ sc 1)))))))))
   nil)
 
+(defconstant +avm1-lit-cache-max+ 1024)
+(defparameter *avm1-lit-cache*
+  (make-array +avm1-lit-cache-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+
+(defun hle-avm1-lit-cache-reset ()
+  "clear interned AVM1 literal string pointers"
+  (dotimes (i +avm1-lit-cache-max+)
+    (setf (aref *avm1-lit-cache* i) 0))
+  nil)
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defvar *avm1-lit-map* (make-hash-table :test #'equal))
+  (defvar *avm1-lit-next* 0))
+
 (defmacro make-avm1-lit (cpu s)
-  (let ((buf (gensym "B")))
-    `(let ((,buf (isa.avm1:avm1-alloc ,cpu ,(logand (+ 4 (length s) 1 7) #xFFFFFFF8))))
-       (when (/= ,buf 0)
-         (with-isa (isa.avm1:avm1)
-           (set-mem 32 (+ ,buf isa.avm1:+str-len+) ,(length s))
-           ,@(loop for ch across s for i from 0
-                   collect `(set-mem 8 (+ ,buf isa.avm1:+str-data+ ,i) ,(char-code ch)))
-           (set-mem 8 (+ ,buf isa.avm1:+str-data+ ,(length s)) 0)))
-       ,buf)))
+  (let* ((slot (or (gethash s *avm1-lit-map*)
+                   (let ((n *avm1-lit-next*))
+                     (when (< n +avm1-lit-cache-max+)
+                       (setf (gethash s *avm1-lit-map*) n
+                             *avm1-lit-next* (1+ n)))
+                     n)))
+         (buf (gensym "B"))
+         (cached (gensym "C")))
+    (if (and (stringp s) (< slot +avm1-lit-cache-max+))
+        `(let ((,cached (aref *avm1-lit-cache* ,slot)))
+           (if (and (/= ,cached 0) (< ,cached (isa.avm1:avm1-heap ,cpu)))
+               ,cached
+               (let ((,buf (isa.avm1:avm1-alloc ,cpu ,(logand (+ 4 (length s) 1 7) #xFFFFFFF8))))
+                 (when (/= ,buf 0)
+                   (with-isa (isa.avm1:avm1)
+                     (set-mem 32 (+ ,buf isa.avm1:+str-len+) ,(length s))
+                     ,@(loop for ch across s for i from 0
+                             collect `(set-mem 8 (+ ,buf isa.avm1:+str-data+ ,i) ,(char-code ch)))
+                     (set-mem 8 (+ ,buf isa.avm1:+str-data+ ,(length s)) 0))
+                   (setf (aref *avm1-lit-cache* ,slot) ,buf))
+                 ,buf)))
+        `(let ((,buf (isa.avm1:avm1-alloc ,cpu ,(logand (+ 4 (length s) 1 7) #xFFFFFFF8))))
+           (when (/= ,buf 0)
+             (with-isa (isa.avm1:avm1)
+               (set-mem 32 (+ ,buf isa.avm1:+str-len+) ,(length s))
+               ,@(loop for ch across s for i from 0
+                       collect `(set-mem 8 (+ ,buf isa.avm1:+str-data+ ,i) ,(char-code ch)))
+               (set-mem 8 (+ ,buf isa.avm1:+str-data+ ,(length s)) 0)))
+           ,buf))))
 
 (defmacro mov-get-f64 (cpu o name)
   "the numeric property NAME of object O as f64 bits (NaN when missing)"
@@ -13724,6 +13758,7 @@
 
 (defun hle-avm1-start (cpu)
   (declare (type isa.avm1:avm1 cpu))
+  (hle-avm1-lit-cache-reset)
   (isa.avm1:avm1-interfaces-reset-range (isa.avm1:avm1-heap cpu)
                                          (isa.avm1:avm1-hend cpu))
   (let ((g (isa.avm1:avm1-globals cpu))

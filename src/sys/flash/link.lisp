@@ -841,7 +841,8 @@
 
 (defun rt-load-symbols ()
   "forget all symbols and read those of the movie -> 1"
-  (setq *rt-sym-n* 0 *rt-sym-name-ea* 0 *rt-sym-name-len* 0)
+  (setq *rt-sym-n* 0 *rt-sym-name-ea* 0 *rt-sym-name-len* 0
+        *hle-render-valid* 0 *hle-render-sig* 0)
   (rt-sym-drop 0)
   (dotimes (i +mv-dict-max+) (setf (aref *ld-dom* i) 0 (aref *ld-pdom* i) 0 (aref *ld-doc* i) 0))
   (setq *hle-font-reg-n* 0 *hle-font-list-n* 0)

@@ -2146,7 +2146,7 @@
   "getBytesTotal" "getBytesLoaded" "getNextHighestDepth")
 
 (define-str-name-set-p avm1-movie-void-method-p
-  "hideBuiltInItems" "setMask" "attachBitmap")
+  "hideBuiltInItems" "setMask")
 
 (define-byte-name-set-p hle-avm2-host-void-p
   "allowDomain" "allowInsecureDomain" "showSettings" "gc" "stopAll"
@@ -5505,8 +5505,13 @@
                    (return-from hle-avm1-call-method
                      (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0))))))
           ((and (<= 0 nargs 3) (mov-name-is name "lineStyle"))
-           (if (= nargs 0)
-               (draw-line-style mid 0 0 100)
+           (if (or (= nargs 0)
+                   (let ((iw (wrap 16 (- (+ (wrap 32 base) nargs) 1))))
+                     (declare (type u16 iw))
+                     (let ((wt (aref (isa.avm1:avm1-tags cpu) iw)))
+                       (declare (type u8 wt))
+                       (or (= wt isa.avm1:+t-undef+) (= wt isa.avm1:+t-null+)))))
+               (draw-line-clear mid)
                (let* ((i-w (wrap 16 (- (+ (wrap 32 base) nargs) 1)))
                       (i-rgb (wrap 16 (- i-w 1)))
                       (i-alp (wrap 16 (- i-rgb 1)))
@@ -5550,6 +5555,20 @@
            (draw-end-fill mid))
           ((and (= nargs 0) (mov-name-is name "clear"))
            (draw-clear mid))
+          ((and (>= nargs 1) (mov-name-is name "attachBitmap"))
+           (let ((bt (aref (isa.avm1:avm1-tags cpu) arg0))
+                 (bv (aref (isa.avm1:avm1-vals cpu) arg0)))
+             (declare (type u8 bt) (type u64 bv))
+             (when (= bt isa.avm1:+t-obj+)
+               (let* ((bo (wrap 32 bv))
+                      (px (hle-avm1-bd-px cpu bo))
+                      (bw (hle-avm1-bd-w cpu bo))
+                      (bh (hle-avm1-bd-h cpu bo)))
+                 (declare (type u32 bo px bw bh))
+                 (when (and (/= px 0) (> bw 0) (> bh 0))
+                   (setf (aref *mv-pic* mid) px
+                         (aref *mv-pic-w* mid) bw
+                         (aref *mv-pic-h* mid) bh))))))
           ((= (avm1-movie-void-method-p name) 1) nil)
           (t
            ;; a timeline function defined on the clip is held in the globals

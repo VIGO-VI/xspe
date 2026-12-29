@@ -1455,7 +1455,11 @@
                                             (edit-text-fallback-draw
                                              cc (wrap 32 height) penx peny color cx-base)))))
                                   nil)
-                              (setq penx (sext 32 (wrap 32 (+ penx adv)))
+                              (setq penx (sext 32 (wrap 32 (+ penx
+                                                              (font-glyph-advance
+                                                               (wrap 16 font-id)
+                                                               (if (= password 1) 42 c)
+                                                               (wrap 32 height)))))
                                     col (+ col 1))
                               (when (= html 1)
                                 (setq emitted (+ emitted 1))))

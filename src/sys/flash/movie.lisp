@@ -612,10 +612,12 @@
         (declare (type u32 child))
         (when (and (/= child +mv-none+) (< child +mv-max+))
           (let ((cm (wrap 16 child)))
-            (setf (aref *mv-act-ea* cm) start
-                  (aref *mv-act-len* cm) (- ae start)
-                  (aref *mv-act-state* cm) 0)
-            (hle-movie-clip-load cm))
+            (unless (and (= (aref *mv-act-ea* cm) start)
+                         (/= (aref *mv-act-state* cm) 0))
+              (setf (aref *mv-act-ea* cm) start
+                    (aref *mv-act-len* cm) (- ae start)
+                    (aref *mv-act-state* cm) 0)
+              (hle-movie-clip-load cm)))
           t)))))
 
 (defun mv-attach (mid cid depth name-ea name-len)
@@ -1029,7 +1031,8 @@
     (dotimes (pass 2)
       (setf (aref *mv-frame* mid) from)
       (setq p start)
-      (loop while (and (< p end) (< (aref *mv-frame* mid) want)) do
+      (loop while (and (< p end)
+                       (< (aref *mv-frame* mid) (if (= pass 0) (+ want 1) want))) do
         (let* ((cl (le16 p)) (tt (ash cl -6)) (tl (logand cl #x3F)) (hdr 2) (pay 0) (d 0))
           (declare (type u32 cl tt tl hdr pay) (type u16 d))
           (when (= tl #x3F) (setq tl (le32 (+ p 2)) hdr 6))

@@ -116,6 +116,8 @@ xspe_eval_test(present_bufcache_draw ${XSPE_CORE} ${XSPE_SPIRV} ${XSPE_VK} ${XSP
 # tokens (flatwatch.lisp), a texture's checksum (common.lisp)
 xspe_eval_test(present_flatwatch ${XSPE_CORE} ${XSPE_SPIRV} ${XSPE_VK} ${XSPE_PRESENT} ${PROJECT_SOURCE_DIR}/src/core/gfx/flatwatch.lisp
     ${present_t}/flatwatch.lisp)
+# an array of words copied to the upload memory, two a call (raster.lisp, PRESENT-RASTER-PUT-ARRAY)
+xspe_eval_test(present_putarray ${XSPE_CORE} ${XSPE_SPIRV} ${XSPE_VK} ${XSPE_PRESENT} ${present_t}/putarray.lisp)
 # host-neutral persistent dirty-page GPU buffer cache surviving upload-ring wrap (pbufcache.lisp)
 xspe_eval_test(present_pbufcache ${XSPE_CORE} ${XSPE_SPIRV} ${XSPE_VK} ${XSPE_PRESENT} ${present_t}/pbufcache.lisp)
 # converted vertices and indices that stay in the upload space (kept.lisp), over a model of the card: made once until their
@@ -465,6 +467,12 @@ if(XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB)
             -DVKINC=${XSPE_VULKAN_INCLUDE} -DVKLIB=${XSPE_VULKAN_LIB}
             -DOUT=${CMAKE_CURRENT_BINARY_DIR}/vk_pipeline_cache -P ${present_t}/vk_pipeline_cache.cmake)
     set_tests_properties(present_vk_pipeline_cache PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE)
+    # the device layer's words of the upload memory at the borders of its chunks (present.c); no device is opened
+    add_test(NAME present_vk_upwords
+        COMMAND ${CMAKE_COMMAND} -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
+            -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DT=${present_t} -DGEN=${XSPE_GEN_DIR}
+            -DVKINC=${XSPE_VULKAN_INCLUDE} -DVKLIB=${XSPE_VULKAN_LIB}
+            -DOUT=${CMAKE_CURRENT_BINARY_DIR}/vk_upwords -P ${present_t}/vk_upwords.cmake)
     # dynamic compute descriptor pool growth, empty-set reuse, slot reset/reuse, and teardown on live Vulkan
     add_test(NAME present_vk_compute_pool
         COMMAND ${CMAKE_COMMAND} -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}

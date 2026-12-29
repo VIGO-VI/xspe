@@ -60,6 +60,9 @@
 (defparameter *mv-made* 0)              ; the clips made since the last collection (gc.lisp)
 (defparameter *mv-obj* (make-array +mv-max+ :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *mv-fresh* (make-array +mv-max+ :element-type '(unsigned-byte 8) :initial-element 0))
+(defparameter *mv-seq* (make-array +mv-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *mv-seq-next* 1)
+(declaim (type u32 *mv-seq-next*))
 ;; last timeline frame whose AVM2 frame scripts ran, per movie slot
 (defparameter *hle-fs-last-clip* (make-array +mv-max+ :element-type '(unsigned-byte 32) :initial-element 0))
 ;; AVM1 clip actions: SWF byte range and load/enter state per placed clip
@@ -387,7 +390,8 @@
         (aref *mv-pic-h* mid) 0
         (aref *mv-act-ea* mid) 0
         (aref *mv-act-len* mid) 0
-        (aref *mv-act-state* mid) 0)
+        (aref *mv-act-state* mid) 0
+        (aref *mv-seq* mid) 0)
   (draw-clear mid)
   nil)
 
@@ -426,7 +430,9 @@
           (aref *mv-act-len* mid) 0
           (aref *mv-act-state* mid) 0
           (aref *mv-cxform-on* mid) 0
-          (aref *mv-sync-on* mid) 0)
+          (aref *mv-sync-on* mid) 0
+          (aref *mv-seq* mid) *mv-seq-next*)
+    (setq *mv-seq-next* (wrap 32 (+ *mv-seq-next* 1)))
     (draw-clear mid)
     (mv-clear mid)
     (hle-movie-created *rt-avm1* mid)
@@ -1624,7 +1630,9 @@
           (aref *mv-frame* 0) 0
           (aref *mv-total* 0) (wrap 16 frames)
           (aref *mv-playing* 0) 1
-          (aref *mv-obj* 0) 0)
+          (aref *mv-obj* 0) 0
+          (aref *mv-seq* 0) 1)
+    (setq *mv-seq-next* 2)
     (mv-clear 0))
   nil)
 

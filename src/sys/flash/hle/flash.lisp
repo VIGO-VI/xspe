@@ -2079,6 +2079,9 @@
     (hle-avm1-snd-tick cpu))
   nil)
 
+(defparameter *oe-mid* (make-array +mv-max+ :element-type '(unsigned-byte 16) :initial-element 0))
+(defparameter *oe-seq* (make-array +mv-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+
 (defun hle-movie-tick (cpu)
   "per-frame clip events and timers for the AVM1 movie"
   (declare (type isa.avm1:avm1 cpu))
@@ -2086,17 +2089,40 @@
     (hle-avm1-mouse-sync))
   (when (and (= *rt-vm* +vm-avm1+) (= *rt-stop* +rt-ok+)
              (/= *hle-onenter-str* 0))
-    (let ((i (- +mv-max+ 1)))
-      (declare (type s32 i))
-      (loop while (and (>= i 0) (= *rt-stop* +rt-ok+)) do
+    ;; AS2 onEnterFrame runs newest-placed first; sort by monotonic *mv-seq*
+    ;; rather than reusable slot index so newly spawned clips still precede
+    ;; older camera controllers after slot reuse.
+    (let ((n 0) (i 0))
+      (declare (type u32 n i))
+      (loop while (< i +mv-max+) do
         (when (and (= (aref *mv-used* i) 1) (/= (aref *mv-obj* i) 0))
           (let ((o (aref *mv-obj* i)))
             (declare (type u32 o))
             (when (and (= (isa.avm1:avm1-obj-get o *hle-onenter-str*) 1)
                        (= isa.avm1:*avm1-res-tag* isa.avm1:+t-fn+))
-              (hle-avm1-call-fn cpu (wrap 32 isa.avm1:*avm1-res-val*) o
-                                (wrap 16 i)))))
-        (setq i (- i 1)))))
+              (let ((seq (aref *mv-seq* i))
+                    (j n))
+                (declare (type u32 seq j))
+                (loop while (and (> j 0) (> seq (aref *oe-seq* (- j 1)))) do
+                  (setf (aref *oe-mid* j) (aref *oe-mid* (- j 1))
+                        (aref *oe-seq* j) (aref *oe-seq* (- j 1)))
+                  (setq j (- j 1)))
+                (setf (aref *oe-mid* j) (wrap 16 i)
+                      (aref *oe-seq* j) seq)
+                (setq n (+ n 1))))))
+        (setq i (+ i 1)))
+      (let ((k 0))
+        (declare (type u32 k))
+        (loop while (and (< k n) (= *rt-stop* +rt-ok+)) do
+          (let ((m (aref *oe-mid* k)))
+            (declare (type u16 m))
+            (when (and (= (aref *mv-used* m) 1) (/= (aref *mv-obj* m) 0))
+              (let ((o (aref *mv-obj* m)))
+                (declare (type u32 o))
+                (when (and (= (isa.avm1:avm1-obj-get o *hle-onenter-str*) 1)
+                           (= isa.avm1:*avm1-res-tag* isa.avm1:+t-fn+))
+                  (hle-avm1-call-fn cpu (wrap 32 isa.avm1:*avm1-res-val*) o m)))))
+          (setq k (+ k 1))))))
   (hle-timers-tick cpu 0)
   (hle-avm1-load-tick cpu)
   (hle-avm1-movie-tick cpu)

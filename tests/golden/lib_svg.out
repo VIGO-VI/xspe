@@ -27,4 +27,5 @@ circle: corner=0 center=255
 doc: rc=0 bg=255 mid=255 ln=255
 arc: rc=0 top=255 bot=0
 style: rc=0 r0b=255 r1r=255 r2g=255 r3rg=255,255
+sarc: rc=0 top=255 mid=0
 [exit 0]

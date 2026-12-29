@@ -270,6 +270,22 @@
       (host-newline)))
   nil)
 
+(defun test-stroke-arc ()
+  (let ((i 0))
+    (declare (type u32 i))
+    (loop while (< i 1024) do (mem-write 8 (+ #x7000 i) 0) (setq i (+ i 1))))
+  ;; stroked upper semicircle arc: M 2 8 A 6 6 0 0 1 14 8 -> top (8,2) green, center (8,8) empty
+  (let ((n (put-lit #x7800
+             "<svg viewBox=\"0 0 16 16\"><path d=\"M 2 8 A 6 6 0 0 1 14 8\" fill=\"none\" stroke=\"#0f0\" stroke-width=\"2\"/></svg>")))
+    (declare (type u32 n))
+    (let ((rc (svg-render-rgba8 #x7800 n #x7000 16 16)))
+      (declare (type s32 rc))
+      (host-write-string "sarc: rc=") (show-s32 rc)
+      (host-write-string " top=") (host-write-udec (mem-read 8 (+ #x7000 (* 4 (+ (* 2 16) 8)) 1)))
+      (host-write-string " mid=") (host-write-udec (mem-read 8 (+ #x7000 (* 4 (+ (* 8 16) 8)) 1)))
+      (host-newline)))
+  nil)
+
 (define-entry lib::main "main" ()
   (test-xml)
   (test-path)
@@ -278,4 +294,5 @@
   (test-css-shapes)
   (test-render)
   (test-arc)
-  (test-style))
+  (test-style)
+  (test-stroke-arc))

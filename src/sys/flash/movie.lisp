@@ -1352,6 +1352,19 @@
       (setf (aref *mv-cursor* mid) to
             (aref *mv-frame* mid) target)
       (hle-movie-frame *rt-avm1* mid)
+      (when (and (= *rt-vm* +vm-avm1+) (/= target now) (/= to 0))
+        (let ((p to) (end (aref *mv-end* mid)) (done 0))
+          (declare (type u32 p end done))
+          (loop while (and (= done 0) (< p end) (= *rt-stop* +rt-ok+)) do
+            (let* ((cl (le16 p)) (tt (ash cl -6)) (tl (logand cl #x3F)) (hdr 2) (pay 0))
+              (declare (type u32 cl tt tl hdr pay))
+              (when (= tl #x3F) (setq tl (le32 (+ p 2)) hdr 6))
+              (setq pay (+ p hdr) p (+ pay tl))
+              (cond
+                ((or (= tt swf-tag-show-frame) (= tt swf-tag-end))
+                 (setq done 1))
+                ((and (= tt swf-tag-do-action) (> tl 0))
+                 (hle-avm1-run-block mid pay tl)))))))
       (setq *mv-cur-dict* old-dict)))
   nil)
 

@@ -74,6 +74,13 @@
                rlen)
         -1)))
 
+;; rasterise printable Unicode CODE at pixel height PX-H using an OS font
+;; into OUT-EA (at most OUT-MAX bytes): 24-byte LE header (w, h, left, top,
+;; adv, ascent) followed by w*h alpha bytes (0..255) -> 1, or 0 if absent
+(defhost host-font-glyph ((code u32) (px-h u32) (out-ea u32) (out-max u32)) u32
+  (declare (ignore code px-h out-ea out-max))
+  0)
+
 ;; -> the size of the open file H in bytes
 (defhost host-file-size ((h u32)) s64
   (let ((data (ref-host-file h)))

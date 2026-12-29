@@ -1131,6 +1131,76 @@
         (floor extra (sext 32 (wrap 32 *et-scan-gaps*))))
       0))
 
+(defparameter *os-glyph-buf* 0)
+(defparameter *os-glyph-adv-tw* 0)
+
+(defun os-glyph-ensure ()
+  "allocate the shared guest buffer for OS font glyph rasterisation -> EA, or 0"
+  (when (= *os-glyph-buf* 0)
+    (setq *os-glyph-buf* (rt-alloc 4096)))
+  *os-glyph-buf*)
+
+(defun os-glyph-le32 (ea)
+  "read a little-endian u32 from guest address EA"
+  (declare (type u32 ea))
+  (logior (mem-read 8 ea)
+          (ash (mem-read 8 (+ ea 1)) 8)
+          (ash (mem-read 8 (+ ea 2)) 16)
+          (ash (mem-read 8 (+ ea 3)) 24)))
+
+(defun edit-text-os-glyph (code height penx baseline color cx-base)
+  "draw CODE at twip (PENX, BASELINE) via host-font-glyph -> 1 if drawn, else 0"
+  (declare (type u32 code height color cx-base) (type s32 penx baseline))
+  (setq *os-glyph-adv-tw* 0)
+  (when (= *fb-ok* 0) (return-from edit-text-os-glyph 0))
+  (let ((buf (os-glyph-ensure))
+        (md (sext 32 (aref *mx-stack* (+ *mx-base* 3)))))
+    (declare (type u32 buf) (type s32 md))
+    (when (= buf 0) (return-from edit-text-os-glyph 0))
+    (when (< md 0) (setq md (- md)))
+    (let ((px-h (wrap 32 (floor (* (wrap 64 height) (wrap 64 md))
+                                (* 20 65536)))))
+      (declare (type u32 px-h))
+      (when (< px-h 4) (return-from edit-text-os-glyph 0))
+      (when (> px-h 96) (setq px-h 96))
+      (when (= (host-font-glyph code px-h buf 4096) 0)
+        (return-from edit-text-os-glyph 0))
+      (let ((w (os-glyph-le32 buf))
+            (h (os-glyph-le32 (+ buf 4)))
+            (gl (sext 32 (os-glyph-le32 (+ buf 8))))
+            (gt (sext 32 (os-glyph-le32 (+ buf 12))))
+            (adv (sext 32 (os-glyph-le32 (+ buf 16))))
+            (fg (shape-cx-word color cx-base))
+            (fa 0)
+            (frgb 0))
+        (declare (type u32 w h fg fa frgb) (type s32 gl gt adv))
+        (setq fa (logand (ash fg -24) #xFF)
+              frgb (logand fg #xFFFFFF))
+        (shape-pt penx baseline)
+        (let ((bx0 (+ *pt-x* gl))
+              (by0 (- *pt-y* gt)))
+          (declare (type s32 bx0 by0))
+          (dotimes (row h)
+            (let ((yy (+ by0 (wrap 32 row))))
+              (declare (type s32 yy))
+              (when (and (>= yy 0) (< yy (sext 32 *fb-h*)))
+                (let ((rb (+ buf 24 (* row w))))
+                  (declare (type u32 rb))
+                  (dotimes (col w)
+                    (let ((xx (+ bx0 (wrap 32 col)))
+                          (ga (mem-read 8 (+ rb col))))
+                      (declare (type s32 xx) (type u32 ga))
+                      (when (and (> ga 0) (>= xx 0) (< xx (sext 32 *fb-w*)))
+                        (let ((aa (floor (* ga fa) 255)))
+                          (declare (type u32 aa))
+                          (when (> aa 0)
+                            (fb-put (wrap 32 yy) (wrap 32 xx)
+                                    (logior (ash aa 24) frgb))))))))))))
+        (when (and (> md 0) (> adv 0))
+          (setq *os-glyph-adv-tw*
+                (wrap 32 (floor (* (wrap 64 adv) (* 20 65536)) (wrap 64 md)))))
+        1))))
+
 (defun edit-text-draw (s cx-base)
   "draw the DefineEditText character in slot S with its embedded font and
    the colour transform at CX-BASE"
@@ -1454,15 +1524,22 @@
                                                       penx
                                                       (sext 32 (wrap 32 (+ peny ascent)))
                                                       color cx-base)
-                                          (when (= fallback 1)
+                                          (when (and (= (edit-text-os-glyph
+                                                         cc (wrap 32 height) penx
+                                                         (sext 32 (wrap 32 (+ peny ascent)))
+                                                         color cx-base) 0)
+                                                     (= fallback 1))
                                             (edit-text-fallback-draw
                                              cc (wrap 32 height) penx peny color cx-base)))))
                                   nil)
                               (setq penx (sext 32 (wrap 32 (+ penx
-                                                              (font-glyph-advance
-                                                               (wrap 16 font-id)
-                                                               (if (= password 1) 42 c)
-                                                               (wrap 32 height)))))
+                                                              (if (> *os-glyph-adv-tw* 0)
+                                                                  *os-glyph-adv-tw*
+                                                                  (font-glyph-advance
+                                                                   (wrap 16 font-id)
+                                                                   (if (= password 1) 42 c)
+                                                                   (wrap 32 height))))))
+                                    *os-glyph-adv-tw* 0
                                     col (+ col 1))
                               (when (= html 1)
                                 (setq emitted (+ emitted 1))))
@@ -1538,15 +1615,22 @@
                                                           penx
                                                           (sext 32 (wrap 32 (+ peny ascent)))
                                                           color cx-base)
-                                              (when (= fallback 1)
+                                              (when (and (= (edit-text-os-glyph
+                                                             cc (wrap 32 height) penx
+                                                             (sext 32 (wrap 32 (+ peny ascent)))
+                                                             color cx-base) 0)
+                                                         (= fallback 1))
                                                 (edit-text-fallback-draw
                                                  cc (wrap 32 height) penx peny color cx-base)))))
                                       nil)
                                   (setq penx (sext 32 (wrap 32 (+ penx
-                                                                  (font-glyph-advance
-                                                                   (wrap 16 font-id)
-                                                                   (if (= password 1) 42 c)
-                                                                   (wrap 32 height)))))
+                                                                  (if (> *os-glyph-adv-tw* 0)
+                                                                      *os-glyph-adv-tw*
+                                                                      (font-glyph-advance
+                                                                       (wrap 16 font-id)
+                                                                       (if (= password 1) 42 c)
+                                                                       (wrap 32 height))))))
+                                        *os-glyph-adv-tw* 0
                                         col (+ col 1))
                                   (when (= html 1)
                                     (setq emitted (+ emitted 1))))))))

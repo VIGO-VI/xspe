@@ -2695,6 +2695,15 @@ __asm__(".text\n"
 /* the abstract window state: its transitions and the none back end (the others in their own file) */
 #include "../window/window.c"
 
+uint32_t CTIL_N(host_font_glyph)(uint32_t code, uint32_t px_h, uint32_t out_ea, uint32_t out_max)
+{
+	(void)code;
+	(void)px_h;
+	(void)out_ea;
+	(void)out_max;
+	return 0;
+}
+
 #if defined(CTIL_DOS_VBE)
 /* the screen: the VBE linear framebuffer, the presenter's stores in place */
 #include "dosscr.c"

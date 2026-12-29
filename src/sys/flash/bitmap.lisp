@@ -437,9 +437,18 @@
 (defun bitmap-cx-word (color cx-base)
   "premultiplied bitmap COLOR (#XAARRGGBB) after the CXFORM at CX-BASE"
   (declare (type u32 color cx-base))
-  (if (= cx-base #xFFFFFFFF)
-      color
-      (bd-premul-argb (shape-cx-word (bd-unpremul-argb color) cx-base) 1)))
+  (when (= cx-base #xFFFFFFFF)
+    (return-from bitmap-cx-word color))
+  (when (and (= (sext 32 (aref *dl* (+ cx-base 0))) 256)
+             (= (sext 32 (aref *dl* (+ cx-base 1))) 256)
+             (= (sext 32 (aref *dl* (+ cx-base 2))) 256)
+             (= (sext 32 (aref *dl* (+ cx-base 3))) 256)
+             (= (sext 32 (aref *dl* (+ cx-base 4))) 0)
+             (= (sext 32 (aref *dl* (+ cx-base 5))) 0)
+             (= (sext 32 (aref *dl* (+ cx-base 6))) 0)
+             (= (sext 32 (aref *dl* (+ cx-base 7))) 0))
+    (return-from bitmap-cx-word color))
+  (bd-premul-argb (shape-cx-word (bd-unpremul-argb color) cx-base) 1))
 
 (defun bitmap-draw-pic (pic bw bh cx-base)
   "draw the ARGB picture PIC of BW x BH pixels through the current matrix"

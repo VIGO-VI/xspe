@@ -28347,8 +28347,11 @@
           (y1 (+ y0 1)))
       (declare (type s32 x1 y1))
       (if (= rep 1)
-          (setq x0 (mod x0 bw) x1 (mod x1 bw)
-                y0 (mod y0 bh) y1 (mod y1 bh))
+          (progn
+            (when (or (< x0 0) (>= x0 bw)) (setq x0 (mod x0 bw)))
+            (setq x1 (if (= (+ x0 1) bw) 0 (+ x0 1)))
+            (when (or (< y0 0) (>= y0 bh)) (setq y0 (mod y0 bh)))
+            (setq y1 (if (= (+ y0 1) bh) 0 (+ y0 1))))
           (progn
             (when (< x0 0) (setq x0 0))
             (when (>= x0 bw) (setq x0 (- bw 1)))

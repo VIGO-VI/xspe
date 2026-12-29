@@ -148,7 +148,7 @@
                    :terms (((:cpu :read :src) :bytes 1) ((:cpu :write :dst) :bytes 1) ((:call :ffi) :n 1)))
             (:in-place :engine :cpu-copy :write-in-place t :terms (((:cpu :write :dst) :bytes 1))))
   :today :span)
-(define-buffer-copy :vk-pages vec2d-tex-up :from vec2d-tex :to recs :bytes (4 2097152)
+(define-buffer-copy :vk-pages vec2d-tex-up :from vec2d-tex :to recs :bytes (4 3145728)
   :options ((:span :engine :cpu-copy
                    :terms (((:cpu :read :src) :bytes 1) ((:cpu :write :dst) :bytes 1) ((:call :ffi) :n 1)))
             (:in-place :engine :cpu-copy :write-in-place t :terms (((:cpu :write :dst) :bytes 1))))

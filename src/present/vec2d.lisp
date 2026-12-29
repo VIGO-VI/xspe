@@ -41,13 +41,14 @@
 (defconstant +vec2d-op-mask-commit+ 3)
 (defconstant +vec2d-op-mask-pop+ 4)
 
-(declaim (type u8 *vec2d-open* *vec2d-active* *vec2d-aa*)
+(declaim (type u8 *vec2d-open* *vec2d-active* *vec2d-aa* *vec2d-culled-left*)
          (type u64 *vec2d-pipe*)
          (type u32 *vec2d-w* *vec2d-h* *vec2d-bg* *vec2d-nlayer* *vec2d-nedge*
                *vec2d-nfill* *vec2d-ntex* *vec2d-tw* *vec2d-th* *vec2d-nti*
                *vec2d-last-image* *vec2d-dispatches*))
 (defparameter *vec2d-open* 0)
 (defparameter *vec2d-active* 0)
+(defparameter *vec2d-culled-left* 0)
 (defparameter *vec2d-aa* 2 "1 = 1x1 sample, 2 = 2x2 (4x MSAA) subpixel coverage")
 (defparameter *vec2d-pipe* 0)
 (defparameter *vec2d-w* 0)
@@ -435,14 +436,27 @@
   (setq *vec2d-w* w *vec2d-h* h *vec2d-bg* bg
         *vec2d-aa* (if (= aa 2) 2 1)
         *vec2d-nlayer* 0 *vec2d-nedge* 0 *vec2d-nfill* 0 *vec2d-ntex* 0
+        *vec2d-culled-left* 0
         *vec2d-active* 1)
   1)
 
 (defun present-vec2d-edge (x0 y0 x1 y1)
   "append one straight edge (X0, Y0) -> (X1, Y1) in 24.8 pixels to the current frame -> 1 or 0 if full"
   (declare (type s32 x0 y0 x1 y1))
-  (when (or (= *vec2d-active* 0) (= y0 y1) (>= *vec2d-nedge* +vec2d-max-edges+))
+  (when (or (= *vec2d-active* 0) (>= *vec2d-nedge* +vec2d-max-edges+))
     (return-from present-vec2d-edge 0))
+  ;; Exact viewport culling: the shader casts horizontal rays to +X for
+  ;; samples strictly inside [0, w*256) x [0, h*256), so horizontal edges and
+  ;; edges entirely above 0, below h*256, or at/left of x=0 never contribute.
+  (let ((hlim (sext 32 (ash *vec2d-h* 8))))
+    (declare (type s32 hlim))
+    (when (or (= y0 y1)
+              (and (< y0 0) (< y1 0))
+              (and (> y0 hlim) (> y1 hlim)))
+      (return-from present-vec2d-edge 2))
+    (when (and (<= x0 0) (<= x1 0))
+      (setq *vec2d-culled-left* 1)
+      (return-from present-vec2d-edge 2)))
   (let ((b (* *vec2d-nedge* +vec2d-edge-words+)))
     (declare (type u32 b))
     (setf (aref *vec2d-edges* (+ b 0)) (wrap 32 x0)
@@ -542,6 +556,7 @@
   "record a layer spanning [EDGE-START, EDGE-START+EDGE-COUNT) with auto bbox -> 1 or 0 if full"
   (declare (type u32 edge-start edge-count fill-val flags))
   (when (or (= *vec2d-active* 0) (= edge-count 0) (>= *vec2d-nlayer* +vec2d-max-layers+))
+    (setq *vec2d-culled-left* 0)
     (return-from present-vec2d-layer-fill 0))
   (let ((b (* *vec2d-nlayer* +vec2d-layer-words+))
         (minx #x7FFFFFFF)
@@ -564,6 +579,9 @@
         (when (> x1 maxx) (setq maxx x1))
         (when (> y0 maxy) (setq maxy y0))
         (when (> y1 maxy) (setq maxy y1))))
+    (when (/= *vec2d-culled-left* 0)
+      (setq *vec2d-culled-left* 0)
+      (when (> minx 0) (setq minx 0)))
     (setf (aref *vec2d-layers* (+ b 0)) edge-start
           (aref *vec2d-layers* (+ b 1)) edge-count
           (aref *vec2d-layers* (+ b 2)) fill-val

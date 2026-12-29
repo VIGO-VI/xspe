@@ -44,12 +44,14 @@
   0)
 
 (defun v2d-emit-edge (x0 y0 x1 y1)
-  "push one non-horizontal 24.8 pixel edge into vec2d -> 1 if pushed, 0 if skipped/failed"
+  "push one non-horizontal 24.8 pixel edge into vec2d -> 1 if pushed, 0 if culled or failed"
   (declare (type s32 x0 y0 x1 y1))
   (when (= y0 y1) (return-from v2d-emit-edge 0))
-  (if (= (v2d-edge x0 y0 x1 y1) 1)
-      (progn (setq *v2d-nedge* (+ *v2d-nedge* 1)) 1)
-      (progn (setq *v2d-mode* 2 *v2d-why* 6) 0)))
+  (let ((rc (v2d-edge x0 y0 x1 y1)))
+    (declare (type u32 rc))
+    (cond ((= rc 1) (setq *v2d-nedge* (+ *v2d-nedge* 1)) 1)
+          ((= rc 2) 0)
+          (t (setq *v2d-mode* 2 *v2d-why* 6) 0))))
 
 (defun v2d-emit-tri (x0 y0 x1 y1 x2 y2 col)
   "emit a filled triangle in 24.8 pixels into vec2d (honouring *clip-mode*)"
@@ -1231,9 +1233,7 @@
                  (y1 (ash (aref *se-y1* i) -8)))
             (declare (type u32 i) (type s32 x0 y0 x1 y1))
             (when (/= y0 y1)
-              (if (= (v2d-edge x0 y0 x1 y1) 1)
-                  (setq cnt (+ cnt 1) *v2d-nedge* (+ *v2d-nedge* 1))
-                  (setq *v2d-mode* 2 *v2d-why* 6)))
+              (setq cnt (+ cnt (v2d-emit-edge x0 y0 x1 y1))))
             (setq e (aref *se-next* i)))))
       (when (and (= *v2d-mode* 1) (> cnt 0))
         (when (= (v2d-layer-fill start cnt fval flags) 0)

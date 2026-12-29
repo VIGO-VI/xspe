@@ -16008,7 +16008,7 @@
 (defun mv-step-one (mid delta)
   "nextFrame (DELTA 1) or prevFrame (DELTA -1): one frame and stop"
   (declare (type u16 mid) (type s32 delta))
-  (let ((cur (wrap 32 (+ 1 (aref *mv-frame* mid)))))
+  (let ((cur (wrap 32 (aref *mv-frame* mid))))
     (declare (type u32 cur))
     (mv-goto-stop mid (wrap 16 (+ cur delta))))
   nil)

@@ -672,6 +672,10 @@
                *avm1-res-date* 1
                *avm1-res-dstr* ds)
          1))
+      ((= kind 5)
+       (setq *avm1-res-tag* +t-undef+
+             *avm1-res-val* 0)
+       1)
       (t 0))))
 
 (defun avm1-obj-xml-p (obj)

@@ -369,6 +369,12 @@
       (dl-obj-free (+ (dl-base mid) (* i +dl-size+)) 1)
       (setf (aref *dl* (+ (dl-base mid) (* i +dl-size+) +dl-child+)) +mv-none+)))
   (hle-movie-clip-unload mid)
+  (when (= *rt-vm* +vm-avm1+)
+    (let ((o (aref *mv-obj* mid)))
+      (declare (type u32 o))
+      (when (/= o 0)
+        (isa.avm1:avm1-obj-set-native *rt-avm1* o 5 0 0 0 0))
+      (setf (aref *mv-obj* mid) 0)))
   (hle-avm2-movie-unbind mid)
   (mv-dict-release mid)
   (setf (aref *mv-used* mid) 0
@@ -1111,6 +1117,8 @@
 (defparameter *fa-n* 0)
 (defparameter *fa-pay* (make-array +fa-max+ :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *fa-len* (make-array +fa-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *mv-goto-pending* 0)
+(declaim (type u8 *mv-goto-pending*))
 
 (defun mv-frame-action (pay len)
   "queue a frame action to run when the frame shows"
@@ -1288,14 +1296,15 @@
                (mv-frame-applied mid)
                (mv-prime-dl mid 0)
                (hle-movie-frame *rt-avm1* mid)
-               (let ((after (aref *mv-cursor* mid)))
-                 (declare (type u32 after))
-                 (mv-flush-actions mid)
-                 ;; a gotoAndPlay in a frame action seeks and keeps running
-                 (unless (and (= *rt-stop* +rt-ok+)
-                              (= (aref *mv-playing* mid) 1)
-                              (/= (aref *mv-cursor* mid) after))
-                   (setq done 1))))
+               (setq *mv-goto-pending* 0)
+               (mv-flush-actions mid)
+               ;; ActionGotoFrame (mv-goto) queues the target frame without
+               ;; running it; mv-goto-now already applied the target frame
+               ;; synchronously, so do not advance to target+1 in this tick.
+               (unless (and (= *rt-stop* +rt-ok+)
+                            (= (aref *mv-playing* mid) 1)
+                            (= *mv-goto-pending* 1))
+                 (setq done 1)))
               ((= (mv-display-tag mid tt pay tl (aref *mv-cursor* mid) (aref *mv-end* mid)) 1) nil)
               ((= tt swf-tag-do-action) (mv-frame-action pay tl))
               ((= tt swf-tag-start-sound) (sound-start-tag pay tl))
@@ -1365,6 +1374,7 @@
            (mv-replay mid (aref *mv-start* mid) want 1))))
       (setf (aref *mv-cursor* mid) to
             (aref *mv-frame* mid) want)
+      (setq *mv-goto-pending* 1)
       (hle-movie-frame *rt-avm1* mid)
       (setq *mv-cur-dict* old-dict)))
   nil)
@@ -1471,6 +1481,7 @@
          (mv-replay mid (aref *mv-start* mid) target 0)))
       (setf (aref *mv-cursor* mid) to
             (aref *mv-frame* mid) target)
+      (setq *mv-goto-pending* 0)
       (mv-prime-children mid 0)
       (hle-movie-frame *rt-avm1* mid)
       (mv-run-frame-actions mid target)

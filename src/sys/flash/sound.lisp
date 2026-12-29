@@ -74,13 +74,13 @@
         (aref *snd-co* slot) 0)
   (+ slot 1))
 
-(defun sound-play-mp3 (s ea)
-  "decode the MP3 sound S at EA into a PCM channel -> the channel, or 0"
-  (declare (type u32 s ea))
-  (let ((len (wrap 32 (- (aref *ch-len* s) 9)))  ; past id, format, count, seek
-        (h (media-lisp-open media-mp3)))
-    (declare (type u32 len h))
-    (when (< h 0) (return-from sound-play-mp3 0))
+(defun sound-play-mp3-bytes (mp3-ea len)
+  "decode LEN bytes of raw MP3 at MP3-EA into a PCM channel -> the channel, or 0"
+  (declare (type u32 mp3-ea len))
+  (when (= len 0) (return-from sound-play-mp3-bytes 0))
+  (let ((h (media-lisp-open media-mp3)))
+    (declare (type s32 h))
+    (when (< h 0) (return-from sound-play-mp3-bytes 0))
     ;; a decoded frame needs at most 16 times its MP3 bytes here
     (let ((buf (rt-alloc (wrap 32 (* len 16))))
           (cap (wrap 32 (* len 16)))
@@ -88,13 +88,13 @@
       (declare (type u32 buf cap out off ch rate))
       (when (= buf 0)
         (media-lisp-close h)
-        (return-from sound-play-mp3 0))
+        (return-from sound-play-mp3-bytes 0))
       ;; the decoder reads frame by frame from the staging buffer
       (loop
         (when (>= off len) (return))
         (let ((n (if (> (- len off) 4096) 4096 (- len off))))
           (declare (type u32 n))
-          (media-lisp-input h (+ ea 9 off) n)
+          (media-lisp-input h (+ mp3-ea off) n)
           (let ((r (media-lisp-decode h n)))
             (declare (type s32 r))
             (when (<= r 0) (return))
@@ -111,6 +111,13 @@
       (if (or (= out 0) (= ch 0))
           0
           (snd-start (snd-slot) buf out ch 16 rate)))))
+
+(defun sound-play-mp3 (s ea)
+  "decode the MP3 sound S at EA into a PCM channel -> the channel, or 0"
+  (declare (type u32 s ea))
+  (let ((len (wrap 32 (- (aref *ch-len* s) 9))))  ; past id, format, count, seek
+    (declare (type u32 len))
+    (sound-play-mp3-bytes (+ ea 9) len)))
 
 (defun sound-play (s)
   "start sound character S on a channel -> its number plus 1, or 0"

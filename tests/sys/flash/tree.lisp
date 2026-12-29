@@ -185,6 +185,36 @@
                                '(#x80 #x00) '(0) '(104 105 0)))
             (tt-place 1 10 nil 0 0) (tt-place 2 13 "clip" 400 0) (tt-place 3 14 "btn" 800 0)
             (tt-place 4 15 "txt" 0 1200) (tt-place 5 13 "next" 1200 400))))
+  ;; a DefineMorphShape: (0,0)-(400,400) red at ratio 0 to (0,0)-(800,800) blue at ratio 65535,
+  ;; placed at three depths with ratio 0, 32768 and 65535
+  (defun tt-morph-edges (w h end-p)
+    (apply #'tt-pack
+           (if end-p '(4 0) '(4 1)) '(4 0)
+           '(1 0) (if end-p '(5 #x01) '(5 #x05)) '(5 1) '(1 0) '(1 0)
+           (append (unless end-p '((1 1)))
+                   (loop for (dx dy) in (list (list w 0) (list 0 h) (list (- w) 0) (list 0 (- h)))
+                         append (list '(2 3) '(4 14) '(1 1) (list 16 dx) (list 16 dy)))
+                   '((6 0)))))
+  (defun tt-place-ratio (depth char x y ratio)
+    (tt-tag 26 (append (list #x16 depth 0) (tt-u16 char)
+                       (tt-pack '(1 0) '(1 0) '(5 14) (list 14 x) (list 14 y))
+                       (tt-u16 ratio))))
+  (defparameter *tt-morph-bytes*
+    (let* ((se (tt-morph-edges 400 400 nil))
+           (ee (tt-morph-edges 800 800 t))
+           (body (append (list 1 0 255 0 0 255 0 0 255 255 0) se))
+           (off (length body))
+           (payload (append (tt-u16 1)
+                            (tt-pack '(5 16) '(16 0) '(16 400) '(16 0) '(16 400))
+                            (tt-pack '(5 16) '(16 0) '(16 800) '(16 0) '(16 800))
+                            (list (logand off 255) (logand (ash off -8) 255)
+                                  (logand (ash off -16) 255) (logand (ash off -24) 255))
+                            body ee)))
+      (tt-swf 1
+              (tt-tag 46 payload)
+              (tt-place-ratio 1 1 0 0 0)
+              (tt-place-ratio 2 1 600 0 32768)
+              (tt-place-ratio 3 1 1200 0 65535))))
   (defmacro tt-tables (&rest names)
     `(progn ,@(loop for (var bytes) in names
                     collect `(defparameter ,var
@@ -197,9 +227,10 @@
 (defconstant +tt-index-size+ (length *tt-index-bytes*))
 (defconstant +tt-jpeg-size+ (length *tt-jpeg-bytes*))
 (defconstant +tt-text-size+ (length *tt-text-bytes*))
+(defconstant +tt-morph-size+ (length *tt-morph-bytes*))
 (defconstant +tt-tree-size+ (length *tt-tree-bytes*))
 (tt-tables (*tt-index-swf* *tt-index-bytes*) (*tt-jpeg-swf* *tt-jpeg-bytes*) (*tt-clone-swf* *tt-clone-bytes*) (*tt-curve-swf* *tt-curve-bytes*) (*tt-line-swf* *tt-line-bytes*)
-           (*tt-text-swf* *tt-text-bytes*) (*tt-tree-swf* *tt-tree-bytes*))
+           (*tt-text-swf* *tt-text-bytes*) (*tt-morph-swf* *tt-morph-bytes*) (*tt-tree-swf* *tt-tree-bytes*))
 
 (defun tt-px (x y)
   (declare (type u32 x y))
@@ -278,4 +309,12 @@
     (when (= (fb-alloc 100 100) 1)
       (hle-avm2-render)
       ;; the shape, the place of the removed clip, the button, and the library sprite
-      (host-write-string "tree") (tt-px 5 5) (tt-px 25 5) (tt-px 45 5) (tt-px 65 15) (tt-px 65 25) (host-newline))))
+      (host-write-string "tree") (tt-px 5 5) (tt-px 25 5) (tt-px 45 5) (tt-px 65 15) (tt-px 65 25) (host-newline)))
+  ;; DefineMorphShape at ratio 0 (20x20 red at x=0), 32768 (30x30 purple at x=30), 65535 (40x40 blue at x=60)
+  (put-table +rt-swf+ *tt-morph-swf* 0 +tt-morph-size+)
+  (when (= (rt-load +tt-morph-size+) 1)
+    (rt-start) (rt-slice 1000)
+    (when (= (fb-alloc 100 100) 1)
+      (movie-render)
+      (host-write-string "morph") (tt-px 5 5) (tt-px 25 5) (tt-px 35 5) (tt-px 55 25) (tt-px 65 5) (tt-px 95 35)
+      (host-newline))))

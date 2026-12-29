@@ -1795,7 +1795,7 @@
 (defun morph-lerp (a b r)
   "linearly interpolate A to B by R in 0..65535"
   (declare (type s32 a b) (type u32 r))
-  (s32of (+ (sext 64 a) (ash (* (- (sext 64 b) (sext 64 a)) (wrap 64 r)) -16))))
+  (s32of (+ (sext 64 a) (truncate (* (- (sext 64 b) (sext 64 a)) (wrap 64 r)) 65535))))
 
 (defun morph-rgba (p r cx-base)
   "interpolate two RGBA records at P by R (0..65535) and apply CX-BASE"

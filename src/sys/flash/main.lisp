@@ -81,7 +81,7 @@
     (setq *flash-insns* (+ *flash-insns* k) *flash-slices* (+ *flash-slices* 1))
     (when (= *rt-vm* +vm-avm1+)
       (with-time-bucket-void (:draw)
-        (movie-render)
+        (movie-render-cached)
         (present-frame)))
     (when (= *rt-vm* +vm-avm2+)
       (with-time-bucket-void (:draw)

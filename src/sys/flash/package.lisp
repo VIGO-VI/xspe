@@ -6,7 +6,7 @@
   (:export
     ;; loader and runtime (link.lisp, rt.lisp)
     #:rt-load #:rt-start #:audio-start #:rt-slice #:input-frame #:rt-going-p #:rt-run #:rt-report
-    #:movie-reset #:movie-run #:movie-render #:hle-avm2-render
+    #:movie-reset #:movie-run #:movie-render #:movie-render-cached #:hle-avm2-render
     #:*flash-stage-w* #:*flash-stage-h* #:*flash-bg*
     #:*fb-ea* #:*fb-w* #:*fb-h* #:*fb-ok*
     #:*rt-vm* #:*rt-stop* #:*rt-arg* #:*rt-swf-bytes* #:*rt-avm1* #:*rt-avm2*

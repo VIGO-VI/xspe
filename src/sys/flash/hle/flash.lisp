@@ -601,7 +601,7 @@
     (mov-prop-set-int cpu o "_currentframe" 1)
     (mov-prop-set-int cpu o "_framesloaded" (aref *mv-total* mid))
     (mov-prop-set-int cpu o "_totalframes" (aref *mv-total* mid))
-    (mov-prop-set-int cpu o "_soundbuftime" 0)
+    (mov-prop-set-int cpu o "_soundbuftime" 5)
     (mov-prop-set-int cpu o "_highquality" 2)
     (mov-prop-set-lit cpu o "_name" "")
     (mov-prop-set-lit cpu o "_target" "/")

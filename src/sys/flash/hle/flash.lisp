@@ -7628,24 +7628,38 @@
                                         (fmul :f64 :rne bf bf)))
                            (fconst :f64 65536.0d0))
                      (fconst :f64 100.0d0)))
-           (sy (fmul :f64 :rne
-                     (fdiv :f64 :rne
-                           (fsqrt :f64 :rne
-                                  (fadd :f64 :rne (fmul :f64 :rne cf cf)
-                                        (fmul :f64 :rne df df)))
-                           (fconst :f64 65536.0d0))
-                     (fconst :f64 100.0d0)))
+           (det (fsub :f64 :rne
+                      (fmul :f64 :rne af df)
+                      (fmul :f64 :rne bf cf)))
+           (symag (fmul :f64 :rne
+                        (fdiv :f64 :rne
+                              (fsqrt :f64 :rne
+                                     (fadd :f64 :rne (fmul :f64 :rne cf cf)
+                                           (fmul :f64 :rne df df)))
+                              (fconst :f64 65536.0d0))
+                        (fconst :f64 100.0d0)))
+           (sy (if (= (flt :f64 det (fconst :f64 0.0d0)) 1)
+                   (fneg :f64 symag)
+                   symag))
            (rot (fmul :f64 :rne (hle-f64-atan2 bf af)
                       (fdiv :f64 :rne (fconst :f64 180.0d0)
                             (fconst :f64 3.141592653589793d0))))
            (xv (fdiv :f64 :rne txf (fconst :f64 20.0d0)))
            (yv (fdiv :f64 :rne tyf (fconst :f64 20.0d0))))
-      (declare (type u64 af bf cf df txf tyf sx sy rot xv yv))
+      (declare (type u64 af bf cf df txf tyf sx det symag sy rot xv yv))
       (mov-prop-set-num cpu o "_x" xv)
       (mov-prop-set-num cpu o "_y" yv)
       (mov-prop-set-num cpu o "_xscale" sx)
       (mov-prop-set-num cpu o "_yscale" sy)
-      (mov-prop-set-num cpu o "_rotation" rot))
+      (mov-prop-set-num cpu o "_rotation" rot)
+      (let ((sb (* mid 5)))
+        (declare (type u32 sb))
+        (setf (aref *mv-sync-props* (+ sb 0)) xv
+              (aref *mv-sync-props* (+ sb 1)) yv
+              (aref *mv-sync-props* (+ sb 2)) sx
+              (aref *mv-sync-props* (+ sb 3)) sy
+              (aref *mv-sync-props* (+ sb 4)) rot
+              (aref *mv-sync-on* mid) 3)))
     1))
 
 (defun hle-avm1-transform-matrix-get (cpu o)
@@ -15229,6 +15243,14 @@
                 (mov-prop-set-num cpu o "_yscale" sy)
                 (mov-prop-set-num cpu o "_rotation" rot)
                 (mov-prop-set-num cpu o "_alpha" av)
+                (let ((sb (* (wrap 16 child) 5)))
+                  (declare (type u32 sb))
+                  (setf (aref *mv-sync-props* (+ sb 0)) xv
+                        (aref *mv-sync-props* (+ sb 1)) yv
+                        (aref *mv-sync-props* (+ sb 2)) sx
+                        (aref *mv-sync-props* (+ sb 3)) sy
+                        (aref *mv-sync-props* (+ sb 4)) rot
+                        (aref *mv-sync-on* (wrap 16 child)) 3))
                 (isa.avm1:avm1-obj-set cpu o (make-avm1-lit cpu "_visible")
                                        isa.avm1:+t-bool+ (if (/= vis 0) 1 0)))
               (let ((nl (aref *dl* (+ e +dl-name-len+))))
@@ -15342,9 +15364,30 @@
                 (ys (mov-get-f64 cpu o "_yscale"))
                 (rot (mov-get-f64 cpu o "_rotation"))
                 (alf (mov-get-f64 cpu o "_alpha"))
-                (vis (sext 32 (mov-get-int cpu o "_visible"))))
-            (declare (type s32 vis)
+                (vis (sext 32 (mov-get-int cpu o "_visible")))
+                (cm (wrap 16 child))
+                (son (aref *mv-sync-on* (wrap 16 child)))
+                (dx 1) (dy 1) (da 1))
+            (declare (type s32 vis) (type u16 cm) (type u8 son dx dy da)
                      (type u64 xv yv xs ys rot alf))
+            (when (/= (logand son 2) 0)
+              (let ((sb (* cm 5)))
+                (declare (type u32 sb))
+                (when (= xv (aref *mv-sync-props* (+ sb 0))) (setq dx 0))
+                (when (= yv (aref *mv-sync-props* (+ sb 1))) (setq dy 0))))
+            (when (/= (logand son 1) 0)
+              (let ((sb (* cm 5)))
+                (declare (type u32 sb))
+                (when (and (= xs (aref *mv-sync-props* (+ sb 2)))
+                           (= ys (aref *mv-sync-props* (+ sb 3)))
+                           (= rot (aref *mv-sync-props* (+ sb 4))))
+                  (setq da 0))))
+            (when (and (/= da 0) (/= (logand son 1) 0))
+              (setq son (logand son 2))
+              (setf (aref *mv-sync-on* cm) son))
+            (when (and (or (/= dx 0) (/= dy 0)) (/= (logand son 2) 0))
+              (setq son (logand son 1))
+              (setf (aref *mv-sync-on* cm) son))
             (when (fnan-p :f64 xv) (setq xv 0))
             (when (fnan-p :f64 yv) (setq yv 0))
             (when (fnan-p :f64 xs) (setq xs (fconst :f64 100.0d0)))
@@ -15375,45 +15418,48 @@
                                           (fconst :f64 100.0d0))
                                     0 256)))
               (declare (type u64 saf sdf) (type s32 alw))
-              (if (fzero-p :f64 rot)
-                  (setf (aref *dl* (+ e +dl-mat+ 0))
-                        (wrap 32 (fcvt-to-int :f64 :rtz saf -2147483648 2147483647))
-                        (aref *dl* (+ e +dl-mat+ 1)) 0
-                        (aref *dl* (+ e +dl-mat+ 2)) 0
-                        (aref *dl* (+ e +dl-mat+ 3))
-                        (wrap 32 (fcvt-to-int :f64 :rtz sdf -2147483648 2147483647)))
-                  (let* ((rad (fdiv :f64 :rne
-                                    (fmul :f64 :rne rot
-                                          (fconst :f64 3.141592653589793))
-                                    (fconst :f64 180.0)))
-                         (co (fcos :f64 rad))
-                         (si (fsin :f64 rad)))
-                    (declare (type u64 rad co si))
+              (when (/= da 0)
+                (if (fzero-p :f64 rot)
                     (setf (aref *dl* (+ e +dl-mat+ 0))
-                          (wrap 32 (fcvt-to-int :f64 :rtz
-                                                (fmul :f64 :rne saf co)
-                                                -2147483648 2147483647))
-                          (aref *dl* (+ e +dl-mat+ 1))
-                          (wrap 32 (fcvt-to-int :f64 :rtz
-                                                (fmul :f64 :rne saf si)
-                                                -2147483648 2147483647))
-                          (aref *dl* (+ e +dl-mat+ 2))
-                          (wrap 32 (fcvt-to-int :f64 :rtz
-                                                (fmul :f64 :rne sdf
-                                                      (fneg :f64 si))
-                                                -2147483648 2147483647))
+                          (wrap 32 (fcvt-to-int :f64 :rtz saf -2147483648 2147483647))
+                          (aref *dl* (+ e +dl-mat+ 1)) 0
+                          (aref *dl* (+ e +dl-mat+ 2)) 0
                           (aref *dl* (+ e +dl-mat+ 3))
-                          (wrap 32 (fcvt-to-int :f64 :rtz
-                                                (fmul :f64 :rne sdf co)
-                                                -2147483648 2147483647)))))
-              (setf (aref *dl* (+ e +dl-mat+ 4))
-                    (wrap 32 (fcvt-to-int :f64 :rtz
-                                          (fmul :f64 :rne xv (fconst :f64 20.0d0))
-                                          -2147483648 2147483647))
-                    (aref *dl* (+ e +dl-mat+ 5))
-                    (wrap 32 (fcvt-to-int :f64 :rtz
-                                          (fmul :f64 :rne yv (fconst :f64 20.0d0))
-                                          -2147483648 2147483647)))
+                          (wrap 32 (fcvt-to-int :f64 :rtz sdf -2147483648 2147483647)))
+                    (let* ((rad (fdiv :f64 :rne
+                                      (fmul :f64 :rne rot
+                                            (fconst :f64 3.141592653589793))
+                                      (fconst :f64 180.0)))
+                           (co (fcos :f64 rad))
+                           (si (fsin :f64 rad)))
+                      (declare (type u64 rad co si))
+                      (setf (aref *dl* (+ e +dl-mat+ 0))
+                            (wrap 32 (fcvt-to-int :f64 :rtz
+                                                  (fmul :f64 :rne saf co)
+                                                  -2147483648 2147483647))
+                            (aref *dl* (+ e +dl-mat+ 1))
+                            (wrap 32 (fcvt-to-int :f64 :rtz
+                                                  (fmul :f64 :rne saf si)
+                                                  -2147483648 2147483647))
+                            (aref *dl* (+ e +dl-mat+ 2))
+                            (wrap 32 (fcvt-to-int :f64 :rtz
+                                                  (fmul :f64 :rne sdf
+                                                        (fneg :f64 si))
+                                                  -2147483648 2147483647))
+                            (aref *dl* (+ e +dl-mat+ 3))
+                            (wrap 32 (fcvt-to-int :f64 :rtz
+                                                  (fmul :f64 :rne sdf co)
+                                                  -2147483648 2147483647))))))
+              (when (/= dx 0)
+                (setf (aref *dl* (+ e +dl-mat+ 4))
+                      (wrap 32 (fcvt-to-int :f64 :rtz
+                                            (fmul :f64 :rne xv (fconst :f64 20.0d0))
+                                            -2147483648 2147483647))))
+              (when (/= dy 0)
+                (setf (aref *dl* (+ e +dl-mat+ 5))
+                      (wrap 32 (fcvt-to-int :f64 :rtz
+                                            (fmul :f64 :rne yv (fconst :f64 20.0d0))
+                                            -2147483648 2147483647))))
               (if (= (aref *mv-cxform-on* (wrap 16 child)) 1)
                   (setf (aref *mv-cxform* (+ (* (wrap 16 child) 8) 3))
                         (wrap 32 alw))

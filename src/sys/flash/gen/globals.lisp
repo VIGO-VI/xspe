@@ -175,32 +175,32 @@
       *mv-draw-mid* *mv-end* *mv-fb-alloc-p* *mv-frame* *mv-fresh* *mv-gone* *mv-gone-id* *mv-gone-n* *mv-insns*
       *mv-kept* *mv-label-ea* *mv-label-len* *mv-level-mid* *mv-made* *mv-obj* *mv-overflow* *mv-parent*
       *mv-pic* *mv-pic-h* *mv-pic-w* *mv-playing* *mv-render-nodes* *mv-render-sig* *mv-render-valid* *mv-spare*
-      *mv-start* *mv-total* *mv-used* *mx-base* *mx-stack* *nat-pos* *ns-acodec* *ns-conn* *ns-cur* *ns-dur*
-      *ns-ea* *ns-h* *ns-ix* *ns-len* *ns-obj* *ns-on* *ns-paused* *ns-remote-warned* *ns-ts* *ns-vcodec*
-      *ns-vid-obj* *ns-w* *os-glyph-adv-tw* *os-glyph-buf* *pbj-bad* *pbj-coord-flag* *pbj-coord-mask*
-      *pbj-coord-reg* *pbj-dkind* *pbj-dmask* *pbj-dmat* *pbj-dst* *pbj-ea* *pbj-else-stack* *pbj-fmax*
-      *pbj-freg* *pbj-if-depth* *pbj-if-stack* *pbj-imax* *pbj-imm* *pbj-in-cnt* *pbj-in-kind* *pbj-in-len*
-      *pbj-in-mask* *pbj-in-mat* *pbj-in-n* *pbj-in-off* *pbj-in-reg* *pbj-inval* *pbj-ireg* *pbj-job*
-      *pbj-job-ea* *pbj-job-nch* *pbj-job-vec* *pbj-jump* *pbj-len* *pbj-meta-count* *pbj-meta-f* *pbj-meta-i*
-      *pbj-meta-kind* *pbj-meta-s* *pbj-name* *pbj-name-len* *pbj-nops* *pbj-op* *pbj-out-flag* *pbj-out-kind*
-      *pbj-out-mask* *pbj-out-mode* *pbj-out-reg* *pbj-pos* *pbj-samp* *pbj-skind* *pbj-smat* *pbj-src*
-      *pbj-ssize* *pbj-sswz* *pbj-tex-ch* *pbj-tex-h* *pbj-tex-index* *pbj-tex-kind* *pbj-tex-le* *pbj-tex-len*
-      *pbj-tex-n* *pbj-tex-nch* *pbj-tex-obj* *pbj-tex-off* *pbj-tex-src* *pbj-tex-valid* *pbj-tex-w* *pbj-tf*
-      *pbj-tmp16* *pbj-tmp4* *pbj-x1* *pbj-x1k* *pbj-x1w* *pbj-x2* *pbj-x2k* *pbj-x2w* *pick-kids* *pick-n*
-      *prop-color* *pt-x* *pt-y* *ptr-down* *ptr-seen* *ptr-x* *ptr-y* *ras-front* *ras-in* *ras-poly* *ras-tag*
-      *ras-test-sten* *ras-tri* *ras-vtx* *ras-xy* *ras-z* *row-head* *row-next* *rt-abc-count* *rt-abc-cur*
-      *rt-abc-ea* *rt-abc-end* *rt-abc-lazy* *rt-abc-len* *rt-abc-slice* *rt-abcs* *rt-arg* *rt-avm1* *rt-avm2*
-      *rt-dir-ea* *rt-dir-len* *rt-doc-done* *rt-find-tag* *rt-find-val* *rt-font-cls-key* *rt-font-cls-slot*
-      *rt-main-abc-n* *rt-main-abcs* *rt-name-attr* *rt-name-ea* *rt-name-len* *rt-snd-cls-key*
-      *rt-snd-cls-slot* *rt-stop* *rt-swf-bytes* *rt-swf-path-len* *rt-sym-chars* *rt-sym-dict* *rt-sym-ea*
-      *rt-sym-head* *rt-sym-len* *rt-sym-n* *rt-sym-name-ea* *rt-sym-name-len* *rt-sym-next* *rt-sym-of* *rt-vm*
-      *s3-gaps* *sc-len* *sc-n* *sc-name* *sc-p* *sc-start* *se-count* *se-cx* *se-head* *se-line* *se-live*
-      *se-next* *se-over* *se-step* *se-style* *se-tail* *se-x0* *se-x1* *se-y0* *se-y1* *sf-bh* *sf-bmp*
-      *sf-bw* *sf-color* *sf-focal* *sf-gcolor* *sf-gn* *sf-gratio* *sf-kind* *sf-last* *sf-mat* *sf-n*
-      *sf-smooth* *sf-spread* *sl-color* *sl-head* *sl-last* *sl-n* *sl-tail* *sl-width* *snd-bits* *snd-ch*
-      *snd-co* *snd-done* *snd-ea* *snd-ecount* *snd-loops* *snd-n* *snd-on* *snd-out* *snd-owner* *snd-pan*
-      *snd-pos* *snd-rate* *snd-step* *snd-tobj* *snd-vol* *snd-wend* *snd-win* *sort-ftag* *sort-fval*
-      *sort-keys* *sort-nf* *sort-opt* *timer-clock* *timer-due* *timer-fn* *timer-int* *timer-used* *tree-area*
-      *tree-kid* *tree-loose* *tree-names* *tree-new* *tree-point* *tree-sym-dict* *tx-mat* *vf-ea* *vf-full*
-      *vf-len* *vf-n* *vf-num* *vf-slot* *vid-named* *vm2-err* *vm2-miss* *vm2-miss-n* *vm2-native-dom*
-      *vm2-sync* *xb-cap* *xb-ea* *xb-n* *xml-gone*)))
+      *mv-start* *mv-sync-on* *mv-sync-props* *mv-total* *mv-used* *mx-base* *mx-stack* *nat-pos* *ns-acodec*
+      *ns-conn* *ns-cur* *ns-dur* *ns-ea* *ns-h* *ns-ix* *ns-len* *ns-obj* *ns-on* *ns-paused*
+      *ns-remote-warned* *ns-ts* *ns-vcodec* *ns-vid-obj* *ns-w* *os-glyph-adv-tw* *os-glyph-buf* *pbj-bad*
+      *pbj-coord-flag* *pbj-coord-mask* *pbj-coord-reg* *pbj-dkind* *pbj-dmask* *pbj-dmat* *pbj-dst* *pbj-ea*
+      *pbj-else-stack* *pbj-fmax* *pbj-freg* *pbj-if-depth* *pbj-if-stack* *pbj-imax* *pbj-imm* *pbj-in-cnt*
+      *pbj-in-kind* *pbj-in-len* *pbj-in-mask* *pbj-in-mat* *pbj-in-n* *pbj-in-off* *pbj-in-reg* *pbj-inval*
+      *pbj-ireg* *pbj-job* *pbj-job-ea* *pbj-job-nch* *pbj-job-vec* *pbj-jump* *pbj-len* *pbj-meta-count*
+      *pbj-meta-f* *pbj-meta-i* *pbj-meta-kind* *pbj-meta-s* *pbj-name* *pbj-name-len* *pbj-nops* *pbj-op*
+      *pbj-out-flag* *pbj-out-kind* *pbj-out-mask* *pbj-out-mode* *pbj-out-reg* *pbj-pos* *pbj-samp* *pbj-skind*
+      *pbj-smat* *pbj-src* *pbj-ssize* *pbj-sswz* *pbj-tex-ch* *pbj-tex-h* *pbj-tex-index* *pbj-tex-kind*
+      *pbj-tex-le* *pbj-tex-len* *pbj-tex-n* *pbj-tex-nch* *pbj-tex-obj* *pbj-tex-off* *pbj-tex-src*
+      *pbj-tex-valid* *pbj-tex-w* *pbj-tf* *pbj-tmp16* *pbj-tmp4* *pbj-x1* *pbj-x1k* *pbj-x1w* *pbj-x2*
+      *pbj-x2k* *pbj-x2w* *pick-kids* *pick-n* *prop-color* *pt-x* *pt-y* *ptr-down* *ptr-seen* *ptr-x* *ptr-y*
+      *ras-front* *ras-in* *ras-poly* *ras-tag* *ras-test-sten* *ras-tri* *ras-vtx* *ras-xy* *ras-z* *row-head*
+      *row-next* *rt-abc-count* *rt-abc-cur* *rt-abc-ea* *rt-abc-end* *rt-abc-lazy* *rt-abc-len* *rt-abc-slice*
+      *rt-abcs* *rt-arg* *rt-avm1* *rt-avm2* *rt-dir-ea* *rt-dir-len* *rt-doc-done* *rt-find-tag* *rt-find-val*
+      *rt-font-cls-key* *rt-font-cls-slot* *rt-main-abc-n* *rt-main-abcs* *rt-name-attr* *rt-name-ea*
+      *rt-name-len* *rt-snd-cls-key* *rt-snd-cls-slot* *rt-stop* *rt-swf-bytes* *rt-swf-path-len* *rt-sym-chars*
+      *rt-sym-dict* *rt-sym-ea* *rt-sym-head* *rt-sym-len* *rt-sym-n* *rt-sym-name-ea* *rt-sym-name-len*
+      *rt-sym-next* *rt-sym-of* *rt-vm* *s3-gaps* *sc-len* *sc-n* *sc-name* *sc-p* *sc-start* *se-count* *se-cx*
+      *se-head* *se-line* *se-live* *se-next* *se-over* *se-step* *se-style* *se-tail* *se-x0* *se-x1* *se-y0*
+      *se-y1* *sf-bh* *sf-bmp* *sf-bw* *sf-color* *sf-focal* *sf-gcolor* *sf-gn* *sf-gratio* *sf-kind* *sf-last*
+      *sf-mat* *sf-n* *sf-smooth* *sf-spread* *sl-color* *sl-head* *sl-last* *sl-n* *sl-tail* *sl-width*
+      *snd-bits* *snd-ch* *snd-co* *snd-done* *snd-ea* *snd-ecount* *snd-loops* *snd-n* *snd-on* *snd-out*
+      *snd-owner* *snd-pan* *snd-pos* *snd-rate* *snd-step* *snd-tobj* *snd-vol* *snd-wend* *snd-win*
+      *sort-ftag* *sort-fval* *sort-keys* *sort-nf* *sort-opt* *timer-clock* *timer-due* *timer-fn* *timer-int*
+      *timer-used* *tree-area* *tree-kid* *tree-loose* *tree-names* *tree-new* *tree-point* *tree-sym-dict*
+      *tx-mat* *vf-ea* *vf-full* *vf-len* *vf-n* *vf-num* *vf-slot* *vid-named* *vm2-err* *vm2-miss*
+      *vm2-miss-n* *vm2-native-dom* *vm2-sync* *xb-cap* *xb-ea* *xb-n* *xml-gone*)))

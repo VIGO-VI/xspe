@@ -1963,12 +1963,14 @@
     (declare (type u32 w0 w1 i has-fill))
     (setq p (+ p 4))
     (when (= ver2 1)
-      (let ((f1 (le16 p))
-            (f2 (le16 (+ p 2))))
-        (declare (type u32 f1 f2))
-        (setq p (+ p 4))
-        (when (= (logand f1 3) 2) (setq p (+ p 2)))
-        (when (/= (logand f2 8) 0) (setq has-fill 1))))
+      ;; MORPHLINESTYLE2 flags [SWF19]: one UI16 (StartCapStyle[2] JoinStyle[2]
+      ;; HasFillFlag[1] NoHScale[1] NoVScale[1] PixelHinting[1] Reserved[5]
+      ;; NoClose[1] EndCapStyle[2]), plus MiterLimitFactor if JoinStyle == 2.
+      (let ((fl (le16 p)))
+        (declare (type u32 fl))
+        (setq p (+ p 2))
+        (when (= (logand (ash fl -4) 3) 2) (setq p (+ p 2)))
+        (when (/= (logand fl 8) 0) (setq has-fill 1))))
     (when (and (> i 0) (<= i 255))
       (setf (aref *sl-width* i) (wrap 16 (morph-lerp (sext 32 w0) (sext 32 w1) r))))
     (if (= has-fill 1)

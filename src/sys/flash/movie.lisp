@@ -110,6 +110,11 @@
   (make-array (* +mv-max+ 8) :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *mv-cxform-on*
   (make-array +mv-max+ :element-type '(unsigned-byte 8) :initial-element 0))
+;; Last-synced AVM1 transform property bits (_x _y _xscale _yscale _rotation) per movie slot.
+(defparameter *mv-sync-props*
+  (make-array (* +mv-max+ 5) :element-type '(unsigned-byte 64) :initial-element 0))
+(defparameter *mv-sync-on*
+  (make-array +mv-max+ :element-type '(unsigned-byte 8) :initial-element 0))
 ;; ExportAssets names per loaded movie dictionary.
 (defconstant +ld-exp-max+ 128)
 (defparameter *ld-exp-n* (make-array +mv-dict-max+ :element-type '(unsigned-byte 32) :initial-element 0))
@@ -414,7 +419,8 @@
           (aref *mv-act-ea* mid) 0
           (aref *mv-act-len* mid) 0
           (aref *mv-act-state* mid) 0
-          (aref *mv-cxform-on* mid) 0)
+          (aref *mv-cxform-on* mid) 0
+          (aref *mv-sync-on* mid) 0)
     (draw-clear mid)
     (mv-clear mid)
     (hle-movie-created *rt-avm1* mid)
@@ -720,6 +726,43 @@
         (mv-read-clip-actions mid base q (+ pay len))))
     nil))
 
+(defun mv-skip-filters (q end)
+  "skip a SWF FILTERLIST at Q bounded by END [SWF19] -> next byte address, or #xFFFFFFFF"
+  (declare (type u32 q end))
+  (when (>= q end) (return-from mv-skip-filters #xFFFFFFFF))
+  (let ((n (mem-read 8 q))
+        (i 0))
+    (declare (type u32 n i))
+    (setq q (+ q 1))
+    (loop while (< i n) do
+      (when (>= q end) (return-from mv-skip-filters #xFFFFFFFF))
+      (let ((fid (mem-read 8 q))
+            (skip 0))
+        (declare (type u32 fid skip))
+        (setq q (+ q 1))
+        (cond
+          ((= fid 0) (setq skip 23))    ; DropShadowFilter
+          ((= fid 1) (setq skip 9))     ; BlurFilter
+          ((= fid 2) (setq skip 15))    ; GlowFilter
+          ((= fid 3) (setq skip 27))    ; BevelFilter
+          ((or (= fid 4) (= fid 7))     ; GradientGlowFilter / GradientBevelFilter
+           (when (>= q end) (return-from mv-skip-filters #xFFFFFFFF))
+           (let ((cnt (mem-read 8 q)))
+             (declare (type u32 cnt))
+             (setq skip (+ 1 (* cnt 5) 19))))
+          ((= fid 5)                    ; ConvolutionFilter
+           (when (> (+ q 2) end) (return-from mv-skip-filters #xFFFFFFFF))
+           (let ((mx (mem-read 8 q))
+                 (my (mem-read 8 (+ q 1))))
+             (declare (type u32 mx my))
+             (setq skip (+ 2 (* mx my 4) 13))))
+          ((= fid 6) (setq skip 80))    ; ColorMatrixFilter
+          (t (return-from mv-skip-filters #xFFFFFFFF)))
+        (when (> (+ q skip) end) (return-from mv-skip-filters #xFFFFFFFF))
+        (setq q (+ q skip)))
+      (setq i (+ i 1))))
+  q)
+
 (defun mv-place3 (mid pay len)
   "a PlaceObject3 tag at PAY, LEN bytes"
   (declare (type u16 mid) (type u32 pay len))
@@ -765,7 +808,7 @@
         (setf (aref *dl* (+ base +dl-clip+)) (le16 q))
         (setq q (+ q 2)))
       (when (/= (logand flags #x100) 0)
-        (setq q #xFFFFFFFF))
+        (setq q (mv-skip-filters q (+ pay len))))
       (when (/= q #xFFFFFFFF)
         (when (/= (logand flags #x200) 0) (setq q (+ q 1)))
         (when (/= (logand flags #x400) 0) (setq q (+ q 1)))
@@ -1487,7 +1530,9 @@
   (video-reset)
   ;; the glyph scratch lives in the guest heap that the VM reset reuses
   (setq *fg-buf* 0)
-  (dotimes (i +mv-max+) (setf (aref *mv-cxform-on* i) 0))
+  (dotimes (i +mv-max+)
+    (setf (aref *mv-cxform-on* i) 0
+          (aref *mv-sync-on* i) 0))
   (dotimes (i +mv-level-max+) (setf (aref *mv-level-mid* i) #xFFFF))
   (setf (aref *mv-level-mid* 0) 0)
   (dotimes (i (* +mv-dict-max+ 65536)) (setf (aref *ch-slot* i) 0))

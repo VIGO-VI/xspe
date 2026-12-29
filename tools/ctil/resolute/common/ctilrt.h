@@ -1276,6 +1276,52 @@ CTIL_INLINE uint64_t CTIL_N(f64_from_u64)(uint64_t i)
 		return CTIL_N(f64_bits)(CTIL_N(rf64)(CTIL_N(rf64)((double)(int64_t)(i >> 1 | (i & 1))) * 2.0));
 	return CTIL_N(f64_bits)(CTIL_N(rf64)((double)i));
 }
+/* exact IEEE fcvt-to-int for :rtz/:rdn/:rup when |lo|, |hi| <= 2^52 (exact in binary64) */
+CTIL_INLINE int64_t CTIL_N(f64_to_s64_rtz)(uint64_t a, int64_t lo, int64_t hi)
+{
+	double x = CTIL_N(bits_f64)(a);
+	if (!(x == x))
+		return 0;
+	if (x <= (double)lo)
+		return lo;
+	if (x >= (double)hi)
+		return hi;
+	return (int64_t)x;
+}
+CTIL_INLINE int64_t CTIL_N(f64_to_s64_rdn)(uint64_t a, int64_t lo, int64_t hi)
+{
+	double x = floor(CTIL_N(bits_f64)(a));
+	if (!(x == x))
+		return 0;
+	if (x <= (double)lo)
+		return lo;
+	if (x >= (double)hi)
+		return hi;
+	return (int64_t)x;
+}
+CTIL_INLINE int64_t CTIL_N(f64_to_s64_rup)(uint64_t a, int64_t lo, int64_t hi)
+{
+	double x = ceil(CTIL_N(bits_f64)(a));
+	if (!(x == x))
+		return 0;
+	if (x <= (double)lo)
+		return lo;
+	if (x >= (double)hi)
+		return hi;
+	return (int64_t)x;
+}
+CTIL_INLINE int64_t CTIL_N(f32_to_s64_rtz)(uint32_t a, int64_t lo, int64_t hi)
+{
+	return CTIL_N(f64_to_s64_rtz)(CTIL_N(f64_bits)((double)CTIL_N(bits_f32)(a)), lo, hi);
+}
+CTIL_INLINE int64_t CTIL_N(f32_to_s64_rdn)(uint32_t a, int64_t lo, int64_t hi)
+{
+	return CTIL_N(f64_to_s64_rdn)(CTIL_N(f64_bits)((double)CTIL_N(bits_f32)(a)), lo, hi);
+}
+CTIL_INLINE int64_t CTIL_N(f32_to_s64_rup)(uint32_t a, int64_t lo, int64_t hi)
+{
+	return CTIL_N(f64_to_s64_rup)(CTIL_N(f64_bits)((double)CTIL_N(bits_f32)(a)), lo, hi);
+}
 /* a CL double product or quotient in the lowered C (lower.c's flt_arith): one rounding on the x87 too */
 CTIL_INLINE double CTIL_N(dmul)(double x, double y)
 {

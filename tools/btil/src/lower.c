@@ -6069,6 +6069,34 @@ static cv lw_ieee(fctx *c, L form, int *handled)
 			      x.e),
 			  lt_int(0, w));
 	}
+	if (core_sym(op, NV(FCVT_TO_INT))) {
+		/* (fcvt-to-int fmt rm x lo hi) for :rtz/:rdn/:rup with constant |lo|, |hi| <= 2^52 */
+		L rm, lof, hif;
+		iv lo_iv, hi_iv;
+		int64_t lo, hi, lim = (int64_t)1 << 52;
+		const char *rms;
+		cv x;
+		w = ieee_width(car(a));
+		if (!w || list_length(a) != 5)
+			return CV(NULL, NULL);
+		rm = car(CDR(a));
+		rms = kw_is(rm, NV(k_RTZ)) ? "rtz" : kw_is(rm, NV(k_RDN)) ? "rdn" : kw_is(rm, NV(k_RUP)) ? "rup" : NULL;
+		if (!rms)
+			return CV(NULL, NULL);
+		lof = car(CDR(CDR(CDR(a))));
+		hif = car(CDR(CDR(CDR(CDR(a)))));
+		if (!const_int(c, lof, &lo_iv) || !iv_fits_i64(lo_iv) || !const_int(c, hif, &hi_iv) || !iv_fits_i64(hi_iv))
+			return CV(NULL, NULL);
+		lo = iv_to_i64(lo_iv);
+		hi = iv_to_i64(hi_iv);
+		if (lo > hi || lo < -lim || hi > lim)
+			return CV(NULL, NULL);
+		x = lw(c, car(CDR(CDR(a))), 1);
+		*handled = 1;
+		return CV(fmt(PFX "f%d_to_s64_%s(%s, INT64_C(%lld), INT64_C(%lld))", w, rms,
+			      conv(c, x, lt_int(0, w), form), (long long)lo, (long long)hi),
+			  lt_int(1, 64));
+	}
 	for (i = 0; i < (int)(sizeof ops / sizeof ops[0]); i++)
 		if (core_sym(op, nm_tab[ops[i].nm]))
 			break;

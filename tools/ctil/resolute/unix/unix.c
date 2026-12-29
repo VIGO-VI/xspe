@@ -10111,7 +10111,7 @@ uint32_t CTIL_N(host_font_glyph)(uint32_t code, uint32_t px_h, uint32_t out_ea, 
 	CGContextSetShouldSmoothFonts(ctx, false);
 	CGContextSetRGBFillColor(ctx, 1.0, 1.0, 1.0, 1.0);
 	pt.x = -(CGFloat)left;
-	pt.y = (CGFloat)(h - top);
+	pt.y = (CGFloat)((int32_t)h - top);
 	CTFontDrawGlyphs(font, glyphs, &pt, 1, ctx);
 	CGContextRelease(ctx);
 	font_put_le32(buf + 0, w);

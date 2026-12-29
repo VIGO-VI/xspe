@@ -90,9 +90,9 @@
       *hle-filtercolor-str* *hle-filtermatrix-str* *hle-filters-str* *hle-first-str* *hle-flt-buf* *hle-flt-cap*
       *hle-flt-level* *hle-fn-str* *hle-focus* *hle-focusin-str* *hle-focusout-str* *hle-font-class*
       *hle-font-list* *hle-font-list-n* *hle-font-reg-max* *hle-font-reg-n* *hle-font-reg-slots*
-      *hle-font-slot-str* *hle-font3x5* *hle-fontcolor-str* *hle-fontname-str* *hle-fontsize-str* *hle-fs-fn*
-      *hle-fs-frame* *hle-fs-goto* *hle-fs-last-clip* *hle-fs-n* *hle-fs-obj* *hle-fs-play* *hle-fs-run*
-      *hle-gb-any* *hle-gb-nostroke* *hle-gb-x0* *hle-gb-x1* *hle-gb-y0* *hle-gb-y1* *hle-gbuf-cap*
+      *hle-font-slot-str* *hle-font3x5* *hle-font5x7* *hle-fontcolor-str* *hle-fontname-str* *hle-fontsize-str*
+      *hle-fs-fn* *hle-fs-frame* *hle-fs-goto* *hle-fs-last-clip* *hle-fs-n* *hle-fs-obj* *hle-fs-play*
+      *hle-fs-run* *hle-gb-any* *hle-gb-nostroke* *hle-gb-x0* *hle-gb-x1* *hle-gb-y0* *hle-gb-y1* *hle-gbuf-cap*
       *hle-gbuf-ea* *hle-gfp-str* *hle-glowfilter-class* *hle-gradf-alpha* *hle-gradf-col* *hle-gradf-la*
       *hle-gradf-lb* *hle-gradf-lg* *hle-gradf-lr* *hle-gradf-ratio* *hle-gradientbevelfilter-class*
       *hle-gradientglowfilter-class* *hle-graphics-str* *hle-hideobject-str* *hle-hit-a* *hle-hit-b* *hle-hit-c*
@@ -189,12 +189,11 @@
       *ptr-down* *ptr-seen* *ptr-x* *ptr-y* *ras-front* *ras-in* *ras-poly* *ras-tag* *ras-test-sten* *ras-tri*
       *ras-vtx* *ras-xy* *ras-z* *row-head* *row-next* *rt-abc-count* *rt-abc-cur* *rt-abc-ea* *rt-abc-end*
       *rt-abc-lazy* *rt-abc-len* *rt-abc-slice* *rt-abcs* *rt-arg* *rt-avm1* *rt-avm2* *rt-dir-ea* *rt-dir-len*
-      *rt-swf-path-len*
       *rt-doc-done* *rt-find-tag* *rt-find-val* *rt-font-cls-key* *rt-font-cls-slot* *rt-main-abc-n*
       *rt-main-abcs* *rt-name-attr* *rt-name-ea* *rt-name-len* *rt-snd-cls-key* *rt-snd-cls-slot* *rt-stop*
-      *rt-swf-bytes* *rt-sym-chars* *rt-sym-dict* *rt-sym-ea* *rt-sym-head* *rt-sym-len* *rt-sym-n*
-      *rt-sym-name-ea* *rt-sym-name-len* *rt-sym-next* *rt-sym-of* *rt-vm* *s3-gaps* *sc-len* *sc-n* *sc-name*
-      *sc-p* *sc-start* *se-count* *se-cx* *se-head* *se-line* *se-live* *se-next* *se-over* *se-step*
+      *rt-swf-bytes* *rt-swf-path-len* *rt-sym-chars* *rt-sym-dict* *rt-sym-ea* *rt-sym-head* *rt-sym-len*
+      *rt-sym-n* *rt-sym-name-ea* *rt-sym-name-len* *rt-sym-next* *rt-sym-of* *rt-vm* *s3-gaps* *sc-len* *sc-n*
+      *sc-name* *sc-p* *sc-start* *se-count* *se-cx* *se-head* *se-line* *se-live* *se-next* *se-over* *se-step*
       *se-style* *se-tail* *se-x0* *se-x1* *se-y0* *se-y1* *sf-bh* *sf-bmp* *sf-bw* *sf-color* *sf-focal*
       *sf-gcolor* *sf-gn* *sf-gratio* *sf-kind* *sf-last* *sf-mat* *sf-n* *sf-smooth* *sf-spread* *sl-color*
       *sl-head* *sl-last* *sl-n* *sl-tail* *sl-width* *snd-bits* *snd-ch* *snd-co* *snd-done* *snd-ea*

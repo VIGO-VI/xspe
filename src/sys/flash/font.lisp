@@ -1864,3 +1864,63 @@
                   (shape-fill 1 fg 0 #xFFFFFFFF)
                   (setq *se-count* 0))))))))
     nil))
+
+(defparameter *hle-font5x7*
+  (make-array 665 :element-type '(unsigned-byte 8)
+              :initial-contents
+              '(
+    #x00 #x00 #x00 #x00 #x00 #x00 #x00 #x04 #x04 #x04 #x04 #x04 #x00 #x04
+    #x0A #x0A #x00 #x00 #x00 #x00 #x00 #x0A #x1F #x0A #x0A #x1F #x0A #x00
+    #x04 #x0F #x14 #x0E #x05 #x1E #x04 #x18 #x19 #x02 #x04 #x08 #x13 #x03
+    #x0C #x12 #x14 #x08 #x15 #x12 #x0D #x04 #x04 #x00 #x00 #x00 #x00 #x00
+    #x02 #x04 #x08 #x08 #x08 #x04 #x02 #x08 #x04 #x02 #x02 #x02 #x04 #x08
+    #x00 #x04 #x15 #x0E #x15 #x04 #x00 #x00 #x04 #x04 #x1F #x04 #x04 #x00
+    #x00 #x00 #x00 #x00 #x04 #x04 #x08 #x00 #x00 #x00 #x1F #x00 #x00 #x00
+    #x00 #x00 #x00 #x00 #x00 #x0C #x0C #x01 #x02 #x02 #x04 #x08 #x08 #x10
+    #x0E #x11 #x13 #x15 #x19 #x11 #x0E #x04 #x0C #x04 #x04 #x04 #x04 #x0E
+    #x0E #x11 #x01 #x06 #x08 #x10 #x1F #x0E #x11 #x01 #x06 #x01 #x11 #x0E
+    #x02 #x06 #x0A #x12 #x1F #x02 #x02 #x1F #x10 #x1E #x01 #x01 #x11 #x0E
+    #x06 #x08 #x10 #x1E #x11 #x11 #x0E #x1F #x01 #x02 #x04 #x08 #x08 #x08
+    #x0E #x11 #x11 #x0E #x11 #x11 #x0E #x0E #x11 #x11 #x0F #x01 #x02 #x0C
+    #x00 #x0C #x0C #x00 #x0C #x0C #x00 #x00 #x0C #x0C #x00 #x04 #x04 #x08
+    #x02 #x04 #x08 #x10 #x08 #x04 #x02 #x00 #x00 #x1F #x00 #x1F #x00 #x00
+    #x08 #x04 #x02 #x01 #x02 #x04 #x08 #x0E #x11 #x01 #x02 #x04 #x00 #x04
+    #x0E #x11 #x17 #x15 #x17 #x10 #x0E #x0E #x11 #x11 #x1F #x11 #x11 #x11
+    #x1E #x11 #x11 #x1E #x11 #x11 #x1E #x0E #x11 #x10 #x10 #x10 #x11 #x0E
+    #x1C #x12 #x11 #x11 #x11 #x12 #x1C #x1F #x10 #x10 #x1E #x10 #x10 #x1F
+    #x1F #x10 #x10 #x1E #x10 #x10 #x10 #x0E #x11 #x10 #x17 #x11 #x11 #x0E
+    #x11 #x11 #x11 #x1F #x11 #x11 #x11 #x0E #x04 #x04 #x04 #x04 #x04 #x0E
+    #x07 #x02 #x02 #x02 #x12 #x12 #x0C #x11 #x12 #x14 #x18 #x14 #x12 #x11
+    #x10 #x10 #x10 #x10 #x10 #x10 #x1F #x11 #x1B #x15 #x15 #x11 #x11 #x11
+    #x11 #x19 #x15 #x13 #x11 #x11 #x11 #x0E #x11 #x11 #x11 #x11 #x11 #x0E
+    #x1E #x11 #x11 #x1E #x10 #x10 #x10 #x0E #x11 #x11 #x11 #x15 #x12 #x0D
+    #x1E #x11 #x11 #x1E #x14 #x12 #x11 #x0E #x11 #x10 #x0E #x01 #x11 #x0E
+    #x1F #x04 #x04 #x04 #x04 #x04 #x04 #x11 #x11 #x11 #x11 #x11 #x11 #x0E
+    #x11 #x11 #x11 #x11 #x11 #x0A #x04 #x11 #x11 #x11 #x15 #x15 #x1B #x11
+    #x11 #x11 #x0A #x04 #x0A #x11 #x11 #x11 #x11 #x0A #x04 #x04 #x04 #x04
+    #x1F #x01 #x02 #x04 #x08 #x10 #x1F #x0E #x08 #x08 #x08 #x08 #x08 #x0E
+    #x10 #x08 #x08 #x04 #x02 #x02 #x01 #x0E #x02 #x02 #x02 #x02 #x02 #x0E
+    #x04 #x0A #x11 #x00 #x00 #x00 #x00 #x00 #x00 #x00 #x00 #x00 #x00 #x1F
+    #x08 #x04 #x00 #x00 #x00 #x00 #x00 #x00 #x00 #x0E #x01 #x0F #x11 #x0F
+    #x10 #x10 #x1E #x11 #x11 #x11 #x1E #x00 #x00 #x0E #x11 #x10 #x11 #x0E
+    #x01 #x01 #x0F #x11 #x11 #x11 #x0F #x00 #x00 #x0E #x11 #x1F #x10 #x0E
+    #x06 #x09 #x08 #x1C #x08 #x08 #x08 #x00 #x00 #x0F #x11 #x0F #x01 #x0E
+    #x10 #x10 #x1E #x11 #x11 #x11 #x11 #x04 #x00 #x0C #x04 #x04 #x04 #x0E
+    #x02 #x00 #x06 #x02 #x02 #x12 #x0C #x10 #x10 #x12 #x14 #x18 #x14 #x12
+    #x0C #x04 #x04 #x04 #x04 #x04 #x0E #x00 #x00 #x1A #x15 #x15 #x11 #x11
+    #x00 #x00 #x1E #x11 #x11 #x11 #x11 #x00 #x00 #x0E #x11 #x11 #x11 #x0E
+    #x00 #x00 #x1E #x11 #x1E #x10 #x10 #x00 #x00 #x0F #x11 #x0F #x01 #x01
+    #x00 #x00 #x16 #x19 #x10 #x10 #x10 #x00 #x00 #x0F #x10 #x0E #x01 #x1E
+    #x08 #x08 #x1C #x08 #x08 #x09 #x06 #x00 #x00 #x11 #x11 #x11 #x13 #x0D
+    #x00 #x00 #x11 #x11 #x11 #x0A #x04 #x00 #x00 #x11 #x11 #x15 #x15 #x0A
+    #x00 #x00 #x11 #x0A #x04 #x0A #x11 #x00 #x00 #x11 #x11 #x0F #x01 #x0E
+    #x00 #x00 #x1F #x02 #x04 #x08 #x1F #x02 #x04 #x04 #x08 #x04 #x04 #x02
+    #x04 #x04 #x04 #x04 #x04 #x04 #x04 #x08 #x04 #x04 #x02 #x04 #x04 #x08
+    #x00 #x00 #x08 #x15 #x02 #x00 #x00)))
+
+(defun font5x7-row (code row)
+  "5-bit row bitmap for printable ASCII CODE (32..126) at ROW (0..6)"
+  (declare (type u32 code row))
+  (if (or (< code 32) (> code 126) (>= row 7))
+      0
+      (aref *hle-font5x7* (+ (* (- code 32) 7) row))))

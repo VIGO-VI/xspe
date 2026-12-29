@@ -73,6 +73,7 @@
 
 (defconstant +clip-max+ 8)
 (defparameter *clip-n* 0)
+(defparameter *clip-base* 0)
 (defparameter *clip-end* (make-array +clip-max+ :element-type '(unsigned-byte 16) :initial-element 0))
 (defparameter *clip-mask* (make-array +clip-max+ :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *clip-cur* 0)
@@ -1703,10 +1704,10 @@
          (vis (aref *dl* (+ e +dl-visible+))))
     (declare (type u32 depth clip child cid vis))
     ;; the masks whose range ends before this depth
-    (loop while (and (> *clip-n* 0)
+    (loop while (and (> *clip-n* *clip-base*)
                      (> depth (aref *clip-end* (- *clip-n* 1))))
           do (setq *clip-n* (- *clip-n* 1)))
-    (setq *clip-cur* (if (> *clip-n* 0)
+    (setq *clip-cur* (if (> *clip-n* *clip-base*)
                          (aref *clip-mask* (- *clip-n* 1))
                          *movie-avm2-clip*))
     (when (/= vis 0)
@@ -1752,9 +1753,14 @@
                   (declare (type u32 mb))
                   (setq *mx-base* mb)
                   ;; a character with a clip depth masks the entries after it
-                  ;; and is never drawn to the visible framebuffer [SWF19]
+                  ;; and is never drawn to the visible framebuffer [SWF19].
+                  ;; Skip empty mask sprites (no display list, picture, or drawing).
                   (if (> clip depth)
-                      (when (< *clip-n* +clip-max+)
+                      (when (and (< *clip-n* +clip-max+)
+                                 (not (and (/= child +mv-none+) (< child +mv-max+)
+                                           (= (aref *mv-count* child) 0)
+                                           (= (aref *mv-pic* child) 0)
+                                           (= (aref *dr-en* child) 0))))
                         (let ((ck *clip-n*)
                               (ea (aref *clip-mask* *clip-n*)))
                           (declare (type u32 ck ea))
@@ -1811,18 +1817,21 @@
     (let ((n (aref *mv-count* mid))
           (base (dl-base mid))
           (saved *clip-n*)
+          (old-clip-base *clip-base*)
           (old-clip-cur *clip-cur*)
           (old-mid *mv-draw-mid*)
           (old-avm2 *movie-avm2-clip*))
-      (declare (type u16 n old-mid) (type u32 base saved old-clip-cur old-avm2))
+      (declare (type u16 n old-mid) (type u32 base saved old-clip-base old-clip-cur old-avm2))
       (when (and (= level 0) (= old-clip-cur 0))
         (setq *movie-avm2-clip* 0))
-      (setq *clip-n* 0
+      (when (and (> level 0) (/= old-clip-cur 0))
+        (setq *movie-avm2-clip* old-clip-cur))
+      (setq *clip-base* saved
             *clip-cur* *movie-avm2-clip*
             *mv-draw-mid* mid)
       (dotimes (i n)
         (movie-draw-entry mid (+ base (* i +dl-size+)) level 0))
-      (setq *clip-n* saved *clip-cur* old-clip-cur
+      (setq *clip-n* saved *clip-base* old-clip-base *clip-cur* old-clip-cur
             *mv-draw-mid* old-mid *movie-avm2-clip* old-avm2))
     (setq *mv-cur-dict* old-dict))
   nil)

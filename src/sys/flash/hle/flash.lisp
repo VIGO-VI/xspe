@@ -4073,7 +4073,7 @@
                          (let* ((so (wrap 32 sv))
                                 (smid (mov-of-obj so))
                                 (old-ea *fb-ea*) (old-w *fb-w*) (old-h *fb-h*) (old-ok *fb-ok*)
-                                (old-mb *mx-base*) (old-cn *clip-n*) (old-cur *clip-cur*)
+                                (old-mb *mx-base*) (old-cn *clip-n*) (old-cb *clip-base*) (old-cur *clip-cur*)
                                 (old-mode *clip-mode*) (old-mea *clip-mask-ea*)
                                 (old-avm2 *movie-avm2-clip*)
                                 (old-m0 (aref *mx-stack* 0)) (old-m1 (aref *mx-stack* 1))
@@ -4083,12 +4083,12 @@
                                 (i-mat (wrap 16 (- a0 1)))
                                 (i-clip (wrap 16 (- a0 4)))
                                 (clip-ea 0))
-                           (declare (type u32 so old-ea old-w old-h old-ok old-mb old-cn old-cur
+                           (declare (type u32 so old-ea old-w old-h old-ok old-mb old-cn old-cb old-cur
                                           old-mode old-mea old-avm2 old-m0 old-m1 old-m2 old-m3
                                           old-m4 old-m5 cx-id clip-ea)
                                     (type u16 smid i-mat i-clip))
                            (setq *fb-ea* dpx *fb-w* dw *fb-h* dh *fb-ok* 1
-                                 *mx-base* 0 *clip-n* 0 *clip-mode* 0
+                                 *mx-base* 0 *clip-n* 0 *clip-base* 0 *clip-mode* 0
                                  *clip-cur* 0 *movie-avm2-clip* 0)
                            (if (and (>= nargs 2)
                                     (= (aref (isa.avm1:avm1-tags cpu) i-mat)
@@ -4173,7 +4173,7 @@
                                   (bitmap-draw-pic spx sw sh #xFFFFFFFF))))
                              (t nil))
                            (setq *fb-ea* old-ea *fb-w* old-w *fb-h* old-h *fb-ok* old-ok
-                                 *mx-base* old-mb *clip-n* old-cn *clip-cur* old-cur
+                                 *mx-base* old-mb *clip-n* old-cn *clip-base* old-cb *clip-cur* old-cur
                                  *clip-mode* old-mode *clip-mask-ea* old-mea
                                  *movie-avm2-clip* old-avm2)
                            (setf (aref *mx-stack* 0) old-m0 (aref *mx-stack* 1) old-m1

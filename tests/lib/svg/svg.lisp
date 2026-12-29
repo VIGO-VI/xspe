@@ -286,6 +286,24 @@
       (host-newline)))
   nil)
 
+(defun test-grad ()
+  (let ((i 0))
+    (declare (type u32 i))
+    (loop while (< i 1024) do (mem-write 8 (+ #x7000 i) 0) (setq i (+ i 1))))
+  ;; linear gradient red->blue across x=0..16, plus radial green->black at (8,8) r=8
+  (let ((n (put-lit #x7900
+             "<svg viewBox=\"0 0 16 16\"><defs><linearGradient id=\"lg\" x1=\"0\" y1=\"0\" x2=\"16\" y2=\"0\"><stop offset=\"0\" stop-color=\"#f00\"/><stop offset=\"1\" stop-color=\"#00f\"/></linearGradient><radialGradient id=\"rg\" cx=\"8\" cy=\"8\" r=\"8\"><stop offset=\"0\" style=\"stop-color:#0f0;stop-opacity:1;\"/><stop offset=\"1\" style=\"stop-color:#000;stop-opacity:1;\"/></radialGradient></defs><rect x=\"0\" y=\"0\" width=\"16\" height=\"8\" fill=\"url(#lg)\"/><rect x=\"0\" y=\"8\" width=\"16\" height=\"8\" fill=\"url(#rg)\"/></svg>")))
+    (declare (type u32 n))
+    (let ((rc (svg-render-rgba8 #x7900 n #x7000 16 16)))
+      (declare (type s32 rc))
+      (host-write-string "grad: rc=") (show-s32 rc)
+      (host-write-string " lr=") (host-write-udec (mem-read 8 (+ #x7000 (* 4 (+ (* 4 16) 0)))))
+      (host-write-string " rb=") (host-write-udec (mem-read 8 (+ #x7000 (* 4 (+ (* 4 16) 15)) 2)))
+      (host-write-string " cg=") (host-write-udec (mem-read 8 (+ #x7000 (* 4 (+ (* 8 16) 8)) 1)))
+      (host-write-string " eg=") (host-write-udec (mem-read 8 (+ #x7000 (* 4 (+ (* 15 16) 0)) 1)))
+      (host-newline)))
+  nil)
+
 (define-entry lib::main "main" ()
   (test-xml)
   (test-path)
@@ -295,4 +313,5 @@
   (test-render)
   (test-arc)
   (test-style)
-  (test-stroke-arc))
+  (test-stroke-arc)
+  (test-grad))

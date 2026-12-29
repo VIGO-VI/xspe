@@ -30,7 +30,7 @@
   (when (= *fb-ok* 1)
     (let ((r (present:present-picture *fb-w* *fb-h*)))
       (declare (type u32 r))
-      (when (>= *fmt-verbose* 1)
+      (when (>= *fmt-verbose* 2)
         (host-write-string "flash: picture ") (host-write-udec r)
         (host-write-string " ") (host-write-udec *fb-w*)
         (host-write-string "x") (host-write-udec *fb-h*)
@@ -87,9 +87,8 @@
       (with-time-bucket-void (:draw)
         (hle-avm2-render)
         (present-frame)))
-    ;; a stopped timeline still has events, timers and input: only an error ends an AVM2 movie
-    (cond ((or (rt-going-p) (and (= *rt-vm* +vm-avm2+) (= *rt-stop* +rt-ok+))) +run-go+)
-          ((and (= *rt-vm* +vm-avm1+) (/= (isa.avm1:avm1-halt *rt-avm1*) isa.avm1:+halt-run+)) +run-exit+)
+    ;; a stopped timeline still has events, timers, buttons and input: only an error ends a movie
+    (cond ((or (rt-going-p) (= *rt-stop* +rt-ok+)) +run-go+)
           (t (rt-report) +run-fault+))))
 
 (defun machine-status ()

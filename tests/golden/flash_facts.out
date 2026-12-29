@@ -307,7 +307,7 @@ true
 Vector3D(1, 0, 0) Vector3D(0, 1, 0)
 true false true false
 Error: boom
-	at method#109054020()
+	at method#209717316()
 	at method#0()
 null
 90 (x=0, y=0)

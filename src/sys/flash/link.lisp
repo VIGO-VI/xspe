@@ -5,15 +5,15 @@
 
 ;;; guest memory regions
 (defconstant +rt-swf+ #x00400000)
-(defconstant +rt-swf-room+ #x02000000)      ; 32 MiB raw SWF
-(defconstant +rt-body+ #x02400000)
-(defconstant +rt-body-room+ #x04000000)     ; 64 MiB decompressed body
-(defconstant +rt-swfix+ #x06400000)
+(defconstant +rt-swf-room+ #x04000000)      ; 64 MiB raw SWF
+(defconstant +rt-body+ #x04400000)
+(defconstant +rt-body-room+ #x08000000)     ; 128 MiB decompressed body
+(defconstant +rt-swfix+ #x0C400000)
 (defconstant +rt-swfix-room+ #x00400000)    ; 4 MiB SWF tag index
-(defconstant +rt-abcix+ #x06800000)
+(defconstant +rt-abcix+ #x0C800000)
 (defconstant +rt-abcix-room+ #x01700000)    ; 23 MiB ABC index
-(defconstant +rt-heap+ #x08000000)
-;; 768 MiB guest VM heap. It ends below #x3F000000: the upper word of an everyday f64 begins with
+(defconstant +rt-heap+ #x0E000000)
+;; 672 MiB guest VM heap. It ends below #x3F000000: the upper word of an everyday f64 begins with
 ;; #x3F or #x40, and the collector would take it for an address
 (defconstant +rt-heap-end+ #x38000000)
 

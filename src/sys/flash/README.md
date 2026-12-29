@@ -48,7 +48,7 @@ Package `SYS.FLASH` (uses `CL`, `CORE`, `LIB`). Loads SWF containers (`FWS` unco
 
 A native function can hold a block in a local variable, so a collection happens only between two instructions of a script. A native that runs a script brackets the run with `gch-enter` and `gch-leave`, and what was there before the run stays until the native returns.
 
-The heap grows to 768 MiB, and it ends below 0x38000000 so that the upper word of a common number is not taken for an address. A load that finds no room stops with its name.
+The heap grows to 672 MiB, and it ends below 0x38000000 so that the upper word of a common number is not taken for an address. A load that finds no room stops with its name.
 
 A block has one kind. Use `avm2-alloc` for a record that `mem-read` reads (big-endian), `avm2-alloc-vals` for objects and tagged values (little-endian), `avm2-alloc-str` for a string and `avm2-alloc-bytes` for a buffer without addresses. The wrong kind loses objects or keeps garbage.
 

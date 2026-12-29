@@ -31475,18 +31475,29 @@
               *hle-aabb-x1* (hle-fix-clamp maxx) *hle-aabb-y1* (hle-fix-clamp maxy))))
     1))
 
+(defun hle-avm2-stage-bounds (o)
+  "compute display object O's subtree stage bounds into *HLE-GB-* -> 1 or 0"
+  (declare (type u32 o))
+  (setq *hle-gb-x0* 2147483647 *hle-gb-y0* 2147483647
+        *hle-gb-x1* -2147483648 *hle-gb-y1* -2147483648
+        *hle-gb-any* 0)
+  (hle-avm2-bounds-walk o)
+  (if (= *hle-gb-any* 1) 1 0))
+
 (defun hle-avm2-hit-object (o other)
-  "1 if the stage bounding boxes of O and OTHER overlap"
+  "1 if the stage subtree bounds of O and OTHER overlap"
   (declare (type u32 o other))
   (when (or (= o 0) (= other 0)) (return-from hle-avm2-hit-object 0))
+  (when (= (hle-avm2-visible-p o) 0) (return-from hle-avm2-hit-object 0))
   (hle-avm2-mask-scan)
-  (when (= (hle-avm2-aabb o) 0) (return-from hle-avm2-hit-object 0))
-  (let ((ax0 *hle-aabb-x0*) (ay0 *hle-aabb-y0*)
-        (ax1 *hle-aabb-x1*) (ay1 *hle-aabb-y1*))
+  (when (= (hle-avm2-stage-bounds o) 0) (return-from hle-avm2-hit-object 0))
+  (let ((ax0 *hle-gb-x0*) (ay0 *hle-gb-y0*)
+        (ax1 *hle-gb-x1*) (ay1 *hle-gb-y1*))
     (declare (type s64 ax0 ay0 ax1 ay1))
-    (when (= (hle-avm2-aabb other) 0) (return-from hle-avm2-hit-object 0))
-    (if (and (<= ax0 *hle-aabb-x1*) (<= *hle-aabb-x0* ax1)
-             (<= ay0 *hle-aabb-y1*) (<= *hle-aabb-y0* ay1))
+    (when (= (hle-avm2-visible-p other) 0) (return-from hle-avm2-hit-object 0))
+    (when (= (hle-avm2-stage-bounds other) 0) (return-from hle-avm2-hit-object 0))
+    (if (and (<= ax0 *hle-gb-x1*) (<= *hle-gb-x0* ax1)
+             (<= ay0 *hle-gb-y1*) (<= *hle-gb-y0* ay1))
         1 0)))
 
 (defun hle-avm2-fix-to-f64 (v)

@@ -605,6 +605,8 @@
         (:show (:get (:call (:var 1) "getBounds" :this) "width") (:get (:call (:var 1) "getBounds" (:var 1)) "width"))
         (:call :this "removeChild" (:var 1))
         (:show (:get (:call (:var 1) "getBounds" (:var 1)) "width"))
+        ;; hitTestObject uses the timeline character bounds of placed clips
+        (:show (:call (:call :this "getChildAt" 0) "hitTestObject" (:call :this "getChildAt" 1)))
         ;; the last of 30 clips with 20 clips each is there
         (:show (:is (:call (:call :this "getChildAt" 30) "getChildAt" 19) "MovieClip")
                (:get (:call (:call :this "getChildAt" 30) "getChildAt" 19) "numChildren")))
@@ -680,6 +682,15 @@
         (:call (:get (:var 1) "graphics") "beginFill" 0) (:call (:get (:var 1) "graphics") "drawRect" 0 0 30000 10)
         (:set (:var 1) "scaleX" 9) (:call :this "addChild" (:var 1))
         (:show (:call (:var 1) "hitTestObject" (:var 1)))
+        ;; hitTestObject uses the display subtree bounds of containers
+        (:let 2 (:new "Sprite")) (:let 3 (:new "Sprite"))
+        (:call (:get (:var 3) "graphics") "beginFill" 0)
+        (:call (:get (:var 3) "graphics") "drawRect" 0 0 100 10)
+        (:call (:get (:var 3) "graphics") "endFill")
+        (:call (:var 2) "addChild" (:var 3)) (:call :this "addChild" (:var 2))
+        (:show (:call (:var 2) "hitTestObject" (:var 1)) (:call (:var 1) "hitTestObject" (:var 2)))
+        (:set (:var 2) "x" -1000)
+        (:show (:call (:var 2) "hitTestObject" (:var 1)))
         ;; a public method is not the one of that name in another package
         (:show (:other :this "run"))
         ;; a fixed Vector does not grow

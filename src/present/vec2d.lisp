@@ -28,6 +28,8 @@
 (defconstant +vec2d-max-tile-items+ 262144) ; 1 MiB flat tile-index list (3 words/item)
 (defconstant +vec2d-max-row-edges+ 524288) ; 2 MiB flat per-row edge index list
 (defconstant +vec2d-max-row-recs+ 65536) ; (row_estart, row_ecount) per active (layer, row)
+(defconstant +vec2d-max-ms-layers+ 128) ; saved active mask layers for mid-frame flush replay
+(defconstant +vec2d-max-ms-edges+ 16384) ; saved active mask edges for mid-frame flush replay
 (defconstant +vec2d-layer-words+ 8)
 (defconstant +vec2d-edge-words+ 4)
 (defconstant +vec2d-fill-words+ 40)
@@ -44,14 +46,20 @@
 (defconstant +vec2d-op-mask-commit+ 3)
 (defconstant +vec2d-op-mask-pop+ 4)
 
-(declaim (type u8 *vec2d-open* *vec2d-active* *vec2d-aa* *vec2d-culled-left*)
+(declaim (type u8 *vec2d-open* *vec2d-active* *vec2d-aa* *vec2d-culled-left*
+               *vec2d-cont* *vec2d-mdepth* *vec2d-ms-ok*)
          (type u64 *vec2d-pipe*)
          (type u32 *vec2d-w* *vec2d-h* *vec2d-bg* *vec2d-nlayer* *vec2d-nedge*
                *vec2d-nfill* *vec2d-ntex* *vec2d-tw* *vec2d-th* *vec2d-nti*
-               *vec2d-nre* *vec2d-last-image* *vec2d-dispatches*))
+               *vec2d-nre* *vec2d-ms-nl* *vec2d-ms-ne* *vec2d-last-image* *vec2d-dispatches*))
 (defparameter *vec2d-open* 0)
 (defparameter *vec2d-active* 0)
 (defparameter *vec2d-culled-left* 0)
+(defparameter *vec2d-cont* 0)
+(defparameter *vec2d-mdepth* 0)
+(defparameter *vec2d-ms-ok* 1)
+(defparameter *vec2d-ms-nl* 0)
+(defparameter *vec2d-ms-ne* 0)
 (defparameter *vec2d-aa* 2 "1 = 1x1 sample, 2 = 2x2 (4x MSAA) subpixel coverage")
 (defparameter *vec2d-pipe* 0)
 (defparameter *vec2d-w* 0)
@@ -87,6 +95,12 @@
 (defvar *vec2d-row-rec-r* (make-array +vec2d-max-row-recs+ :element-type 'u32 :initial-element 0))
 (defvar *vec2d-row-rec-es* (make-array +vec2d-max-row-recs+ :element-type 'u32 :initial-element 0))
 (defvar *vec2d-row-rec-ec* (make-array +vec2d-max-row-recs+ :element-type 'u32 :initial-element 0))
+(defvar *vec2d-ms-layers* (make-array (* +vec2d-max-ms-layers+ +vec2d-layer-words+)
+                                      :element-type 'u32 :initial-element 0))
+(defvar *vec2d-ms-edges* (make-array (* +vec2d-max-ms-edges+ +vec2d-edge-words+)
+                                     :element-type 'u32 :initial-element 0))
+(defvar *vec2d-ms-dnl* (make-array 32 :element-type 'u32 :initial-element 0))
+(defvar *vec2d-ms-dne* (make-array 32 :element-type 'u32 :initial-element 0))
 
 ;;; ---- compute shader (core:grv via sxgrv) ---------------------------------------------------------
 
@@ -121,9 +135,16 @@
           (s-col (sx-private 0))
           (s-mstack (sx-private 0))
           (s-mdepth (sx-private 0)))
+      (sx-ctl-if (sx (/= (logand bg #xFF000000) 0)))
       (sx-store s-cr 0 (sx (logand (lsr bg 16) 255)))
       (sx-store s-cg 0 (sx (logand (lsr bg 8) 255)))
       (sx-store s-cb 0 (sx (logand bg 255)))
+      (sx-ctl-else)
+      (let ((prev (sx-out-read x y)))
+        (sx-store s-cr 0 (sx (logand (lsr prev 16) 255)))
+        (sx-store s-cg 0 (sx (logand (lsr prev 8) 255)))
+        (sx-store s-cb 0 (sx (logand prev 255))))
+      (sx-ctl-end)
       (sx-store s-li 0 (sx-const 0))
       (sx-store s-mstack 0 (sx-const 0))
       (sx-store s-mdepth 0 (sx-const 0))
@@ -448,12 +469,17 @@
   (declare (type u32 w h bg) (type u8 aa))
   (when (or (= (present-vec2d-ready-p) 0) (= w 0) (= h 0))
     (return-from present-vec2d-begin 0))
-  (setq *vec2d-w* w *vec2d-h* h *vec2d-bg* bg
+  (setq *vec2d-w* w *vec2d-h* h *vec2d-bg* (logior bg #xFF000000)
         *vec2d-aa* (if (= aa 2) 2 1)
         *vec2d-nlayer* 0 *vec2d-nedge* 0 *vec2d-nfill* 0 *vec2d-ntex* 0
-        *vec2d-culled-left* 0
+        *vec2d-culled-left* 0 *vec2d-cont* 0 *vec2d-mdepth* 0
+        *vec2d-ms-ok* 1 *vec2d-ms-nl* 0 *vec2d-ms-ne* 0
         *vec2d-active* 1)
   1)
+
+(defun present-vec2d-edge-count ()
+  "current edge count in the active vec2d batch"
+  *vec2d-nedge*)
 
 (defun present-vec2d-edge (x0 y0 x1 y1)
   "append one straight edge (X0, Y0) -> (X1, Y1) in 24.8 pixels to the current frame -> 1 or 0 if full"
@@ -564,7 +590,32 @@
           (aref *vec2d-layers* (+ b 5)) 0
           (aref *vec2d-layers* (+ b 6)) 0
           (aref *vec2d-layers* (+ b 7)) 0)
-    (setq *vec2d-nlayer* (+ *vec2d-nlayer* 1)))
+    (setq *vec2d-nlayer* (+ *vec2d-nlayer* 1))
+    (cond ((= op 1)
+           (when (and (= *vec2d-ms-ok* 1) (< *vec2d-ms-nl* +vec2d-max-ms-layers+))
+             (setf (aref *vec2d-ms-dnl* *vec2d-mdepth*) *vec2d-ms-nl*
+                   (aref *vec2d-ms-dne* *vec2d-mdepth*) *vec2d-ms-ne*)
+             (let ((mb (* *vec2d-ms-nl* +vec2d-layer-words+)))
+               (declare (type u32 mb))
+               (dotimes (k +vec2d-layer-words+)
+                 (setf (aref *vec2d-ms-layers* (+ mb k)) (aref *vec2d-layers* (+ b k)))))
+             (setq *vec2d-ms-nl* (+ *vec2d-ms-nl* 1))))
+          ((= op 3)
+           (when (and (= *vec2d-ms-ok* 1) (< *vec2d-ms-nl* +vec2d-max-ms-layers+))
+             (let ((mb (* *vec2d-ms-nl* +vec2d-layer-words+)))
+               (declare (type u32 mb))
+               (dotimes (k +vec2d-layer-words+)
+                 (setf (aref *vec2d-ms-layers* (+ mb k)) (aref *vec2d-layers* (+ b k)))))
+             (setq *vec2d-ms-nl* (+ *vec2d-ms-nl* 1)))
+           (when (< *vec2d-mdepth* 30)
+             (setq *vec2d-mdepth* (+ *vec2d-mdepth* 1))))
+          ((and (= op 4) (> *vec2d-mdepth* 0))
+           (setq *vec2d-mdepth* (- *vec2d-mdepth* 1))
+           (when (= *vec2d-ms-ok* 1)
+             (setq *vec2d-ms-nl* (aref *vec2d-ms-dnl* *vec2d-mdepth*)
+                   *vec2d-ms-ne* (aref *vec2d-ms-dne* *vec2d-mdepth*)))
+           (when (= *vec2d-mdepth* 0)
+             (setq *vec2d-ms-ok* 1 *vec2d-ms-nl* 0 *vec2d-ms-ne* 0)))))
   1)
 
 (defun present-vec2d-layer-fill (edge-start edge-count fill-val flags)
@@ -605,7 +656,56 @@
           (aref *vec2d-layers* (+ b 5)) (wrap 32 (- miny 256))
           (aref *vec2d-layers* (+ b 6)) (wrap 32 (+ maxx 256))
           (aref *vec2d-layers* (+ b 7)) (wrap 32 (+ maxy 256)))
-    (setq *vec2d-nlayer* (+ *vec2d-nlayer* 1)))
+    (setq *vec2d-nlayer* (+ *vec2d-nlayer* 1))
+    ;; Snapshot mask-union (op=2) layers so mid-frame batch flush can replay active masks.
+    (when (and (= (logand (ash flags -5) 7) 2) (= *vec2d-ms-ok* 1))
+      (if (and (< *vec2d-ms-nl* +vec2d-max-ms-layers+)
+               (<= edge-count (- +vec2d-max-ms-edges+ *vec2d-ms-ne*)))
+          (let ((mb (* *vec2d-ms-nl* +vec2d-layer-words+))
+                (ms *vec2d-ms-ne*))
+            (declare (type u32 mb ms))
+            (dotimes (i edge-count)
+              (let ((sb (* (+ edge-start i) +vec2d-edge-words+))
+                    (db (* (+ ms i) +vec2d-edge-words+)))
+                (declare (type u32 sb db))
+                (dotimes (k +vec2d-edge-words+)
+                  (setf (aref *vec2d-ms-edges* (+ db k)) (aref *vec2d-edges* (+ sb k))))))
+            (setf (aref *vec2d-ms-layers* (+ mb 0)) ms
+                  (aref *vec2d-ms-layers* (+ mb 1)) edge-count
+                  (aref *vec2d-ms-layers* (+ mb 2)) fill-val
+                  (aref *vec2d-ms-layers* (+ mb 3)) flags
+                  (aref *vec2d-ms-layers* (+ mb 4)) (aref *vec2d-layers* (+ b 4))
+                  (aref *vec2d-ms-layers* (+ mb 5)) (aref *vec2d-layers* (+ b 5))
+                  (aref *vec2d-ms-layers* (+ mb 6)) (aref *vec2d-layers* (+ b 6))
+                  (aref *vec2d-ms-layers* (+ mb 7)) (aref *vec2d-layers* (+ b 7)))
+            (setq *vec2d-ms-nl* (+ *vec2d-ms-nl* 1)
+                  *vec2d-ms-ne* (+ ms edge-count)))
+          (setq *vec2d-ms-ok* 0))))
+  ;; Flush batch between layers before any buffer hits capacity (replaying active masks).
+  (when (and (or (= *vec2d-mdepth* 0) (= *vec2d-ms-ok* 1))
+             (/= (logand (ash flags -5) 7) 2)
+             (> *vec2d-nlayer* 0)
+             (or (>= *vec2d-nedge* (- +vec2d-max-edges+ 32768))
+                 (>= *vec2d-nlayer* (- +vec2d-max-layers+ 64))
+                 (>= *vec2d-nfill* (- +vec2d-max-fills+ 16))
+                 (>= *vec2d-ntex* (- +vec2d-max-tex+ 65536))
+                 (>= (+ (* *vec2d-nlayer* +vec2d-layer-words+)
+                        (* *vec2d-nedge* +vec2d-edge-words+)
+                        (* *vec2d-nfill* +vec2d-fill-words+)
+                        *vec2d-ntex*)
+                     917504)))
+    (when (= (vec2d-dispatch-batch 0) 1)
+      (setq *vec2d-nlayer* 0 *vec2d-nedge* 0 *vec2d-nfill* 0 *vec2d-ntex* 0
+            *vec2d-culled-left* 0 *vec2d-cont* 1)
+      ;; Replay active mask stack so the continuation batch restores s-mstack/s-mdepth.
+      (when (and (> *vec2d-mdepth* 0) (= *vec2d-ms-ok* 1))
+        (dotimes (i (* *vec2d-ms-ne* +vec2d-edge-words+))
+          (setf (aref *vec2d-edges* i) (aref *vec2d-ms-edges* i)))
+        (dotimes (i (* *vec2d-ms-nl* +vec2d-layer-words+))
+          (setf (aref *vec2d-layers* i) (aref *vec2d-ms-layers* i)))
+        (setq *vec2d-nlayer* *vec2d-ms-nl*
+              *vec2d-nedge* *vec2d-ms-ne*))
+      (return-from present-vec2d-layer-fill 2)))
   1)
 
 (defun present-vec2d-layer (edge-start edge-count color flags)
@@ -781,10 +881,9 @@
       (setq *vec2d-tw* tw *vec2d-th* th *vec2d-nti* sum *vec2d-nre* nre)))
   1)
 
-(defun present-vec2d-end ()
-  "bin layers into 16x16 tiles, upload staged arrays, dispatch compute shader, and present -> 1 or 0"
-  (when (= *vec2d-active* 0) (return-from present-vec2d-end 0))
-  (setq *vec2d-active* 0)
+(defun vec2d-dispatch-batch (end-frame)
+  "bin, upload, and dispatch the staged vec2d batch; END-FRAME=1 presents and ends -> 1 or 0"
+  (declare (type u32 end-frame))
   (let* ((p *present*)
          (w *vec2d-w*)
          (h *vec2d-h*)
@@ -795,10 +894,11 @@
          (lw (* nl +vec2d-layer-words+))
          (ew (* ne +vec2d-edge-words+))
          (fw (* nf +vec2d-fill-words+))
+         (bg (if (= *vec2d-cont* 0) *vec2d-bg* 0))
          (image (present-raster-output w h)))
-    (declare (type u32 w h nl ne nf nt lw ew fw image))
+    (declare (type u32 w h nl ne nf nt lw ew fw bg image))
     (when (= image 0)
-      (return-from present-vec2d-end 0))
+      (return-from vec2d-dispatch-batch 0))
     (vec2d-build-tiles w h nl)
     (let* ((tw *vec2d-tw*)
            (th *vec2d-th*)
@@ -809,11 +909,11 @@
            (thw (* ntiles 2)))
       (declare (type u32 tw th nti nre twords ntiles thw))
       (when (= (present-raster-recs-begin) 0)
-        (return-from present-vec2d-end 0))
+        (return-from vec2d-dispatch-batch 0))
       (when (= (present-raster-recs-room-p (+ lw ew fw nt thw twords 24) 0) 0)
         (present-raster-recs-flush)
         (when (= (present-raster-recs-room-p (+ lw ew fw nt thw twords 24) 0) 0)
-          (return-from present-vec2d-end 0)))
+          (return-from vec2d-dispatch-batch 0)))
       (let ((la (present-raster-recs-alloc (max 1 lw)))
             (ea (present-raster-recs-alloc (max 1 ew)))
             (fa (present-raster-recs-alloc (max 1 fw)))
@@ -825,7 +925,7 @@
         (when (or (= la #xFFFFFFFF) (= ea #xFFFFFFFF) (= fa #xFFFFFFFF)
                   (= ta #xFFFFFFFF) (= tha #xFFFFFFFF) (= tia #xFFFFFFFF)
                   (= at #xFFFFFFFF))
-          (return-from present-vec2d-end 0))
+          (return-from vec2d-dispatch-batch 0))
         (dotimes (i lw)
           (present-raster-recs-put32 (+ la (* 4 i)) (aref *vec2d-layers* i)))
         (dotimes (i ew)
@@ -841,7 +941,7 @@
           (present-raster-recs-put32 (+ tia (* 4 i)) (aref *vec2d-tile-items* i)))
         (dotimes (i nre)
           (present-raster-recs-put32 (+ tia (* 4 (+ nti i))) (aref *vec2d-row-edges* i)))
-        (present-raster-put32 (+ at 20) *vec2d-bg*)
+        (present-raster-put32 (+ at 20) bg)
         (present-raster-put32 (+ at 24) (present-raster-recs-word la))
         (present-raster-put32 (+ at 28) nl)
         (present-raster-put32 (+ at 32) (present-raster-recs-word ea))
@@ -854,5 +954,13 @@
         (present-raster-dispatch-recs *vec2d-pipe* at w h)
         (setq *vec2d-last-image* image
               *vec2d-dispatches* (+ *vec2d-dispatches* 1))
-        (present-frame-end p image)
+        (if (= end-frame 1)
+            (present-frame-end p image)
+            (present-raster-recs-flush))
         1))))
+
+(defun present-vec2d-end ()
+  "dispatch the final staged vec2d batch and present -> 1 or 0"
+  (when (= *vec2d-active* 0) (return-from present-vec2d-end 0))
+  (setq *vec2d-active* 0)
+  (vec2d-dispatch-batch 1))

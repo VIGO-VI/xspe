@@ -66,7 +66,12 @@
 
 (defun sys.flash:v2d-layer-fill (start count fill-val flags)
   (declare (type u32 start count fill-val flags))
-  (present:present-vec2d-layer-fill start count fill-val flags))
+  (let ((rc (present:present-vec2d-layer-fill start count fill-val flags)))
+    (declare (type u32 rc))
+    (when (= rc 2)
+      (setq sys.flash:*v2d-nedge* (present:present-vec2d-edge-count))
+      (return-from sys.flash:v2d-layer-fill 1))
+    rc))
 
 (defun vec2d-why-name (why)
   (declare (type u8 why))

@@ -341,6 +341,24 @@
           (declare (type u32 w addr))
           (sxg-store 2 addr px)))))
 
+(defun sx-out-read (x y)
+  "load pixel (X, Y) from the output picture (binding 2, stride :W) packed as #x00RRGGBB"
+  (declare (type u32 x y))
+  (let ((px (if (= *sx-image-io* 1)
+                (sxg-image-load 2 x y)
+                (let* ((w (sxg-param (sxg-const 3)))
+                       (addr (sxg-node "shl" (sxg-node "add" (sxg-node "mul" y w) x) (sxg-const 2))))
+                  (declare (type u32 w addr))
+                  (sxg-load 2 addr)))))
+    (declare (type u32 px))
+    (if (= *sx-out-bgrx* 0)
+        (let ((r (sxg-node "and" px (sxg-const 255)))
+              (g (sxg-node "and" px (sxg-const #xFF00)))
+              (b (sxg-node "and" (sxg-node "shr" px (sxg-const 16)) (sxg-const 255))))
+          (declare (type u32 r g b))
+          (sxg-node "or" (sxg-node "or" (sxg-node "shl" r (sxg-const 16)) g) b))
+        (sxg-node "and" px (sxg-const #xFFFFFF)))))
+
 ;;; ---- 32/64-bit integer and float value helpers
 
 (defun sxg-as (target id)

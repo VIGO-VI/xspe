@@ -870,6 +870,59 @@
     (declare (type s32 s))
     (if (< s (sext 32 (wrap 32 height))) (sext 32 (wrap 32 height)) s)))
 
+(defparameter *et-utf8-code* 0)
+(defparameter *et-utf8-len* 1)
+
+(defun edit-text-utf8 (ea i len)
+  "decode a UTF-8 sequence starting at EA+I bounded by LEN into *ET-UTF8-CODE* and *ET-UTF8-LEN* -> 1 if multi-byte valid"
+  (declare (type u32 ea i len))
+  (let ((b0 (mem-read 8 (+ ea i))))
+    (declare (type u32 b0))
+    (cond
+      ((and (>= b0 #xC2) (<= b0 #xDF) (<= (+ i 2) len))
+       (let ((b1 (mem-read 8 (+ ea i 1))))
+         (declare (type u32 b1))
+         (if (= (logand b1 #xC0) #x80)
+             (progn
+               (setq *et-utf8-code* (logior (ash (logand b0 #x1F) 6) (logand b1 #x3F))
+                     *et-utf8-len* 2)
+               1)
+             0)))
+      ((and (>= b0 #xE0) (<= b0 #xEF) (<= (+ i 3) len))
+       (let ((b1 (mem-read 8 (+ ea i 1)))
+             (b2 (mem-read 8 (+ ea i 2))))
+         (declare (type u32 b1 b2))
+         (if (and (= (logand b1 #xC0) #x80) (= (logand b2 #xC0) #x80))
+             (let ((cp (logior (ash (logand b0 #x0F) 12)
+                               (ash (logand b1 #x3F) 6)
+                               (logand b2 #x3F))))
+               (declare (type u32 cp))
+               (if (>= cp #x800)
+                   (progn
+                     (setq *et-utf8-code* cp *et-utf8-len* 3)
+                     1)
+                   0))
+             0)))
+      ((and (>= b0 #xF0) (<= b0 #xF4) (<= (+ i 4) len))
+       (let ((b1 (mem-read 8 (+ ea i 1)))
+             (b2 (mem-read 8 (+ ea i 2)))
+             (b3 (mem-read 8 (+ ea i 3))))
+         (declare (type u32 b1 b2 b3))
+         (if (and (= (logand b1 #xC0) #x80) (= (logand b2 #xC0) #x80)
+                  (= (logand b3 #xC0) #x80))
+             (let ((cp (logior (ash (logand b0 #x07) 18)
+                               (ash (logand b1 #x3F) 12)
+                               (ash (logand b2 #x3F) 6)
+                               (logand b3 #x3F))))
+               (declare (type u32 cp))
+               (if (and (>= cp #x10000) (<= cp #x10FFFF))
+                   (progn
+                     (setq *et-utf8-code* cp *et-utf8-len* 4)
+                     1)
+                   0))
+             0)))
+      (t 0))))
+
 (defun edit-text-scan-cols (init-ea init-len start html word-wrap
                            align-in open-in def-align multiline
                            tf-l-in tf-r-in tf-i-in tf-b-in tf-lead-in
@@ -910,6 +963,9 @@
         (when (and (= html 1) (= intag 0) (= c 38)
                    (= (edit-text-entity init-ea i init-len) 1))
           (setq c *et-ent-code* ent 1 blen (- *et-ent-end* i)))
+        (when (and (= ent 0) (= intag 0) (>= c #xC2)
+                   (= (edit-text-utf8 init-ea i init-len) 1))
+          (setq c *et-utf8-code* blen *et-utf8-len*))
         (cond
           ((= ent 1)
            (cond ((= c 10) (setq newline 1))
@@ -1331,6 +1387,9 @@
                       (when (and (= html 1) (= intag 0) (= c 38)
                                  (= (edit-text-entity init-ea i init-len) 1))
                         (setq c *et-ent-code* ent 1 blen (- *et-ent-end* i)))
+                      (when (and (= ent 0) (= intag 0) (>= c #xC2)
+                                 (= (edit-text-utf8 init-ea i init-len) 1))
+                        (setq c *et-utf8-code* blen *et-utf8-len*))
                       (cond
                         ((= ent 1)
                          (cond ((= c 10) (setq newline 1))

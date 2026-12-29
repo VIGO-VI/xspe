@@ -43,6 +43,42 @@
   (declare (type u32 start count fill-val flags) (ignore start count fill-val flags))
   0)
 
+(defun v2d-emit-edge (x0 y0 x1 y1)
+  "push one non-horizontal 24.8 pixel edge into vec2d -> 1 if pushed, 0 if skipped/failed"
+  (declare (type s32 x0 y0 x1 y1))
+  (when (= y0 y1) (return-from v2d-emit-edge 0))
+  (if (= (v2d-edge x0 y0 x1 y1) 1)
+      (progn (setq *v2d-nedge* (+ *v2d-nedge* 1)) 1)
+      (progn (setq *v2d-mode* 2 *v2d-why* 6) 0)))
+
+(defun v2d-emit-tri (x0 y0 x1 y1 x2 y2 col)
+  "emit a filled triangle in 24.8 pixels into vec2d (honouring *clip-mode*)"
+  (declare (type s32 x0 y0 x1 y1 x2 y2) (type u32 col))
+  (let ((start *v2d-nedge*) (cnt 0) (flags (if (/= *clip-mode* 0) (ash 2 5) 0)))
+    (declare (type u32 start cnt flags))
+    (setq cnt (+ cnt (v2d-emit-edge x0 y0 x1 y1)))
+    (setq cnt (+ cnt (v2d-emit-edge x1 y1 x2 y2)))
+    (setq cnt (+ cnt (v2d-emit-edge x2 y2 x0 y0)))
+    (when (and (= *v2d-mode* 1) (> cnt 0))
+      (when (= (v2d-layer-fill start cnt col flags) 0)
+        (setq *v2d-mode* 2 *v2d-why* 7))))
+  nil)
+
+(defun v2d-emit-quad (x0 y0 x1 y1 x2 y2 x3 y3 col flags-extra)
+  "emit a filled quad in 24.8 pixels into vec2d (honouring *clip-mode*)"
+  (declare (type s32 x0 y0 x1 y1 x2 y2 x3 y3) (type u32 col flags-extra))
+  (let ((start *v2d-nedge*) (cnt 0)
+        (flags (if (/= *clip-mode* 0) (ash 2 5) flags-extra)))
+    (declare (type u32 start cnt flags))
+    (setq cnt (+ cnt (v2d-emit-edge x0 y0 x1 y1)))
+    (setq cnt (+ cnt (v2d-emit-edge x1 y1 x2 y2)))
+    (setq cnt (+ cnt (v2d-emit-edge x2 y2 x3 y3)))
+    (setq cnt (+ cnt (v2d-emit-edge x3 y3 x0 y0)))
+    (when (and (= *v2d-mode* 1) (> cnt 0))
+      (when (= (v2d-layer-fill start cnt col flags) 0)
+        (setq *v2d-mode* 2 *v2d-why* 7))))
+  nil)
+
 ;; edge buffer. A curve is eight edges, and each has a fill on both sides, so a picture of a few
 ;; thousand curves fills hundreds of thousands of entries.
 (defconstant +se-max+ 1048576)

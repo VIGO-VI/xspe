@@ -7,6 +7,68 @@
 (defconstant +svg-cap-round+ 1)
 (defconstant +svg-cap-square+ 2)
 
+(defconstant +svg-join-miter+ 0)
+(defconstant +svg-join-round+ 1)
+(defconstant +svg-join-bevel+ 2)
+
+(defconstant +svg-max-dash+ 8)
+(declaim (type (simple-array u64 (8)) *svg-dash-arr*)
+         (type u32 *svg-dash-n* *svg-dash-idx* *svg-dash-on*)
+         (type u64 *svg-dash-rem*))
+(defparameter *svg-dash-arr* (make-array 8 :element-type 'u64 :initial-element 0))
+(defparameter *svg-dash-n* 0)
+(defparameter *svg-dash-idx* 0)
+(defparameter *svg-dash-on* 1)
+(defparameter *svg-dash-rem* 0)
+
+(defun svg-dash-reset ()
+  "clear active stroke dash pattern"
+  (setq *svg-dash-n* 0 *svg-dash-idx* 0 *svg-dash-on* 1
+        *svg-dash-rem* (fconst :f64 0.0d0))
+  nil)
+
+(defun svg-dash-load (ea len)
+  "parse space/comma-separated stroke-dasharray from [EA, EA+LEN)"
+  (declare (type u32 ea len))
+  (svg-dash-reset)
+  (let ((pos 0) (tmp *svg-r-ntmp*))
+    (declare (type u32 pos))
+    (loop while (and (< pos len) (< *svg-dash-n* +svg-max-dash+)) do
+      (let ((np (svg-parse-num ea len pos tmp)))
+        (declare (type u32 np))
+        (when (= np pos) (return))
+        (let ((v (aref tmp 0)))
+          (declare (type u64 v))
+          (when (= (flt :f64 (fconst :f64 0.0d0) v) 1)
+            (setf (aref *svg-dash-arr* *svg-dash-n*) v)
+            (setq *svg-dash-n* (+ *svg-dash-n* 1))))
+        (setq pos np))))
+  (when (> *svg-dash-n* 0)
+    (setq *svg-dash-idx* 0
+          *svg-dash-on* 1
+          *svg-dash-rem* (aref *svg-dash-arr* 0)))
+  nil)
+
+(defun svg-stroke-join-pt (x y pnx pny nnx nny width join xf at)
+  "emit a stroke join at vertex (X,Y) between previous normal (PNX,PNY) and next normal (NNX,NNY)"
+  (declare (type u64 x y pnx pny nnx nny width) (type u32 join at))
+  (let ((hw (fmul :f64 :rne width (fconst :f64 0.5d0))))
+    (declare (type u64 hw))
+    (cond
+      ((= join +svg-join-round+)
+       (svg-shape-circle x y hw xf at))
+      ((or (= join +svg-join-bevel+) (= join +svg-join-miter+))
+       ;; bevel triangle connecting the outer corner endpoints through (x, y)
+       (svg-xf-edge xf at x y (fadd :f64 :rne x pnx) (fadd :f64 :rne y pny))
+       (svg-xf-edge xf at (fadd :f64 :rne x pnx) (fadd :f64 :rne y pny)
+                    (fadd :f64 :rne x nnx) (fadd :f64 :rne y nny))
+       (svg-xf-edge xf at (fadd :f64 :rne x nnx) (fadd :f64 :rne y nny) x y)
+       (svg-xf-edge xf at x y (fsub :f64 :rne x nnx) (fsub :f64 :rne y nny))
+       (svg-xf-edge xf at (fsub :f64 :rne x nnx) (fsub :f64 :rne y nny)
+                    (fsub :f64 :rne x pnx) (fsub :f64 :rne y pny))
+       (svg-xf-edge xf at (fsub :f64 :rne x pnx) (fsub :f64 :rne y pny) x y))))
+  nil)
+
 (defun svg-stroke-seg (x0 y0 x1 y1 width cap xf at)
   "emit a stroked line segment (X0,Y0)-(X1,Y1) of WIDTH and CAP transformed by XF[AT..]"
   (declare (type u64 x0 y0 x1 y1 width) (type u32 cap at))
@@ -123,6 +185,39 @@
                     (setq px ex py ey))))))))))
   nil)
 
+(defun svg-stroke-seg-dash (x0 y0 x1 y1 width cap xf at)
+  "emit (X0,Y0)-(X1,Y1) using active *SVG-DASH-* pattern, or plain segment when empty"
+  (declare (type u64 x0 y0 x1 y1 width) (type u32 cap at))
+  (when (= *svg-dash-n* 0)
+    (svg-stroke-seg x0 y0 x1 y1 width cap xf at)
+    (return-from svg-stroke-seg-dash nil))
+  (let* ((dx (fsub :f64 :rne x1 x0))
+         (dy (fsub :f64 :rne y1 y0))
+         (seg (fsqrt :f64 :rne (fadd :f64 :rne (fmul :f64 :rne dx dx) (fmul :f64 :rne dy dy)))))
+    (declare (type u64 dx dy seg))
+    (when (fzero-p :f64 seg) (return-from svg-stroke-seg-dash nil))
+    (let ((ux (fdiv :f64 :rne dx seg))
+          (uy (fdiv :f64 :rne dy seg))
+          (pos (fconst :f64 0.0d0))
+          (cx x0) (cy y0))
+      (declare (type u64 ux uy pos cx cy))
+      (loop while (= (flt :f64 pos seg) 1) do
+        (let* ((left (fsub :f64 :rne seg pos))
+               (step (if (= (flt :f64 *svg-dash-rem* left) 1) *svg-dash-rem* left))
+               (nx (fadd :f64 :rne cx (fmul :f64 :rne ux step)))
+               (ny (fadd :f64 :rne cy (fmul :f64 :rne uy step))))
+          (declare (type u64 left step nx ny))
+          (when (= *svg-dash-on* 1)
+            (svg-stroke-seg cx cy nx ny width cap xf at))
+          (setq pos (fadd :f64 :rne pos step)
+                cx nx cy ny
+                *svg-dash-rem* (fsub :f64 :rne *svg-dash-rem* step))
+          (when (= (fle :f64 *svg-dash-rem* (fconst :f64 0.0d0)) 1)
+            (setq *svg-dash-idx* (mod (+ *svg-dash-idx* 1) *svg-dash-n*)
+                  *svg-dash-on* (logxor *svg-dash-on* 1)
+                  *svg-dash-rem* (aref *svg-dash-arr* *svg-dash-idx*)))))))
+  nil)
+
 (defun svg-stroke-path (kinds pts count width cap xf at)
   "emit stroked segments for parsed path KINDS/PTS[0..COUNT-1]"
   (declare (type u32 count cap at) (type u64 width))
@@ -140,7 +235,7 @@
           ((= k +svg-seg-line+)
            (let ((nx (aref pts (+ o 4))) (ny (aref pts (+ o 5))))
              (declare (type u64 nx ny))
-             (svg-stroke-seg cx cy nx ny width cap xf at)
+             (svg-stroke-seg-dash cx cy nx ny width cap xf at)
              (setq cx nx cy ny)))
           ((= k +svg-seg-quad+)
            (let ((c1x (aref pts o)) (c1y (aref pts (+ o 1)))

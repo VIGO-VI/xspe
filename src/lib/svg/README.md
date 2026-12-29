@@ -31,6 +31,6 @@ absolute/relative lines, cubics, quadratics, smooth curves, arcs, and
 ## Gaps
 
 - Complex CSS selectors and combinators (basic `<style>` rules with tag, `.class`, `#id`, `*`, comments and comma lists are supported alongside inline `style="..."`).
-- `clipPath`, `mask`, gradient transforms/spread methods and `<text>` via `src/lib/truetype.lisp` (`linearGradient`/`radialGradient` with `stop-color`/`stop-opacity` and `url(#id)` fills are supported in linear-light space).
-- Stroke joins and dash arrays in `render.lisp` (filled and stroked lines, quadratics, cubics and elliptical arcs are supported).
+- `clipPath`, `mask`, `gradientTransform` and `<text>` via `src/lib/truetype.lisp` (`linearGradient`/`radialGradient` with `stop-color`/`stop-opacity`, `spreadMethod` pad/repeat/reflect and `url(#id)` fills are supported in linear-light space).
+- Filled and stroked lines, quadratics, cubics, elliptical arcs, `stroke-linejoin` (miter/round/bevel) and `stroke-dasharray` are supported.
 - End-to-end `dist/mascot.svg` test and optional `core:grv` GPU compute offload (`#5213`).

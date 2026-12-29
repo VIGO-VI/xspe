@@ -7,8 +7,8 @@
 (defconstant +svg-max-depth+ 16)
 (declaim (type (simple-array u64 (96)) *svg-r-xf*)
          (type (simple-array u64 (64)) *svg-r-fill* *svg-r-stroke*)
-         (type (simple-array u8 (16)) *svg-r-hasfill* *svg-r-hasstroke* *svg-r-frule* *svg-r-cap*)
-         (type (simple-array u32 (16)) *svg-r-fgrad*)
+         (type (simple-array u8 (16)) *svg-r-hasfill* *svg-r-hasstroke* *svg-r-frule* *svg-r-cap* *svg-r-join*)
+         (type (simple-array u32 (16)) *svg-r-fgrad* *svg-r-dash-ea* *svg-r-dash-len*)
          (type (simple-array u64 (16)) *svg-r-sw* *svg-r-op*)
          (type (simple-array u8 (256)) *svg-r-kinds*)
          (type (simple-array u64 (2048)) *svg-r-pts*)
@@ -23,6 +23,9 @@
 (defparameter *svg-r-frule* (make-array 16 :element-type 'u8 :initial-element 0))
 (defparameter *svg-r-fgrad* (make-array 16 :element-type 'u32 :initial-element #xFFFFFFFF))
 (defparameter *svg-r-cap* (make-array 16 :element-type 'u8 :initial-element 0))
+(defparameter *svg-r-join* (make-array 16 :element-type 'u8 :initial-element 0))
+(defparameter *svg-r-dash-ea* (make-array 16 :element-type 'u32 :initial-element 0))
+(defparameter *svg-r-dash-len* (make-array 16 :element-type 'u32 :initial-element 0))
 (defparameter *svg-r-sw* (make-array 16 :element-type 'u64 :initial-element 0))
 (defparameter *svg-r-op* (make-array 16 :element-type 'u64 :initial-element 0))
 (defparameter *svg-r-kinds* (make-array 256 :element-type 'u8 :initial-element 0))
@@ -75,6 +78,9 @@
           (aref *svg-r-frule* n) (aref *svg-r-frule* d)
           (aref *svg-r-fgrad* n) (aref *svg-r-fgrad* d)
           (aref *svg-r-cap* n) (aref *svg-r-cap* d)
+          (aref *svg-r-join* n) (aref *svg-r-join* d)
+          (aref *svg-r-dash-ea* n) (aref *svg-r-dash-ea* d)
+          (aref *svg-r-dash-len* n) (aref *svg-r-dash-len* d)
           (aref *svg-r-sw* n) (aref *svg-r-sw* d)
           (aref *svg-r-op* n) (aref *svg-r-op* d)))
   nil)
@@ -119,6 +125,14 @@
        (cond ((svg-name-is vea vlen "round") (setf (aref *svg-r-cap* d) +svg-cap-round+))
              ((svg-name-is vea vlen "square") (setf (aref *svg-r-cap* d) +svg-cap-square+))
              (t (setf (aref *svg-r-cap* d) +svg-cap-butt+))))
+      ((svg-name-is nea nlen "stroke-linejoin")
+       (cond ((svg-name-is vea vlen "round") (setf (aref *svg-r-join* d) +svg-join-round+))
+             ((svg-name-is vea vlen "bevel") (setf (aref *svg-r-join* d) +svg-join-bevel+))
+             (t (setf (aref *svg-r-join* d) +svg-join-miter+))))
+      ((svg-name-is nea nlen "stroke-dasharray")
+       (if (svg-name-is vea vlen "none")
+           (setf (aref *svg-r-dash-ea* d) 0 (aref *svg-r-dash-len* d) 0)
+           (setf (aref *svg-r-dash-ea* d) vea (aref *svg-r-dash-len* d) vlen)))
       ((svg-name-is nea nlen "fill-rule")
        (setf (aref *svg-r-frule* d)
              (if (svg-name-is vea vlen "evenodd") +svg-fill-evenodd+ +svg-fill-nonzero+)))
@@ -200,10 +214,14 @@
     ;; stroke pass
     (when (= (aref *svg-r-hasstroke* d) 1)
       (svg-rast-reset)
-      (let ((sw (aref *svg-r-sw* d)) (cap (aref *svg-r-cap* d)))
-        (declare (type u64 sw) (type u32 cap))
+      (let ((sw (aref *svg-r-sw* d)) (cap (aref *svg-r-cap* d))
+            (dea (aref *svg-r-dash-ea* d)) (dlen (aref *svg-r-dash-len* d)))
+        (declare (type u64 sw) (type u32 cap dea dlen))
+        (if (> dlen 0)
+            (svg-dash-load dea dlen)
+            (svg-dash-reset))
         (cond
-          ((= ek 4) (svg-stroke-seg *svg-el-x1* *svg-el-y1* *svg-el-x2* *svg-el-y2* sw cap *svg-r-xf* xo))
+          ((= ek 4) (svg-stroke-seg-dash *svg-el-x1* *svg-el-y1* *svg-el-x2* *svg-el-y2* sw cap *svg-r-xf* xo))
           ((= ek 7)
            (let ((cnt (svg-path-parse *svg-el-d-ea* *svg-el-d-len* *svg-r-kinds* *svg-r-pts* 256)))
              (declare (type u32 cnt))
@@ -245,6 +263,9 @@
           (aref *svg-r-frule* 0) +svg-fill-nonzero+
           (aref *svg-r-fgrad* 0) #xFFFFFFFF
           (aref *svg-r-cap* 0) +svg-cap-butt+
+          (aref *svg-r-join* 0) +svg-join-miter+
+          (aref *svg-r-dash-ea* 0) 0
+          (aref *svg-r-dash-len* 0) 0
           (aref *svg-r-sw* 0) (fconst :f64 1.0d0)
           (aref *svg-r-op* 0) (fconst :f64 1.0d0)
           *svg-el-kind* 0)
@@ -280,6 +301,7 @@
                     (declare (type u32 gi) (type u8 is-lin))
                     (setf (aref *svg-g-kind* gi) is-lin
                           (aref *svg-g-nstop* gi) 0
+                          (aref *svg-g-spread* gi) +svg-spread-pad+
                           (aref *svg-g-id-ea* gi) 0
                           (aref *svg-g-id-len* gi) 0
                           (aref *svg-g-x1* gi) (fconst :f64 0.0d0)
@@ -368,6 +390,11 @@
                 (setf (aref *svg-g-y1* cur-grad) (svg-r-attr-num vea vlen)))
                ((and (/= cur-grad #xFFFFFFFF) (= in-stop 0) (svg-name-is nea nlen "r"))
                 (setf (aref *svg-g-r* cur-grad) (svg-r-attr-num vea vlen)))
+               ((and (/= cur-grad #xFFFFFFFF) (= in-stop 0) (svg-name-is nea nlen "spreadMethod"))
+                (setf (aref *svg-g-spread* cur-grad)
+                      (cond ((svg-name-is vea vlen "repeat") +svg-spread-repeat+)
+                            ((svg-name-is vea vlen "reflect") +svg-spread-reflect+)
+                            (t +svg-spread-pad+))))
                ((svg-name-is nea nlen "class")
                 (setq *svg-el-cls-ea* vea *svg-el-cls-len* vlen))
                ((svg-name-is nea nlen "x") (setq *svg-el-x* (svg-r-attr-num vea vlen)))

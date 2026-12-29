@@ -29,3 +29,5 @@ arc: rc=0 top=255 bot=0
 style: rc=0 r0b=255 r1r=255 r2g=255 r3rg=255,255
 sarc: rc=0 top=255 mid=0
 grad: rc=0 lr=251 rb=251 cg=245 eg=0
+dash: rc=0 p2=255 p6=0 p10=255 p14=0
+spread: rc=0 r0=248 r8=248

@@ -421,7 +421,10 @@
 
 (defconstant +svg-max-grads+ 16)
 (defconstant +svg-max-stops+ 8)
-(declaim (type (simple-array u8 (16)) *svg-g-kind* *svg-g-nstop*)
+(defconstant +svg-spread-pad+ 0)
+(defconstant +svg-spread-repeat+ 1)
+(defconstant +svg-spread-reflect+ 2)
+(declaim (type (simple-array u8 (16)) *svg-g-kind* *svg-g-nstop* *svg-g-spread*)
          (type (simple-array u32 (16)) *svg-g-id-ea* *svg-g-id-len*)
          (type (simple-array u64 (16)) *svg-g-x1* *svg-g-y1* *svg-g-x2* *svg-g-y2* *svg-g-r*)
          (type (simple-array u64 (128)) *svg-g-soff*)
@@ -429,6 +432,7 @@
          (type u32 *svg-g-n*))
 (defparameter *svg-g-kind* (make-array 16 :element-type 'u8 :initial-element 0))
 (defparameter *svg-g-nstop* (make-array 16 :element-type 'u8 :initial-element 0))
+(defparameter *svg-g-spread* (make-array 16 :element-type 'u8 :initial-element 0))
 (defparameter *svg-g-id-ea* (make-array 16 :element-type 'u32 :initial-element 0))
 (defparameter *svg-g-id-len* (make-array 16 :element-type 'u32 :initial-element 0))
 (defparameter *svg-g-x1* (make-array 16 :element-type 'u64 :initial-element 0))
@@ -485,8 +489,19 @@
             (setq tt (fdiv :f64 :rne
                            (fsqrt :f64 :rne (fadd :f64 :rne (fmul :f64 :rne dx dx) (fmul :f64 :rne dy dy)))
                            rad)))))
-    (when (= (flt :f64 tt zero) 1) (setq tt zero))
-    (when (= (flt :f64 one tt) 1) (setq tt one))
+    (let ((sp (aref *svg-g-spread* gi)))
+      (declare (type u8 sp))
+      (cond
+        ((= sp +svg-spread-repeat+)
+         (setq tt (fsub :f64 :rne tt (fround-int :f64 :rdn tt))))
+        ((= sp +svg-spread-reflect+)
+         (let* ((two (fconst :f64 2.0d0))
+                (m (fsub :f64 :rne tt (fmul :f64 :rne two (fround-int :f64 :rdn (fdiv :f64 :rne tt two))))))
+           (declare (type u64 two m))
+           (setq tt (if (= (flt :f64 one m) 1) (fsub :f64 :rne two m) m))))
+        (t
+         (when (= (flt :f64 tt zero) 1) (setq tt zero))
+         (when (= (flt :f64 one tt) 1) (setq tt one)))))
     ;; clamp to first/last stop
     (when (or (= ns 1) (= (fle :f64 tt (aref *svg-g-soff* sb)) 1))
       (let ((c (* sb 4)))

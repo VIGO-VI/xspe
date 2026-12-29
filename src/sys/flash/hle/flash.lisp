@@ -15518,8 +15518,18 @@
             (when (and (or (/= dx 0) (/= dy 0)) (/= (logand son 2) 0))
               (setq son (logand son 1))
               (setf (aref *mv-sync-on* cm) son))
-            (when (fnan-p :f64 xv) (setq xv 0))
-            (when (fnan-p :f64 yv) (setq yv 0))
+            ;; In Flash Player, _x/_y are twips-backed and ignore NaN writes,
+            ;; keeping the previous valid position instead of propagating NaN.
+            (when (fnan-p :f64 xv)
+              (setq xv (fdiv :f64 :rne
+                             (int-to-f :f64 :rne (sext 32 (aref *dl* (+ e +dl-mat+ 4))))
+                             (fconst :f64 20.0d0)))
+              (mov-prop-set-num cpu o "_x" xv))
+            (when (fnan-p :f64 yv)
+              (setq yv (fdiv :f64 :rne
+                             (int-to-f :f64 :rne (sext 32 (aref *dl* (+ e +dl-mat+ 5))))
+                             (fconst :f64 20.0d0)))
+              (mov-prop-set-num cpu o "_y" yv))
             (when (fnan-p :f64 xs) (setq xs (fconst :f64 100.0d0)))
             (when (fnan-p :f64 ys) (setq ys (fconst :f64 100.0d0)))
             (when (fnan-p :f64 rot) (setq rot 0))

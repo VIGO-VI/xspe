@@ -1020,10 +1020,10 @@
                  (setq i (+ i 1)))))))
   nil)
 
-(defun mv-replay (mid p want)
+(defun mv-replay (mid p want lookahead)
   "apply the display list tags of MID from P until WANT frames are done. A place whose object a
-   later tag removes again makes no object."
-  (declare (type u16 mid want) (type u32 p))
+   later tag removes again makes no object. When LOOKAHEAD is 1, pass 0 also scans frame WANT+1."
+  (declare (type u16 mid want lookahead) (type u32 p))
   (let ((end (aref *mv-end* mid)) (start p) (from (aref *mv-frame* mid)))
     (declare (type u32 end start) (type u16 from))
     (setq *mv-gone-n* (+ *mv-gone-n* 1))
@@ -1032,7 +1032,8 @@
       (setf (aref *mv-frame* mid) from)
       (setq p start)
       (loop while (and (< p end)
-                       (< (aref *mv-frame* mid) (if (= pass 0) (+ want 1) want))) do
+                       (< (aref *mv-frame* mid)
+                          (if (= pass 0) (wrap 16 (+ want lookahead)) want))) do
         (let* ((cl (le16 p)) (tt (ash cl -6)) (tl (logand cl #x3F)) (hdr 2) (pay 0) (d 0))
           (declare (type u32 cl tt tl hdr pay) (type u16 d))
           (when (= tl #x3F) (setq tl (le32 (+ p 2)) hdr 6))
@@ -1189,7 +1190,7 @@
     (declare (type u32 old-dict))
     (setq *mv-cur-dict* (aref *mv-dict* mid))
   (when (> mid 0) (hle-movie-clip-tick mid))
-  (when (= (aref *mv-playing* mid) 1)
+  (when (or (= (aref *mv-playing* mid) 1) (= (aref *mv-frame* mid) 0))
    (let ((done 0) (passes 0))
     (declare (type u32 done passes))
     (setq *fa-n* 0)
@@ -1312,51 +1313,54 @@
       (setq *mv-cur-dict* (aref *mv-dict* mid))
       (cond
         ((> target now)
-         (when (> want now) (mv-replay mid (mv-frame-start mid now) want)))
+         (when (> want now) (mv-replay mid (mv-frame-start mid now) want 1)))
         (t
          (mv-rewind mid target)
          (when (< target now)
            (setf (aref *mv-frame* mid) 0)
-           (mv-replay mid (aref *mv-start* mid) want))))
+           (mv-replay mid (aref *mv-start* mid) want 1))))
       (setf (aref *mv-cursor* mid) to
             (aref *mv-frame* mid) want)
       (hle-movie-frame *rt-avm1* mid)
       (setq *mv-cur-dict* old-dict)))
   nil)
 
-(defun mv-goto-stop (mid target)
-  "seek MID to 1-based TARGET, apply its display list tags without re-entering movie-step, and stop"
-  (declare (type u16 mid target))
-  (when (or (>= mid +mv-max+) (= (aref *mv-used* mid) 0)) (return-from mv-goto-stop nil))
+(defun mv-goto-now (mid target play)
+  "seek MID to 1-based TARGET, apply its display list and actions synchronously, and set playing to PLAY"
+  (declare (type u16 mid target play))
+  (when (or (>= mid +mv-max+) (= (aref *mv-used* mid) 0)) (return-from mv-goto-now nil))
   (when (= (aref *mv-start* mid) 0)
     (setf (aref *mv-cursor* mid) 0
           (aref *mv-frame* mid) 1
-          (aref *mv-playing* mid) 0)
-    (return-from mv-goto-stop nil))
+          (aref *mv-playing* mid) play)
+    (return-from mv-goto-now nil))
   (let ((total (aref *mv-total* mid)) (now (aref *mv-frame* mid)))
     (declare (type u16 total now))
-    (when (< total 1) (return-from mv-goto-stop nil))
+    (when (< total 1) (return-from mv-goto-now nil))
     (when (< target 1) (setq target 1))
     (when (> target total) (setq target total))
-    (setf (aref *mv-playing* mid) 0)
+    (setf (aref *mv-playing* mid) play)
+    (when (= target now)
+      (return-from mv-goto-now nil))
     (let ((to (mv-frame-start mid target)) (old-dict *mv-cur-dict*))
       (declare (type u32 to old-dict))
       (setq *mv-cur-dict* (aref *mv-dict* mid))
       (cond
         ((> target now)
-         (mv-replay mid (mv-frame-start mid now) target))
+         (mv-replay mid (mv-frame-start mid now) target 0))
         ((< target now)
          (mv-rewind mid target)
          (setf (aref *mv-frame* mid) 0)
-         (mv-replay mid (aref *mv-start* mid) target)))
+         (mv-replay mid (aref *mv-start* mid) target 0)))
       (setf (aref *mv-cursor* mid) to
             (aref *mv-frame* mid) target)
       (hle-movie-frame *rt-avm1* mid)
-      (when (and (= *rt-vm* +vm-avm1+) (/= target now))
+      (when (= *rt-vm* +vm-avm1+)
         (let ((p (mv-frame-start mid (wrap 16 (- target 1))))
               (end (aref *mv-end* mid)) (done 0))
           (declare (type u32 p end done))
-          (loop while (and (= done 0) (< p end) (= *rt-stop* +rt-ok+)) do
+          (loop while (and (= done 0) (< p end) (= *rt-stop* +rt-ok+)
+                           (= (aref *mv-frame* mid) target)) do
             (let* ((cl (le16 p)) (tt (ash cl -6)) (tl (logand cl #x3F)) (hdr 2) (pay 0))
               (declare (type u32 cl tt tl hdr pay))
               (when (= tl #x3F) (setq tl (le32 (+ p 2)) hdr 6))
@@ -1368,6 +1372,11 @@
                  (hle-avm1-run-block mid pay tl)))))))
       (setq *mv-cur-dict* old-dict)))
   nil)
+
+(defun mv-goto-stop (mid target)
+  "seek MID to 1-based TARGET, apply its display list tags without re-entering movie-step, and stop"
+  (declare (type u16 mid target))
+  (mv-goto-now mid target 0))
 
 (defun mv-show-frame (mid target play)
   "seek MID to 1-based TARGET, apply its frame tags and leave it stopped or playing"

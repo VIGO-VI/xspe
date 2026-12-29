@@ -2892,7 +2892,13 @@
               v0 (aref (isa.avm1:avm1-vals cpu) at))))
     (cond
       ((or (= t0 isa.avm1:+t-undef+) (= t0 isa.avm1:+t-null+))
-       (hle-avm1-fn-bare cpu base))
+       (let ((o (isa.avm1:avm1-make-obj cpu 8)))
+         (declare (type u32 o))
+         (when (and (/= o 0) (/= *avm1-object-proto* 0))
+           (isa.avm1:avm1-obj-set-proto o *avm1-object-proto*))
+         (if (/= o 0)
+             (hle-avm1-ret cpu base isa.avm1:+t-obj+ (wrap 64 o))
+             (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0))))
       ((or (= t0 isa.avm1:+t-obj+) (= t0 isa.avm1:+t-arr+)
            (= t0 isa.avm1:+t-fn+))
        (hle-avm1-ret cpu base t0 v0))
@@ -5270,11 +5276,11 @@
                                       (aref (isa.avm1:avm1-tags cpu) arg0)
                                       (aref (isa.avm1:avm1-vals cpu) arg0)))))
           ((and (= nargs 1) (mov-name-is name "gotoAndPlay"))
-           (mv-goto mid (wrap 16 (hle-goto-frame-value
-                                 cpu mid
-                                 (aref (isa.avm1:avm1-tags cpu) arg0)
-                                 (aref (isa.avm1:avm1-vals cpu) arg0)))
-                    1))
+           (mv-goto-now mid (wrap 16 (hle-goto-frame-value
+                                      cpu mid
+                                      (aref (isa.avm1:avm1-tags cpu) arg0)
+                                      (aref (isa.avm1:avm1-vals cpu) arg0)))
+                        1))
           ((mov-name-is name "startDrag")
            (hle-avm1-start-drag cpu mid nargs arg0)
            (return-from hle-avm1-call-method
@@ -13218,6 +13224,8 @@
                                                      (wrap 64 ctor-obj))
                          0))
          (ctor-kind (if (/= ctor-obj 0) (hle-avm1-class-kind cpu ctor-tag ctor-obj) 0))
+         (is-obj (and (= name-str 1)
+                      (or (mov-name-is name "Object") (= ctor-kind 7))))
          (is-arr (and (= name-str 1)
                       (or (mov-name-is name "Array") (= ctor-kind 14))))
          (is-str (and (= name-str 1)
@@ -13255,7 +13263,7 @@
     (declare (type u16 sp nt ct base) (type u32 nargs name ctor-obj ctor-kind)
              (type u32 name-str ctor-proto) (type u8 ctor-tag))
     ;; a guest function constructor: make an instance and enter its body
-    (unless (or is-arr is-str is-num is-bool is-date is-fn is-xml is-xmlnode
+    (unless (or is-obj is-arr is-str is-num is-bool is-date is-fn is-xml is-xmlnode
                 is-bd is-matrix is-rect is-point is-ct is-tr)
       (let ((fn (if (= (aref (isa.avm1:avm1-tags cpu) nt) isa.avm1:+t-str+)
                     (let ((g (isa.avm1:avm1-globals cpu))
@@ -13286,6 +13294,9 @@
             (isa.avm1:avm1-frame-set-this cpu o)
             (isa.avm1:avm1-frame-set-ctor cpu 1)
             (return-from hle-avm1-new-object 1)))))
+    (when is-obj
+      (return-from hle-avm1-new-object
+        (hle-avm1-fn-object-call cpu base nargs)))
     (when (and is-fn (>= nargs 1))
       (let ((at (wrap 16 (- (+ (wrap 32 base) nargs) 1))))
         (declare (type u16 at))
@@ -13418,31 +13429,35 @@
                       (aref (isa.avm1:avm1-vals cpu) base) 0)
                 (setf (isa.avm1:avm1-sp cpu) (wrap 16 (+ base 1)))
                 1)
-              (if (and (= kind 19) (>= nargs 1))
-                  (let ((at (wrap 16 (- (+ (wrap 32 base) nargs) 1))))
-                    (declare (type u16 at))
-                    (setf (aref (isa.avm1:avm1-tags cpu) base)
-                          (aref (isa.avm1:avm1-tags cpu) at)
-                          (aref (isa.avm1:avm1-vals cpu) base)
-                          (aref (isa.avm1:avm1-vals cpu) at))
-                    (setf (isa.avm1:avm1-sp cpu) (wrap 16 (+ base 1)))
-                    1)
-                  (let ((o (hle-avm1-construct-builtin
-                            cpu kind base nargs
-                            (if (/= ctor 0)
-                                (isa.avm1:avm1-prototype-of
-                                 cpu ctor-tag (wrap 64 ctor))
-                                0))))
-                    (declare (type u32 o))
-                    (setf (isa.avm1:avm1-sp cpu) base)
-                    (if (/= o 0)
-                        (setf (aref (isa.avm1:avm1-tags cpu) base)
-                              (if (= kind 14) isa.avm1:+t-arr+ isa.avm1:+t-obj+)
-                              (aref (isa.avm1:avm1-vals cpu) base) (wrap 64 o))
-                        (setf (aref (isa.avm1:avm1-tags cpu) base) isa.avm1:+t-undef+
-                              (aref (isa.avm1:avm1-vals cpu) base) 0))
-                    (setf (isa.avm1:avm1-sp cpu) (wrap 16 (+ base 1)))
-                    1))))
+              (cond
+                ((= kind 7)
+                 (hle-avm1-fn-object-call cpu base nargs))
+                ((and (= kind 19) (>= nargs 1))
+                 (let ((at (wrap 16 (- (+ (wrap 32 base) nargs) 1))))
+                   (declare (type u16 at))
+                   (setf (aref (isa.avm1:avm1-tags cpu) base)
+                         (aref (isa.avm1:avm1-tags cpu) at)
+                         (aref (isa.avm1:avm1-vals cpu) base)
+                         (aref (isa.avm1:avm1-vals cpu) at))
+                   (setf (isa.avm1:avm1-sp cpu) (wrap 16 (+ base 1)))
+                   1))
+                (t
+                 (let ((o (hle-avm1-construct-builtin
+                           cpu kind base nargs
+                           (if (/= ctor 0)
+                               (isa.avm1:avm1-prototype-of
+                                cpu ctor-tag (wrap 64 ctor))
+                               0))))
+                   (declare (type u32 o))
+                   (setf (isa.avm1:avm1-sp cpu) base)
+                   (if (/= o 0)
+                       (setf (aref (isa.avm1:avm1-tags cpu) base)
+                             (if (= kind 14) isa.avm1:+t-arr+ isa.avm1:+t-obj+)
+                             (aref (isa.avm1:avm1-vals cpu) base) (wrap 64 o))
+                       (setf (aref (isa.avm1:avm1-tags cpu) base) isa.avm1:+t-undef+
+                             (aref (isa.avm1:avm1-vals cpu) base) 0))
+                   (setf (isa.avm1:avm1-sp cpu) (wrap 16 (+ base 1)))
+                   1)))))
         (let ((o (isa.avm1:avm1-new-instance cpu fn)))
           (declare (type u32 o))
           (when (= o 0)
@@ -14452,11 +14467,11 @@
            (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0))
           ((and (= len 11) (bytes= ea "gotoAndPlay") (>= nargs 1))
            (let ((idx (wrap 16 (+ base (- nargs 1)))))
-             (mv-goto mid (wrap 16 (hle-goto-frame-value
-                                   cpu mid
-                                   (aref (isa.avm1:avm1-tags cpu) idx)
-                                   (aref (isa.avm1:avm1-vals cpu) idx)))
-                      1))
+             (mv-goto-now mid (wrap 16 (hle-goto-frame-value
+                                        cpu mid
+                                        (aref (isa.avm1:avm1-tags cpu) idx)
+                                        (aref (isa.avm1:avm1-vals cpu) idx)))
+                          1))
            (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0))
           ((and (= len 11) (bytes= ea "gotoAndStop") (>= nargs 1))
            (let ((idx (wrap 16 (+ base (- nargs 1)))))
@@ -15627,9 +15642,7 @@
         (declare (type u32 f))
         (if (and (= tg isa.avm1:+t-str+) (= f 0))
             0
-            (progn (if (= play 0)
-                       (mv-goto-stop mid (wrap 16 (+ f bias)))
-                       (mv-goto mid (wrap 16 (+ f bias)) 1))
+            (progn (mv-goto-now mid (wrap 16 (+ f bias)) (wrap 16 play))
                    1))))))
 
 ;;; AVM2 HLE

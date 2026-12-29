@@ -1293,6 +1293,9 @@
         (declare (type u16 m))
         (when (/= m +mv-none+)
           (setq h (mv-sig-mix h (wrap 64 level)))
+          (hle-movie-root-matrix m)
+          (dotimes (k 6)
+            (setq h (mv-sig-mix h (wrap 64 (aref *mx-stack* k)))))
           (setq h (movie-node-sig m 0 h))
           (when (= h 0) (return-from movie-render-sig 0))))
       (setq level (+ level 1)))
@@ -1308,10 +1311,8 @@
       (let ((m (mv-level-get level)))
         (declare (type u16 m))
         (when (/= m +mv-none+)
-          ;; every level root draws in stage coordinates
-          (setf (aref *mx-stack* 0) #x10000 (aref *mx-stack* 1) 0
-                (aref *mx-stack* 2) 0 (aref *mx-stack* 3) #x10000
-                (aref *mx-stack* 4) 0 (aref *mx-stack* 5) 0)
+          ;; every level root draws with its own MovieClip transform
+          (hle-movie-root-matrix m)
           (setq *mx-base* 0 *movie-avm2-clip* 0 *clip-cur* 0)
           (movie-draw m 0)
           (setq *mx-base* 0)

@@ -199,8 +199,13 @@
                           (avm1-rval cpu pr) 0)))
               (setq pr (+ pr 1)))
             (when (/= (logand fl #x0080) 0)
-              (setf (avm1-rtag cpu pr) +t-undef+
-                    (avm1-rval cpu pr) 0)
+              (let ((pk (avm1-lit cpu "_parent")))
+                (declare (type (unsigned-byte 32) pk))
+                (if (and (/= this-obj 0) (/= pk 0) (= (avm1-obj-get this-obj pk) 1))
+                    (setf (avm1-rtag cpu pr) *avm1-res-tag*
+                          (avm1-rval cpu pr) *avm1-res-val*)
+                    (setf (avm1-rtag cpu pr) +t-undef+
+                          (avm1-rval cpu pr) 0)))
               (setq pr (+ pr 1)))
             (when (/= (logand fl #x0100) 0)
               (setf (avm1-rtag cpu pr) +t-obj+

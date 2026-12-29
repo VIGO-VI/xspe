@@ -384,9 +384,13 @@
 (defconstant +hle-avm1-acc-text-get+ #xC022)
 (defconstant +hle-avm1-acc-htmltext-get+ #xC023)
 (defconstant +hle-avm1-acc-html-get+ #xC024)
+(defconstant +hle-avm1-acc-mc-width-get+ #xC025)
+(defconstant +hle-avm1-acc-mc-height-get+ #xC026)
 (defconstant +hle-avm1-acc-text-set+ #xC032)
 (defconstant +hle-avm1-acc-htmltext-set+ #xC033)
 (defconstant +hle-avm1-acc-html-set+ #xC034)
+(defconstant +hle-avm1-acc-mc-width-set+ #xC035)
+(defconstant +hle-avm1-acc-mc-height-set+ #xC036)
 (defparameter *hf-mid* 0)
 (defparameter *hf-buf* 0)
 (defparameter *hf-out* 0)
@@ -597,8 +601,6 @@
     (mov-prop-set-int cpu o "_currentframe" 1)
     (mov-prop-set-int cpu o "_framesloaded" (aref *mv-total* mid))
     (mov-prop-set-int cpu o "_totalframes" (aref *mv-total* mid))
-    (mov-prop-set-int cpu o "_width" 0)
-    (mov-prop-set-int cpu o "_height" 0)
     (mov-prop-set-int cpu o "_soundbuftime" 0)
     (mov-prop-set-int cpu o "_highquality" 2)
     (mov-prop-set-lit cpu o "_name" "")
@@ -6254,6 +6256,10 @@
          (hle-avm1-tf-acc-get-htmltext cpu o))
         ((= token +hle-avm1-acc-html-get+)
          (hle-avm1-tf-acc-get-html cpu o))
+        ((= token +hle-avm1-acc-mc-width-get+)
+         (hle-avm1-mc-dim-acc-get cpu o 0))
+        ((= token +hle-avm1-acc-mc-height-get+)
+         (hle-avm1-mc-dim-acc-get cpu o 1))
         (t (hle-avm1-rect-accessor-get cpu o token)))
   nil)
 
@@ -6284,6 +6290,10 @@
          (hle-avm1-tf-acc-set-htmltext cpu o tag val))
         ((= token +hle-avm1-acc-html-set+)
          (hle-avm1-tf-acc-set-html cpu o tag val))
+        ((= token +hle-avm1-acc-mc-width-set+)
+         (hle-avm1-mc-dim-acc-set cpu o 0 tag val))
+        ((= token +hle-avm1-acc-mc-height-set+)
+         (hle-avm1-mc-dim-acc-set cpu o 1 tag val))
         (t (hle-avm1-rect-accessor-set cpu o token tag val)))
   nil)
 
@@ -13526,6 +13536,14 @@
               *avm1-movieclip-proto* mcproto
               *avm1-textformat-proto* tfproto)
         (isa.avm1:avm1-obj-set-proto mcproto objproto)
+        (isa.avm1:avm1-obj-set cpu mcproto (make-avm1-lit cpu "_width")
+                              isa.avm1:+t-acc+
+                              (logior +hle-avm1-acc-mc-width-get+
+                                      (ash +hle-avm1-acc-mc-width-set+ 16)))
+        (isa.avm1:avm1-obj-set cpu mcproto (make-avm1-lit cpu "_height")
+                              isa.avm1:+t-acc+
+                              (logior +hle-avm1-acc-mc-height-get+
+                                      (ash +hle-avm1-acc-mc-height-set+ 16)))
         (isa.avm1:avm1-obj-set-proto mclproto objproto)
         (isa.avm1:avm1-obj-set-proto lvproto objproto)
         (isa.avm1:avm1-obj-set-proto soproto objproto)
@@ -14228,9 +14246,15 @@
                 (let ((co (aref *mv-obj* cm)))
                   (declare (type u32 co))
                   (when (and (/= co 0) (= (isa.avm1:avm1-obj-get co name-ea) 1))
-                    (return-from hle-avm1-resolve
-                      (hle-avm1-ret cpu sp isa.avm1:*avm1-res-tag*
-                                    isa.avm1:*avm1-res-val*)))
+                    (if (= isa.avm1:*avm1-res-tag* isa.avm1:+t-acc+)
+                        (let ((tok (wrap 32 (logand isa.avm1:*avm1-res-val* #xFFFF))))
+                          (declare (type u32 tok))
+                          (hle-avm1-acc-get cpu co tok)
+                          (return-from hle-avm1-resolve
+                            (hle-avm1-ret cpu sp *hle-avm1-atag* *hle-avm1-aval*)))
+                        (return-from hle-avm1-resolve
+                          (hle-avm1-ret cpu sp isa.avm1:*avm1-res-tag*
+                                        isa.avm1:*avm1-res-val*))))
                   (setq cm (aref *mv-parent* cm) lvl (+ lvl 1)))))
         ;; an undeclared variable reads as undefined, as AVM1 does
         (return-from hle-avm1-resolve (hle-avm1-ret cpu sp isa.avm1:+t-undef+ 0))))
@@ -14867,6 +14891,83 @@
                        isa.avm1:+t-str+ (wrap 64 ns))))))))))))
   nil)
 
+(defun hle-movie-root-matrix (mid)
+  "load the MovieClip transform of level root MID into *MX-STACK* slot 0"
+  (declare (type u16 mid))
+  (setf (aref *mx-stack* 0) #x10000 (aref *mx-stack* 1) 0
+        (aref *mx-stack* 2) 0 (aref *mx-stack* 3) #x10000
+        (aref *mx-stack* 4) 0 (aref *mx-stack* 5) 0)
+  (when (and (= *rt-vm* +vm-avm1+) (< mid +mv-max+))
+    (let ((o (aref *mv-obj* mid)))
+      (declare (type u32 o))
+      (when (/= o 0)
+        (let* ((cpu *rt-avm1*)
+               (xv (mov-get-f64 cpu o "_x"))
+               (yv (mov-get-f64 cpu o "_y"))
+               (xs (mov-get-f64 cpu o "_xscale"))
+               (ys (mov-get-f64 cpu o "_yscale"))
+               (rot (mov-get-f64 cpu o "_rotation")))
+          (declare (type isa.avm1:avm1 cpu) (type u64 xv yv xs ys rot))
+          (when (fnan-p :f64 xv) (setq xv 0))
+          (when (fnan-p :f64 yv) (setq yv 0))
+          (when (fnan-p :f64 xs) (setq xs (fconst :f64 100.0d0)))
+          (when (fnan-p :f64 ys) (setq ys (fconst :f64 100.0d0)))
+          (when (fnan-p :f64 rot) (setq rot 0))
+          (when (= (flt :f64 (fconst :f64 1000000.0d0) xv) 1) (setq xv (fconst :f64 1000000.0d0)))
+          (when (= (flt :f64 xv (fconst :f64 -1000000.0d0)) 1) (setq xv (fconst :f64 -1000000.0d0)))
+          (when (= (flt :f64 (fconst :f64 1000000.0d0) yv) 1) (setq yv (fconst :f64 1000000.0d0)))
+          (when (= (flt :f64 yv (fconst :f64 -1000000.0d0)) 1) (setq yv (fconst :f64 -1000000.0d0)))
+          (when (= (flt :f64 (fconst :f64 10000.0d0) xs) 1) (setq xs (fconst :f64 10000.0d0)))
+          (when (= (flt :f64 xs (fconst :f64 -10000.0d0)) 1) (setq xs (fconst :f64 -10000.0d0)))
+          (when (= (flt :f64 (fconst :f64 10000.0d0) ys) 1) (setq ys (fconst :f64 10000.0d0)))
+          (when (= (flt :f64 ys (fconst :f64 -10000.0d0)) 1) (setq ys (fconst :f64 -10000.0d0)))
+          (let ((saf (fdiv :f64 :rne
+                           (fmul :f64 :rne xs (fconst :f64 65536.0d0))
+                           (fconst :f64 100.0d0)))
+                (sdf (fdiv :f64 :rne
+                           (fmul :f64 :rne ys (fconst :f64 65536.0d0))
+                           (fconst :f64 100.0d0))))
+            (declare (type u64 saf sdf))
+            (if (fzero-p :f64 rot)
+                (setf (aref *mx-stack* 0)
+                      (wrap 32 (fcvt-to-int :f64 :rtz saf -2147483648 2147483647))
+                      (aref *mx-stack* 1) 0
+                      (aref *mx-stack* 2) 0
+                      (aref *mx-stack* 3)
+                      (wrap 32 (fcvt-to-int :f64 :rtz sdf -2147483648 2147483647)))
+                (let* ((rad (fdiv :f64 :rne
+                                  (fmul :f64 :rne rot
+                                        (fconst :f64 3.141592653589793))
+                                  (fconst :f64 180.0)))
+                       (co (fcos :f64 rad))
+                       (si (fsin :f64 rad)))
+                  (declare (type u64 rad co si))
+                  (setf (aref *mx-stack* 0)
+                        (wrap 32 (fcvt-to-int :f64 :rtz
+                                              (fmul :f64 :rne saf co)
+                                              -2147483648 2147483647))
+                        (aref *mx-stack* 1)
+                        (wrap 32 (fcvt-to-int :f64 :rtz
+                                              (fmul :f64 :rne saf si)
+                                              -2147483648 2147483647))
+                        (aref *mx-stack* 2)
+                        (wrap 32 (fcvt-to-int :f64 :rtz
+                                              (fmul :f64 :rne sdf (fneg :f64 si))
+                                              -2147483648 2147483647))
+                        (aref *mx-stack* 3)
+                        (wrap 32 (fcvt-to-int :f64 :rtz
+                                              (fmul :f64 :rne sdf co)
+                                              -2147483648 2147483647)))))
+            (setf (aref *mx-stack* 4)
+                  (wrap 32 (fcvt-to-int :f64 :rtz
+                                        (fmul :f64 :rne xv (fconst :f64 20.0d0))
+                                        -2147483648 2147483647))
+                  (aref *mx-stack* 5)
+                  (wrap 32 (fcvt-to-int :f64 :rtz
+                                        (fmul :f64 :rne yv (fconst :f64 20.0d0))
+                                        -2147483648 2147483647))))))))
+  nil)
+
 (defun hle-movie-sync (cpu mid e)
   "write the MovieClip properties of MID into display entry E"
   (declare (type isa.avm1:avm1 cpu) (type u16 mid) (type u32 e))
@@ -15035,6 +15136,108 @@
                 (when (= ok 1) (setq res (wrap 32 (aref *rt-sym-chars* i)))))))
           res))))
 
+(defun hle-avm1-mc-dim-f64 (cpu mid axis)
+  "live width (AXIS=0) or height (AXIS=1) of MovieClip MID in parent pixels"
+  (declare (type isa.avm1:avm1 cpu) (type u16 mid) (type u32 axis))
+  (when (or (>= mid +mv-max+) (= (aref *mv-used* mid) 0))
+    (return-from hle-avm1-mc-dim-f64 0))
+  (let ((old-base *mx-base*)
+        (old-any *cb-any*)
+        (old-x0 *cb-minx*) (old-x1 *cb-maxx*)
+        (old-y0 *cb-miny*) (old-y1 *cb-maxy*)
+        (m0 (aref *mx-stack* 0)) (m1 (aref *mx-stack* 1))
+        (m2 (aref *mx-stack* 2)) (m3 (aref *mx-stack* 3))
+        (m4 (aref *mx-stack* 4)) (m5 (aref *mx-stack* 5))
+        (n0 (aref *mx-stack* 6)) (n1 (aref *mx-stack* 7))
+        (n2 (aref *mx-stack* 8)) (n3 (aref *mx-stack* 9))
+        (n4 (aref *mx-stack* 10)) (n5 (aref *mx-stack* 11))
+        (res 0))
+    (declare (type u32 old-base old-any axis m0 m1 m2 m3 m4 m5 n0 n1 n2 n3 n4 n5)
+             (type s32 old-x0 old-x1 old-y0 old-y1)
+             (type u64 res))
+    (setf (aref *mx-stack* 0) #x10000 (aref *mx-stack* 1) 0
+          (aref *mx-stack* 2) 0 (aref *mx-stack* 3) #x10000
+          (aref *mx-stack* 4) 0 (aref *mx-stack* 5) 0)
+    (cb-reset)
+    (if (= mid 0)
+        (movie-bounds 0 0)
+        (let ((par (aref *mv-parent* mid))
+              (found 0))
+          (declare (type u16 par) (type u32 found))
+          (when (< par +mv-max+)
+            (let ((n (aref *mv-count* par))
+                  (base (dl-base par)))
+              (declare (type u16 n) (type u32 base))
+              (dotimes (i n)
+                (let ((e (+ base (* i +dl-size+))))
+                  (declare (type u32 e))
+                  (when (and (= found 0) (= (aref *dl* (+ e +dl-child+)) mid))
+                    (hle-movie-sync cpu par e)
+                    (mx-compose 1 (+ e +dl-mat+))
+                    (setq found 1))))))
+          (when (= found 0)
+            (setf (aref *mx-stack* 6) #x10000 (aref *mx-stack* 7) 0
+                  (aref *mx-stack* 8) 0 (aref *mx-stack* 9) #x10000
+                  (aref *mx-stack* 10) 0 (aref *mx-stack* 11) 0))
+          (movie-bounds mid 1)))
+    (when (= *cb-any* 1)
+      (let ((span (if (= axis 0)
+                      (wrap 32 (- *cb-maxx* *cb-minx*))
+                      (wrap 32 (- *cb-maxy* *cb-miny*)))))
+        (declare (type s32 span))
+        (setq res (fdiv :f64 :rne (int-to-f :f64 :rne span) (fconst :f64 65536.0d0)))))
+    (setf (aref *mx-stack* 0) m0 (aref *mx-stack* 1) m1
+          (aref *mx-stack* 2) m2 (aref *mx-stack* 3) m3
+          (aref *mx-stack* 4) m4 (aref *mx-stack* 5) m5
+          (aref *mx-stack* 6) n0 (aref *mx-stack* 7) n1
+          (aref *mx-stack* 8) n2 (aref *mx-stack* 9) n3
+          (aref *mx-stack* 10) n4 (aref *mx-stack* 11) n5)
+    (setq *mx-base* old-base
+          *cb-any* old-any
+          *cb-minx* old-x0 *cb-maxx* old-x1
+          *cb-miny* old-y0 *cb-maxy* old-y1)
+    res))
+
+(defun hle-avm1-mc-dim-acc-get (cpu o axis)
+  "accessor getter for MovieClip _width (AXIS=0) / _height (AXIS=1)"
+  (declare (type isa.avm1:avm1 cpu) (type u32 o axis))
+  (let ((mid (mov-of-obj o)))
+    (declare (type u16 mid))
+    (if (= mid #xFFFF)
+        (setq *hle-avm1-atag* isa.avm1:+t-int+ *hle-avm1-aval* 0)
+        (setq *hle-avm1-atag* isa.avm1:+t-num+
+              *hle-avm1-aval* (hle-avm1-mc-dim-f64 cpu mid axis))))
+  nil)
+
+(defun hle-avm1-mc-dim-acc-set (cpu o axis tag val)
+  "accessor setter for MovieClip _width (AXIS=0) / _height (AXIS=1)"
+  (declare (type isa.avm1:avm1 cpu) (type u32 o axis) (type u8 tag) (type u64 val))
+  (let ((mid (mov-of-obj o)))
+    (declare (type u16 mid))
+    (when (/= mid #xFFFF)
+      (let ((want (hle-avm1-to-num tag val))
+            (cur (hle-avm1-mc-dim-f64 cpu mid axis)))
+        (declare (type u64 want cur))
+        (when (and (not (fnan-p :f64 want)) (not (finf-p :f64 want)))
+          (if (= (flt :f64 (fconst :f64 0.0d0) cur) 1)
+              (let ((sc (if (= axis 0)
+                            (mov-get-f64 cpu o "_xscale")
+                            (mov-get-f64 cpu o "_yscale"))))
+                (declare (type u64 sc))
+                (when (fnan-p :f64 sc) (setq sc (fconst :f64 100.0d0)))
+                (let ((nsc (if (fzero-p :f64 want)
+                               0
+                               (fdiv :f64 :rne (fmul :f64 :rne sc want) cur))))
+                  (declare (type u64 nsc))
+                  (if (= axis 0)
+                      (mov-prop-set-num cpu o "_xscale" nsc)
+                      (mov-prop-set-num cpu o "_yscale" nsc))))
+              (when (fzero-p :f64 want)
+                (if (= axis 0)
+                    (mov-prop-set-num cpu o "_xscale" 0)
+                    (mov-prop-set-num cpu o "_yscale" 0))))))))
+  nil)
+
 (defun mov-prop-get (cpu mid idx)
   "GetProperty: push property IDX of MID"
   (declare (type isa.avm1:avm1 cpu) (type u16 mid) (type u32 idx))
@@ -15050,8 +15253,8 @@
               ((= idx 5) (mov-get-push cpu o "_totalframes"))
               ((= idx 6) (mov-get-push cpu o "_alpha"))
               ((= idx 7) (mov-get-push cpu o "_visible"))
-              ((= idx 8) (mov-get-push cpu o "_width"))
-              ((= idx 9) (mov-get-push cpu o "_height"))
+              ((= idx 8) (hle-push cpu isa.avm1:+t-num+ (hle-avm1-mc-dim-f64 cpu mid 0)))
+              ((= idx 9) (hle-push cpu isa.avm1:+t-num+ (hle-avm1-mc-dim-f64 cpu mid 1)))
               ((= idx 10) (mov-get-push cpu o "_rotation"))
               ((= idx 11) (mov-get-push cpu o "_target"))
               ((= idx 12) (mov-get-push cpu o "_framesloaded"))
@@ -15275,10 +15478,10 @@
                  ((= op #x9F) (mv-goto-frame2 cpu mid pc))
                  (t 0))))
         ((or (and (>= kind #xC001) (<= kind #xC00E))
-             (and (>= kind #xC01F) (<= kind #xC024)))
+             (and (>= kind #xC01F) (<= kind #xC026)))
          (hle-avm1-acc-native-get cpu kind))
         ((or (and (>= kind #xC011) (<= kind #xC01E))
-             (and (>= kind #xC02F) (<= kind #xC034)))
+             (and (>= kind #xC02F) (<= kind #xC036)))
          (hle-avm1-acc-native-set cpu kind))
         (t 0)))
 
@@ -24159,8 +24362,8 @@
         (aref *tx-mat* 4) 0 (aref *tx-mat* 5) 0)
   (let ((len (hle-avm2-str-length s)) (i 0)
         (penx (* x 20)) (peny (* y 20))
-        (height (* size 20)) (advance (* size 12)) (lineh (* size 24)))
-    (declare (type u32 len i) (type s32 penx peny height advance lineh))
+        (height (* size 20)) (lineh (* size 24)))
+    (declare (type u32 len i) (type s32 penx peny height lineh))
     (loop while (< i len) do
       (let ((c (hle-avm2-str-byte s i)))
         (declare (type u32 c))
@@ -24172,7 +24375,9 @@
                  (declare (type u32 g))
                  (when (/= g #xFFFFFFFF)
                    (glyph-draw (wrap 32 font-id) g height penx peny color #xFFFFFFFF))
-                 (setq penx (+ penx advance))))))
+                 (setq penx (sext 32 (wrap 32 (+ penx
+                                                 (font-glyph-advance
+                                                  (wrap 16 font-id) c height)))))))))
       (setq i (+ i 1))))
   nil)
 

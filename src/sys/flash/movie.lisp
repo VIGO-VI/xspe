@@ -2025,9 +2025,7 @@
 
 (defun button-input ()
   "update the buttons of all visible display lists from the pointer"
-  (setf (aref *mx-stack* 0) #x10000 (aref *mx-stack* 1) 0
-        (aref *mx-stack* 2) 0 (aref *mx-stack* 3) #x10000
-        (aref *mx-stack* 4) 0 (aref *mx-stack* 5) 0)
+  (hle-movie-root-matrix 0)
   (button-input-movie 0 0))
 
 ;;; ---- keyboard ---------------------------------------------------------

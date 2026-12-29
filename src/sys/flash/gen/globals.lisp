@@ -191,9 +191,10 @@
       *rt-sym-name-ea* *rt-sym-name-len* *rt-sym-next* *rt-sym-of* *rt-vm* *s3-gaps* *sc-len* *sc-n* *sc-name*
       *sc-p* *sc-start* *se-count* *se-head* *se-line* *se-live* *se-next* *se-over* *se-style* *se-tail*
       *se-x0* *se-x1* *se-y0* *se-y1* *sf-bh* *sf-bmp* *sf-bw* *sf-color* *sf-focal* *sf-gcolor* *sf-gn*
-      *sf-gratio* *sf-kind* *sf-last* *sf-mat* *sf-n* *sf-smooth* *sf-spread* *sl-color* *sl-last* *sl-n*
-      *sl-width* *snd-bits* *snd-ch* *snd-co* *snd-done* *snd-ea* *snd-ecount* *snd-loops* *snd-n* *snd-on*
-      *snd-out* *snd-owner* *snd-pan* *snd-pos* *snd-rate* *snd-step* *snd-tobj* *snd-vol* *snd-wend* *snd-win*
-      *sort-ftag* *sort-fval* *sort-keys* *sort-nf* *sort-opt* *timer-clock* *timer-due* *timer-fn* *timer-int*
-      *timer-used* *tree-area* *tree-kid* *tree-loose* *tree-names* *tree-new* *tree-point* *tree-sym-dict*
-      *tx-mat* *vm2-err* *vm2-miss* *vm2-miss-n* *vm2-native-dom* *vm2-sync* *xb-cap* *xb-ea* *xb-n* *xml-gone*)))
+      *sf-gratio* *sf-kind* *sf-last* *sf-mat* *sf-n* *sf-smooth* *sf-spread* *sl-color* *sl-head* *sl-last*
+      *sl-n* *sl-tail* *sl-width* *snd-bits* *snd-ch* *snd-co* *snd-done* *snd-ea* *snd-ecount* *snd-loops*
+      *snd-n* *snd-on* *snd-out* *snd-owner* *snd-pan* *snd-pos* *snd-rate* *snd-step* *snd-tobj* *snd-vol*
+      *snd-wend* *snd-win* *sort-ftag* *sort-fval* *sort-keys* *sort-nf* *sort-opt* *timer-clock* *timer-due*
+      *timer-fn* *timer-int* *timer-used* *tree-area* *tree-kid* *tree-loose* *tree-names* *tree-new*
+      *tree-point* *tree-sym-dict* *tx-mat* *vm2-err* *vm2-miss* *vm2-miss-n* *vm2-native-dom* *vm2-sync*
+      *xb-cap* *xb-ea* *xb-n* *xml-gone*)))

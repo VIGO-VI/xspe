@@ -1320,6 +1320,7 @@
            (mv-replay mid (aref *mv-start* mid) want))))
       (setf (aref *mv-cursor* mid) to
             (aref *mv-frame* mid) want)
+      (hle-movie-frame *rt-avm1* mid)
       (setq *mv-cur-dict* old-dict)))
   nil)
 
@@ -1350,6 +1351,7 @@
          (mv-replay mid (aref *mv-start* mid) target)))
       (setf (aref *mv-cursor* mid) to
             (aref *mv-frame* mid) target)
+      (hle-movie-frame *rt-avm1* mid)
       (setq *mv-cur-dict* old-dict)))
   nil)
 

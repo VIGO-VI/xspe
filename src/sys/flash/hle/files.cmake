@@ -34,4 +34,5 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/loadswf.lisp
     ${CMAKE_CURRENT_LIST_DIR}/loader.lisp
     ${CMAKE_CURRENT_LIST_DIR}/regex.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/netvid.lisp
     ${CMAKE_CURRENT_LIST_DIR}/roots.lisp)

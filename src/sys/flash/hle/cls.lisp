@@ -38,7 +38,9 @@
       ("GradientBevelFilter" *hle-gradientbevelfilter-class*) ("ShaderFilter" *hle-shaderfilter-class*)
       ("Shader" *hle-shader-class*) ("ShaderData" *hle-shaderdata-class*)
       ("ShaderInput" *hle-shaderinput-class*) ("ShaderParameter" *hle-shaderparameter-class*)
-      ("ShaderJob" *hle-shaderjob-class*)))
+      ("ShaderJob" *hle-shaderjob-class*)
+      ("NetConnection" *hle-netconn-class*) ("NetStream" *hle-netstream-class*)
+      ("Video" *hle-video-class*)))
 
   (defun cls-flat (packages)
     "a list of (package name superclass-name flag-byte interfaces members), in order"

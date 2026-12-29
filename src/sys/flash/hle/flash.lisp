@@ -16942,6 +16942,9 @@
            (setf (isa.avm2:avm2-sp cpu) base)
            (when (/= retp 0) (avm2-push-rt cpu isa.avm2:+t-undef+ 0))
            (return-from hle-avm2-call 1)))))
+    ;; NetConnection, NetStream and Video methods
+    (when (= (hle-netvid-call cpu rtag rval name-ea name-len nargs retp) 1)
+      (return-from hle-avm2-call 1))
     ;; Sound and SoundChannel methods
     (when (and (= rtag isa.avm2:+t-obj+) (/= *hle-sound-class* 0))
       (let ((o (wrap 32 rval))
@@ -20951,6 +20954,8 @@
                                    isa.avm2:*avm2-res-val*))
                (return-from hle-avm2-get
                  (hle-avm2-get-ret cpu isa.avm2:+t-null+ 0))))))))
+  (when (= (hle-netvid-get cpu rtag rval name-ea name-len) 1)
+    (return-from hle-avm2-get 1))
   (when (and (= rtag isa.avm2:+t-obj+) (/= *hle-sound-class* 0))
     (let ((o (wrap 32 rval)))
       (declare (type u32 o))

@@ -235,10 +235,27 @@
       (host-newline)))
   nil)
 
+(defun test-arc ()
+  (let ((i 0))
+    (declare (type u32 i))
+    (loop while (< i 1024) do (mem-write 8 (+ #x7000 i) 0) (setq i (+ i 1))))
+  ;; upper semicircle: M 2,8 A 6,6 0 0 1 14,8 Z -> (8,4) inside red, (8,12) outside 0
+  (let ((n (put-lit #x7600
+             "<svg viewBox=\"0 0 16 16\"><path d=\"M 2 8 A 6 6 0 0 1 14 8 Z\" fill=\"#f00\"/></svg>")))
+    (declare (type u32 n))
+    (let ((rc (svg-render-rgba8 #x7600 n #x7000 16 16)))
+      (declare (type s32 rc))
+      (host-write-string "arc: rc=") (show-s32 rc)
+      (host-write-string " top=") (host-write-udec (mem-read 8 (+ #x7000 (* 4 (+ (* 4 16) 8)))))
+      (host-write-string " bot=") (host-write-udec (mem-read 8 (+ #x7000 (* 4 (+ (* 12 16) 8)))))
+      (host-newline)))
+  nil)
+
 (define-entry lib::main "main" ()
   (test-xml)
   (test-path)
   (test-xf-color)
   (test-rast)
   (test-css-shapes)
-  (test-render))
+  (test-render)
+  (test-arc))

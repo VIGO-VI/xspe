@@ -32,5 +32,5 @@ absolute/relative lines, cubics, quadratics, smooth curves, arcs, and
 
 - `<style>` stylesheet rules and selectors (only inline `style="..."` is parsed).
 - Gradients, `clipPath`, `mask`, and `<text>` via `src/lib/truetype.lisp`.
-- Stroke joins, dash arrays, and arc-to-cubic conversion in `render.lisp`.
+- Stroke joins, dash arrays and arc stroking in `render.lisp` (filled elliptical arcs are supported in `rast.lisp`).
 - End-to-end `dist/mascot.svg` test and optional `core:grv` GPU compute offload (`#5213`).

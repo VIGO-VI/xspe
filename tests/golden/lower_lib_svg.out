@@ -25,3 +25,4 @@ rasthdr: in_r=2
 css: fill=#f00 opacity=0.5 stroke=none
 circle: corner=0 center=255
 doc: rc=0 bg=255 mid=255 ln=255
+arc: rc=0 top=255 bot=0

@@ -302,6 +302,7 @@
                     (setf (aref *svg-g-kind* gi) is-lin
                           (aref *svg-g-nstop* gi) 0
                           (aref *svg-g-spread* gi) +svg-spread-pad+
+                          (aref *svg-g-hasxf* gi) 0
                           (aref *svg-g-id-ea* gi) 0
                           (aref *svg-g-id-len* gi) 0
                           (aref *svg-g-x1* gi) (fconst :f64 0.0d0)
@@ -395,6 +396,9 @@
                       (cond ((svg-name-is vea vlen "repeat") +svg-spread-repeat+)
                             ((svg-name-is vea vlen "reflect") +svg-spread-reflect+)
                             (t +svg-spread-pad+))))
+               ((and (/= cur-grad #xFFFFFFFF) (= in-stop 0) (svg-name-is nea nlen "gradientTransform"))
+                (when (= (svg-xf-parse vea vlen *svg-r-vxf* 0) 1)
+                  (svg-grad-set-xf cur-grad *svg-r-vxf*)))
                ((svg-name-is nea nlen "class")
                 (setq *svg-el-cls-ea* vea *svg-el-cls-len* vlen))
                ((svg-name-is nea nlen "x") (setq *svg-el-x* (svg-r-attr-num vea vlen)))

@@ -338,6 +338,23 @@
       (host-newline)))
   nil)
 
+(defun test-gxf ()
+  (let ((i 0))
+    (declare (type u32 i))
+    (loop while (< i 1024) do (mem-write 8 (+ #x7000 i) 0) (setq i (+ i 1))))
+  ;; linear gradient red->blue translated right by 8px -> x=4 clamped red, x=8.5 near red, x=15.5 blue
+  (let ((n (put-lit #x7C00
+             "<svg viewBox=\"0 0 16 16\"><defs><linearGradient id=\"gt\" x1=\"0\" y1=\"0\" x2=\"8\" y2=\"0\" gradientTransform=\"translate(8,0)\"><stop offset=\"0\" stop-color=\"#f00\"/><stop offset=\"1\" stop-color=\"#00f\"/></linearGradient></defs><rect x=\"0\" y=\"0\" width=\"16\" height=\"16\" fill=\"url(#gt)\"/></svg>")))
+    (declare (type u32 n))
+    (let ((rc (svg-render-rgba8 #x7C00 n #x7000 16 16)))
+      (declare (type s32 rc))
+      (host-write-string "gxf: rc=") (show-s32 rc)
+      (host-write-string " r4=") (host-write-udec (mem-read 8 (+ #x7000 (* 4 (+ (* 8 16) 4)))))
+      (host-write-string " r8=") (host-write-udec (mem-read 8 (+ #x7000 (* 4 (+ (* 8 16) 8)))))
+      (host-write-string " b15=") (host-write-udec (mem-read 8 (+ #x7000 (* 4 (+ (* 8 16) 15)) 2)))
+      (host-newline)))
+  nil)
+
 (define-entry lib::main "main" ()
   (test-xml)
   (test-path)
@@ -350,4 +367,5 @@
   (test-stroke-arc)
   (test-grad)
   (test-dash)
-  (test-spread))
+  (test-spread)
+  (test-gxf))

@@ -8,9 +8,11 @@ jpeg image argb+rgba+rgb+grey ok
 jpeg sample packed+nv12 ok
 jpeg flush ok
 mp3 open ok
+mp3 partial frame buffered ok
 mp3 3-frame decode+channels ok
 mp3 stereo 440hz/660hz tone ok
 mp3 flush ok
+mp3 lsf scalefactor split ok
 aac open ok
 aac 4-frame adts decode+channels ok
 aac adts oracle samples ok

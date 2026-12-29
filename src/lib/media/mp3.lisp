@@ -22,7 +22,7 @@
 ;; Frame header bitrate (kbit/s) and sample rate (Hz) tables matching src/lib/mediafmt/mpa.lisp
 (declaim (type (simple-array (unsigned-byte 16) (32)) *mp3-bitrate*)
          (type (simple-array (unsigned-byte 16) (16)) *mp3-rate*))
-(defparameter *mp3-frame-len* 0 "the bytes of the frame the last decode read")
+(defparameter *mp3-frame-len* 0 "the input bytes the last decode consumed (leading scan plus frame)")
 
 (defparameter *mp3-bitrate*
   (make-array 32 :element-type '(unsigned-byte 16)
@@ -633,8 +633,9 @@
     (if (= is-ch 0)
         (cond
           ((< sfc 400)
-           (setf (aref *mp3-lsf-slen* 0) (ash (truncate sfc 16) -2)
-                 (aref *mp3-lsf-slen* 1) (logand (truncate sfc 16) 3)
+           ;; ISO 13818-3: the high part has base 5, the low part base 4
+           (setf (aref *mp3-lsf-slen* 0) (truncate (truncate sfc 16) 5)
+                 (aref *mp3-lsf-slen* 1) (mod (truncate sfc 16) 5)
                  (aref *mp3-lsf-slen* 2) (truncate (mod sfc 16) 4)
                  (aref *mp3-lsf-slen* 3) (mod sfc 4))
            (setq tidx 0))
@@ -1814,11 +1815,13 @@
              (hdr-bytes (if (= prot 0) 6 4))
              (side-bytes (if (= lsf 0) (if (= nch 1) 17 32) (if (= nch 1) 9 17))))
         (declare (type u32 lsf nch ngr kbps rate samples fbytes sr-idx hdr-bytes side-bytes))
-        (when (or (= kbps 0) (= rate 0) (< (+ pos hdr-bytes side-bytes) pos)
-                  (> (+ pos hdr-bytes side-bytes) len))
+        (when (or (= kbps 0) (= rate 0) (< (+ pos hdr-bytes side-bytes) pos))
           (return-from mp3-decode-frame host-media-invalid))
-        (when (> (+ pos fbytes) len) (setq fbytes (- len pos)))
-        (setq *mp3-frame-len* fbytes)
+        ;; a frame that runs past this window is buffered, not truncated
+        (when (or (> (+ pos fbytes) len) (> (+ pos hdr-bytes side-bytes) len))
+          (return-from mp3-decode-frame 0))
+        ;; bytes consumed through the frame, including any sync scan before it
+        (setq *mp3-frame-len* (+ pos fbytes))
         ;; Copy side information (<= 32 bytes) to *mp3-side-buf* with zero padding and parse
         (dotimes (i side-bytes)
           (setf (aref *mp3-side-buf* i) (aref src (+ pos hdr-bytes i))))

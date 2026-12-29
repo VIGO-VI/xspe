@@ -533,6 +533,13 @@
             (zc-l 0)
             (zc-r 0))
         (declare (type u32 hu ok peak-l peak-r zc-l zc-r))
+        ;; an incomplete frame is buffered (0), not decoded truncated
+        (dotimes (i 100) (mem-write 8 (+ src-ea i) (aref *mlt-mp3* i)))
+        (let* ((inr (media-lisp-input hu src-ea 100))
+               (ns (media-lisp-decode hu 100)))
+          (declare (type s32 inr ns))
+          (mlt-check "mp3 partial frame buffered"
+                     (if (and (= inr 100) (= ns 0)) 1 0)))
         (dotimes (fr 3)
           (let ((off (* fr 384)))
             (declare (type u32 off))
@@ -565,6 +572,18 @@
                             (>= zc-r 15) (<= zc-r 16))
                        1 0))
         (mlt-check "mp3 flush" (if (= (media-lisp-flush hu) 0) 1 0))
+        ;; MPEG-2 LSF scalefac_compress below 400 splits base 5 then base 4
+        (dotimes (i 16) (setf (aref *mp3-res-buf* i) 0))
+        (mp3-bs-pack-words 0 16)
+        (setq *mp3-bs-bit* 0 *mp3-bs-end* 128)
+        (setf (aref *mp3-g-sfc* 0) 163
+              (aref *mp3-g-wsw* 0) 0
+              (aref *mp3-g-btype* 0) 0
+              (aref *mp3-g-mixed* 0) 0)
+        (mp3-decode-scalefactors-lsf *mp3-res-buf* 0 0 0)
+        ;; slen = (2 0 0 3) over band counts (6 5 5 5) consumes 27 bits
+        (mlt-check "mp3 lsf scalefactor split"
+                   (if (= *mp3-bs-bit* 27) 1 0))
         (media-lisp-close hu)))))
 
 (defun mlt-sample-close-p (hu ch idx want tol)

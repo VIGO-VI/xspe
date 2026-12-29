@@ -13980,8 +13980,8 @@
                             (pushstring 23) (jump lpprint)
                             lpok (pushstring 22)
                             lpprint (callpropvoid 15 1)
-                            (getlocal_1) (pushbyte 0) (getlocal_3)
-                            (callproperty 3 2) (setlocal 4)
+                            (getlocal_1) (pushbyte 0) (pushbyte 0)
+                            (getlocal_3) (callproperty 3 3) (setlocal 4)
                             (findpropstrict 15)
                             (getlocal 4) (getproperty 11) (getproperty 12)
                             (pushdouble 1) (ifstricteq lv2ok)
@@ -14020,6 +14020,39 @@
 (defparameter *avm2-snd-swf*
   (make-array +avm2-snd-size+ :element-type '(unsigned-byte 8)
               :initial-contents *avm2-snd-swf-bytes*))
+
+;; An AVM2 Sound mapped to 64 samples at 5512 Hz; play(0, 2) plays it twice.
+(defparameter *avm2-sndloop-swf-bytes*
+  (let ((snd (tsw-tag 14 (append (tsw-u16 7) (list #x02) (tsw-u32 64)
+                                 (loop for i from 0 below 64
+                                       append (tsw-u16 (if (= (logand i 1) 0)
+                                                           1000 -1000)))))))
+    (isa.avm2:avm2-swf-bytes
+      (api-abc-bytes
+        :strings '("Sound" "MySound" "play" "loop" "trace" "loop ok")
+        :namespaces '((22 1))
+        :multinames (loop for i from 1 to 6 collect (list 7 1 i))
+        :doubles '(1.0)
+        :classes (list '(:name 2 :super 1 :init 1 :itraits nil))
+        :scripts (list '(:init 0 :straits ((:class 2 0))))
+        :methods (list
+                   '(:nparams 0 :locals 3 :maxstack 8
+                     :code ((defclass 0)
+                            (findpropstrict 2) (constructprop 2 0) (setlocal_1)
+                            (getlocal_1) (pushbyte 0) (pushbyte 2)
+                            (callproperty 3 2) (setlocal_2)
+                            (findpropstrict 5) (pushstring 6) (callpropvoid 5 1)
+                            (returnvoid)))
+                   '(:nparams 0 :locals 2 :maxstack 4
+                     :code ((getlocal_0) (pushscope)
+                            (getlocal_0) (constructsuper 0)
+                            (returnvoid)))))
+      :symbols '((7 "MySound"))
+      :extra-tags (list snd))))
+(defconstant +avm2-sndloop-size+ (length *avm2-sndloop-swf-bytes*))
+(defparameter *avm2-sndloop-swf*
+  (make-array +avm2-sndloop-size+ :element-type '(unsigned-byte 8)
+              :initial-contents *avm2-sndloop-swf-bytes*))
 
 ;; An AVM2 Sound subclass mapped to a short DefineSound that plays it and
 ;; registers two soundComplete listeners plus a third removed listener.
@@ -17176,6 +17209,31 @@
       (host-write-string " ")
       (host-write-dec (aref *snd-out* (+ (* i 2) 1))))
     (host-newline))
+  ;; AVM2 Sound.play(0, 2) loops twice and keeps the second argument as loops
+  (sound-stop-all)
+  (put-table +rt-swf+ *avm2-sndloop-swf* 0 +avm2-sndloop-size+)
+  (when (= (rt-load +avm2-sndloop-size+) 1)
+    (when (= (start-staged) 1) (mv-goto 0 1 0) (rt-run 100000))
+    (rt-report)
+    (let ((n 0) (lp 0))
+      (dotimes (i +snd-max+)
+        (when (= (aref *snd-on* i) 1)
+          (setq n (+ n 1) lp (aref *snd-loops* i))))
+      (host-write-string "avm2 snd loop ") (host-write-udec n)
+      (host-write-string " ") (host-write-udec lp)
+      (host-newline))
+    (sound-mix 1024)
+    (let ((n 0))
+      (dotimes (i +snd-max+)
+        (when (= (aref *snd-on* i) 1) (setq n (+ n 1))))
+      (host-write-string "avm2 snd loop mid ") (host-write-udec n)
+      (host-newline))
+    (sound-mix 1024)
+    (let ((n 0))
+      (dotimes (i +snd-max+)
+        (when (= (aref *snd-on* i) 1) (setq n (+ n 1))))
+      (host-write-string "avm2 snd loop end ") (host-write-udec n)
+      (host-newline)))
   ;; AVM2 SoundChannel soundComplete event
   (sound-stop-all)
   (put-table +rt-swf+ *avm2-sndcomplete-swf* 0 +avm2-sndcomplete-size+)

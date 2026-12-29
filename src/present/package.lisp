@@ -208,6 +208,10 @@
     #:present-raster-data-word #:present-raster-dispatch #:rs-bits #:present-raster-output
     #:present-raster-hash-rgb #:present-raster-hash-later #:present-raster-hashes
     #:present-raster-hash-take #:present-raster-hashes-settle
+    ;; shared 2D vector compute pipeline (vec2d.lisp)
+    #:present-vec2d-open #:present-vec2d-close #:present-vec2d-ready-p
+    #:present-vec2d-begin #:present-vec2d-edge #:present-vec2d-layer #:present-vec2d-end
+    #:+vec2d-rule-evenodd+ #:*vec2d-nedge* #:*vec2d-dispatches*
     ;; integer shader expressions (sx.lisp), for a GPU's pair that writes its own shaders
     #:sx #:define-sx #:define-sx-params #:sx-param-index #:param #:up #:i64 #:i32 #:shl #:shr #:lsr #:clamp
     #:bits-f32 #:f+ #:f- #:f* #:f/ #:f< #:f<= #:f> #:f>= #:f= #:fmax #:fabs #:ffloor #:floor-i32

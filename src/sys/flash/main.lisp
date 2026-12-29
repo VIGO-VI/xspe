@@ -25,6 +25,34 @@
   "the stage's width in the low 16 bits and height in the high 16"
   (logior (logand *flash-stage-w* #xFFFF) (ash (logand *flash-stage-h* #xFFFF) 16)))
 
+(defparameter *v2d-tried* 0)
+(declaim (type u8 *v2d-tried*))
+
+(defun sys.flash:v2d-edge (x0 y0 x1 y1)
+  (declare (type s32 x0 y0 x1 y1))
+  (present:present-vec2d-edge x0 y0 x1 y1))
+
+(defun sys.flash:v2d-layer (start count color flags)
+  (declare (type u32 start count color flags))
+  (present:present-vec2d-layer start count color flags))
+
+(defun present-vec2d-frame ()
+  "try rendering the current AVM1 frame via the shared GPU vec2d path -> 1 if shown, 0 for CPU fallback"
+  (when (= *fb-ok* 0) (return-from present-vec2d-frame 0))
+  (when (= *v2d-tried* 0)
+    (setq *v2d-tried* 1)
+    (let ((rc (present:present-vec2d-open)))
+      (declare (type s32 rc))
+      (when (>= *fmt-verbose* 1)
+        (host-write-string "flash: vec2d open ") (host-write-dec rc) (host-newline))))
+  (when (= (present:present-vec2d-ready-p) 0)
+    (return-from present-vec2d-frame 0))
+  (when (= (present:present-vec2d-begin *fb-w* *fb-h* (logior #xFF000000 *flash-bg*) 2) 0)
+    (return-from present-vec2d-frame 0))
+  (if (= (movie-render-vec2d-record) 1)
+      (present:present-vec2d-end)
+      0))
+
 (defun present-frame ()
   "show the rendered picture through the presenter, if it is open"
   (when (= *fb-ok* 1)
@@ -81,8 +109,9 @@
     (setq *flash-insns* (+ *flash-insns* k) *flash-slices* (+ *flash-slices* 1))
     (when (= *rt-vm* +vm-avm1+)
       (with-time-bucket-void (:draw)
-        (movie-render-cached)
-        (present-frame)))
+        (when (= (present-vec2d-frame) 0)
+          (movie-render-cached)
+          (present-frame))))
     (when (= *rt-vm* +vm-avm2+)
       (with-time-bucket-void (:draw)
         (hle-avm2-render)

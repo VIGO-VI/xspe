@@ -69,6 +69,7 @@ true
 name  name
 uri::local uri local uri2::local *::x *::*
 5 5
+flash: error #2030: End of file was encountered.
 flash: uncaught Error: Error #2030: End of file was encountered.
 avm2: returned
 swf: v9 FWS frames 1 fps 25 tags 5 AVM2
@@ -245,6 +246,7 @@ flash: uncaught TypeError: Error #1085: The element type "b" must be terminated 
 avm2: returned
 swf: v9 FWS frames 1 fps 25 tags 5 AVM2
 flash: stage 0x0 frames 1
+flash: error #2023: Class Bare$ must inherit from Sprite to link to the root.
 flash: uncaught TypeError: Error #2023: Class Bare$ must inherit from Sprite to link to the root.
 avm2: returned
 swf: v9 FWS frames 1 fps 25 tags 5 AVM2
@@ -315,6 +317,7 @@ null
 added
 true
 undefined
+flash: error #1125: The index 1 is out of range 1.
 flash: uncaught RangeError: Error #1125: The index 1 is out of range 1.
 added
 addedToStage
@@ -357,6 +360,7 @@ end deep
 run ends
 true
 bad
+flash: error #1009: Cannot access a property or method of a null object reference.
 flash: uncaught TypeError: Error #1009: Cannot access a property or method of a null object reference.
 end x
 after
@@ -370,6 +374,7 @@ abc abc abc
 a 97
 2800 2
 flash: uncaught ArgumentError: Error #2015: Invalid BitmapData.
+flash: error #1034: Type Coercion failed: cannot convert text to flash.display.Sprite.
 flash: uncaught TypeError: Error #1034: Type Coercion failed: cannot convert text to flash.display.Sprite.
 avm2: returned
 swf: v9 FWS frames 1 fps 25 tags 43 AVM2

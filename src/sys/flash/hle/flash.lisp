@@ -15552,7 +15552,7 @@
                     (let ((f (hle-avm1-frame-label mid p n)))
                       (declare (type u32 f))
                       (when (> f 0)
-                        (mv-goto mid (wrap 16 f) 0)))
+                        (mv-goto-stop mid (wrap 16 f))))
                     1))
                  ((= op #x8D) 1)
                  ((= op #x9F) (mv-goto-frame2 cpu mid pc))
@@ -15570,7 +15570,7 @@
   (declare (type u16 mid) (type s32 delta))
   (let ((cur (wrap 32 (+ 1 (aref *mv-frame* mid)))))
     (declare (type u32 cur))
-    (mv-goto mid (wrap 16 (+ cur delta)) 0))
+    (mv-goto-stop mid (wrap 16 (+ cur delta))))
   nil)
 
 (defun mv-goto-frame2 (cpu mid pc)

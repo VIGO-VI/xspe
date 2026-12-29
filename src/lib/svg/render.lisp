@@ -34,7 +34,9 @@
 ;; Per-element geometry attributes (reset before each element's attrs are parsed).
 (declaim (type u64 *svg-el-x* *svg-el-y* *svg-el-w* *svg-el-h* *svg-el-rx* *svg-el-ry*
                *svg-el-cx* *svg-el-cy* *svg-el-r* *svg-el-x1* *svg-el-y1* *svg-el-x2* *svg-el-y2*)
-         (type u32 *svg-el-d-ea* *svg-el-d-len* *svg-el-pts-ea* *svg-el-pts-len*)
+         (type u32 *svg-el-d-ea* *svg-el-d-len* *svg-el-pts-ea* *svg-el-pts-len*
+               *svg-el-tag-ea* *svg-el-tag-len* *svg-el-id-ea* *svg-el-id-len*
+               *svg-el-cls-ea* *svg-el-cls-len* *svg-el-sty-ea* *svg-el-sty-len*)
          (type u8 *svg-el-kind*))
 (defparameter *svg-el-x* 0) (defparameter *svg-el-y* 0)
 (defparameter *svg-el-w* 0) (defparameter *svg-el-h* 0)
@@ -45,6 +47,10 @@
 (defparameter *svg-el-x2* 0) (defparameter *svg-el-y2* 0)
 (defparameter *svg-el-d-ea* 0) (defparameter *svg-el-d-len* 0)
 (defparameter *svg-el-pts-ea* 0) (defparameter *svg-el-pts-len* 0)
+(defparameter *svg-el-tag-ea* 0) (defparameter *svg-el-tag-len* 0)
+(defparameter *svg-el-id-ea* 0) (defparameter *svg-el-id-len* 0)
+(defparameter *svg-el-cls-ea* 0) (defparameter *svg-el-cls-len* 0)
+(defparameter *svg-el-sty-ea* 0) (defparameter *svg-el-sty-len* 0)
 (defparameter *svg-el-kind* 0)
 
 (defun svg-r-attr-num (ea len)
@@ -111,7 +117,32 @@
     (setq *svg-el-x* z *svg-el-y* z *svg-el-w* z *svg-el-h* z
           *svg-el-rx* z *svg-el-ry* z *svg-el-cx* z *svg-el-cy* z *svg-el-r* z
           *svg-el-x1* z *svg-el-y1* z *svg-el-x2* z *svg-el-y2* z
-          *svg-el-d-ea* 0 *svg-el-d-len* 0 *svg-el-pts-ea* 0 *svg-el-pts-len* 0))
+          *svg-el-d-ea* 0 *svg-el-d-len* 0 *svg-el-pts-ea* 0 *svg-el-pts-len* 0
+          *svg-el-id-ea* 0 *svg-el-id-len* 0 *svg-el-cls-ea* 0 *svg-el-cls-len* 0
+          *svg-el-sty-ea* 0 *svg-el-sty-len* 0))
+  nil)
+
+(defun svg-r-apply-styles (d cs)
+  "apply matching <style> rules then inline style=... to frame D"
+  (declare (type u32 d) (type svg-css cs))
+  (let ((i 0))
+    (declare (type u32 i))
+    (loop while (< i *svg-rule-n*) do
+      (when (= (svg-sel-match (aref *svg-rule-sel-ea* i) (aref *svg-rule-sel-len* i)
+                              *svg-el-tag-ea* *svg-el-tag-len*
+                              *svg-el-id-ea* *svg-el-id-len*
+                              *svg-el-cls-ea* *svg-el-cls-len*)
+               1)
+        (svg-css-init cs (aref *svg-rule-dec-ea* i) (aref *svg-rule-dec-len* i))
+        (loop while (= (svg-css-next cs) 1) do
+          (svg-r-apply-prop d (svg-css-name-ea cs) (svg-css-name-len cs)
+                            (svg-css-val-ea cs) (svg-css-val-len cs))))
+      (setq i (+ i 1))))
+  (when (> *svg-el-sty-len* 0)
+    (svg-css-init cs *svg-el-sty-ea* *svg-el-sty-len*)
+    (loop while (= (svg-css-next cs) 1) do
+      (svg-r-apply-prop d (svg-css-name-ea cs) (svg-css-name-len cs)
+                        (svg-css-val-ea cs) (svg-css-val-len cs))))
   nil)
 
 (defun svg-r-flush (fb-ea w h hdr d)
@@ -166,8 +197,10 @@
   (let ((st *svg-r-xml*)
         (cs *svg-r-css*)
         (d 0)
-        (in-el 0))
-    (declare (type u32 d) (type u8 in-el))
+        (in-el 0)
+        (in-style 0))
+    (declare (type u32 d) (type u8 in-el in-style))
+    (svg-sheet-reset)
     ;; initialize root frame (default fill: black, no stroke, opacity 1.0)
     (svg-xf-ident *svg-r-xf* 0)
     (dotimes (i 3)
@@ -194,6 +227,7 @@
            (return (svg-xml-err st)))
           ((= tk +svg-tok-open+)
            (when (= in-el 1)
+             (svg-r-apply-styles d cs)
              (svg-r-flush fb-ea w h hdr d)
              (setq in-el 0))
            (when (< (+ d 1) +svg-max-depth+)
@@ -202,6 +236,8 @@
            (svg-r-reset-el)
            (let ((nea (svg-xml-name-ea st)) (nlen (svg-xml-name-len st)))
              (declare (type u32 nea nlen))
+             (setq *svg-el-tag-ea* nea *svg-el-tag-len* nlen
+                   in-style (if (svg-name-is nea nlen "style") 1 0))
              (setq *svg-el-kind*
                    (cond ((svg-name-is nea nlen "rect") 1)
                          ((svg-name-is nea nlen "circle") 2)
@@ -242,10 +278,11 @@
                                                  *svg-r-vxf* 0)
                                 (svg-xf-mul *svg-r-xf* (* d 6) *svg-r-xf* (* d 6) *svg-r-vxf* 0))))))))))
                ((svg-name-is nea nlen "style")
-                (svg-css-init cs vea vlen)
-                (loop while (= (svg-css-next cs) 1) do
-                  (svg-r-apply-prop d (svg-css-name-ea cs) (svg-css-name-len cs)
-                                    (svg-css-val-ea cs) (svg-css-val-len cs))))
+                (setq *svg-el-sty-ea* vea *svg-el-sty-len* vlen))
+               ((svg-name-is nea nlen "id")
+                (setq *svg-el-id-ea* vea *svg-el-id-len* vlen))
+               ((svg-name-is nea nlen "class")
+                (setq *svg-el-cls-ea* vea *svg-el-cls-len* vlen))
                ((svg-name-is nea nlen "x") (setq *svg-el-x* (svg-r-attr-num vea vlen)))
                ((svg-name-is nea nlen "y") (setq *svg-el-y* (svg-r-attr-num vea vlen)))
                ((svg-name-is nea nlen "width") (setq *svg-el-w* (svg-r-attr-num vea vlen)))
@@ -262,15 +299,22 @@
                ((svg-name-is nea nlen "d") (setq *svg-el-d-ea* vea *svg-el-d-len* vlen))
                ((svg-name-is nea nlen "points") (setq *svg-el-pts-ea* vea *svg-el-pts-len* vlen))
                (t (svg-r-apply-prop d nea nlen vea vlen)))))
+          ((= tk +svg-tok-text+)
+           (when (= in-style 1)
+             (svg-sheet-parse (svg-xml-val-ea st) (svg-xml-val-len st))))
           ((= tk +svg-tok-selfclose+)
            (when (= in-el 1)
+             (svg-r-apply-styles d cs)
              (svg-r-flush fb-ea w h hdr d)
              (setq in-el 0))
+           (setq in-style 0)
            (when (> d 0) (setq d (- d 1))))
           ((= tk +svg-tok-close+)
            (when (= in-el 1)
+             (svg-r-apply-styles d cs)
              (svg-r-flush fb-ea w h hdr d)
              (setq in-el 0))
+           (setq in-style 0)
            (when (> d 0) (setq d (- d 1)))))))))
 
 (defun svg-render-rgba8 (svg-ea svg-len fb-ea w h)

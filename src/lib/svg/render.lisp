@@ -8,7 +8,7 @@
 (declaim (type (simple-array u64 (96)) *svg-r-xf*)
          (type (simple-array u64 (64)) *svg-r-fill* *svg-r-stroke*)
          (type (simple-array u8 (16)) *svg-r-hasfill* *svg-r-hasstroke* *svg-r-frule* *svg-r-cap* *svg-r-join*)
-         (type (simple-array u32 (16)) *svg-r-fgrad* *svg-r-dash-ea* *svg-r-dash-len*)
+         (type (simple-array u32 (16)) *svg-r-fgrad* *svg-r-dash-ea* *svg-r-dash-len* *svg-r-clip*)
          (type (simple-array u64 (16)) *svg-r-sw* *svg-r-op*)
          (type (simple-array u8 (256)) *svg-r-kinds*)
          (type (simple-array u64 (2048)) *svg-r-pts*)
@@ -22,6 +22,7 @@
 (defparameter *svg-r-hasstroke* (make-array 16 :element-type 'u8 :initial-element 0))
 (defparameter *svg-r-frule* (make-array 16 :element-type 'u8 :initial-element 0))
 (defparameter *svg-r-fgrad* (make-array 16 :element-type 'u32 :initial-element #xFFFFFFFF))
+(defparameter *svg-r-clip* (make-array 16 :element-type 'u32 :initial-element #xFFFFFFFF))
 (defparameter *svg-r-cap* (make-array 16 :element-type 'u8 :initial-element 0))
 (defparameter *svg-r-join* (make-array 16 :element-type 'u8 :initial-element 0))
 (defparameter *svg-r-dash-ea* (make-array 16 :element-type 'u32 :initial-element 0))
@@ -77,6 +78,7 @@
           (aref *svg-r-hasstroke* n) (aref *svg-r-hasstroke* d)
           (aref *svg-r-frule* n) (aref *svg-r-frule* d)
           (aref *svg-r-fgrad* n) (aref *svg-r-fgrad* d)
+          (aref *svg-r-clip* n) (aref *svg-r-clip* d)
           (aref *svg-r-cap* n) (aref *svg-r-cap* d)
           (aref *svg-r-join* n) (aref *svg-r-join* d)
           (aref *svg-r-dash-ea* n) (aref *svg-r-dash-ea* d)
@@ -91,6 +93,17 @@
   (let ((c (* d 4)))
     (declare (type u32 c))
     (cond
+      ((svg-name-is nea nlen "clip-path")
+       (if (and (> vlen 5)
+                (= (mem-read 8 vea) 117) (= (mem-read 8 (+ vea 1)) 114)
+                (= (mem-read 8 (+ vea 2)) 108) (= (mem-read 8 (+ vea 3)) 40)
+                (= (mem-read 8 (+ vea 4)) 35))
+           (let ((j 5))
+             (declare (type u32 j))
+             (loop while (and (< j vlen) (/= (mem-read 8 (+ vea j)) 41))
+                   do (setq j (+ j 1)))
+             (setf (aref *svg-r-clip* d) (svg-clip-find (+ vea 5) (- j 5))))
+           (setf (aref *svg-r-clip* d) #xFFFFFFFF)))
       ((svg-name-is nea nlen "fill")
        (cond
          ((svg-name-is vea vlen "none")
@@ -181,6 +194,7 @@
 (defun svg-r-flush (fb-ea w h hdr d)
   "rasterise the current element using state frame D onto FB-EA (W x H)"
   (declare (type u32 fb-ea w h hdr d))
+  (setq *svg-clip-cur* (aref *svg-r-clip* d))
   (let ((ek *svg-el-kind*)
         (xo (* d 6))
         (co (* d 4))
@@ -231,6 +245,7 @@
       (if (= hdr 1)
           (svg-rast-fill-hdr fb-ea w h *svg-r-ctmp* +svg-fill-nonzero+)
           (svg-rast-fill-rgba8 fb-ea w h *svg-r-ctmp* +svg-fill-nonzero+))))
+  (setq *svg-clip-cur* #xFFFFFFFF)
   nil)
 
 (defun svg-render-doc (svg-ea svg-len fb-ea w h hdr)
@@ -244,13 +259,15 @@
         (in-el 0)
         (in-style 0)
         (cur-grad #xFFFFFFFF)
+        (cur-clip #xFFFFFFFF)
         (in-stop 0)
         (stop-off (fconst :f64 0.0d0))
         (stop-op (fconst :f64 1.0d0)))
-    (declare (type u32 d cur-grad) (type u8 in-el in-style in-stop)
+    (declare (type u32 d cur-grad cur-clip) (type u8 in-el in-style in-stop)
              (type u64 stop-off stop-op))
     (svg-sheet-reset)
     (svg-grad-reset)
+    (svg-clip-reset)
     ;; initialize root frame (default fill: black, no stroke, opacity 1.0)
     (svg-xf-ident *svg-r-xf* 0)
     (dotimes (i 3)
@@ -262,6 +279,7 @@
           (aref *svg-r-hasstroke* 0) 0
           (aref *svg-r-frule* 0) +svg-fill-nonzero+
           (aref *svg-r-fgrad* 0) #xFFFFFFFF
+          (aref *svg-r-clip* 0) #xFFFFFFFF
           (aref *svg-r-cap* 0) +svg-cap-butt+
           (aref *svg-r-join* 0) +svg-join-miter+
           (aref *svg-r-dash-ea* 0) 0
@@ -311,6 +329,14 @@
                           (aref *svg-g-y2* gi) (fconst :f64 0.0d0)
                           (aref *svg-g-r* gi) (fmul :f64 :rne (int-to-f :f64 :rne w) (fconst :f64 0.5d0)))
                     (setq cur-grad gi *svg-g-n* (+ gi 1)))))
+               ((svg-name-is nea nlen "clipPath")
+                (when (< *svg-c-n* +svg-max-clips+)
+                  (let ((ci *svg-c-n*))
+                    (declare (type u32 ci))
+                    (setf (aref *svg-c-kind* ci) 0
+                          (aref *svg-c-id-ea* ci) 0
+                          (aref *svg-c-id-len* ci) 0)
+                    (setq cur-clip ci *svg-c-n* (+ ci 1)))))
                ((and (/= cur-grad #xFFFFFFFF) (svg-name-is nea nlen "stop"))
                 (setq in-stop 1
                       stop-off (fconst :f64 0.0d0)
@@ -367,10 +393,13 @@
                                (setq stop-op (svg-r-attr-num (svg-css-val-ea cs) (svg-css-val-len cs)))))))
                     (setq *svg-el-sty-ea* vea *svg-el-sty-len* vlen)))
                ((svg-name-is nea nlen "id")
-                (if (and (/= cur-grad #xFFFFFFFF) (= in-stop 0))
-                    (setf (aref *svg-g-id-ea* cur-grad) vea
-                          (aref *svg-g-id-len* cur-grad) vlen)
-                    (setq *svg-el-id-ea* vea *svg-el-id-len* vlen)))
+                (cond ((and (/= cur-grad #xFFFFFFFF) (= in-stop 0))
+                       (setf (aref *svg-g-id-ea* cur-grad) vea
+                             (aref *svg-g-id-len* cur-grad) vlen))
+                      ((/= cur-clip #xFFFFFFFF)
+                       (setf (aref *svg-c-id-ea* cur-clip) vea
+                             (aref *svg-c-id-len* cur-clip) vlen))
+                      (t (setq *svg-el-id-ea* vea *svg-el-id-len* vlen))))
                ((and (= in-stop 1) (svg-name-is nea nlen "offset"))
                 (setq stop-off (svg-r-attr-num vea vlen)))
                ((and (= in-stop 1) (svg-name-is nea nlen "stop-color"))
@@ -433,6 +462,19 @@
                          (fmul :f64 :rne (aref *svg-r-ctmp* 3) stop-op))
                    (setf (aref *svg-g-nstop* cur-grad) (+ ns 1)))))
              (setq in-stop 0))
+           (when (and (/= cur-clip #xFFFFFFFF) (= in-el 1))
+             (cond ((= *svg-el-kind* 1)
+                    (setf (aref *svg-c-kind* cur-clip) 1
+                          (aref *svg-c-x* cur-clip) *svg-el-x*
+                          (aref *svg-c-y* cur-clip) *svg-el-y*
+                          (aref *svg-c-w* cur-clip) *svg-el-w*
+                          (aref *svg-c-h* cur-clip) *svg-el-h*))
+                   ((= *svg-el-kind* 2)
+                    (setf (aref *svg-c-kind* cur-clip) 2
+                          (aref *svg-c-x* cur-clip) *svg-el-cx*
+                          (aref *svg-c-y* cur-clip) *svg-el-cy*
+                          (aref *svg-c-r* cur-clip) *svg-el-r*)))
+             (setq in-el 0))
            (when (= in-el 1)
              (svg-r-apply-styles d cs)
              (svg-r-flush fb-ea w h hdr d)
@@ -456,6 +498,22 @@
                       (or (svg-name-is (svg-xml-name-ea st) (svg-xml-name-len st) "linearGradient")
                           (svg-name-is (svg-xml-name-ea st) (svg-xml-name-len st) "radialGradient")))
              (setq cur-grad #xFFFFFFFF))
+           (when (and (/= cur-clip #xFFFFFFFF)
+                      (svg-name-is (svg-xml-name-ea st) (svg-xml-name-len st) "clipPath"))
+             (setq cur-clip #xFFFFFFFF))
+           (when (and (/= cur-clip #xFFFFFFFF) (= in-el 1))
+             (cond ((= *svg-el-kind* 1)
+                    (setf (aref *svg-c-kind* cur-clip) 1
+                          (aref *svg-c-x* cur-clip) *svg-el-x*
+                          (aref *svg-c-y* cur-clip) *svg-el-y*
+                          (aref *svg-c-w* cur-clip) *svg-el-w*
+                          (aref *svg-c-h* cur-clip) *svg-el-h*))
+                   ((= *svg-el-kind* 2)
+                    (setf (aref *svg-c-kind* cur-clip) 2
+                          (aref *svg-c-x* cur-clip) *svg-el-cx*
+                          (aref *svg-c-y* cur-clip) *svg-el-cy*
+                          (aref *svg-c-r* cur-clip) *svg-el-r*)))
+             (setq in-el 0))
            (when (= in-el 1)
              (svg-r-apply-styles d cs)
              (svg-r-flush fb-ea w h hdr d)

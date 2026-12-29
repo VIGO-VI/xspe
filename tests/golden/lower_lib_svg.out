@@ -32,3 +32,4 @@ grad: rc=0 lr=251 rb=251 cg=245 eg=0
 dash: rc=0 p2=255 p6=0 p10=255 p14=0
 spread: rc=0 r0=248 r8=248
 gxf: rc=0 r4=255 r8=248 b15=248
+clip: rc=0 in=255 out=0

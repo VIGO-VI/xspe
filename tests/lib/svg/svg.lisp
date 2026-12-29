@@ -355,6 +355,22 @@
       (host-newline)))
   nil)
 
+(defun test-clip ()
+  (let ((i 0))
+    (declare (type u32 i))
+    (loop while (< i 1024) do (mem-write 8 (+ #x7000 i) 0) (setq i (+ i 1))))
+  ;; full red rect clipped to (4,4)-(12,12) -> (8,8) red 255, (1,1) empty 0
+  (let ((n (put-lit #x7D00
+             "<svg viewBox=\"0 0 16 16\"><defs><clipPath id=\"cp\"><rect x=\"4\" y=\"4\" width=\"8\" height=\"8\"/></clipPath></defs><rect x=\"0\" y=\"0\" width=\"16\" height=\"16\" fill=\"#f00\" clip-path=\"url(#cp)\"/></svg>")))
+    (declare (type u32 n))
+    (let ((rc (svg-render-rgba8 #x7D00 n #x7000 16 16)))
+      (declare (type s32 rc))
+      (host-write-string "clip: rc=") (show-s32 rc)
+      (host-write-string " in=") (host-write-udec (mem-read 8 (+ #x7000 (* 4 (+ (* 8 16) 8)))))
+      (host-write-string " out=") (host-write-udec (mem-read 8 (+ #x7000 (* 4 (+ (* 1 16) 1)))))
+      (host-newline)))
+  nil)
+
 (define-entry lib::main "main" ()
   (test-xml)
   (test-path)
@@ -368,4 +384,5 @@
   (test-grad)
   (test-dash)
   (test-spread)
-  (test-gxf))
+  (test-gxf)
+  (test-clip))

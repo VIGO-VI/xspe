@@ -43,6 +43,8 @@
 (declaim (type isa.avm1:avm1 *rt-avm1*) (type isa.avm2:avm2 *rt-avm2*))
 (declaim (type u32 *rt-vm* *rt-stop* *rt-arg* *rt-swf-bytes* *rt-name-ea* *rt-name-len*))
 (defparameter *rt-vm* 0)
+(defparameter *rt-heap-warn* 0)
+(declaim (type u8 *rt-heap-warn*))
 (defparameter *rt-stop* 0)
 (defparameter *rt-arg* 0)
 (defparameter *rt-swf-bytes* 0)
@@ -971,7 +973,7 @@
   "initialize selected VM for entry execution -> 1 or 0"
   (cond ((= *rt-vm* +vm-avm1+)
          (let ((cpu *rt-avm1*))
-           (setq *timer-clock* 0)
+           (setq *timer-clock* 0 *rt-heap-warn* 0)
            (media-forget)
            (setf (isa.avm1:avm1-sp cpu) 0
                  (isa.avm1:avm1-depth cpu) 0

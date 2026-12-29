@@ -193,17 +193,17 @@
       *ptr-down* *ptr-seen* *ptr-x* *ptr-y* *ras-front* *ras-in* *ras-poly* *ras-tag* *ras-test-sten* *ras-tri*
       *ras-vtx* *ras-xy* *ras-z* *row-head* *row-next* *rt-abc-count* *rt-abc-cur* *rt-abc-ea* *rt-abc-end*
       *rt-abc-lazy* *rt-abc-len* *rt-abc-slice* *rt-abcs* *rt-arg* *rt-avm1* *rt-avm2* *rt-dir-ea* *rt-dir-len*
-      *rt-doc-done* *rt-find-tag* *rt-find-val* *rt-font-cls-key* *rt-font-cls-slot* *rt-main-abc-n*
-      *rt-main-abcs* *rt-name-attr* *rt-name-ea* *rt-name-len* *rt-snd-cls-key* *rt-snd-cls-slot* *rt-stop*
-      *rt-swf-bytes* *rt-swf-path-len* *rt-sym-chars* *rt-sym-dict* *rt-sym-ea* *rt-sym-head* *rt-sym-len*
-      *rt-sym-n* *rt-sym-name-ea* *rt-sym-name-len* *rt-sym-next* *rt-sym-of* *rt-vm* *s3-gaps* *sc-len* *sc-n*
-      *sc-name* *sc-p* *sc-start* *se-count* *se-cx* *se-head* *se-line* *se-live* *se-next* *se-over* *se-step*
-      *se-style* *se-tail* *se-x0* *se-x1* *se-y0* *se-y1* *sf-bh* *sf-bmp* *sf-bw* *sf-color* *sf-focal*
-      *sf-gcolor* *sf-gn* *sf-gratio* *sf-kind* *sf-last* *sf-mat* *sf-n* *sf-smooth* *sf-spread* *sl-color*
-      *sl-head* *sl-last* *sl-n* *sl-tail* *sl-width* *snd-bits* *snd-ch* *snd-co* *snd-done* *snd-ea*
-      *snd-ecount* *snd-loops* *snd-n* *snd-on* *snd-out* *snd-owner* *snd-pan* *snd-pos* *snd-rate* *snd-step*
-      *snd-tobj* *snd-vol* *snd-wend* *snd-win* *sort-ftag* *sort-fval* *sort-keys* *sort-nf* *sort-opt*
-      *timer-clock* *timer-due* *timer-fn* *timer-int* *timer-used* *tree-area* *tree-kid* *tree-loose*
-      *tree-names* *tree-new* *tree-point* *tree-sym-dict* *tx-mat* *vf-ea* *vf-full* *vf-len* *vf-n* *vf-num*
-      *vf-slot* *vid-named* *vm2-err* *vm2-miss* *vm2-miss-n* *vm2-native-dom* *vm2-sync* *xb-cap* *xb-ea*
-      *xb-n* *xml-gone*)))
+      *rt-doc-done* *rt-find-tag* *rt-find-val* *rt-font-cls-key* *rt-font-cls-slot* *rt-heap-warn*
+      *rt-main-abc-n* *rt-main-abcs* *rt-name-attr* *rt-name-ea* *rt-name-len* *rt-snd-cls-key*
+      *rt-snd-cls-slot* *rt-stop* *rt-swf-bytes* *rt-swf-path-len* *rt-sym-chars* *rt-sym-dict* *rt-sym-ea*
+      *rt-sym-head* *rt-sym-len* *rt-sym-n* *rt-sym-name-ea* *rt-sym-name-len* *rt-sym-next* *rt-sym-of* *rt-vm*
+      *s3-gaps* *sc-len* *sc-n* *sc-name* *sc-p* *sc-start* *se-count* *se-cx* *se-head* *se-line* *se-live*
+      *se-next* *se-over* *se-step* *se-style* *se-tail* *se-x0* *se-x1* *se-y0* *se-y1* *sf-bh* *sf-bmp*
+      *sf-bw* *sf-color* *sf-focal* *sf-gcolor* *sf-gn* *sf-gratio* *sf-kind* *sf-last* *sf-mat* *sf-n*
+      *sf-smooth* *sf-spread* *sl-color* *sl-head* *sl-last* *sl-n* *sl-tail* *sl-width* *snd-bits* *snd-ch*
+      *snd-co* *snd-done* *snd-ea* *snd-ecount* *snd-loops* *snd-n* *snd-on* *snd-out* *snd-owner* *snd-pan*
+      *snd-pos* *snd-rate* *snd-step* *snd-tobj* *snd-vol* *snd-wend* *snd-win* *sort-ftag* *sort-fval*
+      *sort-keys* *sort-nf* *sort-opt* *timer-clock* *timer-due* *timer-fn* *timer-int* *timer-used* *tree-area*
+      *tree-kid* *tree-loose* *tree-names* *tree-new* *tree-point* *tree-sym-dict* *tx-mat* *vf-ea* *vf-full*
+      *vf-len* *vf-n* *vf-num* *vf-slot* *vid-named* *vm2-err* *vm2-miss* *vm2-miss-n* *vm2-native-dom*
+      *vm2-sync* *xb-cap* *xb-ea* *xb-n* *xml-gone*)))

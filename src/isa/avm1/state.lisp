@@ -266,10 +266,12 @@
 
 (defun avm1-alloc (cpu bytes)
   (declare (type avm1 cpu) (type (unsigned-byte 32) bytes))
-  (let ((a (avm1-heap cpu))
-        (n (wrap 32 (logand (+ bytes 7) #xFFFFFFF8))))
-    (declare (type (unsigned-byte 32) a n))
-    (if (> (+ a n) (avm1-hend cpu))
+  (when (> bytes #xFFFFFFF8) (return-from avm1-alloc 0))
+  (let* ((a (avm1-heap cpu))
+         (hend (avm1-hend cpu))
+         (n (wrap 32 (logand (+ bytes 7) #xFFFFFFF8))))
+    (declare (type (unsigned-byte 32) a hend n))
+    (if (or (>= a hend) (> n (- hend a)))
         0
         (progn
           (setf (avm1-heap cpu) (wrap 32 (+ a n)))

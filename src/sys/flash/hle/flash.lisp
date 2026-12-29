@@ -5545,7 +5545,7 @@
                      (setq have 1
                            xmin *cb-minx* ymin *cb-miny*
                            xmax *cb-maxx* ymax *cb-maxy*)
-                     (when (and (/= tmid mid) (/= tmid 0))
+                     (when (/= tmid mid)
                        (let ((tlvl (hle-avm2-movie-level tmid)))
                          (declare (type u16 tlvl))
                          (when (/= tlvl #xFFFF)

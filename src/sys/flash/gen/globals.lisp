@@ -163,17 +163,17 @@
       *hle-urlvariables-class* *hle-value-str* *hle-vector-class* *hle-video-class* *hle-visible-str*
       *hle-wrap-str* *hle-x-str* *hle-x2-str* *hle-xml-class* *hle-xmllist-class* *hle-y-str* *hle-y2-str*
       *hs-a* *hs-b* *hs-buf* *hs-digs* *hs-font* *hs-i* *hs-out* *hs-p* *hs-tf* *hs-u* *http-body-len*
-      *http-hdr-skip* *http-tls-warned* *key-block-down* *key-block-up* *key-char* *key-down* *key-listeners*
-      *key-lit* *key-n* *key-obj* *key-str-down* *key-str-up* *ld-bg* *ld-blen* *ld-body* *ld-doc* *ld-dom*
-      *ld-exp-cid* *ld-exp-ea* *ld-exp-len* *ld-exp-n* *ld-fps* *ld-frames* *ld-has-bg* *ld-ix* *ld-jt-ea*
-      *ld-jt-len* *ld-pdom* *ld-raw-len* *ld-ver* *listen-any* *loc-a* *loc-b* *loc-c* *loc-d* *loc-tx* *loc-ty*
-      *math-rand* *morph-ratio* *mouse-click-at* *mouse-clicked* *mouse-over* *mouse-pressed* *movie-avm2-clip*
-      *movie-mask-buf* *movie-mask-cap* *movie-mask-level* *movie-mask-path* *movie-mask-stack*
-      *movie-mask-stack-depth* *mv-act-ea* *mv-act-len* *mv-act-state* *mv-char* *mv-count* *mv-cur-dict*
-      *mv-cur-movie* *mv-cursor* *mv-cxform* *mv-cxform-on* *mv-depth* *mv-dict* *mv-dict-own* *mv-draw-mid*
-      *mv-end* *mv-fb-alloc-p* *mv-frame* *mv-fresh* *mv-gone* *mv-gone-id* *mv-gone-n* *mv-insns* *mv-kept*
-      *mv-label-ea* *mv-label-len* *mv-level-mid* *mv-made* *mv-obj* *mv-overflow* *mv-parent* *mv-pic*
-      *mv-pic-h* *mv-pic-w* *mv-playing* *mv-render-nodes* *mv-render-sig* *mv-render-valid* *mv-spare*
+      *http-hdr-skip* *http-remote-warned* *http-tls-warned* *key-block-down* *key-block-up* *key-char*
+      *key-down* *key-listeners* *key-lit* *key-n* *key-obj* *key-str-down* *key-str-up* *ld-bg* *ld-blen*
+      *ld-body* *ld-doc* *ld-dom* *ld-exp-cid* *ld-exp-ea* *ld-exp-len* *ld-exp-n* *ld-fps* *ld-frames*
+      *ld-has-bg* *ld-ix* *ld-jt-ea* *ld-jt-len* *ld-pdom* *ld-raw-len* *ld-ver* *listen-any* *loc-a* *loc-b*
+      *loc-c* *loc-d* *loc-tx* *loc-ty* *math-rand* *morph-ratio* *mouse-click-at* *mouse-clicked* *mouse-over*
+      *mouse-pressed* *movie-avm2-clip* *movie-mask-buf* *movie-mask-cap* *movie-mask-level* *movie-mask-path*
+      *movie-mask-stack* *movie-mask-stack-depth* *mv-act-ea* *mv-act-len* *mv-act-state* *mv-char* *mv-count*
+      *mv-cur-dict* *mv-cur-movie* *mv-cursor* *mv-cxform* *mv-cxform-on* *mv-depth* *mv-dict* *mv-dict-own*
+      *mv-draw-mid* *mv-end* *mv-fb-alloc-p* *mv-frame* *mv-fresh* *mv-gone* *mv-gone-id* *mv-gone-n* *mv-insns*
+      *mv-kept* *mv-label-ea* *mv-label-len* *mv-level-mid* *mv-made* *mv-obj* *mv-overflow* *mv-parent*
+      *mv-pic* *mv-pic-h* *mv-pic-w* *mv-playing* *mv-render-nodes* *mv-render-sig* *mv-render-valid* *mv-spare*
       *mv-start* *mv-total* *mv-used* *mx-base* *mx-stack* *nat-pos* *ns-acodec* *ns-conn* *ns-cur* *ns-dur*
       *ns-ea* *ns-h* *ns-ix* *ns-len* *ns-obj* *ns-on* *ns-paused* *ns-remote-warned* *ns-ts* *ns-vcodec*
       *ns-vid-obj* *ns-w* *pbj-bad* *pbj-coord-flag* *pbj-coord-mask* *pbj-coord-reg* *pbj-dkind* *pbj-dmask*

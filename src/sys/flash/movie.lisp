@@ -1352,8 +1352,9 @@
       (setf (aref *mv-cursor* mid) to
             (aref *mv-frame* mid) target)
       (hle-movie-frame *rt-avm1* mid)
-      (when (and (= *rt-vm* +vm-avm1+) (/= target now) (/= to 0))
-        (let ((p to) (end (aref *mv-end* mid)) (done 0))
+      (when (and (= *rt-vm* +vm-avm1+) (/= target now))
+        (let ((p (mv-frame-start mid (wrap 16 (- target 1))))
+              (end (aref *mv-end* mid)) (done 0))
           (declare (type u32 p end done))
           (loop while (and (= done 0) (< p end) (= *rt-stop* +rt-ok+)) do
             (let* ((cl (le16 p)) (tt (ash cl -6)) (tl (logand cl #x3F)) (hdr 2) (pay 0))

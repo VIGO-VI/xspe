@@ -2086,9 +2086,9 @@
     (hle-avm1-mouse-sync))
   (when (and (= *rt-vm* +vm-avm1+) (= *rt-stop* +rt-ok+)
              (/= *hle-onenter-str* 0))
-    (let ((i 0))
-      (declare (type u32 i))
-      (loop while (and (< i +mv-max+) (= *rt-stop* +rt-ok+)) do
+    (let ((i (- +mv-max+ 1)))
+      (declare (type s32 i))
+      (loop while (and (>= i 0) (= *rt-stop* +rt-ok+)) do
         (when (and (= (aref *mv-used* i) 1) (/= (aref *mv-obj* i) 0))
           (let ((o (aref *mv-obj* i)))
             (declare (type u32 o))
@@ -2096,7 +2096,7 @@
                        (= isa.avm1:*avm1-res-tag* isa.avm1:+t-fn+))
               (hle-avm1-call-fn cpu (wrap 32 isa.avm1:*avm1-res-val*) o
                                 (wrap 16 i)))))
-        (setq i (+ i 1)))))
+        (setq i (- i 1)))))
   (hle-timers-tick cpu 0)
   (hle-avm1-load-tick cpu)
   (hle-avm1-movie-tick cpu)

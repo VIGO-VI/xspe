@@ -10075,7 +10075,7 @@ uint32_t CTIL_N(host_font_glyph)(uint32_t code, uint32_t px_h, uint32_t out_ea, 
 			font_put_le32(buf + 12, 0);
 			font_put_le32(buf + 16, (uint32_t)(int32_t)(adv_sz.width + 0.5));
 			font_put_le32(buf + 20, (uint32_t)(int32_t)(ascent_f + 0.5));
-			guest_put_host_bytes(out_ea, buf, 24);
+			guest_put_host_bytes(out_ea, (const char *)buf, 24);
 			return 1;
 		}
 		CFStringRef s = CFStringCreateWithCharacters(NULL, uch, nch);
@@ -10108,7 +10108,7 @@ uint32_t CTIL_N(host_font_glyph)(uint32_t code, uint32_t px_h, uint32_t out_ea, 
 		font_put_le32(buf + 12, 0);
 		font_put_le32(buf + 16, (uint32_t)(adv > 0 ? adv : (int32_t)(px_h / 4)));
 		font_put_le32(buf + 20, (uint32_t)ascent);
-		guest_put_host_bytes(out_ea, buf, 24);
+		guest_put_host_bytes(out_ea, (const char *)buf, 24);
 		return 1;
 	}
 	left = (int32_t)floor(bbox.origin.x);
@@ -10149,7 +10149,7 @@ uint32_t CTIL_N(host_font_glyph)(uint32_t code, uint32_t px_h, uint32_t out_ea, 
 	font_put_le32(buf + 12, (uint32_t)top);
 	font_put_le32(buf + 16, (uint32_t)(adv > 0 ? adv : (int32_t)w));
 	font_put_le32(buf + 20, (uint32_t)ascent);
-	guest_put_host_bytes(out_ea, buf, total);
+	guest_put_host_bytes(out_ea, (const char *)buf, total);
 	return 1;
 }
 #else

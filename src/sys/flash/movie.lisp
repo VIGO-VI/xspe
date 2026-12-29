@@ -1505,6 +1505,7 @@
           (aref *mv-act-ea* i) 0 (aref *mv-act-len* i) 0
           (aref *mv-act-state* i) 0))
   (draw-reset-all)
+  (btn-spr-clear-all)
   (movie-mask-reset)
   (setq *flash-bg* (if (= (mem-read 32 (+ +rt-swfix+ swf-ix-has-bg)) 1)
                        (mem-read 32 (+ +rt-swfix+ swf-ix-bg))
@@ -1742,8 +1743,10 @@
                   (when (/= rr 0) (setq r 1)))))
             (setq level (+ level 1)))
           (hle-movie-tick *rt-avm1*)
+          (btn-spr-step-all)
           r))
       (let ((r (movie-step 0 0)))
+        (btn-spr-step-all)
         (when (= *rt-vm* +vm-avm2+)
           (hle-avm2-loose-step)
           (hle-avm2-loader-tick))
@@ -1753,7 +1756,96 @@
 ;;; A button character [SWF19] holds button records (state flags, a character,
 ;;; a matrix, a cxform) and, for DefineButton2, conditional actions. The
 ;;; pointer comes from the presenter or a test, and a state change runs the
-;;; matching action list. A button character has one state for now.
+;;; matching action list. State records holding a DefineSprite allocate a child
+;;; movie slot that starts on frame 1 when entered and resets on state change.
+
+(defconstant +btn-spr-max+ 64)
+(defparameter *btn-spr-ent* (make-array +btn-spr-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *btn-spr-st* (make-array +btn-spr-max+ :element-type '(unsigned-byte 8) :initial-element 0))
+(defparameter *btn-spr-rec* (make-array +btn-spr-max+ :element-type '(unsigned-byte 8) :initial-element 0))
+(defparameter *btn-spr-mid* (make-array +btn-spr-max+ :element-type '(unsigned-byte 16) :initial-element #xFFFF))
+(defparameter *btn-draw-ent* 0)
+(declaim (type u32 *btn-draw-ent*))
+
+(defun btn-spr-clear-all ()
+  "forget all active button-state sprite instances"
+  (dotimes (i +btn-spr-max+)
+    (setf (aref *btn-spr-ent* i) 0
+          (aref *btn-spr-st* i) 0
+          (aref *btn-spr-rec* i) 0
+          (aref *btn-spr-mid* i) +mv-none+))
+  (setq *btn-draw-ent* 0)
+  nil)
+
+(defun btn-spr-free-ent (e)
+  "release all button-state sprites belonging to display entry E"
+  (declare (type u32 e))
+  (dotimes (i +btn-spr-max+)
+    (when (= (aref *btn-spr-ent* i) e)
+      (let ((smid (aref *btn-spr-mid* i)))
+        (declare (type u16 smid))
+        (when (and (/= smid +mv-none+) (< smid +mv-max+)
+                   (= (aref *mv-used* smid) 1))
+          (mv-free smid)))
+      (setf (aref *btn-spr-ent* i) 0
+            (aref *btn-spr-mid* i) +mv-none+)))
+  nil)
+
+(defun btn-spr-ensure (parent e st rec cid)
+  "find or create the child movie for button entry E, state ST, record REC, sprite CID"
+  (declare (type u16 parent cid) (type u32 e rec) (type u8 st))
+  (when (= e 0) (return-from btn-spr-ensure +mv-none+))
+  (let ((free #xFFFFFFFF))
+    (declare (type u32 free))
+    (dotimes (i +btn-spr-max+)
+      (let ((ei (aref *btn-spr-ent* i)))
+        (declare (type u32 ei))
+        (cond ((= ei 0)
+               (when (= free #xFFFFFFFF) (setq free i)))
+              ((and (= ei e)
+                    (= (aref *btn-spr-st* i) st)
+                    (= (aref *btn-spr-rec* i) (wrap 8 rec)))
+               (let ((smid (aref *btn-spr-mid* i)))
+                 (declare (type u16 smid))
+                 (if (and (/= smid +mv-none+) (< smid +mv-max+)
+                          (= (aref *mv-used* smid) 1)
+                          (= (aref *mv-char* smid) cid))
+                     (return-from btn-spr-ensure smid)
+                     (setf (aref *btn-spr-ent* i) 0
+                           (aref *btn-spr-mid* i) +mv-none+
+                           free i)))))))
+    (when (= free #xFFFFFFFF) (return-from btn-spr-ensure +mv-none+))
+    (let ((s (dict-find cid)))
+      (declare (type u32 s))
+      (when (or (= s #xFFFFFFFF) (/= (aref *ch-type* s) swf-tag-define-sprite))
+        (return-from btn-spr-ensure +mv-none+))
+      (let* ((ea (aref *ch-ea* s))
+             (len (aref *ch-len* s))
+             (total (le16 (+ ea 2)))
+             (smid (mv-alloc parent (wrap 16 rec) cid (+ ea 4) (+ ea len) (wrap 16 total))))
+        (declare (type u32 ea len total) (type u16 smid))
+        (when (= smid +mv-none+) (return-from btn-spr-ensure +mv-none+))
+        (setf (aref *btn-spr-ent* free) e
+              (aref *btn-spr-st* free) st
+              (aref *btn-spr-rec* free) (wrap 8 rec)
+              (aref *btn-spr-mid* free) smid)
+        (movie-step smid 0)
+        smid))))
+
+(defun btn-spr-step-all ()
+  "advance all active button-state sprites by one frame"
+  (dotimes (i +btn-spr-max+)
+    (let ((ei (aref *btn-spr-ent* i)))
+      (declare (type u32 ei))
+      (when (/= ei 0)
+        (let ((smid (aref *btn-spr-mid* i)))
+          (declare (type u16 smid))
+          (if (and (/= smid +mv-none+) (< smid +mv-max+)
+                   (= (aref *mv-used* smid) 1))
+              (movie-step smid 0)
+              (setf (aref *btn-spr-ent* i) 0
+                    (aref *btn-spr-mid* i) +mv-none+))))))
+  nil)
 
 (defconstant +dl-scratch+ (* +mv-max+ +mv-dl-max+ +dl-size+))
 (defconstant +btn-max+ 256)
@@ -2025,6 +2117,7 @@
     (let ((new (if (= hit 1) (if (/= *ptr-down* 0) 2 1) 0)))
       (declare (type u32 new))
       (when (/= new old)
+        (btn-spr-free-ent e)
         (setf (aref *dl* (+ e +dl-bstate+)) new)
         ;; ButtonActionCondition bits [RUFFLE core/src/display_object/avm1_button.rs]:
         ;; idle to over up 1, over up to idle 2, over up to over down 4,

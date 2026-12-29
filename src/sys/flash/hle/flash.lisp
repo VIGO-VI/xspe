@@ -15574,27 +15574,23 @@
   nil)
 
 (defun mv-goto-frame2 (cpu mid pc)
-  "ActionGotoFrame2: the frame on the stack (or the current one), 1 if it ran"
+  "ActionGotoFrame2 [SWF19]: pop frame target from stack, apply flags at pc+3"
   (declare (type isa.avm1:avm1 cpu) (type u16 mid) (type u32 pc))
-  (let ((flags (mem-read 8 (+ pc 1))))
-    (declare (type u32 flags))
-    (if (= (logand flags 1) 0)
-        (progn (mv-goto mid (wrap 16 (+ 1 (aref *mv-frame* mid)))
-                        (if (/= (logand flags 2) 0) 1 0))
-               1)
-        (let ((sp (wrap 16 (- (isa.avm1:avm1-sp cpu) 1))))
-          (declare (type u16 sp))
-          (let ((tg (aref (isa.avm1:avm1-tags cpu) sp))
-                (vv (aref (isa.avm1:avm1-vals cpu) sp)))
-            (declare (type u8 tg) (type u64 vv))
-            (setf (isa.avm1:avm1-sp cpu) sp)
-            (let ((f (hle-goto-frame-value cpu mid tg vv)))
-              (declare (type u32 f))
-              (if (and (= tg isa.avm1:+t-str+) (= f 0))
-                  0
-                  (progn (mv-goto mid (wrap 16 f)
-                                  (if (/= (logand flags 2) 0) 1 0))
-                         1))))))))
+  (let* ((flags (mem-read 8 (+ pc 3)))
+         (play (if (/= (logand flags 1) 0) 1 0))
+         (bias (if (/= (logand flags 2) 0) (le16 (+ pc 4)) 0))
+         (sp (wrap 16 (- (isa.avm1:avm1-sp cpu) 1))))
+    (declare (type u32 flags play bias) (type u16 sp))
+    (let ((tg (aref (isa.avm1:avm1-tags cpu) sp))
+          (vv (aref (isa.avm1:avm1-vals cpu) sp)))
+      (declare (type u8 tg) (type u64 vv))
+      (setf (isa.avm1:avm1-sp cpu) sp)
+      (let ((f (hle-goto-frame-value cpu mid tg vv)))
+        (declare (type u32 f))
+        (if (and (= tg isa.avm1:+t-str+) (= f 0))
+            0
+            (progn (mv-goto mid (wrap 16 (+ f bias)) play)
+                   1))))))
 
 ;;; AVM2 HLE
 

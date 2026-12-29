@@ -21,7 +21,7 @@
     #:present-mesh-supported #:present-mesh-pipeline #:present-mesh-pipeline-free #:present-draw-mesh-tasks
     #:+gfx-win-cap+ #:+gfx-win-wb-cap+ #:gfx-win-reset #:gfx-win-add #:gfx-win-count #:gfx-win-addr #:gfx-win-size
     #:gfx-win-wb-reset #:gfx-win-wb-find #:gfx-win-wb-locate #:gfx-win-wb-next-word #:gfx-win-wb-set-next-word
-    #:gfx-win-wb-record #:gfx-win-wb-prune-covered #:gfx-win-wb-count #:gfx-win-wb-addr #:gfx-win-wb-size #:gfx-win-wb-off
+    #:gfx-win-wb-record #:gfx-win-wb-prune-covered #:gfx-win-wb-count #:gfx-win-wb-gen #:gfx-win-wb-addr #:gfx-win-wb-size #:gfx-win-wb-off #:gfx-win-wb-set-off
     #:gfx-win-wb-span #:gfx-win-wb-span-range #:gfx-win-wb-extract-range
     #:gfx-win-wb-mark-clear #:gfx-win-wb-mark-set #:gfx-win-wb-close-marks #:gfx-win-wb-extract-marked
     #:gfx-win-wb-pack-off #:gfx-win-wb-set-pack-off #:gfx-win-wb-mark-p #:gfx-win-wb-marked-overlaps-p
@@ -42,12 +42,12 @@
     #:present-ubo-align #:present-ubo-alloc #:present-nan-preserve
     #:present-sample-image #:present-quad-vertices #:present-init-quad-gfx #:present-draw-texture-quad
     #:present-target-at #:present-color-target-at #:present-color-target-image #:present-has-target-image-p
-    #:present-refresh-crop #:present-show-target
+    #:present-refresh-crop #:present-copy-image-rect #:host-vkp-blit-image-rect #:present-show-target
     #:present-invalidate-targets #:present-note-target-writes
-    #:+texcache-entries+ #:texcache-hash #:texcache-set-hash #:texcache-check-serial
+    #:+texcache-entries+ #:texcache-evict-lru #:texcache-pin-reset #:texcache-pin-image #:texcache-pinned-p #:texcache-hash #:texcache-set-hash #:texcache-check-serial
     #:texcache-set-check-serial #:texcache-invalidate #:texcache-rt-gen #:texcache-set-rt-gen
     #:texcache-nonrt-hash #:texcache-set-nonrt-hash #:texcache-seed-nonrt-hash #:present-guest-bytes-hash
-    #:texcache-probe #:texcache-rt-overlay-plan #:*texcache-rt-ov-attached*
+    #:texcache-probe #:texcache-rt-overlay-plan #:*texcache-rt-ov-attached* #:*texcache-rt-ov-alias*
     #:texcache-dirty-lo #:texcache-dirty-hi #:texcache-clear-dirty #:texcache-mark-dirty
     #:texcache-dirty-row-band
     #:texcache-pitch-find #:texcache-pitch-alloc #:texcache-pitch-drop
@@ -83,17 +83,20 @@
     #:present-format-d32fs8-p #:present-tex-host-bytes #:present-tex-host-transform #:present-readback-get
     #:present-unpack-color #:present-gpu-wait #:present-query-count #:present-query-clear #:present-query-room
     #:present-query-mark #:present-query-mark-read #:present-query-marks-reset
-    #:present-format-numeric-kind #:present-format-srgb-p #:present-format-is-srgb-p #:present-format-compare-p #:present-vertex-format #:present-surface-format
+    #:present-format-numeric-kind #:present-format-srgb-p #:present-format-is-srgb-p
+    #:present-blit-needs-srgb-preserve-p #:present-format-compare-p #:present-vertex-format #:present-surface-format
     #:present-tex-image-bytes #:present-tex-image-transform #:present-tex-decode-format #:present-tex-decode-bytes
     #:present-tex-set-unit #:present-draw-unit-quad #:present-vkcache-sampler-store
     #:present-target-crop #:present-vkcache-set-unit
-    #:present-vkcache-stage-alive-p #:present-vkcache-bind #:present-vkcache-invalidate-binds #:present-tex-caches-close
+    #:present-vkcache-stage-alive-p #:present-vkcache-pin-stage #:present-vkcache-bind #:present-vkcache-invalidate-binds #:present-tex-caches-close
     #:present-cb-table-bytes #:present-gcn-data-bytes #:present-gcn-data-bytes-for
     #:present-stage-cbufs #:present-win-reset #:present-win-add #:present-reset-caches #:present-close-progs
     #:*present-input-hits* #:*present-bufcache* #:pbc-active #:pbc-hits #:pbc-misses #:pbc-invalidated #:pbc-evicts
+    #:*present-ro-ssbo* #:pros-active #:pros-hits #:pros-misses #:pros-invalidated
+    #:present-ro-ssbo-reset #:present-ro-ssbo-lookup #:present-ro-ssbo-store
     #:present-stage-invalidate #:present-stage-invalidate-range #:present-stage-signal
-    #:present-wpg-tracked-p #:present-wpg-set-tracked #:present-wpg-reset #:present-wpg-now
-    #:present-wpg-mark-all #:present-wpg-mark-range #:present-wpg-written-since-p
+    #:present-wpg-tracked-p #:present-wpg-set-tracked #:present-wpg-set-hw #:present-wpg-reset #:present-wpg-now
+    #:present-wpg-arm-and-now #:present-wpg-mark-all #:present-wpg-mark-range #:present-wpg-written-since-p
     #:present-vrepack-lookup #:present-vrepack-store
     #:present-tmemo-invalidate #:present-tmemo-lookup #:present-tmemo-store
     #:present-rt-tmemo-invalidate #:present-rt-tmemo-lookup #:present-rt-tmemo-store
@@ -109,7 +112,7 @@
     #:present-tex-view-type #:present-tex-aspect #:present-vk-tex-ds-stencil-p
     #:present-resolve-tex-format #:present-corner-put
     #:present-vk-tex-reserve #:present-vk-tex-pitch-stage #:present-vk-tex-decode-slices
-    #:present-vk-tex-commit #:present-tex-rt-lookup #:present-tex-rt-overlay #:present-vk-tex-find #:present-vk-tex-finish
+    #:present-vk-tex-commit #:present-tex-rt-lookup #:present-tex-rt-overlay #:present-tex-rt-3d-comp-overlay #:present-vk-tex-find #:present-vk-tex-finish
     #:present-upload-region-body #:present-tex-cache-sync
     ;; program cache (progs.lisp)
     #:+progs-entries+ #:+progs-units+ #:*progs* #:*progs-evicted* #:*progs-verbose*
@@ -214,7 +217,7 @@
     #:sx-ctl-else #:sx-ctl-end #:sx-loop-enter #:sx-loop-cond #:sx-loop-cont #:sx-loop-exit
     ;; the device layer (hosts.lisp), declared once for every machine
     #:host-vkp-title #:host-vkp-title-fact #:*ref-title* #:host-vkp-video-mode #:host-vkp-surface-size
-    #:*ref-surface-size* #:host-vkp-show-rect #:host-vkp-open #:host-vkp-close #:host-vkp-device #:host-vkp-pipeline-layout #:host-vkp-format-features #:host-vkp-key-off #:host-vkp-key-preferred #:host-vkp-say #:*ref-missing-formats* #:host-vkp-say-depth-formats #:host-vkp-texture-pool #:host-vkp-texture-set-layout #:host-vkp-frag-sto-bindings #:*present-frag-sto-mask* #:*present-frag-sto-views* #:host-vkp-poll
+    #:*ref-surface-size* #:host-vkp-show-rect #:host-vkp-set-flip-v #:host-vkp-open #:host-vkp-close #:host-vkp-device #:host-vkp-pipeline-layout #:host-vkp-format-features #:host-vkp-key-off #:host-vkp-key-preferred #:host-vkp-say #:*ref-missing-formats* #:host-vkp-say-depth-formats #:host-vkp-texture-pool #:host-vkp-texture-set-layout #:host-vkp-frag-sto-bindings #:*present-frag-sto-mask* #:*present-frag-sto-views* #:host-vkp-poll
     #:host-vkp-image #:host-vkp-image-layers #:host-vkp-image-view #:host-vkp-image-layer-view #:host-vkp-upload-buffer #:host-vkp-upload-size #:host-vkp-upload-chunk #:host-vkp-upload-cached
     #:host-vkp-vram-visible #:host-vkp-present-direct #:host-vkp-set-present-direct #:host-vkp-frame-dump #:host-vkp-set-frame-dump #:host-vkp-sync-writeback #:host-vkp-now-ns
     #:host-vkp-host-mem-import-align #:host-vkp-import-host-buffer #:host-vkp-free-imported-buffer
@@ -231,13 +234,21 @@
     #:host-vkp-shade-debug #:host-vkp-flush #:host-vkp-bind-vertex-buffer
     #:host-vkp-query-begin #:host-vkp-query-end #:host-vkp-query-room #:host-vkp-query-clear #:host-vkp-query-read
     #:host-vkp-query-mark #:host-vkp-query-mark-read #:host-vkp-query-marks-reset
+    #:host-vkp-has-cond-render #:host-vkp-cond-begin #:host-vkp-cond-end
     #:host-vkp-so-buf-make #:host-vkp-so-buf-free #:host-vkp-so-bind #:host-vkp-so-barrier
     #:*present-so-active* #:*present-so-param-off* #:*present-so-buf*
     #:host-vkp-raster-open #:host-vkp-recs-open #:host-vkp-recs-put32 #:host-vkp-recs-put-span #:host-vkp-raster-pipeline
     #:host-vkp-raster-barrier #:host-vkp-raster-dispatch #:host-vkp-raster-dispatch-recs #:host-vkp-raster-upload #:host-vkp-raster-read #:host-vkp-raster-read-runs #:host-vkp-raster-output
-    #:host-vkp-shader-int64 #:host-vkp-shader-float64 #:host-vkp-image-cube-array #:host-vkp-raster-data-range
-    #:host-vkp-compute-pipeline #:host-vkp-compute-dispatch #:host-vkp-upload-to-guest
-    #:host-vkp-read-upload #:host-vkp-read-upload-at
+    #:host-vkp-shader-int64 #:host-vkp-shader-float64 #:host-vkp-image-cube-array #:host-vkp-tess-ok #:host-vkp-raster-data-range
+    #:host-vkp-compute-pipeline #:host-vkp-compute-dispatch
+    #:host-vkp-has-draw-indirect-count #:host-vkp-has-draw-indirect-first-instance
+    #:host-vk-cmd-draw-indirect #:host-vk-cmd-draw-indexed-indirect
+    #:host-vk-cmd-draw-indirect-count #:host-vk-cmd-draw-indexed-indirect-count
+    #:host-vkp-upload-to-guest
+    #:host-vkp-read-upload #:host-vkp-read-upload-at #:host-vkp-copy-ssbo
+    #:host-vkp-copy-up-to-ssbo #:host-vkp-ssbo-size
+    #:present-vk-persist-win-wb #:present-vk-ssbo-reset-if-empty
+    #:*present-vk-ssbo-size* #:*present-vk-ssbo-ptr*
     ;; block-compressed texture decode compute shaders (texdec.lisp)
     #:+texdec-bc1+ #:+texdec-bc2+ #:+texdec-bc3+ #:+texdec-bc4-unorm+ #:+texdec-bc4-snorm+
     #:+texdec-bc5-unorm+ #:+texdec-bc5-snorm+ #:+texdec-bc6h-uf16+ #:+texdec-bc6h-sf16+

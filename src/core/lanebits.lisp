@@ -18,6 +18,7 @@
   (defparameter *effectful-vocabulary*
     '("MEM-WRITE" "WMEM-WRITE" "SMEM-WRITE" "SHADE-SURF-STORE" "SHADE-SURF-ATOM"
       "SHADE-MESH-SET-COUNTS" "SHADE-MESH-EMIT-PRIM" "SHADE-MESH-OUT-STORE" "SHADE-MESH-PRIM-STORE" "SHADE-TASK-EMIT-MESH"
+      "SHADE-ATOMIC-GLOBAL-VOID" "SHADE-ATOMIC-GLOBAL-CAS-VOID" "SHADE-ATOMIC-SHARED-VOID" "SHADE-ATOMIC-SHARED-CAS-VOID"
       "SET-MEM" "RAISE" "BRANCH-TO" "BRANCH-NOW" "NULLIFY" "SET-REG-LOAD"
       "END-BLOCK" "PUSH-TOKEN" "POP-TOKEN" "UNSOURCED" "NO-CORE-BODY")
     "core vocabulary forms that have an effect (guest memory writes, an
@@ -323,6 +324,12 @@
                        (cond ((not (eq z y)) (when (eql (second y) (fourth z)) (values `(sext ,(second y) ,(funcall walk (second z))) t)))
                              ((and (symbolp (second z)) (>= (fourth z) 8)) (values `(wrap ,(fourth z) ,(second z)) t))))))
                  x))
+
+  (defun lane-fold-names (params bound others)
+    "the names whose mention in a pure lane body of PARAMS says that to evaluate it can fold something: a float format (the
+     exact cases read an operand as it is spelled, which a LET hides), a variable BOUND around the lane, and OTHERS (what is
+     assumed, a trap's form). A body with none is best as written: its LETs say what is shared"
+    (set-difference (append (mapcar #'car *float-formats*) (remove-if-not #'symbolp bound) others) params))
 
   (defun lane-no-zeros (b)
     "B, a byte LANE-FIELD read, with what is and'ed with 0 as 0"

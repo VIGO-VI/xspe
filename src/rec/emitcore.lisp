@@ -360,11 +360,8 @@
   "define REC-SEED-CHECK and REC-SLOT-MASK-UPDATE from host 32-bit AND/OR/branch primitives"
   `(progn
      (defun rec-seed-check (off mask expect)
-       "test ((u32 at [context + OFF]) & MASK) == EXPECT, else branch to interpreter -> patch pos"
+       "test ((u32 at [context + OFF]) & MASK) == EXPECT, else branch to slow path -> patch pos"
        (declare (type u32 off mask expect))
-       (setq *rec-blk-inline-flush* 1)
-       (rec-flush-dirty)
-       (rec-fp-restore-chain)
        (,ctx 4 1 ,ip1 off)
        (rec-mov-imm ,ip0 mask)
        (if (= expect 0)
@@ -432,7 +429,7 @@
                                         add-base-u32
                                         code-line-sub code-line-shr code-line-load-bnz
                                         stack-sub64 stack-shr64 stack-load-bnz
-                                        xor64 or64 guard-finish
+                                        xor64 xor3 or64 guard-finish
                                         save-cell-chain cell-index-shift restore-cell-chain
                                         fp-wrap-p guard-call-bnz)
   "define shared guest range/window/stack/code-line guards and link-guard accumulator primitives"
@@ -479,6 +476,20 @@
        ,code-line-shr
        (rec-mov-imm l lines-addr)
        ,code-line-load-bnz)
+
+     (defun rec-emit-code-line-check-range (addr base bytes shift lines-addr k l)
+       "branch out when ADDR is in [BASE, BASE+BYTES) and code-watch byte at LINES-ADDR[((ADDR - BASE) >> SHIFT)] is nonzero"
+       (declare (type u8 addr shift k l) (type u32 base bytes) (type u64 lines-addr))
+       (setq *rec-blk-host-addr* (+ *rec-blk-host-addr* 1))
+       (if (= base 0) (rec-mov-u32 k addr) ,code-line-sub)
+       (let ((skip (rec-emit-cmp-u32-branch k bytes 1))
+             (slow 0))
+         (declare (type u32 skip slow))
+         ,code-line-shr
+         (rec-mov-imm l lines-addr)
+         (setq slow ,code-line-load-bnz)
+         (rec-patch-rel32 skip)
+         slow))
 
      (defun rec-emit-stack-code-line-check (h membase off shift lines-addr k l)
        "branch out when code-watch byte for direct-stack store at H + OFF is nonzero"
@@ -544,6 +555,12 @@
      (defun rec-guard-finish ()
        "finish a link guard: branch out when the accumulator is nonzero -> patch pos"
        ,guard-finish)
+
+     (defun rec-emit-reg-diff-mask-nz (dst a b mask)
+       "DST = (u32)(A ^ B); branch out when (DST & MASK) != 0; preserves A and B"
+       (declare (type u8 dst a b) (type u32 mask))
+       ,xor3
+       (rec-emit-test-u32-nz dst mask))
 
      (defun rec-emit-link-guard-call (fn-addr)
        "call C link-guard predicate FN-ADDR(context, cell-index), preserving cell and chain record,

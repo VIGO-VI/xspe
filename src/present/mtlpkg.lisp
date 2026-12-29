@@ -6,12 +6,15 @@
   (:export
     ;; the presenter (mtlframe.lisp, common.lisp): open it, render the state's targets, clears, pipelines, show
     #:present #:*present* #:*present-arena* #:*present-gfx* #:present-open #:present-close #:present-poll
-    #:present-frame #:present-frame-end #:present-end-pass #:present-pass #:present-clear #:present-clear-masked
+    #:present-frame #:present-frame-end #:present-show-target #:present-end-pass #:present-pass #:present-clear #:present-clear-masked
     #:present-pipeline #:present-pipeline-key #:present-depth-stencil #:present-draw #:present-dispatch #:present-compute-dispatch
     #:present-mesh-supported #:present-mesh-pipeline #:present-mesh-pipeline-free #:present-draw-mesh-tasks
+    #:present-draw-indirect
+    #:present-mtl-set-predication
+    #:present-mtl-copy-buffer
     #:+gfx-win-cap+ #:+gfx-win-wb-cap+ #:gfx-win-reset #:gfx-win-add #:gfx-win-count #:gfx-win-addr #:gfx-win-size
     #:gfx-win-wb-reset #:gfx-win-wb-find #:gfx-win-wb-locate #:gfx-win-wb-next-word #:gfx-win-wb-set-next-word
-    #:gfx-win-wb-record #:gfx-win-wb-prune-covered #:gfx-win-wb-count #:gfx-win-wb-addr #:gfx-win-wb-size #:gfx-win-wb-off
+    #:gfx-win-wb-record #:gfx-win-wb-prune-covered #:gfx-win-wb-count #:gfx-win-wb-gen #:gfx-win-wb-addr #:gfx-win-wb-size #:gfx-win-wb-off #:gfx-win-wb-set-off
     #:gfx-win-wb-span #:gfx-win-wb-span-range #:gfx-win-wb-extract-range
     #:gfx-win-wb-mark-clear #:gfx-win-wb-mark-set #:gfx-win-wb-close-marks #:gfx-win-wb-extract-marked
     #:gfx-win-wb-pack-off #:gfx-win-wb-set-pack-off #:gfx-win-wb-mark-p #:gfx-win-wb-marked-overlaps-p
@@ -46,9 +49,11 @@
     #:present-dyn-hint-set #:present-dyn-hint-reset #:present-dyn-hint-get
     #:present-emit-dynamic-state #:present-texture-upload-band
     #:*present-input-hits* #:*present-bufcache* #:pbc-active #:pbc-hits #:pbc-misses #:pbc-invalidated #:pbc-evicts
+    #:*present-ro-ssbo* #:pros-active #:pros-hits #:pros-misses #:pros-invalidated
+    #:present-ro-ssbo-reset #:present-ro-ssbo-lookup #:present-ro-ssbo-store
     #:present-stage-invalidate #:present-stage-invalidate-range #:present-stage-signal
-    #:present-wpg-tracked-p #:present-wpg-set-tracked #:present-wpg-reset #:present-wpg-now
-    #:present-wpg-mark-all #:present-wpg-mark-range #:present-wpg-written-since-p
+    #:present-wpg-tracked-p #:present-wpg-set-tracked #:present-wpg-set-hw #:present-wpg-reset #:present-wpg-now
+    #:present-wpg-arm-and-now #:present-wpg-mark-all #:present-wpg-mark-range #:present-wpg-written-since-p
     #:present-bufcache-lookup #:present-bufcache-store
     #:present-vrepack-lookup #:present-vrepack-store
     ;; pictures a machine makes itself (mtlframe.lisp)
@@ -62,12 +67,16 @@
     #:host-mtlp-compute-pipeline #:host-mtlp-argument-table #:host-mtlp-compute-begin
     #:host-mtlp-compute-texture #:host-mtlp-compute-sampler #:host-mtlp-compute-address #:host-mtlp-compute-dispatch
     #:host-mtlp-compute-dispatch-tg
-    #:host-mtlp-compute-end #:host-mtlp-read-texture #:host-mtlp-upload-texture
+    #:host-mtlp-compute-end #:host-mtlp-read-texture #:host-mtlp-upload-texture #:host-mtlp-blit-image-rect #:host-mtlp-detile-copy
+    #:present-copy-image-rect #:present-mtl-detile-copy #:present-mtl-texdec-dispatch
+    #:host-mtl-4-render-command-encoder-draw-primitives-indirect
+    #:host-mtl-4-render-command-encoder-draw-indexed-primitives-indirect
     ;; texture cache (texcache.lisp)
     #:texcache-reset #:texcache-wrote #:texcache-range-valid #:texcache-now #:texcache-range-now #:texcache-find
+    #:texcache-evict-lru #:texcache-pin-reset #:texcache-pin-image #:texcache-pinned-p
     #:texcache-uploaded #:texcache-image #:texcache-set-image #:texcache-say #:*texcache-fresh* #:*texcache-evicted*
     #:texcache-rt-gen #:texcache-set-rt-gen #:texcache-nonrt-hash #:texcache-set-nonrt-hash #:texcache-seed-nonrt-hash
-    #:present-guest-bytes-hash #:texcache-probe #:texcache-rt-overlay-plan #:*texcache-rt-ov-attached*
+    #:present-guest-bytes-hash #:texcache-probe #:texcache-rt-overlay-plan #:*texcache-rt-ov-attached* #:*texcache-rt-ov-alias*
     #:texcache-dirty-lo #:texcache-dirty-hi #:texcache-clear-dirty #:texcache-mark-dirty
     #:texcache-mark-dirty-range #:texcache-dirty-row-band
     #:texcache-needs-recheck-p #:texcache-note-clean #:texcache-reset-clean
@@ -89,8 +98,9 @@
     #:host-mtlp-guest-gen #:host-mtlp-guest-import
     #:host-mtlp-put8 #:host-mtlp-put16 #:host-mtlp-put32 #:host-mtlp-get #:host-mtlp-put-constants
     #:host-mtlp-put-guest #:host-mtlp-get-guest-rect #:host-mtlp-library-function
-    #:host-mtlp-frame-begin #:host-mtlp-pass-barrier #:host-mtlp-frame-end #:host-mtlp-wait #:host-mtlp-flush
+    #:host-mtlp-frame-begin #:host-mtlp-pass-barrier #:host-mtlp-frame-end #:host-mtlp-set-flip-v #:host-mtlp-wait #:host-mtlp-flush
     #:host-mtlp-read-image #:host-mtlp-pixel #:host-mtlp-dump #:host-mtlp-say #:host-mtlp-release
     #:host-mtlp-host-mem-import-align #:present-host-mem-import-align #:present-cap-host-mem-import
     #:host-vkp-title #:host-vkp-title-fact
-    #:*present-mtl-trace* #:present-mtl-trace-reset #:*ref-title* #:*ref-surface-size*))
+    #:*present-mtl-trace* #:present-mtl-trace-reset #:*ref-title* #:*ref-surface-size*
+    #:present-mtl-rt-3d-comp-plan))

@@ -20,14 +20,13 @@
             present-gx-grv-vp-hash present-gx-grv-vp-graph present-gx-grv-vp-constants
             present-gx-grv-to-compute)))
 
+(define-grv-tables u32 0 (*gxgrv-map* :nodes))
 (declaim (type core:gfx *gxgrv-gfx*)
          (type (simple-array u32 (21)) *gxgrv-words*)
-         (type u32 *gxgrv-why*)
-         (type (simple-array u32 (65536)) *gxgrv-map*))
+         (type u32 *gxgrv-why*))
 (defvar *gxgrv-gfx* (make-gfx))
 (defvar *gxgrv-words* (make-array 21 :element-type 'u32 :initial-element 0))
 (defparameter *gxgrv-why* 0)
-(defvar *gxgrv-map* (make-array 65536 :element-type 'u32 :initial-element 0))
 
 (defun present-gx-grv-set-word (k val)
   "Store GX draw word K (0..20) into the active host-neutral GX TEV draw block."
@@ -76,7 +75,18 @@
             (gfx-ref dst tev-stage s tex-swap) (gfx-ref g tev-stage s tex-swap)
             (gfx-ref dst tev-stage s texture) (gfx-ref g tev-stage s texture)
             (gfx-ref dst tev-stage s coordinate) (gfx-ref g tev-stage s coordinate)
-            (gfx-ref dst tev-stage s texture-enable) (gfx-ref g tev-stage s texture-enable)))
+            (gfx-ref dst tev-stage s texture-enable) (gfx-ref g tev-stage s texture-enable)
+            (gfx-ref dst tev-stage s indirect) (gfx-ref g tev-stage s indirect)
+            (gfx-ref dst tev-stage s ind-coord) (gfx-ref g tev-stage s ind-coord)
+            (gfx-ref dst tev-stage s ind-bias) (gfx-ref g tev-stage s ind-bias)
+            (gfx-ref dst tev-stage s ind-s) (gfx-ref g tev-stage s ind-s)
+            (gfx-ref dst tev-stage s ind-t) (gfx-ref g tev-stage s ind-t)
+            (gfx-ref dst tev-stage s ind-sa) (gfx-ref g tev-stage s ind-sa)
+            (gfx-ref dst tev-stage s ind-sb) (gfx-ref g tev-stage s ind-sb)
+            (gfx-ref dst tev-stage s ind-sg) (gfx-ref g tev-stage s ind-sg)
+            (gfx-ref dst tev-stage s ind-ta) (gfx-ref g tev-stage s ind-ta)
+            (gfx-ref dst tev-stage s ind-tb) (gfx-ref g tev-stage s ind-tb)
+            (gfx-ref dst tev-stage s ind-tg) (gfx-ref g tev-stage s ind-tg)))
     (dotimes (i 4)
       (setf (gfx-ref dst tev-swap i r) (gfx-ref g tev-swap i r)
             (gfx-ref dst tev-swap i g) (gfx-ref g tev-swap i g)
@@ -90,6 +100,10 @@
 
 ;;; ---- shared PRESENT-GRV-FP-* / PRESENT-GRV-VP-* implementations ----------------------------------
 
+(defmacro gxgrv-float-p ()
+  "1 when the active GPU host uses a float-only fragment ALU (NV47/RSX), 0 otherwise."
+  (if (member :gpu-rsx (getf (core:find-model 'core::build nil) :features)) 1 0))
+
 (defun present-gx-grv-fp-hash ()
   "64-bit identity hash of the active GX TEV fragment graph."
   (let ((h (core:gx-tev-key *gxgrv-gfx*)))
@@ -99,16 +113,33 @@
 (defun present-gx-grv-fp-graph ()
   "Build the active GX TEV fragment graph via core:gx-tev-fp-graph -> 1 ok, 0 refused."
   (setq *gxgrv-why* 0)
-  (let ((ok (core:gx-tev-fp-graph *gxgrv-gfx* 1)))
+  (let ((ok (core:gx-tev-fp-graph *gxgrv-gfx* 1 (gxgrv-float-p))))
     (declare (type u32 ok))
     (when (= ok 0) (setq *gxgrv-why* 1))
     ok))
 
 (defun present-gx-grv-fp-constants (banks)
-  "Populate constant bank 1 (offset 2048) with the 21 GX draw words."
+  "Populate constant bank 1 (offset 2048) with the active GX draw words (34 f32 words on float-only GPUs,
+   21 raw u32 words on integer-capable GPUs)."
   (declare (type (simple-array u32 (4096)) banks))
-  (dotimes (k 21)
-    (setf (aref banks (+ 2048 k)) (aref *gxgrv-words* k)))
+  (if (= (gxgrv-float-p) 1)
+      (progn
+        (dotimes (k 16)
+          (let ((s (sext 11 (ldb (byte 11 0) (aref *gxgrv-words* k)))))
+            (declare (type (signed-byte 32) s))
+            (setf (aref banks (+ 2048 k)) (f32-bits (float s 1.0)))))
+        (dotimes (k 4)
+          (let ((w (aref *gxgrv-words* (+ 16 k))))
+            (declare (type u32 w))
+            (dotimes (i 4)
+              (setf (aref banks (+ 2048 16 (* 4 k) i))
+                    (f32-bits (float (ldb (byte 8 (* 8 i)) w) 1.0))))))
+        (let ((refs (aref *gxgrv-words* 20)))
+          (declare (type u32 refs))
+          (setf (aref banks (+ 2048 32)) (f32-bits (float (ldb (byte 8 0) refs) 1.0))
+                (aref banks (+ 2048 33)) (f32-bits (float (ldb (byte 8 8) refs) 1.0)))))
+      (dotimes (k 21)
+        (setf (aref banks (+ 2048 k)) (aref *gxgrv-words* k))))
   nil)
 
 (defun present-gx-grv-fp-input (input back)
@@ -138,15 +169,9 @@
 
 ;;; ---- compute-channel adaptation for raw compute GPUs (nvframe/nvgrv, amframe) --------------------
 
-(declaim (type (simple-array u32 (65536)) *gxc-kind* *gxc-type* *gxc-a0* *gxc-a1* *gxc-a2* *gxc-nargs*)
-         (type (simple-array u64 (65536)) *gxc-imm*))
-(defvar *gxc-kind* (make-array 65536 :element-type 'u32 :initial-element 0))
-(defvar *gxc-type* (make-array 65536 :element-type 'u32 :initial-element 0))
-(defvar *gxc-a0*   (make-array 65536 :element-type 'u32 :initial-element 0))
-(defvar *gxc-a1*   (make-array 65536 :element-type 'u32 :initial-element 0))
-(defvar *gxc-a2*   (make-array 65536 :element-type 'u32 :initial-element 0))
-(defvar *gxc-nargs* (make-array 65536 :element-type 'u32 :initial-element 0))
-(defvar *gxc-imm*  (make-array 65536 :element-type 'u64 :initial-element 0))
+(define-grv-tables u32 0 (*gxc-kind* :nodes) (*gxc-type* :nodes) (*gxc-a0* :nodes) (*gxc-a1* :nodes)
+  (*gxc-a2* :nodes) (*gxc-nargs* :nodes))
+(define-grv-tables u64 0 (*gxc-imm* :nodes))
 
 (defun present-gx-grv-to-compute (g &optional (cbank-as-buf 1))
   "Build core:gx-tev-fp-graph for GFX state G and adapt graphics I/O to a compute grv kernel -> 1 ok, 0 refused.

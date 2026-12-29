@@ -89,26 +89,13 @@
           ((eq (car plan) :const) `(isa.dxbc::dxbc-const-u32 *gx-m* ,(ldb (byte 32 0) (second plan))))
           (t (grvdxbc-call (first plan) (mapcar #'grvdxbc-gen (rest plan))))))
 
-  (defun grvdxbc-nan-p (name)
-    "does kind NAME's meaning make an f32 NaN of its own (its outer IEEE primitive's)?"
-    (let ((body (grv-kind-prop name :body)))
-      (and (consp body) (eq (second body) :f32)
-           (member (car body) '(fadd fsub fmul ffma fdiv fsqrt fminnum fmaxnum fexp2 flog2 fsin fcos fround-int fpow)))))
-
   (defmacro gx-code (name) "DXBC's opcode of NAME" (gx-code-of name))
 
   (defun grvdxbc-kind-form (name plan)
     `(setf (aref *gx-id* x)
-           ,(if (and (not (eq *grv-float-model* :unsafe)) (grvdxbc-nan-p name))
+           ,(if (and (not (eq *grv-float-model* :unsafe)) (grv-kind-makes-nan-p name))
                 `(gx-canon-nan ,(grvdxbc-gen plan))
-                (grvdxbc-gen plan))))
-
-  (defparameter *grvdxbc-not-lowered*
-    '("gamma" "theta" "out" "arg" "param" "group-id" "local-id" "barrier" "atomic-add" "atomic-and" "atomic-or"
-      "image-load" "image-store" "input" "output" "cbank" "kill" "sample" "ddx" "ddy")
-    "the kinds of a region, a dispatch or a graphics stage: refused (2)"))
-
-(defmacro gx-not-lowered-p (k) `(or ,@(mapcar (lambda (n) `(= ,k ,(grv-kind-number n))) *grvdxbc-not-lowered*)))
+                (grvdxbc-gen plan)))))
 
 (define-grv-expand-table grvdxbc :dxbc)
 
@@ -118,9 +105,9 @@
 
 ;;; ---- run time
 
-(declaim (type (simple-array u32 (65536)) *gx-id*) (type u32 *grvdxbc-why* *grvdxbc-why-kind* *gx-bytes*))
+(define-grv-tables u32 0 (*gx-id* :nodes "a node's value: its vref"))
+(declaim (type u32 *grvdxbc-why* *grvdxbc-why-kind* *gx-bytes*))
 (defvar *gx-m* (isa.dxbc:make-dxbc-module) "the container written last")
-(defvar *gx-id* (make-array 65536 :element-type 'u32 :initial-element 0) "a node's value: its vref")
 (defparameter *grvdxbc-why* 0 "0, or why the last graph was refused")
 (defparameter *grvdxbc-why-kind* 0 "the kind refused")
 (defparameter *gx-bytes* 0 "the bytes of the container written last")
@@ -163,7 +150,7 @@
                                                  (grv-imm-of x)))))
           ((= k (grv-kind "load")) (setf (aref *gx-id* x) (isa.dxbc::dxbc-emit-uav-load m (gx-word x))))
           ((= k (grv-kind "store")) (isa.dxbc::dxbc-emit-uav-store m (gx-word x) (gx-val (grv-arg-of x 2))))
-          ((gx-not-lowered-p k) (gx-refuse 2 k))
+          ((grv-stage-kind-p k) (gx-refuse 2 k))
           ((= (grvdxbc-emit-kind x) 0) (gx-refuse 1 k))))
   nil)
 

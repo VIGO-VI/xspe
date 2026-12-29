@@ -10,7 +10,7 @@ uses it and adds what is its own.
 | `libc/` | package `LIBC`: the C library's `<string.h>` declared once ([libc/README.md](libc/README.md)), for xcc's programs and the HLE hooks |
 | `libcore/` | package `LIBCORE`: the lang items of Rust's `core` declared once ([libcore/README.md](libcore/README.md)), for xcc's Rust front end |
 | `libcxx/` | package `LIBCXX`: the C++23 library declared as data ([libcxx/README.md](libcxx/README.md)), for xcc's own libcxx; not in `XSPE_LIB` |
-| `surface.lisp` | package `LIB.SURFACE`: the standard tile offsets (modes 1, 5, 9: `std-tile-offset`), the DXGI element bytes, the swizzle block and the padded size of a 2D surface; the one copy that `isa.rdna`, `isa.dx12` and `src/os/xbox/hle` (`xgtile.lisp`) call |
+| `surface.lisp` | package `LIB.SURFACE`: the standard tile offsets (modes 1, 5, 9: `std-tile-offset`), the DXGI element bytes, the swizzle block and the padded size of a 2D surface, and the byte offset in a block linear surface of the Tegras (`gob-offset-2d`); the one copy that `isa.rdna`, `isa.dx12` and `src/os/xbox/hle` (`xgtile.lisp`) call |
 | `amdsrc.lisp` | package `LIB.AMDSRC`: a source operand's code in GCN's and RDNA's shaders: the constants by what reads them (`amd-src-const`), which sources are 64 bits wide, and the codes that are refused, by name; the one copy that `src/isa/rdna/rdnaexec.lisp` and `src/isel/amdgrv.lisp` read |
 | `util.lisp` | `FMT-E-` status codes, `say` (the log, `*fmt-verbose*`), the staging area (a bump allocator in guest memory), guest byte helpers (`guest-move`, `le32`, `bytes=`, `cstr-len`, ...) |
 | `sched.lisp` | `define-event-slots`: a machine's event slots (each device's next event at a cycle of its clock), `sched-in`, `sched-cancel`, the earliest in `*next-event*`, and the events due run in deadline order, a late one finding in `*now*` the cycle it was due or the one reached, as the machine says; `run-until-frame-end`, `run-frames` and `run-slice`, a machine's single-frame, multi-frame and step-slice run loops |
@@ -32,7 +32,7 @@ uses it and adds what is its own.
 | `cckd.lisp` | Hercules CKD disk images ([HYPERION], facts only): the raw form (CKD_P370) and the compressed one (CKD_C370: its L1 and L2 tables, each track as it is or one zlib stream, the null tracks of formats 0, 1 and 2 built), checked against their headers and read a track at a time; shadow files, the 64-bit forms, multi-file images and bzip2 tracks refused by name. `src/dev/storage/blk` opens one as a medium of a track a block |
 | `keyfile.lisp` | a keys file of `name = hex` lines (the Switch's prod.keys and title.keys, the 3DS's aes_keys.txt, the Wii's): staged whole, a key found by its name, the first line of a name taken and a later one with another value said |
 | `png.lisp` | PNG: the chunks (CRCs checked), every colour type and depth, the five filters, Adam7, tRNS; decoded to 8-bit RGBA or ARGB |
-| `media/files.cmake` | `XSPE_MEDIA_IMG`, not in `XSPE_LIB`: BMP, Netpbm and XPM files decoded to 8-bit RGBA ([docs/media.md](../../docs/media.md), "Still pictures") |
+| `media/files.cmake` | `XSPE_MEDIA_IMG`, not in `XSPE_LIB`: BMP, Netpbm and XPM files decoded to 8-bit RGBA ([docs/media.md](../../docs/media.md), "Still pictures"). The pure-Lisp codec backend (`XSPE_MEDIA_HOST=lisp`, in `XSPE_LIB`) also lives in `src/lib/media/`: `mfmt.lisp` compiles `src/lib/mediafmt` descriptions (start codes, RBSP unescaping, headers, tables) to static Lisp at compile time, driving `h264tab`/`h264dsp`/`h264ent`/`h264.lisp` alongside `vidcom`/`vidsp`/`vp8`/`vp9`/`yuv`/`jpeg`/`mp3`/`aac`/`atrac3`/`atrac9`/`backend.lisp` |
 | `truetype.lisp` | TrueType fonts: a character's glyph (cmap 4 and 12), its width, and its picture at any size with exact coverage, in integers; no hinting, no CFF outlines |
 | `elf.lisp` | ELF64 headers, program headers, `elf-check` (for a machine), PT_LOAD segments, the static symbol table and its names (`elf-symtab`) |
 | `rttisym.lisp` | `define-rtti-symbols`: a program's modules (their loaded ranges, code, where their vtables are looked for by shape) and their vtable symbols (named as the ABI's object model says), each range checked (refused by name when it leaves its module's image or overlaps another), and the RTTI reader (`src/core/rtti.lisp`) fed from them |
@@ -62,7 +62,7 @@ a kernel with a devicetree and by `tools/fdt`.
 Tests: `lib_cipher` and `lower_lib_cipher` (XTS and SHA-256 against known answers, `tests/lib/cipher.lisp`),
 `tests/sys/ps3/loader/*.lisp` (through the PS3 loader; `loader_rtti`: the static symbol table and
 `define-rtti-symbols`), `hle_nid`
-(SHA-1), `hle_pngdec` and `lower_png` (PNG), `lib_imgfile` and `lower_lib_imgfile` (BMP, Netpbm, XPM), `jvm_clsread` (Java class files), `lib_loopnet` and
+(SHA-1), `hle_pngdec` and `lower_png` (PNG), `lib_imgfile` and `lower_lib_imgfile` (BMP, Netpbm, XPM), `lib_media_lisp`, `lower_lib_media_lisp`, `lib_media_vp`, `lower_lib_media_vp`, `lib_media_h264` and `lower_lib_media_h264` (pure-Lisp codecs), `jvm_clsread` (Java class files), `lib_loopnet` and
 `lower_lib_loopnet` (the loopback network, `tests/lib/loopnet.lisp`), `lib_net`, `lower_lib_net` and `lib_net_off`
 (the network state, `tests/lib/net.lisp`, `tests/lib/netoff.lisp`).
 

@@ -204,5 +204,35 @@ ok dx12 non-depth R32_FLOAT shadow SRV+cmp-sampler bind
 ok dx12 present-dx12-storage-format maps 1..11 + unsupported
 ok dx12 present-uav-srv-conflict-p detects same-image SRV+UAV
 ok dx12 present-uav-srv-conflict-p allows distinct SRV+UAV
+ok dx12 chunked SSBO > slice succeeds
+ok dx12 chunked SSBO rotated upload slot
+ok dx12 chunked SSBO copied full 24 KiB in >=2 chunks
+ok dx12 oversized SSBO > u1 refuses cleanly
+ok dx12 present-vb-cap allows 2 MiB VB on >=8 MiB budget
+ok dx12 present-vb-cap clamps to small upload limit
+ok dx12 present-max-vertex scans past 65536 indices (70000 -> 80001)
+ok dx12 present-max-vertex adds positive vertex-offset (80000+100+1)
+ok dx12 present-max-vertex skips u16 0xFFFF primitive restart sentinel
+ok dx12 present-max-vertex without restart does not reuse restart scan
+ok dx12 present-max-vertex clamps oversized in-bytes to #x100000
+ok dx12 present-max-vertex oversized draw skips guest reads
+ok found <16B dx12 vertex format
+ok dx12 vrepack exact attr-bytes no over-read
+ok dx12 vrepack max read equals exact vb end
+ok dx12 vrepack clamps elem-cnt to src-sz
+ok dx12 vrepack clamped dst size equals 3*hbytes
+ok dx12 vrepack src-sz < attr-bytes refuses cleanly
+ok dx12 vrepack src-sz <= src-off refuses cleanly
+ok dx12 vrepack src-off < src-sz < src-off+attr-bytes refuses cleanly
+ok dx12 vpad src-sz < stride refuses cleanly
+ok dx12 vpad src-stride = 0 refuses cleanly
+ok dx12 vpad clamps elem-cnt to src-sz
+ok dx12 vpad clamped dst size equals 3*8
+ok dx12 vrepack clamps to present-vb-cap
+ok dx12 vpad clamps to present-vb-cap
+ok dx12 vrepack upload-full returns 0
+ok dx12 vrepack sets *dx12-upload-full* = 1
+ok dx12 vpad upload-full returns 0
+ok dx12 vpad sets *dx12-upload-full* = 1
 PASS: dx12_opt_parity
 [exit 0]

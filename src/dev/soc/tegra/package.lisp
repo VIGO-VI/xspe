@@ -20,11 +20,12 @@
     #:tegra-sdmmc #:make-tegra-sdmmc #:tsdmmc-reset #:tsdmmc-read #:tsdmmc-write
     ;; MC and EMC (mc.lisp)
     #:tegra-mc #:make-tegra-mc #:tmc-reset #:tmc-read #:tmc-write #:tmc-write-ns #:tmc-dram-denied-p
-    #:tmc-dram-mib #:tmc-translate #:tmc-translate-checked #:tmc-ptb #:tmc-tlb-flushes #:tmc-ptc-flushes
+    #:tmc-dram-mib #:tmc-translate #:tmc-translate-checked #:tmc-entry-address #:tmc-ptb #:tmc-tlb-flushes #:tmc-ptc-flushes
     #:+tmc-dir-compat+ #:+tmc-dir-read+ #:+tmc-dir-write+ #:+tmc-fault+
     #:tegra-emc #:make-tegra-emc #:temc-reset #:temc-read #:temc-write
     ;; DC (dc.lisp)
     #:tegra-dc #:make-tegra-dc #:tdc-read #:tdc-write #:tdc-frame #:tdc-fetch #:tdc-hash
+    #:tdc-scanout #:tdc-prepare #:tdc-pixel #:tdc-compose-pixel
     #:tdc-general-syncpt #:tdc-frame-syncpt #:tdc-frame-syncpt-done #:tdc-spt-n #:+dc-no-syncpt+
     ;; DSI (dsi.lisp)
     #:tegra-dsi #:make-tegra-dsi #:tdsi-reset #:tdsi-read #:tdsi-write
@@ -35,12 +36,17 @@
     #:tegra-falcon #:make-tegra-falcon #:tfalcon-reset #:tfalcon-read #:tfalcon-write #:tfalcon-imem #:tfalcon-dmem
     #:tfalcon-irqstat #:tfalcon-irqmask #:tfalcon-client #:tfalcon-iova
     #:tegra-tsec #:make-tegra-tsec #:ttsec-reset #:ttsec-read #:ttsec-write #:ttsec-answer #:ttsec-answered
+    ;; the VIC (vic.lisp)
+    #:tegra-vic #:make-tegra-vic #:tvic-reset #:tvic-read #:tvic-write #:tvic-method-write #:tvic-methods
     ;; host1x (host1x.lisp)
     #:tegra-host1x #:make-tegra-host1x #:th1x-reset #:th1x-incr #:th1x-read #:th1x-write
-    #:th1x-reached-p #:th1x-thresh-enable #:th1x-thresh-ack #:th1x-exec-pushbuf
+    #:th1x-syncpt #:+host1x-syncpts+
+    #:th1x-reached-p #:th1x-thresh-enable #:th1x-thresh-ack #:th1x-exec-pushbuf #:th1x-iova #:th1x-engine-method
     ;; DFLL (dfll.lisp)
     #:tegra-dfll #:make-tegra-dfll #:tdfll-reset #:tdfll-read #:tdfll-write
     ;; GM20B (gm20b.lisp)
-    #:+gm20b-bar0+ #:+gm20b-boot0+ #:tgm20b-reset #:tgm20b-read #:tgm20b-write #:tgm20b-bar1-read #:tgm20b-bar1-write
+    #:+gm20b-bar0+ #:+gm20b-boot0+ #:tgm20b-reset #:tgm20b-read #:tgm20b-write #:*gm20b-irq*
+    #:*gm20b-chan-event* #:*gm20b-runlist* #:*gm20b-runlist-n* #:+gm20b-channels+ #:tgm20b-ccsr
+    #:tgm20b-bar1-read #:tgm20b-bar1-write #:*gm20b-ctx-save* #:tgm20b-ctx-save
     ;; XUSB (xusb.lisp)
     #:tegra-xusb #:make-tegra-xusb #:txusb-reset #:txusb-read #:txusb-write))

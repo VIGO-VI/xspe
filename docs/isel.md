@@ -650,7 +650,8 @@ worker processes (`worker-map`, `src/core/worker.lisp`; `ctil --workers`,
 workers (by default one for each physical core, at most one for each 2 GiB
 of memory). With 1 worker the search
 runs in ctil alone, as before; the plans are the same byte for byte with
-any count (isel_workers). So are the files that the build prints plans
+any count (isel_workers): each instruction has memo tables of its own, so
+what its worker searched before decides no tie. So are the files that the build prints plans
 and tiles to: their equal lists are one list each (`equal-lists-once`,
 isel_pllabels). The proofs of a pair's plans and their checks on samples
 (`prove-guest-tilings`, `print-guest-tilings` with samples) give the
@@ -994,7 +995,8 @@ maps; PSHUFD, PSRLDQ and PMOVSXWD (a lane reading another) are not.
 `x86-vec-lane-cover` and `a64-vec-lane-cover`): each operand of the vmap is covered whole, the
 lane body with the tiles' lane bodies of its width and the core identities of
 `lane-alternatives` (tile.lisp: host-neutral; `x86-lane-alternatives` adds x86's
-comparison masks, `a64-lane-alternatives` adds NEON spellings, and the float lanes' NaN rules are read from the exact lane tiles,
+comparison masks and, on hosts with a truth table form (VPTERNLOG), bitwise
+trees over three lanes as one, core's truthtable.lisp; `a64-lane-alternatives` adds NEON spellings, and the float lanes' NaN rules are read from the exact lane tiles,
 fexact.lisp's `fp-lane-*`), and the lane plan is the `:v128` plan doing it on
 whole registers: the same forms, a lane known at translation a splatted
 constant, an immediate itself. The identities, true on any host: a lane holds

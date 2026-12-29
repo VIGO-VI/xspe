@@ -34,6 +34,27 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
         COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} -DCC=${CMAKE_C_COMPILER}
             "-DCORE=${XSPE_CORE}" "-DCBC=${XSPE_CBC}" -DSRC=${PROJECT_SOURCE_DIR}
             -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_winhdr -P ${cc_t}/winhdr.cmake)
+    add_test(NAME xcc_winprofile COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc>
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_winprofile -P ${cc_t}/winprofile.cmake)
+    # Only register the integration tests with an unpacked llvm-mingw pin.
+    set(win_cache "${CPM_SOURCE_CACHE}")
+    if(NOT win_cache)
+        set(win_cache "${PROJECT_SOURCE_DIR}/.cache/cpm")
+    endif()
+    file(READ "${PROJECT_SOURCE_DIR}/cpmfile.json" win_pins)
+    string(JSON win_version GET "${win_pins}" llvm-mingw version)
+    string(JSON win_url GET "${win_pins}" llvm-mingw url)
+    get_filename_component(win_archive "${win_url}" NAME)
+    string(REGEX REPLACE "[.]tar[.]xz$" "" win_dir "${win_archive}")
+    set(win_pin "${win_cache}/llvmmingw/llvm-mingw-${win_version}/${win_dir}")
+    if(IS_DIRECTORY "${win_pin}")
+        foreach(arch aarch64 x86_64)
+            add_test(NAME xcc_winprofile_${arch} COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc>
+                -DSRC=${PROJECT_SOURCE_DIR} -DARCH=${arch} "-DPIN=${win_pin}"
+                -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_winprofile_${arch} -P ${cc_t}/winprofile.cmake)
+        endforeach()
+        set_tests_properties(xcc_winprofile_aarch64 PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: ARM64")
+    endif()
     foreach(target x86_64-sysv aarch64-aapcs mipsel-o32 arm-aapcs i386-sysv)
         string(REPLACE "-" "_" cc_target_id ${target})
         xspe_cc_test(xcc_layout_${cc_target_id} "-t ${target} --tree" layout.c)
@@ -430,7 +451,7 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
         if(TARGET cbcaot_a64)
             list(APPEND cc_dwarf_extra "-DCBCAOT_A64=$<TARGET_FILE:cbcaot_a64>" "-DREPO_SRC=${PROJECT_SOURCE_DIR}")
         endif()
-        add_test(NAME xcc_dwarf
+        xspe_validation_test(NAME xcc_dwarf TOOLS LLVM_DWARFDUMP READELF LLVM_SYMBOLIZER ADDR2LINE
             COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DSRC=${cc_t}/dwarf.c
                 ${cc_dwarf_extra} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_dwarf -P ${cc_t}/dwarf.cmake)
         if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
@@ -510,15 +531,15 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
             if(XSPE_LLVM_OBJDUMP)
                 list(APPEND cc_idiom_extra "-DOBJDUMP=${XSPE_LLVM_OBJDUMP}")
             endif()
-            add_test(NAME xcc_idiom_synth
+            xspe_validation_test(NAME xcc_idiom_synth TOOLS OBJDUMP
                 COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> ${cc_idiom_extra}
                     -DLIBC=${PROJECT_SOURCE_DIR}/tools/xcc/libc -DSRC=${cc_t}/idiom_synth.c
                     -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_idiom_synth -P ${cc_t}/idiom_synth.cmake)
-            add_test(NAME xcc_idiom_volatile
+            xspe_validation_test(NAME xcc_idiom_volatile TOOLS OBJDUMP
                 COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> ${cc_idiom_extra}
                     -DLIBC=${PROJECT_SOURCE_DIR}/tools/xcc/libc -DSRC=${cc_t}/idiom_volatile.c
                     -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_idiom_volatile -P ${cc_t}/idiom_volatile.cmake)
-            add_test(NAME xcc_vol_local
+            xspe_validation_test(NAME xcc_vol_local TOOLS OBJDUMP
                 COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> ${cc_idiom_extra}
                     -DLIBC=${PROJECT_SOURCE_DIR}/tools/xcc/libc -DSRC=${cc_t}/vol_local.c
                     -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_vol_local -P ${cc_t}/vol_local.cmake)
@@ -534,7 +555,7 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
             if(XSPE_LLVM_OBJDUMP)
                 list(APPEND cc_callargs_extra "-DOBJDUMP=${XSPE_LLVM_OBJDUMP}")
             endif()
-            add_test(NAME xcc_callargs
+            xspe_validation_test(NAME xcc_callargs TOOLS OBJDUMP
                 COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DCBCAOT=$<TARGET_FILE:cbcaot> ${cc_callargs_extra}
                     -DLIBC=${PROJECT_SOURCE_DIR}/tools/xcc/libc -DSRC=${cc_t}/callargs.c
                     -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_callargs -P ${cc_t}/callargs.cmake)
@@ -618,7 +639,7 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
             if(XSPE_LLVM_OBJDUMP)
                 list(APPEND cc_cost_extra "-DOBJDUMP=${XSPE_LLVM_OBJDUMP}")
             endif()
-            add_test(NAME xcc_native_cost
+            xspe_validation_test(NAME xcc_native_cost TOOLS OBJDUMP
                 COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DCBCAOT=$<TARGET_FILE:cbcaot> ${cc_cost_extra}
                     -DLIBC=${PROJECT_SOURCE_DIR}/tools/xcc/libc -DSRC=${cc_t}/native_cost.c
                     -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_native_cost -P ${cc_t}/native_cost.cmake)
@@ -638,27 +659,27 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
             if(XSPE_LLVM_OBJDUMP)
                 list(APPEND cc_regs_extra "-DOBJDUMP=${XSPE_LLVM_OBJDUMP}")
             endif()
-            add_test(NAME xcc_native_regs
+            xspe_validation_test(NAME xcc_native_regs TOOLS OBJDUMP
                 COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DCBCAOT=$<TARGET_FILE:cbcaot> ${cc_regs_extra}
                     -DLIBC=${PROJECT_SOURCE_DIR}/tools/xcc/libc -DSRC=${cc_t}/native_regs.c
                     -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_native_regs -P ${cc_t}/native_regs.cmake)
-            add_test(NAME xcc_aotecap_regs
+            xspe_validation_test(NAME xcc_aotecap_regs TOOLS OBJDUMP
                 COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DCBCAOT=$<TARGET_FILE:cbcaot> ${cc_regs_extra}
                     -DLIBC=${PROJECT_SOURCE_DIR}/tools/xcc/libc -DDRIVER=${cc_t}/driver.c -DSRC=${cc_t}/aotecap.c
                     -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_aotecap_regs -P ${cc_t}/aotecap.cmake)
-            add_test(NAME xcc_sibkv_regs
+            xspe_validation_test(NAME xcc_sibkv_regs TOOLS OBJDUMP
                 COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DCBCAOT=$<TARGET_FILE:cbcaot> ${cc_regs_extra}
                     -DLIBC=${PROJECT_SOURCE_DIR}/tools/xcc/libc -DDRIVER=${cc_t}/driver.c -DSRC=${cc_t}/sibkv.c
                     -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_sibkv_regs -P ${cc_t}/sibkv.cmake)
-            add_test(NAME xcc_fppair_regs
+            xspe_validation_test(NAME xcc_fppair_regs TOOLS OBJDUMP
                 COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DCBCAOT=$<TARGET_FILE:cbcaot> ${cc_regs_extra}
                     -DLIBC=${PROJECT_SOURCE_DIR}/tools/xcc/libc -DDRIVER=${cc_t}/driver.c -DSRC=${cc_t}/fppair.c
                     -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_fppair_regs -P ${cc_t}/fppair.cmake)
-            add_test(NAME xcc_sumdw_regs
+            xspe_validation_test(NAME xcc_sumdw_regs TOOLS OBJDUMP
                 COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DCBCAOT=$<TARGET_FILE:cbcaot> ${cc_regs_extra}
                     -DLIBC=${PROJECT_SOURCE_DIR}/tools/xcc/libc -DDRIVER=${cc_t}/driver.c -DSRC=${cc_t}/sumdw.c
                     -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_sumdw_regs -P ${cc_t}/sumdw.cmake)
-            add_test(NAME xcc_recolaff_regs
+            xspe_validation_test(NAME xcc_recolaff_regs TOOLS OBJDUMP
                 COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DCBCAOT=$<TARGET_FILE:cbcaot> ${cc_regs_extra}
                     -DLIBC=${PROJECT_SOURCE_DIR}/tools/xcc/libc -DDRIVER=${cc_t}/driver.c -DSRC=${cc_t}/recolaff.c
                     -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_recolaff_regs -P ${cc_t}/recolaff.cmake)
@@ -833,7 +854,7 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
             if(NOT WIN32)
                 list(APPEND cc_macho_args "-DSTUB=${cc_t}/cbcstub.sh")
             endif()
-            add_test(NAME xcc_macho
+            xspe_validation_test(NAME xcc_macho TOOLS OBJDUMP READOBJ
                 COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DCBCAOT=$<TARGET_FILE:cbcaot>
                     -DCBCAOT_A64=$<TARGET_FILE:cbcaot_a64> ${cc_macho_args} -DPYTHON=${Python3_EXECUTABLE}
                     -DSRC=${PROJECT_SOURCE_DIR} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_macho
@@ -843,15 +864,20 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
     if(TARGET cbcaot)
         find_package(Python3 COMPONENTS Interpreter QUIET)
         if(Python3_Interpreter_FOUND)
+            if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$")
+                add_test(NAME xcc_bss_align COMMAND ${Python3_EXECUTABLE} -B ${cc_t}/bssalign.py ${cc_t}/bssalign.c
+                    $<TARGET_FILE:xcc> $<TARGET_FILE:xcc_nodirs> $<TARGET_FILE:cbcaot>
+                    ${CMAKE_CURRENT_BINARY_DIR}/xcc_bss_align)
+            endif()
             set(cc_dosexe_args)
             if(TARGET cbcaot_a64)
                 list(APPEND cc_dosexe_args "-DCBCAOT_A64=$<TARGET_FILE:cbcaot_a64>")
             endif()
-            add_test(NAME xcc_dosexe
+            xspe_validation_test(NAME xcc_dosexe TOOLS LLVM_READOBJ LLVM_OBJDUMP
                 COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DCBCAOT=$<TARGET_FILE:cbcaot>
                     ${cc_dosexe_args} -DPYTHON=${Python3_EXECUTABLE} -DSRC=${PROJECT_SOURCE_DIR}
                     -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_dosexe -P ${cc_t}/dosexe.cmake)
-            set(cc_pe_exec_args)
+            set(cc_pe_exec_args "-DPIN=${win_pin}")
             if(TARGET cbcaot_a64)
                 list(APPEND cc_pe_exec_args "-DCBCAOT_A64=$<TARGET_FILE:cbcaot_a64>")
             endif()
@@ -864,34 +890,44 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
             if(NOT WIN32)
                 list(APPEND cc_pe_exec_args "-DSTUB=${cc_t}/cbcstub.sh")
             endif()
-            add_test(NAME xcc_pe_exec
+            xspe_validation_test(NAME xcc_pe_exec TOOLS LLVM_READOBJ LLD_LINK
                 COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DCBCAOT=$<TARGET_FILE:cbcaot>
                     ${cc_pe_exec_args} -DPYTHON=${Python3_EXECUTABLE} -DCC=${CMAKE_C_COMPILER}
                     -DSRC=${PROJECT_SOURCE_DIR} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_pe_exec
                     -P ${cc_t}/peexec.cmake)
             if(WIN32)
+                set_tests_properties(xcc_pe_exec PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: native PE ABI")
                 add_test(NAME xcc_pe_runtime_above_image
                     COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc>
                         -DSRC=${cc_t}/pe_runtime_above_image.c -DPYTHON=${Python3_EXECUTABLE}
                         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_pe_runtime_above_image
                         -P ${cc_t}/pe_runtime_above_image.cmake)
             endif()
-            if(WIN32 AND TARGET ctil AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$")
-                add_test(NAME xcc_kit_a2600
-                    COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DCBCAOT=$<TARGET_FILE:cbcaot>
-                        -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches}
-                        -DCC=${CMAKE_C_COMPILER} -DPYTHON=${Python3_EXECUTABLE}
-                        -DSRC=${PROJECT_SOURCE_DIR} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_kit_a2600
-                        -P ${cc_t}/kit_a2600_win64.cmake)
-                set_tests_properties(xcc_kit_a2600 PROPERTIES TIMEOUT 300 SKIP_REGULAR_EXPRESSION "SKIP:")
+            if((WIN32 OR CMAKE_SYSTEM_NAME STREQUAL "Linux") AND TARGET ctil AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$")
+                set(win_driver xcc)
+                if(NOT WIN32)
+                    set(win_driver xcc_nodirs)
+                endif()
+                function(xcc_winlink_test test script)
+                    add_test(NAME ${test} COMMAND ${CMAKE_COMMAND}
+                        -DXCC=$<TARGET_FILE:${win_driver}> ${cc_pe_exec_args} -DCBCAOT=$<TARGET_FILE:cbcaot>
+                        -DPYTHON=${Python3_EXECUTABLE} ${ARGN}
+                        -DSRC=${PROJECT_SOURCE_DIR} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/${test}
+                        -P ${cc_t}/${script})
+                    add_test(NAME ${test}_live COMMAND ${CMAKE_COMMAND} -DLIVE=ON
+                        -DPYTHON=${Python3_EXECUTABLE} ${ARGN}
+                        -DSRC=${PROJECT_SOURCE_DIR} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/${test}
+                        -P ${cc_t}/${script})
+                    set_tests_properties(${test} PROPERTIES FIXTURES_SETUP ${test})
+                    set_tests_properties(${test}_live PROPERTIES FIXTURES_REQUIRED ${test})
+                    set_tests_properties(${test} ${test}_live PROPERTIES TIMEOUT 300 SKIP_REGULAR_EXPRESSION "SKIP:")
+                endfunction()
+                xcc_winlink_test(xcc_kit_a2600 kit_a2600_win64.cmake
+                    -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} -DCC=${CMAKE_C_COMPILER})
                 if(TARGET ctil1)
-                    add_test(NAME xcc_ctil_win64
-                        COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DCBCAOT=$<TARGET_FILE:cbcaot>
-                            -DCTIL1=$<TARGET_FILE:ctil1> -DCTIL_BIN=${PROJECT_BINARY_DIR}/tools/ctil
-                            -DCC=${CMAKE_C_COMPILER} -DPYTHON=${Python3_EXECUTABLE}
-                            -DSRC=${PROJECT_SOURCE_DIR} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_ctil_win64
-                            -P ${cc_t}/ctil_win64.cmake)
-                    set_tests_properties(xcc_ctil_win64 PROPERTIES TIMEOUT 300 SKIP_REGULAR_EXPRESSION "SKIP:")
+                    xcc_winlink_test(xcc_ctil_win64 ctil_win64.cmake
+                        "-DCTIL_SRCS=$<TARGET_PROPERTY:ctil_objs,SOURCES>"
+                        -DCTIL1=$<TARGET_FILE:ctil1> -DCTIL_BIN=${PROJECT_BINARY_DIR}/tools/ctil)
                 endif()
             endif()
         endif()
@@ -966,7 +1002,7 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
         if(CMAKE_OBJDUMP)
             list(APPEND cc_c7_args "-DOBJDUMP=${CMAKE_OBJDUMP}")
         endif()
-        add_test(NAME xcc_c7_march
+        xspe_validation_test(NAME xcc_c7_march TOOLS OBJDUMP
             COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DCBCAOT=$<TARGET_FILE:cbcaot>
                 -DRUNTIME=$<TARGET_FILE:cbcaot_exe> ${cc_c7_args} -DSRC=${PROJECT_SOURCE_DIR}
                 -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_c7_march -P ${cc_t}/c7march.cmake)
@@ -1030,7 +1066,13 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
     # xcc builds ctil (#967): the ctil target's own C by xcc -o, with xcc's library and no system cc or linker (L1,
     # B3 to B9), into a binary that lowers this tree's machine to the kit.c the build's ctil wrote, byte for byte.
     # With __unix__: the worker processes and the run cache are the unix path (#967 item 8)
-    if(TARGET cbcaot AND TARGET ctil_objs AND kit_c)
+    if(CMAKE_OSX_ARCHITECTURES MATCHES "^(arm64|aarch64)$"
+       OR (NOT CMAKE_OSX_ARCHITECTURES AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$"))
+        set(cc_ctil_aot_cbcaot cbcaot_a64)
+    else()
+        set(cc_ctil_aot_cbcaot cbcaot)
+    endif()
+    if(TARGET ${cc_ctil_aot_cbcaot} AND TARGET ctil_objs AND kit_c)
         get_target_property(cc_ctil_objs ctil_objs SOURCES)
         get_target_property(cc_ctil_engines ctil_engines3 SOURCES)
         # the engines' include directories (tools/btil/src and the resolutes' common headers) serve every file
@@ -1073,7 +1115,7 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
         add_custom_command(OUTPUT ${cc_ctil_aot}
             COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> "-DDEFS=${cc_ctil_aot_defs}"
                 "-DINCS=${cc_ctil_incs}" "-DSRCS=${cc_ctil_aot_srcs}" -DOUT=${cc_ctil_aot} -P ${cc_t}/ctilaot.cmake
-            DEPENDS xcc cbcaot ctil ${cc_ctil_bin}/ctilid.h ${cc_ctil_aot_srcs} ${cc_ctil_aot_lib} ${cc_t}/ctilaot.cmake
+            DEPENDS xcc ${cc_ctil_aot_cbcaot} ctil ${cc_ctil_bin}/ctilid.h ${cc_ctil_aot_srcs} ${cc_ctil_aot_lib} ${cc_t}/ctilaot.cmake
             COMMENT "xcc: ctil's C by xcc -o, with xcc's library and no system cc"
             VERBATIM)
         list(APPEND cc_images ${cc_ctil_aot})

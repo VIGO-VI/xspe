@@ -74,13 +74,6 @@
   (declare (type (unsigned-byte 8) stage))
   (mx-vk-subgroup-op-ok-p stage #x08))
 
-(defun mx-vk-stage-unit-range (stage)
-  "the texture units (values base count) of Maxwell shader STAGE on the Vulkan presenter. A fragment program has all 20
-   bindings of set 0. Its units 16..19 are the vertex stage's bindings, so a draw that needs one of them twice is
-   refused (gpudraw.lisp)"
-  (declare (type (unsigned-byte 8) stage))
-  (if (= stage (gfx-code shade-stage vertex)) (values 16 4) (values 0 20)))
-
 (defmacro mx-define-vk-translate ()
   "Define MX-VK-TRANSLATE parameterized over the active SPVXL translator (SM86VK when loaded, else SM53 MXSPV)."
   (let* ((pkg (find-package :sm86vk))
@@ -125,6 +118,10 @@
                   0)
                (setf (,(slot "WHY") x) 255)
                (progn
+                 (when (= stage (gfx-code shade-stage tess-eval))
+                   (mx-sph-tess-params (,(slot "IFACE") x) (ldb (byte 32 0) key)))
+                 (when (= stage (gfx-code shade-stage fragment))
+                   (setf (sif-early-z (,(slot "IFACE") x)) (if (/= (gfx-ref *mx-gfx* depth early-z) 0) 1 0)))
                  ;; the parts' words: VertexA's from word 0, the program's after it (or from word 0)
                  ,@(if sm86
                        `((let ((k 0))
@@ -371,6 +368,7 @@
              (when (or (= (present:pr-open p) 0) (= gx 0) (= gy 0) (= gz 0) (= code 0)
                        (= (mx-vk-comp-limits-ok-p tx ty tz lds-dw) 0))
                (return-from mx-vk-comp-dispatch 0))
+             (mx-stage-look)
              (let* ((stage (gfx-code shade-stage compute))
                     (key (mx-comp-key tx ty tz lds-dw))
                     (idx (present:progs-find code 0 stage key)))
@@ -409,6 +407,7 @@
                        (tex-ok 1))
                    (declare (type (unsigned-byte 32) has-ssbo win-written tex-lo surf-used surf-written cb-mask tex-mask tex-ok))
                    (when (or (logbitp 62 mask) (/= surf-used 0))
+                     (present:texcache-pin-reset)
                      (mx-comp-install-cbufs ch)
                      (when (logbitp 62 mask)
                        (when (/= surf-used 0) (present:present-tmemo-invalidate))
@@ -441,7 +440,7 @@
                      (when (and (= tex-ok 1) (/= tex-mask 0) (/= surf-used 0))
                        ;; Refuse same-image sampled+storage aliasing (VUID-vkCmdDispatch-None-08600), incl. sRGB/UNORM view aliases.
                        (let ((gfx *mx-gfx*))
-                         (dotimes (u 20)
+                         (dotimes (u 32)
                            (when (logbitp u tex-mask)
                              (let ((ua (gs texture u address)))
                                (declare (type (unsigned-byte 64) ua))
@@ -453,8 +452,12 @@
                      (present:present-win-reset)
                      (mx-comp-collect-ssbos present:present-win-add)
                      (dotimes (k present::*present-win-count*)
-                       (mx-vk-sync-rt-before-read (aref present::*present-win-addr* k)
-                                                  (aref present::*present-win-size* k))))
+                       (let ((wa (aref present::*present-win-addr* k))
+                             (ws (aref present::*present-win-size* k)))
+                         (declare (type (unsigned-byte 64) wa ws))
+                         (when (and (> *mx-zpass-n* 0) (/= (mx-zpass-pending-overlaps-p wa ws) 0))
+                           (mx-zpass-flush))
+                         (mx-vk-sync-rt-before-read wa ws))))
                    (let ((ok (present:present-compute-dispatch p h gx gy gz cb-mask *mx-launch-cb-addr* *mx-launch-cb-size*
                                                                +gmmu-va-limit+ has-ssbo tex-mask win-written surf-used surf-written)))
                      (declare (type (unsigned-byte 32) ok))

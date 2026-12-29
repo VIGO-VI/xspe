@@ -1,0 +1,290 @@
+;;;; r700grv.lisp - tests for AMD R700 -> core:grv -> SPIR-V lifting (src/sys/wiiu/r700grv.lisp).
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+
+(defpackage :test.r700grv
+  (:use :cl :core :isa.r700 :r700grv))
+
+(in-package :test.r700grv)
+
+(defvar *fail* 0)
+
+(defun chk (name got want)
+  (unless (eql got want)
+    (format t "FAIL ~A: got ~S want ~S~%" name got want)
+    (incf *fail*)))
+
+(defun chk-true (name cond)
+  (unless cond
+    (format t "FAIL ~A: expected true~%" name)
+    (incf *fail*)))
+
+(defun put-qword (arr q w0 w1)
+  (setf (aref arr (* q 2)) w0
+        (aref arr (+ (* q 2) 1)) w1))
+
+(defun compile-to-spv (stage)
+  (shade-iface-copy isel:*gs-iface* *r700grv-iface*)
+  (isel:grvspv-compile-iface stage :sb-set 1 :sb-base 2 :sb-readonly 1))
+
+(defun run-r700grv-tests ()
+  (let ((p (make-r700-prog)))
+    ;; 1. Vertex shader: CALL_FS (VTX_INST_SEMANTIC FLOAT_32_32_32) -> KCache UBO DOT4/MULADD -> POS0 + PARAM0
+    (r700grv-reset-prog p 0)
+    (setf (r7p-nsem p) 2
+          (aref (r7p-sem-map p) 0) 0 ; sem 0 -> R1
+          (aref (r7p-sem-map p) 1) 1 ; sem 1 -> R2
+          (r7p-nvs-out p) 1
+          (aref (r7p-vs-out-id p) 0) #x00000000) ; PARAM0 -> semantic 0
+    ;; Fetch shader: CF_INST_VTX (addr=2, count=1 -> 2 fetches), CF_INST_RETURN (eop=1)
+    (let ((fs (r7p-fs-words p)))
+      (multiple-value-bind (w0 w1) (r700-enc-cf 2 'cf_inst_vtx :count 1)
+        (put-qword fs 0 w0 w1))
+      (multiple-value-bind (w0 w1) (r700-enc-cf 0 'cf_inst_return :end-of-program 1)
+        (put-qword fs 1 w0 w1))
+      ;; Fetch 0: sem 0 (R1), buf 0, off 0, FMT_32_32_32_FLOAT (48), SCALED(2), ENDIAN_8IN32(2)
+      (setf (aref fs 4) (r700-word vtx_word0 :vtx_inst 1 :fetch_type 0 :buffer_id 0 :src_gpr 0 :src_sel_x 0)
+            (aref fs 5) (r700-word vtx_word1_sem :semantic_id 0 :dst_sel_x 0 :dst_sel_y 1 :dst_sel_z 2 :dst_sel_w 5
+                                   :data_format 48 :num_format_all 2 :format_comp_all 0)
+            (aref fs 6) (r700-word vtx_word2 :offset 0 :endian_swap 2)
+            (aref fs 7) 0)
+      ;; Fetch 1: sem 1 (R2), buf 1, off 4, FMT_32_32_FLOAT (30), SCALED(2), ENDIAN_8IN32(2)
+      (setf (aref fs 8) (r700-word vtx_word0 :vtx_inst 1 :fetch_type 0 :buffer_id 1 :src_gpr 0 :src_sel_x 0)
+            (aref fs 9) (r700-word vtx_word1_sem :semantic_id 1 :dst_sel_x 0 :dst_sel_y 1 :dst_sel_z 4 :dst_sel_w 5
+                                   :data_format 30 :num_format_all 2 :format_comp_all 0)
+            (aref fs 10) (r700-word vtx_word2 :offset 4 :endian_swap 2)
+            (aref fs 11) 0)
+      (setf (r7p-fs-nwords p) 12))
+    ;; Main VS CF: q0=CALL_FS, q1=ALU(addr=4, cnt=4, KC0 bank=0 mode=1), q2=EXPORT POS0(R3), q3=EXPORT_DONE PARAM0(R2)
+    (let ((w (r7p-words p)))
+      (multiple-value-bind (w0 w1) (r700-enc-cf 0 'cf_inst_call_fs)
+        (put-qword w 0 w0 w1))
+      (multiple-value-bind (w0 w1) (r700-enc-cf-alu 4 4 :kcache-bank0 0 :kcache-mode0 1 :kcache-addr0 0)
+        (put-qword w 1 w0 w1))
+      (multiple-value-bind (w0 w1) (r700-enc-export 60 1 3 :cf-inst 'cf_inst_export :end-of-program 0)
+        (put-qword w 2 w0 w1))
+      (multiple-value-bind (w0 w1) (r700-enc-export 0 2 2 :cf-inst 'cf_inst_export_done :end-of-program 1)
+        (put-qword w 3 w0 w1))
+      ;; ALU group at q4..q7: R3.x = DOT4(R1, KC0[0]), then q8: R3.y = MULADD(R1.y, 1.0f, KC0[1].y), R3.zw = R1.zw
+      (multiple-value-bind (w0 w1) (r700-enc-alu-op2 'op2_inst_dot4 3 0 1 0 :src1-sel 128 :src1-chan 0 :last 0)
+        (put-qword w 4 w0 w1))
+      (multiple-value-bind (w0 w1) (r700-enc-alu-op2 'op2_inst_dot4 3 1 1 1 :src1-sel 128 :src1-chan 1 :write-mask 0 :last 0)
+        (put-qword w 5 w0 w1))
+      (multiple-value-bind (w0 w1) (r700-enc-alu-op2 'op2_inst_dot4 3 2 1 2 :src1-sel 128 :src1-chan 2 :write-mask 0 :last 0)
+        (put-qword w 6 w0 w1))
+      (multiple-value-bind (w0 w1) (r700-enc-alu-op2 'op2_inst_dot4 3 3 1 3 :src1-sel 128 :src1-chan 3 :write-mask 0 :last 1)
+        (put-qword w 7 w0 w1))
+      (multiple-value-bind (w0 w1) (r700-enc-alu-op3 'op3_inst_muladd 3 1 1 1 249 0 129 1 :last 1)
+        (put-qword w 8 w0 w1))
+      (setf (r7p-nwords p) 18))
+    (chk "vs-translate" (r700grv-translate p) 1)
+    (chk "vs-vbuf-mask" (r7p-vbuf-mask p) 3)
+    (chk "vs-ubo-mask" (r7p-ubo-mask p) 1)
+    (let ((nw (compile-to-spv (gfx-code shade-stage vertex))))
+      (chk-true "vs-spv-ok" (> nw 20))
+      (chk "vs-spv-magic" (aref isel:*gs-words* 0) #x07230203)
+      (chk "vs-spv-why" isel::*grvspv-why* 0))
+
+    ;; 2. Pixel shader: varying R0 + FragCoord R1 -> TEX_INST_SAMPLE(unit 0) -> ALU_PUSH_BEFORE PRED_SETGT -> ELSE -> POP -> PIX0
+    (r700grv-reset-prog p 1)
+    (setf (r7p-nps-in p) 1
+          (aref (r7p-ps-cntl p) 0) 0        ; R0 = semantic 0
+          (r7p-ps-in0 p) (logior 1 (ash 1 8) (ash 1 10)) ; NUM_INTERP=1, POSITION_ENA=1, POSITION_ADDR=1
+          (aref (r7p-tex-dim p) 0) 1)       ; 2D texture on unit 0
+    (let ((w (r7p-words p)))
+      ;; q0: TEX clause at q6, count=0 (1 fetch)
+      (multiple-value-bind (w0 w1) (r700-enc-cf 6 'cf_inst_tex :count 0)
+        (put-qword w 0 w0 w1))
+      ;; q1: ALU_PUSH_BEFORE at q8, count=0: PRED_SETGT(R0.x, 0.5f) update_exec=1
+      (multiple-value-bind (w0 w1) (r700-enc-cf-alu 8 0 :cf-inst 'cf_inst_alu_push_before)
+        (put-qword w 1 w0 w1))
+      ;; q2: ALU at q9, count=0: R2.x = ADD(R2.x, C0.x) [then branch]
+      (multiple-value-bind (w0 w1) (r700-enc-cf-alu 9 0 :cf-inst 'cf_inst_alu)
+        (put-qword w 2 w0 w1))
+      ;; q3: ELSE
+      (multiple-value-bind (w0 w1) (r700-enc-cf 0 'cf_inst_else)
+        (put-qword w 3 w0 w1))
+      ;; q4: ALU_POP_AFTER at q10, count=0: R2.x = MUL_IEEE(R2.x, 0.5f) [else branch]
+      (multiple-value-bind (w0 w1) (r700-enc-cf-alu 10 0 :cf-inst 'cf_inst_alu_pop_after)
+        (put-qword w 4 w0 w1))
+      ;; q5: EXPORT_DONE PIX0 from R2 (EOP=1)
+      (multiple-value-bind (w0 w1) (r700-enc-export 0 0 2 :cf-inst 'cf_inst_export_done :end-of-program 1)
+        (put-qword w 5 w0 w1))
+      ;; q6..q7: TEX_INST_SAMPLE(16) res=0 src=R0 dst=R2
+      (setf (aref w 12) (r700-word tex_word0 :tex_inst 16 :resource_id 0 :src_gpr 0)
+            (aref w 13) (r700-word tex_word1 :dst_gpr 2 :dst_sel_x 0 :dst_sel_y 1 :dst_sel_z 2 :dst_sel_w 3
+                                   :coord_type_x 1 :coord_type_y 1)
+            (aref w 14) (r700-word tex_word2 :sampler_id 0 :src_sel_x 0 :src_sel_y 1 :src_sel_z 4 :src_sel_w 5)
+            (aref w 15) 0)
+      ;; q8: PRED_SETGT(R0.x, 0.5f) update_exec=1
+      (multiple-value-bind (w0 w1) (r700-enc-alu-op2 'op2_inst_pred_setgt 0 0 0 0 :src1-sel 252 :update-exec 1 :write-mask 0 :last 1)
+        (put-qword w 8 w0 w1))
+      ;; q9: R2.x = ADD(R2.x, C0.x)
+      (multiple-value-bind (w0 w1) (r700-enc-alu-op2 'op2_inst_add 2 0 2 0 :src1-sel 256 :src1-chan 0 :clamp 1 :last 1)
+        (put-qword w 9 w0 w1))
+      ;; q10: R2.x = MUL_IEEE(R2.x, 0.5f)
+      (multiple-value-bind (w0 w1) (r700-enc-alu-op2 'op2_inst_mul_ieee 2 0 2 0 :src1-sel 252 :last 1)
+        (put-qword w 10 w0 w1))
+      (setf (r7p-nwords p) 22))
+    (chk "ps-translate" (r700grv-translate p) 1)
+    (chk "ps-tex-mask" (r7p-tex-mask p) 1)
+    (chk "ps-uses-ureg" (r7p-uses-ureg p) 1)
+    (let ((nw (compile-to-spv (gfx-code shade-stage fragment))))
+      (chk-true "ps-spv-ok" (> nw 20))
+      (chk "ps-spv-magic" (aref isel:*gs-words* 0) #x07230203)
+      (chk "ps-spv-why" isel::*grvspv-why* 0))
+
+    ;; 3. R700 vector shifts (LSHL_INT) paired with Trans-only FLT_TO_INT in one VLIW5 group:
+    ;;    LSHL_INT must take vector slot X (PV.x) so FLT_TO_INT on Trans (PS) does not overwrite it.
+    (r700grv-reset-prog p 0)
+    (let ((w (r7p-words p)))
+      (multiple-value-bind (w0 w1) (r700-enc-cf-alu 2 3 :cf-inst 'cf_inst_alu)
+        (put-qword w 0 w0 w1))
+      (multiple-value-bind (w0 w1) (r700-enc-export 60 1 1 :cf-inst 'cf_inst_export_done :end-of-program 1)
+        (put-qword w 1 w0 w1))
+      ;; q2: solo FLT_TO_INT -> PS
+      (multiple-value-bind (w0 w1) (r700-enc-alu-op2 'op2_inst_flt_to_int 0 0 0 0 :write-mask 0 :last 1)
+        (put-qword w 2 w0 w1))
+      ;; q3 + q4 (same group): LSHL_INT(PS, 1) -> PV.x AND FLT_TO_INT(R0.w) -> PS
+      (multiple-value-bind (w0 w1) (r700-enc-alu-op2 'op2_inst_lshl_int 0 0 255 0 :src1-sel 250 :write-mask 0 :last 0)
+        (put-qword w 3 w0 w1))
+      (multiple-value-bind (w0 w1) (r700-enc-alu-op2 'op2_inst_flt_to_int 0 0 0 3 :write-mask 0 :last 1)
+        (put-qword w 4 w0 w1))
+      ;; q5: R1.x = ADD_INT(PV.x, PS)
+      (multiple-value-bind (w0 w1) (r700-enc-alu-op2 'op2_inst_add_int 1 0 254 0 :src1-sel 255 :last 1)
+        (put-qword w 5 w0 w1))
+      (setf (r7p-nwords p) 12))
+    (chk "vshift-translate" (r700grv-translate p) 1)
+    ;; PV.x (add_int arg 0) must differ from PS (add_int arg 1) and be a shift, not f2i
+    (let ((rx (aref r700grv::*r7g-gpr* 4)))
+      (chk-true "vshift-distinct-pv-ps" (/= (core:grv-arg-of rx 0) (core:grv-arg-of rx 1))))
+    (let ((nw (compile-to-spv (gfx-code shade-stage vertex))))
+      (chk-true "vshift-spv-ok" (> nw 20))
+      (chk "vshift-spv-why" isel::*grvspv-why* 0))
+
+    ;; 4. Multi-group ALU_PUSH_BEFORE + ELSE(pop_count=1) + ALU_POP_AFTER + structured LOOP_START/END
+    ;;    Plus unmatched PS semantic DEFAULT_VAL=(1,1,1,1) and TEX_INST_GET_GRADIENTS_H/V (7/8).
+    (r700grv-reset-prog p 1)
+    (setf (r7p-nps-in p) 2
+          (aref (r7p-ps-cntl p) 0) 0                 ; R0 = sem 0
+          (aref (r7p-ps-cntl p) 1) (logior #xFF #x300) ; R1 = unmatched sem -> DEFAULT_VAL 3 = (1,1,1,1)
+          (aref (r7p-loop-val p) 0) #x01000004)      ; step=1, init=0, count=4
+    (let ((w (r7p-words p)))
+      ;; q0: TEX GET_GRADIENTS_H(7) at q10
+      (multiple-value-bind (w0 w1) (r700-enc-cf 10 'cf_inst_tex :count 0)
+        (put-qword w 0 w0 w1))
+      ;; q1: ALU_PUSH_BEFORE at q12, count=1 (2 groups: MOV first, PRED_SETGT second)
+      (multiple-value-bind (w0 w1) (r700-enc-cf-alu 12 1 :cf-inst 'cf_inst_alu_push_before)
+        (put-qword w 1 w0 w1))
+      ;; q2: ALU at q14 (then: R2.x = 1.0)
+      (multiple-value-bind (w0 w1) (r700-enc-cf-alu 14 0 :cf-inst 'cf_inst_alu)
+        (put-qword w 2 w0 w1))
+      ;; q3: ELSE with pop_count=1 (must NOT pop when falling through into else!)
+      (multiple-value-bind (w0 w1) (r700-enc-cf 5 'cf_inst_else :pop-count 1)
+        (put-qword w 3 w0 w1))
+      ;; q4: ALU_POP_AFTER at q15 (else: R2.x = 0.5)
+      (multiple-value-bind (w0 w1) (r700-enc-cf-alu 15 0 :cf-inst 'cf_inst_alu_pop_after)
+        (put-qword w 4 w0 w1))
+      ;; q5: LOOP_START -> end=q8 (body q6..q7), cf_const=0
+      (multiple-value-bind (w0 w1) (r700-enc-cf 8 'cf_inst_loop_start)
+        (put-qword w 5 w0 w1))
+      ;; q6: ALU at q16: R2.x = ADD(R2.x, R1.x)
+      (multiple-value-bind (w0 w1) (r700-enc-cf-alu 16 0 :cf-inst 'cf_inst_alu)
+        (put-qword w 6 w0 w1))
+      ;; q7: LOOP_END
+      (multiple-value-bind (w0 w1) (r700-enc-cf 5 'cf_inst_loop_end)
+        (put-qword w 7 w0 w1))
+      ;; q8: EXPORT_DONE PIX0 from R2
+      (multiple-value-bind (w0 w1) (r700-enc-export 0 0 2 :cf-inst 'cf_inst_export_done :end-of-program 1)
+        (put-qword w 8 w0 w1))
+      ;; q10..q11: TEX_INST_GET_GRADIENTS_H(7) src=R0 dst=R3
+      (setf (aref w 20) (r700-word tex_word0 :tex_inst 7 :resource_id 0 :src_gpr 0)
+            (aref w 21) (r700-word tex_word1 :dst_gpr 3 :dst_sel_x 0 :dst_sel_y 1 :dst_sel_z 2 :dst_sel_w 3)
+            (aref w 22) (r700-word tex_word2 :sampler_id 0 :src_sel_x 0 :src_sel_y 1 :src_sel_z 4 :src_sel_w 5)
+            (aref w 23) 0)
+      ;; q12 (group 0 of ALU_PUSH_BEFORE): R2.y = MOV(R3.x)
+      (multiple-value-bind (w0 w1) (r700-enc-alu-op2 'op2_inst_mov 2 1 3 0 :last 1)
+        (put-qword w 12 w0 w1))
+      ;; q13 (group 1 of ALU_PUSH_BEFORE): PRED_SETGT(R0.x, 0.5) update_exec=1
+      (multiple-value-bind (w0 w1) (r700-enc-alu-op2 'op2_inst_pred_setgt 0 0 0 0 :src1-sel 252 :update-exec 1 :write-mask 0 :last 1)
+        (put-qword w 13 w0 w1))
+      ;; q14 (then): R2.x = MOV(1.0)
+      (multiple-value-bind (w0 w1) (r700-enc-alu-op2 'op2_inst_mov 2 0 249 0 :last 1)
+        (put-qword w 14 w0 w1))
+      ;; q15 (else): R2.x = MOV(0.5)
+      (multiple-value-bind (w0 w1) (r700-enc-alu-op2 'op2_inst_mov 2 0 252 0 :last 1)
+        (put-qword w 15 w0 w1))
+      ;; q16 (loop body): R2.z = ADD(R2.z, R1.x)
+      (multiple-value-bind (w0 w1) (r700-enc-alu-op2 'op2_inst_add 2 2 2 2 :src1-sel 1 :src1-chan 0 :last 1)
+        (put-qword w 16 w0 w1))
+      (setf (r7p-nwords p) 34))
+    (chk "cf-loop-translate" (r700grv-translate p) 1)
+    ;; R2.x must carry both 1.0f (#x3F800000) and 0.5f (#x3F000000) across its select branches
+    ;; (proves multi-group ALU_PUSH_BEFORE + ELSE(pop_count=1) keeps the ELSE branch live)
+    (let* ((r2x (aref r700grv::*r7g-gpr* 8))
+           (b1 (core:grv-imm-of (core:grv-arg-of r2x 1)))
+           (b2 (core:grv-imm-of (core:grv-arg-of r2x 2))))
+      (chk-true "else-live-0.5" (or (= b1 #x3F000000) (= b2 #x3F000000))))
+    ;; R1 (unmatched sem) must hold DEFAULT_VAL 3 -> 1.0f (#x3F800000) in all 4 channels
+    (chk "defval-r1x" (core:grv-imm-of (aref r700grv::*r7g-gpr* 4)) #x3F800000)
+    (chk "defval-r1w" (core:grv-imm-of (aref r700grv::*r7g-gpr* 7)) #x3F800000)
+    ;; Derivatives flag must be set by TEX_INST_GET_GRADIENTS_H(7)
+    (chk "ddx-flag" (sif-derivatives *r700grv-iface*) 1)
+    (let ((nw (compile-to-spv (gfx-code shade-stage fragment))))
+      (chk-true "cf-loop-spv-ok" (> nw 20))
+      (chk "cf-loop-spv-why" isel::*grvspv-why* 0))
+
+    ;; 5. ALU_ELSE_AFTER (pushes before, runs PRED_SETGT, inverts after; matches isa.r700 cf.lisp)
+    ;;    + PUSH_ELSE (cond=0 keeps active mask; cond=1 deactivates until ELSE).
+    (r700grv-reset-prog p 1)
+    (setf (r7p-nps-in p) 1 (aref (r7p-ps-cntl p) 0) 0)
+    (let ((w (r7p-words p)))
+      ;; q0: ALU_ELSE_AFTER @ q6: PRED_SETGT(R0.x, 0.5) update_exec=1 -> flips to !(R0.x > 0.5)
+      (multiple-value-bind (w0 w1) (r700-enc-cf-alu 6 0 :cf-inst 'cf_inst_alu_else_after)
+        (put-qword w 0 w0 w1))
+      ;; q1: ALU_POP_AFTER @ q7: R2.x = 0.5 under inverted mask, then pops stack -> sp=0
+      (multiple-value-bind (w0 w1) (r700-enc-cf-alu 7 0 :cf-inst 'cf_inst_alu_pop_after)
+        (put-qword w 1 w0 w1))
+      ;; q2: PUSH_ELSE (cond=0 ACTIVE): pushes active mask and stays active
+      (multiple-value-bind (w0 w1) (r700-enc-cf 0 'cf_inst_push_else)
+        (put-qword w 2 w0 w1))
+      ;; q3: ALU_POP_AFTER @ q8: R2.y = 1.0 (must remain live under PUSH_ELSE cond=0), pops stack
+      (multiple-value-bind (w0 w1) (r700-enc-cf-alu 8 0 :cf-inst 'cf_inst_alu_pop_after)
+        (put-qword w 3 w0 w1))
+      ;; q4: EXPORT_DONE PIX0 from R2
+      (multiple-value-bind (w0 w1) (r700-enc-export 0 0 2 :cf-inst 'cf_inst_export_done :end-of-program 1)
+        (put-qword w 4 w0 w1))
+      ;; q6: PRED_SETGT(R0.x, 0.5) update_exec=1
+      (multiple-value-bind (w0 w1) (r700-enc-alu-op2 'op2_inst_pred_setgt 0 0 0 0 :src1-sel 252 :update-exec 1 :write-mask 0 :last 1)
+        (put-qword w 6 w0 w1))
+      ;; q7: R2.x = MOV(0.5)
+      (multiple-value-bind (w0 w1) (r700-enc-alu-op2 'op2_inst_mov 2 0 252 0 :last 1)
+        (put-qword w 7 w0 w1))
+      ;; q8: R2.y = MOV(1.0)
+      (multiple-value-bind (w0 w1) (r700-enc-alu-op2 'op2_inst_mov 2 1 249 0 :last 1)
+        (put-qword w 8 w0 w1))
+      (setf (r7p-nwords p) 18))
+    (chk "else-after-translate" (r700grv-translate p) 1)
+    (chk "else-after-sp-balanced" r700grv::*r7g-sp* 0)
+    ;; R2.x must select 0.5f (#x3F000000) under inverted predicate, R2.y must be live 1.0f (#x3F800000)
+    (let ((r2x (aref r700grv::*r7g-gpr* 8))
+          (r2y (aref r700grv::*r7g-gpr* 9)))
+      (chk-true "else-after-r2x-live"
+                (or (= (core:grv-imm-of (core:grv-arg-of r2x 1)) #x3F000000)
+                    (= (core:grv-imm-of (core:grv-arg-of r2x 2)) #x3F000000)))
+      (chk "push-else-r2y-live" (core:grv-imm-of r2y) #x3F800000))
+    (let ((nw (compile-to-spv (gfx-code shade-stage fragment))))
+      (chk-true "else-after-spv-ok" (> nw 20))
+      (chk "else-after-spv-why" isel::*grvspv-why* 0))
+
+    ;; 6. Explicit refusal on unmodelled CF opcode (CF_INST_EMIT_VERTEX = 21)
+    (r700grv-reset-prog p 0)
+    (multiple-value-bind (w0 w1) (r700-enc-cf 0 'cf_inst_emit_vertex :end-of-program 1)
+      (put-qword (r7p-words p) 0 w0 w1))
+    (setf (r7p-nwords p) 2)
+    (chk "refuse-cf-ret" (r700grv-translate p) 0)
+    (chk-true "refuse-cf-why" (> (r7p-why p) 0))
+    (chk-true "refuse-cf-op" (>= (r7p-failed-op p) 0)))
+
+  (format t "wiiu_r700grv: ~D failures~%" *fail*))
+
+(run-r700grv-tests)

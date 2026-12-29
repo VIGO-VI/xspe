@@ -233,7 +233,7 @@
              (list (f32-bits 1.5) (f32-bits 6.0) (f32-bits 0.5)))
     (let ((exp-ct-gva (+ (nr64 (+ arr-tex +tex-gpu+))
                          (nvn-tex-level-offset #x25 0 0 64 64 1)
-                         (* 2 (nvn-tex-layer-size #x25 0 0 0 64 64))))
+                         (* 2 (nvn-tex-layer-size #x25 0 0 0 64 64 4))))
           (exp-ds-gva (+ (nr64 (+ ds2-tex +tex-gpu+))
                          (nvn-tex-level-offset #x34 0 0 64 64 1))))
       (t-check "3D color target view level/layer/fmt/bh"
@@ -252,6 +252,42 @@
                      (mx-r3d ch (mxr :3d set-zt-size-a))
                      (mx-r3d ch (mxr :3d set-zt-size-b)))
                (list exp-ds-gva (ash 2 4) 32 32)))
+    ;; Multi-mip 2D-array layer stride: 1440x1440 D16 (#x32), 2 layers, 2 mips:
+    ;; layer_stride must sum all mips aligned to 512<<bh (0x54C000), matching mxgfx-tex-layer-bytes,
+    ;; so Layer 1 Mip 1 RT VA and view offset land at +0x984000 (not +0x870000 inside Layer 1 Mip 0).
+    (let* ((mm-b (+ +t-obj-base+ #x3B00))
+           (mm-tex (+ +t-obj-base+ #x3C00))
+           (mm-v (+ +t-obj-base+ #x3D00))
+           (lstride (nvn-tex-layer-size #x32 0 0 0 1440 1440 2))
+           (m1off (nvn-tex-level-offset #x32 0 0 1440 1440 1)))
+      (unless (and (= lstride #x54C000) (= m1off #x438000))
+        (error "nvnst: multi-mip layer stride mismatch (lstride=0x~X m1off=0x~X)"
+               lstride m1off))
+      (nvn-texture-builder-set-defaults mm-b)
+      (nvn-texture-builder-set-device mm-b dev)
+      (nvn-texture-builder-set-target mm-b +nvn-tex-target-2d-array+)
+      (nvn-texture-builder-set-format mm-b #x32)
+      (nvn-texture-builder-set-size-3d mm-b 1440 1440 2)
+      (nvn-texture-builder-set-levels mm-b 2)
+      (nvn-texture-builder-set-storage mm-b mp #x100000)
+      (let ((ssz (nvn-texture-builder-get-storage-size mm-b)))
+        (unless (>= ssz (* 2 lstride))
+          (error "nvnst: multi-mip storage size too small (0x~X < 0x~X)" ssz (* 2 lstride))))
+      (nvn-texture-initialize mm-tex mm-b)
+      (nvn-zero mm-v 16)
+      (nw8 mm-v 3) ; min-level + min-layer
+      (nw8 (+ mm-v 2) 1) (nw8 (+ mm-v 3) 1)
+      (nw16 (+ mm-v 6) 1) (nw16 (+ mm-v 8) 1)
+      (let ((voff (nvn-texture-get-view-offset mm-tex mm-v)))
+        (unless (= voff (+ lstride m1off))
+          (error "nvnst: multi-mip view offset mismatch (0x~X /= 0x~X)" voff (+ lstride m1off))))
+      (multiple-value-bind (rt-gva rw lw lh ly rfmt rmem)
+          (nvn-rt-view-plane mm-tex mm-v t)
+        (declare (ignore rw rfmt rmem))
+        (unless (and (= rt-gva (+ (nr64 (+ mm-tex +tex-gpu+)) lstride m1off))
+                     (= lw 720) (= lh 720) (= ly 1))
+          (error "nvnst: multi-mip Layer 1 Mip 1 RT VA mismatch (0x~X /= 0x~X)"
+                 rt-gva (+ (nr64 (+ mm-tex +tex-gpu+)) lstride m1off)))))
     ;; Block-texel view render target: 64x64 4x4-compressed (#x48) viewed as RGBA32UI (#x2F) -> 16x16 blocks.
     (let ((bc-tex (+ +t-obj-base+ #x3900))
           (bc-view (+ +t-obj-base+ #x3A00)))
@@ -269,7 +305,29 @@
         (declare (ignore gva d mem))
         (t-check "block-texel view RT sized in blocks"
                  (list width-reg lw lh fmt)
-                 (list 16 16 16 (nvn-fmt-color #x2F)))))
+                 (list 16 16 16 (nvn-fmt-color #x2F))))
+      ;; Direct compressed colour RTs without view override: 8B/block -> RG32UI (#xCD), 16B/block -> RGBA32UI (#xC2).
+      (nw32 (+ bc-tex +tex-width+) 64)
+      (nw32 (+ bc-tex +tex-height+) 32)
+      (nw32 (+ bc-tex +tex-format+) #x42) ; RGBA_DXT1 (BC1, 4x4, 8B)
+      (multiple-value-bind (gva width-reg lw lh d fmt mem) (nvn-rt-view-plane bc-tex 0 nil)
+        (declare (ignore gva d mem))
+        (t-check "direct compressed BC1 RT maps to RG32UI in blocks"
+                 (list width-reg lw lh fmt) (list 16 16 8 #xCD)))
+      (nw32 (+ bc-tex +tex-width+) 64)
+      (nw32 (+ bc-tex +tex-height+) 64)
+      (nw32 (+ bc-tex +tex-format+) #x4D) ; BPTC_UNORM (BC7, 4x4, 16B)
+      (multiple-value-bind (gva width-reg lw lh d fmt mem) (nvn-rt-view-plane bc-tex 0 nil)
+        (declare (ignore gva d mem))
+        (t-check "direct compressed BC7 RT maps to RGBA32UI in blocks"
+                 (list width-reg lw lh fmt) (list 16 16 16 #xC2)))
+      (nw32 (+ bc-tex +tex-width+) 50)
+      (nw32 (+ bc-tex +tex-height+) 17)
+      (nw32 (+ bc-tex +tex-format+) #x79) ; RGBA_ASTC_4x4 (4x4, 16B)
+      (multiple-value-bind (gva width-reg lw lh d fmt mem) (nvn-rt-view-plane bc-tex 0 nil)
+        (declare (ignore gva d mem))
+        (t-check "direct compressed ASTC 4x4 RT maps to RGBA32UI in blocks"
+                 (list width-reg lw lh fmt) (list 13 13 5 #xC2))))
     ;; Block-texel view RT with ASTC 8x5 (#x7E) at mip level 1: non-square 100x34 -> mip1 50x17 -> ceil(50/8)xceil(17/5) = 7x4 blocks.
     (let ((astc-tex (+ +t-obj-base+ #x3B00))
           (astc-view (+ +t-obj-base+ #x3C00)))

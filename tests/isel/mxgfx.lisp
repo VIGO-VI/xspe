@@ -448,6 +448,17 @@
 (chk "span-lin" (= (mxgfx-target-span 1280 720 5120 (gfx-code texture-layout linear) 0 4) (* 5120 720)))
 (chk "span-bl" (> (mxgfx-target-span 1280 720 5120 (gfx-code texture-layout block-linear) 4 4) 0))
 
+;; 32-unit stage ranges (FS 0..27, VS 28..31) & full 56-bit FS / 8-bit VS tex-types key discrimination
+(multiple-value-bind (fb fc) (mxgfx-stage-unit-range (gfx-code shade-stage fragment))
+  (multiple-value-bind (vb vc) (mxgfx-stage-unit-range (gfx-code shade-stage vertex))
+    (chk "stage-unit-range-32" (and (= fb 0) (= fc 28) (= vb 28) (= vc 4)))))
+(chk "prog-key-fs-unit24"
+     (/= (mxgfx-prog-key (gfx-code shade-stage fragment) #x1234 0)
+         (mxgfx-prog-key (gfx-code shade-stage fragment) #x1234 (ash 1 48))))
+(chk "prog-key-vs-unit29"
+     (/= (mxgfx-prog-key (gfx-code shade-stage vertex) #x1234 0)
+         (mxgfx-prog-key (gfx-code shade-stage vertex) #x1234 (ash 1 58))))
+
 ;; Program hashing
 (gput +shader-b+ #x11223344)
 (gput (+ +shader-b+ 4) #x55667788)
@@ -645,7 +656,15 @@
             (= (gfx-ref *g* program (gfx-code shade-stage tess-eval) identity) #x104000)
             (= (gfx-ref *g* program (gfx-code shade-stage geometry) identity) #x105000)
             (= (gfx-ref *g* vertex-attribute 18 enable) 1)
-            (= (gfx-ref *g* vertex-attribute 18 offset) 16))))
+            (= (gfx-ref *g* vertex-attribute 18 offset) 16)))
+  (dev.gpu.nvgpu::mx-derive-input +ch+ *g* (gfx-code topology point-list))
+  (chk "derive-input-gs-on"
+       (= (gfx-ref *g* program (gfx-code shade-stage geometry) identity) #x105000))
+  (emit-reg (dev.gpu.nvgpu:mxr :3d dev.gpu.nvgpu::set-pipeline-shader 4) 0)
+  (run-pb)
+  (dev.gpu.nvgpu::mx-derive-input +ch+ *g* (gfx-code topology point-list))
+  (chk "derive-input-gs-off"
+       (= (gfx-ref *g* program (gfx-code shade-stage geometry) identity) 0)))
 
 ;; Per-stage cbuf lookup for tess-control (group 1), tess-eval (group 2), geometry (group 3)
 (gput (+ +cb-vs+ #x400) #x11111111)
@@ -660,6 +679,25 @@
 (chk "cbuf-tcs-tes-gs" (and (= (mxgfx-cbuf-word *g* (gfx-code shade-stage tess-control) 0 0) #x11111111)
                             (= (mxgfx-cbuf-word *g* (gfx-code shade-stage tess-eval) 0 0) #x22222222)
                             (= (mxgfx-cbuf-word *g* (gfx-code shade-stage geometry) 0 0) #x33333333)))
+;; Raw UINT format mapping for SULD.D.32 (4/8/16B uncompressed color -> R32/R32G32/R32G32B32A32_UINT; depth/BC -> 0)
+(let* ((t-u (dev.gpu.nvgpu::mxtv :tic-bl dev.gpu.nvgpu::r-data-type dev.gpu.nvgpu::num-uint))
+       (t-n (dev.gpu.nvgpu::mxtv :tic-bl dev.gpu.nvgpu::r-data-type dev.gpu.nvgpu::num-unorm))
+       (t-f (dev.gpu.nvgpu::mxtv :tic-bl dev.gpu.nvgpu::r-data-type dev.gpu.nvgpu::num-float))
+       (u32 (dev.gpu.nvgpu:mx-texture-texfmt (logior (dev.gpu.nvgpu::mxtv :tic-bl dev.gpu.nvgpu::components dev.gpu.nvgpu::sizes-r32) (ash t-u 7))))
+       (u64 (dev.gpu.nvgpu:mx-texture-texfmt (logior (dev.gpu.nvgpu::mxtv :tic-bl dev.gpu.nvgpu::components dev.gpu.nvgpu::sizes-r32-g32) (ash t-u 7))))
+       (u128 (dev.gpu.nvgpu:mx-texture-texfmt (logior (dev.gpu.nvgpu::mxtv :tic-bl dev.gpu.nvgpu::components dev.gpu.nvgpu::sizes-r32-g32-b32-a32) (ash t-u 7))))
+       (rgba8 (dev.gpu.nvgpu:mx-texture-texfmt (logior (dev.gpu.nvgpu::mxtv :tic-bl dev.gpu.nvgpu::components dev.gpu.nvgpu::sizes-a8b8g8r8) (ash t-n 7))))
+       (rg32f (dev.gpu.nvgpu:mx-texture-texfmt (logior (dev.gpu.nvgpu::mxtv :tic-bl dev.gpu.nvgpu::components dev.gpu.nvgpu::sizes-r32-g32) (ash t-f 7))))
+       (rgba32f (dev.gpu.nvgpu:mx-texture-texfmt (logior (dev.gpu.nvgpu::mxtv :tic-bl dev.gpu.nvgpu::components dev.gpu.nvgpu::sizes-r32-g32-b32-a32) (ash t-f 7))))
+       (bc1 (dev.gpu.nvgpu:mx-texture-texfmt (logior (dev.gpu.nvgpu::mxtv :tic-bl dev.gpu.nvgpu::components dev.gpu.nvgpu::sizes-dxt1) (ash t-n 7))))
+       (z24s8 (dev.gpu.nvgpu:mx-texture-texfmt (logior (dev.gpu.nvgpu::mxtv :tic-bl dev.gpu.nvgpu::components dev.gpu.nvgpu::sizes-s8z24) (ash t-n 7)))))
+  (chk "raw-uint-texfmt"
+       (and (/= u32 0) (/= u64 0) (/= u128 0)
+            (= (dev.gpu.nvgpu:mxgfx-raw-uint-texfmt rgba8) u32)
+            (= (dev.gpu.nvgpu:mxgfx-raw-uint-texfmt rg32f) u64)
+            (= (dev.gpu.nvgpu:mxgfx-raw-uint-texfmt rgba32f) u128)
+            (= (dev.gpu.nvgpu:mxgfx-raw-uint-texfmt bc1) 0)
+            (= (dev.gpu.nvgpu:mxgfx-raw-uint-texfmt z24s8) 0))))
 
 ;; 2D MSAA (non-array) TIC in mxgfx-sync-texture without *mx-tic-refused*
 (let ((tw (make-array 8 :element-type '(unsigned-byte 32) :initial-element 0))
@@ -974,10 +1012,12 @@
   (multiple-value-bind (vb vc) (mxgfx-stage-unit-range (gfx-code shade-stage vertex))
     (multiple-value-bind (fb fc) (mxgfx-stage-unit-range (gfx-code shade-stage fragment))
       (chk "wave8-stage-unit-range"
-           (and (= vb 16) (= vc 4) (= fb 0) (= fc 16)))))
+           (and (= vb 28) (= vc 4) (= fb 0) (= fc 28)))))
   (chk "wave8-prog-and-tex-keys"
-       (and (= (mxgfx-prog-key (gfx-code shade-stage vertex) #x1234 (ash #x5A 32)) #x5A00001234)
-            (= (mxgfx-prog-key (gfx-code shade-stage fragment) #x1234 #xABCD) #xABCD1234)
+       (and (/= (mxgfx-prog-key (gfx-code shade-stage vertex) #x1234 (ash #x5A 56))
+                (mxgfx-prog-key (gfx-code shade-stage vertex) #x1234 0))
+            (/= (mxgfx-prog-key (gfx-code shade-stage fragment) #x1234 #xABCD)
+                (mxgfx-prog-key (gfx-code shade-stage fragment) #x1234 0))
             (= (mxgfx-part-words 2 9) 36)
             (= (mxgfx-pack-unit-word #x12 3 2) #x02030012)
             (= (mxgfx-tex-dim-kind nil nil) 0)
@@ -1357,5 +1397,38 @@
           (error "slice4 stage-unit-key empty expected 1"))
         (unless (= (dev.gpu.nvgpu:mx-stage-unit-key mg +ch+ (gfx-code shade-stage fragment) 0 1 u-none b-none mxgfx-unit-handle t-none tic-buf tsc-buf) 0)
           (error "slice4 stage-unit-key fs-corner expected 0")))))
+
+;; CLEAR_SURFACE with 4-bit mrt-select >= 8 must mask off the color aspect (RT_CONTROL only maps 0..7)
+(emit-reg (dev.gpu.nvgpu:mxr :3d dev.gpu.nvgpu::set-render-enable-override)
+          (dev.gpu.nvgpu:mxv :3d dev.gpu.nvgpu::set-render-enable-override dev.gpu.nvgpu::mode dev.gpu.nvgpu::always-render))
+(emit-reg (dev.gpu.nvgpu:mxr :3d dev.gpu.nvgpu::clear-surface)
+          (dev.gpu.nvgpu:mxw :3d dev.gpu.nvgpu::clear-surface
+                        (dev.gpu.nvgpu::z-enable 1) (dev.gpu.nvgpu::r-enable 1)
+                        (dev.gpu.nvgpu::mrt-select 10)))
+(run-pb)
+(chk "clear-surface-mrt-select-oob" (= (gfx-ref dev.gpu.nvgpu:*mx-gfx* clear aspects) 2))
+(emit-reg (dev.gpu.nvgpu:mxr :3d dev.gpu.nvgpu::clear-surface)
+          (dev.gpu.nvgpu:mxw :3d dev.gpu.nvgpu::clear-surface
+                        (dev.gpu.nvgpu::z-enable 1) (dev.gpu.nvgpu::r-enable 1)
+                        (dev.gpu.nvgpu::mrt-select 7)))
+(run-pb)
+(chk "clear-surface-mrt-select-7" (= (gfx-ref dev.gpu.nvgpu:*mx-gfx* clear aspects) 3))
+
+;; SET_API_MANDATED_EARLY_Z (#x84) -> core:gfx (depth early-z)
+(let ((mg (make-gfx)))
+  (dev.gpu.nvgpu:mx-3d-method +ch+ (dev.gpu.nvgpu:mxr :3d dev.gpu.nvgpu::set-api-mandated-early-z) 1 1)
+  (dev.gpu.nvgpu:mx-derive-tests +ch+ mg)
+  (chk "early-z-on" (= (gfx-ref mg depth early-z) 1))
+  (dev.gpu.nvgpu:mx-3d-method +ch+ (dev.gpu.nvgpu:mxr :3d dev.gpu.nvgpu::set-api-mandated-early-z) 0 1)
+  (dev.gpu.nvgpu:mx-derive-tests +ch+ mg)
+  (chk "early-z-off" (= (gfx-ref mg depth early-z) 0)))
+
+;; TCS/TES mxgfx-prog-key mixes high tex-types bits (56..63, units 28..31)
+(chk "mxgfx-prog-key-tcs-u29"
+     (/= (isel::mxgfx-prog-key (gfx-code shade-stage tess-control) #x1234 0)
+         (isel::mxgfx-prog-key (gfx-code shade-stage tess-control) #x1234 (ash 1 58))))
+(chk "mxgfx-prog-key-tes-u29"
+     (/= (isel::mxgfx-prog-key (gfx-code shade-stage tess-eval) #x1234 0)
+         (isel::mxgfx-prog-key (gfx-code shade-stage tess-eval) #x1234 (ash 1 58))))
 
 (format t "isel_mxgfx: ~D checks, ~D fails~%" *checks* *fails*)

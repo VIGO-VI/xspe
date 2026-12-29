@@ -82,6 +82,9 @@
 ;; the buffer of the upload space's chunk K; the space's bytes; a chunk's bytes (the space's
 ;; when it is one allocation: present.c's make_upload)
 (defhost host-vkp-upload-buffer ((k u32)) u64 (+ #xB0F k))
+(defhost host-vkp-writeback-size () u32 +gfx-writeback-limit+)
+(defhost host-vkp-writeback-align () u32 +gfx-writeback-align+)
+(defhost host-vkp-texture-bindings () u32 32)
 (defhost host-vkp-upload-size () u32 #x2000000)
 (defhost host-vkp-upload-chunk () u32 #x2000000)
 (defhost host-vkp-upload-cached () u32 0)
@@ -226,6 +229,11 @@
   (present-ref-trace "show-rect" x y w h)
   nil)
 
+;; vertically flip the next presented frame when FLIP is non-zero (auto-cleared on frame-end)
+(defhost host-vkp-set-flip-v ((flip u32)) nil
+  (present-ref-trace "set-flip-v" flip)
+  nil)
+
 ;; the shown frame, offscreen: pixel (x, y) as R G B A from the top byte
 (defhost host-vkp-pixel ((x u32) (y u32)) u32 0)
 
@@ -307,6 +315,11 @@
 (defhost host-vkp-copy-ssbo ((dst-off u32) (src-off u32) (bytes u32)) s32
   (present-ref-trace "copy-ssbo" dst-off src-off bytes)
   1)
+(defhost host-vkp-copy-up-to-ssbo ((ssbo-off u32) (up-off u32) (bytes u32)) s32
+  (present-ref-trace "copy-up-to-ssbo" ssbo-off up-off bytes)
+  1)
+(defhost host-vkp-ssbo-size () u32
+  (* 16 1024 1024))
 
 (defhost host-vkp-wb-to-wmem ((wb-off u32) (ea u64) (bytes u32)) nil
   (present-ref-trace "wb-to-wmem" wb-off ea bytes)
@@ -368,6 +381,12 @@
 (defhost host-vkp-copy-image-mip ((dst u32) (dst-level u32) (src u32) (width u32) (height u32)) u32
   (present-ref-trace "copy-image-mip" dst dst-level src width height)
   1)
+
+(defhost host-vkp-blit-image-rect ((dst u32) (src u32) (dx u32) (dy u32) (dw u32) (dh u32)
+                                   (sx u32) (sy u32) (sw u32) (sh u32) (dst-layer u32) (src-layer u32)
+                                   (linear u8)) u32
+  (present-ref-trace "blit-image-rect" dst src dx dy dw dh sx sy sw sh dst-layer src-layer linear)
+  (if (or (= dst 0) (= src 0) (= dst src) (= dw 0) (= dh 0) (= sw 0) (= sh 0)) 0 1))
 
 ;; copy level 0 of IMAGE (WIDTH x HEIGHT texels of TEXEL-BYTES; a depth
 ;; image's depth aspect) to the write-back buffer at OFFSET -> 0, -1 if it
@@ -460,6 +479,32 @@
   (present-ref-trace "compute-dispatch" offset n gx gy gz)
   1)
 
+(defhost host-vkp-has-draw-indirect-count () u32 1)
+
+(defhost host-vkp-has-draw-indirect-first-instance () u32 1)
+
+(defhost host-vk-cmd-draw-indirect ((command-buffer u64) (buffer u64) (offset u64) (draw-count u32) (stride u32)) nil
+  (declare (ignore command-buffer buffer))
+  (present-ref-trace "draw-indirect" (wrap 32 offset) draw-count stride)
+  nil)
+
+(defhost host-vk-cmd-draw-indexed-indirect ((command-buffer u64) (buffer u64) (offset u64) (draw-count u32) (stride u32)) nil
+  (declare (ignore command-buffer buffer))
+  (present-ref-trace "draw-indexed-indirect" (wrap 32 offset) draw-count stride)
+  nil)
+
+(defhost host-vk-cmd-draw-indirect-count ((command-buffer u64) (buffer u64) (offset u64)
+                                          (count-buffer u64) (count-offset u64) (max-draw-count u32) (stride u32)) nil
+  (declare (ignore command-buffer buffer count-buffer))
+  (present-ref-trace "draw-indirect-count" (wrap 32 offset) (wrap 32 count-offset) max-draw-count stride)
+  nil)
+
+(defhost host-vk-cmd-draw-indexed-indirect-count ((command-buffer u64) (buffer u64) (offset u64)
+                                                  (count-buffer u64) (count-offset u64) (max-draw-count u32) (stride u32)) nil
+  (declare (ignore command-buffer buffer count-buffer))
+  (present-ref-trace "draw-indexed-indirect-count" (wrap 32 offset) (wrap 32 count-offset) max-draw-count stride)
+  nil)
+
 ;; BYTES of the upload buffer at OFFSET into guest memory at EA (after host-vkp-wait: what a
 ;; compute program stored there)
 (defhost host-vkp-upload-to-guest ((ea u32) (offset u32) (bytes u32)) nil
@@ -469,6 +514,17 @@
 (defhost host-vkp-read-upload ((offset u32) (bytes u32)) s32
   (present-ref-trace "read-upload" offset bytes)
   0)
+
+(defhost host-vkp-has-cond-render () u32 1)
+
+(defhost host-vkp-cond-begin ((buffer u64) (offset u64) (invert u32)) u32
+  (declare (ignore buffer))
+  (present-ref-trace "cond-begin" (wrap 32 offset) invert)
+  1)
+
+(defhost host-vkp-cond-end () nil
+  (present-ref-trace "cond-end")
+  nil)
 
 (defhost host-vkp-read-upload-at ((offset u32) (dst-off u32) (bytes u32)) s32
   (present-ref-trace "read-upload-at" offset dst-off bytes)
@@ -582,6 +638,10 @@
 
 ;; 1 when the device takes cube-array image views and SampledCubeArray shaders (imageCubeArray), else 0
 (defhost host-vkp-image-cube-array () u32
+  1)
+
+;; 1 when the device was created with tessellationShader, else 0
+(defhost host-vkp-tess-ok () u32
   1)
 
 ;; a compute pipeline of shader MODULE in the raster layout -> its handle, 0 on failure; it

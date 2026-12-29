@@ -54,9 +54,11 @@
 (defparameter *opt-mods-dir* arg-none)
 (defparameter *opt-save* arg-none)
 (defparameter *opt-firmware* arg-none)
-(declaim (type u64 *opt-watch* *opt-watch-pa*))
+(declaim (type u64 *opt-watch* *opt-watch-pa* *opt-a57-rate* *opt-a57-turn*))
 (defparameter *opt-watch* 0)
 (defparameter *opt-watch-pa* 0)
+(defparameter *opt-a57-rate* 1)
+(defparameter *opt-a57-turn* 64)
 (declaim (type u64 *opt-ldn-addr*))
 (defparameter *opt-ldn-addr* 0)               ; 0 iface, 1 loop
 (declaim (type u64 *opt-hook-verify* *opt-gpuwb*))
@@ -72,7 +74,9 @@
      (:path "--bootrom" *opt-bootrom* "FILE" "T210 internal boot ROM (iROM, up to 96 KiB) mapped at 0010_0000h with vector alias at 0; starts BPMP at 0010_0000h")
      (:path "--fuse" *opt-fuse* "FILE" "T210 fuse dump (raw 1024-byte image or name = hex text) loaded at coldboot")
      (:number "--watch" *opt-watch* "VA" "say each CPU write to the 64 bytes from virtual VA (#x hex), any process's, with its pc (--log 1; default 0: none)")
-     (:number "--watch-pa" *opt-watch-pa* "PA" "say each CPU write to the 64 bytes from physical PA, at any EL (default 0: none)")))
+     (:number "--watch-pa" *opt-watch-pa* "PA" "say each CPU write to the 64 bytes from physical PA, at any EL (default 0: none)")
+     (:number "--a57-rate" *opt-a57-rate* "K" "Cortex-A57 instructions per BPMP tick (32*K per us; a model of speed, not a cycle count; default 1)" :range (1 65536))
+     (:number "--a57-turn" *opt-a57-turn* "N" "instructions a Cortex-A57 core runs before the next one at work has its turn (default 64; 1: the finest order)" :range (1 65536))))
   (t (define-machine-options "IMAGE: a Switch program: an NRO, an NSP or XCI (read in place, with the keys), or an ExeFS folder (main.npdm, main, subsdk*)"
        (:path "--keys" *opt-keys* "FILE" "prod.keys, read in place (default: ScarletNX's, in its data folder, else ~/.switch's)")
        (:path "--title-keys" *opt-title-keys* "FILE" "title.keys, for an NCA whose ticket the dump lacks (default: found as prod.keys is)")
@@ -82,7 +86,7 @@
        (:path "--save" *opt-save* "DIR" "save data root directory (default: /nx/save)")
        (:path "--firmware" *opt-firmware* "DIR" "firmware directory (registered .nca archives, system/archives/<id>.romfs, or fonts/)")
        (:flag "--hook-verify" *opt-hook-verify* "each call of a hook that says what it may touch, the C library's first, runs the program's own code too: the differences and how many calls agreed; the threads on the deterministic scheduler")
-       (:flag "--gpuwb" *opt-gpuwb* "arm live wide-memory page traps on GPU-owned render targets to skip eager writebacks until the CPU touches them; the threads on the deterministic scheduler")
+       (:flag "--gpuwb" *opt-gpuwb* "arm live wide-memory page traps on GPU-owned render targets to skip eager writebacks until the CPU touches them (uses the GPU-thread fault mailbox on host threads)")
        (:word "--ldn-addr" *opt-ldn-addr* "WHERE" "the address of local play (ldn) on --net lan and host: iface, the host's interface's (127.0.0.N when it has none); loop, 127.0.0.N, the first N that no other console on this host has, for several consoles on one host (default iface)" ("iface" "loop")))))
 
 ;; ldn's address to the services (src/os/horizon/service/ldn.lisp), in a build with them: ldn's variable is
@@ -90,6 +94,11 @@
 (defmacro nx-apply-ldn ()
   (when (build-has :services)
     `(setq ,(find-symbol "*LDN-ADDR-LOOP*" "OS.HORIZON.SERVICE") (if (= *opt-ldn-addr* 1) 1 0))))
+
+(defmacro nx-apply-a57-rate ()
+  (when (build-has :boot-direct)
+    `(setq ,(find-symbol "*CCPLEX-RATE*" "SYS.NX.CCPLEX") (wrap 32 *opt-a57-rate*)
+           ,(find-symbol "*CCPLEX-QUANTUM*" "SYS.NX.CCPLEX") (wrap 32 *opt-a57-turn*))))
 
 (defmacro nx-apply-save (s sn)
   (when (build-has :services)
@@ -102,34 +111,45 @@
   (if (build-has :services)
       `(,(find-symbol "DEFINE-MACHINE-STATE" "SCHED") :packages (:os.horizon :sys.nx))
       `(define-state
-           :packages (:os.horizon :sys.nx ,@(when (build-has :devices) '(:sys.nx.soc :sys.nx.ccplex :sys.nx.bpmp :sys.nx.adsp
-                                                                         :dev.soc.tegra :dev.bus.i2c)))
+           :packages (:os.horizon :sys.nx ,@(when (build-has :devices) '(:sys.nx.soc :sys.nx.gpuchan :sys.nx.ccplex :sys.nx.bpmp
+                                                                         :sys.nx.adsp :dev.soc.tegra :dev.bus.i2c)))
            ;; the board's: what the cores' model and the media keep outside their machine. The wait loops' proofs
            ;; (src/core/waitturn.lisp) only save the host time and start again
            :variables (*state-version*
                        ,@(when (build-has :devices)
-                           `(isa.a64::*a64-timer-gen* ,(or (find-symbol "*BLK-DISKS*" "DEV.STORAGE.BLK")
+                           `(,@(symbol-value (or (find-symbol "*GPUCHAN-NVGPU-STATE*" "SYS.NX.GPUCHAN")
+                                                 (error "no *GPUCHAN-NVGPU-STATE* in SYS.NX.GPUCHAN")))
+                             isa.a64::*a64-timer-gen* ,(or (find-symbol "*BLK-DISKS*" "DEV.STORAGE.BLK")
                                                            (error "no *BLK-DISKS* in DEV.STORAGE.BLK"))))))))
 
 (nx-define-state)
 
 ;; an lle build's hooks: the board's (src/sys/nx/soc/state.lisp). Raise the version when a state gains or loses a part
 ;; of the machine
-(defconstant +nx-state-version+ 1)
+(defconstant +nx-state-version+ 2)
 (defmacro nx-define-state-hooks ()
   (when (build-has :devices)
-    (flet ((of (n) (or (find-symbol n "SYS.NX.SOC") (error "no ~A in SYS.NX.SOC" n))))
+    (let* ((of (lambda (n) (or (find-symbol n "SYS.NX.SOC") (error "no ~A in SYS.NX.SOC" n))))
+           (adsp-pkg (find-package "SYS.NX.ADSP"))
+           (adsp-drop (and adsp-pkg (find-symbol "ADSP-WAIT-DROP" adsp-pkg))))
       `(progn
-         (defun machine-before-save () (,(of "SOC-STATE-NOTE")) (setq *state-version* +nx-state-version+) nil)
-         (defun machine-before-load () (,(of "SOC-STATE-FORGET")) (setq *state-version* 0) nil)
+         (defun machine-before-save () (,(funcall of "SOC-STATE-NOTE")) (setq *state-version* +nx-state-version+) nil)
+         (defun machine-before-load ()
+           (,(funcall of "SOC-STATE-FORGET"))
+           ,@(when adsp-drop `((,adsp-drop)))
+           (setq *state-version* 0)
+           nil)
          (defun machine-state-check (r)
            (declare (type (signed-byte 32) r))
-           (,(of "SOC-STATE-CHECK") (state-version-check r +nx-state-version+)))
-         (defun machine-loaded () (,(of "SOC-STATE-RESUME")) nil)))))
+           (,(funcall of "SOC-STATE-CHECK") (state-version-check r +nx-state-version+)))))))
 (nx-define-state-hooks)
 (defmacro nx-state-resume ()
   "the run goes on after a save, which took the user's keys out of the machine"
   (when (build-has :devices) `(,(find-symbol "SOC-STATE-RESUME" "SYS.NX.SOC"))))
+(defmacro nx-state-loaded ()
+  "a state was loaded: its machine has none of the user's keys, and the GPU's page tables are read again"
+  (when (build-has :devices)
+    `(progn (nx-state-resume) (,(find-symbol "SOC-GPU-LOADED" "SYS.NX.SOC")))))
 
 ;; the main thread's stack: below the code region
 (defconstant +stack-top+ +code-base+)
@@ -157,21 +177,34 @@
                   (find-symbol "*MX-UMA-SERIAL*" "DEV.GPU.NVGPU"))))
     (when sym `(setq ,sym (if (machine-deterministic-p) 1 0)))))
 
+(defmacro nx-apply-bpmp-show ()
+  "skip DC frame composition in headless lle runs that neither dump frames nor take a shot"
+  (when (build-has :boot-direct)
+    (let ((sym (and (find-package "SYS.NX.BPMP")
+                    (find-symbol "*BPMP-SHOW-ENABLED*" "SYS.NX.BPMP"))))
+      (when sym
+        `(setq ,sym (if (or (= *opt-no-gpu* 1)
+                            (and (= *opt-headless* 1) (= *opt-shot* 0) (= *opt-control* 0)
+                                 (= (host-setting-given "PRESENT_DUMP") 0)))
+                        0 1))))))
+
 (defun apply-options ()
   (setq *fmt-verbose* (min *opt-log* 3) *horizon-trace* (if (>= *opt-log* 4) 1 0))
   (nx-apply-ldn)
+  (nx-apply-a57-rate)
+  (nx-apply-bpmp-show)
   (setq *a64-watch-va* *opt-watch* *a64-watch-pa* *opt-watch-pa*)
-  ;; the kernel's threads on host threads, unless the run is to be the same every time (--deterministic),
-  ;; a hook is judged by the program's own code (--hook-verify), or live GPU writeback traps are active (--gpuwb)
+  ;; the kernel's threads on host threads, unless the run is to be the same every time (--deterministic)
+  ;; or a hook is judged by the program's own code (--hook-verify)
   (build-case (:services (horizon-threads (if (machine-deterministic-p) 1 0))) (t nil))
   (nx-apply-hook-verify)
   (nx-apply-uma)
   (nx-apply-gpuwb))
 
 (defun machine-deterministic-p ()
-  "the kernel's threads on the deterministic scheduler: --deterministic, --hook-verify, --gpuwb, or a build without host
+  "the kernel's threads on the deterministic scheduler: --deterministic, --hook-verify, or a build without host
    threads"
-  (build-case (:services (or (= *opt-deterministic* 1) (= *opt-hook-verify* 1) (= *opt-gpuwb* 1) (not (build-has :threads-host))))
+  (build-case (:services (or (= *opt-deterministic* 1) (= *opt-hook-verify* 1) (not (build-has :threads-host))))
               (t t)))
 
 (defun machine-size ()
@@ -202,7 +235,7 @@
 (defmacro nx-frames ()
   (if (build-has :services) (find-symbol "*VI-SHOWN*" "OS.HORIZON.SERVICE") '*nx-frames*))
 (define-machine-counters :frames (nx-frames) :insns *nx-insns* :clock (build-case (:services (horizon-clock)) (t 0))
-                         :loaded ((apply-options) (rec-reset-if-any)))
+                         :loaded ((nx-state-loaded) (apply-options) (rec-reset-if-any)))
 
 (defconstant +nx-pretrans-budget+ 32768
   "default deterministic whole-CFG pre-translation block budget across loaded modules")

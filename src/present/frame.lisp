@@ -232,30 +232,29 @@
 (defun present-cb-table-bytes (raw-sz raw-ch)
   "Bytes reserved at the end of the Vulkan upload space for the fixed-offset frame-persistent
    constant-buffer table (binding 3): on a single-chunk buffer, 64 MiB on >=128 MiB or 16 MiB on >=32 MiB;
-   on a multi-chunk buffer (up_n >= 2) with chunks >= 32 MiB, the final chunk (raw-ch); else 0."
+   on a multi-chunk buffer (up_n >= 3) with chunks >= 32 MiB, the final chunk (raw-ch); else 0."
   (declare (type u32 raw-sz raw-ch))
   (cond ((= raw-ch raw-sz)
          (cond ((>= raw-sz (* 128 1024 1024)) (* 64 1024 1024))
                ((>= raw-sz (* 32 1024 1024)) (* 16 1024 1024))
                (t 0)))
-        ((and (>= raw-ch (* 32 1024 1024)) (>= raw-sz (* 2 raw-ch)))
+        ((and (>= raw-ch (* 32 1024 1024)) (>= raw-sz (* 3 raw-ch)))
          raw-ch)
         (t 0)))
 
-(defun present-gcn-data-bytes-for (raw-sz raw-ch)
-  "Binding-2 GCN/uniform data window bytes matching Vulkan present.c's gcn_data_bytes():
-   4 MiB when multi-chunk TCB is active (raw-sz > raw-ch and present-cb-table-bytes > 0),
-   else 16 MiB, clamped to raw-ch when non-zero."
-  (declare (type u32 raw-sz raw-ch))
-  (let ((want (if (and (> raw-sz raw-ch) (> (present-cb-table-bytes raw-sz raw-ch) 0))
-                  (* 4 1024 1024)
-                  (* 16 1024 1024))))
-    (declare (type u32 want))
-    (if (and (> raw-ch 0) (< raw-ch want)) raw-ch want)))
+(defun present-gcn-data-bytes-for (raw-sz raw-ch &optional (max-ssbo #xFFFFFFFF))
+  "Binding 2 gets half a chunk. A single buffer also shares its usable bytes between frame slots."
+  (declare (type u32 raw-sz raw-ch max-ssbo))
+  (min max-ssbo (if (= raw-sz raw-ch)
+                    (ash (- raw-ch (present-cb-table-bytes raw-sz raw-ch)) -2)
+                    (ash raw-ch -1))))
 
 (defun present-gcn-data-bytes ()
-  "Binding-2 GCN/uniform data window bytes for the active Vulkan upload configuration."
-  (present-gcn-data-bytes-for (host-vkp-upload-size) (host-vkp-upload-chunk)))
+  "Binding-2 storage-buffer window bytes for the active Vulkan GPU and upload configuration."
+  (let ((lim (the u64 (isa.vk:vk-limit-rt isa.vk::max-storage-buffer-range))))
+    (declare (type u64 lim))
+    (present-gcn-data-bytes-for (host-vkp-upload-size) (host-vkp-upload-chunk)
+                                (if (> lim #xFFFFFFFF) #xFFFFFFFF (wrap 32 lim)))))
 
 (declaim (notinline present-pair-reset))
 (defun present-open (width height mode)
@@ -274,21 +273,34 @@
     (let ((r (host-vkp-open width height mode)))
       (unless (= r 0)
         (return-from present-open r)))
+    (setq *gfx-writeback-limit* (host-vkp-writeback-size)
+          *gfx-writeback-chunk* (ash *gfx-writeback-limit* -1)
+          *gfx-writeback-align* (host-vkp-writeback-align)
+          isa.vk::*vk-texture-bindings* (host-vkp-texture-bindings))
     (setf *present-max-color-targets*
           (min 8 (max 4 (the u32 (isa.vk:vk-limit-rt isa.vk::max-color-attachments)))))
     (vka-init a)
     (let* ((raw-sz (host-vkp-upload-size))
            (raw-ch (host-vkp-upload-chunk))
            (tcb-tail (present-cb-table-bytes raw-sz raw-ch))
-           (up-total (- raw-sz tcb-tail)))
-      (declare (type u32 raw-sz raw-ch tcb-tail up-total))
+           (avail (- raw-sz tcb-tail))
+           (multi-p (and (> raw-ch 0) (> raw-sz raw-ch)))
+           (in-fl (if (and (>= (host-vkp-in-flight) 2) (>= avail (* 2 1024 1024))) 2 1))
+           ;; Keep an even number of whole chunks when double-buffering multi-chunk upload spaces
+           ;; so pr-slot 0 and pr-slot 1 never split a chunk mid-buffer.
+           (up-total (if (and multi-p (= in-fl 2))
+                         (* (logand (floor avail raw-ch) (lognot 1)) raw-ch)
+                         avail)))
+      (declare (type u32 raw-sz raw-ch tcb-tail avail in-fl up-total))
       (setf (pr-device p) (host-vkp-device)
             (pr-layout p) (host-vkp-pipeline-layout)
             (pr-upload-total p) up-total
             (pr-upload-chunk p) (max 1 (min raw-ch up-total))
-            (pr-in-flight p) (if (and (>= (host-vkp-in-flight) 2) (>= up-total (* 2 1024 1024))) 2 1)
+            (pr-in-flight p) in-fl
             (pr-slot p) 0
-            (pr-upload-limit p) (if (= (pr-in-flight p) 2) (ash up-total -1) up-total)))
+            (pr-upload-limit p) (if (= in-fl 2) (ash up-total -1) up-total))
+      (setq *present-vk-ssbo-size* (host-vkp-ssbo-size)
+            *present-vk-ssbo-ptr* 0))
     (dotimes (k 8)
       (setf (aref (pr-upload-buffers p) k)
             (if (< k (floor (pr-upload-total p) (pr-upload-chunk p))) (host-vkp-upload-buffer k) 0)))
@@ -367,6 +379,10 @@
         (host-write-string " of them drawn and never written back"))
       (host-newline))
     (when (= (pr-open p) 1)
+      (when (and (= *present-vk-flushing-wb* 0) (> (gfx-win-wb-count) 0))
+        (present-before-flush p))
+      (gfx-win-wb-reset)
+      (setq *present-vk-ssbo-ptr* 0 *present-vk-ssbo-size* 0)
       (unless (= (pr-cb p) 0)
         (present-materialize-clears p 0)
         (present-end-pass-raw p 0)
@@ -380,6 +396,7 @@
       (when (= (pr-in-flight p) 2)
         (present-destroy-retired p))
       (present-gpu-close p)
+      (present-wpg-set-hw 0)
       (present-pair-reset)
       (host-vk-destroy-shader-module (pr-device p) (pr-vs p) 0)
       (host-vk-destroy-shader-module (pr-device p) (pr-fs p) 0)
@@ -501,7 +518,8 @@
     (setf (pr-kept-valid p) 0 (pr-kept-pipeline p) 0))
   (dotimes (i (pr-pipe-count p))
     (when (and (/= (aref (pr-pipe-handle p) i) 0)
-               (or (= (aref (pr-pipe-vs p) i) mod) (= (aref (pr-pipe-fs p) i) mod)))
+               (or (= (aref (pr-pipe-vs p) i) mod) (= (aref (pr-pipe-fs p) i) mod)
+                   (= (aref (pr-pipe-tcs p) i) mod) (= (aref (pr-pipe-tes p) i) mod)))
       (when (>= (pr-pipe-retired-count p) (present-pipelines))
         (present-flush p)
         (maybe-prof-wait 0 (host-vkp-wait))
@@ -512,7 +530,8 @@
       (setf (aref (pr-pipe-retired p) (pr-pipe-retired-count p)) (aref (pr-pipe-handle p) i)
             (pr-pipe-retired-count p) (+ (pr-pipe-retired-count p) 1)
             (aref (pr-pipe-key p) i) 0 (aref (pr-pipe-handle p) i) 0
-            (aref (pr-pipe-vs p) i) 0 (aref (pr-pipe-fs p) i) 0)))
+            (aref (pr-pipe-vs p) i) 0 (aref (pr-pipe-fs p) i) 0
+            (aref (pr-pipe-tcs p) i) 0 (aref (pr-pipe-tes p) i) 0)))
   (when (>= (pr-mod-retired-count p) 512)
     (present-flush p)
     (maybe-prof-wait 0 (host-vkp-wait))
@@ -610,6 +629,55 @@
 (declaim (type u8 *present-vk-flushing-wb* *present-ssbo-staging*))
 (defparameter *present-vk-flushing-wb* 0)
 (defparameter *present-ssbo-staging* 0)
+(declaim (type u32 *present-vk-ssbo-size* *present-vk-ssbo-ptr*))
+(defparameter *present-vk-ssbo-size* 0)
+(defparameter *present-vk-ssbo-ptr* 0)
+
+(defun present-vk-ssbo-reset-if-empty ()
+  "Reset the persistent SSBO bump cursor once all pending GFX-WIN-WB windows have drained after a wait."
+  (when (= (gfx-win-wb-count) 0)
+    (setq *present-vk-ssbo-ptr* 0))
+  nil)
+
+(defun present-vk-persist-win-wb (p)
+  "Relocate any upload-ring-resident GFX-WIN-WB entries into persistent P.ssbo_buf on GPU before
+   PRESENT-FLUSH / PRESENT-FRAME-END submits and rotates the upload slot -> 1 if persisted, 0 to fall back."
+  (declare (type present p))
+  (let ((n (gfx-win-wb-count))
+        (cap *present-vk-ssbo-size*))
+    (declare (type u32 n cap))
+    (when (= n 0)
+      (return-from present-vk-persist-win-wb 1))
+    (when (= cap 0)
+      (return-from present-vk-persist-win-wb 0))
+    (let ((need-bytes 0)
+          (up-cnt 0))
+      (declare (type u64 need-bytes) (type u32 up-cnt))
+      (dotimes (i n)
+        (let ((off (gfx-win-wb-off i)))
+          (declare (type u32 off))
+          (when (= (logand off #x80000000) 0)
+            (setq up-cnt (+ up-cnt 1)
+                  need-bytes (+ need-bytes (the u64 (gfx-align-up-u32 (gfx-win-wb-size i) 16)))))))
+      (when (= up-cnt 0)
+        (return-from present-vk-persist-win-wb 1))
+      (when (= (pr-cb p) 0)
+        (return-from present-vk-persist-win-wb 0))
+      (let ((ptr (gfx-align-up-u32 *present-vk-ssbo-ptr* 16)))
+        (declare (type u32 ptr))
+        (when (> (+ (the u64 ptr) need-bytes) (the u64 cap))
+          (return-from present-vk-persist-win-wb 0))
+        (dotimes (i n)
+          (let ((off (gfx-win-wb-off i))
+                (sz (gfx-win-wb-size i)))
+            (declare (type u32 off sz))
+            (when (= (logand off #x80000000) 0)
+              (when (= (host-vkp-copy-up-to-ssbo ptr off sz) 0)
+                (return-from present-vk-persist-win-wb 0))
+              (gfx-win-wb-set-off i (logior #x80000000 ptr))
+              (setq ptr (wrap 32 (+ ptr (gfx-align-up-u32 sz 16)))))))
+        (setq *present-vk-ssbo-ptr* ptr)
+        1))))
 
 (declaim (notinline present-before-flush))
 (defun present-before-flush (p)
@@ -623,7 +691,8 @@
   (unless (= (pr-cb p) 0)
     (present-materialize-clears p 0)
     (present-end-pass-raw p 0))
-  (when (and (= *present-vk-flushing-wb* 0) (> (gfx-win-wb-count) 0))
+  (when (and (= *present-vk-flushing-wb* 0) (> (gfx-win-wb-count) 0)
+             (= (present-vk-persist-win-wb p) 0))
     (present-before-flush p))
   (present-frame p)
   (present-materialize-clears p 0)
@@ -647,7 +716,8 @@
   (unless (= (pr-cb p) 0)
     (present-materialize-clears p 0)
     (present-end-pass-raw p 0))
-  (when (and (= *present-vk-flushing-wb* 0) (> (gfx-win-wb-count) 0))
+  (when (and (= *present-vk-flushing-wb* 0) (> (gfx-win-wb-count) 0)
+             (= (present-vk-persist-win-wb p) 0))
     (present-before-flush p))
   (unless (= (pr-cb p) 0)
     (present-materialize-clears p 0)
@@ -1643,8 +1713,8 @@
   (declare (type present p) (type gfx g)
            (type double-float x0 y0 w h sx0 sy0 du dv)
            (type u32 tex-w tex-h) (type u1 unnorm lower-left zpass-on)
-           (type (simple-array u64 (20)) views samplers)
-           (type (simple-array u32 (20)) layouts))
+           (type (simple-array u64 (32)) views samplers)
+           (type (simple-array u32 (32)) layouts))
   (let* ((cg *present-clear-gfx*)
          (a *present-arena*)
          (alpha-en (gfx-ref g alpha-test enable))
@@ -1730,7 +1800,9 @@
       (unless (= handle 0)
         (present-pipeline-store p key handle
                                 (gfx-ref gfx program (gfx-code shade-stage vertex) identity)
-                                (gfx-ref gfx program (gfx-code shade-stage fragment) identity)))
+                                (gfx-ref gfx program (gfx-code shade-stage fragment) identity)
+                                (gfx-ref gfx program (gfx-code shade-stage tess-control) identity)
+                                (gfx-ref gfx program (gfx-code shade-stage tess-eval) identity)))
       handle)))
 
 (defun present-use-pipeline (p a cb pg)
@@ -1813,13 +1885,15 @@
                                          (aref ,buf-bytes ,b)))))))))
 
 (defun present-reserve-gcn-data (p)
-  "ensure the uniform/GCN descriptor binding range fits in the active upload chunk at a 256-byte
+  "ensure the uniform/GCN descriptor binding range fits in the active upload chunk at a storage-buffer
    boundary -> aligned offset, or #xFFFFFFFF when there is no room"
   (declare (type present p))
-  (let ((gcn-bytes (present-gcn-data-bytes)))
-    (declare (type u32 gcn-bytes))
-    (present-upload-room p (+ 256 gcn-bytes))
-    (let ((at (logand (+ (pr-upload p) 255) (lognot 255))))
+  (let* ((gcn-bytes (present-gcn-data-bytes))
+         (align (max 4 (the u32 (isa.vk:vk-limit-rt isa.vk::min-storage-buffer-offset-alignment))))
+         (mask (- align 1)))
+    (declare (type u32 gcn-bytes align mask))
+    (present-upload-room p (+ align gcn-bytes))
+    (let ((at (logand (+ (pr-upload p) mask) (lognot mask))))
       (declare (type u32 at))
       (if (> (+ at gcn-bytes) (pr-upload-size p)) #xFFFFFFFF at))))
 
@@ -1947,8 +2021,6 @@
       (present-end-pass p)
       (return (if (= (host-vkp-read-image (aref (pr-target-image p) i) width height 0 bytes) 0) 1 0)))))
 
-(defconstant +present-writeback-limit+ +gfx-writeback-limit+)
-(defconstant +present-writeback-chunk+ +gfx-writeback-chunk+)
 
 (defun present-texture-fs (p alpha-en alpha-cmp)
   "cached textured-quad fragment shader module for alpha-test ALPHA-EN and COMPARE -> handle, or 0"
@@ -2054,6 +2126,22 @@
            (maybe-prof-upload ,bv)
            t)))))
 
+(defun present-copy-image-rect (p g)
+  "Execute the active core:gfx COPY-IMAGE op on Vulkan via host-vkp-blit-image-rect -> 1 if recorded, 0 to fall back."
+  (declare (type present p) (type core:gfx g))
+  (when (= (pr-open p) 0) (return-from present-copy-image-rect 0))
+  (present-end-pass p)
+  (present-frame p)
+  (let ((linear (if (= (gfx-ref g copy-image filter) (gfx-code filter linear)) 1 0)))
+    (declare (type u8 linear))
+    (host-vkp-blit-image-rect (gfx-ref g copy-image dst-image) (gfx-ref g copy-image src-image)
+                              (gfx-ref g copy-image dst-x) (gfx-ref g copy-image dst-y)
+                              (gfx-ref g copy-image dst-w) (gfx-ref g copy-image dst-h)
+                              (gfx-ref g copy-image src-x) (gfx-ref g copy-image src-y)
+                              (gfx-ref g copy-image src-w) (gfx-ref g copy-image src-h)
+                              (gfx-ref g copy-image dst-layer) (gfx-ref g copy-image src-layer)
+                              linear)))
+
 (defun present-refresh-crop (p rt-image crop w h tb)
   "Copy render target RT-IMAGE (W x H) into cropped image CROP on GPU via host-vkp-copy-image-slice, falling back to readback+upload."
   (declare (type present p) (type u32 rt-image crop w h tb))
@@ -2082,9 +2170,9 @@
           (host-vkp-image-use crop 1))))
     crop))
 
-(defun present-show-target (p gva width height)
+(defun present-show-target (p gva width height &optional (flip-v 0))
   "End the frame showing the cached target at (GVA, WIDTH, HEIGHT) -> 1 when found, else 0."
-  (declare (type present p) (type u64 gva) (type u32 width height))
+  (declare (type present p) (type u64 gva) (type u32 width height flip-v))
   (let ((image 0))
     (declare (type u32 image))
     (when (= (pr-open p) 0) (return-from present-show-target 0))
@@ -2093,6 +2181,7 @@
         (when (and (= image 0) (= (aref (pr-target-address p) i) gva)
                    (= (aref (pr-target-width p) i) width) (= (aref (pr-target-height p) i) height))
           (setq image (aref (pr-target-image p) i)))))
+    (host-vkp-set-flip-v flip-v)
     (present-frame-end p image)
     (if (= image 0) 0 1)))
 

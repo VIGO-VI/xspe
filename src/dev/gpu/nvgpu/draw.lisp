@@ -211,10 +211,11 @@
   nil)
 
 (declaim (notinline mx-show))
-(defun mx-show (gva width height)
+(defun mx-show (gva width height &optional (flip-v 0))
   "the display shows the colour target the GPU drew at GVA, WIDTH x HEIGHT (GVA 0: black) -> 1 when it was shown,
    0 when black: a consumer defines this again (src/sys/nx/gpudraw.lisp); with none, nothing is shown"
-  (declare (type (unsigned-byte 64) gva) (type (unsigned-byte 32) width height) (ignorable gva width height))
+  (declare (type (unsigned-byte 64) gva) (type (unsigned-byte 32) width height flip-v)
+           (ignorable gva width height flip-v))
   0)
 
 (declaim (notinline mx-show-buffer))
@@ -554,6 +555,18 @@
           (gs primitive patch-points) (mxf :3d set-patch size (reg-3d ch set-patch))
           ;; VertexB (slot 1) is always enabled on Maxwell/Ampere hardware even if SET_PIPELINE_SHADER(1) is 0
           (gs program (gfx-code shade-stage vertex) identity) (mx-program-address ch 1)
+          (gs program (gfx-code shade-stage tess-control) identity)
+          (if (= (mxf :3d set-pipeline-shader enable (reg-3d ch set-pipeline-shader 2)) 1)
+              (mx-program-address ch 2)
+              0)
+          (gs program (gfx-code shade-stage tess-eval) identity)
+          (if (= (mxf :3d set-pipeline-shader enable (reg-3d ch set-pipeline-shader 3)) 1)
+              (mx-program-address ch 3)
+              0)
+          (gs program (gfx-code shade-stage geometry) identity)
+          (if (= (mxf :3d set-pipeline-shader enable (reg-3d ch set-pipeline-shader 4)) 1)
+              (mx-program-address ch 4)
+              0)
           (gs program (gfx-code shade-stage fragment) identity) (if (= (mxf :3d set-pipeline-shader enable (reg-3d ch set-pipeline-shader 5)) 1)
                                     (mx-program-address ch 5)
                                     0)
@@ -563,9 +576,11 @@
                    (/= (mx-program-address ch 1) 0))
               (mx-program-address ch 0)
               0))
-    (setq other (logior (mxf :3d set-pipeline-shader enable (reg-3d ch set-pipeline-shader 2))
-                        (mxf :3d set-pipeline-shader enable (reg-3d ch set-pipeline-shader 3))
-                        (mxf :3d set-pipeline-shader enable (reg-3d ch set-pipeline-shader 4))))
+    (let ((tcs-en (mxf :3d set-pipeline-shader enable (reg-3d ch set-pipeline-shader 2)))
+          (tes-en (mxf :3d set-pipeline-shader enable (reg-3d ch set-pipeline-shader 3)))
+          (gs-en (mxf :3d set-pipeline-shader enable (reg-3d ch set-pipeline-shader 4))))
+      (declare (type (unsigned-byte 32) tcs-en tes-en gs-en))
+      (setq other (if (or (= gs-en 1) (/= tcs-en tes-en)) 1 0)))
     (when (= other 1) (mx-undrawn 0))
     ;; the streams
     (dotimes (s 16)
@@ -714,14 +729,40 @@
           (t (mx-value-case :3d set-render-enable-c mode
                  (mxf :3d set-render-enable-c mode (reg-3d ch set-render-enable-c))
                ((false) nil)
-               ((conditional) (and (/= (mx-read32 a) 0) (/= (mx-read32 (+ a 4)) 0)))
+               ((conditional)
+                (when (/= (mx-zpass-pending-overlaps-p a 8) 0)
+                  (mx-zpass-flush))
+                (and (/= (mx-read32 a) 0) (/= (mx-read32 (+ a 4)) 0)))
                ((render-if-equal render-if-not-equal)
+                (when (/= (mx-zpass-pending-overlaps-p a 24) 0)
+                  (mx-zpass-flush))
                 (let ((same (and (= (mx-read32 a) (mx-read32 (+ a 16))) (= (mx-read32 (+ a 4)) (mx-read32 (+ a 20))))))
                   (if (= (mxf :3d set-render-enable-c mode (reg-3d ch set-render-enable-c))
                          (mxv :3d set-render-enable-c mode render-if-equal))
                       same
                       (not same))))
                (otherwise t))))))
+
+(declaim (type (unsigned-byte 64) *mx-indirect-draws-gpu*)
+         (notinline mx-try-gpu-indirect))
+(defparameter *mx-indirect-draws-gpu* 0)
+
+(defun mx-try-gpu-indirect (ch kind prim idx-type ind ib count-gva max-count stride)
+  "Host-presenter override hook for GPU-native indirect draw (returns T when handled without CPU stall)."
+  (declare (type (unsigned-byte 32) ch kind prim idx-type max-count stride)
+           (type (unsigned-byte 64) ind ib count-gva)
+           (ignore ch kind prim idx-type ind ib count-gva max-count stride))
+  nil)
+
+(declaim (type (unsigned-byte 64) *mx-cond-draws-gpu*)
+         (notinline mx-try-gpu-condition))
+(defparameter *mx-cond-draws-gpu* 0)
+
+(defun mx-try-gpu-condition (ch gfx)
+  "Leave constant false and never-render to MX-RENDER-ON-P before any draw state changes.
+   Report predicates also need the full Maxwell comparison."
+  (declare (type (unsigned-byte 32) ch) (type gfx gfx) (ignore ch gfx))
+  nil)
 
 ;;; ---- the draws ----------------------------------------------------------------------------------------------------
 
@@ -766,18 +807,22 @@
     (declare (type (unsigned-byte 32) instances))
     (setf (aref *mx-draw-instances* ch) 1)
     (when (> instances 0)
-      (if (not (mx-render-on-p ch))
-          (setq *mx-render-off* (+ *mx-render-off* 1))
-          (let ((gfx *mx-gfx*))
-            (mx-3d-derive-dirty ch (mx-draw-topology ch op))
-            (gfx-draw gfx (if (= indexed 1) (gfx-code draw-kind indexed) (gfx-code draw-kind direct))
-                      count instances first
-                      (sext 32 vertex-offset)
-                      (wrap 32 (+ (reg-3d ch set-global-base-instance-index) (aref *mx-instance* ch))))
-            (setq *mx-draws* (+ *mx-draws* 1))
-            (mx-stream-note-draw count (mx-gfx-draw-read-mask gfx) (mx-gfx-rt-write-mask gfx))
-            (mx-i2m-flush-all)
-            (mx-event ch +mx-event-draw+)))))
+      (let* ((gfx *mx-gfx*)
+             (gpu-cond (mx-try-gpu-condition ch gfx)))
+        (if (and (not gpu-cond) (not (mx-render-on-p ch)))
+            (setq *mx-render-off* (+ *mx-render-off* 1))
+            (progn
+              (unless gpu-cond
+                (gfx-condition gfx (gfx-code condition-mode always) 0 0 0 0))
+              (mx-3d-derive-dirty ch (mx-draw-topology ch op))
+              (gfx-draw gfx (if (= indexed 1) (gfx-code draw-kind indexed) (gfx-code draw-kind direct))
+                        count instances first
+                        (sext 32 vertex-offset)
+                        (wrap 32 (+ (reg-3d ch set-global-base-instance-index) (aref *mx-instance* ch))))
+              (setq *mx-draws* (+ *mx-draws* 1))
+              (mx-stream-note-draw count (mx-gfx-draw-read-mask gfx) (mx-gfx-rt-write-mask gfx))
+              (mx-i2m-flush-all)
+              (mx-event ch +mx-event-draw+))))))
   nil)
 
 (defun mx-instance-next (ch id)
@@ -861,12 +906,16 @@
                            (ash (ldb (byte 16 0) (+ (ldb (byte 16 0) w) (ldb (byte 16 16) w))) 16))))))
         (when (= smask 0)
           (setq aspects (logand aspects (lognot 4))))
-        (mx-3d-derive ch (gs primitive topology))
-        (gfx-clear-masked gfx aspects (mxf :3d clear-surface mrt-select v) mask
-                          (mx-f32 (reg-3d ch set-color-clear-value 0)) (mx-f32 (reg-3d ch set-color-clear-value 1))
-                          (mx-f32 (reg-3d ch set-color-clear-value 2)) (mx-f32 (reg-3d ch set-color-clear-value 3))
-                          (mx-f32 (reg-3d ch set-z-clear-value)) (reg-3d ch set-stencil-clear-value)
-                          x0 y0 (if (> x1 x0) (- x1 x0) 0) (if (> y1 y0) (- y1 y0) 0))
+        (let ((slot (mxf :3d clear-surface mrt-select v)))
+          (declare (type (unsigned-byte 32) slot))
+          (when (>= slot 8)
+            (setq aspects (logand aspects (lognot 1))))
+          (mx-3d-derive ch (gs primitive topology))
+          (gfx-clear-masked gfx aspects slot mask
+                            (mx-f32 (reg-3d ch set-color-clear-value 0)) (mx-f32 (reg-3d ch set-color-clear-value 1))
+                            (mx-f32 (reg-3d ch set-color-clear-value 2)) (mx-f32 (reg-3d ch set-color-clear-value 3))
+                            (mx-f32 (reg-3d ch set-z-clear-value)) (reg-3d ch set-stencil-clear-value)
+                            x0 y0 (if (> x1 x0) (- x1 x0) 0) (if (> y1 y0) (- y1 y0) 0)))
         (setf (gs clear stencil-mask) smask
               (gs clear layer) layer)
         (setq *mx-clears* (+ *mx-clears* 1))

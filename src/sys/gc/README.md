@@ -29,8 +29,9 @@ PowerPC manual's ([PPC32PEM]); each file says which it takes and what it leaves 
 | `exi.lisp` | the expansion interface: three channels, immediate and DMA transfers, the IPL device's RTC, SRAM and UART |
 | `memcard.lisp` | EXI memory cards on slots A and B (device 0): declarative flash commands, delayed erase/program completion (`EXIINT`), unlock challenge, SRAM flash ID helper, and `--cards` raw image persistence |
 | `si.lisp` | the serial interface: four channels, the poll, the communication buffer, a standard controller on each connected host pad |
-| `dsp.lisp` | the DSP's interface: the mailboxes, the control register, the init microcode's mail, ARAM and its DMA, the audio DMA's registers and 32/48 kHz sample output |
+| `dsp.lisp` | the DSP's interface: the mailboxes (`defcommands dsp-hle-mail`), the control register, the init microcode's mail, ARAM and its DMA, the audio DMA's registers and 32/48 kHz sample output |
 | `ax.lisp` | GameCube AX and Wii AXWii DSP HLE command-list processor, DSP-ADPCM/PCM voice decoder, SRC, filters, and stereo/AUX mixer |
+| `jaudio.lisp` | declarative DSP microcode CRC catalog (`def-dsp-ucodes`), JAudio VPB layout (`def-jaudio-vpb-layout`) and voice lifecycle updates, and JAudio DSP HLE command/mail protocols (`defcommands`: default, sync-per-frame, combined-0D, light, and 10-word ucode swap/resume) |
 | `ai.lisp` | the audio interface: its control, the stream's sample counter and interrupt |
 | `rvz.lisp` | WIA and RVZ headers, group lookup, Zstandard decoding and packed junk reconstruction |
 | `di.lisp` | the disc interface: cover status, disc image mounting, DI commands (`INQUIRY`, `READ`, `READ_DISC_ID`, `SEEK`, `REQUEST_ERROR`) and DMA reads into RAM |
@@ -39,7 +40,7 @@ PowerPC manual's ([PPC32PEM]); each file says which it takes and what it leaves 
 | `dol.lisp` | the DOL and disc loader (HLE apploader boot of the main DOL, FST and `bi2.bin`), and the CPU and low memory as the IPL leaves them |
 | `present.lisp` | the picture: the XFB to RGB (BT.601), its hash (`src/lib/picture.lisp`), each field's end |
 | `loop.lisp` | the run loop (`run-until-frame-end` from `src/lib/sched.lisp`): interrupts, the Gekko's steps, exceptions to their vectors, events |
-| `show.lisp`, `main.lisp` | the binary only: the picture through the presenter (`src/lib/picture.lisp`); the entry, its options and its summary (the run interface, `src/run/machine.lisp`) |
+| `show.lisp`, `main.lisp`, `gpugen.lisp` | the binary only: the picture through the presenter (`src/lib/picture.lisp`); the entry, its options and its summary (the run interface, `src/run/machine.lisp`); the host-neutral GX bridge onto `present-sw-*` and raw GPU hosts such as RSX (`gpugen.lisp`) |
 
 ## What it shares
 
@@ -87,12 +88,15 @@ and the C stick the right one (`si.lisp`).
 - The 750's caches, pipeline and latencies are not described: each instruction takes `--cpi`
   cycles, a cache instruction acts on memory directly.
 - The page table walk is not described: an address no BAT maps stops the run, said.
-- The DSP's HLE answers the IPL's init microcode, loads ucodes by HashEctor CRC, and runs
-  AX / AXWii command lists (`ax.lisp`: DSP-ADPCM/PCM voices, SRC, LPF/biquad filters, AUX mix,
-  compressor, and delayed `DCD10002` completion). Unhandled mails are taken at once (said once).
+- The DSP's HLE answers the IPL's init microcode, loads ucodes by HashEctor CRC (`def-dsp-ucodes` in
+  `jaudio.lisp`), runs AX / AXWii command lists (`ax.lisp`: DSP-ADPCM/PCM voices, SRC, LPF/biquad
+  filters, AUX mix, compressor, and delayed `DCD10002` completion), and runs the JAudio mail/command
+  protocols (`jaudio.lisp`: default and light protocols, per-16-voice and per-frame syncs, 10-word
+  ucode swap/resume, silent 80-sample L/R frame output). Unhandled mails are taken at once (said once).
   ARAM and its DMA work; the audio DMA feeds stereo 32/48 kHz PCM into the host audio ring.
 - GX runs each command when it arrives, on the CPU (`src/isa/gx`, its gaps in its README): no
-  lighting, lines, points, clipping, fog or indirect texturing yet, each said once; the picture
+  lighting, lines, points, clipping, fog or unsupported indirect modes (dynamic matrices,
+  non-8-bit formats, wrapping, `add-prev`, bump alpha) yet, each said once; the picture
   shown is still the XFB from memory.
 - [WIA and RVZ 1.0](https://github.com/dolphin-emu/dolphin/blob/master/docs/WiaAndRvz.md)
   containers are recognized by magic. The reader verifies both header hashes, loads the two
@@ -112,7 +116,7 @@ and the C stick the right one (`si.lisp`).
 
 1. GX on the presenter's Vulkan path (`src/isa/gx` is its reference): the TEV through
    `src/present/envshade.lisp`, the EFB in Vulkan images; then GX's gaps (lighting, clipping, lines
-   and points, fog, indirect texturing)
+   and points, fog, remaining indirect texturing modes)
 2. The recompiler: the ppcx86 pair for the 32-bit model and its paired singles
 3. The DSP: its microcodes run (`src/isa/gcdsp`, with a DSP ROM given locally) or in HLE; the
    audio DMA and the AI's sound out

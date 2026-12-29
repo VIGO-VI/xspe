@@ -1002,7 +1002,7 @@
          (rb-bytes (min *amr-readback-bytes* (* width height (if (= bits 32) 4 2)))))
     (declare (type u32 mem-bytes rb-bytes))
     ;; Predict N-in-flight frame output depth via gputrack
-    (gputrack:gputrack-predict-budget *amr-budget* (wrap 64 mem-bytes) *amr-ring-slots* 0 0 0)
+    (gputrack:gputrack-predict-budget *amr-budget* (wrap 64 mem-bytes) *amr-ring-slots* 0 0 0 gputrack:+gputrack-chunk-bytes+)
     (let* ((n-slots (gputrack:gtb-slots *amr-budget*))
            (pic-slot (amr-slot-slice *amr-out-bytes* n-slots))
            (out-total (* n-slots pic-slot))
@@ -1507,6 +1507,16 @@
       (when (and (/= blk #xFFFFFFFF) (>= at blk) (< (- at blk) 28))
         (setf (aref *amr-param-shadow* (ash (- at blk) -2)) v))))
   nil)
+
+(defmacro present-raster-put-array (at arr count)
+  "bulk-copy COUNT u32 words from ARR[0..COUNT-1] into *AMR-BO-UP* at byte offset AT"
+  (let ((offv (gensym "OFF")) (cntv (gensym "CNT")) (iv (gensym "I")))
+    `(let ((,offv ,at) (,cntv ,count))
+       (declare (type u32 ,offv ,cntv))
+       (dotimes (,iv ,cntv)
+         (present-raster-put32 ,offv (aref ,arr ,iv))
+         (setq ,offv (wrap 32 (+ ,offv 4))))
+       nil)))
 
 (defun present-raster-put64 (at v)
   "write 64-bit little-endian word V into *AMR-BO-UP* at byte offset AT (PR 6 written-in-place transfer words)"
@@ -2196,7 +2206,7 @@
           (declare (type u64 vram-addr vram-end vram-bytes))
           (when (> vram-bytes 0)
             (gputrack:gputrack-mark-cpu-write tr vram-addr vram-bytes)
-            (let ((end-c (wrap 32 (ash (+ vram-end 4095) (- gputrack:+gputrack-chunk-shift+)))))
+            (let ((end-c (wrap 32 (ash (+ vram-end (- gputrack:+gputrack-chunk-bytes+ 1)) (- gputrack:+gputrack-chunk-shift+)))))
               (declare (type u32 end-c))
               (when (> end-c *amr-track-hi*)
                 (setq *amr-track-hi* (min end-c (gputrack:gt-chunk-count tr))))))

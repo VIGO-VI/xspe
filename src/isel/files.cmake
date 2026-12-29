@@ -84,6 +84,7 @@ set(XSPE_ISEL_CORE
     ${CMAKE_CURRENT_LIST_DIR}/placesat.lisp
     ${PROJECT_SOURCE_DIR}/src/core/intdiv.lisp
     ${PROJECT_SOURCE_DIR}/src/core/laneplan.lisp
+    ${PROJECT_SOURCE_DIR}/src/core/truthtable.lisp
     ${PROJECT_SOURCE_DIR}/src/core/unalign.lisp
     ${CMAKE_CURRENT_LIST_DIR}/tile.lisp
     ${CMAKE_CURRENT_LIST_DIR}/ranged.lisp
@@ -314,7 +315,7 @@ endforeach()
 # on Direct3D 12 (XSPE_GPU=dx12), GPU shader translators route through core:grv -> grvdxil.lisp
 # (cmake/kit.cmake inserts grvdxilpl.lisp right after grvdxil.lisp)
 if(XSPE_GPU STREQUAL "dx12" AND "dxil" IN_LIST XSPE_GPU_ISAS)
-    list(APPEND XSPE_LISP ${XSPE_ISEL_GRV} ${CMAKE_CURRENT_LIST_DIR}/grvdxil.lisp ${XSPE_ISEL_GRVXL})
+    list(APPEND XSPE_LISP ${XSPE_ISEL_GRV} ${CMAKE_CURRENT_LIST_DIR}/grvdxil.lisp ${XSPE_ISEL_GRVXL} ${XSPE_PRESENT_DX12_GRV})
 endif()
 # on Vulkan (XSPE_GPU=vk) when nvgpu (SM53/SM86) is present, shader translators route through core:grv -> grvspv.lisp
 # (cmake/kit.cmake inserts grvspvpl.lisp right after grvspv.lisp)

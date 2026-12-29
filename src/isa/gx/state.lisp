@@ -55,7 +55,7 @@
 ;;;   +gap-lighting+   a channel with lighting on: its material colour stands for the lit one
 ;;;   +gap-primitive+  reserved (lines, line strips and points are drawn)
 ;;;   +gap-clip+       a triangle with a vertex behind the eye (w <= 0): not drawn (no clipping)
-;;;   +gap-indirect+   indirect texturing (BP 10h-1Fh, a TEV stage's indirect index): not applied
+;;;   +gap-indirect+   unsupported indirect texture modes and bump alpha
 ;;;   +gap-fog+        fog (BP EEh-F2h, a pixel drawn with the kind of F1h set): not applied
 ;;;   +gap-format+     a pixel format other than RGB8_Z24 and RGBA6_Z24, a texture copy format
 ;;;                    not described, a gamma other than 1.0: the copy or pixel as RGB8
@@ -210,7 +210,7 @@
     (1 (host-write-string "a channel with lighting on gives its material colour: lighting is not described yet"))
     (2 (host-write-string "primitive not supported"))
     (3 (host-write-string "a triangle with a vertex behind the eye is not drawn: clipping is not described yet"))
-    (4 (host-write-string "indirect texturing is not applied yet"))
+    (4 (host-write-string "unsupported indirect texture modes and bump alpha are not applied yet"))
     (5 (host-write-string "fog is not applied yet"))
     (6 (host-write-string "a pixel format, copy format or gamma not described yet: drawn or copied as RGB8, gamma 1.0"))
     (7 (host-write-string "a display copy that scales its lines or makes fields: copied one line to one"))

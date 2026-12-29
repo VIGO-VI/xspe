@@ -5,6 +5,9 @@
 
 (defconstant +exc-syscall-code+ 4)
 
+(declaim (type u64 *cafe-slice-start*))
+(defparameter *cafe-slice-start* 0)
+
 (defun vsync-event ()
   "Periodic 60 Hz TV VSync event: updates VBL count, schedules next VSync and runs frame hook."
   (latte-raise-vsync)
@@ -14,20 +17,40 @@
   (wiiu-frame)
   nil)
 
+(defun quantum-event ()
+  "Preemptive tri-core scheduler quantum tick for CPU-bound guest loops."
+  (cafe-sched-wake-due)
+  (when (> (cafe-sched-ready-count) 1)
+    (setq sched:*sched-switch* 1)
+    (sched-in ev-quantum sched:*sched-quantum*))
+  nil)
+
+(defun wiiu-arm-quantum ()
+  "Schedule ev-quantum when multiple Cafe OS threads are ready, else cancel it."
+  (if (> (cafe-sched-ready-count) 1)
+      (when (= (aref *ev-at* ev-quantum) #xFFFFFFFFFFFFFFFF)
+        (sched-in ev-quantum sched:*sched-quantum*))
+      (when (/= (aref *ev-at* ev-quantum) #xFFFFFFFFFFFFFFFF)
+        (sched-cancel ev-quantum)))
+  nil)
+
 (defun run-event (slot)
   (declare (type u8 slot))
   (case slot
     (0 (vsync-event))
-    (t (dec-event)))
+    (1 (dec-event))
+    (t (quantum-event)))
   nil)
 
 (defun wiiu-reset ()
   "Power-on reset of all three Espresso cores, Latte/Hollywood MMIO, bus, Cafe OS HLE and scheduler."
-  (setq *now* 0 *insns* 0 *frames* 0 *wiiu-stop* 0 *frame-done* 0 *exit-code* 0 *dec-pending* 0)
+  (setq *now* 0 *insns* 0 *frames* 0 *wiiu-stop* 0 *frame-done* 0 *exit-code* 0 *dec-pending* 0
+        *cafe-slice-start* 0)
   (sched-reset)
   (bus-reset)
   (latte-reset)
   (cafe-reset)
+  (wiiu-gpu-reset)
   (init-espresso-core *core0* 0)
   (init-espresso-core *core1* 1)
   (init-espresso-core *core2* 2)
@@ -69,7 +92,15 @@
              (setf (ppu-exc cpu) 0
                    (ppu-pc cpu) (wrap 32 (+ pc 4))
                    (ppu-npc cpu) (wrap 32 (+ pc 4)))
-             (cafe-dispatch cpu id)))
+             (cafe-dispatch cpu id)
+             (when (or (/= (cafe-sched-need-switch-p) 0)
+                       (>= (- *insns* *cafe-slice-start*) sched:*sched-quantum*))
+               (cafe-sched-wake-due)
+               (when (or (/= (cafe-sched-need-switch-p) 0)
+                         (> (cafe-sched-ready-count) 1))
+                 (cafe-sched-switch cpu))
+               (setq *cafe-slice-start* *insns*))
+             (wiiu-arm-quantum)))
           ((and (= exc +exc-syscall-code+)
                 (= (wiiu-read32 #x00000C00) 0))
            ;; Direct HLE syscall convention: r0 holds Cafe OS function ID
@@ -79,6 +110,11 @@
                    (ppu-pc cpu) (wrap 32 (+ pc 4))
                    (ppu-npc cpu) (wrap 32 (+ pc 4)))
              (cafe-dispatch cpu id)))
+          ((and (/= exc 0) (= (wiiu-read32 #x00000700) 0))
+           (say 0 "wiiu: unhandled exception " (udec exc) " at pc " (hex pc 8)
+                " insn " (hex (wiiu-peek32 pc) 8) " lr " (hex (wrap 32 (ppu-lr cpu)) 8))
+           (setf (ppu-exc cpu) 0)
+           (setq *wiiu-stop* 3))
           (t
            (ppc-take-exception cpu))))
   nil)
@@ -111,5 +147,14 @@
               (setq *insns* (+ *insns* 1)
                     *now* (+ *now* cpi)))
           (when (and (= *wiiu-stop* 0) (>= *now* *next-event*))
-            (run-events)))))
+            (run-events))
+          (when (and (= *wiiu-stop* 0)
+                     (or (/= (cafe-sched-need-switch-p) 0)
+                         (>= (- *insns* *cafe-slice-start*) sched:*sched-quantum*)))
+            (cafe-sched-wake-due)
+            (when (or (/= (cafe-sched-need-switch-p) 0)
+                      (> (cafe-sched-ready-count) 1))
+              (cafe-sched-switch cpu))
+            (setq *cafe-slice-start* *insns*))
+          (wiiu-arm-quantum))))
   nil)

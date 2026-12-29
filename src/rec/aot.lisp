@@ -43,6 +43,7 @@
 (defconstant +aot-data+ #x80000000)
 (defconstant +aot-strtab+ #xA0000000)
 (defconstant +aot-inner+ #xA4000000)     ; a 32-bit inner-entry .text offset + 1 per code word (intra-function kind 5)
+(defconstant +aot-tblbuf+ #xAA000000)    ; scratch buffer for cbc_aot_table in --tu-obj mode (96 MiB = 24M code words)
 (defconstant +aot-mark+ #xB0000000)      ; a byte per code word: bit 0 block start, bit 1 address-taken,
                                         ; bit 2 function entry, bit 3 emptied by aotopt,
                                         ; bit 4 external entry, bit 5 loop header (backward branch target),
@@ -108,11 +109,12 @@
 (defparameter *aot-ret-pc* 0 "the same of the previous block: the next one written is that pc's, with nothing between")
 (defparameter *aot-ret-end* 0 "the .text offset that call returns to")
 (defparameter *aot-blocks* 0)
-(declaim (type u8 *aot-format* *aot-abi* *aot-standalone* *aot-tu-obj*))
+(declaim (type u8 *aot-format* *aot-abi* *aot-standalone* *aot-tu-obj* *aot-table-used*))
 (defparameter *aot-format* 0 "object output format: 0 ELF64 (elfout), 1 PE/COFF (coffout), 2 Mach-O 64 (machout)")
 (defparameter *aot-abi* 0 "calling convention: 0 host default (SysV/AAPCS64/LP64D), 1 Win64 x64 (RCX/RDX/R8/R9 + XMM0..3, 32B shadow)")
 (defparameter *aot-standalone* 0 "1 when --standalone lowers cbc sys K natively to Linux syscalls and emits a zero-runtime ELF (P1+R3)")
 (defparameter *aot-tu-obj* 0 "1 for link-clean multi-TU relocatable object mode (--tu-obj): local cbc_aot_* symbols, direct host-ABI thunks")
+(defparameter *aot-table-used* 0 "1 when any block in --tu-obj mode references cbc_aot_table or shared indirect stubs")
 (defparameter *aot-bad* 0 "1 once something was refused (said then): no object is written")
 
 (declaim (notinline syslin-reset rec-aot-sys-native idiom-reset rec-aot-try-idiom
@@ -1217,7 +1219,8 @@
   "cbc_aot_table's word of the block at ADDR, at AT of .text; on a host with native calls with what a jump to it
    from outside its function's frame must know"
   (declare (type u64 addr) (type u32 at))
-  (let ((p (+ +aot-data+ *aot-table-off* (* 4 (floor (- addr *aot-base*) 8))))
+  (let ((p (+ (if (= *aot-tu-obj* 1) +aot-tblbuf+ (+ +aot-data+ *aot-table-off*))
+              (* 4 (floor (- addr *aot-base*) 8))))
         (v (+ at 1)))
     (declare (type u64 p v))
     (when (and (rec-aot-native-call-p) (not (aot-fn-start-p addr)))
@@ -1339,6 +1342,7 @@
                 ((or (= kind 3) (= kind 5) (= kind 8))
                  (aot-fix place (aref *rec-aot-rel-addr* k) kind))
                 ((or (= kind 6) (= kind 7) (and (>= kind 9) (<= kind 12)))
+                 (setq *aot-table-used* 1)
                  (aot-fix place 0 kind))
                 ((= kind 13) (aot-fix place (aref *rec-aot-rel-addr* k) kind))
                 ((= kind 14)
@@ -1349,12 +1353,17 @@
                    (cond ((>= addr bss-base)
                           (aot-emit-reloc place 4 *aot-home-sym* (- addr bss-base)))
                          ((>= addr data-base)
-                          (aot-emit-reloc place 4 *aot-img-sym* (- addr *aot-base*)))
+                          (aot-emit-reloc place 4 *aot-img-sym*
+                                          (- addr (if (= *aot-tu-obj* 1) data-base *aot-base*))))
                          (t (aot-fix place addr 14)))))
                 ((= kind 15)
                  (elfout:elf-reloc elfout:+elf-text+ place (wrap 32 (aref *rec-aot-rel-addr* k))
                                    elfout:+r-x86-64-gottpoff+ (ldb (byte 64 0) -4)))
-                ((= kind 4) (aot-reloc place 4 (wrap 32 (aref *rec-aot-rel-addr* k))))
+                ((= kind 4)
+                 (let ((sym (wrap 32 (aref *rec-aot-rel-addr* k))))
+                   (declare (type u32 sym))
+                   (when (= sym *aot-table-sym*) (setq *aot-table-used* 1))
+                   (aot-reloc place 4 sym)))
                 (t (aot-reloc place 0 (if (= kind 0)
                                           (progn (when (= *aot-step-sym* 0) (setq *aot-step-sym* (aot-step-symbol)))
                                                  *aot-step-sym*)
@@ -1430,6 +1439,32 @@
 ;;; call passes them, this block's frame undone first, so a run of blocks keeps one frame (on x86-64 the enter
 ;;; stub's, and a call is the host's: "the calls' native frames" above). A pc where no
 ;;; block starts (out of the code: a thunk's halt) returns to the runtime's loop.
+
+(defconstant +aot-max-thunks+ 32768)
+(declaim (type u32 *aot-nthunks*)
+         (type (simple-array u64 (32768)) *aot-thunk-pc*)
+         (type (simple-array u32 (32768)) *aot-thunk-sym*))
+(defparameter *aot-nthunks* 0)
+(defparameter *aot-thunk-pc* (make-array 32768 :element-type '(unsigned-byte 64) :initial-element 0)
+  "guest PC of each emitted host-ABI thunk (for CBCREL01 function-pointer relocation)")
+(defparameter *aot-thunk-sym* (make-array 32768 :element-type '(unsigned-byte 32) :initial-element 0)
+  "ELF symbol index of each emitted host-ABI thunk")
+
+(defun aot-thunk-record (pc sym)
+  (declare (type u64 pc) (type u32 sym))
+  (when (and (/= sym 0) (< *aot-nthunks* +aot-max-thunks+))
+    (setf (aref *aot-thunk-pc* *aot-nthunks*) pc
+          (aref *aot-thunk-sym* *aot-nthunks*) sym)
+    (setq *aot-nthunks* (+ *aot-nthunks* 1)))
+  nil)
+
+(defun aot-thunk-sym-at (pc)
+  "return the ELF symbol index of the host-ABI thunk emitted for guest PC, or 0"
+  (declare (type u64 pc))
+  (dotimes (i *aot-nthunks*)
+    (when (= (aref *aot-thunk-pc* i) pc)
+      (return-from aot-thunk-sym-at (aref *aot-thunk-sym* i))))
+  0)
 
 (defconstant +aot-max-fixes+ (ash 1 21))
 (declaim (type u32 *aot-nfix*)
@@ -1894,7 +1929,9 @@
         (let* ((in-frame (if (aot-frame-p ret-pc) 1 0))
                (a (aref *rec-alias* ra))
                (ra-hreg (if (/= a +no-reg+) a 0))
-               (has-host-sig (if (and (aot-host-is :x86-64) (> sig-imm 0) (<= sig-imm *aot-nhosts*)) 1 0))
+               (has-host-sig (if (and (aot-host-is :x86-64) (> sig-imm 0) (<= sig-imm *aot-nhosts*))
+                                 (if (= *aot-tu-obj* 1) 2 1)
+                                 0))
                (done 0))
           (declare (type u8 in-frame a ra-hreg has-host-sig) (type u32 done))
           (setq *rec-eh-pad-pc* (aot-eh-landing ret-pc))
@@ -1905,7 +1942,7 @@
             (rec-store-u64 (rec-gpr-off 254) ret-pc))
           (setq done (rec-aot-emit-callr-direct *aot-base* *aot-ncode* *aot-table-sym* *aot-text-sym*
                                                 ret-pc ra-hreg in-frame has-host-sig))
-          (when (= has-host-sig 1)
+          (when (>= has-host-sig 1)
             (let* ((e (aot-image-at (+ *aot-hosts* (* 24 (- sig-imm 1)))))
                    (sig (aot-image-at (aot-word (+ e 8))))
                    (nsig (aot-strlen sig)))
@@ -1914,7 +1951,8 @@
               (aot-emit-host-marshal sig nsig 1 0)
               (rec-aot-eh-leave)
               (rec-aot-callr-host-post))
-            (rec-patch-rel32 done))
+            (when (= has-host-sig 1)
+              (rec-patch-rel32 done)))
           (aot-call-returns ret-pc))
         (progn
           (aot-frame-store 0)
@@ -2060,15 +2098,16 @@
         (t 0)))
 
 (defun aot-sig-mem-words (c)
-  "Number of 8-byte words (2 for 'G' 16B MEMORY e.g. long double, 3..16 for 'I'..'V' 24..128B MEMORY), or 0."
+  "Number of 8-byte words (2 for 'G' 16B MEMORY, 3..16 for 'I'..'V' 24..128B, 17..144 for 128..255 136..1152B), or 0."
   (declare (type u8 c))
   (cond ((= c 71) 2)
         ((and (>= c 73) (<= c 86)) (+ 3 (- c 73)))
+        ((>= c 128) (+ 17 (- c 128)))
         (t 0)))
 
 (defun aot-emit-host-stack-args (sig mask count indirect)
   "Push spilled host arguments right to left, aligning the host stack first (including COUNT = 0 on IA-32),
-   dereferencing small/MEMORY structs ('1'/'2'/'4'/'8'/'p'/'I'..'V'), and pushing both 32-bit halves for 64-bit
+   dereferencing small/MEMORY structs ('1'/'2'/'4'/'8'/'p'/'I'..'V'/128..255), and pushing both 32-bit halves for 64-bit
    integer args ('q') on 32-bit hosts."
   (declare (type u64 sig) (type u32 mask count) (type u8 indirect))
   (rec-aot-stack-arg-pad count)
@@ -2078,8 +2117,8 @@
         (let* ((c (mem-read 8 (+ sig (+ g 2))))
                (db (aot-sig-deref-bytes c))
                (mw (aot-sig-mem-words c)))
-          (declare (type u8 c db mw))
-          (rec-aot-stack-arg-push g indirect (wrap 8 (if (> mw 0) (* 8 mw) db)) (if (= c (aot-ch #\q)) 1 0))))))
+          (declare (type u8 c db) (type u16 mw))
+          (rec-aot-stack-arg-push g indirect (wrap 16 (if (> mw 0) (* 8 mw) db)) (if (= c (aot-ch #\q)) 1 0))))))
   nil)
 
 (defun aot-emit-host-marshal (sig nsig indirect target-sym)
@@ -2398,13 +2437,17 @@
             ((= kind 11) (aot-jump-write at *aot-farjump-off*))
             ((= kind 12) (aot-jump-write at *aot-limit-off*))
             ((= kind 14)
-             (let ((e (wrap 32 (aot-block-at pc))))
-               (declare (type u32 e))
-               (if (= e 0)
-                   (progn (aot-refuse-start) (host-write-string "a relocatable code address at .text+")
-                          (host-write-hex at 8) (host-write-string " to pc ") (host-write-hex pc 8)
-                          (host-write-string ", where no block starts") (host-newline))
-                   (aot-emit-reloc at 4 *aot-text-sym* (- e 1)))))
+             (let ((tsym (aot-thunk-sym-at pc)))
+               (declare (type u32 tsym))
+               (if (/= tsym 0)
+                   (aot-emit-reloc at 4 tsym 0)
+                   (let ((e (wrap 32 (aot-block-at pc))))
+                     (declare (type u32 e))
+                     (if (= e 0)
+                         (progn (aot-refuse-start) (host-write-string "a relocatable code address at .text+")
+                                (host-write-hex at 8) (host-write-string " to pc ") (host-write-hex pc 8)
+                                (host-write-string ", where no block starts") (host-newline))
+                         (aot-emit-reloc at 4 *aot-text-sym* (- e 1)))))))
             ((or (= kind 5) (= kind 13))
              (let ((e (aot-inner-at pc)))
                (declare (type u32 e))
@@ -2537,7 +2580,8 @@
                                                  (if (= s0 (aot-ch #\&)) elfout:+elf-func+ elfout:+elf-object+) 1))))
                 (declare (type u32 nlen hit sym))
                 (elfout:elf-reloc elfout:+elf-data+
-                                  (+ image (- (+ *aot-hosts* (* 24 k) 16) *aot-base*))
+                                  (+ image (- (+ *aot-hosts* (* 24 k) 16)
+                                              (if (= *aot-tu-obj* 1) (+ *aot-base* (* 8 *aot-ncode*)) *aot-base*)))
                                   sym (aot-abs64) 0)))))))
   nil)
 
@@ -2556,12 +2600,13 @@
 
 (defun aot-thunk-p (at)
   "true when the symbol table's function at AT gets a thunk: an image without an entry's, global, weak, init_array,
-   or force-thunk local (flags bit 4 = 16, e.g. anonymous-namespace virtual override), with a signature"
+   force-thunk local (flags bit 4 = 16), or address-taken local in --tu-obj mode, with a signature"
   (declare (type u64 at))
   (and (= *aot-entry* 0)
        (let ((fl (aot-word (+ at 8))))
          (declare (type u64 fl))
-         (or (= (logand fl 2) 0) (/= (logand fl 20) 0)))
+         (or (= (logand fl 2) 0) (/= (logand fl 20) 0)
+             (and (= *aot-tu-obj* 1) (aot-taken-p (aot-word at)))))
        (> (aot-word (+ at 24)) 0)))
 
 (defun aot-listed-p (at)
@@ -2573,16 +2618,19 @@
 (declaim (type (simple-array u64 (16)) *aot-dt-stack*))
 (defparameter *aot-dt-stack* (make-array 16 :element-type '(unsigned-byte 64) :initial-element 0))
 
-(defun aot-direct-stack-walk (pc depth)
-  "Compute bounded CBC stack requirement (bytes) across the direct call DAG of KEPT function PC -> bytes (>= 1), or 0 if unbounded/non-KEPT."
-  (declare (type u64 pc) (type u32 depth))
+(defun aot-direct-stack-walk (pc depth &optional (strict 1))
+  "Compute CBC stack requirement (bytes) across the direct call DAG of function PC.
+   When STRICT=1, returns 0 if non-KEPT, recursive, or containing indirect/sys calls.
+   When STRICT=0 (--tu-obj estimator), accumulates own + known intra-TU callee frames even across non-KEPT/indirect calls."
+  (declare (type u64 pc) (type u32 depth) (type u8 strict))
   (when (or (>= depth 16) (not (aot-fn-start-p pc))) (return-from aot-direct-stack-walk 0))
-  (when (= (logand (aot-fn-word pc) 1) 0) (return-from aot-direct-stack-walk 0))
+  (when (and (= strict 1) (= (logand (aot-fn-word pc) 1) 0)) (return-from aot-direct-stack-walk 0))
   (dotimes (k depth)
     (when (= (aref *aot-dt-stack* k) pc) (return-from aot-direct-stack-walk 0)))
   (setf (aref *aot-dt-stack* depth) pc)
-  (let* ((lo (floor (- pc *aot-base*) 8)) (hi (aot-fn-end lo)) (own-f 0) (sub-f 0))
-    (declare (type u64 lo hi) (type u32 own-f sub-f))
+  (let* ((lo (floor (- pc *aot-base*) 8)) (hi (aot-fn-end lo)) (own-f 0) (sub-f 0)
+         (scr-r #xFFFF) (scr-v 0))
+    (declare (type u64 lo hi scr-v) (type u32 own-f sub-f scr-r))
     (loop for i from lo below hi
           do (when (= (logand (mem-read 8 (+ +aot-mark+ i)) 8) 0)
                (let* ((w (aot-word (+ +aot-load+ (* 8 i))))
@@ -2590,8 +2638,19 @@
                       (f2 (ldb (byte 16 16) w)) (f3 (ldb (byte 16 0) w)))
                  (declare (type u64 w) (type u32 op f1 f2 f3))
                  (cond
-                   ((or (= op #x34) (= op #x36) (and (= op #x35) (/= f2 254)))
+                   ((and (= strict 1) (or (= op #x34) (= op #x36) (and (= op #x35) (/= f2 254))))
                     (return-from aot-direct-stack-walk 0))
+                   ;; Track large-frame li + lih + add r255, r255, r_scr (frames > 32768 bytes)
+                   ((= op #x1A)
+                    (setq scr-r f1 scr-v (wrap 64 (sext 32 (ldb (byte 32 0) w)))))
+                   ((and (= op #x1B) (= f1 scr-r))
+                    (setq scr-v (logior (logand scr-v #xFFFFFFFF) (ash (ldb (byte 32 0) w) 32))))
+                   ((and (= op #x01) (= f1 255)
+                         (or (and (= f2 255) (= f3 scr-r)) (and (= f3 255) (= f2 scr-r))))
+                    (let ((sval (sext 64 scr-v)))
+                      (declare (type s64 sval))
+                      (when (and (< sval 0) (> (- sval) own-f))
+                        (setq own-f (wrap 32 (- sval))))))
                    ((and (= op #x1C) (= f1 255) (= f2 255))
                     (let ((imm (sext 16 f3)))
                       (declare (type s64 imm))
@@ -2599,9 +2658,9 @@
                         (setq own-f (wrap 32 (- imm))))))
                    ((or (= op #x33) (= op #x38))
                     (let* ((tgt (wrap 64 (+ (+ *aot-base* (* 8 i)) (sext 32 (ldb (byte 32 0) w)))))
-                           (cf (aot-direct-stack-walk tgt (+ depth 1))))
+                           (cf (aot-direct-stack-walk tgt (+ depth 1) strict)))
                       (declare (type u64 tgt) (type u32 cf))
-                      (when (= cf 0) (return-from aot-direct-stack-walk 0))
+                      (when (and (= strict 1) (= cf 0)) (return-from aot-direct-stack-walk 0))
                       (when (> cf sub-f) (setq sub-f cf))))))))
     (max 16 (+ own-f sub-f))))
 
@@ -2647,15 +2706,15 @@
                        (t (return-from aot-direct-thunk-try 0)))))
       (when (> nagg 12)
         (return-from aot-direct-thunk-try 0))
-      (let* ((cbc-stack (aot-direct-stack-walk pc 0))
+      (let* ((cbc-stack (aot-direct-stack-walk pc 0 1))
              (need-tramp (if (= cbc-stack 0) 1 0)))
         (declare (type u32 cbc-stack) (type u8 need-tramp))
         (when (= cbc-stack 0)
           (if (= *aot-tu-obj* 1)
-              (setq cbc-stack 65536)
+              (setq cbc-stack (+ (aot-direct-stack-walk pc 0 0) 65536))
               (return-from aot-direct-thunk-try 0)))
         ;; Layout past struct cbc (0..2111): 2112..2127 agg ret, 2128..2319 agg args (12x16B), 2320..2447 CBC r9 extra args (16x8B), 2464..sp-off CBC stack
-        (let* ((sbytes (max 64 (logand (+ cbc-stack 31) #xFFFF0)))
+        (let* ((sbytes (max 64 (logand (+ cbc-stack 31) #xFFFFFFF0)))
                (sp-off (+ 2464 sbytes)))
           (declare (type u32 sbytes sp-off))
           (aot-text-align 16)
@@ -2753,7 +2812,7 @@
                              ((= r (aot-ch #\W)) (rec-aot-extend-ret 5))))))
             (rec-aot-direct-leave sp-off)
             (dotimes (i *rec-pos*) (elfout:elf-text-byte (aref *rec-code* i)))
-            (when (= *rec-eh* 1) (aot-eh-thunk stub *rec-pos*))
+            (when (= *rec-eh* 1) (aot-eh-direct-thunk stub *rec-pos* sp-off))
             (elfout:elf-symbol name nlen elfout:+elf-text+ stub *rec-pos* elfout:+elf-func+ bind)))))))
 
 (defun aot-thunk (desc pc name nlen sig nsig data call &optional (bind 1))
@@ -2819,6 +2878,7 @@
 
 (defun aot-fns ()
   "cbc_aot_fns and the thunks (the comment above)"
+  (setq *aot-nthunks* 0)
   (let ((data (aot-symbol "cbc_aot_data" elfout:+elf-data+ 0 0 elfout:+elf-object+ 0))
         (call (if (= *aot-tu-obj* 1) 0 (aot-symbol "cbc_aot_call" elfout:+elf-undef+ 0 0 elfout:+elf-func+ 1)))
         (n 0) (start 0) (at +aot-syms+))
@@ -2855,8 +2915,10 @@
                    (bind (cond ((/= (logand fl 2) 0) 0) ((/= (logand fl 8) 0) 2) (t 1)))
                    (tsym (aot-thunk desc (aot-word at) name nlen sig nsig data call bind)))
               (declare (type u64 fl) (type u8 bind) (type u32 tsym))
-              (when (and (/= tsym 0) (aot-init-p at))
-                (elfout:elf-init-add tsym (aot-abs64)))))))
+              (when (/= tsym 0)
+                (aot-thunk-record (aot-word at) tsym)
+                (when (aot-init-p at)
+                  (elfout:elf-init-add tsym (aot-abs64))))))))
       (setq at (aot-sym-next at)))
     (aot-symbol "cbc_aot_fns" elfout:+elf-data+ start (- elfout:*elf-ndata* start)
                 elfout:+elf-object+ (if (= *aot-tu-obj* 1) 0 1)))
@@ -2874,7 +2936,8 @@
   (let ((v 0))
     (declare (type u64 v))
     (when (aot-code-p pc)
-      (let ((p (+ +aot-data+ *aot-table-off* (* 4 (floor (- pc *aot-base*) 8)))))
+      (let ((p (+ (if (= *aot-tu-obj* 1) +aot-tblbuf+ (+ +aot-data+ *aot-table-off*))
+                  (* 4 (floor (- pc *aot-base*) 8)))))
         (declare (type u64 p))
         (if (aot-host-be-p)
             (dotimes (i 4) (setq v (logior v (ash (mem-read 8 (+ p i)) (* 8 (- 3 i))))))
@@ -2913,9 +2976,10 @@
 (defun aot-data-symbols (home &optional (image 0))
   "each object the symbol table names (flags bit 0 clear) as a symbol of .bss (or .data/.bss in --tu-obj mode)"
   (declare (type u32 home image))
-  (let ((at +aot-syms+) (bss-base (+ *aot-base* (* 8 *aot-words*)))
+  (let ((at +aot-syms+) (data-base (+ *aot-base* (* 8 *aot-ncode*)))
+        (bss-base (+ *aot-base* (* 8 *aot-words*)))
         (top (+ *aot-base* (* 8 *aot-words*) *aot-bss*)))
-    (declare (type u64 at bss-base top))
+    (declare (type u64 at data-base bss-base top))
     (dotimes (k *aot-nsyms*)
       (let* ((v (aot-word at)) (nlen (wrap 32 (aot-word (+ at 16)))) (fl (aot-word (+ at 8)))
              (bind (cond ((/= (logand fl 2) 0) 0) ((/= (logand fl 8) 0) 2) (t 1))))
@@ -2924,7 +2988,7 @@
           (if (and (>= v *aot-base*) (< v top))
               (if (= *aot-tu-obj* 1)
                   (if (< v bss-base)
-                      (elfout:elf-symbol (+ at 32) nlen elfout:+elf-data+ (+ image (- v *aot-base*)) 0 elfout:+elf-object+ bind)
+                      (elfout:elf-symbol (+ at 32) nlen elfout:+elf-data+ (+ image (- v data-base)) 0 elfout:+elf-object+ bind)
                       (elfout:elf-symbol (+ at 32) nlen elfout:+elf-bss+ (+ home (- v bss-base)) 0 elfout:+elf-object+ bind))
                   (elfout:elf-symbol (+ at 32) nlen elfout:+elf-bss+ (+ home (- v *aot-base*)) 0 elfout:+elf-object+ 1))
               (progn (aot-refuse-start) (host-write-string "the object ")
@@ -5419,36 +5483,45 @@
                     (- +aot-inner+ +aot-strtab+) (aot-elf-machine))
   (elfout:elf-set-format (aot-elf-class) (if (aot-host-be-p) 1 0) (aot-elf-flags) (aot-elf-rela-p))
   (dotimes (i *aot-ncode*) (mem-write 32 (+ +aot-inner+ (* 4 i)) 0))
-  (setq *aot-save-k* 0 *aot-last-fall-ok* 0 *aot-last-j5-pos* #xFFFFFFFF *rec-aot-extra-n* 0)
+  (when (= *aot-tu-obj* 1)
+    (dotimes (i *aot-ncode*) (mem-write 32 (+ +aot-tblbuf+ (* 4 i)) 0)))
+  (setq *aot-save-k* 0 *aot-last-fall-ok* 0 *aot-last-j5-pos* #xFFFFFFFF *rec-aot-extra-n* 0 *aot-table-used* 0)
   (syslin-reset)
   (idiom-reset)
   (rec-aot-fp-reset-fn)
   (setq *aot-step-sym* 0)
-  ;; .data: the table, the image's words, the descriptor
+  ;; .data: the table (deferred in --tu-obj mode until proven needed), the image's data words, the descriptor
   (setq *aot-table-off* 0)
-  (dotimes (i (* 4 *aot-ncode*)) (elfout:elf-data-byte 0))
-  (let ((image elfout:*elf-ndata*) (gbind (if (= *aot-tu-obj* 1) 0 1)))
-    (declare (type u32 image gbind))
-    (dotimes (i (* 8 *aot-words*)) (elfout:elf-data-byte (mem-read 8 (+ +aot-load+ i))))
+  (when (= *aot-tu-obj* 0)
+    (dotimes (i (* 4 *aot-ncode*)) (elfout:elf-data-byte 0)))
+  (let* ((image elfout:*elf-ndata*) (gbind (if (= *aot-tu-obj* 1) 0 1))
+         (img-skip (if (= *aot-tu-obj* 1) (* 8 *aot-ncode*) 0))
+         (img-bytes (- (* 8 *aot-words*) img-skip)))
+    (declare (type u32 image gbind) (type u64 img-skip img-bytes))
+    (dotimes (i img-bytes) (elfout:elf-data-byte (mem-read 8 (+ +aot-load+ img-skip i))))
     (loop while (/= (logand elfout:*elf-ndata* 7) 0) do (elfout:elf-data-byte 0))
     (let ((desc elfout:*elf-ndata*))
       (aot-data-word *aot-base*) (aot-data-word *aot-entry*) (aot-data-word *aot-words*)
       (aot-data-word *aot-ncode*) (aot-data-word *aot-bss*) (aot-data-word *aot-tls-size*)
       (aot-data-word *aot-tls-init*) (aot-data-word *aot-tls-init-size*)
-      (setq *aot-table-sym* (aot-symbol "cbc_aot_table" elfout:+elf-data+ 0 (* 4 *aot-ncode*) elfout:+elf-object+ gbind))
-      (setq *aot-img-sym* (aot-symbol "cbc_aot_image" elfout:+elf-data+ image (* 8 *aot-words*) elfout:+elf-object+ gbind))
+      (setq *aot-table-sym* (aot-symbol "cbc_aot_table" elfout:+elf-data+ 0
+                                        (if (= *aot-tu-obj* 1) 0 (* 4 *aot-ncode*)) elfout:+elf-object+ gbind))
+      (setq *aot-img-sym* (aot-symbol "cbc_aot_image" elfout:+elf-data+ image (wrap 32 img-bytes) elfout:+elf-object+ gbind))
       (aot-symbol "cbc_aot_desc" elfout:+elf-data+ desc 64 elfout:+elf-object+ gbind)
       (setq *aot-text-sym* (aot-symbol "cbc_aot_text" elfout:+elf-text+ 0 0 elfout:+elf-func+ gbind))
       (when (= *rec-eh* 1) (aot-eh-begin)))
     ;; the image's home: pages of .bss the runtime maps the image's own over (runtime.c), so that its objects
     ;; have names the host links to (an image without an entry: aot-data-symbols)
-    (let ((home (elfout:elf-bss (if (= *aot-tu-obj* 1) (max 16 (wrap 32 *aot-bss*)) (aot-home-size))
-                                (if (= *aot-tu-obj* 1) 16 4096))))
-      (declare (type u32 home))
+    ;; A TU omits the image words from .bss. Keep their page offset so that adding an
+    ;; object's displacement from the end of the words preserves its image alignment.
+    (let* ((tu (= *aot-tu-obj* 1))
+           (size (if tu (max 16 (wrap 32 *aot-bss*)) (aot-home-size)))
+           (bias (if (and tu (/= *aot-bss* 0)) (wrap 32 (logand (* 8 *aot-words*) 4095)) 0))
+           (home (+ bias (elfout:elf-bss (+ bias size) (if (and tu (= *aot-bss* 0)) 16 4096)))))
+      (declare (type u32 size bias home))
       (setq *aot-home-sym*
-            (aot-symbol "cbc_aot_home" elfout:+elf-bss+ home
-                        (if (= *aot-tu-obj* 1) (max 16 (wrap 32 *aot-bss*)) (aot-home-size))
-                        elfout:+elf-object+ (if (= *aot-tu-obj* 1) 0 1)))
+            (aot-symbol "cbc_aot_home" elfout:+elf-bss+ home size
+                        elfout:+elf-object+ (if tu 0 1)))
       (when (= *aot-entry* 0)
         (aot-data-symbols home image)))
     (aot-mark-all)
@@ -5468,10 +5541,12 @@
       (setq *rec-mem-flat* (wrap 8 (logand *aot-flags* 1)))
       (rec-begin)                         ; the state's places, which the stubs store to
       (aot-calls-plan)
-      ;; as a function's frame: the stub saves every callee-saved register the blocks' aliases take
-      (setq *rec-aot-frame* 1)
-      (aot-emit-cold-stubs)
-      (setq *rec-aot-frame* 0))
+      ;; as a function's frame: the stub saves every callee-saved register the blocks' aliases take;
+      ;; in --tu-obj mode, defer cold stubs until after blocks so unused cbc_aot_table can be omitted
+      (when (= *aot-tu-obj* 0)
+        (setq *rec-aot-frame* 1)
+        (aot-emit-cold-stubs)
+        (setq *rec-aot-frame* 0)))
     (let ((past 0))                       ; the end of the last function written
       (declare (type u64 past))
       (dotimes (i *aot-ncode*)
@@ -5488,10 +5563,21 @@
                  (when (= *rec-eh* 1) (aot-eh-function-end)))
                 ((and (>= i past) (/= (logand m 1) 0))
                  (aot-write-block i m))))))
-    (unless (rec-aot-native-call-p)
-      (aot-emit-cold-stubs))
+    (cond ((not (rec-aot-native-call-p))
+           (aot-emit-cold-stubs))
+          ((and (= *aot-tu-obj* 1) (/= *aot-table-used* 0))
+           (setq *rec-aot-frame* 1)
+           (aot-emit-cold-stubs)
+           (setq *rec-aot-frame* 0)))
+    (when (and (= *aot-tu-obj* 1) (/= *aot-table-used* 0))
+      (loop while (/= (logand elfout:*elf-ndata* 3) 0) do (elfout:elf-data-byte 0))
+      (let ((toff elfout:*elf-ndata*) (tbytes (* 4 *aot-ncode*)))
+        (declare (type u32 toff) (type u64 tbytes))
+        (dotimes (i tbytes) (elfout:elf-data-byte (mem-read 8 (+ +aot-tblbuf+ i))))
+        (elfout:elf-sym-define *aot-table-sym* elfout:+elf-data+ toff (wrap 32 tbytes) elfout:+elf-object+ 0)))
     (setq *rec-mem-flat* 0 *rec-aot* 0 *rec-aot-frame* 0 *rec-aot-internal* 0 *rec-aot-extra-n* 0)
     (rec-aot-fp-reset-fn)
+    (aot-fns)
     (aot-link-all)
     (when (and (= *aot-tu-obj* 1) (/= *aot-step-sym* 0))
       (loop while (/= (logand elfout:*elf-ntext* 15) 0) do (elfout:elf-text-byte (aot-pad-byte)))
@@ -5503,7 +5589,6 @@
               (elfout:elf-sym-define *aot-step-sym* elfout:+elf-text+ at (- elfout:*elf-ntext* at) elfout:+elf-func+ 0))
             (elfout:elf-sym-define *aot-step-sym* elfout:+elf-undef+ 0 0 elfout:+elf-func+ 1))))
     (aot-names)
-    (aot-fns)
     (aot-host-objects image))
   (if (= *aot-bad* 1)
       2

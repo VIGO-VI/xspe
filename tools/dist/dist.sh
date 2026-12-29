@@ -10,6 +10,7 @@
 #             cbcaot_exe_winarm64.exe, libc on windows-arm64) xcc's link: tools/cbcaot, its runtime and xcc's
 #             C library, so that xspe makes a kit with xcc where no system C compiler is. That has been seen on
 #             linux-x86_64 and linux-arm64: Windows is issue #4410, macOS not tried
+#   sdk/      MinGW-w64 C headers, target libraries and licenses on windows-x86_64 and windows-arm64
 #   xspe      the GUI: the Lisp menu (xspe + xspe-x11 + xspe-wayland + xmbtools, zero SDL) on Linux, the Lisp menu
 #             (xspe.exe + xmbtools.exe, zero SDL) on Windows, xmb on macOS, xspe.apk on Android, xspe.app on iOS,
 #             XSPE.EXE (xmb on the VGA, flat look) and XSPE.COM (32-bit DOS kit loader) on MS-DOS
@@ -503,7 +504,10 @@ xcc_lisp_srcs=$(cat "$work/xccgen/srcs.txt")
 	echo "cc $cc $xcc_flags $xcc_extra_flags $xcc_ctil_set"
 	$cc --version 2>/dev/null | head -n 1
 	# shellcheck disable=SC2086
-	cmake -E sha256sum $xcc_lisp_srcs "$tree/tools/xcc/xcc_paths.h" "$tree/tools/xcc/xcc_paths.c"
+	cmake -E sha256sum $xcc_lisp_srcs "$tree/tools/xcc/xcc_paths.h" "$tree/tools/xcc/xcc_paths.c" "$tree/cmake/hostcpu-a64.h"
+	if [ "$os" = dos ]; then
+		cmake -E sha256sum "$tree/tools/ctil/resolute/dos/djgpp.c"
+	fi
 } >"$xcc_stamp"
 if [ -n "$xccdir" ] && [ -f "$xccdir/$xcc_name" ] && cmp -s "$xcc_stamp" "$xccdir/xcc.stamp"; then
 	echo "dist.sh: xcc: the same sources, compiler and flags as $xccdir/$xcc_name: not built again"
@@ -513,6 +517,7 @@ else
 	# shellcheck disable=SC2086
 	"$tree/tools/gui/ctil0" $xcc_ctil_set --emit "$work/xccgen/xcc.c" --prefix xcc $xcc_lisp_srcs
 	xcc_rt=$tree/tools/ctil/resolute
+	xcc_link=$stage/$xcc_name
 	case $os in
 	windows)
 		xcc_rt_srcs="$xcc_rt/win32/win32.c $xcc_rt/unix/media.c"
@@ -520,6 +525,9 @@ else
 		xcc_rt_libs="-Wl,--stack,100663296 -lws2_32 -lwinmm"
 		;;
 	dos)
+		# DJGPP writes the final DPMI stub to .exe. Linking to .EXE leaves both
+		# spellings in the archive on a case-sensitive build host.
+		xcc_link=$work/xccgen/xcc.exe
 		xcc_rt_srcs="$xcc_rt/dos/djgpp.c"
 		xcc_rt_inc="-DCTIL_ONE_THREAD -I$xcc_rt/common -I$xcc_rt/unix"
 		xcc_rt_libs="-lm"
@@ -545,7 +553,10 @@ else
 	$cc -std=c99 -ffp-contract=off -w $xcc_extra_flags $xcc_flags \
 		-DCTIL_PREFIX=xcc '-DCTIL_ENV_PREFIX="XCC_"' $xcc_rt_inc \
 		-include "$tree/tools/xcc/xcc_paths.h" \
-		-o "$stage/$xcc_name" "$work/xccgen/xcc.c" "$tree/tools/xcc/xcc_paths.c" $xcc_rt_srcs $xcc_rt_libs
+		-o "$xcc_link" "$work/xccgen/xcc.c" "$tree/tools/xcc/xcc_paths.c" $xcc_rt_srcs $xcc_rt_libs
+	if [ "$os" = dos ]; then
+		mv "$xcc_link" "$stage/$xcc_name"
+	fi
 	if [ -n "$xccdir" ]; then
 		mkdir -p "$xccdir"
 		cp "$stage/$xcc_name" "$xccdir/$xcc_name"
@@ -672,6 +683,7 @@ elif [ "$target" = windows-x86_64 ] || [ "$target" = windows-arm64 ]; then
 	cp "$cbw/xcc-$wslug/$wbin" "$cbw/xcc-$wslug/$wexe" "$stage/"
 	mkdir -p "$stage/libc"
 	cp "$cbw/xcc-$wslug"/libc/*.c "$cbw/xcc-$wslug/libc/README.md" "$stage/libc/"
+	sh "$tree/tools/dist/win-sdk.sh" "$LLVM_MINGW" "$triple" "$stage/sdk"
 fi
 
 # ---- SDL 3, FreeType and libgit2 (all GUI targets except MS-DOS; Linux and Windows build libgit2 only) ----
@@ -917,18 +929,31 @@ android)
 	"$ndkbin/llvm-strip" --strip-unneeded "$a/lib/$abi/libSDL3.so" "$a/lib/$abi/libmain.so"
 	if [ "$target" = android-arm64 ]; then
 		# cbcaot's runtime keeps its symbols: cbcaot_a64 --exec reads aot_rec_step and cbc_aot_link there
+		ct="$xaw/tools/ctil"
+		# shellcheck disable=SC2086
+		$cc -O2 -ffp-contract=off -std=c99 -I"$tree/tools/btil/src" -I"$tree/tools/ctil/resolute/common" \
+			-I"$tree/tools/ctil/resolute/vulkan" -I"$ct" -DCTIL_DYNAMIC_LISP -DCTIL_HAVE_ID -DCTIL_HAVE_VULKAN_H=1 \
+			@"$ct/android.rsp" "$tree/tools/btil/src/paths.c" \
+			-o "$a/lib/$abi/libctil.so" -lm -ldl
 		cp "$xaw/xcc-a64/xcc" "$a/lib/$abi/libxcc.so"
 		cp "$xaw/xcc-a64/cbcaot_a64" "$a/lib/$abi/libcbcaot_a64.so"
 		cp "$xaw/xcc-a64/cbcaot_exe_a64" "$a/lib/$abi/libcbcaot_exe_a64.so"
 		cp "$xaw/xcc-a64/libcbcaot_lib_a64.so" "$a/lib/$abi/libcbcaot_lib_a64.so"
 		cp "$gui/libxspe_cli.so" "$a/lib/$abi/"
-		"$ndkbin/llvm-strip" --strip-unneeded "$a/lib/$abi/libxcc.so" "$a/lib/$abi/libcbcaot_a64.so" \
+		"$ndkbin/llvm-strip" --strip-unneeded "$a/lib/$abi/libctil.so" "$a/lib/$abi/libxcc.so" "$a/lib/$abi/libcbcaot_a64.so" \
 			"$a/lib/$abi/libcbcaot_lib_a64.so" "$a/lib/$abi/libxspe_cli.so"
+		# bionic aborts a static executable whose TLS segment is aligned to less than 64 bytes on arm64, and NDK r27
+		# links it to 8 at this API level (the pinned r30: 64)
+		for f in libxcc.so libcbcaot_a64.so; do
+			tls=$("$ndkbin/llvm-readelf" -lW "$a/lib/$abi/$f" | awk '$1 == "TLS" { print $NF }')
+			[ -z "$tls" ] || [ $((tls)) -ge 64 ] || die "$f: its TLS segment is aligned to $tls, and Android on arm64" \
+				"needs 0x40; the NDK was $ANDROID_NDK"
+		done
 		mkdir -p "$a/assets/xcc/libc"
 		cp "$xaw"/xcc-a64/libc/*.c "$a/assets/xcc/libc/"
 		(cd "$a/assets/xcc/libc" && ls -- *.c) >"$a/assets/xcc/libc.txt"
 	fi
-	sdlsrc=$(ls -d "$work/sdl3"/*/ | head -n 1)
+	sdlsrc=$(ls -d "$work/sdl3"/SDL3-*/ | head -n 1)
 	javac -nowarn -source 1.8 -target 1.8 -bootclasspath "$ANDROID_JAR" -d "$a/classes" \
 		"$sdlsrc"android-project/app/src/main/java/org/libsdl/app/*.java
 	# shellcheck disable=SC2046
@@ -1080,12 +1105,22 @@ if [ -n "$(find "$stage" -maxdepth 1 -name 'cbcaot*')" ]; then
 	xcc_files="
   cbcaot*, libc/  what xcc links a program with (tools/cbcaot, tools/xcc/libc)"
 fi
+if [ -d "$stage/sdk" ]; then
+	xcc_files="$xcc_files
+  sdk/            MinGW-w64 headers in include/, target libraries in lib/, notices in licenses/"
+fi
 case $target in
 windows-*)
-	kitcc="xspe makes a kit with a C compiler that has the
-headers of Windows: put the folder of llvm-mingw's clang.exe or of MinGW-w64's
-gcc.exe on the PATH. The xcc of this archive cannot make a kit on Windows yet."
-	xcc_note="xcc cannot make a kit on Windows yet: it has no windows.h." ;;
+	kitcc="xspe makes a kit with a C compiler: gcc or clang on the
+PATH, or without one the xcc.exe and bundled sdk/ of this archive (no MSYS2 or
+external C compiler required). A kit by xcc uses the native Windows back ends
+(dx12/sw, win_raw, wasapi, rawinput_hid_xinput, lisp) and has no Vulkan SDK,
+SDL 3 or FFmpeg."
+	xcc_note="xspe makes a kit with xcc.exe where no other C compiler is on the PATH.
+For that keep xcc.exe, cbcaot*.exe, libc/ and sdk/ in one folder." ;;
+android-arm64)
+	kitcc="The ARM64 app builds kits with its bundled compiler and transpiler."
+	xcc_note="The app loads the resulting kit through its packaged runtime." ;;
 linux-x86_64 | linux-arm64)
 	kitcc="xspe makes a kit with a C compiler: cc, gcc or
 clang on the PATH, or without one the xcc of this archive. A kit by xcc has no
@@ -1185,9 +1220,8 @@ android)
 
     adb install xspe.apk
 
-The app shows the consoles, the games and the messages. It cannot make a kit
-(an emulator for one console) on the phone: that needs a C compiler and the
-source tree, which an app does not have. Make a kit on a computer.
+The app shows the consoles, the games and the messages. On ARM64, sync the
+source tree in the app before building a kit. Other ABIs need a separate build.
 
 xcc is a program for a terminal on the phone (adb shell, or a terminal app)."
 	;;

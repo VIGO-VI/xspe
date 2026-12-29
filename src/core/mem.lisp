@@ -28,6 +28,21 @@
         (setf (gethash pn *guest-memory*)
               (make-array 4096 :element-type '(unsigned-byte 8) :initial-element 0)))))
 
+;; The reference sparse store uses 4 KiB pages. Native runtimes query the OS.
+(defhost host-page-size () (unsigned-byte 64) 4096)
+
+(defun gpu-page-shift (bytes)
+  "Log2 of a host protection page. Reject non-power-of-two masks before using them."
+  (declare (type (unsigned-byte 64) bytes))
+  (unless (and (>= bytes 4096) (<= bytes #x80000000) (= (logand bytes (- bytes 1)) 0))
+    (host-write-string "gpu: invalid host page size, using 4096 bytes")
+    (host-newline)
+    (return-from gpu-page-shift 12))
+  (let ((shift 0))
+    (declare (type (unsigned-byte 8) shift))
+    (loop while (> bytes 1) do (setq bytes (ash bytes -1) shift (+ shift 1)))
+    shift))
+
 (defhost host-mem-read8 ((ea (unsigned-byte 32))) (unsigned-byte 8)
   (aref (guest-page ea) (logand ea 4095)))
 
@@ -64,15 +79,21 @@
 (defvar *guest-wide-memory* (make-hash-table)
   "Reference implementation only: page number -> 4 KiB byte vector, of the wide space")
 
+(defvar *ref-wmem-mask* #xFFFFFFFFFFFFFFFF
+  "Reference implementation only: wide-space address mask set by host-wmem-reserve")
+
 (defun guest-wide-page (ea)
-  (let ((pn (ash ea -12)))
+  (let* ((a (logand ea *ref-wmem-mask*))
+         (pn (ash a -12)))
     (or (gethash pn *guest-wide-memory*)
         (setf (gethash pn *guest-wide-memory*)
               (make-array 4096 :element-type '(unsigned-byte 8) :initial-element 0)))))
 
 ;; reserve the wide space, 2^BITS bytes: once, before its first access. The
-;; reference needs nothing
-(defhost host-wmem-reserve ((bits (unsigned-byte 8))) nil nil)
+;; reference records the space's address mask
+(defhost host-wmem-reserve ((bits (unsigned-byte 8))) nil
+  (setq *ref-wmem-mask* (if (< bits 64) (- (ash 1 bits) 1) #xFFFFFFFFFFFFFFFF))
+  nil)
 
 (defhost host-wmem-read8 ((ea (unsigned-byte 64))) (unsigned-byte 8)
   (aref (guest-wide-page ea) (logand ea 4095)))
@@ -328,7 +349,7 @@
 (defmacro smem-read (slot bits n ea &optional (order :le) &environment env)
   (when (eq order :word)
     (return-from smem-read
-      `(aref ,slot (mod (ash (wrap 32 ,ea) -2) (length ,slot)))))
+      `(aref ,slot (mod (ash (wrap 32 ,ea) -2) ,(if (eq slot 'core:*shade-shared*) 'core:*shade-shared-words* `(length ,slot))))))
   (let ((mask (1- (ash 1 bits)))
         (k (floor n 8))
         (be (eq (mem-order-key order env) :be))
@@ -348,7 +369,7 @@
     (return-from smem-write (if hook `(,hook cpu ,ea ,value) nil)))
   (when (eq order :word)
     (return-from smem-write
-      `(progn (setf (aref ,slot (mod (ash (wrap 32 ,ea) -2) (length ,slot))) (wrap 32 ,value)) nil)))
+      `(progn (setf (aref ,slot (mod (ash (wrap 32 ,ea) -2) ,(if (eq slot 'core:*shade-shared*) 'core:*shade-shared-words* `(length ,slot)))) (wrap 32 ,value)) nil)))
   (let ((mask (1- (ash 1 bits)))
         (k (floor n 8))
         (be (eq (mem-order-key order env) :be))
@@ -570,13 +591,15 @@
                                              :outside-miss (bus-default-form default g n write-p gv))
                         (bus-window-dispatch devices g call flat :addr-mask mask)))))))))
 
-(defmacro defmem (state &key (order :be) (addr-width 32) bus space slot instances write-hook write-filter host-map)
+(defmacro defmem (state &key (order :be) (addr-width 32) bus space slot instances write-hook write-filter host-map fastmem)
   "declare the memory of the ISA of state type STATE: its byte ORDER (a
    keyword or a model form), ADDR-WIDTH, and optionally a machine's BUS,
    or a secondary SPACE of 2^BITS bytes (global wide space, or per-state
    byte array SLOT, with optional per-instance count INSTANCES and
    WRITE-HOOK called on writes), and a machine's HOST-MAP (a macro: guest
-   address -> 32-bit host offset) for a build whose host map is not :flat"
+   address -> 32-bit host offset) for a build whose host map is not :flat.
+   FASTMEM: omit per-access software address masking on a global wide space,
+   relying on host fault recovery (VEH/SIGSEGV) for out-of-range accesses."
   (let* ((hook (when space
                  (or write-hook
                      (intern (format nil "~A-MEM-WROTE" (symbol-name state)) (symbol-package state)))))
@@ -586,6 +609,7 @@
          (setf (gethash ',state *mems*)
                (list :order ',order :addr-width ',addr-width :bus ',bus :space ,space :slot ',slot
                      :instances ,instances :write-hook ',hook :write-filter ',write-filter
+                     :fastmem ,fastmem
                      ;; a machine's DEFMEM-HOST-MAP may come first
                      :host-map (or ',host-map (getf (gethash ',state *mems*) :host-map))
                      ;; and a machine's DEFBUSMAP (src/core/bus.lisp)
@@ -687,7 +711,8 @@
            `(smem-read ,(getf m :slot) ,(getf m :space) ,n (ldb (byte ,(getf m :space) 0) ,a)
                        ,(mem-order-key (getf m :order) env)))
           ((getf m :space)
-           `(wmem-read ,n (ldb (byte ,(getf m :space) 0) ,a) ,(mem-order-key (getf m :order) env)))
+           `(wmem-read ,n ,(if (getf m :fastmem) `(wrap 64 ,a) `(ldb (byte ,(getf m :space) 0) ,a))
+                       ,(mem-order-key (getf m :order) env)))
           (t `(mem-read ,n ,(host-ea-form a env) ,(mem-order-key (getf m :order) env))))))
 
 (defmacro set-mem (n a v &environment env)
@@ -714,7 +739,7 @@
            `(smem-write ,(getf m :slot) ,(getf m :space) ,n (ldb (byte ,(getf m :space) 0) ,a) ,v
                         ,(mem-order-key (getf m :order) env) ,(getf m :write-hook)))
           ((getf m :space)
-           `(wmem-write ,n (ldb (byte ,(getf m :space) 0) ,a) ,v
+           `(wmem-write ,n ,(if (getf m :fastmem) `(wrap 64 ,a) `(ldb (byte ,(getf m :space) 0) ,a)) ,v
                         ,(mem-order-key (getf m :order) env) ,(getf m :write-hook)))
           (t `(mem-write ,n ,(host-ea-form a env) ,v ,(mem-order-key (getf m :order) env))))))
 
@@ -1113,3 +1138,47 @@
                              by ,(ash 1 line-shift)
                              do (,check a))))
                    nil)))))))
+
+;;; ---- declared guest address maps (used by declarative isel and recompiler glue) -----------------------------
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defvar *guest-address-maps* nil
+    "((isa function address-arg size-arg ranges when) ...): DEFINE-GUEST-ADDRESS-MAP's declarations")
+
+  (defmacro define-guest-address-map (isa function &key (address 1) size ranges (when t))
+    "declare that a call (FUNCTION cpu ...) of ISA's, its argument ADDRESS (0 the CPU) a virtual address
+     VA and its argument SIZE the access's bytes (a constant at each call), is in each of RANGES ((low
+     high physical) ...: LOW <= VA <= HIGH) the expression PHYSICAL of VA (the symbol VA), with no effect,
+     where VA is a multiple of the size and WHEN holds: a test of the state in the description's terms"
+    `(eval-when (:compile-toplevel :load-toplevel :execute)
+       (setq *guest-address-maps*
+             (cons (list ',isa ',function ,address ,size ',ranges ',when)
+                   (remove-if (lambda (m) (and (eq (first m) ',isa) (eq (second m) ',function)))
+                              *guest-address-maps*)))
+       ',function))
+
+  (defun guest-address-maps (isa)
+    "ISA's declared address maps"
+    (remove-if-not (lambda (m) (eq (first m) isa)) *guest-address-maps*))
+
+  (defun guest-address-map-expr (va bytes ranges when guard &optional (v 'va))
+    "guarded physical address expression for VA and access size BYTES over RANGES under WHEN"
+    (labels ((put-va (expr)
+               (cond ((and (symbolp expr) (string= (symbol-name expr) "VA")) v)
+                     ((consp expr) (cons (put-va (car expr)) (put-va (cdr expr))))
+                     (t expr))))
+      (let* ((in (cons 'or (loop for (lo hi) in ranges collect `(and (<= ,lo ,v) (<= ,v ,hi)))))
+             (phys (if (every (lambda (r) (equal (third r) (third (first ranges)))) (cdr ranges))
+                       (put-va (third (first ranges)))
+                       (let ((x 0))
+                         (dolist (r (reverse ranges) x)
+                           (setq x (if (eq x 0)
+                                       (put-va (third r))
+                                       `(if (and (<= ,(first r) ,v) (<= ,v ,(second r))) ,(put-va (third r)) ,x))))))))
+        (if guard
+            `(let ((,v ,va))
+               (if (not (and ,@(and (not (eq when t)) (list when)) ,in
+                             ,@(and bytes (> bytes 1) (list `(= (logand ,v ,(1- bytes)) 0)))))
+                   (core::raise :address-map)
+                   ,phys))
+            `(let ((,v ,va)) ,phys))))))

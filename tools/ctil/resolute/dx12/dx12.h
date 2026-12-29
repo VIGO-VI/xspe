@@ -437,6 +437,12 @@ typedef struct Dx12GraphicsPipelineDesc {
 	uint32_t dsv_format;
 	uint32_t sample_count;
 	uint32_t ib_strip_cut_value;
+	const void *hs_bytecode;
+	uint64_t hs_size;
+	const void *ds_bytecode;
+	uint64_t ds_size;
+	const void *gs_bytecode;
+	uint64_t gs_size;
 } Dx12GraphicsPipelineDesc;
 
 typedef struct Dx12ComputePipelineDesc {
@@ -764,13 +770,26 @@ void CTIL_N(host_dx12p_texture_copy_box)(uint32_t image, uint32_t level, uint32_
 	uint32_t z, uint32_t width, uint32_t height, uint32_t depth, uint32_t offset, uint32_t aspect);
 void CTIL_N(host_dx12p_copy_image_rect)(uint32_t dst_image, uint32_t src_image, uint32_t sx, uint32_t sy,
 	uint32_t width, uint32_t height);
+uint32_t CTIL_N(host_dx12p_blit_image_rect)(uint32_t dst_image, uint32_t src_image, uint32_t dx, uint32_t dy,
+	uint32_t dw, uint32_t dh, uint32_t sx, uint32_t sy, uint32_t sw, uint32_t sh, uint32_t dst_layer,
+	uint32_t src_layer, uint8_t linear);
 void CTIL_N(host_dx12p_copy_image_slice)(uint32_t dst_image, uint32_t dst_layer, uint32_t src_image,
 	uint32_t width, uint32_t height);
-void CTIL_N(host_dx12p_copy_image_mip)(uint32_t dst_image, uint32_t dst_level, uint32_t src_image,
+uint32_t CTIL_N(host_dx12p_copy_image_mip)(uint32_t dst_image, uint32_t dst_level, uint32_t src_image,
 	uint32_t width, uint32_t height);
 uint32_t CTIL_N(host_dx12p_tex_stage_used)(void);
 void CTIL_N(host_dx12p_tex_cpu_begin)(uint32_t offset, uint32_t bytes);
 void CTIL_N(host_dx12p_tex_cpu_end)(void);
+uint64_t CTIL_N(host_dx12p_detile_pso)(uint64_t shader_handle, uint32_t shader_len);
+uint32_t CTIL_N(host_dx12p_detile_dispatch_to_tex)(uint64_t pso, uint32_t upload_off, uint32_t src_total_bytes,
+	uint32_t cbv_off, uint32_t dst_byte_off, uint32_t gx, uint32_t gy, uint32_t image, uint32_t level,
+	uint32_t layer, uint32_t x, uint32_t y, uint32_t z, uint32_t width, uint32_t height, uint32_t depth);
+uint32_t CTIL_N(host_dx12p_texdec_init_pool)(uint32_t upload_off, uint32_t pool_bytes);
+uint32_t CTIL_N(host_dx12p_texdec_dispatch_to_tex)(uint64_t detile_pso, uint64_t dec_pso, uint32_t upload_off,
+	uint32_t src_total_bytes, uint32_t detile_cbv_off, uint32_t dec_cbv_off, uint32_t dec_hdr_up_off,
+	uint32_t dec_hdr_uav_off, uint32_t detile_gx, uint32_t detile_gy, uint32_t dec_gx, uint32_t dec_gy,
+	uint32_t dst_byte_off, uint32_t image, uint32_t level, uint32_t layer, uint32_t x, uint32_t y, uint32_t z,
+	uint32_t width, uint32_t height, uint32_t depth);
 uint32_t CTIL_N(host_dx12p_srv_make)(uint32_t image, uint32_t format, uint32_t view_type, uint32_t mapping,
 	uint32_t levels);
 void CTIL_N(host_dx12p_srv_free)(uint32_t srv_id);
@@ -792,6 +811,9 @@ int32_t CTIL_N(host_dx12p_copy_up_to_cb)(uint32_t dst_off, uint32_t up_off, uint
 int32_t CTIL_N(host_dx12p_copy_ssbo_to_cb)(uint32_t dst_off, uint32_t ssbo_off, uint32_t bytes);
 uint64_t CTIL_N(host_dx12p_cb_gpu_va)(uint32_t offset);
 void CTIL_N(host_dx12p_cs_barrier)(void);
+uint32_t CTIL_N(host_dx12p_execute_indirect)(uint32_t kind, uint32_t arg_src, uint64_t arg_off,
+	uint32_t count_src, uint64_t count_off, uint32_t max_count, uint32_t stride);
+uint32_t CTIL_N(host_dx12p_set_predication)(uint32_t src, uint64_t offset, uint32_t invert);
 int32_t CTIL_N(host_dx12p_read_ssbo)(uint32_t src_off, uint32_t bytes);
 int32_t CTIL_N(host_dx12p_read_ssbo_at)(uint32_t src_off, uint32_t dst_off, uint32_t bytes, uint32_t total_bytes);
 uint64_t CTIL_N(host_dx12p_shader_make)(const uint8_t *bytes, uint32_t len);
@@ -803,6 +825,10 @@ void CTIL_N(host_dx12p_mesh_pipeline_free)(uint64_t pso);
 void CTIL_N(host_dx12p_dispatch_mesh)(uint64_t pso, uint32_t gx, uint32_t gy, uint32_t gz);
 uint64_t CTIL_N(host_dx12p_upload_buffer)(uint32_t k);
 uint64_t CTIL_N(host_dx12p_upload_gpu_va)(uint32_t offset);
+uint32_t CTIL_N(host_dx12p_ssbo_size)(void);
+uint32_t CTIL_N(host_dx12p_cs_cb_size)(void);
+uint32_t CTIL_N(host_dx12p_writeback_size)(void);
+uint32_t CTIL_N(host_dx12p_tex_stage_slot_size)(void);
 uint32_t CTIL_N(host_dx12p_upload_size)(void);
 uint32_t CTIL_N(host_dx12p_upload_chunk)(void);
 uint32_t CTIL_N(host_dx12p_in_flight)(void);
@@ -821,6 +847,11 @@ uint64_t CTIL_N(host_dx12p_frame_begin)(void);
 void CTIL_N(host_dx12p_pass_barrier)(void);
 int32_t CTIL_N(host_dx12p_frame_prepare)(uint32_t image);
 int32_t CTIL_N(host_dx12p_frame_submit)(uint32_t image);
+void CTIL_N(host_dx12p_set_flip_v)(uint32_t flip);
+int32_t CTIL_N(host_dx12p_set_present_blit)(uint64_t vs0, uint32_t vs0_len, uint64_t vs1, uint32_t vs1_len,
+					    uint64_t ps, uint32_t ps_len);
+int32_t CTIL_N(host_dx12p_blit_image)(uint32_t src_img, uint32_t dst_img, uint32_t dx, uint32_t dy,
+				      uint32_t dw, uint32_t dh, uint32_t flip_v);
 int32_t CTIL_N(host_dx12p_frame_present)(void);
 int32_t CTIL_N(host_dx12p_frame_end)(uint32_t image);
 void CTIL_N(host_dx12p_wait)(void);

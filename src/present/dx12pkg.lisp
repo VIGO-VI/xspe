@@ -20,9 +20,11 @@
     #:+present-dyn-stencil+ #:+present-dyn-blend+ #:+present-dyn-all+
     #:present-dyn-hint-set #:present-dyn-hint-reset #:present-dyn-hint-get
     #:*present-input-hits* #:*present-bufcache* #:pbc-active #:pbc-hits #:pbc-misses #:pbc-invalidated #:pbc-evicts
+    #:*present-ro-ssbo* #:pros-active #:pros-hits #:pros-misses #:pros-invalidated
+    #:present-ro-ssbo-reset #:present-ro-ssbo-lookup #:present-ro-ssbo-store
     #:present-stage-invalidate #:present-stage-invalidate-range #:present-stage-signal
-    #:present-wpg-tracked-p #:present-wpg-set-tracked #:present-wpg-reset #:present-wpg-now
-    #:present-wpg-mark-all #:present-wpg-mark-range #:present-wpg-written-since-p
+    #:present-wpg-tracked-p #:present-wpg-set-tracked #:present-wpg-set-hw #:present-wpg-reset #:present-wpg-now
+    #:present-wpg-arm-and-now #:present-wpg-mark-all #:present-wpg-mark-range #:present-wpg-written-since-p
     #:present-vrepack-lookup #:present-vrepack-store
     #:present-tmemo-invalidate #:present-tmemo-lookup #:present-tmemo-store
     #:present-rt-tmemo-invalidate #:present-rt-tmemo-lookup #:present-rt-tmemo-store
@@ -71,7 +73,7 @@
     #:present-dx12gfx-bind-units #:present-dx12gfx-sync-targets
     #:present-dx12gfx-evict-target #:present-dx12gfx-clear-gfx
     #:present-dx12gfx-bind-constants #:present-dx12gfx-finish-draw
-    #:present-dx12gfx-rt-overlay-tex
+    #:present-dx12gfx-rt-overlay-tex #:present-dx12gfx-rt-3d-comp-overlay
     #:present-dx12gfx-dirty #:present-dx12gfx-flush #:present-dx12gfx-define-bridge
     #:present-dx12gfx-define-compute-shader
     ;; a pair's caches (core/gfx/pairtab.lisp)
@@ -129,9 +131,10 @@
     #:present-compute-dispatch #:present-dx12-stage-ssbos #:present-dx12-flush-win-wb #:present-ssbo-staging-p
     #:present-uav-bind #:present-uavs-unbind #:present-dx12-storage-format #:*present-gfx-uav-mask* #:host-dx12p-gfx-bind-uavs
     #:present-mesh-supported #:present-mesh-pipeline #:present-mesh-pipeline-free #:present-draw-mesh-tasks
+    #:present-dx12-expand-topology-p
     #:+gfx-win-cap+ #:+gfx-win-wb-cap+ #:gfx-win-reset #:gfx-win-add #:gfx-win-count #:gfx-win-addr #:gfx-win-size
     #:gfx-win-wb-reset #:gfx-win-wb-find #:gfx-win-wb-locate #:gfx-win-wb-next-word #:gfx-win-wb-set-next-word
-    #:gfx-win-wb-record #:gfx-win-wb-count #:gfx-win-wb-addr #:gfx-win-wb-size #:gfx-win-wb-off
+    #:gfx-win-wb-record #:gfx-win-wb-count #:gfx-win-wb-gen #:gfx-win-wb-addr #:gfx-win-wb-size #:gfx-win-wb-off #:gfx-win-wb-set-off
     #:gfx-win-wb-span #:gfx-win-wb-span-range #:gfx-win-wb-extract-range
     #:gfx-win-wb-mark-clear #:gfx-win-wb-mark-set #:gfx-win-wb-close-marks #:gfx-win-wb-extract-marked
     #:gfx-win-wb-pack-off #:gfx-win-wb-set-pack-off #:gfx-win-wb-mark-p #:gfx-win-wb-marked-overlaps-p
@@ -155,10 +158,10 @@
     ;; generic texture cache (texcache.lisp), render-target cache (rtcache.lisp), and program cache (progs.lisp)
     #:+texcache-entries+ #:*texcache* #:*texcache-fresh* #:*texcache-evicted*
     #:texcache-reset #:texcache-wrote #:texcache-range-valid #:texcache-now #:texcache-range-now #:texcache-valid
-    #:texcache-find #:texcache-uploaded #:texcache-image #:texcache-set-image #:texcache-say
+    #:texcache-find #:texcache-evict-lru #:texcache-pin-reset #:texcache-pin-image #:texcache-pinned-p #:texcache-uploaded #:texcache-image #:texcache-set-image #:texcache-say
     #:texcache-hash #:texcache-set-hash #:texcache-check-serial #:texcache-set-check-serial
     #:texcache-rt-gen #:texcache-set-rt-gen #:texcache-nonrt-hash #:texcache-set-nonrt-hash #:texcache-seed-nonrt-hash
-    #:present-guest-bytes-hash #:texcache-probe #:texcache-rt-overlay-plan #:*texcache-rt-ov-attached*
+    #:present-guest-bytes-hash #:texcache-probe #:texcache-rt-overlay-plan #:*texcache-rt-ov-attached* #:*texcache-rt-ov-alias*
     #:texcache-invalidate #:texcache-recheck-hash
     #:texcache-dirty-lo #:texcache-dirty-hi #:texcache-clear-dirty #:texcache-mark-dirty
     #:texcache-dirty-row-band
@@ -228,18 +231,27 @@
     #:host-dx12p-image-format #:host-dx12p-image-size
     #:host-dx12p-image-view
     #:host-dx12p-texture #:host-dx12p-image-handle #:host-dx12p-image-free #:host-dx12p-image-use
-    #:host-dx12p-texture-copy #:host-dx12p-texture-copy-box #:host-dx12p-copy-image-rect
+    #:host-dx12p-texture-copy #:host-dx12p-texture-copy-box #:host-dx12p-copy-image-rect #:host-dx12p-blit-image-rect
+    #:present-copy-image-rect
     #:host-dx12p-copy-image-slice #:host-dx12p-copy-image-mip #:host-dx12p-tex-stage-used
-    #:host-dx12p-tex-cpu-begin #:host-dx12p-tex-cpu-end
+    #:host-dx12p-tex-cpu-begin #:host-dx12p-tex-cpu-end #:host-dx12p-detile-pso #:host-dx12p-detile-dispatch-to-tex
+    #:host-dx12p-texdec-init-pool #:host-dx12p-texdec-dispatch-to-tex
+    #:present-texture-gpu-detile #:present-dx12-detile-reset #:present-reserve-upload
+    #:+texdec-astc+ #:+texdec-etc2-rgb+ #:+texdec-etc2-rgba+ #:+texdec-etc2-punch+
+    #:+texdec-eac-unorm+ #:+texdec-eac-snorm+ #:+texdec-eac-rg-unorm+ #:+texdec-eac-rg-snorm+ #:+texdec-e5b9g9r9+
+    #:host-dx12p-execute-indirect
+    #:host-dx12p-set-predication
     #:host-dx12p-srv-make #:host-dx12p-srv-free #:host-dx12p-sampler-make #:host-dx12p-sampler-free
     #:host-dx12p-texture-slots #:host-dx12p-bind-cbv-table #:host-dx12p-bind-textures #:host-dx12p-shader-make #:host-dx12p-shader-free
     #:host-dx12p-upload-buffer #:host-dx12p-upload-gpu-va #:host-dx12p-upload-size
+    #:host-dx12p-ssbo-size #:host-dx12p-cs-cb-size #:host-dx12p-writeback-size #:host-dx12p-tex-stage-slot-size
     #:host-dx12p-in-flight #:host-dx12p-recording
     #:host-dx12p-put8 #:host-dx12p-put16 #:host-dx12p-put32 #:host-dx12p-put-wmem #:host-dx12p-zero #:host-dx12p-get
-    #:host-dx12p-frame-begin #:host-dx12p-frame-prepare #:host-dx12p-frame-submit
+    #:host-dx12p-frame-begin #:host-dx12p-frame-prepare #:host-dx12p-frame-submit #:host-dx12p-set-flip-v
+    #:host-dx12p-set-present-blit #:host-dx12p-blit-image
     #:host-dx12p-frame-present #:host-dx12p-frame-end
     #:host-dx12p-wait #:host-dx12p-flush #:host-dx12p-read-image-rect #:host-dx12p-d24-wb-is-float
-    #:host-dx12p-read-ssbo-at
+    #:host-dx12p-read-ssbo-at #:host-dx12p-copy-ssbo
     #:host-dx12p-pixel #:host-dx12p-dump
     #:host-dx12p-so-buf-make #:host-dx12p-so-buf-free #:host-dx12p-so-barrier #:host-dx12p-so-bind
     #:*present-so-active* #:*present-so-param-off* #:*present-so-buf*

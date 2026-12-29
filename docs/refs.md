@@ -616,15 +616,30 @@ they belong to.
   topology registers 2_2430h-2_245Ch, DEVICE_INFO's 64 words and fields),
   `hw/gm20b/hw_mc_gm20b.h`
   (f479cfae84c6b450a8e9fcca95c87dd4ccadad1a6afae6dbbdced405ae609b99:
-  MC_ENABLE's PGRAPH 12 and CE2 21), `hw/gm20b/hw_fifo_gm20b.h`
+  MC_ENABLE's PGRAPH 12 and CE2 21, MC_INTR and its masks and enables),
+  `hw/gm20b/hw_fifo_gm20b.h`
   (de89017598ced7536dbccde80f284c8ad808f2df1df436e905f7822f11ec5e9b: one
-  ENG_RUNLIST, one PBDMA_MAP at 2390h), `hw/gk20a/hw_mc_gk20a.h`
+  ENG_RUNLIST, one PBDMA_MAP at 2390h, the runlist event's interrupt),
+  `hw/gv11b/hw_fifo_gv11b.h`
+  (e465c526e427ac4108aee908f6e7aa3f562c4de1a64fe76bae6742bada8f4975:
+  RUNLIST_PREEMPT, 2638h), `hw/gk20a/hw_mc_gk20a.h`
   (188c5cdab2a8298b0f7baf612c69494882ffebee89d3a44bb51eaa228863b7b5: the
   GK20A's MC_INTR_0 PGRAPH pending, bit 12), `gk20a/fifo_gk20a.c`
   (3fb228927b7f1a83b46e94ce552725bfcb3a4b515dac9ed766a2d9e51383bd9b,
   "Copyright (c) 2011-2023": gk20a_fifo_init_engine_info, how the table
   is walked, the PBDMA found for a runlist, fault id 1Bh for a copy
-  engine on GR's runlist without a DATA word).
+  engine on GR's runlist without a DATA word). For the GPU's channels
+  (src/sys/nx/gpuchan, src/dev/soc/tegra/gm20b.lisp): `hw_fifo_gm20b.h`'s
+  RUNLIST_BASE, RUNLIST, BAR1_BASE and SCHED_DISABLE,
+  `hw/gm20b/hw_ccsr_gm20b.h`
+  (627c20d54b999ecc7072706d4a0cbf7ace8f4e4432f0f800fe2935d3da19b8da: a
+  channel's instance block, bind, enable), `hw/gm20b/hw_ram_gm20b.h`
+  (7ff867a62cbebce0676387db81fc1c2e9d5c366e32a7d7e8dd5a33128dac0df8: the
+  words of the instance block, RAMFC, USERD and a runlist's entry),
+  `hw/gm20b/hw_pbdma_gm20b.h`
+  (e21ec0d6da2052ee0028d89618549da92bbe214780410bf164dd854aa688a1b8: the
+  fields of GP_BASE, USERD and a GPFIFO entry) and `hw_fb_gm20b.h`'s
+  MMU_INVALIDATE.
 - **[GLSL450]** The Khronos Group. *GLSL.std.450*, the extended instruction
   set specification, version 1.00, revision 2 (its grammar is [SPIRV]'s
   `extinst.glsl.std.450.grammar.json`). The semantics of the GLSL.std.450
@@ -8305,6 +8320,14 @@ to FFmpeg's reading of the same streams (tests/media/fmt.c), which is how a tran
   fs_hmac_data, fs_hmac_meta), and where a dump has the console's keys
   (`keysbin.cpp`): src/sys/wii/lle/sffs.lisp, nand.lisp, and the reader of
   tests/sys/wii/flash_image.lisp.
+- **[WUT]** devkitPro. *wut (Wii U Toolchain)* (`github.com/devkitPro/wut`,
+  commit `e278713e089927d330f52955db1fa53507bbed72`), zlib licence: Cafe OS
+  `coreinit` struct layouts and call signatures (`include/coreinit/`:
+  `systeminfo.h` `OSSystemInfo`, `thread.h` `OSThread`, `memallocator.h`
+  `MEMAllocator` / `MEMAllocatorFunctions`, `memheap.h` `MEMBaseHeapType`,
+  `memexpheap.h`, `memfrmheap.h`, `memory.h` `OSMemoryType` / `OSBlockMove`
+  / `OSBlockSet` / `OSGetMemBound`, `event.h` `OSEvent`, `semaphore.h`
+  `OSSemaphore`, `messagequeue.h` `OSMessageQueue`). src/os/cafe.
 - **[ZIMMERMANN99]** P. Zimmermann. Karatsuba square root. INRIA Research
   Report RR-3805, 1999 *(report number from memory, unverified)*. The
   square root and remainder of a number of four digits from those of its
@@ -8787,7 +8810,9 @@ code is never translated or copied. Cite the file and the commit.
   from F80h in it, SYNCPT_9 at 24h of them) and bdk/display/di.h
   (DC_CMD_GENERAL_INCR_SYNCPT 00h: index 7:0, condition 15:8, the
   condition COND_REG_WR_SAFE 3; DC_CMD_CONT_SYNCPT_VSYNC 28h: index
-  7:0, ENABLE 8). Used by
+  7:0, ENABLE 8), and bdk/display/vic.c and vic.h (the composer's own
+  registers, its picture formats) with nyx_gui/frontend/gui.c (the job
+  that turns its picture), used by src/dev/soc/tegra/vic.lisp. Used by
   src/dev/soc/tegra (host1x.lisp) and src/sys/nx/soc.
   Read 2026-12-22 at v6.5.5: bdk/soc/pmc_t210.h (the PMC's scratch
   registers and SEC_DISABLE: the offsets) and bdk/mem/mc_t210.h (the
@@ -8826,7 +8851,9 @@ code is never translated or copied. Cite the file and the commit.
   19, 31; the DC 73; the GPIO banks 32-35, 55, 87, 89, 125; I2C1-6 38,
   84, 92, 120, 53, 63; the DFLL at 7011_0000h; UART-A to D 36, 37, 46,
   90, read 2026-12-08; the APB DMA at 6002_0000h, 1400h bytes, its
-  channels' interrupts SPI 104 to 135). Used by src/sys/nx/soc.
+  channels' interrupts SPI 104 to 135; the GPU's, 157 "stall" and 158
+  "nonstall", read 2026-12-27 in Linux v6.12's copy of the file). Used by
+  src/sys/nx/soc.
 
 - **[LINUXFLOW]** The Linux kernel, tag v6.12 (GPL-2.0), read 2026-12-26
   for facts only: include/soc/tegra/flowctrl.h (SHA-256
@@ -8843,7 +8870,57 @@ code is never translated or copied. Cite the file and the commit.
   (INCR_SYNCPT: INDX 7:0, COND 15:8) and drivers/gpu/host1x/hw/channel_hw.c
   (the condition 4 used "to ensure engine is idle"). No other condition
   of INCR_SYNCPT has a name in this tree, nor in drivers/gpu/drm/tegra
-  dc.h or dc.c. Used by src/sys/nx/soc.
+  dc.h or dc.c. Used by src/sys/nx/soc. Read 2026-12-27:
+  drivers/gpu/host1x/hw/hw_host1x05_sync.h, the sync block's registers
+  (SYNCPT_INT_THRESH at 1380h), and dev.c (the T210's block at 2100h).
+  Read 2026-12-28: hw/hw_host1x05_channel.h (a channel's DMASTART 14h, DMAPUT
+  18h, DMAGET 1Ch, DMAEND 20h, DMACTRL 24h, FIFOSTAT 0h), hw/cdma_hw.c (how a
+  channel is started; PUT and GET as offsets from DMASTART), hw/opcodes.h
+  (the push buffer's opcodes), the whole of hw_host1x05_uclass.h (the host
+  class's waits), dev.c (14 channels, 192 sync points),
+  include/linux/host1x.h (the classes: host1x 1, VIC 5Dh) and
+  drivers/memory/tegra/tegra210.c (host1x's ASID register, 250h).
+  Used by src/dev/soc/tegra/host1x.lisp and src/sys/nx/soc.
+
+- **[LIBDRMVIC]** libdrm, the tests of its Tegra part (MIT), commit
+  8376362245e5cc61e4fa4932ecbcc5cc1566e98f, read 2026-12-28 for facts only:
+  tests/tegra/vic.h (SHA-256
+  e38c1335f5515f0814da43758506c35fe58a82379ec23817b2e985f1ba295006), vic40.h
+  (ecb90b9028ed92abdc9aa4a5014ff92f190606da16c80af8d75dd8e8705dae40) and
+  vic40.c (c42c5cd769b46e2f7c4fe1f69f18b2da8c4d6acd9149b07c654c5be855be4b5e):
+  the methods of the VIC's class B0B6h, the bits of its ConfigStruct, the
+  numbers of its pixel formats and block kinds, and how a job is sent (THI's
+  METHOD_OFFSET 10h and METHOD_DATA 11h). Used by
+  src/dev/soc/tegra/vic.lisp.
+
+- **[LINUXHDA]** The Linux kernel, tag v6.12 (GPL-2.0), read 2026-12-27 for
+  facts only: sound/pci/hda/hda_tegra.c (SHA-256
+  66c53b262666f918736f298f39cf69194e526fb1b016702a0ffbec25178542b4): the
+  HDA controller's registers at 8000h in its window, the bridge's before
+  them, HDA_IPFS_INTR_MASK (188h) bit 16; sound/pci/hda/patch_hdmi.c
+  (791e5e03d225e6eb44e1de209269737123c9c6876f40f0e05ad16d363f386a76): the
+  codec 10DE0029h, "Tegra210 HDMI/DP". Its interrupt, SPI 81, is
+  arch/arm64/boot/dts/nvidia/tegra210.dtsi's. Used by src/sys/nx/soc.
+
+- **[LINUXRT5640]** The Linux kernel, tag v6.12 (GPL-2.0), read 2026-12-27
+  for facts only: sound/soc/codecs/rt5640.c (SHA-256
+  6fdc359d4cc4f5214aba772e18f8243f3838f15d4088790f8c0147ee905f1586) and
+  rt5640.h (9fcd1d3bb622e855b0dabaeb7bbd16223e13b4fd9c89f543a01e4217940dfedb):
+  the ALC5640 family's registers after reset, the part's bits in 00h, the
+  vendor and device IDs. Used by src/dev/bus/i2c.
+
+- **[LINUXDC]** The Linux kernel, tag v6.12 (GPL-2.0), read 2026-12-27 and
+  2026-12-28 for facts only: drivers/gpu/drm/tegra/dc.h (SHA-256
+  52b25afa96d5779277edfa67e5a59dd921ed4d461cc49fdf649d420fbd81b402), dc.c
+  (eb14955b997c2b179db38686a3df2b0bbe17406e45fc125d94106725561c4e6a) and
+  plane.c (bfb952ceea050ece0ce7dd91f178c47aba7101c33f5e03aefe898c988e4d2596):
+  the display controller's sync point registers (DC_CMD_WIN_A/B/C_INCR_SYNCPT
+  008h, 010h, 018h), DC_DISP_ACTIVE (409h), DC_DISP_BLEND_BACKGROUND_COLOR
+  (4E4h), window geometry, 4.12 DDA scaling, H/V_DIRECTION, WINBUF_SURFACE_KIND
+  and START_ADDR_HI (700h-70Ah, 800h-80Dh), and the T210 window blender
+  (DC_WIN_BLEND_LAYER_CONTROL 716h, MATCH/NOMATCH_SELECT 717h-718h;
+  tegra210_dc_soc_info has_legacy_blending = false). Used by
+  src/dev/soc/tegra/dc.lisp.
 
 - **[LINUXFALCON]** The Linux kernel, tag v6.12 (GPL-2.0), read 2026-12-26
   for facts only: drivers/gpu/drm/tegra/falcon.h (SHA-256

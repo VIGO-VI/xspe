@@ -12,16 +12,19 @@
     ;; memory map (bus.lisp)
     #:+code-base+ #:+code-size+ #:+mem0-base+ #:+mem0-size+
     #:+mem1-base+ #:+mem1-size+ #:+mem2-base+ #:+mem2-size+
-    #:+stage-base+ #:+stage-size+
     #:wiiu-read8 #:wiiu-read16 #:wiiu-read32 #:wiiu-write8 #:wiiu-write16 #:wiiu-write32
     #:wiiu-peek32 #:*wiiu-unmapped*
     ;; Latte / Hollywood MMIO & display (latte.lisp)
     #:*tv-fb-addr* #:*tv-fb-w* #:*tv-fb-h* #:*tv-fb-stride* #:*tv-fb-fmt* #:*tv-enabled*
     #:*drc-fb-addr* #:*drc-fb-w* #:*drc-fb-h* #:*drc-enabled*
     #:*gx2-swap-count* #:*gx2-flip-count* #:*vbl-count* #:*vpad-hold*
+    #:*vpad-lx* #:*vpad-ly* #:*vpad-rx* #:*vpad-ry*
     #:latte-read32 #:latte-write32 #:hollywood-read32 #:hollywood-write32
-    ;; picture (present.lisp)
-    #:wiiu-size #:tv-pixel #:wiiu-frame-hash #:wiiu-show #:wiiu-frame #:*hash-every*
+    ;; picture & GPU hooks (present.lisp, gpu.lisp)
+    #:wiiu-size #:tv-pixel #:drc-pixel #:wiiu-dual-size #:wiiu-dual-pixel
+    #:wiiu-frame-hash #:wiiu-show #:wiiu-gpu-reset #:wiiu-gpu-show #:wiiu-gpu-summary
+    #:wiiu-frame #:*hash-every*
     ;; loader (loader.lisp)
     #:*wiiu-entry* #:*wiiu-image-kind* #:*wiiu-imports-bound*
+    #:*wiiu-sda-base* #:*wiiu-sda2-base* #:*wiiu-tramps*
     #:wiiu-load-bytes #:wiiu-load-file #:wiiu-boot))

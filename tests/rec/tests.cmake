@@ -587,6 +587,21 @@ if(XSPE_MACHINE STREQUAL "gc" AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64
         ${CMAKE_CURRENT_LIST_DIR}/gcdiff.lisp)
     set_tests_properties(lower_rec_ppu_gc PROPERTIES ${xspe_rec_props})
     xspe_ctil_opts(TESTS lower_rec_ppu_gc OPTS --workers ${xspe_rec_workers})
+    xspe_lower_test(rec_ppu_gc_msr ${XSPE_CORE} ${XSPE_BUILD_LISP} ${XSPE_LIB} ${XSPE_PPC_MACHINE} ${XSPE_GX} ${XSPE_GCDSP}
+        ${XSPE_GC} ${XSPE_X86_BUILD} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${XSPE_ISEL_PPCX86} ${XSPE_REC}
+        ${CMAKE_CURRENT_LIST_DIR}/gcmsr.lisp)
+    set_tests_properties(lower_rec_ppu_gc_msr PROPERTIES ${xspe_rec_props})
+    xspe_ctil_opts(TESTS lower_rec_ppu_gc_msr OPTS --workers ${xspe_rec_workers})
+    xspe_lower_test(rec_ppu_gc_fpr ${XSPE_CORE} ${XSPE_BUILD_LISP} ${XSPE_LIB} ${XSPE_PPC_MACHINE} ${XSPE_GX} ${XSPE_GCDSP}
+        ${XSPE_GC} ${XSPE_X86_BUILD} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${XSPE_ISEL_PPCX86} ${XSPE_REC}
+        ${CMAKE_CURRENT_LIST_DIR}/gcfpr.lisp)
+    set_tests_properties(lower_rec_ppu_gc_fpr PROPERTIES ${xspe_rec_props})
+    xspe_ctil_opts(TESTS lower_rec_ppu_gc_fpr OPTS --workers ${xspe_rec_workers})
+    xspe_lower_test(rec_ppu_gc_psq ${XSPE_CORE} ${XSPE_BUILD_LISP} ${XSPE_LIB} ${XSPE_PPC_MACHINE} ${XSPE_GX} ${XSPE_GCDSP}
+        ${XSPE_GC} ${XSPE_X86_BUILD} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${XSPE_ISEL_PPCX86} ${XSPE_REC}
+        ${CMAKE_CURRENT_LIST_DIR}/gcpsq.lisp)
+    set_tests_properties(lower_rec_ppu_gc_psq PROPERTIES ${xspe_rec_props})
+    xspe_ctil_opts(TESTS lower_rec_ppu_gc_psq OPTS --workers ${xspe_rec_workers})
 endif()
 # The PSP's Allegrex recompiled onto x86-64 (src/rec/mips.lisp, psp.lisp, mipsx86m.lisp) against its interpreter on
 # the PSP machine itself (src/sys/psp), in a PSP build on an x86-64 machine: random programs run by the machine's
@@ -892,6 +907,27 @@ if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$" AND XSPE_REC_V4)
     set_tests_properties(rec_a64hot PROPERTIES LABELS golden ${xspe_rec_props})
     set_property(GLOBAL PROPERTY xspe_input_rec_a64hot "${rec_a64_x86_lisp};${CMAKE_CURRENT_LIST_DIR}/a64hot.lisp")
     xspe_ctil_opts(TESTS rec_a64hot OPTS --workers ${xspe_rec_workers})
+    # Host-neutral FastMem mid-block fault recovery (A64 :hle :space 64 -> x86-64):
+    # direct/chained/self-loop out-of-range loads & stores, guarded-page retry precedence, hot GPR/NZCV/V128 parity
+    set(rec_fastmem_lisp ${XSPE_CORE} ${CMAKE_CURRENT_LIST_DIR}/a64hle.lisp ${XSPE_A64_EL0}
+        ${CMAKE_CURRENT_LIST_DIR}/a64hz.lisp ${XSPE_X86_V4}
+        ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${XSPE_ISEL_A64X86}
+        ${CMAKE_CURRENT_LIST_DIR}/a64names.lisp ${CMAKE_CURRENT_LIST_DIR}/a64plans.lisp)
+    foreach(f package regmap)
+        list(APPEND rec_fastmem_lisp ${PROJECT_SOURCE_DIR}/src/rec/${f}.lisp)
+    endforeach()
+    xspe_rec_auto_regmap(rec_fastmem_lisp "${rec_auto_gen}" a64 x86)
+    foreach(f hosts emit ../isa/x86/shortwords emitx86 vec space gen genx86 block lcode guest idiom emitidiom place discover a64)
+        list(APPEND rec_fastmem_lisp ${PROJECT_SOURCE_DIR}/src/rec/${f}.lisp)
+    endforeach()
+    add_test(NAME rec_fastmem_fault
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/rec_fastmem_fault.rsp -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
+            -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower
+            "-DINPUT=${rec_fastmem_lisp};${CMAKE_CURRENT_LIST_DIR}/fastmem.lisp" -DNAME=rec_fastmem_fault
+            -DEXPECTED=${XSPE_GOLDEN_DIR}/rec_fastmem_fault.out ${xspe_golden_args} ${xspe_lowcmp_cache} -P ${PROJECT_SOURCE_DIR}/tests/lowcmp.cmake)
+    set_tests_properties(rec_fastmem_fault PROPERTIES LABELS golden ${xspe_rec_props})
+    set_property(GLOBAL PROPERTY xspe_input_rec_fastmem_fault "${rec_fastmem_lisp};${CMAKE_CURRENT_LIST_DIR}/fastmem.lisp")
+    xspe_ctil_opts(TESTS rec_fastmem_fault OPTS --workers ${xspe_rec_workers})
     # declarative multi-guest CPU micro-benchmark (cpubench.lisp) on A64 -> x86-64:
     # fast smoke CTest verifies bit-exact parity across all 5 synthesized workloads;
     # rec_cpubench_a64 target runs warm/cold timing + in-process PMU counters + optional CSV append
@@ -1189,6 +1225,29 @@ xspe_eval_test(rec_grvspu ${XSPE_CORE} ${XSPE_CORE_GRV} ${XSPE_CORE_GRVDERIVE} $
     ${PROJECT_SOURCE_DIR}/src/rec/package.lisp ${PROJECT_SOURCE_DIR}/src/isa/spu/abi.lisp
     ${PROJECT_SOURCE_DIR}/src/rec/emitspu.lisp ${PROJECT_SOURCE_DIR}/src/rec/spujobs.lisp
     ${XSPE_REC_GRVSPU} ${CMAKE_CURRENT_LIST_DIR}/grvspu.lisp)
+# zero-allocation runtime core:grv -> Cell SPU 4-lane compiler + derived resident DMA stub (grvspugen + grvspurt):
+# verifies all 26 32-bit integer ops, structured divergent gamma/theta, >128 KiB LS DMA cache, odd-width RMW,
+# and 1/2/6-SPU parallel scanline execution in the PC SPU interpreter bit-for-bit against grv-fold / grvrun-wave
+set(rec_grvspupl_gen ${XSPE_GEN_DIR}/grvspupl_test.lisp)
+set(rec_grvspu_gen_in ${XSPE_CORE} ${XSPE_CORE_GRV} ${XSPE_CORE_GRVDERIVE} ${XSPE_SPU} ${XSPE_ISEL_CORE}
+    ${XSPE_ISEL_CELLVEC} ${PROJECT_SOURCE_DIR}/src/isel/grvrun.lisp
+    ${PROJECT_SOURCE_DIR}/src/rec/package.lisp ${PROJECT_SOURCE_DIR}/src/isa/spu/abi.lisp
+    ${PROJECT_SOURCE_DIR}/src/rec/emitspu.lisp ${PROJECT_SOURCE_DIR}/src/rec/spujobs.lisp
+    ${XSPE_REC_GRVSPU} ${XSPE_REC_GRVSPUGEN} ${PROJECT_SOURCE_DIR}/cmake/grvspurt.lisp)
+list(JOIN rec_grvspu_gen_in "|" rec_grvspu_gen_arg)
+add_custom_command(OUTPUT ${rec_grvspupl_gen}
+    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_rsp}
+        "-DINPUT=${rec_grvspu_gen_arg}" -DOUT=${rec_grvspupl_gen}
+        -P ${PROJECT_SOURCE_DIR}/tools/isagen/buildgen.cmake
+    DEPENDS ctil ${rec_grvspu_gen_in} ${xspe_ctil_rsp} ${PROJECT_SOURCE_DIR}/tools/isagen/buildgen.cmake
+    COMMENT "tests/rec: derived Cell SPU runtime grv templates and resident DMA stub"
+    VERBATIM)
+add_custom_target(rec_grvspupl_target ALL DEPENDS ${rec_grvspupl_gen})
+xspe_eval_test(rec_grvspurt ${XSPE_CORE} ${XSPE_CORE_GRV} ${XSPE_CORE_GRVDERIVE} ${XSPE_SPU} ${XSPE_ISEL_CORE}
+    ${XSPE_ISEL_CELLVEC} ${PROJECT_SOURCE_DIR}/src/isel/grvrun.lisp
+    ${PROJECT_SOURCE_DIR}/src/rec/package.lisp ${PROJECT_SOURCE_DIR}/src/isa/spu/abi.lisp
+    ${PROJECT_SOURCE_DIR}/src/rec/emitspu.lisp ${PROJECT_SOURCE_DIR}/src/rec/spujobs.lisp
+    ${XSPE_REC_GRVSPU} ${rec_grvspupl_gen} ${XSPE_REC_GRVSPURT} ${CMAKE_CURRENT_LIST_DIR}/grvspurt.lisp)
 # host-neutral DEFDEVREG -> DEVREG-STATE-WRITES -> PLAN-DEVREG-WRITES -> SAT-proved GEN-VARIANT
 # verified on a second unit (AUX) and a second host (:x86) with zero arch-specific lines
 set(rec_unitreg_lisp ${XSPE_CORE} ${XSPE_CORE_DEVREG} ${XSPE_CORE_UNIT} ${XSPE_CBC} ${XSPE_X86}
@@ -1252,6 +1311,12 @@ xspe_eval_test(rec_fpmode_a64 ${XSPE_CORE} ${XSPE_SPU} ${XSPE_A64_EL0} ${XSPE_IS
     ${rec_fpmode_a64_regmap} ${rec_core}/hosts.lisp ${rec_core}/emit.lisp ${rec_core}/emitcore.lisp
     ${rec_core}/emita64.lisp ${rec_core}/vec.lisp ${rec_core}/space.lisp
     ${rec_core}/gen.lisp ${rec_core}/gena64.lisp ${rec_core}/guest.lisp ${rec_t}/fpmodea64.lisp)
+# A64 host spill-area eligibility, selection, and emission (:v128, :i64, tree-cap)
+xspe_eval_test(rec_spill_a64 ${XSPE_CORE} ${XSPE_SPU} ${XSPE_A64_EL0} ${XSPE_ISEL_CORE} ${XSPE_ISEL_A64}
+    ${rec_core}/package.lisp ${rec_core}/regmap.lisp
+    ${rec_fpmode_a64_regmap} ${rec_core}/hosts.lisp ${rec_core}/emit.lisp ${rec_core}/emitcore.lisp
+    ${rec_core}/emita64.lisp ${rec_core}/vec.lisp ${rec_core}/space.lisp
+    ${rec_core}/gen.lisp ${rec_core}/gena64.lisp ${rec_t}/spilla64.lisp)
 # AArch64 NEON JIT loop-idiom fast-path (emitidiom.lisp) executed bit-exact on isa.a64
 set(rec_a64idiom_regmap)
 xspe_rec_auto_regmap(rec_a64idiom_regmap "${rec_auto_gen}" cbc a64)
@@ -1310,6 +1375,14 @@ xspe_eval_test(rec_ppcemit_elfv2 ${XSPE_CORE} ${rec_t}/ppcelfv2.lisp ${XSPE_CBC}
     ${rec_ppcemit_regmap} ${rec_core}/hosts.lisp ${rec_core}/emit.lisp ${rec_core}/emitcore.lisp
     ${rec_core}/emitppc.lisp ${rec_core}/vec.lisp ${rec_core}/space.lisp
     ${rec_core}/gen.lisp ${rec_core}/genppc.lisp ${rec_t}/ppcemit.lisp)
+# PPC64 host spill-area eligibility, selection, and emission (:v128, :i64, tree-cap)
+set(rec_spill_ppc_regmap)
+xspe_rec_auto_regmap(rec_spill_ppc_regmap "${rec_auto_gen}" spu ppc)
+xspe_eval_test(rec_spill_ppc ${XSPE_CORE} ${XSPE_SPU} ${rec_ppcemit_isa} ${XSPE_ISEL_CORE} ${XSPE_ISEL_PPC}
+    ${rec_core}/package.lisp ${rec_core}/regmap.lisp
+    ${rec_spill_ppc_regmap} ${rec_core}/hosts.lisp ${rec_core}/emit.lisp ${rec_core}/emitcore.lisp
+    ${rec_core}/emitppc.lisp ${rec_core}/vec.lisp ${rec_core}/space.lisp
+    ${rec_core}/gen.lisp ${rec_core}/genppc.lisp ${rec_t}/spillppc.lisp)
 # src/rec/ppc.lisp syntactic predicates (ppu-hook-p, ppu-writes-msr-p, ppu-ends-block-p) against
 # isel:ppu-writes across every non-FP instruction of Broadway, Cell, CellHV, Espresso, and Xenon
 set(rec_ppcwalk_regmap)

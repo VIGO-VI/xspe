@@ -31,6 +31,7 @@
 
 uint8_t *CTIL_N(mem);
 uint8_t *CTIL_N(wmem);
+uint64_t CTIL_N(wmem_mask) = UINT64_MAX;
 
 /* ---- system calls ---- */
 
@@ -2044,6 +2045,10 @@ uint32_t CTIL_N(host_code_resets)(void) { return code_resets; }
 
 uint32_t CTIL_N(host_code_fault_off)(void) { return CODE_FULL; }
 uint64_t CTIL_N(host_code_fault_reg)(uint32_t r) { (void)r; return 0u; }
+uint32_t CTIL_N(host_code_fault_retired)(void) { return 0u; }
+uint64_t CTIL_N(host_code_fault_vreg_lo)(uint32_t r) { (void)r; return 0u; }
+uint64_t CTIL_N(host_code_fault_vreg_hi)(uint32_t r) { (void)r; return 0u; }
+void CTIL_N(host_code_fastmem_set)(uint8_t on) { (void)on; }
 
 uint32_t CTIL_N(host_code_commit)(const uint8_t *buf, uint32_t len)
 {
@@ -2512,8 +2517,28 @@ int32_t CTIL_N(host_wmem_guard)(uint64_t ea, uint64_t size, uint8_t on)
 	return -1;
 }
 
+uint32_t CTIL_N(host_wmem_watch_supported)(void) { return 0u; }
+int32_t CTIL_N(host_wmem_watch_arm)(uint64_t pa, uint64_t bytes) { (void)pa, (void)bytes; return -1; }
+uint64_t CTIL_N(host_wmem_watch_clock)(void) { return 1u; }
+uint32_t CTIL_N(host_wmem_watch_written_since_p)(uint64_t pa, uint64_t bytes, uint64_t since)
+{
+	(void)pa, (void)bytes, (void)since;
+	return 1u;
+}
+void CTIL_N(host_wmem_watch_note_write)(uint64_t pa, uint64_t bytes) { (void)pa, (void)bytes; }
+void CTIL_N(host_wmem_watch_reset)(void) {}
+
+#define CTIL_ONE_THREAD 1
+#include "../common/gpuown_mbox.h"
+#undef CTIL_ONE_THREAD
+
 uint64_t CTIL_N(host_page_size)(void)
 {
+	static int said;
+	if (!said) {
+		dos_puts("host: no page query on DOS, using 4096 bytes\n");
+		said = 1;
+	}
 	return 4096u;
 }
 

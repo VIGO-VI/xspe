@@ -45,6 +45,14 @@ void CTIL_N(host_vk_cmd_draw)(uint64_t command_buffer, uint32_t vertex_count, ui
 	uint32_t first_vertex, uint32_t first_instance);
 void CTIL_N(host_vk_cmd_draw_indexed)(uint64_t command_buffer, uint32_t index_count,
 	uint32_t instance_count, uint32_t first_index, int32_t vertex_offset, uint32_t first_instance);
+void CTIL_N(host_vk_cmd_draw_indirect)(uint64_t command_buffer, uint64_t buffer, uint64_t offset,
+	uint32_t draw_count, uint32_t stride);
+void CTIL_N(host_vk_cmd_draw_indexed_indirect)(uint64_t command_buffer, uint64_t buffer, uint64_t offset,
+	uint32_t draw_count, uint32_t stride);
+void CTIL_N(host_vk_cmd_draw_indirect_count)(uint64_t command_buffer, uint64_t buffer, uint64_t offset,
+	uint64_t count_buffer, uint64_t count_offset, uint32_t max_draw_count, uint32_t stride);
+void CTIL_N(host_vk_cmd_draw_indexed_indirect_count)(uint64_t command_buffer, uint64_t buffer, uint64_t offset,
+	uint64_t count_buffer, uint64_t count_offset, uint32_t max_draw_count, uint32_t stride);
 void CTIL_N(host_vk_cmd_clear_attachments)(uint64_t command_buffer, uint32_t attachment_count,
 	uint64_t p_attachments, uint32_t rect_count, uint64_t p_rects);
 int32_t CTIL_N(host_vk_create_shader_module)(uint64_t device, uint64_t p_create_info, uint64_t p_allocator,
@@ -89,6 +97,7 @@ void CTIL_N(host_vkp_title_fact)(uint32_t which);
 void CTIL_N(host_vkp_video_mode)(uint32_t width, uint32_t height);
 uint32_t CTIL_N(host_vkp_surface_size)(void);
 void CTIL_N(host_vkp_show_rect)(uint32_t x, uint32_t y, uint32_t w, uint32_t h);
+void CTIL_N(host_vkp_set_flip_v)(uint32_t flip);
 uint32_t CTIL_N(host_vkp_image)(uint32_t width, uint32_t height, uint32_t format);
 uint32_t CTIL_N(host_vkp_image_layers)(uint32_t width, uint32_t height, uint32_t format, uint32_t layers);
 uint64_t CTIL_N(host_vkp_image_view)(uint32_t image);
@@ -111,6 +120,9 @@ uint32_t CTIL_N(host_vkp_sync_writeback)(void);
 uint64_t CTIL_N(host_vkp_now_ns)(void);
 void CTIL_N(host_vkp_read_barrier)(uint64_t command_buffer);
 uint32_t CTIL_N(host_vkp_upload_size)(void);
+uint32_t CTIL_N(host_vkp_writeback_size)(void);
+uint32_t CTIL_N(host_vkp_writeback_align)(void);
+uint32_t CTIL_N(host_vkp_texture_bindings)(void);
 uint32_t CTIL_N(host_vkp_in_flight)(void);
 uint32_t CTIL_N(host_vkp_format_features)(uint32_t format);
 void CTIL_N(host_vkp_say_depth_formats)(void);
@@ -156,6 +168,8 @@ void CTIL_N(host_vkp_put_guest)(uint32_t offset, uint32_t ea, uint32_t bytes, ui
 void CTIL_N(host_vkp_put_wmem)(uint32_t offset, uint64_t ea, uint32_t bytes);
 void CTIL_N(host_vkp_get_wmem)(uint8_t *dst, uint32_t dst_off, uint64_t ea, uint32_t bytes);
 int32_t CTIL_N(host_vkp_copy_ssbo)(uint32_t dst_off, uint32_t src_off, uint32_t bytes);
+int32_t CTIL_N(host_vkp_copy_up_to_ssbo)(uint32_t ssbo_off, uint32_t up_off, uint32_t bytes);
+uint32_t CTIL_N(host_vkp_ssbo_size)(void);
 void CTIL_N(host_vkp_wb_to_wmem)(uint32_t wb_off, uint64_t ea, uint32_t bytes);
 void CTIL_N(host_vkp_zero)(uint32_t offset, uint32_t bytes);
 void CTIL_N(host_vkp_put_constants)(uint32_t offset, const uint32_t *words, uint32_t bytes);
@@ -167,6 +181,8 @@ void CTIL_N(host_vkp_put_guest_strided)(uint32_t offset, uint32_t ea, uint32_t c
 uint32_t CTIL_N(host_vkp_image_blit)(uint32_t src, uint32_t dst, uint32_t level, uint32_t layer, uint32_t width,
 	uint32_t height);
 uint32_t CTIL_N(host_vkp_copy_image_rect)(uint32_t dst, uint32_t src, uint32_t width, uint32_t height);
+uint32_t CTIL_N(host_vkp_blit_image_rect)(uint32_t dst, uint32_t src, uint32_t dx, uint32_t dy, uint32_t dw, uint32_t dh,
+	uint32_t sx, uint32_t sy, uint32_t sw, uint32_t sh, uint32_t dst_layer, uint32_t src_layer, uint8_t linear);
 uint32_t CTIL_N(host_vkp_copy_image_slice)(uint32_t dst, uint32_t dst_slice, uint32_t src, uint32_t width, uint32_t height);
 uint32_t CTIL_N(host_vkp_copy_image_mip)(uint32_t dst, uint32_t dst_level, uint32_t src, uint32_t width, uint32_t height);
 int32_t CTIL_N(host_vkp_read_image)(uint32_t image, uint32_t width, uint32_t height, uint32_t offset,
@@ -198,6 +214,10 @@ uint64_t CTIL_N(host_vkp_query_read)(void);
 uint32_t CTIL_N(host_vkp_query_mark)(void);
 uint64_t CTIL_N(host_vkp_query_mark_read)(uint32_t id);
 void CTIL_N(host_vkp_query_marks_reset)(void);
+
+uint32_t CTIL_N(host_vkp_has_cond_render)(void);
+uint32_t CTIL_N(host_vkp_cond_begin)(uint64_t buffer, uint64_t offset, uint32_t invert);
+void CTIL_N(host_vkp_cond_end)(void);
 /* stream-out device-local buffers (set 2 bindings 8..12) */
 uint64_t CTIL_N(host_vkp_so_buf_make)(uint64_t bytes);
 void CTIL_N(host_vkp_so_buf_free)(uint64_t buf_h);
@@ -210,6 +230,7 @@ void CTIL_N(host_vkp_recs_put32)(uint32_t offset, uint32_t value);
 void CTIL_N(host_vkp_recs_put_span)(uint32_t offset, const uint32_t *words, uint32_t from, uint32_t count);
 uint32_t CTIL_N(host_vkp_shader_int64)(void);
 uint32_t CTIL_N(host_vkp_image_cube_array)(void);
+uint32_t CTIL_N(host_vkp_tess_ok)(void);
 uint32_t CTIL_N(host_vkp_shader_float64)(void);
 uint32_t CTIL_N(host_vkp_raster_data_range)(void);
 uint64_t CTIL_N(host_vkp_raster_pipeline)(uint64_t module);
@@ -229,6 +250,9 @@ uint64_t CTIL_N(host_vkp_mesh_pipeline)(uint64_t ts_mod, uint64_t ms_mod, uint64
 	uint32_t color_fmt, uint32_t depth_fmt, uint32_t flags);
 void CTIL_N(host_vkp_mesh_pipeline_free)(uint64_t pipeline);
 void CTIL_N(host_vkp_cmd_draw_mesh_tasks)(uint64_t cb, uint32_t gx, uint32_t gy, uint32_t gz);
+
+uint32_t CTIL_N(host_vkp_has_draw_indirect_count)(void);
+uint32_t CTIL_N(host_vkp_has_draw_indirect_first_instance)(void);
 void CTIL_N(host_vkp_upload_to_guest)(uint32_t ea, uint32_t offset, uint32_t bytes);
 int32_t CTIL_N(host_vkp_read_upload)(uint32_t offset, uint32_t bytes);
 int32_t CTIL_N(host_vkp_read_upload_at)(uint32_t offset, uint32_t dst_off, uint32_t bytes);

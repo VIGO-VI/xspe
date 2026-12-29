@@ -103,6 +103,7 @@
 (defconstant +shade-sample-shadow+ 2)   ; a depth compare against the reference in the coordinates
 (defconstant +shade-sample-texels+ 8)   ; of a plain sample: coordinates in texels, not from 0 to 1
 (defconstant +shade-sample-array+ 4)    ; a layered texture: the coordinate after the last of DIM is the layer
+(defconstant +shade-sample-raw+ 16)     ; of a texel fetch: read raw texel bits via matching-width UINT view
 
 ;;; ---- float constants and transcendental functions: LOCAL HELPERS --------------------------
 ;;; Not (yet) in src/core/float.lisp, asked of its owner (docs/float.md):
@@ -123,8 +124,10 @@
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defun host-float-form (fmt fn args)
-    "FN (a function of float forms to a float form) on the bits ARGS in FMT, as bits"
+    "FN (a function of float forms to a float form) on the bits ARGS in FMT, as bits: a half is widened to a
+     single, which holds it exactly, and the single FN gives is rounded to a half"
     (ecase fmt
+      (:f16 `(f16-bits (f32-bits ,(apply fn (mapcar (lambda (a) `(bits-f32 (fcvt :f32 :f16 :rne ,a))) args)))))
       (:f32 `(f32-bits ,(apply fn (mapcar (lambda (a) `(bits-f32 ,a)) args))))
       (:f64 `(f64-bits ,(apply fn (mapcar (lambda (a) `(bits-f64 ,a)) args)))))))
 
@@ -138,11 +141,12 @@
 ;; give them too; CL's EXPT and LOG signal)
 (defmacro fexp2 (fmt a)
   "2^A (local helper), exact at the special values"
-  (let ((v (gensym "V")) (hi (ecase fmt (:f32 128) (:f64 1024))) (lo (ecase fmt (:f32 -151) (:f64 -1076))))
+  (let ((v (gensym "V")) (hi (ecase fmt (:f16 16) (:f32 128) (:f64 1024)))
+        (lo (ecase fmt (:f16 -26) (:f32 -151) (:f64 -1076))))
     `(let ((,v ,a))
        (cond ((fnan-p ,fmt ,v) ,v)
              ((finf-p ,fmt ,v) (if (= (fsign ,fmt ,v) 1) 0 ,v))
-             ((= (fle ,fmt (fconst ,fmt ,hi) ,v) 1) ,(ecase fmt (:f32 #x7F800000) (:f64 #x7FF0000000000000)))
+             ((= (fle ,fmt (fconst ,fmt ,hi) ,v) 1) ,(ecase fmt (:f16 #x7C00) (:f32 #x7F800000) (:f64 #x7FF0000000000000)))
              ((= (fle ,fmt ,v (fconst ,fmt ,lo)) 1) 0)
              (t ,(host-float-form fmt (lambda (x) `(expt 2 ,x)) (list v)))))))
 (defmacro fexp (fmt a) "e^A (local helper)" (host-float-form fmt (lambda (x) `(exp ,x)) (list a)))
@@ -151,7 +155,7 @@
   (let ((v (gensym "V")))
     `(let ((,v ,a))
        (cond ((fnan-p ,fmt ,v) ,v)
-             ((fzero-p ,fmt ,v) ,(ecase fmt (:f32 #xFF800000) (:f64 #xFFF0000000000000)))
+             ((fzero-p ,fmt ,v) ,(ecase fmt (:f16 #xFC00) (:f32 #xFF800000) (:f64 #xFFF0000000000000)))
              ((= (fsign ,fmt ,v) 1) (fdefault-nan ,fmt))
              ((finf-p ,fmt ,v) ,v)
              (t ,(host-float-form fmt (lambda (x) `(log ,x 2)) (list v)))))))
@@ -424,7 +428,7 @@
 ;;; ---- the interface of a stage ---------------------------------------------------------------------
 
 (defmacro shade-slots () 32)            ; input and output slots per stage
-(defmacro shade-samplers () 20)         ; texture units a stage may sample
+(defmacro shade-samplers () 32)         ; texture units a stage may sample
 
 (defstruct (shade-iface (:conc-name sif-))
   (stage 0 :type u8)
@@ -446,15 +450,16 @@
    :type (simple-array (unsigned-byte 16) (2)))
   ;; texture units: dimensionality (shade-dim), flags (+shade-sample-...+ ever used)
   (sampler-used 0 :type u32)
-  (sampler-dim (make-array 20 :element-type '(unsigned-byte 8) :initial-element 0)
-   :type (simple-array (unsigned-byte 8) (20)))
-  (sampler-flags (make-array 20 :element-type '(unsigned-byte 8) :initial-element 0)
-   :type (simple-array (unsigned-byte 8) (20)))
+  (sampler-dim (make-array 32 :element-type '(unsigned-byte 8) :initial-element 0)
+   :type (simple-array (unsigned-byte 8) (32)))
+  (sampler-flags (make-array 32 :element-type '(unsigned-byte 8) :initial-element 0)
+   :type (simple-array (unsigned-byte 8) (32)))
   ;; what the program does: discards, exports depth, uses derivatives, reads its pixel's colour (colour
   ;; target 0 as input attachment 0: set 0 binding 20, src/isa/spirv/shade.lisp's sps-pixel-color)
   (kills 0 :type u1)
   (derivatives 0 :type u1)
   (reads-color 0 :type u1)
+  (early-z 0 :type u1)
   ;; geometry stage header: input/output primitive topology (topology code), max output vertices,
   ;; invocations per input primitive, and active output stream bitmask
   (gs-in-prim 0 :type u8)
@@ -484,7 +489,7 @@
   "make F the empty interface of STAGE (a shade-stage code)"
   (declare (type shade-iface f) (type u8 stage))
   (setf (sif-stage f) stage (sif-in-used f) 0 (sif-out-used f) 0 (sif-sampler-used f) 0
-        (sif-kills f) 0 (sif-derivatives f) 0 (sif-reads-color f) 0
+        (sif-kills f) 0 (sif-derivatives f) 0 (sif-reads-color f) 0 (sif-early-z f) 0
         (sif-gs-in-prim f) 0 (sif-gs-out-prim f) 0 (sif-gs-max-verts f) 0
         (sif-gs-invocations f) 0 (sif-gs-stream-mask f) 0
         (sif-tess-domain f) 0 (sif-tess-spacing f) 0 (sif-tess-winding f) 0
@@ -496,7 +501,7 @@
     (setf (aref (sif-in-kind f) i) 0 (aref (sif-in-index f) i) 0 (aref (sif-in-interp f) i) 0
           (aref (sif-out-kind f) i) 0 (aref (sif-out-index f) i) 0))
   (dotimes (i 2) (setf (aref (sif-bank-size f) i) 0))
-  (dotimes (i 20) (setf (aref (sif-sampler-dim f) i) 0 (aref (sif-sampler-flags f) i) 0))
+  (dotimes (i 32) (setf (aref (sif-sampler-dim f) i) 0 (aref (sif-sampler-flags f) i) 0))
   nil)
 
 (defun shade-iface-copy (dst src)
@@ -506,7 +511,7 @@
         (sif-in-used dst) (sif-in-used src) (sif-out-used dst) (sif-out-used src)
         (sif-sampler-used dst) (sif-sampler-used src)
         (sif-kills dst) (sif-kills src) (sif-derivatives dst) (sif-derivatives src)
-        (sif-reads-color dst) (sif-reads-color src)
+        (sif-reads-color dst) (sif-reads-color src) (sif-early-z dst) (sif-early-z src)
         (sif-gs-in-prim dst) (sif-gs-in-prim src)
         (sif-gs-out-prim dst) (sif-gs-out-prim src)
         (sif-gs-max-verts dst) (sif-gs-max-verts src)
@@ -532,7 +537,7 @@
           (aref (sif-out-kind dst) i) (aref (sif-out-kind src) i)
           (aref (sif-out-index dst) i) (aref (sif-out-index src) i)))
   (dotimes (i 2) (setf (aref (sif-bank-size dst) i) (aref (sif-bank-size src) i)))
-  (dotimes (i 20)
+  (dotimes (i 32)
     (setf (aref (sif-sampler-dim dst) i) (aref (sif-sampler-dim src) i)
           (aref (sif-sampler-flags dst) i) (aref (sif-sampler-flags src) i)))
   nil)
@@ -548,6 +553,39 @@
   "slot SLOT of F's outputs carries KIND (shade-slot) INDEX"
   (declare (type shade-iface f) (type u8 slot kind index))
   (setf (aref (sif-out-kind f) slot) kind (aref (sif-out-index f) slot) index)
+  nil)
+
+(defun shade-iface-clear-use (f)
+  "forget what a stage of F used, not what its slots are: a compiler marks the use again"
+  (declare (type shade-iface f))
+  (setf (sif-in-used f) 0 (sif-out-used f) 0 (sif-sampler-used f) 0
+        (sif-kills f) 0 (sif-derivatives f) 0 (sif-reads-color f) 0)
+  nil)
+
+(defun shade-iface-default (f stage)
+  "F as the interface of a STAGE nobody described: slot S an attribute or a varying S, slot 0 the position; a
+   fragment's outputs 0-7 the colours, 8 and 16 the depth"
+  (declare (type shade-iface f) (type u8 stage))
+  (shade-iface-reset f stage)
+  (cond ((= stage (gfx-code shade-stage vertex))
+         (dotimes (s (shade-slots))
+           (shade-iface-input f s (gfx-code shade-slot attribute) s 0)
+           (shade-iface-output f s (if (= s 0) (gfx-code shade-slot position) (gfx-code shade-slot varying)) s)))
+        ((= stage (gfx-code shade-stage geometry))
+         (setf (sif-gs-in-prim f) (gfx-code topology triangle-list)
+               (sif-gs-out-prim f) (gfx-code topology triangle-strip)
+               (sif-gs-max-verts f) 3 (sif-gs-invocations f) 1 (sif-gs-stream-mask f) 1)
+         (dotimes (s (shade-slots))
+           (let ((kind (if (= s 0) (gfx-code shade-slot position) (gfx-code shade-slot varying))))
+             (declare (type u8 kind))
+             (shade-iface-input f s kind s 0)
+             (shade-iface-output f s kind s))))
+        ((= stage (gfx-code shade-stage fragment))
+         (dotimes (s (shade-slots))
+           (shade-iface-input f s (if (= s 0) (gfx-code shade-slot frag-coord) (gfx-code shade-slot varying)) s 0))
+         (dotimes (s 8) (shade-iface-output f s (gfx-code shade-slot color) s))
+         (shade-iface-output f 8 (gfx-code shade-slot depth) 0)
+         (shade-iface-output f 16 (gfx-code shade-slot depth) 0)))
   nil)
 
 ;;; ---- the shading machine (reference interpretation) -----------------------------------------------
@@ -671,7 +709,102 @@
 ;;; are pure: the same arguments give the same bits, so a translator takes
 ;;; the four components of one sample from one host sample. Here each is 0;
 ;;; a harness with textures defines them again.
-(declaim (notinline shade-tex-sample shade-tex-sample4 shade-tex-fetch shade-tex-gather shade-tex-query shade-tex-grad shade-tex-lod shade-surf-load shade-surf-store shade-surf-atom shade-mesh-set-counts shade-mesh-emit-prim shade-mesh-out-store shade-mesh-prim-store shade-task-emit-mesh))
+(declaim (notinline shade-tex-sample shade-tex-sample4 shade-tex-fetch shade-tex-gather shade-tex-query shade-tex-grad shade-tex-lod shade-surf-load shade-surf-store shade-surf-atom
+                    shade-mesh-set-counts shade-mesh-emit-prim shade-mesh-out-store shade-mesh-prim-store shade-task-emit-mesh
+                    shade-atomic-global shade-atomic-global-cas shade-atomic-shared shade-atomic-shared-cas
+                    shade-atomic-global-void shade-atomic-global-cas-void shade-atomic-shared-void shade-atomic-shared-cas-void))
+(defun shade-atomic-global-void (op lo hi off val)
+  "Effect-only 32-bit global integer atomic (RED or RZ-discarded ATOM/ATOMG)."
+  (shade-atomic-global op lo hi off val) nil)
+(defun shade-atomic-global-cas-void (lo hi off cmp val)
+  "Effect-only 32-bit global atomic CAS (RZ-discarded ATOM.CAS)."
+  (shade-atomic-global-cas lo hi off cmp val) nil)
+(defun shade-atomic-shared-void (op addr val)
+  "Effect-only 32-bit shared-memory integer atomic (RZ-discarded ATOMS)."
+  (shade-atomic-shared op addr val) nil)
+(defun shade-atomic-shared-cas-void (addr cmp val)
+  "Effect-only 32-bit shared-memory atomic CAS (RZ-discarded ATOMS.CAS)."
+  (shade-atomic-shared-cas addr cmp val) nil)
+
+(declaim (type (simple-array (unsigned-byte 32) (25600)) *shade-shared*)
+         (type (unsigned-byte 32) *shade-shared-words*))
+(defvar *shade-shared* (make-array 25600 :element-type '(unsigned-byte 32) :initial-element 0)
+  "backing workgroup shared memory for reference atomic interpreters")
+(defvar *shade-shared-words* 25600 "active word count of *SHADE-SHARED*")
+
+(defun shade-atomic-step (op old val)
+  "32-bit integer atomic RMW op (0 ADD, 1 AND, 2 OR, 3 XOR, 4 SMIN, 5 SMAX, 6 UMIN, 7 UMAX, 8 EXCH, 9 INC, 10 DEC) -> new u32."
+  (declare (type (unsigned-byte 8) op) (type (unsigned-byte 32) old val))
+  (case op
+    (0 (rmw-op :add 32 old val))
+    (1 (rmw-op :and 32 old val))
+    (2 (rmw-op :or 32 old val))
+    (3 (rmw-op :xor 32 old val))
+    (4 (rmw-op :smin 32 old val))
+    (5 (rmw-op :smax 32 old val))
+    (6 (rmw-op :umin 32 old val))
+    (7 (rmw-op :umax 32 old val))
+    (8 val)
+    (9 (if (>= old val) 0 (wrap 32 (+ old 1))))
+    (10 (if (or (= old 0) (> old val)) val (wrap 32 (- old 1))))
+    (t val)))
+
+(defvar *shade-atomic-readonly* nil
+  "When non-NIL (during isel verify plan evaluation before guest execution), shade-atomic-* return old without mutating memory.")
+
+(declaim (notinline shade-global-ea))
+(defmacro define-shade-global-ea ()
+  "Define SHADE-GLOBAL-EA for the active build's :host-map (:flat, (:xor k), or :r4o28 + :mem-alias-check)."
+  (let ((map (host-map-kind)))
+    `(defun shade-global-ea (ea)
+       (declare (type (unsigned-byte 64) ea))
+       ,(cond ((eq map :flat) 'ea)
+              ((consp map) `(ldb (byte 32 0) (logxor ea ,(second map))))
+              ((member :mem-alias-check (build-features))
+               `(progn (unless (= (ldb (byte 32 28) ea) 0) (host-mem-alias ea))
+                       (host-ea-r4o28 ea)))
+              (t '(host-ea-r4o28 ea))))))
+(define-shade-global-ea)
+
+(defun shade-atomic-global (op lo hi off val)
+  "32-bit global atomic RMW OP (0..10: ADD/AND/OR/XOR/SMIN/SMAX/UMIN/UMAX/EXCH/INC/DEC) at 64-bit byte address (LO + (HI<<32) + sext32(OFF)) -> old u32."
+  (declare (type (unsigned-byte 8) op) (type (unsigned-byte 32) lo hi off val))
+  (let* ((ea (logand (wrap 64 (+ (logior lo (ash (the (unsigned-byte 64) hi) 32)) (sext 32 off))) #xFFFFFFFFFFFFFFFC))
+         (ha (shade-global-ea ea))
+         (old (mem-read 32 ha :le))
+         (new (shade-atomic-step op old val)))
+    (declare (type (unsigned-byte 64) ea) (type (unsigned-byte 32) old new))
+    (unless *shade-atomic-readonly* (mem-write 32 ha new :le))
+    old))
+
+(defun shade-atomic-global-cas (lo hi off cmp val)
+  "32-bit global atomic CAS at 64-bit byte address (LO + (HI<<32) + sext32(OFF)) -> old u32."
+  (declare (type (unsigned-byte 32) lo hi off cmp val))
+  (let* ((ea (logand (wrap 64 (+ (logior lo (ash (the (unsigned-byte 64) hi) 32)) (sext 32 off))) #xFFFFFFFFFFFFFFFC))
+         (ha (shade-global-ea ea))
+         (old (mem-read 32 ha :le)))
+    (declare (type (unsigned-byte 64) ea) (type (unsigned-byte 32) old))
+    (when (and (not *shade-atomic-readonly*) (= old cmp)) (mem-write 32 ha val :le))
+    old))
+
+(defun shade-atomic-shared (op addr val)
+  "32-bit workgroup shared atomic RMW OP (0..10: ADD/AND/OR/XOR/SMIN/SMAX/UMIN/UMAX/EXCH/INC/DEC) at byte address ADDR -> old u32."
+  (declare (type (unsigned-byte 8) op) (type (unsigned-byte 32) addr val))
+  (let* ((i (mod (ash addr -2) *shade-shared-words*))
+         (old (aref *shade-shared* i))
+         (new (shade-atomic-step op old val)))
+    (declare (type (unsigned-byte 32) i old new))
+    (unless *shade-atomic-readonly* (setf (aref *shade-shared* i) new))
+    old))
+
+(defun shade-atomic-shared-cas (addr cmp val)
+  "32-bit workgroup shared atomic CAS at byte address ADDR -> old u32."
+  (declare (type (unsigned-byte 32) addr cmp val))
+  (let* ((i (mod (ash addr -2) *shade-shared-words*))
+         (old (aref *shade-shared* i)))
+    (declare (type (unsigned-byte 32) i old))
+    (when (and (not *shade-atomic-readonly*) (= old cmp)) (setf (aref *shade-shared* i) val))
+    old))
 
 (defun shade-surf-load (k handle dim raw x y z)
   "component K of surface HANDLE at integer X Y Z (DIM: 1 buffer, 3 2d, 4 2d-array, 5 3d; RAW 1 for unformatted) -> its bits. Here 0"
@@ -835,7 +968,7 @@
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (export '(sif-stage sif-in-kind sif-in-index sif-in-interp sif-in-used sif-out-kind sif-out-index
             sif-out-used sif-bank-size sif-sampler-used sif-sampler-dim sif-sampler-flags sif-kills
-            sif-derivatives sif-reads-color
+            sif-derivatives sif-reads-color sif-early-z
             sif-gs-in-prim sif-gs-out-prim sif-gs-max-verts sif-gs-invocations sif-gs-stream-mask
             sif-tess-domain sif-tess-spacing sif-tess-winding sif-tess-point-mode
             sif-tess-patch-verts sif-tess-patch-attrs

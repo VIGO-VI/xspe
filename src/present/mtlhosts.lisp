@@ -95,9 +95,30 @@
 (defhost host-mtlp-compute-address ((table u64) (slot u32) (address u64)) nil nil)
 (defhost host-mtlp-compute-dispatch ((gx u32) (gy u32) (gz u32)) nil nil)
 (defhost host-mtlp-compute-dispatch-tg ((gx u32) (gy u32) (gz u32) (tx u32) (ty u32) (tz u32)) nil nil)
+(defhost host-mtl-4-render-command-encoder-draw-primitives-indirect
+    ((enc u64) (primitive-type u64) (indirect-buffer-addr u64)) nil
+  (declare (ignore enc primitive-type indirect-buffer-addr))
+  nil)
+(defhost host-mtl-4-render-command-encoder-draw-indexed-primitives-indirect
+    ((enc u64) (primitive-type u64) (index-type u64) (index-buffer u64) (index-buffer-length u64)
+     (indirect-buffer-addr u64)) nil
+  (declare (ignore enc primitive-type index-type index-buffer index-buffer-length indirect-buffer-addr))
+  nil)
 (defhost host-mtlp-compute-end () nil nil)
 (defhost host-mtlp-read-texture ((image u32) (x u32) (y u32) (w u32) (h u32) (offset u32) (texel-bytes u32)) s32 0)
 (defhost host-mtlp-upload-texture ((image u32) (x u32) (y u32) (w u32) (h u32) (offset u32) (texel-bytes u32)) nil nil)
+(defhost host-mtlp-blit-image-rect ((dst u32) (src u32) (dx u32) (dy u32) (dw u32) (dh u32)
+                                    (sx u32) (sy u32) (sw u32) (sh u32) (dst-layer u32) (src-layer u32)
+                                    (linear u8)) u32
+  (mtlp-trace "blit-image-rect" dst src dx dy dw dh sx sy sw sh dst-layer src-layer linear)
+  (if (or (= dst 0) (= src 0) (= dst src)
+          (= dw 0) (= dh 0) (= sw 0) (= sh 0) (/= dw sw) (/= dh sh) (/= linear 0))
+      0 1))
+
+(defhost host-mtlp-detile-copy ((image u32) (level u32) (layer u32) (x u32) (y u32) (z u32)
+                                (w u32) (h u32) (d u32) (offset u32) (row-pitch u32) (slice-bytes u32)) u32
+  (mtlp-trace "detile-copy" image level layer x y z w h d offset row-pitch slice-bytes)
+  (if (or (= image 0) (= w 0) (= h 0) (= row-pitch 0)) 0 1))
 
 (defhost host-mtlp-image ((width u32) (height u32) (format u32)) u32
   (setq *ref-images* (+ *ref-images* 1))
@@ -211,6 +232,10 @@
 (defhost host-mtlp-frame-end ((image u32)) s32
   (mtlp-trace "frame-end" image)
   0)
+
+(defhost host-mtlp-set-flip-v ((flip u32)) nil
+  (mtlp-trace "set-flip-v" flip)
+  nil)
 
 (defhost host-mtlp-wait () nil
   (mtlp-trace "wait")

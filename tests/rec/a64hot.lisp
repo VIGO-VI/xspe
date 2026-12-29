@@ -545,8 +545,9 @@
     ;; Persistent on-disk AOT blobcache round-trip test (cold save -> rec-reset -> warm load -> 0 compiles + parity)
     ;; Save succeeded on the cold run above (or blobcache disabled in test env -> check buffer round-trip directly):
     (let ((saved0 *rec-aot-cache-saved*)
-          (loaded0 *rec-aot-cache-loaded*))
-      (declare (type u64 saved0 loaded0))
+          (loaded0 *rec-aot-cache-loaded*)
+          (cells-cold *rec-cells*))
+      (declare (type u64 saved0 loaded0) (type u32 cells-cold))
       ;; 1. Warm load after rec-reset (simulating fresh process launch with cleared code cache & fresh link cells)
       (rec-reset)
       (let ((r1 *rec-prelink-resolved*))
@@ -560,6 +561,10 @@
           ;; If blobcache is writable in this environment, warm run MUST load >0 blocks from disk!
           (when (and (> saved0 0) (<= *rec-aot-cache-loaded* loaded0))
             (host-write-string "FAIL aot-cache warm loaded=0 despite saved=") (host-write-udec saved0) (host-newline))
+          ;; 2-way cached blocks MUST allocate a 2-cell pair matching cold translation (never overlap Way-1 onto next cell!)
+          (when (and (> saved0 0) (/= *rec-cells* cells-cold))
+            (host-write-string "FAIL aot-cache warm cells=") (host-write-udec *rec-cells*)
+            (host-write-string " cold=") (host-write-udec cells-cold) (host-newline))
           (when (<= *rec-prelink-resolved* r1)
             (host-write-string "FAIL aot-cache warm no upfront prelinks") (host-newline))))
       ;; Execute BOTH paths on restored blocks: 0 runtime compiles + bit-exact parity!
@@ -1346,6 +1351,316 @@
     (host-write-string (if (and (= na nb) (hot-same-p *ha* *hb*)) " same" " DIFFER"))
     (host-newline)))
 
+(defmacro define-trace-superblock-words ()
+  (flet ((w (name &rest fields) (apply #'isa-encode 'isa.a64::a64 name fields))
+         (rel (from to bits) (ldb (byte bits 0) (- to from))))
+    (let ((b-loop (list
+                    (w 'isa.a64::add-addsub-imm-64 :rd 1 :rn 1 :imm12 3 :sh 0)         ; 0: x1 += 3
+                    (w 'isa.a64::b-uncond :imm26 (rel 1 4 26))                          ; 1: b 4
+                    (w 'isa.a64::brk :imm16 0)                                          ; 2: brk
+                    (w 'isa.a64::brk :imm16 0)                                          ; 3: brk
+                    (w 'isa.a64::eor-log-shift-64 :rd 2 :rn 2 :rm 1 :shift 0 :imm6 0)   ; 4: x2 ^= x1
+                    (w 'isa.a64::sub-addsub-imm-64 :rd 0 :rn 0 :imm12 1 :sh 0)          ; 5: x0 -= 1
+                    (w 'isa.a64::cbnz-64 :rt 0 :imm19 (rel 6 0 19))                     ; 6: cbnz x0, 0
+                    (w 'isa.a64::brk :imm16 0)))                                        ; 7: brk
+          (bl-leaf (list
+                     (w 'isa.a64::bl :imm26 (rel 0 4 26))                               ; 0: bl 4
+                     (w 'isa.a64::add-addsub-imm-64 :rd 1 :rn 1 :imm12 1 :sh 0)         ; 1: x1 += 1
+                     (w 'isa.a64::brk :imm16 0)                                         ; 2: brk
+                     (w 'isa.a64::add-addsub-imm-64 :rd 0 :rn 0 :imm12 0 :sh 0)         ; 3: nop
+                     (w 'isa.a64::add-addsub-imm-64 :rd 1 :rn 1 :imm12 7 :sh 0)         ; 4: x1 += 7
+                     (w 'isa.a64::eor-log-shift-64 :rd 2 :rn 2 :rm 1 :shift 0 :imm6 0)  ; 5: x2 ^= x1
+                     (w 'isa.a64::ret :rn 30)))                                         ; 6: ret
+          (bl-alt  (w 'isa.a64::add-addsub-imm-64 :rd 1 :rn 1 :imm12 99 :sh 0))
+          (bl-clob (list
+                     (w 'isa.a64::bl :imm26 (rel 0 4 26))                               ; 0: bl 4
+                     (w 'isa.a64::add-addsub-imm-64 :rd 1 :rn 1 :imm12 1 :sh 0)         ; 1: x1 += 1
+                     (w 'isa.a64::brk :imm16 0)                                         ; 2: brk
+                     (w 'isa.a64::add-addsub-imm-64 :rd 0 :rn 0 :imm12 0 :sh 0)         ; 3: nop
+                     (w 'isa.a64::add-addsub-imm-64 :rd 9 :rn 30 :imm12 0 :sh 0)        ; 4: x9 = x30
+                     (w 'isa.a64::add-addsub-imm-64 :rd 30 :rn 30 :imm12 4 :sh 0)       ; 5: x30 += 4
+                     (w 'isa.a64::sub-addsub-imm-64 :rd 30 :rn 30 :imm12 4 :sh 0)       ; 6: x30 -= 4
+                     (w 'isa.a64::ret :rn 30))))                                        ; 7: ret
+      `(progn
+         (defconstant +tr-bloop-n+ ,(length b-loop))
+         (defconstant +tr-leaf-n+ ,(length bl-leaf))
+         (defconstant +tr-clob-n+ ,(length bl-clob))
+         (defconstant +tr-leaf-alt+ ,bl-alt)
+         (declaim (type (simple-array u32 (,(length b-loop))) *tr-bloop-words*)
+                  (type (simple-array u32 (,(length bl-leaf))) *tr-leaf-words*)
+                  (type (simple-array u32 (,(length bl-clob))) *tr-clob-words*))
+         (defparameter *tr-bloop-words*
+           (make-array ,(length b-loop) :element-type '(unsigned-byte 32) :initial-contents ',b-loop))
+         (defparameter *tr-leaf-words*
+           (make-array ,(length bl-leaf) :element-type '(unsigned-byte 32) :initial-contents ',bl-leaf))
+         (defparameter *tr-clob-words*
+           (make-array ,(length bl-clob) :element-type '(unsigned-byte 32) :initial-contents ',bl-clob))))))
+
+(define-trace-superblock-words)
+
+(defun run-trace-superblock ()
+  "Verify same-page B folding + 2-block self-loop, leaf BL..RET inlining + LR parity + SMC + tight budget,
+   callee-clobbers-LR refusal, and XSAC AOT blobcache skip on traced blocks."
+  ;; (a) 2-block B-folded loop -> self-loop + XSAC skip
+  (rec-reset)
+  (dotimes (i +tr-bloop-n+)
+    (host-wmem-write32 (+ +hot-org+ (* 4 i)) (aref *tr-bloop-words* i)))
+  (let ((tr0 *rec-traces*) (sl0 *rec-self-loops*))
+    (declare (type u64 tr0 sl0))
+    (rec-aot-cache-begin-record #x1234 #x5678 #x9ABC)
+    (rec-lookup +hot-org+)
+    (let ((nrec *rec-aot-nrec*))
+      (declare (type u32 nrec))
+      (setq *rec-aot-cache-rec* 0)
+      (when (/= nrec 0)
+        (host-write-string "FAIL trace-superblock xsac-skip: nrec=") (host-write-udec nrec) (host-newline)
+        (return-from run-trace-superblock nil)))
+    (hot-zero-cpu *ha* +hot-org+)
+    (setf (aref (isa.a64::a64-x *ha*) 0) 20)
+    (hot-zero-cpu *hb* +hot-org+)
+    (setf (aref (isa.a64::a64-x *hb*) 0) 20)
+    (let ((na (a64-run *ha* +hot-none+ 10000))
+          (nb (rec-run *hb* +hot-none+ 10000)))
+      (declare (type u32 na nb))
+      (when (or (/= na nb) (not (hot-same-p *ha* *hb*))
+                (= (- *rec-traces* tr0) 0) (= (- *rec-self-loops* sl0) 0))
+        (host-write-string "FAIL trace-superblock bloop: na=") (host-write-udec na)
+        (host-write-string " nb=") (host-write-udec nb)
+        (host-write-string " tr=") (host-write-udec (- *rec-traces* tr0))
+        (host-write-string " sl=") (host-write-udec (- *rec-self-loops* sl0)) (host-newline)
+        (return-from run-trace-superblock nil))))
+  ;; (b) Leaf BL..RET inlining + exact LR + tight budget 3 + SMC on inlined callee
+  (rec-reset)
+  (dotimes (i +tr-leaf-n+)
+    (host-wmem-write32 (+ +hot-org+ (* 4 i)) (aref *tr-leaf-words* i)))
+  (let ((tr0 *rec-traces*))
+    (declare (type u64 tr0))
+    (hot-zero-cpu *ha* +hot-org+)
+    (hot-zero-cpu *hb* +hot-org+)
+    (let ((na (a64-run *ha* +hot-none+ 1000))
+          (nb (rec-run *hb* +hot-none+ 1000)))
+      (declare (type u32 na nb))
+      (when (or (/= na nb) (not (hot-same-p *ha* *hb*))
+                (/= (aref (isa.a64::a64-x *hb*) 30) (+ +hot-org+ 4))
+                (= (- *rec-traces* tr0) 0))
+        (host-write-string "FAIL trace-superblock leaf-cold") (host-newline)
+        (return-from run-trace-superblock nil)))
+    ;; Tight budget 3 (< traced block length 6)
+    (hot-zero-cpu *ha* +hot-org+)
+    (hot-zero-cpu *hb* +hot-org+)
+    (let ((na (a64-run *ha* +hot-none+ 3))
+          (nb (rec-run *hb* +hot-none+ 3)))
+      (declare (type u32 na nb))
+      (when (or (/= na nb) (not (hot-same-p *ha* *hb*)))
+        (host-write-string "FAIL trace-superblock leaf-budget3") (host-newline)
+        (return-from run-trace-superblock nil)))
+    ;; SMC invalidation on inlined callee word 4 (+hot-org+ + 16) with 0 full resets
+    (let ((g0 *rec-gen*))
+      (declare (type u32 g0))
+      (host-wmem-write32 (+ +hot-org+ 16) +tr-leaf-alt+)
+      (os.horizon.kernel::os-code-gone (+ +hot-org+ 16) 4)
+      (when (/= *rec-stale* 0) (rec-drop-stale))
+      (hot-zero-cpu *ha* +hot-org+)
+      (hot-zero-cpu *hb* +hot-org+)
+      (let ((na (a64-run *ha* +hot-none+ 1000))
+            (nb (rec-run *hb* +hot-none+ 1000)))
+        (declare (type u32 na nb))
+        (when (or (/= na nb) (not (hot-same-p *ha* *hb*)) (/= (- *rec-gen* g0) 0))
+          (host-write-string "FAIL trace-superblock leaf-smc: gen=") (host-write-udec (- *rec-gen* g0)) (host-newline)
+          (return-from run-trace-superblock nil)))))
+  ;; (c) Callee touching X30 (LR) MUST refuse inlining
+  (rec-reset)
+  (dotimes (i +tr-clob-n+)
+    (host-wmem-write32 (+ +hot-org+ (* 4 i)) (aref *tr-clob-words* i)))
+  (let ((tr0 *rec-traces*))
+    (declare (type u64 tr0))
+    (hot-zero-cpu *ha* +hot-org+)
+    (hot-zero-cpu *hb* +hot-org+)
+    (let ((na (a64-run *ha* +hot-none+ 1000))
+          (nb (rec-run *hb* +hot-none+ 1000)))
+      (declare (type u32 na nb))
+      (when (or (/= na nb) (not (hot-same-p *ha* *hb*)) (/= (- *rec-traces* tr0) 0))
+        (host-write-string "FAIL trace-superblock lr-clobber-refuse: tr=")
+        (host-write-udec (- *rec-traces* tr0)) (host-newline)
+        (return-from run-trace-superblock nil))))
+  t)
+
+(defmacro define-diamond-selfloop-words ()
+  (flet ((w (name &rest fields) (apply #'isa-encode 'isa.a64::a64 name fields))
+         (rel (from to bits) (ldb (byte bits 0) (- to from))))
+    (let ((twoway-loop
+            ;; Asymmetric if/else/join inside a loop:
+            ;; Head (1): tbz x0, #0, Else (4)
+            ;; Arm  (3): x1 += 7; x4 ^= x1 (Arm-only dirty); b Join (6)
+            ;; Else (2): x1 += 13; x5 ^= x1 (Else-only dirty)
+            ;; Join (2): x0 -= 1; cbnz x0, Head (0)
+            (list
+              (w 'isa.a64::tbz :rt 0 :b5 0 :b40 0 :imm14 (rel 0 4 14))                   ; 0: tbz x0, #0, 4 (Else)
+              (w 'isa.a64::add-addsub-imm-64 :rd 1 :rn 1 :imm12 7 :sh 0)                 ; 1: x1 += 7
+              (w 'isa.a64::eor-log-shift-64 :rd 4 :rn 4 :rm 1 :shift 0 :imm6 0)          ; 2: x4 ^= x1
+              (w 'isa.a64::b-uncond :imm26 (rel 3 6 26))                                 ; 3: b 6 (Join)
+              (w 'isa.a64::add-addsub-imm-64 :rd 1 :rn 1 :imm12 13 :sh 0)                ; 4: x1 += 13
+              (w 'isa.a64::eor-log-shift-64 :rd 5 :rn 5 :rm 1 :shift 0 :imm6 0)          ; 5: x5 ^= x1
+              (w 'isa.a64::sub-addsub-imm-64 :rd 0 :rn 0 :imm12 1 :sh 0)                 ; 6: x0 -= 1
+              (w 'isa.a64::cbnz-64 :rt 0 :imm19 (rel 7 0 19))                            ; 7: cbnz x0, 0
+              (w 'isa.a64::brk :imm16 0)))                                               ; 8: brk
+          (fwd-loop
+            ;; Forward-skip if/then inside a loop:
+            ;; Head (1): tbz x0, #0, Join (3)
+            ;; Arm  (2): x4 += 11; x1 ^= x4
+            ;; Join (2): x0 -= 1; cbnz x0, Head (0)
+            (list
+              (w 'isa.a64::tbz :rt 0 :b5 0 :b40 0 :imm14 (rel 0 3 14))                   ; 0: tbz x0, #0, 3 (Join)
+              (w 'isa.a64::add-addsub-imm-64 :rd 4 :rn 4 :imm12 11 :sh 0)                ; 1: x4 += 11
+              (w 'isa.a64::eor-log-shift-64 :rd 1 :rn 1 :rm 4 :shift 0 :imm6 0)          ; 2: x1 ^= x4
+              (w 'isa.a64::sub-addsub-imm-64 :rd 0 :rn 0 :imm12 1 :sh 0)                 ; 3: x0 -= 1
+              (w 'isa.a64::cbnz-64 :rt 0 :imm19 (rel 4 0 19))                            ; 4: cbnz x0, 0
+              (w 'isa.a64::brk :imm16 0))))                                              ; 5: brk
+      `(progn
+         (defconstant +dm-twoway-n+ ,(length twoway-loop))
+         (defconstant +dm-fwd-n+ ,(length fwd-loop))
+         (declaim (type (simple-array u32 (,(length twoway-loop))) *dm-twoway-words*)
+                  (type (simple-array u32 (,(length fwd-loop))) *dm-fwd-words*))
+         (defparameter *dm-twoway-words*
+           (make-array ,(length twoway-loop) :element-type '(unsigned-byte 32) :initial-contents ',twoway-loop))
+         (defparameter *dm-fwd-words*
+           (make-array ,(length fwd-loop) :element-type '(unsigned-byte 32) :initial-contents ',fwd-loop))))))
+
+(define-diamond-selfloop-words)
+
+(defun run-diamond-selfloop-case (kind init-x0 budget need-reg need-sl)
+  (declare (type u8 kind need-reg need-sl) (type u32 budget) (type u64 init-x0))
+  (rec-reset)
+  (if (= kind 0)
+      (dotimes (i +dm-twoway-n+)
+        (host-wmem-write32 (+ +hot-org+ (* 4 i)) (aref *dm-twoway-words* i)))
+      (dotimes (i +dm-fwd-n+)
+        (host-wmem-write32 (+ +hot-org+ (* 4 i)) (aref *dm-fwd-words* i))))
+  (let ((rg0 *rec-regions*) (sl0 *rec-self-loops*) (na 0) (nb 0))
+    (declare (type u64 rg0 sl0) (type u32 na nb))
+    (hot-zero-cpu *ha* +hot-org+)
+    (setf (aref (isa.a64::a64-x *ha*) 0) init-x0
+          (aref (isa.a64::a64-x *ha*) 1) 1
+          (aref (isa.a64::a64-x *ha*) 4) #x100
+          (aref (isa.a64::a64-x *ha*) 5) #x200)
+    (setq na (a64-run *ha* +hot-none+ 10000))
+    (hot-zero-cpu *hb* +hot-org+)
+    (setf (aref (isa.a64::a64-x *hb*) 0) init-x0
+          (aref (isa.a64::a64-x *hb*) 1) 1
+          (aref (isa.a64::a64-x *hb*) 4) #x100
+          (aref (isa.a64::a64-x *hb*) 5) #x200)
+    (loop
+      (when (or (/= (isa.a64::a64-exc *hb*) 0) (>= nb 10000)) (return))
+      (setq nb (+ nb (rec-run *hb* +hot-none+ budget))))
+    (when (or (/= na nb) (not (hot-same-p *ha* *hb*))
+              (and (= need-reg 1) (= (- *rec-regions* rg0) 0))
+              (and (= need-sl 1) (= (- *rec-self-loops* sl0) 0)))
+      (host-write-string "FAIL diamond-selfloop: kind=") (host-write-udec kind)
+      (host-write-string " x0=") (host-write-udec init-x0)
+      (host-write-string " bud=") (host-write-udec budget)
+      (host-write-string " na=") (host-write-udec na)
+      (host-write-string " nb=") (host-write-udec nb)
+      (host-write-string " rg=") (host-write-udec (- *rec-regions* rg0))
+      (host-write-string " sl=") (host-write-udec (- *rec-self-loops* sl0)) (host-newline)
+      (return-from run-diamond-selfloop-case nil)))
+  t)
+
+(defun run-diamond-selfloop ()
+  "Verify two-way if/else/join diamond + forward-skip diamond inside hot self-loops (disjoint dirty GPRs,
+   even/odd exit arms, and asymmetric budget boundaries)."
+  (and (run-diamond-selfloop-case 0 100 10000 1 1)
+       (run-diamond-selfloop-case 0 101 10000 1 1)
+       (run-diamond-selfloop-case 0 1   10000 1 1)
+       (run-diamond-selfloop-case 0 2   10000 1 1)
+       (run-diamond-selfloop-case 0 20  6     0 0)
+       (run-diamond-selfloop-case 0 20  12    0 0)
+       (run-diamond-selfloop-case 0 20  13    0 0)
+       (run-diamond-selfloop-case 0 20  14    0 0)
+       (run-diamond-selfloop-case 1 100 10000 1 1)
+       (run-diamond-selfloop-case 1 101 10000 1 1)
+       (run-diamond-selfloop-case 1 20  9     0 0)
+       (run-diamond-selfloop-case 1 20  10    0 0)))
+
+(defun run-a64-zbranch-idiom ()
+  "Verify A64 SUBS+B.NE memcpy and memset loop idioms vectorize (*REC-IDIOM-BLOCKS* > 0) with exact NZCV/mem parity."
+  (let ((ok t)
+        (src-base (+ +hot-data+ #x1000))
+        (dst-a (+ +hot-data+ #x2000))
+        (dst-b (+ +hot-data+ #x3000)))
+    (declare (type u64 src-base dst-a dst-b))
+    (dotimes (i 300)
+      (host-wmem-write8 (+ src-base i) (logand (+ (* i 37) 11) #xFF)))
+    ;; 1. memcpy: LDRB W3, [X1], #1; STRB W3, [X0], #1; SUBS X2, X2, #1; B.NE -3; BRK #0
+    (rec-reset)
+    (host-wmem-write32 (+ +hot-org+  0) #x38401423)
+    (host-wmem-write32 (+ +hot-org+  4) #x38001403)
+    (host-wmem-write32 (+ +hot-org+  8) #xF1000442)
+    (host-wmem-write32 (+ +hot-org+ 12) #x54FFFFA1)
+    (host-wmem-write32 (+ +hot-org+ 16) #xD4200000)
+    (let ((id0 *rec-idiom-blocks*))
+      (declare (type u64 id0))
+      (dotimes (ci 4)
+        (let ((cnt (case ci (0 1) (1 16) (2 17) (t 256))))
+          (declare (type u64 cnt))
+          (dotimes (i 260)
+            (host-wmem-write8 (+ dst-a i) #xCC)
+            (host-wmem-write8 (+ dst-b i) #xCC))
+          (hot-zero-cpu *ha* +hot-org+)
+          (setf (aref (isa.a64::a64-x *ha*) 0) dst-a
+                (aref (isa.a64::a64-x *ha*) 1) src-base
+                (aref (isa.a64::a64-x *ha*) 2) cnt)
+          (let ((na (a64-run *ha* +hot-none+ 10000)))
+            (declare (type u32 na))
+            (hot-zero-cpu *hb* +hot-org+)
+            (setf (aref (isa.a64::a64-x *hb*) 0) dst-b
+                  (aref (isa.a64::a64-x *hb*) 1) src-base
+                  (aref (isa.a64::a64-x *hb*) 2) cnt)
+            (let ((nb (rec-run *hb* +hot-none+ 10000)))
+              (declare (type u32 nb))
+              (setf (aref (isa.a64::a64-x *ha*) 0) (- (aref (isa.a64::a64-x *ha*) 0) dst-a)
+                    (aref (isa.a64::a64-x *hb*) 0) (- (aref (isa.a64::a64-x *hb*) 0) dst-b))
+              (unless (and (= na nb) (hot-same-p *ha* *hb*))
+                (setq ok nil))
+              (dotimes (i 260)
+                (when (/= (host-wmem-read8 (+ dst-a i)) (host-wmem-read8 (+ dst-b i)))
+                  (setq ok nil)))))))
+      (when (= (- *rec-idiom-blocks* id0) 0) (setq ok nil)))
+    ;; 2. memset: STRB W1, [X0], #1; SUBS X2, X2, #1; B.NE -2; BRK #0
+    (rec-reset)
+    (host-wmem-write32 (+ +hot-org+  0) #x38001401)
+    (host-wmem-write32 (+ +hot-org+  4) #xF1000442)
+    (host-wmem-write32 (+ +hot-org+  8) #x54FFFFC1)
+    (host-wmem-write32 (+ +hot-org+ 12) #xD4200000)
+    (let ((id0 *rec-idiom-blocks*))
+      (declare (type u64 id0))
+      (dotimes (ci 4)
+        (let ((cnt (case ci (0 1) (1 16) (2 17) (t 256))))
+          (declare (type u64 cnt))
+          (dotimes (i 260)
+            (host-wmem-write8 (+ dst-a i) #x33)
+            (host-wmem-write8 (+ dst-b i) #x33))
+          (hot-zero-cpu *ha* +hot-org+)
+          (setf (aref (isa.a64::a64-x *ha*) 0) dst-a
+                (aref (isa.a64::a64-x *ha*) 1) #x5A
+                (aref (isa.a64::a64-x *ha*) 2) cnt)
+          (let ((na (a64-run *ha* +hot-none+ 10000)))
+            (declare (type u32 na))
+            (hot-zero-cpu *hb* +hot-org+)
+            (setf (aref (isa.a64::a64-x *hb*) 0) dst-b
+                  (aref (isa.a64::a64-x *hb*) 1) #x5A
+                  (aref (isa.a64::a64-x *hb*) 2) cnt)
+            (let ((nb (rec-run *hb* +hot-none+ 10000)))
+              (declare (type u32 nb))
+              (setf (aref (isa.a64::a64-x *ha*) 0) (- (aref (isa.a64::a64-x *ha*) 0) dst-a)
+                    (aref (isa.a64::a64-x *hb*) 0) (- (aref (isa.a64::a64-x *hb*) 0) dst-b))
+              (unless (and (= na nb) (hot-same-p *ha* *hb*))
+                (setq ok nil))
+              (dotimes (i 260)
+                (when (/= (host-wmem-read8 (+ dst-a i)) (host-wmem-read8 (+ dst-b i)))
+                  (setq ok nil)))))))
+      (when (= (- *rec-idiom-blocks* id0) 0) (setq ok nil)))
+    ok))
+
 (define-entry main "main" ()
   (host-wmem-reserve 39)
   ;; 0a. GPR write-first entry-load elision (size reduction + RMW/read-first parity)
@@ -1354,6 +1669,14 @@
   (unless (run-blk-feat-and-idiom) (return-from main 1))
   ;; 0c. Build-time 2-insn PC-const + ADD-imm fold (parity + invalidation + X31/SP safety)
   (unless (run-pc-const-fold) (return-from main 1))
+  ;; 0d. Same-page B folding + leaf BL..RET trace superblock (self-loop, LR, SMC, refusal, XSAC skip)
+  (unless (run-trace-superblock) (return-from main 1))
+  ;; 0e. Two-way if/else/join diamond + forward-skip diamond inside hot self-loops
+  (unless (run-diamond-selfloop) (return-from main 1))
+  ;; 0f. A64 SUBS+B.NE zero-flag memcpy/memset idiom vectorization + NZCV/mem parity
+  (unless (run-a64-zbranch-idiom)
+    (host-write-string "FAIL a64-zbranch-idiom") (host-newline)
+    (return-from main 1))
   ;; 1. Polymorphic BLR/RET/BR indirect branch loop (cold, warm, budgeted)
   (rec-reset)
   (poly-load (aref *poly-words* 22))

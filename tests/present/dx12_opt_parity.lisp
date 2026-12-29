@@ -1217,6 +1217,347 @@
       (present-uavs-unbind)
       (present-units-unbind))
 
+    ;; 19. Chunked SSBO upload across upload slices + oversized SSBO clean refusal without looping
+    (let ((orig-slice (symbol-function 'present-upload-slice))
+          (orig-u1 (symbol-function 'host-dx12p-bind-uav-u1))
+          (u1-calls 0)
+          (u1-data-bytes 0))
+      (unwind-protect
+          (progn
+            (setf (symbol-function 'present-upload-slice) (lambda () 16384)
+                  (symbol-function 'host-dx12p-bind-uav-u1)
+                  (lambda (dst-off up-off bytes)
+                    (declare (ignore up-off))
+                    (setq u1-calls (+ u1-calls 1))
+                    (when (> dst-off 0)
+                      (setq u1-data-bytes (+ u1-data-bytes bytes)))))
+            (present-flush p)
+            (present-frame p)
+            (gfx-win-wb-reset)
+            (gfx-win-reset)
+            ;; 24 KiB window > 16 KiB slice (fits in 32 MiB u1): must chunk across flush and succeed
+            (gfx-win-add #x400000 24576)
+            (let ((slot0 (pr-slot p))
+                  (ok (present-dx12-stage-ssbos p #x10000000000 0)))
+              (check "dx12 chunked SSBO > slice succeeds" ok 1)
+              (check "dx12 chunked SSBO rotated upload slot" (/= (pr-slot p) slot0) t)
+              (check "dx12 chunked SSBO copied full 24 KiB in >=2 chunks"
+                     (and (>= u1-calls 3) (= u1-data-bytes 24576)) t))
+            ;; Oversized window > u1 capacity: must refuse cleanly without looping
+            (gfx-win-reset)
+            (gfx-win-add #x500000 (+ (host-dx12p-ssbo-size) 4096))
+            (check "dx12 oversized SSBO > u1 refuses cleanly"
+                   (present-dx12-stage-ssbos p #x10000000000 0) 0))
+        (setf (symbol-function 'present-upload-slice) orig-slice
+              (symbol-function 'host-dx12p-bind-uav-u1) orig-u1)
+        (gfx-win-reset)
+        (gfx-win-wb-reset)))
+
+    ;; 20. Upload-budget-derived DX12 vertex-buffer cap: scales with upload budget, never truncates 2 MiB VB on
+    ;;     standard budgets, and clamps cleanly when the upload budget is small.
+    (let ((saved-lim (present::pr-upload-limit p)))
+      (unwind-protect
+          (progn
+            (setf (present::pr-upload-limit p) #x2000000)
+            (check "dx12 present-vb-cap allows 2 MiB VB on >=8 MiB budget"
+                   (>= (present::present-vb-cap p) #x200000) t)
+            (setf (present::pr-upload-limit p) #x80000)
+            (check "dx12 present-vb-cap clamps to small upload limit"
+                   (present::present-vb-cap p) #x80000))
+        (setf (present::pr-upload-limit p) saved-lim)))
+
+    ;; 21. Chunked present-max-vertex scan (>65536 indices), primitive restart sentinel skip, vertex-offset, and oversized guard
+    (let ((orig-get (symbol-function 'present-guest-get))
+          (get-calls 0)
+          (ig (make-gfx)))
+      (unwind-protect
+          (progn
+            (present-ibmax-invalidate)
+            (setf (symbol-function 'present-guest-get)
+                  (lambda (addr bytes)
+                    (setq get-calls (+ get-calls 1))
+                    (let ((s *present-guest-scratch*))
+                      (dotimes (i bytes) (setf (aref s i) 0))
+                      (cond
+                        ;; u32 buffer at #x90000000 (70000 indices): index 69999 holds 80000 (#x00013880)
+                        ((and (>= addr #x90000000) (< addr #x90100000))
+                         (let* ((rel (- addr #x90000000))
+                                (target (* 69999 4)))
+                           (when (and (<= rel target) (< (+ target 3) (+ rel bytes)))
+                             (let ((o (- target rel)))
+                               (setf (aref s o) #x80 (aref s (+ o 1)) #x38
+                                     (aref s (+ o 2)) #x01 (aref s (+ o 3)) #x00))))
+                         1)
+                        ;; u16 buffer at #x91000000 (4 indices): [10, #xFFFF, 42, 7]
+                        ((= addr #x91000000)
+                         (setf (aref s 0) 10 (aref s 1) 0
+                               (aref s 2) #xFF (aref s 3) #xFF
+                               (aref s 4) 42 (aref s 5) 0
+                               (aref s 6) 7 (aref s 7) 0)
+                         1)
+                        (t 0)))))
+            (setf (gfx-ref ig draw kind) (gfx-code draw-kind indexed)
+                  (gfx-ref ig draw first) 0
+                  (gfx-ref ig draw count) 70000
+                  (gfx-ref ig draw vertex-offset) 0
+                  (gfx-ref ig index address) #x90000000
+                  (gfx-ref ig index type) (gfx-code index-type uint32)
+                  (gfx-ref ig primitive restart) 0)
+            (check "dx12 present-max-vertex scans past 65536 indices (70000 -> 80001)"
+                   (present-max-vertex ig) 80001)
+            (setf (gfx-ref ig draw vertex-offset) 100)
+            (check "dx12 present-max-vertex adds positive vertex-offset (80000+100+1)"
+                   (present-max-vertex ig) 80101)
+            (setf (gfx-ref ig draw count) 4
+                  (gfx-ref ig draw vertex-offset) 0
+                  (gfx-ref ig index address) #x91000000
+                  (gfx-ref ig index type) (gfx-code index-type uint16)
+                  (gfx-ref ig primitive restart) 1
+                  (gfx-ref ig primitive restart-index) #xFFFFFFFF)
+            (check "dx12 present-max-vertex skips u16 0xFFFF primitive restart sentinel"
+                   (present-max-vertex ig) 43)
+            (setf (gfx-ref ig primitive restart) 0)
+            (check "dx12 present-max-vertex without restart does not reuse restart scan"
+                   (present-max-vertex ig) 65536)
+            ;; Oversized index draw (in-bytes > #x100000) must clamp to #x100000 without calling present-guest-get
+            (setq get-calls 0)
+            (setf (gfx-ref ig draw count) #x100000
+                  (gfx-ref ig index address) #x92000000
+                  (gfx-ref ig index type) (gfx-code index-type uint32))
+            (check "dx12 present-max-vertex clamps oversized in-bytes to #x100000"
+                   (present-max-vertex ig) #x100000)
+            (check "dx12 present-max-vertex oversized draw skips guest reads"
+                   get-calls 0))
+        (setf (symbol-function 'present-guest-get) orig-get)
+        (present-ibmax-invalidate)))
+
+    ;; 22. DX12 vertex repack/pad exact guest-bytes read, VB-size clamping + underflow guard, and upload-full flag
+    (present-flush p)
+    (present-frame p)
+    (let ((small-code (loop for f in *texfmts*
+                            when (and (not (tf-host f)) (member :vertex (tf-usage f))
+                                      (/= (dx12-format-of (tf-code f) :vertex) 0)
+                                      (> (dx12-format-guest-bytes (tf-code f) :vertex) 0)
+                                      (< (dx12-format-guest-bytes (tf-code f) :vertex) 16))
+                            return (tf-code f)))
+          (orig-get (symbol-function 'present-guest-get))
+          (orig-res (symbol-function 'present-reserve-upload)))
+      (check "found <16B dx12 vertex format" (not (null small-code)) t)
+      (when small-code
+        (let* ((gb (dx12-format-guest-bytes small-code :vertex))
+               (hb (logand (+ (dx12-format-host-bytes small-code :vertex) 3) (lognot 3)))
+               (base #x320000)
+               (vb-end (+ base (* 4 gb)))
+               (max-end 0)
+               (vg (make-gfx)))
+          (unwind-protect
+              (progn
+                ;; Exact guest-byte read: fail if present-guest-get reads past vb-end
+                (setf (symbol-function 'present-guest-get)
+                      (lambda (addr bytes)
+                        (let ((end (+ addr bytes)))
+                          (when (> end max-end) (setq max-end end))
+                          (if (> end vb-end) 0 1))))
+                (setf (gfx-ref vg draw kind) (gfx-code draw-kind direct)
+                      (gfx-ref vg draw count) 4
+                      (gfx-ref vg draw first) 0
+                      (gfx-ref vg draw instances) 1
+                      (gfx-ref vg vertex-binding count) 1
+                      (gfx-ref vg vertex-binding 0 input-rate) (gfx-code input-rate vertex)
+                      *dx12-vrepack-count* 1
+                      (aref *dx12-vrepack-code* 0) small-code
+                      (aref *dx12-vrepack-src-off* 0) 0
+                      (aref *dx12-vrepack-src-stride* 0) gb
+                      (aref *dx12-vrepack-dst-b* 0) 0
+                      (aref *dx12-vrepack-hbytes* 0) hb
+                      (aref *dx12-vrepack-src-addr* 0) base
+                      (aref *dx12-vrepack-src-sz* 0) (* 4 gb))
+                (check "dx12 vrepack exact attr-bytes no over-read" (present-repack-vertex-buffers p vg 4) 1)
+                (check "dx12 vrepack max read equals exact vb end" max-end vb-end)
+                ;; Clamp elem-cnt to src-sz when max-v > src-sz / stride
+                (setf (aref *dx12-vrepack-src-addr* 0) (+ base #x1000)
+                      (aref *dx12-vrepack-src-sz* 0) (* 3 gb)
+                      vb-end (+ base #x1000 (* 3 gb)))
+                (check "dx12 vrepack clamps elem-cnt to src-sz" (present-repack-vertex-buffers p vg 100) 1)
+                (check "dx12 vrepack clamped dst size equals 3*hbytes"
+                       (gfx-ref vg vertex-buffer 0 size) (* 3 hb))
+                ;; Unsigned underflow guard: src-sz < attr-bytes and src-off > 0 underflow refuse cleanly
+                (setf (aref *dx12-vrepack-src-addr* 0) (+ base #x2000)
+                      (aref *dx12-vrepack-src-sz* 0) (max 1 (- gb 1)))
+                (check "dx12 vrepack src-sz < attr-bytes refuses cleanly"
+                       (present-repack-vertex-buffers p vg 4) 0)
+                (setf (aref *dx12-vrepack-src-off* 0) 8
+                      (aref *dx12-vrepack-src-sz* 0) 8)
+                (check "dx12 vrepack src-sz <= src-off refuses cleanly"
+                       (present-repack-vertex-buffers p vg 4) 0)
+                (setf (aref *dx12-vrepack-src-sz* 0) (+ 8 (max 1 (- gb 1))))
+                (check "dx12 vrepack src-off < src-sz < src-off+attr-bytes refuses cleanly"
+                       (present-repack-vertex-buffers p vg 4) 0)
+                (setf (aref *dx12-vrepack-src-off* 0) 0)
+                ;; vpad src-sz clamping, underflow, and src-stride = 0 safety
+                (setf *dx12-vrepack-count* 0
+                      *dx12-vpad-mask* 1
+                      (aref *dx12-vpad-src-stride* 0) 6
+                      (aref *dx12-vpad-dst-stride* 0) 8
+                      (aref *dx12-vpad-src-addr* 0) (+ base #x3000)
+                      (aref *dx12-vpad-src-sz* 0) 4)
+                (check "dx12 vpad src-sz < stride refuses cleanly"
+                       (present-pad-vertex-buffers p vg 4) 0)
+                (setf (aref *dx12-vpad-src-stride* 0) 0
+                      (aref *dx12-vpad-src-sz* 0) 24)
+                (check "dx12 vpad src-stride = 0 refuses cleanly"
+                       (present-pad-vertex-buffers p vg 4) 0)
+                (setf (aref *dx12-vpad-src-stride* 0) 6
+                      (aref *dx12-vpad-src-addr* 0) (+ base #x3400)
+                      (aref *dx12-vpad-src-sz* 0) 18
+                      vb-end (+ base #x3400 18))
+                (check "dx12 vpad clamps elem-cnt to src-sz"
+                       (present-pad-vertex-buffers p vg 100) 1)
+                (check "dx12 vpad clamped dst size equals 3*8"
+                       (gfx-ref vg vertex-buffer 0 size) 24)
+                ;; present-vb-cap clamping on both vrepack and vpad with lowered pr-upload-limit
+                (let ((saved-lim (present::pr-upload-limit p)))
+                  (unwind-protect
+                      (progn
+                        (setf (present::pr-upload-limit p) 32
+                              vb-end (+ base #x100000)
+                              *dx12-vpad-mask* 0
+                              *dx12-vrepack-count* 1
+                              (aref *dx12-vrepack-src-addr* 0) (+ base #x3800)
+                              (aref *dx12-vrepack-src-sz* 0) 0)
+                        (check "dx12 vrepack clamps to present-vb-cap"
+                               (and (= (present-repack-vertex-buffers p vg 100) 1)
+                                    (<= (gfx-ref vg vertex-buffer 0 size) 32))
+                               t)
+                        (setf *dx12-vrepack-count* 0
+                              *dx12-vpad-mask* 1
+                              (aref *dx12-vpad-src-addr* 0) (+ base #x3C00)
+                              (aref *dx12-vpad-src-sz* 0) 0)
+                        (check "dx12 vpad clamps to present-vb-cap"
+                               (and (= (present-pad-vertex-buffers p vg 100) 1)
+                                    (<= (gfx-ref vg vertex-buffer 0 size) 32))
+                               t))
+                    (setf (present::pr-upload-limit p) saved-lim)))
+                ;; Upload exhaustion sets *dx12-upload-full* = 1 for both vrepack and vpad
+                (setf (symbol-function 'present-reserve-upload)
+                      (lambda (pr bytes align flush)
+                        (declare (ignore pr bytes align flush))
+                        #xFFFFFFFF))
+                (setf *dx12-upload-full* 0
+                      *dx12-vrepack-count* 1
+                      (aref *dx12-vrepack-src-addr* 0) (+ base #x4000)
+                      (aref *dx12-vrepack-src-sz* 0) (* 4 gb))
+                (check "dx12 vrepack upload-full returns 0" (present-repack-vertex-buffers p vg 4) 0)
+                (check "dx12 vrepack sets *dx12-upload-full* = 1" *dx12-upload-full* 1)
+                (setf *dx12-upload-full* 0
+                      *dx12-vrepack-count* 0
+                      *dx12-vpad-mask* 1
+                      (aref *dx12-vpad-src-addr* 0) (+ base #x5000)
+                      (aref *dx12-vpad-src-sz* 0) 24)
+                (check "dx12 vpad upload-full returns 0" (present-pad-vertex-buffers p vg 4) 0)
+                (check "dx12 vpad sets *dx12-upload-full* = 1" *dx12-upload-full* 1))
+            (setf *dx12-vrepack-count* 0
+                  *dx12-vpad-mask* 0
+                  *dx12-upload-full* 0
+                  (symbol-function 'present-guest-get) orig-get
+                  (symbol-function 'present-reserve-upload) orig-res)))))
+
+    ;; 24. DX12 present-cbuf-signal preserves cached CBs when present-wpg-tracked-p = 1 and invalidates on write (silent on pass)
+    (let ((orig-gp (symbol-function 'present-guest-put))
+          (gp-n 0))
+      (unwind-protect
+          (progn
+            (setf (symbol-function 'present-guest-put)
+                  (lambda (at addr bytes) (declare (ignore at addr bytes)) (incf gp-n) 1))
+            (present-wpg-set-tracked 1)
+            (present-cbuf-invalidate)
+            (present-reset-upload p)
+            (let ((off1 (present-cbuf-stage p #x880000 256)))
+              (unless (and (/= off1 #xFFFFFFFF) (= gp-n 1))
+                (error "dx12_opt_parity: (24) initial CB stage failed (off=~X gp=~D)" off1 gp-n))
+              ;; Signal with wpg tracked=1 must preserve cached CB
+              (present-cbuf-signal)
+              (let ((off2 (present-cbuf-stage p #x880000 256)))
+                (unless (and (= off2 off1) (= gp-n 1))
+                  (error "dx12_opt_parity: (24) signal wiped CB while wpg tracked (off1=~X off2=~X gp=~D)" off1 off2 gp-n)))
+              ;; Marking the CB page written must invalidate it on next lookup
+              (present-wpg-mark-range #x880000 256)
+              (let ((off3 (present-cbuf-stage p #x880000 256)))
+                (unless (and (/= off3 #xFFFFFFFF) (/= off3 off1) (= gp-n 2))
+                  (error "dx12_opt_parity: (24) wpg write did not invalidate CB (off1=~X off3=~X gp=~D)" off1 off3 gp-n)))))
+        (setf (symbol-function 'present-guest-put) orig-gp)
+        (present-wpg-set-tracked 0)
+        (present-cbuf-invalidate)))
+
+    ;; 25. Hardware write-watch semantics: clock-before-arm, arm-failure non-caching, set-hw 0 reset order (silent on pass)
+    (let ((orig-arm (symbol-function 'present-wpg-arm-guest))
+          (orig-clk (symbol-function 'present-wpg-hw-clock))
+          (orig-rst (symbol-function 'present-wpg-hw-reset))
+          (orig-ws  (symbol-function 'present-wpg-guest-written-since-p))
+          (orig-gp  (symbol-function 'present-guest-put))
+          (mock-clk 10)
+          (arm-rc 1)
+          (rst-n 0)
+          (gp-n 0))
+      (unwind-protect
+          (progn
+            (setf (symbol-function 'present-wpg-hw-clock) (lambda () mock-clk)
+                  (symbol-function 'present-wpg-hw-reset) (lambda () (incf rst-n) nil)
+                  (symbol-function 'present-wpg-guest-written-since-p)
+                  (lambda (a b s) (declare (ignore a b)) (if (= s mock-clk) 0 1))
+                  (symbol-function 'present-wpg-arm-guest)
+                  (lambda (a b) (declare (ignore a b)) (incf mock-clk) arm-rc)
+                  (symbol-function 'present-guest-put)
+                  (lambda (at addr bytes) (declare (ignore at addr bytes)) (incf gp-n) 1))
+            (present-wpg-set-hw 1)
+            (unless (= rst-n 1)
+              (error "dx12_opt_parity: (25) set-hw 1 did not reset hw watch (rst=~D)" rst-n))
+            ;; Clock MUST be captured BEFORE present-wpg-arm-guest runs (10, not 11)
+            (setq mock-clk 10 arm-rc 1)
+            (let ((tok (present-wpg-arm-and-now #x890000 256)))
+              (unless (and (= tok 10) (= mock-clk 11))
+                (error "dx12_opt_parity: (25) clock-before-arm failed (tok=~D clk=~D)" tok mock-clk)))
+            ;; Arm failure (0) must return 0 and prevent caching in CB, vrepack, and ibmax
+            (setq arm-rc 0)
+            (unless (= (present-wpg-arm-and-now #x890000 256) 0)
+              (error "dx12_opt_parity: (25) arm failure did not return 0"))
+            (present-reset-upload p)
+            (present-cbuf-invalidate)
+            (let ((o1 (present-cbuf-stage p #x890000 256))
+                  (o2 (present-cbuf-stage p #x890000 256)))
+              (unless (and (/= o1 #xFFFFFFFF) (/= o2 #xFFFFFFFF) (= gp-n 2))
+                (error "dx12_opt_parity: (25) arm failure cached CB (o1=~X o2=~X gp=~D)" o1 o2 gp-n)))
+            (present-ibmax-invalidate)
+            (present-ibmax-store #x891000 16 2 99 0)
+            (unless (= (present-ibmax-lookup p #x891000 16 2) #xFFFFFFFF)
+              (error "dx12_opt_parity: (25) wseen=0 cached ibmax"))
+            (present-vrepack-store p #x892000 64 16 1 4 128 0 0)
+            (multiple-value-bind (vhit vslot) (present-vrepack-lookup p #x892000 16 1 4)
+              (declare (ignore vslot))
+              (unless (= vhit #xFFFFFFFF)
+                (error "dx12_opt_parity: (25) wseen=0 cached vrepack")))
+            ;; Disabling set-hw 0 MUST invoke present-wpg-hw-reset BEFORE clearing pwpg-hw
+            (let ((before rst-n))
+              (present-wpg-set-hw 0)
+              (unless (= rst-n (+ before 1))
+                (error "dx12_opt_parity: (25) set-hw 0 skipped hw-reset (before=~D after=~D)" before rst-n)))
+            ;; Transitioning set-hw 1 -> set-tracked 1 MUST reset hw watch and clear pwpg-hw -> 0
+            (present-wpg-set-hw 1)
+            (let ((before rst-n))
+              (present-wpg-set-tracked 1)
+              (unless (and (= rst-n (+ before 1))
+                           (= (present::pwpg-hw present::*present-wpg*) 0)
+                           (= (present-wpg-tracked-p) 1))
+                (error "dx12_opt_parity: (25) set-hw 1 -> set-tracked 1 transition failed (rst=~D/~D hw=~D trk=~D)"
+                       before rst-n (present::pwpg-hw present::*present-wpg*) (present-wpg-tracked-p)))))
+        (setf (symbol-function 'present-wpg-arm-guest) orig-arm
+              (symbol-function 'present-wpg-hw-clock) orig-clk
+              (symbol-function 'present-wpg-hw-reset) orig-rst
+              (symbol-function 'present-wpg-guest-written-since-p) orig-ws
+              (symbol-function 'present-guest-put) orig-gp)
+        (present-wpg-set-hw 0)
+        (present-cbuf-invalidate)))
+
     (present-close)
     (format t "PASS: dx12_opt_parity~%")))
 

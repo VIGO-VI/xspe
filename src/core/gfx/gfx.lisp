@@ -372,7 +372,7 @@
   ;; per-fragment tests
   (depth (:part :fragment-shader)
     (test u1) (write u1) (compare (enum compare-op)) (bounds-test u1) (bounds-min f32) (bounds-max f32 1.0)
-    (kind (enum depth-kind)) (source-constant u1) (constant u16)) ; SOURCE-CONSTANT: CONSTANT is tested, not the pixel's
+    (kind (enum depth-kind)) (source-constant u1) (constant u16) (early-z u1)) ; SOURCE-CONSTANT: CONSTANT is tested, not the pixel's
   (stencil (:part :fragment-shader)
     (test u1))
   (alpha-test (:part :fragment-shader)                  ; RSX; Vulkan: a discard in the fragment shader
@@ -466,7 +466,11 @@
     (alpha-a u8) (alpha-b u8) (alpha-c u8) (alpha-d u8) (alpha-bias u8) (alpha-sub u1) (alpha-scale u8)
     (alpha-clamp u1) (alpha-dest u8)
     (konst-color u8) (konst-alpha u8) (ras u8) (ras-swap u8) (tex-swap u8) (texture u8) (coordinate u8)
-    (texture-enable u1))
+    (texture-enable u1)
+    ;; INDIRECT is the displacement map plus one, zero for a direct sample.
+    ;; S/T scales and the two rows acting on A,B,G are normalized f32 words.
+    (indirect u8) (ind-coord u8) (ind-bias u8) (ind-s u32) (ind-t u32)
+    (ind-sa u32) (ind-sb u32) (ind-sg u32) (ind-ta u32) (ind-tb u32) (ind-tg u32))
   ;; GX's swap tables: the channel (0 r, 1 g, 2 b, 3 a) each output channel takes
   (tev-swap (:index 4 :part :fragment-shader)
     (r u8) (g u8 1) (b u8 2) (a u8 3))
@@ -619,7 +623,7 @@
   ;; without alpha gets ALPHA1, or ALPHA0 for a clear 1-bit alpha, and with
   ;; BLACK-CLEAR 0 when its colour is black (the GS's TEXA); TILE-MODE the amd-tiled layout's mode, or the
   ;; block-linear layout's block (TEXTURE-LAYOUT)
-  (texture (:index 20 :binding t)
+  (texture (:index 32 :binding t)
     (enable u1) (kind (enum texture-kind)) (format u32) (address u64) (layout (enum texture-layout))
     (pitch u32) (width u16) (height u16) (depth u16 1) (levels u8 1) (border u1)
     (layers u16 1) (base-layer u16) (base-level u8) (samples u8 1)
@@ -629,7 +633,7 @@
     (clut-format u32) (clut-address u64) (clut-layout (enum texture-layout)) (clut-pitch u32)
     (clut-offset u16) (function (enum texture-function) 1) (use-alpha u1 1) (zero-discard u1)
     (alpha0 u8) (alpha1 u8 #x80) (black-clear u1) (tile-mode u8))
-  (sampler (:index 20 :binding t)                       ; element i samples texture i
+  (sampler (:index 32 :binding t)                       ; element i samples texture i
     (address-u (enum address-mode)) (address-v (enum address-mode)) (address-w (enum address-mode))
     (min-filter (enum filter)) (mag-filter (enum filter)) (mipmap-mode (enum mipmap-mode))
     (lod-bias f32) (min-lod f32) (max-lod f32 1000.0) (anisotropy f32 1.0)
@@ -656,7 +660,9 @@
   ;; events
   (draw (:event t)
     (serial u32) (kind (enum draw-kind)) (count u32) (instances u32) (first u32) (vertex-offset s32)
-    (first-instance u32) (buffer u64) (offset u64) (draw-count u32) (stride u32))
+    (first-instance u32) (buffer u64) (offset u64) (draw-count u32) (stride u32)
+    (count-buffer u64) (count-offset u64)
+    (upload-stamp u64)) ; 0 for independent buffers, otherwise upload generation + 1
   (clear (:event t)
     (serial u32) (aspects u4)                           ; bit 0 colour, 1 depth, 2 stencil
     (write-mask u4 #xF)                                 ; colour channels written (RSX), bits R G B A
@@ -672,7 +678,16 @@
     (base-x u32) (base-y u32) (base-z u32)
     (block-x u32) (block-y u32) (block-z u32)
     (shared-memory u32)
-    (buffer u64) (offset u64)))
+    (buffer u64) (offset u64))
+  (copy-image (:event t)                                ; a GPU-to-GPU image subrect copy / blit
+    (serial u32)
+    (src-image u32) (dst-image u32)
+    (dst-x u32) (dst-y u32) (dst-w u32) (dst-h u32)
+    (src-x u32) (src-y u32) (src-w u32) (src-h u32)
+    (dst-layer u32) (src-layer u32)
+    (filter (enum filter)))
+  (copy-buffer (:event t)                               ; GPU-to-GPU linear buffer copy
+    (serial u32) (dst u64) (dst-offset u64) (src u64) (src-offset u64) (bytes u64)))
 
 ;;; ---- for matchers ----------------------------------------------------------------------------------
 
@@ -784,8 +799,17 @@
 
 (defgfxop draw-indirect ((kind (enum draw-kind)) (buffer u64) (offset u64) (draw-count u32) (stride u32))
   "DRAW-COUNT draws whose parameters are read from BUFFER at OFFSET, STRIDE apart"
-  (setf (gs draw kind) kind (gs draw buffer) buffer (gs draw offset) offset
-        (gs draw draw-count) draw-count (gs draw stride) stride)
+  (setf (gs draw upload-stamp) 0 (gs draw kind) kind (gs draw buffer) buffer (gs draw offset) offset
+        (gs draw draw-count) draw-count (gs draw stride) stride
+        (gs draw count-buffer) 0 (gs draw count-offset) 0)
+  (setf (gs draw serial) (wrap 32 (+ (gs draw serial) 1))))
+
+(defgfxop draw-indirect-count ((kind (enum draw-kind)) (buffer u64) (offset u64)
+                               (count-buffer u64) (count-offset u64) (max-draw-count u32) (stride u32))
+  "Up to MAX-DRAW-COUNT draws (actual count at COUNT-BUFFER + COUNT-OFFSET) from BUFFER + OFFSET, STRIDE apart"
+  (setf (gs draw upload-stamp) 0 (gs draw kind) kind (gs draw buffer) buffer (gs draw offset) offset
+        (gs draw count-buffer) count-buffer (gs draw count-offset) count-offset
+        (gs draw draw-count) max-draw-count (gs draw stride) stride)
   (setf (gs draw serial) (wrap 32 (+ (gs draw serial) 1))))
 
 (defgfxop clear ((aspects u4) (attachment u8) (r f32) (g f32) (b f32) (a f32) (depth f32) (stencil u32)
@@ -830,6 +854,31 @@
   (setf (gs dispatch kind) (gfx-code dispatch-kind indirect)
         (gs dispatch buffer) buffer (gs dispatch offset) offset)
   (setf (gs dispatch serial) (wrap 32 (+ (gs dispatch serial) 1))))
+
+(defgfxop copy-image ((src-image u32) (dst-image u32)
+                      (dst-x u32) (dst-y u32) (dst-w u32) (dst-h u32)
+                      (src-x u32) (src-y u32) (src-w u32) (src-h u32)
+                      (dst-layer u32) (src-layer u32) (filter (enum filter)))
+  "GPU-to-GPU subrect copy or filtered blit from SRC-IMAGE into DST-IMAGE"
+  (setf (gs copy-image src-image) src-image (gs copy-image dst-image) dst-image
+        (gs copy-image dst-x) dst-x (gs copy-image dst-y) dst-y
+        (gs copy-image dst-w) dst-w (gs copy-image dst-h) dst-h
+        (gs copy-image src-x) src-x (gs copy-image src-y) src-y
+        (gs copy-image src-w) src-w (gs copy-image src-h) src-h
+        (gs copy-image dst-layer) dst-layer (gs copy-image src-layer) src-layer
+        (gs copy-image filter) filter)
+  (setf (gs copy-image serial) (wrap 32 (+ (gs copy-image serial) 1))))
+
+(defgfxop condition ((mode (enum condition-mode)) (invert u1) (address u64) (buffer u64) (offset u64))
+  "Set conditional rendering / predication state for subsequent draws"
+  (setf (gs condition mode) mode (gs condition invert) invert
+        (gs condition address) address (gs condition buffer) buffer (gs condition offset) offset))
+(defgfxop copy-buffer ((dst u64) (dst-offset u64) (src u64) (src-offset u64) (bytes u64))
+  "GPU-to-GPU linear buffer copy of BYTES from SRC+SRC-OFFSET to DST+DST-OFFSET"
+  (setf (gs copy-buffer dst) dst (gs copy-buffer dst-offset) dst-offset
+        (gs copy-buffer src) src (gs copy-buffer src-offset) src-offset
+        (gs copy-buffer bytes) bytes)
+  (setf (gs copy-buffer serial) (wrap 32 (+ (gs copy-buffer serial) 1))))
 
 ;;; ---- topologies a host does not have -----------------------------------------------------------
 ;;;
@@ -1103,7 +1152,11 @@
                        max-v))
          (need (max 16 (* (the u64 (max 16 stride)) elem-cnt))))
     (declare (type u64 sz need) (type u32 stride elem-cnt))
-    (the u32 (min cap (if (and (> sz 0) (<= sz cap)) sz need)))))
+    (let ((small (min #x100000 cap)))
+      (declare (type u32 small))
+      (the u32 (min cap (cond ((and (> sz 0) (<= sz small)) sz)
+                              ((> sz 0) (min sz need))
+                              (t need)))))))
 
 (defun gfx-overlay-ndc-rect (x0 y0 w h pw ph lower-left)
   "Compute NDC quad bounds for rectangle (X0, Y0, W, H) in PW x PH -> (values nx0 ny0 nx1 ny1)."
@@ -1321,11 +1374,13 @@
                           (ash (the u64 db-en) 16)
                           (ash (the u64 (if (/= (gfx-depth-test g) 0) 1 0)) 17)
                           (ash (the u64 (if (/= (gfx-depth-write g) 0) 1 0)) 18)
+                          (ash (the u64 (if (/= (gfx-ref g raster discard) 0) 1 0)) 19)
                           (ash (the u64 (logand (gfx-depth-compare g) #xF)) 20)
                           (ash (the u64 st-en) 24)
                           (ash (the u64 lo-en) 25)
                           (ash (the u64 (logand nrtv #xF)) 26)
                           (ash (the u64 (if (/= (gfx-multisample-alpha-to-coverage g) 0) 1 0)) 30)
+                          (ash (the u64 (if (/= (gfx-ref g stream-out enable) 0) 1 0)) 31)
                           (ash (the u64 (logand sample-count #xFF)) 32)
                           (ash (the u64 (logand (gfx-depth-target-format g) #xFFFF)) 40)))
          (packed1 (logior (the u64 (gfx-multisample-sample-mask g))
@@ -1334,6 +1389,16 @@
     (macrolet ((mix (v) `(setq h (wrap 64 (* (logxor h (the u64 ,v)) +gfx-fnv-prime+)))))
       (mix (gfx-ref g program 0 identity))
       (mix (gfx-ref g program 1 identity))
+      (let ((tcs (gfx-ref g program 2 identity))
+            (tes (gfx-ref g program 3 identity))
+            (gs (gfx-ref g program 4 identity))
+            (pp (gfx-ref g primitive patch-points)))
+        (declare (type u64 tcs tes gs) (type u8 pp))
+        (when (or (/= tcs 0) (/= tes 0) (/= gs 0) (= (gfx-primitive-topology g) (gfx-code topology patch-list)))
+          (mix tcs)
+          (mix tes)
+          (mix gs)
+          (mix pp)))
       (mix packed0)
       (mix packed1)
       (when (/= db-en 0)
@@ -1811,25 +1876,31 @@
 (defconstant +gfx-writeback-chunk+ (* 8 1024 1024))
 (defconstant +gfx-writeback-align+ 16)
 
+(declaim (type u32 *gfx-writeback-limit* *gfx-writeback-chunk* *gfx-writeback-align*))
+;; Initial geometry of the reference presenter. Vulkan publishes the allocation at open.
+(defparameter *gfx-writeback-limit* +gfx-writeback-limit+)
+(defparameter *gfx-writeback-chunk* +gfx-writeback-chunk+)
+(defparameter *gfx-writeback-align* +gfx-writeback-align+)
+
 (defun gfx-readback-tile-w (w h px-bytes)
   "Tile width for reading back a W x H x PX-BYTES image within +GFX-WRITEBACK-LIMIT+."
   (declare (type (unsigned-byte 32) w h px-bytes))
   (let ((w64 w) (h64 h) (px64 (max 1 px-bytes)))
     (declare (type (unsigned-byte 64) w64 h64 px64))
-    (if (<= (* w64 h64 px64) +gfx-writeback-limit+)
+    (if (<= (* w64 h64 px64) *gfx-writeback-limit*)
         w
-        (max 1 (min w (floor +gfx-writeback-chunk+ px64))))))
+        (max 1 (min w (floor *gfx-writeback-chunk* px64))))))
 
 (defun gfx-readback-tile-h (w h px-bytes)
   "Tile height paired with GFX-READBACK-TILE-W."
   (declare (type (unsigned-byte 32) w h px-bytes))
   (let ((w64 w) (h64 h) (px64 (max 1 px-bytes)))
     (declare (type (unsigned-byte 64) w64 h64 px64))
-    (if (<= (* w64 h64 px64) +gfx-writeback-limit+)
+    (if (<= (* w64 h64 px64) *gfx-writeback-limit*)
         h
         (let ((tw64 (gfx-readback-tile-w w h px-bytes)))
           (declare (type (unsigned-byte 64) tw64))
-          (max 1 (min h (floor +gfx-writeback-chunk+ (* tw64 px64))))))))
+          (max 1 (min h (floor *gfx-writeback-chunk* (* tw64 px64))))))))
 
 (defun gfx-direct-upload-eligible-p (has-direct-upload is-depth is-rt is-3d is-cube format-ok)
   "Non-nil when a texture may use a backend's direct CPU-to-GPU upload path
@@ -1852,7 +1923,7 @@
   (and (/= (logand caps +gfx-cap-astc-ldr+) 0)
        (/= is-astc-fmt 0)))
 
-(defun gfx-writeback-batch-fit (cur size &optional (align +gfx-writeback-align+) (limit +gfx-writeback-limit+))
+(defun gfx-writeback-batch-fit (cur size &optional (align *gfx-writeback-align*) (limit *gfx-writeback-limit*))
   "Aligned byte offset in [0, LIMIT) for a SIZE-byte readback after CUR, or #xFFFFFFFF when it does not fit."
   (declare (type (unsigned-byte 32) cur size align limit))
   (if (or (= size 0) (= align 0) (> size limit))
@@ -1864,7 +1935,7 @@
             (logand aligned #xFFFFFFFF)
             #xFFFFFFFF))))
 
-(defun gfx-writeback-batch-pack (sizes count offsets &optional (align +gfx-writeback-align+) (limit +gfx-writeback-limit+))
+(defun gfx-writeback-batch-pack (sizes count offsets &optional (align *gfx-writeback-align*) (limit *gfx-writeback-limit*))
   "Pack leading readback byte sizes from SIZES[0..COUNT-1] into non-overlapping ALIGN-aligned OFFSETS within LIMIT.
 Returns the number of packed items."
   (declare (type (simple-array (unsigned-byte 32) (32)) sizes offsets)

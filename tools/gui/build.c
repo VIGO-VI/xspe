@@ -45,6 +45,8 @@
 #define GUI_VERSION "unknown"
 #endif
 
+static const char *cc_libc; /* BuildOpts' xcc_libc when the compiler is xcc */
+
 /* ---- the log ---- */
 
 static void say(void *user, const char *kind, const char *text)
@@ -268,8 +270,16 @@ static char *target_name(Graph *g, Target *t)
 		   prop_or(g, t, "SUFFIX", sh ? SHLIB_SUFFIX : t->kind == TGT_EXE ? EXE_SUFFIX : ""));
 }
 
+static const char *installed_tool(Graph *g, Target *t)
+{
+	return !strcmp(t->name, "ctil") ? cmk_get(g->m, "__gui_ctil") : NULL;
+}
+
 static char *target_file(Graph *g, Target *t)
 {
+	const char *installed = installed_tool(g, t);
+	if (installed && *installed)
+		return xstrdup(installed);
 	char *name = target_name(g, t);
 	const char *dir = prop_or(g, t, t->kind == TGT_SHARED ? "LIBRARY_OUTPUT_DIRECTORY" : "RUNTIME_OUTPUT_DIRECTORY", "");
 	char *in = path_is_abs(dir) ? xstrdup(dir) : *dir ? cat(t->bindir, "/", dir) : xstrdup(t->bindir);
@@ -278,7 +288,6 @@ static char *target_file(Graph *g, Target *t)
 	return f;
 }
 
-#ifdef __APPLE__
 static int prop_is_true(const char *s)
 {
 	char b[8];
@@ -288,7 +297,6 @@ static int prop_is_true(const char *s)
 	b[i] = 0;
 	return !strcmp(b, "ON") || !strcmp(b, "TRUE") || !strcmp(b, "YES") || !strcmp(b, "1");
 }
-#endif
 
 /* the link's words that make a shared library: Mach-O's install name is INSTALL_NAME_DIR's when the build has it
    (BUILD_WITH_INSTALL_NAME_DIR), else @rpath's; ELF's is the soname */
@@ -476,6 +484,12 @@ static Node *target_node(Graph *g, Target *t)
 		if (g->nodes[i]->tg == t && (g->nodes[i]->kind == N_LINK || g->nodes[i]->kind == N_CUSTOM ||
 					     g->nodes[i]->kind == N_GROUP))
 			return g->nodes[i];
+	const char *installed = installed_tool(g, t);
+	if (installed && *installed) {
+		Node *n = node_new(g, N_GROUP);
+		n->tg = t;
+		return n;
+	}
 	if (t->kind == TGT_CUSTOM) {
 		Node *n = node_new(g, N_CUSTOM);
 		n->tg = t;
@@ -670,6 +684,15 @@ static Node *target_node(Graph *g, Target *t)
 		const char *id = cmk_get(g->m, "CMAKE_C_COMPILER_ID");
 		if (id && !strcmp(id, "XCC"))
 			strs_push(&a, "-static");
+#if defined(__ANDROID__) && defined(__aarch64__)
+		const char *prefix = cmk_get(g->m, "XSPE_PREFIX");
+		if (id && !strcmp(id, "XCC") && prefix && !strcmp(t->name, prefix))
+			strs_push(&a, "--aot-shared");
+#endif
+		if (cc_libc) {
+			strs_push(&a, "--libc-dir");
+			strs_push(&a, cc_libc);
+		}
 		for (size_t k = 0; k < n->objs.n; k++)
 			strs_push(&a, n->objs.v[k]);
 		strs_push(&a, "-o");
@@ -1138,7 +1161,7 @@ static int cc_works(const char *cc, const char *out, int next)
 		return 1;
 	}
 	fclose(f);
-	char *argv[] = {(char *)cc, "-o", exe, src, NULL};
+	char *argv[] = {(char *)cc, "-o", exe, src, cc_libc ? "--libc-dir" : NULL, (char *)cc_libc, NULL};
 	char *said = NULL, *wrong = NULL;
 	rc = run_capture(argv, NULL, &said, &wrong, 0);
 	/* gcc without a word: the cc1 that it started ended before main, as Windows found no DLL for it (0xC0000135) */
@@ -1183,6 +1206,7 @@ static struct {
 	int first;	 /* its folder comes first on the PATH before it runs */
 	char layer[PATH_MAX];
 	int broken;
+	int allow_llvm22, refused_llvm22;
 } cc_search;
 
 static int cc_takes(const char *path)
@@ -1199,6 +1223,17 @@ static int cc_takes(const char *path)
 			snprintf(cc_search.layer, sizeof cc_search.layer, "%s", path);
 		printf("-- passed over: %s makes programs of MSYS2 or Cygwin, not of Windows\n", path);
 		return 0;
+	}
+	/* Mirror xspe_compiler_check in cmake/compilercheck.cmake only for automatic discovery.
+	   An explicit compiler goes through the project's own diagnostic. */
+	if (cc_search.out && !cc_search.allow_llvm22) {
+		char id[64], ver[64];
+		compiler_id(path, id, sizeof id, ver, sizeof ver);
+		if (!strcmp(id, "Clang") && strtoul(ver, NULL, 10) == 22) {
+			cc_search.refused_llvm22 = 1;
+			printf("-- passed over: %s (Clang %s miscompiles AVX-512 vector shifts)\n", path, ver);
+			return 0;
+		}
 	}
 	if (cc_search.out && cc_works(path, cc_search.out, 1)) {
 		cc_search.broken++;
@@ -1275,11 +1310,19 @@ static Cmk *configure(const BuildOpts *o, char **ccp)
 	uname(&u);
 	/* the compiler a -D CMAKE_C_COMPILER=... names (CMake's own way), else cc, gcc or clang, else xcc */
 	const char *ccdef = NULL;
-	for (const char **d = o->defs; d && *d; d++)
-		if (!strncmp(*d, "CMAKE_C_COMPILER=", 17))
-			ccdef = *d + 17;
 	char *cc = NULL;
 	memset(&cc_search, 0, sizeof cc_search);
+	cc_libc = NULL; /* a configure() before this one may have found xcc */
+	for (const char **d = o->defs; d && *d; d++) {
+		const char *eq = strchr(*d, '=');
+		if (!eq)
+			continue;
+		size_t n = strcspn(*d, ":=");
+		if (n == strlen("CMAKE_C_COMPILER") && !strncmp(*d, "CMAKE_C_COMPILER", n))
+			ccdef = eq + 1;
+		else if (n == strlen("XSPE_ALLOW_LLVM22") && !strncmp(*d, "XSPE_ALLOW_LLVM22", n))
+			cc_search.allow_llvm22 = prop_is_true(eq + 1);
+	}
 	if (ccdef && !strcmp(ccdef, "xcc")) {
 		cc = find_xcc(o->self);
 	} else if (ccdef && *ccdef) {
@@ -1295,15 +1338,18 @@ static Cmk *configure(const BuildOpts *o, char **ccp)
 			cc_search.first = 1;
 			cc = find_cc(names, n, bins);
 		}
-		if (!cc && !cc_search.layer[0]) {
+		if (!cc && (!cc_search.layer[0] || cc_search.refused_llvm22)) {
 			cc = find_xcc(o->self);
 			if (cc)
 				printf("-- no cc, gcc or clang %s: the C compiler is xcc, %s\n",
-				       cc_search.broken ? "that works is on the PATH" : "is on the PATH", cc);
+				       cc_search.broken || cc_search.refused_llvm22 ? "that works is on the PATH" : "is on the PATH", cc);
 		}
 	}
 	if (!cc) {
-		if (cc_search.layer[0])
+		if (cc_search.refused_llvm22)
+			printf("error: no usable C compiler: Clang 22 was refused and no xcc was found beside this program or on the PATH. "
+			       "Use Clang 23 or later or GCC, or pass -D XSPE_ALLOW_LLVM22=ON to accept the AVX-512 risk.\n");
+		else if (cc_search.layer[0])
 			printf("error: %s makes programs of MSYS2 or Cygwin, not of Windows, and so no kit. Install a C compiler for "
 			       "Windows, MSYS2's of UCRT64 (pacman -S mingw-w64-ucrt-x86_64-gcc) or llvm-mingw, and put the folder of "
 			       "its gcc.exe or clang.exe on the PATH\n",
@@ -1322,6 +1368,7 @@ static Cmk *configure(const BuildOpts *o, char **ccp)
 	char id[64], ver[64];
 	compiler_id(cc, id, sizeof id, ver, sizeof ver);
 	printf("-- the C compiler: %s (%s %s)\n", cc, id, ver);
+	cc_libc = !strcmp(id, "XCC") && o->xcc_libc && *o->xcc_libc ? o->xcc_libc : NULL;
 	if (cc_works(cc, o->out, 0)) {
 		cmk_free(m);
 		free(cc);
@@ -1337,7 +1384,15 @@ static Cmk *configure(const BuildOpts *o, char **ccp)
 		cmk_set(m, bdirs[i], o->out);
 	cmk_set(m, "PROJECT_NAME", "xspe");
 	cmk_set(m, "CMAKE_COMMAND", o->self);
+#ifdef __ANDROID__
+	size_t parent, last;
+	char tool[PATH_MAX];
+	path_split(o->self, 0, &parent, &last);
+	if (parent && prog_at(o->self, parent, "libctil.so", 0, prog_runs, tool, sizeof tool))
+		cmk_set(m, "__gui_ctil", tool);
+#endif
 	cmk_set(m, "CMAKE_C_COMPILER", cc);
+	cmk_set(m, "__gui_xcc_libc", cc_libc ? cc_libc : "");
 	cmk_set(m, "CMAKE_C_COMPILER_LOADED", "1"); /* it works: the CMake files ask it what this system has */
 	cmk_set(m, "CMAKE_C_COMPILER_ID", id);
 	cmk_set(m, "CMAKE_C_COMPILER_VERSION", ver);

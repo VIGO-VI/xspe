@@ -46,7 +46,7 @@ areas, before `src/isel` (whose pairs use it).
 | `texup.lisp` | generic Vulkan texture upload, detile/decode/repack staging, render-target alias/crop lookup, view/format/corner helpers, and mip/slice/band cache-sync orchestration (`present-vk-tex-*`, `present-upload-region-body`, `present-tex-cache-sync`) |
 | `vkhook.lisp` | what the shared replay layer (`src/core/gfx/pairtab.lisp`, `replay.lisp`: `present-replay-*`) asks of its host, as Vulkan's calls: the `rh-*` macros |
 | `dx12hook.lisp` | what the shared replay layer (`src/core/gfx/pairtab.lisp`, `replay.lisp`: `present-replay-*`) asks of its host, as Direct3D 12's calls: the `rh-*` macros |
-| `vkgfx.lisp` | guest-agnostic `core:gfx` + `core:grv` Vulkan draw and compute replay layer (`vkgfx`, `*vkgfx*`, `present-vkgfx-module`, `-texture-image`, `-prepare-textures`, `-stage-draw-data`, `-draw`, `-dispatch`) |
+| `vkgfx.lisp` | guest-agnostic `core:gfx` + `core:grv` Vulkan draw and compute replay layer (`vkgfx`, `*vkgfx*`, `present-vkgfx-module`, `-texture-image`, `-prepare-textures`, `-stage-draw-data`, `-draw`, `-dispatch`). Cross-backend compute descriptor contract: Vulkan reuses one persistent empty set when a dispatch has zero image writes and dynamically grows per-slot descriptor pools bounded by `P.cap.comp_sets_max` (`vulkan/capacity.h`) reset on slot fence retire; DX12 derives per-slot compute UAV tables (`P.limits.cs_uav_tables_per_slot`) and scratch sizes from `D3D12_RESOURCE_BINDING_TIER` and device budget (`common/present_limits.h`); Metal binds per-encoder `MTL4ArgumentTable`s directly with budget-derived residency capacity |
 | `spvadapt.lisp` | SPIR-V shader interface type adapter (`present-spv-adapt-interface`) rewriting float-typed translated modules for UINT/SINT vertex attributes, colour targets, textures, and vertex position swizzles |
 | `raster.lisp` | Vulkan compute rasterizer primitives (`present-raster-memory`, `-module-pipeline`, `-block`, `-block-data`, `-dispatch`, `-upload*`, `-read`, `-output`, `-hash-*`) over `host-vkp-raster-*` |
 | `sxspr.lisp` | the PS1's VRAM on the card, for Vulkan, `amdgpu`, `sw`, `adreno`, and `i915`: opened (`present-raster-open`), and the display area shown out of it (`present-raster-show`) |
@@ -84,7 +84,7 @@ and the PS2 show the pictures their display circuits make
 
 ### Textures for the shader translation
 
-Set 0 of the pipeline layout holds the textures: 20 combined image
+Set 0 of the pipeline layout holds the textures: 32 combined image
 samplers, put there by the cheapest plan of the gfx DESCRIPTOR op the
 device takes (src/isa/vk/sampler.lisp `vk-emit-descriptors`, VK-OP-CASE):
 pushed per draw (vkCmdPushDescriptorSet, `VK_KHR_push_descriptor`) or,
@@ -102,7 +102,7 @@ render target read as a texture in DEPTH_STENCIL_READ_ONLY_OPTIMAL.
 | `(present-texture-kind rsx u)` | the canonical `texture-kind`: none 0, d2 1, d3 2, cube 3, d2-shadow 4, cube-shadow 5 (1D is d2; shadow: Depth=1 images, `OpImageSampleDref*`) |
 | `(present-texture-control rsx u)` | bits 0..3 BX2 (x*2-1) of R G B A, 4..7 signed, 8..11 sRGB to linear (what no view format does), 12 unnormalised coordinates (divide by the size), 13 alpha kill |
 | `(present-prepare-textures p rsx mask)` | before the rendering: uploads, layouts of the units in MASK, those the programs sample (present-draw calls it) |
-| `(present-bind-textures p rsx mask)` | after the pipeline: set 0's units in MASK (present-draw passes #xFFFFF until the programs give their mask) |
+| `(present-bind-textures p rsx mask)` | after the pipeline: set 0's units in MASK (present-draw passes #xFFFFFFFF until the programs give their mask) |
 | `(present-texture-view u)`, `(present-texture-sampler u)` | this draw's handles |
 
 ## Using it

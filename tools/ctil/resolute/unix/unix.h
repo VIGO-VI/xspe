@@ -230,6 +230,10 @@ uint32_t CTIL_N(host_code_commit)(const uint8_t *buf, uint32_t len);
 uint32_t CTIL_N(host_code_used)(void);
 uint32_t CTIL_N(host_code_fault_off)(void);
 uint64_t CTIL_N(host_code_fault_reg)(uint32_t r);
+uint32_t CTIL_N(host_code_fault_retired)(void);
+uint64_t CTIL_N(host_code_fault_vreg_lo)(uint32_t r);
+uint64_t CTIL_N(host_code_fault_vreg_hi)(uint32_t r);
+void CTIL_N(host_code_fastmem_set)(uint8_t on);
 uint32_t CTIL_N(host_code_run)(uint32_t entry, void *cpu);
 /* a block with prefix exits (src/rec/block.lisp): FIT, the most instructions it may run, its third argument */
 uint32_t CTIL_N(host_code_run_upto)(uint32_t entry, void *cpu, uint32_t fit);
@@ -771,6 +775,21 @@ void CTIL_N(host_fmem_unalias)(uint32_t to, uint32_t size);
  * -> 0, or -1 with nothing changed */
 int32_t CTIL_N(host_mem_guard)(uint32_t ea, uint32_t size, uint8_t on);
 int32_t CTIL_N(host_wmem_guard)(uint64_t ea, uint64_t size, uint8_t on);
+uint32_t CTIL_N(host_wmem_watch_supported)(void);
+int32_t CTIL_N(host_wmem_watch_arm)(uint64_t pa, uint64_t bytes);
+uint64_t CTIL_N(host_wmem_watch_clock)(void);
+uint32_t CTIL_N(host_wmem_watch_written_since_p)(uint64_t pa, uint64_t bytes, uint64_t since);
+void CTIL_N(host_wmem_watch_note_write)(uint64_t pa, uint64_t bytes);
+void CTIL_N(host_wmem_watch_reset)(void);
+void CTIL_N(host_gpuown_mbox_arm)(uint32_t unit_who, uint8_t on);
+void CTIL_N(host_gpuown_mbox_enter_gpu)(void);
+uint32_t CTIL_N(host_gpuown_mbox_leave_gpu)(void);
+uint32_t CTIL_N(host_gpuown_mbox_pending_p)(void);
+uint32_t CTIL_N(host_gpuown_mbox_submit)(uint64_t pa, uint32_t is_write);
+uint32_t CTIL_N(host_gpuown_mbox_take)(void);
+uint64_t CTIL_N(host_gpuown_mbox_pa)(void);
+uint32_t CTIL_N(host_gpuown_mbox_write)(void);
+void CTIL_N(host_gpuown_mbox_reply)(uint32_t res);
 /* host OS virtual-memory page size in bytes (power of two, >= 4096) */
 uint64_t CTIL_N(host_page_size)(void);
 
@@ -1034,6 +1053,7 @@ void CTIL_N(host_wait_run)(uint64_t ns, uint8_t way, uint32_t mhz);
  * in the reservation. The description masks each address to the space's
  * bits before the access. Its accesses are little-endian. */
 extern uint8_t *CTIL_N(wmem) CTIL_KIT_GLOBAL;
+extern uint64_t CTIL_N(wmem_mask) CTIL_KIT_GLOBAL;
 #if CTIL_SOFT_ALIAS
 /* its software page table, as guest memory's (fmem_soft): a plain load of the pointer, an acquire fence once seen */
 extern uint8_t ***CTIL_N(wmem_soft) CTIL_KIT_GLOBAL;
@@ -1065,6 +1085,7 @@ static inline uint8_t *CTIL_N(wmem_span)(uint64_t ea, uint32_t n)
 #else
 CTIL_INLINE uint8_t *CTIL_N(wmem_at)(uint64_t ea)
 {
+	ea &= CTIL_N(wmem_mask);
 #if CTIL_SOFT_ALIAS
 	uint8_t ***l1 = __atomic_load_n(&CTIL_N(wmem_soft), __ATOMIC_RELAXED);
 	if (__builtin_expect(l1 != NULL, 0)) {
@@ -1085,6 +1106,7 @@ CTIL_INLINE uint8_t *CTIL_N(wmem_at)(uint64_t ea)
 
 CTIL_INLINE uint8_t *CTIL_N(wmem_span)(uint64_t ea, uint32_t n)
 {
+	ea &= CTIL_N(wmem_mask);
 #if CTIL_SOFT_ALIAS
 	uint8_t ***l1 = __atomic_load_n(&CTIL_N(wmem_soft), __ATOMIC_RELAXED);
 	if (__builtin_expect(l1 != NULL, 0)) {

@@ -169,6 +169,7 @@
   (gfx-win-reset)
   (gfx-win-wb-reset)
   (gfx-so-reset)
+  (present-wpg-set-hw 0)
   nil)
 
 (defun present-upload-chunk-at (p at)
@@ -636,17 +637,18 @@
   (declare (type present p))
   (or (< (pr-pipe-count p) (present-pipelines)) (< (pr-pipe-retired-count p) (present-pipelines))))
 
-(defun present-pipeline-store (p key handle &optional (vs 0) (fs 0))
+(defun present-pipeline-store (p key handle &optional (vs 0) (fs 0) (tcs 0) (tes 0))
   "keep HANDLE under KEY: in a free slot, else in the next by round robin, whose pipeline is retired (destroyed when
    the next frame begins, the GPU done with this one)"
-  (declare (type present p) (type u64 key handle vs fs))
+  (declare (type present p) (type u64 key handle vs fs tcs tes))
   (gfx-ring-alloc-slot slot (pr-pipe-count p) (pr-pipe-next p) (present-pipelines)
       (unless (= (aref (pr-pipe-handle p) slot) 0)
         (present-pipe-ht-remove p slot (aref (pr-pipe-key p) slot))
         (setf (aref (pr-pipe-retired p) (pr-pipe-retired-count p)) (aref (pr-pipe-handle p) slot)
               (pr-pipe-retired-count p) (+ (pr-pipe-retired-count p) 1)))
     (setf (aref (pr-pipe-key p) slot) key (aref (pr-pipe-handle p) slot) handle
-          (aref (pr-pipe-vs p) slot) vs (aref (pr-pipe-fs p) slot) fs)
+          (aref (pr-pipe-vs p) slot) vs (aref (pr-pipe-fs p) slot) fs
+          (aref (pr-pipe-tcs p) slot) tcs (aref (pr-pipe-tes p) slot) tes)
     (unless (= handle 0)
       (present-pipe-ht-insert p slot key)
       (setf (pr-pipe-last p) slot)))
@@ -686,7 +688,9 @@
              (declare (type u64 ,h))
              (when (and (/= ,h 0)
                         (or (= (aref (pr-pipe-vs ,pv) ,s) ,mv)
-                            (= (aref (pr-pipe-fs ,pv) ,s) ,mv)))
+                            (= (aref (pr-pipe-fs ,pv) ,s) ,mv)
+                            (= (aref (pr-pipe-tcs ,pv) ,s) ,mv)
+                            (= (aref (pr-pipe-tes ,pv) ,s) ,mv)))
                (when (>= (pr-pipe-retired-count ,pv) (present-pipelines))
                  (,drain-fn ,pv))
                (let ((,rc (pr-pipe-retired-count ,pv)))
@@ -699,7 +703,9 @@
                (setf (aref (pr-pipe-key ,pv) ,s) 0
                      (aref (pr-pipe-handle ,pv) ,s) 0
                      (aref (pr-pipe-vs ,pv) ,s) 0
-                     (aref (pr-pipe-fs ,pv) ,s) 0))))
+                     (aref (pr-pipe-fs ,pv) ,s) 0
+                     (aref (pr-pipe-tcs ,pv) ,s) 0
+                     (aref (pr-pipe-tes ,pv) ,s) 0))))
          (when (>= (pr-mod-retired-count ,pv) 512)
            (,drain-fn ,pv))
          (let ((,mc (pr-mod-retired-count ,pv)))
@@ -756,6 +762,7 @@
 
 (defstruct (present-wpg (:conc-name pwpg-))
   (tracked 0 :type (unsigned-byte 8))
+  (hw 0 :type (unsigned-byte 8))
   (epoch 1 :type (unsigned-byte 32))
   (clock 1 :type (unsigned-byte 32))
   (all-gen 0 :type (unsigned-byte 32))
@@ -764,6 +771,37 @@
 
 (declaim (type present-wpg *present-wpg*))
 (defparameter *present-wpg* (make-present-wpg))
+
+(declaim (notinline present-wpg-arm-guest present-wpg-guest-written-since-p
+                    present-wpg-hw-clock present-wpg-hw-reset present-wpg-hw-note-write
+                    present-wpg-cbuf-invalidate))
+
+(defun present-wpg-arm-guest (address bytes)
+  "Machine hook: arm hardware write-watch on guest [ADDRESS, ADDRESS + BYTES) -> 1 on success, 0 on failure."
+  (declare (type u64 address bytes) (ignorable address bytes))
+  0)
+
+(defun present-wpg-guest-written-since-p (address bytes wseen)
+  "Machine hook: 1 when guest [ADDRESS, ADDRESS + BYTES) was written since hardware token WSEEN, else 0."
+  (declare (type u64 address bytes wseen) (ignorable address bytes wseen))
+  1)
+
+(defun present-wpg-hw-clock ()
+  "Machine hook: current monotonic hardware write-watch clock."
+  1)
+
+(defun present-wpg-hw-reset ()
+  "Machine hook: invalidate all prior hardware write-watch tokens."
+  nil)
+
+(defun present-wpg-hw-note-write (address bytes)
+  "Machine hook: mark translated physical pages of [ADDRESS, ADDRESS + BYTES) written in hardware watch."
+  (declare (type u64 address bytes) (ignorable address bytes))
+  nil)
+
+(defun present-wpg-cbuf-invalidate ()
+  "Backend hook: invalidate backend constant-buffer / TCB caches on WPG reset."
+  nil)
 
 (defun present-wpg-tracked-p ()
   "1 when 4 KiB CPU written-page tracking is active, 0 otherwise."
@@ -778,8 +816,11 @@
           (pwpg-clock w) 1
           (pwpg-all-gen w) 0)
     (dotimes (i +present-wpg-slots+)
-      (setf (aref (pwpg-pages w) i) 0)))
+      (setf (aref (pwpg-pages w) i) 0))
+    (when (/= (pwpg-hw w) 0)
+      (present-wpg-hw-reset)))
   (present-stage-invalidate)
+  (present-wpg-cbuf-invalidate)
   nil)
 
 (defun present-wpg-set-tracked (on)
@@ -787,16 +828,54 @@
   (declare (type u32 on))
   (let ((v (if (/= on 0) 1 0)))
     (declare (type (unsigned-byte 8) v))
-    (unless (= (pwpg-tracked *present-wpg*) v)
-      (setf (pwpg-tracked *present-wpg*) v)
-      (present-wpg-reset)))
+    (unless (and (= (pwpg-tracked *present-wpg*) v) (= (pwpg-hw *present-wpg*) 0))
+      (if (= v 0)
+          (progn
+            (present-wpg-reset)
+            (setf (pwpg-tracked *present-wpg*) 0
+                  (pwpg-hw *present-wpg*) 0))
+          (progn
+            (present-wpg-reset)
+            (setf (pwpg-hw *present-wpg*) 0
+                  (pwpg-tracked *present-wpg*) 1)
+            (present-wpg-reset)))))
+  nil)
+
+(defun present-wpg-set-hw (on)
+  "Enable (ON /= 0) or disable (ON = 0) hardware-backed 4 KiB CPU written-page tracking."
+  (declare (type u32 on))
+  (let ((v (if (/= on 0) 1 0)))
+    (declare (type (unsigned-byte 8) v))
+    (unless (and (= (pwpg-hw *present-wpg*) v) (= (pwpg-tracked *present-wpg*) v))
+      (if (= v 0)
+          (progn
+            (present-wpg-reset)
+            (setf (pwpg-hw *present-wpg*) 0
+                  (pwpg-tracked *present-wpg*) 0))
+          (progn
+            (setf (pwpg-hw *present-wpg*) 1
+                  (pwpg-tracked *present-wpg*) 1)
+            (present-wpg-reset)))))
   nil)
 
 (defun present-wpg-now ()
-  "Current monotonic written-page token: (epoch << 32) | clock."
+  "Current monotonic written-page token: hardware clock when PWPG-HW /= 0, else (epoch << 32) | clock."
   (let ((w *present-wpg*))
-    (logior (ash (the u64 (pwpg-epoch w)) 32)
-            (the u64 (pwpg-clock w)))))
+    (if (/= (pwpg-hw w) 0)
+        (present-wpg-hw-clock)
+        (logior (ash (the u64 (pwpg-epoch w)) 32)
+                (the u64 (pwpg-clock w))))))
+
+(defun present-wpg-arm-and-now (address bytes)
+  "Capture clock BEFORE arming hardware write-watch on [ADDRESS, ADDRESS + BYTES) -> token, or 0 on failure."
+  (declare (type u64 address bytes))
+  (let ((w *present-wpg*)
+        (tok (present-wpg-now)))
+    (declare (type u64 tok))
+    (when (/= (pwpg-hw w) 0)
+      (when (or (= tok 0) (= (present-wpg-arm-guest address bytes) 0))
+        (return-from present-wpg-arm-and-now 0)))
+    tok))
 
 (defun present-wpg-bump-clock (w)
   "Advance W's monotonic write clock -> new clock (resets table and bumps epoch on u32 wrap)."
@@ -821,7 +900,9 @@
   (let* ((w *present-wpg*)
          (c (present-wpg-bump-clock w)))
     (declare (type u32 c))
-    (setf (pwpg-all-gen w) c))
+    (setf (pwpg-all-gen w) c)
+    (when (/= (pwpg-hw w) 0)
+      (present-wpg-hw-reset)))
   nil)
 
 (defmacro define-present-soa-struct (name conc &rest specs)
@@ -889,37 +970,41 @@
   "Mark all 4 KiB guest pages overlapping [ADDRESS, ADDRESS + BYTES) as written at the new clock."
   (declare (type u64 address bytes))
   (when (= bytes 0) (return-from present-wpg-mark-range nil))
-  (let* ((w *present-wpg*)
-         (c (present-wpg-bump-clock w))
-         (pages (pwpg-pages w)))
-    (declare (type u32 c))
-    (do-present-4k-pages (pg address bytes +present-wpg-max-pages+ (progn (setf (pwpg-all-gen w) c) nil))
-      (let ((slot (logand (logxor (wrap 32 pg) (wrap 32 (ash pg -16))) +present-wpg-mask+)))
-        (declare (type u32 slot))
-        (setf (aref pages slot) c))))
+  (let ((w *present-wpg*))
+    (when (/= (pwpg-hw w) 0)
+      (present-wpg-hw-note-write address bytes))
+    (let ((c (present-wpg-bump-clock w))
+          (pages (pwpg-pages w)))
+      (declare (type u32 c))
+      (do-present-4k-pages (pg address bytes +present-wpg-max-pages+ (progn (setf (pwpg-all-gen w) c) nil))
+        (let ((slot (logand (logxor (wrap 32 pg) (wrap 32 (ash pg -16))) +present-wpg-mask+)))
+          (declare (type u32 slot))
+          (setf (aref pages slot) c)))))
   nil)
 
 (defun present-wpg-written-since-p (address bytes wseen)
   "1 when any 4 KiB guest page overlapping [ADDRESS, ADDRESS + BYTES) was written since WSEEN, else 0."
   (declare (type u64 address bytes wseen))
-  (let ((w *present-wpg*)
-        (seen-epoch (wrap 32 (ash wseen -32)))
-        (seen-clock (wrap 32 (logand wseen #xFFFFFFFF))))
-    (declare (type u32 seen-epoch seen-clock))
-    (when (/= seen-epoch (pwpg-epoch w))
-      (return-from present-wpg-written-since-p 1))
-    (when (= (pwpg-clock w) seen-clock)
-      (return-from present-wpg-written-since-p 0))
-    (when (or (> seen-clock (pwpg-clock w)) (> (pwpg-all-gen w) seen-clock))
-      (return-from present-wpg-written-since-p 1))
-    (when (= bytes 0)
-      (return-from present-wpg-written-since-p 0))
-    (let ((pages (pwpg-pages w)))
-      (do-present-4k-pages (pg address bytes +present-wpg-max-pages+ 1 0)
-        (let ((slot (logand (logxor (wrap 32 pg) (wrap 32 (ash pg -16))) +present-wpg-mask+)))
-          (declare (type u32 slot))
-          (when (> (aref pages slot) seen-clock)
-            (return-from present-wpg-written-since-p 1)))))))
+  (let ((w *present-wpg*))
+    (when (/= (pwpg-hw w) 0)
+      (return-from present-wpg-written-since-p (present-wpg-guest-written-since-p address bytes wseen)))
+    (let ((seen-epoch (wrap 32 (ash wseen -32)))
+          (seen-clock (wrap 32 (logand wseen #xFFFFFFFF))))
+      (declare (type u32 seen-epoch seen-clock))
+      (when (/= seen-epoch (pwpg-epoch w))
+        (return-from present-wpg-written-since-p 1))
+      (when (= (pwpg-clock w) seen-clock)
+        (return-from present-wpg-written-since-p 0))
+      (when (or (> seen-clock (pwpg-clock w)) (> (pwpg-all-gen w) seen-clock))
+        (return-from present-wpg-written-since-p 1))
+      (when (= bytes 0)
+        (return-from present-wpg-written-since-p 0))
+      (let ((pages (pwpg-pages w)))
+        (do-present-4k-pages (pg address bytes +present-wpg-max-pages+ 1 0)
+          (let ((slot (logand (logxor (wrap 32 pg) (wrap 32 (ash pg -16))) +present-wpg-mask+)))
+            (declare (type u32 slot))
+            (when (> (aref pages slot) seen-clock)
+              (return-from present-wpg-written-since-p 1))))))))
 
 (declaim (type u32 *present-input-hits*))
 (defparameter *present-input-hits* 0)   ; staged buffer cache hits (reused within upload epoch)
@@ -966,9 +1051,10 @@
         (return-from present-pbm-hit-p 1)))))
 
 (defun present-bufcache-reset-ring ()
-  "Clear host-upload-ring entries in *PRESENT-BUFCACHE* and *PRESENT-VREPACK*. *PRESENT-IBMAX* sees to its own frame."
+  "Clear host-upload-ring entries in *PRESENT-BUFCACHE*, *PRESENT-RO-SSBO*, and *PRESENT-VREPACK*. *PRESENT-IBMAX* sees to its own frame."
   (let ((bc *present-bufcache*))
     (present-clear-ring-cache bc (+present-bufcache-cap+) pbc-valid pbc-active pbc-pbm pbc-pbm-all))
+  (present-ro-ssbo-reset)
   (present-vrepack-reset-ring)
   nil)
 
@@ -1006,6 +1092,7 @@
         (when (= (pbc-active bc) 0)
           (present-pbm-clear (pbc-pbm bc))
           (setf (pbc-pbm-all bc) 0))))
+    (present-ro-ssbo-invalidate-range address bytes)
     (present-vrepack-invalidate-range address bytes)
     (present-ibmax-invalidate-range address bytes))
   nil)
@@ -1059,13 +1146,16 @@
                                ((/= free #xFFFFFFFF) free)
                                (t base))))))
 
-(defun present-bufcache-store (p address bytes at slot)
+(defun present-bufcache-store (p address bytes at slot &optional (wseen #xFFFFFFFFFFFFFFFF))
   "Store staged guest buffer (ADDRESS, BYTES) -> upload offset AT in *PRESENT-BUFCACHE* at SLOT."
-  (declare (type present p) (type u64 address) (type u32 bytes at slot))
+  (declare (type present p) (type u64 address wseen) (type u32 bytes at slot))
   (let* ((bc *present-bufcache*)
          (up-gen (pr-uploads p))
-         (cur-up (pr-upload p)))
-    (declare (type u32 up-gen cur-up))
+         (cur-up (pr-upload p))
+         (tok (if (= wseen #xFFFFFFFFFFFFFFFF) (present-wpg-arm-and-now address (the u64 bytes)) wseen)))
+    (declare (type u32 up-gen cur-up) (type u64 tok))
+    (when (= tok 0)
+      (return-from present-bufcache-store at))
     (present-sync-upload-epoch bc pbc-uploads pbc-last-upload present-bufcache-reset-ring up-gen cur-up)
     (if (= (aref (pbc-valid bc) slot) 0)
         (setf (pbc-active bc) (+ (pbc-active bc) 1))
@@ -1074,11 +1164,129 @@
           (aref (pbc-address bc) slot) address
           (aref (pbc-bytes bc) slot) bytes
           (aref (pbc-offset bc) slot) at
-          (aref (pbc-wseen bc) slot) (present-wpg-now)
+          (aref (pbc-wseen bc) slot) tok
           (pbc-last-upload bc) cur-up)
     (when (/= (present-pbm-add (pbc-pbm bc) address bytes) 0)
       (setf (pbc-pbm-all bc) 1))
     at))
+
+;;; ---- shared read-only compute SSBO staging cache (all backends, invalidated with stage/writeback) ---------
+(defmacro +present-ro-ssbo-cap+ () 64)
+(defmacro +present-ro-ssbo-mask+ () 63)
+
+(define-present-soa-struct present-ro-ssbo pros-
+  (uploads 0 :type u32) (last-upload 0 :type u32) (active 0 :type u32) (pbm-all 0 :type u8)
+  (:arr pbm 64 (unsigned-byte 64))
+  (:arr valid 64 (unsigned-byte 8))
+  (:arr address 64 (unsigned-byte 64))
+  (:arr bytes 64 (unsigned-byte 32))
+  (:arr offset 64 (unsigned-byte 32))
+  (:arr wseen 64 (unsigned-byte 64))
+  (hits 0 :type u64) (misses 0 :type u64) (invalidated 0 :type u64))
+
+(declaim (type present-ro-ssbo *present-ro-ssbo*))
+(defparameter *present-ro-ssbo* (make-present-ro-ssbo))
+
+(defun present-ro-ssbo-reset ()
+  "Clear all cached read-only compute SSBO entries in *PRESENT-RO-SSBO*."
+  (let ((c *present-ro-ssbo*))
+    (present-clear-ring-cache c (+present-ro-ssbo-cap+) pros-valid pros-active pros-pbm pros-pbm-all))
+  nil)
+
+(defun present-ro-ssbo-invalidate-range (address bytes)
+  "Invalidate cached read-only compute SSBO entries overlapping [ADDRESS, ADDRESS + BYTES)."
+  (declare (type u64 address bytes))
+  (when (= bytes 0) (return-from present-ro-ssbo-invalidate-range nil))
+  (let ((c *present-ro-ssbo*))
+    (when (and (> (pros-active c) 0)
+               (/= (present-pbm-hit-p (pros-pbm c) (pros-pbm-all c) address bytes) 0))
+      (let ((end (present-u64-end address bytes)))
+        (declare (type u64 end))
+        (dotimes (i (+present-ro-ssbo-cap+))
+          (when (= (aref (pros-valid c) i) 1)
+            (let* ((ea (aref (pros-address c) i))
+                   (eb (aref (pros-bytes c) i))
+                   (ee (present-u64-end ea (the u64 eb))))
+              (declare (type u64 ea ee) (type u32 eb))
+              (when (and (< ea end) (< address ee))
+                (setf (aref (pros-valid c) i) 0
+                      (pros-active c) (- (pros-active c) 1)
+                      (pros-invalidated c) (+ (pros-invalidated c) 1))))))
+        (when (= (pros-active c) 0)
+          (present-pbm-clear (pros-pbm c))
+          (setf (pros-pbm-all c) 0)))))
+  nil)
+
+(defun present-ro-ssbo-lookup (p address bytes check-cur-up)
+  "Look up read-only compute SSBO (ADDRESS, BYTES) in *PRESENT-RO-SSBO* -> (values offset slot).
+   When CHECK-CUR-UP /= 0, requires cached offset + bytes <= PR-UPLOAD (ring-backed backends like Vulkan).
+   Returns OFFSET = #xFFFFFFFF on miss (SLOT is preferred insertion slot)."
+  (declare (type present p) (type u64 address) (type u32 bytes check-cur-up))
+  (let* ((c *present-ro-ssbo*)
+         (up-gen (pr-uploads p))
+         (cur-up (pr-upload p)))
+    (declare (type u32 up-gen cur-up))
+    (when (/= check-cur-up 0)
+      (present-sync-upload-epoch c pros-uploads pros-last-upload present-ro-ssbo-reset up-gen cur-up t))
+    (let ((base (logand (logxor (wrap 32 (ash address -6)) (wrap 32 (ash address -16))) (+present-ro-ssbo-mask+)))
+          (free #xFFFFFFFF)
+          (grow #xFFFFFFFF))
+      (declare (type u32 base free grow))
+      (when (> (pros-active c) 0)
+        (dotimes (k 4)
+          (let ((s (logand (+ base k) (+present-ro-ssbo-mask+))))
+            (declare (type u32 s))
+            (if (= (aref (pros-valid c) s) 1)
+                (when (and (= (aref (pros-address c) s) address)
+                           (or (= check-cur-up 0)
+                               (<= (+ (the u64 (aref (pros-offset c) s))
+                                      (the u64 (aref (pros-bytes c) s)))
+                                   (the u64 cur-up))))
+                  (if (or (/= (present-wpg-written-since-p address (the u64 (aref (pros-bytes c) s)) (aref (pros-wseen c) s)) 0)
+                          (/= (gfx-win-wb-overlaps-p address (aref (pros-bytes c) s)) 0))
+                      (progn
+                        (setf (aref (pros-valid c) s) 0
+                              (pros-active c) (- (pros-active c) 1)
+                              (pros-invalidated c) (+ (pros-invalidated c) 1))
+                        (when (= free #xFFFFFFFF) (setq free s)))
+                      (if (>= (aref (pros-bytes c) s) bytes)
+                          (progn
+                            (setf (pros-hits c) (+ (pros-hits c) 1))
+                            (return-from present-ro-ssbo-lookup (values (aref (pros-offset c) s) s)))
+                          (when (= grow #xFFFFFFFF)
+                            (setq grow s)))))
+                (when (= free #xFFFFFFFF)
+                  (setq free s))))))
+      (setf (pros-misses c) (+ (pros-misses c) 1))
+      (values #xFFFFFFFF (cond ((/= grow #xFFFFFFFF) grow)
+                               ((/= free #xFFFFFFFF) free)
+                               (t base))))))
+
+(defun present-ro-ssbo-store (p address bytes offset slot check-cur-up &optional (wseen #xFFFFFFFFFFFFFFFF))
+  "Store staged read-only compute SSBO (ADDRESS, BYTES) -> OFFSET in *PRESENT-RO-SSBO* at SLOT."
+  (declare (type present p) (type u64 address wseen) (type u32 bytes offset slot check-cur-up))
+  (let ((tok (if (= wseen #xFFFFFFFFFFFFFFFF) (present-wpg-arm-and-now address (the u64 bytes)) wseen)))
+    (declare (type u64 tok))
+    (when (= tok 0)
+      (return-from present-ro-ssbo-store nil))
+    (let* ((c *present-ro-ssbo*)
+           (up-gen (pr-uploads p))
+           (cur-up (pr-upload p)))
+      (declare (type u32 up-gen cur-up))
+      (when (/= check-cur-up 0)
+        (present-sync-upload-epoch c pros-uploads pros-last-upload present-ro-ssbo-reset up-gen cur-up))
+      (when (= (aref (pros-valid c) slot) 0)
+        (setf (pros-active c) (+ (pros-active c) 1)))
+      (setf (aref (pros-valid c) slot) 1
+            (aref (pros-address c) slot) address
+            (aref (pros-bytes c) slot) bytes
+            (aref (pros-offset c) slot) offset
+            (aref (pros-wseen c) slot) tok
+            (pros-uploads c) up-gen
+            (pros-last-upload c) cur-up)
+      (when (/= (present-pbm-add (pros-pbm c) address bytes) 0)
+        (setf (pros-pbm-all c) 1))
+      nil)))
 
 ;;; ---- shared repacked vertex buffer cache (all backends, prefix-matched by element count) ------------------
 (defmacro +present-vrepack-cap+ () 1024)
@@ -1175,28 +1383,32 @@
                                ((/= free #xFFFFFFFF) free)
                                (t base))))))
 
-(defun present-vrepack-store (p gbase gbytes stride code elems at slot)
+(defun present-vrepack-store (p gbase gbytes stride code elems at slot &optional (wseen #xFFFFFFFFFFFFFFFF))
   "Store repacked vertex stream (GBASE, GBYTES, STRIDE, CODE, ELEMS) -> upload offset AT at SLOT."
-  (declare (type present p) (type u64 gbase) (type u32 gbytes stride code elems at slot))
-  (let* ((vr *present-vrepack*)
-         (up-gen (pr-uploads p))
-         (cur-up (pr-upload p)))
-    (declare (type u32 up-gen cur-up))
-    (present-sync-upload-epoch vr pvr-uploads pvr-last-upload present-vrepack-reset-ring up-gen cur-up)
-    (when (= (aref (pvr-valid vr) slot) 0)
-      (setf (pvr-active vr) (+ (pvr-active vr) 1)))
-    (setf (aref (pvr-valid vr) slot) 1
-          (aref (pvr-addr vr) slot) gbase
-          (aref (pvr-gbytes vr) slot) gbytes
-          (aref (pvr-stride vr) slot) stride
-          (aref (pvr-code vr) slot) code
-          (aref (pvr-elems vr) slot) elems
-          (aref (pvr-offset vr) slot) at
-          (aref (pvr-wseen vr) slot) (present-wpg-now)
-          (pvr-last-upload vr) cur-up)
-    (when (/= (present-pbm-add (pvr-pbm vr) gbase gbytes) 0)
-      (setf (pvr-pbm-all vr) 1))
-    at))
+  (declare (type present p) (type u64 gbase wseen) (type u32 gbytes stride code elems at slot))
+  (let ((tok (if (= wseen #xFFFFFFFFFFFFFFFF) (present-wpg-arm-and-now gbase (the u64 gbytes)) wseen)))
+    (declare (type u64 tok))
+    (when (= tok 0)
+      (return-from present-vrepack-store at))
+    (let* ((vr *present-vrepack*)
+           (up-gen (pr-uploads p))
+           (cur-up (pr-upload p)))
+      (declare (type u32 up-gen cur-up))
+      (present-sync-upload-epoch vr pvr-uploads pvr-last-upload present-vrepack-reset-ring up-gen cur-up)
+      (when (= (aref (pvr-valid vr) slot) 0)
+        (setf (pvr-active vr) (+ (pvr-active vr) 1)))
+      (setf (aref (pvr-valid vr) slot) 1
+            (aref (pvr-addr vr) slot) gbase
+            (aref (pvr-gbytes vr) slot) gbytes
+            (aref (pvr-stride vr) slot) stride
+            (aref (pvr-code vr) slot) code
+            (aref (pvr-elems vr) slot) elems
+            (aref (pvr-offset vr) slot) at
+            (aref (pvr-wseen vr) slot) tok
+            (pvr-last-upload vr) cur-up)
+      (when (/= (present-pbm-add (pvr-pbm vr) gbase gbytes) 0)
+        (setf (pvr-pbm-all vr) 1))
+      at)))
 
 ;;; ---- indexed-draw max-vertex cache (shared across all backends) -------------------------------------------
 ;;; An index buffer's largest index holds for one upload epoch, as the staged copy of the buffer does: a program's
@@ -1273,21 +1485,25 @@
               (aref (ibmx-maxv c) s)))
         #xFFFFFFFF)))
 
-(defun present-ibmax-store (addr icnt elem maxv)
+(defun present-ibmax-store (addr icnt elem maxv &optional (wseen #xFFFFFFFFFFFFFFFF))
   "Store cached max index MAXV for (ADDR, ICNT, ELEM) -> MAXV."
-  (declare (type u64 addr) (type u32 icnt elem maxv))
-  (let* ((c *present-ibmax*)
-         (s (present-ibmax-slot addr icnt elem)))
-    (declare (type u32 s))
-    (setf (aref (ibmx-addr c) s) addr
-          (aref (ibmx-icnt c) s) icnt
-          (aref (ibmx-elem c) s) elem
-          (aref (ibmx-maxv c) s) maxv
-          (aref (ibmx-gen c) s) (ibmx-epoch c)
-          (aref (ibmx-wseen c) s) (present-wpg-now))
-    (when (/= (present-pbm-add (ibmx-pbm c) addr (* (the u64 icnt) elem)) 0)
-      (setf (ibmx-pbm-all c) 1))
-    maxv))
+  (declare (type u64 addr wseen) (type u32 icnt elem maxv))
+  (let ((tok (if (= wseen #xFFFFFFFFFFFFFFFF) (present-wpg-arm-and-now addr (* (the u64 icnt) elem)) wseen)))
+    (declare (type u64 tok))
+    (when (= tok 0)
+      (return-from present-ibmax-store maxv))
+    (let* ((c *present-ibmax*)
+           (s (present-ibmax-slot addr icnt elem)))
+      (declare (type u32 s))
+      (setf (aref (ibmx-addr c) s) addr
+            (aref (ibmx-icnt c) s) icnt
+            (aref (ibmx-elem c) s) elem
+            (aref (ibmx-maxv c) s) maxv
+            (aref (ibmx-gen c) s) (ibmx-epoch c)
+            (aref (ibmx-wseen c) s) tok)
+      (when (/= (present-pbm-add (ibmx-pbm c) addr (* (the u64 icnt) elem)) 0)
+        (setf (ibmx-pbm-all c) 1))
+      maxv)))
 
 ;;; ---- shared per-unit texture-handle memoization cache (non-RT sampled textures) ----------------------------
 (defmacro +present-tmemo-cap+ () 2048)
@@ -1299,6 +1515,7 @@
   (:arr frame 2048 (unsigned-byte 32))
   (:arr view 2048 (unsigned-byte 64))
   (:arr smp 2048 (unsigned-byte 64))
+  (:arr img 2048 (unsigned-byte 32))
   (:arr gen 2048 (unsigned-byte 32))
   (:arr tk-tic 2048 (unsigned-byte 32))
   (:arr tk-frame 2048 (unsigned-byte 32))
@@ -1311,13 +1528,14 @@
   (:arr rt-frame 512 (unsigned-byte 32))
   (:arr rt-view 512 (unsigned-byte 64))
   (:arr rt-smp 512 (unsigned-byte 64))
+  (:arr rt-img 512 (unsigned-byte 32))
   (:arr rt-gen 512 (unsigned-byte 32))
   (rt-epoch 1 :type (unsigned-byte 32)))
 
 (declaim (type present-tmemo *present-tmemo*))
 (defparameter *present-tmemo* (make-present-tmemo))
 
-(defmacro define-present-tmemo-pair (lookup-name store-name slot-expr epoch-acc gen-acc handle-acc tag-acc frame-acc view-acc smp-acc lookup-doc store-doc)
+(defmacro define-present-tmemo-pair (lookup-name store-name slot-expr epoch-acc gen-acc handle-acc tag-acc frame-acc view-acc smp-acc img-acc lookup-doc store-doc)
   "Define direct-mapped texture-unit memoization LOOKUP-NAME and STORE-NAME over *PRESENT-TMEMO*."
   `(progn
      (defun ,lookup-name (handle tag frame)
@@ -1332,11 +1550,11 @@
                   (= (aref (,frame-acc c) s) frame)
                   (= (aref (,handle-acc c) s) handle)
                   (= (aref (,tag-acc c) s) tag))
-             (values 1 (aref (,view-acc c) s) (aref (,smp-acc c) s))
-             (values 0 0 0))))
-     (defun ,store-name (handle tag frame view smp)
+             (values 1 (aref (,view-acc c) s) (aref (,smp-acc c) s) (aref (,img-acc c) s))
+             (values 0 0 0 0))))
+     (defun ,store-name (handle tag frame view smp &optional (img 0))
        ,store-doc
-       (declare (type u32 handle tag frame) (type u64 view smp))
+       (declare (type u32 handle tag frame img) (type u64 view smp))
        (let* ((c *present-tmemo*)
               (s ,slot-expr)
               (ep (,epoch-acc c)))
@@ -1349,6 +1567,7 @@
                (aref (,frame-acc c) s) frame
                (aref (,view-acc c) s) view
                (aref (,smp-acc c) s) smp
+               (aref (,img-acc c) s) img
                (aref (,gen-acc c) s) ep))
        nil)))
 
@@ -1361,9 +1580,9 @@
 
 (define-present-tmemo-pair present-rt-tmemo-lookup present-rt-tmemo-store
   (logand (logxor handle (ash handle -9) (wrap 32 (* tag #x9E3779B1))) 511)
-  ptm-rt-epoch ptm-rt-gen ptm-rt-handle ptm-rt-tag ptm-rt-frame ptm-rt-view ptm-rt-smp
-  "Look up cached per-pass RT (VIEW, SMP) for (HANDLE, TAG, FRAME) -> (values hit view smp)."
-  "Store resolved (VIEW, SMP) for a non-attached RT sampled texture within the current pass and FRAME.")
+  ptm-rt-epoch ptm-rt-gen ptm-rt-handle ptm-rt-tag ptm-rt-frame ptm-rt-view ptm-rt-smp ptm-rt-img
+  "Look up cached per-pass RT (VIEW, SMP, IMG) for (HANDLE, TAG, FRAME) -> (values hit view smp img)."
+  "Store resolved (VIEW, SMP, IMG) for a non-attached RT sampled texture within the current pass and FRAME.")
 
 (defun present-tmemo-invalidate ()
   "Invalidate all cached texture-unit handle resolutions and TIC numeric kinds in O(1)."
@@ -1411,9 +1630,9 @@
 
 (define-present-tmemo-pair present-tmemo-lookup present-tmemo-store
   (present-tmemo-slot handle tag)
-  ptm-epoch ptm-gen ptm-handle ptm-tag ptm-frame ptm-view ptm-smp
-  "Look up cached (VIEW, SMP) for (HANDLE, TAG, FRAME) -> (values hit view smp)."
-  "Store resolved (VIEW, SMP) for non-RT sampled texture (HANDLE, TAG, FRAME).")
+  ptm-epoch ptm-gen ptm-handle ptm-tag ptm-frame ptm-view ptm-smp ptm-img
+  "Look up cached (VIEW, SMP, IMG) for (HANDLE, TAG, FRAME) -> (values hit view smp img)."
+  "Store resolved (VIEW, SMP, IMG) for non-RT sampled texture (HANDLE, TAG, FRAME).")
 
 ;;; ---- shared compute/shader storage-window & writeback coherence table ---------------------------
 
@@ -1453,7 +1672,16 @@
 (defparameter *gfx-win-wb-bytes* 0)
 (defparameter *gfx-win-direct-binds* 0)
 (defparameter *gfx-win-direct-bytes* 0)
-(declaim (type u64 *gfx-win-direct-binds* *gfx-win-direct-bytes*))
+(defparameter *gfx-win-wb-gen* 1)
+(declaim (type u64 *gfx-win-direct-binds* *gfx-win-direct-bytes* *gfx-win-wb-gen*))
+
+(defun gfx-win-wb-gen () *gfx-win-wb-gen*)
+
+(defun gfx-win-wb-gen-bump ()
+  (let ((g (wrap 64 (+ *gfx-win-wb-gen* 1))))
+    (declare (type u64 g))
+    (setq *gfx-win-wb-gen* (if (= g 0) 1 g)))
+  nil)
 
 (defun gfx-win-reset ()
   "Clear pending storage-window ranges for the next dispatch/draw."
@@ -1485,6 +1713,8 @@
   "Clear recorded storage-window writeback descriptors and reset next word offset (256-byte aligned)."
   (setq *gfx-win-wb-count* 0
         *gfx-win-wb-next-word* 448)
+  (gfx-win-wb-gen-bump)
+  (present-ro-ssbo-reset)
   nil)
 
 (defun gfx-win-wb-find (addr size)
@@ -1543,6 +1773,7 @@
     (let ((removed (- n keep)))
       (declare (type u32 removed))
       (setq *gfx-win-wb-count* keep)
+      (when (> removed 0) (gfx-win-wb-gen-bump))
       removed)))
 
 (defun gfx-win-wb-next-word () *gfx-win-wb-next-word*)
@@ -1557,7 +1788,8 @@
       (when (and (= (aref *gfx-win-wb-addr* i) addr)
                  (= (aref *gfx-win-wb-off* i) buf-off))
         (when (> size (aref *gfx-win-wb-size* i))
-          (setf (aref *gfx-win-wb-size* i) size))
+          (setf (aref *gfx-win-wb-size* i) size)
+          (gfx-win-wb-gen-bump))
         (return-from gfx-win-wb-record nil)))
     (when (< *gfx-win-wb-count* (+gfx-win-wb-cap+))
       (let ((k *gfx-win-wb-count*))
@@ -1565,13 +1797,15 @@
         (setf (aref *gfx-win-wb-addr* k) addr
               (aref *gfx-win-wb-size* k) size
               (aref *gfx-win-wb-off* k) buf-off
-              *gfx-win-wb-count* (+ k 1)))))
+              *gfx-win-wb-count* (+ k 1))
+        (gfx-win-wb-gen-bump))))
   nil)
 
 (defun gfx-win-wb-count () *gfx-win-wb-count*)
 (defun gfx-win-wb-addr (i) (declare (type u32 i)) (aref *gfx-win-wb-addr* i))
 (defun gfx-win-wb-size (i) (declare (type u32 i)) (aref *gfx-win-wb-size* i))
 (defun gfx-win-wb-off  (i) (declare (type u32 i)) (aref *gfx-win-wb-off* i))
+(defun gfx-win-wb-set-off (i off) (declare (type u32 i off)) (setf (aref *gfx-win-wb-off* i) off) nil)
 (defun gfx-win-wb-pack-off (i) (declare (type u32 i)) (aref *gfx-win-wb-pack* i))
 (defun gfx-win-wb-set-pack-off (i off) (declare (type u32 i off)) (setf (aref *gfx-win-wb-pack* i) off) nil)
 (defun gfx-win-wb-mark-p (i) (declare (type u32 i)) (aref *gfx-win-sel-mark* i))
@@ -1704,6 +1938,7 @@
               (setq keep (+ keep 1))))))
     (setq *gfx-win-wb-count* keep)
     (when (= keep 0) (setq *gfx-win-wb-next-word* 448))
+    (when (> sel 0) (gfx-win-wb-gen-bump))
     sel))
 
 (defun gfx-win-wb-mark-range (addr bytes)

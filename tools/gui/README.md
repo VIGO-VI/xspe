@@ -73,11 +73,11 @@ needs only the system's cc, and libgit2 when it is there. `make check` runs
 the tools through `xmbtools`, so the tests need no SDL and no FreeType.
 
 ```
-xmb --build MACHINE [MODE] [--src DIR] [--out DIR] [--jobs N] [--vk-limits spec|device]
+xmb --build MACHINE [MODE] [--src DIR] [--out DIR] [--jobs N] [--vk-limits spec|device] [--xcc-libc DIR]
     [--configure-only] [-D NAME=VALUE]...
 xmb --list [--src DIR]                      the consoles and their modes
 xmb --describe MACHINE [MODE] [--src DIR]   a console, its kit and its parts, as text
-xmb --options MACHINE [MODE] [--format lh|gui|panel] [-D NAME=VALUE]...
+xmb --options MACHINE [MODE] [--format lh|gui|panel] [--xcc-libc DIR] [-D NAME=VALUE]...
                                             the CMake files' cache entries (lh: as cmake -LH)
 xmb --machine-options MACHINE FEATURES      the console's own options, read from its description
 xmb --accuracy MACHINE [MODE]               the accuracy preset and its CMake options
@@ -85,6 +85,12 @@ xmb --isa-list ISA|all                      the reading of src/isa
 xmb --sync [ensure|clone|update|status|branches] [--url URL] [--branch NAME] [--depth N]
 xmb -P SCRIPT | -E COMMAND...               the build's own `cmake -P` and `cmake -E`
 ```
+
+On Android ARM64 the app runs the compiler, transpiler and linker from its
+native library directory. Sync the source tree first. The build passes its
+Lisp directory to the packaged ctil and makes the kit a shared library.
+The GUI launches its CLI child with `--run-kit FILE [ARGS...]` to load that
+library and call `cbc_aot_main` in a separate process.
 
 `-D NAME=VALUE` sets a cache entry after the GUI's own entries, as `cmake -D`
 would. For example, `-D XSPE_CTIL_WORKERS=1` runs ctil's searches in one

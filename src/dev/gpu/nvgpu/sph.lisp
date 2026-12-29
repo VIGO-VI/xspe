@@ -590,6 +590,11 @@
          (declare (type (unsigned-byte 32) next err-k err-a))
          (when (/= err-k 0) (mx-sph-refuse err-k err-a))
          (setq ins next))
+       ;; implicit invocation-id attribute at 0x3f4 (S2R SR_INVOCATION_ID #x11)
+       (when (< ins 32)
+         (shade-iface-input f ins (gfx-code shade-slot invocation-id) 0 0)
+         (mx-sph-in in-map in-scale #x3f4 ins 0 0)
+         (setq ins (+ ins 1)))
        ;; TCS outputs: refuse unplaced ranges; accept tessellation levels (0x10..0x24) plus VTG per-vertex outputs
        (let ((gap (min (mx-sph-omap-gap words 0 #x10)
                        (mx-sph-omap-gap words #x28 #x60)
@@ -749,6 +754,22 @@
       (multiple-value-bind (w f) (mx-read32-fault (+ gva (* 4 i)))
         (declare (type (unsigned-byte 32) w f))
         (setf (aref out i) w faults (+ faults f))))))
+
+(defvar *mx-indirect-sph* (make-array 20 :element-type '(unsigned-byte 32) :initial-element 0))
+(defvar *mx-indirect-sph4* (make-array 32 :element-type '(unsigned-byte 32) :initial-element 0))
+
+(defun mx-vs-reads-ids-p (vb)
+  "Indirect arguments can shift VertexIndex and InstanceIndex on Vulkan while DXIL IDs stay zero-based."
+  (declare (type (unsigned-byte 64) vb))
+  (mx-model-case
+   (:ga10f
+    (or (/= (mx-sph4-read vb *mx-indirect-sph4*) 0)
+        (/= (mx-sph4-input *mx-indirect-sph4* #x2fc) 0)
+        (/= (mx-sph4-input *mx-indirect-sph4* #x2f8) 0)))
+   (t
+    (mx-sph-read vb *mx-indirect-sph*)
+    (or (/= (mx-sph-input *mx-indirect-sph* #x2fc) 0)
+        (/= (mx-sph-input *mx-indirect-sph* #x2f8) 0)))))
 
 (defun mx-load-code128 (gva code start count)
   "COUNT 128-bit instructions following the 128-byte SPH v4 header at GPU address GVA into CODE from START, an

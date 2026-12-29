@@ -96,7 +96,7 @@ enum { IK_GLYPH, IK_GAME, IK_CONSOLE };
 enum { R_INFO, R_ITEM };
 
 /* what can be pressed: a kind and an index */
-enum { H_CAT = 1, H_ITEM, H_ROW, H_DBTN, H_BACK, H_SHADE, H_LOG_CLEAR };
+enum { H_CAT = 1, H_ITEM, H_ROW, H_DBTN, H_BACK, H_SHADE, H_LOG_CLEAR, H_ITEM_DEC, H_ITEM_INC, H_ROW_DEC, H_ROW_INC };
 #define HID(k, i) ((k) << 16 | ((i) & 0xffff))
 
 enum { MAXHOT = 512, MAXITEM = 4200, MAXROW = 512 };
@@ -195,7 +195,7 @@ typedef struct {
 	char ptitle[200], pstatus[64], psub[320];
 	uint32_t pstatus_col;
 	Row rows[MAXROW];
-	int logback;
+	FtWrapView logv;
 
 	int dlg, dsel, ndbtn, dlg_arg; /* dlg_arg: the folder of DL_GDIR, the disk of DL_DISK (DISK_ARG) */
 	int dbtn[6];                   /* DL_DISK: the DB_ of each button */
@@ -1795,8 +1795,8 @@ static void make_rows(App *a)
 		snprintf(a->ptitle, sizeof a->ptitle, "Messages");
 		snprintf(a->pstatus, sizeof a->pstatus, "%d line%s", f->nlog, f->nlog == 1 ? "" : "s");
 		snprintf(a->psub, sizeof a->psub, "%s",
-			 a->logback > 0 ? "Scrolled up. Down or Page Down returns to the end."
-					: "Live output from builds and games.");
+			 !ft_wview_at_end(&a->logv) ? "Scrolled up. Down or Page Down returns to the end."
+						    : "Live output from builds and games.");
 		return;
 	}
 	if (a->panel == PN_LOOK) {
@@ -2253,7 +2253,7 @@ static void open_panel(App *a, int p, int arg)
 	a->panel = p, a->panel_for = arg, a->psel = -1, a->psel_act = 0, a->psel_arg = 0;
 	a->tw_row.on = 0;
 	a->focus_t = a->t;
-	a->logback = 0;
+	ft_wview_reset(&a->logv);
 	make_rows(a);
 	a->ppos = a->psel < 0 ? 0 : a->psel;
 }
@@ -2435,6 +2435,77 @@ static void ed_drop(App *a)
 
 static int look_theme(const App *a) { return a->ed == ED_ROW && a->ed_act == P_THEME ? a->ed_val : a->theme; }
 static int look_bg(const App *a) { return a->ed == ED_ROW && a->ed_act == P_BG ? a->ed_val : a->bg; }
+
+/* whether an item or panel row is stepped with Left/Right; sets *CAN_DEC / *CAN_INC via gui_ed_can_step */
+static int step_caps(const App *a, int is_row, int act, int arg, int en, int *can_dec, int *can_inc)
+{
+	int kind = GUI_ED_TOGGLE, val = 0, lo = 0, hi = 1;
+	*can_dec = *can_inc = 0;
+	if (!en)
+		return 0;
+	if (!is_row) {
+		if (act == A_JOBS) {
+			kind = GUI_ED_CLAMP;
+			lo = 1;
+			hi = 256;
+			val = editing(a, ED_ITEM, A_JOBS, 0) ? a->ed_val : a->f.jobs;
+		} else if (act == A_VK) {
+			val = editing(a, ED_ITEM, A_VK, 0) ? a->ed_val : a->f.vkdev;
+		} else if (act == A_CC) {
+			kind = GUI_ED_ROUND;
+			hi = CC_N - 1;
+			val = editing(a, ED_ITEM, A_CC, 0) ? a->ed_val : a->f.cc;
+		} else if (act == A_RSCALE) {
+			kind = GUI_ED_ROUND;
+			hi = NRSEL - 1;
+			val = editing(a, ED_ITEM, A_RSCALE, 0) ? a->ed_val : a->rsel;
+		} else if (act == A_PICKER) {
+			kind = GUI_ED_ROUND;
+			hi = NPICKER - 1;
+			val = editing(a, ED_ITEM, A_PICKER, 0) ? a->ed_val : a->picker;
+		} else {
+			return 0;
+		}
+	} else {
+		if (act == P_FLAG || act == P_DEV) {
+			val = editing(a, ED_ROW, act, arg) ? a->ed_val : 0;
+		} else if (act == P_MEM) {
+			if (arg < 0 || arg >= a->f.mo.n)
+				return 0;
+			int sz[MAXMEM], ns = mem_sizes(&a->f.mo.v[arg], sz), at = 0;
+			if (ns <= 1)
+				return 0; /* one size: nothing to step to */
+			if (editing(a, ED_ROW, P_MEM, arg)) {
+				at = a->ed_val;
+			} else {
+				for (int k = 1; k < ns; k++)
+					if (sz[k] == a->mem_mib)
+						at = k;
+			}
+			kind = GUI_ED_CLAMP;
+			lo = 0;
+			hi = ns - 1;
+			val = at;
+		} else if (act == P_THEME) {
+			kind = GUI_ED_ROUND;
+			hi = NTHEME - 1;
+			val = look_theme(a);
+		} else if (act == P_BG) {
+			kind = GUI_ED_ROUND;
+			hi = NBG - 1;
+			val = look_bg(a);
+		} else if (act == P_CAT) {
+			if (arg < 0 || arg >= a->nall || a->allcats[arg].kind == C_SETTINGS)
+				return 0;
+			val = editing(a, ED_ROW, P_CAT, arg) ? a->ed_val : !a->allcats[arg].hidden;
+		} else {
+			return 0;
+		}
+	}
+	*can_dec = gui_ed_can_step(kind, val, -1, lo, hi);
+	*can_inc = gui_ed_can_step(kind, val, 1, lo, hi);
+	return 1;
+}
 
 /* the look of the configuration: ui.theme (a theme's name), ui.bg (wave, gradient or flat) */
 static void look_load(App *a)
@@ -3014,6 +3085,92 @@ static int wrap_col(App *a, const Lay *l, int x, int y, int w, const char *s, in
 	return ft_draw_wrap(c, x, y, w, s, face, px, col, al, maxlines);
 }
 
+/* shared stepped-option value widget: draws [ < ] value [ > ] right-aligned to RIGHT, sized for touch and mouse,
+   fitting cleanly inside [X_MIN, RIGHT] even on narrow screens, and registers DEC_HID / INC_HID hot targets.
+   Returns total horizontal space reserved on the right (including leading gap), or 0 when nothing fits. */
+static int draw_stepper(App *a, const Lay *l, int x_min, int right, int cy, int row_h, int lh, const char *val,
+			int vface, int vpx, uint32_t vcol, int va, int is_ed, int can_dec, int can_inc, int dec_hid,
+			int inc_hid)
+{
+	Canvas *c = a->cv;
+	int avail = right - x_min;
+	if (avail <= 24 || va <= 0)
+		return 0;
+	/* strip "< " / " >" edit brackets when drawing inside the arrow buttons */
+	char inner_val[128];
+	size_t n = strlen(val);
+	if (is_ed && n >= 4 && val[0] == '<' && val[1] == ' ' && val[n - 2] == ' ' && val[n - 1] == '>') {
+		size_t m = n - 4 < sizeof inner_val - 1 ? n - 4 : sizeof inner_val - 1;
+		memcpy(inner_val, val + 2, m);
+		inner_val[m] = 0;
+		val = inner_val;
+	}
+	int gap = (int)xmax(8, 16 * l->sf);
+	int pad = (int)xmax(6, 12 * l->sf);
+	int min_lbl = (int)xmin(avail / 3.0, xmax(48, 96 * l->sf));
+	int max_ctrl = avail - min_lbl - gap;
+	if (max_ctrl < 48)
+		max_ctrl = avail - gap;
+	if (max_ctrl < 36)
+		return 0;
+	/* near the chosen row's icon in size; where the display's scale is known, at least 40 x 34 of its units, for a thumb */
+	int btn_w = (int)xmax(xmax(32, 80 * l->sf), S(a, 40));
+	int raw_tw = ft_width(val, -1, vface, vpx);
+	/* where the value would be cut, the buttons give way to it, down to a mouse's size */
+	if (btn_w * 2 + pad * 2 + raw_tw > max_ctrl) {
+		int least = (int)xmax(28, 42 * l->sf);
+		pad = (int)xmax(4, 7 * l->sf);
+		int room = (max_ctrl - pad * 2 - raw_tw) / 2;
+		btn_w = room < least ? least : room < btn_w ? room : btn_w;
+	}
+	if (btn_w * 2 + pad * 2 + 16 > max_ctrl)
+		btn_w = (max_ctrl - pad * 2 - 16) / 2;
+	if (btn_w < 14)
+		btn_w = 14;
+	int max_vw = max_ctrl - 2 * btn_w - 2 * pad;
+	if (max_vw < 12)
+		return 0;
+	int vw = raw_tw < max_vw ? raw_tw : max_vw;
+	int rx_r = right - btn_w;
+	int vx = rx_r - pad - vw;
+	int rx_l = vx - pad - btn_w;
+	int bh = (int)xmax(xmax(28, 60 * l->sf), S(a, 34));
+	if (bh > row_h - 4 && row_h > 16)
+		bh = row_h - 4;
+	int by = cy - bh / 2;
+	int hit_h = row_h > bh ? row_h : bh;
+	int hit_y = cy - hit_h / 2;
+	int rrad = bh / 4;
+	if (rrad < 3)
+		rrad = 3;
+	int hov_l = a->hover_id == dec_hid, hov_r = a->hover_id == inc_hid;
+	int pa_l = !can_dec ? va * 12 / 255 : (is_ed || hov_l) ? va * 72 / 255 : va * 36 / 255;
+	int pa_r = !can_inc ? va * 12 / 255 : (is_ed || hov_r) ? va * 72 / 255 : va * 36 / 255;
+	int ca_l = !can_dec ? va * 55 / 255 : va;
+	int ca_r = !can_inc ? va * 55 / 255 : va;
+	rrect(c, (Rect){rx_l, by, btn_w, bh}, rrad, 0xffffff, pa_l);
+	rrect(c, (Rect){rx_r, by, btn_w, bh}, rrad, 0xffffff, pa_r);
+	int cw = btn_w / 5;
+	if (cw < 3)
+		cw = 3;
+	int ch = bh / 4;
+	if (ch < 4)
+		ch = 4;
+	int th = (int)xmax(2, 2.5 * l->sf);
+	int lcx = rx_l + btn_w / 2, rcx = rx_r + btn_w / 2;
+	mt_line(c, lcx + cw, cy - ch, lcx - cw, cy, th, 0xffffff, ca_l);
+	mt_line(c, lcx - cw, cy, lcx + cw, cy + ch, th, 0xffffff, ca_l);
+	mt_line(c, rcx - cw, cy - ch, rcx + cw, cy, th, 0xffffff, ca_r);
+	mt_line(c, rcx + cw, cy, rcx - cw, cy + ch, th, 0xffffff, ca_r);
+	text_col(a, l, vx, cy - ft_line(vface, vpx) / 2, vw + 2, val, vface, vpx, vcol, va);
+	if (dec_hid)
+		hot(a, dec_hid, (Rect){rx_l - 2, hit_y, btn_w + 4, hit_h});
+	if (inc_hid)
+		hot(a, inc_hid, (Rect){rx_r - 2, hit_y, btn_w + 4, hit_h});
+	(void)lh;
+	return right - rx_l + gap;
+}
+
 /* horizontal shift of the parent column when a submenu opens: slides cleanly one XMB step left */
 static double panel_shift_x(const Lay *l, double p)
 {
@@ -3079,13 +3236,20 @@ static void draw_items(App *a, const Lay *l, int al)
 			continue;
 		const Item *it = &a->items[i];
 		int hid = HID(H_ITEM, i);
+		int dec_hid = HID(H_ITEM_DEC, i), inc_hid = HID(H_ITEM_INC, i);
 		int lx = (int)(x + l->label_left);
 		int rpad = (int)xmax(24, 48 * l->sf);
 		int rx = l->safe.x + l->safe.w - rpad;
-		int hov = !a->panel && lal > 0 && a->hover_id == hid;
+		int hov = !a->panel && lal > 0 &&
+			  (a->hover_id == hid || a->hover_id == dec_hid || a->hover_id == inc_hid);
 		int has_prog = k == a->cat && catk(a, a->cat) == C_MAKE && i == 0 && near > 0.5 &&
 			       (a->f.phase == B_STEPS || a->f.phase == B_CONFIG || a->f.phase == B_DONE ||
 				a->f.phase == B_FAILED);
+
+		/* register the row hit box first so stepper arrow boxes take priority over it */
+		int hh = near > 0.5 ? (int)(l->sv * 1.55) : (int)l->sv;
+		if (k == a->cat && !a->panel)
+			hot(a, hid, (Rect){(int)(x - l->icon * 0.6), (int)(y - hh / 2.0), rx - (int)(x - l->icon * 0.6), hh});
 
 		/* pure borderless XMB focus: enlarged icon + bright typography + whisper-soft hover brightness */
 		double sz = l->icon * (0.5 + 0.5 * near);
@@ -3099,19 +3263,29 @@ static void draw_items(App *a, const Lay *l, int al)
 			int has_sub = it->sub[0] && near > 0.5 && df > 0.01;
 			int ty = (int)(y - lh / 2.0 - (has_prog ? l->font2 * 0.55 : (it->sub[0] && near > 0.5 && catk(a, k) != C_SETTINGS) ? l->font2 * 0.3 : 0));
 			int vw = 0;
-			if (it->val[0] && !a->narrow && (near > 0.5 || hov)) {
+			int can_dec = 0, can_inc = 0;
+			int stepped = step_caps(a, 0, it->act, it->arg, 1, &can_dec, &can_inc);
+			if (it->val[0] && (near > 0.5 || hov) && (!a->narrow || stepped)) {
 				int vface = near > 0.5 ? FT_BOLD : FT_REG;
 				int vpx = l->font2;
-				vw = ft_width(it->val, -1, vface, vpx);
-				int vx = rx - vw;
-				if (vx > lx + (int)xmax(140 * l->sf, l->font * 5)) {
-					uint32_t vcol = it->val_col ? it->val_col : 0xffffff;
-					int va = hov ? la : (int)(la * (near - 0.5) * 2);
-					text_col(a, l, vx, ty + (lh - ft_line(vface, vpx)) / 2, vw + 4, it->val, vface, vpx,
-						 vcol, va);
-					vw += (int)xmax(18, 28 * l->sf);
+				uint32_t vcol = it->val_col ? it->val_col : 0xffffff;
+				int va = hov ? la : (int)(la * (near - 0.5) * 2);
+				if (stepped) {
+					int is_ed = editing(a, ED_ITEM, it->act, it->arg);
+					int reg_hot = (k == a->cat && !a->panel);
+					vw = draw_stepper(a, l, lx, rx, ty + lh / 2, hh, lh, it->val, vface, vpx, vcol,
+							  va, is_ed, can_dec, can_inc, reg_hot ? dec_hid : 0,
+							  reg_hot ? inc_hid : 0);
 				} else {
-					vw = 0;
+					vw = ft_width(it->val, -1, vface, vpx);
+					int vx = rx - vw;
+					if (vx > lx + (int)xmax(140 * l->sf, l->font * 5)) {
+						text_col(a, l, vx, ty + (lh - ft_line(vface, vpx)) / 2, vw + 4, it->val,
+							 vface, vpx, vcol, va);
+						vw += (int)xmax(18, 28 * l->sf);
+					} else {
+						vw = 0;
+					}
 				}
 			}
 			int lw = rx - lx - vw;
@@ -3144,10 +3318,6 @@ static void draw_items(App *a, const Lay *l, int al)
 				}
 			}
 		}
-		if (k == a->cat && !a->panel) {
-			int hh = near > 0.5 ? (int)(l->sv * 1.55) : (int)l->sv;
-			hot(a, hid, (Rect){(int)(x - l->icon * 0.6), (int)(y - hh / 2.0), rx - (int)(x - l->icon * 0.6), hh});
-		}
 	}
 	cv_noclip(c);
 	if (k != a->cat)
@@ -3156,23 +3326,80 @@ static void draw_items(App *a, const Lay *l, int al)
 
 /* ---- borderless XMB submenus (Console, Play, Messages): focal-centred big-item XMB column ---- */
 
-static void draw_log_view(App *a, const Lay *l, Rect body, int al)
+static const char *fe_log_line_at(void *ctx, int i)
 {
-	Canvas *c = a->cv;
-	int px = (int)xmax(12, S(a, a->narrow ? 11 : 13));
+	const Fe *f = ctx;
+	return (i >= 0 && i < f->nlog && f->log[i].s) ? f->log[i].s : "";
+}
+
+static int log_font_px(const App *a) { return (int)xmax(12, S(a, a->narrow ? 11 : 13)); }
+
+static void log_sync_body(App *a, const Lay *l, Rect body, int *out_px, int *out_lh, int *out_indent, Rect *out_inner,
+			  int *out_rows)
+{
+	int px = log_font_px(a);
 	int lh = ft_line(FT_MONO, px);
 	if (lh < 1)
 		lh = 1;
 	int sbw = (int)xmax(2, 3 * l->sf);
 	Rect inner = {body.x, body.y, body.w - sbw - 10, body.h};
+	if (inner.w < 1)
+		inner.w = 1;
 	int rows = inner.h / lh;
 	if (rows < 1)
 		rows = 1;
-	int maxback = a->f.nlog > rows ? a->f.nlog - rows : 0;
-	a->logback = a->logback > maxback ? maxback : a->logback < 0 ? 0 : a->logback;
-	int first = a->f.nlog - rows - a->logback;
-	if (first < 0)
-		first = 0;
+	int indent = 2 * ft_adv(' ', FT_MONO, px);
+	ft_wview_sync(&a->logv, fe_log_line_at, &a->f, a->f.nlog, a->f.log_dropped, a->f.log_clear_gen, inner.w, indent,
+		      FT_MONO, px, rows);
+	if (out_px)
+		*out_px = px;
+	if (out_lh)
+		*out_lh = lh;
+	if (out_indent)
+		*out_indent = indent;
+	if (out_inner)
+		*out_inner = inner;
+	if (out_rows)
+		*out_rows = rows;
+}
+
+static void log_sync_now(App *a)
+{
+	if (!a->cv)
+		return;
+	Lay l = layout(a);
+	a->narrow = l.safe.w < l.safe.h;
+	double col_x = a->narrow ? l.safe.x + l.icon * 0.7 : l.cx;
+	int rpad = (int)xmax(20, 48 * l.sf);
+	int top_y = l.safe.y + l.hdr_h;
+	int bot_y = l.safe.y + l.safe.h - l.ftr_h;
+	int right_x = l.safe.x + l.safe.w - rpad;
+	int y = top_y + (int)xmax(8, 12 * l.sf);
+	int lx = (a->narrow || l.safe.w < 480) ? l.safe.x + (int)xmax(16, 20 * l.sf) : (int)(col_x - l.icon * 0.3);
+	if (a->psub[0])
+		y += ft_draw_wrap(NULL, 0, 0, right_x - lx, a->psub, FT_REG, l.font2, 0, 0, 2) +
+		     (int)xmax(12, 16 * l.sf);
+	Rect body = {lx, y, right_x - lx + 12, bot_y - y - 6};
+	log_sync_body(a, &l, body, NULL, NULL, NULL, NULL, NULL);
+}
+
+static void draw_log_view(App *a, const Lay *l, Rect body, int al)
+{
+	Canvas *c = a->cv;
+	int px, lh, indent, rows;
+	Rect inner;
+	int sbw = (int)xmax(2, 3 * l->sf);
+	log_sync_body(a, l, body, &px, &lh, &indent, &inner, &rows);
+	int total = a->logv.total_rows;
+	int max_top = total > rows ? total - rows : 0;
+	int vis_top = a->logv.top_vrow;
+	if (a->dragging && a->panel == PN_LOG) {
+		vis_top -= (int)(a->dragy / lh);
+		if (vis_top < 0)
+			vis_top = 0;
+		if (vis_top > max_top)
+			vis_top = max_top;
+	}
 	int o = (int)(l->shadow + 0.5);
 	cv_clip(c, inner);
 	if (!a->f.nlog) {
@@ -3181,26 +3408,49 @@ static void draw_log_view(App *a, const Lay *l, Rect body, int al)
 			 al * 220 / 255);
 	} else {
 		static const uint32_t kcol[] = {0xf4f8ff, X_SKY, X_ICE, X_CORAL, X_AMBER, X_MINT};
-		for (int i = 0; i < rows && first + i < a->f.nlog; i++) {
-			const LogLine *ln = &a->f.log[first + i];
+		int sub = 0;
+		int li = ft_wview_find(&a->logv, a->f.nlog, vis_top, &sub);
+		int yrow = 0;
+		while (yrow < rows && li < a->f.nlog) {
+			const LogLine *ln = &a->f.log[li];
+			const char *s = ln->s ? ln->s : "";
+			int nbytes = (int)strlen(s);
 			uint32_t col = ln->kind < 6 ? kcol[ln->kind] : 0xf4f8ff;
-			int ly = inner.y + i * lh;
-			if (!FLAT)
-				ft_draw(c, inner.x + o, ly + o, ln->s, -1, FT_MONO, px, 0x000000, al * 135 / 255);
-			ft_draw(c, inner.x, ly, ln->s, -1, FT_MONO, px, col, al * 245 / 255);
+			int pos = 0, ridx = 0, next;
+			FtWrapRow wr;
+			while ((next = ft_wrap_next(s, nbytes, pos, inner.w, indent, FT_MONO, px, ridx, &wr)) >= 0) {
+				if (ridx >= sub) {
+					int ly = inner.y + yrow * lh;
+					if (wr.len > 0) {
+						if (!FLAT)
+							ft_draw(c, inner.x + wr.indent + o, ly + o, s + wr.off, wr.len,
+								FT_MONO, px, 0x000000, al * 135 / 255);
+						ft_draw(c, inner.x + wr.indent, ly, s + wr.off, wr.len, FT_MONO, px,
+							col, al * 245 / 255);
+					}
+					yrow++;
+					if (yrow >= rows)
+						break;
+				}
+				if (nbytes == 0 || next >= nbytes)
+					break;
+				pos = next;
+				ridx++;
+			}
+			li++;
+			sub = 0;
 		}
 	}
 	cv_noclip(c);
-	if (a->f.nlog > rows) {
+	if (total > rows) {
 		int trk_x = body.x + body.w - sbw;
-		int th = inner.h * rows / a->f.nlog;
+		int th = inner.h * rows / total;
 		int minth = (int)xmax(20, 26 * l->sf);
 		if (th < minth)
 			th = minth;
 		if (th > inner.h)
 			th = inner.h;
-		int pos = maxback ? (maxback - a->logback) : 0;
-		int ty = inner.y + (inner.h - th) * pos / (maxback ? maxback : 1);
+		int ty = inner.y + (inner.h - th) * vis_top / (max_top ? max_top : 1);
 		rrect(c, (Rect){trk_x, ty, sbw, th}, sbw / 2, 0xffffff, al * 70 / 255);
 	}
 }
@@ -3394,7 +3644,8 @@ static void draw_panel(App *a, const Lay *l)
 
 	if (a->panel == PN_LOG) {
 		int y = top_y + (int)xmax(8, 12 * l->sf);
-		int lx = a->narrow ? l->safe.x + (int)xmax(16, 20 * l->sf) : (int)(col_x - l->icon * 0.3);
+		int lx = (a->narrow || l->safe.w < 480) ? l->safe.x + (int)xmax(16, 20 * l->sf)
+							: (int)(col_x - l->icon * 0.3);
 		if (a->psub[0])
 			y += wrap_col(a, l, lx, y, right_x - lx, a->psub, FT_REG, l->font2, X_ICE, al * 215 / 255, 2) +
 			     (int)xmax(12, 16 * l->sf);
@@ -3418,9 +3669,17 @@ static void draw_panel(App *a, const Lay *l)
 			continue;
 		double near = 1 - xmin(1, fabs(d));
 		int hid = HID(H_ROW, i);
-		int hov = a->panel && a->hover_id == hid;
+		int dec_hid = HID(H_ROW_DEC, i), inc_hid = HID(H_ROW_INC, i);
+		int hov = a->panel && (a->hover_id == hid || a->hover_id == dec_hid || a->hover_id == inc_hid);
 		double hov_boost = hov && near < 0.5 ? 0.35 : 0;
 		double eff_near = xmin(1, near + hov_boost);
+
+		/* register the row hit box first so stepper arrow boxes take priority over it */
+		int hh = near > 0.5 ? (int)(l->sv * 1.55) : (int)l->sv;
+		if (a->panel) {
+			int hx0 = (int)(col_x - l->icon * 0.58);
+			hot(a, hid, (Rect){hx0, (int)(y - hh / 2.0), right_x - hx0 + 12, hh});
+		}
 
 		/* full 1.0x focal icon down to 0.5x passive icon — identical to main XMB cross-bar */
 		double sz = l->icon * (0.5 + 0.5 * eff_near);
@@ -3446,18 +3705,27 @@ static void draw_panel(App *a, const Lay *l)
 		if (r->value[0] && active) {
 			int vface = (r->tag || r->on || near > 0.5) ? FT_BOLD : FT_REG;
 			int vpx = l->font2;
-			int max_vw = (right_x - tx) / 3;
-			int tw2 = ft_width(r->value, -1, vface, vpx);
-			if (tw2 > max_vw)
-				tw2 = max_vw;
 			uint32_t vcol = (r->tag == 1 && !r->on) ? X_AMBER
 					: (r->tag == 1 && r->on) ? X_MINT
 					: (r->tag == 2 || r->on) ? X_MINT
 								 : X_ICE;
 			int va = hov ? ra : (int)(ra * (near - 0.5) * 2);
-			text_col(a, l, right_x - tw2, ty + (lh - ft_line(vface, vpx)) / 2, tw2 + 2, r->value, vface, vpx,
-				 vcol, va);
-			vw = tw2 + (int)xmax(16, 24 * l->sf);
+			int can_dec = 0, can_inc = 0;
+			int stepped = step_caps(a, 1, r->act, r->arg, r->kind == R_ITEM && r->en, &can_dec, &can_inc);
+			if (stepped) {
+				int is_ed = editing(a, ED_ROW, r->act, r->arg);
+				vw = draw_stepper(a, l, tx, right_x, ty + lh / 2, hh, lh, r->value, vface, vpx, vcol,
+						  va, is_ed, can_dec, can_inc, a->panel ? dec_hid : 0,
+						  a->panel ? inc_hid : 0);
+			} else {
+				int max_vw = (right_x - tx) / 3;
+				int tw2 = ft_width(r->value, -1, vface, vpx);
+				if (tw2 > max_vw)
+					tw2 = max_vw;
+				text_col(a, l, right_x - tw2, ty + (lh - ft_line(vface, vpx)) / 2, tw2 + 2, r->value,
+					 vface, vpx, vcol, va);
+				vw = tw2 + (int)xmax(16, 24 * l->sf);
+			}
 		}
 		int lface = (near > 0.5 || r->on) ? FT_BOLD : FT_REG;
 		double cr = xmax(6.5, lh * 0.34);
@@ -3490,11 +3758,6 @@ static void draw_panel(App *a, const Lay *l)
 			int sa = (int)(ra * df * (near > 0.5 ? (near - 0.5) * 2 : 1.0) * 0.9);
 			wrap_col(a, l, tx, ty + lh + (int)xmax(3, 5 * l->sf), right_x - tx, r->sub, FT_REG, l->font2, X_ICE,
 				 sa, near > 0.5 ? 2 : 1);
-		}
-		if (a->panel) {
-			int hh = near > 0.5 ? (int)(l->sv * 1.55) : (int)l->sv;
-			int hx0 = (int)(col_x - l->icon * 0.58);
-			hot(a, hid, (Rect){hx0, (int)(y - hh / 2.0), right_x - hx0 + 12, hh});
 		}
 	}
 	cv_noclip(c);
@@ -3862,12 +4125,16 @@ static void nav(App *a, int k)
 		return;
 	}
 	if (a->panel == PN_LOG) {
+		log_sync_now(a);
+		int page = a->logv.view_rows > 1 ? a->logv.view_rows - 1 : 1;
 		if (k == K_UP || k == K_PGUP)
-			a->logback += k == K_UP ? 1 : 20;
+			ft_wview_scroll(&a->logv, fe_log_line_at, &a->f, a->f.nlog, k == K_UP ? -1 : -page);
 		else if (k == K_DOWN || k == K_PGDN)
-			a->logback -= k == K_DOWN ? 1 : 20;
-		else if (k == K_HOME || k == K_END)
-			a->logback = k == K_HOME ? a->f.nlog : 0; /* the first line, or the last one (and it follows) */
+			ft_wview_scroll(&a->logv, fe_log_line_at, &a->f, a->f.nlog, k == K_DOWN ? 1 : page);
+		else if (k == K_HOME)
+			ft_wview_home(&a->logv, fe_log_line_at, &a->f, a->f.nlog);
+		else if (k == K_END)
+			ft_wview_end(&a->logv);
 		else if (k == K_BACK || k == K_LEFT || k == K_OK)
 			close_panel(a);
 		return;
@@ -3920,6 +4187,60 @@ static void nav(App *a, int k)
 	}
 }
 
+static void step_press(App *a, int is_row, int i, int dir)
+{
+	int can_dec = 0, can_inc = 0;
+	if (!is_row) {
+		make_items(a, a->cat);
+		if (i < 0 || i >= a->nitems)
+			return;
+		const Item *it = &a->items[i];
+		if (!step_caps(a, 0, it->act, it->arg, 1, &can_dec, &can_inc))
+			return;
+		if (dir < 0 ? !can_dec : !can_inc)
+			return;
+		if (editing(a, ED_ITEM, it->act, it->arg)) {
+			ed_step(a, dir);
+			return;
+		}
+		if (a->ed)
+			ed_drop(a);
+		a->isel[a->cat] = i;
+		a->focus_t = a->t;
+		act_item(a, it);
+		if (editing(a, ED_ITEM, it->act, it->arg)) {
+			ed_step(a, dir);
+			ed_keep(a);
+		}
+	} else {
+		make_rows(a);
+		if (i < 0 || i >= a->nrows)
+			return;
+		const Row *r = &a->rows[i];
+		if (!step_caps(a, 1, r->act, r->arg, r->kind == R_ITEM && r->en, &can_dec, &can_inc))
+			return;
+		if (dir < 0 ? !can_dec : !can_inc)
+			return;
+		if (editing(a, ED_ROW, r->act, r->arg)) {
+			ed_step(a, dir);
+			return;
+		}
+		if (a->ed)
+			ed_drop(a);
+		if (a->psel != i) {
+			a->psel = i;
+			a->psel_act = r->act;
+			a->psel_arg = r->arg;
+			a->focus_t = a->t;
+		}
+		act_row(a, r);
+		if (editing(a, ED_ROW, r->act, r->arg)) {
+			ed_step(a, dir);
+			ed_keep(a);
+		}
+	}
+}
+
 static void press_at(App *a, int x, int y)
 {
 	int id = xp_hot_at(a->hot, 0, a->nhot, x, y);
@@ -3927,6 +4248,14 @@ static void press_at(App *a, int x, int y)
 	if (a->dlg) {
 		if (kind == H_DBTN)
 			dlg_press(a, i);
+		return;
+	}
+	if (kind == H_ITEM_DEC || kind == H_ITEM_INC) {
+		step_press(a, 0, i, kind == H_ITEM_DEC ? -1 : 1);
+		return;
+	}
+	if (kind == H_ROW_DEC || kind == H_ROW_INC) {
+		step_press(a, 1, i, kind == H_ROW_DEC ? -1 : 1);
 		return;
 	}
 	if (a->ed) {
@@ -3972,8 +4301,9 @@ static void drag_end(App *a)
 {
 	Lay l = layout(a);
 	if (a->panel == PN_LOG) {
-		int lh = ft_line(FT_MONO, (int)xmax(11, S(a, a->narrow ? 11 : 13)));
-		a->logback += (int)(a->dragy / (lh ? lh : 1));
+		log_sync_now(a);
+		int lh = ft_line(FT_MONO, log_font_px(a));
+		ft_wview_scroll(&a->logv, fe_log_line_at, &a->f, a->f.nlog, -(int)(a->dragy / (lh ? lh : 1)));
 	} else if (a->panel) {
 		int n = (int)floor(-a->dragy / l.sv + 0.5);
 		a->ppos -= a->dragy / l.sv;
@@ -4051,9 +4381,10 @@ static void on_event(App *a, const XpEv *e)
 				ed_step(a, (wy ? wy : wx) > 0 ? 1 : -1);
 		} else if (fabs(wx) > fabs(wy) && !a->panel && !a->dlg)
 			nav(a, wx > 0 ? K_RIGHT : K_LEFT);
-		else if (a->panel == PN_LOG)
-			a->logback += (int)(wy * 3);
-		else if (a->panel && wy)
+		else if (a->panel == PN_LOG) {
+			log_sync_now(a);
+			ft_wview_scroll(&a->logv, fe_log_line_at, &a->f, a->f.nlog, -(int)(wy * 3));
+		} else if (a->panel && wy)
 			row_step(a, wy > 0 ? -1 : 1);
 		else if (wy)
 			nav(a, wy > 0 ? K_UP : K_DOWN);
@@ -4375,6 +4706,7 @@ int main(int argc, char **argv)
 	win_utf8_argv(&argc, &argv);
 #endif
 	App *a = calloc(1, sizeof *a);
+	ft_wview_init(&a->logv);
 	XpArgs o = {0};
 	o.w = 1280, o.h = 720;
 	int bench = 0;
@@ -4414,6 +4746,7 @@ int main(int argc, char **argv)
 	a->shot = o.shot != NULL;
 	a->f.say = say, a->f.ui = a;
 	fe_init(&a->f, "xmb", o.self, o.srcbuf, o.conf, !o.shot || o.conf || o.save, !o.shot || o.save, o.games);
+	a->f.xcc_libc = o.xcc_libc;
 	/* the consoles: at once for --shot, --bench and the options that name a console or a screen; else on a job,
 	   while the window starts, and they land in run */
 	snprintf(a->tree.src, sizeof a->tree.src, "%s", a->f.src);
@@ -4511,6 +4844,7 @@ int main(int argc, char **argv)
 	free(a->rb_k);
 	free(a->rb_prev);
 	free(a->br_ent);
+	ft_wview_free(&a->logv);
 	free(a->items);
 	free(a);
 	return rc;

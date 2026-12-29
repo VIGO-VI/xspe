@@ -145,9 +145,10 @@
   :arrays ((isa.nvsass::*sm53-cb* :bank-words 16384 :banks 18))
   :names (isa.nvsass::exit isa.nvsass::mov32i isa.nvsass::mov-c isa.nvsass::isetp-i isa.nvsass::fadd-r isa.nvsass::f2i-r
           isa.nvsass::ldg isa.nvsass::stg isa.nvsass::stl isa.nvsass::ldl isa.nvsass::suld isa.nvsass::sust isa.nvsass::suatom isa.nvsass::sured isa.nvsass::tex isa.nvsass::tld isa.nvsass::txd isa.nvsass::ast
-          isa.nvsass::s2r isa.nvsass::shr-i isa.nvsass::iadd3-r isa.nvsass::vmnmx isa.nvsass::tld4 isa.nvsass::tld4s isa.nvsass::hadd2-r
+          isa.nvsass::s2r isa.nvsass::shr-i isa.nvsass::iadd3-r isa.nvsass::vmnmx isa.nvsass::tld4 isa.nvsass::tld4s isa.nvsass::hadd2-r isa.nvsass::tmml
           isa.nvsass::shfl isa.nvsass::vote isa.nvsass::fswzadd isa.nvsass::lds isa.nvsass::sts isa.nvsass::bar isa.nvsass::texs isa.nvsass::ipa isa.nvsass::f2f-r isa.nvsass::pixld isa.nvsass::ldc
-          isa.nvsass::isetp-r isa.nvsass::bra))
+          isa.nvsass::isetp-r isa.nvsass::bra
+          isa.nvsass::atom isa.nvsass::red isa.nvsass::atom-cas isa.nvsass::atoms isa.nvsass::atoms-cas))
 
 (let ((x (make-sm53dxr-xl)))
   (labels ((sm53-load (insns)
@@ -243,8 +244,11 @@
         (dxr-check "sm53-dxil-ps-suld-2d-feature" (= (dxr-features (sm53dxr-words x)) #x0800))
         (run-sm53 "sm53-dxil-vs-suld-2d-stg" (gfx-code shade-stage vertex) both t)
         (dxr-check "sm53-dxil-vs-suld-2d-feature" (= (dxr-features (sm53dxr-words x)) #x0804))
-        (setf (sm53dxr-stage x) (gfx-code shade-stage fragment))
-        (refused "sm53-dxil-ps-suld-2d-raw" raw +gpuxl-why-plan+)
+        (setf (sm53dxr-tex-types x) 1)
+        (run-sm53 "sm53-dxil-ps-suld-2d-raw" (gfx-code shade-stage fragment) raw nil)
+        (run-sm53 "sm53-dxil-vs-suld-2d-raw" (gfx-code shade-stage vertex) raw nil)
+        (setf (sm53dxr-tex-types x) 0 (sm53dxr-stage x) (gfx-code shade-stage fragment))
+        (refused "sm53-dxil-ps-suld-2d-raw-bad-mask" '((suld :rd 16 :ra 18 :mask 5 :dim 3 :bound 1 :raw 1 :offset 8) (exit)) +gpuxl-why-plan+)
         ;; the image on the register of the guest memory's buffer
         (setf (sm53dxr-unit-base x) 1 (sm53dxr-surf-formats x) #x40)
         (refused "sm53-dxil-ps-suld-2d-on-buffer" both +gpuxl-why-range+)
@@ -1280,5 +1284,201 @@
     (let ((n (grvdxil-compile-iface isa.dxil:+dxil-stage-cs+ f 0 0 0 0 65536 0 0)))
       (dxr-check "grvdxil-cs-48k-lds-dynamic-refused"
                  (and (= n 0) (= *grvdxil-why* 2))))))
+
+;; 16. SM53 compute global & shared 32-bit integer atomics (ATOM, RED, ATOM.CAS, ATOMS, ATOMS.CAS) + E=0 refusal
+(let ((x (make-sm53dxr-xl)))
+  (let* ((words (isa.nvsass::sm53-program
+                 '((isa.nvsass::atom :rd 4 :ra 12 :rb 1 :e 1 :f49w3 0 :f52w4 0 :offset 0)     ; U32 ADD
+                   (isa.nvsass::atom :rd 5 :ra 12 :rb 2 :e 1 :f49w3 1 :f52w4 1 :offset 4)     ; S32 MIN
+                   (isa.nvsass::atom :rd 6 :ra 12 :rb 3 :e 1 :f49w3 0 :f52w4 8 :offset 8)     ; U32 EXCH
+                   (isa.nvsass::red :rd 4 :ra 12 :e 1 :f20w3 0 :f23w3 6 :offset 12)           ; U32 OR reduction
+                   (isa.nvsass::atom-cas :rd 7 :ra 12 :rb 4 :e 1 :size 0 :layout 0 :offset 16) ; U32 CAS (cmp=r4, val=r5)
+                   (isa.nvsass::atom-cas :rd 255 :ra 12 :rb 4 :e 1 :size 0 :layout 0 :offset 20) ; U32 CAS (RZ discard)
+                   (isa.nvsass::atoms :rd 8 :ra 255 :rb 6 :size 0 :offset 0 :f52w4 0)         ; LDS U32 ADD
+                   (isa.nvsass::atoms :rd 255 :ra 255 :rb 6 :size 1 :offset 2 :f52w4 1)       ; LDS S32 MIN (RZ discard)
+                   (isa.nvsass::atoms-cas :rd 9 :ra 255 :rb 4 :size 0 :offset 1 :op 4)        ; LDS U32 CAS
+                   (isa.nvsass::atoms-cas :rd 255 :ra 255 :rb 4 :size 0 :offset 3 :op 4)      ; LDS U32 CAS (RZ discard)
+                   (isa.nvsass::exit))))
+         (n (length words)))
+    (dotimes (i n) (setf (aref (sm53dxr-code x) i) (aref words i)))
+    (setf (sm53dxr-stage x) (gfx-code shade-stage compute)
+          (sm53dxr-cs-lds x) 64
+          (sm53dxr-unit-base x) 0 (sm53dxr-unit-count x) 16)
+    (let ((nb (sm53dxr-translate x n 0 0)))
+      (unless (and (> nb 0) (= (sm53dxr-why x) 0)
+                   (= (sm53dxr-win-used x) 1) (= (sm53dxr-win-written x) 1)
+                   (dxr-dxbc-p (sm53dxr-words x) nb))
+        (error "sm53-dxil-cs-atomics: nb=~D why=~D pc=~D gd=~D/~D win=~D/~D"
+               nb (sm53dxr-why x) (sm53dxr-fail-pc x) *grvdxil-why* *grvdxil-why-kind*
+               (sm53dxr-win-used x) (sm53dxr-win-written x)))))
+  (let* ((words (isa.nvsass::sm53-program
+                 '((isa.nvsass::atom :rd 4 :ra 12 :rb 1 :e 0 :f49w3 0 :f52w4 0 :offset 0)
+                   (isa.nvsass::exit))))
+         (n (length words)))
+    (dotimes (i n) (setf (aref (sm53dxr-code x) i) (aref words i)))
+    (dxr-check "sm53-dxil-cs-atom-e0-refused"
+               (and (= (sm53dxr-translate x n 0 0) 0) (= (sm53dxr-why x) +gpuxl-why-plan+))))
+  (let* ((words (isa.nvsass::sm53-program
+                 '((isa.nvsass::atom :rd 4 :ra 12 :rb 1 :e 1 :f49w3 0 :f52w4 3 :offset 0)
+                   (isa.nvsass::exit))))
+         (n (length words)))
+    (dotimes (i n) (setf (aref (sm53dxr-code x) i) (aref words i)))
+    (dxr-check "sm53-dxil-cs-atom-inc-refused"
+               (and (= (sm53dxr-translate x n 0 0) 0) (= (sm53dxr-why x) +gpuxl-why-plan+))))
+  ;; TMML: DXIL dx.op.calculateLOD.f32 (opcode 81) for PS 1D/2D/2DArray/3D/Cube + VS refusal
+  (dolist (spec '(("sm53-dxil-ps-tmml-1d" 0 0)
+                  ("sm53-dxil-ps-tmml-2d" 1 0)
+                  ("sm53-dxil-ps-tmml-2darr" 1 1)
+                  ("sm53-dxil-ps-tmml-3d" 2 0)
+                  ("sm53-dxil-ps-tmml-cube" 3 0)))
+    (destructuring-bind (lbl ttype arr) spec
+      (let* ((words (isa.nvsass::sm53-program
+                     `((isa.nvsass::tmml :rd 4 :ra 0 :rb 2 :offset 1 :mask 3 :ttype ,ttype :array ,arr)
+                       (isa.nvsass::exit))))
+             (n (length words)))
+        (dotimes (i n) (setf (aref (sm53dxr-code x) i) (aref words i)))
+        (setf (sm53dxr-stage x) (gfx-code shade-stage fragment)
+              (sm53dxr-unit-base x) 0 (sm53dxr-unit-count x) 16)
+        (let ((nb (sm53dxr-translate x n 0 0)))
+          (unless (and (> nb 0) (= (sm53dxr-why x) 0) (dxr-dxbc-p (sm53dxr-words x) nb))
+            (error "~A: nb=~D why=~D pc=~D gd=~D/~D"
+                   lbl nb (sm53dxr-why x) (sm53dxr-fail-pc x) *grvdxil-why* *grvdxil-why-kind*))))))
+  (let* ((words (isa.nvsass::sm53-program
+                 '((isa.nvsass::tmml :rd 4 :ra 0 :rb 0 :offset 1 :mask 3 :ttype 1 :array 0)
+                   (isa.nvsass::exit))))
+         (n (length words)))
+    (dotimes (i n) (setf (aref (sm53dxr-code x) i) (aref words i)))
+    (setf (sm53dxr-stage x) (gfx-code shade-stage vertex))
+    (dxr-check "sm53-dxil-vs-tmml-refused"
+               (and (= (sm53dxr-translate x n 0 0) 0) (= (sm53dxr-why x) +gpuxl-why-texture+)))))
+
+;; 17. dxil-reemit-pcf-allocas accepts the 32768-slot array (*gd-slots* size)
+(let ((m (isa.dxil:make-dxil-module)) (slots (make-array 32768 :element-type 'u32 :initial-element 0)))
+  (isa.dxil:dxil-init-stage m isa.dxil:+dxil-stage-hs+)
+  (dxr-check "dxil-reemit-pcf-allocas-32k" (and (= (isa.dxil:dxil-reemit-pcf-allocas m slots 2 0) 0) (/= (aref slots 1) 0))))
+
+;; 18. Empty-output VS still emits SV_Position in OSG1 and passes DXIL validation
+(let ((x (make-sm53dxr-xl)))
+  (let* ((words (isa.nvsass::sm53-program '((isa.nvsass::exit))))
+         (n (length words)))
+    (dotimes (i n) (setf (aref (sm53dxr-code x) i) (aref words i)))
+    (setf (sm53dxr-stage x) (gfx-code shade-stage vertex)
+          (sm53dxr-unit-base x) 0 (sm53dxr-unit-count x) 16)
+    (let ((nb (sm53dxr-translate x n 0 0)))
+      (dxr-check "sm53-dxil-vs-empty-osg1-svpos"
+                 (and (> nb 0) (= (sm53dxr-why x) 0)
+                      (dxr-dxbc-p (sm53dxr-words x) nb)
+                      (>= (isa.dxil::dxm-sig-out-n *gd-m*) 1)
+                      (= (aref (isa.dxil::dxm-sig-out-sem *gd-m*) 0) isa.dxil:+dxil-sem-sv-position+))))))
+
+;; 19. Unwritten VS varying .w defaults to 1.0f (#x3F800000) in EMIT-OUTS and STATE-INIT, while .x/.y/.z stay 0 and explicit writes are preserved
+(let ((x (make-sm53dxr-xl))
+      (out-k (grv-kind-number "output"))
+      (cst-k (grv-kind-number "const"))
+      (sel-k (grv-kind-number "select")))
+  (shade-iface-reset (sm53dxr-iface x) (gfx-code shade-stage vertex))
+  (shade-iface-output (sm53dxr-iface x) 0 (gfx-code shade-slot position) 0)
+  (shade-iface-output (sm53dxr-iface x) 1 (gfx-code shade-slot varying) 0)
+  (dotimes (c 4)
+    (setf (aref (sm53dxr-out-word x) c) (+ 1 (ash #x70 -2) c)
+          (aref (sm53dxr-out-word x) (+ 4 c)) (+ 1 (ash #x80 -2) c)))
+  (setf (sm53dxr-stage x) (gfx-code shade-stage vertex))
+  ;; (a) Unwritten varying slot 1: .x/.y/.z = 0, .w = 1.0f (#x3F800000)
+  (let* ((words (isa.nvsass::sm53-program '((isa.nvsass::exit))))
+         (n (length words)))
+    (dotimes (i n) (setf (aref (sm53dxr-code x) i) (aref words i)))
+    (let ((nb (sm53dxr-translate x n 0 0))
+          (ok-x nil) (ok-y nil) (ok-z nil) (ok-w nil))
+      (dotimes (id *grv-n*)
+        (when (= (aref *grv-kind* id) out-k)
+          (let ((imm (aref *grv-imm* id)) (v (grv-arg-of id 1)))
+            (when (and (= imm 4) (= (aref *grv-kind* v) cst-k) (= (aref *grv-imm* v) 0)) (setq ok-x t))
+            (when (and (= imm 5) (= (aref *grv-kind* v) cst-k) (= (aref *grv-imm* v) 0)) (setq ok-y t))
+            (when (and (= imm 6) (= (aref *grv-kind* v) cst-k) (= (aref *grv-imm* v) 0)) (setq ok-z t))
+            (when (and (= imm 7) (= (aref *grv-kind* v) cst-k) (= (aref *grv-imm* v) #x3F800000)) (setq ok-w t)))))
+      (dxr-check "grvxl-vs-varying-default-w-1f" (and (> nb 0) (= (sm53dxr-why x) 0) ok-x ok-y ok-z ok-w))))
+  ;; (b) Predicated AST to varying .w (OUT-WR == 1): select fallback comes from STATE-INIT's 1.0f (#x3F800000)
+  (let* ((words (isa.nvsass::sm53-program
+                 '((isa.nvsass::mov-c :rd 0 :cbuf-bank 0 :cbuf-offset 0 :mask 15)
+                   (isa.nvsass::isetp-r :ra 0 :rb 255 :cmp 5 :signed 0 :pred-s 7 :pred-d 0 :pred-dn 7)
+                   (isa.nvsass::mov32i :rd 2 :imm32 #x40000000)
+                   (isa.nvsass::ast :pred 0 :rd 2 :ra 255 :rc 255 :offset #x8C :size 0)
+                   (isa.nvsass::exit))))
+         (n (length words)))
+    (dotimes (i n) (setf (aref (sm53dxr-code x) i) (aref words i)))
+    (let ((nb (sm53dxr-translate x n 0 0))
+          (ok-pred nil) (ok-x nil) (ok-z nil))
+      (dotimes (id *grv-n*)
+        (when (= (aref *grv-kind* id) out-k)
+          (let ((imm (aref *grv-imm* id)) (v (grv-arg-of id 1)))
+            (when (and (= imm 4) (= (aref *grv-kind* v) cst-k) (= (aref *grv-imm* v) 0)) (setq ok-x t))
+            (when (and (= imm 6) (= (aref *grv-kind* v) cst-k) (= (aref *grv-imm* v) 0)) (setq ok-z t))
+            (when (and (= imm 7) (= (aref *grv-kind* v) sel-k))
+              (let ((tval (grv-arg-of v 1)) (fval (grv-arg-of v 2)))
+                (when (and (= (aref *grv-kind* tval) cst-k) (= (aref *grv-imm* tval) #x40000000)
+                           (= (aref *grv-kind* fval) cst-k) (= (aref *grv-imm* fval) #x3F800000))
+                  (setq ok-pred t)))))))
+      (dxr-check "grvxl-vs-varying-pred-ast-w-1f" (and (> nb 0) (= (sm53dxr-why x) 0) ok-pred ok-x ok-z))))
+  ;; (c) Explicit unconditional AST to varying .w preserves written value (#x40000000)
+  (let* ((words (isa.nvsass::sm53-program
+                 '((isa.nvsass::mov32i :rd 2 :imm32 #x40000000)
+                   (isa.nvsass::ast :rd 2 :ra 255 :rc 255 :offset #x8C :size 0)
+                   (isa.nvsass::exit))))
+         (n (length words)))
+    (dotimes (i n) (setf (aref (sm53dxr-code x) i) (aref words i)))
+    (let ((nb (sm53dxr-translate x n 0 0)) (ok-exp nil))
+      (dotimes (id *grv-n*)
+        (when (= (aref *grv-kind* id) out-k)
+          (let ((imm (aref *grv-imm* id)) (v (grv-arg-of id 1)))
+            (when (and (= imm 7) (= (aref *grv-kind* v) cst-k) (= (aref *grv-imm* v) #x40000000))
+              (setq ok-exp t)))))
+      (dxr-check "grvxl-vs-varying-explicit-w-preserved" (and (> nb 0) (= (sm53dxr-why x) 0) ok-exp)))))
+
+;; 20. grvxl-tex-invalid-p what=5 (TMML/LOD) shadow/offset refusal is DXIL-only (full-p=2), not SPIR-V (full-p=1)
+(let ((d2d (gfx-code shade-dim dim-2d)))
+  (dxr-check "grvxl-tmml-spv-shadow-ok"
+             (= (core:grvxl-tex-invalid-p 5 d2d 0 +shade-sample-shadow+ 1 0 1) 0))
+  (dxr-check "grvxl-tmml-spv-offset-ok"
+             (= (core:grvxl-tex-invalid-p 5 d2d 0 8 1 0 1) 0))
+  (dxr-check "grvxl-tmml-spv-shadow-offset-ok"
+             (= (core:grvxl-tex-invalid-p 5 d2d 0 (logior +shade-sample-shadow+ 8) 1 0 1) 0))
+  (dxr-check "grvxl-tmml-dxil-plain-ok"
+             (= (core:grvxl-tex-invalid-p 5 d2d 0 0 1 0 2) 0))
+  (dxr-check "grvxl-tmml-dxil-shadow-refused"
+             (= (core:grvxl-tex-invalid-p 5 d2d 0 +shade-sample-shadow+ 1 0 2) 1))
+  (dxr-check "grvxl-tmml-dxil-offset-refused"
+             (= (core:grvxl-tex-invalid-p 5 d2d 0 8 1 0 2) 1))
+  (dxr-check "grvxl-tmml-other-refused"
+             (= (core:grvxl-tex-invalid-p 5 d2d 0 0 1 0 0) 1))
+  (dxr-check "grvxl-tmml-spv-nonfrag-refused"
+             (= (core:grvxl-tex-invalid-p 5 d2d 0 0 0 0 1) 1)))
+
+;; 21. DXIL EarlyDepthStencil (#x0008): set on PS with sif-early-z=1, suppressed with kill or SV_Depth
+(let ((f (make-shade-iface)))
+  (shade-iface-reset f (gfx-code shade-stage fragment))
+  (setf (sif-early-z f) 1)
+  (shade-iface-output f 0 (gfx-code shade-slot color) 0)
+  (grv-reset)
+  (let ((s (grv "state0" :imm 0)))
+    (dotimes (c 4) (setq s (grv "output" s (grv "const" :imm #x3F800000) :imm c)))
+    (grv-root s))
+  (let ((n (grvdxil-compile-iface isa.dxil:+dxil-stage-ps+ f 0 0 0 0 65536)))
+    (dxr-check "dxil-ps-early-z-set" (and (> n 0) (= (isa.dxil::dxm-early-z *gd-m*) 1))))
+  ;; suppressed with kill
+  (grv-reset)
+  (let ((s (grv "kill" (grv "state0" :imm 0) (grv "const" :imm 1))))
+    (dotimes (c 4) (setq s (grv "output" s (grv "const" :imm #x3F800000) :imm c)))
+    (grv-root s))
+  (let ((n (grvdxil-compile-iface isa.dxil:+dxil-stage-ps+ f 0 0 0 0 65536)))
+    (dxr-check "dxil-ps-early-z-kill-suppressed" (and (> n 0) (= (isa.dxil::dxm-early-z *gd-m*) 0))))
+  ;; suppressed with depth output
+  (shade-iface-output f 1 (gfx-code shade-slot depth) 0)
+  (grv-reset)
+  (let ((s (grv "state0" :imm 0)))
+    (dotimes (c 4) (setq s (grv "output" s (grv "const" :imm #x3F800000) :imm c)))
+    (setq s (grv "output" s (grv "const" :imm #x3F000000) :imm 4))
+    (grv-root s))
+  (let ((n (grvdxil-compile-iface isa.dxil:+dxil-stage-ps+ f 0 0 0 0 65536)))
+    (dxr-check "dxil-ps-early-z-depth-suppressed" (and (> n 0) (= (isa.dxil::dxm-early-z *gd-m*) 0)))))
 
 (format t "isel_dxil_refusals: ok~%")

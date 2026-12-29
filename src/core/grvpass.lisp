@@ -66,7 +66,43 @@
 (defun grv-p-atomic-kind-p (k)
   "1 when grv kind K is an atomic RMW node (out 0 aliases the node's own result)"
   (declare (type u32 k))
-  (if (or (= k (grv-kind "atomic-add")) (= k (grv-kind "atomic-and")) (= k (grv-kind "atomic-or"))) 1 0))
+  (if (or (= k (grv-kind "atomic-add")) (= k (grv-kind "atomic-and")) (= k (grv-kind "atomic-or"))
+          (= k (grv-kind "atomic-binop")) (= k (grv-kind "atomic-cas"))
+          (= k (grv-kind "lds-atomic-binop")) (= k (grv-kind "lds-atomic-cas")))
+      1 0))
+
+(defun grv-p-atomic-ext-p (k)
+  "1 when grv kind K is one of the 4 extended global/shared atomic kinds (binop/cas)."
+  (declare (type u32 k))
+  (if (or (= k (grv-kind "atomic-binop")) (= k (grv-kind "atomic-cas"))
+          (= k (grv-kind "lds-atomic-binop")) (= k (grv-kind "lds-atomic-cas")))
+      1 0))
+
+(defun grv-p-global-atomic-kind-p (k)
+  "1 when grv kind K is a global storage-buffer atomic RMW/CAS node (not workgroup LDS)."
+  (declare (type u32 k))
+  (if (or (= k (grv-kind "atomic-add")) (= k (grv-kind "atomic-and")) (= k (grv-kind "atomic-or"))
+          (= k (grv-kind "atomic-binop")) (= k (grv-kind "atomic-cas")))
+      1 0))
+
+(defun grv-p-atomic-lds-p (k)
+  "1 when grv kind K is a workgroup-shared (LDS) atomic RMW/CAS node."
+  (declare (type u32 k))
+  (if (or (= k (grv-kind "lds-atomic-binop")) (= k (grv-kind "lds-atomic-cas"))) 1 0))
+
+(defun grv-p-atomic-cas-p (k)
+  "1 when grv kind K is a global or workgroup-shared atomic CAS node."
+  (declare (type u32 k))
+  (if (or (= k (grv-kind "atomic-cas")) (= k (grv-kind "lds-atomic-cas"))) 1 0))
+
+(defun grv-p-atomic-op (k imm)
+  "Decode 0..8 atomic binop code (ADD/AND/OR/XOR/SMIN/SMAX/UMIN/UMAX/EXCH) from kind K and IMM."
+  (declare (type u32 k imm))
+  (cond ((= k (grv-kind "atomic-add")) 0)
+        ((= k (grv-kind "atomic-and")) 1)
+        ((= k (grv-kind "atomic-or")) 2)
+        ((= k (grv-kind "lds-atomic-binop")) (logand imm 15))
+        (t (logand (ash imm -8) 15))))
 
 (defun grv-p-out-type (g k)
   "the type of output K of γ or θ node G"
@@ -457,6 +493,63 @@
                                                   (t +grv-none+)))))
                (t +grv-none+))))))
 
+(defmacro define-grv-region (region node &optional why)
+  "REGION: region R's live nodes in order, each written by NODE, stopped when WHY (if any) is not 0"
+  `(defun ,region (r)
+     "region R's live nodes in order (an inner node a fusion absorbed not written)"
+     (declare (type u32 r))
+     (let ((x (aref *grv-rg-first* r)) (end (if (= r 0) *grv-n* (aref *grv-rg-end* r))))
+       (declare (type u32 x end))
+       (loop
+         (when ,(if why `(or (>= x end) (/= ,why 0)) '(>= x end)) (return))
+         (when (and (= (aref *grv-region* x) r) (grv-live-p x) (= (aref *grv-p-absorbed* x) 0))
+           (,node x))
+         (setq x (+ x 1))))
+     nil))
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defparameter *grv-stage-kinds*
+    '("gamma" "theta" "out" "arg" "param" "group-id" "local-id" "barrier" "atomic-add" "atomic-and" "atomic-or"
+      "image-load" "image-store" "input" "output" "cbank" "kill" "sample" "ddx" "ddy")
+    "the kinds of a region, a dispatch or a graphics stage: a back end of plain blocks refuses them")
+
+  (defun grv-kind-makes-nan-p (name)
+    "does kind NAME's meaning make an f32 NaN of its own (its outer IEEE primitive's)?"
+    (let ((body (grv-kind-prop name :body)))
+      (and (consp body) (eq (second body) :f32)
+           (member (car body) '(fadd fsub fmul ffma fdiv fsqrt fminnum fmaxnum fexp2 flog2 fsin fcos fround-int fpow))))))
+
+(defmacro grv-stage-kind-p (k) `(or ,@(mapcar (lambda (n) `(= ,k ,(grv-kind-number n))) *grv-stage-kinds*)))
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  ;; each float primitive: whether its result is a float (flushed), and which of its arguments after the format
+  ;; are float values (flushed); a rounding mode, an integer or a bound is as it is
+  (defparameter *grv-flush-prims*
+    '((fadd t 1 2) (fsub t 1 2) (fmul t 1 2) (fdiv t 1 2) (ffma t 1 2 3) (fsqrt t 1) (fminnum t 0 1) (fmaxnum t 0 1)
+      (fround-int t 1) (fexp2 t 0) (flog2 t 0) (fsin t 0) (fcos t 0) (fpow t 0 1) (int-to-f t)
+      (flt nil 0 1) (fle nil 0 1) (feq nil 0 1) (funord nil 0 1) (fcvt-to-int nil 1)))
+
+  (defun grv-flush-form (x)
+    (let ((p (and (consp x) (assoc (car x) *grv-flush-prims*))))
+      (cond ((atom x) x)
+            (p (let* ((fmt (second x))
+                      ;; an operand that is a flushed result is read as it is: FDAZ of FFTZ is FFTZ (no subnormal left
+                      ;; to flush), so a multiply-add's product, flushed once, is fmad's
+                      (args (loop for a in (cddr x) for i from 0
+                                  collect (let ((f (grv-flush-form a)))
+                                            (if (and (member i (cddr p)) (not (and (consp f) (eq (car f) 'fftz))))
+                                                `(fdaz ,fmt ,f)
+                                                f))))
+                      (call `(,(car x) ,fmt ,@args)))
+                 (if (second p) `(fftz ,fmt ,call) call)))
+            (t (cons (grv-flush-form (car x)) (mapcar #'grv-flush-form (cdr x)))))))
+
+  (defun grv-flush-meaning (lam)
+    "the meaning LAM ((lambda params body)) of a float kind as a host that flushes f32 subnormals computes it:
+     each float primitive's operands flushed (FDAZ) and its result flushed (FFTZ); a comparison and a conversion
+     to an integer take the operands' flush alone"
+    (list (first lam) (second lam) (grv-flush-form (third lam)))))
+
 (defmacro define-grv-expand-table (prefix backend)
   "Declare +<PREFIX>-EXPAND-SLOT+ and *<PREFIX>-EXPANDED* for BACKEND."
   (let* ((pkg (symbol-package prefix))
@@ -616,6 +709,7 @@
                 (when (or (= (aref *grv-kind-effect* k) 1) (= k (grv-kind "load"))
                           (= k (grv-kind "lds-load")) (= k (grv-kind "local-load")) (= k (grv-kind "image-load"))
                           (= k (grv-kind "image-load4")) (= k (grv-kind "sample"))
+                          (= k (grv-kind "tess-out-load")) (= k (grv-kind "tess-patch-load")) (= k (grv-kind "input-v"))
                           (= k (grv-kind "gamma")) (= k (grv-kind "theta"))
                           (and (= (aref *grv-kind-hoist* k) 0) (/= (aref *grv-region* x) r)))
                   (setq ok 0))))
@@ -2568,8 +2662,8 @@
   (*grv-p-theta-unrolled* :nodes "snapshot theta node -> unrolled old body region id when 1-trip, else +GRV-NONE+"))
 (define-grv-tables u64 0 (*grv-p-s-imm* :nodes))
 
-(declaim (type (simple-array (unsigned-byte 16) (4096)) *grv-p-s-rg-parent* *grv-p-s-rg-nres*)
-         (type (simple-array u32 (4096)) *grv-p-s-rg-owner* *grv-p-s-rg-first* *grv-p-s-rg-end*
+(declaim (type (simple-array (unsigned-byte 16) (8192)) *grv-p-s-rg-parent* *grv-p-s-rg-nres*)
+         (type (simple-array u32 (8192)) *grv-p-s-rg-owner* *grv-p-s-rg-first* *grv-p-s-rg-end*
                *grv-p-s-rg-res* *grv-p-s-rg-args* *grv-p-s-root*)
          (type u32 *grv-p-s-n* *grv-p-s-nroots* *grv-p-s-nregs* *grv-p-opt-actions*))
 
@@ -2605,14 +2699,14 @@
   (declare (type u64 v))
   (if (or (<= v #x7FFFFFFF) (>= v #xFFFFFFFF80000000)) 1 0))
 
-(defvar *grv-p-s-rg-parent* (make-array 4096 :element-type '(unsigned-byte 16) :initial-element 0))
-(defvar *grv-p-s-rg-nres* (make-array 4096 :element-type '(unsigned-byte 16) :initial-element 0))
-(defvar *grv-p-s-rg-owner* (make-array 4096 :element-type 'u32 :initial-element 0))
-(defvar *grv-p-s-rg-first* (make-array 4096 :element-type 'u32 :initial-element 0))
-(defvar *grv-p-s-rg-end* (make-array 4096 :element-type 'u32 :initial-element 0))
-(defvar *grv-p-s-rg-res* (make-array 4096 :element-type 'u32 :initial-element 0))
-(defvar *grv-p-s-rg-args* (make-array 4096 :element-type 'u32 :initial-element 0))
-(defvar *grv-p-s-root* (make-array 4096 :element-type 'u32 :initial-element 0))
+(defvar *grv-p-s-rg-parent* (make-array 8192 :element-type '(unsigned-byte 16) :initial-element 0))
+(defvar *grv-p-s-rg-nres* (make-array 8192 :element-type '(unsigned-byte 16) :initial-element 0))
+(defvar *grv-p-s-rg-owner* (make-array 8192 :element-type 'u32 :initial-element 0))
+(defvar *grv-p-s-rg-first* (make-array 8192 :element-type 'u32 :initial-element 0))
+(defvar *grv-p-s-rg-end* (make-array 8192 :element-type 'u32 :initial-element 0))
+(defvar *grv-p-s-rg-res* (make-array 8192 :element-type 'u32 :initial-element 0))
+(defvar *grv-p-s-rg-args* (make-array 8192 :element-type 'u32 :initial-element 0))
+(defvar *grv-p-s-root* (make-array 8192 :element-type 'u32 :initial-element 0))
 (defparameter *grv-p-s-n* 0)
 (defparameter *grv-p-s-nroots* 0)
 (defparameter *grv-p-s-nregs* 0)
@@ -4779,7 +4873,7 @@
                (grv-p-set-map x (grv-join cnt) old-r)))
             ((or (> (aref *grv-p-s-nargs* x) 3)
                  (= k (grv-kind "image-store")) (= k (grv-kind "image-store4")) (= k (grv-kind "sample")) (= k (grv-kind "barrier"))
-                 (= k (grv-kind "atomic-add")) (= k (grv-kind "atomic-and")) (= k (grv-kind "atomic-or")))
+                 (= (grv-p-atomic-kind-p k) 1))
              (let ((na (aref *grv-p-s-nargs* x)))
                (declare (type u32 na))
                (dotimes (j na) (grv-stage j (aref *grv-p-map* (grv-p-s-arg-of x j))))
@@ -4909,7 +5003,7 @@
                (setf (aref *grv-p-map* x) (grv-join cnt))))
             ((or (> (aref *grv-p-s-nargs* x) 3)
                  (= k (grv-kind "image-store")) (= k (grv-kind "image-store4")) (= k (grv-kind "sample")) (= k (grv-kind "barrier"))
-                 (= k (grv-kind "atomic-add")) (= k (grv-kind "atomic-and")) (= k (grv-kind "atomic-or")))
+                 (= (grv-p-atomic-kind-p k) 1))
              (let ((na (aref *grv-p-s-nargs* x)))
                (declare (type u32 na))
                (dotimes (j na) (grv-stage j (aref *grv-p-map* (grv-p-s-arg-of x j))))
@@ -5580,7 +5674,7 @@
                (setf (aref *grv-p-map* x) (grv-join cnt))))
             ((or (> (aref *grv-p-s-nargs* x) 3)
                  (= k (grv-kind "image-store")) (= k (grv-kind "image-store4")) (= k (grv-kind "sample")) (= k (grv-kind "barrier"))
-                 (= k (grv-kind "atomic-add")) (= k (grv-kind "atomic-and")) (= k (grv-kind "atomic-or")))
+                 (= (grv-p-atomic-kind-p k) 1))
              (let ((na (aref *grv-p-s-nargs* x)))
                (declare (type u32 na))
                (dotimes (j na) (grv-stage j (aref *grv-p-map* (grv-p-s-arg-of x j))))
@@ -5863,7 +5957,7 @@
          (setf (aref *grv-p-map* x) (grv-join cnt))))
       ((or (= k (grv-kind "image-store")) (= k (grv-kind "image-store4"))
            (= k (grv-kind "sample")) (= k (grv-kind "barrier"))
-           (= k (grv-kind "atomic-add")) (= k (grv-kind "atomic-and")) (= k (grv-kind "atomic-or"))
+           (= (grv-p-atomic-kind-p k) 1)
            (> (aref *grv-p-s-nargs* x) 3))
        (let ((na (aref *grv-p-s-nargs* x)))
          (declare (type u32 na))
@@ -6033,9 +6127,13 @@
   (let ((syms '(*grv-p-absorbed* *grv-p-uses* *grv-p-s-uses* *grv-p-fuse* *grv-p-pos* *grv-p-end* *grv-p-alias*
                 *grv-p-out-at* *grv-p-outs-tab* *grv-p-nouts* *grv-p-umin* *grv-p-umax* *grv-p-k0* *grv-p-k1*
                 *grv-p-umin64* *grv-p-umax64* *grv-p-k0-64* *grv-p-k1-64* *grv-p-smin* *grv-p-smax* grv-p-s32
-                grv-p-smin grv-p-smax grv-p-atomic-kind-p grv-p-out-type grv-p-out grv-p-read-out grv-p-own-out-p grv-p-theta-out
+                grv-p-smin grv-p-smax grv-p-atomic-kind-p grv-p-atomic-ext-p grv-p-global-atomic-kind-p
+                grv-p-atomic-lds-p grv-p-atomic-cas-p grv-p-atomic-op
+                grv-p-out-type grv-p-out grv-p-read-out grv-p-own-out-p grv-p-theta-out
                 grv-p-alias grv-p-compress-aliases grv-p-outs grv-p-count-uses grv-p-fuse-pattern-tests
-                define-grv-fuse-switches define-grv-expand-table define-grv-plans grv-p-fuse grv-p-uses-of grv-p-shl2-base grv-p-absorb-word-addr grv-p-liveness-reset grv-p-def-pos grv-p-use-pos
+                define-grv-fuse-switches define-grv-expand-table define-grv-plans define-grv-region
+                *grv-stage-kinds* grv-stage-kind-p grv-kind-makes-nan-p
+                grv-flush-form grv-flush-meaning grv-p-fuse grv-p-uses-of grv-p-shl2-base grv-p-absorb-word-addr grv-p-liveness-reset grv-p-def-pos grv-p-use-pos
                 grv-p-theta-extend grv-p-gamma-states-same-p grv-p-gamma-sel-p grv-p-theta-carry-p
                 grv-p-theta-move-kind grv-p-theta-pred-clobbered-p grv-p-theta-max-carry grv-p-ctz32 grv-p-ctz64
                 grv-p-lo-mask grv-p-lo-mask64 grv-p-bset-narrower grv-p-bset grv-p-sset grv-p-bset64 grv-p-bcopy64 grv-p-bjoin64

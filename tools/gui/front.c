@@ -28,6 +28,7 @@
 #include <unistd.h>
 #if defined(__ANDROID__)
 #include <dlfcn.h>
+#include <elf.h>
 #endif
 #if defined(__FreeBSD__) || defined(__DragonFly__)
 #include <sys/sysctl.h>
@@ -496,7 +497,8 @@ int spawn_piped(char *const argv[], Proc *pidp, char *err, size_t errsize)
 /* ---- without a window ---- */
 
 int front_build(const char *self, const char *src, const char *machine, const char *mode, const char *out,
-		int jobs, const char *vk, int vkset, int cfg, const char **defs, const char *optfmt)
+		int jobs, const char *vk, int vkset, int cfg, const char **defs, const char *optfmt,
+		const char *xcc_libc)
 {
 	char outbuf[PATH_MAX];
 	if (!mode) {
@@ -521,7 +523,7 @@ int front_build(const char *self, const char *src, const char *machine, const ch
 	}
 	setvbuf(stdout, NULL, _IOLBF, 0);
 	BuildOpts o = {src, outbuf, machine, mode, optfmt && vkset != 1 ? NULL : vk, self, jobs > 0 ? jobs : ncpu(),
-		       cfg, defs};
+		       cfg, defs, xcc_libc};
 	return optfmt ? kit_options(&o, optfmt) : kit_build(&o);
 }
 
@@ -640,6 +642,8 @@ static const GameExt exts[] = {
 	{"vpk", IC_PACKAGE, "vita"},
 	{"nsp", IC_PACKAGE, "nx ounce"},
 	{"cia", IC_PACKAGE, "ctr"},
+	{"bcia", IC_PACKAGE, "ctr"},
+	{"zcia", IC_PACKAGE, "ctr"},
 	{"xci", IC_CART, "nx ounce"},
 	{"nes", IC_CART, "nes"},
 	{"gb", IC_CART, "gb gbc"},
@@ -647,6 +651,10 @@ static const GameExt exts[] = {
 	{"gba", IC_CART, "gba"},
 	{"nds", IC_CART, "nds"},
 	{"3ds", IC_CART, "ctr"},
+	{"cci", IC_CART, "ctr"},
+	{"bcci", IC_CART, "ctr"},
+	{"z3ds", IC_CART, "ctr"},
+	{"zcci", IC_CART, "ctr"},
 	{"z64", IC_CART, "n64"},
 	{"n64", IC_CART, "n64"},
 	{"v64", IC_CART, "n64"},
@@ -658,6 +666,11 @@ static const GameExt exts[] = {
 	{"self", IC_PROGRAM, "ps3"},
 	{"nro", IC_PROGRAM, "nx"},
 	{"nso", IC_PROGRAM, "nx"},
+	{"cxi", IC_PROGRAM, "ctr"},
+	{"bcxi", IC_PROGRAM, "ctr"},
+	{"zcxi", IC_PROGRAM, "ctr"},
+	{"3dsx", IC_PROGRAM, "ctr"},
+	{"z3dsx", IC_PROGRAM, "ctr"},
 	{"xbe", IC_PROGRAM, "xbox"},
 	{"exe", IC_PROGRAM, "win32 ps1"},
 	{"dol", IC_PROGRAM, "gc"},
@@ -803,6 +816,7 @@ void fe_log_add(Fe *a, const char *s)
 			free(a->log[i].s);
 		memmove(a->log, a->log + drop, (size_t)(FE_MAXLOG - drop) * sizeof *a->log);
 		a->nlog -= drop;
+		a->log_dropped += (uint64_t)drop;
 		a->logtop = a->logtop > drop ? a->logtop - drop : 0;
 	}
 	if (!a->log)
@@ -821,6 +835,8 @@ void fe_log_clear(Fe *a)
 	for (int i = 0; i < a->nlog; i++)
 		free(a->log[i].s);
 	a->nlog = a->logtop = 0;
+	a->log_dropped = 0;
+	a->log_clear_gen++;
 	a->follow = 1;
 }
 
@@ -1548,7 +1564,7 @@ void fe_build_start(Fe *a)
 		snprintf(ccdef, sizeof ccdef, "CMAKE_C_COMPILER=%s", fe_cc_key(a->cc));
 	/* the GPU back end: the CMake files' default (XSPE_GPUS=auto) unless More chose another, alone (-D, as
 	   cmake -D); the C compiler when Settings chose System cc or xcc */
-	char *argv[20];
+	char *argv[22];
 	int na = 0;
 	argv[na++] = a->self;
 	argv[na++] = "--build";
@@ -1569,6 +1585,10 @@ void fe_build_start(Fe *a)
 	if (ccdef[0]) {
 		argv[na++] = "-D";
 		argv[na++] = ccdef;
+	}
+	if (a->xcc_libc) {
+		argv[na++] = "--xcc-libc";
+		argv[na++] = (char *)a->xcc_libc;
 	}
 	argv[na] = NULL;
 	char cmd[PATH_MAX * 4];
@@ -1824,6 +1844,22 @@ static int fe_commit_next(Fe *a, const char *mach, const char *mode, char *out, 
 	return 0;
 }
 
+#if defined(__ANDROID__) && defined(__aarch64__)
+/* A PIE is ET_DYN too, but has a process entry point. Shared kits export cbc_aot_main instead. */
+static int shared_kit(const char *path)
+{
+	Elf64_Ehdr h;
+	FILE *f = fopen(path, "rb");
+	if (!f)
+		return 0;
+	int shared = fread(&h, sizeof h, 1, f) == 1 && !memcmp(h.e_ident, ELFMAG, SELFMAG) &&
+		     h.e_ident[EI_CLASS] == ELFCLASS64 && h.e_machine == EM_AARCH64 &&
+		     h.e_type == ET_DYN && !h.e_entry;
+	fclose(f);
+	return shared;
+}
+#endif
+
 void fe_game_start(Fe *a, int g, const char *kit, const char *console)
 {
 	if (a->r.pid || g < -1 || g >= a->ng)
@@ -1844,9 +1880,15 @@ void fe_game_start(Fe *a, int g, const char *kit, const char *console)
 	fe_conf_again(a);
 	fe_disk_one(a, pre);
 	a->conf_hold = 1;
-	char **argv = xmalloc((size_t)(2 * a->nconf + 6) * sizeof *argv);
+	char **argv = xmalloc((size_t)(2 * a->nconf + 8) * sizeof *argv);
 	char **made = xmalloc((size_t)(a->nconf + 1) * sizeof *made); /* the option names cut at '#' */
 	int na = 0, nmade = 0;
+#if defined(__ANDROID__) && defined(__aarch64__)
+	if (shared_kit(kit)) {
+		argv[na++] = a->self;
+		argv[na++] = "--run-kit";
+	}
+#endif
 	argv[na++] = (char *)kit;
 	for (int i = 0; i < a->nconf; i++)
 		if (!strncmp(a->ckey[i], pre, strlen(pre))) {
@@ -1953,7 +1995,7 @@ void fe_opts_request(Fe *a)
 		return;
 	}
 	/* the GPU chosen and C compiler preference: the switches (@features) are those of the build that Make it starts */
-	char *argv[18];
+	char *argv[20];
 	int na = 0;
 	argv[na++] = a->self;
 	argv[na++] = "--options";
@@ -1972,6 +2014,10 @@ void fe_opts_request(Fe *a)
 	if (ccdef[0]) {
 		argv[na++] = "-D";
 		argv[na++] = ccdef;
+	}
+	if (a->xcc_libc) {
+		argv[na++] = "--xcc-libc";
+		argv[na++] = (char *)a->xcc_libc;
 	}
 	argv[na] = NULL;
 	a->o.fd = spawn_piped(argv, &a->o.pid, a->oerr, sizeof a->oerr);

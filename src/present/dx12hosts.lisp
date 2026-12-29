@@ -286,9 +286,17 @@
   (dx12p-trace "copy-image-slice" dst-image dst-layer src-image width height)
   nil)
 
-(defhost host-dx12p-copy-image-mip ((dst-image u32) (dst-level u32) (src-image u32) (width u32) (height u32)) nil
+(defhost host-dx12p-copy-image-mip ((dst-image u32) (dst-level u32) (src-image u32) (width u32) (height u32)) u32
   (dx12p-trace "copy-image-mip" dst-image dst-level src-image width height)
-  nil)
+  1)
+
+(defhost host-dx12p-blit-image-rect ((dst-image u32) (src-image u32) (dx u32) (dy u32) (dw u32) (dh u32)
+                                     (sx u32) (sy u32) (sw u32) (sh u32) (dst-layer u32) (src-layer u32)
+                                     (linear u8)) u32
+  (dx12p-trace "blit-image-rect" dst-image src-image dx dy dw dh sx sy sw sh dst-layer src-layer linear)
+  (if (or (= dst-image 0) (= src-image 0) (= dst-image src-image)
+          (= dw 0) (= dh 0) (= sw 0) (= sh 0) (/= dw sw) (/= dh sh) (/= linear 0))
+      0 1))
 
 (defhost host-dx12p-tex-stage-used () u32 0)
 
@@ -298,6 +306,42 @@
 
 (defhost host-dx12p-tex-cpu-end () nil
   nil)
+
+(defhost host-dx12p-detile-pso ((shader-handle u64) (shader-len u32)) u64
+  (dx12p-trace "detile-pso" shader-handle shader-len)
+  (if (or (= shader-handle 0) (= shader-len 0)) 0 1))
+
+(defhost host-dx12p-detile-dispatch-to-tex ((pso u64) (upload-off u32) (src-total-bytes u32)
+                                            (cbv-off u32) (dst-byte-off u32) (gx u32) (gy u32)
+                                            (image u32) (level u32) (layer u32)
+                                            (x u32) (y u32) (z u32) (width u32) (height u32) (depth u32)) u32
+  (dx12p-trace "detile-dispatch-to-tex" pso upload-off src-total-bytes cbv-off dst-byte-off gx gy
+               image level layer x y z width height depth)
+  (if (or (= pso 0) (= image 0) (= width 0) (= height 0) (= gx 0) (= gy 0)) 0 1))
+
+(defhost host-dx12p-texdec-init-pool ((upload-off u32) (pool-bytes u32)) u32
+  (dx12p-trace "texdec-init-pool" upload-off pool-bytes)
+  (if (= pool-bytes 0) 0 (logand (+ pool-bytes 255) (lognot 255))))
+
+(defhost host-dx12p-texdec-dispatch-to-tex ((detile-pso u64) (dec-pso u64) (upload-off u32) (src-total-bytes u32)
+                                            (detile-cbv-off u32) (dec-cbv-off u32)
+                                            (dec-hdr-up-off u32) (dec-hdr-uav-off u32)
+                                            (detile-gx u32) (detile-gy u32) (dec-gx u32) (dec-gy u32)
+                                            (dst-byte-off u32) (image u32) (level u32) (layer u32)
+                                            (x u32) (y u32) (z u32) (width u32) (height u32) (depth u32)) u32
+  (dx12p-trace "texdec-dispatch-to-tex" detile-pso dec-pso upload-off src-total-bytes
+               detile-cbv-off dec-cbv-off dec-hdr-up-off dec-hdr-uav-off
+               detile-gx detile-gy dec-gx dec-gy dst-byte-off image level layer x y z width height depth)
+  (if (or (= dec-pso 0) (= image 0) (= width 0) (= height 0) (= dec-gx 0) (= dec-gy 0)) 0 1))
+
+(defhost host-dx12p-execute-indirect ((kind u32) (arg-src u32) (arg-off u64)
+                                      (count-src u32) (count-off u64) (max-count u32) (stride u32)) u32
+  (dx12p-trace "execute-indirect" kind arg-src (wrap 32 arg-off) count-src (wrap 32 count-off) max-count stride)
+  1)
+
+(defhost host-dx12p-set-predication ((src u32) (offset u64) (invert u32)) u32
+  (dx12p-trace "set-predication" src (wrap 32 offset) invert)
+  1)
 
 (defhost host-dx12p-srv-make ((image u32) (format u32) (view-type u32) (mapping u32) (levels u32)) u32
   (let ((id *present-dx12-next-srv*))
@@ -338,7 +382,7 @@
   nil)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (defconstant +present-tex-units+ 20
+  (defconstant +present-tex-units+ 32
     "the texture units of a draw: the length of the arrays below and of the root signature's two tables. DX12P_TEX_UNITS in C."))
 
 (defhost host-dx12p-bind-textures ((mask u32)
@@ -374,7 +418,13 @@
   (+ #x10000000 offset))
 
 (defhost host-dx12p-upload-size () u32 (* 64 1024 1024))
+;; Device-free traces model the existing two-slot presenter. Hardware reports
+;; the actual capacities selected at open, including the per-slot staging span.
 (defhost host-dx12p-in-flight () u32 2)
+(defhost host-dx12p-ssbo-size () u32 (host-dx12p-upload-size))
+(defhost host-dx12p-cs-cb-size () u32 (ash (host-dx12p-ssbo-size) -5))
+(defhost host-dx12p-writeback-size () u32 (ash (host-dx12p-ssbo-size) -2))
+(defhost host-dx12p-tex-stage-slot-size () u32 (floor (host-dx12p-upload-size) (host-dx12p-in-flight)))
 (defhost host-dx12p-recording () u32 1)
 
 (defhost host-dx12p-put8 ((offset u32) (value u32)) nil
@@ -445,6 +495,18 @@
   (dx12p-trace "frame-submit" image)
   0)
 
+(defhost host-dx12p-set-flip-v ((flip u32)) nil
+  (dx12p-trace "set-flip-v" flip)
+  nil)
+
+(defhost host-dx12p-set-present-blit ((vs0 u64) (vs0-len u32) (vs1 u64) (vs1-len u32) (ps u64) (ps-len u32)) s32
+  (dx12p-trace "set-present-blit" vs0 vs0-len vs1 vs1-len ps ps-len)
+  0)
+
+(defhost host-dx12p-blit-image ((src u32) (dst u32) (dx u32) (dy u32) (dw u32) (dh u32) (flip-v u32)) s32
+  (dx12p-trace "blit-image" src dst dx dy dw dh flip-v)
+  0)
+
 (defhost host-dx12p-frame-present () s32
   (dx12p-trace "frame-present")
   0)
@@ -472,8 +534,8 @@
   0)
 
 (defhost host-dx12p-cs-bind-textures ((mask u32)
-                                   (srv-ids (simple-array (unsigned-byte 32) (20)))
-                                   (smp-ids (simple-array (unsigned-byte 32) (20))))
+                                   (srv-ids (simple-array (unsigned-byte 32) (#.+present-tex-units+)))
+                                   (smp-ids (simple-array (unsigned-byte 32) (#.+present-tex-units+))))
     nil
   (declare (ignore srv-ids smp-ids))
   (dx12p-trace "cs-bind-textures" mask)

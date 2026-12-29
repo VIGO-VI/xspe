@@ -65,10 +65,16 @@ add_test(NAME gui_options_same
 set(gui_choice_in ${XSPE_CORE} ${XSPE_LIB} ${gui_test_tree} ${CMAKE_CURRENT_LIST_DIR}/choice.lisp)
 xspe_eval_test(gui_choice ${gui_choice_in} ${CMAKE_CURRENT_LIST_DIR}/run.lisp)
 xspe_lower_test(gui_choice ${gui_choice_in})
+# macOS has no /dev/full and no name longer than 1023 bytes: these programs get both from macfiles.c
+set(gui_files_run)
+if(APPLE AND NOT CMAKE_CROSSCOMPILING)
+    add_library(gui_macfiles SHARED ${CMAKE_CURRENT_LIST_DIR}/macfiles.c)
+    set(gui_files_run RUN /usr/bin/env DYLD_INSERT_LIBRARIES=$<TARGET_FILE:gui_macfiles>)
+endif()
 # the lists by the C menu's own text cases (panels.cmake), and on every system
 set(gui_panels_in ${XSPE_CORE} ${XSPE_LIB} ${gui_test_tree} ${CMAKE_CURRENT_LIST_DIR}/cases.lisp ${CMAKE_CURRENT_LIST_DIR}/panels.lisp)
 xspe_eval_test(gui_panels ${gui_panels_in} ${CMAKE_CURRENT_LIST_DIR}/run.lisp)
-xspe_lower_test(gui_panels ${gui_panels_in})
+xspe_lower_test(gui_panels ${gui_panels_in} ${gui_files_run})
 add_test(NAME gui_panels_same
     COMMAND ${CMAKE_COMMAND} -DGOT=${PROJECT_SOURCE_DIR}/tests/golden/gui_panels.out
         -DWANT=${PROJECT_SOURCE_DIR}/tools/gui/tests/xmb.txt
@@ -85,7 +91,7 @@ if(NOT WIN32)
     # the C menu's cases in which an emulator runs, beside the menu
     xspe_lower_run(lower_gui_runs gui_runs ${XSPE_CORE} ${XSPE_LIB} ${PROJECT_SOURCE_DIR}/src/run/package.lisp
         ${PROJECT_SOURCE_DIR}/src/run/hosts.lisp ${gui_test_tree} ${CMAKE_CURRENT_LIST_DIR}/cases.lisp
-        ${CMAKE_CURRENT_LIST_DIR}/runs.lisp NO_ECL)
+        ${CMAKE_CURRENT_LIST_DIR}/runs.lisp NO_ECL ${gui_files_run})
 endif()
 # they use the folder WORK, whose name is in the C menu's texts
 foreach(t lower_gui_panels lower_gui_panels_be lower_gui_panels_ecl gui_panels_ecl lower_gui_runs lower_gui_runs_be lower_gui_sources
@@ -124,6 +130,24 @@ xspe_lower_test(gui_pace ${gui_pace_in})
 set(gui_heartbeat_in ${XSPE_CORE} ${XSPE_LIB} ${gui_test_tree} ${CMAKE_CURRENT_LIST_DIR}/heartbeat.lisp)
 xspe_eval_test(gui_heartbeat ${gui_heartbeat_in} ${CMAKE_CURRENT_LIST_DIR}/run.lisp)
 xspe_lower_test(gui_heartbeat ${gui_heartbeat_in})
+set(gui_messages_in ${XSPE_CORE} ${XSPE_LIB} ${gui_test_tree} ${CMAKE_CURRENT_LIST_DIR}/messages.lisp)
+xspe_eval_test(gui_messages ${gui_messages_in} ${CMAKE_CURRENT_LIST_DIR}/run.lisp)
+xspe_lower_test(gui_messages ${gui_messages_in})
+set(gui_stepper_in ${XSPE_CORE} ${XSPE_LIB} ${gui_test_tree} ${CMAKE_CURRENT_LIST_DIR}/stepper.lisp)
+xspe_eval_test(gui_stepper ${gui_stepper_in} ${CMAKE_CURRENT_LIST_DIR}/run.lisp)
+xspe_lower_test(gui_stepper ${gui_stepper_in})
+if(NOT CMAKE_CROSSCOMPILING)
+    add_executable(gui_c_messages_bin ${CMAKE_CURRENT_LIST_DIR}/c_messages.c
+        ${PROJECT_SOURCE_DIR}/tools/gui/ftlay.c
+        ${PROJECT_SOURCE_DIR}/tools/gui/bfont.c
+        ${PROJECT_SOURCE_DIR}/tools/gui/draw.c
+        ${PROJECT_SOURCE_DIR}/tools/gui/metro.c)
+    target_include_directories(gui_c_messages_bin PRIVATE ${PROJECT_SOURCE_DIR}/tools/gui)
+    set_target_properties(gui_c_messages_bin PROPERTIES C_STANDARD 99 C_EXTENSIONS OFF)
+    add_test(NAME gui_c_messages COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:gui_c_messages_bin> -DMODE= -DINPUT=
+        -DEXPECTED=${XSPE_GOLDEN_DIR}/gui_c_messages.out -DGOT=gui_c_messages ${xspe_golden_args} -P ${xspe_tests}/golden.cmake)
+    set_tests_properties(gui_c_messages PROPERTIES LABELS golden)
+endif()
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT CMAKE_CROSSCOMPILING AND NOT CMAKE_C_COMPILER_ID STREQUAL "XCC")
     include(${PROJECT_SOURCE_DIR}/tools/gui/src/release.cmake)
     xspe_xmb_release_add(linux_x11)

@@ -11,6 +11,24 @@ xspe_eval_test(isel_lanedag ${XSPE_CORE} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_IS
 xspe_eval_test(isel_x86vec_dedup ${XSPE_CORE} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${isel_x86_tiles} ${CMAKE_CURRENT_LIST_DIR}/x86vec_dedup.lisp)
 # a plan of lanes on registers twice as wide: each form's on a ymm proved, a table that is wrong refused
 xspe_eval_test(isel_ymmlanes ${XSPE_CORE} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${isel_x86_tiles} ${CMAKE_CURRENT_LIST_DIR}/ymmlanes.lisp)
+# bitwise functions of three lanes as the truth table of VPTERNLOGD, each plan proved: on a build CPU of every feature,
+# and on Zen 3's features, which have no such form
+set(isel_ternlog_zen3 ${XSPE_X86})
+list(TRANSFORM isel_ternlog_zen3 REPLACE "src/isa/x86/hostall\\.lisp$" "tests/isel/hostzen3.lisp")
+add_test(NAME isel_ternlog
+    COMMAND $<TARGET_FILE:ctil> @${xspe_ctil_optdir}/isel_ternlog.rsp --eval ${xspe_ctil_cache_args}
+        ${XSPE_CORE} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${CMAKE_CURRENT_LIST_DIR}/ternlog.lisp)
+set_tests_properties(isel_ternlog PROPERTIES PASS_REGULAR_EXPRESSION "ternlog: PASS, [1-9]")
+add_test(NAME isel_ternlog_avx2
+    COMMAND $<TARGET_FILE:ctil> @${xspe_ctil_optdir}/isel_ternlog_avx2.rsp --eval ${xspe_ctil_cache_args}
+        ${XSPE_CORE} ${isel_ternlog_zen3} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${CMAKE_CURRENT_LIST_DIR}/ternlog.lisp)
+set_tests_properties(isel_ternlog_avx2 PROPERTIES PASS_REGULAR_EXPRESSION "ternlog: PASS, 0 forms")
+# a byte gather of two registers as one VPERMI2B, on the tiles of a cost model whose CPU has AVX512_VBMI, each plan proved
+add_test(NAME isel_permi2
+    COMMAND $<TARGET_FILE:ctil> @${xspe_ctil_optdir}/isel_permi2.rsp --eval ${xspe_ctil_cache_args}
+        ${XSPE_CORE} ${XSPE_X86} ${PROJECT_SOURCE_DIR}/src/isa/x86/cost/znver4.lisp
+        ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${CMAKE_CURRENT_LIST_DIR}/permi2.lisp)
+set_tests_properties(isel_permi2 PROPERTIES PASS_REGULAR_EXPRESSION "permi2: PASS")
 # a value assembled field by field: fields of one value merged, a constant added once, a common term out of a
 # choice (tile.lisp's FIELD-SUM-ALTERNATIVES ...), each spelling proved, the x86-64 lane cover of a float's fields
 xspe_eval_test(isel_lanefields ${XSPE_CORE} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${CMAKE_CURRENT_LIST_DIR}/lanefields.lisp)
@@ -258,7 +276,7 @@ foreach(model exact unsafe)
     if(model STREQUAL "unsafe")
         set(t isel_grvspv_unsafe)
     endif()
-    add_test(NAME ${t}
+    xspe_validation_test(NAME ${t} TOOLS VAL
         COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} -DCTIL_OPTS=@${xspe_ctil_optdir}/${t}.rsp
             -DVAL=${XSPE_SPIRV_VAL} -DPLANS=${grvspv_plans_${model}} "-DINPUT=${grvspv_in_${model}}"
             -DOUT=${CMAKE_CURRENT_BINARY_DIR}/${t} -DEXPECTED=${XSPE_GOLDEN_DIR}/${t}.out
@@ -269,7 +287,7 @@ endforeach()
 # grvspv Vertex and Fragment graphics stages: spirv-val --target-env vulkan1.2 + stage-refusal checks
 set(grvspv_gfx_in ${XSPE_CORE} ${XSPE_SPIRV} ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV} ${grvspv_grv_exact}
     ${PROJECT_SOURCE_DIR}/src/isel/grvspv.lisp ${grvspv_plans_exact} ${CMAKE_CURRENT_LIST_DIR}/grvspv_gfx.lisp)
-add_test(NAME isel_grvspv_gfx
+xspe_validation_test(NAME isel_grvspv_gfx TOOLS VAL
     COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} -DCTIL_OPTS=@${xspe_ctil_optdir}/isel_grvspv_gfx.rsp
         -DVAL=${XSPE_SPIRV_VAL} -DPLANS=${grvspv_plans_exact} "-DINPUT=${grvspv_gfx_in}"
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/isel_grvspv_gfx -DEXPECTED=${XSPE_GOLDEN_DIR}/isel_grvspv_gfx.out
@@ -279,11 +297,18 @@ set_tests_properties(isel_grvspv_gfx PROPERTIES LABELS golden)
 # grvspv Geometry Shader stage: spirv-val --target-env vulkan1.2 + stage-refusal checks
 set(grvspv_gs_in ${XSPE_CORE} ${XSPE_SPIRV} ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV} ${grvspv_grv_exact}
     ${PROJECT_SOURCE_DIR}/src/isel/grvspv.lisp ${grvspv_plans_exact} ${CMAKE_CURRENT_LIST_DIR}/grvspv_gs.lisp)
-add_test(NAME isel_grvspv_gs
+xspe_validation_test(NAME isel_grvspv_gs TOOLS VAL
     COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} -DCTIL_OPTS=@${xspe_ctil_optdir}/isel_grvspv_gfx.rsp
         -DVAL=${XSPE_SPIRV_VAL} "-DINPUT=${grvspv_gs_in}"
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/isel_grvspv_gs
         -P ${CMAKE_CURRENT_LIST_DIR}/grvspvgs.cmake)
+set(grvspv_tess_in ${XSPE_CORE} ${XSPE_SPIRV} ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV} ${grvspv_grv_exact}
+    ${PROJECT_SOURCE_DIR}/src/isel/grvspv.lisp ${grvspv_plans_exact} ${CMAKE_CURRENT_LIST_DIR}/grvspv_tess.lisp)
+add_test(NAME isel_grvspv_tess
+    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} -DCTIL_OPTS=@${xspe_ctil_optdir}/isel_grvspv_gfx.rsp
+        -DVAL=${XSPE_SPIRV_VAL} "-DINPUT=${grvspv_tess_in}"
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/isel_grvspv_tess
+        -P ${CMAKE_CURRENT_LIST_DIR}/grvspvtess.cmake)
 # Compressed texture decoders (src/present/texdecg.lisp) through core:grv -> grvspv.lisp:
 # all 24 cases validated by spirv-val, and run on lavapipe + hardware Vulkan with exact-diff/max_abs/PSNR/SSIM/dE metrics
 set(grvspv_td_in ${XSPE_CORE} ${XSPE_SPIRV} ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV} ${grvspv_grv_exact}
@@ -292,20 +317,20 @@ set(grvspv_td_in ${XSPE_CORE} ${XSPE_SPIRV} ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV} $
     ${PROJECT_SOURCE_DIR}/src/present/sxgrv.lisp ${PROJECT_SOURCE_DIR}/src/present/sxgcd.lisp
     ${PROJECT_SOURCE_DIR}/src/core/gfx/texdeck.lisp ${PROJECT_SOURCE_DIR}/src/present/texdecg.lisp
     ${CMAKE_CURRENT_LIST_DIR}/grvspvtd.lisp)
-add_test(NAME isel_grvspv_texdec
+xspe_validation_test(NAME isel_grvspv_texdec TOOLS VAL
     COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} -DCTIL_OPTS=@${xspe_ctil_optdir}/isel_grvspv_texdec.rsp
         -DVAL=${XSPE_SPIRV_VAL} "-DINPUT=${grvspv_td_in}"
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/isel_grvspv_texdec -P ${CMAKE_CURRENT_LIST_DIR}/grvspvtd.cmake)
 if(XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB)
     if(XSPE_LVP_ICD)
-        add_test(NAME isel_grvspv_texdec_lvp
+        xspe_validation_test(NAME isel_grvspv_texdec_lvp TOOLS VAL
             COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} -DCTIL_OPTS=@${xspe_ctil_optdir}/isel_grvspv_texdec_lvp.rsp
                 ${XSPE_CC_ARG} -DVKINC=${XSPE_VULKAN_INCLUDE} -DVKLIB=${XSPE_VULKAN_LIB} -DVAL=${XSPE_SPIRV_VAL}
                 -DICD=${XSPE_LVP_ICD} "-DINPUT=${grvspv_td_in}" -DRUNNER=${CMAKE_CURRENT_LIST_DIR}/texdecrun.c
                 -DOUT=${CMAKE_CURRENT_BINARY_DIR}/isel_grvspv_texdec_lvp -P ${CMAKE_CURRENT_LIST_DIR}/grvspvtd.cmake)
         set_tests_properties(isel_grvspv_texdec_lvp PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: ")
     endif()
-    add_test(NAME isel_grvspv_texdec_gpu
+    xspe_validation_test(NAME isel_grvspv_texdec_gpu TOOLS VAL
         COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} -DCTIL_OPTS=@${xspe_ctil_optdir}/isel_grvspv_texdec_gpu.rsp
             ${XSPE_VK_PINNED_CC_ARG} -DVKINC=${XSPE_VULKAN_INCLUDE} -DVKLIB=${XSPE_VULKAN_LIB} -DVAL=${XSPE_SPIRV_VAL}
             "-DINPUT=${grvspv_td_in}" -DRUNNER=${CMAKE_CURRENT_LIST_DIR}/texdecrun.c
@@ -317,7 +342,7 @@ set(rsxspv_grv_tail ${grvspv_grv_unsafe} ${PROJECT_SOURCE_DIR}/src/isel/grvspv.l
     ${PROJECT_SOURCE_DIR}/src/isel/rsxgrv.lisp)
 set(rsxspv_lisp_pinned ${XSPE_CORE} ${XSPE_RSX} ${XSPE_SPIRV} ${XSPE_VK_PINNED} ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV}
     ${rsxspv_grv_tail})
-add_test(NAME isel_rsxspv_val
+xspe_validation_test(NAME isel_rsxspv_val TOOLS VAL
     COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} ${XSPE_CC_ARG} -DCTIL_OPTS=@${xspe_ctil_optdir}/isel_rsxspv_val.rsp -DVAL=${XSPE_SPIRV_VAL}
         "-DINPUT=${rsxspv_lisp_pinned};${PROJECT_SOURCE_DIR}/tests/isa/rsx/gameprogs.lisp;${CMAKE_CURRENT_LIST_DIR}/rsxval.lisp"
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/rsxval -DEXPECTED=${XSPE_GOLDEN_DIR}/isel_rsxspv_val.out
@@ -368,7 +393,7 @@ foreach(model exact unsafe)
     if(model STREQUAL "unsafe")
         set(t isel_grvdxil_unsafe)
     endif()
-    add_test(NAME ${t}
+    xspe_validation_test(NAME ${t} TOOLS DXC DXILVAL DXIL_DLL
         COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} -DCTIL_OPTS=@${xspe_ctil_optdir}/${t}.rsp
             -DDXC=${XSPE_DXC_GRV} -DDXILVAL=${grvdxil_dxilval_target} -DDXIL_DLL=${grvdxil_dxil_dll}
             -DPLANS=${grvdxil_plans_${model}} "-DINPUT=${grvdxil_in_${model}}"
@@ -392,7 +417,7 @@ endif()
 set(grvdxil_gfx_in ${XSPE_CORE} ${XSPE_DXIL} ${XSPE_ISEL_CORE} ${XSPE_ISEL_DXIL} ${grvspv_grv_exact}
     ${PROJECT_SOURCE_DIR}/src/isel/grvrun.lisp ${PROJECT_SOURCE_DIR}/src/isel/grvdxil.lisp ${grvdxil_plans_exact}
     ${CMAKE_CURRENT_LIST_DIR}/grvdxil_gfx.lisp)
-add_test(NAME isel_grvdxil_gfx
+xspe_validation_test(NAME isel_grvdxil_gfx TOOLS DXC DXILVAL DXIL_DLL
     COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} -DCTIL_OPTS=@${xspe_ctil_optdir}/isel_grvdxil_gfx.rsp
         -DDXC=${XSPE_DXC_GRV} -DDXILVAL=${grvdxil_dxilval_target} -DDXIL_DLL=${grvdxil_dxil_dll}
         "-DINPUT=${grvdxil_gfx_in}" -DOUT=${CMAKE_CURRENT_BINARY_DIR}/isel_grvdxil_gfx
@@ -400,21 +425,48 @@ add_test(NAME isel_grvdxil_gfx
 set(grvdxil_gs_in ${XSPE_CORE} ${XSPE_DXIL} ${XSPE_ISEL_CORE} ${XSPE_ISEL_DXIL} ${grvspv_grv_exact}
     ${PROJECT_SOURCE_DIR}/src/isel/grvrun.lisp ${PROJECT_SOURCE_DIR}/src/isel/grvdxil.lisp ${grvdxil_plans_exact}
     ${CMAKE_CURRENT_LIST_DIR}/grvdxil_gs.lisp)
-add_test(NAME isel_grvdxil_gs
+xspe_validation_test(NAME isel_grvdxil_gs TOOLS DXC DXILVAL DXIL_DLL
     COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} -DCTIL_OPTS=@${xspe_ctil_optdir}/isel_grvdxil_gfx.rsp
         -DDXC=${XSPE_DXC_GRV} -DDXILVAL=${grvdxil_dxilval_target} -DDXIL_DLL=${grvdxil_dxil_dll}
         "-DINPUT=${grvdxil_gs_in}" -DOUT=${CMAKE_CURRENT_BINARY_DIR}/isel_grvdxil_gs
         -P ${CMAKE_CURRENT_LIST_DIR}/grvdxilgs.cmake)
+set(grvdxil_tess_in ${XSPE_CORE} ${XSPE_DXIL} ${XSPE_ISEL_CORE} ${XSPE_ISEL_DXIL} ${grvspv_grv_exact}
+    ${PROJECT_SOURCE_DIR}/src/isel/grvrun.lisp ${PROJECT_SOURCE_DIR}/src/isel/grvdxil.lisp ${grvdxil_plans_exact}
+    ${CMAKE_CURRENT_LIST_DIR}/grvdxil_tess.lisp)
+add_test(NAME isel_grvdxil_tess
+    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} -DCTIL_OPTS=@${xspe_ctil_optdir}/isel_grvdxil_gfx.rsp
+        -DDXC=${XSPE_DXC_GRV} -DDXILVAL=${grvdxil_dxilval_target} -DDXIL_DLL=${grvdxil_dxil_dll}
+        "-DINPUT=${grvdxil_tess_in}" -DOUT=${CMAKE_CURRENT_BINARY_DIR}/isel_grvdxil_tess
+        -P ${CMAKE_CURRENT_LIST_DIR}/grvdxiltess.cmake)
+set(tess_sm53_in ${XSPE_CORE} ${XSPE_LIB} ${XSPE_NVSASS_SM53} ${XSPE_SPIRV} ${XSPE_DXIL}
+    ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV} ${XSPE_ISEL_DXIL} ${grvspv_grv_exact}
+    ${PROJECT_SOURCE_DIR}/src/isel/grvrun.lisp ${PROJECT_SOURCE_DIR}/src/isel/grvspv.lisp ${grvspv_plans_exact}
+    ${PROJECT_SOURCE_DIR}/src/isel/grvdxil.lisp ${grvdxil_plans_exact} ${XSPE_ISEL_GRVXL}
+    ${CMAKE_CURRENT_LIST_DIR}/tess_sm53.lisp)
+add_test(NAME isel_tess_sm53
+    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} -DCTIL_OPTS=@${xspe_ctil_optdir}/isel_grvdxil_gfx.rsp
+        -DVAL=${XSPE_SPIRV_VAL} -DDXC=${XSPE_DXC_GRV} -DDXILVAL=${grvdxil_dxilval_target} -DDXIL_DLL=${grvdxil_dxil_dll}
+        -DN_SPV=2 -DN_DXO=4 "-DINPUT=${tess_sm53_in}" -DOUT=${CMAKE_CURRENT_BINARY_DIR}/isel_tess_sm53
+        -P ${CMAKE_CURRENT_LIST_DIR}/tess_nvsass.cmake)
+set(tess_sm86_in ${XSPE_CORE} ${XSPE_LIB} ${XSPE_NVSASS_SM86} ${XSPE_SPIRV}
+    ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV} ${grvspv_grv_exact}
+    ${PROJECT_SOURCE_DIR}/src/isel/grvspv.lisp ${grvspv_plans_exact} ${XSPE_ISEL_GRVXL}
+    ${CMAKE_CURRENT_LIST_DIR}/tess_sm86.lisp)
+add_test(NAME isel_tess_sm86
+    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} -DCTIL_OPTS=@${xspe_ctil_optdir}/isel_grvspv_gfx.rsp
+        -DVAL=${XSPE_SPIRV_VAL} -DN_SPV=2 -DN_DXO=0
+        "-DINPUT=${tess_sm86_in}" -DOUT=${CMAKE_CURRENT_BINARY_DIR}/isel_tess_sm86
+        -P ${CMAKE_CURRENT_LIST_DIR}/tess_nvsass.cmake)
 set(grvdxil64_in ${XSPE_CORE} ${XSPE_DXIL} ${XSPE_ISEL_CORE} ${XSPE_ISEL_DXIL} ${grvspv_grv_exact}
     ${PROJECT_SOURCE_DIR}/src/isel/grvrun.lisp ${PROJECT_SOURCE_DIR}/src/isel/grvdxil.lisp ${grvdxil_plans_exact}
     ${CMAKE_CURRENT_LIST_DIR}/grvdxil.lisp ${CMAKE_CURRENT_LIST_DIR}/grvspvk.lisp ${CMAKE_CURRENT_LIST_DIR}/grvdxil64.lisp)
-add_test(NAME isel_grvdxil64
+xspe_validation_test(NAME isel_grvdxil64 TOOLS DXC DXILVAL DXIL_DLL
     COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} -DCTIL_OPTS=@${xspe_ctil_optdir}/isel_grvdxil64.rsp
         -DDXC=${XSPE_DXC_GRV} -DDXILVAL=${grvdxil_dxilval_target} -DDXIL_DLL=${grvdxil_dxil_dll}
         "-DINPUT=${grvdxil64_in}" -DOUT=${CMAKE_CURRENT_BINARY_DIR}/isel_grvdxil64
         -P ${CMAKE_CURRENT_LIST_DIR}/grvdxil64.cmake)
 if(XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB)
-    add_test(NAME isel_grvspv_gpu
+    xspe_validation_test(NAME isel_grvspv_gpu TOOLS VAL
         COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} -DCTIL_OPTS=@${xspe_ctil_optdir}/isel_grvspv_gpu.rsp
             ${XSPE_VK_PINNED_CC_ARG} -DVKINC=${XSPE_VULKAN_INCLUDE} -DVKLIB=${XSPE_VULKAN_LIB} -DVAL=${XSPE_SPIRV_VAL}
             -DPLANS=${grvspv_plans_exact} "-DINPUT=${grvspv_in_exact}" -DRUNNER=${CMAKE_CURRENT_LIST_DIR}/gpurun.c
@@ -429,13 +481,13 @@ set(grvspv64_in ${XSPE_CORE} ${XSPE_SPIRV} ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV} ${
     ${PROJECT_SOURCE_DIR}/src/isel/grvrun.lisp ${PROJECT_SOURCE_DIR}/src/isel/grvspv.lisp ${grvspv_plans_exact}
     ${CMAKE_CURRENT_LIST_DIR}/grvspvk.lisp ${CMAKE_CURRENT_LIST_DIR}/grvspv.lisp)
 # grvspv.lisp runs 32-bit cases at load time cleanly; grvspv64 runs its 64-bit cases right after on the same helpers
-add_test(NAME isel_grvspv64
+xspe_validation_test(NAME isel_grvspv64 TOOLS VAL
     COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} -DCTIL_OPTS=@${xspe_ctil_optdir}/isel_grvspv.rsp
         -DVAL=${XSPE_SPIRV_VAL} -DPLANS=${grvspv_plans_exact} "-DINPUT=${grvspv64_in};${CMAKE_CURRENT_LIST_DIR}/grvspv64.lisp"
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/isel_grvspv64 -DBIN=${PROJECT_BINARY_DIR} -DSRC=${PROJECT_SOURCE_DIR}
         -P ${CMAKE_CURRENT_LIST_DIR}/grvspv.cmake)
 if(XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB)
-    add_test(NAME isel_grvspv64_gpu
+    xspe_validation_test(NAME isel_grvspv64_gpu TOOLS VAL
         COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} -DCTIL_OPTS=@${xspe_ctil_optdir}/isel_grvspv_gpu.rsp
             ${XSPE_VK_PINNED_CC_ARG} -DVKINC=${XSPE_VULKAN_INCLUDE} -DVKLIB=${XSPE_VULKAN_LIB} -DVAL=${XSPE_SPIRV_VAL}
             -DPLANS=${grvspv_plans_exact} "-DINPUT=${grvspv64_in};${CMAKE_CURRENT_LIST_DIR}/grvspv64.lisp"
@@ -456,12 +508,12 @@ add_test(NAME isel_coverbatch
     COMMAND $<TARGET_FILE:ctil> @${xspe_ctil_optdir}/isel_coverbatch.rsp --eval ${xspe_ctil_cache_args}
         ${coverbatch_in} ${CMAKE_CURRENT_LIST_DIR}/coverbatch.lisp)
 set_tests_properties(isel_coverbatch PROPERTIES RUN_SERIAL TRUE)
-add_test(NAME isel_grvcover
+xspe_validation_test(NAME isel_grvcover TOOLS VAL
     COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} -DCTIL_OPTS=@${xspe_ctil_optdir}/isel_grvspv.rsp
         -DVAL=${XSPE_SPIRV_VAL} -DPLANS=${grvspv_plans_exact} "-DINPUT=${grvcover_in};${CMAKE_CURRENT_LIST_DIR}/grvcover.lisp"
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/isel_grvcover -P ${CMAKE_CURRENT_LIST_DIR}/grvcover.cmake)
 if(XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB)
-    add_test(NAME isel_grvcover_gpu
+    xspe_validation_test(NAME isel_grvcover_gpu TOOLS VAL
         COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} -DCTIL_OPTS=@${xspe_ctil_optdir}/isel_grvspv_gpu.rsp
             ${XSPE_VK_PINNED_CC_ARG} -DVKINC=${XSPE_VULKAN_INCLUDE} -DVKLIB=${XSPE_VULKAN_LIB} -DVAL=${XSPE_SPIRV_VAL}
             -DPLANS=${grvspv_plans_exact} "-DINPUT=${grvcover_in};${CMAKE_CURRENT_LIST_DIR}/grvcover.lisp"
@@ -1254,7 +1306,7 @@ set(ussespv_lisp ${XSPE_CORE} ${XSPE_USSE} ${XSPE_SPIRV} ${XSPE_VK_PINNED} ${XSP
     ${grvspv_plans_unsafe} ${XSPE_ISEL_USSEGRV})
 xspe_eval_test(isel_ussespv ${ussespv_lisp} ${CMAKE_CURRENT_LIST_DIR}/ussespv.lisp)
 xspe_lower_test(ussespv ${ussespv_lisp} ${CMAKE_CURRENT_LIST_DIR}/usselow.lisp)
-add_test(NAME isel_ussespv_val
+xspe_validation_test(NAME isel_ussespv_val TOOLS VAL
     COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} ${XSPE_CC_ARG} -DCTIL_OPTS=@${xspe_ctil_optdir}/isel_ussespv_val.rsp -DVAL=${XSPE_SPIRV_VAL}
         -DSPV_ENV=vulkan1.2
         "-DINPUT=${ussespv_lisp};${CMAKE_CURRENT_LIST_DIR}/usselow.lisp;${CMAKE_CURRENT_LIST_DIR}/usseval.lisp"
@@ -1290,7 +1342,7 @@ xspe_eval_test(isel_picaspv ${picaspv_lisp} ${CMAKE_CURRENT_LIST_DIR}/picaspv.li
 # the run-time translator (src/isel/picagrv.lisp + grvspv.lisp): lowered to C, its modules' hashes (pvtlow.lisp);
 # its modules valid (spirv-val); and on the device against the interpreter (pvtgpu.lisp, the RSX's runner)
 xspe_lower_test(picaspvt ${picaspv_lisp} ${CMAKE_CURRENT_LIST_DIR}/pvtlow.lisp)
-add_test(NAME isel_picaspvt_val
+xspe_validation_test(NAME isel_picaspvt_val TOOLS VAL
     COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} ${XSPE_CC_ARG} -DCTIL_OPTS=@${xspe_ctil_optdir}/isel_picaspvt_val.rsp -DVAL=${XSPE_SPIRV_VAL}
         -DSPV_ENV=vulkan1.2 "-DINPUT=${picaspv_lisp};${CMAKE_CURRENT_LIST_DIR}/pvtgpu.lisp"
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/pvtval -P ${CMAKE_CURRENT_LIST_DIR}/usseval.cmake)
@@ -1380,6 +1432,11 @@ xspe_eval_test(isel_ppu_fused_avx2 ${XSPE_CORE} ${CMAKE_CURRENT_LIST_DIR}/../isa
     ${xspe_x86_zen3} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${isel_ppu_start} ${XSPE_ISEL_PPCX86}
     ${CMAKE_CURRENT_LIST_DIR}/ppufp3.lisp)
 set_tests_properties(isel_ppu_fused_avx2 PROPERTIES TIMEOUT 3600)
+# VMX's float lanes with a cold NaN guard: one compute and one test, the exact plan behind it
+xspe_eval_test(isel_ppu_vmxcold ${XSPE_CORE} ${CMAKE_CURRENT_LIST_DIR}/../isa/spu/hlebuild.lisp ${XSPE_PPC} ${XSPE_SPU}
+    ${xspe_x86_zen3} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${isel_ppu_start} ${XSPE_ISEL_PPCX86}
+    ${CMAKE_CURRENT_LIST_DIR}/vmxcold.lisp)
+set_tests_properties(isel_ppu_vmxcold PROPERTIES TIMEOUT 3600)
 # the A64 plans of a fixed sample (*a64-x86-sample*, tests/isel/a64x86.lisp): searched in XSPE_CTIL_WORKERS workers, each test taking as
 # many of ctest's jobs, then each checked on samples and proved
 # A64 host tiles derived from src/isa/arm/a64 DEFINSNs (src/isel/a64.lisp, a64vec.lisp):
@@ -1514,7 +1571,7 @@ xspe_eval_test(isel_spvxl_modes ${sm53spv_lisp} ${grvspv_xl_lisp} ${CMAKE_CURREN
 set(spvms_lisp ${sm53spv_lisp} ${grvspv_xl_lisp} ${PROJECT_SOURCE_DIR}/src/isa/vk/package.lisp
     ${PROJECT_SOURCE_DIR}/src/present/package.lisp ${PROJECT_SOURCE_DIR}/src/present/spvadapt.lisp)
 xspe_eval_test(isel_spvms ${spvms_lisp} ${CMAKE_CURRENT_LIST_DIR}/spvms.lisp)
-add_test(NAME isel_spvms_val
+xspe_validation_test(NAME isel_spvms_val TOOLS VAL
     COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} ${XSPE_CC_ARG} -DCTIL_OPTS=@${xspe_ctil_optdir}/isel_spvms_val.rsp -DVAL=${XSPE_SPIRV_VAL}
         -DSPV_ENV=vulkan1.2 "-DINPUT=${spvms_lisp};${CMAKE_CURRENT_LIST_DIR}/spvms.lisp"
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/spvms -P ${CMAKE_CURRENT_LIST_DIR}/usseval.cmake)
@@ -1523,7 +1580,7 @@ add_test(NAME isel_spvms_val
 # hashes and each reason it refuses (sm53low.lisp); its modules valid for Vulkan 1.2 (spirv-val); and on the
 # device against the interpreter, bit for bit (sm53gpu.lisp, the RSX's runner)
 xspe_lower_test(sm53spv ${sm53spv_lisp} ${grvspv_xl_lisp} ${CMAKE_CURRENT_LIST_DIR}/sm53xl.lisp ${CMAKE_CURRENT_LIST_DIR}/sm53low.lisp)
-add_test(NAME isel_sm53spv_val
+xspe_validation_test(NAME isel_sm53spv_val TOOLS VAL
     COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} ${XSPE_CC_ARG} -DCTIL_OPTS=@${xspe_ctil_optdir}/isel_sm53spv_val.rsp -DVAL=${XSPE_SPIRV_VAL} -DSPV_ENV=vulkan1.2
         "-DINPUT=${sm53spv_lisp};${grvspv_xl_lisp};${CMAKE_CURRENT_LIST_DIR}/sm53xl.lisp;${CMAKE_CURRENT_LIST_DIR}/sm53gpu.lisp"
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/sm53val -P ${CMAKE_CURRENT_LIST_DIR}/usseval.cmake)
@@ -1572,7 +1629,7 @@ if(TARGET dxilval)
         list(GET sm53dxil_dxil_dlls 0 sm53dxil_dxil_dll)
     endif()
 endif()
-add_test(NAME isel_sm53dxil_xl
+xspe_validation_test(NAME isel_sm53dxil_xl TOOLS DXC DXILVAL DXIL_DLL
     COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} -DCTIL_OPTS=@${xspe_ctil_optdir}/isel_sm53dxil_xl.rsp
         -DDXC=${XSPE_DXC} -DDXILVAL=${sm53dxil_dxilval_target} -DDXIL_DLL=${sm53dxil_dxil_dll}
         "-DINPUT=${sm53dxil_lisp};${grvdxil_xl_lisp};${CMAKE_CURRENT_LIST_DIR}/sm53dxilxl.lisp"
@@ -1584,7 +1641,7 @@ set(sm53_gs_in ${sm53spv_lisp} ${XSPE_DXIL} ${XSPE_ISEL_DXIL} ${grvspv_xl_lisp}
     ${PROJECT_SOURCE_DIR}/src/isel/grvdxil.lisp ${grvdxil_plans_exact}
     ${CMAKE_CURRENT_LIST_DIR}/sm53_gs.lisp)
 list(REMOVE_DUPLICATES sm53_gs_in)
-add_test(NAME isel_sm53_gs
+xspe_validation_test(NAME isel_sm53_gs TOOLS VAL DXC DXILVAL DXIL_DLL
     COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} -DCTIL_OPTS=@${xspe_ctil_optdir}/isel_sm53dxil_xl.rsp
         -DVAL=${XSPE_SPIRV_VAL} -DDXC=${XSPE_DXC} -DDXILVAL=${sm53dxil_dxilval_target} -DDXIL_DLL=${sm53dxil_dxil_dll}
         "-DINPUT=${sm53_gs_in}" -DOUT=${CMAKE_CURRENT_BINARY_DIR}/isel_sm53_gs
@@ -1662,7 +1719,7 @@ set_tests_properties(isel_sm86spv PROPERTIES PROCESSORS ${XSPE_CTIL_WORKERS})
 xspe_eval_test(isel_sm86spv_f64 ${sm86spv_lisp} ${grvspv_xl_lisp} ${CMAKE_CURRENT_LIST_DIR}/verifyseed.lisp ${CMAKE_CURRENT_LIST_DIR}/sm86spvf64.lisp)
 xspe_ctil_opts(TESTS isel_sm86spv_f64 OPTS --workers ${XSPE_CTIL_WORKERS})
 set_tests_properties(isel_sm86spv_f64 PROPERTIES PROCESSORS ${XSPE_CTIL_WORKERS})
-add_test(NAME isel_sm86spv_val
+xspe_validation_test(NAME isel_sm86spv_val TOOLS VAL
     COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} ${XSPE_CC_ARG} -DCTIL_OPTS=@${xspe_ctil_optdir}/isel_sm86spv_val.rsp -DVAL=${XSPE_SPIRV_VAL} -DSPV_ENV=vulkan1.2
         "-DINPUT=${sm86spv_lisp};${grvspv_xl_lisp};${CMAKE_CURRENT_LIST_DIR}/sm86xl.lisp;${CMAKE_CURRENT_LIST_DIR}/sm86gpu.lisp"
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/sm86val -P ${CMAKE_CURRENT_LIST_DIR}/usseval.cmake)
@@ -1681,7 +1738,7 @@ endif()
 # SM86 -> SPIR-V translator core (src/isel/guest-sm86.lisp, DEFINE-SM86-TRANSLATOR): SPH v4 vertex/dual-VS/fragment interfaces,
 # combined modifiers, bindless handle tracking, and runtime refusals, validated through spirv-val
 set(sm86spv_core_lisp ${sm86spv_lisp} ${grvspv_xl_lisp} ${PROJECT_SOURCE_DIR}/src/isel/guest-sm86.lisp)
-add_test(NAME isel_sm86spv_core_val
+xspe_validation_test(NAME isel_sm86spv_core_val TOOLS VAL
     COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} ${XSPE_CC_ARG} -DCTIL_OPTS=@${xspe_ctil_optdir}/isel_sm86spv_core_val.rsp -DVAL=${XSPE_SPIRV_VAL} -DSPV_ENV=vulkan1.2
         "-DINPUT=${sm86spv_core_lisp};${CMAKE_CURRENT_LIST_DIR}/sm86spvcore.lisp"
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/sm86coreval -P ${CMAKE_CURRENT_LIST_DIR}/usseval.cmake)
@@ -1873,7 +1930,7 @@ if(TARGET dxilval)
         list(GET isel_dxil_dlls 0 isel_dxil_dll)
     endif()
 endif()
-add_test(NAME isel_spvdxil_val
+xspe_validation_test(NAME isel_spvdxil_val TOOLS DXC DXILVAL DXIL_DLL
     COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} ${XSPE_CC_ARG} -DCTIL_OPTS=@${xspe_ctil_optdir}/isel_spvdxil_val.rsp -DDXC=${XSPE_DXC_ISEL}
         -DDXILVAL=${isel_dxilval_target} -DDXIL_DLL=${isel_dxil_dll}
         "-DINPUT=${XSPE_CORE};${XSPE_SPIRV};${XSPE_DXIL};${XSPE_ISEL_CORE};${XSPE_ISEL_SPV};${XSPE_ISEL_DXIL};${spvdxil_grv};${CMAKE_CURRENT_LIST_DIR}/spvdxil.lisp"
@@ -1925,7 +1982,7 @@ target_include_directories(dx12rdna_dev PRIVATE ${xspe_dx12rdna_rt}/common ${xsp
 target_compile_definitions(dx12rdna_dev PRIVATE CTIL_PREFIX=${XSPE_PREFIX} CTIL_SDL3_NO_VULKAN _POSIX_C_SOURCE=200809L)
 target_compile_options(dx12rdna_dev PRIVATE -w)
 target_link_libraries(dx12rdna_dev PRIVATE m pthread)
-add_test(NAME isel_dxilspv_val
+xspe_validation_test(NAME isel_dxilspv_val TOOLS VAL
     COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} ${XSPE_CC_ARG} -DCTIL_OPTS=@${xspe_ctil_optdir}/isel_dxilspv_val.rsp -DVAL=${XSPE_SPIRV_VAL}
         "-DINPUT=${XSPE_CORE};${XSPE_SPIRV};${XSPE_DXIL};${XSPE_ISEL_CORE};${XSPE_ISEL_SPV};${XSPE_ISEL_DXIL};${dxilspv_grv};${CMAKE_CURRENT_LIST_DIR}/dxilspv.lisp"
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/dxilspv
@@ -2023,7 +2080,7 @@ if(TARGET dxbcval)
         set(isel_dxbc_dll "C:/Windows/System32/d3dcompiler_47.dll")
     endif()
 endif()
-add_test(NAME isel_spvdxbc_val
+xspe_validation_test(NAME isel_spvdxbc_val TOOLS FXC DXBCVAL DXBC_DLL
     COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} ${XSPE_CC_ARG} -DCTIL_OPTS=@${xspe_ctil_optdir}/isel_spvdxbc_val.rsp -DFXC=${XSPE_FXC}
         -DDXBCVAL=${isel_dxbcval_target} -DDXBC_DLL=${isel_dxbc_dll}
         "-DINPUT=${XSPE_CORE};${XSPE_SPIRV};${XSPE_DXBC};${XSPE_ISEL_CORE};${XSPE_ISEL_SPV};${XSPE_ISEL_DXBC};${spvdxbc_grv};${CMAKE_CURRENT_LIST_DIR}/spvdxbc.lisp"
@@ -2031,7 +2088,7 @@ add_test(NAME isel_spvdxbc_val
         -DEXPECTED=${XSPE_GOLDEN_DIR}/isel_spvdxbc_val.dxbc
         -DACCEPT=${XSPE_ACCEPT} -P ${CMAKE_CURRENT_LIST_DIR}/spvdxbcval.cmake)
 set_tests_properties(isel_spvdxbc_val PROPERTIES LABELS golden)
-add_test(NAME isel_dxbcspv_val
+xspe_validation_test(NAME isel_dxbcspv_val TOOLS VAL
     COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} ${XSPE_CC_ARG} -DCTIL_OPTS=@${xspe_ctil_optdir}/isel_dxbcspv_val.rsp -DVAL=${XSPE_SPIRV_VAL}
         "-DINPUT=${XSPE_CORE};${XSPE_SPIRV};${XSPE_DXBC};${XSPE_ISEL_CORE};${XSPE_ISEL_SPV};${XSPE_ISEL_DXBC};${dxbcspv_grv};${CMAKE_CURRENT_LIST_DIR}/dxbcspv.lisp"
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/dxbcspv
@@ -2169,7 +2226,7 @@ if(APPLE)
         set(isel_airval_live ON)
     endif()
 endif()
-add_test(NAME isel_airval
+xspe_validation_test(NAME isel_airval TOOLS READOBJ LLVMDIS AIRVAL_PYTHON
     COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches}
         -DCTIL_OPTS=@${xspe_ctil_optdir}/isel_airval.rsp ${XSPE_CC_ARG}
         "-DLISP=${isel_airgpu_lisp}" -DGEN=${CMAKE_CURRENT_LIST_DIR}/airgpu_selftest.lisp

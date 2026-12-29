@@ -1696,30 +1696,13 @@
     (multiple-value-bind (lo hi) (range-bounds x)
       (and lo hi (values lo hi))))
 
-  (defun range-assume (x &optional (memo (make-hash-table :test 'eq)))
+  (defun range-assume (x)
     "X with each sum or difference in it that is never negative where it stands, by the tests
      of the choices of X around it (TEST-RANGES), and whose width is not known without them,
-     written (wrap w ...), w the width of its largest value there. The same value for every
-     input: the wrap changes nothing in the branch it stands in, and the other branch does not
-     read it. So a cover that reads one expression at a time knows the width a path gives.
-     MEMO: the forms read under the same facts, each read once"
-    (cond ((or (atom x) (eq (car x) 'quote)) x)
-          ((gethash x memo))
-          (t (setf (gethash x memo)
-                   (flet ((ra (y) (range-assume y memo)))
-                     (cond ((and (eq (car x) 'if) (= (length x) 4))
-                            ;; the test stands in the branch around this choice: read under that branch's facts
-                            (list 'if (ra (second x))
-                                  (let ((*range-facts* (append (test-ranges (second x) t) *range-facts*))) (range-assume (third x)))
-                                  (let ((*range-facts* (append (test-ranges (second x) nil) *range-facts*))) (range-assume (fourth x)))))
-                           ;; a sum already written with a width keeps it (the form this function makes)
-                           ((and (eq (car x) 'wrap) (integerp (second x)) (consp (third x)) (member (car (third x)) '(+ -)))
-                            (list 'wrap (second x) (cons (car (third x)) (mapcar #'ra (cdr (third x))))))
-                           (t (let ((y (cons (car x) (mapcar #'ra (cdr x)))))
-                                (if (and *range-facts* (member (car x) '(+ -)) (not (let ((*range-facts* nil)) (uwidth x))))
-                                    (multiple-value-bind (lo hi) (const-range x)
-                                      (if (and lo (>= lo 0)) (list 'wrap (max 1 (integer-length hi)) y) y))
-                                    y)))))))))
+     written (wrap w ...), w the width of its largest value there (core's RANGE-ASSUME-DAG)."
+    (core:range-assume-dag x *range-facts*
+                           (lambda (y) (let ((*range-facts* nil)) (uwidth y)))
+                           (lambda (y facts) (let ((*range-facts* facts)) (const-range y)))))
 
   (defun const-range-1 (x)
     "CONST-RANGE without the facts of the choices around X: the range of its forms (CONST-RANGE-FORMS),
@@ -3390,14 +3373,14 @@
          (when (and (member (car expr) '(+ logand logior logxor)) (> (length expr) 3)
                     (not (and (eq (car expr) 'logior) (fboundp 'bitgather-match) (bitgather-match expr))))
            (push (reduce (lambda (a b) (list (car expr) a b)) (cdr expr)) out))
-         ;; ROTL32 doubled into 64 bits (Book I's rotl32x), masked: the
-         ;; 32-bit rotate itself when the mask is within the low word
+         ;; ROTL32 doubled into 64 bits (Book I's rotl32x), masked: the 32-bit rotate itself when the mask is in the low
+         ;; word, else (a mask that wraps) the doubled word, its halves swapped: not the form the cover is covering
          (when (and (eq (car expr) 'logand) (= (length expr) 3) (static-p (third expr))
                     (consp (second expr)) (eq (car (second expr)) 'logior) (= (length (second expr)) 3))
            (let ((hi (second (second expr))) (lo (third (second expr))))
              (when (and (consp hi) (eq (car hi) 'ash) (eql (third hi) 32) (equal (second hi) lo)
                         (eql (uwidth lo) 32))
-               (push `(if (= (ash ,(third expr) -32) 0) (logand ,lo ,(third expr)) ,expr) out))))
+               (push `(if (= (ash ,(third expr) -32) 0) (logand ,lo ,(third expr)) (logand (logior ,lo ,hi) ,(third expr))) out))))
          ;; a narrow value as a mask (AND r/m64, r64 with the mask loaded, or PEXTRD on a shifted v128)
          (when (and (eq (car expr) 'wrap) (integerp (second expr)) (< 0 (second expr) 64)
                     (not (static-p (third expr)))
@@ -3670,7 +3653,7 @@
          ;; gives (RANGE-ASSUME)
          (when (and (eq (car expr) 'if) (= (length expr) 4))
            (let ((r (range-assume expr)))
-             (unless (equal r expr) (push r out))))
+             (unless (eq r expr) (push r out))))
          ;; a binary64 pattern in a register: the float exact cases (fexact.lisp: the sign is bit
          ;; 63, a zero has no other bit set ...), and a choice on a float test as on its bits
          (let ((mm (ieee-minmax-alternatives expr)))

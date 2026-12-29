@@ -369,9 +369,9 @@
   nil)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (defun rec-space-wide-access-forms (bits)
+  (defun rec-space-wide-access-forms (bits &optional fastmem)
     "PPC64 wide-space memory access helper expanded by space.lisp's DEFINE-REC-WIDE-SPACE"
-    (declare (ignore bits))
+    (declare (ignore bits fastmem))
     '(defun rec-ppc-space (load width r addr)
        "load (LOAD 1) or store WIDTH bits of register R at [membase + ADDR]"
        (declare (type u8 load width r addr))
@@ -987,6 +987,50 @@
   (rec-ppc-bc +ppc-bo-false+ +ppc-bi-eq+ 0)
   *rec-pos*)
 
+(defun rec-emit-test-u32-z (r mask)
+  "branch out when R & MASK is 0 -> patch pos"
+  (declare (type u8 r) (type u32 mask))
+  (cond ((< mask #x10000)
+         (rec-ppc (ppcw andi. :rs r :ra +ppc-ip1+ :ui mask)))
+        ((= (logand mask #xFFFF) 0)
+         (rec-ppc (ppcw andis. :rs r :ra +ppc-ip1+ :ui (ash mask -16))))
+        (t
+         (rec-mov-imm +ppc-ip1+ mask)
+         (rec-ppc (ppcw and :rs r :ra +ppc-ip1+ :rb +ppc-ip1+ :rc 1))))
+  (rec-ppc-bc +ppc-bo-true+ +ppc-bi-eq+ 0)
+  *rec-pos*)
+
+(defun rec-emit-shl64-imm (dst src n)
+  "DST = (u64)SRC << N (1 <= N <= 63)"
+  (declare (type u8 dst src n))
+  (rec-ppc-sldi dst src n)
+  nil)
+
+(defun rec-emit-shr64-imm (dst src n)
+  "DST = (u64)SRC >> N logical (1 <= N <= 63)"
+  (declare (type u8 dst src n))
+  (rec-ppc-srdi dst src n)
+  nil)
+
+(defun rec-emit-or64 (dst a b)
+  "DST = (u64)(A | B)"
+  (declare (type u8 dst a b))
+  (rec-ppc (ppcw or :rs a :ra dst :rb b))
+  nil)
+
+(defun rec-emit-add64 (dst a b)
+  "DST = (u64)(A + B)"
+  (declare (type u8 dst a b))
+  (rec-ppc (ppcw add :rt dst :ra a :rb b))
+  nil)
+
+(defun rec-emit-u64-nz (r)
+  "branch out when (u64)R != 0 -> patch pos"
+  (declare (type u8 r))
+  (rec-ppc (ppcw cmpi :bf 0 :l 1 :ra r :si 0))
+  (rec-ppc-bc +ppc-bo-false+ +ppc-bi-eq+ 0)
+  *rec-pos*)
+
 (defun rec-emit-state-branch-zero (off width nz)
   "branch when the WIDTH-bit state slot at OFF is 0 (NZ 1: is not) -> patch pos"
   (declare (type u32 off) (type u8 width nz))
@@ -1162,8 +1206,7 @@
   :code-line-shr (rec-ppc-srdi k k shift)
   :code-line-load-bnz (progn (rec-ppc (ppcw lbzx :rt +ppc-ip0+ :ra l :rb k))
                              (rec-ppc (ppcw cmpi :bf 0 :l 1 :ra +ppc-ip0+ :si 0))
-                             (rec-ppc-bc +ppc-bo-false+ +ppc-bi-eq+ 0)
-                             *rec-pos*)
+                             (rec-ppc-bc-long +ppc-bo-false+ +ppc-bi-eq+))
   :stack-sub64 (rec-ppc (ppcw subf :rt k :ra membase :rb h))
   :stack-shr64 (rec-ppc-srdi k k shift)
   :stack-load-bnz (progn (rec-ppc (ppcw lbzx :rt +ppc-ip0+ :ra l :rb k))
@@ -1171,6 +1214,7 @@
                          (rec-ppc-bc +ppc-bo-false+ +ppc-bi-eq+ 0)
                          *rec-pos*)
   :xor64 (rec-ppc (ppcw xor :rs +ppc-t5+ :ra +ppc-t5+ :rb +ppc-t6+))
+  :xor3 (rec-ppc (ppcw xor :rs a :ra dst :rb b))
   :or64 (rec-ppc (ppcw or :rs +ppc-t5+ :ra +ppc-t5+ :rb +ppc-t6+))
   :guard-finish (progn (rec-ppc (ppcw cmpi :bf 0 :l 1 :ra +ppc-t5+ :si 0))
                        (rec-ppc-bc +ppc-bo-false+ +ppc-bi-eq+ 0)

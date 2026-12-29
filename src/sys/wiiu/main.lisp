@@ -6,11 +6,14 @@
 
 (in-package :sys.wiiu.main)
 
-(declaim (type u64 *opt-hash*))
+(declaim (type u64 *opt-hash*)
+         (type u32 *opt-content*))
 (defparameter *opt-hash* 0)
+(defparameter *opt-content* 0)
 
 (define-machine-options "IMAGE: a Cafe OS RPX/RPL (.rpx/.rpl) or big-endian 32-bit PowerPC ELF (.elf)"
-  (:number "--frame-hash" *opt-hash* "N" "print a hash of the TV picture every N frames (default 0: never)"))
+  (:number "--frame-hash" *opt-hash* "N" "print a hash of the TV picture every N frames (default 0: never)")
+  (:path "--content" *opt-content* "DIR" "extracted Wii U title content/ directory mounted at /vol/content (default: sibling content/ beside IMAGE)"))
 
 (define-state :packages (:sys.wiiu :os.cafe))
 
@@ -21,7 +24,7 @@
   nil)
 
 (defun virtual-usec () (wiiu-clock-usec))
-(defun machine-size () (wiiu-size))
+(defun machine-size () (wiiu-dual-size))
 (define-machine-counters :frames *frames* :insns *insns* :clock (virtual-usec)
                          :loaded ((apply-options) (rec-reset-if-any)))
 
@@ -32,12 +35,21 @@
 (defun machine-boot ()
   (apply-options)
   (wiiu-reset)
+  (if (/= *opt-content* 0)
+      (let ((p (stage-path-arg *opt-content*)))
+        (declare (type u32 p))
+        (when (> *path-arg-len* 0)
+          (cafe-fs-set-root p *path-arg-len*)))
+      (let ((p (stage-path-arg *opt-image*)))
+        (declare (type u32 p))
+        (when (> *path-arg-len* 0)
+          (cafe-fs-set-root-from-image p *path-arg-len*))))
   (let ((r (wiiu-load-file *opt-image*)))
     (when (= r 0) (wiiu-boot))
     r))
 
 (defun machine-open ()
-  (present:present-video-mode *tv-fb-w* *tv-fb-h* 16 9)
+  (present:present-video-mode 1280 1200 1280 1200)
   0)
 
 (defun machine-run (until)
@@ -58,8 +70,9 @@
   nil)
 
 (defmacro wiiu-rec-summary ()
-  (when (and (find-package :rec) (find-symbol "REC-SUMMARY" :rec))
-    `(when (= *opt-interp* 0) (,(find-symbol "REC-SUMMARY" :rec)))))
+  (let ((f (and (find-package :rec) (find-symbol "REC-SUMMARY" :rec))))
+    (when (and f (fboundp f))
+      `(when (= *opt-interp* 0) (,f)))))
 
 (defun machine-summary (real-us)
   (declare (type u64 real-us))
@@ -67,6 +80,8 @@
     (say 0 "run: instructions " (udec *insns*) ", frames " (udec *frames*)
          ", cafe " (udec *cafe-calls*) ", exit " (udec *exit-code*)
          ", pc " (hex (wrap 32 (ppu-pc (cur-cpu))) 8))
+    (cafe-say-top-calls)
+    (wiiu-gpu-summary)
     (say-run-times virtual real-us *frames* *insns*)
     (rec-say-summary)
     (wiiu-rec-summary))

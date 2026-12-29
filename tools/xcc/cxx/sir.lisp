@@ -53,7 +53,9 @@
   +bi-atomic-load-n+ +bi-atomic-load+ +bi-atomic-store-n+ +bi-atomic-store+
   +bi-atomic-xchg-n+ +bi-atomic-xchg+ +bi-atomic-cmpxchg-n+ +bi-atomic-cmpxchg+
   +bi-atomic-tas+ +bi-atomic-clear+ +bi-atomic-fence+ +bi-atomic-rmw+
-  +bi-rdtsc+ +bi-cpuid+ +bi-xgetbv+ +bi-va-area+ +bi-rotl+ +bi-rotr+ +bi-addc+ +bi-subc+
+  +bi-rdtsc+ +bi-cpuid+ +bi-xgetbv+ +bi-va-area+ +bi-va-start+ +bi-va-end+ +bi-va-copy+
+  +bi-rotl+ +bi-rotr+ +bi-addc+ +bi-subc+
+  +bi-pause+ +bi-fence+ +bi-vec-movemask+ +bi-vec-shuffle+ +bi-vec-maddwd+ +bi-vec-mulhi+ +bi-vec-shift-imm+ +bi-vec-pack+ +bi-vec-pshuf+
   +bi-math-base+)
 
 ;; Single source of truth for standard C99 libm __builtin_* math functions:
@@ -190,7 +192,7 @@
   "the node whose children are the entries of *TMP* from FROM, which are popped"
   (declare (type (unsigned-byte 32) op ty cat a from))
   (if (>= *nx* (- +x-cap+ 1))
-      (progn (fail +r-full+ 0) (setq *ntmp* from) 1)
+      (progn (fail-name +r-full+ 0 (xcc::lit-sym "x")) (setq *ntmp* from) 1)
       (let ((x (+ *nx* 1)) (n (- *ntmp* from)))
         (declare (type (unsigned-byte 32) x n))
         (setq *nx* x)
@@ -234,7 +236,7 @@
 (defun str-byte (b)
   (declare (type (unsigned-byte 32) b))
   (if (>= *nstr* +str-cap+)
-      (fail +r-full+ 0)
+      (fail-name +r-full+ 0 (xcc::lit-sym "str"))
       (progn (setf (aref *str-pool* *nstr*) b) (setq *nstr* (+ *nstr* 1)))))
 
 (defun xconst (v ty)
@@ -596,7 +598,20 @@
            (when (and (= *cfail* 0) (= *ce-flow* 0))
              (ceval-stmt (xk x i) d)))
          (setq *ce-sp* sp0)))
-      ((= op +x-sexpr+) (ceval (xk x 0) d))
+      ((= op +x-sexpr+)
+       (let ((v (ceval (xk x 0) d)))
+         (declare (type (unsigned-byte 64) v))
+         (when (and (= *cfail* 0) (= (xa x) 2) (>= (xn x) 2))
+           (let* ((m (xk x 1)) (fld (xa m)) (oty (unqual (xty (xk m 0)))))
+             (declare (type (unsigned-byte 32) m fld oty))
+             (cond ((ce-obj-p *ce-this*)
+                    (let ((fi (if (class-p oty) (ce-field-index (ta oty) fld) +ce-obj-fields+)))
+                      (declare (type (unsigned-byte 32) fi))
+                      (when (< fi +ce-obj-fields+)
+                        (setf (aref *ce-obj-val* (+ (* (logand *ce-this* #xFFFFFFFF) +ce-obj-fields+) fi)) v))))
+                   ((and (class-p oty) (= (class-base (ta oty)) 0)
+                         (= (first-field (ta oty)) fld) (= (next-field (ta oty) fld) 0))
+                    (setq *ce-this* v)))))))
       ((= op +x-decl+)
        (let ((v (if (> (xn x) 0) (ceval (xk x 0) d) 0)))
          (declare (type (unsigned-byte 64) v))
@@ -648,6 +663,23 @@
     (when (/= (xop callee) +x-func+) (return-from ceval-call (cno +r-const-call+)))
     (let* ((f (xa callee)) (body (aref *en-init* f)) (plist (aref *en-params* f)))
       (declare (type (unsigned-byte 32) f body plist))
+      (when (and (= body 0) (eflag f +ef-defaulted+)
+                 (= (esym f) (+ +sym-op+ +k-eq+))
+                 (/= (aref *x-b* x) 0) (>= (xn x) 3))
+        (let ((rv (ceval (xk x 2) (+ depth 1))))
+          (declare (type (unsigned-byte 64) rv))
+          (when (/= *cfail* 0) (return-from ceval-call 0))
+          (when (ce-obj-p rv) (setq rv (ce-obj-copy rv)))
+          (when (= *cfail* 0)
+            (let ((lhs (xk x 1)))
+              (declare (type (unsigned-byte 32) lhs))
+              (cond ((= (xop lhs) +x-var+)
+                     (let ((slot (ce-find (xa lhs))))
+                       (declare (type (unsigned-byte 32) slot))
+                       (when (/= slot 0) (setf (aref *ce-val* (- slot 1)) rv))))
+                    ((= (xop lhs) +x-deref+)
+                     (when (= (xop (xk lhs 0)) +x-this+) (setq *ce-this* rv))))))
+          (return-from ceval-call rv)))
       (when (and (= body 0) (eflag f +ef-defaulted+)
                  (or (= (esym f) (+ +sym-op+ +k-eqeq+)) (= (esym f) (+ +sym-op+ +k-spaceship+)))
                  (/= (aref *x-b* x) 0) (>= (xn x) 3))
@@ -1115,6 +1147,26 @@
               (if (/= *cfail* 0) 0
                   (if (/= c 0) (ceval (xk x 1) d) (ceval (xk x 2) d)))))
            ((= op +x-comma+) (progn (ceval (xk x 0) d) (ceval (xk x 1) d)))
+           ((= op +x-builtin+)
+            (cond
+              ((and (= (xa x) +bi-strlen+) (>= (xn x) 1))
+               (let ((pv (ceval (xk x 0) d)))
+                 (declare (type (unsigned-byte 64) pv))
+                 (if (and (= *cfail* 0) (/= (logand pv #x8000000000000000) 0))
+                     (let* ((sx (logand (ash pv -32) #x7FFFFFFF))
+                            (off (logand pv #xFFFFFFFF))
+                            (len 0) (base 0)
+                            (k off))
+                       (declare (type (unsigned-byte 32) sx off len base k))
+                       (unless (and (< sx +x-cap+) (= (xop sx) +x-str+))
+                         (return-from ceval (cno +r-const-form+)))
+                       (setq len (ldb (byte 32 0) (aref *x-val* sx)) base (aref *x-b* sx))
+                       (when (> off len) (return-from ceval (cno +r-const-form+)))
+                       (loop while (and (< k len) (/= (aref *str-pool* (+ base k)) 0))
+                             do (setq k (+ k 1)))
+                       (- k off))
+                     (cno +r-const-form+))))
+              (t (cno +r-const-form+))))
            ((= op +x-call+) (ceval-call x d))
            ((= op +x-initlist+)
             (cond
@@ -1135,6 +1187,10 @@
               (declare (type (unsigned-byte 32) f))
               (cond
                 ((and (class-p ty) (ce-multi-field-p (ta ty)))
+                 (when (and (/= f 0) (eflag f +ef-defaulted+) (= (xn x) 1))
+                   (let ((sv (ceval (xk x 0) d)))
+                     (declare (type (unsigned-byte 64) sv))
+                     (return-from ceval (if (and (= *cfail* 0) (ce-obj-p sv)) (ce-obj-copy sv) sv))))
                  (let ((ov (ce-obj-new (ta ty) d)))
                    (declare (type (unsigned-byte 64) ov))
                    (when (or (/= *cfail* 0) (= f 0) (and (eflag f +ef-defaulted+) (= (xn x) 0)))

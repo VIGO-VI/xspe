@@ -39,10 +39,11 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/boot.lisp
     ${CMAKE_CURRENT_LIST_DIR}/present.lisp
     ${CMAKE_CURRENT_LIST_DIR}/loop.lisp)
-# Host-neutral RDP -> core:grv 3D presenter adapter: loaded in XSPE_MACHINE_MAIN before show.lisp/main.lisp
-# so it runs after present/isel on every GPU host without pulling presenter symbols into hardware-only tests.
+# DEFINSN-derived RDP -> core:grv compute-shader renderer and VI direct scanout
+# (loaded in XSPE_MACHINE_MAIN before show.lisp/main.lisp whenever XSPE_RDP_GRV is ON).
 if(XSPE_RDP_GRV)
-    list(INSERT XSPE_MACHINE_MAIN 0 ${CMAKE_CURRENT_LIST_DIR}/rdpgrv.lisp)
+    set(XSPE_MACHINE_PIXELS rdp:rdp-row rdp:rdp-pixel)
+    list(INSERT XSPE_MACHINE_MAIN 0 ${CMAKE_CURRENT_LIST_DIR}/rdpcard.lisp)
 endif()
 # the RDP's pixels in lines, by the loops that the kit's build writes (machine.cmake, XSPE_MACHINE_LOOPS)
 list(INSERT XSPE_MACHINE_MAIN 0 ${CMAKE_CURRENT_LIST_DIR}/../../isa/rdp/line.lisp ${CMAKE_CURRENT_LIST_DIR}/rdplines.lisp)

@@ -166,7 +166,7 @@ if(CMAKE_HOST_UNIX OR CMAKE_HOST_WIN32)
     add_test(NAME ctil_mux COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DRUN_CACHE=OFF
         "-DCORE=${XSPE_CORE}" -DOUT=${CMAKE_CURRENT_BINARY_DIR}/mux -P ${xspe_tests}/ctil/mux.cmake)
     add_test(NAME eval_lowcmp_parts COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DRUN_CACHE=OFF -DCTIL_OPTS=@${xspe_ctil_optdir}/eval_lowcmp_parts.rsp
-        -DPREFIX=${XSPE_PREFIX} "${XSPE_CC_ARG}" -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DLOWCMP=${xspe_tests}/lowcmp.cmake
+        -DPREFIX=${XSPE_PREFIX} "${XSPE_CC_ARG}" "-DCC_LAUNCHER=${xspe_cc_launcher_esc}" -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DLOWCMP=${xspe_tests}/lowcmp.cmake
         "-DCORE=${XSPE_CORE}" -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lowcmp_parts -P ${xspe_tests}/eval/lowcmp_parts.cmake)
 endif()
 # ctil --profile (tools/btil/src/prof.c): the Lisp functions' CPU time, in ctil and in its workers (SIGPROF: not Windows)
@@ -524,6 +524,7 @@ add_test(NAME ctil_selfhost_fixpoint
     COMMAND ${CMAKE_COMMAND}
         -DSELFHOST=$<TARGET_FILE:ctil_selfhost>
         -DCC=${CMAKE_C_COMPILER}
+        "-DCC_LAUNCHER=${CMAKE_C_COMPILER_LAUNCHER}"
         -DPRELUDE=${PROJECT_SOURCE_DIR}/tools/ctil/lisp/prelude.lisp
         -DCLSYMS=${PROJECT_SOURCE_DIR}/tools/ctil/lisp/clsyms.lisp
         -DCORE_STUB=${PROJECT_SOURCE_DIR}/tools/ctil/src/core_stub.lisp
@@ -707,6 +708,8 @@ xspe_eval_test(core_grvfew ${XSPE_CORE} ${XSPE_CORE_GRV} ${xspe_tests}/core/grvf
 xspe_eval_test(core_grvbank ${XSPE_CORE} ${XSPE_CORE_GRV} ${xspe_tests}/core/grvbank.lisp)
 # LV2 build-time GRV pool sizing (8192 nodes on :platform :lv2; src/core/grv*.lisp)
 xspe_eval_test(core_grvlv2 ${XSPE_CORE} ${xspe_tests}/core/grvlv2b.lisp ${XSPE_CORE_GRV} ${xspe_tests}/core/grvlv2.lisp)
+# Non-LV2 128k GRV node pool and 8k region/root scaling (src/core/grv*.lisp)
+xspe_eval_test(core_grv_room_scale ${XSPE_CORE} ${XSPE_CORE_GRV} ${xspe_tests}/core/grv_room_scale.lisp)
 # geometry stage shade-iface fields and grv GS kinds (src/core/shade.lisp, src/core/grv.lisp)
 xspe_eval_test(core_grv_gs ${XSPE_CORE} ${XSPE_CORE_GRV} ${xspe_tests}/core/grv_gs.lisp)
 # task/mesh stage shade-iface fields, built-in slots, and grv Task/Mesh kinds (src/core/shade.lisp, src/core/grv.lisp)
@@ -1515,6 +1518,15 @@ set(CMAKE_REQUIRED_LINK_OPTIONS -m32)
 check_c_source_runs("int main(void) { volatile double x = 1.0; return x * 3.0 == 3.0 ? 0 : 1; }" XSPE_HAVE_I486)
 unset(CMAKE_REQUIRED_FLAGS)
 unset(CMAKE_REQUIRED_LINK_OPTIONS)
+
+# Preserve list-valued -D arguments (especially INPUT) when forwarding a validation script.
+function(xspe_validation_test)
+    cmake_parse_arguments(PARSE_ARGV 0 v "" "NAME;-P" "TOOLS;COMMAND")
+    add_test(NAME ${v_NAME} COMMAND ${v_COMMAND} "-DVALIDATION_TOOLS=${v_TOOLS}"
+        "-DVALIDATION_SCRIPT=${v_-P}" -P ${CMAKE_CURRENT_FUNCTION_LIST_DIR}/validate.cmake)
+    set_tests_properties(${v_NAME} PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: missing validation tool")
+endfunction()
+
 foreach(area
         lib
         audio
@@ -1788,6 +1800,9 @@ xspe_lower_run(lower_mem_guard mem_guard NO_ECL ${XSPE_CORE} ${CMAKE_CURRENT_SOU
 xspe_lower_run(lower_core_gfx_gpuown core_gfx_gpuown ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/core/gfx/gpuown.lisp ${xspe_tests}/core/gfx_gpuown.lisp)
 xspe_lower_run(lower_core_gfx_gpuuma core_gfx_gpuuma ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/core/gfx/gpuuma.lisp ${xspe_tests}/core/gfx_gpuuma.lisp)
 xspe_lower_run(lower_wmem_guard wmem_guard NO_ECL ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/wmem_guard.lisp)
+xspe_lower_run(lower_wmem_guard_mbox lower_wmem_guard_mbox NO_ECL ${XSPE_CORE}
+    ${PROJECT_SOURCE_DIR}/src/core/sched/package.lisp ${PROJECT_SOURCE_DIR}/src/core/sched/hosts.lisp
+    ${CMAKE_CURRENT_SOURCE_DIR}/lower/wmem_guard_mbox.lisp)
 # a large global that is mostly zeros: its values (lower_gzero), and in the C no initialiser for it,
 # so that it is in .bss, and its nonzero leaves stored by a constructor (lower_gzero_c)
 xspe_lower_test(gzero ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/gzero.lisp)
@@ -2894,6 +2909,7 @@ if(Python3_Interpreter_FOUND)
         add_test(NAME ctil_image_size COMMAND ${Python3_EXECUTABLE} ${xspe_tests}/ctil/imagesize.py $<TARGET_FILE:ctil> ${CMAKE_NM})
     endif()
     add_test(NAME ci_suite_set COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/ci/test-suite-set.py)
+    include(${xspe_tests}/dist/tests.cmake)
     # what a release of tools/dist/publish.py keeps, takes out and refuses
     add_test(NAME ci_dist_publish COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/ci/test-dist-publish.py)
     # what the comparison of pictures (tools/ci/picture-sweep.py) plants, and leaves out, on fixed texts

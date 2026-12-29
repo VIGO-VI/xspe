@@ -42,7 +42,10 @@
     #:defgpu #:defgfxop #:defgfxread #:find-gpu #:gpu-name #:gpu-state #:gpu-doc #:*gpus* #:*gfx-ops* #:gfx-op #:gop-name #:gop-fn
     #:gop-params #:gop-body #:gop-writes #:gop-doc #:gfx-type-width #:defgfxrewrite #:*gfx-rewrites*
     #:gfx-rewrite-topology #:gfx-rewrite-indexed #:gfx-rewrite-count #:gfx-rewrite-source
-    #:gfx-draw-indirect #:gfx-clear #:gfx-clear-masked #:gfx-descriptor #:gfx-dispatch #:gfx-dispatch-indirect #:gfx-collect-writes #:*gfx-fields* #:*gfx-enums* #:gfx-enum-names #:gfx-enum-code
+    #:gfx-draw-indirect #:gfx-clear #:gfx-clear-masked #:gfx-descriptor #:gfx-dispatch #:gfx-dispatch-indirect #:gfx-copy-image #:gfx-collect-writes #:*gfx-fields* #:*gfx-enums* #:gfx-enum-names #:gfx-enum-code
+    #:gfx-draw-indirect-count
+    #:gfx-condition
+    #:gfx-copy-buffer
     #:gfx-find-field
     #:define-gfx-copy-fn #:gfx-copy-state #:gfx-copy-draw-state #:gfx-finite-f32 #:gfx-clamp01 #:gfx-clamp-rect
     #:gfx-normalize-viewports #:gfx-viewport-y-up-flip-p #:gfx-tex-dims-valid-p #:gfx-clamp-scissor #:gfx-clamp-scissors #:gfx-init-overlay-gfx #:gfx-init-clear-gfx
@@ -194,7 +197,7 @@
     #:host-guest-to-host-byte #:host-host-to-guest-byte
     #:define-decoder #:define-engine-entry #:defstore #:define-entry #:define-executor #:define-index-executor #:define-state #:define-state-mirror #:definsn #:defsemantics #:defun-in-place #:fields-encoding #:insn-field-byte
     #:defisa #:f32-round-half-up #:f32-bits #:f64-bits #:find-insn #:find-isa #:guest-page #:host-mem-read128
-    #:host-mem-read16 #:host-mem-read32 #:host-mem-read64 #:host-mem-read8 #:host-mem-write128
+    #:host-page-size #:gpu-page-shift #:host-mem-read16 #:host-mem-read32 #:host-mem-read64 #:host-mem-read8 #:host-mem-write128
     #:host-mem-hash #:host-mem-zero #:host-mem-move #:host-mem-write16 #:host-mem-write32 #:host-mem-write64 #:host-mem-write8 #:host-newline
     #:*guest-wide-memory* #:*wmem-layout* #:guest-wide-page #:wmem-read #:wmem-write #:smem-read #:smem-write #:le-mem #:le-store #:host-wmem-reserve
     #:+mem-wide-bits+ #:mem-wide-p
@@ -222,7 +225,7 @@
     #:isa-definer #:isa-encode #:isa-encode-units #:isa-encoder
     #:isa-endian #:isa-fields-of #:isa-listing #:isa-info #:isa-info-p #:isa-insn-list #:isa-insns #:isa-name
     #:isa-state #:isa-width #:isa-word #:isa-word-bits #:isa-word-put #:isa-word-set #:isa-word-units #:isa-field-parts #:lane #:lowest-run #:make-insn-info #:make-isa-info #:mem-read
-    #:mem-write #:define-code-watch #:*code-watches* #:ones #:parse-encoding #:popcnt #:register-insn #:rotl
+    #:mem-write #:define-code-watch #:*code-watches* #:define-guest-address-map #:*guest-address-maps* #:guest-address-maps #:guest-address-map-expr #:ones #:parse-encoding #:popcnt #:register-insn #:rotl
     #:rotr #:saturate #:set-lane #:sext #:vlanes #:vmap #:vsplat #:wrap #:width-mask64 #:exp-neg-q16
     #:*host-tsc-value* #:host-tsc #:host-tsc-scale #:host-tsc-offset
     ;; texel formats, layouts and their derived matches (texfmt.lisp)
@@ -247,12 +250,14 @@
     #:grv-fapprox-exact-ok-p #:grv-fapprox-exact-form #:grv-flush-fapprox-form #:grv-exact-expand-fill
     #:f32-floor #:f32-fract #:f32-sign #:shade-cond-mask #:shade-cond-lane #:shade-write-merge #:f16-bits #:bits16-f32
     #:shade-iface #:make-shade-iface #:shade-iface-reset #:shade-iface-copy #:shade-iface-input #:shade-iface-output
-    #:shade-mesh-header-ok-p
+    #:shade-mesh-header-ok-p #:shade-iface-clear-use #:shade-iface-default
     #:shade-slots #:shade-samplers #:+shade-sample-project+ #:+shade-sample-shadow+ #:+shade-sample-array+ #:+shade-sample-texels+
     #:shade #:make-shade #:shade-reset #:shade-sample #:shade-tex-sample #:shade-tex-sample4 #:shade-tex-fetch #:shade-tex-gather
     #:shade-tex-query #:shade-tex-grad #:shade-tex-lod #:shade-surf-load #:shade-surf-store #:shade-surf-atom
     #:shade-mesh-set-counts #:shade-mesh-emit-prim #:shade-mesh-out-store #:shade-mesh-prim-store #:shade-task-emit-mesh
-    #:shade-derivative #:shade-temps #:shade-consts
+    #:*shade-shared* #:*shade-shared-words* #:*shade-atomic-readonly* #:define-shade-global-ea #:shade-atomic-step #:shade-atomic-global #:shade-atomic-global-cas
+    #:shade-atomic-shared #:shade-atomic-shared-cas #:shade-atomic-global-void #:shade-atomic-global-cas-void
+    #:shade-atomic-shared-void #:shade-atomic-shared-cas-void #:shade-derivative #:shade-temps #:shade-consts
     #:*shade-lane* #:*shade-warp-lanes* #:*shade-warp-vals* #:shade-quad-swap #:shade-quad-bcast #:shade-warp-shfl #:shade-input-v #:shade-bar-red
     #:shade-warp-ballot #:shade-warp-active
     #:shade-stack #:shade-pack-unorm8 #:shade-pack-snorm8 #:shade-pack-unorm16 #:shade-pack-half
@@ -278,6 +283,9 @@
     ;; lanes (vec.lisp): docs/norm.md, topic 5; LSB-0 canonical, big-endian a view
     #:lane-le #:set-lane-le #:vlanes-le #:lane-be #:set-lane-be #:vlanes-be #:lanes-at-once #:lanes-one-by-one #:gather-bits #:vext #:vext-form #:lane-sub-kind
     #:lane-kind #:lane-kind-width #:lane-plan-v128 #:*v128-plan-memo* #:*lane-constant* #:cheapest-tile #:vec-wide-plan
+    ;; truthtable.lisp: a bitwise function of three lanes as its truth table
+    #:kept-for #:tern-lane #:tern-params #:tern-lanes #:tern-tiles #:tern-wide-tiles #:tiles-held #:tern-node #:tern-cuts #:tern-gates #:tern-imm
+    #:tern-alternatives #:lane-canonicalize #:strip-lane-wrap
     #:iota-p #:lane-as-field #:narrowing-vlanes-vmap
     #:field-of #:field-low-zeros #:field-merge
     #:sat-single-top-rewrite #:sat-flags-differ-form #:sat-value-alts #:sat-flag-alts #:mulh-double-alts
@@ -435,7 +443,7 @@
     #:state-read-width #:declared-call-width #:remainder-divisor #:quotient-remainder-width #:zero-test-facts #:width-by-arms
     #:alpha-norm-gensyms #:subst-call-head #:pair-32-64-results #:seed-fold-rf-call
     #:view-chain #:view-maps-p #:flatten-symbols #:tuples-of #:lane-leaf-p #:truth-table-form
-    #:range-facts-bounds #:merge-range-bounds #:filter-new-range-facts #:test-ranges #:bounded-counts #:mask-and-not #:decide-comparison-from-bounds
+    #:range-facts-bounds #:merge-range-bounds #:filter-new-range-facts #:test-ranges #:range-assume-dag #:bounded-counts #:mask-and-not #:decide-comparison-from-bounds
     ;; zero copy as a solver strategy: a backend's buffer facts, the plan's branch, the run's class (bufplan.lisp)
     #:define-buffer-host #:define-buffer #:define-buffer-flow #:define-buffer-copy #:define-buffer-pass
     #:bufplan-case #:bufplan-copy-case #:bufplan-runs-case #:bufplan-read-case #:bufplan-memory-case #:bufplan-set-class
@@ -611,6 +619,7 @@
     #:rtcache-set-load-box #:rtcache-mark-dirty-box #:rtcache-box-inside-load-p #:rtcache-union-load-box
     #:rtcache-dirty-rows-overlap-p #:do-rtcache-uncovered-rows
     #:rtcache-slot-matches-p #:rtcache-count-stale-rows #:do-rtcache-stale-rows #:rtcache-bind-box
+    #:*gfx-writeback-limit* #:*gfx-writeback-chunk* #:*gfx-writeback-align*
     #:+gfx-writeback-limit+ #:+gfx-writeback-chunk+ #:+gfx-writeback-align+
     #:gfx-readback-tile-w #:gfx-readback-tile-h #:gfx-writeback-batch-fit #:gfx-writeback-batch-pack
     #:gfx-direct-upload-eligible-p #:+gfx-cap-astc-ldr+ #:gfx-astc-passthrough-eligible-p
@@ -618,7 +627,7 @@
     #:+gfx-cap-host-mem-import+ #:gfx-host-mem-import-eligible-p
     ;; pure ISA, register, control, and expression utilities shared with instruction selection
     #:alpha-equal #:choice-as-lane-map #:cond-as-if #:let-inline #:sublis-shared #:mentions-form-p #:plan-node-id #:vmap-param-order
-    #:dag-walk #:dag-rewrite #:dag-subst #:dag-sublis #:dag-tree-size #:dag-hoist #:dag-plan-fill #:plan-tile-ops #:plans-ops-once #:dag-mentions-p #:dag-cover #:dag-cover-steps #:dag-replace #:exclusive-flags
+    #:dag-walk #:dag-rewrite #:dag-subst #:dag-sublis #:dag-tree-size #:dag-larger-p #:same-dag-p #:dag-hoist #:dag-plan-fill #:plan-tile-ops #:plans-ops-once #:dag-mentions-p #:dag-cover #:dag-cover-steps #:dag-replace #:exclusive-flags
     #:cheapest-cover
     #:guest-proof-guard-implied-p #:same-plans-p #:simplify-bit-slice #:search-cache-text #:search-cache-plans
     #:kept-search #:search-entry-foreign-p #:*search-doubt* #:keyed-plans #:plan-set-file #:plan-set-read #:plan-set-write #:plan-set-search #:plan-set-entry #:equal-lists-once #:plan-set-plans #:plan-set-held #:plan-set-holds #:search-cache-form-file #:checked-plans #:plans-kept #:keep-plans #:*keyed-plans-kept* #:*keyed-plans-searched* #:insn-form-tag #:insn-in-part-p #:insn-part-names

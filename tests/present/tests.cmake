@@ -22,6 +22,9 @@ set_property(TEST present_async_pso APPEND PROPERTY LABELS perf)
 add_test(NAME present_bans
     COMMAND ${CMAKE_COMMAND} ${XSPE_CC_ARG} -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DT=${present_t}
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/present -P ${present_t}/bans.cmake)
+add_test(NAME present_capacity
+    COMMAND ${CMAKE_COMMAND} ${XSPE_CC_ARG} -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DT=${present_t}
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/capacity -P ${present_t}/capacity.cmake)
 # the GPU a run opens (tools/ctil/resolute/vulkan/gpupick.h) among stand-in devices (no device needed)
 add_test(NAME present_gpupick
     COMMAND ${CMAKE_COMMAND} ${XSPE_CC_ARG} -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DT=${present_t}
@@ -42,6 +45,10 @@ add_test(NAME present_bans_runtime
         -DVKINC=${XSPE_VULKAN_INCLUDE} -DVKLIB=${XSPE_VULKAN_LIB}
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/bans_runtime -P ${present_t}/bans_runtime.cmake)
 set_tests_properties(present_bans_runtime PROPERTIES RUN_SERIAL TRUE)  # its live part opens the GPU
+# Pure DX12 and Metal budget policy on synthetic adapters.
+add_test(NAME present_device_limits
+    COMMAND ${CMAKE_COMMAND} ${XSPE_CC_ARG} -DCTIL=$<TARGET_FILE:ctil> -DRUN_CACHE=OFF -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute
+        -DT=${present_t} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/device_limits -P ${present_t}/device_limits.cmake)
 # XSPE_VK_LIMITS=dynamic floor refusal (<prefix>_vk_rt_fill against stand-in devices, and present.c against a
 # raised-floor dynamic vklimits.h on a live GPU when Vulkan exists)
 add_test(NAME present_vk_floor_refusal
@@ -68,6 +75,14 @@ xspe_eval_test(present_conc_onethread ${XSPE_CORE} ${present_t}/concfacts_lv2.li
 xspe_lower_test(present_conc ${XSPE_CORE} ${present_t}/concfacts.lisp
     ${PROJECT_SOURCE_DIR}/src/core/gfx/gputrack.lisp ${PROJECT_SOURCE_DIR}/src/present/conc.lisp
     ${PROJECT_SOURCE_DIR}/tests/lower/present_conc.lisp)
+# core:gfx conditional rendering / predication state op
+xspe_eval_test(present_cond_render_gfx ${XSPE_CORE} ${present_t}/cond_render_gfx.lisp)
+# core:gfx GPU-to-GPU linear buffer copy event op
+xspe_eval_test(present_copy_buffer_gfx ${XSPE_CORE} ${present_t}/copy_buffer_gfx.lisp)
+# defhost trace tests for indirect draw, predication bracketing, topology expansion guard, and copy-ssbo
+xspe_eval_test(present_gpu_cmd_offload_dx12 ${XSPE_CORE} ${present_t}/mtlvfmt.lisp ${PROJECT_SOURCE_DIR}/src/lib/surface.lisp ${XSPE_DX12} ${XSPE_DXIL} ${XSPE_PRESENT_DX12} ${present_t}/gpu_cmd_offload.lisp)
+# core:gfx indirect draw / indirect count / indirect compute dispatch state ops
+xspe_eval_test(present_indirect_gfx ${XSPE_CORE} ${present_t}/indirect_gfx.lisp)
 # one PRESENT-VIDEO-MODE above the presenters driving the shared window-sizing rule (src/present/winmode.lisp)
 xspe_eval_test(present_winmode ${XSPE_CORE} ${XSPE_LIB} ${XSPE_SPIRV} ${XSPE_VK} ${XSPE_PRESENT} ${present_t}/winmode.lisp)
 # a shader with 64-bit integers on a device without shaderInt64: refused, counted and said once (vkgfx.lisp)
@@ -428,6 +443,13 @@ if(XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB)
             -DVKINC=${XSPE_VULKAN_INCLUDE} -DVKLIB=${XSPE_VULKAN_LIB}
             -DOUT=${CMAKE_CURRENT_BINARY_DIR}/vk_pipeline_cache -P ${present_t}/vk_pipeline_cache.cmake)
     set_tests_properties(present_vk_pipeline_cache PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE)
+    # dynamic compute descriptor pool growth, empty-set reuse, slot reset/reuse, and teardown on live Vulkan
+    add_test(NAME present_vk_compute_pool
+        COMMAND ${CMAKE_COMMAND} -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
+            -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DT=${present_t} -DGEN=${XSPE_GEN_DIR}
+            -DVKINC=${XSPE_VULKAN_INCLUDE} -DVKLIB=${XSPE_VULKAN_LIB}
+            -DOUT=${CMAKE_CURRENT_BINARY_DIR}/vk_compute_pool -P ${present_t}/vk_compute_pool.cmake)
+    set_tests_properties(present_vk_compute_pool PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE)
     # the PS1 GPU's random command streams drawn by the exact compute rasterizer against its
     # reference rasterizer, VRAM compared (raster.lisp); a validation layer's message fails it
     set(present_raster_lisp ${XSPE_CORE} ${XSPE_LIB} ${XSPE_PSXGPU} ${XSPE_SPIRV} ${XSPE_VK} ${XSPE_PRESENT} ${XSPE_ISEL_CORE}
@@ -738,6 +760,25 @@ list(REMOVE_DUPLICATES present_mx_dev_lisp)
 # Shared ctil --eval fixture for the 5 reference-model trace tests (mxtrace, mxdrawt, mxcleart, mxinput, mxreadytrace):
 # evaluates present_mx_lisp (Maxwell/mxgfx/gpuvk) once and splits per-case outputs for golden comparison.
 set(present_mx_trace_kit_dir ${CMAKE_CURRENT_BINARY_DIR}/mx-trace-kit)
+set(present_mx_blit_vk_lisp ${XSPE_CORE} ${XSPE_BUILD_LISP} ${XSPE_BUILD_MODEL_LISP} ${XSPE_LIB} ${XSPE_NVMME_MME}
+    ${XSPE_DEV_GPU_NVGPU_GM20B} ${XSPE_SPIRV} ${XSPE_VK_PINNED} ${XSPE_PRESENT}
+    ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${PROJECT_SOURCE_DIR}/src/isel/mxgfx.lisp
+    ${PROJECT_SOURCE_DIR}/src/sys/nx/gpuwb.lisp)
+list(REMOVE_DUPLICATES present_mx_blit_vk_lisp)
+add_test(NAME present_nx_gpu_blit_vk
+    COMMAND $<TARGET_FILE:ctil> @${xspe_ctil_optdir}/present_nx_gpu_blit_vk.rsp --eval ${xspe_ctil_cache_args}
+        ${present_mx_blit_vk_lisp} ${present_t}/gpu_blit_offload.lisp)
+xspe_ctil_opts(TESTS present_nx_gpu_blit_vk OPTS --workers ${XSPE_CTIL_WORKERS})
+set_tests_properties(present_nx_gpu_blit_vk PROPERTIES
+    PROCESSORS ${XSPE_CTIL_WORKERS}
+    PASS_REGULAR_EXPRESSION "PASS: gpu_blit_offload")
+add_test(NAME present_nx_indirect_vk
+    COMMAND $<TARGET_FILE:ctil> @${xspe_ctil_optdir}/present_nx_indirect_vk.rsp --eval ${xspe_ctil_cache_args}
+        ${present_mx_lisp} ${present_t}/nx_indirect_vk.lisp)
+xspe_ctil_opts(TESTS present_nx_indirect_vk OPTS --workers ${XSPE_CTIL_WORKERS})
+set_tests_properties(present_nx_indirect_vk PROPERTIES
+    PROCESSORS ${XSPE_CTIL_WORKERS}
+    PASS_REGULAR_EXPRESSION "PASS: nx_indirect_vk")
 set(present_mx_trace_kit_cases present_mxtrace present_mxdrawt present_mxcleart present_mxinput present_mxreadytrace)
 set(present_mx_trace_kit_input
     ${present_mx_lisp}
@@ -792,7 +833,7 @@ xspe_eval_test(present_clearintt ${XSPE_CORE} ${present_t}/clearintfmt.lisp ${XS
 find_program(XSPE_SPIRV_VAL spirv-val)
 set(XSPE_TEST_SM53_CORPUS "" CACHE PATH "a folder of ScarletNX shader corpus files (*.snxs) for sm53spv_corpus")
 if(XSPE_TEST_SM53_CORPUS)
-    add_test(NAME sm53spv_corpus
+    xspe_validation_test(NAME sm53spv_corpus TOOLS VAL
         COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} -DCTIL_OPTS=@${xspe_ctil_optdir}/sm53spv_corpus.rsp -DVAL=${XSPE_SPIRV_VAL} -DCORPUS=${XSPE_TEST_SM53_CORPUS}
             "-DINPUT=${present_mx_lisp};${present_t}/sm53corp.lisp" -DOUT=${CMAKE_CURRENT_BINARY_DIR}/sm53corp
             -P ${present_t}/corpus.cmake)
@@ -991,7 +1032,7 @@ if(XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB)
     # disable native optional BC4/BC6H picking so texdec-dispatch-block decodes to R32_SFLOAT / RGBA16F
     _present_mx_kit_test(present_mxdec_gpu mxdecgpu ${XSPE_GOLDEN_DIR}/present_mxdecgpu.out
         ${CMAKE_CURRENT_BINARY_DIR}/mxdecgpu
-        SETTINGS --vk-off VK_FORMAT_BC6H_UFLOAT_BLOCK,VK_FORMAT_BC4_UNORM_BLOCK)
+        SETTINGS --vk-off VK_FORMAT_BC6H_UFLOAT_BLOCK,VK_FORMAT_BC4_UNORM_BLOCK,VK_FORMAT_ASTC_4x4_UNORM_BLOCK,VK_FORMAT_ASTC_8x8_UNORM_BLOCK)
     _present_mx_kit_test(present_mxcorner mxcorner ${XSPE_GOLDEN_DIR}/present_mxcorner.out
         ${CMAKE_CURRENT_BINARY_DIR}/mxcorner)
     _present_mx_kit_test(present_mxtopo mxtopo ${XSPE_GOLDEN_DIR}/present_mxtopo.out
@@ -1008,6 +1049,10 @@ if(XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB)
     _present_vk_gpu_test(present_mxcubemipint "${XSPE_CC_ARG}" ${present_vk_res_dir} xspe_vk_resolute
         "${present_mx_dev_lisp};${present_t}/mxcubemipint.lisp" ${XSPE_GOLDEN_DIR}/present_mxcubemipint.out
         ${CMAKE_CURRENT_BINARY_DIR}/mxcubemipint)
+    set(present_tess_vk_lisp ${XSPE_CORE} ${present_t}/clearintfmt.lisp ${XSPE_SPIRV} ${XSPE_VK_PINNED} ${XSPE_PRESENT_VK} ${present_t}/tess_vk_gpu.lisp)
+    _present_vk_gpu_test(present_tess_vk_gpu "${XSPE_VK_PINNED_CC_ARG}" ${present_vk_res_pinned_dir} xspe_vk_resolute_pinned
+        "${present_tess_vk_lisp}" ${XSPE_GOLDEN_DIR}/present_tess_vk_gpu.out
+        ${CMAKE_CURRENT_BINARY_DIR}/present_tess_vk_gpu)
 endif()
 # Shared SM53 -> SPIR-V plan search (src/sys/nx/gpuvk-sm53.lisp, MX-DEFINE-SPV) warmed once for all present_mx_lisp tests
 xspe_search_fixture(present_nx_search TESTS ${present_nx_search_tests} INPUT ${present_mx_lisp})
@@ -1017,7 +1062,7 @@ xspe_eval_test(present_mxdetile_ga10f_spv ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/tes
     ${XSPE_LIB} ${XSPE_NVMME_MME2} ${XSPE_DEV_GPU_NVGPU_GA10F} ${XSPE_SPIRV} ${XSPE_VK_PINNED} ${XSPE_PRESENT_VK}
     ${present_t}/t239det.lisp)
 # GPU compute decode shaders (src/present/texdec.lisp): SPIR-V modules for BC1..BC7, E5B9G9R9, ASTC + spirv-val
-add_test(NAME present_texdec
+xspe_validation_test(NAME present_texdec TOOLS VAL
     COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} -DCTIL_OPTS=@${xspe_ctil_optdir}/present_texdec.rsp -DVAL=${XSPE_SPIRV_VAL}
         "-DINPUT=${XSPE_CORE};${XSPE_SPIRV};${XSPE_VK_PINNED};${XSPE_PRESENT_VK};${present_t}/texdec.lisp"
         -DEXPECTED=${XSPE_GOLDEN_DIR}/present_texdec.out
@@ -1088,6 +1133,16 @@ set(present_dx12_grv_lisp ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/lib/surface.lis
     ${PROJECT_SOURCE_DIR}/src/core/grvpass.lisp ${PROJECT_SOURCE_DIR}/src/core/grvcbfold.lisp ${PROJECT_SOURCE_DIR}/src/isel/grvdxil.lisp
     ${CMAKE_CURRENT_BINARY_DIR}/grvdxilpl_exact.lisp ${XSPE_PRESENT_DX12} ${XSPE_PRESENT_DX12_GRV})
 xspe_eval_test(present_dx12_grv_trace ${present_dx12_grv_lisp} ${present_t}/dx12grvtrace.lisp)
+if(WIN32)
+    add_test(NAME present_dx12_present_blit
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/present_dx12_present_blit.rsp -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG} ${present_cc_launcher_arg}
+            -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute
+            "-DINPUT=${present_dx12_grv_lisp};${present_t}/dx12_present_blit.lisp"
+            -DEXPECTED=${XSPE_GOLDEN_DIR}/present_dx12_present_blit.out
+            -DACCEPT=${XSPE_ACCEPT} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/present_dx12_present_blit
+            ${xspe_lowcmp_cache} -P ${present_t}/dx12gpu.cmake)
+    set_tests_properties(present_dx12_present_blit PROPERTIES LABELS golden RUN_SERIAL TRUE)
+endif()
 xspe_eval_test(present_dx12_disk_cache ${present_dx12_grv_lisp} ${present_t}/dx12_disk_cache.lisp)
 xspe_eval_test(present_dx12_replay_api ${present_dx12_grv_lisp} ${present_t}/dx12_replay_api.lisp)
 add_test(NAME present_dx12_grv_shader_retire
@@ -1105,6 +1160,14 @@ if(WIN32)
             ${xspe_lowcmp_cache} -P ${present_t}/dx12gpu.cmake)
     xspe_ctil_opts(TESTS present_dx12_grv_gpu OPTS --workers ${XSPE_CTIL_WORKERS})
     set_tests_properties(present_dx12_grv_gpu PROPERTIES LABELS golden RUN_SERIAL TRUE PROCESSORS ${XSPE_CTIL_WORKERS})
+    add_test(NAME present_tess_dx12_gpu
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/present_dx12_grv_gpu.rsp -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG} ${present_cc_launcher_arg}
+            -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute
+            "-DINPUT=${present_dx12_grv_lisp};${present_t}/tess_dx12_gpu.lisp"
+            -DEXPECTED=${XSPE_GOLDEN_DIR}/present_tess_dx12_gpu.out
+            -DACCEPT=${XSPE_ACCEPT} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/present_tess_dx12_gpu
+            ${xspe_lowcmp_cache} -P ${present_t}/dx12gpu.cmake)
+    set_tests_properties(present_tess_dx12_gpu PROPERTIES LABELS golden RUN_SERIAL TRUE PROCESSORS ${XSPE_CTIL_WORKERS})
 endif()
 # gated on the Maxwell device and mxgfx: gpucomp.lisp and gpupresent.lisp read their symbols, and the xsx build lists
 # dx12 as a guest without them ('MXGFX-READ8 is not external in package ISEL')
@@ -1112,8 +1175,8 @@ if(XSPE_DEV_GPU_NVGPU_GM20B AND XSPE_ISEL_MXGFX)
 # Switch / Maxwell 3D over Direct3D 12 + DXIL (src/present/dx12gfx.lisp + src/sys/nx/gpupresent.lisp)
 set(present_mx_dx12_lisp ${XSPE_CORE} ${XSPE_BUILD_LISP} ${XSPE_BUILD_MODEL_LISP} ${XSPE_LIB} ${XSPE_NVMME_MME}
     ${XSPE_DEV_GPU_NVGPU_GM20B} ${XSPE_NVSASS_SM53} ${XSPE_NVSASS_SM53_SURF} ${XSPE_DX12} ${XSPE_DXIL} ${XSPE_ISEL_CORE} ${XSPE_ISEL_DXIL}
-    ${XSPE_ISEL_GRV} ${PROJECT_SOURCE_DIR}/src/isel/grvdxil.lisp ${CMAKE_CURRENT_BINARY_DIR}/grvdxilpl_exact.lisp ${XSPE_ISEL_GRVXL} ${XSPE_PRESENT_DX12}
-    ${XSPE_ISEL_MXGFX} ${PROJECT_SOURCE_DIR}/src/sys/nx/gpucomp.lisp ${PROJECT_SOURCE_DIR}/src/sys/nx/gpucomp-sm53.lisp ${PROJECT_SOURCE_DIR}/src/sys/nx/gpuwb.lisp ${PROJECT_SOURCE_DIR}/src/sys/nx/gpupresent.lisp)
+    ${XSPE_ISEL_GRV} ${PROJECT_SOURCE_DIR}/src/isel/grvdxil.lisp ${CMAKE_CURRENT_BINARY_DIR}/grvdxilpl_exact.lisp ${XSPE_ISEL_GRVXL} ${XSPE_PRESENT_DX12} ${XSPE_PRESENT_DX12_GRV}
+    ${XSPE_ISEL_MXGFX} ${PROJECT_SOURCE_DIR}/src/sys/nx/gpucomp.lisp ${PROJECT_SOURCE_DIR}/src/sys/nx/gpucomp-sm53.lisp ${PROJECT_SOURCE_DIR}/src/sys/nx/gpuwb.lisp ${PROJECT_SOURCE_DIR}/src/sys/nx/gpupresent.lisp ${PROJECT_SOURCE_DIR}/src/sys/nx/gpudx12-sm53.lisp)
 xspe_eval_test(present_mxdx12_trace ${present_mx_dx12_lisp} ${present_t}/mxdx12.lisp ${present_t}/mxdx12trace.lisp)
 xspe_ctil_opts(TESTS present_mxdx12_trace OPTS --workers ${XSPE_CTIL_WORKERS})
 set_tests_properties(present_mxdx12_trace PROPERTIES PROCESSORS ${XSPE_CTIL_WORKERS})
@@ -1127,11 +1190,43 @@ xspe_ctil_opts(TESTS present_dx12_d24_wb_lisp OPTS --workers ${XSPE_CTIL_WORKERS
 set_tests_properties(present_dx12_d24_wb_lisp PROPERTIES
     PROCESSORS ${XSPE_CTIL_WORKERS}
     PASS_REGULAR_EXPRESSION "PASS: present_dx12_d24_wb_lisp")
+set(present_mx_blit_dx12_lisp ${XSPE_CORE} ${XSPE_BUILD_LISP} ${XSPE_BUILD_MODEL_LISP} ${XSPE_LIB} ${XSPE_NVMME_MME}
+    ${XSPE_DEV_GPU_NVGPU_GM20B} ${XSPE_DX12} ${XSPE_DXIL} ${XSPE_PRESENT_DX12}
+    ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${PROJECT_SOURCE_DIR}/src/isel/mxgfx.lisp
+    ${PROJECT_SOURCE_DIR}/src/sys/nx/gpuwb.lisp)
+list(REMOVE_DUPLICATES present_mx_blit_dx12_lisp)
+add_test(NAME present_nx_gpu_blit_dx12
+    COMMAND $<TARGET_FILE:ctil> @${xspe_ctil_optdir}/present_nx_gpu_blit_dx12.rsp --eval ${xspe_ctil_cache_args}
+        ${present_mx_blit_dx12_lisp} ${present_t}/gpu_blit_offload.lisp)
+xspe_ctil_opts(TESTS present_nx_gpu_blit_dx12 OPTS --workers ${XSPE_CTIL_WORKERS})
+set_tests_properties(present_nx_gpu_blit_dx12 PROPERTIES
+    PROCESSORS ${XSPE_CTIL_WORKERS}
+    PASS_REGULAR_EXPRESSION "PASS: gpu_blit_offload")
+
+set(present_dx12_detile_lisp ${XSPE_CORE} ${XSPE_BUILD_LISP} ${XSPE_BUILD_MODEL_LISP} ${XSPE_LIB} ${XSPE_NVMME_MME}
+    ${XSPE_DEV_GPU_NVGPU_GM20B} ${XSPE_DX12} ${XSPE_DXIL} ${XSPE_ISEL_CORE} ${XSPE_ISEL_DXIL}
+    ${XSPE_ISEL_GRV} ${PROJECT_SOURCE_DIR}/src/isel/grvdxil.lisp ${CMAKE_CURRENT_BINARY_DIR}/grvdxilpl_exact.lisp
+    ${XSPE_PRESENT_DX12} ${XSPE_PRESENT_DX12_GRV})
+list(REMOVE_DUPLICATES present_dx12_detile_lisp)
+add_test(NAME present_dx12_detile_grv
+    COMMAND $<TARGET_FILE:ctil> @${xspe_ctil_optdir}/present_dx12_detile_grv.rsp --eval ${xspe_ctil_cache_args}
+        ${present_dx12_detile_lisp} ${present_t}/dx12_detile_grv.lisp)
+xspe_ctil_opts(TESTS present_dx12_detile_grv OPTS --workers ${XSPE_CTIL_WORKERS})
+set_tests_properties(present_dx12_detile_grv PROPERTIES
+    PROCESSORS ${XSPE_CTIL_WORKERS}
+    PASS_REGULAR_EXPRESSION "PASS: dx12_detile_grv")
+add_test(NAME present_dx12_texdec_grv
+    COMMAND $<TARGET_FILE:ctil> @${xspe_ctil_optdir}/present_dx12_texdec_grv.rsp --eval ${xspe_ctil_cache_args}
+        ${present_dx12_detile_lisp} ${present_t}/dx12_texdec_grv.lisp)
+xspe_ctil_opts(TESTS present_dx12_texdec_grv OPTS --workers ${XSPE_CTIL_WORKERS})
+set_tests_properties(present_dx12_texdec_grv PROPERTIES
+    PROCESSORS ${XSPE_CTIL_WORKERS}
+    PASS_REGULAR_EXPRESSION "PASS: dx12_texdec_grv")
 set(present_mx_dx12_mle_lisp ${XSPE_CORE} ${XSPE_BUILD_LISP} ${PROJECT_SOURCE_DIR}/tests/sys/nx/mode_mle.lisp
     ${XSPE_BUILD_MODEL_LISP} ${XSPE_LIB} ${XSPE_NVMME_MME}
     ${XSPE_DEV_GPU_NVGPU_GM20B} ${XSPE_NVSASS_SM53} ${XSPE_NVSASS_SM53_SURF} ${XSPE_DX12} ${XSPE_DXIL} ${XSPE_ISEL_CORE} ${XSPE_ISEL_DXIL}
-    ${XSPE_ISEL_GRV} ${PROJECT_SOURCE_DIR}/src/isel/grvdxil.lisp ${CMAKE_CURRENT_BINARY_DIR}/grvdxilpl_exact.lisp ${XSPE_ISEL_GRVXL} ${XSPE_PRESENT_DX12}
-    ${XSPE_ISEL_MXGFX} ${PROJECT_SOURCE_DIR}/src/sys/nx/gpucomp.lisp ${PROJECT_SOURCE_DIR}/src/sys/nx/gpucomp-sm53.lisp ${PROJECT_SOURCE_DIR}/src/sys/nx/gpuwb.lisp ${PROJECT_SOURCE_DIR}/src/sys/nx/gpupresent.lisp)
+    ${XSPE_ISEL_GRV} ${PROJECT_SOURCE_DIR}/src/isel/grvdxil.lisp ${CMAKE_CURRENT_BINARY_DIR}/grvdxilpl_exact.lisp ${XSPE_ISEL_GRVXL} ${XSPE_PRESENT_DX12} ${XSPE_PRESENT_DX12_GRV}
+    ${XSPE_ISEL_MXGFX} ${PROJECT_SOURCE_DIR}/src/sys/nx/gpucomp.lisp ${PROJECT_SOURCE_DIR}/src/sys/nx/gpucomp-sm53.lisp ${PROJECT_SOURCE_DIR}/src/sys/nx/gpuwb.lisp ${PROJECT_SOURCE_DIR}/src/sys/nx/gpupresent.lisp ${PROJECT_SOURCE_DIR}/src/sys/nx/gpudx12-sm53.lisp)
 xspe_eval_test(present_mxdx12_hosts_mle ${present_mx_dx12_mle_lisp} ${present_t}/mxdx12_hosts.lisp)
 xspe_ctil_opts(TESTS present_mxdx12_hosts_mle OPTS --workers ${XSPE_CTIL_WORKERS})
 set_tests_properties(present_mxdx12_hosts_mle PROPERTIES PROCESSORS ${XSPE_CTIL_WORKERS})
@@ -1321,6 +1416,9 @@ xspe_eval_test(present_mxgen ${XSPE_CORE} ${XSPE_BUILD_LISP} ${present_mxgen_lis
     ${PROJECT_SOURCE_DIR}/src/sys/nx/presentgen.lisp ${present_t}/mxgen.lisp)
 xspe_eval_test(present_mxgen_i9 ${XSPE_CORE} ${XSPE_BUILD_LISP} ${present_mxgen_lisp} ${XSPE_I915_CFL} ${XSPE_PRESENT_I9}
     ${PROJECT_SOURCE_DIR}/src/sys/nx/presentgen.lisp ${present_t}/mxgen.lisp)
+xspe_eval_test(present_mxgen_mtl ${XSPE_CORE} ${XSPE_BUILD_LISP} ${present_mxgen_lisp}
+    ${XSPE_AIR} ${present_mtl_pinned} ${XSPE_PRESENT_MTL}
+    ${PROJECT_SOURCE_DIR}/src/sys/nx/presentgen.lisp ${present_t}/mxgen_mtl.lisp)
 # (the host's 3D class tables name files of the guest's NVIDIA GPU too: each once)
 set(present_mxgen_nvrm_lisp ${XSPE_CORE} ${XSPE_BUILD_LISP} ${present_mxgen_lisp} ${XSPE_HOSTISA_NVRM} ${XSPE_PRESENT_NVRM})
 list(REMOVE_DUPLICATES present_mxgen_nvrm_lisp)

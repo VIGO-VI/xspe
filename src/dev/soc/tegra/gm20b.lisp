@@ -58,6 +58,24 @@
 ;;;;           base 0. CE2's intr left out rather than guessed (nvgpu keeps
 ;;;;           the previous engine's)
 ;;;;   2390h   PBDMA_MAP(0): 1, the one PBDMA ([NVGPU] PBDMA_MAP's size 1)
+;;;;   2004h   PFIFO_CFG0: 1, the number of PBDMAs (7:0, as [NOUVEAU]
+;;;;           fifo/gm200.c gm200_fifo_runq_nr reads it); its other bits
+;;;;           read 0 *(unverified)*
+;;;;   204h    PMC's PBDMA enable, a bit for each: only bit 0 is kept, for
+;;;;           the one PBDMA. A driver counts them by writing FFFF_FFFFh
+;;;;           and reading back what stays ([NOUVEAU] fifo/gf100.c
+;;;;           gf100_fifo_runq_nr)
+;;;;   40_9604h, 50_2608h, 50_0C30h  FECS's count of GPCs (4:0) and of FBPs
+;;;;           (20:16), GPC 0's of its TPCs (4:0), and the mask of the TPCs
+;;;;           on its one PES (7:0): PTOP's 1, 1, 2 and so 3 ([NOUVEAU]
+;;;;           gr/gf100.c gf100_gr_oneinit reads all of them; one PES is
+;;;;           *(unverified)*, the other bits read 0 *(unverified)*)
+;;;;
+;;;;   40_0100h, 40_0108h, 40_0118h, 40_011Ch  PGRAPH's INTR, EXCEPTION,
+;;;;           EXCEPTION1 and EXCEPTION2: a write of 1 clears a bit
+;;;;           ([NOUVEAU] gr/gf100.c gf100_gr_init and gm200_gr_init write
+;;;;           FFFF_FFFFh to acknowledge them all). The model raises none,
+;;;;           so they read 0
 ;;;;
 ;;;; The PRI ring master ([NVGPU] hw_pri_ringmaster_gm20b.h), its stations
 ;;;; counted as PTOP has them *(unverified, as PTOP's)*:
@@ -120,7 +138,44 @@
 ;;;; set_watchdog_timeout (21h) answers nothing, any other puts pass in
 ;;;; MAILBOX(0). ARB_CTX_CMD (A10h) reads its command (4:0) done (0).
 ;;;; GPCCS (41_A000h) is started and left: nothing of it is observed.
-;;;; Nothing of the context images is written.
+;;;; bind_pointer puts its data, the instance block's address >> 12 (27:0)
+;;;; and VALID (31), in CURRENT_CTX (B00h). A driver that captures the golden
+;;;; context itself clears NEW_CTX's (B04h) VALID and raises the context
+;;;; switch, bit 8 of IRQSSET (0h): FECS saves the context, and CURRENT_CTX
+;;;; is no longer valid ([NOUVEAU] gr/ctxgf100.c gf100_grctx_generate). The
+;;;; image is at the GPU virtual address of the instance block's words 132
+;;;; (31:12) and 133. Its layout is the firmware's own: here its first 100h
+;;;; bytes, the header, stay as the host left them, and then come the words
+;;;; of PGRAPH's registers 40_4000h-40_7FFFh and 41_8000h-41_BFFFh as the
+;;;; host set them *(unverified, the model's choice)*. Nothing restores
+;;;; from it, and golden_image_save (9) writes nothing: a channel's state is
+;;;; the puller's.
+;;;;
+;;;; The interrupts ([NVGPU] hw_mc_gm20b.h, hw_fifo_gm20b.h). MC_INTR(i) (100h
+;;;; + 4i, read only) are the pending units, i 0 for the stalling line and 1
+;;;; for the nonstalling one (SPI 157 and 158, [FREEBSDDT] tegra210.dtsi);
+;;;; MC_INTR_MASK_0/1 (640h, 644h) let a unit through and MC_INTR_EN_0/1
+;;;; (140h, 144h) bit 0 the line. PFIFO (bit 8) is the one unit that
+;;;; interrupts here, and the runlist event (bit 30 of FIFO_INTR_0, 2100h) its
+;;;; one cause: FIFO_INTR_EN_0 (2140h) lets it through to the stalling line,
+;;;; FIFO_INTR_EN_1 (2528h) to the other. It is pending while
+;;;; FIFO_INTR_RUNLIST (2A00h, a bit for each runlist, written 1 to clear)
+;;;; has a bit, which is set when a runlist's submission (RUNLIST, 2274h) or
+;;;; its preemption (RUNLIST_PREEMPT, 2638h: [NVGPU] hw_fifo_gv11b.h has it,
+;;;; the GM20B's header does not) is done: at once, as no channel runs
+;;;; *(unverified in a source: that a preemption raises it. Horizon's driver
+;;;; turns the scheduler off, writes 2638h, waits for the nonstalling
+;;;; interrupt, clears 2A00h and turns the scheduler on)*.
+;;;;
+;;;; The channels ([NVGPU] hw_ccsr_gm20b.h, hw_fifo_gm20b.h, hw_ram_gm20b.h): CCSR has two words for each of the
+;;;; 512, CCSR_CHANNEL_INST (80_0000h + 8n: the instance block's address >> 12 27:0, BIND 31) and CCSR_CHANNEL
+;;;; (80_0004h + 8n), where ENABLE_SET (10) and ENABLE_CLR (11) set and clear ENABLE (0), all it reads as: a
+;;;; channel is never seen busy *(a model's choice: the GPU's work takes no time here)*. RUNLIST_BASE (2270h: the
+;;;; list's address >> 12 27:0) and RUNLIST (2274h: its entries 15:0) name the channels that may run, taken when
+;;;; RUNLIST is written; SCHED_DISABLE (2630h) bit 0 holds runlist 0. A channel's USERD is in BAR1 at BAR1_BASE's
+;;;; (2254h: VALID 28) address >> 12 27:0 + 200h n, and the write of its word 35, GP_PUT, is the doorbell.
+;;;; MMU_INVALIDATE (10_0CBCh) TRIGGER (31) drops what the GMMU keeps of the page tables. The machine runs the
+;;;; channels (sys/nx/gpuchan): *GM20B-CHAN-EVENT* tells it that one of these was written.
 ;;;;
 ;;;; Not described: every engine, the memory interface.
 
@@ -132,6 +187,11 @@
 (defmacro tgm20b-word (off) `(dev-dma-read32 (+ +gm20b-bar0+ ,off)))
 (defmacro tgm20b-set (off v) `(dev-dma-write32 (+ +gm20b-bar0+ ,off) ,v))
 (defsetf tgm20b-word tgm20b-set)        ; a register is its word of guest memory
+
+(defun tgm20b-ccsr (n w)
+  "channel N's CCSR_CHANNEL_INST (W 0) or CCSR_CHANNEL (W 1)"
+  (declare (type u32 n w))
+  (tgm20b-word (+ #x800000 (* 8 n) (* 4 w))))
 
 (defun tgm20b-store (off v mask)
   "the lanes MASK selects of V written to the word at byte offset OFF"
@@ -148,6 +208,25 @@
 (defconstant +gm20b-ring-fbps+ 1)
 (defconstant +gm20b-ring-gpcs+ 1)
 
+;; PFIFO's bit in MC_INTR and MC_INTR_MASK, and FIFO_INTR_0's runlist event
+(defconstant +gm20b-mc-pfifo+ #x100)
+(defconstant +gm20b-runlist-event+ #x40000000)
+
+(declaim (type u8 *gm20b-irq*))
+(defparameter *gm20b-irq* 0)
+
+;; what was written since the machine last looked: bit 0 a doorbell, a channel's or the runlist's registers; bit 1
+;; an invalidate of the GMMU
+(declaim (type u8 *gm20b-chan-event*) (type u64 *gm20b-runlist*) (type u32 *gm20b-runlist-n*))
+(defparameter *gm20b-chan-event* 0)
+(defparameter *gm20b-runlist* 0)        ; the runlist submitted last: its device address and its entries
+(defparameter *gm20b-runlist-n* 0)
+(defconstant +gm20b-channels+ 512)
+
+;; 1: a context's save was asked for, and the machine, which has the memory controller, does it at once
+(declaim (type u8 *gm20b-ctx-save*))
+(defparameter *gm20b-ctx-save* 0)
+
 (declaim (type u64 *gm20b-timer*))
 (defparameter *gm20b-timer* 0)
 
@@ -160,12 +239,62 @@
 ;; NV_PMC_BOOT_0 (0h; A8h reads the same): read only
 (defdevreg tgm20b pmc-boot-0 #x0 :access :ro :read +gm20b-boot0+)
 (defdevreg tgm20b pmc-boot-0-a8 #xA8 :access :ro :read +gm20b-boot0+)
-;; NV_PMC_INTR_0 (110h), EN_SET_0 (144h), EN_CLEAR_0 (148h), UNVERIFIED on GM20B; 140h is the enable word
-(defdevreg tgm20b pmc-intr-0 #x110 :access :ro :read (logand (tgm20b-word #x100) (tgm20b-word #x140)))
-(defdevreg tgm20b pmc-intr-en-set-0 #x144 :access :ro :read (tgm20b-word #x140)
-  :write ((tgm20b-set #x140 (logior (tgm20b-word #x140) v))))
-(defdevreg tgm20b pmc-intr-en-clear-0 #x148 :access :ro :read (tgm20b-word #x140)
-  :write ((tgm20b-set #x140 (logand (tgm20b-word #x140) (lognot v)))))
+;; the interrupts (the header): MC_INTR(i), i 0 the stalling line and 1 the nonstalling one, has PFIFO's bit
+(defmacro tgm20b-fifo-intr () `(if (/= (tgm20b-word #x2A00) 0) +gm20b-runlist-event+ 0))
+(defmacro tgm20b-mc-intr (i)
+  "MC_INTR(I): PFIFO's bit while an interrupt of it that FIFO_INTR_EN_0 or _1 lets through is pending"
+  `(if (/= (logand (tgm20b-fifo-intr) (tgm20b-word (if (= ,i 0) #x2140 #x2528))) 0) +gm20b-mc-pfifo+ 0))
+
+(defun tgm20b-irq-sync ()
+  "*GM20B-IRQ* as the registers have it: bit 0 the stalling line's level, bit 1 the nonstalling one's"
+  (let ((l 0))
+    (declare (type u32 l))
+    (dotimes (i 2)
+      (when (and (logbitp 0 (tgm20b-word (+ #x140 (* 4 i))))
+                 (/= (logand (tgm20b-mc-intr i) (tgm20b-word (+ #x640 (* 4 i)))) 0))
+        (setq l (logior l (ash 1 i)))))
+    (setq *gm20b-irq* l))
+  nil)
+
+(defun tgm20b-runlist-event (runlist)
+  "RUNLIST's submission or preemption is done: its bit of INTR_RUNLIST"
+  (declare (type u32 runlist))
+  (when (< runlist 32)
+    (tgm20b-set #x2A00 (logior (tgm20b-word #x2A00) (ash 1 runlist)))
+    (tgm20b-irq-sync))
+  nil)
+
+(defdevreg tgm20b mc-intr (#x100 :count 2) :access :ro :read (tgm20b-mc-intr i))
+(defdevreg tgm20b mc-intr-en (#x140 :count 2) :place (tgm20b-word (+ #x140 (* 4 i))) :write ((tgm20b-irq-sync)))
+(defdevreg tgm20b mc-intr-mask (#x640 :count 2) :place (tgm20b-word (+ #x640 (* 4 i))) :write ((tgm20b-irq-sync)))
+(defdevreg tgm20b fifo-intr-0 #x2100 :access :ro :read (tgm20b-fifo-intr))
+(defdevreg tgm20b fifo-intr-en-0 #x2140 :place (tgm20b-word #x2140) :write ((tgm20b-irq-sync)))
+(defdevreg tgm20b fifo-intr-en-1 #x2528 :place (tgm20b-word #x2528) :write ((tgm20b-irq-sync)))
+(defdevreg tgm20b fifo-intr-runlist #x2A00 :access :ro :read (tgm20b-word #x2A00)
+  :write ((tgm20b-set #x2A00 (logand (tgm20b-word #x2A00) (lognot (logand v mask)))) (tgm20b-irq-sync)))
+;; RUNLIST (2274h): the runlist (23:20) submitted; RUNLIST_PREEMPT (2638h): a bit for each runlist, 1 while pending
+(defdevreg tgm20b fifo-runlist #x2274 :place (tgm20b-word #x2274)
+  :write ((when (= (ldb (byte 4 20) written) 0)
+            (setq *gm20b-runlist* (ash (ldb (byte 28 0) (tgm20b-word #x2270)) 12)
+                  *gm20b-runlist-n* (ldb (byte 16 0) written)
+                  *gm20b-chan-event* (logior *gm20b-chan-event* 1)))
+          (tgm20b-runlist-event (ldb (byte 4 20) written))))
+(defdevreg tgm20b fifo-runlist-preempt #x2638 :access :ro :read 0
+  :write ((when (logbitp 0 (logand v mask)) (tgm20b-runlist-event 0))))
+;; the scheduler's hold on a runlist (bit 0 runlist 0's), the channels' registers, the GMMU's invalidate
+(defdevreg tgm20b fifo-sched-disable #x2630 :place (tgm20b-word #x2630)
+  :write ((setq *gm20b-chan-event* (logior *gm20b-chan-event* 1))))
+(defdevreg tgm20b ccsr-channel-inst (#x800000 :count 512 :stride 8) :place (tgm20b-word (+ #x800000 (* 8 i)))
+  :write ((setq *gm20b-chan-event* (logior *gm20b-chan-event* 1))))
+(defdevreg tgm20b ccsr-channel (#x800004 :count 512 :stride 8) :access :ro
+  :read (logand (tgm20b-word (+ #x800004 (* 8 i))) 1)
+  :write ((let ((w (logand v mask)))
+            (declare (type u32 w))
+            (when (logbitp 10 w) (tgm20b-set (+ #x800004 (* 8 i)) 1))
+            (when (logbitp 11 w) (tgm20b-set (+ #x800004 (* 8 i)) 0))
+            (setq *gm20b-chan-event* (logior *gm20b-chan-event* 1)))))
+(defdevreg tgm20b mmu-invalidate #x100CBC :place (tgm20b-word #x100CBC)
+  :write ((when (logbitp 31 written) (setq *gm20b-chan-event* (logior *gm20b-chan-event* 2)))))
 ;; the timer: a read of TIME_0 advances it, TIME_1 is its high word
 (defdevreg tgm20b ptimer-time-0 #x9400 :access :ro :read-acts t
   :read (progn (setq *gm20b-timer* (wrap 64 (+ *gm20b-timer* 1000))) (ldb (byte 32 0) *gm20b-timer*))
@@ -187,6 +316,17 @@
 (defdevreg tgm20b ptop-ce2-enum #x22708 :access :ro :read (logior #x80000000 (ash 1 26) (ash 0 21) (ash 21 9) #x34 2))
 (defdevreg tgm20b ptop-ce2-type #x2270C :access :ro :read (logior (ash 3 2) 3))
 (defdevreg tgm20b pbdma-map-0 #x2390 :access :ro :read 1)
+(defdevreg tgm20b pfifo-cfg0 #x2004 :access :ro :read 1)
+(defdevreg tgm20b fecs-fs #x409604 :access :ro :read (logior (ash 1 16) 1))
+(defdevreg tgm20b gpc0-fs #x502608 :access :ro :read 2)
+(defdevreg tgm20b gpc0-pes-tpcs #x500C30 :access :ro :read 3)
+(defdevreg tgm20b pmc-pbdma-enable #x204 :place (tgm20b-word #x204) :read (logand (tgm20b-word #x204) 1))
+
+;; PGRAPH's interrupts: written ones clear bits, and none is ever raised here
+(defdevreg tgm20b gr-intr       #x400100 :access :ro :read 0)
+(defdevreg tgm20b gr-exception  #x400108 :access :ro :read 0)
+(defdevreg tgm20b gr-exception1 #x400118 :access :ro :read 0)
+(defdevreg tgm20b gr-exception2 #x40011C :access :ro :read 0)
 
 ;; the flushes: PENDING (0) and OUTSTANDING (1) read 0
 (defdevreg tgm20b flush-fb-flush             #x70000 :place (tgm20b-word #x70000)
@@ -256,6 +396,11 @@
 (defdevreg tgm20b fecs-arb-ctx-cmd #x409A10 :place (tgm20b-word #x409A10)
   :read (logand (devreg tgm20b fecs-arb-ctx-cmd) (lognot #x1F)))
 
+;; IRQSSET's context switch (8) with NEW_CTX not valid: the bound context is to be saved (TGM20B-CTX-SAVE)
+(defdevreg tgm20b fecs-irqsset #x409000 :place (tgm20b-word #x409000)
+  :write ((when (and (logbitp 8 written) (not (logbitp 31 (tgm20b-word #x409B04))) (logbitp 31 (tgm20b-word #x409B00)))
+            (setq *gm20b-ctx-save* 1))))
+
 (define-device-access tgm20b)           ; TGM20B-READ (off), TGM20B-WRITE (off word mask)
 
 ;;; ---- FECS's firmware (HLE) ----------------------------------------------------------------------
@@ -273,11 +418,43 @@
 (defparameter *gm20b-bar1-said* 0)
 
 (defun tgm20b-reset ()
-  "reset the GM20B model's timer and one-shot BAR1 diagnostics"
-  (setq *gm20b-timer* 0 *gm20b-bar1-said* 0)
+  "reset the GM20B model's timer, its interrupt lines, its runlist and one-shot BAR1 diagnostics"
+  (setq *gm20b-timer* 0 *gm20b-bar1-said* 0 *gm20b-irq* 0
+        *gm20b-ctx-save* 0 *gm20b-chan-event* 0 *gm20b-runlist* 0 *gm20b-runlist-n* 0)
   nil)
 
 (defmacro tgm20b-dev-read32 (m iova) `(dev-dma-read32 (tmc-translate ,m #xAAC ,iova)))
+
+(defun tgm20b-gmmu-pa (m inst off)
+  "the physical address of the GPU virtual address OFF, in the address space of the instance block at the device
+   address INST, through the GMMU and the SMMU (MC M), or +GM20B-BAR1-NONE+"
+  (declare (type tegra-mc m) (type u64 inst off))
+  (let* ((w128 (tgm20b-dev-read32 m (+ inst #x200)))
+         (w129 (tgm20b-dev-read32 m (+ inst #x204)))
+         (pdb (logior (ash (ldb (byte 8 0) w129) 32) (logand w128 #xFFFFF000)))
+         (big64 (logbitp 11 w128))
+         (pdshift (if big64 26 27))
+         (bigshift (if big64 16 17))
+         (pde (+ pdb (* 8 (logand (ash off (- pdshift)) (- (ash 1 (- 40 pdshift)) 1)))))
+         (pd0 (tgm20b-dev-read32 m pde))
+         (pd1 (tgm20b-dev-read32 m (+ pde 4)))
+         (pa +gm20b-bar1-none+))
+    ;; the big page's entry first
+    (when (/= (ldb (byte 2 0) pd0) 0)
+      (let* ((pte (+ (ash (ldb (byte 28 4) pd0) 12)
+                     (* 8 (logand (ash off (- bigshift)) (- (ash 1 (- pdshift bigshift)) 1)))))
+             (e (tgm20b-dev-read32 m pte)))
+        (when (logbitp 0 e)
+          (setq pa (+ (ash (ldb (byte 28 4) e) 12) (logand off (- (ash 1 bigshift) 1)))))))
+    (when (and (= pa +gm20b-bar1-none+) (/= (ldb (byte 2 0) pd1) 0))
+      (let* ((pte (+ (ash (ldb (byte 28 4) pd1) 12)
+                     (* 8 (logand (ash off -12) (- (ash 1 (- pdshift 12)) 1)))))
+             (e (tgm20b-dev-read32 m pte)))
+        (when (logbitp 0 e)
+          (setq pa (+ (ash (ldb (byte 28 4) e) 12) (ldb (byte 12 0) off))))))
+    (if (= pa +gm20b-bar1-none+)
+        pa
+        (tmc-translate m #xAAC pa))))
 
 (defun tgm20b-bar1-pa (m off)
   "the physical address of BAR1's byte offset OFF through the GMMU and the SMMU (MC M), or +GM20B-BAR1-NONE+"
@@ -288,36 +465,35 @@
                  (setq *gm20b-bar1-said* 1)
                  (say 1 "tegra gm20b: BAR1 in physical mode is not described: reads 0"))
                +gm20b-bar1-none+)
-        (let* ((inst (ash (ldb (byte 28 0) blk) 12))
-               (w128 (tgm20b-dev-read32 m (+ inst #x200)))
-               (w129 (tgm20b-dev-read32 m (+ inst #x204)))
-               (pdb (logior (ash (ldb (byte 8 0) w129) 32) (logand w128 #xFFFFF000)))
-               (big64 (logbitp 11 w128))
-               (pdshift (if big64 26 27))
-               (bigshift (if big64 16 17))
-               (pde (+ pdb (* 8 (logand (ash off (- pdshift)) (- (ash 1 (- 40 pdshift)) 1)))))
-               (pd0 (tgm20b-dev-read32 m pde))
-               (pd1 (tgm20b-dev-read32 m (+ pde 4)))
-               (pa +gm20b-bar1-none+))
-          ;; the big page's entry first
-          (when (/= (ldb (byte 2 0) pd0) 0)
-            (let* ((pte (+ (ash (ldb (byte 28 4) pd0) 12)
-                           (* 8 (logand (ash off (- bigshift)) (- (ash 1 (- pdshift bigshift)) 1)))))
-                   (e (tgm20b-dev-read32 m pte)))
-              (when (logbitp 0 e)
-                (setq pa (+ (ash (ldb (byte 28 4) e) 12) (logand off (- (ash 1 bigshift) 1)))))))
-          (when (and (= pa +gm20b-bar1-none+) (/= (ldb (byte 2 0) pd1) 0))
-            (let* ((pte (+ (ash (ldb (byte 28 4) pd1) 12)
-                           (* 8 (logand (ash off -12) (- (ash 1 (- pdshift 12)) 1)))))
-                   (e (tgm20b-dev-read32 m pte)))
-              (when (logbitp 0 e)
-                (setq pa (+ (ash (ldb (byte 28 4) e) 12) (ldb (byte 12 0) off))))))
-          (if (= pa +gm20b-bar1-none+)
-              (progn (when (= (logand *gm20b-bar1-said* 2) 0)
-                       (setq *gm20b-bar1-said* (logior *gm20b-bar1-said* 2))
-                       (say 1 "tegra gm20b: BAR1 offset " (hex off 6) " is not mapped: reads 0 (said once)"))
-                     pa)
-              (tmc-translate m #xAAC pa))))))
+        (let ((pa (tgm20b-gmmu-pa m (ash (ldb (byte 28 0) blk) 12) off)))
+          (when (and (= pa +gm20b-bar1-none+) (= (logand *gm20b-bar1-said* 2) 0))
+            (setq *gm20b-bar1-said* (logior *gm20b-bar1-said* 2))
+            (say 1 "tegra gm20b: BAR1 offset " (hex off 6) " is not mapped: reads 0 (said once)"))
+          pa))))
+
+(defun tgm20b-ctx-save (m)
+  "FECS (HLE) switches the bound context out: PGRAPH's registers saved in its image (the header), CURRENT_CTX no
+   longer valid"
+  (declare (type tegra-mc m))
+  (let* ((inst (ash (ldb (byte 28 0) (tgm20b-word #x409B00)) 12))
+         (va (logior (ash (ldb (byte 8 0) (tgm20b-dev-read32 m (+ inst #x214))) 32)
+                     (logand (tgm20b-dev-read32 m (+ inst #x210)) #xFFFFF000)))
+         (at #x100) (page +gm20b-bar1-none+) (missing 0))
+    (declare (type u64 inst va page) (type u32 at missing))
+    (setq *gm20b-ctx-save* 0)
+    (dotimes (bank 2)
+      (dotimes (i #x1000)
+        (when (or (= at #x100) (= (logand at #xFFF) 0))
+          (setq page (tgm20b-gmmu-pa m inst (logand (+ va at) #xFFFFFFF000)))
+          (when (= page +gm20b-bar1-none+) (setq missing 1)))
+        (unless (= page +gm20b-bar1-none+)
+          (dev-dma-write32 (+ page (logand at #xFFF)) (tgm20b-word (+ (if (= bank 0) #x404000 #x418000) (* 4 i)))))
+        (setq at (+ at 4))))
+    (when (= missing 1)
+      (say 1 "tegra gm20b: the context image at " (hex va 10) " is not mapped: what of it is not is not saved"))
+    (say 2 "tegra gm20b: FECS saved the context of the instance block " (hex inst 10) " (HLE)")
+    (tgm20b-set #x409B00 (logand (tgm20b-word #x409B00) #x7FFFFFFF)))
+  nil)
 
 (defun tgm20b-bar1-read (m off)
   "the word at BAR1's byte offset OFF (aligned)"
@@ -329,12 +505,20 @@
   (declare (type tegra-mc m) (type u64 off) (type u32 v mask))
   (let ((pa (tgm20b-bar1-pa m off)))
     (unless (= pa +gm20b-bar1-none+) (dev-dma-write32 pa (dev-merge (dev-dma-read32 pa) v mask))))
+  ;; the doorbell: GP_PUT, word 35 of a channel's USERD
+  (let ((base (tgm20b-word #x2254)))
+    (declare (type u32 base))
+    (when (and (logbitp 28 base) (= (logand off #x1FF) (* 4 35))
+               (>= off (ash (ldb (byte 28 0) base) 12))
+               (< off (+ (ash (ldb (byte 28 0) base) 12) (* #x200 +gm20b-channels+))))
+      (setq *gm20b-chan-event* (logior *gm20b-chan-event* 1))))
   nil)
 
 (defun tgm20b-fecs-method (adr)
   "FECS's firmware's answer (HLE) to the method ADR pushed (METHOD_PUSH, its data in METHOD_DATA)"
   (declare (type u32 adr))
-  (cond ((= adr #x03) (tgm20b-set #x409800 (logior (tgm20b-word #x409800) #x10)))   ; bind_pointer: bit 4
+  (cond ((= adr #x03) (tgm20b-set #x409B00 (tgm20b-word #x409500))                  ; bind_pointer: CURRENT_CTX,
+         (tgm20b-set #x409800 (logior (tgm20b-word #x409800) #x10)))                 ;   bit 4
         ((= adr #x10) (tgm20b-set #x409800 +gm20b-golden-size+))                    ; discover_image_size
         ((= adr #x16) (tgm20b-set #x409800 +gm20b-zcull-size+))                     ; discover_zcull_image_size
         ((= adr #x25) (tgm20b-set #x409800 +gm20b-pm-size+))                        ; discover_pm_image_size

@@ -548,6 +548,7 @@
 (defun rec-emit-link (n cost) (declare (type u32 n cost) (ignore n cost)) nil)
 (defun rec-emit-chain-add-native (delta) (declare (type u32 delta) (ignore delta)) nil)
 (defun rec-cell-repatch (cell) (declare (type u32 cell) (ignore cell)) nil)
+(defun rec-cell-repatch-at (imm-pos cell) (declare (type u32 imm-pos cell) (ignore imm-pos cell)) nil)
 (defun rec-probe-stub-ensure () nil)
 (defun rec-probe-stub-ensure-locked () nil)
 
@@ -563,9 +564,6 @@
 
 (defun rec-seed-check (off mask expect)
   (declare (type u32 off mask expect))
-  (setq *rec-blk-inline-flush* 1)
-  (rec-flush-dirty)
-  (rec-fp-restore-chain)
   (rec-isa-ctx 4 1 +isa-ip1+ off)
   (rec-mov-imm +isa-ip0+ mask)
   (rec-isa-and +isa-ip1+ +isa-ip1+ +isa-ip0+)
@@ -739,7 +737,7 @@
 
              (defun rec-aot-stack-arg-push (g indirect deref-bytes wide)
                "push guest arg G onto the stack (WIDE=1 pushes both 32-bit halves in host endian order)"
-               (declare (type u16 g) (type u8 indirect deref-bytes wide) (ignore indirect deref-bytes))
+               (declare (type u16 g deref-bytes) (type u8 indirect wide) (ignore indirect deref-bytes))
                ,(if (and (= wb 4) be)
                     ;; 32-bit big-endian: high word sits at [sp + 0], low word at [sp + 4];
                     ;; push low first then high so decrementing SP places high at lower address

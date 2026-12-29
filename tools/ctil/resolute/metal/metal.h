@@ -51,6 +51,11 @@ void CTIL_N(host_mtl_4_render_command_encoder_draw_primitives_vertex_start_verte
 void CTIL_N(host_mtl_4_render_command_encoder_draw_indexed_primitives_index_count_index_type_index_buffer_index_buffer_length_instance_count_base_vertex_base_instance)(
 	uint64_t enc, uint64_t primitive_type, uint64_t index_count, uint64_t index_type, uint64_t index_buffer,
 	uint64_t index_buffer_length, uint64_t instance_count, int64_t base_vertex, uint64_t base_instance);
+void CTIL_N(host_mtl_4_render_command_encoder_draw_primitives_indirect)(
+	uint64_t enc, uint64_t primitive_type, uint64_t indirect_buffer_addr);
+void CTIL_N(host_mtl_4_render_command_encoder_draw_indexed_primitives_indirect)(
+	uint64_t enc, uint64_t primitive_type, uint64_t index_type, uint64_t index_buffer,
+	uint64_t index_buffer_length, uint64_t indirect_buffer_addr);
 uint64_t CTIL_N(host_mtl_4_command_buffer_render_command_encoder_with_descriptor)(uint64_t command_buffer,
 	uint64_t descriptor);
 void CTIL_N(host_mtl_4_command_buffer_use_residency_set)(uint64_t command_buffer, uint64_t residency_set);
@@ -118,6 +123,7 @@ uint64_t CTIL_N(host_mtlp_library_function)(uint64_t lib, const char *name);
 uint64_t CTIL_N(host_mtlp_frame_begin)(void);
 void CTIL_N(host_mtlp_pass_barrier)(void);
 int32_t CTIL_N(host_mtlp_frame_end)(uint32_t image);
+void CTIL_N(host_mtlp_set_flip_v)(uint32_t flip);
 void CTIL_N(host_mtlp_wait)(void);
 void CTIL_N(host_mtlp_flush)(void);
 int32_t CTIL_N(host_mtlp_read_image)(uint32_t image, uint32_t width, uint32_t height, uint32_t offset,
@@ -142,5 +148,10 @@ int32_t CTIL_N(host_mtlp_read_texture)(uint32_t image, uint32_t x, uint32_t y, u
 	uint32_t offset, uint32_t texel_bytes);
 void CTIL_N(host_mtlp_upload_texture)(uint32_t image, uint32_t x, uint32_t y, uint32_t w, uint32_t h,
 	uint32_t offset, uint32_t texel_bytes);
+uint32_t CTIL_N(host_mtlp_blit_image_rect)(uint32_t dst, uint32_t src, uint32_t dx, uint32_t dy, uint32_t dw, uint32_t dh,
+	uint32_t sx, uint32_t sy, uint32_t sw, uint32_t sh, uint32_t dst_layer, uint32_t src_layer, uint8_t linear);
+
+uint32_t CTIL_N(host_mtlp_detile_copy)(uint32_t image, uint32_t level, uint32_t layer, uint32_t x, uint32_t y, uint32_t z,
+	uint32_t w, uint32_t h, uint32_t d, uint32_t offset, uint32_t row_pitch, uint32_t slice_bytes);
 
 #endif

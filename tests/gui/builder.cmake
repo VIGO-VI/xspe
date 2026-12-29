@@ -3,9 +3,9 @@
 # script prints there is what this CMake prints; with MACHINE, it configures a kit of that machine to its end. A command
 # that the tree's files begin to use and the builder does not know stops it, and then no menu can make an emulator.
 # With TREE, a folder with a CMakeLists.txt, CMake and the builder configure it with one C compiler and write the same
-# answers.txt. With COMMANDS, no CMake file on the way to a kit has a command that the builder does not know, in the
-# branches of other machines too; those that it never comes to are below, each with its reason. With NEXT_CC, a cc that makes
-# no program is passed over for the next one on the PATH, and one asked for by name is not.
+# answers.txt, by an xcc that needs --xcc-libc too. With COMMANDS, no CMake file on the way to a kit has a command that the
+# builder does not know, in the branches of other machines too; those that it never comes to are below, each with its reason.
+# With NEXT_CC, a cc that makes no program is passed over for the next one on the PATH, and one asked for by name is not.
 # cmake -DBUILDER=<xmbtools> [-DSCRIPT=<file>] [-DMACHINE=<name> -DSRC=<tree> -DOUT=<dir>]
 #   [-DTREE=<folder> -DCC=<C compiler> -DGENERATOR=<CMake's> -DSRC=<tree> -DOUT=<dir>] [-DCOMMANDS=ON -DSRC=<tree>]
 #   [-DNEXT_CC=<C compiler> -DSRC=<tree> -DOUT=<dir>] -P builder.cmake
@@ -72,6 +72,40 @@ if(TREE)
             message(FATAL_ERROR "the builder takes file(STRINGS ... ${words}): ${rc}\n${text}")
         endif()
     endforeach()
+    # an xcc whose own folder has no library, as an Android app's: each link gets --xcc-libc's, and no compile does
+    file(WRITE ${OUT}/bin/xcc "#!/bin/sh
+[ \"$1\" = --version ] && { echo 'xcc (xspe) 1.0'; exit 0; }
+link=1 libc= n=$#
+while [ $n -gt 0 ]; do
+    word=$1
+    shift
+    n=$((n - 1))
+    case $word in
+    --libc-dir) libc=$1; shift; n=$((n - 1)); continue ;;
+    -static) continue ;;
+    -c|-E|-S) link=0 ;;
+    esac
+    set -- \"$@\" \"$word\"
+done
+[ $link = 1 ] && [ \"$libc\" != '${OUT}/libc' ] && { echo \"no library: '$libc'\" >&2; exit 3; }
+[ $link = 0 ] && [ -n \"$libc\" ] && { echo 'a library for a compile' >&2; exit 4; }
+exec '${CC}' \"$@\"
+")
+    file(CHMOD ${OUT}/bin/xcc PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE)
+    set(run ${BUILDER} --build tree --src ${OUT}/tree --out ${OUT}/xcc -D CMAKE_C_COMPILER=${OUT}/bin/xcc
+        -D XSPE_SRC=${SRC} -D TEXT=${OUT}/text)
+    execute_process(COMMAND ${run} RESULT_VARIABLE rc OUTPUT_VARIABLE text ERROR_VARIABLE text)
+    if(rc EQUAL 0 OR NOT text MATCHES "no library: ''")
+        message(FATAL_ERROR "xcc with no library: ${rc}\n${text}")
+    endif()
+    execute_process(COMMAND ${run} --xcc-libc ${OUT}/libc RESULT_VARIABLE rc OUTPUT_VARIABLE text ERROR_VARIABLE text)
+    if(NOT rc EQUAL 0 OR NOT text MATCHES "== made ")
+        message(FATAL_ERROR "xcc with --xcc-libc: ${rc}\n${text}")
+    endif()
+    file(READ ${OUT}/xcc/answers.txt got)
+    if(NOT got STREQUAL want)
+        message(FATAL_ERROR "xcc with --xcc-libc:\n--- CMake\n${want}--- the builder\n${got}")
+    endif()
 endif()
 if(NEXT_CC)
     file(REMOVE_RECURSE ${OUT})
@@ -91,6 +125,43 @@ if(NEXT_CC)
     execute_process(COMMAND ${run} -D CMAKE_C_COMPILER=${OUT}/bad/cc RESULT_VARIABLE rc OUTPUT_VARIABLE text ERROR_VARIABLE text)
     if(rc EQUAL 0 OR NOT text MATCHES "error: the C compiler cannot make a program of [^\n]*exit status 3 [^\n]*printed nothing")
         message(FATAL_ERROR "a cc by name that makes no program: ${rc}\n${text}")
+    endif()
+
+    # This compiler works, but the project's compiler policy rejects its version.
+    file(WRITE ${OUT}/bad/cc "#!/bin/sh\nif [ \"$1\" = --version ]; then echo 'clang version 22.1.8'; exit 0; fi\nexec '${NEXT_CC}' \"$@\"\n")
+    execute_process(COMMAND ${run} RESULT_VARIABLE rc OUTPUT_VARIABLE text ERROR_VARIABLE text)
+    string(FIND "${text}" "-- passed over: ${OUT}/bad/cc (Clang 22.1.8" passed)
+    string(FIND "${text}" "the C compiler: ${OUT}/good/cc (" taken)
+    if(NOT rc EQUAL 0 OR passed EQUAL -1 OR taken EQUAL -1)
+        message(FATAL_ERROR "automatic search did not skip Clang 22: ${rc}\n${text}")
+    endif()
+    execute_process(COMMAND ${run} -D XSPE_ALLOW_LLVM22=ON RESULT_VARIABLE rc OUTPUT_VARIABLE text ERROR_VARIABLE text)
+    string(FIND "${text}" "the C compiler: ${OUT}/bad/cc (Clang 22.1.8)" taken)
+    if(NOT rc EQUAL 0 OR taken EQUAL -1)
+        message(FATAL_ERROR "explicit opt-in did not allow Clang 22: ${rc}\n${text}")
+    endif()
+    execute_process(COMMAND ${run} -D CMAKE_C_COMPILER=${OUT}/bad/cc RESULT_VARIABLE rc OUTPUT_VARIABLE text ERROR_VARIABLE text)
+    if(rc EQUAL 0 OR NOT text MATCHES "Clang 22.1.8 .*is refused")
+        message(FATAL_ERROR "explicit compiler did not reach the project check: ${rc}\n${text}")
+    endif()
+    file(COPY ${BUILDER} DESTINATION ${OUT}/bad)
+    get_filename_component(name "${BUILDER}" NAME)
+    set(ENV{PATH} "${OUT}/bad")
+    execute_process(COMMAND ${OUT}/bad/${name} --build subleq --configure-only --src ${SRC} --out ${OUT}/kit
+        RESULT_VARIABLE rc OUTPUT_VARIABLE text ERROR_VARIABLE text)
+    if(rc EQUAL 0 OR NOT text MATCHES "Clang 22 was refused and no xcc was found")
+        message(FATAL_ERROR "missing diagnostic for Clang 22 alone: ${rc}\n${text}")
+    endif()
+    # Keep xcc beside the builder and off PATH. Stop after proving which compiler was selected.
+    file(MAKE_DIRECTORY ${OUT}/bundle)
+    file(COPY ${BUILDER} DESTINATION ${OUT}/bundle)
+    file(WRITE ${OUT}/bundle/xcc "#!/bin/sh\nif [ \"$1\" = --version ]; then echo 'xcc (xspe)'; exit 0; fi\nexit 3\n")
+    file(CHMOD ${OUT}/bundle/xcc PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE)
+    execute_process(COMMAND ${OUT}/bundle/${name} --build subleq --configure-only --src ${SRC} --out ${OUT}/kit
+        RESULT_VARIABLE rc OUTPUT_VARIABLE text ERROR_VARIABLE text)
+    string(FIND "${text}" "the C compiler: ${OUT}/bundle/xcc (XCC " taken)
+    if(rc EQUAL 0 OR taken EQUAL -1 OR NOT text MATCHES "exit status 3")
+        message(FATAL_ERROR "did not try the bundled xcc after Clang 22: ${rc}\n${text}")
     endif()
 endif()
 if(COMMANDS)

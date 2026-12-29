@@ -120,11 +120,12 @@
 
 (defmacro a64-add-word (width dst src value &optional subtract register)
   "a signed increment split by sign and by whether its magnitude fits the immediate field"
-  (let* ((x '(:reg isel::a)) (y 'isel::imm)
+  (let* ((x '(:reg isel::a)) (imm 'isel::imm)
+         (y (if register `(sext 32 ,imm) imm))
          (body `(wrap ,width (,(if subtract '- '+) ,x ,y)))
          (tile (a64-glue-form :add-imm (list x y) (if register '(:i64 :i64) '(:i64 (:imm 12 :zext)))
-                              body :width width :fields (list (cons y (if register 32 12)))
-                              :bindings (and subtract `((,y . (- ,y)))))))
+                              body :width width :fields (list (cons imm (if register 32 12)))
+                              :bindings (and subtract `((,imm . (- ,imm)))))))
     (a64-form-word tile dst (list src value))))
 
 (defmacro a64-wide-word (mode r k h)
@@ -201,7 +202,7 @@
     (cond ((and (>= off 0) (= (logand off (- size 1)) 0) (< (ash off (- scale)) 4096))
            (a64-access size load r base (ash off (- scale)) :scaled))
           ((and (>= off -256) (< off 256)) (a64-access size load r base (logand off 511) :unscaled))
-          (t (let ((addr (if (and (= load 0) (= r +a64-ip0+)) +a64-ip1+ +a64-ip0+)))
+          (t (let ((addr (if (or (= base +a64-ip0+) (and (= load 0) (= r +a64-ip0+))) +a64-ip1+ +a64-ip0+)))
                (declare (type u8 addr))
                (rec-mov-imm addr (wrap 64 off))
                (a64-access size load r base addr :context)))))
@@ -486,6 +487,53 @@
        (rec-a64 (a64w ands-log-shift-32 :rd +a64-zr+ :rn r :rm +a64-ip1+ :shift 0 :imm6 0))
        (rec-a64-bcond 1)))))
 
+(defun rec-emit-test-u32-z (r mask)
+  "branch out when (Wr & MASK) == 0"
+  (declare (type u8 r) (type u32 mask))
+  (let ((enc (rec-a64-logimm32-encode mask)))
+    (declare (type u16 enc))
+    (cond
+      ((= mask #xFFFFFFFF)
+       (rec-a64 (a64w cbz-32 :rt r :imm19 0))
+       *rec-pos*)
+      ((/= enc #xFFFF)
+       (rec-a64 (a64w ands-log-imm-32 :rd +a64-zr+ :rn r :n 0 :immr (ash enc -6) :imms (logand enc 63)))
+       (rec-a64-bcond 0))
+      (t
+       (rec-mov-imm +a64-ip1+ mask)
+       (rec-a64 (a64w ands-log-shift-32 :rd +a64-zr+ :rn r :rm +a64-ip1+ :shift 0 :imm6 0))
+       (rec-a64-bcond 0)))))
+
+(defun rec-emit-shl64-imm (dst src n)
+  "Xdst = Xsrc << N (1 <= N <= 63)"
+  (declare (type u8 dst src n))
+  (rec-a64 (a64w ubfm-64 :rd dst :rn src :n 1 :immr (logand (- 64 n) 63) :imms (- 63 n)))
+  nil)
+
+(defun rec-emit-shr64-imm (dst src n)
+  "Xdst = Xsrc >> N logical (1 <= N <= 63)"
+  (declare (type u8 dst src n))
+  (rec-a64 (a64w ubfm-64 :rd dst :rn src :n 1 :immr n :imms 63))
+  nil)
+
+(defun rec-emit-or64 (dst a b)
+  "Xdst = Xa | Xb"
+  (declare (type u8 dst a b))
+  (rec-a64 (a64w orr-log-shift-64 :rd dst :rn a :rm b :shift 0 :imm6 0))
+  nil)
+
+(defun rec-emit-add64 (dst a b)
+  "Xdst = Xa + Xb"
+  (declare (type u8 dst a b))
+  (rec-a64 (a64w add-addsub-shift-64 :rd dst :rn a :rm b :shift 0 :imm6 0))
+  nil)
+
+(defun rec-emit-u64-nz (r)
+  "branch out when Xr != 0"
+  (declare (type u8 r))
+  (rec-a64 (a64w cbnz-64 :rt r :imm19 0))
+  *rec-pos*)
+
 (define-rec-guest-guards
   :ctx rec-a64-ctx :ip0 +a64-ip0+ :acc 10 :tmp 11 :a0 0 :a1 1
   :sub-imm32-in-place (rec-a64-sub-imm32 dst dst base)
@@ -503,6 +551,7 @@
                          (rec-a64 (a64w cbnz-32 :rt +a64-ip0+ :imm19 0))
                          *rec-pos*)
   :xor64 (rec-a64 (a64w eor-log-shift-64 :rd 10 :rn 10 :rm 11 :shift 0 :imm6 0))
+  :xor3 (rec-a64 (a64w eor-log-shift-64 :rd dst :rn a :rm b :shift 0 :imm6 0))
   :or64 (rec-a64 (a64w orr-log-shift-64 :rd 10 :rn 10 :rm 11 :shift 0 :imm6 0))
   :guard-finish (progn (rec-a64 (a64w cbnz-64 :rt 10 :imm19 0)) *rec-pos*)
   :save-cell-chain (rec-a64 (a64w stp-64-pre :rt 9 :rt2 15 :rn +a64-zr+ :imm7 #x7E))
@@ -568,14 +617,16 @@
         (when (= bswap 1)
           (case width
             (16 (rec-a64-rev16 +a64-ip1+ r) (setq val +a64-ip1+))
-            (32 (rec-a64-rev32 +a64-ip1+ r) (setq val +a64-ip1+))))
+            (32 (rec-a64-rev32 +a64-ip1+ r) (setq val +a64-ip1+))
+            (64 (rec-a64-rev64 +a64-ip1+ r) (setq val +a64-ip1+))))
         (rec-a64-mem 0 width val +a64-ip0+))
       (progn
         (rec-a64-mem 1 width r +a64-ip0+)
         (when (= bswap 1)
           (case width
             (16 (rec-a64-rev16 r r))
-            (32 (rec-a64-rev32 r r))))))
+            (32 (rec-a64-rev32 r r))
+            (64 (rec-a64-rev64 r r))))))
   nil)
 
 (defun rec-emit-state-branch-zero (off width nz)
@@ -1563,19 +1614,18 @@
              (a64-access (ash width -3) load r +a64-ip0+ addr :context)))
        nil))
 
-  (defun rec-space-wide-access-forms (bits)
-    "the access to the wide space of BITS address bits"
+  (defun rec-space-wide-access-forms (bits &optional fastmem)
+    "wide space access of BITS address bits"
     `(defun rec-a64-space (load width r addr &optional (disp 0))
-       "load (LOAD 1) or store WIDTH bits of register R at [membase + ADDR], or in a space of all 64 bits, which is at
-        base 0 (space.lisp), a register of at most 64 at [ADDR + DISP]: isel's (:smem what W :disp)"
        (declare (type u8 load width r addr) (type (signed-byte 64) disp) (ignorable disp))
        (if (= width 128)
            (rec-a64 (if (= load 1)
                         (a64w ldr-v-q-reg :size 0 :rt r :rn (rec-reg :membase) :rm addr :option 3 :s 0)
                         (a64w str-v-q-reg :size 0 :rt r :rn (rec-reg :membase) :rm addr :option 3 :s 0)))
-           ,(if (= bits 64)
-                '(rec-a64-base-mem (ash width -3) load r addr disp)
-                '(a64-access (ash width -3) load r (rec-reg :membase) addr :context)))
+           ,(cond (fastmem '(progn (rec-a64 (a64w add-addsub-shift-64 :rd +a64-ip0+ :rn (rec-reg :membase) :rm addr :shift 0 :imm6 0))
+                                   (rec-a64-base-mem (ash width -3) load r +a64-ip0+ disp)))
+                  ((= bits 64) '(rec-a64-base-mem (ash width -3) load r addr disp))
+                  (t '(a64-access (ash width -3) load r (rec-reg :membase) addr :context))))
        nil))
 
   (defun rec-space-cold-prelude-forms () nil)

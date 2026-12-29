@@ -6,7 +6,7 @@
 ;;;; "Address Map", not read here: *unverified* beyond that use):
 ;;;;
 ;;;;   4000_0000h  IRAM, 256 KiB             8000_0000h  DRAM
-;;;;   5000_0000h  host1x (its first 16 KiB: the sync points)
+;;;;   5000_0000h  host1x (its 14 channels, the sync points in the first one's window)
 ;;;;   7C01_0000h  TZRAM, 64 KiB (the secure monitor's; [AMS]
 ;;;;               secmon_memory_layout.hpp MemoryRegionPhysicalTzram)
 ;;;;   5420_0000h  DC (display A)            5430_0000h  DSI
@@ -28,6 +28,7 @@
 ;;;;   7000_F800h  FUSE                      7001_2000h  SE
 ;;;;   7001_9000h  MC (7001_C000h, 7001_D000h its channels)
 ;;;;   7001_B000h  EMC (7001_E000h, 7001_F000h its channels)
+;;;;   7003_0000h  HDA: its bridge (FPCI, IPFS), 7003_8000h the controller (src/dev/audio/hda)
 ;;;;   700B_0000h  SDMMC1-4 (+200h each)
 ;;;;   7011_0000h  DFLL (CL-DVFS)
 ;;;;
@@ -44,7 +45,7 @@
 ;;;; while a card is in it; the game card slot is empty, its detect PS3
 ;;;; high; I2C1 has the BQ24193 charger (6Bh), the MAX17050
 ;;;; fuel gauge (36h), the TMP451 sensor (4Ch) and the BM92T36 USB-PD
-;;;; controller (18h); I2C5 has the MAX77620 PMIC
+;;;; controller (18h) and the ALC5639 audio codec (1Ch); I2C5 has the MAX77620 PMIC
 ;;;; (3Ch) with its RTC (68h) and the MAX77621 CPU and GPU regulators (1Bh,
 ;;;; 1Ch) ([HEKATE]'s bdk/power and bdk/thermal drivers address them so);
 ;;;; SPI4 has the LSM6DS3H six-axis sensor on its chip select 0 (the
@@ -161,6 +162,7 @@
 (def-soc-devs tegra-host1x make-tegra-host1x *host1x*)
 (def-soc-devs tegra-dfll   make-tegra-dfll   *dfll*)
 (def-soc-devs tegra-xusb   make-tegra-xusb   *xusb*)
+(def-soc-devs hda          make-hda          *hda*)
 (def-soc-devs tegra-gpio   make-tegra-gpio   *gpio*)
 (def-soc-devs tegra-i2c    make-tegra-i2c    *i2c1* *i2c2* *i2c3* *i2c4* *i2c5* *i2c6*)
 (def-soc-devs tegra-spi    make-tegra-spi    *spi1* *spi2* *spi3* *spi4*)
@@ -168,7 +170,8 @@
 (def-soc-devs dev          make-dev
   *car* *tmr* *rtc* *pmc* *misc* *pinmux* *fuse* *bpcache* *mselect*
   *sor1* *dpaux1* *soctherm* *mipi-cal* *res-sema* *arb-sema* *ipatch*
-  *usb1* *actmon* *qspi* *flow* *sb* *sysctr*)
+  *usb1* *actmon* *qspi* *flow* *sb* *sysctr*
+  *hda-ipfs*)                           ; the HDA controller's bridge to the AHB: the FPCI and IPFS registers
 (def-soc-devs gic            make-gic            *gic*)
 (def-soc-devs tegra-uart     make-tegra-uart     *uarta* *uartb* *uartc* *uartd* *uarte*)
 (def-soc-devs serial-console make-serial-console *cona* *conb* *conc* *cone*) ; debug consoles on UART-A, B, C, E
@@ -224,6 +227,47 @@
   (setq *soc-halt-gen* (wrap 64 (+ *soc-halt-gen* 1))
         *soc-touch-gen* (wrap 64 (+ *soc-touch-gen* 1)))
   nil)
+
+;; The pages of memory that a proof or a kept translation read (the ADSP's: sys/nx/adsp): who keeps such a thing marks
+;; the pages (SOC-WATCH) and keeps *SOC-WATCH-GEN*; a CPU's store to a marked page changes it, and all marks go. A
+;; device writes memory only when a register of it is written, or where SOC-ADVANCE moves a channel: *SOC-TOUCH-GEN*,
+;; which who keeps such a thing keeps too. A mark stands for each page with the same 12 low bits of its number: a
+;; store to another such page only makes the proof be made again.
+(declaim (type (simple-array (unsigned-byte 8) (4096)) *soc-watch*) (type u64 *soc-watch-gen*))
+(defparameter *soc-watch* (make-array 4096 :element-type '(unsigned-byte 8) :initial-element 0))
+(defparameter *soc-watch-gen* 0)
+(define-run-variables *soc-watch* *soc-watch-gen*)
+
+(defun soc-watch-drop ()
+  "a page watched may have changed: every mark goes, and what was kept with it"
+  (dotimes (i 4096) (setf (aref *soc-watch* i) 0))
+  (setq *soc-watch-gen* (wrap 64 (+ *soc-watch-gen* 1)))
+  (soc-halt-bump)
+  nil)
+
+;; a CPU that keeps pages it may store to without asking the bus (the main cores') does not keep a marked one
+(declaim (notinline soc-watch-added))
+(defun soc-watch-added ()
+  "hook called when a page gets its mark; overridden by CCPLEX"
+  nil)
+
+(declaim (inline soc-watch soc-watched-p soc-watch-store))
+(defun soc-watched-p (pa)
+  "1 when the page of physical PA has a mark"
+  (declare (type u64 pa))
+  (if (/= (aref *soc-watch* (ldb (byte 12 12) pa)) 0) 1 0))
+(defun soc-watch (pa)
+  "the page of physical PA is read by something that is kept"
+  (declare (type u64 pa))
+  (when (= (soc-watched-p pa) 0)
+    (setf (aref *soc-watch* (ldb (byte 12 12) pa)) 1)
+    (soc-watch-added))
+  nil)
+(defun soc-watch-store (pa)
+  "a store to memory at physical PA"
+  (declare (type u64 pa))
+  (when (/= (aref *soc-watch* (ldb (byte 12 12) pa)) 0) (soc-watch-drop))
+  nil)
 ;; the keys a TSEC keygen firmware leaves in the SE (an HLE answer, an open issue: dev/soc/tegra/tsec.lisp):
 ;; words 0-3 the TSEC key (slot 12), 4-7 the TSEC root key (slot 13), from --keys (soc/boot.lisp); words
 ;; 8-11 the secure boot key (the fuses' SBK, which the boot ROM leaves in slot 14: SOC-SBK)
@@ -272,8 +316,8 @@
 
 ;; T210 media engines, each with a Falcon behind the host interface of dev/soc/tegra/falcon.lisp: VIC (5434_0000h),
 ;; NVJPG (5438_0000h), NVDEC (5448_0000h), NVENC (544C_0000h). UNVERIFIED live boot.
-(declaim (type tegra-falcon *vic* *nvjpg* *nvdec* *nvenc*))
-(defparameter *vic* (make-tegra-falcon))
+(def-soc-devs tegra-vic    make-tegra-vic    *vic*)
+(declaim (type tegra-falcon *nvjpg* *nvdec* *nvenc*))
 (defparameter *nvjpg* (make-tegra-falcon))
 (defparameter *nvdec* (make-tegra-falcon))
 (defparameter *nvenc* (make-tegra-falcon))
@@ -310,7 +354,7 @@
   (temc-reset *emc0*)
   (temc-reset *emc1*)
   (ttsec-reset *tsec*)
-  (tfalcon-reset *vic*) (tfalcon-reset *nvjpg*) (tfalcon-reset *nvdec*) (tfalcon-reset *nvenc*)
+  (tvic-reset *vic*) (tfalcon-reset *nvjpg*) (tfalcon-reset *nvdec*) (tfalcon-reset *nvenc*)
   ;; their ASID registers in the MC (MC_SMMU_VIC_ASID .., [AMS] tegra_mc.hpp, [LINUXFALCON] tegra210.c)
   (setf (tfalcon-client *vic*) #x284 (tfalcon-client *nvjpg*) #xAC0
         (tfalcon-client *nvdec*) #xAB4 (tfalcon-client *nvenc*) #x264)
@@ -321,7 +365,12 @@
   (tdsi-reset *dsi*)
   (tdfll-reset *dfll*)
   (txusb-reset *xusb*)
+  ;; the one codec is SOR1's (HDMI and DisplayPort): address 3, NVIDIA 0029h ([LINUXHDA] patch_hdmi.c; the address
+  ;; as Linux's log of a Tegra names it, "last cmd=0x300f0001", *unverified*)
+  (setf (hda-cad *hda*) 3 (hda-codec-id *hda*) #x10DE0029)
+  (hda-reset *hda*) (dev-reset *hda-ipfs*)
   (tgm20b-reset)
+  (soc-gpu-reset)
   (ape-reset)
   (setq *cpug-rst* #xFFFFFFFF *soc-cpu* 0 *soc-ns* 0 *soc-tzram-denied* 0 *soc-tzdram-denied* 0
         *soc-pmc-reset-req* 0 *soc-pmc-reset-src* 0
@@ -336,6 +385,8 @@
   ;; the eMMC is soldered to the board, whose rails supply it: the driver puts the controller to sleep, bus power off, and
   ;; after it goes on with the eMMC selected as it was, with no CMD0 or CMD1 ([AMS] SdmmcController::PutToSleep and Awaken)
   (setf (sdhci-own-supply *sdmmc4*) 1)
+  ;; a DMA transfer takes its time on the card's bus: a thread that waits for the card lets the others run
+  (setf (sdhci-timed *sdmmc1*) 1 (sdhci-timed *sdmmc2*) 1 (sdhci-timed *sdmmc3*) 1 (sdhci-timed *sdmmc4*) 1)
   (tse-reset *se*)
   (tspi-reset *spi1*) (tspi-reset *spi2*) (tspi-reset *spi3*) (tspi-reset *spi4*)
   (spi-attach (tspi-bus *spi4*) 0 +lsm6ds3h+)
@@ -350,6 +401,7 @@
     (i2c-attach b1 #x36 +max17050+)
     (i2c-attach b1 #x4C +tmp451+)
     (i2c-attach b1 #x18 +bm92t36+)
+    (i2c-attach b1 #x1C +alc5639+)      ; [AMS] i2c_bus_device_map.inc
     (i2c-attach b5 #x3C +max77620+)
     (i2c-attach b5 #x68 +max77620-rtc+)
     (i2c-attach b5 #x1B +max77621+)
@@ -427,8 +479,19 @@
   (dotimes (i 6144) (setf (aref *soc-pages-said* i) 0))
   (setq *soc-touch-gen* (wrap 64 (+ *soc-touch-gen* 1))
         *soc-wait-hint* 0)
-  (soc-halt-bump)
+  (soc-watch-drop)
+  (soc-ram-changed)
   nil)
+
+;; the GPU's channels: sys/nx/gpuchan, which has the puller, defines these again
+(declaim (notinline soc-gpu-reset soc-gpu-advance soc-gpu-next-us soc-gpu-loaded))
+(defun soc-gpu-loaded () "a save state was loaded. Here nothing" nil)
+(defun soc-gpu-reset () "the channels as at power on. Here nothing" nil)
+(defun soc-gpu-advance () "the channels run up to *SOC-US*. Here nothing" nil)
+(defun soc-gpu-next-us (us)
+  "of the next US microseconds, how many can pass at once before a channel has work. Here all"
+  (declare (type u64 us))
+  us)
 
 (defun soc-reset ()
   "the SoC and the board as the boot ROM leaves them for a payload: devices at reset, the board's chips on
@@ -466,7 +529,8 @@
 ;; 19, 31, the DC 73, GPIO banks A-H 32-35, 55, 87, 89, 125, I2C1-6 38, 84, 92, 120, 53, 63
 ;; ([FREEBSDDT] tegra210.dtsi); SPI1-4 59, 82, 83, 93 ([T210TRM] 3.2, Tables 8 and 9); the SE 58
 ;; ([AMS] secmon_setup.cpp, SecurityEngineInterruptId 90); UART-A to D 36, 37, 46, 90 ([T210TRM] 3.2 Tables 7-9,
-;; [FREEBSDDT]; UART-E has no line in either: none is wired). Told to the GIC when they change, each
+;; [FREEBSDDT]; UART-E has no line in either: none is wired); the GPU's stalling and nonstalling lines 157 and
+;; 158 ([FREEBSDDT]). Told to the GIC when they change, each
 ;; microsecond of the machine's time.
 (declaim (type u32 *soc-lines*))
 (defparameter *soc-lines* 0)
@@ -488,8 +552,8 @@
        (lic-set-irq ,spi l))))
 
 (defmacro define-soc-lines (binds &body lines)
-  "SOC-LINES-NOW, the devices' levels as they are, a bit each, and SOC-LINES-SYNC, which tells the GIC and the LIC
-   those that changed; each of LINES is (SPI LEVEL), its bit its place, under BINDS"
+  "SOC-LINES-NOW, the devices' levels as they are, a bit each, SOC-LINES-SYNC, which tells the GIC and the LIC
+   those that changed, and SOC-LINES-FALL those that went low; each of LINES is (SPI LEVEL), its bit its place, under BINDS"
   `(progn
      (defun soc-lines-now ()
        (let ,binds
@@ -497,6 +561,14 @@
                          collect `(if (/= 0 ,level) ,(ash 1 bit) 0)))))
      (defun soc-lines-sync ()
        (let ((now (soc-lines-now)))
+         (declare (type u32 now))
+         (unless (= now *soc-lines*)
+           ,@(loop for (spi nil) in lines for bit from 0
+                   collect `(soc-line ,bit ,spi (ldb (byte 1 ,bit) now)))))
+       nil)
+     (defun soc-lines-fall ()
+       "tells the GIC and the LIC the lines that are low now; one that rose waits for the microsecond's end"
+       (let ((now (logand *soc-lines* (soc-lines-now))))
          (declare (type u32 now))
          (unless (= now *soc-lines*)
            ,@(loop for (spi nil) in lines for bit from 0
@@ -676,6 +748,10 @@
       (setq *soc-dma-lines* v))
     nil))
 
+(defun soc-hda-level ()
+  "the HDA controller's interrupt, let through by the bridge's HDA_IPFS_INTR_MASK (188h) bit 16"
+  (if (logbitp 16 (dev-reg *hda-ipfs* #x188)) (dev-irq *hda*) 0))
+
 (define-soc-lines ((g (dev-irq *gpio*)))
   (14 (dev-irq *sdmmc1*)) (15 (dev-irq *sdmmc2*)) (19 (dev-irq *sdmmc3*)) (31 (dev-irq *sdmmc4*))
   (58 (dev-irq *se*)) (73 (dev-irq *dc*))
@@ -684,7 +760,9 @@
   (38 (dev-irq *i2c1*)) (84 (dev-irq *i2c2*)) (92 (dev-irq *i2c3*))
   (120 (dev-irq *i2c4*)) (53 (dev-irq *i2c5*)) (63 (dev-irq *i2c6*))
   (59 (dev-irq *spi1*)) (82 (dev-irq *spi2*)) (83 (dev-irq *spi3*)) (93 (dev-irq *spi4*))
-  (36 (dev-irq *uarta*)) (37 (dev-irq *uartb*)) (46 (dev-irq *uartc*)) (90 (dev-irq *uartd*)))
+  (36 (dev-irq *uarta*)) (37 (dev-irq *uartb*)) (46 (dev-irq *uartc*)) (90 (dev-irq *uartd*))
+  (81 (soc-hda-level))
+  (157 (logand *gm20b-irq* 1)) (158 (logand *gm20b-irq* 2)))
 
 (declaim (inline soc-host1x-level soc-emc-level))
 (defun soc-host1x-level () (if (/= (dev-irq *host1x*) 0) 1 0))
@@ -745,9 +823,14 @@
   (declare (type tegra-uart u))
   (not (tuart-idle-p u)))
 
+(defmacro soc-sdmmc-each (h &body body)
+  "BODY for each SDMMC controller H with a transfer on its bus"
+  `(progn ,@(mapcar (lambda (s) `(let ((,h ,s)) (declare (type tegra-sdmmc ,h)) (when (/= (sdhci-due-bits ,h) 0) ,@body)))
+                    '(*sdmmc1* *sdmmc2* *sdmmc3* *sdmmc4*))))
+
 (defun soc-next-event-us (max-us)
   "how many microseconds up to MAX-US can pass in one SOC-ADVANCE without firing any TMR/WDT expiry,
-   RTC alarm, BT inquiry completion, UART/APBDMA serial work, or crossing more than one display frame;
+   RTC alarm, BT inquiry completion, UART/APBDMA serial work, a look at a waiting GPU channel, or crossing more than one display frame;
    0 while a device's interrupt line waits to be told"
   (declare (type u64 max-us))
   (let ((k max-us))
@@ -767,6 +850,10 @@
         (declare (type u64 rem))
         (when (= rem 0) (return-from soc-next-event-us 0))
         (when (< rem k) (setq k rem))))
+    ;; a card's transfer: its end comes with its last microsecond
+    (soc-sdmmc-each h
+      (when (<= (sdhci-due-us h) 1) (return-from soc-next-event-us 0))
+      (when (< (- (sdhci-due-us h) 1) k) (setq k (- (sdhci-due-us h) 1))))
     ;; Enabled TMR0..9: expires when step > cnt, so advancing at most cnt us fires nothing
     (dotimes (i 10)
       (when (logbitp 31 (aref *tmr-ptv* i))
@@ -800,12 +887,14 @@
             (declare (type u64 rem))
             (when (= rem 0) (return-from soc-next-event-us 0))
             (when (< rem k) (setq k rem))))))
+    (setq k (soc-gpu-next-us k))
     (if (soc-irqs-pending-p) 0 k)))
 
 (defun soc-advance (us)
   "US microseconds pass: the display's frames that end in them; the devices' lines to the GIC"
   (declare (type u64 us))
   (soc-serial-tick us)
+  (soc-sdmmc-each h (sdhci-advance h us))
   (tmr-tick us)
   (soc-irqs)
   (setq *soc-us* (+ *soc-us* us))
@@ -814,7 +903,10 @@
   (loop while (>= *soc-us* *soc-next-frame*) do
     (soc-dc-frame *dc*)
     (soc-dc-frame *dcb*)
+    ;; a sync point may let a waiting channel go on, which writes memory
+    (setq *soc-touch-gen* (wrap 64 (+ *soc-touch-gen* 1)))
     (setq *soc-next-frame* (+ *soc-next-frame* +frame-us+)))
+  (soc-gpu-advance)
   nil)
 
 ;;; ---- the small blocks ------------------------------------------------------------------------
@@ -1344,6 +1436,8 @@
                              (soc-write32 apb v #xFFFFFFFF))
                            (let ((v (soc-read32 apb)))
                              (unless (= pa +tmc-fault+)
+                               (soc-watch-store pa)
+                               (when (> n 1) (soc-watch-store (+ pa (- n 1))))
                                (dotimes (i n) (dev-dma-write8 (+ pa i) (ldb (byte 8 (* 8 i)) v))))))
                        (tapb-moved *apbdma* ch n)
                        (setq guard (+ guard 1)))))))
@@ -1934,11 +2028,19 @@
   nil)
 
 (defun soc-dc-incr (d off v mask)
-  "DC_CMD_GENERAL_INCR_SYNCPT: its sync point now, or at a frame (dc.lisp, [T210TRM] 24.5.6)"
+  "DC_CMD_GENERAL_INCR_SYNCPT (0h) and windows A to C's DC_CMD_WIN_x_INCR_SYNCPT (20h, 40h, 60h): the sync point
+   now, or at a frame (dc.lisp, [T210TRM] 24.5.6)"
   (declare (type tegra-dc d) (type u32 off v mask))
-  (when (and (= off 0) (logbitp 0 mask))
+  (when (and (or (= off 0) (= off #x20) (= off #x40) (= off #x60)) (logbitp 0 mask))
     (let ((i (tdc-general-syncpt d v)))
       (unless (= i +dc-no-syncpt+) (th1x-incr *host1x* i))))
+  nil)
+
+(defun soc-gpu-write (off v mask)
+  "a write to the GPU's BAR0; a context's save that it asks for is done with the memory controller"
+  (declare (type u32 off v mask))
+  (tgm20b-write off v mask)
+  (when (= *gm20b-ctx-save* 1) (tgm20b-ctx-save *mc*))
   nil)
 
 (defun soc-tsec-write (off v mask)
@@ -2009,7 +2111,7 @@
      :read (soc-dram-read a)
      :write (soc-dram-write a v mask)
      :share 860000)
-  (host1x #x50000000 #x4000
+  (host1x #x50000000 #x38000
      :read (th1x-read *host1x* off)
      :write (th1x-write *host1x* off v mask))
   (bpcache #x50040000 #x1000
@@ -2036,8 +2138,8 @@
      :read (tdsi-read *dsi* off)
      :write (tdsi-write *dsi* off v mask))
   (vic #x54340000 #x10000
-     :read (tfalcon-read *vic* off)
-     :write (tfalcon-write *vic* off v mask))
+     :read (tvic-read *vic* off)
+     :write (tvic-write *vic* off v mask))
   (nvjpg #x54380000 #x10000
      :read (tfalcon-read *nvjpg* off)
      :write (tfalcon-write *nvjpg* off v mask))
@@ -2058,7 +2160,7 @@
      :write dpaux1-write)
   (gm20b #x57000000 #x1000000
      :read tgm20b-read
-     :write tgm20b-write)
+     :write (soc-gpu-write off v mask))
   (gm20b-bar1 #x58000000 #x1000000
      :read (tgm20b-bar1-read *mc* off)
      :write (tgm20b-bar1-write *mc* off v mask))
@@ -2190,14 +2292,16 @@
      :write (soc-se-write off v mask))
   (mc #x70019000 #x1000
      :read (tmc-read *mc* off)
-     :write (tmc-write-ns *mc* off v mask *soc-ns*))
+     :write (tmc-write-ns *mc* off v mask *soc-ns*)
+     :after-write (soc-ram-changed))
   (emc #x7001B000 #x1000
      :read (temc-read *emc0* off)
      :write (soc-emc-write off v mask))
   (mc01 #x7001C000 #x2000
      :read (tmc-read *mc* off)
      :write (tmc-write-ns *mc* off v mask *soc-ns*)
-     :mirror #x1000)
+     :mirror #x1000
+     :after-write (soc-ram-changed))
   (emc0 #x7001E000 #x1000
      :read (temc-read *emc0* off)
      :write (temc-write *emc0* off v mask))
@@ -2216,6 +2320,12 @@
   (sdmmc4 #x700B0600 #x200
      :read (tsdmmc-read *sdmmc4* off)
      :write (soc-sdmmc-write 4 *sdmmc4* off v mask))
+  (hda-bridge #x70030000 #x8000
+     :read (dev-read *hda-ipfs* off)
+     :write (dev-store *hda-ipfs* off v mask))
+  (hda #x70038000 #x2000
+     :read (hda-read *hda* off)
+     :write (hda-write *hda* off v mask))
   (xusb-host #x70090000 #x8000
      :read (txusb-read *xusb* 3 off)
      :write (txusb-write *xusb* 3 off v mask)
@@ -2284,6 +2394,23 @@
   (#x7000E008 4 :until (* (+ (floor *soc-us* 1000000) 1) 1000000 +bpmp-insns-per-us+) :kind :timer)
   (#x50040048 4 :until #xFFFFFFFFFFFFFFFF))
 
+(declaim (notinline soc-ram-changed))
+(defun soc-ram-changed ()
+  "hook called when RAM access rules (MC carveouts, reset, state load) change; overridden by CCPLEX"
+  nil)
+
+(defun soc-ram-fetch-direct-p (pa-page ns)
+  "1 when 4 KiB physical page PA-PAGE (security NS) is plain wide-space IRAM or non-carveout DRAM
+   with no bus side effects (outside guest profiling)"
+  (declare (type u64 pa-page) (type u32 ns))
+  (if-guest-profile
+    0
+    (if (or (and (>= pa-page +iram+) (< pa-page (+ +iram+ +iram-size+)))
+            (and (>= pa-page +dram+) (< (- pa-page +dram+) *dram-size*)
+                 (or (= ns 0) (not (tmc-dram-denied-p *mc* pa-page ns)))))
+        1
+        0)))
+
 (declaim (inline soc-ram-fetch-word soc-ram-fetch-half))
 (defun soc-ram-fetch-word (pa)
   "aligned 32-bit instruction word from IRAM or DRAM without side effects; #xFFFFFFFF elsewhere"
@@ -2327,16 +2454,25 @@
   (when (= *wait-proving* 1) (setq *wait-broken* 1))
   ;; a store to memory changes no register: a core that waits looks at none of it, and the one whose
   ;; exclusive it clears is woken by its event, which the CCPLEX's snoop sets and counts here itself
-  (when (soc-device-p pa)
-    (soc-note pa v 1)
-    (setq *soc-touch-gen* (wrap 64 (+ *soc-touch-gen* 1))))
+  (if (soc-device-p pa)
+      (progn (soc-note pa v 1)
+             (setq *soc-touch-gen* (wrap 64 (+ *soc-touch-gen* 1))))
+      (soc-watch-store pa))
   (soc-bus-write32 pa v mask)
+  ;; a line that the write lowers is low at once: a driver that clears its device's status and waits again within
+  ;; the microsecond would take the interrupt that it cleared a second time
+  (when (soc-device-p pa) (soc-lines-fall))
   nil)
 
 (defun sdhci-iova (h a)
   "an SDMMC controller's bus address through the MC's SMMU, by its ASID register (SDHCI-CLIENT)"
   (declare (type sdhci h) (type u64 a))
   (if (= (sdhci-client h) 0) a (tmc-translate *mc* (sdhci-client h) a)))
+
+(defun hda-iova (h a)
+  "the HDA controller's bus address through the MC's SMMU (MC_SMMU_HDA_ASID, 254h, [LINUXFALCON] tegra210.c)"
+  (declare (type hda h) (type u64 a) (ignore h))
+  (tmc-translate *mc* #x254 a))
 
 (defun tse-iova (s a)
   "the SE's bus address through the MC's SMMU (MC_SMMU_SE_ASID, ABCh: spl's device address space, its linked
@@ -2345,11 +2481,24 @@
   (declare (type tegra-se s) (type u64 a) (ignore s))
   (if (< a #x80000000) a (tmc-translate *mc* #xABC a)))
 
-(defun tfalcon-iova (f a)
+(defun tfalcon-iova (f a dir)
   "a media engine's bus address through the MC's SMMU, by its ASID register (TFALCON-CLIENT), +TMC-FAULT+ on a
    fault; the TSEC's (no client) as it is"
-  (declare (type tegra-falcon f) (type u64 a))
-  (if (= (tfalcon-client f) 0) a (tmc-translate-checked *mc* (tfalcon-client f) a +tmc-dir-read+)))
+  (declare (type tegra-falcon f) (type u64 a) (type u32 dir))
+  (if (= (tfalcon-client f) 0) a (tmc-translate-checked *mc* (tfalcon-client f) a dir)))
+
+(defun th1x-iova (h a)
+  "host1x's own bus address through the MC's SMMU (MC_SMMU_HC_ASID, 250h, [LINUXHOST1X] tegra210.c)"
+  (declare (type tegra-host1x h) (type u64 a) (ignore h))
+  (tmc-translate-checked *mc* #x250 a +tmc-dir-read+))
+
+(defun th1x-engine-method (h class offset value)
+  "a channel's method for the engine of CLASS: the VIC's is 5Dh ([LINUXHOST1X] include/linux/host1x.h)"
+  (declare (type tegra-host1x h) (type u32 class offset value))
+  (if (= class #x5D)
+      (tvic-method-write *vic* offset value)
+      (dev-refuse h 2 "nx soc: host1x's class " (hex class 2) "h is not described: its jobs do nothing"))
+  nil)
 
 (defun soc-sdmmc-write (n h o v mask)
   "a write to SDMMC controller N; with --log 2: each command, and the interrupt status it leaves"

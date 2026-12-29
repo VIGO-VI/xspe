@@ -314,4 +314,955 @@ int main() {
   return Meta<int>::get() + apply(fp, 10);
 }
 ")
+    check_xcc_run(run_multi_inherit_ebo 42 "
+struct Empty1 {};
+struct Empty2 {};
+struct Header { long a; long b; Header(long x, long y) : a(x), b(y) {} };
+struct Impl : Empty1, Empty2, Header {
+  Impl(long x, long y) : Empty1(), Empty2(), Header(x, y) {}
+};
+struct A { long x; A(long v) : x(v) {} };
+struct B { long y; B(long v) : y(v) {} };
+struct C : A, B { long z; C(long a, long b, long c) : A(a), B(b), z(c) {} };
+long read_b(const B *p) { return p ? p->y : -1; }
+int main() {
+  if (sizeof(Impl) != 16 || alignof(Impl) != 8) return 1;
+  Impl im(10, 12);
+  if (im.a != 10 || im.b != 12) return 2;
+  C c(5, 15, 22);
+  const B *bp = &c;
+  const C *cp = static_cast<const C*>(bp);
+  const B *null_b = static_cast<const B*>(static_cast<const C*>(nullptr));
+  if (read_b(null_b) != -1) return 3;
+  return (int)(im.a + im.b + read_b(bp) + cp->x);
+}
+")
+    check_xcc_run(run_ebo_union_move 42 "
+struct EmptyTag {};
+struct OptBase {
+  union Storage {
+    EmptyTag empty;
+    unsigned long long val;
+    Storage() : empty{} {}
+    Storage(unsigned long long v) : val(v) {}
+  } storage;
+  bool engaged;
+  OptBase(unsigned long long v) : storage(v), engaged(true) {}
+};
+struct Opt : OptBase, EmptyTag {
+  Opt(unsigned long long v) : OptBase(v), EmptyTag() {}
+};
+struct Noisy {
+  int st;
+  Noisy() : st(1) {}
+  Noisy(Noisy &&o) : st(2) { o.st = 10; }
+  Noisy(const Noisy &) : st(3) {}
+};
+int main() {
+  Opt o(0x3fffULL);
+  if (o.storage.val != 0x3fffULL || !o.engaged) return 1;
+  Noisy n;
+  auto fn = [m = static_cast<Noisy&&>(n)]() { return m.st; };
+  if (n.st != 10 || fn() != 2) return 2;
+  return 42;
+}
+")
+    check_xcc_run(run_nua_and_implicit_vdtor 42 "
+struct Del {};
+struct HeadDel { [[__no_unique_address__]] Del d; };
+struct TupleTail : private HeadDel {};
+struct HeadPtr { void *p; };
+struct TuplePair : public TupleTail, private HeadPtr {
+  TuplePair(void *v) { p = v; }
+  void *get() const { return p; }
+};
+struct Counter {
+  int *out;
+  Counter(int *o) : out(o) {}
+  ~Counter() { *out += 42; }
+};
+struct Base {
+  virtual ~Base() = default;
+};
+struct Derived : Base {
+  Counter c;
+  Derived(int *o) : c(o) {}
+};
+struct NodeBase { NodeBase *r; };
+template<typename T> struct Node : NodeBase { T v; };
+template<typename T> struct Tree {
+  static Node<T>* right(NodeBase *p) { return static_cast<Node<T>*>(p->r); }
+  static const Node<T>* right(const NodeBase *p) { return static_cast<const Node<T>*>(p->r); }
+  static Node<T>* step(Node<T> *n) { return right(n); }
+};
+template<typename T> struct Box {
+  Counter c;
+  Box(int *o) : c(o) {}
+  ~Box();
+};
+template<typename T> Box<T>::~Box() = default;
+namespace ns_fn {
+  int helper();
+  inline int call_helper() {
+    int helper();
+    return helper();
+  }
+  int helper() { return 5; }
+}
+int main() {
+  if (sizeof(TuplePair) != sizeof(void*)) return 1;
+  int x = 7;
+  TuplePair tp(&x);
+  TuplePair tp2(nullptr);
+  if (tp.get() != &x) return 2;
+  if (*(void**)&tp != &x) return 3;
+  // Empty base assignment must not clobber byte 0 of sibling pointer at offset 0
+  static_cast<TupleTail&>(tp) = static_cast<TupleTail&>(tp2);
+  if (tp.get() != &x) return 4;
+  Node<int> n{};
+  if (Tree<int>::step(&n) != nullptr) return 5;
+  int destroyed = 0;
+  {
+    Derived d(&destroyed);
+    Box<int> b(&destroyed);
+    Base *bp = &d;
+    (void)bp;
+  }
+  if (destroyed != 84) return 6;
+  return ns_fn::call_helper() + 37;
+}
+")
+    check_xcc_run(run_move_assign_ctad_eq_pack 42 "
+struct Impl {
+  int *p;
+  Impl(int *v = nullptr) : p(v) {}
+  Impl& operator=(Impl &&o) { p = o.p; o.p = nullptr; return *this; }
+};
+struct Data : Impl {
+  using Impl::Impl;
+  Data& operator=(Data &&) = default;
+};
+struct Ptr {
+  Data d;
+  Ptr(int *v = nullptr) : d(v) {}
+  Ptr& operator=(Ptr &&) = default;
+};
+struct DefComp { int operator()() const { return 10; } };
+template<typename F = DefComp>
+struct Barrier {
+  int n;
+  F f;
+  Barrier(int expected, F comp = F()) : n(expected), f(comp) {}
+  int run() const { return n + f(); }
+};
+struct Id {
+  unsigned int v;
+  constexpr auto operator<=>(const Id &) const noexcept = default;
+};
+struct Allocator {
+  template<typename... Ts>
+  int alloc(Ts&&... xs) { return (int)sizeof...(xs); }
+};
+template<typename... Ts>
+int fwd_alloc(Allocator &a, Ts&&... xs) {
+  return a.alloc<Ts...>(static_cast<Ts&&>(xs)...);
+}
+struct Sv {
+  unsigned long len;
+  const char *s;
+  constexpr Sv(const char *p) : len(__builtin_strlen(p)), s(p) {}
+  constexpr Sv(const Sv &) = default;
+  constexpr char operator[](unsigned long i) const { return s[i]; }
+};
+constexpr int tag_sum(Sv sv) { return (int)sv.len + (sv[0] == 'T' ? 10 : 0); }
+static_assert(tag_sum(\"TSTA\") == 14);
+int main() {
+  int x = 1;
+  Ptr p, q(&x);
+  p = static_cast<Ptr&&>(q);
+  if (p.d.p != &x || q.d.p != nullptr) return 1;
+  Barrier b(3);
+  if (b.run() != 13) return 2;
+  Id a{7}, c{7}, d{8};
+  if (!(a == c) || (a == d)) return 3;
+  Allocator al;
+  int v = 5;
+  if (fwd_alloc(al, v) != 1) return 4;
+  return 42;
+}
+")
+    check_xcc_run(run_bitfield_vbase_align_inline 42 "
+struct Bf {
+  unsigned long long marked : 1;
+  unsigned long long type   : 2;
+  unsigned long long block  : 9;
+  unsigned long long page   : 45;
+  unsigned long long block2 : 7;
+  Bf(bool m, unsigned int t, unsigned short b, unsigned long long p)
+    : marked((unsigned long long)m & 1ULL),
+      type((unsigned long long)t & 3ULL),
+      block((unsigned long long)b & 0x1FFULL),
+      page((p >> 12) & ((1ULL << 45) - 1)),
+      block2(((unsigned long long)b >> 9) & 0x7FULL) {}
+};
+struct Dur {
+  long long r;
+  constexpr Dur(long long v = 0) : r(v) {}
+  Dur(const Dur &) = default;
+  ~Dur() = default;
+};
+static_assert(__is_trivially_destructible(Dur));
+static_assert(__is_trivially_copyable(Dur));
+struct VBase {
+  long long magic;
+  VBase() : magic(1234) {}
+  explicit operator bool() const { return magic == 1234; }
+};
+struct Mid : virtual public VBase {
+  long long pad;
+  Mid() : pad(7) {}
+};
+static unsigned long long dyn_seed() { return 4096ULL; }
+constexpr unsigned long long ctz_val(unsigned long long x) {
+  unsigned long long n = 0;
+  while (x && ((x & 1ULL) == 0ULL)) { x >>= 1; ++n; }
+  return n;
+}
+inline const unsigned long long g_page = dyn_seed();
+inline const unsigned long long g_bits = ctz_val(g_page);
+const unsigned long long g_entries = g_page / 8;
+int main() {
+  Bf bf(false, 1, 0x305, 0x12345000ULL);
+  if (bf.marked != 0 || bf.type != 1 || bf.block != 0x105 || bf.block2 != 1 || bf.page != 0x12345ULL) return 1;
+  bf.type = 2;
+  if (bf.type != 2 || bf.block != 0x105) return 2;
+  alignas(16) unsigned long long aligned_buf[2] = {1, 2};
+  if (((unsigned long long)&aligned_buf & 15ULL) != 0ULL) return 3;
+  Mid m;
+  if (!m) return 4;
+  VBase *vb = &m;
+  if (vb->magic != 1234) return 5;
+  if (g_page != 4096ULL || g_bits != 12ULL || g_entries != 512ULL) return 6;
+  return 42;
+}
+")
+    check_xcc_run(run_hidden_friend_decl 42 "
+namespace adl_only { void pick() = delete; }
+namespace ns {
+  enum class Code { ok = 42 };
+  int pick(Code c) { return (int)c; }
+  struct Tag {
+    int v;
+    friend bool operator==(const Tag &a, const Tag &b);
+    friend bool operator!=(const Tag &a, const Tag &b) { return !(a == b); }
+  };
+  bool operator==(const Tag &a, const Tag &b) { return a.v == b.v; }
+}
+int main() {
+  ns::Tag x{7}, y{8}, z{7};
+  if (x != z) return 1;
+  if (!(x != y)) return 2;
+  using adl_only::pick;
+  return pick(ns::Code::ok);
+}
+")
+    check_xcc_run(run_inherited_vbase_layout 42 "
+static int g_vb_ctor = 0, g_vb_dtor = 0;
+struct VBase {
+  long magic;
+  long pad[3];
+  VBase() : magic(1234) { ++g_vb_ctor; }
+  ~VBase() { ++g_vb_dtor; }
+};
+struct Stream : virtual public VBase {
+  long gcount;
+  Stream() : gcount(77) { this->magic += 10; }
+  ~Stream() { gcount = 0; }
+};
+struct FileStream : public Stream {
+  long buf[4];
+  FileStream() : Stream() { buf[0] = 99; this->magic += 100; }
+  ~FileStream() { buf[0] = 0; }
+};
+int main() {
+  {
+    FileStream f;
+    Stream *sp = &f;
+    VBase *vp = sp;
+    if (sp->gcount != 77) return 1;
+    if (f.buf[0] != 99) return 2;
+    if (vp->magic != 1344) return 3;
+    if ((char *)&f.gcount - (char *)&f != (long)sizeof(void *)) return 4;
+    if ((char *)&f.buf[0] - (char *)&f != (long)(2 * sizeof(void *))) return 5;
+    if ((char *)vp - (char *)&f != (long)(6 * sizeof(void *))) return 6;
+    if (g_vb_ctor != 1) return 7;
+  }
+  if (g_vb_dtor != 1) return 8;
+  return 42;
+}
+")
+    check_xcc_run(run_vbase_secondary_vtable 42 "
+struct Basic {
+  int val;
+  Basic(int v) : val(v) {}
+  virtual ~Basic() = default;
+  virtual bool switchable() const { return false; }
+  virtual int read_val(int bonus) const { return val + bonus; }
+};
+struct Switch : virtual public Basic {
+  bool use_global;
+  int custom;
+  Switch(int g, int c) : Basic(g), use_global(false), custom(c) {}
+  bool switchable() const override final { return true; }
+  int read_val(int bonus) const override final { return (use_global ? val : custom) + bonus; }
+};
+int main() {
+  Switch s(10, 35);
+  Basic *bp = &s;
+  if (!bp->switchable()) return 1;
+  if (bp->read_val(7) != 42) return 2;
+  s.use_global = true;
+  if (bp->read_val(5) != 15) return 3;
+  return bp->read_val(32);
+}
+")
+    check_xcc_run(run_batch13_cxx_features 42 "
+namespace std {
+  template<class T> struct tuple_size;
+  template<class T, T v> struct integral_constant { static constexpr T value = v; };
+}
+template<class T> struct Box { T v; };
+template<class T>
+struct Proxy {
+private:
+  int packed;
+public:
+  Proxy(int a, int b) : packed(a * 100 + b) {}
+  template<unsigned long N> int get() const { return N == 0 ? packed / 100 : packed % 100; }
+};
+namespace std {
+  template<class T> struct tuple_size<Proxy<T>> : integral_constant<unsigned long, 2> {};
+}
+namespace myns {
+  template<class T> struct Pair {
+  private:
+    int packed;
+  public:
+    Pair(int x, int y) : packed(x * 100 + y) {}
+    int get_raw() const { return packed; }
+  };
+  template<unsigned long N, class T> int get(const Pair<T> &p) {
+    return N == 0 ? p.get_raw() / 100 : p.get_raw() % 100;
+  }
+}
+namespace std {
+  template<class T> struct tuple_size<myns::Pair<T>> : integral_constant<unsigned long, 2> {};
+}
+struct Holder {
+  enum class Axis : unsigned char;
+  int dummy;
+  alignas(64) void (*cb)(void *);
+  int mid;
+  alignas(64) Box<long> aligned_box;
+  unsigned long get_sz() const { return sizeof(Proxy<int>); }
+};
+enum class Holder::Axis : unsigned char { X = 1, Y = 2 };
+struct Packed { unsigned char a, b, c, d; };
+static_assert(__has_unique_object_representations(Packed));
+static_assert(__builtin_offsetof(Holder, cb) % 64 == 0);
+static_assert(__builtin_offsetof(Holder, aligned_box) % 64 == 0);
+struct Vec2 {
+  int x, y;
+  Vec2 &operator+=(Vec2 o) { x += o.x; y += o.y; return *this; }
+};
+struct BitWrap {
+  unsigned char v;
+  operator unsigned char() const { return v; }
+};
+struct DetectOverload {
+  static int fn(int);
+  static int fn(double);
+};
+template<int (*)(int)> struct MatchFn {};
+template<class U> constexpr int pick(MatchFn<&U::fn> *, int) { return 1; }
+template<class U> constexpr int pick(...) { return 0; }
+static_assert(pick<DetectOverload>(0, 0) == 1);
+template<class T> T&& my_declval();
+template<class T> int take_late(T&&) { return 7; }
+template<class E> struct LateHolder {
+  template<class X> auto call(X x) -> decltype(take_late(my_declval<Late>())) {
+    (void)x; return take_late(Late{});
+  }
+private:
+  struct Late {};
+};
+template<class T> struct StrLike {
+  int len;
+  int size() const { return len; }
+  int find_it() const;
+};
+template<class T> int StrLike<T>::find_it() const { return this->size(); }
+struct Caller {
+  int k;
+  int run() {
+    auto lam = [this]() { StrLike<int> s{k}; return s.find_it(); };
+    return lam();
+  }
+};
+typedef int v4si __attribute__((vector_size(16)));
+typedef char v16qi __attribute__((vector_size(16)));
+int main() {
+  Proxy<int> p{10, 12};
+  const auto [pa, pb] = p;
+  myns::Pair<int> q{5, 6};
+  const auto [qx, qy] = q;
+  Vec2 v{1, 2};
+  v += {3, 4};
+  v4si va = {1, 2, 3, 4}, vb = {1, 9, 3, 8};
+  v4si vc = (va == vb);
+  v4si vd = __builtin_shufflevector(va, vb, 0, 5, 2, 7);
+  v16qi vm = {-1, 0, -1, 0, 0, 0, 0, 0, -1, 0, 0, 0, 0, 0, 0, -1};
+  int mask = __builtin_ia32_pmovmskb128(vm);
+  Holder h{};
+  BitWrap bw{2};
+  int sw = 0;
+  switch (bw) { case 2: sw = 1; break; default: sw = 0; }
+  LateHolder<int> lh;
+  Caller cal{3};
+  if (h.get_sz() != sizeof(int)) return 1;
+  if ((int)Holder::Axis::Y != 2) return 2;
+  if (vc[0] != -1 || vc[1] != 0 || vc[2] != -1 || vc[3] != 0) return 3;
+  if (vd[0] != 1 || vd[1] != 9 || vd[2] != 3 || vd[3] != 8) return 4;
+  if (mask != (1 | 4 | 256 | 32768)) return 5;
+  if (sw != 1) return 6;
+  if (lh.call(0) != 7) return 7;
+  if (cal.run() != 3) return 8;
+  // pa+pb=22, qx+qy=11, v.x+v.y=10 -> 22+11+10-1 = 42
+  return pa + pb + qx + qy + v.x + v.y - 1;
+}
+")
+    check_xcc_run(run_batch15_cxx_features 42 "
+template<class T> struct BaseAtom { T v; operator T() const { return v; } };
+template<class T> struct Atom : BaseAtom<T> { using BaseAtom<T>::operator T; };
+struct AlignTest {
+  int pad;
+  alignas(128) Atom<unsigned long> field;
+};
+static_assert(__builtin_offsetof(AlignTest, field) == 128);
+
+template<class T, T... Vs> struct int_seq {};
+template<unsigned long... Is> using idx_seq = int_seq<unsigned long, Is...>;
+template<class A> constexpr int sum_seq(const A&, idx_seq<>) { return 0; }
+template<class A, unsigned long I0, unsigned long... Is>
+constexpr int sum_seq(const A& a, idx_seq<I0, Is...>) {
+  return (int)I0 + sum_seq(a, idx_seq<Is...>{});
+}
+static_assert(sum_seq(0, idx_seq<1, 2, 3, 4>{}) == 10);
+
+struct AbbrHost {
+  bool decl_only(int& x, auto&& cb);
+  int add_one(auto x) const { return (int)x + 1; }
+};
+
+namespace adlns {
+  template<class F> int run_init(F&& f) { return f(); }
+  template<class T> struct Outer {
+    int go() { return run_init(Inner{}); }
+    struct Inner { typedef T val_t; int operator()() const { return 11; } };
+  };
+}
+
+namespace std {
+  template<class T> struct initializer_list {
+  private:
+    const T* p; unsigned long n;
+  public:
+    const T* begin() const { return p; }
+    const T* end() const { return p + n; }
+  };
+  template<class T> T my_max(initializer_list<T> il) {
+    T best = *il.begin();
+    for (const T* q = il.begin(); q != il.end(); ++q) if (*q > best) best = *q;
+    return best;
+  }
+}
+struct Tracker {
+  int unknown;
+  int get_best() const { return (std::my_max)({unknown, 7, 19}); }
+};
+
+int fn_try_block(int x) try { return x + 3; } catch (...) { return -1; }
+
+struct ImplNoexceptDtor { ~ImplNoexceptDtor() {} };
+struct ExplThrowDtor { ~ExplThrowDtor() noexcept(false) {} };
+struct HasThrowMember { ExplThrowDtor m; ~HasThrowMember() {} };
+template<class T> T& my_declval() noexcept;
+static_assert(noexcept(my_declval<ImplNoexceptDtor>().~ImplNoexceptDtor()));
+static_assert(!noexcept(my_declval<ExplThrowDtor>().~ExplThrowDtor()));
+static_assert(!noexcept(my_declval<HasThrowMember>().~HasThrowMember()));
+
+typedef short v8hi __attribute__((vector_size(16)));
+typedef int v4si __attribute__((vector_size(16)));
+typedef unsigned char v16qu __attribute__((vector_size(16)));
+int main() {
+  AbbrHost ah;
+  adlns::Outer<int> o;
+  Tracker tr{5};
+  v8hi a = {1, 2, 3, 4, -5, 6, 7, 8};
+  v8hi b = {10, 20, 30, 40, 2, 3, 1, 1};
+  v4si m = __builtin_ia32_pmaddwd128(a, b);
+  // m = {50, 250, 8, 15}
+  v8hi hi0 = {16384, -16384, 32767, 0, 0, 0, 0, 0};
+  v8hi hi1 = {16384, 16384, 2, 0, 0, 0, 0, 0};
+  v8hi mh = __builtin_ia32_pmulhw128(hi0, hi1);
+  // mh = {4096, -4096, 0, ...}
+  v4si s = __builtin_ia32_psradi128(m, 1);
+  // s = {25, 125, 4, 7}
+  v4si sh = __builtin_ia32_pshufd(s, 0x4e);
+  // sh = {4, 7, 25, 125}
+  v8hi p0 = {-10, 0, 50, 300, 1, 2, 3, 4};
+  v8hi p1 = {5, 6, 7, 8, 9, 10, 11, 260};
+  v16qu pk = __builtin_ia32_packuswb128(p0, p1);
+  if (m[0] != 50 || m[1] != 250 || m[2] != 8 || m[3] != 15) return 1;
+  if (mh[0] != 4096 || mh[1] != -4096 || mh[2] != 0) return 6;
+  if (s[0] != 25 || s[1] != 125 || s[2] != 4 || s[3] != 7) return 2;
+  if (pk[0] != 0 || pk[2] != 50 || pk[3] != 255 || pk[15] != 255) return 3;
+  if (sh[0] != 4 || sh[1] != 7 || sh[2] != 25 || sh[3] != 125) return 4;
+  if (tr.get_best() != 19) return 5;
+  if (fn_try_block(7) != 10) return 7;
+  // ah.add_one(30)=31 + o.go()=11 -> 42
+  return ah.add_one(30) + o.go();
+}
+")
+    # 11. -c TU: static function pointer passed to host C caller + constexpr char[] + dynamic new T[n]()
+    if(CMAKE_C_COMPILER AND UNIX AND NOT APPLE AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
+        set(f_cb "${OUT}/tu_static_cb.cpp")
+        set(o_cb "${OUT}/tu_static_cb.o")
+        set(c_cb "${OUT}/tu_static_cb_main.c")
+        set(bin_cb "${OUT}/tu_static_cb_bin")
+        file(WRITE "${f_cb}" "
+extern \"C\" void register_cb(int (*fn)(void));
+constexpr char kMsg[] = \"hello \" \"world\";
+static int run_cb() {
+  int cnt = 20;
+  unsigned char *p = new unsigned char[cnt]();
+  int z = 0;
+  for (int i = 0; i < cnt; ++i) { z += p[i]; p[i] = (unsigned char)i; }
+  int s2 = 0;
+  for (int i = 0; i < cnt; ++i) s2 += p[i];
+  delete[] p;
+  if (z != 0 || s2 != 190) return -1;
+  int sum = 0;
+  for (int i = 0; i < (int)(sizeof(kMsg) - 1); ++i) sum += kMsg[i];
+  return sum;
+}
+struct Reg { Reg() { register_cb(&run_cb); } };
+static Reg g_reg;
+")
+        file(WRITE "${c_cb}" "
+#include <stdlib.h>
+void *_Znam(unsigned long n) { return malloc(n); }
+void _ZdaPv(void *p) { free(p); }
+static int (*saved_fn)(void);
+void register_cb(int (*fn)(void)) { saved_fn = fn; }
+int main(void) {
+  if (!saved_fn) return 1;
+  int got = saved_fn();
+  const char *s = \"hello world\";
+  int want = 0;
+  for (int i = 0; s[i]; ++i) want += s[i];
+  return got == want ? 0 : 2;
+}
+")
+        execute_process(COMMAND "${XCC}" --cbcaot "${CBCAOT}" -c -o "${o_cb}" "${f_cb}"
+                        RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err TIMEOUT 60)
+        if(NOT rc EQUAL 0)
+            message(FATAL_ERROR "xcc_cxx_stream_regress(tu_static_cb): compile failed (${rc}):\n${out}${err}")
+        endif()
+        execute_process(COMMAND "${CMAKE_C_COMPILER}" -no-pie "${c_cb}" "${o_cb}" -o "${bin_cb}"
+                        RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err TIMEOUT 60)
+        if(NOT rc EQUAL 0)
+            message(FATAL_ERROR "xcc_cxx_stream_regress(tu_static_cb): link failed (${rc}):\n${out}${err}")
+        endif()
+        execute_process(COMMAND "${bin_cb}" RESULT_VARIABLE st OUTPUT_VARIABLE ro ERROR_VARIABLE re TIMEOUT 60)
+        if(NOT st EQUAL 0)
+            message(FATAL_ERROR "xcc_cxx_stream_regress(tu_static_cb): expected exit 0, got ${st}:\n${ro}${re}")
+        endif()
+        # 12. Two -c TUs with identically named static functions instantiating virtual templates on local lambdas must not collide
+        set(f_l1 "${OUT}/tu_lam1.cpp")
+        set(f_l2 "${OUT}/tu_lam2.cpp")
+        set(o_l1 "${OUT}/tu_lam1.o")
+        set(o_l2 "${OUT}/tu_lam2.o")
+        set(bin_ll "${OUT}/tu_lam_bin")
+        file(WRITE "${f_l1}" "
+struct Base { virtual int run() = 0; virtual ~Base() = default; };
+template<class F> struct Box : Base { F fn; Box(F f) : fn(f) {} int run() override { return fn(); } };
+static int helper_0() { auto lam = []() { return 19; }; Box<decltype(lam)> b(lam); Base *p = &b; return p->run(); }
+extern \"C\" int get_tu1() { return helper_0(); }
+")
+        file(WRITE "${f_l2}" "
+struct Base { virtual int run() = 0; virtual ~Base() = default; };
+template<class F> struct Box : Base { F fn; Box(F f) : fn(f) {} int run() override { return fn(); } };
+static int helper_0() { auto lam = []() { return 23; }; Box<decltype(lam)> b(lam); Base *p = &b; return p->run(); }
+extern \"C\" int get_tu1();
+extern \"C\" void __cxa_pure_virtual() {}
+int main() { return get_tu1() + helper_0(); }
+")
+        execute_process(COMMAND "${XCC}" --cbcaot "${CBCAOT}" -c -o "${o_l1}" "${f_l1}"
+                        RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err TIMEOUT 60)
+        if(NOT rc EQUAL 0)
+            message(FATAL_ERROR "xcc_cxx_stream_regress(tu_lam1): compile failed (${rc}):\n${out}${err}")
+        endif()
+        execute_process(COMMAND "${XCC}" --cbcaot "${CBCAOT}" -c -o "${o_l2}" "${f_l2}"
+                        RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err TIMEOUT 60)
+        if(NOT rc EQUAL 0)
+            message(FATAL_ERROR "xcc_cxx_stream_regress(tu_lam2): compile failed (${rc}):\n${out}${err}")
+        endif()
+        execute_process(COMMAND "${CMAKE_C_COMPILER}" -no-pie "${o_l1}" "${o_l2}" -o "${bin_ll}"
+                        RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err TIMEOUT 60)
+        if(NOT rc EQUAL 0)
+            message(FATAL_ERROR "xcc_cxx_stream_regress(tu_lam): link failed (${rc}):\n${out}${err}")
+        endif()
+        execute_process(COMMAND "${bin_ll}" RESULT_VARIABLE st OUTPUT_VARIABLE ro ERROR_VARIABLE re TIMEOUT 60)
+        if(NOT st EQUAL 42)
+            message(FATAL_ERROR "xcc_cxx_stream_regress(tu_lam): expected exit 42, got ${st}:\n${ro}${re}")
+        endif()
+    endif()
+    # Object layout and constant evaluation
+    check_xcc_run(primary_offset 42 [=[
+struct P {
+  int x;
+};
+struct D : P {
+  virtual int f() { return x; }
+};
+int call(D *p) { return p->f(); }
+int main() {
+  D d;
+  P *p = &d;
+  p->x = 42;
+  return call(&d);
+}
+]=])
+    check_xcc_run(nested_slot 42 [=[
+struct V1 {
+  int x;
+};
+struct V2 : virtual V1 {
+  int y;
+};
+struct W {
+  int z;
+};
+struct D : virtual V2, virtual W {};
+int main() {
+  D d;
+  d.z = 20;
+  d.x = 22;
+  return d.z + d.x;
+}
+]=])
+    check_xcc_run(diamond_copy 42 [=[
+struct V {
+  int v = 10;
+};
+struct A : virtual V {
+  int a = 11;
+};
+struct B : virtual V {
+  int b = 12;
+};
+struct D : A, B {
+  int d = 9;
+};
+int main() {
+  D x;
+  D y = x;
+  D z;
+  z = y;
+  return z.a + z.b + z.v + z.d;
+}
+]=])
+    check_xcc_run(c2_restore 42 [=[
+struct V {
+  int v;
+};
+struct Base {
+  Base() {}
+  virtual int f() { return 0; }
+};
+struct Mid : Base, virtual V {
+  Mid() { v = 42; }
+};
+struct Der : Mid {};
+int main() {
+  Der d;
+  return d.v;
+}
+]=])
+    check_xcc_run(fn_nttp 42 [=[
+int f(int x) { return x + 1; }
+template <int (*F)(int)> int apply(int n) { return F(n); }
+int main() { return apply<&f>(41); }
+]=])
+    check_xcc_run(pmf_nttp 42 [=[
+struct C {
+  int f() { return 42; }
+};
+template <int (C::*M)()> int apply(C *c) { return (c->*M)(); }
+int main() {
+  C c;
+  return apply<&C::f>(&c);
+}
+]=])
+    check_xcc_run(vbase_order 42 [=[
+int n;
+struct V1 {
+  V1() { n = n * 10 + 4; }
+};
+struct V2 : virtual V1 {
+  V2() { n = n * 10 + 2; }
+};
+struct D : virtual V2 {};
+int main() {
+  D d;
+  return n;
+}
+]=])
+    check_xcc_run(vbase_prefix 42 [=[
+struct V {
+  int x;
+};
+struct W {
+  int y;
+};
+struct P : virtual V, virtual W {};
+struct D : P, virtual W {};
+int get(P *p) { return p->x; }
+int main() {
+  D d;
+  d.x = 42;
+  d.y = 9;
+  return get(&d);
+}
+]=])
+    check_xcc_run(ebo_indirect 42 [=[
+struct E {};
+struct A : E {};
+struct B : E {};
+struct D : A, B {};
+static_assert(sizeof(D) == 2);
+int main() { return 42; }
+]=])
+    check_xcc_run(nua_align 42 [=[
+struct alignas(8) E {};
+struct D {
+  [[no_unique_address]] E a;
+  [[no_unique_address]] E b;
+};
+static_assert(sizeof(D) == 16);
+int main() { return 42; }
+]=])
+    check_xcc_run(secondary_chain 42 [=[
+struct A {
+  virtual int a() { return 0; }
+};
+struct B {
+  virtual int f() { return 1; }
+};
+struct M : A, B {
+  int x;
+  int f() override { return x; }
+};
+struct D : M {};
+int get(B *p) { return p->f(); }
+int main() {
+  D d;
+  d.x = 42;
+  return get(&d);
+}
+]=])
+    check_xcc_run(secondary_override 42 [=[
+struct A {
+  virtual int a() { return 0; }
+};
+struct B {
+  virtual int f() { return 1; }
+};
+struct M : B {
+  int x;
+  int f() override { return x; }
+};
+struct D : A, M {};
+int get(B *p) { return p->f(); }
+int main() {
+  D d;
+  d.x = 42;
+  return get(&d);
+}
+]=])
+    check_xcc_run(global_vptr 42 [=[
+struct A {
+  virtual int f() { return 42; }
+};
+A a;
+int get(A *p) { return p->f(); }
+int main() { return get(&a); }
+]=])
+    check_cxx(new_box 0 "" [=[
+template <class T> struct Box {
+  int x = 42;
+};
+int main() {
+  auto p = new Box<int[4]>();
+  return p->x;
+}
+]=])
+    check_cxx(new_multi 1 "constant expression" [=[
+int main() {
+  int n = 2;
+  auto p = new int[n][4];
+  return 0;
+}
+]=])
+    check_cxx(bad_strlen 1 "constant expression" [=[
+static_assert(__builtin_strlen("x" + 3) == 0);
+int main() { return 0; }
+]=])
+    check_xcc_run(deduce_get 42 [=[
+namespace std {
+template <class T> struct tuple_size;
+}
+struct S {
+  int x;
+};
+namespace std {
+template <> struct tuple_size<S> {
+  static constexpr unsigned long value = 1;
+};
+} // namespace std
+template <unsigned long I, class T> int get(T s) { return s.x; }
+int main() {
+  S s{42};
+  auto [a] = s;
+  return a;
+}
+]=])
+    check_xcc_run(ebo_nonempty 42 [=[
+struct E {};
+struct A : E {};
+struct B : E {
+  int b;
+};
+struct D : A, B {};
+static_assert(sizeof(D) == 8);
+int main() { return 42; }
+]=])
+    check_xcc_run(ebo_virtual 42 [=[
+struct E {};
+struct A : E {};
+struct D : A, virtual E {};
+static_assert(sizeof(D) == 16);
+int main() { return 42; }
+]=])
+    check_xcc_run(diamond_eq 42 [=[
+struct V {
+  int v = 10;
+  bool operator==(const V &) const = default;
+};
+struct A : virtual V {
+  int a = 11;
+  bool operator==(const A &) const = default;
+};
+struct B : virtual V {
+  int b = 12;
+  bool operator==(const B &) const = default;
+};
+struct D : A, B {
+  bool operator==(const D &) const = default;
+};
+int main() {
+  D x;
+  D y = x;
+  if (!(y == x))
+    return 1;
+  y.v = 0;
+  return y == x ? 2 : 42;
+}
+]=])
+    check_xcc_run(sibling_override 42 [=[
+struct A {
+  virtual int f() { return 1; }
+};
+struct B {
+  virtual int f() { return 42; }
+};
+struct D : A, B {};
+int get(B *p) { return p->f(); }
+int main() {
+  D d;
+  return get(&d);
+}
+]=])
+
+    if(CC)
+        # A nested array type still needs the scalar allocator. Provide only that symbol.
+        file(WRITE "${OUT}/scalar.c" "static int value; void *_Znwm(unsigned long n) { return &value; }")
+        execute_process(COMMAND "${XCC}" --cbcaot "${CBCAOT}" -c -o "${OUT}/box.o"
+                        "${OUT}/new_box.cpp" COMMAND_ERROR_IS_FATAL ANY TIMEOUT 60)
+        execute_process(COMMAND "${CC}" -no-pie "${OUT}/box.o" "${OUT}/scalar.c"
+                        -o "${OUT}/box" COMMAND_ERROR_IS_FATAL ANY TIMEOUT 60)
+        execute_process(COMMAND "${OUT}/box" RESULT_VARIABLE st TIMEOUT 60)
+        if(NOT st EQUAL 42)
+            message(FATAL_ERROR "new_box expected exit 42, got ${st}")
+        endif()
+
+        # The secondary entry must adjust this before calling the other translation unit.
+        file(WRITE "${OUT}/derived.cpp" [=[
+struct A {
+  virtual int a() { return 1; }
+};
+struct B {
+  virtual int f() { return 2; }
+};
+struct D : A, B {
+  int x;
+  int f() override;
+};
+struct E {
+  int x;
+};
+constexpr E e0{21};
+E e1 = e0;
+int main() {
+  D d;
+  d.x = 21;
+  B *p = &d;
+  return p->f() + e1.x;
+}
+]=])
+        file(WRITE "${OUT}/override.cpp" [=[
+struct A {
+  virtual int a() { return 1; }
+};
+struct B {
+  virtual int f() { return 2; }
+};
+struct D : A, B {
+  int x;
+  int f() override;
+};
+int D::f() { return x; }
+]=])
+        foreach(unit derived override)
+            execute_process(COMMAND "${XCC}" --cbcaot "${CBCAOT}" -c -o "${OUT}/${unit}.o"
+                            "${OUT}/${unit}.cpp" COMMAND_ERROR_IS_FATAL ANY TIMEOUT 60)
+        endforeach()
+        execute_process(COMMAND "${CC}" -no-pie "${OUT}/derived.o" "${OUT}/override.o"
+                        -o "${OUT}/linked_override" COMMAND_ERROR_IS_FATAL ANY TIMEOUT 60)
+        execute_process(COMMAND "${OUT}/linked_override" RESULT_VARIABLE st TIMEOUT 60)
+        if(NOT st EQUAL 42)
+            message(FATAL_ERROR "linked_override expected exit 42, got ${st}")
+        endif()
+    endif()
 endif()

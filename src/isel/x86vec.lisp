@@ -26,7 +26,9 @@
 ;;;; tries: the core vocabulary's lane identities, true on any host (tile.lisp,
 ;;;; LANE-ALTERNATIVES, proved in tests/isel/spux86l.lisp and checked with ucas
 ;;;; over their domains; the float lanes' NaN rules on the exact lane tiles,
-;;;; fexact.lisp), and x86's own comparison masks.
+;;;; fexact.lisp), x86's own comparison masks, and a bitwise function of up to
+;;;; three values as the truth table of the form that computes any such function
+;;;; (VPTERNLOGD, X86-TERN-ALTERNATIVES).
 
 (in-package :isel)
 
@@ -133,16 +135,6 @@
   (defvar *x86-lane-norm-memos* nil
     "while X86-VEC-LANE-COVER runs, (w uwidth-leaf canon-memo strip-memo) reused across X86-LANE-ALTERNATIVES")
 
-  (defun x86-lane-canonicalize (e w &optional (memo (make-hash-table :test 'eq)))
-    "E with full-lane bit-fields above bit 0 written as wrapped right shifts,
-     matching VMAP-spelled lane bodies"
-    (dag-rewrite (lambda (x walk)
-                   (cond ((and (eq (car x) 'bit-field) (integerp (third x))
-                               (eql (fourth x) w) (> (third x) 0))
-                          (values `(wrap ,w (ash ,(funcall walk (second x)) ,(- (third x)))) t))
-                         (t (values nil nil))))
-                 e memo))
-
   (defun x86-lane-fits-p (x w)
     "Does X statically fit in W unsigned bits via leaf/constant/bitwise/if structure
      (preserving (wrap W (ash ...)) for shift templates)?"
@@ -155,18 +147,6 @@
            (and (x86-lane-fits-p (third x) w) (x86-lane-fits-p (fourth x) w)))
           ((and (eq (car x) 'wrap) (eql (second x) w) (= (length x) 3)) t)
           (t nil)))
-
-  (defun x86-strip-lane-wrap (e w &optional (memo (make-hash-table :test 'eq)))
-    "E with redundant (wrap W y) wrappers removed where Y statically fits in
-     W bits without stripping (wrap W (ash ...)), preserving (sext W (wrap W ...))"
-    (dag-rewrite (lambda (x walk)
-                   (cond ((and (eq (car x) 'sext) (eql (second x) w) (= (length x) 3))
-                          (values x t))
-                         ((and (eq (car x) 'wrap) (eql (second x) w) (= (length x) 3))
-                          (let ((y (funcall walk (third x))))
-                            (values (if (x86-lane-fits-p y w) y `(wrap ,w ,y)) t)))
-                         (t (values nil nil))))
-                 e memo))
 
   (defun x86-lane-body (f w &optional (forms (isa.x86:x86f-body f)))
     "-> the lane parameters (its xmm operands it reads, then its immediates)
@@ -188,11 +168,11 @@
           (let ((e (cdr (assoc (first dest) env))) (body nil))
             (dotimes (k (floor *x86-vec-bits* w))
               (let ((l (let* ((*uwidth-leaf* outer-uwidth)
-                              (s (simp (search-shape (x86-lane-canonicalize
+                              (s (simp (search-shape (lane-canonicalize
                                                       (x86-lane-rename (lane-field e (* k w) w vecs imms) vecs k w)
                                                       w)))))
                          (let ((*uwidth-leaf* (lambda (x) (if (member x vecs) w (and outer-uwidth (funcall outer-uwidth x))))))
-                           (x86-strip-lane-wrap s w)))))
+                           (strip-lane-wrap s w #'x86-lane-fits-p)))))
                 (if (= k 0) (setq body l) (unless (equal l body) (throw 'not-lanes nil)))))
             (when (or (free-flags-p body) (mentions-name-p body "UNDEFINED")) (throw 'not-lanes nil))
             (let ((lanes (remove-if-not (lambda (v) (mentions-p body (list v))) vecs)))
@@ -560,28 +540,50 @@
   (defun x86-vec-tiles ()
     "the lane views of the :v128 tiles (X86-TILES): one tile per lane body,
      the same form, its result and operands lanes of that width"
-    (let ((tiles (x86-tiles)))
-      (unless (eq (car *x86-vec-tiles*) tiles)
-        (setq *x86-vec-tiles*
-              (cons tiles
-                    (append
-                     (loop for tl in tiles
-                           append (loop for (w params body okinds) in (getf tl :lanes)
-                                        for exact = (x86-exact-lane-body body params)
-                                        collect (list :op (getf tl :op) :rkind (lane-kind w)
-                                                      :params params :okinds okinds :body body
-                                                      :finite (getf tl :finite))
-                                        ;; beside it, a sum's, a difference's, a product's or a quotient's exact
-                                        ;; lane (x86's NaN rule), no :finite; a plan of either is proved by the
-                                        ;; :v128 tile's body, exact (X86-FLOAT-TILES)
-                                        when exact
-                                          collect (list :op (getf tl :op) :rkind (lane-kind w)
-                                                        :params params :okinds okinds :body exact :exact t)))))))
-      (cdr *x86-vec-tiles*)))
+    (kept-for *x86-vec-tiles* ((tiles (x86-tiles)))
+      (append
+       (loop for tl in tiles
+             append (loop for (w params body okinds) in (getf tl :lanes)
+                          for exact = (x86-exact-lane-body body params)
+                          collect (list :op (getf tl :op) :rkind (lane-kind w)
+                                        :params params :okinds okinds :body body
+                                        :finite (getf tl :finite))
+                          ;; beside it, a sum's, a difference's, a product's or a quotient's exact
+                          ;; lane (x86's NaN rule), no :finite; a plan of either is proved by the
+                          ;; :v128 tile's body, exact (X86-FLOAT-TILES)
+                          when exact
+                            collect (list :op (getf tl :op) :rkind (lane-kind w)
+                                          :params params :okinds okinds :body exact :exact t))))))
 
   (defun x86-vec-width-tiles (w)
-    "the lane tiles of width W"
-    (remove-if-not (lambda (tl) (eq (getf tl :rkind) (lane-kind w))) (x86-vec-tiles)))
+    "the lane tiles of width W, first those of a truth table (X86-TERN-TILES) where the search has their form"
+    (flet ((wide (tiles) (remove-if-not (lambda (tl) (eq (getf tl :rkind) (lane-kind w))) tiles)))
+      (append (wide (x86-tern-held)) (wide (x86-vec-tiles)))))
+
+  ;; ---- a bitwise function of three values as its truth table (core/truthtable.lisp; VPTERNLOGD) ----
+
+  (defvar *x86-tern-tiles* nil "KEPT-FOR of X86-TERN-TILES")
+  (defvar *x86-tern-held* nil "KEPT-FOR of X86-TERN-HELD")
+  (defvar *x86-vec-wide-tiles* nil "KEPT-FOR of X86-VEC-WIDE-TILES")
+
+  (defun x86-tern-tiles ()
+    (kept-for *x86-tern-tiles* ((tiles (x86-tiles))) (tern-tiles tiles)))
+
+  (defun x86-tern-held ()
+    "those of X86-TERN-TILES whose form the search has (*TILE-SOURCE*): a host table of fewer tiles has none"
+    (kept-for *x86-tern-held* ((tern (x86-tern-tiles)) (tiles (and tern (funcall *tile-source*)))) (tiles-held tern tiles)))
+
+  (defun x86-vec-wide-tiles ()
+    (kept-for *x86-vec-wide-tiles* ((tiles (x86-ymm-tiles))) (tern-wide-tiles tiles)))
+
+  (defun x86-lane-in-p (x w)
+    (or (x86-lane-fits-p x w) (let ((u (lane-uwidth x))) (and u (<= u w)))))
+
+  (defun x86-tern-alternatives (x w)
+    "TERN-ALTERNATIVES of X where the search has a tile of one (X86-VEC-WIDTH-TILES' first)"
+    (let ((body (getf (first (funcall *tile-source*)) :body)))
+      (when (and (consp body) (eq (car body) 'tern-lane))
+        (tern-alternatives x w (lambda (y) (or (static-p y) (lane-constant-p y))) #'x86-lane-in-p))))
 
   ;; ---- the cover's hooks --------------------------------------------------------------
 
@@ -593,7 +595,8 @@
   (defun x86-lane-alternatives (expr kind)
     "the other spellings of EXPR as a lane of KIND: the core vocabulary's lane identities (tile.lisp,
      LANE-ALTERNATIVES; the float lanes' NaN rules read from the exact lane tiles, fexact.lisp), with x86's
-     comparison masks (X86-LANE-CMP-ALTERNATIVES) where the float rules are, deduplicated under lane width W"
+     comparison masks (X86-LANE-CMP-ALTERNATIVES) where the float rules are and its truth tables
+     (X86-TERN-ALTERNATIVES), deduplicated under lane width W"
     (let ((w (lane-kind-width kind)))
       (when (and w (consp expr))
         (let* ((outer *uwidth-leaf*)
@@ -609,12 +612,12 @@
                (core (mapcar (lambda (r)
                                (if *lane-leaves*
                                    (if cmemo
-                                       (x86-strip-lane-wrap (x86-lane-canonicalize r w (third cmemo)) w (fourth cmemo))
-                                       (x86-strip-lane-wrap (x86-lane-canonicalize r w) w))
+                                       (strip-lane-wrap (lane-canonicalize r w (third cmemo)) w #'x86-lane-fits-p (fourth cmemo))
+                                       (strip-lane-wrap (lane-canonicalize r w) w #'x86-lane-fits-p))
                                    r))
                              ;; with a sign-bit count as a leading-zero count (bytefn.lisp: VPLZCNTD, no CLS)
                              (append (lane-alternatives expr w nil) (cls-alternatives expr w))))
-               (host (append (x86-lane-host-alternatives expr w) (fexact-nan-blind expr w))))
+               (host (append (x86-lane-host-alternatives expr w) (x86-tern-alternatives expr w) (fexact-nan-blind expr w))))
           (remove-duplicates (remove expr (append host core) :test #'equal) :test #'equal)))))
 
   ;; ---- a byte gather (the :lane-cover too) ---------------------------------------------
@@ -648,23 +651,19 @@
   (defun x86-splat-tiles ()
     "((tile w) ...): the :v128 tiles of one :v128 operand each of whose
      w-bit lanes is that operand's lane 0"
-    (let ((tiles (x86-tiles)))
-      (unless (eq (car *x86-splat-tiles*) tiles)
-        (setq *x86-splat-tiles*
-              (cons tiles
-                    (loop for tl in tiles
-                          for f = (and (symbolp (getf tl :op)) (eq (getf tl :rkind) :v128)
-                                       (equal (getf tl :okinds) '(:v128)) (null (getf tl :lanes))
-                                       (isa.x86:find-x86-form (getf tl :op)))
-                          for bytes = (and f (x86-form-bytes f nil))
-                          for src = (first (getf tl :params))
-                          for w = (and bytes
-                                       (loop for w in *lane-widths*
-                                             when (loop for k below 16 for b in bytes
-                                                        always (equal b `(bit-field ,src ,(* 8 (mod k (floor w 8))) 8)))
-                                               return w))
-                          when w collect (list tl w)))))
-      (cdr *x86-splat-tiles*)))
+    (kept-for *x86-splat-tiles* ((tiles (x86-tiles)))
+      (loop for tl in tiles
+            for f = (and (symbolp (getf tl :op)) (eq (getf tl :rkind) :v128)
+                         (equal (getf tl :okinds) '(:v128)) (null (getf tl :lanes))
+                         (isa.x86:find-x86-form (getf tl :op)))
+            for bytes = (and f (x86-form-bytes f nil))
+            for src = (first (getf tl :params))
+            for w = (and bytes
+                         (loop for w in *lane-widths*
+                               when (loop for k below 16 for b in bytes
+                                          always (equal b `(bit-field ,src ,(* 8 (mod k (floor w 8))) 8)))
+                                 return w))
+            when w collect (list tl w))))
 
   (defun x86-vec-splat-cover (expr kind leaves memo)
     "-> cost and plan of EXPR, (vsplat w X) with X not known at translation,
@@ -709,7 +708,7 @@
                             (and hi (list :op (getf por :op) :v128 '(:v128 :v128) lo hi)))))
         (when lane
           (let ((eo (vec-even-odd-plan w params body lane arg-plans)) (best nil) (bc nil))
-            (dolist (plan (list (and (not (and eo (< w 32))) (halves)) eo (vec-wide-plan w lane arg-plans tiles (x86-ymm-tiles) *tile-cost*))
+            (dolist (plan (list (and (not (and eo (< w 32))) (halves)) eo (vec-wide-plan w lane arg-plans tiles (x86-vec-wide-tiles) *tile-cost*))
                           (values bc best))
               (when plan
                 ;; its subplans priced once each, as a variant's are (tile.lisp's WALK-SHARED)
@@ -908,11 +907,8 @@
 
   (defun x86-byte-lookup-tile ()
     "the byte lookup tile (X86-BYTE-LOOKUP-TILE-P) of the x86 tiles, VEX before legacy SSE, then the cheapest"
-    (let ((tiles (x86-tiles)))
-      (unless (eq (car *x86-byte-lookup-cache*) tiles)
-        (setq *x86-byte-lookup-cache*
-              (cons tiles (x86-pick-special (remove-if-not #'x86-byte-lookup-tile-p tiles)))))
-      (cdr *x86-byte-lookup-cache*)))
+    (kept-for *x86-byte-lookup-cache* ((tiles (x86-tiles)))
+      (x86-pick-special (remove-if-not #'x86-byte-lookup-tile-p tiles))))
 
   (defun x86-vec-nibble-cover (parts leaves memo)
     "-> cost and plan of a unary map of byte lanes PARTS (w params body args) as two nibble lookups and a lane

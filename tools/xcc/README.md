@@ -101,9 +101,10 @@ each to a multiple of 8 (what an ahead-of-time object exports, and the
 signature by which a host calls a function whose address it was given). With
 `--native` the data starts on the 4096-byte page after the code's last word,
 zeros between (flags bit 1), so that no data shares a page with code. An object with static storage that nothing
-initialises has its place in those zeroed bytes, from a 64-byte boundary after
-the words: the image holds their size, not their zeros (an object aligned to
-more than 64 bytes there is refused). The entry is `__xcc_start` (`libc/start.c`, which calls
+initialises has its place in those zeroed bytes, after the image words and thread initialisers.
+Their start is rounded up to the largest alignment they need (at least 64
+bytes, up to 4096). The zeroed byte count includes this padding, so neither
+the padding nor the objects take file space. The entry is `__xcc_start` (`libc/start.c`, which calls
 `main` and `exit`), so the files must hold it; without it the program is
 refused, but with `--native`, where the entry is then 0: an image the host
 enters through its functions ("Ahead of time"). `--exe` takes no `--tree`,
@@ -897,9 +898,9 @@ The aim: a dist (`tools/dist/dist.sh`) makes a kit where no `cc`, `gcc` or
   the xcc beside the program, else one on the `PATH` (`tools/gui/prog.h`).
   A compiler of the `PATH` that makes no program is named and passed over.
   With xcc it links with `-static`, xcc's own C library. A kit by xcc is made
-  and run on x86-64 Linux; on Windows it is refused, as xcc has no
-  `windows.h` (#4410), on arm64 Linux it stops at ctil1 (#4436), and macOS
-  has not been tried. The build knows
+  and run on x86-64 Linux and x86-64 Windows (using the bundled `sdk/`
+  headers and import libraries); on arm64 Linux it stops at ctil1 (#4436), and
+  macOS has not been tried. The build knows
   xcc by its `--version` as `XCC` (`cmake/xccid.cmake`'s id).
 - `dist.sh` puts `cbcaot`, its runtime `cbcaot_exe` and the library (`libc/`)
   beside xcc for x86-64 and arm64 on Linux, Windows and macOS (its head names
@@ -1058,6 +1059,10 @@ All planned Track 3 roadmap items (`C3`–`R3`, `P1`, `X1`, `N2b`/`N2c`, `N3b`, 
   the baseline too, `xcc_c7_march`; on `aarch64-aapcs`, `-march=native`,
   `-march=armv8-a` and `-mtune=native` resolve to the ARMv8.0-A baseline
   with its `__ARM_FEATURE_*` macros, `xcc_march`);
+- On Linux and Android AArch64, `xcc --host-cpu` shares the configure
+  probe for hardware capabilities, SVE length and tagged addresses.
+  `xcc -static --aot-shared` uses the bundled C library and asks the
+  AArch64 ELF linker for a library with the shared runtime entry point;
 - AArch64 shared libraries and distribution: `cbcaot_a64 --shared OUT`
   writes an AArch64 ELF64 `ET_DYN` exporting `cbc_aot_main(argc, argv,
   envp)` with `DT_NEEDED` (`libcbcaot_lib_a64.so`), GOT/PLT stubs (with

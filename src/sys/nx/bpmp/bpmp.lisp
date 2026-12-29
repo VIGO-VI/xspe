@@ -13,17 +13,18 @@
 ;;;; The payload starts as RCM leaves it: the CPU at reset (Supervisor mode,
 ;;;; ARM state, IRQ and FIQ masked) with the pc at the payload, 4001_0000h.
 ;;;;
-;;;; The CCPLEX (sys/nx/ccplex) runs beside it: an instruction of each of its
-;;;; running cores for each of the BPMP's (CCPLEX-STEP); then one of the APE's
-;;;; ADSP, a Cortex-A9 (sys/nx/adsp, ADSP-STEP), when it runs. The a32 bus is
-;;;; the ADSP's (ADSP-READ-ANY, ADSP-WRITE-ANY) while *APE-MASTER* is 1.
+;;;; The CCPLEX (sys/nx/ccplex) runs beside it: *CCPLEX-RATE* instructions of
+;;;; each of its running cores for each of the BPMP's (default 1: a model of
+;;;; speed, not a cycle count); then one of the APE's ADSP, a Cortex-A9
+;;;; (sys/nx/adsp, ADSP-STEP), when it runs. The a32 bus is the ADSP's
+;;;; (ADSP-READ-ANY, ADSP-WRITE-ANY) while *APE-MASTER* is 1.
 ;;;;
 ;;;; Time: the machine's microseconds (the TMR, the RTC, the display's
 ;;;; frames) follow the instructions run, +INSNS-PER-US+ to the microsecond:
 ;;;; not the BPMP's 408 MHz (its cycles are not modelled), a rate that keeps
 ;;;; a driver's waits short in instructions. A frame of the run loop is the
-;;;; display's, 16 667 µs; at its end the DC's window A, if it shows a
-;;;; picture, goes to the presenter turned as the console's panel is
+;;;; display's, 16 667 µs; at its end the DC's windows A to D, composed, if
+;;;; they show a picture, go to the presenter turned as the console's panel is
 ;;;; mounted (BPMP-SHOW).
 ;;;;
 ;;;; An exception the payload raises (an undefined instruction, an SVC, an
@@ -240,9 +241,30 @@
       (bpmp-say-words from)))
   nil)
 
-(defun bpmp-step-one (limit)
-  "one single step of the BPMP, CCPLEX, ADSP and SoC clock"
-  (declare (type u64 limit))
+(defun bpmp-ccplex-step-tick ()
+  "one BPMP tick of the CCPLEX, single-stepped: *CCPLEX-RATE* calls to CCPLEX-STEP, stopping on PMC reset"
+  (let ((k (max 1 *ccplex-rate*)))
+    (declare (type u32 k))
+    (if (= k 1)
+        (ccplex-step)
+        (dotimes (i k)
+          (declare (ignore i))
+          (ccplex-step)
+          (when (/= *soc-pmc-reset-req* 0) (return)))))
+  nil)
+
+(defun bpmp-ccplex-tick ()
+  "one BPMP tick of the CCPLEX, using stretches and quiet skips when *CCPLEX-RATE* > 1"
+  (let ((k (max 1 *ccplex-rate*)))
+    (declare (type u32 k))
+    (if (= k 1)
+        (ccplex-step)
+        (ccplex-run-tick k)))
+  nil)
+
+(defun bpmp-step-body (limit fast)
+  "one BPMP tick of the BPMP, CCPLEX (*CCPLEX-RATE* steps), ADSP and SoC clock; FAST 1 uses stretches/quiet skips"
+  (declare (type u64 limit) (type u8 fast))
   (let ((c *bpmp*))
     (if-guest-profile
       (if (= (bpmp-sync-lines) 0)
@@ -250,7 +272,7 @@
           (guest-prof-halt bpmp 1))
       (when (= (bpmp-sync-lines) 0)
         (bpmp-exec-insn c)))
-    (ccplex-step)
+    (if (= fast 1) (bpmp-ccplex-tick) (bpmp-ccplex-step-tick))
     (adsp-step)
     (when (/= *soc-pmc-reset-req* 0)
       (bpmp-say-reset)
@@ -264,28 +286,16 @@
     (when (and (/= limit 0) (>= *bpmp-insns* limit)) (setq *bpmp-stop* 1)))
   nil)
 
+(defun bpmp-step-one (limit)
+  "one single step of the BPMP, CCPLEX, ADSP and SoC clock"
+  (declare (type u64 limit))
+  (bpmp-step-body limit 0))
+
 ;;; ---- waiting loops (core/waitturn.lisp): one turn run and proved, the others counted ---------------
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (defun bpmp-arm-expanded (isa form)
-    "FORM with ISA.A32's own macros, FEATURE-CASE, INSN-PC, MODEL-VALUE and MODEL-HAS expanded for ISA,
-     keeping BRANCH-TO (core/waitturn.lisp)"
-    (let ((*isa-context* isa) (pkg (find-package :isa.a32)))
-      (labels ((walk (x)
-                 (cond ((or (atom x) (eq (car x) 'quote) (cdr (last x))) x)
-                       ((member (car x) '(let let*))
-                        (list* (car x)
-                               (mapcar (lambda (b) (if (consp b) (list (first b) (walk (second b))) b))
-                                       (second x))
-                               (mapcar #'walk (cddr x))))
-                       ((or (member (car x) '(feature-case insn-pc model-value model-has))
-                            (and (symbolp (car x)) (eq (symbol-package (car x)) pkg)
-                                 (not (eq (car x) 'branch-to)) (macro-function (car x))))
-                        (walk (macroexpand-1 x)))
-                       (t (mapcar #'walk x)))))
-        (walk form))))
-  (defun bpmp-a32-expanded (form) (bpmp-arm-expanded 'isa.a32::a32-arm7tdmi form))
-  (defun bpmp-t16-expanded (form) (bpmp-arm-expanded 'isa.a32::t16-arm7tdmi form)))
+  (defun bpmp-a32-expanded (form) (arm-wait-expanded 'isa.a32::a32-arm7tdmi form))
+  (defun bpmp-t16-expanded (form) (arm-wait-expanded 'isa.a32::t16-arm7tdmi form)))
 
 ;; ARM-EXCEPTION-RETURN appears in DP-WRITE for Rd=15 with S=1; BPMP-WAIT-INSN-OK-P rejects Rd=15 S=1
 ;; statically in A32 and BPMP-WAIT-STEP breaks on any CPSR.M change, so mode banks/SPSR never move.
@@ -385,22 +395,62 @@
   :quiet-others (if (and (= (bpmp-ccplex-all-quiet-p) 1) (= (adsp-quiet-p) 1)) 1 0)
   :pc-bits 32)
 
+(defun bpmp-run-beside (most)
+  "the main cores and an ADSP that works, step by step, up to MOST ticks, to a change of *SOC-HALT-GEN* or until the
+   ADSP is seen to wait (ADSP-STEP-LOOKING) -> the ticks done"
+  (declare (type u32 most))
+  (let ((hgen *soc-halt-gen*) (ran 0))
+    (declare (type u64 hgen) (type u32 ran))
+    (loop
+      (bpmp-ccplex-tick)
+      (adsp-step-looking)
+      (setq ran (+ ran 1))
+      (when (or (>= ran most) (/= *soc-halt-gen* hgen) (= *adsp-look* 2)) (return)))
+    ran))
+
+(defun bpmp-count-steps (n limit)
+  "N steps passed, at most to the microsecond's end; a restart that one of them asked for is made first, and they are 1"
+  (declare (type u32 n) (type u64 limit))
+  (when (/= *soc-pmc-reset-req* 0)
+    (bpmp-say-reset)
+    (soc-pmc-reboot)
+    (nx-cpu-direct-reset)
+    (setq n 1))
+  (setq *bpmp-insns* (+ *bpmp-insns* n)
+        *bpmp-tick* (+ *bpmp-tick* n))
+  (when (>= *bpmp-tick* +insns-per-us+)
+    (setq *bpmp-tick* 0)
+    (soc-advance 1))
+  (when (and (/= limit 0) (>= *bpmp-insns* limit)) (setq *bpmp-stop* 1))
+  nil)
+
 (defun bpmp-run-halted (limit)
-  "fast path while BPMP is FLOW-halted with no pending COP IRQ/FIQ, no pending exception/reset, and quiet ADSP:
+  "fast path while BPMP is FLOW-halted with no pending COP IRQ/FIQ, no pending exception/reset. An ADSP that runs
+   (ADSP-LIVE-P) steps beside the main cores (BPMP-RUN-BESIDE) until it waits; then its steps are counted, up to a
+   timer of its own, and it takes the step in which something reached it. Else, and with a quiet ADSP:
    - all four CCPLEX cores off and synced: jump straight to the next SoC event, frame or limit;
    - all four CCPLEX cores quiet (WFI/WFE/off): prove one step quiet and skip the rest of the microsecond;
    - CCPLEX active: CCPLEX-RUN up to the microsecond boundary, leaving on *SOC-HALT-GEN*."
   (declare (type u64 limit))
   (let ((c *bpmp*)
-        (rem (- +insns-per-us+ *bpmp-tick*)))
-    (declare (type u32 rem))
+        (live (if (= (adsp-quiet-p) 1) 0 1))
+        (rem (- +insns-per-us+ *bpmp-tick*))
+        (k (max 1 *ccplex-rate*)))
+    (declare (type u32 live rem k))
     (setf (arm-irq-line c) 0 (arm-fiq-line c) 0)
     (when (/= limit 0)
       (let ((left (- limit *bpmp-insns*)))
         (declare (type u64 left))
         (when (< left rem) (setq rem (wrap 32 left)))))
+    (when (= live 1)
+      (let ((left (adsp-wait-left rem)))
+        (declare (type u32 left))
+        (when (= left 0)
+          (bpmp-count-steps (bpmp-run-beside rem) limit)
+          (return-from bpmp-run-halted nil))
+        (setq rem left)))
     ;; Case 1: all four CCPLEX cores off and synced -> skip whole microseconds up to next SoC event, or finish tick
-    (when (and (= *bpmp-off-valid* 1) (= *bpmp-off-gen* *soc-halt-gen*) (= (bpmp-ccplex-off-p) 1))
+    (when (and (= live 0) (= *bpmp-off-valid* 1) (= *bpmp-off-gen* *soc-halt-gen*) (= (bpmp-ccplex-off-p) 1))
       (when (= *bpmp-tick* 0)
         (let ((max-us (- *bpmp-next-frame* *soc-us*)))
           (declare (type u64 max-us))
@@ -425,7 +475,7 @@
       (when (and (/= limit 0) (>= *bpmp-insns* limit)) (setq *bpmp-stop* 1))
       (return-from bpmp-run-halted nil))
     ;; Case 2: all four CCPLEX cores quiet (WFI/WFE/off) -> run one step to confirm and skip rest of the microsecond
-    (when (and (> rem 1) (= (bpmp-ccplex-all-quiet-p) 1))
+    (when (and (or (> rem 1) (> k 1)) (= (bpmp-ccplex-all-quiet-p) 1))
       (let ((cgen (soc-counter-gen))
             (tgen (isa.a64:a64-timer-gen))
             (touch *soc-touch-gen*)
@@ -445,24 +495,58 @@
                  (= (bpmp-ccplex-events) ev) (= (bpmp-ccplex-all-quiet-p) 1)
                  (= (isa.a64:a64-pc (aref *ccplex* 0)) p0) (= (isa.a64:a64-pc (aref *ccplex* 1)) p1)
                  (= (isa.a64:a64-pc (aref *ccplex* 2)) p2) (= (isa.a64:a64-pc (aref *ccplex* 3)) p3))
-            (let ((skip (- rem 1)))
-              (declare (type u32 skip))
+            (let ((adv-us 1)
+                  (adv-ticks (the u64 rem)))
+              (declare (type u64 adv-us adv-ticks))
               (when (= (bpmp-ccplex-off-p) 1)
                 (setq *bpmp-off-valid* 1 *bpmp-off-gen* hgen))
-              (unless (= (aref *ccplex-insns* 0) i0) (setf (aref *ccplex-insns* 0) (+ (aref *ccplex-insns* 0) skip)))
-              (unless (= (aref *ccplex-insns* 1) i1) (setf (aref *ccplex-insns* 1) (+ (aref *ccplex-insns* 1) skip)))
-              (unless (= (aref *ccplex-insns* 2) i2) (setf (aref *ccplex-insns* 2) (+ (aref *ccplex-insns* 2) skip)))
-              (unless (= (aref *ccplex-insns* 3) i3) (setf (aref *ccplex-insns* 3) (+ (aref *ccplex-insns* 3) skip)))
-              (setq *bpmp-insns* (+ *bpmp-insns* rem)
-                    *bpmp-tick* (+ *bpmp-tick* rem))
-              (when (>= *bpmp-tick* +insns-per-us+)
-                (setq *bpmp-tick* 0)
-                (soc-advance 1))
+              ;; At a microsecond boundary with a full microsecond left, skip multiple idle microseconds
+              ;; up to the next SoC event, A57 generic timer deadline, ADSP wait bound, frame, or limit.
+              (when (and (= *bpmp-tick* 0) (= rem +insns-per-us+))
+                (let ((max-us (- *bpmp-next-frame* *soc-us*)))
+                  (declare (type u64 max-us))
+                  (when (/= limit 0)
+                    (let ((lim-us (floor (- limit *bpmp-insns*) +insns-per-us+)))
+                      (declare (type u64 lim-us))
+                      (when (< lim-us max-us) (setq max-us lim-us))))
+                  (when (= live 1)
+                    (let* ((want64 (* max-us +insns-per-us+))
+                           (want32 (if (> want64 #x7FFFFFFF) #x7FFFFFFF (wrap 32 want64)))
+                           (adsp-us (floor (adsp-wait-left want32) +insns-per-us+)))
+                      (declare (type u64 want64 adsp-us) (type u32 want32))
+                      (when (< adsp-us max-us) (setq max-us adsp-us))))
+                  (when (> max-us 1)
+                    (let ((ev-us (soc-next-event-us max-us)))
+                      (declare (type u64 ev-us))
+                      (when (> ev-us 1)
+                        (let ((tmr-us (ccplex-next-timer-us ev-us)))
+                          (declare (type u64 tmr-us))
+                          (when (> tmr-us 1)
+                            (setq adv-us tmr-us
+                                  adv-ticks (* tmr-us +insns-per-us+)))))))))
+              (let ((skip (- (* adv-ticks k) 1)))
+                (declare (type u64 skip))
+                (unless (= (aref *ccplex-insns* 0) i0) (setf (aref *ccplex-insns* 0) (+ (aref *ccplex-insns* 0) skip)))
+                (unless (= (aref *ccplex-insns* 1) i1) (setf (aref *ccplex-insns* 1) (+ (aref *ccplex-insns* 1) skip)))
+                (unless (= (aref *ccplex-insns* 2) i2) (setf (aref *ccplex-insns* 2) (+ (aref *ccplex-insns* 2) skip)))
+                (unless (= (aref *ccplex-insns* 3) i3) (setf (aref *ccplex-insns* 3) (+ (aref *ccplex-insns* 3) skip))))
+              (when (= live 1) (adsp-wait-count (wrap 32 adv-ticks)))
+              (setq *bpmp-insns* (+ *bpmp-insns* adv-ticks))
+              (if (> adv-us 1)
+                  (soc-advance adv-us)
+                  (progn
+                    (setq *bpmp-tick* (+ *bpmp-tick* rem))
+                    (when (>= *bpmp-tick* +insns-per-us+)
+                      (setq *bpmp-tick* 0)
+                      (soc-advance 1))))
               (when (and (/= limit 0) (>= *bpmp-insns* limit)) (setq *bpmp-stop* 1))
               (return-from bpmp-run-halted nil))
             (progn
+              (when (and (> k 1) (= *soc-pmc-reset-req* 0))
+                (ccplex-run-tick (- k 1)))
+              (when (= live 1) (adsp-step-looking))
               (unless (= *soc-halt-gen* hgen)
-                (adsp-step)
+                (when (= live 0) (adsp-step))
                 (when (/= *soc-pmc-reset-req* 0)
                   (bpmp-say-reset)
                   (soc-pmc-reboot)
@@ -474,24 +558,33 @@
                 (soc-advance 1))
               (when (and (/= limit 0) (>= *bpmp-insns* limit)) (setq *bpmp-stop* 1))
               (return-from bpmp-run-halted nil)))))
-    ;; Case 3: CCPLEX active -> its steps alone for up to REM ticks, ended by any *SOC-HALT-GEN* change
+    ;; the same with a waiting ADSP: its steps but the last are its wait's, and the last too when nothing changed
+    (when (= live 1)
+      (let ((touch *soc-touch-gen*) (ran (ccplex-run-to-touch (* rem k))))
+        (declare (type u64 touch) (type u32 ran))
+        (if (= *soc-touch-gen* touch)
+            (progn (adsp-wait-count rem) (bpmp-count-steps rem limit))
+            (let* ((full (floor (- ran 1) k))
+                   (left (- (- k 1) (mod (- ran 1) k))))
+              (declare (type u32 full left))
+              (adsp-wait-count full)
+              (when (and (> left 0) (= *soc-pmc-reset-req* 0)) (ccplex-run-tick left))
+              (adsp-step-looking)
+              (bpmp-count-steps (+ full 1) limit))))
+      (return-from bpmp-run-halted nil))
+    ;; Case 3: CCPLEX active -> its steps alone for up to REM ticks (*CCPLEX-RATE* steps each), ended by *SOC-HALT-GEN*
     (let ((hgen *soc-halt-gen*)
-          (ran (ccplex-run rem)))
-      (declare (type u64 hgen) (type u32 ran))
+          (ran (ccplex-run (* rem k)))
+          (ticks rem))
+      (declare (type u64 hgen) (type u32 ran ticks))
       (unless (= *soc-halt-gen* hgen)
-        (adsp-step)
-        (when (/= *soc-pmc-reset-req* 0)
-          (bpmp-say-reset)
-          (soc-pmc-reboot)
-          (nx-cpu-direct-reset)
-          (setq ran 1)))
-      (setq *bpmp-insns* (+ *bpmp-insns* ran)
-            *bpmp-tick* (+ *bpmp-tick* ran))
-      (when (>= *bpmp-tick* +insns-per-us+)
-        (setq *bpmp-tick* 0)
-        (soc-advance 1))
-      (when (and (/= limit 0) (>= *bpmp-insns* limit))
-        (setq *bpmp-stop* 1))))
+        (let* ((full (floor (- ran 1) k))
+               (left (- (- k 1) (mod (- ran 1) k))))
+          (declare (type u32 full left))
+          (when (and (> left 0) (= *soc-pmc-reset-req* 0)) (ccplex-run-tick left))
+          (adsp-step)
+          (setq ticks (+ full 1))))
+      (bpmp-count-steps ticks limit)))
   nil)
 
 (defun bpmp-run-active (limit)
@@ -555,7 +648,7 @@
               *bpmp-tick* (+ *bpmp-tick* 1)
               ran (+ ran 1))
         (unless (= *soc-halt-gen* hgen)
-          (ccplex-step)
+          (bpmp-ccplex-tick)
           (adsp-step)
           (when (/= *soc-pmc-reset-req* 0)
             (bpmp-say-reset)
@@ -585,7 +678,7 @@
               (= (lic-cop-fiq-pending-p) 0)
               (= (arm-exc c) 0)
               (= *soc-pmc-reset-req* 0)
-              (= (adsp-quiet-p) 1)
+              (or (= (adsp-quiet-p) 1) (= (adsp-live-p) 1))
               (< *bpmp-tick* +insns-per-us+)
               (or (= limit 0) (< *bpmp-insns* limit)))
          (if-guest-profile
@@ -608,7 +701,7 @@
               (or (= limit 0) (< *bpmp-insns* limit)))
          (bpmp-run-active limit))
         (t
-         (bpmp-step-one limit)
+         (bpmp-step-body limit 1)
          (when (and (= *bpmp-stop* 0) (= (bpmp-ccplex-off-p) 1))
            (setq *bpmp-off-valid* 1 *bpmp-off-gen* *soc-halt-gen*))))))
   (if (>= *soc-us* *bpmp-next-frame*)
@@ -617,18 +710,28 @@
 
 ;;; ---- the display -----------------------------------------------------------------------------------
 
+(declaim (type u8 *bpmp-show-enabled*))
+(defparameter *bpmp-show-enabled* 1)       ; 0 skips composing when headless with no dump or shot
+(define-run-variables *bpmp-show-enabled*)
+
 (defun bpmp-show ()
-  "the DC's window A to the presenter as the console shows it: the 720 x 1280 panel is mounted on its side,
-   so the picture turns a quarter clockwise, 1280 x 720; black while it shows nothing"
+  "the DC's composed panel picture to the presenter as the console shows it: the 720 x 1280 panel is mounted
+   on its side, so the picture turns a quarter clockwise, 1280 x 720; black while nothing is shown, and
+   skipped when *BPMP-SHOW-ENABLED* is 0 (headless without a dump or shot)"
+  (when (= *bpmp-show-enabled* 0)
+    (return-from bpmp-show nil))
   (let ((d *dc*))
     (if (and (fb-shown-p d) (= (present:present-picture (fb-height d) (fb-width d)) 1))
-        (let ((bpp (if (= (fb-format d) +fb-rgb565+) 2 4)) (w (fb-height d)) (h (fb-width d)))
-          ;; the picture's (X, Y) is the window's (Y, height - 1 - X)
-          (dotimes (y h)
-            (dotimes (x w)
-              (present:present-picture-put (+ (* y w) x)
-                (logior #xFF000000 (tdc-fetch d *mc* (+ (* (- w 1 x) (fb-stride d)) (* y bpp)))))))
-          (present:present-show))
+        (progn
+          (tdc-prepare d)
+          (let ((w (fb-height d)) (h (fb-width d)))
+            (declare (type u32 w h))
+            ;; the picture's (X, Y) is the panel's (Y, panel-height - 1 - X)
+            (dotimes (y h)
+              (dotimes (x w)
+                (present:present-picture-put (+ (* y w) x)
+                  (logior #xFF000000 (tdc-pixel d *mc* y (- w 1 x))))))
+            (present:present-show)))
         (present:present-show-black)))
   nil)
 

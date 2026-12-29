@@ -49,7 +49,7 @@
       #:mxgfx-depth-bpp #:mxgfx-depth-wb-info #:mxgfx-wb-depth-texel #:mxgfx-wb-stencil-texel #:mxgfx-wb-color-texel
       #:mxgfx-do-wb-pixels
       #:mxgfx-depth-swizzle-component #:mxgfx-map-swizzle
-      #:mxgfx-guest-put #:mxgfx-put-bl-slice #:mxgfx-put-linear-slice #:mxgfx-put-stencil-slice
+      #:mxgfx-guest-put #:mxgfx-put-bl-slice #:mxgfx-put-linear-slice
       #:mxgfx-bswap-copy
       #:mxgfx-tex-level-geom #:mxgfx-tex-level-bytes #:mxgfx-tex-layer-bytes
       #:mxgfx-surface-va #:mxgfx-tex-src-va #:mxgfx-max-vertex #:mxgfx-index-stage-info
@@ -1262,16 +1262,16 @@
 (defun mxgfx-stage-unit-range (stage)
   "Texture unit window (values base count) for Maxwell shader STAGE."
   (declare (type (unsigned-byte 8) stage))
-  (if (= stage (gfx-code shade-stage vertex)) (values 16 4) (values 0 16)))
+  (if (or (= stage (gfx-code shade-stage vertex)) (= stage (gfx-code shade-stage tess-control)) (= stage (gfx-code shade-stage tess-eval))) (values 28 4) (values 0 28)))
 
 (defun mxgfx-prog-key (stage base-key tex-types)
   "Pack program translation cache key from STAGE, vertex/RT BASE-KEY, and per-unit TEX-TYPES."
   (declare (type (unsigned-byte 8) stage)
            (type (unsigned-byte 32) base-key)
            (type (unsigned-byte 64) tex-types))
-  (if (= stage (gfx-code shade-stage vertex))
-      (logior base-key (ash (ldb (byte 8 32) tex-types) 32))
-      (logior base-key (ash (ldb (byte 32 0) tex-types) 16))))
+  (let ((ts (if (or (= stage (gfx-code shade-stage vertex)) (= stage (gfx-code shade-stage tess-control)) (= stage (gfx-code shade-stage tess-eval))) (ldb (byte 8 56) tex-types) (ldb (byte 56 0) tex-types))))
+    (declare (type (unsigned-byte 64) ts))
+    (wrap 64 (* (logxor (wrap 64 (* (logxor #xCBF29CE484222325 base-key) #x100000001B3)) ts) #x100000001B3))))
 
 (defmacro mxgfx-part-words (entry last)
   "Translated shader word span of part ENTRY..LAST with its header: SM53's 20 words and 2 an instruction, or SM86's
@@ -1323,18 +1323,6 @@
              (type (unsigned-byte 32) elem icnt first-idx)
              (type (unsigned-byte 64) base-va iaddr bytes64))
     (values ok itype icnt iaddr u8-p (if ok (the (unsigned-byte 32) bytes64) 0))))
-
-(defmacro mxgfx-put-stencil-slice (put8-fn sat level-gva z0 batch-d lw lh gbytes lwb lrows lpitch bl lbh lbd st-off)
-  "Extract and stage stencil bytes for depth/stencil mip slice range [Z0, Z0 + BATCH-D)."
-  `(dotimes (zi ,batch-d)
-     (let ((z (+ ,z0 zi)))
-       (declare (type (unsigned-byte 32) z))
-       (dotimes (y ,lh)
-         (dotimes (x ,lw)
-           (,put8-fn
-            (wrap 32 (+ ,sat x (* y ,lw) (* zi ,lw ,lh)))
-            (mxgfx-read8 (wrap 64 (+ (mxgfx-tex-src-va ,level-gva x y z ,gbytes ,lwb ,lrows ,lpitch ,bl ,lbh ,lbd)
-                                      ,st-off)))))))))
 
 (defmacro mxgfx-wb-color-texel (hpp xfm get-fn dst src)
   "Write back one host color texel of HPP bytes (transform XFM) from staging offset SRC into guest VA DST."

@@ -81,7 +81,10 @@ function(ctil_program name dir engines)
     if(WIN32)
         # Match POSIX 8 MiB default stack; Windows defaults to 1 MiB, which
         # overflows during deep recursive tree-cover searches (e.g. SPU FREST).
-        if(MSVC)
+        if(CMAKE_C_COMPILER_ID STREQUAL "XCC")
+            include("${PROJECT_SOURCE_DIR}/cmake/xcc-win.cmake")
+            target_link_libraries(${name} PRIVATE ${xspe_win_tools})
+        elseif(MSVC)
             target_link_options(${name} PRIVATE /STACK:8388608)
         else()
             # --strip-debug: ctil's static arrays take nearly 2 GiB of address space, the most a PE image may
@@ -428,6 +431,7 @@ set(kernplan_lisp_base
     ${PROJECT_SOURCE_DIR}/src/isel/placesat.lisp
     ${PROJECT_SOURCE_DIR}/src/core/intdiv.lisp
     ${PROJECT_SOURCE_DIR}/src/core/laneplan.lisp
+    ${PROJECT_SOURCE_DIR}/src/core/truthtable.lisp
     ${PROJECT_SOURCE_DIR}/src/core/unalign.lisp
     ${PROJECT_SOURCE_DIR}/src/isel/tile.lisp
     ${PROJECT_SOURCE_DIR}/src/isel/ranged.lisp
@@ -744,6 +748,17 @@ else()
     ctil_program(ctil_moved ${CMAKE_CURRENT_BINARY_DIR}/moved ctil_engines4)
 endif()
 
+# Let the APK cross-compile the same transpiler and generated engines as the build.
+if(XSPE_XCC_A64_CC AND TARGET ctil_engines4)
+    get_target_property(android_ctil_sources ctil_objs SOURCES)
+    get_target_property(android_ctil_engines ctil_engines4 SOURCES)
+    set(android_ctil_rsp "")
+    foreach(src IN LISTS android_ctil_sources android_ctil_engines)
+        string(APPEND android_ctil_rsp "\"${src}\"\n")
+    endforeach()
+    file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/android.rsp "${android_ctil_rsp}")
+endif()
+
 # Standalone zero-btil self-hosted ctil (Option 1C): all 12 ctilcore Lisp files lowered by
 # tools/ctil/src/lower.lisp and linked solely with tools/ctil/src/selfhost_cli.c (zero tools/btil/).
 set(ctil_selfhost_sources
@@ -784,10 +799,9 @@ if(MSVC)
 else()
     target_compile_options(ctil_selfhost PRIVATE -std=c99 -Wall -Wextra -Werror)
 endif()
-target_compile_definitions(ctil_selfhost PRIVATE
-    CTIL_PRELUDE="${CMAKE_CURRENT_SOURCE_DIR}/lisp/prelude.lisp"
-    CTIL_CLSYMS="${CMAKE_CURRENT_SOURCE_DIR}/lisp/clsyms.lisp"
-    CTIL_CORE_STUB="${CMAKE_CURRENT_SOURCE_DIR}/src/core_stub.lisp")
+set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/src/selfhost_cli.c PROPERTIES
+    COMPILE_DEFINITIONS
+    "CTIL_PRELUDE=\"${CMAKE_CURRENT_SOURCE_DIR}/lisp/prelude.lisp\";CTIL_CLSYMS=\"${CMAKE_CURRENT_SOURCE_DIR}/lisp/clsyms.lisp\";CTIL_CORE_STUB=\"${CMAKE_CURRENT_SOURCE_DIR}/src/core_stub.lisp\"")
 if(WIN32)
     if(MSVC)
         target_link_options(ctil_selfhost PRIVATE /STACK:8388608)

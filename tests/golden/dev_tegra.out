@@ -174,12 +174,19 @@ ok gm20b: MMU_CTRL: the PRI FIFO empty, space 8, the rest as written
 ok gm20b: PTOP: GPCs, TPCs per GPC, FBPs, LTCs, slices; read only
 ok gm20b: DEVICE_INFO: GR (type 0) and CE2 (type 3): engine, runlist, intr, reset
 ok gm20b: PBDMA_MAP(0): runlist 0
+ok gm20b: PFIFO_CFG0: one PBDMA
+ok gm20b: the PBDMA enable keeps the one PBDMA's bit
+ok gm20b: the PBDMA disabled
+ok gm20b: 1 GPC and 1 FBP, 2 TPCs, both on one PES, as PTOP counts them
+ok gm20b: PGRAPH's interrupts acknowledged with ones read 0
 ok gm20b: the PMU's STARTCPU halts it at once with MAILBOX0 0 (HLE)
 ok gm20b: FECS (HLE): InitComplete, a golden size, start_ctxsw's pass, the arbiter done
 ok gm20b: BAR1: a small page and a big page through the GMMU
 ok gm20b: BAR1: a write's lane reaches memory
 tegra gm20b: BAR1 offset 011000 is not mapped: reads 0 (said once)
 ok gm20b: BAR1: an unmapped page reads 0
+ok gm20b: FECS (HLE): bind_pointer's CURRENT_CTX, and no save while NEW_CTX is valid
+ok gm20b: FECS (HLE): the context saved, its header left, CURRENT_CTX no longer valid
 ok mc: GPUB_ASID's enable reads 1, GPU_ASID's 0, whatever is written
 ok dfll: disabled: the monitor says no rate, no sample ended
 ok dfll: disabled: no output sent
@@ -202,4 +209,7 @@ ok host1x: wraparound past 0 does not fire until 1
 ok host1x: reaching thresh 1 asserts dev-irq
 ok host1x: ack clears dev-irq
 ok host1x MMIO mask+status fires and W1C acks
+ok host1x: sync point 5 at 0 waits for 2
+ok host1x: at 1 it still waits
+ok host1x: at 2 its interrupt comes
 [exit 0]

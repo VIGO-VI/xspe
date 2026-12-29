@@ -33,9 +33,9 @@
 (defstore mn *mn*
   (tg) (to) (want-tree) (want-code) (dry-run) (want-q) (want-help-target) (base nil (unsigned-byte 64))
   (frame-only) (keep-going) (image-file) (exe-file) (native-memory) (exceptions) (link-mode) (link-out)
-  (cbcaot) (cbcaot-a64) (libc-given) (nuser) (self-dir) (host-os) (os-given)
+  (cbcaot) (cbcaot-a64) (libc-given) (nuser) (self-dir) (host-os) (os-given) (target-given)
   (want-c) (want-e) (want-m) (want-mp) (want-deps) (dep-file) (to-given) (std-value) (lang-cxx) (no-libc) (no-start) (ginl) (permissive)
-  (march-given) (mtune-given) (mcpu-given) (has-cpu) (debug-info) (no-opt) (tune-model) (standalone) (static-link))
+  (march-given) (mtune-given) (mcpu-given) (has-cpu) (debug-info) (no-opt) (tune-model) (standalone) (static-link) (aot-shared))
 (defaccess mn *mn*)
 
 (defstore lk *lk*
@@ -120,7 +120,7 @@
            [-imacros FILE] [-include FILE] [-std=VERSION] [--native]
            -c|-E|-M|-MM [-o OUT] [-MD|-MMD] [-MF FILE] [-MT|-MQ TARGET] [-MP] FILE.c...
        xcc [-t TARGET] [-D NAME[=VALUE]] [-U NAME] [-I DIR] [-nostdlib] [-o OUT] FILE.c|FILE.o...
-           [--cbcaot PATH] [--cbcaot-a64 PATH] [--libc-dir DIR]
+           [--cbcaot PATH] [--cbcaot-a64 PATH] [--libc-dir DIR] [--aot-shared]
            (the link: the program and xcc's library, then cbcaot --exec)
        xcc --targets | --version
 ")
@@ -129,6 +129,8 @@
 
 ;; build-tree default paths provided by tools/xcc/xcc_paths.c (0: libc-dir, 1: cbcaot, 2: cbcaot-a64)
 ;; so xcc.c holds no worktree/build paths and is shared across worktrees and with xcc_nodirs.
+(defhost host-xcc-cpu () s32 0)
+
 (defhost host-xcc-path-byte ((which u32) (k u32)) s32
   (let ((s (build-setting (case which (0 "xcc-libc-dir") (1 "xcc-cbcaot") (2 "xcc-cbcaot-a64") (t "")))))
     (if (and s (< k (length s))) (char-code (char s k)) -1)))
@@ -1470,6 +1472,33 @@
            (declare (type (unsigned-byte 32) ,p))
            (if (st-exists-p ,p) ,p 0)))))
 
+(defun windows-profile-p ()
+  "The target ABI or an explicit OS selects Windows, including cross builds."
+  (or (tg-win-p (mn tg))
+      (and (= (mn host-os) 3)
+           (or (= (mn os-given) 1) (= (mn target-given) 0)))))
+
+(defun sdk-dir (path)
+  "Return a nonempty directory beside xcc. Opening a directory as a file fails on Windows."
+  (declare (type (unsigned-byte 32) path))
+  (let ((entry -1))
+    (declare (type (signed-byte 32) entry))
+    (with-staged-st (path len)
+      (setq entry (lib:host-file-dirent +stage+ len 0 +io+ +arg-max+)))
+    (if (>= entry 0) path 0)))
+
+(defun windows-sdk ()
+  "Append the bundled SDK after user directories, before resolving -l options."
+  (when (and (/= (mn self-dir) 0) (windows-profile-p))
+    (when (= (pp nostdinc) 0)
+      (let ((inc (sdk-dir (st-join-slash (mn self-dir) "sdk/include"))))
+        (declare (type (unsigned-byte 32) inc))
+        (when (/= inc 0) (list-add 2 inc))))
+    (when (and (= (mn link-mode) 1) (= (mn no-libc) 0))
+      (let ((dir (sdk-dir (st-join-slash (mn self-dir) "sdk/lib"))))
+        (declare (type (unsigned-byte 32) dir))
+        (when (/= dir 0) (list-add 3 dir))))))
+
 (defun cc-libc-dir ()
   "the directory of xcc's C library (main.c's cc_libc_dir) -> a string handle, or 0"
   (when (> (st-length (mn libc-given)) 0)
@@ -1501,6 +1530,9 @@
          (pe-out (if (or (= (mn tg) +tg-x86-64-win64+) (and (= a64 1) (= (mn host-os) 3) (= darwin 0))) 1 0))
          (rt 0))
     (declare (type (unsigned-byte 32) cb darwin pe-out rt))
+    (when (and (= (mn aot-shared) 1) (or (= a64 0) (= darwin 1) (= pe-out 1) (= (mn standalone) 1)))
+      (say "xcc: --aot-shared requires an AArch64 ELF link with the shared runtime")
+      (return-from cc-link-exec 0))
     (when (= (st-length cb) 0)
       (let ((d (st-build-path (if (= a64 1) 2 1))))
         (declare (type (unsigned-byte 32) d))
@@ -1568,11 +1600,12 @@
         (setq pos (exec-arg-push pos (ag needed i))))
       (when (and (= obj-only 0) (= (mn standalone) 1))
         (setq pos (exec-arg-push pos (st-lit "--standalone"))))
-      (when (and (= obj-only 0) (/= rt 0) (= (mn standalone) 0) (or (= pe-out 1) (= (ag nso) 0)))
+      (when (and (= obj-only 0) (= (mn aot-shared) 0) (/= rt 0) (= (mn standalone) 0) (or (= pe-out 1) (= (ag nso) 0)))
         (setq pos (exec-arg-push pos (st-lit "--runtime")))
         (setq pos (exec-arg-push pos rt)))
       (setq pos (exec-arg-push pos (cond ((= obj-only 2) (st-lit "--tu-obj"))
                                          ((= obj-only 1) (st-lit "--obj"))
+                                         ((= (mn aot-shared) 1) (st-lit "--shared"))
                                          (t (st-lit "--exec")))))
       (setq pos (exec-arg-push pos out))
       (setq pos (exec-arg-push pos image))
@@ -1593,7 +1626,8 @@
                (if (= obj-only 1)
                    (say "xcc: " (:st cb) " --obj " (:st out) " " (:st image) " ended with " (:udec st)
                         ": the image stays " :doc)
-                   (say "xcc: " (:st cb) " --exec " (:st out) " " (:st image) " ended with " (:udec st)
+                   (say "xcc: " (:st cb) " " (:st (if (= (mn aot-shared) 1) (st-lit "--shared") (st-lit "--exec")))
+                        " " (:st out) " " (:st image) " ended with " (:udec st)
                         ": the image stays " :doc))
                (return-from cc-link-exec 0)))))
     (st-file-remove image)
@@ -1844,7 +1878,7 @@
                         (setq tg (target-find-scr s (- (tx nscr) s)))
                         (setf (tx nscr) s)
                         (when (= tg #xFFFFFFFF) (say "xcc: no target " (:st v)) (return-from opts 2))
-                        (setf (mn tg) tg)))
+                        (setf (mn tg) tg (mn target-given) 1)))
                      (:flag "--tree" want-tree 1)
                      (:flag "--bitcode" want-code 1)
                      (:flag "--frame" frame-only 1)
@@ -1859,6 +1893,7 @@
                      (:flag "-fno-exceptions" exceptions 0)
                      (:flag "-static" static-link 1)
                      (:flag "--standalone" standalone 1)
+                     (:flag "--aot-shared" aot-shared 1)
                      (:next "--cbcaot" cbcaot)
                      (:next "--cbcaot-a64" cbcaot-a64)
                      (:next "--libc-dir" libc-given)
@@ -1867,7 +1902,7 @@
                      (:val-off "-D" v off (define v off))
                      (:list "-I" 1)
                      ((st-is h "--host-cpu")
-                      ;; cmake/hostcpu.cmake's probe where the C compiler is xcc (hostcpu.c needs <cpuid.h>)
+                      (when (/= (host-xcc-cpu) 0) (return-from opts 0))
                       (setf (tx nout) 0)
                       (when (= (cpu-host) 0)
                         (say "xcc: --host-cpu: this xcc cannot read CPUID (the C compiler that built it has no <cpuid.h>) " :doc)
@@ -1922,7 +1957,7 @@
                      (:eq-val "-mtune=" mtune-given)
                      ((or (st-is h "-m32") (st-is h "-m64"))
                       ;; the target of that width: an x86 one (README.md, "Targets")
-                      (setf (mn tg) (if (= (st-at h 2) 51) +tg-i386+ +tg-x86-64+)))
+                      (setf (mn target-given) 1 (mn tg) (if (= (st-at h 2) 51) +tg-i386+ +tg-x86-64+)))
                      (:flag "-###" dry-run 1)
                      (:flag "-Q" want-q 1)
                      (:flag "--help=target" want-help-target 1)
@@ -2064,6 +2099,7 @@
                  ((= (mn want-code) 2) (msg-lit "--lisp")) (t (msg-lit "--bitcode")))
            (say " " :doc)
            (return-from run 2)))
+    (windows-sdk)
     ;; A shared input selects host imports. Keep the built-in libraries for static links.
     (setf (mb n) 0)
     (when (= (mn link-mode) 1)
@@ -2124,8 +2160,18 @@
     ;; a C compiler's command line OS macros (C3): Linux (__linux__, __unix__, __ELF__), Apple (__APPLE__,
     ;; __MACH__, __unix__), and Windows (_WIN32, and _WIN64 on 64-bit targets); not __gnu_linux__ (no glibc)
     (when (and (or (= (mn link-mode) 1) (= (mn want-c) 1) (= (mn want-e) 1) (= (mn want-m) 1))
-               (or (/= (tg-x86 (mn tg)) 0) (link-target-p (mn tg))))
-      (cond ((and (tg-darwin-p (mn tg)) (/= (mn host-os) 0))
+               (or (windows-profile-p) (/= (tg-x86 (mn tg)) 0) (link-target-p (mn tg))))
+      (cond ((windows-profile-p)
+             ;; MinGW-w64's vadefs.h needs the GNU va_list branch. User -D/-U follow these defaults.
+             (cd-lit "#define _WIN32 1
+#define __GNUC__ 13
+#define __GNUC_MINOR__ 0
+#define __USE_MINGW_ANSI_STDIO 0
+")
+             (when (= (tg-size-ptr (mn tg)) 8)
+               (cd-lit "#define _WIN64 1
+")))
+            ((and (tg-darwin-p (mn tg)) (/= (mn host-os) 0))
              (cd-lit "#define __unix__ 1
 #define __unix 1
 "))
@@ -2141,13 +2187,7 @@
 #define __MACH__ 1
 #define __unix__ 1
 #define __unix 1
-"))
-            ((and (= (mn host-os) 3) (or (= (mn os-given) 1) (= (tg-elf (mn tg)) 0)))
-             (cd-lit "#define _WIN32 1
-")
-             (when (= (tg-size-ptr (mn tg)) 8)
-               (cd-lit "#define _WIN64 1
-")))))
+"))))
     (when (or (= (mn has-cpu) 1) (/= (mn mtune-given) 0))
       (msg-lit "xcc: ")
       (let ((m (tune-model (mn mtune-given) (model-isa (mn tg)))))
@@ -2195,7 +2235,7 @@
                (return-from run 2))
              (when (and (or (= (mn no-libc) 0) (= (mn no-start) 0)) (= dir 0))
                (say "xcc: the link adds xcc's C library, and this xcc does not know its directory: "
-                    "set XCC_LIBC_DIR, or give -nostdlib and the library's files " :doc)
+                    "give --libc-dir DIR, or -nostdlib and the library's files " :doc)
                (return-from run 2))
              (when (and (> (ag nso) 0)
                         (not (tg-win-p (mn tg)))
@@ -2243,11 +2283,11 @@
     ;; -fexceptions: the host's unwinder goes through the frames (irunwind.lisp, "native"), which only cbcaot's
     ;; ELF object for x86-64 says to it
     (when (= (mn exceptions) 1)
-      (unless (and (= (mn tg) +tg-x86-64+) (= (mn link-mode) 0) (= (mn want-c) 0)
-                   (or (= (mn want-e) 1) (= (mn want-m) 1)
+      (unless (and (= (mn tg) +tg-x86-64+) (= (mn link-mode) 0)
+                   (or (= (mn want-c) 1) (= (mn want-e) 1) (= (mn want-m) 1)
                        (and (= (mn native-memory) 1) (= (mn image-file) 0) (= (mn want-tree) 0))))
-        (say "xcc: -fexceptions goes with --native and --exe or --bitcode for x86_64-sysv, whose object cbcaot "
-             "gives unwind tables; not with -c, the link or another target")
+        (say "xcc: -fexceptions goes with --native and -c, --exe or --bitcode for x86_64-sysv, whose object cbcaot "
+             "gives unwind tables; not with the link or another target")
         (return-from run (usage)))
       (define (st-lit "__EXCEPTIONS") 0))
     ;; <errno.h> names the host's errno there (tools/xcc/README.md, "Calls of the host")
@@ -2554,7 +2594,7 @@
   (setf (mn tg) +host-target+ (mn base) #x10000 (cw on) +cw-default+ (cw err) 0 (cw noerr) 0 (cw werror) 0
         (cw inhibit) 0 (mn self-dir) (self-dir-read)
         (mn host-os) (cond ((= +host-linux+ 1) 1) ((= +host-apple+ 1) 2) ((= +host-win32+ 1) 3) (t 0))
-        (mn os-given) 0 (mn lang-cxx) 0
+        (mn os-given) 0 (mn target-given) 0 (mn lang-cxx) 0
         (mn want-m) 0 (mn want-mp) 0 (mn no-opt) 0)
   (setf (mn exceptions) 0)
   (setf (ag nso) 0 (ag nneeded) 0 (mn static-link) 0

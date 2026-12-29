@@ -102,7 +102,7 @@
   (declare (type ppu cpu))
   (cond ((not (interrupt-due-p cpu)) 0)
         ((pi-pending-p) (guest-prof-ext-change gekko) (ppc-interrupt cpu #x500))
-        (t (guest-prof-ext-change gekko) (setq *dec-pending* 0) (ppc-interrupt cpu #x900))))
+        (t (guest-prof-ext-change gekko) (setq *dec-pending* 0) (irq-pending-sync) (ppc-interrupt cpu #x900))))
 
 (declaim (type u32 *exc-said*))
 (defparameter *exc-said* 0)
@@ -171,7 +171,7 @@
 
 (define-wait-turn ppu-wait-turn (cpu ppu) isa.ppc::ppu :files (gpr cr xer lr ctr)
   :pc (wrap 32 (ppu-pc cpu)) :fetch (gc-wait-word cpu) :insns ppu-waits-p
-  :step (ppu-step cpu) :stop (gc-wait-stop-p cpu) :prof gekko)
+  :step (ppu-step cpu) :stop (gc-wait-stop-p cpu) :clock *now* :cpi *cpi* :prof gekko)
 
 (declaim (type u8 *idle-skip*) (type u32 *wait-last-pc*) (type u64 *idle-skips* *idle-insns* *wait-cap*))
 (defparameter *idle-skip* 1 "1: a waiting loop's turns up to the next event are counted at once")
@@ -253,6 +253,7 @@
 
 (defun gc-run-alone ()
   "run the machine until a field ends, a limit is reached, or a fault stops it"
+  (irq-pending-sync)
   (with-time-bucket-id-void ((gc-run-bucket))
     (let ((cpu *cpu*) (cpi *cpi*))
       (declare (type u32 cpi))

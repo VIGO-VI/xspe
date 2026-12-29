@@ -653,7 +653,7 @@
   (let ((mem-bytes (* width height 4)))
     (declare (type u32 mem-bytes))
     ;; Predict N-in-flight budget via gputrack, then partition configured BO caps across N disjoint slices
-    (gputrack:gputrack-predict-budget *i9r-budget* (wrap 64 mem-bytes) *i9r-ring-slots* 0 0 0)
+    (gputrack:gputrack-predict-budget *i9r-budget* (wrap 64 mem-bytes) *i9r-ring-slots* 0 0 0 gputrack:+gputrack-chunk-bytes+)
     (let* ((n-slots (gputrack:gtb-slots *i9r-budget*))
            (batch-slot (i9r-slot-slice *i9r-batch-bytes* n-slots))
            (ka-slot (i9r-slot-slice *i9r-curbe-bytes* n-slots))
@@ -949,6 +949,16 @@
         (setf (aref *i9r-param-shadow* (ash (- at blk) -2)) v))))
   nil)
 
+(defmacro present-raster-put-array (at arr count)
+  "bulk-copy COUNT u32 words from ARR[0..COUNT-1] into *I9R-BO-DATA* at byte offset AT"
+  (let ((offv (gensym "OFF")) (cntv (gensym "CNT")) (iv (gensym "I")))
+    `(let ((,offv ,at) (,cntv ,count))
+       (declare (type u32 ,offv ,cntv))
+       (dotimes (,iv ,cntv)
+         (present-raster-put32 ,offv (aref ,arr ,iv))
+         (setq ,offv (wrap 32 (+ ,offv 4))))
+       nil)))
+
 (defun present-raster-put16 (at v)
   (declare (type u32 at v))
   (when (and (= *i9r-open* 1) (<= (+ at 2) *i9r-up-total*))
@@ -1214,7 +1224,7 @@
           (declare (type u64 vram-addr vram-end vram-bytes))
           (when (> vram-bytes 0)
             (gputrack:gputrack-mark-cpu-write tr vram-addr vram-bytes)
-            (let ((end-c (wrap 32 (ash (+ vram-end 4095) (- gputrack:+gputrack-chunk-shift+)))))
+            (let ((end-c (wrap 32 (ash (+ vram-end (- gputrack:+gputrack-chunk-bytes+ 1)) (- gputrack:+gputrack-chunk-shift+)))))
               (declare (type u32 end-c))
               (when (> end-c *i9r-track-hi*)
                 (setq *i9r-track-hi* (min end-c (gputrack:gt-chunk-count tr))))))

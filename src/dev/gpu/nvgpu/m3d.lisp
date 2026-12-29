@@ -195,6 +195,9 @@
               (when (< (ldb (byte 64 64) rsp) chunk-bytes) (return))))
           (let ((dst-pa (ldb (byte 39 0) wsp)))
             (declare (type (unsigned-byte 64) dst-pa))
+            (when (and (> *mx-zpass-n* 0)
+                       (/= (mx-zpass-pending-overlaps-p dst-gva chunk-bytes) 0))
+              (mx-zpass-flush))
             (if (/= use-pool 0)
                 (let ((pbase (+ pool-idx done)))
                   (declare (type (unsigned-byte 32) pbase))
@@ -366,6 +369,8 @@
                                (unless (= (aref *mx-pools-seen* ,k) now)
                                  (setf (aref *mx-pools-seen* ,k) now)
                                  (mx-tex-units-forget 0)))
+                             ,@(unless (eq m 'set-sampler-binding)
+                                 '((mx-tic-tsc-pool-note-3d ch)))
                              nil))))
 (define-mx-pool-methods set-tex-header-pool-a set-tex-header-pool-b set-tex-header-pool-c
                         set-tex-sampler-pool-a set-tex-sampler-pool-b set-tex-sampler-pool-c set-sampler-binding)

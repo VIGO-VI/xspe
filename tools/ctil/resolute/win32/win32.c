@@ -14,6 +14,7 @@
 #include <fcntl.h>
 #include <io.h>
 #include <inttypes.h>
+#include <setjmp.h>
 #include <signal.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -40,6 +41,7 @@
 #include "blobcache.h" /* host_blobcache_* shared persistent blob cache */
 #include "utf8argv.h"
 #include "../dirent_cache.h"
+#include "../common/wmem_watch.h"
 #if !defined(CTIL_AUDIO_HOST) && defined(CTIL_HAVE_SDL3)
 #define CTIL_AUDIO_SDL3 1 /* a build that names no audio host (a test's): SDL 3's, as before the option */
 #endif
@@ -56,6 +58,7 @@
 
 uint8_t *CTIL_N(mem);
 uint8_t *CTIL_N(wmem);
+uint64_t CTIL_N(wmem_mask) = UINT64_MAX;
 #if CTIL_SOFT_ALIAS
 uint8_t **CTIL_N(fmem_soft);
 uint8_t ***CTIL_N(wmem_soft);
@@ -89,6 +92,7 @@ static win32_mv3_fn p_mv3;
 static win32_uvex_fn p_uvex;
 static int ph_init_done;
 static SRWLOCK mem_commit_lock = SRWLOCK_INIT;
+static SRWLOCK wmem_watch_lock = SRWLOCK_INIT;
 static int CTIL_N(argc);
 static char **CTIL_N(argv);
 static int exit_status;
@@ -1351,6 +1355,7 @@ static int mem_map(void)
 		return -1;
 #if defined(CTIL_MEM_IN_WMEM)
 	wmem_size = UINT64_C(1) << CTIL_MEM_IN_WMEM;
+	CTIL_N(wmem_mask) = wmem_size - 1u;
 	m = reserve_guest_space(wmem_size, &wmem_alloc_bytes, &wmem_has_ph);
 	if (!m)
 		return -1;
@@ -1512,6 +1517,7 @@ void CTIL_N(host_wmem_reserve)(uint8_t bits)
 	if (bits >= 64)
 		CTIL_TRAP_HOST("wide guest space is too large", "CTIL_N(host_wmem_reserve)");
 	wmem_size = UINT64_C(1) << bits;
+	CTIL_N(wmem_mask) = wmem_size - 1u;
 	m = reserve_guest_space(wmem_size, &wmem_alloc_bytes, &wmem_has_ph);
 	if (!m)
 		CTIL_TRAP_HOST("VirtualAlloc of the wide guest space failed", "CTIL_N(host_wmem_reserve)");
@@ -1543,6 +1549,8 @@ void CTIL_N(host_wmem_zero)(uint64_t to, uint64_t size)
 			memset(CTIL_N(wmem_at)(addr), 0, (size_t)n);
 			k += n;
 		}
+		if (__atomic_load_n(&wmem_watch_active, __ATOMIC_ACQUIRE) != 0u)
+			wmem_watch_note_write(to, size);
 		return;
 	}
 #endif
@@ -1565,7 +1573,11 @@ void CTIL_N(host_wmem_zero)(uint64_t to, uint64_t size)
 				if (pfirst < pend) {
 					if (pfirst > off)
 						memset(CTIL_N(wmem) + off, 0, (size_t)(pfirst - off));
+					wmem_watch_fault_begin();
 					VirtualFree(CTIL_N(wmem) + pfirst, (SIZE_T)(pend - pfirst), MEM_DECOMMIT);
+					if (__atomic_load_n(&wmem_watch_active, __ATOMIC_ACQUIRE) != 0u)
+						wmem_watch_note_write(pfirst, pend - pfirst);
+					wmem_watch_fault_end();
 					if (stop > pend)
 						memset(CTIL_N(wmem) + pend, 0, (size_t)(stop - pend));
 				} else {
@@ -1577,6 +1589,8 @@ void CTIL_N(host_wmem_zero)(uint64_t to, uint64_t size)
 		}
 		off = stop;
 	}
+	if (__atomic_load_n(&wmem_watch_active, __ATOMIC_ACQUIRE) != 0u)
+		wmem_watch_note_write(to, size);
 }
 
 uint32_t CTIL_N(host_wmem_copy_from_flat)(uint64_t dst, uint32_t src, uint32_t n)
@@ -2089,9 +2103,16 @@ void CTIL_N(host_wmem_alias)(uint64_t to, uint64_t from, uint64_t size)
 		return;
 	wmem_check(to, size, "CTIL_N(host_wmem_alias)");
 	wmem_check(from, size, "CTIL_N(host_wmem_alias)");
+	wmem_watch_fault_begin();
 #if CTIL_SOFT_ALIAS
 	if (alias_use_soft()) {
 		wmem_soft_alias(to, from, size, "CTIL_N(host_wmem_alias)");
+		if (__atomic_load_n(&wmem_watch_active, __ATOMIC_ACQUIRE) != 0u) {
+			wmem_watch_note_write(to, size);
+			if (from != to)
+				wmem_watch_note_write(from, size);
+		}
+		wmem_watch_fault_end();
 		return;
 	}
 #endif
@@ -2099,6 +2120,12 @@ void CTIL_N(host_wmem_alias)(uint64_t to, uint64_t from, uint64_t size)
 			  "CTIL_N(host_wmem_alias)");
 	if (to != from)
 		alias_map_chunks(CTIL_N(wmem), to, size, sec, off, "CTIL_N(host_wmem_alias)");
+	if (__atomic_load_n(&wmem_watch_active, __ATOMIC_ACQUIRE) != 0u) {
+		wmem_watch_note_write(to, size);
+		if (from != to)
+			wmem_watch_note_write(from, size);
+	}
+	wmem_watch_fault_end();
 }
 
 void CTIL_N(host_wmem_unalias)(uint64_t to, uint64_t size)
@@ -2106,13 +2133,20 @@ void CTIL_N(host_wmem_unalias)(uint64_t to, uint64_t size)
 	if (size == 0)
 		return;
 	wmem_check(to, size, "CTIL_N(host_wmem_unalias)");
+	wmem_watch_fault_begin();
 #if CTIL_SOFT_ALIAS
 	if (alias_use_soft()) {
 		wmem_soft_unalias(to, size);
+		if (__atomic_load_n(&wmem_watch_active, __ATOMIC_ACQUIRE) != 0u)
+			wmem_watch_note_write(to, size);
+		wmem_watch_fault_end();
 		return;
 	}
 #endif
 	alias_unmap_chunks(CTIL_N(wmem), to, size, "CTIL_N(host_wmem_unalias)");
+	if (__atomic_load_n(&wmem_watch_active, __ATOMIC_ACQUIRE) != 0u)
+		wmem_watch_note_write(to, size);
+	wmem_watch_fault_end();
 }
 
 void CTIL_N(host_fmem_share)(uint32_t from, uint32_t size)
@@ -5045,6 +5079,8 @@ int32_t CTIL_N(host_state_load)(void)
 	/* guest memory: a fresh zero mapping, with no alias, then the saved pages */
 	mem_reset_zero();
 	fmem_forget();
+	memset(wmem_noaccess_bits, 0, sizeof wmem_noaccess_bits);
+	wmem_watch_reset_all();
 	for (;;) {
 		/* the globals are in: a short file now leaves a machine that cannot go on */
 		if (state_get(f, &page, 4))
@@ -5332,6 +5368,18 @@ static uint8_t *code_wide_base(const char *who)
 }
 
 static __thread uint32_t code_inside;
+static int fastmem_enabled;
+static int fastmem_veh_on;
+static SRWLOCK fastmem_lock = SRWLOCK_INIT;
+static __thread int fastmem_armed;
+static __thread jmp_buf fastmem_env;
+
+static void fastmem_bail_trampoline(void)
+{
+	longjmp(fastmem_env, 1);
+}
+
+static void code_chain_zero_total(void);
 
 static uint32_t code_run(uint32_t entry, void *cpu, uint8_t *mem)
 {
@@ -5343,6 +5391,32 @@ static uint32_t code_run(uint32_t entry, void *cpu, uint8_t *mem)
 	void *p = code_base + entry;
 	uint32_t r;
 	memcpy(&fn, &p, sizeof fn);
+	if (__atomic_load_n(&fastmem_enabled, __ATOMIC_ACQUIRE)) {
+		volatile int prev_armed = fastmem_armed;
+		jmp_buf prev_env;
+		if (prev_armed)
+			memcpy(&prev_env, &fastmem_env, sizeof prev_env);
+		code_chain_zero_total();
+		fastmem_armed = 1;
+		code_inside++;
+		if (setjmp(fastmem_env) != 0) {
+			code_inside--;
+			fastmem_armed = prev_armed;
+			if (prev_armed)
+				memcpy(&fastmem_env, &prev_env, sizeof prev_env);
+			return CODE_FULL;
+		}
+#if defined(_M_AMD64) || defined(__x86_64__)
+		/* Zero _JUMP_BUFFER.Frame so UCRT longjmp restores registers directly without RtlUnwindEx across JIT frames. */
+		((_JUMP_BUFFER *)(void *)&fastmem_env)->Frame = 0;
+#endif
+		r = fn(cpu, mem);
+		code_inside--;
+		fastmem_armed = prev_armed;
+		if (prev_armed)
+			memcpy(&fastmem_env, &prev_env, sizeof prev_env);
+		return r;
+	}
 	code_inside++;
 	r = fn(cpu, mem);
 	code_inside--;
@@ -5577,6 +5651,11 @@ typedef struct code_chain {
 static __thread code_chain_t code_chain = {0, 0, 0, 0, CODE_FULL, 0, 0, 0, 0, 0, 0};
 #endif
 
+static void code_chain_zero_total(void)
+{
+	code_chain.total = 0;
+}
+
 uint64_t CTIL_N(host_code_link_at)(uint32_t cell)
 {
 	CTIL_CHECK(cell < CODE_LINKS, "link cell out of range", "CTIL_N(host_code_link_at)");
@@ -5698,6 +5777,32 @@ static uint32_t code_run_chain(uint32_t entry, void *cpu, uint32_t left, uint8_t
 	code_chain.native = 0;
 	code_chain.probed = 0;
 	memcpy(&fn, &p, sizeof fn);
+	if (__atomic_load_n(&fastmem_enabled, __ATOMIC_ACQUIRE)) {
+		volatile int prev_armed = fastmem_armed;
+		jmp_buf prev_env;
+		uint32_t r;
+		if (prev_armed)
+			memcpy(&prev_env, &fastmem_env, sizeof prev_env);
+		fastmem_armed = 1;
+		code_inside++;
+		if (setjmp(fastmem_env) != 0) {
+			code_inside--;
+			fastmem_armed = prev_armed;
+			if (prev_armed)
+				memcpy(&fastmem_env, &prev_env, sizeof prev_env);
+			return CODE_FULL;
+		}
+#if defined(_M_AMD64) || defined(__x86_64__)
+		/* Zero _JUMP_BUFFER.Frame so UCRT longjmp restores registers directly without RtlUnwindEx across JIT frames. */
+		((_JUMP_BUFFER *)(void *)&fastmem_env)->Frame = 0;
+#endif
+		r = fn(cpu, mem, &code_chain);
+		code_inside--;
+		fastmem_armed = prev_armed;
+		if (prev_armed)
+			memcpy(&fastmem_env, &prev_env, sizeof prev_env);
+		return r;
+	}
 	code_inside++;
 	{
 		uint32_t r = fn(cpu, mem, &code_chain);
@@ -5723,7 +5828,10 @@ __attribute__((weak)) uint32_t CTIL_N(wmem_fault)(uint64_t ea)
 typedef struct {
 	uint32_t valid;
 	uint32_t host_off;
+	uint32_t retired;
 	uint64_t gpr[32];
+	uint64_t vreg_lo[32];
+	uint64_t vreg_hi[32];
 } code_fault_t;
 static __thread code_fault_t code_fault;
 
@@ -5737,39 +5845,63 @@ uint64_t CTIL_N(host_code_fault_reg)(uint32_t r)
 	return (code_fault.valid && r < 32u) ? code_fault.gpr[r] : 0u;
 }
 
+uint32_t CTIL_N(host_code_fault_retired)(void)
+{
+	return code_fault.valid ? code_fault.retired : 0u;
+}
+
+uint64_t CTIL_N(host_code_fault_vreg_lo)(uint32_t r)
+{
+	return (code_fault.valid && r < 32u) ? code_fault.vreg_lo[r] : 0u;
+}
+
+uint64_t CTIL_N(host_code_fault_vreg_hi)(uint32_t r)
+{
+	return (code_fault.valid && r < 32u) ? code_fault.vreg_hi[r] : 0u;
+}
+
 static void code_fault_capture(const CONTEXT *ctx)
 {
 	uint8_t *cb;
 	uintptr_t pc = 0;
 	code_fault.valid = 0;
 	code_fault.host_off = CODE_FULL;
+	code_fault.retired = 0;
 	if (!ctx)
 		return;
 	cb = __atomic_load_n(&code_base, __ATOMIC_ACQUIRE);
 	if (!cb)
 		return;
 #if defined(_M_AMD64) || defined(__x86_64__)
-	pc = (uintptr_t)ctx->Rip;
-	if (pc < (uintptr_t)cb || (size_t)(pc - (uintptr_t)cb) >= CODE_SIZE)
-		return;
-	code_fault.host_off = (uint32_t)(pc - (uintptr_t)cb);
-	code_fault.gpr[0] = (uint64_t)ctx->Rax;
-	code_fault.gpr[1] = (uint64_t)ctx->Rcx;
-	code_fault.gpr[2] = (uint64_t)ctx->Rdx;
-	code_fault.gpr[3] = (uint64_t)ctx->Rbx;
-	code_fault.gpr[4] = (uint64_t)ctx->Rsp;
-	code_fault.gpr[5] = (uint64_t)ctx->Rbp;
-	code_fault.gpr[6] = (uint64_t)ctx->Rsi;
-	code_fault.gpr[7] = (uint64_t)ctx->Rdi;
-	code_fault.gpr[8] = (uint64_t)ctx->R8;
-	code_fault.gpr[9] = (uint64_t)ctx->R9;
-	code_fault.gpr[10] = (uint64_t)ctx->R10;
-	code_fault.gpr[11] = (uint64_t)ctx->R11;
-	code_fault.gpr[12] = (uint64_t)ctx->R12;
-	code_fault.gpr[13] = (uint64_t)ctx->R13;
-	code_fault.gpr[14] = (uint64_t)ctx->R14;
-	code_fault.gpr[15] = (uint64_t)ctx->R15;
-	code_fault.valid = 1;
+	{
+		int i;
+		pc = (uintptr_t)ctx->Rip;
+		if (pc < (uintptr_t)cb || (size_t)(pc - (uintptr_t)cb) >= CODE_SIZE)
+			return;
+		code_fault.host_off = (uint32_t)(pc - (uintptr_t)cb);
+		code_fault.retired = code_chain.total;
+		code_fault.gpr[0] = (uint64_t)ctx->Rax;
+		code_fault.gpr[1] = (uint64_t)ctx->Rcx;
+		code_fault.gpr[2] = (uint64_t)ctx->Rdx;
+		code_fault.gpr[3] = (uint64_t)ctx->Rbx;
+		code_fault.gpr[4] = (uint64_t)ctx->Rsp;
+		code_fault.gpr[5] = (uint64_t)ctx->Rbp;
+		code_fault.gpr[6] = (uint64_t)ctx->Rsi;
+		code_fault.gpr[7] = (uint64_t)ctx->Rdi;
+		code_fault.gpr[8] = (uint64_t)ctx->R8;
+		code_fault.gpr[9] = (uint64_t)ctx->R9;
+		code_fault.gpr[10] = (uint64_t)ctx->R10;
+		code_fault.gpr[11] = (uint64_t)ctx->R11;
+		code_fault.gpr[12] = (uint64_t)ctx->R12;
+		code_fault.gpr[13] = (uint64_t)ctx->R13;
+		code_fault.gpr[14] = (uint64_t)ctx->R14;
+		code_fault.gpr[15] = (uint64_t)ctx->R15;
+		for (i = 0; i < 16; i++) {
+			code_fault.vreg_lo[i] = (uint64_t)ctx->FltSave.XmmRegisters[i].Low;
+			code_fault.vreg_hi[i] = (uint64_t)ctx->FltSave.XmmRegisters[i].High;
+		}
+		code_fault.valid = 1;
+	}
 #elif defined(_M_ARM64) || defined(__aarch64__)
 	{
 		int i;
@@ -5777,13 +5909,55 @@ static void code_fault_capture(const CONTEXT *ctx)
 		if (pc < (uintptr_t)cb || (size_t)(pc - (uintptr_t)cb) >= CODE_SIZE)
 			return;
 		code_fault.host_off = (uint32_t)(pc - (uintptr_t)cb);
+		code_fault.retired = code_chain.total;
 		for (i = 0; i < 31; i++)
 			code_fault.gpr[i] = (uint64_t)ctx->X[i];
+		for (i = 0; i < 32; i++) {
+			code_fault.vreg_lo[i] = (uint64_t)ctx->V[i].Low;
+			code_fault.vreg_hi[i] = (uint64_t)ctx->V[i].High;
+		}
 		code_fault.valid = 1;
 	}
 #else
 	(void)pc;
 #endif
+}
+
+/* Last-chance VEH (First = 0): runs strictly after guard_fault (retry-in-place) and mem_veh (lazy commit).
+ * Redirects Rip/Pc with aligned stack to fastmem_bail_trampoline (never calling longjmp inside VEH). */
+static LONG CALLBACK fastmem_veh(EXCEPTION_POINTERS *ep)
+{
+	if (!ep || !ep->ExceptionRecord || !ep->ContextRecord ||
+	    ep->ExceptionRecord->ExceptionCode != EXCEPTION_ACCESS_VIOLATION ||
+	    !fastmem_armed || code_inside == 0)
+		return EXCEPTION_CONTINUE_SEARCH;
+	code_fault_capture(ep->ContextRecord);
+	if (!code_fault.valid)
+		return EXCEPTION_CONTINUE_SEARCH;
+#if defined(_M_AMD64) || defined(__x86_64__)
+	ep->ContextRecord->Rsp = (ep->ContextRecord->Rsp & ~(uint64_t)15u) - 8u;
+	ep->ContextRecord->Rip = (DWORD64)(uintptr_t)&fastmem_bail_trampoline;
+	return EXCEPTION_CONTINUE_EXECUTION;
+#elif defined(_M_ARM64) || defined(__aarch64__)
+	ep->ContextRecord->Sp = ep->ContextRecord->Sp & ~(uint64_t)15u;
+	ep->ContextRecord->Pc = (DWORD64)(uintptr_t)&fastmem_bail_trampoline;
+	return EXCEPTION_CONTINUE_EXECUTION;
+#else
+	return EXCEPTION_CONTINUE_SEARCH;
+#endif
+}
+
+void CTIL_N(host_code_fastmem_set)(uint8_t on)
+{
+	if (on) {
+		AcquireSRWLockExclusive(&fastmem_lock);
+		if (!fastmem_veh_on) {
+			if (AddVectoredExceptionHandler(0, fastmem_veh))
+				fastmem_veh_on = 1;
+		}
+		ReleaseSRWLockExclusive(&fastmem_lock);
+	}
+	__atomic_store_n(&fastmem_enabled, (on && fastmem_veh_on) ? 1 : 0, __ATOMIC_RELEASE);
 }
 
 static LONG CALLBACK guard_fault(EXCEPTION_POINTERS *ep)
@@ -5794,28 +5968,84 @@ static LONG CALLBACK guard_fault(EXCEPTION_POINTERS *ep)
 	uint32_t resets;
 	code_chain_t chain;
 	code_fault_t saved_fault;
-	int is_flat = 0, is_wide = 0;
-	uint64_t off = 0;
+	int is_flat = 0, is_wide = 0, in_wmem = 0;
+	uint64_t off = 0, woff = 0;
 	guard_declined = 0;
 	if (!ep || !ep->ExceptionRecord ||
 	    ep->ExceptionRecord->ExceptionCode != EXCEPTION_ACCESS_VIOLATION ||
 	    ep->ExceptionRecord->NumberParameters < 2)
 		return EXCEPTION_CONTINUE_SEARCH;
 	fault_addr = (uintptr_t)ep->ExceptionRecord->ExceptionInformation[1];
+	if (CTIL_N(wmem) && fault_addr >= (uintptr_t)CTIL_N(wmem) &&
+	    (uint64_t)(fault_addr - (uintptr_t)CTIL_N(wmem)) < wmem_size) {
+		in_wmem = 1;
+		woff = (uint64_t)(fault_addr - (uintptr_t)CTIL_N(wmem));
+	}
 	base = (uintptr_t)CTIL_N(mem);
 	if (base && fault_addr >= base && (fault_addr - base) <= (uintptr_t)CTIL_MEM_TOP) {
 		is_flat = 1;
 		off = (uint64_t)(fault_addr - base);
-	} else if (CTIL_N(wmem) && fault_addr >= (uintptr_t)CTIL_N(wmem) &&
-		   (uint64_t)(fault_addr - (uintptr_t)CTIL_N(wmem)) < wmem_size) {
+	} else if (in_wmem) {
 		is_wide = 1;
-		off = (uint64_t)(fault_addr - (uintptr_t)CTIL_N(wmem));
+		off = woff;
 	} else {
 		return EXCEPTION_CONTINUE_SEARCH;
 	}
+	/* Handle committed PAGE_READONLY write-watch faults in wide memory directly in-place (lock-free, no GPU mailbox).
+	 * Check IN_WMEM rather than IS_WIDE because CTIL_MEM_IN_WMEM aliases the low 4 GiB of wmem as flat mem. */
+	if (!win32_vm_query((LPCVOID)fault_addr, &mbi) || mbi.State != MEM_COMMIT)
+		return EXCEPTION_CONTINUE_SEARCH;
+	if (in_wmem && ep->ExceptionRecord->ExceptionInformation[0] == 1) {
+		DWORD prot = mbi.Protect & 0xFFu;
+		if (prot == PAGE_READONLY) {
+			SYSTEM_INFO si;
+			uint32_t page;
+			uintptr_t pg_addr;
+			uint64_t pg_off, sp0, sp1;
+			DWORD old_prot = 0;
+			last_err = GetLastError();
+			GetSystemInfo(&si);
+			page = si.dwPageSize >= 4096u ? (uint32_t)si.dwPageSize : 4096u;
+			pg_addr = fault_addr & ~(uintptr_t)(page - 1u);
+			pg_off = woff & ~(uint64_t)(page - 1u);
+			sp0 = pg_off >> 12;
+			sp1 = (pg_off + (uint64_t)page - 1u) >> 12;
+			/* Dekker ordering with guard_range(on=1): publish in-flight before checking noaccess_bits. */
+			wmem_watch_fault_begin();
+			__atomic_thread_fence(__ATOMIC_SEQ_CST);
+			if (pg_off + (uint64_t)page <= WMEM_WATCH_BITSET_MAX_PA && !wmem_noaccess_any(sp0, sp1)) {
+				if (win32_vm_protect((void *)pg_addr, (SIZE_T)page, PAGE_READWRITE, &old_prot)) {
+					__atomic_thread_fence(__ATOMIC_SEQ_CST);
+					if ((old_prot & 0xFFu) == PAGE_NOACCESS || wmem_noaccess_any(sp0, sp1)) {
+						/* Raced with gpuown PAGE_NOACCESS: restore only if we actually stripped PAGE_NOACCESS. */
+						if ((old_prot & 0xFFu) == PAGE_NOACCESS)
+							win32_vm_protect((void *)pg_addr, (SIZE_T)page, PAGE_NOACCESS, &old_prot);
+						wmem_watch_fault_end();
+						SetLastError(last_err);
+						mbi.Protect = PAGE_NOACCESS;
+					} else {
+						wmem_watch_note_write(pg_off, (uint64_t)page);
+						wmem_watch_fault_end();
+						SetLastError(last_err);
+						return EXCEPTION_CONTINUE_EXECUTION;
+					}
+				} else {
+					wmem_watch_fault_end();
+					SetLastError(last_err);
+				}
+			} else {
+				wmem_watch_fault_end();
+				SetLastError(last_err);
+				mbi.Protect = PAGE_NOACCESS;
+			}
+		}
+		if (prot == PAGE_READWRITE && __atomic_load_n(&wmem_watch_active, __ATOMIC_ACQUIRE) != 0u) {
+			/* Another thread concurrently unprotected this watched page; retry the store cleanly. */
+			return EXCEPTION_CONTINUE_EXECUTION;
+		}
+	}
 	/* Only handle committed PAGE_NOACCESS pages; let uncommitted pages fall through to mem_veh. */
-	if (!win32_vm_query((LPCVOID)fault_addr, &mbi) ||
-	    mbi.State != MEM_COMMIT || (mbi.Protect & 0xFFu) != PAGE_NOACCESS)
+	if ((mbi.Protect & 0xFFu) != PAGE_NOACCESS)
 		return EXCEPTION_CONTINUE_SEARCH;
 	last_err = GetLastError();
 	chain = code_chain;
@@ -5884,9 +6114,12 @@ static int32_t guard_range(uint8_t *base, uint64_t alloc_bytes, int has_ph, uint
 	SYSTEM_INFO si;
 	uint32_t page;
 	uintptr_t start, end, cur;
-	uint64_t npages, words;
+	uint64_t npages, words, p0, p1, k, n4k, w4k;
 	uint64_t stack_changed[64];
 	uint64_t *changed = stack_changed;
+	uint64_t stack_newly_na[64];
+	uint64_t *newly_na = stack_newly_na;
+	int is_wmem;
 	if (size == 0)
 		return 0;
 	GetSystemInfo(&si);
@@ -5895,8 +6128,24 @@ static int32_t guard_range(uint8_t *base, uint64_t alloc_bytes, int has_ph, uint
 		return -1;
 	start = (uintptr_t)base + (uintptr_t)ea;
 	end = start + (uintptr_t)size;
-	if (!on)
-		return guard_restore_rw(start, end, page);
+	is_wmem = (CTIL_N(wmem) && base == CTIL_N(wmem));
+	p0 = ea >> 12;
+	p1 = (ea + size - 1u) >> 12;
+	if (!on) {
+		int32_t rc;
+		if (is_wmem)
+			AcquireSRWLockExclusive(&wmem_watch_lock);
+		rc = guard_restore_rw(start, end, page);
+		if (is_wmem && rc == 0) {
+			for (k = p0; k <= p1; k++)
+				wmem_bit_clear(wmem_noaccess_bits, k);
+			if (__atomic_load_n(&wmem_watch_active, __ATOMIC_ACQUIRE) != 0u)
+				wmem_watch_note_write(ea, size);
+		}
+		if (is_wmem)
+			ReleaseSRWLockExclusive(&wmem_watch_lock);
+		return rc;
+	}
 	/* Install the VEH before protecting so there is zero unprotected window across multi-chunk guards. */
 	AcquireSRWLockExclusive(&mem_commit_lock);
 	if (!guard_on) {
@@ -5917,6 +6166,31 @@ static int32_t guard_range(uint8_t *base, uint64_t alloc_bytes, int has_ph, uint
 		if (!changed)
 			return -1;
 	}
+	n4k = (p1 - p0) + 1u;
+	w4k = (n4k + 63u) >> 6;
+	if (is_wmem) {
+		if (w4k <= 64u) {
+			memset(stack_newly_na, 0, (size_t)w4k * sizeof(uint64_t));
+		} else {
+			newly_na = (uint64_t *)calloc((size_t)w4k, sizeof(uint64_t));
+			if (!newly_na) {
+				if (changed != stack_changed)
+					free(changed);
+				return -1;
+			}
+		}
+		AcquireSRWLockExclusive(&wmem_watch_lock);
+		/* Dekker ordering with guard_fault: publish noaccess_bits, fence, then drain in-flight faults. */
+		for (k = p0; k <= p1; k++) {
+			if (!wmem_bit_test(wmem_noaccess_bits, k)) {
+				uint64_t rel = k - p0;
+				newly_na[rel >> 6] |= UINT64_C(1) << (rel & 63u);
+				wmem_bit_set(wmem_noaccess_bits, k);
+			}
+		}
+		__atomic_thread_fence(__ATOMIC_SEQ_CST);
+		wmem_watch_wait_no_faults();
+	}
 	/* Windows commits guest memory in 64 KiB placeholder chunks; commit per chunk and track
 	 * each sub-range's prior protection so rollback never reopens pages that were already guarded. */
 	cur = start;
@@ -5930,7 +6204,20 @@ static int32_t guard_range(uint8_t *base, uint64_t alloc_bytes, int has_ph, uint
 			uintptr_t run_end;
 			DWORD old_prot = 0;
 			if (!win32_vm_query((void *)p, &mbi) || mbi.State != MEM_COMMIT) {
-				guard_rollback_pages(start, (uint64_t)(p - start) / page, page, changed);
+				uint64_t done_pages = (uint64_t)(p - start) / page;
+				guard_rollback_pages(start, done_pages, page, changed);
+				if (is_wmem) {
+					for (k = p0; k <= p1; k++) {
+						uint64_t rel = k - p0;
+						if (newly_na[rel >> 6] & (UINT64_C(1) << (rel & 63u)))
+							wmem_bit_clear(wmem_noaccess_bits, k);
+					}
+					if (__atomic_load_n(&wmem_watch_active, __ATOMIC_ACQUIRE) != 0u)
+						wmem_watch_note_write(ea, size);
+					ReleaseSRWLockExclusive(&wmem_watch_lock);
+					if (newly_na != stack_newly_na)
+						free(newly_na);
+				}
 				if (changed != stack_changed)
 					free(changed);
 				return -1;
@@ -5943,7 +6230,20 @@ static int32_t guard_range(uint8_t *base, uint64_t alloc_bytes, int has_ph, uint
 			if ((mbi.Protect & 0xFFu) != PAGE_NOACCESS) {
 				uint64_t idx, idx_end;
 				if (!win32_vm_protect((void *)p, (SIZE_T)(run_end - p), PAGE_NOACCESS, &old_prot)) {
-					guard_rollback_pages(start, (uint64_t)(p - start) / page, page, changed);
+					uint64_t done_pages = (uint64_t)(p - start) / page;
+					guard_rollback_pages(start, done_pages, page, changed);
+					if (is_wmem) {
+						for (k = p0; k <= p1; k++) {
+							uint64_t rel = k - p0;
+							if (newly_na[rel >> 6] & (UINT64_C(1) << (rel & 63u)))
+								wmem_bit_clear(wmem_noaccess_bits, k);
+						}
+						if (__atomic_load_n(&wmem_watch_active, __ATOMIC_ACQUIRE) != 0u)
+							wmem_watch_note_write(ea, size);
+						ReleaseSRWLockExclusive(&wmem_watch_lock);
+						if (newly_na != stack_newly_na)
+							free(newly_na);
+					}
 					if (changed != stack_changed)
 						free(changed);
 					return -1;
@@ -5958,6 +6258,11 @@ static int32_t guard_range(uint8_t *base, uint64_t alloc_bytes, int has_ph, uint
 			p = run_end;
 		}
 		cur = next;
+	}
+	if (is_wmem) {
+		ReleaseSRWLockExclusive(&wmem_watch_lock);
+		if (newly_na != stack_newly_na)
+			free(newly_na);
 	}
 	if (changed != stack_changed)
 		free(changed);
@@ -5986,13 +6291,107 @@ int32_t CTIL_N(host_wmem_guard)(uint64_t ea, uint64_t size, uint8_t on)
 }
 #endif
 
+uint32_t CTIL_N(host_wmem_watch_supported)(void)
+{
+	return (CTIL_N(wmem) && wmem_size > 0) ? 1u : 0u;
+}
+
+int32_t CTIL_N(host_wmem_watch_arm)(uint64_t pa, uint64_t bytes)
+{
+	SYSTEM_INFO si;
+	uint32_t page;
+	uint64_t pg_start, pg_end;
+	uintptr_t cur, end;
+	if (bytes == 0)
+		return 0;
+	if (!CTIL_N(wmem) || pa >= wmem_size || bytes > wmem_size - pa)
+		return -1;
+	GetSystemInfo(&si);
+	page = si.dwPageSize >= 4096u ? (uint32_t)si.dwPageSize : 4096u;
+	pg_start = pa & ~(uint64_t)(page - 1u);
+	pg_end = (pa + bytes + (uint64_t)(page - 1u)) & ~(uint64_t)(page - 1u);
+	if (pg_end < pg_start || pg_end > wmem_size || pg_end > wmem_alloc_bytes || pg_end > WMEM_WATCH_BITSET_MAX_PA)
+		return -1;
+	AcquireSRWLockExclusive(&mem_commit_lock);
+	if (!guard_on) {
+		guard_veh = AddVectoredExceptionHandler(1, guard_fault);
+		if (!guard_veh) {
+			ReleaseSRWLockExclusive(&mem_commit_lock);
+			return -1;
+		}
+		guard_on = 1;
+	}
+	ReleaseSRWLockExclusive(&mem_commit_lock);
+	AcquireSRWLockExclusive(&wmem_watch_lock);
+	__atomic_store_n(&wmem_watch_active, 1u, __ATOMIC_RELEASE);
+	cur = (uintptr_t)CTIL_N(wmem) + (uintptr_t)pg_start;
+	end = (uintptr_t)CTIL_N(wmem) + (uintptr_t)pg_end;
+	while (cur < end) {
+		MEMORY_BASIC_INFORMATION mbi;
+		uintptr_t next;
+		uint64_t sp0, sp1;
+		DWORD prot, old_prot = 0;
+		if (!win32_vm_query((void *)cur, &mbi)) {
+			ReleaseSRWLockExclusive(&wmem_watch_lock);
+			return -1;
+		}
+		next = (uintptr_t)mbi.BaseAddress + mbi.RegionSize;
+		if (next > end)
+			next = end;
+		if (next <= cur)
+			next = cur + page;
+		prot = mbi.Protect & 0xFFu;
+		sp0 = (uint64_t)(cur - (uintptr_t)CTIL_N(wmem)) >> 12;
+		sp1 = (uint64_t)(next - 1u - (uintptr_t)CTIL_N(wmem)) >> 12;
+		/* NEVER downgrade a gpuown PAGE_NOACCESS guard or touch uncommitted pages; refuse so callers don't cache. */
+		if (mbi.State != MEM_COMMIT ||
+		    (prot != PAGE_READWRITE && prot != PAGE_READONLY) ||
+		    wmem_noaccess_any(sp0, sp1)) {
+			ReleaseSRWLockExclusive(&wmem_watch_lock);
+			return -1;
+		}
+		if (prot == PAGE_READWRITE) {
+			if (!win32_vm_protect((void *)cur, (SIZE_T)(next - cur), PAGE_READONLY, &old_prot)) {
+				ReleaseSRWLockExclusive(&wmem_watch_lock);
+				return -1;
+			}
+		}
+		cur = next;
+	}
+	ReleaseSRWLockExclusive(&wmem_watch_lock);
+	return 0;
+}
+
+uint64_t CTIL_N(host_wmem_watch_clock)(void)
+{
+	return wmem_watch_clock_read();
+}
+
+uint32_t CTIL_N(host_wmem_watch_written_since_p)(uint64_t pa, uint64_t bytes, uint64_t since)
+{
+	return wmem_watch_written_since(pa, bytes, since);
+}
+
+void CTIL_N(host_wmem_watch_note_write)(uint64_t pa, uint64_t bytes)
+{
+	if (__atomic_load_n(&wmem_watch_active, __ATOMIC_ACQUIRE) != 0u)
+		wmem_watch_note_write(pa, bytes);
+}
+
+void CTIL_N(host_wmem_watch_reset)(void)
+{
+	wmem_watch_reset_all();
+}
+
 #ifndef CTIL_HOST_BODY_HOST_PAGE_SIZE
 uint64_t CTIL_N(host_page_size)(void)
 {
 	SYSTEM_INFO si;
 	GetSystemInfo(&si);
-	return (si.dwPageSize >= 4096u && (si.dwPageSize & (si.dwPageSize - 1u)) == 0u)
-		? (uint64_t)si.dwPageSize : 4096u;
+	if (si.dwPageSize >= 4096u && (si.dwPageSize & (si.dwPageSize - 1u)) == 0u)
+		return (uint64_t)si.dwPageSize;
+	fprintf(stderr, "host: invalid GetSystemInfo page size, using 4096 bytes\n");
+	return 4096u;
 }
 #endif
 
@@ -6532,6 +6931,8 @@ void CTIL_N(host_sched_signal)(uint32_t who)
 		sched_wake_any = 1;
 	}
 }
+
+#include "../common/gpuown_mbox.h"
 
 void CTIL_N(host_sched_broadcast)(void)
 {

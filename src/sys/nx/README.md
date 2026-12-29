@@ -76,11 +76,16 @@ select 0, src/dev/bus/spi). The binary takes a payload and `--sd FILE`
 `img2simg`, so a large card needs no large file): soc/boot.lisp places the payload in IRAM at
 4001_0000h, as RCM does, with the SoC at reset.
 
+The GPU's channels (sys/nx/gpuchan) are the guest driver's: its runlist, instance
+blocks, page tables and doorbells are read from memory, and the puller and the
+engines of src/dev/gpu/nvgpu run the work, as they do for hle. host1x's sync points
+are the machine's only ones.
+
 The BPMP (sys/nx/bpmp) runs the payload: an ARM7TDMI (src/isa/a32, the
 model arm7tdmi, with the a32-bus switch) whose every access goes through the
 soc's bus, the machine's time following its instructions; a frame of the
-run is the display's, and the DC's window A goes to the presenter. A device
-page with no block described holds what is written to it, named once with
+run is the display's, and the DC's windows A to D, composed, go to the
+presenter. A device page with no block described holds what is written to it, named once with
 `--log 1`. Hekate 6.5.5's payload brings up the clocks, DRAM's controllers,
 the PMIC over I2C, the display (DSI, the panel's id, the DC) and the SD card
 (SDMMC1, FAT32 through its MBR), and shows its console; with an SD card
@@ -151,7 +156,7 @@ that. No gain is measured on this run: the translation is a small
 part of it, and the earlier 136.9 s against 128.7 s (one run each) were
 noise. Boot's splash shows at frame 1900. Boot then waits for
 5 frames on host1x's sync point 9, which the DC increments at each
-frame (src/dev/soc/tegra/host1x.lisp: only the sync points of host1x), and
+frame (src/dev/soc/tegra/host1x.lisp), and
 tells pm that boot is done. pm launches boot2's system modules. pcv
 (the module that registers pcv, clkrst, rgltr, rtc and bpc) sets its
 clocks through CAR's CLK_ENB_x_SET registers and reads them back, then
@@ -189,7 +194,10 @@ The TSEC and the media engines (VIC, NVJPG, NVDEC, NVENC) share one
 Falcon host interface (src/dev/soc/tegra/falcon.lisp): its DMA moves the
 microcode into the engine's IMEM and DMEM, the media engines' through the
 MC's SMMU. Their Falcons run nothing: STARTCPU halts them at once, said
-once for each. The TSEC's Falcon is not described (its ISA, and the
+once for each. The VIC's jobs run all the same: host1x's channels take their
+push buffers, and vic.lisp does what the VIC's class describes (a picture
+copied, converted, composed); the display service has the screen captured
+that way. The jobs of the other engines do nothing. The TSEC's Falcon is not described (its ISA, and the
 signed firmware it runs): STARTCPU halts it at once. **Open issue: the
 TSEC as HLE.** For now, with `--keys FILE` (a keys file, `name = hex`, as
 Lockpick_RCM writes one; it stays outside the tree) holding `tsec_key`
@@ -248,6 +256,8 @@ In `hle` and `mle` a build takes `--keys`, `--title-keys` and `--update`, for a 
 | `--fuse FILE` | none | only in an `lle` build: a T210 fuse dump (a raw image of 1024 bytes, or lines `name = hex`), loaded at the cold boot |
 | `--watch VA` | 0: none | only in an `lle` build: each CPU write to the 64 bytes from virtual address VA, any process's, said with its pc (with `--log 1`) |
 | `--watch-pa PA` | 0: none | only in an `lle` build: each CPU write to the 64 bytes from physical address PA, at any EL, said |
+| `--a57-rate K` | 1 | only in an `lle` build: Cortex-A57 instructions per BPMP tick (`32 * K` per microsecond, 1 to 65536; a model of speed, not a cycle count; the BPMP and ADSP keep their own rates) |
+| `--a57-turn N` | 64 | only in an `lle` build: instructions a Cortex-A57 core runs before the next one at work has its turn (1 to 65536; a turn ends early when something that a core looks at changes) |
 | `--hook-verify` | off | only in an `hle` build: each call of a hook that says what it may touch (`:effects`: the C library's) runs the program's own code too, and the two are compared (src/os/horizon/nn/README.md, "The judge"). The threads run on the deterministic scheduler. The end of the run says how many calls agreed |
 | `--gpuwb` | off | only in `hle` and `mle`: a render target that the GPU owns is written back when the CPU touches its memory, by page traps, and not ahead of that. The threads run on the deterministic scheduler |
 | `--ldn-addr WHERE` | iface | only in an `hle` or `mle` build: the address of local play (ldn) on `--net lan` and `host`: `iface`, the host's interface's (127.0.0.N when it has none); `loop`, 127.0.0.N with the first N that no other console on this host has, for several consoles on one host (`src/os/horizon/service/ldnlan.lisp`) |

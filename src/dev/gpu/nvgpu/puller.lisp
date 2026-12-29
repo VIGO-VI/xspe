@@ -174,7 +174,7 @@
       (maxwell-syncpt-read (ash (- gva #x1000000) -2))
       (pt-read gmmu 32 gva)))
 
-(declaim (notinline mx-wrote mx-before-read mx-flush-targets mx-flush-all-targets mx-vk-const-word mx-invalidate-shader-cache))
+(declaim (notinline mx-wrote mx-before-read mx-try-gpu-blit mx-flush-targets mx-flush-all-targets mx-gpuown-mbox-drain mx-vk-const-word mx-invalidate-shader-cache))
 (defun mx-wrote (gva bytes)
   "BYTES bytes from GPU address GVA were written by an engine. Here nothing: a consumer of the GPU's writes (the
    presenter's texture cache, src/sys/nx/gpudraw.lisp) defines it again"
@@ -187,6 +187,16 @@
   (declare (type (unsigned-byte 64) gva bytes) (ignorable gva bytes))
   nil)
 
+(defun mx-try-gpu-blit (sbase dbase sspan dspan sfmt dfmt sp dp sbh dbh spitch dpitch sw sh dsw dsh
+                        dx dy dw dh sx sy sw-r sh-r linear)
+  "Try to execute a 2D engine blit directly GPU-to-GPU via core:gfx COPY-IMAGE -> 1 if handled, 0 to fall back to CPU.
+   Here 0: src/sys/nx/gpuwb.lisp defines it again for GPU presenters."
+  (declare (type (unsigned-byte 64) sbase dbase sspan dspan)
+           (type (unsigned-byte 32) sfmt dfmt sp dp sbh dbh spitch dpitch sw sh dsw dsh dx dy dw dh sx sy sw-r sh-r)
+           (type (unsigned-byte 8) linear)
+           (ignorable sbase dbase sspan dspan sfmt dfmt sp dp sbh dbh spitch dpitch sw sh dsw dsh dx dy dw dh sx sy sw-r sh-r linear))
+  0)
+
 (defun mx-flush-targets ()
   "write every CPU-uncached dirty render target back to guest memory. Here nothing: src/sys/nx/gpudraw.lisp defines it again"
   nil)
@@ -194,6 +204,10 @@
 (defun mx-flush-all-targets ()
   "write every dirty render target (including GPU-resident pools) back to guest memory for software consumers"
   (mx-flush-targets)
+  nil)
+
+(defun mx-gpuown-mbox-drain ()
+  "drain any pending guest-CPU wide-memory page fault posted to the GPU-thread mailbox: overridden by gpuwb.lisp"
   nil)
 
 ;; the guest's memory that the card alone sees: the pools whose flags say that the CPU has no access, or that it says when
@@ -416,7 +430,8 @@
         (pt-write gmmu 32 gva v)))
   nil)
 
-(defun mx-write32 (gva v)
+(defun mx-write32-cpu (gva v)
+  "Write 32-bit word V to GPU address GVA from CPU/HLE context (notifies mx-wrote, no GPU-thread ZPASS flush)."
   (declare (type (unsigned-byte 64) gva) (type (unsigned-byte 32) v))
   (let ((sid (mx-syncpt-shim-find gva)))
     (declare (type (unsigned-byte 32) sid))
@@ -426,6 +441,21 @@
           (declare (type (unsigned-byte 64) refused))
           (pt-write gmmu 32 gva v)
           (when (= refused *mx-unmapped*) (mx-wrote gva 4)))))
+  nil)
+
+(defun mx-write32 (gva v)
+  (declare (type (unsigned-byte 64) gva) (type (unsigned-byte 32) v))
+  (let ((sid (mx-syncpt-shim-find gva)))
+    (declare (type (unsigned-byte 32) sid))
+    (if (/= sid +no-syncpt+)
+        (when (= (logand gva #xFFF) 0) (maxwell-syncpt-incr sid))
+        (progn
+          (when (and (> *mx-zpass-n* 0) (/= (mx-zpass-pending-overlaps-p gva 4) 0))
+            (mx-zpass-flush))
+          (let ((refused *mx-unmapped*))
+            (declare (type (unsigned-byte 64) refused))
+            (pt-write gmmu 32 gva v)
+            (when (= refused *mx-unmapped*) (mx-wrote gva 4))))))
   nil)
 
 (defun mx-read8 (gva)
@@ -440,6 +470,8 @@
 
 (defun mx-write8 (gva v)
   (declare (type (unsigned-byte 64) gva) (type (unsigned-byte 8) v))
+  (when (and (> *mx-zpass-n* 0) (/= (mx-zpass-pending-overlaps-p gva 1) 0))
+    (mx-zpass-flush))
   (let ((refused *mx-unmapped*))
     (declare (type (unsigned-byte 64) refused))
     (pt-write gmmu 8 gva v)
@@ -450,7 +482,8 @@
 
 (declaim (notinline mx-engines-reset mx-3d-reset mx-launch-channel-reset mx-macro-channel-reset
                     mx-counts-reset mx-draw-reset mx-report-reset mx-blit-reset mx-launch-reset
-                    mx-i2m-flush-all mx-tic-cache-reset maxwell-method mx-burst-pool mx-burst-pa))
+                    mx-i2m-flush-all mx-tic-cache-reset mx-tic-tsc-bounds-reset mx-tic-tsc-pool-note-3d
+                    maxwell-method mx-burst-pool mx-burst-pa))
 
 (defun mx-engines-reset (ch)
   (declare (type (unsigned-byte 32) ch) (ignorable ch))
@@ -475,6 +508,8 @@
 (defun mx-launch-reset () nil)
 (defun mx-i2m-flush-all () nil)
 (defun mx-tic-cache-reset () nil)
+(defun mx-tic-tsc-bounds-reset () nil)
+(defun mx-tic-tsc-pool-note-3d (ch) (declare (type (unsigned-byte 32) ch) (ignore ch)) nil)
 
 (defun maxwell-method (ch sub class method value last)
   (declare (type (unsigned-byte 32) ch sub class method value) (type (unsigned-byte 8) last)
@@ -517,6 +552,7 @@
   (mx-report-reset)
   (mx-blit-reset)
   (mx-launch-reset)
+  (mx-tic-tsc-bounds-reset)
   (mx-stream-reset)
   (mx-gpu-resident-reset)
   (mx-bloom-reset)
@@ -574,9 +610,13 @@
         (payload (mx-puller ch +p-semaphore-c+)))
     (declare (type (unsigned-byte 64) a) (type (unsigned-byte 32) payload))
     (case (logand v #x1F)
-      (1 (mx-stream-note-wait +mx-q-sync+ (mx-stream-sync-id-gva a) payload)
+      (1 (when (and (> *mx-zpass-n* 0) (/= (mx-zpass-pending-overlaps-p a 4) 0))
+           (mx-zpass-flush))
+         (mx-stream-note-wait +mx-q-sync+ (mx-stream-sync-id-gva a) payload)
          (mx-park ch +park-semaphore+ a payload 0 now))         ; ACQUIRE
-      (4 (mx-stream-note-wait +mx-q-sync+ (mx-stream-sync-id-gva a) payload)
+      (4 (when (and (> *mx-zpass-n* 0) (/= (mx-zpass-pending-overlaps-p a 4) 0))
+           (mx-zpass-flush))
+         (mx-stream-note-wait +mx-q-sync+ (mx-stream-sync-id-gva a) payload)
          (mx-park ch +park-semaphore+ a payload 1 now))         ; ACQ_GEQ
       (2                                                        ; RELEASE
        (mx-i2m-flush-all)
@@ -611,6 +651,8 @@
       (declare (type (unsigned-byte 64) a) (type (unsigned-byte 32) lo hi op p64 ts))
       (case op
         (0                                                      ; ACQUIRE
+         (when (and (> *mx-zpass-n* 0) (/= (mx-zpass-pending-overlaps-p a 4) 0))
+           (mx-zpass-flush))
          (mx-stream-note-wait +mx-q-sync+ (mx-stream-sync-id-gva a) lo)
          (mx-park ch +park-semaphore+ a lo 0 now))
         (1                                                      ; RELEASE
@@ -624,9 +666,12 @@
            (mx-write32 (+ a 12) (ldb (byte 32 32) *maxwell-ticks*)))
          (mx-stream-note-signal +mx-q-3d+ (mx-stream-sync-id-gva a) lo))
         ((2 3)                                                  ; ACQ_STRICT_GEQ / ACQ_CIRC_GEQ
+         (when (and (> *mx-zpass-n* 0) (/= (mx-zpass-pending-overlaps-p a 4) 0))
+           (mx-zpass-flush))
          (mx-stream-note-wait +mx-q-sync+ (mx-stream-sync-id-gva a) lo)
          (mx-park ch +park-semaphore+ a lo 1 now))
         (6                                                      ; REDUCTION
+         (mx-zpass-flush)
          (mx-i2m-flush-all)
          (mx-flush-targets)
          (let* ((old (mx-read32 a))
@@ -660,7 +705,8 @@
          (let ((sid (syncpointb-id v)))
            (declare (type (unsigned-byte 32) sid))
            (if (syncpointb-increment-p v)
-               (progn (mx-i2m-flush-all)
+               (progn (mx-zpass-flush)
+                      (mx-i2m-flush-all)
                       (maxwell-syncpt-incr sid)
                       (mx-stream-note-signal +mx-q-3d+ (mx-stream-sync-id-sp sid) (maxwell-syncpt-read sid)))
                (let ((wval (mx-puller ch +p-syncpoint-a+)))
@@ -1022,6 +1068,13 @@
                t)
         nil)))
 
+(declaim (notinline mx-channel-held-p))
+(defun mx-channel-held-p (ch)
+  "1 when the scheduler does not let channel CH run now, whose jobs then stay where they are. Here never: a machine
+   whose driver has the GPU's own runlist defines it again (src/sys/nx/gpuchan)"
+  (declare (type (unsigned-byte 32) ch) (ignore ch))
+  0)
+
 (defun maxwell-run (now)
   "the queue runs (see the header) -> nil. A call while it runs (a syncpoint the run moved) makes it look again"
   (declare (type (unsigned-byte 64) now))
@@ -1040,6 +1093,7 @@
               (let ((ch (aref *job-chan* k)))
                 (declare (type (unsigned-byte 32) ch))
                 (cond ((= (aref *mx-held* ch) 1) (setq k (+ k 1)))
+                      ((= (mx-channel-held-p ch) 1) (setf (aref *mx-held* ch) 1) (setq k (+ k 1)))
                       ((and (/= (aref *mx-park* ch) 0) (not (mx-park-over ch now)))
                        (setf (aref *mx-held* ch) 1)
                        (setq k (+ k 1)))

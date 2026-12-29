@@ -60,6 +60,7 @@
      one whole write of F (SX-FOLD-REGISTERS)")
 
   (defconstant +sx-unroll+ 16 "the most passes of a DOTIMES that SYMEXEC unrolls")
+  (defconstant +sx-lane-forms+ 512 "the most forms, its LETs put in, of a pure lane body that SYMEXEC evaluates")
 
   (defun sx-tests-var-p (forms var)
     "does a test in FORMS (a loop's body) read the variable VAR: an IF's, WHEN's or UNLESS's test, a COND
@@ -155,7 +156,7 @@
 
   (defun sx-own-store-p (w base)
     "does a branch whose writes are W (BASE the writes before the test) store to memory, a write of its own?"
-    (some (lambda (p) (and (consp (car p)) (eq (caar p) :effect) (member (second (car p)) '(mem-write wmem-write smem-write))))
+    (some (lambda (p) (and (consp (car p)) (eq (caar p) :effect) (member (second (car p)) '(mem-write wmem-write smem-write shade-mesh-out-store))))
           (sx-writes-after w base)))
 
   (defvar *sx-count-tests* nil
@@ -169,7 +170,7 @@
      different number of times?"
     (let ((na (sx-writes-after wa base)) (nb (sx-writes-after wb base)))
       (some (lambda (p)
-              (and (consp (car p)) (eq (caar p) :effect) (member (second (car p)) '(mem-write wmem-write smem-write))
+              (and (consp (car p)) (eq (caar p) :effect) (member (second (car p)) '(mem-write wmem-write smem-write shade-mesh-out-store))
                    (/= (count (car p) na :key #'car :test #'equal) (count (car p) nb :key #'car :test #'equal))))
             (append na nb))))
 
@@ -600,14 +601,13 @@
                      (let ((m (list 'vmap lw (list 'lambda (list var) body) iota)))
                        (return-from sx (values (if (= (* lw lanes) 128) m (list 'wrap (* lw lanes) m)) w)))))))))
          (values (cons (car form) (nreverse args)) w)))
-      ;; a VMAP whose lane body writes state or has binding/control forms (e.g. :hle FP lanes): run sx-body
-      ;; with its parameters as symbols, and fold any lane writes when present
+      ;; a VMAP whose lane body writes state, or is small (VU's MADD is not) and has LETs that hide what can fold: SX-BODY, its writes folded
       ((and *sx-fold-lane-writes*
             (eq (car form) 'vmap) (integerp (second form)) (consp (third form)) (eq (car (third form)) 'lambda)
-            (consp (cdr (third form))) (listp (second (third form)))
-            (= (length (second (third form))) (length (cdddr form)))
+            (consp (cdr (third form))) (listp (second (third form))) (= (length (second (third form))) (length (cdddr form)))
             (or (not (lane-body-pure-p (cddr (third form))))
-                (mentions-p (cddr (third form)) '(let let* cond when unless progn))))
+                (let ((b (cddr (third form))) (names (core::lane-fold-names (second (third form)) (mapcar #'car env) (cons 'trap-cond (mapcar #'car *assume*)))))
+                  (and (mentions-p b '(let let* cond when unless progn)) (mentions-p b names) (not (dag-larger-p (let-inline (cons 'progn b)) +sx-lane-forms+))))))
        (let* ((lw (second form)) (params (second (third form)))
               (vectors (loop for a in (cdddr form)
                              collect (multiple-value-bind (v w2) (sx a env w) (setq w w2) (sx-primary v))))
@@ -622,7 +622,7 @@
       ;; instruction wrote before it, the body run on those writes (VU's RNEXT: R written, then its lanes)
       ((eq (car form) 'lambda)
        (let ((ps (append (mapcar (lambda (p) (list p p)) (second form)) env)) (body (remove-if #'declare-form-p (cddr form))))
-         (values (if (or (null w) (let ((*static-guards* nil)) (equal (sx-body body ps w) (sx-body body ps nil))))
+         (values (if (or (null w) (let ((*static-guards* nil)) (same-dag-p (sx-body body ps w) (sx-body body ps nil))))
                      (list* 'lambda (second form) (sublis (snapshot (remove-if (lambda (b) (member (car b) (second form))) env))
                                                           (cddr form)))
                      (list 'lambda (second form) (sx-primary (sx-body body ps w))))
@@ -818,7 +818,7 @@
            (and (consp (car p)) (eq (caar p) :effect)
                 (symbolp (second (car p)))
                 (not (string= (symbol-name (second (car p))) "RAISE"))
-                (not (member (second (car p)) '(mem-write wmem-write smem-write trap-cond)))
+                (not (member (second (car p)) '(mem-write wmem-write smem-write shade-mesh-out-store trap-cond)))
                 (not (core:find-call (second (car p))))
                 (not (member (symbol-name (second (car p))) *guarded-effects* :test #'string=))))))
 
@@ -1071,7 +1071,7 @@
           (let* ((a (assoc (car p) wa :test #'equal)) (b (assoc (car p) wb :test #'equal))
                  ;; an effect's own occurrences in each branch, the oldest first
                  (store-p (and (consp (car p)) (eq (caar p) :effect)
-                               (member (second (car p)) '(mem-write wmem-write smem-write))))
+                               (member (second (car p)) '(mem-write wmem-write smem-write shade-mesh-out-store shade-atomic-global-void shade-atomic-global-cas-void shade-atomic-shared-void shade-atomic-shared-cas-void))))
                  (own-pair (when store-p
                              (flet ((own (w) (reverse (remove-if-not (lambda (q) (equal (car q) (car p)))
                                                                      (sx-writes-after w base)))))

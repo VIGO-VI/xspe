@@ -12,7 +12,7 @@
     ;; the encodings (defa.lisp, gen/enc.lisp)
     #:defa64enc #:defa64 #:defa64w #:a64-encoding #:a64-encodings
     ;; the guest role (exec.lisp)
-    #:a64-execute #:a64-decode #:a64-step #:a64-run
+    #:a64-execute #:a64-decode #:a64-step #:a64-run #:a64-run-plain
     ;; the a57 model's machine side (state.lisp, el.lisp, bus.lisp, sys.lisp, sreg.lisp): one A64 per core
     #:a64-reset #:a64-warm-reset #:a64-warm-req #:a64-mpidr #:a64-rvbar #:a64-irq #:a64-fiq #:a64-serror #:a64-virq #:a64-vfiq
     #:a64-wait #:a64-event #:a64-send-event #:a64-timer-lines #:a64-timer-gen #:a64-el #:a64-sr #:a64-refused
@@ -20,6 +20,8 @@
     #:+sr-esr-el1+ #:+sr-elr-el1+ #:+sr-esr-el3+ #:+sr-elr-el3+ #:+sr-ttbr0-el1+ #:+sr-vbar-el1+ #:+sr-far-el1+
     #:a64-bus-read8 #:a64-bus-read16 #:a64-bus-read32 #:a64-bus-read64
     #:a64-bus-write8 #:a64-bus-write16 #:a64-bus-write32 #:a64-bus-write64 #:a64-excl-global
+    #:a64-bus-fetch-direct-p #:a64-fetch-flush-all
+    #:a64-bus-data-direct-p #:a64-data-flush-all #:a64-data-write-flush-all #:a64-excl-set #:a64-excl-clear #:*a64-excl-mask*
     #:a64-tlb-flush #:a64-tlb-flush-others
     #:*a64-watch-va* #:*a64-watch-pa* #:*a64-watch-n* #:*a64-watch*
     ;; the host role + GCC AArch64 -mcpu= fallback models (cost.lisp)

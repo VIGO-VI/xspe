@@ -79,6 +79,9 @@
        (defun non-evex-vec-bounce-count (plan) (declare (ignore plan)) 0)
        (defun fixed-temps (op) (declare (ignore op)) nil)
        (defun implicit-result-p (op) (declare (ignore op)) nil)
+       (defun spill-key-price (kind reads)
+         (declare (ignore kind))
+         (+ 1 (max 0 (1- reads))))
        ,@(unless tied
            '((defun result-in-operand-p (plan) (declare (ignore plan)) nil)
              (defun tied-operand (plan) (declare (ignore plan)) nil)))))
@@ -235,6 +238,13 @@
                          (free-operands args okinds r)
                          r)
                        (progn
+                         (when (and (not space-p) *rec-gen-store-watch* *rec-gen-store-slow*)
+                           (let ((ck (funcall new-var 'u8)) (cl (funcall new-var 'u8)))
+                             (funcall emit `(setq ,ck (rec-temp) ,cl (rec-temp)))
+                             (funcall emit `(setq ,*rec-gen-store-slow*
+                                                  ,(rec-gen-store-watch-form (second args) ck cl)))
+                             (funcall emit `(rec-temp-free ,cl 255))
+                             (funcall emit `(rec-temp-free ,ck 255))))
                          (funcall emit `(,fn 0 ,w ,(first args) ,(second args)))
                          (when space-p
                            (funcall emit `(rec-space-stored ,(second args) ,(floor w 8))))
@@ -791,6 +801,27 @@
 
   (defun then-write-p (w) (member (caar w) '(:gpr-then :gpr-seq :word-then)))
 
+  (defun then-fresh-p (w writes)
+    "does W, a write committed after the others, read a register that another of WRITES both reads and writes?
+     Its plan wants the new value (a VR4300 register's high half, the sign of its new low half) and the other's
+     the old one: the same leaf in both, so W shares nothing with them"
+    (and (then-write-p w)
+         (let ((seen (make-hash-table :test 'eq)))
+           (labels ((reads-p (tree place)
+                      (and (consp tree)
+                           (or (equal tree place)
+                               (unless (gethash tree seen)
+                                 (setf (gethash tree seen) t)
+                                 (loop for x = tree then (cdr x) while (consp x) thereis (reads-p (car x) place)))))))
+             (loop for (target) in writes
+                   for place = (case (car target) (:gpr (list :reg (second target))) (:word target))
+                   thereis (and place
+                                (progn (clrhash seen) (reads-p (cdr w) place))
+                                (progn (clrhash seen)
+                                       (loop for v in writes
+                                             thereis (and (not (then-write-p v)) (reads-p (cdr v) place))))))))
+         t))
+
   (defun table-op-p (p &optional kind)
     (declare (ignore kind))
     (and (consp p) (eq (car p) :op) (consp (second p)) (eq (car (second p)) :table)))
@@ -953,17 +984,23 @@
                     (rec-note-feat +rec-feat-self-loop+)))))))
 
   (defun plan-has-load-p (plan)
-    "does PLAN contain a guest memory load (:mem or :smem non-:effect op)?"
+    "does PLAN contain a guest memory load (:mem/:smem non-:effect op or host load tile)?"
     (let ((seen (make-hash-table :test 'eq)))
-      (labels ((walk (p)
+      (labels ((has-read-p (x)
+                 (cond ((atom x) (eq x 'mem-read))
+                       (t (or (has-read-p (car x)) (has-read-p (cdr x))))))
+               (walk (p)
                  (cond ((or (null p) (not (consp p)) (gethash p seen)) nil)
                        (t (setf (gethash p seen) t)
                           (cond ((eq (car p) :leaf) nil)
                                 ((eq (car p) :call) nil)
                                 ((eq (car p) :static) (or (walk (third p)) (walk (fourth p))))
-                                ((and (eq (car p) :op) (consp (second p))
-                                      (member (car (second p)) '(:mem :smem))
-                                      (not (eq (third p) :effect)))
+                                ((and (eq (car p) :op) (not (eq (third p) :effect))
+                                      (or (and (consp (second p))
+                                               (member (car (second p)) '(:mem :smem)))
+                                          (and (fboundp 'tile-of)
+                                               (let ((tl (tile-of (second p))))
+                                                 (and tl (has-read-p (getf tl :body)))))))
                                  t)
                                 (t (some #'walk (cddddr p))))))))
         (walk plan))))
@@ -1295,7 +1332,8 @@
                  (dolist (o (isel::ordered-operands p) undo)
                    (setq undo (walk (second o) (third o) undo)))))
         (dolist (w (isel::write-order writes))
-          (walk (cdr w) (funcall kind-of (car w)) nil))
+          (unless (then-fresh-p w writes)
+            (walk (cdr w) (funcall kind-of (car w)) nil)))
         (let ((out nil))
           (dolist (kk korder out)
             (let ((n (gethash kk counts 0)))
@@ -1361,9 +1399,16 @@
                       :values nvalues :loads loads)))))
 
   (defvar *rec-gen-store-watch* nil
-    "when non-nil, (base shift lines-sym): every :mem store emits a code-watch check before writing")
+    "when non-nil, (base shift lines-sym &optional bytes): every :mem store emits a code-watch check before writing")
   (defvar *rec-gen-store-slow* nil
     "patch-pos variable bound during GEN-VARIANT-1 for a :mem store's code-watch jump")
+
+  (defun rec-gen-store-watch-form (addr ck cl)
+    "Emit form checking *REC-GEN-STORE-WATCH* for guest physical address ADDR using scratch temps CK and CL."
+    (destructuring-bind (base shift lines &optional bytes) *rec-gen-store-watch*
+      (if bytes
+          `(rec-emit-code-line-check-range ,addr ,base ,bytes ,shift (host-rec-lines-at ,lines) ,ck ,cl)
+          `(rec-emit-code-line-check ,addr ,base ,shift (host-rec-lines-at ,lines) ,ck ,cl))))
 
   (defun store-watch-temps (writes base)
     "Peak general scratch registers for WRITES when *REC-GEN-STORE-WATCH* adds 2 temps around a :mem store:
@@ -1686,9 +1731,10 @@
                 (values (subseq order 0 hi) (first best) (second best) t)))))))
 
   (defun spill-applies-p (writes)
-    "may WRITES' plans take the spill: the guest's state has a spill area, the host is x86-64, no write is
-     a call's (or a trap paired with a memory store), and no plan has a result in an implicit register or a division?"
-    (and (> (rec-gen-spill-slots) 0) (eq (rec-host-key) :x86-64)
+    "may WRITES' plans take the spill: the guest's state has a spill area, the host supports spill
+     loads and stores (:x86-64, :ppc, :a64), no write is a call's (or a trap paired with a memory
+     store), and no plan has a result in an implicit register or a division?"
+    (and (> (rec-gen-spill-slots) 0) (member (rec-host-key) '(:x86-64 :ppc :a64))
          (notany (lambda (w) (member (caar w) '(:call :call-arg))) writes)
          (not (and (find :trap writes :key #'caar) (find :store writes :key #'caar)))
          (notany (lambda (w) (> (plan-count (cdr w) (lambda (p kind)
@@ -1826,7 +1872,9 @@
 
   (defun spill-problem (writes kinds uses roots &key ncap vcap (want-delta (null ncap)))
     "-> (:order keys :names names :base ((class . counts) ...) :delta ((class . (counts-of-each-key ...)) ...)
-      :reduced ((class . ((max-b terms pos neg) ...)) ...)), or nil when unsatisfiable under NCAP/VCAP.
+      :reduced ((class . ((max-b terms pos neg) ...)) ...) :joint flag), or nil when unsatisfiable under
+      NCAP/VCAP. The counts add each held key's own difference. :JOINT, t: a :static choice between two keys
+      frees a register only with both held, which no such sum has, so some counts may be one too many.
      Computes the baseline trace and every key's delta in a single O(T) walk-shared pass per class."
     (let* ((ids (or *shared-temps-ids* (isel::plan-id-table (mapcar #'cdr writes))))
            (*shared-temps-ids* ids)
@@ -1839,10 +1887,10 @@
                         (dolist (k order h) (setf (gethash (plan-kkey (car k) (gethash (cdr k) ids)) h) t))))
            (use-by-kk (let ((h (make-hash-table :test 'eql)))
                         (dolist (e uses h) (setf (gethash (plan-kkey (caar e) (gethash (cdar e) ids)) h) (cdr e)))))
-           (base nil) (delta nil) (reduced nil))
+           (base nil) (delta nil) (reduced nil) (joint nil))
       (dolist (class '(:i64 :v128)
                      (list :order order :names names :base (nreverse base)
-                           :delta (nreverse delta) :reduced (nreverse reduced)))
+                           :delta (nreverse delta) :reduced (nreverse reduced) :joint joint))
         (let* ((cap (if (eq class :i64) ncap vcap))
                (key-idx (make-hash-table :test 'eql))
                (left (make-hash-table :test 'eql))
@@ -1921,6 +1969,7 @@
                               (let ((seen-idx nil))
                                 (dolist (e d1) (pushnew (car e) seen-idx :test #'eql))
                                 (dolist (e d2) (pushnew (car e) seen-idx :test #'eql))
+                                (when (rest seen-idx) (setq joint t))
                                 (dolist (idx seen-idx)
                                   (let* ((k1 (+ u1 (or (cdr (assoc idx d1 :test #'eql)) 0)))
                                          (k2 (+ u2 (or (cdr (assoc idx d2 :test #'eql)) 0)))
@@ -2171,7 +2220,8 @@
      less the tied copies a register would cost), any set of them: the exact placement (SPILL-SOLVE) -> the
      keys, the needs (general XMM), and t; else
      SPILL-SELECT's answer (no problem, as when the nodes walked differ with the keys held; no set fits; or
-     the counts do not confirm the solver's set). With none kept there fitting, no problem is built"
+     the counts do not confirm the solver's set; or SPILL-SELECT's costs less, where the problem's counts
+     are too high, :JOINT). With none kept there fitting, no problem is built"
     (let* ((ids (or *shared-temps-ids* (isel::plan-id-table (mapcar #'cdr writes))))
            (*shared-temps-ids* ids)
            (isel::*walk-shared-ids* ids)
@@ -2195,7 +2245,13 @@
                                                (values nil nil))
               (let ((n (and ok (spill-needs writes kinds uses keys))))
                 (if (and n (funcall fits n))
-                    (values keys (first n) (second n) t)
+                    (if (getf problem :joint)
+                        (multiple-value-bind (skeys temps vtemps fit) (spill-select writes kinds uses roots ncap vcap order all)
+                          (flet ((price (ks) (loop for k in order for p in prices when (member k ks :test #'eq) sum p)))
+                            (if (and fit (< (price skeys) (price keys)))
+                                (values skeys temps vtemps t)
+                                (values keys (first n) (second n) t))))
+                        (values keys (first n) (second n) t))
                     (spill-select writes kinds uses roots ncap vcap order all))))))))
 
   (defun variant-spill-prep (writes)
@@ -2264,7 +2320,7 @@
      by its first reader and loaded back for the others; at level 2 (SPILL-TEMPS) every subplan read again
      so, and also each form's operands but the last, stored as computed and loaded back for it. (:share :uses :defs nil :spill LEVEL :roots :consts :next :opbase :opnext :temps
      :vtemps :ktemps :values :loads :slots), as VARIANT-SHARE-NEED's with what the spill adds; nil when the
-     guest's state has no spill area, the host is not x86-64, a write is a call's or a trap's, or a plan has a
+     guest's state has no spill area, the host does not support spill loads and stores, a write is a call's or a trap's, or a plan has a
      result in an implicit register or a division (they take their operands' registers, as in
      VARIANT-SHARE-NEED)"
     (when (spill-applies-p writes)
@@ -2935,6 +2991,7 @@
                         (plan (if w0-p (fifth raw-plan) raw-plan))
                         (kind (if w0-p :v128 (plan-kind target raw-plan)))
                         (effect (eq kind :effect))
+                        (share (and (not (then-fresh-p w order)) share))
                         (same (and (not effect) (not w0-p) (plan-same plan target))))
                    (unless (eq same t)
                      (multiple-value-bind (forms root vs)
@@ -3583,34 +3640,64 @@
       (setq groups (nreverse groups))
       (if (= (length groups) 1)
           (destructuring-bind ((slot . dword) mask expect) (first groups)
-            (let ((slow (gensym "SLOW")))
-              `((let ((,slow (rec-seed-check (+ (rec-state-off ,slot) ,(* 4 dword)) ,mask ,expect)))
-                  (declare (type u32 ,slow))
-                  ,@emit
-                  (rec-seed-join ,slow insn)))))
+            (let ((off-v (gensym "SOFF"))
+                  (slow (gensym "SLOW"))
+                  (tcold (gensym "TCOLD"))
+                  (pd (gensym "PD"))
+                  (pvd (gensym "PVD"))
+                  (pfp (gensym "PFP")))
+              `((let ((,off-v (+ (rec-state-off ,slot) ,(* 4 dword))))
+                  (declare (type u32 ,off-v))
+                  (if (and (= *rec-tcold-on* 1) (= *rec-aot* 0) (= *rec-slot-exit* 0)
+                           (rec-seed-ok-p ,off-v ,mask ,expect))
+                      (progn ,@emit)
+                      (let ((,tcold (if (and (= *rec-tcold-on* 1) (= *rec-aot* 0) (= *rec-slot-exit* 0)
+                                             (< (+ *rec-tcold-n* 3) 64))
+                                        1 0))
+                            (,pd 0) (,pvd 0) (,pfp 0))
+                        (declare (type u8 ,tcold) (type u64 ,pd) (type u32 ,pvd ,pfp))
+                        (when (= ,tcold 0)
+                          (setq *rec-blk-inline-flush* 1)
+                          (rec-seed-clear)
+                          (rec-flush-dirty)
+                          (rec-fp-restore-chain))
+                        (setq ,pd *rec-dirty* ,pvd *rec-vdirty* ,pfp *rec-fp-cur-word*)
+                        (let ((,slow (rec-seed-check ,off-v ,mask ,expect)))
+                          (declare (type u32 ,slow))
+                          ,@emit
+                          (if (= ,tcold 1)
+                              (progn
+                                (rec-trap-queue ,slow insn ,pd ,pvd ,pfp 0)
+                                (when (and (= *rec-pred-uncond* 1) (= *rec-blk-region* 0))
+                                  (rec-note-seed-ok ,off-v ,mask ,expect)))
+                              (rec-seed-join ,slow insn)))))))))
           (let ((slows (loop repeat (length groups) collect (gensym "SLOW")))
                 (done (gensym "DONE")))
-            `((let ,(loop for s in slows
-                          for ((slot . dword) mask expect) in groups
-                          collect `(,s (rec-seed-check (+ (rec-state-off ,slot) ,(* 4 dword)) ,mask ,expect)))
-                (declare (type u32 ,@slows))
-                ,@emit
-                (setq *rec-aot-in-frame-store* 1)
+            `((progn
+                (setq *rec-blk-inline-flush* 1)
                 (rec-flush-dirty)
-                (setq *rec-aot-in-frame-store* 0)
                 (rec-fp-restore-chain)
-                (let ((,done (rec-emit-skip)))
-                  (declare (type u32 ,done))
-                  ,@(loop for s in slows collect `(rec-patch-rel32 ,s))
-                  (setq *rec-fp-cur-word* *rec-fp-chain-word*)
-                  (when (= *rec-slot-exit* 1) (setq *rec-no-sync* 1))
-                  (rec-emit-fallback *rec-insn-pc* *rec-insn-index* insn)
-                  (when (= *rec-slot-exit* 1)
-                    (when (= *rec-chain* 1)
-                      (rec-emit-chain-add-native *rec-native-before*))
-                    (rec-exit-with (+ *rec-insn-index* 1)))
+                (let ,(loop for s in slows
+                            for ((slot . dword) mask expect) in groups
+                            collect `(,s (rec-seed-check (+ (rec-state-off ,slot) ,(* 4 dword)) ,mask ,expect)))
+                  (declare (type u32 ,@slows))
+                  ,@emit
+                  (setq *rec-aot-in-frame-store* 1)
+                  (rec-flush-dirty)
+                  (setq *rec-aot-in-frame-store* 0)
                   (rec-fp-restore-chain)
-                  (rec-patch-rel32 ,done))))))))
+                  (let ((,done (rec-emit-skip)))
+                    (declare (type u32 ,done))
+                    ,@(loop for s in slows collect `(rec-patch-rel32 ,s))
+                    (setq *rec-fp-cur-word* *rec-fp-chain-word*)
+                    (when (= *rec-slot-exit* 1) (setq *rec-no-sync* 1))
+                    (rec-emit-fallback *rec-insn-pc* *rec-insn-index* insn)
+                    (when (= *rec-slot-exit* 1)
+                      (when (= *rec-chain* 1)
+                        (rec-emit-chain-add-native *rec-native-before*))
+                      (rec-exit-with (+ *rec-insn-index* 1)))
+                    (rec-fp-restore-chain)
+                    (rec-patch-rel32 ,done)))))))))
 
   (defun host-mode-guard-p (g)
     "is G a (host-mode SPEC) guard?"
@@ -3876,7 +3963,10 @@
                                       (fb-count (when fallback
                                                   (multiple-value-bind (fe fc fv) (gen-variant (third fallback) nil t)
                                                     (declare (ignore fe fv))
-                                                    fc)))
+                                                    (remove-if (lambda (f)
+                                                                 (and (consp f)
+                                                                      (member (car f) '(rec-need-temps rec-need-vtemps))))
+                                                               fc))))
                                       (pure-v (and (null (first ordered)) (null (second ordered))
                                                    (null seeds) (not (variant-traps-p v))
                                                    (not (variant-vec-p v))))
@@ -3894,9 +3984,14 @@
                                       (fold-rz (and can-fold (fifth add-imm)))
                                       (fold-wz (and can-fold (sixth add-imm)))
                                       (body (if seeds (seeded-emit seeds emit) emit))
-                                      (post-const (if prod-rd
-                                                      `((rec-note-const-gpr ,prod-rd (wrap 64 ,prod-expr) ,zero-gpr))
-                                                      '((rec-clear-const-gpr)))))
+                                      (writes-slot (or (some (lambda (w) (member (caar w) '(:slot :field))) (third v))
+                                                       (and fallback
+                                                            (some (lambda (w) (member (caar w) '(:slot :field)))
+                                                                  (third fallback)))))
+                                      (post-const (append (if prod-rd
+                                                              `((rec-note-const-gpr ,prod-rd (wrap 64 ,prod-expr) ,zero-gpr))
+                                                              '((rec-clear-const-gpr)))
+                                                          (when writes-slot '((rec-seed-clear))))))
                                  `((and ,@(variant-cond-guards v))
                                    (if emit
                                        (let ,(mapcar (lambda (v) `(,(car v) 0)) vars)
@@ -3942,10 +4037,17 @@
            (cond
              ,@(loop for v in uncond
                      collect (multiple-value-bind (emit count vars) (gen-variant (third v))
-                               (declare (ignore count))
-                               (let ((seeds (remove-if-not #'isel::seed-guard-p (second v)))
-                                     (mode-pre (gen-variant-mode-prefix v)))
-                                 `((and ,@(variant-cond-guards v))
+                               (let* ((t-form (find 'rec-need-temps count :key (lambda (x) (and (consp x) (car x)))))
+                                      (vt-form (find 'rec-need-vtemps count :key (lambda (x) (and (consp x) (car x)))))
+                                      (t-need (and t-form (second t-form)))
+                                      (vt-need (and vt-form (second vt-form)))
+                                      (fit-guards (append (when (and (integerp t-need) (> t-need 0))
+                                                            `((rec-temps-fit-p ,t-need)))
+                                                          (when (and (integerp vt-need) (> vt-need 0))
+                                                            `((rec-vtemps-fit-p ,vt-need)))))
+                                      (seeds (remove-if-not #'isel::seed-guard-p (second v)))
+                                      (mode-pre (gen-variant-mode-prefix v)))
+                                 `((and ,@fit-guards ,@(variant-cond-guards v))
                                    (let ,(mapcar (lambda (v) `(,(car v) 0)) vars)
                                      (declare ,@(mapcar (lambda (v) `(type ,(cdr v) ,(car v))) vars)
                                               (ignorable ,@(mapcar #'car vars)))
@@ -4384,6 +4486,15 @@
                                              (proved-same-p ea eb2))))))))))
                     w-a)))))
 
+  (defun gen-write-field (insn target vals fields)
+    "the first of FIELDS on whose value INSN's write to TARGET depends, all else as in VALS: each value is tried, as two
+     may mean the same (the RSP's e, 0 and 1)"
+    (flet ((value (f k) (cdr (assoc target (gen-writes-concrete insn (cons (cons f k) (remove f vals :key #'car))) :test #'equal))))
+      (find-if (lambda (cf) (loop with v0 = (value (first cf) 0)
+                                  for k from 1 below (ash 1 (third cf))
+                                    thereis (not (core::alpha-equal (value (first cf) k) v0))))
+               fields)))
+
   (defun gen-factor-rotated-table-insn (insn host &key (prove t))
     "for ANY instruction INSN whose DEFINSN reads a constant table (aref SYM IDX), discover declaratively:
        - which non-register fields only rotate a 128-bit input register (ROT-INS)
@@ -4426,12 +4537,7 @@
                          (not (isel::mentions-p (cdr w) '(aref)))
                          (not (member (second tgt) core-reads :test #'equal))
                          (= (gen-rf-width isa (second (second tgt))) 128)
-                         ;; depends on some control field
-                         (some (lambda (cf)
-                                 (let* ((f (first cf))
-                                        (w1 (gen-writes-concrete insn (cons (cons f 1) (remove f base-vals :key #'car)))))
-                                   (not (core::alpha-equal (cdr (assoc tgt w1 :test #'equal)) (cdr w)))))
-                               ctrl-fields))
+                         (gen-write-field insn tgt base-vals ctrl-fields))
                 (push tgt side-targets))))
           (let* ((core0 (remove-if (lambda (w) (member (car w) side-targets :test #'equal)) ws0))
                  ;; Collect all 128-bit indexed (:rf FILE k) read/written in core0
@@ -4504,11 +4610,7 @@
               ;; (catches cross-term interactions between control fields and verifies side-writes depend only on their single field).
               (let ((side-dep-map nil))
                 (dolist (st side-targets)
-                  (let* ((dep-cf (find-if (lambda (cf)
-                                            (let* ((f (first cf))
-                                                   (w1 (gen-writes-concrete insn (cons (cons f 1) (remove f base-vals :key #'car)))))
-                                              (not (core::alpha-equal (cdr (assoc st w1 :test #'equal)) (cdr (assoc st ws0 :test #'equal))))))
-                                          ctrl-fields))
+                  (let* ((dep-cf (gen-write-field insn st base-vals ctrl-fields))
                          (sf (first dep-cf)) (scount (ash 1 (third dep-cf)))
                          (expected-by-k (make-hash-table :test 'eql)))
                     (dotimes (k scount)

@@ -94,6 +94,7 @@
             (host-vkp-put32 (+ at 28) flags)
             (host-vkp-put32 (+ at 32) bw)
             (host-vkp-put32 (+ at 36) bh)
+            (host-vkp-put32 (+ at 56) 0)
             (present-end-pass p)
             (host-vkp-compute-dispatch pipe at 0 0 gx gy 1)
             (+ at (* 4 *detile-dst*)))))))
@@ -336,14 +337,22 @@
   (+ at (* 4 dec-dst-w)))
 
 (defun present-vk-tex-commit (p image base-w base-h base-d layers-total levels-total host-vkf tex-flags
-                              level layer y-base z-base w h d-slice dst gather-slice gather-band has-ds-stencil)
+                              level layer y-base z-base w h d-slice dst gather-slice gather-band has-ds-stencil
+                              &optional (skip-slot (+texcache-entries+)))
   "Ensure IMAGE exists, transition it to transfer-dst, and copy the staged sub-region from DST -> IMAGE or #xFFFFFFFE."
   (declare (type present p)
            (type u32 image base-w base-h base-d layers-total levels-total host-vkf tex-flags
-                 level layer y-base z-base w h d-slice dst)
+                 level layer y-base z-base w h d-slice dst skip-slot)
            (type u8 gather-slice gather-band has-ds-stencil))
   (when (= image 0)
     (setq image (host-vkp-texture base-w base-h base-d layers-total levels-total host-vkf tex-flags))
+    (when (= image 0)
+      (multiple-value-bind (eslot eimg) (texcache-evict-lru skip-slot)
+        (declare (type u32 eslot eimg) (ignore eslot))
+        (unless (= eimg 0)
+          (present-tex-views-drop p eimg)
+          (host-vkp-image-free eimg)
+          (setq image (host-vkp-texture base-w base-h base-d layers-total levels-total host-vkf tex-flags)))))
     (when (= image 0) (return-from present-vk-tex-commit #xFFFFFFFE)))
   (host-vkp-image-use image 3)
   (if (and (= y-base 0) (= z-base 0) (= gather-slice 0) (= gather-band 0) (= has-ds-stencil 0))
@@ -484,9 +493,13 @@
         (let ((dst (texcache-image iv)))
           (declare (type u32 dst))
           (when (/= dst 0)
-            (multiple-value-bind (n gh any-attached)
-                (texcache-rt-overlay-plan iv gfx taddr host-vkf w h layers levels layer-stride total-bytes
-                                          *gfx-rt-mip-offs* (gfx-rt-mip-offs-count) look-gen)
+            (let ((compat-vkf (cond ((= host-vkf (vk-value VK_FORMAT_R16_UNORM)) (vk-value VK_FORMAT_D16_UNORM))
+                                    ((= host-vkf (vk-value VK_FORMAT_R32_SFLOAT)) (vk-value VK_FORMAT_D32_SFLOAT))
+                                    (t 0))))
+              (declare (type u32 compat-vkf))
+              (multiple-value-bind (n gh any-attached)
+                  (texcache-rt-overlay-plan iv gfx taddr host-vkf w h layers levels layer-stride total-bytes
+                                            *gfx-rt-mip-offs* (gfx-rt-mip-offs-count) look-gen compat-vkf)
               (declare (type u32 n) (type u64 gh) (type u8 any-attached))
               (when (> n 0)
                 (dotimes (k n)
@@ -527,7 +540,71 @@
                   (texcache-set-rt-gen iv (if (/= any-attached 0) 0 gh))
                   (texcache-clear-dirty iv))
                 (setq *texcache-rt-ov-attached* any-attached)
-                (return-from present-tex-rt-overlay (values 1 dst)))))))))
+                (return-from present-tex-rt-overlay (values 1 dst))))))))))
+  (values 0 0))
+
+(defun present-tex-rt-3d-comp-overlay (p gfx taddr code w h d levels bw bh bpb bl-bh bl-bd
+                                       layout tile-key pitch total-bytes host-vkf look-gen)
+  "Compose a block-compressed 3D Vulkan texture's Z slices from active block-sized 2D render targets
+   (RG32UI/RGBA16UI 8B/block or RGBA32UI 16B/block) -> (values 1 image) or (values 0 0)."
+  (declare (type present p) (type gfx gfx) (type u64 taddr total-bytes look-gen)
+           (type u32 code w h d levels bw bh bpb bl-bh bl-bd tile-key pitch host-vkf) (type u8 layout))
+  (setq *texcache-rt-ov-attached* 0)
+  (when (and (> w 0) (> h 0) (> d 1) (> levels 0) (<= levels 15) (> bw 1) (> bh 1)
+             (or (= bpb 8) (= bpb 16)) (/= (rtcache-occupied-p) 0))
+    (let ((iv (texcache-probe taddr code w h d levels layout tile-key pitch total-bytes)))
+      (declare (type u32 iv))
+      (when (< iv (+texcache-entries+))
+        (let ((dst (texcache-image iv)))
+          (declare (type u32 dst))
+          (when (/= dst 0)
+            (let ((c0 (if (= bpb 8) (vk-value VK_FORMAT_R32G32_UINT) (vk-value VK_FORMAT_R32G32B32A32_UINT)))
+                  (c1 (if (= bpb 8) (vk-value VK_FORMAT_R16G16B16A16_UINT) 0)))
+              (declare (type u32 c0 c1))
+              (multiple-value-bind (n gh any-attached)
+                  (texcache-rt-3d-comp-plan iv gfx taddr host-vkf w h d levels bw bh bpb bl-bh bl-bd
+                                            total-bytes look-gen c0 c1)
+                (declare (type u32 n) (type u64 gh) (type u8 any-attached))
+                (when (> n 0)
+                  (dotimes (k n)
+                    (let* ((rtm (aref *texcache-rt-ov-img* k))
+                           (mt (present-target-at p (aref *texcache-rt-ov-addr* k))))
+                      (declare (type u32 rtm mt))
+                      (unless (and (/= mt 0)
+                                   (= (aref (pr-target-image p) (- mt 1)) rtm)
+                                   (= (aref (pr-target-layers p) (- mt 1)) 1))
+                        (return-from present-tex-rt-3d-comp-overlay (values 0 0)))
+                      (setq gh (logxor (wrap 64 (* gh #x100000001B3))
+                                       (the u64 (host-vkp-image-gen rtm))))))
+                  (when (= gh 0) (setq gh 1))
+                  (when (or (/= any-attached 0) (/= gh (texcache-rt-gen iv)))
+                    (present-end-pass p)
+                    (present-frame p)
+                    (dotimes (k n)
+                      (when (= (host-vkp-copy-image-mip dst (aref *texcache-rt-ov-sub* k)
+                                                        (aref *texcache-rt-ov-img* k)
+                                                        (aref *texcache-rt-ov-w* k)
+                                                        (aref *texcache-rt-ov-h* k)) 0)
+                        (when (> k 0)
+                          (host-vkp-image-use dst 1)
+                          (texcache-mark-dirty iv 0 #xFFFFFFFFFFFFFFFF))
+                        (texcache-set-rt-gen iv 0)
+                        (return-from present-tex-rt-3d-comp-overlay (values 0 0))))
+                    (host-vkp-image-use dst 1))
+                  (let ((nh *texcache-rt-ov-nonrt-hash*)
+                        (nc *texcache-rt-ov-note-clean*))
+                    (declare (type u64 nh) (type u8 nc))
+                    (setf (aref (tcx-used *texcache*) iv) 1)
+                    (texcache-uploaded iv)
+                    (texcache-set-nonrt-hash iv nh)
+                    (cond ((= nc 1) (texcache-note-clean iv look-gen))
+                          ((= nc 2)
+                           (setf (aref (tcx-clean *texcache*) iv) 0
+                                 (aref (tcx-check-serial *texcache*) iv) 0)))
+                    (texcache-set-rt-gen iv (if (/= any-attached 0) 0 gh))
+                    (texcache-clear-dirty iv))
+                  (setq *texcache-rt-ov-attached* any-attached)
+                  (return-from present-tex-rt-3d-comp-overlay (values 1 dst))))))))))
   (values 0 0))
 
 (defun present-vk-tex-find (p gva code w h depth-or-layers levels layout tile-key pitch total-bytes)
@@ -558,9 +635,9 @@
       base-w base-h base-d layers-total levels-total tex-flags level layer
       d-slice y-base z-base reg-size lin-bytes dec-bytes repack-bytes
       wb rows full-rows bl bh bd pitch srgb-astc st-off has-ds-stencil
-      can-flush gather-slice gather-band band-gy0 band-ngobs)
+      can-flush gather-slice gather-band band-gy0 band-ngobs &optional (slot '(+texcache-entries+)))
      &key offset-fn detile-fn stage-band-fn stage-slice-fn
-          read8-fn read16-fn read32-fn read64-fn bswap-fn stencil-read8-fn)
+          read8-fn read16-fn read32-fn read64-fn bswap-fn stencil-read8-fn stencil-slice-fn)
   "Generic Vulkan texture sub-region upload body parameterized by guest tiling and memory-read callbacks."
   `(block present-upload-region
      (multiple-value-bind (at hdr-bytes lin-words)
@@ -637,27 +714,30 @@
             (present-vk-tex-pitch-stage ,gva at 0 ,wb ,pitch ,rows ,d-slice ,z-base ,lin-bytes)))
          (let ((img (present-vk-tex-commit ,p ,image ,base-w ,base-h ,base-d ,layers-total ,levels-total
                                            ,host-vkf ,tex-flags ,level ,layer ,y-base ,z-base ,w ,h ,d-slice
-                                           dst ,gather-slice ,gather-band ,has-ds-stencil)))
+                                           dst ,gather-slice ,gather-band ,has-ds-stencil ,slot)))
            (declare (type u32 img))
            (when (= img #xFFFFFFFE) (return-from present-upload-region #xFFFFFFFE))
            (when (= ,has-ds-stencil 1)
              (let ((sat (present-reserve-upload ,p img 0 (wrap 32 (* ,w ,h ,d-slice)) 0 ,can-flush)))
                (declare (type u32 sat))
                (unless (= sat #xFFFFFFFF)
-                 (dotimes (lz ,d-slice)
-                   (let* ((gz (+ ,z-base lz)) (gz64 gz))
-                     (declare (type u32 gz) (type u64 gz64))
-                     (dotimes (y ,h)
-                       (let ((gy (if (= ,gather-band 1) (+ ,y-base y) y)))
-                         (declare (type u32 gy))
-                         (dotimes (x ,w)
-                           (let ((src (wrap 64 (+ ,gva
-                                                  (if (= ,bl 1)
-                                                      (,offset-fn (* x ,bpp) gy gz ,wb ,full-rows ,bh ,bd)
-                                                      (+ (* gz64 pitch-slice) (* y ,pitch) (* x ,bpp)))
-                                                  ,st-off))))
-                             (declare (type u64 src))
-                             (host-vkp-put8 (+ sat (+ x (* y ,w) (* lz ,w ,h))) (,stencil-read8-fn src))))))))
+                 ,(if stencil-slice-fn
+                      `(,stencil-slice-fn sat ,gva (if (= ,gather-band 1) ,y-base 0) ,z-base ,d-slice
+                                          ,w ,h ,bpp ,wb ,full-rows ,pitch ,bl ,bh ,bd ,st-off)
+                      `(dotimes (lz ,d-slice)
+                         (let* ((gz (+ ,z-base lz)) (gz64 gz))
+                           (declare (type u32 gz) (type u64 gz64))
+                           (dotimes (y ,h)
+                             (let ((gy (if (= ,gather-band 1) (+ ,y-base y) y)))
+                               (declare (type u32 gy))
+                               (dotimes (x ,w)
+                                 (let ((src (wrap 64 (+ ,gva
+                                                        (if (= ,bl 1)
+                                                            (,offset-fn (* x ,bpp) gy gz ,wb ,full-rows ,bh ,bd)
+                                                            (+ (* gz64 pitch-slice) (* y ,pitch) (* x ,bpp)))
+                                                        ,st-off))))
+                                   (declare (type u64 src))
+                                   (host-vkp-put8 (+ sat (+ x (* y ,w) (* lz ,w ,h))) (,stencil-read8-fn src)))))))))
                  (host-vkp-texture-copy-box img ,level ,layer 0 ,y-base ,z-base ,w ,h ,d-slice sat
                                             (vk-value VK_IMAGE_ASPECT_STENCIL_BIT)))))
            img)))))
@@ -737,7 +817,7 @@
                                          ,tx-mode ,host-bpp ,bpp ,w bh-tex ,w ,h ,d ,layers ,eff-levels ,tex-flags
                                          0 0 1 y0 0 bsz blin bdec brep
                                          ,wb brows ,rows 0 0 0 ,pitch ,srgb-astc ,st-off
-                                         has-ds-stencil 1 0 0 0 0)))
+                                         has-ds-stencil 1 0 0 0 0 i)))
                    (declare (type u64 blin bdec brep) (type u32 res))
                    (when (= res 0) (return-from present-tex-sync (,on-refuse 3)))
                    (when (= res #xFFFFFFFE) (return-from present-tex-sync (,on-refuse 2))))
@@ -856,7 +936,7 @@
                                                                    ,tx-mode ,host-bpp ,bpp lw bh-tex ,w ,h ,d ,layers ,eff-levels ,tex-flags
                                                                    level layer 1 y0 0 bsz blin bdec brep
                                                                    lwb brows lrows ,bl-flag lbh 0 lpitch ,srgb-astc ,st-off
-                                                                   has-ds-stencil 1 0 0 0 0))
+                                                                   has-ds-stencil 1 0 0 0 0 i))
                                              (when (= res 0) (return-from present-tex-sync (,on-refuse 3)))
                                              (when (= res #xFFFFFFFE) (return-from present-tex-sync (,on-refuse 2)))
                                              (when (/= res image) (setq image res) (texcache-set-image i image))
@@ -867,7 +947,7 @@
                                                           ,tx-mode ,host-bpp ,bpp lw lh ,w ,h ,d ,layers ,eff-levels ,tex-flags
                                                           level layer ld 0 0 lsize llin ldec lrepack
                                                           lwb lrows lrows ,bl-flag lbh lbd lpitch ,srgb-astc ,st-off
-                                                          has-ds-stencil multi-flush 0 0 0 0))
+                                                          has-ds-stencil multi-flush 0 0 0 0 i))
                                     (when (= res 0) (return-from present-tex-sync (,on-refuse 3)))
                                     (when (= res #xFFFFFFFE) (return-from present-tex-sync (,on-refuse 2)))
                                     (when (/= res image) (setq image res) (texcache-set-image i image)))
@@ -882,7 +962,7 @@
                                                               ,tx-mode ,host-bpp ,bpp lw lh ,w ,h ,d ,layers ,eff-levels ,tex-flags
                                                               level layer 1 0 z ls-size ls-lin ls-dec ls-repack
                                                               lwb lrows lrows ,bl-flag lbh lbd lpitch ,srgb-astc ,st-off
-                                                              has-ds-stencil 1 1 0 0 0))
+                                                              has-ds-stencil 1 1 0 0 0 i))
                                         (when (= res 0) (return-from present-tex-sync (,on-refuse 3)))
                                         (when (= res #xFFFFFFFE) (return-from present-tex-sync (,on-refuse 2)))
                                         (when (/= res image) (setq image res) (texcache-set-image i image)))))
@@ -930,7 +1010,7 @@
                                                                          ,tx-mode ,host-bpp ,bpp lw bh-tex ,w ,h ,d ,layers ,eff-levels ,tex-flags
                                                                          level layer 1 y0 0 bsz blin bdec brep
                                                                          lwb brows lrows ,bl-flag lbh 0 lpitch ,srgb-astc ,st-off
-                                                                         has-ds-stencil 1 0 gband gy0 ngobs))
+                                                                         has-ds-stencil 1 0 gband gy0 ngobs i))
                                                    (when (= res 0) (return-from present-tex-sync (,on-refuse 3)))
                                                    (when (= res #xFFFFFFFE) (return-from present-tex-sync (,on-refuse 2)))
                                                    (when (/= res image) (setq image res) (texcache-set-image i image))
@@ -1010,6 +1090,14 @@
   "true when the presenter's format F is itself an _SRGB or _SRGB_BLOCK format"
   (declare (type u32 f))
   (vk-srgb-format-p f))
+
+(defun present-blit-needs-srgb-preserve-p (src-fmt dst-fmt)
+  "true when presenting an _SRGB source SRC-FMT into a _UNORM destination DST-FMT that has an _SRGB
+   sibling, where a raw vkCmdBlitImage would implicitly decode sRGB->linear and darken/oversaturate"
+  (declare (type u32 src-fmt dst-fmt))
+  (and (vk-srgb-format-p src-fmt)
+       (not (vk-srgb-format-p dst-fmt))
+       (/= (vk-srgb-format dst-fmt) 0)))
 
 (defun present-format-compare-p (f)
   "true when the presenter's format F supports depth-comparison sampling (:compare)"

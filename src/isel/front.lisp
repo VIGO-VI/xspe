@@ -591,7 +591,7 @@
       (dolist (p w)
         (let* ((place (car p)) (v (cdr p))
                (store-p (and (consp place) (eq (car place) :effect)
-                             (member (second place) '(mem-write wmem-write smem-write shade-surf-store shade-surf-atom shade-mesh-set-counts shade-mesh-emit-prim shade-mesh-out-store shade-mesh-prim-store shade-task-emit-mesh)))))
+                             (member (second place) '(mem-write wmem-write smem-write shade-surf-store shade-surf-atom shade-mesh-set-counts shade-mesh-emit-prim shade-mesh-out-store shade-mesh-prim-store shade-task-emit-mesh shade-atomic-global-void shade-atomic-global-cas-void shade-atomic-shared-void shade-atomic-shared-cas-void)))))
           (when (and (not (and store-p (eq (second place) 'shade-surf-atom) (some (lambda (q) (and (not (eq q p)) (equal (cdr q) v))) w))) (or store-p (not (member place seen :test #'equal))))
             (unless store-p (push place seen))
             (let ((target
@@ -1537,7 +1537,7 @@
 
   (defun guest-search (isa host &key names (strategy :cover) no-stores slots files extra-readers drop-flags fpr-compat
                                     seeds narrow-scalar (combine 1) (write-contract (guest-write-contract isa))
-                                    limit failed why budget fresh (part 0) (parts 1) addr-slots post-fn)
+                                    limit failed why budget (part 0) (parts 1) addr-slots post-fn)
     "for each instruction of ISA (of NAMES, or all), (name variant ...);
      STRATEGY: :best, :cover, :egraph or :synth (SEARCH-VARIANTS). The
      instructions are searched in WORKER-COUNT workers at once (WORKER-MAP).
@@ -1550,8 +1550,10 @@
      front takes none of its effects or that the host's tiles cover none.
      BUDGET: the steps (EFFORT-CHECK's) an instruction's search may take
      (core's WITH-EFFORT): past it, it is refused so (with WHY), the same
-     on every machine. FRESH (and BUDGET): memo tables of each instruction's own, so
-     that its work does not depend on what its worker searched before"
+     on every machine. Each instruction has memo tables of its own (the cover's, the port's, the lane
+     bodies'), so neither its plan nor its work depends on what its worker searched before: a cover finds
+     the way through an expression under way closed and the way through a kept one open, and where the two
+     cost the same, the plan is another (the SPU's DFS after DFA: VMOVD for VMOVQ)"
     (when (and (eq strategy :best) (not (isel-superopt-enabled-p)))
       (setq strategy :cover))
     (multiple-value-bind (limb-width limbs stride) (guest-wide-spec isa host)
@@ -1575,10 +1577,6 @@
               (*pure-fns* (guest-readers isa :extra extra-readers))
               (*prove-isa* isa)
               (*write-contract* (or *write-contract* write-contract))
-              (memos (make-hash-table :test 'equal))
-              (narrow-memos (make-hash-table :test 'equal))
-              (*port-cover-memo* (or *port-cover-memo* (make-hash-table :test 'equal)))
-              (narrow-port-memo (make-hash-table :test 'equal))
               ;; the guest's tiles, chosen once: the cover asks for them at every node
               (*tile-source* (let ((source (if (eq strategy :synth) (host-entry host :search-tiles) *tile-source*))
                                    (narrow (and (not (eq strategy :synth)) (host-entry host :narrow-tiles nil)))
@@ -1605,7 +1603,6 @@
           (setq narrow-source (and narrow-scalar (not (eq (funcall pair-source) (funcall narrow-source))) narrow-source))
           (let* ((trap-tiles (and (member isa *trap-guests*) (host-entry host :trap-tiles nil)))
                  (trap-source (and trap-tiles (let ((mine nil)) (lambda () (or mine (setq mine (append (funcall pair-source) (funcall trap-tiles))))))))
-                 (trap-memos (make-hash-table :test 'equal)) (trap-port-memo (make-hash-table :test 'equal))
                  (todo (remove-if-not (lambda (i) (and (or (= parts 1) (= (mod (insn-index i) parts) part))
                                                        (or (null names) (member (insn-name i) names))))
                                       (isa-insn-list isa)))
@@ -1617,13 +1614,11 @@
                                  (destructuring-bind (done pos . insn) x
                                    (pair-search-check done total)
                                    (or (and post-fn (let ((k (plans-kept (insn-name insn)))) (and k (cons pos k)))) ; another run's, since
-                                   (let* ((own (or fresh budget))
-                                          (memos (if own (make-hash-table :test 'equal) memos))
-                                          (narrow-memos (if own (make-hash-table :test 'equal) narrow-memos))
-                                          (narrow-port-memo (if own (make-hash-table :test 'equal) narrow-port-memo))
-                                          (trap-memos (if own (make-hash-table :test 'equal) trap-memos))
-                                          (trap-port-memo (if own (make-hash-table :test 'equal) trap-port-memo))
-                                          (*port-cover-memo* (if own (make-hash-table :test 'equal) *port-cover-memo*))
+                                   (let* ((memos (make-hash-table :test 'equal)) (narrow-memos (make-hash-table :test 'equal))
+                                          (trap-memos (make-hash-table :test 'equal))
+                                          (narrow-port-memo (make-hash-table :test 'equal)) (trap-port-memo (make-hash-table :test 'equal))
+                                          (*port-cover-memo* (make-hash-table :test 'equal))
+                                          (*lane-body-memo* (make-hash-table :test 'eq))
                                           (start *effort-used*)
                                           (r (with-effort (budget)
                                    (let* ((*field-widths* (guest-field-widths isa insn)) (*guest-effects-why* nil)
@@ -1686,7 +1681,7 @@
                                               ((or (null narrow-source) (guest-wide-state-p isa items sl fl))
                                                (let* ((exact (search-with pair-source memos port-memo))
                                                       (fast-items
-                                                        (when (and exact (not (eq strategy :best)))
+                                                        (when exact
                                                           (let* ((ltiles (loop for tl in (funcall pair-source)
                                                                                for b = (getf tl :body)
                                                                                when (and (eq (getf tl :rkind) :v128)
@@ -1777,7 +1772,7 @@
   (defun guest-proof-effects (isa insn guards writes assume &key host slots files extra-readers fpr-compat
                                                                  (carried 0) (write-contract (guest-write-contract isa)))
     "-> guest writes for SAT proof (memory-model = #'identity) and optional pin assumption; HOST's own trap
-     conditions in a (:trap) write (GUEST-EFFECTS)"
+     conditions in a (:trap) write (GUEST-EFFECTS); a cold guard's are in WRITES alone"
     (let* ((specials (guest-register-specials insn))
            (loose (remove-if-not (lambda (a)
                                    (or (guest-flag-field-p insn (car a))
@@ -1806,7 +1801,7 @@
                             (every (lambda (g) (guest-proof-guard-implied-p g plain-guards)) static))
                        e :fail)))))
         (let ((e (try loose)))
-          (if (and (not (eq e :fail)) (equal (mapcar #'car e) targets))
+          (if (and (not (eq e :fail)) (or (equal (mapcar #'car e) targets) (equal (mapcar #'car e) (remove *guest-trap-place* targets :test #'equal))))
               (values e nil)
               (values (try assume) `(and ,@(mapcar (lambda (a) `(= ,(car a) ,(cdr a))) assume))))))))
 

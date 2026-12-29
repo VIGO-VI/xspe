@@ -59,7 +59,7 @@
 ;;; ---- per-block vector alias allocator and literal pool state -----------------------------------------
 
 (defconstant +rec-vslot-max+ 16 "max distinct vector-aliased non-GPR state slots tracked per block")
-(defconstant +rec-vban-max+ 32 "max distinct state slot offsets banned from vector aliasing per block")
+(defconstant +rec-vban-max+ 64 "max distinct state slot offsets banned from vector aliasing per block")
 (defconstant +rec-vconst-max+ 32 "max distinct 128-bit constants tracked per block for constant aliasing")
 
 (declaim (type u32 *rec-vfree* *rec-npool* *rec-nfix*
@@ -73,7 +73,8 @@
          (type (simple-array u8 (64)) *rec-vrp-gpr*)
          (type (simple-array u8 (32)) *rec-valias-gpr* *rec-valias-xmm* *rec-valias-first* *rec-valias-width*
                *rec-vconst-uses* *rec-vconst-reg*)
-         (type (simple-array u32 (32)) *rec-valias-off* *rec-vban-off*)
+         (type (simple-array u32 (32)) *rec-valias-off*)
+         (type (simple-array u32 (64)) *rec-vban-off*)
          (type (simple-array u64 (32)) *rec-vconst-hi* *rec-vconst-lo*)
          (type (simple-array u32 (16)) *rec-vslot-off*)
          (type (simple-array u8 (16)) *rec-vslot-uses* *rec-vslot-first* *rec-vslot-ban* *rec-vslot-reg*
@@ -137,7 +138,7 @@
 (defparameter *rec-vslot-width* (make-array 16 :element-type '(unsigned-byte 8) :initial-element 128)
   "tracked vector state slot -> state slot width in bits (128 full vector, 8/16/32 word-0 scalar)")
 (defparameter *rec-vban-n* 0 "distinct state slot offsets banned from vector aliasing in pass 1")
-(defparameter *rec-vban-off* (make-array 32 :element-type '(unsigned-byte 32) :initial-element 0)
+(defparameter *rec-vban-off* (make-array 64 :element-type '(unsigned-byte 32) :initial-element 0)
   "state slot offsets accessed as non-vector in this block (never consume *rec-vslot-off* entries)")
 (defparameter *rec-vconst-n* 0 "distinct 128-bit constants seen in pass 1 for constant aliasing")
 (defparameter *rec-vconst-hi* (make-array 32 :element-type '(unsigned-byte 64) :initial-element 0)
@@ -168,6 +169,17 @@
             (aref *rec-vfirst* g) 0
             (aref *rec-vreads* g) 0
             (aref *rec-vwrites* g) 0)))
+  nil)
+
+(defun rec-vmark-all-read ()
+  "conservatively downgrade any write-first vector/slot flags to read-first after an aborted speculative probe"
+  (dotimes (s *rec-vslot-n*)
+    (when (= (aref *rec-vslot-first* s) 2)
+      (setf (aref *rec-vslot-first* s) 1)))
+  (when (= *rec-gpr-bytes* 16)
+    (dotimes (g (min *rec-vgprs* 128))
+      (when (= (aref *rec-vfirst* g) 2)
+        (setf (aref *rec-vfirst* g) 1))))
   nil)
 
 (defun rec-vslot-find (off)
@@ -442,6 +454,13 @@
 
 (define-rec-vctx-word0-defaults)
 
+(defun rec-vmark-all-dirty ()
+  "mark every writable active vector alias dirty (for diamond self-loop cold exits)"
+  (dotimes (k *rec-valias-n*)
+    (when (/= (aref *rec-valias-width* k) 0)
+      (setq *rec-vdirty* (logior *rec-vdirty* (ash 1 k)))))
+  nil)
+
 (defun rec-vflush-dirty ()
   "store dirty vector aliases back to the guest state (skipping read-only constant aliases with width 0)"
   (dotimes (k *rec-valias-n*)
@@ -466,6 +485,37 @@
               (t (rec-vctx-store-word0 (aref *rec-valias-xmm* k) (aref *rec-valias-off* k) w))))))
   (setq *rec-vdirty* (logand *rec-vdirty* (lognot vdmask)))
   nil)
+
+(defun rec-vflush-write-first ()
+  "store dirty write-first vector aliases back to guest state without clearing *REC-VDIRTY*
+   (used by self-loop back-edges so iter-2+ fault/trap recovery sees exact write-first values)"
+  (dotimes (k *rec-valias-n*)
+    (when (and (logbitp k *rec-vdirty*) (= (aref *rec-valias-first* k) 2))
+      (let ((w (aref *rec-valias-width* k)))
+        (declare (type u8 w))
+        (cond ((= w 0) nil)
+              ((= w 128) (rec-vctx-store (aref *rec-valias-xmm* k) (aref *rec-valias-off* k)))
+              (t (rec-vctx-store-word0 (aref *rec-valias-xmm* k) (aref *rec-valias-off* k) w))))))
+  nil)
+
+(defun rec-vdirty-read-first ()
+  "bitmask of dirty read-first (non-constant) vector aliases carried across a self-loop back-edge -> u32"
+  (let ((m 0))
+    (declare (type u32 m))
+    (dotimes (k *rec-valias-n*)
+      (when (and (logbitp k *rec-vdirty*) (/= (aref *rec-valias-first* k) 2)
+                 (> (aref *rec-valias-width* k) 0))
+        (setq m (logior m (ash (the u32 1) k)))))
+    m))
+
+(defun rec-vtemps-fit-p (n)
+  "true when at least N non-alias vector scratch registers are available in this block"
+  (declare (type u8 n))
+  (let ((free 0))
+    (declare (type u8 free))
+    (dotimes (i +rec-nvscratch+)
+      (unless (logbitp i *rec-valias-slots*) (setq free (+ free 1))))
+    (<= n free)))
 
 (defun rec-vtemp-p (r)
   "is vector register R a temporary (not a vector alias of this block)?"

@@ -77,6 +77,7 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/jclass.lisp
     ${CMAKE_CURRENT_LIST_DIR}/wasmmod.lisp
     ${CMAKE_CURRENT_LIST_DIR}/swf.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/flv.lisp
     ${CMAKE_CURRENT_LIST_DIR}/abc.lisp
     ${CMAKE_CURRENT_LIST_DIR}/iso.lisp
     ${CMAKE_CURRENT_LIST_DIR}/cdisc.lisp

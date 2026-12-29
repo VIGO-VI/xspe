@@ -251,6 +251,24 @@
     #:swf-ix-attrs #:swf-ix-bg #:swf-ix-has-bg #:swf-ix-avm1-ea #:swf-ix-avm1-len #:swf-ix-avm1-cnt
     #:swf-ix-abc-ea #:swf-ix-abc-len #:swf-ix-abc-flags #:swf-ix-abc-cnt
     #:swf-ix-sym-ea #:swf-ix-sym-len #:swf-ix-shows #:swf-ix-ntags #:swf-ix-tags #:swf-ix-size
+    #:flv-tag-audio #:flv-tag-video #:flv-tag-script
+    #:flv-aud-pcm-be #:flv-aud-adpcm #:flv-aud-mp3 #:flv-aud-pcm-le
+    #:flv-aud-nelly16 #:flv-aud-nelly8 #:flv-aud-nelly #:flv-aud-g711a #:flv-aud-g711u
+    #:flv-aud-aac #:flv-aud-speex #:flv-aud-mp3-8k
+    #:flv-vid-sorenson #:flv-vid-screen #:flv-vid-vp6 #:flv-vid-vp6-alpha
+    #:flv-vid-screen2 #:flv-vid-avc
+    #:flv-frame-key #:flv-frame-inter #:flv-frame-disposable #:flv-frame-generated #:flv-frame-info
+    #:flv-ix-ver #:flv-ix-flags #:flv-ix-data-off #:flv-ix-duration
+    #:flv-ix-acodec #:flv-ix-vcodec #:flv-ix-naudio #:flv-ix-nvideo #:flv-ix-nscript
+    #:flv-ix-ntags #:flv-ix-tags #:flv-ix-size
+    #:flv-rec-size #:flv-r-type #:flv-r-ts #:flv-r-ea #:flv-r-len
+    #:*flv-tag-type* #:*flv-tag-ts* #:*flv-tag-ea* #:*flv-tag-len*
+    #:*flv-aud-fmt* #:*flv-aud-rate* #:*flv-aud-bits* #:*flv-aud-ch*
+    #:*flv-aud-aac-type* #:*flv-aud-pay-ea* #:*flv-aud-pay-len*
+    #:*flv-vid-ftype* #:*flv-vid-codec* #:*flv-vid-avc-type* #:*flv-vid-cts*
+    #:*flv-vid-pay-ea* #:*flv-vid-pay-len*
+    #:flv-parse-header #:flv-read-tag #:flv-parse-audio-hdr #:flv-parse-video-hdr
+    #:flv-index #:flv-tag-at
     #:swf-tag-size #:swf-t-type #:swf-t-ea #:swf-t-len #:swf-read-sbits
     #:swf-tag-end #:swf-tag-show-frame #:swf-tag-define-shape #:swf-tag-place-object
     #:swf-tag-remove-object #:swf-tag-define-bits #:swf-tag-define-button

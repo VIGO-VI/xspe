@@ -1,0 +1,8 @@
+index 0 ver 1 flags 5 tags 4 a 1 v 2 s 1 ac 10 vc 7 dur 16778752
+aud 0 fmt 10 rate 44100 bits 16 ch 2 aac 0 plen 2
+avc 0 ft 1 cid 7 pkt 1 cts -10 plen 2 ts 16778496
+vp6 0 ft 2 cid 4 plen 2
+oob 0
+badmagic -2
+short -2
+[exit 0]

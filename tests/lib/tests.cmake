@@ -560,6 +560,10 @@ xspe_lower_run(lower_lib_cdisc lib_cdisc ${lib_cdisc})
 include(${CMAKE_CURRENT_LIST_DIR}/vorbis/tests.cmake)
 # pure-Lisp SVG 1.1/2 static parser and path geometry (src/lib/svg, issue #5209)
 include(${CMAKE_CURRENT_LIST_DIR}/svg/tests.cmake)
+# FLV container demuxer (src/lib/flv.lisp): header, tag index, extended timestamps, AAC/AVC/VP6 headers and refusals
+set(lib_flv ${XSPE_CORE} ${XSPE_LIB} ${CMAKE_CURRENT_LIST_DIR}/flv.lisp)
+xspe_eval_test(lib_flv ${lib_flv} ${CMAKE_CURRENT_LIST_DIR}/run.lisp)
+xspe_lower_run(lower_lib_flv lib_flv ${lib_flv})
 # <string.h> as src/lib/libc declares it, on 6-bit characters and 18-bit addresses (libc6bnd.lisp): the declarations
 # name no character's width; evaluated and lowered
 set(lib_libc6 ${XSPE_CORE} ${XSPE_LIB} ${PROJECT_SOURCE_DIR}/src/lib/libc/package.lisp

@@ -45,12 +45,26 @@
         (present:present-vec2d-grad-stop fi k (aref *v2d-gcol* k) (aref *v2d-grat* k))))
     fi))
 
+(defun sys.flash:v2d-bmp-fill (a b c d e f pic bw bh flags)
+  (declare (type u32 a b c d e f pic bw bh flags))
+  (let* ((count (wrap 32 (* bw bh)))
+         (toff (present:present-vec2d-tex-alloc count)))
+    (declare (type u32 count toff))
+    (when (= toff #xFFFFFFFF) (return-from sys.flash:v2d-bmp-fill #xFFFFFFFF))
+    (dotimes (i count)
+      (present:present-vec2d-tex-put (+ toff i) (mem-read 32 (+ pic (* i 4)))))
+    (present:present-vec2d-bmp-fill a b c d e f toff bw bh flags)))
+
+(defun sys.flash:v2d-mask-cmd (op)
+  (declare (type u32 op))
+  (present:present-vec2d-mask-cmd op))
+
 (defun sys.flash:v2d-layer-fill (start count fill-val flags)
   (declare (type u32 start count fill-val flags))
   (present:present-vec2d-layer-fill start count fill-val flags))
 
 (defun present-vec2d-frame ()
-  "try rendering the current AVM1 frame via the shared GPU vec2d path -> 1 if shown, 0 for CPU fallback"
+  "try rendering the current AVM1/AVM2 frame via the shared GPU vec2d path -> 1 if shown, 0 for CPU fallback"
   (when (= *fb-ok* 0) (return-from present-vec2d-frame 0))
   (when (= *v2d-tried* 0)
     (setq *v2d-tried* 1)
@@ -62,9 +76,16 @@
     (return-from present-vec2d-frame 0))
   (when (= (present:present-vec2d-begin *fb-w* *fb-h* (logior #xFF000000 *flash-bg*) 2) 0)
     (return-from present-vec2d-frame 0))
-  (if (= (movie-render-vec2d-record) 1)
-      (present:present-vec2d-end)
-      0))
+  (let ((rec (cond ((= *rt-vm* +vm-avm1+) (movie-render-vec2d-record))
+                   ((= *rt-vm* +vm-avm2+) (hle-avm2-render-vec2d-record))
+                   (t 0))))
+    (declare (type u32 rec))
+    (when (and (= rec 0) (>= *fmt-verbose* 1) (/= *v2d-why* 0))
+      (host-write-string "flash: vec2d fallback why=") (host-write-udec *v2d-why*) (host-newline)
+      (setq *v2d-why* 0))
+    (if (= rec 1)
+        (present:present-vec2d-end)
+        0)))
 
 (defun present-frame ()
   "show the rendered picture through the presenter, if it is open"
@@ -127,8 +148,9 @@
           (present-frame))))
     (when (= *rt-vm* +vm-avm2+)
       (with-time-bucket-void (:draw)
-        (hle-avm2-render)
-        (present-frame)))
+        (when (= (present-vec2d-frame) 0)
+          (hle-avm2-render)
+          (present-frame))))
     ;; a stopped timeline still has events, timers, buttons and input: only an error ends a movie
     (cond ((or (rt-going-p) (= *rt-stop* +rt-ok+)) +run-go+)
           (t (rt-report) +run-fault+))))

@@ -680,6 +680,11 @@
   (declare (type isa.avm2:avm2 cpu) (ignorable cpu))
   0)
 
+(declaim (notinline hle-avm2-render-vec2d-record))
+(defun hle-avm2-render-vec2d-record ()
+  "replaced by hle/tree.lisp when the HLE is loaded"
+  0)
+
 (defun hle-avm2-render ()
   nil)
 

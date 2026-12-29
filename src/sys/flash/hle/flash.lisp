@@ -3197,6 +3197,34 @@
                   (setq found 1))))
             (return-from hle-avm1-call-method
               (hle-avm1-ret cpu base isa.avm1:+t-bool+ found))))))
+    ;; String.fromCharCode(c0, c1, ...)
+    (when (and (= mt isa.avm1:+t-str+)
+               (= ot isa.avm1:+t-fn+)
+               (= (wrap 32 ov) *avm1-str-class*)
+               (/= *avm1-str-class* 0)
+               (mov-name-is (wrap 32 mv) "fromCharCode"))
+      (let* ((nargs (isa.avm1:avm1-to-u32 nt nv))
+             (base (wrap 16 (- sp 3 nargs)))
+             (out (isa.avm1:avm1-alloc cpu (wrap 32 (+ isa.avm1:+str-data+ nargs 1)))))
+        (declare (type u32 nargs out) (type u16 base))
+        (if (= out 0)
+            (return-from hle-avm1-call-method
+              (hle-avm1-ret cpu base isa.avm1:+t-str+ (wrap 64 (make-avm1-lit cpu ""))))
+            (progn
+              (with-isa (isa.avm1:avm1)
+                (set-mem 32 (+ out isa.avm1:+str-len+) nargs))
+              (dotimes (i nargs)
+                (let* ((idx (wrap 16 (- (+ (wrap 32 base) nargs) 1 i)))
+                       (cc (isa.avm1:avm1-to-u32
+                            (aref (isa.avm1:avm1-tags cpu) idx)
+                            (aref (isa.avm1:avm1-vals cpu) idx))))
+                  (declare (type u16 idx) (type u32 cc))
+                  (with-isa (isa.avm1:avm1)
+                    (set-mem 8 (+ out isa.avm1:+str-data+ i) (logand cc #xFF)))))
+              (with-isa (isa.avm1:avm1)
+                (set-mem 8 (+ out isa.avm1:+str-data+ nargs) 0))
+              (return-from hle-avm1-call-method
+                (hle-avm1-ret cpu base isa.avm1:+t-str+ (wrap 64 out)))))))
     ;; String, Number and Boolean wrapper objects
     (when (and (= mt isa.avm1:+t-str+) (= ot isa.avm1:+t-obj+) (/= ov 0))
       (let* ((nargs (isa.avm1:avm1-to-u32 nt nv))

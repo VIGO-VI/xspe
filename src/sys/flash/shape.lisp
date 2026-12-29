@@ -1167,10 +1167,10 @@
           (if (= (bmp-prep style) 0)
               (setq *v2d-mode* 2 *v2d-why* 1)
               (let* ((k64 (fconst :f64 65536.0))
-                     (ia (fdiv :f64 :rne *bm-df* *bm-det*))
-                     (ib (fdiv :f64 :rne (fneg :f64 *bm-bf*) *bm-det*))
-                     (ic (fdiv :f64 :rne (fneg :f64 *bm-cf*) *bm-det*))
-                     (id (fdiv :f64 :rne *bm-af* *bm-det*))
+                     (ia (fdiv :f64 :rne (fmul :f64 :rne *bm-df* k64) *bm-det*))
+                     (ib (fdiv :f64 :rne (fmul :f64 :rne (fneg :f64 *bm-bf*) k64) *bm-det*))
+                     (ic (fdiv :f64 :rne (fmul :f64 :rne (fneg :f64 *bm-cf*) k64) *bm-det*))
+                     (id (fdiv :f64 :rne (fmul :f64 :rne *bm-af* k64) *bm-det*))
                      (tx (fdiv :f64 :rne *bm-ef* k64))
                      (ty (fdiv :f64 :rne *bm-ff* k64))
                      (ie (fneg :f64 (fadd :f64 :rne (fmul :f64 :rne ia tx) (fmul :f64 :rne ic ty))))
@@ -1907,7 +1907,8 @@
     ;; the masks whose range ends before this depth
     (loop while (and (> *clip-n* *clip-base*)
                      (> depth (aref *clip-end* (- *clip-n* 1))))
-          do (setq *clip-n* (- *clip-n* 1)))
+          do (setq *clip-n* (- *clip-n* 1))
+             (when (= *v2d-mode* 1) (v2d-mask-cmd 4)))
     (setq *clip-cur* (if (> *clip-n* *clip-base*)
                          (aref *clip-mask* (- *clip-n* 1))
                          *movie-avm2-clip*))
@@ -1938,11 +1939,14 @@
                   (setq blocked 1)
                   (let ((need (wrap 32 (* *fb-w* *fb-h*))))
                     (declare (type u32 need))
-                    (dotimes (i need) (mem-write 8 (+ buf i) 0))
+                    (if (= *v2d-mode* 1)
+                        (v2d-mask-cmd 1)
+                        (dotimes (i need) (mem-write 8 (+ buf i) 0)))
                     (setq *clip-mode* 1 *clip-mask-ea* buf *clip-cur* saved-cur
                           *movie-avm2-clip* saved-cur
                           *movie-mask-level* (+ k 1))
                     (movie-draw-mask-coverage mask)
+                    (when (= *v2d-mode* 1) (v2d-mask-cmd 3))
                     (setq *clip-mode* saved-mode *clip-mask-ea* saved-ea
                           *clip-cur* buf *movie-avm2-clip* buf))))
             (when (= blocked 0)
@@ -1968,8 +1972,10 @@
                           (when (= ea 0)
                             (setq ea (rt-alloc (wrap 32 (* *fb-w* *fb-h*))))
                             (setf (aref *clip-mask* ck) ea))
-                          (when (/= ea 0)
-                            (dotimes (j (* *fb-w* *fb-h*)) (mem-write 8 (+ ea j) 0))
+                          (when (or (= *v2d-mode* 1) (/= ea 0))
+                            (if (= *v2d-mode* 1)
+                                (v2d-mask-cmd 1)
+                                (dotimes (j (* *fb-w* *fb-h*)) (mem-write 8 (+ ea j) 0)))
                             (let ((sm *clip-mode*) (se *clip-mask-ea*)
                                   (old-mr *morph-ratio*))
                               (declare (type u32 sm se old-mr))
@@ -1980,8 +1986,9 @@
                                   (movie-draw-char cid mb cxs 0))
                               (setq *clip-mode* sm *clip-mask-ea* se
                                     *morph-ratio* old-mr)
-                              (when (/= *clip-cur* 0) (clip-and ea *clip-cur*))
-                              (when (/= sm 0) (clip-and ea se)))
+                              (when (= *v2d-mode* 1) (v2d-mask-cmd 3))
+                              (when (and (/= *v2d-mode* 1) (/= *clip-cur* 0)) (clip-and ea *clip-cur*))
+                              (when (and (/= *v2d-mode* 1) (/= sm 0)) (clip-and ea se)))
                             (setf (aref *clip-end* ck) clip)
                             (setq *clip-n* (+ ck 1)))))
                       (if (and (/= child +mv-none+) (< child +mv-max+))
@@ -2003,6 +2010,7 @@
                             (setq *morph-ratio* old-mr
                                   *btn-draw-ent* old-be)))))))
             (when (/= mask 0)
+              (when (= *v2d-mode* 1) (v2d-mask-cmd 4))
               (setq *movie-mask-level* k *clip-mode* saved-mode
                     *clip-mask-ea* saved-ea *clip-cur* saved-cur
                     *movie-avm2-clip* saved-avm2))))))

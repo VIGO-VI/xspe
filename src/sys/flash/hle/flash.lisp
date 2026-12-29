@@ -29802,6 +29802,9 @@
   "draw AVM2 Graphics bitmap fill shape record RO under the display matrix and alpha AL"
   (declare (type u32 ro al) (type s32 ma mb mc md mtx mty))
   (when (= *fb-ok* 0) (return-from hle-draw-bfill-shape nil))
+  (when (= *v2d-mode* 1)
+    (setq *v2d-mode* 2 *v2d-why* 1)
+    (return-from hle-draw-bfill-shape nil))
   (let* ((px (hle-obj-get-int ro *hle-bfpx-str*))
          (bw (sext 32 (hle-obj-uint ro *hle-bw-str*)))
          (bh (sext 32 (hle-obj-uint ro *hle-bh-str*)))
@@ -30210,6 +30213,9 @@
   "draw AVM2 Graphics gradient fill shape record RO under matrix and alpha AL"
   (declare (type u32 ro al) (type s32 ma mb mc md mtx mty))
   (when (= *fb-ok* 0) (return-from hle-draw-grad-shape nil))
+  (when (= *v2d-mode* 1)
+    (setq *v2d-mode* 2 *v2d-why* 3)
+    (return-from hle-draw-grad-shape nil))
   (let* ((blob (hle-obj-get-int ro *hle-gfp-str*))
          (kind (hle-obj-uint ro *hle-kind-str*))
          (rx (sext 32 (hle-obj-uint ro *hle-rx-str*)))

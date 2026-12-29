@@ -15589,7 +15589,9 @@
         (declare (type u32 f))
         (if (and (= tg isa.avm1:+t-str+) (= f 0))
             0
-            (progn (mv-goto mid (wrap 16 (+ f bias)) play)
+            (progn (if (= play 0)
+                       (mv-goto-stop mid (wrap 16 (+ f bias)))
+                       (mv-goto mid (wrap 16 (+ f bias)) 1))
                    1))))))
 
 ;;; AVM2 HLE

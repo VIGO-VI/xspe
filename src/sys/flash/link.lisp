@@ -309,6 +309,7 @@
 (defparameter *hle-loadurl-str* 0)
 (defparameter *rt-dir-ea* 0)
 (defparameter *rt-dir-len* 0)
+(defparameter *rt-swf-path-len* 0)
 (defparameter *hle-url-path-len* 0)
 (defparameter *hle-url-read-len* 0)
 (defconstant +hle-pend-max+ 64)

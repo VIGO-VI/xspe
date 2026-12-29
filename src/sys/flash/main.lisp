@@ -62,7 +62,7 @@
                 (declare (type u32 c))
                 (when (or (= c 47) (= c 92)) (setq d (+ i 1))))
               (setq i (+ i 1)))
-            (setq *rt-dir-ea* p *rt-dir-len* d))
+            (setq *rt-dir-ea* p *rt-dir-len* d *rt-swf-path-len* (wrap 32 n)))
           (let ((h (host-file-open p (wrap 32 n))))
           (if (< h 0)
               fmt-e-io

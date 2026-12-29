@@ -1593,12 +1593,10 @@
              (ctpos (+ table offsize))
              (ctoff (if (= wideoff 1) (le32 ctpos) (le16 ctpos)))
              (cp (+ table ctoff))
-             (ng (if (= n 0) 0 (if (= widecode 1) (le16 cp) (mem-read 8 cp))))
-             (cp2 (if (= widecode 1) (+ cp 2) (+ cp 1)))
              (i 0))
-        (declare (type u32 ea flags wideoff widecode nlen q n table offsize ctpos ctoff cp ng cp2 i))
-        (loop while (< i ng) do
-          (let ((c (if (= widecode 1) (le16 (+ cp2 (* i 2))) (mem-read 8 (+ cp2 i)))))
+        (declare (type u32 ea flags wideoff widecode nlen q n table offsize ctpos ctoff cp i))
+        (loop while (< i n) do
+          (let ((c (if (= widecode 1) (le16 (+ cp (* i 2))) (mem-read 8 (+ cp i)))))
             (declare (type u32 c))
             (when (= c code) (return-from font-code-glyph (wrap 32 i))))
           (setq i (+ i 1)))
@@ -1624,14 +1622,12 @@
            (ctpos (+ table offsize))
            (ctoff (if (= wideoff 1) (le32 ctpos) (le16 ctpos)))
            (cp (+ table ctoff))
-           (ng (if (= n 0) 0 (if (= widecode 1) (le16 cp) (mem-read 8 cp))))
-           (cp2 (if (= widecode 1) (+ cp 2) (+ cp 1)))
            (i 0))
       (declare (type u32 ea flags wideoff widecode nlen q n table offsize
-                     ctpos ctoff cp ng cp2 i))
-      (loop while (< i ng) do
-        (let ((c (if (= widecode 1) (le16 (+ cp2 (* i 2)))
-                     (mem-read 8 (+ cp2 i)))))
+                     ctpos ctoff cp i))
+      (loop while (< i n) do
+        (let ((c (if (= widecode 1) (le16 (+ cp (* i 2)))
+                     (mem-read 8 (+ cp i)))))
           (declare (type u32 c))
           (when (= c code) (return-from font-slot-glyph-p 1)))
         (setq i (+ i 1)))

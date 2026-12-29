@@ -189,6 +189,7 @@
       *ptr-down* *ptr-seen* *ptr-x* *ptr-y* *ras-front* *ras-in* *ras-poly* *ras-tag* *ras-test-sten* *ras-tri*
       *ras-vtx* *ras-xy* *ras-z* *row-head* *row-next* *rt-abc-count* *rt-abc-cur* *rt-abc-ea* *rt-abc-end*
       *rt-abc-lazy* *rt-abc-len* *rt-abc-slice* *rt-abcs* *rt-arg* *rt-avm1* *rt-avm2* *rt-dir-ea* *rt-dir-len*
+      *rt-swf-path-len*
       *rt-doc-done* *rt-find-tag* *rt-find-val* *rt-font-cls-key* *rt-font-cls-slot* *rt-main-abc-n*
       *rt-main-abcs* *rt-name-attr* *rt-name-ea* *rt-name-len* *rt-snd-cls-key* *rt-snd-cls-slot* *rt-stop*
       *rt-swf-bytes* *rt-sym-chars* *rt-sym-dict* *rt-sym-ea* *rt-sym-head* *rt-sym-len* *rt-sym-n*

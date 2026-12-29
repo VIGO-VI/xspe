@@ -1670,7 +1670,7 @@
          (font (tsw-tag 48 (append (tsw-u16 8) (list 0 0 nlen)
                                    (loop for ch across "TestFont" collect (char-code ch))
                                    (tsw-u16 1) (tsw-u16 goff) (tsw-u16 ctoff)
-                                   glyph (list 1 65)))))
+                                   glyph (list 65)))))
     (isa.avm2:avm2-swf-bytes
       (api-abc-bytes
         :strings '("stage" "TextField" "text" "A" "x" "y" "textColor"
@@ -1705,12 +1705,12 @@
                                  (loop for ch across "TestFont" collect (char-code ch))
                                  (tsw-u16 1) (tsw-u16 4)
                                  (tsw-u16 (+ 4 (length glyph)))
-                                 glyph (list 1 65))))
+                                 glyph (list 65))))
          (f2 (tsw-tag 48 (append (tsw-u16 10) (list #x03 0 9)
                                  (loop for ch across "OtherFont" collect (char-code ch))
                                  (tsw-u16 1) (tsw-u16 4)
                                  (tsw-u16 (+ 4 (length glyph)))
-                                 glyph (list 1 66)))))
+                                 glyph (list 66)))))
     (isa.avm2:avm2-swf-bytes
       (api-abc-bytes
         :strings '("Font" "MyFont" "OtherFont" "trace" "fontName"
@@ -3320,7 +3320,7 @@
          (font (tsw-tag 48 (append (tsw-u16 8) (list 0 0 nlen)
                                    (loop for ch across "TestFont" collect (char-code ch))
                                    (tsw-u16 1) (tsw-u16 goff) (tsw-u16 ctoff)
-                                   glyph (list 1 65))))
+                                   glyph (list 65))))
          (edit (tsw-tag 37
                         (append (tsw-u16 9)
                                 (tsw-rect 200 1200 200 800)
@@ -3383,7 +3383,7 @@
          (font (tsw-tag 48 (append (tsw-u16 8) (list 0 0 nlen)
                                    (loop for ch across "TestFont" collect (char-code ch))
                                    (tsw-u16 1) (tsw-u16 goff) (tsw-u16 ctoff)
-                                   glyph (list 1 65))))
+                                   glyph (list 65))))
          (text (append (loop for ch across "AA AAAA" collect (char-code ch))
                        (list 10)
                        (loop for ch across "A" collect (char-code ch))))
@@ -3433,7 +3433,7 @@
          (font (tsw-tag 48 (append (tsw-u16 8) (list 0 0 nlen)
                                    (loop for ch across "TestFont" collect (char-code ch))
                                    (tsw-u16 1) (tsw-u16 goff) (tsw-u16 ctoff)
-                                   glyph (list 1 65))))
+                                   glyph (list 65))))
          (plain (tsw-tag 37
                          (append (tsw-u16 9)
                                  (tsw-rect 400 1200 600 1000)
@@ -3515,7 +3515,7 @@
          (font (tsw-tag 48 (append (tsw-u16 8) (list 0 0 nlen)
                                    (loop for ch across "TestFont" collect (char-code ch))
                                    (tsw-u16 1) (tsw-u16 goff) (tsw-u16 ctoff)
-                                   glyph (list 1 65))))
+                                   glyph (list 65))))
          (edit (tsw-tag 37
                         (append (tsw-u16 9)
                                 (tsw-rect 400 1200 600 1000)
@@ -3548,7 +3548,7 @@
          (font (tsw-tag 48 (append (tsw-u16 8) (list 0 0 nlen)
                                    (loop for ch across "TestFont" collect (char-code ch))
                                    (tsw-u16 1) (tsw-u16 goff) (tsw-u16 ctoff)
-                                   glyph (list 1 65))))
+                                   glyph (list 65))))
          (text (append (loop for ch across "A" collect (char-code ch))
                        (list 10)
                        (loop for ch across "AA " collect (char-code ch))
@@ -3608,7 +3608,7 @@
          (font (tsw-tag 48 (append (tsw-u16 8) (list 0 0 nlen)
                                    (loop for ch across "TestFont" collect (char-code ch))
                                    (tsw-u16 1) (tsw-u16 goff) (tsw-u16 ctoff)
-                                   glyph (list 1 65))))
+                                   glyph (list 65))))
          (edit (tsw-tag 37
                         (append (tsw-u16 9)
                                 (tsw-rect 200 1160 200 1400)
@@ -3643,7 +3643,7 @@
          (font (tsw-tag 48 (append (tsw-u16 8) (list 0 0 nlen)
                                    (loop for ch across "TestFont" collect (char-code ch))
                                    (tsw-u16 1) (tsw-u16 goff) (tsw-u16 ctoff)
-                                   glyph (list 1 65))))
+                                   glyph (list 65))))
          (text (append (loop for ch across "AA AAAA" collect (char-code ch))
                        (list 10)
                        (loop for ch across "A" collect (char-code ch))))
@@ -3679,7 +3679,7 @@
          (font (tsw-tag 48 (append (tsw-u16 8) (list 0 0 nlen)
                                    (loop for ch across "TestFont" collect (char-code ch))
                                    (tsw-u16 1) (tsw-u16 goff) (tsw-u16 ctoff)
-                                   glyph (list 1 65))))
+                                   glyph (list 65))))
          (text (append (loop for ch across "AA AA AA AA" collect (char-code ch))
                        (list 10)
                        (loop for ch across "A A" collect (char-code ch))
@@ -3718,7 +3718,7 @@
          (font (tsw-tag 48 (append (tsw-u16 8) (list 0 0 nlen)
                                    (loop for ch across "TestFont" collect (char-code ch))
                                    (tsw-u16 1) (tsw-u16 goff) (tsw-u16 ctoff)
-                                   glyph (list 1 65))))
+                                   glyph (list 65))))
          (edit (tsw-tag 37
                         (append (tsw-u16 9)
                                 (tsw-rect 200 1160 200 2200)
@@ -3753,7 +3753,7 @@
          (font (tsw-tag 48 (append (tsw-u16 8) (list 0 0 nlen)
                                    (loop for ch across "TestFont" collect (char-code ch))
                                    (tsw-u16 1) (tsw-u16 goff) (tsw-u16 ctoff)
-                                   glyph (list 1 65))))
+                                   glyph (list 65))))
          (edit (tsw-tag 37
                         (append (tsw-u16 9)
                                 (tsw-rect 200 1160 200 2200)
@@ -3788,7 +3788,7 @@
          (font (tsw-tag 48 (append (tsw-u16 8) (list 0 0 nlen)
                                    (loop for ch across "TestFont" collect (char-code ch))
                                    (tsw-u16 1) (tsw-u16 goff) (tsw-u16 ctoff)
-                                   glyph (list 1 65))))
+                                   glyph (list 65))))
          (edit (tsw-tag 37
                         (append (tsw-u16 9)
                                 (tsw-rect 200 1160 200 2200)
@@ -3822,7 +3822,7 @@
          (font (tsw-tag 48 (append (tsw-u16 8) (list 0 0 nlen)
                                    (loop for ch across "TestFont" collect (char-code ch))
                                    (tsw-u16 1) (tsw-u16 goff) (tsw-u16 ctoff)
-                                   glyph (list 1 65))))
+                                   glyph (list 65))))
          (edit (tsw-tag 37
                         (append (tsw-u16 9)
                                 (tsw-rect 200 1160 200 2200)
@@ -3856,7 +3856,7 @@
          (font (tsw-tag 48 (append (tsw-u16 8) (list 0 0 nlen)
                                    (loop for ch across "TestFont" collect (char-code ch))
                                    (tsw-u16 1) (tsw-u16 goff) (tsw-u16 ctoff)
-                                   glyph (list 1 65))))
+                                   glyph (list 65))))
          (edit (tsw-tag 37
                         (append (tsw-u16 9)
                                 (tsw-rect 200 1160 200 2200)
@@ -3890,7 +3890,7 @@
          (font (tsw-tag 48 (append (tsw-u16 8) (list 0 0 nlen)
                                    (loop for ch across "TestFont" collect (char-code ch))
                                    (tsw-u16 1) (tsw-u16 goff) (tsw-u16 ctoff)
-                                   glyph (list 1 65))))
+                                   glyph (list 65))))
          (edit (tsw-tag 37
                         (append (tsw-u16 9)
                                 (tsw-rect 200 1160 200 3400)
@@ -3924,7 +3924,7 @@
          (font (tsw-tag 48 (append (tsw-u16 8) (list 0 0 nlen)
                                    (loop for ch across "TestFont" collect (char-code ch))
                                    (tsw-u16 1) (tsw-u16 goff) (tsw-u16 ctoff)
-                                   glyph (list 1 65))))
+                                   glyph (list 65))))
          (edit (tsw-tag 37
                         (append (tsw-u16 9)
                                 (tsw-rect 200 1160 200 4000)
@@ -3958,7 +3958,7 @@
          (font (tsw-tag 48 (append (tsw-u16 8) (list 0 0 nlen)
                                    (loop for ch across "TestFont" collect (char-code ch))
                                    (tsw-u16 1) (tsw-u16 goff) (tsw-u16 ctoff)
-                                   glyph (list 1 65))))
+                                   glyph (list 65))))
          (edit (tsw-tag 37
                         (append (tsw-u16 9)
                                 (tsw-rect 200 1160 200 4800)
@@ -3992,7 +3992,7 @@
          (font (tsw-tag 48 (append (tsw-u16 8) (list 0 0 nlen)
                                    (loop for ch across "TestFont" collect (char-code ch))
                                    (tsw-u16 1) (tsw-u16 goff) (tsw-u16 ctoff)
-                                   glyph (list 1 65))))
+                                   glyph (list 65))))
          (text (loop for ch across "<textformat tabstops=\"24,36\">A~A</textformat><br><textformat tabstops=\"24,36\">A~~A</textformat><br><textformat tabstops=\"24,36\">A~~~A</textformat><br><textformat tabstops=\"24,36\">AA~A</textformat><br><textformat tabstops=\"24\">~A</textformat><br><textformat tabstops=\"bogus, 24, ,36x,48\">A~~A</textformat><br><textformat tabstops=\"48\" tabstops=\"24\">A~A</textformat><br><textformat tabstops=\"\">~A</textformat><br>A<textformat tabstops=\"24\">~A</textformat><br><textformat tabstops=\"24\">A~A<br><textformat tabstops=\"48\">A~A</textformat><br>A~A</textformat><br><textformat tabstops=\"96\">A~AA</textformat>"
                        collect (if (= (char-code ch) 126) 9 (char-code ch))))
          (edit (tsw-tag 37
@@ -15418,7 +15418,7 @@
          (font (tsw-tag 48 (append (tsw-u16 8) (list 0 0 nlen)
                                    (loop for ch across "TestFont" collect (char-code ch))
                                    (tsw-u16 1) (tsw-u16 goff) (tsw-u16 ctoff)
-                                   glyph (list 1 65)))))
+                                   glyph (list 65)))))
     (isa.avm2:avm2-swf-bytes
       (api-abc-bytes
         :strings '("stage" "trace" "TextField" "text" "A" "x" "y" "textColor"

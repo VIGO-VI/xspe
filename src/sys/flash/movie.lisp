@@ -1320,6 +1320,36 @@
       (setq *mv-cur-dict* old-dict)))
   nil)
 
+(defun mv-goto-stop (mid target)
+  "seek MID to 1-based TARGET, apply its display list tags without re-entering movie-step, and stop"
+  (declare (type u16 mid target))
+  (when (or (>= mid +mv-max+) (= (aref *mv-used* mid) 0)) (return-from mv-goto-stop nil))
+  (when (= (aref *mv-start* mid) 0)
+    (setf (aref *mv-cursor* mid) 0
+          (aref *mv-frame* mid) 1
+          (aref *mv-playing* mid) 0)
+    (return-from mv-goto-stop nil))
+  (let ((total (aref *mv-total* mid)) (now (aref *mv-frame* mid)))
+    (declare (type u16 total now))
+    (when (< total 1) (return-from mv-goto-stop nil))
+    (when (< target 1) (setq target 1))
+    (when (> target total) (setq target total))
+    (setf (aref *mv-playing* mid) 0)
+    (let ((to (mv-frame-start mid target)) (old-dict *mv-cur-dict*))
+      (declare (type u32 to old-dict))
+      (setq *mv-cur-dict* (aref *mv-dict* mid))
+      (cond
+        ((> target now)
+         (mv-replay mid (mv-frame-start mid now) target))
+        ((< target now)
+         (mv-rewind mid target)
+         (setf (aref *mv-frame* mid) 0)
+         (mv-replay mid (aref *mv-start* mid) target)))
+      (setf (aref *mv-cursor* mid) to
+            (aref *mv-frame* mid) target)
+      (setq *mv-cur-dict* old-dict)))
+  nil)
+
 (defun mv-show-frame (mid target play)
   "seek MID to 1-based TARGET, apply its frame tags and leave it stopped or playing"
   (declare (type u16 mid target) (type u8 play))
@@ -1854,13 +1884,14 @@
     (setq *mv-cur-dict* old-dict))
   nil)
 
-(defun button-record-hit (s k px py)
-  "the point (PX, PY), 16.16 pixels, inside record K's character bounds -> 1, or 0"
-  (declare (type u32 s k) (type s32 px py))
-  (let ((cid (aref *btn-char* k)))
-    (declare (type u16 cid))
-    ;; the record matrix under the button entry's, at level 1
-    (mx-compose-vals 2
+(defun button-record-hit-at (s k px py level)
+  "the point (PX, PY), 16.16 pixels, inside record K's character bounds under matrix LEVEL -> 1, or 0"
+  (declare (type u32 s k level) (type s32 px py))
+  (when (>= (+ level 1) +mx-levels+) (return-from button-record-hit-at 0))
+  (let ((cid (aref *btn-char* k))
+        (rlvl (+ level 1)))
+    (declare (type u16 cid) (type u32 rlvl))
+    (mx-compose-vals rlvl
                      (sext 32 (aref *btn-mat* (* k 6)))
                      (sext 32 (aref *btn-mat* (+ (* k 6) 1)))
                      (sext 32 (aref *btn-mat* (+ (* k 6) 2)))
@@ -1869,47 +1900,68 @@
                      (sext 32 (aref *btn-mat* (+ (* k 6) 5))))
     (let ((old *mx-base*))
       (declare (type u32 old))
-      (setq *mx-base* 12)
+      (setq *mx-base* (* rlvl 6))
       (cb-reset)
       (let ((ch (movie-of-char cid)))
         (declare (type u32 ch))
         (if (< ch +mv-max+)
-            (movie-bounds (wrap 16 ch) 2)
+            (movie-bounds (wrap 16 ch) rlvl)
             (char-bounds cid)))
       (setq *mx-base* old)
       (if (and (= *cb-any* 1) (>= px *cb-minx*) (<= px *cb-maxx*)
                (>= py *cb-miny*) (<= py *cb-maxy*))
           1 0))))
+
+(defun button-record-hit (s k px py)
+  "the point (PX, PY), 16.16 pixels, inside record K's character bounds -> 1, or 0"
+  (declare (type u32 s k) (type s32 px py))
+  (button-record-hit-at s k px py 1))
+
+(defun button-hit-at-pt (s e level px py)
+  "the point (PX, PY), 16.16 pixels, over button S at display entry E under matrix LEVEL -> 1, or 0"
+  (declare (type u32 s e level) (type s32 px py))
+  (when (>= (+ level 2) +mx-levels+) (return-from button-hit-at-pt 0))
+  (button-parse s)
+  (mx-compose (+ level 1) (+ e +dl-mat+))
+  (dotimes (k *btn-n* 0)
+    (let ((flags (aref *btn-flags* k)))
+      (declare (type u32 flags))
+      (when (/= (logand flags 8) 0)
+        (when (= (button-record-hit-at s k px py (+ level 1)) 1) (return 1))))))
+
+(defun button-hit-at (s e level)
+  "the pointer over button S at display entry E under matrix LEVEL -> 1, or 0"
+  (declare (type u32 s e level))
+  (button-hit-at-pt s e level (* *ptr-x* 65536) (* *ptr-y* 65536)))
+
 (defun button-hit (s e)
   "the pointer over button S at display entry E -> 1, or 0"
   (declare (type u32 s e))
-  (button-parse s)
-  ;; the entry matrix at level 1, over the identity
   (setf (aref *mx-stack* 0) #x10000 (aref *mx-stack* 1) 0
         (aref *mx-stack* 2) 0 (aref *mx-stack* 3) #x10000
         (aref *mx-stack* 4) 0 (aref *mx-stack* 5) 0)
-  (mx-compose 1 (+ e +dl-mat+))
-  (let ((px (* *ptr-x* 65536))
-        (py (* *ptr-y* 65536)))
-    (declare (type s32 px py))
-    (dotimes (k *btn-n* 0)
-      (let ((flags (aref *btn-flags* k)))
-        (declare (type u32 flags))
-        (when (/= (logand flags 8) 0)
-          (when (= (button-record-hit s k px py) 1) (return 1)))))))
+  (button-hit-at s e 0))
 
 (defun button-action (s cond2)
-  "run the action lists of button S whose condition has COND2"
+  "run the action lists of button S whose condition has COND2 on root"
   (declare (type u32 s cond2))
   (button-parse s)
   (dotimes (k *btn-an* 1)
     (when (/= (logand (aref *btn-cond* k) cond2) 0)
       (mv-action 0 (aref *btn-aea* k) (aref *btn-alen* k)))))
 
-(defun button-update (s e)
-  "move button S at entry E to its pointer state, and run its actions"
-  (declare (type u32 s e))
-  (let ((hit (button-hit s e))
+(defun button-action-at (mid s cond2)
+  "run the action lists of button S whose condition has COND2 on movie MID"
+  (declare (type u16 mid) (type u32 s cond2))
+  (button-parse s)
+  (dotimes (k *btn-an* 1)
+    (when (/= (logand (aref *btn-cond* k) cond2) 0)
+      (mv-action mid (aref *btn-aea* k) (aref *btn-alen* k)))))
+
+(defun button-update-at (mid s e level)
+  "move button S at entry E in movie MID under matrix LEVEL to its pointer state"
+  (declare (type u16 mid) (type u32 s e level))
+  (let ((hit (button-hit-at s e level))
         (old (aref *dl* (+ e +dl-bstate+))))
     (declare (type u32 hit) (type u8 old))
     (let ((new (if (= hit 1) (if (/= *ptr-down* 0) 2 1) 0)))
@@ -1919,31 +1971,61 @@
         ;; ButtonActionCondition bits [RUFFLE core/src/display_object/avm1_button.rs]:
         ;; idle to over up 1, over up to idle 2, over up to over down 4,
         ;; over down to over up 8
-        (cond ((and (= old 0) (= new 1)) (button-action s #x0001))
-              ((and (= old 1) (= new 2)) (button-action s #x0004))
-              ((and (= old 2) (= new 1)) (button-action s #x0008))
-              ((and (= old 1) (= new 0)) (button-action s #x0002))))))
+        (cond ((and (= old 0) (= new 1)) (button-action-at mid s #x0001))
+              ((and (= old 1) (= new 2)) (button-action-at mid s #x0004))
+              ((and (= old 2) (= new 1)) (button-action-at mid s #x0008))
+              ((and (= old 1) (= new 0)) (button-action-at mid s #x0002))))))
   nil)
 
-(defun button-input ()
-  "update the buttons of the root display list from the pointer"
-  (let ((n (aref *mv-count* 0))
-        (base (dl-base 0)))
-    (declare (type u16 n) (type u32 base))
+(defun button-update (s e)
+  "move button S at entry E to its pointer state, and run its actions"
+  (declare (type u32 s e))
+  (setf (aref *mx-stack* 0) #x10000 (aref *mx-stack* 1) 0
+        (aref *mx-stack* 2) 0 (aref *mx-stack* 3) #x10000
+        (aref *mx-stack* 4) 0 (aref *mx-stack* 5) 0)
+  (button-update-at 0 s e 0))
+
+(defun button-input-movie (mid level)
+  "update the buttons of movie MID and its visible child clips under matrix LEVEL"
+  (declare (type u16 mid) (type u32 level))
+  (when (or (>= mid +mv-max+) (= (aref *mv-used* mid) 0)
+            (>= (+ level 3) +mx-levels+))
+    (return-from button-input-movie nil))
+  (let ((n (aref *mv-count* mid))
+        (base (dl-base mid))
+        (old-dict *mv-cur-dict*))
+    (declare (type u16 n) (type u32 base old-dict))
+    (setq *mv-cur-dict* (aref *mv-dict* mid))
     (dotimes (i n)
       (let* ((e (+ base (* i +dl-size+)))
              (cid (aref *dl* (+ e +dl-char+)))
-             (vis (aref *dl* (+ e +dl-visible+))))
-        (declare (type u32 e cid vis))
+             (vis (aref *dl* (+ e +dl-visible+)))
+             (child (aref *dl* (+ e +dl-child+))))
+        (declare (type u32 e cid vis child))
+        (when (= *rt-vm* +vm-avm1+)
+          (hle-movie-sync *rt-avm1* mid e))
+        (setq vis (aref *dl* (+ e +dl-visible+)))
         (when (/= vis 0)
-          (let ((s (dict-find cid)))
-            (declare (type u32 s))
-            (when (< s #xFFFFFFFF)
-              (let ((tt (aref *ch-type* s)))
-                (declare (type u16 tt))
-                (when (or (= tt swf-tag-define-button) (= tt swf-tag-define-button2))
-                  (button-update s e))))))))
-  nil))
+          (if (and (/= child +mv-none+) (< child +mv-max+))
+              (progn
+                (mx-compose (+ level 1) (+ e +dl-mat+))
+                (button-input-movie (wrap 16 child) (+ level 1)))
+              (let ((s (dict-find cid)))
+                (declare (type u32 s))
+                (when (< s #xFFFFFFFF)
+                  (let ((tt (aref *ch-type* s)))
+                    (declare (type u16 tt))
+                    (when (or (= tt swf-tag-define-button) (= tt swf-tag-define-button2))
+                      (button-update-at mid s e level)))))))))
+    (setq *mv-cur-dict* old-dict))
+  nil)
+
+(defun button-input ()
+  "update the buttons of all visible display lists from the pointer"
+  (setf (aref *mx-stack* 0) #x10000 (aref *mx-stack* 1) 0
+        (aref *mx-stack* 2) 0 (aref *mx-stack* 3) #x10000
+        (aref *mx-stack* 4) 0 (aref *mx-stack* 5) 0)
+  (button-input-movie 0 0))
 
 ;;; ---- keyboard ---------------------------------------------------------
 

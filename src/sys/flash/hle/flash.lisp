@@ -603,7 +603,30 @@
     (mov-prop-set-int cpu o "_highquality" 2)
     (mov-prop-set-lit cpu o "_name" "")
     (mov-prop-set-lit cpu o "_target" "/")
-    (mov-prop-set-lit cpu o "_url" "")
+    (if (and (/= *rt-dir-ea* 0) (> *rt-swf-path-len* 0))
+        (let* ((plen *rt-swf-path-len*)
+               (ulen (wrap 32 (+ 7 plen)))
+               (us (isa.avm1:avm1-alloc cpu (wrap 32 (+ isa.avm1:+str-data+ ulen 1)))))
+          (declare (type u32 plen ulen us))
+          (if (/= us 0)
+              (progn
+                (with-isa (isa.avm1:avm1)
+                  (set-mem 32 (+ us isa.avm1:+str-len+) ulen))
+                (mem-write 8 (+ us isa.avm1:+str-data+ 0) 102)
+                (mem-write 8 (+ us isa.avm1:+str-data+ 1) 105)
+                (mem-write 8 (+ us isa.avm1:+str-data+ 2) 108)
+                (mem-write 8 (+ us isa.avm1:+str-data+ 3) 101)
+                (mem-write 8 (+ us isa.avm1:+str-data+ 4) 58)
+                (mem-write 8 (+ us isa.avm1:+str-data+ 5) 47)
+                (mem-write 8 (+ us isa.avm1:+str-data+ 6) 47)
+                (dotimes (j plen)
+                  (mem-write 8 (+ us isa.avm1:+str-data+ 7 j)
+                             (mem-read 8 (+ *rt-dir-ea* j))))
+                (mem-write 8 (+ us isa.avm1:+str-data+ ulen) 0)
+                (isa.avm1:avm1-obj-set cpu o (make-avm1-lit cpu "_url")
+                                       isa.avm1:+t-str+ (wrap 64 us)))
+              (mov-prop-set-lit cpu o "_url" "")))
+        (mov-prop-set-lit cpu o "_url" ""))
     (mov-prop-set-lit cpu o "_quality" "HIGH")
     (mov-prop-set-lit cpu o "_droptarget" "")
     (isa.avm1:avm1-obj-set cpu o (make-avm1-lit cpu "_visible") isa.avm1:+t-bool+ 1)
@@ -812,7 +835,7 @@
   (let ((o (aref *mv-obj* mid)))
     (declare (type u32 o))
     (when (/= o 0)
-      (mov-prop-set-int cpu o "_currentframe" (aref *mv-frame* mid))
+      (mov-prop-set-int cpu o "_currentframe" (if (= (aref *mv-frame* mid) 0) 1 (aref *mv-frame* mid)))
       ;; the whole SWF is in memory: every frame is loaded
       (mov-prop-set-int cpu o "_framesloaded" (aref *mv-total* mid))))
   (when (= mid 0) (hle-avm1-mouse-sync))
@@ -2664,6 +2687,97 @@
                  (declare (type u32 kl))
                  (when (/= kl 0) (isa.avm1:avm1-obj-del obj kl))))
              (hle-avm1-ret cpu base vt vv))))
+      ((mov-name-is name "splice")
+       (let ((out (isa.avm1:avm1-make-obj cpu 8)))
+         (declare (type u32 out))
+         (when (/= out 0)
+           (when (/= *avm1-array-proto* 0)
+             (isa.avm1:avm1-obj-set-proto out *avm1-array-proto*))
+           (when (>= nargs 1)
+             (let* ((slen (sext 32 len))
+                    (rs (sext 32 (isa.avm1:avm1-to-i32
+                                  (aref (isa.avm1:avm1-tags cpu) a0)
+                                  (aref (isa.avm1:avm1-vals cpu) a0))))
+                    (start (if (< rs 0)
+                               (let ((t0 (+ slen rs)))
+                                 (declare (type s32 t0))
+                                 (if (< t0 0) 0 t0))
+                               (if (> rs slen) slen rs)))
+                    (avail (- slen start))
+                    (del (if (< nargs 2)
+                             avail
+                             (let ((rd (sext 32 (isa.avm1:avm1-to-i32
+                                                 (aref (isa.avm1:avm1-tags cpu) a1)
+                                                 (aref (isa.avm1:avm1-vals cpu) a1)))))
+                               (declare (type s32 rd))
+                               (if (< rd 0) 0 (if (> rd avail) avail rd)))))
+                    (ins (if (> nargs 2) (sext 32 (- nargs 2)) 0))
+                    (newlen (+ (- slen del) ins))
+                    (tail (- avail del)))
+               (declare (type s32 slen rs start avail del ins newlen tail))
+               (dotimes (i del)
+                 (let ((ks (isa.avm1:avm1-key-string cpu isa.avm1:+t-int+
+                                                     (wrap 64 (wrap 32 (+ start i)))))
+                       (kd (isa.avm1:avm1-key-string cpu isa.avm1:+t-int+ (wrap 64 i))))
+                   (declare (type u32 ks kd))
+                   (when (and (/= ks 0) (/= kd 0)
+                              (= (isa.avm1:avm1-obj-get obj ks) 1))
+                     (isa.avm1:avm1-obj-set cpu out kd
+                                            isa.avm1:*avm1-res-tag*
+                                            isa.avm1:*avm1-res-val*))))
+               (cond
+                 ((< ins del)
+                  (dotimes (i tail)
+                    (let ((kf (isa.avm1:avm1-key-string
+                               cpu isa.avm1:+t-int+
+                               (wrap 64 (wrap 32 (+ start del i)))))
+                          (kt (isa.avm1:avm1-key-string
+                               cpu isa.avm1:+t-int+
+                               (wrap 64 (wrap 32 (+ start ins i))))))
+                      (declare (type u32 kf kt))
+                      (when (and (/= kf 0) (/= kt 0))
+                        (if (= (isa.avm1:avm1-obj-get obj kf) 1)
+                            (isa.avm1:avm1-obj-set cpu obj kt
+                                                   isa.avm1:*avm1-res-tag*
+                                                   isa.avm1:*avm1-res-val*)
+                            (isa.avm1:avm1-obj-del obj kt)))))
+                  (let ((k newlen))
+                    (declare (type s32 k))
+                    (loop while (< k slen) do
+                      (let ((kd (isa.avm1:avm1-key-string cpu isa.avm1:+t-int+
+                                                          (wrap 64 (wrap 32 k)))))
+                        (declare (type u32 kd))
+                        (when (/= kd 0) (isa.avm1:avm1-obj-del obj kd)))
+                      (setq k (+ k 1)))))
+                 ((> ins del)
+                  (let ((i (- tail 1)))
+                    (declare (type s32 i))
+                    (loop while (>= i 0) do
+                      (let ((kf (isa.avm1:avm1-key-string
+                                 cpu isa.avm1:+t-int+
+                                 (wrap 64 (wrap 32 (+ start del i)))))
+                            (kt (isa.avm1:avm1-key-string
+                                 cpu isa.avm1:+t-int+
+                                 (wrap 64 (wrap 32 (+ start ins i))))))
+                        (declare (type u32 kf kt))
+                        (when (and (/= kf 0) (/= kt 0))
+                          (if (= (isa.avm1:avm1-obj-get obj kf) 1)
+                              (isa.avm1:avm1-obj-set cpu obj kt
+                                                     isa.avm1:*avm1-res-tag*
+                                                     isa.avm1:*avm1-res-val*)
+                              (isa.avm1:avm1-obj-del obj kt))))
+                      (setq i (- i 1))))))
+               (dotimes (i ins)
+                 (let ((kt (isa.avm1:avm1-key-string
+                            cpu isa.avm1:+t-int+
+                            (wrap 64 (wrap 32 (+ start i)))))
+                       (idx (wrap 16 (- (+ (wrap 32 base) nargs) 1 (+ i 2)))))
+                   (declare (type u32 kt) (type u16 idx))
+                   (when (/= kt 0)
+                     (isa.avm1:avm1-obj-set cpu obj kt
+                                            (aref (isa.avm1:avm1-tags cpu) idx)
+                                            (aref (isa.avm1:avm1-vals cpu) idx))))))))
+         (hle-avm1-ret cpu base isa.avm1:+t-arr+ (wrap 64 out))))
       (t 0))))
 
 (defun hle-avm1-fn-this (cpu tag val)
@@ -2974,6 +3088,33 @@
         (declare (type u32 nargs) (type u16 base))
         (when (= (hle-avm1-array-method cpu (wrap 32 ov) (wrap 32 mv) nargs base) 1)
           (return-from hle-avm1-call-method 1))))
+    (when (and (= mt isa.avm1:+t-str+)
+               (or (= ot isa.avm1:+t-obj+) (= ot isa.avm1:+t-arr+)
+                   (= ot isa.avm1:+t-fn+))
+               (/= ov 0)
+               (mov-name-is (wrap 32 mv) "hasOwnProperty"))
+      (let* ((nargs (isa.avm1:avm1-to-u32 nt nv))
+             (base (wrap 16 (- sp 3 nargs)))
+             (o (if (= ot isa.avm1:+t-fn+)
+                    (isa.avm1:avm1-fn-props cpu (wrap 32 ov))
+                    (wrap 32 ov))))
+        (declare (type u32 nargs o) (type u16 base))
+        (when (or (= o 0)
+                  (= (isa.avm1:avm1-obj-find o (wrap 32 mv)) #xFFFFFFFF))
+          (let ((found 0))
+            (declare (type u32 found))
+            (when (and (>= nargs 1) (/= o 0))
+              (let* ((a0 (wrap 16 (- sp 4)))
+                     (k (isa.avm1:avm1-val-to-str
+                         cpu
+                         (aref (isa.avm1:avm1-tags cpu) a0)
+                         (aref (isa.avm1:avm1-vals cpu) a0))))
+                (declare (type u16 a0) (type u32 k))
+                (when (and (/= k 0)
+                           (/= (isa.avm1:avm1-obj-find o k) #xFFFFFFFF))
+                  (setq found 1))))
+            (return-from hle-avm1-call-method
+              (hle-avm1-ret cpu base isa.avm1:+t-bool+ found))))))
     ;; String, Number and Boolean wrapper objects
     (when (and (= mt isa.avm1:+t-str+) (= ot isa.avm1:+t-obj+) (/= ov 0))
       (let* ((nargs (isa.avm1:avm1-to-u32 nt nv))
@@ -5117,11 +5258,10 @@
              (return-from hle-avm1-call-method
                (hle-avm1-ret cpu base isa.avm1:+t-bool+ res))))
           ((and (= nargs 1) (mov-name-is name "gotoAndStop"))
-           (mv-goto mid (wrap 16 (hle-goto-frame-value
-                                 cpu mid
-                                 (aref (isa.avm1:avm1-tags cpu) arg0)
-                                 (aref (isa.avm1:avm1-vals cpu) arg0)))
-                    0))
+           (mv-goto-stop mid (wrap 16 (hle-goto-frame-value
+                                      cpu mid
+                                      (aref (isa.avm1:avm1-tags cpu) arg0)
+                                      (aref (isa.avm1:avm1-vals cpu) arg0)))))
           ((and (= nargs 1) (mov-name-is name "gotoAndPlay"))
            (mv-goto mid (wrap 16 (hle-goto-frame-value
                                  cpu mid
@@ -14196,11 +14336,10 @@
            (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0))
           ((and (= len 11) (bytes= ea "gotoAndStop") (>= nargs 1))
            (let ((idx (wrap 16 (+ base (- nargs 1)))))
-             (mv-goto mid (wrap 16 (hle-goto-frame-value
-                                   cpu mid
-                                   (aref (isa.avm1:avm1-tags cpu) idx)
-                                   (aref (isa.avm1:avm1-vals cpu) idx)))
-                      0))
+             (mv-goto-stop mid (wrap 16 (hle-goto-frame-value
+                                         cpu mid
+                                         (aref (isa.avm1:avm1-tags cpu) idx)
+                                         (aref (isa.avm1:avm1-vals cpu) idx)))))
            (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0))
           ((and (= len 14) (bytes= ea "ASSetPropFlags"))
            (hle-avm1-ret cpu base isa.avm1:+t-undef+ 0))
@@ -14407,8 +14546,8 @@
                            (let ((c (mem-read 8 (+ src isa.avm1:+str-data+ i))))
                              (declare (type u32 c))
                              (if (and (= c 37) (<= (+ i 2) (- slen 1))
-                                      (vhex-p (mem-read 8 (+ src isa.avm1:+str-data+ i 1)))
-                                      (vhex-p (mem-read 8 (+ src isa.avm1:+str-data+ i 2))))
+                                      (= (vhex-p (mem-read 8 (+ src isa.avm1:+str-data+ i 1))) 1)
+                                      (= (vhex-p (mem-read 8 (+ src isa.avm1:+str-data+ i 2))) 1))
                                  (progn
                                    (mem-write 8 (+ out isa.avm1:+str-data+ o)
                                             (logior (ash (vhex-val (mem-read 8 (+ src isa.avm1:+str-data+ i 1))) 4)
@@ -14685,14 +14824,20 @@
                                                   (fmul :f64 :rne bf bf)))
                                      (fconst :f64 65536.0))
                                (fconst :f64 100.0)))
-                     (sy (fmul :f64 :rne
-                               (fdiv :f64 :rne
-                                     (fsqrt :f64 :rne
-                                            (fadd :f64 :rne
-                                                  (fmul :f64 :rne cf cf)
-                                                  (fmul :f64 :rne df df)))
-                                     (fconst :f64 65536.0))
-                               (fconst :f64 100.0)))
+                     (det (fsub :f64 :rne
+                                (fmul :f64 :rne af df)
+                                (fmul :f64 :rne bf cf)))
+                     (symag (fmul :f64 :rne
+                                  (fdiv :f64 :rne
+                                        (fsqrt :f64 :rne
+                                               (fadd :f64 :rne
+                                                     (fmul :f64 :rne cf cf)
+                                                     (fmul :f64 :rne df df)))
+                                        (fconst :f64 65536.0))
+                                  (fconst :f64 100.0)))
+                     (sy (if (= (flt :f64 det (fconst :f64 0.0)) 1)
+                             (fneg :f64 symag)
+                             symag))
                      (rot (fmul :f64 :rne (hle-f64-atan2 bf af)
                                 (fdiv :f64 :rne (fconst :f64 180.0)
                                       (fconst :f64 3.141592653589793))))
@@ -14701,7 +14846,7 @@
                      (av (fmul :f64 :rne
                                (fdiv :f64 :rne alf (fconst :f64 256.0))
                                (fconst :f64 100.0))))
-                (declare (type u64 sx sy rot xv yv av))
+                (declare (type u64 sx det symag sy rot xv yv av))
                 (mov-prop-set-num cpu o "_x" xv)
                 (mov-prop-set-num cpu o "_y" yv)
                 (mov-prop-set-num cpu o "_xscale" sx)
@@ -14738,43 +14883,54 @@
             ((/= *rt-vm* +vm-avm1+)
              nil)
             (t
-          (let ((xv (sext 32 (mov-get-int cpu o "_x")))
-                (yv (sext 32 (mov-get-int cpu o "_y")))
-                (xs (sext 32 (mov-get-int cpu o "_xscale")))
-                (ys (sext 32 (mov-get-int cpu o "_yscale")))
-                (rot (sext 32 (mov-get-int cpu o "_rotation")))
+          (let ((xv (mov-get-f64 cpu o "_x"))
+                (yv (mov-get-f64 cpu o "_y"))
+                (xs (mov-get-f64 cpu o "_xscale"))
+                (ys (mov-get-f64 cpu o "_yscale"))
+                (rot (mov-get-f64 cpu o "_rotation"))
                 (alf (mov-get-f64 cpu o "_alpha"))
                 (vis (sext 32 (mov-get-int cpu o "_visible"))))
-            (declare (type s32 xv yv xs ys rot vis)
-                     (type u64 alf))
-            (when (> xv 1000000) (setq xv 1000000))
-            (when (< xv -1000000) (setq xv -1000000))
-            (when (> yv 1000000) (setq yv 1000000))
-            (when (< yv -1000000) (setq yv -1000000))
-            (when (> xs 10000) (setq xs 10000))
-            (when (< xs -10000) (setq xs -10000))
-            (when (> ys 10000) (setq ys 10000))
-            (when (< ys -10000) (setq ys -10000))
+            (declare (type s32 vis)
+                     (type u64 xv yv xs ys rot alf))
+            (when (fnan-p :f64 xv) (setq xv 0))
+            (when (fnan-p :f64 yv) (setq yv 0))
+            (when (fnan-p :f64 xs) (setq xs (fconst :f64 100.0d0)))
+            (when (fnan-p :f64 ys) (setq ys (fconst :f64 100.0d0)))
+            (when (fnan-p :f64 rot) (setq rot 0))
+            (when (= (flt :f64 (fconst :f64 1000000.0d0) xv) 1) (setq xv (fconst :f64 1000000.0d0)))
+            (when (= (flt :f64 xv (fconst :f64 -1000000.0d0)) 1) (setq xv (fconst :f64 -1000000.0d0)))
+            (when (= (flt :f64 (fconst :f64 1000000.0d0) yv) 1) (setq yv (fconst :f64 1000000.0d0)))
+            (when (= (flt :f64 yv (fconst :f64 -1000000.0d0)) 1) (setq yv (fconst :f64 -1000000.0d0)))
+            (when (= (flt :f64 (fconst :f64 10000.0d0) xs) 1) (setq xs (fconst :f64 10000.0d0)))
+            (when (= (flt :f64 xs (fconst :f64 -10000.0d0)) 1) (setq xs (fconst :f64 -10000.0d0)))
+            (when (= (flt :f64 (fconst :f64 10000.0d0) ys) 1) (setq ys (fconst :f64 10000.0d0)))
+            (when (= (flt :f64 ys (fconst :f64 -10000.0d0)) 1) (setq ys (fconst :f64 -10000.0d0)))
             (when (fnan-p :f64 alf) (setq alf (fconst :f64 100.0d0)))
             (when (= (flt :f64 alf (fconst :f64 0.0d0)) 1) (setq alf 0))
             (when (= (flt :f64 (fconst :f64 100.0d0) alf) 1)
               (setq alf (fconst :f64 100.0d0)))
-            (let ((sa (wrap 32 (floor (* xs 65536) 100)))
-                  (sd (wrap 32 (floor (* ys 65536) 100)))
+            (let ((saf (fdiv :f64 :rne
+                             (fmul :f64 :rne xs (fconst :f64 65536.0d0))
+                             (fconst :f64 100.0d0)))
+                  (sdf (fdiv :f64 :rne
+                             (fmul :f64 :rne ys (fconst :f64 65536.0d0))
+                             (fconst :f64 100.0d0)))
                   (alw (fcvt-to-int :f64 :rtz
                                     (fdiv :f64 :rne
                                           (fmul :f64 :rne alf
                                                 (fconst :f64 256.0d0))
                                           (fconst :f64 100.0d0))
                                     0 256)))
-              (declare (type u32 sa sd) (type s32 alw))
-              (if (= rot 0)
-                  (setf (aref *dl* (+ e +dl-mat+ 0)) sa
+              (declare (type u64 saf sdf) (type s32 alw))
+              (if (fzero-p :f64 rot)
+                  (setf (aref *dl* (+ e +dl-mat+ 0))
+                        (wrap 32 (fcvt-to-int :f64 :rtz saf -2147483648 2147483647))
                         (aref *dl* (+ e +dl-mat+ 1)) 0
                         (aref *dl* (+ e +dl-mat+ 2)) 0
-                        (aref *dl* (+ e +dl-mat+ 3)) sd)
+                        (aref *dl* (+ e +dl-mat+ 3))
+                        (wrap 32 (fcvt-to-int :f64 :rtz sdf -2147483648 2147483647)))
                   (let* ((rad (fdiv :f64 :rne
-                                    (fmul :f64 :rne (int-to-f :f64 :rne rot)
+                                    (fmul :f64 :rne rot
                                           (fconst :f64 3.141592653589793))
                                     (fconst :f64 180.0)))
                          (co (fcos :f64 rad))
@@ -14782,23 +14938,29 @@
                     (declare (type u64 rad co si))
                     (setf (aref *dl* (+ e +dl-mat+ 0))
                           (wrap 32 (fcvt-to-int :f64 :rtz
-                                                (fmul :f64 :rne (int-to-f :f64 :rne sa) co)
+                                                (fmul :f64 :rne saf co)
                                                 -2147483648 2147483647))
                           (aref *dl* (+ e +dl-mat+ 1))
                           (wrap 32 (fcvt-to-int :f64 :rtz
-                                                (fmul :f64 :rne (int-to-f :f64 :rne sa) si)
+                                                (fmul :f64 :rne saf si)
                                                 -2147483648 2147483647))
                           (aref *dl* (+ e +dl-mat+ 2))
                           (wrap 32 (fcvt-to-int :f64 :rtz
-                                                (fmul :f64 :rne (int-to-f :f64 :rne sd)
+                                                (fmul :f64 :rne sdf
                                                       (fneg :f64 si))
                                                 -2147483648 2147483647))
                           (aref *dl* (+ e +dl-mat+ 3))
                           (wrap 32 (fcvt-to-int :f64 :rtz
-                                                (fmul :f64 :rne (int-to-f :f64 :rne sd) co)
+                                                (fmul :f64 :rne sdf co)
                                                 -2147483648 2147483647)))))
-              (setf (aref *dl* (+ e +dl-mat+ 4)) (wrap 32 (* xv 20))
-                    (aref *dl* (+ e +dl-mat+ 5)) (wrap 32 (* yv 20)))
+              (setf (aref *dl* (+ e +dl-mat+ 4))
+                    (wrap 32 (fcvt-to-int :f64 :rtz
+                                          (fmul :f64 :rne xv (fconst :f64 20.0d0))
+                                          -2147483648 2147483647))
+                    (aref *dl* (+ e +dl-mat+ 5))
+                    (wrap 32 (fcvt-to-int :f64 :rtz
+                                          (fmul :f64 :rne yv (fconst :f64 20.0d0))
+                                          -2147483648 2147483647)))
               (if (= (aref *mv-cxform-on* (wrap 16 child)) 1)
                   (setf (aref *mv-cxform* (+ (* (wrap 16 child) 8) 3))
                         (wrap 32 alw))
@@ -29803,9 +29965,11 @@
     (return-from hle-movie-hit 0))
   (let ((n (aref *mv-count* mid))
         (base (dl-base mid))
+        (old-dict *mv-cur-dict*)
         (hit 0)
         (i 0))
-    (declare (type u16 n) (type u32 base i hit))
+    (declare (type u16 n) (type u32 base old-dict i hit))
+    (setq *mv-cur-dict* (aref *mv-dict* mid))
     (loop while (and (< i n) (= hit 0)) do
       (let* ((e (+ base (* i +dl-size+)))
              (child (aref *dl* (+ e +dl-child+)))
@@ -29815,7 +29979,7 @@
         (when (= *rt-vm* +vm-avm1+)
           (hle-movie-sync *rt-avm1* mid e))
         (setq vis (aref *dl* (+ e +dl-visible+)))
-        (when (or (/= vis 0) (= *rt-vm* +vm-avm1+))
+        (when (/= vis 0)
           (mx-compose (wrap 32 (+ level 1)) (+ e +dl-mat+))
           (if (and (/= child +mv-none+) (< child +mv-max+))
               (if (= *rt-vm* +vm-avm1+)
@@ -29829,14 +29993,22 @@
                       (when (= (hle-movie-hit (wrap 16 child) (wrap 16 (+ level 1))
                                               px py shape) 1)
                         (setq hit 1)))))
-              (progn
-                (setq *mx-base* (wrap 32 (* (+ level 1) 6)))
-                (cb-reset)
-                (char-bounds (wrap 16 cid))
-                (when (and (= *cb-any* 1) (>= px *cb-minx*) (<= px *cb-maxx*)
-                           (>= py *cb-miny*) (<= py *cb-maxy*))
-                  (setq hit 1))))))
+              (let ((s (dict-find (wrap 16 cid))))
+                (declare (type u32 s))
+                (if (and (< s #xFFFFFFFF)
+                         (or (= (aref *ch-type* s) swf-tag-define-button)
+                             (= (aref *ch-type* s) swf-tag-define-button2)))
+                    (when (= (button-hit-at-pt s e level px py) 1)
+                      (setq hit 1))
+                    (progn
+                      (setq *mx-base* (wrap 32 (* (+ level 1) 6)))
+                      (cb-reset)
+                      (char-bounds (wrap 16 cid))
+                      (when (and (= *cb-any* 1) (>= px *cb-minx*) (<= px *cb-maxx*)
+                                 (>= py *cb-miny*) (<= py *cb-maxy*))
+                        (setq hit 1))))))))
       (setq i (+ i 1)))
+    (setq *mv-cur-dict* old-dict)
     hit))
 
 (defun hle-avm2-movie-hit-p (o px py shape)

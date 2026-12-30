@@ -1139,6 +1139,7 @@
                                 (aref *texcache-rt-ov-addr* matched) mbase
                                 (aref *texcache-rt-ov-end* matched) mstop)
                           (setq matched (+ matched 1)))
+                        (rtcache-touch-slot *rtcache* rslot)
                         (when (rtcache-attached-p gfx rtm nil)
                           (setq any-attached 1))
                         (setq gh (logxor (wrap 64 (* gh #x100000001B3)) (the (unsigned-byte 64) sub)))
@@ -1305,6 +1306,7 @@
                               (aref *texcache-rt-ov-addr* matched) sbase
                               (aref *texcache-rt-ov-end* matched) rstop)
                         (setq matched (+ matched 1))))
+                    (rtcache-touch-slot *rtcache* rslot)
                     (when (rtcache-attached-p gfx rtm nil)
                       (setq any-attached 1))
                     (setq gh (logxor (wrap 64 (* gh #x100000001B3)) (the (unsigned-byte 64) sub)))

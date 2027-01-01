@@ -6,8 +6,8 @@ stage 100x100 chars 16
 true
 key down
 key down
-sound 1000 1000 -1000 -1000 2000 2000 -2000 -2000 1000 1000 -1000 -1000 2000 2000 -2000 -2000
-sound3 1006 1006 1037 1037 969 969 959 959
+sound 1000 1000 -837 -837 1512 1512 -1025 -1025 25 25 -187 -187 537 537 275 275
+sound3 1006 1006 1034 1034 980 980 961 961
 movie 0 frame 1 entries 11
   depth 1 char 1 child 65535 mat 65536 65536 0 0
   depth 2 char 2 child 1 mat 65536 65536 0 0
@@ -26,9 +26,9 @@ picture 100x100 hash 02FACFF65627724E at 25,25 FF0000FF at 0,0 FFFF0000 red 1826
 over
 press
 release
-sound4 1000 500 -800 -600 1199 1399 -800 -1600
-sound2 -1413 -1413 -1274 -1274 -1132 -1132 -986 -986
-audio 1000 1000 -1000 -1000 2000 2000 -2000 -2000
+sound4 1000 500 -837 -419 1209 907 -615 -718
+sound2 -2710 -2710 -2679 -2679 -2639 -2639 -2589 -2589
+audio 1000 1000 -837 -837 1512 1512 -1025 -1025
 movie 0 frame 2 entries 1
   depth 12 char 12 child 65535 mat 65536 65536 20000 20000
 movie 1 frame 1 entries 0
@@ -2135,7 +2135,7 @@ vol ok
 pan ok
 avm2: returned
 avm2 snd playing 2
-avm2 snd mix 437 250 437 250 437 250 437 250
+avm2 snd mix 437 250 336 192 236 135 134 77
 swf: v9 FWS frames 1 fps 25 tags 6 AVM2
 flash: stage 0x0 frames 1
 true
@@ -2156,7 +2156,7 @@ flash: stage 64x64 frames 1
 50
 -100
 avm1 snd on 1
-avm1 snd mix 500 0 500 0 500 0 500 0
+avm1 snd mix 500 0 385 0 270 0 155 0
 swf: v8 FWS frames 2 fps 24 tags 8 AVM1
 flash: stage 64x64 frames 2
 10

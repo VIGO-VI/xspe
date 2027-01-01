@@ -12,5 +12,7 @@
   :sp "SP"
   :tag "TAG"
   :coercions (("AVM1-TO-I32" . core::dyn-to-i32)
-              ("AVM1-TO-U32" . core::dyn-to-u32))
+              ("AVM1-TO-U32" . core::dyn-to-u32)
+              ("AVM1-OBJ-TAG" . core::dyn-obj-tag)
+              ("AVM1-ANY-OBJ" . core::dyn-any-obj))
   :default-width 64)

@@ -1294,11 +1294,20 @@
             ;; ToInt32: truncate toward zero, modulo 2^32
             (wrap 32 (fcvt-to-int :f64 :rtz d -4611686018427387904 4611686018427387903))))))
 
+(defun avm1-obj-tag (tag)
+  "1 if TAG is an object whose primitive value requires valueOf/toString"
+  (declare (type (unsigned-byte 8) tag))
+  (b2i (or (= tag +t-obj+) (= tag +t-arr+))))
+
+(defun avm1-any-obj (ta tb)
+  (declare (type (unsigned-byte 8) ta tb))
+  (logior (avm1-obj-tag ta) (avm1-obj-tag tb)))
+
 (defun avm1-to-u32 (tag val)
   (declare (type (unsigned-byte 8) tag) (type (unsigned-byte 64) val))
   (wrap 32 (avm1-to-i32 tag val)))
 
-(declare-pure avm1-to-i32 avm1-to-u32)
+(declare-pure avm1-to-i32 avm1-to-u32 avm1-obj-tag avm1-any-obj)
 
 (defun avm1-to-bool (tag val)
   "1 if truthy, 0 if falsy [SWF19]"

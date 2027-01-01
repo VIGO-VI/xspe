@@ -117,6 +117,7 @@
     (avm1-push-bool cpu (- 1 a))))
 
 (defavm1 action-to-integer
+  (when (= (avm1-obj-tag (stack-tag -1)) 1) (raise :native :address 1))
   (let ((i (avm1-to-i32 (stack-tag -1) (stack-val -1))))
     (move-sp -1)
     (push-tv +t-int+ i)))
@@ -240,30 +241,35 @@
 
 ;;; Bitwise operations (ToInt32 / ToUInt32)
 (defavm1 action-bit-and
+  (when (= (avm1-any-obj (stack-tag -1) (stack-tag -2)) 1) (raise :native :address 2))
   (let ((b (avm1-to-i32 (stack-tag -1) (stack-val -1)))
         (a (avm1-to-i32 (stack-tag -2) (stack-val -2))))
     (move-sp -2)
     (push-tv +t-int+ (logand a b))))
 
 (defavm1 action-bit-or
+  (when (= (avm1-any-obj (stack-tag -1) (stack-tag -2)) 1) (raise :native :address 2))
   (let ((b (avm1-to-i32 (stack-tag -1) (stack-val -1)))
         (a (avm1-to-i32 (stack-tag -2) (stack-val -2))))
     (move-sp -2)
     (push-tv +t-int+ (logior a b))))
 
 (defavm1 action-bit-xor
+  (when (= (avm1-any-obj (stack-tag -1) (stack-tag -2)) 1) (raise :native :address 2))
   (let ((b (avm1-to-i32 (stack-tag -1) (stack-val -1)))
         (a (avm1-to-i32 (stack-tag -2) (stack-val -2))))
     (move-sp -2)
     (push-tv +t-int+ (logxor a b))))
 
 (defavm1 action-bit-lshift
+  (when (= (avm1-any-obj (stack-tag -1) (stack-tag -2)) 1) (raise :native :address 2))
   (let ((b (logand (avm1-to-u32 (stack-tag -1) (stack-val -1)) 31))
         (a (avm1-to-i32 (stack-tag -2) (stack-val -2))))
     (move-sp -2)
     (push-tv +t-int+ (wrap 32 (ash a b)))))
 
 (defavm1 action-bit-rshift
+  (when (= (avm1-any-obj (stack-tag -1) (stack-tag -2)) 1) (raise :native :address 2))
   (let ((b (logand (avm1-to-u32 (stack-tag -1) (stack-val -1)) 31))
         (a (avm1-to-i32 (stack-tag -2) (stack-val -2))))
     (move-sp -2)

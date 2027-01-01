@@ -89,8 +89,8 @@
 64 getglobalscope none
 65 getscopeobject u8
 66 getproperty u30
-67 initproperty u30
-68 setpropertylate none
+67 getouterscope u30
+68 initproperty u30
 6A deleteproperty u30
 6C getslot u30
 6D setslot u30
@@ -113,6 +113,7 @@
 85 coerce_s none
 86 astype u30
 87 astypelate none
+88 coerce_u none
 89 coerce_o none
 90 negate none
 91 increment none
@@ -164,5 +165,5 @@ F0 debugline u30
 F1 debugfile u30
 F2 bkptline u30
 F3 timestamp none
-166 rows
+167 rows
 [exit 0]

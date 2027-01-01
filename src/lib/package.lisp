@@ -113,7 +113,7 @@
     #:media-lisp-open #:media-lisp-open-config #:media-lisp-close #:media-lisp-put #:media-lisp-input
     #:media-lisp-decode #:media-lisp-flush #:media-lisp-channels #:media-lisp-sample
     #:media-lisp-width #:media-lisp-height #:media-lisp-components #:media-lisp-color #:media-lisp-image
-    #:host-file-open #:host-asset-path #:host-file-size #:host-file-read #:host-file-read-wide #:host-file-close #:host-file-create #:host-file-write #:host-file-mkdir #:host-file-open-rw #:host-file-remove #:host-file-confined-p #:host-file-time #:host-file-replace #:host-write-bytes #:host-cpuid-ok #:host-cpuid #:host-xgetbv0 #:host-auxv-ok #:host-auxv-hwcap #:host-a64-features-from-hwcap #:host-a64-features #:host-cputopo-probe #:host-cputopo-count #:host-cputopo-field #:host-code-commit-kern #:host-code-epoch-kern #:host-code-run-mem #:host-code-run-wmem #:host-code-run-spans #:host-crypto-features-ok-p #:host-arg #:host-program #:host-self-dir #:host-user-dir #:user-home #:user-settings #:host-ui-prefs #:ui-pref-dark #:ui-pref-contrast #:ui-pref-reduced-motion #:host-file-exec-p #:host-exec-run #:child-slots #:host-child-start #:host-child-read #:host-child-end #:host-child-stop #:host-file-chmod-exec #:host-strtod #:arg-file-load #:arg-path
+    #:host-file-open #:host-asset-path #:host-font-glyph #:host-file-size #:host-file-read #:host-file-read-wide #:host-file-close #:host-file-create #:host-file-write #:host-file-mkdir #:host-file-open-rw #:host-file-remove #:host-file-confined-p #:host-file-time #:host-file-replace #:host-write-bytes #:host-cpuid-ok #:host-cpuid #:host-xgetbv0 #:host-auxv-ok #:host-auxv-hwcap #:host-a64-features-from-hwcap #:host-a64-features #:host-cputopo-probe #:host-cputopo-count #:host-cputopo-field #:host-code-commit-kern #:host-code-epoch-kern #:host-code-run-mem #:host-code-run-wmem #:host-code-run-spans #:host-crypto-features-ok-p #:host-arg #:host-program #:host-self-dir #:host-user-dir #:user-home #:user-settings #:host-ui-prefs #:ui-pref-dark #:ui-pref-contrast #:ui-pref-reduced-motion #:host-file-exec-p #:host-exec-run #:child-slots #:host-child-start #:host-child-read #:host-child-end #:host-child-stop #:host-file-chmod-exec #:host-strtod #:arg-file-load #:arg-path
     ;; pads and the audio sink (hosts.lisp)
     #:host-pad-state #:pad-map #:audio-put #:host-pad-axes #:host-pointer #:host-pointer-hover #:host-pointer-wheel #:host-key-event #:host-file-dirent #:host-file-dirent-size #:host-file-drives #:host-audio-block #:host-audio-period
     #:*ref-audio-blocks* #:*ref-audio-periods* #:*ref-audio-sum*
@@ -362,4 +362,35 @@
     ;; the Ogg demultiplexer (ogg.lisp, XSPE_OGG)
     #:ogg #:make-ogg #:ogg-open #:ogg-packet #:ogg-reject #:ogg-capture-p #:ogg-page-crc
     #:og-pkt-granule #:og-pkt-bos #:og-pkt-eos #:og-skipped #:og-rejected
-    #:+ogg-end+ #:+ogg-e-truncated+ #:+ogg-e-corrupt+ #:+ogg-e-gap+ #:+ogg-e-too-big+))
+    #:+ogg-end+ #:+ogg-e-truncated+ #:+ogg-e-corrupt+ #:+ogg-e-gap+ #:+ogg-e-too-big+
+    #:*hid-us-plain* #:*hid-us-shift* #:*hid-vk* #:hid-us-char #:hid-vk
+    ;; Flash / AVM / gcheap / dtoa / flv exports (issue563_rebased)
+    #:*flv-aud-aac-type* #:*flv-aud-bits* #:*flv-aud-ch* #:*flv-aud-fmt* #:*flv-aud-pay-ea* #:*flv-aud-pay-len*
+    #:*flv-aud-rate* #:*flv-avc-nal-len-size* #:*flv-tag-ea* #:*flv-tag-len* #:*flv-tag-ts* #:*flv-tag-type*
+    #:*flv-vid-avc-type* #:*flv-vid-codec* #:*flv-vid-cts* #:*flv-vid-ftype* #:*flv-vid-pay-ea* #:*flv-vid-pay-len*
+    #:*gch-floor* #:*gch-free* #:*gch-least* #:*gch-live* #:*gch-runs* #:*gch-want*
+    #:*mp3-frame-len* #:abc-b-ntraits #:abc-b-run #:abc-b-traits #:abc-i-intfs #:abc-i-nintf
+    #:abc-ix-dom #:abc-ix-metas #:abc-ix-nmeta #:abc-m-nopts #:abc-m-opts #:abc-mn-run
+    #:abc-ns-run #:abc-s-run #:abc-sc-run #:flv-aud-aac #:flv-aud-adpcm #:flv-aud-g711a
+    #:flv-aud-g711u #:flv-aud-mp3 #:flv-aud-mp3-8k #:flv-aud-nelly #:flv-aud-nelly16 #:flv-aud-nelly8
+    #:flv-aud-pcm-be #:flv-aud-pcm-le #:flv-aud-speex #:flv-avc-config-to-annexb #:flv-avc-nalus-to-annexb #:flv-frame-disposable
+    #:flv-frame-generated #:flv-frame-info #:flv-frame-inter #:flv-frame-key #:flv-index #:flv-ix-acodec
+    #:flv-ix-data-off #:flv-ix-duration #:flv-ix-flags #:flv-ix-naudio #:flv-ix-nscript #:flv-ix-ntags
+    #:flv-ix-nvideo #:flv-ix-size #:flv-ix-tags #:flv-ix-vcodec #:flv-ix-ver #:flv-parse-audio-hdr
+    #:flv-parse-header #:flv-parse-video-hdr #:flv-r-ea #:flv-r-len #:flv-r-ts #:flv-r-type
+    #:flv-read-tag #:flv-rec-size #:flv-tag-at #:flv-tag-audio #:flv-tag-script #:flv-tag-video
+    #:flv-vid-avc #:flv-vid-screen #:flv-vid-screen2 #:flv-vid-sorenson #:flv-vid-vp6 #:flv-vid-vp6-alpha
+    #:gch-alloc #:gch-begin #:gch-bytes #:gch-due-p #:gch-end #:gch-enter
+    #:gch-in-use #:gch-init #:gch-leave #:gch-link #:gch-live-p #:gch-mark
+    #:gch-mark-range #:gch-mark-range-be #:gch-trace #:gch-words #:gch-words-be #:swf-read-sbits
+    #:swf-tag-define-binary #:swf-tag-define-bits #:swf-tag-define-bits-jpeg2 #:swf-tag-define-bits-jpeg3 #:swf-tag-define-bits-jpeg4 #:swf-tag-define-bits-lossless
+    #:swf-tag-define-bits-lossless2 #:swf-tag-define-button #:swf-tag-define-button2 #:swf-tag-define-edit-text #:swf-tag-define-font #:swf-tag-define-font2
+    #:swf-tag-define-font3 #:swf-tag-define-morph-shape #:swf-tag-define-morph-shape2 #:swf-tag-define-scene #:swf-tag-define-shape #:swf-tag-define-shape2
+    #:swf-tag-define-shape3 #:swf-tag-define-shape4 #:swf-tag-define-sound #:swf-tag-define-sprite #:swf-tag-define-text #:swf-tag-define-text2
+    #:swf-tag-define-video-stream #:swf-tag-frame-label #:swf-tag-jpeg-tables #:swf-tag-place-object #:swf-tag-place-object2 #:swf-tag-place-object3
+    #:swf-tag-remove-object #:swf-tag-remove-object2 #:swf-tag-sound-stream-block #:swf-tag-sound-stream-head #:swf-tag-sound-stream-head2 #:swf-tag-start-sound
+    #:swf-tag-video-frame
+
+    ;; Remaining dtoa/flv/gcheap/swf/abc/mp3 exports
+    #:*dt-exp* #:f64-digits #:f64-fixed #:f64-scientific #:f64-str
+))

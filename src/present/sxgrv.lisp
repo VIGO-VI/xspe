@@ -37,7 +37,7 @@
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (export '(sx define-sx define-sx-params sx-param-index param up i64 i32 shl shr lsr clamp
-            bits-f32 f+ f- f* f/ f< f<= f> f>= f= fmax fabs ffloor floor-i32 floor-i64
+            bits-f32 f+ f- f* f/ f< f<= f> f>= f= fmax fabs fsqrt ffloor floor-i32 floor-i64
             sx-begin sx-end sx-gid sx-const sx-param sx-mem-read sx-mem-write sx-mem-and sx-mem-or sx-out-write
             sx-when-begin sx-when-end sx-private sx-load sx-store
             sx-ctl-if sx-ctl-else sx-ctl-end sx-loop-enter sx-loop-cond sx-loop-cont sx-loop-exit
@@ -429,6 +429,24 @@
           (declare (type u32 w addr))
           (sxg-store 2 addr px)))))
 
+(defun sx-out-read (x y)
+  "load pixel (X, Y) from the output picture (binding 2, stride :W) packed as #x00RRGGBB"
+  (declare (type u32 x y))
+  (let ((px (if (= *sx-image-io* 1)
+                (sxg-image-load 2 x y)
+                (let* ((w (sxg-param (sxg-const 3)))
+                       (addr (sxg-node "shl" (sxg-node "add" (sxg-node "mul" y w) x) (sxg-const 2))))
+                  (declare (type u32 w addr))
+                  (sxg-load 2 addr)))))
+    (declare (type u32 px))
+    (if (= *sx-out-bgrx* 0)
+        (let ((r (sxg-node "and" px (sxg-const 255)))
+              (g (sxg-node "and" px (sxg-const #xFF00)))
+              (b (sxg-node "and" (sxg-node "shr" px (sxg-const 16)) (sxg-const 255))))
+          (declare (type u32 r g b))
+          (sxg-node "or" (sxg-node "or" (sxg-node "shl" r (sxg-const 16)) g) b))
+        (sxg-node "and" px (sxg-const #xFFFFFF)))))
+
 ;;; ---- 32/64-bit integer and float value helpers
 
 (defun sxg-as (target id)
@@ -557,6 +575,10 @@
 (defun sxg-ffloor (a)
   (declare (type u32 a))
   (if (sxg-wide-p a) (sxg-node "ffloor64" a) (sxg-node "ffloor" a)))
+
+(defun sxg-fsqrt (a)
+  (declare (type u32 a))
+  (if (sxg-wide-p a) (sxg-node "fsqrt64" a) (sxg-note (sxg-node "fsqrt" a) 3)))
 
 (defun sxg-floor-int (wide a)
   "floor of float A as i32 (WIDE 0) or i64 (1)"
@@ -863,6 +885,7 @@
            ((eq head 'bits-f32) `(sxg-bits-f32 ,(sxg-compile (first args))))
            ((eq head 'fmax) `(sxg-fbinop (isel::grv-kind "fmax") (isel::grv-kind "fmax64") ,(sxg-compile (first args)) ,(sxg-compile (second args))))
            ((eq head 'fabs) `(sxg-fabs ,(sxg-compile (first args))))
+           ((eq head 'fsqrt) `(sxg-fsqrt ,(sxg-compile (first args))))
            ((eq head 'ffloor) `(sxg-ffloor ,(sxg-compile (first args))))
            ((eq head 'floor-i32) `(sxg-floor-int 0 ,(sxg-compile (first args))))
            ((eq head 'floor-i64) `(sxg-floor-int 1 ,(sxg-compile (first args))))

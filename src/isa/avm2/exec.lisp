@@ -32,10 +32,10 @@
            (,(append (avm2-opcodes-of :u8) (avm2-opcodes-of :s8)) 2)
            (,(avm2-opcodes-of :s24) 4)
            (,(avm2-opcodes-of :u30)
-            (op-u30-at (1+ pc))
+            (op-u30-at (+ pc 1))
             (wrap 32 (- *abc-pos* pc)))
            (,(avm2-opcodes-of :u30x2)
-            (op-u30-at (1+ pc))
+            (op-u30-at (+ pc 1))
             (op-u30-at *abc-pos*)
             (wrap 32 (- *abc-pos* pc)))
            (,(avm2-opcodes-of :debug)
@@ -44,7 +44,7 @@
             (wrap 32 (- *abc-pos* pc)))
            (,(avm2-opcodes-of :switch)
             (let ((cnt (op-u30-at (+ pc 4))))
-              (wrap 32 (+ (- *abc-pos* pc) (* 3 (1+ cnt))))))
+              (wrap 32 (+ (- *abc-pos* pc) (* 3 (+ 1 cnt))))))
            (otherwise 1))))))
 
 (define-avm2-length)
@@ -56,14 +56,18 @@
           (cend (avm2-cend cpu)))
       (declare (type (unsigned-byte 32) pc cend))
       (if (>= pc cend)
-          (avm2-leave-frame cpu +t-undef+ 0)
+          (progn
+            (avm2-leave-frame cpu +t-undef+ 0))
           (let ((op (mem 8 pc))
                 (len (avm2-insn-length cpu)))
             (step-begin len)
             (avm2-execute cpu op)
-            (if (= (avm2-exc cpu) 0)
-                (step-end)
-                (avm2-deliver cpu))))))
+            ;; the machine answers any other exception
+            (cond ((= (avm2-exc cpu) 0) (step-end))
+                  ((= (avm2-exc cpu) +exc-throw+) (avm2-deliver cpu))
+                  (t nil))))))
   nil)
 
-(define-isa-run-loop avm2-run :state avm2 :step avm2-step :until (or (/= (avm2-halt cpu) +halt-run+) (/= (avm2-exc cpu) 0)))
+(define-isa-run-loop avm2-run :state avm2 :step avm2-step 
+  ;; the machine collects between two instructions
+  :until (or (/= (avm2-halt cpu) +halt-run+) (/= (avm2-exc cpu) 0) (/= *gch-want* 0)))

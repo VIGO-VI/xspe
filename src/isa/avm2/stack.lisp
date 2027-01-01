@@ -5,7 +5,7 @@
 
 (defavm2 nop nil)
 (defavm2 label nil)
-(defavm2 bkpt (raise :refused :address #x01))
+(defavm2 bkpt nil)
 (defavm2 debug nil)
 (defavm2 debugline nil)
 (defavm2 debugfile nil)
@@ -41,18 +41,17 @@
 (defavm2 pushstring
   (let ((idx (op-u30)))
     (if (and (/= (avm2-abc cpu) 0) (< idx (abc-word abc-ix-nstr)))
-        (let* ((e (+ (abc-word abc-ix-strs) (* abc-str-size idx)))
-               (ea (mem-read 32 (+ e abc-s-ea)))
-               (len (mem-read 32 (+ e abc-s-len)))
-               (sr (avm2-make-str cpu ea len)))
-          (if (= sr 0)
-              (raise :refused :address 1)
-              (push-tv +t-str+ sr)))
+        ;; a literal is an atom, so it costs no memory the second time
+        (let ((sr (avm2-abc-atom cpu (avm2-abc cpu) idx)))
+          (declare (type u32 sr))
+          (cond ((/= sr 0) (push-tv +t-str+ sr))
+                ((= idx 0) (push-tv +t-null+ 0))
+                (t (raise :refused :address 1))))
         (push-tv +t-null+ 0))))
 
 (defavm2 pushnamespace
   (let ((idx (op-u30)))
-    (push-tv +t-ns+ idx)))
+    (push-tv +t-ns+ (if (= (avm2-abc cpu) 0) idx (avm2-ns-id cpu (avm2-abc cpu) idx)))))
 
 (defavm2 pop (move-sp -1))
 

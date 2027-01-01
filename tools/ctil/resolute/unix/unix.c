@@ -11064,3 +11064,166 @@ uint32_t CTIL_N(host_par_worker)(void) { return ctil_pool_self(); }
 /* the frame's one deadline wait, driven by the build's command-ISA table (docs/hostisa.md) */
 #include "hostframe.h"
 #include "framewait.h"
+
+#ifdef __APPLE__
+#include <CoreFoundation/CoreFoundation.h>
+#include <CoreGraphics/CoreGraphics.h>
+#include <CoreText/CoreText.h>
+
+static void font_put_le32(uint8_t *p, uint32_t v)
+{
+	p[0] = (uint8_t)(v & 0xFFu);
+	p[1] = (uint8_t)((v >> 8) & 0xFFu);
+	p[2] = (uint8_t)((v >> 16) & 0xFFu);
+	p[3] = (uint8_t)((v >> 24) & 0xFFu);
+}
+
+uint32_t CTIL_N(host_font_glyph)(uint32_t code, uint32_t px_h, uint32_t out_ea, uint32_t out_max)
+{
+	static struct {
+		uint32_t px_h;
+		CTFontRef font;
+	} cache[16];
+	static unsigned cache_n = 0;
+	CTFontRef font = NULL;
+	UniChar uch[2];
+	CFIndex nch = 1;
+	CGGlyph glyphs[2];
+	CGRect bbox;
+	CGSize adv_sz;
+	CGFloat ascent_f;
+	uint32_t w, h, total, i;
+	int32_t left, top, adv, ascent;
+	uint8_t buf[4096];
+	CGContextRef ctx;
+	CGPoint pt;
+
+	if (out_ea == 0 || out_max < 24 || px_h < 4 || px_h > 96 || code < 32 || code > 0x10FFFFu)
+		return 0;
+	for (i = 0; i < cache_n; i++) {
+		if (cache[i].px_h == px_h) {
+			font = cache[i].font;
+			break;
+		}
+	}
+	if (!font) {
+		font = CTFontCreateWithName(CFSTR("Arial"), (CGFloat)px_h, NULL);
+		if (!font)
+			font = CTFontCreateWithName(CFSTR("Helvetica"), (CGFloat)px_h, NULL);
+		if (!font)
+			return 0;
+		if (cache_n < 16) {
+			cache[cache_n].px_h = px_h;
+			cache[cache_n].font = font;
+			cache_n++;
+		}
+	}
+	if (code <= 0xFFFFu) {
+		uch[0] = (UniChar)code;
+		nch = 1;
+	} else {
+		uint32_t v = code - 0x10000u;
+		uch[0] = (UniChar)(0xD800u + (v >> 10));
+		uch[1] = (UniChar)(0xDC00u + (v & 0x3FFu));
+		nch = 2;
+	}
+	CTFontRef draw_font = font;
+	int free_draw_font = 0;
+	if (!CTFontGetGlyphsForCharacters(font, uch, glyphs, nch) || glyphs[0] == 0) {
+		if (code == 32) {
+			adv_sz = CGSizeMake((CGFloat)px_h * 0.28, 0);
+			CTFontGetAdvancesForGlyphs(font, kCTFontOrientationHorizontal, glyphs, &adv_sz, 1);
+			ascent_f = CTFontGetAscent(font);
+			font_put_le32(buf + 0, 0);
+			font_put_le32(buf + 4, 0);
+			font_put_le32(buf + 8, 0);
+			font_put_le32(buf + 12, 0);
+			font_put_le32(buf + 16, (uint32_t)(int32_t)(adv_sz.width + 0.5));
+			font_put_le32(buf + 20, (uint32_t)(int32_t)(ascent_f + 0.5));
+			guest_put_host_bytes(out_ea, buf, 24);
+			return 1;
+		}
+		CFStringRef s = CFStringCreateWithCharacters(NULL, uch, nch);
+		if (s) {
+			CTFontRef fb = CTFontCreateForString(font, s, CFRangeMake(0, nch));
+			CFRelease(s);
+			if (fb) {
+				if (CTFontGetGlyphsForCharacters(fb, uch, glyphs, nch) && glyphs[0] != 0) {
+					draw_font = fb;
+					free_draw_font = 1;
+				} else {
+					CFRelease(fb);
+				}
+			}
+		}
+		if (!free_draw_font)
+			return 0;
+	}
+	ascent_f = CTFontGetAscent(draw_font);
+	CTFontGetAdvancesForGlyphs(draw_font, kCTFontOrientationHorizontal, glyphs, &adv_sz, 1);
+	bbox = CTFontGetBoundingRectsForGlyphs(draw_font, kCTFontOrientationHorizontal, glyphs, NULL, 1);
+	adv = (int32_t)(adv_sz.width + 0.5);
+	ascent = (int32_t)(ascent_f + 0.5);
+	if (bbox.size.width <= 0.0 || bbox.size.height <= 0.0 || code == 32) {
+		if (free_draw_font)
+			CFRelease(draw_font);
+		font_put_le32(buf + 0, 0);
+		font_put_le32(buf + 4, 0);
+		font_put_le32(buf + 8, 0);
+		font_put_le32(buf + 12, 0);
+		font_put_le32(buf + 16, (uint32_t)(adv > 0 ? adv : (int32_t)(px_h / 4)));
+		font_put_le32(buf + 20, (uint32_t)ascent);
+		guest_put_host_bytes(out_ea, buf, 24);
+		return 1;
+	}
+	left = (int32_t)floor(bbox.origin.x);
+	top = (int32_t)ceil(bbox.origin.y + bbox.size.height);
+	w = (uint32_t)((int32_t)ceil(bbox.origin.x + bbox.size.width) - left + 1);
+	h = (uint32_t)(top - (int32_t)floor(bbox.origin.y) + 1);
+	if (w > 64 || h > 64) {
+		if (free_draw_font)
+			CFRelease(draw_font);
+		return 0;
+	}
+	total = 24u + w * h;
+	if (total > out_max || total > sizeof buf) {
+		if (free_draw_font)
+			CFRelease(draw_font);
+		return 0;
+	}
+	memset(buf, 0, total);
+	ctx = CGBitmapContextCreate(buf + 24, w, h, 8, w, NULL, (CGBitmapInfo)kCGImageAlphaOnly);
+	if (!ctx) {
+		if (free_draw_font)
+			CFRelease(draw_font);
+		return 0;
+	}
+	CGContextSetShouldAntialias(ctx, true);
+	CGContextSetAllowsAntialiasing(ctx, true);
+	CGContextSetShouldSmoothFonts(ctx, false);
+	CGContextSetRGBFillColor(ctx, 1.0, 1.0, 1.0, 1.0);
+	pt.x = -(CGFloat)left;
+	pt.y = (CGFloat)((int32_t)h - top);
+	CTFontDrawGlyphs(draw_font, glyphs, &pt, 1, ctx);
+	CGContextRelease(ctx);
+	if (free_draw_font)
+		CFRelease(draw_font);
+	font_put_le32(buf + 0, w);
+	font_put_le32(buf + 4, h);
+	font_put_le32(buf + 8, (uint32_t)left);
+	font_put_le32(buf + 12, (uint32_t)top);
+	font_put_le32(buf + 16, (uint32_t)(adv > 0 ? adv : (int32_t)w));
+	font_put_le32(buf + 20, (uint32_t)ascent);
+	guest_put_host_bytes(out_ea, buf, total);
+	return 1;
+}
+#else
+uint32_t CTIL_N(host_font_glyph)(uint32_t code, uint32_t px_h, uint32_t out_ea, uint32_t out_max)
+{
+	(void)code;
+	(void)px_h;
+	(void)out_ea;
+	(void)out_max;
+	return 0;
+}
+#endif

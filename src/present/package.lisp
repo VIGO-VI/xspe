@@ -439,4 +439,11 @@
     #:present-multislot-slice-off #:present-multislot-slice-count #:present-multislot-cpu-slot
     #:present-multislot-cpu-off #:present-multislot-cpu-count #:present-multislot-slot-failed-p
     #:present-multislot-stats #:with-present-multislot-dispatch
+    ;; shared 2D vector compute pipeline (vec2d.lisp)
+    #:present-vec2d-open #:present-vec2d-close #:present-vec2d-ready-p
+    #:present-vec2d-begin #:present-vec2d-edge #:present-vec2d-edge-count #:present-vec2d-layer
+    #:present-vec2d-grad-fill #:present-vec2d-grad-stop #:present-vec2d-layer-fill #:present-vec2d-end
+    #:present-vec2d-tex-alloc #:present-vec2d-tex-put #:present-vec2d-bmp-fill #:present-vec2d-mask-cmd
+    #:present-vec2d-present-cached
+    #:+vec2d-rule-evenodd+ #:*vec2d-nedge* #:*vec2d-dispatches*
     #:*present-trace* #:*present-format-verbose*))

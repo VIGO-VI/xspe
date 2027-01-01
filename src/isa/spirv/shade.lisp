@@ -1847,6 +1847,18 @@
     (declare (type u32 coord img v4))
     (spv-op m OpCompositeExtract t-u32 :new v4 0)))
 
+(defun spv-emit-raster-out-load (m t-u32 t-f32 v2u32 v4f32 img-ty var u v c-255 c-half c-8 c-16 c-alpha)
+  "Emit 2D Rgba8 output image load packed as #xFFBBGGRR."
+  (declare (type spv-module m) (type u32 t-u32 t-f32 v2u32 v4f32 img-ty var u v c-255 c-half c-8 c-16 c-alpha))
+  (let* ((coord (spv-op m OpCompositeConstruct v2u32 :new u v))
+         (img (spv-op m OpLoad img-ty :new var))
+         (v4 (spv-op m OpImageRead v4f32 :new img coord))
+         (r (spv-op m OpConvertFToU t-u32 :new (spv-op m OpFAdd t-f32 :new (spv-op m OpFMul t-f32 :new (spv-op m OpCompositeExtract t-f32 :new v4 0) c-255) c-half)))
+         (g (spv-op m OpShiftLeftLogical t-u32 :new (spv-op m OpConvertFToU t-u32 :new (spv-op m OpFAdd t-f32 :new (spv-op m OpFMul t-f32 :new (spv-op m OpCompositeExtract t-f32 :new v4 1) c-255) c-half)) c-8))
+         (b (spv-op m OpShiftLeftLogical t-u32 :new (spv-op m OpConvertFToU t-u32 :new (spv-op m OpFAdd t-f32 :new (spv-op m OpFMul t-f32 :new (spv-op m OpCompositeExtract t-f32 :new v4 2) c-255) c-half)) c-16)))
+    (declare (type u32 coord img v4 r g b))
+    (spv-op m OpBitwiseOr t-u32 :new (spv-op m OpBitwiseOr t-u32 :new (spv-op m OpBitwiseOr t-u32 :new r g) b) c-alpha)))
+
 (defun spv-emit-raster-store (m v2u32 v4u32 img-ty var u v val)
   "Emit 2D integer raster image store splatting VAL."
   (declare (type spv-module m) (type u32 v2u32 v4u32 img-ty var u v val))

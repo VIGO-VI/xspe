@@ -10,6 +10,7 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/amdsrc.lisp
     ${CMAKE_CURRENT_LIST_DIR}/util.lisp
     ${CMAKE_CURRENT_LIST_DIR}/arena.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/gcheap.lisp
     ${CMAKE_CURRENT_LIST_DIR}/sched.lisp
     ${CMAKE_CURRENT_LIST_DIR}/counter.lisp
     ${CMAKE_CURRENT_LIST_DIR}/prof.lisp
@@ -19,10 +20,12 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/layerrows.lisp
     ${CMAKE_CURRENT_LIST_DIR}/gstruct.lisp
     ${CMAKE_CURRENT_LIST_DIR}/hosts.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/dtoa.lisp
     ${CMAKE_CURRENT_LIST_DIR}/swkbd.lisp
     ${CMAKE_CURRENT_LIST_DIR}/hid.lisp
     ${CMAKE_CURRENT_LIST_DIR}/hidkeys.lisp
     ${CMAKE_CURRENT_LIST_DIR}/hidpc.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/hidus.lisp
     ${CMAKE_CURRENT_LIST_DIR}/hidpath.lisp
     ${CMAKE_CURRENT_LIST_DIR}/audout.lisp
     ${CMAKE_CURRENT_LIST_DIR}/sound.lisp
@@ -75,6 +78,7 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/jclass.lisp
     ${CMAKE_CURRENT_LIST_DIR}/wasmmod.lisp
     ${CMAKE_CURRENT_LIST_DIR}/swf.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/flv.lisp
     ${CMAKE_CURRENT_LIST_DIR}/abc.lisp
     ${CMAKE_CURRENT_LIST_DIR}/iso.lisp
     ${CMAKE_CURRENT_LIST_DIR}/cdisc.lisp

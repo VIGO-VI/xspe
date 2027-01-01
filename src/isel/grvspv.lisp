@@ -1811,9 +1811,9 @@
                  (setf (sif-derivatives *gs-iface*) 1
                        (aref *gs-id* x) (gs-bitcast *gs-t-u32* dv)))))
           ((= k (grv-kind "image-load"))
-           (if (and (= (grv-imm-of x) 0) (> *gs-raster-mem-bits* 0))
-               (let ((var (gs-raster-img 0))) (declare (type u32 var)) (setf (aref *gs-id* x) (isa.spirv:spv-emit-raster-load m *gs-t-u32* (gs-v2u32) (gs-v4u32) *gs-rmem-img* var (gs-val (grv-arg-of x 1)) (gs-val (grv-arg-of x 2)))))
-               (gs-refuse 2 k)))
+           (cond ((and (= (grv-imm-of x) 0) (> *gs-raster-mem-bits* 0)) (setf (aref *gs-id* x) (isa.spirv:spv-emit-raster-load m *gs-t-u32* (gs-v2u32) (gs-v4u32) *gs-rmem-img* (gs-raster-img 0) (gs-val (grv-arg-of x 1)) (gs-val (grv-arg-of x 2)))))
+                 ((and (= (grv-imm-of x) 2) (> *gs-raster-mem-bits* 0)) (let ((var (gs-raster-img 2))) (declare (type u32 var)) (setq *gs-float* 1) (setf (aref *gs-id* x) (isa.spirv:spv-emit-raster-out-load m *gs-t-u32* *gs-t-f32* (gs-v2u32) (gs-v4f32) *gs-rout-img* var (gs-val (grv-arg-of x 1)) (gs-val (grv-arg-of x 2)) (gs-const 2 (f32-bits 255.0)) (gs-const 2 (f32-bits 0.5)) (gs-u32 8) (gs-u32 16) (gs-u32 #xFF000000)))))
+                 (t (gs-refuse 2 k))))
           ((= k (grv-kind "image-store"))
            (let ((b (grv-imm-of x)))
              (declare (type u32 b))

@@ -60,6 +60,7 @@ set(XSPE_PRESENT_VK
     ${CMAKE_CURRENT_LIST_DIR}/sxgrv.lisp
     ${CMAKE_CURRENT_LIST_DIR}/raster.lisp
     ${CMAKE_CURRENT_LIST_DIR}/sxspr.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/vec2d.lisp
     ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/texcache.lisp
     ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/progs.lisp
     ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/progscbfold.lisp
@@ -346,7 +347,8 @@ elseif(XSPE_GPU STREQUAL "i915")
             ${CMAKE_CURRENT_LIST_DIR}/sxgrv.lisp
             ${CMAKE_CURRENT_LIST_DIR}/i9raster.lisp
             ${CMAKE_CURRENT_LIST_DIR}/i9fragment.lisp
-            ${CMAKE_CURRENT_LIST_DIR}/sxspr.lisp)
+            ${CMAKE_CURRENT_LIST_DIR}/sxspr.lisp
+            ${CMAKE_CURRENT_LIST_DIR}/vec2d.lisp)
     endif()
 elseif(XSPE_GPU STREQUAL "amdgpu")
     list(APPEND XSPE_LISP ${XSPE_PRESENT_AM} ${XSPE_PRESENT_GX_GRV})
@@ -361,7 +363,7 @@ elseif(XSPE_GPU STREQUAL "rsx")
 elseif(XSPE_GPU STREQUAL "adreno")
     list(APPEND XSPE_LISP ${XSPE_PRESENT_A8} ${XSPE_PRESENT_GX_GRV} ${CMAKE_CURRENT_LIST_DIR}/sxgrv.lisp)
     if(XSPE_GPU_HAS_RASTER)
-        list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/swgrvraster.lisp ${CMAKE_CURRENT_LIST_DIR}/sxspr.lisp)
+        list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/swgrvraster.lisp ${CMAKE_CURRENT_LIST_DIR}/sxspr.lisp ${CMAKE_CURRENT_LIST_DIR}/vec2d.lisp)
     endif()
 elseif(XSPE_GPU STREQUAL "pica")
     list(APPEND XSPE_LISP ${XSPE_PRESENT_PC})

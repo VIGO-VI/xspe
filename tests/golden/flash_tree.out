@@ -1,0 +1,48 @@
+swf: v8 FWS frames 1 fps 25 tags 5 AVM1
+flash: stage 100x100 frames 1
+indexed FFFF0000 FF00FF00 FF0000FF FF0000FF FF000000 FFFF0000
+indexed FFFF0000 80004000 FF0000FF FF0000FF 00000000 FFFF0000
+swf: v8 FWS frames 1 fps 25 tags 7 AVM1
+flash: stage 100x100 frames 1
+alpha FFC8C8C8 FFC8C8C8 64646464 00000000
+jpeg FFC8C8C8 FFC8C8C8 FFFFFFFF
+swf: v8 FWS frames 1 fps 25 tags 4 AVM1
+flash: stage 100x100 frames 1
+curve FFFF0000 FFFFFFFF FFFEADAD FFFEADAD 2886
+swf: v8 FWS frames 1 fps 25 tags 4 AVM1
+flash: stage 100x100 frames 1
+line FF0000FF FF0000FF FFFFFFFF FFFFFFFF
+swf: v8 FWS frames 1 fps 25 tags 5 AVM1
+flash: stage 100x100 frames 1
+text FF00FF00 FF00FF00 FFFFFFFF FF00FF00 1250
+swf: v8 FWS frames 1 fps 25 tags 6 AVM1
+flash: stage 100x100 frames 1
+clone FF0000FF FFFFFFFF FF0000FF FFFFFFFF
+swf: v9 FWS frames 1 fps 25 tags 16 AVM2
+flash: stage 0x0 frames 1
+5
+[object Shape]
+[object SimpleButton]
+hi
+10
+60
+ab
+10
+40
+null
+4
+addedToStage
+20
+4
+avm2: returned
+tree FF0000FF FFFFFFFF FF0000FF FF00FF00 FF0000FF
+swf: v8 FWS frames 1 fps 25 tags 6 AVM1
+flash: stage 100x100 frames 1
+morph FFFF0000 FFFFFFFF FF80007F FF80007F FF0000FF FF0000FF
+swf: v8 FWS frames 1 fps 25 tags 4 AVM1
+sprite-avm1 1 1
+swf: v8 FWS frames 1 fps 25 tags 6 AVM1
+flash: stage 100x100 frames 1
+video 4 2
+flash: video codec 4 (VP6) has no decoder, stream of 2 frames not drawn
+[exit 0]

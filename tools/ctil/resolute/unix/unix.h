@@ -42,6 +42,7 @@ uint64_t CTIL_N(host_a32_counter)(void);
  * user's disc key and NPDRM licenses */
 int32_t CTIL_N(host_file_open)(uint32_t path, uint32_t len);
 int32_t CTIL_N(host_asset_path)(uint32_t rel, uint32_t rlen, uint32_t ea, uint32_t max);
+uint32_t CTIL_N(host_font_glyph)(uint32_t code, uint32_t px_h, uint32_t out_ea, uint32_t out_max);
 int64_t CTIL_N(host_file_size)(uint32_t h);
 int64_t CTIL_N(host_file_read)(uint32_t h, uint64_t off, uint32_t ea, uint32_t n);
 int64_t CTIL_N(host_file_read_wide)(uint32_t h, uint64_t off, uint64_t ea, uint32_t n);

@@ -1,0 +1,2843 @@
+adpcm code 2 sample 1000 index 10
+adpcm seq 1006 1037 969 959 968 1025
+swf: v9 FWS frames 2 fps 24 tags 44 AVM1
+flash: stage 100x100 frames 2
+stage 100x100 chars 16
+true
+key down
+key down
+sound 1000 1000 -837 -837 1512 1512 -1025 -1025 25 25 -187 -187 537 537 275 275
+sound3 1006 1006 1034 1034 980 980 961 961
+movie 0 frame 1 entries 11
+  depth 1 char 1 child 65535 mat 65536 65536 0 0
+  depth 2 char 2 child 1 mat 65536 65536 0 0
+  depth 3 char 3 child 65535 mat 65536 65536 100 100
+  depth 4 char 6 child 65535 mat 65536 65536 500 500
+  depth 5 char 4 child 65535 mat 65536 65536 0 0
+  depth 6 char 7 child 65535 mat 65536 65536 100 0
+  depth 7 char 14 child 2 mat 65536 65536 0 0
+  depth 8 char 10 child 65535 mat 65536 65536 0 0
+  depth 9 char 11 child 65535 mat 65536 65536 0 0
+  depth 10 char 11 child 65535 mat 65536 65536 2000 0
+  depth 12 char 12 child 65535 mat 65536 65536 20000 20000
+movie 1 frame 1 entries 1
+  depth 1 char 1 child 65535 mat 65536 65536 0 0
+picture 100x100 hash 02FACFF65627724E at 25,25 FF0000FF at 0,0 FFFF0000 red 1826 blue 652 at 30,30 FF0000FF bfill FFFF0000FF00FF00FF0000FFFFFFFFFF mask FF00FF00FFFFFFFF gfill FFFF0000FF7C0082FF74008AFF7C0082 bmp FFFF0000FF00FF00FF0000FFFFFFFFFF
+over
+press
+release
+sound4 1000 500 -837 -419 1209 907 -615 -718
+sound2 -2710 -2710 -2679 -2679 -2639 -2639 -2589 -2589
+audio 1000 1000 -837 -837 1512 1512 -1025 -1025
+movie 0 frame 2 entries 1
+  depth 12 char 12 child 65535 mat 65536 65536 20000 20000
+movie 1 frame 1 entries 0
+picture 100x100 hash 02FB0407FD04FBF8 at 25,25 FFFFFFFF at 0,0 FFFFFFFF red 0 blue 0 at 30,30 FFFFFFFF bfill FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF mask FFFFFFFFFFFFFFFF gfill FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF bmp FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF
+big cx-base ok
+swf: v9 FWS frames 1 fps 24 tags 4 AVM1
+flash: stage 100x100 frames 1
+malformed button ok
+swf: v9 FWS frames 1 fps 25 tags 4 AVM2
+flash: stage 0x0 frames 1
+avm2: returned
+avm2 picture 64x64 hash 007FF9CC09443636 red 400 px FFFF0000 blue 100 px2 FF0000FF green 100 px3 FF00FF00 cyan 81 px4 FF00FFFF
+swf: v9 FWS frames 1 fps 25 tags 4 AVM2
+flash: stage 0x0 frames 1
+avm2: returned
+avm2 path hash 007FF83B55098F95 red 361 green 101 blue 200 yellow 22 purple 0 center FFFF0000 edge FF00FF00 tri FF0000FF curve FFFFFF00 grad FF780086
+swf: v9 FWS frames 1 fps 25 tags 4 AVM2
+flash: stage 0x0 frames 1
+avm2: returned
+avm2 text hash 008007FCD4512332 red 188
+swf: v9 FWS frames 1 fps 25 tags 5 AVM2
+flash: stage 0x0 frames 1
+avm2: returned
+avm2 font hash 008007FF7B1A7C66 red 36
+swf: v9 FWS frames 1 fps 25 tags 7 AVM2
+avm2 font class:
+flash: stage 0x0 frames 1
+TestFont
+boldItalic
+embedded
+true
+false
+true
+OtherFont
+boldItalic
+true
+1
+TestFont
+2
+OtherFont
+TestFont
+null
+false
+avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 4 AVM2
+flash: stage 0x0 frames 1
+16711680
+255
+255
+16711680
+avm2: returned
+avm2 bmp hash 0080071BD7CC2098 red 16 blue 84 blue px FF0000FF red px FFFF0000
+swf: v9 FWS frames 1 fps 25 tags 4 AVM2
+flash: stage 0x0 frames 1
+avm2: returned
+avm2 bmpfill hash 008007DFDF0403F0 red 12 green 10 blue 10 white 4061 black 1 g40 1 gbf 1 px 0,0=FFFF0000 px 1,0=FF00FF00 px 2,0=FFFF0000 px 0,1=FF0000FF px 0,10=FFFF0000 px 2,10=FF00FF00 px 0,12=FF0000FF px 2,12=FFFFFFFF px 0,20=FF000000 px 1,20=FF404040 px 2,20=FFBFBFBF px 3,20=FFFFFFFF px 30,0=FFFF0000 px 30,1=FF0000FF px 31,1=FFFFFFFF px 32,3=FFFFFFFF px 40,0=FFFFFFFF px 43,3=FFFFFFFF px 50,0=FFFF0000 px 51,1=FFFF0000
+swf: v9 FWS frames 1 fps 25 tags 4 AVM2
+flash: stage 0x0 frames 1
+avm2: returned
+avm2 grad hash 008007EF553A8B60 purple 0 px 0,0=FFDF001F px 1,0=FF9F005F px 2,0=FF5F009F px 3,0=FF1F00DF px 0,2=FFDF001F px 1,2=FF9F005F px 2,2=FF5F009F px 3,2=FF1F00DF px 4,2=FFDF001F px 5,2=FF9F005F px 6,2=FF5F009F px 7,2=FF1F00DF px 0,4=FFDF001F px 1,4=FF9F005F px 2,4=FF5F009F px 3,4=FF1F00DF px 4,4=FF1F00DF px 5,4=FF5F009F px 6,4=FF9F005F px 7,4=FFDF001F px 10,0=FF0000FF px 11,1=FFA4005A px 12,2=FFA4005A px 13,3=FF0000FF px 20,0=FF0000FF px 21,1=FF750089 px 22,1=FFB90045 px 23,3=FF0000FF
+swf: v9 FWS frames 1 fps 25 tags 4 AVM2
+flash: stage 0x0 frames 1
+avm2: returned
+avm2 filter hash 008007473A4024C0 px 9,10=FFFFA0A0 px 10,10=FFFF6060 px 11,10=FFFF2020 px 12,10=FFFF0000 px 15,10=FFFF0000 px 16,10=FFFF2020 px 17,10=FFFF6060 px 18,10=FFFFA0A0 px 12,9=FFFFFFFF px 12,14=FFFFFFFF px 29,10=FFFFFFFF px 30,10=FF00FF00 px 33,10=FF00FF00 px 34,10=FF0000FF px 37,10=FF0000FF px 38,10=FFFFFFFF px 30,20=FFFFFFFF px 33,20=FFFFFFFF px 34,20=FF0000FF px 37,20=FF0000FF
+swf: v9 FWS frames 1 fps 25 tags 4 AVM2
+flash: stage 0x0 frames 1
+avm2: returned
+avm2 scrollrect hash 00800746F8F50340 px 0,0=FF0000FF px 7,5=FF0000FF px 8,0=FFFFFFFF px 0,6=FFFFFFFF px 10,0=FFFFFFFF px 20,10=FF00FF00 px 27,15=FF00FF00 px 28,10=FFFFFFFF px 20,16=FFFFFFFF px 40,10=FFFF0000 px 43,13=FFFF0000 px 44,13=FFFFFFFF
+swf: v9 FWS frames 1 fps 25 tags 4 AVM2
+flash: stage 0x0 frames 1
+avm2: returned
+avm2 filter2 hash 008007E14D89B4B0 swap 16 px 7,10=FFFFFFFF px 8,10=FFE0FFE0 px 9,10=FFA0FFA0 px 10,10=FFFF0000 px 13,10=FFFF0000 px 14,10=FFA0FFA0 px 15,10=FFE0FFE0 px 16,10=FFFFFFFF px 20,10=FF996633 px 23,13=FF996633 px 24,10=FFFFFFFF
+swf: v9 FWS frames 1 fps 25 tags 4 AVM2
+flash: stage 0x0 frames 1
+avm2: returned
+avm2 gradlin hash 008007FEF89D1624 px 0,0=FF636363 px 1,0=FFA5A5A5 px 2,0=FFCFCFCF px 3,0=FFF0F0F0 px 0,2=FF1F1F1F px 1,2=FF5F5F5F px 2,2=FF9F9F9F px 3,2=FFDFDFDF
+swf: v9 FWS frames 1 fps 25 tags 4 AVM2
+flash: stage 0x0 frames 1
+avm2: returned
+avm2 applyfilter hash 008007D6173DEC93 black 12 swap 1 px 9,10=FFFFFFFF px 10,10=FF000000 px 11,11=FF0000FF px 12,11=FF00FF00 px 11,12=FFFF0000 px 12,12=FF996633 px 13,13=FF000000 px 14,13=FFFFFFFF
+swf: v9 FWS frames 1 fps 25 tags 4 AVM2
+flash: stage 0x0 frames 1
+avm2: returned
+avm2 filter3 hash 008007C4C81C4A84 black 20 red 8 px 9,10=FFFFFFFF px 10,10=FFFFFFFF px 11,10=FFFF0000 px 12,10=FFFF0000 px 13,10=FF000000 px 14,10=FFFFFFFF px 19,10=FFFFFFFF px 20,10=FF000000 px 23,13=FF000000 px 24,10=FFFFFFFF
+swf: v9 FWS frames 1 fps 25 tags 4 AVM2
+flash: stage 0x0 frames 1
+avm2: returned
+avm2 filter4 hash 008007FFD0D826A8 red 16 px 7,10=FFFFFFFF px 8,10=FFFF0000 px 9,10=FFFF0000 px 10,10=FFFF0000 px 11,10=FFFF0000 px 12,10=FFFFFFFF px 8,9=FFFFFFFF px 8,13=FFFF0000 px 8,14=FFFFFFFF
+swf: v9 FWS frames 1 fps 25 tags 4 AVM2
+flash: stage 0x0 frames 1
+avm2: returned
+avm2 filter5 hash 008007CBFEC133AC px 10,10=FFFFFFFF px 9,11=FF59C559 px 8,11=FFC9D4C9 px 7,11=FFFFFFFF px 14,11=FF59C559 px 15,11=FFC9D4C9 px 11,9=FF59C559 px 11,14=FF59C559 px 29,11=FFFFFFFF px 30,11=FFFF0000 px 31,11=FFFFFFFF px 32,11=FFFFFFFF px 33,11=FF0000FF px 34,11=FFFFFFFF px 30,10=FFFF0000 px 30,13=FFFF0000
+swf: v9 FWS frames 1 fps 25 tags 4 AVM2
+flash: stage 0x0 frames 1
+avm2: returned
+avm2 filter6 hash 008007D16647F800 cyan 16 px 9,10=FFFFFFFF px 10,10=FF00FFFF px 11,10=FF00FFFF px 12,10=FF00FFFF px 13,10=FF00FFFF px 14,10=FFFFFFFF px 10,9=FFFFFFFF px 10,14=FFFFFFFF
+swf: v9 FWS frames 1 fps 25 tags 4 AVM2
+flash: stage 0x0 frames 1
+avm2: returned
+avm2 filter7 hash 008007C4E58056D0 default 16 edited 16 px 9,10=FFFFFFFF px 10,10=FF400000 px 11,10=FF400000 px 13,10=FF400000 px 14,10=FFFFFFFF px 29,10=FFFFFFFF px 30,10=FF800000 px 32,10=FF800000 px 33,13=FF800000 px 34,10=FFFFFFFF
+swf: v9 FWS frames 1 fps 25 tags 4 AVM2
+flash: stage 0x0 frames 1
+MatLin
+matrix
+string
+avm2: returned
+avm2 filter8 hash 008007D3587F512C green 9 px 9,9=FFBFFFBF px 9,11=FF7FFF7F px 10,10=FF00FF00 px 11,11=FF00FF00 px 12,12=FF00FF00 px 13,13=FFBFFFBF px 14,14=FFFFFFFF px 11,9=FF7FFF7F
+swf: v9 FWS frames 1 fps 25 tags 4 AVM2
+flash: stage 0x0 frames 1
+avm2: returned
+avm2 filter9 hash 008007D13767B2D0 blue 16 yellow 16 px 9,10=FFFFFFFF px 10,10=FF000080 px 13,13=FF000080 px 14,10=FFFFFFFF px 29,10=FFFFFFFF px 30,10=FFFFFF00 px 33,13=FFFFFF00 px 34,10=FFFFFFFF
+swf: v9 FWS frames 1 fps 25 tags 4 AVM2
+flash: stage 0x0 frames 1
+avm2: returned
+avm2 filter10 hash 007FA83A04000000 colour 4096 px 0,0=FF408000 px 10,10=FF408000 px 32,32=FF408000 px 63,63=FF408000
+swf: v9 FWS frames 1 fps 25 tags 4 AVM2
+flash: stage 0x0 frames 1
+32
+1048576000
+1056964608
+avm2: returned
+avm2 filter11 hash 008007FFE6D1A95D orange 17 px 9,10=FFFFFFFF px 10,10=FFFF8000 px 12,13=FFFF8000 px 13,13=FFFF8000 px 14,10=FFFFFFFF px 19,10=FFFFFFFF px 20,10=FFFF8000 px 21,10=FFFFFFFF
+swf: v9 FWS frames 1 fps 25 tags 4 AVM2
+flash: stage 0x0 frames 1
+1080346420
+6604596
+1075065944
+1324120
+0
+0
+1080346420
+6604596
+1090453504
+16711680
+0
+255
+0
+0
+1090453504
+0
+16711680
+1073741824
+avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 5 AVM2
+flash: stage 0x0 frames 1
+50
+50
+1
+1
+enterFrame
+avm2: returned
+avm2 loader swf f1 hash 008007BD99655E5D red 1521 blue 0 black 0
+enterFrame
+avm2: returned
+avm2 loader swf f2 hash 007FC599E4E65500 red 0 blue 1521 black 0
+enterFrame
+avm2: returned
+avm2 loader swf f3 hash 008007BD99655E5D red 1521 blue 0 black 0
+swf: v9 FWS frames 1 fps 25 tags 4 AVM2
+flash: stage 0x0 frames 1
+nested ctor
+nested f1
+50
+50
+nested ef
+avm2: returned
+avm2 loaded script f1 hash 008007BD99655E5D red 1521 blue 0
+nested f2
+nested ef
+avm2: returned
+avm2 loaded script f1b hash 007FC599E4E65500 red 0 blue 1521
+nested ef
+avm2: returned
+avm2 loaded script f2 hash 007FC599E4E65500 red 0 blue 1521
+nested ef
+avm2: returned
+avm2 loaded script stopped hash 007FC599E4E65500 red 0 blue 1521
+swf: v9 FWS frames 1 fps 25 tags 4 AVM2
+flash: stage 0x0 frames 1
+64
+64
+avm2: returned
+nested avm1 f1
+avm2: returned
+avm2 loader avm1 f1 hash 007FCA1BF6A30000 red 1521 blue 0
+nested avm1 f2
+avm2: returned
+avm2 loader avm1 f2 hash 007F87F84223F6A3 red 0 blue 1521
+avm2: returned
+avm2 loader avm1 stopped hash 007F87F84223F6A3 red 0 blue 1521
+swf: v8 FWS frames 1 fps 24 tags 5 AVM1
+flash: stage 64x64 frames 1
+avm1 jpeg hash 008007FFFF7DF801 red 0 white 4095 px FFFE0000
+swf: v8 FWS frames 1 fps 24 tags 5 AVM1
+flash: stage 64x64 frames 1
+avm1 png hash 008007FF8CDA6AA6 red 100 white 3996
+swf: v9 FWS frames 1 fps 25 tags 5 AVM2
+avm2 matrix ops:
+flash: stage 0x0 frames 1
+1
+-1
+-1
+2
+10
+-30
+2
+1
+1
+1
+10
+20
+1
+-1
+-1
+2
+10
+-30
+3
+4
+5
+6
+7
+8
+2
+0
+0
+3
+20
+60
+22
+66
+0
+2
+-3
+0
+-55
+27
+0
+3
+-2
+0
+0
+0
+-1
+0
+0
+-1
+-10
+-20
+2
+0
+0
+3
+638
+458
+avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 5 AVM2
+avm2 geom methods:
+flash: stage 0x0 frames 1
+point
+3
+4
+3
+4
+true
+false
+5
+7
+1
+1
+4
+6
+(x=4, y=6)
+6
+8
+-3
+-4
+5
+5
+0
+5
+15
+rect
+10
+20
+30
+40
+(x=10, y=20, w=30, h=40)
+true
+false
+true
+true
+false
+true
+false
+20
+30
+20
+30
+10
+20
+30
+40
+true
+false
+10
+20
+30
+40
+false
+true
+0
+0
+0
+0
+8
+17
+34
+46
+7
+15
+36
+50
+12
+13
+36
+50
+13
+15
+36
+50
+avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 5 AVM2
+avm2 geom props:
+flash: stage 0x0 frames 1
+props
+5
+6
+8
+10
+10
+40
+20
+60
+10
+20
+40
+60
+30
+40
+5
+35
+40
+5
+45
+50
+8
+52
+60
+8
+62
+70
+-5
+-8
+55
+78
+50
+70
+20
+30
+30
+40
+(a=1, b=2, c=3, d=4, tx=5, ty=6)
+avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 5 AVM2
+avm2 url events:
+flash: stage 0x0 frames 1
+open
+progress
+4
+4
+avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 5 AVM2
+avm2 bounds:
+flash: stage 0x0 frames 1
+lg
+120
+90
+gl
+10
+20
+bounds self
+10
+20
+30
+40
+bounds root
+120
+90
+60
+80
+rect root
+120
+90
+60
+80
+bounds default
+10
+20
+30
+40
+rect default
+10
+20
+30
+40
+stroke bounds
+6
+6
+48
+54
+stroke rect
+10
+20
+30
+40
+avm2: returned
+swf: v8 FWS frames 1 fps 24 tags 6 AVM1
+avm1 duplicate:
+flash: stage 320x240 frames 1
+src name
+src
+copy name
+copy
+copy x
+100
+copy y
+50
+copy xscale
+200
+copy yscale
+200
+copy alpha
+100
+copy frame
+1
+swf: v8 FWS frames 3 fps 24 tags 9 AVM1
+avm1 clip actions:
+flash: stage 320x240 frames 3
+init
+construct
+load
+data
+mousedown
+press
+keydown
+keypress A
+enter
+unload
+swf: v8 FWS frames 4 fps 24 tags 10 AVM1
+avm1 loadvariables:
+flash: stage 100x100 frames 4
+frame1
+frame1 after
+mc data
+1
+hi there
+frame2
+frame2 mc a
+1
+frame2 mc b
+hi there
+root data
+1
+hello world
+frame3
+frame3 root a
+1
+frame3 root c
+hello world
+root data
+3
+bye
+frame4
+frame4 root a
+3
+frame4 root c
+bye
+swf: v8 FWS frames 3 fps 24 tags 9 AVM1
+avm1 loadmovie:
+flash: stage 160x100 frames 3
+host frame1
+holder onLoad
+nested avm1 f1
+loadmovie f1 red 2500 blue 400 hash 07A1343DB9270AFA
+host frame2
+1
+nested avm1 f2
+nested avm1 f1
+loadmovie f2 red 2500 blue 400 hash 07A1343DB9270AFA
+swf: v8 FWS frames 1 fps 24 tags 3 AVM1
+avm1 loadmovie png:
+flash: stage 160x100 frames 1
+image onLoad
+loadmovie png red 100 px FFFF0000
+swf: v8 FWS frames 1 fps 24 tags 3 AVM1
+avm1 loadmovie jpeg:
+flash: stage 160x100 frames 1
+loadmovie jpeg near red 1 px FFFE0000
+swf: v8 FWS frames 1 fps 24 tags 3 AVM1
+avm1 loadbitmap loaded:
+flash: stage 160x100 frames 1
+16711680
+65280
+255
+16777215
+2
+2
+true
+undefined
+swf: v8 FWS frames 2 fps 24 tags 5 AVM1
+avm1 moviecliploader:
+flash: stage 160x100 frames 2
+loader frame1
+loader start
+mc
+loader progress
+mc
+207
+207
+loader complete
+mc
+0
+nested avm1 f1
+loader init
+mc
+1
+listener init
+mc
+moviecliploader red 2500
+loader frame2
+true
+true
+loader start
+mc
+loader error
+mc
+LoadNeverCompleted
+moviecliploader cleared red 0
+swf: v8 FWS frames 4 fps 24 tags 9 AVM1
+avm1 unloadmovie:
+flash: stage 160x100 frames 4
+unload host frame1
+holder onLoad
+unloadchild f1
+unloadmovie f1 green 2500
+unload host frame2
+before unload frame
+1
+holder onUnload
+after unload frame
+1
+unloadmovie f2 green 0
+unload host frame3
+reload requested
+holder onLoad
+unloadchild f1
+unloadmovie f3 green 2500
+unload host frame4
+1
+unloadmovie f4 green 2500
+swf: v8 FWS frames 2 fps 24 tags 5 AVM1
+avm1 global loadmovie:
+flash: stage 160x100 frames 2
+global host frame1
+nested avm1 f1
+global host frame2
+1
+after global unload
+global queued root
+level child f1
+global root green 2500
+level child f2
+after level unload
+global unloadnum green 0
+swf: v8 FWS frames 6 fps 24 tags 15 AVM1
+avm1 levels:
+flash: stage 160x100 frames 6
+level host f1
+level1 f1
+level f1 red 1600 blue 700 px FFFF0000
+level host f2
+L0
+L1
+1
+level1 f2
+level f2 green 1600 blue 700 px FF00FF00
+level host f3
+2
+level host f4
+unloaded level1
+level unloaded blue 1600 red 0 green 0 px FF0000FF
+level host f5
+true
+level1 f1
+level loader init
+1
+L1
+level loader f1 red 1600 blue 700
+level host f6
+1
+level1 f2
+level loader f2 green 1600 blue 700
+swf: v8 FWS frames 4 fps 24 tags 9 AVM1
+avm1 loadvars class:
+flash: stage 32x32 frames 4
+a=x%20y&b=2%263
+true
+red blue
+{ok}
+m=red%20blue&n=%7Bok%7D
+true
+true
+true
+loadvars frame1
+lv onLoad
+true
+hello world
+A
+true
+19
+19
+loadvars frame2
+custom onData
+k=from+file&x=7
+7
+loadvars frame3
+send onLoad
+true
+from file
+loadvars frame4
+a=x%20y&b=2%263&c=hello%20world&d=A
+application/x-www-form-urlencoded
+from file
+true
+fail onLoad
+false
+swf: v8 FWS frames 4 fps 24 tags 9 AVM1
+avm1 geturl:
+flash: stage 100x100 frames 4
+geturl frame1
+red f1
+geturl f1 red 1600 green 0 px FFFF0000
+geturl frame2
+hello world
+geturl old queued
+unloadchild f1
+geturl f2 red 975 green 2500 px FF00FF00
+geturl frame3
+hello world
+geturl unloaded level1
+geturl ignored navigation
+geturl f3 red 0 green 2500
+geturl frame4
+geturl unloaded level2
+geturl f4 red 0 green 0
+swf: v8 FWS frames 1 fps 24 tags 3 AVM1
+avm1 implements:
+flash: stage 32x32 frames 1
+before
+false
+noop
+false
+after
+true
+nested-before
+false
+nested-after
+true
+replace-a
+true
+replace-b
+false
+invalid-touched
+false
+swf: v8 FWS frames 1 fps 24 tags 6 AVM1
+avm1 bitmapfill:
+flash: stage 64x64 frames 1
+16711680
+65280
+255
+16777215
+-16711936
+2
+2
+true
+0
+0
+2
+2
+16711680
+65280
+16711680
+false
+0
+16711680
+-65536
+0
+0
+16711680
+65280
+255
+16777215
+0
+undefined
+-1
+-1
+-1
+-1
+-1
+-3
+-2
+-4
+16711680
+65280
+255
+16777215
+2
+2
+true
+undefined
+avm1 bitmapfill red 404 green 408 blue 408 white 416 black 2460
+swf: v8 FWS frames 1 fps 24 tags 6 AVM1
+timeline smooth v8 40:
+flash: stage 64x64 frames 1
+row FF606060 FF202020 FF202020 FF606060 FF9F9F9F FFDFDFDF FFDFDFDF FF9F9F9F
+counts 0 2 2 2 2 0
+swf: v8 FWS frames 1 fps 24 tags 6 AVM1
+timeline smooth v8 41:
+flash: stage 64x64 frames 1
+row FF000000 FF000000 FF202020 FF606060 FF9F9F9F FFDFDFDF FFFFFFFF FFFFFFFF
+counts 2 1 1 1 1 2
+swf: v8 FWS frames 1 fps 24 tags 6 AVM1
+timeline smooth v8 42:
+flash: stage 64x64 frames 1
+row FF000000 FF000000 FF000000 FF000000 FFFFFFFF FFFFFFFF FFFFFFFF FFFFFFFF
+counts 4 0 0 0 0 4
+swf: v7 FWS frames 1 fps 24 tags 6 AVM1
+timeline smooth v7 40:
+flash: stage 64x64 frames 1
+row FF000000 FF000000 FF000000 FF000000 FFFFFFFF FFFFFFFF FFFFFFFF FFFFFFFF
+counts 4 0 0 0 0 4
+swf: v8 FWS frames 1 fps 24 tags 4 AVM1
+avm1 fill smooth:
+flash: stage 64x64 frames 1
+smooth row0 FF000000 FF000000 FF202020 FF606060 FF9F9F9F FFDFDFDF FFFFFFFF FFFFFFFF
+smooth row1 FF606060 FF202020 FF202020 FF606060 FF9F9F9F FFDFDFDF FFDFDFDF FF9F9F9F
+smooth counts 2 3 3 3 3 2
+swf: v8 FWS frames 1 fps 24 tags 4 AVM1
+avm1 bd premul:
+flash: stage 8x8 frames 1
+premul constructor
+1080346420
+6604596
+premul zero alpha
+0
+0
+premul setPixel
+1075065944
+1324120
+premul opaque
+-10172366
+6604850
+-10172366
+premul fillRect
+1080346420
+6604596
+premul copyPixels
+1080346420
+premul merge opaque
+-15125812
+premul merge translucent
+-1607970642
+premul copy alpha
+1080346420
+premul render
+bd premul pixel FF1932CC count 64
+swf: v8 FWS frames 1 fps 24 tags 4 AVM1
+avm1 bitmapalpha:
+flash: stage 32x32 frames 1
+0
+-16777216
+-16711936
+-16777089
+-16777216
+0
+-65536
+-16777216
+0
+0
+0
+-16776961
+0
+-16776961
+0
+-8388608
+0
+-16776961
+0
+-16776961
+swf: v8 FWS frames 1 fps 24 tags 4 AVM1
+avm1 rectangle:
+flash: stage 32x32 frames 1
+0
+0
+0
+0
+true
+7
+8
+9
+10
+1
+2
+3
+4
+5
+undefined
+undefined
+undefined
+null
+7
+true
+undefined
+true
+4
+4
+0
+16711680
+16711680
+0
+true
+0
+0
+4
+4
+0
+16711680
+0
+16711680
+swf: v8 FWS frames 1 fps 24 tags 4 AVM1
+avm1 class typeof:
+flash: stage 32x32 frames 1
+function
+function
+function
+function
+function
+function
+function
+function
+object
+object
+object
+object
+function
+1
+true
+false
+true
+true
+false
+true
+function
+undefined
+swf: v8 FWS frames 1 fps 24 tags 4 AVM1
+avm1 global class:
+flash: stage 32x32 frames 1
+function
+function
+function
+function
+function
+function
+function
+object
+object
+function
+true
+true
+false
+true
+true
+true
+true
+function
+function
+function
+function
+object
+function
+object
+true
+true
+2
+true
+2
+3
+true
+2
+3
+true
+undefined
+4
+9
+4
+,,,9
+9
+3
+undefined
+2
+2
+1
+3
+0
+2
+0
+object
+true
+true
+3
+abc
+object
+true
+7
+7
+true
+5
+object
+true
+true
+true
+8
+6
+5
+51
+15
+x7
+truex
+2
+true
+true
+true
+true
+true
+true
+true
+false
+false
+true
+true
+true
+false
+true
+true
+5
+7
+true
+5
+false
+object
+NaN
+true
+x[object Object]
+7
+5
+16
+255
+NaN
+NaN
+NaN
+63
+8
+NaN
+NaN
+12
+NaN
+NaN
+NaN
+NaN
+NaN
+100
+0
+1
+1
+1
+NaN
+NaN
+NaN
+63
+-63
+778
+16
+a
+42
+true
+0
+16
+1
+7
+undefined
+false
+false
+true
+false
+a
+42
+true
+42
+true
+16
+0
+7
+9
+false
+true
+undefined
+false
+undefined
+0
+true
+2
+undefined
+2
+a,b
+1
+x
+c
+d,e
+2
+object
+1
+Test
+object
+5
+object
+true
+y
+7
+undefined
+undefined
+5
+undefined
+0
+1
+2
+4
+foo
+done
+[object]
+NaN
+[object Object]
+abc
+zzz
+abc
+5
+9
+true
+false
+Thu Jan 1 00:00:00 GMT+0000 1970
+Thu Jan 1 00:00:00 GMT+0000 1970
+0
+swf: v8 FWS frames 1 fps 24 tags 4 AVM1
+avm1 date:
+flash: stage 32x32 frames 1
+Thu Jan 1 00:00:00 GMT+0000 1970
+Thu Jan 1 00:00:00 GMT+0000 1970
+Thu Jan 1 00:00:00 GMT+0000 1970
+[object]
+0
+0
+1970
+0
+1
+4
+0
+Thu Jan 1 00:00:00 GMT+0000 1970
+86400000
+2
+2001
+1
+3
+6
+Sat Feb 3 04:05:06 GMT+0000 2001
+0
+NaN
+Invalid Date
+NaN
+1969
+69
+1969
+2001
+2002
+0
+1
+1
+2
+1
+0
+0
+NaN
+NaN
+NaN
+NaN
+306000
+5
+6
+3600000
+1
+3723000
+2
+3
+0
+Thu Jan 1 00:00:00 GMT+0000 1970
+Thu Jan 1 00:00:00 GMT+0000 1970
+Thu Jan 1 00:00:00 GMT+0000 19701
+Thu Jan 1 00:00:00 GMT+0000 197086400000
+-1
+0
+Thu Jan 1 00:00:00 GMT+0000 1970
+true
+false
+true
+false
+Fri Jan 2 00:00:00 GMT+0000 1970
+Invalid Date
+Invalid Date1
+NaN
+NaN
+NaN
+NaN
+NaN
+NaN
+NaN
+NaN
+NaN
+NaN
+NaN
+Invalid Date
+0
+0
+Thu Jan 1 00:00:00 GMT+0000 1970
+31
+swf: v7 FWS frames 1 fps 24 tags 4 AVM1
+avm1 date swf7:
+flash: stage 32x32 frames 1
+30
+swf: v8 FWS frames 1 fps 24 tags 4 AVM1
+avm1 function:
+flash: stage 32x32 frames 1
+function
+object
+true
+true
+true
+[type Function]
+[type Function]
+true
+3
+3
+7
+x
+string
+object
+true
+true
+true
+true
+object
+false
+true
+true
+true
+true
+true
+false
+true
+true
+object
+false
+true
+false
+5
+object
+true
+false
+false
+abc
+object
+false
+false
+true
+true
+object
+false
+false
+true
+false
+object
+true
+false
+false
+abc
+5
+false
+function
+true
+true
+function
+false
+true
+3
+3
+3
+3
+3
+3
+swf: v8 FWS frames 1 fps 24 tags 4 AVM1
+avm1 xml:
+flash: stage 32x32 frames 1
+function
+object
+true
+object
+true
+true
+1
+null
+0
+false
+root
+1
+null
+1
+3
+child
+y
+hello
+3
+null
+text
+3
+text
+true
+true
+true
+true
+empty
+<root a="1">text<child x="y">hello</child><empty /></root>
+<child x="y">hello</child>
+<empty />
+a&b<c>d"e'f
+x < y & z
+<p t="a&amp;b&lt;c&gt;d&quot;e&apos;f">x &lt; y &amp; z</p>
+r
+1
+null
+0
+new
+true
+null
+hi & bye
+3
+1
+true
+<new>hi &amp; bye</new>
+<new k="v&lt;">hi &amp; bye</new>
+true
+true
+1
+0
+v<
+<new k="v&lt;" />
+1
+<new k="v&lt;">hi &amp; bye</new>
+false
+false
+undefined
+3
+true
+true
+true
+true
+true
+<r><b /><a /><c /></r>
+undefined
+<r><b /><a /><c /></r>
+undefined
+null
+undefined
+<x />
+<r><b /><y /><a /><c /></r>
+true
+undefined
+<r><b /><y /><a /><c /></r>
+undefined
+undefined
+0
+<?xml version='1.1' encoding='utf-8' standalone='yes' ?>
+<!DOCTYPE greeting>
+true
+second
+undefined
+other
+other
+greeting
+item
+<?xml version='1.1' encoding='utf-8' standalone='yes' ?>
+<!DOCTYPE greeting>
+-6
+null
+-8
+null
+-3
+undefined
+0
+-6
+-9
+<a><b>foo</b></a>
+-10
+<a><b><c>foo</c></b></a>
+-9
+<a><b>foo</b></a>
+-10
+foo
+-5
+-2
+-4
+
+root
+urn:d
+p
+child
+urn:p
+
+plain
+urn:d
+null
+null
+null
+urn:p
+urn:d
+null
+undefined
+p
+
+null
+undefined
+urn:p
+urn:d
+
+urn:a
+p
+x
+urn:p2
+urn:b
+urn:p2
+p
+
+urn:new
+q
+renamed
+
+urn:new
+null
+null
+null
+p
+new
+
+<outer xmlns="urn:a" xmlns:p="urn:p1"><p:x xmlns="urn:b" xmlns:p="urn:p2" /></outer>
+<outer xmlns="urn:a" xmlns:p="urn:p1"><p:x xmlns="urn:b" xmlns:p="urn:p2" /></outer>
+<p:x xmlns="urn:b" xmlns:p="urn:p2" />
+<p:x xmlns="urn:b" xmlns:p="urn:p2" />!
+<p:x xmlns="urn:b" xmlns:p="urn:p2" />
+NaN
+NaN
+hi&amp;
+<a>hi&amp;<b /></a>
+undefined
+swf: v8 FWS frames 4 fps 24 tags 9 AVM1
+avm1 xml load:
+flash: stage 32x32 frames 4
+undefined
+undefined
+undefined
+application/x-www-form-urlencoded
+true
+false
+undefined
+true
+0
+undefined
+false
+undefined
+0
+undefined
+false
+undefined
+undefined
+true
+true
+xml frame1
+xml onLoad
+true
+<test>What a load!</test>
+true
+25
+25
+xml frame2
+target onLoad
+true
+<test>What a load!</test>
+true
+25
+25
+xml frame3
+fail onLoad
+false
+false
+0
+undefined
+<keep />
+xml frame4
+custom onData
+<test>What a load!</test>
+false
+25
+25
+swf: v8 FWS frames 1 fps 24 tags 4 AVM1
+avm1 rect methods:
+flash: stage 32x32 frames 1
+10
+40
+20
+60
+40
+5
+35
+5
+40
+5
+45
+5
+50
+8
+52
+8
+60
+8
+62
+8
+70
+true
+0
+0
+0
+0
+false
+true
+true
+false
+false
+true
+10
+20
+30
+40
+true
+false
+false
+20
+30
+20
+30
+true
+0
+0
+0
+0
+10
+20
+50
+40
+10
+20
+30
+40
+20
+30
+40
+30
+(x=10, y=20, w=30, h=40)
+1030
+true
+(x=10, y=20, w=30, h=40)
+undefined
+swf: v8 FWS frames 1 fps 24 tags 4 AVM1
+avm1 point methods:
+flash: stage 32x32 frames 1
+10
+20
+true
+40
+60
+30
+40
+true
+false
+true
+false
+true
+true
+false
+true
+true
+false
+true
+false
+false
+undefined
+15
+18
+30
+40
+undefined
+20
+24
+undefined
+8
+17
+34
+46
+undefined
+7
+15
+36
+50
+5
+8
+35
+52
+40
+60
+10
+20
+40
+50
+10
+20
+100
+200
+true
+true
+true
+3
+4
+5
+(x=3, y=4)
+5
+0
+0
+0
+7
+undefined
+3
+4
+5
+true
+3
+4
+true
+true
+false
+35
+42
+undefined
+15
+18
+(x=15, y=18)
+undefined
+105
+202
+7
+16
+13
+24
+13
+24
+(x=13, y=24)
+6
+8
+10
+-3
+-4
+0
+0
+0
+x
+y
+(x=x, y=y)
+5
+5
+0
+5
+15
+(x=a, y=b)
+swf: v8 FWS frames 1 fps 24 tags 4 AVM1
+avm1 matrix methods:
+flash: stage 32x32 frames 1
+true
+1
+0
+0
+1
+0
+0
+(a=1, b=0, c=0, d=1, tx=0, ty=0)
+2
+0
+0
+3
+5
+6
+13
+27
+8
+21
+7
+undefined
+undefined
+undefined
+undefined
+undefined
+(a=7, b=undefined, c=undefined, d=undefined, tx=undefined, ty=undefined)
+2
+0
+0
+3
+5
+6
+6
+7
+5
+6
+1
+0
+0
+1
+0
+0
+ax
+by
+(a=1, b=0, c=0, d=1, tx=ax, ty=by)
+2
+0
+0
+3
+0
+0
+5
+6
+7
+12
+2
+4
+9
+12
+30
+42
+41
+58
+0
+0
+0
+0
+-2
+-1
+-2
+1
+1
+0
+1
+-2
+1
+0
+0
+1
+0
+0
+2
+0
+0
+3
+10
+20
+12
+26
+2
+0
+0
+3
+0
+0
+1
+0
+0
+1
+0
+0
+1
+0
+1
+1a
+2b
+undefined
+swf: v8 FWS frames 1 fps 24 tags 6 AVM1
+avm1 colortransform:
+flash: stage 32x32 frames 1
+0
+0
+0
+1
+0
+255
+0
+0
+65280
+(redMultiplier=0, greenMultiplier=0, blueMultiplier=0, alphaMultiplier=1, redOffset=0, greenOffset=255, blueOffset=0, alphaOffset=0)
+0
+255
+65280
+1
+1
+0
+0
+(redMultiplier=1, greenMultiplier=1, blueMultiplier=1, alphaMultiplier=1, redOffset=0, greenOffset=0, blueOffset=0, alphaOffset=0)
+1
+1
+12
+0
+0
+0
+0
+1
+0
+0
+255
+0
+255
+0
+16711680
+0
+0
+0
+100
+255
+0
+0
+0
+255
+0
+0
+0
+1
+255
+0
+0
+0
+16711680
+255
+0
+0
+16711680
+colortransform red 400 white 0
+swf: v8 FWS frames 2 fps 24 tags 11 AVM1
+avm1 place cxform:
+flash: stage 80x80 frames 2
+placed box ct
+true
+true
+true
+true
+true
+true
+true
+true
+placed box color getTransform
+true
+true
+true
+true
+true
+true
+true
+true
+placed box getRGB
+true
+placed box alpha
+true
+placed concat ct
+true
+true
+true
+true
+true
+true
+true
+true
+partial color transform
+true
+true
+true
+true
+true
+true
+true
+true
+placed partial alpha
+true
+transform replace
+true
+true
+true
+true
+true
+true
+true
+true
+transform replace alpha
+true
+transform replace rgb
+true
+place cxform red 400
+swf: v8 FWS frames 2 fps 24 tags 8 AVM1
+avm1 concat transform:
+flash: stage 80x80 frames 2
+child concat matrix
+true
+true
+true
+true
+true
+true
+child color transform
+true
+true
+true
+true
+true
+true
+true
+true
+child concat color
+true
+true
+true
+true
+true
+true
+true
+true
+truncated concat color
+true
+true
+true
+true
+unbound concat
+undefined
+undefined
+removed concat
+undefined
+undefined
+swf: v8 FWS frames 2 fps 24 tags 9 AVM1
+avm1 transform matrix:
+flash: stage 80x80 frames 2
+box initial matrix
+(a=1, b=0, c=0, d=1, tx=0, ty=0)
+box initial bounds
+(x=0, y=0, w=20, h=20)
+box set matrix
+(a=2, b=0, c=0, d=1, tx=10, ty=5)
+(x=10, y=5, w=40, h=20)
+10
+5
+200
+100
+0
+box mutate returned
+10
+other plain matrix
+(a=1, b=0, c=0, d=2, tx=3, ty=4)
+(x=3, y=4, w=20, h=40)
+3
+4
+100
+200
+other missing field
+(a=1, b=0, c=0, d=2, tx=3, ty=4)
+empty bounds
+(x=0, y=0, w=0, h=0)
+unbound transform
+undefined
+undefined
+root initial matrix
+(a=1, b=0, c=0, d=1, tx=0, ty=0)
+root bounds
+(x=3, y=4, w=47, h=40)
+root set matrix
+(a=1, b=0, c=0, d=1, tx=7, ty=8)
+7
+8
+transform white 800
+swf: v8 FWS frames 3 fps 24 tags 11 AVM1
+avm1 sprite actions:
+flash: stage 320x240 frames 3
+clone name
+copy
+clone x
+100
+clone unloaded
+path name
+copy2
+drag ready
+started
+frame2
+frame2 x
+140
+frame2 y
+100
+ended
+frame3 x
+140
+frame3 y
+100
+swf: v8 FWS frames 3 fps 24 tags 11 AVM1
+avm1 drag:
+flash: stage 320x240 frames 3
+press
+outside
+drag x
+200
+drag y
+100
+drag drop
+/drop
+after x
+200
+after y
+100
+swf: v8 FWS frames 1 fps 24 tags 6 AVM1
+avm1 clip pointer:
+flash: stage 320x240 frames 1
+over
+out
+over
+press
+dragout
+dragover
+dragout
+outside
+over
+press
+release
+out
+swf: v8 FWS frames 2 fps 24 tags 8 AVM1
+avm1 mouse:
+flash: stage 320x240 frames 2
+root x
+200
+root y
+150
+mc x
+50
+mc y
+50
+added
+true
+avm1 mouse hidden 0
+mm
+55
+55
+mm
+55
+55
+md
+55
+55
+md
+55
+55
+mu
+55
+55
+mu
+55
+55
+removed
+true
+avm1 mouse shown 1
+mm
+60
+60
+md
+60
+60
+mu
+60
+60
+swf: v8 FWS frames 2 fps 24 tags 9 AVM1
+avm1 hit test:
+flash: stage 320x240 frames 2
+mc point
+true
+mc bounds
+true
+mc noflag
+true
+mc left
+false
+mc right
+false
+mc origin
+false
+scaled point
+true
+scaled outside
+false
+mc scaled
+true
+mc far
+false
+mc self
+true
+root point
+true
+mc hidden
+true
+mc shown
+true
+swf: v8 FWS frames 1 fps 24 tags 6 AVM1
+avm1 place sync:
+flash: stage 320x240 frames 1
+place x
+100
+place y
+50
+place xscale
+200
+place yscale
+200
+place rotation
+0
+place alpha
+100
+red 10000 px FFFF0000 out FFFFFFFF
+swf: v8 FWS frames 2 fps 24 tags 5 AVM1
+avm1 unload:
+flash: stage 64x64 frames 2
+unloaded
+after
+frame2
+swf: v8 FWS frames 1 fps 24 tags 3 AVM1
+avm1 closure:
+flash: stage 64x64 frames 1
+root-value
+swf: v8 FWS frames 1 fps 24 tags 4 AVM1
+avm1 bytes:
+flash: stage 64x64 frames 1
+107
+107
+swf: v9 FWS frames 1 fps 25 tags 4 AVM2
+flash: stage 0x0 frames 1
+avm2: returned
+avm2 loader image hash 008007FF8CDA6AA6 red 100 white 3996
+swf: v9 FWS frames 1 fps 25 tags 4 AVM2
+flash: stage 0x0 frames 1
+avm2: returned
+avm2 loader jpeg hash 008007FFFF7DF801 px FFFE0000 white 4095
+swf: v9 FWS frames 1 fps 25 tags 6 AVM2
+flash: stage 0x0 frames 1
+1000
+1
+1
+false
+ch ok
+0
+ok
+vol ok
+pan ok
+vol ok
+pan ok
+vol ok
+pan ok
+avm2: returned
+avm2 snd playing 2
+avm2 snd mix 437 250 336 192 236 135 134 77
+swf: v9 FWS frames 1 fps 25 tags 6 AVM2
+flash: stage 0x0 frames 1
+true
+true
+playing
+avm2: returned
+soundComplete
+completeB
+avm2: returned
+swf: v8 FWS frames 1 fps 24 tags 4 AVM1
+flash: stage 100x100 frames 1
+draw size 100x100 red 2500 green 328 px FFFF0000 line FF00FF00
+swf: v8 FWS frames 1 fps 24 tags 4 AVM1
+flash: stage 100x100 frames 1
+draw clone red 1600 green 328 red px FFFF0000 green px FF00FF00
+swf: v8 FWS frames 1 fps 24 tags 5 AVM1
+flash: stage 64x64 frames 1
+50
+-100
+avm1 snd on 1
+avm1 snd mix 500 0 385 0 270 0 155 0
+swf: v8 FWS frames 2 fps 24 tags 8 AVM1
+flash: stage 64x64 frames 2
+10
+20
+5
+7
+frame2
+complete
+avm1 snd2 on 0
+swf: v8 FWS frames 1 fps 24 tags 11 AVM1
+flash: stage 64x64 frames 1
+avm1 edit text hash 007FA8045675AA5D red 120 white 674 blue 0 black 3302 px-border FF000000 px-gutter FFFFFFFF px-glyph FFFFFFFF px-east FFFFFFFF px-out FF000000
+swf: v8 FWS frames 1 fps 24 tags 8 AVM1
+flash: stage 128x192 frames 1
+avm1 edit wrap hash 11F3085CE375B4EC red 1320 white 5576 blue 0 black 17520 px-overflowline FFFFFFFF px-l2 FFFF0000 px-l3 FFFF0000 px-l4 FFFF0000 px-control FFFFFFFF px-out FF000000
+swf: v8 FWS frames 1 fps 24 tags 10 AVM1
+flash: stage 128x192 frames 1
+avm1 edit cx hash 11EEE51FF1784E4C half 100 full 100 box 1344 frame 156 line 30 green 0 red 0 black 22826 px-half FF000000 px-full FF8FFF5F px-box FF8FFF5F px-frame FF100020 px-out FF000000
+swf: v8 FWS frames 1 fps 24 tags 6 AVM1
+flash: stage 64x64 frames 1
+avm1 edit alpha hash 007F8A8873C20000 semi 100 red 0 black 3996 px-glyph FF000000
+swf: v8 FWS frames 1 fps 24 tags 10 AVM1
+flash: stage 128x340 frames 1
+avm1 edit align hash 384923C2ED5BA036 red 2010 white 9954 black 31376 px-c1 FFFFFFFF px-c2 FFFFFFFF px-c3 FFFFFFFF px-c4 FFFF0000 px-cbug FFFFFFFF px-trim FFFFFFFF px-r1 FFFFFFFF px-r2 FFFFFFFF px-r3 FFFFFFFF px-r4 FFFF0000 px-rw FFFFFFFF px-j1 FFFFFFFF px-jw FFFFFFFF
+swf: v8 FWS frames 1 fps 24 tags 6 AVM1
+flash: stage 128x128 frames 1
+avm1 edit align html hash 07F8EEFF78F05E58 red 290 white 2358 black 13716 px-1 FFFFFFFF px-2 FFFFFFFF px-gap FFFFFFFF px-left FFFFFFFF
+swf: v8 FWS frames 1 fps 24 tags 6 AVM1
+flash: stage 128x192 frames 1
+avm1 edit align indent hash 11EFE08419EB1D9A red 670 white 3318 black 20528 px-p1 FFFFFFFF px-p1w FFFFFFFF px-wrap FFFFFFFF px-wrape FFFFFFFF px-hard FFFF0000 px-para2 FFFFFFFF
+swf: v8 FWS frames 1 fps 24 tags 6 AVM1
+flash: stage 128x160 frames 1
+avm1 edit justify hash 0C7BB5584A2A51EA red 2120 white 11600 black 6400 px-w1 FFFFFFFF px-gap1 FFFFFFFF px-w2 FFFFFFFF px-gap2 FFFFFFFF px-w3 FFFFFFFF px-edge FFFFFFFF px-l2a FFFF0000 px-l2b FFFF0000 px-l3b FFFFFFFF px-l4 FFFFFFFF px-l5gap FFFF0000 px-l5b FFFF0000
+swf: v8 FWS frames 1 fps 24 tags 6 AVM1
+flash: stage 128x160 frames 1
+avm1 edit entity hash 0C75C992170EA04D red 680 white 3878 black 15882 px-l1 FFFFFFFF px-l1e FFFFFFFF px-l2gap FFFF0000 px-l2a FFFFFFFF px-l3a FFFFFFFF px-l3b FFFF0000 px-l4a FFFF0000 px-l4gap FFFF0000 px-l4b FFFFFFFF px-l5gap FFFF0000 px-l5a FFFFFFFF
+swf: v8 FWS frames 1 fps 24 tags 6 AVM1
+flash: stage 128x128 frames 1
+avm1 edit palign hash 07FA2DE321E5A84C red 490 white 3998 black 11876 px-r1 FFFFFFFF px-l1w FFFFFFFF px-c1 FFFFFFFF px-c2 FFFFFFFF px-cw FFFFFFFF px-bogus FFFFFFFF px-after FFFF0000
+swf: v8 FWS frames 1 fps 24 tags 6 AVM1
+flash: stage 128x128 frames 1
+avm1 edit palign wrap hash 07FA2DCA619B75C0 red 670 white 3778 black 11876 px-1a FFFFFFFF px-1b FFFFFFFF px-1w FFFFFFFF px-2a FFFF0000 px-2b FFFF0000 px-3a FFFF0000 px-3b FFFF0000 px-4 FFFFFFFF px-4w FFFF0000
+swf: v8 FWS frames 1 fps 24 tags 6 AVM1
+flash: stage 128x128 frames 1
+avm1 edit pself hash 07FA2E037E8A1518 red 290 white 4198 black 11876 px-l1 FFFFFFFF px-l2a FFFF0000 px-l2b FFFFFFFF px-l2w FFFFFFFF
+swf: v8 FWS frames 1 fps 24 tags 6 AVM1
+flash: stage 128x128 frames 1
+avm1 edit pself noml hash 07FA2E12771AAD42 red 190 white 4298 black 11876 px-a FFFFFFFF px-b FFFFFFFF px-right FFFFFFFF px-rw FFFFFFFF
+swf: v8 FWS frames 1 fps 24 tags 6 AVM1
+flash: stage 128x192 frames 1
+avm1 edit tf hash 11F32978E812B404 red 880 white 6348 black 17308 px-l1 FFFFFFFF px-l1w FFFFFFFF px-r2 FFFF0000 px-r2w FFFFFFFF px-l3 FFFFFFFF px-l3w FFFFFFFF px-l3c FFFFFFFF px-l4 FFFFFFFF px-l4b FFFF0000 px-l5 FFFF0000 px-l5w FFFF0000 px-l6 FFFFFFFF px-l6w FFFFFFFF px-l7 FFFF0000
+swf: v8 FWS frames 1 fps 24 tags 6 AVM1
+flash: stage 128x224 frames 1
+avm1 edit nest hash 186EA03F27C521CC red 1170 white 7418 black 20024 px-s1i FFFFFFFF px-s1w FFFFFFFF px-s1o FFFFFFFF px-s2i FFFFFFFF px-s2o FFFFFFFF px-m1 FFFFFFFF px-m2 FFFFFFFF px-m3 FFFF0000 px-mw FFFFFFFF px-t1 FFFF0000 px-t2 FFFF0000 px-t3 FFFFFFFF px-st1 FFFFFFFF px-st2 FFFF0000
+swf: v8 FWS frames 1 fps 24 tags 6 AVM1
+flash: stage 128x256 frames 1
+avm1 edit tflead hash 1FEA3A483B844FD2 red 1080 white 9368 black 22280 px-l1 FFFFFFFF px-l2 FFFFFFFF px-l3 FFFF0000 px-l4 FFFFFFFF px-l5 FFFFFFFF px-l6 FFFF0000 px-l7 FFFF0000 px-l8 FFFF0000 px-l9 FFFFFFFF px-guard FFFFFFFF
+swf: v8 FWS frames 1 fps 24 tags 6 AVM1
+flash: stage 128x320 frames 1
+avm1 edit tab hash 31F2666518C65A18 red 2480 white 27808 black 10432 px-l1 FFFFFFFF px-l1w FFFFFFFF px-l2 FFFFFFFF px-l3 FFFF0000 px-l3w FFFFFFFF px-l4 FFFF0000 px-l5 FFFFFFFF px-l5w FFFF0000 px-l6 FFFFFFFF px-l6w FFFF0000 px-l7 FFFFFFFF px-l7w FFFF0000 px-l8 FFFFFFFF px-l8w FFFF0000 px-l9 FFFF0000 px-l9w FFFFFFFF px-l10 FFFFFFFF px-l11 FFFFFFFF px-l12 FFFFFFFF px-l13 FFFF0000 px-l13w FFFFFFFF px-l14a FFFF0000 px-l14b FFFFFFFF
+swf: v8 FWS frames 1 fps 24 tags 7 AVM1
+flash: stage 128x160 frames 1
+avm1 edit fallback hash 0C73A969778C3230 red 26 blue 288 black 20140 px-n1 FFFF0000 px-n0 FF000000 px-n2 FFFF0000 px-n3 FFFF0000 px-n4 FFFF0000 px-n5 FFFF0000 px-n6 FFFF0000 px-n7 FF000000 px-a1 FF0000FF px-a0 FF000000 px-a2 FF0000FF px-a3 FF0000FF px-a4 FF0000FF px-a5 FF000000 px-d1 FF0000FF px-d2 FF0000FF
+swf: v8 FWS frames 1 fps 24 tags 4 AVM1
+flash: stage 64x64 frames 1
+avm1 text hash 007F883B8A320000 red 18 black 4078
+swf: v8 FWS frames 1 fps 24 tags 4 AVM1
+flash: stage 64x64 frames 1
+-10
+-10
+-100
+avm1 textneg hash 007F87F800000000
+swf: v8 FWS frames 1 fps 24 tags 3 AVM1
+flash: stage 64x64 frames 1
+false
+true
+true
+true
+false
+false
+swf: v8 FWS frames 1 fps 24 tags 4 AVM1
+flash: stage 64x64 frames 1
+false
+false
+16777215
+0
+avm1 textbg hash 007F881D386FDC56 green 98 blue 52 red 10 black 3936 px-top FF0000FF px-in FF00FF00 px-corner FF0000FF px-out FF000000
+swf: v8 FWS frames 1 fps 24 tags 4 AVM1
+flash: stage 64x64 frames 1
+false
+true
+avm1 textwrap hash 007F8A0D9DC68400 green 630 red 90 black 3376 px-l1 FFFF0000 px-l2 FFFF0000 px-l3 FFFF0000 px-l4 FFFF0000 px-wrap FF00FF00 px-out FF000000
+swf: v8 FWS frames 1 fps 24 tags 4 AVM1
+flash: stage 64x64 frames 1
+100
+50
+avm1 textclip hash 007F881BD97AF91E fg 16 border 26 bg 24 black 4026 px-glyph FF7E3F00 px-border FF003F7E px-east FF000000 px-south FF000000
+swf: v8 FWS frames 1 fps 24 tags 4 AVM1
+flash: stage 64x64 frames 1
+avm1 textgutter hash 007F88FD42752022 green 408 blue 92 red 60 black 3536 px-gutter FF00FF00 px-glyph FFFF0000 px-east FF00FF00 px-line2 FFFF0000 px-out FF000000
+swf: v8 FWS frames 1 fps 24 tags 4 AVM1
+flash: stage 64x64 frames 1
+Arial
+6
+16711680
+true
+true
+false
+http://x
+_blank
+center
+2
+3
+4
+5
+null
+null
+null
+null
+true
+18
+6
+16711680
+Arial
+6
+16711680
+true
+false
+center
+5
+true
+30
+16711680
+Arial
+null
+null
+12
+0
+Times New Roman
+18
+255
+Times New Roman
+null
+block
+block
+null
+null
+Times New Roman
+12
+0
+left
+block
+Times New Roman
+8
+65280
+block
+12
+0
+8
+65280
+avm1 textformat hash 007F89400BE6AC18 red 43 blue 16 green 19 black 4018
+swf: v8 FWS frames 1 fps 24 tags 4 AVM1
+flash: stage 64x64 frames 1
+AB
+C<D
+<P ALIGN="LEFT"><FONT FACE="Times New Roman" SIZE="12" COLOR="#000000" LETTERSPACING="0" KERNING="0">A</FONT><FONT FACE="Times New Roman" SIZE="18" COLOR="#FF0000" LETTERSPACING="0" KERNING="0">B<BR>C</FONT><FONT FACE="Times New Roman" SIZE="12" COLOR="#000000" LETTERSPACING="0" KERNING="0">&lt;<B>D</B></FONT></P>
+true
+18
+16711680
+false
+Times New Roman
+12
+0
+false
+true
+12
+<b>P</b>
+<b>P</b>
+<P ALIGN="LEFT"><FONT FACE="Times New Roman" SIZE="12" COLOR="#000000" LETTERSPACING="0" KERNING="0">EF</FONT></P>
+12
+0
+false
+true
+A B
+<P ALIGN="LEFT"><FONT FACE="Times New Roman" SIZE="12" COLOR="#0000FF" LETTERSPACING="0" KERNING="0">A B</FONT></P>
+G
+<TEXTFORMAT LEFTMARGIN="5" RIGHTMARGIN="6" INDENT="2" LEADING="3"><P ALIGN="LEFT"><FONT FACE="Times New Roman" SIZE="12" COLOR="#0000FF" LETTERSPACING="0" KERNING="0">G</FONT></P></TEXTFORMAT>
+5
+6
+2
+3
+H
+<TEXTFORMAT BLOCKINDENT="7" TABSTOPS="40,90"><P ALIGN="LEFT"><FONT FACE="Times New Roman" SIZE="12" COLOR="#00FF00" LETTERSPACING="0" KERNING="0">H</FONT></P></TEXTFORMAT>
+7
+2
+40
+90
+<TEXTFORMAT BLOCKINDENT="7" TABSTOPS="40,90"><P ALIGN="LEFT"><FONT FACE="Times New Roman" SIZE="12" COLOR="#00FF00" LETTERSPACING="0" KERNING="0">H</FONT></P></TEXTFORMAT>
+avm1 htmltext hash 007F8871ECF1A700 red 33 blue 0 black 4046
+swf: v7 FWS frames 1 fps 24 tags 4 AVM1
+flash: stage 64x64 frames 1
+ AB
+ C
+<P ALIGN="LEFT"><FONT FACE="Times New Roman" SIZE="12" COLOR="#000000" LETTERSPACING="0" KERNING="0"> AB<BR> C</FONT></P>
+avm1 htmltext7 hash 007F87F800000000 red 0 blue 0 black 4096
+swf: v6 FWS frames 1 fps 24 tags 4 AVM1
+flash: stage 64x64 frames 1
+A
+BC
+D
+<P ALIGN="LEFT"><FONT FACE="Times New Roman" SIZE="12" COLOR="#000000" LETTERSPACING="0" KERNING="0">A<BR>BC<BR>D</FONT></P>
+false
+avm1 htmltext6 hash 007F87F800000000 red 0 blue 0 black 4096
+wide edge ok
+swf: v9 FWS frames 2 fps 25 tags 6 AVM2
+avm2 frame scripts:
+flash: stage 0x0 frames 2
+frame-a
+frame-b
+avm2: returned
+swf: v9 FWS frames 2 fps 25 tags 6 AVM2
+avm2 enterframe:
+flash: stage 0x0 frames 2
+done
+tick enterFrame
+tick enterFrame
+avm2 ef frame 2
+avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 7 AVM2
+flash: stage 100x100 frames 1
+avm2: returned
+avm2 timeline 100x100 hash 02F8C70638FE0000 red 2500 black 7500 at 0,0 FF000000 at 25,25 FFFF0000 at 75,75 FF000000 going 1 stopped 0
+swf: v9 FWS frames 1 fps 25 tags 4 AVM2
+flash: stage 0x0 frames 1
+86
+42
+hello
+1.5
+true
+null
+2
+9
+2
+77
+0
+86
+avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 4 AVM2
+flash: stage 0x0 frames 1
+flushed
+50
+avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 4 AVM2
+flash: stage 0x0 frames 1
+7
+persist
+true
+2
+avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 4 AVM2
+flash: stage 0x0 frames 1
+undefined
+avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 4 AVM2
+flash: stage 0x0 frames 1
+3
+3
+avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 4 AVM2
+flash: stage 0x0 frames 1
+300
+-1
+3
+4
+-126
+44
+300
+avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 4 AVM2
+flash: stage 0x0 frames 1
+28
+<root>
+  <a>hi</a>
+</root>
+<x/>
+avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 4 AVM2
+flash: stage 0x0 frames 1
+1,2,300
+15
+1,2,300
+hi,9
+11
+hi,9
+4000000000
+7
+4000000000
+1.5
+11
+1.5
+avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 4 AVM2
+flash: stage 0x0 frames 1
+Box
+42
+42
+hi
+Box
+25
+Box
+42
+42
+hi
+avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 4 AVM2
+flash: stage 0x0 frames 1
+7
+flash.utils::Dictionary
+8
+7
+flash.utils::Dictionary
+8
+42
+14
+7
+flash.utils::Dictionary
+14
+avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 4 AVM2
+flash: stage 0x0 frames 1
+3
+0
+79
+3
+alice
+30
+true
+3
+1,2,3
+ok
+ok
+16
+undefined
+0
+undefined
+0
+avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 4 AVM2
+flash: stage 0x0 frames 1
+Box
+42
+42
+hi
+37
+Box
+42
+42
+hi
+<x/>
+<x/>
+9
+<x/>
+29
+1
+1
+avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 4 AVM2
+flash: stage 0x0 frames 1
+write
+7
+read
+42
+Ext
+avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 5 AVM2
+flash: stage 0x0 frames 1
+avm2: returned
+keyDown
+65
+mouseDown
+12
+34
+avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 8 AVM2
+flash: stage 0x0 frames 1
+clip ctor
+clip
+undefined
+clip
+root1
+avm2: returned
+avm2 clip hash 008007BD99655E5D red 1521 px FFFF0000
+swf: v9 FWS frames 1 fps 25 tags 5 AVM2
+flash: stage 0x0 frames 1
+inst arg
+static arg
+avm2: returned
+swf: v9 FWS frames 1 fps 24 tags 8 AVM1
+flash: stage 256x64 frames 1
+grad FF0A00F4 FF0A00F4 FF74008A FFFA0004 FF0000FF FF0300FB FFC3003B FFF60008 FFAD0051 FF0700F7
+swf: v9 FWS frames 2 fps 24 tags 6 AVM1
+flash: stage 100x100 frames 2
+stop root
+stopchild f1
+stopchild f2
+stopchild f3
+stopchild f1
+swf: v9 FWS frames 1 fps 24 tags 4 AVM1
+flash: stage 160x100 frames 1
+newstyles red 2500 blue 2500
+swf: v9 FWS frames 1 fps 24 tags 4 AVM1
+flash: stage 100x100 frames 1
+shape4 FFFF0000 FFFFFFFF FFFFFFFF
+swf: v9 FWS frames 1 fps 24 tags 5 AVM1
+flash: stage 100x100 frames 1
+moveto FFFF0000 FFFFFFFF FFFF0000 FFFFFFFF
+swf: v9 FWS frames 4 fps 24 tags 10 AVM1
+flash: stage 100x100 frames 4
+p2 f1
+p2 f2
+p2 f3
+p2 f1
+place2 count 1 char 3 child 1
+swf: v9 FWS frames 1 fps 25 tags 5 AVM2
+avm2 slots and children:
+flash: stage 0x0 frames 1
+42
+99
+true
+false
+true
+false
+2
+B
+A
+true
+A
+B
+false
+1
+0
+avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 5 AVM2
+avm2 global scope:
+flash: stage 0x0 frames 1
+static
+avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 5 AVM2
+avm2 loader init:
+flash: stage 0x0 frames 1
+init event
+complete event
+avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 7 AVM2
+avm2 clip frames:
+flash: stage 0x0 frames 1
+f1
+f2
+avm2: returned
+swf: v9 FWS frames 2 fps 24 tags 7 AVM1
+flash: stage 100x100 frames 2
+rewind child frame 2
+swf: v9 FWS frames 1 fps 25 tags 10 AVM2
+flash: stage 0x0 frames 1
+avm2: returned
+avm2 display sync red 5000 white 46100 half FFFE7F7F hidden FFFFFFFF scaled FFFF0000 green FF7FFE7F blue FFFFFFFF
+swf: v9 FWS frames 1 fps 25 tags 4 AVM2
+flash: stage 0x0 frames 1
+avm2: returned
+avm2 transform red 200 green 200 blue 200 yellow 200 red px FFFF0000 red px2 FFFF0000 green px FF00FF00 green px2 FF00FF00 blue px FF0000FF blue px2 FF0000FF yellow px FFFFFF00 yellow px2 FFFFFF00
+swf: v9 FWS frames 3 fps 25 tags 12 AVM2
+avm2 lifecycle:
+flash: stage 0x0 frames 3
+a ctor
+a tick
+1
+frame 1 red 100 blue 0
+b ctor
+a tick
+1
+b tick
+frame 2 red 0 blue 100
+a tick
+0
+b tick
+frame 3 red 0 blue 0
+avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 7 AVM2
+avm2 labels:
+flash: stage 0x0 frames 1
+start
+start
+1
+middle
+middle
+2
+end
+end
+3
+start
+start
+1
+start
+start
+1
+middle
+middle
+2
+end
+end
+3
+start
+start
+1
+avm2: returned
+swf: v9 FWS frames 3 fps 25 tags 10 AVM2
+avm2 detach labels:
+flash: stage 0x0 frames 3
+first
+first
+1
+4
+second
+second
+2
+4
+second
+second
+2
+4
+avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 5 AVM2
+avm2 event bubble:
+flash: stage 0x0 frames 1
+stage 1 inner true true
+root 1 inner true true
+outer 1 inner true true
+inner 2 inner true true
+outer 3 inner true true
+root 3 inner true true
+stage 3 inner true true
+avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 5 AVM2
+avm2 event stop:
+flash: stage 0x0 frames 1
+stage 1 inner
+root 1 inner
+stop
+outer 1 inner
+avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 5 AVM2
+avm2 hit:
+flash: stage 0x0 frames 1
+child-true true
+parent-true true
+child-out false
+gap-bounds true
+gap-shape false
+box-in true
+box-out false
+child 2 child
+parent 3 child
+root 3 child
+stage 3 child
+parent 2 parent
+root 3 parent
+stage 3 parent
+avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 8 AVM2
+avm2 place hit:
+flash: stage 0x0 frames 1
+placed-in true
+placed-out false
+field-glyph-in true
+field-gap false
+field-bounds-in true
+field-out false
+placed 2 placed
+root 3 placed
+stage 3 placed
+field 2 field
+root 3 field
+stage 3 field
+avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 5 AVM2
+avm2 mask:
+flash: stage 0x0 frames 1
+mask-in true
+mask-out false
+shape-out false
+alpha-out false
+nested-in true
+nested-out false
+bounds-in true
+shape-gap false
+avm2: returned
+avm2 mask hash 44AA79AC3C7C0A28 red 4000 green 0 blue 0 yellow 1200 magenta 200 in px FFFF0000 out px FFFFFFFF alpha px FFFFFFFF nested px FFFFFF00
+swf: v9 FWS frames 1 fps 25 tags 5 AVM2
+avm2 font hit:
+flash: stage 0x0 frames 1
+glyph-in true
+glyph-gap false
+glyph-edge true
+glyph-out false
+big-in true
+big-gap false
+big-out false
+avm2: returned
+avm2 font hit hash 008007D9464E3F6A red 708
+swf: v9 FWS frames 1 fps 25 tags 12 AVM2
+avm2 placed mask:
+flash: stage 0x0 frames 1
+mask-in true
+mask-out false
+shape-out false
+holder-out false
+avm2: returned
+avm2 placed mask hash 0C802592D16CFC80 red 6400 green 0 blue 0 blue px FFFF0000 red px FFFF0000 out px FFFFFFFF
+swf: v9 FWS frames 1 fps 25 tags 5 AVM2
+avm2 mouse flags:
+flash: stage 0x0 frames 1
+c1-enabled false
+c1-point true
+p3-children false
+p3-point true
+c0
+p1
+c2
+p3
+stage
+stage
+avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 5 AVM2
+avm2 focus:
+flash: stage 0x0 frames 1
+focus-name a
+focusIn a
+focusOut a
+focusIn b
+keyDown b
+d-prevent
+focusOut b
+focusIn d
+keyDown d
+focusOut d
+keyDown stage
+avm2: returned
+swf: v9 FWS frames 1 fps 25 tags 5 AVM2
+avm2 tab focus:
+flash: stage 0x0 frames 1
+keyDown stage
+keyFocusChange stage a
+focusIn a
+keyDown a
+keyFocusChange a b
+focusOut a
+focusIn b
+keyDown b
+keyDown b
+keyFocusChange b a
+focusOut b
+focusIn a
+keyDown a
+keyFocusChange a b
+focusOut a
+focusIn b
+keyDown b
+keyFocusChange b c
+focusOut b
+focusIn c
+keyDown c
+cancel-key
+keyFocusChange c a
+keyDown c
+removed
+keyDown stage
+avm2: returned
+swf: v8 FWS frames 1 fps 24 tags 3 AVM1
+avm1 loadsound:
+flash: stage 64x64 frames 1
+0
+16
+16
+[exit 0]

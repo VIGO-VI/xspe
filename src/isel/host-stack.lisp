@@ -15,10 +15,11 @@
             stack-operands stack-tile stack-tiles stack-tile-of
             stack-moves stack-host stack-guest-result))
 
-  (defun stack-host-spec (&key package (sp "SP") bases (default-width 32) stacks)
+  (defun stack-host-spec (&key package (sp "SP") bases (default-width 32) stacks tag)
     "Create a stack-host descriptor with its own per-ISA tile caches."
     (list :package package
           :sp sp
+          :tag tag
           :bases bases
           :default-width default-width
           :stacks stacks
@@ -34,9 +35,7 @@
     (let ((sp (getf spec :sp)))
       (multiple-value-bind (w traps) (tile-writes insn (guest-assumptions insn))
         (let* ((d (stack-sp-delta spec w))
-               (rest (remove-if (lambda (x) (and (consp (car x)) (eq (caar x) :place)
-                                                 (stack-rf-p (second (car x)) sp)))
-                                w))
+               (rest (stack-value-writes spec w))
                (key (car (first rest))) (e (cdr (first rest))))
           (cond ((some (lambda (x) (or (eq (cdr x) :unknown)
                                        (and (consp (car x)) (eq (caar x) :effect)
@@ -66,16 +65,13 @@
   (defun stack-insn-result (spec insn)
     "Return (values key normalized-expr normalized-traps sp-delta) for INSN, or nil."
     (unless (stack-why-not spec insn)
-      (let ((sp (getf spec :sp)))
-        (multiple-value-bind (w traps) (tile-writes insn (guest-assumptions insn))
-          (let* ((rest (remove-if (lambda (x) (and (consp (car x)) (eq (caar x) :place)
-                                                   (stack-rf-p (second (car x)) sp)))
-                                  w))
-                 (key (car (first rest))))
-            (values (if (eq (car key) :reg) (list :reg (stack-slot-place spec (second key))) key)
-                    (stack-normal spec (cdr (first rest)))
-                    (mapcar (lambda (tr) (stack-normal spec tr)) traps)
-                    (stack-sp-delta spec w)))))))
+      (multiple-value-bind (w traps) (tile-writes insn (guest-assumptions insn))
+        (let* ((rest (stack-value-writes spec w))
+               (key (car (first rest))))
+          (values (if (eq (car key) :reg) (list :reg (stack-slot-place spec (second key))) key)
+                  (stack-normal spec (cdr (first rest)))
+                  (mapcar (lambda (tr) (stack-normal spec tr)) traps)
+                  (stack-sp-delta spec w))))))
 
   (defun stack-top-p (spec key delta)
     "True when KEY writes slot[sp + DELTA - 1] (the new top of stack)."
@@ -202,7 +198,7 @@
                       (list (first e) (second e) (simp (third e)) (simp `(wrap ,(second e) ,(fourth e)))))
                   (mapcar (lambda (tr) (simp `(b2i ,tr))) traps))))))
 
-  (defmacro define-stack-host (prefix &key package (sp "SP") bases (default-width 32) stacks)
+  (defmacro define-stack-host (prefix &key package (sp "SP") bases (default-width 32) stacks tag)
     "Define and export stack host API functions (<PREFIX>-tiles, <PREFIX>-host, ...) delegating to STACK-*.
      With STACKS (byte stacks) only TILES, TILE-OF and HOST: the others read slot stacks."
     (flet ((sym (suffix) (intern (format nil "~A-~A" (symbol-name prefix) suffix) :isel))
@@ -220,7 +216,7 @@
         `(eval-when (:compile-toplevel :load-toplevel :execute)
            (export '(,fn-tiles ,fn-tof ,fn-host))
            (defvar ,spec-var (stack-host-spec :package ,package :sp ,sp :bases ',bases :default-width ,default-width
-                                            :stacks ',stacks))
+                                            :stacks ',stacks :tag ,tag))
            (defun ,fn-tiles (isa) (stack-tiles ,spec-var isa))
            (defun ,fn-tof (isa op) (stack-tile-of ,spec-var isa op))
            (defun ,fn-host (isa) (stack-host ,spec-var isa))

@@ -8,25 +8,25 @@
 
 (defmacro push-tv (tag val)
   (let ((sp (gensym "SP")) (tg (gensym "TG")) (vl (gensym "VL")))
-    `(let ((,sp (avm2-sp cpu)) (,tg ,tag) (,vl ,val))
-       (setf (aref (avm2-tags cpu) ,sp) ,tg
-             (aref (avm2-vals cpu) ,sp) ,vl
-             (avm2-sp cpu) (wrap 16 (+ ,sp 1))))))
+    `(let ((,sp (reg sp)) (,tg ,tag) (,vl ,val))
+       (set-reg tag ,sp ,tg)
+       (set-reg val ,sp ,vl)
+       (set-reg sp (wrap 16 (+ ,sp 1))))))
 
 (defmacro stack-tag (off)
-  `(aref (avm2-tags cpu) (wrap 16 (+ (avm2-sp cpu) ,off))))
+  `(reg tag (wrap 16 (+ (reg sp) ,off))))
 
 (defmacro stack-val (off)
-  `(aref (avm2-vals cpu) (wrap 16 (+ (avm2-sp cpu) ,off))))
+  `(reg val (wrap 16 (+ (reg sp) ,off))))
 
 (defmacro move-sp (delta)
-  `(setf (avm2-sp cpu) (wrap 16 (+ (avm2-sp cpu) ,delta))))
+  (if (eql delta 0) nil `(set-reg sp (wrap 16 (+ (reg sp) ,delta)))))
 
 (defmacro local-tag (idx)
-  `(aref (avm2-tags cpu) (wrap 16 (+ (avm2-lp cpu) ,idx))))
+  `(reg tag (wrap 16 (+ (reg lp) ,idx))))
 
 (defmacro local-val (idx)
-  `(aref (avm2-vals cpu) (wrap 16 (+ (avm2-lp cpu) ,idx))))
+  `(reg val (wrap 16 (+ (reg lp) ,idx))))
 
 (defmacro push-scope (tag val)
   (let ((sc (gensym "SC")) (tg (gensym "TG")) (vl (gensym "VL")))

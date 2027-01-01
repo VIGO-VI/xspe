@@ -8,19 +8,19 @@
 
 (defmacro push-tv (tag val)
   (let ((sp (gensym "SP")) (tg (gensym "TG")) (vl (gensym "VL")))
-    `(let ((,sp (avm1-sp cpu)) (,tg ,tag) (,vl ,val))
-       (setf (aref (avm1-tags cpu) ,sp) ,tg
-             (aref (avm1-vals cpu) ,sp) ,vl
-             (avm1-sp cpu) (wrap 16 (+ ,sp 1))))))
+    `(let ((,sp (reg sp)) (,tg ,tag) (,vl ,val))
+       (set-reg tag ,sp ,tg)
+       (set-reg val ,sp ,vl)
+       (set-reg sp (wrap 16 (+ ,sp 1))))))
 
 (defmacro stack-tag (off)
-  `(aref (avm1-tags cpu) (wrap 16 (+ (avm1-sp cpu) ,off))))
+  `(reg tag (wrap 16 (+ (reg sp) ,off))))
 
 (defmacro stack-val (off)
-  `(aref (avm1-vals cpu) (wrap 16 (+ (avm1-sp cpu) ,off))))
+  `(reg val (wrap 16 (+ (reg sp) ,off))))
 
 (defmacro move-sp (delta)
-  `(setf (avm1-sp cpu) (wrap 16 (+ (avm1-sp cpu) ,delta))))
+  (if (eql delta 0) nil `(set-reg sp (wrap 16 (+ (reg sp) ,delta)))))
 
 (defmacro payload-len () `(mem 16 (+ (insn-pc) 1)))
 (defmacro payload-ea () `(+ (insn-pc) 3))

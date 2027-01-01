@@ -11,7 +11,7 @@
 (in-package :core)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (export '(stack-host-sym stack-rf-p stack-slot-place stack-normal stack-sp-delta stack-operands
+  (export '(stack-host-sym stack-rf-p stack-slot-place stack-normal stack-sp-delta stack-value-writes stack-operands
             byte-stack-offset byte-stack-tile byte-stack-cover-tiles))
 
   ;;; ---- slot stacks --------------------------------------------------------------------------------
@@ -23,8 +23,10 @@
     (and (consp x) (eq (car x) :rf) (string= (symbol-name (second x)) name)))
 
   (defun stack-slot-place (spec idx)
-    "Map (wrap 16 (+ (:rf SP/base) k)) to Sk, Pk, prefix<k>, or field symbol; nil otherwise."
+    "Map (wrap 16 (+ (:rf SP/base) k)) or bare (:rf SP/base) to Sk, Pk, prefix<k>, or field symbol; nil otherwise."
     (let ((y (if (and (consp idx) (eq (car idx) 'wrap) (eql (second idx) 16)) (third idx) idx)))
+      (when (and (consp y) (eq (car y) :rf))
+        (setq y `(+ ,y 0)))
       (when (and (consp y) (eq (car y) '+) (= (length y) 3))
         (let ((base (second y)) (k (third y)))
           (when (and (consp base) (eq (car base) 'wrap) (eql (second base) 16))
@@ -47,19 +49,34 @@
            (list :reg (stack-slot-place spec (second x))))
           (t (cons (car x) (mapcar (lambda (sub) (stack-normal spec sub)) (cdr x))))))
 
+  (defun stack-sp-offset (sp v)
+    "Constant offset added to SP in V (unwrapping nested 16-bit WRAP/+), or nil."
+    (cond ((stack-rf-p v sp) 0)
+          ((and (consp v) (eq (car v) 'wrap) (eql (second v) 16))
+           (stack-sp-offset sp (third v)))
+          ((and (consp v) (eq (car v) '+) (integerp (third v)))
+           (let ((inner (stack-sp-offset sp (second v))))
+             (when inner (+ inner (third v)))))
+          (t nil)))
+
+  (defun stack-value-writes (spec w)
+    "Filter out writes to SPEC's stack pointer and optional parallel tag register file."
+    (let ((sp (getf spec :sp))
+          (tg (getf spec :tag)))
+      (remove-if (lambda (x) (and (consp (car x)) (eq (caar x) :place)
+                                  (or (stack-rf-p (second (car x)) sp)
+                                      (and tg (stack-rf-p (second (car x)) tg)))))
+                 w)))
+
   (defun stack-sp-delta (spec w)
     "Constant delta of SPEC's stack pointer in writes W; 0 if unwritten, nil if dynamic."
     (let* ((sp (getf spec :sp))
            (s (find-if (lambda (x) (and (consp (car x)) (eq (caar x) :place)
                                         (stack-rf-p (second (car x)) sp)))
                        w)))
-      (cond ((null s) 0)
-            ((let ((v (cdr s)))
-               (and (consp v) (eq (car v) 'wrap) (eql (second v) 16)
-                    (consp (third v)) (eq (car (third v)) '+)
-                    (stack-rf-p (second (third v)) sp) (integerp (third (third v)))
-                    (third (third v)))))
-            (t nil))))
+      (if (null s)
+          0
+          (stack-sp-offset sp (cdr s)))))
 
   (defun stack-operands (x)
     "Stack operands (:reg Sk) read by X, sorted deepest first, then remaining regs."

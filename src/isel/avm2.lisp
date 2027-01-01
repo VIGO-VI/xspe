@@ -1,0 +1,15 @@
+;;;; avm2.lisp - AVM2 as an isel host: 64-bit stack tiles from DEFAVM2 semantics.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; The host layer of src/isa/avm2 (docs/isa.md, "As a host"). Delegates
+;;;; stack-machine normalization, tile extraction, and host table construction
+;;;; to the shared stack host module (src/isel/host-stack.lisp).
+
+(in-package :isel)
+
+(define-stack-host avm2
+  :package :isa.avm2
+  :sp "SP"
+  :tag "TAG"
+  :bases (("LP" . "L"))
+  :default-width 64)

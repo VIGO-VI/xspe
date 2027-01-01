@@ -1298,6 +1298,8 @@
   (declare (type (unsigned-byte 8) tag) (type (unsigned-byte 64) val))
   (wrap 32 (avm1-to-i32 tag val)))
 
+(declare-pure avm1-to-i32 avm1-to-u32)
+
 (defun avm1-to-bool (tag val)
   "1 if truthy, 0 if falsy [SWF19]"
   (declare (type (unsigned-byte 8) tag) (type (unsigned-byte 64) val))

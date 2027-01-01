@@ -1405,6 +1405,35 @@ xspe_eval_test(isel_ciltiles ${XSPE_CORE} ${isel_cil_l} ${XSPE_ISEL_CORE} ${XSPE
     ${CMAKE_CURRENT_LIST_DIR}/ciltiles.lisp)
 xspe_eval_test(isel_cil ${XSPE_CORE} ${isel_cil_l} ${XSPE_ISEL_CORE} ${XSPE_ISEL_CIL}
     ${CMAKE_CURRENT_LIST_DIR}/cil.lisp)
+# AVM1/AVM2 declarative stack hosts and AVM1 -> AVM2 pair tilings (src/isel/avm1.lisp, avm2.lisp)
+set(isel_avm_l
+    ${XSPE_CORE_ISAFRAME}
+    ${PROJECT_SOURCE_DIR}/src/lib/package.lisp
+    ${PROJECT_SOURCE_DIR}/src/lib/util.lisp
+    ${PROJECT_SOURCE_DIR}/src/lib/abc.lisp
+    ${PROJECT_SOURCE_DIR}/src/lib/dtoa.lisp
+    ${PROJECT_SOURCE_DIR}/src/isa/avm1/package.lisp
+    ${PROJECT_SOURCE_DIR}/src/isa/avm1/optab.lisp
+    ${PROJECT_SOURCE_DIR}/src/isa/avm1/state.lisp
+    ${PROJECT_SOURCE_DIR}/src/isa/avm1/defavm1.lisp
+    ${PROJECT_SOURCE_DIR}/src/isa/avm1/stack.lisp
+    ${PROJECT_SOURCE_DIR}/src/isa/avm1/arith.lisp
+    ${PROJECT_SOURCE_DIR}/src/isa/avm1/flow.lisp
+    ${PROJECT_SOURCE_DIR}/src/isa/avm1/object.lisp
+    ${PROJECT_SOURCE_DIR}/src/isa/avm1/exec.lisp
+    ${PROJECT_SOURCE_DIR}/src/isa/avm2/package.lisp
+    ${PROJECT_SOURCE_DIR}/src/isa/avm2/optab.lisp
+    ${PROJECT_SOURCE_DIR}/src/isa/avm2/state.lisp
+    ${PROJECT_SOURCE_DIR}/src/isa/avm2/vtab.lisp
+    ${PROJECT_SOURCE_DIR}/src/isa/avm2/conv.lisp
+    ${PROJECT_SOURCE_DIR}/src/isa/avm2/defavm2.lisp
+    ${PROJECT_SOURCE_DIR}/src/isa/avm2/stack.lisp
+    ${PROJECT_SOURCE_DIR}/src/isa/avm2/arith.lisp
+    ${PROJECT_SOURCE_DIR}/src/isa/avm2/flow.lisp
+    ${PROJECT_SOURCE_DIR}/src/isa/avm2/object.lisp
+    ${PROJECT_SOURCE_DIR}/src/isa/avm2/exec.lisp)
+xspe_eval_test(isel_avm ${XSPE_CORE} ${isel_avm_l} ${XSPE_ISEL_CORE} ${XSPE_ISEL_AVM1} ${XSPE_ISEL_AVM2}
+    ${CMAKE_CURRENT_LIST_DIR}/avm.lisp)
 # USSE programs (the PS Vita's shaders) -> core:grv -> SPIR-V (src/isel/ussegrv.lisp + grvspv.lisp): the plans, each
 # covering against the USSE semantics on samples; the translator evaluated and lowered (the same modules); spirv-val
 # on its modules; the interpreter against the device (the RSX's runner, gpurun.c)

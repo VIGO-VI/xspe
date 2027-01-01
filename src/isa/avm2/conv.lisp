@@ -16,6 +16,8 @@
   (declare (type u8 ta tb))
   (logior (avm2-obj-tag ta) (avm2-obj-tag tb)))
 
+(declare-pure avm2-obj-tag avm2-any-obj)
+
 (defun avm2-obj-flag (tag val flags)
   "1 if (TAG, VAL) is an object with one of FLAGS"
   (declare (type u8 tag) (type u64 val) (type u32 flags))

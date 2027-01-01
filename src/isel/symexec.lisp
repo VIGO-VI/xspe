@@ -1039,7 +1039,7 @@
   (defun effectful-by-name-p (f)
     "may a call of F have an effect, from what F is (a host function, an effectful core primitive, or any
      function outside CL and the core vocabulary), its definition not read"
-    (and (symbolp f) (not (keywordp f)) (not (member f *pure-fns*))
+    (and (symbolp f) (not (keywordp f)) (not (member f *pure-fns*)) (not (pure-op-p f))
          (or (core:find-call f)
              (effect-op-p f)
              (let ((p (symbol-package f)))

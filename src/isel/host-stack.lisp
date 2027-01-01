@@ -52,9 +52,8 @@
                 ((null d) :sp)
                 ((/= (length rest) 1) :writes)
                 ((member :unknown traps) :unknown)
-                ((or (reads-other-state-p (stack-normal spec e))
-                     (some #'reads-other-state-p
-                           (mapcar (lambda (tr) (stack-normal spec tr)) traps))
+                ((or (stack-other-state-p spec (stack-normal spec e))
+                     (some (lambda (tr) (stack-other-state-p spec (stack-normal spec tr))) traps)
                      (and (eq (car key) :reg) (not (stack-slot-place spec (second key)))))
                  :state)
                 ((not (or (eq (car key) :reg)

@@ -11,7 +11,8 @@
 (in-package :core)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (export '(stack-host-sym stack-rf-p stack-slot-place stack-normal stack-sp-delta stack-value-writes stack-operands
+  (export '(stack-host-sym stack-rf-p stack-slot-place stack-normal stack-sp-delta stack-value-writes
+            stack-other-state-p stack-operands
             byte-stack-offset byte-stack-tile byte-stack-cover-tiles))
 
   ;;; ---- slot stacks --------------------------------------------------------------------------------
@@ -48,6 +49,16 @@
           ((and (eq (car x) :reg) (stack-slot-place spec (second x)))
            (list :reg (stack-slot-place spec (second x))))
           (t (cons (car x) (mapcar (lambda (sub) (stack-normal spec sub)) (cdr x))))))
+
+  (defun stack-other-state-p (spec x)
+    "True when X reads (:rf ...) or (:flag ...) other than SPEC's parallel :tag file."
+    (let ((tg (getf spec :tag)))
+      (labels ((walk (y)
+                 (and (consp y) (not (eq (car y) 'quote))
+                      (cond ((and (eq (car y) :rf) tg (string= (symbol-name (second y)) tg)) nil)
+                            ((member (car y) '(:rf :flag)) t)
+                            (t (some #'walk y))))))
+        (walk x))))
 
   (defun stack-sp-offset (sp v)
     "Constant offset added to SP in V (unwrapping nested 16-bit WRAP/+), or nil."

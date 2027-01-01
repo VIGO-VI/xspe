@@ -43,12 +43,21 @@
                                    (t nil))))))))
 
   (defun stack-normal (spec x)
-    "Rewrite fixed stack/slot expressions in X as (:reg NAME) per SPEC."
-    (cond ((atom x) x)
-          ((eq (car x) 'quote) x)
-          ((and (eq (car x) :reg) (stack-slot-place spec (second x)))
-           (list :reg (stack-slot-place spec (second x))))
-          (t (cons (car x) (mapcar (lambda (sub) (stack-normal spec sub)) (cdr x))))))
+    "Rewrite fixed stack/slot expressions in X as (:reg NAME), normalized :tag slots,
+     and declared :coercions per SPEC."
+    (let ((tg (getf spec :tag))
+          (co (getf spec :coercions)))
+      (cond ((atom x) x)
+            ((eq (car x) 'quote) x)
+            ((and (eq (car x) :reg) (stack-slot-place spec (second x)))
+             (list :reg (stack-slot-place spec (second x))))
+            ((and (eq (car x) :rf) tg (string= (symbol-name (second x)) tg)
+                  (third x) (stack-slot-place spec (third x)))
+             (list 'core::dyn-tag (list :reg (stack-slot-place spec (third x)))))
+            ((and co (symbolp (car x)) (assoc (symbol-name (car x)) co :test #'string=))
+             (cons (cdr (assoc (symbol-name (car x)) co :test #'string=))
+                   (mapcar (lambda (sub) (stack-normal spec sub)) (cdr x))))
+            (t (cons (car x) (mapcar (lambda (sub) (stack-normal spec sub)) (cdr x)))))))
 
   (defun stack-other-state-p (spec x)
     "True when X reads (:rf ...) or (:flag ...) other than SPEC's parallel :tag file."

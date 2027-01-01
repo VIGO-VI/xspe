@@ -15,11 +15,12 @@
             stack-operands stack-tile stack-tiles stack-tile-of
             stack-moves stack-host stack-guest-result))
 
-  (defun stack-host-spec (&key package (sp "SP") bases (default-width 32) stacks tag)
+  (defun stack-host-spec (&key package (sp "SP") bases (default-width 32) stacks tag coercions)
     "Create a stack-host descriptor with its own per-ISA tile caches."
     (list :package package
           :sp sp
           :tag tag
+          :coercions coercions
           :bases bases
           :default-width default-width
           :stacks stacks
@@ -197,7 +198,7 @@
                       (list (first e) (second e) (simp (third e)) (simp `(wrap ,(second e) ,(fourth e)))))
                   (mapcar (lambda (tr) (simp `(b2i ,tr))) traps))))))
 
-  (defmacro define-stack-host (prefix &key package (sp "SP") bases (default-width 32) stacks tag)
+  (defmacro define-stack-host (prefix &key package (sp "SP") bases (default-width 32) stacks tag coercions)
     "Define and export stack host API functions (<PREFIX>-tiles, <PREFIX>-host, ...) delegating to STACK-*.
      With STACKS (byte stacks) only TILES, TILE-OF and HOST: the others read slot stacks."
     (flet ((sym (suffix) (intern (format nil "~A-~A" (symbol-name prefix) suffix) :isel))
@@ -215,7 +216,7 @@
         `(eval-when (:compile-toplevel :load-toplevel :execute)
            (export '(,fn-tiles ,fn-tof ,fn-host))
            (defvar ,spec-var (stack-host-spec :package ,package :sp ,sp :bases ',bases :default-width ,default-width
-                                            :stacks ',stacks :tag ,tag))
+                                            :stacks ',stacks :tag ,tag :coercions ',coercions))
            (defun ,fn-tiles (isa) (stack-tiles ,spec-var isa))
            (defun ,fn-tof (isa op) (stack-tile-of ,spec-var isa op))
            (defun ,fn-host (isa) (stack-host ,spec-var isa))

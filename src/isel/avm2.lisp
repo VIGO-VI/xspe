@@ -11,5 +11,7 @@
   :package :isa.avm2
   :sp "SP"
   :tag "TAG"
+  :coercions (("AVM2-TO-I32" . core::dyn-to-i32)
+              ("AVM2-TO-U32" . core::dyn-to-u32))
   :bases (("LP" . "L"))
   :default-width 64)

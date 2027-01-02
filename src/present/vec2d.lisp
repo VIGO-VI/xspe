@@ -21,7 +21,7 @@
 (defconstant +vec2d-max-edges+ 262144)
 (defconstant +vec2d-max-fills+ 1024)
 (defconstant +vec2d-max-stops+ 16)
-(defconstant +vec2d-max-tex+ 786432) ; 3 MiB flat texel arena inside 6 MiB recs slot
+(defconstant +vec2d-max-tex+ 1048576) ; 4 MiB flat texel arena inside 6 MiB recs slot
 (defconstant +vec2d-tile-shift+ 4) ; 16x16 pixel tiles
 (defconstant +vec2d-max-tiles+ 16384) ; covers up to 2048x2048
 (defconstant +vec2d-max-tile-rows+ 128) ; covers up to 2048 px height

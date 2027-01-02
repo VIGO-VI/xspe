@@ -226,7 +226,7 @@
                       (setf (avm1-rtag cpu reg) tv (avm1-rval cpu reg) vv)
                       (avm1-obj-set cpu (avm1-globals cpu) ps tv vv)))
                 (avm1-obj-set cpu (avm1-globals cpu) (mem 32 (+ ptab (* 4 i))) tv vv)))))
-      (move-sp (- nargs))
+      (with-isa (avm1) (move-sp (- nargs)))
       (let ((code-ea (mem 32 (+ fn-ea +fn-code+)))
             (code-len (mem 32 (+ fn-ea +fn-len+)))
             (fn-cp (mem 32 (+ fn-ea +fn-cp+)))

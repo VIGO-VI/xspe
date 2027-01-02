@@ -90,10 +90,11 @@
             (dr (wrap 32 (link-val +link-drop+))))
         (declare (type u32 o dr))
         (avm2-pop-frame cpu)
-        (cond ((/= o 0)
-               (if (or (= rv-tag +t-obj+) (= rv-tag +t-arr+)) (push-tv rv-tag rv-val) (push-tv +t-obj+ o)))
-              ((/= dr 0) nil)
-              (t (push-tv rv-tag rv-val)))
+        (with-isa (avm2)
+          (cond ((/= o 0)
+                 (if (or (= rv-tag +t-obj+) (= rv-tag +t-arr+)) (push-tv rv-tag rv-val) (push-tv +t-obj+ o)))
+                ((/= dr 0) nil)
+                (t (push-tv rv-tag rv-val))))
         nil))
   nil)
 
@@ -302,7 +303,8 @@
                  (avm2-exc cpu) 0
                  (avm2-xarg cpu) 0
                  (avm2-halt cpu) +halt-run+)
-           (push-tv (wrap 8 (avm2-xtag cpu)) (avm2-xval cpu))
+           (with-isa (avm2)
+             (push-tv (wrap 8 (avm2-xtag cpu)) (avm2-xval cpu)))
            (return))
           ((= (avm2-depth cpu) 0)
            (setf (avm2-exc cpu) 0

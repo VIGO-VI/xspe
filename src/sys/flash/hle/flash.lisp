@@ -363,7 +363,7 @@
         `(let ((,cached (aref *avm1-lit-cache* ,slot)))
            (if (and (/= ,cached 0) (< ,cached (isa.avm1:avm1-heap ,cpu)))
                ,cached
-               (let ((,buf (isa.avm1:avm1-alloc ,cpu ,(logand (+ 4 (length s) 1 7) #xFFFFFFF8))))
+               (let ((,buf (isa.avm1:avm1-alloc ,cpu ,(logand (+ isa.avm1:+str-header+ (length s) 1 7) #xFFFFFFF8))))
                  (when (/= ,buf 0)
                    (with-isa (isa.avm1:avm1)
                      (set-mem 32 (+ ,buf isa.avm1:+str-len+) ,(length s))
@@ -372,7 +372,7 @@
                      (set-mem 8 (+ ,buf isa.avm1:+str-data+ ,(length s)) 0))
                    (setf (aref *avm1-lit-cache* ,slot) ,buf))
                  ,buf)))
-        `(let ((,buf (isa.avm1:avm1-alloc ,cpu ,(logand (+ 4 (length s) 1 7) #xFFFFFFF8))))
+        `(let ((,buf (isa.avm1:avm1-alloc ,cpu ,(logand (+ isa.avm1:+str-header+ (length s) 1 7) #xFFFFFFF8))))
            (when (/= ,buf 0)
              (with-isa (isa.avm1:avm1)
                (set-mem 32 (+ ,buf isa.avm1:+str-len+) ,(length s))
@@ -2306,7 +2306,7 @@
   "allocate a string record of LEN bytes, or 0"
   (declare (type isa.avm1:avm1 cpu) (type u32 len))
   (let ((ea (isa.avm1:avm1-alloc
-             cpu (wrap 32 (logand (+ 4 len 1 7) #xFFFFFFF8)))))
+             cpu (wrap 32 (logand (+ isa.avm1:+str-header+ len 1 7) #xFFFFFFF8)))))
     (declare (type u32 ea))
     (when (/= ea 0)
       (mem-write 32 (+ ea isa.avm1:+str-len+) len :le)
@@ -15057,7 +15057,7 @@
                         (slen (with-isa (isa.avm1:avm1)
                                 (mem 32 (+ src isa.avm1:+str-len+))))
                         (out (isa.avm1:avm1-alloc
-                              cpu (wrap 32 (logand (+ 4 slen 1 7) #xFFFFFFF8)))))
+                              cpu (wrap 32 (logand (+ isa.avm1:+str-header+ slen 1 7) #xFFFFFFF8)))))
                    (declare (type u32 src slen out))
                    (if (= out 0)
                        (hle-avm1-ret cpu base isa.avm1:+t-str+ (wrap 64 src))

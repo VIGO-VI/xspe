@@ -343,8 +343,13 @@
                                          (shl (logand br 255) 16)
                                          (shl (logand bg2 255) 8)
                                          (logand bb 255))))
-                     (px (sx (if smo pbilin p00))))
-                (sx-store s-col 0 px))
+                     (px (sx (if smo pbilin p00)))
+                     (inva (sx (logand (lsr bfl 8) 511)))
+                     (pxa (sx (if (= inva 0)
+                                  px
+                                  (let ((na (lsr (* (logand (lsr px 24) 255) (- 256 inva)) 8)))
+                                    (logior (shl (logand na 255) 24) (logand px #xFFFFFF)))))))
+                (sx-store s-col 0 pxa))
               (sx-ctl-else)
               (sx-ctl-if (sx (/= fkind 0)))
               ;; linear (1) or radial/focal (2) gradient

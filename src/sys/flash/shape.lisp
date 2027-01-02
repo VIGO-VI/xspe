@@ -377,8 +377,9 @@
 (defun shape-edge-pt (sx0 sy0 sx1 sy1 f0 f1 ln)
   "emit one directed edge from already-transformed 16.16 pixel points"
   (declare (type s32 sx0 sy0 sx1 sy1) (type u16 f0 f1 ln))
-  (when (/= f1 0) (se-push sx0 sy0 sx1 sy1 f1 0))
-  (when (/= f0 0) (se-push sx1 sy1 sx0 sy0 f0 0))
+  (when (or (= *v2d-mode* 0) (/= (ash sy0 -8) (ash sy1 -8)))
+    (when (/= f1 0) (se-push sx0 sy0 sx1 sy1 f1 0))
+    (when (/= f0 0) (se-push sx1 sy1 sx0 sy0 f0 0)))
   (when (/= ln 0) (se-push sx0 sy0 sx1 sy1 0 ln))
   nil)
 

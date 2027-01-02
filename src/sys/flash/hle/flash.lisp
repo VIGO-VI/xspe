@@ -16054,6 +16054,12 @@
                  ((= op #x09) (sound-stop-all) 1)         ; stop all sounds
                  ((= op #x81) (mv-goto mid (wrap 16 (+ 1 (le16 (+ pc 3)))) 0) 1)
                  ((= op #x8A) 1)         ; wait for frame: every frame is loaded
+                 ((= op #x20)
+                  (let ((sp (isa.avm1:avm1-sp cpu)))
+                    (declare (type u16 sp))
+                    (when (> sp 0)
+                      (setf (isa.avm1:avm1-sp cpu) (wrap 16 (- sp 1)))))
+                  1)         ; SetTarget2 pops target name; later name lookup
                  ((= op #x8B) 1)         ; SetTarget changes later name lookup
                  ((= op #x8C)
                   (let* ((p (+ pc 3))

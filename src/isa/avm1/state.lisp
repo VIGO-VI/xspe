@@ -568,6 +568,128 @@
 (defparameter *avm1-fc-idx*  (make-array +avm1-fc-cap+ :element-type '(unsigned-byte 32) :initial-element #xFFFFFFFF))
 (defparameter *avm1-fc-ek*   (make-array +avm1-fc-cap+ :element-type '(unsigned-byte 32) :initial-element 0))
 
+(defconstant +avm1-ht-ways+ 16)
+(defconstant +avm1-ht-wcap+ 8192)
+(defconstant +avm1-ht-max+ (* +avm1-ht-ways+ +avm1-ht-wcap+))
+(defconstant +avm1-htb-max+ 262144) ; overflow index for objects with 4097..131072 entries
+(defparameter *avm1-ht-obj*  (make-array +avm1-ht-ways+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *avm1-ht-ents* (make-array +avm1-ht-ways+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *avm1-ht-cnt*  (make-array +avm1-ht-ways+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *avm1-ht-cap*  (make-array +avm1-ht-ways+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *avm1-ht-mask* (make-array +avm1-ht-ways+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *avm1-ht-hash* (make-array +avm1-ht-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *avm1-ht-idx*  (make-array +avm1-ht-max+ :element-type '(unsigned-byte 32) :initial-element #xFFFFFFFF))
+(defparameter *avm1-ht-ek*   (make-array +avm1-ht-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *avm1-htb-obj*  0)
+(defparameter *avm1-htb-ents* 0)
+(defparameter *avm1-htb-cnt*  0)
+(defparameter *avm1-htb-cap*  0)
+(defparameter *avm1-htb-mask* 0)
+(declaim (type u32 *avm1-htb-obj* *avm1-htb-ents* *avm1-htb-cnt* *avm1-htb-cap* *avm1-htb-mask*))
+(defparameter *avm1-htb-hash* (make-array +avm1-htb-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *avm1-htb-idx*  (make-array +avm1-htb-max+ :element-type '(unsigned-byte 32) :initial-element #xFFFFFFFF))
+(defparameter *avm1-htb-ek*   (make-array +avm1-htb-max+ :element-type '(unsigned-byte 32) :initial-element 0))
+
+(defun avm1-str-hash (s)
+  "FNV-1a 32-bit hash of AVM1 string record S"
+  (declare (type (unsigned-byte 32) s))
+  (when (= s 0) (return-from avm1-str-hash 0))
+  (with-isa (avm1)
+    (let ((len (mem 32 (+ s +str-len+)))
+          (h #x811C9DC5)
+          (i 0))
+      (declare (type (unsigned-byte 32) len h i))
+      (loop (when (>= i len) (return h))
+            (setq h (wrap 32 (* (logxor h (mem 8 (+ s +str-data+ i))) #x01000193))
+                  i (+ i 1))))))
+
+(defun avm1-ht-put (w hash ek idx)
+  "insert (HASH, EK, IDX) into way W of the sidecar hash index (caller ensures load < 1)"
+  (declare (type (unsigned-byte 32) w hash ek idx))
+  (let* ((base (* w +avm1-ht-wcap+))
+         (cap (aref *avm1-ht-cap* w))
+         (mask (aref *avm1-ht-mask* w))
+         (p (logand hash mask))
+         (n 0))
+    (declare (type (unsigned-byte 32) base cap mask p n))
+    (loop (when (>= n cap) (return nil))
+          (let ((s (+ base p)))
+            (declare (type (unsigned-byte 32) s))
+            (when (= (aref *avm1-ht-idx* s) #xFFFFFFFF)
+              (setf (aref *avm1-ht-hash* s) hash
+                    (aref *avm1-ht-ek* s) ek
+                    (aref *avm1-ht-idx* s) idx)
+              (return nil)))
+          (setq p (logand (+ p 1) mask)
+                n (+ n 1)))))
+
+(defun avm1-ht-build (w obj ents cnt)
+  "build way W of the sidecar open-addressed hash index for OBJ (CNT >= 16) -> 1 if active, 0 if too large"
+  (declare (type (unsigned-byte 32) w obj ents cnt))
+  (let ((need (* cnt 2))
+        (cap 64))
+    (declare (type (unsigned-byte 32) need cap))
+    (when (> need +avm1-ht-wcap+)
+      (setf (aref *avm1-ht-obj* w) 0)
+      (return-from avm1-ht-build 0))
+    (loop while (< cap need) do (setq cap (ash cap 1)))
+    (setf (aref *avm1-ht-obj* w) obj
+          (aref *avm1-ht-ents* w) ents
+          (aref *avm1-ht-cnt* w) cnt
+          (aref *avm1-ht-cap* w) cap
+          (aref *avm1-ht-mask* w) (- cap 1))
+    (let ((base (* w +avm1-ht-wcap+)))
+      (declare (type (unsigned-byte 32) base))
+      (dotimes (i cap)
+        (setf (aref *avm1-ht-idx* (+ base i)) #xFFFFFFFF)))
+    (with-isa (avm1)
+      (dotimes (i cnt)
+        (let ((ek (mem 32 (+ ents (* i +ent-size+) +ent-key+))))
+          (declare (type (unsigned-byte 32) ek))
+          (avm1-ht-put w (avm1-str-hash ek) ek i))))
+    1))
+
+(defun avm1-htb-put (hash ek idx)
+  "insert (HASH, EK, IDX) into the giant overflow hash index"
+  (declare (type (unsigned-byte 32) hash ek idx))
+  (let ((cap *avm1-htb-cap*)
+        (mask *avm1-htb-mask*)
+        (p (logand hash *avm1-htb-mask*))
+        (n 0))
+    (declare (type (unsigned-byte 32) cap mask p n))
+    (loop (when (>= n cap) (return nil))
+          (when (= (aref *avm1-htb-idx* p) #xFFFFFFFF)
+            (setf (aref *avm1-htb-hash* p) hash
+                  (aref *avm1-htb-ek* p) ek
+                  (aref *avm1-htb-idx* p) idx)
+            (return nil))
+          (setq p (logand (+ p 1) mask)
+                n (+ n 1)))))
+
+(defun avm1-htb-build (obj ents cnt)
+  "build giant overflow hash index for OBJ (CNT <= 131072) -> 1 or 0"
+  (declare (type (unsigned-byte 32) obj ents cnt))
+  (let ((need (* cnt 2))
+        (cap 16384))
+    (declare (type (unsigned-byte 32) need cap))
+    (when (> need +avm1-htb-max+)
+      (setq *avm1-htb-obj* 0)
+      (return-from avm1-htb-build 0))
+    (loop while (< cap need) do (setq cap (ash cap 1)))
+    (setq *avm1-htb-obj* obj
+          *avm1-htb-ents* ents
+          *avm1-htb-cnt* cnt
+          *avm1-htb-cap* cap
+          *avm1-htb-mask* (- cap 1))
+    (dotimes (i cap)
+      (setf (aref *avm1-htb-idx* i) #xFFFFFFFF))
+    (with-isa (avm1)
+      (dotimes (i cnt)
+        (let ((ek (mem 32 (+ ents (* i +ent-size+) +ent-key+))))
+          (declare (type (unsigned-byte 32) ek))
+          (avm1-htb-put (avm1-str-hash ek) ek i))))
+    1))
+
 (defun avm1-obj-find (obj key-str)
   "index of entry matching KEY-STR in OBJ, or #xFFFFFFFF"
   (declare (type (unsigned-byte 32) obj key-str))
@@ -590,6 +712,77 @@
                 (when (and (= ek (aref *avm1-fc-ek* slot))
                            (or (= ek key-str) (= (avm1-str-eq ek key-str) 1)))
                   (return-from avm1-obj-find cidx))))))
+        ;; O(1) giant overflow hash index for objects with > 4096 entries
+        (when (> cnt 4096)
+          (let ((hb-ok (if (and (= *avm1-htb-obj* obj)
+                                (= *avm1-htb-ents* ents)
+                                (= *avm1-htb-cnt* cnt))
+                           1
+                           (avm1-htb-build obj ents cnt))))
+            (declare (type u8 hb-ok))
+            (when (= hb-ok 1)
+              (let* ((kh (avm1-str-hash key-str))
+                     (cap *avm1-htb-cap*)
+                     (mask *avm1-htb-mask*)
+                     (p (logand kh mask))
+                     (n 0))
+                (declare (type (unsigned-byte 32) kh cap mask p n))
+                (loop
+                  (when (>= n cap) (return-from avm1-obj-find #xFFFFFFFF))
+                  (let ((hidx (aref *avm1-htb-idx* p)))
+                    (declare (type (unsigned-byte 32) hidx))
+                    (when (= hidx #xFFFFFFFF)
+                      (return-from avm1-obj-find #xFFFFFFFF))
+                    (when (and (= (aref *avm1-htb-hash* p) kh) (< hidx cnt))
+                      (let ((ek (mem 32 (+ ents (* hidx +ent-size+) +ent-key+))))
+                        (declare (type (unsigned-byte 32) ek))
+                        (when (and (= ek (aref *avm1-htb-ek* p))
+                                   (or (= ek key-str) (= (avm1-str-eq ek key-str) 1)))
+                          (setf (aref *avm1-fc-obj* slot) obj
+                                (aref *avm1-fc-key* slot) key-str
+                                (aref *avm1-fc-ents* slot) ents
+                                (aref *avm1-fc-idx* slot) hidx
+                                (aref *avm1-fc-ek* slot) ek)
+                          (return-from avm1-obj-find hidx)))))
+                  (setq p (logand (+ p 1) mask)
+                        n (+ n 1)))))))
+        ;; O(1) 16-way sidecar open-addressed hash index for large objects (hits AND misses)
+        (when (>= cnt 16)
+          (let* ((w (logand (logxor (ash obj -4) (ash obj -9)) 15))
+                 (ht-ok (if (and (= (aref *avm1-ht-obj* w) obj)
+                                 (= (aref *avm1-ht-ents* w) ents)
+                                 (= (aref *avm1-ht-cnt* w) cnt))
+                            1
+                            (avm1-ht-build w obj ents cnt))))
+            (declare (type (unsigned-byte 32) w) (type u8 ht-ok))
+            (when (= ht-ok 1)
+              (let* ((kh (avm1-str-hash key-str))
+                     (base (* w +avm1-ht-wcap+))
+                     (cap (aref *avm1-ht-cap* w))
+                     (mask (aref *avm1-ht-mask* w))
+                     (p (logand kh mask))
+                     (n 0))
+                (declare (type (unsigned-byte 32) kh base cap mask p n))
+                (loop
+                  (when (>= n cap) (return-from avm1-obj-find #xFFFFFFFF))
+                  (let* ((s (+ base p))
+                         (hidx (aref *avm1-ht-idx* s)))
+                    (declare (type (unsigned-byte 32) s hidx))
+                    (when (= hidx #xFFFFFFFF)
+                      (return-from avm1-obj-find #xFFFFFFFF))
+                    (when (and (= (aref *avm1-ht-hash* s) kh) (< hidx cnt))
+                      (let ((ek (mem 32 (+ ents (* hidx +ent-size+) +ent-key+))))
+                        (declare (type (unsigned-byte 32) ek))
+                        (when (and (= ek (aref *avm1-ht-ek* s))
+                                   (or (= ek key-str) (= (avm1-str-eq ek key-str) 1)))
+                          (setf (aref *avm1-fc-obj* slot) obj
+                                (aref *avm1-fc-key* slot) key-str
+                                (aref *avm1-fc-ents* slot) ents
+                                (aref *avm1-fc-idx* slot) hidx
+                                (aref *avm1-fc-ek* slot) ek)
+                          (return-from avm1-obj-find hidx)))))
+                  (setq p (logand (+ p 1) mask)
+                        n (+ n 1)))))))
         (let ((klen (if (= key-str 0) 0 (mem 32 (+ key-str +str-len+))))
               (k0 (if (= key-str 0) 0 (mem 8 (+ key-str +str-data+))))
               (i 0))
@@ -856,6 +1049,11 @@
               (set-mem 32 (+ e +ent-tag+) (mem 32 (+ le +ent-tag+)))
               (set-mem 64 (+ e +ent-val+) (mem 64 (+ le +ent-val+))))
             (set-mem 32 (+ obj +obj-count+) last)
+            (let ((w (logand (logxor (ash obj -4) (ash obj -9)) 15)))
+              (declare (type (unsigned-byte 32) w))
+              (when (= (aref *avm1-ht-obj* w) obj)
+                (setf (aref *avm1-ht-obj* w) 0)))
+            (when (= *avm1-htb-obj* obj) (setq *avm1-htb-obj* 0))
             1)))))
 
 ;;; ActionScript 2 interfaces: each constructor prototype records up to
@@ -1030,6 +1228,24 @@
           (set-mem 32 (+ e +ent-tag+) tag)
           (set-mem 64 (+ e +ent-val+) val)
           (set-mem 32 (+ obj +obj-count+) (+ cnt 1))
+          (let ((w (logand (logxor (ash obj -4) (ash obj -9)) 15)))
+            (declare (type (unsigned-byte 32) w))
+            (when (and (= (aref *avm1-ht-obj* w) obj)
+                       (= (aref *avm1-ht-ents* w) ents)
+                       (= (aref *avm1-ht-cnt* w) cnt))
+              (if (< (* (+ cnt 1) 2) (aref *avm1-ht-cap* w))
+                  (progn
+                    (avm1-ht-put w (avm1-str-hash key-str) key-str cnt)
+                    (setf (aref *avm1-ht-cnt* w) (+ cnt 1)))
+                  (setf (aref *avm1-ht-obj* w) 0))))
+          (when (and (= *avm1-htb-obj* obj)
+                     (= *avm1-htb-ents* ents)
+                     (= *avm1-htb-cnt* cnt))
+            (if (< (* (+ cnt 1) 2) *avm1-htb-cap*)
+                (progn
+                  (avm1-htb-put (avm1-str-hash key-str) key-str cnt)
+                  (setq *avm1-htb-cnt* (+ cnt 1)))
+                (setq *avm1-htb-obj* 0)))
           1)))))
 
 (defun avm1-obj-set-proto (obj proto)

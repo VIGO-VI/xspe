@@ -301,7 +301,6 @@
     (declare (type u32 i))
     (setf (aref *se-x0* i) x0 (aref *se-y0* i) y0
           (aref *se-x1* i) x1 (aref *se-y1* i) y1
-          (aref *se-style* i) style (aref *se-line* i) line
           (aref *se-next* i) 0)
     (setq *se-count* (+ i 1))
     (when (= i 0)

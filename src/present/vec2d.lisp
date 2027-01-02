@@ -562,11 +562,33 @@
   "number of texels currently allocated in the active vec2d batch"
   *vec2d-ntex*)
 
+(defun vec2d-flush-and-replay ()
+  "Flush active batch mid-frame and replay active mask stack -> 1 on flush, 0 if unable."
+  (when (and (> *vec2d-nlayer* 0)
+             (or (= *vec2d-mdepth* 0) (= *vec2d-ms-ok* 1))
+             (= (vec2d-dispatch-batch 0) 1))
+    (setq *vec2d-nlayer* 0 *vec2d-nedge* 0 *vec2d-nfill* 0 *vec2d-ntex* 0
+          *vec2d-culled-left* 0 *vec2d-cont* 1)
+    (when (and (> *vec2d-mdepth* 0) (= *vec2d-ms-ok* 1))
+      (dotimes (i (* *vec2d-ms-ne* +vec2d-edge-words+))
+        (setf (aref *vec2d-edges* i) (aref *vec2d-ms-edges* i)))
+      (dotimes (i (* *vec2d-ms-nl* +vec2d-layer-words+))
+        (setf (aref *vec2d-layers* i) (aref *vec2d-ms-layers* i)))
+      (setq *vec2d-nlayer* *vec2d-ms-nl*
+            *vec2d-nedge* *vec2d-ms-ne*))
+    (return-from vec2d-flush-and-replay 1))
+  0)
+
 (defun present-vec2d-tex-alloc (count)
-  "reserve COUNT u32 texels in the flat vec2d texel arena -> texel offset, or #xFFFFFFFF"
+  "reserve COUNT u32 texels in the flat vec2d texel arena (flushing batch if full) -> texel offset, or #xFFFFFFFF"
   (declare (type u32 count))
-  (when (or (= *vec2d-active* 0) (= count 0) (> count (- +vec2d-max-tex+ *vec2d-ntex*)))
+  (when (or (= *vec2d-active* 0) (= count 0) (> count +vec2d-max-tex+))
     (return-from present-vec2d-tex-alloc #xFFFFFFFF))
+  (when (> count (- +vec2d-max-tex+ *vec2d-ntex*))
+    (when (= (vec2d-flush-and-replay) 0)
+      (return-from present-vec2d-tex-alloc #xFFFFFFFF))
+    (when (> count (- +vec2d-max-tex+ *vec2d-ntex*))
+      (return-from present-vec2d-tex-alloc #xFFFFFFFF)))
   (let ((off *vec2d-ntex*))
     (declare (type u32 off))
     (setq *vec2d-ntex* (+ off count))
@@ -719,17 +741,7 @@
                         (* *vec2d-nfill* +vec2d-fill-words+)
                         *vec2d-ntex*)
                      917504)))
-    (when (= (vec2d-dispatch-batch 0) 1)
-      (setq *vec2d-nlayer* 0 *vec2d-nedge* 0 *vec2d-nfill* 0 *vec2d-ntex* 0
-            *vec2d-culled-left* 0 *vec2d-cont* 1)
-      ;; Replay active mask stack so the continuation batch restores s-mstack/s-mdepth.
-      (when (and (> *vec2d-mdepth* 0) (= *vec2d-ms-ok* 1))
-        (dotimes (i (* *vec2d-ms-ne* +vec2d-edge-words+))
-          (setf (aref *vec2d-edges* i) (aref *vec2d-ms-edges* i)))
-        (dotimes (i (* *vec2d-ms-nl* +vec2d-layer-words+))
-          (setf (aref *vec2d-layers* i) (aref *vec2d-ms-layers* i)))
-        (setq *vec2d-nlayer* *vec2d-ms-nl*
-              *vec2d-nedge* *vec2d-ms-ne*))
+    (when (= (vec2d-flush-and-replay) 1)
       (return-from present-vec2d-layer-fill 2)))
   1)
 

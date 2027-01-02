@@ -203,18 +203,33 @@
               (bdturb-g k (+ +bdturb-b-size+ i) 1) (bdturb-g k i 1))))
     (setq *bdturb-seed* seed *bdturb-ready* 1)))
 
+(defun bdturb-floor-pos (bits lo hi)
+  "exact RTZ conversion of f64 BITS to signed integer clamped to [LO, HI], fast-pathing [0, 2^30)"
+  (declare (type u64 bits) (type s64 lo hi))
+  (let ((eb (logand (ash bits -52) #x7FF)))
+    (declare (type u64 eb))
+    (cond ((and (= (ash bits -63) 0) (>= eb 1023) (< eb 1053))
+           (let* ((shift (- 1075 eb))
+                  (sig (logior (logand bits #xFFFFFFFFFFFFF) #x10000000000000))
+                  (v (sext 64 (ash sig (- (sext 32 shift))))))
+             (declare (type u64 shift sig) (type s64 v))
+             (cond ((< v lo) lo) ((> v hi) hi) (t v))))
+          ((and (= (ash bits -63) 0) (< eb 1023))
+           (cond ((< 0 lo) lo) ((> 0 hi) hi) (t 0)))
+          (t (fcvt-to-int :f64 :rtz bits lo hi)))))
+
 (defun bdturb-noise2 (channel x y stitch wrap-x wrap-y)
   "the Perlin noise of the point (X, Y) in f64 bits, for the channel CHANNEL (0 to 3) of
    the built tables -> its f64 bits. When STITCH is 1, lattice coordinates wrap modulo
    WRAP-X and WRAP-Y around PERLIN_N (4096) [SVG11 feTurbulence]."
   (declare (type u32 channel stitch) (type u64 x y) (type s64 wrap-x wrap-y))
   (let* ((tx (f64e (+ x 4096.0)))          ; + PERLIN_N
-         (bx0 (fcvt-to-int :f64 :rtz tx -2147483648 2147483647))
+         (bx0 (bdturb-floor-pos tx -2147483648 2147483647))
          (bx1 (+ bx0 1))
          (rx0 (f64e (- tx (int-to-f :f64 :rne bx0))))
          (rx1 (f64e (- rx0 1.0)))
          (ty (f64e (+ y 4096.0)))
-         (by0 (fcvt-to-int :f64 :rtz ty -2147483648 2147483647))
+         (by0 (bdturb-floor-pos ty -2147483648 2147483647))
          (by1 (+ by0 1))
          (ry0 (f64e (- ty (int-to-f :f64 :rne by0))))
          (ry1 (f64e (- ry0 1.0))))
@@ -303,7 +318,7 @@
                (f64e (/ (+ (* v 255.0) 255.0) 2.0))
                (f64e (* v 255.0)))))
     (declare (type u64 s))
-    (wrap 32 (fcvt-to-int :f64 :rtz s 0 255))))
+    (wrap 32 (bdturb-floor-pos s 0 255))))
 
 (defun bdturb-fast (channel x y octaves stitch fractal)
   "precomputed-octave version of BDTURB using *BDTURB-{OX,OY,FX,FY,IR,WX,WY}*"

@@ -50,14 +50,53 @@
         (present:present-vec2d-grad-stop fi k (aref *v2d-gcol* k) (aref *v2d-grat* k))))
     fi))
 
+(defconstant +v2d-tcache-cap+ 128)
+(defconstant +v2d-tcache-mask+ (- +v2d-tcache-cap+ 1))
+(defparameter *v2d-tcache-pic* (make-array +v2d-tcache-cap+ :element-type 'u32 :initial-element 0))
+(defparameter *v2d-tcache-bw*  (make-array +v2d-tcache-cap+ :element-type 'u32 :initial-element 0))
+(defparameter *v2d-tcache-bh*  (make-array +v2d-tcache-cap+ :element-type 'u32 :initial-element 0))
+(defparameter *v2d-tcache-off* (make-array +v2d-tcache-cap+ :element-type 'u32 :initial-element #xFFFFFFFF))
+(defparameter *v2d-tcache-ntex* #xFFFFFFFF)
+
+(defun v2d-tcache-sync ()
+  "Reset per-batch texture dedup cache whenever vec2d starts or flushes a batch."
+  (let ((used (present:present-vec2d-tex-used)))
+    (declare (type u32 used))
+    (when (or (= used 0) (< used *v2d-tcache-ntex*))
+      (dotimes (i +v2d-tcache-cap+)
+        (setf (aref *v2d-tcache-pic* i) 0
+              (aref *v2d-tcache-off* i) #xFFFFFFFF)))
+    (setq *v2d-tcache-ntex* used))
+  nil)
+
 (defun sys.flash:v2d-bmp-fill (a b c d e f pic bw bh flags)
   (declare (type u32 a b c d e f pic bw bh flags))
+  (v2d-tcache-sync)
+  (let* ((slot (logand (logxor (ash pic -2) (logxor bw (ash bh 7))) +v2d-tcache-mask+))
+         (cached (if (and (/= pic 0)
+                          (= (aref *v2d-tcache-pic* slot) pic)
+                          (= (aref *v2d-tcache-bw* slot) bw)
+                          (= (aref *v2d-tcache-bh* slot) bh))
+                     (aref *v2d-tcache-off* slot)
+                     #xFFFFFFFF)))
+    (declare (type u32 slot cached))
+    (when (/= cached #xFFFFFFFF)
+      (return-from sys.flash:v2d-bmp-fill
+        (present:present-vec2d-bmp-fill a b c d e f cached bw bh flags))))
   (let* ((count (wrap 32 (* bw bh)))
          (toff (present:present-vec2d-tex-alloc count)))
     (declare (type u32 count toff))
     (when (= toff #xFFFFFFFF) (return-from sys.flash:v2d-bmp-fill #xFFFFFFFF))
     (dotimes (i count)
       (present:present-vec2d-tex-put (+ toff i) (mem-read 32 (+ pic (* i 4)))))
+    (when (/= pic 0)
+      (let ((slot (logand (logxor (ash pic -2) (logxor bw (ash bh 7))) +v2d-tcache-mask+)))
+        (declare (type u32 slot))
+        (setf (aref *v2d-tcache-pic* slot) pic
+              (aref *v2d-tcache-bw* slot) bw
+              (aref *v2d-tcache-bh* slot) bh
+              (aref *v2d-tcache-off* slot) toff)))
+    (setq *v2d-tcache-ntex* (present:present-vec2d-tex-used))
     (present:present-vec2d-bmp-fill a b c d e f toff bw bh flags)))
 
 (defun sys.flash:v2d-mask-cmd (op)

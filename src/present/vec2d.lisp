@@ -558,6 +558,10 @@
             (aref *vec2d-fills* (+ base 24 stop-idx)) ratio)))
   nil)
 
+(defun present-vec2d-tex-used ()
+  "number of texels currently allocated in the active vec2d batch"
+  *vec2d-ntex*)
+
 (defun present-vec2d-tex-alloc (count)
   "reserve COUNT u32 texels in the flat vec2d texel arena -> texel offset, or #xFFFFFFFF"
   (declare (type u32 count))

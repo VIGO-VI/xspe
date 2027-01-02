@@ -285,7 +285,7 @@
     (setf (aref *stk-ir-op* n) op
           (aref *stk-ir-tag* n) tag
           (aref *stk-ir-lenb* n) lenb
-          (aref *stk-ir-spoff* n) (wrap 16 *stk-sp-delta*)
+          (aref *stk-ir-spoff* n) (sext 16 *stk-sp-delta*)
           (aref *stk-ir-imm* n) imm
           (aref *stk-ir-pc* n) pc)
     (setq *stk-ir-len* (+ n 1))

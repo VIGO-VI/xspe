@@ -1,0 +1,315 @@
+;;;; stkvm.lisp - Flash AVM2/AVM1 basic-block lifting onto the guest-neutral stack recompiler.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; Loaded only when XSPE_MACHINE_STKREC is enabled and the active CPU host supplies
+;;;; src/rec/emit<family>.lisp (src/rec/files.cmake). Contains no host-specific encodings
+;;;; and no <guest><host> pair glue: all native emission flows through REC:STK-COMPILE-BLOCK
+;;;; and REC:HOST-STK-RUN.
+
+(in-package :sys.flash)
+
+(rec:define-stack-guest avm2
+  :tag-int isa.avm2:+t-int+
+  :tag-bool isa.avm2:+t-bool+
+  :sp-bits 16
+  :pc-bits 32
+  :locals-in-stack t)
+
+(rec:define-stack-guest avm1
+  :tag-int isa.avm1:+t-int+
+  :tag-bool isa.avm1:+t-bool+
+  :sp-bits 16
+  :pc-bits 32
+  :locals-in-stack nil)
+
+(defconstant +avm2-blk-cap+ 8192)
+(defconstant +avm2-blk-mask+ (- +avm2-blk-cap+ 1))
+
+;; Block metadata keyed by (code-base, start-pc) matching rec:*stk-cache-* slot layout.
+(declaim (type (simple-array u64 (#.+avm2-blk-cap+)) *avm2-blk-cb*)
+         (type (simple-array u32 (#.+avm2-blk-cap+)) *avm2-blk-pc* *avm2-blk-endpc*
+               *avm2-blk-insns* *avm2-blk-entry* *avm2-blk-maxloc*)
+         (type (simple-array s32 (#.+avm2-blk-cap+)) *avm2-blk-spmin* *avm2-blk-spmax*))
+
+(defparameter *avm2-blk-cb*     (make-array +avm2-blk-cap+ :element-type 'u64 :initial-element 0))
+(defparameter *avm2-blk-pc*     (make-array +avm2-blk-cap+ :element-type 'u32 :initial-element 0))
+(defparameter *avm2-blk-endpc*  (make-array +avm2-blk-cap+ :element-type 'u32 :initial-element 0))
+(defparameter *avm2-blk-insns*  (make-array +avm2-blk-cap+ :element-type 'u32 :initial-element 0))
+(defparameter *avm2-blk-entry*  (make-array +avm2-blk-cap+ :element-type 'u32 :initial-element #xFFFFFFFF))
+(defparameter *avm2-blk-maxloc* (make-array +avm2-blk-cap+ :element-type 'u32 :initial-element 0))
+(defparameter *avm2-blk-spmin*  (make-array +avm2-blk-cap+ :element-type 's32 :initial-element 0))
+(defparameter *avm2-blk-spmax*  (make-array +avm2-blk-cap+ :element-type 's32 :initial-element 0))
+
+(defparameter *avm2-blk-hits*   0)
+(defparameter *avm2-blk-misses* 0)
+(defparameter *avm2-blk-bails*  0)
+(defparameter *avm2-blk-insns-run* 0)
+(declaim (type u64 *avm2-blk-hits* *avm2-blk-misses* *avm2-blk-bails* *avm2-blk-insns-run*))
+
+(defun avm2-blk-reset ()
+  (dotimes (i +avm2-blk-cap+)
+    (setf (aref *avm2-blk-cb* i) 0
+          (aref *avm2-blk-pc* i) 0
+          (aref *avm2-blk-endpc* i) 0
+          (aref *avm2-blk-insns* i) 0
+          (aref *avm2-blk-entry* i) #xFFFFFFFF
+          (aref *avm2-blk-maxloc* i) 0
+          (aref *avm2-blk-spmin* i) 0
+          (aref *avm2-blk-spmax* i) 0))
+  (setq *avm2-blk-hits* 0 *avm2-blk-misses* 0 *avm2-blk-bails* 0 *avm2-blk-insns-run* 0)
+  nil)
+
+(defun avm2-blk-hash (cb pc)
+  (declare (type u64 cb) (type u32 pc))
+  (logand (logxor (wrap 32 (ash cb -2)) (wrap 32 (* pc #x9E3779B1))) +avm2-blk-mask+))
+
+(defun avm2-blk-slot (cb pc)
+  (declare (type u64 cb) (type u32 pc))
+  (let ((h (avm2-blk-hash cb pc))
+        (probes 0))
+    (declare (type u32 h probes))
+    (loop while (< probes 8) do
+      (let ((idx (logand (+ h probes) +avm2-blk-mask+)))
+        (declare (type u32 idx))
+        (when (and (= (aref *avm2-blk-cb* idx) cb)
+                   (= (aref *avm2-blk-pc* idx) pc))
+          (return-from avm2-blk-slot idx))
+        (when (= (aref *avm2-blk-entry* idx) #xFFFFFFFF)
+          (return-from avm2-blk-slot idx)))
+      (incf probes))
+    h))
+
+(defun avm2-op-liftable-p (op)
+  "Fast predicate: can an AVM2 opcode OP start or extend a native stkrec block?"
+  (declare (type u8 op))
+  (or (= op #x20) (= op #x21) (= op #x24) (= op #x26) (= op #x27)
+      (= op #x29) (= op #x2A) (= op #x2B)
+      (= op #x62) (= op #x63)
+      (and (>= op #xD0) (<= op #xD7))
+      (= op #x97) (and (>= op #xA5) (<= op #xAA))
+      (= op #xC0) (= op #xC1) (= op #xC4)
+      (= op #xC5) (= op #xC6) (= op #xC7)))
+
+(defun avm2-blk-lift (cpu start-pc)
+  "Lift a straight-line pure stack/local/i32 AVM2 basic block starting at START-PC
+   into REC:*STK-IR-* and compile it via REC:STK-COMPILE-BLOCK.
+   Rollback-safety invariant: at most one guarded i32 op may appear after any
+   non-trivial mutation, and no guarded op may run after a slot below entry SP
+   or a local has been mutated."
+  (declare (type isa.avm2:avm2 cpu) (type u32 start-pc))
+  (let* ((cend (isa.avm2:avm2-cend cpu))
+         (cb (wrap 64 (isa.avm2:avm2-abc cpu)))
+         (pc start-pc)
+         (ninsns 0)
+         (maxloc 0)
+         (mutated 0)
+         (guarded 0)
+         (ok 1))
+    (declare (type u32 cend pc ninsns maxloc) (type u64 cb) (type u8 mutated guarded ok))
+    (rec:stk-ir-reset)
+    (with-isa (isa.avm2:avm2)
+      (loop while (and (= ok 1) (< pc cend) (< ninsns 24)) do
+        (let* ((op (mem 8 pc))
+               (len (isa.avm2::avm2-insn-len-of pc op cend)))
+          (declare (type u8 op) (type u32 len))
+          (when (or (= len 0) (> (+ pc len) cend)) (return))
+          (cond
+            ((= op #x20) ; pushnull
+             (if (= (rec:stk-ir-emit rec:+stk-op-push-const+ isa.avm2:+t-null+ 0 pc (wrap 8 len) isa.avm2:+t-int+) 0)
+                 (return) (progn (setq pc (+ pc len)) (incf ninsns))))
+            ((= op #x21) ; pushundefined
+             (if (= (rec:stk-ir-emit rec:+stk-op-push-const+ isa.avm2:+t-undef+ 0 pc (wrap 8 len) isa.avm2:+t-int+) 0)
+                 (return) (progn (setq pc (+ pc len)) (incf ninsns))))
+            ((= op #x24) ; pushbyte (s8)
+             (let ((v (wrap 64 (sext 8 (mem 8 (+ pc 1))))))
+               (if (= (rec:stk-ir-emit rec:+stk-op-push-const+ isa.avm2:+t-int+ v pc (wrap 8 len) isa.avm2:+t-int+) 0)
+                   (return) (progn (setq pc (+ pc len)) (incf ninsns)))))
+            ((= op #x26) ; pushtrue
+             (if (= (rec:stk-ir-emit rec:+stk-op-push-const+ isa.avm2:+t-bool+ 1 pc (wrap 8 len) isa.avm2:+t-int+) 0)
+                 (return) (progn (setq pc (+ pc len)) (incf ninsns))))
+            ((= op #x27) ; pushfalse
+             (if (= (rec:stk-ir-emit rec:+stk-op-push-const+ isa.avm2:+t-bool+ 0 pc (wrap 8 len) isa.avm2:+t-int+) 0)
+                 (return) (progn (setq pc (+ pc len)) (incf ninsns))))
+            ((= op #x29) ; pop
+             (if (= (rec:stk-ir-emit rec:+stk-op-pop+ 0 0 pc (wrap 8 len) isa.avm2:+t-int+) 0)
+                 (return) (progn (setq pc (+ pc len)) (incf ninsns))))
+            ((= op #x2A) ; dup
+             (if (= (rec:stk-ir-emit rec:+stk-op-dup+ 0 0 pc (wrap 8 len) isa.avm2:+t-int+) 0)
+                 (return) (progn (setq pc (+ pc len)) (incf ninsns))))
+            ((= op #x2B) ; swap
+             (if (or (/= guarded 0)
+                     (= (rec:stk-ir-emit rec:+stk-op-swap+ 0 0 pc (wrap 8 len) isa.avm2:+t-int+) 0))
+                 (return) (progn (setq mutated 1 pc (+ pc len)) (incf ninsns))))
+            ((and (>= op #xD0) (<= op #xD3)) ; getlocal_0..3
+             (let ((li (wrap 32 (- op #xD0))))
+               (when (> (+ li 1) maxloc) (setq maxloc (+ li 1)))
+               (if (= (rec:stk-ir-emit rec:+stk-op-local-get+ 0 (wrap 64 li) pc (wrap 8 len) isa.avm2:+t-int+) 0)
+                   (return) (progn (setq pc (+ pc len)) (incf ninsns)))))
+            ((= op #x62) ; getlocal u30
+             (let ((li (lib:abc-u30-at (+ pc 1) cend)))
+               (when (> (+ li 1) maxloc) (setq maxloc (+ li 1)))
+               (if (= (rec:stk-ir-emit rec:+stk-op-local-get+ 0 (wrap 64 li) pc (wrap 8 len) isa.avm2:+t-int+) 0)
+                   (return) (progn (setq pc (+ pc len)) (incf ninsns)))))
+            ((and (>= op #xD4) (<= op #xD7)) ; setlocal_0..3
+             (let ((li (wrap 32 (- op #xD4))))
+               (when (> (+ li 1) maxloc) (setq maxloc (+ li 1)))
+               (if (= (rec:stk-ir-emit rec:+stk-op-local-set+ 0 (wrap 64 li) pc (wrap 8 len) isa.avm2:+t-int+) 0)
+                   (return) (progn (setq mutated 1 pc (+ pc len)) (incf ninsns)))))
+            ((= op #x63) ; setlocal u30
+             (let ((li (lib:abc-u30-at (+ pc 1) cend)))
+               (when (> (+ li 1) maxloc) (setq maxloc (+ li 1)))
+               (if (= (rec:stk-ir-emit rec:+stk-op-local-set+ 0 (wrap 64 li) pc (wrap 8 len) isa.avm2:+t-int+) 0)
+                   (return) (progn (setq mutated 1 pc (+ pc len)) (incf ninsns)))))
+            ;; Guarded i32 ops: allowed only before any local-set/swap/previous guard mutates live state
+            ((or (= op #xC5) (= op #xC6) (= op #xC7)
+                 (= op #xA8) (= op #xA9) (= op #xAA)
+                 (= op #xA5) (= op #xA6) (= op #xA7)
+                 (= op #xC4) (= op #x97) (= op #xC0) (= op #xC1))
+             (when (or (/= mutated 0) (/= guarded 0)) (return))
+             (let ((irop (cond ((= op #xC5) rec:+stk-op-add-i32+)
+                               ((= op #xC6) rec:+stk-op-sub-i32+)
+                               ((= op #xC7) rec:+stk-op-mul-i32+)
+                               ((= op #xA8) rec:+stk-op-and-i32+)
+                               ((= op #xA9) rec:+stk-op-or-i32+)
+                               ((= op #xAA) rec:+stk-op-xor-i32+)
+                               ((= op #xA5) rec:+stk-op-shl-i32+)
+                               ((= op #xA6) rec:+stk-op-shr-i32+)
+                               ((= op #xA7) rec:+stk-op-ushr-i32+)
+                               ((= op #xC4) rec:+stk-op-neg-i32+)
+                               ((= op #x97) rec:+stk-op-not-i32+)
+                               ((= op #xC0) rec:+stk-op-inc-i32+)
+                               (t           rec:+stk-op-dec-i32+))))
+               (declare (type u8 irop))
+               (if (= (rec:stk-ir-emit irop 0 0 pc (wrap 8 len) isa.avm2:+t-int+) 0)
+                   (return)
+                   (progn (setq guarded 1 pc (+ pc len)) (incf ninsns)))))
+            (t (return))))))
+    ;; Only compile multi-instruction blocks (single-op blocks have no dispatch win)
+    (let ((slot (avm2-blk-slot cb start-pc))
+          (entry (if (>= ninsns 2)
+                     (rec:stk-compile-block cb start-pc isa.avm2:+t-int+ isa.avm2:+t-bool+)
+                     #xFFFFFFFF)))
+      (declare (type u32 slot entry))
+      (when (/= entry #xFFFFFFFF)
+        (setf (aref *avm2-blk-cb* slot) cb
+              (aref *avm2-blk-pc* slot) start-pc
+              (aref *avm2-blk-endpc* slot) pc
+              (aref *avm2-blk-insns* slot) ninsns
+              (aref *avm2-blk-maxloc* slot) maxloc
+              (aref *avm2-blk-spmin* slot) rec:*stk-sp-min*
+              (aref *avm2-blk-spmax* slot) rec:*stk-sp-max*
+              (aref *avm2-blk-entry* slot) entry))
+      (if (/= entry #xFFFFFFFF) slot #xFFFFFFFF))))
+
+(defun flash-avm2-run (cpu budget)
+  "Run AVM2 CPU for up to BUDGET instructions, executing compiled native basic blocks
+   from REC:HOST-STK-RUN where safe and falling back to ISA.AVM2:AVM2-STEP otherwise."
+  (declare (type isa.avm2:avm2 cpu) (type u32 budget))
+  (let ((done 0))
+    (declare (type u32 done))
+    (loop while (and (< done budget)
+                     (= (isa.avm2:avm2-halt cpu) isa.avm2:+halt-run+)
+                     (= (isa.avm2:avm2-exc cpu) 0)
+                     (= *gch-want* 0))
+          do
+      (let* ((pc (isa.avm2:avm2-pc cpu))
+             (cb (wrap 64 (isa.avm2:avm2-abc cpu)))
+             (cend (isa.avm2:avm2-cend cpu))
+             (ran 0))
+        (declare (type u32 pc cend ran) (type u64 cb))
+        (when (< pc cend)
+          (let* ((first-op (with-isa (isa.avm2:avm2) (mem 8 pc))))
+            (declare (type u8 first-op))
+            (when (avm2-op-liftable-p first-op)
+              (let* ((slot (avm2-blk-slot cb pc))
+                     (hit (and (= (aref *avm2-blk-cb* slot) cb)
+                               (= (aref *avm2-blk-pc* slot) pc)
+                               (/= (aref *avm2-blk-entry* slot) #xFFFFFFFF)))
+                     (entry (if hit (aref *avm2-blk-entry* slot) #xFFFFFFFF)))
+                (declare (type u32 slot entry))
+                (when (not hit)
+                  (incf *avm2-blk-misses*)
+                  (let ((new-slot (avm2-blk-lift cpu pc)))
+                    (declare (type u32 new-slot))
+                    (when (/= new-slot #xFFFFFFFF)
+                      (setq slot new-slot
+                            entry (aref *avm2-blk-entry* new-slot)))))
+                (when (/= entry #xFFFFFFFF)
+                  (let ((sp (wrap 32 (isa.avm2:avm2-sp cpu)))
+                        (lp (wrap 32 (isa.avm2:avm2-lp cpu)))
+                        (spmin (aref *avm2-blk-spmin* slot))
+                        (spmax (aref *avm2-blk-spmax* slot))
+                        (maxloc (aref *avm2-blk-maxloc* slot)))
+                    (declare (type u32 sp lp maxloc) (type s32 spmin spmax))
+                    (when (and (>= (+ (sext 32 sp) spmin) 0)
+                               (< (+ (sext 32 sp) spmax) 65536)
+                               (<= (+ lp maxloc) 65536))
+                      (let ((new-sp (rec:host-stk-run entry
+                                                      (isa.avm2:avm2-tags cpu)
+                                                      (isa.avm2:avm2-vals cpu)
+                                                      sp
+                                                      (isa.avm2:avm2-tags cpu)
+                                                      (isa.avm2:avm2-vals cpu)
+                                                      lp)))
+                        (declare (type u32 new-sp))
+                        (if (/= new-sp #xFFFFFFFF)
+                            (let ((ni (aref *avm2-blk-insns* slot)))
+                              (declare (type u32 ni))
+                              (setf (isa.avm2:avm2-sp cpu) (wrap 16 new-sp)
+                                    (isa.avm2:avm2-pc cpu) (aref *avm2-blk-endpc* slot)
+                                    (isa.avm2:avm2-npc cpu) (aref *avm2-blk-endpc* slot))
+                              (incf *avm2-blk-hits*)
+                              (setq *avm2-blk-insns-run* (+ *avm2-blk-insns-run* ni)
+                                    done (+ done ni)
+                                    ran 1))
+                            (incf *avm2-blk-bails*))))))))))
+        (when (= ran 0)
+          (isa.avm2:avm2-step cpu)
+          (incf done))))
+    done))
+
+(defun rt-slice-stk (n)
+  "Like RT-SLICE, dispatching AVM2 execution through FLASH-AVM2-RUN (native stkrec blocks)."
+  (declare (type u32 n))
+  (cond ((/= *rt-vm* +vm-avm2+) (rt-slice n))
+        (t
+         (let ((played 0)
+               (spent 0)
+               (going 1))
+           (declare (type u32 played spent) (type u8 going))
+           (when (or (/= (isa.avm2:avm2-halt *rt-avm2*) isa.avm2:+halt-run+) (= *rt-doc-done* 0))
+             (setq played (movie-run))
+             (let ((fps (ash (mem-read 32 (+ +rt-swfix+ swf-ix-fps)) -8)))
+               (declare (type u32 fps))
+               (setq *timer-clock* (wrap 32 (+ *timer-clock*
+                                               (if (> fps 0) (floor 1000 fps) 33)))
+                     *hle-ef-frame* 0)))
+           (loop while (and (= going 1) (= *rt-stop* +rt-ok+) (< spent n)) do
+             (setq going 0)
+             (rt-gc-point *rt-avm2*)
+             (let ((h (isa.avm2:avm2-halt *rt-avm2*)))
+               (declare (type u8 h))
+               (cond
+                 ((= h isa.avm2:+halt-run+)
+                  (let ((k (flash-avm2-run *rt-avm2* (- n spent))))
+                    (declare (type u32 k))
+                    (setq spent (+ spent k))
+                    (when (/= (isa.avm2:avm2-exc *rt-avm2*) 0)
+                      (rt-handle-avm2 *rt-avm2*))
+                    (when (= *rt-stop* +rt-ok+)
+                      (cond ((= (isa.avm2:avm2-halt *rt-avm2*) isa.avm2:+halt-run+)
+                             (setq going 1))
+                            ((= (isa.avm2:avm2-halt *rt-avm2*) isa.avm2:+halt-return+)
+                             (when (= (rt-avm2-returned *rt-avm2*) 1)
+                               (setq going 1)))
+                            (t (vm2-report-uncaught *rt-avm2*)
+                               (setq going 1))))))
+                 ((= h isa.avm2:+halt-return+)
+                  (when (= (rt-avm2-returned *rt-avm2*) 1)
+                    (setq going 1)))
+                 (t nil))))
+           (if (and (= spent 0) (/= played 0)) 1 spent)))))
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (export '(rt-slice-stk flash-avm2-run avm2-blk-reset
+            *avm2-blk-hits* *avm2-blk-misses* *avm2-blk-bails* *avm2-blk-insns-run*)))

@@ -102,8 +102,9 @@
                        (vals (simple-array (unsigned-byte 64) (65536)))
                        (sp u32)
                        (locals-t (simple-array (unsigned-byte 8) (65536)))
-                       (locals-v (simple-array (unsigned-byte 64) (65536)))) u32
-  (declare (ignore entry tags vals sp locals-t locals-v))
+                       (locals-v (simple-array (unsigned-byte 64) (65536)))
+                       (locals-off u32)) u32
+  (declare (ignore entry tags vals sp locals-t locals-v locals-off))
   #xFFFFFFFF)
 
 (defconstant +rec-aot-cache-cap+ 2097152 "2 MiB static staging buffer for persistent guest AOT code cache")

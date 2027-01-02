@@ -138,6 +138,65 @@ if(xspe_rec_pairs)
     endif()
 endif()
 
+# Guest-neutral stack/bytecode basic-block recompiler (src/rec/stkrec.lisp) for
+# interpreter-mode machines whose guests are stack VMs (XSPE_MACHINE_STKREC).
+# Uses only the active CPU host's emit<family>.lisp and a derived regmap: no
+# <guest><host> pair files and no plan search required.
+set(XSPE_STKREC_ACTIVE OFF)
+if(XSPE_MACHINE_STKREC AND NOT xspe_rec_pairs)
+    set(xspe_stk_family ${XSPE_CPU_HOST_REC_FAMILY_${XSPE_HOST}})
+    if(xspe_stk_family AND (xspe_stk_family STREQUAL "a64" OR xspe_stk_family STREQUAL "x86" OR xspe_stk_family STREQUAL "ppc")
+            AND EXISTS ${CMAKE_CURRENT_LIST_DIR}/emit${xspe_stk_family}.lisp)
+        set(_stk_host_kw ${XSPE_HOST})
+        if(_stk_host_kw STREQUAL "x86")
+            set(_stk_host_kw "x86-64")
+        endif()
+        set(_stk_regmap "${CMAKE_CURRENT_BINARY_DIR}/gen/rec/stk_${XSPE_HOST}_regmap.lisp")
+        file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/gen/rec")
+        file(WRITE "${_stk_regmap}"
+            ";;;; stk_${XSPE_HOST}_regmap.lisp - generated derived regmap for stack/bytecode recompiler\n"
+            ";;;; SPDX-License-Identifier: GPL-3.0-or-later\n"
+            "(in-package :rec)\n"
+            "(define-derived-regmap :stk :host :${_stk_host_kw})\n")
+        if(xspe_stk_family STREQUAL "a64")
+            set(_stk_isel ${XSPE_ISEL_A64})
+            if(NOT _stk_isel)
+                set(_stk_isel ${PROJECT_SOURCE_DIR}/src/isel/a64vec.lisp ${PROJECT_SOURCE_DIR}/src/isel/a64.lisp)
+            endif()
+            set(_stk_pre ${XSPE_A64} ${XSPE_CORE_ACCESSCOST} ${XSPE_CORE_FLAGCC} ${_stk_isel})
+        elseif(xspe_stk_family STREQUAL "x86")
+            set(_stk_pre ${XSPE_X86} ${XSPE_CORE_ACCESSCOST} ${XSPE_CORE_FLAGCC} ${XSPE_ISEL_X86})
+        else()
+            set(_stk_pre ${XSPE_PPC} ${XSPE_CORE_ACCESSCOST} ${XSPE_CORE_FLAGCC})
+        endif()
+        # Append only items not already present in XSPE_LISP (preserving existing order)
+        foreach(_f ${_stk_pre})
+            if(NOT _f IN_LIST XSPE_LISP AND EXISTS "${_f}")
+                list(APPEND XSPE_LISP "${_f}")
+            endif()
+        endforeach()
+        list(APPEND XSPE_LISP
+            ${CMAKE_CURRENT_LIST_DIR}/package.lisp
+            ${CMAKE_CURRENT_LIST_DIR}/regmap.lisp
+            ${_stk_regmap}
+            ${CMAKE_CURRENT_LIST_DIR}/hosts.lisp
+            ${CMAKE_CURRENT_LIST_DIR}/emit.lisp
+            ${CMAKE_CURRENT_LIST_DIR}/emitcore.lisp)
+        if(xspe_stk_family STREQUAL "x86")
+            list(APPEND XSPE_LISP ${PROJECT_SOURCE_DIR}/src/isa/x86/shortwords.lisp)
+        endif()
+        list(APPEND XSPE_LISP
+            ${CMAKE_CURRENT_LIST_DIR}/emit${xspe_stk_family}.lisp
+            ${CMAKE_CURRENT_LIST_DIR}/stkrec.lisp)
+        foreach(_f ${XSPE_MACHINE_STKREC_FILES})
+            if(EXISTS "${_f}")
+                list(APPEND XSPE_LISP "${_f}")
+            endif()
+        endforeach()
+        set(XSPE_STKREC_ACTIVE ON)
+    endif()
+endif()
+
 # a second recompiler in the same kit: XSPE_REC_SECOND its package, in place of REC, XSPE_REC_SECOND_LISP the
 # recompiler's files for it, XSPE_REC_SECOND_ISA and _ISEL what they need beside the kit's own (cmake/kit.cmake). Either
 # for a second host, whose code goes to a memory of its own: the Cell's SPU (spurun.lisp), the switch rec-spu, for the

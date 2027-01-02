@@ -48,7 +48,7 @@
          (sp-nat (if (= entry +code-full+)
                      #xFFFFFFFF
                      (host-stk-run entry *sa-tags-nat* *sa-vals-nat* sp-in
-                                   *sa-lt-nat* *sa-lv-nat*))))
+                                   *sa-lt-nat* *sa-lv-nat* 0))))
     (declare (type u32 entry sp-nat) (type s32 sp-ref))
     (when (= entry +code-full+)
       (setq *sa-fail* (+ *sa-fail* 1))

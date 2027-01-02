@@ -231,7 +231,7 @@
 (defun machine-run (until)
   (declare (type u64 until) (ignorable until))
   (input-frame)
-  (let ((k (with-time-bucket (:cpu) (rt-slice +slice+))))
+  (let ((k (with-time-bucket (:cpu) (rt-slice-stk +slice+))))
     (setq *flash-insns* (+ *flash-insns* k) *flash-slices* (+ *flash-slices* 1))
     (when (= *rt-vm* +vm-avm1+)
       (with-time-bucket-void (:draw)
@@ -252,6 +252,10 @@
 
 (defun machine-summary (real-us)
   (declare (type u64 real-us) (ignorable real-us))
-  (say 1 "run: instructions " (udec *flash-insns*)))
+  (say 1 "run: instructions " (udec *flash-insns*)
+       " stk-hits " (udec *avm2-blk-hits*)
+       " stk-misses " (udec *avm2-blk-misses*)
+       " stk-bails " (udec *avm2-blk-bails*)
+       " stk-insns " (udec *avm2-blk-insns-run*)))
 
 (define-machine-entry)

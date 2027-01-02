@@ -2123,9 +2123,9 @@ uint32_t CTIL_N(host_code_run_vu)(uint32_t entry, void *cpu) { return CTIL_N(hos
 /* 64-bit native memory kernels are not used on IA-32 DOS (caller falls back to software) */
 uint32_t CTIL_N(host_code_commit_kern)(const uint8_t *buf, uint32_t len) { (void)buf; (void)len; return CODE_FULL; }
 uint32_t CTIL_N(host_stk_run)(uint32_t entry, uint8_t *tags, uint64_t *vals, uint32_t sp,
-                              uint8_t *locals_t, uint64_t *locals_v)
+                              uint8_t *locals_t, uint64_t *locals_v, uint32_t locals_off)
 {
-	(void)entry; (void)tags; (void)vals; (void)sp; (void)locals_t; (void)locals_v;
+	(void)entry; (void)tags; (void)vals; (void)sp; (void)locals_t; (void)locals_v; (void)locals_off;
 	return 0xFFFFFFFFu;
 }
 uint32_t CTIL_N(host_code_epoch_kern)(void) { return 0; }

@@ -24,7 +24,7 @@
     #:+ent-key+ #:+ent-tag+ #:+ent-val+ #:+ent-size+
     #:+fn-code+ #:+fn-len+ #:+fn-flags+ #:+fn-nargs+ #:+fn-nregs+ #:+fn-params+ #:+fn-obj+ #:+fn-cp+ #:+fn-cplen+ #:+fn-scope+ #:+fn-header+ #:+fn-native+
     #:avm1-alloc #:avm1-make-str #:avm1-enter-fn #:avm1-make-obj #:avm1-obj-get #:avm1-obj-set #:avm1-str-eq #:avm1-str-lt
-    #:avm1-obj-count #:avm1-obj-del #:avm1-arr-length #:avm1-key-string #:avm1-obj-find
+    #:avm1-obj-count #:avm1-obj-del #:avm1-arr-length #:avm1-key-string #:avm1-obj-find #:avm1-obj-find-bytes
     #:avm1-obj-hole-p
     #:avm1-obj-set-proto #:avm1-reg-index #:avm1-capture-scope
     #:avm1-fn-props #:avm1-fn-init #:avm1-fn-native-p #:avm1-fn-proto-get #:avm1-prototype-of #:avm1-new-instance

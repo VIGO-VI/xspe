@@ -15611,27 +15611,7 @@
 (defun hle-obj-named-entry (obj ne nl)
   "entry address matching bytes NE/NL on AVM1 object OBJ, or 0 without allocating"
   (declare (type u32 obj ne nl))
-  (with-isa (isa.avm1:avm1)
-    (let ((cnt (mem 32 (+ obj isa.avm1:+obj-count+)))
-          (ents (mem 32 (+ obj isa.avm1:+obj-entries+)))
-          (i 0))
-      (declare (type u32 cnt ents i))
-      (loop while (< i cnt) do
-        (let* ((ent (+ ents (* i isa.avm1:+ent-size+)))
-               (ks (mem 32 (+ ent isa.avm1:+ent-key+))))
-          (declare (type u32 ent ks))
-          (when (and (/= ks 0)
-                     (= (mem 32 (+ ks isa.avm1:+str-len+)) nl))
-            (let ((j 0) (ok 1))
-              (declare (type u32 j ok))
-              (loop while (and (= ok 1) (< j nl)) do
-                (if (= (mem 8 (+ ks isa.avm1:+str-data+ j)) (mem-read 8 (+ ne j)))
-                    (setq j (+ j 1))
-                    (setq ok 0)))
-              (when (= ok 1)
-                (return-from hle-obj-named-entry ent)))))
-        (setq i (+ i 1)))))
-  0)
+  (isa.avm1:avm1-obj-find-bytes obj ne nl))
 
 (defun hle-movie-named (mid e)
   "store a named display entry as a property of its movie's clip object"

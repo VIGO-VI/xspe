@@ -226,6 +226,13 @@
   (declare (type u8 op))
   (and (>= op +stk-op-neg-i32+) (<= op +stk-op-dec-i32+)))
 
+(defun stk-ir-binary-f64-p (op)
+  (declare (type u8 op))
+  (and (>= op +stk-op-add-f64+) (<= op +stk-op-div-f64+)))
+
+(declaim (type u8 *stk-tag-num*))
+(defparameter *stk-tag-num* 255 "optional guest IEEE-754 f64 tag (255 = disabled)")
+
 (defun stk-ir-emit (op tag imm pc lenb tag-int)
   "Append IR instruction OP to the current block, folding adjacent i32 constants
    and push-const+dup/pop pairs (relaxations: immutable bytecode/constants).
@@ -409,7 +416,8 @@
             *stk-ir-len* *stk-sp-delta* *stk-sp-min* *stk-sp-max*
             *stk-ir-op* *stk-ir-tag* *stk-ir-lenb* *stk-ir-spoff* *stk-ir-imm* *stk-ir-pc*
             *stk-stat-blocks* *stk-stat-ops* *stk-stat-folded*
-            *stk-stat-hits* *stk-stat-misses* *stk-stat-bails*
+            *stk-stat-hits* *stk-stat-misses* *stk-stat-bails* *stk-tag-num*
             stk-stats-reset stk-cache-reset stk-cache-lookup stk-cache-put
             stk-ir-reset stk-ir-emit stk-ir-sp-effect stk-ir-fold-i32 stk-ir-exec-i32
+            stk-ir-binary-i32-p stk-ir-unary-i32-p stk-ir-binary-f64-p
             stk-compile-block host-stk-run)))

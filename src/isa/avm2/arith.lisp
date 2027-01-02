@@ -7,28 +7,31 @@
   (declare (type avm2 cpu) (type (unsigned-byte 32) a b))
   (with-isa (avm2)
     (let* ((la (if (= a 0) 0 (mem 32 (+ a +avm2-str-len+))))
-           (lb (if (= b 0) 0 (mem 32 (+ b +avm2-str-len+))))
-           (s (avm2-alloc-str cpu (wrap 32 (+ la lb)))))
-      (declare (type (unsigned-byte 32) la lb s))
-      (when (/= s 0)
-        (set-mem 32 (+ s +avm2-str-len+) (wrap 32 (+ la lb)))
-        (let ((i 0))
-          (declare (type (unsigned-byte 32) i))
-          (loop while (<= (+ i 8) la) do
-            (set-mem 64 (+ s +avm2-str-data+ i) (mem 64 (+ a +avm2-str-data+ i)))
-            (setq i (+ i 8)))
-          (loop while (< i la) do
-            (set-mem 8 (+ s +avm2-str-data+ i) (mem 8 (+ a +avm2-str-data+ i)))
-            (setq i (+ i 1)))
-          (setq i 0)
-          (loop while (<= (+ i 8) lb) do
-            (set-mem 64 (+ s +avm2-str-data+ la i) (mem 64 (+ b +avm2-str-data+ i)))
-            (setq i (+ i 8)))
-          (loop while (< i lb) do
-            (set-mem 8 (+ s +avm2-str-data+ la i) (mem 8 (+ b +avm2-str-data+ i)))
-            (setq i (+ i 1))))
-        (set-mem 8 (+ s +avm2-str-data+ la lb) 0))
-      s)))
+           (lb (if (= b 0) 0 (mem 32 (+ b +avm2-str-len+)))))
+      (declare (type (unsigned-byte 32) la lb))
+      (when (and (= la 0) (/= b 0)) (return-from avm2-concat-str b))
+      (when (and (= lb 0) (/= a 0)) (return-from avm2-concat-str a))
+      (let ((s (avm2-alloc-str cpu (wrap 32 (+ la lb)))))
+        (declare (type (unsigned-byte 32) s))
+        (when (/= s 0)
+          (set-mem 32 (+ s +avm2-str-len+) (wrap 32 (+ la lb)))
+          (let ((i 0))
+            (declare (type (unsigned-byte 32) i))
+            (loop while (<= (+ i 8) la) do
+              (set-mem 64 (+ s +avm2-str-data+ i) (mem 64 (+ a +avm2-str-data+ i)))
+              (setq i (+ i 8)))
+            (loop while (< i la) do
+              (set-mem 8 (+ s +avm2-str-data+ i) (mem 8 (+ a +avm2-str-data+ i)))
+              (setq i (+ i 1)))
+            (setq i 0)
+            (loop while (<= (+ i 8) lb) do
+              (set-mem 64 (+ s +avm2-str-data+ la i) (mem 64 (+ b +avm2-str-data+ i)))
+              (setq i (+ i 8)))
+            (loop while (< i lb) do
+              (set-mem 8 (+ s +avm2-str-data+ la i) (mem 8 (+ b +avm2-str-data+ i)))
+              (setq i (+ i 1))))
+          (set-mem 8 (+ s +avm2-str-data+ la lb) 0))
+        s))))
 
 (defun avm2-str-lt (a b)
   (declare (type (unsigned-byte 32) a b))

@@ -36,34 +36,62 @@
           (t 5))))
 
 (defmacro define-avm2-length ()
-  `(progn
-     (defun avm2-insn-len-of (pc op cend)
-       (declare (type (unsigned-byte 32) pc cend) (type (unsigned-byte 8) op))
-       (with-isa (avm2)
-         (case op
-           (,(avm2-opcodes-of :none) 1)
-           (,(append (avm2-opcodes-of :u8) (avm2-opcodes-of :s8)) 2)
-           (,(avm2-opcodes-of :s24) 4)
-           (,(avm2-opcodes-of :u30)
-            (wrap 32 (+ 1 (avm2-u30-len (+ pc 1) cend))))
-           (,(avm2-opcodes-of :u30x2)
-            (let ((l1 (avm2-u30-len (+ pc 1) cend)))
-              (declare (type (unsigned-byte 32) l1))
-              (wrap 32 (+ 1 l1 (avm2-u30-len (+ pc 1 l1) cend)))))
-           (,(avm2-opcodes-of :debug)
-            (let ((l1 (avm2-u30-len (+ pc 2) cend)))
-              (declare (type (unsigned-byte 32) l1))
-              (wrap 32 (+ 3 l1 (avm2-u30-len (+ pc 3 l1) cend)))))
-           (,(avm2-opcodes-of :switch)
-            (let ((cnt (abc-u30-at (+ pc 4) cend)))
-              (wrap 32 (+ (- *abc-pos* pc) (* 3 (+ 1 cnt))))))
-           (otherwise 1))))
-     (defun avm2-insn-length (cpu)
-       (declare (type avm2 cpu))
-       (with-isa (avm2)
-         (let ((pc (insn-pc)))
-           (declare (type (unsigned-byte 32) pc))
-           (avm2-insn-len-of pc (mem 8 pc) (avm2-cend cpu)))))))
+  (let ((lut (make-list 256 :initial-element 1)))
+    (dolist (r (avm2-optab))
+      (let* ((op (avm2-op-opcode r))
+             (code (case (avm2-op-ops r)
+                     (:none 1)
+                     ((:u8 :s8) 2)
+                     (:s24 4)
+                     (:u30 16)
+                     (:u30x2 17)
+                     (:debug 18)
+                     (:switch 19)
+                     (otherwise 1))))
+        (setf (nth op lut) code)))
+    `(progn
+       (defparameter *avm2-op-len-lut*
+         (make-array 256 :element-type '(unsigned-byte 8) :initial-contents ',lut))
+       (declaim (type (simple-array (unsigned-byte 8) (256)) *avm2-op-len-lut*))
+       (defun avm2-insn-len-of (pc op cend)
+         "Byte length of AVM2 instruction OP at PC (< CEND), driven by *AVM2-OP-LEN-LUT*."
+         (declare (type (unsigned-byte 32) pc cend) (type (unsigned-byte 8) op))
+         (let ((sh (aref *avm2-op-len-lut* op)))
+           (declare (type (unsigned-byte 8) sh))
+           (if (< sh 16)
+               sh
+               (with-isa (avm2)
+                 (cond
+                   ((= sh 16) ; :u30
+                    (let ((p1 (+ pc 1)))
+                      (declare (type (unsigned-byte 32) p1))
+                      (if (and (< p1 cend) (< (mem 8 p1) #x80))
+                          2
+                          (wrap 32 (+ 1 (avm2-u30-len p1 cend))))))
+                   ((= sh 17) ; :u30x2
+                    (let* ((p1 (+ pc 1))
+                           (l1 (if (and (< p1 cend) (< (mem 8 p1) #x80))
+                                   1
+                                   (avm2-u30-len p1 cend)))
+                           (p2 (+ p1 l1))
+                           (l2 (if (and (< p2 cend) (< (mem 8 p2) #x80))
+                                   1
+                                   (avm2-u30-len p2 cend))))
+                      (declare (type (unsigned-byte 32) p1 l1 p2 l2))
+                      (wrap 32 (+ 1 l1 l2))))
+                   ((= sh 18) ; :debug
+                    (let ((l1 (avm2-u30-len (+ pc 2) cend)))
+                      (declare (type (unsigned-byte 32) l1))
+                      (wrap 32 (+ 3 l1 (avm2-u30-len (+ pc 3 l1) cend)))))
+                   (t ; :switch
+                    (let ((cnt (abc-u30-at (+ pc 4) cend)))
+                      (wrap 32 (+ (- *abc-pos* pc) (* 3 (+ 1 cnt)))))))))))
+       (defun avm2-insn-length (cpu)
+         (declare (type avm2 cpu))
+         (with-isa (avm2)
+           (let ((pc (insn-pc)))
+             (declare (type (unsigned-byte 32) pc))
+             (avm2-insn-len-of pc (mem 8 pc) (avm2-cend cpu))))))))
 
 (define-avm2-length)
 

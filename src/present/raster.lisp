@@ -15,11 +15,11 @@
 (setq *sx-vk-raster* 1)
 
 (defconstant +raster-param-bytes+ 512)
-(defconstant +vkr-recs-total+ 88080384 "84 MiB dedicated batch records/states buffer (2 x 34 MiB slots + 16 MiB retained)")
-(defconstant +vkr-recs-slot+   35651584 "34 MiB per in-flight slot in recs buffer")
-(defconstant +vkr-recs-a+      33554432 "32 MiB primitive records sub-ring per slot")
+(defconstant +vkr-recs-total+ 121634816 "116 MiB dedicated batch records/states buffer (2 x 50 MiB slots + 16 MiB retained)")
+(defconstant +vkr-recs-slot+   52428800 "50 MiB per in-flight slot in recs buffer")
+(defconstant +vkr-recs-a+      50331648 "48 MiB primitive records sub-ring per slot")
 (defconstant +vkr-recs-b+      2097152 "2 MiB state blocks sub-ring per slot")
-(defconstant +vkr-recs-retained+ 71303168 "16 MiB retained static geometry pool after both in-flight slots")
+(defconstant +vkr-recs-retained+ 104857600 "16 MiB retained static geometry pool after both in-flight slots")
 (defconstant +vkr-recs-retained-words+ 4194304 "4M u32 words in retained static geometry pool")
 
 (declaim (type u8 *vkr-memory* *vkr-bits* *vkr-recs-open* *vkr-last-pass*

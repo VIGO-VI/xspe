@@ -15,9 +15,9 @@
 (setq *sx-vk-raster* 1)
 
 (defconstant +raster-param-bytes+ 512)
-(defconstant +vkr-recs-total+ 16777216 "16 MiB dedicated batch records/states buffer (2 x 8 MiB in-flight slots)")
-(defconstant +vkr-recs-slot+   8388608 "8 MiB per in-flight slot in recs buffer")
-(defconstant +vkr-recs-a+      6291456 "6 MiB primitive records sub-ring per slot")
+(defconstant +vkr-recs-total+ 33554432 "32 MiB dedicated batch records/states buffer (2 x 16 MiB in-flight slots)")
+(defconstant +vkr-recs-slot+   16777216 "16 MiB per in-flight slot in recs buffer")
+(defconstant +vkr-recs-a+      14680064 "14 MiB primitive records sub-ring per slot")
 (defconstant +vkr-recs-b+      2097152 "2 MiB state blocks sub-ring per slot")
 
 (declaim (type u8 *vkr-memory* *vkr-bits* *vkr-recs-open* *vkr-last-pass*

@@ -21,7 +21,8 @@
 (defconstant +vec2d-max-edges+ 262144)
 (defconstant +vec2d-max-fills+ 1024)
 (defconstant +vec2d-max-stops+ 16)
-(defconstant +vec2d-max-tex+ 1048576) ; 4 MiB flat texel arena inside 6 MiB recs slot
+(defconstant +vec2d-tex-chunk+ 1048576) ; 4 MiB chunk matching host-vkp-recs-put-pages
+(defconstant +vec2d-max-tex+ 2097152) ; 8 MiB flat texel arena inside 14 MiB recs slot
 (defconstant +vec2d-tile-shift+ 4) ; 16x16 pixel tiles
 (defconstant +vec2d-max-tiles+ 16384) ; covers up to 2048x2048
 (defconstant +vec2d-max-tile-rows+ 128) ; covers up to 2048 px height
@@ -87,7 +88,8 @@
                                   :element-type 'u32 :initial-element 0))
 (defvar *vec2d-fills* (make-array (* +vec2d-max-fills+ +vec2d-fill-words+)
                                   :element-type 'u32 :initial-element 0))
-(defvar *vec2d-tex* (make-array +vec2d-max-tex+ :element-type 'u32 :initial-element 0))
+(defvar *vec2d-tex* (make-array +vec2d-tex-chunk+ :element-type 'u32 :initial-element 0))
+(defvar *vec2d-tex-hi* (make-array +vec2d-tex-chunk+ :element-type 'u32 :initial-element 0))
 (defvar *vec2d-tile-head* (make-array +vec2d-max-tiles+ :element-type 'u32 :initial-element 0))
 (defvar *vec2d-tile-cnt* (make-array +vec2d-max-tiles+ :element-type 'u32 :initial-element 0))
 (defvar *vec2d-tile-cur* (make-array +vec2d-max-tiles+ :element-type 'u32 :initial-element 0))
@@ -615,7 +617,9 @@
   "write one #xAARRGGBB texel at offset OFF in the vec2d texel arena"
   (declare (type u32 off argb))
   (when (< off *vec2d-ntex*)
-    (setf (aref *vec2d-tex* off) argb))
+    (if (< off +vec2d-tex-chunk+)
+        (setf (aref *vec2d-tex* off) argb)
+        (setf (aref *vec2d-tex-hi* (- off +vec2d-tex-chunk+)) argb)))
   nil)
 
 (defun present-vec2d-bmp-fill (a b c d e f tex-off bw bh flags)
@@ -757,7 +761,7 @@
                         (* *vec2d-nedge* +vec2d-edge-words+)
                         (* *vec2d-nfill* +vec2d-fill-words+)
                         *vec2d-ntex*)
-                     917504)))
+                     2621440)))
     (when (= (vec2d-flush-and-replay) 1)
       (return-from present-vec2d-layer-fill 2)))
   1)
@@ -1032,7 +1036,14 @@
         (when (> ew 0) (present-raster-recs-put-pages ea *vec2d-edges* ew))
         (dotimes (i fw)
           (present-raster-recs-put32 (+ fa (* 4 i)) (aref *vec2d-fills* i)))
-        (when (> nt 0) (present-raster-recs-put-pages ta *vec2d-tex* nt))
+        (when (> nt 0)
+          (if (<= nt +vec2d-tex-chunk+)
+              (present-raster-recs-put-pages ta *vec2d-tex* nt)
+              (progn
+                (present-raster-recs-put-pages ta *vec2d-tex* +vec2d-tex-chunk+)
+                (present-raster-recs-put-pages (+ ta (* 4 +vec2d-tex-chunk+))
+                                               *vec2d-tex-hi*
+                                               (- nt +vec2d-tex-chunk+)))))
         (dotimes (ti ntiles)
           (present-raster-recs-put32 (+ tha (* 8 ti)) (aref *vec2d-tile-head* ti))
           (present-raster-recs-put32 (+ tha (* 8 ti) 4) (aref *vec2d-tile-cnt* ti)))

@@ -61,7 +61,10 @@
          (type u32 *vec2d-w* *vec2d-h* *vec2d-bg* *vec2d-nlayer* *vec2d-nedge* *vec2d-cpu-nedge-hi*
                *vec2d-nfill* *vec2d-ntex* *vec2d-tw* *vec2d-th* *vec2d-nti*
                *vec2d-nre* *vec2d-nrec* *vec2d-nse* *vec2d-ndl* *vec2d-nrlayer*
-               *vec2d-ret-used* *vec2d-ret-stage-n* *vec2d-ms-nl* *vec2d-ms-ne* *vec2d-last-image* *vec2d-dispatches*))
+               *vec2d-ret-used* *vec2d-ret-stage-n* *vec2d-ms-nl* *vec2d-ms-ne* *vec2d-last-image* *vec2d-dispatches*
+               *vec2d-prev-w* *vec2d-prev-h* *vec2d-prev-bg* *vec2d-prev-aa*
+               *vec2d-prev-nl* *vec2d-prev-nrl* *vec2d-prev-ne* *vec2d-prev-ewcpu* *vec2d-prev-nf* *vec2d-prev-valid*
+               *vec2d-prev-ret-used*))
 (defparameter *vec2d-open* 0)
 (defparameter *vec2d-active* 0)
 (defparameter *vec2d-culled-left* 0)
@@ -94,6 +97,17 @@
 (defparameter *vec2d-nre* 0)
 (defparameter *vec2d-last-image* 0)
 (defparameter *vec2d-dispatches* 0)
+(defparameter *vec2d-prev-w* 0)
+(defparameter *vec2d-prev-h* 0)
+(defparameter *vec2d-prev-bg* 0)
+(defparameter *vec2d-prev-aa* 0)
+(defparameter *vec2d-prev-nl* 0)
+(defparameter *vec2d-prev-nrl* 0)
+(defparameter *vec2d-prev-ne* 0)
+(defparameter *vec2d-prev-ewcpu* 0)
+(defparameter *vec2d-prev-nf* 0)
+(defparameter *vec2d-prev-valid* 0)
+(defparameter *vec2d-prev-ret-used* 0)
 (defparameter *vec2d-nrec* 0)
 (defparameter *vec2d-nse* 0)
 
@@ -124,6 +138,10 @@
 (defvar *vec2d-edge-s1* (make-array +vec2d-max-edges+ :element-type 's16 :initial-element -1))
 (defvar *vec2d-dl* (make-array (* +vec2d-max-layers+ 4) :element-type 'u32 :initial-element 0))
 (defvar *vec2d-rlayers* (make-array (* +vec2d-max-layers+ 10) :element-type 'u32 :initial-element 0))
+(defvar *vec2d-prev-layers* (make-array (* +vec2d-max-layers+ +vec2d-layer-words+) :element-type 'u32 :initial-element 0))
+(defvar *vec2d-prev-rlayers* (make-array (* +vec2d-max-layers+ 10) :element-type 'u32 :initial-element 0))
+(defvar *vec2d-prev-fills* (make-array (* +vec2d-max-fills+ +vec2d-fill-words+) :element-type 'u32 :initial-element 0))
+(defvar *vec2d-prev-edges* (make-array 65536 :element-type 'u32 :initial-element 0))
 (defvar *vec2d-ret-stage* (make-array 1048576 :element-type 'u32 :initial-element 0))
 (defvar *vec2d-zero-buf* (make-array 262144 :element-type 'u32 :initial-element 0))
 (declaim (type (simple-array s16 (#.+vec2d-max-edges+)) *vec2d-edge-s0* *vec2d-edge-s1*))
@@ -941,7 +959,7 @@
   "reset vec2d pipeline state"
   (setq *vec2d-open* 0 *vec2d-active* 0 *vec2d-pipe* 0 *vec2d-xform-pipe* 0
         *vec2d-bin-cnt-pipe* 0 *vec2d-bin-pfx-pipe* 0 *vec2d-bin-sct-pipe* 0
-        *vec2d-last-image* 0)
+        *vec2d-last-image* 0 *vec2d-prev-valid* 0)
   nil)
 
 (defun present-vec2d-present-cached ()
@@ -960,7 +978,7 @@
 
 (defun present-vec2d-geom-reset ()
   "reset retained static geometry allocator"
-  (setq *vec2d-ret-used* 0 *vec2d-ret-stage-n* 0)
+  (setq *vec2d-ret-used* 0 *vec2d-ret-stage-n* 0 *vec2d-prev-valid* 0)
   nil)
 
 (defun present-vec2d-geom-begin (count)
@@ -1767,6 +1785,58 @@
     (declare (type u32 w h nl nrl ne ew-cpu nf nt lw ew fw bg image use-gpu))
     (when (= image 0)
       (return-from vec2d-dispatch-batch 0))
+    ;; Exact single-batch frame dedup: if identical word-for-word to the last rendered frame,
+    ;; re-present *vec2d-last-image* with zero GPU dispatches and zero buffer zeroing.
+    (if (and (= end-frame 1) (= *vec2d-cont* 0) (= nt 0) (<= ew-cpu 65536))
+        (let ((same 0))
+          (declare (type u8 same))
+          (when (and (= *vec2d-prev-valid* 1)
+                     (/= *vec2d-last-image* 0)
+                     (= *vec2d-prev-w* w) (= *vec2d-prev-h* h)
+                     (= *vec2d-prev-bg* bg) (= *vec2d-prev-aa* *vec2d-aa*)
+                     (= *vec2d-prev-nl* nl) (= *vec2d-prev-nrl* nrl)
+                     (= *vec2d-prev-ne* ne) (= *vec2d-prev-ewcpu* ew-cpu)
+                     (= *vec2d-prev-nf* nf) (= *vec2d-prev-ret-used* *vec2d-ret-used*))
+            (setq same 1)
+            (let ((i 0))
+              (declare (type u32 i))
+              (loop while (and (= same 1) (< i lw)) do
+                (when (/= (aref *vec2d-layers* i) (aref *vec2d-prev-layers* i)) (setq same 0))
+                (setq i (+ i 1))))
+            (when (= same 1)
+              (let ((rlw (* nrl 10))
+                    (i 0))
+                (declare (type u32 rlw i))
+                (loop while (and (= same 1) (< i rlw)) do
+                  (when (/= (aref *vec2d-rlayers* i) (aref *vec2d-prev-rlayers* i)) (setq same 0))
+                  (setq i (+ i 1)))))
+            (when (= same 1)
+              (let ((i 0))
+                (declare (type u32 i))
+                (loop while (and (= same 1) (< i fw)) do
+                  (when (/= (aref *vec2d-fills* i) (aref *vec2d-prev-fills* i)) (setq same 0))
+                  (setq i (+ i 1)))))
+            (when (= same 1)
+              (let ((i 0))
+                (declare (type u32 i))
+                (loop while (and (= same 1) (< i ew-cpu)) do
+                  (when (/= (aref *vec2d-edges* i) (aref *vec2d-prev-edges* i)) (setq same 0))
+                  (setq i (+ i 1))))))
+          (when (= same 1)
+            (present-frame-end p *vec2d-last-image*)
+            (return-from vec2d-dispatch-batch 1))
+          (setq *vec2d-prev-w* w *vec2d-prev-h* h *vec2d-prev-bg* bg *vec2d-prev-aa* *vec2d-aa*
+                *vec2d-prev-nl* nl *vec2d-prev-nrl* nrl *vec2d-prev-ne* ne *vec2d-prev-ewcpu* ew-cpu
+                *vec2d-prev-nf* nf *vec2d-prev-ret-used* *vec2d-ret-used* *vec2d-prev-valid* 1)
+          (dotimes (i lw)
+            (setf (aref *vec2d-prev-layers* i) (aref *vec2d-layers* i)))
+          (dotimes (i (* nrl 10))
+            (setf (aref *vec2d-prev-rlayers* i) (aref *vec2d-rlayers* i)))
+          (dotimes (i fw)
+            (setf (aref *vec2d-prev-fills* i) (aref *vec2d-fills* i)))
+          (dotimes (i ew-cpu)
+            (setf (aref *vec2d-prev-edges* i) (aref *vec2d-edges* i))))
+        (setq *vec2d-prev-valid* 0))
     (when (and (= nrl 0) (= use-gpu 1) (= (vec2d-build-tiles-gpu-prep w h nl) 0))
       (setq use-gpu 0))
     (when (and (> nrl 0) (= use-gpu 1) (= (vec2d-build-tiles-gpu-prep w h nl) 0))

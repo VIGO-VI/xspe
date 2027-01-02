@@ -597,6 +597,12 @@
   "the method named by the atom A of the container (TAG, VAL), one that changes or looks for
    children -> 1, or 0 for another name"
   (declare (type isa.avm2:avm2 cpu) (type u8 tag) (type u64 val) (type u32 a nargs retp))
+  (when (or (/= tag isa.avm2:+t-obj+) (= val 0) (= a 0))
+    (return-from hle-avm2-tree-call 0))
+  (let ((c0 (mem-read 8 (+ a isa.avm2:+avm2-str-data+))))
+    (declare (type u8 c0))
+    (when (and (/= c0 97) (/= c0 114) (/= c0 103) (/= c0 115) (/= c0 99)) ; a, r, g, s, c
+      (return-from hle-avm2-tree-call 0)))
   (let* ((p (wrap 32 val)) (base (wrap 16 (- (isa.avm2:avm2-sp cpu) nargs 1)))
          (o (if (and (> nargs 0) (= (tag-at (+ base 1)) isa.avm2:+t-obj+)) (wrap 32 (val-at (+ base 1))) 0))
          (n 0) (i 0) (rt isa.avm2:+t-undef+) (rv 0)
@@ -604,8 +610,7 @@
          (named (b2i (or (= a (lit "removeChild")) (= a (lit "getChildIndex")) (= a (lit "setChildIndex"))
                          (= a (lit "swapChildren"))))))
     (declare (type u32 p o n i add named) (type u16 base) (type u8 rt) (type u64 rv))
-    (when (or (/= tag isa.avm2:+t-obj+) (= p 0)
-              (and (= add 0) (= named 0) (/= a (lit "removeChildAt")) (/= a (lit "getChildAt"))
+    (when (or (and (= add 0) (= named 0) (/= a (lit "removeChildAt")) (/= a (lit "getChildAt"))
                    (/= a (lit "contains")) (/= a (lit "removeChildren")) (/= a (lit "swapChildrenAt")))
               (= (tree-obj-p p (api-class "DisplayObjectContainer")) 0))
       (return-from hle-avm2-tree-call 0))

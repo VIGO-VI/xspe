@@ -54,8 +54,12 @@
 (defun hle-bdbits-call (cpu tag val a nargs base)
   "the native method A of (TAG, VAL) -> 1 with the result in *RT-FIND-TAG* and *RT-FIND-VAL*, or 0"
   (declare (type isa.avm2:avm2 cpu) (type u8 tag) (type u64 val) (type u32 a nargs) (type u16 base))
-  (when (or (/= tag isa.avm2:+t-obj+) (= val 0) (= *hle-bitmapdata-class* 0))
+  (when (or (/= tag isa.avm2:+t-obj+) (= val 0) (= a 0) (= *hle-bitmapdata-class* 0))
     (return-from hle-bdbits-call 0))
+  (let ((c0 (mem-read 8 (+ a isa.avm2:+avm2-str-data+))))
+    (declare (type u8 c0))
+    (when (and (/= c0 103) (/= c0 99) (/= c0 115) (/= c0 112)) ; g, c, s, p
+      (return-from hle-bdbits-call 0)))
   (let ((o (wrap 32 val)) (r 0) (v 0) (n 0) (clear 0)
         (op (cond ((= a (lit "getPixels")) 1) ((= a (lit "copyPixelsToByteArray")) 2) ((= a (lit "setPixels")) 3)
                   ((= a (lit "getVector")) 4) ((= a (lit "setVector")) 5) ((= a (lit "perlinNoise")) 6) (t 0))))

@@ -421,16 +421,51 @@
 ;;; ---- shape records ------------------------------------------------------
 
 (defun sh-un (eb bp n)
-  "N unsigned MSB-first bits at bit BP of EB"
+  "N unsigned MSB-first bits at bit BP of EB (inline 1..2 byte fast path)"
   (declare (type u32 eb bp n))
-  (if (or (= n 0) (>= n 32))
-      (swf-read-sbits eb bp n)
-      (logand (swf-read-sbits eb bp n) (- (ash 1 n) 1))))
+  (let ((bo (logand bp 7))
+        (addr (+ eb (ash bp -3))))
+    (declare (type u32 bo addr))
+    (cond ((= n 0) 0)
+          ((<= (+ bo n) 8)
+           (logand (ash (wrap 32 (mem-read 8 addr)) (- (sext 32 (- 8 (+ bo n)))))
+                   (- (ash 1 n) 1)))
+          ((<= (+ bo n) 16)
+           (let ((raw (logior (ash (wrap 32 (mem-read 8 addr)) 8)
+                              (wrap 32 (mem-read 8 (+ addr 1))))))
+             (declare (type u32 raw))
+             (logand (ash raw (- (sext 32 (- 16 (+ bo n)))))
+                     (- (ash 1 n) 1))))
+          ((>= n 32)
+           (swf-read-sbits eb bp n))
+          (t
+           (logand (swf-read-sbits eb bp n) (- (ash 1 n) 1))))))
 
 (defun sh-sg (eb bp n)
-  "N signed MSB-first bits at bit BP of EB"
+  "N signed MSB-first bits at bit BP of EB (inline 1..2 byte fast path)"
   (declare (type u32 eb bp n))
-  (sext 32 (swf-read-sbits eb bp n)))
+  (let ((bo (logand bp 7))
+        (addr (+ eb (ash bp -3))))
+    (declare (type u32 bo addr))
+    (cond ((= n 0) 0)
+          ((<= (+ bo n) 8)
+           (let* ((sh (- 8 (+ bo n)))
+                  (raw (logand (ash (wrap 32 (mem-read 8 addr)) (- (sext 32 sh)))
+                               (- (ash 1 n) 1)))
+                  (lsh (- 32 n)))
+             (declare (type u32 sh raw lsh))
+             (ash (sext 32 (wrap 32 (ash raw lsh))) (- (sext 32 lsh)))))
+          ((<= (+ bo n) 16)
+           (let* ((sh (- 16 (+ bo n)))
+                  (w (logior (ash (wrap 32 (mem-read 8 addr)) 8)
+                             (wrap 32 (mem-read 8 (+ addr 1)))))
+                  (raw (logand (ash w (- (sext 32 sh)))
+                               (- (ash 1 n) 1)))
+                  (lsh (- 32 n)))
+             (declare (type u32 sh w raw lsh))
+             (ash (sext 32 (wrap 32 (ash raw lsh))) (- (sext 32 lsh)))))
+          (t
+           (sext 32 (swf-read-sbits eb bp n))))))
 
 (defun sh-color (p alpha cx-base)
   "a colour at P (RGB, or RGBA when ALPHA), after the CXFORM at CX-BASE

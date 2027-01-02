@@ -235,13 +235,14 @@
 
 ;;; ---- strings and atoms --------------------------------------------------
 
-(declaim (type u32 *atom-tab* *atom-cap* *atom-n* *str-tmp* *lit-cache-tab*))
+(declaim (type u32 *atom-tab* *atom-cap* *atom-n* *str-tmp* *lit-cache-tab* *atom-gen*))
 (defparameter *atom-tab* 0)             ; open-addressed table of atom addresses
 (defparameter *atom-cap* 0)             ; a power of two
 (defparameter *atom-n* 0)
 (defparameter *str-tmp* 0)              ; 256 bytes where a literal is spelled
 (defconstant +avm2-lit-cache-cap+ 4096)
 (defparameter *lit-cache-tab* 0)        ; *atom-tab* value for which *avm2-lit-cache* is valid
+(defparameter *atom-gen* 1)             ; bumped on reset/sweep so multiname caches never hold stale atoms
 (defparameter *avm2-lit-cache* (make-array +avm2-lit-cache-cap+ :element-type 'u32 :initial-element 0))
 
 (defun avm2-lit-cache-clear ()
@@ -262,7 +263,8 @@
 
 (defun avm2-atom-reset ()
   "forget the atoms, which belong to one heap"
-  (setq *atom-tab* 0 *atom-cap* 0 *atom-n* 0 *str-tmp* 0 *lit-cache-tab* 0)
+  (setq *atom-tab* 0 *atom-cap* 0 *atom-n* 0 *str-tmp* 0 *lit-cache-tab* 0
+        *atom-gen* (wrap 32 (+ *atom-gen* 1)))
   1)
 
 (defun avm2-hash-bytes (ea len)
@@ -283,7 +285,8 @@
 
 (defun avm2-atom-sweep ()
   "in a collection, after GCH-TRACE: drop the atoms that nothing else keeps"
-  (setq *lit-cache-tab* 0)
+  (setq *lit-cache-tab* 0
+        *atom-gen* (wrap 32 (+ *atom-gen* 1)))
   (with-isa (avm2)
     (let ((mask (- *atom-cap* 1)) (i 0))
       (declare (type u32 mask i))

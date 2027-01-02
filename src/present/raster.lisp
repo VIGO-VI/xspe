@@ -563,6 +563,9 @@
 (defmacro present-raster-recs-put-span (at words count)
   "COUNT words from the start of WORDS into the records' buffer at byte AT, in one copy"
   `(host-vkp-recs-put-span ,at ,words 0 ,count))
+(defmacro present-raster-recs-put-pages (at words count)
+  "COUNT words from the start of 1048576-word WORDS into the records' buffer at byte AT, in one copy"
+  `(host-vkp-recs-put-pages ,at ,words 0 ,count))
 
 (defun present-raster-recs-word (at)
   "u32 word index into binding 3 of recs byte offset AT"

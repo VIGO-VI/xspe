@@ -749,7 +749,10 @@
 (defhost host-vkp-recs-put-span ((offset u32) (words (simple-array (unsigned-byte 32) (262144))) (from u32) (count u32)) nil
   (declare (ignore words))
   nil)
-(storeless-hosts host-vkp-recs-put32 host-vkp-recs-put-span)
+(defhost host-vkp-recs-put-pages ((offset u32) (words (simple-array (unsigned-byte 32) (1048576))) (from u32) (count u32)) nil
+  (declare (ignore words))
+  nil)
+(storeless-hosts host-vkp-recs-put32 host-vkp-recs-put-span host-vkp-recs-put-pages)
 
 ;; the bytes from an upload chunk's start that a shader's bulk data (binding 3) reaches: the chunk's, or
 ;; the device's maxStorageBufferRange when that is less

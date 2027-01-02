@@ -8975,6 +8975,11 @@ void CTIL_N(host_vkp_recs_put_span)(uint32_t offset, const uint32_t *words, uint
 	memcpy(P.recs_ptr + offset, words + from, (size_t)bytes);
 }
 
+void CTIL_N(host_vkp_recs_put_pages)(uint32_t offset, const uint32_t *words, uint32_t from, uint32_t count)
+{
+	CTIL_N(host_vkp_recs_put_span)(offset, words, from, count);
+}
+
 uint64_t CTIL_N(host_vkp_raster_layout)(void)
 {
 	return (uint64_t)(uintptr_t)P.raster_layout;

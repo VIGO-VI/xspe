@@ -507,6 +507,7 @@ static struct {
 	uint8_t *recs_ptr;
 	uint32_t recs_size;
 	uint32_t recs_kind;
+	uint32_t recs_uma;
 	uint32_t raster_data_range;        /* binding 3's bytes from a chunk's start: the chunk (make_upload
 	                                      keeps a chunk within maxStorageBufferRange), less only when
 	                                      that range is under UPLOAD_SIZE / UPLOAD_CHUNKS */
@@ -8912,6 +8913,28 @@ int32_t CTIL_N(host_vkp_recs_open)(uint32_t size, uint32_t kind)
 	}
 	P.recs_size = size;
 	P.recs_kind = kind;
+	P.recs_uma = 0u;
+	{
+		VkPhysicalDeviceProperties props;
+		VkPhysicalDeviceMemoryProperties mp;
+		VkMemoryRequirements req;
+		VkMemoryPropertyFlags uma_bits = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT |
+			VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
+		vkGetPhysicalDeviceProperties(P.pd, &props);
+		vkGetPhysicalDeviceMemoryProperties(P.pd, &mp);
+		vkGetBufferMemoryRequirements(P.dev, P.recs_buf, &req);
+		if (props.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU ||
+		    props.deviceType == VK_PHYSICAL_DEVICE_TYPE_CPU) {
+			uint32_t mi;
+			for (mi = 0; mi < mp.memoryTypeCount; mi++) {
+				if ((req.memoryTypeBits & (1u << mi)) &&
+				    (mp.memoryTypes[mi].propertyFlags & uma_bits) == uma_bits) {
+					P.recs_uma = 1u;
+					break;
+				}
+			}
+		}
+	}
 	for (i = 0; i < P.up_n; i++) {
 		uint32_t nw = 3;
 		memset(&ai, 0, sizeof ai);

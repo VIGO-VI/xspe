@@ -366,42 +366,25 @@
   nil)
 
 (defun shape-curve (x0 y0 cx cy x1 y1 f0 f1 ln)
-  "a quadratic curve, flattened into 8 straight edges"
+  "a quadratic curve, flattened into 8 straight edges with exact s64 RTZ /64"
   (declare (type s32 x0 y0 cx cy x1 y1) (type u16 f0 f1 ln))
-  (let ((px x0) (py y0))
-    (declare (type s32 px py))
+  (let ((px x0)
+        (py y0)
+        (x0l (sext 32 x0)) (y0l (sext 32 y0))
+        (cxl (sext 32 cx)) (cyl (sext 32 cy))
+        (x1l (sext 32 x1)) (y1l (sext 32 y1)))
+    (declare (type s32 px py) (type s64 x0l y0l cxl cyl x1l y1l))
     (dotimes (k 8)
-      (let* ((tt (int-to-f :f64 :rne (+ k 1)))
-             (u (- 8 (+ k 1)))
-             (uf (int-to-f :f64 :rne u))
-             (qx (fcvt-to-int :f64 :rtz
-                              (fdiv :f64 :rne
-                                    (fadd :f64 :rne
-                                          (fadd :f64 :rne
-                                                (fmul :f64 :rne (fmul :f64 :rne uf uf)
-                                                      (int-to-f :f64 :rne x0))
-                                                (fmul :f64 :rne
-                                                      (fmul :f64 :rne (fconst :f64 2.0)
-                                                            (fmul :f64 :rne uf tt))
-                                                      (int-to-f :f64 :rne cx)))
-                                          (fmul :f64 :rne (fmul :f64 :rne tt tt)
-                                                (int-to-f :f64 :rne x1)))
-                                    (fconst :f64 64.0))
-                              -2147483648 2147483647))
-             (qy (fcvt-to-int :f64 :rtz
-                              (fdiv :f64 :rne
-                                    (fadd :f64 :rne
-                                          (fadd :f64 :rne
-                                                (fmul :f64 :rne (fmul :f64 :rne uf uf)
-                                                      (int-to-f :f64 :rne y0))
-                                                (fmul :f64 :rne
-                                                      (fmul :f64 :rne (fconst :f64 2.0)
-                                                            (fmul :f64 :rne uf tt))
-                                                      (int-to-f :f64 :rne cy)))
-                                          (fmul :f64 :rne (fmul :f64 :rne tt tt)
-                                                (int-to-f :f64 :rne y1)))
-                                    (fconst :f64 64.0))
-                              -2147483648 2147483647)))
+      (let* ((t1 (the s64 (+ k 1)))
+             (u1 (the s64 (- 8 t1)))
+             (a (the s64 (* u1 u1)))
+             (b (the s64 (* 2 u1 t1)))
+             (c (the s64 (* t1 t1)))
+             (sx (the s64 (+ (+ (* a x0l) (* b cxl)) (* c x1l))))
+             (sy (the s64 (+ (+ (* a y0l) (* b cyl)) (* c y1l))))
+             (qx (the s32 (if (< sx 0) (- (ash (- sx) -6)) (ash sx -6))))
+             (qy (the s32 (if (< sy 0) (- (ash (- sy) -6)) (ash sy -6)))))
+        (declare (type s64 t1 u1 a b c sx sy) (type s32 qx qy))
         (shape-edge px py qx qy f0 f1 ln)
         (setq px qx py qy))))
   nil)

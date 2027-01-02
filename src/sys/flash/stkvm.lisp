@@ -392,8 +392,10 @@
                           (cur-slot slot)
                           (cur-entry entry)
                           (cur-pc pc)
+                          (last-slot +avm2-blk-empty+)
+                          (last-taken 0)
                           (chained 0))
-                      (declare (type u32 sp lp cur-slot cur-entry cur-pc chained))
+                      (declare (type u32 sp lp cur-slot cur-entry cur-pc last-slot last-taken chained))
                       (loop
                         (let ((spmin (aref *avm2-blk-spmin* cur-slot))
                               (spmax (aref *avm2-blk-spmax* cur-slot))
@@ -423,10 +425,8 @@
                                       done (+ done ni)
                                       sp ret-sp
                                       cur-pc next-pc
-                                      prev-slot cur-slot
-                                      prev-taken taken
-                                      prev-pc next-pc
-                                      prev-cb cb
+                                      last-slot cur-slot
+                                      last-taken taken
                                       chained 1
                                       ran 1)
                                 (if (and (< done budget)
@@ -445,9 +445,13 @@
                                           (and (>= nb 64) (> nb (* nh 4))))
                                   (setf (aref *avm2-blk-entry* cur-slot) +avm2-blk-reject+))
                                 (incf *avm2-blk-bails*)
-                                (setq prev-slot +avm2-blk-empty+)
+                                (setq last-slot +avm2-blk-empty+)
                                 (return)))))
                       (when (/= chained 0)
+                        (setq prev-slot last-slot
+                              prev-taken last-taken
+                              prev-pc cur-pc
+                              prev-cb cb)
                         (setf (isa.avm2:avm2-sp cpu) (wrap 16 sp)
                               (isa.avm2:avm2-pc cpu) cur-pc
                               (isa.avm2:avm2-npc cpu) cur-pc)))))))))

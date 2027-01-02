@@ -9003,6 +9003,11 @@ void CTIL_N(host_vkp_recs_put_pages)(uint32_t offset, const uint32_t *words, uin
 	CTIL_N(host_vkp_recs_put_span)(offset, words, from, count);
 }
 
+uint32_t CTIL_N(host_vkp_recs_uma_p)(void)
+{
+	return P.recs_uma;
+}
+
 uint64_t CTIL_N(host_vkp_raster_layout)(void)
 {
 	return (uint64_t)(uintptr_t)P.raster_layout;

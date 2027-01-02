@@ -256,6 +256,7 @@ int32_t CTIL_N(host_vkp_recs_open)(uint32_t size, uint32_t kind);
 void CTIL_N(host_vkp_recs_put32)(uint32_t offset, uint32_t value);
 void CTIL_N(host_vkp_recs_put_span)(uint32_t offset, const uint32_t *words, uint32_t from, uint32_t count);
 void CTIL_N(host_vkp_recs_put_pages)(uint32_t offset, const uint32_t *words, uint32_t from, uint32_t count);
+uint32_t CTIL_N(host_vkp_recs_uma_p)(void);
 uint32_t CTIL_N(host_vkp_shader_int64)(void);
 uint32_t CTIL_N(host_vkp_image_cube_array)(void);
 uint32_t CTIL_N(host_vkp_tess_ok)(void);

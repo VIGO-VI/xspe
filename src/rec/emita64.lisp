@@ -1760,7 +1760,7 @@
            (setq has-guard 1))
           ((= op +stk-op-swap+)
            (setq has-swap 1))
-          ((= op +stk-op-local-set+)
+          ((and (= op +stk-op-local-set+) (<= nsaved 4))
            (let ((li (wrap 32 im))
                  (seen 0))
              (declare (type u32 li) (type u8 seen))

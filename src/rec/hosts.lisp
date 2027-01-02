@@ -98,11 +98,11 @@
 ;;   uint32_t block(uint8_t *tags, uint64_t *vals, uint32_t sp, uint8_t *locals_t, uint64_t *locals_v)
 ;; Returns updated sp (>= 0) on completion, or #xFFFFFFFF on tag-guard bailout.
 (defhost host-stk-run ((entry u32)
-                       (tags (simple-array (unsigned-byte 8) (*)))
-                       (vals (simple-array (unsigned-byte 64) (*)))
+                       (tags (simple-array (unsigned-byte 8) (65536)))
+                       (vals (simple-array (unsigned-byte 64) (65536)))
                        (sp u32)
-                       (locals-t (simple-array (unsigned-byte 8) (*)))
-                       (locals-v (simple-array (unsigned-byte 64) (*)))) u32
+                       (locals-t (simple-array (unsigned-byte 8) (65536)))
+                       (locals-v (simple-array (unsigned-byte 64) (65536)))) u32
   (declare (ignore entry tags vals sp locals-t locals-v))
   #xFFFFFFFF)
 

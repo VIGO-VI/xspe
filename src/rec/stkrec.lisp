@@ -297,9 +297,7 @@
 (defun stk-ir-exec-i32 (tags vals sp-in tag-int tag-bool locals-t locals-v)
   "Execute the current IR block against caller-owned TAGS/VALS/LOCALS arrays.
    Returns final SP (or -1 on tag-guard bailout)."
-  (declare (type (simple-array u8 (*)) tags locals-t)
-           (type (simple-array u64 (*)) vals locals-v)
-           (type s32 sp-in) (type u8 tag-int tag-bool))
+  (declare (type s32 sp-in) (type u8 tag-int tag-bool))
   (let ((sp sp-in)
         (i 0)
         (n *stk-ir-len*))

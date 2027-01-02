@@ -62,6 +62,9 @@
 
 (defparameter *gch-size* (gch-u32-table *gch-size-list*))
 (defparameter *gch-count* (gch-u32-table (mapcar (lambda (s) (floor +gch-page+ s)) *gch-size-list*)))
+;; exact reciprocal ceil(2^32 / s) for every offset in [0, +gch-page+)
+(defparameter *gch-recip*
+  (gch-u32-table (mapcar (lambda (s) (ceiling (ash 1 32) s)) *gch-size-list*)))
 ;; the size class of N bytes, at (N+15)/16
 (defparameter *gch-class-of*
   (make-array 513 :element-type '(unsigned-byte 8)
@@ -328,9 +331,11 @@
               ((= what +gch-large+) (gch-mark-block p 0))
               ((= what +gch-tail+) (gch-mark-block (- p (aref *gch-span* p)) 0))
               (t
-               (let ((i (floor (logand off (- +gch-page+ 1)) (aref *gch-size* (- what 1)))))
-                 (declare (type u32 i))
-                 (when (< i (aref *gch-count* (- what 1))) (gch-mark-block p i))))))))
+               (let* ((cls (- what 1))
+                      (in-page (logand off (- +gch-page+ 1)))
+                      (i (wrap 32 (ash (* (wrap 64 in-page) (wrap 64 (aref *gch-recip* cls))) -32))))
+                 (declare (type u32 cls in-page i))
+                 (when (< i (aref *gch-count* cls)) (gch-mark-block p i))))))))
   nil)
 
 (defun gch-mark-range (ea bytes)

@@ -167,6 +167,8 @@
 (defconstant +nat-url+ 5)
 (defconstant +nat-sprite+ 6)
 (defconstant +nat-call-fn+ 7)
+(defconstant +nat-prim-1+ 8)
+(defconstant +nat-prim-2+ 9)
 
 ;;; string record (+0 len u32, +4 bytes...)
 (defconstant +str-len+ 0)
@@ -1307,7 +1309,7 @@
   (declare (type (unsigned-byte 8) tag) (type (unsigned-byte 64) val))
   (wrap 32 (avm1-to-i32 tag val)))
 
-(declare-pure avm1-to-i32 avm1-to-u32 avm1-obj-tag avm1-any-obj)
+(declare-pure avm1-to-f64 avm1-to-i32 avm1-to-u32 avm1-to-bool avm1-obj-tag avm1-any-obj)
 
 (defun avm1-to-bool (tag val)
   "1 if truthy, 0 if falsy [SWF19]"

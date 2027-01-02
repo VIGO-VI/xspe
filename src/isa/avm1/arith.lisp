@@ -3,13 +3,20 @@
 
 (in-package :isa.avm1)
 
-(defun avm1-push-f64 (cpu bits)
-  (declare (type avm1 cpu) (type (unsigned-byte 64) bits))
-  (push-tv +t-num+ bits))
+(defmacro avm1-push-f64 (cpu bits)
+  (declare (ignore cpu))
+  `(push-tv +t-num+ ,bits))
 
-(defun avm1-push-bool (cpu b)
-  (declare (type avm1 cpu) (type (unsigned-byte 1) b))
-  (push-tv +t-bool+ b))
+(defmacro avm1-push-bool (cpu b)
+  (declare (ignore cpu))
+  `(push-tv +t-bool+ ,b))
+
+(defmacro defavm1-num (name n &body body)
+  "an operation on the N top operands, which must be primitive"
+  `(defavm1 ,name
+     (if (= ,(if (= n 1) '(avm1-obj-tag (stack-tag -1)) '(avm1-any-obj (stack-tag -1) (stack-tag -2))) 1)
+         (raise :native :address ,(if (= n 1) '+nat-prim-1+ '+nat-prim-2+))
+         (progn ,@body))))
 
 (defun avm1-concat-str (cpu a b)
   "allocate string A || B -> string record addr, or 0 on OOM"
@@ -54,31 +61,31 @@
   0)
 
 ;;; SWF 4 numeric arithmetic
-(defavm1 action-add
+(defavm1-num action-add 2
   (let ((b (avm1-to-f64 (stack-tag -1) (stack-val -1)))
         (a (avm1-to-f64 (stack-tag -2) (stack-val -2))))
     (move-sp -2)
     (avm1-push-f64 cpu (fadd :f64 :rne a b))))
 
-(defavm1 action-subtract
+(defavm1-num action-subtract 2
   (let ((b (avm1-to-f64 (stack-tag -1) (stack-val -1)))
         (a (avm1-to-f64 (stack-tag -2) (stack-val -2))))
     (move-sp -2)
     (avm1-push-f64 cpu (fsub :f64 :rne a b))))
 
-(defavm1 action-multiply
+(defavm1-num action-multiply 2
   (let ((b (avm1-to-f64 (stack-tag -1) (stack-val -1)))
         (a (avm1-to-f64 (stack-tag -2) (stack-val -2))))
     (move-sp -2)
     (avm1-push-f64 cpu (fmul :f64 :rne a b))))
 
-(defavm1 action-divide
+(defavm1-num action-divide 2
   (let ((b (avm1-to-f64 (stack-tag -1) (stack-val -1)))
         (a (avm1-to-f64 (stack-tag -2) (stack-val -2))))
     (move-sp -2)
     (avm1-push-f64 cpu (fdiv :f64 :rne a b))))
 
-(defavm1 action-modulo
+(defavm1-num action-modulo 2
   (let* ((b (avm1-to-f64 (stack-tag -1) (stack-val -1)))
          (a (avm1-to-f64 (stack-tag -2) (stack-val -2)))
          (r (frem :f64 a b)))
@@ -87,37 +94,36 @@
                            r
                            (fadd :f64 :rne r (fcopysign :f64 b a))))))
 
-(defavm1 action-equals
+(defavm1-num action-equals 2
   (let ((b (avm1-to-f64 (stack-tag -1) (stack-val -1)))
         (a (avm1-to-f64 (stack-tag -2) (stack-val -2))))
     (move-sp -2)
     (avm1-push-bool cpu (feq :f64 a b))))
 
-(defavm1 action-less
+(defavm1-num action-less 2
   (let ((b (avm1-to-f64 (stack-tag -1) (stack-val -1)))
         (a (avm1-to-f64 (stack-tag -2) (stack-val -2))))
     (move-sp -2)
     (avm1-push-bool cpu (flt :f64 a b))))
 
-(defavm1 action-and
+(defavm1-num action-and 2
   (let ((b (avm1-to-bool (stack-tag -1) (stack-val -1)))
         (a (avm1-to-bool (stack-tag -2) (stack-val -2))))
     (move-sp -2)
     (avm1-push-bool cpu (logand a b))))
 
-(defavm1 action-or
+(defavm1-num action-or 2
   (let ((b (avm1-to-bool (stack-tag -1) (stack-val -1)))
         (a (avm1-to-bool (stack-tag -2) (stack-val -2))))
     (move-sp -2)
     (avm1-push-bool cpu (logior a b))))
 
-(defavm1 action-not
+(defavm1-num action-not 1
   (let ((a (avm1-to-bool (stack-tag -1) (stack-val -1))))
     (move-sp -1)
     (avm1-push-bool cpu (- 1 a))))
 
-(defavm1 action-to-integer
-  (when (= (avm1-obj-tag (stack-tag -1)) 1) (raise :native :address 1))
+(defavm1-num action-to-integer 1
   (let ((i (avm1-to-i32 (stack-tag -1) (stack-val -1))))
     (move-sp -1)
     (push-tv +t-int+ i)))
@@ -213,7 +219,7 @@
           ((= ta +t-str+) (avm1-push-bool cpu (avm1-str-eq (wrap 32 va) (wrap 32 vb))))
           (t (avm1-push-bool cpu (b2i (= va vb)))))))
 
-(defavm1 action-to-number
+(defavm1-num action-to-number 1
   (let ((d (avm1-to-f64 (stack-tag -1) (stack-val -1))))
     (move-sp -1)
     (avm1-push-f64 cpu d)))
@@ -229,53 +235,48 @@
               (raise :refused :address 1)
               (progn (move-sp -1) (push-tv +t-str+ s)))))))
 
-(defavm1 action-increment
+(defavm1-num action-increment 1
   (let ((d (avm1-to-f64 (stack-tag -1) (stack-val -1))))
     (move-sp -1)
     (avm1-push-f64 cpu (fadd :f64 :rne d #x3FF0000000000000))))
 
-(defavm1 action-decrement
+(defavm1-num action-decrement 1
   (let ((d (avm1-to-f64 (stack-tag -1) (stack-val -1))))
     (move-sp -1)
     (avm1-push-f64 cpu (fsub :f64 :rne d #x3FF0000000000000))))
 
 ;;; Bitwise operations (ToInt32 / ToUInt32)
-(defavm1 action-bit-and
-  (when (= (avm1-any-obj (stack-tag -1) (stack-tag -2)) 1) (raise :native :address 2))
+(defavm1-num action-bit-and 2
   (let ((b (avm1-to-i32 (stack-tag -1) (stack-val -1)))
         (a (avm1-to-i32 (stack-tag -2) (stack-val -2))))
     (move-sp -2)
     (push-tv +t-int+ (logand a b))))
 
-(defavm1 action-bit-or
-  (when (= (avm1-any-obj (stack-tag -1) (stack-tag -2)) 1) (raise :native :address 2))
+(defavm1-num action-bit-or 2
   (let ((b (avm1-to-i32 (stack-tag -1) (stack-val -1)))
         (a (avm1-to-i32 (stack-tag -2) (stack-val -2))))
     (move-sp -2)
     (push-tv +t-int+ (logior a b))))
 
-(defavm1 action-bit-xor
-  (when (= (avm1-any-obj (stack-tag -1) (stack-tag -2)) 1) (raise :native :address 2))
+(defavm1-num action-bit-xor 2
   (let ((b (avm1-to-i32 (stack-tag -1) (stack-val -1)))
         (a (avm1-to-i32 (stack-tag -2) (stack-val -2))))
     (move-sp -2)
     (push-tv +t-int+ (logxor a b))))
 
-(defavm1 action-bit-lshift
-  (when (= (avm1-any-obj (stack-tag -1) (stack-tag -2)) 1) (raise :native :address 2))
+(defavm1-num action-bit-lshift 2
   (let ((b (logand (avm1-to-u32 (stack-tag -1) (stack-val -1)) 31))
         (a (avm1-to-i32 (stack-tag -2) (stack-val -2))))
     (move-sp -2)
     (push-tv +t-int+ (wrap 32 (ash a b)))))
 
-(defavm1 action-bit-rshift
-  (when (= (avm1-any-obj (stack-tag -1) (stack-tag -2)) 1) (raise :native :address 2))
+(defavm1-num action-bit-rshift 2
   (let ((b (logand (avm1-to-u32 (stack-tag -1) (stack-val -1)) 31))
         (a (avm1-to-i32 (stack-tag -2) (stack-val -2))))
     (move-sp -2)
     (push-tv +t-int+ (wrap 32 (ash (sext 32 a) (- b))))))
 
-(defavm1 action-bit-urshift
+(defavm1-num action-bit-urshift 2
   (let ((b (logand (avm1-to-u32 (stack-tag -1) (stack-val -1)) 31))
         (a (avm1-to-u32 (stack-tag -2) (stack-val -2))))
     (move-sp -2)

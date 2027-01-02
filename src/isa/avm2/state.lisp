@@ -1067,7 +1067,7 @@
   (declare (type (unsigned-byte 8) tag) (type (unsigned-byte 64) val))
   (wrap 32 (avm2-to-i32 tag val)))
 
-(declare-pure avm2-to-i32 avm2-to-u32)
+(declare-pure avm2-to-f64 avm2-to-i32 avm2-to-u32 avm2-to-bool)
 
 (defun avm2-to-bool (tag val)
   (declare (type (unsigned-byte 8) tag) (type (unsigned-byte 64) val))

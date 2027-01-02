@@ -11,8 +11,10 @@
   :package :isa.avm1
   :sp "SP"
   :tag "TAG"
-  :coercions (("AVM1-TO-I32" . core::dyn-to-i32)
+  :coercions (("AVM1-TO-F64" . core::dyn-to-f64)
+              ("AVM1-TO-I32" . core::dyn-to-i32)
               ("AVM1-TO-U32" . core::dyn-to-u32)
+              ("AVM1-TO-BOOL" . core::dyn-to-bool)
               ("AVM1-OBJ-TAG" . core::dyn-obj-tag)
               ("AVM1-ANY-OBJ" . core::dyn-any-obj))
   :default-width 64)

@@ -18,6 +18,7 @@
     #:+exc-none+ #:+exc-illegal+ #:+exc-unresolved+ #:+exc-native+ #:+exc-throw+ #:+exc-refused+
     #:+t-undef+ #:+t-null+ #:+t-bool+ #:+t-num+ #:+t-str+ #:+t-obj+ #:+t-arr+ #:+t-fn+ #:+t-int+ #:+t-super+ #:+t-acc+ #:+t-hole+
     #:+nat-trace+ #:+nat-timeline+ #:+nat-prop+ #:+nat-time+ #:+nat-url+ #:+nat-sprite+ #:+nat-call-fn+
+    #:+nat-prim-1+ #:+nat-prim-2+
     #:+str-len+ #:+str-data+ #:+str-header+
     #:+obj-proto+ #:+obj-count+ #:+obj-cap+ #:+obj-entries+ #:+obj-header+
     #:+ent-key+ #:+ent-tag+ #:+ent-val+ #:+ent-size+
@@ -35,7 +36,7 @@
     #:avm1-obj-prim #:avm1-obj-native-kind #:avm1-obj-native-tag
     #:avm1-obj-native-timep #:avm1-obj-native-dstr #:avm1-obj-native-val
     #:avm1-obj-set-native #:avm1-str-to-f64 #:avm1-obj-xml-p #:avm1-xml-node-str
-    #:avm1-to-f64 #:avm1-to-i32 #:avm1-to-u32 #:avm1-to-bool #:avm1-val-to-str
+    #:avm1-to-f64 #:avm1-to-i32 #:avm1-to-u32 #:avm1-to-bool #:avm1-obj-tag #:avm1-any-obj #:avm1-val-to-str
     #:avm1-interfaces-reset-range
     ;; step and run loop (exec.lisp)
     #:avm1-insn-length #:avm1-decode #:avm1-execute #:avm1-step #:avm1-run

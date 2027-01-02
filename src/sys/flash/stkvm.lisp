@@ -22,7 +22,7 @@
   :pc-bits 32
   :locals-in-stack nil)
 
-(defconstant +avm2-blk-cap+ 8192)
+(defconstant +avm2-blk-cap+ 32768)
 (defconstant +avm2-blk-mask+ (- +avm2-blk-cap+ 1))
 (defconstant +avm2-blk-empty+ #xFFFFFFFF)
 (defconstant +avm2-blk-reject+ #xFFFFFFFE)

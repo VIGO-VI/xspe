@@ -241,6 +241,26 @@
   (declare (type u8 op))
   (and (>= op +stk-op-br-eq-i32+) (<= op +stk-op-br-ge-i32+)))
 
+(defun stk-ir-needs-rollback-p ()
+  "1 if the current *STK-IR-* block contains both a guarded op and a local-set or swap, 0 otherwise."
+  (let ((n *stk-ir-len*)
+        (has-guard 0)
+        (has-mut 0))
+    (declare (type u32 n) (type u8 has-guard has-mut))
+    (dotimes (k n)
+      (let ((op (aref *stk-ir-op* k)))
+        (declare (type u8 op))
+        (cond ((or (= (b2i (stk-ir-binary-i32-p op)) 1)
+                   (= (b2i (stk-ir-unary-i32-p op)) 1)
+                   (= (b2i (stk-ir-binary-f64-p op)) 1)
+                   (= op +stk-op-br-true+)
+                   (= op +stk-op-br-false+)
+                   (= (b2i (stk-ir-br-cmp-i32-p op)) 1))
+               (setq has-guard 1))
+              ((or (= op +stk-op-local-set+) (= op +stk-op-swap+))
+               (setq has-mut 1)))))
+    (if (and (/= has-guard 0) (/= has-mut 0)) 1 0)))
+
 (declaim (type u8 *stk-tag-num*))
 (defparameter *stk-tag-num* 255 "optional guest IEEE-754 f64 tag (255 = disabled)")
 
@@ -441,4 +461,5 @@
             stk-stats-reset stk-cache-reset stk-cache-lookup stk-cache-put
             stk-ir-reset stk-ir-emit stk-ir-sp-effect stk-ir-fold-i32 stk-ir-exec-i32
             stk-ir-binary-i32-p stk-ir-unary-i32-p stk-ir-binary-f64-p stk-ir-br-cmp-i32-p
+            stk-ir-needs-rollback-p
             stk-compile-block host-stk-run)))

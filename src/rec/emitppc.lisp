@@ -1891,6 +1891,7 @@
 (defun rec-stk-emit-block (tag-int tag-bool)
   "Lower the current *STK-IR-* block to a native leaf PPC64 ELFv2 function in *REC-CODE* -> 1 or 0."
   (declare (type u8 tag-int tag-bool) (ignore tag-bool))
+  (when (/= (stk-ir-needs-rollback-p) 0) (return-from rec-stk-emit-block 0))
   (let ((n *stk-ir-len*)
         (bail-fixups (make-array 64 :element-type 'u32 :initial-element 0))
         (nbail 0)

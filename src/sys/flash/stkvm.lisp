@@ -106,7 +106,7 @@
 (defun avm2-op-liftable-p (op)
   "Fast predicate: can an AVM2 opcode OP start or extend a native stkrec block?"
   (declare (type u8 op))
-  (or (= op #x02) (= op #x09) (= op #xEF) (= op #xF0) (= op #xF1)
+  (or (= op #x02) (= op #x09) (= op #x82) (= op #xEF) (= op #xF0) (= op #xF1)
       (= op #x10) (= op #x11) (= op #x12)
       (and (>= op #x13) (<= op #x18))
       (= op #x20) (= op #x21) (= op #x24) (= op #x25) (= op #x26) (= op #x27)
@@ -143,7 +143,7 @@
           (declare (type u8 op) (type u32 len))
           (when (or (= len 0) (> (+ pc len) cend)) (return))
           (cond
-            ((or (= op #x02) (= op #x09) (= op #xEF) (= op #xF0) (= op #xF1)) ; nop/label/debug*
+            ((or (= op #x02) (= op #x09) (= op #x82) (= op #xEF) (= op #xF0) (= op #xF1)) ; nop/label/coerce_a/debug*
              (setq pc (+ pc len)) (incf ninsns))
             ((= op #x20) ; pushnull
              (if (= (rec:stk-ir-emit rec:+stk-op-push-const+ isa.avm2:+t-null+ 0 pc (wrap 8 len) isa.avm2:+t-int+) 0)

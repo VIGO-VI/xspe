@@ -280,8 +280,8 @@
           (let ((i 0))
             (declare (type (unsigned-byte 32) i))
             (loop (when (>= i n) (return))
-                  (with-isa (avm1) (set-mem 8 (+ a i) 0))
-                  (setq i (+ i 1))))
+                  (with-isa (avm1) (set-mem 64 (+ a i) 0))
+                  (setq i (+ i 8))))
           a))))
 
 (defun avm1-make-str (cpu src len)

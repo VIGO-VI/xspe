@@ -224,28 +224,27 @@
     (when (>= n +mv-dl-max+)
       (mv-full "the children of a clip" +mv-dl-max+)
       (return-from dl-new #xFFFFFFFF))
-    (let ((pos lo)
-          (j n))
-      (declare (type u32 pos) (type u16 j))
-      (loop (when (<= j pos) (return))
-            (let ((src (+ base (* (- j 1) +dl-size+)))
-                  (dst (+ base (* j +dl-size+))))
+    (let* ((pos lo)
+           (e (+ base (* pos +dl-size+)))
+           (dst (+ base (* n +dl-size+))))
+      (declare (type u32 pos e dst))
+      (loop (when (<= dst e) (return))
+            (let ((src (- dst +dl-size+)))
+              (declare (type u32 src))
               (dotimes (f +dl-size+)
-                (setf (aref *dl* (+ dst f)) (aref *dl* (+ src f)))))
-            (setq j (- j 1)))
-      (let ((e (+ base (* pos +dl-size+))))
-        (declare (type u32 e))
-        (dotimes (f +dl-size+)
-          (setf (aref *dl* (+ e f)) 0))
-        (setf (aref *dl* (+ e +dl-depth+)) depth
-              (aref *dl* (+ e +dl-child+)) +mv-none+
-              (aref *dl* (+ e +dl-visible+)) 1
-              (aref *dl* (+ e +dl-mat+ 0)) #x10000
-              (aref *dl* (+ e +dl-mat+ 3)) #x10000
-              (aref *dl* (+ e +dl-cx+ 0)) 256
-              (aref *dl* (+ e +dl-cx+ 1)) 256
-              (aref *dl* (+ e +dl-cx+ 2)) 256
-              (aref *dl* (+ e +dl-cx+ 3)) 256))
+                (setf (aref *dl* (+ dst f)) (aref *dl* (+ src f))))
+              (setq dst src)))
+      (dotimes (f +dl-size+)
+        (setf (aref *dl* (+ e f)) 0))
+      (setf (aref *dl* (+ e +dl-depth+)) depth
+            (aref *dl* (+ e +dl-child+)) +mv-none+
+            (aref *dl* (+ e +dl-visible+)) 1
+            (aref *dl* (+ e +dl-mat+ 0)) #x10000
+            (aref *dl* (+ e +dl-mat+ 3)) #x10000
+            (aref *dl* (+ e +dl-cx+ 0)) 256
+            (aref *dl* (+ e +dl-cx+ 1)) 256
+            (aref *dl* (+ e +dl-cx+ 2)) 256
+            (aref *dl* (+ e +dl-cx+ 3)) 256)
       (setf (aref *mv-count* mid) (+ n 1))
       pos)))
 

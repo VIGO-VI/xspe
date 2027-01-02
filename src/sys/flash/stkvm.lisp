@@ -28,12 +28,13 @@
 ;; Block metadata keyed by (code-base, start-pc) matching rec:*stk-cache-* slot layout.
 (declaim (type (simple-array u64 (#.+avm2-blk-cap+)) *avm2-blk-cb*)
          (type (simple-array u32 (#.+avm2-blk-cap+)) *avm2-blk-pc* *avm2-blk-endpc*
-               *avm2-blk-insns* *avm2-blk-entry* *avm2-blk-maxloc*)
+               *avm2-blk-target* *avm2-blk-insns* *avm2-blk-entry* *avm2-blk-maxloc*)
          (type (simple-array s32 (#.+avm2-blk-cap+)) *avm2-blk-spmin* *avm2-blk-spmax*))
 
 (defparameter *avm2-blk-cb*     (make-array +avm2-blk-cap+ :element-type 'u64 :initial-element 0))
 (defparameter *avm2-blk-pc*     (make-array +avm2-blk-cap+ :element-type 'u32 :initial-element 0))
 (defparameter *avm2-blk-endpc*  (make-array +avm2-blk-cap+ :element-type 'u32 :initial-element 0))
+(defparameter *avm2-blk-target* (make-array +avm2-blk-cap+ :element-type 'u32 :initial-element 0))
 (defparameter *avm2-blk-insns*  (make-array +avm2-blk-cap+ :element-type 'u32 :initial-element 0))
 (defparameter *avm2-blk-entry*  (make-array +avm2-blk-cap+ :element-type 'u32 :initial-element #xFFFFFFFF))
 (defparameter *avm2-blk-maxloc* (make-array +avm2-blk-cap+ :element-type 'u32 :initial-element 0))
@@ -82,7 +83,8 @@
 (defun avm2-op-liftable-p (op)
   "Fast predicate: can an AVM2 opcode OP start or extend a native stkrec block?"
   (declare (type u8 op))
-  (or (= op #x20) (= op #x21) (= op #x24) (= op #x25) (= op #x26) (= op #x27)
+  (or (= op #x10) (= op #x11) (= op #x12)
+      (= op #x20) (= op #x21) (= op #x24) (= op #x25) (= op #x26) (= op #x27)
       (= op #x29) (= op #x2A) (= op #x2B) (= op #x2D)
       (= op #x62) (= op #x63)
       (and (>= op #xD0) (<= op #xD7))
@@ -104,8 +106,9 @@
          (maxloc 0)
          (mutated 0)
          (guarded 0)
+         (target-pc 0)
          (ok 1))
-    (declare (type u32 cend pc ninsns maxloc) (type u64 cb) (type u8 mutated guarded ok))
+    (declare (type u32 cend pc ninsns maxloc target-pc) (type u64 cb) (type u8 mutated guarded ok))
     (rec:stk-ir-reset)
     (with-isa (isa.avm2:avm2)
       (loop while (and (= ok 1) (< pc cend) (< ninsns 24)) do
@@ -185,6 +188,21 @@
                (rec:stk-ir-emit rec:+stk-op-local-set+ 0 (wrap 64 li) pc 0 isa.avm2:+t-int+)
                (setq guarded 1 mutated 1 pc (+ pc len))
                (incf ninsns)))
+            ;; Terminating branch ops (jump, iftrue, iffalse)
+            ((= op #x10) ; jump s24
+             (let ((tgt (wrap 32 (+ pc 4 (lib:abc-s24 (+ pc 1))))))
+               (declare (type u32 tgt))
+               (if (= (rec:stk-ir-emit rec:+stk-op-branch+ 0 (wrap 64 tgt) pc (wrap 8 len) isa.avm2:+t-int+) 0)
+                   (return)
+                   (progn (setq target-pc tgt pc (+ pc len)) (incf ninsns) (return)))))
+            ((or (= op #x11) (= op #x12)) ; iftrue / iffalse s24 (guarded on tag-bool)
+             (when (or (/= mutated 0) (/= guarded 0)) (return))
+             (let ((tgt (wrap 32 (+ pc 4 (lib:abc-s24 (+ pc 1)))))
+                   (irop (if (= op #x11) rec:+stk-op-br-true+ rec:+stk-op-br-false+)))
+               (declare (type u32 tgt) (type u8 irop))
+               (if (= (rec:stk-ir-emit irop 0 (wrap 64 tgt) pc (wrap 8 len) isa.avm2:+t-int+) 0)
+                   (return)
+                   (progn (setq target-pc tgt guarded 1 pc (+ pc len)) (incf ninsns) (return)))))
             ;; Guarded IEEE-754 f64 arithmetic: bails cleanly on any non-Number operand (e.g. String concat)
             ((and (>= op #xA0) (<= op #xA3))
              (when (or (/= mutated 0) (/= guarded 0)) (return))
@@ -231,6 +249,7 @@
         (setf (aref *avm2-blk-cb* slot) cb
               (aref *avm2-blk-pc* slot) start-pc
               (aref *avm2-blk-endpc* slot) pc
+              (aref *avm2-blk-target* slot) target-pc
               (aref *avm2-blk-insns* slot) ninsns
               (aref *avm2-blk-maxloc* slot) maxloc
               (aref *avm2-blk-spmin* slot) rec:*stk-sp-min*
@@ -295,11 +314,16 @@
                                                           lp)))
                             (declare (type u32 new-sp))
                             (if (/= new-sp #xFFFFFFFF)
-                                (let ((ni (aref *avm2-blk-insns* slot)))
-                                  (declare (type u32 ni))
-                                  (setf (isa.avm2:avm2-sp cpu) (wrap 16 new-sp)
-                                        (isa.avm2:avm2-pc cpu) (aref *avm2-blk-endpc* slot)
-                                        (isa.avm2:avm2-npc cpu) (aref *avm2-blk-endpc* slot))
+                                (let* ((ni (aref *avm2-blk-insns* slot))
+                                       (taken (logand new-sp #x10000))
+                                       (ret-sp (logand new-sp #xFFFF))
+                                       (next-pc (if (/= taken 0)
+                                                    (aref *avm2-blk-target* slot)
+                                                    (aref *avm2-blk-endpc* slot))))
+                                  (declare (type u32 ni taken ret-sp next-pc))
+                                  (setf (isa.avm2:avm2-sp cpu) (wrap 16 ret-sp)
+                                        (isa.avm2:avm2-pc cpu) next-pc
+                                        (isa.avm2:avm2-npc cpu) next-pc)
                                   (incf *avm2-blk-hits*)
                                   (setq *avm2-blk-insns-run* (+ *avm2-blk-insns-run* ni)
                                         done (+ done ni)

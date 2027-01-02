@@ -14,13 +14,19 @@
         (set-mem 32 (+ s +avm2-str-len+) (wrap 32 (+ la lb)))
         (let ((i 0))
           (declare (type (unsigned-byte 32) i))
-          (loop (when (>= i la) (return))
-                (set-mem 8 (+ s +avm2-str-data+ i) (mem 8 (+ a +avm2-str-data+ i)))
-                (setq i (+ i 1)))
+          (loop while (<= (+ i 8) la) do
+            (set-mem 64 (+ s +avm2-str-data+ i) (mem 64 (+ a +avm2-str-data+ i)))
+            (setq i (+ i 8)))
+          (loop while (< i la) do
+            (set-mem 8 (+ s +avm2-str-data+ i) (mem 8 (+ a +avm2-str-data+ i)))
+            (setq i (+ i 1)))
           (setq i 0)
-          (loop (when (>= i lb) (return))
-                (set-mem 8 (+ s +avm2-str-data+ la i) (mem 8 (+ b +avm2-str-data+ i)))
-                (setq i (+ i 1))))
+          (loop while (<= (+ i 8) lb) do
+            (set-mem 64 (+ s +avm2-str-data+ la i) (mem 64 (+ b +avm2-str-data+ i)))
+            (setq i (+ i 8)))
+          (loop while (< i lb) do
+            (set-mem 8 (+ s +avm2-str-data+ la i) (mem 8 (+ b +avm2-str-data+ i)))
+            (setq i (+ i 1))))
         (set-mem 8 (+ s +avm2-str-data+ la lb) 0))
       s)))
 

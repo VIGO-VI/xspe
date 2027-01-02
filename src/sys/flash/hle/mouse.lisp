@@ -299,6 +299,12 @@
 (defun hle-mouse-call (cpu o rec a nargs base)
   "the method named by the atom A of O, of the class REC -> 1, or 0 for one that is not here"
   (declare (type isa.avm2:avm2 cpu) (type u32 o rec a nargs) (type u16 base))
+  (when (= a 0) (return-from hle-mouse-call 0))
+  (let ((c0 (mem-read 8 (+ a isa.avm2:+avm2-str-data+)))
+        (ln (mem-read 32 (+ a isa.avm2:+avm2-str-len+) :le)))
+    (declare (type u8 c0) (type u32 ln))
+    (when (or (/= c0 115) (and (/= ln 8) (/= ln 9))) ; s, stopDrag/startDrag
+      (return-from hle-mouse-call 0)))
   (when (/= (sys-child-of rec (api-class "Sprite")) 1) (return-from hle-mouse-call 0))
   (cond ((= a (lit "startDrag")) (drag-start cpu o nargs base))
         ((= a (lit "stopDrag"))

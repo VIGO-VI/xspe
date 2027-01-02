@@ -323,6 +323,13 @@
   "the native method of an event or a dispatcher O of the class REC that the atom A names
    -> 1 with its result, or 0 for another method"
   (declare (type isa.avm2:avm2 cpu) (type u32 o rec a nargs) (type u16 base))
+  (when (= a 0) (return-from hle-event-call 0))
+  (let ((c0 (mem-read 8 (+ a isa.avm2:+avm2-str-data+)))
+        (ln (mem-read 32 (+ a isa.avm2:+avm2-str-len+) :le)))
+    (declare (type u8 c0) (type u32 ln))
+    (when (or (and (/= ln 5) (/= ln 8) (/= ln 11) (/= ln 13) (/= ln 14))
+              (and (/= c0 99) (/= c0 100) (/= c0 102) (/= c0 116) (/= c0 119))) ; c, d, f, t, w
+      (return-from hle-event-call 0)))
   (cond
     ((and (= a (lit "dispatchEvent")) (= nargs 1)) (event-dispatch cpu o base))
     ((and (= a (lit "willTrigger")) (= nargs 1))

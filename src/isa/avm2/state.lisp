@@ -369,9 +369,12 @@
         (set-mem 32 (+ s +avm2-str-len+) len)
         (let ((i 0))
           (declare (type (unsigned-byte 32) i))
-          (loop (when (>= i len) (return))
-                (set-mem 8 (+ s +avm2-str-data+ i) (mem 8 (+ src i)))
-                (setq i (+ i 1))))
+          (loop while (<= (+ i 8) len) do
+            (set-mem 64 (+ s +avm2-str-data+ i) (mem 64 (+ src i)))
+            (setq i (+ i 8)))
+          (loop while (< i len) do
+            (set-mem 8 (+ s +avm2-str-data+ i) (mem 8 (+ src i)))
+            (setq i (+ i 1))))
         (set-mem 8 (+ s +avm2-str-data+ len) 0)))
     s))
 

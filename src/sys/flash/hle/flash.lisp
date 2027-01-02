@@ -16322,6 +16322,7 @@
           *hle-bw-str* (isa.avm2:avm2-make-str-lit cpu "width")
           *hle-bh-str* (isa.avm2:avm2-make-str-lit cpu "height")
           *hle-bd-tr-str* (isa.avm2:avm2-make-str-lit cpu "transparent")
+          *bd-c-o* 0
           *hle-snd-slot-str* (isa.avm2:avm2-make-str-lit cpu "* ss")
           *hle-font-slot-str* (isa.avm2:avm2-make-str-lit cpu "* fs")
           *hle-snd-ch-str* (isa.avm2:avm2-make-str-lit cpu "* ch")
@@ -16763,6 +16764,14 @@
            (= (wrap 32 *rt-find-val*) 0))
       1
       0))
+
+(declaim (type u32 *bd-c-gen* *bd-c-o* *bd-c-px* *bd-c-w* *bd-c-h* *bd-c-tr*))
+(defparameter *bd-c-gen* 0)
+(defparameter *bd-c-o* 0)
+(defparameter *bd-c-px* 0)
+(defparameter *bd-c-w* 0)
+(defparameter *bd-c-h* 0)
+(defparameter *bd-c-tr* 0)
 
 (defun hle-avm2-call (cpu rtag rval name-ea name-len nargs retp)
   (declare (type isa.avm2:avm2 cpu) (type u8 rtag) (type u64 rval)
@@ -18104,12 +18113,22 @@
                (= (hle-avm2-obj-cls (wrap 32 rval)) *hle-bitmapdata-class*))
       (let* ((o (wrap 32 rval))
              (base (wrap 16 (- sp nargs 1)))
-             (px (hle-obj-get-int o *hle-bd-px-str*))
-             (w (hle-obj-get-int o *hle-bw-str*))
-             (h (hle-obj-get-int o *hle-bh-str*))
-             (tr (if (and (= (hle-obj-find o *hle-bd-tr-str*) 1)
-                          (/= (isa.avm2:avm2-to-u32 *rt-find-tag* *rt-find-val*) 0)) 1 0)))
+             (px 0) (w 0) (h 0) (tr 0))
         (declare (type u32 o px w h tr) (type u16 base))
+        (if (and (= o *bd-c-o*) (= isa.avm2::*obj-ent-gen* *bd-c-gen*))
+            (setq px *bd-c-px* w *bd-c-w* h *bd-c-h* tr *bd-c-tr*)
+            (progn
+              (setq px (hle-obj-get-int o *hle-bd-px-str*)
+                    w (hle-obj-get-int o *hle-bw-str*)
+                    h (hle-obj-get-int o *hle-bh-str*)
+                    tr (if (and (= (hle-obj-find o *hle-bd-tr-str*) 1)
+                                (/= (isa.avm2:avm2-to-u32 *rt-find-tag* *rt-find-val*) 0)) 1 0)
+                    *bd-c-gen* isa.avm2::*obj-ent-gen*
+                    *bd-c-o* o
+                    *bd-c-px* px
+                    *bd-c-w* w
+                    *bd-c-h* h
+                    *bd-c-tr* tr)))
         (cond
           ((and (= nargs 2) (= name-len 8) (bytes= name-ea "fillRect"))
            (let* ((a0 (wrap 16 (+ base 1)))
@@ -18233,6 +18252,7 @@
              (return-from hle-avm2-call 1)))
           ((and (= nargs 0) (= name-len 7) (bytes= name-ea "dispose"))
            (hle-obj-set-int cpu o *hle-bd-px-str* 0)
+           (when (= o *bd-c-o*) (setq *bd-c-o* 0))
            (setf (isa.avm2:avm2-sp cpu) base)
            (when (/= retp 0) (avm2-push-rt cpu isa.avm2:+t-undef+ 0))
            (return-from hle-avm2-call 1))

@@ -21,7 +21,7 @@
   "give the BitmapData BD a copy of the picture of slot S, which a script can change -> 1, or 0"
   (declare (type isa.avm2:avm2 cpu) (type u32 bd s))
   (let* ((pic (bitmap-decode s)) (w (aref *ch-w* s)) (h (aref *ch-h* s))
-         (px (if (= pic 0) 0 (isa.avm2:avm2-alloc-bytes cpu (wrap 32 (* w h 4))))))
+         (px (if (= pic 0) 0 (gch-alloc-bytes-uninit (wrap 32 (* w h 4))))))
     (declare (type u32 pic w h px))
     (when (= px 0) (return-from symbits-fill 0))
     (let ((n (* w h))

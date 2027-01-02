@@ -380,7 +380,7 @@
     #:flv-parse-header #:flv-parse-video-hdr #:flv-r-ea #:flv-r-len #:flv-r-ts #:flv-r-type
     #:flv-read-tag #:flv-rec-size #:flv-tag-at #:flv-tag-audio #:flv-tag-script #:flv-tag-video
     #:flv-vid-avc #:flv-vid-screen #:flv-vid-screen2 #:flv-vid-sorenson #:flv-vid-vp6 #:flv-vid-vp6-alpha
-    #:gch-alloc #:gch-begin #:gch-bytes #:gch-due-p #:gch-end #:gch-enter
+    #:gch-alloc #:gch-alloc-bytes-uninit #:gch-begin #:gch-bytes #:gch-due-p #:gch-end #:gch-enter
     #:gch-in-use #:gch-init #:gch-leave #:gch-link #:gch-live-p #:gch-mark
     #:gch-mark-range #:gch-mark-range-be #:gch-trace #:gch-words #:gch-words-be #:swf-read-sbits
     #:swf-tag-define-binary #:swf-tag-define-bits #:swf-tag-define-bits-jpeg2 #:swf-tag-define-bits-jpeg3 #:swf-tag-define-bits-jpeg4 #:swf-tag-define-bits-lossless

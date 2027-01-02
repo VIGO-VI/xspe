@@ -194,6 +194,34 @@
       (gch-count-bytes (wrap 32 (* n +gch-page+)))
       ea)))
 
+(defun gch-alloc-bytes-uninit (bytes)
+  "BYTES of raw gch-bytes (caller must overwrite [0, BYTES)) -> address, or 0"
+  (declare (type u32 bytes))
+  (when (<= bytes +gch-small+)
+    (return-from gch-alloc-bytes-uninit (gch-alloc bytes gch-bytes)))
+  (when (> bytes *gch-room*) (return-from gch-alloc-bytes-uninit 0))
+  (let* ((n (floor (+ bytes (- +gch-page+ 1)) +gch-page+))
+         (p (gch-find-pages n)))
+    (declare (type u32 n p))
+    (when (= p +gch-none+) (return-from gch-alloc-bytes-uninit 0))
+    (setf (aref *gch-what* p) +gch-large+
+          (aref *gch-kind* p) gch-bytes
+          (aref *gch-span* p) n
+          (aref *gch-born* p) *gch-epoch*
+          (aref *gch-used-bits* (* p +gch-page-words+)) 1)
+    (loop for i of-type u32 from 1 below n do
+      (setf (aref *gch-what* (+ p i)) +gch-tail+
+            (aref *gch-span* (+ p i)) i))
+    (setq *gch-free* (- *gch-free* n))
+    (let* ((total (wrap 32 (* n +gch-page+)))
+           (ea (wrap 32 (+ *gch-lo* (* p +gch-page+))))
+           (tail-start (logand (+ bytes 7) #xFFFFFFF8)))
+      (declare (type u32 total ea tail-start))
+      (when (< tail-start total)
+        (gch-clear (wrap 32 (+ ea tail-start)) (wrap 32 (- total tail-start))))
+      (gch-count-bytes total)
+      ea)))
+
 (defun gch-next-page (k class kind)
   "another page for the blocks of CLASS and KIND, whose place in the tables is K -> 1, or 0"
   (declare (type u32 k class) (type u8 kind))

@@ -101,9 +101,10 @@
 (defun avm2-op-liftable-p (op)
   "Fast predicate: can an AVM2 opcode OP start or extend a native stkrec block?"
   (declare (type u8 op))
-  (or (= op #x10) (= op #x11) (= op #x12)
+  (or (= op #x02) (= op #x09) (= op #xEF) (= op #xF0) (= op #xF1)
+      (= op #x10) (= op #x11) (= op #x12)
       (= op #x20) (= op #x21) (= op #x24) (= op #x25) (= op #x26) (= op #x27)
-      (= op #x29) (= op #x2A) (= op #x2B) (= op #x2D)
+      (= op #x28) (= op #x29) (= op #x2A) (= op #x2B) (= op #x2D) (= op #x2E) (= op #x2F)
       (= op #x62) (= op #x63)
       (and (>= op #xD0) (<= op #xD7))
       (= op #x97) (and (>= op #xA0) (<= op #xA3)) (and (>= op #xA5) (<= op #xAA))
@@ -135,6 +136,8 @@
           (declare (type u8 op) (type u32 len))
           (when (or (= len 0) (> (+ pc len) cend)) (return))
           (cond
+            ((or (= op #x02) (= op #x09) (= op #xEF) (= op #xF0) (= op #xF1)) ; nop/label/debug*
+             (setq pc (+ pc len)) (incf ninsns))
             ((= op #x20) ; pushnull
              (if (= (rec:stk-ir-emit rec:+stk-op-push-const+ isa.avm2:+t-null+ 0 pc (wrap 8 len) isa.avm2:+t-int+) 0)
                  (return) (progn (setq pc (+ pc len)) (incf ninsns))))
@@ -157,6 +160,25 @@
                            0)))
                (if (= (rec:stk-ir-emit rec:+stk-op-push-const+ isa.avm2:+t-int+ v pc (wrap 8 len) isa.avm2:+t-int+) 0)
                    (return) (progn (setq pc (+ pc len)) (incf ninsns)))))
+            ((= op #x2E) ; pushuint (ABC uint pool, immutable per constant pool)
+             (let* ((idx (lib:abc-u30-at (+ pc 1) cend))
+                    (abc (isa.avm2:avm2-abc cpu))
+                    (v (if (and (/= abc 0) (< idx (mem-read 32 (+ abc lib:abc-ix-nuint))))
+                           (wrap 64 (mem-read 32 (+ (mem-read 32 (+ abc lib:abc-ix-uints)) (* 4 idx))))
+                           0)))
+               (if (= (rec:stk-ir-emit rec:+stk-op-push-const+ isa.avm2:+t-uint+ v pc (wrap 8 len) isa.avm2:+t-int+) 0)
+                   (return) (progn (setq pc (+ pc len)) (incf ninsns)))))
+            ((= op #x2F) ; pushdouble (ABC double pool, immutable per constant pool)
+             (let* ((idx (lib:abc-u30-at (+ pc 1) cend))
+                    (abc (isa.avm2:avm2-abc cpu))
+                    (v (if (and (/= abc 0) (< idx (mem-read 32 (+ abc lib:abc-ix-ndbl))))
+                           (mem-read 64 (+ (mem-read 32 (+ abc lib:abc-ix-dbls)) (* 8 idx)))
+                           #x7FF8000000000000)))
+               (if (= (rec:stk-ir-emit rec:+stk-op-push-const+ isa.avm2:+t-num+ v pc (wrap 8 len) isa.avm2:+t-int+) 0)
+                   (return) (progn (setq pc (+ pc len)) (incf ninsns)))))
+            ((= op #x28) ; pushnan
+             (if (= (rec:stk-ir-emit rec:+stk-op-push-const+ isa.avm2:+t-num+ #x7FF8000000000000 pc (wrap 8 len) isa.avm2:+t-int+) 0)
+                 (return) (progn (setq pc (+ pc len)) (incf ninsns))))
             ((= op #x26) ; pushtrue
              (if (= (rec:stk-ir-emit rec:+stk-op-push-const+ isa.avm2:+t-bool+ 1 pc (wrap 8 len) isa.avm2:+t-int+) 0)
                  (return) (progn (setq pc (+ pc len)) (incf ninsns))))

@@ -27,8 +27,9 @@
 (defparameter *rt-find-tag* 0)
 (defparameter *rt-find-val* 0)
 
-(declaim (type u32 *vm2-err* *vm2-sync* *vm2-miss-n* *vm2-native-dom*))
+(declaim (type u32 *vm2-err* *vm2-sync* *vm2-miss-n* *vm2-native-dom* *hle-name-atom*))
 (defparameter *vm2-native-dom* 0)       ; the builtin classes by name
+(defparameter *hle-name-atom* 0)        ; caller-supplied interned atom for hle-avm2-call/get/set
 (defparameter *vm2-err* 0)              ; 1 while a thrown value waits for a native to end
 (defparameter *vm2-sync* 0)             ; nesting depth of synchronous calls
 (defparameter *vm2-miss-n* 0)
@@ -614,7 +615,9 @@
                     drop)))
     (setq h (if (= (vm2-xml-p tag val) 1)
                 (vm2-xml-method cpu tag val nat ridx nargs drop)
-                (vm2-native cpu tag val (+ nat isa.avm2:+avm2-str-data+) (hle-str-len nat) nargs drop)))
+                (progn
+                  (setq *hle-name-atom* nat)
+                  (vm2-native cpu tag val (+ nat isa.avm2:+avm2-str-data+) (hle-str-len nat) nargs drop))))
     ;; the toString and valueOf of a primitive's class take that primitive alone
     (when (and (= h 4) (= tag isa.avm2:+t-obj+) (/= cls 0) (or (= nat (lit "toString")) (= nat (lit "valueOf")))
                (/= (wrap 32 val) (cls-word cls isa.avm2:+avm2-cls-proto+)))
@@ -1105,6 +1108,7 @@
              (throw-ref 1077 "Illegal read of write-only property " a " on " on "."))))
         ((/= m 0)
          (setf (isa.avm2:avm2-sp cpu) (wrap 16 (+ ridx 1)))
+         (setq *hle-name-atom* a)
          (let ((h (hle-avm2-get cpu tag val (if (= a 0) 0 (+ a isa.avm2:+avm2-str-data+)) (hle-str-len a))))
            (declare (type u32 h))
            (setf (isa.avm2:avm2-sp cpu) (wrap 16 (+ ridx 1)))
@@ -1307,6 +1311,7 @@
            (setq vtag isa.avm2:*avm2-res-tag* vval isa.avm2:*avm2-res-val*)))
        ;; the natives see the value after the store; for-in does not visit a native property
        (isa.avm2:avm2-ent-put cpu o a (if (= m 0) vtag (logior vtag isa.avm2:+ent-hidden+)) vval)
+       (setq *hle-name-atom* a)
        (hle-avm2-set cpu tag val (+ a isa.avm2:+avm2-str-data+) (hle-str-len a) vtag vval)
        (when (= *vm2-err* 1) (return-from vm2-set-native (vm2-native-done cpu 3)))))
     (setf (isa.avm2:avm2-sp cpu) ridx)
@@ -1743,6 +1748,7 @@
           (when (/= h 4) (return-from vm2-call-named h))
           (setq m (hle-avm2-member cpu tag val a))
           (when (/= m 0)
+            (setq *hle-name-atom* a)
             (setq h (vm2-native cpu tag val (+ a isa.avm2:+avm2-str-data+) (hle-str-len a) nargs drop))
             (when (/= h 4) (return-from vm2-call-named h)))
           ;; the name that a native could not answer, as loaded before it ran
@@ -2114,6 +2120,7 @@
        (let ((h (vm2-object-method cpu tag val a ridx nargs drop)))
          (declare (type u32 h))
          (when (/= h 4) (return-from vm2-call-super h))
+         (setq *hle-name-atom* a)
          (setq h (vm2-native cpu tag val (+ a isa.avm2:+avm2-str-data+) (hle-str-len a) nargs drop))
          (when (/= h 4) (return-from vm2-call-super h))
          (setq isa.avm2:*mn-atom* a)

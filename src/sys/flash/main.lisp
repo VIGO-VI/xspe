@@ -256,6 +256,8 @@
        " stk-hits " (udec *avm2-blk-hits*)
        " stk-misses " (udec *avm2-blk-misses*)
        " stk-bails " (udec *avm2-blk-bails*)
-       " stk-insns " (udec *avm2-blk-insns-run*)))
+       " stk-insns " (udec *avm2-blk-insns-run*)
+       " sgc-hits " (udec sys.flash::*sgc-hits*)
+       " sgc-misses " (udec sys.flash::*sgc-misses*)))
 
 (define-machine-entry)

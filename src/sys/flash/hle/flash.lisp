@@ -17898,7 +17898,8 @@
     (when (= (hle-netvid-call cpu rtag rval name-ea name-len nargs retp) 1)
       (return-from hle-avm2-call 1))
     ;; Sound and SoundChannel methods
-    (when (and (= rtag isa.avm2:+t-obj+) (/= *hle-sound-class* 0))
+    (when (and (= rtag isa.avm2:+t-obj+) (/= *hle-sound-class* 0)
+               (or (= name-len 4) (= name-len 5) (= name-len 7)))
       (let ((o (wrap 32 rval))
             (base (wrap 16 (- sp nargs 1))))
         (declare (type u32 o) (type u16 base))

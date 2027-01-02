@@ -141,7 +141,9 @@
   "handle AVM2 NetConnection, NetStream and Video method calls -> 1 if handled, 0 otherwise"
   (declare (type isa.avm2:avm2 cpu) (type u8 rtag) (type u64 rval)
            (type u32 name-ea name-len nargs retp))
-  (when (/= rtag isa.avm2:+t-obj+) (return-from hle-netvid-call 0))
+  (when (or (/= rtag isa.avm2:+t-obj+)
+            (and (= *hle-netconn-class* 0) (= *hle-netstream-class* 0) (= *hle-video-class* 0)))
+    (return-from hle-netvid-call 0))
   (let* ((o (wrap 32 rval))
          (cls (hle-avm2-obj-cls o))
          (sp (isa.avm2:avm2-sp cpu))

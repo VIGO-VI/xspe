@@ -15374,53 +15374,68 @@
                    (ty (sext 32 (aref *dl* (+ e +dl-mat+ 5))))
                    (al (hle-avm1-place-alpha-sync (wrap 16 child) e))
                    (vis (aref *dl* (+ e +dl-visible+)))
-                   (af (int-to-f :f64 :rne a))
-                   (bf (int-to-f :f64 :rne b))
-                   (cf (int-to-f :f64 :rne c))
-                   (df (int-to-f :f64 :rne d))
+                   (id-p (and (= a #x10000) (= b 0) (= c 0) (= d #x10000)))
+                   (fresh (= (aref *mv-sync-on* (wrap 16 child)) 0))
                    (txf (int-to-f :f64 :rne tx))
-                   (tyf (int-to-f :f64 :rne ty))
-                   (alf (int-to-f :f64 :rne al)))
+                   (tyf (int-to-f :f64 :rne ty)))
               (declare (type s32 a b c d tx ty al)
                        (type u32 vis)
-                       (type u64 af bf cf df txf tyf alf))
-              (let* ((sx (fmul :f64 :rne
-                               (fdiv :f64 :rne
-                                     (fsqrt :f64 :rne
-                                            (fadd :f64 :rne
-                                                  (fmul :f64 :rne af af)
-                                                  (fmul :f64 :rne bf bf)))
-                                     (fconst :f64 65536.0))
-                               (fconst :f64 100.0)))
-                     (det (fsub :f64 :rne
-                                (fmul :f64 :rne af df)
-                                (fmul :f64 :rne bf cf)))
-                     (symag (fmul :f64 :rne
-                                  (fdiv :f64 :rne
-                                        (fsqrt :f64 :rne
-                                               (fadd :f64 :rne
-                                                     (fmul :f64 :rne cf cf)
-                                                     (fmul :f64 :rne df df)))
-                                        (fconst :f64 65536.0))
-                                  (fconst :f64 100.0)))
-                     (sy (if (= (flt :f64 det (fconst :f64 0.0)) 1)
-                             (fneg :f64 symag)
-                             symag))
-                     (rot (fmul :f64 :rne (hle-f64-atan2 bf af)
-                                (fdiv :f64 :rne (fconst :f64 180.0)
-                                      (fconst :f64 3.141592653589793))))
-                     (xv (fdiv :f64 :rne txf (fconst :f64 20.0)))
-                     (yv (fdiv :f64 :rne tyf (fconst :f64 20.0)))
-                     (av (fmul :f64 :rne
-                               (fdiv :f64 :rne alf (fconst :f64 256.0))
-                               (fconst :f64 100.0))))
-                (declare (type u64 sx det symag sy rot xv yv av))
-                (mov-prop-set-num cpu o "_x" xv)
-                (mov-prop-set-num cpu o "_y" yv)
-                (mov-prop-set-num cpu o "_xscale" sx)
-                (mov-prop-set-num cpu o "_yscale" sy)
-                (mov-prop-set-num cpu o "_rotation" rot)
-                (mov-prop-set-num cpu o "_alpha" av)
+                       (type u64 txf tyf))
+              (let* ((sx (if id-p
+                             (fconst :f64 100.0)
+                             (let ((af (int-to-f :f64 :rne a))
+                                   (bf (int-to-f :f64 :rne b)))
+                               (declare (type u64 af bf))
+                               (fmul :f64 :rne
+                                     (fdiv :f64 :rne
+                                           (fsqrt :f64 :rne
+                                                  (fadd :f64 :rne
+                                                        (fmul :f64 :rne af af)
+                                                        (fmul :f64 :rne bf bf)))
+                                           (fconst :f64 65536.0))
+                                     (fconst :f64 100.0)))))
+                     (sy (if id-p
+                             (fconst :f64 100.0)
+                             (let* ((af (int-to-f :f64 :rne a))
+                                    (bf (int-to-f :f64 :rne b))
+                                    (cf (int-to-f :f64 :rne c))
+                                    (df (int-to-f :f64 :rne d))
+                                    (det (fsub :f64 :rne
+                                               (fmul :f64 :rne af df)
+                                               (fmul :f64 :rne bf cf)))
+                                    (symag (fmul :f64 :rne
+                                                 (fdiv :f64 :rne
+                                                       (fsqrt :f64 :rne
+                                                              (fadd :f64 :rne
+                                                                    (fmul :f64 :rne cf cf)
+                                                                    (fmul :f64 :rne df df)))
+                                                       (fconst :f64 65536.0))
+                                                 (fconst :f64 100.0))))
+                               (declare (type u64 af bf cf df det symag))
+                               (if (= (flt :f64 det (fconst :f64 0.0)) 1)
+                                   (fneg :f64 symag)
+                                   symag))))
+                     (rot (if id-p
+                              (fconst :f64 0.0)
+                              (fmul :f64 :rne (hle-f64-atan2 (int-to-f :f64 :rne b)
+                                                             (int-to-f :f64 :rne a))
+                                    (fdiv :f64 :rne (fconst :f64 180.0)
+                                          (fconst :f64 3.141592653589793)))))
+                     (xv (if (= tx 0) (fconst :f64 0.0) (fdiv :f64 :rne txf (fconst :f64 20.0))))
+                     (yv (if (= ty 0) (fconst :f64 0.0) (fdiv :f64 :rne tyf (fconst :f64 20.0))))
+                     (av (if (= al 256)
+                             (fconst :f64 100.0)
+                             (fmul :f64 :rne
+                                   (fdiv :f64 :rne (int-to-f :f64 :rne al) (fconst :f64 256.0))
+                                   (fconst :f64 100.0)))))
+                (declare (type u64 sx sy rot xv yv av))
+                (unless (and fresh (= tx 0)) (mov-prop-set-num cpu o "_x" xv))
+                (unless (and fresh (= ty 0)) (mov-prop-set-num cpu o "_y" yv))
+                (unless (and fresh id-p)
+                  (mov-prop-set-num cpu o "_xscale" sx)
+                  (mov-prop-set-num cpu o "_yscale" sy)
+                  (mov-prop-set-num cpu o "_rotation" rot))
+                (unless (and fresh (= al 256)) (mov-prop-set-num cpu o "_alpha" av))
                 (let ((sb (* (wrap 16 child) 5)))
                   (declare (type u32 sb))
                   (setf (aref *mv-sync-props* (+ sb 0)) xv
@@ -15429,8 +15444,9 @@
                         (aref *mv-sync-props* (+ sb 3)) sy
                         (aref *mv-sync-props* (+ sb 4)) rot
                         (aref *mv-sync-on* (wrap 16 child)) 3))
-                (isa.avm1:avm1-obj-set cpu o (make-avm1-lit cpu "_visible")
-                                       isa.avm1:+t-bool+ (if (/= vis 0) 1 0)))
+                (unless (and fresh (/= vis 0))
+                  (isa.avm1:avm1-obj-set cpu o (make-avm1-lit cpu "_visible")
+                                         isa.avm1:+t-bool+ (if (/= vis 0) 1 0))))
               (let ((nl (aref *dl* (+ e +dl-name-len+))))
                 (declare (type u32 nl))
                 (when (> nl 0)

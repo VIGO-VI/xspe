@@ -21144,10 +21144,9 @@
 (defun hle-obj-find (o key)
   "find property KEY (a string object) on O -> 1 with *RT-FIND-TAG* and *RT-FIND-VAL*, or 0"
   (declare (type u32 o key))
-  (when (or (= o 0) (= key 0)) (return-from hle-obj-find 0))
-  (let ((len (with-isa (isa.avm2:avm2) (mem 32 (+ key isa.avm2:+avm2-str-len+)))))
-    (declare (type u32 len))
-    (avm2-obj-find-raw o (wrap 32 (+ key isa.avm2:+avm2-str-data+)) len)))
+  (if (and (/= o 0) (/= key 0) (= (isa.avm2:avm2-obj-get *rt-avm2* o key) 1))
+      (progn (setq *rt-find-tag* isa.avm2:*avm2-res-tag* *rt-find-val* isa.avm2:*avm2-res-val*) 1)
+      0))
 
 (defun hle-gfx-append (cpu gfx ro)
   "join the shape object RO to the chain of the graphics object GFX -> 1"

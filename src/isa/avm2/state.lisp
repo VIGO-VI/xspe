@@ -780,10 +780,20 @@
 (defun avm2-obj-get (cpu obj key-str)
   "read the property of OBJ named by the string KEY-STR -> 1 with *AVM2-RES-...*, or 0"
   (declare (type avm2 cpu) (type (unsigned-byte 32) obj key-str))
-  (if (= key-str 0)
-      0
-      (avm2-obj-get-bytes cpu obj (wrap 32 (+ key-str +avm2-str-data+))
-                          (with-isa (avm2) (mem 32 (+ key-str +avm2-str-len+))))))
+  (when (or (= obj 0) (= key-str 0)) (return-from avm2-obj-get 0))
+  (with-isa (avm2)
+    (let ((a (mem 32 (+ key-str +avm2-str-atom+))))
+      (declare (type u32 a))
+      (if (and (/= a 0) (= (avm2-obj-indexed obj) 0))
+          (let ((e (avm2-obj-ent obj a)))
+            (declare (type u32 e))
+            (if (= e 0)
+                (progn (setq *avm2-res-tag* +t-undef+ *avm2-res-val* 0) 0)
+                (progn (setq *avm2-res-tag* (wrap 8 (mem 32 (+ e +avm2-ent-tag+)))
+                             *avm2-res-val* (mem 64 (+ e +avm2-ent-val+)))
+                       1)))
+          (avm2-obj-get-bytes cpu obj (wrap 32 (+ key-str +avm2-str-data+))
+                              (mem 32 (+ key-str +avm2-str-len+)))))))
 
 (defun avm2-obj-set (cpu obj key-str tag val)
   "set the property of OBJ named by the string KEY-STR -> 1, or 0 without room"

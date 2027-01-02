@@ -141,7 +141,18 @@
     (let ((n (hle-obj-get-int o a)) (d (hle-obj-get-int o (lit "d"))) (c (hle-obj-get-int o (lit "c"))))
       (declare (type u32 n d c))
       ;; bytes that the array loses are 0 when it grows again
-      (when (/= d 0) (loop while (< n c) do (setq c (- c 1)) (mem-write 8 (+ d c) 0)))
+      (cond ((and (/= d 0) (= n 0) (> c 4096))
+             (hle-obj-set-int cpu o (lit "d") 0)
+             (hle-obj-set-int cpu o (lit "c") 0))
+            ((/= d 0)
+             (let ((i n))
+               (declare (type u32 i))
+               (loop while (<= (+ i 8) c) do
+                 (mem-write 64 (+ d i) 0)
+                 (setq i (+ i 8)))
+               (loop while (< i c) do
+                 (mem-write 8 (+ d i) 0)
+                 (setq i (+ i 1))))))
       (hle-ba-ensure cpu o n)
       (when (> (hle-obj-get-int o (lit "position")) n) (hle-obj-set-int cpu o (lit "position") n))
       (when (= o *hle-dmem*) (hle-dmem-sync))

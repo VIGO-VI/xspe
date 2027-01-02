@@ -928,10 +928,16 @@ static inline void CTIL_N(host_mem_put)(const uint8_t *src, uint32_t ea, uint32_
 #define CTIL_MEM_BE16(v) (v)
 #define CTIL_MEM_BE32(v) (v)
 #define CTIL_MEM_BE64(v) (v)
+#define CTIL_MEM_LE16(v) __builtin_bswap16(v)
+#define CTIL_MEM_LE32(v) __builtin_bswap32(v)
+#define CTIL_MEM_LE64(v) __builtin_bswap64(v)
 #else
 #define CTIL_MEM_BE16(v) __builtin_bswap16(v)
 #define CTIL_MEM_BE32(v) __builtin_bswap32(v)
 #define CTIL_MEM_BE64(v) __builtin_bswap64(v)
+#define CTIL_MEM_LE16(v) (v)
+#define CTIL_MEM_LE32(v) (v)
+#define CTIL_MEM_LE64(v) (v)
 #endif
 #define CTIL_MEM_FITS(ea, n) ((ea) <= CTIL_MEM_TOP - ((n) - 1))
 
@@ -1111,6 +1117,150 @@ CTIL_INLINE void CTIL_N(host_mem_write64)(uint32_t ea, uint64_t v)
 		}
 	}
 	CTIL_N(host_mem_write64_split)(ea, v);
+}
+
+CTIL_SPLIT uint16_t CTIL_N(host_mem_read16_le_split)(uint32_t ea)
+{
+	return (uint16_t)((uint16_t)CTIL_N(host_mem_read8)(ea) | (uint16_t)CTIL_N(host_mem_read8)((uint32_t)(ea + 1)) << 8);
+}
+
+CTIL_INLINE uint16_t CTIL_N(host_mem_read16_le)(uint32_t ea)
+{
+	uint16_t v;
+	if (CTIL_MEM_FITS(ea, 2)) {
+		uint8_t *p;
+		if (CTIL_MEM_PLAIN()) {
+			memcpy(&v, CTIL_MEM_PTR(ea), 2);
+			return CTIL_MEM_LE16(v);
+		}
+		p = CTIL_N(mem_span)(ea, 2);
+		if (__builtin_expect(CTIL_MEM_SPAN_OK(p), 1)) {
+			memcpy(&v, p, 2);
+			return CTIL_MEM_LE16(v);
+		}
+	}
+	return CTIL_N(host_mem_read16_le_split)(ea);
+}
+
+CTIL_SPLIT uint32_t CTIL_N(host_mem_read32_le_split)(uint32_t ea)
+{
+	return (uint32_t)CTIL_N(host_mem_read16_le)(ea) | (uint32_t)CTIL_N(host_mem_read16_le)((uint32_t)(ea + 2)) << 16;
+}
+
+CTIL_INLINE uint32_t CTIL_N(host_mem_read32_le)(uint32_t ea)
+{
+	uint32_t v;
+	if (CTIL_MEM_FITS(ea, 4)) {
+		uint8_t *p;
+		if (CTIL_MEM_PLAIN()) {
+			memcpy(&v, CTIL_MEM_PTR(ea), 4);
+			return CTIL_MEM_LE32(v);
+		}
+		p = CTIL_N(mem_span)(ea, 4);
+		if (__builtin_expect(CTIL_MEM_SPAN_OK(p), 1)) {
+			memcpy(&v, p, 4);
+			return CTIL_MEM_LE32(v);
+		}
+	}
+	return CTIL_N(host_mem_read32_le_split)(ea);
+}
+
+CTIL_SPLIT uint64_t CTIL_N(host_mem_read64_le_split)(uint32_t ea)
+{
+	return (uint64_t)CTIL_N(host_mem_read32_le)(ea) | (uint64_t)CTIL_N(host_mem_read32_le)((uint32_t)(ea + 4)) << 32;
+}
+
+CTIL_INLINE uint64_t CTIL_N(host_mem_read64_le)(uint32_t ea)
+{
+	uint64_t v;
+	if (CTIL_MEM_FITS(ea, 8)) {
+		uint8_t *p;
+		if (CTIL_MEM_PLAIN()) {
+			memcpy(&v, CTIL_MEM_PTR(ea), 8);
+			return CTIL_MEM_LE64(v);
+		}
+		p = CTIL_N(mem_span)(ea, 8);
+		if (__builtin_expect(CTIL_MEM_SPAN_OK(p), 1)) {
+			memcpy(&v, p, 8);
+			return CTIL_MEM_LE64(v);
+		}
+	}
+	return CTIL_N(host_mem_read64_le_split)(ea);
+}
+
+CTIL_SPLIT void CTIL_N(host_mem_write16_le_split)(uint32_t ea, uint16_t v)
+{
+	CTIL_N(host_mem_write8)(ea, (uint8_t)v);
+	CTIL_N(host_mem_write8)((uint32_t)(ea + 1), (uint8_t)(v >> 8));
+}
+
+CTIL_INLINE void CTIL_N(host_mem_write16_le)(uint32_t ea, uint16_t v)
+{
+	if (CTIL_MEM_FITS(ea, 2)) {
+		uint8_t *p;
+		if (CTIL_MEM_PLAIN()) {
+			v = CTIL_MEM_LE16(v);
+			memcpy(CTIL_MEM_PTR(ea), &v, 2);
+			return;
+		}
+		p = CTIL_N(mem_span)(ea, 2);
+		if (__builtin_expect(CTIL_MEM_SPAN_OK(p), 1)) {
+			v = CTIL_MEM_LE16(v);
+			memcpy(p, &v, 2);
+			return;
+		}
+	}
+	CTIL_N(host_mem_write16_le_split)(ea, v);
+}
+
+CTIL_SPLIT void CTIL_N(host_mem_write32_le_split)(uint32_t ea, uint32_t v)
+{
+	CTIL_N(host_mem_write16_le)(ea, (uint16_t)v);
+	CTIL_N(host_mem_write16_le)((uint32_t)(ea + 2), (uint16_t)(v >> 16));
+}
+
+CTIL_INLINE void CTIL_N(host_mem_write32_le)(uint32_t ea, uint32_t v)
+{
+	if (CTIL_MEM_FITS(ea, 4)) {
+		uint8_t *p;
+		if (CTIL_MEM_PLAIN()) {
+			v = CTIL_MEM_LE32(v);
+			memcpy(CTIL_MEM_PTR(ea), &v, 4);
+			return;
+		}
+		p = CTIL_N(mem_span)(ea, 4);
+		if (__builtin_expect(CTIL_MEM_SPAN_OK(p), 1)) {
+			v = CTIL_MEM_LE32(v);
+			memcpy(p, &v, 4);
+			return;
+		}
+	}
+	CTIL_N(host_mem_write32_le_split)(ea, v);
+}
+
+CTIL_SPLIT void CTIL_N(host_mem_write64_le_split)(uint32_t ea, uint64_t v)
+{
+	CTIL_N(host_mem_write32_le)(ea, (uint32_t)v);
+	CTIL_N(host_mem_write32_le)((uint32_t)(ea + 4), (uint32_t)(v >> 32));
+}
+
+CTIL_INLINE void CTIL_N(host_mem_write64_le)(uint32_t ea, uint64_t v)
+{
+	if (CTIL_MEM_FITS(ea, 8)) {
+		uint8_t *p;
+		if (CTIL_MEM_PLAIN()) {
+			v = CTIL_MEM_LE64(v);
+			memcpy(CTIL_MEM_PTR(ea), &v, 8);
+			return;
+		}
+		p = CTIL_N(mem_span)(ea, 8);
+		if (__builtin_expect(CTIL_MEM_SPAN_OK(p), 1)) {
+			v = CTIL_MEM_LE64(v);
+			memcpy(p, &v, 8);
+			return;
+		}
+	}
+	CTIL_N(host_mem_write64_le_split)(ea, v);
 }
 
 static inline CTIL_N(u128) CTIL_N(host_mem_read128)(uint32_t ea)

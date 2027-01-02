@@ -72,6 +72,23 @@
   (host-mem-write64 ea (ldb (byte 64 64) value))
   (host-mem-write64 (ldb (byte 32 0) (+ ea 8)) (ldb (byte 64 0) value)))
 
+;; little-endian flat-space accesses avoid the big-endian host swap followed by a manual bswap
+(defhost host-mem-read16-le ((ea (unsigned-byte 32))) (unsigned-byte 16)
+  (logior (host-mem-read8 ea) (ash (host-mem-read8 (ldb (byte 32 0) (1+ ea))) 8)))
+(defhost host-mem-read32-le ((ea (unsigned-byte 32))) (unsigned-byte 32)
+  (logior (host-mem-read16-le ea) (ash (host-mem-read16-le (ldb (byte 32 0) (+ ea 2))) 16)))
+(defhost host-mem-read64-le ((ea (unsigned-byte 32))) (unsigned-byte 64)
+  (logior (host-mem-read32-le ea) (ash (host-mem-read32-le (ldb (byte 32 0) (+ ea 4))) 32)))
+(defhost host-mem-write16-le ((ea (unsigned-byte 32)) (value (unsigned-byte 16))) nil
+  (host-mem-write8 ea (ldb (byte 8 0) value))
+  (host-mem-write8 (ldb (byte 32 0) (1+ ea)) (ldb (byte 8 8) value)))
+(defhost host-mem-write32-le ((ea (unsigned-byte 32)) (value (unsigned-byte 32))) nil
+  (host-mem-write16-le ea (ldb (byte 16 0) value))
+  (host-mem-write16-le (ldb (byte 32 0) (+ ea 2)) (ldb (byte 16 16) value)))
+(defhost host-mem-write64-le ((ea (unsigned-byte 32)) (value (unsigned-byte 64))) nil
+  (host-mem-write32-le ea (ldb (byte 32 0) value))
+  (host-mem-write32-le (ldb (byte 32 0) (+ ea 4)) (ldb (byte 32 32) value)))
+
 ;;; ---- the wide space ----------------------------------------------------------------
 ;;; Addresses of 64 bits, which the ISA's DEFMEM masks to its :space bits
 ;;; before the access (WMEM-READ's EA is in the space).
@@ -323,10 +340,14 @@
                              (64 'host-wmem-read64) (128 'host-wmem-read128))
                     (ldb (byte ,+mem-wide-bits+ 0) ,ea))))
         (if (wmem-swap-p n order env) `(bswap ,n ,read) read))
-      (let ((read `(,(ecase n (8 'host-mem-read8) (16 'host-mem-read16) (32 'host-mem-read32)
-                             (64 'host-mem-read64) (128 'host-mem-read128))
-                    (ldb (byte 32 0) ,ea))))
-        (if (mem-swap-p n order env) `(bswap ,n ,read) read))))
+      (if (and (eq (mem-order-key order env) :le)
+               (member n '(16 32 64)))
+          `(,(ecase n (16 'host-mem-read16-le) (32 'host-mem-read32-le) (64 'host-mem-read64-le))
+            (ldb (byte 32 0) ,ea))
+          (let ((read `(,(ecase n (8 'host-mem-read8) (16 'host-mem-read16) (32 'host-mem-read32)
+                                 (64 'host-mem-read64) (128 'host-mem-read128))
+                        (ldb (byte 32 0) ,ea))))
+            (if (mem-swap-p n order env) `(bswap ,n ,read) read)))))
 
 (defmacro mem-write (n ea value &optional (order :be) &environment env)
   (if (mem-wide-p)
@@ -334,10 +355,15 @@
                   (64 'host-wmem-write64) (128 'host-wmem-write128))
         (ldb (byte ,+mem-wide-bits+ 0) ,ea)
         ,(if (wmem-swap-p n order env) `(bswap ,n (ldb (byte ,n 0) ,value)) `(ldb (byte ,n 0) ,value)))
-      `(,(ecase n (8 'host-mem-write8) (16 'host-mem-write16) (32 'host-mem-write32)
-                  (64 'host-mem-write64) (128 'host-mem-write128))
-        (ldb (byte 32 0) ,ea)
-        ,(if (mem-swap-p n order env) `(bswap ,n (ldb (byte ,n 0) ,value)) `(ldb (byte ,n 0) ,value)))))
+      (if (and (eq (mem-order-key order env) :le)
+               (member n '(16 32 64)))
+          `(,(ecase n (16 'host-mem-write16-le) (32 'host-mem-write32-le) (64 'host-mem-write64-le))
+            (ldb (byte 32 0) ,ea)
+            (ldb (byte ,n 0) ,value))
+          `(,(ecase n (8 'host-mem-write8) (16 'host-mem-write16) (32 'host-mem-write32)
+                      (64 'host-mem-write64) (128 'host-mem-write128))
+            (ldb (byte 32 0) ,ea)
+            ,(if (mem-swap-p n order env) `(bswap ,n (ldb (byte ,n 0) ,value)) `(ldb (byte ,n 0) ,value))))))
 
 ;; (wmem-read n ea [order]) / (wmem-write n ea value [order]): an n-bit
 ;; access of the wide space at EA (64 bits, already in the space), in byte
@@ -1047,6 +1073,7 @@
 
 ;; the reads of memory store nothing (a loop that only reads can have a paged function's scope, DEFINE-PAGED)
 (storeless-hosts host-mem-read8 host-mem-read16 host-mem-read32 host-mem-read64 host-mem-read128
+                 host-mem-read16-le host-mem-read32-le host-mem-read64-le
                  host-wmem-read8 host-wmem-read16 host-wmem-read32 host-wmem-read64 host-wmem-read128)
 
 ;;; ---- the code a recompiler read: lines of a memory, and the writes into them -----------------------------------

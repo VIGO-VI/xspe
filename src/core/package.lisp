@@ -202,6 +202,8 @@
     #:define-decoder #:define-engine-entry #:defstore #:define-entry #:define-executor #:define-index-executor #:define-state #:define-state-mirror #:definsn #:defsemantics #:defun-in-place #:fields-encoding #:insn-field-byte #:insn-in-line
     #:defisa #:f32-round-half-up #:f32-bits #:f64-bits #:find-insn #:find-isa #:guest-page #:host-mem-read128
     #:host-page-size #:gpu-page-shift #:host-mem-read16 #:host-mem-read32 #:host-mem-read64 #:host-mem-read8 #:host-mem-write128
+    #:host-mem-read16-le #:host-mem-read32-le #:host-mem-read64-le
+    #:host-mem-write16-le #:host-mem-write32-le #:host-mem-write64-le
     #:host-mem-hash #:host-mem-zero #:host-mem-move #:host-mem-write16 #:host-mem-write32 #:host-mem-write64 #:host-mem-write8 #:host-newline
     #:*guest-wide-memory* #:*wmem-layout* #:guest-wide-page #:wmem-read #:wmem-write #:smem-read #:smem-write #:le-mem #:le-store #:host-wmem-reserve
     #:+mem-wide-bits+ #:mem-wide-p

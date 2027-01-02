@@ -328,10 +328,12 @@
     ((and (= a (lit "willTrigger")) (= nargs 1))
      (ev-ret isa.avm2:+t-bool+
              (wrap 64 (event-will-trigger o (hle-avm2-val-to-str cpu (tag-at (+ base 1)) (val-at (+ base 1)))))))
-    ((= (sys-child-of rec *hle-eventobj-class*) 0) 0)
-    ((= a (lit "clone")) (ev-ret isa.avm2:+t-obj+ (wrap 64 (event-clone cpu o))))
-    ((= a (lit "toString")) (ev-ret isa.avm2:+t-str+ (wrap 64 (event-to-string cpu o))))
-    ((and (= a (lit "formatToString")) (>= nargs 1))
+    ((and (= a (lit "clone")) (/= (sys-child-of rec *hle-eventobj-class*) 0))
+     (ev-ret isa.avm2:+t-obj+ (wrap 64 (event-clone cpu o))))
+    ((and (= a (lit "toString")) (/= (sys-child-of rec *hle-eventobj-class*) 0))
+     (ev-ret isa.avm2:+t-str+ (wrap 64 (event-to-string cpu o))))
+    ((and (= a (lit "formatToString")) (>= nargs 1)
+          (/= (sys-child-of rec *hle-eventobj-class*) 0))
      (let ((s (vm2-cat cpu (lit "[") (hle-avm2-val-to-str cpu (tag-at (+ base 1)) (val-at (+ base 1))))))
        (declare (type u32 s))
        (loop for i of-type u32 from 2 to nargs do

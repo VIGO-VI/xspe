@@ -1089,9 +1089,8 @@
         (present-raster-dispatch-recs *vec2d-pipe* at w h)
         (setq *vec2d-last-image* image
               *vec2d-dispatches* (+ *vec2d-dispatches* 1))
-        (if (= end-frame 1)
-            (present-frame-end p image)
-            (present-raster-recs-flush))
+        (when (= end-frame 1)
+          (present-frame-end p image))
         1))))
 
 (defun present-vec2d-end ()

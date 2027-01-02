@@ -15,52 +15,14 @@
             stack-operands stack-tile stack-tiles stack-tile-of
             stack-moves stack-host stack-guest-result))
 
-  (defun stack-host-spec (&key package (sp "SP") bases (default-width 32) stacks tag coercions)
-    "Create a stack-host descriptor with its own per-ISA tile caches."
-    (list :package package
-          :sp sp
-          :tag tag
-          :coercions coercions
-          :bases bases
-          :default-width default-width
-          :stacks stacks
-          :tiles (make-hash-table :test 'eq)
-          :tile-index (make-hash-table :test 'eq)))
-
   (defun stack-gpr-width (spec isa)
     "Slot width of stack model ISA from DEFREGS (:role :gpr), or SPEC default."
     (or (host-gpr-width isa) (getf spec :default-width)))
 
   (defun stack-why-not (spec insn)
     "Return nil when INSN forms a stack tile or move for SPEC, else reason keyword."
-    (let ((sp (getf spec :sp)))
-      (multiple-value-bind (w traps) (tile-writes insn (guest-assumptions insn))
-        (let* ((d (stack-sp-delta spec w))
-               (rest (stack-value-writes spec w))
-               (key (car (first rest))) (e (cdr (first rest))))
-          (cond ((some (lambda (x) (or (eq (cdr x) :unknown)
-                                       (and (consp (car x)) (eq (caar x) :effect)
-                                            (not (eq (second (car x)) 'mem-write)))))
-                       rest)
-                 (if (some (lambda (x) (and (consp (car x)) (eq (caar x) :effect)
-                                            (not (eq (second (car x)) 'mem-write))))
-                           rest)
-                     :control :unknown))
-                ((some (lambda (x) (and (consp (car x)) (eq (caar x) :place)
-                                        (not (stack-rf-p (second (car x)) sp))))
-                       rest)
-                 :control)
-                ((null d) :sp)
-                ((/= (length rest) 1) :writes)
-                ((member :unknown traps) :unknown)
-                ((or (stack-other-state-p spec (stack-normal spec e))
-                     (some (lambda (tr) (stack-other-state-p spec (stack-normal spec tr))) traps)
-                     (and (eq (car key) :reg) (not (stack-slot-place spec (second key)))))
-                 :state)
-                ((not (or (eq (car key) :reg)
-                          (and (eq (car key) :effect) (eq (second key) 'mem-write) (consp e))))
-                 :writes)
-                (t nil))))))
+    (multiple-value-bind (w traps) (tile-writes insn (guest-assumptions insn))
+      (stack-writes-why-not spec w traps)))
 
   (defun stack-insn-result (spec insn)
     "Return (values key normalized-expr normalized-traps sp-delta) for INSN, or nil."
@@ -72,13 +34,6 @@
                   (stack-normal spec (cdr (first rest)))
                   (mapcar (lambda (tr) (stack-normal spec tr)) traps)
                   (stack-sp-delta spec w))))))
-
-  (defun stack-top-p (spec key delta)
-    "True when KEY writes slot[sp + DELTA - 1] (the new top of stack)."
-    (and (eq (car key) :reg)
-         (eq (second key)
-             (let ((k (+ delta -1)))
-               (stack-host-sym spec (if (< k 0) (format nil "S~D" (- k)) (format nil "P~D" k)))))))
 
   (defun stack-tile (spec insn)
     "Tile plist for INSN (new top write or mem-write effect), else nil."

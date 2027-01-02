@@ -11,11 +11,61 @@
 (in-package :core)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (export '(stack-host-sym stack-rf-p stack-slot-place stack-normal stack-sp-delta stack-value-writes
-            stack-other-state-p stack-operands
+  (export '(stack-host-spec stack-host-sym stack-rf-p stack-slot-place stack-normal stack-sp-delta
+            stack-value-writes stack-other-state-p stack-operands stack-top-p stack-writes-why-not
             byte-stack-offset byte-stack-tile byte-stack-cover-tiles))
 
   ;;; ---- slot stacks --------------------------------------------------------------------------------
+
+  (defun stack-host-spec (&key package (sp "SP") bases (default-width 32) stacks tag coercions)
+    "Create a stack-host descriptor with its own per-ISA tile caches."
+    (list :package package
+          :sp sp
+          :tag tag
+          :coercions coercions
+          :bases bases
+          :default-width default-width
+          :stacks stacks
+          :tiles (make-hash-table :test 'eq)
+          :tile-index (make-hash-table :test 'eq)))
+
+  (defun stack-top-p (spec key delta)
+    "True when KEY writes slot[sp + DELTA - 1] (the new top of stack)."
+    (and (eq (car key) :reg)
+         (eq (second key)
+             (let ((k (+ delta -1)))
+               (stack-host-sym spec (if (< k 0) (format nil "S~D" (- k)) (format nil "P~D" k)))))))
+
+  (defun stack-writes-why-not (spec w traps)
+    "Return nil when writes W and TRAPS form a slot-stack tile or move for SPEC, else reason keyword."
+    (let* ((sp (getf spec :sp))
+           (d (stack-sp-delta spec w))
+           (rest (stack-value-writes spec w))
+           (key (car (first rest)))
+           (e (cdr (first rest))))
+      (cond ((some (lambda (x) (or (eq (cdr x) :unknown)
+                                   (and (consp (car x)) (eq (caar x) :effect)
+                                        (not (eq (second (car x)) 'mem-write)))))
+                   rest)
+             (if (some (lambda (x) (and (consp (car x)) (eq (caar x) :effect)
+                                        (not (eq (second (car x)) 'mem-write))))
+                       rest)
+                 :control :unknown))
+            ((some (lambda (x) (and (consp (car x)) (eq (caar x) :place)
+                                    (not (stack-rf-p (second (car x)) sp))))
+                   rest)
+             :control)
+            ((null d) :sp)
+            ((/= (length rest) 1) :writes)
+            ((member :unknown traps) :unknown)
+            ((or (stack-other-state-p spec (stack-normal spec e))
+                 (some (lambda (tr) (stack-other-state-p spec (stack-normal spec tr))) traps)
+                 (and (eq (car key) :reg) (not (stack-slot-place spec (second key)))))
+             :state)
+            ((not (or (eq (car key) :reg)
+                      (and (eq (car key) :effect) (eq (second key) 'mem-write) (consp e))))
+             :writes)
+            (t nil))))
 
   (defun stack-host-sym (spec name)
     (intern name (getf spec :package)))

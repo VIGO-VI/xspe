@@ -71,7 +71,7 @@
       0
       (wrap 32 (+ (mem-read 32 (+ unit abc-ix-mns)) (* mn abc-mn-size)))))
 
-(defconstant +mnc-cap+ 1024)
+(defconstant +mnc-cap+ 4096)
 (defconstant +mnc-mask+ (- +mnc-cap+ 1))
 (declaim (type u32 *mnc-seen-gen*)
          (type (simple-array u32 (#.+mnc-cap+)) *mnc-unit* *mnc-mn* *mnc-atom* *mnc-ns* *mnc-set* *mnc-key*)

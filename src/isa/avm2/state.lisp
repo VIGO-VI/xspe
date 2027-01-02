@@ -235,15 +235,34 @@
 
 ;;; ---- strings and atoms --------------------------------------------------
 
-(declaim (type u32 *atom-tab* *atom-cap* *atom-n* *str-tmp*))
+(declaim (type u32 *atom-tab* *atom-cap* *atom-n* *str-tmp* *lit-cache-tab*))
 (defparameter *atom-tab* 0)             ; open-addressed table of atom addresses
 (defparameter *atom-cap* 0)             ; a power of two
 (defparameter *atom-n* 0)
 (defparameter *str-tmp* 0)              ; 256 bytes where a literal is spelled
+(defconstant +avm2-lit-cache-cap+ 4096)
+(defparameter *lit-cache-tab* 0)        ; *atom-tab* value for which *avm2-lit-cache* is valid
+(defparameter *avm2-lit-cache* (make-array +avm2-lit-cache-cap+ :element-type 'u32 :initial-element 0))
+
+(defun avm2-lit-cache-clear ()
+  (dotimes (i +avm2-lit-cache-cap+)
+    (setf (aref *avm2-lit-cache* i) 0))
+  (setq *lit-cache-tab* *atom-tab*)
+  nil)
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defvar *avm2-lit-ids* (make-hash-table :test 'equal))
+  (defvar *avm2-lit-next-id* 0)
+  (defun avm2-lit-id (lit)
+    (or (gethash lit *avm2-lit-ids*)
+        (let ((id *avm2-lit-next-id*))
+          (setq *avm2-lit-next-id* (+ id 1))
+          (setf (gethash lit *avm2-lit-ids*) id)
+          id))))
 
 (defun avm2-atom-reset ()
   "forget the atoms, which belong to one heap"
-  (setq *atom-tab* 0 *atom-cap* 0 *atom-n* 0 *str-tmp* 0)
+  (setq *atom-tab* 0 *atom-cap* 0 *atom-n* 0 *str-tmp* 0 *lit-cache-tab* 0)
   1)
 
 (defun avm2-hash-bytes (ea len)
@@ -264,6 +283,7 @@
 
 (defun avm2-atom-sweep ()
   "in a collection, after GCH-TRACE: drop the atoms that nothing else keeps"
+  (setq *lit-cache-tab* 0)
   (with-isa (avm2)
     (let ((mask (- *atom-cap* 1)) (i 0))
       (declare (type u32 mask i))
@@ -390,23 +410,54 @@
   (when (= *str-tmp* 0) (setq *str-tmp* (avm2-alloc-bytes cpu 256)))
   *str-tmp*)
 
+(defun avm2-lit-store (cpu id b len)
+  "intern literal bytes at B (LEN bytes) and store in *AVM2-LIT-CACHE*[ID]"
+  (declare (type avm2 cpu) (type u32 id b len))
+  (let ((s (avm2-atom-bytes cpu b len)))
+    (declare (type u32 s))
+    (when (/= *atom-tab* 0)
+      (when (/= *lit-cache-tab* *atom-tab*) (avm2-lit-cache-clear))
+      (when (and (/= s 0) (< id +avm2-lit-cache-cap+))
+        (setf (aref *avm2-lit-cache* id) s)))
+    s))
+
 (defmacro avm2-make-str-lit (cpu lit)
-  "the atom of the literal LIT: no garbage, however often it runs"
+  "the atom of the literal LIT: no garbage, cached per *atom-tab*"
   (when (> (length lit) 255) (error "avm2-make-str-lit: ~S is too long" lit))
-  (let ((b (gensym "B")) (c (gensym "CPU"))
+  (let ((b (gensym "B")) (c (gensym "CPU")) (s (gensym "S"))
+        (id (avm2-lit-id lit))
         (codes (map 'list #'char-code lit)))
-    `(let* ((,c ,cpu)
-            (,b (avm2-str-tmp ,c)))
-       (declare (type u32 ,b))
-       (if (= ,b 0)
-           0
-           (progn
-             (with-isa (avm2)
-               ,@(loop for at from 0 below (length lit) by 4
-                       collect `(set-mem 32 (+ ,b ,at)
-                                         ,(loop for i from 0 below 4
-                                                sum (ash (or (nth (+ at i) codes) 0) (* 8 i))))))
-             (avm2-atom-bytes ,c ,b ,(length lit)))))))
+    (if (< id +avm2-lit-cache-cap+)
+        `(let ((,c ,cpu))
+           (let ((,s (if (and (/= *atom-tab* 0) (= *lit-cache-tab* *atom-tab*))
+                         (aref *avm2-lit-cache* ,id)
+                         0)))
+             (declare (type u32 ,s))
+             (if (/= ,s 0)
+                 ,s
+                 (let ((,b (avm2-str-tmp ,c)))
+                   (declare (type u32 ,b))
+                   (if (= ,b 0)
+                       0
+                       (progn
+                         (with-isa (avm2)
+                           ,@(loop for at from 0 below (length lit) by 4
+                                   collect `(set-mem 32 (+ ,b ,at)
+                                                     ,(loop for i from 0 below 4
+                                                            sum (ash (or (nth (+ at i) codes) 0) (* 8 i))))))
+                         (avm2-lit-store ,c ,id ,b ,(length lit))))))))
+        `(let* ((,c ,cpu)
+                (,b (avm2-str-tmp ,c)))
+           (declare (type u32 ,b))
+           (if (= ,b 0)
+               0
+               (progn
+                 (with-isa (avm2)
+                   ,@(loop for at from 0 below (length lit) by 4
+                           collect `(set-mem 32 (+ ,b ,at)
+                                             ,(loop for i from 0 below 4
+                                                    sum (ash (or (nth (+ at i) codes) 0) (* 8 i))))))
+                 (avm2-atom-bytes ,c ,b ,(length lit))))))))
 
 (defun avm2-str-eq (a b)
   (declare (type (unsigned-byte 32) a b))

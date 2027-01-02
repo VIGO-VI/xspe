@@ -562,6 +562,18 @@
   "number of texels currently allocated in the active vec2d batch"
   *vec2d-ntex*)
 
+(defun present-vec2d-fill-count ()
+  "number of fill descriptors currently allocated in the active vec2d batch"
+  *vec2d-nfill*)
+
+(defun present-vec2d-can-flush-p ()
+  "1 when the active vec2d batch can be flushed mid-frame"
+  (if (and (> *vec2d-nlayer* 0) (or (= *vec2d-mdepth* 0) (= *vec2d-ms-ok* 1))) 1 0))
+
+(defun present-vec2d-flush-now ()
+  "flush active vec2d batch mid-frame and replay mask stack -> 1 or 0"
+  (vec2d-flush-and-replay))
+
 (defun vec2d-flush-and-replay ()
   "Flush active batch mid-frame and replay active mask stack -> 1 on flush, 0 if unable."
   (when (and (> *vec2d-nlayer* 0)

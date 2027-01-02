@@ -71,6 +71,9 @@
 
 (defun sys.flash:v2d-bmp-fill (a b c d e f pic bw bh flags)
   (declare (type u32 a b c d e f pic bw bh flags))
+  (when (>= (present:present-vec2d-fill-count) 1008)
+    (when (= (present:present-vec2d-flush-now) 1)
+      (setq sys.flash:*v2d-nedge* (present:present-vec2d-edge-count))))
   (v2d-tcache-sync)
   (let* ((slot (logand (logxor (ash pic -2) (logxor bw (ash bh 7))) +v2d-tcache-mask+))
          (cached (if (and (/= pic 0)

@@ -41,6 +41,33 @@
   (declare (type u32 start count color flags))
   (present:present-vec2d-layer start count color flags))
 
+(defun sys.flash:v2d-retained-ready-p ()
+  (present:present-vec2d-retained-ready-p))
+
+(defun sys.flash:v2d-geom-reset ()
+  (present:present-vec2d-geom-reset))
+
+(defun sys.flash:v2d-geom-begin (count)
+  (declare (type u32 count))
+  (present:present-vec2d-geom-begin count))
+
+(defun sys.flash:v2d-geom-put (idx x0 y0 x1 y1)
+  (declare (type u32 idx) (type s32 x0 y0 x1 y1))
+  (present:present-vec2d-geom-put idx x0 y0 x1 y1))
+
+(defun sys.flash:v2d-geom-end ()
+  (present:present-vec2d-geom-end))
+
+(defun sys.flash:v2d-retained-layer (src-word-off count fval flags minx miny maxx maxy a bb c d tx ty)
+  (declare (type u32 src-word-off count fval flags)
+           (type s32 minx miny maxx maxy a bb c d tx ty))
+  (let ((rc (present:present-vec2d-retained-layer src-word-off count fval flags minx miny maxx maxy a bb c d tx ty)))
+    (declare (type u32 rc))
+    (when (= rc 2)
+      (setq sys.flash:*v2d-nedge* (present:present-vec2d-edge-count))
+      (v2d-tcache-sync))
+    rc))
+
 (defun sys.flash:v2d-grad-fill (a b c d e f focal nstops)
   (declare (type u32 a b c d e f focal nstops))
   (let ((fi (present:present-vec2d-grad-fill a b c d e f focal nstops)))

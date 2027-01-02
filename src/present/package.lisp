@@ -446,5 +446,8 @@
     #:present-vec2d-tex-used #:present-vec2d-fill-count #:present-vec2d-flush-now
     #:present-vec2d-tex-alloc #:present-vec2d-tex-put #:present-vec2d-bmp-fill #:present-vec2d-mask-cmd
     #:present-vec2d-present-cached
+    #:present-vec2d-retained-ready-p #:present-vec2d-geom-reset
+    #:present-vec2d-geom-begin #:present-vec2d-geom-put #:present-vec2d-geom-end
+    #:present-vec2d-retained-layer
     #:+vec2d-rule-evenodd+ #:*vec2d-nedge* #:*vec2d-dispatches*
     #:*present-trace* #:*present-format-verbose*))

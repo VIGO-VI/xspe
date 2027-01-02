@@ -15,10 +15,12 @@
 (setq *sx-vk-raster* 1)
 
 (defconstant +raster-param-bytes+ 512)
-(defconstant +vkr-recs-total+ 33554432 "32 MiB dedicated batch records/states buffer (2 x 16 MiB in-flight slots)")
-(defconstant +vkr-recs-slot+   16777216 "16 MiB per in-flight slot in recs buffer")
-(defconstant +vkr-recs-a+      14680064 "14 MiB primitive records sub-ring per slot")
+(defconstant +vkr-recs-total+ 88080384 "84 MiB dedicated batch records/states buffer (2 x 34 MiB slots + 16 MiB retained)")
+(defconstant +vkr-recs-slot+   35651584 "34 MiB per in-flight slot in recs buffer")
+(defconstant +vkr-recs-a+      33554432 "32 MiB primitive records sub-ring per slot")
 (defconstant +vkr-recs-b+      2097152 "2 MiB state blocks sub-ring per slot")
+(defconstant +vkr-recs-retained+ 71303168 "16 MiB retained static geometry pool after both in-flight slots")
+(defconstant +vkr-recs-retained-words+ 4194304 "4M u32 words in retained static geometry pool")
 
 (declaim (type u8 *vkr-memory* *vkr-bits* *vkr-recs-open* *vkr-last-pass*
                   *vkr-dirty-compute* *vkr-dirty-transfer* *vkr-readers*)
@@ -574,6 +576,14 @@
   "u32 word index into binding 3 of recs byte offset AT"
   (declare (type u32 at))
   (ash at -2))
+
+(defun present-raster-recs-retained-word ()
+  "base u32 word index of the retained static geometry pool in binding 3"
+  (ash +vkr-recs-retained+ -2))
+
+(defmacro present-raster-recs-put-retained (word-off words count)
+  "copy COUNT u32 words from WORDS into the retained static geometry pool at WORD-OFF"
+  `(host-vkp-recs-put-pages (+ +vkr-recs-retained+ (* 4 ,word-off)) ,words 0 ,count))
 
 (defun present-raster-dispatch-recs (pipeline at w h)
   "dispatch PIPELINE over W x H invocations with parameter block AT and binding 3 = dedicated recs buffer"

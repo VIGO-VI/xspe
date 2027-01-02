@@ -602,7 +602,7 @@
       (when (= *obj-ent-gen* 0) (setq *obj-ent-gen* 1))
       1)))
 
-(defconstant +obj-ent-c-cap+ 2048)
+(defconstant +obj-ent-c-cap+ 4096)
 (defconstant +obj-ent-c-mask+ (- +obj-ent-c-cap+ 1))
 (declaim (type u32 *obj-ent-gen*)
          (type (simple-array u32 (#.+obj-ent-c-cap+)) *obj-ent-c-gen* *obj-ent-c-e*)
@@ -619,24 +619,17 @@
     (declare (type u32 h))
     (logxor h (ash h -15))))
 
-(defun avm2-obj-ent (o key)
-  "the entry address of KEY (an atom or a key object) on O, or 0"
-  (declare (type u32 o key))
-  (when (or (= o 0) (= key 0)) (return-from avm2-obj-ent 0))
-  (let* ((ok (logior (ash (wrap 64 o) 32) (wrap 64 key)))
-         (ch (logand (avm2-key-hash (logxor o (wrap 32 (ash key 1)))) +obj-ent-c-mask+)))
-    (declare (type u64 ok) (type u32 ch))
-    (when (and (= (aref *obj-ent-c-gen* ch) *obj-ent-gen*)
-               (= (aref *obj-ent-c-ok* ch) ok))
-      (return-from avm2-obj-ent (aref *obj-ent-c-e* ch)))
-    (with-isa (avm2)
-      (let ((cnt (mem 32 (+ o +avm2-obj-count+))))
-        (declare (type u32 cnt))
-        (when (= cnt 0) (return-from avm2-obj-ent 0))
+(defun avm2-obj-ent-slow (o key ok ch)
+  "slow path of AVM2-OBJ-ENT: probe O for KEY and populate cache slot CH (positive or negative)"
+  (declare (type u32 o key ch) (type u64 ok))
+  (with-isa (avm2)
+    (let ((cnt (mem 32 (+ o +avm2-obj-count+)))
+          (found 0))
+      (declare (type u32 cnt found))
+      (when (/= cnt 0)
         (let ((ents (mem 32 (+ o +avm2-obj-ents+)))
-              (tab (mem 32 (+ o +avm2-obj-index+)))
-              (found 0))
-          (declare (type u32 ents tab found))
+              (tab (mem 32 (+ o +avm2-obj-index+))))
+          (declare (type u32 ents tab))
           (if (= tab 0)
               (dotimes (i cnt)
                 (let ((e (+ ents (* i +avm2-ent-size+))))
@@ -656,12 +649,23 @@
                       (when (= (mem 32 (+ e +avm2-ent-key+)) key)
                         (setq found e)
                         (return))))
-                  (setq k (logand (+ k 1) mask)))))
-          (when (/= found 0)
-            (setf (aref *obj-ent-c-gen* ch) *obj-ent-gen*
-                  (aref *obj-ent-c-ok* ch) ok
-                  (aref *obj-ent-c-e* ch) found))
-          found)))))
+                  (setq k (logand (+ k 1) mask)))))))
+      (setf (aref *obj-ent-c-gen* ch) *obj-ent-gen*
+            (aref *obj-ent-c-ok* ch) ok
+            (aref *obj-ent-c-e* ch) found)
+      found)))
+
+(defun avm2-obj-ent (o key)
+  "the entry address of KEY (an atom or a key object) on O, or 0"
+  (declare (type u32 o key))
+  (when (or (= o 0) (= key 0)) (return-from avm2-obj-ent 0))
+  (let* ((ok (logior (ash (wrap 64 o) 32) (wrap 64 key)))
+         (ch (logand (avm2-key-hash (logxor o (wrap 32 (ash key 1)))) +obj-ent-c-mask+)))
+    (declare (type u64 ok) (type u32 ch))
+    (when (and (= (aref *obj-ent-c-gen* ch) *obj-ent-gen*)
+               (= (aref *obj-ent-c-ok* ch) ok))
+      (return-from avm2-obj-ent (aref *obj-ent-c-e* ch)))
+    (avm2-obj-ent-slow o key ok ch)))
 
 (defun avm2-ent-add (cpu o key tagword val)
   "append the entry KEY to O, which has none -> 1, or 0 without room"
@@ -690,6 +694,12 @@
         (set-mem 32 (+ e +avm2-ent-key+) key)
         (set-mem 32 (+ e +avm2-ent-tag+) tagword)
         (set-mem 64 (+ e +avm2-ent-val+) val)
+        (let* ((ok (logior (ash (wrap 64 o) 32) (wrap 64 key)))
+               (ch (logand (avm2-key-hash (logxor o (wrap 32 (ash key 1)))) +obj-ent-c-mask+)))
+          (declare (type u64 ok) (type u32 ch))
+          (setf (aref *obj-ent-c-gen* ch) *obj-ent-gen*
+                (aref *obj-ent-c-ok* ch) ok
+                (aref *obj-ent-c-e* ch) e))
         (when (/= tab 0)
           (let* ((mask (- (* 2 cap) 1))
                  (k (logand (avm2-key-hash key) mask)))

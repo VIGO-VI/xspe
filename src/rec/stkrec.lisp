@@ -378,6 +378,26 @@
       (incf i))
     sp))
 
+(defun stk-compile-block (cb pc tag-int tag-bool)
+  "Lower the current *STK-IR-* block via the active CPU host's REC-STK-EMIT-BLOCK,
+   commit it into the dual-mapped W^X code cache via HOST-CODE-COMMIT, and insert
+   it into *STK-CACHE-*. Returns the cache entry offset, or +CODE-FULL+ on failure."
+  (declare (type u64 cb) (type u32 pc) (type u8 tag-int tag-bool))
+  (when (= *stk-ir-len* 0) (return-from stk-compile-block +code-full+))
+  (let ((cached (stk-cache-lookup cb pc)))
+    (declare (type u32 cached))
+    (when (/= cached +code-full+)
+      (return-from stk-compile-block cached)))
+  (when (= (rec-stk-emit-block tag-int tag-bool) 0)
+    (return-from stk-compile-block +code-full+))
+  (let ((entry (host-code-commit *rec-buf* *rec-len*)))
+    (declare (type u32 entry))
+    (when (= entry +code-full+)
+      (return-from stk-compile-block +code-full+))
+    (stk-cache-put cb pc entry *stk-ir-len*)
+    (setq *stk-stat-blocks* (wrap 32 (+ *stk-stat-blocks* 1)))
+    entry))
+
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (export '(+stk-op-nop+ +stk-op-push-const+ +stk-op-dup+ +stk-op-pop+ +stk-op-swap+
             +stk-op-add-i32+ +stk-op-sub-i32+ +stk-op-mul-i32+ +stk-op-and-i32+
@@ -393,4 +413,5 @@
             *stk-stat-blocks* *stk-stat-ops* *stk-stat-folded*
             *stk-stat-hits* *stk-stat-misses* *stk-stat-bails*
             stk-stats-reset stk-cache-reset stk-cache-lookup stk-cache-put
-            stk-ir-reset stk-ir-emit stk-ir-sp-effect stk-ir-fold-i32 stk-ir-exec-i32)))
+            stk-ir-reset stk-ir-emit stk-ir-sp-effect stk-ir-fold-i32 stk-ir-exec-i32
+            stk-compile-block host-stk-run)))

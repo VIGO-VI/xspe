@@ -6257,6 +6257,23 @@ uint32_t CTIL_N(host_code_run_grv)(uint32_t entry, uint32_t *frame, const uint32
 	return fn(frame, banks, resume);
 }
 
+/* run a compiled leaf stack/bytecode block (src/rec/stkrec.lisp) */
+uint32_t CTIL_N(host_stk_run)(uint32_t entry, uint8_t *tags, uint64_t *vals, uint32_t sp,
+                              uint8_t *locals_t, uint64_t *locals_v)
+{
+#if defined(__x86_64__)
+	uint32_t (__attribute__((sysv_abi)) *fn)(uint8_t *, uint64_t *, uint32_t, uint8_t *, uint64_t *);
+#else
+	uint32_t (*fn)(uint8_t *, uint64_t *, uint32_t, uint8_t *, uint64_t *);
+#endif
+	void *p;
+	if (!code_base || entry >= code_used)
+		return 0xFFFFFFFFu;
+	p = code_base + entry;
+	memcpy(&fn, &p, sizeof fn);
+	return fn(tags, vals, sp, locals_t, locals_v);
+}
+
 /* a compiled native kernel over a contiguous guest-memory span (src/lib/hosts.lisp),
  * aligned to 64-byte L1i cache-line boundaries (core:hot-section-placement). */
 uint32_t CTIL_N(host_code_commit_kern)(const uint8_t *buf, uint32_t len)

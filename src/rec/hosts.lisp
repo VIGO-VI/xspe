@@ -94,6 +94,18 @@
         (progn (setq *ref-code-used* (* 16 (ceiling (+ at len) 16)))
                at))))
 
+;; Run a compiled leaf stack/bytecode block (src/rec/stkrec.lisp) at ENTRY:
+;;   uint32_t block(uint8_t *tags, uint64_t *vals, uint32_t sp, uint8_t *locals_t, uint64_t *locals_v)
+;; Returns updated sp (>= 0) on completion, or #xFFFFFFFF on tag-guard bailout.
+(defhost host-stk-run ((entry u32)
+                       (tags (simple-array (unsigned-byte 8) (*)))
+                       (vals (simple-array (unsigned-byte 64) (*)))
+                       (sp u32)
+                       (locals-t (simple-array (unsigned-byte 8) (*)))
+                       (locals-v (simple-array (unsigned-byte 64) (*)))) u32
+  (declare (ignore entry tags vals sp locals-t locals-v))
+  #xFFFFFFFF)
+
 (defconstant +rec-aot-cache-cap+ 2097152 "2 MiB static staging buffer for persistent guest AOT code cache")
 
 (defhost host-blobcache-kit-get ((kit u64) (key-lo u64) (key-hi u64)

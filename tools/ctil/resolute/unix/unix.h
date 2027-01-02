@@ -299,6 +299,9 @@ uint32_t CTIL_N(host_code_run_vu)(uint32_t entry, void *cpu);
 uint32_t CTIL_N(host_code_commit_grv)(const uint8_t *buf, uint32_t len);
 uint32_t CTIL_N(host_code_run_grv)(uint32_t entry, uint32_t *frame, const uint32_t *banks, uint32_t resume);
 uint32_t CTIL_N(host_code_epoch_grv)(void);
+/* a compiled guest-neutral stack/bytecode block (src/rec/stkrec.lisp) */
+uint32_t CTIL_N(host_stk_run)(uint32_t entry, uint8_t *tags, uint64_t *vals, uint32_t sp,
+                              uint8_t *locals_t, uint64_t *locals_v);
 /* a compiled native kernel over a contiguous guest-memory span (src/lib/hosts.lisp) */
 uint32_t CTIL_N(host_code_commit_kern)(const uint8_t *buf, uint32_t len);
 uint32_t CTIL_N(host_code_epoch_kern)(void);

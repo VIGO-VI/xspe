@@ -105,7 +105,13 @@
           (progn
             (avm2-leave-frame cpu +t-undef+ 0))
           (let* ((op (mem 8 pc))
-                 (len (avm2-insn-len-of pc op cend)))
+                 (sh (aref *avm2-op-len-lut* op))
+                 (len (cond ((< sh 16) sh)
+                            ((and (= sh 16) (< (+ pc 1) cend) (< (mem 8 (+ pc 1)) #x80)) 2)
+                            ((and (= sh 17) (< (+ pc 2) cend)
+                                  (< (mem 8 (+ pc 1)) #x80) (< (mem 8 (+ pc 2)) #x80)) 3)
+                            (t (avm2-insn-len-of pc op cend)))))
+            (declare (type (unsigned-byte 8) sh))
             (step-begin len)
             (avm2-execute cpu op)
             ;; the machine answers any other exception

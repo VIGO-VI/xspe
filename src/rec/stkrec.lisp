@@ -390,7 +390,7 @@
       (return-from stk-compile-block cached)))
   (when (= (rec-stk-emit-block tag-int tag-bool) 0)
     (return-from stk-compile-block +code-full+))
-  (let ((entry (host-code-commit *rec-buf* *rec-len*)))
+  (let ((entry (host-code-commit *rec-code* *rec-pos*)))
     (declare (type u32 entry))
     (when (= entry +code-full+)
       (return-from stk-compile-block +code-full+))

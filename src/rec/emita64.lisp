@@ -1739,7 +1739,7 @@
         (sp-d 0)
         (i 0))
     (declare (type u32 n nbail i) (type (signed-byte 32) sp-d))
-    (setq *rec-len* 0)
+    (setq *rec-pos* 0)
     (loop while (< i n) do
       (let ((op (aref *stk-ir-op* i))
             (tg (aref *stk-ir-tag* i))
@@ -1854,10 +1854,8 @@
     (rec-a64 (a64w ret :rn +a64-lr+))
     ;; Bailout epilogue: w0 = #xFFFFFFFF; ret
     (when (> nbail 0)
-      (let ((bail-at *rec-len*))
-        (declare (type u32 bail-at))
-        (dotimes (k nbail)
-          (rec-patch-rel32 (aref bail-fixups k) bail-at))
-        (rec-mov-imm +a64-ret0+ #xFFFFFFFF)
-        (rec-a64 (a64w ret :rn +a64-lr+))))
+      (dotimes (k nbail)
+        (rec-patch-rel32 (aref bail-fixups k)))
+      (rec-mov-imm +a64-ret0+ #xFFFFFFFF)
+      (rec-a64 (a64w ret :rn +a64-lr+)))
     1))

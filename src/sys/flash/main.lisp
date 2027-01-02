@@ -166,7 +166,7 @@
           (declare (type u8 bit))
           (when (= (logand *v2d-why-seen* bit) 0)
             (setq *v2d-why-seen* (logior *v2d-why-seen* bit))
-            (host-write-string "flash: warning: GPU vec2d fallback to CPU (")
+            (host-write-string "flash: error: GPU vec2d fallback to CPU (")
             (host-write-string (vec2d-why-name *v2d-why*))
             (host-write-string ", why=") (host-write-udec *v2d-why*)
             (host-write-string ")") (host-newline)))

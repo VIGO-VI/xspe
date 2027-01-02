@@ -138,21 +138,31 @@
       (hle-obj-set-int cpu o a 0)
       (vm2-throw cpu (lit "MemoryError") 1000 (lit "The system is out of memory."))
       (return-from hle-prop-set 1))
-    (let ((n (hle-obj-get-int o a)) (d (hle-obj-get-int o (lit "d"))) (c (hle-obj-get-int o (lit "c"))))
-      (declare (type u32 n d c))
-      ;; bytes that the array loses are 0 when it grows again
+    (let ((n (hle-obj-get-int o a))
+          (d (hle-obj-get-int o (lit "d")))
+          (c (hle-obj-get-int o (lit "c")))
+          (z (hle-obj-get-int o (lit "z"))))
+      (declare (type u32 n d c z))
+      ;; Bytes that the array loses are 0 when it grows again. Track high-water mark Z
+      ;; so growing length monotonically never re-zeroes the already-zero tail.
+      (when (and (/= d 0) (= z 0) (> c 0)) (setq z c))
       (cond ((and (/= d 0) (= n 0) (> c 4096))
              (hle-obj-set-int cpu o (lit "d") 0)
-             (hle-obj-set-int cpu o (lit "c") 0))
-            ((/= d 0)
-             (let ((i n))
-               (declare (type u32 i))
-               (loop while (<= (+ i 8) c) do
+             (hle-obj-set-int cpu o (lit "c") 0)
+             (setq z 0))
+            ((and (/= d 0) (< n z))
+             (let ((end (if (> z c) c z))
+                   (i n))
+               (declare (type u32 end i))
+               (loop while (<= (+ i 8) end) do
                  (mem-write 64 (+ d i) 0)
                  (setq i (+ i 8)))
-               (loop while (< i c) do
+               (loop while (< i end) do
                  (mem-write 8 (+ d i) 0)
-                 (setq i (+ i 1))))))
+                 (setq i (+ i 1))))
+             (setq z n))
+            ((> n z) (setq z n)))
+      (hle-obj-set-int cpu o (lit "z") z)
       (hle-ba-ensure cpu o n)
       (when (> (hle-obj-get-int o (lit "position")) n) (hle-obj-set-int cpu o (lit "position") n))
       (when (= o *hle-dmem*) (hle-dmem-sync))

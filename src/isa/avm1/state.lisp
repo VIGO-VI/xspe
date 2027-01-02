@@ -344,7 +344,7 @@
       (let ((e (wrap 32 (+ a +obj-header+))))
         (declare (type (unsigned-byte 32) e))
         (setf (avm1-heap cpu) (wrap 32 (+ a total)))
-        (host-mem-zero e ebytes)
+        ;; Entries are always written in full (key, tag, val) before +obj-count+ advances.
         (with-isa (avm1)
           (set-mem 32 (+ a +obj-proto+) 0)
           (set-mem 32 (+ a +obj-native+) 0)

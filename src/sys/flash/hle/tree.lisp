@@ -599,9 +599,11 @@
   (declare (type isa.avm2:avm2 cpu) (type u8 tag) (type u64 val) (type u32 a nargs retp))
   (when (or (/= tag isa.avm2:+t-obj+) (= val 0) (= a 0))
     (return-from hle-avm2-tree-call 0))
-  (let ((c0 (mem-read 8 (+ a isa.avm2:+avm2-str-data+))))
-    (declare (type u8 c0))
-    (when (and (/= c0 97) (/= c0 114) (/= c0 103) (/= c0 115) (/= c0 99)) ; a, r, g, s, c
+  (let ((c0 (mem-read 8 (+ a isa.avm2:+avm2-str-data+)))
+        (ln (mem-read 32 (+ a isa.avm2:+avm2-str-len+) :le)))
+    (declare (type u8 c0) (type u32 ln))
+    (when (or (< ln 8) (> ln 14)
+              (and (/= c0 97) (/= c0 114) (/= c0 103) (/= c0 115) (/= c0 99))) ; a, r, g, s, c
       (return-from hle-avm2-tree-call 0)))
   (let* ((p (wrap 32 val)) (base (wrap 16 (- (isa.avm2:avm2-sp cpu) nargs 1)))
          (o (if (and (> nargs 0) (= (tag-at (+ base 1)) isa.avm2:+t-obj+)) (wrap 32 (val-at (+ base 1))) 0))

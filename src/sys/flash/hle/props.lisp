@@ -300,6 +300,13 @@
   "the method named by the atom A of O, of the class REC -> 1, or 0 for one that is not here. The
    result is in *RT-FIND-TAG* and *RT-FIND-VAL*"
   (declare (type isa.avm2:avm2 cpu) (type u32 o rec a nargs) (type u16 base))
+  (when (and (/= rec *hle-bytearray-class*) (/= a 0))
+    (let ((c0 (mem-read 8 (+ a isa.avm2:+avm2-str-data+)))
+          (ln (mem-read 32 (+ a isa.avm2:+avm2-str-len+) :le)))
+      (declare (type u8 c0) (type u32 ln))
+      (when (or (and (/= ln 4) (/= ln 6) (/= ln 11) (/= ln 14))
+                (and (/= c0 115) (/= c0 108) (/= c0 117) (/= c0 99))) ; s, l, u, c
+        (return-from hle-prop-call 0))))
   (let ((tg isa.avm2:+t-undef+) (vl 0))
     (declare (type u8 tg) (type u64 vl))
     (cond

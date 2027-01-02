@@ -56,9 +56,11 @@
   (declare (type isa.avm2:avm2 cpu) (type u8 tag) (type u64 val) (type u32 a nargs) (type u16 base))
   (when (or (/= tag isa.avm2:+t-obj+) (= val 0) (= a 0) (= *hle-bitmapdata-class* 0))
     (return-from hle-bdbits-call 0))
-  (let ((c0 (mem-read 8 (+ a isa.avm2:+avm2-str-data+))))
-    (declare (type u8 c0))
-    (when (and (/= c0 103) (/= c0 99) (/= c0 115) (/= c0 112)) ; g, c, s, p
+  (let ((c0 (mem-read 8 (+ a isa.avm2:+avm2-str-data+)))
+        (ln (mem-read 32 (+ a isa.avm2:+avm2-str-len+) :le)))
+    (declare (type u8 c0) (type u32 ln))
+    (when (or (and (/= ln 9) (/= ln 11) (/= ln 21))
+              (and (/= c0 103) (/= c0 99) (/= c0 115) (/= c0 112))) ; g, c, s, p
       (return-from hle-bdbits-call 0)))
   (let ((o (wrap 32 val)) (r 0) (v 0) (n 0) (clear 0)
         (op (cond ((= a (lit "getPixels")) 1) ((= a (lit "copyPixelsToByteArray")) 2) ((= a (lit "setPixels")) 3)

@@ -10,6 +10,8 @@ set(XSPE_GUESTS avm1 avm2 agal)
 set(XSPE_MACHINE_INTERP ON)
 set(XSPE_MACHINE_STKREC ON)
 set(XSPE_MACHINE_STKREC_FILES ${CMAKE_CURRENT_LIST_DIR}/stkvm.lisp)
+# Flat guest heap with no 4 KiB page aliases (no fmem_soft table checks on memory accesses).
+set(XSPE_MACHINE_SOFT_ALIAS OFF)
 set(XSPE_MACHINE_MODES hle lle)
 set(XSPE_MACHINE_AREAS sys/flash/hle)
 set(XSPE_MACHINE_HLE_AREAS sys/flash/hle)

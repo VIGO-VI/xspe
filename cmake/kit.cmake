@@ -814,6 +814,10 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
     if(XSPE_MEM_WIDE)
         target_compile_definitions(${XSPE_PREFIX} PRIVATE CTIL_MEM_IN_WMEM=39)
     endif()
+    # Flat-heap machines with no 4 KiB guest page aliases may disable the software alias table.
+    if(DEFINED XSPE_MACHINE_SOFT_ALIAS AND NOT XSPE_MACHINE_SOFT_ALIAS)
+        target_compile_definitions(${XSPE_PREFIX} PRIVATE CTIL_SOFT_ALIAS=0)
+    endif()
     target_link_options(${XSPE_PREFIX} PRIVATE ${XSPE_HOST_LINK_FLAGS})
     if(CMAKE_C_COMPILER_ID STREQUAL "XCC" AND XSPE_MACHINE_SPACE AND NOT XSPE_XCC_HOST_SPACE STREQUAL "wide")
         set(xcc_id_in ${XSPE_CORE} ${XSPE_BUILD_LISP} ${XSPE_CORE_ADDRSPACE} ${XSPE_MACHINE_SPACE})

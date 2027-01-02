@@ -48,6 +48,12 @@
 (defconstant +stk-op-div-f64+   26 "guarded f64 div of top two slots")
 (defconstant +stk-op-to-i32+    27 "guarded coerce top slot to i32")
 (defconstant +stk-op-exit+      28 "flush SP/PC/NPC and exit to interpreter/caller")
+(defconstant +stk-op-br-eq-i32+ 29 "pop two i32; branch to target PC (imm) if v1 == v2")
+(defconstant +stk-op-br-ne-i32+ 30 "pop two i32; branch to target PC (imm) if v1 != v2")
+(defconstant +stk-op-br-lt-i32+ 31 "pop two i32; branch to target PC (imm) if signed v1 < v2")
+(defconstant +stk-op-br-le-i32+ 32 "pop two i32; branch to target PC (imm) if signed v1 <= v2")
+(defconstant +stk-op-br-gt-i32+ 33 "pop two i32; branch to target PC (imm) if signed v1 > v2")
+(defconstant +stk-op-br-ge-i32+ 34 "pop two i32; branch to target PC (imm) if signed v1 >= v2")
 
 (defconstant +stk-block-max+  64 "maximum IR instructions in one stack basic block")
 (defconstant +stk-cache-cap+ 1024 "power-of-two slots in the static stack block cache")
@@ -202,6 +208,7 @@
              (= op +stk-op-add-f64+) (= op +stk-op-sub-f64+) (= op +stk-op-mul-f64+) (= op +stk-op-div-f64+)
              (= op +stk-op-br-true+) (= op +stk-op-br-false+))
          -1)
+        ((and (>= op +stk-op-br-eq-i32+) (<= op +stk-op-br-ge-i32+)) -2)
         (t 0)))
 
 (defun stk-ir-fold-i32 (op a b)
@@ -229,6 +236,10 @@
 (defun stk-ir-binary-f64-p (op)
   (declare (type u8 op))
   (and (>= op +stk-op-add-f64+) (<= op +stk-op-div-f64+)))
+
+(defun stk-ir-br-cmp-i32-p (op)
+  (declare (type u8 op))
+  (and (>= op +stk-op-br-eq-i32+) (<= op +stk-op-br-ge-i32+)))
 
 (declaim (type u8 *stk-tag-num*))
 (defparameter *stk-tag-num* 255 "optional guest IEEE-754 f64 tag (255 = disabled)")
@@ -375,6 +386,14 @@
              (incf *stk-stat-bails*)
              (return-from stk-ir-exec-i32 -1))
            (return-from stk-ir-exec-i32 sp))
+          ((= (b2i (stk-ir-br-cmp-i32-p op)) 1)
+           (when (< sp 2) (incf *stk-stat-bails*) (return-from stk-ir-exec-i32 -1))
+           (setq sp (- sp 2))
+           (when (or (/= (aref tags sp) tag-int)
+                     (/= (aref tags (+ sp 1)) tag-int))
+             (incf *stk-stat-bails*)
+             (return-from stk-ir-exec-i32 -1))
+           (return-from stk-ir-exec-i32 sp))
           ((or (= op +stk-op-branch+) (= op +stk-op-exit+))
            (return-from stk-ir-exec-i32 sp))
           (t
@@ -411,6 +430,8 @@
             +stk-op-dec-i32+ +stk-op-local-get+ +stk-op-local-set+ +stk-op-branch+
             +stk-op-br-true+ +stk-op-br-false+ +stk-op-add-f64+ +stk-op-sub-f64+
             +stk-op-mul-f64+ +stk-op-div-f64+ +stk-op-to-i32+ +stk-op-exit+
+            +stk-op-br-eq-i32+ +stk-op-br-ne-i32+ +stk-op-br-lt-i32+
+            +stk-op-br-le-i32+ +stk-op-br-gt-i32+ +stk-op-br-ge-i32+
             +stk-block-max+ +stk-cache-cap+
             define-stack-guest find-stack-guest
             *stk-ir-len* *stk-sp-delta* *stk-sp-min* *stk-sp-max*
@@ -419,5 +440,5 @@
             *stk-stat-hits* *stk-stat-misses* *stk-stat-bails* *stk-tag-num*
             stk-stats-reset stk-cache-reset stk-cache-lookup stk-cache-put
             stk-ir-reset stk-ir-emit stk-ir-sp-effect stk-ir-fold-i32 stk-ir-exec-i32
-            stk-ir-binary-i32-p stk-ir-unary-i32-p stk-ir-binary-f64-p
+            stk-ir-binary-i32-p stk-ir-unary-i32-p stk-ir-binary-f64-p stk-ir-br-cmp-i32-p
             stk-compile-block host-stk-run)))

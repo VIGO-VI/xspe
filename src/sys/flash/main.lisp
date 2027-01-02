@@ -258,6 +258,9 @@
        " stk-bails " (udec *avm2-blk-bails*)
        " stk-insns " (udec *avm2-blk-insns-run*)
        " sgc-hits " (udec sys.flash::*sgc-hits*)
-       " sgc-misses " (udec sys.flash::*sgc-misses*)))
+       " sgc-misses " (udec sys.flash::*sgc-misses*)
+       " sgc-wraps " (udec sys.flash::*sgc-wraps*)
+       " sgc-toobig " (udec sys.flash::*sgc-toobig*)
+       " v2d-disp " (udec present::*vec2d-dispatches*)))
 
 (define-machine-entry)

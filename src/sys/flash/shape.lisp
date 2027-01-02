@@ -693,8 +693,8 @@
 
 (defconstant +sgc-slots+ (or (build-value :sgc-slots) 2048))
 (defconstant +sgc-mask+ (- +sgc-slots+ 1))
-(defconstant +sgc-max-segs+ (or (build-value :sgc-max-segs) 262144))
-(defconstant +sgc-max-per-shape+ (or (build-value :sgc-max-per-shape) 8192))
+(defconstant +sgc-max-segs+ (or (build-value :sgc-max-segs) 1048576))
+(defconstant +sgc-max-per-shape+ (or (build-value :sgc-max-per-shape) 65536))
 
 (declaim (type (simple-array u32 (#.+sgc-slots+)) *sgc-eb* *sgc-start* *sgc-count*)
          (type (simple-array u8 (#.+sgc-slots+)) *sgc-nfb* *sgc-nlb* *sgc-valid*)
@@ -722,6 +722,9 @@
 (defparameter *sgc-last-swf* 0)
 (defparameter *sgc-hits*     0)
 (defparameter *sgc-misses*   0)
+(defparameter *sgc-wraps*    0)
+(defparameter *sgc-toobig*   0)
+(declaim (type u64 *sgc-wraps* *sgc-toobig*))
 
 (defun sgc-reset ()
   (dotimes (i +sgc-slots+)
@@ -732,6 +735,26 @@
 (defun sgc-hash (eb nfb nlb)
   (declare (type u32 eb nfb nlb))
   (logand (logxor (ash eb -1) (logxor nfb (ash nlb 5))) +sgc-mask+))
+
+(defun sgc-find-slot (eb0 nfb0 nlb0)
+  "4-probe linear lookup in *SGC-* -> slot index (either hit or empty/replace slot)."
+  (declare (type u32 eb0 nfb0 nlb0))
+  (let ((h (sgc-hash eb0 nfb0 nlb0))
+        (nb (wrap 8 nfb0))
+        (nl (wrap 8 nlb0))
+        (probes 0))
+    (declare (type u32 h probes) (type u8 nb nl))
+    (loop while (< probes 4) do
+      (let ((idx (logand (+ h probes) +sgc-mask+)))
+        (declare (type u32 idx))
+        (when (= (aref *sgc-valid* idx) 0)
+          (return-from sgc-find-slot idx))
+        (when (and (= (aref *sgc-eb* idx) eb0)
+                   (= (aref *sgc-nfb* idx) nb)
+                   (= (aref *sgc-nlb* idx) nl))
+          (return-from sgc-find-slot idx)))
+      (incf probes))
+    h))
 
 (defun sgc-replay (start count alpha ver4 cx-base swf-ver)
   "Replay cached flattened twip segments [START, START+COUNT) through the live matrix,
@@ -883,7 +906,7 @@
              (nfb0 nfb)
              (nlb0 nlb)
              (eb p)
-             (slot (sgc-hash eb0 nfb0 nlb0))
+             (slot (sgc-find-slot eb0 nfb0 nlb0))
              (hit (and (= (aref *sgc-valid* slot) 1)
                        (= (aref *sgc-eb* slot) eb0)
                        (= (aref *sgc-nfb* slot) (wrap 8 nfb0))
@@ -897,6 +920,7 @@
             (progn
               (incf *sgc-misses*)
               (when (> (+ *sgc-used* +sgc-max-per-shape+) +sgc-max-segs+)
+                (incf *sgc-wraps*)
                 (sgc-reset))
               (let ((rec-start *sgc-used*)
                     (rec-n 0)
@@ -973,40 +997,53 @@
                                         (cxt (s32of (+ x cx))) (cyt (s32of (+ y cy)))
                                         (x1t (s32of (+ x ax))) (y1t (s32of (+ y ay))))
                                     (declare (type s32 x0t y0t cxt cyt x1t y1t))
-                                    (when (= rec-ok 1)
-                                      (if (<= (+ rec-n 8) +sgc-max-per-shape+)
-                                          (let ((x0l (sext 32 x0t)) (y0l (sext 32 y0t))
-                                                (cxl (sext 32 cxt)) (cyl (sext 32 cyt))
-                                                (x1l (sext 32 x1t)) (y1l (sext 32 y1t))
-                                                (pxp x0t) (pyp y0t) (pc pv))
-                                            (declare (type s64 x0l y0l cxl cyl x1l y1l)
-                                                     (type s32 pxp pyp) (type u8 pc))
-                                            (dotimes (kk 8)
-                                              (let* ((t1 (the s64 (+ kk 1)))
-                                                     (u1 (the s64 (- 8 t1)))
-                                                     (wa (the s64 (* u1 u1)))
-                                                     (wb (the s64 (* 2 u1 t1)))
-                                                     (wc (the s64 (* t1 t1)))
-                                                     (sx (the s64 (+ (+ (* wa x0l) (* wb cxl)) (* wc x1l))))
-                                                     (sy (the s64 (+ (+ (* wa y0l) (* wb cyl)) (* wc y1l))))
-                                                     (qx (the s32 (if (< sx 0) (- (ash (- sx) -6)) (ash sx -6))))
-                                                     (qy (the s32 (if (< sy 0) (- (ash (- sy) -6)) (ash sy -6))))
-                                                     (idx (+ rec-start rec-n)))
-                                                (declare (type s64 t1 u1 wa wb wc sx sy)
-                                                         (type s32 qx qy) (type u32 idx))
-                                                (setf (aref *sgc-x0* idx) pxp
-                                                      (aref *sgc-y0* idx) pyp
-                                                      (aref *sgc-x1* idx) qx
-                                                      (aref *sgc-y1* idx) qy
-                                                      (aref *sgc-f0* idx) (wrap 16 f0)
-                                                      (aref *sgc-f1* idx) (wrap 16 f1)
-                                                      (aref *sgc-ln* idx) (wrap 16 ln)
-                                                      (aref *sgc-cont* idx) pc)
-                                                (setq rec-n (+ rec-n 1) pxp qx pyp qy pc 1))))
-                                          (setq rec-ok 0)))
-                                    (shape-curve-at pv psx psy x0t y0t cxt cyt x1t y1t f0 f1 ln)
-                                    (setq psx *pt-x* psy *pt-y* pv 1
-                                          x (wrap 32 x1t) y (wrap 32 y1t)))))))
+                                    ;; Single-pass Bezier flatten: record into *sgc-* AND transform/emit once
+                                    (if (and (= rec-ok 1) (<= (+ rec-n 8) +sgc-max-per-shape+))
+                                        (let* ((spx psx) (spy psy)
+                                               (x0l (sext 32 x0t)) (y0l (sext 32 y0t))
+                                               (cxl (sext 32 cxt)) (cyl (sext 32 cyt))
+                                               (x1l (sext 32 x1t)) (y1l (sext 32 y1t))
+                                               (pxp x0t) (pyp y0t) (pc pv))
+                                          (declare (type s32 spx spy pxp pyp)
+                                                   (type s64 x0l y0l cxl cyl x1l y1l)
+                                                   (type u8 pc))
+                                          (when (= pv 0)
+                                            (shape-pt x0t y0t)
+                                            (setq spx *pt-x* spy *pt-y*))
+                                          (dotimes (kk 8)
+                                            (let* ((t1 (the s64 (+ kk 1)))
+                                                   (u1 (the s64 (- 8 t1)))
+                                                   (wa (the s64 (* u1 u1)))
+                                                   (wb (the s64 (* 2 u1 t1)))
+                                                   (wc (the s64 (* t1 t1)))
+                                                   (sx (the s64 (+ (+ (* wa x0l) (* wb cxl)) (* wc x1l))))
+                                                   (sy (the s64 (+ (+ (* wa y0l) (* wb cyl)) (* wc y1l))))
+                                                   (qx (the s32 (if (< sx 0) (- (ash (- sx) -6)) (ash sx -6))))
+                                                   (qy (the s32 (if (< sy 0) (- (ash (- sy) -6)) (ash sy -6))))
+                                                   (idx (+ rec-start rec-n)))
+                                              (declare (type s64 t1 u1 wa wb wc sx sy)
+                                                       (type s32 qx qy) (type u32 idx))
+                                              (setf (aref *sgc-x0* idx) pxp
+                                                    (aref *sgc-y0* idx) pyp
+                                                    (aref *sgc-x1* idx) qx
+                                                    (aref *sgc-y1* idx) qy
+                                                    (aref *sgc-f0* idx) (wrap 16 f0)
+                                                    (aref *sgc-f1* idx) (wrap 16 f1)
+                                                    (aref *sgc-ln* idx) (wrap 16 ln)
+                                                    (aref *sgc-cont* idx) pc)
+                                              (shape-pt qx qy)
+                                              (shape-edge-pt spx spy *pt-x* *pt-y* f0 f1 ln)
+                                              (setq spx *pt-x* spy *pt-y*
+                                                    rec-n (+ rec-n 1)
+                                                    pxp qx pyp qy pc 1)))
+                                          (setq psx spx psy spy pv 1
+                                                x (wrap 32 x1t) y (wrap 32 y1t)))
+                                        (progn
+                                          (when (= rec-ok 1) (incf *sgc-toobig*))
+                                          (setq rec-ok 0)
+                                          (shape-curve-at pv psx psy x0t y0t cxt cyt x1t y1t f0 f1 ln)
+                                          (setq psx *pt-x* psy *pt-y* pv 1
+                                                x (wrap 32 x1t) y (wrap 32 y1t)))))))))
                         ;; a style change, or the end
                         (let ((nw (sh-un eb bp 1)) (ls (sh-un eb (+ bp 1) 1))
                               (g1 (sh-un eb (+ bp 2) 1)) (g0 (sh-un eb (+ bp 3) 1))

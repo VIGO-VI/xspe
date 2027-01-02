@@ -569,11 +569,11 @@
 (defparameter *avm1-fc-idx*  (make-array +avm1-fc-cap+ :element-type '(unsigned-byte 32) :initial-element #xFFFFFFFF))
 (defparameter *avm1-fc-ek*   (make-array +avm1-fc-cap+ :element-type '(unsigned-byte 32) :initial-element 0))
 
-(defconstant +avm1-ht-ways+ 64)
+(defconstant +avm1-ht-ways+ 512)
 (defconstant +avm1-ht-wmask+ (- +avm1-ht-ways+ 1))
-(defconstant +avm1-ht-wcap+ 8192)
+(defconstant +avm1-ht-wcap+ 1024)
 (defconstant +avm1-ht-max+ (* +avm1-ht-ways+ +avm1-ht-wcap+))
-(defconstant +avm1-htb-max+ 262144) ; overflow index for objects with 4097..131072 entries
+(defconstant +avm1-htb-max+ 262144) ; overflow index for objects with 513..131072 entries
 (defparameter *avm1-ht-obj*  (make-array +avm1-ht-ways+ :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *avm1-ht-ents* (make-array +avm1-ht-ways+ :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *avm1-ht-cnt*  (make-array +avm1-ht-ways+ :element-type '(unsigned-byte 32) :initial-element 0))
@@ -678,7 +678,7 @@
   "build giant overflow hash index for OBJ (CNT <= 131072) -> 1 or 0"
   (declare (type (unsigned-byte 32) obj ents cnt))
   (let ((need (* cnt 2))
-        (cap 16384))
+        (cap 2048))
     (declare (type (unsigned-byte 32) need cap))
     (when (> need +avm1-htb-max+)
       (setq *avm1-htb-obj* 0)
@@ -731,8 +731,8 @@
         (return-from avm1-obj-find #xFFFFFFFF))
       (let ((slot (logand (logxor (ash obj -3) (ash key-str -2)) +avm1-fc-mask+)))
         (declare (type (unsigned-byte 32) slot))
-        ;; O(1) giant overflow hash index for objects with > 4096 entries
-        (when (> cnt 4096)
+        ;; O(1) giant overflow hash index for objects with > 512 entries
+        (when (> cnt 512)
           (let ((hb-ok (if (and (= *avm1-htb-obj* obj)
                                 (= *avm1-htb-ents* ents)
                                 (= *avm1-htb-cnt* cnt))
@@ -1300,7 +1300,7 @@
           (ents (mem 32 (+ obj +obj-entries+))))
       (declare (type (unsigned-byte 32) cnt ents))
       (when (= cnt 0) (return-from avm1-obj-find-bytes 0))
-      (when (and (> cnt 4096)
+      (when (and (> cnt 512)
                  (= *avm1-htb-obj* obj)
                  (= *avm1-htb-ents* ents)
                  (= *avm1-htb-cnt* cnt))

@@ -1087,14 +1087,49 @@
 (defun mv-rewind (mid target)
   "MID goes back to frame TARGET: the entries of later frames go, and the others wait for theirs"
   (declare (type u16 mid target))
-  (let ((i 0))
-    (declare (type u32 i))
-    (loop while (< i (aref *mv-count* mid)) do
-      (let* ((e (+ (dl-base mid) (* i +dl-size+))) (f (logand (aref *dl* (+ e +dl-frame+)) #xFFFF)))
-        (declare (type u32 e f))
-        (cond ((> f target) (mv-remove-depth mid (wrap 16 (aref *dl* (+ e +dl-depth+)))))
-              (t (when (/= f 0) (setf (aref *dl* (+ e +dl-frame+)) (logior f +dl-kept+)))
-                 (setq i (+ i 1)))))))
+  (let ((n (aref *mv-count* mid))
+        (base (dl-base mid))
+        (i 0)
+        (dst 0))
+    (declare (type u16 n dst) (type u32 base i))
+    (loop while (< i n) do
+      (let* ((se (+ base (* i +dl-size+)))
+             (f (logand (aref *dl* (+ se +dl-frame+)) #xFFFF)))
+        (declare (type u32 se f))
+        (if (> f target)
+            (let ((child (aref *dl* (+ se +dl-child+)))
+                  (had-unload 0))
+              (declare (type u32 child) (type u8 had-unload))
+              (when (and (/= child +mv-none+) (< child +mv-max+))
+                (when (/= (aref *mv-act-len* (wrap 16 child)) 0) (setq had-unload 1))
+                (mv-free (wrap 16 child)))
+              (when (/= (aref *dl* (+ se +dl-obj+)) 0)
+                (dl-obj-free se 0))
+              ;; If an onUnload action ran and could have mutated MID's display list,
+              ;; compact current live tail immediately and fall back to checking *mv-count*.
+              (when (and (= had-unload 1) (/= (aref *mv-count* mid) n))
+                (return-from mv-rewind (mv-rewind mid target)))
+              (setq i (+ i 1)))
+            (progn
+              (when (/= f 0)
+                (setf (aref *dl* (+ se +dl-frame+)) (logior f +dl-kept+)))
+              (when (/= dst i)
+                (let ((de (+ base (* dst +dl-size+))))
+                  (declare (type u32 de))
+                  (dotimes (k +dl-size+)
+                    (setf (aref *dl* (+ de k)) (aref *dl* (+ se k))))))
+              (setq dst (+ dst 1)
+                    i (+ i 1))))))
+    (let ((j dst))
+      (declare (type u16 j))
+      (loop while (< j n) do
+        (let ((e (+ base (* j +dl-size+))))
+          (declare (type u32 e))
+          (setf (aref *dl* (+ e +dl-depth+)) #xFFFF
+                (aref *dl* (+ e +dl-child+)) +mv-none+
+                (aref *dl* (+ e +dl-obj+)) 0))
+        (setq j (+ j 1))))
+    (setf (aref *mv-count* mid) dst))
   nil)
 
 (defun mv-replay (mid p want lookahead)

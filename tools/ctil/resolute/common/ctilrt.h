@@ -1892,6 +1892,15 @@ CTIL_INLINE CTIL_N(u128) CTIL_N(div128)(CTIL_N(u128) a, CTIL_N(u128) b, int sgn,
 	CTIL_N(u128) zero = CTIL_N(mk128)(0, 0), q, r;
 	int na = sgn && CTIL_N(neg128p)(a), nb = sgn && CTIL_N(neg128p)(b);
 	CTIL_CHECK(!CTIL_N(eq128)(b, zero), "division by zero", w);
+	if (kind == 1) {
+		if (!sgn && a.hi == 0 && b.hi == 0)
+			return CTIL_N(mk128)(0, a.lo / b.lo);
+		if (sgn &&
+		    ((a.hi == 0 && (int64_t)a.lo >= 0) || (a.hi == ~UINT64_C(0) && (int64_t)a.lo < 0)) &&
+		    ((b.hi == 0 && (int64_t)b.lo > 0) || (b.hi == ~UINT64_C(0) && (int64_t)b.lo < 0)) &&
+		    !((int64_t)a.lo == INT64_MIN && (int64_t)b.lo == -1))
+			return CTIL_N(from_s64)((int64_t)a.lo / (int64_t)b.lo);
+	}
 	q = CTIL_N(divmodu128)(na ? CTIL_N(sub128)(zero, a) : a, nb ? CTIL_N(sub128)(zero, b) : b, &r);
 	if (na != nb)
 		q = CTIL_N(sub128)(zero, q);

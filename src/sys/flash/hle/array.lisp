@@ -383,9 +383,10 @@
 (defun hle-arr-call (cpu tag val ea len nargs retp)
   "an Array or Vector method, as HLE-AVM2-CALL"
   (declare (type isa.avm2:avm2 cpu) (type u8 tag) (type u64 val) (type u32 ea len nargs retp))
-  (let ((o (isa.avm2:avm2-holder cpu tag val)) (ridx (wrap 16 (- (isa.avm2:avm2-sp cpu) nargs 1))) (r 0))
+  (when (and (/= tag isa.avm2:+t-arr+) (/= tag isa.avm2:+t-obj+)) (return-from hle-arr-call 0))
+  (let ((o (wrap 32 val)) (ridx (wrap 16 (- (isa.avm2:avm2-sp cpu) nargs 1))) (r 0))
     (declare (type u32 o r) (type u16 ridx))
-    (when (or (= tag isa.avm2:+t-cls+) (= (isa.avm2:avm2-obj-indexed o) 0)) (return-from hle-arr-call 0))
+    (when (= (isa.avm2:avm2-obj-indexed o) 0) (return-from hle-arr-call 0))
     (setq r (arr-method cpu o ridx nargs ea len))
     (if (= r 1) (vm2-result cpu ridx isa.avm2:*avm2-res-tag* isa.avm2:*avm2-res-val* (- 1 retp)) r)))
 
